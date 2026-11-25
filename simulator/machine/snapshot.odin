@@ -1,11 +1,9 @@
 package machine
 
 import "core:encoding/endian"
-import "core:mem"
 import cpu "cons32:simulator/bindings"
 
-SNAPSHOT_V1_HEADER :: "C32S\x01\x00\x00\x00"
-SNAPSHOT_HEADER :: "C32S\x02\x00\x00\x00"
+SNAPSHOT_HEADER :: "C32S\x03\x00\x00\x00"
 SNAPSHOT_CPU_END :: len(SNAPSHOT_HEADER) + 8 * cpu.CPU_SNAPSHOT_WORDS
 SNAPSHOT_RAM_END :: SNAPSHOT_CPU_END + cpu.RAM_BYTES
 SNAPSHOT_ROM_END :: SNAPSHOT_RAM_END + cpu.ROM_BYTES
@@ -30,12 +28,10 @@ save_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 }
 
 restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
-	v1 := len(data) == SNAPSHOT_ROM_END &&
-	      string(data[:len(SNAPSHOT_V1_HEADER)]) == SNAPSHOT_V1_HEADER
-	if !v1 && (len(data) != SNAPSHOT_SIZE || string(data[:len(SNAPSHOT_HEADER)]) != SNAPSHOT_HEADER) {
+	if len(data) != SNAPSHOT_SIZE || string(data[:len(SNAPSHOT_HEADER)]) != SNAPSHOT_HEADER {
 		return false
 	}
-	if !v1 && cpu.cons32_devices_valid(&data[SNAPSHOT_ROM_END]) == 0 {
+	if cpu.cons32_devices_valid(&data[SNAPSHOT_ROM_END]) == 0 {
 		return false
 	}
 
@@ -49,11 +45,6 @@ restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	}
 	copy(machine.ram, data[SNAPSHOT_CPU_END:SNAPSHOT_RAM_END])
 	copy(machine.rom, data[SNAPSHOT_RAM_END:SNAPSHOT_ROM_END])
-	if v1 {
-		mem.zero_slice(machine.devices)
-		cpu.cons32_devices_reset(&machine.devices[0])
-	} else {
-		copy(machine.devices, data[SNAPSHOT_ROM_END:])
-	}
+	copy(machine.devices, data[SNAPSHOT_ROM_END:])
 	return true
 }

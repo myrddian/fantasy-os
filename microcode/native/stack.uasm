@@ -1,236 +1,28 @@
-; A0 PC, A1 data SP, A2 return SP, A3 heap cursor, A4 word size.
-; A5/A6 temporaries, A7 heap start, A9 heap end, A10 data top/return bottom,
-; A11 return top, A15 constant zero. M0 value, M1 temporary, M2 word size.
-    BYTE DEPOSIT A4 ONE A4 2 1
-    ALU PASS_A A4 ZERO M2
-    BYTE DEPOSIT A7 ONE A7 20 1
-    ALU PASS_A A7 ZERO A3
-    BYTE DEPOSIT A9 ONE A9 20 1
-    BYTE DEPOSIT A9 ONE A9 21 1
-    ALU NOT A15 ZERO M0
-    BYTE DEPOSIT A10 M0 A10 16 6
-    ALU PASS_A A10 ZERO A1
-    BYTE DEPOSIT A11 ONE A11 22 1
-    ALU PASS_A A11 ZERO A2
-fetch:
-    LOAD A0 M0
-    ALU ADD A0 M2 A0
-    BYTE EXTRACT A15 M0 DISCARD 8 24
-    JNZ bad_opcode
-    DISPATCH M0 0 8 0
-
-; Push and pop use M0 and preserve A5, A6 and M1.
-push:
-    ALU PASS_A A9 ZERO M3
-    ALU SUB A1 M3 DISCARD
-    JZ data_full
-    ALU SUB A1 M2 A1
-    STORE A1 M0 15
-    RET
-pop:
-    ALU PASS_A A10 ZERO M3
-    ALU SUB A1 M3 DISCARD
-    JZ data_empty
-    LOAD A1 M0
-    ALU ADD A1 M2 A1
-    RET
-pop_two:
-    CALL pop
-    ALU PASS_M A15 M0 M1
-    CALL pop
-    ALU PASS_M A15 M0 A5
-    ALU PASS_M A15 M1 M0
-    RET
-immediate:
-    LOAD A0 M0
-    ALU ADD A0 M2 A0
-    RET
-push_and_fetch:
-    CALL push
-    JMP fetch
-
-op_halt:
+; STUB until Task 9 rewrites this file: sets up the stacks and dispatches native code.
+; Vectors 0-7: reset, TRAP reasons 1-4 and 8, then two HALTs.
+    JMP init
+    TRAP 1
+    TRAP 2
+    TRAP 3
+    TRAP 4
+    TRAP 8
     HALT
-op_lit:
-    CALL immediate
-    JMP push_and_fetch
-op_dup:
-    CALL pop
-    CALL push
-    JMP push_and_fetch
-op_drop:
-    CALL pop
-    JMP fetch
-op_swap:
-    CALL pop_two
-    CALL push
-    ALU PASS_A A5 ZERO M0
-    JMP push_and_fetch
-op_add:
-    CALL pop_two
-    ALU ADD A5 M0 M0
-    JMP push_and_fetch
-op_sub:
-    CALL pop_two
-    ALU SUB A5 M0 M0
-    JMP push_and_fetch
-op_and:
-    CALL pop_two
-    ALU AND A5 M0 M0
-    JMP push_and_fetch
-op_or:
-    CALL pop_two
-    ALU OR A5 M0 M0
-    JMP push_and_fetch
-op_xor:
-    CALL pop_two
-    ALU XOR A5 M0 M0
-    JMP push_and_fetch
-op_eq:
-    CALL pop_two
-    ALU SUB A5 M0 DISCARD
-    JZ push_true
-    JMP push_false
-op_ult:
-    CALL pop_two
-    ALU SUB A5 M0 DISCARD
-    JNC push_true
-push_false:
-    ALU PASS_M A15 ZERO M0
-    JMP push_and_fetch
-push_true:
-    ALU PASS_M A15 ONE M0
-    JMP push_and_fetch
-op_load:
-    CALL pop
-    ALU PASS_M A15 M0 A5
-    LOAD A5 M0
-    JMP push_and_fetch
-op_store:
-    CALL pop_two
-    ALU PASS_M A15 M0 A6
-    ALU PASS_A A5 ZERO M0
-    STORE A6 M0 15
-    JMP fetch
-op_jmp:
-    CALL immediate
-    ALU PASS_M A15 M0 A0
-    JMP fetch
-op_jz:
-    CALL immediate
-    ALU PASS_M A15 M0 A5
-    CALL pop
-    ALU PASS_M A15 M0 DISCARD
-    JNZ fetch
-    ALU PASS_A A5 ZERO A0
-    JMP fetch
-op_call:
-    ALU PASS_A A10 ZERO M1
-    ALU SUB A2 M1 DISCARD
-    JZ return_full
-    CALL immediate
-    ALU PASS_A A0 ZERO M1
-    ALU SUB A2 M2 A2
-    STORE A2 M1 15
-    ALU PASS_M A15 M0 A0
-    JMP fetch
-op_ret:
-    ALU PASS_A A11 ZERO M1
-    ALU SUB A2 M1 DISCARD
-    JZ return_empty
-    LOAD A2 A0
-    ALU ADD A2 M2 A2
-    JMP fetch
+    HALT
+init:
+    DEPOSIT A0 ONE 20 1 -> A7
+    PASS_L A7 ZERO -> A3          ; A3 = 0x100000
+    DEPOSIT A7 ONE 21 1 -> A9     ; A9 = 0x300000
+    PASS_L A9 ZERO -> DS_LIMIT
+    NOT A0 ZERO -> M0
+    DEPOSIT A0 M0 16 6 -> M1      ; M1 = 0x3F0000
+    PASS_M A0 M1 -> DS_BASE
+    PASS_M A0 M1 -> DSP
+    PASS_M A0 M1 -> RS_LIMIT
+    DEPOSIT A0 ONE 22 1 -> M2     ; M2 = 0x400000
+    PASS_M A0 M2 -> RS_BASE
+    PASS_M A0 M2 -> RSP
+    PASS_L A0 ZERO -> NPC NATIVE
+halt_handler:
+    HALT
 
-op_cons:
-    ALU PASS_A A9 ZERO M1
-    ALU SUB A3 M1 DISCARD
-    JZ heap_full
-    CALL pop_two
-    ALU PASS_M A15 M0 M1
-    ALU PASS_A A5 ZERO M0
-    STORE A3 M0 15
-    ALU ADD A3 ONE A6
-    ALU ADD A3 M2 A3
-    STORE A3 M1 15
-    ALU ADD A3 M2 A3
-    ALU PASS_A A6 ZERO M0
-    JMP push_and_fetch
-pair_address:
-    BYTE EXTRACT A15 M0 A5 0 3
-    ALU SUB A5 ONE DISCARD
-    JNZ bad_pair
-    ALU PASS_M A15 M0 A5
-    ALU SUB A5 ONE A5
-    ALU PASS_A A7 ZERO M1
-    ALU SUB A5 M1 DISCARD
-    JNC bad_pair
-    ALU PASS_A A3 ZERO M1
-    ALU SUB A5 M1 DISCARD
-    JC bad_pair
-    RET
-op_car:
-    CALL pop
-    CALL pair_address
-    LOAD A5 M0
-    JMP push_and_fetch
-op_cdr:
-    CALL pop
-    CALL pair_address
-    ALU ADD A5 M2 A5
-    LOAD A5 M0
-    JMP push_and_fetch
-op_tag:
-    CALL pop
-    BYTE EXTRACT A15 M0 M0 0 2
-    JMP push_and_fetch
-op_fix:
-    CALL pop
-    BYTE DEPOSIT A15 M0 M0 2 30
-    JMP push_and_fetch
-op_unfix:
-    CALL pop
-    BYTE EXTRACT A15 M0 DISCARD 0 2
-    JNZ bad_fixnum
-    BYTE EXTRACT A15 M0 A5 2 30
-    BYTE EXTRACT A15 M0 DISCARD 31 1
-    JZ unfix_done
-    ALU NOT A15 ZERO M1
-    BYTE DEPOSIT A5 M1 A5 30 2
-unfix_done:
-    ALU PASS_A A5 ZERO M0
-    JMP push_and_fetch
-
-data_empty: TRAP 1
-data_full: TRAP 2
-return_empty: TRAP 3
-return_full: TRAP 4
-heap_full: TRAP 5
-bad_pair: TRAP 6
-bad_fixnum: TRAP 7
-bad_opcode: TRAP 8
-
-.dispatch 0x00 op_halt
-.dispatch 0x01 op_lit
-.dispatch 0x02 op_dup
-.dispatch 0x03 op_drop
-.dispatch 0x04 op_swap
-.dispatch 0x05 op_add
-.dispatch 0x06 op_sub
-.dispatch 0x07 op_and
-.dispatch 0x08 op_or
-.dispatch 0x09 op_xor
-.dispatch 0x0a op_eq
-.dispatch 0x0b op_ult
-.dispatch 0x0c op_load
-.dispatch 0x0d op_store
-.dispatch 0x0e op_jmp
-.dispatch 0x0f op_jz
-.dispatch 0x10 op_call
-.dispatch 0x11 op_ret
-.dispatch 0x12 op_cons
-.dispatch 0x13 op_car
-.dispatch 0x14 op_cdr
-.dispatch 0x15 op_tag
-.dispatch 0x16 op_fix
-.dispatch 0x17 op_unfix
+.dispatch 0 halt_handler

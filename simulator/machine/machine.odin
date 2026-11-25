@@ -6,7 +6,7 @@ import "cons32:microcode"
 import cpu "cons32:simulator/bindings"
 
 MAX_CLOCKS :: 4096
-MAX_CLOCKS_PER_MICROINSTRUCTION :: 6
+MAX_CLOCKS_PER_MICROINSTRUCTION :: 256
 
 Machine :: struct {
 	cpu_state: rawptr,
@@ -34,6 +34,15 @@ Bus_Edge :: struct {
 
 Bus_Trace :: #type proc(edge: Bus_Edge)
 
+Native_State :: struct {
+	npc, ir, dsp, rsp, tos, nos: u32,
+	buffered, prefetched:        u32,
+	mode:                        bool,
+	dispatches:                  u64,
+	ds_limit, ds_base:           u32,
+	rs_limit, rs_base:           u32,
+}
+
 State :: struct {
 	micro_pc:       u32,
 	phase:          cpu.Phase,
@@ -48,6 +57,7 @@ State :: struct {
 	dispatch_index: u32,
 	return_depth:   u32,
 	bus:            Bus_Request,
+	native:         Native_State,
 }
 
 Run_Result :: struct {
@@ -138,12 +148,51 @@ inspect :: proc(machine: ^Machine) -> State {
 		dispatch_index = u32(cpu.cons32_cpu_observe(state, .Dispatch_Index)),
 		return_depth = u32(cpu.cons32_cpu_observe(state, .Return_Depth)),
 		bus = bus_request(machine),
+		native = {
+			npc = observe(state, .NPC),
+			ir = observe(state, .IR),
+			dsp = observe(state, .DSP),
+			rsp = observe(state, .RSP),
+			tos = observe(state, .TOS),
+			nos = observe(state, .NOS),
+			buffered = observe(state, .Buffered),
+			prefetched = observe(state, .Prefetched),
+			mode = cpu.cons32_cpu_observe(state, .Native_Mode) != 0,
+			dispatches = cpu.cons32_cpu_observe(state, .Native_Count),
+			ds_limit = observe(state, .DS_Limit),
+			ds_base = observe(state, .DS_Base),
+			rs_limit = observe(state, .RS_Limit),
+			rs_base = observe(state, .RS_Base),
+		},
 	}
 	for index in 0..<cpu.SCRATCH_WORDS {
 		result.a[index] = cpu.cons32_cpu_read_scratch(state, .A, u32(index))
 		result.m[index] = cpu.cons32_cpu_read_scratch(state, .M, u32(index))
 	}
 	return result
+}
+
+@(private)
+observe :: proc(state: rawptr, signal: cpu.Signal) -> u32 {
+	return u32(cpu.cons32_cpu_observe(state, signal))
+}
+
+// Fills the caller's buffer with count words of a scratchpad bank starting at start. It fails
+// for a count of zero or above 64, a range outside the bank or a buffer that is too small.
+read_scratch :: proc(
+	machine: ^Machine,
+	bank: cpu.Bank,
+	start, count: u32,
+	buffer: []u32,
+) -> ([]u32, bool) {
+	size := u32(cpu.A_WORDS) if bank == .A else u32(cpu.M_WORDS)
+	if count == 0 || count > 64 || start > size || count > size - start || len(buffer) < int(count) {
+		return nil, false
+	}
+	for index in 0..<count {
+		buffer[index] = cpu.cons32_cpu_read_scratch(machine.cpu_state, bank, start + index)
+	}
+	return buffer[:count], true
 }
 
 run_clocks :: proc(machine: ^Machine, clocks: u32) -> (Run_Result, bool) {

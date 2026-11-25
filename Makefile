@@ -103,7 +103,7 @@ build/dispatch-demo.c32u: examples/dispatch.uasm build/cons32-microasm
 build/memory-demo.c32u: examples/memory.uasm build/cons32-microasm
 	build/cons32-microasm $< > $@.tmp && mv $@.tmp $@
 
-test-core: build/component-tests build/cons32-monitor
+test-core: build/component-tests build/cons32-monitor build/memory-demo.c32u build/pairs-demo.c32n
 	build/component-tests
 	$(ODIN) test simulator/machine $(ODIN_FLAGS) $(ODIN_STYLE)
 	sh tests/integration/monitor.sh build/cons32-monitor

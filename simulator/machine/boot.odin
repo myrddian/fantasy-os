@@ -2,28 +2,26 @@ package machine
 
 import "cons32:microcode"
 
+// The boot program of spec/microarchitecture/processor-v1.md: a field round trip that
+// leaves A2 = 3 and M1 = 0x21 on success (A2 = 1 on failure).
 @(private)
 boot_program :: proc() -> microcode.Program {
-	A0 :: 1
-	A1 :: 2
-	A2 :: 3
-	M0 :: microcode.SCRATCH_COUNT + 1
-	M1 :: M0 + 1
-	ONE :: microcode.M_ONE
-	DISCARD :: microcode.DEST_DISCARD
 	program := microcode.empty_program()
-	words := [?]u64{
-		microcode.alu(.ADD, 0, ONE, A0),           // A0 = 1
-		microcode.alu(.ADD, 0, ONE, M0),           // M0 = 2
-		microcode.field(.DEPOSIT, 0, 0, M1, 4, 3), // M1 = 0x21
-		microcode.field(.EXTRACT, 0, 1, A1, 4, 3), // A1 = 2
-		microcode.alu(.SUB, 1, 0, DISCARD),        // Compare A1 with M0
-		microcode.jump(.JZ, 8),                    // Take the success path on equality
-		microcode.alu(.PASS_M, 0, ONE, A2),        // Failure marker A2 = 1
-		microcode.jump(.HALT),                     // Failure halt
-		microcode.alu(.ADD, 1, ONE, A2),           // Success marker A2 = 3
-		microcode.jump(.HALT),                     // Success halt
+	words := [?]microcode.Micro{
+		{alu = .ADD, a = 0, m = .ONE, dest_kind = .A, dest = 0},                   // ADD A0 ONE -> A0
+		{alu = .ADD, a = 0, m = .ONE, dest_kind = .M_SPACE, dest = u8(microcode.Dest_M.M0)},
+		{alu = .DEPOSIT, a = 0, m = .M0, dest_kind = .M_SPACE, dest = u8(microcode.Dest_M.M1),
+		 position = 4, width = 3},                                                // M1 = 0x21
+		{alu = .EXTRACT, a = 0, m = .M1, dest_kind = .A, dest = 1, position = 4, width = 3},
+		{alu = .SUB, a = 1, m = .M0, flags = true},                               // Compare A1 with M0
+		{seq = .JMP, cond = .Z, target = 8},                                      // Success on equality
+		{alu = .PASS_M, a = 0, m = .ONE, dest_kind = .A, dest = 2},               // Failure marker
+		{seq = .HALT},
+		{alu = .ADD, a = 1, m = .ONE, dest_kind = .A, dest = 2},                  // A2 = 3
+		{seq = .HALT},
 	}
-	copy(program.control[:], words[:])
+	for word, index in words {
+		program.control[index] = microcode.HALT_WORD if word.seq == .HALT else microcode.encode(word)
+	}
 	return program
 }

@@ -14,7 +14,8 @@ grep -Fx 'CALL 0x0000003C ; 00000020' "$scratch/reassembled.s32" >/dev/null
 "$tool" asm "$scratch/reassembled.s32" > "$scratch/roundtrip.c32n"
 cmp "$demo" "$scratch/roundtrip.c32n"
 
-trace=$("$monitor" --native "$demo" --save "$scratch/complete.c32s")
+"$monitor" --native "$demo" --save "$scratch/complete.c32s" > "$scratch/trace.out" || exit 1
+trace=$(cat "$scratch/trace.out")
 printf '%s\n' "$trace" | grep -Eq '^clock [0-9]+  PC 00000020  CALL$'
 printf '%s\n' "$trace" | grep -Eq '^clock [0-9]+  PC 00000044  RET$'
 total=$(printf '%s\n' "$trace" | sed -n 's/.* after \([0-9]*\) clocks.*/\1/p' | head -n 1)
@@ -138,7 +139,8 @@ written: HALT' 8
 # parsed from the summary line.
 clocks_of() {
     "$tool" asm "$1" > "$scratch/perf.c32n"
-    "$monitor" --native "$scratch/perf.c32n" | sed -n 's/.* after \([0-9]*\) clocks.*/\1/p' | head -n 1
+    "$monitor" --native "$scratch/perf.c32n" > "$scratch/perf.out" || exit 1
+    sed -n 's/.* after \([0-9]*\) clocks.*/\1/p' "$scratch/perf.out" | head -n 1
 }
 
 printf 'LIT 1\nHALT\n' > "$scratch/base.s32"
@@ -164,13 +166,28 @@ draw:
     HALT
 PROGRAM
 band=$(clocks_of "$scratch/band.s32")
+test -n "$base" && test -n "$alu" && test -n "$lit" && test -n "$band"
 echo "native performance: base=$base alu=$alu lit=$lit band=$band"
 test "$((alu - base))" -le 410
 test "$((lit - base))" -le 610
 test "$((band - base))" -le "$((64 * 36 + 40))"
 
 # The data stack overflow trap (reason 2) needs about 2.6 million clocks, far beyond the monitor's
-# 4096-clock budget. The Odin machine test covers it, and Task 11 may add an MCP run_clocks check.
+# 4096-clock budget, so it runs through 800 MCP run_clocks calls of 4096 clocks in one session.
+printf 'loop:\n    LIT 1\n    JMP loop\n' > "$scratch/overflow.s32"
+"$tool" asm "$scratch/overflow.s32" > "$scratch/overflow.c32n"
+{
+    printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"overflow-test","version":"1"}}}'
+    printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+    seq 2 801 | awk '{ printf "{\"jsonrpc\":\"2.0\",\"id\":%d,\"method\":\"tools/call\",\"params\":{\"name\":\"run_clocks\",\"arguments\":{\"clocks\":4096}}}\n", $1 }'
+} > "$scratch/overflow-requests.json"
+"$mcp" "$scratch/overflow.c32n" < "$scratch/overflow-requests.json" > "$scratch/overflow.json"
+jq -e -s '
+    length == 801 and
+    (.[-1].result.structuredContent.state |
+     .phase == "Faulted" and .fault == "Micro_Trap" and
+     ((.instruction / 35184372088832 | floor) % 256) == 2)
+' "$scratch/overflow.json" >/dev/null
 
 # The MCP server reports the stack pointers in the state's native object.
 "$mcp" "$demo" <<'REQUESTS' > "$scratch/mcp.json"

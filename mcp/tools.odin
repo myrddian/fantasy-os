@@ -2,6 +2,7 @@ package mcp
 
 import "core:encoding/json"
 import "core:fmt"
+import cpu "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
 Tool :: struct {
@@ -12,40 +13,51 @@ Tool :: struct {
 
 Schema :: struct {
 	type: string,
-	properties: map[string]Integer_Property,
+	properties: map[string]Property,
 	required: []string `json:"required,omitempty"`,
 	additionalProperties: bool,
 }
 
-Integer_Property :: struct {
+Property :: struct {
 	type: string,
-	minimum, maximum: u32,
+	minimum: Maybe(u32) `json:"minimum,omitempty"`,
+	maximum: Maybe(u32) `json:"maximum,omitempty"`,
+	enum_values: []string `json:"enum,omitempty"`,
 }
 
 list_tools :: proc(id: json.Value) -> bool {
-	empty := Schema{type = "object", properties = make(map[string]Integer_Property)}
+	empty := Schema{type = "object", properties = make(map[string]Property)}
 	clocks := Schema{
 		type = "object",
-		properties = make(map[string]Integer_Property),
+		properties = make(map[string]Property),
 		required = {"clocks"},
 	}
-	clocks.properties["clocks"] = {"integer", 1, machine.MAX_CLOCKS}
+	clocks.properties["clocks"] = {type = "integer", minimum = 1, maximum = machine.MAX_CLOCKS}
 	word := Schema{
 		type = "object",
-		properties = make(map[string]Integer_Property),
+		properties = make(map[string]Property),
 		required = {"word"},
 	}
-	word.properties["word"] = {"integer", 0, 0xffffffff}
-	tools := [7]Tool{
+	word.properties["word"] = {type = "integer", minimum = 0, maximum = 0xffffffff}
+	scratch := Schema{
+		type = "object",
+		properties = make(map[string]Property),
+		required = {"bank", "start", "count"},
+	}
+	scratch.properties["bank"] = {type = "string", enum_values = {"A", "M"}}
+	scratch.properties["start"] = {type = "integer", minimum = 0, maximum = 255}
+	scratch.properties["count"] = {type = "integer", minimum = 1, maximum = 64}
+	tools := [8]Tool{
 		{"machine_reset", "Restore the boot microprogram and reset the CPU and volatile devices.", empty},
-		{"cpu_inspect", "Read CPU state, flags and both scratchpads at the current clock edge.", empty},
+		{"cpu_inspect", "Read CPU state, flags, 16 words of each scratchpad and native stack state.", empty},
 		{"run_clocks", "Run up to the requested number of clock edges, stopping at halt or fault.", clocks},
 		{"step_microinstruction", "Run through one microinstruction retirement, halt or fault.", empty},
 		{"input_push", "Queue one guest input event word at the current edge.", word},
 		{"mailbox_send", "Place one word in the guest's inbound mailbox.", word},
 		{"mailbox_receive", "Consume one word from the guest's outbound mailbox.", empty},
+		{"scratch_read", "Read 1 to 64 words of scratchpad A (256 words) or M (16 words).", scratch},
 	}
-	return reply(id, struct { tools: [7]Tool }{tools})
+	return reply(id, struct { tools: [8]Tool }{tools})
 }
 
 call_tool :: proc(server: ^Server, id: json.Value, params: json.Object) -> bool {
@@ -72,6 +84,8 @@ call_tool :: proc(server: ^Server, id: json.Value, params: json.Object) -> bool 
 			return tool_error(id, "Clock budget rejected")
 		}
 		return run_result(id, run)
+	case "scratch_read":
+		return scratch_read(system, id, arguments)
 	case "input_push", "mailbox_send":
 		word, valid := unsigned_argument(arguments["word"], 0, 0xffffffff)
 		if len(arguments) != 1 || !valid {
@@ -151,4 +165,21 @@ tool_error :: proc(id: json.Value, message: string) -> bool {
 Text_Content :: struct {
 	type: string,
 	text: string,
+}
+
+scratch_read :: proc(system: ^machine.Machine, id: json.Value, arguments: json.Object) -> bool {
+	bank_name, is_string := arguments["bank"].(json.String)
+	start, start_valid := unsigned_argument(arguments["start"], 0, 255)
+	count, count_valid := unsigned_argument(arguments["count"], 1, 64)
+	if len(arguments) != 3 || !is_string || (bank_name != "A" && bank_name != "M") ||
+	   !start_valid || !count_valid {
+		return tool_error(id, "bank must be A or M, start 0 to 255 and count 1 to 64")
+	}
+	bank := cpu.Bank.A if bank_name == "A" else cpu.Bank.M
+	buffer: [64]u32
+	words, ok := machine.read_scratch(system, bank, start, count, buffer[:])
+	if !ok {
+		return tool_error(id, "Range is outside the scratchpad bank (A has 256 words, M has 16)")
+	}
+	return tool_result(id, struct { words: []u32 }{words})
 }

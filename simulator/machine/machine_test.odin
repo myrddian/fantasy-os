@@ -82,6 +82,21 @@ memory_wait_and_snapshot :: proc(t: ^testing.T) {
 	snapshot[4] = 1
 	testing.expect(t, !restore_snapshot(&fork, snapshot))
 	testing.expect(t, inspect(&fork) == actual.state)
+
+	// Restore is atomic: a CPU block the C side rejects must leave the target and its RAM alone.
+	snapshot[len(SNAPSHOT_HEADER)] = 0xff // Phase word 0 is out of range.
+	ram_index := SNAPSHOT_CPU_END + 100
+	original_byte := fork.ram[100]
+	snapshot[ram_index] = original_byte ~ 0xff
+	testing.expect(t, !restore_snapshot(&fork, snapshot))
+	testing.expect(t, inspect(&fork) == actual.state)
+	testing.expect(t, fork.ram[100] == original_byte)
+
+	testing.expect(t, !restore_snapshot(&fork, snapshot[:len(snapshot) - 1]))
+	long := make([]byte, SNAPSHOT_SIZE + 1)
+	defer delete(long)
+	testing.expect(t, !restore_snapshot(&fork, long))
+	testing.expect(t, inspect(&fork) == actual.state)
 }
 
 @(test)

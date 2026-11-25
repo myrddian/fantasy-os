@@ -172,8 +172,61 @@ static void native_store_at_dsp_completes(void)
     bench_free(&bench);
 }
 
+/*
+ * An own STOREB with PUSH writes the low byte of M to lane 0 of the address that becomes the new
+ * TOS home. The push puts the address 0x003EFFFC in TOS, then the snoop merges the byte 1 into
+ * lane 0, giving 0x003EFF01. RAM holds only the written lane, so it is 1 until TOS spills.
+ */
+static void own_storeb_merges_into_new_tos(void)
+{
+    Program program;
+    prelude(&program, 20, 2);
+    emit_constant(&program, 2, 0x3EFFFC);
+    Microinstruction store = with_stack(to(word(ALU_PASS_L, L_A, 2, M_ONE), DEST_M_SPACE, DEST_TOS),
+                                        STACK_PUSH);
+    store.mem = MEM_STOREB;
+    emit(&program, store);
+    Bench bench;
+    bench_init(&bench, &program);
+
+    run_edges(&bench, 200);
+    assert(bench_observe(&bench, CONS32_PHASE) == CONS32_HALTED);
+    assert(ram_word(&bench, 0x3EFFFC) == 0x00000001);
+    assert(bench_observe(&bench, CONS32_DSP) == 0x3EFFFC);
+    assert(bench_observe(&bench, CONS32_BUFFERED) == 1);
+    assert(bench_observe(&bench, CONS32_TOS) == 0x003EFF01);
+    bench_free(&bench);
+}
+
+/*
+ * An own STORE with PUSH writes M15 to the address that becomes the new TOS home. The push
+ * commits the address into TOS first, then the store's write snoops over it with all four lanes.
+ */
+static void own_store_push_into_new_tos_home(void)
+{
+    Program program;
+    prelude(&program, 20, 2);
+    emit_constant(&program, 2, 0x3EFFFC);
+    Microinstruction store = with_stack(to(word(ALU_PASS_L, L_A, 2, 15), DEST_M_SPACE, DEST_TOS),
+                                        STACK_PUSH);
+    store.mem = MEM_STORE;
+    emit(&program, store);
+    Bench bench;
+    bench_init(&bench, &program);
+
+    run_edges(&bench, 200);
+    assert(bench_observe(&bench, CONS32_PHASE) == CONS32_HALTED);
+    assert(ram_word(&bench, 0x3EFFFC) == 0xFFFFFFFF);
+    assert(bench_observe(&bench, CONS32_DSP) == 0x3EFFFC);
+    assert(bench_observe(&bench, CONS32_BUFFERED) == 1);
+    assert(bench_observe(&bench, CONS32_TOS) == 0xFFFFFFFF);
+    bench_free(&bench);
+}
+
 void test_coherence(void)
 {
+    own_storeb_merges_into_new_tos();
+    own_store_push_into_new_tos_home();
     load_aliasing_buffer_writes_back();
     aliasing_tos_spills_and_fills_two();
     store_nos_over_tos_home_completes();

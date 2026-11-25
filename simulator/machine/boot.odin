@@ -2,7 +2,8 @@ package machine
 
 import "cons32:microcode"
 
-// The boot program of spec/microarchitecture/processor-v1.md: a field round trip that
+// The boot program, whose reference behavior is described in README.md and checked by
+// tests/integration/monitor.sh: a field round trip that
 // leaves A2 = 3 and M1 = 0x21 on success (A2 = 1 on failure).
 @(private)
 boot_program :: proc() -> microcode.Program {

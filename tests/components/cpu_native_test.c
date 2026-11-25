@@ -67,6 +67,35 @@ static void native_dispatch_and_lit(void)
     bench_free(&bench);
 }
 
+/* Store writes are refused during a NATIVE Fetch wait and accepted after reset (ruling R18). */
+static void store_writes_refused_while_waiting(void)
+{
+    Program program;
+    native_init(&program, false, false);
+    halt_handler(&program);
+    Bench bench;
+    bench_init(&bench, &program);
+    const uint32_t code[] = {OP_HALT};
+    poke_words(&bench, 0, code, 1);
+
+    assert(run_edges(&bench, 7) == 7);
+    assert(bench_observe(&bench, CONS32_PHASE) == CONS32_FETCH);
+    assert(cons32_cpu_write_control(bench.cpu, 100, MICRO_HALT_WORD) == 0);
+    assert(cons32_cpu_write_dispatch(bench.cpu, 100, 5) == 0);
+    assert(cons32_cpu_read_control(bench.cpu, 100) == program.control[100]);
+    assert(cons32_cpu_read_dispatch(bench.cpu, 100) == program.dispatch[100]);
+
+    run_edges(&bench, 100);
+    assert(bench_observe(&bench, CONS32_PHASE) == CONS32_HALTED);
+    assert(cons32_cpu_write_control(bench.cpu, 100, MICRO_HALT_WORD) == 1);
+    cons32_cpu_reset(bench.cpu);
+    assert(bench_observe(&bench, CONS32_PHASE) == CONS32_FETCH);
+    assert(cons32_cpu_write_control(bench.cpu, 101, MICRO_HALT_WORD) == 1);
+    assert(cons32_cpu_write_dispatch(bench.cpu, 100, 5) == 1);
+    assert(cons32_cpu_read_dispatch(bench.cpu, 100) == 5);
+    bench_free(&bench);
+}
+
 /* NOP (opcode 2) is PASS_L A0 ZERO NATIVE. Opcode 3 is PASS_L A0 ZERO, ADD A1 ONE -> A1 NATIVE. */
 static uint32_t bad_opcode_program(Program *program)
 {
@@ -289,6 +318,7 @@ static void poisoned_prefetch_faults_only_when_consumed(void)
 void test_native(void)
 {
     native_dispatch_and_lit();
+    store_writes_refused_while_waiting();
     native_bad_opcode_vector();
     native_dispatch_missing();
     next_word_outside_native_mode_faults();

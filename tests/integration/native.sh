@@ -20,6 +20,8 @@ printf '%s\n' "$trace" | grep -Eq '^clock [0-9]+  PC 00000020  CALL$'
 printf '%s\n' "$trace" | grep -Eq '^clock [0-9]+  PC 00000044  RET$'
 total=$(printf '%s\n' "$trace" | sed -n 's/.* after \([0-9]*\) clocks.*/\1/p' | head -n 1)
 test -n "$total"
+printf '%s\n' "$trace" | grep -Fx 'Halted at uPC=018 after 85 clocks   A0=0 A1=0 A2=0 M0=4294967295 M1=4128768' >/dev/null
+test "$total" = 85
 printf '%s\n' "$trace" | grep -Fx 'PC=0000003C SP=003EFFFC RP=00400000 HP=00100008 TOS=0000002A' >/dev/null
 "$monitor" --native "$demo" --clocks "$((total / 2))" --save "$scratch/paused.c32s" >/dev/null
 "$monitor" --restore "$scratch/paused.c32s" --save "$scratch/resumed.c32s" >/dev/null

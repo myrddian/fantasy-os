@@ -2,7 +2,7 @@
 
 ## First target
 
-Translate the v0 controller and datapath to handwritten SystemVerilog. Use synchronous single-port control storage and explicit phases for control-word fetch, operand sampling, dispatch lookup and commit. A 256 × 48-bit control store uses 12,288 payload bits before implementation overhead. The dispatch table needs 256 × 9 bits for targets and the unset sentinel. Start with resettable scratchpad registers so the v0 reset contract does not depend on clearing block RAM at once. Test reset during each active phase, entry writes at valid boundaries and fault suppression of writeback.
+Translate the [CPU v1](../spec/microarchitecture/processor-v1.md) controller and datapath to handwritten SystemVerilog. The controller issues a microword per edge, so the control store needs a synchronous read that returns the next word on the following edge. A 4,096 × 64-bit control store holds 262,144 payload bits before implementation overhead. The dispatch memory is 1,024 entries of 13 bits, enough for a target below 4,096 and the unset sentinel 4,096. The A scratchpad is 256 words, the M scratchpad 16, and the micro-return stack 32 entries. These map to block RAM. The 64-entry data stack buffer and the 2-word prefetch queue need read ports for TOS and NOS and are likely registers or distributed RAM. Start with resettable registers for state the reset contract clears so reset does not depend on clearing block RAM at once. Test reset in each phase, entry writes at valid boundaries, fault suppression, stack spill and fill ordering, and prefetch flush on a matching bus write.
 
 Check inferred memory type, port usage and timing after synthesis. An FPGA board is selected after evaluating available block RAM, external memory and peripheral I/O. The nominal clock rate remains a design target until place and route. [Yosys memory mapping](https://yosyshq.readthedocs.io/projects/yosys/en/latest/using_yosys/synthesis/memory.html)
 
@@ -16,19 +16,22 @@ Use SystemC for a clocked reference integration model if it adds value during bu
 | --- | --- |
 | Independent fixtures → C components | Boundary arithmetic, carry/borrow, full-width BYTE, class validation, old-state writeback, return to fetch |
 | C CPU → Odin host | Scripted reset, tick boundaries, retire, halt, state inspection and deterministic reset/replay |
-| C reference → SystemC and Verilator | Micro-PC, phase, latched control word and operands, flags, destination and value, fault and retire each edge |
+| C reference → SystemC and Verilator | Micro-PC, phase, latched control word and operands, flags, NPC, IR, DSP, RSP, TOS, NOS, stack-buffer and prefetch depth, bus request, fault and retire each edge |
 | RTL → board | Same microcode image and vectors, register observations at matching edges and retire boundaries, bus handshakes when available |
 
 Use expected vectors derived from the specification. Add seeded random streams and preserve failing seeds and stimulus. Export VCD from RTL for first-divergence diagnosis. A generic waveform dump is a later monitor feature. Version any image shared with an FPGA and compare its digest on both backends before starting. [Verilator tracing](https://verilator.org/guide/latest/exe_verilator.html)
 
 ## Implementation order
 
+The order of comparisons below follows the build order. Steps 1 to 7 were first met on the v0 CPU. CPU v1 keeps each one and adds step 8.
+
 1. Verify pure C ALU, BYTE and encoding behavior. Verify reset, store validation and sequencing with a hand-encoded fixture.
 2. Run a named Odin boot microprogram through that ABI. Verify exact retirement order and the final scratchpad values through the monitor.
 3. Add the host-side MCP proof of concept, with protocol initialization, discovery, reset, bounded edge execution, microinstruction step, inspection and errors.
 4. Verify DISPATCH, micro-call/return and the standalone microassembler against independent edge fixtures and a portable assembled image. Use these fixtures for the first RTL comparison.
 5. Compare the [Phase 2 memory bus](../spec/bus/memory-v1.md) against RTL, including wait edges, byte lanes, faults, and reset cancellation. Use snapshot replay to reproduce a transaction from the edge where execution diverges.
-6. Run the [native instruction handlers](../microcode/native/stack.uasm) as the same control-store image on both implementations. Compare the native PC, data and return stack pointers, pair heap writes and the microclock trace. The Phase 3 pair demo provides a checked-in fixture.
+6. Run the [native instruction handlers](../microcode/native/stack.uasm) as the same control-store image on both implementations. Compare the native PC, data and return stack pointers, pair heap writes and the microclock trace. The Phase 3 pair demo provides a checked-in fixture, which halts after 85 clocks on v1.
 7. Replay the [Phase 4 peripheral registers](../spec/devices/mmio-v1.md) at the bus boundary. Compare framebuffer bytes, FIFO ordering, timer expiry edges, PCM samples and the block transfer's commit edge before adding board-specific scanout and audio interfaces.
+8. Compare the v1 pipeline: dispatch and retirement timing against the [bus timing table](../spec/microarchitecture/processor-v1.md#bus-unit-and-timing), stack buffer spill, fill and coherence write-back order, prefetch flush and poison, and the [snapshot v3](../spec/snapshots/format-v3.md) CPU block at every edge of a native program. The native performance checks (2 clocks per simple operation, 6 per `LIT`/`ADD` pair) give end-to-end bounds.
 
 Current status is tracked in the [README](../README.md).

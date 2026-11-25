@@ -3,8 +3,14 @@ package machine
 import "core:testing"
 import "cons32:microcode"
 
-MEMORY_IMAGE :: #load("../../build/memory-demo.c32u", []byte)
-PAIRS_IMAGE :: #load("../../build/pairs-demo.c32n", []byte)
+// Test images are embedded only under `odin test` so host builds never need them.
+when ODIN_TEST {
+	MEMORY_IMAGE :: #load("../../build/memory-demo.c32u", []byte)
+	PAIRS_IMAGE :: #load("../../build/pairs-demo.c32n", []byte)
+} else {
+	MEMORY_IMAGE :: []byte{}
+	PAIRS_IMAGE :: []byte{}
+}
 
 @(test)
 boot_and_replay :: proc(t: ^testing.T) {

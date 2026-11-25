@@ -125,15 +125,15 @@ The bus contract, wait counts and the Odin edge loop are unchanged. The CPU hold
 4. If the bus is free and the MIR still needs something, the CPU latches one transaction, by priority: stack fill or spill, then the microword's own transaction (once its other requirements are met), then a prefetch it is waiting for.
 5. If the bus is still free and native mode wants words, a prefetch is latched.
 
-A transaction that ended in step 1 leaves the bus free for steps 4 and 5 of the same edge. A latched request is presented on the next edge. A latched prefetch is not cancelled by a stall, only by a flush or fault.
+The bus is free for steps 4 and 5 of an edge in three cases. A transaction ended in step 1 of that edge. The microword's own transaction completed in step 2 and the microword retired on that edge, so step 5 may latch a prefetch on the edge it retires. A prefetch, latched or in flight, was cancelled on that edge by an NPC-write flush or a write-match discard, and the cancelled response is dropped. A latched request is presented on the next edge. A latched prefetch is not cancelled by a stall, only by a flush or fault.
 
 | Case | Edges |
 | --- | --- |
 | Straight-line microword | 1 |
 | Reset fill | 1 |
-| RAM LOAD, STORE, LOADB or STOREB | 3: issue and latch, one wait, ready |
-| Device access | 2: issue and latch, ready |
-| ROM read | 4: issue and latch, two waits, ready |
+| RAM LOAD, STORE, LOADB or STOREB, and RPUSH or RPOP to RAM | 3: issue and latch, one wait, ready |
+| Device access, including RPUSH or RPOP | 2: issue and latch, ready |
+| ROM read, including RPOP | 4: issue and latch, two waits, ready |
 | Bus ERROR | 2: issue and latch, fault on the first response edge |
 | Native prefetch of RAM words | one word every 2 edges once streaming, since the next prefetch latches on the ready edge of the last |
 

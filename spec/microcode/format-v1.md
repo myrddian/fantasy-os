@@ -99,7 +99,7 @@ Each retired microword prints one line:
 clock NN  uPC XXX  <canonical source>
 ```
 
-`NN` is the clock counter after the retiring edge in decimal, with at least two digits. `XXX` is the micro-PC of the microword as three uppercase hex digits. Two spaces separate the parts. A faulting microword prints no line.
+`NN` is the clock counter after the retiring edge in decimal, with at least two digits. `XXX` is the micro-PC of the microword as three uppercase hex digits. Two spaces separate the parts. A microword whose NATIVE dispatch faults or enters vector 5 still retired, so its line prints. A microword suppressed by its own fault or by vectors 1–4 prints no line.
 
 The canonical source prints clauses in this order, separated by single spaces: datapath, `-> DEST`, `FLAGS`, the stack operation, the memory operation, then the optional `IF c` followed by the sequencing clause. A NEXT microword with no other clause prints nothing in the sequencing position. The datapath prints as `OP L M`, with `POSITION WIDTH` appended for EXTRACT and DEPOSIT. It is omitted when it is `PASS_L A0 ZERO`, or `PASS_L A0` with any M in a DISPATCH microword. If nothing else would print, the default datapath prints.
 

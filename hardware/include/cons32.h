@@ -17,7 +17,7 @@
 #define CONS32_ROM_BASE UINT32_C(0xfffe0000)
 #define CONS32_BUS_READY (UINT64_C(1) << 32)
 #define CONS32_BUS_ERROR (UINT64_C(1) << 33)
-/* Provisional until the v1 snapshot format lands. The current save zero-fills the buffer. */
+/* The CPU block of spec/snapshots/format-v3.md. */
 #define CONS32_CPU_SNAPSHOT_WORDS UINT32_C(5552)
 
 enum cons32_bus_command { CONS32_BUS_IDLE, CONS32_BUS_READ, CONS32_BUS_WRITE };

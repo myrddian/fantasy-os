@@ -11,5 +11,6 @@ int main(void)
     test_coherence();
     test_native();
     test_return_stack();
+    test_snapshot();
     puts("C components and clock transitions passed");
 }

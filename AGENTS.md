@@ -1,8 +1,21 @@
 # CONS-32
 
-CONS-32 is the hardware and simulation project within fantasy-system. Start with [README.md](README.md) and the specifications under `spec/`.
+CONS-32 is the hardware and simulation project within fantasy-system. Start with [README.md](README.md).
+
+## Read before changing anything
+
+Read the `docs/` folder before you plan or edit, and read the parts of `spec/` that cover the area you touch.
+
+- [docs/coding-standard.md](docs/coding-standard.md) is mandatory before writing code. It sets formatting, naming and the file and function size limits.
+- [docs/adr/](docs/adr/) records why the architecture is shaped as it is. Do not reverse a decision without a new ADR.
+- [docs/provenance/sources.md](docs/provenance/sources.md) governs outside code. Record its exact source and licensing terms before incorporating any.
+- [docs/fpga-and-verification.md](docs/fpga-and-verification.md) and [docs/research/](docs/research/) give the hardware roadmap and background.
+- `spec/` defines observable instruction, timing, ABI, image and snapshot semantics.
+
+## Rules
 
 - Write the hardware reference model in C17 using explicit fixed-width state and deterministic clock transitions.
 - Keep machine control and host transports in Odin behind the versioned C ABI. Keep protocol details out of hardware code.
-- Update the specification and tests when observable instruction or timing semantics change. Run `make test` from the repository root.
-- Record the exact source and licensing terms before incorporating outside code. See [source provenance](docs/provenance/sources.md).
+- Keep files and routines small and single-purpose. When a file or routine nears its limit, split it along its responsibilities instead of growing it. Never satisfy `make check` by cramming code.
+- Update the specification and tests when observable instruction or timing semantics change.
+- Run `make test` from the repository root before reporting work as done. It runs `make check` first.

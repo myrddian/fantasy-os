@@ -17,7 +17,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
                   $(wildcard simulator/bindings/*.odin simulator/machine/*.odin)
 
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 desktop play-phase4 \
-        test test-core test-microcode test-memory test-native test-mcp test-devices test-desktop clean
+        check test test-core test-microcode test-memory test-native test-mcp test-devices test-desktop clean
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native
 
@@ -117,7 +117,10 @@ test-devices: build/device-tests build/cons32-monitor build/cons32-mcp build/dev
 test-desktop: build/cons32-desktop build/devices-demo.c32n
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once build/devices-demo.c32n
 
-test: test-core test-mcp test-microcode test-memory test-native test-devices
+check:
+	sh scripts/check-structure.sh
+
+test: check test-core test-mcp test-microcode test-memory test-native test-devices
 
 clean:
 	rm -rf build

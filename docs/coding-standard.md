@@ -2,6 +2,25 @@
 
 Use UTF-8, LF, a final newline and no trailing whitespace. Keep one logical operation per line. Aim for 100 columns and wrap at logical boundaries. Longer lines are reasonable for URLs, test fixtures and exact protocol strings. Use blank lines to separate stages of a routine. Format new code and the blocks you change. Keep broad formatting-only edits separate from functional changes.
 
+## Structure and size
+
+Each file owns one responsibility and is named for it, for example `snapshot.c` or `options.odin`. Do not create catch-all files such as `utils`, `helpers`, `misc` or `common`. Put new behavior in the file that owns it, or start a new file when no existing one does.
+
+| Limit | Warning | Error |
+| --- | --- | --- |
+| Lines per source file | 300 | 400 |
+| Lines per C function or Odin procedure | 60 | 100 |
+| Columns per line outside `tests/` and URLs | — | 120 |
+
+`make check` enforces these limits, and `make test` runs it first. The limits cover C, headers, Odin, shell, microassembly and native assembly under the source directories. Specifications and documentation are exempt.
+
+- Split a file at its responsibility boundaries before it reaches the error limit, not after. Move whole cohesive groups, such as a subsystem's state, transfer or validation. When a split needs private types, share them through an internal header or package-private declarations rather than widening the public ABI.
+- Split a long routine into named steps that each do one thing. A large dispatch `switch` over a fixed encoding may approach the warning limit when every case is short.
+- Do not pass the check by joining statements, packing literals or other tricks that hurt reading. Changing a limit or adding an exemption requires a change to this standard in its own commit.
+- Search for existing code before adding a helper, and reuse it rather than duplicating logic. Keep each change scoped to its task, with no drive-by rewrites of unrelated code.
+- Keep large data out of source. Tables, images and fixtures belong in their own files, loaded at build time as the native microcode image is.
+- Commit sources only. Build output, generated images, binaries and vendored code stay out of the repository.
+
 ## C17 hardware model
 
 - Use four spaces per indentation level. Put a function's opening brace on the next line and attach control-flow braces to the statement. Brace every control-flow body. Put case labels at the same indentation as their switch and indent case bodies.

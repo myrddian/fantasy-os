@@ -118,13 +118,13 @@ After the source, three optional fields follow in this order, each preceded by t
 | Field | Condition | Rendering |
 | --- | --- | --- |
 | `-> uPC XXX` | The next micro-address is not uPC + 1. Never for HALT | Three uppercase hex digits |
-| `DEST=XXXXXXXX` | A destination was written | The value written, as eight uppercase hex digits. For LOAD and LOADB it is the loaded value |
+| `NAME=XXXXXXXX` | A destination was written | `NAME` is the destination's canonical name, such as `A2`, `M0`, `TOS` or `RPUSH`. The value written follows as eight uppercase hex digits. For LOAD and LOADB it is the loaded value |
 | `Z=n N=n C=n` | FLAGS is set | The committed flags, each 0 or 1 |
 
 For the three-microword example in the [processor v1 specification](../microarchitecture/processor-v1.md), the trace is:
 
 ```
-clock 02  uPC 000  ADD A0 ONE -> A0  DEST=00000001
-clock 03  uPC 001  ADD A0 ONE -> A0 FLAGS  DEST=00000002  Z=0 N=0 C=0
+clock 02  uPC 000  ADD A0 ONE -> A0  A0=00000001
+clock 03  uPC 001  ADD A0 ONE -> A0 FLAGS  A0=00000002  Z=0 N=0 C=0
 clock 04  uPC 002  HALT
 ```

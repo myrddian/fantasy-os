@@ -22,7 +22,7 @@ trace :: proc(system: ^machine.Machine, before, after: machine.State) {
 		fmt.printf("  -> uPC %03X", after.micro_pc)
 	}
 	if value, written := destination_value(system, micro, after); written {
-		fmt.printf("  DEST=%08X", value)
+		fmt.printf("  %s=%08X", destination_name(micro), value)
 	}
 	if micro.flags {
 		fmt.printf("  Z=%d N=%d C=%d", after.flags & 1, (after.flags >> 1) & 1, (after.flags >> 2) & 1)
@@ -72,4 +72,12 @@ destination_value :: proc(
 		}
 	}
 	return 0, false
+}
+
+// The destination's canonical name, as the source prints it after "->".
+destination_name :: proc(micro: microcode.Micro) -> string {
+	if micro.dest_kind == .A {
+		return fmt.tprintf("A%d", int(micro.dest))
+	}
+	return fmt.tprintf("%v", microcode.Dest_M(micro.dest))
 }

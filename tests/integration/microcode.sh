@@ -11,7 +11,7 @@ trap 'exit 1' HUP INT TERM
 trace=$("$monitor" "$example")
 printf '%s\n' "$trace" | grep -qx 'clock 03  uPC 001  DISPATCH M0 0 1 0x20  -> uPC 003'
 printf '%s\n' "$trace" | grep -qx 'clock 04  uPC 003  CALL 0x007  -> uPC 007'
-printf '%s\n' "$trace" | grep -qx 'clock 05  uPC 007  ADD A2 ONE -> A2 RET  -> uPC 004  DEST=00000001'
+printf '%s\n' "$trace" | grep -qx 'clock 05  uPC 007  ADD A2 ONE -> A2 RET  -> uPC 004  A2=00000001'
 printf '%s\n' "$trace" | grep -qx 'Halted at uPC=006 after 8 clocks   A0=0 A1=0 A2=1 M0=1 M1=0'
 
 printf '\357\273\277\n\342\200\213\nHALT\n' > "$scratch/blank-lines.uasm"

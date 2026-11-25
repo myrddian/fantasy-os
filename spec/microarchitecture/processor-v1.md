@@ -36,7 +36,7 @@ The v0 phases `Read` (1) and `Lookup` (5) are retired. A halted or faulted tick 
 
 ## Ordering within one microword
 
-A microword takes effect in this order. A fault or vector before the last step suppresses every effect of the microword.
+A microword takes effect in this order. A fault or vector raised by the microword's own requirements before the last step suppresses every effect of the microword. Faults and vectors raised by the NATIVE dispatch do not, as the NATIVE rule below states.
 
 1. Operands are read from state before the edge: L, M, the flags, the stack values, NPC, IR, DSP and RSP. A NEXT_WORD or RPOP operand is consumed here.
 2. The ALU computes its result.
@@ -54,7 +54,7 @@ NPC holds the byte address of the next native word to consume. Writing NPC enabl
 - **NEXT_WORD** as an M source consumes the queued word at NPC and advances NPC by 4. The microword stalls until a word is queued. Outside native mode it faults `Bad_Instruction`.
 - **NATIVE** consumes the opcode word at NPC after any NEXT_WORD or NPC write in the same microword. It latches the word into IR and advances NPC by 4. Bits 31:8 nonzero enter vector 5. Otherwise the next micro-address is dispatch entry `IR[7:0]`, and an unset entry faults `Dispatch_Missing`. Outside native mode it faults `Bad_Instruction`.
 - A microword with NATIVE retires without waiting for the opcode. If the opcode is queued once the microword's own effects apply, dispatch happens on the same edge, and the handler executes on the next edge. Otherwise the sequencer enters `Fetch` with an empty MIR. It dispatches on the first edge on which the opcode is queued, and the handler executes on the edge after that.
-- A bad opcode word does not consume the opcode. Vector 5, `Dispatch_Missing` and a poisoned-entry `Memory_Error` leave NPC and IR unchanged. When the dispatch is on the same edge as the NATIVE microword, they suppress the whole microword. When the dispatch was deferred, the microword has already retired.
+- A bad opcode word does not consume the opcode. Vector 5, `Dispatch_Missing` and a poisoned-entry `Memory_Error` leave NPC and IR unchanged. They never suppress the microword that carried NATIVE. Its effects belong to the previous native instruction and always commit. The dispatch problem is handled as the next-address step, on the same edge if the opcode was queued and from the `Fetch` wait otherwise. The resulting architectural state is the same either way, and only the clock count differs. The micro-PC of a fault stays on the NATIVE microword.
 - A prefetch that returns bus ERROR is kept as a poisoned entry. Consuming it with NEXT_WORD or NATIVE faults `Memory_Error`. Discarding it on a flush has no effect.
 - Any bus write whose word address matches a queued word flushes the queue and discards a matching or later in-flight prefetch, so guest-modified code executes correctly. This applies to every bus write: a MEM store, an RPUSH and a stack spill. The flush takes effect on the write's ready edge, before the NATIVE check of that edge.
 
@@ -84,7 +84,7 @@ RSP and RPOP as M sources read the value before the edge. The micro-return stack
 
 ## Vectors and faults
 
-Micro-addresses 0–7 are entry points. 0 is reset. Vectors 1–4 are the stack conditions above and 5 is a bad native opcode word. 6 and 7 are reserved. Entering a vector suppresses every effect of the offending microword, saves no state and replaces the next micro-address. The vector word executes on the following edge. The native microprogram places a jump or a `TRAP` at each vector, so trap reasons 1–8 remain exactly as in native-v1.
+Micro-addresses 0–7 are entry points. 0 is reset. Vectors 1–4 are the stack conditions above and 5 is a bad native opcode word. 6 and 7 are reserved. Entering vectors 1–4 suppresses every effect of the offending microword. Vector 5 suppresses nothing, since the dispatch belongs to the next-address step. Entering a vector saves no state and replaces the next micro-address. The vector word executes on the following edge. The native microprogram places a jump or a `TRAP` at each vector, so trap reasons 1–8 remain exactly as in native-v1.
 
 | Vector | Cause |
 | --- | --- |
@@ -107,7 +107,7 @@ The fault set and its numbering are unchanged from v0.
 | `Memory_Error` | 7 | A microword's own transaction or a consumed poisoned word got ERROR |
 | `Micro_Trap` | 8 | TRAP, with its reason byte in bits 7:0 of the target |
 
-A fault suppresses the faulting microword's effects, cancels any bus transaction in flight and enters `Faulted`. Faults and vectors are evaluated at fixed points.
+A fault, except one raised by the NATIVE dispatch, suppresses the faulting microword's effects. Every fault cancels any bus transaction in flight and enters `Faulted`. Faults and vectors are evaluated at fixed points.
 
 1. On the first edge a microword is in the MIR, ignoring stalls: `Bad_Instruction`, then `PC_Overflow`, `Return_Overflow` and `Return_Underflow` for the taken path, then vectors 1, 2, 3 and 4 in that order. `PC_Overflow` is raised before the micro-return stack is checked. The vector conditions depend only on registers, so they do not wait for fills.
 2. On the retire edge, after all requirements are met: `Dispatch_Overflow`, `Dispatch_Missing`, vector 5, a poisoned NEXT_WORD or NATIVE word, and `Micro_Trap`.

@@ -7,9 +7,6 @@ import cpu "cons32:simulator/bindings"
 MEMORY_IMAGE :: #load("../../build/memory-demo.c32u", []byte)
 PAIRS_IMAGE :: #load("../../build/pairs-demo.c32n", []byte)
 
-// Task 9 supplies the native microprogram that native_pairs needs.
-NATIVE_MICROCODE_READY :: false
-
 @(test)
 boot_and_replay :: proc(t: ^testing.T) {
 	first, second: Machine
@@ -114,9 +111,6 @@ scratch_and_native_tos :: proc(t: ^testing.T) {
 
 @(test)
 native_pairs :: proc(t: ^testing.T) {
-	when !NATIVE_MICROCODE_READY {
-		return
-	}
 	system: Machine
 	if !testing.expect(t, init(&system)) {
 		return

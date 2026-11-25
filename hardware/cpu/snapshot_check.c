@@ -38,7 +38,8 @@ static bool execution_consistent(const Cpu *cpu)
         return false;
     }
     /* A MIR is loaded from the store, and the store is writable only outside Execute. */
-    if ((phase == CONS32_EXECUTE || phase == CONS32_BUS_WAIT) && exec->mir != cpu->control[exec->pc]) {
+    if ((phase == CONS32_EXECUTE || phase == CONS32_BUS_WAIT) &&
+        exec->mir != cpu->control[exec->pc]) {
         return false;
     }
     if (phase == CONS32_HALTED && exec->mir != MICRO_HALT_WORD) {
@@ -82,7 +83,8 @@ static bool lanes_match(const Microinstruction *ins, const BusState *bus)
     case MEM_LOAD: return bus->command == CONS32_BUS_READ && bus->lanes == FULL_LANES;
     case MEM_STORE: return bus->command == CONS32_BUS_WRITE && bus->lanes == FULL_LANES;
     case MEM_LOADB:
-        return bus->command == CONS32_BUS_READ && bus->lanes == FULL_LANES && (bus->address & 3u) == 0;
+        return bus->command == CONS32_BUS_READ && bus->lanes == FULL_LANES &&
+               (bus->address & 3u) == 0;
     case MEM_STOREB: {
         uint32_t lane = bus->lanes == 1 ? 0 : bus->lanes == 2 ? 1 : bus->lanes == 4 ? 2 : 3;
         return bus->command == CONS32_BUS_WRITE && byte_lane == 0 && bus->lanes != 0 &&
@@ -168,6 +170,6 @@ bool snapshot_consistent(const Cpu *cpu)
         cpu->bus.purpose != BUS_PREFETCH) {
         return false;
     }
-    return execution_consistent(cpu) && stack_consistent(&cpu->stack) && queue_consistent(&cpu->fetch) &&
-           bus_consistent(cpu);
+    return execution_consistent(cpu) && stack_consistent(&cpu->stack) &&
+           queue_consistent(&cpu->fetch) && bus_consistent(cpu);
 }

@@ -70,7 +70,8 @@ static bool needs_own(const Microinstruction *ins)
 static void latch_own(Cpu *cpu, const Microinstruction *ins, bool own_allowed)
 {
     uint32_t m = unit_read_m(cpu, ins);
-    uint32_t value = cons32_alu(ins->alu, unit_read_l(cpu, ins), m, ins->position, ins->width).value;
+    uint32_t l = unit_read_l(cpu, ins);
+    uint32_t value = cons32_alu(ins->alu, l, m, ins->position, ins->width).value;
     if (ins->mem == MEM_NONE) {
         if (own_allowed) {
             fetch_latch_return(cpu, ins, value);

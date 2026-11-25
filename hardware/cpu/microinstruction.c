@@ -6,8 +6,8 @@ static bool valid_fields(const Microinstruction *ins)
     bool uses_rpush = ins->dest_kind == DEST_M_SPACE && ins->dest == DEST_RPUSH;
     uint32_t bus_users = (ins->mem != MEM_NONE) + (ins->m == M_RPOP) + uses_rpush;
 
-    if (ins->alu > ALU_DEPOSIT || ins->l > L_NOS || ins->m > M_RPOP || ins->dest_kind > DEST_M_SPACE ||
-        ins->mem > MEM_STOREB) {
+    if (ins->alu > ALU_DEPOSIT || ins->l > L_NOS || ins->m > M_RPOP ||
+        ins->dest_kind > DEST_M_SPACE || ins->mem > MEM_STOREB) {
         return false;
     }
     if ((ins->dest_kind == DEST_NONE && ins->dest != 0) ||
@@ -25,13 +25,14 @@ static bool valid_fields(const Microinstruction *ins)
     if (bus_users > 1 || (bus_users == 1 && retire_faults)) {
         return false;
     }
-    return !(ins->dest_kind == DEST_M_SPACE && (ins->dest == DEST_DSP || ins->dest == DEST_DS_BASE) &&
-             ins->stack != STACK_NONE);
+    return !(ins->dest_kind == DEST_M_SPACE &&
+             (ins->dest == DEST_DSP || ins->dest == DEST_DS_BASE) && ins->stack != STACK_NONE);
 }
 
 static bool valid_sequencing(uint64_t word, const Microinstruction *ins)
 {
-    if (ins->seq > SEQ_TRAP || ins->cond > COND_NC || (ins->cond != COND_ALWAYS && ins->seq == SEQ_NEXT)) {
+    if (ins->seq > SEQ_TRAP || ins->cond > COND_NC ||
+        (ins->cond != COND_ALWAYS && ins->seq == SEQ_NEXT)) {
         return false;
     }
     switch (ins->seq) {

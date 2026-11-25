@@ -12,11 +12,15 @@ DatapathResult cons32_alu(enum alu_operation operation, uint32_t l, uint32_t m, 
     case ALU_PASS_M: value = m; break;
     case ALU_ADD:
         value = l + m;
-        if (value < l) flags |= CONS32_CARRY;
+        if (value < l) {
+            flags |= CONS32_CARRY;
+        }
         break;
     case ALU_SUB:
         value = l - m;
-        if (l >= m) flags |= CONS32_CARRY;
+        if (l >= m) {
+            flags |= CONS32_CARRY;
+        }
         break;
     case ALU_AND: value = l & m; break;
     case ALU_OR: value = l | m; break;
@@ -26,7 +30,9 @@ DatapathResult cons32_alu(enum alu_operation operation, uint32_t l, uint32_t m, 
     case ALU_SHR: value = l >> shift; break;
     case ALU_SAR:
         value = l >> shift;
-        if (l >> 31) value |= ~(UINT32_MAX >> shift);
+        if (l >> 31) {
+            value |= ~(UINT32_MAX >> shift);
+        }
         break;
     case ALU_MUL: value = l * m; break;
     case ALU_EXTRACT: value = (m >> position) & (UINT32_MAX >> (32 - width)); break;
@@ -37,7 +43,13 @@ DatapathResult cons32_alu(enum alu_operation operation, uint32_t l, uint32_t m, 
     }
     }
 
-    if (value == 0) flags |= CONS32_ZERO;
-    if (value >> 31) flags |= CONS32_NEGATIVE;
+    if (value == 0) {
+
+        flags |= CONS32_ZERO;
+
+    }
+    if (value >> 31) {
+        flags |= CONS32_NEGATIVE;
+    }
     return (DatapathResult){value, flags};
 }

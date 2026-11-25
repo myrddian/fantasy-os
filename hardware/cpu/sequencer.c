@@ -25,6 +25,8 @@ static uint32_t fault_edge(Cpu *cpu, uint32_t fault)
 static uint32_t vector_edge(Cpu *cpu, uint32_t vector)
 {
     load_mir(cpu, vector);
+    cpu->exec.phase = CONS32_EXECUTE;
+    unit_prefetch(cpu);
     cpu->exec.clocks++;
     return CONS32_ADVANCED;
 }
@@ -58,13 +60,11 @@ static uint32_t dispatch_index(const Microinstruction *ins, uint32_t m)
     return ((m >> ins->position) & (UINT32_MAX >> (32 - ins->width))) + ins->target;
 }
 
-/* Fault point 2 for the faults the sequencer owns. Returns the fault, or None. */
+/* Fault point 2, except the NATIVE dispatch step. Returns the fault, or None. */
 static uint32_t retire_fault(const Cpu *cpu, const Microinstruction *ins, uint32_t m)
 {
-    if (!sequencing_taken(ins, cpu->exec.flags)) {
-        return CONS32_NO_FAULT;
-    }
-    if (ins->seq == SEQ_DISPATCH) {
+    bool taken = sequencing_taken(ins, cpu->exec.flags);
+    if (taken && ins->seq == SEQ_DISPATCH) {
         uint32_t index = dispatch_index(ins, m);
         if (index > LAST_DISPATCH_INDEX) {
             return CONS32_DISPATCH_OVERFLOW;
@@ -73,7 +73,11 @@ static uint32_t retire_fault(const Cpu *cpu, const Microinstruction *ins, uint32
             return CONS32_DISPATCH_MISSING;
         }
     }
-    return ins->seq == SEQ_TRAP ? CONS32_MICRO_TRAP : CONS32_NO_FAULT;
+    UnitStatus unit = unit_retire_check(cpu, ins);
+    if (unit.kind == UNIT_FAULT) {
+        return unit.code;
+    }
+    return taken && ins->seq == SEQ_TRAP ? CONS32_MICRO_TRAP : CONS32_NO_FAULT;
 }
 
 static void write_destination(ExecutionState *exec, const Microinstruction *ins, uint32_t value)
@@ -85,11 +89,14 @@ static void write_destination(ExecutionState *exec, const Microinstruction *ins,
     }
 }
 
-/* Where a microword that is not retiring a NATIVE dispatch goes next. */
-static uint32_t next_address(Cpu *cpu, const Microinstruction *ins, uint32_t m)
+/*
+ * Where a microword that is not retiring a NATIVE dispatch goes next. taken uses the flags from
+ * before the edge, since branches test flags committed by earlier microwords.
+ */
+static uint32_t next_address(Cpu *cpu, const Microinstruction *ins, uint32_t m, bool taken)
 {
     ExecutionState *exec = &cpu->exec;
-    if (!sequencing_taken(ins, exec->flags)) {
+    if (!taken) {
         return exec->pc + 1;
     }
     switch (ins->seq) {
@@ -105,13 +112,41 @@ static uint32_t next_address(Cpu *cpu, const Microinstruction *ins, uint32_t m)
     }
 }
 
+/*
+ * The NATIVE dispatch step, on the retire edge or a Fetch wait edge. It never suppresses the
+ * microword that carried NATIVE. A fault leaves the micro-PC on that microword. Without a usable
+ * opcode the MIR is empty and the sequencer waits in Fetch, with the micro-PC unchanged.
+ */
+static void native_step(Cpu *cpu)
+{
+    ExecutionState *exec = &cpu->exec;
+    uint32_t next = 0;
+    UnitStatus status = unit_native(cpu, &next);
+    switch (status.kind) {
+    case UNIT_STALL:
+        cpu->fetch.waiting = 1;
+        exec->phase = CONS32_FETCH;
+        break;
+    case UNIT_FAULT:
+        cpu->fetch.waiting = 0;
+        exec->phase = CONS32_FAULTED;
+        exec->fault = status.code;
+        cpu->bus = (BusState){0};
+        break;
+    default:
+        cpu->fetch.waiting = 0;
+        exec->phase = CONS32_EXECUTE;
+        load_mir(cpu, next);
+        break;
+    }
+}
+
 /* Retires the MIR. All requirements are met and no fault applies. */
 static uint32_t retire(Cpu *cpu, const Microinstruction *ins, uint32_t l, uint32_t m,
                        uint32_t loaded, DatapathResult result)
 {
     ExecutionState *exec = &cpu->exec;
-    uint32_t next = 0;
-    bool wait = false;
+    bool taken = sequencing_taken(ins, exec->flags);
 
     exec->a_operand = l;
     exec->m_operand = m;
@@ -125,25 +160,16 @@ static uint32_t retire(Cpu *cpu, const Microinstruction *ins, uint32_t l, uint32
 
     if (ins->seq == SEQ_HALT) {
         exec->phase = CONS32_HALTED;
+        unit_halt(cpu);
         return CONS32_RETIRED;
     }
-    if (ins->seq == SEQ_NATIVE && sequencing_taken(ins, exec->flags)) {
-        UnitStatus status = unit_native(cpu, ins, &next);
-        if (status.kind == UNIT_FAULT) {
-            /* A NATIVE dispatch fault never suppresses the retiring microword. */
-            exec->phase = CONS32_FAULTED;
-            exec->fault = status.code;
-            cpu->bus = (BusState){0};
-            return CONS32_RETIRED;
-        }
-        wait = status.kind == UNIT_STALL;
+    if (ins->seq == SEQ_NATIVE && taken) {
+        native_step(cpu);
     } else {
-        next = next_address(cpu, ins, m);
+        load_mir(cpu, next_address(cpu, ins, m, taken));
     }
-    if (wait) {
-        exec->phase = CONS32_FETCH; /* Empty MIR. The pc stays on the NATIVE microword. */
-    } else {
-        load_mir(cpu, next);
+    if (exec->phase != CONS32_FAULTED) {
+        unit_prefetch(cpu);
     }
     return CONS32_RETIRED;
 }
@@ -156,6 +182,7 @@ static uint32_t execute_edge(Cpu *cpu, uint64_t response)
     if (!exec->mir_valid) {
         return fault_edge(cpu, CONS32_BAD_INSTRUCTION);
     }
+    BusOutcome ended = unit_sample(cpu, response);
     UnitStatus entry = unit_entry_check(cpu, ins);
     if (entry.kind == UNIT_FAULT) {
         return fault_edge(cpu, entry.code);
@@ -167,23 +194,37 @@ static uint32_t execute_edge(Cpu *cpu, uint64_t response)
     if (entry.kind == UNIT_VECTOR) {
         return vector_edge(cpu, entry.code);
     }
-    UnitStatus poll = unit_poll(cpu, ins, response);
+    UnitStatus poll = unit_poll(cpu, ins, ended);
     if (poll.kind == UNIT_FAULT) {
         return fault_edge(cpu, poll.code);
     }
     if (poll.kind == UNIT_STALL) {
+        exec->phase = unit_prefetch(cpu) ? CONS32_BUS_WAIT : CONS32_EXECUTE;
         exec->clocks++;
         return CONS32_ADVANCED;
     }
 
     uint32_t l = unit_read_l(cpu, ins);
-    uint32_t m = unit_read_m(cpu, ins);
+    uint32_t m = unit_operand_m(cpu, ins, poll.code);
     fault = retire_fault(cpu, ins, m);
     if (fault != CONS32_NO_FAULT) {
         return fault_edge(cpu, fault);
     }
     DatapathResult result = cons32_alu(ins->alu, l, m, ins->position, ins->width);
     return retire(cpu, ins, l, m, poll.code, result);
+}
+
+/* The MIR is empty while a NATIVE dispatch waits for its opcode. */
+static uint32_t wait_edge(Cpu *cpu, uint64_t response)
+{
+    (void)unit_sample(cpu, response);
+    native_step(cpu);
+    cpu->exec.clocks++;
+    if (cpu->exec.phase == CONS32_FAULTED) {
+        return CONS32_TRAPPED;
+    }
+    unit_prefetch(cpu);
+    return CONS32_ADVANCED;
 }
 
 uint32_t cons32_sequencer_edge(Cpu *cpu, uint64_t response)
@@ -193,7 +234,10 @@ uint32_t cons32_sequencer_edge(Cpu *cpu, uint64_t response)
         return CONS32_IDLE;
     }
     if (exec->phase == CONS32_FETCH) {
-        /* Reset fill. Task 5 distinguishes a NATIVE opcode wait here. */
+        if (cpu->fetch.waiting) {
+            return wait_edge(cpu, response);
+        }
+        /* Reset fill. */
         load_mir(cpu, exec->pc);
         exec->phase = CONS32_EXECUTE;
         exec->clocks++;

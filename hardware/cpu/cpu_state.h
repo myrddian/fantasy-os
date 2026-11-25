@@ -29,9 +29,16 @@ typedef struct {
     uint32_t entries[CONS32_STACK_BUFFER_WORDS];
 } StackState;
 
+/*
+ * The prefetch queue holds queued words, words[0] at NPC and words[1] at NPC + 4. Entries at and
+ * beyond queued are zero. A poisoned entry got bus ERROR and its word is zero. waiting is set
+ * while the MIR is empty in Fetch because a NATIVE dispatch waits for its opcode. arrived is 1
+ * when the last queued word arrived on the current edge. It is cleared at the start of every
+ * sampled edge, so it is always zero between edges. native_count counts NATIVE dispatches.
+ */
 typedef struct {
     uint32_t npc, ir, ir_address, native_mode;
-    uint32_t queued, next_address;
+    uint32_t queued, waiting, arrived;
     uint32_t words[CONS32_PREFETCH_WORDS];
     uint32_t poisoned[CONS32_PREFETCH_WORDS];
     uint64_t native_count;

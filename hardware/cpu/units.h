@@ -1,13 +1,14 @@
 #ifndef CONS32_UNITS_H
 #define CONS32_UNITS_H
 
-#include "cpu_state.h"
+#include "bus_unit.h"
 
 /*
  * Seams between the sequencer and the units (bus unit in bus_unit.c, data stack in stack.c, and
- * Task 5's native fetch). The sequencer calls these in the order below, once per Execute edge.
- * Task 5 still rejects NEXT_WORD, NPC, IR, RSP, RPOP, RPUSH, the RS registers and NATIVE with
- * Bad_Instruction in unit_entry_check.
+ * native fetch and the return stack in fetch.c). On an Execute edge the sequencer calls
+ * unit_sample, unit_entry_check, unit_poll, unit_retire_check, unit_apply, unit_native and
+ * unit_prefetch in that order. On a Fetch wait edge it calls unit_sample, unit_native and
+ * unit_prefetch.
  */
 
 typedef enum { UNIT_OK, UNIT_STALL, UNIT_FAULT, UNIT_VECTOR } UnitKind;
@@ -22,57 +23,87 @@ typedef struct {
 } UnitStatus;
 
 /*
- * Fault point 1, registers only, so it never waits on a fill. Reports Bad_Instruction (such as
- * NEXT_WORD or NATIVE outside native mode) as a fault and vectors 1-4 as a vector. The sequencer
- * orders the fault before its own PC and return stack faults and the vector after them.
+ * Step 1 of the bus unit edge rule, on every edge that is not idle, a reset fill or an invalid
+ * MIR. The latched transaction samples the response. An ended FILL or SPILL updates the stack
+ * buffer and an ended prefetch joins the queue (poisoned on ERROR). The word is usable from the
+ * next edge. A SPILL write snoops the prefetch queue. The microword's own transaction is left
+ * to unit_poll, which also reports ERROR on own, FILL and SPILL transactions.
+ */
+BusOutcome unit_sample(Cpu *cpu, uint64_t response);
+
+/*
+ * Fault point 1, registers only, so it never waits on a fill. Reports Bad_Instruction (NEXT_WORD,
+ * or a taken NATIVE without an NPC write, outside native mode) as a fault and vectors 1-4 as a
+ * vector. The sequencer orders the fault before its own PC and return stack faults and the
+ * vector after them.
  */
 UnitStatus unit_entry_check(const Cpu *cpu, const Microinstruction *ins);
 
 /*
- * Steps 1 to 5 of the bus unit edge rule. Called with the sampled bus response on every edge the
- * microword is in the MIR, after fault point 1.
+ * Steps 2 to 4 of the bus unit edge rule, with what unit_sample ended on this edge. Called on
+ * every edge the microword is in the MIR, after fault point 1.
  *
- * 1. The latched transaction samples the response. A FILL or SPILL updates the stack buffer.
  * 2. When the microword's own transaction is ready, returns UNIT_OK with the read data, and the
  *    microword retires on this edge.
- * 3. Otherwise returns UNIT_OK when every requirement is met and no own transaction is needed.
+ * 3. Otherwise returns UNIT_OK when every requirement is met (stack entries on chip, a NEXT_WORD
+ *    word queued and usable) and no own transaction is needed.
  * 4. Otherwise, with the bus free, latches by priority the rest of a started coherence
  *    write-back (SPILL), a FILL or the PUSH SPILL, then the start of the coherence write-back of
- *    a MEM microword (SPILL), then its own transaction (OWN). The write-back happens once per
- *    microword. Entries it drops that the microword needs are refilled afterwards. Task 5 adds
- *    the prefetch the microword waits for, and step 5.
+ *    a MEM microword (SPILL), then its own transaction (OWN: MEM, RPUSH or RPOP) once a NEXT_WORD
+ *    operand is usable. The write-back happens once per microword. Entries it drops that the
+ *    microword needs are refilled afterwards. A NEXT_WORD the microword waits for is fetched by
+ *    the step 5 prefetch, which always wants it.
  *
  * On an edge where a FILL or SPILL ended, the updated buffer is usable from the next edge: the
  * microword does not retire and does not latch its own transaction, but the next FILL or SPILL
  * may latch. After a FILL ended, the coherence check also waits, since the MEM address may use
- * the filled entry. UNIT_STALL sets the phase to Bus_Wait while a transaction is latched and to
- * Execute otherwise. UNIT_FAULT reports Memory_Error on the response edge of an own, FILL or
+ * the filled entry. UNIT_FAULT reports Memory_Error on the response edge of an own, FILL or
  * SPILL transaction. A stall changes no architectural state.
  */
-UnitStatus unit_poll(Cpu *cpu, const Microinstruction *ins, uint64_t response);
+UnitStatus unit_poll(Cpu *cpu, const Microinstruction *ins, BusOutcome ended);
 
-/* Operand reads before the edge. They do not consume. */
+/* Operand reads before the edge. They do not consume. RPOP reads as zero here. */
 uint32_t unit_read_l(const Cpu *cpu, const Microinstruction *ins);
 uint32_t unit_read_m(const Cpu *cpu, const Microinstruction *ins);
 
+/* The M operand on the retire edge: the loaded word for RPOP, else unit_read_m. */
+uint32_t unit_operand_m(const Cpu *cpu, const Microinstruction *ins, uint32_t loaded);
+
+/* Fault point 2 for the units: Memory_Error for a poisoned NEXT_WORD operand. */
+UnitStatus unit_retire_check(const Cpu *cpu, const Microinstruction *ins);
+
 /*
- * Steps 3 to 5 of the ordering rules for everything the sequencer does not own: apply the STACK
- * operation, write TOS, NOS, DSP and the limit and base registers, and finish MEM. m is the M
- * operand and loaded the data unit_poll returned. For LOAD and LOADB the unit replaces
- * result->value with the loaded value. The sequencer then writes A and M0-M15 destinations and
- * commits flags from result->flags, which for MEM come from the address. Task 5 adds consuming
- * NEXT_WORD and RPOP and writing NPC and RPUSH. Called only once the microword is certain to
- * retire.
+ * Ordering steps 1 and 3 to 5 for everything the sequencer does not own: consume NEXT_WORD
+ * (NPC + 4) or RPOP (RSP + 4), apply the STACK operation, write TOS, NOS, DSP and the data stack
+ * registers, snoop the microword's own write (STORE, STOREB or RPUSH) against the stack buffer
+ * and the prefetch queue, then write NPC (enables native mode and flushes the queue, cancelling
+ * a latched prefetch), RSP, RPUSH (RSP - 4) and the RS registers. m is the M operand and loaded
+ * the data unit_poll returned. For LOAD and LOADB the unit replaces result->value with the loaded
+ * value. The sequencer then writes A and M0-M15 destinations and commits flags from
+ * result->flags, which for MEM come from the address. Called only once the microword is certain
+ * to retire.
  */
 void unit_apply(Cpu *cpu, const Microinstruction *ins, uint32_t m, uint32_t loaded,
                 DatapathResult *result);
 
 /*
- * NATIVE dispatch, called after unit_apply when the NATIVE condition is true. UNIT_OK sets
- * *next to the dispatch target (or vector 5). UNIT_STALL means the opcode is not queued yet and
- * the sequencer should wait in Fetch with an empty MIR. UNIT_FAULT is a dispatch fault that never
- * suppresses the retiring microword.
+ * NATIVE dispatch: after unit_apply on the edge a taken NATIVE retires, and on each Fetch wait
+ * edge. UNIT_OK sets *next to the dispatch target, having latched IR, IR_ADDRESS and NPC + 4.
+ * UNIT_VECTOR sets *next to 5. UNIT_STALL means the opcode is not usable yet, so the sequencer
+ * waits in Fetch with an empty MIR. UNIT_FAULT is Dispatch_Missing or Memory_Error (poisoned
+ * opcode). Vector 5 and the faults leave NPC, IR and the queue unchanged and never suppress the
+ * microword that carried NATIVE.
  */
-UnitStatus unit_native(Cpu *cpu, const Microinstruction *ins, uint32_t *next);
+UnitStatus unit_native(Cpu *cpu, uint32_t *next);
+
+/*
+ * Step 5, at the end of every edge that neither halts nor faults: latches a prefetch at
+ * NPC + 4 * queued when native mode is on, the bus is free and the queue has room. Returns true
+ * when a transaction is latched afterwards.
+ */
+bool unit_prefetch(Cpu *cpu);
+
+/* HALT drops a latched prefetch, so a halted CPU presents no request. */
+void unit_halt(Cpu *cpu);
 
 #endif

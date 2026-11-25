@@ -276,15 +276,30 @@ static void faults_suppress_every_effect(void)
     fixture_free(&f);
 }
 
-static void unit_hooks_reject_until_task_5(void)
+/* COND tests the flags from before the edge, not the ones the same microword commits. */
+static void branch_tests_flags_before_the_edge(void)
 {
     Fixture f = {0};
     fixture_init(&f);
-    Microinstruction next_word = add(0, M_NEXT_WORD, DEST_A, 0);
-    f.control[0] = mw(next_word);
+    Microinstruction zero = base();
+    zero.flags = 1;
+    f.control[0] = mw(zero);
+    Microinstruction branch = add(0, M_ONE, DEST_A, 0);
+    branch.flags = 1;
+    branch.seq = SEQ_JUMP;
+    branch.cond = COND_Z;
+    branch.target = 5;
+    f.control[1] = mw(branch);
+    f.control[2] = mw(add(1, M_ONE, DEST_A, 1));
     fixture_load(&f);
-    expect_fault(&f, CONS32_BAD_INSTRUCTION, 0, 2);
-    assert(cons32_cpu_read_scratch(f.cpu, CONS32_A, 0) == 0);
+    for (uint32_t edge = 0; edge < 10; edge++) {
+        cons32_cpu_tick(f.cpu);
+    }
+    assert(observe(&f, CONS32_PHASE) == CONS32_HALTED);
+    assert(observe(&f, CONS32_MICRO_PC) == 5);
+    assert(observe(&f, CONS32_FLAGS) == 0);
+    assert(cons32_cpu_read_scratch(f.cpu, CONS32_A, 0) == 1);
+    assert(cons32_cpu_read_scratch(f.cpu, CONS32_A, 1) == 0);
     fixture_free(&f);
 }
 
@@ -314,6 +329,6 @@ void test_sequencer(void)
     boot_program_v1();
     fault_cases();
     faults_suppress_every_effect();
-    unit_hooks_reject_until_task_5();
+    branch_tests_flags_before_the_edge();
     invalid_word_is_rejected();
 }

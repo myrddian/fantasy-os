@@ -9,5 +9,7 @@ int main(void)
     test_bus();
     test_stack();
     test_coherence();
+    test_native();
+    test_return_stack();
     puts("C components and clock transitions passed");
 }

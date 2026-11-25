@@ -11,6 +11,7 @@ typedef struct {
     uint32_t return_depth, pc, phase, flags, fault;
     uint32_t a_operand, m_operand, dispatch_index;
     uint64_t mir, clocks;
+    bool mir_valid;
     Microinstruction decoded;
 } ExecutionState;
 

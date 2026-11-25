@@ -12,5 +12,6 @@
 void test_alu_v1(void);
 void test_decode_v1(void);
 void test_memory_endpoint(void);
+void test_sequencer(void);
 
 #endif

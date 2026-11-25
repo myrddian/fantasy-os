@@ -1,4 +1,5 @@
 #include "cpu_state.h"
+#include "sequencer.h"
 
 uint32_t cons32_cpu_abi_version(void)
 {
@@ -149,12 +150,9 @@ uint64_t cons32_cpu_observe(const void *state, uint32_t signal)
     }
 }
 
-/* The sequencer, bus unit and stack unit arrive with the tick implementation. */
 uint32_t cons32_cpu_tick_bus(void *state, uint64_t response)
 {
-    (void)state;
-    (void)response;
-    return CONS32_IDLE;
+    return cons32_sequencer_edge(state, response);
 }
 
 uint32_t cons32_cpu_tick(void *state)

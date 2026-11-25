@@ -34,7 +34,7 @@ A microword is valid only if every rule holds. The CPU checks them when the micr
 7. POSITION and WIDTH − 1 must be 0 unless ALU is EXTRACT or DEPOSIT, or SEQ is DISPATCH. In those cases position + width ≤ 32.
 8. At most one of: MEM ≠ 0, M = RPOP, DEST = RPUSH.
 9. A DEST of DSP or DS_BASE requires STACK 0.
-10. SEQ TRAP requires MEM 0, M ≠ RPOP and DEST ≠ RPUSH. A microword's own bus transaction would complete before `Micro_Trap` faults on the retire edge, so a fault would no longer suppress every effect of the microword.
+10. A microword with its own bus transaction (MEM ≠ 0, M = RPOP or DEST = RPUSH) may not use SEQ TRAP, SEQ DISPATCH or M = NEXT_WORD. The transaction would complete before `Micro_Trap`, `Dispatch_Missing`, `Dispatch_Overflow` or a poisoned-word `Memory_Error` faults on the retire edge, so a fault would no longer suppress every effect of the microword.
 
 Rules that follow from the field layout are not repeated. NEXT, JUMP and CALL place no extra constraint on TARGET, other fields are unconstrained where no rule names them, and A_ADDR is any value. A microword has one M field, so it cannot consume NEXT_WORD twice. Register-dependent conditions, such as NEXT_WORD outside native mode, fault at execution.
 

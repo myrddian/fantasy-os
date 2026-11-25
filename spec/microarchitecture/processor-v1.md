@@ -98,7 +98,7 @@ The fault set and its numbering are unchanged from v0.
 
 | Fault | Number | Cause |
 | --- | --- | --- |
-| `Bad_Instruction` | 1 | Invalid encoding, or NEXT_WORD or NATIVE outside native mode |
+| `Bad_Instruction` | 1 | Invalid encoding, NEXT_WORD outside native mode, or NATIVE outside native mode when its condition is true and the microword does not write NPC |
 | `PC_Overflow` | 2 | A microword needs `uPC + 1` and the micro-PC is 4,095 |
 | `Dispatch_Overflow` | 3 | Dispatch index above 1,023 |
 | `Dispatch_Missing` | 4 | Dispatch entry unset |
@@ -109,7 +109,7 @@ The fault set and its numbering are unchanged from v0.
 
 A fault, except one raised by the NATIVE dispatch, suppresses the faulting microword's effects. Every fault cancels any bus transaction in flight and enters `Faulted`. Faults and vectors are evaluated at fixed points.
 
-1. On the first edge a microword is in the MIR, ignoring stalls: `Bad_Instruction`, then `PC_Overflow`, `Return_Overflow` and `Return_Underflow` for the taken path, then vectors 1, 2, 3 and 4 in that order. `PC_Overflow` is raised before the micro-return stack is checked. The vector conditions depend only on registers, so they do not wait for fills.
+1. On the first edge a microword is in the MIR, ignoring stalls: `Bad_Instruction` (including NEXT_WORD outside native mode, and a NATIVE outside native mode whose condition is true in a microword that does not write NPC), then `PC_Overflow`, `Return_Overflow` and `Return_Underflow` for the taken path, then vectors 1, 2, 3 and 4 in that order. `PC_Overflow` is raised before the micro-return stack is checked. The vector conditions depend only on registers, so they do not wait for fills.
 2. On the retire edge, after all requirements are met: `Dispatch_Overflow`, `Dispatch_Missing`, vector 5, a poisoned NEXT_WORD or NATIVE word, and `Micro_Trap`.
 3. On the first response edge of the microword's own transaction: `Memory_Error`.
 

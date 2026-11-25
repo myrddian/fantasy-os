@@ -17,8 +17,12 @@ static bool valid_fields(const Microinstruction *ins)
     if (bitfield ? ins->position + ins->width > 32 : (ins->position != 0 || ins->width != 1)) {
         return false;
     }
-    /* An own bus transaction would complete before TRAP faults on the retire edge. */
-    if (bus_users > 1 || (bus_users == 1 && ins->seq == SEQ_TRAP)) {
+    /*
+     * An own bus transaction completes before a fault point 2 fault on the retire edge (TRAP,
+     * DISPATCH, a poisoned NEXT_WORD), so it may not share a microword with any of them.
+     */
+    bool retire_faults = ins->seq == SEQ_TRAP || ins->seq == SEQ_DISPATCH || ins->m == M_NEXT_WORD;
+    if (bus_users > 1 || (bus_users == 1 && retire_faults)) {
         return false;
     }
     return !(ins->dest_kind == DEST_M_SPACE && (ins->dest == DEST_DSP || ins->dest == DEST_DS_BASE) &&

@@ -133,6 +133,13 @@ static void test_decode_transaction_rules(void)
     reject((Microinstruction){.seq = SEQ_TRAP, .m = M_RPOP});
     accept((Microinstruction){.seq = SEQ_TRAP, .dest_kind = DEST_A, .dest = DEST_RPUSH});
     accept((Microinstruction){.seq = SEQ_JUMP, .mem = MEM_STORE});
+    /* 10 (R12): an own bus transaction carries no NEXT_WORD operand and no DISPATCH. */
+    reject((Microinstruction){.mem = MEM_STORE, .m = M_NEXT_WORD});
+    reject((Microinstruction){.m = M_NEXT_WORD, .dest_kind = DEST_M_SPACE, .dest = DEST_RPUSH});
+    reject((Microinstruction){.seq = SEQ_DISPATCH, .dest_kind = DEST_M_SPACE, .dest = DEST_RPUSH});
+    reject((Microinstruction){.seq = SEQ_DISPATCH, .m = M_RPOP});
+    accept((Microinstruction){.m = M_NEXT_WORD, .dest_kind = DEST_A, .dest = DEST_RPUSH});
+    accept((Microinstruction){.seq = SEQ_DISPATCH, .m = M_NEXT_WORD});
 }
 
 void test_decode_v1(void)

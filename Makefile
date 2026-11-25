@@ -1,5 +1,13 @@
 CC ?= cc
 AR ?= ar
+# Make predefines AR, so ?= has no effect. On macOS a GNU ar earlier in PATH, such as
+# Homebrew binutils, writes archives that Apple's linker rejects. Use the system archiver
+# unless the caller chose one.
+ifeq ($(origin AR),default)
+ifeq ($(shell uname -s),Darwin)
+AR = /usr/bin/ar
+endif
+endif
 ODIN ?= odin
 SDL2_CONFIG ?= sdl2-config
 CFLAGS ?= -O2

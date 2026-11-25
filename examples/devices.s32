@@ -1,0 +1,37 @@
+; Green pixels, periodic timer, square wave and one sector write.
+    LIT 0x0000ff00
+    LIT 0xf0050004
+    STORE
+    LIT 0x01010101
+    LIT 0xf0000000
+    STORE
+    LIT 500
+    LIT 0xf0052000
+    STORE
+    LIT 4000
+    LIT 0xf0053000
+    STORE
+    LIT 64
+    LIT 0xf0053004
+    STORE
+    LIT 0x11223344
+    LIT 0xf0054000
+    STORE
+    LIT 2
+    LIT 0xf0054200
+    STORE
+    LIT 2
+    LIT 0xf0054208
+    STORE
+
+; Send the XOR of one input event and one incoming binary mailbox word.
+    LIT 0xf0051004
+    LOAD
+    LIT 0xf0055004
+    LOAD
+    XOR
+    LIT 0xf0055008
+    STORE
+    LIT 0xf0052008
+    LOAD
+    HALT

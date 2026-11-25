@@ -1,0 +1,181 @@
+#include "internal.h"
+
+#include <stdbool.h>
+#define PALETTE_BASE UINT32_C(0xf0050000)
+#define INPUT_BASE UINT32_C(0xf0051000)
+#define TIMER_BASE UINT32_C(0xf0052000)
+#define AUDIO_BASE UINT32_C(0xf0053000)
+#define DISK_BASE UINT32_C(0xf0054000)
+#define MAIL_BASE UINT32_C(0xf0055000)
+
+static uint64_t transfer_bytes(uint8_t *bytes, bool write, uint32_t data, uint32_t lanes)
+{
+    if (write) {
+        for (uint32_t lane = 0; lane < 4; lane++) {
+            if (lanes & (1u << lane)) {
+                bytes[lane] = (uint8_t)(data >> (8 * lane));
+            }
+        }
+        return CONS32_BUS_READY;
+    }
+
+    uint32_t value = 0;
+    for (uint32_t lane = 0; lane < 4; lane++) {
+        if (lanes & (1u << lane)) {
+            value |= (uint32_t)bytes[lane] << (8 * lane);
+        }
+    }
+    return CONS32_BUS_READY | value;
+}
+
+static uint64_t input_read(uint8_t *state, uint32_t offset)
+{
+    uint32_t count = reg_read(state, INPUT_COUNT);
+    switch (offset) {
+    case 0:
+        return CONS32_BUS_READY | count;
+    case 4: {
+        if (count == 0) {
+            return CONS32_BUS_READY;
+        }
+        uint32_t head = reg_read(state, INPUT_HEAD);
+        uint32_t value = reg_read(state, INPUT_FIFO + head);
+        reg_write(state, INPUT_HEAD, (head + 1) % INPUT_CAPACITY);
+        reg_write(state, INPUT_COUNT, count - 1);
+        return CONS32_BUS_READY | value;
+    }
+    case 8:
+        return CONS32_BUS_READY | reg_read(state, INPUT_DROPPED);
+    default:
+        return BUS_FAILURE;
+    }
+}
+
+static uint64_t timer_access(uint8_t *state, uint32_t offset, bool write, uint32_t data)
+{
+    uint32_t timer = 3 * (offset / 16);
+    uint32_t field = (offset % 16) / 4;
+    if (field == 3 || (write && field == 1)) {
+        return BUS_FAILURE;
+    }
+    if (!write) {
+        return CONS32_BUS_READY | reg_read(state, timer + field);
+    }
+    if (field == 0) {
+        reg_write(state, timer, data);
+        reg_write(state, timer + 1, data);
+    }
+    reg_write(state, timer + 2, 0);
+    return CONS32_BUS_READY;
+}
+
+static uint64_t disk_access(uint8_t *state, uint32_t offset, bool write, uint32_t data)
+{
+    uint32_t status = reg_read(state, DISK_STATUS);
+    if (!write) {
+        switch (offset) {
+        case 512:
+            return CONS32_BUS_READY | reg_read(state, DISK_LBA);
+        case 516:
+            return CONS32_BUS_READY | status;
+        default:
+            return BUS_FAILURE;
+        }
+    }
+
+    if (status == 1) {
+        return BUS_FAILURE;
+    }
+    if (offset == 512) {
+        reg_write(state, DISK_LBA, data);
+    } else if (offset == 520 && data <= 2) {
+        if (data == 0) {
+            reg_write(state, DISK_STATUS, 0);
+        } else if (reg_read(state, DISK_LBA) >= CONS32_SECTOR_COUNT) {
+            reg_write(state, DISK_STATUS, 3);
+        } else {
+            reg_write(state, DISK_STATUS, 1);
+            reg_write(state, DISK_COMMAND, data);
+            reg_write(state, DISK_WAIT, DISK_CLOCKS);
+        }
+    } else {
+        return BUS_FAILURE;
+    }
+    return CONS32_BUS_READY;
+}
+
+static uint64_t mail_access(uint8_t *state, uint32_t offset, bool write, uint32_t data)
+{
+    uint32_t flags = reg_read(state, MAIL_FLAGS);
+    if (!write && offset == 0) {
+        return CONS32_BUS_READY | flags;
+    }
+    if (!write && offset == 4) {
+        if (!(flags & 1)) {
+            return CONS32_BUS_READY;
+        }
+        reg_write(state, MAIL_FLAGS, flags & ~UINT32_C(1));
+        return CONS32_BUS_READY | reg_read(state, MAIL_IN);
+    }
+    if (write && offset == 8 && !(flags & 2)) {
+        reg_write(state, MAIL_OUT, data);
+        reg_write(state, MAIL_FLAGS, flags | 2);
+        return CONS32_BUS_READY;
+    }
+    return BUS_FAILURE;
+}
+
+uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
+                            uint32_t lanes)
+{
+    if (command == CONS32_BUS_IDLE) {
+        return 0;
+    }
+    if ((address & 3u) || lanes == 0 || lanes > 15 ||
+        (command != CONS32_BUS_READ && command != CONS32_BUS_WRITE)) {
+        return BUS_FAILURE;
+    }
+
+    bool write = command == CONS32_BUS_WRITE;
+    if (address >= CONS32_MMIO_BASE && address < CONS32_MMIO_BASE + CONS32_FRAME_BYTES) {
+        return transfer_bytes(state + (address - CONS32_MMIO_BASE), write, data, lanes);
+    }
+    if (address >= PALETTE_BASE && address < PALETTE_BASE + 1024) {
+        return transfer_bytes(state + CONS32_PALETTE_OFFSET + (address - PALETTE_BASE), write, data,
+                              lanes);
+    }
+    if (address >= DISK_BASE && address < DISK_BASE + CONS32_SECTOR_BYTES) {
+        if (reg_read(state, DISK_STATUS) == 1) {
+            return BUS_FAILURE;
+        }
+        return transfer_bytes(state + SECTOR_OFFSET + (address - DISK_BASE), write, data, lanes);
+    }
+    if (lanes != 15) {
+        return BUS_FAILURE;
+    }
+    if (address >= INPUT_BASE && address <= INPUT_BASE + 8 && !write) {
+        return input_read(state, address - INPUT_BASE);
+    }
+    if (address >= TIMER_BASE && address < TIMER_BASE + 32) {
+        return timer_access(state, address - TIMER_BASE, write, data);
+    }
+    if (address >= AUDIO_BASE && address < AUDIO_BASE + 8 * VOICE_COUNT) {
+        uint32_t offset = (address - AUDIO_BASE) / 4;
+        uint32_t index = VOICES + 3 * (offset / 2) + offset % 2;
+        if (!write) {
+            return CONS32_BUS_READY | reg_read(state, index);
+        }
+        if (data > (offset % 2 == 0 ? CONS32_SAMPLE_RATE / 2 : 255)) {
+            return BUS_FAILURE;
+        }
+        reg_write(state, index, data);
+        return CONS32_BUS_READY;
+    }
+    if (address >= DISK_BASE + 512 && address <= DISK_BASE + 520) {
+        return disk_access(state, address - DISK_BASE, write, data);
+    }
+    if (address >= MAIL_BASE && address <= MAIL_BASE + 8) {
+        return mail_access(state, address - MAIL_BASE, write, data);
+    }
+    return BUS_FAILURE;
+}

@@ -1,0 +1,53 @@
+; Paint a horizontal band, then change its palette entry on keyboard events.
+    LIT 0x0049ced3
+    LIT 0xf0050004
+    STORE
+    LIT 0xf0023000
+draw:
+    DUP
+    LIT 0x01010101
+    SWAP
+    STORE
+    LIT 4
+    ADD
+    DUP
+    LIT 0xf0028000
+    EQ
+    JZ draw
+    DROP
+    LIT 330
+    LIT 0xf0053000
+    STORE
+poll:
+    LIT 0xf0051000
+    LOAD
+    JZ poll
+    LIT 0xf0051004
+    LOAD
+    DUP
+    LIT 0xff000000
+    AND
+    LIT 0x01000000
+    EQ
+    JZ discard
+    LIT 0x00010000
+    AND
+    JZ release
+    LIT 0x00f9a35c
+    LIT 0xf0050004
+    STORE
+    LIT 40
+    LIT 0xf0053004
+    STORE
+    JMP poll
+release:
+    LIT 0x0049ced3
+    LIT 0xf0050004
+    STORE
+    LIT 0
+    LIT 0xf0053004
+    STORE
+    JMP poll
+discard:
+    DROP
+    JMP poll

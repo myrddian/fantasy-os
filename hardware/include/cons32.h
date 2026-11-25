@@ -1,0 +1,97 @@
+#ifndef CONS32_H
+#define CONS32_H
+
+#include <stdint.h>
+
+#define CONS32_ABI_VERSION UINT32_C(4)
+#define CONS32_CONTROL_WORDS UINT32_C(256)
+#define CONS32_SCRATCH_WORDS UINT32_C(16)
+#define CONS32_DISPATCH_WORDS UINT32_C(256)
+#define CONS32_DISPATCH_UNSET UINT16_C(256)
+#define CONS32_RETURN_WORDS UINT32_C(8)
+#define CONS32_RAM_BYTES UINT32_C(0x00400000)
+#define CONS32_ROM_BYTES UINT32_C(0x00020000)
+#define CONS32_ROM_BASE UINT32_C(0xfffe0000)
+#define CONS32_BUS_READY (UINT64_C(1) << 32)
+#define CONS32_BUS_ERROR (UINT64_C(1) << 33)
+#define CONS32_CPU_SNAPSHOT_WORDS UINT32_C(564)
+
+enum cons32_bus_command { CONS32_BUS_IDLE, CONS32_BUS_READ, CONS32_BUS_WRITE };
+
+enum cons32_phase {
+    CONS32_FETCH,
+    CONS32_READ,
+    CONS32_EXECUTE,
+    CONS32_HALTED,
+    CONS32_FAULTED,
+    CONS32_LOOKUP,
+    CONS32_BUS_WAIT
+};
+
+enum cons32_signal {
+    CONS32_MICRO_PC,
+    CONS32_PHASE,
+    CONS32_FLAGS,
+    CONS32_CLOCKS,
+    CONS32_FAULT,
+    CONS32_INSTRUCTION,
+    CONS32_A_OPERAND,
+    CONS32_M_OPERAND,
+    CONS32_DISPATCH_INDEX,
+    CONS32_RETURN_DEPTH
+};
+
+enum cons32_event { CONS32_IDLE, CONS32_ADVANCED, CONS32_RETIRED, CONS32_TRAPPED };
+
+enum cons32_fault {
+    CONS32_NO_FAULT,
+    CONS32_BAD_INSTRUCTION,
+    CONS32_PC_OVERFLOW,
+    CONS32_DISPATCH_OVERFLOW,
+    CONS32_DISPATCH_MISSING,
+    CONS32_RETURN_OVERFLOW,
+    CONS32_RETURN_UNDERFLOW,
+    CONS32_MEMORY_ERROR,
+    CONS32_MICRO_TRAP
+};
+
+enum cons32_flag { CONS32_ZERO = 1, CONS32_NEGATIVE = 2, CONS32_CARRY = 4 };
+
+enum cons32_bank { CONS32_A, CONS32_M };
+
+uint32_t cons32_cpu_abi_version(void);
+uint32_t cons32_cpu_size(void);
+uint32_t cons32_cpu_alignment(void);
+
+/* The caller supplies aligned storage of at least cons32_cpu_size() bytes. */
+void cons32_cpu_init(void *state);
+/* Warm reset clears execution state and preserves both stores. */
+void cons32_cpu_reset(void *state);
+uint32_t cons32_cpu_tick(void *state);
+/* Tick with the sampled bus response. Bits 31:0 carry read data. */
+uint32_t cons32_cpu_tick_bus(void *state, uint64_t response);
+/* Returns the command and fills the outputs, which are zero when idle. */
+uint32_t cons32_cpu_bus_request(const void *state, uint32_t *address, uint32_t *data,
+                                uint32_t *lanes, uint32_t *waited);
+/* Evaluate and commit the memory side of one edge. Buffers are caller-owned. */
+uint64_t cons32_memory_cycle(uint8_t *ram, const uint8_t *rom, uint32_t command, uint32_t address,
+                             uint32_t data, uint32_t lanes, uint32_t waited);
+/* Both buffers hold CONS32_CPU_SNAPSHOT_WORDS entries and do not alias CPU state. */
+void cons32_cpu_save(const void *state, uint64_t *words);
+uint32_t cons32_cpu_restore(void *state, const uint64_t *words);
+
+/* A successful replacement resets execution. Invalid images leave all state unchanged.
+ * The non-overlapping input arrays must have CONS32_CONTROL_WORDS and CONS32_DISPATCH_WORDS
+ * entries.
+ */
+uint32_t cons32_cpu_load_program(void *state, const uint64_t *control, const uint16_t *dispatch);
+/* Returns one on success and zero on an invalid word, address or phase. */
+uint32_t cons32_cpu_write_control(void *state, uint32_t address, uint64_t word);
+uint32_t cons32_cpu_write_dispatch(void *state, uint32_t address, uint32_t target);
+/* Observations with an invalid selector or address return zero. */
+uint64_t cons32_cpu_read_control(const void *state, uint32_t address);
+uint32_t cons32_cpu_read_dispatch(const void *state, uint32_t address);
+uint32_t cons32_cpu_read_scratch(const void *state, uint32_t bank, uint32_t address);
+uint64_t cons32_cpu_observe(const void *state, uint32_t signal);
+
+#endif

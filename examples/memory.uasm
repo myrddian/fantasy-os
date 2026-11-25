@@ -1,0 +1,9 @@
+; Turn A0 into 4, store a full word, replace one lane and read it back.
+    ALU PASS_M A0 ONE A0
+    BYTE DEPOSIT A0 ONE A0 2 1
+    ALU SUB A0 ONE A0
+    ALU NOT A1 ZERO M0
+    STORE A0 M0 15
+    STORE A0 ZERO 2
+    LOAD A0 A2
+    HALT

@@ -1,0 +1,58 @@
+package bindings
+
+foreign import cons32 "../../build/libcons32.a"
+
+ABI_VERSION :: 4
+SCRATCH_WORDS :: 16
+RAM_BYTES :: 0x00400000
+ROM_BYTES :: 0x00020000
+CPU_SNAPSHOT_WORDS :: 564
+MMIO_BASE :: 0xf0000000
+MMIO_END :: 0xf0060000
+SCREEN_WIDTH :: 640
+SCREEN_HEIGHT :: 480
+FRAME_BYTES :: SCREEN_WIDTH * SCREEN_HEIGHT
+DISK_OFFSET :: FRAME_BYTES + 1024 + 512
+DISK_BYTES :: 256 * 512
+SAMPLE_RATE :: 32000
+SAMPLE_CAPACITY :: 4096
+DEVICE_BYTES :: DISK_OFFSET + DISK_BYTES + 352 + 2 * SAMPLE_CAPACITY
+BUS_READY :: u64(1) << 32
+BUS_ERROR :: u64(1) << 33
+
+Bus_Command :: enum u32 {Idle, Read, Write}
+Phase :: enum u32 {Fetch, Read, Execute, Halted, Faulted, Lookup, Bus_Wait}
+Signal :: enum u32 {
+	Micro_PC, Phase, Flags, Clocks, Fault, Instruction, A_Operand, M_Operand,
+	Dispatch_Index, Return_Depth,
+}
+Event :: enum u32 {Idle, Advanced, Retired, Trapped}
+Fault :: enum u32 {
+	None, Bad_Instruction, PC_Overflow, Dispatch_Overflow, Dispatch_Missing,
+	Return_Overflow, Return_Underflow, Memory_Error, Micro_Trap,
+}
+Bank :: enum u32 {A, M}
+
+foreign cons32 {
+	cons32_cpu_abi_version   :: proc "c" () -> u32 ---
+	cons32_cpu_size          :: proc "c" () -> u32 ---
+	cons32_cpu_alignment     :: proc "c" () -> u32 ---
+	cons32_cpu_tick_bus      :: proc "c" (state: rawptr, response: u64) -> Event ---
+	cons32_cpu_bus_request   :: proc "c" (state: rawptr, address, data, lanes, waited: ^u32) -> Bus_Command ---
+	cons32_memory_cycle      :: proc "c" (ram, rom: ^u8, command: Bus_Command,
+	                                     address, data, lanes, waited: u32) -> u64 ---
+	cons32_cpu_save          :: proc "c" (state: rawptr, words: ^u64) ---
+	cons32_cpu_restore       :: proc "c" (state: rawptr, words: ^u64) -> u32 ---
+	cons32_cpu_load_program  :: proc "c" (state: rawptr, control: ^u64, dispatch: ^u16) -> u32 ---
+	cons32_cpu_write_control :: proc "c" (state: rawptr, address: u32, word: u64) -> u32 ---
+	cons32_cpu_read_scratch  :: proc "c" (state: rawptr, bank: Bank, address: u32) -> u32 ---
+	cons32_cpu_observe       :: proc "c" (state: rawptr, signal: Signal) -> u64 ---
+	cons32_devices_reset     :: proc "c" (state: ^u8) ---
+	cons32_devices_valid     :: proc "c" (state: ^u8) -> u32 ---
+	cons32_devices_tick      :: proc "c" (state: ^u8) ---
+	cons32_devices_bus       :: proc "c" (state: ^u8, command: Bus_Command, address, data, lanes: u32) -> u64 ---
+	cons32_input_push        :: proc "c" (state: ^u8, event: u32) -> u32 ---
+	cons32_mail_send         :: proc "c" (state: ^u8, word: u32) -> u32 ---
+	cons32_mail_receive      :: proc "c" (state: ^u8, word: ^u32) -> u32 ---
+	cons32_audio_read        :: proc "c" (state: ^u8, samples: ^i16, capacity: u32) -> u32 ---
+}

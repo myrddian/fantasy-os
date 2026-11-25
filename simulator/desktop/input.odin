@@ -1,0 +1,75 @@
+package desktop
+
+import "cons32:simulator/machine"
+import sdl "vendor:sdl2"
+
+Controllers :: [4]^sdl.GameController
+
+close_controllers :: proc(controllers: ^Controllers) {
+	for controller in controllers {
+		if controller != nil {
+			sdl.GameControllerClose(controller)
+		}
+	}
+}
+
+controller_slot :: proc(controllers: ^Controllers, instance: sdl.JoystickID) -> (u32, bool) {
+	for controller, slot in controllers {
+		if controller != nil && sdl.JoystickInstanceID(sdl.GameControllerGetJoystick(controller)) == instance {
+			return u32(slot), true
+		}
+	}
+	return 0, false
+}
+
+poll_input :: proc(system: ^machine.Machine, controllers: ^Controllers) -> bool {
+	event: sdl.Event
+	for sdl.PollEvent(&event) {
+		#partial switch event.type {
+		case .QUIT:
+			return false
+		case .KEYDOWN, .KEYUP:
+			if event.key.repeat == 0 {
+				pressed := u32(event.type == .KEYDOWN)
+				machine.push_input(system, 0x01000000 | pressed << 16 | u32(event.key.keysym.scancode))
+			}
+		case .MOUSEMOTION:
+			x := u32(clamp(event.motion.x, 0, machine.SCREEN_WIDTH - 1))
+			y := u32(clamp(event.motion.y, 0, machine.SCREEN_HEIGHT - 1))
+			machine.push_input(system, 0x02000000 | y << 10 | x)
+		case .MOUSEBUTTONDOWN, .MOUSEBUTTONUP:
+			pressed := u32(event.type == .MOUSEBUTTONDOWN)
+			machine.push_input(system, 0x03000000 | pressed << 16 | u32(event.button.button))
+		case .CONTROLLERDEVICEADDED:
+			for &controller, slot in controllers {
+				if controller == nil {
+					controller = sdl.GameControllerOpen(event.cdevice.which)
+					if controller != nil {
+						machine.push_input(system, 0x06000001 | u32(slot) << 20)
+					}
+					break
+				}
+			}
+		case .CONTROLLERDEVICEREMOVED:
+			slot, found := controller_slot(controllers, sdl.JoystickID(event.cdevice.which))
+			if found {
+				sdl.GameControllerClose(controllers[slot])
+				controllers[slot] = nil
+				machine.push_input(system, 0x06000000 | slot << 20)
+			}
+		case .CONTROLLERBUTTONDOWN, .CONTROLLERBUTTONUP:
+			slot, found := controller_slot(controllers, event.cbutton.which)
+			if found {
+				pressed := u32(event.type == .CONTROLLERBUTTONDOWN)
+				machine.push_input(system, 0x04000000 | slot << 20 | pressed << 16 | u32(event.cbutton.button))
+			}
+		case .CONTROLLERAXISMOTION:
+			slot, found := controller_slot(controllers, event.caxis.which)
+			if found {
+				machine.push_input(system, 0x05000000 | slot << 20 |
+					u32(event.caxis.axis) << 16 | u32(u16(event.caxis.value)))
+			}
+		}
+	}
+	return true
+}

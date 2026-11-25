@@ -1,0 +1,17 @@
+; A computed M field selects one of two handlers.
+    ALU PASS_M A0 ONE M0
+    DISPATCH M0 0 1 0x20
+
+bad:
+    HALT
+good:
+    CALL add_one
+    ALU SUB A2 ONE DISCARD
+    JNZ bad
+    HALT
+add_one:
+    ALU ADD A2 ONE A2
+    RET
+
+.dispatch 0x20 bad
+.dispatch 0x21 good

@@ -1,0 +1,123 @@
+CC ?= cc
+AR ?= ar
+ODIN ?= odin
+SDL2_CONFIG ?= sdl2-config
+CFLAGS ?= -O2
+C17_FLAGS = -std=c17 -Wall -Wextra -Werror -pedantic
+CPPFLAGS += -Ihardware/include -Ihardware/cpu
+ODIN_FLAGS = -collection:cons32=. -warnings-as-errors
+ODIN_STYLE = -strict-style -vet-tabs -disallow-do
+
+C_SOURCES = $(wildcard hardware/cpu/*.c hardware/memory/*.c hardware/devices/*.c)
+C_HEADERS = $(wildcard hardware/include/*.h hardware/cpu/*.h hardware/devices/*.h)
+C_OBJECTS = $(patsubst hardware/%.c,build/%.o,$(C_SOURCES))
+MICROCODE_SOURCES = $(wildcard microcode/*.odin)
+NATIVE_SOURCES = $(wildcard native/*.odin)
+MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u \
+                  $(wildcard simulator/bindings/*.odin simulator/machine/*.odin)
+
+.PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 desktop play-phase4 \
+        test test-core test-microcode test-memory test-native test-mcp test-devices test-desktop clean
+
+all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native
+
+build:
+	mkdir -p $@
+
+build/%.o: hardware/%.c $(C_HEADERS) | build
+	mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) -c $< -o $@
+
+build/libcons32.a: $(C_OBJECTS)
+	$(AR) rcs $@.tmp $(C_OBJECTS) && mv $@.tmp $@
+
+build/cons32-monitor: $(MACHINE_SOURCES) $(wildcard simulator/monitor/*.odin) build/libcons32.a
+	$(ODIN) build simulator/monitor $(ODIN_FLAGS) $(ODIN_STYLE) -out:$@
+
+build/cons32-mcp: $(MACHINE_SOURCES) $(wildcard mcp/*.odin) build/libcons32.a
+	$(ODIN) build mcp $(ODIN_FLAGS) -out:$@
+
+build/cons32-microasm: $(MICROCODE_SOURCES) $(wildcard toolchain/microassembler/*.odin) | build
+	$(ODIN) build toolchain/microassembler $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@
+
+build/cons32-native: $(NATIVE_SOURCES) $(wildcard toolchain/native/*.odin) | build
+	$(ODIN) build toolchain/native $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@
+
+build/component-tests: tests/components/test_cpu.c build/libcons32.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) $< build/libcons32.a -o $@
+
+build/device-tests: tests/components/test_devices.c build/libcons32.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) $< build/libcons32.a -o $@
+
+desktop: build/cons32-desktop
+
+build/cons32-desktop: $(MACHINE_SOURCES) $(wildcard simulator/desktop/*.odin) build/libcons32.a
+	command -v $(SDL2_CONFIG) >/dev/null
+	$(ODIN) build simulator/desktop $(ODIN_FLAGS) $(ODIN_STYLE) -vet \
+		-extra-linker-flags:"-L$$($(SDL2_CONFIG) --prefix)/lib" -out:$@
+
+demo: build/cons32-monitor
+	build/cons32-monitor
+
+demo-phase1: build/cons32-monitor build/dispatch-demo.c32u
+	build/cons32-monitor build/dispatch-demo.c32u
+
+demo-phase2: build/cons32-monitor build/memory-demo.c32u
+	build/cons32-monitor build/memory-demo.c32u
+
+demo-phase3: build/cons32-monitor build/pairs-demo.c32n
+	build/cons32-monitor --native build/pairs-demo.c32n
+
+demo-phase4: build/cons32-monitor build/devices-demo.c32n
+	build/cons32-monitor --native build/devices-demo.c32n --frame build/devices.ppm \
+		--wav build/devices.wav --disk-out build/devices.img
+
+play-phase4: build/cons32-desktop build/display-demo.c32n
+	build/cons32-desktop build/display-demo.c32n
+
+build/native-stack.c32u: microcode/native/stack.uasm build/cons32-microasm
+	build/cons32-microasm $< > $@.tmp && mv $@.tmp $@
+
+build/pairs-demo.c32n: examples/pairs.s32 build/cons32-native
+	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
+
+build/devices-demo.c32n: examples/devices.s32 build/cons32-native
+	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
+
+build/display-demo.c32n: examples/display.s32 build/cons32-native
+	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
+
+build/dispatch-demo.c32u: examples/dispatch.uasm build/cons32-microasm
+	build/cons32-microasm $< > $@.tmp && mv $@.tmp $@
+
+build/memory-demo.c32u: examples/memory.uasm build/cons32-microasm
+	build/cons32-microasm $< > $@.tmp && mv $@.tmp $@
+
+test-core: build/component-tests build/cons32-monitor
+	build/component-tests
+	$(ODIN) test simulator/machine $(ODIN_FLAGS) $(ODIN_STYLE)
+	sh tests/integration/monitor.sh build/cons32-monitor
+
+test-mcp: build/cons32-mcp build/memory-demo.c32u
+	sh tests/integration/mcp.sh build/cons32-mcp build/memory-demo.c32u
+
+test-microcode: build/cons32-monitor build/cons32-microasm build/dispatch-demo.c32u
+	sh tests/integration/microcode.sh build/cons32-microasm build/cons32-monitor build/dispatch-demo.c32u
+
+test-memory: build/cons32-monitor build/memory-demo.c32u
+	sh tests/integration/memory.sh build/cons32-monitor build/memory-demo.c32u
+
+test-native: build/cons32-monitor build/pairs-demo.c32n build/cons32-mcp
+	sh tests/integration/native.sh build/cons32-native build/cons32-monitor build/pairs-demo.c32n build/cons32-mcp
+
+test-devices: build/device-tests build/cons32-monitor build/cons32-mcp build/devices-demo.c32n
+	build/device-tests
+	sh tests/integration/devices.sh build/cons32-monitor build/cons32-mcp build/devices-demo.c32n
+
+test-desktop: build/cons32-desktop build/devices-demo.c32n
+	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once build/devices-demo.c32n
+
+test: test-core test-mcp test-microcode test-memory test-native test-devices
+
+clean:
+	rm -rf build

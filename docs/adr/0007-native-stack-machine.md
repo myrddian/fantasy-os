@@ -1,0 +1,9 @@
+# 0007 · Native instruction set
+
+**Status:** Accepted for Phase 3.
+
+Use a 32-bit stack ISA with separate downward-growing data and return stacks. The hardware sees only ordinary microinstructions, scratchpad words and memory bus transactions. The native microprogram fetches and validates the opcode from guest RAM, then selects a handler through the hardware dispatch table. Subroutine calls use the guest return stack. The eight-entry micro-return stack remains available to microcode helpers.
+
+Each opcode occupies one word. Literals and absolute control-flow addresses occupy a second word. A fixed word boundary and full-width literals make the first assembler, disassembler and FPGA traces straightforward. A register ISA would require dynamic register selection or larger dispatch tables, and packed opcodes would make fetch and validation more involved. Both remain future design options.
+
+Use two-word cons cells in a bounded bump heap. Raw and tagged operations are explicit because both forms occupy the same word. Memory faults come from the existing bus. A generic microcode TRAP carries a reason byte without adding any native instruction semantics to the C core. The executable format specifies an initial code image and entry zero. It has no relocation or object linking in this phase.

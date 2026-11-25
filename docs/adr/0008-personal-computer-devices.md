@@ -1,0 +1,9 @@
+# 0008 · Personal computer devices
+
+**Status:** Accepted for the Phase 4 reference machine.
+
+Map the peripherals just below ROM in a single I/O range. Use byte lanes for video and the sector buffer and full words for side-effecting registers. The C device model represents the entire peripheral state as an explicitly laid-out little-endian byte array. This keeps the clocked endpoints independent of SDL and the JSON transport and gives snapshots an explicit cross-host layout.
+
+Use a scanout framebuffer, polling timers, eight square-wave voices, an asynchronous single-sector controller and fixed one-word mailboxes. These choices bound storage and update work and leave room for future interrupt routing, DMA and alternate waveforms. Video and audio presentation and event capture live in an optional SDL2 desktop, with a separate monitor for reproducible headless runs. The desktop schedules a nominal 16 MHz budget at 60 Hz and forwards external input between virtual edges. A slow host can run below real time.
+
+The simulator mounts an explicit 128 KiB virtual medium. Writes update that medium in memory and are exported only through a host command. The mailbox is a guest register protocol shared by all host transports.

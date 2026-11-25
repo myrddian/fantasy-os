@@ -1,0 +1,18 @@
+; Create a tagged pair. A native subroutine gets its car and returns a raw value.
+    LIT 20
+    FIX
+    LIT 22
+    FIX
+    CONS
+    DUP
+    CALL first
+    SWAP
+    CDR
+    UNFIX
+    ADD
+    HALT
+
+first:
+    CAR
+    UNFIX
+    RET

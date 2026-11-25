@@ -1,0 +1,130 @@
+# Microinstruction encoding v1
+
+This file is normative for microcode v1. It formalizes [ADR 0009](../../docs/adr/0009-cpu-v1.md) and supersedes [format v0](format-v0.md). Execution semantics are in the [processor v1 specification](../microarchitecture/processor-v1.md).
+
+Bits are numbered from least significant zero. A microword is a 64-bit little-endian integer. Every bit is defined. Reserved values decode as `Bad_Instruction`.
+
+| Bits | Field | Values |
+| --- | --- | --- |
+| 63:60 | SEQ | 0 NEXT, 1 JUMP, 2 CALL, 3 RET, 4 NATIVE, 5 DISPATCH, 6 HALT, 7 TRAP, 8–15 reserved |
+| 59:57 | COND | 0 always, 1 Z, 2 NZ, 3 N, 4 NN, 5 C, 6 NC, 7 reserved. Gates any SEQ except NEXT. A false condition falls through to NEXT. NEXT requires 0 |
+| 56:45 | TARGET | JUMP and CALL address, TRAP reason in bits 7:0, DISPATCH base in bits 9:0 |
+| 44:41 | ALU | 0 PASS_L, 1 PASS_M, 2 ADD, 3 SUB (L − M), 4 AND, 5 OR, 6 XOR, 7 NOT (L), 8 SHL, 9 SHR, 10 SAR (shift L by M bits 4:0), 11 MUL (low 32 bits), 12 EXTRACT (M field), 13 DEPOSIT (M into L field), 14–15 reserved |
+| 40:39 | L | 0 A[A_ADDR], 1 TOS, 2 NOS, 3 reserved |
+| 38:31 | A_ADDR | A scratchpad read address |
+| 30:26 | M | 0–15 M0–M15, 16 ZERO, 17 ONE, 18 FOUR, 19 TOS, 20 NOS, 21 NEXT_WORD, 22 NPC, 23 IR, 24 DSP, 25 RSP, 26 RPOP, 27–31 reserved |
+| 25:24 | DEST_KIND | 0 none, 1 A, 2 M space, 3 reserved |
+| 23:16 | DEST | A index, or M space: 0–15 M0–M15, 16 TOS, 17 NOS, 18 NPC, 19 DSP, 20 RSP, 21 RPUSH, 22 DS_LIMIT, 23 DS_BASE, 24 RS_LIMIT, 25 RS_BASE, 26–31 reserved |
+| 15:14 | STACK | 0 none, 1 PUSH, 2 POP, 3 POP2 |
+| 13:11 | MEM | 0 none, 1 LOAD, 2 STORE, 3 LOADB, 4 STOREB, 5–7 reserved |
+| 10 | FLAGS | Commit Z, N and C from the ALU result |
+| 9:5 | POSITION | EXTRACT, DEPOSIT and DISPATCH field position |
+| 4:0 | WIDTH − 1 | Field width. Position + width must be at most 32. DISPATCH width is at most 10 |
+
+## Decode validity
+
+A microword is valid only if every rule holds. The CPU checks them when the microword reaches the MIR, and the microassembler and image loader check them before accepting a word. Any violation decodes as `Bad_Instruction`.
+
+1. SEQ ≤ 7 and COND ≤ 6. COND ≠ 0 requires SEQ ≠ NEXT.
+2. HALT is exactly `0x6000000000000000`.
+3. RET and NATIVE require TARGET 0. TRAP requires TARGET ≤ 255.
+4. DISPATCH requires TARGET ≤ 1023, WIDTH − 1 ≤ 9, ALU not EXTRACT or DEPOSIT, and MEM 0.
+5. ALU ≤ 13, L ≤ 2, M ≤ 26 and DEST_KIND ≤ 2. Kind 0 requires DEST 0. Kind 2 requires DEST ≤ 25.
+6. MEM ≤ 4.
+7. POSITION and WIDTH − 1 must be 0 unless ALU is EXTRACT or DEPOSIT, or SEQ is DISPATCH. In those cases position + width ≤ 32.
+8. At most one of: MEM ≠ 0, M = RPOP, DEST = RPUSH.
+9. A DEST of DSP or DS_BASE requires STACK 0.
+10. A microword with its own bus transaction (MEM ≠ 0, M = RPOP or DEST = RPUSH) may not use SEQ TRAP, SEQ DISPATCH or M = NEXT_WORD. The transaction would complete before `Micro_Trap`, `Dispatch_Missing`, `Dispatch_Overflow` or a poisoned-word `Memory_Error` faults on the retire edge, so a fault would no longer suppress every effect of the microword.
+
+Rules that follow from the field layout are not repeated. NEXT, JUMP and CALL place no extra constraint on TARGET, other fields are unconstrained where no rule names them, and A_ADDR is any value. A microword has one M field, so it cannot consume NEXT_WORD twice. Register-dependent conditions, such as NEXT_WORD outside native mode, fault at execution.
+
+## ALU
+
+Results are modulo 2^32. The shift count is M bits 4:0. SHR is logical and SAR replicates bit 31. EXTRACT returns `(M >> POSITION) & mask` with `mask = 2^WIDTH − 1`. DEPOSIT replaces the field of L at POSITION with the low WIDTH bits of M and preserves the other L bits. MUL returns the low 32 bits of the product.
+
+Flags follow v0. Z is set for a zero result and N comes from bit 31. C is carry out of ADD and no-borrow from SUB, and zero for every other operation. FLAGS commits all three from the ALU result. Without FLAGS the flags are unchanged. CALL, RET, DISPATCH and NATIVE do not touch flags.
+
+## Memory data
+
+For LOAD and STORE the byte address must be word aligned, and the lane mask is `0xF`. For byte operations `addr` is the ALU result.
+
+| Operation | Bus address | Lane mask | Data |
+| --- | --- | --- | --- |
+| STOREB | `addr & ~3` | `1 << (addr & 3)` | `(M & 0xFF) << 8*(addr & 3)` |
+| LOADB | `addr & ~3` | read | `(word >> 8*(addr & 3)) & 0xFF` |
+
+## Microassembler
+
+Enter one microword or directive per line. Mnemonics, register names and labels are case-sensitive. Separate tokens with whitespace. Whitespace-only lines are ignored, and the source may begin with a UTF-8 BOM. A semicolon begins a comment. Labels match `[A-Za-z_][A-Za-z0-9_]*` and end with a colon. They can appear on a line by themselves or before a microword. A label may be referenced before its definition and must resolve to an emitted microword. Numbers are decimal or hexadecimal with a `0x` prefix. Register indices are decimal.
+
+After the optional label, a microword is a list of clauses in any order. A microword has at most one clause of each kind. A repeated kind is an error.
+
+| Clause | Syntax |
+| --- | --- |
+| Datapath | `OP L M` for `PASS_L`, `PASS_M`, `ADD`, `SUB`, `AND`, `OR`, `XOR`, `NOT`, `SHL`, `SHR`, `SAR` and `MUL`. `EXTRACT L M POSITION WIDTH` and `DEPOSIT L M POSITION WIDTH` |
+| Destination | `-> DEST` |
+| Flags | `FLAGS` |
+| Stack | `PUSH`, `POP` or `POP2` |
+| Memory | `LOAD`, `STORE`, `LOADB` or `STOREB` |
+| Sequencing | `[IF Z\|NZ\|N\|NN\|C\|NC] JMP T`, `CALL T`, `RET`, `NATIVE`, `DISPATCH M POSITION WIDTH BASE`, `HALT` or `TRAP N`. The `IF` prefix is not allowed before `HALT` |
+
+Omitted clauses default to the datapath `PASS_L A0 ZERO`, no destination and NEXT. `T` is a label or a number 0–4095. POSITION is 0–31 and WIDTH is 1–32, or 1–10 for DISPATCH. BASE is 0–1023 and N is 0–255. DISPATCH's M operand sets the M field. A datapath clause in the same microword must name the same M, and a different M is an error.
+
+| Token class | Tokens |
+| --- | --- |
+| L | `A0`–`A255` (L 0 with A_ADDR set), `TOS` (1), `NOS` (2) |
+| M | `M0`–`M15`, `ZERO`, `ONE`, `FOUR`, `TOS`, `NOS`, `NEXT_WORD`, `NPC`, `IR`, `DSP`, `RSP`, `RPOP` in field order 0–26 |
+| DEST | `A0`–`A255` (kind 1), then in M space `M0`–`M15`, `TOS`, `NOS`, `NPC`, `DSP`, `RSP`, `RPUSH`, `DS_LIMIT`, `DS_BASE`, `RS_LIMIT`, `RS_BASE` in field order 0–25 |
+
+The assembler applies the decode validity rules and reports a violation as an error. A `TOS` L operand sets A_ADDR to 0.
+
+Two directives are available. `.dispatch INDEX TARGET` fills dispatch slot 0–1023 with a label or an address and does not advance the micro-address. `.org ADDRESS` moves the micro-address forward to ADDRESS, filling the gap with HALT. It rejects an address below the current one or above 4,095. Assembly starts at address zero. The assembler fills unallocated control words with HALT and absent dispatch entries with 4,096. It accepts up to 4,096 microwords and 64 KiB of source. Errors identify the source line and leave stdout empty.
+
+## Portable program image
+
+The standalone assembler emits a fixed-size image of 34,824 bytes. The monitor accepts it as an optional input file.
+
+| Byte offset | Length | Contents |
+| --- | --- | --- |
+| 0 | 8 | `43 33 32 55 02 00 00 00`, the ASCII magic C32U, container version 2 and three reserved zero bytes |
+| 8 | 32,768 | 4,096 little-endian 64-bit microwords in address order |
+| 32,776 | 2,048 | 1,024 little-endian unsigned 16-bit entries, each 0–4,095 for a target or 4,096 for a missing entry |
+
+The monitor rejects an unsupported header, including container version 1, the wrong length, invalid microword encodings and out-of-range dispatch entries. C validates both stores before changing machine state. No host struct layout is part of the format.
+
+## Trace format
+
+Each retired microword prints one line:
+
+```
+clock NN  uPC XXX  <canonical source>
+```
+
+`NN` is the clock counter after the retiring edge in decimal, with at least two digits. `XXX` is the micro-PC of the microword as three uppercase hex digits. Two spaces separate the parts. A microword whose NATIVE dispatch faults or enters vector 5 still retired, so its line prints. A microword suppressed by its own fault or by vectors 1–4 prints no line.
+
+The canonical source prints clauses in this order, separated by single spaces: datapath, `-> DEST`, `FLAGS`, the stack operation, the memory operation, then the optional `IF c` followed by the sequencing clause. A NEXT microword with no other clause prints nothing in the sequencing position. The datapath prints as `OP L M`, with `POSITION WIDTH` appended for EXTRACT and DEPOSIT. It is omitted when it is `PASS_L A0 ZERO`, or `PASS_L A0` with any M in a DISPATCH microword. If nothing else would print, the default datapath prints.
+
+Numbers in the canonical source follow ruling R1.
+
+| Item | Rendering | Example |
+| --- | --- | --- |
+| JMP and CALL targets | `0x%03X` | `CALL 0x007` |
+| DISPATCH base | minimal hex `0x%X` | `DISPATCH M0 0 1 0x20` |
+| TRAP reason, positions and widths | decimal | `TRAP 8`, `EXTRACT TOS ZERO 8 4` |
+| Register and scratchpad indices | decimal | `A12`, `M3` |
+
+After the source, three optional fields follow in this order, each preceded by two spaces.
+
+| Field | Condition | Rendering |
+| --- | --- | --- |
+| `-> uPC XXX` | The next micro-address is not uPC + 1. Omitted for HALT, when the edge faults, and when NATIVE enters the Fetch wait | Three uppercase hex digits |
+| `NAME=XXXXXXXX` | A destination was written | `NAME` is the destination's canonical name, such as `A2`, `M0`, `TOS` or `RPUSH`. The value written follows as eight uppercase hex digits. For LOAD and LOADB it is the loaded value |
+| `Z=n N=n C=n` | FLAGS is set | The committed flags, each 0 or 1 |
+
+For the three-microword example in the [processor v1 specification](../microarchitecture/processor-v1.md), the trace is:
+
+```
+clock 02  uPC 000  ADD A0 ONE -> A0  A0=00000001
+clock 03  uPC 001  ADD A0 ONE -> A0 FLAGS  A0=00000002  Z=0 N=0 C=0
+clock 04  uPC 002  HALT
+```

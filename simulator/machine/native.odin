@@ -31,3 +31,17 @@ peek_ram_word :: proc(machine: ^Machine, address: u32) -> (u32, bool) {
 	}
 	return native.word_at(machine.ram, int(address)), true
 }
+
+// The top of the data stack: the on-chip entry when one is buffered, otherwise the word at
+// DSP when the stack is not empty in RAM.
+native_tos :: proc(machine: ^Machine) -> (u32, bool) {
+	state := machine.cpu_state
+	if observe(state, .Buffered) >= 1 {
+		return observe(state, .TOS), true
+	}
+	dsp := observe(state, .DSP)
+	if dsp < observe(state, .DS_Base) {
+		return peek_ram_word(machine, dsp)
+	}
+	return 0, false
+}

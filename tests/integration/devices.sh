@@ -13,7 +13,8 @@ printf '\245' | dd of="$scratch/source.img" bs=1 seek=510 conv=notrunc 2>/dev/nu
 "$monitor" --native "$program" --disk "$scratch/source.img" --disk-out "$scratch/disk.img" \
     --frame "$scratch/frame.ppm" --wav "$scratch/audio.wav" --save "$scratch/full.c32s" \
     > "$scratch/final"
-grep -F 'after 2444 clocks' "$scratch/final" >/dev/null
+total=$(sed -n 's/.* after \([0-9]*\) clocks.*/\1/p' "$scratch/final" | head -n 1)
+test -n "$total"
 grep -F 'TOS=00000001' "$scratch/final" >/dev/null
 
 hex_bytes() {
@@ -24,34 +25,39 @@ test "$(hex_bytes "$scratch/frame.ppm" 0 15)" = 50360a363430203438300a3235350a
 test "$(hex_bytes "$scratch/frame.ppm" 15 12)" = 00ff0000ff0000ff0000ff00
 test "$(hex_bytes "$scratch/audio.wav" 0 4)" = 52494646
 test "$(hex_bytes "$scratch/audio.wav" 24 4)" = 007d0000
-test "$(hex_bytes "$scratch/audio.wav" 44 8)" = 0000000000040004
+# The voice starts well before the first 500-clock sample. Its phase advances by 4000 per sample,
+# so the first three samples are +1024 (0x0400) and the fourth, at phase 16000, is -1024.
+test "$(hex_bytes "$scratch/audio.wav" 44 8)" = 00040004000400fc
 test "$(wc -c < "$scratch/disk.img" | tr -d '[:space:]')" = 131072
 test "$(hex_bytes "$scratch/disk.img" 510 1)" = a5
 test "$(hex_bytes "$scratch/disk.img" 1024 4)" = 44332211
 test "$(hex_bytes "$scratch/source.img" 510 1)" = a5
 test "$(wc -c < "$scratch/source.img" | tr -d '[:space:]')" = 512
 
-# Clock 1742 accepted the write command, with 31 device clocks remaining.
-"$monitor" --native "$program" --disk "$scratch/source.img" --clocks 1742 \
+# Pause halfway through the run; the exact edge is derived from the full run's clock count.
+half=$((total / 2))
+"$monitor" --native "$program" --disk "$scratch/source.img" --clocks "$half" \
     --save "$scratch/pending.c32s" >/dev/null
 "$monitor" --restore "$scratch/pending.c32s" --save "$scratch/resumed.c32s" >/dev/null
 cmp "$scratch/full.c32s" "$scratch/resumed.c32s"
 
 # A corrupt FIFO count is rejected before replacing the machine.
 cp "$scratch/pending.c32s" "$scratch/corrupt.c32s"
-printf '\377' | dd of="$scratch/corrupt.c32s" bs=1 seek=4769732 conv=notrunc 2>/dev/null
+printf '\377' | dd of="$scratch/corrupt.c32s" bs=1 seek=4809636 conv=notrunc 2>/dev/null
 if "$monitor" --restore "$scratch/corrupt.c32s" > "$scratch/corrupt.log" 2>&1; then
     echo "Corrupt device state was accepted" >&2
     exit 1
 fi
 grep -F 'invalid CONS-32 snapshot' "$scratch/corrupt.log" >/dev/null
 
-# Older snapshots contain the same CPU and memory prefix and no device state.
-dd if="$scratch/full.c32s" of="$scratch/old.c32s" bs=4329896 count=1 2>/dev/null
-printf '\001' | dd of="$scratch/old.c32s" bs=1 seek=4 conv=notrunc 2>/dev/null
-"$monitor" --restore "$scratch/old.c32s" --disk-out "$scratch/old.img" > "$scratch/old.log"
-grep -F 'after 2444 clocks' "$scratch/old.log" >/dev/null
-test "$(hex_bytes "$scratch/old.img" 1024 4)" = 00000000
+# A snapshot with a v2 header describes the v0 CPU and is rejected.
+cp "$scratch/full.c32s" "$scratch/old.c32s"
+printf '\002' | dd of="$scratch/old.c32s" bs=1 seek=4 conv=notrunc 2>/dev/null
+if "$monitor" --restore "$scratch/old.c32s" > "$scratch/old.log" 2>&1; then
+    echo "Snapshot with a v2 header was accepted" >&2
+    exit 1
+fi
+grep -F 'invalid CONS-32 snapshot' "$scratch/old.log" >/dev/null
 
 "$mcp" "$program" <<'REQUESTS' > "$scratch/mcp.json"
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"device-test","version":"1"}}}
@@ -69,7 +75,7 @@ jq -e -s '
     .[2].result.structuredContent.accepted and
     .[3].result.isError and
     ([.[4].result.structuredContent.state.phase, .[4].result.structuredContent.state.clocks]
-     == ["Halted", 2444]) and
+     == ["Halted", '"$total"']) and
     (.[5].result.structuredContent == {present: true, word: 2881146073}) and
     (.[6].result.structuredContent == {present: false, word: 0})
 ' "$scratch/mcp.json" >/dev/null

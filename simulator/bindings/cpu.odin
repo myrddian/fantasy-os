@@ -2,11 +2,13 @@ package bindings
 
 foreign import cons32 "../../build/libcons32.a"
 
-ABI_VERSION :: 4
+ABI_VERSION :: 5
 SCRATCH_WORDS :: 16
+A_WORDS :: 256
+M_WORDS :: 16
 RAM_BYTES :: 0x00400000
 ROM_BYTES :: 0x00020000
-CPU_SNAPSHOT_WORDS :: 564
+CPU_SNAPSHOT_WORDS :: 5552
 MMIO_BASE :: 0xf0000000
 MMIO_END :: 0xf0060000
 SCREEN_WIDTH :: 640
@@ -21,10 +23,12 @@ BUS_READY :: u64(1) << 32
 BUS_ERROR :: u64(1) << 33
 
 Bus_Command :: enum u32 {Idle, Read, Write}
+// Phases 1 and 5 are retired and never reported.
 Phase :: enum u32 {Fetch, Read, Execute, Halted, Faulted, Lookup, Bus_Wait}
 Signal :: enum u32 {
 	Micro_PC, Phase, Flags, Clocks, Fault, Instruction, A_Operand, M_Operand,
-	Dispatch_Index, Return_Depth,
+	Dispatch_Index, Return_Depth, NPC, IR, DSP, RSP, TOS, NOS, Buffered, Prefetched,
+	Native_Mode, Native_Count, DS_Limit, DS_Base, RS_Limit, RS_Base, IR_Address,
 }
 Event :: enum u32 {Idle, Advanced, Retired, Trapped}
 Fault :: enum u32 {

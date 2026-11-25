@@ -5,7 +5,7 @@
     LIT 0x01010101
     LIT 0xf0000000
     STORE
-    LIT 500
+    LIT 2400
     LIT 0xf0052000
     STORE
     LIT 4000
@@ -32,6 +32,11 @@
     XOR
     LIT 0xf0055008
     STORE
+; Timer zero expires after 2400 edges. Wait for its sticky bit, then read it again.
+expiry:
+    LIT 0xf0052008
+    LOAD
+    JZ expiry
     LIT 0xf0052008
     LOAD
     HALT

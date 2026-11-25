@@ -4,40 +4,70 @@
 #include "cons32.h"
 #include <stdbool.h>
 
-enum micro_class { MICRO_ALU, MICRO_JUMP, MICRO_DISPATCH, MICRO_BYTE };
-enum alu_operation { ALU_A, ALU_M, ALU_ADD, ALU_SUB, ALU_AND, ALU_OR, ALU_XOR, ALU_NOT };
-enum memory_operation { ALU_LOAD = 8, ALU_STORE };
-enum byte_operation { BYTE_EXTRACT, BYTE_DEPOSIT };
-enum jump_operation {
-    JUMP_ALWAYS,
-    JUMP_Z,
-    JUMP_NZ,
-    JUMP_N,
-    JUMP_NN,
-    JUMP_C,
-    JUMP_NC,
-    JUMP_HALT = 8,
-    JUMP_CALL,
-    JUMP_RETURN,
-    JUMP_TRAP
+enum seq { SEQ_NEXT, SEQ_JUMP, SEQ_CALL, SEQ_RET, SEQ_NATIVE, SEQ_DISPATCH, SEQ_HALT, SEQ_TRAP };
+enum cond { COND_ALWAYS, COND_Z, COND_NZ, COND_N, COND_NN, COND_C, COND_NC };
+enum alu_operation {
+    ALU_PASS_L,
+    ALU_PASS_M,
+    ALU_ADD,
+    ALU_SUB,
+    ALU_AND,
+    ALU_OR,
+    ALU_XOR,
+    ALU_NOT,
+    ALU_SHL,
+    ALU_SHR,
+    ALU_SAR,
+    ALU_MUL,
+    ALU_EXTRACT,
+    ALU_DEPOSIT
 };
+enum l_source { L_A, L_TOS, L_NOS };
+enum m_source {
+    M_ZERO = 16,
+    M_ONE,
+    M_FOUR,
+    M_TOS,
+    M_NOS,
+    M_NEXT_WORD,
+    M_NPC,
+    M_IR,
+    M_DSP,
+    M_RSP,
+    M_RPOP
+};
+enum dest_kind { DEST_NONE, DEST_A, DEST_M_SPACE };
+enum m_dest {
+    DEST_TOS = 16,
+    DEST_NOS,
+    DEST_NPC,
+    DEST_DSP,
+    DEST_RSP,
+    DEST_RPUSH,
+    DEST_DS_LIMIT,
+    DEST_DS_BASE,
+    DEST_RS_LIMIT,
+    DEST_RS_BASE
+};
+enum stack_operation { STACK_NONE, STACK_PUSH, STACK_POP, STACK_POP2 };
+enum memory_operation { MEM_NONE, MEM_LOAD, MEM_STORE, MEM_LOADB, MEM_STOREB };
 
-#define MICRO_HALT_WORD (UINT64_C(1) << 46 | UINT64_C(8) << 42)
+#define MICRO_HALT_WORD (UINT64_C(6) << 60)
 
 typedef struct {
     uint32_t value;
     uint32_t flags;
 } DatapathResult;
 
+/* width holds the field width itself (the encoded WIDTH - 1 plus one). */
 typedef struct {
-    uint32_t kind, operation, a, m, destination, position, width, target, lanes;
+    uint32_t seq, cond, target, alu, l, a, m, dest_kind, dest, stack, mem, flags, position, width;
 } Microinstruction;
 
-DatapathResult cons32_alu(enum alu_operation operation, uint32_t a, uint32_t m);
-/* Signals must describe a valid operation and a field wholly within the word. */
-DatapathResult cons32_byte(enum byte_operation operation, uint32_t a, uint32_t m, uint32_t position,
-                           uint32_t width);
+/* EXTRACT and DEPOSIT need position + width <= 32. Other operations ignore both. */
+DatapathResult cons32_alu(enum alu_operation operation, uint32_t l, uint32_t m, uint32_t position,
+                          uint32_t width);
 bool cons32_decode(uint64_t word, Microinstruction *out);
-bool cons32_jump_taken(enum jump_operation operation, uint32_t flags);
+bool cons32_condition(enum cond condition, uint32_t flags);
 
 #endif

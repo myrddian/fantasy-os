@@ -1,214 +1,133 @@
-; A0 PC, A1 data SP, A2 return SP, A3 heap cursor, A4 word size.
-; A5/A6 temporaries, A7 heap start, A9 heap end, A10 data top/return bottom,
-; A11 return top, A15 constant zero. M0 value, M1 temporary, M2 word size.
-    BYTE DEPOSIT A4 ONE A4 2 1
-    ALU PASS_A A4 ZERO M2
-    BYTE DEPOSIT A7 ONE A7 20 1
-    ALU PASS_A A7 ZERO A3
-    BYTE DEPOSIT A9 ONE A9 20 1
-    BYTE DEPOSIT A9 ONE A9 21 1
-    ALU NOT A15 ZERO M0
-    BYTE DEPOSIT A10 M0 A10 16 6
-    ALU PASS_A A10 ZERO A1
-    BYTE DEPOSIT A11 ONE A11 22 1
-    ALU PASS_A A11 ZERO A2
-fetch:
-    LOAD A0 M0
-    ALU ADD A0 M2 A0
-    BYTE EXTRACT A15 M0 DISCARD 8 24
-    JNZ bad_opcode
-    DISPATCH M0 0 8 0
+; Native stack ISA v1 (spec/isa/native-v1.md) on CPU v1 (spec/microarchitecture/processor-v1.md).
+;
+; Native PC, data stack and return stack live in hardware: NPC, the stack buffer behind
+; DSP/DS_LIMIT/DS_BASE and RSP/RS_LIMIT/RS_BASE. The hardware checks stack bounds and enters
+; vectors 1-4. Every handler ends with NATIVE, which dispatches the next opcode.
+;
+; Scratchpad convention:
+;   A0 zero (never written)    A3 heap cursor HP     A4 constant 4
+;   A7 heap start 0x100000     A9 heap end 0x300000
+;   M2 constant 2              M5 temporary          M9 heap end 0x300000
 
-; Push and pop use M0 and preserve A5, A6 and M1.
-push:
-    ALU PASS_A A9 ZERO M3
-    ALU SUB A1 M3 DISCARD
-    JZ data_full
-    ALU SUB A1 M2 A1
-    STORE A1 M0 15
-    RET
-pop:
-    ALU PASS_A A10 ZERO M3
-    ALU SUB A1 M3 DISCARD
-    JZ data_empty
-    LOAD A1 M0
-    ALU ADD A1 M2 A1
-    RET
-pop_two:
-    CALL pop
-    ALU PASS_M A15 M0 M1
-    CALL pop
-    ALU PASS_M A15 M0 A5
-    ALU PASS_M A15 M1 M0
-    RET
-immediate:
-    LOAD A0 M0
-    ALU ADD A0 M2 A0
-    RET
-push_and_fetch:
-    CALL push
-    JMP fetch
+; Vectors 0-7: reset, data underflow and overflow, return underflow and overflow, bad
+; opcode high bits (trap reason 8), then two reserved entries.
+    JMP init
+    TRAP 1
+    TRAP 2
+    TRAP 3
+    TRAP 4
+    TRAP 8
+    HALT
+    HALT
 
+init:
+    DEPOSIT A0 ONE 20 1 -> A7
+    PASS_L A7 ZERO -> A3          ; A3 = 0x100000
+    DEPOSIT A7 ONE 21 1 -> A9     ; A9 = 0x300000
+    PASS_L A9 ZERO -> M9
+    PASS_L A9 ZERO -> DS_LIMIT
+    PASS_M A0 FOUR -> A4
+    DEPOSIT A0 ONE 1 1 -> M2      ; M2 = 2
+    NOT A0 ZERO -> M0
+    DEPOSIT A0 M0 16 6 -> M1      ; M1 = 0x3F0000
+    PASS_M A0 M1 -> DS_BASE
+    PASS_M A0 M1 -> DSP
+    PASS_M A0 M1 -> RS_LIMIT
+    DEPOSIT A0 ONE 22 1 -> M3     ; M3 = 0x400000
+    PASS_M A0 M3 -> RS_BASE
+    PASS_M A0 M3 -> RSP
+    PASS_L A0 ZERO -> NPC NATIVE
+
+; Single-microword handlers. TOS and NOS name the stack after the stack operation, so
+; `ADD NOS TOS -> TOS POP` replaces x y with x + y. Missing operands enter vector 1 and a
+; push at the limit enters vector 2.
 op_halt:
     HALT
 op_lit:
-    CALL immediate
-    JMP push_and_fetch
+    PASS_M A0 NEXT_WORD -> TOS PUSH NATIVE
 op_dup:
-    CALL pop
-    CALL push
-    JMP push_and_fetch
+    PASS_L TOS ZERO -> TOS PUSH NATIVE
 op_drop:
-    CALL pop
-    JMP fetch
-op_swap:
-    CALL pop_two
-    CALL push
-    ALU PASS_A A5 ZERO M0
-    JMP push_and_fetch
+    POP NATIVE
 op_add:
-    CALL pop_two
-    ALU ADD A5 M0 M0
-    JMP push_and_fetch
+    ADD NOS TOS -> TOS POP NATIVE
 op_sub:
-    CALL pop_two
-    ALU SUB A5 M0 M0
-    JMP push_and_fetch
+    SUB NOS TOS -> TOS POP NATIVE
 op_and:
-    CALL pop_two
-    ALU AND A5 M0 M0
-    JMP push_and_fetch
+    AND NOS TOS -> TOS POP NATIVE
 op_or:
-    CALL pop_two
-    ALU OR A5 M0 M0
-    JMP push_and_fetch
+    OR NOS TOS -> TOS POP NATIVE
 op_xor:
-    CALL pop_two
-    ALU XOR A5 M0 M0
-    JMP push_and_fetch
-op_eq:
-    CALL pop_two
-    ALU SUB A5 M0 DISCARD
-    JZ push_true
-    JMP push_false
-op_ult:
-    CALL pop_two
-    ALU SUB A5 M0 DISCARD
-    JNC push_true
-push_false:
-    ALU PASS_M A15 ZERO M0
-    JMP push_and_fetch
-push_true:
-    ALU PASS_M A15 ONE M0
-    JMP push_and_fetch
+    XOR NOS TOS -> TOS POP NATIVE
 op_load:
-    CALL pop
-    ALU PASS_M A15 M0 A5
-    LOAD A5 M0
-    JMP push_and_fetch
+    PASS_L TOS ZERO -> TOS LOAD NATIVE
 op_store:
-    CALL pop_two
-    ALU PASS_M A15 M0 A6
-    ALU PASS_A A5 ZERO M0
-    STORE A6 M0 15
-    JMP fetch
+    PASS_L TOS NOS POP2 STORE NATIVE    ; address TOS, data NOS
 op_jmp:
-    CALL immediate
-    ALU PASS_M A15 M0 A0
-    JMP fetch
-op_jz:
-    CALL immediate
-    ALU PASS_M A15 M0 A5
-    CALL pop
-    ALU PASS_M A15 M0 DISCARD
-    JNZ fetch
-    ALU PASS_A A5 ZERO A0
-    JMP fetch
-op_call:
-    ALU PASS_A A10 ZERO M1
-    ALU SUB A2 M1 DISCARD
-    JZ return_full
-    CALL immediate
-    ALU PASS_A A0 ZERO M1
-    ALU SUB A2 M2 A2
-    STORE A2 M1 15
-    ALU PASS_M A15 M0 A0
-    JMP fetch
+    PASS_M A0 NEXT_WORD -> NPC NATIVE
 op_ret:
-    ALU PASS_A A11 ZERO M1
-    ALU SUB A2 M1 DISCARD
-    JZ return_empty
-    LOAD A2 A0
-    ALU ADD A2 M2 A2
-    JMP fetch
-
-op_cons:
-    ALU PASS_A A9 ZERO M1
-    ALU SUB A3 M1 DISCARD
-    JZ heap_full
-    CALL pop_two
-    ALU PASS_M A15 M0 M1
-    ALU PASS_A A5 ZERO M0
-    STORE A3 M0 15
-    ALU ADD A3 ONE A6
-    ALU ADD A3 M2 A3
-    STORE A3 M1 15
-    ALU ADD A3 M2 A3
-    ALU PASS_A A6 ZERO M0
-    JMP push_and_fetch
-pair_address:
-    BYTE EXTRACT A15 M0 A5 0 3
-    ALU SUB A5 ONE DISCARD
-    JNZ bad_pair
-    ALU PASS_M A15 M0 A5
-    ALU SUB A5 ONE A5
-    ALU PASS_A A7 ZERO M1
-    ALU SUB A5 M1 DISCARD
-    JNC bad_pair
-    ALU PASS_A A3 ZERO M1
-    ALU SUB A5 M1 DISCARD
-    JC bad_pair
-    RET
-op_car:
-    CALL pop
-    CALL pair_address
-    LOAD A5 M0
-    JMP push_and_fetch
-op_cdr:
-    CALL pop
-    CALL pair_address
-    ALU ADD A5 M2 A5
-    LOAD A5 M0
-    JMP push_and_fetch
+    PASS_M A0 RPOP -> NPC NATIVE        ; an empty return stack enters vector 3
 op_tag:
-    CALL pop
-    BYTE EXTRACT A15 M0 M0 0 2
-    JMP push_and_fetch
+    EXTRACT A0 TOS 0 2 -> TOS NATIVE
 op_fix:
-    CALL pop
-    BYTE DEPOSIT A15 M0 M0 2 30
-    JMP push_and_fetch
-op_unfix:
-    CALL pop
-    BYTE EXTRACT A15 M0 DISCARD 0 2
-    JNZ bad_fixnum
-    BYTE EXTRACT A15 M0 A5 2 30
-    BYTE EXTRACT A15 M0 DISCARD 31 1
-    JZ unfix_done
-    ALU NOT A15 ZERO M1
-    BYTE DEPOSIT A5 M1 A5 30 2
-unfix_done:
-    ALU PASS_A A5 ZERO M0
-    JMP push_and_fetch
+    DEPOSIT A0 TOS 2 30 -> TOS NATIVE
 
-data_empty: TRAP 1
-data_full: TRAP 2
-return_empty: TRAP 3
-return_full: TRAP 4
-heap_full: TRAP 5
-bad_pair: TRAP 6
-bad_fixnum: TRAP 7
-bad_opcode: TRAP 8
+op_swap:
+    PASS_L NOS ZERO -> M5               ; M5 = x; fewer than two entries enter vector 1
+    PASS_L TOS ZERO -> NOS
+    PASS_M A0 M5 -> TOS NATIVE
+
+; EQ and ULT compute x - y, then replace it with 0 or 1.
+op_eq:
+    SUB NOS TOS -> TOS POP FLAGS
+    PASS_M A0 ZERO -> TOS IF NZ NATIVE
+    PASS_M A0 ONE -> TOS NATIVE
+op_ult:
+    SUB NOS TOS -> TOS POP FLAGS        ; C is no-borrow: set when x >= y
+    PASS_M A0 ZERO -> TOS IF C NATIVE
+    PASS_M A0 ONE -> TOS NATIVE
+
+op_jz:
+    PASS_L TOS ZERO POP FLAGS
+    PASS_M A0 NEXT_WORD -> M5 IF NZ NATIVE
+    PASS_M A0 M5 -> NPC NATIVE
+
+; CALL pushes the address after its operand. NPC is the operand address here, so the
+; return address is NPC + 4. A full return stack enters vector 4 before the operand is used.
+op_call:
+    ADD A4 NPC -> RPUSH
+    PASS_M A0 NEXT_WORD -> NPC NATIVE
+
+; CONS checks the heap first, then stores car and cdr and returns HP + 1.
+op_cons:
+    SUB A3 M9 FLAGS
+    ADD A3 FOUR -> A5 IF Z TRAP 5
+    PASS_L A3 NOS STORE                 ; car; fewer than two entries enter vector 1
+    PASS_L A5 TOS STORE POP             ; cdr
+    ADD A3 ONE -> TOS
+    ADD A5 FOUR -> A3 NATIVE
+
+; CAR and CDR accept p = address + 1 with the address eight-byte aligned and
+; heap start <= address < HP. Then A7 < p <= HP.
+op_car:
+    SUB TOS ONE -> M5
+    EXTRACT A0 M5 0 3 FLAGS
+    SUB A7 TOS FLAGS IF NZ TRAP 6       ; C set when p <= heap start
+    SUB A3 TOS FLAGS IF C TRAP 6        ; C clear when HP < p
+    IF NC TRAP 6
+    PASS_M A0 M5 -> TOS LOAD NATIVE
+op_cdr:
+    SUB TOS ONE -> M5
+    EXTRACT A0 M5 0 3 FLAGS
+    SUB A7 TOS FLAGS IF NZ TRAP 6
+    SUB A3 TOS FLAGS IF C TRAP 6
+    IF NC TRAP 6
+    ADD A4 M5 -> TOS LOAD NATIVE
+
+op_unfix:
+    EXTRACT A0 TOS 0 2 FLAGS
+    IF NZ TRAP 7
+    SAR TOS M2 -> TOS NATIVE
 
 .dispatch 0x00 op_halt
 .dispatch 0x01 op_lit

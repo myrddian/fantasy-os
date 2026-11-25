@@ -1,0 +1,59 @@
+#ifndef CONS32_SNAPSHOT_H
+#define CONS32_SNAPSHOT_H
+
+#include "cpu_state.h"
+
+/* Word indices of the CPU block in spec/snapshots/format-v3.md. */
+enum snapshot_word {
+    SW_PHASE = 0,
+    SW_PC,
+    SW_FLAGS,
+    SW_FAULT,
+    SW_A_OPERAND,
+    SW_M_OPERAND,
+    SW_DISPATCH_INDEX,
+    SW_MIR,
+    SW_MIR_VALID,
+    SW_CLOCKS,
+    SW_RETURN_DEPTH,
+    SW_NPC,
+    SW_IR,
+    SW_IR_ADDRESS,
+    SW_NATIVE_MODE,
+    SW_QUEUED,
+    SW_WAITING,
+    SW_NATIVE_COUNT,
+    SW_QUEUE_WORD0,
+    SW_QUEUE_WORD1,
+    SW_POISONED0,
+    SW_POISONED1,
+    SW_DSP,
+    SW_RSP,
+    SW_DS_LIMIT,
+    SW_DS_BASE,
+    SW_RS_LIMIT,
+    SW_RS_BASE,
+    SW_BUFFERED,
+    SW_WRITE_BACK,
+    SW_WRITE_BACK_FLOOR,
+    SW_BUS_COMMAND,
+    SW_BUS_ADDRESS,
+    SW_BUS_DATA,
+    SW_BUS_LANES,
+    SW_BUS_WAITED,
+    SW_BUS_PURPOSE,
+    SW_SCALARS_END,
+    SW_STACK = 64,
+    SW_A = SW_STACK + CONS32_STACK_BUFFER_WORDS,
+    SW_M = SW_A + CONS32_A_WORDS,
+    SW_RETURNS = SW_M + CONS32_M_WORDS,
+    SW_DISPATCH = SW_RETURNS + CONS32_RETURN_WORDS,
+    SW_CONTROL = SW_DISPATCH + CONS32_DISPATCH_WORDS,
+    SW_END = SW_CONTROL + CONS32_CONTROL_WORDS
+};
+
+/* Semantic checks on a candidate CPU assembled from the words. True when the edge procedure could
+ * have produced it. */
+bool snapshot_consistent(const Cpu *cpu);
+
+#endif

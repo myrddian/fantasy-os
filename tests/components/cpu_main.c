@@ -1,0 +1,16 @@
+#include "cpu_test.h"
+
+int main(void)
+{
+    test_alu_v1();
+    test_decode_v1();
+    test_memory_endpoint();
+    test_sequencer();
+    test_bus();
+    test_stack();
+    test_coherence();
+    test_native();
+    test_return_stack();
+    test_snapshot();
+    puts("C components and clock transitions passed");
+}

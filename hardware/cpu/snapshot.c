@@ -1,123 +1,206 @@
-#include "cpu_state.h"
+#include "snapshot.h"
+#include <stddef.h>
 
-/* Scalar snapshot transfer for ABI v3. Field order matches spec/snapshots/format-v1.md. */
+_Static_assert(SW_END == CONS32_CPU_SNAPSHOT_WORDS, "snapshot layout fills the block");
+_Static_assert(SW_SCALARS_END <= SW_STACK, "scalars precede the stack buffer");
 
-enum snapshot_word {
-    SNAP_PC,
-    SNAP_PHASE,
-    SNAP_FLAGS,
-    SNAP_FAULT,
-    SNAP_A_OPERAND,
-    SNAP_M_OPERAND,
-    SNAP_BUS_WAITED,
-    SNAP_INSTRUCTION,
-    SNAP_CLOCKS,
-    SNAP_RETURN_DEPTH,
-    SNAP_DISPATCH_INDEX,
-    SNAP_DISPATCH_TARGET,
-    SNAP_A,
-    SNAP_M = SNAP_A + CONS32_SCRATCH_WORDS,
-    SNAP_RETURNS = SNAP_M + CONS32_SCRATCH_WORDS,
-    SNAP_CONTROL = SNAP_RETURNS + CONS32_RETURN_WORDS,
-    SNAP_DISPATCH = SNAP_CONTROL + CONS32_CONTROL_WORDS,
-    SNAP_END = SNAP_DISPATCH + CONS32_DISPATCH_WORDS
+#define NOT_U32 SIZE_MAX
+
+/* The 32-bit scalar words by index. Words held as 64-bit or Boolean fields are NOT_U32. */
+#define SLOT(field) offsetof(Cpu, field)
+static const size_t scalar_offsets[SW_SCALARS_END] = {
+    [SW_PHASE] = SLOT(exec.phase),
+    [SW_PC] = SLOT(exec.pc),
+    [SW_FLAGS] = SLOT(exec.flags),
+    [SW_FAULT] = SLOT(exec.fault),
+    [SW_A_OPERAND] = SLOT(exec.a_operand),
+    [SW_M_OPERAND] = SLOT(exec.m_operand),
+    [SW_DISPATCH_INDEX] = SLOT(exec.dispatch_index),
+    [SW_MIR] = NOT_U32,
+    [SW_MIR_VALID] = NOT_U32,
+    [SW_CLOCKS] = NOT_U32,
+    [SW_RETURN_DEPTH] = SLOT(exec.return_depth),
+    [SW_NPC] = SLOT(fetch.npc),
+    [SW_IR] = SLOT(fetch.ir),
+    [SW_IR_ADDRESS] = SLOT(fetch.ir_address),
+    [SW_NATIVE_MODE] = SLOT(fetch.native_mode),
+    [SW_QUEUED] = SLOT(fetch.queued),
+    [SW_WAITING] = SLOT(fetch.waiting),
+    [SW_NATIVE_COUNT] = NOT_U32,
+    [SW_QUEUE_WORD0] = SLOT(fetch.words[0]),
+    [SW_QUEUE_WORD1] = SLOT(fetch.words[1]),
+    [SW_POISONED0] = SLOT(fetch.poisoned[0]),
+    [SW_POISONED1] = SLOT(fetch.poisoned[1]),
+    [SW_DSP] = SLOT(stack.dsp),
+    [SW_RSP] = SLOT(stack.rsp),
+    [SW_DS_LIMIT] = SLOT(stack.ds_limit),
+    [SW_DS_BASE] = SLOT(stack.ds_base),
+    [SW_RS_LIMIT] = SLOT(stack.rs_limit),
+    [SW_RS_BASE] = SLOT(stack.rs_base),
+    [SW_BUFFERED] = SLOT(stack.count),
+    [SW_WRITE_BACK] = SLOT(stack.write_back),
+    [SW_WRITE_BACK_FLOOR] = SLOT(stack.write_back_floor),
+    [SW_BUS_COMMAND] = SLOT(bus.command),
+    [SW_BUS_ADDRESS] = SLOT(bus.address),
+    [SW_BUS_DATA] = SLOT(bus.data),
+    [SW_BUS_LANES] = SLOT(bus.lanes),
+    [SW_BUS_WAITED] = SLOT(bus.waited),
+    [SW_BUS_PURPOSE] = SLOT(bus.purpose),
 };
 
-_Static_assert(SNAP_END == CONS32_CPU_SNAPSHOT_WORDS, "Snapshot field count");
+static uint64_t scalar_value(const Cpu *cpu, uint32_t index)
+{
+    switch (index) {
+    case SW_MIR: return cpu->exec.mir;
+    case SW_MIR_VALID: return cpu->exec.mir_valid;
+    case SW_CLOCKS: return cpu->exec.clocks;
+    case SW_NATIVE_COUNT: return cpu->fetch.native_count;
+    default: return *(const uint32_t *)((const char *)cpu + scalar_offsets[index]);
+    }
+}
 
 void cons32_cpu_save(const void *state, uint64_t *words)
 {
     const Cpu *cpu = state;
-    const ExecutionState *exec = &cpu->exec;
-    words[SNAP_PC] = exec->pc;
-    words[SNAP_PHASE] = exec->phase;
-    words[SNAP_FLAGS] = exec->flags;
-    words[SNAP_FAULT] = exec->fault;
-    words[SNAP_A_OPERAND] = exec->a_operand;
-    words[SNAP_M_OPERAND] = exec->m_operand;
-    words[SNAP_BUS_WAITED] = exec->bus_waited;
-    words[SNAP_INSTRUCTION] = exec->instruction;
-    words[SNAP_CLOCKS] = exec->clocks;
-    words[SNAP_RETURN_DEPTH] = exec->return_depth;
-    words[SNAP_DISPATCH_INDEX] = exec->dispatch_index;
-    words[SNAP_DISPATCH_TARGET] = exec->dispatch_target;
-    for (uint32_t i = 0; i < CONS32_SCRATCH_WORDS; i++) {
-        words[SNAP_A + i] = exec->a[i];
-        words[SNAP_M + i] = exec->m[i];
+    for (uint32_t i = 0; i < CONS32_CPU_SNAPSHOT_WORDS; i++) {
+        words[i] = 0;
+    }
+    for (uint32_t i = 0; i < SW_SCALARS_END; i++) {
+        words[i] = scalar_value(cpu, i);
+    }
+    for (uint32_t i = 0; i < CONS32_STACK_BUFFER_WORDS; i++) {
+        words[SW_STACK + i] = cpu->stack.entries[i];
+    }
+    for (uint32_t i = 0; i < CONS32_A_WORDS; i++) {
+        words[SW_A + i] = cpu->exec.a[i];
+    }
+    for (uint32_t i = 0; i < CONS32_M_WORDS; i++) {
+        words[SW_M + i] = cpu->exec.m[i];
     }
     for (uint32_t i = 0; i < CONS32_RETURN_WORDS; i++) {
-        words[SNAP_RETURNS + i] = exec->returns[i];
-    }
-    for (uint32_t i = 0; i < CONS32_CONTROL_WORDS; i++) {
-        words[SNAP_CONTROL + i] = cpu->control[i];
+        words[SW_RETURNS + i] = cpu->exec.returns[i];
     }
     for (uint32_t i = 0; i < CONS32_DISPATCH_WORDS; i++) {
-        words[SNAP_DISPATCH + i] = cpu->dispatch[i];
+        words[SW_DISPATCH + i] = cpu->dispatch[i];
+    }
+    for (uint32_t i = 0; i < CONS32_CONTROL_WORDS; i++) {
+        words[SW_CONTROL + i] = cpu->control[i];
     }
 }
 
-uint32_t cons32_cpu_restore(void *state, const uint64_t *words)
+static bool fits_32(const uint64_t *words, uint32_t first, uint32_t count)
 {
-    if (words[SNAP_PC] >= CONS32_CONTROL_WORDS || words[SNAP_PHASE] > CONS32_BUS_WAIT ||
-        words[SNAP_FLAGS] > 7 || words[SNAP_FAULT] > CONS32_MICRO_TRAP ||
-        words[SNAP_A_OPERAND] > UINT32_MAX || words[SNAP_M_OPERAND] > UINT32_MAX ||
-        words[SNAP_BUS_WAITED] > UINT32_MAX || words[SNAP_RETURN_DEPTH] > CONS32_RETURN_WORDS ||
-        words[SNAP_DISPATCH_INDEX] >= CONS32_DISPATCH_WORDS ||
-        words[SNAP_DISPATCH_TARGET] >= CONS32_CONTROL_WORDS ||
-        ((words[SNAP_PHASE] == CONS32_FAULTED) != (words[SNAP_FAULT] != CONS32_NO_FAULT))) {
-        return 0;
+    uint64_t any = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        any |= words[first + i];
     }
+    return (any >> 32) == 0;
+}
 
-    ExecutionState exec = {
-        .pc = (uint32_t)words[SNAP_PC],
-        .phase = (uint32_t)words[SNAP_PHASE],
-        .flags = (uint32_t)words[SNAP_FLAGS],
-        .fault = (uint32_t)words[SNAP_FAULT],
-        .a_operand = (uint32_t)words[SNAP_A_OPERAND],
-        .m_operand = (uint32_t)words[SNAP_M_OPERAND],
-        .bus_waited = (uint32_t)words[SNAP_BUS_WAITED],
-        .instruction = words[SNAP_INSTRUCTION],
-        .clocks = words[SNAP_CLOCKS],
-        .return_depth = (uint8_t)words[SNAP_RETURN_DEPTH],
-        .dispatch_index = (uint8_t)words[SNAP_DISPATCH_INDEX],
-        .dispatch_target = (uint16_t)words[SNAP_DISPATCH_TARGET],
-    };
-    bool decoded = cons32_decode(exec.instruction, &exec.decoded);
-    if ((!decoded && !(exec.phase == CONS32_FAULTED && exec.fault == CONS32_BAD_INSTRUCTION)) ||
-        (exec.phase == CONS32_LOOKUP && exec.decoded.kind != MICRO_DISPATCH) ||
-        (exec.phase == CONS32_HALTED &&
-         (exec.decoded.kind != MICRO_JUMP || exec.decoded.operation != JUMP_HALT)) ||
-        (exec.fault == CONS32_MICRO_TRAP &&
-         (exec.decoded.kind != MICRO_JUMP || exec.decoded.operation != JUMP_TRAP)) ||
-        (exec.phase == CONS32_BUS_WAIT &&
-         (exec.pc == CONS32_CONTROL_WORDS - 1 || exec.decoded.kind != MICRO_ALU ||
-          (exec.decoded.operation != ALU_LOAD && exec.decoded.operation != ALU_STORE)))) {
-        return 0;
-    }
-
-    uint16_t dispatch[CONS32_DISPATCH_WORDS];
-    for (uint32_t i = 0; i < CONS32_DISPATCH_WORDS; i++) {
-        if (words[SNAP_DISPATCH + i] > CONS32_DISPATCH_UNSET) {
-            return 0;
+/* Every field fits its C type, so the conversions in assemble() lose nothing. */
+static bool fields_fit(const uint64_t *words)
+{
+    for (uint32_t i = 0; i < SW_SCALARS_END; i++) {
+        if (scalar_offsets[i] != NOT_U32 && !fits_32(words, i, 1)) {
+            return false;
         }
-        dispatch[i] = (uint16_t)words[SNAP_DISPATCH + i];
-    }
-    for (uint32_t i = 0; i < CONS32_SCRATCH_WORDS; i++) {
-        if (words[SNAP_A + i] > UINT32_MAX || words[SNAP_M + i] > UINT32_MAX) {
-            return 0;
-        }
-        exec.a[i] = (uint32_t)words[SNAP_A + i];
-        exec.m[i] = (uint32_t)words[SNAP_M + i];
     }
     for (uint32_t i = 0; i < CONS32_RETURN_WORDS; i++) {
-        if (words[SNAP_RETURNS + i] >= CONS32_CONTROL_WORDS) {
-            return 0;
+        if (words[SW_RETURNS + i] >= CONS32_CONTROL_WORDS) {
+            return false;
         }
-        exec.returns[i] = (uint8_t)words[SNAP_RETURNS + i];
     }
-    if (!cons32_cpu_load_program(state, words + SNAP_CONTROL, dispatch)) {
+    return words[SW_MIR_VALID] <= 1 && fits_32(words, SW_STACK, CONS32_STACK_BUFFER_WORDS) &&
+           fits_32(words, SW_A, CONS32_A_WORDS) && fits_32(words, SW_M, CONS32_M_WORDS);
+}
+
+/* The words a reset CPU holds: the scalars and the on-chip arrays are all zero. */
+static bool reset_state(const uint64_t *words)
+{
+    uint64_t any = 0;
+    for (uint32_t i = 0; i < SW_DISPATCH; i++) {
+        any |= words[i];
+    }
+    return any == 0;
+}
+
+static bool reserved_zero(const uint64_t *words)
+{
+    uint64_t any = 0;
+    for (uint32_t i = SW_SCALARS_END; i < SW_STACK; i++) {
+        any |= words[i];
+    }
+    return any == 0;
+}
+
+/* Stores that are valid on their own. A returned address is checked by the consistency pass. */
+static bool stores_valid(const uint64_t *words)
+{
+    Microinstruction decoded;
+    for (uint32_t i = 0; i < CONS32_CONTROL_WORDS; i++) {
+        if (!cons32_decode(words[SW_CONTROL + i], &decoded)) {
+            return false;
+        }
+    }
+    for (uint32_t i = 0; i < CONS32_DISPATCH_WORDS; i++) {
+        if (words[SW_DISPATCH + i] > CONS32_DISPATCH_UNSET) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void assemble(Cpu *cpu, const uint64_t *words)
+{
+    *cpu = (Cpu){0};
+    for (uint32_t i = 0; i < SW_SCALARS_END; i++) {
+        if (scalar_offsets[i] != NOT_U32) {
+            *(uint32_t *)((char *)cpu + scalar_offsets[i]) = (uint32_t)words[i];
+        }
+    }
+    cpu->exec.mir = words[SW_MIR];
+    cpu->exec.mir_valid = words[SW_MIR_VALID] != 0;
+    cpu->exec.clocks = words[SW_CLOCKS];
+    cpu->fetch.native_count = words[SW_NATIVE_COUNT];
+    for (uint32_t i = 0; i < CONS32_STACK_BUFFER_WORDS; i++) {
+        cpu->stack.entries[i] = (uint32_t)words[SW_STACK + i];
+    }
+    for (uint32_t i = 0; i < CONS32_A_WORDS; i++) {
+        cpu->exec.a[i] = (uint32_t)words[SW_A + i];
+    }
+    for (uint32_t i = 0; i < CONS32_M_WORDS; i++) {
+        cpu->exec.m[i] = (uint32_t)words[SW_M + i];
+    }
+    for (uint32_t i = 0; i < CONS32_RETURN_WORDS; i++) {
+        cpu->exec.returns[i] = (uint16_t)words[SW_RETURNS + i];
+    }
+    for (uint32_t i = 0; i < CONS32_DISPATCH_WORDS; i++) {
+        cpu->dispatch[i] = (uint16_t)words[SW_DISPATCH + i];
+    }
+    for (uint32_t i = 0; i < CONS32_CONTROL_WORDS; i++) {
+        cpu->control[i] = words[SW_CONTROL + i];
+    }
+    if (cpu->exec.mir_valid) {
+        (void)cons32_decode(cpu->exec.mir, &cpu->exec.decoded);
+    }
+}
+
+/*
+ * Everything is checked before the target changes. A CPU in Fetch that is not waiting is the
+ * reset state, or the first edge would not have left Fetch. arrived is not stored: the next edge
+ * clears it before use.
+ */
+uint32_t cons32_cpu_restore(void *state, const uint64_t *words)
+{
+    Cpu candidate;
+    if (!fields_fit(words) || !reserved_zero(words) || !stores_valid(words)) {
         return 0;
     }
-    ((Cpu *)state)->exec = exec;
+    bool reset = words[SW_PHASE] == CONS32_FETCH && words[SW_WAITING] == 0;
+    assemble(&candidate, words);
+    if (reset ? !reset_state(words) : !snapshot_consistent(&candidate)) {
+        return 0;
+    }
+    *(Cpu *)state = candidate;
     return 1;
 }

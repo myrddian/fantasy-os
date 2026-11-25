@@ -1,3 +1,5 @@
+> Superseded by [processor v1](processor-v1.md).
+
 # CONS-32 prototype datapath
 
 | Mechanism | Original CADR | CONS-32 v0 |

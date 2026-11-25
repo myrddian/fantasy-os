@@ -5,21 +5,60 @@
 
 /* Private CPU layout shared by the files in hardware/cpu. Hosts see it as opaque storage. */
 typedef struct {
-    uint32_t a[CONS32_SCRATCH_WORDS];
-    uint32_t m[CONS32_SCRATCH_WORDS];
-    uint8_t returns[CONS32_RETURN_WORDS];
-    uint8_t return_depth, dispatch_index;
-    uint16_t dispatch_target;
-    uint32_t pc, phase, flags, fault, a_operand, m_operand;
-    uint32_t bus_waited;
-    uint64_t instruction, clocks;
+    uint32_t a[CONS32_A_WORDS];
+    uint32_t m[CONS32_M_WORDS];
+    uint16_t returns[CONS32_RETURN_WORDS];
+    uint32_t return_depth, pc, phase, flags, fault;
+    uint32_t a_operand, m_operand, dispatch_index;
+    uint64_t mir, clocks;
+    bool mir_valid;
     Microinstruction decoded;
 } ExecutionState;
+
+/* Progress of the MIR's coherence write-back. It returns to PENDING when the microword retires. */
+enum write_back { WRITE_BACK_PENDING, WRITE_BACK_ACTIVE, WRITE_BACK_DONE };
+
+/*
+ * The data stack buffer holds depths 1..count, with entries[0] at depth 1 (TOS). Entries at and
+ * beyond count are zero. While a write-back is ACTIVE, entries down to index write_back_floor
+ * (depth j - 1) remain to be spilled. write_back_floor is zero unless a write-back has started.
+ */
+typedef struct {
+    uint32_t dsp, rsp, ds_limit, ds_base, rs_limit, rs_base;
+    uint32_t count, write_back, write_back_floor;
+    uint32_t entries[CONS32_STACK_BUFFER_WORDS];
+} StackState;
+
+/*
+ * The prefetch queue holds queued words, words[0] at NPC and words[1] at NPC + 4. Entries at and
+ * beyond queued are zero. A poisoned entry got bus ERROR and its word is zero. waiting is set
+ * while the MIR is empty in Fetch because a NATIVE dispatch waits for its opcode. arrived is 1
+ * when the last queued word arrived on the current edge. It is cleared at the start of every
+ * sampled edge, before first use, so it is not snapshotted. native_count counts NATIVE dispatches.
+ */
+typedef struct {
+    uint32_t npc, ir, ir_address, native_mode;
+    uint32_t queued, waiting, arrived;
+    uint32_t words[CONS32_PREFETCH_WORDS];
+    uint32_t poisoned[CONS32_PREFETCH_WORDS];
+    uint64_t native_count;
+} FetchState;
+
+/* Why a transaction is latched. OWN is the MIR's MEM, RPUSH or RPOP. */
+enum bus_purpose { BUS_NONE, BUS_OWN, BUS_FILL, BUS_SPILL, BUS_PREFETCH };
+
+/* The latched transaction. All zero when the bus is free. */
+typedef struct {
+    uint32_t command, address, data, lanes, waited, purpose;
+} BusState;
 
 typedef struct {
     uint64_t control[CONS32_CONTROL_WORDS];
     uint16_t dispatch[CONS32_DISPATCH_WORDS];
     ExecutionState exec;
+    StackState stack;
+    FetchState fetch;
+    BusState bus;
 } Cpu;
 
 #endif

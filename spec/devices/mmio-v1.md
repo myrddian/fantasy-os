@@ -1,6 +1,6 @@
 # CONS-32 peripherals v1
 
-Guest addresses are byte addresses. Aligned accesses acknowledge on the first response edge, so a normal native LOAD or STORE handler's memory microinstruction takes four edges. Buffer windows support the same four byte lanes as RAM. Registers require an aligned full-word access. Reserved addresses, wrong directions and invalid register values return bus ERROR unless a device status is specified below.
+Guest addresses are byte addresses. Aligned accesses acknowledge on the first response edge, so a device access takes 2 edges: one to issue and latch the request and one for READY. A RAM access takes 3. Buffer windows support the same four byte lanes as RAM. Registers require an aligned full-word access. Reserved addresses, wrong directions and invalid register values return bus ERROR unless a device status is specified below.
 
 Each active CPU edge evaluates the current bus request, advances the CPU, then ticks the devices. Reads see device state before that edge's timer, audio and disk updates. A register write is visible to those updates on the same edge. A halted or faulted CPU advances no further device clocks. Host injection and consumption occur between edges. Machine reset clears the volatile devices and restores the default palette, while preserving the block medium, RAM and ROM.
 

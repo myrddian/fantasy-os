@@ -14,12 +14,16 @@ grep -Fx 'CALL 0x0000003C ; 00000020' "$scratch/reassembled.s32" >/dev/null
 "$tool" asm "$scratch/reassembled.s32" > "$scratch/roundtrip.c32n"
 cmp "$demo" "$scratch/roundtrip.c32n"
 
-trace=$("$monitor" --native "$demo" --save "$scratch/complete.c32s")
-printf '%s\n' "$trace" | grep -Fx 'clock 557  PC 00000020  CALL' >/dev/null
-printf '%s\n' "$trace" | grep -Fx 'clock 817  PC 00000044  RET' >/dev/null
-printf '%s\n' "$trace" | grep -F 'after 1308 clocks' >/dev/null
+"$monitor" --native "$demo" --save "$scratch/complete.c32s" > "$scratch/trace.out" || exit 1
+trace=$(cat "$scratch/trace.out")
+printf '%s\n' "$trace" | grep -Eq '^clock [0-9]+  PC 00000020  CALL$'
+printf '%s\n' "$trace" | grep -Eq '^clock [0-9]+  PC 00000044  RET$'
+total=$(printf '%s\n' "$trace" | sed -n 's/.* after \([0-9]*\) clocks.*/\1/p' | head -n 1)
+test -n "$total"
+printf '%s\n' "$trace" | grep -Fx 'Halted at uPC=018 after 85 clocks   A0=0 A1=0 A2=0 M0=4294967295 M1=4128768' >/dev/null
+test "$total" = 85
 printf '%s\n' "$trace" | grep -Fx 'PC=0000003C SP=003EFFFC RP=00400000 HP=00100008 TOS=0000002A' >/dev/null
-"$monitor" --native "$demo" --clocks 42 --save "$scratch/paused.c32s" >/dev/null
+"$monitor" --native "$demo" --clocks "$((total / 2))" --save "$scratch/paused.c32s" >/dev/null
 "$monitor" --restore "$scratch/paused.c32s" --save "$scratch/resumed.c32s" >/dev/null
 cmp "$scratch/complete.c32s" "$scratch/resumed.c32s"
 
@@ -133,13 +137,68 @@ STORE
 JMP written
 written: HALT' 8
 
+# Performance bounds. Each program is assembled and run on the monitor, and its clock count is
+# parsed from the summary line.
+clocks_of() {
+    "$tool" asm "$1" > "$scratch/perf.c32n"
+    "$monitor" --native "$scratch/perf.c32n" > "$scratch/perf.out" || exit 1
+    sed -n 's/.* after \([0-9]*\) clocks.*/\1/p' "$scratch/perf.out" | head -n 1
+}
+
+printf 'LIT 1\nHALT\n' > "$scratch/base.s32"
+base=$(clocks_of "$scratch/base.s32")
+{ echo 'LIT 1'; for _ in $(seq 100); do printf 'DUP\nADD\n'; done; echo HALT; } > "$scratch/alu-perf.s32"
+alu=$(clocks_of "$scratch/alu-perf.s32")
+{ echo 'LIT 1'; for _ in $(seq 100); do printf 'LIT 1\nADD\n'; done; echo HALT; } > "$scratch/lit-perf.s32"
+lit=$(clocks_of "$scratch/lit-perf.s32")
+cat > "$scratch/band.s32" <<'PROGRAM'
+    LIT 0xf0023000
+draw:
+    DUP
+    LIT 0x01010101
+    SWAP
+    STORE
+    LIT 4
+    ADD
+    DUP
+    LIT 0xf0023100
+    EQ
+    JZ draw
+    DROP
+    HALT
+PROGRAM
+band=$(clocks_of "$scratch/band.s32")
+test -n "$base" && test -n "$alu" && test -n "$lit" && test -n "$band"
+echo "native performance: base=$base alu=$alu lit=$lit band=$band"
+test "$((alu - base))" -le 410
+test "$((lit - base))" -le 610
+test "$((band - base))" -le "$((64 * 36 + 40))"
+
+# The data stack overflow trap (reason 2) needs about 2.6 million clocks, far beyond the monitor's
+# 4096-clock budget, so it runs through 800 MCP run_clocks calls of 4096 clocks in one session.
+printf 'loop:\n    LIT 1\n    JMP loop\n' > "$scratch/overflow.s32"
+"$tool" asm "$scratch/overflow.s32" > "$scratch/overflow.c32n"
+{
+    printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"overflow-test","version":"1"}}}'
+    printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+    seq 2 801 | awk '{ printf "{\"jsonrpc\":\"2.0\",\"id\":%d,\"method\":\"tools/call\",\"params\":{\"name\":\"run_clocks\",\"arguments\":{\"clocks\":4096}}}\n", $1 }'
+} > "$scratch/overflow-requests.json"
+"$mcp" "$scratch/overflow.c32n" < "$scratch/overflow-requests.json" > "$scratch/overflow.json"
+jq -e -s '
+    length == 801 and
+    (.[-1].result.structuredContent.state |
+     .phase == "Faulted" and .fault == "Micro_Trap" and
+     ((.instruction / 35184372088832 | floor) % 256) == 2)
+' "$scratch/overflow.json" >/dev/null
+
+# The MCP server reports the stack pointers in the state's native object.
 "$mcp" "$demo" <<'REQUESTS' > "$scratch/mcp.json"
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"native-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_clocks","arguments":{"clocks":2000}}}
 REQUESTS
-jq -e -s '
+jq -e -s --argjson total "$total" '
     length == 2 and
     (.[1].result.structuredContent.state |
-     .phase == "Halted" and .clocks == 1308 and .a[1] == 4128764 and .a[2] == 4194304)
+     .phase == "Halted" and .clocks == $total and .native.dsp == 4128764 and .native.rsp == 4194304)
 ' "$scratch/mcp.json" >/dev/null

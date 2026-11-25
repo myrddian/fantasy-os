@@ -50,11 +50,15 @@ list_tools :: proc(id: json.Value) -> bool {
 
 call_tool :: proc(server: ^Server, id: json.Value, params: json.Object) -> bool {
 	name, has_name := params["name"].(json.String)
-	if !has_name do return rpc_error(id, -32602, "A tool name is required")
+	if !has_name {
+		return rpc_error(id, -32602, "A tool name is required")
+	}
 
 	value, has_args := params["arguments"]
 	arguments, is_object := value.(json.Object)
-	if has_args && !is_object do return rpc_error(id, -32602, "Tool arguments must be an object")
+	if has_args && !is_object {
+		return rpc_error(id, -32602, "Tool arguments must be an object")
+	}
 
 	system := &server.system
 	switch name {
@@ -64,7 +68,9 @@ call_tool :: proc(server: ^Server, id: json.Value, params: json.Object) -> bool 
 			return tool_error(id, fmt.tprintf("clocks must be an integer from 1 to %d", machine.MAX_CLOCKS))
 		}
 		run, ok := machine.run_clocks(system, clocks)
-		if !ok do return tool_error(id, "Clock budget rejected")
+		if !ok {
+			return tool_error(id, "Clock budget rejected")
+		}
 		return run_result(id, run)
 	case "input_push", "mailbox_send":
 		word, valid := unsigned_argument(arguments["word"], 0, 0xffffffff)
@@ -80,10 +86,14 @@ call_tool :: proc(server: ^Server, id: json.Value, params: json.Object) -> bool 
 		}
 		return tool_result(id, struct { accepted: bool }{true})
 	case "machine_reset", "cpu_inspect", "step_microinstruction", "mailbox_receive":
-		if len(arguments) != 0 do return tool_error(id, "This tool accepts no arguments")
+		if len(arguments) != 0 {
+			return tool_error(id, "This tool accepts no arguments")
+		}
 		switch name {
 		case "machine_reset":
-			if !machine.reset(system) do return tool_error(id, "Boot image rejected")
+			if !machine.reset(system) {
+				return tool_error(id, "Boot image rejected")
+			}
 			return tool_result(id, machine.inspect(system))
 		case "cpu_inspect":
 			return tool_result(id, machine.inspect(system))
@@ -121,7 +131,9 @@ run_result :: proc(id: json.Value, result: machine.Run_Result) -> bool {
 
 tool_result :: proc(id: json.Value, result: $T, is_error := false) -> bool {
 	data, error := json.marshal(result, JSON_OPTIONS)
-	if error != nil do return false
+	if error != nil {
+		return false
+	}
 	return reply(id, struct {
 		content: [1]Text_Content,
 		structuredContent: T,

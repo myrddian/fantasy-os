@@ -35,7 +35,7 @@ build/cons32-monitor: $(MACHINE_SOURCES) $(wildcard simulator/monitor/*.odin) bu
 	$(ODIN) build simulator/monitor $(ODIN_FLAGS) $(ODIN_STYLE) -out:$@
 
 build/cons32-mcp: $(MACHINE_SOURCES) $(wildcard mcp/*.odin) build/libcons32.a
-	$(ODIN) build mcp $(ODIN_FLAGS) -out:$@
+	$(ODIN) build mcp $(ODIN_FLAGS) $(ODIN_STYLE) -out:$@
 
 build/cons32-microasm: $(MICROCODE_SOURCES) $(wildcard toolchain/microassembler/*.odin) | build
 	$(ODIN) build toolchain/microassembler $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@

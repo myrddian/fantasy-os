@@ -79,7 +79,9 @@ UnitStatus unit_poll(Cpu *cpu, const Microinstruction *ins, uint64_t response)
         return (UnitStatus){UNIT_OK, 0};
     }
     if (bus_free(cpu)) {
-        if (!ready) {
+        if (stack_writing_back(cpu)) {
+            stack_continue_write_back(cpu);
+        } else if (!ready) {
             stack_request(cpu, ins);
         } else if (needs_own && ended.purpose != BUS_FILL) {
             latch_memory(cpu, ins, !settling);

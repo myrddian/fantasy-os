@@ -111,10 +111,25 @@ static bool overlaps(uint32_t entry_home, uint32_t word)
     return entry_home - word + 3u < 7u;
 }
 
+bool stack_writing_back(const Cpu *cpu)
+{
+    return cpu->stack.write_back == WRITE_BACK_ACTIVE;
+}
+
+/* The write-back is done once the spill of the entry at its floor is latched. */
+void stack_continue_write_back(Cpu *cpu)
+{
+    StackState *stack = &cpu->stack;
+    if (stack->count - 1 == stack->write_back_floor) {
+        stack->write_back = WRITE_BACK_DONE;
+    }
+    spill_deepest(cpu);
+}
+
 bool stack_write_back(Cpu *cpu, uint32_t address)
 {
     StackState *stack = &cpu->stack;
-    if (stack->written_back) {
+    if (stack->write_back != WRITE_BACK_PENDING) {
         return false;
     }
     uint32_t word = address & ~UINT32_C(3);
@@ -126,12 +141,13 @@ bool stack_write_back(Cpu *cpu, uint32_t address)
         }
     }
     if (shallowest == stack->count) {
-        stack->written_back = 1;
+        stack->write_back = WRITE_BACK_DONE;
         return false;
     }
-    /* Entries j..k leave deepest first, so the spill of depth j is the last. */
-    stack->written_back = stack->count - 1 == shallowest;
-    spill_deepest(cpu);
+    /* Entries j..k leave deepest first. The range is fixed here, so fills cannot extend it. */
+    stack->write_back = WRITE_BACK_ACTIVE;
+    stack->write_back_floor = shallowest;
+    stack_continue_write_back(cpu);
     return true;
 }
 
@@ -182,7 +198,8 @@ static void apply_operation(StackState *stack, const Microinstruction *ins)
 void stack_apply(Cpu *cpu, const Microinstruction *ins, uint32_t value)
 {
     StackState *stack = &cpu->stack;
-    stack->written_back = 0;
+    stack->write_back = WRITE_BACK_PENDING;
+    stack->write_back_floor = 0;
     apply_operation(stack, ins);
     if (ins->dest_kind != DEST_M_SPACE) {
         return;

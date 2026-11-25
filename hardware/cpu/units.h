@@ -36,9 +36,11 @@ UnitStatus unit_entry_check(const Cpu *cpu, const Microinstruction *ins);
  * 2. When the microword's own transaction is ready, returns UNIT_OK with the read data, and the
  *    microword retires on this edge.
  * 3. Otherwise returns UNIT_OK when every requirement is met and no own transaction is needed.
- * 4. Otherwise, with the bus free, latches by priority a FILL or SPILL, then the coherence
- *    write-back of a MEM microword (SPILL), then its own transaction (OWN). Task 5 adds the
- *    prefetch the microword waits for, and step 5.
+ * 4. Otherwise, with the bus free, latches by priority the rest of a started coherence
+ *    write-back (SPILL), a FILL or the PUSH SPILL, then the start of the coherence write-back of
+ *    a MEM microword (SPILL), then its own transaction (OWN). The write-back happens once per
+ *    microword. Entries it drops that the microword needs are refilled afterwards. Task 5 adds
+ *    the prefetch the microword waits for, and step 5.
  *
  * On an edge where a FILL or SPILL ended, the updated buffer is usable from the next edge: the
  * microword does not retire and does not latch its own transaction, but the next FILL or SPILL

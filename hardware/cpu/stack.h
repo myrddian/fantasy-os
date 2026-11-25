@@ -13,12 +13,18 @@ bool stack_ready(const Cpu *cpu, const Microinstruction *ins);
 void stack_request(Cpu *cpu, const Microinstruction *ins);
 
 /*
- * Coherence before the MIR's MEM at address. Latches a spill of the deepest on-chip entry and
- * returns true while an on-chip entry overlaps the word at address. Runs once per microword: it
- * returns false once the write-back has been latched in full or found unnecessary. Needs a free
+ * Coherence before the MIR's MEM at address, once per microword. When on-chip entries j..k
+ * overlap the word at address, records j, latches the spill of the deepest entry and returns
+ * true. Returns false when the write-back has already started or is unnecessary. Needs a free
  * bus.
  */
 bool stack_write_back(Cpu *cpu, uint32_t address);
+
+/* A started write-back has spills left. They take priority over fills. */
+bool stack_writing_back(const Cpu *cpu);
+
+/* Latches the next write-back spill (the deepest entry). Needs a free bus. */
+void stack_continue_write_back(Cpu *cpu);
 
 /* Step 1 update for an ended FILL (data joins the buffer) or SPILL (the deepest entry leaves). */
 void stack_settle(Cpu *cpu, uint32_t purpose, uint32_t data);
@@ -28,7 +34,7 @@ uint32_t stack_read(const Cpu *cpu, uint32_t depth);
 
 /*
  * Steps 3 and 4 on the retire edge: the STACK operation, then a TOS, NOS, DSP, DS_LIMIT or
- * DS_BASE destination with value. Ends the microword's coherence write-back.
+ * DS_BASE destination with value. Resets the write-back for the next microword.
  */
 void stack_apply(Cpu *cpu, const Microinstruction *ins, uint32_t value);
 

@@ -15,14 +15,17 @@ typedef struct {
     Microinstruction decoded;
 } ExecutionState;
 
+/* Progress of the MIR's coherence write-back. It returns to PENDING when the microword retires. */
+enum write_back { WRITE_BACK_PENDING, WRITE_BACK_ACTIVE, WRITE_BACK_DONE };
+
 /*
  * The data stack buffer holds depths 1..count, with entries[0] at depth 1 (TOS). Entries at and
- * beyond count are zero. written_back is set once the MIR's coherence write-back is latched or
- * found unnecessary, and cleared when the microword retires.
+ * beyond count are zero. While a write-back is ACTIVE, entries down to index write_back_floor
+ * (depth j - 1) remain to be spilled. write_back_floor is zero unless a write-back has started.
  */
 typedef struct {
     uint32_t dsp, rsp, ds_limit, ds_base, rs_limit, rs_base;
-    uint32_t count, written_back;
+    uint32_t count, write_back, write_back_floor;
     uint32_t entries[CONS32_STACK_BUFFER_WORDS];
 } StackState;
 

@@ -16,6 +16,7 @@ void test_memory_endpoint(void);
 void test_sequencer(void);
 void test_bus(void);
 void test_stack(void);
+void test_coherence(void);
 
 /* A microprogram under construction. emit() appends at next and returns the word's address. */
 typedef struct {

@@ -71,10 +71,10 @@ The native data stack keeps v0's memory layout and bounds. DSP is the logical st
 | Overflow | A PUSH when DSP equals DS_LIMIT enters vector 2 |
 | Underflow | Reading, popping or writing more entries than the depth enters vector 1. TOS needs depth 1 and NOS needs 2. A write of TOS or NOS is checked against the depth after step 3 of the microword |
 | DSP and DS_BASE | Writing either discards the on-chip entries without writing them back. Microcode initializes the limits and base once. A microword that writes them has STACK 0 |
-| Coherence | Before a MEM operation whose word overlaps the home address of an on-chip entry at depth j, the stack unit writes entries j through k to their home addresses and drops them from chip. The access then proceeds against RAM. Programs that alias the stack pay a write-back, and normal code pays nothing |
+| Coherence | Before a MEM operation whose word overlaps the home address of an on-chip entry at depth j, the stack unit writes entries j through k to their home addresses, deepest first, and drops them from chip. The access then proceeds against RAM. An own store into the home of an entry on chip when it retires also updates that entry. Programs that alias the stack pay a write-back, and normal code pays nothing |
 | Host views | Host RAM views, such as monitor exports, show RAM as written back. Hosts read on-chip values through the observe API, and snapshots store the buffer |
 
-PUSH, POP and POP2 change DSP by −4, +4 and +8. Each spill and fill is its own bus transaction, taken in priority order by the [bus unit](#bus-unit-and-timing). Coherence spills run once per microword before its own transaction. Overlap is tested on the word that contains the byte address, including for LOADB and STOREB.
+PUSH, POP and POP2 change DSP by −4, +4 and +8. Each spill and fill is its own bus transaction, taken in priority order by the [bus unit](#bus-unit-and-timing). The coherence write-back runs once per microword before its own transaction. The stack unit fixes j from the MEM address once the fills the operands need are done. After that, the remaining write-back spills take priority over fills. Entries the microword still needs are refilled after the write-back, before its own transaction. Overlap is tested on the word that contains the byte address, including for LOADB and STOREB.
 
 ## Return stack
 

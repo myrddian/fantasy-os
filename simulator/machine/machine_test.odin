@@ -2,7 +2,6 @@ package machine
 
 import "core:testing"
 import "cons32:microcode"
-import cpu "cons32:simulator/bindings"
 
 MEMORY_IMAGE :: #load("../../build/memory-demo.c32u", []byte)
 PAIRS_IMAGE :: #load("../../build/pairs-demo.c32n", []byte)

@@ -105,14 +105,14 @@ build/memory-demo.c32u: examples/memory.uasm build/cons32-microasm
 
 test-core: build/component-tests build/cons32-monitor build/memory-demo.c32u build/pairs-demo.c32n
 	build/component-tests
-	$(ODIN) test simulator/machine $(ODIN_FLAGS) $(ODIN_STYLE)
+	$(ODIN) test simulator/machine $(ODIN_FLAGS) $(ODIN_STYLE) -out:build/machine-test
 	sh tests/integration/monitor.sh build/cons32-monitor
 
 test-mcp: build/cons32-mcp build/memory-demo.c32u
 	sh tests/integration/mcp.sh build/cons32-mcp build/memory-demo.c32u
 
 test-microcode: build/cons32-monitor build/cons32-microasm build/dispatch-demo.c32u
-	$(ODIN) test toolchain/microassembler $(ODIN_FLAGS) $(ODIN_STYLE) -vet
+	$(ODIN) test toolchain/microassembler $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/microassembler-test
 	sh tests/integration/microcode.sh build/cons32-microasm build/cons32-monitor build/dispatch-demo.c32u
 
 test-memory: build/cons32-monitor build/memory-demo.c32u

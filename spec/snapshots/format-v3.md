@@ -63,7 +63,7 @@ Word indices are zero-based. Every field is stored as an unsigned value. Fields 
 | 432–1455 | Dispatch memory | 1,024 entries, each at most 4,096 (4,096 is unset) |
 | 1456–5551 | Control store | 4,096 microwords, each a valid decoded word |
 
-The bus fields are all zero while the bus is free. The decoded microinstruction is not stored. Restore decodes the MIR. The prefetch arrival mark is not stored: the next edge clears it before use.
+The bus fields are all zero while the bus is free. The decoded microinstruction is not stored. Restore decodes the MIR. The prefetch arrival mark is not stored: each edge clears it before first use.
 
 ## Restore validation
 
@@ -72,7 +72,7 @@ Restore validates every word before it changes the CPU. A rejected restore leave
 1. Any 32-bit field above 32 bits, a MIR valid above 1, or a non-zero reserved word.
 2. Any control word that does not decode (format-v1 rules), or any dispatch entry above 4,096.
 3. A phase other than 0, 2, 3, 4 or 6, flags above 7, a fault that does not match the phase, a micro-PC at or above 4,096, a return depth above 32, a return address at or above 4,096, or a dispatch index above 1,023.
-4. A phase of `Fetch` with Waiting 0 that is not the reset state: every word from index 0 to 1455 must be zero. Any other phase needs MIR valid 1.
+4. A phase of `Fetch` with Waiting 0 that is not the reset state: every word from index 0 to 431 (scalars, stack buffer, A, M and micro-return stack) must be zero. Any other phase needs MIR valid 1.
 5. A MIR that is not the control word at the micro-PC in `Execute` and `Bus_Wait`, or not the HALT word in `Halted`.
 6. Waiting set outside `Fetch`, without native mode, or when the MIR is not a NATIVE word.
 7. Buffered above 64, entries at or beyond Buffered that are not zero, a write-back state above 2, a floor above 64, a pending write-back with a non-zero floor, or an active write-back whose floor is not below Buffered.

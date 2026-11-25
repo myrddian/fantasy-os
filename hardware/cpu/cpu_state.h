@@ -34,7 +34,7 @@ typedef struct {
  * beyond queued are zero. A poisoned entry got bus ERROR and its word is zero. waiting is set
  * while the MIR is empty in Fetch because a NATIVE dispatch waits for its opcode. arrived is 1
  * when the last queued word arrived on the current edge. It is cleared at the start of every
- * sampled edge, so it is always zero between edges. native_count counts NATIVE dispatches.
+ * sampled edge, before first use, so it is not snapshotted. native_count counts NATIVE dispatches.
  */
 typedef struct {
     uint32_t npc, ir, ir_address, native_mode;

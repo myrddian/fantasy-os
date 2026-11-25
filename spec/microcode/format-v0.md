@@ -1,3 +1,5 @@
+> Superseded by [microcode format v1](format-v1.md).
+
 # Microinstruction encoding v0
 
 Bits are numbered from least significant zero. A host integer carries the 48-bit word in its low bits. Bits 63:48 and every unused field must be zero.

@@ -17,7 +17,8 @@ static bool valid_fields(const Microinstruction *ins)
     if (bitfield ? ins->position + ins->width > 32 : (ins->position != 0 || ins->width != 1)) {
         return false;
     }
-    if (bus_users > 1) {
+    /* An own bus transaction would complete before TRAP faults on the retire edge. */
+    if (bus_users > 1 || (bus_users == 1 && ins->seq == SEQ_TRAP)) {
         return false;
     }
     return !(ins->dest_kind == DEST_M_SPACE && (ins->dest == DEST_DSP || ins->dest == DEST_DS_BASE) &&

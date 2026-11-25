@@ -112,6 +112,10 @@ static void test_decode_rules(void)
     reject((Microinstruction){.alu = ALU_EXTRACT, .position = 25, .width = 8});
     reject((Microinstruction){.alu = ALU_DEPOSIT, .position = 31, .width = 2});
     accept((Microinstruction){.alu = ALU_DEPOSIT, .position = 24, .width = 8});
+}
+
+static void test_decode_transaction_rules(void)
+{
     /* 8: at most one of MEM, RPOP and RPUSH. */
     reject((Microinstruction){.mem = MEM_LOAD, .m = M_RPOP});
     reject((Microinstruction){.mem = MEM_STORE, .dest_kind = DEST_M_SPACE, .dest = DEST_RPUSH});
@@ -122,6 +126,13 @@ static void test_decode_rules(void)
     reject((Microinstruction){.dest_kind = DEST_M_SPACE, .dest = DEST_DS_BASE, .stack = STACK_POP2});
     accept((Microinstruction){.dest_kind = DEST_M_SPACE, .dest = DEST_DSP});
     accept((Microinstruction){.dest_kind = DEST_A, .dest = DEST_DSP, .stack = STACK_POP});
+    /* 10: TRAP carries no own bus transaction. */
+    reject((Microinstruction){.seq = SEQ_TRAP, .target = 3, .mem = MEM_STORE});
+    reject((Microinstruction){.seq = SEQ_TRAP, .cond = COND_Z, .mem = MEM_LOAD});
+    reject((Microinstruction){.seq = SEQ_TRAP, .dest_kind = DEST_M_SPACE, .dest = DEST_RPUSH});
+    reject((Microinstruction){.seq = SEQ_TRAP, .m = M_RPOP});
+    accept((Microinstruction){.seq = SEQ_TRAP, .dest_kind = DEST_A, .dest = DEST_RPUSH});
+    accept((Microinstruction){.seq = SEQ_JUMP, .mem = MEM_STORE});
 }
 
 void test_decode_v1(void)
@@ -141,6 +152,7 @@ void test_decode_v1(void)
     assert(out.position == 0 && out.width == 1);
 
     test_decode_rules();
+    test_decode_transaction_rules();
 
     assert(cons32_condition(COND_ALWAYS, 0));
     assert(cons32_condition(COND_Z, CONS32_ZERO) && !cons32_condition(COND_Z, 0));

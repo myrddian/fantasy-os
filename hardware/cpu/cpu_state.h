@@ -15,10 +15,14 @@ typedef struct {
     Microinstruction decoded;
 } ExecutionState;
 
-/* The data stack buffer holds depths 1..count, with entries[0] at depth 1 (TOS). */
+/*
+ * The data stack buffer holds depths 1..count, with entries[0] at depth 1 (TOS). Entries at and
+ * beyond count are zero. written_back is set once the MIR's coherence write-back is latched or
+ * found unnecessary, and cleared when the microword retires.
+ */
 typedef struct {
     uint32_t dsp, rsp, ds_limit, ds_base, rs_limit, rs_base;
-    uint32_t count;
+    uint32_t count, written_back;
     uint32_t entries[CONS32_STACK_BUFFER_WORDS];
 } StackState;
 
@@ -30,8 +34,12 @@ typedef struct {
     uint64_t native_count;
 } FetchState;
 
+/* Why a transaction is latched. OWN is the MIR's MEM, RPUSH or RPOP. */
+enum bus_purpose { BUS_NONE, BUS_OWN, BUS_FILL, BUS_SPILL, BUS_PREFETCH };
+
+/* The latched transaction. All zero when the bus is free. */
 typedef struct {
-    uint32_t command, address, data, lanes, waited, tag;
+    uint32_t command, address, data, lanes, waited, purpose;
 } BusState;
 
 typedef struct {

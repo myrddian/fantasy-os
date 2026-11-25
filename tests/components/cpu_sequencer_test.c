@@ -276,13 +276,12 @@ static void faults_suppress_every_effect(void)
     fixture_free(&f);
 }
 
-static void unit_hooks_reject_until_tasks_4_and_5(void)
+static void unit_hooks_reject_until_task_5(void)
 {
     Fixture f = {0};
     fixture_init(&f);
-    Microinstruction load = add(0, M_ONE, DEST_A, 0);
-    load.mem = MEM_LOAD;
-    f.control[0] = mw(load);
+    Microinstruction next_word = add(0, M_NEXT_WORD, DEST_A, 0);
+    f.control[0] = mw(next_word);
     fixture_load(&f);
     expect_fault(&f, CONS32_BAD_INSTRUCTION, 0, 2);
     assert(cons32_cpu_read_scratch(f.cpu, CONS32_A, 0) == 0);
@@ -315,6 +314,6 @@ void test_sequencer(void)
     boot_program_v1();
     fault_cases();
     faults_suppress_every_effect();
-    unit_hooks_reject_until_tasks_4_and_5();
+    unit_hooks_reject_until_task_5();
     invalid_word_is_rejected();
 }

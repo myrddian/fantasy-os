@@ -6,5 +6,7 @@ int main(void)
     test_decode_v1();
     test_memory_endpoint();
     test_sequencer();
+    test_bus();
+    test_stack();
     puts("C components and clock transitions passed");
 }

@@ -159,14 +159,3 @@ uint32_t cons32_cpu_tick(void *state)
 {
     return cons32_cpu_tick_bus(state, CONS32_BUS_READY | CONS32_BUS_ERROR);
 }
-
-uint32_t cons32_cpu_bus_request(const void *state, uint32_t *address, uint32_t *data,
-                                uint32_t *lanes, uint32_t *waited)
-{
-    const Cpu *cpu = state;
-    *address = cpu->bus.address;
-    *data = cpu->bus.data;
-    *lanes = cpu->bus.lanes;
-    *waited = cpu->bus.waited;
-    return cpu->bus.command;
-}

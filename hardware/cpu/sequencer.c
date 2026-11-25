@@ -107,7 +107,7 @@ static uint32_t next_address(Cpu *cpu, const Microinstruction *ins, uint32_t m)
 
 /* Retires the MIR. All requirements are met and no fault applies. */
 static uint32_t retire(Cpu *cpu, const Microinstruction *ins, uint32_t l, uint32_t m,
-                       DatapathResult result)
+                       uint32_t loaded, DatapathResult result)
 {
     ExecutionState *exec = &cpu->exec;
     uint32_t next = 0;
@@ -115,7 +115,8 @@ static uint32_t retire(Cpu *cpu, const Microinstruction *ins, uint32_t l, uint32
 
     exec->a_operand = l;
     exec->m_operand = m;
-    unit_apply(cpu, ins, &result);
+    exec->phase = CONS32_EXECUTE;
+    unit_apply(cpu, ins, m, loaded, &result);
     write_destination(exec, ins, result.value);
     if (ins->flags) {
         exec->flags = result.flags;
@@ -181,7 +182,8 @@ static uint32_t execute_edge(Cpu *cpu, uint64_t response)
     if (fault != CONS32_NO_FAULT) {
         return fault_edge(cpu, fault);
     }
-    return retire(cpu, ins, l, m, cons32_alu(ins->alu, l, m, ins->position, ins->width));
+    DatapathResult result = cons32_alu(ins->alu, l, m, ins->position, ins->width);
+    return retire(cpu, ins, l, m, poll.code, result);
 }
 
 uint32_t cons32_sequencer_edge(Cpu *cpu, uint64_t response)

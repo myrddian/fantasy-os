@@ -112,6 +112,7 @@ test-mcp: build/cons32-mcp build/memory-demo.c32u
 	sh tests/integration/mcp.sh build/cons32-mcp build/memory-demo.c32u
 
 test-microcode: build/cons32-monitor build/cons32-microasm build/dispatch-demo.c32u
+	$(ODIN) test toolchain/microassembler $(ODIN_FLAGS) $(ODIN_STYLE) -vet
 	sh tests/integration/microcode.sh build/cons32-microasm build/cons32-monitor build/dispatch-demo.c32u
 
 test-memory: build/cons32-monitor build/memory-demo.c32u

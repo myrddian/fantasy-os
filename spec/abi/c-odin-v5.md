@@ -14,7 +14,7 @@ The public contract is [cons32.h](../../hardware/include/cons32.h). V5 describes
 | Data stack buffer | none | 64 entries |
 | Prefetch queue | none | 2 words |
 
-`cons32_cpu_load_program` takes 4,096 64-bit control words and 1,024 16-bit dispatch entries. Each control word must decode under [microcode format v1](../microcode/format-v1.md). Each dispatch entry is a target below 4,096 or 4,096 for unset. The microcode image is [C32U v2](../microcode/format-v1.md): header `43 33 32 55 02 00 00 00` and 34,824 bytes. Odin rejects v0 images. Individual maintenance writes use the new widths and still need Fetch, Halted or Faulted.
+`cons32_cpu_load_program` takes 4,096 64-bit control words and 1,024 16-bit dispatch entries. Each control word must decode under [microcode format v1](../microcode/format-v1.md). Each dispatch entry is a target below 4,096 or 4,096 for unset. The microcode image is [C32U v2](../microcode/format-v1.md): header `43 33 32 55 02 00 00 00` and 34,824 bytes. Odin rejects v0 images. Individual maintenance writes use the new widths. They are accepted only in Fetch with no NATIVE wait (the state after reset), Halted or Faulted, and are refused during a NATIVE Fetch wait. The DISPATCH_INDEX signal reflects only microcode DISPATCH. Native dispatch is observed through IR and IR_ADDRESS.
 
 ## Phases and faults
 

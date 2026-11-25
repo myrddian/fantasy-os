@@ -117,7 +117,7 @@ After the source, three optional fields follow in this order, each preceded by t
 
 | Field | Condition | Rendering |
 | --- | --- | --- |
-| `-> uPC XXX` | The next micro-address is not uPC + 1. Never for HALT | Three uppercase hex digits |
+| `-> uPC XXX` | The next micro-address is not uPC + 1. Omitted for HALT, when the edge faults, and when NATIVE enters the Fetch wait | Three uppercase hex digits |
 | `NAME=XXXXXXXX` | A destination was written | `NAME` is the destination's canonical name, such as `A2`, `M0`, `TOS` or `RPUSH`. The value written follows as eight uppercase hex digits. For LOAD and LOADB it is the loaded value |
 | `Z=n N=n C=n` | FLAGS is set | The committed flags, each 0 or 1 |
 

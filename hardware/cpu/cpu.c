@@ -29,6 +29,9 @@ void cons32_cpu_reset(void *state)
 {
     Cpu *cpu = state;
     cpu->exec = (ExecutionState){.phase = CONS32_FETCH};
+    cpu->stack = (StackState){0};
+    cpu->fetch = (FetchState){0};
+    cpu->bus = (BusState){0};
 }
 
 uint32_t cons32_cpu_load_program(void *state, const uint64_t *control, const uint16_t *dispatch)
@@ -98,17 +101,18 @@ uint32_t cons32_cpu_read_dispatch(const void *state, uint32_t address)
 uint32_t cons32_cpu_read_scratch(const void *state, uint32_t bank, uint32_t address)
 {
     const Cpu *cpu = state;
-    if (address >= CONS32_SCRATCH_WORDS) {
-        return 0;
-    }
-    switch (bank) {
-    case CONS32_A:
+    if (bank == CONS32_A && address < CONS32_A_WORDS) {
         return cpu->exec.a[address];
-    case CONS32_M:
-        return cpu->exec.m[address];
-    default:
-        return 0;
     }
+    if (bank == CONS32_M && address < CONS32_M_WORDS) {
+        return cpu->exec.m[address];
+    }
+    return 0;
+}
+
+static uint32_t stack_entry(const Cpu *cpu, uint32_t index)
+{
+    return index < cpu->stack.count ? cpu->stack.entries[index] : 0;
 }
 
 uint64_t cons32_cpu_observe(const void *state, uint32_t signal)
@@ -116,108 +120,41 @@ uint64_t cons32_cpu_observe(const void *state, uint32_t signal)
     const Cpu *cpu = state;
     const ExecutionState *exec = &cpu->exec;
     switch (signal) {
-    case CONS32_MICRO_PC:
-        return exec->pc;
-    case CONS32_PHASE:
-        return exec->phase;
-    case CONS32_FLAGS:
-        return exec->flags;
-    case CONS32_CLOCKS:
-        return exec->clocks;
-    case CONS32_FAULT:
-        return exec->fault;
-    case CONS32_INSTRUCTION:
-        return exec->instruction;
-    case CONS32_A_OPERAND:
-        return exec->a_operand;
-    case CONS32_M_OPERAND:
-        return exec->m_operand;
-    case CONS32_DISPATCH_INDEX:
-        return exec->dispatch_index;
-    case CONS32_RETURN_DEPTH:
-        return exec->return_depth;
-    default:
-        return 0;
+    case CONS32_MICRO_PC: return exec->pc;
+    case CONS32_PHASE: return exec->phase;
+    case CONS32_FLAGS: return exec->flags;
+    case CONS32_CLOCKS: return exec->clocks;
+    case CONS32_FAULT: return exec->fault;
+    case CONS32_INSTRUCTION: return exec->mir;
+    case CONS32_A_OPERAND: return exec->a_operand;
+    case CONS32_M_OPERAND: return exec->m_operand;
+    case CONS32_DISPATCH_INDEX: return exec->dispatch_index;
+    case CONS32_RETURN_DEPTH: return exec->return_depth;
+    case CONS32_NPC: return cpu->fetch.npc;
+    case CONS32_IR: return cpu->fetch.ir;
+    case CONS32_DSP: return cpu->stack.dsp;
+    case CONS32_RSP: return cpu->stack.rsp;
+    case CONS32_TOS: return stack_entry(cpu, 0);
+    case CONS32_NOS: return stack_entry(cpu, 1);
+    case CONS32_BUFFERED: return cpu->stack.count;
+    case CONS32_PREFETCHED: return cpu->fetch.queued;
+    case CONS32_NATIVE_MODE: return cpu->fetch.native_mode;
+    case CONS32_NATIVE_COUNT: return cpu->fetch.native_count;
+    case CONS32_DS_LIMIT: return cpu->stack.ds_limit;
+    case CONS32_DS_BASE: return cpu->stack.ds_base;
+    case CONS32_RS_LIMIT: return cpu->stack.rs_limit;
+    case CONS32_RS_BASE: return cpu->stack.rs_base;
+    case CONS32_IR_ADDRESS: return cpu->fetch.ir_address;
+    default: return 0;
     }
 }
 
-static uint32_t fault(ExecutionState *exec, enum cons32_fault reason)
+/* The sequencer, bus unit and stack unit arrive with the tick implementation. */
+uint32_t cons32_cpu_tick_bus(void *state, uint64_t response)
 {
-    exec->phase = CONS32_FAULTED;
-    exec->fault = reason;
-    return CONS32_TRAPPED;
-}
-
-static void write_scratch(ExecutionState *exec, uint32_t destination, uint32_t value)
-{
-    if (destination >= 17) {
-        exec->m[destination - 17] = value;
-    } else if (destination != 0) {
-        exec->a[destination - 1] = value;
-    }
-}
-
-static uint32_t retire(ExecutionState *exec)
-{
-    const Microinstruction *ins = &exec->decoded;
-    uint32_t next_pc = exec->pc + 1;
-    if (ins->kind == MICRO_JUMP) {
-        switch (ins->operation) {
-        case JUMP_HALT:
-            exec->phase = CONS32_HALTED;
-            return CONS32_RETIRED;
-        case JUMP_TRAP:
-            return fault(exec, CONS32_MICRO_TRAP);
-        case JUMP_CALL:
-            if (next_pc >= CONS32_CONTROL_WORDS) {
-                return fault(exec, CONS32_PC_OVERFLOW);
-            }
-            if (exec->return_depth == CONS32_RETURN_WORDS) {
-                return fault(exec, CONS32_RETURN_OVERFLOW);
-            }
-            exec->returns[exec->return_depth++] = (uint8_t)next_pc;
-            next_pc = ins->target;
-            break;
-        case JUMP_RETURN:
-            if (exec->return_depth == 0) {
-                return fault(exec, CONS32_RETURN_UNDERFLOW);
-            }
-            next_pc = exec->returns[--exec->return_depth];
-            break;
-        default:
-            if (cons32_jump_taken(ins->operation, exec->flags)) {
-                next_pc = ins->target;
-            }
-            break;
-        }
-    } else if (ins->kind == MICRO_DISPATCH) {
-        next_pc = exec->dispatch_target;
-    }
-
-    if (next_pc >= CONS32_CONTROL_WORDS) {
-        return fault(exec, CONS32_PC_OVERFLOW);
-    }
-
-    if (ins->kind == MICRO_ALU || ins->kind == MICRO_BYTE) {
-        if (ins->kind == MICRO_ALU && (ins->operation == ALU_LOAD || ins->operation == ALU_STORE)) {
-            exec->bus_waited = 0;
-            exec->phase = CONS32_BUS_WAIT;
-            return CONS32_ADVANCED;
-        }
-        DatapathResult result;
-        if (ins->kind == MICRO_ALU) {
-            result = cons32_alu(ins->operation, exec->a_operand, exec->m_operand);
-        } else {
-            result = cons32_byte(ins->operation, exec->a_operand, exec->m_operand, ins->position,
-                                 ins->width);
-        }
-        write_scratch(exec, ins->destination, result.value);
-        exec->flags = result.flags;
-    }
-
-    exec->pc = next_pc;
-    exec->phase = CONS32_FETCH;
-    return CONS32_RETIRED;
+    (void)state;
+    (void)response;
+    return CONS32_IDLE;
 }
 
 uint32_t cons32_cpu_tick(void *state)
@@ -229,92 +166,9 @@ uint32_t cons32_cpu_bus_request(const void *state, uint32_t *address, uint32_t *
                                 uint32_t *lanes, uint32_t *waited)
 {
     const Cpu *cpu = state;
-    const ExecutionState *exec = &cpu->exec;
-    *address = 0;
-    *data = 0;
-    *lanes = 0;
-    *waited = 0;
-    if (exec->phase != CONS32_BUS_WAIT) {
-        return CONS32_BUS_IDLE;
-    }
-
-    *address = exec->a_operand;
-    *waited = exec->bus_waited;
-    if (exec->decoded.operation == ALU_LOAD) {
-        *lanes = 15;
-        return CONS32_BUS_READ;
-    }
-    *data = exec->m_operand;
-    *lanes = exec->decoded.lanes;
-    return CONS32_BUS_WRITE;
-}
-
-uint32_t cons32_cpu_tick_bus(void *state, uint64_t response)
-{
-    Cpu *cpu = state;
-    ExecutionState *exec = &cpu->exec;
-    switch (exec->phase) {
-    case CONS32_FETCH:
-        exec->clocks++;
-        exec->instruction = cpu->control[exec->pc];
-        exec->phase = CONS32_READ;
-        return CONS32_ADVANCED;
-    case CONS32_READ: {
-        exec->clocks++;
-        if (!cons32_decode(exec->instruction, &exec->decoded)) {
-            return fault(exec, CONS32_BAD_INSTRUCTION);
-        }
-        const Microinstruction *ins = &exec->decoded;
-        if (ins->kind != MICRO_JUMP) {
-            exec->m_operand = ins->m < CONS32_SCRATCH_WORDS ? exec->m[ins->m] : ins->m - 16;
-        }
-        if (ins->kind == MICRO_ALU || ins->kind == MICRO_BYTE) {
-            exec->a_operand = exec->a[ins->a];
-        }
-        exec->phase = ins->kind == MICRO_DISPATCH ? CONS32_LOOKUP : CONS32_EXECUTE;
-        return CONS32_ADVANCED;
-    }
-    case CONS32_LOOKUP: {
-        exec->clocks++;
-        const Microinstruction *ins = &exec->decoded;
-        uint32_t field =
-            cons32_byte(BYTE_EXTRACT, 0, exec->m_operand, ins->position, ins->width).value;
-        uint32_t index = ins->target + field;
-        if (index >= CONS32_DISPATCH_WORDS) {
-            return fault(exec, CONS32_DISPATCH_OVERFLOW);
-        }
-        exec->dispatch_index = (uint8_t)index;
-        uint16_t target = cpu->dispatch[index];
-        if (target == CONS32_DISPATCH_UNSET) {
-            return fault(exec, CONS32_DISPATCH_MISSING);
-        }
-        exec->dispatch_target = target;
-        exec->phase = CONS32_EXECUTE;
-        return CONS32_ADVANCED;
-    }
-    case CONS32_EXECUTE:
-        exec->clocks++;
-        return retire(exec);
-    case CONS32_BUS_WAIT:
-        exec->clocks++;
-        if (!(response & CONS32_BUS_READY)) {
-            if (exec->bus_waited != UINT32_MAX) {
-                exec->bus_waited++;
-            }
-            return CONS32_ADVANCED;
-        }
-        if (response & CONS32_BUS_ERROR) {
-            return fault(exec, CONS32_MEMORY_ERROR);
-        }
-        if (exec->decoded.operation == ALU_LOAD) {
-            write_scratch(exec, exec->decoded.destination, (uint32_t)response);
-        }
-        exec->pc++;
-        exec->phase = CONS32_FETCH;
-        return CONS32_RETIRED;
-    case CONS32_HALTED:
-    case CONS32_FAULTED:
-    default:
-        return CONS32_IDLE;
-    }
+    *address = cpu->bus.address;
+    *data = cpu->bus.data;
+    *lanes = cpu->bus.lanes;
+    *waited = cpu->bus.waited;
+    return cpu->bus.command;
 }

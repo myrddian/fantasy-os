@@ -51,8 +51,10 @@ build/cons32-microasm: $(MICROCODE_SOURCES) $(wildcard toolchain/microassembler/
 build/cons32-native: $(NATIVE_SOURCES) $(wildcard toolchain/native/*.odin) | build
 	$(ODIN) build toolchain/native $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@
 
-build/component-tests: tests/components/test_cpu.c build/libcons32.a
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) $< build/libcons32.a -o $@
+CPU_TEST_SOURCES = $(wildcard tests/components/cpu_*.c)
+
+build/component-tests: $(CPU_TEST_SOURCES) $(wildcard tests/components/*.h) build/libcons32.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) $(CPU_TEST_SOURCES) build/libcons32.a -o $@
 
 build/device-tests: tests/components/test_devices.c build/libcons32.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) $< build/libcons32.a -o $@

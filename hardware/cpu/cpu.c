@@ -59,16 +59,19 @@ uint32_t cons32_cpu_load_program(void *state, const uint64_t *control, const uin
     return 1;
 }
 
-static bool can_write_store(uint32_t phase)
+/* Stores change only in Fetch with no NATIVE wait, Halted or Faulted. */
+static bool can_write_store(const Cpu *cpu)
 {
-    return phase == CONS32_FETCH || phase == CONS32_HALTED || phase == CONS32_FAULTED;
+    uint32_t phase = cpu->exec.phase;
+    return (phase == CONS32_FETCH && !cpu->fetch.waiting) || phase == CONS32_HALTED ||
+           phase == CONS32_FAULTED;
 }
 
 uint32_t cons32_cpu_write_control(void *state, uint32_t address, uint64_t word)
 {
     Cpu *cpu = state;
     Microinstruction decoded;
-    if (address >= CONS32_CONTROL_WORDS || !can_write_store(cpu->exec.phase) ||
+    if (address >= CONS32_CONTROL_WORDS || !can_write_store(cpu) ||
         !cons32_decode(word, &decoded)) {
         return 0;
     }
@@ -80,7 +83,7 @@ uint32_t cons32_cpu_write_dispatch(void *state, uint32_t address, uint32_t targe
 {
     Cpu *cpu = state;
     if (address >= CONS32_DISPATCH_WORDS || target > CONS32_DISPATCH_UNSET ||
-        !can_write_store(cpu->exec.phase)) {
+        !can_write_store(cpu)) {
         return 0;
     }
     cpu->dispatch[address] = (uint16_t)target;

@@ -63,26 +63,40 @@ static int leak(Parser *ps, const Token *tok, const char *msg)
     return 1;
 }
 
+/* Appends text to buf (capacity size) at *len, truncating when it does not fit. */
+static void append(char *buf, size_t size, size_t *len, const char *text)
+{
+    size_t n = strlen(text);
+
+    if (n > size - 1 - *len) {
+        n = size - 1 - *len;
+    }
+    memcpy(buf + *len, text, n);
+    *len += n;
+    buf[*len] = '\0';
+}
+
 /* The message for a use of a HolyC32 type name or intrinsic where C finds an undeclared
  * identifier, written into buf; NULL for any other name. */
 static const char *name_message(const Token *tok, char *buf, size_t size)
 {
     const TypeName *type = find_type_name(tok->text);
+    size_t len = 0;
 
+    buf[0] = '\0';
+    append(buf, size, &len, "'");
+    append(buf, size, &len, tok->text);
     if (type != NULL) {
-        strcpy(buf, "'");
-        strcat(buf, tok->text);
-        strcat(buf, "' is a HolyC32 type; use '");
-        strcat(buf, type->c_type);
-        strcat(buf, "' or compile with -HC");
+        append(buf, size, &len, "' is a HolyC32 type; use '");
+        append(buf, size, &len, type->c_type);
+        append(buf, size, &len, "' or compile with -HC");
     } else if (is_intrinsic(tok->text)) {
-        strcpy(buf, "'");
-        strcat(buf, tok->text);
-        strcat(buf, "' is a HolyC32 intrinsic; there is no C equivalent, compile with -HC");
+        append(buf, size, &len, "' is a HolyC32 intrinsic; there is no C equivalent, "
+                                "compile with -HC");
     } else {
         return NULL;
     }
-    return size > strlen(buf) ? buf : NULL;
+    return buf;
 }
 
 /* An undeclared identifier that is a HolyC32 type or intrinsic: reports it with the HolyC32
@@ -176,7 +190,7 @@ int c_leak_statement(Parser *ps, int file_scope)
         return 0;
     }
     type = find_type_name(t->text);
-    if (type != NULL && (next_is_ident(t) || token_is(t->next, "*"))) {
+    if (type != NULL && (next_is_ident(t) || token_is(t->next, "*") || token_is(t->next, "("))) {
         return leak(ps, t, name_message(t, buf, sizeof buf));
     }
     if (strcmp(t->text, "class") == 0 && (next_is_ident(t) || token_is(t->next, "{"))) {

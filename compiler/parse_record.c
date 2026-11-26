@@ -1,5 +1,7 @@
 #include "parse.h"
 
+#include "diag.h"
+
 #include <string.h>
 
 /* Struct, union and enum specifiers (C99 6.7.2.1 to 6.7.2.3) and integer constant
@@ -160,6 +162,7 @@ static Type *record(Parser *ps, TypeKind kind)
     Record *r;
     Type *t;
     Member *fields;
+    int errors;
 
     if (ps->tok->kind == TK_IDENT && !ps_is_keyword(ps->tok)) {
         tag = ps->tok;
@@ -199,8 +202,9 @@ static Type *record(Parser *ps, TypeKind kind)
     if (!ps_accept(ps, "{")) {
         return t;
     }
+    errors = diag_count();
     fields = parse_members(ps, kind);
-    if (fields == NULL && ps_at(ps, "}") && !ps->panic) {
+    if (fields == NULL && ps_at(ps, "}") && !ps->panic && diag_count() == errors) {
         ps_error(ps, ps->tok, "%s has no members", kind == TY_STRUCT ? "struct" : "union");
     }
     ps_expect(ps, "}");

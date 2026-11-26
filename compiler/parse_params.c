@@ -106,6 +106,9 @@ Type *parse_params(Parser *ps, Type *ret)
         ps_advance(ps);
         return fn;
     }
+    if (c_leak_statement(ps, 0)) {
+        return fn; /* a HolyC32 type: reported, the rest of the declaration is skipped */
+    }
     if (ps->tok->kind == TK_IDENT && !ps_is_typename(ps, ps->tok) && !ps_at_declaration(ps)) {
         fn->is_prototype = 0;
         skip_old_style(ps);

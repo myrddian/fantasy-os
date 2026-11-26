@@ -286,7 +286,15 @@ rpc_error :: proc(id: json.Value, code: int, message: string) -> bool {
 
 send :: proc(response: any) -> bool {
 	data, err := json.marshal(response, JSON_OPTIONS)
-	if err != nil || len(data) + 1 > MAX_RESPONSE_BYTES {
+	if err != nil {
+		return false
+	}
+	return write_frame(data)
+}
+
+// Writes one newline-terminated frame, or fails when it exceeds the response cap.
+write_frame :: proc(data: []byte) -> bool {
+	if len(data) + 1 > MAX_RESPONSE_BYTES {
 		return false
 	}
 	_, write_err := os.write(os.stdout, data)

@@ -1,0 +1,19 @@
+; Fill text RAM with a full-block character (CP437 DB, three bytes in UTF-8) in every cell, so
+; console_read returns its largest result. Two cells are written per word store.
+.version 2
+    LIT 1
+    LIT 0xf0056000
+    STORE
+    LIT 0xf0057000
+fill:
+    LIT 0x07db07db
+    OVER
+    STORE
+    LIT 4
+    ADD
+    DUP
+    LIT 0xf00582c0
+    EQ
+    JZ fill
+    DROP
+    HALT

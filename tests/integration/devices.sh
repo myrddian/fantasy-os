@@ -65,6 +65,17 @@ if "$monitor" --restore "$scratch/old.c32s" > "$scratch/old.log" 2>&1; then
 fi
 grep -F 'invalid CONS-32 snapshot' "$scratch/old.log" >/dev/null
 
+# A snapshot with a v3 header describes 4 MiB of RAM and is rejected too.
+cp "$scratch/full.c32s" "$scratch/v3.c32s"
+printf '\003' | dd of="$scratch/v3.c32s" bs=1 seek=4 conv=notrunc 2>/dev/null
+if "$monitor" --restore "$scratch/v3.c32s" > "$scratch/v3.log" 2>&1; then
+    echo "Snapshot with a v3 header was accepted" >&2
+    exit 1
+fi
+grep -F 'invalid CONS-32 snapshot' "$scratch/v3.log" >/dev/null
+test "$(od -An -tx1 -N 8 "$scratch/full.c32s" | tr -d '[:space:]')" = 4333325304000000
+test "$(wc -c < "$scratch/full.c32s" | tr -d '[:space:]')" = 25667496
+
 "$mcp" "$program" <<'REQUESTS' > "$scratch/mcp.json"
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"device-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}

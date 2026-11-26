@@ -50,7 +50,13 @@ printf '%s\n' "$responses" | jq -e -s '
     ($r["3"].error.code == -32002) and
     ($r["4"].result.tools | map(.name) ==
         ["machine_reset", "cpu_inspect", "run_clocks", "step_microinstruction",
-         "input_push", "mailbox_send", "mailbox_receive", "scratch_read"]) and
+         "input_push", "mailbox_send", "mailbox_receive", "scratch_read",
+         "console_type", "console_read"]) and
+    ($r["4"].result.tools[8].inputSchema ==
+        {type: "object", required: ["text"], additionalProperties: false,
+         properties: {text: {type: "string"}}}) and
+    ($r["4"].result.tools[9].inputSchema ==
+        {type: "object", additionalProperties: false, properties: {}}) and
     ($r["4"].result.tools[7].inputSchema ==
         {type: "object", required: ["bank", "start", "count"], additionalProperties: false,
          properties: {bank: {type: "string", enum: ["A", "M"]},

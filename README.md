@@ -47,7 +47,7 @@ The Phase 3 demo halts after 85 clocks. The monitor shows native instruction dis
 
 `make demo-phase4` runs the terminating peripheral demo in the monitor and writes `build/devices.ppm`, `build/devices.wav` and `build/devices.img`. The [MMIO specification](spec/devices/mmio-v1.md) covers the framebuffer, palette, input event words, timers, audio voices, block controller and binary mailbox.
 
-The monitor accepts `--disk FILE` to load a sector-aligned image up to 128 KiB and `--disk-out FILE` to export the full medium. Use `--frame FILE` for a PPM and `--wav FILE` for queued PCM. All paths are supplied on the host command line. The guest operates on the emulated devices.
+The monitor accepts `--disk FILE` to load a sector-aligned image up to 128 KiB and `--disk-out FILE` to export the full medium. Use `--frame FILE` for a PPM (it follows MODE, so a text screen is exported as drawn), `--text FILE` for the 80 × 30 text grid as 30 UTF-8 lines and `--wav FILE` for queued PCM. All paths are supplied on the host command line. The guest operates on the emulated devices.
 
 ## Pause and resume
 
@@ -74,6 +74,8 @@ Configure the client to launch the absolute path to `build/cons32-mcp` as a stdi
 | `mailbox_send` | `{"word": 42}` submits one host-to-guest word. Reports full slots as tool errors. |
 | `mailbox_receive` | No arguments. Returns `present` and `word` and consumes the guest-to-host slot when present. |
 | `scratch_read` | `{"bank": "A", "start": 0, "count": 4}` reads 1–64 words of scratchpad A (256 words) or M (16 words). Out-of-range requests are tool errors. |
+| `console_type` | `{"text": "Hi ☺"}` queues one type 7 character event per character, mapped to code page 437 (unmapped characters become `?`). It is a tool error, and nothing is queued, when the text needs more slots than the 32-event input FIFO has free. |
+| `console_read` | Returns `{"lines": [30 strings], "cursor": {"x": 0, "y": 0}}`: the 80 × 30 text screen as UTF-8 with trailing blanks trimmed, and the cursor register. The text copy of the result is replaced by a short note when the screen is too large to carry twice under the 8 KiB reply cap. |
 
 Run and step report the clocks and microinstructions retired by that call, alongside the resulting CPU state. Frames are newline-delimited JSON-RPC. The server accepts up to 16 KiB per frame, 32 nested JSON containers and 128 UTF-8 bytes per string request ID. Protocol replies are capped at 8 KiB. Clients can inspect the machine after a rejected request or a stopped run without advancing it. [MCP stdio specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
 

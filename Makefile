@@ -25,7 +25,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
                   $(wildcard simulator/bindings/*.odin simulator/machine/*.odin)
 
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 desktop play-phase4 \
-        check test test-core test-microcode test-memory test-native test-mcp test-devices test-desktop clean
+        check test test-core test-microcode test-memory test-native test-mcp test-devices test-console test-desktop clean
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native
 
@@ -112,6 +112,11 @@ build/devices-demo.c32n: examples/devices.s32 build/cons32-native
 build/display-demo.c32n: examples/display.s32 build/cons32-native
 	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
 
+CONSOLE_PROGRAMS = build/console-echo.c32n build/console-rows.c32n build/console-hello.c32n
+
+build/console-%.c32n: tests/integration/console/%.s32 build/cons32-native
+	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
+
 build/dispatch-demo.c32u: examples/dispatch.uasm build/cons32-microasm
 	build/cons32-microasm $< > $@.tmp && mv $@.tmp $@
 
@@ -140,13 +145,16 @@ test-devices: build/device-tests build/cons32-monitor build/cons32-mcp build/dev
 	build/device-tests
 	sh tests/integration/devices.sh build/cons32-monitor build/cons32-mcp build/devices-demo.c32n
 
+test-console: build/cons32-monitor build/cons32-mcp $(CONSOLE_PROGRAMS)
+	sh tests/integration/console.sh build/cons32-monitor build/cons32-mcp $(CONSOLE_PROGRAMS)
+
 test-desktop: build/cons32-desktop build/devices-demo.c32n
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once build/devices-demo.c32n
 
 check:
 	sh scripts/check-structure.sh
 
-test: check test-core test-mcp test-microcode test-memory test-native test-devices
+test: check test-core test-mcp test-microcode test-memory test-native test-devices test-console
 
 clean:
 	rm -rf build

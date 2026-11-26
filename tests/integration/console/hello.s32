@@ -1,0 +1,22 @@
+; Write "Hi ☺" to the first text row and put the cursor after it, as the echo program does for
+; the same typed text.
+.version 2
+    LIT 1
+    LIT 0xf0056000
+    STORE
+    LIT 0x0748
+    LIT 0xf0057000
+    STOREH
+    LIT 0x0769
+    LIT 0xf0057002
+    STOREH
+    LIT 0x0720
+    LIT 0xf0057004
+    STOREH
+    LIT 0x0701
+    LIT 0xf0057006
+    STOREH
+    LIT 4
+    LIT 0xf0056004
+    STORE
+    HALT

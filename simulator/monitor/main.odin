@@ -14,7 +14,7 @@ main :: proc() {
 		if err != "Image path must be non-empty" {
 			fmt.eprintln("Usage: cons32-monitor [--clocks N] [--rom FILE] [--save FILE] [--trace-micro]")
 			fmt.eprintln("       [PROGRAM.c32u | --native PROGRAM.c32n | --restore FILE]")
-			fmt.eprintln("       [--disk FILE] [--disk-out FILE] [--frame FILE] [--wav FILE]")
+			fmt.eprintln("       [--disk FILE] [--disk-out FILE] [--frame FILE] [--wav FILE] [--text FILE]")
 		}
 		os.exit(2)
 	}

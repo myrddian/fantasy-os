@@ -1,0 +1,105 @@
+#!/bin/sh
+# Usage: console.sh MONITOR MCP ECHO.c32n ROWS.c32n HELLO.c32n
+set -eu
+
+monitor=$1
+mcp=$2
+echo_program=$3
+rows_program=$4
+hello_program=$5
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+trap 'exit 1' HUP INT TERM
+
+INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"console-test","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}'
+
+# The echo program stores each typed character. The tool maps Unicode to CP437, so the smiley is
+# cell byte 01 and the euro sign, which has no CP437 character, becomes a question mark.
+{
+    echo "$INIT"
+    cat <<'REQUESTS'
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"console_type","arguments":{"text":"Hi ☺"}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"run_clocks","arguments":{"clocks":4096}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"console_read"}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"console_type","arguments":{"text":"€é"}}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"run_clocks","arguments":{"clocks":4096}}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"console_read"}}
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"console_type","arguments":{"text":"0123456789012345678901234567890123"}}}
+{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"console_type","arguments":{"text":"01234567890123456789012345678901"}}}
+{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"console_type","arguments":{"text":"x"}}}
+{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"console_type","arguments":{"text":1}}}
+{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"console_read","arguments":{"x":1}}}
+REQUESTS
+} | "$mcp" "$echo_program" > "$scratch/echo.json"
+jq -e -s '
+    length == 12 and
+    all(.[]; tojson | length <= 8192) and
+    (.[1].result | .isError == false and .structuredContent == {queued: 4, free: 28}) and
+    (.[3].result | .isError == false and (.structuredContent.lines | length) == 30 and
+        .structuredContent.lines[0] == "Hi ☺" and
+        all(.structuredContent.lines[1:][]; . == "") and
+        .structuredContent.cursor == {x: 4, y: 0} and
+        (.content[0].text | fromjson) == .structuredContent) and
+    (.[4].result | .isError == false and .structuredContent.queued == 2) and
+    (.[6].result.structuredContent | .lines[0] == "Hi ☺?é" and .cursor == {x: 6, y: 0}) and
+    (.[7].result | .isError == true) and
+    (.[8].result | .isError == false and .structuredContent == {queued: 32, free: 0}) and
+    (.[9].result.isError == true) and
+    (.[10].result.isError == true) and
+    (.[11].result.isError == true)
+' "$scratch/echo.json" >/dev/null
+
+# A rejected over-long text queues nothing: the next text still has the whole FIFO.
+{
+    echo "$INIT"
+    cat <<'REQUESTS'
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"console_type","arguments":{"text":"012345678901234567890123456789012"}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"console_type","arguments":{"text":"ok"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"run_clocks","arguments":{"clocks":4096}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"console_read"}}
+REQUESTS
+} | "$mcp" "$echo_program" > "$scratch/reject.json"
+jq -e -s '
+    .[1].result.isError == true and
+    (.[2].result.structuredContent | .queued == 2 and .free == 30) and
+    (.[4].result.structuredContent | .lines[0] == "ok" and .cursor.x == 2)
+' "$scratch/reject.json" >/dev/null
+
+# The largest reply: every cell is a three-byte character, and the request ID is the longest the
+# server accepts (128 bytes). The reply must stay within the 8 KiB response cap.
+long_id=$(awk 'BEGIN { for (i = 0; i < 128; i++) printf "i"; }')
+{
+    echo "$INIT"
+    awk 'BEGIN { for (i = 2; i <= 12; i++)
+        printf "{\"jsonrpc\":\"2.0\",\"id\":%d,\"method\":\"tools/call\",\"params\":{\"name\":\"run_clocks\",\"arguments\":{\"clocks\":4096}}}\n", i }'
+    printf '{"jsonrpc":"2.0","id":"%s","method":"tools/call","params":{"name":"console_read"}}\n' "$long_id"
+} | "$mcp" "$rows_program" > "$scratch/rows.json"
+tail -n 1 "$scratch/rows.json" > "$scratch/rows-last.json"
+size=$(wc -c < "$scratch/rows-last.json" | tr -d '[:space:]')
+test "$size" -le 8192
+jq -e '
+    .result | .isError == false and (.structuredContent.lines | length) == 30 and
+    all(.structuredContent.lines[]; . == ("█" * 80)) and
+    .structuredContent.cursor == {x: 0, y: 0}
+' "$scratch/rows-last.json" >/dev/null
+
+# The monitor's text export and the MCP reading of the same program agree.
+"$monitor" --native "$hello_program" --text "$scratch/hello.txt" >/dev/null
+test "$(wc -l < "$scratch/hello.txt" | tr -d '[:space:]')" = 30
+test "$(sed -n 1p "$scratch/hello.txt")" = "Hi ☺"
+test "$(sed -n 2,30p "$scratch/hello.txt" | tr -d '\n' | wc -c | tr -d '[:space:]')" = 0
+{
+    echo "$INIT"
+    echo '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_clocks","arguments":{"clocks":4096}}}'
+    echo '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"console_read"}}'
+} | "$mcp" "$hello_program" > "$scratch/hello.json"
+jq -r -s '.[2].result.structuredContent.lines[]' "$scratch/hello.json" > "$scratch/hello-mcp.txt"
+cmp "$scratch/hello.txt" "$scratch/hello-mcp.txt"
+jq -e -s '.[2].result.structuredContent.cursor == {x: 4, y: 0}' "$scratch/hello.json" >/dev/null
+
+# The text-mode frame export follows MODE: a black background with light glyph pixels.
+"$monitor" --native "$hello_program" --frame "$scratch/text.ppm" >/dev/null
+test "$(wc -c < "$scratch/text.ppm" | tr -d '[:space:]')" = 921615
+test "$(od -An -tx1 -j 15 -N 3 "$scratch/text.ppm" | tr -d '[:space:]')" = 000000
+test "$(tail -c +16 "$scratch/text.ppm" | tr -d '\000' | wc -c | tr -d '[:space:]')" -gt 0

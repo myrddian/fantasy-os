@@ -68,7 +68,7 @@ The input FIFO of v1 gains one event type. The 32-event capacity, dropping and t
 | --- | --- |
 | 7 · Character | Unicode code point in bits 20:0, bits 23:21 zero |
 
-Keyboard scancode events (type 1) remain and are independent. The desktop forwards SDL text input as type 7 events. A host rejects a code point above `10FFFF` and a surrogate range value `D800–DFFF`. Control characters (such as U+000A and U+0008) are carried as code points and not mapped to glyphs. The character-to-cell mapping for display uses code page 437: code points that have a CP437 byte map to that byte, and all others map to `?` (0x3F). The MCP `console_type` queues type 7 events with the full code point, and `console_read` maps cell bytes back to Unicode by the same table.
+Keyboard scancode events (type 1) remain and are independent. The desktop forwards SDL text input as type 7 events. A host rejects a code point above `10FFFF` and a surrogate range value `D800–DFFF`. Control characters (such as U+000A and U+0008) are carried as code points and not mapped to glyphs. The character-to-cell mapping for display uses code page 437: code points that have a CP437 byte map to that byte, and all others map to `?` (0x3F). The MCP `console_type` maps each character by that table (as [ADR 0010](../../docs/adr/0010-phase5a-platform-and-compiler.md) requires), so the code point of the type 7 event it queues is the CP437 byte, except that backspace, tab, line feed, carriage return and escape are queued as themselves. `console_read` maps cell bytes back to Unicode by the same table, shows a NUL cell as a space and trims trailing spaces from each line. The monitor's `--text` export uses the same table and trimming.
 
 ## Block medium
 

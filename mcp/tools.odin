@@ -47,7 +47,13 @@ list_tools :: proc(id: json.Value) -> bool {
 	scratch.properties["bank"] = {type = "string", enum_values = {"A", "M"}}
 	scratch.properties["start"] = {type = "integer", minimum = 0, maximum = 255}
 	scratch.properties["count"] = {type = "integer", minimum = 1, maximum = 64}
-	tools := [8]Tool{
+	text := Schema{
+		type = "object",
+		properties = make(map[string]Property),
+		required = {"text"},
+	}
+	text.properties["text"] = {type = "string"}
+	tools := [10]Tool{
 		{"machine_reset", "Restore the boot microprogram and reset the CPU and volatile devices.", empty},
 		{"cpu_inspect", "Read CPU state, flags, 16 words of each scratchpad and native stack state.", empty},
 		{"run_clocks", "Run up to the requested number of clock edges, stopping at halt or fault.", clocks},
@@ -56,8 +62,10 @@ list_tools :: proc(id: json.Value) -> bool {
 		{"mailbox_send", "Place one word in the guest's inbound mailbox.", word},
 		{"mailbox_receive", "Consume one word from the guest's outbound mailbox.", empty},
 		{"scratch_read", "Read 1 to 64 words of scratchpad A (256 words) or M (16 words).", scratch},
+		{"console_type", "Queue text as CP437 character events. It fails if the input FIFO lacks room.", text},
+		{"console_read", "Read the 80x30 text screen as 30 UTF-8 lines, trailing blanks trimmed, and the cursor.", empty},
 	}
-	return reply(id, struct { tools: [8]Tool }{tools})
+	return reply(id, struct { tools: [10]Tool }{tools})
 }
 
 call_tool :: proc(server: ^Server, id: json.Value, params: json.Object) -> bool {
@@ -86,6 +94,8 @@ call_tool :: proc(server: ^Server, id: json.Value, params: json.Object) -> bool 
 		return run_result(id, run)
 	case "scratch_read":
 		return scratch_read(system, id, arguments)
+	case "console_type":
+		return console_type(system, id, arguments)
 	case "input_push", "mailbox_send":
 		word, valid := unsigned_argument(arguments["word"], 0, 0xffffffff)
 		if len(arguments) != 1 || !valid {
@@ -99,7 +109,7 @@ call_tool :: proc(server: ^Server, id: json.Value, params: json.Object) -> bool 
 			return tool_error(id, "Inbound mailbox is full")
 		}
 		return tool_result(id, struct { accepted: bool }{true})
-	case "machine_reset", "cpu_inspect", "step_microinstruction", "mailbox_receive":
+	case "machine_reset", "cpu_inspect", "step_microinstruction", "mailbox_receive", "console_read":
 		if len(arguments) != 0 {
 			return tool_error(id, "This tool accepts no arguments")
 		}
@@ -113,6 +123,8 @@ call_tool :: proc(server: ^Server, id: json.Value, params: json.Object) -> bool 
 			return tool_result(id, machine.inspect(system))
 		case "step_microinstruction":
 			return run_result(id, machine.step_micro(system))
+		case "console_read":
+			return console_read(system, id)
 		case "mailbox_receive":
 			word, present := machine.receive_mail(system)
 			return tool_result(id, struct { present: bool, word: u32 }{present, word})

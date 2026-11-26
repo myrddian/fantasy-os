@@ -219,7 +219,10 @@ void symbols_withdraw_range(uint32_t base, uint32_t end);
 void Panic(const char *message);
 void kernel_halt(uint32_t tos);
 
-/* main.c in the real kernel, kernel/test in the test kernel. It does not return. */
+/* shell.c: run and supervise the interactive shell. */
+void kernel_run_shell(void);
+
+/* main.c in the real kernel, replaced by demos or the test kernel. */
 void KernelMain(void);
 
 #endif

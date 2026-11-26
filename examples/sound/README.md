@@ -1,6 +1,11 @@
 # CONS-32 sound programs
 
-Start the desktop with the kernel and the supplied system disk.
+Use `make demo-copper-steps` or `make demo-synth` to play a demo as soon as the desktop boots.
+Ctrl-C ends playback and opens the guest shell. The synth demo also ends on its own after about
+30 seconds.
+
+To choose a program or a MOD file from the guest shell, start the desktop with the standard kernel
+and the supplied system disk.
 
 ```sh
 make build/cons32-desktop build/kernel.c32n build/system.img

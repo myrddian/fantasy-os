@@ -54,7 +54,17 @@ WAV recording drains the audio queue as the machine runs. A recording started wi
 
 ## Phase 5 sound programs
 
-Build and boot the system disk on the desktop.
+Start either demo directly in the desktop.
+
+```sh
+make demo-copper-steps
+make demo-synth
+```
+
+Copper Steps loops until you press Ctrl-C. The synth demo runs for about 30 seconds. Both open
+the guest shell when playback ends.
+
+To start at the guest shell instead, build and boot the standard kernel.
 
 ```sh
 make build/cons32-desktop build/kernel.c32n build/system.img

@@ -32,7 +32,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
         test-console test-compiler test-sound test-graphics compiler-selfcheck test-kernel \
         test-sound-software test-desktop bench-video clean \
-        demo-graphics export-graphics force-graphics-export
+        demo-graphics export-graphics force-graphics-export demo-copper-steps demo-synth
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc
 
@@ -253,14 +253,25 @@ compiler-selfcheck: build/cons32cc-self.c32n build/cons32-monitor
 KERNEL_CC = build/cons32cc --isa=3 -nostart -I kernel/include
 KERNEL_SOURCES = $(wildcard kernel/*.c)
 KERNEL_HEADERS = $(wildcard kernel/*.h kernel/include/*.h)
-KERNEL_TEST_SOURCES = $(filter-out kernel/main.c,$(KERNEL_SOURCES)) $(wildcard kernel/test/*.c)
+KERNEL_CORE_SOURCES = $(filter-out kernel/main.c,$(KERNEL_SOURCES))
+KERNEL_TEST_SOURCES = $(KERNEL_CORE_SOURCES) $(wildcard kernel/test/*.c)
 
 build/kernel.c32n: $(KERNEL_SOURCES) $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
 	$(KERNEL_CC) -o $@ $(KERNEL_SOURCES)
 
-build/kernel-sound-desktop.c32n: $(filter-out kernel/main.c,$(KERNEL_SOURCES)) $(KERNEL_HEADERS) \
+build/kernel-sound-desktop.c32n: $(KERNEL_CORE_SOURCES) $(KERNEL_HEADERS) \
                                 tests/integration/sound/desktop.HC build/cons32cc $(COMPILER_RUNTIME)
-	$(KERNEL_CC) -o $@ $(filter-out kernel/main.c,$(KERNEL_SOURCES)) tests/integration/sound/desktop.HC
+	$(KERNEL_CC) -o $@ $(KERNEL_CORE_SOURCES) tests/integration/sound/desktop.HC
+
+SOUND_DEMO_IMAGES = build/demo-copper-steps.c32n build/demo-synth.c32n
+
+$(SOUND_DEMO_IMAGES): build/demo-%.c32n: examples/sound/demo-%.c examples/sound/demo_boot.c \
+                      examples/sound/demo_boot.h $(KERNEL_CORE_SOURCES) $(KERNEL_HEADERS) \
+                      build/cons32cc $(COMPILER_RUNTIME)
+	$(KERNEL_CC) -o $@ $(KERNEL_CORE_SOURCES) examples/sound/demo_boot.c $<
+
+demo-copper-steps demo-synth: demo-%: build/demo-%.c32n build/cons32-desktop build/system.img
+	build/cons32-desktop --disk build/system.img $<
 
 build/kernel-test.c32n: $(KERNEL_TEST_SOURCES) $(KERNEL_HEADERS) $(wildcard kernel/test/*.h) build/cons32cc \
                         $(COMPILER_RUNTIME)
@@ -312,9 +323,10 @@ test-kernel: build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c
 	sh tests/integration/kernel.sh build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n \
 		build/kernel-test.c32n kernel/exports.c build/cons32-disk build/system.img
 
-test-sound-software: build/cons32-mcp build/kernel.c32n build/system.img
+test-sound-software: build/cons32-mcp build/kernel.c32n build/system.img $(SOUND_DEMO_IMAGES)
 	sh tests/integration/modgen.sh build/cons32-modgen build/test.mod
 	sh tests/integration/sound_kernel.sh build/cons32-mcp build/kernel.c32n build/system.img build/cons32-disk
+	sh tests/integration/sound/demos.sh build/cons32-mcp build/system.img $(SOUND_DEMO_IMAGES)
 
 test-desktop: build/cons32-desktop build/cons32-disk build/devices-demo.c32n build/disk-read.c32n \
               build/graphics-export.ppm build/kernel-sound-desktop.c32n build/system.img

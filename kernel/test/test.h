@@ -76,4 +76,19 @@ bool test_elf_parse_checks(void);
 bool test_load_exhaustion(void);
 bool test_load_threads(void);
 
+/* load_test.c: what a program run must leave as it found it. */
+typedef struct LoadSnapshot {
+    uint32_t pages;
+    uint32_t code;
+    uint32_t tasks;
+    uint32_t symbols;
+} LoadSnapshot;
+
+void load_snapshot(LoadSnapshot *s);
+bool load_unchanged(const LoadSnapshot *before);
+
+bool test_load_argv(void);
+bool test_load_argv_edges(void);
+bool test_load_heap_sizes(void);
+
 #endif

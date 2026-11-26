@@ -53,6 +53,7 @@ static const KTest tests[] = {
     { "fat_kill", &test_fat_kill },
     { "fat_corrupt", &test_fat_corrupt },
     { "fat_full", &test_fat_full },
+    { "load_argv_edges", &test_load_argv_edges },
     { "trap_schedule", &test_trap_schedule },
     { "trap_divide", &test_trap_divide },
     { "trap_console", &test_trap_console },
@@ -65,6 +66,8 @@ static const KTest tests[] = {
     { "elf_parse_checks", &test_elf_parse_checks },
     { "load_exhaustion", &test_load_exhaustion },
     { "load_threads", &test_load_threads },
+    { "load_heap_sizes", &test_load_heap_sizes },
+    { "load_argv", &test_load_argv },
 };
 
 void KernelMain(void)

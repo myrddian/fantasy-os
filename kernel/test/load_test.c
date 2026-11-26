@@ -20,15 +20,9 @@ enum {
     RECORD_FAULT_ADDRESS = 17
 };
 
-typedef struct Snapshot {
-    uint32_t pages;
-    uint32_t code;
-    uint32_t tasks;
-    uint32_t symbols;
-} Snapshot;
-
-
-static void snapshot(Snapshot *s)
+/* The pool, code area, task count and symbol count, for the checks that a run leaves them as
+ * it found them. */
+void load_snapshot(LoadSnapshot *s)
 {
     uint32_t i;
 
@@ -41,11 +35,11 @@ static void snapshot(Snapshot *s)
     }
 }
 
-static bool unchanged(const Snapshot *before)
+bool load_unchanged(const LoadSnapshot *before)
 {
-    Snapshot now;
+    LoadSnapshot now;
 
-    snapshot(&now);
+    load_snapshot(&now);
     return now.pages == before->pages && now.code == before->code && now.tasks == before->tasks &&
            now.symbols == before->symbols;
 }
@@ -81,11 +75,11 @@ bool test_codearea_first_fit(void)
  * task is named for it. */
 bool test_load_hello(void)
 {
-    Snapshot before;
+    LoadSnapshot before;
     KTaskEntry *entry;
     int32_t id;
 
-    snapshot(&before);
+    load_snapshot(&before);
     id = TaskRun("/bin/tst/hello", TASK_INTERACTIVE);
     CHECK(id > 0);
     entry = &kernel_task_table[id];
@@ -93,19 +87,19 @@ bool test_load_hello(void)
     CHECK(entry->entry >= PROGRAM_AREA_START && entry->entry < CODE_AREA_END);
     CHECK(entry->parent == TaskId() && codearea_used() > before.code);
     CHECK(TaskWait(id) == 0);
-    return unchanged(&before);
+    return load_unchanged(&before);
 }
 
 /* ARGS checks malloc and the string calls. It runs twice in the same block, so the second run
  * finds the BSS the first one filled with ones zeroed again. */
 bool test_load_args(void)
 {
-    Snapshot before;
+    LoadSnapshot before;
 
-    snapshot(&before);
+    load_snapshot(&before);
     CHECK(TaskWait(TaskRun("/BIN/TST/ARGS", TASK_INTERACTIVE)) == ARGS_PASSED);
     CHECK(TaskWait(TaskRun("/BIN/TST/ARGS", TASK_INTERACTIVE)) == ARGS_PASSED);
-    return unchanged(&before);
+    return load_unchanged(&before);
 }
 
 /* EXPORT exports Twice while it runs, and a second EXPORT is refused. USE, loaded meanwhile,
@@ -113,34 +107,34 @@ bool test_load_args(void)
  * withdrawn, USE does not load. The symbol table keeps Twice's entry. */
 bool test_load_export(void)
 {
-    Snapshot before;
-    Snapshot running;
+    LoadSnapshot before;
+    LoadSnapshot running;
     int32_t exporter;
     int32_t user;
 
-    snapshot(&before);
+    load_snapshot(&before);
     sched_set_period(FAST_PERIOD);
     exporter = TaskRun("/BIN/TST/EXPORT", TASK_INTERACTIVE);
     CHECK(exporter > 0 && SymLookup("Twice") != 0);
-    snapshot(&running);
-    CHECK(TaskRun("/BIN/TST/EXPORT", TASK_INTERACTIVE) == KERR_EXISTS && unchanged(&running));
+    load_snapshot(&running);
+    CHECK(TaskRun("/BIN/TST/EXPORT", TASK_INTERACTIVE) == KERR_EXISTS && load_unchanged(&running));
     user = TaskRun("/BIN/TST/USE", TASK_BACKGROUND);
     CHECK(user > 0 && TaskWait(user) == KERR_UNRESOLVED);
     CHECK(TaskWait(exporter) == 0 && SymLookup("Twice") == 0);
     CHECK(TaskRun("/BIN/TST/USE", TASK_BACKGROUND) == KERR_UNRESOLVED);
     sched_set_period(TIMER_PERIOD_EDGES);
     before.symbols++;
-    return unchanged(&before);
+    return load_unchanged(&before);
 }
 
 /* MISSING imports a name nobody exports: -10, a message naming it, and nothing left behind. */
 bool test_load_missing(void)
 {
-    Snapshot before;
+    LoadSnapshot before;
 
-    snapshot(&before);
+    load_snapshot(&before);
     CHECK(TaskRun("/BIN/TST/MISSING", TASK_INTERACTIVE) == KERR_UNRESOLVED);
-    return unchanged(&before);
+    return load_unchanged(&before);
 }
 
 /* BADPTR's bus error at 01000000 is recorded, and its block and heap are freed. */
@@ -148,25 +142,25 @@ bool test_load_badptr(void)
 {
     const uint32_t *record = kernel_crash_record;
     uint32_t sequence = record[RECORD_SEQUENCE];
-    Snapshot before;
+    LoadSnapshot before;
     int32_t id;
 
-    snapshot(&before);
+    load_snapshot(&before);
     id = TaskRun("/BIN/TST/BADPTR", TASK_INTERACTIVE);
     CHECK(id > 0 && TaskWait(id) == -1);
     CHECK(record[RECORD_SEQUENCE] == sequence + 1 && record[RECORD_TASK] == (uint32_t)id);
     CHECK(strcmp((const char *)&record[RECORD_NAME], "BADPTR") == 0);
     CHECK(record[RECORD_REASON] == REASON_BUS_ERROR && record[RECORD_FAULT_ADDRESS] == UNMAPPED);
-    return unchanged(&before);
+    return load_unchanged(&before);
 }
 
 /* Bad arguments, missing files, a library object, a file that is no object and an object that
  * exports a name taken already (DUPE defines TaskYield) change nothing. */
 bool test_load_errors(void)
 {
-    Snapshot before;
+    LoadSnapshot before;
 
-    snapshot(&before);
+    load_snapshot(&before);
     CHECK(TaskRun(NULL, TASK_INTERACTIVE) == KERR_INVALID);
     CHECK(TaskRun("/BIN/TST/HELLO", 3) == KERR_INVALID && TaskRun("/BIN/TST/HELLO", -1) == KERR_INVALID);
     CHECK(TaskRun("/BIN/TST/NONE", TASK_INTERACTIVE) == KERR_NOT_FOUND);
@@ -174,7 +168,7 @@ bool test_load_errors(void)
     CHECK(TaskRun("/BIN/TST/LIBRARY", TASK_INTERACTIVE) == KERR_NOT_PROGRAM);
     CHECK(TaskRun("/README.TXT", TASK_INTERACTIVE) == KERR_NOT_PROGRAM);
     CHECK(TaskRun("/BIN/TST/DUPE", TASK_INTERACTIVE) == KERR_EXISTS);
-    return unchanged(&before);
+    return load_unchanged(&before);
 }
 
 static void sleep_forever(void)
@@ -189,7 +183,7 @@ bool test_load_exhaustion(void)
 {
     int32_t ids[TASK_CAPACITY];
     uint32_t count = 0;
-    Snapshot before;
+    LoadSnapshot before;
     uint32_t block;
     uint32_t pages;
     int32_t id = 0;
@@ -197,24 +191,24 @@ bool test_load_exhaustion(void)
     kernel_lock();
     block = codearea_alloc(CODE_AREA_END - PROGRAM_AREA_START);
     kernel_unlock();
-    snapshot(&before);
+    load_snapshot(&before);
     CHECK(block != 0 && TaskRun("/BIN/TST/HELLO", TASK_INTERACTIVE) == KERR_NO_SPACE);
-    CHECK(unchanged(&before));
+    CHECK(load_unchanged(&before));
     kernel_lock();
     codearea_free(block);
     pages = PAGE_COUNT - memory_pages_used();
     block = PagesAlloc(pages);
     kernel_unlock();
-    snapshot(&before);
+    load_snapshot(&before);
     CHECK(block != 0 && TaskRun("/BIN/TST/HELLO", TASK_INTERACTIVE) == KERR_NO_SPACE);
-    CHECK(unchanged(&before));
+    CHECK(load_unchanged(&before));
     PagesFree(block, pages);
     while (count < TASK_CAPACITY && (id = TaskSpawnFn(&sleep_forever, "full", 2, 1)) > 0) {
         ids[count++] = id;
     }
-    snapshot(&before);
+    load_snapshot(&before);
     CHECK(id == KERR_TOO_MANY && TaskRun("/BIN/TST/HELLO", TASK_INTERACTIVE) == KERR_TOO_MANY);
-    CHECK(unchanged(&before));
+    CHECK(load_unchanged(&before));
     while (count > 0) {
         CHECK(TaskKill(ids[--count]) == 0);
     }
@@ -227,19 +221,19 @@ bool test_load_exhaustion(void)
 bool test_load_threads(void)
 {
     uint32_t sequence = kernel_crash_record[RECORD_SEQUENCE];
-    Snapshot before;
+    LoadSnapshot before;
     uint32_t block;
     int32_t code;
     int32_t id;
 
-    snapshot(&before);
+    load_snapshot(&before);
     id = TaskRun("/BIN/TST/THREADS", TASK_INTERACTIVE);
     CHECK(id > 0);
     block = kernel_task_table[id].entry;
     code = TaskWait(id);
     CHECK(code > 0 && TaskWait(code / 64) == -1 && TaskWait(code % 64) == -1);
-    CHECK(unchanged(&before));
+    CHECK(load_unchanged(&before));
     id = TaskRun("/BIN/TST/ARGS", TASK_INTERACTIVE);
     CHECK(id > 0 && kernel_task_table[id].entry == block && TaskWait(id) == ARGS_PASSED);
-    return kernel_crash_record[RECORD_SEQUENCE] == sequence && unchanged(&before);
+    return kernel_crash_record[RECORD_SEQUENCE] == sequence && load_unchanged(&before);
 }

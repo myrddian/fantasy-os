@@ -160,8 +160,12 @@ grep -q '^TaskRun: symbol TaskYield is exported already *$' "$scratch/screen.txt
     fail "no exported symbol message for DUPE: $(cat "$scratch/screen.txt")"
 grep -q '^TRAP task [0-9]* BADPTR: reason 12 at [0-9a-f]\{8\} *$' "$scratch/screen.txt" ||
     fail "no trap line for BADPTR: $(cat "$scratch/screen.txt")"
+# ARGV prints its argc and argv: once without arguments and once given "a  b   c".
+grep -q '^ARGV 1 /BIN/TST/ARGV *$' "$scratch/screen.txt" || fail "ARGV without arguments: $(cat "$scratch/screen.txt")"
+grep -q '^ARGV 4 /bin/tst/argv a b c *$' "$scratch/screen.txt" ||
+    fail "ARGV with arguments: $(cat "$scratch/screen.txt")"
 for name in load_hello load_args load_export load_missing load_badptr load_errors elf_parse_checks load_exhaustion \
-    load_threads; do
+    load_threads load_heap_sizes load_argv; do
     grep -q "^PASS $name *\$" "$scratch/screen.txt" || fail "test $name did not pass"
 done
 

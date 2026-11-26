@@ -87,8 +87,12 @@ typedef struct KFileStat {
 int32_t FileStat(const char *path, KFileStat *out);
 int32_t FileRename(const char *from, const char *to);
 
-/* Programs (spec/abi/elf-v1.md): runs the program object at path as a new task. */
+/* Programs (spec/abi/elf-v1.md): runs the program object at path as a new task. TaskRunWith also
+ * gives it args, split at runs of spaces after argv[0], the path, and a heap of heap_pages pool
+ * pages, 16 for 0 (spec/abi/kernel-v1.md#programs). TaskArgv gives the caller its own. */
 int32_t TaskRun(const char *path, int32_t priority);
+int32_t TaskRunWith(const char *path, const char *args, int32_t priority, uint32_t heap_pages);
+char **TaskArgv(int32_t *argc);
 
 /* Console input: characters go to the foreground task (spec/abi/kernel-v1.md#console-input). */
 int32_t GetChar(void);

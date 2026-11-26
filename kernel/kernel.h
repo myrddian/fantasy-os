@@ -107,7 +107,16 @@ typedef struct Task {
     uint32_t code_block;    /* a loaded program's code-area block, 0 for none */
     uint8_t *load_file;     /* while the task is in TaskRun: the object read into the system heap */
     uint32_t load_block;    /* and the code-area block being linked, both freed if the task ends */
+    char **argv;            /* in the task's heap, NULL for a task run without arguments */
+    int32_t argc;
 } Task;
+
+/* What TaskRunWith gives a program task: its path, which becomes argv[0], and its arguments,
+ * NULL for none. */
+typedef struct TaskArgs {
+    const char *path;
+    const char *args;
+} TaskArgs;
 
 /* exports.c */
 extern const KExport kernel_exports[];
@@ -129,7 +138,7 @@ void console_set_attr(uint8_t attr);
 extern KTaskEntry kernel_task_table[TASK_CAPACITY];
 void task_init(void);
 int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int32_t priority,
-                     uint32_t heap_pages, Task **out);
+                     uint32_t heap_pages, const TaskArgs *args, Task **out);
 void task_start(Task *task);
 int32_t task_create(void (*start)(void), uint32_t entry, const char *name, int32_t priority,
                     uint32_t heap_pages);
@@ -179,7 +188,10 @@ void codearea_free(uint32_t base);
 uint32_t codearea_size(uint32_t base);
 uint32_t codearea_used(void);
 
-/* load.c: programs from ELF objects (spec/abi/elf-v1.md). An ending task's program is unloaded. */
+/* args.c: a program task's arguments in its heap. */
+int32_t args_place(Task *task, const TaskArgs *args);
+
+/* unload.c: an ending task's program is unloaded (spec/abi/elf-v1.md). */
 void load_task_end(Task *task);
 
 /* trap.c: the trap handler and the crash record. */
@@ -188,7 +200,7 @@ void trap_init(void);
 void KernelTrap(void);
 
 /* heap.c: task heaps. */
-int32_t heap_task_create(Task *task, uint32_t pages);
+int32_t heap_task_create(Task *task, uint32_t pages, const TaskArgs *args);
 void heap_task_destroy(Task *task);
 void *heap_malloc(size_t size);
 void heap_free(void *ptr);

@@ -13,18 +13,20 @@
  *   abort:  LIT DEADBEEF; HALT
  *   exit:   HALT                       the status is TOS
  *   abs:    DUP; LIT 0; LT; JZ done; NEG; done: RET
+ * and TaskArgv, which a main(argc, argv) imports, giving argc 0 and a NULL argv as start.c does:
+ *   TaskArgv: LIT 0; SWAP; STORE; LIT 0; RET
  */
 
 enum {
-    OP_HALT = 0x00, OP_LIT = 0x01, OP_DUP = 0x02, OP_DROP = 0x03, OP_JZ = 0x0F, OP_CALL = 0x10,
-    OP_RET = 0x11, OP_NEG = 0x26, OP_LT = 0x28
+    OP_HALT = 0x00, OP_LIT = 0x01, OP_DUP = 0x02, OP_DROP = 0x03, OP_SWAP = 0x04, OP_STORE = 0x0D,
+    OP_JZ = 0x0F, OP_CALL = 0x10, OP_RET = 0x11, OP_NEG = 0x26, OP_LT = 0x28
 };
 
 #define HEAP_END 0x00C00000u
 
 const char *const stub_target_names[STUB_TARGETS] = { "memset", "cons32_heap_init",
                                                       "cons32_console_init", "__cc_entry" };
-const char *const stub_defined_names[STUB_DEFINED] = { "abort", "exit", "abs" };
+const char *const stub_defined_names[STUB_DEFINED] = { "abort", "exit", "abs", "TaskArgv" };
 
 typedef struct Emitter {
     uint8_t *out;
@@ -81,6 +83,12 @@ uint32_t stub_build(uint8_t *out, const StubLayout *layout, uint32_t defined[STU
     op(&e, OP_LT);
     op_imm(&e, OP_JZ, e.pos + 12u); /* past this JZ (8 bytes) and the NEG (4) */
     op(&e, OP_NEG);
+    op(&e, OP_RET);
+    defined[STUB_ARGV] = e.pos;
+    op_imm(&e, OP_LIT, 0);
+    op(&e, OP_SWAP);
+    op(&e, OP_STORE);
+    op_imm(&e, OP_LIT, 0);
     op(&e, OP_RET);
     return e.pos;
 }

@@ -59,6 +59,8 @@ const KExport kernel_exports[] = {
     { "SoundAcquire", &SoundAcquire },
     { "FileStat", &FileStat },
     { "FileRename", &FileRename },
+    { "TaskRunWith", &TaskRunWith },
+    { "TaskArgv", &TaskArgv },
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

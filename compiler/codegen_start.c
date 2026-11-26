@@ -92,6 +92,38 @@ static void gen_hook(Gen *g, Obj *obj)
     }
 }
 
+/* The kernel export TaskArgv, which the inputs may also declare: the same symbol either way. */
+static int task_argv_ref(Gen *g)
+{
+    Obj *declared = find_function(g->prog, "TaskArgv");
+    int id;
+
+    if (declared != NULL) {
+        return gen_obj_ref(g, declared);
+    }
+    id = image_new_id(g->im);
+    image_set_name(g->im, id, "TaskArgv");
+    return id;
+}
+
+/* An object's main(argc, argv) gets them from the kernel (spec/abi/elf-v1.md#entry), with argc
+ * in a frame slot of its own:
+ *     ENTER 4; LEAL -4; CALL TaskArgv; LDL -4; SWAP; CALL main; LEAVE; RET */
+static void gen_entry_main_args(Gen *g, Obj *main_fn)
+{
+    gen_imm(g, OP_ENTER, 4);
+    gen_imm(g, OP_LEAL, (uint32_t)-4);
+    gen_jump(g, OP_CALL, task_argv_ref(g));
+    gen_imm(g, OP_LDL, (uint32_t)-4);
+    gen_op(g, OP_SWAP);
+    gen_jump(g, OP_CALL, gen_obj_ref(g, main_fn));
+    if (main_fn->type->base->kind == TY_VOID) {
+        gen_imm(g, OP_LIT, 0);
+    }
+    gen_op(g, OP_LEAVE);
+    gen_op(g, OP_RET);
+}
+
 /* A program object defines main or has top-level statements. Any other object is a library
  * object and has no entry (spec/abi/elf-v1.md#program-and-library-objects). */
 static int is_program(Gen *g)
@@ -108,9 +140,11 @@ static int is_program(Gen *g)
 }
 
 /* The entry of a program object (spec/abi/elf-v1.md#entry): the top-level statements in file
- * order, then main, returning its result or 0. The loader does the setup of start.c. */
+ * order, then main, returning its result or 0. A main of two parameters gets argc and argv from
+ * TaskArgv. The loader does the setup of start.c. */
 void gen_entry(Gen *g)
 {
+    Obj *main_fn = find_function(g->prog, "main");
     int id;
 
     if (!is_program(g)) {
@@ -120,7 +154,11 @@ void gen_entry(Gen *g)
     image_set_name(g->im, id, "__cc_entry");
     gen_label(g, id);
     gen_toplevel_calls(g);
-    gen_main_hook(g);
+    if (main_fn != NULL && main_fn->is_defined && main_fn->type->param_count == 2) {
+        gen_entry_main_args(g, main_fn);
+    } else {
+        gen_main_hook(g);
+    }
 }
 
 void gen_hooks(Gen *g)

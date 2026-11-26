@@ -192,6 +192,7 @@ void task_release(Task *task, int32_t code)
         Panic("the idle task ended");
     }
     sched_remove(task);
+    sound_task_end(task);
     heap_task_destroy(task);
     load_task_end(task);
     fs_task_end(task);

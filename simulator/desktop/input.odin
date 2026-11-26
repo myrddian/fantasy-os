@@ -46,7 +46,11 @@ poll_input :: proc(system: ^machine.Machine, controllers: ^Controllers) -> bool 
 			return false
 		case .KEYDOWN, .KEYUP:
 			if event.key.repeat == 0 {
-				machine.push_key(system, u32(event.key.keysym.scancode), event.type == .KEYDOWN)
+				pressed := event.type == .KEYDOWN
+				machine.push_key(system, u32(event.key.keysym.scancode), pressed)
+				if pressed && event.key.keysym.scancode == .C && event.key.keysym.mod & sdl.KMOD_CTRL != {} {
+					machine.push_input(system, machine.CHARACTER_EVENT | 3)
+				}
 			}
 		case .TEXTINPUT:
 			push_text(system, &event.text.text)

@@ -157,7 +157,7 @@ At boot the kernel exports each entry of its export table, in order, so the firs
 | Program end | `exit`, `abort` |
 | Other | `abs` |
 
-After them come the core calls in this order: `TaskSpawnFn`, `TaskExit`, `TaskKill`, `TaskYield`, `TaskSleep`, `TaskWait`, `TaskId`, `TimeMs`, `FileRead`, `FileWrite`, `FileAppend`, `FileDelete`, `FileSize`, `DirMake`, `DirList`, `DirChange`, `DirCurrent`, `TaskRun`, `TaskInfo`, `TaskForeground`, `GetChar`, `KeyAvail`, `SymLookup` and `SymName`.
+After them come the core calls in this order: `TaskSpawnFn`, `TaskExit`, `TaskKill`, `TaskYield`, `TaskSleep`, `TaskWait`, `TaskId`, `TimeMs`, `FileRead`, `FileWrite`, `FileAppend`, `FileDelete`, `FileSize`, `DirMake`, `DirList`, `DirChange`, `DirCurrent`, `TaskRun`, `TaskInfo`, `TaskForeground`, `GetChar`, `KeyAvail`, `SymLookup` and `SymName`. New shims for `FileReadAt` and `SoundAcquire` follow these.
 
 - The console exports keep the runtime's meaning, and each one holds interrupts off for the whole call, because every task shares the console. A task that traps inside one leaves no lock behind ([traps](#traps)).
 - `malloc`, `free`, `realloc` and `calloc` use the calling task's heap ([task heaps](#task-heaps)).
@@ -229,7 +229,7 @@ The file system is [FAT-simple v1](../disk/fat-v1.md) on the block medium of [pe
 
 - **Mount.** At boot the kernel checks the boot block and reads the allocation table into memory. Every table change is written through to the medium before the call returns. If the boot block is not FAT-simple v1 the mount fails with -8, or -5 for a failed transfer, and every call below except `DirCurrent` returns that code.
 - **Paths.** A path that starts with `/` is absolute. Any other path is relative to the calling task's current directory. Names follow [names and paths](../disk/fat-v1.md#names-and-paths): they are folded to uppercase, `.` and `..` are resolved lexically before lookup and `..` at the root stays at the root. An empty path, an empty component, a trailing `/`, a name that breaks the name rule and a path that holds more than 16 names at any point of its resolution are -4, and so is a NULL path.
-- **Buffers.** Before it changes anything, a call that takes a buffer (`FileRead`, `FileWrite`, `FileAppend` and `DirList`) checks that buf is not NULL and that the range from buf to buf + size, where size is the call's size or max, lies inside RAM, `00000000–00FFFFFF`, without wrapping past `FFFFFFFF`. Otherwise it returns -4 and changes nothing. A size of 0 passes, with any buf, except that `DirList` needs a buf. RAM is the only memory a buffer may name, and reading the device range has side effects, so the kernel checks the range rather than probing it. A copy to or from a checked buffer cannot trap.
+- **Buffers.** Before it changes anything, a call that takes a buffer (`FileRead`, `FileReadAt`, `FileWrite`, `FileAppend` and `DirList`) checks that buf is not NULL and that the range from buf to buf + size, where size is the call's size or max, lies inside RAM, `00000000–00FFFFFF`, without wrapping past `FFFFFFFF`. Otherwise it returns -4 and changes nothing. A size of 0 passes, with any buf, except that `DirList` needs a buf. RAM is the only memory a buffer may name, and reading the device range has side effects, so the kernel checks the range rather than probing it. A copy to or from a checked buffer cannot trap.
 - **Current directory.** Each task has one, kept in its control block as a canonical absolute path such as `/SYS/BIN`, at most 255 bytes. Boot's tasks start at `/`, and a spawned task starts in its parent's. `DirChange(path)` sets it to the directory that path names and returns 0, or -1 when it is missing, -4 when it names a file and -8 for a corrupt directory, changing nothing. `DirCurrent()` returns the calling task's, which stays valid until the task changes or ends it.
 - **Errors.** A missing name or directory on the way is -1 and a name that exists already is -2 (`DirMake`). A file call on a directory, a directory call on a file, a component on the way that names a file, the root or a final `.` or `..` where a new name is needed, and deleting a directory that is not empty are -4. No free clusters for the whole change, or a full root directory, are -3. A transfer that fails is -5, and anything the format calls corrupt is -8.
 - **Locking.** One task at a time uses the file system: a call waits, sleeping a tick at a time, while another task's call is in progress. Each sector command holds interrupts off. Before each command the driver acknowledges any status an earlier command left. A `TaskKill` of a task inside a call takes effect when the call completes, so a kill never stops a call halfway. After the buffer check, the only user memory a call reads is its path, which it resolves before any change. A task that traps on a bad path gives up the lock as it ends, leaves the disk idle and leaves the medium unchanged.
@@ -237,6 +237,7 @@ The file system is [FAT-simple v1](../disk/fat-v1.md) on the block medium of [pe
 | Call | Effect |
 | --- | --- |
 | `FileRead(path, buf, max)` | Copies the first min(size, max) bytes of the file into buf and returns its size, so a result above max means the copy is short. A corrupt chain is -8 |
+| `FileReadAt(path, buf, max, offset)` | Copies up to max bytes from offset and returns the whole file's size. At or beyond the end it copies nothing. It uses the same validation and locking as `FileRead` |
 | `FileWrite(path, buf, size)` | `write`: creates the file or replaces its data |
 | `FileAppend(path, buf, size)` | `append`. A missing name is created, even with 0 bytes |
 | `FileDelete(path)` | `rm`: deletes a file or an empty directory |
@@ -247,6 +248,7 @@ The file system is [FAT-simple v1](../disk/fat-v1.md) on the block medium of [pe
 | Signature | Result |
 | --- | --- |
 | `I32 FileRead(U8 *path, U8 *buf, U32 max)` | The file's size, or a negative code |
+| `I32 FileReadAt(U8 *path, U8 *buf, U32 max, U32 offset)` | The whole file's size, or a negative code |
 | `I32 FileWrite(U8 *path, U8 *buf, U32 size)` | 0 or a negative code |
 | `I32 FileAppend(U8 *path, U8 *buf, U32 size)` | 0 or a negative code |
 | `I32 FileDelete(U8 *path)` | 0 or a negative code |
@@ -256,6 +258,17 @@ The file system is [FAT-simple v1](../disk/fat-v1.md) on the block medium of [pe
 | `I32 DirChange(U8 *path)` | 0 or a negative code |
 | `U8 *DirCurrent()` | The calling task's current directory |
 
+### Sound device ownership
+
+`I32 SoundAcquire()` reserves the [sound device](../devices/mmio-v3.md) for the calling task.
+It returns 0 for a new claim or a repeated call by the owner, -6 if another task holds the claim,
+and -4 from the idle task. Acquiring a claim leaves the sound registers alone. The claim is
+cooperative. It is available to any task and does not restrict guest MMIO accesses.
+
+When the owner exits, is killed or traps, task cleanup stops all eight sample channels, writes zero
+to all eight synth CONTROL registers and disables the filter output before making the claim available
+to another task. This ends new sound from those sources. Queued PCM and sample RAM are preserved.
+
 ### Programs
 
 A program is one program object of [ELF objects v1](elf-v1.md), as `cons32cc -c` writes it, in a file. It is linked against the symbol table, so it reaches the kernel and every other program only through shims.
@@ -264,7 +277,7 @@ A program is one program object of [ELF objects v1](elf-v1.md), as `cons32cc -c`
 | --- | --- |
 | `I32 TaskRun(U8 *path, I32 priority)` | The task's id, or -1, -2, -3, -4, -5, -7, -8, -9 or -10 |
 
-`TaskRun(path, priority)` reads the file at path and runs it as a new ready task at priority, with the default heap of 16 pages. The task is named for the file: its name without the extension, in uppercase, truncated to 15 bytes, so `/BIN/HELLO` runs as `HELLO`. Its table entry's entry address is the program's `__cc_entry`. It runs in the caller's current directory, and if it outranks the caller it runs at once. The loader:
+`TaskRun(path, priority)` reads the file at path and runs it as a new ready task at priority, with the default heap of 16 pages. The task is named for the file: its name without the extension, in uppercase, truncated to 15 bytes, so `/BIN/TST/HELLO` runs as `HELLO`. Its table entry's entry address is the program's `__cc_entry`. It runs in the caller's current directory, and if it outranks the caller it runs at once. The loader:
 
 1. Reads the whole file into the system heap.
 2. Checks it against ELF objects v1: the header, the nine sections by name, type and extent, every symbol name and section, and every relocation's type, symbol and word. Each section and the section header table must start at a multiple of 4, `.text`, `.data` and `.bss` must be whole words, and the header, the section header table and the file extents of the sections other than `.bss` must not overlap.
@@ -340,7 +353,7 @@ The shell is the HolyC32 program `/BIN/SHELL`, built with `cons32cc -c` from `sy
 | `cat path` | Show a file's bytes, with a newline after the last if it has none |
 | `mkdir path` | Make a directory |
 | `rm path` | Remove a file or empty directory |
-| `run path [&]` | Run a program. A path without `/` names a program in `/BIN`. Without `&` it runs at interactive priority as the foreground task, the shell waits for it, takes the foreground back and prints `exit <code>`. With `&` it runs at background priority and the shell prints `task <id> started` |
+| `run path [&]` | Run a program, found by the program lookup rule below. Without `&` it runs at interactive priority as the foreground task, the shell waits for it, takes the foreground back and prints `exit <code>`. With `&` it runs at background priority and the shell prints `task <id> started` |
 | `ps` | The header `ID STATE    PRIORITY    NAME            PAGES`, then one line per live task in id order, printed as `%2d %-8s %-11s %-15s %u`: id, state (`ready`, `running`, `blocked` or `sleeping`), priority (`system`, `interactive` or `background`), name and heap pages |
 | `kill id` | Kill a task and print `killed task <id>`. The idle task and the kernel task cannot be killed: `error: task <id> is the idle task; it cannot be killed`, or `the kernel task` for id 1 |
 | `peek addr [count]` | Show count words (1 to 256, default 1) from addr, four per line, as `aaaaaaaa: wwwwwwww ...` in lowercase hex |
@@ -348,5 +361,6 @@ The shell is the HolyC32 program `/BIN/SHELL`, built with `cons32cc -c` from `sy
 | `sym name` | Show the shim address of an exported name as `<name> <8 hex digits>` |
 | `sym addr` | Show the symbol addr belongs to as `<name>+<offset>`, the offset in decimal bytes. An address is told from a name by its leading digit |
 
+- **Program lookup.** The system disk keeps system programs in `/BIN`, test programs in `/BIN/TST` and demo programs in `/DEMO`. A `run` argument with a `/` is a path and is used as given, relative to the shell's current directory if it does not start with `/`, so `run /BIN/TST/HELLO` and `run TST/HELLO` from `/BIN` both run the test program. A bare name, with no `/`, is looked up with `FileSize` in `/BIN` and then in `/DEMO`, and the first file that exists runs, so `run copper` runs `/DEMO/COPPER`. If neither holds it, the shell prints `error: cannot run '<name>': not found in /BIN or /DEMO`. Any other `TaskRun` error prints the usual `error: cannot run '<path>': <meaning>` with the path it ran.
 - **RAM only.** `peek` and `poke` read and write memory directly, since every task shares one address space, but only aligned words inside RAM, `00000000–00FFFFFF`. They check the range first, because device reads have side effects and an address past RAM is a bus error.
 - **Errors** are one line, `error: <message>`, in the style of the compiler's diagnostics, and the shell goes on. A failed kernel call prints `error: cannot <verb> '<path>': <meaning>`, where the meaning of -1 to -10 is `not found`, `already exists`, `no space left`, `not valid here`, `disk error`, `busy`, `too many tasks`, `corrupt data`, `not a program` and `it needs a symbol nobody exports`. A wrong number of arguments prints `error: missing argument; usage: <usage>` or `error: too many arguments; usage: <usage>`, and an argument that does not parse prints `error: '<text>' is not <what>; usage: <usage>`. An unknown command prints `error: unknown command '<name>'; type help for the list`.

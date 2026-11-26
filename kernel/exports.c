@@ -55,6 +55,8 @@ const KExport kernel_exports[] = {
     { "KeyAvail", &KeyAvail },
     { "SymLookup", &SymLookup },
     { "SymName", &SymName },
+    { "FileReadAt", &FileReadAt },
+    { "SoundAcquire", &SoundAcquire },
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

@@ -3,7 +3,7 @@
 #        fat.sh compare|compare-checkpoint TOOL SYSTEM-IMG IMAGE KERNEL-OUT
 # The disk side of the test kernel's fat tests (kernel/test/fat_test.c, fat_full_test.c and
 # fat_task_test.c). prepare makes the image the test kernel boots with: a copy of the system disk,
-# whose /BIN programs the load tests run, with /BIG.DAT taking all but 200 of the free clusters,
+# whose /BIN/TST programs the load tests run, with /BIG.DAT taking all but 200 of the free clusters,
 # so the full-disk test is short. compare builds the same image
 # again, replays every change the fat tests make with cons32-disk, in the kernel's order, and
 # checks the image the monitor saved (KERNEL-OUT) is byte-identical (spec/disk/fat-v1.md).

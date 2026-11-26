@@ -1,37 +1,56 @@
 // The task commands: run, ps and kill.
 #include "shell.h"
 
-#define BIN "/BIN/"
 #define TASK_COUNT 64
 
 U8 *state_names[] = { "free", "ready", "running", "blocked", "sleeping" };
 U8 *priority_names[] = { "system", "interactive", "background" };
 
-// A path with no '/' names a program in /BIN. Returns false when the full path does not fit.
-static Bool ProgramPath(U8 *name, U8 *path, U32 size)
+// Where a bare name is looked up, in order.
+U8 *program_dirs[] = { "/BIN/", "/DEMO/" };
+
+#define PROGRAM_DIR_COUNT (sizeof(program_dirs) / sizeof(program_dirs[0]))
+
+// Joins a directory and a name into path. Returns false when the result does not fit.
+static Bool JoinPath(U8 *dir, U8 *name, U8 *path, U32 size)
 {
+    U32 dir_length = strlen(dir);
     U32 length = strlen(name);
 
-    if (strchr(name, '/') != NULL) {
-        if (length >= size) {
-            return false;
-        }
-        memcpy(path, name, length + 1);
-        return true;
-    }
-    if (strlen(BIN) + length >= size) {
+    if (dir_length + length >= size) {
         return false;
     }
-    memcpy(path, BIN, strlen(BIN));
-    memcpy(path + strlen(BIN), name, length + 1);
+    memcpy(path, dir, dir_length);
+    memcpy(path + dir_length, name, length + 1);
     return true;
+}
+
+// A path with a '/' is used as it is. A bare name runs from the first of /BIN and /DEMO that
+// holds it. Returns KERR_INVALID when the full path does not fit, KERR_NOT_FOUND when no
+// directory holds a bare name, and 0 with path set otherwise.
+static I32 ProgramPath(U8 *name, U8 *path, U32 size)
+{
+    U32 i;
+
+    if (strchr(name, '/') != NULL) {
+        return JoinPath("", name, path, size) ? 0 : KERR_INVALID;
+    }
+    for (i = 0; i < PROGRAM_DIR_COUNT; i++) {
+        if (!JoinPath(program_dirs[i], name, path, size)) {
+            return KERR_INVALID;
+        }
+        if (FileSize(path) >= 0) {
+            return 0;
+        }
+    }
+    return KERR_NOT_FOUND;
 }
 
 // Runs a program. With & it runs in the background and the shell goes on. Otherwise it gets the
 // console input while the shell waits for it, and the shell takes the input back afterwards.
 static U0 CmdRun(I32 argc, U8 **argv)
 {
-    U8 path[LINE_MAX + sizeof(BIN)];
+    U8 path[LINE_MAX + 8];
     Bool background = argc == 3;
     I32 id;
     I32 code;
@@ -40,8 +59,13 @@ static U0 CmdRun(I32 argc, U8 **argv)
         BadArgument(argv[0], argv[2], "&");
         return;
     }
-    if (!ProgramPath(argv[1], path, sizeof(path))) {
-        Fail("run", argv[1], KERR_INVALID);
+    id = ProgramPath(argv[1], path, sizeof(path));
+    if (id == KERR_NOT_FOUND) {
+        "error: cannot run '%s': not found in /BIN or /DEMO\n", argv[1];
+        return;
+    }
+    if (id < 0) {
+        Fail("run", argv[1], id);
         return;
     }
     id = TaskRun(path, background ? TASK_BACKGROUND : TASK_INTERACTIVE);

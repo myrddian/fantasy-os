@@ -70,6 +70,12 @@ int32_t DirList(const char *path, uint8_t *buf, uint32_t max);
 int32_t DirChange(const char *path);
 const char *DirCurrent(void);
 
+/* Playback programs share one cooperative device claim. It is released on task exit. */
+int32_t SoundAcquire(void);
+
+/* Like FileRead, beginning at a byte offset. The result is still the whole file's size. */
+int32_t FileReadAt(const char *path, uint8_t *buf, uint32_t max, uint32_t offset);
+
 /* Programs (spec/abi/elf-v1.md): runs the program object at path as a new task. */
 int32_t TaskRun(const char *path, int32_t priority);
 

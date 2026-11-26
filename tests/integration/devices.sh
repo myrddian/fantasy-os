@@ -28,7 +28,7 @@ test "$(hex_bytes "$scratch/audio.wav" 24 4)" = 007d0000
 # The voice starts well before the first 500-clock sample. Its phase advances by 4000 per sample,
 # so the first three samples are +1024 (0x0400) and the fourth, at phase 16000, is -1024.
 test "$(hex_bytes "$scratch/audio.wav" 44 8)" = 00040004000400fc
-test "$(wc -c < "$scratch/disk.img" | tr -d '[:space:]')" = 131072
+test "$(wc -c < "$scratch/disk.img" | tr -d '[:space:]')" = 8388608
 test "$(hex_bytes "$scratch/disk.img" 510 1)" = a5
 test "$(hex_bytes "$scratch/disk.img" 1024 4)" = 44332211
 test "$(hex_bytes "$scratch/source.img" 510 1)" = a5
@@ -41,9 +41,14 @@ half=$((total / 2))
 "$monitor" --restore "$scratch/pending.c32s" --save "$scratch/resumed.c32s" >/dev/null
 cmp "$scratch/full.c32s" "$scratch/resumed.c32s"
 
-# A corrupt FIFO count is rejected before replacing the machine.
+# A corrupt FIFO count is rejected before replacing the machine. A snapshot is the 8-byte header,
+# 44,416 CPU bytes, 16 MiB RAM (16,777,216), 128 KiB ROM (131,072), then the device payload. The
+# count sat 439,836 bytes into the payload when the disk was 128 KiB (after the disk and 28 more
+# bytes); the 8 MiB (8,388,608) disk shifts it by 8,388,608 - 131,072 = 8,257,536 bytes.
+payload=$((8 + 44416 + 16777216 + 131072))
+fifo_count=$((payload + 439836 + 8388608 - 131072))
 cp "$scratch/pending.c32s" "$scratch/corrupt.c32s"
-printf '\377' | dd of="$scratch/corrupt.c32s" bs=1 seek=4809636 conv=notrunc 2>/dev/null
+printf '\377' | dd of="$scratch/corrupt.c32s" bs=1 seek="$fifo_count" conv=notrunc 2>/dev/null
 if "$monitor" --restore "$scratch/corrupt.c32s" > "$scratch/corrupt.log" 2>&1; then
     echo "Corrupt device state was accepted" >&2
     exit 1

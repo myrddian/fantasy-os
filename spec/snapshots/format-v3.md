@@ -14,6 +14,8 @@ The monitor saves a complete machine at an edge boundary, after a CPU tick and a
 
 Total size is 4,818,152 bytes.
 
+Interim: sizes follow [memory-v2](../bus/memory-v2.md) and [mmio-v2](../devices/mmio-v2.md) until [format v4](format-v4.md). While the header stays v3, the RAM region is 16,777,216 bytes, the ROM starts at 16,821,640, the device payload starts at 16,952,712 and grows to 8,705,888 bytes for the 8 MiB disk medium, and the total is 25,658,600 bytes. The table above lists the original 4 MiB RAM and 128 KiB disk sizes.
+
 ## CPU block
 
 Word indices are zero-based. Every field is stored as an unsigned value. Fields marked 32 bits must be below 2^32. Enumerations carry the values in the [ABI header](../../hardware/include/cons32.h).

@@ -32,8 +32,13 @@ export_devices :: proc(system: ^machine.Machine, options: Options) -> bool {
 		return false
 	}
 	if options.disk_out != "" {
-		image: [machine.DISK_BYTES]byte
-		return machine.copy_disk(system, image[:]) && write_device_file(options.disk_out, image[:])
+		image, err := make([]byte, machine.DISK_BYTES)
+		if err != nil {
+			fmt.eprintln("Could not allocate a disk export buffer")
+			return false
+		}
+		defer delete(image)
+		return machine.copy_disk(system, image) && write_device_file(options.disk_out, image)
 	}
 	return true
 }

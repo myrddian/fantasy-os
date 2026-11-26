@@ -112,10 +112,18 @@ static void test_disk(uint8_t *state)
     assert(write_word(state, DISK + 520, 1) == CONS32_BUS_READY);
     tick(state, 32);
     assert(read_word(state, DISK) == (CONS32_BUS_READY | 0x12345678));
-    assert(write_word(state, DISK + 512, 256) == CONS32_BUS_READY);
+}
+
+static void test_disk_last_sector(uint8_t *state)
+{
+    cons32_devices_reset(state);
+    assert(write_word(state, DISK + 512, 16383) == CONS32_BUS_READY);
+    assert(write_word(state, DISK + 520, 1) == CONS32_BUS_READY);
+    tick(state, 32);
+    assert(read_word(state, DISK + 516) == (CONS32_BUS_READY | 2));
+    assert(write_word(state, DISK + 512, 16384) == CONS32_BUS_READY);
     assert(write_word(state, DISK + 520, 1) == CONS32_BUS_READY);
     assert(read_word(state, DISK + 516) == (CONS32_BUS_READY | 3));
-    assert(read_word(state, DISK) == (CONS32_BUS_READY | 0x12345678));
 }
 
 static void test_audio(uint8_t *state)
@@ -144,6 +152,7 @@ int main(void)
     test_input_and_mail(state);
     test_timers(state);
     test_disk(state);
+    test_disk_last_sector(state);
     cons32_devices_reset(state);
     test_audio(state);
     assert(cons32_devices_valid(state));

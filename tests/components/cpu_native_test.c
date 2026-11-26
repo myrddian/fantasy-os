@@ -273,42 +273,42 @@ static void poisoned_prefetch_faults_only_when_consumed(void)
     halt_handler(&program);
 
     /*
-     * JMP stalls on 10 and retires on 11, cancelling the prefetch of 8. NOP at 0x3FFFF8 arrives
-     * on 13 and dispatches on 14. HALT at 0x3FFFFC arrives on 15. The prefetch of 0x400000
-     * errors on 16, when HALT dispatches. 0x400004 errors on 17, when HALT retires.
+     * JMP stalls on 10 and retires on 11, cancelling the prefetch of 8. NOP at 0xFFFFF8 arrives
+     * on 13 and dispatches on 14. HALT at 0xFFFFFC arrives on 15. The prefetch of 0x01000000
+     * errors on 16, when HALT dispatches. 0x01000004 errors on 17, when HALT retires.
      */
     Bench bench;
     bench_init(&bench, &program);
-    const uint32_t code[] = {OP_JMP, 0x3FFFF8};
+    const uint32_t code[] = {OP_JMP, 0xFFFFF8};
     poke_words(&bench, 0, code, 2);
-    poke(&bench, 0x3FFFF8, OP_DUP);
-    poke(&bench, 0x3FFFFC, OP_HALT);
+    poke(&bench, 0xFFFFF8, OP_DUP);
+    poke(&bench, 0xFFFFFC, OP_HALT);
     run_edges(&bench, 100);
     assert(bench_observe(&bench, CONS32_PHASE) == CONS32_HALTED);
     assert(bench_observe(&bench, CONS32_FAULT) == CONS32_NO_FAULT);
     assert(bench_observe(&bench, CONS32_CLOCKS) == 17);
     assert(bench_observe(&bench, CONS32_PREFETCHED) == 2);
-    assert(bench_observe(&bench, CONS32_NPC) == 0x400000);
+    assert(bench_observe(&bench, CONS32_NPC) == 0x01000000);
     assert(bench_observe(&bench, CONS32_NATIVE_COUNT) == 3);
     bench_free(&bench);
 
-    /* JMP 0x400000: the poisoned word errors on 12 and is usable, so consumed, on 13. */
+    /* JMP 0x01000000: the poisoned word errors on 12 and is usable, so consumed, on 13. */
     bench_init(&bench, &program);
-    const uint32_t far[] = {OP_JMP, 0x400000};
+    const uint32_t far[] = {OP_JMP, 0x01000000};
     poke_words(&bench, 0, far, 2);
     expect_fault(&bench, CONS32_MEMORY_ERROR, jmp, 13);
-    assert(bench_observe(&bench, CONS32_NPC) == 0x400000);
+    assert(bench_observe(&bench, CONS32_NPC) == 0x01000000);
     assert(bench_observe(&bench, CONS32_IR) == OP_JMP);
     assert(bench_observe(&bench, CONS32_NATIVE_COUNT) == 1);
     bench_free(&bench);
 
-    /* LIT at 0x3FFFFC dispatches on 14. Its NEXT_WORD consumes the poisoned word on 15. */
+    /* LIT at 0xFFFFFC dispatches on 14. Its NEXT_WORD consumes the poisoned word on 15. */
     bench_init(&bench, &program);
-    const uint32_t edge[] = {OP_JMP, 0x3FFFFC};
+    const uint32_t edge[] = {OP_JMP, 0xFFFFFC};
     poke_words(&bench, 0, edge, 2);
-    poke(&bench, 0x3FFFFC, OP_LIT);
+    poke(&bench, 0xFFFFFC, OP_LIT);
     expect_fault(&bench, CONS32_MEMORY_ERROR, lit, 15);
-    assert(bench_observe(&bench, CONS32_NPC) == 0x400000);
+    assert(bench_observe(&bench, CONS32_NPC) == 0x01000000);
     assert(bench_observe(&bench, CONS32_DSP) == 0x3F0000);
     assert(bench_observe(&bench, CONS32_BUFFERED) == 0);
     assert(bench_observe(&bench, CONS32_NATIVE_COUNT) == 2);

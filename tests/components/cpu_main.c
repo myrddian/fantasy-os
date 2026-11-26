@@ -5,6 +5,7 @@ int main(void)
     test_alu_v1();
     test_decode_v1();
     test_memory_endpoint();
+    test_ram_top_and_unmapped();
     test_sequencer();
     test_bus();
     test_stack();

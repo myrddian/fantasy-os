@@ -14,6 +14,8 @@ Machine :: struct {
 	rom:       []byte,
 	devices:   []byte,
 	allocator: runtime.Allocator,
+	// Debugger state (debug.odin). Not part of the machine: reset and snapshots leave it alone.
+	breakpoints: Breakpoints,
 }
 
 Bus_Request :: struct {
@@ -41,7 +43,7 @@ Native_State :: struct {
 	dispatches:                  u64,
 	ds_limit, ds_base:           u32,
 	rs_limit, rs_base:           u32,
-	fault_address:               u32,
+	fault_address, ir_address:   u32,
 	fault_vector:                bool,
 }
 
@@ -94,7 +96,7 @@ init :: proc(machine: ^Machine, allocator := context.allocator) -> bool {
 		mem.free(state, allocator)
 		return false
 	}
-	machine^ = {state, ram, rom, devices, allocator}
+	machine^ = {cpu_state = state, ram = ram, rom = rom, devices = devices, allocator = allocator}
 	if !reset(machine) {
 		destroy(machine)
 		return false
@@ -166,6 +168,7 @@ inspect :: proc(machine: ^Machine) -> State {
 			rs_limit = observe(state, .RS_Limit),
 			rs_base = observe(state, .RS_Base),
 			fault_address = observe(state, .Fault_Address),
+			ir_address = observe(state, .IR_Address),
 			fault_vector = cpu.cons32_cpu_observe(state, .Fault_Vector) != 0,
 		},
 	}
@@ -227,36 +230,11 @@ bus_request :: proc(machine: ^Machine) -> Bus_Request {
 run :: proc(machine: ^Machine, limit: u32, stop_on_retire: bool, trace_bus: Bus_Trace = nil) -> Run_Result {
 	result: Run_Result
 	for result.clocks < limit {
-		// The level computed after the previous edge's device tick reaches the CPU before this
-		// edge, ahead of this edge's bus access, which only affects the level of the next edge.
-		cpu.cons32_cpu_set_irq(machine.cpu_state, cpu.cons32_devices_irq(&machine.devices[0]))
-		request := bus_request(machine)
-		response: u64
-		if request.command != .Idle && request.address >= cpu.MMIO_BASE && request.address < cpu.MMIO_END {
-			response = cpu.cons32_devices_bus(
-				&machine.devices[0], request.command, request.address, request.data, request.lanes,
-			)
-		} else if request.command != .Idle {
-			response = cpu.cons32_memory_cycle(
-				&machine.ram[0], &machine.rom[0], request.command, request.address, request.data,
-				request.lanes, request.waited,
-			)
-		}
-		event := cpu.cons32_cpu_tick_bus(machine.cpu_state, response)
+		event := clock_edge(machine, trace_bus)
 		if event == .Idle {
 			break
 		}
-		cpu.cons32_devices_tick(&machine.devices[0])
 		result.clocks += 1
-		if request.command != .Idle && trace_bus != nil {
-			trace_bus({
-				clock = cpu.cons32_cpu_observe(machine.cpu_state, .Clocks),
-				request = request,
-				ready = (response & cpu.BUS_READY) != 0,
-				failed = (response & cpu.BUS_ERROR) != 0,
-				data = u32(response),
-			})
-		}
 		if event == .Retired {
 			result.retired += 1
 			if stop_on_retire {
@@ -269,4 +247,40 @@ run :: proc(machine: ^Machine, limit: u32, stop_on_retire: bool, trace_bus: Bus_
 	}
 	result.state = inspect(machine)
 	return result
+}
+
+// One clock edge: the interrupt level, the bus access, the CPU tick and the device tick. An Idle
+// event means the CPU did not advance, and the devices did not tick either.
+@(private)
+clock_edge :: proc(machine: ^Machine, trace_bus: Bus_Trace) -> cpu.Event {
+	// The level computed after the previous edge's device tick reaches the CPU before this
+	// edge, ahead of this edge's bus access, which only affects the level of the next edge.
+	cpu.cons32_cpu_set_irq(machine.cpu_state, cpu.cons32_devices_irq(&machine.devices[0]))
+	request := bus_request(machine)
+	response: u64
+	if request.command != .Idle && request.address >= cpu.MMIO_BASE && request.address < cpu.MMIO_END {
+		response = cpu.cons32_devices_bus(
+			&machine.devices[0], request.command, request.address, request.data, request.lanes,
+		)
+	} else if request.command != .Idle {
+		response = cpu.cons32_memory_cycle(
+			&machine.ram[0], &machine.rom[0], request.command, request.address, request.data,
+			request.lanes, request.waited,
+		)
+	}
+	event := cpu.cons32_cpu_tick_bus(machine.cpu_state, response)
+	if event == .Idle {
+		return event
+	}
+	cpu.cons32_devices_tick(&machine.devices[0])
+	if request.command != .Idle && trace_bus != nil {
+		trace_bus({
+			clock = cpu.cons32_cpu_observe(machine.cpu_state, .Clocks),
+			request = request,
+			ready = (response & cpu.BUS_READY) != 0,
+			failed = (response & cpu.BUS_ERROR) != 0,
+			data = u32(response),
+		})
+	}
+	return event
 }

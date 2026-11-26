@@ -1,0 +1,195 @@
+package mcp
+
+import "core:encoding/json"
+import "core:fmt"
+import "cons32:simulator/machine"
+
+// Machine-level debugging tools (ADR 0011 "Debugging through MCP"). Memory access is RAM only,
+// 00000000-00FFFFFF: a read of the device range has side effects, such as popping a FIFO.
+
+DEBUG_TOOL_COUNT :: 7
+RAM_LAST :: 0x00ffffff
+
+// Package-level so the schema slice outlives debug_tools.
+@(rodata)
+STACK_KINDS := [?]string{"data", "frames"}
+
+debug_tools :: proc() -> [DEBUG_TOOL_COUNT]Tool {
+	width := Property{type = "integer", minimum = 1, maximum = 4}
+	address := Property{type = "integer", minimum = 0, maximum = RAM_LAST}
+	any_address := Property{type = "integer", minimum = 0, maximum = 0xffffffff}
+
+	read := object_schema("address", "count")
+	read.properties["address"] = address
+	read.properties["count"] = {type = "integer", minimum = 1, maximum = machine.MAX_ACCESS_COUNT}
+	read.properties["width"] = width
+
+	write := object_schema("address", "values")
+	write.properties["address"] = address
+	write.properties["values"] = {
+		type = "array",
+		items = Item{"integer", 0, 0xffffffff},
+		min_items = 1,
+		max_items = machine.MAX_ACCESS_COUNT,
+	}
+	write.properties["width"] = width
+
+	point := object_schema("address")
+	point.properties["address"] = any_address
+
+	run := object_schema("clocks")
+	run.properties["clocks"] = {type = "integer", minimum = 1, maximum = machine.MAX_RUN_CLOCKS}
+
+	stack := object_schema("kind")
+	stack.properties["kind"] = {type = "string", enum_values = STACK_KINDS[:]}
+	stack.properties["max"] = {type = "integer", minimum = 1, maximum = machine.MAX_STACK_ENTRIES}
+
+	no_args := object_schema()
+	return {
+		{"memory_read", "Read 1 to 256 bytes (width 1) or words (width 4, default) of RAM, 0 to 00FFFFFF.", read},
+		{"memory_write", "Write 1 to 256 bytes or words to RAM. It validates the whole range first.", write},
+		{"step_native", "Run until one more native opcode is consumed, a halt or a fault (1,000,000 clocks).", no_args},
+		{"breakpoint_set", "Set one of 16 breakpoints at a word-aligned opcode address. Reply lists all.", point},
+		{"breakpoint_clear", "Clear the breakpoint at an address. Reply lists those left.", point},
+		{"run_until", "Run to a breakpoint, halt, fault or the clock budget (1 to 50,000,000). Reply says which.", run},
+		{"stack_read", "Read the data stack (top first, up to 256) or call frames (up to 64). max defaults to 64.", stack},
+	}
+}
+
+object_schema :: proc(required: ..string) -> Schema {
+	schema := Schema{type = "object", properties = make(map[string]Property)}
+	if len(required) > 0 {
+		// The variadic slice dies with this call, so the schema keeps its own copy.
+		schema.required = make([]string, len(required))
+		copy(schema.required, required)
+	}
+	return schema
+}
+
+call_debug_tool :: proc(system: ^machine.Machine, id: json.Value, name: string, arguments: json.Object) -> bool {
+	switch name {
+	case "memory_read":
+		return memory_read(system, id, arguments)
+	case "memory_write":
+		return memory_write(system, id, arguments)
+	case "breakpoint_set", "breakpoint_clear":
+		return breakpoint(system, id, name == "breakpoint_set", arguments)
+	case "run_until":
+		return run_until(system, id, arguments)
+	case "stack_read":
+		return stack_read(system, id, arguments)
+	case "step_native":
+		if len(arguments) != 0 {
+			return tool_error(id, "This tool accepts no arguments")
+		}
+		return run_result(id, machine.step_native(system))
+	}
+	return rpc_error(id, -32602, "Unknown tool")
+}
+
+// The optional width argument: 1 or 4, default 4. Reports whether it was valid.
+width_argument :: proc(arguments: json.Object) -> (width: int, extra: int, valid: bool) {
+	value, present := arguments["width"]
+	if !present {
+		return 4, 0, true
+	}
+	number, ok := unsigned_argument(value, 1, 4)
+	return int(number), 1, ok && (number == 1 || number == 4)
+}
+
+debug_error_message :: proc(error: machine.Debug_Error) -> string {
+	switch error {
+	case .Bad_Width:
+		return "width must be 1 or 4"
+	case .Bad_Count:
+		return fmt.tprintf("count must be 1 to %d", machine.MAX_ACCESS_COUNT)
+	case .Misaligned:
+		return "A word access needs a 4-byte aligned address"
+	case .Out_Of_Range:
+		return "The access leaves RAM, which is 00000000 to 00FFFFFF"
+	case .None:
+	}
+	return ""
+}
+
+memory_read :: proc(system: ^machine.Machine, id: json.Value, arguments: json.Object) -> bool {
+	address, address_valid := unsigned_argument(arguments["address"], 0, RAM_LAST)
+	count, count_valid := unsigned_argument(arguments["count"], 1, machine.MAX_ACCESS_COUNT)
+	width, extra, width_valid := width_argument(arguments)
+	if len(arguments) != 2 + extra || !address_valid || !count_valid || !width_valid {
+		return tool_error(id, "address is 0 to 00FFFFFF, count 1 to 256 and width 1 or 4")
+	}
+	values, error := machine.read_memory(system, address, int(count), width)
+	if error != .None {
+		return tool_error(id, debug_error_message(error))
+	}
+	return tool_result(id, struct { address: u32, width: int, values: []u32 }{address, width, values})
+}
+
+memory_write :: proc(system: ^machine.Machine, id: json.Value, arguments: json.Object) -> bool {
+	address, address_valid := unsigned_argument(arguments["address"], 0, RAM_LAST)
+	list, is_list := arguments["values"].(json.Array)
+	width, extra, width_valid := width_argument(arguments)
+	if len(arguments) != 2 + extra || !address_valid || !is_list || !width_valid {
+		return tool_error(id, "address is 0 to 00FFFFFF, values an array and width 1 or 4")
+	}
+	limit := u32(0xff) if width == 1 else 0xffffffff
+	values := make([]u32, len(list))
+	for entry, index in list {
+		value, valid := unsigned_argument(entry, 0, limit)
+		if !valid {
+			return tool_error(id, fmt.tprintf("Every value must be an integer from 0 to %d", limit))
+		}
+		values[index] = value
+	}
+	if error := machine.write_memory(system, address, values, width); error != .None {
+		return tool_error(id, debug_error_message(error))
+	}
+	return tool_result(id, struct { written: int }{len(values)})
+}
+
+breakpoint :: proc(system: ^machine.Machine, id: json.Value, set: bool, arguments: json.Object) -> bool {
+	address, valid := unsigned_argument(arguments["address"], 0, 0xffffffff)
+	if len(arguments) != 1 || !valid {
+		return tool_error(id, "address must be a 32-bit unsigned integer")
+	}
+	if set && !machine.set_breakpoint(system, address) {
+		return tool_error(id, fmt.tprintf("The address must be word aligned and at most %d breakpoints may be set",
+			machine.MAX_BREAKPOINTS))
+	}
+	if !set && !machine.clear_breakpoint(system, address) {
+		return tool_error(id, "No breakpoint is set at that address")
+	}
+	points := system.breakpoints
+	return tool_result(id, struct { breakpoints: []u32 }{points.addresses[:points.count]})
+}
+
+run_until :: proc(system: ^machine.Machine, id: json.Value, arguments: json.Object) -> bool {
+	clocks, valid := unsigned_argument(arguments["clocks"], 1, machine.MAX_RUN_CLOCKS)
+	if len(arguments) != 1 || !valid {
+		return tool_error(id, fmt.tprintf("clocks must be an integer from 1 to %d", machine.MAX_RUN_CLOCKS))
+	}
+	run, reason := machine.run_until(system, clocks)
+	return tool_result(id, struct {
+		stop: machine.Stop_Reason,
+		clocks, retired: u32,
+		state: machine.State,
+	}{reason, run.clocks, run.retired, run.state}, run.state.fault != .None)
+}
+
+stack_read :: proc(system: ^machine.Machine, id: json.Value, arguments: json.Object) -> bool {
+	kind, is_string := arguments["kind"].(json.String)
+	limit, limit_valid := unsigned_argument(arguments["max"], 1, machine.MAX_STACK_ENTRIES)
+	_, has_limit := arguments["max"]
+	if !has_limit {
+		limit, limit_valid = machine.MAX_FRAMES, true
+	}
+	if len(arguments) != 1 + int(has_limit) || !is_string || (kind != "data" && kind != "frames") || !limit_valid {
+		return tool_error(id, "kind must be data or frames and max 1 to 256")
+	}
+	if kind == "data" {
+		values := machine.read_data_stack(system, int(limit))
+		return tool_result(id, struct { values: []u32 }{values})
+	}
+	return tool_result(id, struct { frames: []machine.Call_Frame }{machine.frame_chain(system, int(limit))})
+}

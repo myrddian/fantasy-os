@@ -98,6 +98,24 @@ The loader does what `compiler/runtime/start.c` does before `__cc_main`: it clea
 
 `cons32cc file [-o out]` compiles the file as a program and writes an object, adding no runtime source files. `-c` is accepted and changes nothing. `cons32cc --compile-all -c file... [-o out]` does the same for several files as one program, which is how the runtime is built. The runtime functions a program calls (`memset`, `malloc`, `Print`, `abort` and the others) are therefore undefined symbols for the loader to resolve. The default output is the input's stem plus `.o` in the working directory, or `a.o` with `--compile-all -c`. With `--compile-all`, `-c` with `-S` or `-E` is an error (per file, `-c` is ignored, and `-S` and `-E` write their usual output). `--isa=3` is refused for objects: an ISA v3 program, such as the kernel, cannot yet be an object. A per-file `-o` that ends in `.c32n` gets a warning, since the output is an object. The undefined-reference check still applies to symbols with internal linkage, and an object must still fit the code region below `00C00000`.
 
+## Merged objects
+
+`ld` (`tools/ld/`) merges ELF v1 objects into one program object with the header, the nine sections and the file layout above ([ADR 0015](../../docs/adr/0015-system-utilities.md#the-compiler-and-the-build-tools)). It is written in the compiler's C subset behind `compiler/sys.h`, so the same source builds on the host, as `build/cons32-ld`, and on CONS-32.
+
+```text
+ld [--export NAME]... -o OUT OBJ...
+```
+
+The inputs are program and library objects, which ld checks as `elflink` does: the header values, the nine sections by name and type, and that every table, name and relocated word lies inside the file. Exactly one input must be a program object.
+
+- **Layout.** The program object comes first, so its `__cc_entry` stays at offset 0 of `.text`, and the other objects follow in argument order. The `.text` of each object starts at the next multiple of 4 in the merged `.text`, and the same holds for `.data` and `.bss`.
+- **Globals.** Every defined global is resolved across the objects. A global defined in two objects is an error that names the symbol and both objects. An undefined symbol that some object defines is resolved to that definition. One that no object defines stays undefined: it is a kernel import, resolved when the program loads.
+- **Relocations.** Each relocation moves with its word. One whose symbol has a definition in the inputs becomes section-relative: it names the section symbol of the definition's section (1, 2 or 3), and the definition's offset in the merged section is added to the addend in place. A relocation against an import names the import, with its addend unchanged. The output therefore stays relocatable, and ld can link it again.
+- **Symbols.** The output `.symtab` holds the null symbol and the three section symbols, then each object's named symbols in layout order and in the object's own order, each with its offset in the merged section. Every one is local except `__cc_entry`, which stays global as the program's entry, and the names given with `--export`. Then come those globals, then each import once, in order of first reference, as `STB_GLOBAL` with `SHN_UNDEF`. Local symbols keep their object's scope: two objects may each have a local of the same name, and each stays separate. Absolute symbols keep their value.
+- **Exports.** A linked program therefore exports nothing by default, so that tools whose sources share names do not collide in the kernel's system symbol table and no name meets the 23-byte export limit ([programs](kernel-v1.md#programs)). `--export NAME` keeps the global NAME global. NAME must be a global that an object defines. `__cc_entry` and `main` belong to the program and cannot be exported, so `--export` of either is an error. The loader never exports `__cc_entry` in any case.
+- **Determinism.** The output depends only on the bytes of the inputs, their order and the `--export` names. No path, time or address goes into it.
+- **Failure.** With no program object or more than one, ld fails with a message that lists the objects concerned. Any error, including an unreadable, truncated or malformed input, a duplicate global, a usage error or a bad `--export` name, writes no output and exits with status 1.
+
 ## elflink
 
 `elflink` (`tests/compiler/elflink/`) is a host test linker that proves objects relocate correctly before a CONS-32 loader exists. It is test tooling, not a product.

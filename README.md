@@ -175,6 +175,19 @@ build/cons32-monitor --native build/print.c32n --max-clocks 50000000 --text buil
 
 The monitor reports `Halted` with `TOS=00000007`, and the first four lines of `build/print.txt` are `Hello, HolyC32!`, `6 * 7 = 42`, `abc-x 255` and `done`. The [compiler tests](tests/compiler/run.sh) compile and run every program under `tests/compiler/programs` this way and check diagnostics, `--check` and `-E` output.
 
+### The linker
+
+`ld` merges ELF objects into one program object ([merged objects](spec/abi/elf-v1.md#merged-objects)). `make` builds it as `build/cons32-ld`. Like the compiler, it is written in the compiler's subset behind `compiler/sys.h`, and `make ld-selfcheck` builds it with `cons32cc` and runs the image to its first host request. Every symbol of the output is local except `__cc_entry` and the names given with `--export`, and names that no object defines stay undefined as kernel imports.
+
+```sh
+build/cons32cc -I compiler/runtime/include tests/ld/fixtures/main.c -o build/main.o
+build/cons32cc -I compiler/runtime/include tests/ld/fixtures/count.c -o build/count.o
+build/cons32cc -I compiler/runtime/include tests/ld/fixtures/table.c -o build/table.o
+build/cons32-ld -o build/linked.o build/main.o build/count.o build/table.o
+```
+
+`make test-ld` links multi-file programs this way and runs them through `elflink` against their `--compile-all` builds, and checks the symbol table, deterministic output and the failures.
+
 ## The kernel
 
 The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface](spec/abi/kernel-v1.md)) is C compiled by `cons32cc` into a C32N v3 image. It boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table, writes the info block at `003FFF00` that debuggers read, mounts the disk and runs tasks under preemptive priority scheduling. It then boots the session program that `/SYS/BOOT.CFG` names, falling back to `/BIN/SHELL` when the file names none, and supervises it: a session that ends within a second is run again only after a one-second sleep, and after 5 such quick ends supervision stops. A session other than the shell that cannot start for lack of a slot or space is tried 5 times, and then the shell runs instead. The shell is run again whenever it ends. The system disk keeps system programs in `/BIN`, test programs in `/BIN/TST` and demo programs in `/DEMO`; the shell runs a bare program name from `/BIN`, else `/DEMO`.
@@ -299,7 +312,7 @@ build/cons32-disk old-v1.img upgrade
 | Peripherals | [MMIO map and protocol](spec/devices/mmio-v4.md), the [FAT-simple disk format](spec/disk/fat-v2.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
 | Graphics | C17 reference model, SDL display and headless export implemented. [Plan G1](docs/superpowers/plans/2026-11-26-graphics-device.md), [host measurements](docs/superpowers/specs/2026-11-26-graphics-design.md#open-measurements) and [ADR 0013](docs/adr/0013-graphics-device.md) (Proposed) |
 | Sound | Device and host support ([S1](docs/superpowers/plans/2026-11-26-sound-hardware.md)) and kernel MOD player, synth demo and generated MOD ([S2](docs/superpowers/plans/2026-11-26-sound-software.md)) implemented. `make test-sound` and `make test-sound-software` verify them |
-| Compiler | `cons32cc` for C and [HolyC32](spec/lang/holyc32-v1.md), the [C builtins](spec/lang/c-builtins-v1.md) for the kernel, the [C calling convention](spec/abi/c-calling-v1.md), [ELF relocatable objects](spec/abi/elf-v1.md) checked by the `elflink` test linker, the freestanding runtime and the self-check |
+| Compiler | `cons32cc` for C and [HolyC32](spec/lang/holyc32-v1.md), the [C builtins](spec/lang/c-builtins-v1.md) for the kernel, the [C calling convention](spec/abi/c-calling-v1.md), [ELF relocatable objects](spec/abi/elf-v1.md) checked by the `elflink` test linker, the `ld` object linker, the freestanding runtime and the self-check |
 | Kernel | [Interface v1](spec/abi/kernel-v1.md): boot, the system heap, the page pool, the symbol table and shims, the info block, tasks, the file system, the loader, console input and the HolyC32 shell, and the kernel-aware MCP tools `crash_report`, `task_list` and `symbol_lookup` |
 | Later machine work | Self-hosted compiler and HolyC32 REPL, Lisp, MCP resources and remote/multi-client control |
 | Hardware work | [FPGA migration and verification plan](docs/fpga-and-verification.md). RTL and physical testing remain future milestones. |

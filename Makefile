@@ -30,11 +30,12 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
 
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
-        test-console test-compiler test-sound test-graphics compiler-selfcheck test-kernel \
+        test-console test-compiler test-sound test-graphics compiler-selfcheck test-kernel test-ld ld-selfcheck \
         test-sound-software test-desktop bench-video clean test-debugview test-debugui \
         demo-graphics export-graphics force-graphics-export demo-copper-steps demo-synth
 
-all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc
+all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc \
+     build/cons32-ld
 
 build:
 	mkdir -p $@
@@ -258,6 +259,28 @@ build/cons32cc-self.c32n: build/cons32cc $(COMPILER_SELF_SOURCES) $(COMPILER_HEA
 compiler-selfcheck: build/cons32cc-self.c32n build/cons32-monitor
 	sh tests/compiler/selfcheck.sh build/cons32cc-self.c32n build/cons32-monitor
 
+# ld, the object linker (spec/abi/elf-v1.md#merged-objects), is written in the compiler's subset
+# behind compiler/sys.h and shares the compiler's buffer and ELF container writer.
+LD_SOURCES = $(wildcard tools/ld/*.c) compiler/buffer.c compiler/elf_file.c
+LD_HEADERS = $(wildcard tools/ld/*.h) compiler/buffer.h compiler/elf_file.h compiler/sys.h
+
+build/cons32-ld: $(LD_SOURCES) $(LD_HEADERS) compiler/sys_host.c | build
+	$(CC) $(CFLAGS) $(C99_FLAGS) -Icompiler $(LD_SOURCES) compiler/sys_host.c -o $@
+
+# ld-symbols prints an object's symbol table for tests/ld; it is test tooling.
+build/ld-symbols: tests/ld/symbols.c | build
+	$(CC) $(CFLAGS) $(C17_FLAGS) $< -o $@
+
+test-ld: build/cons32-ld build/cons32cc build/elflink build/cons32-monitor build/ld-symbols
+	sh tests/ld/run.sh build/cons32-ld build/cons32cc build/elflink build/cons32-monitor build/ld-symbols
+
+build/cons32-ld-self.c32n: build/cons32cc $(LD_SOURCES) $(LD_HEADERS) compiler/sys_stub.c $(COMPILER_RUNTIME)
+	build/cons32cc --compile-all -std=c -I compiler/runtime/include -I compiler $(LD_SOURCES) \
+	    compiler/sys_stub.c -o $@
+
+ld-selfcheck: build/cons32-ld-self.c32n build/cons32-monitor
+	sh tests/compiler/selfcheck.sh build/cons32-ld-self.c32n build/cons32-monitor ld tools/ld
+
 # The kernel (spec/abi/kernel-v1.md). The test kernel replaces main.c with the unit tests.
 KERNEL_CC = build/cons32cc --compile-all --isa=3 -nostart -I kernel/include
 KERNEL_SOURCES = $(wildcard kernel/*.c)
@@ -378,8 +401,8 @@ check:
 	sh scripts/check-structure.sh
 
 test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
-      test-compiler test-sound test-graphics compiler-selfcheck test-kernel test-sound-software test-debugview \
-      test-debugui
+      test-compiler test-sound test-graphics compiler-selfcheck test-ld ld-selfcheck test-kernel \
+      test-sound-software test-debugview test-debugui
 
 clean:
 	rm -rf build

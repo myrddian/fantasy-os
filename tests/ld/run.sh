@@ -1,0 +1,100 @@
+#!/bin/sh
+# ld tests. Usage: sh tests/ld/run.sh LD CC ELFLINK MONITOR SYMBOLS
+#
+# LD is build/cons32-ld, CC build/cons32cc, ELFLINK the host test linker, MONITOR the monitor and
+# SYMBOLS build/ld-symbols, which prints an object's symbol table (tests/ld/symbols.c).
+#
+# programs.sh links multi-object programs, each file compiled on its own, into one object with
+# LD, links that object with the runtime through ELFLINK and runs the image. It must give what
+# the --compile-all build of the same files gives. checks.sh covers the symbol table of the
+# output, deterministic output and every failure, which must exit 1 and write nothing.
+set -u
+
+ld=$1
+cc=$2
+elflink=$3
+monitor=$4
+symbols=$5
+absolute() {
+    case $1 in
+    /*) printf '%s\n' "$1" ;;
+    *) printf '%s\n' "$PWD/$1" ;;
+    esac
+}
+ld=$(absolute "$ld")
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../.." && pwd)
+include="$root/compiler/runtime/include"
+fixtures="$here/fixtures"
+elf_readelf=$(command -v readelf || command -v greadelf || true)
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+trap 'exit 1' HUP INT TERM
+
+passed=0
+failed=0
+
+fail() {
+    echo "FAIL ld $1: $2" >&2
+    failed=$((failed + 1))
+}
+
+pass() {
+    passed=$((passed + 1))
+}
+
+# Prints the values of FILE's `// NAME:` lines.
+directives() {
+    sed -n "s|^// $1: ||p" "$2" | tr -d '\r'
+}
+
+# Compiles one file on its own: compile SOURCE OBJECT.
+compile() {
+    "$cc" -I "$include" "$1" -o "$2" 2> "$scratch/err"
+}
+
+# Runs IMAGE on the monitor into $scratch/PREFIX.{out,err,txt}.
+run_image() {
+    "$monitor" --native "$1" --max-clocks 50000000 --text "$scratch/$2.txt" \
+        > "$scratch/$2.out" 2> "$scratch/$2.err" || true
+}
+
+# Prints the halt TOS of a run, or the first error line when it did not halt.
+result() {
+    if grep -q '^Halted at ' "$scratch/$1.out"; then
+        sed -n 's/.* TOS=\([0-9A-F]*\).*/\1/p' "$scratch/$1.out"
+    else
+        printf 'no halt: %s\n' "$(head -n 1 "$scratch/$1.err")"
+    fi
+}
+
+# Succeeds when OBJECT defines __cc_entry. The name can only be in .strtab.
+has_entry() {
+    LC_ALL=C grep -aq '__cc_entry' "$1"
+}
+
+if ! "$cc" --compile-all -c -I "$include" "$root/compiler/runtime/string.c" \
+    "$root/compiler/runtime/malloc.c" "$root/compiler/runtime/print.c" \
+    "$root/compiler/runtime/console.c" -o "$scratch/rt.o" 2> "$scratch/err"; then
+    echo "FAIL ld: the runtime object did not build: $(head -n 1 "$scratch/err")" >&2
+    exit 1
+fi
+for name in main count table pair dup; do
+    if ! compile "$fixtures/$name.c" "$scratch/$name.o"; then
+        echo "FAIL ld: fixture $name.c did not compile: $(head -n 1 "$scratch/err")" >&2
+        exit 1
+    fi
+done
+
+# shellcheck source=tests/ld/programs.sh
+. "$here/programs.sh"
+# shellcheck source=tests/ld/checks.sh
+. "$here/checks.sh"
+
+run_program_tests
+run_symbol_tests
+run_determinism_tests
+run_failure_tests
+
+echo "ld tests: $passed passed, $failed failed"
+[ "$failed" -eq 0 ]

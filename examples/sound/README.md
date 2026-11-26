@@ -1,0 +1,52 @@
+# CONS-32 sound programs
+
+Start the desktop with the kernel and the supplied system disk.
+
+```sh
+make build/cons32-desktop build/kernel.c32n build/system.img
+build/cons32-desktop --disk build/system.img build/kernel.c32n
+```
+
+- At the CONS-32 prompt, enter `run modplay`. Press Enter at the path prompt for
+  `/MUSIC/TEST.MOD`, or type an absolute path or a path relative to the shell's current directory.
+- Enter `run synth` for a 30-second synth piece with a filtered saw bass, a pulse lead, noise
+  percussion, hard sync and a ring-modulated bell. The executable on the 8.3 disk is `/BIN/SYNTH`.
+- Ctrl-C stops either foreground program. To use the generated MOD or the synth in the background,
+  enter `run modplay &` or `run synth &` and stop it with `kill <id>`. Both programs share one
+  device claim, released by the kernel on exit, kill or trap.
+
+To add a module, use an 8.3 name on a disk you can modify.
+
+```sh
+cp build/system.img build/music.img
+build/cons32-disk build/music.img put ./my-song.mod /MUSIC/MYSONG.MOD
+build/cons32-desktop --disk build/music.img build/kernel.c32n
+```
+
+Enter `run modplay`, then `/MUSIC/MYSONG.MOD`. The player accepts the 31-instrument MOD format
+with `M.K.`, `M!K!` and `4CHN` for four channels, or `8CHN` for eight. It clamps loops at the end
+of a sample and plays loops shorter than eight points as one-shots. Samples are read into the
+2 MiB sample RAM in chunks. Instruments that do not fit are silent and the player prints
+`modplay: sample RAM full; some instruments are silent`. Malformed headers and truncated files
+print `modplay: invalid or truncated MOD` before accessing the sound device. The order list wraps
+to the start and F00 ends playback.
+
+The player uses the kernel's 10 ms `TaskSleep` tick. It carries fractional intervals across
+tracker ticks and sleeps to cumulative deadlines, so tempo changes do not accumulate rounding
+drift. Scheduling can delay a deadline. The default is six ticks per row at 125 BPM, or 20 ms
+per tracker tick. A sample number without a note stages a swap at the active sample's next end.
+
+| MOD effect | Playback |
+| --- | --- |
+| 0, 1, 2, 3, 4 | Arpeggio, portamento up/down/to note, vibrato |
+| 5, 6 | Tone portamento or vibrato with volume slide |
+| 9, A, B, C, D, F | Sample offset, volume slide, order jump, volume, pattern break, speed/tempo |
+| E1, E2, E6, E9 | Fine portamento up/down, pattern loop, retrigger |
+| EA, EB, EC, ED, EE | Fine volume up/down, note cut, note delay, pattern delay |
+
+Effects 7 and 8 and extended commands E0, E3, E4, E5, E7, E8 and EF are ignored. Arpeggios stay
+within the period table. Sample offsets past the playable sample range are silent.
+
+`make test-sound-software` checks the generated MOD and drives both programs through the kernel
+with MCP. `make test-compiler` exercises the tracker core. `make test-desktop` also runs both
+programs through the SDL presentation and audio loop with dummy drivers.

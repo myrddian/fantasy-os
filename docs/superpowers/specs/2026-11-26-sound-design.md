@@ -149,7 +149,7 @@ ABI v7, snapshot v5 and native ISA v3 belong to Phase 5c, which changes the CPU;
 
 - `compiler/runtime/include/cons32.h` gains the sound register addresses and bit names, usable from C and HolyC32.
 - `examples/sound/` (builder may pick the exact place):
-  - **MOD player** in HolyC32: reads a MOD from the disk image via the block controller (layout under "Getting a MOD onto the disk"), parses the 31-instrument ProTracker format (4 or 8 channels by the `M.K.`/`8CHN` tag), uploads samples to sample RAM, sets channel pan to the classic L-R-R-L layout, and runs the tracker tick from a timer interrupt at 50 Hz. Effects: the common ProTracker set (arpeggio, portamento up/down/to note, vibrato, volume slide, sample offset, position jump, pattern break, set volume, set speed/tempo, the most used `E` sub-effects). The exact supported list is in the player's README; unsupported effects are ignored.
+  - **MOD player** in HolyC32: reads a MOD from the disk image via the block controller (layout under "Getting a MOD onto the disk"), parses the 31-instrument ProTracker format (4 or 8 channels by the `M.K.`/`8CHN` tag), uploads samples to sample RAM, sets channel pan to the classic L-R-R-L layout, and runs tracker ticks from deadlines on the kernel’s 10 ms scheduler (50 Hz at the default tempo). Effects: the common ProTracker set (arpeggio, portamento up/down/to note, vibrato, volume slide, sample offset, position jump, pattern break, set volume, set speed/tempo, the most used `E` sub-effects). The exact supported list is in the player's README; unsupported effects are ignored.
   - **Synth demo** in HolyC32: a short tune on the 8 voices showing waveforms, envelopes, sync/ring and a filter sweep.
 - **Test MOD:** an original 4-channel MOD generated at build time by a small host tool from synthesized samples (sine, square, noise drum) and a short pattern. Being generated in-repo, it needs no outside provenance.
 
@@ -157,7 +157,7 @@ ABI v7, snapshot v5 and native ISA v3 belong to Phase 5c, which changes the CPU;
 
 **Decided by the user: through the kernel.** The MOD player is a program for the Phase 5c kernel. It opens the `.mod` as a file on the FAT-simple disk ([ADR 0011](../../adr/0011-phase5c-kernel.md), `spec/disk/fat-v1.md`) through the kernel's core file interface, and `cons32-disk` packs the generated test MOD (and any `.mod` the user owns) into a disk image. A raw sector layout was considered and rejected: it would be throwaway once the file system exists.
 
-Consequence for ordering: the work splits in two plans. **Plan S1** (hardware, ABI, snapshot, hosts, MCP, register header, a kernel-free synth and sample test program) has no dependency on 5c and can start now, rebasing over 5c as described. **Plan S2** (MOD player, MOD generator, synth demo as kernel programs, and the sound IRQ used through the kernel's interrupt handling) starts after 5c merges to main.
+Consequence for ordering: the work splits in two plans. **Plan S1** (hardware, ABI, snapshot, hosts, MCP, register header, a kernel-free synth and sample test program) has no dependency on 5c and can start now, rebasing over 5c as described. **Plan S2** (MOD player, MOD generator, synth demo as kernel programs, and cooperative sound device ownership through the kernel) starts after 5c merges to main.
 
 ### Tests
 

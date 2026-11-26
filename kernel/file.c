@@ -106,12 +106,13 @@ static int32_t append_file(const Target *target, const uint8_t *buf, uint32_t si
     return dir_store(&target->slot, &entry);
 }
 
-/* Copies the first max bytes of the file into buf and returns its size. */
-int32_t FileRead(const char *path, uint8_t *buf, uint32_t max)
+/* Copies up to max bytes from offset into buf and returns the whole file's size. */
+int32_t FileReadAt(const char *path, uint8_t *buf, uint32_t max, uint32_t offset)
 {
     KPath resolved;
     Target target;
     uint32_t length;
+    uint32_t available;
     int32_t result = fs_check_buffer(buf, max);
 
     if (result == 0) {
@@ -124,13 +125,16 @@ int32_t FileRead(const char *path, uint8_t *buf, uint32_t max)
     if (result == 0) {
         result = fat_file_chain(&target.entry, &length);
     }
-    if (result == 0 && max > target.entry.size) {
-        max = target.entry.size;
-    }
     if (result == 0) {
-        result = chain_read(target.entry.cluster, buf, max);
+        available = offset < target.entry.size ? target.entry.size - offset : 0;
+        result = chain_read(target.entry.cluster, buf, max < available ? max : available, offset);
     }
     return fs_end(result == 0 ? (int32_t)target.entry.size : result);
+}
+
+int32_t FileRead(const char *path, uint8_t *buf, uint32_t max)
+{
+    return FileReadAt(path, buf, max, 0);
 }
 
 int32_t FileWrite(const char *path, uint8_t *buf, uint32_t size)

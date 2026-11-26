@@ -1,6 +1,6 @@
 # 0012 · Sound system: sample channels and SID-style voices
 
-**Status:** Accepted. The reference hardware and host support are implemented in [Plan S1](../superpowers/plans/2026-11-26-sound-hardware.md). Guest software is [Plan S2](../superpowers/plans/2026-11-26-sound-software.md). This decision amends [0008](0008-personal-computer-devices.md) and follows the [sound design](../superpowers/specs/2026-11-26-sound-design.md).
+**Status:** Accepted. Implemented in [Plan S1](../superpowers/plans/2026-11-26-sound-hardware.md) and [Plan S2](../superpowers/plans/2026-11-26-sound-software.md). This decision amends [0008](0008-personal-computer-devices.md) and follows the [sound design](../superpowers/specs/2026-11-26-sound-design.md).
 
 ## Context
 
@@ -48,7 +48,7 @@ Phase 5c owns ABI v7, snapshot v5 and native ISA v3 ([0011](0011-phase5c-kernel.
 - The monitor's `--wav` records a whole run.
 - MCP gains `sound_inspect` and `sound_measure`, so agents can check sound without receiving audio data.
 
-**Software.** The MOD player and the synth demo are HolyC32 programs for the Phase 5c kernel. The player loads `.mod` files from its FAT-simple file system. They are a second plan that starts after 5c merges. Until then, kernel-free test programs prove the hardware.
+**Software.** The MOD player and the synth demo are HolyC32 programs for the Phase 5c kernel. The player loads `.mod` files from its FAT-simple file system and drives tracker ticks using cumulative deadlines on the kernel’s 10 ms scheduler. The kernel clears playback, synth gates and filter routing to the output when the task holding the sound claim ends. Both programs and an original generated MOD ship on the system disk.
 
 ## Consequences
 

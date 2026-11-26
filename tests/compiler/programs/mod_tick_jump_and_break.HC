@@ -1,0 +1,36 @@
+// expect: 0x600D
+// with: ../../../examples/sound/mod_parse.HC
+// with: ../../../examples/sound/mod_period.HC
+// with: ../../../examples/sound/mod_effects.HC
+// with: ../../../examples/sound/mod_tick.HC
+#include "mod_fixture.h"
+
+static U8 Data[1084 + 3 * 1024];
+static class ModSong Song;
+
+I32 main()
+{
+    U8 *start = Data + 1084;
+    U8 *target = start + 2048 + 23 * 16;
+
+    ModFixture(Data, "M.K.", 3);
+    Data[953] = 1;
+    Data[954] = 2;
+    ModFixtureCell(start, 0, 0, 0xD, 0x23);
+    ModFixtureCell(start + 4, 0, 0, 0xB, 2);
+    ModFixtureCell(start + 8, 0, 0, 0xF, 1);
+    ModFixtureCell(target, 0, 0, 0xB, 1);
+    ModFixtureCell(target + 4, 0, 0, 0xD, 0x71);
+    ModFixtureCell(target + 8, 0, 0, 0xF, 100);
+    if (!ModParse(&Song, Data, sizeof(Data))) {
+        return 1;
+    }
+    ModStart(&Song);
+    if (ModTick(&Song) != 320000 || Song.order != 2 || Song.row != 23) {
+        return 2;
+    }
+    if (ModTick(&Song) != 400000 || Song.order != 1 || Song.row != 0) {
+        return 3;
+    }
+    return 0x600D;
+}

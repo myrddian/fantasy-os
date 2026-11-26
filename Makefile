@@ -30,7 +30,8 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
 
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
-        test-console test-compiler test-sound test-graphics compiler-selfcheck test-kernel test-desktop bench-video clean \
+        test-console test-compiler test-sound test-graphics compiler-selfcheck test-kernel \
+        test-sound-software test-desktop bench-video clean \
         demo-graphics export-graphics force-graphics-export
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc
@@ -257,22 +258,42 @@ KERNEL_TEST_SOURCES = $(filter-out kernel/main.c,$(KERNEL_SOURCES)) $(wildcard k
 build/kernel.c32n: $(KERNEL_SOURCES) $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
 	$(KERNEL_CC) -o $@ $(KERNEL_SOURCES)
 
+build/kernel-sound-desktop.c32n: $(filter-out kernel/main.c,$(KERNEL_SOURCES)) $(KERNEL_HEADERS) \
+                                tests/integration/sound/desktop.HC build/cons32cc $(COMPILER_RUNTIME)
+	$(KERNEL_CC) -o $@ $(filter-out kernel/main.c,$(KERNEL_SOURCES)) tests/integration/sound/desktop.HC
+
 build/kernel-test.c32n: $(KERNEL_TEST_SOURCES) $(KERNEL_HEADERS) $(wildcard kernel/test/*.h) build/cons32cc \
                         $(COMPILER_RUNTIME)
 	$(KERNEL_CC) -o $@ $(KERNEL_TEST_SOURCES)
 
 # The system disk: /BIN holds the shell, one program object built from system/shell/shell.HC,
 # which includes the other system/shell files, and each test program as a program object named by
-# its stem, and /README.TXT says what the disk is.
+# its stem. /BIN also holds the sound programs, /MUSIC holds the bundled MOD, and /README.TXT
+# describes the disk.
 KERNEL_PROGRAMS = $(wildcard tests/kernel/programs/*.c tests/kernel/programs/*.HC)
 SHELL_SOURCES = $(wildcard system/shell/*.HC)
+MOD_SOURCES = $(wildcard examples/sound/mod_*.HC) examples/sound/mod.h
+
+build/cons32-modgen: tools/modgen/main.odin | build
+	$(ODIN) build tools/modgen $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@
+
+build/test.mod: build/cons32-modgen
+	$< > $@.tmp
+	mv $@.tmp $@
+
+build/modplay.o: examples/sound/modplay.HC $(MOD_SOURCES) $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	build/cons32cc -c -I kernel/include -o $@ $<
+
+build/synthdemo.o: examples/sound/synthdemo.HC $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	build/cons32cc -c -I kernel/include -o $@ $<
 
 build/system.img: $(KERNEL_PROGRAMS) $(SHELL_SOURCES) system/shell/shell.h kernel/include/kernel.h \
-                  system/README.TXT build/cons32cc build/cons32-disk
+                  system/README.TXT build/cons32cc build/cons32-disk build/modplay.o build/synthdemo.o build/test.mod
 	rm -f $@.tmp
 	mkdir -p build/programs
 	build/cons32-disk $@.tmp format
 	build/cons32-disk $@.tmp mkdir /BIN
+	build/cons32-disk $@.tmp mkdir /MUSIC
 	for f in $(KERNEL_PROGRAMS); do \
 		stem=$$(basename "$$f" | sed 's/\.[^.]*$$//' | tr a-z A-Z); \
 		build/cons32cc -c -I kernel/include -o "build/programs/$$stem.o" "$$f" && \
@@ -281,6 +302,9 @@ build/system.img: $(KERNEL_PROGRAMS) $(SHELL_SOURCES) system/shell/shell.h kerne
 	build/cons32cc -c -I kernel/include -o build/programs/SHELL.o system/shell/shell.HC
 	build/cons32-disk $@.tmp put build/programs/SHELL.o /BIN/SHELL
 	build/cons32-disk $@.tmp put system/README.TXT /README.TXT
+	build/cons32-disk $@.tmp put build/modplay.o /BIN/MODPLAY
+	build/cons32-disk $@.tmp put build/synthdemo.o /BIN/SYNTH
+	build/cons32-disk $@.tmp put build/test.mod /MUSIC/TEST.MOD
 	mv $@.tmp $@
 
 test-kernel: build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n build/kernel-test.c32n \
@@ -288,20 +312,26 @@ test-kernel: build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c
 	sh tests/integration/kernel.sh build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n \
 		build/kernel-test.c32n kernel/exports.c build/cons32-disk build/system.img
 
+test-sound-software: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/modgen.sh build/cons32-modgen build/test.mod
+	sh tests/integration/sound_kernel.sh build/cons32-mcp build/kernel.c32n build/system.img build/cons32-disk
+
 test-desktop: build/cons32-desktop build/cons32-disk build/devices-demo.c32n build/disk-read.c32n \
-              build/graphics-export.ppm
+              build/graphics-export.ppm build/kernel-sound-desktop.c32n build/system.img
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once build/devices-demo.c32n
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy sh tests/integration/desktop.sh \
 		build/cons32-desktop build/cons32-disk build/disk-read.c32n build/devices-demo.c32n
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once \
 	    --vblanks $(GRAPHICS_VBLANKS) --frame build/desktop-graphics.ppm build/graphics-demo.c32n
 	cmp build/desktop-graphics.ppm build/graphics-export.ppm
+	sh tests/integration/sound/desktop.sh build/cons32-desktop build/cons32-disk \
+	    build/kernel-sound-desktop.c32n build/system.img
 
 check:
 	sh scripts/check-structure.sh
 
 test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
-      test-compiler test-sound test-graphics compiler-selfcheck test-kernel
+      test-compiler test-sound test-graphics compiler-selfcheck test-kernel test-sound-software
 
 clean:
 	rm -rf build

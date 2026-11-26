@@ -13,7 +13,8 @@ import "cons32:simulator/debugview"
 // BEEF are numbers. Any other token is a kernel symbol name, and @name always looks a symbol up, so
 // @ADD finds a function called ADD. The results echo the resolved address with its symbol.
 
-HELP_TEXT :: "run pause step [n] over go|break|clear|mem|dis ADDR; ADDR is hex (ADD is a number) or a symbol, @name forces a symbol"
+HELP_TEXT :: "run pause step [n] over; go break clear mem dis ADDR; " +
+	"ADDR is hex (ADD is a number) or a symbol, @name forces a symbol"
 
 MAX_STEP_COUNT :: 100_000 // one command never blocks the frame for longer than this many steps
 

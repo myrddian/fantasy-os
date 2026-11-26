@@ -1,6 +1,5 @@
 #include <kernel.h>
 #include <stdlib.h>
-#include <string.h>
 
 #define MOD_API static
 #include "mod_parse.HC"
@@ -9,7 +8,6 @@
 #include "mod_tick.HC"
 
 #define DEFAULT_MOD "/MUSIC/TEST.MOD"
-#define PATH_BYTES 256
 #define SAMPLE_CHUNK 32768
 #define EDGES_PER_KERNEL_TICK 160000u
 #define CTRL_C 3
@@ -17,41 +15,7 @@
 static class ModSong Song;
 static U8 Patterns[MOD_PATTERN_BYTES];
 
-static Bool ModPath(char *path)
-{
-    KTaskInfo task;
-    U32 length = 0;
-    I32 ch;
-
-    TaskInfo(TaskId(), &task);
-    if (task.priority == TASK_BACKGROUND) {
-        memcpy(path, DEFAULT_MOD, sizeof(DEFAULT_MOD));
-        return true;
-    }
-    "MOD path [%s]: ", DEFAULT_MOD;
-    while ((ch = GetChar()) != '\n' && ch != '\r') {
-        if (ch == CTRL_C) {
-            "\n";
-            return false;
-        }
-        if ((ch == '\b' || ch == 127) && length != 0) {
-            length--;
-            cons32_putc('\b');
-        } else if (ch >= 32 && ch <= 126 && length < PATH_BYTES - 1) {
-            path[length++] = ch;
-            cons32_putc(ch);
-        }
-    }
-    "\n";
-    if (length == 0) {
-        memcpy(path, DEFAULT_MOD, sizeof(DEFAULT_MOD));
-    } else {
-        path[length] = 0;
-    }
-    return true;
-}
-
-static I32 ModLoadPatterns(char *path)
+static I32 ModLoadPatterns(const char *path)
 {
     U8 header[MOD_HEADER_BYTES];
     I32 size = FileRead(path, header, sizeof(header));
@@ -81,7 +45,7 @@ static Bool ModInterrupted()
     return false;
 }
 
-static I32 ModLoadSamples(char *path, I32 size)
+static I32 ModLoadSamples(const char *path, I32 size)
 {
     U8 *buffer = malloc(SAMPLE_CHUNK);
     Bool omitted = false;
@@ -146,16 +110,11 @@ static U0 ModPlaySong()
     ModStop(&Song);
 }
 
-I32 main()
+static I32 ModPlayFile(const char *path)
 {
-    char path[PATH_BYTES];
-    I32 size;
+    I32 size = ModLoadPatterns(path);
     I32 result;
 
-    if (!ModPath(path)) {
-        return 0;
-    }
-    size = ModLoadPatterns(path);
     if (size == KERR_CORRUPT) {
         "modplay: invalid or truncated MOD\n";
         return 1;

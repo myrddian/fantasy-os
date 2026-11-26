@@ -2,5 +2,5 @@
 
 void KernelMain(void)
 {
-    sound_demo_boot("/BIN/MODPLAY");
+    sound_demo_boot("/BIN/COPPER");
 }

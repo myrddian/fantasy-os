@@ -1,6 +1,6 @@
 // expect: 0x301B
-// with: ../../../examples/sound/mod_period.HC
-#include "../../../examples/sound/mod.h"
+// with: ../../../system/sound/mod_period.HC
+#include "../../../system/sound/mod.h"
 
 I32 main()
 {

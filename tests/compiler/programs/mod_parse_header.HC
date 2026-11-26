@@ -1,5 +1,5 @@
 // expect: 0x08024008
-// with: ../../../examples/sound/mod_parse.HC
+// with: ../../../system/sound/mod_parse.HC
 #include "mod_fixture.h"
 
 static U8 Data[1084 + 3 * 2048 + 64];

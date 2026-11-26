@@ -71,10 +71,10 @@ make build/cons32-desktop build/kernel.c32n build/system.img
 build/cons32-desktop --disk build/system.img build/kernel.c32n
 ```
 
-At the guest prompt, enter `run modplay` and press Enter to play the bundled `/MUSIC/TEST.MOD`,
-or type the path to another four- or eight-channel MOD on the disk. Enter `run synth` to play the
-30-second synth demo. Ctrl-C stops foreground playback. See the [sound programs guide](examples/sound/README.md)
-for disk import, background playback and supported tracker effects.
+At the guest prompt, enter `run copper` for Copper Steps or `run synth` for the synth demo.
+Enter `run modplay` to choose a four- or eight-channel MOD on the disk. Ctrl-C stops foreground
+playback. See the [sound programs guide](examples/sound/README.md) for disk import, background
+playback and supported tracker effects.
 
 ## Mixed-mode graphics
 

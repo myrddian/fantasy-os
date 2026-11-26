@@ -155,6 +155,14 @@ command_line "kill $id"
 inspect
 check "$STOPPED" "killing MOD player left a channel on"
 
+command_line 'run copper'
+await_samples 'all(.channels[0:4][]; .control == 1)' 300
+task_id COPPER
+type_text "$(printf '\003')"
+clocks 1000000
+inspect
+check "$STOPPED" "Copper Steps Ctrl-C left sound on"
+
 prompt_mod
 type_text "$(printf '/MUSIC/LARGE.MOD\r')"
 await_samples '.channels[7].control == 1' 80 1000000

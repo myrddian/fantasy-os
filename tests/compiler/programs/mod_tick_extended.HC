@@ -1,8 +1,8 @@
 // expect: 0x600D
-// with: ../../../examples/sound/mod_parse.HC
-// with: ../../../examples/sound/mod_period.HC
-// with: ../../../examples/sound/mod_effects.HC
-// with: ../../../examples/sound/mod_tick.HC
+// with: ../../../system/sound/mod_parse.HC
+// with: ../../../system/sound/mod_period.HC
+// with: ../../../system/sound/mod_effects.HC
+// with: ../../../system/sound/mod_tick.HC
 #include "mod_fixture.h"
 
 static U8 Data[1084 + 1024 + 64];

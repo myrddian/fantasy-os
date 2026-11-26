@@ -4,7 +4,7 @@
 // Run both programs from the shipped disk while the desktop drains PCM into SDL.
 U0 KernelMain()
 {
-    I32 player = TaskRun("/BIN/MODPLAY", TASK_BACKGROUND);
+    I32 player = TaskRun("/BIN/COPPER", TASK_BACKGROUND);
     I32 synth;
 
     if (player < 0) {

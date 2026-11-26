@@ -283,7 +283,8 @@ build/kernel-test.c32n: $(KERNEL_TEST_SOURCES) $(KERNEL_HEADERS) $(wildcard kern
 # describes the disk.
 KERNEL_PROGRAMS = $(wildcard tests/kernel/programs/*.c tests/kernel/programs/*.HC)
 SHELL_SOURCES = $(wildcard system/shell/*.HC)
-MOD_SOURCES = $(wildcard examples/sound/mod_*.HC) examples/sound/mod.h
+MOD_SOURCES = $(wildcard system/sound/mod_*.HC) system/sound/mod.h
+SOUND_PROGRAMS = build/modplay.o build/copper.o build/synthdemo.o
 
 build/cons32-modgen: tools/modgen/main.odin | build
 	$(ODIN) build tools/modgen $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@
@@ -292,14 +293,15 @@ build/test.mod: build/cons32-modgen
 	$< > $@.tmp
 	mv $@.tmp $@
 
-build/modplay.o: examples/sound/modplay.HC $(MOD_SOURCES) $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+build/modplay.o build/copper.o: build/%.o: system/sound/%.HC $(MOD_SOURCES) $(KERNEL_HEADERS) \
+                               build/cons32cc $(COMPILER_RUNTIME)
 	build/cons32cc -c -I kernel/include -o $@ $<
 
-build/synthdemo.o: examples/sound/synthdemo.HC $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+build/synthdemo.o: system/sound/synthdemo.HC $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
 	build/cons32cc -c -I kernel/include -o $@ $<
 
 build/system.img: $(KERNEL_PROGRAMS) $(SHELL_SOURCES) system/shell/shell.h kernel/include/kernel.h \
-                  system/README.TXT build/cons32cc build/cons32-disk build/modplay.o build/synthdemo.o build/test.mod
+                  system/README.TXT build/cons32cc build/cons32-disk $(SOUND_PROGRAMS) build/test.mod
 	rm -f $@.tmp
 	mkdir -p build/programs
 	build/cons32-disk $@.tmp format
@@ -314,6 +316,7 @@ build/system.img: $(KERNEL_PROGRAMS) $(SHELL_SOURCES) system/shell/shell.h kerne
 	build/cons32-disk $@.tmp put build/programs/SHELL.o /BIN/SHELL
 	build/cons32-disk $@.tmp put system/README.TXT /README.TXT
 	build/cons32-disk $@.tmp put build/modplay.o /BIN/MODPLAY
+	build/cons32-disk $@.tmp put build/copper.o /BIN/COPPER
 	build/cons32-disk $@.tmp put build/synthdemo.o /BIN/SYNTH
 	build/cons32-disk $@.tmp put build/test.mod /MUSIC/TEST.MOD
 	mv $@.tmp $@

@@ -148,8 +148,9 @@ ABI v7, snapshot v5 and native ISA v3 belong to Phase 5c, which changes the CPU;
 ### Guest software
 
 - `compiler/runtime/include/cons32.h` gains the sound register addresses and bit names, usable from C and HolyC32.
-- `examples/sound/` (builder may pick the exact place):
+- Guest programs in `system/sound/`:
   - **MOD player** in HolyC32: reads a MOD from the disk image via the block controller (layout under "Getting a MOD onto the disk"), parses the 31-instrument ProTracker format (4 or 8 channels by the `M.K.`/`8CHN` tag), uploads samples to sample RAM, sets channel pan to the classic L-R-R-L layout, and runs tracker ticks from deadlines on the kernel’s 10 ms scheduler (50 Hz at the default tempo). Effects: the common ProTracker set (arpeggio, portamento up/down/to note, vibrato, volume slide, sample offset, position jump, pattern break, set volume, set speed/tempo, the most used `E` sub-effects). The exact supported list is in the player's README; unsupported effects are ignored.
+  - **Copper Steps** is a standalone `/BIN/COPPER` demo that plays the generated MOD using the same player.
   - **Synth demo** in HolyC32: a short tune on the 8 voices showing waveforms, envelopes, sync/ring and a filter sweep.
 - **Test MOD:** an original 4-channel MOD generated at build time by a small host tool from synthesized samples (sine, square, noise drum) and a short pattern. Being generated in-repo, it needs no outside provenance.
 

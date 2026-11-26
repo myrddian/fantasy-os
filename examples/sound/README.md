@@ -12,13 +12,14 @@ make build/cons32-desktop build/kernel.c32n build/system.img
 build/cons32-desktop --disk build/system.img build/kernel.c32n
 ```
 
-- At the CONS-32 prompt, enter `run modplay`. Press Enter at the path prompt for
-  `/MUSIC/TEST.MOD`, or type an absolute path or a path relative to the shell's current directory.
+- Enter `run copper` to start Copper Steps from `/BIN/COPPER` without a prompt.
 - Enter `run synth` for a 30-second synth piece with a filtered saw bass, a pulse lead, noise
-  percussion, hard sync and a ring-modulated bell. The executable on the 8.3 disk is `/BIN/SYNTH`.
-- Ctrl-C stops either foreground program. To use the generated MOD or the synth in the background,
-  enter `run modplay &` or `run synth &` and stop it with `kill <id>`. Both programs share one
-  device claim, released by the kernel on exit, kill or trap.
+  percussion, hard sync and a ring-modulated bell. Its executable is `/BIN/SYNTH`.
+- Enter `run modplay` to choose a MOD file. The prompt accepts an absolute path or a path
+  relative to the shell's current directory. Press Enter for the bundled `/MUSIC/TEST.MOD`.
+- Ctrl-C stops foreground playback. For background playback, enter `run copper &` or
+  `run synth &` and stop it with `kill <id>`. These programs share one sound device claim,
+  released by the kernel on exit, kill or trap.
 
 To add a module, use an 8.3 name on a disk you can modify.
 

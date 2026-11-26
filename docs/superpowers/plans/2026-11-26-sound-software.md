@@ -58,7 +58,7 @@
 ### Task 2: Player core (kernel-free)
 
 **Files:**
-- Create: `examples/sound/mod_parse.HC` (the header, instruments, order table and sample-RAM layout), `mod_period.HC` (period, finetune and RATE), `mod_effects.HC` (per-tick effect state) and `mod_tick.HC` (the row and tick state machine, writing channel registers through `CONS32_CHANNEL_*`)
+- Create: `system/sound/mod_parse.HC` (the header, instruments, order table and sample-RAM layout), `mod_period.HC` (period, finetune and RATE), `mod_effects.HC` (per-tick effect state) and `mod_tick.HC` (the row and tick state machine, writing channel registers through `CONS32_CHANNEL_*`)
 - Test: `tests/compiler/programs/mod_*.HC`. Each test builds a tiny MOD in a byte array in code and uses `with:` to pull in the player files.
 
 **Interfaces:**
@@ -83,7 +83,7 @@
 ### Task 3: Kernel MOD player program
 
 **Files:**
-- Create: `examples/sound/modplay.HC`, built as an ELF program for the kernel, and `examples/sound/README.md` (usage and the effect list)
+- Create: `system/sound/modplay.HC`, built as an ELF program for the kernel, and `examples/sound/README.md` (usage and the effect list)
 - Modify: the Makefile (build `modplay`, and put `build/test.mod` and the programs into the shipped disk image with `cons32-disk`) and `tests/integration/` (a kernel sound test, `sound_kernel.sh`)
 
 **Kernel interface binding** ([kernel-v1](../../../spec/abi/kernel-v1.md)):
@@ -102,7 +102,7 @@
 ### Task 4: Synth demo
 
 **Files:**
-- Create: `examples/sound/synthdemo.HC`, a kernel program of about 30 seconds. It plays a bass on voices 0–1 (saw, filtered low-pass with a cutoff sweep), a lead on voices 2–3 (pulse with width modulation from voice 3's ENV readback), a drum on voice 4 (noise with a fast decay), a sync lead on voices 5–6, and a ring-modulated bell on voice 7.
+- Create: `system/sound/synthdemo.HC`, a kernel program of about 30 seconds. It plays a bass on voices 0–1 (saw, filtered low-pass with a cutoff sweep), a lead on voices 2–3 (pulse with width modulation from voice 3's ENV readback), a drum on voice 4 (noise with a fast decay), a sync lead on voices 5–6, and a ring-modulated bell on voice 7.
 - Modify: the disk image contents and `sound_kernel.sh`
 
 - [ ] **Step 1:** Add the test. After launching `synthdemo`, `sound_measure` over 16,000,000 clocks is non-silent on both sides, and `sound_inspect` shows FILTER_CUTOFF changing between two samples taken 4,000,000 clocks apart and voice 5's sync bit set.

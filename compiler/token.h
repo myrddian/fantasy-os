@@ -15,6 +15,7 @@ typedef enum TokenKind {
     TK_NUMBER, /* a pp-number; after preprocess() an integer constant with value and flags */
     TK_CHAR,   /* a character constant; after preprocess() value holds its int value */
     TK_STRING, /* a string literal; after preprocess() adjacent literals are joined into one */
+               /* a wide literal (TF_WIDE) is lexed with its L but rejected when it is used */
     TK_PUNCT,  /* a punctuator, with digraphs spelled canonically ("<:" becomes "[") */
     TK_HEADER, /* <name> after #include; never in a TokenList */
     TK_OTHER,  /* any other character, such as '@' in C; preprocess() rejects survivors */
@@ -28,6 +29,7 @@ typedef enum TokenKind {
 #define TF_UNSIGNED 4u /* integer constant: u or U suffix */
 #define TF_LONG 8u     /* integer constant: l or L suffix */
 #define TF_DECIMAL 16u /* integer constant: written in decimal */
+#define TF_WIDE 32u    /* L'x' or L"x": kept for # and skipped groups, rejected when used */
 
 typedef struct HideSet HideSet;
 

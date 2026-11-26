@@ -161,6 +161,9 @@ static const char *include_name(Pp *pp, Token **line, int *angled)
         t = *line;
     }
     *angled = t->kind != TK_STRING;
+    if ((t->flags & TF_WIDE) != 0) {
+        return NULL;
+    }
     if (t->kind == TK_HEADER || t->kind == TK_STRING) {
         if (t->next->kind != TK_EOF) {
             diag_error(t->next->file, t->next->line, t->next->col, "extra tokens after #include");
@@ -215,7 +218,7 @@ void pp_apply_line(Pp *pp, const Token *directive, Token *line, Token *rest)
                    "#line expects a line number from 1 to 2147483647");
         return;
     }
-    if (line->next->kind == TK_STRING) {
+    if (line->next->kind == TK_STRING && (line->next->flags & TF_WIDE) == 0) {
         file = arena_string(pp, line->next->text + 1, (size_t)line->next->len - 2u);
     } else if (line->next->kind != TK_EOF) {
         diag_error(line->next->file, line->next->line, line->next->col,

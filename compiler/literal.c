@@ -205,12 +205,25 @@ static int decode_char(const Token *t, const char **pp)
     return -1;
 }
 
+static int reject_wide(const Token *t)
+{
+    if ((t->flags & TF_WIDE) != 0) {
+        diag_error(t->file, t->line, t->col,
+                   "wide character and string literals are not supported");
+        return 1;
+    }
+    return 0;
+}
+
 int literal_char(const Token *t, uint32_t *value)
 {
     const char *p = t->text + 1;
     const char *end = t->text + t->len - 1;
     int c;
 
+    if (reject_wide(t)) {
+        return 0;
+    }
     if (p == end) {
         diag_error(t->file, t->line, t->col, "empty character constant");
         return 0;
@@ -233,6 +246,9 @@ int literal_string(const Token *t, Buffer *bytes)
     const char *p = t->text + 1;
     const char *end = t->text + t->len - 1;
 
+    if (reject_wide(t)) {
+        return 0;
+    }
     while (p < end) {
         int c = decode_char(t, &p);
 

@@ -58,6 +58,16 @@ static void diag_at(const Token *t, const char *message)
     diag_error(t->file, t->line, t->col, "%s", message);
 }
 
+/* Reports "message, found 'x'", or "found end of line" when the line ran out. */
+static void diag_found(const Token *t, const char *message)
+{
+    if (t->kind == TK_EOF) {
+        diag_error(t->file, t->line, t->col, "%s, found end of line", message);
+    } else {
+        diag_error(t->file, t->line, t->col, "%s, found '%s'", message, t->text);
+    }
+}
+
 /* Reads "( params )" starting at the '('. Returns the token after ')', or NULL on error. */
 static Token *parse_params(Pp *pp, Macro *m, Token *t)
 {
@@ -81,13 +91,13 @@ static Token *parse_params(Pp *pp, Macro *m, Token *t)
             m->params[m->param_count++] = "__VA_ARGS__";
             t = t->next;
             if (!token_is(t, ")")) {
-                diag_at(t, "expected ')' after '...'");
+                diag_found(t, "expected ')' after '...'");
                 return NULL;
             }
             return t->next;
         }
         if (t->kind != TK_IDENT || strcmp(t->text, "__VA_ARGS__") == 0) {
-            error_at(t, "expected parameter name, found '%s'", t->text);
+            diag_found(t, "expected parameter name");
             return NULL;
         }
         for (i = 0; i < m->param_count; i++) {
@@ -102,7 +112,7 @@ static Token *parse_params(Pp *pp, Macro *m, Token *t)
             return t->next;
         }
         if (!token_is(t, ",")) {
-            error_at(t, "expected ',' or ')' in macro parameters, found '%s'", t->text);
+            diag_found(t, "expected ',' or ')' in macro parameters");
             return NULL;
         }
         t = t->next;
@@ -240,38 +250,8 @@ void macro_undef(Pp *pp, const Token *directive, Token *line)
     }
 }
 
-/* Expands __FILE__ or __LINE__ at the token at. */
-Token *macro_builtin(Pp *pp, const Macro *m, const Token *at)
-{
-    Token *t = pp_copy(pp, at);
-    Buffer text;
-
-    buf_init(&text);
-    if (m->kind == MACRO_FILE) {
-        t->kind = TK_STRING;
-        literal_quote(&text, at->file, (int)strlen(at->file));
-    } else {
-        char digits[12];
-        int n = 0;
-        unsigned value = (unsigned)at->line;
-
-        t->kind = TK_NUMBER;
-        do {
-            digits[n++] = (char)('0' + value % 10u);
-            value /= 10u;
-        } while (value != 0u);
-        while (n > 0) {
-            buf_putc(&text, digits[--n]);
-        }
-    }
-    t->text = memcpy(arena_alloc(pp->arena, text.len + 1u), text.data, text.len + 1u);
-    t->len = (int)text.len;
-    buf_free(&text);
-    t->next = at->next;
-    return t;
-}
-
-static void predefine(Pp *pp, const char *text, MacroKind kind)
+/* Adds a predefined macro from "NAME BODY" text; #define and #undef cannot touch it. */
+void macro_predefine(Pp *pp, const char *text, MacroKind kind)
 {
     Token *line = lex_text(pp->arena, "<built-in>", text, DIALECT_C);
     Macro *m = parse_definition(pp, line, line);
@@ -279,19 +259,4 @@ static void predefine(Pp *pp, const char *text, MacroKind kind)
     m->kind = kind;
     m->locked = 1;
     macro_add(pp, m);
-}
-
-/* CONS-32 is freestanding, so __STDC_HOSTED__ is 0. __DATE__ and __TIME__ are not defined:
- * output must not depend on the clock. */
-void macro_init(Pp *pp)
-{
-    predefine(pp, "__FILE__", MACRO_FILE);
-    predefine(pp, "__LINE__", MACRO_LINE);
-    predefine(pp, "__STDC__ 1", MACRO_NORMAL);
-    predefine(pp, "__STDC_VERSION__ 199901L", MACRO_NORMAL);
-    predefine(pp, "__STDC_HOSTED__ 0", MACRO_NORMAL);
-    predefine(pp, "__CONS32__ 1", MACRO_NORMAL);
-    if (pp->dialect == DIALECT_HOLYC) {
-        predefine(pp, "__HOLYC32__ 1", MACRO_NORMAL);
-    }
 }

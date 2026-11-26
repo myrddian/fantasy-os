@@ -60,10 +60,13 @@ int literal_string(const Token *t, Buffer *bytes);
 void literal_quote(Buffer *out, const char *bytes, int len);
 
 /* macro.c */
-void macro_init(Pp *pp);
 Macro *macro_find(Pp *pp, const char *name);
 void macro_define(Pp *pp, const Token *directive, Token *line);
 void macro_undef(Pp *pp, const Token *directive, Token *line);
+void macro_predefine(Pp *pp, const char *text, MacroKind kind);
+
+/* macro_builtin.c */
+void macro_init(Pp *pp);
 Token *macro_builtin(Pp *pp, const Macro *m, const Token *at);
 
 /* hideset.c */

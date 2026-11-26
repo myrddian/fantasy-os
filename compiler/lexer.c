@@ -44,7 +44,7 @@ static int is_ident_char(char c)
 static void discard(Lexer *lx)
 {
     lx->text.len = 0;
-    lx->pending |= TF_SPACE;
+    lx->pending = (lx->pending & ~TF_WIDE) | TF_SPACE;
 }
 
 static void skip_block_comment(Lexer *lx)
@@ -92,6 +92,9 @@ static void skip_blank(Lexer *lx)
     }
 }
 
+static void lex_prefixed_literal(Lexer *lx, int line, int col);
+
+/* An L right before a quote starts a wide literal instead of being an identifier. */
 static void lex_ident(Lexer *lx, int line, int col)
 {
     int quote_next;
@@ -101,8 +104,8 @@ static void lex_ident(Lexer *lx, int line, int col)
     }
     quote_next = lx_peek(lx) == '\'' || lx_peek(lx) == '"';
     if (lx->text.len == 1u && lx->text.data[0] == 'L' && quote_next) {
-        diag_error(lx->file, line, col, "wide character and string literals are not supported");
-        discard(lx);
+        lx->pending |= TF_WIDE;
+        lex_prefixed_literal(lx, line, col);
         return;
     }
     lx_emit(lx, TK_IDENT, line, col);
@@ -163,6 +166,16 @@ static void lex_literal(Lexer *lx, TokenKind kind, char close, const char *what,
     }
     diag_error(lx->file, line, col, what);
     discard(lx);
+}
+
+/* Reads the literal after an L prefix already in lx->text. */
+static void lex_prefixed_literal(Lexer *lx, int line, int col)
+{
+    if (lx_peek(lx) == '"') {
+        lex_literal(lx, TK_STRING, '"', "unterminated string literal", line, col);
+    } else {
+        lex_literal(lx, TK_CHAR, '\'', "unterminated character constant", line, col);
+    }
 }
 
 static const char *digraph_meaning(const char *spelling)

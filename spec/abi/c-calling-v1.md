@@ -107,7 +107,7 @@ The image is a C32N v2 image. Its words load at address 0 and execution enters a
 | `00E00000–00EFFFFF` | data stack |
 | `00F00000–00FFFFFF` | return and frame stack |
 
-The loader clears all RAM outside the image, so BSS starts out zero. The startup code nevertheless owns clearing it, so that a restart without a reload works (Task 5). Image, BSS and heap start must end at or below `00C00000`, otherwise the compiler reports that the program does not fit.
+The loader clears all RAM outside the image, so BSS starts out zero. The startup code nevertheless owns clearing it, so that a restart without a reload works. Image, BSS and heap start must end at or below `00C00000`, otherwise the compiler reports that the program does not fit.
 
 ### Symbols
 
@@ -117,7 +117,21 @@ The loader clears all RAM outside the image, so BSS starts out zero. The startup
 
 ### Startup
 
-Until the runtime start file lands (Task 5), the code at address 0 is the minimal startup: one `LIT 0` per parameter of `main`, so `argc` is 0 and `argv` is a null pointer, then `CALL main` and `HALT`, which leaves main's return value as TOS. A program with no `main` starts with `LIT 0` and `HALT`.
+The code at address 0 is `CALL _start`, then `HALT`, so the value `_start` returns is the halt TOS. `_start` is the C function in `compiler/runtime/start.c`, which the compiler links into every program (a program that has no `_start`, such as one built without the runtime, halts with 0). It does the following in order:
+
+1. clears BSS, from `__bss_start` to `__bss_end`
+2. gives the allocator the heap from `__heap_start` up to `00C00000`
+3. selects text mode and clears the console
+4. calls `__cc_toplevel()`, which runs every file's top-level statements in the order the files were given
+5. returns `__cc_main()`
+
+Three routines have no C source because the code generator supplies them. start.c declares them, and the code generator defines each one that is used and not defined by the program:
+
+| Routine | Effect |
+| --- | --- |
+| `void __cc_toplevel(void)` | runs the top-level statements. It is empty for C. A unit that defines it (HolyC32, Task 7) replaces it |
+| `int __cc_main(void)` | pushes `LIT 0` per parameter of `main` (argc 0, argv NULL), calls it, and returns its result. A void `main` gives 0, and a program with no `main` gives 0 |
+| `void __cc_halt(unsigned)` | `HALT`: the argument is TOS. `abort` uses it with `0xDEADBEEF` and `exit(n)` with `n`. The return stack stays as it was |
 
 ### Compiler-internal helpers
 

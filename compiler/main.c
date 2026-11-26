@@ -11,6 +11,10 @@
 
 #define MAX_INPUTS 64
 #define MAX_INCLUDES 64
+#define RUNTIME_FILES 5
+
+static const char *const runtime_files[RUNTIME_FILES] = { "start.c", "string.c", "malloc.c",
+                                                          "print.c", "console.c" };
 
 typedef struct Options {
     Dialect dialect;
@@ -100,29 +104,60 @@ static int parse_args(Options *opt, int argc, char **argv)
     return 1;
 }
 
-/* The runtime headers sit at compiler/runtime/include, found from the binary at build/cons32cc.
- * Task 5 adds CONS32_RUNTIME. */
-static void add_runtime_include(Options *opt, const char *argv0)
+/* The runtime directory: CONS32_RUNTIME, else compiler/runtime beside the binary's build
+ * directory (build/cons32cc finds ../compiler/runtime). Returns a malloc'd path or NULL. */
+static char *runtime_dir(const char *argv0)
 {
-    static const char suffix[] = "/../compiler/runtime/include";
+    static const char suffix[] = "/../compiler/runtime";
+    const char *env = sys_getenv("CONS32_RUNTIME");
     size_t dir_len = strlen(argv0);
     char *path;
 
+    if (env != NULL && env[0] != '\0') {
+        path = malloc(strlen(env) + 1u);
+        if (path != NULL) {
+            memcpy(path, env, strlen(env) + 1u);
+        }
+        return path;
+    }
     while (dir_len > 0 && argv0[dir_len - 1u] != '/') {
         dir_len--;
     }
     if (dir_len == 0) {
-        return;
+        return NULL;
     }
     dir_len--;
     path = malloc(dir_len + sizeof suffix);
-    if (path == NULL) {
-        return;
+    if (path != NULL) {
+        memcpy(path, argv0, dir_len);
+        memcpy(path + dir_len, suffix, sizeof suffix);
     }
-    memcpy(path, argv0, dir_len);
-    memcpy(path + dir_len, suffix, sizeof suffix);
-    opt->includes[opt->include_count] = path;
-    opt->include_count++;
+    return path;
+}
+
+static char *join_path(const char *dir, const char *tail)
+{
+    size_t dir_len = strlen(dir);
+    size_t tail_len = strlen(tail);
+    char *path = malloc(dir_len + tail_len + 2u);
+
+    if (path != NULL) {
+        memcpy(path, dir, dir_len);
+        path[dir_len] = '/';
+        memcpy(path + dir_len + 1u, tail, tail_len + 1u);
+    }
+    return path;
+}
+
+/* Adds the runtime's include directory to the search path. */
+static void add_runtime_include(Options *opt, const char *dir)
+{
+    char *path = join_path(dir, "include");
+
+    if (path != NULL) {
+        opt->includes[opt->include_count] = path;
+        opt->include_count++;
+    }
 }
 
 /* -E writes the preprocessed text of every input, in order, to -o or standard output. */
@@ -177,12 +212,35 @@ static int write_output(Options *opt, Program *prog)
     return ok;
 }
 
+/* Appends the runtime sources, always as C, after the user's files, so the user's top-level
+ * statements run first and the link check sees the runtime's definitions. */
+static int add_runtime_units(Options *opt, const char *runtime, TokenList **units, int *count)
+{
+    int i;
+
+    if (runtime == NULL) {
+        diag_error(NULL, 0, 0, "cannot find the runtime: set CONS32_RUNTIME");
+        return 0;
+    }
+    for (i = 0; i < RUNTIME_FILES; i++) {
+        char *path = join_path(runtime, runtime_files[i]);
+
+        if (path == NULL) {
+            abort();
+        }
+        units[*count] = preprocess(path, DIALECT_C, opt->includes);
+        (*count)++;
+    }
+    return 1;
+}
+
 /* Preprocesses, parses and checks every input as one program, then generates code unless
  * --check asked for checking only. */
-static int compile(Options *opt)
+static int compile(Options *opt, const char *runtime)
 {
-    TokenList *units[MAX_INPUTS];
+    TokenList *units[MAX_INPUTS + RUNTIME_FILES];
     Program *prog;
+    int count = opt->input_count;
     int i;
 
     if (opt->preprocess_only) {
@@ -191,10 +249,13 @@ static int compile(Options *opt)
     for (i = 0; i < opt->input_count; i++) {
         units[i] = preprocess(opt->inputs[i], opt->dialect, opt->includes);
     }
+    if (!opt->check_only && !add_runtime_units(opt, runtime, units, &count)) {
+        return 0;
+    }
     if (diag_count() != 0) {
         return 0;
     }
-    prog = parse_program(units, opt->input_count);
+    prog = parse_program(units, count);
     if (sema_check(prog) != 0) {
         return 0;
     }
@@ -207,12 +268,16 @@ static int compile(Options *opt)
 int main(int argc, char **argv)
 {
     Options opt;
+    char *runtime;
 
     memset(&opt, 0, sizeof opt);
     if (!parse_args(&opt, argc, argv)) {
         sys_diag(usage);
         return 1;
     }
-    add_runtime_include(&opt, argv[0]);
-    return compile(&opt) ? 0 : 1;
+    runtime = runtime_dir(argv[0]);
+    if (runtime != NULL) {
+        add_runtime_include(&opt, runtime);
+    }
+    return compile(&opt, runtime) ? 0 : 1;
 }

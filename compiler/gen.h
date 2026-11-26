@@ -72,6 +72,11 @@ int gen_helper(Gen *g, Helper h);
 void gen_static_objects(Gen *g);
 void gen_helpers(Gen *g);
 
+/* codegen_start.c: the code at address 0 and the routines the runtime's start file calls. */
+void gen_startup(Gen *g);
+void gen_hooks(Gen *g);
+int gen_is_hook(const char *name);
+
 /* codegen_expr.c */
 void gen_expr(Gen *g, Node *n);
 void gen_discard(Gen *g, Node *n);

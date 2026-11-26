@@ -6,6 +6,8 @@
 #   // expect: 0xVALUE   required. The halt TOS, as hex of up to 8 digits.
 #   // screen: TEXT      optional, repeatable. After the run, each TEXT must be a whole line of
 #                        the text screen, in this order, others may sit between them.
+#   // stacks: any      optional. Skip the balanced-stack check, for programs that halt inside a
+#                        call (abort, exit).
 # The run is `MONITOR --native out.c32n --max-clocks 50000000 --text screen.txt` and must halt
 # with that one word on the data stack and the return stack empty.
 # Every program is also compiled with -S, and `NATIVE asm` of that text must reproduce the image
@@ -119,7 +121,8 @@ run_program() {
         fail "$name" "did not halt"
     elif ! grep -q " TOS=$want\$" "$scratch/run.out"; then
         fail "$name" "expected TOS=$want, got: $(grep ' TOS=' "$scratch/run.out")"
-    elif ! grep -q " SP=00EFFFFC RP=01000000 " "$scratch/run.out"; then
+    elif ! directives stacks "$1" | grep -q '^any$' &&
+        ! grep -q " SP=00EFFFFC RP=01000000 " "$scratch/run.out"; then
         fail "$name" "stacks not balanced: $(grep ' TOS=' "$scratch/run.out")"
     elif ! check_screen "$1"; then
         fail "$name" "screen lines not found"

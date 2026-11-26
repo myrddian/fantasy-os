@@ -72,3 +72,8 @@ void sys_exit(int status)
 {
     exit(status);
 }
+
+const char *sys_getenv(const char *name)
+{
+    return getenv(name);
+}

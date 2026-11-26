@@ -19,6 +19,9 @@ int sys_write_file(const char *path, const void *data, size_t size);
 /* Writes text to the diagnostic stream (standard error on the host), without adding a newline. */
 void sys_diag(const char *text);
 
+/* Returns the value of an environment variable, or NULL when it is unset. */
+const char *sys_getenv(const char *name);
+
 /* Ends the program with the given status. */
 void sys_exit(int status);
 

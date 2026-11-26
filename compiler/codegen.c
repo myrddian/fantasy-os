@@ -81,40 +81,6 @@ int32_t gen_slot(Gen *g, const Obj *obj)
     return g->slots[obj->id];
 }
 
-static Obj *find_main(Program *p)
-{
-    Obj *obj;
-
-    for (obj = p->objects; obj != NULL; obj = obj->next) {
-        if (obj->is_function && obj->is_defined && obj->linkage == LINK_EXTERNAL &&
-            strcmp(obj->name, "main") == 0) {
-            return obj;
-        }
-    }
-    return NULL;
-}
-
-/* Ruling R1: the minimal startup until the runtime start file lands. */
-static void gen_startup(Gen *g)
-{
-    Obj *main_fn = find_main(g->prog);
-    int i;
-
-    if (main_fn == NULL) {
-        gen_imm(g, OP_LIT, 0);
-        gen_op(g, OP_HALT);
-        return;
-    }
-    for (i = 0; i < main_fn->type->param_count; i++) {
-        gen_imm(g, OP_LIT, 0);
-    }
-    gen_jump(g, OP_CALL, gen_obj_ref(g, main_fn));
-    if (main_fn->type->base->kind == TY_VOID) {
-        gen_imm(g, OP_LIT, 0);
-    }
-    gen_op(g, OP_HALT);
-}
-
 static void gen_function(Gen *g, Obj *fn)
 {
     Obj *local;
@@ -155,7 +121,8 @@ static void check_links(Gen *g)
     Obj *obj;
 
     for (obj = g->prog->objects; obj != NULL; obj = obj->next) {
-        if (!obj->is_used || obj->is_defined || (!obj->is_function && is_layout_name(obj->name))) {
+        if (!obj->is_used || obj->is_defined || (!obj->is_function && is_layout_name(obj->name)) ||
+            (obj->is_function && gen_is_hook(obj->name))) {
             continue;
         }
         diag_error(obj->tok->file, obj->tok->line, obj->tok->col, "undefined reference to '%s'",
@@ -211,6 +178,7 @@ static void gen_program(Gen *g)
             gen_function(g, obj);
         }
     }
+    gen_hooks(g);
     gen_helpers(g);
     gen_static_objects(g);
 }

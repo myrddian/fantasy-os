@@ -2,7 +2,8 @@
 # defines fail, directives, with_files and the variables used here, plus elflink, the host test
 # linker. The runtime is compiled once with -c. Every program in programs/ is then compiled
 # with -c, linked with the runtime object at 00100000 and run, and must give the result of its
-# C32N build: the same halt TOS, or the same trap, and the same screen text. A program that
+# C32N build: the same halt TOS, or the same trap, and the same screen text. Programs with a
+# `// cc:` line are skipped, because their options target the C32N image. A program that
 # defines no main and has no top-level statements is a library object instead, which elflink
 # must refuse to link without a program object. readelf (or greadelf), when present, must
 # accept every object.
@@ -69,6 +70,7 @@ elf_check_library() {
 
 run_elf_program() {
     name="elf $(basename "$1")"
+    [ -z "$(directives cc "$1")" ] || return 0
     rm -f "$scratch/prog.o" "$scratch/prog.c32n" "$scratch/flat.txt" "$scratch/elf.txt"
     # shellcheck disable=SC2046
     if ! "$cc" -I "$include" "$1" $(with_files "$1") -o "$scratch/flat.c32n" 2> "$scratch/err"; then

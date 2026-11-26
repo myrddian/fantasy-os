@@ -27,16 +27,16 @@ Server :: struct {
 }
 
 main :: proc() {
-	if len(os.args) > 2 || (len(os.args) == 2 && os.args[1] == "") {
-		fmt.eprintln("Usage: cons32-mcp [PROGRAM.c32u | PROGRAM.c32n]")
-		os.exit(2)
+	options, parsed := parse_options(os.args[1:])
+	if !parsed {
+		report_usage()
 	}
 	server: Server
 	if !machine.init(&server.system) {
 		fmt.eprintln("Could not initialize the CONS-32 machine")
 		os.exit(1)
 	}
-	if len(os.args) == 2 && !load_program_file(&server.system, os.args[1]) {
+	if !load_options(&server.system, options) {
 		machine.destroy(&server.system)
 		os.exit(1)
 	}

@@ -84,7 +84,7 @@ call_debug_tool :: proc(system: ^machine.Machine, id: json.Value, name: string, 
 		}
 		return run_result(id, machine.step_native(system))
 	}
-	return rpc_error(id, -32602, "Unknown tool")
+	return call_kernel_tool(system, id, name, arguments)
 }
 
 // The optional width argument: 1 or 4, default 4. Reports whether it was valid.

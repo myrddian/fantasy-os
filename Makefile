@@ -26,11 +26,11 @@ NATIVE_SOURCES = $(wildcard native/*.odin)
 HOSTFILE_SOURCES = $(wildcard simulator/hostfile/*.odin)
 MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u build/native-stack-v2.c32u \
                   build/native-stack-v3.c32u \
-                  $(wildcard simulator/bindings/*.odin simulator/machine/*.odin)
+                  $(wildcard simulator/bindings/*.odin simulator/machine/*.odin) $(HOSTFILE_SOURCES)
 
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
-        test-console test-compiler test-sound test-graphics compiler-selfcheck test-desktop bench-video clean \
+        test-console test-compiler test-sound test-graphics compiler-selfcheck test-kernel test-desktop bench-video clean \
         demo-graphics export-graphics force-graphics-export
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc
@@ -54,7 +54,7 @@ build/font8x16.h: assets/font8x16.txt build/cons32-fontgen
 build/libcons32.a: $(C_OBJECTS)
 	$(AR) rcs $@.tmp $(C_OBJECTS) && mv $@.tmp $@
 
-build/cons32-monitor: $(MACHINE_SOURCES) $(wildcard simulator/monitor/*.odin) $(HOSTFILE_SOURCES) build/libcons32.a
+build/cons32-monitor: $(MACHINE_SOURCES) $(wildcard simulator/monitor/*.odin) build/libcons32.a
 	$(ODIN) build simulator/monitor $(ODIN_FLAGS) $(ODIN_STYLE) -out:$@
 
 build/cons32-mcp: $(MACHINE_SOURCES) $(wildcard mcp/*.odin) build/libcons32.a
@@ -94,7 +94,7 @@ build/video-tests: $(VIDEO_TEST_SOURCES) tests/components/video_test.h build/lib
 
 desktop: build/cons32-desktop
 
-build/cons32-desktop: $(MACHINE_SOURCES) $(wildcard simulator/desktop/*.odin) $(HOSTFILE_SOURCES) build/libcons32.a
+build/cons32-desktop: $(MACHINE_SOURCES) $(wildcard simulator/desktop/*.odin) build/libcons32.a
 	command -v $(SDL2_CONFIG) >/dev/null
 	$(ODIN) build simulator/desktop $(ODIN_FLAGS) $(ODIN_STYLE) -vet \
 		-extra-linker-flags:"-L$$($(SDL2_CONFIG) --prefix)/lib" -out:$@
@@ -168,8 +168,12 @@ test-core: build/component-tests build/cons32-monitor build/cons32-native build/
 	$(ODIN) test simulator/machine $(ODIN_FLAGS) $(ODIN_STYLE) -out:build/machine-test
 	sh tests/integration/monitor.sh build/cons32-monitor build/cons32-native
 
-test-mcp: build/cons32-mcp build/memory-demo.c32u build/display-demo.c32n
-	sh tests/integration/mcp.sh build/cons32-mcp build/memory-demo.c32u build/display-demo.c32n
+build/disk-read.c32n: tests/integration/disk-read.s32 build/cons32-native
+	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
+
+test-mcp: build/cons32-mcp build/cons32-disk build/memory-demo.c32u build/display-demo.c32n build/disk-read.c32n
+	sh tests/integration/mcp.sh build/cons32-mcp build/memory-demo.c32u build/display-demo.c32n \
+		build/disk-read.c32n build/cons32-disk
 
 test-microcode: build/cons32-monitor build/cons32-microasm build/dispatch-demo.c32u
 	$(ODIN) test toolchain/microassembler $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/microassembler-test
@@ -244,8 +248,51 @@ build/cons32cc-self.c32n: build/cons32cc $(COMPILER_SELF_SOURCES) $(COMPILER_HEA
 compiler-selfcheck: build/cons32cc-self.c32n build/cons32-monitor
 	sh tests/compiler/selfcheck.sh build/cons32cc-self.c32n build/cons32-monitor
 
-test-desktop: build/cons32-desktop build/devices-demo.c32n build/graphics-export.ppm
+# The kernel (spec/abi/kernel-v1.md). The test kernel replaces main.c with the unit tests.
+KERNEL_CC = build/cons32cc --isa=3 -nostart -I kernel/include
+KERNEL_SOURCES = $(wildcard kernel/*.c)
+KERNEL_HEADERS = $(wildcard kernel/*.h kernel/include/*.h)
+KERNEL_TEST_SOURCES = $(filter-out kernel/main.c,$(KERNEL_SOURCES)) $(wildcard kernel/test/*.c)
+
+build/kernel.c32n: $(KERNEL_SOURCES) $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	$(KERNEL_CC) -o $@ $(KERNEL_SOURCES)
+
+build/kernel-test.c32n: $(KERNEL_TEST_SOURCES) $(KERNEL_HEADERS) $(wildcard kernel/test/*.h) build/cons32cc \
+                        $(COMPILER_RUNTIME)
+	$(KERNEL_CC) -o $@ $(KERNEL_TEST_SOURCES)
+
+# The system disk: /BIN holds the shell, one program object built from system/shell/shell.HC,
+# which includes the other system/shell files, and each test program as a program object named by
+# its stem, and /README.TXT says what the disk is.
+KERNEL_PROGRAMS = $(wildcard tests/kernel/programs/*.c tests/kernel/programs/*.HC)
+SHELL_SOURCES = $(wildcard system/shell/*.HC)
+
+build/system.img: $(KERNEL_PROGRAMS) $(SHELL_SOURCES) system/shell/shell.h kernel/include/kernel.h \
+                  system/README.TXT build/cons32cc build/cons32-disk
+	rm -f $@.tmp
+	mkdir -p build/programs
+	build/cons32-disk $@.tmp format
+	build/cons32-disk $@.tmp mkdir /BIN
+	for f in $(KERNEL_PROGRAMS); do \
+		stem=$$(basename "$$f" | sed 's/\.[^.]*$$//' | tr a-z A-Z); \
+		build/cons32cc -c -I kernel/include -o "build/programs/$$stem.o" "$$f" && \
+		build/cons32-disk $@.tmp put "build/programs/$$stem.o" "/BIN/$$stem" || exit 1; \
+	done
+	build/cons32cc -c -I kernel/include -o build/programs/SHELL.o system/shell/shell.HC
+	build/cons32-disk $@.tmp put build/programs/SHELL.o /BIN/SHELL
+	build/cons32-disk $@.tmp put system/README.TXT /README.TXT
+	mv $@.tmp $@
+
+test-kernel: build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n build/kernel-test.c32n \
+		build/cons32-disk build/system.img
+	sh tests/integration/kernel.sh build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n \
+		build/kernel-test.c32n kernel/exports.c build/cons32-disk build/system.img
+
+test-desktop: build/cons32-desktop build/cons32-disk build/devices-demo.c32n build/disk-read.c32n \
+              build/graphics-export.ppm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once build/devices-demo.c32n
+	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy sh tests/integration/desktop.sh \
+		build/cons32-desktop build/cons32-disk build/disk-read.c32n build/devices-demo.c32n
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once \
 	    --vblanks $(GRAPHICS_VBLANKS) --frame build/desktop-graphics.ppm build/graphics-demo.c32n
 	cmp build/desktop-graphics.ppm build/graphics-export.ppm
@@ -254,7 +301,7 @@ check:
 	sh scripts/check-structure.sh
 
 test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
-      test-compiler test-sound test-graphics compiler-selfcheck
+      test-compiler test-sound test-graphics compiler-selfcheck test-kernel
 
 clean:
 	rm -rf build

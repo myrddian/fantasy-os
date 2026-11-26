@@ -1,0 +1,224 @@
+#ifndef CONS32_KERNEL_INTERNAL_H
+#define CONS32_KERNEL_INTERNAL_H
+
+/* Declarations shared by the kernel's own files. Programs include <kernel.h> instead. */
+
+#include <kernel.h>
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "cons32.h"
+
+#define KERNEL_VERSION 1u
+
+/* The memory map (spec/abi/kernel-v1.md#memory-map). */
+#define SYSTEM_HEAP_END 0x003FFF00u
+#define SYSTEM_HEAP_MIN 0x00010000u /* the least system heap the kernel boots with */
+#define INFO_BLOCK_ADDRESS 0x003FFF00u
+#define CODE_AREA_START 0x00400000u
+#define PROGRAM_AREA_START 0x00402000u /* the code area after the shim block */
+#define CODE_AREA_END 0x00800000u
+#define PAGE_POOL_START 0x00800000u
+#define PAGE_SIZE 4096u
+#define PAGE_COUNT 1024u
+#define DATA_SLOTS_START 0x00E00000u
+#define RETURN_SLOTS_START 0x00F00000u
+#define SLOT_SIZE 0x4000u /* 16 KiB per stack slot */
+#define SLOT_COUNT 64u
+
+/* A context block for __builtin_switch_context (spec/lang/c-builtins-v1.md#context-switch). */
+enum {
+    CONTEXT_DSP,
+    CONTEXT_RSP,
+    CONTEXT_FP,
+    CONTEXT_DS_LIMIT,
+    CONTEXT_DS_BASE,
+    CONTEXT_RS_LIMIT,
+    CONTEXT_RS_BASE,
+    CONTEXT_IE,
+    CONTEXT_WORDS
+};
+
+/* The records MCP reads (spec/abi/kernel-v1.md#records). */
+#define INFO_MAGIC_WORD 0x4B323343u /* "C32K" as little-endian bytes */
+#define TASK_CAPACITY 64u
+#define CRASH_RECORD_WORDS 32u
+#define SYMBOL_CAPACITY 1024u
+#define SYMBOL_NAME_SIZE 24u
+#define SHIM_BLOCK_START CODE_AREA_START
+#define SHIM_SIZE 8u
+
+/* Tasks (spec/abi/kernel-v1.md#tasks-and-time). */
+#define TASK_PRIORITIES 3u
+#define DEFAULT_HEAP_PAGES 16u
+#define TIMER_PERIOD_EDGES 160000u /* one tick, 10 ms at the nominal 16 MHz */
+#define MS_PER_TICK 10u
+#define SLICE_TICKS 1u
+#define BACKTRACE_MAX 13u
+#define DIR_PATH_MAX 256u /* a canonical current directory and its NUL */
+
+/* Panic leaves this TOS ("PANC"). */
+#define PANIC_TOS 0x50414E43u
+
+/* Word indexes of the info block's fields. */
+enum {
+    INFO_MAGIC,
+    INFO_VERSION,
+    INFO_CRASH_RECORD,
+    INFO_TASK_TABLE,
+    INFO_TASK_CAPACITY,
+    INFO_SYMBOL_TABLE,
+    INFO_SYMBOL_COUNT,
+    INFO_SYMBOL_CAPACITY,
+    INFO_CURRENT_TASK,
+    INFO_TICKS
+};
+
+/* One export: a name and the function its shim jumps to. */
+typedef struct KExport {
+    const char *name;
+    const void *target;
+} KExport;
+
+/* One symbol table entry, 32 bytes. A target of 0 means the symbol was withdrawn. */
+typedef struct KSymbol {
+    char name[SYMBOL_NAME_SIZE];
+    uint32_t shim;
+    uint32_t target;
+} KSymbol;
+
+/* One task table entry, 64 bytes (spec/abi/kernel-v1.md#task-table), as TaskInfo copies it. */
+typedef KTaskInfo KTaskEntry;
+
+/* A task's control block. Task i runs on stack slot i and its table entry is entry i. */
+typedef struct Task {
+    uint32_t context[CONTEXT_WORDS]; /* saved while the task is switched out */
+    KTaskEntry *entry;
+    struct Task *next;  /* the next task in its ready queue or in the sleep list */
+    uint32_t depth;     /* kernel_lock depth while the task is switched out */
+    uint32_t wake_tick; /* while sleeping */
+    int32_t waiting_for; /* while blocked in TaskWait */
+    int32_t wait_result;
+    uint32_t heap_base; /* 0 when the task uses the system heap */
+    Cons32Heap heap;
+    char cwd[DIR_PATH_MAX]; /* the current directory, a canonical absolute path */
+    uint32_t code_block;    /* a loaded program's code-area block, 0 for none */
+    uint8_t *load_file;     /* while the task is in TaskRun: the object read into the system heap */
+    uint32_t load_block;    /* and the code-area block being linked, both freed if the task ends */
+} Task;
+
+/* exports.c */
+extern const KExport kernel_exports[];
+extern const uint32_t kernel_export_count;
+
+/* info.c: the info block. */
+void info_invalidate(void);
+void info_init(void);
+void info_set(uint32_t field, uint32_t value);
+
+/* console.c: the console exports, each holding interrupts off. */
+int console_print(const char *fmt, ...);
+int console_vprint(const char *fmt, va_list ap);
+void console_putc(int c);
+void console_puts(const char *s);
+void console_set_attr(uint8_t attr);
+
+/* task.c: control blocks, spawn and exit. */
+extern KTaskEntry kernel_task_table[TASK_CAPACITY];
+void task_init(void);
+int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int32_t priority,
+                     uint32_t heap_pages, Task **out);
+void task_start(Task *task);
+int32_t task_create(void (*start)(void), uint32_t entry, const char *name, int32_t priority,
+                    uint32_t heap_pages);
+int32_t task_spawn(void (*fn)(void), const char *name, int32_t priority, uint32_t heap_pages);
+Task *task_get(uint32_t id);
+void task_release(Task *task, int32_t code);
+void task_end(Task *task, int32_t code);
+void task_abort(void);
+
+/* The interrupt sources the kernel enables. */
+#define IRQ_INPUT 4u /* input FIFO not empty, a level source */
+
+/* sched.c: the lock, task switches, the interrupt handler, yield and sleep. */
+void kernel_lock(void);
+void kernel_unlock(void);
+void sched_init(Task *idle);
+void sched_start(void);
+void sched_set_period(uint32_t edges);
+Task *sched_current(void);
+void sched_preempt(void);
+void Schedule(void);
+void sched_leave(void);
+void sched_trap_reset(void);
+
+/* queue.c: the ready queues and the sleep list. */
+void sched_ready(Task *task);
+void sched_remove(Task *task);
+Task *queue_first(void);
+Task *queue_take(void);
+void queue_sleep(Task *task, uint32_t wake_tick);
+void queue_wake(uint32_t ticks);
+
+/* input.c: console input for the foreground task. */
+void input_init(void);
+void input_interrupt(void);
+void input_set_home(int32_t id);
+void input_task_end(Task *task);
+
+/* fs.c: the file system lock. An ending task gives it up, and a kill of its owner waits. */
+void fs_task_end(Task *task);
+bool fs_defer_kill(Task *task);
+
+/* codearea.c: first-fit blocks in the code area, used with the lock held. */
+uint32_t codearea_alloc(uint32_t size);
+void codearea_free(uint32_t base);
+uint32_t codearea_size(uint32_t base);
+uint32_t codearea_used(void);
+
+/* load.c: programs from ELF objects (spec/abi/elf-v1.md). An ending task's program is unloaded. */
+void load_task_end(Task *task);
+
+/* trap.c: the trap handler and the crash record. */
+extern uint32_t kernel_crash_record[CRASH_RECORD_WORDS];
+void trap_init(void);
+void KernelTrap(void);
+
+/* heap.c: task heaps. */
+int32_t heap_task_create(Task *task, uint32_t pages);
+void heap_task_destroy(Task *task);
+void *heap_malloc(size_t size);
+void heap_free(void *ptr);
+void *heap_calloc(size_t count, size_t size);
+void *heap_realloc(void *ptr, size_t size);
+
+/* memory.c: the system heap and the page pool. */
+void memory_heap_init(void);
+void memory_pool_init(void);
+uint32_t PagesAlloc(uint32_t n);
+void PagesFree(uint32_t base, uint32_t n);
+uint32_t memory_pages_used(void);
+
+/* slots.c: the fixed stack slots. */
+void slots_fresh_context(uint32_t slot, void (*entry)(void), uint32_t ie, uint32_t *context);
+
+/* symbols.c: the symbol table and its shims. */
+void symbols_init(void);
+uint32_t symbols_count(void);
+const KSymbol *symbols_table(void);
+int32_t SymExport(const char *name, uint32_t target);
+void SymWithdraw(const char *name);
+void WithdrawnSymbol(void);
+int32_t symbols_exportable(const char *name, uint32_t *new_entries);
+void symbols_withdraw_range(uint32_t base, uint32_t end);
+
+/* panic.c */
+void Panic(const char *message);
+void kernel_halt(uint32_t tos);
+
+/* main.c in the real kernel, kernel/test in the test kernel. It does not return. */
+void KernelMain(void);
+
+#endif

@@ -21,6 +21,7 @@ main :: proc() {
 	}
 }
 
+// Runs the program in a window and then writes the medium when --disk-out asks for it.
 open_desktop :: proc(options: Options) -> bool {
 	system: machine.Machine
 	if !machine.init(&system) {
@@ -28,15 +29,22 @@ open_desktop :: proc(options: Options) -> bool {
 		return false
 	}
 	defer machine.destroy(&system)
-	if !load_image(&system, options.program) {
+	if !load_options(&system, options) {
 		return false
 	}
+	ran := open_window(&system, options)
+	if options.disk_out != "" && !machine.save_disk_file(&system, options.disk_out) {
+		return false
+	}
+	return ran
+}
 
+open_window :: proc(system: ^machine.Machine, options: Options) -> bool {
 	if sdl.Init({.VIDEO, .GAMECONTROLLER}) != 0 {
 		return sdl_error("Could not initialize the desktop")
 	}
 	defer sdl.Quit()
-	width, height := machine.frame_size(&system)
+	width, height := machine.frame_size(system)
 	window := sdl.CreateWindow("CONS-32", sdl.WINDOWPOS_CENTERED, sdl.WINDOWPOS_CENTERED,
 		i32(width), i32(height), sdl.WINDOW_RESIZABLE)
 	if window == nil {
@@ -56,7 +64,7 @@ open_desktop :: proc(options: Options) -> bool {
 	defer if audio != 0 {
 		sdl.CloseAudioDevice(audio)
 	}
-	return run_desktop(&system, renderer, audio, options)
+	return run_desktop(system, renderer, audio, options)
 }
 
 load_image :: proc(system: ^machine.Machine, path: string) -> bool {

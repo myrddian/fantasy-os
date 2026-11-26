@@ -62,7 +62,10 @@ static Node *identifier(Parser *ps, const Token *tok)
         return func_name(ps, tok);
     }
     sym = scope_find(ps, tok->text);
-    n = holyc_identifier(ps, tok, sym); /* an intrinsic, or a call without parentheses */
+    n = sym == NULL ? c_builtin(ps, tok) : NULL;
+    if (n == NULL) {
+        n = holyc_identifier(ps, tok, sym); /* an intrinsic, or a call without parentheses */
+    }
     if (n != NULL) {
         return n;
     }

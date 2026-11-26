@@ -5,7 +5,7 @@
 // error: dialect_leak.c:18:1: error: 'class' is HolyC32; use struct or compile with -HC
 // error: dialect_leak.c:19:1: error: 'U32' is a HolyC32 type; use 'unsigned int' or compile with -HC
 // error: dialect_leak.c:20:1: error: 'device' declarations are HolyC32; use a volatile pointer to the address, or compile with -HC
-// error: dialect_leak.c:21:1: error: 'interrupt' handlers are HolyC32; compile the handler as HolyC32 (-HC or a .HC file)
+// error: dialect_leak.c:21:1: error: 'interrupt' handlers are HolyC32; use __interrupt in C, or compile the handler as HolyC32 (-HC or a .HC file)
 // error: dialect_leak.c:22:1: error: top-level statements are HolyC32; put the code in a function or compile with -HC
 // error: dialect_leak.c:23:1: error: top-level statements are HolyC32 (a bare string prints there); put the code in a function or compile with -HC
 // error: dialect_leak.c:25:31: error: default arguments are HolyC32; pass every argument in C, or compile with -HC

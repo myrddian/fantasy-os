@@ -2,12 +2,12 @@ package desktop
 
 import "cons32:simulator/machine"
 
-USAGE :: "Usage: cons32-desktop [--once] [--vblanks N] [--frame FILE] PROGRAM.c32n"
+USAGE :: "Usage: cons32-desktop [--once] [--vblanks N] [--frame FILE] [--disk FILE [--disk-out FILE]] PROGRAM.c32n"
 
 Options :: struct {
-	program, frame: string,
-	vblanks:        u32,
-	once:           bool,
+	program, frame, disk, disk_out: string,
+	vblanks:                        u32,
+	once:                           bool,
 }
 
 parse_options :: proc(args: []string) -> (Options, bool) {
@@ -32,11 +32,10 @@ parse_options :: proc(args: []string) -> (Options, bool) {
 			}
 			options.vblanks = count
 			index += 1
-		case "--frame":
-			if options.frame != "" || index == len(args) || args[index] == "" || args[index][:1] == "-" {
+		case "--frame", "--disk", "--disk-out":
+			if index == len(args) || !set_file_option(&options, arg, args[index]) {
 				return {}, false
 			}
-			options.frame = args[index]
 			index += 1
 		case:
 			if options.program != "" || arg == "" || arg[0] == '-' {
@@ -45,7 +44,8 @@ parse_options :: proc(args: []string) -> (Options, bool) {
 			options.program = arg
 		}
 	}
-	return options, options.program != "" && (options.once || options.vblanks == 0)
+	return options, options.program != "" && (options.once || options.vblanks == 0) &&
+	                (options.disk_out == "" || options.disk != "")
 }
 
 parse_vblanks :: proc(arg: string) -> (u32, bool) {
@@ -60,4 +60,29 @@ parse_vblanks :: proc(arg: string) -> (u32, bool) {
 		}
 	}
 	return value, value != 0
+}
+
+set_file_option :: proc(options: ^Options, arg, path: string) -> bool {
+	if path == "" || (arg == "--frame" && path[0] == '-') {
+		return false
+	}
+	slot := &options.frame
+	switch arg {
+	case "--disk":
+		slot = &options.disk
+	case "--disk-out":
+		slot = &options.disk_out
+	}
+	if slot^ != "" {
+		return false
+	}
+	slot^ = path
+	return true
+}
+
+load_options :: proc(system: ^machine.Machine, options: Options) -> bool {
+	if options.disk != "" && !machine.load_disk_file(system, options.disk) {
+		return false
+	}
+	return load_image(system, options.program)
 }

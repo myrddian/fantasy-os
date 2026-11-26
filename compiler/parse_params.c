@@ -50,6 +50,9 @@ static Param *parse_param(Parser *ps)
     if (ds.storage != SC_NONE && ds.storage != SC_REGISTER) {
         ps_error(ps, ds.tok, "invalid storage class for a parameter");
     }
+    if (ds.interrupt_at != NULL) {
+        ps_error(ps, ds.interrupt_at, "'__interrupt' applies only to functions");
+    }
     p->type = adjust_param(ps, parse_declarator(ps, ds.type, &name));
     if (name != NULL) {
         p->name = name->text;

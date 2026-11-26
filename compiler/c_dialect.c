@@ -90,6 +90,9 @@ static const char *name_message(const Token *tok, char *buf, size_t size)
         append(buf, size, &len, "' is a HolyC32 type; use '");
         append(buf, size, &len, type->c_type);
         append(buf, size, &len, "' or compile with -HC");
+    } else if (strcmp(tok->text, "SetInterruptHandler") == 0) {
+        append(buf, size, &len, "' is a HolyC32 intrinsic; use __builtin_setivec in C, or "
+                                "compile with -HC");
     } else if (is_intrinsic(tok->text)) {
         append(buf, size, &len, "' is a HolyC32 intrinsic; there is no C equivalent, "
                                 "compile with -HC");
@@ -216,8 +219,8 @@ int c_leak_statement(Parser *ps, int file_scope)
                            "address, or compile with -HC");
     }
     if (strcmp(t->text, "interrupt") == 0 && next_is_ident(t)) {
-        return leak(ps, t, "'interrupt' handlers are HolyC32; compile the handler as HolyC32 "
-                           "(-HC or a .HC file)");
+        return leak(ps, t, "'interrupt' handlers are HolyC32; use __interrupt in C, or compile "
+                           "the handler as HolyC32 (-HC or a .HC file)");
     }
     if (strcmp(t->text, "asm") == 0 && token_is(t->next, "{")) {
         return leak(ps, t, "'asm' blocks are HolyC32; compile with -HC, or write the "

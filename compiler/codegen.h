@@ -13,7 +13,9 @@
  * With object set it builds a relocatable object instead (spec/abi/elf-v1.md): the entry
  * __cc_entry replaces the startup code (a library object has none), and external references
  * and the layout names may stay undefined, as unplaced named symbols.
+ *
+ * With no_start set (-nostart) the program must define _start, which the startup code calls.
  */
-int codegen(Program *p, Image *out, int object);
+int codegen(Program *p, Image *out, int object, int no_start);
 
 #endif

@@ -50,6 +50,7 @@ typedef struct Gen {
     int spine_cap;
     int helpers[HELPER_COUNT]; /* image ids, or -1 until first used */
     int object; /* -c: __cc_entry replaces the startup and externals may stay undefined */
+    int no_start; /* -nostart: the program must define _start */
 } Gen;
 
 /* codegen.c */
@@ -122,6 +123,9 @@ void gen_native(Gen *g, Node *n);
 void gen_asm(Gen *g, Node *n);
 void gen_toplevel_calls(Gen *g);
 void gen_toplevel_hook(Gen *g);
+
+/* codegen_context.c: __builtin_switch_context */
+void gen_switch_context(Gen *g, Node *n);
 
 /* codegen_switch.c */
 void gen_switch(Gen *g, Node *n);

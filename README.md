@@ -44,7 +44,7 @@ The Phase 3 demo halts after 85 clocks. The monitor shows native instruction dis
 
 ## Phase 4 desktop and devices
 
-`make play-phase4` opens the 640 × 480 indexed display and runs a native program that paints a band. Press a key in the window to change its colour and play a tone. Release the key to restore the colour and mute the tone. You can build the desktop separately with `make desktop` and launch `build/cons32-desktop PROGRAM.c32n`. `make test-desktop` exercises the SDL presentation and audio paths using dummy host drivers.
+`make play-phase4` opens the 640 × 480 indexed display and runs a native program that paints a band. Press a key in the window to change its colour and play a tone. Release the key to restore the colour and mute the tone. You can build the desktop separately with `make desktop` and launch `build/cons32-desktop [--once] [--disk FILE [--disk-out FILE]] PROGRAM.c32n`. With `--disk-out` the desktop writes the medium to FILE on exit. `make test-desktop` exercises the SDL presentation and audio paths using dummy host drivers.
 
 `make demo-phase4` runs the terminating peripheral demo in the monitor and writes `build/devices.ppm`, `build/devices.wav` and `build/devices.img`. The [MMIO specification](spec/devices/mmio-v4.md) covers the current device map, including eight sample channels, eight SID-style synth voices, 2 MiB of private sample RAM, and interrupt source 5 for sample end events.
 
@@ -79,14 +79,14 @@ The native ISA v2 ([spec](spec/isa/native-v2.md)) adds byte and halfword access,
 
 Native ISA v3 ([spec](spec/isa/native-v3.md), [ADR 0011](docs/adr/0011-phase5c-kernel.md)) lets a kernel catch traps. `SETTVEC` (opcode 3C) installs a trap handler and a 76-byte trap frame, and every trap, including a bus error in native mode, then saves the trapped registers in the frame and continues at the handler on a trap stack the kernel supplied. Without a handler every trap halts as in v2. A C32N v3 image is selected by `.version 3` and has the v2 layout.
 
-`make demo-phase5a` opens the desktop and runs [console.s32](examples/console.s32), an echo program. It polls the input FIFO, shows typed printable ASCII in the text plane, handles Enter and Backspace (as key events in the desktop and as LF, CR and BS characters through MCP), wraps at column 80 and scrolls at the bottom. To drive it headlessly, start `build/cons32-mcp build/console-echo.c32n` after `make build/console-echo.c32n`, call `console_type` with the text, advance with `run_clocks` (4,096 clocks cover a few characters, while a scroll takes more than 32,768, so the test allows 98,304 per line) and call `console_read` to get the screen as 30 lines of text. [tests/integration/console.sh](tests/integration/console.sh) does this.
+`make demo-phase5a` opens the desktop and runs [console.s32](examples/console.s32), an echo program. It polls the input FIFO, shows typed printable ASCII in the text plane, handles Enter and Backspace as LF, CR and BS characters (the desktop sends those keys as characters as well as key events), wraps at column 80 and scrolls at the bottom. To drive it headlessly, start `build/cons32-mcp build/console-echo.c32n` after `make build/console-echo.c32n`, call `console_type` with the text, advance with `run_clocks` (4,096 clocks cover a few characters, while a scroll takes more than 32,768, so the test allows 98,304 per line) and call `console_read` to get the screen as 30 lines of text. [tests/integration/console.sh](tests/integration/console.sh) does this.
 
 ## The C and HolyC32 compiler
 
-`cons32cc` compiles C and HolyC32 to C32N v2 images ([ADR 0010](docs/adr/0010-phase5a-platform-and-compiler.md)). `make` builds it as `build/cons32cc` with the host C compiler. Its own source is written in the subset it accepts, and `make compiler-selfcheck` (part of `make test`) proves it: `build/cons32cc` compiles every compiler source except `sys_host.c`, plus the stub portability layer `compiler/sys_stub.c`, into `build/cons32cc-self.c32n`. The monitor runs that image, which loads, starts and calls `main`. `main` reaches its first host request and the stub's `abort` halts with TOS `DEADBEEF`.
+`cons32cc` compiles C and HolyC32 to C32N v2 images, or v3 images with `--isa=3` ([ADR 0010](docs/adr/0010-phase5a-platform-and-compiler.md)). `make` builds it as `build/cons32cc` with the host C compiler. Its own source is written in the subset it accepts, and `make compiler-selfcheck` (part of `make test`) proves it: `build/cons32cc` compiles every compiler source except `sys_host.c`, plus the stub portability layer `compiler/sys_stub.c`, into `build/cons32cc-self.c32n`. The monitor runs that image, which loads, starts and calls `main`. `main` reaches its first host request and the stub's `abort` halts with TOS `DEADBEEF`.
 
 ```text
-cons32cc [-HC | -std=c] [-c | -S | -E] [--check] [-I dir]... [-o out] file...
+cons32cc [-HC | -std=c] [-c | -S | -E] [--check] [--isa=3] [-nostart] [-I dir]... [-o out] file...
 ```
 
 | Option | Effect |
@@ -96,12 +96,15 @@ cons32cc [-HC | -std=c] [-c | -S | -E] [--check] [-I dir]... [-o out] file...
 | `-E` | Write the preprocessed text |
 | `-S` | Write native assembly, which `cons32-native asm` turns into the same image |
 | `--check` | Parse and check only, writing nothing |
+| `--isa=3` | Write a [native ISA v3](spec/isa/native-v3.md) image, the only kind that may use `SETTVEC` and `__builtin_settvec`. The default is `--isa=2`. Not with `-c` |
+| `-nostart` | Leave the runtime's `start.c` out. The program defines `_start`, and may define `abort`, `exit` and `abs` |
 | `-I dir` | Add an include directory, searched before the runtime headers |
 | `-o out` | Name the output. The default is `a.c32n`, `a.s32` with `-S` and `a.o` with `-c` |
 
 The files given form one program, and one program may mix both dialects. Diagnostics are `file:line:col: error: message` on standard error, up to 20 before the compiler stops, and the exit status is 0 on success and 1 on any error.
 
 - **C mode** accepts a freestanding C99 subset with a full preprocessor: no floating point, no `long long`, no VLAs and no compiler extensions. `char` is signed and 1 byte, `short` 2 bytes, and `int`, `long`, pointers and `size_t` 4 bytes. A C file never accepts HolyC32 syntax, and each HolyC32 construct used there gets a message that names it.
+- **Kernel builtins** give C the machine operations a kernel needs without new syntax: `__builtin_ei`, `__builtin_di`, `__builtin_setivec`, `__builtin_settvec`, `__builtin_switch_context` and the `__interrupt` function specifier. [C builtins v1](spec/lang/c-builtins-v1.md) pins each one, including the exact task-switch sequence.
 - **HolyC32** adds built-in type names such as `U8` and `I32`, `class`, print statements, default arguments, case ranges, calls without parentheses, top-level statements, devices at fixed addresses, interrupt handlers, inline `asm { … }` blocks and tagged-word intrinsics. The [HolyC32 language v1](spec/lang/holyc32-v1.md) pins each one.
 - **Calls, frames and memory** follow the [C calling convention v1](spec/abi/c-calling-v1.md). Code and data load at address 0, then BSS and the heap up to `00BFFFFF`. The data stack is at `00E00000`, and frames live on the return stack at `00F00000`.
 
@@ -145,6 +148,27 @@ build/cons32-monitor --native build/print.c32n --max-clocks 50000000 --text buil
 
 The monitor reports `Halted` with `TOS=00000007`, and the first four lines of `build/print.txt` are `Hello, HolyC32!`, `6 * 7 = 42`, `abc-x 255` and `done`. The [compiler tests](tests/compiler/run.sh) compile and run every program under `tests/compiler/programs` this way and check diagnostics, `--check` and `-E` output.
 
+## The kernel
+
+The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface](spec/abi/kernel-v1.md)) is C compiled by `cons32cc` into a C32N v3 image. It boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table, writes the info block at `003FFF00` that debuggers read, mounts the disk and runs tasks under preemptive priority scheduling. It then runs the shell, `/BIN/SHELL` on the system disk, and runs it again whenever it ends.
+
+The [shell](spec/abi/kernel-v1.md#shell) is a HolyC32 program built from `system/shell`. Its prompt is the current directory, such as `/> `, and `help` lists its commands: `ls`, `cd`, `cat`, `mkdir`, `rm`, `run` (with `&` for the background), `ps`, `kill`, `peek`, `poke` and `sym`. A program the shell runs without `&` gets the keyboard until it ends. To use it on the desktop:
+
+```sh
+make build/kernel.c32n build/system.img build/cons32-desktop
+build/cons32-desktop --disk build/system.img build/kernel.c32n
+```
+
+The test kernel and the tests:
+
+```sh
+make build/kernel.c32n build/kernel-test.c32n
+build/cons32-monitor --native build/kernel-test.c32n --max-clocks 50000000 --text build/kernel.txt
+make test-kernel
+```
+
+The first line of the console is `CONS-32 kernel 1`. The test kernel, built with `kernel/test` in place of `kernel/main.c`, prints `PASS` or `FAIL` and a name for each unit test and halts with `TOS=0000600D` when all of them pass, or `BAD` otherwise. A kernel panic prints `PANIC:` and a message and halts with `TOS=50414E43`. `make test-kernel`, part of `make test`, also boots the real kernel in `cons32-mcp` and checks the banner, the info block and the first shim, and then drives the shell with `console_type` and `console_read`: every command, its errors, typing to a program the shell runs, a full input buffer and a restart of the shell. Last, it debugs through MCP as an agent would: it runs `BADPTR`, reads the crash with `crash_report`, resolves its backtrace with `symbol_lookup`, checks `task_list` against `ps` and patches `PATCHME`'s data with `memory_write` while it waits for a key. `task_list`, `symbol_lookup` and the crash part of `crash_report` read only the info block and the records it points to, and refuse a block with the wrong magic or version or records that leave RAM.
+
 ## Pause and resume
 
 An explicit clock budget lets the monitor stop and save between any two edges. This example stops in `Bus_Wait` with a pending write after 5 clocks and resumes it in a new process.
@@ -158,7 +182,7 @@ Use `--rom FILE` when starting a new machine to load up to 128 KiB of raw ROM by
 
 ## Connect an MCP client
 
-Configure the client to launch the absolute path to `build/cons32-mcp` as a stdio server. Each process owns a fresh machine. Optionally pass a `PROGRAM.c32u` or `PROGRAM.c32n` path at launch. It implements the MCP `2025-11-25` handshake, `ping`, `tools/list` and `tools/call`. Clocks and retirement counts refer to the microarchitecture. With a native image, `state.native` reports the next PC, data SP, return SP and the on-chip TOS (see `buffered`; 0 when nothing is on chip, whereas the monitor summary falls back to RAM), and A3 holds the heap cursor.
+Configure the client to launch the absolute path to `build/cons32-mcp` as a stdio server. Each process owns a fresh machine. Optionally pass a `PROGRAM.c32u` or `PROGRAM.c32n` path at launch, and `--disk FILE` to load a sector-aligned disk image (up to 8 MiB) as the monitor does. The medium is never written back. It implements the MCP `2025-11-25` handshake, `ping`, `tools/list` and `tools/call`. Clocks and retirement counts refer to the microarchitecture. With a native image, `state.native` reports the next PC, data SP, return SP and the on-chip TOS (see `buffered`; 0 when nothing is on chip, whereas the monitor summary falls back to RAM), and A3 holds the heap cursor.
 
 | Tool | Arguments and effect |
 | --- | --- |
@@ -180,6 +204,9 @@ Configure the client to launch the absolute path to `build/cons32-mcp` as a stdi
 | `stack_read` | `{"kind": "data", "max": 16}` reads the data stack from the top, on-chip entries first and then RAM up to DS_BASE, at most 256. `{"kind": "frames"}` walks the frame chain from FP (`fp` and `return_address`), at most 64. |
 | `sound_inspect` | Reads sound globals and the eight channel and voice register sets without advancing clocks. |
 | `sound_measure` | `{"clocks": 441000}` advances 1–100,000,000 clocks, stopping early on halt or fault. Returns generated frame count, peak and integer RMS per side, and non-silent frame count. Discards audio queued before the call. |
+| `crash_report` | No arguments. `cpu` gives the phase, fault, clocks, native PC, next PC and fault-address latch, and `stopped` is true after a halt or fault. `delivery_in_progress` is true, with the frame in `trap`, while the trap frame's STATUS is 1: inside the kernel's handler, or after a halt during delivery such as a double fault or a bus error on the spill. With a kernel info block at `003FFF00` ([kernel interface v1](spec/abi/kernel-v1.md)), `crash` is the kernel's last crash record, if any: the task, reason, PC, fault address, stack registers and backtrace, the PC and each return address resolved to `name+offset` as it was at the crash. Shims and kernel functions resolve as in `symbol_lookup`. A code-area address is named only after the crashed program, measured from its entry, while its task entry is still free with the record's name and no other export or live task starts between that entry and the address. A program loaded since into the freed block does not take the name. Otherwise the symbol is `""`, never a guess. Without one, `kernel` is false and `kernel_error` says why. |
+| `task_list` | No arguments. The live tasks of the kernel's task table in id order: `id`, `state`, `priority` and `name` as the shell's `ps` shows them, heap `pages` and `entry` address, with the `current` task id and the tick count. |
+| `symbol_lookup` | `{"name": "Print"}` returns the symbol's `shim` and `target`, and `withdrawn`, which is true, with target 0, for a withdrawn symbol. `{"address": 4194372}` returns where the address belongs as `symbol` (`name+offset`, decimal offset) and its `kind`: `Shim` for a used shim, `Function` for an exported function at or below it in the kernel image or the code area, or `Program` for the code of a live task or of the crashed program, named by the task and measured from its entry address, so a crashed program's code still resolves after its exports were withdrawn. A tie goes to the export, then the live task, so a lookup shows what a block holds now. The crashed program counts only while its task entry is free and keeps the crash record's name. |
 
 Run and step report the clocks and microinstructions retired by that call, alongside the resulting CPU state. Frames are newline-delimited JSON-RPC. The server accepts up to 16 KiB per frame, 32 nested JSON containers and 128 UTF-8 bytes per string request ID. Protocol replies are capped at 8 KiB. Clients can inspect the machine after a rejected request or a stopped run without advancing it. [MCP stdio specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
 
@@ -204,11 +231,13 @@ build/cons32-disk disk.img format
 build/cons32-disk disk.img mkdir /SYS
 build/cons32-disk disk.img put build/print.c32n /SYS/PRINT.C32N
 build/cons32-disk disk.img ls /SYS
+build/cons32-disk disk.img write build/print.c32n /SYS/PRINT.C32N
+build/cons32-disk disk.img append log.txt /SYS/LOG.TXT
 build/cons32-disk disk.img get /SYS/PRINT.C32N out.c32n
 build/cons32-disk disk.img rm /SYS/PRINT.C32N
 ```
 
-Every change is written to a copy that replaces the image only on success, so a failed command leaves the image unchanged.
+`put` creates a file, `write` creates or replaces one, and `append` extends one (the spec fixes which clusters each uses). Every change is written to a copy that replaces the image only on success, so a failed command leaves the image unchanged.
 
 ## Design and status
 
@@ -221,8 +250,9 @@ Every change is written to a copy that replaces the image only on success, so a 
 | Peripherals | [MMIO map and protocol](spec/devices/mmio-v4.md), the [FAT-simple disk format](spec/disk/fat-v1.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
 | Graphics | C17 reference model, SDL display and headless export implemented. [Plan G1](docs/superpowers/plans/2026-11-26-graphics-device.md), [host measurements](docs/superpowers/specs/2026-11-26-graphics-design.md#open-measurements) and [ADR 0013](docs/adr/0013-graphics-device.md) (Proposed) |
 | Sound | [Plan S1](docs/superpowers/plans/2026-11-26-sound-hardware.md) device and host support, including `make test-sound`. The kernel MOD player and synth demo are [Plan S2](docs/superpowers/plans/2026-11-26-sound-software.md) |
-| Compiler | `cons32cc` for C and [HolyC32](spec/lang/holyc32-v1.md), the [C calling convention](spec/abi/c-calling-v1.md), [ELF relocatable objects](spec/abi/elf-v1.md) checked by the `elflink` test linker, the freestanding runtime and the self-check |
-| Later machine work | Guest kernel, self-hosted compiler and HolyC32 REPL, Lisp, MCP resources and remote/multi-client control |
+| Compiler | `cons32cc` for C and [HolyC32](spec/lang/holyc32-v1.md), the [C builtins](spec/lang/c-builtins-v1.md) for the kernel, the [C calling convention](spec/abi/c-calling-v1.md), [ELF relocatable objects](spec/abi/elf-v1.md) checked by the `elflink` test linker, the freestanding runtime and the self-check |
+| Kernel | [Interface v1](spec/abi/kernel-v1.md): boot, the system heap, the page pool, the symbol table and shims, the info block, tasks, the file system, the loader, console input and the HolyC32 shell, and the kernel-aware MCP tools `crash_report`, `task_list` and `symbol_lookup` |
+| Later machine work | Self-hosted compiler and HolyC32 REPL, Lisp, MCP resources and remote/multi-client control |
 | Hardware work | [FPGA migration and verification plan](docs/fpga-and-verification.md). RTL and physical testing remain future milestones. |
 
 The v1 encoding and capacities are provisional. The C and Odin test suites use independent expected values and exercise both taken and untaken branches, edge-level visibility, reset/replay and the stdio protocol.

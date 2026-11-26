@@ -1,0 +1,218 @@
+#include "kernel.h"
+
+/* The scheduler (spec/abi/kernel-v1.md#scheduling): the lock, the running task, task switches,
+ * the interrupt handler, yield and sleep. The ready queues and the sleep list are in queue.c.
+ *
+ * Every scheduler operation runs with interrupts off. kernel_lock and kernel_unlock nest, and the
+ * depth belongs to the running task: a switch saves it in the old task's control block and loads
+ * the new task's, and each context keeps its own IE. So a task that blocks while it holds the
+ * lock resumes holding it, and the interrupt handler, which counts itself as one level, never
+ * enables interrupts inside itself. The idle task is never queued: it runs when no queue holds a
+ * task, and every task outranks it. */
+
+#define IRQ_TIMER_0 1u
+
+static Task *idle_task;
+static Task *current;
+static uint32_t depth;
+static uint32_t ticks;
+static uint32_t slice_left;
+static bool scheduling; /* set while Schedule runs, to catch a reentry */
+static Task *taken;     /* the task Schedule took off a queue and has not yet entered */
+
+__interrupt void sched_interrupt(void);
+
+void kernel_lock(void)
+{
+    __builtin_di();
+    depth++;
+}
+
+void kernel_unlock(void)
+{
+    if (depth == 0) {
+        Panic("kernel_unlock without kernel_lock");
+    }
+    depth--;
+    if (depth == 0) {
+        __builtin_ei();
+    }
+}
+
+/* Boot runs as the idle task, with interrupts off: one lock level until sched_start. */
+void sched_init(Task *idle)
+{
+    idle_task = idle;
+    current = idle;
+    depth = 1;
+    slice_left = SLICE_TICKS;
+}
+
+/* Starts timer 0 and enables interrupts, ending boot's lock level. */
+void sched_start(void)
+{
+    __builtin_setivec(sched_interrupt);
+    sched_set_period(TIMER_PERIOD_EDGES);
+    *CONS32_IRQ_ENABLE |= IRQ_TIMER_0;
+    kernel_unlock();
+}
+
+/* The real kernel keeps TIMER_PERIOD_EDGES. The test kernel shortens it for a stress test. */
+void sched_set_period(uint32_t edges)
+{
+    *CONS32_TIMER_PERIOD(0) = edges;
+}
+
+Task *sched_current(void)
+{
+    return current;
+}
+
+static bool outranks(const Task *a, const Task *b)
+{
+    return a != idle_task && (b == idle_task || a->entry->priority < b->entry->priority);
+}
+
+/* The next task to run: the first of the highest ready queue, or the idle task. */
+static Task *take_highest(void)
+{
+    Task *task = queue_take();
+
+    return task != NULL ? task : idle_task;
+}
+
+/* Makes next the running task. The caller switches to its context. Its one call comes first, so
+ * a trap there leaves current unchanged. */
+static void enter(Task *next)
+{
+    info_set(INFO_CURRENT_TASK, next->entry->id);
+    current = next;
+    depth = next->depth;
+    slice_left = SLICE_TICKS;
+    next->entry->state = TASK_RUNNING;
+}
+
+/* Runs the highest-priority ready task, which may be the caller. A running caller goes to the
+ * back of its queue first; a caller that is sleeping or blocked stays off the queues. Called
+ * with the lock held; the caller resumes here when it next runs. */
+void Schedule(void)
+{
+    Task *prev = current;
+    Task *next;
+
+    if (scheduling || depth == 0) {
+        Panic("Schedule reentered or called without the lock");
+    }
+    scheduling = true;
+    if (prev != idle_task && prev->entry->state == TASK_RUNNING) {
+        sched_ready(prev);
+    }
+    next = take_highest();
+    taken = next;
+    if (next == prev) {
+        slice_left = SLICE_TICKS;
+        prev->entry->state = TASK_RUNNING;
+        taken = NULL;
+        scheduling = false;
+        return;
+    }
+    if (prev == idle_task) {
+        prev->entry->state = TASK_READY; /* only once it is switched out, so idling shows running */
+    }
+    prev->depth = depth;
+    enter(next);
+    taken = NULL;
+    scheduling = false;
+    __builtin_switch_context(prev->context, next->context);
+}
+
+/* Called by KernelTrap, with the lock held, before it ends the trapped task. A task that runs
+ * out of stack at a call inside Schedule traps with the switch half done: the reentry flag is set
+ * and the task Schedule took to run next may be on no queue. This clears the flag and puts that
+ * task back on its queue, so the next Schedule runs normally and loses no task. A trap outside
+ * Schedule finds nothing to undo. */
+void sched_trap_reset(void)
+{
+    if (taken != NULL && taken != idle_task && taken != current) {
+        sched_ready(taken);
+    }
+    taken = NULL;
+    scheduling = false;
+}
+
+/* Switches away from the running task, which has ended, for good. */
+void sched_leave(void)
+{
+    Task *next = take_highest();
+
+    enter(next);
+    __builtin_switch_context(0, next->context);
+    Panic("sched_leave resumed");
+}
+
+/* Schedules when a ready task outranks the running one, as after a wake or a spawn. */
+void sched_preempt(void)
+{
+    Task *first = queue_first();
+
+    if (first != NULL && outranks(first, current)) {
+        Schedule();
+    }
+}
+
+/* Timer 0: one tick. It ends the running task's slice. */
+static void tick(void)
+{
+    *CONS32_TIMER_EXPIRED(0) = 1;
+    *CONS32_IRQ_ACK = IRQ_TIMER_0;
+    ticks++;
+    info_set(INFO_TICKS, ticks);
+    queue_wake(ticks);
+    slice_left--;
+    if (slice_left == 0) {
+        Schedule();
+    }
+}
+
+/* The one interrupt handler. It serves the input FIFO first, so a reader it wakes is ready for
+ * the tick, and then the timer. A task woken by either that outranks the running one runs at
+ * once. */
+__interrupt void sched_interrupt(void)
+{
+    uint32_t pending = *CONS32_IRQ_PENDING;
+
+    depth++;
+    if ((pending & IRQ_INPUT) != 0) {
+        input_interrupt();
+    }
+    if ((pending & IRQ_TIMER_0) != 0) {
+        tick();
+    }
+    sched_preempt();
+    depth--;
+}
+
+void TaskYield(void)
+{
+    kernel_lock();
+    Schedule();
+    kernel_unlock();
+}
+
+/* Sleeps until TimeMs has advanced by at least ms. TaskSleep(0) yields. */
+void TaskSleep(uint32_t ms)
+{
+    uint32_t wait = ms / MS_PER_TICK + (ms % MS_PER_TICK != 0);
+
+    kernel_lock();
+    if (wait != 0 && current != idle_task) {
+        queue_sleep(current, ticks + wait);
+    }
+    Schedule();
+    kernel_unlock();
+}
+
+uint32_t TimeMs(void)
+{
+    return ticks * MS_PER_TICK;
+}

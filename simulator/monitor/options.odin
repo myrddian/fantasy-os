@@ -154,7 +154,7 @@ load_native_file :: proc(system: ^machine.Machine, path: string) -> bool {
 		return false
 	}
 	defer delete(data)
-	count, ok := read_file(path, data)
+	count, ok := machine.read_host_file(path, data)
 	if !ok {
 		return false
 	}
@@ -165,26 +165,9 @@ load_native_file :: proc(system: ^machine.Machine, path: string) -> bool {
 	return true
 }
 
-// The buffer includes one extra byte so growth or trailing bytes are rejected.
-read_file :: proc(path: string, data: []byte) -> (int, bool) {
-	file, open_error := os.open(path)
-	if open_error != nil {
-		fmt.eprintfln("%s: %s", path, os.error_string(open_error))
-		return 0, false
-	}
-	defer os.close(file)
-
-	count, read_error := os.read_full(file, data)
-	if read_error != nil && read_error != io.Error.EOF {
-		fmt.eprintfln("%s: %s", path, os.error_string(read_error))
-		return 0, false
-	}
-	return count, true
-}
-
 load_rom_file :: proc(system: ^machine.Machine, path: string) -> bool {
 	data: [cpu.ROM_BYTES + 1]byte
-	count, ok := read_file(path, data[:])
+	count, ok := machine.read_host_file(path, data[:])
 	if !ok {
 		return false
 	}
@@ -203,7 +186,7 @@ restore_file :: proc(system: ^machine.Machine, path: string) -> bool {
 	}
 	defer delete(data)
 
-	count, ok := read_file(path, data)
+	count, ok := machine.read_host_file(path, data)
 	if !ok {
 		return false
 	}

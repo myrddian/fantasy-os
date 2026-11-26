@@ -129,73 +129,15 @@ Node *holyc_case_range(Parser *ps, Node *n, int lo_ok)
     return last;
 }
 
-typedef struct Intrinsic {
-    const char *name;
-    Op op;
-    int argc;
-    Type *ret;
-    Type *arg;
-} Intrinsic;
-
 static const Intrinsic intrinsics[] = {
-    {"Fix", OP_FIX, 1, ty_uint, ty_int},   {"Unfix", OP_UNFIX, 1, ty_int, ty_uint},
-    {"Tag", OP_TAG, 1, ty_uint, ty_uint},  {"Cons", OP_CONS, 2, ty_uint, ty_uint},
-    {"Car", OP_CAR, 1, ty_uint, ty_uint},  {"Cdr", OP_CDR, 1, ty_uint, ty_uint},
-    {"SetInterruptHandler", OP_SETIVEC, 1, ty_void, NULL},
-    {NULL, OP_HALT, 0, NULL, NULL}};
-
-/* The handler argument: an interrupt handler's name, or & of one. */
-static Node *handler_argument(Parser *ps, Node *a)
-{
-    const Node *v = a->kind == ND_ADDR ? a->lhs : a;
-
-    if (sema_is_error(a)) {
-        return a;
-    }
-    if (v->kind != ND_VAR || !v->obj->is_interrupt) {
-        ps_error(ps, a->tok, "'SetInterruptHandler' needs an interrupt handler");
-        return sema_error_node(ps, a->tok);
-    }
-    return sema_rvalue(ps, a);
-}
-
-static Node *intrinsic_call(Parser *ps, const Intrinsic *in, const Token *tok)
-{
-    Node *n = node_new(ps->arena, ND_NATIVE, tok);
-    Node *args[2];
-    int count = 0;
-
-    ps_expect(ps, "(");
-    while (!ps_at(ps, ")") && !ps->panic) {
-        Node *a = parse_assign(ps);
-
-        if (count < 2) {
-            args[count] = a;
-        }
-        count++;
-        if (!ps_accept(ps, ",")) {
-            break;
-        }
-    }
-    ps_expect(ps, ")");
-    if (count != in->argc) {
-        ps_error(ps, tok, "'%s' takes %d argument%s", in->name, in->argc, in->argc == 1 ? "" : "s");
-        return sema_error_node(ps, tok);
-    }
-    if (in->arg == NULL) {
-        n->lhs = handler_argument(ps, args[0]);
-    } else {
-        n->lhs = sema_convert_assign(ps, in->arg, args[0], args[0]->tok, "argument");
-        n->rhs = count > 1 ? sema_convert_assign(ps, in->arg, args[1], args[1]->tok, "argument")
-                           : NULL;
-    }
-    if (sema_is_error(n->lhs) || (n->rhs != NULL && sema_is_error(n->rhs))) {
-        return sema_error_node(ps, tok);
-    }
-    n->value = (uint32_t)in->op;
-    n->type = in->ret;
-    return n;
-}
+    {"Fix", ND_NATIVE, OP_FIX, 1, ty_uint, {ARG_INT, ARG_INT}, 2},
+    {"Unfix", ND_NATIVE, OP_UNFIX, 1, ty_int, {ARG_UINT, ARG_UINT}, 2},
+    {"Tag", ND_NATIVE, OP_TAG, 1, ty_uint, {ARG_UINT, ARG_UINT}, 2},
+    {"Cons", ND_NATIVE, OP_CONS, 2, ty_uint, {ARG_UINT, ARG_UINT}, 2},
+    {"Car", ND_NATIVE, OP_CAR, 1, ty_uint, {ARG_UINT, ARG_UINT}, 2},
+    {"Cdr", ND_NATIVE, OP_CDR, 1, ty_uint, {ARG_UINT, ARG_UINT}, 2},
+    {"SetInterruptHandler", ND_NATIVE, OP_SETIVEC, 1, ty_void, {ARG_INTERRUPT, ARG_INT}, 2},
+    {NULL, ND_NATIVE, OP_HALT, 0, NULL, {ARG_INT, ARG_INT}, 2}};
 
 /* An undeclared identifier that names an intrinsic; NULL for any other. */
 Node *holyc_builtin(Parser *ps, const Token *tok)
@@ -204,7 +146,7 @@ Node *holyc_builtin(Parser *ps, const Token *tok)
 
     for (i = 0; intrinsics[i].name != NULL; i++) {
         if (strcmp(tok->text, intrinsics[i].name) == 0 && ps_at(ps, "(")) {
-            return intrinsic_call(ps, &intrinsics[i], tok);
+            return native_call(ps, &intrinsics[i], tok);
         }
     }
     return NULL;

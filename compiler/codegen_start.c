@@ -1,5 +1,7 @@
 #include "gen.h"
 
+#include "diag.h"
+
 #include <string.h>
 
 /* The startup code at address 0, or an object's __cc_entry, and the three routines that
@@ -41,11 +43,15 @@ static Obj *find_function(Program *p, const char *name)
 }
 
 /* CALL _start, then HALT with its result as TOS. Without a runtime start file the program
- * halts with 0. */
+ * halts with 0, except that -nostart requires the program's own _start. */
 void gen_startup(Gen *g)
 {
     Obj *start = find_function(g->prog, "_start");
 
+    if (g->no_start && (start == NULL || !start->is_defined)) {
+        diag_error(NULL, 0, 0, "-nostart needs a definition of _start");
+        return;
+    }
     if (start == NULL || !start->is_defined) {
         gen_imm(g, OP_LIT, 0);
     } else {

@@ -9,9 +9,10 @@
  *
  *     asm { MNEMONIC [OPERAND] (';' | new line) ... }
  *
- * Mnemonics are those of native ISA v2. An operand is a number, optionally negated, or
- * &identifier naming a global object, device or function. The instructions are emitted exactly
- * as written: code generation pins them so the peephole pass never rewrites or removes them.
+ * Mnemonics are those of native ISA v2, plus v3's SETTVEC with --isa=3. An operand is a number,
+ * optionally negated, or &identifier naming a global object, device or function. The
+ * instructions are emitted exactly as written: code generation pins them so the peephole pass
+ * never rewrites or removes them.
  */
 
 static int find_mnemonic(const Token *t)
@@ -124,6 +125,11 @@ static AsmInsn *parse_insn(Parser *ps)
 
     if (op < 0) {
         ps_error(ps, t, "unknown asm mnemonic '%s'", t->text);
+        skip_insn(ps);
+        return NULL;
+    }
+    if (op == OP_SETTVEC && ps->prog->isa < 3) {
+        ps_error(ps, t, "'%s' needs native ISA v3; compile with --isa=3", t->text);
         skip_insn(ps);
         return NULL;
     }

@@ -135,13 +135,13 @@ int holyc_declaration(Parser *ps, int file_scope)
     return 1;
 }
 
-/* at is the 'interrupt' keyword of a declaration of name with type t: a definition, or a
- * prototype so that the handler can be installed before it is defined. */
+/* at is the 'interrupt' keyword or the __interrupt specifier of a declaration of name with type
+ * t: a definition, or a prototype so that the handler can be installed before it is defined. */
 void holyc_check_interrupt(Parser *ps, const Token *at, const Token *name, Type *t,
                            int file_scope)
 {
     if (t->kind != TY_FUNC) {
-        ps_error(ps, at, "'interrupt' applies only to functions");
+        ps_error(ps, at, "'%s' applies only to functions", at->text);
         return;
     }
     if (!file_scope) {
@@ -154,14 +154,15 @@ void holyc_check_interrupt(Parser *ps, const Token *at, const Token *name, Type 
                  "interrupt handler '%s' cannot take parameters", name->text);
     }
     if (t->base->kind != TY_VOID) {
-        ps_error(ps, name, "interrupt handler '%s' must return U0", name->text);
+        ps_error(ps, name, "interrupt handler '%s' must return %s", name->text,
+                 holyc(ps) ? "U0" : "void");
     }
 }
 
-/* Records whether a declaration of function fn says 'interrupt'. Every HolyC32 declaration and
- * every definition, in either dialect, must agree: a C definition is "without interrupt".
- * C prototypes cannot say it and are not compared, so a C file can declare a handler to take
- * its address. */
+/* Records whether a declaration of function fn says 'interrupt' or __interrupt. Every HolyC32
+ * declaration, every C declaration with __interrupt and every definition, in either dialect,
+ * must agree: a C definition without __interrupt is "without interrupt". Other C prototypes
+ * are not compared, so a C file can declare a HolyC32 handler to take its address. */
 void holyc_mark_interrupt(Parser *ps, Obj *fn, const Token *name, int is_interrupt)
 {
     int kind = is_interrupt ? 1 : -1;
@@ -179,12 +180,13 @@ void holyc_mark_interrupt(Parser *ps, Obj *fn, const Token *name, int is_interru
     fn->is_interrupt = is_interrupt;
 }
 
-/* After a declaration (not a definition) of name with type t in a HolyC32 unit. */
+/* After a declaration (not a definition) of name with type t in a HolyC32 unit, or with
+ * __interrupt in a C unit. */
 void holyc_declared(Parser *ps, const DeclSpec *ds, const Token *name, Type *t)
 {
     Symbol *sym;
 
-    if (!holyc(ps) || t->kind != TY_FUNC || ds->storage == SC_TYPEDEF) {
+    if ((!holyc(ps) && !ds->is_interrupt) || t->kind != TY_FUNC || ds->storage == SC_TYPEDEF) {
         return;
     }
     sym = scope_find(ps, name->text);

@@ -46,8 +46,7 @@ poll_input :: proc(system: ^machine.Machine, controllers: ^Controllers) -> bool 
 			return false
 		case .KEYDOWN, .KEYUP:
 			if event.key.repeat == 0 {
-				pressed := u32(event.type == .KEYDOWN)
-				machine.push_input(system, 0x01000000 | pressed << 16 | u32(event.key.keysym.scancode))
+				machine.push_key(system, u32(event.key.keysym.scancode), event.type == .KEYDOWN)
 			}
 		case .TEXTINPUT:
 			push_text(system, &event.text.text)

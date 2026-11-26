@@ -1,0 +1,70 @@
+#ifndef CONS32_KERNEL_TEST_H
+#define CONS32_KERNEL_TEST_H
+
+/* The test kernel's unit tests. Each returns true when it passes and leaves the kernel as it
+ * found it, so the tests can run in any order. */
+
+#include "../kernel.h"
+
+bool test_pages_lowest_run(void);
+bool test_pages_exhaustion(void);
+bool test_pages_free_realloc(void);
+bool test_pages_free_middle(void);
+
+bool test_sym_shim_jumps(void);
+bool test_sym_export_duplicate(void);
+bool test_sym_withdraw(void);
+bool test_sym_reexport(void);
+bool test_sym_invalid(void);
+bool test_sym_name(void);
+bool test_sym_info_count(void);
+bool test_sym_withdrawn_call(void);
+
+bool test_sched_preemption(void);
+bool test_sched_priority(void);
+bool test_sched_sleep(void);
+bool test_sched_stress(void);
+
+bool test_task_table(void);
+bool test_task_wait(void);
+bool test_task_kill(void);
+bool test_task_heap(void);
+bool test_task_limits(void);
+
+bool test_input_calls(void);
+
+bool test_fat_files(void);
+bool test_fat_dirs(void);
+bool test_fat_paths(void);
+bool test_fat_errors(void);
+bool test_fat_corrupt(void);
+bool test_fat_trap(void);
+bool test_fat_kill(void);
+bool test_fat_full(void);
+
+/* fat_test.c: pattern(seed, n) and the check that prints where a fat test failed. */
+void fat_pattern(uint8_t *buf, uint32_t seed, uint32_t n);
+bool fat_check(bool ok, const char *file, int line);
+#define CHECK(cond)                                                                            \
+    do {                                                                                       \
+        if (!fat_check((cond), __FILE__, __LINE__)) {                                          \
+            return false;                                                                      \
+        }                                                                                      \
+    } while (0)
+
+bool test_trap_schedule(void);
+bool test_trap_divide(void);
+bool test_trap_console(void);
+
+bool test_codearea_first_fit(void);
+bool test_load_hello(void);
+bool test_load_args(void);
+bool test_load_export(void);
+bool test_load_missing(void);
+bool test_load_badptr(void);
+bool test_load_errors(void);
+bool test_elf_parse_checks(void);
+bool test_load_exhaustion(void);
+bool test_load_threads(void);
+
+#endif

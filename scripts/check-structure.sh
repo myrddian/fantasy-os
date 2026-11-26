@@ -12,8 +12,8 @@ FUNC_SOFT=60
 FUNC_HARD=100
 LINE_HARD=120
 
-files=$(find hardware simulator microcode native toolchain mcp compiler tests scripts \
-    -type f \( -name '*.c' -o -name '*.h' -o -name '*.odin' -o -name '*.sh' \
+files=$(find hardware simulator microcode native toolchain mcp compiler kernel system tests scripts \
+    -type f \( -name '*.c' -o -name '*.h' -o -name '*.HC' -o -name '*.odin' -o -name '*.sh' \
     -o -name '*.uasm' -o -name '*.s32' \) 2>/dev/null | sort)
 if [ -z "$files" ]; then
     echo "check-structure: no source files found under $root" >&2
@@ -49,7 +49,7 @@ FNR == 1 {
     lines = 0
     start = 0
     pending = ""
-    is_c = current ~ /\.[ch]$/
+    is_c = current ~ /\.([ch]|HC)$/
     is_odin = current ~ /\.odin$/
 }
 {

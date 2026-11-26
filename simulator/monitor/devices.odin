@@ -7,25 +7,6 @@ import cpu "cons32:simulator/bindings"
 import "cons32:simulator/hostfile"
 import "cons32:simulator/machine"
 
-load_disk_file :: proc(system: ^machine.Machine, path: string) -> bool {
-	data, err := make([]byte, machine.DISK_BYTES + 1)
-	if err != nil {
-		fmt.eprintln("Could not allocate a disk image buffer")
-		return false
-	}
-	defer delete(data)
-	count, ok := read_file(path, data)
-	if !ok {
-		return false
-	}
-	if !machine.load_disk(system, data[:count]) {
-		fmt.eprintfln("%s: expected a sector-aligned disk image of at most %d bytes",
-			path, machine.DISK_BYTES)
-		return false
-	}
-	return true
-}
-
 export_devices :: proc(system: ^machine.Machine, options: Options, audio: []byte) -> bool {
 	if options.frame != "" && !export_frame(system, options.frame) {
 		return false
@@ -37,13 +18,7 @@ export_devices :: proc(system: ^machine.Machine, options: Options, audio: []byte
 		return false
 	}
 	if options.disk_out != "" {
-		image, err := make([]byte, machine.DISK_BYTES)
-		if err != nil {
-			fmt.eprintln("Could not allocate a disk export buffer")
-			return false
-		}
-		defer delete(image)
-		return machine.copy_disk(system, image) && write_device_file(options.disk_out, image)
+		return machine.save_disk_file(system, options.disk_out)
 	}
 	return true
 }

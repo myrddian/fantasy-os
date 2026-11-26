@@ -65,6 +65,18 @@ static int take_storage(Parser *ps, DeclSpec *ds, int allow_storage)
     return 0;
 }
 
+/* The __interrupt function specifier (spec/lang/c-builtins-v1.md#interrupt-handlers), which
+ * parse_declaration checks like HolyC32's 'interrupt'. */
+static void take_interrupt(Parser *ps, DeclSpec *ds, int allow_storage)
+{
+    if (!allow_storage) {
+        ps_error(ps, ps->tok, "'__interrupt' applies only to functions");
+    } else {
+        ds->interrupt_at = ps->tok;
+    }
+    ps_advance(ps);
+}
+
 static int has_basic(const Specs *s)
 {
     int i;
@@ -197,6 +209,10 @@ int parse_declspec(Parser *ps, DeclSpec *ds, int allow_storage)
             ds->is_inline = 1;
             continue;
         }
+        if (ps_at_keyword(ps, "__interrupt")) {
+            take_interrupt(ps, ds, allow_storage);
+            continue;
+        }
         i = spec_index(ps->tok);
         if (i >= 0) {
             if (s.other != NULL) {
@@ -234,7 +250,7 @@ Type *parse_type_name(Parser *ps)
 int ps_at_declaration(Parser *ps)
 {
     static const char *const starts[] = {"typedef", "extern", "static", "auto", "register",
-                                         "inline", "_Static_assert", NULL};
+                                         "inline", "__interrupt", "_Static_assert", NULL};
     int i;
 
     for (i = 0; starts[i] != NULL; i++) {

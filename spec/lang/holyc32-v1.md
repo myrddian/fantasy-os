@@ -22,6 +22,8 @@ These words are reserved in a HolyC32 file and must not be used as identifiers. 
 
 The intrinsic names `Fix`, `Unfix`, `Tag`, `Cons`, `Car`, `Cdr` and `SetInterruptHandler` are built in when they are followed by `(` and no declaration of that name is visible. A visible declaration of the same name wins.
 
+The [C builtins](c-builtins-v1.md), `__builtin_ei`, `__builtin_di`, `__builtin_setivec`, `__builtin_settvec`, `__builtin_switch_context` and the `__interrupt` specifier, are accepted in HolyC32 as in C.
+
 `Print` is the runtime's `int Print(const char *fmt, ...)`. A print statement declares it implicitly at file scope when no function named `Print` is visible, so a HolyC32 file needs no header to print.
 
 ## Types
@@ -232,11 +234,11 @@ SetInterruptHandler(TimerTick);
 ```
 
 - `interrupt` applies only to a function declared at file scope: a definition, or a prototype such as `interrupt U0 Tick();`, which lets the handler be installed before it is defined. It takes no parameters and returns `U0`. Each violation is reported at the declaration: "'interrupt' applies only to functions", "interrupt handler 'X' must be defined (declared) at file scope", "... cannot take parameters", "... must return U0".
-- Every HolyC32 declaration of a handler must say `interrupt`, and an ordinary function's must not: "conflicting declarations of 'X': ...". A C file cannot say `interrupt`, so its prototypes of a handler (`void X(void);`) are not compared, but a C *definition* counts as a declaration without `interrupt`: a C definition of X and a HolyC32 `interrupt` declaration of X are an error "conflicting declarations of 'X'", in either file order, reported at the declaration that comes second.
-- A handler cannot be called directly, from HolyC32 or from C, whatever the order of the files: every call whose callee is a named interrupt handler, also through `*`, `&` or a cast as in `(*X)()`, is an error at the call, "cannot call interrupt handler 'X' directly; install it with SetInterruptHandler". The check runs once every file is parsed, so a C file that declares `void X(void);` and calls it is rejected even when it comes before the HolyC32 file that defines the handler. Taking the address (`&X`, or `X` decaying in C) stays legal.
+- Every HolyC32 declaration of a handler must say `interrupt`, and an ordinary function's must not: "conflicting declarations of 'X': ...". A C file cannot say `interrupt`. Its prototypes of a handler that say [`__interrupt`](c-builtins-v1.md#interrupt-handlers) are compared, and its other prototypes (`void X(void);`) are not, but a C *definition* without `__interrupt` counts as a declaration without `interrupt`: a C definition of X and a HolyC32 `interrupt` declaration of X are an error "conflicting declarations of 'X'", in either file order, reported at the declaration that comes second.
+- A handler cannot be called directly, from HolyC32 or from C, whatever the order of the files: every call whose callee is a named interrupt handler, also through `*`, `&` or a cast as in `(*X)()`, is an error at the call, "cannot call interrupt handler 'X' directly; install it with SetInterruptHandler or __builtin_setivec". The check runs once every file is parsed, so a C file that declares `void X(void);` and calls it is rejected even when it comes before the HolyC32 file that defines the handler. Taking the address (`&X`, or `X` decaying in C) stays legal.
 - Calling a handler through any expression the compiler cannot resolve to the function is undefined behaviour, for example `(0, Tick)()`, `(c ? Tick : Tick)()` or a function pointer variable. Only a call whose callee is the handler's name, possibly under `*`, `&` or a cast, is detected. The handler's `IRET` pops the caller's return address as an interrupted NPC and sets IE.
 - `SetInterruptHandler(Name)` installs a handler: the argument is a handler's name or `&Name`. Anything else is an error: "'SetInterruptHandler' needs an interrupt handler". The call has type `U0`.
-- The handler runs with interrupts disabled. It must acknowledge its source at the interrupt controller ([peripherals v2](../devices/mmio-v2.md#interrupt-controller)). Interrupts are enabled and disabled with `asm { EI }` and `asm { DI }`.
+- The handler runs with interrupts disabled. It must acknowledge its source at the interrupt controller ([peripherals v2](../devices/mmio-v2.md#interrupt-controller)). Interrupts are enabled and disabled with `asm { EI }` and `asm { DI }`, or with `__builtin_ei()` and `__builtin_di()`.
 - A handler may call ordinary functions. Data it shares with the interrupted program should be `volatile`.
 
 **Code:** [c-calling-v1, interrupt handlers](../abi/c-calling-v1.md#interrupt-handlers): `ENTER m`, the body, `LEAVE`, `IRET`. Every `return;` and the end of the body leave through `LEAVE; IRET`. `SetInterruptHandler(Name)` is `LIT Name; SETIVEC`.
@@ -270,7 +272,7 @@ asm {
 asm { LIT 5; CALL &Double; DROP }
 ```
 
-- Mnemonics are the native assembler's, case-sensitive: `HALT` through `SPILL`. An unknown name is an error: "unknown asm mnemonic 'X'".
+- Mnemonics are the native assembler's, case-sensitive: `HALT` through `SPILL`, and native ISA v3's `SETTVEC` in a program compiled with `--isa=3` ([C builtins](c-builtins-v1.md#target-options)). An unknown name is an error: "unknown asm mnemonic 'X'". `SETTVEC` without `--isa=3` is "'SETTVEC' needs native ISA v3; compile with --isa=3".
 - `LIT`, `JMP`, `JZ`, `CALL`, `PICK`, `ENTER`, `LDL`, `STL`, `LEAL`, `RDCTX` and `WRCTX` need one operand, and every other mnemonic takes none ("'X' needs an operand", "'X' takes no operand").
 - An operand is a number, optionally negated, or `&identifier`, the address of a global object, device or function. A local cannot be named ("asm operand '&x' must name a global object or function"). The `RDCTX` and `WRCTX` code must be 0 to 7.
 - Macros expand inside the block, so a `#define` constant can be an operand.
@@ -305,16 +307,17 @@ Arguments are converted to the parameter types as by assignment. The intrinsics 
 
 ## C mode
 
-C mode never accepts HolyC32 syntax. The HolyC32 words (`U32`, `class`, `asm`, ...) stay ordinary identifiers in C, so a construct is recognized by its shape and only while the word has no declaration in scope: a `typedef int U32;` in a C file keeps working. Each construct below, compiled in a `.c` file (or with `-std=c`), gets one error that names HolyC32 and says what to do, at the token shown, and the statement or declaration is then skipped:
+C mode never accepts HolyC32 syntax. The machine operations a kernel needs are the [C builtins](c-builtins-v1.md) instead, reserved names that need no new syntax. The HolyC32 words (`U32`, `class`, `asm`, ...) stay ordinary identifiers in C, so a construct is recognized by its shape and only while the word has no declaration in scope: a `typedef int U32;` in a C file keeps working. Each construct below, compiled in a `.c` file (or with `-std=c`), gets one error that names HolyC32 and says what to do, at the token shown, and the statement or declaration is then skipped:
 
 | HolyC32 construct | Reported at | In C mode |
 | --- | --- | --- |
 | `class Name`, `class {` | `class` | "'class' is HolyC32; use struct or compile with -HC" |
 | `U0 ... Bool` before a declarator or `*` | the type name | "'U32' is a HolyC32 type; use 'unsigned int' or compile with -HC" (the C type is named: `void`, `unsigned char`, `char`, `unsigned short`, `short`, `unsigned int`, `int`, `_Bool`). In a cast or `sizeof` the same message replaces "use of undeclared identifier" |
-| `Fix` `Unfix` `Tag` `Cons` `Car` `Cdr` `SetInterruptHandler` | the name | "'Fix' is a HolyC32 intrinsic; there is no C equivalent, compile with -HC", where C finds an undeclared identifier |
+| `Fix` `Unfix` `Tag` `Cons` `Car` `Cdr` | the name | "'Fix' is a HolyC32 intrinsic; there is no C equivalent, compile with -HC", where C finds an undeclared identifier |
+| `SetInterruptHandler` | the name | "'SetInterruptHandler' is a HolyC32 intrinsic; use __builtin_setivec in C, or compile with -HC", where C finds an undeclared identifier |
 | `device T NAME ...;` | `device` | "'device' declarations are HolyC32; use a volatile pointer to the address, or compile with -HC" |
 | `device T NAME @ ADDR;` | the `@` | "'@' is HolyC32 (device declarations); C has no fixed-address declarations, use a volatile pointer or compile with -HC". The preprocessor reports it and the compile stops before parsing |
-| `interrupt U0 F()` | `interrupt` | "'interrupt' handlers are HolyC32; compile the handler as HolyC32 (-HC or a .HC file)" |
+| `interrupt U0 F()` | `interrupt` | "'interrupt' handlers are HolyC32; use __interrupt in C, or compile the handler as HolyC32 (-HC or a .HC file)" |
 | `asm { ... }` | `asm` | "'asm' blocks are HolyC32; compile with -HC, or write the operation in C". `asm` before `(` is an ordinary undeclared identifier |
 | `case a ... b:` | the `...` | "case ranges are HolyC32; write one case per value, or compile with -HC" |
 | `= default` in a parameter | the `=` | "default arguments are HolyC32; pass every argument in C, or compile with -HC" |

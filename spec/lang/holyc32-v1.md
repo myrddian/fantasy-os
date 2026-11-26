@@ -232,9 +232,9 @@ SetInterruptHandler(TimerTick);
 ```
 
 - `interrupt` applies only to a function declared at file scope: a definition, or a prototype such as `interrupt U0 Tick();`, which lets the handler be installed before it is defined. It takes no parameters and returns `U0`. Each violation is reported at the declaration: "'interrupt' applies only to functions", "interrupt handler 'X' must be defined (declared) at file scope", "... cannot take parameters", "... must return U0".
-- Every HolyC32 declaration of a handler must say `interrupt`, and an ordinary function's must not: "conflicting declarations of 'X': ...". A C file cannot say `interrupt`, so its declarations of a handler (`void X(void);`) are not compared.
+- Every HolyC32 declaration of a handler must say `interrupt`, and an ordinary function's must not: "conflicting declarations of 'X': ...". A C file cannot say `interrupt`, so its prototypes of a handler (`void X(void);`) are not compared, but a C *definition* counts as a declaration without `interrupt`: a C definition of X and a HolyC32 `interrupt` declaration of X are an error "conflicting declarations of 'X'", in either file order, reported at the declaration that comes second.
 - A handler cannot be called directly, from HolyC32 or from C, whatever the order of the files: every call whose callee is a named interrupt handler, also through `*`, `&` or a cast as in `(*X)()`, is an error at the call, "cannot call interrupt handler 'X' directly; install it with SetInterruptHandler". The check runs once every file is parsed, so a C file that declares `void X(void);` and calls it is rejected even when it comes before the HolyC32 file that defines the handler. Taking the address (`&X`, or `X` decaying in C) stays legal.
-- Calling a handler through a function pointer variable cannot be detected and is undefined behaviour: the handler's `IRET` pops the caller's return address as an interrupted NPC and sets IE.
+- Calling a handler through any expression the compiler cannot resolve to the function is undefined behaviour, for example `(0, Tick)()`, `(c ? Tick : Tick)()` or a function pointer variable. Only a call whose callee is the handler's name, possibly under `*`, `&` or a cast, is detected. The handler's `IRET` pops the caller's return address as an interrupted NPC and sets IE.
 - `SetInterruptHandler(Name)` installs a handler: the argument is a handler's name or `&Name`. Anything else is an error: "'SetInterruptHandler' needs an interrupt handler". The call has type `U0`.
 - The handler runs with interrupts disabled. It must acknowledge its source at the interrupt controller ([peripherals v2](../devices/mmio-v2.md#interrupt-controller)). Interrupts are enabled and disabled with `asm { EI }` and `asm { DI }`.
 - A handler may call ordinary functions. Data it shares with the interrupted program should be `volatile`.
@@ -305,22 +305,28 @@ Arguments are converted to the parameter types as by assignment. The intrinsics 
 
 ## C mode
 
-C mode never accepts HolyC32 syntax. Each addition, compiled in a `.c` file (or with `-std=c`):
+C mode never accepts HolyC32 syntax. The HolyC32 words (`U32`, `class`, `asm`, ...) stay ordinary identifiers in C, so a construct is recognized by its shape and only while the word has no declaration in scope: a `typedef int U32;` in a C file keeps working. Each construct below, compiled in a `.c` file (or with `-std=c`), gets one error that names HolyC32 and says what to do, at the token shown, and the statement or declaration is then skipped:
+
+| HolyC32 construct | Reported at | In C mode |
+| --- | --- | --- |
+| `class Name`, `class {` | `class` | "'class' is HolyC32; use struct or compile with -HC" |
+| `U0 ... Bool` before a declarator or `*` | the type name | "'U32' is a HolyC32 type; use 'unsigned int' or compile with -HC" (the C type is named: `void`, `unsigned char`, `char`, `unsigned short`, `short`, `unsigned int`, `int`, `_Bool`). In a cast or `sizeof` the same message replaces "use of undeclared identifier" |
+| `Fix` `Unfix` `Tag` `Cons` `Car` `Cdr` `SetInterruptHandler` | the name | "'Fix' is a HolyC32 intrinsic; there is no C equivalent, compile with -HC", where C finds an undeclared identifier |
+| `device T NAME ...;` | `device` | "'device' declarations are HolyC32; use a volatile pointer to the address, or compile with -HC" |
+| `device T NAME @ ADDR;` | the `@` | "'@' is HolyC32 (device declarations); C has no fixed-address declarations, use a volatile pointer or compile with -HC". The preprocessor reports it and the compile stops before parsing |
+| `interrupt U0 F()` | `interrupt` | "'interrupt' handlers are HolyC32; compile the handler as HolyC32 (-HC or a .HC file)" |
+| `asm { ... }` | `asm` | "'asm' blocks are HolyC32; compile with -HC, or write the operation in C". `asm` before `(` is an ordinary undeclared identifier |
+| `case a ... b:` | the `...` | "case ranges are HolyC32; write one case per value, or compile with -HC" |
+| `= default` in a parameter | the `=` | "default arguments are HolyC32; pass every argument in C, or compile with -HC" |
+| `F(1, , 3)`, `F(1,)` | the empty position's `,` or `)` | "empty argument positions are HolyC32; pass every argument in C, or compile with -HC" |
+| a statement at file scope: `if`, `for`, ..., `F(1);`, `x = 1;`, `x++;` | its first token | "top-level statements are HolyC32; put the code in a function or compile with -HC" |
+| a string at file scope | the string | "top-level statements are HolyC32 (a bare string prints there); put the code in a function or compile with -HC" |
+
+Constructs that are valid C keep their C meaning:
 
 | HolyC32 construct | In C mode |
 | --- | --- |
-| `U0` ... `Bool`, `class` | ordinary identifiers: a declaration that uses one as a type is a syntax error |
-| `"fmt", args;` | not a print: `"fmt";` is a valid C expression statement that prints nothing, and `"fmt", x;` is a comma expression |
-| `= default` in a parameter | syntax error, "expected ')'" |
-| `F(1, , 3)` | syntax error, "expected expression" |
+| `"fmt", args;` inside a function | not a print: `"fmt";` is a valid C expression statement that prints nothing, and `"fmt", x;` is a comma expression |
 | `F;` | a function designator, as C says, not a call |
-| `case a ... b:` | syntax error, "expected ':'" |
-| top-level statements | "expected a declaration" |
-| `device ... @ ADDR` | "stray '@' in program" |
-| `interrupt U0 F()` | "expected a declaration" |
-| `asm { ... }` | "use of undeclared identifier 'asm'" |
-| `Fix`, `Car`, `SetInterruptHandler`, ... | undeclared identifiers |
 | `()` | parameters unspecified (C99), not "no parameters" |
 | `U8 *` from `char *` | "incompatible pointer types" |
-
-Task 8 of the compiler plan replaces these messages with ones that name HolyC32.

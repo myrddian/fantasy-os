@@ -158,13 +158,15 @@ void holyc_check_interrupt(Parser *ps, const Token *at, const Token *name, Type 
     }
 }
 
-/* Records whether a HolyC32 declaration of function fn says 'interrupt'. Every HolyC32
- * declaration must agree; C declarations cannot say it and are not compared. */
+/* Records whether a declaration of function fn says 'interrupt'. Every HolyC32 declaration and
+ * every definition, in either dialect, must agree: a C definition is "without interrupt".
+ * C prototypes cannot say it and are not compared, so a C file can declare a handler to take
+ * its address. */
 void holyc_mark_interrupt(Parser *ps, Obj *fn, const Token *name, int is_interrupt)
 {
     int kind = is_interrupt ? 1 : -1;
 
-    if (!holyc(ps) || fn == NULL || !fn->is_function) {
+    if (fn == NULL || !fn->is_function) {
         return;
     }
     if (fn->interrupt_decl != 0 && fn->interrupt_decl != kind) {

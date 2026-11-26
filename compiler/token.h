@@ -55,6 +55,7 @@ typedef struct TokenList {
     int count;
     const char *path;
     Dialect dialect; /* resolved: DIALECT_HOLYC or DIALECT_C */
+    int is_runtime;  /* one of the runtime's sources, which main adds after the user's files */
 } TokenList;
 
 /* Lexes NUL-terminated text into a list ending with TK_EOF. Positions start at line 1, col 1 and

@@ -65,7 +65,13 @@ static Token *convert(Pp *pp, Token *t, Token *out)
     case TK_IDENT:
     case TK_PUNCT: break;
     default:
-        diag_error(t->file, t->line, t->col, "stray '%s' in program", t->text);
+        if (t->text[0] == '@') {
+            diag_error(t->file, t->line, t->col,
+                       "'@' is HolyC32 (device declarations); C has no fixed-address "
+                       "declarations, use a volatile pointer or compile with -HC");
+        } else {
+            diag_error(t->file, t->line, t->col, "stray '%s' in program", t->text);
+        }
         break;
     }
     return t->next;

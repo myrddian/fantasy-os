@@ -229,6 +229,7 @@ static int add_runtime_units(Options *opt, const char *runtime, TokenList **unit
             abort();
         }
         units[*count] = preprocess(path, DIALECT_C, opt->includes);
+        units[*count]->is_runtime = 1;
         (*count)++;
     }
     return 1;

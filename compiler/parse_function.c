@@ -3,10 +3,11 @@
 #include <string.h>
 
 /* The runtime's sources follow the user's files, so a user function that shares a runtime name
- * is found when the runtime's definition is parsed. Say so, and point at the user's. */
+ * is found when the runtime's definition is parsed. Say so, and point at the user's. The units
+ * main added are flagged, so the test does not depend on any path. */
 static void report_redefinition(Parser *ps, const Obj *first, const Token *name)
 {
-    if (name->file != NULL && strstr(name->file, "/runtime/") != NULL && first->def_tok != NULL) {
+    if (ps->unit->is_runtime && !first->def_runtime && first->def_tok != NULL) {
         ps_error(ps, first->def_tok, "redefinition of '%s' (also defined by the runtime)",
                  name->text);
         return;
@@ -70,13 +71,15 @@ void parse_function(Parser *ps, const DeclSpec *ds, const Token *name, Type *typ
     }
     if (fn->body != NULL) {
         report_redefinition(ps, fn, name);
+    } else {
+        holyc_mark_interrupt(ps, fn, name, ds->is_interrupt);
     }
     fn->def_tok = name;
+    fn->def_runtime = ps->unit->is_runtime;
     if (ret->kind != TY_VOID && !type_is_complete(ret)) {
         ps_error(ps, name, "function '%s' has incomplete return type", name->text);
     }
     fn->is_defined = 1;
-    holyc_mark_interrupt(ps, fn, name, ds->is_interrupt);
     fn->params = NULL;
     fn->locals = NULL;
     fn->labels = NULL;
@@ -101,7 +104,9 @@ static void parse_unit(Parser *ps)
         if (ps_accept(ps, ";")) {
             continue;
         }
-        if (holyc(ps) && !ps_at_declaration(ps)) {
+        if (c_leak_statement(ps, 1)) {
+            /* reported: resynchronized below */
+        } else if (holyc(ps) && !ps_at_declaration(ps)) {
             holyc_toplevel_statement(ps); /* a HolyC32 top-level statement */
         } else {
             parse_declaration(ps, 1);
@@ -134,6 +139,7 @@ Program *parse_program(TokenList **files, int count)
         ps.unit = &prog->units[i];
         ps.unit->path = files[i]->path;
         ps.unit->dialect = files[i]->dialect;
+        ps.unit->is_runtime = files[i]->is_runtime;
         ps.dialect = files[i]->dialect;
         ps.tok = files[i]->tokens;
         ps.externals = &externals;

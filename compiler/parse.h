@@ -192,6 +192,13 @@ void holyc_mark_interrupt(Parser *ps, Obj *fn, const Token *name, int is_interru
 void holyc_toplevel_statement(Parser *ps);
 void holyc_finish_unit(Parser *ps);
 
+/* c_dialect.c: HolyC32 constructs in a C file. Each returns 1 after reporting one. */
+int c_leak_statement(Parser *ps, int file_scope);
+int c_leak_identifier(Parser *ps, const Token *tok);
+int c_leak_default_arg(Parser *ps);
+int c_leak_case_range(Parser *ps);
+int c_leak_empty_argument(Parser *ps, int count);
+
 /* holyc_call.c: default arguments, calls without parentheses, intrinsics */
 Param *holyc_default_param(Parser *ps, Param *p);
 Node *holyc_call(Parser *ps, Node *callee, const Token *tok);

@@ -40,6 +40,9 @@ static Param *parse_param(Parser *ps)
     DeclSpec ds;
 
     p->tok = ps->tok;
+    if (c_leak_statement(ps, 0)) {
+        return NULL;
+    }
     if (!parse_declspec(ps, &ds, 1)) {
         ps_syntax_error(ps, "expected parameter declaration", NULL);
         return NULL;

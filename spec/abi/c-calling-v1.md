@@ -133,7 +133,7 @@ Three routines have no C source because the code generator supplies them. start.
 | `int __cc_main(void)` | pushes `LIT 0` per parameter of `main` (argc 0, argv NULL), calls it, and returns its result. A void `main` gives 0, and a program with no `main` gives 0 |
 | `void __cc_halt(unsigned)` | `HALT`: the argument is TOS. `abort` uses it with `0xDEADBEEF` and `exit(n)` with `n`. The return stack stays as it was |
 
-The runtime functions (`string.h`, `stdlib.h`, `Print` and the `cons32_` functions) are strong symbols in the same program. A program function with one of their names is a redefinition error, reported at the program's definition as "redefinition of 'name' (also defined by the runtime)". The error is recognized when the runtime's source path contains `/runtime/`. `free` and `realloc` do not detect a bad or repeated pointer: that is undefined behavior.
+The runtime functions (`string.h`, `stdlib.h`, `Print` and the `cons32_` functions) are strong symbols in the same program. A program function with one of their names is a redefinition error, reported at the program's definition as "redefinition of 'name' (also defined by the runtime)". The compiler marks the runtime's source files itself when it adds them after the user's files, so the error does not depend on any path: a user directory named `runtime` is not special, and a runtime found through `CONS32_RUNTIME` in a directory of any name is still the runtime. `free` and `realloc` do not detect a bad or repeated pointer: that is undefined behavior.
 
 ### Compiler-internal helpers
 

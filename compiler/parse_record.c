@@ -112,7 +112,7 @@ static Member *parse_members(Parser *ps, TypeKind kind)
             parse_static_assert(ps);
             continue;
         }
-        if (!parse_declspec(ps, &ds, 0)) {
+        if (c_leak_statement(ps, 0) || !parse_declspec(ps, &ds, 0)) {
             ps_syntax_error(ps, "expected member declaration", NULL);
         } else if (ps_at(ps, ";")) {
             ps_error(ps, ps->tok, "declaration does not declare anything");

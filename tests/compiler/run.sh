@@ -27,6 +27,13 @@
 #   CC -I compiler/runtime/include FILE -o out.c32n
 # so later tasks find the runtime headers; sources of the runtime are located by the compiler.
 #
+# diagnostics/messages/*.c pin positions: the compiler runs from inside messages/ as
+#   CC -I compiler/runtime/include NAME -o out
+# and stderr must equal the `// error:` lines exactly, in order, with nothing else. These lines
+# give the whole message, so file:line:col of each error is checked. A `// runtime: copy` line
+# makes the compiler find a copy of compiler/runtime outside any directory named runtime, through
+# CONS32_RUNTIME. A `// not: SUBSTRING` line names text stderr must not contain.
+#
 # sema/*.c and sema/*.HC must pass `CC --check -I compiler/runtime/include FILE` (parse and check
 # only) with exit status 0 and nothing on stderr.
 #
@@ -246,6 +253,50 @@ run_diagnostic() {
     check_errors "$1" "$(basename "$1")" "$status"
 }
 
+# Succeeds when stderr contains text that FILE names with a `// not:` line.
+has_forbidden_text() {
+    directives not "$1" > "$scratch/forbidden"
+    while IFS= read -r text; do
+        if grep -Fq -- "$text" "$scratch/err"; then
+            return 0
+        fi
+    done < "$scratch/forbidden"
+    return 1
+}
+
+# Checks stderr of messages/ test NAME: exactly its `// error:` lines, no `// not:` text.
+run_message() {
+    name=$(basename "$1")
+    status=0
+    rm -f "$scratch/out.c32n"
+    if directives runtime "$1" | grep -q '^copy$'; then
+        rm -rf "$scratch/rtcopy"
+        cp -R "$root/compiler/runtime" "$scratch/rtcopy"
+        runtime_dir="$scratch/rtcopy"
+    else
+        runtime_dir=
+    fi
+    with_files "$1" > "$scratch/with"
+    # shellcheck disable=SC2046
+    (cd "$here/diagnostics/messages" &&
+        CONS32_RUNTIME=${runtime_dir:-${CONS32_RUNTIME:-}} \
+            "$cc" -I "$include" "$name" $(sed "s|^$here/diagnostics/messages/||" "$scratch/with") \
+            -o "$scratch/out.c32n") 2> "$scratch/err" || status=$?
+    directives error "$1" > "$scratch/want"
+    if [ "$status" -ne 1 ]; then
+        fail "$name" "expected exit status 1, got $status"
+    elif [ ! -s "$scratch/want" ]; then
+        fail "$name" "missing // error: line"
+    elif ! diff -u "$scratch/want" "$scratch/err" > "$scratch/diff"; then
+        fail "$name" "stderr differs from the // error: lines"
+        cat "$scratch/diff" >&2
+    elif has_forbidden_text "$1"; then
+        fail "$name" "stderr has text named by // not:"
+    else
+        passed=$((passed + 1))
+    fi
+}
+
 run_sema() {
     name=$(basename "$1")
     status=0
@@ -287,6 +338,9 @@ for file in "$here"/programs/*.c "$here"/programs/*.HC; do
 done
 for file in "$here"/diagnostics/*.c "$here"/diagnostics/*.HC; do
     [ -f "$file" ] && run_diagnostic "$file"
+done
+for file in "$here"/diagnostics/messages/*.c; do
+    [ -f "$file" ] && run_message "$file"
 done
 for file in "$here"/sema/*.c "$here"/sema/*.HC; do
     [ -f "$file" ] && run_sema "$file"

@@ -89,9 +89,25 @@ void ps_syntax_error(Parser *ps, const char *fmt, const char *arg)
     ps->panic = 1;
 }
 
+/* A closing token that is missing at the end of a line is reported just after the line's last
+ * token, where it belongs, rather than at the next line's first token. */
+static int missing_at_line_end(Parser *ps, const char *punct)
+{
+    const Token *last = ps->last;
+
+    if (ps->panic || last == NULL || ps->tok->kind == TK_EOF || ps->tok->line <= last->line ||
+        ps->tok->file != last->file || (strcmp(punct, ";") != 0 && strcmp(punct, ")") != 0 &&
+                                        strcmp(punct, "]") != 0)) {
+        return 0;
+    }
+    diag_error(last->file, last->line, last->col + last->len, "expected '%s'", punct);
+    ps->panic = 1;
+    return 1;
+}
+
 void ps_expect(Parser *ps, const char *punct)
 {
-    if (!ps_accept(ps, punct)) {
+    if (!ps_accept(ps, punct) && !missing_at_line_end(ps, punct)) {
         ps_syntax_error(ps, "expected '%s'", punct);
     }
 }

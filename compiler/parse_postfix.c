@@ -67,7 +67,9 @@ static Node *identifier(Parser *ps, const Token *tok)
         return n;
     }
     if (sym == NULL) {
-        ps_error(ps, tok, "use of undeclared identifier '%s'", tok->text);
+        if (!c_leak_identifier(ps, tok)) {
+            ps_error(ps, tok, "use of undeclared identifier '%s'", tok->text);
+        }
         return sema_error_node(ps, tok);
     }
     if (sym->kind == SYM_ENUM_CONST) {
@@ -156,6 +158,9 @@ static Node *parse_call(Parser *ps, Node *callee, const Token *tok)
     head.next = NULL;
     if (!ps_at(ps, ")")) {
         do {
+            if (c_leak_empty_argument(ps, count)) {
+                break;
+            }
             tail->next = parse_assign(ps);
             tail = tail->next;
             count++;

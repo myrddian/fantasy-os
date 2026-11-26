@@ -241,7 +241,11 @@ Node *parse_stmt(Parser *ps)
         ps->panic = 0; /* the statement is consumed whole: nothing left to cascade */
         return n;
     }
-    n = statement(ps);
+    if (c_leak_statement(ps, 0)) {
+        n = new_stmt(ps, ND_BLOCK, ps->tok); /* a HolyC32 construct: reported, skipped */
+    } else {
+        n = statement(ps);
+    }
     ps_unnest(ps, NEST_STMT);
     return n;
 }

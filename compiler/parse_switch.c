@@ -63,6 +63,9 @@ Node *parse_case(Parser *ps, Node *n)
         ps_error(ps, n->tok, "case label not within a switch statement");
     }
     ok = parse_const_expr(ps, &n->value, "case label") != NULL;
+    if (c_leak_case_range(ps)) {
+        return n;
+    }
     if (holyc(ps) && ps_at(ps, "...")) {
         last = holyc_case_range(ps, n, ok);
     } else if (ok) {

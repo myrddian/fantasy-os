@@ -146,6 +146,7 @@ struct Obj {
     Obj *locals;     /* every automatic object, linked by next */
     Node *body;
     const Token *def_tok; /* the name token of the definition */
+    int def_runtime;      /* the definition is in one of the runtime's sources */
     Label *labels;
     Obj *next;
     Obj *next_param;
@@ -186,6 +187,7 @@ struct Node {
 typedef struct Unit {
     const char *path;
     Dialect dialect;
+    int is_runtime; /* one of the runtime's sources */
     Obj *toplevel;
 } Unit;
 

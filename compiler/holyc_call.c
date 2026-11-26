@@ -43,7 +43,7 @@ Param *holyc_default_param(Parser *ps, Param *p)
     const Token *at;
     Node *e;
 
-    if (!holyc(ps) || !ps_accept(ps, "=")) {
+    if (c_leak_default_arg(ps) || !holyc(ps) || !ps_accept(ps, "=")) {
         return p;
     }
     at = ps->tok;

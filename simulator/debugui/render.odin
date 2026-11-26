@@ -6,13 +6,13 @@ import mu "vendor:microui"
 // layout, then microui's command list for the pane bodies.
 
 render_frame :: proc(ui: ^Ui, draw: Draw) {
-	draw.clip(0, 0, ui.width, ui.height)
-	draw.fill(0, 0, ui.width, ui.height, false)
+	draw_clip(draw, 0, 0, ui.width, ui.height)
+	draw_fill(draw, 0, 0, ui.width, ui.height, false)
 	for p in Pane {
 		render_pane_chrome(ui.layout.panes[p], pane_title(p), draw)
 	}
 	render_commands(&ui.mu, ui.width, ui.height, draw)
-	draw.clip(0, 0, ui.width, ui.height)
+	draw_clip(draw, 0, 0, ui.width, ui.height)
 	render_bottom_lines(ui, draw)
 }
 
@@ -22,16 +22,16 @@ render_pane_chrome :: proc(r: Rect, title: string, draw: Draw) {
 		return
 	}
 	x1, y1 := r.x + r.w - 1, r.y + r.h - 1
-	draw.rule(r.x, r.y, x1, r.y)
-	draw.rule(r.x, y1, x1, y1)
-	draw.rule(r.x, r.y, r.x, y1)
-	draw.rule(x1, r.y, x1, y1)
+	draw_rule(draw, r.x, r.y, x1, r.y)
+	draw_rule(draw, r.x, y1, x1, y1)
+	draw_rule(draw, r.x, r.y, r.x, y1)
+	draw_rule(draw, x1, r.y, x1, y1)
 	cells := (r.w - 2 * BORDER) / CELL_W
 	if cells > 0 && r.h >= 2 * BORDER + CELL_H {
-		draw.text(r.x + BORDER, r.y + BORDER, title[:min(len(title), cells)], false)
+		draw_text(draw, r.x + BORDER, r.y + BORDER, title[:min(len(title), cells)], false)
 	}
 	if r.h >= 2 * BORDER + TITLE_H {
-		draw.rule(r.x + BORDER, r.y + BORDER + CELL_H, x1 - BORDER, r.y + BORDER + CELL_H)
+		draw_rule(draw, r.x + BORDER, r.y + BORDER + CELL_H, x1 - BORDER, r.y + BORDER + CELL_H)
 	}
 }
 
@@ -42,8 +42,8 @@ render_bottom_lines :: proc(ui: ^Ui, draw: Draw) {
 	if cells <= 0 || top < 0 {
 		return
 	}
-	draw.text(0, top, ui.doc_line[:min(len(ui.doc_line), cells)], false)
-	draw.text(0, top + CELL_H, ui.who_line[:min(len(ui.who_line), cells)], false)
+	draw_text(draw, 0, top, ui.doc_line[:min(len(ui.doc_line), cells)], false)
+	draw_text(draw, 0, top + CELL_H, ui.who_line[:min(len(ui.who_line), cells)], false)
 }
 
 // Black or white from a microui colour. Only these two ever reach Draw.
@@ -52,8 +52,53 @@ is_black :: proc(c: mu.Color) -> bool {
 	return int(c.r) + int(c.g) + int(c.b) < 3 * 128
 }
 
+// The recent fills of one frame, newest last. Text takes its video from the fill under each of its
+// cells: a cell on a black fill is drawn inverse, whatever colour microui asked for.
+HISTORY :: 256
+
+@(private = "file")
+Fill_History :: struct {
+	rects: [HISTORY]mu.Rect,
+	black: [HISTORY]bool,
+	count: int,
+}
+
+@(private = "file")
+history_add :: proc(h: ^Fill_History, r: mu.Rect, black: bool) {
+	h.rects[h.count % HISTORY], h.black[h.count % HISTORY] = r, black
+	h.count += 1
+}
+
+// Whether the newest fill covering the point is black. Nothing covering it means the white window.
+@(private = "file")
+history_black_at :: proc(h: ^Fill_History, x, y: int) -> bool {
+	for i := h.count - 1; i >= max(h.count - HISTORY, 0); i -= 1 {
+		r := h.rects[i % HISTORY]
+		if x >= int(r.x) && x < int(r.x + r.w) && y >= int(r.y) && y < int(r.y + r.h) {
+			return h.black[i % HISTORY]
+		}
+	}
+	return false
+}
+
+// Draws the string in runs of equal video, so a partly selected string is partly inverse.
+@(private = "file")
+render_text :: proc(h: ^Fill_History, x, y: int, s: string, draw: Draw) {
+	start := 0
+	for start < len(s) {
+		inverse := history_black_at(h, x + start * CELL_W + CELL_W / 2, y + CELL_H / 2)
+		end := start + 1
+		for end < len(s) && history_black_at(h, x + end * CELL_W + CELL_W / 2, y + CELL_H / 2) == inverse {
+			end += 1
+		}
+		draw_text(draw, x + start * CELL_W, y, s[start:end], inverse)
+		start = end
+	}
+}
+
 @(private = "file")
 render_commands :: proc(ctx: ^mu.Context, w, h: int, draw: Draw) {
+	history: Fill_History
 	cmd: ^mu.Command
 	for mu.next_command(ctx, &cmd) {
 		switch c in cmd.variant {
@@ -62,12 +107,13 @@ render_commands :: proc(ctx: ^mu.Context, w, h: int, draw: Draw) {
 			render_clip(c.rect, w, h, draw)
 		case ^mu.Command_Rect:
 			if c.color.a != 0 {
-				draw.fill(int(c.rect.x), int(c.rect.y), int(c.rect.w), int(c.rect.h), is_black(c.color))
+				history_add(&history, c.rect, is_black(c.color))
+				draw_fill(draw, int(c.rect.x), int(c.rect.y), int(c.rect.w), int(c.rect.h), is_black(c.color))
 			}
 		case ^mu.Command_Text:
-			draw.text(int(c.pos.x), int(c.pos.y), c.str, !is_black(c.color))
+			render_text(&history, int(c.pos.x), int(c.pos.y), c.str, draw)
 		case ^mu.Command_Icon:
-			render_icon(c, draw)
+			render_icon(&history, c, draw)
 		}
 	}
 }
@@ -77,12 +123,12 @@ render_commands :: proc(ctx: ^mu.Context, w, h: int, draw: Draw) {
 render_clip :: proc(r: mu.Rect, w, h: int, draw: Draw) {
 	x0, y0 := max(int(r.x), 0), max(int(r.y), 0)
 	x1, y1 := min(int(r.x) + int(r.w), w), min(int(r.y) + int(r.h), h)
-	draw.clip(x0, y0, max(x1 - x0, 0), max(y1 - y0, 0))
+	draw_clip(draw, x0, y0, max(x1 - x0, 0), max(y1 - y0, 0))
 }
 
 // Icons are single CP437 glyphs centred in their rectangle.
 @(private = "file")
-render_icon :: proc(c: ^mu.Command_Icon, draw: Draw) {
+render_icon :: proc(h: ^Fill_History, c: ^mu.Command_Icon, draw: Draw) {
 	glyph: string
 	switch c.id {
 	case .NONE, .RESIZE:
@@ -98,5 +144,5 @@ render_icon :: proc(c: ^mu.Command_Icon, draw: Draw) {
 	}
 	x := int(c.rect.x) + (int(c.rect.w) - CELL_W) / 2
 	y := int(c.rect.y) + (int(c.rect.h) - CELL_H) / 2
-	draw.text(x, y, glyph, !is_black(c.color))
+	render_text(h, x, y, glyph, draw)
 }

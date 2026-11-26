@@ -1,5 +1,7 @@
 package debugui
 
+import "core:fmt"
+import "core:strings"
 import "core:testing"
 import "cons32:simulator/debugview"
 import mu "vendor:microui"
@@ -63,34 +65,167 @@ pinned_rectangles_at_1600_by_1000 :: proc(t: ^testing.T) {
 }
 
 @(test)
-frame_requests_only_black_and_white :: proc(t: ^testing.T) {
+style_colours_are_black_or_white :: proc(t: ^testing.T) {
 	ui := new(Ui)
 	defer free(ui)
-	rec: Recorder
-	defer recorder_destroy(&rec)
 	ui_init(ui)
-
 	for c in ui.mu.style.colors {
 		white := c.r == 255 && c.g == 255 && c.b == 255
 		black := c.r == 0 && c.g == 0 && c.b == 0
 		testing.expect(t, (white || black) && c.a == 255, "style colour is black or white")
 	}
-	// The recording interface can only carry black and white (a bool). Drawing stays inside the window.
-	procs := Pane_Procs{}
-	procs.body[.CPU] = demo_pane
-	run_frame(ui, &rec, {mouse_x = 1000, mouse_y = 40}, 1600, 1000, procs)
-	for op in rec.ops {
-		if op.kind == .Fill {
-			testing.expect(t, op.x >= 0 && op.y >= 0 && op.x + op.w <= 1600 && op.y + op.h <= 1000, "fill in window")
-		}
-	}
 }
+
+@(private = "file")
+button_rect: mu.Rect
 
 @(private = "file")
 demo_pane :: proc(ctx: ^mu.Context, view: ^debugview.Debug_View, body: mu.Rect) {
 	mu.layout_row(ctx, {-1}, 0)
 	mu.label(ctx, "hello")
 	mu.button(ctx, "press")
+	button_rect = ctx.last_rect
+}
+
+@(private = "file")
+count_fills :: proc(rec: ^Recorder, r: mu.Rect, black: bool) -> int {
+	n := 0
+	for op in rec.ops {
+		if op.kind == .Fill && op.x == int(r.x) && op.y == int(r.y) && op.w == int(r.w) && op.h == int(r.h) &&
+		   op.flag == black {
+			n += 1
+		}
+	}
+	return n
+}
+
+@(private = "file")
+text_inverse :: proc(rec: ^Recorder, s: string) -> (inverse, found: bool) {
+	for op in rec.ops {
+		if op.kind == .Text && op.s == s {
+			return op.flag, true
+		}
+	}
+	return false, false
+}
+
+@(test)
+hover_and_press_draw_exactly_these_ops :: proc(t: ^testing.T) {
+	ui := new(Ui)
+	defer free(ui)
+	rec: Recorder
+	defer recorder_destroy(&rec)
+	ui_init(ui)
+	procs := Pane_Procs{}
+	procs.body[.CPU] = demo_pane
+
+	// Idle: a white button with one border, and plain text. The controls do draw something.
+	run_frame(ui, &rec, {mouse_x = 5, mouse_y = 990}, 1600, 1000, procs)
+	run_frame(ui, &rec, {mouse_x = 5, mouse_y = 990}, 1600, 1000, procs) // the layout settles
+	r := button_rect
+	testing.expect(t, r.w > 0 && r.h > 0, "the demo button was laid out")
+	testing.expect(t, len(rec.ops) > 0)
+	_, label_found := text_inverse(&rec, "hello")
+	testing.expect(t, label_found, "the label is drawn")
+	inverse, found := text_inverse(&rec, "press")
+	testing.expect(t, found && !inverse, "idle text is plain")
+	testing.expect_value(t, count_fills(&rec, {r.x, r.y, r.w, r.h}, false), 1) // the white face
+	testing.expect_value(t, count_fills(&rec, {r.x + 1, r.y, r.w - 2, 1}, true), 0) // no inner border
+	testing.expect_value(t, count_fills(&rec, {r.x, r.y, r.w, r.h}, true), 0)
+
+	// Hover (microui needs one frame to learn which window is under the pointer): a second border
+	// just inside the first, a white face, and still plain text.
+	over := Input{mouse_x = int(r.x + r.w / 2), mouse_y = int(r.y + r.h / 2)}
+	run_frame(ui, &rec, over, 1600, 1000, procs)
+	run_frame(ui, &rec, over, 1600, 1000, procs)
+	inverse, found = text_inverse(&rec, "press")
+	testing.expect(t, found && !inverse, "hovered text is plain")
+	testing.expect_value(t, count_fills(&rec, {r.x + 1, r.y, r.w - 2, 1}, true), 1)
+	testing.expect_value(t, count_fills(&rec, {r.x, r.y, r.w, r.h}, true), 0)
+
+	// Pressed: the face is black and the label is inverse.
+	down := over
+	down.buttons = {.Left}
+	run_frame(ui, &rec, down, 1600, 1000, procs)
+	inverse, found = text_inverse(&rec, "press")
+	testing.expect(t, found && inverse, "pressed text is inverse")
+	testing.expect_value(t, count_fills(&rec, {r.x, r.y, r.w, r.h}, true), 1)
+	testing.expect_value(t, count_fills(&rec, {r.x + 1, r.y, r.w - 2, 1}, true), 0)
+
+	// Released: back to hover.
+	run_frame(ui, &rec, over, 1600, 1000, procs)
+	inverse, found = text_inverse(&rec, "press")
+	testing.expect(t, found && !inverse, "released text is plain")
+	testing.expect_value(t, count_fills(&rec, {r.x, r.y, r.w, r.h}, true), 0)
+}
+
+@(private = "file")
+textbox_rect: mu.Rect
+
+@(private = "file")
+text_buffer: [32]u8
+
+@(private = "file")
+text_length: int
+
+@(private = "file")
+textbox_pane :: proc(ctx: ^mu.Context, view: ^debugview.Debug_View, body: mu.Rect) {
+	mu.layout_row(ctx, {-1}, 0)
+	mu.textbox(ctx, text_buffer[:], &text_length)
+	textbox_rect = ctx.last_rect
+}
+
+@(test)
+selected_text_is_inverse :: proc(t: ^testing.T) {
+	ui := new(Ui)
+	defer free(ui)
+	rec: Recorder
+	defer recorder_destroy(&rec)
+	ui_init(ui)
+	procs := Pane_Procs{}
+	procs.body[.CPU] = textbox_pane
+	copy(text_buffer[:], "abcd")
+	text_length = 4
+
+	run_frame(ui, &rec, {}, 1600, 1000, procs)
+	run_frame(ui, &rec, {}, 1600, 1000, procs) // the layout settles
+	box := textbox_rect
+	click := Input{mouse_x = int(box.x + box.w - 4), mouse_y = int(box.y + box.h / 2)}
+	run_frame(ui, &rec, click, 1600, 1000, procs) // microui learns the hover root a frame late
+	run_frame(ui, &rec, click, 1600, 1000, procs)
+	click.buttons = {.Left}
+	run_frame(ui, &rec, click, 1600, 1000, procs) // focus
+	click.buttons = {}
+	run_frame(ui, &rec, click, 1600, 1000, procs)
+	testing.expect_value(t, ui.mu.focus_id != 0, true)
+
+	// Home, then Shift+Right twice selects "ab". The unselected rest stays plain.
+	run_frame(ui, &rec, {keys = {.Home}}, 1600, 1000, procs)
+	run_frame(ui, &rec, {}, 1600, 1000, procs)
+	run_frame(ui, &rec, {keys = {.Shift, .Right}}, 1600, 1000, procs)
+	run_frame(ui, &rec, {keys = {.Shift}}, 1600, 1000, procs)
+	run_frame(ui, &rec, {keys = {.Shift, .Right}}, 1600, 1000, procs)
+	selected: Op
+	plain: Op
+	for op in rec.ops {
+		if op.kind == .Text && op.s == "ab" {
+			selected = op
+		} else if op.kind == .Text && op.s == "cd" {
+			plain = op
+		}
+	}
+	testing.expect(t, selected.flag, "selected text is inverse")
+	testing.expect(t, plain.s == "cd" && !plain.flag, "unselected text is plain")
+	testing.expect_value(t, plain.x, selected.x + 2 * CELL_W)
+	testing.expect_value(t, count_fills(&rec, {i32(selected.x), i32(selected.y), 2 * CELL_W, CELL_H}, true), 1)
+}
+
+@(test)
+key_map_matches_microui_names :: proc(t: ^testing.T) {
+	for k in Key {
+		want := strings.to_upper(fmt.tprintf("%v", k), context.temp_allocator)
+		testing.expect_value(t, fmt.tprintf("%v", key_map(k)), want)
+	}
 }
 
 @(test)

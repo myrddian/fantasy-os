@@ -81,6 +81,7 @@ ui_init :: proc(ui: ^Ui) {
 	ui.mu.text_width = text_width
 	ui.mu.text_height = text_height
 	set_monochrome_style(ui.mu.style)
+	ui.mu.draw_frame = draw_frame
 	layout_default(&ui.layout)
 	ui.prev_buttons, ui.prev_keys = {}, {}
 	ui.doc_line, ui.who_line = DEFAULT_DOC_LINE, DEFAULT_WHO_LINE
@@ -98,7 +99,7 @@ set_monochrome_style :: proc(s: ^mu.Style) {
 	for &c in s.colors {
 		c = white
 	}
-	for ct in ([]mu.Color_Type{.TEXT, .SELECTION_BG, .BORDER, .TITLE_TEXT, .SCROLL_THUMB}) {
+	for ct in ([]mu.Color_Type{.TEXT, .SELECTION_BG, .BORDER, .TITLE_TEXT, .SCROLL_THUMB, .BUTTON_FOCUS}) {
 		s.colors[ct] = black
 	}
 }
@@ -116,10 +117,38 @@ button_map :: proc(b: Button) -> mu.Mouse {
 	return .LEFT
 }
 
-// microui's Key enum has the same members in the same order as Key here.
-@(private = "file")
 key_map :: proc(k: Key) -> mu.Key {
-	return mu.Key(int(k))
+	switch k {
+	case .Shift:
+		return .SHIFT
+	case .Ctrl:
+		return .CTRL
+	case .Alt:
+		return .ALT
+	case .Backspace:
+		return .BACKSPACE
+	case .Delete:
+		return .DELETE
+	case .Return:
+		return .RETURN
+	case .Left:
+		return .LEFT
+	case .Right:
+		return .RIGHT
+	case .Home:
+		return .HOME
+	case .End:
+		return .END
+	case .A:
+		return .A
+	case .X:
+		return .X
+	case .C:
+		return .C
+	case .V:
+		return .V
+	}
+	return .SHIFT
 }
 
 @(private = "file")
@@ -187,7 +216,6 @@ run_panes :: proc(ui: ^Ui, panes: Pane_Procs) {
 // Runs one frame: lays the panes out, feeds input to microui, runs the pane procedures and draws
 // the result through draw. width and height are the window size in pixels.
 ui_frame :: proc(ui: ^Ui, input: Input, width, height: int, panes: Pane_Procs, draw: Draw) {
-	context.user_ptr = draw.data
 	ui.width, ui.height = max(width, 0), max(height, 0)
 	layout_compute(&ui.layout, ui.width, ui.height)
 	drag_dividers(ui, input, ui.width, ui.height)

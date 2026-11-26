@@ -58,6 +58,7 @@ Layout :: struct {
 	stacked:  bool,
 	dragging: bool,
 	drag:     Divider,
+	grab:     int, // where on the divider the pointer took hold, so the divider does not jump
 }
 
 pane_title :: proc(p: Pane) -> string {
@@ -124,6 +125,7 @@ layout_drag_begin :: proc(l: ^Layout, x, y: int) -> bool {
 	for d in Divider {
 		if rect_has(l.dividers[d], x, y) {
 			l.dragging, l.drag = true, d
+			l.grab = x - l.dividers[d].x if d == .Columns else y - l.dividers[d].y
 			return true
 		}
 	}
@@ -132,7 +134,7 @@ layout_drag_begin :: proc(l: ^Layout, x, y: int) -> bool {
 
 // Moves the dragged divider under the pointer, then re-lays the panes out, which keeps the minimums.
 layout_drag_to :: proc(l: ^Layout, x, y, w, h: int) {
-	if !l.dragging {
+	if !l.dragging || l.stacked {
 		return
 	}
 	area := max(h - BOTTOM_H, 1)
@@ -141,7 +143,7 @@ layout_drag_to :: proc(l: ^Layout, x, y, w, h: int) {
 		pos, extent = x, max(w, 1)
 	}
 	// Rounded up, so that truncating back to pixels lands on the pointer.
-	l.ratio[l.drag] = clamp_span(((pos - GAP / 2) * RATIO_ONE + extent - 1) / extent, 0, RATIO_ONE)
+	l.ratio[l.drag] = clamp_span(((pos - l.grab) * RATIO_ONE + extent - 1) / extent, 0, RATIO_ONE)
 	layout_compute(l, w, h)
 }
 

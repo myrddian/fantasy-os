@@ -48,7 +48,7 @@ dragging_a_divider_moves_it_and_keeps_the_minimums :: proc(t: ^testing.T) {
 	layout_compute(&l, 1600, 1000)
 	div := l.dividers[.Columns]
 	testing.expect(t, layout_drag_begin(&l, div.x + 1, 100))
-	layout_drag_to(&l, 1202, 100, 1600, 1000)
+	layout_drag_to(&l, 1201, 100, 1600, 1000)
 	testing.expect_value(t, l.panes[.Disassembly].w, 1200)
 	testing.expect_value(t, l.panes[.CPU].x, 1204)
 	expect_sane(t, &l, 1600, 1000)
@@ -83,10 +83,28 @@ dragging_through_the_frame :: proc(t: ^testing.T) {
 	run_frame(ui, &rec, {mouse_x = 300, mouse_y = div.y + 1, buttons = {.Left}}, 1600, 1000)
 	testing.expect(t, ui.layout.dragging)
 	run_frame(ui, &rec, {mouse_x = 300, mouse_y = 400, buttons = {.Left}}, 1600, 1000)
-	testing.expect_value(t, ui.layout.panes[.Disassembly].h, 398)
+	testing.expect_value(t, ui.layout.panes[.Disassembly].h, 399)
 	run_frame(ui, &rec, {mouse_x = 300, mouse_y = 400}, 1600, 1000)
 	testing.expect(t, !ui.layout.dragging)
 	// A press that does not start on a divider drags nothing.
 	run_frame(ui, &rec, {mouse_x = 300, mouse_y = 100, buttons = {.Left}}, 1600, 1000)
 	testing.expect(t, !ui.layout.dragging)
+}
+
+@(test)
+press_on_a_divider_does_not_move_it :: proc(t: ^testing.T) {
+	l: Layout
+	layout_default(&l)
+	layout_compute(&l, 1600, 1000)
+	before := l.panes
+	div := l.dividers[.Columns]
+	testing.expect(t, layout_drag_begin(&l, div.x + 3, 100))
+	layout_drag_to(&l, div.x + 3, 100, 1600, 1000)
+	testing.expect_value(t, l.panes, before)
+	layout_drag_end(&l)
+
+	// Stacked panes have no dividers to move.
+	layout_compute(&l, 500, 300)
+	layout_drag_to(&l, 100, 100, 500, 300)
+	testing.expect(t, l.stacked)
 }

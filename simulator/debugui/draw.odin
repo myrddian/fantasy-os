@@ -9,18 +9,38 @@ import "core:strings"
 // one glyph per cell, and the y of a text call is the top of its cell row. Only black and white
 // exist: a fill is black or white, rules are black, and inverse text is white glyphs on black.
 //
-// The procedures take no data parameter, so a caller that needs state puts it in `data`. ui_frame
-// sets context.user_ptr to `data` for the duration of the frame, and the procedures read it there.
+// Every procedure takes `data` first, so an implementation keeps its state there and nothing
+// depends on context.user_ptr. Call them through the draw_* helpers below.
+//
+// Inverse video (the only way a selection, a pressed button or a current line is marked): a region
+// filled black has its text drawn with inverse = true, so the glyphs are white on black. Hovered and
+// focused controls change their 1-pixel border instead and never fill.
 Draw :: struct {
 	// Draws s from cell (x, y), one cell per byte. inverse draws white on black, otherwise black on white.
-	text: proc(x, y: int, s: string, inverse: bool),
+	text: proc(data: rawptr, x, y: int, s: string, inverse: bool),
 	// A black 1-pixel line from (x0, y0) to (x1, y1), inclusive. It is horizontal or vertical.
-	rule: proc(x0, y0, x1, y1: int),
+	rule: proc(data: rawptr, x0, y0, x1, y1: int),
 	// Fills a w x h rectangle with black or white.
-	fill: proc(x, y, w, h: int, black: bool),
+	fill: proc(data: rawptr, x, y, w, h: int, black: bool),
 	// Restricts later drawing to the rectangle. A clip covering the window removes the restriction.
-	clip: proc(x, y, w, h: int),
+	clip: proc(data: rawptr, x, y, w, h: int),
 	data: rawptr,
+}
+
+draw_text :: proc(d: Draw, x, y: int, s: string, inverse: bool) {
+	d.text(d.data, x, y, s, inverse)
+}
+
+draw_rule :: proc(d: Draw, x0, y0, x1, y1: int) {
+	d.rule(d.data, x0, y0, x1, y1)
+}
+
+draw_fill :: proc(d: Draw, x, y, w, h: int, black: bool) {
+	d.fill(d.data, x, y, w, h, black)
+}
+
+draw_clip :: proc(d: Draw, x, y, w, h: int) {
+	d.clip(d.data, x, y, w, h)
 }
 
 Op_Kind :: enum {
@@ -61,26 +81,21 @@ recorder_reset :: proc(r: ^Recorder) {
 }
 
 @(private = "file")
-recorder_of :: proc() -> ^Recorder {
-	return (^Recorder)(context.user_ptr)
+record_text :: proc(data: rawptr, x, y: int, s: string, inverse: bool) {
+	append(&(^Recorder)(data).ops, Op{kind = .Text, x = x, y = y, s = strings.clone(s), flag = inverse})
 }
 
 @(private = "file")
-record_text :: proc(x, y: int, s: string, inverse: bool) {
-	append(&recorder_of().ops, Op{kind = .Text, x = x, y = y, s = strings.clone(s), flag = inverse})
+record_rule :: proc(data: rawptr, x0, y0, x1, y1: int) {
+	append(&(^Recorder)(data).ops, Op{kind = .Rule, x = x0, y = y0, w = x1, h = y1})
 }
 
 @(private = "file")
-record_rule :: proc(x0, y0, x1, y1: int) {
-	append(&recorder_of().ops, Op{kind = .Rule, x = x0, y = y0, w = x1, h = y1})
+record_fill :: proc(data: rawptr, x, y, w, h: int, black: bool) {
+	append(&(^Recorder)(data).ops, Op{kind = .Fill, x = x, y = y, w = w, h = h, flag = black})
 }
 
 @(private = "file")
-record_fill :: proc(x, y, w, h: int, black: bool) {
-	append(&recorder_of().ops, Op{kind = .Fill, x = x, y = y, w = w, h = h, flag = black})
-}
-
-@(private = "file")
-record_clip :: proc(x, y, w, h: int) {
-	append(&recorder_of().ops, Op{kind = .Clip, x = x, y = y, w = w, h = h})
+record_clip :: proc(data: rawptr, x, y, w, h: int) {
+	append(&(^Recorder)(data).ops, Op{kind = .Clip, x = x, y = y, w = w, h = h})
 }

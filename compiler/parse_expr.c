@@ -61,30 +61,41 @@ Node *parse_conditional(Parser *ps)
     Node *c = parse_binary(ps, 1);
     const Token *tok = ps->tok;
     Node *a;
+    Node *b;
 
     if (!ps_accept(ps, "?")) {
         return c;
     }
+    if (!ps_nest(ps, NEST_EXPR)) {
+        return sema_error_node(ps, tok);
+    }
     a = parse_expr(ps);
     ps_expect(ps, ":");
-    return sema_conditional(ps, c, a, parse_conditional(ps), tok);
+    b = parse_conditional(ps);
+    ps_unnest(ps, NEST_EXPR);
+    return sema_conditional(ps, c, a, b, tok);
 }
 
 Node *parse_assign(Parser *ps)
 {
     Node *lhs = parse_conditional(ps);
     const Token *tok = ps->tok;
-    const BinaryOp *op;
+    const BinaryOp *op = find_op(assign_ops, tok);
+    Node *rhs;
 
-    if (ps_accept(ps, "=")) {
-        return sema_assign(ps, lhs, parse_assign(ps), tok);
-    }
-    op = find_op(assign_ops, tok);
-    if (op == NULL) {
+    if (!token_is(tok, "=") && op == NULL) {
         return lhs;
     }
     ps_advance(ps);
-    return sema_assign_op(ps, ND_ASSIGN_OP, op->kind, lhs, parse_assign(ps), tok);
+    if (!ps_nest(ps, NEST_EXPR)) {
+        return sema_error_node(ps, tok);
+    }
+    rhs = parse_assign(ps);
+    ps_unnest(ps, NEST_EXPR);
+    if (op == NULL) {
+        return sema_assign(ps, lhs, rhs, tok);
+    }
+    return sema_assign_op(ps, ND_ASSIGN_OP, op->kind, lhs, rhs, tok);
 }
 
 Node *parse_expr(Parser *ps)

@@ -26,7 +26,9 @@ Node *sema_addr(Parser *ps, Node *n, const Token *tok)
     return unary_node(ps, ND_ADDR, type_pointer(ps->arena, n->type), n, tok);
 }
 
-/* *p. Dereferencing a function pointer gives a function designator, which decays back. */
+/* *p. Dereferencing a function pointer gives a function designator, which decays back. *p
+ * for a void * is valid (C99 6.5.3.2) and has type void: it can be cast to void or have its
+ * address taken, and every use of it as a value is rejected where the value is needed. */
 Node *sema_deref(Parser *ps, Node *n, const Token *tok)
 {
     n = sema_rvalue(ps, n);
@@ -35,10 +37,6 @@ Node *sema_deref(Parser *ps, Node *n, const Token *tok)
     }
     if (n->type->kind != TY_PTR) {
         ps_error(ps, tok, "indirection requires pointer operand");
-        return sema_error_node(ps, tok);
-    }
-    if (n->type->base->kind == TY_VOID) {
-        ps_error(ps, tok, "cannot dereference a 'void *' pointer");
         return sema_error_node(ps, tok);
     }
     return unary_node(ps, ND_DEREF, n->type->base, n, tok);

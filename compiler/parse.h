@@ -23,6 +23,20 @@ typedef struct Scope {
     Symbol *tags;
 } Scope;
 
+/* Recursive constructs whose depth is capped, so that deep input cannot exhaust the stack (the
+ * return stack on CONS-32 is 1 MB). C99 5.2.4.1 asks for 63 nested parentheses and 127
+ * nested blocks; the cap is MAX_NESTING of each kind. */
+typedef enum NestKind {
+    NEST_EXPR,
+    NEST_STMT,
+    NEST_DECL,
+    NEST_INIT,
+    NEST_RECORD,
+    NEST_KINDS
+} NestKind;
+
+#define MAX_NESTING 256
+
 typedef enum Storage { SC_NONE, SC_TYPEDEF, SC_EXTERN, SC_STATIC, SC_AUTO, SC_REGISTER } Storage;
 
 typedef struct DeclSpec {
@@ -54,6 +68,7 @@ typedef struct Parser {
     Node *loop;         /* innermost loop */
     Node *sw;           /* innermost switch */
     int panic;          /* a syntax error was reported; quiet until the next sync point */
+    int nesting[NEST_KINDS];
 } Parser;
 
 /* parse_util.c */
@@ -69,6 +84,11 @@ void ps_error(Parser *ps, const Token *at, const char *fmt, ...);
 void ps_syntax_error(Parser *ps, const char *fmt, const char *arg);
 void ps_sync(Parser *ps);
 void ps_skip_balanced(Parser *ps);
+void ps_skip_braces(Parser *ps);
+/* Enters one level of kind. Past MAX_NESTING it reports "<kind> nested too deeply" and
+ * returns 0 without entering; otherwise the caller leaves with ps_unnest. */
+int ps_nest(Parser *ps, NestKind kind);
+void ps_unnest(Parser *ps, NestKind kind);
 
 /* scope.c */
 void scope_push(Parser *ps);

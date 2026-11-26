@@ -40,6 +40,7 @@ Node *parse_cast(Parser *ps)
 {
     const Token *tok = ps->tok;
     Type *t;
+    Node *n;
 
     if (!at_type_in_parens(ps)) {
         return parse_unary(ps);
@@ -50,7 +51,12 @@ Node *parse_cast(Parser *ps)
     if (ps_at(ps, "{")) {
         return parse_postfix_tail(ps, compound_literal(ps, t, tok));
     }
-    return sema_explicit_cast(ps, t, parse_cast(ps), tok);
+    if (!ps_nest(ps, NEST_EXPR)) {
+        return sema_error_node(ps, tok);
+    }
+    n = parse_cast(ps);
+    ps_unnest(ps, NEST_EXPR);
+    return sema_explicit_cast(ps, t, n, tok);
 }
 
 static Node *parse_sizeof(Parser *ps, const Token *tok)
@@ -86,7 +92,7 @@ typedef struct UnaryOp {
 static const UnaryOp unary_ops[] = {
     {"-", ND_NEG}, {"~", ND_BITNOT}, {"!", ND_NOT}, {"+", ND_CAST}, {NULL, ND_NUM}};
 
-Node *parse_unary(Parser *ps)
+static Node *unary(Parser *ps)
 {
     const Token *tok = ps->tok;
     int i;
@@ -112,4 +118,17 @@ Node *parse_unary(Parser *ps)
         return parse_sizeof(ps, tok);
     }
     return parse_postfix(ps);
+}
+
+/* Every level of parentheses, unary operators, casts and sizeof passes through here. */
+Node *parse_unary(Parser *ps)
+{
+    Node *n;
+
+    if (!ps_nest(ps, NEST_EXPR)) {
+        return sema_error_node(ps, ps->tok);
+    }
+    n = unary(ps);
+    ps_unnest(ps, NEST_EXPR);
+    return n;
 }

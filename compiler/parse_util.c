@@ -65,12 +65,17 @@ int ps_accept_keyword(Parser *ps, const char *kw)
     return 1;
 }
 
+/* A message about the end of the file is placed at the last real token, so it still has a
+ * file:line:col. */
 void ps_error(Parser *ps, const Token *at, const char *fmt, ...)
 {
     va_list args;
 
     if (ps->panic) {
         return;
+    }
+    if (at->kind == TK_EOF && ps->last != NULL) {
+        at = ps->last;
     }
     va_start(args, fmt);
     diag_verror(at->file, at->line, at->col, fmt, args);
@@ -110,7 +115,8 @@ void ps_sync(Parser *ps)
 {
     int depth = 0;
 
-    if (!ps->panic) {
+    if (!ps->panic || ps->tok->kind == TK_EOF) {
+        /* At the end of the file there is nothing to resynchronize on: stay quiet. */
         return;
     }
     ps->panic = 0;
@@ -137,6 +143,17 @@ void ps_sync(Parser *ps)
     }
 }
 
+/* Skips from an opening brace past the one that closes it. */
+void ps_skip_braces(Parser *ps)
+{
+    int depth = 0;
+
+    do {
+        depth += ps_at(ps, "{") - ps_at(ps, "}");
+        ps_advance(ps);
+    } while (depth > 0 && ps->tok->kind != TK_EOF);
+}
+
 /* Skips from an opening parenthesis past the one that closes it. */
 void ps_skip_balanced(Parser *ps)
 {
@@ -150,4 +167,22 @@ void ps_skip_balanced(Parser *ps)
         }
         ps_advance(ps);
     } while (depth > 0 && ps->tok->kind != TK_EOF);
+}
+
+int ps_nest(Parser *ps, NestKind kind)
+{
+    static const char *const names[NEST_KINDS] = {"expression", "statement", "declarator",
+                                                  "initializer", "struct or union"};
+
+    if (ps->nesting[kind] >= MAX_NESTING) {
+        ps_syntax_error(ps, "%s nested too deeply", names[kind]);
+        return 0;
+    }
+    ps->nesting[kind]++;
+    return 1;
+}
+
+void ps_unnest(Parser *ps, NestKind kind)
+{
+    ps->nesting[kind]--;
 }

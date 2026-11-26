@@ -49,12 +49,7 @@ static void init_string(InitCtx *c, Type *t, int offset)
 void init_skip_value(InitCtx *c)
 {
     if (ps_at(c->ps, "{")) {
-        int depth = 0;
-
-        do {
-            depth += ps_at(c->ps, "{") - ps_at(c->ps, "}");
-            ps_advance(c->ps);
-        } while (depth > 0 && c->ps->tok->kind != TK_EOF);
+        ps_skip_braces(c->ps);
         return;
     }
     parse_assign(c->ps);
@@ -119,7 +114,12 @@ void init_value(InitCtx *c, Type *t, int offset)
     Node *e;
 
     if (ps_at(ps, "{")) {
+        if (!ps_nest(ps, NEST_INIT)) {
+            ps_skip_braces(ps);
+            return;
+        }
         init_braced(c, t, offset);
+        ps_unnest(ps, NEST_INIT);
     } else if (type_is_char_array(t) && ps->tok->kind == TK_STRING) {
         init_string(c, t, offset);
     } else if (t->kind == TY_ARRAY) {

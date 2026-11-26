@@ -182,7 +182,7 @@ static const StmtKeyword stmt_keywords[] = {
 
 /* Task 7 adds the HolyC32 statement forms (a bare string prints, asm blocks) ahead of the
  * expression statement, behind ps->dialect == DIALECT_HOLYC. */
-Node *parse_stmt(Parser *ps)
+static Node *statement(Parser *ps)
 {
     const Token *tok = ps->tok;
     Node *n;
@@ -212,6 +212,18 @@ Node *parse_stmt(Parser *ps)
     n = new_stmt(ps, ND_EXPR_STMT, tok);
     n->lhs = sema_rvalue(ps, parse_expr(ps));
     ps_expect(ps, ";");
+    return n;
+}
+
+Node *parse_stmt(Parser *ps)
+{
+    Node *n;
+
+    if (!ps_nest(ps, NEST_STMT)) {
+        return new_stmt(ps, ND_BLOCK, ps->tok);
+    }
+    n = statement(ps);
+    ps_unnest(ps, NEST_STMT);
     return n;
 }
 

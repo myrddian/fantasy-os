@@ -1,0 +1,13 @@
+/* *p on a void * is valid when its value is not used as a value (C99 6.5.3.2). */
+void *v;
+const volatile void *cv;
+
+void *touch(void)
+{
+    (void)*v;
+    *v;
+    (void)*cv;
+    return &*v;
+}
+
+const volatile void *same = &*(const volatile void *)0;

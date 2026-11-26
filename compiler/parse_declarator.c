@@ -3,8 +3,9 @@
 /* Declarators and abstract declarators: pointers, arrays and functions (C99 6.7.5). */
 
 static Type *parse_array_suffix(Parser *ps, Type *t);
+static Type *parse_suffix(Parser *ps, Type *t);
 
-static Type *parse_suffix(Parser *ps, Type *t)
+static Type *suffix(Parser *ps, Type *t)
 {
     const Token *open = ps->tok;
     Type *ret;
@@ -89,20 +90,62 @@ static int is_grouping(Parser *ps, int named)
     return named && next->kind == TK_IDENT && !ps_is_keyword(next) && !ps_is_typename(ps, next);
 }
 
+/* Every array or function suffix is one declarator level, so a type cannot be built deeper
+ * than MAX_NESTING through them. */
+static Type *parse_suffix(Parser *ps, Type *t)
+{
+    if (!ps_at(ps, "[") && !ps_at(ps, "(")) {
+        return t;
+    }
+    if (!ps_nest(ps, NEST_DECL)) {
+        return t;
+    }
+    t = suffix(ps, t);
+    ps_unnest(ps, NEST_DECL);
+    return t;
+}
+
+static Type *declarator(Parser *ps, Type *t, const Token **name);
+
 /* Parses a declarator, or an abstract declarator when name is NULL; *name is left NULL when
- * the declarator names nothing. A grouped declarator such as (*f)(int) is parsed after its
- * suffixes, which bind to the type outside the parentheses. */
+ * the declarator names nothing. Each '*' and each level of grouping parentheses is one
+ * declarator level. */
 Type *parse_declarator(Parser *ps, Type *t, const Token **name)
 {
-    while (ps_accept(ps, "*")) {
+    int levels = 0;
+
+    while (ps_at(ps, "*") && ps_nest(ps, NEST_DECL)) {
         int is_const = 0;
         int is_volatile = 0;
 
+        levels++;
+        ps_advance(ps);
         t = type_pointer(ps->arena, t);
         while (parse_qualifier(ps, &is_const, &is_volatile)) {
         }
         t = type_qualify(ps->arena, t, is_const, is_volatile);
     }
+    if (ps_at(ps, "*")) {
+        int ignored = 0;
+
+        /* Too many pointers, already reported: skip them and still bind the name. */
+        while (ps_accept(ps, "*") || parse_qualifier(ps, &ignored, &ignored)) {
+        }
+        t = declarator(ps, t, name);
+    } else if (ps_nest(ps, NEST_DECL)) {
+        levels++;
+        t = declarator(ps, t, name);
+    }
+    for (; levels > 0; levels--) {
+        ps_unnest(ps, NEST_DECL);
+    }
+    return t;
+}
+
+/* The part after the pointers. A grouped declarator such as (*f)(int) is parsed after its
+ * suffixes, which bind to the type outside the parentheses. */
+static Type *declarator(Parser *ps, Type *t, const Token **name)
+{
     if (ps_at(ps, "(") && is_grouping(ps, name != NULL)) {
         Token *inner = ps->tok->next;
         Token *after;

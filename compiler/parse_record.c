@@ -132,8 +132,28 @@ static Member *parse_members(Parser *ps, TypeKind kind)
     return head;
 }
 
-/* Called after 'struct' or 'union'. */
+static Type *record(Parser *ps, TypeKind kind);
+
+/* Called after 'struct' or 'union'. Nested definitions are capped like other nesting. */
 Type *parse_record(Parser *ps, TypeKind kind)
+{
+    Type *t;
+
+    if (!ps_nest(ps, NEST_RECORD)) {
+        if (ps->tok->kind == TK_IDENT) {
+            ps_advance(ps);
+        }
+        if (ps_at(ps, "{")) {
+            ps_skip_braces(ps);
+        }
+        return ty_int;
+    }
+    t = record(ps, kind);
+    ps_unnest(ps, NEST_RECORD);
+    return t;
+}
+
+static Type *record(Parser *ps, TypeKind kind)
 {
     const Token *tag = NULL;
     Symbol *sym = NULL;
@@ -180,7 +200,7 @@ Type *parse_record(Parser *ps, TypeKind kind)
         return t;
     }
     fields = parse_members(ps, kind);
-    if (fields == NULL && !ps->panic) {
+    if (fields == NULL && ps_at(ps, "}") && !ps->panic) {
         ps_error(ps, ps->tok, "%s has no members", kind == TY_STRUCT ? "struct" : "union");
     }
     ps_expect(ps, "}");

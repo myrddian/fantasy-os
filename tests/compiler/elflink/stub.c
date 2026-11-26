@@ -13,8 +13,8 @@
  *   abort:  LIT DEADBEEF; HALT
  *   exit:   HALT                       the status is TOS
  *   abs:    DUP; LIT 0; LT; JZ done; NEG; done: RET
- * and TaskArgv, which a main(argc, argv) imports, giving argc 0 and a NULL argv as start.c does:
- *   TaskArgv: LIT 0; SWAP; STORE; LIT 0; RET
+ * and TaskArgv, which a main(argc, argv) imports, giving argc 0 and an argv of one NULL entry:
+ *   TaskArgv: LIT 0; SWAP; STORE; LIT none; RET; none: 0
  */
 
 enum {
@@ -88,7 +88,8 @@ uint32_t stub_build(uint8_t *out, const StubLayout *layout, uint32_t defined[STU
     op_imm(&e, OP_LIT, 0);
     op(&e, OP_SWAP);
     op(&e, OP_STORE);
-    op_imm(&e, OP_LIT, 0);
+    op_imm(&e, OP_LIT, e.pos + 12u); /* past this LIT (8 bytes) and the RET (4) */
     op(&e, OP_RET);
+    word(&e, 0);
     return e.pos;
 }

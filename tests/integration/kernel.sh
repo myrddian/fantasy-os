@@ -165,7 +165,7 @@ grep -q '^ARGV 1 /BIN/TST/ARGV *$' "$scratch/screen.txt" || fail "ARGV without a
 grep -q '^ARGV 4 /bin/tst/argv a b c *$' "$scratch/screen.txt" ||
     fail "ARGV with arguments: $(cat "$scratch/screen.txt")"
 for name in load_hello load_args load_export load_missing load_badptr load_errors elf_parse_checks load_exhaustion \
-    load_threads load_heap_sizes load_argv; do
+    load_threads load_argv_edges load_argv_pointers load_heap_sizes load_argv; do
     grep -q "^PASS $name *\$" "$scratch/screen.txt" || fail "test $name did not pass"
 done
 

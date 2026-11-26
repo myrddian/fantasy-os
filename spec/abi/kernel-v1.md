@@ -295,9 +295,9 @@ A program is one program object of [ELF objects v1](elf-v1.md), as `cons32cc -c`
 6. Exports each global `STT_FUNC` symbol of `.text` other than `__cc_entry` and `main` ([symbol calls](#symbol-calls)), so its shim jumps into the program.
 7. Creates the task with its heap and places its arguments there, then starts it. The task calls `__cc_entry` with interrupts on and then `TaskExit` with its result.
 
-**Arguments.** The kernel copies path and args into the new task's heap as one allocation: the argv table of argc + 1 words, then the path and the words of args, each with its NUL. args is split at runs of spaces (`20`), so leading, trailing and repeated spaces make no empty words. There is no quoting or escaping, and other bytes, tabs included, belong to the words. `argv[0]` is path exactly as given, `argv[1]` to `argv[argc - 1]` are the words in order and `argv[argc]` is NULL. A NULL or empty args, or one of spaces only, gives argc 1. The heap holds the copy for the task's lifetime, so its own allocations have that much less room.
+**Arguments.** The kernel copies path and args into the new task's heap as one allocation: the argv table of argc + 1 words, then the path and the words of args, each with its NUL. args is split at runs of spaces (`20`), so leading, trailing and repeated spaces make no empty words. There is no quoting or escaping, and other bytes, tabs included, belong to the words. `argv[0]` is path exactly as given, `argv[1]` to `argv[argc - 1]` are the words in order and `argv[argc]` is NULL. A NULL or empty args, or one of spaces only, gives argc 1. Both strings are checked first, before anything is taken: each must start in RAM and have its NUL in RAM, found by a scan that never reads past `00FFFFFF`, so the device range is never read. The kernel measures them then and later copies only the measured bytes, so a string that the caller changes meanwhile cannot make the copy overrun. The heap holds the copy for the task's lifetime, so its own allocations have that much less room.
 
-`TaskArgv(argc)` returns the calling task's argv and, unless argc is NULL, stores its argc there. A task that was not run with `TaskRunWith` or `TaskRun`, such as a thread from `TaskSpawnFn` or a kernel task, gets argc 0 and an argv of one NULL entry. A program object whose `main` takes two parameters calls it from `__cc_entry` ([entry](elf-v1.md#entry)).
+`TaskArgv(argc)` returns the calling task's argv and, unless argc is NULL, stores its argc there. A task that was not run with `TaskRunWith` or `TaskRun`, such as a thread from `TaskSpawnFn` or a kernel task, gets argc 0 and an argv of one NULL entry, its own, set to NULL again on every call. A program object whose `main` takes two parameters calls it from `__cc_entry` ([entry](elf-v1.md#entry)).
 
 **Export policy.** In version 1 the export is implicit: every global function of a program's `.text` but `__cc_entry` and `main` goes into the one system symbol table, whether or not another program calls it, and a name that is exported already makes `TaskRun` fail with -2. So a program should declare every helper that it does not mean to share `static`. The shell exports nothing. Phase 5d revisits the policy, for example with opt-in exports or namespaces.
 
@@ -313,7 +313,7 @@ Withdrawal only stops new calls. A task that is executing inside another program
 
 | Code | Cases |
 | --- | --- |
-| -4 | A NULL path, a priority outside 0–2, or a function to export whose name is longer than 23 bytes |
+| -4 | A NULL path, a path or non-NULL args that does not start in RAM or has no NUL before the end of RAM (`00FFFFFF`), a priority outside 0–2, or a function to export whose name is longer than 23 bytes |
 | -1, -4, -5, -8 | The error of `FileSize` or `FileRead` for path ([files and directories](#files-and-directories)), such as -1 for a missing file and -4 for a directory |
 | -9 | A file that is not an ELF32 `ET_REL` object for `e_machine` `C032`, or a library object, which has no global `__cc_entry` at offset 0 of `.text` |
 | -8 | An object that breaks ELF objects v1 in any other way |

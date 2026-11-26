@@ -27,6 +27,7 @@
 #define RETURN_SLOTS_START 0x00F00000u
 #define SLOT_SIZE 0x4000u /* 16 KiB per stack slot */
 #define SLOT_COUNT 64u
+#define RAM_END 0x01000000u /* RAM is 00000000-00FFFFFF, the only memory a buffer may name */
 
 /* A context block for __builtin_switch_context (spec/lang/c-builtins-v1.md#context-switch). */
 enum {
@@ -107,15 +108,19 @@ typedef struct Task {
     uint32_t code_block;    /* a loaded program's code-area block, 0 for none */
     uint8_t *load_file;     /* while the task is in TaskRun: the object read into the system heap */
     uint32_t load_block;    /* and the code-area block being linked, both freed if the task ends */
-    char **argv;            /* in the task's heap, NULL for a task run without arguments */
+    char **argv;            /* a program's, in its heap, or NULL for a task that is no program */
     int32_t argc;
+    char *no_args;          /* the one-NULL argv TaskArgv gives a task that is no program */
 } Task;
 
 /* What TaskRunWith gives a program task: its path, which becomes argv[0], and its arguments,
- * NULL for none. */
+ * NULL for none, measured by args_measure before the lock is taken. */
 typedef struct TaskArgs {
     const char *path;
     const char *args;
+    uint32_t path_length; /* without the NUL */
+    uint32_t args_length; /* without the NUL, 0 for none */
+    uint32_t argc;
 } TaskArgs;
 
 /* exports.c */
@@ -189,6 +194,7 @@ uint32_t codearea_size(uint32_t base);
 uint32_t codearea_used(void);
 
 /* args.c: a program task's arguments in its heap. */
+int32_t args_measure(TaskArgs *out, const char *path, const char *args);
 int32_t args_place(Task *task, const TaskArgs *args);
 
 /* unload.c: an ending task's program is unloaded (spec/abi/elf-v1.md). */

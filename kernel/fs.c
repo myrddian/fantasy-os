@@ -10,7 +10,6 @@
  * resolves before any change. A task that traps there gives up the lock as it ends
  * (fs_task_end), with the medium unchanged. */
 
-#define RAM_END 0x01000000u /* RAM is 00000000-00FFFFFF, the only memory a buffer may name */
 
 static Task *owner;
 static bool kill_pending; /* the owner was killed inside its call */

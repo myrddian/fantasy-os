@@ -4,10 +4,12 @@
 
 /* Program arguments and heap sizes (spec/abi/kernel-v1.md#programs). ARGV prints its arguments
  * and returns a hash of them, which these tests compute independently from the arguments they
- * expect it to see. kernel.sh checks the lines of test_load_argv, which runs last; the edge
- * cases run before the trap tests, so their long lines scroll away. */
+ * expect it to see. kernel.sh checks the lines of test_load_argv. The edge cases run ARGVQ, the
+ * same program printing nothing, so they leave the screen alone wherever they run. */
 
 #define ARGV_PATH "/BIN/TST/ARGV"
+#define QUIET_PATH "/BIN/TST/ARGVQ"
+#define RAM_TAIL 16u /* the bytes from 00FFFFF0 to the end of RAM */
 #define FNV_OFFSET 2166136261u
 #define FNV_PRIME 16777619u
 #define WORD_LENGTH 999u
@@ -90,7 +92,7 @@ static void build_long_args(void)
  * argc 0 and an argv of one NULL. */
 bool test_load_argv_edges(void)
 {
-    static const char *const none[] = { ARGV_PATH };
+    static const char *const none[] = { QUIET_PATH };
     const char *words[4];
     LoadSnapshot before;
     int32_t argc = -1;
@@ -100,20 +102,47 @@ bool test_load_argv_edges(void)
     fill(word_b, 'b', WORD_LENGTH);
     fill(word_c, 'c', WORD_LENGTH);
     build_long_args();
-    words[0] = ARGV_PATH;
+    words[0] = QUIET_PATH;
     words[1] = word_a;
     words[2] = word_b;
     words[3] = word_c;
     fill(huge_args, 'z', HUGE_LENGTH);
     load_snapshot(&before);
     CHECK(strlen(long_args) == 3002u);
-    CHECK(run_argv(ARGV_PATH, "", 0) == argv_code(none, 1));
-    CHECK(run_argv(ARGV_PATH, "      ", 0) == argv_code(none, 1));
-    CHECK(run_argv(ARGV_PATH, long_args, 0) == argv_code(words, 4));
-    CHECK(TaskRunWith(ARGV_PATH, huge_args, TASK_INTERACTIVE, 1) == KERR_NO_SPACE);
+    CHECK(run_argv(QUIET_PATH, "", 0) == argv_code(none, 1));
+    CHECK(run_argv(QUIET_PATH, "      ", 0) == argv_code(none, 1));
+    CHECK(run_argv(QUIET_PATH, long_args, 0) == argv_code(words, 4));
+    CHECK(TaskRunWith(QUIET_PATH, huge_args, TASK_INTERACTIVE, 1) == KERR_NO_SPACE);
     CHECK(TaskRunWith(NULL, "a", TASK_INTERACTIVE, 0) == KERR_INVALID);
     argv = TaskArgv(&argc);
     CHECK(argc == 0 && argv != NULL && argv[0] == NULL);
+    return load_unchanged(&before);
+}
+
+/* Strings the kernel may not read are -4 before anything is taken: one past the end of RAM, and
+ * one in the last 16 bytes of RAM with no NUL before the end. Those bytes are the top of stack
+ * slot 63, so task 63 must not exist, and they are put back. */
+bool test_load_argv_pointers(void)
+{
+    char *tail = (char *)(RAM_END - RAM_TAIL);
+    char saved[RAM_TAIL];
+    LoadSnapshot before;
+    bool ok;
+
+    CHECK(kernel_task_table[SLOT_COUNT - 1u].state == TASK_FREE);
+    load_snapshot(&before);
+    CHECK(TaskRunWith(QUIET_PATH, (const char *)RAM_END, TASK_INTERACTIVE, 0) == KERR_INVALID);
+    CHECK(TaskRunWith((const char *)RAM_END, NULL, TASK_INTERACTIVE, 0) == KERR_INVALID);
+    kernel_lock();
+    memcpy(saved, tail, RAM_TAIL);
+    memset(tail, 'x', RAM_TAIL);
+    kernel_unlock();
+    ok = TaskRunWith(QUIET_PATH, tail, TASK_INTERACTIVE, 0) == KERR_INVALID &&
+         TaskRunWith(tail, NULL, TASK_INTERACTIVE, 0) == KERR_INVALID;
+    kernel_lock();
+    memcpy(tail, saved, RAM_TAIL);
+    kernel_unlock();
+    CHECK(ok);
     return load_unchanged(&before);
 }
 

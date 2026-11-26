@@ -197,11 +197,12 @@ static int32_t link_program(Task *self, uint32_t size, const LoadRequest *reques
 }
 
 /* Runs the program object at path as a task named for the file at priority, with args, NULL for
- * none, and a heap of heap_pages pages, 16 for 0. Returns its id, -4 for a NULL path or a bad
- * priority, the file call's error, -3 when the system heap, the code area, the symbol table or
- * the pool has no room, or the heap none for the arguments, -9 for a file that is not a program
- * object, -8 for a corrupt one, -10 for a symbol nobody exports, -2 for an exported function
- * whose name is exported already or -7 when 64 tasks exist. A failed run changes nothing. */
+ * none, and a heap of heap_pages pages, 16 for 0. Returns its id, -4 for a path or args that is
+ * not a string in RAM (args.c) or a bad priority, the file call's error, -3 when the system
+ * heap, the code area, the symbol table or the pool has no room, or the heap none for the
+ * arguments, -9 for a file that is not a program object, -8 for a corrupt one, -10 for a symbol
+ * nobody exports, -2 for an exported function whose name is exported already or -7 when 64
+ * tasks exist. A failed run changes nothing. */
 int32_t TaskRunWith(const char *path, const char *args, int32_t priority, uint32_t heap_pages)
 {
     Task *self = sched_current();
@@ -209,7 +210,8 @@ int32_t TaskRunWith(const char *path, const char *args, int32_t priority, uint32
     int32_t size;
     int32_t result;
 
-    if (path == NULL || priority < 0 || priority >= (int32_t)TASK_PRIORITIES) {
+    if (args_measure(&request.args, path, args) != 0 || priority < 0 ||
+        priority >= (int32_t)TASK_PRIORITIES) {
         return KERR_INVALID;
     }
     size = FileSize(path);
@@ -225,8 +227,6 @@ int32_t TaskRunWith(const char *path, const char *args, int32_t priority, uint32
     result = FileRead(path, self->load_file, (uint32_t)size);
     if (result >= 0) {
         stem(path, request.name);
-        request.args.path = path;
-        request.args.args = args;
         request.priority = priority;
         request.heap_pages = heap_pages == 0 ? DEFAULT_HEAP_PAGES : heap_pages;
         size = result < size ? result : size;

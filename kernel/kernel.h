@@ -51,7 +51,6 @@ enum {
 #define SHIM_SIZE 8u
 
 /* Tasks (spec/abi/kernel-v1.md#tasks-and-time). */
-#define TASK_NAME_SIZE 16u
 #define TASK_PRIORITIES 3u
 #define DEFAULT_HEAP_PAGES 16u
 #define TIMER_PERIOD_EDGES 160000u /* one tick, 10 ms at the nominal 16 MHz */
@@ -59,9 +58,6 @@ enum {
 #define SLICE_TICKS 1u
 #define BACKTRACE_MAX 13u
 #define DIR_PATH_MAX 256u /* a canonical current directory and its NUL */
-
-/* Task states, as the task table shows them. */
-enum { TASK_FREE, TASK_READY, TASK_RUNNING, TASK_BLOCKED, TASK_SLEEPING };
 
 /* Panic leaves this TOS ("PANC"). */
 #define PANIC_TOS 0x50414E43u
@@ -93,18 +89,8 @@ typedef struct KSymbol {
     uint32_t target;
 } KSymbol;
 
-/* One task table entry, 64 bytes (spec/abi/kernel-v1.md#task-table). */
-typedef struct KTaskEntry {
-    uint32_t id;
-    uint32_t state;
-    uint32_t priority;
-    char name[TASK_NAME_SIZE];
-    uint32_t heap_pages;
-    uint32_t entry;
-    int32_t exit_code;
-    int32_t parent;
-    uint32_t reserved[5];
-} KTaskEntry;
+/* One task table entry, 64 bytes (spec/abi/kernel-v1.md#task-table), as TaskInfo copies it. */
+typedef KTaskInfo KTaskEntry;
 
 /* A task's control block. Task i runs on stack slot i and its table entry is entry i. */
 typedef struct Task {
@@ -153,7 +139,10 @@ void task_release(Task *task, int32_t code);
 void task_end(Task *task, int32_t code);
 void task_abort(void);
 
-/* sched.c: the lock, task switches, the timer, yield and sleep. */
+/* The interrupt sources the kernel enables. */
+#define IRQ_INPUT 4u /* input FIFO not empty, a level source */
+
+/* sched.c: the lock, task switches, the interrupt handler, yield and sleep. */
 void kernel_lock(void);
 void kernel_unlock(void);
 void sched_init(Task *idle);
@@ -171,6 +160,12 @@ Task *queue_first(void);
 Task *queue_take(void);
 void queue_sleep(Task *task, uint32_t wake_tick);
 void queue_wake(uint32_t ticks);
+
+/* input.c: console input for the foreground task. */
+void input_init(void);
+void input_interrupt(void);
+void input_set_home(int32_t id);
+void input_task_end(Task *task);
 
 /* fs.c: the file system lock. An ending task gives it up, and a kill of its owner waits. */
 void fs_task_end(Task *task);
@@ -212,8 +207,6 @@ void slots_fresh_context(uint32_t slot, void (*entry)(void), uint32_t ie, uint32
 void symbols_init(void);
 uint32_t symbols_count(void);
 const KSymbol *symbols_table(void);
-uint32_t SymLookup(const char *name);
-const char *SymName(uint32_t address, uint32_t *offset);
 int32_t SymExport(const char *name, uint32_t target);
 void SymWithdraw(const char *name);
 void WithdrawnSymbol(void);

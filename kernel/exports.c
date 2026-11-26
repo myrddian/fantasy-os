@@ -49,6 +49,12 @@ const KExport kernel_exports[] = {
     { "DirChange", &DirChange },
     { "DirCurrent", &DirCurrent },
     { "TaskRun", &TaskRun },
+    { "TaskInfo", &TaskInfo },
+    { "TaskForeground", &TaskForeground },
+    { "GetChar", &GetChar },
+    { "KeyAvail", &KeyAvail },
+    { "SymLookup", &SymLookup },
+    { "SymName", &SymName },
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

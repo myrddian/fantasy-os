@@ -222,11 +222,13 @@ build/kernel-test.c32n: $(KERNEL_TEST_SOURCES) $(KERNEL_HEADERS) $(wildcard kern
                         $(COMPILER_RUNTIME)
 	$(KERNEL_CC) -o $@ $(KERNEL_TEST_SOURCES)
 
-# The system disk: /BIN holds each test program as a program object named by its stem, and
-# /README.TXT says what the disk is.
+# The system disk: /BIN holds the shell, one program object built from system/shell, and each
+# test program as a program object named by its stem, and /README.TXT says what the disk is.
 KERNEL_PROGRAMS = $(wildcard tests/kernel/programs/*.c tests/kernel/programs/*.HC)
+SHELL_SOURCES = $(wildcard system/shell/*.HC)
 
-build/system.img: $(KERNEL_PROGRAMS) kernel/include/kernel.h system/README.TXT build/cons32cc build/cons32-disk
+build/system.img: $(KERNEL_PROGRAMS) $(SHELL_SOURCES) system/shell/shell.h kernel/include/kernel.h \
+                  system/README.TXT build/cons32cc build/cons32-disk
 	rm -f $@.tmp
 	mkdir -p build/programs
 	build/cons32-disk $@.tmp format
@@ -236,6 +238,8 @@ build/system.img: $(KERNEL_PROGRAMS) kernel/include/kernel.h system/README.TXT b
 		build/cons32cc -c -I kernel/include -o "build/programs/$$stem.o" "$$f" && \
 		build/cons32-disk $@.tmp put "build/programs/$$stem.o" "/BIN/$$stem" || exit 1; \
 	done
+	build/cons32cc -c -I kernel/include -o build/programs/SHELL.o $(SHELL_SOURCES)
+	build/cons32-disk $@.tmp put build/programs/SHELL.o /BIN/SHELL
 	build/cons32-disk $@.tmp put system/README.TXT /README.TXT
 	mv $@.tmp $@
 

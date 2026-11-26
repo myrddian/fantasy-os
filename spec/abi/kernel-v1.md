@@ -31,8 +31,8 @@ The code at address 0 calls `_start`, as for every C program ([startup](c-callin
 3. Give the allocator the system heap, from `__heap_start` to `003FFF00`.
 4. Select text mode and clear the console.
 5. Check the system heap's size, empty the page pool, make the boot code task 0, the idle task, export the kernel's functions in [export table](#exports) order, write the [info block](#info-block) (the magic last), install the [trap handler](#traps) and print `CONS-32 kernel 1` on the first line of the console. Then mount the disk ([files and directories](#files-and-directories)). A mount that fails prints `disk: not mounted, error <code>` with the code in decimal and is not fatal.
-6. Start timer 0 with a period of 160,000 edges, enable interrupt source 0 and enable interrupts ([scheduling](#scheduling)).
-7. Spawn `KernelMain()` as task 1, named `kernel`, at system priority with no heap pages of its own, so it allocates from the system heap. It runs at once, and if it returns the task ends with exit code 0. The real kernel's `KernelMain` returns at once. TODO(kernel-v1): it starts the shell.
+6. Enable interrupt source 2, input FIFO not empty ([console input](#console-input)). Start timer 0 with a period of 160,000 edges, enable interrupt source 0 and enable interrupts ([scheduling](#scheduling)).
+7. Spawn `KernelMain()` as task 1, named `kernel`, at system priority with no heap pages of its own, so it allocates from the system heap. It runs at once, and if it returns the task ends with exit code 0. The real kernel's `KernelMain` runs the [shell](#shell): it runs `/BIN/SHELL` with `TaskRun` at interactive priority, so the task is named `SHELL`, makes it the [home task](#console-input) of console input, waits for it to end and runs it again. If `TaskRun` returns -1 it prints `error: no /BIN/SHELL` and returns, and for any other error it prints `error: /BIN/SHELL did not start, error <code>` and returns, so the machine idles.
 8. Loop on `TaskYield()` as the idle task.
 
 The kernel replaces the runtime's `start.c` (it is built with [`-nostart`](../lang/c-builtins-v1.md#target-options)), so it also defines `abort`, `exit` and `abs` for its own code, where a call of `abort` or `exit` panics. Programs reach the exported `abort` and `exit` instead ([exports](#exports)).
@@ -91,7 +91,7 @@ The task table holds 64 entries of 64 bytes, at the address in the info block. E
 | 40 | 4 | Parent id |
 | 44 | 20 | Reserved, 0 |
 
-The table is kept live: the kernel makes every change of a task's state, priority or exit code in its entry. At boot every entry is free with its own id and exit code -1, except entry 0, the idle task, named `idle` at background priority. A task's entry is filled when it is spawned: its name truncated to 15 bytes, its heap pages (0 for a task on the system heap), its entry address (the function `TaskSpawnFn` was given), exit code 0 and the id of the task that spawned it. When the task ends, the entry becomes free, its heap pages 0 and its exit code the task's, and it keeps its name until the id is used again. A running task is in state 2, a task in a ready queue in state 1, a task in `TaskWait` in state 3 and a task in `TaskSleep` in state 4.
+The table is kept live: the kernel makes every change of a task's state, priority or exit code in its entry. At boot every entry is free with its own id and exit code -1, except entry 0, the idle task, named `idle` at background priority. A task's entry is filled when it is spawned: its name truncated to 15 bytes, its heap pages (0 for a task on the system heap), its entry address (the function `TaskSpawnFn` was given), exit code 0 and the id of the task that spawned it. When the task ends, the entry becomes free, its heap pages 0 and its exit code the task's, and it keeps its name until the id is used again. A running task is in state 2, a task in a ready queue in state 1, a task in `TaskWait` or `GetChar` in state 3 and a task in `TaskSleep` in state 4.
 
 ## Symbol table
 
@@ -154,7 +154,7 @@ At boot the kernel exports each entry of its export table, in order, so the firs
 | Program end | `exit`, `abort` |
 | Other | `abs` |
 
-After them come the core calls in this order: `TaskSpawnFn`, `TaskExit`, `TaskKill`, `TaskYield`, `TaskSleep`, `TaskWait`, `TaskId`, `TimeMs`, `FileRead`, `FileWrite`, `FileAppend`, `FileDelete`, `FileSize`, `DirMake`, `DirList`, `DirChange`, `DirCurrent` and `TaskRun`.
+After them come the core calls in this order: `TaskSpawnFn`, `TaskExit`, `TaskKill`, `TaskYield`, `TaskSleep`, `TaskWait`, `TaskId`, `TimeMs`, `FileRead`, `FileWrite`, `FileAppend`, `FileDelete`, `FileSize`, `DirMake`, `DirList`, `DirChange`, `DirCurrent`, `TaskRun`, `TaskInfo`, `TaskForeground`, `GetChar`, `KeyAvail`, `SymLookup` and `SymName`.
 
 - The console exports keep the runtime's meaning, and each one holds interrupts off for the whole call, because every task shares the console. A task that traps inside one leaves no lock behind ([traps](#traps)).
 - `malloc`, `free`, `realloc` and `calloc` use the calling task's heap ([task heaps](#task-heaps)).
@@ -162,7 +162,7 @@ After them come the core calls in this order: `TaskSpawnFn`, `TaskExit`, `TaskKi
 
 ## Core API
 
-These are the versioned kernel calls. Each one is exported when it is implemented, and the sections marked TODO are filled in then.
+These are the versioned kernel calls. Every one is exported.
 
 In the C declarations, every `name` and `path` parameter below is `const char *`, every `buf` is `uint8_t *`, and `DirCurrent` and `SymName` return `const char *`. For example, `I32 FileRead(U8 *path, U8 *buf, U32 max)` is `int32_t FileRead(const char *path, uint8_t *buf, uint32_t max)` in C.
 
@@ -184,17 +184,20 @@ A task runs a function on its own stacks: task i has stack slot i and task table
 | `I32 TaskForeground(I32 id)` | Routes console input to the task; 0 or a negative code |
 
 - **`TaskSpawnFn`** creates a ready task that calls fn with interrupts enabled and ends with exit code 0 if fn returns. It starts in the caller's [current directory](#files-and-directories). Its heap is heap_pages pool pages, 16 (64 KiB) when heap_pages is 0. It returns -4 for a NULL fn or name or a priority outside 0–2, -7 when 64 tasks exist and -3 when the pool has no run of heap_pages free pages, in that order of checks. A failed spawn changes nothing: no entry, slot or page is taken. A new task that outranks the caller runs at once.
-- **`TaskExit(code)`** ends the calling task with code. Its heap pages return to the pool, its entry becomes free and every task waiting for it wakes with code. A [program](#programs) task's exports are withdrawn, its threads end and its code-area block is freed. It does not return.
+- **`TaskExit(code)`** ends the calling task with code. Its heap pages return to the pool, its entry becomes free and every task waiting for it wakes with code. A [program](#programs) task's exports are withdrawn, its threads end and its code-area block is freed. If it is the foreground task, the [home task](#console-input) becomes the foreground task. It does not return.
 - **`TaskKill(id)`** ends task id the same way with exit code -1, and returns 0. Killing the caller does not return. It returns -4 for id 0 and -1 for an id that is out of range or free. A task inside a [file call](#files-and-directories) ends when that call completes: `TaskKill` returns 0 at once, and the task finishes the call and then ends with -1.
 - **`TaskYield()`** lets every other ready task of the caller's priority run before the caller runs again, and lets a higher-priority task run if one is ready.
 - **`TaskSleep(ms)`** blocks until `TimeMs()` has advanced by at least ms, then makes the task ready. It wakes on the tick that ends the wait, so it sleeps ⌈ms / 10⌉ ticks. `TaskSleep(0)` is `TaskYield()`.
 - **`TaskWait(id)`** blocks until task id ends and returns its exit code. If id is already free it returns the exit code its last task left, which stays in the entry until the id is used again, or -1 for an id never used. It returns -4 for id 0, the caller's own id or an id out of range, and when the caller is the idle task, which never blocks. In the idle task `TaskSleep` only yields.
 - **`TimeMs()`** is the tick count times 10. It wraps modulo 2^32.
+- **`TaskInfo(id, out)`** copies task table entry id, 64 bytes laid out as in the [task table](#task-table), into the `KTaskInfo` at out and returns 0. The entry is read with interrupts off, so the copy is consistent. It returns -4 for an id outside 0–63 or a NULL out, and -1 for a free entry, copying nothing. `kernel.h` declares `KTaskInfo` and the state numbers as `TASK_FREE` to `TASK_SLEEPING`.
+- **`TaskForeground(id)`** makes task id the [foreground task](#console-input) and returns 0. It returns -4 for id 0 or an id outside 0–63, and -1 for a free id, changing nothing. Any task may call it.
 - A task calls these with interrupts enabled and they return with interrupts enabled. Kernel code may call `TaskYield`, `TaskSleep` and `TaskWait` while it holds interrupts off, and they return with interrupts still off ([scheduling](#scheduling)).
 
 ### Scheduling
 
 - **Order.** Each priority has a first-in, first-out ready queue. The highest-priority ready task runs, and within a priority tasks take turns. The idle task is in no queue: it runs when every queue is empty, and every other task outranks it. A task that stops running while still ready, because its slice ended or it yielded, goes to the back of its queue.
+- **Interrupts.** One handler serves every enabled source. It reads PENDING, serves the input FIFO (source 2) if its bit is set, then the timer (source 0) if its bit is set, and finally runs a woken task that outranks the running one.
 - **Ticks.** Timer 0 interrupts every 160,000 edges, 10 ms at the nominal 16 MHz. The handler acknowledges the timer's expiry bit and interrupt source 0, counts the tick, makes every sleeper whose wait has ended ready, and ends the running task's slice. A slice is one tick. A task woken by the tick that outranks the running task runs at once.
 - **Interrupts off.** The scheduler runs only with interrupts disabled, so a tick never interrupts a yield, a sleep, a wait or a task switch, and the scheduler is never reentered; the kernel panics if it is. Kernel calls that touch shared state disable interrupts for their duration. They nest, and the nesting depth belongs to the running task: a switch saves it with the task's context and each task resumes with its own interrupt enable.
 - **Switch.** A switch uses `__builtin_switch_context` ([context switch](../lang/c-builtins-v1.md#context-switch)). A new task starts with a fresh context on its stack slot, with IE 1.
@@ -289,13 +292,52 @@ The checks run in the order of the steps, and the exports, the task's creation a
 
 ### Console input
 
-TODO(kernel-v1): routing of input to the foreground task.
+Console input is the character events of the [input FIFO](../devices/mmio-v2.md#character-input-events). Exactly one task, the **foreground task**, receives them. `TaskForeground` chooses it, and there is none at boot.
 
 | Signature | Result |
 | --- | --- |
-| `I32 GetChar()` | The next character for the calling task |
-| `Bool KeyAvail()` | Whether a character is waiting |
+| `I32 GetChar()` | The next character for the calling task, after blocking until there is one |
+| `Bool KeyAvail()` | Whether `GetChar` would return at once |
+
+- **Delivery.** Interrupt source 2 is enabled at boot. Its handler pops at most 32 events from the FIFO and acknowledges the source, which stays pending while events remain. A character event (type 7) gives its code point. A key press event (type 1, pressed bit set) of the desktop's Return (40), keypad Enter (88) or Backspace (42) scancode gives U+000A, U+000A or U+0008, because the desktop sends those keys only as key events. Every other event is discarded.
+- **Buffer.** The characters go to a 64-character buffer that belongs to the foreground task. A character that arrives when the buffer is full, or when there is no foreground task, is dropped. The FIFO drops events itself when it is full. Nothing waits for room, so input never blocks a task or the kernel.
+- **Changing the foreground** empties the buffer, so characters typed for one task never reach another. Making the foreground task the foreground again changes nothing.
+- **`GetChar()`** returns the oldest character in the buffer if the caller is the foreground task. Otherwise it blocks, in state 3, until the caller is the foreground task and a character has arrived. It returns -4 in the idle task, which never blocks.
+- **`KeyAvail()`** is true when the caller is the foreground task and the buffer holds a character.
+- **The home task.** `KernelMain` names each shell it starts as the home task and makes it the foreground task. When the foreground task ends, however it ends, the home task becomes the foreground task, or no task when the home task itself ended. So a program the shell runs and waits on gets the input while it runs, and the shell gets it back when the program ends.
 
 ### Symbols
 
-`U32 SymLookup(U8 *name)` and `U8 *SymName(U32 address, U32 *offset)`, as defined in [symbol calls](#symbol-calls). TODO(kernel-v1): they are exported with the shell.
+| Signature | Result |
+| --- | --- |
+| `U32 SymLookup(U8 *name)` | The shim address of an exported name, or 0 |
+| `U8 *SymName(U32 address, U32 *offset)` | The name of the symbol address belongs to, or NULL |
+
+Both are as defined in [symbol calls](#symbol-calls).
+
+## Shell
+
+The shell is the HolyC32 program `/BIN/SHELL`, built with `cons32cc -c` from `system/shell/*.HC` ([ADR 0011](../../docs/adr/0011-phase5c-kernel.md)). The kernel runs it at boot ([boot](#boot)) and runs it again whenever it ends. It uses only exported kernel calls.
+
+- **Prompt.** At start it prints `CONS-32 shell. Type help for the commands.`, then for each command the prompt `<cwd>> `, for example `/> `.
+- **Input.** It reads a line with `GetChar` and echoes it. Printable ASCII (U+0020–U+007E) is added up to 72 characters and any more is dropped. Backspace (U+0008 or U+007F) erases the last character, and U+000A or U+000D ends the line. Every other character is ignored.
+- **Commands.** A line is split into words at spaces. The first word names the command, case-insensitively, and the rest are its arguments. Addresses and values are hex, with an optional `0x`, and counts and task ids are decimal.
+
+| Command | Action |
+| --- | --- |
+| `help` | List the commands |
+| `ls [path]` | List a directory, the current one by default, as `DirList` writes it |
+| `cd path` | Change directory |
+| `cat path` | Show a file's bytes, with a newline after the last if it has none |
+| `mkdir path` | Make a directory |
+| `rm path` | Remove a file or empty directory |
+| `run path [&]` | Run a program. A path without `/` names a program in `/BIN`. Without `&` it runs at interactive priority as the foreground task, the shell waits for it, takes the foreground back and prints `exit <code>`. With `&` it runs at background priority and the shell prints `task <id> started` |
+| `ps` | The header `ID STATE    PRIORITY    NAME            PAGES`, then one line per live task in id order, printed as `%2d %-8s %-11s %-15s %u`: id, state (`ready`, `running`, `blocked` or `sleeping`), priority (`system`, `interactive` or `background`), name and heap pages |
+| `kill id` | Kill a task and print `killed task <id>` |
+| `peek addr [count]` | Show count words (1 to 256, default 1) from addr, four per line, as `aaaaaaaa: wwwwwwww ...` in lowercase hex |
+| `poke addr value` | Write the word value at addr |
+| `sym name` | Show the shim address of an exported name as `<name> <8 hex digits>` |
+| `sym addr` | Show the symbol addr belongs to as `<name>+<offset>`, the offset in decimal bytes. An address is told from a name by its leading digit |
+
+- **RAM only.** `peek` and `poke` read and write memory directly, since every task shares one address space, but only aligned words inside RAM, `00000000–00FFFFFF`. They check the range first, because device reads have side effects and an address past RAM is a bus error.
+- **Errors** are one line, `error: <message>`, in the style of the compiler's diagnostics, and the shell goes on. A failed kernel call prints `error: cannot <verb> '<path>': <meaning>`, where the meaning of -1 to -10 is `not found`, `already exists`, `no space left`, `not valid here`, `disk error`, `busy`, `too many tasks`, `corrupt data`, `not a program` and `it needs a symbol nobody exports`. A wrong number of arguments prints `error: missing argument; usage: <usage>` or `error: too many arguments; usage: <usage>`, and an argument that does not parse prints `error: '<text>' is not <what>; usage: <usage>`. An unknown command prints `error: unknown command '<name>'; type help for the list`.

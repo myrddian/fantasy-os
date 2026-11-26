@@ -129,7 +129,16 @@ The monitor reports `Halted` with `TOS=00000007`, and the first four lines of `b
 
 ## The kernel
 
-The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface](spec/abi/kernel-v1.md)) is C compiled by `cons32cc` into a C32N v3 image. It is in progress: today it boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table and writes the info block at `003FFF00` that debuggers read. Then it idles.
+The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface](spec/abi/kernel-v1.md)) is C compiled by `cons32cc` into a C32N v3 image. It boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table, writes the info block at `003FFF00` that debuggers read, mounts the disk and runs tasks under preemptive priority scheduling. It then runs the shell, `/BIN/SHELL` on the system disk, and runs it again whenever it ends.
+
+The [shell](spec/abi/kernel-v1.md#shell) is a HolyC32 program built from `system/shell`. Its prompt is the current directory, such as `/> `, and `help` lists its commands: `ls`, `cd`, `cat`, `mkdir`, `rm`, `run` (with `&` for the background), `ps`, `kill`, `peek`, `poke` and `sym`. A program the shell runs without `&` gets the keyboard until it ends. To use it on the desktop:
+
+```sh
+make build/kernel.c32n build/system.img build/cons32-desktop
+build/cons32-desktop --disk build/system.img build/kernel.c32n
+```
+
+The test kernel and the tests:
 
 ```sh
 make build/kernel.c32n build/kernel-test.c32n
@@ -137,7 +146,7 @@ build/cons32-monitor --native build/kernel-test.c32n --max-clocks 50000000 --tex
 make test-kernel
 ```
 
-The first line of the console is `CONS-32 kernel 1`. The test kernel, built with `kernel/test` in place of `kernel/main.c`, prints `PASS` or `FAIL` and a name for each unit test and halts with `TOS=0000600D` when all of them pass, or `BAD` otherwise. A kernel panic prints `PANIC:` and a message and halts with `TOS=50414E43`. `make test-kernel`, part of `make test`, also boots the real kernel in `cons32-mcp` and checks the banner, the info block and the first shim.
+The first line of the console is `CONS-32 kernel 1`. The test kernel, built with `kernel/test` in place of `kernel/main.c`, prints `PASS` or `FAIL` and a name for each unit test and halts with `TOS=0000600D` when all of them pass, or `BAD` otherwise. A kernel panic prints `PANIC:` and a message and halts with `TOS=50414E43`. `make test-kernel`, part of `make test`, also boots the real kernel in `cons32-mcp` and checks the banner, the info block and the first shim, and then drives the shell with `console_type` and `console_read`: every command, its errors, typing to a program the shell runs, a full input buffer and a restart of the shell.
 
 ## Pause and resume
 
@@ -217,7 +226,7 @@ build/cons32-disk disk.img rm /SYS/PRINT.C32N
 | Peripherals | [MMIO map and protocol](spec/devices/mmio-v3.md), the [FAT-simple disk format](spec/disk/fat-v1.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
 | Sound | [Plan S1](docs/superpowers/plans/2026-11-26-sound-hardware.md) device and host support, including `make test-sound`. The kernel MOD player and synth demo are [Plan S2](docs/superpowers/plans/2026-11-26-sound-software.md) |
 | Compiler | `cons32cc` for C and [HolyC32](spec/lang/holyc32-v1.md), the [C builtins](spec/lang/c-builtins-v1.md) for the kernel, the [C calling convention](spec/abi/c-calling-v1.md), [ELF relocatable objects](spec/abi/elf-v1.md) checked by the `elflink` test linker, the freestanding runtime and the self-check |
-| Kernel | [Interface v1](spec/abi/kernel-v1.md) in progress: boot, the system heap, the page pool, the symbol table and shims, and the info block. Tasks, the file system, the loader and the shell are to come |
+| Kernel | [Interface v1](spec/abi/kernel-v1.md): boot, the system heap, the page pool, the symbol table and shims, the info block, tasks, the file system, the loader, console input and the HolyC32 shell. Kernel-aware MCP tools are to come |
 | Later machine work | Self-hosted compiler and HolyC32 REPL, Lisp, MCP resources and remote/multi-client control |
 | Hardware work | [FPGA migration and verification plan](docs/fpga-and-verification.md). RTL and physical testing remain future milestones. |
 

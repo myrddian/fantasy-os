@@ -6,6 +6,7 @@
  * table. The runtime functions (string.h, stdlib.h and the console calls of cons32.h) are kernel
  * exports too and keep their own headers. */
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /* A kernel call that fails returns one of these negative codes. */
@@ -25,6 +26,26 @@
 #define TASK_INTERACTIVE 1
 #define TASK_BACKGROUND 2
 
+/* Task states and the task table entry that TaskInfo copies (spec/abi/kernel-v1.md#task-table). */
+#define TASK_FREE 0
+#define TASK_READY 1
+#define TASK_RUNNING 2
+#define TASK_BLOCKED 3
+#define TASK_SLEEPING 4
+#define TASK_NAME_SIZE 16u
+
+typedef struct KTaskInfo {
+    uint32_t id;
+    uint32_t state;
+    uint32_t priority;
+    char name[TASK_NAME_SIZE]; /* NUL-padded */
+    uint32_t heap_pages;
+    uint32_t entry;
+    int32_t exit_code;
+    int32_t parent;
+    uint32_t reserved[5];
+} KTaskInfo;
+
 /* Tasks and time. */
 int32_t TaskSpawnFn(void (*fn)(void), const char *name, int32_t priority, uint32_t heap_pages);
 void TaskExit(int32_t code);
@@ -34,6 +55,8 @@ void TaskSleep(uint32_t ms);
 int32_t TaskWait(int32_t id);
 int32_t TaskId(void);
 uint32_t TimeMs(void);
+int32_t TaskInfo(int32_t id, KTaskInfo *out);
+int32_t TaskForeground(int32_t id);
 
 /* Files and directories (spec/disk/fat-v1.md). A path is absolute, or relative to the calling
  * task's current directory. */
@@ -50,6 +73,12 @@ const char *DirCurrent(void);
 /* Programs (spec/abi/elf-v1.md): runs the program object at path as a new task. */
 int32_t TaskRun(const char *path, int32_t priority);
 
-/* TODO(kernel-v1): the input and symbol calls are declared here as each one is exported. */
+/* Console input: characters go to the foreground task (spec/abi/kernel-v1.md#console-input). */
+int32_t GetChar(void);
+bool KeyAvail(void);
+
+/* Symbols (spec/abi/kernel-v1.md#symbol-calls). */
+uint32_t SymLookup(const char *name);
+const char *SymName(uint32_t address, uint32_t *offset);
 
 #endif

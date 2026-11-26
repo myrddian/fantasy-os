@@ -5,7 +5,8 @@
 # all pass, and kernel/fat.sh checks the image it leaves. The image is the system disk, whose /BIN
 # programs the load tests run, filled up for the fat tests. fat.sh checks it once on a checkpoint
 # run that skips the full-disk fill, then on the full run. A third build, with
-# tests/integration/kernel/panic_main.c as its KernelMain, checks Panic on a double free.
+# tests/integration/kernel/panic_main.c as its KernelMain, checks Panic on a double free. Last,
+# kernel/shell.sh drives the shell on the real kernel with the system disk.
 set -eu
 
 mcp=$1
@@ -42,7 +43,7 @@ boot_session() {
     } | "$mcp" "$kernel"
 }
 
-# Session 1: the banner and the info block.
+# Session 1: the banner, the missing-disk messages and the info block.
 boot_session \
     '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"console_read"}}' \
     "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"memory_read\",\"arguments\":{\"address\":$INFO_BLOCK,\"count\":10}}}" \
@@ -51,13 +52,14 @@ boot_session \
 jq -e -s '
     (map(select(.id != null)) | map({key: (.id|tostring), value: .}) | from_entries) as $r |
     ($r["2"].result.isError == false) and
-    ($r["3"].result.structuredContent.lines[0] == "CONS-32 kernel 1") and
+    ($r["3"].result.structuredContent.lines[0:3] == ["CONS-32 kernel 1", "disk: not mounted, error -8",
+        "error: /BIN/SHELL did not start, error -8"]) and
     ($r["4"].result.structuredContent.values | .[0] == 1261581123 and .[1] == 1 and
         .[4] == 64 and .[8] == 0 and .[9] >= 1 and .[9] <= 31)
 ' "$scratch/boot.json" >/dev/null || fail "banner or info block wrong: $(cat "$scratch/boot.json")"
 
-# After 5,000,000 clocks the timer has ticked at most 31 times (every 160,000 edges), and the kernel
-# task has ended, so the idle task (id 0) runs. It left the default stacks at boot and idles on
+# These sessions have no disk, so the kernel task finds no shell to run and ends. After 5,000,000
+# clocks the timer has ticked at most 31 times (every 160,000 edges), and the idle task (id 0) runs. It left the default stacks at boot and idles on
 # slot 0: data stack 00E00000-00E04000, return stack 00F00000-00F04000.
 jq -e -s '
     .[] | select(.id == 5) | .result.structuredContent.native |
@@ -170,5 +172,8 @@ kernel_dir=$(dirname "$exports")
 grep -q ' TOS=50414E43$' "$scratch/panic.out" || fail "panic did not halt with 50414E43: $(cat "$scratch/panic.out")"
 grep -q '^PANIC: PagesFree: page not allocated *$' "$scratch/panic.txt" ||
     fail "panic message missing: $(cat "$scratch/panic.txt")"
+
+# The shell on the real kernel and the system disk.
+sh "$here/kernel/shell.sh" "$mcp" "$kernel" "$exports" "$disk_tool" "$system_img"
 
 echo "kernel: all tests passed"

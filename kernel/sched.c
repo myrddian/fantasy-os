@@ -1,12 +1,12 @@
 #include "kernel.h"
 
 /* The scheduler (spec/abi/kernel-v1.md#scheduling): the lock, the running task, task switches,
- * the timer 0 handler, yield and sleep. The ready queues and the sleep list are in queue.c.
+ * the interrupt handler, yield and sleep. The ready queues and the sleep list are in queue.c.
  *
  * Every scheduler operation runs with interrupts off. kernel_lock and kernel_unlock nest, and the
  * depth belongs to the running task: a switch saves it in the old task's control block and loads
  * the new task's, and each context keeps its own IE. So a task that blocks while it holds the
- * lock resumes holding it, and the timer handler, which counts itself as one level, never
+ * lock resumes holding it, and the interrupt handler, which counts itself as one level, never
  * enables interrupts inside itself. The idle task is never queued: it runs when no queue holds a
  * task, and every task outranks it. */
 
@@ -19,7 +19,7 @@ static uint32_t ticks;
 static uint32_t slice_left;
 static bool scheduling; /* set while Schedule runs, to catch a reentry */
 
-__interrupt void sched_tick(void);
+__interrupt void sched_interrupt(void);
 
 void kernel_lock(void)
 {
@@ -50,7 +50,7 @@ void sched_init(Task *idle)
 /* Starts timer 0 and enables interrupts, ending boot's lock level. */
 void sched_start(void)
 {
-    __builtin_setivec(sched_tick);
+    __builtin_setivec(sched_interrupt);
     sched_set_period(TIMER_PERIOD_EDGES);
     *CONS32_IRQ_ENABLE |= IRQ_TIMER_0;
     kernel_unlock();
@@ -141,11 +141,9 @@ void sched_preempt(void)
     }
 }
 
-/* Timer 0: one tick. It ends the running task's slice and lets a woken task that outranks the
- * running one in at once. */
-__interrupt void sched_tick(void)
+/* Timer 0: one tick. It ends the running task's slice. */
+static void tick(void)
 {
-    depth++;
     *CONS32_TIMER_EXPIRED(0) = 1;
     *CONS32_IRQ_ACK = IRQ_TIMER_0;
     ticks++;
@@ -154,9 +152,24 @@ __interrupt void sched_tick(void)
     slice_left--;
     if (slice_left == 0) {
         Schedule();
-    } else {
-        sched_preempt();
     }
+}
+
+/* The one interrupt handler. It serves the input FIFO first, so a reader it wakes is ready for
+ * the tick, and then the timer. A task woken by either that outranks the running one runs at
+ * once. */
+__interrupt void sched_interrupt(void)
+{
+    uint32_t pending = *CONS32_IRQ_PENDING;
+
+    depth++;
+    if ((pending & IRQ_INPUT) != 0) {
+        input_interrupt();
+    }
+    if ((pending & IRQ_TIMER_0) != 0) {
+        tick();
+    }
+    sched_preempt();
     depth--;
 }
 

@@ -43,6 +43,7 @@ static void boot(void)
     trap_init();
     Print("CONS-32 kernel %u\n", KERNEL_VERSION);
     mount();
+    input_init();
     sched_start();
     if (task_spawn(&KernelMain, "kernel", TASK_SYSTEM, 0) < 0) {
         Panic("no kernel task");

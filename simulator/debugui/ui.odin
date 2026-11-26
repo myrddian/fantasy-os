@@ -58,8 +58,16 @@ Ui :: struct {
 	prev_keys:    bit_set[Key],
 	width:        int, // the window size of the last frame
 	height:       int,
-	doc_line:     string, // the mouse documentation line, set by the caller before the frame
-	who_line:     string, // the who line
+	doc_line:     string, // the documentation line, borrowed (see lines.odin), refreshed by ui_frame
+	who_line:     string, // the who line, borrowed in the same way
+	doc_buf:      [LINE_CAP]byte, // what the lines are formatted into
+	who_buf:      [LINE_CAP]byte,
+	cmd:          Command_Line,
+	hover:        Hover, // what the panes found under the pointer this frame (set_hover)
+	fps:          int, // the presentation rate the who line shows (set_fps)
+	// The mem and dis commands. A pane that shows the address clears pending (Task 5).
+	show_memory:  Show_Request,
+	show_code:    Show_Request,
 }
 
 DEFAULT_DOC_LINE :: "Mouse: L select   M run to here   R menu"
@@ -85,6 +93,8 @@ ui_init :: proc(ui: ^Ui) {
 	layout_default(&ui.layout)
 	ui.prev_buttons, ui.prev_keys = {}, {}
 	ui.doc_line, ui.who_line = DEFAULT_DOC_LINE, DEFAULT_WHO_LINE
+	ui.cmd = {active = true}
+	ui.hover, ui.show_memory, ui.show_code = {}, {}, {}
 }
 
 @(private = "file")
@@ -220,9 +230,16 @@ ui_frame :: proc(ui: ^Ui, input: Input, width, height: int, panes: Pane_Procs, d
 	layout_compute(&ui.layout, ui.width, ui.height)
 	drag_dividers(ui, input, ui.width, ui.height)
 	feed_input(ui, input)
+	ui.hover = {}
+	if panes.view != nil {
+		command_input(ui, panes.view, input)
+	}
 	mu.begin(&ui.mu)
 	run_panes(ui, panes)
 	mu.end(&ui.mu)
+	if panes.view != nil {
+		refresh_lines(ui, panes.view)
+	}
 	ui.prev_buttons, ui.prev_keys = input.buttons, input.keys
 	render_frame(ui, draw)
 }

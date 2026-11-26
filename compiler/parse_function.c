@@ -42,7 +42,7 @@ static void declare_params(Parser *ps, Obj *fn, Type *type)
     }
 }
 
-static void check_labels(Parser *ps, Obj *fn)
+void ps_check_labels(Parser *ps, Obj *fn)
 {
     Label *l;
 
@@ -76,6 +76,7 @@ void parse_function(Parser *ps, const DeclSpec *ds, const Token *name, Type *typ
         ps_error(ps, name, "function '%s' has incomplete return type", name->text);
     }
     fn->is_defined = 1;
+    fn->is_interrupt = ds->is_interrupt;
     fn->params = NULL;
     fn->locals = NULL;
     fn->labels = NULL;
@@ -86,7 +87,7 @@ void parse_function(Parser *ps, const DeclSpec *ds, const Token *name, Type *typ
     declare_params(ps, fn, type);
     fn->body = parse_compound(ps, 0);
     scope_pop(ps);
-    check_labels(ps, fn);
+    ps_check_labels(ps, fn);
     ps->fn = NULL;
 }
 
@@ -100,13 +101,17 @@ static void parse_unit(Parser *ps)
         if (ps_accept(ps, ";")) {
             continue;
         }
-        /* Task 7: HolyC32 top-level statements are parsed here when ps->dialect says so. */
-        parse_declaration(ps, 1);
+        if (holyc(ps) && !ps_at_declaration(ps)) {
+            holyc_toplevel_statement(ps); /* a HolyC32 top-level statement */
+        } else {
+            parse_declaration(ps, 1);
+        }
         ps_sync(ps);
         if (ps->tok == before) {
             ps_advance(ps);
         }
     }
+    holyc_finish_unit(ps);
     scope_pop(ps);
 }
 

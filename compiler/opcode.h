@@ -1,0 +1,22 @@
+#ifndef CONS32_COMPILER_OPCODE_H
+#define CONS32_COMPILER_OPCODE_H
+
+/* The native ISA v2 opcodes, shared by code generation and the HolyC32 asm block parser. */
+
+/* Opcodes 00-3B of spec/isa/native-v2.md, then the pseudo entries. */
+typedef enum Op {
+    OP_HALT, OP_LIT, OP_DUP, OP_DROP, OP_SWAP, OP_ADD, OP_SUB, OP_AND, OP_OR, OP_XOR, OP_EQ,
+    OP_ULT, OP_LOAD, OP_STORE, OP_JMP, OP_JZ, OP_CALL, OP_RET, OP_CONS, OP_CAR, OP_CDR, OP_TAG,
+    OP_FIX, OP_UNFIX, OP_LOADB, OP_LOADBS, OP_STOREB, OP_LOADH, OP_LOADHS, OP_STOREH, OP_SHL,
+    OP_SHR, OP_SAR, OP_MUL, OP_DIV, OP_MOD, OP_DIVU, OP_MODU, OP_NEG, OP_NOT, OP_LT, OP_GT,
+    OP_LE, OP_OVER, OP_ROT, OP_PICK, OP_CALLI, OP_JMPI, OP_ENTER, OP_LEAVE, OP_LDL, OP_STL,
+    OP_LEAL, OP_EI, OP_DI, OP_IRET, OP_SETIVEC, OP_RDCTX, OP_WRCTX, OP_SPILL,
+    OP_LAST_NATIVE = OP_SPILL,
+    OP_WORD,  /* a data word: its operand */
+    OP_LABEL  /* defines symbol ref at this address; occupies nothing */
+} Op;
+
+/* asm_out.c: the assembly mnemonic of a native opcode (0 to OP_LAST_NATIVE). */
+const char *op_mnemonic(int op);
+
+#endif

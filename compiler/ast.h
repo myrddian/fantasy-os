@@ -57,6 +57,7 @@ typedef enum NodeKind {
     ND_COMPOUND_LIT, /* obj initialised by init, then used as an lvalue */
     ND_VA_START,     /* va_start(lhs, ...): lhs is the va_list lvalue */
     ND_VA_ARG,       /* va_arg(lhs, type) */
+    ND_NATIVE,       /* HolyC32: value is an Op applied to lhs (and rhs when set), e.g. FIX */
     /* statements */
     ND_BLOCK,        /* body: statements linked by next */
     ND_EXPR_STMT,    /* lhs evaluated and discarded */
@@ -72,8 +73,20 @@ typedef enum NodeKind {
     ND_CONTINUE,     /* target: the loop */
     ND_RETURN,       /* lhs converted to the return type, or NULL */
     ND_GOTO,         /* label */
-    ND_LABEL         /* label, body */
+    ND_LABEL,        /* label, body */
+    ND_ASM           /* HolyC32 asm block: asm_insns, emitted as written */
 } NodeKind;
+
+/* One instruction of a HolyC32 asm block: op is an Op of emit.h. With ref set the operand is
+ * ref's address, otherwise imm when has_operand. */
+typedef struct AsmInsn {
+    int op;
+    int has_operand;
+    uint32_t imm;
+    struct Obj *ref;
+    const Token *tok;
+    struct AsmInsn *next;
+} AsmInsn;
 
 /* One store of an initializer: expr, converted to type, goes to offset bytes into the object.
  * A string initializing a char array has bytes and len instead of expr (len counts the bytes
@@ -123,6 +136,9 @@ struct Obj {
     int has_init;    /* an object defined by an initializer */
     int is_string;   /* an anonymous string literal array */
     int is_used;     /* referenced by an expression */
+    int is_interrupt; /* HolyC32 interrupt handler: returns with IRET */
+    int is_device;   /* HolyC32 device: an object at device_addr, never emitted */
+    uint32_t device_addr;
     Init init;       /* static objects: their initializer; all zero without one */
     /* functions */
     Obj *params;     /* parameter objects in order, linked by next_param */
@@ -160,14 +176,16 @@ struct Node {
     Node *case_next;
     Node *target;     /* ND_BREAK, ND_CONTINUE */
     Label *label;     /* ND_GOTO, ND_LABEL */
+    AsmInsn *asm_insns; /* ND_ASM */
     Node *next;
 };
 
-/* One input file. toplevel is reserved for HolyC32 top-level statements (Task 7). */
+/* One input file. toplevel is the routine holding a HolyC32 file's top-level statements, in
+ * order, or NULL when the file has none. */
 typedef struct Unit {
     const char *path;
     Dialect dialect;
-    Node *toplevel;
+    Obj *toplevel;
 } Unit;
 
 typedef struct Program {

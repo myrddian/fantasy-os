@@ -84,6 +84,7 @@ int32_t gen_slot(Gen *g, const Obj *obj)
 static void gen_function(Gen *g, Obj *fn)
 {
     Obj *local;
+    const Insn *last;
     int enter;
 
     g->fn = fn;
@@ -102,7 +103,8 @@ static void gen_function(Gen *g, Obj *fn)
     enter = emit_imm(g->im, OP_ENTER, 0);
     gen_prologue_args(g, fn);
     gen_stmt(g, fn->body);
-    if (g->im->code[g->im->count - 1].op != OP_RET) {
+    last = &g->im->code[g->im->count - 1];
+    if ((last->op != OP_RET && last->op != OP_IRET) || last->fixed) {
         gen_return(g, NULL); /* the end of the body is reachable */
     }
     g->im->code[enter].imm = g->frame;

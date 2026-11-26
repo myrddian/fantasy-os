@@ -174,6 +174,9 @@ int ps_is_typename(Parser *ps, const Token *t)
     if (t->kind != TK_IDENT) {
         return 0;
     }
+    if (holyc_is_typename(ps, t)) {
+        return 1;
+    }
     for (i = 0; type_keywords[i] != NULL; i++) {
         if (strcmp(t->text, type_keywords[i]) == 0) {
             return 1;

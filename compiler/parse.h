@@ -43,12 +43,13 @@ typedef struct DeclSpec {
     Type *type;
     Storage storage;
     int is_inline;
+    int is_interrupt; /* HolyC32: the declaration began with 'interrupt' */
     const Token *tok;
 } DeclSpec;
 
 /*
  * Parser state for one translation unit. dialect is the unit's language: the HolyC32 hooks
- * of Task 7 run only when it is DIALECT_HOLYC, so C files never accept HolyC32 syntax.
+ * (holyc*.c) run only when it is DIALECT_HOLYC, so C files never accept HolyC32 syntax.
  */
 typedef struct Parser {
     Arena *arena;
@@ -71,6 +72,11 @@ typedef struct Parser {
     int nesting[NEST_KINDS];
     int nest_reported[NEST_KINDS]; /* the cap error was given inside this outermost construct */
     int in_sizeof;      /* inside a sizeof operand, which is not a use (C99 6.9p5) */
+    /* HolyC32 */
+    Obj *tl_locals_tail;      /* locals_tail of unit->toplevel between top-level statements */
+    Obj *tl_fn_name;          /* fn_name of unit->toplevel */
+    const Token *addr_target; /* the token right after a unary '&': never an implicit call */
+    Node *tl_last;            /* the last statement of unit->toplevel */
 } Parser;
 
 /* parse_util.c */
@@ -151,6 +157,8 @@ Node *parse_stmt(Parser *ps);
 Node *parse_switch(Parser *ps, Node *n);
 Node *parse_case(Parser *ps, Node *n);
 Node *parse_default(Parser *ps, Node *n);
+/* Adds case n to the current switch; returns 0 when its value is a duplicate (reported). */
+int ps_add_case(Parser *ps, Node *n);
 
 /* parse_expr.c */
 Node *parse_expr(Parser *ps);
@@ -164,6 +172,37 @@ Node *parse_unary(Parser *ps);
 /* parse_postfix.c */
 Node *parse_postfix(Parser *ps);
 Node *parse_postfix_tail(Parser *ps, Node *n);
+
+/* parse_function.c */
+void ps_check_labels(Parser *ps, Obj *fn);
+
+/* parse_postfix.c */
+Node *ps_var_node(Parser *ps, Obj *obj, const Token *tok);
+
+/* holyc.c: HolyC32 declarations. Each returns 0 or NULL, doing nothing, outside HolyC32. */
+int holyc(const Parser *ps);
+Type *holyc_type_name(Parser *ps);
+int holyc_is_typename(Parser *ps, const Token *t);
+int holyc_at_declaration(Parser *ps);
+int holyc_declaration(Parser *ps, int file_scope);
+void holyc_check_interrupt(Parser *ps, const Token *at, const Token *name, Type *t,
+                           int file_scope);
+void holyc_toplevel_statement(Parser *ps);
+void holyc_finish_unit(Parser *ps);
+
+/* holyc_call.c: default arguments, calls without parentheses, intrinsics */
+Param *holyc_default_param(Parser *ps, Param *p);
+Node *holyc_call(Parser *ps, Node *callee, const Token *tok);
+Node *holyc_identifier(Parser *ps, const Token *tok, Symbol *sym);
+int holyc_all_defaults(const Type *ft);
+
+/* holyc_parse.c: statements and case ranges */
+Node *holyc_statement(Parser *ps);
+Node *holyc_case_range(Parser *ps, Node *n, int lo_ok);
+Node *holyc_builtin(Parser *ps, const Token *tok);
+
+/* holyc_asm.c */
+Node *holyc_asm(Parser *ps);
 
 /* sema_conv.c */
 Node *sema_error_node(Parser *ps, const Token *tok);

@@ -85,7 +85,7 @@ Reading past the W words is undefined, as in C. A `va_list` stays valid only whi
 
 ## Interrupt handlers
 
-A HolyC32 `interrupt U0 Name() { … }` is entered by vector 6, which has pushed the interrupted NPC to the return stack and cleared IE. It runs on the interrupted task's data and return stacks.
+A HolyC32 `interrupt U0 Name() { … }` ([HolyC32](../lang/holyc32-v1.md#interrupt-handlers)) is entered by vector 6, which has pushed the interrupted NPC to the return stack and cleared IE. It runs on the interrupted task's data and return stacks.
 
 - It is compiled as `ENTER m`, the body, `LEAVE`, `IRET`. It takes no parameters, pushes no count word and returns no value. `return;` inside it jumps to that epilogue.
 - It saves nothing beyond what `IRET` restores. No registers exist, the interrupted code's FP is saved and restored by `ENTER` and `LEAVE`, and the interrupted code's data-stack temporaries stay below the handler's, which are balanced at every statement boundary, so the handler leaves the data stack exactly as it found it.
@@ -129,7 +129,7 @@ Three routines have no C source because the code generator supplies them. start.
 
 | Routine | Effect |
 | --- | --- |
-| `void __cc_toplevel(void)` | runs the top-level statements. It is empty for C. A unit that defines it (HolyC32, Task 7) replaces it |
+| `void __cc_toplevel(void)` | runs the top-level statements: a `CALL` of each HolyC32 file's top-level routine in command-line order, then `RET` ([HolyC32](../lang/holyc32-v1.md#top-level-statements-and-program-start)). It is just `RET` for C. A program that defines it replaces it |
 | `int __cc_main(void)` | pushes `LIT 0` per parameter of `main` (argc 0, argv NULL), calls it, and returns its result. A void `main` gives 0, and a program with no `main` gives 0 |
 | `void __cc_halt(unsigned)` | `HALT`: the argument is TOS. `abort` uses it with `0xDEADBEEF` and `exit(n)` with `n`. The return stack stays as it was |
 

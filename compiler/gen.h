@@ -114,6 +114,11 @@ void gen_push_jump(Gen *g, const Node *target, int break_id, int continue_id);
 void gen_local_init(Gen *g, Obj *obj, Init *init);
 void gen_return(Gen *g, Node *value);
 
+/* codegen_holyc.c */
+void gen_native(Gen *g, Node *n);
+void gen_asm(Gen *g, Node *n);
+void gen_toplevel_hook(Gen *g);
+
 /* codegen_switch.c */
 void gen_switch(Gen *g, Node *n);
 int gen_case_label(Gen *g, const Node *n);

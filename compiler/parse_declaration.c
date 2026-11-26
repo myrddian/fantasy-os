@@ -146,14 +146,42 @@ static int declares_tag(const DeclSpec *ds)
     return ds->type->kind == TY_ENUM || type_is_record(ds->type);
 }
 
+/* A function definition after its declarator: parsed whole at file scope, rejected (and its
+ * body skipped) in a block. */
+static void define_function(Parser *ps, const DeclSpec *ds, const Token *name, Type *t,
+                            int file_scope)
+{
+    if (file_scope) {
+        parse_function(ps, ds, name, t);
+        return;
+    }
+    if (!ds->is_interrupt) {
+        ps_error(ps, name, "function definitions cannot be nested");
+    }
+    parse_compound(ps, 1);
+}
+
+/* The HolyC32 'interrupt' prefix of a handler definition, or NULL. */
+static const Token *interrupt_prefix(Parser *ps)
+{
+    const Token *at = ps->tok;
+
+    if (!holyc(ps) || !ps_at_keyword(ps, "interrupt")) {
+        return NULL;
+    }
+    ps_advance(ps);
+    return at;
+}
+
 /* Parses one declaration. At block scope it returns the ND_DECL statements of its automatic
- * objects; a function definition is parsed whole at file scope. Task 7 adds the HolyC32
- * device and interrupt declarations here, behind ps->dialect. */
+ * objects; a function definition is parsed whole at file scope. HolyC32 adds device
+ * declarations (holyc.c) and the 'interrupt' prefix of a handler definition. */
 Node *parse_declaration(Parser *ps, int file_scope)
 {
     Node head;
     Node *tail = &head;
     DeclSpec ds;
+    const Token *interrupt = NULL;
     int first = 1;
 
     head.next = NULL;
@@ -161,6 +189,10 @@ Node *parse_declaration(Parser *ps, int file_scope)
         parse_static_assert(ps);
         return NULL;
     }
+    if (holyc_declaration(ps, file_scope)) {
+        return NULL;
+    }
+    interrupt = interrupt_prefix(ps);
     if (!parse_declspec(ps, &ds, 1)) {
         ps_syntax_error(ps, "expected a declaration", NULL);
         return NULL;
@@ -180,15 +212,16 @@ Node *parse_declaration(Parser *ps, int file_scope)
             ps_syntax_error(ps, "expected identifier", NULL);
             break;
         }
+        if (interrupt != NULL) {
+            holyc_check_interrupt(ps, interrupt, name, t, file_scope && first);
+            ds.is_interrupt = 1;
+            interrupt = NULL;
+        }
         if (first && t->kind == TY_FUNC && ps_at(ps, "{")) {
-            if (file_scope) {
-                parse_function(ps, &ds, name, t);
-                return NULL;
-            }
-            ps_error(ps, name, "function definitions cannot be nested");
-            parse_compound(ps, 1);
+            define_function(ps, &ds, name, t, file_scope);
             return NULL;
         }
+        ds.is_interrupt = 0;
         first = 0;
         d = declare(ps, &ds, name, t, file_scope);
         if (d != NULL) {

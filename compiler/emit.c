@@ -70,6 +70,7 @@ static int append(Image *im, Op op, OperandKind kind, uint32_t imm, int ref)
     in->kind = kind;
     in->imm = imm;
     in->ref = ref;
+    in->fixed = 0;
     im->count++;
     return im->count - 1;
 }

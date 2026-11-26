@@ -140,6 +140,9 @@ static Node *parse_return(Parser *ps, Node *n)
     Type *ret = ps->fn->type->base;
     Node *e;
 
+    if (ps->fn == ps->unit->toplevel) {
+        ps_error(ps, n->tok, "return outside a function");
+    }
     if (ps_accept(ps, ";")) {
         if (ret->kind != TY_VOID) {
             ps_error(ps, n->tok, "non-void function should return a value");
@@ -191,14 +194,16 @@ static const StmtKeyword stmt_keywords[] = {
     {"continue", ND_CONTINUE, parse_jump}, {"goto", ND_GOTO, parse_jump},
     {"return", ND_RETURN, parse_return}, {NULL, ND_BLOCK, NULL}};
 
-/* Task 7 adds the HolyC32 statement forms (a bare string prints, asm blocks) ahead of the
- * expression statement, behind ps->dialect == DIALECT_HOLYC. */
+/* HolyC32 adds the bare string print statement and asm blocks (holyc_statement). */
 static Node *statement(Parser *ps)
 {
     const Token *tok = ps->tok;
-    Node *n;
+    Node *n = holyc_statement(ps);
     int i;
 
+    if (n != NULL) {
+        return n;
+    }
     if (ps_at(ps, "{")) {
         return parse_compound(ps, 1);
     }

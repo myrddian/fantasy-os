@@ -87,6 +87,18 @@ int type_compatible(const Type *a, const Type *b)
     }
 }
 
+static int has_defaults(const Type *fn)
+{
+    const Param *p;
+
+    for (p = fn->params; p != NULL; p = p->next) {
+        if (p->def_arg != NULL) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 Type *type_composite(Arena *a, Type *x, Type *y)
 {
     Type *t;
@@ -96,6 +108,10 @@ Type *type_composite(Arena *a, Type *x, Type *y)
     }
     if (x->kind == TY_FUNC && !x->is_prototype && y->is_prototype) {
         return y;
+    }
+    if (x->kind == TY_FUNC && x->is_prototype && y->is_prototype && !has_defaults(x) &&
+        has_defaults(y)) {
+        return y; /* HolyC32: a redeclaration without defaults keeps the earlier ones */
     }
     if (x->kind == TY_PTR && x->base != y->base) {
         t = type_pointer(a, type_composite(a, x->base, y->base));

@@ -12,6 +12,10 @@
 #                        call (abort, exit).
 #   // asm: TEXT         optional, repeatable. Some line of the -S output must contain TEXT, for
 #                        tests that pin a lowering (a jump table's JMPI, for example).
+#   // asm-seq: A | B    optional, repeatable. Consecutive lines of the -S output, leading blanks
+#                        removed, must equal A, B, ... exactly, for tests that pin an instruction
+#                        sequence (an asm block the peephole pass must leave alone).
+#   // with: PATH        optional, repeatable. As in diagnostics/: a further input file.
 # The run is `MONITOR --native out.c32n --max-clocks 50000000 --text screen.txt` and must halt
 # with that one word on the data stack and the return stack empty.
 # Every program is also compiled with -S, and `NATIVE asm` of that text must reproduce the image
@@ -73,7 +77,9 @@ check_screen() {
 
 # Compiles FILE with -S, assembles the text and compares it with out.c32n.
 check_assembly() {
-    if ! "$cc" -S -I "$include" "$1" -o "$scratch/out.s32" 2> "$scratch/err"; then
+    # shellcheck disable=SC2046
+    if ! "$cc" -S -I "$include" "$1" $(cat "$scratch/with") -o "$scratch/out.s32" \
+        2> "$scratch/err"; then
         fail "$name" "-S failed: $(head -n 1 "$scratch/err")"
         return 1
     fi
@@ -89,6 +95,26 @@ check_assembly() {
     while IFS= read -r text; do
         if ! grep -Fq -- "$text" "$scratch/out.s32"; then
             fail "$name" "-S output lacks '$text'"
+            return 1
+        fi
+    done < "$scratch/want"
+    check_sequences "$1"
+}
+
+# Every `// asm-seq:` of FILE must appear as consecutive lines of out.s32.
+check_sequences() {
+    directives asm-seq "$1" > "$scratch/want"
+    while IFS= read -r seq; do
+        if ! awk -v seq="$seq" 'BEGIN { n = split(seq, want, / *\| */) }
+             { sub(/^[ \t]+/, ""); line[NR] = $0 }
+             END {
+                 for (i = 1; i + n - 1 <= NR; i++) {
+                     for (k = 1; k <= n && line[i + k - 1] == want[k]; k++) { }
+                     if (k > n) exit 0
+                 }
+                 exit 1
+             }' "$scratch/out.s32"; then
+            fail "$name" "-S output lacks the sequence '$seq'"
             return 1
         fi
     done < "$scratch/want"
@@ -142,7 +168,9 @@ run_program() {
         ;;
     esac
     rm -f "$scratch/out.c32n" "$scratch/screen.txt"
-    if ! "$cc" -I "$include" "$1" -o "$scratch/out.c32n" 2> "$scratch/err"; then
+    with_files "$1" > "$scratch/with"
+    # shellcheck disable=SC2046
+    if ! "$cc" -I "$include" "$1" $(cat "$scratch/with") -o "$scratch/out.c32n" 2> "$scratch/err"; then
         fail "$name" "compile failed: $(head -n 1 "$scratch/err")"
         return
     fi

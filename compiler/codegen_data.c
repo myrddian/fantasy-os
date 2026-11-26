@@ -114,7 +114,7 @@ void gen_static_objects(Gen *g)
     while (changed) {
         changed = 0;
         for (obj = g->prog->objects; obj != NULL; obj = obj->next) {
-            if (obj->is_function || !obj->is_defined || done[obj->id] ||
+            if (obj->is_function || !obj->is_defined || obj->is_device || done[obj->id] ||
                 (obj->name == NULL && g->ids[obj->id] < 0)) {
                 continue;
             }

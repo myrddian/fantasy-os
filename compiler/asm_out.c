@@ -12,6 +12,11 @@ static const char *const mnemonics[OP_LAST_NATIVE + 1] = {
     "WRCTX", "SPILL"
 };
 
+const char *op_mnemonic(int op)
+{
+    return mnemonics[op];
+}
+
 static void put_unsigned(Buffer *b, uint32_t v)
 {
     char digits[12];

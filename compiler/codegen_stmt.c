@@ -121,7 +121,7 @@ void gen_return(Gen *g, Node *value)
         gen_imm(g, OP_LIT, 0);
     }
     gen_op(g, OP_LEAVE);
-    gen_op(g, OP_RET);
+    gen_op(g, g->fn->is_interrupt ? OP_IRET : OP_RET); /* a handler returns with IRET */
 }
 
 /* An else-if chain is walked in a loop, so its length costs no host recursion. */
@@ -218,6 +218,7 @@ void gen_stmt(Gen *g, Node *n)
     case ND_CONTINUE: gen_break(g, n); return;
     case ND_RETURN: gen_return(g, n->lhs); return;
     case ND_GOTO: gen_jump(g, OP_JMP, gen_label_ref(g, n->label->id)); return;
+    case ND_ASM: gen_asm(g, n); return;
     default: gen_internal_error(n, "this statement"); return;
     }
 }

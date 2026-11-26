@@ -24,7 +24,7 @@ static Type *constant_type(const Token *t)
     return (t->flags & TF_DECIMAL) != 0 ? ty_ulong : ty_uint;
 }
 
-static Node *var_node(Parser *ps, Obj *obj, const Token *tok)
+Node *ps_var_node(Parser *ps, Obj *obj, const Token *tok)
 {
     Node *n = node_new(ps->arena, ND_VAR, tok);
 
@@ -49,19 +49,23 @@ static Node *func_name(Parser *ps, const Token *tok)
         ps->fn_name->type = type_array(ps->arena, type_qualify(ps->arena, ty_char, 1, 0),
                                        name->str_len + 1);
     }
-    return var_node(ps, ps->fn_name, tok);
+    return ps_var_node(ps, ps->fn_name, tok);
 }
 
 static Node *identifier(Parser *ps, const Token *tok)
 {
     Symbol *sym;
+    Node *n;
 
     ps_advance(ps);
     if (ps->fn != NULL && strcmp(tok->text, "__func__") == 0) {
         return func_name(ps, tok);
     }
-    /* Task 7: a HolyC32 call without parentheses is recognised here. */
     sym = scope_find(ps, tok->text);
+    n = holyc_identifier(ps, tok, sym); /* an intrinsic, or a call without parentheses */
+    if (n != NULL) {
+        return n;
+    }
     if (sym == NULL) {
         ps_error(ps, tok, "use of undeclared identifier '%s'", tok->text);
         return sema_error_node(ps, tok);
@@ -73,7 +77,7 @@ static Node *identifier(Parser *ps, const Token *tok)
         ps_error(ps, tok, "unexpected type name '%s'", tok->text);
         return sema_error_node(ps, tok);
     }
-    return var_node(ps, sym->obj, tok);
+    return ps_var_node(ps, sym->obj, tok);
 }
 
 static Node *va_builtin(Parser *ps, const Token *tok)
@@ -126,7 +130,7 @@ static Node *parse_primary(Parser *ps)
     }
     if (tok->kind == TK_STRING) {
         ps_advance(ps);
-        return var_node(ps, obj_string(ps, tok), tok);
+        return ps_var_node(ps, obj_string(ps, tok), tok);
     }
     if (tok->kind == TK_IDENT && strncmp(tok->text, "__builtin_va_", 13) == 0) {
         ps_advance(ps);
@@ -139,14 +143,16 @@ static Node *parse_primary(Parser *ps)
     return sema_error_node(ps, tok);
 }
 
-/* Task 7 adds HolyC32 default arguments (an empty argument, or trailing ones left out) here,
- * behind ps->dialect. */
+/* HolyC32 calls, which allow empty arguments and defaults, are parsed by holyc_call. */
 static Node *parse_call(Parser *ps, Node *callee, const Token *tok)
 {
     Node head;
     Node *tail = &head;
     int count = 0;
 
+    if (holyc(ps)) {
+        return holyc_call(ps, callee, tok);
+    }
     head.next = NULL;
     if (!ps_at(ps, ")")) {
         do {

@@ -108,6 +108,7 @@ static Node *unary(Parser *ps)
                               node_num(ps->arena, 1, ty_int, tok), tok);
     }
     if (ps_accept(ps, "&")) {
+        ps->addr_target = ps->tok; /* HolyC32: &F names F without calling it */
         return sema_addr(ps, parse_cast(ps), tok);
     }
     if (ps_accept(ps, "*")) {

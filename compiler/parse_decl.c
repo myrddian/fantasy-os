@@ -84,8 +84,11 @@ static int take_other(Parser *ps, Specs *s)
     Symbol *sym;
     Type *found;
 
-    if (ps_accept_keyword(ps, "struct") || ps_accept_keyword(ps, "union")) {
-        found = parse_record(ps, t->text[0] == 's' ? TY_STRUCT : TY_UNION);
+    if (ps_accept_keyword(ps, "struct") || ps_accept_keyword(ps, "union") ||
+        (holyc(ps) && ps_accept_keyword(ps, "class"))) {
+        found = parse_record(ps, t->text[0] == 'u' ? TY_UNION : TY_STRUCT);
+    } else if ((found = holyc_type_name(ps)) != NULL) {
+        /* a HolyC32 type name such as U8 */
     } else if (ps_accept_keyword(ps, "enum")) {
         found = parse_enum(ps);
     } else if (ps_accept_keyword(ps, "__builtin_va_list")) {
@@ -171,8 +174,8 @@ int parse_qualifier(Parser *ps, int *is_const, int *is_volatile)
     return 1;
 }
 
-/* Returns 0 when the current token starts no declaration specifier. Task 7 adds the HolyC32
- * type names here, behind ps->dialect == DIALECT_HOLYC. */
+/* Returns 0 when the current token starts no declaration specifier. In HolyC32 the type names
+ * U0 ... Bool and class are specifiers too (take_other). */
 int parse_declspec(Parser *ps, DeclSpec *ds, int allow_storage)
 {
     Specs s;
@@ -239,5 +242,5 @@ int ps_at_declaration(Parser *ps)
             return 1;
         }
     }
-    return ps_is_typename(ps, ps->tok);
+    return holyc_at_declaration(ps) || ps_is_typename(ps, ps->tok);
 }

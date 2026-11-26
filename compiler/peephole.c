@@ -17,6 +17,10 @@
  *   entries after JMP, JMPI, RET, IRET or HALT, up to the next label or data word: removed,
  *   since only a label can be the target of a jump or a table
  *
+ * Entries written in a HolyC32 asm block are pinned (Insn.fixed): no rule matches a pinned
+ * entry, so none applies across, into or out of a block; dead-code removal keeps them; and a
+ * pinned JMP or RET starts no dead code, so the code after a block is kept too.
+ *
  * The frame rules are sound because the code generator reaches a volatile local through LEAL
  * and a load or store, never LDL or STL, so every LDL and STL here names an ordinary slot.
  * Only the clocks, the code size and the peak data-stack depth change (STL; LDL needs one
@@ -52,32 +56,44 @@ static int is_lit(const Insn *in)
     return in->op == OP_LIT && in->kind == OPND_IMM;
 }
 
+/* The number of unpinned entries at the end of out[0..n), up to 5 (the longest rule). */
+static int unpinned_tail(const Insn *out, int n)
+{
+    int k = 0;
+
+    while (k < 5 && k < n && !out[n - 1 - k].fixed) {
+        k++;
+    }
+    return k;
+}
+
 /* Rewrites the tail of out[0..*n) once. Returns 1 when a rule applied. */
 static int rewrite_tail(Insn *out, int *n)
 {
     Insn *t = out + *n;
+    int free = unpinned_tail(out, *n);
 
-    if (*n >= 2 && same_slot(&t[-2], OP_STL, &t[-1], OP_LDL)) {
+    if (free >= 2 && same_slot(&t[-2], OP_STL, &t[-1], OP_LDL)) {
         t[-1] = t[-2];
         set_op(&t[-2], OP_DUP);
         return 1;
     }
-    if (*n >= 2 && same_slot(&t[-2], OP_LDL, &t[-1], OP_LDL)) {
+    if (free >= 2 && same_slot(&t[-2], OP_LDL, &t[-1], OP_LDL)) {
         set_op(&t[-1], OP_DUP);
         return 1;
     }
-    if (*n >= 4 && is_lit(&t[-4]) && is_op(&t[-3], OP_ADD) && is_lit(&t[-2]) &&
+    if (free >= 4 && is_lit(&t[-4]) && is_op(&t[-3], OP_ADD) && is_lit(&t[-2]) &&
         is_op(&t[-1], OP_ADD)) {
         t[-4].imm += t[-2].imm;
         *n -= 2;
         return 1;
     }
-    if (*n >= 2 && is_imm(&t[-2], OP_LIT, 0) && is_op(&t[-1], OP_ADD)) {
+    if (free >= 2 && is_imm(&t[-2], OP_LIT, 0) && is_op(&t[-1], OP_ADD)) {
         *n -= 2;
         return 1;
     }
-    if (*n >= 5 && is_imm(&t[-5], OP_LIT, 0) && is_op(&t[-4], OP_EQ) && is_imm(&t[-3], OP_LIT, 0) &&
-        is_op(&t[-2], OP_EQ) && t[-1].op == OP_JZ) {
+    if (free >= 5 && is_imm(&t[-5], OP_LIT, 0) && is_op(&t[-4], OP_EQ) &&
+        is_imm(&t[-3], OP_LIT, 0) && is_op(&t[-2], OP_EQ) && t[-1].op == OP_JZ) {
         t[-5] = t[-1];
         *n -= 4;
         return 1;
@@ -94,7 +110,7 @@ static void fall_through(Insn *out, int *n, int label)
     while (j > 0 && out[j - 1].op == OP_LABEL) {
         j--;
     }
-    if (j == 0 || out[j - 1].op != OP_JMP || out[j - 1].kind != OPND_REF ||
+    if (j == 0 || out[j - 1].op != OP_JMP || out[j - 1].fixed || out[j - 1].kind != OPND_REF ||
         out[j - 1].ref != label || out[j - 1].imm != 0) {
         return;
     }
@@ -118,7 +134,7 @@ void peephole(Image *im)
     for (i = 0; i < im->count; i++) {
         Insn in = im->code[i];
 
-        if (in.op == OP_LABEL || in.op == OP_WORD) {
+        if (in.op == OP_LABEL || in.op == OP_WORD || in.fixed) {
             dead = 0;
         } else if (dead) {
             continue;
@@ -129,7 +145,7 @@ void peephole(Image *im)
         im->code[n++] = in;
         while (rewrite_tail(im->code, &n)) {
         }
-        dead = n > 0 && ends_flow(im->code[n - 1].op);
+        dead = n > 0 && ends_flow(im->code[n - 1].op) && !im->code[n - 1].fixed;
     }
     im->count = n;
 }

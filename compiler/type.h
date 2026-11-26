@@ -39,6 +39,7 @@ typedef struct Param {
     const char *name; /* NULL when the declaration leaves it out */
     Type *type;       /* adjusted: array and function parameters are pointers */
     const Token *tok;
+    struct Node *def_arg; /* HolyC32: the default argument, converted to type, or NULL */
     struct Param *next;
 } Param;
 

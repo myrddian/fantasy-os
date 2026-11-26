@@ -35,28 +35,41 @@ static void report_duplicate(Parser *ps, const Node *n, int is_unsigned)
     }
 }
 
-/* Task 7 adds HolyC32 case ranges (case a ... b:) here, behind ps->dialect. */
-Node *parse_case(Parser *ps, Node *n)
+int ps_add_case(Parser *ps, Node *n)
 {
     Node *sw = ps->sw;
     Node **link;
 
     if (sw == NULL) {
+        return 1;
+    }
+    for (link = &sw->cases; *link != NULL; link = &(*link)->case_next) {
+        if ((*link)->value == n->value) {
+            report_duplicate(ps, n, sw->cond->type->is_unsigned);
+            return 0;
+        }
+    }
+    *link = n;
+    return 1;
+}
+
+/* A HolyC32 case range (case a ... b:) is expanded by holyc_case_range. */
+Node *parse_case(Parser *ps, Node *n)
+{
+    Node *last = n;
+    int ok;
+
+    if (ps->sw == NULL) {
         ps_error(ps, n->tok, "case label not within a switch statement");
     }
-    if (parse_const_expr(ps, &n->value, "case label") != NULL && sw != NULL) {
-        for (link = &sw->cases; *link != NULL; link = &(*link)->case_next) {
-            if ((*link)->value == n->value) {
-                report_duplicate(ps, n, sw->cond->type->is_unsigned);
-                break;
-            }
-        }
-        if (*link == NULL) {
-            *link = n;
-        }
+    ok = parse_const_expr(ps, &n->value, "case label") != NULL;
+    if (holyc(ps) && ps_at(ps, "...")) {
+        last = holyc_case_range(ps, n, ok);
+    } else if (ok) {
+        ps_add_case(ps, n);
     }
     ps_expect(ps, ":");
-    n->body = parse_stmt(ps);
+    last->body = parse_stmt(ps);
     return n;
 }
 

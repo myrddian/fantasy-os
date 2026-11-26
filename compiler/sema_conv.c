@@ -84,13 +84,20 @@ int sema_is_null_pointer(Node *n)
     return type_is_integer(n->type) && const_eval(n, &ok) == 0 && ok;
 }
 
+/* HolyC32 treats U8 * and I8 * (char *) as interchangeable, since its strings are U8 *. */
+static int holyc_char_pointers(Parser *ps, const Type *tb, const Type *fb)
+{
+    return holyc(ps) && tb->kind == TY_CHAR && fb->kind == TY_CHAR;
+}
+
 static Node *convert_pointer(Parser *ps, Type *to, Node *rhs, const Token *tok, const char *what)
 {
     Type *tb = to->base;
     Type *fb = rhs->type->base;
 
     if (tb->kind != TY_VOID && fb->kind != TY_VOID &&
-        !type_compatible(type_unqualified(tb), type_unqualified(fb))) {
+        !type_compatible(type_unqualified(tb), type_unqualified(fb)) &&
+        !holyc_char_pointers(ps, tb, fb)) {
         ps_error(ps, tok, "incompatible pointer types in %s", what);
         return sema_error_node(ps, tok);
     }

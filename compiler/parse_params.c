@@ -56,7 +56,7 @@ static Param *parse_param(Parser *ps)
         ps_error(ps, p->tok, "parameter has type void");
         p->type = ty_int;
     }
-    return p;
+    return holyc_default_param(ps, p);
 }
 
 static void parse_param_list(Parser *ps, Type *fn)
@@ -94,6 +94,7 @@ Type *parse_params(Parser *ps, Type *ret)
     Type *fn = type_function(ps->arena, ret);
 
     if (ps_accept(ps, ")")) {
+        fn->is_prototype = holyc(ps); /* HolyC32: () declares no parameters */
         return fn;
     }
     fn->is_prototype = 1;

@@ -4,8 +4,8 @@
 
 /* The startup code at address 0 and the three routines that compiler/runtime/start.c declares
  * but only the code generator can supply (spec/abi/c-calling-v1.md#startup):
- *   __cc_toplevel  runs every file's top-level statements. Empty until HolyC32 has any: a
- *                  program that defines __cc_toplevel itself replaces this one.
+ *   __cc_toplevel  calls each HolyC32 file's top-level routine in command-line order, so it is
+ *                  empty for C. A program that defines __cc_toplevel itself replaces it.
  *   __cc_main      calls main with zero arguments and leaves its result, or 0 without main.
  *   __cc_halt      halts the machine with its argument as TOS.
  */
@@ -77,7 +77,7 @@ static void gen_hook(Gen *g, Obj *obj)
 {
     gen_label(g, gen_obj_ref(g, obj));
     if (strcmp(obj->name, "__cc_toplevel") == 0) {
-        gen_op(g, OP_RET);
+        gen_toplevel_hook(g);
     } else if (strcmp(obj->name, "__cc_main") == 0) {
         gen_main_hook(g);
     } else {

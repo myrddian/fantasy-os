@@ -211,9 +211,13 @@ help_lists_the_commands_and_the_address_rule :: proc(t: ^testing.T) {
 	ui := new(Ui)
 	defer free(ui)
 	ui_init(ui)
-	text := execute(&v, ui, "help")
+	text := fmt.tprintf("%s %s", execute(&v, ui, "help"), execute(&v, ui, "help 2"))
 	for word in ([]string{"run", "pause", "step [n]", "over", "go", "break", "clear", "mem", "dis", "hex", "@name"}) {
 		expect_contains(t, text, word)
 	}
-	testing.expect(t, len(text) < MAX_RESULT)
+	for page in HELP_PAGES {
+		testing.expectf(t, len(page) <= HELP_COLUMNS, "%q is wider than %d columns", page, HELP_COLUMNS)
+	}
+	expect_contains(t, execute(&v, ui, "help"), "help 2")
+	testing.expect_value(t, execute(&v, ui, "help 3"), "usage: help [2]")
 }

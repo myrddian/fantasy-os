@@ -8,13 +8,19 @@ import "cons32:simulator/debugview"
 // The command line's commands (docs/adr/0014-host-debugger.md, Global Constraints):
 //
 //	run | pause | step [n] | over | go ADDR | break ADDR | clear ADDR | mem ADDR | dis ADDR
+//	help [2]
 //
 // ADDR is hex when the token is valid hex (an optional 0x prefix and 1 to 8 digits), so ADD and
 // BEEF are numbers. Any other token is a kernel symbol name, and @name always looks a symbol up, so
 // @ADD finds a function called ADD. The results echo the resolved address with its symbol.
 
-HELP_TEXT :: "run pause step [n] over; go break clear mem dis ADDR; " +
-	"ADDR is hex (ADD is a number) or a symbol, @name forces a symbol"
+// The pages of help, help and help 2. Each is at most HELP_COLUMNS wide, so it shows whole in an
+// 80-column command row.
+HELP_PAGES :: [?]string {
+	"run pause step [n] over; go break clear mem dis ADDR; help 2: ADDR",
+	"ADDR: hex if valid hex (ADD is a number), else a symbol; @name: a symbol",
+}
+HELP_COLUMNS :: 80
 
 MAX_STEP_COUNT :: 100_000 // one command never blocks the frame for longer than this many steps
 
@@ -45,11 +51,30 @@ execute :: proc(v: ^debugview.Debug_View, ui: ^Ui, line: string) -> string {
 	case "over":
 		return over_command(v, args)
 	case "help":
-		return HELP_TEXT
+		return help_command(args)
 	case "go", "break", "clear", "mem", "dis":
 		return address_command(v, ui, fields[0], args)
 	}
 	return fmt.tprintf("unknown command %q", fields[0])
+}
+
+// Shows why a run that advance drove stopped, as a command's result. The desktop calls it for each
+// stop of a running machine except Budget and Paused; a pending target reached (None) says
+// "reached".
+report_stop :: proc(ui: ^Ui, v: ^debugview.Debug_View, stop: debugview.Stop) {
+	set_result(ui, stop_text(v, stop, "reached"))
+}
+
+@(private = "file")
+help_command :: proc(args: []string) -> string {
+	pages := HELP_PAGES
+	switch {
+	case len(args) == 0:
+		return pages[0]
+	case len(args) == 1 && args[0] == "2":
+		return pages[1]
+	}
+	return "usage: help [2]"
 }
 
 @(private = "file")

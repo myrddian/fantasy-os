@@ -68,7 +68,7 @@ Ui :: struct {
 	who_buf:      [LINE_CAP]byte,
 	cmd:          Command_Line,
 	hover:        Hover, // what the panes found under the pointer this frame (set_hover)
-	fps:          int, // the presentation rate the who line shows (set_fps)
+	fps:          int, // the presentation rate the who line shows (set_fps), -1 until measured
 	// The mem and dis commands. A pane that shows the address clears pending (Task 5).
 	show_memory:  Show_Request,
 	show_code:    Show_Request,
@@ -104,6 +104,7 @@ ui_init :: proc(ui: ^Ui) {
 	ui.cmd = {active = true}
 	ui.hover, ui.show_memory, ui.show_code = {}, {}, {}
 	ui.code, ui.memory = {}, {}
+	ui.fps = -1
 }
 
 @(private = "file")
@@ -249,6 +250,7 @@ ui_frame :: proc(ui: ^Ui, input: Input, width, height: int, panes: Pane_Procs, d
 	}
 	mu.begin(&ui.mu)
 	run_panes(ui, panes)
+	run_controls(ui, panes.view)
 	mu.end(&ui.mu)
 	if panes.view != nil {
 		refresh_lines(ui, panes.view)

@@ -25,14 +25,18 @@ import mu "vendor:microui"
 // decoded backwards; a line that starts inside an instruction shows how its words decode.
 //
 // Mouse: left toggles a breakpoint, middle runs to the line, right opens the menu. Each runs the
-// command-line command of the same action, so the result lands in the command row.
+// command-line command of the same action, so the result lands in the command row. Left and right
+// also select the line, which the To button runs to. The selected line has `>` in the gutter's
+// second column, because inverse video already marks the current instruction.
 
 Code_Pane :: struct {
-	top:        u32, // the first line's address
-	started:    bool, // the first frame has shown the PC
-	held:       bool, // the wheel or dis placed the pane
-	held_clock: u64, // the clock when it was placed
-	menu:       u32, // the line the menu was opened on
+	top:           u32, // the first line's address
+	started:       bool, // the first frame has shown the PC
+	held:          bool, // the wheel or dis placed the pane
+	held_clock:    u64, // the clock when it was placed
+	menu:          u32, // the line the menu was opened on
+	selected:      u32, // the line a left or right click last marked, while has_selection
+	has_selection: bool,
 }
 
 CODE_MENU :: "Disassembly menu"
@@ -55,7 +59,11 @@ pane_code :: proc(ui: ^Ui, v: ^debugview.Debug_View, body: Rect) {
 		pane_row(ui, body, first, fmt.tprintf("%08X is outside RAM: no code is read there", ui.code.top))
 	}
 	for line, index in lines {
-		pane_row(ui, body, first + index, code_text(v, line), line.current)
+		text := code_text(v, line)
+		if ui.code.has_selection && line.address == ui.code.selected {
+			text = fmt.tprintf("%s>%s", text[:1], text[2:])
+		}
+		pane_row(ui, body, first + index, text, line.current)
 	}
 	code_mouse(ui, v, body, lines, first)
 	code_menu(ui, v)
@@ -166,10 +174,12 @@ code_mouse :: proc(ui: ^Ui, v: ^debugview.Debug_View, body: Rect, lines: []debug
 	set_hover(ui, .Disassembly_Line, address)
 	switch {
 	case pressed(ui, .LEFT):
+		ui.code.selected, ui.code.has_selection = address, true
 		code_command(ui, v, "toggle", address)
 	case pressed(ui, .MIDDLE):
 		code_command(ui, v, "go", address)
 	case pressed(ui, .RIGHT):
+		ui.code.selected, ui.code.has_selection = address, true
 		ui.code.menu = address
 		mu.open_popup(&ui.mu, CODE_MENU)
 	}

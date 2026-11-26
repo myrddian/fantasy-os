@@ -34,7 +34,8 @@ set_hover :: proc(ui: ^Ui, kind: Hover_Kind, address: u32) {
 	ui.hover = {kind, address}
 }
 
-// The presentation rate in frames per second, as the who line shows it. The desktop sets it.
+// The presentation rate in frames per second, as the who line shows it. The desktop sets it once a
+// second; until the first measurement the who line shows "- fps".
 set_fps :: proc(ui: ^Ui, fps: int) {
 	ui.fps = max(fps, 0)
 }
@@ -96,15 +97,16 @@ who_text :: proc(ui: ^Ui, v: ^debugview.Debug_View) -> string {
 	}
 	pc := state.native.ir_address
 	place := debugview.resolve(v, pc)
+	fps := fmt.tprintf("%d", ui.fps) if ui.fps >= 0 else "-"
 	return fmt.bprintf(
 		ui.who_buf[:],
-		"%s  clock %d%s  PC %08X %s  %d fps",
+		"%s  clock %d%s  PC %08X %s  %s fps",
 		status,
 		state.clocks,
 		task,
 		pc,
 		place,
-		ui.fps,
+		fps,
 	)
 }
 

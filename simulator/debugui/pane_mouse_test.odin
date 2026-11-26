@@ -26,7 +26,7 @@ disassembly_line_buttons_and_menu :: proc(t: ^testing.T) {
 	bench_click(&b, x, y, .Left)
 	testing.expect(t, debugview.has_breakpoint(&b.view, 0x14), "left sets a breakpoint")
 	testing.expect_value(t, b.ui.cmd_line, "breakpoint set at 00000014")
-	expect_prefix(t, pane_text(&b, .Disassembly)[3], "* 00000014")
+	expect_prefix(t, pane_text(&b, .Disassembly)[3], "*>00000014") // a breakpoint, and selected
 	bench_click(&b, x, y, .Left)
 	testing.expect(t, !debugview.has_breakpoint(&b.view, 0x14), "left again clears it")
 

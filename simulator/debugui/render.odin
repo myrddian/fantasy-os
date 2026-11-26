@@ -3,7 +3,8 @@ package debugui
 import mu "vendor:microui"
 
 // Turns a frame into Draw calls: the pane chrome (borders, titles, the three bottom lines) from the
-// layout, then microui's command list for the pane bodies.
+// layout, then microui's command list for the pane bodies and the command row's buttons. The
+// command row's text stops where the buttons start (controls.odin).
 
 render_frame :: proc(ui: ^Ui, draw: Draw) {
 	draw_clip(draw, 0, 0, ui.width, ui.height)
@@ -42,7 +43,9 @@ render_bottom_lines :: proc(ui: ^Ui, draw: Draw) {
 	if cells <= 0 || top < 0 {
 		return
 	}
-	draw_text(draw, 0, top, ui.cmd_line[:min(len(ui.cmd_line), cells)], false)
+	_, text_w := controls_layout(ui.width, ui.height)
+	cmd_cells := text_w / CELL_W
+	draw_text(draw, 0, top, ui.cmd_line[:min(len(ui.cmd_line), cmd_cells)], false)
 	draw_text(draw, 0, top + CELL_H, ui.doc_line[:min(len(ui.doc_line), cells)], false)
 	draw_text(draw, 0, top + 2 * CELL_H, ui.who_line[:min(len(ui.who_line), cells)], false)
 }

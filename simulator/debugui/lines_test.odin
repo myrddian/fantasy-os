@@ -21,6 +21,8 @@ who_line_in_every_run_state_without_a_kernel :: proc(t: ^testing.T) {
 	ui := new(Ui)
 	defer free(ui)
 	ui_init(ui)
+	refresh_lines(ui, &v)
+	testing.expectf(t, strings.has_suffix(ui.who_line, "  - fps"), "unmeasured rate: %q", ui.who_line)
 	set_fps(ui, 60)
 
 	refresh_lines(ui, &v)

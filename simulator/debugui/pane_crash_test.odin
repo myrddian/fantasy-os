@@ -88,3 +88,31 @@ crash_rows_name_the_crashed_program_not_a_later_one :: proc(t: ^testing.T) {
 	testing.expect_value(t, find_row(tasks, "PATCHME+"), -1)
 	expect_row(t, tasks, " 5 blocked  interactive PATCHME")
 }
+
+// The real crash: the kernel boots from the system disk, the shell runs /BIN/TST/BADPTR, whose load
+// from 01000000 traps with a bus error (reason 12), and the Tasks pane shows the kernel's record.
+@(test)
+crash_rows_of_the_real_badptr :: proc(t: ^testing.T) {
+	b: Bench
+	defer bench_close(&b)
+	if !bench_open(t, &b, "build/kernel.c32n", with_disk = true) {
+		return
+	}
+	// Boot, mount the disk and load /BIN/SHELL, as tests/integration/kernel/debug.sh does.
+	testing.expect_value(t, debugview.advance(&b.view, 50_000_000), debugview.Stop.Budget)
+	_, typed := machine.type_text(&b.system, "run /BIN/TST/BADPTR\n")
+	testing.expect(t, typed)
+	testing.expect_value(t, debugview.advance(&b.view, 10_000_000), debugview.Stop.Budget)
+	debugview.pause(&b.view)
+	bench_frame(&b)
+	tasks := pane_text(&b, .Tasks)
+	row := expect_row(t, tasks, "last crash #1  task ")
+	if row < 0 {
+		return
+	}
+	expect_contains(t, tasks[row], " BADPTR  reason 12  PC ")
+	expect_contains(t, tasks[row], " BADPTR+")
+	expect_contains(t, tasks[row + 1], "FAULT_ADDRESS 01000000")
+	expect_prefix(t, tasks[row + 3], "  backtrace ")
+	expect_contains(t, tasks[row + 3], " BADPTR+")
+}

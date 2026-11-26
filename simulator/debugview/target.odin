@@ -134,8 +134,10 @@ step_target :: proc(v: ^Debug_View, clocks: u32) -> Stop {
 }
 
 // What a dispatch at a breakpoint, or any dispatch while stepping, means for the target. A
-// return address dispatched deeper in a recursion, or on another task's stack, runs on. The
-// handler is dispatched only by a delivered trap, which sets the trap frame's STATUS to 1.
+// return address dispatched deeper in a recursion, or on another task's stack, runs on. A
+// dispatch of the handler's first instruction (A19, trap_handler) counts as a delivered trap.
+// The trap frame's STATUS, which delivery sets to 1, is not read, so a jump to the handler would
+// count as well.
 @(private = "file")
 target_hit :: proc(v: ^Debug_View, state: machine.State) -> Stop {
 	t := v.target

@@ -6,7 +6,7 @@ import "core:strings"
 import cpu "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
-// Queues one type 7 character event per character, mapped to CP437 (spec/devices/mmio-v2.md).
+// Queues one type 7 character event per character, carrying its code point (spec/devices/mmio-v2.md).
 // The call fails without queuing anything when the text needs more slots than the FIFO has free.
 console_type :: proc(system: ^machine.Machine, id: json.Value, arguments: json.Object) -> bool {
 	text, is_string := arguments["text"].(json.String)
@@ -15,7 +15,7 @@ console_type :: proc(system: ^machine.Machine, id: json.Value, arguments: json.O
 	}
 	queued, ok := machine.type_text(system, text)
 	if !ok {
-		return tool_error(id, fmt.tprintf("Input FIFO has %d free slots, and the text needs more; nothing was queued",
+		return tool_error(id, fmt.tprintf("Nothing was queued: the text needs more than the %d free input FIFO slots",
 			machine.input_free(system)))
 	}
 	return tool_result(id, struct { queued: int, free: int }{queued, machine.input_free(system)})

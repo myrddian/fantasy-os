@@ -13,15 +13,17 @@ input_free :: proc(machine: ^Machine) -> int {
 	return INPUT_CAPACITY - int(read_register(machine, INPUT_COUNT_INDEX))
 }
 
-// Queues one character event per character of text, mapped to CP437. It queues nothing, and
-// returns false, unless every character fits in the FIFO. Invalid UTF-8 becomes '?'.
+// Queues one type 7 character event per code point of text, unchanged. It queues nothing, and
+// returns false, unless every character fits in the FIFO. Invalid UTF-8 is queued as U+FFFD,
+// and a decoded string never holds a surrogate or a value above 10FFFF. Mapping to CP437 for
+// display is the guest's job.
 type_text :: proc(machine: ^Machine, text: string) -> (queued: int, ok: bool) {
 	count := utf8.rune_count_in_string(text)
 	if count > input_free(machine) {
 		return 0, false
 	}
 	for character in text {
-		push_input(machine, CHARACTER_EVENT | u32(cp437_byte(character)))
+		push_input(machine, CHARACTER_EVENT | u32(character))
 	}
 	return count, true
 }

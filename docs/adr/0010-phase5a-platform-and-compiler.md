@@ -90,7 +90,7 @@ The builder chooses the exact opcode numbers, encodings, trap reasons and the v2
 - **Text mode**, in the free device range above the mailbox:
   - **Layout:** a grid of 80 × 30 cells, each glyph 8 × 16 pixels, filling 640 × 480.
   - **Cells:** each cell is a character byte plus an attribute byte holding 16 foreground and 16 background colours, taken from palette entries 0–15.
-  - **Character set:** cell bytes follow **code page 437**, which provides box drawing, blocks and symbols for text UIs and roguelikes. `console_type` and `console_read` map Unicode to and from CP437. Characters with no mapping become `?`.
+  - **Character set:** cell bytes follow **code page 437**, which provides box drawing, blocks and symbols for text UIs and roguelikes. Character events carry Unicode code points from every host, and the guest maps them to CP437 for display. `console_read` maps CP437 cells to Unicode.
   - **Font RAM:** 256 glyphs of 16 bytes each. It is programmable, so games can redefine tiles.
   - **Registers:** a mode register (framebuffer, text, or text over framebuffer), cursor position, and cursor shape and blink.
   - **Rendering:** the host presentation (desktop, monitor PPM export) composes the text plane. The guest does not draw glyphs with the CPU.

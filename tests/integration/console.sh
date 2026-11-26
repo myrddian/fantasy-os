@@ -14,15 +14,15 @@ trap 'exit 1' HUP INT TERM
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"console-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
 
-# The echo program stores each typed character. The tool maps Unicode to CP437, so the smiley is
-# cell byte 01 and the euro sign, which has no CP437 character, becomes a question mark.
+# The echo program stores the low byte of each typed code point, so this test types ASCII. Events
+# carry code points unchanged, and the smiley and CP437 mapping are covered through hello.s32.
 {
     echo "$INIT"
     cat <<'REQUESTS'
-{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"console_type","arguments":{"text":"Hi ☺"}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"console_type","arguments":{"text":"Hi!"}}}
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"run_clocks","arguments":{"clocks":4096}}}
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"console_read"}}
-{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"console_type","arguments":{"text":"€é"}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"console_type","arguments":{"text":"ab"}}}
 {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"run_clocks","arguments":{"clocks":4096}}}
 {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"console_read"}}
 {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"console_type","arguments":{"text":"0123456789012345678901234567890123"}}}
@@ -35,14 +35,14 @@ REQUESTS
 jq -e -s '
     length == 12 and
     all(.[]; tojson | length <= 8192) and
-    (.[1].result | .isError == false and .structuredContent == {queued: 4, free: 28}) and
+    (.[1].result | .isError == false and .structuredContent == {queued: 3, free: 29}) and
     (.[3].result | .isError == false and (.structuredContent.lines | length) == 30 and
-        .structuredContent.lines[0] == "Hi ☺" and
+        .structuredContent.lines[0] == "Hi!" and
         all(.structuredContent.lines[1:][]; . == "") and
-        .structuredContent.cursor == {x: 4, y: 0} and
+        .structuredContent.cursor == {x: 3, y: 0} and
         (.content[0].text | fromjson) == .structuredContent) and
     (.[4].result | .isError == false and .structuredContent.queued == 2) and
-    (.[6].result.structuredContent | .lines[0] == "Hi ☺?é" and .cursor == {x: 6, y: 0}) and
+    (.[6].result.structuredContent | .lines[0] == "Hi!ab" and .cursor == {x: 5, y: 0}) and
     (.[7].result | .isError == true) and
     (.[8].result | .isError == false and .structuredContent == {queued: 32, free: 0}) and
     (.[9].result.isError == true) and

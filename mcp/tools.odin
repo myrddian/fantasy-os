@@ -62,7 +62,7 @@ list_tools :: proc(id: json.Value) -> bool {
 		{"mailbox_send", "Place one word in the guest's inbound mailbox.", word},
 		{"mailbox_receive", "Consume one word from the guest's outbound mailbox.", empty},
 		{"scratch_read", "Read 1 to 64 words of scratchpad A (256 words) or M (16 words).", scratch},
-		{"console_type", "Queue text as CP437 character events. It fails if the input FIFO lacks room.", text},
+		{"console_type", "Queue text as Unicode character events. It fails if the input FIFO lacks room.", text},
 		{"console_read", "Read the 80x30 text screen as 30 UTF-8 lines, trailing blanks trimmed, and the cursor.", empty},
 	}
 	return reply(id, struct { tools: [10]Tool }{tools})

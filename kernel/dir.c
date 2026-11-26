@@ -7,10 +7,6 @@
  * A scan visits the slots in order up to the first end marker. Adding or rewriting an entry
  * takes its stamp last, just before the entry is written (stamp.c). */
 
-/* A scan's visitor sees each slot's raw bytes and returns 0 to go on, 1 to stop with the slot or
- * a negative error. */
-typedef int32_t (*Visit)(const uint8_t *raw, void *context);
-
 static Sector work;
 
 /* The sector of a directory's nth sector, or 0 past its end. */
@@ -30,9 +26,29 @@ static uint32_t nth_sector(uint32_t dir, uint32_t n)
     return cluster;
 }
 
-/* Visits dir's slots up to and including its first end marker. Returns the visitor's 1 with
- * slot set, 0 when it never stopped, or a negative error. */
-static int32_t scan(uint32_t dir, Visit visit, void *context, DirSlot *slot)
+/* Reads slot index of dir, whose chain the caller has checked, into entry and its first byte
+ * into first: 1, or 0 past the directory's end, or a negative error. */
+int32_t dir_read_slot(uint32_t dir, uint32_t index, DirEntry *entry, uint8_t *first)
+{
+    uint32_t sector = nth_sector(dir, index / ENTRIES_PER_SECTOR);
+    const uint8_t *raw = &work.bytes[ENTRY_BYTES * (index % ENTRIES_PER_SECTOR)];
+    int32_t result;
+
+    if (sector == 0) {
+        return 0;
+    }
+    result = disk_read(sector, &work);
+    if (result != 0) {
+        return result;
+    }
+    *first = raw[0];
+    entry_decode(raw, entry);
+    return 1;
+}
+
+/* Visits dir's slots, in order, up to and including its first end marker. Returns the visitor's
+ * 1 with slot set, 0 when it never stopped, or a negative error. */
+int32_t dir_scan(uint32_t dir, DirVisit visit, void *context, DirSlot *slot)
 {
     uint32_t length;
     uint32_t n;
@@ -74,7 +90,7 @@ static int32_t visit_name(const uint8_t *raw, void *context)
  * error. */
 int32_t dir_find(uint32_t dir, const uint8_t *name, DirSlot *slot, DirEntry *entry)
 {
-    int32_t result = scan(dir, &visit_name, (void *)name, slot);
+    int32_t result = dir_scan(dir, &visit_name, (void *)name, slot);
 
     if (result == 1) {
         entry_decode(&work.bytes[ENTRY_BYTES * slot->index], entry);
@@ -120,7 +136,7 @@ static int32_t visit_free(const uint8_t *raw, void *context)
 int32_t dir_has_slot(uint32_t dir, bool *has_slot)
 {
     DirSlot slot;
-    int32_t result = scan(dir, &visit_free, NULL, &slot);
+    int32_t result = dir_scan(dir, &visit_free, NULL, &slot);
 
     *has_slot = result == 1;
     return result < 0 ? result : 0;
@@ -150,7 +166,7 @@ int32_t dir_add(uint32_t dir, const DirEntry *entry)
     DirEntry stamped = *entry;
     uint32_t length;
     uint32_t added;
-    int32_t result = scan(dir, &visit_free, NULL, &slot);
+    int32_t result = dir_scan(dir, &visit_free, NULL, &slot);
 
     if (result != 0) {
         return result < 0 ? result : dir_store(&slot, entry);
@@ -217,7 +233,7 @@ int32_t dir_set_parent(uint32_t dir, uint32_t parent)
     return disk_write(dir, &work);
 }
 
-static int32_t visit_other(const uint8_t *raw, void *context)
+int32_t dir_visit_other(const uint8_t *raw, void *context)
 {
     (void)context;
     return raw[0] != ENTRY_END && raw[0] != ENTRY_DELETED && !path_is_dot(raw);
@@ -227,58 +243,8 @@ static int32_t visit_other(const uint8_t *raw, void *context)
 int32_t dir_empty(uint32_t dir, bool *empty)
 {
     DirSlot slot;
-    int32_t result = scan(dir, &visit_other, NULL, &slot);
+    int32_t result = dir_scan(dir, &dir_visit_other, NULL, &slot);
 
     *empty = result == 0;
     return result < 0 ? result : 0;
-}
-
-/* The listing being written by dir_list. */
-typedef struct Listing {
-    uint8_t *buf;
-    uint32_t max;
-    uint32_t length;
-    int32_t count;
-} Listing;
-
-static int32_t visit_list(const uint8_t *raw, void *context)
-{
-    Listing *listing = context;
-    char text[NAME_BYTES + 4];
-    DirEntry entry;
-    uint32_t length;
-
-    if (!visit_other(raw, NULL)) {
-        return 0;
-    }
-    entry_decode(raw, &entry);
-    length = path_entry_text(&entry, text);
-    text[length++] = '\n';
-    if (listing->max - listing->length <= length) {
-        return KERR_NO_SPACE;
-    }
-    memcpy(listing->buf + listing->length, text, length);
-    listing->length += length;
-    listing->count++;
-    return 0;
-}
-
-/* Writes a line for each live entry but . and .., in directory order, and a NUL. Returns the
- * count, or -3 when the lines and the NUL do not fit in max bytes. */
-int32_t dir_list(uint32_t dir, uint8_t *buf, uint32_t max)
-{
-    Listing listing;
-    DirSlot slot;
-    int32_t result;
-
-    if (max == 0) {
-        return KERR_NO_SPACE;
-    }
-    listing.buf = buf;
-    listing.max = max;
-    listing.length = 0;
-    listing.count = 0;
-    result = scan(dir, &visit_list, &listing, &slot);
-    buf[listing.length] = 0;
-    return result < 0 ? result : listing.count;
 }

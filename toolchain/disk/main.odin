@@ -119,6 +119,8 @@ prepare :: proc(image, word: string) -> (work: Disk, failure: Failure, message: 
 }
 
 // execute applies a command other than format and upgrade to a disk in memory. Errors may leave it half changed.
+// prepare never hands it a v1 disk, but the commands stay version-aware, VERSION_1 write paths included:
+// upgrade reads v1 through the same procedures, and the tests build their v1 input images with them.
 execute :: proc(disk: ^Disk, args: []string, options: Options, out: ^strings.Builder) -> (Failure, string) {
 	command, known := command_table(args[0])
 	if !known || args[0] == "format" || args[0] == "upgrade" || len(args) != 1 + command.arguments {

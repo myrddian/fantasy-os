@@ -89,14 +89,19 @@ As in v1, with these differences. `mkdir` and `put` add the entry last, so the s
 1. FROM and TO are valid paths. FROM is not the root, and TO can name a new entry: it is not the root and its last component is not `.` or `..`.
 2. FROM exists. When it is a directory, its cluster chain must be valid, or it is corrupt.
 3. When FROM is a directory, TO does not lie inside it: TO's components, after `.` and `..` are resolved, do not begin with all of FROM's components followed by at least one more. This is decided on the names alone, before TO's directories are looked up.
-4. TO's directory exists, and TO does not. A TO equal to an existing name under the case rule fails as "already exists", even when it is FROM itself, so a rename cannot change only the case of a name.
-5. The room rule above holds, and the counter is not `FFFFFFFF`.
+4. TO's directory exists, and TO does not. A TO equal to an existing name under the case rule fails as "already exists", unless that name is FROM's own entry: then the rename only changes the case, and it is done in place, below.
+5. The paths stay within the kernel's limits ([kernel ABI](../abi/kernel-v1.md#files-and-directories)): FROM and TO each hold at most 16 names at every point of their resolution and at most 255 bytes in their canonical form, a `/` before each name. When FROM is a directory, every entry below it, at TO's path followed by its path relative to FROM, must also hold at most 16 names and 255 bytes, so a rename never makes an entry the kernel cannot reach. An implementation finds this with a walk of FROM's subtree that stops at the first entry beyond a limit, so it never goes deeper than 16 names. A failure is "path too long". The tool enforces these limits only on `rename`, not on the paths of its other commands.
+6. The room rule above holds, and the counter is not `FFFFFFFF`.
 
-Then, in order:
+**A rename in place.** When TO names FROM's own entry, the rename changes only the case of its name. The checks of steps 5 and 6 still apply, but no slot or cluster is needed. The entry is rewritten in its own slot with the name TO as written and a new stamp: the counter, the boot-block word, then the entry. Nothing is allocated, no entry is deleted and no `..` changes.
+
+Otherwise, in order:
 
 1. The new entry is added to TO's directory, as `mkdir` and `put` add one: the lowest free slot, or one new cluster appended when a subdirectory is full. It is a copy of FROM's entry with the name TO as written and a new stamp, taken as above: the counter, the boot-block word, then the entry. The old slot is still live while the new one is chosen, so a rename within one directory never reuses its own slot.
 2. FROM's entry is marked deleted, `E5` in its first byte, as `rm` does. Its other bytes, the old stamp included, are kept.
 3. When the entry is a directory, the first cluster field of its `..` entry, in the directory's first cluster, is set to TO's directory: 0 for the root, otherwise that directory's first cluster. Its other bytes, stamp 0 included, are kept. The field is written even when the directory has not changed.
+
+Adding before deleting means that a rename interrupted between steps 1 and 2, by a failed transfer (-5) or a lost medium, can leave both entries live, naming the same data. That is the price of never losing the entry. A checker treats two live entries that share a first cluster as corrupt.
 
 ## Upgrading a v1 image
 

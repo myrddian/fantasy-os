@@ -4,7 +4,8 @@
 
 /* FileRename (spec/disk/fat-v2.md#rename). Every check comes first, in the spec's order. Then
  * the new entry is added, which may grow its directory and takes the stamp, the old entry is
- * marked deleted, and a moved directory's .. is pointed at its new parent last. */
+ * marked deleted, and a moved directory's .. is pointed at its new parent last. A rename onto
+ * the entry's own slot, which changes only the case, rewrites the entry in place instead. */
 
 /* Whether path lies strictly inside dir: it begins with all of dir's names and has more. */
 static bool lies_inside(const KPath *path, const KPath *dir)
@@ -31,6 +32,54 @@ static int32_t check_directory(const DirEntry *entry, const KPath *source, const
         return KERR_CORRUPT;
     }
     return lies_inside(destination, source) ? KERR_INVALID : 0;
+}
+
+/* Whether every entry below the directory dir fits the path limits once dir's own path leaves
+ * names_left more names and bytes_left more bytes: 0, or -4 for the first entry that does not.
+ * The walk never goes deeper than names_left, so a looping chain of directories still ends. */
+static int32_t subtree_fits(uint32_t dir, uint32_t names_left, uint32_t bytes_left)
+{
+    DirEntry entry;
+    uint8_t first;
+    uint32_t index;
+    uint32_t length;
+    int32_t result = fat_chain_length(dir, &length) == 0 ? 0 : KERR_CORRUPT;
+
+    for (index = 0; result == 0; index++) {
+        uint32_t bytes;
+
+        result = dir_read_slot(dir, index, &entry, &first);
+        if (result <= 0 || first == ENTRY_END) {
+            return result < 0 ? result : 0;
+        }
+        result = 0;
+        if (first == ENTRY_DELETED || path_is_dot(entry.name)) {
+            continue;
+        }
+        bytes = 1 + path_name_length(entry.name);
+        if (names_left == 0 || bytes > bytes_left) {
+            return KERR_INVALID;
+        }
+        if (entry.is_dir) {
+            result = subtree_fits(entry.cluster, names_left - 1, bytes_left - bytes);
+        }
+    }
+    return result;
+}
+
+static bool same_slot(const DirSlot *a, const DirSlot *b)
+{
+    return a->sector == b->sector && a->index == b->index;
+}
+
+/* A case-only rename: the entry gets the new name and a stamp in its own slot. */
+static int32_t rename_in_place(const Target *from, const Target *to)
+{
+    DirEntry entry = from->entry;
+    int32_t result = fs_room(to->parent, false, 0);
+
+    memcpy(entry.name, to->name, NAME_BYTES);
+    return result == 0 ? dir_store(&from->slot, &entry) : result;
 }
 
 static int32_t move(const Target *from, const Target *to)
@@ -68,7 +117,11 @@ static int32_t rename_entry(KPath *source, KPath *destination)
         result = fs_find(destination, &to);
     }
     if (result == 0 && to.exists) {
-        result = KERR_EXISTS;
+        return same_slot(&from.slot, &to.slot) ? rename_in_place(&from, &to) : KERR_EXISTS;
+    }
+    if (result == 0 && from.entry.is_dir) {
+        result = subtree_fits(from.entry.cluster, PATH_DEPTH - destination->count,
+                              PATH_BYTES - path_length(destination));
     }
     if (result == 0) {
         result = fs_room(to.parent, true, 0);

@@ -40,6 +40,7 @@ bool test_fat_errors(void);
 bool test_fat_names(void);
 bool test_fat_stat(void);
 bool test_fat_rename(void);
+bool test_fat_limits(void);
 bool test_fat_corrupt(void);
 bool test_fat_trap(void);
 bool test_fat_kill(void);

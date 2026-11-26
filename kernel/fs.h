@@ -34,8 +34,10 @@
 #define ATTRIBUTE_DIRECTORY 0x01u
 #define ROOT_DIR 0u /* a directory is 0 for the root, otherwise its first cluster */
 
-/* The most components a resolved path holds. Its canonical form must also fit DIR_PATH_MAX. */
+/* The most components a resolved path holds, and the most bytes in its canonical form, which
+ * then fits DIR_PATH_MAX with its NUL. */
 #define PATH_DEPTH 16u
+#define PATH_BYTES 255u
 
 /* One sector, word aligned so the driver can move it a word at a time. */
 typedef union Sector {
@@ -99,7 +101,12 @@ void entry_encode(uint8_t *raw, const DirEntry *entry);
 void entry_set_cluster(uint8_t *raw, uint32_t cluster);
 bool entry_name_equal(const uint8_t *a, const uint8_t *b);
 
-/* dir.c: directory entries. dir_add and dir_store take the entry's stamp. */
+/* dir.c: directory entries. dir_add and dir_store take the entry's stamp. A scan's visitor sees
+ * each slot's raw bytes and returns 0 to go on, 1 to stop with the slot or a negative error. */
+typedef int32_t (*DirVisit)(const uint8_t *raw, void *context);
+int32_t dir_scan(uint32_t dir, DirVisit visit, void *context, DirSlot *slot);
+int32_t dir_visit_other(const uint8_t *raw, void *context);
+int32_t dir_read_slot(uint32_t dir, uint32_t index, DirEntry *entry, uint8_t *first);
 int32_t dir_open(KPath *path, uint32_t count, uint32_t *dir);
 int32_t dir_find(uint32_t dir, const uint8_t *name, DirSlot *slot, DirEntry *entry);
 int32_t dir_has_slot(uint32_t dir, bool *has_slot);
@@ -109,11 +116,15 @@ int32_t dir_delete(const DirSlot *slot);
 int32_t dir_create(uint32_t cluster, uint32_t parent);
 int32_t dir_set_parent(uint32_t dir, uint32_t parent);
 int32_t dir_empty(uint32_t dir, bool *empty);
+
+/* listing.c: DirList's lines. */
 int32_t dir_list(uint32_t dir, uint8_t *buf, uint32_t max);
 
 /* path.c: names and paths. */
 int32_t path_parse(const char *cwd, const char *path, KPath *out);
 void path_format(const KPath *path, char *out);
+uint32_t path_length(const KPath *path);
+uint32_t path_name_length(const uint8_t *name);
 uint32_t path_entry_text(const DirEntry *entry, char *out);
 bool path_is_dot(const uint8_t *name);
 

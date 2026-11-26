@@ -48,6 +48,7 @@ static const KTest tests[] = {
     { "fat_names", &test_fat_names },
     { "fat_stat", &test_fat_stat },
     { "fat_rename", &test_fat_rename },
+    { "fat_limits", &test_fat_limits },
     { "fat_trap", &test_fat_trap },
     { "fat_kill", &test_fat_kill },
     { "fat_corrupt", &test_fat_corrupt },

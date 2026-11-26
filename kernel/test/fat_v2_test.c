@@ -9,6 +9,7 @@
  * change there. A rejected call changes nothing, the counter included, which the tests check by
  * reading the counter back and the image comparison checks again. */
 
+#define LONG_NAME "Abcdefghij0123456789Abcdefghij0123456789"
 #define NAME_40 "/V2/Abcdefghij0123456789Abcdefghij0123456789"
 #define NAME_40_UPPER "/v2/ABCDEFGHIJ0123456789ABCDEFGHIJ0123456789"
 #define NAME_41 "/V2/Abcdefghij0123456789Abcdefghij0123456789x"
@@ -90,7 +91,11 @@ static bool renames(void)
     CHECK(stat_is("/V2/Newer", 0, true, next + 2));
     CHECK(DirChange("/V2/Newer") == 0 && fat_write_pattern("Inside", 18, 3) == 0);
     CHECK(DirChange("/") == 0 && fat_lists("/V2", "Newer/\nShort\n", 2));
-    return fat_check(fat_lists("/V2/Newer", "Inside\n", 1), __FILE__, __LINE__);
+    CHECK(fat_lists("/V2/Newer", "Inside\n", 1));
+
+    /* A rename onto the entry's own slot changes only its case, in place, with a new stamp. */
+    CHECK(FileRename("/A.TXT", "/a.txt") == 0 && stat_is("/A.TXT", 300, false, next + 4));
+    return fat_check(fat_holds("/a.txt", 3, 300), __FILE__, __LINE__);
 }
 
 /* Rejected renames: an existing destination in any case, a directory into itself, missing
@@ -100,8 +105,7 @@ static bool rename_errors(void)
     uint32_t before = counter();
 
     CHECK(FileRename("/B.TXT", "/a.txt") == KERR_EXISTS);
-    CHECK(FileRename("/B.TXT", "/b.txt") == KERR_EXISTS);
-    CHECK(FileRename("/SYS", "/SYS") == KERR_EXISTS);
+    CHECK(FileRename("/B.TXT", "/SYS") == KERR_EXISTS);
     CHECK(FileRename("/SYS", "/SYS/BIN/X") == KERR_INVALID);
     CHECK(FileRename("/sys", "/SYS/NOPE/X") == KERR_INVALID);
     CHECK(FileRename("/NOPE", "/X") == KERR_NOT_FOUND);
@@ -119,4 +123,86 @@ static bool rename_errors(void)
 bool test_fat_rename(void)
 {
     return renames() && rename_errors();
+}
+
+static char path[DIR_PATH_MAX + 8];
+static char target[DIR_PATH_MAX + 8];
+
+/* Writes base and then /D1 ... /Dn-1 into out, n names in all, and returns its length. */
+static uint32_t deep_path(char *out, const char *base, uint32_t names)
+{
+    uint32_t length = (uint32_t)strlen(base);
+    uint32_t i;
+
+    memcpy(out, base, length);
+    for (i = 1; i < names; i++) {
+        out[length++] = '/';
+        out[length++] = 'D';
+        out[length++] = (char)('0' + i);
+    }
+    out[length] = 0;
+    return length;
+}
+
+static bool make_chain(const char *base, uint32_t names)
+{
+    uint32_t n;
+
+    for (n = 1; n <= names; n++) {
+        deep_path(path, base, n);
+        CHECK(DirMake(path) == 0);
+    }
+    return true;
+}
+
+/* A directory moved where an entry below it would have 17 names is -4. At exactly 16 it moves. */
+static bool deep_moves(void)
+{
+    KFileStat st;
+    uint32_t length;
+
+    CHECK(make_chain("/L", 8) && make_chain("/M", 8));
+    length = deep_path(path, "/L", 8);
+    memcpy(path + length, "/F", 3);
+    CHECK(fat_write_pattern(path, 19, 1) == 0);
+    length = deep_path(target, "/M", 8);
+    memcpy(target + length, "/L", 3);
+    CHECK(FileRename("/L", target) == KERR_INVALID);
+    CHECK(FileDelete(path) == 0 && FileRename("/L", target) == 0);
+    deep_path(path, target, 8);
+    return fat_check(FileStat(path, &st) == 0 && st.is_dir, __FILE__, __LINE__);
+}
+
+/* A rename that makes a path below it longer than 255 bytes is -4. At exactly 255 it is made. */
+static bool long_renames(void)
+{
+    uint32_t length = 2;
+    uint32_t i;
+
+    memcpy(path, "/P", 3);
+    CHECK(DirMake(path) == 0);
+    for (i = 0; i < 6; i++) {
+        path[length++] = '/';
+        memcpy(path + length, LONG_NAME, 41);
+        length += 40;
+        CHECK(DirMake(path) == 0);
+    }
+    memcpy(path + length, "/F23456", 8);
+    CHECK(fat_write_pattern(path, 20, 1) == 0 && strlen(path) == 255);
+    CHECK(FileRename("/P", "/PQ") == KERR_INVALID && FileRename("/P", "/Q") == 0);
+    path[1] = 'Q';
+    memcpy(target, path, 256);
+    memcpy(target + 255, "7", 2);
+    CHECK(fat_holds(path, 20, 1) && FileRename(path, target) == KERR_INVALID);
+    return true;
+}
+
+bool test_fat_limits(void)
+{
+    uint32_t before;
+
+    CHECK(deep_moves());
+    before = counter();
+    CHECK(long_renames());
+    return fat_check(counter() == before + 9, __FILE__, __LINE__);
 }

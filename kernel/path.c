@@ -32,7 +32,7 @@ static int32_t parse_name(const char *text, uint32_t length, uint8_t *name)
 }
 
 /* The length of a NUL-padded name. */
-static uint32_t name_length(const uint8_t *name)
+uint32_t path_name_length(const uint8_t *name)
 {
     uint32_t length = 0;
 
@@ -81,13 +81,13 @@ static int32_t add_components(const char *text, KPath *out)
 }
 
 /* The length of path's canonical form without its NUL. */
-static uint32_t canonical_length(const KPath *path)
+uint32_t path_length(const KPath *path)
 {
     uint32_t length = path->count == 0 ? 1 : 0;
     uint32_t i;
 
     for (i = 0; i < path->count; i++) {
-        length += 1 + name_length(path->names[i]);
+        length += 1 + path_name_length(path->names[i]);
     }
     return length;
 }
@@ -109,7 +109,7 @@ int32_t path_parse(const char *cwd, const char *path, KPath *out)
             result = add_components(path, out);
         }
     }
-    if (result == 0 && canonical_length(out) >= DIR_PATH_MAX) {
+    if (result == 0 && path_length(out) > PATH_BYTES) {
         result = KERR_INVALID;
     }
     return result;
@@ -122,7 +122,7 @@ void path_format(const KPath *path, char *out)
     uint32_t i;
 
     for (i = 0; i < path->count; i++) {
-        uint32_t name = name_length(path->names[i]);
+        uint32_t name = path_name_length(path->names[i]);
 
         out[length++] = '/';
         memcpy(out + length, path->names[i], name);
@@ -138,7 +138,7 @@ void path_format(const KPath *path, char *out)
  * returns its length without the NUL. At most 41 bytes and the NUL. */
 uint32_t path_entry_text(const DirEntry *entry, char *out)
 {
-    uint32_t length = name_length(entry->name);
+    uint32_t length = path_name_length(entry->name);
 
     memcpy(out, entry->name, length);
     if (entry->is_dir) {

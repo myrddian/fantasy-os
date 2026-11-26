@@ -107,6 +107,40 @@ replay_v2() {
     "$tool" "$image" rename /v2/ABCDEFGHIJ0123456789ABCDEFGHIJ0123456789 /V2/Short
     "$tool" "$image" rename /SYS/BIN/NEW /V2/Newer
     write /V2/Newer/Inside 18 3
+    "$tool" "$image" rename /A.TXT /a.txt
+}
+
+# deep BASE N prints BASE followed by /D1 ... /Dn-1, N names in all, as fat_v2_test.c's deep_path.
+deep() {
+    printf '%s' "$1"
+    i=1
+    while [ "$i" -lt "$2" ]; do
+        printf '/D%d' "$i"
+        i=$((i + 1))
+    done
+}
+
+# test_fat_limits (fat_v2_test.c). The rejected renames change nothing.
+replay_limits() {
+    for base in /L /M; do
+        n=1
+        while [ "$n" -le 8 ]; do
+            "$tool" "$image" mkdir "$(deep "$base" "$n")"
+            n=$((n + 1))
+        done
+    done
+    write "$(deep /L 8)/F" 19 1
+    "$tool" "$image" rm "$(deep /L 8)/F"
+    "$tool" "$image" rename /L "$(deep /M 8)/L"
+
+    long=/P
+    "$tool" "$image" mkdir "$long"
+    for _ in 1 2 3 4 5 6; do
+        long="$long/Abcdefghij0123456789Abcdefghij0123456789"
+        "$tool" "$image" mkdir "$long"
+    done
+    write "$long/F23456" 20 1
+    "$tool" "$image" rename /P /Q
 }
 
 # test_fat_trap changes nothing, test_fat_kill's write completes before its task ends and
@@ -155,6 +189,7 @@ case $mode in
         prepare
         replay_files
         replay_v2
+        replay_limits
         replay_tasks
         replay_full
         same "$5" ""
@@ -164,6 +199,7 @@ case $mode in
         mark
         replay_files
         replay_v2
+        replay_limits
         replay_tasks
         same "$5" " before the fill"
         ;;

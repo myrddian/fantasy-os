@@ -96,11 +96,11 @@ static void test_decode_rules(void)
     reject((Microinstruction){.alu = 14});
     reject((Microinstruction){.alu = 15});
     reject((Microinstruction){.l = 3});
-    reject((Microinstruction){.m = 28});
+    reject((Microinstruction){.m = 30});
     reject((Microinstruction){.m = 31});
     reject((Microinstruction){.dest_kind = 3});
     reject((Microinstruction){.dest_kind = DEST_NONE, .dest = 1});
-    reject((Microinstruction){.dest_kind = DEST_M_SPACE, .dest = 27});
+    reject((Microinstruction){.dest_kind = DEST_M_SPACE, .dest = 29});
     accept((Microinstruction){.dest_kind = DEST_M_SPACE, .dest = DEST_RS_BASE});
     accept((Microinstruction){.dest_kind = DEST_A, .dest = 255, .m = M_RPOP});
     /* 6: MEM. */

@@ -14,7 +14,8 @@
 typedef enum { UNIT_OK, UNIT_STALL, UNIT_FAULT, UNIT_VECTOR } UnitKind;
 
 /*
- * code is a cons32_fault for UNIT_FAULT and a vector number 1-6 for UNIT_VECTOR. For UNIT_OK from
+ * code is a cons32_fault for UNIT_FAULT and a vector number 1-6 for UNIT_VECTOR. The sequencer
+ * turns a Memory_Error into vector 7 when native mode and FAULT_VECTOR are set (ABI v7). For UNIT_OK from
  * unit_poll it is the read data of the microword's own transaction, or zero.
  */
 typedef struct {
@@ -91,8 +92,9 @@ void unit_apply(Cpu *cpu, const Microinstruction *ins, uint32_t m, uint32_t load
  * edge. UNIT_OK sets *next to the dispatch target, having latched IR, IR_ADDRESS and NPC + 4.
  * UNIT_VECTOR sets *next to 6 for a taken interrupt (IE cleared), or 5. UNIT_STALL means the
  * opcode is not usable yet, so the sequencer waits in Fetch with an empty MIR. UNIT_FAULT is
- * Dispatch_Missing or Memory_Error (poisoned opcode). Vectors 5 and 6 and the faults leave NPC,
- * IR and the queue unchanged and never suppress the microword that carried NATIVE.
+ * Dispatch_Missing or Memory_Error (poisoned opcode, which the sequencer may turn into vector 7).
+ * Vectors 5 and 6 and the faults leave NPC, IR and the queue unchanged and never suppress the
+ * microword that carried NATIVE.
  */
 UnitStatus unit_native(Cpu *cpu, uint32_t *next);
 
@@ -105,5 +107,11 @@ bool unit_prefetch(Cpu *cpu);
 
 /* HALT drops a latched prefetch, so a halted CPU presents no request. */
 void unit_halt(Cpu *cpu);
+
+/*
+ * Vector 7 abandons a microword that was suppressed after its coherence write-back started. The
+ * next microword starts its own. Fills and spills that already ended stay done.
+ */
+void unit_abandon(Cpu *cpu);
 
 #endif

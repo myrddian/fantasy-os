@@ -49,6 +49,7 @@ typedef struct Gen {
     int spine_len;
     int spine_cap;
     int helpers[HELPER_COUNT]; /* image ids, or -1 until first used */
+    int object; /* -c: __cc_entry replaces the startup and externals may stay undefined */
 } Gen;
 
 /* codegen.c */
@@ -72,8 +73,10 @@ int gen_helper(Gen *g, Helper h);
 void gen_static_objects(Gen *g);
 void gen_helpers(Gen *g);
 
-/* codegen_start.c: the code at address 0 and the routines the runtime's start file calls. */
+/* codegen_start.c: the code at address 0 and the routines the runtime's start file calls, or
+ * the entry __cc_entry of a program object (none for a library object). */
 void gen_startup(Gen *g);
+void gen_entry(Gen *g);
 void gen_hooks(Gen *g);
 int gen_is_hook(const char *name);
 
@@ -117,6 +120,7 @@ void gen_return(Gen *g, Node *value);
 /* codegen_holyc.c */
 void gen_native(Gen *g, Node *n);
 void gen_asm(Gen *g, Node *n);
+void gen_toplevel_calls(Gen *g);
 void gen_toplevel_hook(Gen *g);
 
 /* codegen_switch.c */

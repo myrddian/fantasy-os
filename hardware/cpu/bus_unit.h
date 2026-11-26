@@ -8,11 +8,14 @@ typedef struct {
     uint32_t command, address, data, lanes;
 } BusRequest;
 
-/* What step 1 of an edge ended. purpose is BUS_NONE when nothing was ready. */
+/*
+ * What step 1 of an edge ended. purpose is BUS_NONE when nothing was ready. address is the
+ * ended transaction's bus address.
+ */
 typedef struct {
     uint32_t purpose;
     bool error;
-    uint32_t data;
+    uint32_t data, address;
 } BusOutcome;
 
 /* True when no transaction is latched. */

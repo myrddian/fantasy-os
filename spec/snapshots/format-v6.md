@@ -1,11 +1,11 @@
 # Machine snapshot format v6
 
-Format v6 is [v4](format-v4.md) with the [peripherals v3](../devices/mmio-v3.md) device payload on this branch. Phase 5c reserves v5 and will become the predecessor once integrated. Restore rejects other container versions. A snapshot is taken after both CPU and device ticks at an edge boundary. Sound replays identically given identical later bus accesses, audio drains and host events at the same edges.
+Format v6 extends [v5](format-v5.md) with the [peripherals v3](../devices/mmio-v3.md) device payload. Restore rejects other container versions. A snapshot is taken after both CPU and device ticks at an edge boundary. Sound replays identically given identical later bus accesses, audio drains and host events at the same edges.
 
 | File offset | Length | Contents |
 | --- | --- | --- |
 | 0 | 8 | `43 33 32 53 06 00 00 00` |
-| 8 | 44,416 | CPU block v2, 5,552 little-endian u64 words, with [v4 semantics](format-v4.md#cpu-block-v2) |
+| 8 | 44,416 | CPU block v3, 5,552 little-endian u64 words, with [v5 semantics](format-v5.md#cpu-block-v3) |
 | 44,424 | 16,777,216 | RAM bytes |
 | 16,821,640 | 131,072 | ROM bytes |
 | 16,952,712 | 10,821,120 | Device payload v3 |
@@ -27,7 +27,7 @@ Total size is 27,773,832 bytes. Before the next edge the machine recomputes the 
 | 8,707,584 | 16,384 | PCM ring, little-endian signed i16 left then right in each frame |
 | 8,723,968 | 2,097,152 | Sample RAM in ascending byte order |
 
-The general register words 0–15, 19–23 and 32–63 retain their v4 meanings. Former audio words 16–18 and reserved words 24–31 must be zero. IRQ PENDING and ENABLE now allow `00–3F`.
+The general register words 0–15, 19–23 and 32–63 retain their v5 meanings. Former audio words 16–18 and reserved words 24–31 must be zero. IRQ PENDING and ENABLE now allow `00–3F`.
 
 ### Sound words
 
@@ -64,7 +64,7 @@ The general register words 0–15, 19–23 and 32–63 retain their v4 meanings.
 
 ### Restore validation
 
-The host validates the size, header and device payload before replacing CPU or memory. CPU validation uses the predecessor's block rules. General device validation retains the v4 timer, FIFO, mailbox, disk and text checks, with the revised IRQ and reserved word ranges above.
+The host validates the size, header and device payload before replacing CPU or memory. CPU validation uses the v5 block rules. General device validation retains the v5 timer, FIFO, mailbox, disk and text checks, with the revised IRQ and reserved word ranges above.
 
 Sound validation requires every register to fit its range in [peripherals v3](../devices/mmio-v3.md), the frame accumulator below 16,000,000, ring head below 4,096 and count at most 4,096. Low and band must each be between −1,048,576 and 1,048,576 inclusive. Channel fractions fit 16 bits and integer positions are at most `200000`. A playing channel must have a valid active sample set and its position must be below the playable end. A pending flag of 1 requires play set. When the flag is zero, the active and pending copies must match. The pending copy may represent an in-progress sequence of guest register writes, so restore checks its individual fields. The same applies to sample sets staged while stopped. The engine checks combined sample bounds when it tries to latch those values.
 

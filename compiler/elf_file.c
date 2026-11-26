@@ -1,0 +1,104 @@
+#include "elf_internal.h"
+
+/* The ELF32 little-endian container of an object (spec/abi/elf-v1.md#file-layout): the header,
+ * the contents of sections 1 to 8 in order, each aligned to 4, then the section headers. */
+
+void elf_put_u16(Buffer *b, uint32_t v)
+{
+    buf_putc(b, (char)(v & 0xFFu));
+    buf_putc(b, (char)((v >> 8) & 0xFFu));
+}
+
+void elf_put_u32(Buffer *b, uint32_t v)
+{
+    elf_put_u16(b, v & 0xFFFFu);
+    elf_put_u16(b, v >> 16);
+}
+
+static void put_ehdr(Buffer *b, uint32_t shoff)
+{
+    static const char ident[16] = { 0x7F, 'E', 'L', 'F', 1, 1, 1 };
+
+    buf_put(b, ident, sizeof ident);
+    elf_put_u16(b, 1); /* ET_REL */
+    elf_put_u16(b, E_MACHINE_CONS32);
+    elf_put_u32(b, 1); /* EV_CURRENT */
+    elf_put_u32(b, 0); /* e_entry */
+    elf_put_u32(b, 0); /* e_phoff */
+    elf_put_u32(b, shoff);
+    elf_put_u32(b, 0); /* e_flags */
+    elf_put_u16(b, EHDR_SIZE);
+    elf_put_u16(b, 0); /* e_phentsize */
+    elf_put_u16(b, 0); /* e_phnum */
+    elf_put_u16(b, SHDR_SIZE);
+    elf_put_u16(b, SEC_COUNT);
+    elf_put_u16(b, SEC_SHSTRTAB);
+}
+
+/* Per section index: the name, sh_type, sh_flags, sh_link and sh_entsize (sh_info: sec_info). */
+static const char *const sec_names[SEC_COUNT] = { "",        ".text",     ".data",     ".bss",
+                                                  ".symtab", ".strtab",   ".shstrtab", ".rel.text",
+                                                  ".rel.data" };
+static const uint32_t sec_types[SEC_COUNT] = { 0, 1, 1, 8, 2, 3, 3, 9, 9 };
+static const uint32_t sec_flags[SEC_COUNT] = { 0, 6, 3, 3, 0, 0, 0, 0x40, 0x40 };
+static const uint32_t sec_links[SEC_COUNT] = { 0, 0, 0, 0, SEC_STRTAB, 0, 0, SEC_SYMTAB,
+                                               SEC_SYMTAB };
+static const uint32_t sec_entsize[SEC_COUNT] = { 0, 0, 0, 0, SYM_SIZE, 0, 0, REL_SIZE, REL_SIZE };
+
+static uint32_t sec_info(const ElfOut *e, int k)
+{
+    if (k == SEC_SYMTAB) {
+        return (uint32_t)e->first_global;
+    }
+    if (k == SEC_REL_TEXT || k == SEC_REL_DATA) {
+        return k == SEC_REL_TEXT ? SEC_TEXT : SEC_DATA;
+    }
+    return 0;
+}
+
+static void put_shdr(Buffer *b, const ElfOut *e, int k, uint32_t name, uint32_t offset)
+{
+    uint32_t size = (uint32_t)e->sec[k].len;
+
+    if (k == SEC_BSS) {
+        size = e->im->bss_end - e->im->bss_start;
+    }
+    elf_put_u32(b, name);
+    elf_put_u32(b, sec_types[k]);
+    elf_put_u32(b, sec_flags[k]);
+    elf_put_u32(b, 0); /* sh_addr */
+    elf_put_u32(b, k == SEC_UNDEF ? 0 : offset);
+    elf_put_u32(b, size);
+    elf_put_u32(b, sec_links[k]);
+    elf_put_u32(b, sec_info(e, k));
+    elf_put_u32(b, k == SEC_UNDEF ? 0 : (k == SEC_STRTAB || k == SEC_SHSTRTAB ? 1u : 4u));
+    elf_put_u32(b, sec_entsize[k]);
+}
+
+void elf_write_file(ElfOut *e, Buffer *b)
+{
+    Buffer body;
+    uint32_t offsets[SEC_COUNT];
+    uint32_t names[SEC_COUNT];
+    int k;
+
+    for (k = 0; k < SEC_COUNT; k++) {
+        names[k] = (uint32_t)e->sec[SEC_SHSTRTAB].len;
+        buf_puts(&e->sec[SEC_SHSTRTAB], sec_names[k]);
+        buf_putc(&e->sec[SEC_SHSTRTAB], '\0');
+    }
+    buf_init(&body);
+    for (k = 0; k < SEC_COUNT; k++) {
+        offsets[k] = EHDR_SIZE + (uint32_t)body.len;
+        buf_put(&body, e->sec[k].data, e->sec[k].len);
+        while (body.len % 4u != 0) {
+            buf_putc(&body, '\0');
+        }
+    }
+    put_ehdr(b, EHDR_SIZE + (uint32_t)body.len);
+    buf_put(b, body.data, body.len);
+    for (k = 0; k < SEC_COUNT; k++) {
+        put_shdr(b, e, k, names[k], offsets[k]);
+    }
+    buf_free(&body);
+}

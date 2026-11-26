@@ -72,12 +72,12 @@ disassemble_file :: proc(path: string, image: []byte) -> bool {
 			fmt.eprintfln("%s: Invalid native code at byte %08X (%v)", path, offset, error)
 			return false
 		}
-	case 2:
+	case 2, 3:
 		if native.validate_v2(code) != .Valid {
-			fmt.eprintfln("%s: Invalid C32N v2 image size", path)
+			fmt.eprintfln("%s: Invalid C32N v%d image size", path, version)
 			return false
 		}
-		if !write_output(transmute([]byte)string(".version 2\n")) {
+		if !write_output(transmute([]byte)string(".version 2\n" if version == 2 else ".version 3\n")) {
 			return false
 		}
 	case:
@@ -97,11 +97,17 @@ disassemble_file :: proc(path: string, image: []byte) -> bool {
 	return true
 }
 
-// Renders the instruction at pc so that assembling it reproduces the words. In a v2 image a
-// word that is no instruction, or an instruction whose operand cannot be written in source,
+// Renders the instruction at pc so that assembling it reproduces the words. In a v2 or v3 image
+// a word that is no instruction, or an instruction whose operand cannot be written in source,
 // prints as .word.
 disassemble_at :: proc(code: []byte, pc, version: int, buffer: []byte) -> (string, int) {
-	last := native.Opcode.SPILL if version == 2 else native.LAST_V1_OPCODE
+	last := native.LAST_V1_OPCODE
+	switch version {
+	case 2:
+		last = native.LAST_V2_OPCODE
+	case 3:
+		last = native.Opcode.SETTVEC
+	}
 	instruction, error := native.decode(code, pc, last)
 	if error == .Valid && instruction.size == 8 && native.operand_kind(instruction.op) == .Context {
 		if instruction.operand <= 7 {

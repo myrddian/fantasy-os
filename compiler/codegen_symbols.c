@@ -49,6 +49,7 @@ int gen_obj_ref(Gen *g, Obj *obj)
     if (g->ids[obj->id] < 0) {
         g->ids[obj->id] = image_new_id(g->im);
         image_set_name(g->im, g->ids[obj->id], obj_label_name(obj));
+        g->im->syms[g->ids[obj->id]].is_local = obj->linkage != LINK_EXTERNAL;
         if (obj->is_device) {
             image_place(g->im, g->ids[obj->id], obj->device_addr); /* outside the image */
         }
@@ -72,6 +73,7 @@ int gen_helper(Gen *g, Helper h)
     if (g->helpers[h] < 0) {
         g->helpers[h] = image_new_id(g->im);
         image_set_name(g->im, g->helpers[h], helper_names[h]);
+        g->im->syms[g->helpers[h]].is_local = 1; /* every object has its own copy */
     }
     return g->helpers[h];
 }

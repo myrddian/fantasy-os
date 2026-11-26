@@ -56,6 +56,8 @@ WAV recording drains the audio queue as the machine runs. A recording started wi
 
 The native ISA v2 ([spec](spec/isa/native-v2.md)) adds byte and halfword access, shifts, multiply and divide, signed comparison, frames, calls through pointers and interrupt instructions (opcodes 18–3B). A C32N v2 image is selected by `.version 2` as the first directive of the source. It may hold up to 3,145,728 words, and version 1 images and programs run unchanged. RAM is 16 MiB ([bus memory v2](spec/bus/memory-v2.md)) and the block medium 8 MiB. Phase 5a added an 80 × 30 text plane (MODE, CURSOR, text RAM and a CP437 boot font RAM), the interrupt controller, and character input events of type 7. [Peripherals v3](spec/devices/mmio-v3.md) adds the sixth interrupt source for sound. The [decision record](docs/adr/0010-phase5a-platform-and-compiler.md) explains the platform.
 
+Native ISA v3 ([spec](spec/isa/native-v3.md), [ADR 0011](docs/adr/0011-phase5c-kernel.md)) lets a kernel catch traps. `SETTVEC` (opcode 3C) installs a trap handler and a 76-byte trap frame, and every trap, including a bus error in native mode, then saves the trapped registers in the frame and continues at the handler on a trap stack the kernel supplied. Without a handler every trap halts as in v2. A C32N v3 image is selected by `.version 3` and has the v2 layout.
+
 `make demo-phase5a` opens the desktop and runs [console.s32](examples/console.s32), an echo program. It polls the input FIFO, shows typed printable ASCII in the text plane, handles Enter and Backspace (as key events in the desktop and as LF, CR and BS characters through MCP), wraps at column 80 and scrolls at the bottom. To drive it headlessly, start `build/cons32-mcp build/console-echo.c32n` after `make build/console-echo.c32n`, call `console_type` with the text, advance with `run_clocks` (4,096 clocks cover a few characters, while a scroll takes more than 32,768, so the test allows 98,304 per line) and call `console_read` to get the screen as 30 lines of text. [tests/integration/console.sh](tests/integration/console.sh) does this.
 
 ## The C and HolyC32 compiler
@@ -63,17 +65,18 @@ The native ISA v2 ([spec](spec/isa/native-v2.md)) adds byte and halfword access,
 `cons32cc` compiles C and HolyC32 to C32N v2 images ([ADR 0010](docs/adr/0010-phase5a-platform-and-compiler.md)). `make` builds it as `build/cons32cc` with the host C compiler. Its own source is written in the subset it accepts, and `make compiler-selfcheck` (part of `make test`) proves it: `build/cons32cc` compiles every compiler source except `sys_host.c`, plus the stub portability layer `compiler/sys_stub.c`, into `build/cons32cc-self.c32n`. The monitor runs that image, which loads, starts and calls `main`. `main` reaches its first host request and the stub's `abort` halts with TOS `DEADBEEF`.
 
 ```text
-cons32cc [-HC | -std=c] [-S] [-E] [--check] [-I dir]... [-o out] file...
+cons32cc [-HC | -std=c] [-c | -S | -E] [--check] [-I dir]... [-o out] file...
 ```
 
 | Option | Effect |
 | --- | --- |
 | `-HC`, `-std=c` | Compile every input as HolyC32 or as C. Without either, `.HC` files are HolyC32 and other files C |
+| `-c` | Write an [ELF32 relocatable object](spec/abi/elf-v1.md) of the inputs alone, without the runtime. A program object (one with `main` or top-level statements) has the entry `__cc_entry`, and a library object has none. Runtime calls stay undefined for the loader |
 | `-E` | Write the preprocessed text |
 | `-S` | Write native assembly, which `cons32-native asm` turns into the same image |
 | `--check` | Parse and check only, writing nothing |
 | `-I dir` | Add an include directory, searched before the runtime headers |
-| `-o out` | Name the output. The default is `a.c32n` |
+| `-o out` | Name the output. The default is `a.c32n`, `a.s32` with `-S` and `a.o` with `-c` |
 
 The files given form one program, and one program may mix both dialects. Diagnostics are `file:line:col: error: message` on standard error, up to 20 before the compiler stops, and the exit status is 0 on success and 1 on any error.
 
@@ -139,7 +142,7 @@ Configure the client to launch the absolute path to `build/cons32-mcp` as a stdi
 | Tool | Arguments and effect |
 | --- | --- |
 | `machine_reset` | No arguments. Restore the built-in boot microprogram and reset the volatile devices. RAM, ROM, the disk medium and sample RAM are preserved. |
-| `cpu_inspect` | No arguments. Inspect CPU state, including the first 16 words of both scratchpads, the native registers and stack state, the last dispatch index, return depth and the pending bus request. |
+| `cpu_inspect` | No arguments. Inspect CPU state, including the first 16 words of both scratchpads, the native registers and stack state, the last dispatch index, return depth and the pending bus request. `native` also reports `fault_address` and `ir_address`, the address of the opcode the last native dispatch consumed. `trap_frame` and `trap_handler` are the trap registers A18 and A19. `trap` decodes the 13-word trap frame while a trap is delivered (A18 not zero and STATUS 1). |
 | `run_clocks` | `{"clocks": 1}` for one edge. Accepts 1–4,096 clocks and stops early on halt or fault. |
 | `step_microinstruction` | No arguments. Complete the current microinstruction through retirement, halt or fault. |
 | `input_push` | `{"word": 16842756}` queues a key-down event for scancode 4. |
@@ -148,6 +151,12 @@ Configure the client to launch the absolute path to `build/cons32-mcp` as a stdi
 | `scratch_read` | `{"bank": "A", "start": 0, "count": 4}` reads 1–64 words of scratchpad A (256 words) or M (16 words). Out-of-range requests are tool errors. |
 | `console_type` | `{"text": "Hi ☺"}` queues one type 7 character event per character, carrying its Unicode code point unchanged. It is a tool error, and nothing is queued, when the text needs more slots than the 32-event input FIFO has free. |
 | `console_read` | Returns `{"lines": [30 strings], "cursor": {"x": 0, "y": 0}}`: the 80 × 30 text screen as UTF-8 with trailing blanks trimmed, and the cursor register. The text copy of the result is replaced by a short note when the screen is too large to carry twice under the 8 KiB reply cap. |
+| `memory_read` | `{"address": 8192, "count": 4, "width": 4}` reads 1–256 words (width 4, the default) or bytes (width 1) of RAM, `00000000–00FFFFFF`. The device range is refused because reading it has side effects. A word access needs a 4-byte aligned address. A rejected request is a tool error. |
+| `memory_write` | `{"address": 8192, "values": [1, 2], "width": 4}` writes 1–256 words or bytes to RAM under the same rules. It validates the whole range first and changes nothing on rejection. |
+| `step_native` | No arguments. Run until the CPU consumes one more native opcode, halts or faults, at most 1,000,000 clocks. The instruction is dispatched and its microcode has not yet run. |
+| `breakpoint_set`, `breakpoint_clear` | `{"address": 16}` sets or clears a breakpoint at a word-aligned address and lists the breakpoints left. At most 16. A breakpoint hits when a native dispatch consumes an opcode at that address, never on an operand word. |
+| `run_until` | `{"clocks": 1000000}` runs 1–50,000,000 clocks, or until a breakpoint, halt or fault. `stop` is `Breakpoint`, `Halted`, `Faulted` or `Budget`. |
+| `stack_read` | `{"kind": "data", "max": 16}` reads the data stack from the top, on-chip entries first and then RAM up to DS_BASE, at most 256. `{"kind": "frames"}` walks the frame chain from FP (`fp` and `return_address`), at most 64. |
 | `sound_inspect` | Reads sound globals and the eight channel and voice register sets without advancing clocks. |
 | `sound_measure` | `{"clocks": 441000}` advances 1–100,000,000 clocks, stopping early on halt or fault. Returns generated frame count, peak and integer RMS per side, and non-silent frame count. Discards audio queued before the call. |
 
@@ -165,17 +174,32 @@ build/cons32-mcp <<'EOF'
 EOF
 ```
 
+## Disk images
+
+The 8 MiB block medium holds a FAT-simple file system with 8.3 names and nested directories ([spec](spec/disk/fat-v1.md)). `cons32-disk` builds and edits image files that the monitor and desktop load as the medium:
+
+```sh
+build/cons32-disk disk.img format
+build/cons32-disk disk.img mkdir /SYS
+build/cons32-disk disk.img put build/print.c32n /SYS/PRINT.C32N
+build/cons32-disk disk.img ls /SYS
+build/cons32-disk disk.img get /SYS/PRINT.C32N out.c32n
+build/cons32-disk disk.img rm /SYS/PRINT.C32N
+```
+
+Every change is written to a copy that replaces the image only on success, so a failed command leaves the image unchanged.
+
 ## Design and status
 
 | Area | Status |
 | --- | --- |
 | Research and provenance | [CADR analysis](docs/research/cadr.md), [source provenance](docs/provenance/sources.md) and [decision records](docs/adr/0001-0005.md) |
-| Processor | [CPU v1 datapath and timing](spec/microarchitecture/processor-v1.md), [microcode encoding v1](spec/microcode/format-v1.md), [C/Odin ABI v8](spec/abi/c-odin-v8.md) and [decisions 0009](docs/adr/0009-cpu-v1.md) and [0010](docs/adr/0010-phase5a-platform-and-compiler.md). The [v0 design](spec/microarchitecture/processor.md) is retired |
+| Processor | [CPU v1 datapath and timing](spec/microarchitecture/processor-v1.md), [microcode encoding v1](spec/microcode/format-v1.md), [C/Odin ABI v8](spec/abi/c-odin-v8.md) and decisions [0009](docs/adr/0009-cpu-v1.md), [0010](docs/adr/0010-phase5a-platform-and-compiler.md) and [0011](docs/adr/0011-phase5c-kernel.md). The [v0 design](spec/microarchitecture/processor.md) is retired |
 | VM | [Synchronous memory bus](spec/bus/memory-v2.md), trace monitor, [snapshots](spec/snapshots/format-v6.md), stdio MCP and [architecture decision](docs/adr/0006-phase2-memory.md) |
-| Native programming | [Stack ISA v2](spec/isa/native-v2.md) over [v1](spec/isa/native-v1.md), C32N v1 and v2 images, assembler, disassembler, tagged fixnums and cons cells. Simple operations take 2 clocks and a `LIT`/`ADD` pair 6. A 64-word display band takes about 31 clocks per word, against about 880 on v0 |
-| Peripherals | [MMIO map and protocol](spec/devices/mmio-v3.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
+| Native programming | [Stack ISA v3](spec/isa/native-v3.md) trap delivery over [v2](spec/isa/native-v2.md) and [v1](spec/isa/native-v1.md), C32N v1, v2 and v3 images, assembler, disassembler, tagged fixnums and cons cells. Simple operations take 2 clocks and a `LIT`/`ADD` pair 6. A 64-word display band takes about 31 clocks per word, against about 880 on v0 |
+| Peripherals | [MMIO map and protocol](spec/devices/mmio-v3.md), the [FAT-simple disk format](spec/disk/fat-v1.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
 | Sound | [Plan S1](docs/superpowers/plans/2026-11-26-sound-hardware.md) device and host support, including `make test-sound`. The kernel MOD player and synth demo are [Plan S2](docs/superpowers/plans/2026-11-26-sound-software.md) |
-| Compiler | `cons32cc` for C and [HolyC32](spec/lang/holyc32-v1.md), the [C calling convention](spec/abi/c-calling-v1.md), the freestanding runtime and the self-check |
+| Compiler | `cons32cc` for C and [HolyC32](spec/lang/holyc32-v1.md), the [C calling convention](spec/abi/c-calling-v1.md), [ELF relocatable objects](spec/abi/elf-v1.md) checked by the `elflink` test linker, the freestanding runtime and the self-check |
 | Later machine work | Guest kernel, self-hosted compiler and HolyC32 REPL, Lisp, MCP resources and remote/multi-client control |
 | Hardware work | [FPGA migration and verification plan](docs/fpga-and-verification.md). RTL and physical testing remain future milestones. |
 

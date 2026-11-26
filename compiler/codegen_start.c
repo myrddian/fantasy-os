@@ -2,8 +2,9 @@
 
 #include <string.h>
 
-/* The startup code at address 0 and the three routines that compiler/runtime/start.c declares
- * but only the code generator can supply (spec/abi/c-calling-v1.md#startup):
+/* The startup code at address 0, or an object's __cc_entry, and the three routines that
+ * compiler/runtime/start.c declares but only the code generator can supply
+ * (spec/abi/c-calling-v1.md#startup):
  *   __cc_toplevel  calls each HolyC32 file's top-level routine in command-line order, so it is
  *                  empty for C. A program that defines __cc_toplevel itself replaces it.
  *   __cc_main      calls main with zero arguments and leaves its result, or 0 without main.
@@ -83,6 +84,37 @@ static void gen_hook(Gen *g, Obj *obj)
     } else {
         gen_op(g, OP_HALT); /* the argument is already TOS */
     }
+}
+
+/* A program object defines main or has top-level statements. Any other object is a library
+ * object and has no entry (spec/abi/elf-v1.md#program-and-library-objects). */
+static int is_program(Gen *g)
+{
+    Obj *main_fn = find_function(g->prog, "main");
+    int i;
+
+    for (i = 0; i < g->prog->unit_count; i++) {
+        if (g->prog->units[i].toplevel != NULL) {
+            return 1;
+        }
+    }
+    return main_fn != NULL && main_fn->is_defined;
+}
+
+/* The entry of a program object (spec/abi/elf-v1.md#entry): the top-level statements in file
+ * order, then main, returning its result or 0. The loader does the setup of start.c. */
+void gen_entry(Gen *g)
+{
+    int id;
+
+    if (!is_program(g)) {
+        return;
+    }
+    id = image_new_id(g->im);
+    image_set_name(g->im, id, "__cc_entry");
+    gen_label(g, id);
+    gen_toplevel_calls(g);
+    gen_main_hook(g);
 }
 
 void gen_hooks(Gen *g)

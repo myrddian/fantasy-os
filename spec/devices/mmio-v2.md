@@ -76,4 +76,4 @@ The medium has 16,384 sectors of 512 bytes, a capacity of 8 MiB. Valid LBA is 0â
 
 ## Snapshots
 
-[Snapshot format v4](../snapshots/format-v4.md) stores the device state of this version.
+[Snapshot format v5](../snapshots/format-v5.md) stores the device state of this version. It is unchanged from [format v4](../snapshots/format-v4.md).

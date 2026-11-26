@@ -24,13 +24,14 @@ C_OBJECTS = $(patsubst hardware/%.c,build/%.o,$(C_SOURCES))
 MICROCODE_SOURCES = $(wildcard microcode/*.odin)
 NATIVE_SOURCES = $(wildcard native/*.odin)
 MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u build/native-stack-v2.c32u \
+                  build/native-stack-v3.c32u \
                   $(wildcard simulator/bindings/*.odin simulator/machine/*.odin)
 
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
-        check test test-core test-microcode test-memory test-native test-mcp test-devices \
+        check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
         test-console test-compiler test-sound compiler-selfcheck test-desktop clean
 
-all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32cc
+all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc
 
 build:
 	mkdir -p $@
@@ -115,11 +116,14 @@ play-phase4: build/cons32-desktop build/display-demo.c32n
 
 NATIVE_MICROCODE_SOURCES = $(wildcard microcode/native/*.uasm)
 
-# Both native images assemble from the shared files in microcode/native, so each depends on all.
+# The native images assemble from the shared files in microcode/native, so each depends on all.
 build/native-stack.c32u: microcode/native/stack.uasm $(NATIVE_MICROCODE_SOURCES) build/cons32-microasm
 	build/cons32-microasm $< > $@.tmp && mv $@.tmp $@
 
 build/native-stack-v2.c32u: microcode/native/stack-v2.uasm $(NATIVE_MICROCODE_SOURCES) build/cons32-microasm
+	build/cons32-microasm $< > $@.tmp && mv $@.tmp $@
+
+build/native-stack-v3.c32u: microcode/native/stack-v3.uasm $(NATIVE_MICROCODE_SOURCES) build/cons32-microasm
 	build/cons32-microasm $< > $@.tmp && mv $@.tmp $@
 
 build/pairs-demo.c32n: examples/pairs.s32 build/cons32-native
@@ -164,6 +168,13 @@ test-memory: build/cons32-monitor build/memory-demo.c32u
 test-native: build/cons32-monitor build/pairs-demo.c32n build/cons32-mcp
 	sh tests/integration/native.sh build/cons32-native build/cons32-monitor build/pairs-demo.c32n build/cons32-mcp
 
+build/cons32-disk: $(wildcard toolchain/disk/*.odin) | build
+	$(ODIN) build toolchain/disk $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@
+
+test-disk: build/cons32-disk
+	$(ODIN) test toolchain/disk $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/disk-test
+	sh tests/integration/disk.sh build/cons32-disk
+
 test-devices: build/device-tests build/sound-tests build/cons32-monitor build/cons32-mcp build/devices-demo.c32n
 	build/device-tests
 	build/sound-tests
@@ -172,8 +183,12 @@ test-devices: build/device-tests build/sound-tests build/cons32-monitor build/co
 test-console: build/cons32-monitor build/cons32-mcp $(CONSOLE_PROGRAMS)
 	sh tests/integration/console.sh build/cons32-monitor build/cons32-mcp $(CONSOLE_PROGRAMS)
 
-test-compiler: build/cons32cc build/cons32-monitor build/cons32-native
-	sh tests/compiler/run.sh build/cons32cc build/cons32-monitor build/cons32-native
+# elflink is a host test linker for the objects of cons32cc -c, not compiler source.
+build/elflink: $(wildcard tests/compiler/elflink/*.c tests/compiler/elflink/*.h) | build
+	$(CC) $(CFLAGS) $(C17_FLAGS) $(wildcard tests/compiler/elflink/*.c) -o $@
+
+test-compiler: build/cons32cc build/cons32-monitor build/cons32-native build/elflink
+	sh tests/compiler/run.sh build/cons32cc build/cons32-monitor build/cons32-native build/elflink
 
 # The compiler compiles itself in C mode. The image must load, start and reach its first host request.
 COMPILER_RUNTIME = $(wildcard compiler/runtime/*.c compiler/runtime/include/*.h)
@@ -196,7 +211,7 @@ test-desktop: build/cons32-desktop build/devices-demo.c32n
 check:
 	sh scripts/check-structure.sh
 
-test: check test-core test-mcp test-microcode test-memory test-native test-devices test-console \
+test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
       test-compiler test-sound compiler-selfcheck
 
 clean:

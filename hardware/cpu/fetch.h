@@ -21,7 +21,7 @@ bool fetch_ready(const Cpu *cpu, const Microinstruction *ins);
 /* Fault point 2: the NEXT_WORD operand is a poisoned entry. */
 bool fetch_poisoned_operand(const Cpu *cpu, const Microinstruction *ins);
 
-/* The M sources NEXT_WORD, NPC, IR and RSP, read before the edge. */
+/* The M sources NEXT_WORD, NPC, IR, IR_ADDRESS and RSP, read before the edge. */
 uint32_t fetch_read_m(const Cpu *cpu, const Microinstruction *ins);
 
 /* Step 4: latches the MIR's RPUSH of value at RSP - 4 or its RPOP at RSP. Needs a free bus. */

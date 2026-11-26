@@ -40,7 +40,7 @@ Signal :: enum u32 {
 	Micro_PC, Phase, Flags, Clocks, Fault, Instruction, A_Operand, M_Operand,
 	Dispatch_Index, Return_Depth, NPC, IR, DSP, RSP, TOS, NOS, Buffered, Prefetched,
 	Native_Mode, Native_Count, DS_Limit, DS_Base, RS_Limit, RS_Base, IR_Address,
-	IE, IRQ,
+	IE, IRQ, Fault_Address, Fault_Vector,
 }
 Event :: enum u32 {Idle, Advanced, Retired, Trapped}
 Fault :: enum u32 {
@@ -64,6 +64,7 @@ foreign cons32 {
 	cons32_cpu_write_control :: proc "c" (state: rawptr, address: u32, word: u64) -> u32 ---
 	cons32_cpu_read_scratch  :: proc "c" (state: rawptr, bank: Bank, address: u32) -> u32 ---
 	cons32_cpu_observe       :: proc "c" (state: rawptr, signal: Signal) -> u64 ---
+	cons32_cpu_stack_buffer  :: proc "c" (state: rawptr, index: u32, value: ^u32) -> bool ---
 	cons32_devices_reset     :: proc "c" (state: ^u8) ---
 	cons32_devices_valid     :: proc "c" (state: ^u8) -> u32 ---
 	cons32_devices_tick      :: proc "c" (state: ^u8) ---

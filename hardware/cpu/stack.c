@@ -195,11 +195,16 @@ static void apply_operation(StackState *stack, const Microinstruction *ins)
     }
 }
 
+void stack_reset_write_back(Cpu *cpu)
+{
+    cpu->stack.write_back = WRITE_BACK_PENDING;
+    cpu->stack.write_back_floor = 0;
+}
+
 void stack_apply(Cpu *cpu, const Microinstruction *ins, uint32_t value)
 {
     StackState *stack = &cpu->stack;
-    stack->write_back = WRITE_BACK_PENDING;
-    stack->write_back_floor = 0;
+    stack_reset_write_back(cpu);
     apply_operation(stack, ins);
     if (ins->dest_kind != DEST_M_SPACE) {
         return;

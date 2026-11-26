@@ -4,6 +4,7 @@ import "core:encoding/json"
 import "core:fmt"
 import "cons32:simulator/machine"
 
+SOUND_TOOL_COUNT :: 2
 SOUND_MAX_CLOCKS :: 100_000_000
 SOUND_CHANNEL_BASE :: 0x100
 SOUND_VOICE_BASE :: 0x400
@@ -37,10 +38,13 @@ Sound_Measurement :: struct {
 	sum_squares:              [machine.SAMPLE_CHANNELS]u64,
 }
 
-sound_measure_schema :: proc() -> Schema {
-	schema := Schema{type = "object", properties = make(map[string]Property), required = {"clocks"}}
-	schema.properties["clocks"] = {type = "integer", minimum = 1, maximum = SOUND_MAX_CLOCKS}
-	return schema
+sound_tools :: proc(empty: Schema) -> [SOUND_TOOL_COUNT]Tool {
+	measure := object_schema("clocks")
+	measure.properties["clocks"] = {type = "integer", minimum = 1, maximum = SOUND_MAX_CLOCKS}
+	return {
+		{"sound_inspect", "Inspect sound registers without advancing clocks or reading sample RAM data.", empty},
+		{"sound_measure", "Run up to the requested clocks and measure the stereo frames produced.", measure},
+	}
 }
 
 sound_inspect :: proc(system: ^machine.Machine, id: json.Value, arguments: json.Object) -> bool {

@@ -19,16 +19,18 @@ Parse :: struct {
 	sequencing:  bool,
 	datapath_m:  microcode.M_Source,
 	dispatch_m:  microcode.M_Source,
+	trap_prefix: string,
 }
 
 // Parses the clauses of one microword and applies the decode validity rules.
-parse_microword :: proc(tokens: []string, labels: map[string]int, words: int) -> (microcode.Micro, string) {
+parse_microword :: proc(source: Source_Instruction, labels: map[string]int, words: int) -> (microcode.Micro, string) {
 	parse := Parse {
-		tokens = tokens,
-		labels = labels,
-		words  = words,
+		tokens      = source.tokens,
+		labels      = labels,
+		words       = words,
+		trap_prefix = source.trap_prefix,
 	}
-	for parse.next < len(tokens) {
+	for parse.next < len(parse.tokens) {
 		if message := parse_clause(&parse); message != "" {
 			return {}, message
 		}
@@ -256,6 +258,9 @@ parse_trap :: proc(parse: ^Parse) -> string {
 	reason, valid := number(args[0], 255)
 	if !valid {
 		return "Invalid TRAP reason byte"
+	}
+	if parse.trap_prefix != "" {
+		return trap_jump(parse, reason)
 	}
 	parse.micro.seq, parse.micro.target = .TRAP, u16(reason)
 	return ""

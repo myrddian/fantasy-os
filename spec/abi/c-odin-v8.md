@@ -1,6 +1,6 @@
 # C/Odin ABI v8
 
-ABI v8 extends [v6](c-odin-v6.md) on this branch. Phase 5c reserves v7 and will become the predecessor once integrated. The CPU contract is inherited from the predecessor. The sound device is defined by [peripherals v3](../devices/mmio-v3.md). Odin checks `cons32_cpu_abi_version() == 8` before allocation.
+ABI v8 extends [v7](c-odin-v7.md) with the sound device defined by [peripherals v3](../devices/mmio-v3.md). The CPU contract, including the native-mode `Memory_Error` vector and fault-address latch, is inherited from v7. Odin checks `cons32_cpu_abi_version() == 8` before allocation.
 
 The device byte array has `CONS32_DEVICE_BYTES = 10821120` bytes. The register block, sample engine, signed stereo output queue and 2 MiB private sample RAM use the canonical [snapshot v6 device layout](../snapshots/format-v6.md#device-payload-v3). The caller supplies a zeroed array for cold initialization and calls `cons32_devices_reset` to establish reset values. Subsequent resets preserve the block medium and sample RAM.
 

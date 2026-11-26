@@ -20,7 +20,7 @@ enum {
     W_BUS_COMMAND = 31,
     W_BUS_ADDRESS = 32,
     W_BUS_PURPOSE = 36,
-    W_RESERVED = 40,
+    W_RESERVED = 41, /* The first reserved word of CPU block v3. */
     W_STACK = 64,
     W_RETURNS = 400,
     W_DISPATCH = 432,

@@ -23,7 +23,19 @@ Property :: struct {
 	minimum: Maybe(u32) `json:"minimum,omitempty"`,
 	maximum: Maybe(u32) `json:"maximum,omitempty"`,
 	enum_values: []string `json:"enum,omitempty"`,
+	items: Maybe(Item) `json:"items,omitempty"`,
+	min_items: Maybe(u32) `json:"minItems,omitempty"`,
+	max_items: Maybe(u32) `json:"maxItems,omitempty"`,
 }
+
+// The element schema of an array property.
+Item :: struct {
+	type: string,
+	minimum: u32,
+	maximum: u32,
+}
+
+TOOL_COUNT :: 10 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT
 
 list_tools :: proc(id: json.Value) -> bool {
 	empty := Schema{type = "object", properties = make(map[string]Property)}
@@ -53,7 +65,7 @@ list_tools :: proc(id: json.Value) -> bool {
 		required = {"text"},
 	}
 	text.properties["text"] = {type = "string"}
-	tools := [?]Tool{
+	base := [10]Tool{
 		{"machine_reset", "Restore the boot microprogram and reset the CPU and volatile devices.", empty},
 		{"cpu_inspect", "Read CPU state, flags, 16 words of each scratchpad and native stack state.", empty},
 		{"run_clocks", "Run up to the requested number of clock edges, stopping at halt or fault.", clocks},
@@ -64,10 +76,14 @@ list_tools :: proc(id: json.Value) -> bool {
 		{"scratch_read", "Read 1 to 64 words of scratchpad A (256 words) or M (16 words).", scratch},
 		{"console_type", "Queue text as Unicode character events. It fails if the input FIFO lacks room.", text},
 		{"console_read", "Read the 80x30 text screen as 30 UTF-8 lines, trailing blanks trimmed, and the cursor.", empty},
-		{"sound_inspect", "Inspect sound registers without advancing clocks or reading sample RAM data.", empty},
-		{"sound_measure", "Run up to the requested clocks and measure the stereo frames produced.", sound_measure_schema()},
 	}
-	return reply(id, struct { tools: []Tool }{tools[:]})
+	tools: [TOOL_COUNT]Tool
+	copy(tools[:len(base)], base[:])
+	extra := debug_tools()
+	copy(tools[len(base):], extra[:])
+	sound := sound_tools(empty)
+	copy(tools[len(base) + len(extra):], sound[:])
+	return reply(id, struct { tools: [TOOL_COUNT]Tool }{tools})
 }
 
 call_tool :: proc(server: ^Server, id: json.Value, params: json.Object) -> bool {
@@ -124,9 +140,9 @@ call_tool :: proc(server: ^Server, id: json.Value, params: json.Object) -> bool 
 			if !machine.reset(system) {
 				return tool_error(id, "Boot image rejected")
 			}
-			return tool_result(id, machine.inspect(system))
+			return cpu_inspect(system, id)
 		case "cpu_inspect":
-			return tool_result(id, machine.inspect(system))
+			return cpu_inspect(system, id)
 		case "step_microinstruction":
 			return run_result(id, machine.step_micro(system))
 		case "console_read":
@@ -136,7 +152,7 @@ call_tool :: proc(server: ^Server, id: json.Value, params: json.Object) -> bool 
 			return tool_result(id, struct { present: bool, word: u32 }{present, word})
 		}
 	}
-	return rpc_error(id, -32602, "Unknown tool")
+	return call_debug_tool(system, id, name, arguments)
 }
 
 clock_budget :: proc(value: json.Value) -> (u32, bool) {

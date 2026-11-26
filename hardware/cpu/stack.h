@@ -38,6 +38,9 @@ uint32_t stack_read(const Cpu *cpu, uint32_t depth);
  */
 void stack_apply(Cpu *cpu, const Microinstruction *ins, uint32_t value);
 
+/* Resets the coherence write-back for the next microword. */
+void stack_reset_write_back(Cpu *cpu);
+
 /* Merges the MIR's own store into any on-chip entry whose home is the written word. */
 void stack_snoop_write(Cpu *cpu, uint32_t address, uint32_t data, uint32_t lanes);
 

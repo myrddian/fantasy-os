@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-#define CONS32_ABI_VERSION UINT32_C(5)
+#define CONS32_ABI_VERSION UINT32_C(6)
 #define CONS32_CONTROL_WORDS UINT32_C(4096)
 #define CONS32_A_WORDS UINT32_C(256)
 #define CONS32_M_WORDS UINT32_C(16)
@@ -17,7 +17,7 @@
 #define CONS32_ROM_BASE UINT32_C(0xfffe0000)
 #define CONS32_BUS_READY (UINT64_C(1) << 32)
 #define CONS32_BUS_ERROR (UINT64_C(1) << 33)
-/* The CPU block of spec/snapshots/format-v3.md. */
+/* CPU block v2 of spec/snapshots/format-v4.md. */
 #define CONS32_CPU_SNAPSHOT_WORDS UINT32_C(5552)
 
 enum cons32_bus_command { CONS32_BUS_IDLE, CONS32_BUS_READ, CONS32_BUS_WRITE };
@@ -56,7 +56,9 @@ enum cons32_signal {
     CONS32_DS_BASE,
     CONS32_RS_LIMIT,
     CONS32_RS_BASE,
-    CONS32_IR_ADDRESS
+    CONS32_IR_ADDRESS,
+    CONS32_IE,
+    CONS32_IRQ
 };
 
 enum cons32_event { CONS32_IDLE, CONS32_ADVANCED, CONS32_RETIRED, CONS32_TRAPPED };
@@ -88,6 +90,8 @@ void cons32_cpu_reset(void *state);
 uint32_t cons32_cpu_tick(void *state);
 /* Tick with the sampled bus response. Bits 31:0 carry read data. */
 uint32_t cons32_cpu_tick_bus(void *state, uint64_t response);
+/* Sets the IRQ sample before an edge: zero clears it, any other level sets it. */
+void cons32_cpu_set_irq(void *state, uint32_t level);
 /* Returns the command and fills the outputs, which are zero when idle. */
 uint32_t cons32_cpu_bus_request(const void *state, uint32_t *address, uint32_t *data,
                                 uint32_t *lanes, uint32_t *waited);

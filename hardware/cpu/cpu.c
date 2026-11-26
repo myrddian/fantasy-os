@@ -149,6 +149,8 @@ uint64_t cons32_cpu_observe(const void *state, uint32_t signal)
     case CONS32_RS_LIMIT: return cpu->stack.rs_limit;
     case CONS32_RS_BASE: return cpu->stack.rs_base;
     case CONS32_IR_ADDRESS: return cpu->fetch.ir_address;
+    case CONS32_IE: return exec->ie;
+    case CONS32_IRQ: return exec->irq;
     default: return 0;
     }
 }
@@ -156,6 +158,12 @@ uint64_t cons32_cpu_observe(const void *state, uint32_t signal)
 uint32_t cons32_cpu_tick_bus(void *state, uint64_t response)
 {
     return cons32_sequencer_edge(state, response);
+}
+
+void cons32_cpu_set_irq(void *state, uint32_t level)
+{
+    Cpu *cpu = state;
+    cpu->exec.irq = level != 0;
 }
 
 uint32_t cons32_cpu_tick(void *state)

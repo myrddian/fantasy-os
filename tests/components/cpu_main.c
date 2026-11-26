@@ -13,5 +13,6 @@ int main(void)
     test_native();
     test_return_stack();
     test_snapshot();
+    test_irq();
     puts("C components and clock transitions passed");
 }

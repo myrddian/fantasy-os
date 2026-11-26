@@ -21,6 +21,7 @@ void test_coherence(void);
 void test_native(void);
 void test_return_stack(void);
 void test_snapshot(void);
+void test_irq(void);
 
 /* A microprogram under construction. emit() appends at next and returns the word's address. */
 typedef struct {

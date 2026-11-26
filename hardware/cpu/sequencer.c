@@ -86,6 +86,8 @@ static void write_destination(ExecutionState *exec, const Microinstruction *ins,
         exec->a[ins->dest] = value;
     } else if (ins->dest_kind == DEST_M_SPACE && ins->dest < CONS32_M_WORDS) {
         exec->m[ins->dest] = value;
+    } else if (ins->dest_kind == DEST_M_SPACE && ins->dest == DEST_IE) {
+        exec->ie = value & 1u;
     }
 }
 

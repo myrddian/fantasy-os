@@ -3,7 +3,7 @@
 
 #include "cpu_state.h"
 
-/* Word indices of the CPU block in spec/snapshots/format-v3.md. */
+/* Word indices of CPU block v2 in spec/snapshots/format-v4.md. */
 enum snapshot_word {
     SW_PHASE = 0,
     SW_PC,
@@ -42,6 +42,8 @@ enum snapshot_word {
     SW_BUS_LANES,
     SW_BUS_WAITED,
     SW_BUS_PURPOSE,
+    SW_IE,
+    SW_IRQ,
     SW_SCALARS_END,
     SW_STACK = 64,
     SW_A = SW_STACK + CONS32_STACK_BUFFER_WORDS,

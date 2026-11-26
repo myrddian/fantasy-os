@@ -46,6 +46,8 @@ static const size_t scalar_offsets[SW_SCALARS_END] = {
     [SW_BUS_LANES] = SLOT(bus.lanes),
     [SW_BUS_WAITED] = SLOT(bus.waited),
     [SW_BUS_PURPOSE] = SLOT(bus.purpose),
+    [SW_IE] = SLOT(exec.ie),
+    [SW_IRQ] = SLOT(exec.irq),
 };
 
 static uint64_t scalar_value(const Cpu *cpu, uint32_t index)
@@ -110,16 +112,20 @@ static bool fields_fit(const uint64_t *words)
             return false;
         }
     }
-    return words[SW_MIR_VALID] <= 1 && fits_32(words, SW_STACK, CONS32_STACK_BUFFER_WORDS) &&
+    return words[SW_MIR_VALID] <= 1 && words[SW_IE] <= 1 && words[SW_IRQ] <= 1 &&
+           fits_32(words, SW_STACK, CONS32_STACK_BUFFER_WORDS) &&
            fits_32(words, SW_A, CONS32_A_WORDS) && fits_32(words, SW_M, CONS32_M_WORDS);
 }
 
-/* The words a reset CPU holds: the scalars and the on-chip arrays are all zero. */
+/*
+ * The words a reset CPU holds: the scalars and the on-chip arrays are all zero, except the IRQ
+ * sample, which the host may set before the first edge.
+ */
 static bool reset_state(const uint64_t *words)
 {
     uint64_t any = 0;
     for (uint32_t i = 0; i < SW_DISPATCH; i++) {
-        any |= words[i];
+        any |= i == SW_IRQ ? 0 : words[i];
     }
     return any == 0;
 }

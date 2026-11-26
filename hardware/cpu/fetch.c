@@ -5,6 +5,7 @@
 #define FULL_LANES UINT32_C(0xf)
 #define OPCODE_MASK UINT32_C(0xff)
 #define BAD_OPCODE_VECTOR UINT32_C(5)
+#define INTERRUPT_VECTOR UINT32_C(6)
 
 static bool writes(const Microinstruction *ins, uint32_t dest)
 {
@@ -169,6 +170,15 @@ FetchKind fetch_dispatch(Cpu *cpu, uint32_t *next_or_fault)
     FetchState *fetch = &cpu->fetch;
     if (usable(fetch) == 0) {
         return FETCH_WAIT;
+    }
+    /*
+     * ABI v6: with the opcode usable, after the NATIVE microword's own effects (an IE write
+     * included), IE and the IRQ sample take vector 6 before any opcode check. Nothing is consumed.
+     */
+    if (cpu->exec.ie && cpu->exec.irq) {
+        cpu->exec.ie = 0;
+        *next_or_fault = INTERRUPT_VECTOR;
+        return FETCH_VECTOR;
     }
     if (fetch->poisoned[0]) {
         *next_or_fault = CONS32_MEMORY_ERROR;

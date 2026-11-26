@@ -56,7 +56,7 @@ The evidence below highlights what the reviewer should verify. Each review also 
 
 ### G11 status check
 
-The fixture intentionally drops a sprite. After publication, `STATUS` bits 1:0 are zero for idle and bit 2 remains set for the last render, giving `STATUS == 4`. Plan G1's `STATUS == 0` expression therefore needs correction. Record the corrected fixture and review evidence under G11. [Task 11 fixture](2026-11-26-graphics-device.md#task-11-the-guest-platform-header-and-compiled-fixture) · [Register semantics](../specs/2026-11-26-graphics-design.md#video-registers)
+The fixture intentionally drops a sprite. After publication, `STATUS` bits 1:0 are zero for idle and bit 2 remains set for the last render, giving `STATUS == 4`. The compiled fixture and Plan G1 now use that value. [Task 11 fixture](2026-11-26-graphics-device.md#task-11-the-guest-platform-header-and-compiled-fixture) · [Register semantics](../specs/2026-11-26-graphics-design.md#video-registers)
 
 ## Agent handoff and approval
 
@@ -69,21 +69,28 @@ The coordinator records blockers and their owners, follows up on review findings
 
 ## Delivery ledger
 
-**Ready to assign:** G01. Stage each later node when its prerequisite rows are **Finished**. States are **Pending**, **Implementing**, **In review**, **Changes requested**, **Blocked** and **Finished**. In the evidence column, record the base, candidate and integrated SHAs as they become available, the test results, and the independent review verdict or blocker. Link to longer results when available.
+Stage each node when its prerequisite rows are **Finished**. States are **Pending**, **Implementing**, **In review**, **Changes requested**, **Blocked** and **Finished**. In the evidence column, record the base, candidate and integrated SHAs as they become available, the test results, and the independent review verdict or blocker. Link to longer results when available.
 
 | Node | State | Implementer agent | Reviewer agent | Evidence or blocker |
 | --- | --- | --- | --- | --- |
-| G01 | Pending | — | — | — |
-| G02 | Pending | — | — | — |
-| G03 | Pending | — | — | — |
-| G04 | Pending | — | — | — |
-| G05 | Pending | — | — | — |
-| G06 | Pending | — | — | — |
-| G07 | Pending | — | — | — |
-| G08 | Pending | — | — | — |
-| G09 | Pending | — | — | — |
-| G10 | Pending | — | — | — |
-| G11 | Pending | — | — | Fixture status check above |
-| G12 | Pending | — | — | — |
-| G13 | Pending | — | — | — |
-| G14 | Pending | — | — | ADR acceptance depends on the owner's decision |
+| G01 | Finished | `g01_implementer` | `g01_reviewer` | Base `7c53bf9`, approved and integrated `d042be2`. Both agents passed `make test`. Reviewer verified layout, reset and preservation at the byte level. |
+| G02 | Finished | `g02_implementer` | `g02_reviewer` | Base `d042be2`, approved and integrated `e02f7cc`. Both agents passed `make test`, including three-edge graphics and two-edge legacy stores. |
+| G03 | Finished | `g03_implementer` | `g03_reviewer` | Base `e02f7cc`, approved and integrated `a7b7722`. Both agents passed `make test`, including VB, IRQ 6, render timing and rejection fixtures. |
+| G04 | Finished | `g04_implementer` | `g04_reviewer` | Base `a7b7722`, approved and integrated `5afbcbe`. `make test` and independent sanitizer probes passed. |
+| G05 | Finished | `g05_implementer` | `g05_reviewer` | Base `2368c8e`, approved and integrated `1198871`. Full suite and independent sanitizer probes for signed extremes, wrap and publication passed. |
+| G06 | Finished | `g06_implementer` | `g06_reviewer` | Base `98a0836`, approved and integrated `2368c8e`. Full suite and sanitized sprite clipping and priority fixtures passed. G08 owns sprite accounting. |
+| G07 | Finished | `g07_implementer` | `g07_reviewer` | Base `1198871`, approved and integrated `08d6654`. Full suite and sanitized affine extremes, clipping and 512 × 512 fixtures passed. |
+| G08 | Finished | `g08_implementer` | `g08_reviewer` | Base `08d6654`, approved and integrated `4f54e50`. Full and sanitized suites verified budget, counters and the exact 175,616-edge cap. |
+| G09 | Finished | `g09_implementer` | `g09_reviewer` | Base `5afbcbe`, approved and integrated `98a0836`. Full suite, sanitizers and full-byte 1024 × 768 monitor PPM checks passed. |
+| G10 | Finished | `g10_implementer` | `g10_reviewer` | Base `4f54e50`, approved and integrated `223a5e1`. Full suites passed. Busy restore matched exact edge and bytes. The 100,000-vblank option was exercised with early halt. |
+| G11 | Finished | `g11_implementer` | `g11_reviewer` | Base `223a5e1`, approved and integrated `4520e0a`. Full suite, compiler self-check, fixture TOS `0xF`, HolyC32 and independent arithmetic checks passed. |
+| G12 | Finished | `g12_implementer` | `g12_reviewer` | Base `4520e0a`, approved and integrated `c6605dd`. Dummy SDL and benchmark passed. Forced short writes preserved existing output after the atomic export fix. |
+| G13 | Finished | `g13_implementer` | `g13_reviewer` | Base `c6605dd`, approved and integrated `92999b9`. 66 publications by vblank 180, zero drops. Monitor, SDL and both replay PPMs matched byte for byte. |
+| G14 | Finished | `g14_implementer` | `g14_reviewer` | Base `92999b9`, approved and integrated `6f8d100`. Benchmark, docs, FPGA totals and both suites verified. ADR 0013 remains Proposed. |
+
+## Whole-branch review
+
+`final_graphics_fixer` refreshed graphics exports for the selected vblank count and clarified the
+separate `frame_size` and `frame_rgb` interfaces. `final_graphics_reviewer` approved `9ab9298`,
+verified the full suite, and confirmed that monitor and SDL exports matched through the
+180 → 179 → 180 sequence without cleaning. The approved fix is integrated.

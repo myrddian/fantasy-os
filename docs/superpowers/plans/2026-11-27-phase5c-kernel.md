@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A HolyC32 kernel that boots into a console shell. It runs ELF programs from a FAT-simple disk under preemptive multitasking, kills a task that traps, writes a crash record, and lets an agent do all of it, and debug it, through MCP.
+**Goal:** A kernel written in C that boots into a HolyC32 console shell. It runs ELF programs from a FAT-simple disk under preemptive multitasking, kills a task that traps, writes a crash record, and lets an agent do all of it, and debug it, through MCP.
 
 **Architecture:**
 - **Kernel image:** `cons32cc` compiles the kernel to a C32N v3 image. The host loads it.
@@ -12,14 +12,15 @@
 - **Programs:** the ELF loader links programs against the shims and places them in the code area.
 - **Records for MCP:** the kernel keeps three documented records, which MCP reads: the info block, the crash record and the task table.
 
-**Tech Stack:** HolyC32 and C compiled by `cons32cc`, Odin hosts (MCP, monitor, desktop, `cons32-disk`), POSIX sh tests driving MCP with `jq`.
+**Tech Stack:** C (the kernel) and HolyC32 (the shell and the layers above it), both compiled by `cons32cc`; Odin hosts (MCP, monitor, desktop, `cons32-disk`), POSIX sh tests driving MCP with `jq`.
 
 **Spec:** [ADR 0011](../../adr/0011-phase5c-kernel.md). Plan C1 is merged on `main` (`814524d`): ABI v7, native ISA v3, MCP debugging, `cons32cc -c`, `cons32-disk`. Read `spec/isa/native-v3.md`, `spec/abi/elf-v1.md`, `spec/disk/fat-v1.md` and `spec/lang/holyc32-v1.md` before any task.
 
 ## Global Constraints
 
 - Read AGENTS.md, CLAUDE.md, `docs/coding-standard.md` and ADR 0011 before each task. `make test` passes at every commit.
-- Kernel sources live in `kernel/`, as HolyC32 (`.HC`) by default. They fall under "CONS-32 software in C and HolyC32" in the coding standard: size limits 300/400 lines per file, 60/100 per function, 120 columns, and no catch-all files. `scripts/check-structure.sh` must scan `kernel/` (Task 3 adds it).
+- **Languages by layer** (owner's decision, recorded in ADR 0011): the kernel is C in `kernel/` (`.c` and `.h`). Everything above it is HolyC32: the shell now, and later the REPL and Lisp runtime, in `system/` (`.HC`). Signatures in this plan use HolyC32 type names. In C they are `U0` = `void`, `U8` = `uint8_t`, `I32` = `int32_t`, `U32` = `uint32_t` and `Bool` = `bool`. The kernel API header `kernel/include/kernel.h` is plain C, so both C and HolyC32 programs can include it.
+- Kernel and system sources fall under "CONS-32 software in C and HolyC32" in the coding standard: size limits 300/400 lines per file, 60/100 per function, 120 columns, and no catch-all files. `scripts/check-structure.sh` must scan `kernel/` and `system/` (Task 3 adds both).
 - **Memory map** (pinned in `spec/abi/kernel-v1.md`):
 
   | Range | Use |
@@ -82,7 +83,7 @@
 
 **Files:**
 - Modify: `compiler/opcode.h`, `compiler/asm_out.c`, `compiler/image.c`, `compiler/main.c`, `compiler/holyc_parse.c` (or a new `compiler/holyc_context.c` if it grows), `spec/lang/holyc32-v1.md`, README
-- Create: `tests/compiler/programs/` cases (`switch_ping_pong.HC`, `switch_fresh.HC`, `trap_handler.HC`)
+- Create: `tests/compiler/programs/` cases (`switch_ping_pong.c`, `switch_fresh.c`, `trap_handler.c`, `interrupt_c.c`)
 
 **Interfaces:**
 - **Produces `--isa=3`:**
@@ -91,8 +92,12 @@
   - Using a v3-only intrinsic without `--isa=3` is a compile error.
 - **Produces `-nostart`:** it leaves out `runtime/start.c`. The program must define `_start` with start.c's contract.
 - **Produces `OP_SETTVEC` (0x3C)** in the opcode enum and in the mnemonics, so `asm {}` and `-S` accept it.
-- **Produces `SetTrapHandler(frame, Handler)`:** HolyC32 only, `--isa=3`, type U0. It pushes `frame`, pushes `&Handler`, then `SETTVEC`.
-- **Produces `SwitchContext(save, load)`:** HolyC32 only, both arguments `U32 *`, type U0.
+- **C-mode builtins** for the kernel. They are reserved names, so standard C stays unchanged (the ADR 0010 anti-goal), and they are pinned in a new `spec/lang/c-builtins-v1.md`. Each is accepted in both dialects:
+  - `void __builtin_setivec(void (*handler)(void))`: `SETIVEC`.
+  - `void __builtin_ei(void)` and `void __builtin_di(void)`: `EI` and `DI`.
+  - `__interrupt`, a function specifier for `void f(void)`, with the same code as HolyC32's `interrupt` (`ENTER`, body, `LEAVE`, `IRET`).
+- **Produces `void __builtin_settvec(uint32_t *frame, void (*handler)(void))`:** `--isa=3` only. It pushes `frame`, pushes `handler`, then `SETTVEC`.
+- **Produces `void __builtin_switch_context(uint32_t *save, uint32_t *load)`:**
   - **Context block:** 8 words in this order: DSP, RSP, FP, DS_LIMIT, DS_BASE, RS_LIMIT, RS_BASE, IE.
   - **Emitted shape:** `CALL Ls; JMP La; Ls: <switch body>; La:`.
   - **Switch body:**
@@ -102,18 +107,24 @@
     4. If the loaded IE is 1, end with `IRET`; otherwise end with `RET`.
   - So a resumed task continues at `La` with its own IE.
   - A fresh context, built by the kernel with return stack `[entry]`, FP = RS_BASE, an empty data stack and IE = 1, starts at `entry` with interrupts on.
-  - Pin the exact sequence in `holyc32-v1.md`.
+  - Pin the exact sequence in `c-builtins-v1.md`.
 
 - [ ] **Step 1: Write failing tests.**
-  - Compiler tests: `-S` output of `SetTrapHandler` shows `LIT`, `LIT`, `SETTVEC`; `--isa=3` images start with the v3 header; `SetTrapHandler` without `--isa=3` is rejected with a clear diagnostic; `-nostart` without `_start` is rejected.
+  - Compiler tests:
+    - The `-S` output of `__builtin_settvec` shows `LIT`, `LIT`, `SETTVEC`.
+    - `--isa=3` images start with the v3 header.
+    - `__builtin_settvec` without `--isa=3` is rejected with a clear diagnostic.
+    - `-nostart` without `_start` is rejected.
+    - The `-std=c` leak check still passes: no builtin needs HolyC32 syntax.
+    - An `__interrupt` function in C compiles to the same code as the HolyC32 `interrupt` equivalent.
   - Program tests, added to the existing compiler program harness (`tests/compiler/run_programs.sh`), which learns a per-program `--isa=3` option:
-    - `switch_ping_pong`: two contexts alternate 100 times through `SwitchContext` and each counts its turns. Both counts are 100, and each data stack is intact.
+    - `switch_ping_pong`: two contexts alternate 100 times through `__builtin_switch_context` and each counts its turns. Both counts are 100, and each data stack is intact.
     - `switch_starts_fresh_context`: a hand-built context with IE = 1 starts at its entry with IE = 1.
-    - `trap_handler_compiled`: a `--isa=3` HolyC program installs a handler, divides by zero, and the handler records reason 9 and halts with a marker.
+    - `trap_handler_compiled`: a `--isa=3` C program installs a handler, divides by zero, and the handler records reason 9 and halts with a marker.
 - [ ] **Step 2: Run** `make test-compiler` and the machine tests. Expected: the new cases FAIL.
 - [ ] **Step 3: Implement.** Keep `image.c` the only place that writes the header, and pass it a version.
 - [ ] **Step 4: Run** `make test`. Expected: PASS, including `compiler-selfcheck`.
-- [ ] **Step 5: Commit** `compiler: --isa=3, -nostart, SetTrapHandler and SwitchContext`.
+- [ ] **Step 5: Commit** `compiler: --isa=3, -nostart and kernel builtins`.
 
 ### Task 2: File growth on disk, and disks in MCP and the desktop
 
@@ -148,15 +159,15 @@
 ### Task 3: Kernel core — boot, memory, exports and shims
 
 **Files:**
-- Create: `kernel/boot.HC` (`_start`), `kernel/memory.HC` (system heap bounds, page pool), `kernel/info.HC` (the info block), `kernel/exports.HC` (the export table), `kernel/symbols.HC` (shims and the symbol table), `kernel/panic.HC`, `kernel/kernel.h` (shared declarations), `spec/abi/kernel-v1.md`, `tests/integration/kernel.sh`
+- Create: `kernel/boot.c` (`_start`), `kernel/memory.c` (system heap bounds, page pool), `kernel/info.c` (the info block), `kernel/exports.c` (the export table), `kernel/symbols.c` (shims and the symbol table), `kernel/panic.c`, `kernel/kernel.h` (internal declarations), `kernel/include/kernel.h` (the public API header for programs), `spec/abi/kernel-v1.md`, `tests/integration/kernel.sh`
 - Modify: `Makefile` (`build/kernel.c32n`), `scripts/check-structure.sh` (scan `kernel/`), `docs/adr/0011-phase5c-kernel.md` (the stack-slot amendment), README
 
 **Interfaces:**
-- **Build:** `cons32cc -HC --isa=3 -nostart -o build/kernel.c32n kernel/*.HC`, with the runtime's other files added as usual.
-- **Runtime replacements:** with `-nostart`, `kernel/boot.HC` also defines `abort`, `exit` and `abs`, as start.c did.
+- **Build:** `cons32cc --isa=3 -nostart -I kernel/include -o build/kernel.c32n kernel/*.c`, with the runtime's other files added as usual.
+- **Runtime replacements:** with `-nostart`, `kernel/boot.c` also defines `abort`, `exit` and `abs`, as start.c did.
 - **Two builds:**
-  - The real kernel includes `kernel/main.HC`, whose `KernelMain` starts the shell (from Task 7; before that it idles).
-  - The test kernel `build/kernel-test.c32n` replaces `kernel/main.HC` with `kernel/test/*.HC`. Its `KernelMain` runs the unit tests, prints `PASS name` or `FAIL name` per test, then halts with TOS `600D` if all passed and `BAD` otherwise.
+  - The real kernel includes `kernel/main.c`, whose `KernelMain` starts the shell (from Task 7; before that it idles).
+  - The test kernel `build/kernel-test.c32n` replaces `kernel/main.c` with `kernel/test/*.c`. Its `KernelMain` runs the unit tests, prints `PASS name` or `FAIL name` per test, then halts with TOS `600D` if all passed and `BAD` otherwise.
   - `kernel.sh` runs the test kernel in the monitor (`--native`, `--disk`, `--disk-out`, `--text`, `--max-clocks`) and the real kernel in `cons32-mcp`.
 - **Boot (`_start`):**
   1. Clear BSS.
@@ -195,8 +206,8 @@
 ### Task 4: Tasks, scheduling and trap handling
 
 **Files:**
-- Create: `kernel/task.HC` (control blocks, spawn and exit), `kernel/sched.HC` (ready queues, timer handler, yield and sleep), `kernel/trap.HC` (the trap handler and crash record), `kernel/heap.HC` (task heaps), `kernel/test/task_test.HC`
-- Modify: `kernel/exports.HC`, `spec/abi/kernel-v1.md`
+- Create: `kernel/task.c` (control blocks, spawn and exit), `kernel/sched.c` (ready queues, timer handler, yield and sleep), `kernel/trap.c` (the trap handler and crash record), `kernel/heap.c` (task heaps), `kernel/test/task_test.c`
+- Modify: `kernel/exports.c`, `spec/abi/kernel-v1.md`
 
 **Interfaces:**
 - **Core API:**
@@ -225,7 +236,7 @@
   - A trap in task 0 is a panic.
 - **Task table:** kept live, as kernel-v1.md defines it.
 
-- [ ] **Step 1: Write failing tests** in `kernel/test/task_test.HC`, run by `kernel.sh` on the test kernel:
+- [ ] **Step 1: Write failing tests** in `kernel/test/task_test.c`, run by `kernel.sh` on the test kernel:
   - Three background tasks that busy-loop make progress under preemption, each counter at least 10 after 2 s of machine time.
   - Priority: a system-priority task that loops for 50 ms finishes before a background one starts its next slice.
   - `TaskSleep(100)` wakes no earlier than 100 ms of ticks.
@@ -239,11 +250,11 @@
 - [ ] **Step 4: Run** `make test`. Expected: PASS.
 - [ ] **Step 5: Commit** `kernel: tasks, preemptive scheduling and trap handling`.
 
-### Task 5: Disk driver and the file system in HolyC32
+### Task 5: Disk driver and the file system
 
 **Files:**
-- Create: `kernel/disk.HC` (sector read and write by polling, with interrupts held off per sector), `kernel/fat.HC`, `kernel/dir.HC`, `kernel/path.HC`, `kernel/file.HC` (the API), `kernel/test/fat_test.HC`
-- Modify: `kernel/exports.HC`, `kernel/boot.HC` (mount at boot, with `KERR_CORRUPT` reported but not fatal), `spec/abi/kernel-v1.md`
+- Create: `kernel/disk.c` (sector read and write by polling, with interrupts held off per sector), `kernel/fat.c`, `kernel/dir.c`, `kernel/path.c`, `kernel/file.c` (the API), `kernel/test/fat_test.c`
+- Modify: `kernel/exports.c`, `kernel/boot.c` (mount at boot, with `KERR_CORRUPT` reported but not fatal), `spec/abi/kernel-v1.md`
 
 **Interfaces:**
 - **Core API:**
@@ -257,7 +268,7 @@
 - **Disk driver:** before each command it acknowledges any stale status from an earlier transfer (Review Focus 1).
 
 - [ ] **Step 1: Write failing tests.**
-  - `fat_test.HC` on the test kernel, booted with a formatted `--disk`, performs a fixed sequence: mkdir, write, append across clusters, write over, delete, nested directories, a full disk.
+  - `fat_test.c` on the test kernel, booted with a formatted `--disk`, performs a fixed sequence: mkdir, write, append across clusters, write over, delete, nested directories, a full disk.
   - `kernel.sh` saves the medium with the monitor's `--disk-out` and compares it with `cons32-disk` running the same sequence on a fresh image. They must be byte-identical.
   - A corrupted chain makes `FileRead` return -8.
 - [ ] **Step 2: Run** `make test-kernel`. Expected: FAIL.
@@ -268,8 +279,8 @@
 ### Task 6: The ELF loader and running programs
 
 **Files:**
-- Create: `kernel/elf.HC` (parse and check against elf-v1.md), `kernel/load.HC` (place, relocate, export, start), `kernel/codearea.HC` (first-fit blocks in the code area after the shim block), `tests/kernel/programs/*.c` and `*.HC`
-- Modify: `kernel/exports.HC`, `Makefile` (`build/system.img`), `spec/abi/kernel-v1.md`
+- Create: `kernel/elf.c` (parse and check against elf-v1.md), `kernel/load.c` (place, relocate, export, start), `kernel/codearea.c` (first-fit blocks in the code area after the shim block), `tests/kernel/programs/*.c` and `*.HC`
+- Modify: `kernel/exports.c`, `Makefile` (`build/system.img`), `spec/abi/kernel-v1.md`
 
 **Interfaces:**
 - **Core API:** `I32 TaskRun(U8 *path, I32 priority)`. It loads a program object from the disk and returns the task id, or -1, -3, -4, -7, -8, -9 or -10.
@@ -295,13 +306,23 @@
 - [ ] **Step 4: Run** `make test`. Expected: PASS.
 - [ ] **Step 5: Commit** `kernel: ELF loader and programs from disk`.
 
-### Task 7: The shell
+### Task 7: The shell, a HolyC32 program
 
 **Files:**
-- Create: `kernel/shell.HC` (read line, dispatch), `kernel/shell_files.HC`, `kernel/shell_tasks.HC`, `kernel/shell_monitor.HC`, `kernel/input.HC` (character events into a per-foreground queue, plus `I32 GetChar()` and `Bool KeyAvail()`)
-- Modify: `kernel/boot.HC` (start the shell as task "SHELL", interactive), `kernel/exports.HC`, `spec/abi/kernel-v1.md`, README
+- Create, in the kernel (C): `kernel/input.c`, which routes character events to the foreground task and provides `I32 GetChar()` and `Bool KeyAvail()`.
+- Create, the shell (HolyC32): `system/shell/shell.HC` (read line, dispatch), `system/shell/files.HC`, `system/shell/tasks.HC`, `system/shell/monitor.HC`.
+- Modify:
+  - `kernel/main.c`: `KernelMain` runs `/BIN/SHELL` as "SHELL" at interactive priority, restarts it when it exits, and prints `error: no /BIN/SHELL` and idles if the file is missing.
+  - `kernel/exports.c`, `kernel/include/kernel.h` and `spec/abi/kernel-v1.md`.
+  - `Makefile`: `system.img` gains `/BIN/SHELL`, built with `cons32cc -c`.
+  - README.
 
 **Interfaces:**
+- **New core API for the shell:**
+  - `I32 TaskInfo(I32 id, KTaskInfo *out)`, where `KTaskInfo` copies one task table entry.
+  - `I32 TaskForeground(I32 id)`, which routes input to that task. The shell sets it for a waited program and takes it back after.
+  - `SymLookup` and `SymName`, exported.
+- **Rule:** the shell uses only exported kernel calls. `peek` and `poke` read RAM directly, in the shared address space, after a range check.
 - **Prompt:** `<cwd>> `, for example `/> `.
 - **Commands** (case-insensitive):
 

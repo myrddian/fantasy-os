@@ -8,6 +8,7 @@ Phase 5a gave CONS-32 interrupts, native ISA v2, text mode, a 16 MiB address spa
 
 The owner decided the following:
 
+- **Languages by layer.** The kernel is written in C. Everything above it is HolyC32: the shell, the REPL, the Lisp runtime and programs. C is the standard systems language at the bottom, and HolyC32 is the platform language from the shell up. This refines ADR 0010, which named HolyC32 the systems language.
 - **Executable format.** Runtime environments load programs as a subset of ELF32. The kernel is the only linker. TempleOS linked by symbol against one system-wide table, and this keeps that model in a standard container that host tools can read.
 - **Boot.** The kernel boots into a console shell with monitor-style extras.
 - **Disk.** The file system is FAT-simple, in the spirit of the file systems 8-bit machines used. It has nested directories and files that grow.
@@ -25,7 +26,7 @@ The owner decided the following:
 - The machine boots the kernel, mounts the disk and shows a shell. From the shell a user lists and changes directories, runs ELF programs, lists and kills tasks, peeks and pokes memory and looks up symbols.
 - Several programs run at once under preemption. A task that traps is killed with a crash report and the rest of the system keeps running.
 - An agent can do everything the shell can through MCP. It can also step, set breakpoints, read and write memory, list tasks, resolve symbols and read the crash report.
-- `cons32cc` produces the ELF objects the kernel loads, and the kernel itself is HolyC32 compiled by `cons32cc`.
+- `cons32cc` produces the ELF objects the kernel loads, and the kernel itself is C compiled by `cons32cc`. The few machine operations the kernel needs (trap handler, context switch, interrupt control, interrupt handlers) are reserved-name builtins in C mode, `__builtin_…` and `__interrupt`, so no HolyC32 syntax enters C.
 
 ### Non-goals and anti-goals
 
@@ -109,7 +110,7 @@ Native ISA v3 is a superset of v2 written in microcode. It adds the instruction 
 
 There is no journaling and no long filenames. A host tool, `cons32-disk`, written in Odin like the other host tools, creates, packs and unpacks disk images. Its implementation and the kernel's cross-check each other in tests.
 
-**Shell.** The text-mode shell runs as an interactive-priority task:
+**Shell.** The text-mode shell is a HolyC32 program, `/BIN/SHELL`, which the kernel runs at boot as an interactive-priority task and restarts if it exits. It uses only the kernel's exported interface:
 
 - files: list, change directory, show a file, run a program
 - tasks: list and kill tasks

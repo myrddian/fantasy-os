@@ -90,10 +90,11 @@ command_write :: proc(disk: Disk, host_path, path: string) -> string {
 			return message
 		}
 	}
-	chain, ok := allocate_chain(disk, clusters_for(len(data)))
-	if !ok {
-		return fmt.tprintf("%s: not enough space on the disk", path)
+	// The old chain stays allocated, so the whole new chain must fit beside it.
+	if message = check_room(disk, parent, !exists, clusters_for(len(data)), path); message != "" {
+		return message
 	}
+	chain, _ := allocate_chain(disk, clusters_for(len(data)))
 	write_chain(disk, chain, data)
 	entry := Entry{name = name, size = len(data)}
 	if len(chain) > 0 {
@@ -133,10 +134,11 @@ command_append :: proc(disk: Disk, host_path, path: string) -> string {
 	if len(data) == 0 {
 		return ""
 	}
-	added, ok := allocate_chain(disk, clusters_for(entry.size + len(data)) - len(chain))
-	if !ok {
-		return fmt.tprintf("%s: not enough space on the disk", path)
+	grown := clusters_for(entry.size + len(data)) - len(chain)
+	if message = check_room(disk, 0, false, grown, path); message != "" {
+		return message
 	}
+	added, _ := allocate_chain(disk, grown)
 	if len(chain) > 0 && len(added) > 0 {
 		table_set(disk, chain[len(chain) - 1], u16(added[0]))
 	}

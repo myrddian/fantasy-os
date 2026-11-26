@@ -19,7 +19,7 @@ The sector map, the table and the data area are as in v1: boot block in sector 0
 
 ## Boot block
 
-As in v1, with the version word 2. The u32 at byte offset 32 is the change counter. Bytes 36–511 are reserved for a boot loader, which a writer other than the tool must preserve, and `format` writes them as zero. A reader rejects an image whose magic or fields at offsets 0–28 differ from v1's values, and whose version is neither 1 nor 2.
+As in v1, with the version word 2. The u32 at byte offset 32 is the change counter. Bytes 36–511 are reserved for a boot loader, which a writer other than the tool must preserve, and `format` writes them as zero. A reader rejects an image whose magic or fields at offsets 0–28 differ from v1's values. The kernel accepts only version 2 and rejects a v1 image as an invalid boot block. The tool accepts version 1 only as the input of `upgrade` (and, during the transition, as described under Tool).
 
 ## Directory entries
 
@@ -59,7 +59,7 @@ The counter is the u32 at boot block offset 32. A stamp is a value of that count
 - `write` over an existing file, and `append` of one or more bytes to an existing file: the existing entry gets the stamp, together with its new first cluster and size.
 - `rename`, where an implementation has one: the renamed entry gets the stamp, together with its new name or parent.
 
-`rm`, `get`, `ls`, `append` of 0 bytes to an existing file, and any operation that fails take no stamp. The `.` and `..` entries of a new directory are written with stamp 0. A directory entry is not stamped when an entry is added to the directory it describes.
+`rm`, `get`, `ls`, `append` of 0 bytes to an existing file, and any operation that fails take no stamp. The `.` and `..` entries of a new directory are always written with stamp 0. Only the new directory's entry in its parent is stamped. A directory entry is not stamped when an entry is added to the directory it describes.
 
 **Order of effects.** An operation that takes a stamp does this as its last stage, after every check that could fail has passed and after the order of effects in [v1](fat-v1.md#operations) has allocated and written the data:
 
@@ -69,15 +69,21 @@ The counter is the u32 at boot block offset 32. A stamp is a value of that count
 
 The next stamp is therefore always the counter plus one, and the stamp in an entry never exceeds the counter. If the counter is `FFFFFFFF` the operation fails before changing anything, with an error that says the counter is exhausted: it does not wrap.
 
-An operation that fails changes nothing: the image, the counter and every stamp stay as they were. The tool achieves this by writing its result only on success, and the kernel by making every check before its first write. In particular a failure to add the entry (a full root, no cluster to extend a directory) leaves the counter unchanged.
+An operation that fails changes nothing: the image, the counter and every stamp stay as they were. The tool achieves this by writing its result only on success. The kernel, and the tool too, decide success before the first write:
+
+- A create (`mkdir`, `put`, or the creating form of `write` and `append`) needs its data clusters (1 for `mkdir`), plus one more cluster when the entry cannot take a free slot and its subdirectory must grow. The operation fails when fewer clusters than that total are free, and it fails on a full root. Both are decided before any cluster, table entry or directory byte is written.
+- `write` over an existing file needs the whole new chain free beside the old one (no extra cluster, as no entry is added). `append` needs its new clusters.
+- The counter must not be `FFFFFFFF`, which is also checked first.
+
+In particular a failure to add the entry (a full root, no cluster to extend a directory) leaves the counter unchanged.
 
 ## Operations
 
-As in v1, with these differences. `mkdir` and `put` add the entry last, so the stamp of the new entry is taken after the chain is allocated and written. `write` over a file rewrites the stamp, cluster and size of the entry in its existing slot. `ls` is unchanged except that names print as stored.
+As in v1, with these differences. `mkdir` and `put` add the entry last, so the stamp of the new entry is taken after the chain is allocated and written. `write` over a file rewrites the stamp, cluster and size of the entry in its existing slot. `ls` is unchanged except that names print as stored. Directories print with a trailing `/`, as in v1.
 
 ## Upgrading a v1 image
 
-`cons32-disk IMAGE upgrade` replaces a v1 image with a v2 image. The result is defined as the image that `format` of v2 followed by these operations produces. It walks the v1 directory tree depth first. It visits the live entries of a directory in slot order, other than `.` and `..`, and it handles a subdirectory immediately after its own entry, before the next entry of the same directory. For each entry it creates a directory with `mkdir`, or a file with `put` of the same bytes. The names are the v1 names, which are uppercase and valid v2 names. Consequently:
+`cons32-disk IMAGE upgrade` replaces a v1 image with a v2 image. The result is defined as the image that `format` of v2 followed by these operations produces. It walks the v1 directory tree depth first, to a nesting depth of at most 64 directories below the root, and fails beyond that. It visits the live entries of a directory in slot order, other than `.` and `..`, and it handles a subdirectory immediately after its own entry, before the next entry of the same directory. For each entry it creates a directory with `mkdir`, or a file with `put` of the same bytes. The names are the v1 names, which are uppercase and valid v2 names. A future `rename` follows the same stamp ordering as the operations above: one counter increment, the boot-block write, then the changed entry with its stamp. Consequently:
 
 - File contents, directory structure and names are kept. Deleted slots, free space and the old cluster numbers are not, and the clusters are allocated afresh in the allocation order.
 - The stamps are 1, 2, … in the walk order, and the counter ends equal to the number of entries.
@@ -89,11 +95,11 @@ As in v1, with these differences. `mkdir` and `put` add the entry last, so the s
 
 Everything in the [v1 tool section](fat-v1.md#tool) applies, with these additions.
 
-- Every command except `format` and `upgrade` reads the version from the boot block and works on a v1 or a v2 image. This keeps old images usable until the kernel and the system disk move to v2.
+- Every command except `format` and `upgrade` reads the version from the boot block and, during the transition only, also works on a v1 image, which keeps old images usable until the kernel and the system disk move to v2. Once the kernel has moved, the tool accepts v1 only for `upgrade`.
 - `format` writes a v1 image unless `--v2` precedes IMAGE, in which case it writes a v2 image.
 - `--v2` also makes every other command refuse a v1 image, with an error that names `cons32-disk IMAGE upgrade`, and change nothing.
 - `ls -l PATH` prints the stamp after the size: `NAME`, a tab, the size or `<DIR>`, a tab, and the stamp in decimal. A v1 image has no stamps, and `ls -l` of one is an error.
 - `upgrade` needs a v1 image and writes the v2 image over it, only on success.
 - Invalid names report the rule for the image's version: 8.3 for v1, 1 to 40 characters for v2.
 
-The kernel implements v2 only, and rejects a v1 image as an invalid boot block.
+The kernel implements v2 only.

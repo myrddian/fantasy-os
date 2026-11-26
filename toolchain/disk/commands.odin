@@ -88,10 +88,10 @@ command_ls :: proc(disk: Disk, path: string, long: bool, out: ^strings.Builder) 
 // create_directory allocates and fills a new subdirectory and adds its entry to parent. The dot entries
 // carry no stamp: only the entry in the parent does. It returns the first cluster of the new directory.
 create_directory :: proc(disk: Disk, parent: Directory, name: Name) -> (cluster: int, message: string) {
-	chain, ok := allocate_chain(disk, 1)
-	if !ok {
-		return 0, "not enough space on the disk"
+	if message = check_room(disk, parent, true, 1, "mkdir"); message != "" {
+		return 0, message
 	}
+	chain, _ := allocate_chain(disk, 1)
 	cluster = chain[0]
 	write_chain(disk, chain, nil)
 	encode_entry(disk, Slot(SECTOR_BYTES * cluster), Entry{name = dot_name(), is_dir = true, cluster = cluster})
@@ -105,10 +105,10 @@ create_directory :: proc(disk: Disk, parent: Directory, name: Name) -> (cluster:
 
 // create_file allocates a chain for the data, writes it and adds the entry to parent.
 create_file :: proc(disk: Disk, parent: Directory, name: Name, data: []byte, path: string) -> string {
-	chain, ok := allocate_chain(disk, clusters_for(len(data)))
-	if !ok {
-		return fmt.tprintf("%s: not enough space on the disk", path)
+	if message := check_room(disk, parent, true, clusters_for(len(data)), path); message != "" {
+		return message
 	}
+	chain, _ := allocate_chain(disk, clusters_for(len(data)))
 	write_chain(disk, chain, data)
 	entry := Entry{name = name, size = len(data)}
 	if len(chain) > 0 {

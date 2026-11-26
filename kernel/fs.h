@@ -114,6 +114,7 @@ typedef struct Target {
 /* file.c: the file system lock and path lookup for the calls. */
 void fs_enter(void);
 void fs_leave(void);
+int32_t fs_check_buffer(const void *buf, uint32_t size);
 int32_t fs_begin(const char *path, KPath *resolved);
 int32_t fs_end(int32_t result);
 int32_t fs_find(const KPath *path, Target *target);

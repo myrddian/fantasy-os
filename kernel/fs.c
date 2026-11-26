@@ -1,13 +1,16 @@
 #include "fs.h"
 
-/* The file system lock and the lookup the file and directory calls share.
+/* The file system lock, the buffer check and the lookup the file and directory calls share.
  *
  * One task at a time uses the file system. A task waiting for the lock sleeps a tick at a time,
  * so a lower-priority owner still runs. A TaskKill aimed at the owner is deferred: the owner
  * finishes its call and ends in fs_leave, so a kill never stops a call halfway. A trap cannot
- * be deferred: a task that traps inside a call gives the lock up as it ends (fs_task_end), and
- * fat.c keeps the table consistent at every step that can trap, so the medium holds at most an
- * unreferenced chain from that call. */
+ * be deferred, so a call checks its buffer lies in RAM before it changes anything, and then a
+ * copy to or from it cannot trap. The one user memory still read is the path, which fs_begin
+ * resolves before any change. A task that traps there gives up the lock as it ends
+ * (fs_task_end), with the medium unchanged. */
+
+#define RAM_END 0x01000000u /* RAM is 00000000-00FFFFFF, the only memory a buffer may name */
 
 static Task *owner;
 static bool kill_pending; /* the owner was killed inside its call */
@@ -20,6 +23,18 @@ void fs_enter(void)
     }
     owner = sched_current();
     kernel_unlock();
+}
+
+/* A buffer of size bytes must be non-null and lie inside RAM without wrapping, or it is -4.
+ * Reading the device range has side effects, so the check does not probe. */
+int32_t fs_check_buffer(const void *buf, uint32_t size)
+{
+    uint32_t base = (uint32_t)buf;
+
+    if (size == 0) {
+        return 0;
+    }
+    return buf == NULL || base >= RAM_END || size > RAM_END - base ? KERR_INVALID : 0;
 }
 
 /* Releases the lock, and ends the caller with exit code -1 if it was killed meanwhile. */

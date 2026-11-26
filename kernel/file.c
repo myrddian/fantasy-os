@@ -4,7 +4,8 @@
 
 /* The file calls (spec/abi/kernel-v1.md#files-and-directories). Each call follows the order of
  * effects of spec/disk/fat-v1.md#operations and checks everything that can make it fail before
- * it changes the medium, so a rejected call changes nothing. */
+ * it changes the medium, so a rejected call changes nothing. That includes its buffer, which
+ * must lie in RAM (fs_check_buffer), so copying to or from it cannot trap. */
 
 #define DISK_BYTES (FAT_DATA_CLUSTERS * SECTOR_BYTES)
 
@@ -111,8 +112,11 @@ int32_t FileRead(const char *path, uint8_t *buf, uint32_t max)
     KPath resolved;
     Target target;
     uint32_t length;
-    int32_t result = fs_begin(path, &resolved);
+    int32_t result = fs_check_buffer(buf, max);
 
+    if (result == 0) {
+        result = fs_begin(path, &resolved);
+    }
     if (result != 0) {
         return result;
     }
@@ -122,9 +126,6 @@ int32_t FileRead(const char *path, uint8_t *buf, uint32_t max)
     }
     if (result == 0 && max > target.entry.size) {
         max = target.entry.size;
-    }
-    if (result == 0 && max > 0 && buf == NULL) {
-        result = KERR_INVALID;
     }
     if (result == 0) {
         result = chain_read(target.entry.cluster, buf, max);
@@ -136,8 +137,11 @@ int32_t FileWrite(const char *path, uint8_t *buf, uint32_t size)
 {
     KPath resolved;
     Target target;
-    int32_t result = buf == NULL && size > 0 ? KERR_INVALID : fs_begin(path, &resolved);
+    int32_t result = fs_check_buffer(buf, size);
 
+    if (result == 0) {
+        result = fs_begin(path, &resolved);
+    }
     if (result != 0) {
         return result;
     }
@@ -150,8 +154,11 @@ int32_t FileAppend(const char *path, uint8_t *buf, uint32_t size)
 {
     KPath resolved;
     Target target;
-    int32_t result = buf == NULL && size > 0 ? KERR_INVALID : fs_begin(path, &resolved);
+    int32_t result = fs_check_buffer(buf, size);
 
+    if (result == 0) {
+        result = fs_begin(path, &resolved);
+    }
     if (result != 0) {
         return result;
     }

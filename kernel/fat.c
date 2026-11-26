@@ -12,10 +12,9 @@
  * makes one: it counts the free clusters and finds the lowest, and allocation scans upward from
  * there. Every cluster below lowest_free is in use.
  *
- * No step here can trap: the only user memory a file call touches is its buffer, which chain.c
- * and dir.c read or write only between table changes. So a task that traps inside a call leaves
- * the table and its counters consistent, at worst with clusters allocated to no entry. A task
- * killed inside a call ends only when the call completes (fs.c). */
+ * Nothing here touches user memory, and every call has checked its buffer lies in RAM before it
+ * changes anything, so no trap can stop a table change halfway. A task killed inside a call
+ * ends only when the call completes (fs.c). */
 
 #define ENTRIES_PER_TABLE_SECTOR (SECTOR_BYTES / 2u)
 #define BOOT_WORDS 8u

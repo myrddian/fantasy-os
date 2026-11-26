@@ -50,8 +50,11 @@ int32_t DirList(const char *path, uint8_t *buf, uint32_t max)
 {
     KPath resolved;
     uint32_t dir;
-    int32_t result = buf == NULL ? KERR_INVALID : fs_begin(path, &resolved);
+    int32_t result = buf == NULL ? KERR_INVALID : fs_check_buffer(buf, max);
 
+    if (result == 0) {
+        result = fs_begin(path, &resolved);
+    }
     if (result != 0) {
         return result;
     }

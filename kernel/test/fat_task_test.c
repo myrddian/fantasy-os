@@ -28,10 +28,11 @@ static void disk_trap(void)
     disk_read(FAT_ROOT_START, (Sector *)UNMAPPED);
 }
 
-/* Traps while it holds the file system lock. */
+/* Traps while it holds the file system lock, reading its path. A bad buffer cannot trap: the
+ * calls reject a buffer outside RAM first (fat_test.c). */
 static void file_trap(void)
 {
-    FileRead("/A.TXT", (uint8_t *)UNMAPPED, 300);
+    FileSize((const char *)UNMAPPED);
 }
 
 /* A task that traps inside the driver or a file call leaves no lock or disk status behind. */

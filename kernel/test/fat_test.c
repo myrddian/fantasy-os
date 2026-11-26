@@ -164,6 +164,23 @@ bool test_fat_paths(void)
     return true;
 }
 
+#define RAM_TOP_LESS_256 ((uint8_t *)0x00FFFF00u)
+#define WRAPS ((uint8_t *)0xFFFFFFF0u)
+
+/* A buffer must lie in RAM. One that runs past 00FFFFFF, lies in the device range or wraps is
+ * -4 before any change, so the file reads back as it was. */
+static bool buffers_checked(void)
+{
+    CHECK(FileAppend("/A.TXT", RAM_TOP_LESS_256, 0x200) == KERR_INVALID);
+    CHECK(FileWrite("/A.TXT", RAM_TOP_LESS_256, 0x200) == KERR_INVALID);
+    CHECK(FileWrite("/A.TXT", (uint8_t *)CONS32_DISK_BUFFER, 0x10) == KERR_INVALID);
+    CHECK(FileAppend("/NEW.TXT", WRAPS, 0x20) == KERR_INVALID);
+    CHECK(FileRead("/A.TXT", RAM_TOP_LESS_256, 0x200) == KERR_INVALID);
+    CHECK(DirList("/", WRAPS, 0x20) == KERR_INVALID);
+    CHECK(holds("/A.TXT", 3, 300) && FileSize("/NEW.TXT") == KERR_NOT_FOUND);
+    return true;
+}
+
 /* Rejected calls change nothing, which the image comparison checks. */
 bool test_fat_errors(void)
 {
@@ -184,5 +201,5 @@ bool test_fat_errors(void)
     CHECK(write_pattern("/SYS/..", 0, 5) == KERR_INVALID && DirMake("/SYS/.") == KERR_INVALID);
     CHECK(DirMake("/") == KERR_INVALID && FileDelete("/") == KERR_INVALID);
     CHECK(DirMake("/A.TXT") == KERR_EXISTS && DirMake("/NOPE/D") == KERR_NOT_FOUND);
-    return true;
+    return buffers_checked();
 }

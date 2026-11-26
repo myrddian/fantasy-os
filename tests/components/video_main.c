@@ -7,6 +7,7 @@ void test_video_background(void);
 void test_video_affine_bg(void);
 void test_video_compose(void);
 void test_video_sprite(void);
+void test_video_rotate(void);
 void test_video_priority(void);
 
 int main(void)
@@ -18,6 +19,7 @@ int main(void)
     test_video_affine_bg();
     test_video_compose();
     test_video_sprite();
+    test_video_rotate();
     test_video_priority();
     puts("video tests passed");
     return 0;

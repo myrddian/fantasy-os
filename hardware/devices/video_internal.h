@@ -59,6 +59,11 @@ static inline int32_t video_signed_halfword(uint32_t bits)
     return (int32_t)((bits & 0xffff) ^ 0x8000) - 0x8000;
 }
 
+static inline int64_t video_signed_word(uint32_t bits)
+{
+    return (int64_t)(bits ^ UINT32_C(0x80000000)) - INT64_C(0x80000000);
+}
+
 static inline Video_Box video_intersect(Video_Box a, Video_Box b)
 {
     return (Video_Box){

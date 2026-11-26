@@ -36,17 +36,12 @@ static uint32_t map_pixel(const uint8_t *map, const uint8_t *state, uint32_t con
     return nibble == 0 ? 0 : 16 * (entry >> 12) + nibble;
 }
 
-static int64_t signed_word(uint32_t bits)
-{
-    return (int64_t)(bits ^ UINT32_C(0x80000000)) - INT64_C(0x80000000);
-}
-
 static int64_t affine_coordinate(const uint8_t *state, enum video_word reference,
                                  enum video_word row, int64_t center_x, int64_t center_y)
 {
-    int64_t origin = signed_word(video_read(state, reference));
-    int64_t x_coefficient = signed_word(video_read(state, row));
-    int64_t y_coefficient = signed_word(video_read(state, row + 1));
+    int64_t origin = video_signed_word(video_read(state, reference));
+    int64_t x_coefficient = video_signed_word(video_read(state, row));
+    int64_t y_coefficient = video_signed_word(video_read(state, row + 1));
 
     return video_floor_div17(2 * origin + x_coefficient * center_x + y_coefficient * center_y);
 }

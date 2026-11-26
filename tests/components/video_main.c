@@ -9,6 +9,7 @@ void test_video_compose(void);
 void test_video_sprite(void);
 void test_video_rotate(void);
 void test_video_priority(void);
+void test_video_budget(void);
 
 int main(void)
 {
@@ -21,6 +22,7 @@ int main(void)
     test_video_sprite();
     test_video_rotate();
     test_video_priority();
+    test_video_budget();
     puts("video tests passed");
     return 0;
 }

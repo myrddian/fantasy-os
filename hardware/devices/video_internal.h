@@ -14,6 +14,12 @@ typedef struct {
     int32_t left, top, right, bottom;
 } Video_Box;
 
+typedef struct {
+    uint32_t accepted_count;
+    uint32_t drawn, dropped, samples;
+    uint8_t accepted[16];
+} Sprite_Plan;
+
 enum video_render_state { VIDEO_IDLE, VIDEO_BUSY, VIDEO_READY };
 
 enum video_word {
@@ -98,7 +104,8 @@ uint32_t video_render_edges(uint32_t background_samples, uint32_t sprite_samples
 bool video_word_valid(enum video_word word, uint32_t value);
 uint64_t video_register_access(uint8_t *state, uint32_t offset, bool write, uint32_t data);
 uint64_t video_submit(uint8_t *state);
-void video_render(uint8_t *state);
+void video_plan_sprites(const uint8_t *state, uint32_t scene_size, Sprite_Plan *plan);
+void video_render(uint8_t *state, const Sprite_Plan *plan);
 uint32_t video_valid(const uint8_t *state);
 
 /* Tile pixel coordinates are 0–7 on each axis. */

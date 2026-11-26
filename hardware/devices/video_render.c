@@ -36,7 +36,33 @@ static void draw_sprite(const uint8_t *state, uint8_t *back, const uint8_t *desc
     }
 }
 
-void video_render(uint8_t *state)
+void video_plan_sprites(const uint8_t *state, uint32_t scene_size, Sprite_Plan *plan)
+{
+    const uint8_t *sprites = state + CONS32_SPRITE_OFFSET;
+    *plan = (Sprite_Plan){0};
+
+    for (uint32_t i = 0; i < VIDEO_SPRITE_COUNT; i++) {
+        const uint8_t *descriptor = sprites + VIDEO_SPRITE_BYTES * i;
+        if (!(le_read(descriptor + 12) & VIDEO_SPRITE_ENABLE)) {
+            continue;
+        }
+
+        Video_Box box;
+        uint32_t cost = video_sprite_box(descriptor, scene_size, &box);
+        /* Once the prefix ends, even later sprites with no visible pixels drop. */
+        if (plan->dropped != 0 || cost > CONS32_SPRITE_BUDGET - plan->samples) {
+            plan->dropped++;
+            continue;
+        }
+
+        plan->accepted[i / 8] |= (uint8_t)(1u << (i % 8));
+        plan->accepted_count++;
+        plan->samples += cost;
+    }
+    plan->drawn = plan->accepted_count;
+}
+
+void video_render(uint8_t *state, const Sprite_Plan *plan)
 {
     uint32_t index = video_read(state, VIDEO_FRONT) ^ 1;
     uint8_t *back = state + CONS32_SCENE_OFFSET + index * CONS32_SCENE_BYTES;
@@ -57,7 +83,11 @@ void video_render(uint8_t *state)
             draw_background(state, back, 0, size);
         }
         for (uint32_t i = VIDEO_SPRITE_COUNT; i > 0; i--) {
-            const uint8_t *descriptor = sprites + VIDEO_SPRITE_BYTES * (i - 1);
+            uint32_t sprite = i - 1;
+            if (!(plan->accepted[sprite / 8] & (1u << (sprite % 8)))) {
+                continue;
+            }
+            const uint8_t *descriptor = sprites + VIDEO_SPRITE_BYTES * sprite;
             if (((le_read(descriptor + 12) >> 4) & 3) == priority) {
                 draw_sprite(state, back, descriptor, size);
             }

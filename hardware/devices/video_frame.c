@@ -35,14 +35,14 @@ uint64_t video_submit(uint8_t *state)
         (video_read(state, VIDEO_BG0_CONTROL) & 1) + (video_read(state, VIDEO_BG1_CONTROL) & 1);
     uint32_t background_samples = enabled * (size & 0xffff) * (size >> 16);
 
+    Sprite_Plan plan;
+    video_plan_sprites(state, size, &plan);
     video_write(state, VIDEO_BACK_SIZE, size);
-    video_render(state);
-    /* Sprite admission and accounting are added together. */
-    video_write(state, VIDEO_SPRITE_RESULT, 0);
-    video_write(state, VIDEO_SPRITE_SAMPLES, 0);
-    video_write(state, VIDEO_DROPPED, 0);
-    uint32_t edges =
-        video_render_edges(background_samples, video_read(state, VIDEO_SPRITE_SAMPLES));
+    video_render(state, &plan);
+    video_write(state, VIDEO_SPRITE_RESULT, plan.drawn | (plan.dropped << 16));
+    video_write(state, VIDEO_SPRITE_SAMPLES, plan.samples);
+    video_write(state, VIDEO_DROPPED, plan.dropped != 0);
+    uint32_t edges = video_render_edges(background_samples, plan.samples);
     video_write(state, VIDEO_RENDER_EDGES, edges);
     video_write(state, VIDEO_REMAINING, edges);
     video_write(state, VIDEO_STATE, VIDEO_BUSY);

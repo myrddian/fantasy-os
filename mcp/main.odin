@@ -66,7 +66,7 @@ load_program_file :: proc(system: ^machine.Machine, path: string) -> bool {
 		fmt.eprintfln("%s: %s", path, os.error_string(read_error))
 		return false
 	}
-	if _, native_header := native.unpack(data[:count]); native_header {
+	if _, version := native.unpack(data[:count]); version != 0 {
 		if !machine.load_native(system, data[:count]) {
 			fmt.eprintfln("%s: invalid CONS-32 native image", path)
 			return false

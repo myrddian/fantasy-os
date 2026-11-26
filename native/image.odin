@@ -2,18 +2,32 @@ package native
 
 import "core:encoding/endian"
 
+// C32N headers (spec/isa/native-v1.md and native-v2.md): magic, version and three zero bytes.
 HEADER :: "C32N\x01\x00\x00\x00"
+HEADER_V2 :: "C32N\x02\x00\x00\x00"
+HEADER_BYTES :: len(HEADER)
+// The v1 code region holds 262,144 words. A v2 image fills up to the 12 MiB code region.
 MAX_CODE_BYTES :: 0x00100000
-MAX_IMAGE_BYTES :: len(HEADER) + MAX_CODE_BYTES
+MAX_CODE_BYTES_V2 :: 0x00C00000
+MAX_IMAGE_BYTES :: HEADER_BYTES + MAX_CODE_BYTES_V2
 DATA_BOTTOM :: 0x00300000
 DATA_TOP :: 0x003f0000
 
 Opcode :: enum u32 {
 	HALT, LIT, DUP, DROP, SWAP, ADD, SUB, AND, OR, XOR, EQ, ULT,
 	LOAD, STORE, JMP, JZ, CALL, RET, CONS, CAR, CDR, TAG, FIX, UNFIX,
+	// Native ISA v2, opcodes 18-3B.
+	LOADB, LOADBS, STOREB, LOADH, LOADHS, STOREH, SHL, SHR, SAR, MUL, DIV, MOD, DIVU, MODU,
+	NEG, NOT, LT, GT, LE, OVER, ROT, PICK, CALLI, JMPI, ENTER, LEAVE, LDL, STL, LEAL,
+	EI, DI, IRET, SETIVEC, RDCTX, WRCTX, SPILL,
 }
 
-Operand :: enum {None, Literal, Address}
+LAST_V1_OPCODE :: Opcode.UNFIX
+#assert(u32(Opcode.LOADB) == 0x18 && u32(Opcode.SPILL) == 0x3B)
+
+// Literal operands take any 32-bit word, Address operands a branch target and Context
+// operands a RDCTX or WRCTX register code 0-7.
+Operand :: enum {None, Literal, Address, Context}
 
 Instruction :: struct {
 	op:      Opcode,
@@ -25,10 +39,12 @@ Validation :: enum {Valid, Image_Size, Opcode, Missing_Operand, Branch_Target}
 
 operand_kind :: proc(op: Opcode) -> Operand {
 	#partial switch op {
-	case .LIT:
+	case .LIT, .PICK, .ENTER, .LDL, .STL, .LEAL:
 		return .Literal
 	case .JMP, .JZ, .CALL:
 		return .Address
+	case .RDCTX, .WRCTX:
+		return .Context
 	case:
 		return .None
 	}
@@ -39,12 +55,13 @@ word_at :: proc(code: []byte, offset: int) -> u32 {
 	return value
 }
 
-decode :: proc(code: []byte, offset: int) -> (Instruction, Validation) {
+// Decodes the instruction at offset. last is the highest opcode the image version allows.
+decode :: proc(code: []byte, offset: int, last := LAST_V1_OPCODE) -> (Instruction, Validation) {
 	if offset < 0 || offset > len(code) - 4 {
 		return {}, .Image_Size
 	}
 	word := word_at(code, offset)
-	if word > u32(Opcode.UNFIX) {
+	if word > u32(last) {
 		return {}, .Opcode
 	}
 	instruction := Instruction{op = Opcode(word), size = 4}
@@ -58,13 +75,30 @@ decode :: proc(code: []byte, offset: int) -> (Instruction, Validation) {
 	return instruction, .Valid
 }
 
-unpack :: proc(image: []byte) -> ([]byte, bool) {
-	if len(image) < len(HEADER) || string(image[:len(HEADER)]) != HEADER {
-		return nil, false
+// Returns the code after the header and the image version, 1 or 2, or version 0 when the
+// header is not a C32N header this package knows.
+unpack :: proc(image: []byte) -> (code: []byte, version: int) {
+	if len(image) < HEADER_BYTES {
+		return nil, 0
 	}
-	return image[len(HEADER):], true
+	switch string(image[:HEADER_BYTES]) {
+	case HEADER:
+		return image[HEADER_BYTES:], 1
+	case HEADER_V2:
+		return image[HEADER_BYTES:], 2
+	}
+	return nil, 0
 }
 
+// A v2 image mixes code and data, so only its size is checked (spec/isa/native-v2.md).
+validate_v2 :: proc(code: []byte) -> Validation {
+	if len(code) == 0 || len(code) > MAX_CODE_BYTES_V2 || len(code) % 4 != 0 {
+		return .Image_Size
+	}
+	return .Valid
+}
+
+// Checks a v1 image: encodings, extent and branch targets at instruction boundaries.
 validate :: proc(code: []byte) -> (int, Validation) {
 	if len(code) == 0 || len(code) > MAX_CODE_BYTES || len(code) % 4 != 0 {
 		return 0, .Image_Size

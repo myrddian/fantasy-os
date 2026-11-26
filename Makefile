@@ -21,7 +21,7 @@ C_HEADERS = $(wildcard hardware/include/*.h hardware/cpu/*.h hardware/devices/*.
 C_OBJECTS = $(patsubst hardware/%.c,build/%.o,$(C_SOURCES))
 MICROCODE_SOURCES = $(wildcard microcode/*.odin)
 NATIVE_SOURCES = $(wildcard native/*.odin)
-MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u \
+MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u build/native-stack-v2.c32u \
                   $(wildcard simulator/bindings/*.odin simulator/machine/*.odin)
 
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 desktop play-phase4 \
@@ -96,7 +96,11 @@ play-phase4: build/cons32-desktop build/display-demo.c32n
 
 NATIVE_MICROCODE_SOURCES = $(wildcard microcode/native/*.uasm)
 
+# Both native images assemble from the shared files in microcode/native, so each depends on all.
 build/native-stack.c32u: microcode/native/stack.uasm $(NATIVE_MICROCODE_SOURCES) build/cons32-microasm
+	build/cons32-microasm $< > $@.tmp && mv $@.tmp $@
+
+build/native-stack-v2.c32u: microcode/native/stack-v2.uasm $(NATIVE_MICROCODE_SOURCES) build/cons32-microasm
 	build/cons32-microasm $< > $@.tmp && mv $@.tmp $@
 
 build/pairs-demo.c32n: examples/pairs.s32 build/cons32-native

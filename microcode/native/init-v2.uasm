@@ -1,0 +1,29 @@
+; Reset initialization for the v2 memory layout (spec/isa/native-v2.md#memory-layout) and the
+; scratchpad conventions of native ISA v2. Reset has cleared every scratchpad, so the handler
+; address A13 starts at 0 (no handler).
+init:
+    NOT A0 ZERO -> M0                   ; M0 = all ones
+    DEPOSIT A0 M0 22 2 -> A7            ; A7 = 0x00C00000, pair heap start
+    PASS_L A7 ZERO -> A3                ; HP
+    DEPOSIT A0 M0 21 3 -> A9            ; A9 = 0x00E00000, pair heap end
+    PASS_L A9 ZERO -> M9
+    PASS_L A9 ZERO -> A14               ; DS_LIMIT and its copy
+    PASS_L A9 ZERO -> DS_LIMIT
+    DEPOSIT A0 M0 20 4 -> A15           ; A15 = 0x00F00000
+    PASS_L A15 ZERO -> DS_BASE          ; DS_BASE and its copy, the empty DSP
+    PASS_L A15 ZERO -> DSP
+    PASS_L A15 ZERO -> A16              ; RS_LIMIT and its copy
+    PASS_L A15 ZERO -> RS_LIMIT
+    DEPOSIT A0 ONE 24 1 -> A17          ; A17 = 0x01000000
+    PASS_L A17 ZERO -> RS_BASE          ; RS_BASE and its copy, the empty RSP and the initial FP
+    PASS_L A17 ZERO -> RSP
+    PASS_L A17 ZERO -> A12
+    PASS_M A0 FOUR -> A4
+    DEPOSIT A0 ONE 1 1 -> M2            ; M2 = 2
+    DEPOSIT A0 ONE 31 1 -> M10          ; M10 = 0x80000000, the sign bit
+    DEPOSIT A0 M0 3 2 -> M11            ; M11 = 24
+    DEPOSIT A0 ONE 4 1 -> M12           ; M12 = 16
+    DEPOSIT A0 ONE 3 1 -> M13           ; M13 = 8
+    EXTRACT A0 M0 0 5 -> M14            ; M14 = 31
+    EXTRACT A0 M0 0 2 -> M15            ; M15 = 3
+    PASS_L A0 ZERO -> NPC NATIVE

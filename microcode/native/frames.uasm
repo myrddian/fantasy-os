@@ -1,0 +1,86 @@
+; Native ISA v2 stack shuffles, indirect calls and frames: opcodes 2B-34
+; (spec/isa/native-v2.md#stack-shuffles and #calls-and-frames). FP is A12. The data-stack
+; depth is (DS_BASE - DSP) / 4 with DS_BASE copied in A15, and RS_LIMIT and RS_BASE are
+; copied in A16 and A17, since the hardware exposes none of them as an M source.
+
+op_over:
+    PASS_L NOS ZERO -> TOS PUSH NATIVE  ; vector 1 below two entries, then vector 2 when full
+
+; ROT a b c -> b c a checks the depth first, so a short stack keeps its entries.
+op_rot:
+    SUB A15 DSP -> A5
+    SHR A5 M2 -> A5                     ; depth
+    SUB A5 M15 FLAGS                    ; M15 = 3: C set when the depth is at least 3
+    PASS_L TOS ZERO -> M5 POP IF NC TRAP 1 ; M5 = c, leaving a b
+    PASS_L NOS ZERO -> M6               ; M6 = a
+    PASS_L TOS ZERO -> NOS              ; b b
+    PASS_M A0 M5 -> TOS                 ; b c
+    PASS_M A0 M6 -> TOS PUSH NATIVE     ; b c a
+
+; PICK n compares n with the depth before forming DSP + 4n, then loads that home. The load
+; writes back any on-chip entries at or below it first (stack coherence).
+op_pick:
+    PASS_M A0 NEXT_WORD -> A6           ; n
+    SUB A15 DSP -> A5
+    SHR A5 M2 -> M6                     ; depth
+    SUB A6 M6 FLAGS                     ; C set when n >= depth
+    SHL A6 M2 -> M5 IF C TRAP 1
+    PASS_M A0 DSP -> A5
+    ADD A5 M5 -> TOS PUSH LOAD NATIVE   ; a full stack enters vector 2 before the load
+
+; CALLI pushes NPC, the address after its opcode. Reading TOS first makes an empty data stack
+; enter vector 1 before a full return stack enters vector 4.
+op_calli:
+    PASS_M TOS NPC -> RPUSH
+    PASS_L TOS ZERO -> NPC POP NATIVE
+op_jmpi:
+    PASS_L TOS ZERO -> NPC POP NATIVE
+
+; ENTER n: m = n rounded up to a multiple of 4 (n + 3 carrying out means n > FFFFFFFC). The
+; frame needs RSP - RS_LIMIT >= 4 + m, tested in two steps so nothing wraps. Every check
+; precedes the first change.
+op_enter:
+    PASS_M A0 NEXT_WORD -> A5
+    ADD A5 M15 -> A5 FLAGS              ; n + 3, C on carry
+    DEPOSIT A5 ZERO 0 2 -> M5 IF C TRAP 4 ; M5 = m
+    SUB A16 RSP -> M6
+    SUB A0 M6 -> A6                     ; RSP - RS_LIMIT
+    SUB A6 FOUR -> A6 FLAGS
+    SUB A6 M5 FLAGS IF NC TRAP 4
+    IF NC TRAP 4
+    PASS_L A12 ZERO -> RPUSH            ; save FP
+    PASS_M A0 RSP -> A12                ; FP = RSP after the push
+    SUB A12 M5 -> RSP NATIVE
+
+; LEAVE requires FP < RS_BASE, then loads the saved FP from FP. A misaligned FP faults on that
+; load, before RSP or FP change. RSP = FP + 4 is RSP = FP followed by the pop.
+op_leave:
+    PASS_L A12 ZERO -> M5
+    SUB A17 M5 FLAGS                    ; RS_BASE - FP: C clear when FP > RS_BASE, Z when equal
+    IF NC TRAP 3
+    IF Z TRAP 3
+    PASS_L A12 ZERO -> M5 LOAD
+    ADD A12 FOUR -> RSP
+    PASS_M A0 M5 -> A12 NATIVE
+
+op_ldl:
+    PASS_M A0 NEXT_WORD -> M5
+    ADD A12 M5 -> TOS PUSH LOAD NATIVE
+op_stl:
+    PASS_M A0 NEXT_WORD -> M5
+    ADD A12 M5 -> A6
+    PASS_L A6 TOS POP STORE NATIVE      ; address A6, data TOS
+op_leal:
+    PASS_M A0 NEXT_WORD -> M5
+    ADD A12 M5 -> TOS PUSH NATIVE
+
+.dispatch 0x2b op_over
+.dispatch 0x2c op_rot
+.dispatch 0x2d op_pick
+.dispatch 0x2e op_calli
+.dispatch 0x2f op_jmpi
+.dispatch 0x30 op_enter
+.dispatch 0x31 op_leave
+.dispatch 0x32 op_ldl
+.dispatch 0x33 op_stl
+.dispatch 0x34 op_leal

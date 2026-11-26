@@ -1,7 +1,6 @@
 package native_tool
 
 import "core:encoding/endian"
-import "core:fmt"
 import "core:reflect"
 import "core:strings"
 import "cons32:native"
@@ -11,150 +10,131 @@ Diagnostic :: struct {
 	message: string,
 }
 
-Target :: struct {
+// An operand word filled in once every label is known. kind .None marks a .word directive.
+Fixup :: struct {
 	text:   string,
+	kind:   native.Operand,
 	offset: int,
 	line:   int,
 }
 
+Source :: struct {
+	version: int,
+	labels:  map[string]int,
+	fixups:  [dynamic]Fixup,
+	code:    []byte,
+	size:    int,
+}
+
+// Assembles native source into output and returns the image size. Without `.version 2` the
+// image is C32N v1 and is validated as before. With it, the image is v2: the v2 opcodes and
+// `.word` become available and only labels are checked (spec/isa/native-v2.md#native-image).
 assemble :: proc(source: string, output: []byte) -> (int, Diagnostic) {
 	context.allocator = context.temp_allocator
-	labels := make(map[string]int)
-	targets := make([dynamic]Target)
-	line, size := 0, 0
+	state := Source {
+		version = 1,
+		labels  = make(map[string]int),
+		fixups  = make([dynamic]Fixup),
+		code    = output[native.HEADER_BYTES:],
+	}
+	line := 0
 	remaining := strings.trim_prefix(source, "\uFEFF")
-	copy(output, string(native.HEADER))
-	code := output[len(native.HEADER):]
 	for raw_line in strings.split_iterator(&remaining, "\n") {
 		line += 1
-		text := raw_line
-		if comment := strings.index_byte(text, ';'); comment >= 0 {
-			text = text[:comment]
+		if message := assemble_line(&state, raw_line, line); message != "" {
+			return 0, {line, message}
 		}
-		text = strings.trim_space(text)
-		if colon := strings.index_byte(text, ':'); colon >= 0 {
-			label := text[:colon]
-			if !valid_label(label) {
-				return 0, {line, "Invalid label"}
-			}
-			if _, exists := labels[label]; exists {
-				return 0, {line, "Duplicate label"}
-			}
-			labels[label] = size
-			text = text[colon + 1:]
-		}
-
-		name, has_name := strings.fields_iterator(&text)
-		if !has_name {
-			continue
-		}
-		op, recognized := reflect.enum_from_name(native.Opcode, name)
-		if !recognized {
-			return 0, {line, "Unknown native instruction"}
-		}
-		kind := native.operand_kind(op)
-		operand, has_operand := strings.fields_iterator(&text)
-		if _, unexpected := strings.fields_iterator(&text); unexpected ||
-		   (has_operand != (kind != .None)) {
-			return 0, {line, "Incorrect number of operands"}
-		}
-
-		instruction_size := 8 if has_operand else 4
-		if size + instruction_size > len(code) {
-			return 0, {line, "Native code exceeds 1 MiB"}
-		}
-		endian.put_u32(code[size:size + 4], .Little, u32(op))
-		switch kind {
-		case .Literal:
-			value, valid := parse_word(operand, allow_negative = true)
-			if !valid {
-				return 0, {line, "Invalid 32-bit literal"}
-			}
-			endian.put_u32(code[size + 4:size + 8], .Little, value)
-		case .Address:
-			append(&targets, Target{operand, size + 4, line})
-		case .None:
-		}
-		size += instruction_size
 	}
-
-	if size == 0 {
+	if state.size == 0 {
 		return 0, {1, "Expected at least one native instruction"}
 	}
-	for target in targets {
-		address: u32
-		if label, found := labels[target.text]; found {
-			address = u32(label)
-		} else {
-			value, valid := parse_word(target.text)
-			if !valid {
-				return 0, {target.line, "Invalid address or undefined label"}
-			}
-			address = value
-		}
-		endian.put_u32(code[target.offset:target.offset + 4], .Little, address)
+	if diagnostic := resolve(&state); diagnostic.message != "" {
+		return 0, diagnostic
 	}
-	offset, error := native.validate(code[:size])
-	if error != .Valid {
-		for target in targets {
-			if target.offset == offset + 4 {
-				return 0, {target.line, "Branch target must point to an opcode in this image"}
-			}
-		}
-		return 0, {1, fmt.tprintf("Invalid native code at byte %08X", offset)}
+	copy(output, native.HEADER_V2 if state.version == 2 else native.HEADER)
+	if state.version == 2 {
+		return native.HEADER_BYTES + state.size, {}
 	}
-	return len(native.HEADER) + size, {}
+	return native.HEADER_BYTES + state.size, validate_v1(&state)
 }
 
-valid_label :: proc(label: string) -> bool {
-	if len(label) == 0 {
-		return false
+assemble_line :: proc(state: ^Source, raw_line: string, line: int) -> string {
+	text := raw_line
+	if comment := strings.index_byte(text, ';'); comment >= 0 {
+		text = text[:comment]
 	}
-	for c, index in label {
-		if !(c == '_' || ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') ||
-		     (index > 0 && '0' <= c && c <= '9')) {
-			return false
+	text = strings.trim_space(text)
+	if colon := strings.index_byte(text, ':'); colon >= 0 {
+		label := text[:colon]
+		if !valid_label(label) {
+			return "Invalid label"
 		}
-	}
-	return true
-}
-
-parse_word :: proc(token: string, allow_negative := false) -> (u32, bool) {
-	negative := strings.has_prefix(token, "-")
-	if negative && !allow_negative {
-		return 0, false
-	}
-	digits := token[1:] if negative else token
-	radix: u64 = 10
-	if strings.has_prefix(digits, "0x") || strings.has_prefix(digits, "0X") {
-		radix = 16
-		digits = digits[2:]
-	}
-	if digits == "" {
-		return 0, false
+		if _, exists := state.labels[label]; exists {
+			return "Duplicate label"
+		}
+		state.labels[label] = state.size
+		text = text[colon + 1:]
 	}
 
-	limit: u64 = 0x80000000 if negative else 0xffffffff
-	value: u64
-	for c in digits {
-		digit: u64
-		switch {
-		case '0' <= c && c <= '9':
-			digit = u64(c - '0')
-		case 'a' <= c && c <= 'f':
-			digit = u64(c - 'a') + 10
-		case 'A' <= c && c <= 'F':
-			digit = u64(c - 'A') + 10
-		case:
-			return 0, false
-		}
-		value = value * radix + digit
-		if digit >= radix || value > limit {
-			return 0, false
-		}
+	name, has_name := strings.fields_iterator(&text)
+	if !has_name {
+		return ""
 	}
-	if negative {
-		return u32((u64(1) << 32) - value), true
+	operand, has_operand := strings.fields_iterator(&text)
+	if _, unexpected := strings.fields_iterator(&text); unexpected {
+		return "Incorrect number of operands"
 	}
-	return u32(value), true
+	switch name {
+	case ".version":
+		return directive_version(state, operand, has_operand)
+	case ".word":
+		if state.version != 2 || !has_operand {
+			return ".word requires .version 2 and one value"
+		}
+		return emit(state, 0, false, {operand, .None, 0, line})
+	}
+	op, recognized := reflect.enum_from_name(native.Opcode, name)
+	if !recognized {
+		return "Unknown native instruction"
+	}
+	if op > native.LAST_V1_OPCODE && state.version != 2 {
+		return "Instruction requires .version 2"
+	}
+	kind := native.operand_kind(op)
+	if has_operand != (kind != .None) {
+		return "Incorrect number of operands"
+	}
+	return emit(state, u32(op), true, {operand, kind, 0, line})
 }
+
+directive_version :: proc(state: ^Source, operand: string, has_operand: bool) -> string {
+	if !has_operand || (operand != "1" && operand != "2") {
+		return "Expected .version 1 or .version 2"
+	}
+	if state.size != 0 || len(state.labels) != 0 {
+		return ".version must precede the first instruction"
+	}
+	state.version = 2 if operand == "2" else 1
+	return ""
+}
+
+// Appends an opcode word (when has_opcode) and, for an operand or .word, a word to resolve.
+emit :: proc(state: ^Source, opcode: u32, has_opcode: bool, fixup: Fixup) -> string {
+	limit := native.MAX_CODE_BYTES_V2 if state.version == 2 else native.MAX_CODE_BYTES
+	words := int(has_opcode) + int(fixup.kind != .None || !has_opcode)
+	if state.size + 4 * words > limit {
+		return "Native code exceeds 12 MiB" if state.version == 2 else "Native code exceeds 1 MiB"
+	}
+	if has_opcode {
+		endian.put_u32(state.code[state.size:state.size + 4], .Little, opcode)
+		state.size += 4
+	}
+	if fixup.kind != .None || !has_opcode {
+		entry := fixup
+		entry.offset = state.size
+		append(&state.fixups, entry)
+		state.size += 4
+	}
+	return ""
+}
+

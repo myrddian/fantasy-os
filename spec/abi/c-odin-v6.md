@@ -36,7 +36,7 @@ Native programs need two microcode images built from shared sources, selected by
 | v1 layout | C32N version 1 | The [v1 memory layout](../isa/native-v1.md#calling-convention) |
 | v2 layout | C32N version 2 | The [v2 memory layout](../isa/native-v2.md#memory-layout) |
 
-Both images contain every native handler. The v1 loader accepts only opcodes 00–17 in a version 1 image (see [native ISA v2](../isa/native-v2.md#native-image)). The host writes no scratchpad to choose a layout.
+The v1-layout image is the v1 native microprogram unchanged: it dispatches only opcodes 00–17 and takes no interrupts, so v1 programs, their timing and their snapshots behave as before. The v2-layout image adds the v2 handlers and vector 6. The v1 loader accepts only opcodes 00–17 in a version 1 image (see [native ISA v2](../isa/native-v2.md#native-image)). The host writes no scratchpad to choose a layout.
 
 ## Snapshot block
 

@@ -93,6 +93,45 @@ PROGRAM
 result=$("$monitor" --native "$scratch/nested.c32n")
 printf '%s\n' "$result" | grep -E '^PC=.* SP=003EFFFC RP=00400000 HP=00100000 TOS=0000002A$' >/dev/null
 
+# A C32N v2 program: data words, a function pointer, a frame and a signed divide.
+cat > "$scratch/v2.s32" <<'PROGRAM'
+.version 2
+    LIT data
+    LOAD
+    LIT 3
+    LIT double
+    CALLI
+    ADD
+    LIT 7
+    LIT -2
+    DIV
+    ADD
+    HALT
+double:
+    ENTER 4
+    STL -4
+    LDL -4
+    LIT 1
+    SHL
+    LEAVE
+    RET
+data:
+    .word 42
+PROGRAM
+"$tool" asm "$scratch/v2.s32" > "$scratch/v2.c32n"
+printf 'C32N\002\000\000\000' > "$scratch/v2-header"
+head -c 8 "$scratch/v2.c32n" | cmp - "$scratch/v2-header"
+"$tool" disasm "$scratch/v2.c32n" > "$scratch/v2-reassembled.s32"
+head -n 1 "$scratch/v2-reassembled.s32" | grep -Fx '.version 2' >/dev/null
+grep -Fx 'ENTER 0x00000004 ; 00000040' "$scratch/v2-reassembled.s32" >/dev/null
+"$tool" asm "$scratch/v2-reassembled.s32" > "$scratch/v2-roundtrip.c32n"
+cmp "$scratch/v2.c32n" "$scratch/v2-roundtrip.c32n"
+result=$("$monitor" --native "$scratch/v2.c32n")
+printf '%s\n' "$result" | grep -E '^PC=.* SP=00EFFFFC RP=01000000 HP=00C00000 TOS=0000002D$' >/dev/null
+printf '.version 2\nRDCTX 7\nWRCTX 0x7\nHALT\n' > "$scratch/ctx.s32"
+"$tool" asm "$scratch/ctx.s32" > "$scratch/ctx.c32n"
+"$tool" disasm "$scratch/ctx.c32n" | grep -Fx 'WRCTX 7 ; 00000008' >/dev/null
+
 reject_source() {
     printf '%s\n' "$1" > "$scratch/rejected.s32"
     if "$tool" asm "$scratch/rejected.s32" > "$scratch/rejected.c32n" 2> "$scratch/error"; then
@@ -108,6 +147,15 @@ reject_source 'JMP 4
 HALT' 'Branch target must point to an opcode'
 reject_source 'CALL missing' 'Invalid address or undefined label'
 reject_source 'HALT 1' 'Incorrect number of operands'
+reject_source 'LOADB' 'Instruction requires .version 2'
+reject_source 'start: LIT start' 'Invalid 32-bit literal'
+reject_source '.word 1' '.word requires .version 2'
+reject_source 'HALT
+.version 2' '.version must precede'
+reject_source '.version 2
+RDCTX 8' 'Context register code must be 0 to 7'
+reject_source '.version 2
+LIT missing' 'undefined label'
 
 printf 'C32N\001\000\000\000\001\000\000\000' > "$scratch/truncated.c32n"
 if "$monitor" --native "$scratch/truncated.c32n" > "$scratch/output" 2> "$scratch/error"; then
@@ -136,6 +184,22 @@ LIT 28
 STORE
 JMP written
 written: HALT' 8
+trap_reason '.version 2
+LIT 5
+LIT 0
+DIV' 9
+trap_reason '.version 2
+LIT 1
+LIT 0xF0052000
+STORE
+LIT 1
+LIT 0xF005A004
+STORE
+EI
+HALT' 10
+trap_reason '.version 2
+.word 0x3A
+.word 9' 11
 
 # Performance bounds. Each program is assembled and run on the monitor, and its clock count is
 # parsed from the summary line.
@@ -173,6 +237,19 @@ echo "native performance: base=$base alu=$alu lit=$lit band=$band"
 test "$((alu - base))" -le 410
 test "$((lit - base))" -le 610
 test "$((band - base))" -le "$((64 * 36 + 40))"
+
+# The v2 image runs the same v1 handlers, so the same programs as C32N v2 meet the same bounds.
+for name in base alu-perf lit-perf band; do
+    { echo '.version 2'; cat "$scratch/$name.s32"; } > "$scratch/$name-v2.s32"
+done
+base2=$(clocks_of "$scratch/base-v2.s32")
+alu2=$(clocks_of "$scratch/alu-perf-v2.s32")
+lit2=$(clocks_of "$scratch/lit-perf-v2.s32")
+band2=$(clocks_of "$scratch/band-v2.s32")
+echo "native v2 performance: base=$base2 alu=$alu2 lit=$lit2 band=$band2"
+test "$((alu2 - base2))" -eq "$((alu - base))"
+test "$((lit2 - base2))" -eq "$((lit - base))"
+test "$((band2 - base2))" -eq "$((band - base))"
 
 # The data stack overflow trap (reason 2) needs about 2.6 million clocks, far beyond the monitor's
 # 4096-clock budget, so it runs through 800 MCP run_clocks calls of 4096 clocks in one session.

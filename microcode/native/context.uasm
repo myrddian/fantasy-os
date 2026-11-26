@@ -1,0 +1,104 @@
+; Native ISA v2 interrupts, context registers and SPILL: opcodes 35-3B and vector 6
+; (spec/isa/native-v2.md#interrupts and #context-registers). The handler address is A13.
+
+; Vector 6 has set Z from A13. Hardware has cleared IE, and NPC addresses the interrupted
+; opcode, which is pushed as the return address.
+interrupt:
+    IF Z TRAP 10                        ; no handler set
+    PASS_M A0 NPC -> RPUSH              ; a full return stack enters vector 4
+    PASS_L A13 ZERO -> NPC NATIVE
+
+op_ei:
+    PASS_M A0 ONE -> IE NATIVE
+op_di:
+    PASS_M A0 ZERO -> IE NATIVE
+; IE is set by the NATIVE word, before its boundary check, so a pending source interrupts again.
+op_iret:
+    PASS_M A0 RPOP -> NPC               ; an empty return stack enters vector 3
+    PASS_M A0 ONE -> IE NATIVE
+op_setivec:
+    PASS_L TOS ZERO -> A13 POP NATIVE
+
+; RDCTX and WRCTX check the code before touching the stack, then dispatch on it through
+; entries 0x100-0x107 and 0x108-0x10F.
+op_rdctx:
+    PASS_M A0 NEXT_WORD -> M5
+    EXTRACT A0 M5 3 29 FLAGS            ; nonzero above 7
+    IF NZ TRAP 11
+    DISPATCH M5 0 3 0x100
+op_wrctx:
+    PASS_M A0 NEXT_WORD -> M5
+    EXTRACT A0 M5 3 29 FLAGS
+    IF NZ TRAP 11
+    DISPATCH M5 0 3 0x108
+
+rd_dsp:
+    PASS_M A0 DSP -> TOS PUSH NATIVE    ; DSP before the push
+rd_rsp:
+    PASS_M A0 RSP -> TOS PUSH NATIVE
+rd_ds_limit:
+    PASS_L A14 ZERO -> TOS PUSH NATIVE
+rd_ds_base:
+    PASS_L A15 ZERO -> TOS PUSH NATIVE
+rd_rs_limit:
+    PASS_L A16 ZERO -> TOS PUSH NATIVE
+rd_rs_base:
+    PASS_L A17 ZERO -> TOS PUSH NATIVE
+rd_fp:
+    PASS_L A12 ZERO -> TOS PUSH NATIVE
+rd_ie:
+    PASS_M A0 IE -> TOS PUSH NATIVE
+
+; Writing DSP or DS_BASE discards the on-chip entries. WRCTX 0 makes the value the final DSP,
+; so it does not pop. WRCTX 3 pops its operand first, then writes DS_BASE.
+wr_dsp:
+    PASS_L TOS ZERO -> DSP NATIVE
+wr_rsp:
+    PASS_L TOS ZERO -> RSP POP NATIVE
+wr_ds_limit:
+    PASS_L TOS ZERO -> A14
+    PASS_L A14 ZERO -> DS_LIMIT POP NATIVE
+wr_ds_base:
+    PASS_L TOS ZERO -> A15 POP
+    PASS_L A15 ZERO -> DS_BASE NATIVE
+wr_rs_limit:
+    PASS_L TOS ZERO -> A16
+    PASS_L A16 ZERO -> RS_LIMIT POP NATIVE
+wr_rs_base:
+    PASS_L TOS ZERO -> A17
+    PASS_L A17 ZERO -> RS_BASE POP NATIVE
+wr_fp:
+    PASS_L TOS ZERO -> A12 POP NATIVE
+wr_ie:
+    PASS_L TOS ZERO -> IE POP NATIVE
+
+; SPILL loads the home of TOS, which writes back every on-chip entry (stack coherence). An
+; empty stack makes no access.
+op_spill:
+    SUB A15 DSP FLAGS
+    IF Z NATIVE
+    PASS_M A0 DSP LOAD NATIVE
+
+.dispatch 0x35 op_ei
+.dispatch 0x36 op_di
+.dispatch 0x37 op_iret
+.dispatch 0x38 op_setivec
+.dispatch 0x39 op_rdctx
+.dispatch 0x3a op_wrctx
+.dispatch 0x3b op_spill
+.dispatch 0x100 rd_dsp
+.dispatch 0x101 rd_rsp
+.dispatch 0x102 rd_ds_limit
+.dispatch 0x103 rd_ds_base
+.dispatch 0x104 rd_rs_limit
+.dispatch 0x105 rd_rs_base
+.dispatch 0x106 rd_fp
+.dispatch 0x107 rd_ie
+.dispatch 0x108 wr_dsp
+.dispatch 0x109 wr_rsp
+.dispatch 0x10a wr_ds_limit
+.dispatch 0x10b wr_ds_base
+.dispatch 0x10c wr_rs_limit
+.dispatch 0x10d wr_rs_base
+.dispatch 0x10e wr_fp
+.dispatch 0x10f wr_ie

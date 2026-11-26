@@ -149,12 +149,12 @@ native_pairs :: proc(t: ^testing.T) {
 	testing.expect(t, has_tos && tos == 0x2A)
 }
 
-// A microprogram sets IE from ONE (M-space destination 26, which the Odin microcode package does
-// not name yet), then spins. Timer 0 reloads at 3, so with the device tick after the CPU on each
-// edge its expiry is set on edge 3: remaining 3 -> 2 on edge 1, 2 -> 1 on edge 2, expiry on edge 3.
-// PENDING is therefore set after edge 3, and the level computed after that tick reaches the CPU
-// before edge 4 (spec/devices/mmio-v2.md, the CPU line). The IRQ sample reads the level the
-// last edge ran with, so it is still 0 after edge 3 and 1 after edge 4.
+// A microprogram sets IE from ONE (M-space destination 26), then spins. Timer 0 reloads at 3,
+// so with the device tick after the CPU on each edge its expiry is set on edge 3: remaining
+// 3 -> 2 on edge 1, 2 -> 1 on edge 2, expiry on edge 3. PENDING is therefore set after edge 3,
+// and the level computed after that tick reaches the CPU before edge 4 (spec/devices/mmio-v2.md,
+// the CPU line). The IRQ sample reads the level the last edge ran with, so it is still 0 after
+// edge 3 and 1 after edge 4.
 @(test)
 irq_reaches_cpu :: proc(t: ^testing.T) {
 	system: Machine
@@ -164,7 +164,8 @@ irq_reaches_cpu :: proc(t: ^testing.T) {
 	defer destroy(&system)
 
 	program := microcode.empty_program()
-	program.control[0] = microcode.encode({alu = .PASS_M, a = 0, m = .ONE, dest_kind = .M_SPACE}) | 26 << 16
+	set_ie := microcode.Micro{alu = .PASS_M, m = .ONE, dest_kind = .M_SPACE, dest = u8(microcode.Dest_M.IE)}
+	program.control[0] = microcode.encode(set_ie)
 	program.control[1] = microcode.encode({seq = .JMP, target = 1})
 	if !testing.expect(t, load_program(&system, &program)) {
 		return

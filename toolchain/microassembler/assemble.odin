@@ -3,51 +3,75 @@ package microassembler
 import "core:strings"
 import "cons32:microcode"
 
+// A diagnostic names the source file (the path given to assemble, or "" for anonymous source)
+// and the line within that file.
 Diagnostic :: struct {
+	file:    string,
 	line:    int,
 	message: string,
 }
 
 Source_Instruction :: struct {
 	tokens: []string,
+	file:   string,
 	line:   int,
 }
 
 Source_Target :: struct {
 	text: string,
+	file: string,
 	line: int,
 }
 
-// Assembler state shared by the line and directive handlers.
+// Assembler state shared by the line and directive handlers. files holds the chain of files
+// being read, outermost first, for .include cycle detection.
 Assembly :: struct {
 	labels:       map[string]int,
 	instructions: []Source_Instruction,
 	dispatch:     []Source_Target,
 	address:      int,
+	files:        [dynamic]string,
 }
 
-// Assembles format-v1 source. Allocations use the temporary allocator.
-assemble :: proc(source: string) -> (microcode.Program, Diagnostic) {
+// Assembles format-v1 source. path names the source for diagnostics and is the base for
+// relative .include paths. Allocations use the temporary allocator.
+assemble :: proc(source: string, path := "") -> (microcode.Program, Diagnostic) {
 	context.allocator = context.temp_allocator
 	program := microcode.empty_program()
 	state := Assembly {
 		labels       = make(map[string]int),
 		instructions = make([]Source_Instruction, microcode.WORD_COUNT),
 		dispatch     = make([]Source_Target, microcode.DISPATCH_COUNT),
+		files        = make([dynamic]string),
 	}
-	line := 0
-	remaining := strings.trim_prefix(source, "\xEF\xBB\xBF")
-
-	for raw_line in strings.split_iterator(&remaining, "\n") {
-		line += 1
-		if message := assemble_line(&state, raw_line, line); message != "" {
-			return {}, {line, message}
-		}
+	if diagnostic := assemble_source(&state, source, path); diagnostic.message != "" {
+		return {}, diagnostic
 	}
 	if state.address == 0 {
-		return {}, {1, "Expected at least one microinstruction"}
+		return {}, {path, 1, "Expected at least one microinstruction"}
 	}
 	return finish(&state, &program)
+}
+
+// Assembles one file's text, line by line, descending into .include directives.
+assemble_source :: proc(state: ^Assembly, source: string, file: string) -> Diagnostic {
+	append(&state.files, file)
+	defer pop(&state.files)
+	line := 0
+	remaining := strings.trim_prefix(source, "\xEF\xBB\xBF")
+	for raw_line in strings.split_iterator(&remaining, "\n") {
+		line += 1
+		if name, is_include := include_name(raw_line); is_include {
+			if diagnostic := include_file(state, name, file, line); diagnostic.message != "" {
+				return diagnostic
+			}
+			continue
+		}
+		if message := assemble_line(state, raw_line, file, line); message != "" {
+			return {file, line, message}
+		}
+	}
+	return {}
 }
 
 // Encodes the collected instructions and dispatch entries. Gaps left by .org stay HALT.
@@ -58,7 +82,7 @@ finish :: proc(state: ^Assembly, program: ^microcode.Program) -> (microcode.Prog
 		}
 		micro, message := parse_microword(instruction.tokens, state.labels, state.address)
 		if message != "" {
-			return {}, {instruction.line, message}
+			return {}, {instruction.file, instruction.line, message}
 		}
 		program.control[pc] = microcode.encode(micro)
 	}
@@ -68,14 +92,14 @@ finish :: proc(state: ^Assembly, program: ^microcode.Program) -> (microcode.Prog
 		}
 		target, ok := resolve_target(entry.text, state.labels, state.address)
 		if !ok {
-			return {}, {entry.line, "Invalid dispatch target or undefined label"}
+			return {}, {entry.file, entry.line, "Invalid dispatch target or undefined label"}
 		}
 		program.dispatch[index] = u16(target)
 	}
 	return program^, {}
 }
 
-assemble_line :: proc(state: ^Assembly, raw_line: string, line: int) -> string {
+assemble_line :: proc(state: ^Assembly, raw_line: string, file: string, line: int) -> string {
 	text := raw_line
 	if comment := strings.index_byte(text, ';'); comment >= 0 {
 		text = text[:comment]
@@ -101,19 +125,19 @@ assemble_line :: proc(state: ^Assembly, raw_line: string, line: int) -> string {
 	}
 	switch tokens[0] {
 	case ".dispatch":
-		return directive_dispatch(state, tokens, line)
+		return directive_dispatch(state, tokens, file, line)
 	case ".org":
 		return directive_org(state, tokens)
 	}
 	if state.address == microcode.WORD_COUNT {
 		return "Control store exceeds 4096 microwords"
 	}
-	state.instructions[state.address] = {tokens, line}
+	state.instructions[state.address] = {tokens, file, line}
 	state.address += 1
 	return ""
 }
 
-directive_dispatch :: proc(state: ^Assembly, tokens: []string, line: int) -> string {
+directive_dispatch :: proc(state: ^Assembly, tokens: []string, file: string, line: int) -> string {
 	if len(tokens) != 3 {
 		return "Expected .dispatch INDEX TARGET"
 	}
@@ -124,7 +148,7 @@ directive_dispatch :: proc(state: ^Assembly, tokens: []string, line: int) -> str
 	if state.dispatch[index].line != 0 {
 		return "Duplicate dispatch table entry"
 	}
-	state.dispatch[index] = {tokens[2], line}
+	state.dispatch[index] = {tokens[2], file, line}
 	return ""
 }
 

@@ -94,7 +94,9 @@ demo-phase4: build/cons32-monitor build/devices-demo.c32n
 play-phase4: build/cons32-desktop build/display-demo.c32n
 	build/cons32-desktop build/display-demo.c32n
 
-build/native-stack.c32u: microcode/native/stack.uasm build/cons32-microasm
+NATIVE_MICROCODE_SOURCES = $(wildcard microcode/native/*.uasm)
+
+build/native-stack.c32u: microcode/native/stack.uasm $(NATIVE_MICROCODE_SOURCES) build/cons32-microasm
 	build/cons32-microasm $< > $@.tmp && mv $@.tmp $@
 
 build/pairs-demo.c32n: examples/pairs.s32 build/cons32-native

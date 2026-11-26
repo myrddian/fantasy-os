@@ -151,7 +151,7 @@ The backdrop, scene palette entry BACKDROP, lies behind everything. One valid im
 | --- | --- |
 | SUBMIT accepted on edge e | The scene renders from the device state as it was before edge e: all earlier writes, and nothing written later. It goes into the back buffer, STATUS becomes busy, and the counters and RENDER_EDGES are updated. The model renders atomically inside this access; the hardware renders progressively. The results agree because tile and map RAM refuse writes while busy and the other inputs are latched at submit |
 | Busy countdown | The tick of edge e counts as the first of D edges, as the disk counts its command edge. In the tick of edge e + D − 1, STATUS becomes ready |
-| VB tick | (1) Copy the latched registers and the working scene palette to the display copies. (2) If ready, swap the front and back buffers, increment PUBLISHED and return to idle. (3) Increment FRAME. (4) Raise IRQ source 6 |
+| VB tick | (1) Copy the latched registers and the working scene palette to the display copies. (2) If ready, swap the front and back buffers, set the front size to the scene size recorded at submit, increment PUBLISHED and return to idle. (3) Increment FRAME. (4) Raise IRQ source 6 |
 | Ready on a VB edge | The busy countdown runs before VB in the same tick, so a render that becomes ready on a VB edge publishes on that edge |
 | Late render | A render still busy at a VB publishes at the next VB. The previous scene stays visible, and the guest sees FRAME advance without PUBLISHED |
 

@@ -3,6 +3,11 @@
 
 #include "internal.h"
 
+#define VIDEO_CLOCK_HZ UINT32_C(16000000)
+#define VIDEO_PALETTE_BYTES UINT32_C(1024)
+
+enum video_render_state { VIDEO_IDLE, VIDEO_BUSY, VIDEO_READY };
+
 enum video_word {
     VIDEO_RASTER = 0,
     VIDEO_SCENE_SIZE,
@@ -52,6 +57,8 @@ static inline void video_write(uint8_t *state, enum video_word word, uint32_t va
 }
 
 void video_reset(uint8_t *state);
+void video_tick(uint8_t *state);
+uint32_t video_render_edges(uint32_t background_samples, uint32_t sprite_samples);
 bool video_word_valid(enum video_word word, uint32_t value);
 uint64_t video_register_access(uint8_t *state, uint32_t offset, bool write, uint32_t data);
 uint64_t video_submit(uint8_t *state);

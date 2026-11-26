@@ -148,5 +148,6 @@ void cons32_devices_tick(uint8_t *state)
     tick_timers(state);
     tick_disk(state);
     sound_tick(state);
+    video_tick(state);
     irq_tick_levels(state);
 }

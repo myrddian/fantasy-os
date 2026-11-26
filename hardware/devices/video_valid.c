@@ -1,6 +1,5 @@
 #include "video_internal.h"
 
-#define VIDEO_CLOCK_HZ UINT32_C(16000000)
 #define VIDEO_MAX_RENDER_EDGES UINT32_C(175616)
 
 static bool scene_size_valid(uint32_t value)
@@ -52,7 +51,7 @@ bool video_word_valid(enum video_word word, uint32_t value)
     case VIDEO_DISPLAY_CONTROL:
         return value <= 3;
     case VIDEO_STATE:
-        return value <= 2;
+        return value <= VIDEO_READY;
     case VIDEO_ACCUMULATOR:
         return value < VIDEO_CLOCK_HZ;
     case VIDEO_REMAINING:

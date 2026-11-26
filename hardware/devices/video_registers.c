@@ -55,19 +55,6 @@ uint32_t cons32_video_peek(const uint8_t *state, uint32_t offset, uint32_t *valu
     return 1;
 }
 
-uint64_t video_submit(uint8_t *state)
-{
-    if (video_read(state, VIDEO_STATE) != 0) {
-        return BUS_FAILURE;
-    }
-
-    /* Provisional duration until the scene scheduler and renderer are connected. */
-    video_write(state, VIDEO_STATE, 1);
-    video_write(state, VIDEO_REMAINING, 512);
-    video_write(state, VIDEO_RENDER_EDGES, 512);
-    return CONS32_BUS_READY;
-}
-
 uint64_t video_register_access(uint8_t *state, uint32_t offset, bool write, uint32_t data)
 {
     if (!write) {

@@ -24,7 +24,7 @@ Hover_Kind :: enum {
 // only for the item under ui.mu's mouse position.
 Hover :: struct {
 	kind:    Hover_Kind,
-	address: u32, // the line's address, or the word's address (a stack word's is its slot's address)
+	address: u32, // the line's address, or the address a memory or stack word holds, which M opens
 }
 
 // Panes MUST call set_hover every frame in which they draw a hoverable item under the pointer: the

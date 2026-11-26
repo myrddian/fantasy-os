@@ -43,8 +43,9 @@ Input :: struct {
 	keys:             bit_set[Key],
 }
 
-// Draws one pane's content into body, through the microui context. A nil entry leaves the body empty.
-Pane_Proc :: proc(ctx: ^mu.Context, view: ^debugview.Debug_View, body: mu.Rect)
+// Draws one pane's content into body, through ui.mu, inside the pane's microui window. The Ui carries
+// the panes' own state (Code_Pane, Memory_Pane) and set_hover. A nil entry leaves the body empty.
+Pane_Proc :: proc(ui: ^Ui, view: ^debugview.Debug_View, body: Rect)
 
 Pane_Procs :: struct {
 	view: ^debugview.Debug_View, // handed to every procedure. It may be nil, for tests of the frame.
@@ -70,6 +71,8 @@ Ui :: struct {
 	// The mem and dis commands. A pane that shows the address clears pending (Task 5).
 	show_memory:  Show_Request,
 	show_code:    Show_Request,
+	code:         Code_Pane, // the Disassembly pane's position and menu (pane_code.odin)
+	memory:       Memory_Pane, // the Memory pane's position and edit (pane_memory.odin)
 }
 
 DEFAULT_DOC_LINE :: "Mouse: L select   M run to here   R menu"
@@ -98,6 +101,7 @@ ui_init :: proc(ui: ^Ui) {
 	ui.cmd_line, ui.doc_line, ui.who_line = DEFAULT_CMD_LINE, DEFAULT_DOC_LINE, DEFAULT_WHO_LINE
 	ui.cmd = {active = true}
 	ui.hover, ui.show_memory, ui.show_code = {}, {}, {}
+	ui.code, ui.memory = {}, {}
 }
 
 @(private = "file")
@@ -219,7 +223,7 @@ run_panes :: proc(ui: ^Ui, panes: Pane_Procs) {
 		opts := mu.Options{.NO_FRAME, .NO_TITLE, .NO_RESIZE, .NO_CLOSE}
 		if mu.begin_window(&ui.mu, name, rect, opts) {
 			if panes.body[p] != nil {
-				panes.body[p](&ui.mu, panes.view, rect)
+				panes.body[p](ui, panes.view, body)
 			}
 			mu.end_window(&ui.mu)
 		}

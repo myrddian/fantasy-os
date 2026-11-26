@@ -80,19 +80,19 @@ style_colours_are_black_or_white :: proc(t: ^testing.T) {
 // Tests run on parallel threads, so each test that reads a pane's state has its own pane procedure
 // and its own global. demo_pane keeps no state and is shared freely.
 @(private = "file")
-demo_pane :: proc(ctx: ^mu.Context, view: ^debugview.Debug_View, body: mu.Rect) {
-	mu.layout_row(ctx, {-1}, 0)
-	mu.label(ctx, "hello")
-	mu.button(ctx, "press")
+demo_pane :: proc(ui: ^Ui, view: ^debugview.Debug_View, body: Rect) {
+	mu.layout_row(&ui.mu, {-1}, 0)
+	mu.label(&ui.mu, "hello")
+	mu.button(&ui.mu, "press")
 }
 
 @(private = "file")
 button_rect: mu.Rect // written only by hover_pane, read only by the hover test
 
 @(private = "file")
-hover_pane :: proc(ctx: ^mu.Context, view: ^debugview.Debug_View, body: mu.Rect) {
-	demo_pane(ctx, view, body)
-	button_rect = ctx.last_rect
+hover_pane :: proc(ui: ^Ui, view: ^debugview.Debug_View, body: Rect) {
+	demo_pane(ui, view, body)
+	button_rect = ui.mu.last_rect
 }
 
 @(private = "file")
@@ -177,10 +177,10 @@ text_buffer: [32]u8
 text_length: int
 
 @(private = "file")
-textbox_pane :: proc(ctx: ^mu.Context, view: ^debugview.Debug_View, body: mu.Rect) {
-	mu.layout_row(ctx, {-1}, 0)
-	mu.textbox(ctx, text_buffer[:], &text_length)
-	textbox_rect = ctx.last_rect
+textbox_pane :: proc(ui: ^Ui, view: ^debugview.Debug_View, body: Rect) {
+	mu.layout_row(&ui.mu, {-1}, 0)
+	mu.textbox(&ui.mu, text_buffer[:], &text_length)
+	textbox_rect = ui.mu.last_rect
 }
 
 @(test)
@@ -287,14 +287,14 @@ tiny_windows_do_not_crash :: proc(t: ^testing.T) {
 }
 
 @(private = "file")
-overflow_pane :: proc(ctx: ^mu.Context, view: ^debugview.Debug_View, body: mu.Rect) {
+overflow_pane :: proc(ui: ^Ui, view: ^debugview.Debug_View, body: Rect) {
 	black := mu.Color{0, 0, 0, 255}
 	white := mu.Color{255, 255, 255, 255}
-	mu.draw_rect(ctx, {body.x, body.y, 80, 16}, black)
+	mu.draw_rect(&ui.mu, {i32(body.x), i32(body.y), 80, 16}, black)
 	for i in 0 ..< 300 { // far more fills than the history holds
-		mu.draw_rect(ctx, {body.x + 100 + i32(i % 100) * 2, body.y + 32 + i32(i / 100) * 2, 1, 1}, white)
+		mu.draw_rect(&ui.mu, {i32(body.x + 100 + i % 100 * 2), i32(body.y + 32 + i / 100 * 2), 1, 1}, white)
 	}
-	mu.draw_text(ctx, nil, "abc", {body.x, body.y}, black)
+	mu.draw_text(&ui.mu, nil, "abc", {i32(body.x), i32(body.y)}, black)
 }
 
 @(test)

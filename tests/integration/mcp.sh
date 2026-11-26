@@ -51,7 +51,7 @@ printf '%s\n' "$responses" | jq -e -s '
     ($r["4"].result.tools | map(.name) ==
         ["machine_reset", "cpu_inspect", "run_clocks", "step_microinstruction",
          "input_push", "mailbox_send", "mailbox_receive", "scratch_read",
-         "console_type", "console_read"]) and
+         "console_type", "console_read", "sound_inspect", "sound_measure"]) and
     ($r["4"].result.tools[8].inputSchema ==
         {type: "object", required: ["text"], additionalProperties: false,
          properties: {text: {type: "string"}}}) and
@@ -101,4 +101,34 @@ printf '%s\n' "$responses" | jq -e -s '
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_clocks","arguments":{"clocks":16}}}
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"step_microinstruction"}}
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"run_clocks","arguments":{"clocks":100}}}
+REQUESTS
+
+# The display demo gates its 330 Hz voice when it consumes the queued key press.
+# An earlier run queues 11 frames. The measure call must exclude them. The frame clock
+# gives floor((4096 + 441000) * 44100 / 16000000) - 11 = 1215 new frames.
+"$1" "$3" <<'REQUESTS' | jq -e -s '
+    length == 8 and
+    .[1].result.structuredContent.accepted and
+    .[2].result.structuredContent.clocks == 4096 and
+    .[3].result.isError and
+    (.[4].result.structuredContent |
+        .frames == 1215 and .nonsilent_frames > 0 and .nonsilent_frames < .frames and
+        .peak_left > 0 and .peak_right > 0 and
+        .rms_left > 0 and .rms_left <= .peak_left and .rms_right > 0 and .rms_right <= .peak_right) and
+    (.[5].result.structuredContent |
+        .globals.master_volume == 65535 and (.globals | has("sram_data") | not) and
+        (.channels | length) == 8 and (.voices | length) == 8 and
+        .voices[0].freq == 125544 and .voices[0].control == 65) and
+    .[6].result.structuredContent.clocks == 445096 and
+    .[7].result.structuredContent.frames == 0
+' >/dev/null
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"sound-test","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"input_push","arguments":{"word":16842756}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"run_clocks","arguments":{"clocks":4096}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"sound_measure","arguments":{"clocks":100000001}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"sound_measure","arguments":{"clocks":441000}}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"sound_inspect"}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"cpu_inspect"}}
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"sound_measure","arguments":{"clocks":1}}}
 REQUESTS

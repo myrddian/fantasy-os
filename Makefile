@@ -27,7 +27,8 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
                   $(wildcard simulator/bindings/*.odin simulator/machine/*.odin)
 
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
-        check test test-core test-microcode test-memory test-native test-mcp test-devices test-console test-compiler compiler-selfcheck test-desktop clean
+        check test test-core test-microcode test-memory test-native test-mcp test-devices \
+        test-console test-compiler test-sound compiler-selfcheck test-desktop clean
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32cc
 
@@ -77,6 +78,11 @@ build/component-tests: $(CPU_TEST_SOURCES) $(wildcard tests/components/*.h) buil
 
 build/device-tests: tests/components/test_devices.c build/libcons32.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) $< build/libcons32.a -o $@
+
+SOUND_TEST_SOURCES = $(wildcard tests/components/sound_*.c)
+
+build/sound-tests: $(SOUND_TEST_SOURCES) tests/components/sound_test.h build/libcons32.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) $(SOUND_TEST_SOURCES) build/libcons32.a -o $@
 
 desktop: build/cons32-desktop
 
@@ -145,8 +151,8 @@ test-core: build/component-tests build/cons32-monitor build/cons32-native build/
 	$(ODIN) test simulator/machine $(ODIN_FLAGS) $(ODIN_STYLE) -out:build/machine-test
 	sh tests/integration/monitor.sh build/cons32-monitor build/cons32-native
 
-test-mcp: build/cons32-mcp build/memory-demo.c32u
-	sh tests/integration/mcp.sh build/cons32-mcp build/memory-demo.c32u
+test-mcp: build/cons32-mcp build/memory-demo.c32u build/display-demo.c32n
+	sh tests/integration/mcp.sh build/cons32-mcp build/memory-demo.c32u build/display-demo.c32n
 
 test-microcode: build/cons32-monitor build/cons32-microasm build/dispatch-demo.c32u
 	$(ODIN) test toolchain/microassembler $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/microassembler-test
@@ -158,8 +164,9 @@ test-memory: build/cons32-monitor build/memory-demo.c32u
 test-native: build/cons32-monitor build/pairs-demo.c32n build/cons32-mcp
 	sh tests/integration/native.sh build/cons32-native build/cons32-monitor build/pairs-demo.c32n build/cons32-mcp
 
-test-devices: build/device-tests build/cons32-monitor build/cons32-mcp build/devices-demo.c32n
+test-devices: build/device-tests build/sound-tests build/cons32-monitor build/cons32-mcp build/devices-demo.c32n
 	build/device-tests
+	build/sound-tests
 	sh tests/integration/devices.sh build/cons32-monitor build/cons32-mcp build/devices-demo.c32n
 
 test-console: build/cons32-monitor build/cons32-mcp $(CONSOLE_PROGRAMS)
@@ -170,6 +177,12 @@ test-compiler: build/cons32cc build/cons32-monitor build/cons32-native
 
 # The compiler compiles itself in C mode. The image must load, start and reach its first host request.
 COMPILER_RUNTIME = $(wildcard compiler/runtime/*.c compiler/runtime/include/*.h)
+
+build/sound-channel.c32n: tests/compiler/programs/sound_channel.c build/cons32cc $(COMPILER_RUNTIME)
+	build/cons32cc $< -o $@
+
+test-sound: build/cons32-monitor build/sound-channel.c32n build/display-demo.c32n
+	sh tests/integration/sound.sh build/cons32-monitor build/sound-channel.c32n build/display-demo.c32n
 
 build/cons32cc-self.c32n: build/cons32cc $(COMPILER_SELF_SOURCES) $(COMPILER_HEADERS) $(COMPILER_RUNTIME)
 	build/cons32cc -std=c -I compiler/runtime/include $(COMPILER_SELF_SOURCES) -o $@
@@ -183,7 +196,8 @@ test-desktop: build/cons32-desktop build/devices-demo.c32n
 check:
 	sh scripts/check-structure.sh
 
-test: check test-core test-mcp test-microcode test-memory test-native test-devices test-console test-compiler compiler-selfcheck
+test: check test-core test-mcp test-microcode test-memory test-native test-devices test-console \
+      test-compiler test-sound compiler-selfcheck
 
 clean:
 	rm -rf build

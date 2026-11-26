@@ -53,7 +53,7 @@ list_tools :: proc(id: json.Value) -> bool {
 		required = {"text"},
 	}
 	text.properties["text"] = {type = "string"}
-	tools := [10]Tool{
+	tools := [?]Tool{
 		{"machine_reset", "Restore the boot microprogram and reset the CPU and volatile devices.", empty},
 		{"cpu_inspect", "Read CPU state, flags, 16 words of each scratchpad and native stack state.", empty},
 		{"run_clocks", "Run up to the requested number of clock edges, stopping at halt or fault.", clocks},
@@ -64,8 +64,10 @@ list_tools :: proc(id: json.Value) -> bool {
 		{"scratch_read", "Read 1 to 64 words of scratchpad A (256 words) or M (16 words).", scratch},
 		{"console_type", "Queue text as Unicode character events. It fails if the input FIFO lacks room.", text},
 		{"console_read", "Read the 80x30 text screen as 30 UTF-8 lines, trailing blanks trimmed, and the cursor.", empty},
+		{"sound_inspect", "Inspect sound registers without advancing clocks or reading sample RAM data.", empty},
+		{"sound_measure", "Run up to the requested clocks and measure the stereo frames produced.", sound_measure_schema()},
 	}
-	return reply(id, struct { tools: [10]Tool }{tools})
+	return reply(id, struct { tools: []Tool }{tools[:]})
 }
 
 call_tool :: proc(server: ^Server, id: json.Value, params: json.Object) -> bool {
@@ -96,6 +98,10 @@ call_tool :: proc(server: ^Server, id: json.Value, params: json.Object) -> bool 
 		return scratch_read(system, id, arguments)
 	case "console_type":
 		return console_type(system, id, arguments)
+	case "sound_inspect":
+		return sound_inspect(system, id, arguments)
+	case "sound_measure":
+		return sound_measure(system, id, arguments)
 	case "input_push", "mailbox_send":
 		word, valid := unsigned_argument(arguments["word"], 0, 0xffffffff)
 		if len(arguments) != 1 || !valid {

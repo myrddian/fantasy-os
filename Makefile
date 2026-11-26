@@ -30,7 +30,8 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
 
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
-        test-console test-compiler test-sound test-graphics compiler-selfcheck test-desktop bench-video clean
+        test-console test-compiler test-sound test-graphics compiler-selfcheck test-desktop bench-video clean \
+        demo-graphics export-graphics
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc
 
@@ -216,8 +217,23 @@ test-sound: build/cons32-monitor build/sound-channel.c32n build/display-demo.c32
 build/graphics-fixture.c32n: tests/integration/graphics/fixture.c build/cons32cc $(COMPILER_RUNTIME)
 	build/cons32cc $< -o $@
 
-test-graphics: build/cons32-monitor build/graphics-fixture.c32n
-	sh tests/integration/graphics.sh build/cons32-monitor build/graphics-fixture.c32n
+GRAPHICS_DEMO_SOURCES = $(wildcard examples/graphics/*.c)
+GRAPHICS_VBLANKS = 180
+
+build/graphics-demo.c32n: $(GRAPHICS_DEMO_SOURCES) examples/graphics/demo.h build/cons32cc $(COMPILER_RUNTIME)
+	build/cons32cc $(GRAPHICS_DEMO_SOURCES) -o $@
+
+demo-graphics: build/cons32-desktop build/graphics-demo.c32n
+	build/cons32-desktop build/graphics-demo.c32n
+
+export-graphics: build/graphics-export.ppm
+
+build/graphics-export.ppm: build/cons32-monitor build/graphics-demo.c32n Makefile
+	build/cons32-monitor --native build/graphics-demo.c32n --vblanks $(GRAPHICS_VBLANKS) --frame $@
+
+test-graphics: build/cons32-monitor build/graphics-fixture.c32n build/graphics-demo.c32n build/cons32-videobench
+	sh tests/integration/graphics.sh build/cons32-monitor build/graphics-fixture.c32n \
+	    build/graphics-demo.c32n $(GRAPHICS_VBLANKS) build/cons32-videobench
 
 build/cons32cc-self.c32n: build/cons32cc $(COMPILER_SELF_SOURCES) $(COMPILER_HEADERS) $(COMPILER_RUNTIME)
 	build/cons32cc -std=c -I compiler/runtime/include $(COMPILER_SELF_SOURCES) -o $@
@@ -225,8 +241,11 @@ build/cons32cc-self.c32n: build/cons32cc $(COMPILER_SELF_SOURCES) $(COMPILER_HEA
 compiler-selfcheck: build/cons32cc-self.c32n build/cons32-monitor
 	sh tests/compiler/selfcheck.sh build/cons32cc-self.c32n build/cons32-monitor
 
-test-desktop: build/cons32-desktop build/devices-demo.c32n
+test-desktop: build/cons32-desktop build/devices-demo.c32n build/graphics-export.ppm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once build/devices-demo.c32n
+	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once \
+	    --vblanks $(GRAPHICS_VBLANKS) --frame build/desktop-graphics.ppm build/graphics-demo.c32n
+	cmp build/desktop-graphics.ppm build/graphics-export.ppm
 
 check:
 	sh scripts/check-structure.sh

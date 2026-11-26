@@ -29,7 +29,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
 
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
-        test-console test-compiler test-sound compiler-selfcheck test-desktop clean
+        test-console test-compiler test-sound test-graphics compiler-selfcheck test-desktop clean
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc
 
@@ -206,6 +206,12 @@ build/sound-channel.c32n: tests/compiler/programs/sound_channel.c build/cons32cc
 test-sound: build/cons32-monitor build/sound-channel.c32n build/display-demo.c32n
 	sh tests/integration/sound.sh build/cons32-monitor build/sound-channel.c32n build/display-demo.c32n
 
+build/graphics-fixture.c32n: tests/integration/graphics/fixture.c build/cons32cc $(COMPILER_RUNTIME)
+	build/cons32cc $< -o $@
+
+test-graphics: build/cons32-monitor build/graphics-fixture.c32n
+	sh tests/integration/graphics.sh build/cons32-monitor build/graphics-fixture.c32n
+
 build/cons32cc-self.c32n: build/cons32cc $(COMPILER_SELF_SOURCES) $(COMPILER_HEADERS) $(COMPILER_RUNTIME)
 	build/cons32cc -std=c -I compiler/runtime/include $(COMPILER_SELF_SOURCES) -o $@
 
@@ -219,7 +225,7 @@ check:
 	sh scripts/check-structure.sh
 
 test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
-      test-compiler test-sound compiler-selfcheck
+      test-compiler test-sound test-graphics compiler-selfcheck
 
 clean:
 	rm -rf build

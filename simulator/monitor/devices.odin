@@ -48,8 +48,9 @@ export_devices :: proc(system: ^machine.Machine, options: Options, audio: []byte
 }
 
 export_frame :: proc(system: ^machine.Machine, path: string) -> bool {
-	header := fmt.tprintf("P6\n%d %d\n255\n", machine.SCREEN_WIDTH, machine.SCREEN_HEIGHT)
-	data, err := make([]byte, len(header) + machine.RGB_BYTES)
+	width, height := machine.frame_size(system)
+	header := fmt.tprintf("P6\n%d %d\n255\n", width, height)
+	data, err := make([]byte, len(header) + 3 * width * height)
 	if err != nil {
 		fmt.eprintln("Could not allocate a frame export buffer")
 		return false

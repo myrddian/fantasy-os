@@ -60,6 +60,9 @@ uint64_t cons32_video_bus(uint8_t *state, uint32_t command, uint32_t address, ui
                           uint32_t lanes, uint32_t waited);
 /* Reads a video register without modifying state. Returns 0 for an unreadable offset. */
 uint32_t cons32_video_peek(const uint8_t *state, uint32_t offset, uint32_t *value);
+/* Writes row-major RGB and dimensions. On insufficient capacity, writes nothing. */
+uint32_t cons32_video_compose(const uint8_t *state, uint8_t *rgb, uint32_t capacity,
+                              uint32_t *width, uint32_t *height);
 uint32_t cons32_input_push(uint8_t *state, uint32_t event);
 uint32_t cons32_mail_send(uint8_t *state, uint32_t word);
 uint32_t cons32_mail_receive(uint8_t *state, uint32_t *word);

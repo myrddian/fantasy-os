@@ -56,6 +56,14 @@ static inline void video_write(uint8_t *state, enum video_word word, uint32_t va
     le_write(state + CONS32_VIDEO_OFFSET + 4 * word, value);
 }
 
+static inline void video_store_rgb(uint8_t *rgb, const uint8_t *entry)
+{
+    rgb[0] = entry[2];
+    rgb[1] = entry[1];
+    rgb[2] = entry[0];
+}
+
+void video_draw_text(const uint8_t *state, uint8_t *rgb, bool opaque);
 void video_reset(uint8_t *state);
 void video_tick(uint8_t *state);
 uint32_t video_render_edges(uint32_t background_samples, uint32_t sprite_samples);

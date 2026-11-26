@@ -3,9 +3,6 @@ package machine
 import "core:mem"
 import cpu "cons32:simulator/bindings"
 
-SCREEN_WIDTH :: cpu.SCREEN_WIDTH
-SCREEN_HEIGHT :: cpu.SCREEN_HEIGHT
-RGB_BYTES :: 3 * SCREEN_WIDTH * SCREEN_HEIGHT
 DISK_BYTES :: cpu.DISK_BYTES
 SAMPLE_RATE :: cpu.SAMPLE_RATE
 SAMPLE_CAPACITY :: cpu.SAMPLE_CAPACITY
@@ -37,33 +34,6 @@ read_audio :: proc(machine: ^Machine, frames: []i16) -> int {
 sound_peek :: proc(machine: ^Machine, offset: u32) -> (value: u32, ok: bool) {
 	ok = cpu.cons32_sound_peek(&machine.devices[0], offset, &value) != 0
 	return
-}
-
-// Composes the presentation frame by MODE: the framebuffer, the text plane, or both.
-frame_rgb :: proc(machine: ^Machine, pixels: []byte) -> bool {
-	if len(pixels) != RGB_BYTES {
-		return false
-	}
-	mode := read_register(machine, MODE_INDEX)
-	if mode != 1 {
-		draw_framebuffer(machine, pixels)
-	}
-	if mode == 1 || mode == 2 {
-		draw_text(machine, pixels, mode == 1)
-	}
-	return true
-}
-
-draw_framebuffer :: proc(machine: ^Machine, pixels: []byte) {
-	frame := machine.devices[:cpu.FRAME_BYTES]
-	palette := machine.devices[cpu.PALETTE_OFFSET:][:1024]
-	for index, offset in frame {
-		color := int(index) * 4
-		base := offset * 3
-		pixels[base] = palette[color + 2]
-		pixels[base + 1] = palette[color + 1]
-		pixels[base + 2] = palette[color]
-	}
 }
 
 load_disk :: proc(machine: ^Machine, image: []byte) -> bool {

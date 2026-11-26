@@ -1,1 +1,2 @@
 const char * s = "L\"x\" L'a'" ;
+const char * t = "L\"x\" L'a'" ;

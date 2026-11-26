@@ -41,6 +41,7 @@ Token *macro_stringize(Pp *pp, const Token *at, const Token *arg)
     }
     buf_putc(&text, '"');
     t->kind = TK_STRING;
+    t->flags &= ~TF_WIDE; /* the spelling of a wide literal stringizes to a narrow string */
     t->text = arena_text(pp, &text);
     t->len = (int)text.len;
     t->hide = NULL;
@@ -62,7 +63,7 @@ Token *macro_paste(Pp *pp, Token *left, const Token *right)
         unsigned flags = left->flags;
 
         *left = *right;
-        left->flags = flags;
+        left->flags = (flags & ~TF_WIDE) | (right->flags & TF_WIDE);
         left->next = next;
         return left;
     }

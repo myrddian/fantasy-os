@@ -2,12 +2,14 @@ package desktop
 
 import "cons32:simulator/machine"
 
-USAGE :: "Usage: cons32-desktop [--once] [--vblanks N] [--frame FILE] [--disk FILE [--disk-out FILE]] PROGRAM.c32n"
+USAGE :: "Usage: cons32-desktop [--once] [--vblanks N] [--frame FILE] [--debug] " +
+	"[--disk FILE [--disk-out FILE]] PROGRAM.c32n"
 
 Options :: struct {
 	program, frame, disk, disk_out: string,
 	vblanks:                        u32,
 	once:                           bool,
+	debug:                          bool, // open the debugger at start, paused before the first instruction
 }
 
 parse_options :: proc(args: []string) -> (Options, bool) {
@@ -22,6 +24,11 @@ parse_options :: proc(args: []string) -> (Options, bool) {
 				return {}, false
 			}
 			options.once = true
+		case "--debug":
+			if options.debug {
+				return {}, false
+			}
+			options.debug = true
 		case "--vblanks":
 			if options.vblanks != 0 || index == len(args) {
 				return {}, false
@@ -44,8 +51,9 @@ parse_options :: proc(args: []string) -> (Options, bool) {
 			options.program = arg
 		}
 	}
+	// --once with --debug would wait at the first instruction for a person who is not there.
 	return options, options.program != "" && (options.once || options.vblanks == 0) &&
-	                (options.disk_out == "" || options.disk != "")
+	                (options.disk_out == "" || options.disk != "") && !(options.once && options.debug)
 }
 
 parse_vblanks :: proc(arg: string) -> (u32, bool) {

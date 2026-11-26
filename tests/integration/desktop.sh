@@ -1,5 +1,9 @@
 #!/bin/sh
-# Checks the desktop's --disk and --disk-out options with a dummy display.
+# Checks the desktop's --disk, --disk-out and --debug options with a dummy display.
+#
+# Test hook: with CONS32_DEBUG_SMOKE set to a non-empty value, the desktop opens the debug window
+# before its first frame, renders one debug frame, closes the window and reports it on standard
+# error. It has no other effect; the run's output and frame must equal a run without it.
 # Usage: sh tests/integration/desktop.sh build/cons32-desktop build/cons32-disk build/disk-read.c32n \
 #            build/devices-demo.c32n
 set -eu
@@ -43,6 +47,20 @@ cmp "$scratch/source.img" "$scratch/out.img" || fail "exported medium differs"
 [ "$(od -An -tx1 -j 1024 -N 4 "$scratch/written.img" | tr -d ' \n')" = 44332211 ] || fail "sector 2 not exported"
 cmp "$scratch/source.img" "$scratch/written.img" > /dev/null && fail "the write left no trace"
 
+# Opening, drawing and closing the debug window leaves the run unchanged (Review Focus 1), both when
+# the desktop runs whole frames of clocks and when it counts vblanks.
+for mode in "" "--vblanks 3"; do
+    # shellcheck disable=SC2086
+    "$desktop" --once $mode --frame "$scratch/plain.ppm" "$writer" > "$scratch/plain.out"
+    # shellcheck disable=SC2086
+    CONS32_DEBUG_SMOKE=1 "$desktop" --once $mode --frame "$scratch/debug.ppm" "$writer" \
+        > "$scratch/debug.out" 2> "$scratch/debug.err"
+    grep -F "debug window: rendered 1600 x 1000" "$scratch/debug.err" > /dev/null ||
+        fail "the hook drew no debug frame: $(cat "$scratch/debug.err")"
+    cmp "$scratch/plain.out" "$scratch/debug.out" || fail "the debug window changed the run ($mode)"
+    cmp "$scratch/plain.ppm" "$scratch/debug.ppm" || fail "the debug window changed the frame ($mode)"
+done
+
 head -c 100 /dev/zero > "$scratch/unaligned.img"
 expect_exit 1 "absent.img" --once --disk "$scratch/absent.img" "$program"
 expect_exit 1 "sector-aligned" --once --disk "$scratch/unaligned.img" "$program"
@@ -50,6 +68,10 @@ expect_exit 2 "Usage" --once --disk-out "$scratch/out.img" "$program"
 expect_exit 2 "Usage" --once --disk "$scratch/source.img"
 expect_exit 2 "Usage" --once --disk "$scratch/source.img" --disk "$scratch/source.img" "$program"
 expect_exit 2 "Usage" --once "$program" "$program"
+# --once with --debug would wait forever at the first instruction.
+expect_exit 2 "Usage" --debug --once "$program"
+expect_exit 2 "Usage" --once --debug "$program"
+expect_exit 2 "Usage" --debug --debug "$program"
 expect_exit 2 "Usage"
 
 echo "desktop: ok"

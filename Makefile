@@ -98,10 +98,14 @@ build/video-tests: $(VIDEO_TEST_SOURCES) tests/components/video_test.h build/lib
 
 desktop: build/cons32-desktop
 
-build/cons32-desktop: $(MACHINE_SOURCES) $(wildcard simulator/desktop/*.odin) build/libcons32.a
+DESKTOP_SOURCES = $(filter-out %_test.odin,$(wildcard simulator/desktop/*.odin simulator/debugview/*.odin \
+                  simulator/debugui/*.odin))
+SDL2_LINK = -extra-linker-flags:"-L$$($(SDL2_CONFIG) --prefix)/lib"
+
+# The debug window #loads the font, so the desktop is rebuilt when the font changes.
+build/cons32-desktop: $(MACHINE_SOURCES) $(DESKTOP_SOURCES) build/libcons32.a build/font8x16.bin
 	command -v $(SDL2_CONFIG) >/dev/null
-	$(ODIN) build simulator/desktop $(ODIN_FLAGS) $(ODIN_STYLE) -vet \
-		-extra-linker-flags:"-L$$($(SDL2_CONFIG) --prefix)/lib" -out:$@
+	$(ODIN) build simulator/desktop $(ODIN_FLAGS) $(ODIN_STYLE) -vet $(SDL2_LINK) -out:$@
 
 build/cons32-videobench: $(MACHINE_SOURCES) tools/videobench/main.odin build/libcons32.a
 	$(ODIN) build tools/videobench $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@
@@ -354,6 +358,8 @@ test-debugui: $(MACHINE_SOURCES) build/libcons32.a $(DEBUGVIEW_FIXTURES) build/k
 
 test-desktop: build/cons32-desktop build/cons32-disk build/devices-demo.c32n build/disk-read.c32n \
               build/graphics-export.ppm build/kernel-sound-desktop.c32n build/system.img
+	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+	    $(ODIN) test simulator/desktop $(ODIN_FLAGS) $(ODIN_STYLE) -vet $(SDL2_LINK) -out:build/desktop-test
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once build/devices-demo.c32n
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy sh tests/integration/desktop.sh \
 		build/cons32-desktop build/cons32-disk build/disk-read.c32n build/devices-demo.c32n

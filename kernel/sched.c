@@ -1,7 +1,7 @@
 #include "kernel.h"
 
-/* The scheduler (spec/abi/kernel-v1.md#scheduling): one FIFO ready queue per priority, a sleep
- * list sorted by wake tick, the timer 0 handler, yield and sleep.
+/* The scheduler (spec/abi/kernel-v1.md#scheduling): the lock, the running task, task switches,
+ * the timer 0 handler, yield and sleep. The ready queues and the sleep list are in queue.c.
  *
  * Every scheduler operation runs with interrupts off. kernel_lock and kernel_unlock nest, and the
  * depth belongs to the running task: a switch saves it in the old task's control block and loads
@@ -12,9 +12,6 @@
 
 #define IRQ_TIMER_0 1u
 
-static Task *ready_head[TASK_PRIORITIES];
-static Task *ready_tail[TASK_PRIORITIES];
-static Task *sleepers;
 static Task *idle_task;
 static Task *current;
 static uint32_t depth;
@@ -75,75 +72,12 @@ static bool outranks(const Task *a, const Task *b)
     return a != idle_task && (b == idle_task || a->entry->priority < b->entry->priority);
 }
 
-void sched_ready(Task *task)
-{
-    uint32_t level = task->entry->priority;
-
-    task->entry->state = TASK_READY;
-    task->next = NULL;
-    if (ready_tail[level] == NULL) {
-        ready_head[level] = task;
-    } else {
-        ready_tail[level]->next = task;
-    }
-    ready_tail[level] = task;
-}
-
-/* Unlinks task from list, and returns the task before it, or NULL when it was first or absent. */
-static Task *unlink(Task **list, Task *task)
-{
-    Task *before = NULL;
-    Task *at = *list;
-
-    while (at != NULL && at != task) {
-        before = at;
-        at = at->next;
-    }
-    if (at == NULL) {
-        return NULL;
-    }
-    if (before == NULL) {
-        *list = task->next;
-    } else {
-        before->next = task->next;
-    }
-    task->next = NULL;
-    return before;
-}
-
-/* Takes task off its ready queue or the sleep list, whichever holds it. */
-void sched_remove(Task *task)
-{
-    uint32_t level = task->entry->priority;
-
-    if (task->entry->state == TASK_READY) {
-        Task *before = unlink(&ready_head[level], task);
-
-        if (ready_tail[level] == task) {
-            ready_tail[level] = before;
-        }
-    } else if (task->entry->state == TASK_SLEEPING) {
-        unlink(&sleepers, task);
-    }
-}
-
+/* The next task to run: the first of the highest ready queue, or the idle task. */
 static Task *take_highest(void)
 {
-    uint32_t level;
+    Task *task = queue_take();
 
-    for (level = 0; level < TASK_PRIORITIES; level++) {
-        Task *task = ready_head[level];
-
-        if (task != NULL) {
-            ready_head[level] = task->next;
-            if (ready_head[level] == NULL) {
-                ready_tail[level] = NULL;
-            }
-            task->next = NULL;
-            return task;
-        }
-    }
-    return idle_task;
+    return task != NULL ? task : idle_task;
 }
 
 /* Makes next the running task. The caller switches to its context. */
@@ -200,30 +134,10 @@ void sched_leave(void)
 /* Schedules when a ready task outranks the running one, as after a wake or a spawn. */
 void sched_preempt(void)
 {
-    uint32_t level;
+    Task *first = queue_first();
 
-    for (level = 0; level < TASK_PRIORITIES; level++) {
-        if (ready_head[level] != NULL) {
-            if (outranks(ready_head[level], current)) {
-                Schedule();
-            }
-            return;
-        }
-    }
-}
-
-static bool due(const Task *task)
-{
-    return (int32_t)(ticks - task->wake_tick) >= 0;
-}
-
-static void wake_sleepers(void)
-{
-    while (sleepers != NULL && due(sleepers)) {
-        Task *task = sleepers;
-
-        sleepers = task->next;
-        sched_ready(task);
+    if (first != NULL && outranks(first, current)) {
+        Schedule();
     }
 }
 
@@ -236,7 +150,7 @@ __interrupt void sched_tick(void)
     *CONS32_IRQ_ACK = IRQ_TIMER_0;
     ticks++;
     info_set(INFO_TICKS, ticks);
-    wake_sleepers();
+    queue_wake(ticks);
     slice_left--;
     if (slice_left == 0) {
         Schedule();
@@ -253,19 +167,6 @@ void TaskYield(void)
     kernel_unlock();
 }
 
-static void sleep_until(uint32_t wake_tick)
-{
-    Task **link = &sleepers;
-
-    current->wake_tick = wake_tick;
-    current->entry->state = TASK_SLEEPING;
-    while (*link != NULL && (int32_t)((*link)->wake_tick - wake_tick) <= 0) {
-        link = &(*link)->next;
-    }
-    current->next = *link;
-    *link = current;
-}
-
 /* Sleeps until TimeMs has advanced by at least ms. TaskSleep(0) yields. */
 void TaskSleep(uint32_t ms)
 {
@@ -273,7 +174,7 @@ void TaskSleep(uint32_t ms)
 
     kernel_lock();
     if (wait != 0 && current != idle_task) {
-        sleep_until(ticks + wait);
+        queue_sleep(current, ticks + wait);
     }
     Schedule();
     kernel_unlock();

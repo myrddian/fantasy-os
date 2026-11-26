@@ -153,18 +153,24 @@ void task_release(Task *task, int32_t code);
 void task_end(Task *task, int32_t code);
 void task_abort(void);
 
-/* sched.c: ready queues, the timer, yield and sleep. */
+/* sched.c: the lock, task switches, the timer, yield and sleep. */
 void kernel_lock(void);
 void kernel_unlock(void);
 void sched_init(Task *idle);
 void sched_start(void);
 void sched_set_period(uint32_t edges);
 Task *sched_current(void);
-void sched_ready(Task *task);
-void sched_remove(Task *task);
 void sched_preempt(void);
 void Schedule(void);
 void sched_leave(void);
+
+/* queue.c: the ready queues and the sleep list. */
+void sched_ready(Task *task);
+void sched_remove(Task *task);
+Task *queue_first(void);
+Task *queue_take(void);
+void queue_sleep(Task *task, uint32_t wake_tick);
+void queue_wake(uint32_t ticks);
 
 /* fs.c: the file system lock. An ending task gives it up, and a kill of its owner waits. */
 void fs_task_end(Task *task);

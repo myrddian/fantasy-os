@@ -28,44 +28,106 @@ Symbol_Place :: struct {
 //   or below it. The image is taken to end at the lowest of the three kernel records, which lie
 //   in its BSS, since the info block does not give __bss_start.
 // - An address in the code area belongs to the highest of these at or below it: an exported
-//   function there, the entry address of a live task, and that of the crash record's task, whose
-//   entry stays in the table after it ends. A tie goes to them in that order. The entry of a
-//   program's task is its __cc_entry, which starts its block.
+//   function there, the entry address of a live task, and that of the crashed program
+//   (crashed_program). A tie goes to them in that order, since a live program shows what the
+//   block holds now. The entry of a program's task is its __cc_entry, which starts its block.
 //
 // Anything else belongs to nothing. The name is the view's own storage.
 resolve_address :: proc(view: Kernel_View, address: u32) -> (place: Symbol_Place, found: bool) {
-	used_end := SHIM_BLOCK + 8 * u32(len(view.symbols))
-	if address >= SHIM_BLOCK && address < used_end {
-		symbol := view.symbols[(address - SHIM_BLOCK) / 8]
-		return {symbol.name, address - symbol.shim, .Shim, symbol.shim, symbol.target, 0}, true
+	in_code: bool
+	place, found, in_code = resolve_fixed(view, address)
+	if !in_code {
+		return place, found
 	}
+	place, found = live_code(view, address)
+	if crashed, ok := crashed_program(view); ok {
+		closer(&place, &found, address, crashed)
+	}
+	return place, found
+}
 
-	low, high := u32(0), kernel_image_end(view.info)
-	if address >= used_end && address < CODE_AREA_END {
-		low, high = used_end, CODE_AREA_END
-	} else if address >= high {
+// Resolves an address of the crash record, its PC or a return address, as it was when the task
+// crashed. Shims and the kernel image do not change, so they resolve as resolve_address does. In
+// the code area only the crashed program is named, and only when no other place lies between its
+// entry and the address. A live program that starts at the crashed program's entry was loaded
+// into the freed block afterwards, so the crashed program wins that tie. Anything else may have
+// been loaded since the crash, so it resolves to nothing rather than to a guess.
+resolve_crash_address :: proc(view: Kernel_View, address: u32) -> (Symbol_Place, bool) {
+	place, found, in_code := resolve_fixed(view, address)
+	if !in_code {
+		return place, found
+	}
+	crashed, ok := crashed_program(view)
+	if !ok || crashed.target > address {
 		return {}, false
 	}
+	if live, live_found := live_code(view, address); live_found && live.target > crashed.target {
+		return {}, false
+	}
+	crashed.offset = address - crashed.target
+	return crashed, true
+}
+
+// Resolves a shim or a kernel-image address. in_code is true, with nothing found, for an address
+// in the code area past the used shims.
+@(private = "file")
+resolve_fixed :: proc(view: Kernel_View, address: u32) -> (place: Symbol_Place, found, in_code: bool) {
+	used_end := shims_end(view)
+	if address >= SHIM_BLOCK && address < used_end {
+		symbol := view.symbols[(address - SHIM_BLOCK) / 8]
+		return {symbol.name, address - symbol.shim, .Shim, symbol.shim, symbol.target, 0}, true, false
+	}
+	if address >= used_end && address < CODE_AREA_END {
+		return {}, false, true
+	}
+	image_end := kernel_image_end(view.info)
+	if address >= image_end {
+		return {}, false, false
+	}
 	for symbol in view.symbols {
-		if symbol.target != 0 && symbol.target >= low && symbol.target < high {
+		if symbol.target != 0 && symbol.target < image_end {
 			closer(&place, &found, address, {symbol.name, 0, .Function, symbol.shim, symbol.target, 0})
 		}
 	}
-	if low == 0 {
-		return place, found
-	}
-	for task in view.tasks {
-		if task.state != 0 && task.entry >= low && task.entry < high {
-			closer(&place, &found, address, {task.name, 0, .Program, 0, task.entry, task.id})
+	return place, found, false
+}
+
+// The highest exported function or live task entry in the code area at or below address.
+@(private = "file")
+live_code :: proc(view: Kernel_View, address: u32) -> (place: Symbol_Place, found: bool) {
+	low := shims_end(view)
+	for symbol in view.symbols {
+		if symbol.target >= low && symbol.target < CODE_AREA_END {
+			closer(&place, &found, address, {symbol.name, 0, .Function, symbol.shim, symbol.target, 0})
 		}
 	}
-	if view.crash.sequence != 0 && view.crash.task < u32(len(view.tasks)) {
-		task := view.tasks[view.crash.task]
-		if task.entry >= low && task.entry < high {
+	for task in view.tasks {
+		if task.state != 0 && task.entry >= low && task.entry < CODE_AREA_END {
 			closer(&place, &found, address, {task.name, 0, .Program, 0, task.entry, task.id})
 		}
 	}
 	return place, found
+}
+
+// The crashed program, placed at its entry address: the crash record's task entry while it is
+// still free and has the record's name. Once the id is used again the entry is another task's,
+// and nothing else records where the crashed program's block was, so there is none.
+@(private = "file")
+crashed_program :: proc(view: Kernel_View) -> (Symbol_Place, bool) {
+	if view.crash.sequence == 0 {
+		return {}, false
+	}
+	task := view.tasks[view.crash.task]
+	if task.state != 0 || task.name != view.crash.name || task.entry < shims_end(view) ||
+	   task.entry >= CODE_AREA_END {
+		return {}, false
+	}
+	return {task.name, 0, .Program, 0, task.entry, task.id}, true
+}
+
+@(private = "file")
+shims_end :: proc(view: Kernel_View) -> u32 {
+	return SHIM_BLOCK + 8 * u32(len(view.symbols))
 }
 
 // Takes candidate when its target is at or below address and above the best so far.

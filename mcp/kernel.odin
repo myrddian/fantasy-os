@@ -57,10 +57,10 @@ kernel_error_message :: proc(error: machine.Kernel_Error) -> string {
 	return ""
 }
 
-// "name+offset" for an address, or "" when it belongs to no symbol. The offset is decimal, as the
-// shell's sym prints it.
-symbol_text :: proc(view: machine.Kernel_View, address: u32) -> string {
-	place, found := machine.resolve_address(view, address)
+// "name+offset" for an address of the crash record, resolved as it was at the crash, or "" when
+// it cannot be placed. The offset is decimal, as the shell's sym prints it.
+crash_symbol :: proc(view: machine.Kernel_View, address: u32) -> string {
+	place, found := machine.resolve_crash_address(view, address)
 	return fmt.tprintf("%s+%d", place.name, place.offset) if found else ""
 }
 
@@ -121,11 +121,11 @@ crash_report :: proc(system: ^machine.Machine, id: json.Value) -> bool {
 	if record := report.view.crash; record.sequence != 0 {
 		backtrace := make([]Frame_Symbol, len(record.backtrace))
 		for address, index in record.backtrace {
-			backtrace[index] = {address, symbol_text(report.view, address)}
+			backtrace[index] = {address, crash_symbol(report.view, address)}
 		}
 		result.crash = Crash_Summary{
 			record.sequence, record.task, record.name, record.reason, record.pc,
-			symbol_text(report.view, record.pc), record.npc, record.fault_address, record.dsp, record.rsp,
+			crash_symbol(report.view, record.pc), record.npc, record.fault_address, record.dsp, record.rsp,
 			record.fp, record.ds_limit, record.ds_base, record.rs_limit, record.rs_base, record.ie, backtrace,
 		}
 	}

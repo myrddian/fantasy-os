@@ -2,22 +2,22 @@ package machine
 
 import "core:testing"
 
-// Kernel records of the debugger (kernel_view.odin, kernel_symbols.odin), decoded from records
-// built by hand in RAM as spec/abi/kernel-v1.md lays them out.
+// Kernel records of the debugger (kernel_view.odin), decoded from records built by hand in RAM as
+// spec/abi/kernel-v1.md lays them out. kernel_symbols_test.odin shares the builders.
 
-@(private = "file")
-CRASH :: 0x00010000
-@(private = "file")
-TASKS :: 0x00011000
-@(private = "file")
-SYMBOLS :: 0x00012000
+@(private)
+TEST_CRASH :: 0x00010000
+@(private)
+TEST_TASKS :: 0x00011000
+@(private)
+TEST_SYMBOLS :: 0x00012000
 
-@(private = "file")
+@(private)
 put :: proc(t: ^testing.T, system: ^Machine, address: u32, words: ..u32, loc := #caller_location) {
 	testing.expect_value(t, write_memory(system, address, words, 4), Debug_Error.None, loc = loc)
 }
 
-@(private = "file")
+@(private)
 put_name :: proc(t: ^testing.T, system: ^Machine, address: u32, name: string, loc := #caller_location) {
 	bytes := make([]u32, len(name))
 	defer delete(bytes)
@@ -27,29 +27,30 @@ put_name :: proc(t: ^testing.T, system: ^Machine, address: u32, name: string, lo
 	testing.expect_value(t, write_memory(system, address, bytes, 1), Debug_Error.None, loc = loc)
 }
 
-@(private = "file")
+@(private)
 put_info :: proc(t: ^testing.T, system: ^Machine, symbol_count: u32) {
-	put(t, system, KERNEL_INFO_ADDRESS, KERNEL_MAGIC, 1, CRASH, TASKS, 64, SYMBOLS, symbol_count, 1024, 2, 77)
+	put(t, system, KERNEL_INFO_ADDRESS, KERNEL_MAGIC, 1, TEST_CRASH, TEST_TASKS, 64, TEST_SYMBOLS, symbol_count,
+		1024, 2, 77)
 }
 
-@(private = "file")
+@(private)
 put_task :: proc(t: ^testing.T, system: ^Machine, id, state, priority: u32, name: string, pages, entry: u32) {
-	address := TASKS + 64 * id
-	put(t, system, address, id, state, priority)
+	address := TEST_TASKS + 64 * id
+	put(t, system, address, id, state, priority, 0, 0, 0, 0)
 	put_name(t, system, address + 12, name)
 	put(t, system, address + 28, pages, entry, 0, 1)
 }
 
-@(private = "file")
+@(private)
 put_symbol :: proc(t: ^testing.T, system: ^Machine, index: u32, name: string, target: u32) {
-	address := SYMBOLS + 32 * index
+	address := TEST_SYMBOLS + 32 * index
 	put_name(t, system, address, name)
 	put(t, system, address + 24, SHIM_BLOCK + 8 * index, target)
 }
 
 // A booted kernel: four symbols, one of them withdrawn and one exported by a program, three live
 // tasks, and two ended tasks that ran in the same code-area block. BADPTR crashed there.
-@(private = "file")
+@(private)
 put_kernel :: proc(t: ^testing.T, system: ^Machine) {
 	put_info(t, system, 4)
 	put_symbol(t, system, 0, "Print", 0x2000)
@@ -57,17 +58,17 @@ put_kernel :: proc(t: ^testing.T, system: ^Machine) {
 	put_symbol(t, system, 2, "Hook", 0x00401000)
 	put_symbol(t, system, 3, "Gone", 0)
 	for id in u32(0)..<64 {
-		put(t, system, TASKS + 64 * id, id)
-		put(t, system, TASKS + 64 * id + 36, 0xFFFFFFFF)
+		put(t, system, TEST_TASKS + 64 * id, id)
+		put(t, system, TEST_TASKS + 64 * id + 36, 0xFFFFFFFF)
 	}
 	put_task(t, system, 0, 2, 2, "idle", 0, 0x1800)
 	put_task(t, system, 1, 3, 0, "kernel", 0, 0x1900)
 	put_task(t, system, 2, 1, 1, "SHELL", 16, 0x00400800)
 	put_task(t, system, 3, 0, 1, "BADPTR", 0, 0x00402000)
 	put_task(t, system, 4, 0, 1, "HELLO", 0, 0x00402000)
-	put(t, system, CRASH, 1, 3)
-	put_name(t, system, CRASH + 8, "BADPTR")
-	put(t, system, CRASH + 24, 12, 0x00402010, 0x00402014, 0x00E0FFF8, 0x00F0FFF0, 0x00F0FFE8,
+	put(t, system, TEST_CRASH, 1, 3)
+	put_name(t, system, TEST_CRASH + 8, "BADPTR")
+	put(t, system, TEST_CRASH + 24, 12, 0x00402010, 0x00402014, 0x00E0FFF8, 0x00F0FFF0, 0x00F0FFE8,
 		0x00E0C000, 0x00E10000, 0x00F0C000, 0x00F10000, 1, 0x01000000, 2, 0x00402008, 0x2010)
 }
 
@@ -85,7 +86,7 @@ kernel_records_decode :: proc(t: ^testing.T) {
 	if !testing.expect_value(t, error, Kernel_Error.None) {
 		return
 	}
-	testing.expect_value(t, view.info, Kernel_Info{1, CRASH, TASKS, 64, SYMBOLS, 4, 1024, 2, 77})
+	testing.expect_value(t, view.info, Kernel_Info{1, TEST_CRASH, TEST_TASKS, 64, TEST_SYMBOLS, 4, 1024, 2, 77})
 	if testing.expect_value(t, len(view.symbols), 4) {
 		testing.expect_value(t, view.symbols[1], Kernel_Symbol{"malloc", 0x00400008, 0x3000})
 		testing.expect_value(t, view.symbols[3], Kernel_Symbol{"Gone", 0x00400018, 0})
@@ -105,60 +106,10 @@ kernel_records_decode :: proc(t: ^testing.T) {
 	testing.expect(t, len(crash.backtrace) == 2 && crash.backtrace[0] == 0x00402008 && crash.backtrace[1] == 0x2010)
 
 	// A name is cut at its NUL, and a byte that would need escaping in a reply shows as '?'.
-	put_name(t, &system, SYMBOLS + 32 * 3, "G\"o\x01\\\x00ne")
+	put_name(t, &system, TEST_SYMBOLS + 32 * 3, "G\"o\x01\\\x00ne")
 	odd, odd_error := read_kernel_view(&system)
 	defer destroy_kernel_view(&odd)
 	testing.expect(t, odd_error == .None && odd.symbols[3].name == "G?o??")
-}
-
-@(test)
-kernel_addresses_resolve :: proc(t: ^testing.T) {
-	system: Machine
-	if !testing.expect(t, init(&system)) {
-		return
-	}
-	defer destroy(&system)
-	put_kernel(t, &system)
-	view, error := read_kernel_view(&system)
-	defer destroy_kernel_view(&view)
-	if !testing.expect_value(t, error, Kernel_Error.None) {
-		return
-	}
-
-	Case :: struct {
-		address: u32,
-		place:   Symbol_Place,
-	}
-	cases := [?]Case{
-		// A shim belongs to its entry, withdrawn or not, and the offset is from the shim.
-		{0x00400004, {"Print", 4, .Shim, 0x00400000, 0x2000, 0}},
-		{0x0040001C, {"Gone", 4, .Shim, 0x00400018, 0, 0}},
-		// The kernel image: the exported function with the highest target at or below.
-		{0x2010, {"Print", 0x10, .Function, 0x00400000, 0x2000, 0}},
-		{0x3000, {"malloc", 0, .Function, 0x00400008, 0x3000, 0}},
-		// The code area: a program's export, a live task's program and the crashed task's,
-		// which wins over an ended task whose block it reused.
-		{0x00401004, {"Hook", 4, .Function, 0x00400010, 0x00401000, 0}},
-		{0x00400900, {"SHELL", 0x100, .Program, 0, 0x00400800, 2}},
-		{0x00402008, {"BADPTR", 8, .Program, 0, 0x00402000, 3}},
-	}
-	for item in cases {
-		place, found := resolve_address(view, item.address)
-		testing.expectf(t, found && place == item.place, "%08x: %v %v", item.address, found, place)
-	}
-	// Below the first export, past the kernel image (the lowest record), between the used shims
-	// and the first program, and outside the code area, nothing fits.
-	for address in ([?]u32{0x100, CRASH, 0x00400020, 0x00800000, 0x01000000}) {
-		_, found := resolve_address(view, address)
-		testing.expectf(t, !found, "%08x resolved", address)
-	}
-
-	symbol, found := find_symbol(view, "malloc")
-	testing.expect(t, found && symbol == Kernel_Symbol{"malloc", 0x00400008, 0x3000})
-	gone, gone_found := find_symbol(view, "Gone")
-	testing.expect(t, gone_found && gone.target == 0)
-	_, missing := find_symbol(view, "Nope")
-	testing.expect(t, !missing)
 }
 
 @(test)
@@ -180,19 +131,22 @@ kernel_view_rejects_bad_records :: proc(t: ^testing.T) {
 	cases := [?]Case{
 		{KERNEL_INFO_ADDRESS, 0x4B323344, .No_Kernel},
 		{KERNEL_INFO_ADDRESS + 4, 2, .Bad_Version},
-		{KERNEL_INFO_ADDRESS + 8, CRASH + 2, .Bad_Layout},
+		{KERNEL_INFO_ADDRESS + 8, TEST_CRASH + 2, .Bad_Layout},
 		{KERNEL_INFO_ADDRESS + 8, 0x00FFFFC0, .Bad_Layout},
 		{KERNEL_INFO_ADDRESS + 16, 63, .Bad_Layout},
 		// A symbol table cut off by the end of RAM, and a count above the capacity.
 		{KERNEL_INFO_ADDRESS + 20, 0x00FFFFC0, .Truncated_Symbols},
 		{KERNEL_INFO_ADDRESS + 24, 1025, .Truncated_Symbols},
-		{TASKS + 64 * 9, 8, .Corrupt_Record},
-		{TASKS + 64 * 2 + 4, 5, .Corrupt_Record},
-		{TASKS + 64 * 2 + 8, 3, .Corrupt_Record},
-		{TASKS + 64 * 2 + 28, 1025, .Corrupt_Record},
-		{TASKS + 64 * 2 + 32, 0x01000000, .Corrupt_Record},
+		{TEST_TASKS + 64 * 9, 8, .Corrupt_Record},
+		{TEST_TASKS + 64 * 2 + 4, 5, .Corrupt_Record},
+		{TEST_TASKS + 64 * 2 + 8, 3, .Corrupt_Record},
+		{TEST_TASKS + 64 * 2 + 28, 1025, .Corrupt_Record},
+		{TEST_TASKS + 64 * 2 + 32, 0x01000000, .Corrupt_Record},
 		{KERNEL_INFO_ADDRESS + 32, 64, .Corrupt_Record},
-		{CRASH + 72, 14, .Corrupt_Record},
+		{TEST_CRASH + 72, 14, .Corrupt_Record},
+		{TEST_CRASH + 4, 64, .Corrupt_Record},
+		{KERNEL_INFO_ADDRESS + 28, 1025, .Bad_Layout},
+		{TEST_SYMBOLS + 32 + 24, SHIM_BLOCK, .Corrupt_Record},
 	}
 	for item in cases {
 		before, _ := read_memory(&system, item.address, 1, 4)

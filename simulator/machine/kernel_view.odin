@@ -30,14 +30,16 @@ TASK_STATES :: 5
 TASK_PRIORITIES :: 3
 @(private = "file")
 POOL_PAGES :: 1024
+@(private = "file")
+SYMBOL_CAPACITY :: 1024
 
 Kernel_Error :: enum {
 	None,
 	No_Kernel, // the info block's magic is not "C32K"
 	Bad_Version, // a kernel interface other than v1
-	Bad_Layout, // a record that is misaligned or leaves RAM, or a task capacity other than 64
+	Bad_Layout, // a misaligned record, one past RAM, or a task or symbol capacity out of range
 	Truncated_Symbols, // a symbol count above the capacity, or a table that leaves RAM
-	Corrupt_Record, // a current task id, task entry or crash record field outside its range
+	Corrupt_Record, // a current task id, task entry, symbol shim or crash record field out of range
 }
 
 Kernel_Info :: struct {
@@ -134,7 +136,8 @@ read_kernel_info :: proc(machine: ^Machine) -> (info: Kernel_Info, error: Kernel
 		return {}, .Bad_Version
 	}
 	info = {words[1], words[2], words[3], words[4], words[5], words[6], words[7], words[8], words[9]}
-	if info.task_capacity != KERNEL_TASKS || !fits(info.crash_record, CRASH_WORDS) ||
+	if info.task_capacity != KERNEL_TASKS || info.symbol_capacity > SYMBOL_CAPACITY ||
+	   !fits(info.crash_record, CRASH_WORDS) ||
 	   !fits(info.task_table, KERNEL_TASKS * TASK_WORDS) {
 		return {}, .Bad_Layout
 	}
@@ -152,7 +155,7 @@ read_crash_record :: proc(machine: ^Machine, info: Kernel_Info) -> (record: Cras
 	words := read_words(machine, info.crash_record, CRASH_WORDS) or_return
 	defer delete(words)
 	count := int(words[18])
-	if count > CRASH_BACKTRACE {
+	if count > CRASH_BACKTRACE || words[1] >= KERNEL_TASKS {
 		return {}, .Corrupt_Record
 	}
 	frame := words[6:18]
@@ -201,6 +204,13 @@ read_symbols :: proc(machine: ^Machine, info: Kernel_Info) -> ([]Kernel_Symbol, 
 	for &symbol, index in symbols {
 		entry := words[index * SYMBOL_WORDS:][:SYMBOL_WORDS]
 		symbol = {decode_name(entry[0:6]), entry[6], entry[7]}
+	}
+	for symbol, index in symbols {
+		if symbol.shim != SHIM_BLOCK + 8 * u32(index) {
+			corrupt := Kernel_View{symbols = symbols}
+			destroy_kernel_view(&corrupt)
+			return nil, .Corrupt_Record
+		}
 	}
 	return symbols, .None
 }

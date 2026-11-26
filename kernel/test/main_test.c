@@ -41,6 +41,7 @@ static const KTest tests[] = {
     { "task_heap", &test_task_heap },
     { "task_limits", &test_task_limits },
     { "input_calls", &test_input_calls },
+    { "input_queue", &test_input_queue },
     { "mem_queries", &test_mem_queries },
     { "fat_files", &test_fat_files },
     { "fat_dirs", &test_fat_dirs },

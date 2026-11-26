@@ -96,10 +96,12 @@ char **TaskArgv(int32_t *argc);
 
 /* Console input: key and character events go to the foreground task, in one queue
  * (spec/abi/kernel-v1.md#console-input). GetChar takes the next character and skips key events,
- * GetEvent takes the next event word of either kind. */
+ * GetEvent takes the next event word of either kind. GetEvent readers poll with EventAvail, which
+ * drops nothing, not KeyAvail. */
 int32_t GetChar(void);
 bool KeyAvail(void);
 int32_t GetEvent(void);
+bool EventAvail(void);
 
 /* Console output: the text screen's cells and cursor (spec/abi/kernel-v1.md#console-output).
  * Positions are a column x and a row y from 0, 0 at the top left. */

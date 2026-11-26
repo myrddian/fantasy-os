@@ -61,3 +61,60 @@ bool test_input_calls(void)
     CHECK(TaskKill(reader) == 0 && TaskWait(reader) == -1 && got == -100);
     return !KeyAvail();
 }
+
+/* The queue (spec/abi/kernel-v1.md#console-input), fed directly with what a desktop sends for
+ * each keystroke: the press, the character and the release. It keeps the first 256 events, in
+ * order, and drops the rest and any event of another type. EventAvail drops nothing, KeyAvail and
+ * GetChar drop the key events in front of a character, and a full queue keeps 256 again. */
+
+#define QUEUE_EVENTS 256u
+#define KEYSTROKES 100u
+#define KEY_PRESS(k) (0x01010004u + (k) % 26u)
+#define KEY_RELEASE(k) (0x01000004u + (k) % 26u)
+#define CHARACTER(k) (0x07000061u + (k) % 26u)
+#define MOUSE_EVENT 0x02000001u
+
+/* Event i of the keystrokes fed in order. */
+static uint32_t fed(uint32_t i)
+{
+    uint32_t k = i / 3u;
+
+    return i % 3u == 0 ? KEY_PRESS(k) : i % 3u == 1 ? CHARACTER(k) : KEY_RELEASE(k);
+}
+
+static void feed(void)
+{
+    uint32_t i;
+
+    kernel_lock();
+    input_queue_put(MOUSE_EVENT);
+    for (i = 0; i < 3u * KEYSTROKES; i++) {
+        input_queue_put(fed(i));
+    }
+    kernel_unlock();
+}
+
+bool test_input_queue(void)
+{
+    uint32_t i;
+
+    CHECK(TaskForeground(TaskId()) == 0 && !EventAvail() && !KeyAvail());
+    feed();
+    CHECK(EventAvail() && EventAvail());
+    for (i = 0; i < 3u; i++) {
+        CHECK((uint32_t)GetEvent() == fed(i));
+    }
+    CHECK(KeyAvail() && GetChar() == (int32_t)(CHARACTER(1u) & 0xFFu));
+    for (i = 5; i < QUEUE_EVENTS; i++) {
+        CHECK(EventAvail() && (uint32_t)GetEvent() == fed(i));
+    }
+    CHECK(!EventAvail() && !KeyAvail());
+    feed();
+    CHECK(TaskForeground(TaskId()) == 0 && EventAvail());
+    CHECK(GetChar() == 'a' && (uint32_t)GetEvent() == KEY_RELEASE(0u));
+    feed();
+    for (i = 0; i <= QUEUE_EVENTS && EventAvail(); i++) {
+        GetEvent();
+    }
+    return i == QUEUE_EVENTS;
+}

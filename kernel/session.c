@@ -2,11 +2,12 @@
 
 #include <string.h>
 
-/* Session boot (spec/abi/kernel-v1.md#session). KernelMain reads /SYS/BOOT.CFG, a text file whose
- * first line that begins `SESSION=` names the session program, and supervises that program
- * (shell.c). When the file names none, or the program is missing, cannot start or keeps ending
- * at once, one line says so and the shell runs instead. A shell that cannot run says why and
- * leaves the machine to the idle task. Only the kernel task runs this, once, at boot. */
+/* Session boot (spec/abi/kernel-v1.md#session). KernelMain reads /SYS/BOOT.CFG, a text file
+ * whose first line that begins `SESSION=` names the session program, and supervises that program
+ * (shell.c). When the file names none, or the program is missing, cannot start, finds the system
+ * full 5 times in a row or keeps ending at once, one line says so and the shell runs instead. A
+ * shell that cannot run says why and leaves the machine to the idle task. Only the kernel task
+ * runs this, once, at boot. */
 
 #define BOOT_CONFIG "/SYS/BOOT.CFG"
 #define CONFIG_MAX 512u /* the bytes of the file that are read; a longer file is cut there */
@@ -107,7 +108,7 @@ void kernel_run_session(void)
 {
     read_config();
     if (strcmp(SessionPath(), SHELL_PATH) != 0) {
-        say_fallback(SessionPath(), kernel_supervise(SessionPath()));
+        say_fallback(SessionPath(), kernel_supervise(SessionPath(), SUPERVISE_QUICK_ENDS));
     }
-    say_stopped(kernel_supervise(SHELL_PATH));
+    say_stopped(kernel_supervise(SHELL_PATH, 0));
 }

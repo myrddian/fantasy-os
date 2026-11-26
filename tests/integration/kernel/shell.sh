@@ -169,15 +169,15 @@ expect 20 '/BIN> run TST/ARGV  a   b' '.[0] == "ARGV 3 TST/ARGV a b" and (.[1] |
 expect_lines 21 '/BIN> run NOPE x' '/BIN>' "error: cannot run 'NOPE': not found in /BIN or /DEMO"
 expect 22 '/BIN> run /BIN/TST/ARGV x &' '(.[0] | test("^task [0-9]+ started$")) and .[1] == "/BIN> ARGV 2 /BIN/TST/ARGV x"'
 
-# Session 3: a full input buffer drops characters without hanging. ECHO sleeps while 96
-# characters arrive, the kernel keeps the first 64 for it, and the newline afterwards ends its
+# Session 3: a full input queue drops characters without hanging. ECHO sleeps while 288
+# characters arrive, the kernel keeps the first 256 for it, and the newline afterwards ends its
 # line. Then an over-long shell line is cut at the line limit and the shell still answers.
 start full
 keys 'run /BIN/TST/ECHO\n'
 clocks "$STEP_CLOCKS"
-for c in a b c; do
+for c in a b c d e f g h i; do
     keys "$(printf "%32s" "" | tr ' ' "$c")"
-    clocks 1000000
+    clocks 500000
 done
 clocks "$ECHO_CLOCKS"
 keys '\n'
@@ -197,7 +197,7 @@ cmd 'lp'
 finish
 
 a32=$(printf "%32s" "" | tr ' ' a)
-expect_lines 1 '/> run /BIN/TST/ECHO' '/>' "ECHO got 64: $a32" "exit 64"
+expect_lines 1 '/> run /BIN/TST/ECHO' '/>' "ECHO got 256: $a32" "exit 256"
 jq -e -s '(map(select(.id == 1002))[0].result.structuredContent.lines) as $l |
     any($l[]; test("^error: unknown command .xxxxxxxx"))' "$out" >/dev/null ||
     fail "over-long line: $(jq -s -c 'map(select(.id == 1002))' "$out")"

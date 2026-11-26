@@ -3,8 +3,8 @@
 #        fat.sh compare|compare-checkpoint TOOL SYSTEM-IMG IMAGE KERNEL-OUT
 # The disk side of the test kernel's fat tests (kernel/test/fat_test.c, fat_v2_test.c,
 # fat_full_test.c and fat_task_test.c). prepare makes the image the test kernel boots with: a
-# copy of the system disk without /SYS, whose /BIN/TST programs the load tests run, with /BIG.DAT
-# taking all but 200 of the free clusters, so the full-disk test is short. compare builds the same image
+# copy of the system disk, whose /BIN/TST programs the load tests run, with /BIG.DAT taking all
+# but 200 of the free clusters, so the full-disk test is short. compare builds the same image
 # again, replays every change the fat tests make with cons32-disk, in the kernel's order, and
 # checks the image the monitor saved (KERNEL-OUT) is byte-identical, stamps and the change counter
 # included (spec/disk/fat-v2.md). The fill takes every free slot and cluster, which hides how
@@ -30,9 +30,6 @@ fail() {
 
 prepare() {
     cp "$system" "$image"
-    # The fat tests make /SYS themselves, and the test kernel boots no session.
-    "$tool" "$image" rm /SYS/BOOT.CFG
-    "$tool" "$image" rm /SYS
     head -c $((($(free_clusters) - LEFT_CLUSTERS) * 512)) /dev/zero >"$work/big"
     "$tool" "$image" put "$work/big" /BIG.DAT
 }
@@ -73,10 +70,10 @@ replay_files() {
     "$tool" "$image" rm /E.TXT
     write /Z.TXT 0 0
 
-    "$tool" "$image" mkdir /SYS
-    "$tool" "$image" mkdir /SYS/BIN
-    "$tool" "$image" mkdir /SYS/BIN/DEEP
-    write /SYS/BIN/DEEP/D.TXT 5 513
+    "$tool" "$image" mkdir /USR
+    "$tool" "$image" mkdir /USR/BIN
+    "$tool" "$image" mkdir /USR/BIN/DEEP
+    write /USR/BIN/DEEP/D.TXT 5 513
     "$tool" "$image" mkdir /MANY
     i=0
     while [ "$i" -lt 15 ]; do
@@ -88,8 +85,8 @@ replay_files() {
     "$tool" "$image" mkdir /TMP
     "$tool" "$image" rm /TMP
 
-    write /SYS/BIN/REL.TXT 6 20
-    "$tool" "$image" mkdir /SYS/BIN/NEW
+    write /USR/BIN/REL.TXT 6 20
+    "$tool" "$image" mkdir /USR/BIN/NEW
     write '/{}~^@-_.!#$' 7 3
 }
 
@@ -106,9 +103,9 @@ replay_v2() {
     "$tool" "$image" rm /V2/X
     append /V2/Mixed.Case 17 5
 
-    "$tool" "$image" rename /V2/Mixed.Case /SYS/BIN/moved.txt
+    "$tool" "$image" rename /V2/Mixed.Case /USR/BIN/moved.txt
     "$tool" "$image" rename /v2/ABCDEFGHIJ0123456789ABCDEFGHIJ0123456789 /V2/Short
-    "$tool" "$image" rename /SYS/BIN/NEW /V2/Newer
+    "$tool" "$image" rename /USR/BIN/NEW /V2/Newer
     write /V2/Newer/Inside 18 3
     "$tool" "$image" rename /A.TXT /a.txt
 }

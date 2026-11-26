@@ -180,6 +180,7 @@ void queue_wake(uint32_t ticks);
 void input_init(void);
 void input_interrupt(void);
 void input_set_home(int32_t id);
+void input_queue_put(uint32_t event);
 void sound_task_end(Task *task);
 void input_task_end(Task *task);
 
@@ -245,7 +246,7 @@ void kernel_halt(uint32_t tos);
 #define SHELL_PATH "/BIN/SHELL"
 #define SUPERVISE_QUICK_ENDS 5u /* quick ends in a row after which supervision gives up */
 #define SUPERVISE_GAVE_UP 1     /* kernel_supervise's result then */
-int32_t kernel_supervise(const char *path);
+int32_t kernel_supervise(const char *path, uint32_t full_tries);
 void kernel_run_session(void);
 
 /* main.c in the real kernel, replaced by demos or the test kernel. */

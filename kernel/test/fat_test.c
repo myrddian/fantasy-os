@@ -104,11 +104,11 @@ bool test_fat_dirs(void)
     char name[16];
     uint32_t i;
 
-    CHECK(DirMake("/SYS") == 0 && DirMake("/sys") == KERR_EXISTS);
-    CHECK(DirMake("/SYS/BIN") == 0 && DirMake("/SYS/BIN/DEEP") == 0);
-    CHECK(fat_write_pattern("/SYS/BIN/DEEP/D.TXT", 5, 513) == 0);
-    CHECK(fat_holds("/sys/bin/deep/d.txt", 5, 513));
-    CHECK(FileDelete("/SYS/BIN") == KERR_INVALID && FileDelete("/SYS/BIN/DEEP") == KERR_INVALID);
+    CHECK(DirMake("/USR") == 0 && DirMake("/usr") == KERR_EXISTS);
+    CHECK(DirMake("/USR/BIN") == 0 && DirMake("/USR/BIN/DEEP") == 0);
+    CHECK(fat_write_pattern("/USR/BIN/DEEP/D.TXT", 5, 513) == 0);
+    CHECK(fat_holds("/usr/bin/deep/d.txt", 5, 513));
+    CHECK(FileDelete("/USR/BIN") == KERR_INVALID && FileDelete("/USR/BIN/DEEP") == KERR_INVALID);
 
     /* A cluster holds 8 entries: the first . and .. and 6 more, so F6 and F14 each extend /MANY. */
     CHECK(DirMake("/MANY") == 0);
@@ -126,9 +126,10 @@ bool test_fat_dirs(void)
     CHECK(FileDelete("/MANY/F3") == 0 && fat_write_pattern("/MANY/G", 20, 5) == 0);
     CHECK(fat_lists("/MANY", "F0\nF1\nF2\nG\nF4\nF5\nF6\nF7\nF8\nF9\nF10\nF11\nF12\nF13\nF14\n",
                     15));
-    CHECK(fat_lists("/", "BIN/\nDEMO/\nMUSIC/\nREADME.TXT\nBIG.DAT\nA.TXT\nZ.TXT\nB.TXT\nSYS/\nMANY/\n",
-                    10));
-    CHECK(fat_lists("/SYS/BIN", "DEEP/\n", 1));
+    CHECK(fat_lists("/",
+                    "BIN/\nDEMO/\nMUSIC/\nREADME.TXT\nSYS/\nBIG.DAT\nA.TXT\nZ.TXT\nB.TXT\nUSR/\nMANY/\n",
+                    11));
+    CHECK(fat_lists("/USR/BIN", "DEEP/\n", 1));
     CHECK(DirList("/", out, 10) == KERR_NO_SPACE);
 
     CHECK(DirMake("/TMP") == 0 && fat_lists("/TMP", "", 0) && FileDelete("/TMP") == 0);
@@ -150,25 +151,25 @@ bool test_fat_paths(void)
     int32_t id;
 
     CHECK(strcmp(DirCurrent(), "/") == 0);
-    CHECK(DirChange("/sys/bin") == 0 && strcmp(DirCurrent(), "/SYS/BIN") == 0);
+    CHECK(DirChange("/usr/bin") == 0 && strcmp(DirCurrent(), "/USR/BIN") == 0);
     CHECK(fat_write_pattern("REL.TXT", 6, 20) == 0 && fat_holds("../BIN/./REL.TXT", 6, 20));
-    CHECK(fat_holds("/SYS/BIN/REL.TXT", 6, 20));
+    CHECK(fat_holds("/USR/BIN/REL.TXT", 6, 20));
     CHECK(DirMake("NEW") == 0 && DirChange("NEW") == 0);
-    CHECK(strcmp(DirCurrent(), "/SYS/BIN/NEW") == 0);
-    CHECK(DirChange("..") == 0 && strcmp(DirCurrent(), "/SYS/BIN") == 0);
+    CHECK(strcmp(DirCurrent(), "/USR/BIN/NEW") == 0);
+    CHECK(DirChange("..") == 0 && strcmp(DirCurrent(), "/USR/BIN") == 0);
     CHECK(DirChange("../../../..") == 0 && strcmp(DirCurrent(), "/") == 0);
     CHECK(DirChange("/B.TXT") == KERR_INVALID && DirChange("/NOPE") == KERR_NOT_FOUND);
     CHECK(strcmp(DirCurrent(), "/") == 0);
 
     /* .. is lexical: it drops the name before it, whatever that names. */
-    CHECK(FileSize("/B.TXT/../A.TXT") == 300 && FileSize("/SYS/..") == KERR_INVALID);
+    CHECK(FileSize("/B.TXT/../A.TXT") == 300 && FileSize("/USR/..") == KERR_INVALID);
     CHECK(fat_write_pattern("/{}~^@-_.!#$", 7, 3) == 0 && fat_holds("/{}~^@-_.!#$", 7, 3));
 
     /* A new task starts in its parent's directory and changes only its own. */
-    CHECK(DirChange("/SYS") == 0);
+    CHECK(DirChange("/USR") == 0);
     id = TaskSpawnFn(&child_directory, "cwd", TASK_SYSTEM, 0);
     CHECK(id > 0 && TaskWait(id) == 0);
-    CHECK(strcmp(seen, "/SYS") == 0 && strcmp(DirCurrent(), "/SYS") == 0);
+    CHECK(strcmp(seen, "/USR") == 0 && strcmp(DirCurrent(), "/USR") == 0);
     CHECK(DirChange("/") == 0);
     return true;
 }
@@ -193,12 +194,12 @@ static bool buffers_checked(void)
 /* Rejected calls change nothing, which the image comparison checks. */
 bool test_fat_errors(void)
 {
-    CHECK(FileRead("/SYS", out, BUF_BYTES) == KERR_INVALID);
+    CHECK(FileRead("/USR", out, BUF_BYTES) == KERR_INVALID);
     CHECK(FileRead("/NOPE.TXT", out, BUF_BYTES) == KERR_NOT_FOUND);
     CHECK(FileRead("/NOPE/X", out, BUF_BYTES) == KERR_NOT_FOUND);
     CHECK(FileRead("/A.TXT/X", out, BUF_BYTES) == KERR_INVALID);
-    CHECK(fat_write_pattern("/SYS", 0, 5) == KERR_INVALID);
-    CHECK(fat_append_pattern("/SYS", 0, 5) == KERR_INVALID);
+    CHECK(fat_write_pattern("/USR", 0, 5) == KERR_INVALID);
+    CHECK(fat_append_pattern("/USR", 0, 5) == KERR_INVALID);
     CHECK(fat_write_pattern("/NOPE/X.TXT", 0, 5) == KERR_NOT_FOUND);
     CHECK(FileWrite("/X.TXT", NULL, 5) == KERR_INVALID && FileSize(NULL) == KERR_INVALID);
     CHECK(DirList("/A.TXT", out, BUF_BYTES) == KERR_INVALID);
@@ -206,9 +207,9 @@ bool test_fat_errors(void)
     CHECK(FileSize("/Abcdefghij0123456789Abcdefghij0123456789") == KERR_NOT_FOUND);
     CHECK(FileSize("/A.") == KERR_NOT_FOUND && FileSize("/.A B.C.D") == KERR_NOT_FOUND);
     CHECK(FileSize("/A\x7F") == KERR_INVALID && FileSize("/A.TXT/X") == KERR_INVALID);
-    CHECK(FileSize("/SYS/") == KERR_INVALID && FileSize("//A.TXT") == KERR_INVALID);
+    CHECK(FileSize("/USR/") == KERR_INVALID && FileSize("//A.TXT") == KERR_INVALID);
     CHECK(FileSize("") == KERR_INVALID && FileSize("/\xC3\xA9") == KERR_INVALID);
-    CHECK(fat_write_pattern("/SYS/..", 0, 5) == KERR_INVALID && DirMake("/SYS/.") == KERR_INVALID);
+    CHECK(fat_write_pattern("/USR/..", 0, 5) == KERR_INVALID && DirMake("/USR/.") == KERR_INVALID);
     CHECK(DirMake("/") == KERR_INVALID && FileDelete("/") == KERR_INVALID);
     CHECK(DirMake("/A.TXT") == KERR_EXISTS && DirMake("/NOPE/D") == KERR_NOT_FOUND);
     return buffers_checked();

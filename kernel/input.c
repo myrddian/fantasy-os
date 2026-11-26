@@ -11,7 +11,7 @@
  * names. Every operation runs with interrupts off. */
 
 #define NO_TASK (-1)
-#define BUFFER_SIZE 64u
+#define BUFFER_SIZE 256u /* a desktop keystroke is 3 events, a shifted one 5 */
 #define FIFO_CAPACITY 32u
 #define EVENT_TYPE_SHIFT 24
 #define EVENT_KEY 1u
@@ -36,21 +36,27 @@ static uint32_t type_of(uint32_t event)
     return event >> EVENT_TYPE_SHIFT;
 }
 
-/* Moves the queued key and character events into the buffer, at most one FIFO's worth, so the
- * loop is bounded. Every other event is discarded. */
+/* Queues a key or character event for the foreground task, and drops any other event, or any
+ * event when the queue is full or there is no foreground task. drain's step, which the tests also
+ * call. Called with the lock held. */
+void input_queue_put(uint32_t event)
+{
+    uint32_t type = type_of(event);
+
+    if ((type == EVENT_KEY || type == EVENT_CHARACTER) && foreground != NO_TASK &&
+        count < BUFFER_SIZE) {
+        buffer[(head + count) % BUFFER_SIZE] = event;
+        count++;
+    }
+}
+
+/* Moves the FIFO's events into the queue, at most one FIFO's worth, so the loop is bounded. */
 static void drain(void)
 {
     uint32_t n;
 
     for (n = 0; n < FIFO_CAPACITY && *CONS32_INPUT_COUNT != 0; n++) {
-        uint32_t event = *CONS32_INPUT_POP;
-        uint32_t type = type_of(event);
-
-        if ((type == EVENT_KEY || type == EVENT_CHARACTER) && foreground != NO_TASK &&
-            count < BUFFER_SIZE) {
-            buffer[(head + count) % BUFFER_SIZE] = event;
-            count++;
-        }
+        input_queue_put(*CONS32_INPUT_POP);
     }
 }
 
@@ -192,6 +198,19 @@ bool KeyAvail(void)
         skip_keys();
         available = count != 0;
     }
+    kernel_unlock();
+    return available;
+}
+
+/* Whether GetEvent would return at once. Unlike KeyAvail it drops nothing, so a GetEvent reader
+ * can poll without losing key events. */
+bool EventAvail(void)
+{
+    bool available;
+
+    kernel_lock();
+    drain();
+    available = foreground == TaskId() && count != 0;
     kernel_unlock();
     return available;
 }

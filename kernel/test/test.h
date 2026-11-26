@@ -32,6 +32,7 @@ bool test_task_heap(void);
 bool test_task_limits(void);
 
 bool test_input_calls(void);
+bool test_input_queue(void);
 bool test_mem_queries(void);
 
 bool test_fat_files(void);

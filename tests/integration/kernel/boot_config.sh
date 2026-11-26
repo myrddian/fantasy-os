@@ -71,6 +71,37 @@ screen
 finish "$scratch/nope.img"
 expect_lines 1 'CONS-32 kernel 1' '/>' "session: no /BIN/NOPE; running /BIN/SHELL" "$GREETING"
 
+# A session that is no program, and one that keeps finding no space (HUGE's .bss does not fit the
+# code area), which is tried five times, a second apart, before the shell runs.
+image readme 'SESSION=/README.TXT\n'
+start readme
+screen
+finish "$scratch/readme.img"
+expect_lines 1 'CONS-32 kernel 1' '/>' "session: /README.TXT did not start, error -9; running /BIN/SHELL" \
+    "$GREETING"
+image huge 'SESSION=/BIN/TST/HUGE\n'
+start huge 10000000
+clocks "$BOOT_CLOCKS"
+clocks "$BOOT_CLOCKS"
+screen
+finish "$scratch/huge.img"
+expect_lines 1 'CONS-32 kernel 1' '/>' "session: /BIN/TST/HUGE did not start, error -3; running /BIN/SHELL" \
+    "$GREETING"
+
+# A last line with no newline names the session.
+image last 'OTHER=1\nSESSION=/BIN/NOPE'
+start last
+screen
+finish "$scratch/last.img"
+expect_lines 1 'CONS-32 kernel 1' '/>' "session: no /BIN/NOPE; running /BIN/SHELL" "$GREETING"
+
+# A path of 256 bytes is too long and names no session.
+image long "SESSION=/$(printf '%255s' '' | tr ' ' A)\n"
+start long
+screen
+finish "$scratch/long.img"
+expect_lines 1 'CONS-32 kernel 1' '/>' "session: /SYS/BOOT.CFG names no session; running /BIN/SHELL" "$GREETING"
+
 # A file without a SESSION line, and one whose SESSION is empty.
 image none '# no session here\nSHELL=/BIN/SHELL\n'
 start none

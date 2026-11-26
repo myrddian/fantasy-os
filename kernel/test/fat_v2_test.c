@@ -79,15 +79,15 @@ static bool renames(void)
 {
     uint32_t next = counter() + 1;
 
-    CHECK(FileRename("/V2/Mixed.Case", "/SYS/BIN/moved.txt") == 0);
-    CHECK(stat_is("/SYS/BIN/MOVED.TXT", 15, false, next));
+    CHECK(FileRename("/V2/Mixed.Case", "/USR/BIN/moved.txt") == 0);
+    CHECK(stat_is("/USR/BIN/MOVED.TXT", 15, false, next));
     CHECK(FileSize("/V2/Mixed.Case") == KERR_NOT_FOUND);
     fat_pattern(data, 16, 10);
     fat_pattern(data + 10, 17, 5);
-    CHECK(FileRead("/sys/bin/moved.txt", boot.bytes, SECTOR_BYTES) == 15);
+    CHECK(FileRead("/usr/bin/moved.txt", boot.bytes, SECTOR_BYTES) == 15);
     CHECK(memcmp(boot.bytes, data, 15) == 0);
     CHECK(FileRename(NAME_40_UPPER, "/V2/Short") == 0 && fat_holds("/V2/SHORT", 14, 40));
-    CHECK(FileRename("/SYS/BIN/NEW", "/V2/Newer") == 0);
+    CHECK(FileRename("/USR/BIN/NEW", "/V2/Newer") == 0);
     CHECK(stat_is("/V2/Newer", 0, true, next + 2));
     CHECK(DirChange("/V2/Newer") == 0 && fat_write_pattern("Inside", 18, 3) == 0);
     CHECK(DirChange("/") == 0 && fat_lists("/V2", "Newer/\nShort\n", 2));
@@ -105,15 +105,15 @@ static bool rename_errors(void)
     uint32_t before = counter();
 
     CHECK(FileRename("/B.TXT", "/a.txt") == KERR_EXISTS);
-    CHECK(FileRename("/B.TXT", "/SYS") == KERR_EXISTS);
-    CHECK(FileRename("/SYS", "/SYS/BIN/X") == KERR_INVALID);
-    CHECK(FileRename("/sys", "/SYS/NOPE/X") == KERR_INVALID);
+    CHECK(FileRename("/B.TXT", "/USR") == KERR_EXISTS);
+    CHECK(FileRename("/USR", "/USR/BIN/X") == KERR_INVALID);
+    CHECK(FileRename("/usr", "/USR/NOPE/X") == KERR_INVALID);
     CHECK(FileRename("/NOPE", "/X") == KERR_NOT_FOUND);
     CHECK(FileRename("/B.TXT", "/NOPE/X") == KERR_NOT_FOUND);
     CHECK(FileRename("/B.TXT", "/A.TXT/X") == KERR_INVALID);
     CHECK(FileRename("/A.TXT/X", "/X") == KERR_INVALID);
     CHECK(FileRename("/", "/X") == KERR_INVALID && FileRename("/B.TXT", "/") == KERR_INVALID);
-    CHECK(FileRename("/B.TXT", "/SYS/..") == KERR_INVALID);
+    CHECK(FileRename("/B.TXT", "/USR/..") == KERR_INVALID);
     CHECK(FileRename("/B.TXT", NAME_41) == KERR_INVALID);
     CHECK(FileRename(NULL, "/X") == KERR_INVALID && FileRename("/B.TXT", NULL) == KERR_INVALID);
     CHECK(FileRename("/B.TXT", "") == KERR_INVALID && FileSize("/B.TXT") == 1100);

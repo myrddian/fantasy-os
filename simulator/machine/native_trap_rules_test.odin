@@ -194,3 +194,86 @@ trap_bad_frame_faults :: proc(t: ^testing.T) {
 	testing.expect_value(t, state.native.fault_address, 0)
 	testing.expect(t, !state.native.fault_vector)
 }
+
+// Delivery empties the micro-return stack, so traps inside DIV's and DIVU's microcode
+// subroutines leave no CALL entries. The handler frees the frame and divides by zero again,
+// alternating DIVU and DIV, until it has taken 200 traps.
+@(test)
+repeated_divide_traps :: proc(t: ^testing.T) {
+	system: Machine
+	if !testing.expect(t, init(&system)) {
+		return
+	}
+	defer destroy(&system)
+
+	b: Builder
+	install(&b)
+	body_divide(&b)
+	mark(&b, "handler")
+	lit(&b, COUNTER)
+	op(&b, .LOAD)
+	lit(&b, 1)
+	op(&b, .ADD, .DUP)
+	lit(&b, COUNTER)
+	op(&b, .STORE)
+	poke(&b, 0, FRAME)
+	op(&b, .DUP)
+	lit(&b, 200)
+	op(&b, .EQ)
+	branch(&b, .JZ, "again")
+	op(&b, .HALT)
+	mark(&b, "again")
+	lit(&b, 1)
+	op(&b, .AND)
+	branch(&b, .JZ, "signed")
+	lit(&b, 5)
+	lit(&b, 0)
+	op(&b, .DIVU)
+	mark(&b, "signed")
+	lit(&b, 5)
+	lit(&b, 0)
+	op(&b, .DIV)
+	state := run_v3(t, &system, &b)
+	testing.expect_value(t, state.phase, cpu.Phase.Halted)
+	expect_ram(t, &system, COUNTER, {200})
+	expect_ram(t, &system, FRAME + 4, {9})
+	testing.expect_value(t, state.return_depth, 0)
+}
+
+// v2's "operands stay" holds for ROT in the v3 image, delivered or halted: on one or two entries
+// its depth check traps with reason 1 and the entries remain, on chip or spilled by delivery.
+@(test)
+rot_operands_stay :: proc(t: ^testing.T) {
+	for depth in 1..=2 {
+		system: Machine
+		if !testing.expect(t, init(&system)) {
+			return
+		}
+		b: Builder
+		install(&b)
+		for value in 1..=depth {
+			lit(&b, u32(value) * 0x11)
+		}
+		op(&b, .ROT)
+		halting_handler(&b)
+		state := run_v3(t, &system, &b)
+		dsp := 0x00F00000 - 4 * u32(depth)
+		testing.expect_value(t, state.phase, cpu.Phase.Halted)
+		expect_ram(t, &system, FRAME + 4, {1})
+		expect_ram(t, &system, FRAME + 16, {dsp})
+		expect_ram(t, &system, dsp, {0x22, 0x11} if depth == 2 else {0x11})
+
+		halted: Builder
+		halted.version = 3
+		for value in 1..=depth {
+			lit(&halted, u32(value) * 0x11)
+		}
+		op(&halted, .ROT)
+		state = run_native(t, &system, finish(&halted))
+		testing.expect_value(t, state.instruction >> 45 & 255, 1)
+		testing.expect_value(t, state.native.dsp, dsp)
+		testing.expect_value(t, state.native.buffered, u32(depth))
+		testing.expect_value(t, state.native.tos, u32(depth) * 0x11)
+		destroy(&system)
+	}
+}

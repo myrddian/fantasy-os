@@ -7,6 +7,7 @@
 ; A mapped TRAP commits its own microword. Only ROT's depth check (frames.uasm) changes state
 ; there: on one or two entries it has popped c into M5, with the depth in A5, so the stub pushes c
 ; back and the operands stay, as in v2. Vector 1 in ROT comes from depth 0 with A5 = 0.
+; Coupling: this stub depends on op_rot keeping the depth in A5 and c in M5 at its TRAP 1.
 trap_1:
     PASS_M A0 IR -> A10
     SUB A10 M11 -> A10                  ; M11 = 24
@@ -115,6 +116,7 @@ trap_switch:
     PASS_L A15 ZERO -> DS_BASE
     ADD A10 FOUR -> A10                 ; 60
     PASS_L A10 ZERO -> DSP LOAD
+    PASS_M A0 ZERO -> MRET_CLEAR        ; drop the CALLs of a trap inside a subroutine (DIV)
     PASS_M A0 ZERO -> IE
     PASS_M A0 ONE -> FAULT_VECTOR
     PASS_L A19 ZERO -> NPC NATIVE

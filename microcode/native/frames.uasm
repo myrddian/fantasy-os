@@ -6,7 +6,8 @@
 op_over:
     PASS_L NOS ZERO -> TOS PUSH NATIVE  ; vector 1 below two entries, then vector 2 when full
 
-; ROT a b c -> b c a checks the depth first, so a short stack keeps its entries.
+; ROT a b c -> b c a checks the depth first, so a short stack keeps its entries. Coupling: in the
+; v3 image trap_1 (trap.uasm) undoes this TRAP 1 word's POP, relying on the depth in A5 and c in M5.
 op_rot:
     SUB A15 DSP -> A5
     SHR A5 M2 -> A5                     ; depth

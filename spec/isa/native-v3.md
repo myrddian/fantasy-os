@@ -56,15 +56,15 @@ Every trap with reason 1–12 runs the v3 delivery microcode. With A19 = 0 it ha
 2. Set STATUS to 1 and write offsets 4–48.
 3. Spill the data-stack buffer, as `SPILL` does, so the trapped stack's RAM image is complete.
 4. Load the trap stack from offsets 64, 68, 72, 52, 56 and 60, in the task-switch order of [native ISA v2](native-v2.md#context-registers): RS_LIMIT, RS_BASE, RSP, then FP ← the new RS_BASE, then DS_LIMIT, DS_BASE and DSP last. The scratchpad copies A14–A17 follow.
-5. Clear IE, set `FAULT_VECTOR` and set NPC ← A19. The handler's first instruction dispatches.
+5. Empty the micro-return stack, clear IE, set `FAULT_VECTOR` and set NPC ← A19. The handler's first instruction dispatches.
 
 The handler starts with the trap stack's data stack, which is empty when offset 60 equals offset 56. IE is clear, so it is not interrupted until it enables interrupts. A trap inside an interrupt handler records IE = 0, the value vector 6 left.
 
 **Bus errors during delivery.** `FAULT_VECTOR` is clear from step 1 until step 5. A bus error on a frame access or on the spill therefore stops the machine with `Memory_Error`, instead of entering vector 7 again. So does a frame address of 0x01000000 or above, or a misaligned one.
 
-**Not resumable.** As ADR 0011 states, delivery is for killing or unwinding the task. Earlier microwords of the trapping instruction may already have taken effect, as in v2, and the v2 guarantees hold: operands stay, and a trap through vector 1 or 2 changes nothing. In v3 the microword that raises a trap commits its own effects, because the trap becomes a jump into the delivery microcode. The one such microword that changes architectural state is the depth check of `ROT`, which pops the top entry on a stack of one or two entries. The reason 1 stub pushes it back, so the frame, and the halted state without a handler, match v2.
+**Not resumable.** As ADR 0011 states, delivery is for killing or unwinding the task. Earlier microwords of the trapping instruction may already have taken effect, as in v2, and the v2 guarantees hold: operands stay, and a trap through vector 1 or 2 changes nothing. In v3 the microword that raises a trap commits its own effects, because the trap becomes a jump into the delivery microcode. The one such microword that changes architectural state is the depth check of `ROT`, which pops the top entry on a stack of one or two entries. The reason 1 stub pushes it back, so the frame, and the halted state without a handler, match v2. The stub relies on `ROT` keeping the depth in A5 and the popped entry in M5, and both sources say so.
 
-**Micro-return stack.** Delivery does not unwind the CPU's micro-return stack. A trap raised inside a microcode subroutine leaves its return entries: reason 9, and reason 1 or 12 from the operand read, in `DIV` and `MOD` leave two, and in `DIVU` and `MODU` one. After about 16 such deliveries a microcode `CALL` faults `Return_Overflow` and the machine stops. A later amendment must clear the micro-return stack on delivery.
+**Micro-return stack.** A trap can be raised inside a microcode subroutine: reason 9, and reason 1 or 12 from the operand read, in `DIV`, `MOD`, `DIVU` and `MODU`. Step 5 also empties the micro-return stack with DEST `MRET_CLEAR` ([format v1](../microcode/format-v1.md#fault-vector-and-addresses-abi-v7)), so a delivered trap leaves no return entries and any number of traps can be delivered. A halt, with no handler or on a double fault, leaves the return depth as v2 does.
 
 ## Kernel protocol
 

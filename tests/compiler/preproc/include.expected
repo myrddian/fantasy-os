@@ -1,0 +1,7 @@
+in_a "inc/a.h" 3
+in_b "inc/b.h"
+back_in_a 5
+in_sys_only "system/sys_only.h"
+in_sys_only "system/sys_only.h"
+in_sys_only "system/sys_only.h"
+after_includes "include.c" 8

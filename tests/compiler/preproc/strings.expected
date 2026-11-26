@@ -1,0 +1,6 @@
+const char * a = "abcd" ;
+const char * b = "A\000\\\n\t\"" ;
+const char * c = "ABCD"
+;
+const char * d = "" ;
+char e = '\n' , f = '\x41' , g = '\0' , h = '\\' ;

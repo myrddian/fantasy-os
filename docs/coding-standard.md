@@ -38,6 +38,17 @@ Use the repository's `.clang-format` with clang-format 20 or newer. Apply it to 
 - Keep C declarations in bindings. Keep machine control independent of the command-line monitor and MCP. Return actionable errors for input failures, document who owns allocations and release allocations using the same allocator. Validate image contents before replacing a running machine's state.
 - Build with warnings as errors. Use `-strict-style -vet-tabs -disallow-do` for new packages and apply `-vet` where its diagnostics fit the package. Formatting rules apply to changed blocks in older files without requiring a repository-wide conversion. [Odin examples naming and style](https://github.com/odin-lang/examples/wiki/Naming-and-style-convention)
 
+## CONS-32 software in C and HolyC32
+
+This category covers code that runs on CONS-32 itself ([ADR 0010](adr/0010-phase5a-platform-and-compiler.md)): the compiler in `compiler/`, its runtime in `compiler/runtime/` and, later, the kernel and other runtimes. The compiler is built for the host today and must keep compiling itself, so its source stays inside what `cons32cc` accepts.
+
+- Write C99 with no floating point, no `long long`, no VLAs and no compiler extensions. Do not rely on a type size beyond the [C calling convention](../spec/abi/c-calling-v1.md): `char` is signed and 1 byte, `short` 2 bytes, and `int`, `long`, pointers and `size_t` 4 bytes. The host build uses `-std=c99 -Wall -Wextra -Werror -pedantic`.
+- Include only the runtime's headers: `stdint.h`, `stddef.h`, `stdbool.h`, `stdarg.h`, `limits.h`, `string.h` and `stdlib.h`, and call only the functions they declare. The compiler itself uses `memcpy`, `memmove`, `memset`, `memcmp`, `strlen`, `strcmp`, `strncmp`, `strchr`, `malloc`, `free`, `realloc` and `abort`.
+- Reach the host only through the portability layer `compiler/sys.h`: `sys_read_file`, `sys_write_file`, `sys_diag`, `sys_getenv` and `sys_exit`. `compiler/sys_host.c` implements it with stdio and is the only file that may include `stdio.h`. `compiler/sys_stub.c` is the CONS-32 implementation used by the self-check, in which every entry point calls `abort`.
+- `make compiler-selfcheck`, part of `make test`, compiles the compiler with itself in C mode and runs the image until its first host request. It also rejects compiler sources that call a runtime function outside the list above or include `stdio.h` or `cons32.h`. A change that steps outside the subset fails there.
+- Write HolyC32 (`.HC`) by [HolyC32 language v1](../spec/lang/holyc32-v1.md). Follow the C17 layout and brace rules above in both dialects.
+- The size limits in [structure and size](#structure-and-size) apply unchanged: 400 lines per file and 100 per function at most, with warnings at 300 and 60.
+
 ## Build scripts, specifications and tests
 
 - Use tabs for Make recipe lines, and POSIX `sh` with four-space indentation for shell scripts. Quote file paths and handle failed commands explicitly.

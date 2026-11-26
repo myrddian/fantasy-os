@@ -1,0 +1,126 @@
+#ifndef CONS32_COMPILER_GEN_H
+#define CONS32_COMPILER_GEN_H
+
+#include "codegen.h"
+
+/*
+ * Code generator internals, shared by the codegen*.c files. Conventions:
+ * - gen_expr pushes an expression's value: one canonical word for a scalar, the address for a
+ *   record (struct or union), nothing for void (spec/abi/c-calling-v1.md#values-in-words).
+ * - Between statements the function's part of the data stack is empty.
+ * - Every automatic object has a 4-aligned frame slot at a negative offset from FP.
+ */
+
+typedef enum Helper { HELPER_COPY4, HELPER_COPY1, HELPER_ZERO4, HELPER_COUNT } Helper;
+
+/* A loop or switch that break or continue may name. */
+typedef struct Jump {
+    const Node *target;
+    int break_id;
+    int continue_id;
+} Jump;
+
+/* An active switch: its case labels in source order. */
+typedef struct Switch {
+    const Node **cases;
+    int *ids;
+    int count;
+    int pos;
+    int default_id;
+} Switch;
+
+typedef struct Gen {
+    Program *prog;
+    Image *im;
+    int *ids;       /* program id -> image id, or -1 */
+    int32_t *slots; /* program id -> frame offset of a local */
+    Obj *fn;
+    uint32_t frame; /* frame bytes allocated so far in fn */
+    int32_t ret_slot;   /* the result pointer of a record-returning function */
+    int32_t va_slot;    /* the variadic base */
+    int32_t count_slot; /* the variadic word count during the prologue */
+    Jump *jumps;
+    int jump_count;
+    int jump_cap;
+    Switch *switches;
+    int switch_count;
+    int switch_cap;
+    Node **spine; /* scratch for walking left-deep operator chains without recursion */
+    int spine_len;
+    int spine_cap;
+    int helpers[HELPER_COUNT]; /* image ids, or -1 until first used */
+} Gen;
+
+/* codegen.c */
+void gen_op(Gen *g, Op op);
+void gen_imm(Gen *g, Op op, uint32_t v);
+void gen_jump(Gen *g, Op op, int id);
+int gen_new_label(Gen *g);
+void gen_label(Gen *g, int id);
+int32_t gen_frame_alloc(Gen *g, int size);
+int32_t gen_slot(Gen *g, const Obj *obj);
+void gen_internal_error(const Node *n, const char *what);
+void *gen_grow(void *data, int *cap, int need, size_t size);
+int gen_spine_push(Gen *g, Node *n);
+
+/* codegen_symbols.c */
+int gen_obj_ref(Gen *g, Obj *obj);
+int gen_label_ref(Gen *g, int prog_id);
+int gen_helper(Gen *g, Helper h);
+
+/* codegen_data.c */
+void gen_static_objects(Gen *g);
+void gen_helpers(Gen *g);
+
+/* codegen_start.c: the code at address 0 and the routines the runtime's start file calls. */
+void gen_startup(Gen *g);
+void gen_hooks(Gen *g);
+int gen_is_hook(const char *name);
+
+/* codegen_expr.c */
+void gen_expr(Gen *g, Node *n);
+void gen_discard(Gen *g, Node *n);
+void gen_branch_false(Gen *g, Node *n, int label);
+
+/* codegen_ops.c */
+void gen_convert(Gen *g, const Type *from, const Type *to);
+void gen_binop(Gen *g, NodeKind kind, const Type *type);
+void gen_add_const(Gen *g, uint32_t v);
+
+/* codegen_lvalue.c */
+void gen_addr(Gen *g, Node *n);
+void gen_load(Gen *g, const Type *t);
+void gen_store(Gen *g, const Type *t);
+int gen_is_word(const Type *t);
+int gen_is_frame_word(const Node *n);
+void gen_assign(Gen *g, Node *n, int want);
+void gen_update(Gen *g, Node *n, int want);
+
+/* codegen_call.c */
+void gen_call(Gen *g, Node *n);
+void gen_va_start(Gen *g, Node *n);
+void gen_va_arg(Gen *g, Node *n);
+void gen_prologue_args(Gen *g, Obj *fn);
+
+/* codegen_record.c */
+void gen_copy(Gen *g, const Type *t);
+void gen_zero_slot(Gen *g, int32_t slot, int size);
+int gen_push_record(Gen *g, Node *n);
+void gen_pop_record(Gen *g, int32_t slot, int size);
+
+/* codegen_stmt.c */
+void gen_stmt(Gen *g, Node *n);
+void gen_push_jump(Gen *g, const Node *target, int break_id, int continue_id);
+void gen_local_init(Gen *g, Obj *obj, Init *init);
+void gen_return(Gen *g, Node *value);
+
+/* codegen_holyc.c */
+void gen_native(Gen *g, Node *n);
+void gen_asm(Gen *g, Node *n);
+void gen_toplevel_hook(Gen *g);
+
+/* codegen_switch.c */
+void gen_switch(Gen *g, Node *n);
+int gen_case_label(Gen *g, const Node *n);
+
+#endif

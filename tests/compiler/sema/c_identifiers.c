@@ -1,0 +1,17 @@
+// The HolyC32 words are ordinary identifiers in C, and a bare string statement is valid C.
+typedef unsigned U32;
+typedef int Bool;
+struct class_holder { int class; };
+int asm(int x) { return x; }
+
+int main(void)
+{
+    U32 v = 1;
+    Bool ok = 1;
+    int U0 = 2, device = 3, interrupt = 4, Fix = 5;
+    struct class_holder h;
+
+    "valid C: an expression statement that does nothing";
+    h.class = asm(U0);
+    return (int)(v + ok + device + interrupt + Fix + h.class);
+}

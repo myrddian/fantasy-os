@@ -1,0 +1,97 @@
+#include "gen.h"
+
+#include <string.h>
+
+/* The startup code at address 0 and the three routines that compiler/runtime/start.c declares
+ * but only the code generator can supply (spec/abi/c-calling-v1.md#startup):
+ *   __cc_toplevel  calls each HolyC32 file's top-level routine in command-line order, so it is
+ *                  empty for C. A program that defines __cc_toplevel itself replaces it.
+ *   __cc_main      calls main with zero arguments and leaves its result, or 0 without main.
+ *   __cc_halt      halts the machine with its argument as TOS.
+ */
+
+static const char *const hook_names[] = { "__cc_toplevel", "__cc_main", "__cc_halt" };
+
+#define HOOK_COUNT 3
+
+int gen_is_hook(const char *name)
+{
+    int i;
+
+    for (i = 0; name != NULL && i < HOOK_COUNT; i++) {
+        if (strcmp(name, hook_names[i]) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static Obj *find_function(Program *p, const char *name)
+{
+    Obj *obj;
+
+    for (obj = p->objects; obj != NULL; obj = obj->next) {
+        if (obj->is_function && obj->linkage == LINK_EXTERNAL && obj->name != NULL &&
+            strcmp(obj->name, name) == 0) {
+            return obj;
+        }
+    }
+    return NULL;
+}
+
+/* CALL _start, then HALT with its result as TOS. Without a runtime start file the program
+ * halts with 0. */
+void gen_startup(Gen *g)
+{
+    Obj *start = find_function(g->prog, "_start");
+
+    if (start == NULL || !start->is_defined) {
+        gen_imm(g, OP_LIT, 0);
+    } else {
+        gen_jump(g, OP_CALL, gen_obj_ref(g, start));
+    }
+    gen_op(g, OP_HALT);
+}
+
+static void gen_main_hook(Gen *g)
+{
+    Obj *main_fn = find_function(g->prog, "main");
+    int i;
+
+    if (main_fn == NULL || !main_fn->is_defined) {
+        gen_imm(g, OP_LIT, 0);
+        gen_op(g, OP_RET);
+        return;
+    }
+    for (i = 0; i < main_fn->type->param_count; i++) {
+        gen_imm(g, OP_LIT, 0); /* argc 0, argv NULL */
+    }
+    gen_jump(g, OP_CALL, gen_obj_ref(g, main_fn));
+    if (main_fn->type->base->kind == TY_VOID) {
+        gen_imm(g, OP_LIT, 0);
+    }
+    gen_op(g, OP_RET);
+}
+
+static void gen_hook(Gen *g, Obj *obj)
+{
+    gen_label(g, gen_obj_ref(g, obj));
+    if (strcmp(obj->name, "__cc_toplevel") == 0) {
+        gen_toplevel_hook(g);
+    } else if (strcmp(obj->name, "__cc_main") == 0) {
+        gen_main_hook(g);
+    } else {
+        gen_op(g, OP_HALT); /* the argument is already TOS */
+    }
+}
+
+void gen_hooks(Gen *g)
+{
+    Obj *obj;
+
+    for (obj = g->prog->objects; obj != NULL; obj = obj->next) {
+        if (obj->is_function && !obj->is_defined && obj->is_used && gen_is_hook(obj->name)) {
+            gen_hook(g, obj);
+        }
+    }
+}

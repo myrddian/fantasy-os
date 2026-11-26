@@ -1,0 +1,63 @@
+#include "buffer.h"
+
+#include "sys.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#define FIRST_CAPACITY 64u
+
+void buf_init(Buffer *b)
+{
+    b->data = NULL;
+    b->len = 0;
+    b->cap = 0;
+}
+
+static void reserve(Buffer *b, size_t extra)
+{
+    size_t want = b->len + extra + 1u;
+    size_t cap = b->cap == 0 ? FIRST_CAPACITY : b->cap;
+    char *grown;
+
+    if (want <= b->cap) {
+        return;
+    }
+    while (cap < want) {
+        cap *= 2u;
+    }
+    grown = realloc(b->data, cap);
+    if (grown == NULL) {
+        sys_diag("cons32cc: error: out of memory\n");
+        sys_exit(1);
+        return;
+    }
+    b->data = grown;
+    b->cap = cap;
+}
+
+void buf_put(Buffer *b, const void *bytes, size_t size)
+{
+    reserve(b, size);
+    if (size != 0) {
+        memcpy(b->data + b->len, bytes, size);
+    }
+    b->len += size;
+    b->data[b->len] = '\0';
+}
+
+void buf_putc(Buffer *b, char c)
+{
+    buf_put(b, &c, 1u);
+}
+
+void buf_puts(Buffer *b, const char *s)
+{
+    buf_put(b, s, strlen(s));
+}
+
+void buf_free(Buffer *b)
+{
+    free(b->data);
+    buf_init(b);
+}

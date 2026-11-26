@@ -1,0 +1,12 @@
+defined_ok
+arith_ok
+bits_ok
+unsigned_wrap_ok
+limits_ok
+ternary_ok
+ternary_unsigned_ok
+short_circuit_ok
+ident_zero_ok
+compare_ok
+literals_ok
+chars_ok

@@ -1,6 +1,6 @@
 # 0010 · Phase 5a: platform groundwork and the C/HolyC32 compiler
 
-**Status:** Accepted. The platform half is implemented; the compiler half follows. Amends [0009](0009-cpu-v1.md) with one additive interrupt input. Amends [0007](0007-native-stack-machine.md) with native ISA v2 and [0008](0008-personal-computer-devices.md) with text mode, an interrupt controller, a larger disk and character input. Amends [0006](0006-phase2-memory.md) with 16 MiB of RAM.
+**Status:** Accepted. Platform and compiler implemented. Amends [0009](0009-cpu-v1.md) with one additive interrupt input. Amends [0007](0007-native-stack-machine.md) with native ISA v2 and [0008](0008-personal-computer-devices.md) with text mode, an interrupt controller, a larger disk and character input. Amends [0006](0006-phase2-memory.md) with 16 MiB of RAM.
 
 ## Context
 
@@ -139,7 +139,7 @@ The builder chooses the exact opcode numbers, encodings, trap reasons and the v2
   The host version of that layer uses stdio and `exit`. The machine version comes in 5c.
 - **Memory.** The compiler allocates from arenas built on the runtime's `malloc` and never frees individually. That suits a compiler and a small machine alike.
 - **Fatal errors** go through the portability layer's exit. The compiler needs no `setjmp`.
-- **Self-check build.** The 5a self-check compiles the compiler with a **stub portability layer** whose functions trap. The resulting image must build and validate. Running it waits for 5c.
+- **Self-check build.** The 5a self-check compiles the compiler with a **stub portability layer** whose functions trap. The resulting image must build and validate. As implemented, `make compiler-selfcheck` also runs the image: it starts, and `main` runs until the stub's `abort` halts it with TOS `DEADBEEF` at the first host request. Compiling real input on the machine waits for 5c.
 
 **Freestanding runtime.** The compiler ships the runtime every program links against. It is written in C, so both dialects can use it:
 

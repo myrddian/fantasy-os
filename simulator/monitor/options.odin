@@ -10,7 +10,7 @@ import cpu "cons32:simulator/bindings"
 Options :: struct {
 	program, native_program, restore, save, rom: string,
 	frame, wav, disk, disk_out, text:           string,
-	clocks:                                     u32,
+	clocks, max_clocks:                         u32,
 	explicit_clocks, trace_micro:               bool,
 }
 
@@ -40,6 +40,24 @@ parse_options :: proc(args: []string) -> (Options, string) {
 			}
 			options.clocks = value
 			options.explicit_clocks = true
+		case "--max-clocks":
+			if options.max_clocks != 0 || index == len(args) {
+				return {}, "Expected one maximum clock budget"
+			}
+			value: u64
+			for digit in args[index] {
+				if digit < '0' || digit > '9' {
+					return {}, "Invalid maximum clock budget"
+				}
+				value = value * 10 + u64(digit - '0')
+				if value > 4294967295 {
+					return {}, "Maximum clock budget must be at most 4294967295"
+				}
+			}
+			if value == 0 {
+				return {}, "Maximum clock budget must be positive"
+			}
+			options.max_clocks = u32(value)
 		case "--trace-micro":
 			options.trace_micro = true
 			continue
@@ -81,6 +99,9 @@ parse_options :: proc(args: []string) -> (Options, string) {
 			continue
 		}
 		index += 1
+	}
+	if options.max_clocks != 0 && options.explicit_clocks {
+		return {}, "Use either --clocks or --max-clocks, not both"
 	}
 	if options.restore != "" &&
 	   (options.program != "" || options.native_program != "" || options.rom != "" || options.disk != "") {

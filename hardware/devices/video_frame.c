@@ -24,30 +24,23 @@ uint32_t video_render_edges(uint32_t background_samples, uint32_t sprite_samples
     return 512 + (background_samples + 7) / 8 + (sprite_samples + 3) / 4;
 }
 
-static uint32_t video_render(uint8_t *state)
-{
-    uint32_t back = video_read(state, VIDEO_FRONT) ^ 1;
-    uint32_t size = video_read(state, VIDEO_BACK_SIZE);
-    uint32_t enabled =
-        (video_read(state, VIDEO_BG0_CONTROL) & 1) + (video_read(state, VIDEO_BG1_CONTROL) & 1);
-
-    /* Until layer drawing is connected, render the backdrop and charge background work. */
-    memset(state + CONS32_SCENE_OFFSET + back * CONS32_SCENE_BYTES,
-           (int)video_read(state, VIDEO_BACKDROP), CONS32_SCENE_BYTES);
-    video_write(state, VIDEO_SPRITE_RESULT, 0);
-    video_write(state, VIDEO_SPRITE_SAMPLES, 0);
-    video_write(state, VIDEO_DROPPED, 0);
-    return enabled * (size & 0xffff) * (size >> 16);
-}
-
 uint64_t video_submit(uint8_t *state)
 {
     if (video_read(state, VIDEO_STATE) != VIDEO_IDLE) {
         return BUS_FAILURE;
     }
 
-    video_write(state, VIDEO_BACK_SIZE, video_read(state, VIDEO_SCENE_SIZE));
-    uint32_t background_samples = video_render(state);
+    uint32_t size = video_read(state, VIDEO_SCENE_SIZE);
+    uint32_t enabled =
+        (video_read(state, VIDEO_BG0_CONTROL) & 1) + (video_read(state, VIDEO_BG1_CONTROL) & 1);
+    uint32_t background_samples = enabled * (size & 0xffff) * (size >> 16);
+
+    video_write(state, VIDEO_BACK_SIZE, size);
+    video_render(state);
+    /* Sprite admission and accounting are added together. */
+    video_write(state, VIDEO_SPRITE_RESULT, 0);
+    video_write(state, VIDEO_SPRITE_SAMPLES, 0);
+    video_write(state, VIDEO_DROPPED, 0);
     uint32_t edges =
         video_render_edges(background_samples, video_read(state, VIDEO_SPRITE_SAMPLES));
     video_write(state, VIDEO_RENDER_EDGES, edges);

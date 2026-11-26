@@ -45,4 +45,16 @@ static inline void put_map(uint8_t *state, uint32_t layer, uint32_t mx, uint32_t
     bytes[1] = (uint8_t)(entry >> 8);
 }
 
+static inline const uint8_t *put_sprite(uint8_t *state, uint32_t index, const uint32_t words[16])
+{
+    uint32_t base = UINT32_C(0xf0250000) + 64 * index;
+    for (uint32_t word = 0; word < 16; word++) {
+        uint64_t reply = vwrite(state, base + 4 * word, words[word]);
+        if (reply != CONS32_BUS_READY) {
+            return 0;
+        }
+    }
+    return state + CONS32_SPRITE_OFFSET + 64 * index;
+}
+
 #endif

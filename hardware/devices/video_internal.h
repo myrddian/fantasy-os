@@ -5,6 +5,14 @@
 
 #define VIDEO_CLOCK_HZ UINT32_C(16000000)
 #define VIDEO_PALETTE_BYTES UINT32_C(1024)
+#define VIDEO_SPRITE_COUNT UINT32_C(128)
+#define VIDEO_SPRITE_BYTES UINT32_C(64)
+#define VIDEO_SPRITE_ENABLE UINT32_C(1)
+#define VIDEO_SPRITE_AFFINE UINT32_C(2)
+
+typedef struct {
+    int32_t left, top, right, bottom;
+} Video_Box;
 
 enum video_render_state { VIDEO_IDLE, VIDEO_BUSY, VIDEO_READY };
 
@@ -46,6 +54,21 @@ enum video_word {
     VIDEO_DROPPED,
 };
 
+static inline int32_t video_signed_halfword(uint32_t bits)
+{
+    return (int32_t)((bits & 0xffff) ^ 0x8000) - 0x8000;
+}
+
+static inline Video_Box video_intersect(Video_Box a, Video_Box b)
+{
+    return (Video_Box){
+        a.left > b.left ? a.left : b.left,
+        a.top > b.top ? a.top : b.top,
+        a.right < b.right ? a.right : b.right,
+        a.bottom < b.bottom ? a.bottom : b.bottom,
+    };
+}
+
 static inline uint32_t video_read(const uint8_t *state, enum video_word word)
 {
     return le_read(state + CONS32_VIDEO_OFFSET + 4 * word);
@@ -70,6 +93,7 @@ uint32_t video_render_edges(uint32_t background_samples, uint32_t sprite_samples
 bool video_word_valid(enum video_word word, uint32_t value);
 uint64_t video_register_access(uint8_t *state, uint32_t offset, bool write, uint32_t data);
 uint64_t video_submit(uint8_t *state);
+void video_render(uint8_t *state);
 uint32_t video_valid(const uint8_t *state);
 
 /* Tile pixel coordinates are 0–7 on each axis. */
@@ -78,5 +102,9 @@ int64_t video_floor_div17(int64_t value);
 /* The modulus must be positive. */
 uint32_t video_mod(int64_t value, uint32_t modulus);
 uint32_t video_background_sample(const uint8_t *state, uint32_t layer, uint32_t dx, uint32_t dy);
+
+uint32_t video_sprite_box(const uint8_t *descriptor, uint32_t scene_size, Video_Box *clipped);
+uint32_t video_sprite_sample(const uint8_t *state, const uint8_t *descriptor, int32_t dx,
+                             int32_t dy);
 
 #endif

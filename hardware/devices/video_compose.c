@@ -1,33 +1,14 @@
 #include "video_internal.h"
 
-typedef struct {
-    int32_t left, top, right, bottom;
-} Video_Rect;
-
-static int32_t signed_halfword(uint32_t bits)
+static Video_Box video_rect(uint32_t origin, uint32_t size, int32_t scale)
 {
-    return (int32_t)((bits & 0xffff) ^ 0x8000) - 0x8000;
-}
-
-static Video_Rect video_rect(uint32_t origin, uint32_t size, int32_t scale)
-{
-    int32_t left = signed_halfword(origin);
-    int32_t top = signed_halfword(origin >> 16);
-    return (Video_Rect){
+    int32_t left = video_signed_halfword(origin);
+    int32_t top = video_signed_halfword(origin >> 16);
+    return (Video_Box){
         left,
         top,
         left + scale * (int32_t)(size & 0xffff),
         top + scale * (int32_t)(size >> 16),
-    };
-}
-
-static Video_Rect intersect(Video_Rect a, Video_Rect b)
-{
-    return (Video_Rect){
-        a.left > b.left ? a.left : b.left,
-        a.top > b.top ? a.top : b.top,
-        a.right < b.right ? a.right : b.right,
-        a.bottom < b.bottom ? a.bottom : b.bottom,
     };
 }
 
@@ -49,11 +30,12 @@ static void compose_scene(const uint8_t *state, const uint8_t *raster, uint8_t *
     }
 
     int32_t scale = (control & 2) != 0 ? 2 : 1;
-    Video_Rect scene = video_rect(video_read(state, VIDEO_DISPLAY_ORIGIN),
-                                  video_read(state, VIDEO_FRONT_SIZE), scale);
-    Video_Rect clip = video_rect(video_read(state, VIDEO_DISPLAY_CLIP_ORIGIN),
-                                 video_read(state, VIDEO_DISPLAY_CLIP_SIZE), 1);
-    Video_Rect window = intersect(intersect(scene, clip), (Video_Rect){0, 0, width, height});
+    Video_Box scene = video_rect(video_read(state, VIDEO_DISPLAY_ORIGIN),
+                                 video_read(state, VIDEO_FRONT_SIZE), scale);
+    Video_Box clip = video_rect(video_read(state, VIDEO_DISPLAY_CLIP_ORIGIN),
+                                video_read(state, VIDEO_DISPLAY_CLIP_SIZE), 1);
+    Video_Box window =
+        video_intersect(video_intersect(scene, clip), (Video_Box){0, 0, width, height});
     uint32_t key = video_read(state, VIDEO_DISPLAY_KEY);
     const uint8_t *front =
         state + CONS32_SCENE_OFFSET + CONS32_SCENE_BYTES * video_read(state, VIDEO_FRONT);

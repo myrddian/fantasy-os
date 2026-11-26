@@ -183,9 +183,12 @@ void input_set_home(int32_t id);
 void sound_task_end(Task *task);
 void input_task_end(Task *task);
 
-/* fs.c: the file system lock. An ending task gives it up, and a kill of its owner waits. */
+/* fs.c: the file system lock. An ending task gives it up, and a kill of its owner waits. It also
+ * has the check, which every call that writes to a caller's buffer makes, that the buffer lies in
+ * RAM: 0, or -4. */
 void fs_task_end(Task *task);
 bool fs_defer_kill(Task *task);
+int32_t fs_check_buffer(const void *buf, uint32_t size);
 
 /* codearea.c: first-fit blocks in the code area, used with the lock held. */
 uint32_t codearea_alloc(uint32_t size);
@@ -237,8 +240,13 @@ void symbols_withdraw_range(uint32_t base, uint32_t end);
 void Panic(const char *message);
 void kernel_halt(uint32_t tos);
 
-/* shell.c: run and supervise the interactive shell. */
-void kernel_run_shell(void);
+/* shell.c: run a session program and supervise it, and session.c: choose it from
+ * /SYS/BOOT.CFG and fall back to the shell. */
+#define SHELL_PATH "/BIN/SHELL"
+#define SUPERVISE_QUICK_ENDS 5u /* quick ends in a row after which supervision gives up */
+#define SUPERVISE_GAVE_UP 1     /* kernel_supervise's result then */
+int32_t kernel_supervise(const char *path);
+void kernel_run_session(void);
 
 /* main.c in the real kernel, replaced by demos or the test kernel. */
 void KernelMain(void);

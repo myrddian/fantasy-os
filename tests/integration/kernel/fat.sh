@@ -3,8 +3,8 @@
 #        fat.sh compare|compare-checkpoint TOOL SYSTEM-IMG IMAGE KERNEL-OUT
 # The disk side of the test kernel's fat tests (kernel/test/fat_test.c, fat_v2_test.c,
 # fat_full_test.c and fat_task_test.c). prepare makes the image the test kernel boots with: a
-# copy of the system disk, whose /BIN/TST programs the load tests run, with /BIG.DAT taking all
-# but 200 of the free clusters, so the full-disk test is short. compare builds the same image
+# copy of the system disk without /SYS, whose /BIN/TST programs the load tests run, with /BIG.DAT
+# taking all but 200 of the free clusters, so the full-disk test is short. compare builds the same image
 # again, replays every change the fat tests make with cons32-disk, in the kernel's order, and
 # checks the image the monitor saved (KERNEL-OUT) is byte-identical, stamps and the change counter
 # included (spec/disk/fat-v2.md). The fill takes every free slot and cluster, which hides how
@@ -30,6 +30,9 @@ fail() {
 
 prepare() {
     cp "$system" "$image"
+    # The fat tests make /SYS themselves, and the test kernel boots no session.
+    "$tool" "$image" rm /SYS/BOOT.CFG
+    "$tool" "$image" rm /SYS
     head -c $((($(free_clusters) - LEFT_CLUSTERS) * 512)) /dev/zero >"$work/big"
     "$tool" "$image" put "$work/big" /BIG.DAT
 }

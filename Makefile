@@ -289,7 +289,8 @@ build/kernel-test.c32n: $(KERNEL_TEST_SOURCES) $(KERNEL_HEADERS) $(wildcard kern
 # The system disk: /BIN holds the system programs, the shell (one program object built from
 # system/shell/shell.HC, which includes the other system/shell files) and the MOD player.
 # /BIN/TST holds each test program as a program object named by its stem, /DEMO holds the demo
-# programs, /MUSIC holds the bundled MOD, and /README.TXT describes the disk.
+# programs, /MUSIC holds the bundled MOD, /README.TXT describes the disk and /SYS/BOOT.CFG names
+# the session program that the kernel runs at boot.
 KERNEL_PROGRAMS = $(wildcard tests/kernel/programs/*.c tests/kernel/programs/*.HC)
 SHELL_SOURCES = $(wildcard system/shell/*.HC)
 MOD_SOURCES = $(wildcard system/sound/mod_*.HC) system/sound/mod.h
@@ -310,7 +311,8 @@ build/synthdemo.o: system/sound/synthdemo.HC $(KERNEL_HEADERS) build/cons32cc $(
 	build/cons32cc -I kernel/include -o $@ $<
 
 build/system.img: $(KERNEL_PROGRAMS) $(SHELL_SOURCES) system/shell/shell.h kernel/include/kernel.h \
-                  system/README.TXT build/cons32cc build/cons32-disk $(SOUND_PROGRAMS) build/test.mod
+                  system/README.TXT system/BOOT.CFG build/cons32cc build/cons32-disk $(SOUND_PROGRAMS) \
+                  build/test.mod
 	rm -f $@.tmp
 	mkdir -p build/programs
 	build/cons32-disk $@.tmp format
@@ -326,6 +328,8 @@ build/system.img: $(KERNEL_PROGRAMS) $(SHELL_SOURCES) system/shell/shell.h kerne
 	build/cons32cc -I kernel/include -o build/programs/SHELL.o system/shell/shell.HC
 	build/cons32-disk $@.tmp put build/programs/SHELL.o /BIN/SHELL
 	build/cons32-disk $@.tmp put system/README.TXT /README.TXT
+	build/cons32-disk $@.tmp mkdir /SYS
+	build/cons32-disk $@.tmp put system/BOOT.CFG /SYS/BOOT.CFG
 	build/cons32-disk $@.tmp put build/modplay.o /BIN/MODPLAY
 	build/cons32-disk $@.tmp put build/copper.o /DEMO/COPPER
 	build/cons32-disk $@.tmp put build/synthdemo.o /DEMO/SYNTH

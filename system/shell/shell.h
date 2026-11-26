@@ -11,7 +11,7 @@
 #include <string.h>
 
 #define LINE_MAX 72 // the longest command line, so the prompt and the line fit on one row
-#define ARGS_MAX 4  // the command and at most three arguments
+#define ARGS_MAX (LINE_MAX / 2 + 1) // every word a line can hold
 
 class Command {
     U8 *name; // lowercase; commands are matched case-insensitively

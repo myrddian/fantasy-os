@@ -242,6 +242,24 @@ void *cons32_heap_realloc(Cons32Heap *heap, void *ptr, size_t size)
     return fresh;
 }
 
+/* The walk covers [start, top), where the blocks tile the heap. */
+void cons32_heap_usage(const Cons32Heap *heap, uint32_t *total, uint32_t *used)
+{
+    const char *p;
+    uint32_t in_use = 0;
+
+    if (heap == NULL) {
+        heap = &program_heap;
+    }
+    for (p = heap->start; p < heap->top; p += block_size((const Block *)p)) {
+        if ((((const Block *)p)->size & IN_USE) != 0) {
+            in_use += block_size((const Block *)p);
+        }
+    }
+    *total = (uint32_t)(heap->end - heap->start);
+    *used = in_use;
+}
+
 /* The standard calls, on the program's own heap. */
 
 void *malloc(size_t size)

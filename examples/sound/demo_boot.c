@@ -12,5 +12,5 @@ void sound_demo_boot(const char *program)
         TaskForeground(id);
         TaskWait(id);
     }
-    kernel_run_shell();
+    kernel_run_session();
 }

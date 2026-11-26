@@ -2,5 +2,5 @@
 
 void KernelMain(void)
 {
-    kernel_run_shell();
+    kernel_run_session();
 }

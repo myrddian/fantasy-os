@@ -94,9 +94,50 @@ int32_t TaskRun(const char *path, int32_t priority);
 int32_t TaskRunWith(const char *path, const char *args, int32_t priority, uint32_t heap_pages);
 char **TaskArgv(int32_t *argc);
 
-/* Console input: characters go to the foreground task (spec/abi/kernel-v1.md#console-input). */
+/* Console input: key and character events go to the foreground task, in one queue
+ * (spec/abi/kernel-v1.md#console-input). GetChar takes the next character and skips key events,
+ * GetEvent takes the next event word of either kind. */
 int32_t GetChar(void);
 bool KeyAvail(void);
+int32_t GetEvent(void);
+
+/* Console output: the text screen's cells and cursor (spec/abi/kernel-v1.md#console-output).
+ * Positions are a column x and a row y from 0, 0 at the top left. */
+void ConGoto(int32_t x, int32_t y);
+void ConClear(void);
+void ConPutAt(int32_t x, int32_t y, uint8_t ch, uint8_t attr);
+void ConSize(int32_t *w, int32_t *h);
+
+/* What MemInfo copies: the page pool in pages, and the code area's program part and the system
+ * heap in bytes (spec/abi/kernel-v1.md#memory-queries). */
+typedef struct KMemInfo {
+    uint32_t pool_pages_total;
+    uint32_t pool_pages_used;
+    uint32_t code_bytes_total;
+    uint32_t code_bytes_used;
+    uint32_t heap_bytes_total;
+    uint32_t heap_bytes_used;
+} KMemInfo;
+
+/* What TaskMem copies for one task: its heap's first pool page and page count, its program's
+ * code-area block, and its two stack slots, each as its limit (lowest address) and base. A
+ * field is 0 for what the task does not have. */
+typedef struct KTaskMem {
+    uint32_t heap_base;
+    uint32_t heap_pages;
+    uint32_t code_base;
+    uint32_t code_size;
+    uint32_t data_limit;
+    uint32_t data_base;
+    uint32_t return_limit;
+    uint32_t return_base;
+} KTaskMem;
+
+int32_t MemInfo(KMemInfo *out);
+int32_t TaskMem(int32_t id, KTaskMem *out);
+
+/* The session program that /SYS/BOOT.CFG names (spec/abi/kernel-v1.md#session). */
+const char *SessionPath(void);
 
 /* Symbols (spec/abi/kernel-v1.md#symbol-calls). */
 uint32_t SymLookup(const char *name);

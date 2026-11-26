@@ -2,7 +2,8 @@
 
 #include <string.h>
 
-/* TaskInfo, TaskForeground and a task blocked in GetChar (spec/abi/kernel-v1.md#console-input).
+/* TaskInfo, TaskForeground and tasks blocked in GetChar and GetEvent
+ * (spec/abi/kernel-v1.md#console-input).
  * The test kernel has no home task and no input arrives, so a reader stays blocked until it is
  * killed, and the foreground it had falls back to no task. */
 
@@ -11,6 +12,11 @@ static volatile int32_t got = -100;
 static void read_one(void)
 {
     got = GetChar();
+}
+
+static void read_event(void)
+{
+    got = GetEvent();
 }
 
 static bool info_checks(void)
@@ -47,6 +53,11 @@ bool test_input_calls(void)
     CHECK(TaskForeground(reader) == 0 && TaskForeground(reader) == 0 && !KeyAvail());
     TaskSleep(20);
     CHECK(kernel_task_table[reader].state == TASK_BLOCKED && got == -100);
+    CHECK(TaskKill(reader) == 0 && TaskWait(reader) == -1 && got == -100);
+    reader = TaskSpawnFn(&read_event, "events", TASK_SYSTEM, 1);
+    CHECK(reader > 0 && TaskForeground(reader) == 0);
+    TaskSleep(20);
+    CHECK(kernel_task_table[reader].state == TASK_BLOCKED && got == -100 && !KeyAvail());
     CHECK(TaskKill(reader) == 0 && TaskWait(reader) == -1 && got == -100);
     return !KeyAvail();
 }

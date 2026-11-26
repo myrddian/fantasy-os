@@ -32,11 +32,21 @@ The code at address 0 calls `_start`, as for every C program ([startup](c-callin
 4. Select text mode and clear the console.
 5. Check the system heap's size, empty the page pool, make the boot code task 0, the idle task, export the kernel's functions in [export table](#exports) order, write the [info block](#info-block) (the magic last), install the [trap handler](#traps) and print `CONS-32 kernel 1` on the first line of the console. Then mount the disk ([files and directories](#files-and-directories)). A mount that fails prints `disk: not mounted, error <code>` with the code in decimal and is not fatal.
 6. Enable interrupt source 2, input FIFO not empty ([console input](#console-input)). Start timer 0 with a period of 160,000 edges, enable interrupt source 0 and enable interrupts ([scheduling](#scheduling)).
-7. Spawn `KernelMain()` as task 1, named `kernel`, at system priority with no heap pages of its own, so it allocates from the system heap. It runs at once, and if it returns the task ends with exit code 0. The real kernel's `KernelMain` runs the [shell](#shell): it runs `/BIN/SHELL` with `TaskRun` at interactive priority, so the task is named `SHELL`, makes it the [home task](#console-input) of console input, waits for it to end and runs it again:
-   - A shell that ended less than 1,000 ms (`TimeMs`) after `TaskRun` returned is run again only after `TaskSleep(1000)`. After 5 such quick ends in a row, `KernelMain` prints `error: /BIN/SHELL ended 5 times in a row within a second; not restarting it` and returns. A shell that lived longer resets the count and is run again at once.
-   - When `TaskRun` returns -7 (no task slot) or -3 (no space), `KernelMain` calls `TaskSleep(1000)` and tries again, for as long as it takes, and these tries print nothing and do not count as quick ends.
-   - When `TaskRun` returns -1 it prints `error: no /BIN/SHELL`, and for any other error it prints `error: /BIN/SHELL did not start, error <code>`. Then it returns, so the machine idles.
+7. Spawn `KernelMain()` as task 1, named `kernel`, at system priority with no heap pages of its own, so it allocates from the system heap. It runs at once, and if it returns the task ends with exit code 0. The real kernel's `KernelMain` runs the [session](#session).
 8. Loop on `TaskYield()` as the idle task.
+
+### Session
+
+`KernelMain` first reads `/SYS/BOOT.CFG`, a text file that names the session program, and then supervises that program. The system disk's file is the one line `SESSION=/BIN/SHELL`.
+
+- **The file.** Only its first 512 bytes are read. It is split into lines at `0A`, and each line loses any `0D` and spaces at its end. The first line that begins with `SESSION=`, in uppercase, names the session: the rest of the line is its path, used as given. Every other line is ignored. A path that is empty or longer than 255 bytes names no session.
+- **`U8 *SessionPath()`** (in C, `const char *SessionPath(void)`) returns that path, or `/BIN/SHELL` when the file is missing, unreadable or names no session. It is set once, before the session first runs, and any task may call it.
+- **Fallback.** When the file names no session, `KernelMain` prints one line and runs the shell: `session: no /SYS/BOOT.CFG; running /BIN/SHELL` for a missing file, `session: cannot read /SYS/BOOT.CFG, error <code>; running /BIN/SHELL` for any other error of `FileRead` (-8 when no disk is mounted), and `session: /SYS/BOOT.CFG names no session; running /BIN/SHELL`. A session that is not exactly `/BIN/SHELL` is supervised as below, and when supervision stops, one line says why and the shell runs, supervised in turn: `session: no <path>; running /BIN/SHELL` when `TaskRun` returns -1, `session: <path> did not start, error <code>; running /BIN/SHELL` for any other error, and `session: <path> quit within a second 5 times; running /BIN/SHELL` after 5 quick ends.
+- **Supervision.** The program runs with `TaskRun` at interactive priority, so its task is named for its file, for example `SHELL`, and becomes the [home task](#console-input) of console input. `KernelMain` waits for it to end and runs it again:
+  - A program that ended less than 1,000 ms (`TimeMs`) after `TaskRun` returned is run again only after `TaskSleep(1000)`. After 5 such quick ends in a row, supervision stops. A program that lived longer resets the count and is run again at once.
+  - When `TaskRun` returns -7 (no task slot) or -3 (no space), `KernelMain` calls `TaskSleep(1000)` and tries again, for as long as it takes, and these tries print nothing and do not count as quick ends.
+  - Any other error of `TaskRun` stops supervision.
+- **The shell.** When supervision of `/BIN/SHELL` stops, `KernelMain` prints `error: no /BIN/SHELL` for -1, `error: /BIN/SHELL ended 5 times in a row within a second; not restarting it` after 5 quick ends, or `error: /BIN/SHELL did not start, error <code>`. Then it returns, so the machine idles.
 
 The kernel replaces the runtime's `start.c` (it is built with [`-nostart`](../lang/c-builtins-v1.md#target-options)), so it also defines `abort`, `exit` and `abs` for its own code, where a call of `abort` or `exit` panics. Programs reach the exported `abort` and `exit` instead ([exports](#exports)).
 
@@ -157,9 +167,9 @@ At boot the kernel exports each entry of its export table, in order, so the firs
 | Program end | `exit`, `abort` |
 | Other | `abs` |
 
-After them come the core calls in this order: `TaskSpawnFn`, `TaskExit`, `TaskKill`, `TaskYield`, `TaskSleep`, `TaskWait`, `TaskId`, `TimeMs`, `FileRead`, `FileWrite`, `FileAppend`, `FileDelete`, `FileSize`, `DirMake`, `DirList`, `DirChange`, `DirCurrent`, `TaskRun`, `TaskInfo`, `TaskForeground`, `GetChar`, `KeyAvail`, `SymLookup` and `SymName`. New shims for `FileReadAt`, `SoundAcquire`, `FileStat`, `FileRename`, `TaskRunWith` and `TaskArgv` follow these, in that order.
+After them come the core calls in this order: `TaskSpawnFn`, `TaskExit`, `TaskKill`, `TaskYield`, `TaskSleep`, `TaskWait`, `TaskId`, `TimeMs`, `FileRead`, `FileWrite`, `FileAppend`, `FileDelete`, `FileSize`, `DirMake`, `DirList`, `DirChange`, `DirCurrent`, `TaskRun`, `TaskInfo`, `TaskForeground`, `GetChar`, `KeyAvail`, `SymLookup` and `SymName`. New shims for `FileReadAt`, `SoundAcquire`, `FileStat`, `FileRename`, `TaskRunWith`, `TaskArgv`, `GetEvent`, `ConGoto`, `ConClear`, `ConPutAt`, `ConSize`, `MemInfo`, `TaskMem` and `SessionPath` follow these, in that order.
 
-- The console exports keep the runtime's meaning, and each one holds interrupts off for the whole call, because every task shares the console. A task that traps inside one leaves no lock behind ([traps](#traps)).
+- The console exports keep the runtime's meaning, and each one holds interrupts off for the whole call, because every task shares the console. So do the [console output](#console-output) calls. A task that traps inside one leaves no lock behind ([traps](#traps)).
 - `malloc`, `free`, `realloc` and `calloc` use the calling task's heap ([task heaps](#task-heaps)).
 - `exit(code)` is `TaskExit(code)`, and `abort()` ends the caller with exit code -1.
 
@@ -326,19 +336,50 @@ The checks run in the order of the steps, and the exports, the task's creation a
 
 ### Console input
 
-Console input is the character events of the [input FIFO](../devices/mmio-v2.md#character-input-events). Exactly one task, the **foreground task**, receives them. `TaskForeground` chooses it, and there is none at boot.
+Console input is the key and character events of the [input FIFO](../devices/mmio-v2.md#character-input-events). Exactly one task, the **foreground task**, receives them. `TaskForeground` chooses it, and there is none at boot.
 
 | Signature | Result |
 | --- | --- |
 | `I32 GetChar()` | The next character for the calling task, after blocking until there is one |
 | `Bool KeyAvail()` | Whether `GetChar` would return at once |
+| `I32 GetEvent()` | The next key or character event for the calling task, after blocking until there is one |
 
-- **Delivery.** Interrupt source 2 is enabled at boot. Its handler pops at most 32 events from the FIFO and acknowledges the source, which stays pending while events remain. A character event (type 7) gives its code point. Every other event, keyboard scancodes included, is discarded: hosts send Enter and Backspace as the characters U+000A and U+0008 ([character input events](../devices/mmio-v2.md#character-input-events)).
-- **Buffer.** The characters go to a 64-character buffer that belongs to the foreground task. A character that arrives when the buffer is full, or when there is no foreground task, is dropped. The FIFO drops events itself when it is full. Nothing waits for room, so input never blocks a task or the kernel.
-- **Changing the foreground** empties the buffer, so characters typed for one task never reach another. Making the foreground task the foreground again changes nothing.
-- **`GetChar()`** returns the oldest character in the buffer if the caller is the foreground task. Otherwise it blocks, in state 3, until the caller is the foreground task and a character has arrived. It returns -4 in the idle task, which never blocks.
-- **`KeyAvail()`** is true when the caller is the foreground task and the buffer holds a character.
-- **The home task.** `KernelMain` names each shell it starts as the home task and makes it the foreground task. When the foreground task ends, however it ends, the home task becomes the foreground task, or no task when the home task itself ended. So a program the shell runs and waits on gets the input while it runs, and the shell gets it back when the program ends.
+- **Delivery.** Interrupt source 2 is enabled at boot. Its handler pops at most 32 events from the FIFO and acknowledges the source, which stays pending while events remain. Keyboard events (type 1) and character events (type 7) are kept, and every other event is discarded.
+- **Queue.** The kept events go, as the FIFO's words, to one queue of 64 events that belongs to the foreground task, in the order they arrived. An event that arrives when the queue is full, or when there is no foreground task, is dropped. The FIFO drops events itself when it is full. Nothing waits for room, so input never blocks a task or the kernel. `GetChar`, `KeyAvail` and `GetEvent` all draw from this queue, and each takes what it wants.
+- **Changing the foreground** empties the queue, so events typed for one task never reach another. Making the foreground task the foreground again changes nothing.
+- **`GetChar()`** drops the key events at the front of the queue and returns the code point of the character after them, if the caller is the foreground task. Otherwise, or when no character is queued, it blocks, in state 3, until the caller is the foreground task and a character has arrived. It returns -4 in the idle task, which never blocks.
+- **`KeyAvail()`** is true when the caller is the foreground task and a character is queued. Like `GetChar`, it drops the key events in front of the next character, so a program that polls `KeyAvail` and reads with `GetChar` never fills its queue with key events.
+- **`GetEvent()`** returns the event at the front of the queue as the FIFO word, `type << 24 | payload`, if the caller is the foreground task: `01xxxxxx` for a key, with the SDL scancode in bits 15:0 and bit 16 set for a press, and `07xxxxxx` for a character, with the code point in bits 20:0. Otherwise, or when the queue is empty, it blocks, in state 3, like `GetChar`. Every event word it returns is positive. It returns -4 in the idle task.
+- **Keys that also send a character.** The desktop sends a press of Return (scancode 40), keypad Enter (88) and Backspace (42), and Ctrl-C, both as the key event and, right after it, as the character U+000A, U+0008 or U+0003 ([character input events](../devices/mmio-v2.md#character-input-events)). MCP's `console_type` sends only the characters. A `GetEvent` reader that handles text should act on those characters and ignore the key events of these keys, so that each press counts once on every host, and use key events for keys that send no character, such as the arrows and Escape, and for releases.
+- **The home task.** `KernelMain` names each session program it starts ([session](#session)) as the home task and makes it the foreground task. When the foreground task ends, however it ends, the home task becomes the foreground task, or no task when the home task itself ended. So a program the shell runs and waits on gets the input while it runs, and the shell gets it back when the program ends.
+
+### Console output
+
+The console is text mode: 80 columns by 30 rows of cells, each a CP437 character byte and an attribute byte, in text RAM at `F0057000`, with the cursor register at `F0056004` ([text mode](../devices/mmio-v2.md#text-mode)). The console exports write at the cursor. These calls place text anywhere. A position is a column x from 0 to 79 and a row y from 0 to 29, from the top left. Each call holds interrupts off for its change, like the console exports, because every task shares the console.
+
+| Signature | Result |
+| --- | --- |
+| `U0 ConGoto(I32 x, I32 y)` | Moves the cursor to x, y, where the next console output goes |
+| `U0 ConClear()` | Blanks every cell, a space with the current attribute, and moves the cursor to 0, 0 |
+| `U0 ConPutAt(I32 x, I32 y, U8 ch, U8 attr)` | Writes the byte ch with attribute attr to the cell at x, y and leaves the cursor where it is |
+| `U0 ConSize(I32 *w, I32 *h)` | Stores the width, 80, at w and the height, 30, at h |
+
+- A position off the screen changes nothing: `ConGoto` keeps the cursor and `ConPutAt` writes no cell.
+- `ch` is the cell's byte as it is, not mapped from Unicode, so `ConPutAt` can draw any CP437 glyph.
+- `ConSize` skips a NULL pointer, and one whose word is not in RAM (`00000000–00FFFFFF`), so it never writes to the device range.
+
+### Memory queries
+
+These report the system's memory, for the memory map viewer. Each is copied with interrupts off, so it is consistent, and then to the caller.
+
+| Signature | Result |
+| --- | --- |
+| `I32 MemInfo(KMemInfo *out)` | 0, or -4 |
+| `I32 TaskMem(I32 id, KTaskMem *out)` | 0, -1 or -4 |
+
+- **`MemInfo(out)`** fills a 24-byte `KMemInfo`, six words in this order: the [page pool](#page-pool)'s pages, 1,024, and its allocated pages; the code area's program part in bytes, `00402000–007FFFFF`, and the bytes of its blocks, each rounded up to 8 as it is taken, including a block that a `TaskRun` in progress holds; and the system heap in bytes, from `__heap_start` rounded up to 8 to `003FFF00`, and the bytes of its allocated blocks, 8-byte headers included.
+- **`TaskMem(id, out)`** fills a 32-byte `KTaskMem` for task id, eight words in this order: its heap's first page address and its page count, both 0 for a task on the system heap; its program's code-area block address and size, both 0 for a task that is no program, such as a thread; and its data stack slot's limit and base and its return stack slot's limit and base ([memory map](#memory-map)). It returns -1 for a free entry and -4 for an id outside 0–63, copying nothing.
+- Both return -4 for an out that is NULL or does not lie wholly in RAM, writing nothing. `kernel.h` declares `KMemInfo` and `KTaskMem`.
 
 ### Symbols
 
@@ -351,7 +392,7 @@ Both are as defined in [symbol calls](#symbol-calls).
 
 ## Shell
 
-The shell is the HolyC32 program `/BIN/SHELL`, built with `cons32cc` from `system/shell/shell.HC`, which includes the other `system/shell/*.HC` files ([ADR 0011](../../docs/adr/0011-phase5c-kernel.md)). It is one translation unit and every function in it is `static`, so it exports nothing ([export policy](#programs)) and a program may use any name. The kernel runs it at boot ([boot](#boot)) and runs it again whenever it ends. It uses only exported kernel calls.
+The shell is the HolyC32 program `/BIN/SHELL`, built with `cons32cc` from `system/shell/shell.HC`, which includes the other `system/shell/*.HC` files ([ADR 0011](../../docs/adr/0011-phase5c-kernel.md)). It is one translation unit and every function in it is `static`, so it exports nothing ([export policy](#programs)) and a program may use any name. It is the system disk's [session](#session), so the kernel runs it at boot and runs it again whenever it ends. It uses only exported kernel calls.
 
 - **Prompt.** At start it prints `CONS-32 shell. Type help for the commands.`, then for each command the prompt `<cwd>> `, for example `/> `.
 - **Input.** It reads a line with `GetChar` and echoes it. Printable ASCII (U+0020–U+007E) is added up to 72 characters and any more is dropped. Backspace (U+0008 or U+007F) erases the last character, and U+000A or U+000D ends the line. Every other character is ignored.
@@ -365,7 +406,7 @@ The shell is the HolyC32 program `/BIN/SHELL`, built with `cons32cc` from `syste
 | `cat path` | Show a file's bytes, with a newline after the last if it has none |
 | `mkdir path` | Make a directory |
 | `rm path` | Remove a file or empty directory |
-| `run path [&]` | Run a program, found by the program lookup rule below. Without `&` it runs at interactive priority as the foreground task, the shell waits for it, takes the foreground back and prints `exit <code>`. With `&` it runs at background priority and the shell prints `task <id> started` |
+| `run path [args] [&]` | Run a program, found by the program lookup rule below, with `TaskRunWith` and the default heap. The words after path, but a last `&`, are its arguments, joined by single spaces, so the program's `argv[0]` is the path it ran and `argv[1]` on are those words. Without `&` it runs at interactive priority as the foreground task, the shell waits for it, takes the foreground back and prints `exit <code>`. With a last word `&` it runs at background priority and the shell prints `task <id> started` |
 | `ps` | The header `ID STATE    PRIORITY    NAME            PAGES`, then one line per live task in id order, printed as `%2d %-8s %-11s %-15s %u`: id, state (`ready`, `running`, `blocked` or `sleeping`), priority (`system`, `interactive` or `background`), name and heap pages |
 | `kill id` | Kill a task and print `killed task <id>`. The idle task and the kernel task cannot be killed: `error: task <id> is the idle task; it cannot be killed`, or `the kernel task` for id 1 |
 | `peek addr [count]` | Show count words (1 to 256, default 1) from addr, four per line, as `aaaaaaaa: wwwwwwww ...` in lowercase hex |

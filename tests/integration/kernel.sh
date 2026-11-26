@@ -151,10 +151,13 @@ grep -q '^TRAP task [0-9]* divider: reason 9 at [0-9a-f]\{8\} *$' "$scratch/scre
 grep -q '^TRAP task [0-9]* badputs: reason 12 at [0-9a-f]\{8\} *$' "$scratch/screen.txt" ||
     fail "no trap line for the console bus error: $(cat "$scratch/screen.txt")"
 grep -q '^console ok *$' "$scratch/screen.txt" || fail "the console failed after a trap in it"
-# The programs from /BIN: HELLO prints, MISSING's load names the symbol and BADPTR traps.
+# The programs from /BIN: HELLO prints, the loads of MISSING and DUPE name the symbol and BADPTR
+# traps.
 grep -q '^HELLO from HolyC32 *$' "$scratch/screen.txt" || fail "HELLO did not print: $(cat "$scratch/screen.txt")"
 grep -q '^TaskRun: unresolved symbol NoSuchCall *$' "$scratch/screen.txt" ||
     fail "no unresolved symbol message for MISSING: $(cat "$scratch/screen.txt")"
+grep -q '^TaskRun: symbol TaskYield is exported already *$' "$scratch/screen.txt" ||
+    fail "no exported symbol message for DUPE: $(cat "$scratch/screen.txt")"
 grep -q '^TRAP task [0-9]* BADPTR: reason 12 at [0-9a-f]\{8\} *$' "$scratch/screen.txt" ||
     fail "no trap line for BADPTR: $(cat "$scratch/screen.txt")"
 for name in load_hello load_args load_export load_missing load_badptr load_errors elf_parse_checks load_exhaustion \

@@ -1,9 +1,13 @@
 // The console shell (spec/abi/kernel-v1.md#shell): it prints the prompt, reads a line from the
 // console and runs the command it names. The kernel runs it as /BIN/SHELL and starts it again
-// whenever it ends. The commands are in files.HC, tasks.HC and monitor.HC.
+// whenever it ends. The commands are in files.HC, tasks.HC and monitor.HC, which this file
+// includes so the whole shell is one translation unit whose functions are all static.
 #include "shell.h"
+#include "files.HC"
+#include "tasks.HC"
+#include "monitor.HC"
 
-U0 CmdHelp(I32 argc, U8 **argv);
+static U0 CmdHelp(I32 argc, U8 **argv);
 
 class Command commands[] = {
     { "help", "help", "List the commands", 0, 0, &CmdHelp },
@@ -22,7 +26,7 @@ class Command commands[] = {
 
 #define COMMAND_COUNT (sizeof(commands) / sizeof(commands[0]))
 
-U0 CmdHelp(I32 argc, U8 **argv)
+static U0 CmdHelp(I32 argc, U8 **argv)
 {
     U32 i;
 
@@ -34,7 +38,7 @@ U0 CmdHelp(I32 argc, U8 **argv)
 }
 
 // What a kernel error code means, for the messages.
-U8 *ErrorText(I32 code)
+static U8 *ErrorText(I32 code)
 {
     switch (code) {
     case KERR_NOT_FOUND:
@@ -62,12 +66,12 @@ U8 *ErrorText(I32 code)
 }
 
 // error: cannot <verb> '<path>': <what the code means>
-U0 Fail(U8 *verb, const U8 *path, I32 code)
+static U0 Fail(U8 *verb, const U8 *path, I32 code)
 {
     "error: cannot %s '%s': %s\n", verb, path, ErrorText(code);
 }
 
-class Command *FindCommand(U8 *name)
+static class Command *FindCommand(U8 *name)
 {
     U32 i;
 
@@ -80,12 +84,12 @@ class Command *FindCommand(U8 *name)
 }
 
 // error: '<text>' is not <what>; usage: <the command's usage>
-U0 BadArgument(U8 *command, U8 *text, U8 *what)
+static U0 BadArgument(U8 *command, U8 *text, U8 *what)
 {
     "error: '%s' is not %s; usage: %s\n", text, what, FindCommand(command)->usage;
 }
 
-I32 DigitValue(U8 c)
+static I32 DigitValue(U8 c)
 {
     switch (c) {
     case '0' ... '9':
@@ -99,7 +103,7 @@ I32 DigitValue(U8 c)
 }
 
 // One to eight hex digits, after an optional 0x.
-Bool ParseHex(U8 *text, U32 *out)
+static Bool ParseHex(U8 *text, U32 *out)
 {
     U32 value = 0;
     I32 digits = 0;
@@ -121,7 +125,7 @@ Bool ParseHex(U8 *text, U32 *out)
 }
 
 // One to nine decimal digits.
-Bool ParseDecimal(U8 *text, I32 *out)
+static Bool ParseDecimal(U8 *text, I32 *out)
 {
     I32 value = 0;
     I32 digits = 0;
@@ -139,7 +143,7 @@ Bool ParseDecimal(U8 *text, I32 *out)
 
 // Reads a line of printable characters into line, echoing it. Backspace edits the line, Enter
 // ends it, and a character past LINE_MAX or any other control character is dropped.
-U0 ReadLine(U8 *line)
+static U0 ReadLine(U8 *line)
 {
     I32 length = 0;
 
@@ -170,7 +174,7 @@ U0 ReadLine(U8 *line)
 }
 
 // Splits line at spaces in place. Returns the number of words and keeps the first ARGS_MAX.
-I32 Split(U8 *line, U8 **argv)
+static I32 Split(U8 *line, U8 **argv)
 {
     I32 argc = 0;
 
@@ -191,7 +195,7 @@ I32 Split(U8 *line, U8 **argv)
     }
 }
 
-U0 Lowercase(U8 *text)
+static U0 Lowercase(U8 *text)
 {
     for (; *text != 0; text++) {
         if (*text >= 'A' && *text <= 'Z') {
@@ -200,7 +204,7 @@ U0 Lowercase(U8 *text)
     }
 }
 
-U0 Dispatch(U8 *line)
+static U0 Dispatch(U8 *line)
 {
     U8 *argv[ARGS_MAX];
     I32 argc = Split(line, argv);
@@ -222,7 +226,7 @@ U0 Dispatch(U8 *line)
     }
 }
 
-U0 Shell()
+static U0 Shell()
 {
     U8 line[LINE_MAX + 1];
 

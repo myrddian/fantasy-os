@@ -45,14 +45,15 @@ cmd 'ls /'
 cmd 'rm /NOPE'
 cmd 'peek 3FFF00 2'
 cmd 'peek 1000000'
-cmd 'poke 3FFF40 CAFE'
-cmd 'peek 0x3fff40'
-cmd 'poke 3FFF41 1'
+cmd 'poke BFFFF0 CAFE'
+cmd 'peek 0xbffff0'
+cmd 'poke BFFFF1 1'
 cmd 'sym Print'
 cmd 'sym 400044'
 cmd 'sym NoSuch'
 cmd 'sym 0'
 cmd 'frob'
+cmd 'peek 3FFF18'
 finish
 
 # shellcheck disable=SC2046
@@ -87,14 +88,18 @@ expect_lines 16 '/> ls /' '/>' "BIN/" "README.TXT"
 expect_lines 17 '/> rm /NOPE' '/>' "error: cannot remove '/NOPE': not found"
 expect_lines 18 '/> peek 3FFF00 2' '/>' "003fff00: 4b323343 00000001"
 expect_lines 19 '/> peek 1000000' '/>' "error: address 01000000 is outside RAM (00000000 to 00ffffff)"
-expect_lines 20 '/> poke 3FFF40 CAFE' '/>'
-expect_lines 21 '/> peek 0x3fff40' '/>' "003fff40: 0000cafe"
-expect_lines 22 '/> poke 3FFF41 1' '/>' "error: address 003fff41 is not word aligned"
+# The poke target is the last word of the page pool, which no task in this session uses.
+expect_lines 20 '/> poke BFFFF0 CAFE' '/>'
+expect_lines 21 '/> peek 0xbffff0' '/>' "00bffff0: 0000cafe"
+expect_lines 22 '/> poke BFFFF1 1' '/>' "error: address 00bffff1 is not word aligned"
 expect_lines 23 '/> sym Print' '/>' "Print $print_shim"
 expect_lines 24 '/> sym 400044' '/>' "Print+4"
 expect_lines 25 '/> sym NoSuch' '/>' "error: no symbol 'NoSuch'"
 expect_lines 26 '/> sym 0' '/>' "error: no symbol at 00000000"
 expect_lines 27 '/> frob' '/>' "error: unknown command 'frob'; type help for the list"
+# The info block's symbol count (offset 24) with the shell running is the kernel's own export
+# count: the shell's helpers are static, so it exports nothing.
+expect_lines 28 '/> peek 3FFF18' '/>' "003fff18: $(printf '%08x' "$(grep -c '^    { "' "$exports")")"
 
 # Session 2: programs and tasks. Ids are handed out in turn: kernel 1, SHELL 2, HELLO 3, ECHO 4,
 # SPIN 5, so the new shell after kill 2 is 6.
@@ -117,6 +122,9 @@ cmd 'kill x'
 cmd 'ps x'
 cmd 'kill 2' "$BOOT_CLOCKS"
 cmd 'ps'
+cmd 'kill 1'
+cmd 'run SPLIT'
+cmd 'run DUPE'
 finish
 
 expect_lines 1 '/> run HELLO' '/>' "HELLO from HolyC32" "exit 0"
@@ -139,6 +147,13 @@ expect_lines 12 '/> ps x' '/>' "error: too many arguments; usage: ps"
 # Killing the shell ends it, and the kernel starts it again.
 expect_lines 13 '/> kill 2' '/>' "CONS-32 shell. Type help for the commands."
 expect 14 '/> ps' 'any(.[]; test("^ 6 running  interactive SHELL +16$")) and all(.[]; test("^ 2 ") | not)'
+# The kernel task, which restarts the shell, cannot be killed.
+expect_lines 15 '/> kill 1' '/>' "error: task 1 is the kernel task; it cannot be killed"
+# SPLIT defines a global Split, as the shell's own helper is named, and runs beside the shell.
+expect_lines 16 '/> run SPLIT' '/>' "SPLIT 3" "exit 0"
+# DUPE defines TaskYield, which the kernel exports, and the refusal names it.
+expect_lines 17 '/> run DUPE' '/>' "TaskRun: symbol TaskYield is exported already" \
+    "error: cannot run '/BIN/DUPE': already exists"
 
 # Session 3: a full input buffer drops characters without hanging. ECHO sleeps while 96
 # characters arrive, the kernel keeps the first 64 for it, and the newline afterwards ends its

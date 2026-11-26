@@ -118,6 +118,7 @@ void KernelTrap(void)
     if (task->entry->id == 0) {
         Panic("trap in the idle task");
     }
+    sched_trap_reset();
     Print("TRAP task %u %s: reason %u at %08x\n", task->entry->id, task->entry->name,
           trap_frame[FRAME_REASON], trap_frame[FRAME_PC]);
     trap_frame[FRAME_STATUS] = 0;

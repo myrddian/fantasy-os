@@ -89,7 +89,8 @@ bool test_task_wait(void)
            TaskWait(64) == KERR_INVALID;
 }
 
-/* A killed task ends with -1 and its id is free. Bad ids are refused. */
+/* A killed task ends with -1 and its id is free. Bad ids, the idle task and the kernel task
+ * are refused. */
 bool test_task_kill(void)
 {
     int32_t id = TaskSpawnFn(&sleep_forever, "sleeper", TASK_BACKGROUND, 1);
@@ -98,8 +99,8 @@ bool test_task_kill(void)
     TaskSleep(20);
     ok = id > 0 && kernel_task_table[id].state == TASK_SLEEPING && TaskKill(id) == 0;
     ok = ok && TaskWait(id) == -1 && TaskKill(id) == KERR_NOT_FOUND;
-    return ok && TaskKill(0) == KERR_INVALID && TaskKill(64) == KERR_NOT_FOUND &&
-           TaskKill(-1) == KERR_NOT_FOUND;
+    ok = ok && TaskKill(0) == KERR_INVALID && TaskKill(1) == KERR_INVALID;
+    return ok && TaskKill(64) == KERR_NOT_FOUND && TaskKill(-1) == KERR_NOT_FOUND;
 }
 
 /* Allocates through the exports, which use this task's own heap of pool pages. A 4 KiB heap

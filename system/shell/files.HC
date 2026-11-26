@@ -7,7 +7,7 @@
 
 // Lists a directory, the current one by default. A listing that does not fit (-3) is tried
 // again in a buffer twice the size.
-U0 CmdLs(I32 argc, U8 **argv)
+static U0 CmdLs(I32 argc, U8 **argv)
 {
     const U8 *path = DirCurrent;
     U32 size;
@@ -38,7 +38,7 @@ U0 CmdLs(I32 argc, U8 **argv)
     Fail("list", path, KERR_NO_SPACE);
 }
 
-U0 CmdCd(I32 argc, U8 **argv)
+static U0 CmdCd(I32 argc, U8 **argv)
 {
     I32 result = DirChange(argv[1]);
 
@@ -49,7 +49,7 @@ U0 CmdCd(I32 argc, U8 **argv)
 
 // Shows a file's bytes as they are, and ends the last line if the file does not. A file that
 // grew since FileSize shows only the bytes that fit.
-U0 CmdCat(I32 argc, U8 **argv)
+static U0 CmdCat(I32 argc, U8 **argv)
 {
     I32 size = FileSize(argv[1]);
     I32 read;
@@ -81,7 +81,7 @@ U0 CmdCat(I32 argc, U8 **argv)
     free(buf);
 }
 
-U0 CmdMkdir(I32 argc, U8 **argv)
+static U0 CmdMkdir(I32 argc, U8 **argv)
 {
     I32 result = DirMake(argv[1]);
 
@@ -90,7 +90,7 @@ U0 CmdMkdir(I32 argc, U8 **argv)
     }
 }
 
-U0 CmdRm(I32 argc, U8 **argv)
+static U0 CmdRm(I32 argc, U8 **argv)
 {
     I32 result = FileDelete(argv[1]);
 

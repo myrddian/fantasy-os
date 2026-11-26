@@ -18,6 +18,7 @@ static uint32_t depth;
 static uint32_t ticks;
 static uint32_t slice_left;
 static bool scheduling; /* set while Schedule runs, to catch a reentry */
+static Task *taken;     /* the task Schedule took off a queue and has not yet entered */
 
 __interrupt void sched_interrupt(void);
 
@@ -80,14 +81,15 @@ static Task *take_highest(void)
     return task != NULL ? task : idle_task;
 }
 
-/* Makes next the running task. The caller switches to its context. */
+/* Makes next the running task. The caller switches to its context. Its one call comes first, so
+ * a trap there leaves current unchanged. */
 static void enter(Task *next)
 {
+    info_set(INFO_CURRENT_TASK, next->entry->id);
     current = next;
     depth = next->depth;
     slice_left = SLICE_TICKS;
     next->entry->state = TASK_RUNNING;
-    info_set(INFO_CURRENT_TASK, next->entry->id);
 }
 
 /* Runs the highest-priority ready task, which may be the caller. A running caller goes to the
@@ -106,9 +108,11 @@ void Schedule(void)
         sched_ready(prev);
     }
     next = take_highest();
+    taken = next;
     if (next == prev) {
         slice_left = SLICE_TICKS;
         prev->entry->state = TASK_RUNNING;
+        taken = NULL;
         scheduling = false;
         return;
     }
@@ -117,8 +121,23 @@ void Schedule(void)
     }
     prev->depth = depth;
     enter(next);
+    taken = NULL;
     scheduling = false;
     __builtin_switch_context(prev->context, next->context);
+}
+
+/* Called by KernelTrap, with the lock held, before it ends the trapped task. A task that runs
+ * out of stack at a call inside Schedule traps with the switch half done: the reentry flag is set
+ * and the task Schedule took to run next may be on no queue. This clears the flag and puts that
+ * task back on its queue, so the next Schedule runs normally and loses no task. A trap outside
+ * Schedule finds nothing to undo. */
+void sched_trap_reset(void)
+{
+    if (taken != NULL && taken != idle_task && taken != current) {
+        sched_ready(taken);
+    }
+    taken = NULL;
+    scheduling = false;
 }
 
 /* Switches away from the running task, which has ended, for good. */

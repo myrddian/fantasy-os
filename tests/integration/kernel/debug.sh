@@ -70,7 +70,7 @@ steps() {
 
 top=$print_shim
 pc=$print_shim
-patch=4194112 # 003FFF40, a reserved word of the info block
+patch=12582896 # 00BFFFF0, the last word of the page pool, which no task here uses
 steps probe
 top=$(value 1 '.crash.backtrace[0].address')
 pc=$(value 1 '.crash.pc')

@@ -8,7 +8,7 @@
 #define WORDS_PER_LINE 4
 
 // Whether count words from address are aligned and lie in RAM, saying why not.
-Bool InRam(U32 address, U32 count)
+static Bool InRam(U32 address, U32 count)
 {
     if (address % 4 != 0) {
         "error: address %08x is not word aligned\n", address;
@@ -21,7 +21,7 @@ Bool InRam(U32 address, U32 count)
     return true;
 }
 
-U0 CmdPeek(I32 argc, U8 **argv)
+static U0 CmdPeek(I32 argc, U8 **argv)
 {
     U32 address;
     I32 count = 1;
@@ -49,7 +49,7 @@ U0 CmdPeek(I32 argc, U8 **argv)
     }
 }
 
-U0 CmdPoke(I32 argc, U8 **argv)
+static U0 CmdPoke(I32 argc, U8 **argv)
 {
     U32 address;
     U32 value;
@@ -69,7 +69,7 @@ U0 CmdPoke(I32 argc, U8 **argv)
 
 // sym name shows the shim address of an exported name. sym addr, written with a leading digit,
 // shows the symbol the address belongs to as name+offset, the offset in decimal bytes.
-U0 CmdSym(I32 argc, U8 **argv)
+static U0 CmdSym(I32 argc, U8 **argv)
 {
     U8 *text = argv[1];
     const U8 *name;

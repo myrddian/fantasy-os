@@ -9,6 +9,7 @@
  * used again, and ids are handed out in turn, so a waiter that comes late still finds the code. */
 
 #define IDLE_ID 0
+#define KERNEL_ID 1 /* the task boot spawns to run KernelMain */
 #define NO_TASK (-1)
 
 KTaskEntry kernel_task_table[TASK_CAPACITY];
@@ -225,9 +226,16 @@ void task_abort(void)
     TaskExit(-1);
 }
 
-/* Ends task id with exit code -1. Returns 0, -4 for the idle task or -1 for an id that is out
- * of range or free. Killing the caller does not return. A task inside a file call ends when the
- * call completes (fs.c). */
+/* Whether task id is the kernel task, the one boot spawned to run KernelMain, which restarts
+ * the shell. Once it has ended, a later task that takes its id is an ordinary task. */
+static bool is_kernel_task(int32_t id)
+{
+    return id == KERNEL_ID && kernel_task_table[id].entry == (uint32_t)&KernelMain;
+}
+
+/* Ends task id with exit code -1. Returns 0, -4 for the idle task or the kernel task, or -1 for
+ * an id that is out of range or free. Killing the caller does not return. A task inside a file
+ * call ends when the call completes (fs.c). */
 int32_t TaskKill(int32_t id)
 {
     if (id == IDLE_ID) {
@@ -240,6 +248,10 @@ int32_t TaskKill(int32_t id)
     if (kernel_task_table[id].state == TASK_FREE) {
         kernel_unlock();
         return KERR_NOT_FOUND;
+    }
+    if (is_kernel_task(id)) {
+        kernel_unlock();
+        return KERR_INVALID;
     }
     if (!fs_defer_kill(&tasks[id])) {
         task_end(&tasks[id], -1);

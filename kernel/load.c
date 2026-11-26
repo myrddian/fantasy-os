@@ -98,7 +98,8 @@ static bool exported(const ElfSymbol *symbol)
 }
 
 /* Exports the program's functions when check is false. When it is true, only checks they can all
- * be exported: -2 for a name exported already, -4 for a name too long, -3 for a full table. */
+ * be exported: -2 for a name exported already, which the message names, -4 for a name too long,
+ * -3 for a full table. */
 static int32_t export_all(const ElfObject *object, bool check)
 {
     ElfSymbol symbol;
@@ -112,6 +113,9 @@ static int32_t export_all(const ElfObject *object, bool check)
             result = check ? symbols_exportable(symbol.name, &new_entries)
                            : SymExport(symbol.name, symbol.value);
         }
+    }
+    if (result == KERR_EXISTS) {
+        console_print("TaskRun: symbol %s is exported already\n", symbol.name);
     }
     if (result == 0 && symbols_count() + new_entries > SYMBOL_CAPACITY) {
         result = KERR_NO_SPACE;

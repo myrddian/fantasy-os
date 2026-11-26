@@ -160,7 +160,8 @@ bool test_load_badptr(void)
     return unchanged(&before);
 }
 
-/* Bad arguments, missing files, a library object and a file that is no object change nothing. */
+/* Bad arguments, missing files, a library object, a file that is no object and an object that
+ * exports a name taken already (DUPE defines TaskYield) change nothing. */
 bool test_load_errors(void)
 {
     Snapshot before;
@@ -172,6 +173,7 @@ bool test_load_errors(void)
     CHECK(TaskRun("/BIN", TASK_INTERACTIVE) == KERR_INVALID);
     CHECK(TaskRun("/BIN/LIBRARY", TASK_INTERACTIVE) == KERR_NOT_PROGRAM);
     CHECK(TaskRun("/README.TXT", TASK_INTERACTIVE) == KERR_NOT_PROGRAM);
+    CHECK(TaskRun("/BIN/DUPE", TASK_INTERACTIVE) == KERR_EXISTS);
     return unchanged(&before);
 }
 

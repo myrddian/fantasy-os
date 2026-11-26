@@ -188,7 +188,7 @@ A task runs a function on its own stacks: task i has stack slot i and task table
 
 - **`TaskSpawnFn`** creates a ready task that calls fn with interrupts enabled and ends with exit code 0 if fn returns. It starts in the caller's [current directory](#files-and-directories). Its heap is heap_pages pool pages, 16 (64 KiB) when heap_pages is 0. It returns -4 for a NULL fn or name or a priority outside 0–2, -7 when 64 tasks exist and -3 when the pool has no run of heap_pages free pages, in that order of checks. A failed spawn changes nothing: no entry, slot or page is taken. A new task that outranks the caller runs at once.
 - **`TaskExit(code)`** ends the calling task with code. Its heap pages return to the pool, its entry becomes free and every task waiting for it wakes with code. A [program](#programs) task's exports are withdrawn, its threads end and its code-area block is freed. If it is the foreground task, the [home task](#console-input) becomes the foreground task. It does not return.
-- **`TaskKill(id)`** ends task id the same way with exit code -1, and returns 0. Killing the caller does not return. It returns -4 for id 0 and -1 for an id that is out of range or free. A task inside a [file call](#files-and-directories) ends when that call completes: `TaskKill` returns 0 at once, and the task finishes the call and then ends with -1.
+- **`TaskKill(id)`** ends task id the same way with exit code -1, and returns 0. Killing the caller does not return. It returns -4 for the idle task, id 0, and for the kernel task, id 1, which runs `KernelMain` and restarts the shell ([boot](#boot)), and -1 for an id that is out of range or free. Once the kernel task has ended, a later task that takes id 1 is an ordinary task. A task inside a [file call](#files-and-directories) ends when that call completes: `TaskKill` returns 0 at once, and the task finishes the call and then ends with -1.
 - **`TaskYield()`** lets every other ready task of the caller's priority run before the caller runs again, and lets a higher-priority task run if one is ready.
 - **`TaskSleep(ms)`** blocks until `TimeMs()` has advanced by at least ms, then makes the task ready. It wakes on the tick that ends the wait, so it sleeps ⌈ms / 10⌉ ticks. `TaskSleep(0)` is `TaskYield()`.
 - **`TaskWait(id)`** blocks until task id ends and returns its exit code. If id is already free it returns the exit code its last task left, which stays in the entry until the id is used again, or -1 for an id never used. It returns -4 for id 0, the caller's own id or an id out of range, and when the caller is the idle task, which never blocks. In the idle task `TaskSleep` only yields.
@@ -219,6 +219,10 @@ At boot the kernel fills the trap stack fields (offsets 52–72) of a 76-byte [t
 
 A trap in the idle task writes the record and panics. A task that traps inside a kernel call that holds interrupts off, such as a console export, leaves nothing behind, because the next task resumes with its own interrupt enable and nesting depth.
 
+A task can also trap inside the scheduler, for example when it runs out of stack at a call inside `TaskYield`, `TaskSleep`, `TaskWait` or `GetChar`. Before it ends the task, the handler resets the scheduler's switch in progress: it clears the reentry check and puts a task the scheduler had taken to run, but not yet switched to, back on its ready queue. So the next switch runs normally and no ready task is lost.
+
+**Limitation.** The kernel does not check a task's stack headroom before a kernel call. A task that runs out of stack inside a [file call](#files-and-directories), after the call has begun to change the allocation table or the medium, ends with the change half applied. Stack-headroom checks are deferred to a later phase.
+
 ### Files and directories
 
 The file system is [FAT-simple v1](../disk/fat-v1.md) on the block medium of [peripherals v2](../devices/mmio-v2.md#block-medium). The calls have the effects of its [operations](../disk/fat-v1.md#operations), in the order given there: the same calls on the same image leave the same bytes as `cons32-disk` running the matching commands. Each call checks everything that can make it fail before it changes the medium, so a call that fails changes nothing.
@@ -248,7 +252,7 @@ The file system is [FAT-simple v1](../disk/fat-v1.md) on the block medium of [pe
 | `I32 FileDelete(U8 *path)` | 0 or a negative code |
 | `I32 FileSize(U8 *path)` | The size, or a negative code |
 | `I32 DirMake(U8 *path)` | 0 or a negative code |
-| `I32 DirList(U8 *path, U8 *buf, U32 max)` | The number of entries, written as `NAME.EXT` or `NAME/` lines |
+| `I32 DirList(U8 *path, U8 *buf, U32 max)` | The number of entries, written as `NAME.EXT` or `NAME.EXT/` lines |
 | `I32 DirChange(U8 *path)` | 0 or a negative code |
 | `U8 *DirCurrent()` | The calling task's current directory |
 
@@ -270,6 +274,8 @@ A program is one program object of [ELF objects v1](elf-v1.md), as `cons32cc -c`
 6. Exports each global `STT_FUNC` symbol of `.text` other than `__cc_entry` and `main` ([symbol calls](#symbol-calls)), so its shim jumps into the program.
 7. Starts the task, which calls `__cc_entry` with interrupts on and then `TaskExit` with its result.
 
+**Export policy.** In version 1 the export is implicit: every global function of a program's `.text` but `__cc_entry` and `main` goes into the one system symbol table, whether or not another program calls it, and a name that is exported already makes `TaskRun` fail with -2. So a program should declare every helper that it does not mean to share `static`. The shell exports nothing. Phase 5d revisits the policy, for example with opt-in exports or namespaces.
+
 The system heap's file copy is freed when `TaskRun` returns. The kernel has already done the rest of `start.c`'s work: the console is set up and the task's heap is its own.
 
 When the task ends, however it ends:
@@ -288,7 +294,7 @@ Withdrawal only stops new calls. A task that is executing inside another program
 | -8 | An object that breaks ELF objects v1 in any other way |
 | -3 | No room in the system heap for the file, in the code area for the block, in the symbol table for the exports or in the pool for the heap |
 | -10 | An undefined symbol that no one exports. The console shows `TaskRun: unresolved symbol <name>` |
-| -2 | A function to export whose name is exported already, for example by another copy of the program that is still running |
+| -2 | A function to export whose name is exported already, for example by another copy of the program that is still running. The console shows `TaskRun: symbol <name> is exported already` |
 | -7 | 64 tasks exist |
 
 The checks run in the order of the steps, and the exports, the task's creation and its start happen together with interrupts off, after every check. A run that fails changes nothing: no task, heap page, code-area block, symbol or system heap memory is left taken. If the calling task ends during `TaskRun`, the file copy and the block it holds are freed as it ends.
@@ -320,7 +326,7 @@ Both are as defined in [symbol calls](#symbol-calls).
 
 ## Shell
 
-The shell is the HolyC32 program `/BIN/SHELL`, built with `cons32cc -c` from `system/shell/*.HC` ([ADR 0011](../../docs/adr/0011-phase5c-kernel.md)). The kernel runs it at boot ([boot](#boot)) and runs it again whenever it ends. It uses only exported kernel calls.
+The shell is the HolyC32 program `/BIN/SHELL`, built with `cons32cc -c` from `system/shell/shell.HC`, which includes the other `system/shell/*.HC` files ([ADR 0011](../../docs/adr/0011-phase5c-kernel.md)). It is one translation unit and every function in it is `static`, so it exports nothing ([export policy](#programs)) and a program may use any name. The kernel runs it at boot ([boot](#boot)) and runs it again whenever it ends. It uses only exported kernel calls.
 
 - **Prompt.** At start it prints `CONS-32 shell. Type help for the commands.`, then for each command the prompt `<cwd>> `, for example `/> `.
 - **Input.** It reads a line with `GetChar` and echoes it. Printable ASCII (U+0020–U+007E) is added up to 72 characters and any more is dropped. Backspace (U+0008 or U+007F) erases the last character, and U+000A or U+000D ends the line. Every other character is ignored.
@@ -336,7 +342,7 @@ The shell is the HolyC32 program `/BIN/SHELL`, built with `cons32cc -c` from `sy
 | `rm path` | Remove a file or empty directory |
 | `run path [&]` | Run a program. A path without `/` names a program in `/BIN`. Without `&` it runs at interactive priority as the foreground task, the shell waits for it, takes the foreground back and prints `exit <code>`. With `&` it runs at background priority and the shell prints `task <id> started` |
 | `ps` | The header `ID STATE    PRIORITY    NAME            PAGES`, then one line per live task in id order, printed as `%2d %-8s %-11s %-15s %u`: id, state (`ready`, `running`, `blocked` or `sleeping`), priority (`system`, `interactive` or `background`), name and heap pages |
-| `kill id` | Kill a task and print `killed task <id>` |
+| `kill id` | Kill a task and print `killed task <id>`. The idle task and the kernel task cannot be killed: `error: task <id> is the idle task; it cannot be killed`, or `the kernel task` for id 1 |
 | `peek addr [count]` | Show count words (1 to 256, default 1) from addr, four per line, as `aaaaaaaa: wwwwwwww ...` in lowercase hex |
 | `poke addr value` | Write the word value at addr |
 | `sym name` | Show the shim address of an exported name as `<name> <8 hex digits>` |

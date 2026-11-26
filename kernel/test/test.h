@@ -52,6 +52,7 @@ bool fat_check(bool ok, const char *file, int line);
         }                                                                                      \
     } while (0)
 
+bool test_trap_schedule(void);
 bool test_trap_divide(void);
 bool test_trap_console(void);
 

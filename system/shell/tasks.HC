@@ -8,7 +8,7 @@ U8 *state_names[] = { "free", "ready", "running", "blocked", "sleeping" };
 U8 *priority_names[] = { "system", "interactive", "background" };
 
 // A path with no '/' names a program in /BIN. Returns false when the full path does not fit.
-Bool ProgramPath(U8 *name, U8 *path, U32 size)
+static Bool ProgramPath(U8 *name, U8 *path, U32 size)
 {
     U32 length = strlen(name);
 
@@ -29,7 +29,7 @@ Bool ProgramPath(U8 *name, U8 *path, U32 size)
 
 // Runs a program. With & it runs in the background and the shell goes on. Otherwise it gets the
 // console input while the shell waits for it, and the shell takes the input back afterwards.
-U0 CmdRun(I32 argc, U8 **argv)
+static U0 CmdRun(I32 argc, U8 **argv)
 {
     U8 path[LINE_MAX + sizeof(BIN)];
     Bool background = argc == 3;
@@ -60,7 +60,7 @@ U0 CmdRun(I32 argc, U8 **argv)
 }
 
 // One line per live task: id, state, priority, name and heap pages.
-U0 CmdPs(I32 argc, U8 **argv)
+static U0 CmdPs(I32 argc, U8 **argv)
 {
     KTaskInfo info;
     I32 id;
@@ -74,7 +74,7 @@ U0 CmdPs(I32 argc, U8 **argv)
     }
 }
 
-U0 CmdKill(I32 argc, U8 **argv)
+static U0 CmdKill(I32 argc, U8 **argv)
 {
     I32 id;
     I32 result;
@@ -85,7 +85,7 @@ U0 CmdKill(I32 argc, U8 **argv)
     }
     result = TaskKill(id);
     if (result == KERR_INVALID) {
-        "error: task %d is the idle task; it cannot be killed\n", id;
+        "error: task %d is the %s task; it cannot be killed\n", id, id == 0 ? "idle" : "kernel";
     } else if (result < 0) {
         "error: no task %d\n", id;
     } else {

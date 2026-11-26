@@ -8,6 +8,7 @@
 #define UNMAPPED 0x01000000u
 #define REASON_DIVIDE 9u
 #define REASON_BUS_ERROR 12u
+#define HEADROOM_MAX 320u /* bytes of return stack, more than a yield's deepest call chain needs */
 
 /* Crash record word indexes (spec/abi/kernel-v1.md#crash-record). */
 enum {
@@ -30,6 +31,7 @@ extern char __bss_start[];
 static volatile int zero;
 static volatile int quotient;
 static volatile uint32_t ticker;
+static volatile uint32_t headroom;
 
 static void tick_along(void)
 {
@@ -69,6 +71,57 @@ bool test_trap_divide(void)
     before = ticker;
     TaskSleep(50);
     ok = ok && ticker != before && kernel_task_table[other].state != TASK_FREE;
+    return TaskKill(other) == 0 && ok;
+}
+
+/* Recurses until less than floor's worth of return stack is left below this frame, then
+ * yields. */
+static void descend(uint32_t floor)
+{
+    volatile uint32_t here = 0;
+
+    if ((uint32_t)&here >= floor) {
+        descend(floor);
+        return;
+    }
+    TaskYield();
+}
+
+/* Yields with only headroom bytes of its return stack left, so it may trap at any call on the
+ * way into and through Schedule. Interrupts stay off, so no interrupt lands in what is left. */
+static void yield_at_the_edge(void)
+{
+    kernel_lock();
+    descend(RETURN_SLOTS_START + (uint32_t)TaskId() * SLOT_SIZE + headroom);
+    kernel_unlock();
+}
+
+static void return_at_once(void)
+{
+}
+
+/* Tasks that yield with less and less return stack left trap at every call on the way, those
+ * inside Schedule included, or yield and end. The scheduler goes on: the ticker beside them keeps
+ * its turns, and a task spawned afterwards runs and ends. */
+bool test_trap_schedule(void)
+{
+    int32_t other = TaskSpawnFn(&tick_along, "ticker", TASK_BACKGROUND, 1);
+    uint32_t runs = 0;
+    uint32_t traps = 0;
+    uint32_t before;
+    bool ok = other > 0;
+
+    for (headroom = HEADROOM_MAX; ok && headroom > 0; headroom -= 4u) {
+        int32_t code = TaskWait(TaskSpawnFn(&yield_at_the_edge, "edge", TASK_BACKGROUND, 1));
+
+        ok = code == 0 || code == -1;
+        traps += code == -1;
+        runs++;
+    }
+    before = ticker;
+    TaskSleep(50);
+    ok = ok && traps > 0 && traps < runs && ticker != before;
+    ok = ok && TaskWait(TaskSpawnFn(&return_at_once, "after", TASK_BACKGROUND, 1)) == 0;
     return TaskKill(other) == 0 && ok;
 }
 

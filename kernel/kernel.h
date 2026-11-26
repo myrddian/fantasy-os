@@ -152,6 +152,7 @@ Task *sched_current(void);
 void sched_preempt(void);
 void Schedule(void);
 void sched_leave(void);
+void sched_trap_reset(void);
 
 /* queue.c: the ready queues and the sleep list. */
 void sched_ready(Task *task);

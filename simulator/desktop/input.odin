@@ -52,8 +52,9 @@ poll_input :: proc(system: ^machine.Machine, controllers: ^Controllers) -> bool 
 		case .TEXTINPUT:
 			push_text(system, &event.text.text)
 		case .MOUSEMOTION:
-			x := u32(clamp(event.motion.x, 0, machine.SCREEN_WIDTH - 1))
-			y := u32(clamp(event.motion.y, 0, machine.SCREEN_HEIGHT - 1))
+			width, height := machine.frame_size(system)
+			x := u32(clamp(event.motion.x, 0, i32(width - 1)))
+			y := u32(clamp(event.motion.y, 0, i32(height - 1)))
 			machine.push_input(system, 0x02000000 | y << 10 | x)
 		case .MOUSEBUTTONDOWN, .MOUSEBUTTONUP:
 			pressed := u32(event.type == .MOUSEBUTTONDOWN)

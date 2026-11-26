@@ -11,25 +11,24 @@ CLOCK_HZ :: 16_000_000
 REFRESH_HZ :: 60
 
 main :: proc() {
-	args := os.args[1:]
-	once := len(args) == 2 && args[0] == "--once"
-	if !once && len(args) != 1 {
-		fmt.eprintln("Usage: cons32-desktop [--once] PROGRAM.c32n")
+	options, ok := parse_options(os.args[1:])
+	if !ok {
+		fmt.eprintln(USAGE)
 		os.exit(2)
 	}
-	if !open_desktop(args[len(args) - 1], once) {
+	if !open_desktop(options) {
 		os.exit(1)
 	}
 }
 
-open_desktop :: proc(path: string, once: bool) -> bool {
+open_desktop :: proc(options: Options) -> bool {
 	system: machine.Machine
 	if !machine.init(&system) {
 		fmt.eprintln("Could not initialize the CONS-32 machine")
 		return false
 	}
 	defer machine.destroy(&system)
-	if !load_image(&system, path) {
+	if !load_image(&system, options.program) {
 		return false
 	}
 
@@ -37,8 +36,9 @@ open_desktop :: proc(path: string, once: bool) -> bool {
 		return sdl_error("Could not initialize the desktop")
 	}
 	defer sdl.Quit()
+	width, height := machine.frame_size(&system)
 	window := sdl.CreateWindow("CONS-32", sdl.WINDOWPOS_CENTERED, sdl.WINDOWPOS_CENTERED,
-		machine.SCREEN_WIDTH, machine.SCREEN_HEIGHT, sdl.WINDOW_RESIZABLE)
+		i32(width), i32(height), sdl.WINDOW_RESIZABLE)
 	if window == nil {
 		return sdl_error("Could not open the display")
 	}
@@ -49,23 +49,14 @@ open_desktop :: proc(path: string, once: bool) -> bool {
 		return sdl_error("Could not create a renderer")
 	}
 	defer sdl.DestroyRenderer(renderer)
-	if sdl.RenderSetLogicalSize(renderer, machine.SCREEN_WIDTH, machine.SCREEN_HEIGHT) != 0 {
-		return sdl_error("Could not set the display size")
-	}
-	texture := sdl.CreateTexture(renderer, .RGB24, .STREAMING, machine.SCREEN_WIDTH, machine.SCREEN_HEIGHT)
-	if texture == nil {
-		return sdl_error("Could not create a framebuffer texture")
-	}
-	defer sdl.DestroyTexture(texture)
-
 	audio := start_audio()
-	if once && audio == 0 {
+	if options.once && audio == 0 {
 		return false
 	}
 	defer if audio != 0 {
 		sdl.CloseAudioDevice(audio)
 	}
-	return run_desktop(&system, renderer, texture, audio, once)
+	return run_desktop(&system, renderer, audio, options)
 }
 
 load_image :: proc(system: ^machine.Machine, path: string) -> bool {
@@ -121,62 +112,103 @@ start_audio :: proc() -> sdl.AudioDeviceID {
 run_desktop :: proc(
 	system: ^machine.Machine,
 	renderer: ^sdl.Renderer,
-	texture: ^sdl.Texture,
 	audio: sdl.AudioDeviceID,
-	once: bool,
+	options: Options,
 ) -> bool {
-	pixels, alloc_error := make([]byte, machine.RGB_BYTES)
+	pixels, alloc_error := make([]byte, machine.MAX_RGB_BYTES)
 	if alloc_error != nil {
 		fmt.eprintln("Could not allocate a framebuffer")
 		return false
 	}
 	defer delete(pixels)
+	display: Display
+	defer if display.texture != nil {
+		sdl.DestroyTexture(display.texture)
+	}
 	controllers: Controllers
 	defer close_controllers(&controllers)
 
 	frame_clock: u32
 	frame_ms: u32
 	terminal := false
+	remaining := options.vblanks
 	for poll_input(system, &controllers) {
 		frame_start := sdl.GetTicks()
-		frame_clock += CLOCK_HZ
-		budget := frame_clock / REFRESH_HZ
-		frame_clock %= REFRESH_HZ
-		for !terminal && budget != 0 {
-			step := min(budget, machine.MAX_CLOCKS)
-			result, _ := machine.run_clocks(system, step)
-			budget -= step
-			if result.state.fault != .None {
-				fmt.eprintfln("CPU fault: %v at clock %d", result.state.fault, result.state.clocks)
+		if !terminal {
+			state, ok := advance_frame(system, &frame_clock, &remaining)
+			if !ok {
 				return false
 			}
-			terminal = result.state.phase == .Halted
+			terminal = state.phase == .Halted
 		}
 
-		machine.frame_rgb(system, pixels)
-		if sdl.UpdateTexture(texture, nil, &pixels[0], 3 * machine.SCREEN_WIDTH) != 0 ||
-		   sdl.RenderClear(renderer) != 0 || sdl.RenderCopy(renderer, texture, nil, nil) != 0 {
-			return sdl_error("Could not present the framebuffer")
+		if !present(system, renderer, &display, pixels) {
+			return false
 		}
-		sdl.RenderPresent(renderer)
-
 		if audio != 0 && !play_samples(system, audio) {
 			return sdl_error("Could not queue audio")
 		}
-		if once && terminal {
+		if options.once && (terminal || (options.vblanks != 0 && remaining == 0)) {
 			fmt.printfln("Presented %d x %d framebuffer at clock %d",
-				machine.SCREEN_WIDTH, machine.SCREEN_HEIGHT, machine.inspect(system).clocks)
-			return true
+				display.width, display.height, machine.inspect(system).clocks)
+			break
 		}
 		frame_ms += 1000
 		period := frame_ms / REFRESH_HZ
 		frame_ms %= REFRESH_HZ
 		elapsed := sdl.GetTicks() - frame_start
-		if !once && elapsed < period {
+		if !options.once && elapsed < period {
 			sdl.Delay(period - elapsed)
 		}
 	}
+
+	if options.vblanks != 0 && remaining != 0 && !terminal {
+		fmt.eprintln("Desktop closed before reaching the requested vblank count")
+		return false
+	}
+	if options.frame != "" {
+		return export_frame(options.frame, display, pixels)
+	}
 	return true
+}
+
+advance_frame :: proc(system: ^machine.Machine, frame_clock, remaining: ^u32) -> (machine.State, bool) {
+	state: machine.State
+	ok := true
+	if remaining^ != 0 {
+		// Present and drain audio once per vblank, even when running without a host delay.
+		result: machine.Run_Result
+		result, ok = machine.run_vblanks(system, 1)
+		state = result.state
+		remaining^ -= 1
+	} else {
+		frame_clock^ += CLOCK_HZ
+		state = run_frame_clocks(system, frame_clock^ / REFRESH_HZ)
+		frame_clock^ %= REFRESH_HZ
+	}
+	if state.fault != .None {
+		fmt.eprintfln("CPU fault: %v at clock %d", state.fault, state.clocks)
+		return state, false
+	}
+	if !ok {
+		fmt.eprintfln("Vblank budget exhausted after %d clocks", state.clocks)
+	}
+	return state, ok
+}
+
+run_frame_clocks :: proc(system: ^machine.Machine, budget: u32) -> machine.State {
+	remaining := budget
+	state: machine.State
+	for remaining != 0 {
+		step := min(remaining, machine.MAX_CLOCKS)
+		result, _ := machine.run_clocks(system, step)
+		state = result.state
+		if state.fault != .None || state.phase == .Halted {
+			break
+		}
+		remaining -= step
+	}
+	return state
 }
 
 play_samples :: proc(system: ^machine.Machine, audio: sdl.AudioDeviceID) -> bool {

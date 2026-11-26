@@ -4,6 +4,7 @@ import "core:fmt"
 import "core:io"
 import "core:os"
 import "cons32:native"
+import "cons32:simulator/hostfile"
 import "cons32:simulator/machine"
 import cpu "cons32:simulator/bindings"
 
@@ -224,37 +225,10 @@ save_file :: proc(system: ^machine.Machine, path: string) -> bool {
 		return false
 	}
 
-	err := write_snapshot(path, data)
+	err := hostfile.write_replace(path, data)
 	if err != nil {
 		fmt.eprintfln("%s: %s", path, os.error_string(err))
 		return false
 	}
 	return true
-}
-
-write_snapshot :: proc(path: string, data: []byte) -> os.Error {
-	file, err := os.create_temp_file(os.dir(path), ".cons32-snapshot-*")
-	if err != nil {
-		return err
-	}
-	temp := os.name(file)
-	// Closing the file can invalidate its name, so keep a local copy.
-	temp = fmt.tprintf("%s", temp)
-	defer os.remove(temp)
-
-	err = os.chmod(temp, {.Read_User, .Write_User})
-	if err == nil {
-		_, err = os.write(file, data)
-	}
-	if err == nil {
-		err = os.sync(file)
-	}
-	close_error := os.close(file)
-	if err == nil {
-		err = close_error
-	}
-	if err != nil {
-		return err
-	}
-	return os.rename(temp, path)
 }

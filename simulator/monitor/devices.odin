@@ -4,6 +4,7 @@ import "core:fmt"
 import "core:os"
 import "core:strings"
 import cpu "cons32:simulator/bindings"
+import "cons32:simulator/hostfile"
 import "cons32:simulator/machine"
 
 load_disk_file :: proc(system: ^machine.Machine, path: string) -> bool {
@@ -75,7 +76,7 @@ export_text :: proc(system: ^machine.Machine, path: string) -> bool {
 }
 
 write_device_file :: proc(path: string, data: []byte) -> bool {
-	err := write_snapshot(path, data)
+	err := hostfile.write_replace(path, data)
 	if err != nil {
 		fmt.eprintfln("%s: %s", path, os.error_string(err))
 		return false

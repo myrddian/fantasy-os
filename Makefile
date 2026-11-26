@@ -23,13 +23,14 @@ C_HEADERS = $(wildcard hardware/include/*.h hardware/cpu/*.h hardware/devices/*.
 C_OBJECTS = $(patsubst hardware/%.c,build/%.o,$(C_SOURCES))
 MICROCODE_SOURCES = $(wildcard microcode/*.odin)
 NATIVE_SOURCES = $(wildcard native/*.odin)
+HOSTFILE_SOURCES = $(wildcard simulator/hostfile/*.odin)
 MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u build/native-stack-v2.c32u \
                   build/native-stack-v3.c32u \
                   $(wildcard simulator/bindings/*.odin simulator/machine/*.odin)
 
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
-        test-console test-compiler test-sound test-graphics compiler-selfcheck test-desktop clean
+        test-console test-compiler test-sound test-graphics compiler-selfcheck test-desktop bench-video clean
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc
 
@@ -52,7 +53,7 @@ build/font8x16.h: assets/font8x16.txt build/cons32-fontgen
 build/libcons32.a: $(C_OBJECTS)
 	$(AR) rcs $@.tmp $(C_OBJECTS) && mv $@.tmp $@
 
-build/cons32-monitor: $(MACHINE_SOURCES) $(wildcard simulator/monitor/*.odin) build/libcons32.a
+build/cons32-monitor: $(MACHINE_SOURCES) $(wildcard simulator/monitor/*.odin) $(HOSTFILE_SOURCES) build/libcons32.a
 	$(ODIN) build simulator/monitor $(ODIN_FLAGS) $(ODIN_STYLE) -out:$@
 
 build/cons32-mcp: $(MACHINE_SOURCES) $(wildcard mcp/*.odin) build/libcons32.a
@@ -92,10 +93,16 @@ build/video-tests: $(VIDEO_TEST_SOURCES) tests/components/video_test.h build/lib
 
 desktop: build/cons32-desktop
 
-build/cons32-desktop: $(MACHINE_SOURCES) $(wildcard simulator/desktop/*.odin) build/libcons32.a
+build/cons32-desktop: $(MACHINE_SOURCES) $(wildcard simulator/desktop/*.odin) $(HOSTFILE_SOURCES) build/libcons32.a
 	command -v $(SDL2_CONFIG) >/dev/null
 	$(ODIN) build simulator/desktop $(ODIN_FLAGS) $(ODIN_STYLE) -vet \
 		-extra-linker-flags:"-L$$($(SDL2_CONFIG) --prefix)/lib" -out:$@
+
+build/cons32-videobench: $(MACHINE_SOURCES) tools/videobench/main.odin build/libcons32.a
+	$(ODIN) build tools/videobench $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@
+
+bench-video: build/cons32-videobench
+	build/cons32-videobench
 
 demo: build/cons32-monitor
 	build/cons32-monitor

@@ -9,8 +9,8 @@
 /*
  * Source files: #include (C99 6.10.2) and #line (6.10.4). "name" is looked up beside the
  * including file, then like <name>, which searches each include directory in order (the -I
- * directories, then the runtime's include directory). Including a file that is still open is an
- * error, even under an include guard, so a cycle is reported where it closes.
+ * directories, then the runtime's include directory). A file may be included while it is still
+ * open, as guarded mutual includes are; MAX_INCLUDE_DEPTH open files stop runaway recursion.
  */
 
 static char *arena_string(Pp *pp, const char *s, size_t len)
@@ -58,17 +58,8 @@ static Token *enter_text(Pp *pp, const char *path, char *text, Token *rest)
     return tokens;
 }
 
-static int check_open(Pp *pp, const char *path, const Token *from)
+static int check_depth(const Pp *pp, const Token *from)
 {
-    const Include *inc;
-
-    for (inc = pp->include; inc != NULL; inc = inc->parent) {
-        if (strcmp(inc->path, path) == 0) {
-            diag_error(from->file, from->line, from->col, "include cycle: %s includes %s",
-                       pp->include->path, path);
-            return 0;
-        }
-    }
     if (pp->include_depth >= MAX_INCLUDE_DEPTH) {
         diag_error(from->file, from->line, from->col, "#include nested too deeply");
         return 0;
@@ -199,7 +190,7 @@ Token *pp_include(Pp *pp, const Token *directive, Token *line, Token *rest)
         diag_error(at->file, at->line, at->col, "'%s' not found", name);
         return rest;
     }
-    if (!check_open(pp, path, at)) {
+    if (!check_depth(pp, at)) {
         free(text);
         return rest;
     }

@@ -62,6 +62,14 @@ render :: proc(t: ^testing.T, machine: ^Machine) -> []byte {
 }
 
 @(test)
+printable_glyphs_have_pixels :: proc(t: ^testing.T) {
+	for code in 0x21 ..= 0x7E {
+		rows, found := glyph_rows(code)
+		testing.expectf(t, found && rows != {}, "glyph %02X is missing or blank", code)
+	}
+}
+
+@(test)
 text_glyph_pixels :: proc(t: ^testing.T) {
 	system: Machine
 	if !testing.expect(t, init(&system)) {

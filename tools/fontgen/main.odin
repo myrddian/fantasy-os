@@ -73,11 +73,26 @@ parse_font :: proc(path, text: string) -> (font: [GLYPHS * ROWS]u8, ok: bool) {
 		}
 		next += 1
 	}
+	for code in 0x21 ..= 0x7E {
+		if all_clear(font[ROWS * code:][:ROWS]) {
+			fmt.eprintfln("%s: printable glyph %02X has no set pixel", path, code)
+			return font, false
+		}
+	}
 	if next != GLYPHS {
 		fmt.eprintfln("%s: expected %d glyphs, found %d", path, GLYPHS, next)
 		return font, false
 	}
 	return font, true
+}
+
+all_clear :: proc(rows: []u8) -> bool {
+	for row in rows {
+		if row != 0 {
+			return false
+		}
+	}
+	return true
 }
 
 parse_row :: proc(text: string) -> (bits: u8, ok: bool) {

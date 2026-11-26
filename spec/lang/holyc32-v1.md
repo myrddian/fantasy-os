@@ -229,7 +229,8 @@ SetInterruptHandler(TimerTick);
 ```
 
 - `interrupt` applies only to a function definition at file scope. It takes no parameters and returns `U0`. Each violation is reported at the definition: "'interrupt' applies only to function definitions", "interrupt handler 'X' must be defined at file scope", "... cannot take parameters", "... must return U0".
-- A handler cannot be called: "interrupt handler 'X' cannot be called directly".
+- A handler cannot be called directly, from HolyC32 or from C, whatever the order of the files: every call whose callee is a named interrupt handler is an error at the call, "cannot call interrupt handler 'X' directly; install it with SetInterruptHandler". The check runs once every file is parsed, so a C file that declares `void X(void);` and calls it is rejected even when it comes before the HolyC32 file that defines the handler. Taking the address (`&X`, or `X` decaying in C) stays legal.
+- Calling a handler through a function pointer cannot be detected and is undefined behaviour: the handler's `IRET` pops the caller's return address as an interrupted NPC and sets IE.
 - `SetInterruptHandler(Name)` installs a handler: the argument is a handler's name or `&Name`. Anything else is an error: "'SetInterruptHandler' needs an interrupt handler". The call has type `U0`.
 - The handler runs with interrupts disabled. It must acknowledge its source at the interrupt controller ([peripherals v2](../devices/mmio-v2.md#interrupt-controller)). Interrupts are enabled and disabled with `asm { EI }` and `asm { DI }`.
 - A handler may call ordinary functions. Data it shares with the interrupted program should be `volatile`.

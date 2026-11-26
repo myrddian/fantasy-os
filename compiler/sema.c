@@ -25,11 +25,37 @@ static void finish_object(Obj *obj, Arena *a)
     }
 }
 
+/* Handlers end with IRET, so calling one directly corrupts the return stack. Calls through a
+ * function pointer cannot be seen here (spec/lang/holyc32-v1.md#interrupt-handlers). */
+static void check_interrupt_calls(Program *p)
+{
+    CallSite *reversed = NULL;
+    CallSite *s;
+
+    while (p->direct_calls != NULL) { /* recorded newest first: report in source order */
+        s = p->direct_calls;
+        p->direct_calls = s->next;
+        s->next = reversed;
+        reversed = s;
+    }
+    p->direct_calls = reversed;
+    for (s = p->direct_calls; s != NULL; s = s->next) {
+        const Token *at = s->call->lhs->lhs->tok;
+
+        if (s->callee->is_interrupt) {
+            diag_error(at->file, at->line, at->col,
+                       "cannot call interrupt handler '%s' directly; install it with "
+                       "SetInterruptHandler", s->callee->name);
+        }
+    }
+}
+
 int sema_check(Program *p)
 {
     static Arena arena;
     Obj *obj;
 
+    check_interrupt_calls(p);
     for (obj = p->objects; obj != NULL; obj = obj->next) {
         if (!obj->is_function) {
             finish_object(obj, &arena);

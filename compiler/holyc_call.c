@@ -4,7 +4,7 @@
 
 /*
  * HolyC32 calls (spec/lang/holyc32-v1.md): default arguments in any position, calls without
- * parentheses, and the checks that keep interrupt handlers from being called.
+ * parentheses. Direct calls of interrupt handlers are rejected by sema_check, in every dialect.
  */
 
 /* An argument list being parsed: arg[i] is NULL for an empty position, at[i] its token. */
@@ -141,16 +141,6 @@ static Node *complete_call(Parser *ps, Node *callee, const Slots *s, const Token
     return sema_call(ps, callee, head.next, count, tok);
 }
 
-static int rejects_interrupt_call(Parser *ps, const Node *callee)
-{
-    if (callee->kind != ND_VAR || !callee->obj->is_interrupt) {
-        return 0;
-    }
-    ps_error(ps, callee->tok, "interrupt handler '%s' cannot be called directly",
-             callee->obj->name);
-    return 1;
-}
-
 /* Called after the '(' of a call in a HolyC32 unit. An argument may be left empty. */
 Node *holyc_call(Parser *ps, Node *callee, const Token *tok)
 {
@@ -170,9 +160,6 @@ Node *holyc_call(Parser *ps, Node *callee, const Token *tok)
     ps_expect(ps, ")");
     if (sema_is_error(callee)) {
         return callee;
-    }
-    if (rejects_interrupt_call(ps, callee)) {
-        return sema_error_node(ps, tok);
     }
     return complete_call(ps, callee, &s, tok);
 }

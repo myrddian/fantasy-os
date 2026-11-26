@@ -43,6 +43,23 @@ static int convert_args(Parser *ps, const Type *ft, Node **args)
     return ok;
 }
 
+/* A call of a named function is kept for sema_check, which rejects calls of interrupt
+ * handlers once every unit has been parsed (a handler may be defined after a call to it). */
+static void record_direct_call(Parser *ps, Node *call)
+{
+    const Node *f = call->lhs;
+    CallSite *site;
+
+    if (f->kind != ND_ADDR || f->lhs->kind != ND_VAR || !f->lhs->obj->is_function) {
+        return;
+    }
+    site = arena_alloc(ps->arena, sizeof *site);
+    site->call = call;
+    site->callee = f->lhs->obj;
+    site->next = ps->prog->direct_calls;
+    ps->prog->direct_calls = site;
+}
+
 Node *sema_call(Parser *ps, Node *callee, Node *args, int count, const Token *tok)
 {
     Type *ft;
@@ -75,5 +92,6 @@ Node *sema_call(Parser *ps, Node *callee, Node *args, int count, const Token *to
     if (type_is_record(ret) && ps->fn != NULL) {
         n->obj = obj_local(ps, NULL, ret, tok);
     }
+    record_direct_call(ps, n);
     return n;
 }

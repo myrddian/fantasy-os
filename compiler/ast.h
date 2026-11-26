@@ -188,8 +188,16 @@ typedef struct Unit {
     Obj *toplevel;
 } Unit;
 
+/* A call whose callee is a named function, recorded for whole-program checks. */
+typedef struct CallSite {
+    Node *call;
+    Obj *callee;
+    struct CallSite *next;
+} CallSite;
+
 typedef struct Program {
     Obj *objects; /* every static object and function, in order of first declaration */
+    CallSite *direct_calls; /* every call of a named function, in every unit */
     Unit *units;
     int unit_count;
     int next_id;

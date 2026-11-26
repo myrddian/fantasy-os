@@ -23,13 +23,15 @@ C_HEADERS = $(wildcard hardware/include/*.h hardware/cpu/*.h hardware/devices/*.
 C_OBJECTS = $(patsubst hardware/%.c,build/%.o,$(C_SOURCES))
 MICROCODE_SOURCES = $(wildcard microcode/*.odin)
 NATIVE_SOURCES = $(wildcard native/*.odin)
+HOSTFILE_SOURCES = $(wildcard simulator/hostfile/*.odin)
 MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u build/native-stack-v2.c32u \
                   build/native-stack-v3.c32u \
-                  $(wildcard simulator/bindings/*.odin simulator/machine/*.odin)
+                  $(wildcard simulator/bindings/*.odin simulator/machine/*.odin) $(HOSTFILE_SOURCES)
 
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
-        test-console test-compiler test-sound compiler-selfcheck test-kernel test-desktop clean
+        test-console test-compiler test-sound test-graphics compiler-selfcheck test-kernel test-desktop bench-video clean \
+        demo-graphics export-graphics force-graphics-export
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc
 
@@ -85,12 +87,23 @@ SOUND_TEST_SOURCES = $(wildcard tests/components/sound_*.c)
 build/sound-tests: $(SOUND_TEST_SOURCES) tests/components/sound_test.h build/libcons32.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) $(SOUND_TEST_SOURCES) build/libcons32.a -o $@
 
+VIDEO_TEST_SOURCES = $(wildcard tests/components/video_*.c)
+
+build/video-tests: $(VIDEO_TEST_SOURCES) tests/components/video_test.h build/libcons32.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) $(VIDEO_TEST_SOURCES) build/libcons32.a -o $@
+
 desktop: build/cons32-desktop
 
 build/cons32-desktop: $(MACHINE_SOURCES) $(wildcard simulator/desktop/*.odin) build/libcons32.a
 	command -v $(SDL2_CONFIG) >/dev/null
 	$(ODIN) build simulator/desktop $(ODIN_FLAGS) $(ODIN_STYLE) -vet \
 		-extra-linker-flags:"-L$$($(SDL2_CONFIG) --prefix)/lib" -out:$@
+
+build/cons32-videobench: $(MACHINE_SOURCES) tools/videobench/main.odin build/libcons32.a
+	$(ODIN) build tools/videobench $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@
+
+bench-video: build/cons32-videobench
+	build/cons32-videobench
 
 demo: build/cons32-monitor
 	build/cons32-monitor
@@ -179,9 +192,11 @@ test-disk: build/cons32-disk
 	$(ODIN) test toolchain/disk $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/disk-test
 	sh tests/integration/disk.sh build/cons32-disk
 
-test-devices: build/device-tests build/sound-tests build/cons32-monitor build/cons32-mcp build/devices-demo.c32n
+test-devices: build/device-tests build/sound-tests build/video-tests build/cons32-monitor \
+              build/cons32-mcp build/devices-demo.c32n
 	build/device-tests
 	build/sound-tests
+	build/video-tests
 	sh tests/integration/devices.sh build/cons32-monitor build/cons32-mcp build/devices-demo.c32n
 
 test-console: build/cons32-monitor build/cons32-mcp $(CONSOLE_PROGRAMS)
@@ -202,6 +217,30 @@ build/sound-channel.c32n: tests/compiler/programs/sound_channel.c build/cons32cc
 
 test-sound: build/cons32-monitor build/sound-channel.c32n build/display-demo.c32n
 	sh tests/integration/sound.sh build/cons32-monitor build/sound-channel.c32n build/display-demo.c32n
+
+build/graphics-fixture.c32n: tests/integration/graphics/fixture.c build/cons32cc $(COMPILER_RUNTIME)
+	build/cons32cc $< -o $@
+
+GRAPHICS_DEMO_SOURCES = $(wildcard examples/graphics/*.c)
+GRAPHICS_VBLANKS = 180
+
+build/graphics-demo.c32n: $(GRAPHICS_DEMO_SOURCES) examples/graphics/demo.h build/cons32cc $(COMPILER_RUNTIME)
+	build/cons32cc $(GRAPHICS_DEMO_SOURCES) -o $@
+
+demo-graphics: build/cons32-desktop build/graphics-demo.c32n
+	build/cons32-desktop build/graphics-demo.c32n
+
+export-graphics: build/graphics-export.ppm
+
+# GRAPHICS_VBLANKS can change between invocations while the output path stays fixed.
+force-graphics-export:
+
+build/graphics-export.ppm: build/cons32-monitor build/graphics-demo.c32n Makefile force-graphics-export
+	build/cons32-monitor --native build/graphics-demo.c32n --vblanks $(GRAPHICS_VBLANKS) --frame $@
+
+test-graphics: build/cons32-monitor build/graphics-fixture.c32n build/graphics-demo.c32n build/cons32-videobench
+	sh tests/integration/graphics.sh build/cons32-monitor build/graphics-fixture.c32n \
+	    build/graphics-demo.c32n $(GRAPHICS_VBLANKS) build/cons32-videobench
 
 build/cons32cc-self.c32n: build/cons32cc $(COMPILER_SELF_SOURCES) $(COMPILER_HEADERS) $(COMPILER_RUNTIME)
 	build/cons32cc -std=c -I compiler/runtime/include $(COMPILER_SELF_SOURCES) -o $@
@@ -249,16 +288,20 @@ test-kernel: build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c
 	sh tests/integration/kernel.sh build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n \
 		build/kernel-test.c32n kernel/exports.c build/cons32-disk build/system.img
 
-test-desktop: build/cons32-desktop build/cons32-disk build/devices-demo.c32n build/disk-read.c32n
+test-desktop: build/cons32-desktop build/cons32-disk build/devices-demo.c32n build/disk-read.c32n \
+              build/graphics-export.ppm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once build/devices-demo.c32n
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy sh tests/integration/desktop.sh \
 		build/cons32-desktop build/cons32-disk build/disk-read.c32n build/devices-demo.c32n
+	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once \
+	    --vblanks $(GRAPHICS_VBLANKS) --frame build/desktop-graphics.ppm build/graphics-demo.c32n
+	cmp build/desktop-graphics.ppm build/graphics-export.ppm
 
 check:
 	sh scripts/check-structure.sh
 
 test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
-      test-compiler test-sound compiler-selfcheck test-kernel
+      test-compiler test-sound test-graphics compiler-selfcheck test-kernel
 
 clean:
 	rm -rf build

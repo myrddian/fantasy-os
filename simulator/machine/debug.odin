@@ -145,7 +145,7 @@ debug_run :: proc(machine: ^Machine, limit: u32, use_breakpoints: bool) -> (Run_
 	reason := Stop_Reason.Budget
 	state := machine.cpu_state
 	last_count := cpu.cons32_cpu_observe(state, .Native_Count)
-	for result.clocks < limit && reason == .Budget {
+	for result.clocks < u64(limit) && reason == .Budget {
 		event := clock_edge(machine, nil)
 		if event == .Idle {
 			reason = .Halted

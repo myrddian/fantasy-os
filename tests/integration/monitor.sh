@@ -45,3 +45,31 @@ grep -q 'either --clocks or --max-clocks' "$scratch/err"
 status=0
 "$1" --native "$scratch/loop.c32n" --max-clocks 4294967296 > /dev/null 2> "$scratch/err" || status=$?
 test "$status" -eq 2
+
+cat > "$scratch/vblank.s32" <<'PROGRAM'
+.version 2
+spin:
+    JMP spin
+PROGRAM
+"$2" asm "$scratch/vblank.s32" > "$scratch/vblank.c32n"
+"$1" --native "$scratch/vblank.c32n" --vblanks 8 --wav "$scratch/vblank.wav" \
+    --save "$scratch/vblank.c32s" > "$scratch/out"
+grep -q ' after 2133334 clocks ' "$scratch/out"
+grep -qx 'Video: frames=8 published=0 render_edges=0 sprite_samples=0 dropped=0' "$scratch/out"
+# Eight blanks produce 5,880 stereo PCM frames, more than the audio ring can hold.
+test "$(wc -c < "$scratch/vblank.wav" | tr -d ' ')" -eq 23564
+"$1" --restore "$scratch/vblank.c32s" --vblanks 1 > "$scratch/out"
+grep -q ' after 2400000 clocks ' "$scratch/out"
+grep -qx 'Video: frames=9 published=0 render_edges=0 sprite_samples=0 dropped=0' "$scratch/out"
+
+for count in 0 100001 malformed; do
+    status=0
+    "$1" --vblanks "$count" > /dev/null 2> "$scratch/err" || status=$?
+    test "$status" -eq 2
+done
+for clock_option in --clocks --max-clocks; do
+    status=0
+    "$1" --vblanks 1 "$clock_option" 100 > /dev/null 2> "$scratch/err" || status=$?
+    test "$status" -eq 2
+    grep -q -- '--vblanks cannot be combined' "$scratch/err"
+done

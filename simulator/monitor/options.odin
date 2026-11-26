@@ -4,13 +4,14 @@ import "core:fmt"
 import "core:io"
 import "core:os"
 import "cons32:native"
+import "cons32:simulator/hostfile"
 import "cons32:simulator/machine"
 import cpu "cons32:simulator/bindings"
 
 Options :: struct {
 	program, native_program, restore, save, rom: string,
 	frame, wav, disk, disk_out, text:           string,
-	clocks, max_clocks:                         u32,
+	clocks, max_clocks, vblanks:                u32,
 	explicit_clocks, trace_micro:               bool,
 }
 
@@ -58,6 +59,15 @@ parse_options :: proc(args: []string) -> (Options, string) {
 				return {}, "Maximum clock budget must be positive"
 			}
 			options.max_clocks = u32(value)
+		case "--vblanks":
+			if options.vblanks != 0 || index == len(args) {
+				return {}, "Expected one vblank count"
+			}
+			value, ok := parse_vblanks(args[index])
+			if !ok {
+				return {}, "Vblank count must be an integer from 1 to 100000"
+			}
+			options.vblanks = value
 		case "--trace-micro":
 			options.trace_micro = true
 			continue
@@ -65,29 +75,9 @@ parse_options :: proc(args: []string) -> (Options, string) {
 			if index == len(args) || args[index] == "" {
 				return {}, "Expected a non-empty file path"
 			}
-			slot := &options.rom
-			switch arg {
-			case "--restore":
-				slot = &options.restore
-			case "--save":
-				slot = &options.save
-			case "--native":
-				slot = &options.native_program
-			case "--frame":
-				slot = &options.frame
-			case "--wav":
-				slot = &options.wav
-			case "--disk":
-				slot = &options.disk
-			case "--disk-out":
-				slot = &options.disk_out
-			case "--text":
-				slot = &options.text
-			}
-			if slot^ != "" {
+			if !set_file_option(&options, arg, args[index]) {
 				return {}, "Duplicate file option"
 			}
-			slot^ = args[index]
 		case:
 			if arg == "" {
 				return {}, "Image path must be non-empty"
@@ -103,6 +93,9 @@ parse_options :: proc(args: []string) -> (Options, string) {
 	if options.max_clocks != 0 && options.explicit_clocks {
 		return {}, "Use either --clocks or --max-clocks, not both"
 	}
+	if options.vblanks != 0 && (options.max_clocks != 0 || options.explicit_clocks) {
+		return {}, "--vblanks cannot be combined with --clocks or --max-clocks"
+	}
 	if options.restore != "" &&
 	   (options.program != "" || options.native_program != "" || options.rom != "" || options.disk != "") {
 		return {}, "Restore supplies its own microprogram, ROM and disk"
@@ -111,6 +104,47 @@ parse_options :: proc(args: []string) -> (Options, string) {
 		return {}, "Specify one microprogram or native image"
 	}
 	return options, ""
+}
+
+set_file_option :: proc(options: ^Options, arg, path: string) -> bool {
+	slot := &options.rom
+	switch arg {
+	case "--restore":
+		slot = &options.restore
+	case "--save":
+		slot = &options.save
+	case "--native":
+		slot = &options.native_program
+	case "--frame":
+		slot = &options.frame
+	case "--wav":
+		slot = &options.wav
+	case "--disk":
+		slot = &options.disk
+	case "--disk-out":
+		slot = &options.disk_out
+	case "--text":
+		slot = &options.text
+	}
+	if slot^ != "" {
+		return false
+	}
+	slot^ = path
+	return true
+}
+
+parse_vblanks :: proc(arg: string) -> (u32, bool) {
+	value: u32
+	for digit in arg {
+		if digit < '0' || digit > '9' {
+			return 0, false
+		}
+		value = value * 10 + u32(digit - '0')
+		if value > machine.MAX_VBLANKS {
+			return 0, false
+		}
+	}
+	return value, value != 0
 }
 
 load_native_file :: proc(system: ^machine.Machine, path: string) -> bool {
@@ -174,7 +208,7 @@ save_file :: proc(system: ^machine.Machine, path: string) -> bool {
 		return false
 	}
 
-	err := machine.write_host_file(path, data)
+	err := hostfile.write_replace(path, data)
 	if err != nil {
 		fmt.eprintfln("%s: %s", path, os.error_string(err))
 		return false

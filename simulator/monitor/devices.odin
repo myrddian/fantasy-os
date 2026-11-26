@@ -4,6 +4,7 @@ import "core:fmt"
 import "core:os"
 import "core:strings"
 import cpu "cons32:simulator/bindings"
+import "cons32:simulator/hostfile"
 import "cons32:simulator/machine"
 
 export_devices :: proc(system: ^machine.Machine, options: Options, audio: []byte) -> bool {
@@ -23,8 +24,9 @@ export_devices :: proc(system: ^machine.Machine, options: Options, audio: []byte
 }
 
 export_frame :: proc(system: ^machine.Machine, path: string) -> bool {
-	header := fmt.tprintf("P6\n%d %d\n255\n", machine.SCREEN_WIDTH, machine.SCREEN_HEIGHT)
-	data, err := make([]byte, len(header) + machine.RGB_BYTES)
+	width, height := machine.frame_size(system)
+	header := fmt.tprintf("P6\n%d %d\n255\n", width, height)
+	data, err := make([]byte, len(header) + 3 * width * height)
 	if err != nil {
 		fmt.eprintln("Could not allocate a frame export buffer")
 		return false
@@ -49,7 +51,7 @@ export_text :: proc(system: ^machine.Machine, path: string) -> bool {
 }
 
 write_device_file :: proc(path: string, data: []byte) -> bool {
-	err := machine.write_host_file(path, data)
+	err := hostfile.write_replace(path, data)
 	if err != nil {
 		fmt.eprintfln("%s: %s", path, os.error_string(err))
 		return false

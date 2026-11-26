@@ -1,7 +1,7 @@
 #ifndef CONS32_PLATFORM_H
 #define CONS32_PLATFORM_H
 
-/* The CONS-32 platform: device registers and windows (spec/devices/mmio-v3.md),
+/* The CONS-32 platform: device registers and windows (spec/devices/mmio-v4.md),
  * the text console and the Print helper. Plain C: every register is a volatile pointer. */
 
 #include <stdarg.h>
@@ -46,6 +46,7 @@
 #define CONS32_IRQ_ENABLE ((volatile uint32_t *)0xF005A004)
 #define CONS32_IRQ_ACK ((volatile uint32_t *)0xF005A008)
 #define CONS32_IRQ_SOUND (1u << 5)
+#define CONS32_IRQ_VBLANK (1u << 6)
 
 /* Sound (v3): 2 MiB private sample RAM and 44,100 stereo frames per second. */
 #define CONS32_SOUND_SRAM_ADDR ((volatile uint32_t *)0xF005B000)
@@ -94,6 +95,51 @@
 #define CONS32_VOICE_PULSE (1u << 6)
 #define CONS32_VOICE_NOISE (1u << 7)
 #define CONS32_VOICE_FILTER (1u << 0)
+
+/* Graphics (v4). The 16-word sprite descriptors and BG1 matrix are indexed by word. */
+#define CONS32_VIDEO_STATUS ((volatile uint32_t *)0xF005C000)
+#define CONS32_VIDEO_SUBMIT ((volatile uint32_t *)0xF005C004)
+#define CONS32_VIDEO_FRAME ((volatile uint32_t *)0xF005C008)
+#define CONS32_VIDEO_PUBLISHED ((volatile uint32_t *)0xF005C00C)
+#define CONS32_VIDEO_RASTER ((volatile uint32_t *)0xF005C010)
+#define CONS32_VIDEO_SCENE_SIZE ((volatile uint32_t *)0xF005C014)
+#define CONS32_VIDEO_BACKDROP ((volatile uint32_t *)0xF005C018)
+#define CONS32_VIDEO_SPRITE_RESULT ((volatile uint32_t *)0xF005C01C)
+#define CONS32_VIDEO_SPRITE_SAMPLES ((volatile uint32_t *)0xF005C020)
+#define CONS32_VIDEO_RENDER_EDGES ((volatile uint32_t *)0xF005C024)
+#define CONS32_BG_CONTROL(n) ((volatile uint32_t *)(0xF005C040u + 32 * (n)))
+#define CONS32_BG_SCROLL(n) ((volatile uint32_t *)(0xF005C044u + 32 * (n)))
+#define CONS32_BG1_MATRIX ((volatile uint32_t *)0xF005C068)
+#define CONS32_BG1_REF_X ((volatile uint32_t *)0xF005C078)
+#define CONS32_BG1_REF_Y ((volatile uint32_t *)0xF005C07C)
+#define CONS32_PRESENT_CONTROL ((volatile uint32_t *)0xF005C080)
+#define CONS32_PRESENT_ORIGIN ((volatile uint32_t *)0xF005C084)
+#define CONS32_PRESENT_CLIP_ORIGIN ((volatile uint32_t *)0xF005C088)
+#define CONS32_PRESENT_CLIP_SIZE ((volatile uint32_t *)0xF005C08C)
+#define CONS32_PRESENT_KEY ((volatile uint32_t *)0xF005C090)
+
+#define CONS32_HIRES_FRAMEBUFFER ((volatile uint8_t *)0xF0100000)
+#define CONS32_TILE_RAM ((volatile uint8_t *)0xF0200000)
+#define CONS32_MAP(n) ((volatile uint16_t *)(0xF0240000u + 0x8000u * (n)))
+#define CONS32_SCENE_PALETTE ((volatile uint32_t *)0xF0252000)
+#define CONS32_SPRITE(n) ((volatile uint32_t *)(0xF0250000u + 64 * (n)))
+
+/* Sizes are counts (sprites in tiles, boxes in pixels). BG sizes are map dimension codes. */
+#define CONS32_PACK_XY(x, y) (((uint32_t)(x) & 0xFFFFu) | ((uint32_t)(y) << 16))
+#define CONS32_SPRITE_SIZE(base, w, h)                                                              \
+    (((uint32_t)(base) & 0x1FFFu) | ((((uint32_t)(w) - 1u) & 0x3Fu) << 16) |                         \
+     ((((uint32_t)(h) - 1u) & 0x3Fu) << 24))
+#define CONS32_SPRITE_CTRL(enable, affine, hflip, vflip, priority, bank)                             \
+    (((uint32_t)(enable) & 1u) | (((uint32_t)(affine) & 1u) << 1) |                                   \
+     (((uint32_t)(hflip) & 1u) << 2) | (((uint32_t)(vflip) & 1u) << 3) |                              \
+     (((uint32_t)(priority) & 3u) << 4) | (((uint32_t)(bank) & 15u) << 8))
+#define CONS32_BOX_SIZE(w, h)                                                                       \
+    ((((uint32_t)(w) - 1u) & 0x7FFu) | ((((uint32_t)(h) - 1u) & 0x7FFu) << 16))
+#define CONS32_BG_CTRL(enable, priority, wcode, hcode, block, affine, wrap)                          \
+    (((uint32_t)(enable) & 1u) | (((uint32_t)(priority) & 3u) << 1) |                                \
+     (((uint32_t)(wcode) & 3u) << 4) | (((uint32_t)(hcode) & 3u) << 6) |                              \
+     (((uint32_t)(block) & 7u) << 8) | (((uint32_t)(affine) & 1u) << 12) |                            \
+     (((uint32_t)(wrap) & 1u) << 13))
 
 #define CONS32_TEXT_COLUMNS 80
 #define CONS32_TEXT_ROWS 30

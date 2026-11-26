@@ -34,9 +34,9 @@ enum register_index {
 #define BUS_FAILURE (CONS32_BUS_READY | CONS32_BUS_ERROR)
 #define TEXT_MODES UINT32_C(3)
 #define CURSOR_STYLE_RESET UINT32_C(0xfe03)
-#define IRQ_MASK UINT32_C(0x3f)
+#define IRQ_MASK UINT32_C(0x7f)
 
-enum irq_source { IRQ_TIMER0, IRQ_TIMER1, IRQ_INPUT, IRQ_DISK, IRQ_MAIL, IRQ_SOUND };
+enum irq_source { IRQ_TIMER0, IRQ_TIMER1, IRQ_INPUT, IRQ_DISK, IRQ_MAIL, IRQ_SOUND, IRQ_VBLANK };
 
 static inline uint32_t le_read(const uint8_t *data)
 {
@@ -60,6 +60,9 @@ static inline void reg_write(uint8_t *state, uint32_t index, uint32_t value)
 {
     le_write(state + REGISTER_OFFSET + 4 * index, value);
 }
+
+void palette_reset(uint8_t *palette);
+uint64_t device_transfer_bytes(uint8_t *bytes, bool write, uint32_t data, uint32_t lanes);
 
 /* Text plane and boot font (text.c). */
 void text_reset(uint8_t *state);

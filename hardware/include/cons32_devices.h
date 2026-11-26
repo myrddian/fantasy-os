@@ -25,9 +25,27 @@
 #define CONS32_SOUND_VOICE_COUNT UINT32_C(8)
 #define CONS32_SAMPLE_RATE UINT32_C(44100)
 #define CONS32_SAMPLE_CAPACITY UINT32_C(4096)
-#define CONS32_DEVICE_BYTES                                                                        \
+#define CONS32_VIDEO_OFFSET                                                                        \
     (CONS32_FONT_OFFSET + CONS32_FONT_BYTES + UINT32_C(256) + UINT32_C(1088) +                     \
      4 * CONS32_SAMPLE_CAPACITY + CONS32_SOUND_RAM_BYTES)
+#define CONS32_VIDEO_WORDS UINT32_C(64)
+#define CONS32_HIRES_WIDTH UINT32_C(1024)
+#define CONS32_HIRES_HEIGHT UINT32_C(768)
+#define CONS32_HIRES_BYTES (CONS32_HIRES_WIDTH * CONS32_HIRES_HEIGHT)
+#define CONS32_HIRES_OFFSET (CONS32_VIDEO_OFFSET + 4 * CONS32_VIDEO_WORDS)
+#define CONS32_TILE_OFFSET (CONS32_HIRES_OFFSET + CONS32_HIRES_BYTES)
+#define CONS32_MAP_OFFSET (CONS32_TILE_OFFSET + UINT32_C(262144))
+#define CONS32_SPRITE_OFFSET (CONS32_MAP_OFFSET + UINT32_C(65536))
+#define CONS32_SCENE_PALETTE_OFFSET (CONS32_SPRITE_OFFSET + UINT32_C(8192))
+#define CONS32_SCENE_OFFSET (CONS32_SCENE_PALETTE_OFFSET + UINT32_C(2048))
+#define CONS32_SCENE_STRIDE UINT32_C(640)
+#define CONS32_SCENE_BYTES (CONS32_SCENE_STRIDE * CONS32_SCREEN_HEIGHT)
+#define CONS32_DEVICE_BYTES (CONS32_SCENE_OFFSET + 2 * CONS32_SCENE_BYTES)
+#define CONS32_GFX_BASE UINT32_C(0xf0100000)
+#define CONS32_GFX_END UINT32_C(0xf0300000)
+#define CONS32_VIDEO_BASE UINT32_C(0xf005c000)
+#define CONS32_COMPOSE_MAX_BYTES (UINT32_C(3) * CONS32_HIRES_BYTES)
+#define CONS32_SPRITE_BUDGET UINT32_C(393216)
 
 /* Device state is a canonical byte array of CONS32_DEVICE_BYTES bytes. */
 /* Zero-initialize storage at cold creation. Reset preserves the disk and sample RAM. */
@@ -38,6 +56,13 @@ void cons32_devices_tick(uint8_t *state);
 uint32_t cons32_devices_irq(const uint8_t *state);
 uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
                             uint32_t lanes);
+uint64_t cons32_video_bus(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
+                          uint32_t lanes, uint32_t waited);
+/* Reads a video register without modifying state. Returns 0 for an unreadable offset. */
+uint32_t cons32_video_peek(const uint8_t *state, uint32_t offset, uint32_t *value);
+/* Writes row-major RGB and dimensions. On insufficient capacity, writes nothing. */
+uint32_t cons32_video_compose(const uint8_t *state, uint8_t *rgb, uint32_t capacity,
+                              uint32_t *width, uint32_t *height);
 uint32_t cons32_input_push(uint8_t *state, uint32_t event);
 uint32_t cons32_mail_send(uint8_t *state, uint32_t word);
 uint32_t cons32_mail_receive(uint8_t *state, uint32_t *word);

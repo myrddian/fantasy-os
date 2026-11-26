@@ -1,0 +1,99 @@
+#include "../../hardware/devices/video_internal.h"
+
+#include <assert.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void layout_constants(void)
+{
+    assert(CONS32_VIDEO_OFFSET == 10821120);
+    assert(CONS32_VIDEO_WORDS == 64);
+    assert(CONS32_HIRES_OFFSET == 10821376);
+    assert(CONS32_TILE_OFFSET == 11607808);
+    assert(CONS32_MAP_OFFSET == 11869952);
+    assert(CONS32_SPRITE_OFFSET == 11935488);
+    assert(CONS32_SCENE_PALETTE_OFFSET == 11943680);
+    assert(CONS32_SCENE_OFFSET == 11945728);
+    assert(CONS32_SCENE_OFFSET + 2 * CONS32_SCENE_BYTES == CONS32_DEVICE_BYTES);
+    assert(CONS32_DEVICE_BYTES == 12560128);
+    assert(cons32_cpu_abi_version() == 9);
+}
+
+static void video_reset_values(uint8_t *state)
+{
+    const uint32_t expected[64] = {
+        [VIDEO_SCENE_SIZE] = 0x01e00280,
+        [VIDEO_BG1_PA] = 0x00010000,
+        [VIDEO_BG1_PD] = 0x00010000,
+        [VIDEO_CLIP_SIZE] = 0x03000400,
+        [VIDEO_DISPLAY_CLIP_SIZE] = 0x03000400,
+        [VIDEO_BACK_SIZE] = 0x01e00280,
+        [VIDEO_FRONT_SIZE] = 0x01e00280,
+    };
+    cons32_devices_reset(state);
+    for (uint32_t word = 0; word < 64; word++) {
+        assert(video_read(state, (enum video_word)word) == expected[word]);
+    }
+    for (uint32_t copy = 0; copy < 2; copy++) {
+        const uint8_t *palette = state + CONS32_SCENE_PALETTE_OFFSET + copy * 1024;
+        assert(le_read(palette + 255 * 4) == 0x00ffffff);
+        assert(le_read(palette + 3 * 4) == 0x000000ff);
+    }
+    assert(cons32_devices_valid(state) == 1);
+}
+
+static void video_reset_clears_vram(uint8_t *state)
+{
+    uint32_t disk = CONS32_DISK_OFFSET + CONS32_DISK_BYTES - 1;
+    uint32_t sample = CONS32_VIDEO_OFFSET - 1;
+    state[disk] = 0x5a;
+    state[sample] = 0xa5;
+    memset(state + CONS32_VIDEO_OFFSET, 0xff, CONS32_DEVICE_BYTES - CONS32_VIDEO_OFFSET);
+    video_reset_values(state);
+    for (uint32_t i = CONS32_HIRES_OFFSET; i < CONS32_SCENE_PALETTE_OFFSET; i++) {
+        assert(state[i] == 0);
+    }
+    for (uint32_t i = CONS32_SCENE_OFFSET; i < CONS32_DEVICE_BYTES; i++) {
+        assert(state[i] == 0);
+    }
+    assert(state[disk] == 0x5a);
+    assert(state[sample] == 0xa5);
+}
+
+static void irq_enable_seven_bits(uint8_t *state)
+{
+    uint32_t enable = 0xf005a004;
+    assert(cons32_devices_bus(state, CONS32_BUS_WRITE, enable, 0xffffffe5, 15) == CONS32_BUS_READY);
+    assert(cons32_devices_bus(state, CONS32_BUS_READ, enable, 0, 15) == (CONS32_BUS_READY | 0x65));
+}
+
+static void video_word_validation(uint8_t *state)
+{
+    const struct {
+        enum video_word word;
+        uint32_t value;
+    } invalid[] = {
+        {VIDEO_SCENE_SIZE, 0x01e00281},    {VIDEO_BG1_CONTROL, 0x30},     {VIDEO_DISPLAY_KEY, 256},
+        {VIDEO_SPRITE_RESULT, 0x00100071}, {VIDEO_ACCUMULATOR, 16000000}, {(enum video_word)63, 1},
+    };
+    for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++) {
+        enum video_word word = invalid[i].word;
+        uint32_t saved = video_read(state, word);
+        video_write(state, word, invalid[i].value);
+        assert(cons32_devices_valid(state) == 0);
+        video_write(state, word, saved);
+    }
+    assert(cons32_devices_valid(state) == 1);
+}
+
+void test_video_layout(void)
+{
+    layout_constants();
+    uint8_t *state = calloc(CONS32_DEVICE_BYTES, 1);
+    assert(state != NULL);
+    video_reset_values(state);
+    video_reset_clears_vram(state);
+    irq_enable_seven_bits(state);
+    video_word_validation(state);
+    free(state);
+}

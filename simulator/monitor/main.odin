@@ -12,8 +12,8 @@ main :: proc() {
 	if err != "" {
 		fmt.eprintln(err)
 		if err != "Image path must be non-empty" {
-			fmt.eprintln("Usage: cons32-monitor [--clocks N | --max-clocks N] [--rom FILE] [--save FILE] [--trace-micro]")
-			fmt.eprintln("       [PROGRAM.c32u | --native PROGRAM.c32n | --restore FILE]")
+			fmt.eprintln("Usage: cons32-monitor [--clocks N | --max-clocks N | --vblanks N] [--trace-micro]")
+			fmt.eprintln("       [PROGRAM.c32u | --native PROGRAM.c32n | --restore FILE] [--rom FILE] [--save FILE]")
 			fmt.eprintln("       [--disk FILE] [--disk-out FILE] [--frame FILE] [--wav FILE] [--text FILE]")
 		}
 		os.exit(2)
@@ -48,19 +48,23 @@ run_program :: proc(options: Options) -> bool {
 	}
 
 	state: machine.State
-	if options.max_clocks != 0 {
-		ok: bool
+	ok: bool
+	switch {
+	case options.vblanks != 0:
+		state, ok = run_video(&system, options.vblanks, &audio)
+	case options.max_clocks != 0:
 		state, ok = run_budget(&system, options.max_clocks, &audio)
-		if !ok {
-			return false
-		}
-	} else {
+	case:
 		state = run_traced(&system, options)
-		if !capture_audio(&system, &audio) {
-			return false
-		}
+		ok = capture_audio(&system, &audio)
+	}
+	if !ok {
+		return false
 	}
 	print_state(&system, state, options.native_program != "")
+	if options.vblanks != 0 {
+		print_video(&system)
+	}
 	if options.save != "" && !save_file(&system, options.save) {
 		return false
 	}
@@ -106,7 +110,7 @@ run_traced :: proc(system: ^machine.Machine, options: Options) -> machine.State 
 		// One edge at a time, so the MIR before the edge is the word that retires on it.
 		result := machine.step_micro(system, 1, bus_trace)
 		after := result.state
-		remaining -= result.clocks
+		remaining -= u32(result.clocks)
 		if is_native && after.native.dispatches != before.native.dispatches {
 			address := u32(cpu.cons32_cpu_observe(system.cpu_state, .IR_Address))
 			fmt.printfln("clock %02d  PC %08X  %v", after.clocks, address, native.Opcode(after.native.ir))
@@ -144,7 +148,7 @@ run_succeeded :: proc(options: Options, state: machine.State) -> bool {
 		fmt.eprintfln("Clock budget exhausted after %d clocks", state.clocks)
 		return false
 	}
-	if !options.explicit_clocks {
+	if !options.explicit_clocks && options.vblanks == 0 {
 		fmt.eprintln("Microprogram clock budget exhausted")
 		return false
 	}
@@ -164,7 +168,7 @@ run_budget :: proc(system: ^machine.Machine, budget: u32, audio: ^[dynamic]byte)
 		if result.clocks == 0 {
 			break
 		}
-		remaining -= result.clocks
+		remaining -= u32(result.clocks)
 	}
 	return state, true
 }

@@ -3,6 +3,7 @@ package machine
 import "core:fmt"
 import "core:io"
 import "core:os"
+import "cons32:simulator/hostfile"
 
 // The host-file side of the disk medium, shared by the monitor, MCP and desktop front ends.
 // Each routine prints its own error and returns false.
@@ -23,35 +24,6 @@ read_host_file :: proc(path: string, data: []byte) -> (int, bool) {
 		return 0, false
 	}
 	return count, true
-}
-
-// Writes a private temporary file beside path and renames it over path, so a failure leaves the
-// original untouched.
-write_host_file :: proc(path: string, data: []byte) -> os.Error {
-	file, err := os.create_temp_file(os.dir(path), ".cons32-snapshot-*")
-	if err != nil {
-		return err
-	}
-	temp := os.name(file)
-	// Closing the file can invalidate its name, so keep a local copy.
-	temp = fmt.tprintf("%s", temp)
-	defer os.remove(temp)
-
-	err = os.chmod(temp, {.Read_User, .Write_User})
-	if err == nil {
-		_, err = os.write(file, data)
-	}
-	if err == nil {
-		err = os.sync(file)
-	}
-	close_error := os.close(file)
-	if err == nil {
-		err = close_error
-	}
-	if err != nil {
-		return err
-	}
-	return os.rename(temp, path)
 }
 
 // Loads a sector-aligned image of at most DISK_BYTES, the way the monitor's --disk does. The medium is
@@ -85,7 +57,7 @@ save_disk_file :: proc(system: ^Machine, path: string) -> bool {
 	if !copy_disk(system, image) {
 		return false
 	}
-	write_error := write_host_file(path, image)
+	write_error := hostfile.write_replace(path, image)
 	if write_error != nil {
 		fmt.eprintfln("%s: %s", path, os.error_string(write_error))
 		return false

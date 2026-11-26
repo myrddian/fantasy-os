@@ -234,7 +234,7 @@ static void test_irq_registers(uint8_t *state)
     assert(read_word(state, IRQ_ACK) == FAILURE);
     assert(read_word(state, IRQ_ACK + 4) == FAILURE);
     assert(write_word(state, IRQ_ENABLE, 0xffffffe5) == CONS32_BUS_READY);
-    assert(read_word(state, IRQ_ENABLE) == (CONS32_BUS_READY | 0x25));
+    assert(read_word(state, IRQ_ENABLE) == (CONS32_BUS_READY | 0x65));
     write_word(state, IRQ_ENABLE, 0);
 }
 
@@ -307,12 +307,12 @@ static void test_irq_state_validation(uint8_t *state)
     assert(cons32_devices_valid(state));
     uint8_t *words = state + CONS32_FONT_OFFSET + CONS32_FONT_BYTES;
     for (uint32_t index = 22; index <= 23; index++) {
-        words[4 * index + 1] = 1; /* 0x100 is above 0x3f. */
+        words[4 * index + 1] = 1; /* 0x100 is above 0x7f. */
         assert(!cons32_devices_valid(state));
         words[4 * index + 1] = 0;
-        words[4 * index] = 0x3f;
+        words[4 * index] = 0x7f;
         assert(cons32_devices_valid(state));
-        words[4 * index] = 0x40;
+        words[4 * index] = 0x80;
         assert(!cons32_devices_valid(state));
         words[4 * index] = 0;
     }

@@ -1,51 +1,88 @@
 package desktop
 
-import "core:fmt"
-import "core:os"
 import "cons32:simulator/machine"
 
-USAGE :: "Usage: cons32-desktop [--once] [--disk FILE [--disk-out FILE]] PROGRAM.c32n"
+USAGE :: "Usage: cons32-desktop [--once] [--vblanks N] [--frame FILE] [--disk FILE [--disk-out FILE]] PROGRAM.c32n"
 
 Options :: struct {
-	program, disk, disk_out: string,
-	once:                    bool,
+	program, frame, disk, disk_out: string,
+	vblanks:                        u32,
+	once:                           bool,
 }
 
-// Reads the command line after the program name. --disk-out needs --disk and writes the medium on exit.
-parse_options :: proc(args: []string) -> (options: Options, ok: bool) {
-	for index := 0; index < len(args); index += 1 {
-		switch args[index] {
+parse_options :: proc(args: []string) -> (Options, bool) {
+	options: Options
+	index := 0
+	for index < len(args) {
+		arg := args[index]
+		index += 1
+		switch arg {
 		case "--once":
 			if options.once {
 				return {}, false
 			}
 			options.once = true
-		case "--disk", "--disk-out":
-			slot := &options.disk if args[index] == "--disk" else &options.disk_out
+		case "--vblanks":
+			if options.vblanks != 0 || index == len(args) {
+				return {}, false
+			}
+			count, ok := parse_vblanks(args[index])
+			if !ok {
+				return {}, false
+			}
+			options.vblanks = count
 			index += 1
-			if slot^ != "" || index == len(args) || args[index] == "" {
+		case "--frame", "--disk", "--disk-out":
+			if index == len(args) || !set_file_option(&options, arg, args[index]) {
 				return {}, false
 			}
-			slot^ = args[index]
+			index += 1
 		case:
-			if options.program != "" || args[index] == "" {
+			if options.program != "" || arg == "" || arg[0] == '-' {
 				return {}, false
 			}
-			options.program = args[index]
+			options.program = arg
 		}
 	}
-	return options, options.program != "" && (options.disk_out == "" || options.disk != "")
+	return options, options.program != "" && (options.once || options.vblanks == 0) &&
+	                (options.disk_out == "" || options.disk != "")
 }
 
-// Loads the medium first, as the monitor does, and then the program.
+parse_vblanks :: proc(arg: string) -> (u32, bool) {
+	value: u32
+	for digit in arg {
+		if digit < '0' || digit > '9' {
+			return 0, false
+		}
+		value = value * 10 + u32(digit - '0')
+		if value > machine.MAX_VBLANKS {
+			return 0, false
+		}
+	}
+	return value, value != 0
+}
+
+set_file_option :: proc(options: ^Options, arg, path: string) -> bool {
+	if path == "" || (arg == "--frame" && path[0] == '-') {
+		return false
+	}
+	slot := &options.frame
+	switch arg {
+	case "--disk":
+		slot = &options.disk
+	case "--disk-out":
+		slot = &options.disk_out
+	}
+	if slot^ != "" {
+		return false
+	}
+	slot^ = path
+	return true
+}
+
 load_options :: proc(system: ^machine.Machine, options: Options) -> bool {
 	if options.disk != "" && !machine.load_disk_file(system, options.disk) {
 		return false
 	}
 	return load_image(system, options.program)
-}
-
-report_usage :: proc() {
-	fmt.eprintln(USAGE)
-	os.exit(2)
 }

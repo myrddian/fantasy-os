@@ -1,0 +1,127 @@
+#ifndef CONS32_VIDEO_INTERNAL_H
+#define CONS32_VIDEO_INTERNAL_H
+
+#include "internal.h"
+
+#define VIDEO_CLOCK_HZ UINT32_C(16000000)
+#define VIDEO_REFRESH_HZ UINT32_C(60)
+#define VIDEO_RENDER_SETUP_EDGES UINT32_C(512)
+#define VIDEO_RENDER_EDGE_COUNT(background_samples, sprite_samples)                                \
+    (VIDEO_RENDER_SETUP_EDGES + ((background_samples) + UINT64_C(7)) / 8 +                         \
+     ((sprite_samples) + UINT64_C(3)) / 4)
+#define VIDEO_PALETTE_BYTES UINT32_C(1024)
+#define VIDEO_SPRITE_COUNT UINT32_C(128)
+#define VIDEO_SPRITE_BYTES UINT32_C(64)
+#define VIDEO_SPRITE_ENABLE UINT32_C(1)
+#define VIDEO_SPRITE_AFFINE UINT32_C(2)
+
+typedef struct {
+    int32_t left, top, right, bottom;
+} Video_Box;
+
+typedef struct {
+    uint32_t accepted_count;
+    uint32_t drawn, dropped, samples;
+    uint8_t accepted[16];
+} Sprite_Plan;
+
+enum video_render_state { VIDEO_IDLE, VIDEO_BUSY, VIDEO_READY };
+
+enum video_word {
+    VIDEO_RASTER = 0,
+    VIDEO_SCENE_SIZE,
+    VIDEO_BACKDROP,
+    VIDEO_BG0_CONTROL,
+    VIDEO_BG0_SCROLL,
+    VIDEO_BG1_CONTROL,
+    VIDEO_BG1_SCROLL,
+    VIDEO_BG1_PA,
+    VIDEO_BG1_PB,
+    VIDEO_BG1_PC,
+    VIDEO_BG1_PD,
+    VIDEO_BG1_REF_X,
+    VIDEO_BG1_REF_Y,
+    VIDEO_PRESENT_CONTROL,
+    VIDEO_PRESENT_ORIGIN,
+    VIDEO_CLIP_ORIGIN,
+    VIDEO_CLIP_SIZE,
+    VIDEO_PRESENT_KEY,
+    VIDEO_DISPLAY_CONTROL,
+    VIDEO_DISPLAY_ORIGIN,
+    VIDEO_DISPLAY_CLIP_ORIGIN,
+    VIDEO_DISPLAY_CLIP_SIZE,
+    VIDEO_DISPLAY_KEY,
+    VIDEO_STATE,
+    VIDEO_REMAINING,
+    VIDEO_ACCUMULATOR,
+    VIDEO_FRAME,
+    VIDEO_PUBLISHED,
+    VIDEO_FRONT,
+    VIDEO_SPRITE_RESULT,
+    VIDEO_SPRITE_SAMPLES,
+    VIDEO_RENDER_EDGES,
+    VIDEO_BACK_SIZE,
+    VIDEO_FRONT_SIZE,
+    VIDEO_DROPPED,
+};
+
+static inline int32_t video_signed_halfword(uint32_t bits)
+{
+    return (int32_t)((bits & 0xffff) ^ 0x8000) - 0x8000;
+}
+
+static inline int64_t video_signed_word(uint32_t bits)
+{
+    return (int64_t)(bits ^ UINT32_C(0x80000000)) - INT64_C(0x80000000);
+}
+
+static inline Video_Box video_intersect(Video_Box a, Video_Box b)
+{
+    return (Video_Box){
+        a.left > b.left ? a.left : b.left,
+        a.top > b.top ? a.top : b.top,
+        a.right < b.right ? a.right : b.right,
+        a.bottom < b.bottom ? a.bottom : b.bottom,
+    };
+}
+
+static inline uint32_t video_read(const uint8_t *state, enum video_word word)
+{
+    return le_read(state + CONS32_VIDEO_OFFSET + 4 * word);
+}
+
+static inline void video_write(uint8_t *state, enum video_word word, uint32_t value)
+{
+    le_write(state + CONS32_VIDEO_OFFSET + 4 * word, value);
+}
+
+static inline void video_store_rgb(uint8_t *rgb, const uint8_t *entry)
+{
+    rgb[0] = entry[2];
+    rgb[1] = entry[1];
+    rgb[2] = entry[0];
+}
+
+void video_draw_text(const uint8_t *state, uint8_t *rgb, bool opaque);
+void video_reset(uint8_t *state);
+void video_tick(uint8_t *state);
+uint32_t video_render_edges(uint32_t background_samples, uint32_t sprite_samples);
+bool video_word_valid(enum video_word word, uint32_t value);
+uint64_t video_register_access(uint8_t *state, uint32_t offset, bool write, uint32_t data);
+uint64_t video_submit(uint8_t *state);
+void video_plan_sprites(const uint8_t *state, uint32_t scene_size, Sprite_Plan *plan);
+void video_render(uint8_t *state, const Sprite_Plan *plan);
+uint32_t video_valid(const uint8_t *state);
+
+/* Tile pixel coordinates are 0–7 on each axis. */
+uint32_t video_tile_pixel(const uint8_t *state, uint32_t tile, uint32_t x, uint32_t y);
+int64_t video_floor_div17(int64_t value);
+/* The modulus must be positive. */
+uint32_t video_mod(int64_t value, uint32_t modulus);
+uint32_t video_background_sample(const uint8_t *state, uint32_t layer, uint32_t dx, uint32_t dy);
+
+uint32_t video_sprite_box(const uint8_t *descriptor, uint32_t scene_size, Video_Box *clipped);
+uint32_t video_sprite_sample(const uint8_t *state, const uint8_t *descriptor, int32_t dx,
+                             int32_t dy);
+
+#endif

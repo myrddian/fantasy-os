@@ -1,6 +1,6 @@
 # 0013 · Mixed-mode graphics: 1024 × 768 raster and a tile and sprite scene engine
 
-**Status:** Proposed. It awaits owner review of the [graphics design](../superpowers/specs/2026-11-26-graphics-design.md) and is implemented by [Plan G1](../superpowers/plans/2026-11-26-graphics-device.md). It amends [0008](0008-personal-computer-devices.md) and [0010](0010-phase5a-platform-and-compiler.md).
+**Status:** Proposed. The reference model and simulator implement the [graphics design](../superpowers/specs/2026-11-26-graphics-design.md) under [Plan G1](../superpowers/plans/2026-11-26-graphics-device.md). Formal acceptance awaits the owner. The decision proposes amendments to [0008](0008-personal-computer-devices.md) and [0010](0010-phase5a-platform-and-compiler.md).
 
 ## Context
 
@@ -22,7 +22,7 @@ CONS-32 shows one 640 × 480 indexed framebuffer and an 80 × 30 text plane. The
 
 **Submit, busy, ready, publish.**
 - The guest submits a scene. The device renders it into the back buffer and stays busy for D = 512 + ⌈B / 8⌉ + ⌈S / 4⌉ edges, where B is background samples and S is accepted sprite samples. While busy, tile and map RAM refuse writes with bus ERROR, as the disk sector buffer does.
-- The result is published at the first virtual vertical blank (60 per 16,000,000 edges) after it is ready.
+- The result is published at the first virtual vertical blank (60 per 16,000,000 edges) at which it is ready.
 - The model renders atomically at submit. The hardware renders progressively from the same frozen inputs, with the sprite table and registers latched at submit. The two agree by construction, and a snapshot never holds a partial render.
 - Scanline renderers with live VRAM were rejected. Their output depends on write timing within the frame, which the model would have to simulate per line.
 

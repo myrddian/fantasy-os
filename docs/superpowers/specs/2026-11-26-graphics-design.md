@@ -1,6 +1,6 @@
 # CONS-32 mixed-mode graphics design
 
-**Date:** 2026-11-26 · **Status:** design for owner review; [Plan G1](../plans/2026-11-26-graphics-device.md) · **ADR:** [0013](../../adr/0013-graphics-device.md) (proposed)
+**Date:** 2026-11-26 · **Status:** reference implementation complete under [Plan G1](../plans/2026-11-26-graphics-device.md) · **ADR:** [0013](../../adr/0013-graphics-device.md) (proposed)
 
 ## Intent
 
@@ -345,14 +345,21 @@ uint32_t cons32_video_peek(const uint8_t *state, uint32_t offset, uint32_t *valu
 
 - volatile pointers for every video register and window;
 - `CONS32_IRQ_VBLANK (1u << 6)`;
-- packing macros for descriptor words, such as `CONS32_SPRITE_XY(x, y)`, `CONS32_SPRITE_SIZE(base, w, h)` and `CONS32_SPRITE_CTRL(...)`, and for `CONS32_BG_CONTROL(...)`;
-- the inline helper `cons32_sprite_affine_box`. It computes a covering box from the matrix and source size using integer operations only, which the compiler subset allows.
+- packing macros for descriptor words, such as `CONS32_PACK_XY(x, y)`, `CONS32_SPRITE_SIZE(base, w, h)` and `CONS32_SPRITE_CTRL(...)`, and for `CONS32_BG_CTRL(...)`.
+
+Include `<cons32_affine.h>` in the C translation units that call `cons32_sprite_affine_box`.
+The helper computes a covering box from the matrix and source size using integer arithmetic.
+`<cons32_affine.h>` includes the platform declarations and macros from `<cons32.h>`.
 
 HolyC32 programs use the same addresses through its fixed-address devices.
 
 ### Hosts
 
-- **Machine.** `clock_edge` moves to `clock.odin` and routes `GFX_BASE..GFX_END` to `cons32_video_bus` with `waited`. `frame_rgb` calls `cons32_video_compose` and returns the width and height. `run_vblanks(n)` runs until FRAME has advanced n times, or the machine halts or faults.
+- **Machine.** `clock_edge` moves to `clock.odin` and routes `GFX_BASE..GFX_END` to
+  `cons32_video_bus` with `waited`. `frame_size` returns the active raster width and height.
+  `frame_rgb` fills the caller's buffer through `cons32_video_compose` and returns whether
+  composition succeeded. `run_vblanks(n)` runs until FRAME has advanced n times, or the machine
+  halts or faults.
 - **Desktop.** The texture and logical size follow the raster and are recreated when it changes. Pointer coordinates are clamped to the raster. New options `--vblanks N` (with `--once`) and `--frame FILE` write the exact bytes uploaded to the texture as a PPM. The host loop is unchanged: CLOCK_HZ / 60 edges per presented frame.
 - **Monitor.** `--vblanks N` runs to the Nth VB and prints `Video: frames=… published=… render_edges=… sprite_samples=…`. `--frame` writes the composed size, 640 × 480 or 1024 × 768. `--save` and `--restore` work with `--vblanks`.
 - **Measurement.** Guest timing is RENDER_EDGES, FRAME and PUBLISHED, exact and portable. Host cost is reported by `cons32-videobench`, which builds the worst-case scene, then times submit and compose in nanoseconds over N iterations. `make bench-video` runs it outside `make test`, and `make test-graphics` smoke-runs it with one iteration.
@@ -392,7 +399,7 @@ HolyC32 programs use the same addresses through its fixed-address devices.
 The DE10-Nano has a Cyclone V 5CSEBA6 with about 5.5 Mbit of M10K block RAM (about 690 KB), a 1 GB DDR3 shared with the HPS, and on MiSTer an SDRAM add-on of 32–128 MB. These figures are to be confirmed against the board documentation at FPGA time.
 
 - **BRAM** holds the sprite table and its latch (16 KiB), both palette copies plus the raster palette (3 KiB), line buffers (two 1,024-entry index-and-priority lines) and a small tile cache.
-- **SDRAM** holds tile RAM, the maps, both scene buffers and both framebuffers, about 1.98 MB. Peak traffic is about 60 M tile fetches per second, mostly cache hits, plus about 85 MB/s of scanout and scene writes. A 16-bit SDRAM at 100+ MHz has the headroom, but arbitration needs measurement.
+- **SDRAM** holds tile RAM, the maps, both scene buffers and both framebuffers (2,035,712 bytes, about 1.94 MiB). Peak traffic is about 60 M tile fetches per second, mostly cache hits, plus about 85 MB/s of scanout and scene writes. A 16-bit SDRAM at 100+ MHz has the headroom, but arbitration needs measurement.
 - **Rendering** in hardware is per scanline into a line buffer with a priority tag, which gives the same per-pixel result as painter's order. A pre-pass over 128 descriptors computes box costs and acceptance before line rendering starts.
 - **1024 × 768 at 60 Hz** needs a 65 MHz pixel clock, or MiSTer's framebuffer scaler path. The choice is deferred.
 
@@ -404,9 +411,39 @@ The DE10-Nano has a Cyclone V 5CSEBA6 with about 5.5 Mbit of M10K block RAM (abo
 
 ## Open measurements
 
-1. Host render and compose cost at the worst case, from `cons32-videobench`. The target is below 4 ms per frame at 60 Hz on the reference Mac.
-2. The renderer throughput constants (8, 4 and 512) against a real line renderer's clock on the Cyclone V.
-3. The graphics window wait count under scanout contention.
-4. Tile RAM placement: BRAM against SDRAM with a tile cache.
-5. The 1024 × 768 scanout path on MiSTer.
-6. Whether 393,216 samples and 128 sprites suit the first real games.
+### Host benchmark
+
+Measured on 26 November 2026 (Australia/Melbourne) on an arm64 MacBook Pro (Mac17,6,
+Apple M5 Max, 48 GB) running macOS 26.6.2 (25G83). The toolchain was Xcode 27.2 (27B52),
+Apple Clang 21.0.0 (clang-2100.4.1.1) with the Makefile's default C optimization `-O2`,
+Odin `dev-2026-06:285f6d87b` and GNU Make 3.81.
+
+Each invocation of `make bench-video` reports the median of 60 iterations. It times SUBMIT with
+two 640 × 480 backgrounds and the full 393,216-sample sprite budget, then separately times
+composition of the 1024 × 768 raster after the scene publishes. Guest stepping and file output
+are outside the host timing intervals.
+
+| Run | `render_ns` | `compose_ns` |
+| --- | ---: | ---: |
+| 1 | 3,119,771 | 758,916 |
+| 2 | 3,063,979 | 759,146 |
+| 3 | 3,084,437 | 758,750 |
+| Median of the three runs | **3,084,437** | **758,916** |
+
+The two medians sum to 3.843 ms, below the 4 ms target for render and composition at 60 Hz
+on this host. With CPU emulation included, slower hosts may miss 60 Hz in the desktop's
+worst-case workload. Tests check the benchmark workload without asserting host durations.
+
+### Deterministic guest timing
+
+All three runs reported `render_edges=175616`. This is the exact worst-case guest render
+duration, about 65.9% of one virtual frame. `FRAME` counts virtual vertical blanks and
+`PUBLISHED` increments when a ready scene becomes visible at a vertical blank.
+
+### Remaining measurements
+
+1. The renderer throughput constants (8, 4 and 512) against a real line renderer's clock on the Cyclone V.
+2. The graphics window wait count under scanout contention.
+3. Tile RAM placement: BRAM against SDRAM with a tile cache.
+4. The 1024 × 768 scanout path on MiSTer.
+5. Whether 393,216 samples and 128 sprites suit the first real games.

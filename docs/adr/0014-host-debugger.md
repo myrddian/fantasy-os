@@ -50,9 +50,22 @@ It wraps the existing `machine` procedures, which are the ones MCP uses, plus th
 
 Reads keep the existing rules: RAM only, and device registers are never read. Breakpoints and pausing take effect on NATIVE dispatch edges, exactly as `run_until` does today.
 
-**Panels.** A panel is a function of view state and the debug view. It draws through a small drawing layer of text, rules and inverse fills, and through `microui` for layout, scrolling and input. Panels never call SDL. In the desktop, a debug window adapter supplies the drawing layer and the input. A future attach-mode debugger supplies its own.
+**Panels.** A panel is a function of view state and the debug view. It draws through a small drawing layer of text, rules and inverse fills, and through `microui` for layout, scrolling and input. Every drawing procedure takes the adapter's `data` pointer as its first parameter, so nothing depends on `context.user_ptr`. Panels never call SDL. In the desktop, a debug window adapter supplies the drawing layer and the input. A future attach-mode debugger supplies its own.
 
 **Execution.** While the debug window is open and the machine is paused, the desktop stops advancing clocks. When the machine runs, the desktop advances it as today. A breakpoint pauses it at the edge where the breakpoint is hit. Audio and video presentation go silent or freeze while paused.
+
+Step over and run to address never block a frame. Each sets a pending target, and the desktop's per-frame run services it within the frame's clock budget. Every operation reports why it stopped as one value:
+
+| Stop | Meaning |
+| --- | --- |
+| `None` | The operation completed: one step, or a pending target was reached |
+| `Breakpoint`, `Halted`, `Faulted` | A breakpoint was hit, or the machine halted or faulted |
+| `Trapped` | A trap in a stepped-over call was delivered. The PC is the handler's first instruction |
+| `Invalid` | A run to an address that can never be dispatched, because it is misaligned or outside RAM. Nothing ran |
+| `Running` | A step over or run to set a pending target, which the per-frame run services |
+| `Paused`, `Budget` | The per-frame run ran nothing because the view is paused, or its clock budget ended first |
+
+Whenever the per-frame run stops a running machine for any reason other than `Paused` or `Budget`, the command row reports it, as it reports a command's result. A pending target that is reached reports `reached`.
 
 ### The look
 
@@ -67,19 +80,21 @@ Reads keep the existing rules: RAM only, and device registers are never read. Br
   | Stacks | The data stack, on-chip entries included, and the frame chain as a backtrace with symbols |
   | Tasks | The kernel task table and the last crash record, when the kernel info block is valid. Otherwise it says the machine runs no CONS-32 kernel |
 
-- **Bottom lines.** There are two, as on the Lisp machine:
-  - a mouse documentation line, which says what each button does over the item under the pointer;
-  - a who line, which shows run state, the clock, the current task, the PC and the presentation rate.
-- **Controls.** A few bordered word buttons: `Run`, `Pause`, `Step`, `Over` and `To`. A one-line command area accepts the same actions by name, for example `go 4002A0`, `mem SymLookup`, `break TaskRun` and `step 10`.
-- **Resolution.** The window has its own size, a default of about 1600 × 1000, and can be resized. It is independent of the machine's display. Text is the 8 × 16 font at 1:1.
+- **Bottom lines.** There are three. The last two follow the Lisp machine:
+  - a command row, which holds the one-line command area after the prompt `> `, or the last result, and the word buttons at its right end;
+  - a mouse documentation line, which says what each button does over the item under the pointer and shows only mouse help;
+  - a who line, which shows run state, the clock, the current task, the PC and the presentation rate. The rate shows `-` until the first measurement.
+- **Controls.** A small row of bordered word buttons at the right end of the command row: `Run`, `Pause`, `Step`, `Over` and `To`. A pressed button is drawn inverse. Each button runs the command of the same action through the same path as the command line, so its result lands in the command row. `To` runs to the selected disassembly line. Without a selected line it says `select a line first`. When the window is too narrow to keep 40 columns of command text, the buttons are left out.
+- **Command area.** It accepts the same actions by name, for example `go 4002A0`, `mem SymLookup`, `break TaskRun` and `step 10`. `help` and `help 2` list the commands and the address rule, each page within 80 columns. ADDR is hex when the token is valid hex, with an optional `0x` prefix and 1 to 8 digits, so `ADD` and `BEEF` are numbers. Any other token is a kernel symbol name, and `@name` always looks a symbol up, so `@ADD` finds a function called `ADD`.
+- **Resolution.** The window has its own size, a default of about 1600 × 1000, and can be resized. It is independent of the machine's display. Text is the 8 × 16 font at 1:1 in window points. On a high-DPI display the window renders at the whole number of device pixels per point, and the font is sampled nearest-neighbour, so each font pixel is a sharp square of device pixels. True 1:1 device pixels would be unreadably small on such a display. Layout, clipping and the mouse stay in points.
 
 ### Mouse and keys
 
 - **Mouse buttons:**
-  - Left selects. On a disassembly line it toggles a breakpoint.
-  - Middle runs to here, or opens a memory view of an address.
-  - Right opens a small context menu.
-- **Keys:** the toggle key opens and closes the window. F5 runs, F10 steps over, F11 steps one instruction, and the command line takes typing. While the debug window has focus, keys never reach the guest.
+  - Left selects. On a disassembly line it selects the line, which `To` runs to, and toggles a breakpoint. The selected line is marked `>` in the gutter, because inverse video already marks the current instruction. On a memory word it starts an edit.
+  - Middle runs to here on a disassembly line. On a memory or stack word it follows the word's value: the Memory pane opens at the address the word holds, as a pointer is followed. Opening the word's own address would change nothing.
+  - Right opens a small context menu on a disassembly line, and selects the line.
+- **Keys:** the toggle key opens and closes the window. F5 runs, F10 steps over, F11 steps one instruction, and the command line takes typing. A held F10 does not start another step over while one is pending. Escape, Return and Backspace reach the panes as keys, each acting once per press, and a held key's repeats arrive as text. While the debug window has focus, keys never reach the guest. When the focus leaves the game window, the guest is sent the release of every key it holds, so no key sticks down.
 
 ### Provenance
 

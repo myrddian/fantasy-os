@@ -1,5 +1,17 @@
 # Host Debugger Window — Implementation Plan
 
+> **As built.** All six tasks are done, and the final-review fixes are applied. The build differs from this plan where review rulings R1 to R8 changed it. [ADR 0014](../../adr/0014-host-debugger.md) and the README describe what was built.
+>
+> - **R1, Stop.** `Stop` also has `Trapped`, for a trap delivered in a stepped-over call, `Invalid`, for a run to an address that can never be dispatched, and `Running`, which `step_over` and `run_to` return. They set a pending target that `advance` services frame by frame, so they never block a frame. The view takes the ISA version from the loaded image.
+> - **R2, Draw.** Every `Draw` procedure takes `data: rawptr` as its first parameter. `context.user_ptr` is not used.
+> - **R3, commands.** ADDR is hex whenever the token is valid hex, with an optional `0x`. Any other token is a symbol, and `@name` forces a symbol lookup. A `help [2]` command lists the commands and the address rule, each page within 80 columns.
+> - **R4, bottom lines.** There are three: the command row, holding the input after `> ` or the last result, then the mouse documentation line, which shows mouse help only, then the who line. The who line shows `- fps` until the rate is measured.
+> - **R5, follow.** Middle on a memory or stack word follows the word's value, opening Memory at the address the word holds.
+> - **R6, Escape.** Escape is a `debugui.Key`. The adapter sends Escape, Return and Backspace as key edges and their repeats as text, and each editor acts once per press.
+> - **R7, HiDPI.** "1:1" means 1:1 in window points. The debug window is created high-DPI, the renderer is scaled by the whole number of device pixels per point, and the font texture is sampled nearest-neighbour. Layout, clipping and the mouse stay in points.
+> - **R8, buttons.** The ADR's `Run`, `Pause`, `Step`, `Over` and `To` buttons sit at the right end of the command row. `To` runs to the disassembly line selected by a left or right click, marked `>` in the gutter.
+> - **Desktop.** While the debugger is open, every stop of a running machine other than `Budget` and `Paused` is reported in the command row. Keys the guest holds are released when the game window loses focus or the debugger opens. A held F10 does not start another step over while one is pending.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A CADR-style debug window inside `cons32-desktop`. A key opens it. It shows the running machine in tiled panes (disassembly, CPU, memory, stacks, tasks) and lets a person pause, step and break, without changing what the machine computes.
@@ -23,9 +35,9 @@
 - Look, pinned:
   - Black on white only. Selection, the current instruction and pressed buttons are inverse video.
   - Panes have 1-pixel borders and a one-line title, with no rounding, colour or shadow.
-  - The text is the original 8 × 16 font at 1:1.
+  - The text is the original 8 × 16 font at 1:1. As built (R7), that is 1:1 in window points, with integer scaling on high-DPI displays.
   - The default window is 1600 × 1000 and resizable.
-  - Version 1 has five panes (Disassembly, CPU, Memory, Stacks, Tasks), then the mouse documentation line, then the who line.
+  - Version 1 has five panes (Disassembly, CPU, Memory, Stacks, Tasks), then the mouse documentation line, then the who line. As built (R4, R8), a command row with the word buttons comes first, so there are three bottom lines.
 - Keys, pinned:
   - F12 opens and closes the window.
   - With the debug window focused: F5 runs or continues, Shift+F5 pauses, F10 steps over, F11 steps one instruction, and other typing goes to the command line.
@@ -44,8 +56,8 @@
   | `mem ADDR` | Show ADDR in the Memory pane |
   | `dis ADDR` | Show ADDR in the Disassembly pane |
 
-  ADDR is a hex number or a kernel symbol name.
-- Mouse, pinned. On a disassembly line, left toggles a breakpoint, middle runs to that line and right opens a menu with "Run to here", "Toggle breakpoint" and "Show in memory". On a memory or stack word, middle opens that address in Memory.
+  ADDR is a hex number or a kernel symbol name. As built (R3), a valid hex token is always a number, `@name` forces a symbol, and `help [2]` lists the commands.
+- Mouse, pinned. On a disassembly line, left toggles a breakpoint, middle runs to that line and right opens a menu with "Run to here", "Toggle breakpoint" and "Show in memory". On a memory or stack word, middle opens that address in Memory. As built (R5), it opens the address the word holds.
 - Commit trailer: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ## Review Focus
@@ -68,13 +80,13 @@
 - Produces `native.disassemble(code: []byte, pc, version: int, buffer: []byte) -> (text: string, size: int)`. This is today's `disassemble_at`, moved unchanged, so `cons32-native dis` output stays byte-identical. It also produces `native.Instruction_Text { mnemonic: string, operand: Maybe(u32), size: int, valid: bool }` through `native.describe(code, pc, version) -> Instruction_Text`, so panes can lay out columns and label operands without parsing text.
 - Produces `build/font8x16.bin`: 256 glyphs × 16 rows, one byte per row with bit 7 leftmost. `cons32-fontgen --bin` writes it from `assets/font8x16.txt`.
 
-- [ ] **Step 1: Write failing tests.**
+- [x] **Step 1: Write failing tests.**
   - `disassemble_test.odin`: every v3 opcode decodes and renders as the old output did. A context operand above 7 renders as `.word`. `describe` reports the operand and the size.
   - A Makefile check that `build/font8x16.bin` is exactly 4,096 bytes and matches glyph 'A' from the text file.
-- [ ] **Step 2: Run** `make test-native`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Move the code, do not copy it, and make `cons32-native` call `native.disassemble`.
-- [ ] **Step 4: Run** `make test`. Expected: PASS, with `native.sh` output unchanged.
-- [ ] **Step 5: Commit** `native: shared disassembler; fontgen binary font`.
+- [x] **Step 2: Run** `make test-native`. Expected: FAIL.
+- [x] **Step 3: Implement.** Move the code, do not copy it, and make `cons32-native` call `native.disassemble`.
+- [x] **Step 4: Run** `make test`. Expected: PASS, with `native.sh` output unchanged.
+- [x] **Step 5: Commit** `native: shared disassembler; fontgen binary font`.
 
 ### Task 2: The debug view
 
@@ -91,7 +103,7 @@
   - `step_over(v) -> Stop`. For `CALL` and `CALLI` it runs until the instruction after the call is dispatched with RSP at least the value before the call. Otherwise it steps once.
   - `run_to(v, address: u32) -> Stop`.
   - `advance(v, clocks: u32) -> Stop` is the desktop's per-frame run. It stops at breakpoints, halts and faults.
-  - `Stop :: enum { None, Breakpoint, Halted, Faulted, Paused, Budget }`.
+  - `Stop :: enum { None, Breakpoint, Halted, Faulted, Paused, Budget }`. As built (R1), it also has `Trapped`, `Invalid` and `Running`.
   - Breakpoints go through `machine.set_breakpoint` and `machine.clear_breakpoint`.
 - **Reading:**
   - `cpu(v) -> Cpu_State`, from `machine.inspect` and the trap frame.
@@ -104,7 +116,7 @@
 
   The kernel view is cached per pause or step, so a frame redraw does not re-read every record.
 
-- [ ] **Step 1: Write failing tests** against small assembled `.version 3` programs and against `build/kernel.c32n` with `build/system.img`:
+- [x] **Step 1: Write failing tests** against small assembled `.version 3` programs and against `build/kernel.c32n` with `build/system.img`:
   - `step` and `step_over` across a `CALL`. Include recursion, where step-over of the outer call stops at the outer return, and a callee that traps, where it stops at the trap edge with Stop `Faulted`, or at the kernel handler if one is installed.
   - `run_to` an address.
   - `pause` mid-instruction lands on a dispatch edge.
@@ -112,10 +124,10 @@
   - Memory edits at 00FFFFFC succeed. At 01000000, at a misaligned address and at F0000000 they return the error and change nothing.
   - `kernel` is valid on the real kernel, and says why it is invalid for a bare image.
   - **Determinism:** two runs of the kernel boot for 20,000,000 clocks, one straight and one with pause, step 50, a breakpoint hit, clear and continue. They end with identical `machine.inspect` state and clock count.
-- [ ] **Step 2: Run** the new test target. Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `make test`. Expected: PASS.
-- [ ] **Step 5: Commit** `debugview: machine interface for the debugger`.
+- [x] **Step 2: Run** the new test target. Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `make test`. Expected: PASS.
+- [x] **Step 5: Commit** `debugview: machine interface for the debugger`.
 
 ### Task 3: The drawing layer, style and layout
 
@@ -128,19 +140,19 @@
 - Modify: `docs/provenance/sources.md` (a `vendor:microui` row with the Odin version, the MIT licence from rxi, and the note that it is not vendored, as SDL2 is recorded)
 
 **Interfaces:**
-- `Draw :: struct { text: proc(x, y: int, s: string, inverse: bool), rule: proc(x0, y0, x1, y1: int), fill: proc(x, y, w, h: int, black: bool), clip: proc(x, y, w, h: int), data: rawptr }`. All coordinates are pixels, with 8 × 16 cells for text.
+- `Draw :: struct { text: proc(x, y: int, s: string, inverse: bool), rule: proc(x0, y0, x1, y1: int), fill: proc(x, y, w, h: int, black: bool), clip: proc(x, y, w, h: int), data: rawptr }`. All coordinates are pixels, with 8 × 16 cells for text. As built (R2), each procedure takes `data: rawptr` first.
 - `Ui :: struct { mu: mu.Context, layout: Layout, ... }`, with `ui_init(ui: ^Ui)`, `ui_frame(ui, input: Input, width, height: int, panes: Pane_Procs, draw: Draw)` and `Input :: struct { mouse_x, mouse_y: int, buttons: bit_set[Button], wheel: int, text: string, keys: bit_set[Key] }`.
 - The minimum pane size is 10 × 4 text cells. Below the minimum window size of 640 × 400, panes stack without overlapping (Review Focus 5).
 
-- [ ] **Step 1: Write failing tests** with the recording `Draw`:
+- [x] **Step 1: Write failing tests** with the recording `Draw`:
   - A frame with empty pane bodies draws five titled bordered panes, the documentation line and the who line, at pinned rectangles for 1600 × 1000.
   - Dragging a divider moves it and keeps the minimums.
   - 640 × 400 and 4000 × 3000 both lay out without overlaps.
   - Only black and white are ever requested.
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `make test`. Expected: PASS.
-- [ ] **Step 5: Commit** `debugui: monochrome drawing layer and pane layout`.
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `make test`. Expected: PASS.
+- [x] **Step 5: Commit** `debugui: monochrome drawing layer and pane layout`.
 
 ### Task 4: The command line, the bottom lines and input
 
@@ -152,15 +164,15 @@
 - **Who line:** `RUN | PAUSED | HALTED | FAULTED`, the clock in decimal, the current task's id and name when the kernel is valid, `PC xxxxxxxx name+off`, and the presentation rate in frames per second.
 - **Documentation line:** what L, M and R do over the item under the pointer, per the Global Constraints mouse table. Otherwise it shows the last command result.
 
-- [ ] **Step 1: Write failing tests.**
+- [x] **Step 1: Write failing tests.**
   - Every command, with a hex address and with a symbol name, both valid and invalid (an unknown symbol, a bad hex number, or `step 0`).
   - The who line in every run state, both with and without a kernel.
   - Documentation-line text for a pointer over disassembly, memory and empty space.
   - Holding a key produces repeated text only in the command line.
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `make test`. Expected: PASS.
-- [ ] **Step 5: Commit** `debugui: command line, mouse documentation and who line`.
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `make test`. Expected: PASS.
+- [x] **Step 5: Commit** `debugui: command line, mouse documentation and who line`.
 
 ### Task 5: The panes
 
@@ -181,17 +193,17 @@
 - **Stacks pane:** the data stack top first, then the backtrace with symbols.
 - **Tasks pane:** the kernel task table, like the shell's `ps`, and the last crash record, or the reason the kernel view is invalid.
 
-- [ ] **Step 1: Write failing tests** with the recording `Draw`. Check each pane's drawn text for these states:
+- [x] **Step 1: Write failing tests** with the recording `Draw`. Check each pane's drawn text for these states:
   - a running kernel;
   - a paused bare `.version 3` program;
   - a faulted machine;
   - the PC on data;
   - an invalid info block;
   - an edit at 01000000 being refused (Review Focus 2 and 4).
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `make test`. Expected: PASS.
-- [ ] **Step 5: Commit** `debugui: disassembly, CPU, memory, stack and task panes`.
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `make test`. Expected: PASS.
+- [x] **Step 5: Commit** `debugui: disassembly, CPU, memory, stack and task panes`.
 
 ### Task 6: The desktop integration
 
@@ -207,11 +219,11 @@
 - `--debug` is added to the desktop usage. With `--once`, `--debug` is rejected, because a test would wait forever.
 - When the debug window is closed, behaviour is exactly as today. Run results with `--once` and `--vblanks` stay identical.
 
-- [ ] **Step 1: Write failing tests.**
+- [x] **Step 1: Write failing tests.**
   - `desktop.sh` runs under the dummy video driver with a test hook that opens the debug window, renders one frame and closes. The frame dump of the game window is byte-identical to a run without the hook (Review Focus 1).
   - `--debug --once` is rejected with the usage line.
   - An Odin test of the event adapter shows that while debug has focus, a key goes to `debugui.Input` and none goes to `machine.push_key` (Review Focus 5).
-- [ ] **Step 2: Run** `make test-desktop`. Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `make test` and `make test-desktop`. Expected: PASS. Also run `build/cons32-desktop --debug --disk build/system.img build/kernel.c32n` by hand and note what you saw in the report.
-- [ ] **Step 5: Commit** `desktop: the debug window`.
+- [x] **Step 2: Run** `make test-desktop`. Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `make test` and `make test-desktop`. Expected: PASS. Also run `build/cons32-desktop --debug --disk build/system.img build/kernel.c32n` by hand and note what you saw in the report.
+- [x] **Step 5: Commit** `desktop: the debug window`.

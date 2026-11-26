@@ -70,7 +70,8 @@ and independent review decisions.
 | `simulator/machine/video_test.odin` | Wait edges, legacy frame, snapshot replay |
 | `simulator/desktop/options.odin` | Desktop option parsing (`--once`, `--vblanks`, `--frame`) |
 | `tools/videobench/main.odin` | Host wall-clock benchmark |
-| `compiler/runtime/include/cons32.h` | Guest register and window macros, descriptor packing, affine box helper |
+| `compiler/runtime/include/cons32.h` | Guest register and window macros and descriptor packing |
+| `compiler/runtime/include/cons32_affine.h` | Opt-in affine box helper |
 | `tests/integration/graphics/fixture.c` | Compiled guest fixture: priority, clip, budget and counters |
 | `examples/graphics/{demo.h,desktop.c,scenery.c,emblem.c,trig.c}` | The end-to-end demo |
 | `tests/integration/graphics.sh` | Monitor export, probes, replay and benchmark smoke run |
@@ -431,6 +432,7 @@ The fixture is a 2 × 2-tile sprite with the Task 6 pattern, X = 100, Y = 50, PX
 
 **Files:**
 - Modify: `compiler/runtime/include/cons32.h`
+- Create: `compiler/runtime/include/cons32_affine.h`
 - Create: `tests/integration/graphics/fixture.c`, `tests/integration/graphics.sh` (fixture part)
 - Modify: `Makefile` (`build/graphics-fixture.c32n`, `test-graphics` added to `test`)
 
@@ -440,10 +442,10 @@ The fixture is a 2 × 2-tile sprite with the Task 6 pattern, X = 100, Y = 50, PX
   - `CONS32_HIRES_FRAMEBUFFER`, `CONS32_TILE_RAM`, `CONS32_MAP(n)` and `CONS32_SCENE_PALETTE`, plus `CONS32_SPRITE(n)` (`volatile uint32_t *` to 16 words)
   - `CONS32_IRQ_VBLANK (1u << 6)`
   - the packers `CONS32_PACK_XY(x, y)`, `CONS32_SPRITE_SIZE(base, w, h)`, `CONS32_SPRITE_CTRL(enable, affine, hflip, vflip, priority, bank)`, `CONS32_BOX_SIZE(w, h)` and `CONS32_BG_CTRL(enable, priority, wcode, hcode, block, affine, wrap)`
-  - `void cons32_sprite_affine_box(const int32_t m[4], uint32_t w_px, uint32_t h_px, int32_t px, int32_t py, uint32_t words[2])`, a `static inline` in the header
+- `cons32_affine.h` provides `void cons32_sprite_affine_box(const int32_t m[4], uint32_t w_px, uint32_t h_px, int32_t px, int32_t py, uint32_t words[2])` as a `static inline` function. Include it in the translation units that call the helper.
 - About the box helper: it maps the four source corners relative to the pivot through the inverse of the matrix. It uses the adjugate, divides once by the determinant with integer division, and pads by 2 pixels. That needs no floating point and no 64-bit types. Because the compiler has no `long long`, it splits the multiplications into 16-bit halves. A zero determinant returns a 1 × 1 box.
 
-- [ ] **Step 1: Write the fixture program** `fixture.c`, using the header only.
+- [ ] **Step 1: Write the fixture program** `fixture.c`, using `cons32_affine.h` for the helper and platform macros.
   - Set MODE 0, because runtime startup selects text mode 1, which would hide the scene. Keep raster 0, BACKDROP 0, PRESENT_CONTROL 1 and key 0, with the default origin and clip. Both backgrounds stay disabled.
   - Tile 1 has every nibble 4, and tile 2 every nibble 5.
   - Sprite 0: affine identity, X = Y = 0, PX = PY = 0, a 1 × 1-tile source at tile 1, bank 3, box (0, 0) of 640 × 480. Its cost is 307,200.
@@ -511,7 +513,7 @@ The fixture is a 2 × 2-tile sprite with the Task 6 pattern, X = 100, Y = 50, PX
 
 The frame loop waits for STATUS idle, writes the scroll, the matrix and the box, submits, then waits for FRAME to change. All animation derives from FRAME, so the run is deterministic.
 
-- [ ] **Step 1: Write the demo.** Keep each file under 300 lines, and use only `cons32.h`.
+- [ ] **Step 1: Write the demo.** Keep each file under 300 lines. Use `cons32.h` for device access and include `cons32_affine.h` where the demo computes the affine box.
 - [ ] **Step 2: Measure the setup time.** Run `build/cons32-monitor --native build/graphics-demo.c32n --vblanks 600` and record the frame at which PUBLISHED first becomes nonzero, as F0. Choose N = F0 + 60, rounded up to a multiple of 30. Write N into the Makefile as `GRAPHICS_VBLANKS` and record it in the README.
 - [ ] **Step 3: Add the integration checks** to `graphics.sh`:
   - `build/cons32-monitor --native build/graphics-demo.c32n --vblanks $N --frame "$scratch/demo.ppm"` gives a 2,359,312-byte PPM with header `P6\n1024 768\n255\n`, and the summary has `published=` at least 60 and `dropped=0`.
@@ -536,7 +538,7 @@ The frame loop waits for STATUS idle, writes the scroll, the matrix and the box,
 **Files:**
 - Modify: `README.md` (a graphics section with the demo commands, the status table and spec links), `docs/fpga-and-verification.md` (a graphics section from the design's FPGA mapping, plus differential step 7 additions: scene buffer, publish edge, IRQ 6), `docs/adr/0008-personal-computer-devices.md` (amendment line), `docs/adr/0013-graphics-device.md` (status Accepted, once the owner approves), `docs/provenance/sources.md`
 - Add these provenance rows:
-  - The Game Boy Advance is a concept reference only: tiles, banks, affine backgrounds and sprites. No documentation text, register layout, code or artwork was used.
+  - The Game Boy Advance is a reference for tiles, palette banks, affine backgrounds and sprites, and for the PA–PD names. CONS-32 defines its own register layout and encodings.
   - The demo artwork is original and generated procedurally in `examples/graphics`.
 
 - [ ] **Step 1: Run `make bench-video` three times.** Record the median `render_ns` and `compose_ns`, with the machine, toolchain and date, in the design's "Open measurements" section. Do not assert them in tests.

@@ -21,7 +21,7 @@ void video_reset(uint8_t *state)
 
 uint32_t video_render_edges(uint32_t background_samples, uint32_t sprite_samples)
 {
-    return 512 + (background_samples + 7) / 8 + (sprite_samples + 3) / 4;
+    return VIDEO_RENDER_EDGE_COUNT(background_samples, sprite_samples);
 }
 
 uint64_t video_submit(uint8_t *state)
@@ -88,7 +88,7 @@ static void vertical_blank(uint8_t *state)
 
 void video_tick(uint8_t *state)
 {
-    uint32_t accumulator = video_read(state, VIDEO_ACCUMULATOR) + 60;
+    uint32_t accumulator = video_read(state, VIDEO_ACCUMULATOR) + VIDEO_REFRESH_HZ;
 
     /* SUBMIT's edge starts the countdown, and completion can publish on this edge. */
     tick_render(state);

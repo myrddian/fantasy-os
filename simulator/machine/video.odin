@@ -57,6 +57,7 @@ run_vblanks :: proc(machine: ^Machine, count: u32) -> (Run_Result, bool) {
 			break
 		}
 		result.clocks += 1
+		// HALT retires. A fault returns Trapped and ends the loop before the final inspect.
 		if event == .Retired {
 			result.retired += 1
 			phase = cpu.Phase(cpu.cons32_cpu_observe(machine.cpu_state, .Phase))

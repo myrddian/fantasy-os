@@ -4,6 +4,11 @@
 #include "internal.h"
 
 #define VIDEO_CLOCK_HZ UINT32_C(16000000)
+#define VIDEO_REFRESH_HZ UINT32_C(60)
+#define VIDEO_RENDER_SETUP_EDGES UINT32_C(512)
+#define VIDEO_RENDER_EDGE_COUNT(background_samples, sprite_samples)                                \
+    (VIDEO_RENDER_SETUP_EDGES + ((background_samples) + UINT64_C(7)) / 8 +                         \
+     ((sprite_samples) + UINT64_C(3)) / 4)
 #define VIDEO_PALETTE_BYTES UINT32_C(1024)
 #define VIDEO_SPRITE_COUNT UINT32_C(128)
 #define VIDEO_SPRITE_BYTES UINT32_C(64)

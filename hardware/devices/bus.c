@@ -169,7 +169,8 @@ uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, 
         if (reg_read(state, DISK_STATUS) == 1) {
             return BUS_FAILURE;
         }
-        return device_transfer_bytes(state + SECTOR_OFFSET + (address - DISK_BASE), write, data, lanes);
+        return device_transfer_bytes(state + SECTOR_OFFSET + (address - DISK_BASE), write, data,
+                                     lanes);
     }
     if (lanes != 15) {
         return BUS_FAILURE;

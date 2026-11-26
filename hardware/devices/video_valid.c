@@ -1,6 +1,10 @@
 #include "video_internal.h"
 
-#define VIDEO_MAX_RENDER_EDGES UINT32_C(175616)
+#define VIDEO_MAX_RENDER_EDGES                                                                     \
+    VIDEO_RENDER_EDGE_COUNT(2 * CONS32_SCENE_STRIDE * CONS32_SCREEN_HEIGHT, CONS32_SPRITE_BUDGET)
+
+_Static_assert(VIDEO_MAX_RENDER_EDGES < VIDEO_CLOCK_HZ / VIDEO_REFRESH_HZ,
+               "The longest render must fit inside the shortest vertical blank interval");
 
 static bool scene_size_valid(uint32_t value)
 {
@@ -57,7 +61,7 @@ bool video_word_valid(enum video_word word, uint32_t value)
     case VIDEO_REMAINING:
         return value <= VIDEO_MAX_RENDER_EDGES;
     case VIDEO_RENDER_EDGES:
-        return value == 0 || (value >= 512 && value <= VIDEO_MAX_RENDER_EDGES);
+        return value == 0 || (value >= VIDEO_RENDER_SETUP_EDGES && value <= VIDEO_MAX_RENDER_EDGES);
     case VIDEO_SPRITE_RESULT:
         return sprite_result_valid(value);
     case VIDEO_SPRITE_SAMPLES:

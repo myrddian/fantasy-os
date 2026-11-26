@@ -1,4 +1,4 @@
-#include <cons32.h>
+#include <cons32_affine.h>
 
 static void affine_sprite(uint32_t index, uint32_t tile, uint32_t position,
                           uint32_t width, uint32_t height)

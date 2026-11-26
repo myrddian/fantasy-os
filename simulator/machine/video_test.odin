@@ -249,5 +249,14 @@ vblank_stops_at_terminal_edge :: proc(t: ^testing.T) {
 	testing.expect(t, fault_ok)
 	testing.expect_value(t, fault.state.phase, cpu.Phase.Faulted)
 	testing.expect_value(t, fault.state.fault, cpu.Fault.Micro_Trap)
+	// Native v2 boot and DROP on an empty stack fault on edge 32 without retiring DROP.
+	testing.expect_value(t, fault.clocks, 32)
+	testing.expect_value(t, fault.retired, 26)
 	testing.expect_value(t, fault.clocks, fault.state.clocks)
+	frame, _ := video_peek(&system, VIDEO_FRAME_OFFSET)
+	testing.expect_value(t, frame, 0)
+	stopped, stopped_ok = run_vblanks(&system, 1)
+	testing.expect(t, stopped_ok)
+	testing.expect_value(t, stopped.clocks, 0)
+	testing.expect_value(t, stopped.state.clocks, fault.state.clocks)
 }

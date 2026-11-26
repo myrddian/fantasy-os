@@ -32,6 +32,13 @@ check_assembly() {
             return 1
         fi
     done < "$scratch/want"
+    directives asm-not "$1" > "$scratch/want"
+    while IFS= read -r text; do
+        if grep -Fq -- "$text" "$scratch/out.s32"; then
+            fail "$name" "-S output unexpectedly contains '$text'"
+            return 1
+        fi
+    done < "$scratch/want"
     check_sequences "$1"
 }
 

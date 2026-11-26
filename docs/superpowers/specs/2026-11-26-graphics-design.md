@@ -345,8 +345,11 @@ uint32_t cons32_video_peek(const uint8_t *state, uint32_t offset, uint32_t *valu
 
 - volatile pointers for every video register and window;
 - `CONS32_IRQ_VBLANK (1u << 6)`;
-- packing macros for descriptor words, such as `CONS32_SPRITE_XY(x, y)`, `CONS32_SPRITE_SIZE(base, w, h)` and `CONS32_SPRITE_CTRL(...)`, and for `CONS32_BG_CONTROL(...)`;
-- the inline helper `cons32_sprite_affine_box`. It computes a covering box from the matrix and source size using integer operations only, which the compiler subset allows.
+- packing macros for descriptor words, such as `CONS32_PACK_XY(x, y)`, `CONS32_SPRITE_SIZE(base, w, h)` and `CONS32_SPRITE_CTRL(...)`, and for `CONS32_BG_CTRL(...)`.
+
+Include `<cons32_affine.h>` in the C translation units that call `cons32_sprite_affine_box`.
+The helper computes a covering box from the matrix and source size using integer arithmetic.
+`<cons32_affine.h>` includes the platform declarations and macros from `<cons32.h>`.
 
 HolyC32 programs use the same addresses through its fixed-address devices.
 
@@ -428,7 +431,8 @@ are outside the host timing intervals.
 | Median of the three runs | **3,084,437** | **758,916** |
 
 The two medians sum to 3.843 ms, below the 4 ms target for render and composition at 60 Hz
-on this host. Tests check the benchmark workload without asserting host durations.
+on this host. With CPU emulation included, slower hosts may miss 60 Hz in the desktop's
+worst-case workload. Tests check the benchmark workload without asserting host durations.
 
 ### Deterministic guest timing
 

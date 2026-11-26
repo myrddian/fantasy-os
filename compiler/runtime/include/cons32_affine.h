@@ -1,7 +1,7 @@
 #ifndef CONS32_AFFINE_H
 #define CONS32_AFFINE_H
 
-#include <stdint.h>
+#include <cons32.h>
 
 /* Affine arithmetic stores the low word first. Products use 16-bit partials. */
 static inline void cons32_affine_negate(uint32_t value[2])
@@ -118,6 +118,52 @@ static inline int32_t cons32_affine_box_axis(int32_t low, int32_t high, uint32_t
     }
     *size = (uint32_t)extent;
     return origin;
+}
+
+/* Map the four source corners through the inverse of a signed 16.16 matrix. Source
+ * dimensions are 1–512 pixels and pivots are signed 16-bit pixels. Return words 8–9,
+ * with two pixels of padding around the truncated bounds and a 1 × 1 box if singular.
+ * Bounds outside the descriptor range use a clipped window centered toward the pivot. */
+static inline void cons32_sprite_affine_box(const int32_t m[4], uint32_t w_px, uint32_t h_px,
+                                           int32_t px, int32_t py, uint32_t words[2])
+{
+    uint32_t determinant[2];
+    uint32_t term[2];
+    int32_t left = 65536;
+    int32_t top = 65536;
+    int32_t right = -65536;
+    int32_t bottom = -65536;
+    uint32_t width;
+    uint32_t height;
+
+    cons32_affine_product(m[0], m[3], determinant);
+    cons32_affine_product(m[1], m[2], term);
+    cons32_affine_subtract(determinant, term);
+    if ((determinant[0] | determinant[1]) == 0) {
+        words[0] = 0;
+        words[1] = 0;
+        return;
+    }
+    int negative = (determinant[1] >> 31) != 0;
+    if (negative) {
+        cons32_affine_negate(determinant);
+    }
+
+    for (int corner = 0; corner < 4; ++corner) {
+        int32_t x = ((corner & 1) != 0 ? (int32_t)w_px : 0) - px;
+        int32_t y = ((corner & 2) != 0 ? (int32_t)h_px : 0) - py;
+        int32_t u = cons32_affine_coordinate(m[3], x, m[1], y, determinant, negative);
+        int32_t v = cons32_affine_coordinate(m[0], y, m[2], x, determinant, negative);
+
+        left = u < left ? u : left;
+        right = u > right ? u : right;
+        top = v < top ? v : top;
+        bottom = v > bottom ? v : bottom;
+    }
+    left = cons32_affine_box_axis(left - 2, right + 2, &width);
+    top = cons32_affine_box_axis(top - 2, bottom + 2, &height);
+    words[0] = CONS32_PACK_XY(left, top);
+    words[1] = CONS32_BOX_SIZE(width, height);
 }
 
 #endif

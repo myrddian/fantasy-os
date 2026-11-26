@@ -1,5 +1,7 @@
 #include "demo.h"
 
+#include <cons32_affine.h>
+
 enum {
     RASTER_WIDTH = 1024,
     RASTER_HEIGHT = 768,

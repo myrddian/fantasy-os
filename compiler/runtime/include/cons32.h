@@ -8,8 +8,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "cons32_affine.h"
-
 /* Video (v1). */
 #define CONS32_FRAMEBUFFER ((volatile uint8_t *)0xF0000000)
 #define CONS32_PALETTE ((volatile uint32_t *)0xF0050000)
@@ -142,52 +140,6 @@
      (((uint32_t)(wcode) & 3u) << 4) | (((uint32_t)(hcode) & 3u) << 6) |                              \
      (((uint32_t)(block) & 7u) << 8) | (((uint32_t)(affine) & 1u) << 12) |                            \
      (((uint32_t)(wrap) & 1u) << 13))
-
-/* Map the four source corners through the inverse of a signed 16.16 matrix. Source
- * dimensions are 1–512 pixels and pivots are signed 16-bit pixels. Return words 8–9,
- * with two pixels of padding around the truncated bounds and a 1 × 1 box if singular.
- * Bounds outside the descriptor range use a clipped window centered toward the pivot. */
-static inline void cons32_sprite_affine_box(const int32_t m[4], uint32_t w_px, uint32_t h_px,
-                                           int32_t px, int32_t py, uint32_t words[2])
-{
-    uint32_t determinant[2];
-    uint32_t term[2];
-    int32_t left = 65536;
-    int32_t top = 65536;
-    int32_t right = -65536;
-    int32_t bottom = -65536;
-    uint32_t width;
-    uint32_t height;
-
-    cons32_affine_product(m[0], m[3], determinant);
-    cons32_affine_product(m[1], m[2], term);
-    cons32_affine_subtract(determinant, term);
-    if ((determinant[0] | determinant[1]) == 0) {
-        words[0] = 0;
-        words[1] = 0;
-        return;
-    }
-    int negative = (determinant[1] >> 31) != 0;
-    if (negative) {
-        cons32_affine_negate(determinant);
-    }
-
-    for (int corner = 0; corner < 4; ++corner) {
-        int32_t x = ((corner & 1) != 0 ? (int32_t)w_px : 0) - px;
-        int32_t y = ((corner & 2) != 0 ? (int32_t)h_px : 0) - py;
-        int32_t u = cons32_affine_coordinate(m[3], x, m[1], y, determinant, negative);
-        int32_t v = cons32_affine_coordinate(m[0], y, m[2], x, determinant, negative);
-
-        left = u < left ? u : left;
-        right = u > right ? u : right;
-        top = v < top ? v : top;
-        bottom = v > bottom ? v : bottom;
-    }
-    left = cons32_affine_box_axis(left - 2, right + 2, &width);
-    top = cons32_affine_box_axis(top - 2, bottom + 2, &height);
-    words[0] = CONS32_PACK_XY(left, top);
-    words[1] = CONS32_BOX_SIZE(width, height);
-}
 
 #define CONS32_TEXT_COLUMNS 80
 #define CONS32_TEXT_ROWS 30

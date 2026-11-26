@@ -3,6 +3,8 @@
 
 #include <stddef.h>
 
+/* Runtime functions are strong symbols: defining one in a program is a redefinition error. */
+
 void *memcpy(void *dst, const void *src, size_t n);
 void *memmove(void *dst, const void *src, size_t n);
 void *memset(void *dst, int c, size_t n);

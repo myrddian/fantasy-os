@@ -14,7 +14,12 @@
  * at least 16 bytes. A fit that fails first tries to grow a free last block into the untouched
  * memory, then cuts a new block at top. A free joins both of its free neighbours, and a free
  * block that reaches top returns to the untouched memory. There are no size classes, so an
- * allocation costs a walk over every block below the first fit. */
+ * allocation costs a walk over every block below the first fit.
+ *
+ * Misuse is not detected: freeing a pointer that was not returned by this allocator, freeing
+ * twice (the first free may have merged the block into a neighbour, so the second one changes
+ * sizes that now belong to another block), or using a block after free is undefined and
+ * corrupts the heap. */
 
 typedef struct Block {
     uint32_t size;

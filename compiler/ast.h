@@ -128,6 +128,7 @@ struct Obj {
     Obj *params;     /* parameter objects in order, linked by next_param */
     Obj *locals;     /* every automatic object, linked by next */
     Node *body;
+    const Token *def_tok; /* the name token of the definition */
     Label *labels;
     Obj *next;
     Obj *next_param;

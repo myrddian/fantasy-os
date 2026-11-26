@@ -2,6 +2,18 @@
 
 #include <string.h>
 
+/* The runtime's sources follow the user's files, so a user function that shares a runtime name
+ * is found when the runtime's definition is parsed. Say so, and point at the user's. */
+static void report_redefinition(Parser *ps, const Obj *first, const Token *name)
+{
+    if (name->file != NULL && strstr(name->file, "/runtime/") != NULL && first->def_tok != NULL) {
+        ps_error(ps, first->def_tok, "redefinition of '%s' (also defined by the runtime)",
+                 name->text);
+        return;
+    }
+    ps_error(ps, name, "redefinition of '%s'", name->text);
+}
+
 /* Function definitions (C99 6.9.1) and the translation-unit loop. */
 
 static void declare_params(Parser *ps, Obj *fn, Type *type)
@@ -57,8 +69,9 @@ void parse_function(Parser *ps, const DeclSpec *ds, const Token *name, Type *typ
         fn->is_function = 1;
     }
     if (fn->body != NULL) {
-        ps_error(ps, name, "redefinition of '%s'", name->text);
+        report_redefinition(ps, fn, name);
     }
+    fn->def_tok = name;
     if (ret->kind != TY_VOID && !type_is_complete(ret)) {
         ps_error(ps, name, "function '%s' has incomplete return type", name->text);
     }

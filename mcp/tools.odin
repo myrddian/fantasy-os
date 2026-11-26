@@ -35,7 +35,7 @@ Item :: struct {
 	maximum: u32,
 }
 
-TOOL_COUNT :: 10 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT
+TOOL_COUNT :: 10 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT + KERNEL_TOOL_COUNT
 
 list_tools :: proc(id: json.Value) -> bool {
 	empty := Schema{type = "object", properties = make(map[string]Property)}
@@ -83,6 +83,8 @@ list_tools :: proc(id: json.Value) -> bool {
 	copy(tools[len(base):], extra[:])
 	sound := sound_tools(empty)
 	copy(tools[len(base) + len(extra):], sound[:])
+	kernel := kernel_tools()
+	copy(tools[len(base) + len(extra) + len(sound):], kernel[:])
 	return reply(id, struct { tools: [TOOL_COUNT]Tool }{tools})
 }
 

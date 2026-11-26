@@ -6,7 +6,8 @@
 # programs the load tests run, filled up for the fat tests. fat.sh checks it once on a checkpoint
 # run that skips the full-disk fill, then on the full run. A third build, with
 # tests/integration/kernel/panic_main.c as its KernelMain, checks Panic on a double free. Last,
-# kernel/shell.sh drives the shell on the real kernel with the system disk.
+# kernel/shell.sh drives the shell on the real kernel with the system disk, and kernel/debug.sh
+# runs the kernel-aware MCP tools (crash_report, task_list and symbol_lookup) end to end.
 set -eu
 
 mcp=$1
@@ -175,5 +176,8 @@ grep -q '^PANIC: PagesFree: page not allocated *$' "$scratch/panic.txt" ||
 
 # The shell on the real kernel and the system disk.
 sh "$here/kernel/shell.sh" "$mcp" "$kernel" "$exports" "$disk_tool" "$system_img"
+
+# The kernel-aware MCP tools on the real kernel and the system disk.
+sh "$here/kernel/debug.sh" "$mcp" "$kernel" "$exports" "$disk_tool" "$system_img"
 
 echo "kernel: all tests passed"

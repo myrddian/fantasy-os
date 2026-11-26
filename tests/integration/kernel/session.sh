@@ -7,13 +7,15 @@ fail() {
     exit 1
 }
 
-# A session is a list of requests built up by these helpers. Step n's console_read has id 1000 + n.
+# A session is a list of requests built up by these helpers. Step n's console_read has id 1000 + n
+# and call n's tool call has id 2000 + n.
 # start NAME [CLOCKS]: a new session, which first runs CLOCKS, by default BOOT_CLOCKS.
 start() {
     requests=$scratch/$1.in
     out=$scratch/$1.json
     id=10
     step=0
+    calls=0
     echo "$INIT" >"$requests"
     clocks "${2:-$BOOT_CLOCKS}"
 }
@@ -36,6 +38,13 @@ push() {
     printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"input_push","arguments":{"word":%d}}}\n' \
         "$id" "$1" >>"$requests"
     id=$((id + 1))
+}
+
+# call TOOL [ARGUMENTS]: calls a tool with a JSON object of arguments, by default {}.
+call() {
+    calls=$((calls + 1))
+    printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"%s","arguments":%s}}\n' \
+        "$((2000 + calls))" "$1" "${2:-"{}"}" >>"$requests"
 }
 
 screen() {

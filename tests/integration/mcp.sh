@@ -52,7 +52,8 @@ printf '%s\n' "$responses" | jq -e -s '
         ["machine_reset", "cpu_inspect", "run_clocks", "step_microinstruction",
          "input_push", "mailbox_send", "mailbox_receive", "scratch_read",
          "console_type", "console_read", "memory_read", "memory_write", "step_native",
-         "breakpoint_set", "breakpoint_clear", "run_until", "stack_read", "sound_inspect", "sound_measure"]) and
+         "breakpoint_set", "breakpoint_clear", "run_until", "stack_read", "sound_inspect", "sound_measure",
+         "crash_report", "task_list", "symbol_lookup"]) and
     ($r["4"].result.tools[8].inputSchema ==
         {type: "object", required: ["text"], additionalProperties: false,
          properties: {text: {type: "string"}}}) and
@@ -68,6 +69,9 @@ printf '%s\n' "$responses" | jq -e -s '
     ($r["4"].result.tools[] | select(.name == "sound_measure") | .inputSchema ==
         {type: "object", required: ["clocks"], additionalProperties: false,
          properties: {clocks: {type: "integer", minimum: 1, maximum: 100000000}}}) and
+    ($r["4"].result.tools[] | select(.name == "symbol_lookup") | .inputSchema ==
+        {type: "object", additionalProperties: false,
+         properties: {name: {type: "string"}, address: {type: "integer", minimum: 0, maximum: 4294967295}}}) and
     ($r["5"].result.structuredContent | .clocks == 0 and .phase == "Fetch" and
         .dispatch_index == 0 and .return_depth == 0 and .bus.command == "Idle" and
         (.a | length) == 16 and (.m | length) == 16 and .native.dsp == 0 and .native.rsp == 0) and

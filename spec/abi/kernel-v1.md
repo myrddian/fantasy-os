@@ -94,7 +94,7 @@ The task table holds 64 entries of 64 bytes, at the address in the info block. E
 | 40 | 4 | Parent id |
 | 44 | 20 | Reserved, 0 |
 
-The table is kept live: the kernel makes every change of a task's state, priority or exit code in its entry. At boot every entry is free with its own id and exit code -1, except entry 0, the idle task, named `idle` at background priority. A task's entry is filled when it is spawned: its name truncated to 15 bytes, its heap pages (0 for a task on the system heap), its entry address (the function `TaskSpawnFn` was given), exit code 0 and the id of the task that spawned it. When the task ends, the entry becomes free, its heap pages 0 and its exit code the task's, and it keeps its name until the id is used again. A running task is in state 2, a task in a ready queue in state 1, a task in `TaskWait` or `GetChar` in state 3 and a task in `TaskSleep` in state 4.
+The table is kept live: the kernel makes every change of a task's state, priority or exit code in its entry. At boot every entry is free with its own id and exit code -1, except entry 0, the idle task, named `idle` at background priority. A task's entry is filled when it is spawned: its name truncated to 15 bytes, its heap pages (0 for a task on the system heap), its entry address (the function `TaskSpawnFn` was given), exit code 0 and the id of the task that spawned it. When the task ends, the entry becomes free, its heap pages 0 and its exit code the task's, and it keeps its name and entry address until the id is used again, so a debugger can still place a crashed program's code. A running task is in state 2, a task in a ready queue in state 1, a task in `TaskWait` or `GetChar` in state 3 and a task in `TaskSleep` in state 4.
 
 ## Symbol table
 

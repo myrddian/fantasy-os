@@ -1,6 +1,6 @@
 # 0011 · Phase 5c: the kernel
 
-**Status:** Accepted. Amends [0009](0009-cpu-v1.md) with one additive fault vector and [0010](0010-phase5a-platform-and-compiler.md) with catchable native traps, relocatable objects and kernel-aware debugging.
+**Status:** Accepted. Implemented: the kernel, the HolyC32 shell and the kernel-aware MCP tools (Phase 5c Plan C2). Amends [0009](0009-cpu-v1.md) with one additive fault vector and [0010](0010-phase5a-platform-and-compiler.md) with catchable native traps, relocatable objects and kernel-aware debugging.
 
 ## Context
 

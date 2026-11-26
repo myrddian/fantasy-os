@@ -64,13 +64,33 @@ run_symbol_tests() {
     fi
     expect_names "--export" '$2 == "G" && $3 != "UND"' "__cc_entry bump table_sum"
     check_symbol_order "--export symbol order"
-    if [ -n "$elf_readelf" ] && ! "$elf_readelf" -h -S -s -r "$scratch/exported.o" > /dev/null 2> "$scratch/err"; then
+    if [ -z "$elf_readelf" ]; then
+        echo "SKIPPED ld readelf: neither readelf nor greadelf is installed" >&2
+    elif ! "$elf_readelf" -h -S -s -r "$scratch/exported.o" > /dev/null 2> "$scratch/err"; then
         fail "readelf" "readelf rejects the linked object: $(head -n 1 "$scratch/err")"
-    elif [ -n "$elf_readelf" ] && [ -s "$scratch/err" ]; then
+    elif [ -s "$scratch/err" ]; then
         fail "readelf" "readelf warns: $(head -n 1 "$scratch/err")"
     else
         pass
     fi
+    run_heap_pages_tests
+}
+
+# __cc_heap_pages stays global without --export, as __cc_entry does, and --export of it is
+# accepted and changes nothing. main stays local.
+run_heap_pages_tests() {
+    for exports in "" "--export __cc_heap_pages"; do
+        rm -f "$scratch/heap-linked.o"
+        # shellcheck disable=SC2086
+        if ! "$ld" $exports -o "$scratch/heap-linked.o" "$scratch/pair.o" "$scratch/count.o" \
+            "$scratch/heap.o" 2> "$scratch/err" || ! symbols_of "$scratch/heap-linked.o"; then
+            fail "heap pages $exports" "the link failed: $(head -n 1 "$scratch/err")"
+            continue
+        fi
+        expect_names "heap pages $exports" '$2 == "G" && $3 != "UND"' "__cc_entry __cc_heap_pages"
+        expect_names "heap pages main $exports" '$2 == "L" && $5 == "main"' "main"
+        check_symbol_order "heap pages order $exports"
+    done
 }
 
 # The same inputs give the same bytes, whatever the objects' paths.

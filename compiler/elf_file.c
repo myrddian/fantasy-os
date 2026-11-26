@@ -15,6 +15,14 @@ void elf_put_u32(Buffer *b, uint32_t v)
     elf_put_u16(b, v >> 16);
 }
 
+void elf_set_u32(char *p, uint32_t v)
+{
+    p[0] = (char)(v & 0xFFu);
+    p[1] = (char)((v >> 8) & 0xFFu);
+    p[2] = (char)((v >> 16) & 0xFFu);
+    p[3] = (char)(v >> 24);
+}
+
 void elf_put_symbol(Buffer *b, uint32_t name, uint32_t value, int bind, int type, uint32_t shndx)
 {
     elf_put_u32(b, name);
@@ -46,10 +54,10 @@ static void put_ehdr(Buffer *b, uint32_t shoff)
 }
 
 /* Per section index: the name, sh_type, sh_flags, sh_link and sh_entsize (sh_info: sec_info). */
-static const char *const sec_names[SEC_COUNT] = { "",        ".text",     ".data",     ".bss",
-                                                  ".symtab", ".strtab",   ".shstrtab", ".rel.text",
-                                                  ".rel.data" };
-static const uint32_t sec_types[SEC_COUNT] = { 0, 1, 1, 8, 2, 3, 3, 9, 9 };
+const char *const elf_sec_names[SEC_COUNT] = { "",        ".text",     ".data",     ".bss",
+                                               ".symtab", ".strtab",   ".shstrtab", ".rel.text",
+                                               ".rel.data" };
+const uint32_t elf_sec_types[SEC_COUNT] = { 0, 1, 1, 8, 2, 3, 3, 9, 9 };
 static const uint32_t sec_flags[SEC_COUNT] = { 0, 6, 3, 3, 0, 0, 0, 0x40, 0x40 };
 static const uint32_t sec_links[SEC_COUNT] = { 0, 0, 0, 0, SEC_STRTAB, 0, 0, SEC_SYMTAB,
                                                SEC_SYMTAB };
@@ -69,7 +77,7 @@ static uint32_t sec_info(uint32_t first_global, int k)
 static void put_shdr(Buffer *b, uint32_t size, uint32_t info, int k, uint32_t name, uint32_t offset)
 {
     elf_put_u32(b, name);
-    elf_put_u32(b, sec_types[k]);
+    elf_put_u32(b, elf_sec_types[k]);
     elf_put_u32(b, sec_flags[k]);
     elf_put_u32(b, 0); /* sh_addr */
     elf_put_u32(b, k == SEC_UNDEF ? 0 : offset);
@@ -89,7 +97,7 @@ void elf_write_file(Buffer sec[SEC_COUNT], uint32_t bss_size, uint32_t first_glo
 
     for (k = 0; k < SEC_COUNT; k++) {
         names[k] = (uint32_t)sec[SEC_SHSTRTAB].len;
-        buf_puts(&sec[SEC_SHSTRTAB], sec_names[k]);
+        buf_puts(&sec[SEC_SHSTRTAB], elf_sec_names[k]);
         buf_putc(&sec[SEC_SHSTRTAB], '\0');
     }
     buf_init(&body);

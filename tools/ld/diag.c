@@ -38,9 +38,7 @@ void *ld_alloc(size_t count, size_t size)
     total = count * size;
     p = total / count == size ? malloc(total) : NULL;
     if (p == NULL) {
-        sys_diag("ld: out of memory\n");
-        sys_exit(1);
-        abort();
+        buf_out_of_memory();
     }
     memset(p, 0, total);
     return p;

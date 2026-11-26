@@ -18,7 +18,14 @@ enum {
 };
 
 /* Encodings of the ELF specification and the values that spec/abi/elf-v1.md chooses. */
+#define SHN_UNDEF 0u
 #define SHN_ABS 0xFFF1u
+#define STB_LOCAL 0u
+#define STB_GLOBAL 1u
+#define STT_NOTYPE 0u
+#define STT_OBJECT 1u
+#define STT_FUNC 2u
+#define STT_SECTION 3u
 #define EHDR_SIZE 52u
 #define SHDR_SIZE 40u
 #define SYM_SIZE 16u
@@ -26,8 +33,14 @@ enum {
 #define E_MACHINE_CONS32 0xC032u
 #define R_CONS32_32 1u /* S + A, the 32-bit word at the offset holding A */
 
+/* Per section index: the name and sh_type that spec/abi/elf-v1.md pins. */
+extern const char *const elf_sec_names[SEC_COUNT];
+extern const uint32_t elf_sec_types[SEC_COUNT];
+
 void elf_put_u16(Buffer *b, uint32_t v);
 void elf_put_u32(Buffer *b, uint32_t v);
+/* Stores v little-endian in the four bytes at p. */
+void elf_set_u32(char *p, uint32_t v);
 /* Appends one 16-byte .symtab entry, with st_size and st_other 0. */
 void elf_put_symbol(Buffer *b, uint32_t name, uint32_t value, int bind, int type, uint32_t shndx);
 /* Writes the ELF header, the contents of sec[1] to sec[8] in order, each padded to 4, then the

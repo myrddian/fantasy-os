@@ -4,7 +4,7 @@
 
 /* The output .symtab and .strtab (spec/abi/elf-v1.md#merged-objects): the null symbol and the
  * three section symbols, then every named symbol of each object in layout order, local, except
- * __cc_entry and the --export names, which follow as globals. The imports, the undefined names
+ * __cc_entry, __cc_heap_pages and the --export names, which follow as globals. The imports, the undefined names
  * that no object defines, come last, once each, in order of first reference. */
 
 static void put(Link *l, const char *name, uint32_t value, uint32_t bind, uint32_t type,
@@ -29,7 +29,8 @@ static uint32_t out_value(const Object *o, const Sym *s)
 static int stays_global(Link *l, const Sym *s)
 {
     return s->bind == STB_GLOBAL && s->shndx != SHN_UNDEF &&
-           (strcmp(s->name, "__cc_entry") == 0 || table_slot(&l->names, s->name)->exported);
+           (strcmp(s->name, LD_ENTRY) == 0 || strcmp(s->name, LD_HEAP_PAGES) == 0 ||
+            table_slot(&l->names, s->name)->exported);
 }
 
 /* The defined symbols of one object with the given output binding. */

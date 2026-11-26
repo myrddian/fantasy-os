@@ -8,6 +8,7 @@
 # LD, links that object with the runtime through ELFLINK and runs the image. It must give what
 # the --compile-all build of the same files gives. checks.sh covers the symbol table of the
 # output, deterministic output and every failure, which must exit 1 and write nothing.
+# malformed.sh patches bytes of real objects and checks that ld refuses each one.
 set -u
 
 ld=$1
@@ -15,6 +16,7 @@ cc=$2
 elflink=$3
 monitor=$4
 symbols=$5
+
 absolute() {
     case $1 in
     /*) printf '%s\n' "$1" ;;
@@ -22,6 +24,7 @@ absolute() {
     esac
 }
 ld=$(absolute "$ld")
+symbols=$(absolute "$symbols")
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 include="$root/compiler/runtime/include"
@@ -68,9 +71,10 @@ result() {
     fi
 }
 
-# Succeeds when OBJECT defines __cc_entry. The name can only be in .strtab.
+# Succeeds when OBJECT defines the global __cc_entry, by its symbol table.
 has_entry() {
-    LC_ALL=C grep -aq '__cc_entry' "$1"
+    "$symbols" "$1" 2> /dev/null | awk '$2 == "G" && $3 != "UND" && $5 == "__cc_entry" { found = 1 }
+                                       END { exit !found }'
 }
 
 if ! "$cc" --compile-all -c -I "$include" "$root/compiler/runtime/string.c" \
@@ -79,7 +83,7 @@ if ! "$cc" --compile-all -c -I "$include" "$root/compiler/runtime/string.c" \
     echo "FAIL ld: the runtime object did not build: $(head -n 1 "$scratch/err")" >&2
     exit 1
 fi
-for name in main count table pair dup; do
+for name in main count table pair dup heap; do
     if ! compile "$fixtures/$name.c" "$scratch/$name.o"; then
         echo "FAIL ld: fixture $name.c did not compile: $(head -n 1 "$scratch/err")" >&2
         exit 1
@@ -90,11 +94,14 @@ done
 . "$here/programs.sh"
 # shellcheck source=tests/ld/checks.sh
 . "$here/checks.sh"
+# shellcheck source=tests/ld/malformed.sh
+. "$here/malformed.sh"
 
 run_program_tests
 run_symbol_tests
 run_determinism_tests
 run_failure_tests
+run_malformed_tests
 
 echo "ld tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

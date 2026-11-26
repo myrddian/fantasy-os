@@ -1,6 +1,11 @@
 #ifndef CONS32_LD_H
 #define CONS32_LD_H
 
+/* The globals that stay global without --export: the program's entry, and the heap request
+ * that the loader reads (spec/abi/elf-v1.md#merged-objects). */
+#define LD_ENTRY "__cc_entry"
+#define LD_HEAP_PAGES "__cc_heap_pages"
+
 #include "elf_file.h"
 
 #include <stddef.h>
@@ -12,12 +17,6 @@
  * the compiler's subset and reaches the host only through compiler/sys.h, so the same source
  * builds on the host and on CONS-32.
  */
-
-#define SHN_UNDEF 0u
-#define STB_LOCAL 0u
-#define STB_GLOBAL 1u
-#define STT_NOTYPE 0u
-#define STT_SECTION 3u
 
 typedef struct Sym {
     const char *name; /* inside the object's .strtab */
@@ -74,7 +73,7 @@ typedef struct Link {
 
 /* diag.c: writes "ld: " and the strings up to a NULL, then a newline, and counts an error. */
 void ld_error(Link *l, const char *first, ...);
-/* Allocates or aborts with a message. The memory is zeroed. */
+/* Allocates zeroed memory, or ends the link with "ld: error: out of memory". */
 void *ld_alloc(size_t count, size_t size);
 
 /* object.c: reads path into o and checks it. Reports and returns 0 on any fault. */
@@ -87,7 +86,8 @@ void object_free(Object *o);
 Entry *table_slot(Table *t, const char *name); /* the entry of name, or the empty slot for it */
 void names_collect(Link *l);
 
-/* layout.c: the layout order, each object's section bases and the merged .text and .data. */
+/* layout.c: the layout order, each object's section bases and the merged .text and .data. A
+ * merged section larger than 32 bits can address is an error. */
 void layout_build(Link *l);
 
 /* symtab.c: the output .symtab and .strtab, and the imports. */

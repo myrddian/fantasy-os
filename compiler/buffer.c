@@ -7,6 +7,16 @@
 
 #define FIRST_CAPACITY 64u
 
+const char *buf_tool_name = "cons32cc";
+
+void buf_out_of_memory(void)
+{
+    sys_diag(buf_tool_name);
+    sys_diag(": error: out of memory\n");
+    sys_exit(1);
+    abort();
+}
+
 void buf_init(Buffer *b)
 {
     b->data = NULL;
@@ -28,8 +38,7 @@ static void reserve(Buffer *b, size_t extra)
     }
     grown = realloc(b->data, cap);
     if (grown == NULL) {
-        sys_diag("cons32cc: error: out of memory\n");
-        sys_exit(1);
+        buf_out_of_memory();
         return;
     }
     b->data = grown;

@@ -6,14 +6,6 @@
  * in the merged section is added to the addend in place. One that names an import keeps naming
  * it, with its addend unchanged. */
 
-static void put_word(char *p, uint32_t v)
-{
-    p[0] = (char)(v & 0xFFu);
-    p[1] = (char)((v >> 8) & 0xFFu);
-    p[2] = (char)((v >> 16) & 0xFFu);
-    p[3] = (char)(v >> 24);
-}
-
 /* Sets *sym to the output symbol a relocation of o against symbol s names, and returns what
  * the addend gains. */
 static uint32_t target(Link *l, const Object *o, uint32_t s, uint32_t *sym)
@@ -46,7 +38,7 @@ static void rewrite(Link *l, const Object *o, int section, int rel)
         uint32_t sym = 0;
         uint32_t addend = target(l, o, ld_u32(entry + 4) >> 8, &sym);
 
-        put_word(word, ld_u32(word) + addend);
+        elf_set_u32(word, ld_u32(word) + addend);
         elf_put_u32(&l->sec[rel], at);
         elf_put_u32(&l->sec[rel], (sym << 8) | R_CONS32_32);
     }

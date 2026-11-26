@@ -69,10 +69,12 @@ static int link_objects(Link *l, const char *out)
     if (l->errors == 0) {
         names_collect(l);
     }
+    if (l->errors == 0) {
+        layout_build(l);
+    }
     if (l->errors != 0) {
         return 0;
     }
-    layout_build(l);
     symtab_build(l);
     reloc_build(l);
     return write_output(l, out);
@@ -102,6 +104,7 @@ int main(int argc, char **argv)
     int ok;
     int k;
 
+    buf_tool_name = "ld";
     memset(&l, 0, sizeof l);
     for (k = 0; k < SEC_COUNT; k++) {
         buf_init(&l.sec[k]);

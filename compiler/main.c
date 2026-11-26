@@ -232,6 +232,7 @@ int main(int argc, char **argv)
     Options opt;
     char *runtime;
 
+    buf_tool_name = "cons32cc";
     memset(&opt, 0, sizeof opt);
     if (!options_parse(&opt, argc, argv)) {
         sys_diag(options_usage);

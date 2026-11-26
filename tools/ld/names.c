@@ -45,7 +45,7 @@ static void add_global(Link *l, int object, uint32_t index)
     const char *name = l->objs[object].syms[index].name;
     Entry *e = table_slot(&l->names, name);
 
-    if (e->name != NULL && strcmp(name, "__cc_entry") == 0) {
+    if (e->name != NULL && strcmp(name, LD_ENTRY) == 0) {
         return; /* find_entry reports more than one program object */
     }
     if (e->name != NULL) {
@@ -63,7 +63,7 @@ static int defines_entry(const Object *o)
     uint32_t s;
 
     for (s = o->first_global; s < o->sym_count; s++) {
-        if (o->syms[s].shndx != SHN_UNDEF && strcmp(o->syms[s].name, "__cc_entry") == 0) {
+        if (o->syms[s].shndx != SHN_UNDEF && strcmp(o->syms[s].name, LD_ENTRY) == 0) {
             return 1;
         }
     }
@@ -96,7 +96,7 @@ static void find_entry(Link *l)
         ld_error(l, "more than one program object defines __cc_entry:", list.data, NULL);
     } else {
         const Object *o = &l->objs[l->entry];
-        const Entry *e = table_slot(&l->names, "__cc_entry");
+        const Entry *e = table_slot(&l->names, LD_ENTRY);
 
         if (o->syms[e->index].shndx != SEC_TEXT || o->syms[e->index].value != 0) {
             ld_error(l, o->path, ": __cc_entry is not at offset 0 of .text", NULL);
@@ -113,7 +113,7 @@ static void mark_exports(Link *l)
         const char *name = l->exports[i];
         Entry *e = table_slot(&l->names, name);
 
-        if (strcmp(name, "__cc_entry") == 0 || strcmp(name, "main") == 0) {
+        if (strcmp(name, LD_ENTRY) == 0 || strcmp(name, "main") == 0) {
             ld_error(l, "cannot export '", name, "': it belongs to the program", NULL);
         } else if (e->name == NULL) {
             ld_error(l, "cannot export '", name, "': no object defines it as a global", NULL);

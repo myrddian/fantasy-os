@@ -75,9 +75,9 @@ static void assign_symbols(ElfOut *e)
 static int sym_type(int sec)
 {
     if (sec == SEC_TEXT) {
-        return 2;
+        return STT_FUNC;
     }
-    return sec == SEC_DATA || sec == SEC_BSS ? 1 : 0;
+    return sec == SEC_DATA || sec == SEC_BSS ? STT_OBJECT : STT_NOTYPE;
 }
 
 /* Adds every named symbol of the given binding (0 local, 1 global) to .symtab and .strtab. */
@@ -111,7 +111,7 @@ static void build_symtab(ElfOut *e)
     buf_putc(&e->sec[SEC_STRTAB], '\0');
     elf_put_symbol(&e->sec[SEC_SYMTAB], 0, 0, 0, 0, 0);
     for (k = SEC_TEXT; k <= SEC_BSS; k++) {
-        elf_put_symbol(&e->sec[SEC_SYMTAB], 0, 0, 0, 3, (uint32_t)k);
+        elf_put_symbol(&e->sec[SEC_SYMTAB], 0, 0, STB_LOCAL, STT_SECTION, (uint32_t)k);
     }
     put_named(e, 0, &index);
     e->first_global = index;

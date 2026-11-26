@@ -1,6 +1,6 @@
 # 0012 · Sound system: sample channels and SID-style voices
 
-**Status:** Proposed. Amends [0008](0008-personal-computer-devices.md), replacing its eight square-wave voices. Design: [2026-11-26 sound design](../superpowers/specs/2026-11-26-sound-design.md).
+**Status:** Accepted. The reference hardware and host support are implemented in [Plan S1](../superpowers/plans/2026-11-26-sound-hardware.md). Guest software is [Plan S2](../superpowers/plans/2026-11-26-sound-software.md). This decision amends [0008](0008-personal-computer-devices.md) and follows the [sound design](../superpowers/specs/2026-11-26-sound-design.md).
 
 ## Context
 

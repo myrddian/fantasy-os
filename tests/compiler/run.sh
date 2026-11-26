@@ -34,7 +34,7 @@ fail() {
 
 # Prints the text after "// KEY: " for every such line of FILE.
 directives() {
-    sed -n "s|^// $1: ||p" "$2"
+    sed -n "s|^// $1: ||p" "$2" | tr -d '\r'
 }
 
 check_screen() {
@@ -48,12 +48,24 @@ check_screen() {
 run_program() {
     name=$(basename "$1")
     expect=$(directives expect "$1" | head -n 1)
-    if [ -z "$expect" ]; then
-        fail "$name" "missing // expect: line"
+    case $expect in
+    0x[0-9A-Fa-f] | 0x[0-9A-Fa-f][0-9A-Fa-f] | 0x[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f] | \
+    0x[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f] | 0x[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f] | \
+    0x[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f] | \
+    0x[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f] | \
+    0x[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]) ;;
+    *)
+        fail "$name" "missing or malformed // expect: (want 0x and 1 to 8 hex digits)"
         return
-    fi
+        ;;
+    esac
+    rm -f "$scratch/out.c32n" "$scratch/screen.txt"
     if ! "$cc" -I "$include" "$1" -o "$scratch/out.c32n" 2> "$scratch/err"; then
         fail "$name" "compile failed: $(head -n 1 "$scratch/err")"
+        return
+    fi
+    if [ ! -f "$scratch/out.c32n" ]; then
+        fail "$name" "compiler exited 0 but wrote no output"
         return
     fi
     if ! "$monitor" --native "$scratch/out.c32n" --max-clocks 50000000 \
@@ -62,7 +74,9 @@ run_program() {
         return
     fi
     want=$(printf '%08X' "$expect")
-    if ! grep -q '^Halted at ' "$scratch/run.out"; then
+    if [ ! -f "$scratch/screen.txt" ]; then
+        fail "$name" "monitor wrote no screen text"
+    elif ! grep -q '^Halted at ' "$scratch/run.out"; then
         fail "$name" "did not halt"
     elif ! grep -q " TOS=$want\$" "$scratch/run.out"; then
         fail "$name" "expected TOS=$want, got: $(grep ' TOS=' "$scratch/run.out")"
@@ -76,7 +90,8 @@ run_program() {
 run_diagnostic() {
     name=$(basename "$1")
     status=0
-    "$cc" "$1" -o "$scratch/out.c32n" 2> "$scratch/err" || status=$?
+    rm -f "$scratch/out.c32n"
+    "$cc" -I "$include" "$1" -o "$scratch/out.c32n" 2> "$scratch/err" || status=$?
     if [ "$status" -ne 1 ]; then
         fail "$name" "expected exit status 1, got $status"
         return

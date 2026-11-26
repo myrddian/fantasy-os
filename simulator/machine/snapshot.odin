@@ -3,7 +3,7 @@ package machine
 import "core:encoding/endian"
 import cpu "cons32:simulator/bindings"
 
-SNAPSHOT_HEADER :: "C32S\x03\x00\x00\x00"
+SNAPSHOT_HEADER :: "C32S\x04\x00\x00\x00"
 SNAPSHOT_CPU_END :: len(SNAPSHOT_HEADER) + 8 * cpu.CPU_SNAPSHOT_WORDS
 SNAPSHOT_RAM_END :: SNAPSHOT_CPU_END + cpu.RAM_BYTES
 SNAPSHOT_ROM_END :: SNAPSHOT_RAM_END + cpu.ROM_BYTES

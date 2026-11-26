@@ -33,12 +33,24 @@ read_audio :: proc(machine: ^Machine, samples: []i16) -> int {
 	))
 }
 
+// Composes the presentation frame by MODE: the framebuffer, the text plane, or both.
 frame_rgb :: proc(machine: ^Machine, pixels: []byte) -> bool {
 	if len(pixels) != RGB_BYTES {
 		return false
 	}
+	mode := read_register(machine, MODE_INDEX)
+	if mode != 1 {
+		draw_framebuffer(machine, pixels)
+	}
+	if mode == 1 || mode == 2 {
+		draw_text(machine, pixels, mode == 1)
+	}
+	return true
+}
+
+draw_framebuffer :: proc(machine: ^Machine, pixels: []byte) {
 	frame := machine.devices[:cpu.FRAME_BYTES]
-	palette := machine.devices[cpu.FRAME_BYTES:][:1024]
+	palette := machine.devices[cpu.PALETTE_OFFSET:][:1024]
 	for index, offset in frame {
 		color := int(index) * 4
 		base := offset * 3
@@ -46,7 +58,6 @@ frame_rgb :: proc(machine: ^Machine, pixels: []byte) -> bool {
 		pixels[base + 1] = palette[color + 1]
 		pixels[base + 2] = palette[color]
 	}
-	return true
 }
 
 load_disk :: proc(machine: ^Machine, image: []byte) -> bool {

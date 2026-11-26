@@ -5,6 +5,7 @@ int main(void)
     test_alu_v1();
     test_decode_v1();
     test_memory_endpoint();
+    test_ram_top_and_unmapped();
     test_sequencer();
     test_bus();
     test_stack();
@@ -12,5 +13,6 @@ int main(void)
     test_native();
     test_return_stack();
     test_snapshot();
+    test_irq();
     puts("C components and clock transitions passed");
 }

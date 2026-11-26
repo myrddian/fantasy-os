@@ -44,9 +44,10 @@ void fetch_snoop_write(Cpu *cpu, uint32_t address);
 
 /*
  * NATIVE: consumes the usable opcode at NPC into IR, counts it and sets *next_or_fault to its
- * dispatch target. FETCH_WAIT when no opcode is usable. FETCH_VECTOR (vector 5) and FETCH_FAULT
- * (Dispatch_Missing or Memory_Error for a poisoned opcode, in *next_or_fault) leave NPC, IR and
- * the queue unchanged.
+ * dispatch target. FETCH_WAIT when no opcode is usable. With one usable, IE and the IRQ sample
+ * take vector 6 (FETCH_VECTOR) and clear IE before any opcode check. FETCH_VECTOR (vector 5 or
+ * 6) and FETCH_FAULT (Dispatch_Missing or Memory_Error for a poisoned opcode, in *next_or_fault)
+ * leave NPC, IR and the queue unchanged.
  */
 typedef enum { FETCH_DISPATCHED, FETCH_WAIT, FETCH_VECTOR, FETCH_FAULT } FetchKind;
 FetchKind fetch_dispatch(Cpu *cpu, uint32_t *next_or_fault);

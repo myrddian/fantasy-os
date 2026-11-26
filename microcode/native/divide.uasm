@@ -1,0 +1,80 @@
+; Native ISA v2 division, opcodes 22-25 (spec/isa/native-v2.md#arithmetic-and-comparison).
+; Every divide reads x (NOS) and y (TOS) without popping, traps with reason 9 on y = 0 and
+; leaves both operands, then calls udiv. Signed forms divide magnitudes and fix the signs:
+; the quotient is negative when the signs differ, the remainder has the dividend's sign.
+
+op_div:
+    CALL sdiv
+    XOR NOS TOS FLAGS                   ; N set when the signs differ
+    IF NN JMP div_done
+    NOT A5 ZERO -> A5
+    ADD A5 ONE -> A5
+div_done:
+    PASS_L A5 ZERO -> TOS POP NATIVE
+op_mod:
+    CALL sdiv
+    PASS_L NOS ZERO FLAGS               ; N set when x is negative
+    IF NN JMP mod_done
+    NOT A8 ZERO -> A8
+    ADD A8 ONE -> A8
+mod_done:
+    PASS_L A8 ZERO -> TOS POP NATIVE
+op_divu:
+    CALL operands
+    CALL udiv
+    PASS_L A5 ZERO -> TOS POP NATIVE
+op_modu:
+    CALL operands
+    CALL udiv
+    PASS_L A8 ZERO -> TOS POP NATIVE
+
+; A5 = x, M6 = y, N from y. Fewer than two entries enter vector 1 on the first word.
+operands:
+    PASS_L NOS ZERO -> A5
+    PASS_L TOS ZERO -> M6 FLAGS
+    IF Z TRAP 9
+    RET
+
+; A5 = |x| and M6 = |y|, then the unsigned divide. |INT_MIN| is 0x80000000 as unsigned.
+sdiv:
+    CALL operands
+    IF NN JMP sdiv_y_ready
+    SUB A0 TOS -> M6
+sdiv_y_ready:
+    PASS_L NOS ZERO FLAGS
+    IF NN JMP udiv
+    SUB A0 NOS -> A5
+    JMP udiv
+
+; Unsigned divide of A5 by M6 (nonzero): quotient in A5, remainder in A8. A divisor below
+; 2^31 runs 32 restoring steps on the pair (A8, A5), shifting the dividend into the remainder
+; while quotient bits enter A5 from the right; the remainder stays below the divisor, so
+; doubling it cannot overflow. A larger divisor fits at most once. A11 counts and M7 is scratch.
+udiv:
+    PASS_M A0 M6 FLAGS                  ; N set when the divisor is 2^31 or more
+    PASS_M A0 ZERO -> A8 IF N JMP udiv_once
+    DEPOSIT A0 ONE 5 1 -> A11           ; 32 steps
+udiv_step:
+    SHL A8 ONE -> A8
+    SHR A5 M14 -> M7                    ; M14 = 31: the dividend bit entering the remainder
+    OR A8 M7 -> A8
+    SHL A5 ONE -> A5
+    SUB A8 M6 -> M7 FLAGS               ; C set when the remainder holds the divisor
+    IF NC JMP udiv_next
+    PASS_M A0 M7 -> A8
+    OR A5 ONE -> A5
+udiv_next:
+    SUB A11 ONE -> A11 FLAGS
+    IF NZ JMP udiv_step
+    RET
+udiv_once:
+    SUB A5 M6 -> M7 FLAGS               ; C set when the dividend holds the divisor
+    PASS_L A5 ZERO -> A8
+    PASS_M A0 ZERO -> A5 IF NC RET
+    PASS_M A0 M7 -> A8
+    PASS_M A0 ONE -> A5 RET
+
+.dispatch 0x22 op_div
+.dispatch 0x23 op_mod
+.dispatch 0x24 op_divu
+.dispatch 0x25 op_modu

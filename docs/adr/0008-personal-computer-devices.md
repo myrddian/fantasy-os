@@ -7,3 +7,5 @@ Map the peripherals just below ROM in a single I/O range. Use byte lanes for vid
 Use a scanout framebuffer, polling timers, eight square-wave voices, an asynchronous single-sector controller and fixed one-word mailboxes. These choices bound storage and update work and leave room for future interrupt routing, DMA and alternate waveforms. Video and audio presentation and event capture live in an optional SDL2 desktop, with a separate monitor for reproducible headless runs. The desktop schedules a nominal 16 MHz budget at 60 Hz and forwards external input between virtual edges. A slow host can run below real time.
 
 The simulator mounts an explicit 128 KiB virtual medium. Writes update that medium in memory and are exported only through a host command. The mailbox is a guest register protocol shared by all host transports.
+
+**Amendment (Phase 5a):** [ADR 0010](0010-phase5a-platform-and-compiler.md) amends this decision: the peripherals gain text mode, an interrupt controller, character input events and an 8 MiB disk. The rest of this record still holds.

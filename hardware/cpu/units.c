@@ -35,6 +35,7 @@ uint32_t unit_read_m(const Cpu *cpu, const Microinstruction *ins)
     case M_TOS: return stack_read(cpu, 1);
     case M_NOS: return stack_read(cpu, 2);
     case M_DSP: return cpu->stack.dsp;
+    case M_IE: return cpu->exec.ie;
     default: return ins->m < CONS32_M_WORDS ? cpu->exec.m[ins->m] : fetch_read_m(cpu, ins);
     }
 }

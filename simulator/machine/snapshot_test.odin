@@ -1,0 +1,117 @@
+package machine
+
+import "core:testing"
+import cpu "cons32:simulator/bindings"
+
+// Snapshot v4 (spec/snapshots/format-v4.md): the interrupt line and the v4 header.
+
+@(private = "file")
+store_word :: proc(b: ^Builder, value, address: u32) {
+	lit(b, value)
+	lit(b, address)
+	op(b, .STORE)
+}
+
+// Timer 0 raises the interrupt while the main loop counts on the data stack. The handler
+// disables the source and counts the entry in RAM, which ends the loop.
+@(private = "file")
+counting_program :: proc() -> []byte {
+	b: Builder
+	branch(&b, .LIT, "handler")
+	op(&b, .SETIVEC)
+	store_word(&b, 50, TIMER0_PERIOD)
+	store_word(&b, 1, IRQ_ENABLE)
+	op(&b, .EI)
+	lit(&b, 0)
+	mark(&b, "loop")
+	lit(&b, 1)
+	op(&b, .ADD)
+	lit(&b, COUNTER)
+	op(&b, .LOAD)
+	lit(&b, 1)
+	op(&b, .EQ)
+	branch(&b, .JZ, "loop")
+	op(&b, .HALT)
+	mark(&b, "handler")
+	store_word(&b, 0, IRQ_ENABLE)
+	lit(&b, 1)
+	lit(&b, COUNTER)
+	op(&b, .STORE)
+	op(&b, .IRET)
+	b.version = 2
+	return finish(&b)
+}
+
+// A snapshot taken at every edge from the IRQ rising until vector 6 has pushed its return
+// address restores to a machine that completes identically. The restored machine needs no
+// set_irq call: the run loop re-derives the level and the CPU restores its sample.
+@(test)
+snapshot_mid_irq_replays :: proc(t: ^testing.T) {
+	system, fork: Machine
+	if !testing.expect(t, init(&system)) {
+		return
+	}
+	defer destroy(&system)
+	if !testing.expect(t, init(&fork)) {
+		return
+	}
+	defer destroy(&fork)
+	image := counting_program()
+	defer delete(image)
+	if !testing.expect(t, load_native(&system, image)) {
+		return
+	}
+	snapshot := make([]byte, SNAPSHOT_SIZE)
+	defer delete(snapshot)
+
+	// The v2 return stack is empty at 01000000, and vector 6 pushes the interrupted NPC.
+	EMPTY_RSP :: 0x01000000
+	snapshots := 0
+	for edge in 0 ..< 3000 {
+		result, _ := run_clocks(&system, 1)
+		state := result.state
+		if cpu.cons32_cpu_observe(system.cpu_state, .IRQ) == 0 && snapshots == 0 {
+			continue
+		}
+		testing.expect(t, save_snapshot(&system, snapshot))
+		testing.expect(t, restore_snapshot(&fork, snapshot))
+		testing.expectf(t, inspect(&fork) == state, "edge %d restores differently", edge)
+		expected, _ := run_clocks(&system, 600)
+		actual, _ := run_clocks(&fork, 600)
+		testing.expectf(t, expected == actual, "edge %d completes differently", edge)
+		expect_ram(t, &fork, COUNTER, {1})
+		// Return the source machine to the snapshot edge and step on from there.
+		testing.expect(t, restore_snapshot(&system, snapshot))
+		snapshots += 1
+		if state.native.rsp != EMPTY_RSP {
+			break
+		}
+	}
+	testing.expect(t, snapshots >= 3)
+	testing.expect_value(t, inspect(&system).native.rsp, 0x00FFFFFC)
+}
+
+@(test)
+restore_rejects_v3 :: proc(t: ^testing.T) {
+	system, fork: Machine
+	if !testing.expect(t, init(&system)) {
+		return
+	}
+	defer destroy(&system)
+	if !testing.expect(t, init(&fork)) {
+		return
+	}
+	defer destroy(&fork)
+
+	snapshot := make([]byte, SNAPSHOT_SIZE)
+	defer delete(snapshot)
+	testing.expect(t, save_snapshot(&system, snapshot))
+	testing.expect_value(t, string(snapshot[:8]), "C32S\x04\x00\x00\x00")
+	testing.expect_value(t, SNAPSHOT_SIZE, 25_667_496)
+	expected := inspect(&fork)
+	for version in ([?]byte{3, 2, 1, 0, 5}) {
+		snapshot[4] = version
+		testing.expectf(t, !restore_snapshot(&fork, snapshot), "version %d accepted", version)
+	}
+	testing.expect(t, inspect(&fork) == expected)
+}

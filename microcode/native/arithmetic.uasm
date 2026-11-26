@@ -1,0 +1,47 @@
+; Native ISA v2 shifts, multiply, negation and signed comparison: opcodes 1E-21, 26-2A
+; (spec/isa/native-v2.md#arithmetic-and-comparison). The ALU takes the shift count from M
+; bits 4:0, as the ISA does.
+
+op_shl:
+    SHL NOS TOS -> TOS POP NATIVE
+op_shr:
+    SHR NOS TOS -> TOS POP NATIVE
+op_sar:
+    SAR NOS TOS -> TOS POP NATIVE
+op_mul:
+    MUL NOS TOS -> TOS POP NATIVE
+op_neg:
+    SUB A0 TOS -> TOS NATIVE
+op_not:
+    NOT TOS ZERO -> TOS NATIVE
+
+; The flags have no overflow bit, so signed comparisons flip both sign bits (M10) and compare
+; unsigned: SUB's C is no-borrow. LT computes x - y, GT and LE compute y - x.
+op_lt:
+    XOR NOS M10 -> NOS                  ; fewer than two entries enter vector 1
+    XOR TOS M10 -> TOS
+    SUB NOS TOS -> TOS POP FLAGS        ; C set when x >= y
+    PASS_M A0 ZERO -> TOS IF C NATIVE
+    PASS_M A0 ONE -> TOS NATIVE
+op_gt:
+    XOR NOS M10 -> NOS
+    XOR TOS M10 -> TOS
+    SUB TOS NOS -> TOS POP FLAGS        ; C set when y >= x
+    PASS_M A0 ZERO -> TOS IF C NATIVE
+    PASS_M A0 ONE -> TOS NATIVE
+op_le:
+    XOR NOS M10 -> NOS
+    XOR TOS M10 -> TOS
+    SUB TOS NOS -> TOS POP FLAGS
+    PASS_M A0 ONE -> TOS IF C NATIVE
+    PASS_M A0 ZERO -> TOS NATIVE
+
+.dispatch 0x1e op_shl
+.dispatch 0x1f op_shr
+.dispatch 0x20 op_sar
+.dispatch 0x21 op_mul
+.dispatch 0x26 op_neg
+.dispatch 0x27 op_not
+.dispatch 0x28 op_lt
+.dispatch 0x29 op_gt
+.dispatch 0x2a op_le

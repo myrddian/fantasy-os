@@ -1,0 +1,26 @@
+; Native stack ISA v2 (spec/isa/native-v2.md) on CPU v1 with the ABI v6 interrupt input. This
+; is the microcode image for C32N version 2 images: the v2 memory layout, opcodes 00-3B and
+; interrupt entry at vector 6. It shares vectors 0-5 and the v1 handlers with stack.uasm.
+;
+; Scratchpad words live between native instructions (an interrupt preserves all of them):
+;   A0 zero (never written)    A3 HP                    A4 constant 4
+;   A7 pair heap start         A9 pair heap end         A12 FP
+;   A13 interrupt handler      A14 DS_LIMIT copy        A15 DS_BASE copy
+;   A16 RS_LIMIT copy          A17 RS_BASE copy
+;   M2 constant 2              M9 pair heap end         M10 constant 0x80000000
+;   M11 constant 24            M12 constant 16          M13 constant 8
+;   M14 constant 31            M15 constant 3
+; The hardware does not expose the stack limits and bases as M sources, so WRCTX keeps the
+; copies A14-A17 equal to them. Every other word is a temporary within one instruction:
+; A5, A6, A8, A10, A11 and M0, M1, M3-M8.
+
+.include "vectors.uasm"
+    PASS_L A13 ZERO FLAGS JMP interrupt ; 6: interrupt entry, Z when no handler is set
+    HALT                                ; 7: reserved
+.include "init-v2.uasm"
+.include "core.uasm"
+.include "memory.uasm"
+.include "arithmetic.uasm"
+.include "divide.uasm"
+.include "frames.uasm"
+.include "context.uasm"

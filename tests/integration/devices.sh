@@ -28,7 +28,7 @@ test "$(hex_bytes "$scratch/audio.wav" 24 4)" = 007d0000
 # The voice starts well before the first 500-clock sample. Its phase advances by 4000 per sample,
 # so the first three samples are +1024 (0x0400) and the fourth, at phase 16000, is -1024.
 test "$(hex_bytes "$scratch/audio.wav" 44 8)" = 00040004000400fc
-test "$(wc -c < "$scratch/disk.img" | tr -d '[:space:]')" = 131072
+test "$(wc -c < "$scratch/disk.img" | tr -d '[:space:]')" = 8388608
 test "$(hex_bytes "$scratch/disk.img" 510 1)" = a5
 test "$(hex_bytes "$scratch/disk.img" 1024 4)" = 44332211
 test "$(hex_bytes "$scratch/source.img" 510 1)" = a5
@@ -41,9 +41,15 @@ half=$((total / 2))
 "$monitor" --restore "$scratch/pending.c32s" --save "$scratch/resumed.c32s" >/dev/null
 cmp "$scratch/full.c32s" "$scratch/resumed.c32s"
 
-# A corrupt FIFO count is rejected before replacing the machine.
+# A corrupt FIFO count is rejected before replacing the machine. A snapshot is the 8-byte header,
+# 44,416 CPU bytes, 16 MiB RAM (16,777,216), 128 KiB ROM (131,072), then the device payload. The
+# count sat 439,836 bytes into the payload when the disk was 128 KiB (after the disk and 28 more
+# bytes); the 8 MiB (8,388,608) disk shifts it by 8,388,608 - 131,072 = 8,257,536 bytes. The
+# text RAM (4,800) and font RAM (4,096) sit between the disk and the registers: 8,896 more.
+payload=$((8 + 44416 + 16777216 + 131072))
+fifo_count=$((payload + 439836 + 8388608 - 131072 + 4800 + 4096))
 cp "$scratch/pending.c32s" "$scratch/corrupt.c32s"
-printf '\377' | dd of="$scratch/corrupt.c32s" bs=1 seek=4809636 conv=notrunc 2>/dev/null
+printf '\377' | dd of="$scratch/corrupt.c32s" bs=1 seek="$fifo_count" conv=notrunc 2>/dev/null
 if "$monitor" --restore "$scratch/corrupt.c32s" > "$scratch/corrupt.log" 2>&1; then
     echo "Corrupt device state was accepted" >&2
     exit 1
@@ -58,6 +64,17 @@ if "$monitor" --restore "$scratch/old.c32s" > "$scratch/old.log" 2>&1; then
     exit 1
 fi
 grep -F 'invalid CONS-32 snapshot' "$scratch/old.log" >/dev/null
+
+# A snapshot with a v3 header describes 4 MiB of RAM and is rejected too.
+cp "$scratch/full.c32s" "$scratch/v3.c32s"
+printf '\003' | dd of="$scratch/v3.c32s" bs=1 seek=4 conv=notrunc 2>/dev/null
+if "$monitor" --restore "$scratch/v3.c32s" > "$scratch/v3.log" 2>&1; then
+    echo "Snapshot with a v3 header was accepted" >&2
+    exit 1
+fi
+grep -F 'invalid CONS-32 snapshot' "$scratch/v3.log" >/dev/null
+test "$(od -An -tx1 -N 8 "$scratch/full.c32s" | tr -d '[:space:]')" = 4333325304000000
+test "$(wc -c < "$scratch/full.c32s" | tr -d '[:space:]')" = 25667496
 
 "$mcp" "$program" <<'REQUESTS' > "$scratch/mcp.json"
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"device-test","version":"1"}}}

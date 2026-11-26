@@ -1,0 +1,9 @@
+; Vectors 0-5 of both native images (spec/microarchitecture/processor-v1.md): reset, data
+; underflow and overflow, return underflow and overflow, bad opcode high bits (trap reason 8).
+; The including image places vectors 6 and 7 after them.
+    JMP init
+    TRAP 1
+    TRAP 2
+    TRAP 3
+    TRAP 4
+    TRAP 8

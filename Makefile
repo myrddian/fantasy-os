@@ -12,7 +12,7 @@ ODIN ?= odin
 SDL2_CONFIG ?= sdl2-config
 CFLAGS ?= -O2
 C17_FLAGS = -std=c17 -Wall -Wextra -Werror -pedantic
-CPPFLAGS += -Ihardware/include -Ihardware/cpu
+CPPFLAGS += -Ihardware/include -Ihardware/cpu -Ibuild
 ODIN_FLAGS = -collection:cons32=. -warnings-as-errors
 ODIN_STYLE = -strict-style -vet-tabs -disallow-do
 
@@ -21,11 +21,11 @@ C_HEADERS = $(wildcard hardware/include/*.h hardware/cpu/*.h hardware/devices/*.
 C_OBJECTS = $(patsubst hardware/%.c,build/%.o,$(C_SOURCES))
 MICROCODE_SOURCES = $(wildcard microcode/*.odin)
 NATIVE_SOURCES = $(wildcard native/*.odin)
-MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u \
+MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u build/native-stack-v2.c32u \
                   $(wildcard simulator/bindings/*.odin simulator/machine/*.odin)
 
-.PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 desktop play-phase4 \
-        check test test-core test-microcode test-memory test-native test-mcp test-devices test-desktop clean
+.PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
+        check test test-core test-microcode test-memory test-native test-mcp test-devices test-console test-desktop clean
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native
 
@@ -35,6 +35,15 @@ build:
 build/%.o: hardware/%.c $(C_HEADERS) | build
 	mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) -c $< -o $@
+
+# The boot font is generated from its text art. Only the object that includes it depends on it.
+build/devices/text.o: build/font8x16.h
+
+build/cons32-fontgen: tools/fontgen/main.odin | build
+	$(ODIN) build tools/fontgen $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@
+
+build/font8x16.h: assets/font8x16.txt build/cons32-fontgen
+	build/cons32-fontgen $< > $@.tmp && mv $@.tmp $@
 
 build/libcons32.a: $(C_OBJECTS)
 	$(AR) rcs $@.tmp $(C_OBJECTS) && mv $@.tmp $@
@@ -82,10 +91,19 @@ demo-phase4: build/cons32-monitor build/devices-demo.c32n
 	build/cons32-monitor --native build/devices-demo.c32n --frame build/devices.ppm \
 		--wav build/devices.wav --disk-out build/devices.img
 
+demo-phase5a: build/cons32-desktop build/console-echo.c32n
+	build/cons32-desktop build/console-echo.c32n
+
 play-phase4: build/cons32-desktop build/display-demo.c32n
 	build/cons32-desktop build/display-demo.c32n
 
-build/native-stack.c32u: microcode/native/stack.uasm build/cons32-microasm
+NATIVE_MICROCODE_SOURCES = $(wildcard microcode/native/*.uasm)
+
+# Both native images assemble from the shared files in microcode/native, so each depends on all.
+build/native-stack.c32u: microcode/native/stack.uasm $(NATIVE_MICROCODE_SOURCES) build/cons32-microasm
+	build/cons32-microasm $< > $@.tmp && mv $@.tmp $@
+
+build/native-stack-v2.c32u: microcode/native/stack-v2.uasm $(NATIVE_MICROCODE_SOURCES) build/cons32-microasm
 	build/cons32-microasm $< > $@.tmp && mv $@.tmp $@
 
 build/pairs-demo.c32n: examples/pairs.s32 build/cons32-native
@@ -95,6 +113,15 @@ build/devices-demo.c32n: examples/devices.s32 build/cons32-native
 	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
 
 build/display-demo.c32n: examples/display.s32 build/cons32-native
+	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
+
+CONSOLE_PROGRAMS = build/console-echo.c32n build/console-rows.c32n build/console-hello.c32n
+
+# The echo test program is the shipped demo.
+build/console-echo.c32n: examples/console.s32 build/cons32-native
+	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
+
+build/console-%.c32n: tests/integration/console/%.s32 build/cons32-native
 	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
 
 build/dispatch-demo.c32u: examples/dispatch.uasm build/cons32-microasm
@@ -125,13 +152,16 @@ test-devices: build/device-tests build/cons32-monitor build/cons32-mcp build/dev
 	build/device-tests
 	sh tests/integration/devices.sh build/cons32-monitor build/cons32-mcp build/devices-demo.c32n
 
+test-console: build/cons32-monitor build/cons32-mcp $(CONSOLE_PROGRAMS)
+	sh tests/integration/console.sh build/cons32-monitor build/cons32-mcp $(CONSOLE_PROGRAMS)
+
 test-desktop: build/cons32-desktop build/devices-demo.c32n
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once build/devices-demo.c32n
 
 check:
 	sh scripts/check-structure.sh
 
-test: check test-core test-mcp test-microcode test-memory test-native test-devices
+test: check test-core test-mcp test-microcode test-memory test-native test-devices test-console
 
 clean:
 	rm -rf build

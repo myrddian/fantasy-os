@@ -1,0 +1,217 @@
+; Echo typed text to the screen. Polls the input FIFO for type 7 character events (Unicode code
+; points) and for key-down events of Enter and Backspace, which the desktop sends as scancodes
+; (type 1) because SDL text input carries no control characters. Printable ASCII becomes a text
+; cell (light grey on black), any other code point above 126 shows as '?', LF, CR and Enter start
+; a new line, BS and Backspace erase the cell before the cursor and other control characters are
+; ignored. The cursor register is the only state. The cursor wraps at column 80, and at the bottom
+; the screen scrolls up one row.
+;
+; Try it with `make demo-phase5a`, or headlessly through MCP console_type and console_read.
+.version 2
+    LIT 1
+    LIT 0xf0056000
+    STORE
+poll:
+    LIT 0xf0051000
+    LOAD
+    JZ poll
+    LIT 0xf0051004
+    LOAD
+    DUP
+    LIT 24
+    SHR
+    LIT 7
+    EQ
+    JZ not_char
+    LIT 0x1fffff
+    AND
+    CALL handle
+    JMP poll
+not_char:
+    DUP
+    LIT 24
+    SHR
+    LIT 1
+    EQ
+    JZ discard
+    LIT 0x1ffff
+    AND
+    CALL key
+    JMP poll
+discard:
+    DROP
+    JMP poll
+
+; key: keyboard event low bits (scancode, pressed bit 16) -> nothing. Only key-down of Enter
+; (scancode 40, keypad 88) and Backspace (42) act: the desktop sends those as scancodes, not text.
+key:
+    DUP
+    LIT 0x10028
+    EQ
+    JZ not_enter
+    DROP
+    JMP newline
+not_enter:
+    DUP
+    LIT 0x10058
+    EQ
+    JZ not_pad_enter
+    DROP
+    JMP newline
+not_pad_enter:
+    LIT 0x1002a
+    EQ
+    JZ key_done
+    JMP backspace
+key_done:
+    RET
+
+; handle: code point -> nothing
+handle:
+    DUP
+    LIT 10
+    EQ
+    JZ not_lf
+    DROP
+    JMP newline
+not_lf:
+    DUP
+    LIT 13
+    EQ
+    JZ not_cr
+    DROP
+    JMP newline
+not_cr:
+    DUP
+    LIT 8
+    EQ
+    JZ not_bs
+    DROP
+    JMP backspace
+not_bs:
+    DUP
+    LIT 32
+    ULT
+    JZ not_ctl
+    DROP
+    RET
+not_ctl:
+    DUP
+    LIT 126
+    GT
+    JZ put
+    DROP
+    LIT 63
+put:
+    LIT 0x0700
+    OR
+    LIT 0xf0056004
+    LOAD
+    CALL cell_address
+    STOREH
+    LIT 0xf0056004
+    LOAD
+    LIT 1
+    ADD
+    DUP
+    LIT 0xff
+    AND
+    LIT 80
+    EQ
+    JZ store_cursor
+    DROP
+    JMP newline
+store_cursor:
+    LIT 0xf0056004
+    STORE
+    RET
+
+; cell_address: cursor -> text RAM address of that cell
+cell_address:
+    DUP
+    LIT 0xff
+    AND
+    SWAP
+    LIT 8
+    SHR
+    LIT 80
+    MUL
+    ADD
+    LIT 2
+    MUL
+    LIT 0xf0057000
+    ADD
+    RET
+
+; newline: move to column 0 of the next row, scrolling at the bottom
+newline:
+    LIT 0xf0056004
+    LOAD
+    LIT 8
+    SHR
+    LIT 1
+    ADD
+    DUP
+    LIT 30
+    EQ
+    JZ set_row
+    DROP
+    CALL scroll
+    LIT 29
+set_row:
+    LIT 8
+    SHL
+    LIT 0xf0056004
+    STORE
+    RET
+
+; backspace: step back one column and blank that cell
+backspace:
+    LIT 0xf0056004
+    LOAD
+    DUP
+    LIT 0xff
+    AND
+    JZ at_edge
+    LIT 1
+    SUB
+    DUP
+    LIT 0xf0056004
+    STORE
+    CALL cell_address
+    LIT 0x0720
+    SWAP
+    STOREH
+    RET
+at_edge:
+    DROP
+    RET
+
+; scroll: copy rows 1-29 up one row, then blank row 29
+scroll:
+    LIT 0xf0057000
+copy:
+    DUP
+    LIT 160
+    ADD
+    LOAD
+    OVER
+    STORE
+    LIT 4
+    ADD
+    DUP
+    LIT 0xf0058220
+    EQ
+    JZ copy
+blank:
+    LIT 0x07200720
+    OVER
+    STORE
+    LIT 4
+    ADD
+    DUP
+    LIT 0xf00582c0
+    EQ
+    JZ blank
+    DROP
+    RET

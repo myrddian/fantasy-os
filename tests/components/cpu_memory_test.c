@@ -1,5 +1,19 @@
 #include "cpu_test.h"
 
+void test_ram_top_and_unmapped(void)
+{
+    uint8_t *ram = calloc(CONS32_RAM_BYTES, 1);
+    uint8_t *rom = calloc(CONS32_ROM_BYTES, 1);
+    assert(ram != NULL && rom != NULL);
+    assert(CONS32_RAM_BYTES == UINT32_C(0x01000000));
+    assert(cons32_memory_cycle(ram, rom, CONS32_BUS_READ, 0x00fffffc, 0, 15, 0) == 0);
+    assert(cons32_memory_cycle(ram, rom, CONS32_BUS_READ, 0x00fffffc, 0, 15, 1) == CONS32_BUS_READY);
+    assert(cons32_memory_cycle(ram, rom, CONS32_BUS_READ, 0x01000000, 0, 15, 0) ==
+           (CONS32_BUS_READY | CONS32_BUS_ERROR));
+    free(rom);
+    free(ram);
+}
+
 void test_memory_endpoint(void)
 {
     uint8_t *ram = calloc(CONS32_RAM_BYTES, 1);

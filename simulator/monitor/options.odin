@@ -9,7 +9,7 @@ import cpu "cons32:simulator/bindings"
 
 Options :: struct {
 	program, native_program, restore, save, rom: string,
-	frame, wav, disk, disk_out:                  string,
+	frame, wav, disk, disk_out, text:           string,
 	clocks:                                     u32,
 	explicit_clocks, trace_micro:               bool,
 }
@@ -43,7 +43,7 @@ parse_options :: proc(args: []string) -> (Options, string) {
 		case "--trace-micro":
 			options.trace_micro = true
 			continue
-		case "--rom", "--restore", "--save", "--native", "--frame", "--wav", "--disk", "--disk-out":
+		case "--rom", "--restore", "--save", "--native", "--frame", "--wav", "--disk", "--disk-out", "--text":
 			if index == len(args) || args[index] == "" {
 				return {}, "Expected a non-empty file path"
 			}
@@ -63,6 +63,8 @@ parse_options :: proc(args: []string) -> (Options, string) {
 				slot = &options.disk
 			case "--disk-out":
 				slot = &options.disk_out
+			case "--text":
+				slot = &options.text
 			}
 			if slot^ != "" {
 				return {}, "Duplicate file option"

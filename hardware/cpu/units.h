@@ -14,7 +14,7 @@
 typedef enum { UNIT_OK, UNIT_STALL, UNIT_FAULT, UNIT_VECTOR } UnitKind;
 
 /*
- * code is a cons32_fault for UNIT_FAULT and a vector number 1-5 for UNIT_VECTOR. For UNIT_OK from
+ * code is a cons32_fault for UNIT_FAULT and a vector number 1-6 for UNIT_VECTOR. For UNIT_OK from
  * unit_poll it is the read data of the microword's own transaction, or zero.
  */
 typedef struct {
@@ -89,10 +89,10 @@ void unit_apply(Cpu *cpu, const Microinstruction *ins, uint32_t m, uint32_t load
 /*
  * NATIVE dispatch: after unit_apply on the edge a taken NATIVE retires, and on each Fetch wait
  * edge. UNIT_OK sets *next to the dispatch target, having latched IR, IR_ADDRESS and NPC + 4.
- * UNIT_VECTOR sets *next to 5. UNIT_STALL means the opcode is not usable yet, so the sequencer
- * waits in Fetch with an empty MIR. UNIT_FAULT is Dispatch_Missing or Memory_Error (poisoned
- * opcode). Vector 5 and the faults leave NPC, IR and the queue unchanged and never suppress the
- * microword that carried NATIVE.
+ * UNIT_VECTOR sets *next to 6 for a taken interrupt (IE cleared), or 5. UNIT_STALL means the
+ * opcode is not usable yet, so the sequencer waits in Fetch with an empty MIR. UNIT_FAULT is
+ * Dispatch_Missing or Memory_Error (poisoned opcode). Vectors 5 and 6 and the faults leave NPC,
+ * IR and the queue unchanged and never suppress the microword that carried NATIVE.
  */
 UnitStatus unit_native(Cpu *cpu, uint32_t *next);
 

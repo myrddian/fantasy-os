@@ -2,7 +2,7 @@
 
 CONS-32 is a fictional 32-bit microprogrammable personal computer. Its long-term goal is a machine that boots into native HolyC32 and Lisp, lets people and agents change its microcode, and runs the same software in an emulator and on an FPGA.
 
-This checkout implements the CPU v1 microprocessor, virtual machine, native stack ISA and Phase 4 personal computer peripherals. The native instruction handlers run in microcode on the C17 CPU, which fetches and dispatches native instructions in hardware and keeps the top of the data stack on chip. A simple native instruction takes 2 clocks. Odin owns machine scheduling, the tools, the desktop and MCP. See the [coding standard](docs/coding-standard.md) for formatting and implementation rules.
+This checkout implements the CPU v1 microprocessor with an interrupt input, virtual machine with 16 MiB of RAM, native stack ISA v2 and the Phase 5a personal computer platform: a text mode display, an interrupt controller and console access for hosts and agents. The native instruction handlers run in microcode on the C17 CPU, which fetches and dispatches native instructions in hardware and keeps the top of the data stack on chip. A simple native instruction takes 2 clocks. Odin owns machine scheduling, the tools, the desktop and MCP. See the [coding standard](docs/coding-standard.md) for formatting and implementation rules.
 
 ## Build and run
 
@@ -15,6 +15,7 @@ make demo-phase1
 make demo-phase2
 make demo-phase3
 make demo-phase4
+make demo-phase5a
 make test
 ```
 
@@ -45,9 +46,15 @@ The Phase 3 demo halts after 85 clocks. The monitor shows native instruction dis
 
 `make play-phase4` opens the 640 × 480 indexed display and runs a native program that paints a band. Press a key in the window to change its colour and play a tone. Release the key to restore the colour and mute the tone. You can build the desktop separately with `make desktop` and launch `build/cons32-desktop PROGRAM.c32n`. `make test-desktop` exercises the SDL presentation and audio paths using dummy host drivers.
 
-`make demo-phase4` runs the terminating peripheral demo in the monitor and writes `build/devices.ppm`, `build/devices.wav` and `build/devices.img`. The [MMIO specification](spec/devices/mmio-v1.md) covers the framebuffer, palette, input event words, timers, audio voices, block controller and binary mailbox.
+`make demo-phase4` runs the terminating peripheral demo in the monitor and writes `build/devices.ppm`, `build/devices.wav` and `build/devices.img`. The [MMIO specification](spec/devices/mmio-v2.md) covers the framebuffer, palette, text mode, interrupt controller, input event words, timers, audio voices, block controller and binary mailbox.
 
-The monitor accepts `--disk FILE` to load a sector-aligned image up to 128 KiB and `--disk-out FILE` to export the full medium. Use `--frame FILE` for a PPM and `--wav FILE` for queued PCM. All paths are supplied on the host command line. The guest operates on the emulated devices.
+The monitor accepts `--disk FILE` to load a sector-aligned image up to 8 MiB and `--disk-out FILE` to export the full medium. Use `--frame FILE` for a PPM (it follows MODE, so a text screen is exported as drawn), `--text FILE` for the 80 × 30 text grid as 30 UTF-8 lines and `--wav FILE` for queued PCM. All paths are supplied on the host command line. The guest operates on the emulated devices.
+
+## Phase 5a platform and console
+
+The native ISA v2 ([spec](spec/isa/native-v2.md)) adds byte and halfword access, shifts, multiply and divide, signed comparison, frames, calls through pointers and interrupt instructions (opcodes 18–3B). A C32N v2 image is selected by `.version 2` as the first directive of the source. It may hold up to 3,145,728 words, and version 1 images and programs run unchanged. RAM is 16 MiB ([bus memory v2](spec/bus/memory-v2.md)) and the block medium 8 MiB. The [peripherals v2](spec/devices/mmio-v2.md) add an 80 × 30 text plane (MODE, CURSOR, text RAM and a CP437 boot font RAM), an interrupt controller with five sources, and character input events of type 7. The [decision record](docs/adr/0010-phase5a-platform-and-compiler.md) explains the platform.
+
+`make demo-phase5a` opens the desktop and runs [console.s32](examples/console.s32), an echo program. It polls the input FIFO, shows typed printable ASCII in the text plane, handles Enter and Backspace (as key events in the desktop and as LF, CR and BS characters through MCP), wraps at column 80 and scrolls at the bottom. To drive it headlessly, start `build/cons32-mcp build/console-echo.c32n` after `make build/console-echo.c32n`, call `console_type` with the text, advance with `run_clocks` (4,096 clocks cover a few characters, while a scroll takes more than 32,768, so the test allows 98,304 per line) and call `console_read` to get the screen as 30 lines of text. [tests/integration/console.sh](tests/integration/console.sh) does this.
 
 ## Pause and resume
 
@@ -58,7 +65,7 @@ build/cons32-monitor --clocks 5 --save build/pending.c32s build/memory-demo.c32u
 build/cons32-monitor --restore build/pending.c32s
 ```
 
-Use `--rom FILE` when starting a new machine to load up to 128 KiB of raw ROM bytes. The [memory map](spec/bus/memory-v1.md) defines addresses and wait states. The [snapshot specification](spec/snapshots/format-v3.md) covers the CPU block, validation and the devices. Snapshots from the v0 CPU are rejected.
+Use `--rom FILE` when starting a new machine to load up to 128 KiB of raw ROM bytes. The [memory map](spec/bus/memory-v2.md) defines addresses and wait states. The [snapshot specification](spec/snapshots/format-v4.md) covers the CPU block, validation and the devices. Snapshots from earlier versions are rejected.
 
 ## Connect an MCP client
 
@@ -74,6 +81,8 @@ Configure the client to launch the absolute path to `build/cons32-mcp` as a stdi
 | `mailbox_send` | `{"word": 42}` submits one host-to-guest word. Reports full slots as tool errors. |
 | `mailbox_receive` | No arguments. Returns `present` and `word` and consumes the guest-to-host slot when present. |
 | `scratch_read` | `{"bank": "A", "start": 0, "count": 4}` reads 1–64 words of scratchpad A (256 words) or M (16 words). Out-of-range requests are tool errors. |
+| `console_type` | `{"text": "Hi ☺"}` queues one type 7 character event per character, carrying its Unicode code point unchanged. It is a tool error, and nothing is queued, when the text needs more slots than the 32-event input FIFO has free. |
+| `console_read` | Returns `{"lines": [30 strings], "cursor": {"x": 0, "y": 0}}`: the 80 × 30 text screen as UTF-8 with trailing blanks trimmed, and the cursor register. The text copy of the result is replaced by a short note when the screen is too large to carry twice under the 8 KiB reply cap. |
 
 Run and step report the clocks and microinstructions retired by that call, alongside the resulting CPU state. Frames are newline-delimited JSON-RPC. The server accepts up to 16 KiB per frame, 32 nested JSON containers and 128 UTF-8 bytes per string request ID. Protocol replies are capped at 8 KiB. Clients can inspect the machine after a rejected request or a stopped run without advancing it. [MCP stdio specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
 
@@ -94,11 +103,11 @@ EOF
 | Area | Status |
 | --- | --- |
 | Research and provenance | [CADR analysis](docs/research/cadr.md), [source provenance](docs/provenance/sources.md) and [decision records](docs/adr/0001-0005.md) |
-| Processor | [CPU v1 datapath and timing](spec/microarchitecture/processor-v1.md), [microcode encoding v1](spec/microcode/format-v1.md), [C/Odin ABI v5](spec/abi/c-odin-v5.md) and [decision 0009](docs/adr/0009-cpu-v1.md). The [v0 design](spec/microarchitecture/processor.md) is retired |
-| VM | [Synchronous memory bus](spec/bus/memory-v1.md), trace monitor, [snapshots](spec/snapshots/format-v3.md), stdio MCP and [architecture decision](docs/adr/0006-phase2-memory.md) |
-| Native programming | [Stack ISA and calling convention](spec/isa/native-v1.md), C32N images, assembler, disassembler, tagged fixnums and cons cells. Simple operations take 2 clocks and a `LIT`/`ADD` pair 6. A 64-word display band takes about 31 clocks per word, against about 880 on v0 |
-| Peripherals | [MMIO map and protocol](spec/devices/mmio-v1.md), SDL desktop, monitor exports and MCP input/mailbox |
-| Later machine work | Guest kernel, HolyC32 and Lisp, interrupt delivery, MCP resources and remote/multi-client control |
+| Processor | [CPU v1 datapath and timing](spec/microarchitecture/processor-v1.md), [microcode encoding v1](spec/microcode/format-v1.md), [C/Odin ABI v6](spec/abi/c-odin-v6.md) and [decisions 0009](docs/adr/0009-cpu-v1.md) and [0010](docs/adr/0010-phase5a-platform-and-compiler.md). The [v0 design](spec/microarchitecture/processor.md) is retired |
+| VM | [Synchronous memory bus](spec/bus/memory-v2.md), trace monitor, [snapshots](spec/snapshots/format-v4.md), stdio MCP and [architecture decision](docs/adr/0006-phase2-memory.md) |
+| Native programming | [Stack ISA v2](spec/isa/native-v2.md) over [v1](spec/isa/native-v1.md), C32N v1 and v2 images, assembler, disassembler, tagged fixnums and cons cells. Simple operations take 2 clocks and a `LIT`/`ADD` pair 6. A 64-word display band takes about 31 clocks per word, against about 880 on v0 |
+| Peripherals | [MMIO map and protocol](spec/devices/mmio-v2.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
+| Later machine work | The C and HolyC32 compiler, guest kernel, Lisp, MCP resources and remote/multi-client control |
 | Hardware work | [FPGA migration and verification plan](docs/fpga-and-verification.md). RTL and physical testing remain future milestones. |
 
 The v1 encoding and capacities are provisional. The C and Odin test suites use independent expected values and exercise both taken and untaken branches, edge-level visibility, reset/replay and the stdio protocol.

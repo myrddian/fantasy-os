@@ -4,12 +4,14 @@
 #include "components.h"
 
 /* Private CPU layout shared by the files in hardware/cpu. Hosts see it as opaque storage. */
+/* ie and irq (the IRQ sample) are 0 or 1 (ABI v6). */
 typedef struct {
     uint32_t a[CONS32_A_WORDS];
     uint32_t m[CONS32_M_WORDS];
     uint16_t returns[CONS32_RETURN_WORDS];
     uint32_t return_depth, pc, phase, flags, fault;
     uint32_t a_operand, m_operand, dispatch_index;
+    uint32_t ie, irq;
     uint64_t mir, clocks;
     bool mir_valid;
     Microinstruction decoded;

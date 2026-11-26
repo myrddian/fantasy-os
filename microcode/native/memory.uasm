@@ -1,0 +1,55 @@
+; Native ISA v2 byte and halfword access, opcodes 18-1D (spec/isa/native-v2.md#memory-access).
+; Byte loads read the aligned word with all lanes and select the byte; byte stores write one
+; lane. A halfword load is one word load of its aligned word and a halfword store two byte
+; stores. An odd halfword address is sent to the bus as a word access, which it answers with
+; ERROR, so the fault is Memory_Error with the operands still on the stack.
+
+op_loadb:
+    PASS_L TOS ZERO -> TOS LOADB NATIVE
+op_loadbs:
+    PASS_L TOS ZERO -> TOS LOADB
+    SHL TOS M11 -> TOS                  ; M11 = 24
+    SAR TOS M11 -> TOS NATIVE
+op_storeb:
+    PASS_L TOS NOS POP2 STOREB NATIVE   ; address TOS, the low byte of NOS
+
+; LOADH and LOADHS load the word at addr & ~3 into TOS and take bits 15:0 or 31:16 by bit 1.
+op_loadh:
+    EXTRACT A0 TOS 0 1 FLAGS            ; bit 0; an empty stack enters vector 1
+    IF NZ JMP half_misaligned_load
+    EXTRACT A0 TOS 1 1 FLAGS
+    DEPOSIT TOS ZERO 0 2 -> TOS LOAD IF NZ JMP loadh_high
+    EXTRACT A0 TOS 0 16 -> TOS NATIVE
+loadh_high:
+    SHR TOS M12 -> TOS NATIVE           ; M12 = 16
+op_loadhs:
+    EXTRACT A0 TOS 0 1 FLAGS
+    IF NZ JMP half_misaligned_load
+    EXTRACT A0 TOS 1 1 FLAGS
+    DEPOSIT TOS ZERO 0 2 -> TOS LOAD IF NZ JMP loadhs_high
+    SHL TOS M12 -> TOS
+loadhs_high:
+    SAR TOS M12 -> TOS NATIVE
+half_misaligned_load:
+    PASS_L TOS ZERO -> M5 LOAD          ; odd address: the bus answers ERROR
+    HALT                                ; not reached
+
+; STOREH stores the low byte at addr, then bits 15:8 at addr + 1, in the same word. The second
+; store cannot fail once the first succeeded.
+op_storeh:
+    EXTRACT A0 TOS 0 1 FLAGS
+    IF NZ JMP half_misaligned_store
+    PASS_L TOS NOS STOREB               ; fewer than two entries enter vector 1
+    SHR NOS M13 -> M5                   ; M13 = 8
+    ADD TOS ONE -> TOS
+    PASS_L TOS M5 POP2 STOREB NATIVE
+half_misaligned_store:
+    PASS_L TOS NOS STORE                ; fewer than two entries enter vector 1, else ERROR
+    HALT                                ; not reached
+
+.dispatch 0x18 op_loadb
+.dispatch 0x19 op_loadbs
+.dispatch 0x1a op_storeb
+.dispatch 0x1b op_loadh
+.dispatch 0x1c op_loadhs
+.dispatch 0x1d op_storeh

@@ -4,18 +4,30 @@ import "core:mem"
 import "cons32:microcode"
 import "cons32:native"
 
+// The two native microcode images (spec/abi/c-odin-v6.md, capacities and images): the v1 image
+// initializes the v1 memory layout and the v2 image the v2 layout and ISA v2. They are built
+// from shared sources, so the C32N header version alone selects the layout.
 NATIVE_MICROCODE :: #load("../../build/native-stack.c32u", []byte)
+NATIVE_MICROCODE_V2 :: #load("../../build/native-stack-v2.c32u", []byte)
 
 load_native :: proc(machine: ^Machine, image: []byte) -> bool {
-	code, header_ok := native.unpack(image)
-	if !header_ok {
+	code, version := native.unpack(image)
+	microprogram: []byte
+	switch version {
+	case 1:
+		if _, error := native.validate(code); error != .Valid {
+			return false
+		}
+		microprogram = NATIVE_MICROCODE
+	case 2:
+		if native.validate_v2(code) != .Valid {
+			return false
+		}
+		microprogram = NATIVE_MICROCODE_V2
+	case:
 		return false
 	}
-	_, error := native.validate(code)
-	if error != .Valid {
-		return false
-	}
-	program, parsed := microcode.read_image(NATIVE_MICROCODE)
+	program, parsed := microcode.read_image(microprogram)
 	if !parsed || !load_program(machine, &program) {
 		return false
 	}

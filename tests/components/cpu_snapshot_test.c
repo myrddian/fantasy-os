@@ -190,7 +190,7 @@ static void native_round_trip_every_edge(void)
     jmp_handler(&edge);
     handler(&edge, OP_DUP, native(word(ALU_PASS_L, L_A, 0, M_ZERO)));
     halt_handler(&edge);
-    const Poke far[] = {{0, OP_JMP}, {4, 0x3FFFF8}, {0x3FFFF8, OP_DUP}, {0x3FFFFC, OP_HALT}};
+    const Poke far[] = {{0, OP_JMP}, {4, 0xFFFFF8}, {0xFFFFF8, OP_DUP}, {0xFFFFFC, OP_HALT}};
     round_trip_every_edge(&edge, far, 4);
 }
 

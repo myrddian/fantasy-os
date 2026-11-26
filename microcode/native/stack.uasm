@@ -1,4 +1,6 @@
 ; Native stack ISA v1 (spec/isa/native-v1.md) on CPU v1 (spec/microarchitecture/processor-v1.md).
+; This is the microcode image for C32N version 1 images: the v1 memory layout, opcodes 00-17
+; and no interrupts. stack-v2.uasm builds the version 2 image from the same handler files.
 ;
 ; Native PC, data stack and return stack live in hardware: NPC, the stack buffer behind
 ; DSP/DS_LIMIT/DS_BASE and RSP/RS_LIMIT/RS_BASE. The hardware checks stack bounds and enters
@@ -9,147 +11,8 @@
 ;   A7 heap start 0x100000     A9 heap end 0x300000
 ;   M2 constant 2              M5 temporary          M9 heap end 0x300000
 
-; Vectors 0-7: reset, data underflow and overflow, return underflow and overflow, bad
-; opcode high bits (trap reason 8), then two reserved entries.
-    JMP init
-    TRAP 1
-    TRAP 2
-    TRAP 3
-    TRAP 4
-    TRAP 8
-    HALT
-    HALT
-
-init:
-    DEPOSIT A0 ONE 20 1 -> A7
-    PASS_L A7 ZERO -> A3          ; A3 = 0x100000
-    DEPOSIT A7 ONE 21 1 -> A9     ; A9 = 0x300000
-    PASS_L A9 ZERO -> M9
-    PASS_L A9 ZERO -> DS_LIMIT
-    PASS_M A0 FOUR -> A4
-    DEPOSIT A0 ONE 1 1 -> M2      ; M2 = 2
-    NOT A0 ZERO -> M0
-    DEPOSIT A0 M0 16 6 -> M1      ; M1 = 0x3F0000
-    PASS_M A0 M1 -> DS_BASE
-    PASS_M A0 M1 -> DSP
-    PASS_M A0 M1 -> RS_LIMIT
-    DEPOSIT A0 ONE 22 1 -> M3     ; M3 = 0x400000
-    PASS_M A0 M3 -> RS_BASE
-    PASS_M A0 M3 -> RSP
-    PASS_L A0 ZERO -> NPC NATIVE
-
-; Single-microword handlers. TOS and NOS name the stack after the stack operation, so
-; `ADD NOS TOS -> TOS POP` replaces x y with x + y. Missing operands enter vector 1 and a
-; push at the limit enters vector 2.
-op_halt:
-    HALT
-op_lit:
-    PASS_M A0 NEXT_WORD -> TOS PUSH NATIVE
-op_dup:
-    PASS_L TOS ZERO -> TOS PUSH NATIVE
-op_drop:
-    POP NATIVE
-op_add:
-    ADD NOS TOS -> TOS POP NATIVE
-op_sub:
-    SUB NOS TOS -> TOS POP NATIVE
-op_and:
-    AND NOS TOS -> TOS POP NATIVE
-op_or:
-    OR NOS TOS -> TOS POP NATIVE
-op_xor:
-    XOR NOS TOS -> TOS POP NATIVE
-op_load:
-    PASS_L TOS ZERO -> TOS LOAD NATIVE
-op_store:
-    PASS_L TOS NOS POP2 STORE NATIVE    ; address TOS, data NOS
-op_jmp:
-    PASS_M A0 NEXT_WORD -> NPC NATIVE
-op_ret:
-    PASS_M A0 RPOP -> NPC NATIVE        ; an empty return stack enters vector 3
-op_tag:
-    EXTRACT A0 TOS 0 2 -> TOS NATIVE
-op_fix:
-    DEPOSIT A0 TOS 2 30 -> TOS NATIVE
-
-op_swap:
-    PASS_L NOS ZERO -> M5               ; M5 = x; fewer than two entries enter vector 1
-    PASS_L TOS ZERO -> NOS
-    PASS_M A0 M5 -> TOS NATIVE
-
-; EQ and ULT compute x - y, then replace it with 0 or 1.
-op_eq:
-    SUB NOS TOS -> TOS POP FLAGS
-    PASS_M A0 ZERO -> TOS IF NZ NATIVE
-    PASS_M A0 ONE -> TOS NATIVE
-op_ult:
-    SUB NOS TOS -> TOS POP FLAGS        ; C is no-borrow: set when x >= y
-    PASS_M A0 ZERO -> TOS IF C NATIVE
-    PASS_M A0 ONE -> TOS NATIVE
-
-op_jz:
-    PASS_L TOS ZERO POP FLAGS
-    PASS_M A0 NEXT_WORD -> M5 IF NZ NATIVE
-    PASS_M A0 M5 -> NPC NATIVE
-
-; CALL pushes the address after its operand. NPC is the operand address here, so the
-; return address is NPC + 4. A full return stack enters vector 4 before the operand is used.
-op_call:
-    ADD A4 NPC -> RPUSH
-    PASS_M A0 NEXT_WORD -> NPC NATIVE
-
-; CONS checks the heap first, then stores car and cdr and returns HP + 1.
-op_cons:
-    SUB A3 M9 FLAGS
-    ADD A3 FOUR -> A5 IF Z TRAP 5
-    PASS_L A3 NOS STORE                 ; car; fewer than two entries enter vector 1
-    PASS_L A5 TOS STORE POP             ; cdr
-    ADD A3 ONE -> TOS
-    ADD A5 FOUR -> A3 NATIVE
-
-; CAR and CDR accept p = address + 1 with the address eight-byte aligned and
-; heap start <= address < HP. Then A7 < p <= HP.
-op_car:
-    SUB TOS ONE -> M5
-    EXTRACT A0 M5 0 3 FLAGS
-    SUB A7 TOS FLAGS IF NZ TRAP 6       ; C set when p <= heap start
-    SUB A3 TOS FLAGS IF C TRAP 6        ; C clear when HP < p
-    IF NC TRAP 6
-    PASS_M A0 M5 -> TOS LOAD NATIVE
-op_cdr:
-    SUB TOS ONE -> M5
-    EXTRACT A0 M5 0 3 FLAGS
-    SUB A7 TOS FLAGS IF NZ TRAP 6
-    SUB A3 TOS FLAGS IF C TRAP 6
-    IF NC TRAP 6
-    ADD A4 M5 -> TOS LOAD NATIVE
-
-op_unfix:
-    EXTRACT A0 TOS 0 2 FLAGS
-    IF NZ TRAP 7
-    SAR TOS M2 -> TOS NATIVE
-
-.dispatch 0x00 op_halt
-.dispatch 0x01 op_lit
-.dispatch 0x02 op_dup
-.dispatch 0x03 op_drop
-.dispatch 0x04 op_swap
-.dispatch 0x05 op_add
-.dispatch 0x06 op_sub
-.dispatch 0x07 op_and
-.dispatch 0x08 op_or
-.dispatch 0x09 op_xor
-.dispatch 0x0a op_eq
-.dispatch 0x0b op_ult
-.dispatch 0x0c op_load
-.dispatch 0x0d op_store
-.dispatch 0x0e op_jmp
-.dispatch 0x0f op_jz
-.dispatch 0x10 op_call
-.dispatch 0x11 op_ret
-.dispatch 0x12 op_cons
-.dispatch 0x13 op_car
-.dispatch 0x14 op_cdr
-.dispatch 0x15 op_tag
-.dispatch 0x16 op_fix
-.dispatch 0x17 op_unfix
+.include "vectors.uasm"
+    HALT                                ; 6: interrupt entry, unused since v1 never sets IE
+    HALT                                ; 7: reserved
+.include "init-v1.uasm"
+.include "core.uasm"

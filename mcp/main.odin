@@ -66,7 +66,7 @@ load_program_file :: proc(system: ^machine.Machine, path: string) -> bool {
 		fmt.eprintfln("%s: %s", path, os.error_string(read_error))
 		return false
 	}
-	if _, native_header := native.unpack(data[:count]); native_header {
+	if _, version := native.unpack(data[:count]); version != 0 {
 		if !machine.load_native(system, data[:count]) {
 			fmt.eprintfln("%s: invalid CONS-32 native image", path)
 			return false
@@ -267,12 +267,27 @@ initialize :: proc(server: ^Server, id: json.Value, params: json.Object) -> bool
 	return true
 }
 
+// A reply that would exceed the response cap is replaced by a small tool error with the same
+// ID, so a large result never ends the session. The error always fits: an ID has at most 128
+// bytes, and its escaped form stays below 800.
 reply :: proc(id: json.Value, result: $T) -> bool {
-	return send(struct {
+	data, err := json.marshal(struct {
 		jsonrpc: string,
 		id: json.Value,
 		result: T,
-	}{"2.0", id, result})
+	}{"2.0", id, result}, JSON_OPTIONS)
+	if err != nil {
+		return false
+	}
+	defer delete(data)
+	if len(data) + 1 > MAX_RESPONSE_BYTES {
+		return tool_error(id, oversize_message())
+	}
+	return write_frame(data)
+}
+
+oversize_message :: proc() -> string {
+	return fmt.tprintf("The reply would exceed the %d-byte response cap", MAX_RESPONSE_BYTES)
 }
 
 rpc_error :: proc(id: json.Value, code: int, message: string) -> bool {
@@ -286,7 +301,15 @@ rpc_error :: proc(id: json.Value, code: int, message: string) -> bool {
 
 send :: proc(response: any) -> bool {
 	data, err := json.marshal(response, JSON_OPTIONS)
-	if err != nil || len(data) + 1 > MAX_RESPONSE_BYTES {
+	if err != nil {
+		return false
+	}
+	return write_frame(data)
+}
+
+// Writes one newline-terminated frame, or fails when it exceeds the response cap.
+write_frame :: proc(data: []byte) -> bool {
+	if len(data) + 1 > MAX_RESPONSE_BYTES {
 		return false
 	}
 	_, write_err := os.write(os.stdout, data)

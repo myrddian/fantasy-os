@@ -19,6 +19,7 @@ void cons32_devices_reset(uint8_t *state)
         entry[1] = (uint8_t)((i >> 2 & 7) * 255 / 7);
         entry[0] = (uint8_t)((i & 3) * 255 / 3);
     }
+    text_reset(state);
 }
 
 uint32_t cons32_devices_valid(const uint8_t *state)
@@ -31,9 +32,17 @@ uint32_t cons32_devices_valid(const uint8_t *state)
         reg_read(state, AUDIO_COUNT) > CONS32_SAMPLE_CAPACITY ||
         reg_read(state, AUDIO_HEAD) >= CONS32_SAMPLE_CAPACITY ||
         reg_read(state, AUDIO_DIVIDER) >= AUDIO_CLOCK_DIVIDER || status > 3 ||
-        remaining > DISK_CLOCKS || command > 2 || ((status == 1) != (remaining != 0)) ||
+        reg_read(state, MODE) >= TEXT_MODES || reg_read(state, CURSOR) > 0xffff ||
+        reg_read(state, CURSOR_STYLE) > 0xffff || reg_read(state, IRQ_PENDING) > IRQ_MASK ||
+        reg_read(state, IRQ_ENABLE) > IRQ_MASK || remaining > DISK_CLOCKS || command > 2 ||
+        ((status == 1) != (remaining != 0)) ||
         (status == 1 && (command == 0 || reg_read(state, DISK_LBA) >= CONS32_SECTOR_COUNT))) {
         return 0;
+    }
+    for (uint32_t index = IRQ_RESERVED_FIRST; index <= IRQ_RESERVED_LAST; index++) {
+        if (reg_read(state, index) != 0) {
+            return 0;
+        }
     }
     for (uint32_t voice = 0; voice < VOICE_COUNT; voice++) {
         uint32_t index = VOICES + 3 * voice;
@@ -97,6 +106,7 @@ static void tick_timers(uint8_t *state)
         }
         if (remaining == 1) {
             reg_write(state, timer + 2, 1);
+            irq_raise(state, timer == TIMER0 ? IRQ_TIMER0 : IRQ_TIMER1);
             remaining = reg_read(state, timer);
         } else {
             remaining--;
@@ -126,6 +136,7 @@ static void tick_disk(uint8_t *state)
         }
     }
     reg_write(state, DISK_STATUS, 2);
+    irq_raise(state, IRQ_DISK);
 }
 
 static void tick_audio(uint8_t *state)
@@ -184,4 +195,5 @@ void cons32_devices_tick(uint8_t *state)
     tick_timers(state);
     tick_disk(state);
     tick_audio(state);
+    irq_tick_levels(state);
 }

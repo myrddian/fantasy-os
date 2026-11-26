@@ -14,6 +14,8 @@ The monitor saves a complete machine at an edge boundary, after a CPU tick and a
 
 Total size is 4,818,152 bytes.
 
+Superseded by [format v4](format-v4.md); restore rejects v3.
+
 ## CPU block
 
 Word indices are zero-based. Every field is stored as an unsigned value. Fields marked 32 bits must be below 2^32. Enumerations carry the values in the [ABI header](../../hardware/include/cons32.h).

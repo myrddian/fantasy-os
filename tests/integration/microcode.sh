@@ -69,3 +69,25 @@ grep -q 'Faulted at uPC=000 after 2 clocks' "$scratch/trace"
 printf '%s\n' 'loop: JMP loop' > "$scratch/loop.uasm"
 "$assembler" "$scratch/loop.uasm" > "$scratch/bad.c32u"
 reject_image 'clock budget exhausted'
+
+# DEST IE prints the full ALU result although IE stores only bit 0.
+printf '%s\n' 'PASS_M A0 FOUR -> IE' 'PASS_M A0 IE -> M0' 'HALT' > "$scratch/ie.uasm"
+"$assembler" "$scratch/ie.uasm" > "$scratch/ie.c32u"
+trace=$("$monitor" "$scratch/ie.c32u")
+printf '%s\n' "$trace" | grep -qx 'clock 02  uPC 000  PASS_M A0 FOUR -> IE  IE=00000004'
+printf '%s\n' "$trace" | grep -qx 'clock 03  uPC 001  PASS_M A0 IE -> M0  M0=00000000'
+
+# .include reads relative to the including file and errors name the included file.
+mkdir "$scratch/inc"
+printf '%s\n' 'PASS_M A0 ONE -> A1' '.include "inc/leaf.uasm"' 'HALT' > "$scratch/top.uasm"
+printf '%s\n' 'ADD A1 ONE -> A1' > "$scratch/inc/leaf.uasm"
+"$assembler" "$scratch/top.uasm" > "$scratch/top.c32u"
+printf '%s\n' 'PASS_M A0 ONE -> A1' 'ADD A1 ONE -> A1' 'HALT' > "$scratch/flat.uasm"
+"$assembler" "$scratch/flat.uasm" > "$scratch/flat.c32u"
+cmp "$scratch/top.c32u" "$scratch/flat.c32u"
+printf '%s\n' 'HALT' 'FROB' > "$scratch/inc/leaf.uasm"
+if "$assembler" "$scratch/top.uasm" > "$scratch/top.c32u" 2> "$scratch/error"; then
+    echo "Microassembler accepted an invalid included file" >&2
+    exit 1
+fi
+grep -q 'inc/leaf.uasm:2: Unknown clause' "$scratch/error"

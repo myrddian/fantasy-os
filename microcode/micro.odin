@@ -1,6 +1,7 @@
 package microcode
 
-// Field values follow spec/microcode/format-v1.md. Enum member names are the assembler tokens.
+// Field values follow spec/microcode/format-v1.md, including the ABI v6 IE source and
+// destination. Enum member names are the assembler tokens.
 Seq :: enum u8 {NEXT, JMP, CALL, RET, NATIVE, DISPATCH, HALT, TRAP}
 Cond :: enum u8 {ALWAYS, Z, NZ, N, NN, C, NC}
 Alu_Op :: enum u8 {
@@ -9,13 +10,13 @@ Alu_Op :: enum u8 {
 L_Source :: enum u8 {A, TOS, NOS}
 M_Source :: enum u8 {
 	M0, M1, M2, M3, M4, M5, M6, M7, M8, M9, M10, M11, M12, M13, M14, M15,
-	ZERO, ONE, FOUR, TOS, NOS, NEXT_WORD, NPC, IR, DSP, RSP, RPOP,
+	ZERO, ONE, FOUR, TOS, NOS, NEXT_WORD, NPC, IR, DSP, RSP, RPOP, IE,
 }
 Dest_Kind :: enum u8 {NONE, A, M_SPACE}
 // The DEST field of a Dest_Kind.M_SPACE microword.
 Dest_M :: enum u8 {
 	M0, M1, M2, M3, M4, M5, M6, M7, M8, M9, M10, M11, M12, M13, M14, M15,
-	TOS, NOS, NPC, DSP, RSP, RPUSH, DS_LIMIT, DS_BASE, RS_LIMIT, RS_BASE,
+	TOS, NOS, NPC, DSP, RSP, RPUSH, DS_LIMIT, DS_BASE, RS_LIMIT, RS_BASE, IE,
 }
 Stack_Op :: enum u8 {NONE, PUSH, POP, POP2}
 Mem_Op :: enum u8 {NONE, LOAD, STORE, LOADB, STOREB}
@@ -124,13 +125,13 @@ validate_sequencing :: proc(m: Micro) -> string {
 }
 
 validate_fields :: proc(m: Micro) -> string {
-	if m.alu > .DEPOSIT || m.l > .NOS || m.m > .RPOP || m.dest_kind > .M_SPACE || m.mem > .STOREB {
+	if m.alu > .DEPOSIT || m.l > .NOS || m.m > .IE || m.dest_kind > .M_SPACE || m.mem > .STOREB {
 		return "Reserved field value"
 	}
 	if m.stack > .POP2 {
 		return "Reserved stack value"
 	}
-	if (m.dest_kind == .NONE && m.dest != 0) || (m.dest_kind == .M_SPACE && Dest_M(m.dest) > .RS_BASE) {
+	if (m.dest_kind == .NONE && m.dest != 0) || (m.dest_kind == .M_SPACE && Dest_M(m.dest) > .IE) {
 		return "Invalid destination"
 	}
 	width := effective_width(m)

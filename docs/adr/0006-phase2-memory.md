@@ -7,3 +7,5 @@ Use two reserved ALU class operations for LOAD and STORE. This preserves the 48-
 Place RAM at address zero and read-only ROM at the top of the 32-bit address space. Use one wait edge for RAM and two for ROM to exercise distinct deterministic latencies. The initial design has a single bus owner. Byte enables support partial writes while address alignment keeps target selection independent of lane masking. The timing is a software contract for future RTL comparison.
 
 Snapshots encode scalar CPU fields and complete raw memory regions with a versioned header. This includes pending requests and restores them without replaying earlier edges. An ABI dump would tie files to compiler layout. An instruction-boundary-only format would lose a state the clocked monitor can inspect. The Phase 2 format uses fixed-size memory payloads and gives save and restore a bounded cost.
+
+**Amendment (Phase 5a):** [ADR 0010](0010-phase5a-platform-and-compiler.md) amends this decision: RAM grows to 16 MiB (bus memory v2). The rest of this record still holds.

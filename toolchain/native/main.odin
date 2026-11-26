@@ -5,6 +5,7 @@ import "core:io"
 import "core:os"
 import "cons32:native"
 
+// Source for the largest v1 image fits easily. v2 sources are held to the same bound.
 MAX_SOURCE_BYTES :: 8 * native.MAX_CODE_BYTES
 
 main :: proc() {
@@ -63,34 +64,58 @@ process_file :: proc(mode, path: string) -> bool {
 }
 
 disassemble_file :: proc(path: string, image: []byte) -> bool {
-	code, header_ok := native.unpack(image)
-	if !header_ok {
+	code, version := native.unpack(image)
+	switch version {
+	case 1:
+		offset, error := native.validate(code)
+		if error != .Valid {
+			fmt.eprintfln("%s: Invalid native code at byte %08X (%v)", path, offset, error)
+			return false
+		}
+	case 2:
+		if native.validate_v2(code) != .Valid {
+			fmt.eprintfln("%s: Invalid C32N v2 image size", path)
+			return false
+		}
+		if !write_output(transmute([]byte)string(".version 2\n")) {
+			return false
+		}
+	case:
 		fmt.eprintfln("%s: Invalid C32N header", path)
-		return false
-	}
-	offset, error := native.validate(code)
-	if error != .Valid {
-		fmt.eprintfln("%s: Invalid native code at byte %08X (%v)", path, offset, error)
 		return false
 	}
 
 	pc := 0
 	for pc < len(code) {
-		instruction, _ := native.decode(code, pc)
 		buffer: [64]byte
-		line: string
-		if instruction.size == 8 {
-			line = fmt.bprintf(buffer[:], "%v 0x%08X ; %08X\n",
-				instruction.op, instruction.operand, pc)
-		} else {
-			line = fmt.bprintf(buffer[:], "%v ; %08X\n", instruction.op, pc)
-		}
+		line, size := disassemble_at(code, pc, version, buffer[:])
 		if !write_output(transmute([]byte)line) {
 			return false
 		}
-		pc += instruction.size
+		pc += size
 	}
 	return true
+}
+
+// Renders the instruction at pc so that assembling it reproduces the words. In a v2 image a
+// word that is no instruction, or an instruction whose operand cannot be written in source,
+// prints as .word.
+disassemble_at :: proc(code: []byte, pc, version: int, buffer: []byte) -> (string, int) {
+	last := native.Opcode.SPILL if version == 2 else native.LAST_V1_OPCODE
+	instruction, error := native.decode(code, pc, last)
+	if error == .Valid && instruction.size == 8 && native.operand_kind(instruction.op) == .Context {
+		if instruction.operand <= 7 {
+			return fmt.bprintf(buffer, "%v %d ; %08X\n", instruction.op, instruction.operand, pc), 8
+		}
+		error = .Opcode
+	}
+	switch {
+	case error != .Valid:
+		return fmt.bprintf(buffer, ".word 0x%08X ; %08X\n", native.word_at(code, pc), pc), 4
+	case instruction.size == 8:
+		return fmt.bprintf(buffer, "%v 0x%08X ; %08X\n", instruction.op, instruction.operand, pc), 8
+	}
+	return fmt.bprintf(buffer, "%v ; %08X\n", instruction.op, pc), 4
 }
 
 write_output :: proc(data: []byte) -> bool {

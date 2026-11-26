@@ -2,11 +2,11 @@ package bindings
 
 foreign import cons32 "../../build/libcons32.a"
 
-ABI_VERSION :: 5
+ABI_VERSION :: 6
 SCRATCH_WORDS :: 16
 A_WORDS :: 256
 M_WORDS :: 16
-RAM_BYTES :: 0x00400000
+RAM_BYTES :: 0x01000000
 ROM_BYTES :: 0x00020000
 CPU_SNAPSHOT_WORDS :: 5552
 MMIO_BASE :: 0xf0000000
@@ -15,10 +15,18 @@ SCREEN_WIDTH :: 640
 SCREEN_HEIGHT :: 480
 FRAME_BYTES :: SCREEN_WIDTH * SCREEN_HEIGHT
 DISK_OFFSET :: FRAME_BYTES + 1024 + 512
-DISK_BYTES :: 256 * 512
+PALETTE_OFFSET :: FRAME_BYTES
+DISK_BYTES :: 16384 * 512
+TEXT_OFFSET :: DISK_OFFSET + DISK_BYTES
+TEXT_COLUMNS :: 80
+TEXT_ROWS :: 30
+TEXT_BYTES :: 2 * TEXT_COLUMNS * TEXT_ROWS
+FONT_OFFSET :: TEXT_OFFSET + TEXT_BYTES
+FONT_BYTES :: 4096
+REGISTER_OFFSET :: FONT_OFFSET + FONT_BYTES
 SAMPLE_RATE :: 32000
 SAMPLE_CAPACITY :: 4096
-DEVICE_BYTES :: DISK_OFFSET + DISK_BYTES + 352 + 2 * SAMPLE_CAPACITY
+DEVICE_BYTES :: REGISTER_OFFSET + 352 + 2 * SAMPLE_CAPACITY
 BUS_READY :: u64(1) << 32
 BUS_ERROR :: u64(1) << 33
 
@@ -29,6 +37,7 @@ Signal :: enum u32 {
 	Micro_PC, Phase, Flags, Clocks, Fault, Instruction, A_Operand, M_Operand,
 	Dispatch_Index, Return_Depth, NPC, IR, DSP, RSP, TOS, NOS, Buffered, Prefetched,
 	Native_Mode, Native_Count, DS_Limit, DS_Base, RS_Limit, RS_Base, IR_Address,
+	IE, IRQ,
 }
 Event :: enum u32 {Idle, Advanced, Retired, Trapped}
 Fault :: enum u32 {
@@ -42,6 +51,7 @@ foreign cons32 {
 	cons32_cpu_size          :: proc "c" () -> u32 ---
 	cons32_cpu_alignment     :: proc "c" () -> u32 ---
 	cons32_cpu_tick_bus      :: proc "c" (state: rawptr, response: u64) -> Event ---
+	cons32_cpu_set_irq       :: proc "c" (state: rawptr, level: u32) ---
 	cons32_cpu_bus_request   :: proc "c" (state: rawptr, address, data, lanes, waited: ^u32) -> Bus_Command ---
 	cons32_memory_cycle      :: proc "c" (ram, rom: ^u8, command: Bus_Command,
 	                                     address, data, lanes, waited: u32) -> u64 ---
@@ -54,6 +64,7 @@ foreign cons32 {
 	cons32_devices_reset     :: proc "c" (state: ^u8) ---
 	cons32_devices_valid     :: proc "c" (state: ^u8) -> u32 ---
 	cons32_devices_tick      :: proc "c" (state: ^u8) ---
+	cons32_devices_irq       :: proc "c" (state: ^u8) -> u32 ---
 	cons32_devices_bus       :: proc "c" (state: ^u8, command: Bus_Command, address, data, lanes: u32) -> u64 ---
 	cons32_input_push        :: proc "c" (state: ^u8, event: u32) -> u32 ---
 	cons32_mail_send         :: proc "c" (state: ^u8, word: u32) -> u32 ---

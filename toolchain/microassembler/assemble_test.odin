@@ -97,9 +97,12 @@ canonical_text :: proc(t: ^testing.T) {
 	for word, index in dispatch {
 		testing.expect_value(t, microcode.format(word, buffer[:]), expected[index])
 	}
-	source := "EXTRACT TOS ZERO 8 4 -> NPC FLAGS POP LOADB\nTRAP 8\nPASS_L A0 ZERO\nIF C DISPATCH TOS 3 10 0x3FF"
+	source := "EXTRACT TOS ZERO 8 4 -> NPC FLAGS POP LOADB\nTRAP 8\nPASS_L A0 ZERO\nIF C DISPATCH TOS 3 10 0x3FF\n" +
+		"PASS_M A0 IE -> IE NATIVE"
 	program, diagnostic := assemble(source)
 	testing.expect_value(t, diagnostic.message, "")
+	// Hand-encoded: SEQ NATIVE 4, ALU PASS_M 1, M IE 27, DEST_KIND M space 2, DEST IE 26.
+	testing.expect_value(t, program.control[4], 0x400002006E1A0000)
 	lines := strings.split_lines(source, context.temp_allocator)
 	for line, index in lines {
 		testing.expect_value(t, microcode.format(program.control[index], buffer[:]), line)
@@ -210,10 +213,10 @@ decode_matches_validity_rules :: proc(t: ^testing.T) {
 		u64(7) << 57 | u64(1) << 60,
 		u64(14) << 41,
 		u64(3) << 39,
-		u64(27) << 26,
+		u64(28) << 26,
 		u64(3) << 24,
 		u64(1) << 16,
-		u64(2) << 24 | u64(26) << 16,
+		u64(2) << 24 | u64(27) << 16,
 		u64(5) << 11,
 		u64(1) << 5,
 		u64(12) << 41 | u64(31) << 5 | 1,
@@ -237,7 +240,9 @@ decode_matches_validity_rules :: proc(t: ^testing.T) {
 		0,
 		halt,
 		u64(26) << 26,
+		u64(27) << 26,
 		u64(2) << 24 | u64(21) << 16,
+		u64(2) << 24 | u64(26) << 16,
 		u64(1) << 11 | u64(2) << 24 | u64(19) << 16,
 		u64(5) << 60 | 9 | u64(1023) << 45,
 		u64(12) << 41 | u64(24) << 5 | 7,

@@ -16,7 +16,7 @@
 ## Preconditions
 
 - Plan S1 is merged, and Phase 5c is merged to `main` with its kernel, ELF loader, shell, `cons32-disk` and the kernel core interface.
-- Before Task 3 starts, **re-read `spec/abi/kernel-v1.md` and update Task 3's Interfaces** with the real names for opening and reading files, allocation, interrupt or timer hooks, and sleep. The names below are placeholders marked *(kernel-v1)*, and the plan is not executable for Task 3 until they are bound. Show the owner the binding and the tick-driver choice before implementing.
+- Task 3's kernel interfaces and tick driver are recorded in its kernel interface binding below.
 
 ## Global Constraints
 
@@ -58,7 +58,7 @@
 ### Task 2: Player core (kernel-free)
 
 **Files:**
-- Create: `examples/sound/mod_parse.HC` (the header, instruments, order table and sample-RAM layout), `mod_period.HC` (period, finetune and RATE), `mod_effects.HC` (per-tick effect state) and `mod_tick.HC` (the row and tick state machine, writing channel registers through `CONS32_CHANNEL_*`)
+- Create: `system/sound/mod_parse.HC` (the header, instruments, order table and sample-RAM layout), `mod_period.HC` (period, finetune and RATE), `mod_effects.HC` (per-tick effect state) and `mod_tick.HC` (the row and tick state machine, writing channel registers through `CONS32_CHANNEL_*`)
 - Test: `tests/compiler/programs/mod_*.HC`. Each test builds a tiny MOD in a byte array in code and uses `with:` to pull in the player files.
 
 **Interfaces:**
@@ -83,13 +83,14 @@
 ### Task 3: Kernel MOD player program
 
 **Files:**
-- Create: `examples/sound/modplay.HC`, built as an ELF program for the kernel, and `examples/sound/README.md` (usage and the effect list)
+- Create: `system/sound/modplay.HC`, built as an ELF program for the kernel, and `examples/sound/README.md` (usage and the effect list)
 - Modify: the Makefile (build `modplay`, and put `build/test.mod` and the programs into the shipped disk image with `cons32-disk`) and `tests/integration/` (a kernel sound test, `sound_kernel.sh`)
 
-**Interfaces** (bind these from `spec/abi/kernel-v1.md` first, as in Preconditions):
+**Kernel interface binding** ([kernel-v1](../../../spec/abi/kernel-v1.md)):
 - Consumes: `ModParse`, `ModLayout`, `ModUpload`, `ModStart`, `ModTick` and `ModStop` from Task 2
-- *(kernel-v1)* Consumes: opening, sizing and reading a file; allocation from the task heap; printing; a periodic tick or sleep with edge or millisecond resolution; and an exit or kill hook for cleanup
-- **Tick driver:** if kernel-v1 lets a task own timer 1 or register an interrupt handler, drive `ModTick` from it. Otherwise use the kernel's sleep, and accept tick jitter up to its resolution. Record which choice was taken in the README.
+- `FileRead` reads the header and reports the file size. `FileReadAt` reads pattern and sample ranges. Both work with absolute paths and paths relative to the task's directory. `malloc` and `free` use the task heap for one sample staging buffer.
+- `Print` reports playback status and errors. `TaskInfo`, `GetChar` and `KeyAvail` handle the foreground prompt and Ctrl-C. The kernel associates a cooperative sound claim with the task using `SoundAcquire` and clears playback through task cleanup on normal exit, kill or trap.
+- **Tick driver:** `TimeMs` and `TaskSleep` use the kernel's 10 ms tick. The player schedules cumulative deadlines and carries fractional intervals. The kernel owns IRQ dispatch and exposes no task timer hook.
 
 - [ ] **Step 1:** Write `sound_kernel.sh`. Boot the kernel with the shipped disk under MCP and `console_type` the shell command that runs `modplay` on the test MOD. Then check:
   - `sound_measure` over 16,000,000 clocks has `nonsilent_frames` > 40,000 and both `peak_left` and `peak_right` > 0.
@@ -101,7 +102,7 @@
 ### Task 4: Synth demo
 
 **Files:**
-- Create: `examples/sound/synthdemo.HC`, a kernel program of about 30 seconds. It plays a bass on voices 0–1 (saw, filtered low-pass with a cutoff sweep), a lead on voices 2–3 (pulse with width modulation from voice 3's ENV readback), a drum on voice 4 (noise with a fast decay), a sync lead on voices 5–6, and a ring-modulated bell on voice 7.
+- Create: `system/sound/synthdemo.HC`, a kernel program of about 30 seconds. It plays a bass on voices 0–1 (saw, filtered low-pass with a cutoff sweep), a lead on voices 2–3 (pulse with width modulation from voice 3's ENV readback), a drum on voice 4 (noise with a fast decay), a sync lead on voices 5–6, and a ring-modulated bell on voice 7.
 - Modify: the disk image contents and `sound_kernel.sh`
 
 - [ ] **Step 1:** Add the test. After launching `synthdemo`, `sound_measure` over 16,000,000 clocks is non-silent on both sides, and `sound_inspect` shows FILTER_CUTOFF changing between two samples taken 4,000,000 clocks apart and voice 5's sync bit set.

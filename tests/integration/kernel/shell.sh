@@ -74,17 +74,18 @@ expect_lines 4 '/> ls /BIN' '/>' $("$disk_tool" "$system_img" ls /BIN | cut -f 1
 expect_lines 5 '/> LS /NOPE' '/>' "error: cannot list '/NOPE': not found"
 expect_lines 6 '/> cat /README.TXT' '/>' "CONS-32 system disk" "" \
     "/BIN holds the programs. Each is an ELF relocatable object (spec/abi/elf-v1.md)" \
-    "that the kernel loads with TaskRun (spec/abi/kernel-v1.md#programs)."
+    "that the kernel loads with TaskRun (spec/abi/kernel-v1.md#programs)." "" \
+    "run copper  Play Copper Steps" "run synth   Play the synth demo" "run modplay Choose a MOD file"
 expect_lines 7 '/> cat /NOPE' '/>' "error: cannot show '/NOPE': not found"
 expect_lines 8 '/> mkdir /TMP' '/>'
-expect_lines 9 '/> ls' '/>' "BIN/" "README.TXT" "TMP/"
+expect_lines 9 '/> ls' '/>' "BIN/" "MUSIC/" "README.TXT" "TMP/"
 expect_lines 10 '/> mkdir /BIN' '/>' "error: cannot make '/BIN': already exists"
 expect_lines 11 '/> cd /tmp' '/TMP>'
 expect_lines 12 '/TMP> cd /NOPE' '/TMP>' "error: cannot change to '/NOPE': not found"
 expect_lines 13 '/TMP> cd' '/TMP>' "error: missing argument; usage: cd path"
 expect_lines 14 '/TMP> cd ..' '/>'
 expect_lines 15 '/> rm /TMP' '/>'
-expect_lines 16 '/> ls /' '/>' "BIN/" "README.TXT"
+expect_lines 16 '/> ls /' '/>' "BIN/" "MUSIC/" "README.TXT"
 expect_lines 17 '/> rm /NOPE' '/>' "error: cannot remove '/NOPE': not found"
 expect_lines 18 '/> peek 3FFF00 2' '/>' "003fff00: 4b323343 00000001"
 expect_lines 19 '/> peek 1000000' '/>' "error: address 01000000 is outside RAM (00000000 to 00ffffff)"

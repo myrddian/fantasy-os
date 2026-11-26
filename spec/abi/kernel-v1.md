@@ -157,7 +157,7 @@ At boot the kernel exports each entry of its export table, in order, so the firs
 | Program end | `exit`, `abort` |
 | Other | `abs` |
 
-After them come the core calls in this order: `TaskSpawnFn`, `TaskExit`, `TaskKill`, `TaskYield`, `TaskSleep`, `TaskWait`, `TaskId`, `TimeMs`, `FileRead`, `FileWrite`, `FileAppend`, `FileDelete`, `FileSize`, `DirMake`, `DirList`, `DirChange`, `DirCurrent`, `TaskRun`, `TaskInfo`, `TaskForeground`, `GetChar`, `KeyAvail`, `SymLookup` and `SymName`.
+After them come the core calls in this order: `TaskSpawnFn`, `TaskExit`, `TaskKill`, `TaskYield`, `TaskSleep`, `TaskWait`, `TaskId`, `TimeMs`, `FileRead`, `FileWrite`, `FileAppend`, `FileDelete`, `FileSize`, `DirMake`, `DirList`, `DirChange`, `DirCurrent`, `TaskRun`, `TaskInfo`, `TaskForeground`, `GetChar`, `KeyAvail`, `SymLookup` and `SymName`. New shims for `FileReadAt` and `SoundAcquire` follow these.
 
 - The console exports keep the runtime's meaning, and each one holds interrupts off for the whole call, because every task shares the console. A task that traps inside one leaves no lock behind ([traps](#traps)).
 - `malloc`, `free`, `realloc` and `calloc` use the calling task's heap ([task heaps](#task-heaps)).
@@ -229,7 +229,7 @@ The file system is [FAT-simple v1](../disk/fat-v1.md) on the block medium of [pe
 
 - **Mount.** At boot the kernel checks the boot block and reads the allocation table into memory. Every table change is written through to the medium before the call returns. If the boot block is not FAT-simple v1 the mount fails with -8, or -5 for a failed transfer, and every call below except `DirCurrent` returns that code.
 - **Paths.** A path that starts with `/` is absolute. Any other path is relative to the calling task's current directory. Names follow [names and paths](../disk/fat-v1.md#names-and-paths): they are folded to uppercase, `.` and `..` are resolved lexically before lookup and `..` at the root stays at the root. An empty path, an empty component, a trailing `/`, a name that breaks the name rule and a path that holds more than 16 names at any point of its resolution are -4, and so is a NULL path.
-- **Buffers.** Before it changes anything, a call that takes a buffer (`FileRead`, `FileWrite`, `FileAppend` and `DirList`) checks that buf is not NULL and that the range from buf to buf + size, where size is the call's size or max, lies inside RAM, `00000000–00FFFFFF`, without wrapping past `FFFFFFFF`. Otherwise it returns -4 and changes nothing. A size of 0 passes, with any buf, except that `DirList` needs a buf. RAM is the only memory a buffer may name, and reading the device range has side effects, so the kernel checks the range rather than probing it. A copy to or from a checked buffer cannot trap.
+- **Buffers.** Before it changes anything, a call that takes a buffer (`FileRead`, `FileReadAt`, `FileWrite`, `FileAppend` and `DirList`) checks that buf is not NULL and that the range from buf to buf + size, where size is the call's size or max, lies inside RAM, `00000000–00FFFFFF`, without wrapping past `FFFFFFFF`. Otherwise it returns -4 and changes nothing. A size of 0 passes, with any buf, except that `DirList` needs a buf. RAM is the only memory a buffer may name, and reading the device range has side effects, so the kernel checks the range rather than probing it. A copy to or from a checked buffer cannot trap.
 - **Current directory.** Each task has one, kept in its control block as a canonical absolute path such as `/SYS/BIN`, at most 255 bytes. Boot's tasks start at `/`, and a spawned task starts in its parent's. `DirChange(path)` sets it to the directory that path names and returns 0, or -1 when it is missing, -4 when it names a file and -8 for a corrupt directory, changing nothing. `DirCurrent()` returns the calling task's, which stays valid until the task changes or ends it.
 - **Errors.** A missing name or directory on the way is -1 and a name that exists already is -2 (`DirMake`). A file call on a directory, a directory call on a file, a component on the way that names a file, the root or a final `.` or `..` where a new name is needed, and deleting a directory that is not empty are -4. No free clusters for the whole change, or a full root directory, are -3. A transfer that fails is -5, and anything the format calls corrupt is -8.
 - **Locking.** One task at a time uses the file system: a call waits, sleeping a tick at a time, while another task's call is in progress. Each sector command holds interrupts off. Before each command the driver acknowledges any status an earlier command left. A `TaskKill` of a task inside a call takes effect when the call completes, so a kill never stops a call halfway. After the buffer check, the only user memory a call reads is its path, which it resolves before any change. A task that traps on a bad path gives up the lock as it ends, leaves the disk idle and leaves the medium unchanged.
@@ -237,6 +237,7 @@ The file system is [FAT-simple v1](../disk/fat-v1.md) on the block medium of [pe
 | Call | Effect |
 | --- | --- |
 | `FileRead(path, buf, max)` | Copies the first min(size, max) bytes of the file into buf and returns its size, so a result above max means the copy is short. A corrupt chain is -8 |
+| `FileReadAt(path, buf, max, offset)` | Copies up to max bytes from offset and returns the whole file's size. At or beyond the end it copies nothing. It uses the same validation and locking as `FileRead` |
 | `FileWrite(path, buf, size)` | `write`: creates the file or replaces its data |
 | `FileAppend(path, buf, size)` | `append`. A missing name is created, even with 0 bytes |
 | `FileDelete(path)` | `rm`: deletes a file or an empty directory |
@@ -247,6 +248,7 @@ The file system is [FAT-simple v1](../disk/fat-v1.md) on the block medium of [pe
 | Signature | Result |
 | --- | --- |
 | `I32 FileRead(U8 *path, U8 *buf, U32 max)` | The file's size, or a negative code |
+| `I32 FileReadAt(U8 *path, U8 *buf, U32 max, U32 offset)` | The whole file's size, or a negative code |
 | `I32 FileWrite(U8 *path, U8 *buf, U32 size)` | 0 or a negative code |
 | `I32 FileAppend(U8 *path, U8 *buf, U32 size)` | 0 or a negative code |
 | `I32 FileDelete(U8 *path)` | 0 or a negative code |
@@ -255,6 +257,17 @@ The file system is [FAT-simple v1](../disk/fat-v1.md) on the block medium of [pe
 | `I32 DirList(U8 *path, U8 *buf, U32 max)` | The number of entries, written as `NAME.EXT` or `NAME.EXT/` lines |
 | `I32 DirChange(U8 *path)` | 0 or a negative code |
 | `U8 *DirCurrent()` | The calling task's current directory |
+
+### Sound device ownership
+
+`I32 SoundAcquire()` reserves the [sound device](../devices/mmio-v3.md) for the calling task.
+It returns 0 for a new claim or a repeated call by the owner, -6 if another task holds the claim,
+and -4 from the idle task. Acquiring a claim leaves the sound registers alone. The claim is
+cooperative. It is available to any task and does not restrict guest MMIO accesses.
+
+When the owner exits, is killed or traps, task cleanup stops all eight sample channels, writes zero
+to all eight synth CONTROL registers and disables the filter output before making the claim available
+to another task. This ends new sound from those sources. Queued PCM and sample RAM are preserved.
 
 ### Programs
 

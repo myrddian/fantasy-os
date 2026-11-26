@@ -82,7 +82,7 @@ int32_t fat_release(uint32_t first);
 /* chain.c: file data. */
 uint32_t chain_clusters_for(uint32_t bytes);
 int32_t chain_write(uint32_t first, const uint8_t *data, uint32_t size);
-int32_t chain_read(uint32_t first, uint8_t *out, uint32_t size);
+int32_t chain_read(uint32_t first, uint8_t *out, uint32_t size, uint32_t offset);
 int32_t chain_append(uint32_t first, uint32_t old_size, const uint8_t *data, uint32_t size);
 
 /* dir.c: directory entries. */

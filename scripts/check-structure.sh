@@ -12,7 +12,7 @@ FUNC_SOFT=60
 FUNC_HARD=100
 LINE_HARD=120
 
-files=$(find hardware simulator microcode native toolchain mcp compiler kernel system tests scripts \
+files=$(find hardware simulator microcode native toolchain mcp compiler kernel system examples tools tests scripts \
     -type f \( -name '*.c' -o -name '*.h' -o -name '*.HC' -o -name '*.odin' -o -name '*.sh' \
     -o -name '*.uasm' -o -name '*.s32' \) 2>/dev/null | sort)
 if [ -z "$files" ]; then

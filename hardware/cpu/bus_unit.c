@@ -23,7 +23,7 @@ void bus_latch(Cpu *cpu, enum bus_purpose purpose, uint32_t command, uint32_t ad
 
 BusOutcome bus_sample(Cpu *cpu, uint64_t response)
 {
-    BusOutcome outcome = {BUS_NONE, false, 0};
+    BusOutcome outcome = {BUS_NONE, false, 0, 0};
     if (bus_free(cpu)) {
         return outcome;
     }
@@ -34,6 +34,7 @@ BusOutcome bus_sample(Cpu *cpu, uint64_t response)
     outcome.purpose = cpu->bus.purpose;
     outcome.error = (response & CONS32_BUS_ERROR) != 0;
     outcome.data = (uint32_t)response;
+    outcome.address = cpu->bus.address;
     cpu->bus = (BusState){0};
     return outcome;
 }

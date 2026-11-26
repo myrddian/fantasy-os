@@ -29,6 +29,7 @@ Source :: struct {
 // Assembles native source into output and returns the image size. Without `.version 2` the
 // image is C32N v1 and is validated as before. With it, the image is v2: the v2 opcodes and
 // `.word` become available and only labels are checked (spec/isa/native-v2.md#native-image).
+// `.version 3` is the same with SETTVEC and a C32N v3 header (spec/isa/native-v3.md).
 assemble :: proc(source: string, output: []byte) -> (int, Diagnostic) {
 	context.allocator = context.temp_allocator
 	state := Source {
@@ -51,11 +52,16 @@ assemble :: proc(source: string, output: []byte) -> (int, Diagnostic) {
 	if diagnostic := resolve(&state); diagnostic.message != "" {
 		return 0, diagnostic
 	}
-	copy(output, native.HEADER_V2 if state.version == 2 else native.HEADER)
-	if state.version == 2 {
-		return native.HEADER_BYTES + state.size, {}
+	switch state.version {
+	case 2:
+		copy(output, native.HEADER_V2)
+	case 3:
+		copy(output, native.HEADER_V3)
+	case:
+		copy(output, native.HEADER)
+		return native.HEADER_BYTES + state.size, validate_v1(&state)
 	}
-	return native.HEADER_BYTES + state.size, validate_v1(&state)
+	return native.HEADER_BYTES + state.size, {}
 }
 
 assemble_line :: proc(state: ^Source, raw_line: string, line: int) -> string {
@@ -88,7 +94,7 @@ assemble_line :: proc(state: ^Source, raw_line: string, line: int) -> string {
 	case ".version":
 		return directive_version(state, operand, has_operand)
 	case ".word":
-		if state.version != 2 || !has_operand {
+		if state.version < 2 || !has_operand {
 			return ".word requires .version 2 and one value"
 		}
 		return emit(state, 0, false, {operand, .None, 0, line})
@@ -97,8 +103,11 @@ assemble_line :: proc(state: ^Source, raw_line: string, line: int) -> string {
 	if !recognized {
 		return "Unknown native instruction"
 	}
-	if op > native.LAST_V1_OPCODE && state.version != 2 {
+	if op > native.LAST_V1_OPCODE && state.version < 2 {
 		return "Instruction requires .version 2"
+	}
+	if op > native.LAST_V2_OPCODE && state.version < 3 {
+		return "Instruction requires .version 3"
 	}
 	kind := native.operand_kind(op)
 	if has_operand != (kind != .None) {
@@ -108,22 +117,22 @@ assemble_line :: proc(state: ^Source, raw_line: string, line: int) -> string {
 }
 
 directive_version :: proc(state: ^Source, operand: string, has_operand: bool) -> string {
-	if !has_operand || (operand != "1" && operand != "2") {
-		return "Expected .version 1 or .version 2"
+	if !has_operand || (operand != "1" && operand != "2" && operand != "3") {
+		return "Expected .version 1, 2 or 3"
 	}
 	if state.size != 0 || len(state.labels) != 0 {
 		return ".version must precede the first instruction"
 	}
-	state.version = 2 if operand == "2" else 1
+	state.version = int(operand[0] - '0')
 	return ""
 }
 
 // Appends an opcode word (when has_opcode) and, for an operand or .word, a word to resolve.
 emit :: proc(state: ^Source, opcode: u32, has_opcode: bool, fixup: Fixup) -> string {
-	limit := native.MAX_CODE_BYTES_V2 if state.version == 2 else native.MAX_CODE_BYTES
+	limit := native.MAX_CODE_BYTES_V2 if state.version >= 2 else native.MAX_CODE_BYTES
 	words := int(has_opcode) + int(fixup.kind != .None || !has_opcode)
 	if state.size + 4 * words > limit {
-		return "Native code exceeds 12 MiB" if state.version == 2 else "Native code exceeds 1 MiB"
+		return "Native code exceeds 12 MiB" if state.version >= 2 else "Native code exceeds 1 MiB"
 	}
 	if has_opcode {
 		endian.put_u32(state.code[state.size:state.size + 4], .Little, opcode)

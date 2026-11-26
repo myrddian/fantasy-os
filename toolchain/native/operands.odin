@@ -6,7 +6,7 @@ import "core:strings"
 import "cons32:native"
 
 // Writes every operand word, in source order. A label gives its byte address to a branch
-// target and, in a v2 source, to any operand except a context code.
+// target and, in a v2 or v3 source, to any operand except a context code.
 resolve :: proc(state: ^Source) -> Diagnostic {
 	for fixup in state.fixups {
 		value: u32
@@ -15,7 +15,7 @@ resolve :: proc(state: ^Source) -> Diagnostic {
 		switch fixup.kind {
 		case .Literal, .None:
 			// v1 sources keep their v1 meaning: a literal is a number.
-			found = found && state.version == 2
+			found = found && state.version >= 2
 			value, valid = u32(label), found
 			if !found {
 				value, valid = parse_word(fixup.text, allow_negative = true)

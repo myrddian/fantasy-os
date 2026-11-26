@@ -161,6 +161,11 @@ static bool bus_consistent(const Cpu *cpu)
 
 bool snapshot_consistent(const Cpu *cpu)
 {
+    /* ABI v7: with native mode and FAULT_VECTOR set, a Memory_Error enters vector 7 instead. */
+    if (cpu->exec.phase == CONS32_FAULTED && cpu->exec.fault == CONS32_MEMORY_ERROR &&
+        cpu->fetch.native_mode && cpu->exec.fault_vector) {
+        return false;
+    }
     /* A wait for an opcode is a Fetch state that needs native mode, and holds no other phase. */
     if (cpu->fetch.waiting && (cpu->exec.phase != CONS32_FETCH || !cpu->fetch.native_mode)) {
         return false;

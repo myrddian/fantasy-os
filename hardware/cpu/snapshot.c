@@ -48,6 +48,8 @@ static const size_t scalar_offsets[SW_SCALARS_END] = {
     [SW_BUS_PURPOSE] = SLOT(bus.purpose),
     [SW_IE] = SLOT(exec.ie),
     [SW_IRQ] = SLOT(exec.irq),
+    [SW_FAULT_ADDRESS] = SLOT(exec.fault_address),
+    [SW_FAULT_VECTOR] = SLOT(exec.fault_vector),
 };
 
 static uint64_t scalar_value(const Cpu *cpu, uint32_t index)
@@ -113,6 +115,7 @@ static bool fields_fit(const uint64_t *words)
         }
     }
     return words[SW_MIR_VALID] <= 1 && words[SW_IE] <= 1 && words[SW_IRQ] <= 1 &&
+           words[SW_FAULT_VECTOR] <= 1 &&
            fits_32(words, SW_STACK, CONS32_STACK_BUFFER_WORDS) &&
            fits_32(words, SW_A, CONS32_A_WORDS) && fits_32(words, SW_M, CONS32_M_WORDS);
 }

@@ -1,9 +1,10 @@
 #ifndef CONS32_H
 #define CONS32_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
-#define CONS32_ABI_VERSION UINT32_C(6)
+#define CONS32_ABI_VERSION UINT32_C(7)
 #define CONS32_CONTROL_WORDS UINT32_C(4096)
 #define CONS32_A_WORDS UINT32_C(256)
 #define CONS32_M_WORDS UINT32_C(16)
@@ -17,7 +18,7 @@
 #define CONS32_ROM_BASE UINT32_C(0xfffe0000)
 #define CONS32_BUS_READY (UINT64_C(1) << 32)
 #define CONS32_BUS_ERROR (UINT64_C(1) << 33)
-/* CPU block v2 of spec/snapshots/format-v4.md. */
+/* CPU block v3 of spec/snapshots/format-v5.md. */
 #define CONS32_CPU_SNAPSHOT_WORDS UINT32_C(5552)
 
 enum cons32_bus_command { CONS32_BUS_IDLE, CONS32_BUS_READ, CONS32_BUS_WRITE };
@@ -58,7 +59,9 @@ enum cons32_signal {
     CONS32_RS_BASE,
     CONS32_IR_ADDRESS,
     CONS32_IE,
-    CONS32_IRQ
+    CONS32_IRQ,
+    CONS32_FAULT_ADDRESS,
+    CONS32_FAULT_VECTOR
 };
 
 enum cons32_event { CONS32_IDLE, CONS32_ADVANCED, CONS32_RETIRED, CONS32_TRAPPED };
@@ -115,5 +118,8 @@ uint64_t cons32_cpu_read_control(const void *state, uint32_t address);
 uint32_t cons32_cpu_read_dispatch(const void *state, uint32_t address);
 uint32_t cons32_cpu_read_scratch(const void *state, uint32_t bank, uint32_t address);
 uint64_t cons32_cpu_observe(const void *state, uint32_t signal);
+/* On-chip data stack entry index (0 is TOS). False, with *value zero, at or past the depth on
+ * chip. Deeper entries are in host RAM at their home addresses. */
+bool cons32_cpu_stack_buffer(const void *state, uint32_t index, uint32_t *value);
 
 #endif

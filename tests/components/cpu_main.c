@@ -14,5 +14,7 @@ int main(void)
     test_return_stack();
     test_snapshot();
     test_irq();
+    test_fault();
+    test_mret();
     puts("C components and clock transitions passed");
 }

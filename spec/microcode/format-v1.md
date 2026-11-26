@@ -12,9 +12,9 @@ Bits are numbered from least significant zero. A microword is a 64-bit little-en
 | 44:41 | ALU | 0 PASS_L, 1 PASS_M, 2 ADD, 3 SUB (L − M), 4 AND, 5 OR, 6 XOR, 7 NOT (L), 8 SHL, 9 SHR, 10 SAR (shift L by M bits 4:0), 11 MUL (low 32 bits), 12 EXTRACT (M field), 13 DEPOSIT (M into L field), 14–15 reserved |
 | 40:39 | L | 0 A[A_ADDR], 1 TOS, 2 NOS, 3 reserved |
 | 38:31 | A_ADDR | A scratchpad read address |
-| 30:26 | M | 0–15 M0–M15, 16 ZERO, 17 ONE, 18 FOUR, 19 TOS, 20 NOS, 21 NEXT_WORD, 22 NPC, 23 IR, 24 DSP, 25 RSP, 26 RPOP, 27 IE (ABI v6), 28–31 reserved |
+| 30:26 | M | 0–15 M0–M15, 16 ZERO, 17 ONE, 18 FOUR, 19 TOS, 20 NOS, 21 NEXT_WORD, 22 NPC, 23 IR, 24 DSP, 25 RSP, 26 RPOP, 27 IE (ABI v6), 28 FAULT_ADDRESS, 29 IR_ADDRESS (ABI v7), 30–31 reserved |
 | 25:24 | DEST_KIND | 0 none, 1 A, 2 M space, 3 reserved |
-| 23:16 | DEST | A index, or M space: 0–15 M0–M15, 16 TOS, 17 NOS, 18 NPC, 19 DSP, 20 RSP, 21 RPUSH, 22 DS_LIMIT, 23 DS_BASE, 24 RS_LIMIT, 25 RS_BASE, 26 IE (ABI v6), 27–31 reserved |
+| 23:16 | DEST | A index, or M space: 0–15 M0–M15, 16 TOS, 17 NOS, 18 NPC, 19 DSP, 20 RSP, 21 RPUSH, 22 DS_LIMIT, 23 DS_BASE, 24 RS_LIMIT, 25 RS_BASE, 26 IE (ABI v6), 27 FAULT_VECTOR, 28 MRET_CLEAR (ABI v7), 29–31 reserved |
 | 15:14 | STACK | 0 none, 1 PUSH, 2 POP, 3 POP2 |
 | 13:11 | MEM | 0 none, 1 LOAD, 2 STORE, 3 LOADB, 4 STOREB, 5–7 reserved |
 | 10 | FLAGS | Commit Z, N and C from the ALU result |
@@ -29,7 +29,7 @@ A microword is valid only if every rule holds. The CPU checks them when the micr
 2. HALT is exactly `0x6000000000000000`.
 3. RET and NATIVE require TARGET 0. TRAP requires TARGET ≤ 255.
 4. DISPATCH requires TARGET ≤ 1023, WIDTH − 1 ≤ 9, ALU not EXTRACT or DEPOSIT, and MEM 0.
-5. ALU ≤ 13, L ≤ 2, M ≤ 27 and DEST_KIND ≤ 2. Kind 0 requires DEST 0. Kind 2 requires DEST ≤ 26. (ABI v6: M 27 and DEST 26 are valid. Before v6 the limits were 26 and 25.)
+5. ALU ≤ 13, L ≤ 2, M ≤ 29 and DEST_KIND ≤ 2. Kind 0 requires DEST 0. Kind 2 requires DEST ≤ 28. (ABI v7: M 28, M 29, DEST 27 and DEST 28 are valid. In v6 the limits were 27 and 26, and before v6 26 and 25.)
 6. MEM ≤ 4.
 7. POSITION and WIDTH − 1 must be 0 unless ALU is EXTRACT or DEPOSIT, or SEQ is DISPATCH. In those cases position + width ≤ 32.
 8. At most one of: MEM ≠ 0, M = RPOP, DEST = RPUSH.
@@ -41,6 +41,10 @@ Rules that follow from the field layout are not repeated. NEXT, JUMP and CALL pl
 ## Interrupt enable (ABI v6)
 
 M source `IE` reads the interrupt-enable bit as 0 or 1, from the state before the edge like the other M sources. DEST `IE` writes bit 0 of the ALU result to `IE` and ignores the other bits. The trace prints the full 32-bit ALU result as `IE=XXXXXXXX`. A microword may use `IE` as source and destination together. DEST `IE` adds no decode rule. The interrupt itself, vector 6 and the dispatch-boundary rule are in the [processor specification](../microarchitecture/processor-v1.md#interrupt-input-abi-v6). The C32U container is unchanged: it is still version 2, since only new field values became valid.
+
+## Fault vector and addresses (ABI v7)
+
+M source `FAULT_ADDRESS` reads the fault-address latch, the bus address of the access whose `Memory_Error` last entered vector 7. M source `IR_ADDRESS` reads the address of the opcode the last NATIVE dispatch consumed. Both read the state before the edge like the other M sources and add no decode rule. DEST `FAULT_VECTOR` writes bit 0 of the ALU result to `FAULT_VECTOR` and ignores the other bits, like DEST `IE`, and the trace prints the full ALU result as `FAULT_VECTOR=XXXXXXXX`. With the bit set, a native-mode `Memory_Error` enters vector 7: see the [processor specification](../microarchitecture/processor-v1.md#memory-error-vector-abi-v7). DEST `MRET_CLEAR` ignores the value and empties the micro-return stack at the end of the microword, after any CALL push or RET pop of the same microword, so CALL with it does not return. The trace prints the ALU result as `MRET_CLEAR=XXXXXXXX`. Under the rules of every destination, a microword suppressed by its own fault or by vectors 1–4 or 7 does not clear. The C32U container is unchanged at version 2.
 
 ## ALU
 
@@ -77,12 +81,12 @@ Omitted clauses default to the datapath `PASS_L A0 ZERO`, no destination and NEX
 | Token class | Tokens |
 | --- | --- |
 | L | `A0`–`A255` (L 0 with A_ADDR set), `TOS` (1), `NOS` (2) |
-| M | `M0`–`M15`, `ZERO`, `ONE`, `FOUR`, `TOS`, `NOS`, `NEXT_WORD`, `NPC`, `IR`, `DSP`, `RSP`, `RPOP`, `IE` in field order 0–27 |
-| DEST | `A0`–`A255` (kind 1), then in M space `M0`–`M15`, `TOS`, `NOS`, `NPC`, `DSP`, `RSP`, `RPUSH`, `DS_LIMIT`, `DS_BASE`, `RS_LIMIT`, `RS_BASE`, `IE` in field order 0–26 |
+| M | `M0`–`M15`, `ZERO`, `ONE`, `FOUR`, `TOS`, `NOS`, `NEXT_WORD`, `NPC`, `IR`, `DSP`, `RSP`, `RPOP`, `IE`, `FAULT_ADDRESS`, `IR_ADDRESS` in field order 0–29 |
+| DEST | `A0`–`A255` (kind 1), then in M space `M0`–`M15`, `TOS`, `NOS`, `NPC`, `DSP`, `RSP`, `RPUSH`, `DS_LIMIT`, `DS_BASE`, `RS_LIMIT`, `RS_BASE`, `IE`, `FAULT_VECTOR`, `MRET_CLEAR` in field order 0–28 |
 
 The assembler applies the decode validity rules and reports a violation as an error. A `TOS` L operand sets A_ADDR to 0.
 
-Three directives are available. `.dispatch INDEX TARGET` fills dispatch slot 0–1023 with a label or an address and does not advance the micro-address. `.org ADDRESS` moves the micro-address forward to ADDRESS, filling the gap with HALT. It rejects an address below the current one or above 4,095. `.include "FILE"` assembles FILE in place of the directive, as if its lines stood there. Assembly starts at address zero. The assembler fills unallocated control words with HALT and absent dispatch entries with 4,096. It accepts up to 4,096 microwords and 64 KiB of source in each file. Errors identify the file and the line within it, and leave stdout empty.
+Four directives are available. `.dispatch INDEX TARGET` fills dispatch slot 0–1023 with a label or an address and does not advance the micro-address. `.org ADDRESS` moves the micro-address forward to ADDRESS, filling the gap with HALT. It rejects an address below the current one or above 4,095. `.include "FILE"` assembles FILE in place of the directive, as if its lines stood there. `.traps PREFIX` makes every later `TRAP N` in assembly order, across `.include` boundaries, assemble as `JMP PREFIXN` with the same condition and other clauses, where N is written in decimal, so `.traps trap_` turns `IF Z TRAP 9` into `IF Z JMP trap_9`. `.traps` with no prefix restores real TRAP words. PREFIX must be a valid label, and `PREFIXN` must label an emitted microword, otherwise the TRAP line is an error. The native v3 image uses it to share handler sources with the v1 and v2 images ([native ISA v3](../isa/native-v3.md#native-image)). Assembly starts at address zero. The assembler fills unallocated control words with HALT and absent dispatch entries with 4,096. It accepts up to 4,096 microwords and 64 KiB of source in each file. Errors identify the file and the line within it, and leave stdout empty.
 
 `.include` stands alone on its line, optionally followed by a comment. It takes no label. FILE is a double-quoted path with no quote or semicolon in it, resolved relative to the directory of the file that contains the directive. Labels, the micro-address and dispatch entries are shared by every file, so a label defined in one file can be referenced from another. A file may be included more than once, but not while it is already being read: an `.include` that names a file in the chain of files currently open, including the file itself, is an error (`Circular .include`). Includes nest at most 16 files deep, counting the top file. An error inside an included file names that file and its line. A missing or unreadable file is reported on the `.include` line.
 

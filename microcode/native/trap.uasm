@@ -1,0 +1,177 @@
+; Native ISA v3 trap delivery and SETTVEC, opcode 3C (spec/isa/native-v3.md#trap-delivery). The
+; v3 image assembles every shared `TRAP n` as `JMP trap_n`. A stub sets M3 = reason, M6 = the
+; frame PC and M7 = the fault address, then trap_check halts with `TRAP n` when no handler is set
+; or the frame is busy, and otherwise delivers. A18 is the frame and A19 the handler. The stubs
+; and delivery use only temporaries: A10, M3, M4, M6 and M7.
+
+; A mapped TRAP commits its own microword. Only ROT's depth check (frames.uasm) changes state
+; there: on one or two entries it has popped c into M5, with the depth in A5, so the stub pushes c
+; back and the operands stay, as in v2. Vector 1 in ROT comes from depth 0 with A5 = 0.
+; Coupling: this stub depends on op_rot keeping the depth in A5 and c in M5 at its TRAP 1.
+trap_1:
+    PASS_M A0 IR -> A10
+    SUB A10 M11 -> A10                  ; M11 = 24
+    SUB A10 M12 -> A10                  ; M12 = 16
+    SUB A10 FOUR FLAGS                  ; Z when IR = 0x2C, ROT
+    PASS_M A0 ONE -> M3 IF NZ JMP trap_at_ir
+    PASS_L A5 ZERO FLAGS
+    IF Z JMP trap_at_ir
+    PASS_M A0 M5 -> TOS PUSH JMP trap_at_ir
+trap_2:
+    PASS_M A0 M2 -> M3 JMP trap_at_ir
+trap_3:
+    PASS_M A0 M15 -> M3 JMP trap_at_ir
+trap_4:
+    PASS_M A0 FOUR -> M3 JMP trap_at_ir
+trap_5:
+    ADD A4 ONE -> M3 JMP trap_at_ir     ; A4 = 4
+trap_6:
+    ADD A4 M2 -> M3 JMP trap_at_ir
+trap_7:
+    ADD A4 M15 -> M3 JMP trap_at_ir
+trap_9:
+    PASS_M A0 M13 -> A10                ; M13 = 8
+    ADD A10 ONE -> M3 JMP trap_at_ir
+trap_11:
+    ADD A4 M15 -> A10
+    ADD A10 FOUR -> M3 JMP trap_at_ir
+trap_12:
+    ADD A4 M13 -> M3
+    PASS_M A0 FAULT_ADDRESS -> M7 JMP trap_ir_pc
+; Vector 5 and vector 6 do not consume the opcode, so NPC addresses the instruction.
+trap_8:
+    PASS_M A0 M13 -> M3 JMP trap_at_npc
+trap_10:
+    ADD A4 M2 -> A10
+    ADD A10 FOUR -> M3 JMP trap_at_npc
+trap_at_npc:
+    PASS_M A0 ZERO -> M7
+    PASS_M A0 NPC -> M6 JMP trap_check
+trap_at_ir:
+    PASS_M A0 ZERO -> M7
+trap_ir_pc:
+    PASS_M A0 IR_ADDRESS -> M6
+
+; FAULT_VECTOR is clear from the first frame access until the handler starts, so a bus error on
+; the frame or on the trapped stack's spill stops the machine instead of re-entering vector 7.
+trap_check:
+    PASS_L A19 ZERO FLAGS
+    IF Z JMP trap_halt                  ; no handler: halt as v2 does
+    PASS_M A0 ZERO -> FAULT_VECTOR
+    PASS_L A18 ZERO -> A10 LOAD         ; STATUS
+    SUB A10 ONE FLAGS
+    IF Z JMP trap_double
+    PASS_L A18 ONE STORE                ; 0 STATUS = 1, busy
+    ADD A18 FOUR -> A10
+    PASS_L A10 M3 STORE                 ; 4 REASON
+    ADD A10 FOUR -> A10
+    PASS_L A10 M6 STORE                 ; 8 PC
+    ADD A10 FOUR -> A10
+    PASS_L A10 NPC STORE                ; 12 NPC
+    ADD A10 FOUR -> A10
+    PASS_L A10 DSP STORE                ; 16 DSP
+    ADD A10 FOUR -> A10
+    PASS_L A10 RSP STORE                ; 20 RSP
+    PASS_L A12 ZERO -> M4
+    ADD A10 FOUR -> A10
+    PASS_L A10 M4 STORE                 ; 24 FP
+    PASS_L A14 ZERO -> M4
+    ADD A10 FOUR -> A10
+    PASS_L A10 M4 STORE                 ; 28 DS_LIMIT
+    PASS_L A15 ZERO -> M4
+    ADD A10 FOUR -> A10
+    PASS_L A10 M4 STORE                 ; 32 DS_BASE
+    PASS_L A16 ZERO -> M4
+    ADD A10 FOUR -> A10
+    PASS_L A10 M4 STORE                 ; 36 RS_LIMIT
+    PASS_L A17 ZERO -> M4
+    ADD A10 FOUR -> A10
+    PASS_L A10 M4 STORE                 ; 40 RS_BASE
+    ADD A10 FOUR -> A10
+    PASS_L A10 IE STORE                 ; 44 IE
+    ADD A10 FOUR -> A10
+    PASS_L A10 M7 STORE                 ; 48 FAULT_ADDRESS
+; SPILL as opcode 3B does it, then the task-switch order of native ISA v2: RS_LIMIT, RS_BASE,
+; RSP, FP, DS_LIMIT, DS_BASE and DSP last. Writing DS_BASE and DSP discards no entry, since the
+; spill left none on chip.
+    SUB A15 DSP FLAGS
+    IF Z JMP trap_switch
+    PASS_M A0 DSP LOAD
+trap_switch:
+    ADD A10 M12 -> A10                  ; 64, M12 = 16
+    PASS_L A10 ZERO -> A16 LOAD
+    PASS_L A16 ZERO -> RS_LIMIT
+    ADD A10 FOUR -> A10                 ; 68
+    PASS_L A10 ZERO -> A17 LOAD
+    PASS_L A17 ZERO -> RS_BASE
+    ADD A10 FOUR -> A10                 ; 72
+    PASS_L A10 ZERO -> RSP LOAD
+    PASS_L A17 ZERO -> A12              ; FP = RS_BASE
+    SUB A10 M12 -> A10
+    SUB A10 FOUR -> A10                 ; 52
+    PASS_L A10 ZERO -> A14 LOAD
+    PASS_L A14 ZERO -> DS_LIMIT
+    ADD A10 FOUR -> A10                 ; 56
+    PASS_L A10 ZERO -> A15 LOAD
+    PASS_L A15 ZERO -> DS_BASE
+    ADD A10 FOUR -> A10                 ; 60
+    PASS_L A10 ZERO -> DSP LOAD
+    PASS_M A0 ZERO -> MRET_CLEAR        ; drop the CALLs of a trap inside a subroutine (DIV)
+    PASS_M A0 ZERO -> IE
+    PASS_M A0 ONE -> FAULT_VECTOR
+    PASS_L A19 ZERO -> NPC NATIVE
+
+; A trap while the frame is busy halts with the new reason and leaves the frame as it was.
+; FAULT_VECTOR is set again, as SETTVEC left it for a nonzero handler.
+trap_double:
+    PASS_M A0 ONE -> FAULT_VECTOR
+trap_halt:
+    DISPATCH M3 0 4 0x110
+
+; From here on TRAP is a real trap: entry 0x110 + n halts with reason n.
+.traps
+trap_halt_1:
+    TRAP 1
+trap_halt_2:
+    TRAP 2
+trap_halt_3:
+    TRAP 3
+trap_halt_4:
+    TRAP 4
+trap_halt_5:
+    TRAP 5
+trap_halt_6:
+    TRAP 6
+trap_halt_7:
+    TRAP 7
+trap_halt_8:
+    TRAP 8
+trap_halt_9:
+    TRAP 9
+trap_halt_10:
+    TRAP 10
+trap_halt_11:
+    TRAP 11
+trap_halt_12:
+    TRAP 12
+
+; SETTVEC frame handler: reading NOS first makes one entry enter vector 1 before A18 changes.
+op_settvec:
+    PASS_L NOS ZERO -> A18
+    PASS_L TOS ZERO -> A19 POP2 FLAGS
+    PASS_M A0 ZERO -> FAULT_VECTOR IF Z NATIVE
+    PASS_M A0 ONE -> FAULT_VECTOR NATIVE
+
+.dispatch 0x3c op_settvec
+.dispatch 0x111 trap_halt_1
+.dispatch 0x112 trap_halt_2
+.dispatch 0x113 trap_halt_3
+.dispatch 0x114 trap_halt_4
+.dispatch 0x115 trap_halt_5
+.dispatch 0x116 trap_halt_6
+.dispatch 0x117 trap_halt_7
+.dispatch 0x118 trap_halt_8
+.dispatch 0x119 trap_halt_9
+.dispatch 0x11a trap_halt_10
+.dispatch 0x11b trap_halt_11
+.dispatch 0x11c trap_halt_12

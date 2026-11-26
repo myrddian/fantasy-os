@@ -38,6 +38,7 @@ typedef struct Symbol {
     int in_image;     /* defined by an OP_LABEL, so -S may refer to it by name */
     uint32_t bss_size; /* a BSS block: bytes reserved after the image */
     int is_bss;
+    int is_local;      /* internal linkage or a compiler helper: STB_LOCAL in an object */
 } Symbol;
 
 typedef struct Image {

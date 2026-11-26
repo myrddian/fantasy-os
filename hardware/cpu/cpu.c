@@ -151,6 +151,8 @@ uint64_t cons32_cpu_observe(const void *state, uint32_t signal)
     case CONS32_IR_ADDRESS: return cpu->fetch.ir_address;
     case CONS32_IE: return exec->ie;
     case CONS32_IRQ: return exec->irq;
+    case CONS32_FAULT_ADDRESS: return exec->fault_address;
+    case CONS32_FAULT_VECTOR: return exec->fault_vector;
     default: return 0;
     }
 }
@@ -169,4 +171,11 @@ void cons32_cpu_set_irq(void *state, uint32_t level)
 uint32_t cons32_cpu_tick(void *state)
 {
     return cons32_cpu_tick_bus(state, CONS32_BUS_READY | CONS32_BUS_ERROR);
+}
+
+bool cons32_cpu_stack_buffer(const void *state, uint32_t index, uint32_t *value)
+{
+    const Cpu *cpu = state;
+    *value = stack_entry(cpu, index);
+    return index < cpu->stack.count;
 }

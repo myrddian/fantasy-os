@@ -131,6 +131,16 @@ printf '%s\n' "$result" | grep -E '^PC=.* SP=00EFFFFC RP=01000000 HP=00C00000 TO
 printf '.version 2\nRDCTX 7\nWRCTX 0x7\nHALT\n' > "$scratch/ctx.s32"
 "$tool" asm "$scratch/ctx.s32" > "$scratch/ctx.c32n"
 "$tool" disasm "$scratch/ctx.c32n" | grep -Fx 'WRCTX 7 ; 00000008' >/dev/null
+# A C32N v3 program catches its divide by zero. The frame's zero trap stack becomes the handler's.
+printf '.version 3\nLIT 0x4000\nLIT handler\nSETTVEC\nLIT 1\nLIT 0\nDIV\nhandler: HALT\n' > "$scratch/v3.s32"
+"$tool" asm "$scratch/v3.s32" > "$scratch/v3.c32n"
+printf 'C32N\003\000\000\000' > "$scratch/v3-header"
+head -c 8 "$scratch/v3.c32n" | cmp - "$scratch/v3-header"
+"$tool" disasm "$scratch/v3.c32n" > "$scratch/v3-reassembled.s32"
+head -n 1 "$scratch/v3-reassembled.s32" | grep -Fx '.version 3' >/dev/null
+grep -Fx 'SETTVEC ; 00000010' "$scratch/v3-reassembled.s32" >/dev/null
+"$tool" asm "$scratch/v3-reassembled.s32" | cmp - "$scratch/v3.c32n"
+"$monitor" --native "$scratch/v3.c32n" | grep -Fx 'PC=0000002C SP=00000000 RP=00000000 HP=00C00000' >/dev/null
 
 reject_source() {
     printf '%s\n' "$1" > "$scratch/rejected.s32"
@@ -148,6 +158,9 @@ HALT' 'Branch target must point to an opcode'
 reject_source 'CALL missing' 'Invalid address or undefined label'
 reject_source 'HALT 1' 'Incorrect number of operands'
 reject_source 'LOADB' 'Instruction requires .version 2'
+reject_source '.version 2
+SETTVEC' 'Instruction requires .version 3'
+reject_source '.version 4' 'Expected .version 1, 2 or 3'
 reject_source 'start: LIT start' 'Invalid 32-bit literal'
 reject_source '.word 1' '.word requires .version 2'
 reject_source 'HALT

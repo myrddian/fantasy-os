@@ -117,7 +117,7 @@ The loader clears all RAM outside the image, so BSS starts out zero. The startup
 
 ### Startup
 
-The code at address 0 is `CALL _start`, then `HALT`, so the value `_start` returns is the halt TOS. `_start` is the C function in `compiler/runtime/start.c`, which the compiler links into every program (a program that has no `_start`, such as one built without the runtime, halts with 0). It does the following in order:
+The code at address 0 is `CALL _start`, then `HALT`, so the value `_start` returns is the halt TOS. A relocatable object built with `-c` has neither: its entry is `__cc_entry` ([ELF objects v1](elf-v1.md#entry)). `_start` is the C function in `compiler/runtime/start.c`, which the compiler links into every program (a program that has no `_start`, such as one built without the runtime, halts with 0). It does the following in order:
 
 1. clears BSS, from `__bss_start` to `__bss_end`
 2. gives the allocator the heap from `__heap_start` up to `00C00000`

@@ -36,6 +36,7 @@ uint32_t unit_read_m(const Cpu *cpu, const Microinstruction *ins)
     case M_NOS: return stack_read(cpu, 2);
     case M_DSP: return cpu->stack.dsp;
     case M_IE: return cpu->exec.ie;
+    case M_FAULT_ADDRESS: return cpu->exec.fault_address;
     default: return ins->m < CONS32_M_WORDS ? cpu->exec.m[ins->m] : fetch_read_m(cpu, ins);
     }
 }
@@ -164,4 +165,9 @@ bool unit_prefetch(Cpu *cpu)
 void unit_halt(Cpu *cpu)
 {
     fetch_cancel(cpu);
+}
+
+void unit_abandon(Cpu *cpu)
+{
+    stack_reset_write_back(cpu);
 }

@@ -44,9 +44,10 @@ cmp "$scratch/full.c32s" "$scratch/resumed.c32s"
 # A corrupt FIFO count is rejected before replacing the machine. A snapshot is the 8-byte header,
 # 44,416 CPU bytes, 16 MiB RAM (16,777,216), 128 KiB ROM (131,072), then the device payload. The
 # count sat 439,836 bytes into the payload when the disk was 128 KiB (after the disk and 28 more
-# bytes); the 8 MiB (8,388,608) disk shifts it by 8,388,608 - 131,072 = 8,257,536 bytes.
+# bytes); the 8 MiB (8,388,608) disk shifts it by 8,388,608 - 131,072 = 8,257,536 bytes. The
+# text RAM (4,800) and font RAM (4,096) sit between the disk and the registers: 8,896 more.
 payload=$((8 + 44416 + 16777216 + 131072))
-fifo_count=$((payload + 439836 + 8388608 - 131072))
+fifo_count=$((payload + 439836 + 8388608 - 131072 + 4800 + 4096))
 cp "$scratch/pending.c32s" "$scratch/corrupt.c32s"
 printf '\377' | dd of="$scratch/corrupt.c32s" bs=1 seek="$fifo_count" conv=notrunc 2>/dev/null
 if "$monitor" --restore "$scratch/corrupt.c32s" > "$scratch/corrupt.log" 2>&1; then

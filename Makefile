@@ -12,7 +12,7 @@ ODIN ?= odin
 SDL2_CONFIG ?= sdl2-config
 CFLAGS ?= -O2
 C17_FLAGS = -std=c17 -Wall -Wextra -Werror -pedantic
-CPPFLAGS += -Ihardware/include -Ihardware/cpu
+CPPFLAGS += -Ihardware/include -Ihardware/cpu -Ibuild
 ODIN_FLAGS = -collection:cons32=. -warnings-as-errors
 ODIN_STYLE = -strict-style -vet-tabs -disallow-do
 
@@ -35,6 +35,15 @@ build:
 build/%.o: hardware/%.c $(C_HEADERS) | build
 	mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) -c $< -o $@
+
+# The boot font is generated from its text art. Only the object that includes it depends on it.
+build/devices/text.o: build/font8x16.h
+
+build/cons32-fontgen: tools/fontgen/main.odin | build
+	$(ODIN) build tools/fontgen $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@
+
+build/font8x16.h: assets/font8x16.txt build/cons32-fontgen
+	build/cons32-fontgen $< > $@.tmp && mv $@.tmp $@
 
 build/libcons32.a: $(C_OBJECTS)
 	$(AR) rcs $@.tmp $(C_OBJECTS) && mv $@.tmp $@

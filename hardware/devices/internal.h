@@ -3,6 +3,8 @@
 
 #include "cons32_devices.h"
 
+#include <stdbool.h>
+
 enum register_index {
     TIMER0 = 0,
     TIMER1 = 3,
@@ -19,18 +21,23 @@ enum register_index {
     AUDIO_DIVIDER,
     AUDIO_COUNT,
     AUDIO_HEAD,
+    MODE,
+    CURSOR,
+    CURSOR_STYLE,
     INPUT_FIFO = 32,
     VOICES = 64,
     PCM = 88
 };
 
-#define REGISTER_OFFSET (CONS32_DISK_OFFSET + CONS32_DISK_BYTES)
+#define REGISTER_OFFSET (CONS32_FONT_OFFSET + CONS32_FONT_BYTES)
 #define SECTOR_OFFSET (CONS32_FRAME_BYTES + UINT32_C(1024))
 #define INPUT_CAPACITY UINT32_C(32)
 #define VOICE_COUNT UINT32_C(8)
 #define AUDIO_CLOCK_DIVIDER UINT32_C(500)
 #define DISK_CLOCKS UINT32_C(32)
 #define BUS_FAILURE (CONS32_BUS_READY | CONS32_BUS_ERROR)
+#define TEXT_MODES UINT32_C(3)
+#define CURSOR_STYLE_RESET UINT32_C(0xfe03)
 
 static inline uint32_t le_read(const uint8_t *data)
 {
@@ -50,5 +57,9 @@ static inline void reg_write(uint8_t *state, uint32_t index, uint32_t value)
         data[lane] = (uint8_t)(value >> (8 * lane));
     }
 }
+
+/* Text plane and boot font (text.c). */
+void text_reset(uint8_t *state);
+uint64_t text_register_access(uint8_t *state, uint32_t offset, bool write, uint32_t data);
 
 #endif

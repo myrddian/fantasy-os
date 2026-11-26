@@ -12,6 +12,11 @@
 #define AUDIO UINT32_C(0xf0053000)
 #define DISK UINT32_C(0xf0054000)
 #define MAIL UINT32_C(0xf0055000)
+#define MODE UINT32_C(0xf0056000)
+#define CURSOR UINT32_C(0xf0056004)
+#define CURSOR_STYLE UINT32_C(0xf0056008)
+#define TEXT UINT32_C(0xf0057000)
+#define FONT UINT32_C(0xf0059000)
 #define FAILURE (CONS32_BUS_READY | CONS32_BUS_ERROR)
 
 static uint64_t read_word(uint8_t *state, uint32_t address)
@@ -143,6 +148,75 @@ static void test_audio(uint8_t *state)
     assert(cons32_audio_read(state, samples, 2) == 0);
 }
 
+static uint64_t write_lanes(uint8_t *state, uint32_t address, uint32_t value, uint32_t lanes)
+{
+    return cons32_devices_bus(state, CONS32_BUS_WRITE, address, value, lanes);
+}
+
+static void test_text_registers(uint8_t *state)
+{
+    cons32_devices_reset(state);
+    assert(read_word(state, MODE) == CONS32_BUS_READY);
+    assert(read_word(state, CURSOR) == CONS32_BUS_READY);
+    assert(read_word(state, CURSOR_STYLE) == (CONS32_BUS_READY | 0xfe03));
+    assert(write_word(state, MODE, 2) == CONS32_BUS_READY);
+    assert(read_word(state, MODE) == (CONS32_BUS_READY | 2));
+    assert(write_word(state, MODE, 3) == FAILURE);
+    assert(read_word(state, MODE) == (CONS32_BUS_READY | 2));
+    assert(write_lanes(state, MODE, 1, 1) == FAILURE);
+    assert(cons32_devices_bus(state, CONS32_BUS_READ, MODE, 0, 3) == FAILURE);
+    assert(write_word(state, MODE + 1, 1) == FAILURE);
+    assert(write_word(state, CURSOR, 0xabcd1234) == CONS32_BUS_READY);
+    assert(read_word(state, CURSOR) == (CONS32_BUS_READY | 0x1234));
+    assert(write_word(state, CURSOR_STYLE, 0xffff0102) == CONS32_BUS_READY);
+    assert(read_word(state, CURSOR_STYLE) == (CONS32_BUS_READY | 0x0102));
+    assert(read_word(state, MODE + 12) == FAILURE);
+    assert(write_word(state, MODE + 0xffc, 0) == FAILURE);
+    assert(cons32_devices_valid(state));
+}
+
+static void test_text_ram_and_font_bus(uint8_t *state)
+{
+    cons32_devices_reset(state);
+    /* Reset fills every cell with the pair 20 07, which reads as 0x07200720. */
+    assert(read_word(state, TEXT) == (CONS32_BUS_READY | 0x07200720));
+    assert(read_word(state, TEXT + 4796) == (CONS32_BUS_READY | 0x07200720));
+    assert(read_word(state, TEXT + 4800) == FAILURE);
+    assert(write_word(state, TEXT + 4800, 0) == FAILURE);
+
+    /* Byte lanes: lane 0 is the character, lane 1 the attribute of the even cell. */
+    assert(write_lanes(state, TEXT, 0x00001e41, 3) == CONS32_BUS_READY);
+    assert(read_word(state, TEXT) == (CONS32_BUS_READY | 0x07201e41));
+    assert(write_lanes(state, TEXT, 0x00550000, 4) == CONS32_BUS_READY);
+    assert(read_word(state, TEXT) == (CONS32_BUS_READY | 0x07551e41));
+    assert(cons32_devices_bus(state, CONS32_BUS_READ, TEXT, 0, 8) == (CONS32_BUS_READY | 0x07000000));
+    assert(write_lanes(state, TEXT + 4796, 0x99000000, 8) == CONS32_BUS_READY);
+    assert(read_word(state, TEXT + 4796) == (CONS32_BUS_READY | 0x99200720));
+
+    /* Glyph 0x20 is all zero. Glyph 0x41 has some set rows. */
+    for (uint32_t row = 0; row < 16; row += 4) {
+        assert(read_word(state, FONT + 16 * 0x20 + row) == CONS32_BUS_READY);
+    }
+    uint32_t seen = 0;
+    for (uint32_t row = 0; row < 16; row += 4) {
+        seen |= (uint32_t)(read_word(state, FONT + 16 * 0x41 + row) & 0xffffffff);
+    }
+    assert(seen != 0);
+
+    /* Font RAM is writable by bytes and words, and the last byte is addressable. */
+    assert(write_word(state, FONT + 16 * 0x20, 0x01020304) == CONS32_BUS_READY);
+    assert(read_word(state, FONT + 16 * 0x20) == (CONS32_BUS_READY | 0x01020304));
+    assert(write_lanes(state, FONT + 4092, 0xaa000000, 8) == CONS32_BUS_READY);
+    assert((read_word(state, FONT + 4092) & 0xff000000) == 0xaa000000);
+    assert(read_word(state, FONT + 4096) == FAILURE);
+
+    /* Reset restores the boot font and the blank text plane. */
+    cons32_devices_reset(state);
+    assert(read_word(state, FONT + 16 * 0x20) == CONS32_BUS_READY);
+    assert(read_word(state, TEXT) == (CONS32_BUS_READY | 0x07200720));
+    assert(read_word(state, MODE) == CONS32_BUS_READY);
+}
+
 int main(void)
 {
     uint8_t *state = calloc(CONS32_DEVICE_BYTES, 1);
@@ -155,6 +229,8 @@ int main(void)
     test_disk_last_sector(state);
     cons32_devices_reset(state);
     test_audio(state);
+    test_text_registers(state);
+    test_text_ram_and_font_bus(state);
     assert(cons32_devices_valid(state));
     free(state);
     puts("Peripheral register, timing and queue tests passed");

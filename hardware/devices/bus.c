@@ -1,12 +1,16 @@
 #include "internal.h"
 
-#include <stdbool.h>
+#include <stddef.h>
+
 #define PALETTE_BASE UINT32_C(0xf0050000)
 #define INPUT_BASE UINT32_C(0xf0051000)
 #define TIMER_BASE UINT32_C(0xf0052000)
 #define AUDIO_BASE UINT32_C(0xf0053000)
 #define DISK_BASE UINT32_C(0xf0054000)
 #define MAIL_BASE UINT32_C(0xf0055000)
+#define TEXT_BASE UINT32_C(0xf0056000)
+#define TEXT_RAM_BASE UINT32_C(0xf0057000)
+#define FONT_RAM_BASE UINT32_C(0xf0059000)
 
 static uint64_t transfer_bytes(uint8_t *bytes, bool write, uint32_t data, uint32_t lanes)
 {
@@ -125,6 +129,24 @@ static uint64_t mail_access(uint8_t *state, uint32_t offset, bool write, uint32_
     return BUS_FAILURE;
 }
 
+/* Returns the byte storage behind a window that supports byte lanes, or NULL. */
+static uint8_t *buffer_window(uint8_t *state, uint32_t address)
+{
+    if (address >= CONS32_MMIO_BASE && address < CONS32_MMIO_BASE + CONS32_FRAME_BYTES) {
+        return state + (address - CONS32_MMIO_BASE);
+    }
+    if (address >= PALETTE_BASE && address < PALETTE_BASE + 1024) {
+        return state + CONS32_PALETTE_OFFSET + (address - PALETTE_BASE);
+    }
+    if (address >= TEXT_RAM_BASE && address < TEXT_RAM_BASE + CONS32_TEXT_BYTES) {
+        return state + CONS32_TEXT_OFFSET + (address - TEXT_RAM_BASE);
+    }
+    if (address >= FONT_RAM_BASE && address < FONT_RAM_BASE + CONS32_FONT_BYTES) {
+        return state + CONS32_FONT_OFFSET + (address - FONT_RAM_BASE);
+    }
+    return NULL;
+}
+
 uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
                             uint32_t lanes)
 {
@@ -137,12 +159,9 @@ uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, 
     }
 
     bool write = command == CONS32_BUS_WRITE;
-    if (address >= CONS32_MMIO_BASE && address < CONS32_MMIO_BASE + CONS32_FRAME_BYTES) {
-        return transfer_bytes(state + (address - CONS32_MMIO_BASE), write, data, lanes);
-    }
-    if (address >= PALETTE_BASE && address < PALETTE_BASE + 1024) {
-        return transfer_bytes(state + CONS32_PALETTE_OFFSET + (address - PALETTE_BASE), write, data,
-                              lanes);
+    uint8_t *window = buffer_window(state, address);
+    if (window != NULL) {
+        return transfer_bytes(window, write, data, lanes);
     }
     if (address >= DISK_BASE && address < DISK_BASE + CONS32_SECTOR_BYTES) {
         if (reg_read(state, DISK_STATUS) == 1) {
@@ -152,6 +171,9 @@ uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, 
     }
     if (lanes != 15) {
         return BUS_FAILURE;
+    }
+    if (address >= TEXT_BASE && address <= TEXT_BASE + 8) {
+        return text_register_access(state, address - TEXT_BASE, write, data);
     }
     if (address >= INPUT_BASE && address <= INPUT_BASE + 8 && !write) {
         return input_read(state, address - INPUT_BASE);

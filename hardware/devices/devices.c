@@ -19,6 +19,7 @@ void cons32_devices_reset(uint8_t *state)
         entry[1] = (uint8_t)((i >> 2 & 7) * 255 / 7);
         entry[0] = (uint8_t)((i & 3) * 255 / 3);
     }
+    text_reset(state);
 }
 
 uint32_t cons32_devices_valid(const uint8_t *state)
@@ -31,7 +32,9 @@ uint32_t cons32_devices_valid(const uint8_t *state)
         reg_read(state, AUDIO_COUNT) > CONS32_SAMPLE_CAPACITY ||
         reg_read(state, AUDIO_HEAD) >= CONS32_SAMPLE_CAPACITY ||
         reg_read(state, AUDIO_DIVIDER) >= AUDIO_CLOCK_DIVIDER || status > 3 ||
-        remaining > DISK_CLOCKS || command > 2 || ((status == 1) != (remaining != 0)) ||
+        reg_read(state, MODE) >= TEXT_MODES || reg_read(state, CURSOR) > 0xffff ||
+        reg_read(state, CURSOR_STYLE) > 0xffff || remaining > DISK_CLOCKS || command > 2 ||
+        ((status == 1) != (remaining != 0)) ||
         (status == 1 && (command == 0 || reg_read(state, DISK_LBA) >= CONS32_SECTOR_COUNT))) {
         return 0;
     }

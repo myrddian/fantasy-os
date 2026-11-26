@@ -110,6 +110,38 @@ void SymWithdraw(const char *name)
     }
 }
 
+/* Whether SymExport(name, target) would succeed for a nonzero target, without exporting: 0, -4
+ * or -2. A name with no entry yet adds one to new_entries, so a caller that exports several
+ * names can check the table has room for them all. */
+int32_t symbols_exportable(const char *name, uint32_t *new_entries)
+{
+    KSymbol *symbol;
+
+    if (!valid_name(name)) {
+        return KERR_INVALID;
+    }
+    symbol = find_symbol(name);
+    if (symbol == NULL) {
+        (*new_entries)++;
+    }
+    return symbol != NULL && symbol->target != 0 ? KERR_EXISTS : 0;
+}
+
+/* Withdraws every symbol whose target lies in base to end, the code of a program that ends. */
+void symbols_withdraw_range(uint32_t base, uint32_t end)
+{
+    uint32_t i;
+
+    for (i = 0; i < symbol_count; i++) {
+        KSymbol *symbol = &symbol_table[i];
+
+        if (symbol->target >= base && symbol->target < end) {
+            symbol->target = 0;
+            write_shim(symbol->shim, (uint32_t)&WithdrawnSymbol);
+        }
+    }
+}
+
 /* The shim address of an exported name, or 0. */
 uint32_t SymLookup(const char *name)
 {

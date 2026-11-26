@@ -11,7 +11,7 @@ enum { DISK_IDLE, DISK_BUSY, DISK_COMPLETE, DISK_INVALID };
 enum { COMMAND_ACKNOWLEDGE, COMMAND_READ, COMMAND_WRITE };
 
 #define POLL_LIMIT 4096u /* a transfer completes on its 32nd edge */
-#define SECTOR_WORDS (SECTOR_BYTES / 4u)
+#define SECTOR_WORDS 128u /* SECTOR_BYTES / 4, written out: cons32cc folds no constants */
 
 static volatile uint32_t *const buffer = (volatile uint32_t *)CONS32_DISK_BUFFER;
 

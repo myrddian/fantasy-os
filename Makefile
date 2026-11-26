@@ -222,10 +222,27 @@ build/kernel-test.c32n: $(KERNEL_TEST_SOURCES) $(KERNEL_HEADERS) $(wildcard kern
                         $(COMPILER_RUNTIME)
 	$(KERNEL_CC) -o $@ $(KERNEL_TEST_SOURCES)
 
+# The system disk: /BIN holds each test program as a program object named by its stem, and
+# /README.TXT says what the disk is.
+KERNEL_PROGRAMS = $(wildcard tests/kernel/programs/*.c tests/kernel/programs/*.HC)
+
+build/system.img: $(KERNEL_PROGRAMS) kernel/include/kernel.h system/README.TXT build/cons32cc build/cons32-disk
+	rm -f $@.tmp
+	mkdir -p build/programs
+	build/cons32-disk $@.tmp format
+	build/cons32-disk $@.tmp mkdir /BIN
+	for f in $(KERNEL_PROGRAMS); do \
+		stem=$$(basename "$$f" | sed 's/\.[^.]*$$//' | tr a-z A-Z); \
+		build/cons32cc -c -I kernel/include -o "build/programs/$$stem.o" "$$f" && \
+		build/cons32-disk $@.tmp put "build/programs/$$stem.o" "/BIN/$$stem" || exit 1; \
+	done
+	build/cons32-disk $@.tmp put system/README.TXT /README.TXT
+	mv $@.tmp $@
+
 test-kernel: build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n build/kernel-test.c32n \
-		build/cons32-disk
+		build/cons32-disk build/system.img
 	sh tests/integration/kernel.sh build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n \
-		build/kernel-test.c32n kernel/exports.c build/cons32-disk
+		build/kernel-test.c32n kernel/exports.c build/cons32-disk build/system.img
 
 test-desktop: build/cons32-desktop build/cons32-disk build/devices-demo.c32n build/disk-read.c32n
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once build/devices-demo.c32n

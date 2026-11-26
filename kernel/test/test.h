@@ -53,4 +53,13 @@ bool fat_check(bool ok, const char *file, int line);
 bool test_trap_divide(void);
 bool test_trap_console(void);
 
+bool test_codearea_first_fit(void);
+bool test_load_hello(void);
+bool test_load_args(void);
+bool test_load_export(void);
+bool test_load_missing(void);
+bool test_load_badptr(void);
+bool test_load_errors(void);
+bool test_load_exhaustion(void);
+
 #endif

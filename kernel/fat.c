@@ -1,22 +1,24 @@
 #include "fs.h"
 
-#include <string.h>
-
 /* The boot block and the allocation table (spec/disk/fat-v1.md#allocation-table). Mounting checks
  * the boot block and reads the whole table into memory. Every change is made in memory and then
  * written through, one table sector at a time, before the call that made it returns, so the
  * medium always holds the table the kernel uses. Clusters are taken lowest first.
  *
- * The table entries are little-endian in memory as on the medium, so a table sector moves as one
- * word-aligned copy. A loop over all 16,384 entries costs millions of clocks, so only a mount
- * makes one: it counts the free clusters and finds the lowest, and allocation scans upward from
- * there. Every cluster below lowest_free is in use.
+ * The table entries are little-endian in memory as on the medium, so the driver moves a table
+ * sector straight between the medium and the table's own words. A loop over the whole table costs
+ * millions of clocks, so only a mount makes one: it counts the free clusters, a word at a time,
+ * and finds the lowest, and allocation scans upward from there. Every cluster below lowest_free
+ * is in use.
  *
  * Nothing here touches user memory, and every call has checked its buffer lies in RAM before it
  * changes anything, so no trap can stop a table change halfway. A task killed inside a call
  * ends only when the call completes (fs.c). */
 
 #define ENTRIES_PER_TABLE_SECTOR (SECTOR_BYTES / 2u)
+#define TABLE_WORDS 8192u    /* DISK_SECTORS / 2, written out: cons32cc folds no constants */
+#define FIRST_PAIR_WORD 49u  /* the word of clusters 98 and 99, the first pair of data clusters */
+#define TABLE_SECTOR_WORDS 128u /* SECTOR_BYTES / 4 */
 #define BOOT_WORDS 8u
 
 /* "C32F" as a little-endian word, the version, then the layout's fields. */
@@ -29,7 +31,7 @@ static const uint32_t boot_block[BOOT_WORDS] = {
 
 static union {
     uint16_t entries[DISK_SECTORS];
-    uint32_t words[DISK_SECTORS / 2]; /* only for the alignment */
+    uint32_t words[TABLE_WORDS];
 } table;
 static bool dirty[FAT_TABLE_SECTORS];
 static uint32_t free_clusters;
@@ -37,18 +39,37 @@ static uint32_t lowest_free;
 static int32_t mounted = KERR_CORRUPT; /* 0 once mounted, otherwise the error of the last mount */
 static Sector work;
 
+/* Table sector s, which the driver moves straight to and from the table's words. */
+static Sector *table_sector(uint32_t s)
+{
+    return (Sector *)&table.words[s * TABLE_SECTOR_WORDS];
+}
+
+/* Counts the free data clusters and finds the lowest, a word (two entries) at a time from
+ * clusters 98 and 99, after cluster 97 alone. The usual has-zero test is nonzero whenever a half
+ * of the word is 0, so a word that fails it, the common case on a full disk, costs one test. */
 static void count_free(void)
 {
-    uint32_t cluster;
+    uint32_t w;
 
     free_clusters = 0;
     lowest_free = DISK_SECTORS;
-    for (cluster = FAT_DATA_START; cluster < DISK_SECTORS; cluster++) {
-        if (table.entries[cluster] == FAT_FREE) {
-            free_clusters++;
-            if (lowest_free == DISK_SECTORS) {
-                lowest_free = cluster;
-            }
+    if (table.entries[FAT_DATA_START] == FAT_FREE) {
+        free_clusters = 1;
+        lowest_free = FAT_DATA_START;
+    }
+    for (w = FIRST_PAIR_WORD; w < TABLE_WORDS; w++) {
+        uint32_t pair = table.words[w];
+
+        if (pair == 0) {
+            free_clusters += 2;
+        } else if (((pair - 0x00010001u) & ~pair & 0x80008000u) != 0) {
+            free_clusters += ((pair & 0xFFFFu) == FAT_FREE) + ((pair >> 16) == FAT_FREE);
+        } else {
+            continue;
+        }
+        if (lowest_free == DISK_SECTORS) {
+            lowest_free = (pair & 0xFFFFu) == FAT_FREE ? w + w : w + w + 1u;
         }
     }
 }
@@ -68,11 +89,10 @@ static int32_t load(void)
         }
     }
     for (s = 0; s < FAT_TABLE_SECTORS; s++) {
-        result = disk_read(FAT_TABLE_START + s, &work);
+        result = disk_read(FAT_TABLE_START + s, table_sector(s));
         if (result != 0) {
             return result;
         }
-        memcpy(&table.entries[ENTRIES_PER_TABLE_SECTOR * s], work.bytes, SECTOR_BYTES);
         dirty[s] = false;
     }
     count_free();
@@ -125,8 +145,7 @@ static int32_t flush(void)
         if (!dirty[s]) {
             continue;
         }
-        memcpy(work.bytes, &table.entries[ENTRIES_PER_TABLE_SECTOR * s], SECTOR_BYTES);
-        result = disk_write(FAT_TABLE_START + s, &work);
+        result = disk_write(FAT_TABLE_START + s, table_sector(s));
         if (result != 0) {
             return result;
         }

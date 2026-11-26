@@ -6,8 +6,8 @@
  * PASS or FAIL with the test's name, then the summary line `TESTS n FAILED m`, and halts with
  * TOS 600D when all passed, BAD otherwise. The screen has 30 lines, so the first PASS lines
  * scroll away: kernel.sh decides on the TOS and the summary, and checks by name only the lines
- * of the trap tests, which run last so their lines stay on the final screen. One entry per line:
- * kernel.sh counts the lines that open with `{ "` to check n. */
+ * of the trap and load tests, which run last so their lines stay on the final screen. One entry
+ * per line: kernel.sh counts the lines that open with `{ "` to check n. */
 
 #define ALL_PASSED 0x600Du
 #define SOME_FAILED 0xBADu
@@ -22,6 +22,7 @@ static const KTest tests[] = {
     { "pages_exhaustion", &test_pages_exhaustion },
     { "pages_free_realloc", &test_pages_free_realloc },
     { "pages_free_middle", &test_pages_free_middle },
+    { "codearea_first_fit", &test_codearea_first_fit },
     { "sym_info_count", &test_sym_info_count },
     { "sym_shim_jumps", &test_sym_shim_jumps },
     { "sym_export_duplicate", &test_sym_export_duplicate },
@@ -49,6 +50,13 @@ static const KTest tests[] = {
     { "fat_full", &test_fat_full },
     { "trap_divide", &test_trap_divide },
     { "trap_console", &test_trap_console },
+    { "load_hello", &test_load_hello },
+    { "load_args", &test_load_args },
+    { "load_export", &test_load_export },
+    { "load_missing", &test_load_missing },
+    { "load_badptr", &test_load_badptr },
+    { "load_errors", &test_load_errors },
+    { "load_exhaustion", &test_load_exhaustion },
 };
 
 void KernelMain(void)

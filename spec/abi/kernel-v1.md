@@ -19,7 +19,7 @@ Signatures use the HolyC32 type names of [HolyC32 v1](../lang/holyc32-v1.md#type
 | `00F00000–00FFFFFF` | Return stack slots: task slot i at `00F00000 + i·4000h`, 16 KiB each |
 
 - **System heap.** It runs from the end of the kernel's BSS (`__heap_start`) up to `003FFF00`, and the runtime's allocator manages it. It holds data that is shared on purpose and the kernel's own allocations. A kernel image that leaves less than 64 KiB of system heap panics at boot.
-- **Code area.** The shim block takes the first 8 KiB, `00400000–00401FFF`: one 8-byte shim for each of the 1,024 [symbol table](#symbol-table) entries. Loaded programs go from `00402000` up to `007FFFFF`.
+- **Code area.** The shim block takes the first 8 KiB, `00400000–00401FFF`: one 8-byte shim for each of the 1,024 [symbol table](#symbol-table) entries. Loaded [programs](#programs) go from `00402000` up to `007FFFFF`, one block each, taken first fit: the lowest gap that holds the program's size rounded up to 8 bytes.
 - **Stack slots.** Each task has one fixed data-stack slot and one fixed return-stack slot, both with the task's slot number. There are 64 slots of each, one per possible task, and slot 0 belongs to the kernel's idle task (id 0). A slot's limit is its lowest address and its base is the address 16 KiB above it.
 
 ## Boot
@@ -154,7 +154,7 @@ At boot the kernel exports each entry of its export table, in order, so the firs
 | Program end | `exit`, `abort` |
 | Other | `abs` |
 
-After them come the core calls in this order: `TaskSpawnFn`, `TaskExit`, `TaskKill`, `TaskYield`, `TaskSleep`, `TaskWait`, `TaskId`, `TimeMs`, `FileRead`, `FileWrite`, `FileAppend`, `FileDelete`, `FileSize`, `DirMake`, `DirList`, `DirChange` and `DirCurrent`.
+After them come the core calls in this order: `TaskSpawnFn`, `TaskExit`, `TaskKill`, `TaskYield`, `TaskSleep`, `TaskWait`, `TaskId`, `TimeMs`, `FileRead`, `FileWrite`, `FileAppend`, `FileDelete`, `FileSize`, `DirMake`, `DirList`, `DirChange`, `DirCurrent` and `TaskRun`.
 
 - The console exports keep the runtime's meaning, and each one holds interrupts off for the whole call, because every task shares the console. A task that traps inside one leaves no lock behind ([traps](#traps)).
 - `malloc`, `free`, `realloc` and `calloc` use the calling task's heap ([task heaps](#task-heaps)).
@@ -184,7 +184,7 @@ A task runs a function on its own stacks: task i has stack slot i and task table
 | `I32 TaskForeground(I32 id)` | Routes console input to the task; 0 or a negative code |
 
 - **`TaskSpawnFn`** creates a ready task that calls fn with interrupts enabled and ends with exit code 0 if fn returns. It starts in the caller's [current directory](#files-and-directories). Its heap is heap_pages pool pages, 16 (64 KiB) when heap_pages is 0. It returns -4 for a NULL fn or name or a priority outside 0–2, -7 when 64 tasks exist and -3 when the pool has no run of heap_pages free pages, in that order of checks. A failed spawn changes nothing: no entry, slot or page is taken. A new task that outranks the caller runs at once.
-- **`TaskExit(code)`** ends the calling task with code. Its heap pages return to the pool, its entry becomes free and every task waiting for it wakes with code. It does not return. TODO(kernel-v1): the symbols a program exported are withdrawn.
+- **`TaskExit(code)`** ends the calling task with code. Its heap pages return to the pool, its entry becomes free and every task waiting for it wakes with code. A [program](#programs) task's exports are withdrawn and its code-area block is freed. It does not return.
 - **`TaskKill(id)`** ends task id the same way with exit code -1, and returns 0. Killing the caller does not return. It returns -4 for id 0 and -1 for an id that is out of range or free. A task inside a [file call](#files-and-directories) ends when that call completes: `TaskKill` returns 0 at once, and the task finishes the call and then ends with -1.
 - **`TaskYield()`** lets every other ready task of the caller's priority run before the caller runs again, and lets a higher-priority task run if one is ready.
 - **`TaskSleep(ms)`** blocks until `TimeMs()` has advanced by at least ms, then makes the task ready. It wakes on the tick that ends the wait, so it sleeps ⌈ms / 10⌉ ticks. `TaskSleep(0)` is `TaskYield()`.
@@ -248,11 +248,38 @@ The file system is [FAT-simple v1](../disk/fat-v1.md) on the block medium of [pe
 
 ### Programs
 
-TODO(kernel-v1): loading by [ELF objects v1](elf-v1.md), linking against the symbol table and exit.
+A program is one program object of [ELF objects v1](elf-v1.md), as `cons32cc -c` writes it, in a file. It is linked against the symbol table, so it reaches the kernel and every other program only through shims.
 
 | Signature | Result |
 | --- | --- |
-| `I32 TaskRun(U8 *path, I32 priority)` | The task's id, or -1, -3, -4, -7, -8, -9 or -10 |
+| `I32 TaskRun(U8 *path, I32 priority)` | The task's id, or -1, -2, -3, -4, -5, -7, -8, -9 or -10 |
+
+`TaskRun(path, priority)` reads the file at path and runs it as a new ready task at priority, with the default heap of 16 pages. The task is named for the file: its name without the extension, in uppercase, truncated to 15 bytes, so `/BIN/HELLO` runs as `HELLO`. Its table entry's entry address is the program's `__cc_entry`. It runs in the caller's current directory, and if it outranks the caller it runs at once. The loader:
+
+1. Reads the whole file into the system heap.
+2. Checks it against ELF objects v1: the header, the nine sections by name, type and extent, every symbol name and section, and every relocation's type, symbol and word. Each section and the section header table must start at a multiple of 4, and `.text`, `.data` and `.bss` must be whole words.
+3. Takes one code-area block for `.text`, `.data` and `.bss`, in that order, copies in `.text` and `.data` and zeroes `.bss`.
+4. Gives every symbol its final address: a defined symbol its section's address plus its value, an `SHN_ABS` symbol its value, and an undefined symbol the shim address of the exported name (`SymLookup`).
+5. Applies each `R_CONS32_32` of `.rel.text` and `.rel.data`: the word at `r_offset` in its section becomes S + A, A being the word in place.
+6. Exports each global `STT_FUNC` symbol of `.text` other than `__cc_entry` and `main` ([symbol calls](#symbol-calls)), so its shim jumps into the program.
+7. Starts the task, which calls `__cc_entry` with interrupts on and then `TaskExit` with its result.
+
+The system heap's file copy is freed when `TaskRun` returns. The kernel has already done the rest of `start.c`'s work: the console is set up and the task's heap is its own.
+
+When the task ends, however it ends, every symbol whose target lies in its block is withdrawn, so a later call through such a shim ends its caller with -10 ([shims](#shims)), and the block and the heap pages are freed. The withdrawn entries and their shims stay, and exporting the same name again reuses them.
+
+| Code | Cases |
+| --- | --- |
+| -4 | A NULL path, a priority outside 0–2, or a function to export whose name is longer than 23 bytes |
+| -1, -4, -5, -8 | The error of `FileSize` or `FileRead` for path ([files and directories](#files-and-directories)), such as -1 for a missing file and -4 for a directory |
+| -9 | A file that is not an ELF32 `ET_REL` object for `e_machine` `C032`, or a library object, which has no global `__cc_entry` at offset 0 of `.text` |
+| -8 | An object that breaks ELF objects v1 in any other way |
+| -3 | No room in the system heap for the file, in the code area for the block, in the symbol table for the exports or in the pool for the heap |
+| -10 | An undefined symbol that no one exports. The console shows `TaskRun: unresolved symbol <name>` |
+| -2 | A function to export whose name is exported already, for example by another copy of the program that is still running |
+| -7 | 64 tasks exist |
+
+The checks run in the order of the steps, and the exports, the task's creation and its start happen together with interrupts off, after every check. A run that fails changes nothing: no task, heap page, code-area block, symbol or system heap memory is left taken. If the calling task ends during `TaskRun`, the file copy and the block it holds are freed as it ends.
 
 ### Console input
 

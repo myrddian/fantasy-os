@@ -48,6 +48,7 @@ const KExport kernel_exports[] = {
     { "DirList", &DirList },
     { "DirChange", &DirChange },
     { "DirCurrent", &DirCurrent },
+    { "TaskRun", &TaskRun },
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

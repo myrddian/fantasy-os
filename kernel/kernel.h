@@ -18,6 +18,8 @@
 #define SYSTEM_HEAP_MIN 0x00010000u /* the least system heap the kernel boots with */
 #define INFO_BLOCK_ADDRESS 0x003FFF00u
 #define CODE_AREA_START 0x00400000u
+#define PROGRAM_AREA_START 0x00402000u /* the code area after the shim block */
+#define CODE_AREA_END 0x00800000u
 #define PAGE_POOL_START 0x00800000u
 #define PAGE_SIZE 4096u
 #define PAGE_COUNT 1024u
@@ -116,6 +118,9 @@ typedef struct Task {
     uint32_t heap_base; /* 0 when the task uses the system heap */
     Cons32Heap heap;
     char cwd[DIR_PATH_MAX]; /* the current directory, a canonical absolute path */
+    uint32_t code_block;    /* a loaded program's code-area block, 0 for none */
+    uint8_t *load_file;     /* while the task is in TaskRun: the object read into the system heap */
+    uint32_t load_block;    /* and the code-area block being linked, both freed if the task ends */
 } Task;
 
 /* exports.c */
@@ -137,6 +142,9 @@ void console_set_attr(uint8_t attr);
 /* task.c: control blocks, spawn and exit. */
 extern KTaskEntry kernel_task_table[TASK_CAPACITY];
 void task_init(void);
+int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int32_t priority,
+                     uint32_t heap_pages, Task **out);
+void task_start(Task *task);
 int32_t task_create(void (*start)(void), uint32_t entry, const char *name, int32_t priority,
                     uint32_t heap_pages);
 int32_t task_spawn(void (*fn)(void), const char *name, int32_t priority, uint32_t heap_pages);
@@ -159,6 +167,15 @@ void sched_leave(void);
 /* fs.c: the file system lock. An ending task gives it up, and a kill of its owner waits. */
 void fs_task_end(Task *task);
 bool fs_defer_kill(Task *task);
+
+/* codearea.c: first-fit blocks in the code area, used with the lock held. */
+uint32_t codearea_alloc(uint32_t size);
+void codearea_free(uint32_t base);
+uint32_t codearea_size(uint32_t base);
+uint32_t codearea_used(void);
+
+/* load.c: programs from ELF objects (spec/abi/elf-v1.md). An ending task's program is unloaded. */
+void load_task_end(Task *task);
 
 /* trap.c: the trap handler and the crash record. */
 extern uint32_t kernel_crash_record[CRASH_RECORD_WORDS];
@@ -192,6 +209,8 @@ const char *SymName(uint32_t address, uint32_t *offset);
 int32_t SymExport(const char *name, uint32_t target);
 void SymWithdraw(const char *name);
 void WithdrawnSymbol(void);
+int32_t symbols_exportable(const char *name, uint32_t *new_entries);
+void symbols_withdraw_range(uint32_t base, uint32_t end);
 
 /* panic.c */
 void Panic(const char *message);

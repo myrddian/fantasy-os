@@ -76,13 +76,15 @@ static void fill_entry(KTaskEntry *entry, const char *name, int32_t priority, ui
     memset(entry->reserved, 0, sizeof entry->reserved);
 }
 
-/* Creates a ready task that runs start on its own stack slot with interrupts on. entry is the
- * address the table shows and start reads. heap_pages of 0 gives no heap of its own: the task
- * allocates from the system heap, as the kernel's own tasks do. Returns the id, -4 for a bad
- * argument, -7 when 64 tasks exist or -3 when the pool has no run of heap_pages pages. A failed
- * create changes nothing. */
-int32_t task_create(void (*start)(void), uint32_t entry, const char *name, int32_t priority,
-                    uint32_t heap_pages)
+/* Takes an id, a heap and a slot for a task that will run start on its own stack slot with
+ * interrupts on, and fills its entry, but leaves it off the ready queues until task_start, so the
+ * caller can finish setting it up first. entry is the address the table shows and start reads.
+ * heap_pages of 0 gives no heap of its own: the task allocates from the system heap, as the
+ * kernel's own tasks do. Returns the id, -4 for a bad argument, -7 when 64 tasks exist or -3
+ * when the pool has no run of heap_pages pages, and changes nothing on failure. Called with the
+ * lock held, which the caller keeps until task_start. */
+int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int32_t priority,
+                     uint32_t heap_pages, Task **out)
 {
     Task *task;
     int32_t id;
@@ -90,25 +92,44 @@ int32_t task_create(void (*start)(void), uint32_t entry, const char *name, int32
     if (start == NULL || name == NULL || priority < 0 || priority >= (int32_t)TASK_PRIORITIES) {
         return KERR_INVALID;
     }
-    kernel_lock();
     id = free_id();
     if (id == NO_TASK) {
-        kernel_unlock();
         return KERR_TOO_MANY;
     }
     task = &tasks[id];
     if (heap_task_create(task, heap_pages) != 0) {
-        kernel_unlock();
         return KERR_NO_SPACE;
     }
     fill_entry(task->entry, name, priority, heap_pages, entry);
     task->depth = 0;
     task->waiting_for = NO_TASK;
+    task->code_block = 0;
     memcpy(task->cwd, sched_current()->cwd, DIR_PATH_MAX);
     slots_fresh_context((uint32_t)id, start, 1, task->context);
     last_id = (uint32_t)id;
+    *out = task;
+    return id;
+}
+
+/* Makes a prepared task ready. One that outranks the caller runs at once. */
+void task_start(Task *task)
+{
     sched_ready(task);
     sched_preempt();
+}
+
+/* A ready task, with task_prepare's arguments and results. */
+int32_t task_create(void (*start)(void), uint32_t entry, const char *name, int32_t priority,
+                    uint32_t heap_pages)
+{
+    Task *task;
+    int32_t id;
+
+    kernel_lock();
+    id = task_prepare(start, entry, name, priority, heap_pages, &task);
+    if (id >= 0) {
+        task_start(task);
+    }
     kernel_unlock();
     return id;
 }
@@ -152,8 +173,9 @@ static void wake_waiters(int32_t id, int32_t code)
     }
 }
 
-/* Ends task with code: it leaves the scheduler, its heap pages return to the pool, it gives up
- * the file system lock if it holds it, its entry is freed and its waiters wake. Ending the
+/* Ends task with code: it leaves the scheduler, its heap pages return to the pool, its program
+ * is unloaded, it gives up the file system lock if it holds it, its entry is freed and its
+ * waiters wake. Ending the
  * running task switches away for good. Called with the lock held. */
 void task_end(Task *task, int32_t code)
 {
@@ -164,6 +186,7 @@ void task_end(Task *task, int32_t code)
     }
     sched_remove(task);
     heap_task_destroy(task);
+    load_task_end(task);
     fs_task_end(task);
     entry->state = TASK_FREE;
     entry->heap_pages = 0;

@@ -1,9 +1,10 @@
 #!/bin/sh
-# Usage: fat.sh prepare|checkpoint TOOL IMAGE
-#        fat.sh compare|compare-checkpoint TOOL IMAGE KERNEL-OUT
+# Usage: fat.sh prepare|checkpoint TOOL SYSTEM-IMG IMAGE
+#        fat.sh compare|compare-checkpoint TOOL SYSTEM-IMG IMAGE KERNEL-OUT
 # The disk side of the test kernel's fat tests (kernel/test/fat_test.c, fat_full_test.c and
-# fat_task_test.c). prepare makes the image the test kernel boots with: formatted, with /BIG.DAT
-# taking all but 200 clusters, so the full-disk test is short. compare builds the same image
+# fat_task_test.c). prepare makes the image the test kernel boots with: a copy of the system disk,
+# whose /BIN programs the load tests run, with /BIG.DAT taking all but 200 of the free clusters,
+# so the full-disk test is short. compare builds the same image
 # again, replays every change the fat tests make with cons32-disk, in the kernel's order, and
 # checks the image the monitor saved (KERNEL-OUT) is byte-identical (spec/disk/fat-v1.md).
 # The fill takes every free slot and cluster, which hides how earlier calls left them, so the
@@ -14,12 +15,13 @@ set -eu
 
 mode=$1
 tool=$2
-image=$3
+system=$3
+image=$4
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 
-BIG_CLUSTERS=16087 # of the 16,287 data clusters
+LEFT_CLUSTERS=200 # free after /BIG.DAT
 
 fail() {
     echo "fat: $*" >&2
@@ -27,8 +29,8 @@ fail() {
 }
 
 prepare() {
-    "$tool" "$image" format
-    head -c $((BIG_CLUSTERS * 512)) /dev/zero >"$work/big"
+    cp "$system" "$image"
+    head -c $((($(free_clusters) - LEFT_CLUSTERS) * 512)) /dev/zero >"$work/big"
     "$tool" "$image" put "$work/big" /BIG.DAT
 }
 
@@ -133,14 +135,14 @@ case $mode in
         replay_files
         replay_tasks
         replay_full
-        same "$4" ""
+        same "$5" ""
         ;;
     compare-checkpoint)
         prepare
         mark
         replay_files
         replay_tasks
-        same "$4" " before the fill"
+        same "$5" " before the fill"
         ;;
     *)
         fail "unknown mode $mode"

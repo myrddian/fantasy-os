@@ -3,7 +3,7 @@
 #include <string.h>
 
 /* The file calls on a disk image (spec/disk/fat-v1.md). The test kernel boots with an image that
- * tests/integration/kernel/fat.sh made by formatting and putting /BIG.DAT, and the fat tests run
+ * tests/integration/kernel/fat.sh made from the system disk by putting /BIG.DAT, and the tests run
  * in order: fat.sh replays every change they make with cons32-disk and compares the image the
  * monitor saves with its own, byte for byte. A change here needs the same change there. File
  * data is pattern(seed, n), byte i being 'A' + (seed + i) % 26, which fat.sh makes as well. */
@@ -118,7 +118,7 @@ bool test_fat_dirs(void)
     }
     CHECK(FileDelete("/MANY/F3") == 0 && write_pattern("/MANY/G", 20, 5) == 0);
     CHECK(lists("/MANY", "F0\nF1\nF2\nG\nF4\nF5\nF6\nF7\nF8\nF9\nF10\nF11\nF12\nF13\nF14\n", 15));
-    CHECK(lists("/", "BIG.DAT\nA.TXT\nZ.TXT\nB.TXT\nSYS/\nMANY/\n", 6));
+    CHECK(lists("/", "BIN/\nREADME.TXT\nBIG.DAT\nA.TXT\nZ.TXT\nB.TXT\nSYS/\nMANY/\n", 8));
     CHECK(lists("/SYS/BIN", "DEEP/\n", 1));
     CHECK(DirList("/", out, 10) == KERR_NO_SPACE);
 

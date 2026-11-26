@@ -1,9 +1,10 @@
 #!/bin/sh
-# Usage: kernel.sh MCP MONITOR CC KERNEL.c32n KERNEL-TEST.c32n EXPORTS.c DISK-TOOL
+# Usage: kernel.sh MCP MONITOR CC KERNEL.c32n KERNEL-TEST.c32n EXPORTS.c DISK-TOOL SYSTEM-IMG
 # The real kernel boots in cons32-mcp and its records are read back from RAM (spec/abi/kernel-v1.md).
 # The test kernel runs its unit tests in the monitor on a disk image and halts with TOS 600D when
-# all pass, and kernel/fat.sh checks the image it leaves: once on a checkpoint run that skips the
-# full-disk fill, then on the full run. A third build, with
+# all pass, and kernel/fat.sh checks the image it leaves. The image is the system disk, whose /BIN
+# programs the load tests run, filled up for the fat tests. fat.sh checks it once on a checkpoint
+# run that skips the full-disk fill, then on the full run. A third build, with
 # tests/integration/kernel/panic_main.c as its KernelMain, checks Panic on a double free.
 set -eu
 
@@ -14,6 +15,7 @@ kernel=$4
 test_kernel=$5
 exports=$6
 disk_tool=$7
+system_img=$8
 here=$(dirname "$0")
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -110,19 +112,20 @@ jq -e -s '
 
 # The test kernel: every unit test passes and the kernel halts with 600D. The PASS lines of the
 # first tests scroll off the 30-line screen, so the verdict is the TOS and the summary line, whose
-# count must match the test table (kernel/test/main_test.c, one entry per line). The trap tests run
-# last, so their lines are on the final screen.
+# count must match the test table (kernel/test/main_test.c, one entry per line). The trap and load
+# tests run last, so their lines are on the final screen.
 want_tests=$(grep -c '^    { "' "$(dirname "$exports")/test/main_test.c")
 
 # A first run on a checkpoint image skips the fill and checks the image before it.
-sh "$here/kernel/fat.sh" checkpoint "$disk_tool" "$scratch/disk.img"
+sh "$here/kernel/fat.sh" checkpoint "$disk_tool" "$system_img" "$scratch/disk.img"
 "$monitor" --native "$test_kernel" --max-clocks 300000000 --text "$scratch/screen.txt" \
     --disk "$scratch/disk.img" --disk-out "$scratch/disk-out.img" >"$scratch/run.out" 2>&1 ||
     fail "checkpoint run failed: $(cat "$scratch/run.out")"
 grep -q ' TOS=0000600D$' "$scratch/run.out" || fail "checkpoint run did not pass: $(cat "$scratch/screen.txt")"
-sh "$here/kernel/fat.sh" compare-checkpoint "$disk_tool" "$scratch/expected.img" "$scratch/disk-out.img"
+sh "$here/kernel/fat.sh" compare-checkpoint "$disk_tool" "$system_img" "$scratch/expected.img" \
+    "$scratch/disk-out.img"
 
-sh "$here/kernel/fat.sh" prepare "$disk_tool" "$scratch/disk.img"
+sh "$here/kernel/fat.sh" prepare "$disk_tool" "$system_img" "$scratch/disk.img"
 status=0
 "$monitor" --native "$test_kernel" --max-clocks 300000000 --text "$scratch/screen.txt" \
     --disk "$scratch/disk.img" --disk-out "$scratch/disk-out.img" \
@@ -138,13 +141,22 @@ grep -q ' TOS=0000600D$' "$scratch/run.out" || fail "test kernel did not halt wi
 for name in trap_divide trap_console; do
     grep -q "^PASS $name *\$" "$scratch/screen.txt" || fail "test $name did not pass"
 done
-sh "$here/kernel/fat.sh" compare "$disk_tool" "$scratch/expected.img" "$scratch/disk-out.img"
+sh "$here/kernel/fat.sh" compare "$disk_tool" "$system_img" "$scratch/expected.img" "$scratch/disk-out.img"
 # The two trap tests print the kernel's trap lines, and the task after the console trap prints.
 grep -q '^TRAP task [0-9]* divider: reason 9 at [0-9a-f]\{8\} *$' "$scratch/screen.txt" ||
     fail "no trap line for the division by zero: $(cat "$scratch/screen.txt")"
 grep -q '^TRAP task [0-9]* badputs: reason 12 at [0-9a-f]\{8\} *$' "$scratch/screen.txt" ||
     fail "no trap line for the console bus error: $(cat "$scratch/screen.txt")"
 grep -q '^console ok *$' "$scratch/screen.txt" || fail "the console failed after a trap in it"
+# The programs from /BIN: HELLO prints, MISSING's load names the symbol and BADPTR traps.
+grep -q '^HELLO from HolyC32 *$' "$scratch/screen.txt" || fail "HELLO did not print: $(cat "$scratch/screen.txt")"
+grep -q '^TaskRun: unresolved symbol NoSuchCall *$' "$scratch/screen.txt" ||
+    fail "no unresolved symbol message for MISSING: $(cat "$scratch/screen.txt")"
+grep -q '^TRAP task [0-9]* BADPTR: reason 12 at [0-9a-f]\{8\} *$' "$scratch/screen.txt" ||
+    fail "no trap line for BADPTR: $(cat "$scratch/screen.txt")"
+for name in load_hello load_args load_export load_missing load_badptr load_errors load_exhaustion; do
+    grep -q "^PASS $name *\$" "$scratch/screen.txt" || fail "test $name did not pass"
+done
 
 # Panic: a second PagesFree of the same page prints the message and halts with TOS 50414E43.
 kernel_dir=$(dirname "$exports")

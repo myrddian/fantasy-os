@@ -47,6 +47,9 @@ int32_t DirList(const char *path, uint8_t *buf, uint32_t max);
 int32_t DirChange(const char *path);
 const char *DirCurrent(void);
 
+/* Programs (spec/abi/elf-v1.md): runs the program object at path as a new task. */
+int32_t TaskRun(const char *path, int32_t priority);
+
 /* TODO(kernel-v1): the input and symbol calls are declared here as each one is exported. */
 
 #endif

@@ -173,6 +173,9 @@ static void test_text_registers(uint8_t *state)
     assert(read_word(state, CURSOR) == (CONS32_BUS_READY | 0x1234));
     assert(write_word(state, CURSOR_STYLE, 0xffff0102) == CONS32_BUS_READY);
     assert(read_word(state, CURSOR_STYLE) == (CONS32_BUS_READY | 0x0102));
+    /* Bits 7:2 are unused and read as zero. */
+    assert(write_word(state, CURSOR_STYLE, 0x12ff) == CONS32_BUS_READY);
+    assert(read_word(state, CURSOR_STYLE) == (CONS32_BUS_READY | 0x1203));
     assert(read_word(state, MODE + 12) == FAILURE);
     assert(write_word(state, MODE + 0xffc, 0) == FAILURE);
     assert(cons32_devices_valid(state));

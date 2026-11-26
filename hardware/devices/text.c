@@ -36,7 +36,7 @@ uint64_t text_register_access(uint8_t *state, uint32_t offset, bool write, uint3
         }
         reg_write(state, slot, data);
     } else {
-        reg_write(state, slot, data & 0xffff);
+        reg_write(state, slot, slot == CURSOR_STYLE ? (data & 0xff03) : (data & 0xffff));
     }
     return CONS32_BUS_READY;
 }

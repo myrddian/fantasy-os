@@ -141,7 +141,7 @@ ABI v7, snapshot v5 and native ISA v3 belong to Phase 5c, which changes the CPU;
 
 ### Hosts
 
-- **Desktop:** opens SDL audio at 44,100 Hz, S16, 2 channels, and queues frames as today (same overflow rule).
+- **Desktop:** opens SDL audio at 44,100 Hz, S16, 2 channels, and fills a 50 ms queue before unpausing playback. The desktop paces frames against cumulative time deadlines and refills the queue after an underrun. A queue exceeding 4,096 frames is cleared before refilling.
 - **Monitor:** `--wav FILE` writes a stereo 44.1 kHz WAV of the **whole run**, draining the ring during execution (bounded by a maximum length, for example 60 s, with a clear error past it), instead of only the last 4,096 samples.
 - **MCP:** `sound_inspect` returns channel and voice state; `sound_measure` runs N clocks and returns frame count, peak and RMS per side, and the count of non-silent frames, so an agent can check that sound plays and roughly how loud. No samples or files over MCP. These go in their own tool file, given that `mcp/tools.odin` is being split by 5c.
 

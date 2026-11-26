@@ -15,20 +15,28 @@ main :: proc() {
 	}
 	bass: [64]i8
 	for &point, index in bass {
-		point = 90 if index < 32 else -90
+		half := len(bass) / 2
+		phase := index % half
+		level := i8(90 * min(phase, half - phase, 4) / 4)
+		point = level if index < half else -level
 	}
 	drum: [2048]i8
 	noise := u16(0xACE1)
+	previous := 0
 	for &point, index in drum {
 		noise = (noise >> 1) ~ (u16(0 - (noise & 1)) & 0xB400)
-		point = i8((int(noise & 255) - 128) * (len(drum) - index) / len(drum))
+		sample := int(noise & 255) - 128
+		attack := min(index, 48)
+		decay := 255 * (len(drum) - index) / len(drum)
+		point = i8((sample + previous) * attack * decay * decay / (2 * 48 * 255 * 255))
+		previous = sample
 	}
 
 	module: [HEADER + 2 * PATTERN + len(lead) + len(bass) + len(drum)]byte
 	copy(module[:20], "Copper Steps")
-	instrument(module[:], 0, "Lead", len(lead), len(lead), 44)
-	instrument(module[:], 1, "Bass", len(bass), len(bass), 40)
-	instrument(module[:], 2, "Drum", len(drum), 2, 48)
+	instrument(module[:], 0, "Lead", len(lead), len(lead), 35)
+	instrument(module[:], 1, "Bass", len(bass), len(bass), 29)
+	instrument(module[:], 2, "Drum", len(drum), 2, 28)
 	module[950] = 2
 	module[953] = 1
 	copy(module[1080:1084], "M.K.")
@@ -80,7 +88,7 @@ write_score :: proc(module: []byte) {
 			cell(module, pattern, row + 4, 0, 0, notes[(beat + 1) % 8], 3, 4)
 			cell(module, pattern, row, 1, 2, 214, 0, 0)
 			cell(module, pattern, row + 6, 1, 0, 0, 0xA, 2)
-			cell(module, pattern, row, 2, 1, 320, 0xC, 24)
+			cell(module, pattern, row, 2, 1, 320, 0xC, 18)
 			cell(module, pattern, row, 3, 3, 285, 0xE, 0x93)
 		}
 	}

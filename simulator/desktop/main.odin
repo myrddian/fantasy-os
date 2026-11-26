@@ -9,6 +9,7 @@ import sdl "vendor:sdl2"
 
 CLOCK_HZ :: 16_000_000
 REFRESH_HZ :: 60
+MAX_FRAME_LAG_MS :: 100
 
 main :: proc() {
 	options, ok := parse_options(os.args[1:])
@@ -58,13 +59,13 @@ open_window :: proc(system: ^machine.Machine, options: Options) -> bool {
 	}
 	defer sdl.DestroyRenderer(renderer)
 	audio := start_audio()
-	if options.once && audio == 0 {
+	if options.once && audio.id == 0 {
 		return false
 	}
-	defer if audio != 0 {
-		sdl.CloseAudioDevice(audio)
+	defer if audio.id != 0 {
+		sdl.CloseAudioDevice(audio.id)
 	}
-	return run_desktop(system, renderer, audio, options)
+	return run_desktop(system, renderer, &audio, options)
 }
 
 load_image :: proc(system: ^machine.Machine, path: string) -> bool {
@@ -97,30 +98,10 @@ sdl_error :: proc(message: string) -> bool {
 	return false
 }
 
-start_audio :: proc() -> sdl.AudioDeviceID {
-	if sdl.InitSubSystem({.AUDIO}) != 0 {
-		sdl_error("Audio output unavailable")
-		return 0
-	}
-	spec := sdl.AudioSpec{
-		freq = machine.SAMPLE_RATE,
-		format = sdl.AUDIO_S16SYS,
-		channels = machine.SAMPLE_CHANNELS,
-		samples = 512,
-	}
-	audio := sdl.OpenAudioDevice(nil, false, &spec, nil, {})
-	if audio == 0 {
-		sdl_error("Audio output unavailable")
-		return 0
-	}
-	sdl.PauseAudioDevice(audio, false)
-	return audio
-}
-
 run_desktop :: proc(
 	system: ^machine.Machine,
 	renderer: ^sdl.Renderer,
-	audio: sdl.AudioDeviceID,
+	audio: ^Audio_Output,
 	options: Options,
 ) -> bool {
 	pixels, alloc_error := make([]byte, machine.MAX_RGB_BYTES)
@@ -140,8 +121,8 @@ run_desktop :: proc(
 	frame_ms: u32
 	terminal := false
 	remaining := options.vblanks
+	frame_deadline := sdl.GetTicks()
 	for poll_input(system, &controllers) {
-		frame_start := sdl.GetTicks()
 		if !terminal {
 			state, ok := advance_frame(system, &frame_clock, &remaining)
 			if !ok {
@@ -153,7 +134,7 @@ run_desktop :: proc(
 		if !present(system, renderer, &display, pixels) {
 			return false
 		}
-		if audio != 0 && !play_samples(system, audio) {
+		if audio.id != 0 && !play_samples(system, audio, terminal) {
 			return sdl_error("Could not queue audio")
 		}
 		if options.once && (terminal || (options.vblanks != 0 && remaining == 0)) {
@@ -164,9 +145,16 @@ run_desktop :: proc(
 		frame_ms += 1000
 		period := frame_ms / REFRESH_HZ
 		frame_ms %= REFRESH_HZ
-		elapsed := sdl.GetTicks() - frame_start
-		if !options.once && elapsed < period {
-			sdl.Delay(period - elapsed)
+		if !options.once {
+			// A late wake-up borrows time from the next frame instead of slowing the audio clock.
+			frame_deadline += period
+			now := sdl.GetTicks()
+			delay := i32(frame_deadline - now)
+			if delay > 0 {
+				sdl.Delay(u32(delay))
+			} else if delay < -MAX_FRAME_LAG_MS {
+				frame_deadline = now
+			}
 		}
 	}
 
@@ -217,17 +205,4 @@ run_frame_clocks :: proc(system: ^machine.Machine, budget: u32) -> machine.State
 		remaining -= step
 	}
 	return state
-}
-
-play_samples :: proc(system: ^machine.Machine, audio: sdl.AudioDeviceID) -> bool {
-	bytes_per_frame :: size_of(i16) * machine.SAMPLE_CHANNELS
-	frames: [machine.SAMPLE_CHANNELS * machine.SAMPLE_CAPACITY]i16
-	count := machine.read_audio(system, frames[:])
-	if count == 0 {
-		return true
-	}
-	if sdl.GetQueuedAudioSize(audio) > bytes_per_frame * machine.SAMPLE_CAPACITY {
-		sdl.ClearQueuedAudio(audio)
-	}
-	return sdl.QueueAudio(audio, &frames[0], u32(bytes_per_frame * count)) == 0
 }

@@ -119,7 +119,8 @@ await_samples 'all(.channels[0:4][]; .control == 1)' 300
 check '[.channels[0:4][].rate] == [12315,24630,16471,18494] and
        [.channels[0:4][].pan] == [64,192,192,64]' "first row pitches or panning"
 call sound_measure '{"clocks":16000000}'
-check '.frames == 44100 and .nonsilent_frames > 40000 and .peak_left > 0 and .peak_right > 0' "MOD stereo output"
+check '.frames == 44100 and .nonsilent_frames > 40000 and
+       .peak_left > 0 and .peak_left < 32767 and .peak_right > 0 and .peak_right < 32767' "MOD stereo output or clipping"
 type_text "$(printf '\003')"
 clocks 1000000
 inspect

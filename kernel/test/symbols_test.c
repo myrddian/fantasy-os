@@ -8,7 +8,10 @@
 
 #define JMP_OPCODE 0x0Eu
 
+extern char __bss_start[];
+
 typedef int (*IntFn)(int);
+typedef void (*VoidFn)(void);
 typedef size_t (*LengthFn)(const char *);
 
 static int twice(int x)
@@ -141,14 +144,18 @@ bool test_sym_invalid(void)
     return ok;
 }
 
-/* An address inside a function or a shim gives the symbol's name and the offset from it. */
+/* An address inside a function or a shim gives the symbol's name and the offset from it. An
+ * address past the kernel image names nothing, and a NULL offset is not written. */
 bool test_sym_name(void)
 {
     uint32_t shim = SymLookup("memcpy");
     uint32_t offset = 99;
     bool ok;
 
-    ok = same_name(SymName((uint32_t)&strlen, &offset), "strlen") && offset == 0;
+    ok = SymName((uint32_t)__bss_start, &offset) == NULL && offset == 99;
+    ok = ok && SymName(PAGE_POOL_START, &offset) == NULL && SymName(0x00402000u, &offset) == NULL;
+    ok = ok && SymName((uint32_t)__bss_start - 4u, NULL) != NULL;
+    ok = ok && same_name(SymName((uint32_t)&strlen, &offset), "strlen") && offset == 0;
     ok = ok && same_name(SymName((uint32_t)&strlen + 8, &offset), "strlen") && offset == 8;
     ok = ok && same_name(SymName(shim + 4, &offset), "memcpy") && offset == 4;
     ok = ok && SymName(0, &offset) == NULL;
@@ -156,4 +163,24 @@ bool test_sym_name(void)
     ok = ok && same_name(SymName((uint32_t)&thrice + 4, &offset), "TestNamed") && offset == 4;
     SymWithdraw("TestNamed");
     return ok && !same_name(SymName((uint32_t)&thrice, &offset), "TestNamed");
+}
+
+static VoidFn withdrawn_shim;
+
+static void call_withdrawn(void)
+{
+    withdrawn_shim();
+    TaskExit(0);
+}
+
+/* A task that calls a withdrawn symbol through its shim ends with exit code -10. */
+bool test_sym_withdrawn_call(void)
+{
+    bool ok = SymExport("TestGone", (uint32_t)&twice) == 0;
+    int32_t id;
+
+    withdrawn_shim = (VoidFn)SymLookup("TestGone");
+    SymWithdraw("TestGone");
+    id = TaskSpawnFn(&call_withdrawn, "stale", TASK_BACKGROUND, 1);
+    return ok && id > 0 && TaskWait(id) == KERR_UNRESOLVED;
 }

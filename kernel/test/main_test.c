@@ -2,8 +2,8 @@
 
 #include "cons32.h"
 
-/* The test kernel's KernelMain: it runs every unit test, prints PASS or FAIL with the test's name
- * and halts with TOS 600D when all passed, BAD otherwise. */
+/* The test kernel's KernelMain, which runs as the kernel task: it runs every unit test, prints
+ * PASS or FAIL with the test's name and halts with TOS 600D when all passed, BAD otherwise. */
 
 #define ALL_PASSED 0x600Du
 #define SOME_FAILED 0xBADu
@@ -25,6 +25,18 @@ static const KTest tests[] = {
     { "sym_reexport", &test_sym_reexport },
     { "sym_invalid", &test_sym_invalid },
     { "sym_name", &test_sym_name },
+    { "sym_withdrawn_call", &test_sym_withdrawn_call },
+    { "sched_preemption", &test_sched_preemption },
+    { "sched_priority", &test_sched_priority },
+    { "sched_sleep", &test_sched_sleep },
+    { "sched_stress", &test_sched_stress },
+    { "task_table", &test_task_table },
+    { "task_wait", &test_task_wait },
+    { "task_kill", &test_task_kill },
+    { "task_heap", &test_task_heap },
+    { "task_limits", &test_task_limits },
+    { "trap_divide", &test_trap_divide },
+    { "trap_console", &test_trap_console },
 };
 
 void KernelMain(void)
@@ -36,7 +48,7 @@ void KernelMain(void)
     for (i = 0; i < count; i++) {
         bool ok = tests[i].run();
 
-        Print("%s %s\n", ok ? "PASS" : "FAIL", tests[i].name);
+        console_print("%s %s\n", ok ? "PASS" : "FAIL", tests[i].name);
         if (!ok) {
             failed++;
         }

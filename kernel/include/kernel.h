@@ -20,7 +20,22 @@
 #define KERR_NOT_PROGRAM -9
 #define KERR_UNRESOLVED -10
 
-/* TODO(kernel-v1): the task, time, file, directory, input and symbol calls are declared here as
- * each one is exported. */
+/* Task priorities: a lower number runs first. */
+#define TASK_SYSTEM 0
+#define TASK_INTERACTIVE 1
+#define TASK_BACKGROUND 2
+
+/* Tasks and time. */
+int32_t TaskSpawnFn(void (*fn)(void), const char *name, int32_t priority, uint32_t heap_pages);
+void TaskExit(int32_t code);
+int32_t TaskKill(int32_t id);
+void TaskYield(void);
+void TaskSleep(uint32_t ms);
+int32_t TaskWait(int32_t id);
+int32_t TaskId(void);
+uint32_t TimeMs(void);
+
+/* TODO(kernel-v1): the file, directory, input and symbol calls are declared here as each one is
+ * exported. */
 
 #endif

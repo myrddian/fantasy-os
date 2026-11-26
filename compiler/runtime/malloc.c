@@ -3,7 +3,7 @@
 
 #include "cons32.h"
 
-/* First-fit allocator with immediate coalescing, on the heap [start, end). Every block starts
+/* First-fit allocator with immediate coalescing, on a heap [start, end). Every block starts
  * with an 8-byte header and a payload that is a multiple of 8, so payloads are 8-aligned.
  *
  *   size: the whole block in bytes, header included, with bit 0 set while it is in use
@@ -30,11 +30,11 @@ typedef struct Block {
 #define MIN_BLOCK 16u
 #define IN_USE 1u
 
-static char *heap_start;
-static char *heap_top;
-static char *heap_end;
-static char *search_start; /* no block below this address is free */
-static Block *last_block;  /* the block that ends at heap_top, or NULL */
+/* Every heap's state is a Cons32Heap (cons32.h), so one allocator serves any number of heaps:
+ * the program's own heap, which malloc and the other standard calls use, and the kernel's task
+ * heaps. In a heap, search_start is an address below which no block is free, and last_block
+ * the block that ends at top, or NULL. */
+static Cons32Heap program_heap;
 
 static uint32_t block_size(const Block *b)
 {
@@ -51,26 +51,31 @@ static Block *block_prev(Block *b)
     return b->prev == 0 ? NULL : (Block *)((char *)b - b->prev);
 }
 
+void cons32_heap_create(Cons32Heap *heap, void *start, void *end)
+{
+    heap->start = (char *)(((uintptr_t)start + 7u) & ~7u);
+    heap->top = heap->start;
+    heap->end = (char *)end;
+    heap->search_start = heap->start;
+    heap->last_block = NULL;
+}
+
 void cons32_heap_init(void *start, void *end)
 {
-    heap_start = (char *)(((uintptr_t)start + 7u) & ~7u);
-    heap_top = heap_start;
-    search_start = heap_start;
-    last_block = NULL;
-    heap_end = (char *)end;
+    cons32_heap_create(&program_heap, start, end);
 }
 
 /* Sets the size of a block and the prev field of the block above it, when there is one. */
-static void set_block(Block *b, uint32_t size, uint32_t flag)
+static void set_block(Cons32Heap *heap, Block *b, uint32_t size, uint32_t flag)
 {
     b->size = size | flag;
-    if ((char *)b + size < heap_top) {
+    if ((char *)b + size < heap->top) {
         block_next(b)->prev = size;
     }
 }
 
 /* Marks the first part of a free block as used, and frees the remainder as a separate block. */
-static void take(Block *b, uint32_t need)
+static void take(Cons32Heap *heap, Block *b, uint32_t need)
 {
     uint32_t total = block_size(b);
 
@@ -78,8 +83,8 @@ static void take(Block *b, uint32_t need)
         Block *rest = (Block *)((char *)b + need);
 
         rest->prev = need;
-        set_block(rest, total - need, 0);
-        set_block(b, need, IN_USE);
+        set_block(heap, rest, total - need, 0);
+        set_block(heap, b, need, IN_USE);
     } else {
         b->size = total | IN_USE;
     }
@@ -88,13 +93,14 @@ static void take(Block *b, uint32_t need)
 /* First fit from search_start, below which no block is free. The walk is written out without
  * helper calls, because the compiler does not inline and a call costs about 70 clocks. While
  * every block passed so far is in use, search_start moves up past it. */
-static Block *find_fit(uint32_t need)
+static Block *find_fit(Cons32Heap *heap, uint32_t need)
 {
-    char *p = search_start;
+    char *p = heap->search_start;
+    char *top = heap->top;
     int all_used = 1;
     uint32_t size;
 
-    while (p < heap_top) {
+    while (p < top) {
         size = ((Block *)p)->size;
         if ((size & IN_USE) == 0) {
             if (size >= need) {
@@ -102,7 +108,7 @@ static Block *find_fit(uint32_t need)
             }
             all_used = 0;
         } else if (all_used) {
-            search_start = p + (size & ~IN_USE);
+            heap->search_start = p + (size & ~IN_USE);
         }
         p += size & ~IN_USE;
     }
@@ -110,63 +116,63 @@ static Block *find_fit(uint32_t need)
 }
 
 /* A new block, or a free last block grown, out of the untouched memory. */
-static Block *extend(uint32_t need)
+static Block *extend(Cons32Heap *heap, uint32_t need)
 {
-    Block *last = last_block;
+    Block *last = (Block *)heap->last_block;
     uint32_t grow = need;
     Block *b;
 
     if (last != NULL && (last->size & IN_USE) == 0) {
         grow = need - block_size(last);
     }
-    if ((uint32_t)(heap_end - heap_top) < grow) {
+    if ((uint32_t)(heap->end - heap->top) < grow) {
         return NULL;
     }
     if (grow != need) {
-        heap_top += grow;
+        heap->top += grow;
         last->size += grow;
         return last;
     }
-    b = (Block *)heap_top;
+    b = (Block *)heap->top;
     b->prev = last == NULL ? 0 : block_size(last);
     b->size = need;
-    heap_top += need;
-    last_block = b;
+    heap->top += need;
+    heap->last_block = b;
     return b;
 }
 
 /* The block size for a payload, or 0 when no heap could hold it. */
-static uint32_t block_need(size_t size)
+static uint32_t block_need(const Cons32Heap *heap, size_t size)
 {
     uint32_t need;
 
-    if (size > (size_t)(heap_end - heap_start)) {
+    if (size > (size_t)(heap->end - heap->start)) {
         return 0;
     }
     need = (((uint32_t)size + 7u) & ~7u) + HEADER;
     return need < MIN_BLOCK ? MIN_BLOCK : need;
 }
 
-void *malloc(size_t size)
+void *cons32_heap_alloc(Cons32Heap *heap, size_t size)
 {
-    uint32_t need = block_need(size);
+    uint32_t need = block_need(heap, size);
     Block *b;
 
-    if (heap_start == NULL || need == 0) {
+    if (heap->start == NULL || need == 0) {
         return NULL;
     }
-    b = find_fit(need);
+    b = find_fit(heap, need);
     if (b == NULL) {
-        b = extend(need);
+        b = extend(heap, need);
     }
     if (b == NULL) {
         return NULL;
     }
-    take(b, need);
+    take(heap, b, need);
     return (char *)b + HEADER;
 }
 
-void free(void *ptr)
+void cons32_heap_free(Cons32Heap *heap, void *ptr)
 {
     Block *b;
     Block *other;
@@ -182,45 +188,45 @@ void free(void *ptr)
         b = other;
     }
     other = block_next(b);
-    if ((char *)other < heap_top && (other->size & IN_USE) == 0) {
+    if ((char *)other < heap->top && (other->size & IN_USE) == 0) {
         b->size += block_size(other);
     }
-    if ((char *)b < search_start) {
-        search_start = (char *)b;
+    if ((char *)b < heap->search_start) {
+        heap->search_start = (char *)b;
     }
-    if ((char *)b + block_size(b) == heap_top) {
-        last_block = block_prev(b);
-        heap_top = (char *)b;
+    if ((char *)b + block_size(b) == heap->top) {
+        heap->last_block = block_prev(b);
+        heap->top = (char *)b;
     } else {
-        set_block(b, block_size(b), 0);
+        set_block(heap, b, block_size(b), 0);
     }
 }
 
-void *calloc(size_t count, size_t size)
+void *cons32_heap_calloc(Cons32Heap *heap, size_t count, size_t size)
 {
     void *p;
 
     if (size != 0 && count > 0xFFFFFFFFu / size) {
         return NULL;
     }
-    p = malloc(count * size);
+    p = cons32_heap_alloc(heap, count * size);
     if (p != NULL) {
         memset(p, 0, count * size);
     }
     return p;
 }
 
-void *realloc(void *ptr, size_t size)
+void *cons32_heap_realloc(Cons32Heap *heap, void *ptr, size_t size)
 {
     Block *b;
     void *fresh;
     uint32_t have;
 
     if (ptr == NULL) {
-        return malloc(size);
+        return cons32_heap_alloc(heap, size);
     }
     if (size == 0) {
-        free(ptr);
+        cons32_heap_free(heap, ptr);
         return NULL;
     }
     b = (Block *)((char *)ptr - HEADER);
@@ -228,10 +234,32 @@ void *realloc(void *ptr, size_t size)
     if (size <= have) {
         return ptr;
     }
-    fresh = malloc(size);
+    fresh = cons32_heap_alloc(heap, size);
     if (fresh != NULL) {
         memcpy(fresh, ptr, have);
-        free(ptr);
+        cons32_heap_free(heap, ptr);
     }
     return fresh;
+}
+
+/* The standard calls, on the program's own heap. */
+
+void *malloc(size_t size)
+{
+    return cons32_heap_alloc(&program_heap, size);
+}
+
+void free(void *ptr)
+{
+    cons32_heap_free(&program_heap, ptr);
+}
+
+void *calloc(size_t count, size_t size)
+{
+    return cons32_heap_calloc(&program_heap, count, size);
+}
+
+void *realloc(void *ptr, size_t size)
+{
+    return cons32_heap_realloc(&program_heap, ptr, size);
 }

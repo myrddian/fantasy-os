@@ -72,14 +72,33 @@ uint32_t PagesAlloc(uint32_t n)
 }
 
 /* Returns n pages from base to the pool. Only the kernel frees pages, so a range outside the
- * pool is a kernel bug. */
+ * pool, or one with a page that is not allocated, as a second free of the same pages would be,
+ * is a kernel bug. */
 void PagesFree(uint32_t base, uint32_t n)
 {
     uint32_t first = (base - PAGE_POOL_START) / PAGE_SIZE;
+    uint32_t i;
 
     if (base < PAGE_POOL_START || base % PAGE_SIZE != 0 || n == 0 || first >= PAGE_COUNT ||
         n > PAGE_COUNT - first) {
         Panic("PagesFree: range outside the page pool");
     }
+    for (i = first; i < first + n; i++) {
+        if (!page_used(i)) {
+            Panic("PagesFree: page not allocated");
+        }
+    }
     mark_pages(first, n, false);
+}
+
+/* The number of allocated pages, for tests that check the pool is as it was. */
+uint32_t memory_pages_used(void)
+{
+    uint32_t used = 0;
+    uint32_t i;
+
+    for (i = 0; i < PAGE_COUNT; i++) {
+        used += page_used(i);
+    }
+    return used;
 }

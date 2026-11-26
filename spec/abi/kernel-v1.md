@@ -26,18 +26,20 @@ Signatures use the HolyC32 type names of [HolyC32 v1](../lang/holyc32-v1.md#type
 
 The code at address 0 calls `_start`, as for every C program ([startup](c-calling-v1.md#startup)), and the kernel's `_start` never returns. It runs these steps in order:
 
-1. Clear BSS, from `__bss_start` to `__bss_end`. This runs on the native default stacks, whose tops are stack slot 63.
+1. Write 0 over the [info block](#info-block)'s magic, so a block left in RAM by an earlier run is not taken for this kernel's before step 5 writes it. Clear BSS, from `__bss_start` to `__bss_end`. This runs on the native default stacks, whose tops are stack slot 63.
 2. Move onto stack slot 0, the idle task's, with a load-only `__builtin_switch_context(0, context)` ([context switch](../lang/c-builtins-v1.md#context-switch)). The context is a fresh one: DS_LIMIT `00E00000`, DS_BASE and DSP `00E04000`, RS_LIMIT `00F00000`, RS_BASE and FP `00F04000`, RSP `00F03FFC` holding the address of the boot continuation, and IE 0. The switch ends in `RET`, so the continuation runs with interrupts off, and it never returns. The default stacks are abandoned, so no task's slot overlaps a live kernel stack. Every later step runs on slot 0.
 3. Give the allocator the system heap, from `__heap_start` to `003FFF00`.
 4. Select text mode and clear the console.
-5. Check the system heap's size, empty the page pool, export the kernel's functions in [export table](#exports) order, write the [info block](#info-block) (the magic last), and print `CONS-32 kernel 1` on the first line of the console.
-6. Call `KernelMain()`. The real kernel's `KernelMain` idles. TODO(kernel-v1): it starts the shell.
+5. Check the system heap's size, empty the page pool, make the boot code task 0, the idle task, export the kernel's functions in [export table](#exports) order, write the [info block](#info-block) (the magic last), install the [trap handler](#traps) and print `CONS-32 kernel 1` on the first line of the console.
+6. Start timer 0 with a period of 160,000 edges, enable interrupt source 0 and enable interrupts ([scheduling](#scheduling)).
+7. Spawn `KernelMain()` as task 1, named `kernel`, at system priority with no heap pages of its own, so it allocates from the system heap. It runs at once, and if it returns the task ends with exit code 0. The real kernel's `KernelMain` returns at once. TODO(kernel-v1): it starts the shell.
+8. Loop on `TaskYield()` as the idle task.
 
-The kernel replaces the runtime's `start.c` (it is built with [`-nostart`](../lang/c-builtins-v1.md#target-options)), so it also defines `abort`, `exit` and `abs`.
+The kernel replaces the runtime's `start.c` (it is built with [`-nostart`](../lang/c-builtins-v1.md#target-options)), so it also defines `abort`, `exit` and `abs` for its own code, where a call of `abort` or `exit` panics. Programs reach the exported `abort` and `exit` instead ([exports](#exports)).
 
 ### Panic
 
-`U0 Panic(U8 *message)` disables interrupts, prints `PANIC: ` and the message and a newline on the console, and halts with TOS `50414E43` ("PANC" as a big-endian word). The kernel panics on a fault in its own state, such as a page range outside the pool, and when `KernelMain` returns. `Panic` is not exported.
+`U0 Panic(U8 *message)` disables interrupts, prints `PANIC: ` and the message and a newline on the console, and halts with TOS `50414E43` ("PANC" as a big-endian word). The kernel panics on a fault in its own state, such as a page range outside the pool, a second free of the same pages, a trap in the idle task or a reentry of the scheduler. `Panic` is not exported.
 
 ## Info block
 
@@ -56,7 +58,7 @@ The info block is 256 bytes at `003FFF00`. It is the one fixed address a debugge
 | 32 | Current task id |
 | 36 | Tick count |
 
-The kernel updates the symbol count when an export adds an entry. TODO(kernel-v1): the current task id and the tick count are kept live once the kernel has tasks and the timer. Until then both are 0.
+The kernel updates the symbol count when an export adds an entry, the current task id on every task switch and the tick count on every timer tick.
 
 ## Crash record
 
@@ -71,7 +73,7 @@ The crash record is 128 bytes in kernel memory, at the address in the info block
 | 72 | 4 | Backtrace count, 0 to 13 |
 | 76 | 52 | Up to 13 return addresses, innermost first |
 
-TODO(kernel-v1): the trap handler, the order in which it writes the record and the backtrace walk.
+The [trap handler](#traps) writes every field but the sequence first and bumps the sequence last, so a reader that sees the sequence change sees a whole record. Backtrace entries past the count are 0.
 
 ## Task table
 
@@ -89,7 +91,7 @@ The task table holds 64 entries of 64 bytes, at the address in the info block. E
 | 40 | 4 | Parent id |
 | 44 | 20 | Reserved, 0 |
 
-TODO(kernel-v1): the table is all zero until the kernel has tasks. The task calls keep it live.
+The table is kept live: the kernel makes every change of a task's state, priority or exit code in its entry. At boot every entry is free with its own id and exit code -1, except entry 0, the idle task, named `idle` at background priority. A task's entry is filled when it is spawned: its name truncated to 15 bytes, its heap pages (0 for a task on the system heap), its entry address (the function `TaskSpawnFn` was given), exit code 0 and the id of the task that spawned it. When the task ends, the entry becomes free, its heap pages 0 and its exit code the task's, and it keeps its name until the id is used again. A running task is in state 2, a task in a ready queue in state 1, a task in `TaskWait` in state 3 and a task in `TaskSleep` in state 4.
 
 ## Symbol table
 
@@ -103,23 +105,25 @@ The symbol table holds up to 1,024 entries of 32 bytes, at the address in the in
 
 ### Shims
 
-Entry i owns the shim at `00400000 + 8·i`, which is two words: `0000000E` (`JMP`) and the entry's target. Every kernel function a program may call is reached through its shim, and so is every function a loaded program exports. Moving a function, or redefining a symbol, only rewrites the second word of its shim, so every caller follows. A withdrawn symbol's shim jumps to `WithdrawnSymbol`. TODO(kernel-v1): `WithdrawnSymbol` panics until tasks exist, and then kills its caller with exit code -10.
+Entry i owns the shim at `00400000 + 8·i`, which is two words: `0000000E` (`JMP`) and the entry's target. Every kernel function a program may call is reached through its shim, and so is every function a loaded program exports. Moving a function, or redefining a symbol, only rewrites the second word of its shim, so every caller follows. A withdrawn symbol's shim jumps to `WithdrawnSymbol`, which ends the calling task with exit code -10, as `TaskExit(-10)` does. A call from the idle task panics.
 
 ### Symbol calls
 
 - `I32 SymExport(U8 *name, U32 target)` gives name a shim that jumps to target and returns 0. It returns -4 for a NULL or empty name, a name longer than 23 bytes or a target of 0, -2 when name is exported, and -3 when the table is full. Exporting a withdrawn name reuses its entry and shim. A new name takes the next entry and updates the info block's symbol count. A rejected export changes nothing.
 - `U0 SymWithdraw(U8 *name)` sets name's target to 0 and points its shim at `WithdrawnSymbol`. A name that is not exported is left alone.
 - `U32 SymLookup(U8 *name)` returns the shim address of an exported name, or 0 for a withdrawn or unknown name.
-- `U8 *SymName(U32 address, U32 *offset)` returns the name of the symbol that address belongs to and stores address minus the symbol's address at offset, unless offset is NULL. An address in the used part of the shim block belongs to that shim's entry, withdrawn or not, and the offset is from the shim. Any other address belongs to the exported symbol with the highest target at or below it, and the offset is from that target. It returns NULL, storing nothing, when no symbol fits. The name is the table entry's own storage.
+- `U8 *SymName(U32 address, U32 *offset)` returns the name of the symbol that address belongs to and stores address minus the symbol's address at offset, unless offset is NULL. An address in the used part of the shim block belongs to that shim's entry, withdrawn or not, and the offset is from the shim. An address in the kernel image, below `__bss_start`, belongs to the exported symbol with the highest target at or below it, and the offset is from that target: a symbol extends to the next exported target or to the image end. Any other address belongs to no symbol. It returns NULL, storing nothing, when no symbol fits. The name is the table entry's own storage.
 
 ## Page pool
 
 The page pool is 1,024 pages of 4 KiB from `00800000`. A page is free or allocated. The pool starts empty at boot.
 
 - `U32 PagesAlloc(U32 n)` takes the lowest run of n free pages and returns the address of its first page. It returns 0, taking nothing, when n is 0, when n is above 1,024 or when no run of n free pages exists.
-- `U0 PagesFree(U32 base, U32 n)` returns the n pages from base to the pool. base must be a page address in the pool and the n pages must lie inside it, or the kernel panics. Only the kernel frees pages.
+- `U0 PagesFree(U32 base, U32 n)` returns the n pages from base to the pool. base must be a page address in the pool, the n pages must lie inside it and every one of them must be allocated, or the kernel panics with `PagesFree: range outside the page pool` or `PagesFree: page not allocated`. So a second free of the same pages panics. Only the kernel frees pages.
 
-TODO(kernel-v1): task heaps are made of pool pages and return to the pool when their task ends.
+### Task heaps
+
+A task spawned by `TaskSpawnFn` owns one run of heap pages from the pool, which the runtime's allocator manages as a heap of its own (`cons32_heap_create` and the other `cons32_heap_` calls of `cons32.h`). The exported `malloc`, `free`, `realloc` and `calloc` work on the calling task's heap. When the task ends, however it ends, its pages return to the pool, and so does everything it allocated. The kernel's own tasks, idle and `kernel`, have no pages and allocate from the system heap, and the exports lock the system heap while they use it.
 
 ## Errors
 
@@ -150,7 +154,11 @@ At boot the kernel exports each entry of its export table, in order, so the firs
 | Program end | `exit`, `abort` |
 | Other | `abs` |
 
-Until the kernel has tasks, `malloc`, `free`, `realloc` and `calloc` use the system heap, and `exit` and `abort` panic. TODO(kernel-v1): they then use the calling task's heap, `exit` is `TaskExit` and `abort` kills the caller with exit code -1. The kernel changes them by re-pointing their shims.
+After them come the core calls in this order: `TaskSpawnFn`, `TaskExit`, `TaskKill`, `TaskYield`, `TaskSleep`, `TaskWait`, `TaskId` and `TimeMs`.
+
+- The console exports keep the runtime's meaning, and each one holds interrupts off for the whole call, because every task shares the console. A task that traps inside one leaves no lock behind ([traps](#traps)).
+- `malloc`, `free`, `realloc` and `calloc` use the calling task's heap ([task heaps](#task-heaps)).
+- `exit(code)` is `TaskExit(code)`, and `abort()` ends the caller with exit code -1.
 
 ## Core API
 
@@ -160,20 +168,50 @@ In the C declarations, every `name` and `path` parameter below is `const char *`
 
 ### Tasks and time
 
-TODO(kernel-v1): semantics, the scheduler and preemption.
+A task runs a function on its own stacks: task i has stack slot i and task table entry i. There are at most 64 tasks, ids 0 to 63, and task 0 is the idle task, which runs only when no other task is ready. Priorities are 0 system (`TASK_SYSTEM`), 1 interactive (`TASK_INTERACTIVE`) and 2 background (`TASK_BACKGROUND`). Ids are handed out in turn: a spawn takes the first free id after the last one handed out, wrapping past 63 to 1.
 
 | Signature | Result |
 | --- | --- |
-| `I32 TaskSpawnFn(U0 (*fn)(), U8 *name, I32 priority, U32 heap_pages)` | The new task's id, or -3 or -7. A heap_pages of 0 means 16 pages |
+| `I32 TaskSpawnFn(U0 (*fn)(), U8 *name, I32 priority, U32 heap_pages)` | The new task's id, or -3, -4 or -7. A heap_pages of 0 means 16 pages |
 | `U0 TaskExit(I32 code)` | Does not return |
-| `I32 TaskKill(I32 id)` | 0 or a negative code |
+| `I32 TaskKill(I32 id)` | 0, -1 or -4 |
 | `U0 TaskYield()` | |
 | `U0 TaskSleep(U32 ms)` | |
-| `I32 TaskWait(I32 id)` | The task's exit code, after blocking until it ends |
+| `I32 TaskWait(I32 id)` | The task's exit code, after blocking until it ends, or -4 |
 | `I32 TaskId()` | The calling task's id |
 | `U32 TimeMs()` | Ticks × 10 |
 | `I32 TaskInfo(I32 id, KTaskInfo *out)` | Copies one task table entry; 0 or a negative code |
 | `I32 TaskForeground(I32 id)` | Routes console input to the task; 0 or a negative code |
+
+- **`TaskSpawnFn`** creates a ready task that calls fn with interrupts enabled and ends with exit code 0 if fn returns. Its heap is heap_pages pool pages, 16 (64 KiB) when heap_pages is 0. It returns -4 for a NULL fn or name or a priority outside 0–2, -7 when 64 tasks exist and -3 when the pool has no run of heap_pages free pages, in that order of checks. A failed spawn changes nothing: no entry, slot or page is taken. A new task that outranks the caller runs at once.
+- **`TaskExit(code)`** ends the calling task with code. Its heap pages return to the pool, its entry becomes free and every task waiting for it wakes with code. It does not return. TODO(kernel-v1): the symbols a program exported are withdrawn.
+- **`TaskKill(id)`** ends task id the same way with exit code -1, and returns 0. Killing the caller does not return. It returns -4 for id 0 and -1 for an id that is out of range or free.
+- **`TaskYield()`** lets every other ready task of the caller's priority run before the caller runs again, and lets a higher-priority task run if one is ready.
+- **`TaskSleep(ms)`** blocks until `TimeMs()` has advanced by at least ms, then makes the task ready. It wakes on the tick that ends the wait, so it sleeps ⌈ms / 10⌉ ticks. `TaskSleep(0)` is `TaskYield()`.
+- **`TaskWait(id)`** blocks until task id ends and returns its exit code. If id is already free it returns the exit code its last task left, which stays in the entry until the id is used again, or -1 for an id never used. It returns -4 for id 0, the caller's own id or an id out of range, and when the caller is the idle task, which never blocks. In the idle task `TaskSleep` only yields.
+- **`TimeMs()`** is the tick count times 10. It wraps modulo 2^32.
+- A task calls these with interrupts enabled and they return with interrupts enabled. Kernel code may call `TaskYield`, `TaskSleep` and `TaskWait` while it holds interrupts off, and they return with interrupts still off ([scheduling](#scheduling)).
+
+### Scheduling
+
+- **Order.** Each priority has a first-in, first-out ready queue. The highest-priority ready task runs, and within a priority tasks take turns. The idle task is in no queue: it runs when every queue is empty, and every other task outranks it. A task that stops running while still ready, because its slice ended or it yielded, goes to the back of its queue.
+- **Ticks.** Timer 0 interrupts every 160,000 edges, 10 ms at the nominal 16 MHz. The handler acknowledges the timer's expiry bit and interrupt source 0, counts the tick, makes every sleeper whose wait has ended ready, and ends the running task's slice. A slice is one tick. A task woken by the tick that outranks the running task runs at once.
+- **Interrupts off.** The scheduler runs only with interrupts disabled, so a tick never interrupts a yield, a sleep, a wait or a task switch, and the scheduler is never reentered; the kernel panics if it is. Kernel calls that touch shared state disable interrupts for their duration. They nest, and the nesting depth belongs to the running task: a switch saves it with the task's context and each task resumes with its own interrupt enable.
+- **Switch.** A switch uses `__builtin_switch_context` ([context switch](../lang/c-builtins-v1.md#context-switch)). A new task starts with a fresh context on its stack slot, with IE 1.
+
+### Traps
+
+At boot the kernel fills the trap stack fields (offsets 52–72) of a 76-byte [trap frame](../isa/native-v3.md#trap-frame) in kernel BSS, with a 1 KiB data stack and a 4 KiB return stack also in kernel BSS, sets STATUS to 0 and installs the handler `KernelTrap` with `__builtin_settvec`. Every trap with reason 1–12 is then delivered to `KernelTrap`, on the trap stack with interrupts off, which:
+
+1. Copies frame words 4–48 into the [crash record](#crash-record), with the trapped task's id and name.
+2. Walks the trapped task's frame chain from the frame's FP: each frame holds the caller's FP at FP and its return address at FP + 4. It stores at most 13 return addresses, innermost first, and stops at a frame outside the task's return-stack slot, at a misaligned FP or at a saved FP that does not lie above the frame.
+3. Bumps the sequence.
+4. Prints `TRAP task <id> <name>: reason <n> at <pc>` with the id and reason in decimal and PC as 8 lowercase hex digits, for example `TRAP task 3 divider: reason 9 at 0000bd44`.
+5. Writes 0 into the frame's STATUS.
+6. Ends the task with exit code -1, as `TaskKill` does.
+7. Switches to the next task to run with `__builtin_switch_context(0, next)`.
+
+A trap in the idle task writes the record and panics. A task that traps inside a kernel call that holds interrupts off, such as a console export, leaves nothing behind, because the next task resumes with its own interrupt enable and nesting depth.
 
 ### Files and directories
 

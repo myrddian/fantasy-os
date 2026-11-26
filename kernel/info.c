@@ -5,12 +5,16 @@
 
 #define INFO_BLOCK_WORDS 64u
 
-uint32_t kernel_crash_record[CRASH_RECORD_WORDS];
-uint32_t kernel_task_table[TASK_CAPACITY * TASK_ENTRY_WORDS];
-
 static volatile uint32_t *info_block(void)
 {
     return (volatile uint32_t *)INFO_BLOCK_ADDRESS;
+}
+
+/* Clears the magic before anything else at boot, so a block left in RAM by an earlier run is not
+ * taken for this kernel's while info_init has not written it. */
+void info_invalidate(void)
+{
+    info_block()[INFO_MAGIC] = 0;
 }
 
 /* Writes every field, the magic last, so a reader that sees the magic sees a whole block. */

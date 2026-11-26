@@ -101,6 +101,23 @@
 /* The heap. start.c sets it up from the layout symbol __heap_start up to 00BFFFFF. */
 void cons32_heap_init(void *start, void *end);
 
+/* A heap instance for the same allocator. malloc, free, calloc and realloc work on the heap that
+ * cons32_heap_init sets up; the cons32_heap_ calls work on the heap given, which
+ * cons32_heap_create sets up on [start, end). The fields are the allocator's own. */
+typedef struct Cons32Heap {
+    char *start;
+    char *top;
+    char *end;
+    char *search_start;
+    void *last_block;
+} Cons32Heap;
+
+void cons32_heap_create(Cons32Heap *heap, void *start, void *end);
+void *cons32_heap_alloc(Cons32Heap *heap, size_t size);
+void cons32_heap_free(Cons32Heap *heap, void *ptr);
+void *cons32_heap_calloc(Cons32Heap *heap, size_t count, size_t size);
+void *cons32_heap_realloc(Cons32Heap *heap, void *ptr, size_t size);
+
 /* The text console writes CP437 bytes into text RAM at a cursor. It handles '\n' (next line),
  * '\r' (column 0), '\t' (next multiple of 8) and '\b' (one column left, no erase). A character
  * written in the last column moves the cursor to the start of the next line at once. Past the

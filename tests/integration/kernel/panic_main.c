@@ -1,15 +1,15 @@
 #include <stdint.h>
 
-/* A KernelMain for kernel.sh: it calls abort through its shim, which panics until tasks exist.
- * The kernel's internal header is not on this file's include path, so it declares SymLookup. */
+/* A KernelMain for kernel.sh: it frees the same page twice, and the second PagesFree panics. The
+ * kernel's internal header is not on this file's include path, so it declares the pool calls. */
 
-typedef void (*VoidFn)(void);
-
-uint32_t SymLookup(const char *name);
+uint32_t PagesAlloc(uint32_t n);
+void PagesFree(uint32_t base, uint32_t n);
 
 void KernelMain(void)
 {
-    VoidFn abort_shim = (VoidFn)SymLookup("abort");
+    uint32_t page = PagesAlloc(1);
 
-    abort_shim();
+    PagesFree(page, 1);
+    PagesFree(page, 1);
 }

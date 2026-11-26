@@ -11,6 +11,8 @@
 
 #define JMP_OPCODE 0x0Eu
 
+extern char __bss_start[]; /* the end of the kernel image */
+
 static KSymbol symbol_table[SYMBOL_CAPACITY];
 static uint32_t symbol_count;
 
@@ -129,12 +131,16 @@ static const KSymbol *shim_symbol(uint32_t address)
     return &symbol_table[(address - SHIM_BLOCK_START) / SHIM_SIZE];
 }
 
-/* The exported entry with the highest target at or below address, or NULL. */
+/* The exported entry with the highest target at or below address, or NULL. Only an address in
+ * the kernel image has one, so the symbol's extent ends at the next target or the image end. */
 static const KSymbol *nearest_target(uint32_t address)
 {
     const KSymbol *best = NULL;
     uint32_t i;
 
+    if (address >= (uint32_t)__bss_start) {
+        return NULL;
+    }
     for (i = 0; i < symbol_count; i++) {
         const KSymbol *symbol = &symbol_table[i];
 
@@ -147,8 +153,8 @@ static const KSymbol *nearest_target(uint32_t address)
 }
 
 /* The name of the symbol that address falls in, and address's offset from it. An address in the
- * shim block names that shim's entry. Any other address names the exported symbol with the
- * highest target at or below it. Returns NULL when no symbol fits. */
+ * shim block names that shim's entry. An address in the kernel image names the exported symbol
+ * with the highest target at or below it. Returns NULL when no symbol fits. */
 const char *SymName(uint32_t address, uint32_t *offset)
 {
     const KSymbol *symbol = shim_symbol(address);
@@ -169,10 +175,11 @@ const char *SymName(uint32_t address, uint32_t *offset)
     return symbol->name;
 }
 
-/* The target of every withdrawn shim, so a stale caller stops instead of running freed code. */
+/* The target of every withdrawn shim, so a stale caller ends with -10 instead of running freed
+ * code. */
 void WithdrawnSymbol(void)
 {
-    Panic("call of a withdrawn symbol");
+    TaskExit(KERR_UNRESOLVED);
 }
 
 /* Exports the kernel's own functions, in export table order. */

@@ -45,6 +45,7 @@ This is additive to CPU v1 and uses encodings ADR 0009 reserved. It becomes ABI 
 - **Vector 7.** In native mode with `FAULT_VECTOR` set, a `Memory_Error` enters vector 7 instead of stopping the machine. That covers a microword's own transaction, a consumed poisoned prefetch, and a stack fill or spill that gets bus ERROR. Entering vector 7 saves no state, like the other vectors. Outside native mode, `Memory_Error` faults as before.
 - **Fault address.** The CPU latches the bus address of the access that got ERROR. Microcode reads it through reserved M source 28.
 - **Instruction address.** The CPU already holds the address of the opcode the last NATIVE dispatch consumed (`ir_address`, observable and snapshotted). Microcode reads it through reserved M source 29, so a trap frame records exactly which instruction trapped.
+- **Micro-return reset.** Reserved M-space DEST 28 empties the micro-return stack. Trap delivery writes it, because a trap inside a microcode subroutine, such as the divide loop, would otherwise leave return entries behind and a later trap would overflow them. The v1 and v2 images never write it.
 - **Unchanged.** Every other fault (`Dispatch_Missing`, `Dispatch_Overflow`, `Bad_Instruction`, `Micro_Trap` and the rest) still stops the machine. Microcode decides what a trap does, as before.
 - **New state.** Snapshots, the observe API and the specs gain the fault-address latch. This is snapshot format v5.
 

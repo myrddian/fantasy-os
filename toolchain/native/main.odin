@@ -89,6 +89,10 @@ disassemble_file :: proc(path: string, image: []byte) -> bool {
 	for pc < len(code) {
 		buffer: [64]byte
 		line, size := native.disassemble(code, pc, version, buffer[:])
+		if line == "" {
+			fmt.eprintfln("%s: Truncated native code at byte %08X", path, pc)
+			return false
+		}
 		if !write_output(transmute([]byte)line) {
 			return false
 		}

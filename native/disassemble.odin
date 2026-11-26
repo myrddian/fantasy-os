@@ -29,18 +29,21 @@ decode_version :: proc(code: []byte, pc, version: int) -> (Instruction, bool) {
 	return instruction, error == .Valid
 }
 
-// The word at pc, or 0 when fewer than four bytes remain, so a probe past the end cannot trap.
-safe_word :: proc(code: []byte, pc: int) -> u32 {
-	if pc < 0 || pc > len(code) - 4 {
-		return 0
-	}
-	return word_at(code, pc)
+// Fewer than four bytes remain at pc. There is no word to show.
+truncated :: proc(code: []byte, pc: int) -> bool {
+	return pc < 0 || pc > len(code) - 4
 }
 
+// A pc with fewer than four bytes left is not valid, has no operand and the mnemonic "??".
+// Its size is the bytes remaining (at least 1) so a caller's loop ends, or 0 when pc is at or
+// past the end, where callers must stop.
 describe :: proc(code: []byte, pc, version: int) -> Instruction_Text {
+	if truncated(code, pc) {
+		return {mnemonic = "??", size = max(0, min(len(code) - pc, 3))}
+	}
 	instruction, valid := decode_version(code, pc, version)
 	if !valid {
-		return {mnemonic = ".word", operand = safe_word(code, pc), size = 4}
+		return {mnemonic = ".word", operand = word_at(code, pc), size = 4}
 	}
 	text := Instruction_Text{mnemonic = reflect.enum_string(instruction.op), size = instruction.size, valid = true}
 	if instruction.size == 8 {
@@ -49,12 +52,16 @@ describe :: proc(code: []byte, pc, version: int) -> Instruction_Text {
 	return text
 }
 
-// Renders the instruction at pc so that assembling it reproduces the words.
+// Renders the instruction at pc so that assembling it reproduces the words. With fewer than
+// four bytes at pc it renders nothing: the text is empty and the size is as in describe.
 disassemble :: proc(code: []byte, pc, version: int, buffer: []byte) -> (string, int) {
+	if truncated(code, pc) {
+		return "", describe(code, pc, version).size
+	}
 	instruction, valid := decode_version(code, pc, version)
 	switch {
 	case !valid:
-		return fmt.bprintf(buffer, ".word 0x%08X ; %08X\n", safe_word(code, pc), pc), 4
+		return fmt.bprintf(buffer, ".word 0x%08X ; %08X\n", word_at(code, pc), pc), 4
 	case instruction.size == 8 && operand_kind(instruction.op) == .Context:
 		return fmt.bprintf(buffer, "%v %d ; %08X\n", instruction.op, instruction.operand, pc), 8
 	case instruction.size == 8:

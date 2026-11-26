@@ -1,8 +1,10 @@
 ; Echo typed text to the screen. Polls the input FIFO for type 7 character events (Unicode code
-; points). Printable ASCII becomes a text cell (light grey on black), any other code point above
-; 126 shows as '?', LF and CR start a new line, BS erases the cell before the cursor and other
-; control characters are ignored. The cursor register is the only state. The cursor wraps at
-; column 80, and at the bottom the screen scrolls up one row.
+; points) and for key-down events of Enter and Backspace, which the desktop sends as scancodes
+; (type 1) because SDL text input carries no control characters. Printable ASCII becomes a text
+; cell (light grey on black), any other code point above 126 shows as '?', LF, CR and Enter start
+; a new line, BS and Backspace erase the cell before the cursor and other control characters are
+; ignored. The cursor register is the only state. The cursor wraps at column 80, and at the bottom
+; the screen scrolls up one row.
 ;
 ; Try it with `make demo-phase5a`, or headlessly through MCP console_type and console_read.
 .version 2
@@ -20,14 +22,49 @@ poll:
     SHR
     LIT 7
     EQ
-    JZ discard
+    JZ not_char
     LIT 0x1fffff
     AND
     CALL handle
     JMP poll
+not_char:
+    DUP
+    LIT 24
+    SHR
+    LIT 1
+    EQ
+    JZ discard
+    LIT 0x1ffff
+    AND
+    CALL key
+    JMP poll
 discard:
     DROP
     JMP poll
+
+; key: keyboard event low bits (scancode, pressed bit 16) -> nothing. Only key-down of Enter
+; (scancode 40, keypad 88) and Backspace (42) act: the desktop sends those as scancodes, not text.
+key:
+    DUP
+    LIT 0x10028
+    EQ
+    JZ not_enter
+    DROP
+    JMP newline
+not_enter:
+    DUP
+    LIT 0x10058
+    EQ
+    JZ not_pad_enter
+    DROP
+    JMP newline
+not_pad_enter:
+    LIT 0x1002a
+    EQ
+    JZ key_done
+    JMP backspace
+key_done:
+    RET
 
 ; handle: code point -> nothing
 handle:

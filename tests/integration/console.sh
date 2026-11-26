@@ -108,6 +108,29 @@ jq -e -s '
         .cursor == {x: 0, y: 29})
 ' "$scratch/edit.json" >/dev/null
 
+# Keyboard events: the desktop sends Enter (scancode 40, keypad 88) and Backspace (42) as type 1
+# events, pressed bit 16. Key-down acts, key-up and other keys do nothing.
+push() { printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"input_push","arguments":{"word":%d}}}\n' "$1" "$2"; }
+{
+    echo "$INIT"
+    echo '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"console_type","arguments":{"text":"ab"}}}'
+    push 3 $((0x01010028))
+    push 4 $((0x01000028))
+    echo '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"console_type","arguments":{"text":"cd"}}}'
+    push 6 $((0x01010004))
+    push 7 $((0x0101002a))
+    push 8 $((0x0100002a))
+    push 9 $((0x01010058))
+    for n in 10 11; do
+        printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"run_clocks","arguments":{"clocks":4096}}}\n' "$n"
+    done
+    echo '{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"console_read"}}'
+} | "$mcp" "$echo_program" > "$scratch/keys.json"
+jq -e -s '
+    all(.[2:9][]; .result.isError == false) and
+    (.[11].result.structuredContent | .lines[0:3] == ["ab", "c", ""] and .cursor == {x: 0, y: 2})
+' "$scratch/keys.json" >/dev/null
+
 # The largest reply: every cell is a three-byte character, and the request ID is the longest the
 # server accepts (128 bytes). The reply must stay within the 8 KiB response cap.
 long_id=$(awk 'BEGIN { for (i = 0; i < 128; i++) printf "i"; }')

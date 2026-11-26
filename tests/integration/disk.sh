@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs cons32-disk through the formatting, file, directory and error cases.
+# Runs cons32-disk through the formatting, file, directory, rename, error and upgrade cases.
 # Usage: sh tests/integration/disk.sh build/cons32-disk
 set -eu
 
@@ -42,7 +42,7 @@ make_file() {
 
 "$tool" "$image" format
 [ "$(wc -c < "$image" | tr -d ' ')" = 8388608 ] || fail "image is not 8 MiB"
-[ "$(head -c 8 "$image" | od -An -tx1 | tr -d ' \n')" = 4333324601000000 ] || fail "boot block header"
+[ "$(head -c 8 "$image" | od -An -tx1 | tr -d ' \n')" = 4333324602000000 ] || fail "boot block header"
 [ -z "$("$tool" "$image" ls /)" ] || fail "root is not empty"
 
 for size in 0 1 512 513 100000; do
@@ -58,10 +58,10 @@ cmp "$scratch/listing" "$scratch/expected" || fail "root listing"
 "$tool" "$image" mkdir /SYS
 "$tool" "$image" mkdir /sys/bin
 "$tool" "$image" put "$scratch/in513" /SYS/BIN/data.bin
-[ "$("$tool" "$image" ls /SYS)" = "BIN/	<DIR>" ] || fail "sys listing"
-[ "$("$tool" "$image" ls /SYS/BIN)" = "DATA.BIN	513" ] || fail "bin listing"
+[ "$("$tool" "$image" ls /SYS)" = "bin/	<DIR>" ] || fail "sys listing"
+[ "$("$tool" "$image" ls /SYS/BIN)" = "data.bin	513" ] || fail "bin listing"
 
-expect_unchanged "name" "$tool" "$image" put "$scratch/in1" /WAYTOOLONG.TXT
+expect_unchanged "name" "$tool" "$image" put "$scratch/in1" /AbcdefghijAbcdefghijAbcdefghijAbcdefghijX
 expect_unchanged "not found" "$tool" "$image" put "$scratch/in1" /MISSING/X.TXT
 expect_unchanged "not found" "$tool" "$image" mkdir /MISSING/D
 expect_unchanged "not empty" "$tool" "$image" rm /SYS
@@ -114,11 +114,13 @@ expect_status 2 "Usage" "$tool" "$image" ls
 expect_status 1 "8 MiB" "$tool" "$scratch/in513" ls /
 expect_status 1 "absent.img" "$tool" "$scratch/absent.img" ls /
 
-# FAT v2: a 40-byte name, stamps in order, a failure that leaves the counter alone, and upgrade.
+# FAT v2: a 40-byte name, stamps in order, rename, a failure that leaves the counter alone.
 v2="$scratch/v2.img"
-"$tool" --v2 "$v2" format
-[ "$(head -c 8 "$v2" | od -An -tx1 | tr -d ' \n')" = 4333324602000000 ] || fail "v2 boot block header"
-[ "$(dd if="$v2" bs=1 skip=32 count=4 2>/dev/null | od -An -tx1 | tr -d ' \n')" = 00000000 ] || fail "v2 counter"
+"$tool" "$v2" format
+counter() {
+    dd if="$1" bs=1 skip=32 count=4 2>/dev/null | od -An -tx1 | tr -d ' \n'
+}
+[ "$(counter "$v2")" = 00000000 ] || fail "v2 counter"
 name40=AbcdefghijAbcdefghijAbcdefghijAbcdefghij
 "$tool" "$v2" mkdir /Include
 "$tool" "$v2" put "$scratch/in513" "/include/$name40"
@@ -128,23 +130,37 @@ cmp "$scratch/in513" "$scratch/v2out" || fail "v2 mixed-case lookup"
 "$tool" "$v2" ls -l /Include > "$scratch/listing"
 printf '%s\t513\t2\n' "$name40" > "$scratch/expected"
 cmp "$scratch/listing" "$scratch/expected" || fail "v2 ls -l"
-[ "$(dd if="$v2" bs=1 skip=32 count=4 2>/dev/null | od -An -tx1 | tr -d ' \n')" = 03000000 ] || fail "v2 counter after 3"
+"$tool" "$v2" rename /second /Include/Third
+"$tool" "$v2" ls -l /Include > "$scratch/listing"
+printf '%s\t513\t2\nThird\t1\t4\n' "$name40" > "$scratch/expected"
+cmp "$scratch/listing" "$scratch/expected" || fail "rename listing"
+[ "$(counter "$v2")" = 04000000 ] || fail "v2 counter after 4"
 image="$v2"
 expect_unchanged "name" "$tool" "$v2" put "$scratch/in1" "/${name40}x"
 expect_unchanged "not found" "$tool" "$v2" mkdir /MISSING/D
 expect_unchanged "space" "$tool" "$v2" put "$scratch/huge" /HUGE.BIN
+expect_unchanged "exists" "$tool" "$v2" rename /Include/Third "/include/$name40"
+expect_unchanged "into itself" "$tool" "$v2" rename /Include /Include/Inner
+expect_status 2 "Usage" "$tool" "$v2" rename /Include
 
-"$tool" "$image" format
-"$tool" "$image" mkdir /SYS
-"$tool" "$image" put "$scratch/in513" /SYS/DATA.BIN
-"$tool" "$image" put "$scratch/in1" /TOP.TXT
-expect_status 1 "upgrade" "$tool" --v2 "$image" ls /
-"$tool" "$image" upgrade
-"$tool" "$image" ls -l / > "$scratch/listing"
-printf 'SYS/\t<DIR>\t1\nTOP.TXT\t1\t3\n' > "$scratch/expected"
+# upgrade: a v1 image, made by hand since the tool no longer writes v1. It is an empty v2 image
+# with version 1 and one root entry, TOP.TXT, whose one byte lies in cluster 97.
+v1="$scratch/v1.img"
+"$tool" "$v1" format
+printf '\001' | dd of="$v1" bs=1 seek=4 conv=notrunc 2>/dev/null
+printf 'TOP     TXT' | dd of="$v1" bs=1 seek=$((65 * 512)) conv=notrunc 2>/dev/null
+printf 'a\000\001' | dd of="$v1" bs=1 seek=$((65 * 512 + 26)) conv=notrunc 2>/dev/null
+printf '\377\377' | dd of="$v1" bs=1 seek=$((512 + 2 * 97)) conv=notrunc 2>/dev/null
+printf 'Z' | dd of="$v1" bs=1 seek=$((97 * 512)) conv=notrunc 2>/dev/null
+image="$v1"
+expect_unchanged "upgrade" "$tool" "$v1" ls /
+expect_unchanged "upgrade" "$tool" "$v1" put "$scratch/in1" /NEW.TXT
+"$tool" "$v1" upgrade
+"$tool" "$v1" ls -l / > "$scratch/listing"
+printf 'TOP.TXT\t1\t1\n' > "$scratch/expected"
 cmp "$scratch/listing" "$scratch/expected" || fail "upgrade listing"
-"$tool" --v2 "$image" get /SYS/DATA.BIN "$scratch/again"
-cmp "$scratch/in513" "$scratch/again" || fail "upgrade content"
-expect_unchanged "already" "$tool" "$image" upgrade
+"$tool" "$v1" get /top.txt "$scratch/again"
+[ "$(cat "$scratch/again")" = Z ] || fail "upgrade content"
+expect_unchanged "already" "$tool" "$v1" upgrade
 
 echo "disk: ok"

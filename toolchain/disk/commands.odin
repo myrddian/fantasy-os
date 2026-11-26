@@ -52,11 +52,8 @@ new_entry_parent :: proc(disk: Disk, path: string) -> (parent: Directory, name: 
 	return parent, name, ""
 }
 
-// command_ls lists a directory. With long set, a v2 listing adds the change stamp as a third column.
+// command_ls lists a directory. With long set, the listing adds the change stamp as a third column.
 command_ls :: proc(disk: Disk, path: string, long: bool, out: ^strings.Builder) -> string {
-	if long && disk.version == VERSION_1 {
-		return "ls -l: a FAT v1 image has no change stamps"
-	}
 	names, message := parse_path(disk.version, path)
 	if message != "" {
 		return message

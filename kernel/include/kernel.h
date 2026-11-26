@@ -58,7 +58,7 @@ uint32_t TimeMs(void);
 int32_t TaskInfo(int32_t id, KTaskInfo *out);
 int32_t TaskForeground(int32_t id);
 
-/* Files and directories (spec/disk/fat-v1.md). A path is absolute, or relative to the calling
+/* Files and directories (spec/disk/fat-v2.md). A path is absolute, or relative to the calling
  * task's current directory. */
 int32_t FileRead(const char *path, uint8_t *buf, uint32_t max);
 int32_t FileWrite(const char *path, uint8_t *buf, uint32_t size);
@@ -75,6 +75,17 @@ int32_t SoundAcquire(void);
 
 /* Like FileRead, beginning at a byte offset. The result is still the whole file's size. */
 int32_t FileReadAt(const char *path, uint8_t *buf, uint32_t max, uint32_t offset);
+
+/* What FileStat copies: a file's or directory's size, its change stamp and whether it is a
+ * directory (spec/abi/kernel-v1.md#files-and-directories). */
+typedef struct KFileStat {
+    uint32_t size;
+    uint32_t stamp;
+    uint8_t is_dir;
+} KFileStat;
+
+int32_t FileStat(const char *path, KFileStat *out);
+int32_t FileRename(const char *from, const char *to);
 
 /* Programs (spec/abi/elf-v1.md): runs the program object at path as a new task. */
 int32_t TaskRun(const char *path, int32_t priority);

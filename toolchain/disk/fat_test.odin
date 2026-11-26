@@ -61,7 +61,7 @@ format_makes_an_empty_8_mib_image :: proc(t: ^testing.T) {
 	path := new_image("format.img")
 	image := read_image(path)
 	testing.expect_value(t, len(image), 8 * 1024 * 1024)
-	testing.expect(t, slice.equal(image[0:8], []byte{0x43, 0x33, 0x32, 0x46, 1, 0, 0, 0}))
+	testing.expect(t, slice.equal(image[0:8], []byte{0x43, 0x33, 0x32, 0x46, 2, 0, 0, 0}))
 	testing.expect_value(t, image[8], 0)
 	testing.expect_value(t, image[9], 0x40)
 	testing.expect_value(t, image[28], 97)
@@ -88,11 +88,11 @@ files_round_trip_at_every_boundary :: proc(t: ^testing.T) {
 }
 
 @(test)
-names_are_stored_uppercase_and_match_any_case :: proc(t: ^testing.T) {
+names_are_stored_as_written_and_match_any_case :: proc(t: ^testing.T) {
 	path := new_image("case.img")
 	source := host_file("in.bin", pattern(10))
 	expect_ok(t, path, "put", source, "/readme.txt")
-	testing.expect_value(t, expect_ok(t, path, "ls", "/"), "README.TXT\t10\n")
+	testing.expect_value(t, expect_ok(t, path, "ls", "/"), "readme.txt\t10\n")
 	expect_ok(t, path, "get", "/README.txt", scratch_path("out.bin"))
 	failure, _, _ := cli(path, "put", source, "/ReadMe.TXT")
 	testing.expect_value(t, failure, Failure.Error)
@@ -120,17 +120,18 @@ subdirectories_have_dot_entries :: proc(t: ^testing.T) {
 	expect_ok(t, path, "mkdir", "/A")
 	expect_ok(t, path, "mkdir", "/A/B")
 	image := read_image(path)
-	a := int(image[512 * 65 + 26]) | int(image[512 * 65 + 27]) << 8
+	a := u32_at(image, 512 * 65 + 48)
 	testing.expect_value(t, a, 97)
-	dir := image[512 * a:][:96]
-	testing.expect(t, slice.equal(dir[0:12], transmute([]byte)string(".          \x01")))
-	testing.expect_value(t, dir[26], byte(a))
-	testing.expect(t, slice.equal(dir[32:44], transmute([]byte)string("..         \x01")))
-	testing.expect_value(t, dir[32 + 26], 0)
-	b := image[512 * a + 64 + 26]
+	dir := image[512 * a:][:192]
+	testing.expect(t, slice.equal(dir[0:2], transmute([]byte)string(".\x00")))
+	testing.expect_value(t, dir[40], ATTRIBUTE_DIRECTORY)
+	testing.expect_value(t, u32_at(dir, 48), a)
+	testing.expect(t, slice.equal(dir[64:67], transmute([]byte)string("..\x00")))
+	testing.expect_value(t, dir[64 + 40], ATTRIBUTE_DIRECTORY)
+	testing.expect_value(t, u32_at(dir, 64 + 48), 0)
+	b := u32_at(dir, 128 + 48)
 	testing.expect_value(t, b, 98)
-	parent := image[512 * 98 + 32 + 26]
-	testing.expect_value(t, parent, byte(a))
+	testing.expect_value(t, u32_at(image, 512 * 98 + 64 + 48), a)
 }
 
 @(test)
@@ -146,7 +147,12 @@ rm_frees_the_chain_and_refilling_reuses_it :: proc(t: ^testing.T) {
 	testing.expect(t, slice.equal(table, fresh[512:512 + 2 * 16384]))
 	testing.expect_value(t, expect_ok(t, path, "ls", "/"), "")
 	expect_ok(t, path, "put", source, "/BIG.BIN")
-	testing.expect(t, slice.equal(read_image(path), with_file))
+	// The refill differs only in the counter and the entry's stamp, which are 2 instead of 1.
+	refilled := slice.clone(read_image(path), context.temp_allocator)
+	testing.expect_value(t, u32_at(refilled, 32), 2)
+	testing.expect_value(t, u32_at(refilled, 512 * 65 + 44), 2)
+	refilled[32], refilled[512 * 65 + 44] = 1, 1
+	testing.expect(t, slice.equal(refilled, with_file))
 }
 
 @(test)
@@ -176,10 +182,9 @@ errors_leave_the_image_byte_identical :: proc(t: ^testing.T) {
 	expect_ok(t, path, "mkdir", "/DIR")
 	expect_ok(t, path, "put", source, "/DIR/FILE.TXT")
 	expect_ok(t, path, "put", source, "/ONE.TXT")
-	expect_rejected(t, .Error, "name", path, "put", source, "/TOOLONGNAME.TXT")
-	expect_rejected(t, .Error, "name", path, "put", source, "/A.LONG")
-	expect_rejected(t, .Error, "name", path, "put", source, "/BAD NAME.TXT")
-	expect_rejected(t, .Error, "name", path, "mkdir", "/A.B.C")
+	expect_rejected(t, .Error, "name", path, "put", source, fmt.tprintf("/%sx", NAME_40))
+	expect_rejected(t, .Error, "name", path, "put", source, "/BAD\x7FNAME.TXT")
+	expect_rejected(t, .Error, "name", path, "mkdir", fmt.tprintf("/DIR/%sx", NAME_40))
 	expect_rejected(t, .Error, "not found", path, "put", source, "/NOPE/X.TXT")
 	expect_rejected(t, .Error, "not found", path, "ls", "/NOPE")
 	expect_rejected(t, .Error, "not found", path, "get", "/NOPE.TXT", scratch_path("x.bin"))
@@ -228,22 +233,6 @@ a_subdirectory_grows_past_one_cluster :: proc(t: ^testing.T) {
 	expect_ok(t, path, "put", empty, "/D/NEW.TXT")
 	listing = expect_ok(t, path, "ls", "/D")
 	testing.expect(t, strings.has_prefix(listing, "F0.TXT\t0\nF1.TXT\t0\nF2.TXT\t0\nNEW.TXT\t0\nF4.TXT"))
-}
-
-@(test)
-a_full_root_directory_is_rejected :: proc(t: ^testing.T) {
-	path := new_image("root.img")
-	disk := Disk{data = read_image(path), version = VERSION_1}
-	out: strings.Builder
-	strings.builder_init(&out, context.temp_allocator)
-	empty := host_file("empty.bin", pattern(0))
-	for i in 0 ..< 512 {
-		failure, message := execute(&disk, {"put", empty, fmt.tprintf("/R%d", i)}, Options{}, &out)
-		testing.expectf(t, failure == .None, "entry %d: %s", i, message)
-	}
-	failure, message := execute(&disk, {"put", empty, "/OVER"}, Options{}, &out)
-	testing.expect_value(t, failure, Failure.Error)
-	testing.expect(t, strings.contains(message, "full"))
 }
 
 @(test)

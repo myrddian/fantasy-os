@@ -3,14 +3,15 @@
 #include <string.h>
 
 /* The file calls (spec/abi/kernel-v1.md#files-and-directories). Each call follows the order of
- * effects of spec/disk/fat-v1.md#operations and checks everything that can make it fail before
- * it changes the medium, so a rejected call changes nothing. That includes its buffer, which
- * must lie in RAM (fs_check_buffer), so copying to or from it cannot trap. */
+ * effects of spec/disk/fat-v2.md#operations and checks everything that can make it fail before
+ * it changes the medium, so a rejected call changes nothing, the change counter included. That
+ * includes its buffer, which must lie in RAM (fs_check_buffer), so copying to or from it cannot
+ * trap. */
 
 #define DISK_BYTES (FAT_DATA_CLUSTERS * SECTOR_BYTES)
 
 /* Finds an existing file. */
-static int32_t find_file(const KPath *path, Target *target)
+static int32_t find_file(KPath *path, Target *target)
 {
     int32_t result = fs_find(path, target);
 
@@ -24,7 +25,7 @@ static int32_t find_file(const KPath *path, Target *target)
 }
 
 /* Finds a name that may be created: it is not . or .., and if it exists it is a file. */
-static int32_t find_creatable(const KPath *path, Target *target)
+static int32_t find_creatable(KPath *path, Target *target)
 {
     int32_t result = path->creatable ? fs_find(path, target) : KERR_INVALID;
 
@@ -35,32 +36,38 @@ static int32_t find_creatable(const KPath *path, Target *target)
 }
 
 /* write: a new chain is taken while the old one is still allocated, the entry is added or
- * rewritten in its slot, and the old chain is freed last. */
+ * rewritten in its slot with a new stamp, and the old chain is freed last. A rewritten entry
+ * keeps its stored name. */
 static int32_t write_file(const Target *target, const uint8_t *buf, uint32_t size)
 {
     DirEntry entry;
+    uint32_t first = 0;
     uint32_t old_length;
-    uint32_t extra = 0;
     uint32_t need = chain_clusters_for(size);
     int32_t result = target->exists ? fat_file_chain(&target->entry, &old_length) : 0;
 
-    if (result == 0 && !target->exists) {
-        result = fs_entry_clusters(target->parent, &extra);
-    }
-    if (result == 0 && (size > DISK_BYTES || need + extra > fat_free_count())) {
+    if (result == 0 && size > DISK_BYTES) {
         result = KERR_NO_SPACE;
     }
     if (result == 0) {
-        result = fat_allocate(need, &entry.cluster);
+        result = fs_room(target->parent, !target->exists, need);
     }
     if (result == 0) {
-        result = chain_write(entry.cluster, buf, size);
+        result = fat_allocate(need, &first);
+    }
+    if (result == 0) {
+        result = chain_write(first, buf, size);
     }
     if (result != 0) {
         return result;
     }
-    memcpy(entry.name, target->name, NAME_BYTES);
-    entry.is_dir = false;
+    if (target->exists) {
+        entry = target->entry;
+    } else {
+        memcpy(entry.name, target->name, NAME_BYTES);
+        entry.is_dir = false;
+    }
+    entry.cluster = first;
     entry.size = size;
     if (!target->exists) {
         return dir_add(target->parent, &entry);
@@ -73,7 +80,8 @@ static int32_t write_file(const Target *target, const uint8_t *buf, uint32_t siz
 }
 
 /* append: new clusters are linked after the old end, the data fills the old last cluster and
- * then the new ones, and the size is updated last. */
+ * then the new ones, and the size is updated last with a new stamp. Nothing is appended for 0
+ * bytes, and no stamp is taken. */
 static int32_t append_file(const Target *target, const uint8_t *buf, uint32_t size)
 {
     DirEntry entry = target->entry;
@@ -89,7 +97,10 @@ static int32_t append_file(const Target *target, const uint8_t *buf, uint32_t si
         return KERR_NO_SPACE;
     }
     added = chain_clusters_for(entry.size + size) - length;
-    result = fat_allocate(added, &first);
+    result = fs_room(target->parent, false, added);
+    if (result == 0) {
+        result = fat_allocate(added, &first);
+    }
     if (result == 0 && length > 0 && added > 0) {
         result = fat_link(fat_cluster_at(entry.cluster, length - 1), first);
     }
@@ -185,6 +196,38 @@ int32_t FileSize(const char *path)
     }
     result = find_file(&resolved, &target);
     return fs_end(result == 0 ? (int32_t)target.entry.size : result);
+}
+
+/* The size, stamp and kind of the file or directory at path. The root, which has no entry, is a
+ * directory with size and stamp 0. */
+int32_t FileStat(const char *path, KFileStat *out)
+{
+    KPath resolved;
+    Target target;
+    int32_t result = out == NULL ? KERR_INVALID : fs_check_buffer(out, sizeof(KFileStat));
+
+    if (result == 0) {
+        result = fs_begin(path, &resolved);
+    }
+    if (result != 0) {
+        return result;
+    }
+    target.exists = true;
+    target.entry.is_dir = true;
+    target.entry.size = 0;
+    target.entry.stamp = 0;
+    if (resolved.count > 0) {
+        result = fs_find(&resolved, &target);
+    }
+    if (result == 0 && !target.exists) {
+        result = KERR_NOT_FOUND;
+    }
+    if (result == 0) {
+        out->size = target.entry.size;
+        out->stamp = target.entry.stamp;
+        out->is_dir = target.entry.is_dir ? 1 : 0;
+    }
+    return fs_end(result);
 }
 
 /* Deletes a file, freeing its chain, or an empty directory. */

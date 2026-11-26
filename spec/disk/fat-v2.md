@@ -19,7 +19,7 @@ The sector map, the table and the data area are as in v1: boot block in sector 0
 
 ## Boot block
 
-As in v1, with the version word 2. The u32 at byte offset 32 is the change counter. Bytes 36–511 are reserved for a boot loader, which a writer other than the tool must preserve, and `format` writes them as zero. A reader rejects an image whose magic or fields at offsets 0–28 differ from v1's values. The kernel accepts only version 2 and rejects a v1 image as an invalid boot block. The tool accepts version 1 only as the input of `upgrade` (and, during the transition, as described under Tool).
+As in v1, with the version word 2. The u32 at byte offset 32 is the change counter. Bytes 36–511 are reserved for a boot loader, which a writer other than the tool must preserve, and `format` writes them as zero. A reader rejects an image whose magic or fields at offsets 0–28 differ from v1's values. The kernel accepts only version 2 and rejects a v1 image as an invalid boot block. The tool accepts version 1 only as the input of `upgrade`.
 
 ## Directory entries
 
@@ -57,7 +57,7 @@ The counter is the u32 at boot block offset 32. A stamp is a value of that count
 
 - `mkdir`, `put` and the creating form of `write` and `append`: the new entry gets the stamp.
 - `write` over an existing file, and `append` of one or more bytes to an existing file: the existing entry gets the stamp, together with its new first cluster and size.
-- `rename`, where an implementation has one: the renamed entry gets the stamp, together with its new name or parent.
+- `rename`: the new entry gets the stamp ([rename](#rename)).
 
 `rm`, `get`, `ls`, `append` of 0 bytes to an existing file, and any operation that fails take no stamp. The `.` and `..` entries of a new directory are always written with stamp 0. Only the new directory's entry in its parent is stamped. A directory entry is not stamped when an entry is added to the directory it describes.
 
@@ -73,6 +73,7 @@ An operation that fails changes nothing: the image, the counter and every stamp 
 
 - A create (`mkdir`, `put`, or the creating form of `write` and `append`) needs its data clusters (1 for `mkdir`), plus one more cluster when the entry cannot take a free slot and its subdirectory must grow. The operation fails when fewer clusters than that total are free, and it fails on a full root. Both are decided before any cluster, table entry or directory byte is written.
 - `write` over an existing file needs the whole new chain free beside the old one (no extra cluster, as no entry is added). `append` needs its new clusters.
+- `rename` needs no data clusters, only the one cluster when the destination directory has no free slot and must grow, and it fails on a full root.
 - The counter must not be `FFFFFFFF`, which is also checked first.
 
 In particular a failure to add the entry (a full root, no cluster to extend a directory) leaves the counter unchanged.
@@ -81,9 +82,25 @@ In particular a failure to add the entry (a full root, no cluster to extend a di
 
 As in v1, with these differences. `mkdir` and `put` add the entry last, so the stamp of the new entry is taken after the chain is allocated and written. `write` over a file rewrites the stamp, cluster and size of the entry in its existing slot. `ls` is unchanged except that names print as stored. Directories print with a trailing `/`, as in v1.
 
+### Rename
+
+`rename FROM TO` moves the live entry that FROM names to the new name TO, in the same directory or in another. The entry keeps its attribute, first cluster and size, so a file's data and a directory's contents stay where they are. These checks come first, in this order, and a failure changes nothing:
+
+1. FROM and TO are valid paths. FROM is not the root, and TO can name a new entry: it is not the root and its last component is not `.` or `..`.
+2. FROM exists. When it is a directory, its cluster chain must be valid, or it is corrupt.
+3. When FROM is a directory, TO does not lie inside it: TO's components, after `.` and `..` are resolved, do not begin with all of FROM's components followed by at least one more. This is decided on the names alone, before TO's directories are looked up.
+4. TO's directory exists, and TO does not. A TO equal to an existing name under the case rule fails as "already exists", even when it is FROM itself, so a rename cannot change only the case of a name.
+5. The room rule above holds, and the counter is not `FFFFFFFF`.
+
+Then, in order:
+
+1. The new entry is added to TO's directory, as `mkdir` and `put` add one: the lowest free slot, or one new cluster appended when a subdirectory is full. It is a copy of FROM's entry with the name TO as written and a new stamp, taken as above: the counter, the boot-block word, then the entry. The old slot is still live while the new one is chosen, so a rename within one directory never reuses its own slot.
+2. FROM's entry is marked deleted, `E5` in its first byte, as `rm` does. Its other bytes, the old stamp included, are kept.
+3. When the entry is a directory, the first cluster field of its `..` entry, in the directory's first cluster, is set to TO's directory: 0 for the root, otherwise that directory's first cluster. Its other bytes, stamp 0 included, are kept. The field is written even when the directory has not changed.
+
 ## Upgrading a v1 image
 
-`cons32-disk IMAGE upgrade` replaces a v1 image with a v2 image. The result is defined as the image that `format` of v2 followed by these operations produces. It walks the v1 directory tree depth first, to a nesting depth of at most 64 directories below the root, and fails beyond that. It visits the live entries of a directory in slot order, other than `.` and `..`, and it handles a subdirectory immediately after its own entry, before the next entry of the same directory. For each entry it creates a directory with `mkdir`, or a file with `put` of the same bytes. The names are the v1 names, which are uppercase and valid v2 names. A future `rename` follows the same stamp ordering as the operations above: one counter increment, the boot-block write, then the changed entry with its stamp. Consequently:
+`cons32-disk IMAGE upgrade` replaces a v1 image with a v2 image. The result is defined as the image that `format` of v2 followed by these operations produces. It walks the v1 directory tree depth first, to a nesting depth of at most 64 directories below the root, and fails beyond that. It visits the live entries of a directory in slot order, other than `.` and `..`, and it handles a subdirectory immediately after its own entry, before the next entry of the same directory. For each entry it creates a directory with `mkdir`, or a file with `put` of the same bytes. The names are the v1 names, which are uppercase and valid v2 names. Consequently:
 
 - File contents, directory structure and names are kept. Deleted slots, free space and the old cluster numbers are not, and the clusters are allocated afresh in the allocation order.
 - The stamps are 1, 2, … in the walk order, and the counter ends equal to the number of entries.
@@ -91,15 +108,15 @@ As in v1, with these differences. `mkdir` and `put` add the entry last, so the s
 
 ## Tool
 
-`cons32-disk [--v2] IMAGE format | ls [-l] PATH | mkdir PATH | put HOSTFILE PATH | write HOSTFILE PATH | append HOSTFILE PATH | get PATH HOSTFILE | rm PATH | upgrade`
+`cons32-disk IMAGE format | ls [-l] PATH | mkdir PATH | put HOSTFILE PATH | write HOSTFILE PATH | append HOSTFILE PATH | get PATH HOSTFILE | rm PATH | rename FROM TO | upgrade`
 
 Everything in the [v1 tool section](fat-v1.md#tool) applies, with these additions.
 
-- Every command except `format` and `upgrade` reads the version from the boot block and, during the transition only, also works on a v1 image, which keeps old images usable until the kernel and the system disk move to v2. Once the kernel has moved, the tool accepts v1 only for `upgrade`.
-- `format` writes a v1 image unless `--v2` precedes IMAGE, in which case it writes a v2 image.
-- `--v2` also makes every other command refuse a v1 image, with an error that names `cons32-disk IMAGE upgrade`, and change nothing.
-- `ls -l PATH` prints the stamp after the size: `NAME`, a tab, the size or `<DIR>`, a tab, and the stamp in decimal. A v1 image has no stamps, and `ls -l` of one is an error.
+- `format` writes a v2 image.
+- Every command except `format` and `upgrade` refuses a v1 image, with an error that names `cons32-disk IMAGE upgrade`, and changes nothing.
+- `ls -l PATH` prints the stamp after the size: `NAME`, a tab, the size or `<DIR>`, a tab, and the stamp in decimal.
+- `rename FROM TO` is [rename](#rename). Both are absolute paths.
 - `upgrade` needs a v1 image and writes the v2 image over it, only on success.
-- Invalid names report the rule for the image's version: 8.3 for v1, 1 to 40 characters for v2.
+- Invalid names report the rule: 1 to 40 characters other than `/`.
 
 The kernel implements v2 only.

@@ -1,6 +1,7 @@
 package disk
 
 import "core:encoding/endian"
+import "core:fmt"
 import "core:slice"
 import "core:testing"
 
@@ -8,8 +9,8 @@ ROOT_SLOT_0 :: SECTOR_BYTES * ROOT_START
 
 // entry_of reads the cluster and size fields of a root slot straight from the image bytes.
 entry_of :: proc(image: []byte, slot: int) -> (cluster, size: int) {
-	first, _ := endian.get_u16(image[ROOT_SLOT_0 + 32 * slot + 26:][:2], .Little)
-	bytes, _ := endian.get_u32(image[ROOT_SLOT_0 + 32 * slot + 28:][:4], .Little)
+	first, _ := endian.get_u32(image[ROOT_SLOT_0 + 64 * slot + 48:][:4], .Little)
+	bytes, _ := endian.get_u32(image[ROOT_SLOT_0 + 64 * slot + 52:][:4], .Little)
 	return int(first), int(bytes)
 }
 
@@ -85,7 +86,12 @@ append_across_a_cluster_boundary_matches_a_single_put :: proc(t: ^testing.T) {
 	expect_ok(t, grown, "append", host_file("tail.bin", data[500:]), "/F.BIN")
 	expect_ok(t, whole, "put", host_file("all.bin", data), "/F.BIN")
 	testing.expect(t, slice.equal(get_file(t, grown, "/F.BIN"), data))
-	testing.expect(t, slice.equal(read_image(grown), read_image(whole)))
+	// The append took a second stamp, the single put only one: otherwise the images are equal.
+	appended := slice.clone(read_image(grown), context.temp_allocator)
+	testing.expect_value(t, u32_at(appended, 32), 2)
+	testing.expect_value(t, u32_at(appended, ROOT_SLOT_0 + 44), 2)
+	appended[32], appended[ROOT_SLOT_0 + 44] = 1, 1
+	testing.expect(t, slice.equal(appended, read_image(whole)))
 }
 
 @(test)
@@ -157,7 +163,7 @@ write_and_append_reject_directories_and_bad_paths :: proc(t: ^testing.T) {
 	expect_rejected(t, .Error, "is a directory", path, "write", source, "/DIR")
 	expect_rejected(t, .Error, "is a directory", path, "append", source, "/DIR")
 	expect_rejected(t, .Error, "not found", path, "write", source, "/NOPE/X.TXT")
-	expect_rejected(t, .Error, "name", path, "append", source, "/WAYTOOLONGNAME.TXT")
+	expect_rejected(t, .Error, "name", path, "append", source, fmt.tprintf("/%sx", NAME_40))
 	expect_rejected(t, .Error, "host", path, "write", scratch_path("missing.bin"), "/NEW.TXT")
 	failure, _, _ := cli(path, "write", source)
 	testing.expect_value(t, failure, Failure.Usage)

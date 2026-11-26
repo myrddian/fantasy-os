@@ -1,16 +1,16 @@
 #!/bin/sh
 # Usage: fat.sh prepare|checkpoint TOOL SYSTEM-IMG IMAGE
 #        fat.sh compare|compare-checkpoint TOOL SYSTEM-IMG IMAGE KERNEL-OUT
-# The disk side of the test kernel's fat tests (kernel/test/fat_test.c, fat_full_test.c and
-# fat_task_test.c). prepare makes the image the test kernel boots with: a copy of the system disk,
-# whose /BIN/TST programs the load tests run, with /BIG.DAT taking all but 200 of the free clusters,
-# so the full-disk test is short. compare builds the same image
+# The disk side of the test kernel's fat tests (kernel/test/fat_test.c, fat_v2_test.c,
+# fat_full_test.c and fat_task_test.c). prepare makes the image the test kernel boots with: a
+# copy of the system disk, whose /BIN/TST programs the load tests run, with /BIG.DAT taking all
+# but 200 of the free clusters, so the full-disk test is short. compare builds the same image
 # again, replays every change the fat tests make with cons32-disk, in the kernel's order, and
-# checks the image the monitor saved (KERNEL-OUT) is byte-identical (spec/disk/fat-v1.md).
-# The fill takes every free slot and cluster, which hides how earlier calls left them, so the
-# checkpoint modes mark the boot block's reserved bytes with CKPT, which makes the test kernel
-# skip the fill, and compare the image as it was before it. The fat tests and this replay
-# change together.
+# checks the image the monitor saved (KERNEL-OUT) is byte-identical, stamps and the change counter
+# included (spec/disk/fat-v2.md). The fill takes every free slot and cluster, which hides how
+# earlier calls left them, so the checkpoint modes mark the boot block's reserved bytes after the
+# counter with CKPT, which makes the test kernel skip the fill, and compare the image as it was
+# before it. The fat tests and this replay change together.
 set -eu
 
 mode=$1
@@ -90,10 +90,29 @@ replay_files() {
     write '/{}~^@-_.!#$' 7 3
 }
 
+# test_fat_names, test_fat_stat and test_fat_rename (fat_v2_test.c).
+replay_v2() {
+    "$tool" "$image" mkdir /V2
+    write /V2/Abcdefghij0123456789Abcdefghij0123456789 14 40
+    write /V2/Mixed.Case 15 600
+    write /V2/MIXED.CASE 16 10
+
+    append /V2/Mixed.Case 0 0
+    "$tool" "$image" rm /Z.TXT
+    write /V2/X 0 5
+    "$tool" "$image" rm /V2/X
+    append /V2/Mixed.Case 17 5
+
+    "$tool" "$image" rename /V2/Mixed.Case /SYS/BIN/moved.txt
+    "$tool" "$image" rename /v2/ABCDEFGHIJ0123456789ABCDEFGHIJ0123456789 /V2/Short
+    "$tool" "$image" rename /SYS/BIN/NEW /V2/Newer
+    write /V2/Newer/Inside 18 3
+}
+
 # test_fat_trap changes nothing, test_fat_kill's write completes before its task ends and
-# test_fat_corrupt restores what it damages. Each later write reuses the slots and clusters an
-# earlier delete freed, so the corruption test, whose order of effects the checkpoint pins,
-# runs last before the fill.
+# test_fat_corrupt restores what it damages, the exhausted counter included. Each later write
+# reuses the slots and clusters an earlier delete freed, so the corruption test, whose order of
+# effects the checkpoint pins, runs last before the fill.
 replay_tasks() {
     write /K.DAT 13 30720
     "$tool" "$image" rm /K.DAT
@@ -108,13 +127,15 @@ replay_full() {
     size=$(($(free_clusters) * 512 - 100))
     write /FILL.DAT 10 "$size"
     write /EMPTY.TXT 0 0
+    "$tool" "$image" rename /EMPTY.TXT /Empty2.txt
     append /FILL.DAT 12 100
     [ "$(free_clusters)" -eq 0 ] || fail "the replay did not fill the disk"
 }
 
-# The checkpoint mark: CKPT at byte 32 of the boot block, which the tool and kernel preserve.
+# The checkpoint mark: CKPT at byte 36 of the boot block, just after the change counter, which
+# the tool and kernel preserve.
 mark() {
-    printf CKPT | dd of="$image" bs=1 seek=32 conv=notrunc 2>/dev/null
+    printf CKPT | dd of="$image" bs=1 seek=36 conv=notrunc 2>/dev/null
 }
 
 same() {
@@ -133,6 +154,7 @@ case $mode in
     compare)
         prepare
         replay_files
+        replay_v2
         replay_tasks
         replay_full
         same "$5" ""
@@ -141,6 +163,7 @@ case $mode in
         prepare
         mark
         replay_files
+        replay_v2
         replay_tasks
         same "$5" " before the fill"
         ;;

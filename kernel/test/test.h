@@ -37,13 +37,21 @@ bool test_fat_files(void);
 bool test_fat_dirs(void);
 bool test_fat_paths(void);
 bool test_fat_errors(void);
+bool test_fat_names(void);
+bool test_fat_stat(void);
+bool test_fat_rename(void);
 bool test_fat_corrupt(void);
 bool test_fat_trap(void);
 bool test_fat_kill(void);
 bool test_fat_full(void);
 
-/* fat_test.c: pattern(seed, n) and the check that prints where a fat test failed. */
+/* fat_test.c: pattern(seed, n), the calls that store and check it, and the check that prints
+ * where a fat test failed. */
 void fat_pattern(uint8_t *buf, uint32_t seed, uint32_t n);
+int32_t fat_write_pattern(const char *path, uint32_t seed, uint32_t n);
+int32_t fat_append_pattern(const char *path, uint32_t seed, uint32_t n);
+bool fat_holds(const char *path, uint32_t seed, uint32_t n);
+bool fat_lists(const char *path, const char *want, int32_t count);
 bool fat_check(bool ok, const char *file, int line);
 #define CHECK(cond)                                                                            \
     do {                                                                                       \

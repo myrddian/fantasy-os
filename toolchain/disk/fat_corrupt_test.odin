@@ -29,12 +29,11 @@ inconsistent_chains_and_entries_are_corrupt :: proc(t: ^testing.T) {
 	})
 	expect_rejected(t, .Error, "corrupt", shorter, "get", "/F.BIN", scratch_path("x.bin"))
 	empty_with_cluster := patched_image(t, "empty.img", proc(image: []byte) {
-		image[512 * 65 + 32 + 26] = 97
+		image[512 * 65 + 64 + 48] = 97
 	})
 	expect_rejected(t, .Error, "corrupt", empty_with_cluster, "get", "/E.BIN", scratch_path("x.bin"))
 	aliased := patched_image(t, "alias.img", proc(image: []byte) {
-		image[512 * 65 + 64 + 26] = 0
-		image[512 * 65 + 64 + 27] = 0
+		image[512 * 65 + 128 + 48] = 0
 	})
 	expect_rejected(t, .Error, "corrupt", aliased, "ls", "/D")
 	expect_rejected(t, .Error, "corrupt", aliased, "rm", "/D")

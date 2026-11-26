@@ -6,7 +6,7 @@ import "core:testing"
 
 @(test)
 an_exhausted_counter_fails_every_stamping_command :: proc(t: ^testing.T) {
-	path := new_v2_image("v2exhaust.img")
+	path := new_image("v2exhaust.img")
 	expect_ok(t, path, "put", host_file("in.bin", pattern(700)), "/F")
 	image := slice.clone(read_image(path), context.temp_allocator)
 	image[32], image[33], image[34], image[35] = 0xFF, 0xFF, 0xFF, 0xFF
@@ -24,7 +24,7 @@ an_exhausted_counter_fails_every_stamping_command :: proc(t: ^testing.T) {
 
 @(test)
 a_create_into_a_full_root_fails_before_writing_data :: proc(t: ^testing.T) {
-	path := new_v2_image("v2fullroot.img")
+	path := new_image("v2fullroot.img")
 	empty := host_file("empty.bin", pattern(0))
 	for i in 0 ..< 256 {
 		expect_ok(t, path, "put", empty, fmt.tprintf("/R%d", i))
@@ -38,7 +38,7 @@ a_create_into_a_full_root_fails_before_writing_data :: proc(t: ^testing.T) {
 
 @(test)
 a_create_that_must_grow_a_directory_needs_one_more_cluster :: proc(t: ^testing.T) {
-	path := new_v2_image("v2fullsub.img")
+	path := new_image("v2fullsub.img")
 	empty := host_file("empty.bin", pattern(0))
 	expect_ok(t, path, "mkdir", "/D")
 	for i in 0 ..< 6 {

@@ -2,54 +2,44 @@
 
 #include <string.h>
 
-/* Names and paths (spec/disk/fat-v1.md#names-and-paths). A name is 1 to 8 characters and an
- * optional dot and 1 to 3 more, folded to uppercase. A path that starts with / is absolute, and
- * any other is relative to a current directory. Its components are separated by single slashes,
- * and . and .. are resolved lexically before any lookup: .. drops the name before it, and at the
- * root it stays at the root. */
+/* Names and paths (spec/disk/fat-v2.md#names-and-paths). A name is 1 to 40 bytes, each in 1-126
+ * and not /, kept as written and compared without regard to the case of a-z (entry.c). A path
+ * that starts with / is absolute, and any other is relative to a current directory. Its
+ * components are separated by single slashes, and . and .. are resolved lexically before any
+ * lookup: .. drops the name before it, and at the root it stays at the root. A resolved path's
+ * canonical form must fit a current directory, DIR_PATH_MAX bytes with its NUL. */
 
-#define BASE_BYTES 8u
-#define EXTENSION_BYTES 3u
+#define NAME_LAST_BYTE 126u
 
-static const char punctuation[] = "!#$%&'()-@^_{}~";
-static const uint8_t dot_name[NAME_BYTES] = ".          ";
-static const uint8_t dot_dot_name[NAME_BYTES] = "..         ";
-
-/* Folds c to uppercase and checks it may appear in a name. A NUL is never allowed. */
-static bool name_char(char c, uint8_t *out)
-{
-    if (c >= 'a' && c <= 'z') {
-        c = (char)(c - 'a' + 'A');
-    }
-    *out = (uint8_t)c;
-    return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-           (c != 0 && strchr(punctuation, c) != NULL);
-}
-
-/* Parses the length bytes at text as a name into its 11 bytes. */
+/* Copies the length bytes at text into the name's 40 bytes, padded with NULs. */
 static int32_t parse_name(const char *text, uint32_t length, uint8_t *name)
 {
-    const char *dot = memchr(text, '.', length);
-    uint32_t base = dot == NULL ? length : (uint32_t)(dot - text);
-    uint32_t extension = dot == NULL ? 0 : length - base - 1;
     uint32_t i;
 
-    if (base < 1 || base > BASE_BYTES || extension > EXTENSION_BYTES ||
-        (dot != NULL && extension < 1)) {
+    if (length < 1 || length > NAME_BYTES) {
         return KERR_INVALID;
     }
-    memset(name, ' ', NAME_BYTES);
-    for (i = 0; i < base; i++) {
-        if (!name_char(text[i], &name[i])) {
+    memset(name, 0, NAME_BYTES);
+    for (i = 0; i < length; i++) {
+        uint8_t c = (uint8_t)text[i];
+
+        if (c == 0 || c > NAME_LAST_BYTE) {
             return KERR_INVALID;
         }
-    }
-    for (i = 0; i < extension; i++) {
-        if (!name_char(text[base + 1 + i], &name[BASE_BYTES + i])) {
-            return KERR_INVALID;
-        }
+        name[i] = c;
     }
     return 0;
+}
+
+/* The length of a NUL-padded name. */
+static uint32_t name_length(const uint8_t *name)
+{
+    uint32_t length = 0;
+
+    while (length < NAME_BYTES && name[length] != 0) {
+        length++;
+    }
+    return length;
 }
 
 /* Adds one component of length bytes to out. */
@@ -90,41 +80,39 @@ static int32_t add_components(const char *text, KPath *out)
     }
 }
 
+/* The length of path's canonical form without its NUL. */
+static uint32_t canonical_length(const KPath *path)
+{
+    uint32_t length = path->count == 0 ? 1 : 0;
+    uint32_t i;
+
+    for (i = 0; i < path->count; i++) {
+        length += 1 + name_length(path->names[i]);
+    }
+    return length;
+}
+
 /* Resolves path against cwd, a canonical absolute path, into out. */
 int32_t path_parse(const char *cwd, const char *path, KPath *out)
 {
-    int32_t result;
+    int32_t result = 0;
 
     out->count = 0;
     out->creatable = false;
     if (path[0] == '/') {
-        return path[1] == 0 ? 0 : add_components(path + 1, out);
-    }
-    if (cwd[1] != 0) {
-        result = add_components(cwd + 1, out);
-        if (result != 0) {
-            return result;
+        result = path[1] == 0 ? 0 : add_components(path + 1, out);
+    } else {
+        if (cwd[1] != 0) {
+            result = add_components(cwd + 1, out);
+        }
+        if (result == 0) {
+            result = add_components(path, out);
         }
     }
-    return add_components(path, out);
-}
-
-/* Writes name as NAME or NAME.EXT and returns its length. */
-static uint32_t name_text(const uint8_t *name, char *out)
-{
-    uint32_t length = 0;
-    uint32_t i;
-
-    for (i = 0; i < BASE_BYTES && name[i] != ' '; i++) {
-        out[length++] = (char)name[i];
+    if (result == 0 && canonical_length(out) >= DIR_PATH_MAX) {
+        result = KERR_INVALID;
     }
-    if (name[BASE_BYTES] != ' ') {
-        out[length++] = '.';
-    }
-    for (i = BASE_BYTES; i < NAME_BYTES && name[i] != ' '; i++) {
-        out[length++] = (char)name[i];
-    }
-    return length;
+    return result;
 }
 
 /* Writes the canonical absolute path, at most DIR_PATH_MAX bytes with its NUL. */
@@ -134,8 +122,11 @@ void path_format(const KPath *path, char *out)
     uint32_t i;
 
     for (i = 0; i < path->count; i++) {
+        uint32_t name = name_length(path->names[i]);
+
         out[length++] = '/';
-        length += name_text(path->names[i], out + length);
+        memcpy(out + length, path->names[i], name);
+        length += name;
     }
     if (length == 0) {
         out[length++] = '/';
@@ -143,12 +134,13 @@ void path_format(const KPath *path, char *out)
     out[length] = 0;
 }
 
-/* Writes an entry's listing text, NAME.EXT or NAME.EXT/ for a directory, with a NUL, and
- * returns its length without the NUL. At most 13 bytes and the NUL. */
+/* Writes an entry's listing text, its name as stored and a / for a directory, with a NUL, and
+ * returns its length without the NUL. At most 41 bytes and the NUL. */
 uint32_t path_entry_text(const DirEntry *entry, char *out)
 {
-    uint32_t length = name_text(entry->name, out);
+    uint32_t length = name_length(entry->name);
 
+    memcpy(out, entry->name, length);
     if (entry->is_dir) {
         out[length++] = '/';
     }
@@ -156,7 +148,8 @@ uint32_t path_entry_text(const DirEntry *entry, char *out)
     return length;
 }
 
+/* Whether a NUL-padded name is . or .. */
 bool path_is_dot(const uint8_t *name)
 {
-    return memcmp(name, dot_name, NAME_BYTES) == 0 || memcmp(name, dot_dot_name, NAME_BYTES) == 0;
+    return name[0] == '.' && (name[1] == 0 || (name[1] == '.' && name[2] == 0));
 }

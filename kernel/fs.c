@@ -97,7 +97,7 @@ int32_t fs_end(int32_t result)
 }
 
 /* Finds what a path that is not the root names. */
-int32_t fs_find(const KPath *path, Target *target)
+int32_t fs_find(KPath *path, Target *target)
 {
     int32_t result;
 
@@ -114,16 +114,22 @@ int32_t fs_find(const KPath *path, Target *target)
     return result < 0 ? result : 0;
 }
 
-/* The clusters a new entry in parent needs beyond its own: one when parent must grow. */
-int32_t fs_entry_clusters(uint32_t parent, uint32_t *clusters)
+/* Whether a change that takes a stamp can succeed, decided before its first write: clusters free
+ * data clusters, plus one more when it adds an entry and parent must grow, room in the root, and
+ * a stamp left on the counter. Otherwise -3. */
+int32_t fs_room(uint32_t parent, bool adds_entry, uint32_t clusters)
 {
-    bool has_slot;
-    int32_t result = dir_has_slot(parent, &has_slot);
+    bool has_slot = true;
+    int32_t result = adds_entry ? dir_has_slot(parent, &has_slot) : 0;
 
-    *clusters = has_slot ? 0 : 1;
-    if (result == 0 && !has_slot && parent == ROOT_DIR) {
-        result = KERR_NO_SPACE;
+    if (result != 0) {
+        return result;
     }
-    return result;
+    if (!has_slot) {
+        if (parent == ROOT_DIR) {
+            return KERR_NO_SPACE;
+        }
+        clusters++;
+    }
+    return clusters > fat_free_count() || !stamp_left() ? KERR_NO_SPACE : 0;
 }
-

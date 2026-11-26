@@ -5,10 +5,10 @@
 
 #include "../fs.h"
 
-/* Corruption and a full disk (spec/disk/fat-v1.md). They continue the sequence of fat_test.c and
- * fat_task_test.c, which tests/integration/kernel/fat.sh replays. The corruption test damages
- * the image through the driver, checks the calls report -8 and change nothing, and restores
- * every byte it changed. */
+/* Corruption, an exhausted change counter and a full disk (spec/disk/fat-v2.md). They continue
+ * the sequence of fat_test.c, fat_v2_test.c and fat_task_test.c, which
+ * tests/integration/kernel/fat.sh replays. The corruption test damages the image through the
+ * driver, checks the calls report -8 and change nothing, and restores every byte it changed. */
 
 #define BUF_BYTES 1100u
 
@@ -16,9 +16,10 @@ static uint8_t data[BUF_BYTES];
 static Sector saved;
 static Sector edited;
 
-/* Finds the root entry named name (11 bytes) and returns its sector, index and first cluster. */
+/* Finds the root entry named name and returns its sector, index and first cluster. */
 static bool root_entry(const char *name, uint32_t *sector, uint32_t *index, uint32_t *cluster)
 {
+    uint32_t length = (uint32_t)strlen(name);
     uint32_t s;
     uint32_t i;
 
@@ -29,10 +30,10 @@ static bool root_entry(const char *name, uint32_t *sector, uint32_t *index, uint
         for (i = 0; i < ENTRIES_PER_SECTOR; i++) {
             const uint8_t *raw = &saved.bytes[ENTRY_BYTES * i];
 
-            if (memcmp(raw, name, NAME_BYTES) == 0) {
+            if (memcmp(raw, name, length) == 0 && raw[length] == 0) {
                 *sector = s;
                 *index = i;
-                *cluster = (uint32_t)raw[26] | (uint32_t)raw[27] << 8;
+                *cluster = (uint32_t)raw[48] | (uint32_t)raw[49] << 8;
                 return true;
             }
         }
@@ -77,6 +78,22 @@ static bool chain_rejected(void)
            FileAppend("/C.TXT", data, 0) == KERR_CORRUPT;
 }
 
+/* A counter at FFFFFFFF fails every call that would take a stamp, before it changes anything,
+ * while the calls that take none still work. The counter is restored and the disk remounted. */
+static bool counter_exhausted(void)
+{
+    uint8_t exhausted[4] = { 0xFF, 0xFF, 0xFF, 0xFF };
+
+    fat_pattern(data, 9, 10);
+    CHECK(damage(0, 32, exhausted, 4) && fat_mount() == 0);
+    CHECK(DirMake("/D") == KERR_NO_SPACE && FileWrite("/NEW.TXT", data, 0) == KERR_NO_SPACE);
+    CHECK(FileWrite("/C.TXT", data, 10) == KERR_NO_SPACE);
+    CHECK(FileAppend("/C.TXT", data, 1) == KERR_NO_SPACE);
+    CHECK(FileRename("/C.TXT", "/D.TXT") == KERR_NO_SPACE && FileAppend("/C.TXT", data, 0) == 0);
+    CHECK(FileRead("/C.TXT", data, BUF_BYTES) == 1000 && FileSize("/NEW.TXT") == KERR_NOT_FOUND);
+    return fat_check(disk_write(0, &saved) == 0 && fat_mount() == 0, __FILE__, __LINE__);
+}
+
 /* A bad boot block, a directory entry that aliases the reserved sectors, a chain that reaches a
  * free entry and a chain shorter than its file's size are corrupt. A mount costs millions of
  * clocks, so the test mounts only twice with a valid boot block. */
@@ -89,18 +106,21 @@ bool test_fat_corrupt(void)
     uint8_t size[2] = { 0xD0, 0x07 }; /* 2,000 bytes, which need four clusters */
     uint8_t magic = 'X';
 
-    CHECK(DirMake("/CD") == 0 && root_entry("CD         ", &sector, &index, &cluster));
-    CHECK(damage(sector, ENTRY_BYTES * index + 26, low, 2));
+    CHECK(DirMake("/CD") == 0 && root_entry("CD", &sector, &index, &cluster));
+    CHECK(damage(sector, ENTRY_BYTES * index + 48, low, 2));
     CHECK(FileRead("/CD/X", data, BUF_BYTES) == KERR_CORRUPT);
     CHECK(DirList("/CD", data, BUF_BYTES) == KERR_CORRUPT);
     CHECK(DirChange("/CD") == KERR_CORRUPT && FileDelete("/CD") == KERR_CORRUPT);
+    CHECK(FileRename("/CD", "/CE") == KERR_CORRUPT && FileSize("/CE") == KERR_NOT_FOUND);
     CHECK(disk_write(sector, &saved) == 0 && FileDelete("/CD") == 0);
 
     fat_pattern(data, 8, 1000);
     CHECK(FileWrite("/C.TXT", data, 1000) == 0);
-    CHECK(root_entry("C       TXT", &sector, &index, &cluster));
-    CHECK(damage(sector, ENTRY_BYTES * index + 28, size, 2) && chain_rejected());
+    CHECK(root_entry("C.TXT", &sector, &index, &cluster));
+    CHECK(damage(sector, ENTRY_BYTES * index + 52, size, 2) && chain_rejected());
     CHECK(disk_write(sector, &saved) == 0);
+
+    CHECK(counter_exhausted());
 
     /* The boot block is restored without a mount, and the next mount sees the damaged table. */
     CHECK(damage(0, 0, &magic, 1) && fat_mount() == KERR_CORRUPT && fat_status() == KERR_CORRUPT);
@@ -127,6 +147,7 @@ static bool fill(uint8_t *buf, uint32_t clusters)
     CHECK(FileSize("/ONE.TXT") == KERR_NOT_FOUND);
     CHECK(FileWrite("/EMPTY.TXT", data, 0) == 0);
     CHECK(DirMake("/D2") == KERR_NO_SPACE && FileWrite("/B.TXT", data, 1100) == KERR_NO_SPACE);
+    CHECK(FileRename("/EMPTY.TXT", "/Empty2.txt") == 0 && FileSize("/EMPTY2.TXT") == 0);
 
     fat_pattern(buf + size, 12, 101);
     CHECK(FileAppend("/FILL.DAT", buf + size, 100) == 0);
@@ -138,11 +159,11 @@ static bool fill(uint8_t *buf, uint32_t clusters)
     return fat_check(memcmp(buf + size, data, 100) == 0, __FILE__, __LINE__);
 }
 
-/* fat.sh's checkpoint run marks the boot block's reserved bytes so the fill is skipped, and it
- * compares the image before the fill hides the freed slots and clusters. */
+/* fat.sh's checkpoint run marks the boot block's reserved bytes, after the counter, so the fill
+ * is skipped, and it compares the image before the fill hides the freed slots and clusters. */
 static bool checkpoint_run(void)
 {
-    return disk_read(0, &saved) == 0 && memcmp(&saved.bytes[32], "CKPT", 4) == 0;
+    return disk_read(0, &saved) == 0 && memcmp(&saved.bytes[36], "CKPT", 4) == 0;
 }
 
 bool test_fat_full(void)

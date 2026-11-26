@@ -16,6 +16,9 @@
 
 **Spec:** The [graphics design](../specs/2026-11-26-graphics-design.md) is normative for every value below, and [ADR 0013](../../adr/0013-graphics-device.md) explains why. Read both, then `spec/devices/mmio-v2.md`, `spec/devices/mmio-v3.md`, `spec/snapshots/format-v6.md`, `spec/abi/c-odin-v8.md`, `hardware/devices/` and `simulator/machine/`.
 
+The [delivery graph and ledger](2026-11-26-graphics-delivery.md) track task dependencies, agent assignments
+and independent review decisions.
+
 ## Global Constraints
 
 - **Versions:** ABI **v9** (`CONS32_ABI_VERSION` 9, Odin `ABI_VERSION :: 9`), snapshot **v7** (header `43 33 32 53 07 00 00 00`, 29,512,840 bytes), peripherals **v4** and bus memory **v3**. `CONS32_DEVICE_BYTES` is 12,560,128 and the graphics block starts at device offset 10,821,120.

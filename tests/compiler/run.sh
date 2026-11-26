@@ -3,11 +3,15 @@
 #
 # programs/*.c and programs/*.HC are compiled, run on the monitor and checked. Comment lines
 # (the comment must start at column 0 of its line):
-#   // expect: 0xVALUE   required. The halt TOS, as hex of up to 8 digits.
+#   // expect: 0xVALUE   required unless trap is given. The halt TOS, as hex of up to 8 digits.
+#   // trap: N           instead of expect: the run must not halt but stop with the CPU fault
+#                        `Micro_Trap reason N` (decimal), and the monitor must exit nonzero.
 #   // screen: TEXT      optional, repeatable. After the run, each TEXT must be a whole line of
 #                        the text screen, in this order, others may sit between them.
 #   // stacks: any      optional. Skip the balanced-stack check, for programs that halt inside a
 #                        call (abort, exit).
+#   // asm: TEXT         optional, repeatable. Some line of the -S output must contain TEXT, for
+#                        tests that pin a lowering (a jump table's JMPI, for example).
 # The run is `MONITOR --native out.c32n --max-clocks 50000000 --text screen.txt` and must halt
 # with that one word on the data stack and the return stack empty.
 # Every program is also compiled with -S, and `NATIVE asm` of that text must reproduce the image
@@ -81,11 +85,51 @@ check_assembly() {
         fail "$name" "-S output assembles to a different image"
         return 1
     fi
+    directives asm "$1" > "$scratch/want"
+    while IFS= read -r text; do
+        if ! grep -Fq -- "$text" "$scratch/out.s32"; then
+            fail "$name" "-S output lacks '$text'"
+            return 1
+        fi
+    done < "$scratch/want"
+}
+
+# Checks the result of a run that must stop with trap reason $2 (run status in $3).
+check_trap() {
+    if [ "$3" -eq 0 ]; then
+        fail "$name" "monitor exited 0, expected trap $2"
+    elif grep -q '^Halted at ' "$scratch/run.out"; then
+        fail "$name" "halted, expected trap $2"
+    elif ! grep -q '^Faulted at ' "$scratch/run.out" ||
+        ! grep -qx "CPU fault: Micro_Trap reason $2" "$scratch/run.err"; then
+        fail "$name" "expected Micro_Trap reason $2, got: $(head -n 1 "$scratch/run.err")"
+    else
+        passed=$((passed + 1))
+    fi
+}
+
+# Prints the program's expected trap reason, or nothing, and fails a malformed one.
+trap_reason() {
+    reason=$(directives trap "$1" | head -n 1)
+    case $reason in
+    '') ;;
+    [0-9] | [0-9][0-9]) printf '%s\n' "$reason" ;;
+    *) return 1 ;;
+    esac
 }
 
 run_program() {
     name=$(basename "$1")
+    if ! reason=$(trap_reason "$1"); then
+        fail "$name" "malformed // trap: (want a decimal reason)"
+        return
+    fi
     expect=$(directives expect "$1" | head -n 1)
+    if [ -n "$reason" ] && [ -n "$expect" ]; then
+        fail "$name" "// trap: and // expect: are exclusive"
+        return
+    fi
+    [ -n "$reason" ] && expect=0x0
     case $expect in
     0x[0-9A-Fa-f] | 0x[0-9A-Fa-f][0-9A-Fa-f] | 0x[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f] | \
     0x[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f] | 0x[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f] | \
@@ -109,8 +153,14 @@ run_program() {
     if ! check_assembly "$1"; then
         return
     fi
-    if ! "$monitor" --native "$scratch/out.c32n" --max-clocks 50000000 \
-        --text "$scratch/screen.txt" > "$scratch/run.out" 2> "$scratch/run.err"; then
+    status=0
+    "$monitor" --native "$scratch/out.c32n" --max-clocks 50000000 \
+        --text "$scratch/screen.txt" > "$scratch/run.out" 2> "$scratch/run.err" || status=$?
+    if [ -n "$reason" ]; then
+        check_trap "$1" "$reason" "$status"
+        return
+    fi
+    if [ "$status" -ne 0 ]; then
         fail "$name" "run failed: $(head -n 1 "$scratch/run.err")"
         return
     fi

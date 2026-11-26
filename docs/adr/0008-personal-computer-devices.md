@@ -9,3 +9,5 @@ Use a scanout framebuffer, polling timers, eight square-wave voices, an asynchro
 The simulator mounts an explicit 128 KiB virtual medium. Writes update that medium in memory and are exported only through a host command. The mailbox is a guest register protocol shared by all host transports.
 
 **Amendment (Phase 5a):** [ADR 0010](0010-phase5a-platform-and-compiler.md) amends this decision: the peripherals gain text mode, an interrupt controller, character input events and an 8 MiB disk. The rest of this record still holds.
+
+**Amendment (sound):** [ADR 0012](0012-sound-system.md) replaces the Phase 4 voices with stereo sample playback and synthesis and adds the sound interrupt source.

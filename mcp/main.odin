@@ -281,12 +281,14 @@ reply :: proc(id: json.Value, result: $T) -> bool {
 	}
 	defer delete(data)
 	if len(data) + 1 > MAX_RESPONSE_BYTES {
-		return tool_error(id, OVERSIZE_MESSAGE)
+		return tool_error(id, oversize_message())
 	}
 	return write_frame(data)
 }
 
-OVERSIZE_MESSAGE :: "The reply would exceed the 8192-byte response cap"
+oversize_message :: proc() -> string {
+	return fmt.tprintf("The reply would exceed the %d-byte response cap", MAX_RESPONSE_BYTES)
+}
 
 rpc_error :: proc(id: json.Value, code: int, message: string) -> bool {
 	// An unknown or unusable request ID is represented by null on the wire.

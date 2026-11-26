@@ -265,7 +265,7 @@ static void fault_decode_and_signals(void)
     assert(!cons32_decode(mw((Microinstruction){.m = 30, .width = 1}), &out));
     assert(cons32_decode(mw(to((Microinstruction){.width = 1}, DEST_M_SPACE, 27)), &out));
     assert(out.dest == DEST_FAULT_VECTOR);
-    assert(!cons32_decode(mw(to((Microinstruction){.width = 1}, DEST_M_SPACE, 28)), &out));
+    assert(!cons32_decode(mw(to((Microinstruction){.width = 1}, DEST_M_SPACE, 29)), &out));
 
     /* ONE -> FAULT_VECTOR sets it, FOUR (bit 0 clear) clears it, reset clears it. */
     Program program;

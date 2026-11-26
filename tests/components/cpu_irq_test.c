@@ -211,7 +211,7 @@ static void irq_decode(void)
     assert(cons32_decode(mw(to((Microinstruction){.width = 1}, DEST_M_SPACE, 26)), &out));
     assert(out.dest == DEST_IE);
     assert(!cons32_decode(mw((Microinstruction){.m = 30, .width = 1}), &out));
-    assert(!cons32_decode(mw(to((Microinstruction){.width = 1}, DEST_M_SPACE, 28)), &out));
+    assert(!cons32_decode(mw(to((Microinstruction){.width = 1}, DEST_M_SPACE, 29)), &out));
 }
 
 /* Block words 37 (IE) and 38 (IRQ sample), defined since snapshot format v4. */

@@ -1,7 +1,8 @@
 package microcode
 
 // Field values follow spec/microcode/format-v1.md, including the ABI v6 IE source and
-// destination and the ABI v7 FAULT_ADDRESS and IR_ADDRESS sources and FAULT_VECTOR destination.
+// destination and the ABI v7 FAULT_ADDRESS and IR_ADDRESS sources and FAULT_VECTOR and
+// MRET_CLEAR destinations.
 // Enum member names are the assembler tokens.
 Seq :: enum u8 {NEXT, JMP, CALL, RET, NATIVE, DISPATCH, HALT, TRAP}
 Cond :: enum u8 {ALWAYS, Z, NZ, N, NN, C, NC}
@@ -19,6 +20,7 @@ Dest_Kind :: enum u8 {NONE, A, M_SPACE}
 Dest_M :: enum u8 {
 	M0, M1, M2, M3, M4, M5, M6, M7, M8, M9, M10, M11, M12, M13, M14, M15,
 	TOS, NOS, NPC, DSP, RSP, RPUSH, DS_LIMIT, DS_BASE, RS_LIMIT, RS_BASE, IE, FAULT_VECTOR,
+	MRET_CLEAR,
 }
 Stack_Op :: enum u8 {NONE, PUSH, POP, POP2}
 Mem_Op :: enum u8 {NONE, LOAD, STORE, LOADB, STOREB}
@@ -134,7 +136,7 @@ validate_fields :: proc(m: Micro) -> string {
 	if m.stack > .POP2 {
 		return "Reserved stack value"
 	}
-	reserved_dest := m.dest_kind == .M_SPACE && Dest_M(m.dest) > .FAULT_VECTOR
+	reserved_dest := m.dest_kind == .M_SPACE && Dest_M(m.dest) > .MRET_CLEAR
 	if (m.dest_kind == .NONE && m.dest != 0) || reserved_dest {
 		return "Invalid destination"
 	}

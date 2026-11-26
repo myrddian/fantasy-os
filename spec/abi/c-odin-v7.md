@@ -36,7 +36,7 @@ The v1 and v2 images and their selection are those of [v6](c-odin-v6.md#capaciti
 
 ## Microcode encodings
 
-Microcode format v1 gains M source `FAULT_ADDRESS` (28), M source `IR_ADDRESS` (29) and M-space destination `FAULT_VECTOR` (27). A v6 microcode image that does not use those values decodes unchanged. The C32U container stays version 2. A warm reset clears `FAULT_VECTOR` and the latch.
+Microcode format v1 gains M source `FAULT_ADDRESS` (28), M source `IR_ADDRESS` (29) and M-space destinations `FAULT_VECTOR` (27) and `MRET_CLEAR` (28), which empties the micro-return stack. A v6 microcode image that does not use those values decodes unchanged. `MRET_CLEAR` adds no signal or snapshot word, since `RETURN_DEPTH` already reports and stores the depth. The C32U container stays version 2. A warm reset clears `FAULT_VECTOR` and the latch.
 
 ## Snapshot block
 

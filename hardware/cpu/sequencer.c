@@ -195,10 +195,18 @@ static uint32_t retire(Cpu *cpu, const Microinstruction *ins, uint32_t l, uint32
         unit_halt(cpu);
         return CONS32_RETIRED;
     }
+    /*
+     * ABI v7: DEST MRET_CLEAR empties the micro-return stack at the end of the microword. ins is
+     * the MIR, which loading the next microword replaces, so the test comes first.
+     */
+    bool clears = ins->dest_kind == DEST_M_SPACE && ins->dest == DEST_MRET_CLEAR;
     if (ins->seq == SEQ_NATIVE && taken) {
         native_step(cpu);
     } else {
         load_mir(cpu, next_address(cpu, ins, m, taken));
+    }
+    if (clears) {
+        exec->return_depth = 0;
     }
     if (exec->phase != CONS32_FAULTED) {
         unit_prefetch(cpu);

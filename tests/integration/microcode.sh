@@ -84,6 +84,13 @@ trace=$("$monitor" "$scratch/fv.c32u")
 printf '%s\n' "$trace" | grep -qx 'clock 02  uPC 000  NOT A0 ZERO -> FAULT_VECTOR  FAULT_VECTOR=FFFFFFFF'
 printf '%s\n' "$trace" | grep -qx 'clock 03  uPC 001  PASS_M A0 FAULT_ADDRESS -> M0  M0=00000000'
 
+# DEST MRET_CLEAR prints the ALU result and empties the micro-return stack, so the RET underflows.
+printf '%s\n' 'CALL 2' 'HALT' 'PASS_M A0 FOUR -> MRET_CLEAR' 'RET' > "$scratch/mret.uasm"
+"$assembler" "$scratch/mret.uasm" > "$scratch/mret.c32u"
+"$monitor" "$scratch/mret.c32u" > "$scratch/mret.out" 2>&1 && exit 1
+grep -qx 'clock 03  uPC 002  PASS_M A0 FOUR -> MRET_CLEAR  MRET_CLEAR=00000004' "$scratch/mret.out"
+grep -q 'Return_Underflow' "$scratch/mret.out"
+
 # .include reads relative to the including file and errors name the included file.
 mkdir "$scratch/inc"
 printf '%s\n' 'PASS_M A0 ONE -> A1' '.include "inc/leaf.uasm"' 'HALT' > "$scratch/top.uasm"

@@ -11,7 +11,7 @@ static bool valid_fields(const Microinstruction *ins)
         return false;
     }
     if ((ins->dest_kind == DEST_NONE && ins->dest != 0) ||
-        (ins->dest_kind == DEST_M_SPACE && ins->dest > DEST_FAULT_VECTOR)) {
+        (ins->dest_kind == DEST_M_SPACE && ins->dest > DEST_MRET_CLEAR)) {
         return false;
     }
     if (bitfield ? ins->position + ins->width > 32 : (ins->position != 0 || ins->width != 1)) {

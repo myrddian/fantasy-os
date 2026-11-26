@@ -112,13 +112,15 @@ canonical_text :: proc(t: ^testing.T) {
 @(test)
 fault_vector_names :: proc(t: ^testing.T) {
 	buffer: [microcode.FORMAT_BUFFER_SIZE]byte
-	source := "PASS_M A0 FAULT_ADDRESS -> FAULT_VECTOR\nPASS_M A0 IR_ADDRESS -> A1"
+	source := "PASS_M A0 FAULT_ADDRESS -> FAULT_VECTOR\nPASS_M A0 IR_ADDRESS -> A1\nPASS_M A0 ONE -> MRET_CLEAR"
 	program, diagnostic := assemble(source)
 	testing.expect_value(t, diagnostic.message, "")
 	// Hand-encoded (ABI v7): ALU PASS_M 1, M FAULT_ADDRESS 28 or IR_ADDRESS 29, then DEST_KIND M
-	// space 2 with DEST FAULT_VECTOR 27, or DEST_KIND A 1 with DEST 1.
+	// space 2 with DEST FAULT_VECTOR 27, or DEST_KIND A 1 with DEST 1. Then M ONE 17 with M-space
+	// DEST MRET_CLEAR 28.
 	testing.expect_value(t, program.control[0], 0x00000200721B0000)
 	testing.expect_value(t, program.control[1], 0x0000020075010000)
+	testing.expect_value(t, program.control[2], 0x00000200461C0000)
 	lines := strings.split_lines(source, context.temp_allocator)
 	for line, index in lines {
 		testing.expect_value(t, microcode.format(program.control[index], buffer[:]), line)
@@ -232,7 +234,7 @@ decode_matches_validity_rules :: proc(t: ^testing.T) {
 		u64(30) << 26,
 		u64(3) << 24,
 		u64(1) << 16,
-		u64(2) << 24 | u64(28) << 16,
+		u64(2) << 24 | u64(29) << 16,
 		u64(5) << 11,
 		u64(1) << 5,
 		u64(12) << 41 | u64(31) << 5 | 1,
@@ -262,6 +264,7 @@ decode_matches_validity_rules :: proc(t: ^testing.T) {
 		u64(28) << 26,
 		u64(29) << 26,
 		u64(2) << 24 | u64(27) << 16,
+		u64(2) << 24 | u64(28) << 16,
 		u64(1) << 11 | u64(2) << 24 | u64(19) << 16,
 		u64(5) << 60 | 9 | u64(1023) << 45,
 		u64(12) << 41 | u64(24) << 5 | 7,

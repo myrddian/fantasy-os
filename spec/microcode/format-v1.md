@@ -14,7 +14,7 @@ Bits are numbered from least significant zero. A microword is a 64-bit little-en
 | 38:31 | A_ADDR | A scratchpad read address |
 | 30:26 | M | 0–15 M0–M15, 16 ZERO, 17 ONE, 18 FOUR, 19 TOS, 20 NOS, 21 NEXT_WORD, 22 NPC, 23 IR, 24 DSP, 25 RSP, 26 RPOP, 27 IE (ABI v6), 28 FAULT_ADDRESS, 29 IR_ADDRESS (ABI v7), 30–31 reserved |
 | 25:24 | DEST_KIND | 0 none, 1 A, 2 M space, 3 reserved |
-| 23:16 | DEST | A index, or M space: 0–15 M0–M15, 16 TOS, 17 NOS, 18 NPC, 19 DSP, 20 RSP, 21 RPUSH, 22 DS_LIMIT, 23 DS_BASE, 24 RS_LIMIT, 25 RS_BASE, 26 IE (ABI v6), 27 FAULT_VECTOR (ABI v7), 28–31 reserved |
+| 23:16 | DEST | A index, or M space: 0–15 M0–M15, 16 TOS, 17 NOS, 18 NPC, 19 DSP, 20 RSP, 21 RPUSH, 22 DS_LIMIT, 23 DS_BASE, 24 RS_LIMIT, 25 RS_BASE, 26 IE (ABI v6), 27 FAULT_VECTOR, 28 MRET_CLEAR (ABI v7), 29–31 reserved |
 | 15:14 | STACK | 0 none, 1 PUSH, 2 POP, 3 POP2 |
 | 13:11 | MEM | 0 none, 1 LOAD, 2 STORE, 3 LOADB, 4 STOREB, 5–7 reserved |
 | 10 | FLAGS | Commit Z, N and C from the ALU result |
@@ -29,7 +29,7 @@ A microword is valid only if every rule holds. The CPU checks them when the micr
 2. HALT is exactly `0x6000000000000000`.
 3. RET and NATIVE require TARGET 0. TRAP requires TARGET ≤ 255.
 4. DISPATCH requires TARGET ≤ 1023, WIDTH − 1 ≤ 9, ALU not EXTRACT or DEPOSIT, and MEM 0.
-5. ALU ≤ 13, L ≤ 2, M ≤ 29 and DEST_KIND ≤ 2. Kind 0 requires DEST 0. Kind 2 requires DEST ≤ 27. (ABI v7: M 28, M 29 and DEST 27 are valid. In v6 the limits were 27 and 26, and before v6 26 and 25.)
+5. ALU ≤ 13, L ≤ 2, M ≤ 29 and DEST_KIND ≤ 2. Kind 0 requires DEST 0. Kind 2 requires DEST ≤ 28. (ABI v7: M 28, M 29, DEST 27 and DEST 28 are valid. In v6 the limits were 27 and 26, and before v6 26 and 25.)
 6. MEM ≤ 4.
 7. POSITION and WIDTH − 1 must be 0 unless ALU is EXTRACT or DEPOSIT, or SEQ is DISPATCH. In those cases position + width ≤ 32.
 8. At most one of: MEM ≠ 0, M = RPOP, DEST = RPUSH.
@@ -44,7 +44,7 @@ M source `IE` reads the interrupt-enable bit as 0 or 1, from the state before th
 
 ## Fault vector and addresses (ABI v7)
 
-M source `FAULT_ADDRESS` reads the fault-address latch, the bus address of the access whose `Memory_Error` last entered vector 7. M source `IR_ADDRESS` reads the address of the opcode the last NATIVE dispatch consumed. Both read the state before the edge like the other M sources and add no decode rule. DEST `FAULT_VECTOR` writes bit 0 of the ALU result to `FAULT_VECTOR` and ignores the other bits, like DEST `IE`, and the trace prints the full ALU result as `FAULT_VECTOR=XXXXXXXX`. With the bit set, a native-mode `Memory_Error` enters vector 7: see the [processor specification](../microarchitecture/processor-v1.md#memory-error-vector-abi-v7). The C32U container is unchanged at version 2.
+M source `FAULT_ADDRESS` reads the fault-address latch, the bus address of the access whose `Memory_Error` last entered vector 7. M source `IR_ADDRESS` reads the address of the opcode the last NATIVE dispatch consumed. Both read the state before the edge like the other M sources and add no decode rule. DEST `FAULT_VECTOR` writes bit 0 of the ALU result to `FAULT_VECTOR` and ignores the other bits, like DEST `IE`, and the trace prints the full ALU result as `FAULT_VECTOR=XXXXXXXX`. With the bit set, a native-mode `Memory_Error` enters vector 7: see the [processor specification](../microarchitecture/processor-v1.md#memory-error-vector-abi-v7). DEST `MRET_CLEAR` ignores the value and empties the micro-return stack at the end of the microword, after any CALL push or RET pop of the same microword, so CALL with it does not return. The trace prints the ALU result as `MRET_CLEAR=XXXXXXXX`. Under the rules of every destination, a microword suppressed by its own fault or by vectors 1–4 or 7 does not clear. The C32U container is unchanged at version 2.
 
 ## ALU
 
@@ -82,7 +82,7 @@ Omitted clauses default to the datapath `PASS_L A0 ZERO`, no destination and NEX
 | --- | --- |
 | L | `A0`–`A255` (L 0 with A_ADDR set), `TOS` (1), `NOS` (2) |
 | M | `M0`–`M15`, `ZERO`, `ONE`, `FOUR`, `TOS`, `NOS`, `NEXT_WORD`, `NPC`, `IR`, `DSP`, `RSP`, `RPOP`, `IE`, `FAULT_ADDRESS`, `IR_ADDRESS` in field order 0–29 |
-| DEST | `A0`–`A255` (kind 1), then in M space `M0`–`M15`, `TOS`, `NOS`, `NPC`, `DSP`, `RSP`, `RPUSH`, `DS_LIMIT`, `DS_BASE`, `RS_LIMIT`, `RS_BASE`, `IE`, `FAULT_VECTOR` in field order 0–27 |
+| DEST | `A0`–`A255` (kind 1), then in M space `M0`–`M15`, `TOS`, `NOS`, `NPC`, `DSP`, `RSP`, `RPUSH`, `DS_LIMIT`, `DS_BASE`, `RS_LIMIT`, `RS_BASE`, `IE`, `FAULT_VECTOR`, `MRET_CLEAR` in field order 0–28 |
 
 The assembler applies the decode validity rules and reports a violation as an error. A `TOS` L operand sets A_ADDR to 0.
 

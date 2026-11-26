@@ -73,6 +73,9 @@ destination_value :: proc(
 			return bit_value(system, micro, after, .IE), true
 		case .FAULT_VECTOR:
 			return bit_value(system, micro, after, .Fault_Vector), true
+		case .MRET_CLEAR:
+			// The value is ignored, so the trace prints the ALU result.
+			return microcode.alu_value(micro, after.a_operand, after.m_operand), true
 		}
 	}
 	return 0, false

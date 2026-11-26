@@ -52,7 +52,8 @@ enum m_dest {
     DEST_RS_LIMIT,
     DEST_RS_BASE,
     DEST_IE,
-    DEST_FAULT_VECTOR
+    DEST_FAULT_VECTOR,
+    DEST_MRET_CLEAR
 };
 enum stack_operation { STACK_NONE, STACK_PUSH, STACK_POP, STACK_POP2 };
 enum memory_operation { MEM_NONE, MEM_LOAD, MEM_STORE, MEM_LOADB, MEM_STOREB };

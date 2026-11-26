@@ -11,3 +11,37 @@ status=0
 message=$("$1" '' 2>&1) || status=$?
 test "$status" -eq 2
 test "$message" = 'Image path must be non-empty'
+
+# --max-clocks runs in chunks past the 4096-clock --clocks limit. The loop below needs about
+# 85,000 clocks (10,000 passes), well past 4096 and under the 200,000 the budget tests use.
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+cat > "$scratch/loop.s32" <<'PROGRAM'
+.version 2
+    LIT 10000
+spin:
+    LIT 1
+    SUB
+    DUP
+    JZ done
+    JMP spin
+done:
+    HALT
+PROGRAM
+"$2" asm "$scratch/loop.s32" > "$scratch/loop.c32n"
+total=$("$1" --native "$scratch/loop.c32n" --max-clocks 4000000 | sed -n 's/^Halted .* after \([0-9]*\) clocks.*/\1/p')
+test -n "$total"
+test "$total" -gt 4096
+"$1" --native "$scratch/loop.c32n" --max-clocks "$((total + 100))" | grep -q '^Halted at'
+status=0
+"$1" --native "$scratch/loop.c32n" --max-clocks "$((total / 2))" > "$scratch/out" 2> "$scratch/err" || status=$?
+test "$status" -eq 1
+grep -q 'Clock budget exhausted' "$scratch/err"
+grep -q ' at uPC=.* after ' "$scratch/out"
+status=0
+"$1" --native "$scratch/loop.c32n" --clocks 100 --max-clocks 100 > /dev/null 2> "$scratch/err" || status=$?
+test "$status" -eq 2
+grep -q 'either --clocks or --max-clocks' "$scratch/err"
+status=0
+"$1" --native "$scratch/loop.c32n" --max-clocks 4294967296 > /dev/null 2> "$scratch/err" || status=$?
+test "$status" -eq 2

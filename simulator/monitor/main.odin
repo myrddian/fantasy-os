@@ -12,7 +12,7 @@ main :: proc() {
 	if err != "" {
 		fmt.eprintln(err)
 		if err != "Image path must be non-empty" {
-			fmt.eprintln("Usage: cons32-monitor [--clocks N] [--rom FILE] [--save FILE] [--trace-micro]")
+			fmt.eprintln("Usage: cons32-monitor [--clocks N | --max-clocks N] [--rom FILE] [--save FILE] [--trace-micro]")
 			fmt.eprintln("       [PROGRAM.c32u | --native PROGRAM.c32n | --restore FILE]")
 			fmt.eprintln("       [--disk FILE] [--disk-out FILE] [--frame FILE] [--wav FILE] [--text FILE]")
 		}
@@ -61,6 +61,11 @@ run_program :: proc(options: Options) -> bool {
 	is_native := options.native_program != ""
 	show_micro := !is_native || options.trace_micro
 	bus_trace := trace_bus if show_micro else nil
+	if options.max_clocks != 0 {
+		// A budgeted run executes whole chunks without a trace, so long programs stay quiet.
+		before = run_budget(&system, options.max_clocks)
+		remaining = 0
+	}
 	for remaining > 0 && before.phase != .Halted && before.phase != .Faulted {
 		// One edge at a time, so the MIR before the edge is the word that retires on it.
 		result := machine.step_micro(&system, 1, bus_trace)
@@ -98,11 +103,30 @@ run_program :: proc(options: Options) -> bool {
 	if before.phase == .Halted {
 		return is_native || options.program != "" || options.restore != "" || before.a[2] == 3
 	}
+	if options.max_clocks != 0 {
+		fmt.eprintfln("Clock budget exhausted after %d clocks", before.clocks)
+		return false
+	}
 	if !options.explicit_clocks {
 		fmt.eprintln("Microprogram clock budget exhausted")
 		return false
 	}
 	return true
+}
+
+// Runs 4,096-clock chunks until the machine halts or faults, or the budget is spent.
+run_budget :: proc(system: ^machine.Machine, budget: u32) -> machine.State {
+	remaining := budget
+	state := machine.inspect(system)
+	for remaining > 0 && state.phase != .Halted && state.phase != .Faulted {
+		result, _ := machine.run_clocks(system, min(remaining, machine.MAX_CLOCKS))
+		state = result.state
+		if result.clocks == 0 {
+			break
+		}
+		remaining -= result.clocks
+	}
+	return state
 }
 
 print_native_state :: proc(system: ^machine.Machine, state: machine.State) {

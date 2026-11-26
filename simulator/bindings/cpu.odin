@@ -2,7 +2,7 @@ package bindings
 
 foreign import cons32 "../../build/libcons32.a"
 
-ABI_VERSION :: 7
+ABI_VERSION :: 8
 SCRATCH_WORDS :: 16
 A_WORDS :: 256
 M_WORDS :: 16
@@ -24,9 +24,12 @@ TEXT_BYTES :: 2 * TEXT_COLUMNS * TEXT_ROWS
 FONT_OFFSET :: TEXT_OFFSET + TEXT_BYTES
 FONT_BYTES :: 4096
 REGISTER_OFFSET :: FONT_OFFSET + FONT_BYTES
-SAMPLE_RATE :: 32000
+SAMPLE_RATE :: 44_100
 SAMPLE_CAPACITY :: 4096
-DEVICE_BYTES :: REGISTER_OFFSET + 352 + 2 * SAMPLE_CAPACITY
+SAMPLE_CHANNELS :: 2
+SOUND_STATE_BYTES :: 4 * (16 + 8 * 16 + 8 * 16)
+SAMPLE_RAM_BYTES :: 2 * 1024 * 1024
+DEVICE_BYTES :: REGISTER_OFFSET + 256 + SOUND_STATE_BYTES + 4 * SAMPLE_CAPACITY + SAMPLE_RAM_BYTES
 BUS_READY :: u64(1) << 32
 BUS_ERROR :: u64(1) << 33
 
@@ -70,5 +73,6 @@ foreign cons32 {
 	cons32_input_push        :: proc "c" (state: ^u8, event: u32) -> u32 ---
 	cons32_mail_send         :: proc "c" (state: ^u8, word: u32) -> u32 ---
 	cons32_mail_receive      :: proc "c" (state: ^u8, word: ^u32) -> u32 ---
-	cons32_audio_read        :: proc "c" (state: ^u8, samples: ^i16, capacity: u32) -> u32 ---
+	cons32_audio_read        :: proc "c" (state: ^u8, frames: ^i16, capacity: u32) -> u32 ---
+	cons32_sound_peek        :: proc "c" (state: ^u8, offset: u32, value: ^u32) -> u32 ---
 }

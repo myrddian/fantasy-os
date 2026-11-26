@@ -2,7 +2,7 @@
 
 CONS-32 is a fictional 32-bit microprogrammable personal computer. Its long-term goal is a machine that boots into native HolyC32 and Lisp, lets people and agents change its microcode, and runs the same software in an emulator and on an FPGA.
 
-This checkout implements the CPU v1 microprocessor with an interrupt input, virtual machine with 16 MiB of RAM, native stack ISA v2 and the Phase 5a personal computer platform: a text mode display, an interrupt controller and console access for hosts and agents. The native instruction handlers run in microcode on the C17 CPU, which fetches and dispatches native instructions in hardware and keeps the top of the data stack on chip. A simple native instruction takes 2 clocks. Odin owns machine scheduling, the tools, the desktop and MCP. See the [coding standard](docs/coding-standard.md) for formatting and implementation rules.
+This checkout implements the CPU v1 microprocessor with an interrupt input, virtual machine with 16 MiB of RAM, native stack ISA v2 and the Phase 5a personal computer platform: a text mode display, stereo sound, an interrupt controller and console access for hosts and agents. The native instruction handlers run in microcode on the C17 CPU, which fetches and dispatches native instructions in hardware and keeps the top of the data stack on chip. A simple native instruction takes 2 clocks. Odin owns machine scheduling, the tools, the desktop and MCP. See the [coding standard](docs/coding-standard.md) for formatting and implementation rules.
 
 ## Build and run
 
@@ -46,13 +46,15 @@ The Phase 3 demo halts after 85 clocks. The monitor shows native instruction dis
 
 `make play-phase4` opens the 640 × 480 indexed display and runs a native program that paints a band. Press a key in the window to change its colour and play a tone. Release the key to restore the colour and mute the tone. You can build the desktop separately with `make desktop` and launch `build/cons32-desktop PROGRAM.c32n`. `make test-desktop` exercises the SDL presentation and audio paths using dummy host drivers.
 
-`make demo-phase4` runs the terminating peripheral demo in the monitor and writes `build/devices.ppm`, `build/devices.wav` and `build/devices.img`. The [MMIO specification](spec/devices/mmio-v2.md) covers the framebuffer, palette, text mode, interrupt controller, input event words, timers, audio voices, block controller and binary mailbox.
+`make demo-phase4` runs the terminating peripheral demo in the monitor and writes `build/devices.ppm`, `build/devices.wav` and `build/devices.img`. The [MMIO specification](spec/devices/mmio-v3.md) covers the current device map, including eight sample channels, eight SID-style synth voices, 2 MiB of private sample RAM, and interrupt source 5 for sample end events.
 
-The monitor accepts `--disk FILE` to load a sector-aligned image up to 8 MiB and `--disk-out FILE` to export the full medium. Use `--frame FILE` for a PPM (it follows MODE, so a text screen is exported as drawn), `--text FILE` for the 80 × 30 text grid as 30 UTF-8 lines and `--wav FILE` for queued PCM. All paths are supplied on the host command line. The guest operates on the emulated devices.
+The monitor accepts `--disk FILE` to load a sector-aligned image up to 8 MiB and `--disk-out FILE` to export the full medium. Use `--frame FILE` for a PPM (it follows MODE, so a text screen is exported as drawn), `--text FILE` for the 80 × 30 text grid as 30 UTF-8 lines and `--wav FILE` for the entire run as signed 16-bit stereo PCM at 44,100 Hz, up to 60 seconds. All paths are supplied on the host command line. The guest operates on the emulated devices.
+
+WAV recording drains the audio queue as the machine runs. A recording started with `--restore` begins with any queued frames in the snapshot. A snapshot saved during a WAV recording has an empty audio queue.
 
 ## Phase 5a platform and console
 
-The native ISA v2 ([spec](spec/isa/native-v2.md)) adds byte and halfword access, shifts, multiply and divide, signed comparison, frames, calls through pointers and interrupt instructions (opcodes 18–3B). A C32N v2 image is selected by `.version 2` as the first directive of the source. It may hold up to 3,145,728 words, and version 1 images and programs run unchanged. RAM is 16 MiB ([bus memory v2](spec/bus/memory-v2.md)) and the block medium 8 MiB. The [peripherals v2](spec/devices/mmio-v2.md) add an 80 × 30 text plane (MODE, CURSOR, text RAM and a CP437 boot font RAM), an interrupt controller with five sources, and character input events of type 7. The [decision record](docs/adr/0010-phase5a-platform-and-compiler.md) explains the platform.
+The native ISA v2 ([spec](spec/isa/native-v2.md)) adds byte and halfword access, shifts, multiply and divide, signed comparison, frames, calls through pointers and interrupt instructions (opcodes 18–3B). A C32N v2 image is selected by `.version 2` as the first directive of the source. It may hold up to 3,145,728 words, and version 1 images and programs run unchanged. RAM is 16 MiB ([bus memory v2](spec/bus/memory-v2.md)) and the block medium 8 MiB. Phase 5a added an 80 × 30 text plane (MODE, CURSOR, text RAM and a CP437 boot font RAM), the interrupt controller, and character input events of type 7. [Peripherals v3](spec/devices/mmio-v3.md) adds the sixth interrupt source for sound. The [decision record](docs/adr/0010-phase5a-platform-and-compiler.md) explains the platform.
 
 Native ISA v3 ([spec](spec/isa/native-v3.md), [ADR 0011](docs/adr/0011-phase5c-kernel.md)) lets a kernel catch traps. `SETTVEC` (opcode 3C) installs a trap handler and a 76-byte trap frame, and every trap, including a bus error in native mode, then saves the trapped registers in the frame and continues at the handler on a trap stack the kernel supplied. Without a handler every trap halts as in v2. A C32N v3 image is selected by `.version 3` and has the v2 layout.
 
@@ -131,7 +133,7 @@ build/cons32-monitor --clocks 5 --save build/pending.c32s build/memory-demo.c32u
 build/cons32-monitor --restore build/pending.c32s
 ```
 
-Use `--rom FILE` when starting a new machine to load up to 128 KiB of raw ROM bytes. The [memory map](spec/bus/memory-v2.md) defines addresses and wait states. The [snapshot specification](spec/snapshots/format-v5.md) covers the CPU block, validation and the devices. Snapshots from earlier versions are rejected.
+Use `--rom FILE` when starting a new machine to load up to 128 KiB of raw ROM bytes. The [memory map](spec/bus/memory-v2.md) defines addresses and wait states. The [snapshot specification](spec/snapshots/format-v6.md) covers the CPU block, validation and the devices. Snapshots from earlier versions are rejected.
 
 ## Connect an MCP client
 
@@ -139,7 +141,7 @@ Configure the client to launch the absolute path to `build/cons32-mcp` as a stdi
 
 | Tool | Arguments and effect |
 | --- | --- |
-| `machine_reset` | No arguments. Restore the built-in boot microprogram and reset the volatile devices. RAM, ROM and the disk medium are preserved. |
+| `machine_reset` | No arguments. Restore the built-in boot microprogram and reset the volatile devices. RAM, ROM, the disk medium and sample RAM are preserved. |
 | `cpu_inspect` | No arguments. Inspect CPU state, including the first 16 words of both scratchpads, the native registers and stack state, the last dispatch index, return depth and the pending bus request. `native` also reports `fault_address` and `ir_address`, the address of the opcode the last native dispatch consumed. `trap_frame` and `trap_handler` are the trap registers A18 and A19. `trap` decodes the 13-word trap frame while a trap is delivered (A18 not zero and STATUS 1). |
 | `run_clocks` | `{"clocks": 1}` for one edge. Accepts 1–4,096 clocks and stops early on halt or fault. |
 | `step_microinstruction` | No arguments. Complete the current microinstruction through retirement, halt or fault. |
@@ -155,6 +157,8 @@ Configure the client to launch the absolute path to `build/cons32-mcp` as a stdi
 | `breakpoint_set`, `breakpoint_clear` | `{"address": 16}` sets or clears a breakpoint at a word-aligned address and lists the breakpoints left. At most 16. A breakpoint hits when a native dispatch consumes an opcode at that address, never on an operand word. |
 | `run_until` | `{"clocks": 1000000}` runs 1–50,000,000 clocks, or until a breakpoint, halt or fault. `stop` is `Breakpoint`, `Halted`, `Faulted` or `Budget`. |
 | `stack_read` | `{"kind": "data", "max": 16}` reads the data stack from the top, on-chip entries first and then RAM up to DS_BASE, at most 256. `{"kind": "frames"}` walks the frame chain from FP (`fp` and `return_address`), at most 64. |
+| `sound_inspect` | Reads sound globals and the eight channel and voice register sets without advancing clocks. |
+| `sound_measure` | `{"clocks": 441000}` advances 1–100,000,000 clocks, stopping early on halt or fault. Returns generated frame count, peak and integer RMS per side, and non-silent frame count. Discards audio queued before the call. |
 
 Run and step report the clocks and microinstructions retired by that call, alongside the resulting CPU state. Frames are newline-delimited JSON-RPC. The server accepts up to 16 KiB per frame, 32 nested JSON containers and 128 UTF-8 bytes per string request ID. Protocol replies are capped at 8 KiB. Clients can inspect the machine after a rejected request or a stopped run without advancing it. [MCP stdio specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
 
@@ -190,10 +194,11 @@ Every change is written to a copy that replaces the image only on success, so a 
 | Area | Status |
 | --- | --- |
 | Research and provenance | [CADR analysis](docs/research/cadr.md), [source provenance](docs/provenance/sources.md) and [decision records](docs/adr/0001-0005.md) |
-| Processor | [CPU v1 datapath and timing](spec/microarchitecture/processor-v1.md), [microcode encoding v1](spec/microcode/format-v1.md), [C/Odin ABI v7](spec/abi/c-odin-v7.md) and decisions [0009](docs/adr/0009-cpu-v1.md), [0010](docs/adr/0010-phase5a-platform-and-compiler.md) and [0011](docs/adr/0011-phase5c-kernel.md). The [v0 design](spec/microarchitecture/processor.md) is retired |
-| VM | [Synchronous memory bus](spec/bus/memory-v2.md), trace monitor, [snapshots](spec/snapshots/format-v5.md), stdio MCP and [architecture decision](docs/adr/0006-phase2-memory.md) |
+| Processor | [CPU v1 datapath and timing](spec/microarchitecture/processor-v1.md), [microcode encoding v1](spec/microcode/format-v1.md), [C/Odin ABI v8](spec/abi/c-odin-v8.md) and decisions [0009](docs/adr/0009-cpu-v1.md), [0010](docs/adr/0010-phase5a-platform-and-compiler.md) and [0011](docs/adr/0011-phase5c-kernel.md). The [v0 design](spec/microarchitecture/processor.md) is retired |
+| VM | [Synchronous memory bus](spec/bus/memory-v2.md), trace monitor, [snapshots](spec/snapshots/format-v6.md), stdio MCP and [architecture decision](docs/adr/0006-phase2-memory.md) |
 | Native programming | [Stack ISA v3](spec/isa/native-v3.md) trap delivery over [v2](spec/isa/native-v2.md) and [v1](spec/isa/native-v1.md), C32N v1, v2 and v3 images, assembler, disassembler, tagged fixnums and cons cells. Simple operations take 2 clocks and a `LIT`/`ADD` pair 6. A 64-word display band takes about 31 clocks per word, against about 880 on v0 |
-| Peripherals | [MMIO map and protocol](spec/devices/mmio-v2.md), the [FAT-simple disk format](spec/disk/fat-v1.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
+| Peripherals | [MMIO map and protocol](spec/devices/mmio-v3.md), the [FAT-simple disk format](spec/disk/fat-v1.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
+| Sound | [Plan S1](docs/superpowers/plans/2026-11-26-sound-hardware.md) device and host support, including `make test-sound`. The kernel MOD player and synth demo are [Plan S2](docs/superpowers/plans/2026-11-26-sound-software.md) |
 | Compiler | `cons32cc` for C and [HolyC32](spec/lang/holyc32-v1.md), the [C calling convention](spec/abi/c-calling-v1.md), [ELF relocatable objects](spec/abi/elf-v1.md) checked by the `elflink` test linker, the freestanding runtime and the self-check |
 | Later machine work | Guest kernel, self-hosted compiler and HolyC32 REPL, Lisp, MCP resources and remote/multi-client control |
 | Hardware work | [FPGA migration and verification plan](docs/fpga-and-verification.md). RTL and physical testing remain future milestones. |

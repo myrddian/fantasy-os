@@ -15,8 +15,21 @@ draw:
     EQ
     JZ draw
     DROP
-    LIT 330
-    LIT 0xf0053000
+; Set up a 330 Hz pulse voice. The keyboard controls its envelope gate.
+    LIT 125544
+    LIT 0xf005b400
+    STORE
+    LIT 0x800
+    LIT 0xf005b404
+    STORE
+    LIT 0xf0
+    LIT 0xf005b410
+    STORE
+    LIT 40
+    LIT 0xf005b414
+    STORE
+    LIT 128
+    LIT 0xf005b418
     STORE
 poll:
     LIT 0xf0051000
@@ -36,16 +49,16 @@ poll:
     LIT 0x00f9a35c
     LIT 0xf0050004
     STORE
-    LIT 40
-    LIT 0xf0053004
+    LIT 0x41
+    LIT 0xf005b408
     STORE
     JMP poll
 release:
     LIT 0x0049ced3
     LIT 0xf0050004
     STORE
-    LIT 0
-    LIT 0xf0053004
+    LIT 0x40
+    LIT 0xf005b408
     STORE
     JMP poll
 discard:

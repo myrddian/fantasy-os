@@ -1,11 +1,10 @@
-#include "internal.h"
+#include "sound_internal.h"
 
 #include <stddef.h>
 
 #define PALETTE_BASE UINT32_C(0xf0050000)
 #define INPUT_BASE UINT32_C(0xf0051000)
 #define TIMER_BASE UINT32_C(0xf0052000)
-#define AUDIO_BASE UINT32_C(0xf0053000)
 #define DISK_BASE UINT32_C(0xf0054000)
 #define MAIL_BASE UINT32_C(0xf0055000)
 #define TEXT_BASE UINT32_C(0xf0056000)
@@ -186,17 +185,8 @@ uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, 
     if (address >= TIMER_BASE && address < TIMER_BASE + 32) {
         return timer_access(state, address - TIMER_BASE, write, data);
     }
-    if (address >= AUDIO_BASE && address < AUDIO_BASE + 8 * VOICE_COUNT) {
-        uint32_t offset = (address - AUDIO_BASE) / 4;
-        uint32_t index = VOICES + 3 * (offset / 2) + offset % 2;
-        if (!write) {
-            return CONS32_BUS_READY | reg_read(state, index);
-        }
-        if (data > (offset % 2 == 0 ? CONS32_SAMPLE_RATE / 2 : 255)) {
-            return BUS_FAILURE;
-        }
-        reg_write(state, index, data);
-        return CONS32_BUS_READY;
+    if (address >= CONS32_SOUND_BASE && address < CONS32_SOUND_BASE + 0x1000) {
+        return sound_register_access(state, address - CONS32_SOUND_BASE, write, data);
     }
     if (address >= DISK_BASE + 512 && address <= DISK_BASE + 520) {
         return disk_access(state, address - DISK_BASE, write, data);

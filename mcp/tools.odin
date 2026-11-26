@@ -35,7 +35,7 @@ Item :: struct {
 	maximum: u32,
 }
 
-TOOL_COUNT :: 10 + DEBUG_TOOL_COUNT
+TOOL_COUNT :: 10 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT
 
 list_tools :: proc(id: json.Value) -> bool {
 	empty := Schema{type = "object", properties = make(map[string]Property)}
@@ -81,6 +81,8 @@ list_tools :: proc(id: json.Value) -> bool {
 	copy(tools[:len(base)], base[:])
 	extra := debug_tools()
 	copy(tools[len(base):], extra[:])
+	sound := sound_tools(empty)
+	copy(tools[len(base) + len(extra):], sound[:])
 	return reply(id, struct { tools: [TOOL_COUNT]Tool }{tools})
 }
 
@@ -112,6 +114,10 @@ call_tool :: proc(server: ^Server, id: json.Value, params: json.Object) -> bool 
 		return scratch_read(system, id, arguments)
 	case "console_type":
 		return console_type(system, id, arguments)
+	case "sound_inspect":
+		return sound_inspect(system, id, arguments)
+	case "sound_measure":
+		return sound_measure(system, id, arguments)
 	case "input_push", "mailbox_send":
 		word, valid := unsigned_argument(arguments["word"], 0, 0xffffffff)
 		if len(arguments) != 1 || !valid {

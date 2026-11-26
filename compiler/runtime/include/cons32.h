@@ -1,7 +1,7 @@
 #ifndef CONS32_PLATFORM_H
 #define CONS32_PLATFORM_H
 
-/* The CONS-32 platform: device registers and windows (spec/devices/mmio-v1.md and mmio-v2.md),
+/* The CONS-32 platform: device registers and windows (spec/devices/mmio-v3.md),
  * the text console and the Print helper. Plain C: every register is a volatile pointer. */
 
 #include <stdarg.h>
@@ -22,10 +22,6 @@
 #define CONS32_TIMER_REMAINING(n) ((volatile uint32_t *)(0xF0052004 + 16 * (n)))
 #define CONS32_TIMER_EXPIRED(n) ((volatile uint32_t *)(0xF0052008 + 16 * (n)))
 
-/* Audio voice n (0 to 7): frequency in Hz and volume. */
-#define CONS32_VOICE_FREQUENCY(n) ((volatile uint32_t *)(0xF0053000 + 8 * (n)))
-#define CONS32_VOICE_VOLUME(n) ((volatile uint32_t *)(0xF0053004 + 8 * (n)))
-
 /* Block medium (v2): sector buffer, LBA, status and command. */
 #define CONS32_DISK_BUFFER ((volatile uint8_t *)0xF0054000)
 #define CONS32_DISK_LBA ((volatile uint32_t *)0xF0054200)
@@ -45,10 +41,59 @@
 #define CONS32_TEXT_RAM ((volatile uint8_t *)0xF0057000)
 #define CONS32_FONT_RAM ((volatile uint8_t *)0xF0059000)
 
-/* Interrupt controller (v2). */
+/* Interrupt controller (v3). */
 #define CONS32_IRQ_PENDING ((volatile uint32_t *)0xF005A000)
 #define CONS32_IRQ_ENABLE ((volatile uint32_t *)0xF005A004)
 #define CONS32_IRQ_ACK ((volatile uint32_t *)0xF005A008)
+#define CONS32_IRQ_SOUND (1u << 5)
+
+/* Sound (v3): 2 MiB private sample RAM and 44,100 stereo frames per second. */
+#define CONS32_SOUND_SRAM_ADDR ((volatile uint32_t *)0xF005B000)
+#define CONS32_SOUND_SRAM_DATA ((volatile uint32_t *)0xF005B004)
+#define CONS32_SOUND_MASTER_VOLUME ((volatile uint32_t *)0xF005B008)
+#define CONS32_SOUND_STATUS ((volatile uint32_t *)0xF005B00C)
+#define CONS32_SOUND_FILTER_CUTOFF ((volatile uint32_t *)0xF005B010)
+#define CONS32_SOUND_FILTER_RESONANCE ((volatile uint32_t *)0xF005B014)
+#define CONS32_SOUND_FILTER_MODE ((volatile uint32_t *)0xF005B018)
+#define CONS32_SOUND_FILTER_LOW_PASS (1u << 0)
+#define CONS32_SOUND_FILTER_BAND_PASS (1u << 1)
+#define CONS32_SOUND_FILTER_HIGH_PASS (1u << 2)
+
+/* Sample channel n (0 to 7). RATE counts 16.16 points per output frame. */
+#define CONS32_CHANNEL_START(n) ((volatile uint32_t *)(0xF005B100u + 64 * (n)))
+#define CONS32_CHANNEL_LENGTH(n) ((volatile uint32_t *)(0xF005B104u + 64 * (n)))
+#define CONS32_CHANNEL_LOOP_START(n) ((volatile uint32_t *)(0xF005B108u + 64 * (n)))
+#define CONS32_CHANNEL_LOOP_LENGTH(n) ((volatile uint32_t *)(0xF005B10Cu + 64 * (n)))
+#define CONS32_CHANNEL_RATE(n) ((volatile uint32_t *)(0xF005B110u + 64 * (n)))
+#define CONS32_CHANNEL_VOLUME(n) ((volatile uint32_t *)(0xF005B114u + 64 * (n)))
+#define CONS32_CHANNEL_PAN(n) ((volatile uint32_t *)(0xF005B118u + 64 * (n)))
+#define CONS32_CHANNEL_CONTROL(n) ((volatile uint32_t *)(0xF005B11Cu + 64 * (n)))
+#define CONS32_CHANNEL_POSITION(n) ((const volatile uint32_t *)(0xF005B120u + 64 * (n)))
+#define CONS32_CHANNEL_PLAY (1u << 0)
+#define CONS32_CHANNEL_16_BIT (1u << 1)
+#define CONS32_CHANNEL_IRQ (1u << 2)
+#define CONS32_CHANNEL_FILTER (1u << 3)
+
+/* Synth voice n (0 to 7). FREQ is a 24-bit phase increment per frame. */
+#define CONS32_VOICE_FREQ(n) ((volatile uint32_t *)(0xF005B400u + 64 * (n)))
+#define CONS32_VOICE_PULSE_WIDTH(n) ((volatile uint32_t *)(0xF005B404u + 64 * (n)))
+#define CONS32_VOICE_CONTROL(n) ((volatile uint32_t *)(0xF005B408u + 64 * (n)))
+#define CONS32_VOICE_ATTACK_DECAY(n) ((volatile uint32_t *)(0xF005B40Cu + 64 * (n)))
+#define CONS32_VOICE_SUSTAIN_RELEASE(n) ((volatile uint32_t *)(0xF005B410u + 64 * (n)))
+#define CONS32_VOICE_VOLUME(n) ((volatile uint32_t *)(0xF005B414u + 64 * (n)))
+#define CONS32_VOICE_PAN(n) ((volatile uint32_t *)(0xF005B418u + 64 * (n)))
+#define CONS32_VOICE_ROUTE(n) ((volatile uint32_t *)(0xF005B41Cu + 64 * (n)))
+#define CONS32_VOICE_ENV(n) ((const volatile uint32_t *)(0xF005B420u + 64 * (n)))
+#define CONS32_VOICE_OSC(n) ((const volatile uint32_t *)(0xF005B424u + 64 * (n)))
+#define CONS32_VOICE_GATE (1u << 0)
+#define CONS32_VOICE_SYNC (1u << 1)
+#define CONS32_VOICE_RING (1u << 2)
+#define CONS32_VOICE_TEST (1u << 3)
+#define CONS32_VOICE_TRIANGLE (1u << 4)
+#define CONS32_VOICE_SAW (1u << 5)
+#define CONS32_VOICE_PULSE (1u << 6)
+#define CONS32_VOICE_NOISE (1u << 7)
+#define CONS32_VOICE_FILTER (1u << 0)
 
 #define CONS32_TEXT_COLUMNS 80
 #define CONS32_TEXT_ROWS 30

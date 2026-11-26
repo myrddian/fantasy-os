@@ -9,7 +9,6 @@
 #define PALETTE UINT32_C(0xf0050000)
 #define INPUT UINT32_C(0xf0051000)
 #define TIMERS UINT32_C(0xf0052000)
-#define AUDIO UINT32_C(0xf0053000)
 #define DISK UINT32_C(0xf0054000)
 #define MAIL UINT32_C(0xf0055000)
 #define MODE UINT32_C(0xf0056000)
@@ -134,23 +133,6 @@ static void test_disk_last_sector(uint8_t *state)
     assert(read_word(state, DISK + 516) == (CONS32_BUS_READY | 3));
 }
 
-static void test_audio(uint8_t *state)
-{
-    for (uint32_t voice = 0; voice < 8; voice++) {
-        assert(write_word(state, AUDIO + 8 * voice, 16000) == CONS32_BUS_READY);
-        assert(write_word(state, AUDIO + 8 * voice + 4, 255) == CONS32_BUS_READY);
-    }
-    assert(write_word(state, AUDIO, 16001) == FAILURE);
-    assert(write_word(state, AUDIO + 4, 256) == FAILURE);
-    int16_t samples[2];
-    tick(state, 499);
-    assert(cons32_audio_read(state, samples, 2) == 0);
-    tick(state, 501);
-    assert(cons32_audio_read(state, samples, 2) == 2);
-    assert(samples[0] == -32640 && samples[1] == 32640);
-    assert(cons32_audio_read(state, samples, 2) == 0);
-}
-
 static uint64_t write_lanes(uint8_t *state, uint32_t address, uint32_t value, uint32_t lanes)
 {
     return cons32_devices_bus(state, CONS32_BUS_WRITE, address, value, lanes);
@@ -240,7 +222,7 @@ static void expect_irq_source(uint8_t *state, uint32_t bit, uint32_t level)
         assert(cons32_devices_irq(state) == 0);
     }
     assert(write_word(state, IRQ_ENABLE, 0) == CONS32_BUS_READY);
-    write_word(state, IRQ_ACK, 0x1f);
+    write_word(state, IRQ_ACK, 0x3f);
 }
 
 static void test_irq_registers(uint8_t *state)
@@ -252,7 +234,7 @@ static void test_irq_registers(uint8_t *state)
     assert(read_word(state, IRQ_ACK) == FAILURE);
     assert(read_word(state, IRQ_ACK + 4) == FAILURE);
     assert(write_word(state, IRQ_ENABLE, 0xffffffe5) == CONS32_BUS_READY);
-    assert(read_word(state, IRQ_ENABLE) == (CONS32_BUS_READY | 5));
+    assert(read_word(state, IRQ_ENABLE) == (CONS32_BUS_READY | 0x25));
     write_word(state, IRQ_ENABLE, 0);
 }
 
@@ -276,7 +258,7 @@ static void test_irq_sources_latch_and_ack(uint8_t *state)
     tick(state, 1);
     assert(read_word(state, IRQ_PENDING) == (CONS32_BUS_READY | 1));
     write_word(state, TIMERS, 0);
-    write_word(state, IRQ_ACK, 0x1f);
+    write_word(state, IRQ_ACK, 0x3f);
 
     /* Input FIFO: a level source. */
     assert(cons32_input_push(state, 0x07000041));
@@ -325,12 +307,12 @@ static void test_irq_state_validation(uint8_t *state)
     assert(cons32_devices_valid(state));
     uint8_t *words = state + CONS32_FONT_OFFSET + CONS32_FONT_BYTES;
     for (uint32_t index = 22; index <= 23; index++) {
-        words[4 * index + 1] = 1; /* 0x100 is above 0x1f. */
+        words[4 * index + 1] = 1; /* 0x100 is above 0x3f. */
         assert(!cons32_devices_valid(state));
         words[4 * index + 1] = 0;
-        words[4 * index] = 0x1f;
+        words[4 * index] = 0x3f;
         assert(cons32_devices_valid(state));
-        words[4 * index] = 0x20;
+        words[4 * index] = 0x40;
         assert(!cons32_devices_valid(state));
         words[4 * index] = 0;
     }
@@ -352,8 +334,6 @@ int main(void)
     test_timers(state);
     test_disk(state);
     test_disk_last_sector(state);
-    cons32_devices_reset(state);
-    test_audio(state);
     test_text_registers(state);
     test_text_ram_and_font_bus(state);
     test_irq_sources_latch_and_ack(state);

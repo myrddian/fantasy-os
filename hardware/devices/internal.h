@@ -18,33 +18,25 @@ enum register_index {
     DISK_STATUS,
     DISK_WAIT,
     DISK_COMMAND,
-    AUDIO_DIVIDER,
-    AUDIO_COUNT,
-    AUDIO_HEAD,
-    MODE,
+    MODE = 19,
     CURSOR,
     CURSOR_STYLE,
     IRQ_PENDING,
     IRQ_ENABLE,
     INPUT_FIFO = 32,
-    VOICES = 64,
-    PCM = 88
+    REGISTER_WORDS = 64
 };
 
 #define REGISTER_OFFSET (CONS32_FONT_OFFSET + CONS32_FONT_BYTES)
 #define SECTOR_OFFSET (CONS32_FRAME_BYTES + UINT32_C(1024))
 #define INPUT_CAPACITY UINT32_C(32)
-#define VOICE_COUNT UINT32_C(8)
-#define AUDIO_CLOCK_DIVIDER UINT32_C(500)
 #define DISK_CLOCKS UINT32_C(32)
 #define BUS_FAILURE (CONS32_BUS_READY | CONS32_BUS_ERROR)
 #define TEXT_MODES UINT32_C(3)
 #define CURSOR_STYLE_RESET UINT32_C(0xfe03)
-#define IRQ_MASK UINT32_C(0x1f)
-#define IRQ_RESERVED_FIRST 24
-#define IRQ_RESERVED_LAST 31
+#define IRQ_MASK UINT32_C(0x3f)
 
-enum irq_source { IRQ_TIMER0, IRQ_TIMER1, IRQ_INPUT, IRQ_DISK, IRQ_MAIL };
+enum irq_source { IRQ_TIMER0, IRQ_TIMER1, IRQ_INPUT, IRQ_DISK, IRQ_MAIL, IRQ_SOUND };
 
 static inline uint32_t le_read(const uint8_t *data)
 {
@@ -57,12 +49,16 @@ static inline uint32_t reg_read(const uint8_t *state, uint32_t index)
     return le_read(state + REGISTER_OFFSET + 4 * index);
 }
 
-static inline void reg_write(uint8_t *state, uint32_t index, uint32_t value)
+static inline void le_write(uint8_t *data, uint32_t value)
 {
-    uint8_t *data = state + REGISTER_OFFSET + 4 * index;
     for (uint32_t lane = 0; lane < 4; lane++) {
         data[lane] = (uint8_t)(value >> (8 * lane));
     }
+}
+
+static inline void reg_write(uint8_t *state, uint32_t index, uint32_t value)
+{
+    le_write(state + REGISTER_OFFSET + 4 * index, value);
 }
 
 /* Text plane and boot font (text.c). */

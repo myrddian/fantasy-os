@@ -11,8 +11,7 @@ trap 'exit 1' HUP INT TERM
 dd if=/dev/zero of="$scratch/source.img" bs=512 count=1 2>/dev/null
 printf '\245' | dd of="$scratch/source.img" bs=1 seek=510 conv=notrunc 2>/dev/null
 "$monitor" --native "$program" --disk "$scratch/source.img" --disk-out "$scratch/disk.img" \
-    --frame "$scratch/frame.ppm" --wav "$scratch/audio.wav" --save "$scratch/full.c32s" \
-    > "$scratch/final"
+    --frame "$scratch/frame.ppm" --wav "$scratch/audio.wav" > "$scratch/final"
 total=$(sed -n 's/.* after \([0-9]*\) clocks.*/\1/p' "$scratch/final" | head -n 1)
 test -n "$total"
 grep -F 'TOS=00000001' "$scratch/final" >/dev/null
@@ -24,10 +23,11 @@ test "$(wc -c < "$scratch/frame.ppm" | tr -d '[:space:]')" = 921615
 test "$(hex_bytes "$scratch/frame.ppm" 0 15)" = 50360a363430203438300a3235350a
 test "$(hex_bytes "$scratch/frame.ppm" 15 12)" = 00ff0000ff0000ff0000ff00
 test "$(hex_bytes "$scratch/audio.wav" 0 4)" = 52494646
-test "$(hex_bytes "$scratch/audio.wav" 24 4)" = 007d0000
-# The voice starts well before the first 500-clock sample. Its phase advances by 4000 per sample,
-# so the first three samples are +1024 (0x0400) and the fourth, at phase 16000, is -1024.
-test "$(hex_bytes "$scratch/audio.wav" 44 8)" = 00040004000400fc
+test "$(hex_bytes "$scratch/audio.wav" 22 6)" = 020044ac0000
+# Phase is below 0x800000 for the first five frames. After attack and voice volume the source
+# is -32 times the frame number. Centre pan and master volume yield -16 times the frame number
+# on both sides. On frame six the high pulse yields 191 before pan, then 93 left and 94 right.
+test "$(hex_bytes "$scratch/audio.wav" 44 24)" = f0fff0ffe0ffe0ffd0ffd0ffc0ffc0ffb0ffb0ff5d005e00
 test "$(wc -c < "$scratch/disk.img" | tr -d '[:space:]')" = 8388608
 test "$(hex_bytes "$scratch/disk.img" 510 1)" = a5
 test "$(hex_bytes "$scratch/disk.img" 1024 4)" = 44332211
@@ -35,7 +35,9 @@ test "$(hex_bytes "$scratch/source.img" 510 1)" = a5
 test "$(wc -c < "$scratch/source.img" | tr -d '[:space:]')" = 512
 
 # Pause halfway through the run; the exact edge is derived from the full run's clock count.
+# Neither snapshot run consumes the queue, so both snapshots retain the same frames.
 half=$((total / 2))
+"$monitor" --native "$program" --disk "$scratch/source.img" --save "$scratch/full.c32s" >/dev/null
 "$monitor" --native "$program" --disk "$scratch/source.img" --clocks "$half" \
     --save "$scratch/pending.c32s" >/dev/null
 "$monitor" --restore "$scratch/pending.c32s" --save "$scratch/resumed.c32s" >/dev/null
@@ -82,8 +84,8 @@ if "$monitor" --restore "$scratch/v4.c32s" > "$scratch/v4.log" 2>&1; then
     exit 1
 fi
 grep -F 'invalid CONS-32 snapshot' "$scratch/v4.log" >/dev/null
-test "$(od -An -tx1 -N 8 "$scratch/full.c32s" | tr -d '[:space:]')" = 4333325305000000
-test "$(wc -c < "$scratch/full.c32s" | tr -d '[:space:]')" = 25667496
+test "$(od -An -tx1 -N 8 "$scratch/full.c32s" | tr -d '[:space:]')" = 4333325306000000
+test "$(wc -c < "$scratch/full.c32s" | tr -d '[:space:]')" = 27773832
 
 "$mcp" "$program" <<'REQUESTS' > "$scratch/mcp.json"
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"device-test","version":"1"}}}

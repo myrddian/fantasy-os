@@ -137,6 +137,7 @@ struct Obj {
     int is_string;   /* an anonymous string literal array */
     int is_used;     /* referenced by an expression */
     int is_interrupt; /* HolyC32 interrupt handler: returns with IRET */
+    int interrupt_decl; /* HolyC32 declarations seen: 1 with 'interrupt', -1 without, 0 none */
     int is_device;   /* HolyC32 device: an object at device_addr, never emitted */
     uint32_t device_addr;
     Init init;       /* static objects: their initializer; all zero without one */
@@ -192,6 +193,7 @@ typedef struct Unit {
 typedef struct CallSite {
     Node *call;
     Obj *callee;
+    const Token *at; /* the callee's name */
     struct CallSite *next;
 } CallSite;
 

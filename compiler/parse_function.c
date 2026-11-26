@@ -76,7 +76,7 @@ void parse_function(Parser *ps, const DeclSpec *ds, const Token *name, Type *typ
         ps_error(ps, name, "function '%s' has incomplete return type", name->text);
     }
     fn->is_defined = 1;
-    fn->is_interrupt = ds->is_interrupt;
+    holyc_mark_interrupt(ps, fn, name, ds->is_interrupt);
     fn->params = NULL;
     fn->locals = NULL;
     fn->labels = NULL;

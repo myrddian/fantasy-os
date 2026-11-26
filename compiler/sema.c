@@ -40,7 +40,7 @@ static void check_interrupt_calls(Program *p)
     }
     p->direct_calls = reversed;
     for (s = p->direct_calls; s != NULL; s = s->next) {
-        const Token *at = s->call->lhs->lhs->tok;
+        const Token *at = s->at;
 
         if (s->callee->is_interrupt) {
             diag_error(at->file, at->line, at->col,

@@ -50,12 +50,17 @@ static void record_direct_call(Parser *ps, Node *call)
     const Node *f = call->lhs;
     CallSite *site;
 
-    if (f->kind != ND_ADDR || f->lhs->kind != ND_VAR || !f->lhs->obj->is_function) {
+    /* (*F)(), (**F)(), (&F)() and casts of F still name F: look through them. */
+    while (f->kind == ND_ADDR || f->kind == ND_DEREF || f->kind == ND_CAST) {
+        f = f->lhs;
+    }
+    if (f->kind != ND_VAR || !f->obj->is_function) {
         return;
     }
     site = arena_alloc(ps->arena, sizeof *site);
     site->call = call;
-    site->callee = f->lhs->obj;
+    site->callee = f->obj;
+    site->at = f->tok;
     site->next = ps->prog->direct_calls;
     ps->prog->direct_calls = site;
 }

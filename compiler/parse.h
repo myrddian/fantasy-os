@@ -187,6 +187,8 @@ int holyc_at_declaration(Parser *ps);
 int holyc_declaration(Parser *ps, int file_scope);
 void holyc_check_interrupt(Parser *ps, const Token *at, const Token *name, Type *t,
                            int file_scope);
+void holyc_declared(Parser *ps, const DeclSpec *ds, const Token *name, Type *t);
+void holyc_mark_interrupt(Parser *ps, Obj *fn, const Token *name, int is_interrupt);
 void holyc_toplevel_statement(Parser *ps);
 void holyc_finish_unit(Parser *ps);
 

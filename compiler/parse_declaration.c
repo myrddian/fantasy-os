@@ -221,9 +221,10 @@ Node *parse_declaration(Parser *ps, int file_scope)
             define_function(ps, &ds, name, t, file_scope);
             return NULL;
         }
-        ds.is_interrupt = 0;
         first = 0;
         d = declare(ps, &ds, name, t, file_scope);
+        holyc_declared(ps, &ds, name, t);
+        ds.is_interrupt = 0;
         if (d != NULL) {
             tail->next = d;
             tail = d;

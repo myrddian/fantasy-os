@@ -214,6 +214,9 @@ TEXT_RAM[2 * (80 * y + x)] = 'A';
 ```
 interrupt-definition:
     interrupt declaration-specifiers declarator compound-statement
+
+interrupt-prototype:
+    interrupt declaration-specifiers declarator ;
 ```
 
 ```c
@@ -228,9 +231,10 @@ interrupt U0 TimerTick()
 SetInterruptHandler(TimerTick);
 ```
 
-- `interrupt` applies only to a function definition at file scope. It takes no parameters and returns `U0`. Each violation is reported at the definition: "'interrupt' applies only to function definitions", "interrupt handler 'X' must be defined at file scope", "... cannot take parameters", "... must return U0".
-- A handler cannot be called directly, from HolyC32 or from C, whatever the order of the files: every call whose callee is a named interrupt handler is an error at the call, "cannot call interrupt handler 'X' directly; install it with SetInterruptHandler". The check runs once every file is parsed, so a C file that declares `void X(void);` and calls it is rejected even when it comes before the HolyC32 file that defines the handler. Taking the address (`&X`, or `X` decaying in C) stays legal.
-- Calling a handler through a function pointer cannot be detected and is undefined behaviour: the handler's `IRET` pops the caller's return address as an interrupted NPC and sets IE.
+- `interrupt` applies only to a function declared at file scope: a definition, or a prototype such as `interrupt U0 Tick();`, which lets the handler be installed before it is defined. It takes no parameters and returns `U0`. Each violation is reported at the declaration: "'interrupt' applies only to functions", "interrupt handler 'X' must be defined (declared) at file scope", "... cannot take parameters", "... must return U0".
+- Every HolyC32 declaration of a handler must say `interrupt`, and an ordinary function's must not: "conflicting declarations of 'X': ...". A C file cannot say `interrupt`, so its declarations of a handler (`void X(void);`) are not compared.
+- A handler cannot be called directly, from HolyC32 or from C, whatever the order of the files: every call whose callee is a named interrupt handler, also through `*`, `&` or a cast as in `(*X)()`, is an error at the call, "cannot call interrupt handler 'X' directly; install it with SetInterruptHandler". The check runs once every file is parsed, so a C file that declares `void X(void);` and calls it is rejected even when it comes before the HolyC32 file that defines the handler. Taking the address (`&X`, or `X` decaying in C) stays legal.
+- Calling a handler through a function pointer variable cannot be detected and is undefined behaviour: the handler's `IRET` pops the caller's return address as an interrupted NPC and sets IE.
 - `SetInterruptHandler(Name)` installs a handler: the argument is a handler's name or `&Name`. Anything else is an error: "'SetInterruptHandler' needs an interrupt handler". The call has type `U0`.
 - The handler runs with interrupts disabled. It must acknowledge its source at the interrupt controller ([peripherals v2](../devices/mmio-v2.md#interrupt-controller)). Interrupts are enabled and disabled with `asm { EI }` and `asm { DI }`.
 - A handler may call ordinary functions. Data it shares with the interrupted program should be `volatile`.

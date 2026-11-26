@@ -1,5 +1,5 @@
 #!/bin/sh
-# Compiler test harness. Usage: sh tests/compiler/run.sh CC MONITOR NATIVE
+# Compiler test harness. Usage: sh tests/compiler/run.sh CC MONITOR NATIVE ELFLINK
 #
 # programs/*.c and programs/*.HC are compiled, run on the monitor and checked. Comment lines
 # (the comment must start at column 0 of its line):
@@ -45,11 +45,15 @@
 # __FILE__ and diagnostics show relative paths. With a NAME.expected beside the test, the compile
 # must succeed and its output must equal that file. Without one, the test uses `// error:` lines
 # as diagnostics/ does.
+#
+# run_elf.sh repeats every program as an ELF object built with -c and linked by ELFLINK, and
+# runs the tests in elf/.
 set -u
 
 cc=$1
 monitor=$2
 native=$3
+elflink=$4
 case $cc in
 /*) ;;
 *) cc="$PWD/$cc" ;;
@@ -76,6 +80,8 @@ directives() {
 
 # shellcheck source=tests/compiler/run_programs.sh
 . "$here/run_programs.sh"
+# shellcheck source=tests/compiler/run_elf.sh
+. "$here/run_elf.sh"
 
 # Checks that a compile of FILE (named NAME) exited with STATUS 1 and printed every `// error:` text.
 check_errors() {
@@ -222,6 +228,7 @@ done
 for file in "$here"/preproc/*.c "$here"/preproc/*.HC; do
     [ -f "$file" ] && run_preproc "$file"
 done
+run_elf_tests
 
 echo "compiler tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

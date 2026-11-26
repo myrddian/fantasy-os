@@ -2,6 +2,7 @@
 #include "buffer.h"
 #include "codegen.h"
 #include "diag.h"
+#include "elf_out.h"
 #include "preproc.h"
 #include "sys.h"
 
@@ -21,6 +22,7 @@ typedef struct Options {
     int preprocess_only;
     int assembly_only;
     int check_only;
+    int object; /* -c */
     const char *output;
     const char *includes[MAX_INCLUDES + 2]; /* then the runtime directory and NULL */
     int include_count;
@@ -29,7 +31,8 @@ typedef struct Options {
 } Options;
 
 static const char usage[] =
-    "usage: cons32cc [-HC | -std=c] [-S] [-E] [--check] [-I dir]... [-o out] file...\n"
+    "usage: cons32cc [-HC | -std=c] [-c | -S | -E] [--check] [-I dir]... [-o out] file...\n"
+    "  -c       write an ELF relocatable object of the inputs alone, without the runtime\n"
     "  --check  parse and check only, writing nothing\n";
 
 static int add_path(const char **list, int *count, int capacity, const char *path, const char *what)
@@ -56,6 +59,8 @@ static int parse_option(Options *opt, int argc, char **argv, int i)
         opt->assembly_only = 1;
     } else if (strcmp(arg, "-E") == 0) {
         opt->preprocess_only = 1;
+    } else if (strcmp(arg, "-c") == 0) {
+        opt->object = 1;
     } else if (strcmp(arg, "--check") == 0) {
         opt->check_only = 1;
     } else if (strcmp(arg, "-I") == 0 || strcmp(arg, "-o") == 0) {
@@ -99,6 +104,10 @@ static int parse_args(Options *opt, int argc, char **argv)
     }
     if (opt->input_count == 0) {
         diag_error(NULL, 0, 0, "no input files");
+        return 0;
+    }
+    if (opt->object && (opt->assembly_only || opt->preprocess_only)) {
+        diag_error(NULL, 0, 0, "-c cannot be combined with %s", opt->assembly_only ? "-S" : "-E");
         return 0;
     }
     return 1;
@@ -183,7 +192,8 @@ static int write_preprocessed(Options *opt)
     return !failed;
 }
 
-/* Generates code for a checked program and writes the image, or its assembly with -S. */
+/* Generates code for a checked program and writes the image, its assembly with -S or an
+ * object with -c. */
 static int write_output(Options *opt, Program *prog)
 {
     Image image;
@@ -193,14 +203,16 @@ static int write_output(Options *opt, Program *prog)
 
     image_init(&image);
     buf_init(&out);
-    if (codegen(prog, &image) == 0) {
+    if (codegen(prog, &image, opt->object) == 0) {
         if (opt->assembly_only) {
             asm_write(&image, &out);
+        } else if (opt->object) {
+            elf_write(&image, &out);
         } else {
             image_write_c32n(&image, &out);
         }
         if (path == NULL) {
-            path = opt->assembly_only ? "a.s32" : "a.c32n";
+            path = opt->assembly_only ? "a.s32" : opt->object ? "a.o" : "a.c32n";
         }
         ok = sys_write_file(path, out.data, out.len) == 0;
         if (!ok) {
@@ -213,7 +225,8 @@ static int write_output(Options *opt, Program *prog)
 }
 
 /* Appends the runtime sources, always as C, after the user's files, so the user's top-level
- * statements run first and the link check sees the runtime's definitions. */
+ * statements run first and the link check sees the runtime's definitions. An object (-c) gets
+ * no runtime: its runtime calls stay undefined. */
 static int add_runtime_units(Options *opt, const char *runtime, TokenList **units, int *count)
 {
     int i;
@@ -250,7 +263,7 @@ static int compile(Options *opt, const char *runtime)
     for (i = 0; i < opt->input_count; i++) {
         units[i] = preprocess(opt->inputs[i], opt->dialect, opt->includes);
     }
-    if (!opt->check_only && !add_runtime_units(opt, runtime, units, &count)) {
+    if (!opt->check_only && !opt->object && !add_runtime_units(opt, runtime, units, &count)) {
         return 0;
     }
     if (diag_count() != 0) {

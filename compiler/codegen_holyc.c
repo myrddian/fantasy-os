@@ -32,8 +32,8 @@ void gen_asm(Gen *g, Node *n)
     }
 }
 
-/* __cc_toplevel: each unit's top-level routine, in the order the files were given. */
-void gen_toplevel_hook(Gen *g)
+/* A CALL of each unit's top-level routine, in the order the files were given. */
+void gen_toplevel_calls(Gen *g)
 {
     int i;
 
@@ -42,5 +42,11 @@ void gen_toplevel_hook(Gen *g)
             gen_jump(g, OP_CALL, gen_obj_ref(g, g->prog->units[i].toplevel));
         }
     }
+}
+
+/* __cc_toplevel: the top-level routines, then RET. */
+void gen_toplevel_hook(Gen *g)
+{
+    gen_toplevel_calls(g);
     gen_op(g, OP_RET);
 }

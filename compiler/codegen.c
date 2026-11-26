@@ -117,14 +117,16 @@ static int is_layout_name(const char *name)
                             strcmp(name, "__heap_start") == 0);
 }
 
-/* Reports every used object or function that no input defines. */
+/* Reports every used object or function that no input defines. An object (-c) leaves its
+ * external references undefined for the linker or loader. */
 static void check_links(Gen *g)
 {
     Obj *obj;
 
     for (obj = g->prog->objects; obj != NULL; obj = obj->next) {
         if (!obj->is_used || obj->is_defined || (!obj->is_function && is_layout_name(obj->name)) ||
-            (obj->is_function && gen_is_hook(obj->name))) {
+            (obj->is_function && gen_is_hook(obj->name)) ||
+            (g->object && obj->linkage == LINK_EXTERNAL)) {
             continue;
         }
         diag_error(obj->tok->file, obj->tok->line, obj->tok->col, "undefined reference to '%s'",
@@ -152,8 +154,8 @@ static void place_layout_names(Gen *g)
     }
 }
 
-/* Every operand must name a placed symbol: anything else is a code generator bug, which would
- * otherwise resolve silently to address 0. */
+/* Every operand must name a placed symbol, or in an object a named one the linker resolves:
+ * anything else is a code generator bug, which would otherwise resolve silently to address 0. */
 static void check_placed(Gen *g)
 {
     const Image *im = g->im;
@@ -162,7 +164,8 @@ static void check_placed(Gen *g)
     for (i = 0; i < im->count; i++) {
         const Insn *in = &im->code[i];
 
-        if (in->kind == OPND_REF && !im->syms[in->ref].placed) {
+        if (in->kind == OPND_REF && !im->syms[in->ref].placed &&
+            !(g->object && im->syms[in->ref].name != NULL)) {
             diag_error(NULL, 0, 0, "internal error: symbol %s is referenced but never placed",
                        im->syms[in->ref].name != NULL ? im->syms[in->ref].name : "(label)");
             return;
@@ -174,7 +177,11 @@ static void gen_program(Gen *g)
 {
     Obj *obj;
 
-    gen_startup(g);
+    if (g->object) {
+        gen_entry(g);
+    } else {
+        gen_startup(g);
+    }
     for (obj = g->prog->objects; obj != NULL; obj = obj->next) {
         if (obj->is_function && obj->is_defined) {
             gen_function(g, obj);
@@ -185,7 +192,7 @@ static void gen_program(Gen *g)
     gen_static_objects(g);
 }
 
-int codegen(Program *p, Image *out)
+int codegen(Program *p, Image *out, int object)
 {
     Gen g;
     int i;
@@ -193,6 +200,7 @@ int codegen(Program *p, Image *out)
     memset(&g, 0, sizeof g);
     g.prog = p;
     g.im = out;
+    g.object = object;
     g.ids = malloc(sizeof *g.ids * (size_t)(p->next_id + 1));
     g.slots = malloc(sizeof *g.slots * (size_t)(p->next_id + 1));
     if (g.ids == NULL || g.slots == NULL) {
@@ -214,7 +222,9 @@ int codegen(Program *p, Image *out)
         diag_error(NULL, 0, 0, "program does not fit below address 0x00C00000");
     }
     if (diag_count() == 0) {
-        place_layout_names(&g);
+        if (!object) {
+            place_layout_names(&g);
+        }
         check_placed(&g);
     }
     free(g.ids);

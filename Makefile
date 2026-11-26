@@ -169,8 +169,12 @@ test-devices: build/device-tests build/cons32-monitor build/cons32-mcp build/dev
 test-console: build/cons32-monitor build/cons32-mcp $(CONSOLE_PROGRAMS)
 	sh tests/integration/console.sh build/cons32-monitor build/cons32-mcp $(CONSOLE_PROGRAMS)
 
-test-compiler: build/cons32cc build/cons32-monitor build/cons32-native
-	sh tests/compiler/run.sh build/cons32cc build/cons32-monitor build/cons32-native
+# elflink is a host test linker for the objects of cons32cc -c, not compiler source.
+build/elflink: $(wildcard tests/compiler/elflink/*.c tests/compiler/elflink/*.h) | build
+	$(CC) $(CFLAGS) $(C17_FLAGS) $(wildcard tests/compiler/elflink/*.c) -o $@
+
+test-compiler: build/cons32cc build/cons32-monitor build/cons32-native build/elflink
+	sh tests/compiler/run.sh build/cons32cc build/cons32-monitor build/cons32-native build/elflink
 
 # The compiler compiles itself in C mode. The image must load, start and reach its first host request.
 COMPILER_RUNTIME = $(wildcard compiler/runtime/*.c compiler/runtime/include/*.h)

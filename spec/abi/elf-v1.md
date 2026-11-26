@@ -1,0 +1,108 @@
+# ELF relocatable objects v1
+
+`cons32cc -c` writes one ELF32 relocatable object for all of its input files together ([ADR 0011](../../docs/adr/0011-phase5c-kernel.md#relocatable-objects)). The code inside is the code of the [C calling convention v1](c-calling-v1.md) for [native ISA v2](../isa/native-v2.md), and only its placement changes: every address the code or data holds is a relocation, so the object runs at whatever address a loader puts it. This spec defines the subset of ELF that the objects use. A loader may rely on everything here and on nothing else. Multi-byte fields are little-endian, as in the [ELF specification](https://refspecs.linuxfoundation.org/elf/gabi4+/contents.html).
+
+## Header
+
+| Field | Value |
+| --- | --- |
+| `e_ident` | `7F 45 4C 46`, `EI_CLASS` 1 (ELFCLASS32), `EI_DATA` 1 (ELFDATA2LSB), `EI_VERSION` 1, `EI_OSABI` 0, the rest 0 |
+| `e_type` | 1 (ET_REL) |
+| `e_machine` | `0xC032` |
+| `e_version` | 1 |
+| `e_entry`, `e_phoff`, `e_flags` | 0 |
+| `e_shoff` | the offset of the section header table |
+| `e_ehsize`, `e_phentsize`, `e_phnum` | 52, 0, 0 |
+| `e_shentsize`, `e_shnum`, `e_shstrndx` | 40, 9, 6 |
+
+**`e_machine` is unofficial.** No `e_machine` value is assigned to CONS-32, so `0xC032` was chosen: it reads as the machine's name, and it lies far from the low values that the registry assigns. Host tools such as `readelf` accept the objects and show the machine as unknown. If an official value is ever assigned, a new version of this spec moves to it.
+
+## Sections
+
+An object has exactly these nine sections, in this order:
+
+| Index | Name | `sh_type` | `sh_flags` | `sh_link` | `sh_info` | `sh_addralign` | `sh_entsize` | Contents |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | | SHT_NULL | 0 | 0 | 0 | 0 | 0 | the null section |
+| 1 | `.text` | SHT_PROGBITS | ALLOC, EXECINSTR | 0 | 0 | 4 | 0 | every instruction, in the order of the compiler's list |
+| 2 | `.data` | SHT_PROGBITS | WRITE, ALLOC | 0 | 0 | 4 | 0 | every initialized data word, in list order |
+| 3 | `.bss` | SHT_NOBITS | WRITE, ALLOC | 0 | 0 | 4 | 0 | the static objects without an initializer, each aligned to 4 |
+| 4 | `.symtab` | SHT_SYMTAB | 0 | 5 | first global | 4 | 16 | the symbols |
+| 5 | `.strtab` | SHT_STRTAB | 0 | 0 | 0 | 1 | 0 | the symbol names |
+| 6 | `.shstrtab` | SHT_STRTAB | 0 | 0 | 0 | 1 | 0 | the section names |
+| 7 | `.rel.text` | SHT_REL | INFO_LINK | 4 | 1 | 4 | 8 | the relocations of `.text` |
+| 8 | `.rel.data` | SHT_REL | INFO_LINK | 4 | 2 | 4 | 8 | the relocations of `.data` |
+
+Every section is present even when it is empty. `sh_addr` is 0 throughout.
+
+**Placement.** The compiler builds one list of instructions, data words and labels, the same list that the C32N image and `-S` are written from. In an object, each instruction goes to `.text` and each data word to `.data`, both in list order, so a jump table goes to `.data` and the code that indexes it stays in `.text`. A label is at the offset of the next entry that occupies space, in that entry's section, or at the end of `.text` when nothing follows it. Instructions keep their encoding: an opcode word, then the operand word when the instruction has one.
+
+**File layout.** The 52-byte header comes first. The contents of sections 1 to 8 follow in index order, each starting at a multiple of 4 and padded with zero bytes to the next one. `.bss` occupies no bytes in the file. The section header table comes last. A loader must use the offsets in the headers, not this order.
+
+## Symbols
+
+`.symtab` holds, in this order:
+
+1. the null symbol;
+2. one `STT_SECTION` symbol each for `.text`, `.data` and `.bss`, at indices 1, 2 and 3;
+3. every local symbol with a name;
+4. every global symbol, starting at the index in `sh_info` of `.symtab`.
+
+**Which symbols.** Every symbol that has an assembly name ([symbols](c-calling-v1.md#symbols)) is in the table: each function and static object that the object defines, and each one that its code or data refers to. Unnamed labels, such as branch targets and jump tables, are not.
+
+| Symbol | Binding | `st_shndx` | `st_value` |
+| --- | --- | --- | --- |
+| a static function or object, a block static, a literal, or a HolyC32 file's top-level routine (the names beginning with `__S` or `__D`) | `STB_LOCAL` | its section | its offset in the section |
+| a compiler-internal helper (`__cc_copy4`, `__cc_copy1`, `__cc_zero4`) | `STB_LOCAL`, since every object has its own copy | 1 | its offset |
+| a defined function or object with external linkage, and `__cc_entry` | `STB_GLOBAL` | its section | its offset |
+| a referenced external symbol that the inputs do not define, including the layout names `__bss_start`, `__bss_end` and `__heap_start` | `STB_GLOBAL` | `SHN_UNDEF` | 0 |
+| a HolyC32 device | `STB_LOCAL` | `SHN_ABS` | its address |
+
+`st_type` is `STT_FUNC` in `.text`, `STT_OBJECT` in `.data` and `.bss`, and `STT_NOTYPE` otherwise. `st_size`, `st_other` and the values of undefined symbols are 0.
+
+## Relocations
+
+There is one relocation type:
+
+| Name | Value | Field | Calculation |
+| --- | --- | --- | --- |
+| `R_CONS32_32` | 1 | the 32-bit word at `r_offset` | S + A, modulo 2^32 |
+
+S is the final address of the symbol in `ELF32_R_SYM(r_info)`, and A, the addend, is the word in place: relocations are `SHT_REL`, never `SHT_RELA`. Native operands and data words are absolute addresses, so this one type covers every reference: `LIT`, `JMP`, `JZ`, `CALL` and the other operands, function pointers and addresses in static initializers.
+
+- **Which words.** Every operand or data word that names a symbol in `.text`, `.data` or `.bss`, or an undefined one, has exactly one relocation. For an instruction, `r_offset` is the offset of its operand word, 4 past the opcode. For a data word it is the word's own offset. No other word has one.
+- **Which symbol.** A relocation names the target symbol when it has a `.symtab` entry, with A the offset within the target, so `&array[3]` of `int array[]` names `array` with 12 in place. A relocation of an unnamed label names that label's section symbol instead, with A the label's offset in the section plus the offset within the target.
+- **Absolute words.** A word that refers to a device has its address in place and no relocation.
+
+## Entry
+
+The entry is the global function `__cc_entry`. It takes no arguments and returns an `int`: it calls each HolyC32 file's top-level routine in the order the files were given, then, if the inputs define `main`, pushes `LIT 0` per parameter of `main`, calls it and returns its result, or 0 for a void `main` or no `main` ([startup](c-calling-v1.md#startup)). Every object has one, at offset 0 of `.text`.
+
+The loader does what `compiler/runtime/start.c` does before `__cc_main`: it clears BSS, gives the allocator its heap and initializes the console, or supplies the runtime functions that make these unnecessary. An object has no code at address 0, no `_start`, and no `__cc_toplevel`, `__cc_main` or `__cc_halt`.
+
+## Compiling with -c
+
+`cons32cc -c file... [-o out]` compiles the given files as one program, exactly as without `-c`, but adds no runtime source files. The runtime functions a program calls (`memset`, `malloc`, `Print`, `abort` and the others) are therefore undefined symbols for the loader to resolve. The default output is `a.o`. `-c` with `-S` or `-E` is an error. The undefined-reference check still applies to symbols with internal linkage, and an object must still fit the code region below `00C00000`.
+
+## elflink
+
+`elflink` (`tests/compiler/elflink/`) is a host test linker that proves objects relocate correctly before a CONS-32 loader exists. It is test tooling, not a product.
+
+```text
+elflink -o out.c32n -base ADDR obj...
+```
+
+`ADDR` is hexadecimal, a multiple of 4 and past the stub. `elflink` lays out the `.text` and then the `.data` of each object in command-line order from `ADDR`, then the `.bss` of each object, so BSS lies past the image end, and the heap starts at the BSS end rounded up to 8. It resolves undefined symbols against the globals of all the objects, applies every `R_CONS32_32`, and writes a [C32N v2 image](../isa/native-v2.md#native-image) that holds a stub at address 0, zeros up to `ADDR` and then the sections.
+
+The stub does what `start.c` does before `main`, calls the `__cc_entry` of the first object and halts with its result as TOS:
+
+```text
+LIT __bss_start; LIT 0; LIT __bss_end - __bss_start; CALL memset; DROP
+LIT __heap_start; LIT 00C00000; CALL cons32_heap_init
+CALL cons32_console_init
+CALL __cc_entry; HALT
+```
+
+It also defines the symbols that `start.c` supplies to the runtime: `abort` (halt with TOS `DEADBEEF`), `exit` (halt with the status as TOS) and `abs`, together with the layout names `__bss_start`, `__bss_end` and `__heap_start`. Only the first object's `__cc_entry` is used, and the `__cc_entry` of any other object, such as the runtime compiled with `-c`, stays private to that object. Any other global defined twice is an error. So is an undefined symbol that no object defines, and the message names it.
+
+`elflink` checks each object against this spec: the header values, the nine sections by name and type, and that every table, name and relocated word lies inside the file. `make test-compiler` links every program in `tests/compiler/programs/` with the runtime object at `00100000` and requires the halt TOS, or trap, and the screen of its C32N build.

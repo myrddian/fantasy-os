@@ -5,7 +5,9 @@
 
 #include "preproc_internal.h"
 
-/* Bounds the parser's recursion, so deeply nested input cannot exhaust a small stack. */
+/* Bounds the parser's recursion, so deeply nested input cannot exhaust a small stack. Each
+ * parenthesis opens two levels (a conditional and a unary operand), so about 127 nested
+ * parentheses fit; C99 5.2.4.1 requires 63. Each unary operator or chained ?: opens one. */
 #define MAX_IF_DEPTH 256
 
 typedef struct Value {
@@ -18,7 +20,7 @@ typedef struct Expr {
     Token *tok;
     int evaluate; /* 0 inside the unevaluated side of &&, || and ?: */
     int failed;
-    int depth; /* nesting of parentheses, unary operators and ?:, capped at MAX_IF_DEPTH */
+    int depth; /* open conditional and unary levels, capped at MAX_IF_DEPTH */
 } Expr;
 
 /* Reports message once per expression, with %s replaced by t's spelling or "end of line". */

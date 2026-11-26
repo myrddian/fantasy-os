@@ -78,6 +78,7 @@ Token *macro_paste(Pp *pp, Token *left, const Token *right)
         left->kind = joined->kind;
         left->text = joined->text;
         left->len = joined->len;
+        left->flags = (left->flags & ~TF_WIDE) | (joined->flags & TF_WIDE);
     }
     buf_free(&text);
     return left;

@@ -2,10 +2,18 @@ package desktop
 
 import "core:unicode/utf8"
 import "cons32:simulator/debugui"
+import "cons32:simulator/debugview"
 import "cons32:simulator/machine"
 import sdl "vendor:sdl2"
 
 Controllers :: [4]^sdl.GameController
+
+// The scancodes the guest holds down. When the keyboard focus moves to the debug window, SDL sends
+// their releases there, so the guest would see the keys stuck; release_guest_keys sends them.
+Guest_Keys :: [sdl.NUM_SCANCODES]bool
+
+// SDL_WINDOWEVENT_DISPLAY_CHANGED (SDL 2.0.18), which vendor:sdl2's WindowEventID does not name.
+WINDOWEVENT_DISPLAY_CHANGED :: sdl.WindowEventID(18)
 
 close_controllers :: proc(controllers: ^Controllers) {
 	for controller in controllers {
@@ -61,7 +69,7 @@ handle_event :: proc(
 	case .QUIT:
 		return false
 	case .WINDOWEVENT:
-		return window_event(debugger, event.window)
+		return window_event(system, debugger, event.window)
 	case .KEYDOWN, .KEYUP:
 		if debugger.enabled && event.key.keysym.scancode == .F12 {
 			if event.type == .KEYDOWN && event.key.repeat == 0 {
@@ -70,7 +78,7 @@ handle_event :: proc(
 		} else if in_debugger(debugger, event.key.windowID) {
 			debugger_key(debugger, event.key)
 		} else if event.key.repeat == 0 {
-			guest_key(system, event.key)
+			guest_key(system, &debugger.guest_keys, event.key)
 		}
 	case .TEXTINPUT:
 		if in_debugger(debugger, event.text.windowID) {
@@ -96,9 +104,11 @@ in_debugger :: proc(debugger: ^Debugger, window: u32) -> bool {
 }
 
 // Closing the debug window closes the debugger. Closing the game window quits, which SDL does not
-// report as QUIT while the debug window is still open.
+// report as QUIT while the debug window is still open. A window losing the keyboard focus drops
+// what it holds: the guest gets the releases of its keys. A debug window that changes size or
+// display works out its pixels per point again.
 @(private = "file")
-window_event :: proc(debugger: ^Debugger, event: sdl.WindowEvent) -> bool {
+window_event :: proc(system: ^machine.Machine, debugger: ^Debugger, event: sdl.WindowEvent) -> bool {
 	debug := in_debugger(debugger, event.windowID)
 	#partial switch event.event {
 	case .CLOSE:
@@ -109,6 +119,12 @@ window_event :: proc(debugger: ^Debugger, event: sdl.WindowEvent) -> bool {
 	case .FOCUS_LOST:
 		if debug {
 			debug_input_release(&debugger.input)
+		} else {
+			release_guest_keys(system, &debugger.guest_keys)
+		}
+	case .SIZE_CHANGED, WINDOWEVENT_DISPLAY_CHANGED:
+		if debug {
+			debug_window_rescale(&debugger.window)
 		}
 	}
 	return true
@@ -126,7 +142,10 @@ debugger_key :: proc(debugger: ^Debugger, key: sdl.KeyboardEvent) {
 				command = "pause" if key.keysym.mod & sdl.KMOD_SHIFT != {} else "run"
 			}
 		case .F10:
-			command = "over"
+			// A held F10 would start a new step over before the pending one finishes.
+			if key.repeat == 0 || !debugview.pending(&debugger.view) {
+				command = "over"
+			}
 		case .F11:
 			command = "step"
 		case:
@@ -142,11 +161,24 @@ debugger_key :: proc(debugger: ^Debugger, key: sdl.KeyboardEvent) {
 }
 
 @(private = "file")
-guest_key :: proc(system: ^machine.Machine, key: sdl.KeyboardEvent) {
+guest_key :: proc(system: ^machine.Machine, held: ^Guest_Keys, key: sdl.KeyboardEvent) {
 	pressed := key.type == .KEYDOWN
+	if int(key.keysym.scancode) < len(held) {
+		held[key.keysym.scancode] = pressed
+	}
 	machine.push_key(system, u32(key.keysym.scancode), pressed)
 	if pressed && key.keysym.scancode == .C && key.keysym.mod & sdl.KMOD_CTRL != {} {
 		machine.push_input(system, machine.CHARACTER_EVENT | 3)
+	}
+}
+
+// Sends the guest a release for every key it holds, and forgets them.
+release_guest_keys :: proc(system: ^machine.Machine, held: ^Guest_Keys) {
+	for &down, scancode in held {
+		if down {
+			machine.push_key(system, u32(scancode), false)
+			down = false
+		}
 	}
 }
 

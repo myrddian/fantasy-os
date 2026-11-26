@@ -4,6 +4,7 @@ import "core:fmt"
 import "core:io"
 import "core:os"
 import "cons32:native"
+import "cons32:simulator/debugui"
 import "cons32:simulator/debugview"
 import "cons32:simulator/machine"
 import sdl "vendor:sdl2"
@@ -213,7 +214,11 @@ advance_frame :: proc(
 		budget := frame_clock^ / REFRESH_HZ
 		frame_clock^ %= REFRESH_HZ
 		if debugger.open {
-			debugview.advance(&debugger.view, budget)
+			// Why a running machine stopped goes to the command row, as a command's result does.
+			stop := debugview.advance(&debugger.view, budget)
+			if stop != .Budget && stop != .Paused {
+				debugui.report_stop(debugger.ui, &debugger.view, stop)
+			}
 			state = machine.inspect(system)
 		} else {
 			state = run_frame_clocks(system, budget)

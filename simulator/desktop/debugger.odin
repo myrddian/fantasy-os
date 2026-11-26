@@ -17,16 +17,17 @@ import sdl "vendor:sdl2"
 SMOKE_VARIABLE :: "CONS32_DEBUG_SMOKE"
 
 Debugger :: struct {
-	enabled:  bool, // F12 opens it; false under --once, where F12 stays an ordinary key
-	open:     bool,
-	toggle:   bool, // F12 or the debug window's close button asked to open or close it
-	smoke:    bool, // the test hook: close after one rendered frame
-	window:   Debug_Window,
-	view:     debugview.Debug_View,
-	ui:       ^debugui.Ui, // allocated, because the Ui must not move (debugui/lines.odin)
-	input:    Debug_Input,
-	fps_tick: u32, // the start of the second whose frames are being counted
-	frames:   int,
+	enabled:    bool, // F12 opens it; false under --once, where F12 stays an ordinary key
+	open:       bool,
+	toggle:     bool, // F12 or the debug window's close button asked to open or close it
+	smoke:      bool, // the test hook: close after one rendered frame
+	window:     Debug_Window,
+	view:       debugview.Debug_View,
+	ui:         ^debugui.Ui, // allocated, because the Ui must not move (debugui/lines.odin)
+	input:      Debug_Input,
+	fps_tick:   u32, // the start of the second whose frames are being counted
+	frames:     int,
+	guest_keys: Guest_Keys, // what the guest holds, released when the debugger opens (input.odin)
 }
 
 debugger_init :: proc(d: ^Debugger, enabled: bool) {
@@ -60,6 +61,7 @@ debugger_start :: proc(d: ^Debugger, system: ^machine.Machine, options: Options)
 
 // Opens the debug window on a running machine; it keeps running until the user pauses it.
 debugger_open :: proc(d: ^Debugger, system: ^machine.Machine) -> bool {
+	release_guest_keys(system, &d.guest_keys)
 	window, ok := debug_window_open()
 	if !ok {
 		return false

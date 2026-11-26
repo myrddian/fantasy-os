@@ -230,3 +230,56 @@ REQUESTS
 {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"cpu_inspect"}}
 {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"sound_measure","arguments":{"clocks":1}}}
 REQUESTS
+
+# --disk loads the medium as the monitor does. The program reads sector 0 and halts with its first word,
+# the boot block magic bytes 43 33 32 46 read as a little-endian word.
+disk_program=$4
+disk_tool=$5
+"$disk_tool" "$dir/formatted.img" format
+cksum < "$dir/formatted.img" > "$dir/formatted.sum"
+{
+    printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"disk-test","version":"1"}}}'
+    printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+    printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_clocks","arguments":{"clocks":4096}}}'
+    printf '%s\n' '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"cpu_inspect"}}'
+} | "$1" "$disk_program" --disk "$dir/formatted.img" | jq -e -s '
+    length == 3 and
+    (.[1].result.structuredContent.state.phase == "Halted") and
+    (.[2].result.structuredContent.native.tos == 1177695043)
+' >/dev/null
+# The order of the arguments does not matter, and a run without a disk reads zeros.
+{
+    printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"disk-test","version":"1"}}}'
+    printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+    printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_clocks","arguments":{"clocks":4096}}}'
+    printf '%s\n' '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"cpu_inspect"}}'
+} | "$1" --disk "$dir/formatted.img" "$disk_program" | jq -e -s '
+    .[2].result.structuredContent.native.tos == 1177695043' >/dev/null
+{
+    printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"disk-test","version":"1"}}}'
+    printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+    printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_clocks","arguments":{"clocks":4096}}}'
+    printf '%s\n' '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"cpu_inspect"}}'
+} | "$1" "$disk_program" | jq -e -s '.[2].result.structuredContent.native.tos == 0' >/dev/null
+# The medium is not written back.
+cksum < "$dir/formatted.img" | cmp - "$dir/formatted.sum"
+
+# expect_exit STATUS MESSAGE ARGUMENT...: cons32-mcp exits with STATUS and its standard error has MESSAGE.
+expect_exit() {
+    want=$1
+    text=$2
+    shift 2
+    status=0
+    "$mcp_binary" "$@" < /dev/null > "$dir/stdout" 2> "$dir/stderr" || status=$?
+    [ "$status" = "$want" ] || { echo "mcp.sh: $*: status $status, expected $want" >&2; exit 1; }
+    grep -F -- "$text" "$dir/stderr" > /dev/null || { echo "mcp.sh: $*: no '$text' in stderr" >&2; exit 1; }
+}
+mcp_binary=$1
+head -c 100 /dev/zero > "$dir/unaligned.img"
+head -c 8389120 /dev/zero > "$dir/oversize.img"
+expect_exit 1 "absent.img" --disk "$dir/absent.img"
+expect_exit 1 "sector-aligned" --disk "$dir/unaligned.img"
+expect_exit 1 "sector-aligned" "$disk_program" --disk "$dir/oversize.img"
+expect_exit 2 "Usage" --disk
+expect_exit 2 "Usage" "$disk_program" --disk "$dir/formatted.img" --disk "$dir/formatted.img"
+expect_exit 2 "Usage" "$disk_program" "$disk_program"

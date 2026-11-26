@@ -44,7 +44,7 @@ The Phase 3 demo halts after 85 clocks. The monitor shows native instruction dis
 
 ## Phase 4 desktop and devices
 
-`make play-phase4` opens the 640 × 480 indexed display and runs a native program that paints a band. Press a key in the window to change its colour and play a tone. Release the key to restore the colour and mute the tone. You can build the desktop separately with `make desktop` and launch `build/cons32-desktop PROGRAM.c32n`. `make test-desktop` exercises the SDL presentation and audio paths using dummy host drivers.
+`make play-phase4` opens the 640 × 480 indexed display and runs a native program that paints a band. Press a key in the window to change its colour and play a tone. Release the key to restore the colour and mute the tone. You can build the desktop separately with `make desktop` and launch `build/cons32-desktop [--once] [--disk FILE [--disk-out FILE]] PROGRAM.c32n`. With `--disk-out` the desktop writes the medium to FILE on exit. `make test-desktop` exercises the SDL presentation and audio paths using dummy host drivers.
 
 `make demo-phase4` runs the terminating peripheral demo in the monitor and writes `build/devices.ppm`, `build/devices.wav` and `build/devices.img`. The [MMIO specification](spec/devices/mmio-v3.md) covers the current device map, including eight sample channels, eight SID-style synth voices, 2 MiB of private sample RAM, and interrupt source 5 for sample end events.
 
@@ -140,7 +140,7 @@ Use `--rom FILE` when starting a new machine to load up to 128 KiB of raw ROM by
 
 ## Connect an MCP client
 
-Configure the client to launch the absolute path to `build/cons32-mcp` as a stdio server. Each process owns a fresh machine. Optionally pass a `PROGRAM.c32u` or `PROGRAM.c32n` path at launch. It implements the MCP `2025-11-25` handshake, `ping`, `tools/list` and `tools/call`. Clocks and retirement counts refer to the microarchitecture. With a native image, `state.native` reports the next PC, data SP, return SP and the on-chip TOS (see `buffered`; 0 when nothing is on chip, whereas the monitor summary falls back to RAM), and A3 holds the heap cursor.
+Configure the client to launch the absolute path to `build/cons32-mcp` as a stdio server. Each process owns a fresh machine. Optionally pass a `PROGRAM.c32u` or `PROGRAM.c32n` path at launch, and `--disk FILE` to load a sector-aligned disk image (up to 8 MiB) as the monitor does. The medium is never written back. It implements the MCP `2025-11-25` handshake, `ping`, `tools/list` and `tools/call`. Clocks and retirement counts refer to the microarchitecture. With a native image, `state.native` reports the next PC, data SP, return SP and the on-chip TOS (see `buffered`; 0 when nothing is on chip, whereas the monitor summary falls back to RAM), and A3 holds the heap cursor.
 
 | Tool | Arguments and effect |
 | --- | --- |
@@ -186,11 +186,13 @@ build/cons32-disk disk.img format
 build/cons32-disk disk.img mkdir /SYS
 build/cons32-disk disk.img put build/print.c32n /SYS/PRINT.C32N
 build/cons32-disk disk.img ls /SYS
+build/cons32-disk disk.img write build/print.c32n /SYS/PRINT.C32N
+build/cons32-disk disk.img append log.txt /SYS/LOG.TXT
 build/cons32-disk disk.img get /SYS/PRINT.C32N out.c32n
 build/cons32-disk disk.img rm /SYS/PRINT.C32N
 ```
 
-Every change is written to a copy that replaces the image only on success, so a failed command leaves the image unchanged.
+`put` creates a file, `write` creates or replaces one, and `append` extends one (the spec fixes which clusters each uses). Every change is written to a copy that replaces the image only on success, so a failed command leaves the image unchanged.
 
 ## Design and status
 

@@ -78,6 +78,14 @@ These effects are the same for the tool and the kernel.
 - **format** writes the whole image: sector 0 as above, entries 0–96 of the table `FFFE`, and every other byte zero.
 - **mkdir PATH** fails if the name exists or the parent is missing or not a directory. It allocates one cluster, zero fills it and writes `.` and `..`, and then adds the entry (which may extend the parent).
 - **put** creates a file whose name does not yet exist. It allocates the whole chain first, writes the data, and then adds the entry. It fails, changing nothing, when the data does not fit in the free clusters or the parent directory cannot take another entry.
+- **write PATH** creates a file, or replaces it when the name exists. A directory is refused. The order of effects is part of the format, because it decides which clusters the file ends up in:
+  1. A new file allocates its whole chain, lowest free clusters first, writes the data and then adds the entry, as `put` does.
+  2. An existing file allocates the new chain, lowest free clusters first, **while the old chain is still allocated**, so the new chain never reuses the old one's clusters. It writes the data, then rewrites the cluster and size of the entry in its existing slot (the name and attribute do not change), and only then frees the old chain. A chain of zero bytes has no clusters and first cluster 0.
+  3. It fails, changing nothing, when the free clusters cannot hold the whole new chain. A write over a file therefore needs room for the new chain in addition to the old one.
+- **append PATH** extends a file. Appending to a missing name is `write`. A directory is refused. Appending 0 bytes changes nothing. Otherwise, with S the old size, D the appended bytes and H = ceil(S / 512) the old cluster count:
+  1. It allocates ceil((S + D) / 512) - H new clusters, lowest free first, and links the old last cluster to the first new one. For an empty file the first new cluster becomes the entry's first cluster, written with the size.
+  2. It writes the data, filling the free tail of the old last cluster first and then the new clusters in order. New clusters are zero filled beyond the data.
+  3. It updates the entry size last. It fails, changing nothing, when too few clusters are free.
 - **get** reads the chain of a file up to its size.
 - **rm** deletes a file, freeing its chain, or an empty directory. It refuses the root and a directory that is not empty.
 
@@ -85,6 +93,6 @@ Tools fail without changing the image. The kernel reports the same conditions as
 
 ## Tool
 
-`cons32-disk IMAGE format | ls PATH | mkdir PATH | put HOSTFILE PATH | get PATH HOSTFILE | rm PATH`
+`cons32-disk IMAGE format | ls PATH | mkdir PATH | put HOSTFILE PATH | write HOSTFILE PATH | append HOSTFILE PATH | get PATH HOSTFILE | rm PATH`
 
 `format` creates or replaces IMAGE with an empty 8 MiB image. The other commands need an existing image of exactly 8 MiB with a valid boot block. `ls` prints one line for each live entry other than `.` and `..`, in directory order: `NAME.EXT`, a tab and the size for a file, and `NAME.EXT/`, a tab and `<DIR>` for a directory. Every command that changes the image writes a complete copy and renames it over IMAGE only on success. Errors print `cons32-disk: MESSAGE` to standard error and exit with status 1, and a malformed command line exits with status 2.

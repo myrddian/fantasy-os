@@ -155,8 +155,12 @@ test-core: build/component-tests build/cons32-monitor build/cons32-native build/
 	$(ODIN) test simulator/machine $(ODIN_FLAGS) $(ODIN_STYLE) -out:build/machine-test
 	sh tests/integration/monitor.sh build/cons32-monitor build/cons32-native
 
-test-mcp: build/cons32-mcp build/memory-demo.c32u build/display-demo.c32n
-	sh tests/integration/mcp.sh build/cons32-mcp build/memory-demo.c32u build/display-demo.c32n
+build/disk-read.c32n: tests/integration/disk-read.s32 build/cons32-native
+	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
+
+test-mcp: build/cons32-mcp build/cons32-disk build/memory-demo.c32u build/display-demo.c32n build/disk-read.c32n
+	sh tests/integration/mcp.sh build/cons32-mcp build/memory-demo.c32u build/display-demo.c32n \
+		build/disk-read.c32n build/cons32-disk
 
 test-microcode: build/cons32-monitor build/cons32-microasm build/dispatch-demo.c32u
 	$(ODIN) test toolchain/microassembler $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/microassembler-test
@@ -205,8 +209,10 @@ build/cons32cc-self.c32n: build/cons32cc $(COMPILER_SELF_SOURCES) $(COMPILER_HEA
 compiler-selfcheck: build/cons32cc-self.c32n build/cons32-monitor
 	sh tests/compiler/selfcheck.sh build/cons32cc-self.c32n build/cons32-monitor
 
-test-desktop: build/cons32-desktop build/devices-demo.c32n
+test-desktop: build/cons32-desktop build/cons32-disk build/devices-demo.c32n build/disk-read.c32n
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once build/devices-demo.c32n
+	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy sh tests/integration/desktop.sh \
+		build/cons32-desktop build/cons32-disk build/disk-read.c32n build/devices-demo.c32n
 
 check:
 	sh scripts/check-structure.sh

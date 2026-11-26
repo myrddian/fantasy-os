@@ -24,7 +24,7 @@ command_table :: proc(word: string) -> (Command, bool) {
 		return {1, false}, true
 	case "mkdir", "rm":
 		return {1, true}, true
-	case "put":
+	case "put", "write", "append":
 		return {2, true}, true
 	case "get":
 		return {2, false}, true
@@ -41,7 +41,8 @@ main :: proc() {
 		fmt.print(strings.to_string(out))
 	case .Usage:
 		fmt.eprintln("Usage:")
-		fmt.eprintln("  cons32-disk IMAGE format | ls PATH | mkdir PATH | put HOSTFILE PATH | get PATH HOSTFILE | rm PATH")
+		fmt.eprintln("  cons32-disk IMAGE format | ls PATH | mkdir PATH | rm PATH")
+		fmt.eprintln("  cons32-disk IMAGE put|write|append HOSTFILE PATH | get PATH HOSTFILE")
 		os.exit(2)
 	case .Error:
 		fmt.eprintfln("cons32-disk: %s", message)
@@ -96,6 +97,10 @@ execute :: proc(disk: ^Disk, args: []string, out: ^strings.Builder) -> (Failure,
 		message = command_mkdir(disk^, args[1])
 	case "put":
 		message = command_put(disk^, args[1], args[2])
+	case "write":
+		message = command_write(disk^, args[1], args[2])
+	case "append":
+		message = command_append(disk^, args[1], args[2])
 	case "get":
 		message = command_get(disk^, args[1], args[2])
 	case "rm":

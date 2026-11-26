@@ -11,28 +11,34 @@ CLOCK_HZ :: 16_000_000
 REFRESH_HZ :: 60
 
 main :: proc() {
-	args := os.args[1:]
-	once := len(args) == 2 && args[0] == "--once"
-	if !once && len(args) != 1 {
-		fmt.eprintln("Usage: cons32-desktop [--once] PROGRAM.c32n")
-		os.exit(2)
+	options, parsed := parse_options(os.args[1:])
+	if !parsed {
+		report_usage()
 	}
-	if !open_desktop(args[len(args) - 1], once) {
+	if !open_desktop(options) {
 		os.exit(1)
 	}
 }
 
-open_desktop :: proc(path: string, once: bool) -> bool {
+// Runs the program in a window and then writes the medium when --disk-out asks for it.
+open_desktop :: proc(options: Options) -> bool {
 	system: machine.Machine
 	if !machine.init(&system) {
 		fmt.eprintln("Could not initialize the CONS-32 machine")
 		return false
 	}
 	defer machine.destroy(&system)
-	if !load_image(&system, path) {
+	if !load_options(&system, options) {
 		return false
 	}
+	ran := open_window(&system, options.once)
+	if options.disk_out != "" && !machine.save_disk_file(&system, options.disk_out) {
+		return false
+	}
+	return ran
+}
 
+open_window :: proc(system: ^machine.Machine, once: bool) -> bool {
 	if sdl.Init({.VIDEO, .GAMECONTROLLER}) != 0 {
 		return sdl_error("Could not initialize the desktop")
 	}
@@ -65,7 +71,7 @@ open_desktop :: proc(path: string, once: bool) -> bool {
 	defer if audio != 0 {
 		sdl.CloseAudioDevice(audio)
 	}
-	return run_desktop(&system, renderer, texture, audio, once)
+	return run_desktop(system, renderer, texture, audio, once)
 }
 
 load_image :: proc(system: ^machine.Machine, path: string) -> bool {

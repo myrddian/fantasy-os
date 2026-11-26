@@ -116,6 +116,21 @@ int c_leak_identifier(Parser *ps, const Token *tok)
     return 1;
 }
 
+/* At the start of a parameter declaration of a C file. Besides the declaration forms of
+ * c_leak_statement, a HolyC32 type alone names an unnamed parameter: f(U32) or f(int x, U32). */
+int c_leak_param(Parser *ps)
+{
+    const Token *t = ps->tok;
+    char buf[128];
+
+    if (!holyc(ps) && t->kind == TK_IDENT && !ps_is_keyword(t) &&
+        scope_find(ps, t->text) == NULL && find_type_name(t->text) != NULL &&
+        (token_is(t->next, ",") || token_is(t->next, ")") || token_is(t->next, "["))) {
+        return leak(ps, t, name_message(t, buf, sizeof buf));
+    }
+    return c_leak_statement(ps, 0);
+}
+
 /* After a file-scope identifier that starts a statement rather than a declaration: a call,
  * an assignment or an increment. */
 static int starts_statement(const Token *id)

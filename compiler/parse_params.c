@@ -40,7 +40,7 @@ static Param *parse_param(Parser *ps)
     DeclSpec ds;
 
     p->tok = ps->tok;
-    if (c_leak_statement(ps, 0)) {
+    if (c_leak_param(ps)) {
         return NULL;
     }
     if (!parse_declspec(ps, &ds, 1)) {
@@ -106,7 +106,7 @@ Type *parse_params(Parser *ps, Type *ret)
         ps_advance(ps);
         return fn;
     }
-    if (c_leak_statement(ps, 0)) {
+    if (c_leak_param(ps)) {
         return fn; /* a HolyC32 type: reported, the rest of the declaration is skipped */
     }
     if (ps->tok->kind == TK_IDENT && !ps_is_typename(ps, ps->tok) && !ps_at_declaration(ps)) {

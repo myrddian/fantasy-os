@@ -195,6 +195,7 @@ void holyc_finish_unit(Parser *ps);
 /* c_dialect.c: HolyC32 constructs in a C file. Each returns 1 after reporting one. */
 int c_leak_statement(Parser *ps, int file_scope);
 int c_leak_identifier(Parser *ps, const Token *tok);
+int c_leak_param(Parser *ps);
 int c_leak_default_arg(Parser *ps);
 int c_leak_case_range(Parser *ps);
 int c_leak_empty_argument(Parser *ps, int count);

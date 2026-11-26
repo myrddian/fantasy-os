@@ -1,0 +1,134 @@
+# C calling convention v1
+
+This is the calling convention, frame layout and program memory layout of C and HolyC32 code compiled by `cons32cc` for [native ISA v2](../isa/native-v2.md). Every function the compiler emits, every runtime routine written in C, and every hand-written native routine that calls or is called by compiled code follows it. Stack descriptions list the top item on the right, as in the ISA. Type sizes are those of the [global constraints](../../docs/adr/0010-phase5a-platform-and-compiler.md): `char` and `_Bool` 1 byte, `short` 2, `int`, `long`, enums and pointers 4, and a struct or union is aligned to its largest member and padded to that alignment.
+
+## Values in words
+
+A scalar value travels on the data stack as one 32-bit word. A value of a type narrower than a word is held **canonically**: a `_Bool` is 0 or 1, an unsigned `char` or `short` is zero-extended and a signed one is sign-extended from bit 7 or bit 15. Every producer (a load, a conversion, a call result, an argument) delivers canonical words, so a consumer never re-extends them.
+
+In memory a scalar occupies its own size in bytes, little-endian, and is read with `LOADB`/`LOADBS` (1 byte, unsigned or signed), `LOADH`/`LOADHS` (2 bytes) or `LOAD` (4 bytes), and written with `STOREB`, `STOREH` or `STORE`.
+
+A **record** is a struct or union. A record of size s is carried as `W = ⌈s / 4⌉` words: word k holds bytes 4k to 4k + 3 of the record, little-endian. Bytes past s in the last word are unspecified.
+
+## Calls
+
+### What the caller pushes
+
+The caller pushes, in this order:
+
+1. **The result pointer**, only when the function returns a record: the address of a caller-owned buffer of at least `4W` bytes, aligned to 4, where the callee stores the result.
+2. **The arguments, left to right.** Each argument is first converted to its parameter's type, or by the default argument promotions where no parameter declares it (the variadic part, or a call through a type without a prototype). A scalar argument is one canonical word. A record argument is its W words, word 0 first, so the last word of the last argument is on top.
+3. **The variadic word count**, only when the called function type is variadic: the number of words that the arguments after the last named parameter occupy, as an unsigned word, even when it is 0.
+
+It then executes `CALL f` for a direct call or pushes the function address and executes `CALLI`. The order in which the function designator and the arguments are evaluated is unspecified, as in C. Calling a variadic function through a type that is not variadic, or with a different number or size of fixed arguments than its definition, is undefined, as in C.
+
+### What the callee leaves
+
+On return the callee has popped every word the caller pushed and pushed its result:
+
+| Return type | Data stack after `RET` |
+| --- | --- |
+| `void` | nothing |
+| a scalar | one canonical word of the return type |
+| a record | one word, the result pointer it received, with the result stored there |
+
+The callee stores exactly s bytes of a record result through the result pointer, with the unit copy of [records in memory](#records-in-memory), and writes nothing else through it. A non-void function that ends without `return` returns the word 0 (or the result pointer, unchanged buffer, for a record type). In C that value is undefined except for `main`, whose fall-through returns 0 (C99 5.1.2.2.3).
+
+### What the callee preserves
+
+There are no general registers. A callee must preserve, across the call:
+
+- every data-stack entry below the words the caller pushed for it, and the data stack pointer apart from the net effect in the table above;
+- FP, which `ENTER` saves and `LEAVE` restores;
+- RSP, which is back at the return address before `RET` pops it;
+- DS_BASE, DS_LIMIT, RS_BASE, RS_LIMIT and IE;
+- the pair heap cursor, except as a `CONS` intrinsic advances it.
+
+Memory below RSP is not preserved by anyone: an interrupt pushes its return address there at any instruction boundary.
+
+## Frames
+
+Every compiled function begins with `ENTER m` and leaves through `LEAVE` and `RET`. The frame layout of the ISA applies: the saved FP is at FP, the return address at FP + 4, and the m bytes of locals at FP − m through FP − 1.
+
+- **Parameters.** Right after `ENTER`, and after the variadic copy below, the callee pops its arguments into frame slots with `STL`, last word first, then the result pointer, if any, into its own slot. A record parameter's word k lands at slot + 4k, which makes the slot a copy of the record.
+- **Locals.** Every automatic object lives in the frame: parameters, block-scope variables, compound literals, the hidden buffers for record results, and compiler temporaries. Each gets a slot of ⌈size / 4⌉ words at a 4-byte-aligned address below FP. `LEAL` gives its real RAM address, so taking the address of any local is valid for the object's lifetime. A narrow scalar occupies the low bytes of its slot and is always accessed through `LEAL` and a narrow load or store.
+- **Slot order** is private to the function: callers, debuggers and the runtime may rely only on the saved FP chain at FP and the return address at FP + 4. Code generator v1 assigns slots downward from FP − 4 in the order of the function's locals list, parameters first.
+- **The data stack** holds only expression temporaries. Between two statements a function's own part of the data stack is empty, so `break`, `continue`, `goto` and `return` never leave words behind.
+
+### Records in memory
+
+A record is copied in units of its alignment, capped at 4: words for an alignment of 4, otherwise bytes. Copies of at most 8 units are unrolled. Longer ones call the internal helpers below. To push a record argument the caller needs its words. When the record's alignment is below 4 it is first copied into a word-aligned temporary in the caller's frame, so that no word access is misaligned or reads outside the frame.
+
+## Variadic functions
+
+A variadic function `f(a, b, ...)` finds the variadic word count W on top of the stack and the W variadic words beneath it. Its prologue, after `ENTER m`:
+
+1. pops W into a frame slot;
+2. computes `R = RSP − 4W` (`RDCTX 1`). If R is below RS_LIMIT (`RDCTX 4`, unsigned) it executes `ENTER 0xFFFFFFFC`, which always traps with reason 4 and changes nothing, so a variadic call that cannot fit is a return stack overflow like any other;
+3. otherwise stores R as the **variadic base** in a frame slot and writes RSP ← R (`WRCTX 1`). The 4W bytes from R up to the old RSP now extend the frame. `LEAVE` sets RSP ← FP and so releases them;
+4. pops the variadic words into that area: the first variadic word at R, word i at R + 4i;
+5. then pops the named parameters as any function does.
+
+This is the only write of RSP outside the kernel. It only moves RSP down inside the running task's return stack, and an interrupt taken between any two of these instructions pushes and pops its return address below the current RSP, so the sequence is interrupt-safe.
+
+`va_list` is `char *`. The operations walk the frame copy:
+
+| Operation | Effect |
+| --- | --- |
+| `va_start(ap, last)` | ap ← the variadic base |
+| `va_arg(ap, T)`, T scalar | reads the word at ap, converts it to T, ap ← ap + 4 |
+| `va_arg(ap, T)`, T a record | the result is the record at ap (a frame address), ap ← ap + 4⌈sizeof(T) / 4⌉ |
+| `va_end(ap)` | nothing |
+| `va_copy(d, s)` | d ← s |
+
+Reading past the W words is undefined, as in C. A `va_list` stays valid only while the function that called `va_start` is active.
+
+## Interrupt handlers
+
+A HolyC32 `interrupt U0 Name() { … }` is entered by vector 6, which has pushed the interrupted NPC to the return stack and cleared IE. It runs on the interrupted task's data and return stacks.
+
+- It is compiled as `ENTER m`, the body, `LEAVE`, `IRET`. It takes no parameters, pushes no count word and returns no value. `return;` inside it jumps to that epilogue.
+- It saves nothing beyond what `IRET` restores. No registers exist, the interrupted code's FP is saved and restored by `ENTER` and `LEAVE`, and the interrupted code's data-stack temporaries stay below the handler's, which are balanced at every statement boundary, so the handler leaves the data stack exactly as it found it.
+- It may call compiled functions, which follow this convention as usual. It must acknowledge its source at the interrupt controller and may `EI` to allow nesting.
+- Its address is installed with `SETIVEC` (`SetInterruptHandler`). It is never at address 0, because the startup code occupies address 0.
+
+## Program memory layout
+
+The image is a C32N v2 image. Its words load at address 0 and execution enters at address 0.
+
+| Addresses | Contents |
+| --- | --- |
+| 0 | the startup code |
+| next | the code of every defined function, in order of first declaration, then the compiler's internal helpers |
+| next | initialized static data, each object aligned to 4, in order of first declaration |
+| image end | BSS: static objects without an initializer, each aligned to 4. Not part of the image |
+| BSS end, rounded up to 8 | the heap start. The heap grows up to `00BFFFFF` |
+| `00C00000–00DFFFFF` | pair heap |
+| `00E00000–00EFFFFF` | data stack |
+| `00F00000–00FFFFFF` | return and frame stack |
+
+The loader clears all RAM outside the image, so BSS starts out zero. The startup code nevertheless owns clearing it, so that a restart without a reload works (Task 5). Image, BSS and heap start must end at or below `00C00000`, otherwise the compiler reports that the program does not fit.
+
+### Symbols
+
+- An object or function with external linkage has its C name as its assembly label.
+- Internal objects, block statics, string literals, compound literals and internal labels get names that begin with `__`, which C reserves for the implementation.
+- A program may declare `extern char __bss_start[], __bss_end[], __heap_start[];`. These names are defined by the layout: the start of BSS (the image end), its end and the heap start.
+
+### Startup
+
+Until the runtime start file lands (Task 5), the code at address 0 is the minimal startup: one `LIT 0` per parameter of `main`, so `argc` is 0 and `argv` is a null pointer, then `CALL main` and `HALT`, which leaves main's return value as TOS. A program with no `main` starts with `LIT 0` and `HALT`.
+
+### Compiler-internal helpers
+
+The code generator may append these routines. They are not C functions: they use no frame and touch only the data stack, so they may be called from anywhere, interrupt handlers included.
+
+| Label | Data stack | Effect |
+| --- | --- | --- |
+| `__cc_copy4` | dst src n → dst | copies n bytes, n a multiple of 4, as words, from the highest word down |
+| `__cc_copy1` | dst src n → dst | copies n bytes as bytes, from the highest byte down |
+| `__cc_zero4` | dst n → — | clears n bytes, n a multiple of 4, as words |
+
+## Assembly output
+
+`cons32cc -S` writes native assembly that `cons32-native asm` assembles to the same bytes as the image: `.version 2`, one instruction per line, labels for functions, objects and branch targets, and `.word` for data. A data word or operand that refers to an address outside the image (BSS) or to an address plus a nonzero offset is written as a number, with the symbol in a comment.

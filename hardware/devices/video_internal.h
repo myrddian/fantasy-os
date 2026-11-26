@@ -1,0 +1,57 @@
+#ifndef CONS32_VIDEO_INTERNAL_H
+#define CONS32_VIDEO_INTERNAL_H
+
+#include "internal.h"
+
+enum video_word {
+    VIDEO_RASTER = 0,
+    VIDEO_SCENE_SIZE,
+    VIDEO_BACKDROP,
+    VIDEO_BG0_CONTROL,
+    VIDEO_BG0_SCROLL,
+    VIDEO_BG1_CONTROL,
+    VIDEO_BG1_SCROLL,
+    VIDEO_BG1_PA,
+    VIDEO_BG1_PB,
+    VIDEO_BG1_PC,
+    VIDEO_BG1_PD,
+    VIDEO_BG1_REF_X,
+    VIDEO_BG1_REF_Y,
+    VIDEO_PRESENT_CONTROL,
+    VIDEO_PRESENT_ORIGIN,
+    VIDEO_CLIP_ORIGIN,
+    VIDEO_CLIP_SIZE,
+    VIDEO_PRESENT_KEY,
+    VIDEO_DISPLAY_CONTROL,
+    VIDEO_DISPLAY_ORIGIN,
+    VIDEO_DISPLAY_CLIP_ORIGIN,
+    VIDEO_DISPLAY_CLIP_SIZE,
+    VIDEO_DISPLAY_KEY,
+    VIDEO_STATE,
+    VIDEO_REMAINING,
+    VIDEO_ACCUMULATOR,
+    VIDEO_FRAME,
+    VIDEO_PUBLISHED,
+    VIDEO_FRONT,
+    VIDEO_SPRITE_RESULT,
+    VIDEO_SPRITE_SAMPLES,
+    VIDEO_RENDER_EDGES,
+    VIDEO_BACK_SIZE,
+    VIDEO_FRONT_SIZE,
+    VIDEO_DROPPED,
+};
+
+static inline uint32_t video_read(const uint8_t *state, enum video_word word)
+{
+    return le_read(state + CONS32_VIDEO_OFFSET + 4 * word);
+}
+
+static inline void video_write(uint8_t *state, enum video_word word, uint32_t value)
+{
+    le_write(state + CONS32_VIDEO_OFFSET + 4 * word, value);
+}
+
+void video_reset(uint8_t *state);
+uint32_t video_valid(const uint8_t *state);
+
+#endif

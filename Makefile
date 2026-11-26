@@ -85,6 +85,11 @@ SOUND_TEST_SOURCES = $(wildcard tests/components/sound_*.c)
 build/sound-tests: $(SOUND_TEST_SOURCES) tests/components/sound_test.h build/libcons32.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) $(SOUND_TEST_SOURCES) build/libcons32.a -o $@
 
+VIDEO_TEST_SOURCES = $(wildcard tests/components/video_*.c)
+
+build/video-tests: $(VIDEO_TEST_SOURCES) build/libcons32.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) $(VIDEO_TEST_SOURCES) build/libcons32.a -o $@
+
 desktop: build/cons32-desktop
 
 build/cons32-desktop: $(MACHINE_SOURCES) $(wildcard simulator/desktop/*.odin) build/libcons32.a
@@ -175,9 +180,11 @@ test-disk: build/cons32-disk
 	$(ODIN) test toolchain/disk $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/disk-test
 	sh tests/integration/disk.sh build/cons32-disk
 
-test-devices: build/device-tests build/sound-tests build/cons32-monitor build/cons32-mcp build/devices-demo.c32n
+test-devices: build/device-tests build/sound-tests build/video-tests build/cons32-monitor \
+              build/cons32-mcp build/devices-demo.c32n
 	build/device-tests
 	build/sound-tests
+	build/video-tests
 	sh tests/integration/devices.sh build/cons32-monitor build/cons32-mcp build/devices-demo.c32n
 
 test-console: build/cons32-monitor build/cons32-mcp $(CONSOLE_PROGRAMS)

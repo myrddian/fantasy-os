@@ -1,7 +1,20 @@
 #include "sound_internal.h"
+#include "video_internal.h"
 
-_Static_assert(SOUND_RAM_OFFSET + CONS32_SOUND_RAM_BYTES == CONS32_DEVICE_BYTES,
-               "Canonical device layout size");
+_Static_assert(SOUND_RAM_OFFSET + CONS32_SOUND_RAM_BYTES == CONS32_VIDEO_OFFSET,
+               "Graphics follows sample RAM");
+
+/* RGB332 boot palette. The guest may replace any entry. */
+void palette_reset(uint8_t *palette)
+{
+    for (uint32_t i = 0; i < 256; i++) {
+        uint8_t *entry = palette + 4 * i;
+        entry[2] = (uint8_t)((i >> 5) * 255 / 7);
+        entry[1] = (uint8_t)((i >> 2 & 7) * 255 / 7);
+        entry[0] = (uint8_t)((i & 3) * 255 / 3);
+        entry[3] = 0;
+    }
+}
 
 void cons32_devices_reset(uint8_t *state)
 {
@@ -12,15 +25,10 @@ void cons32_devices_reset(uint8_t *state)
         state[i] = 0;
     }
 
-    /* RGB332 boot palette. The guest may replace any entry. */
-    for (uint32_t i = 0; i < 256; i++) {
-        uint8_t *entry = state + CONS32_PALETTE_OFFSET + 4 * i;
-        entry[2] = (uint8_t)((i >> 5) * 255 / 7);
-        entry[1] = (uint8_t)((i >> 2 & 7) * 255 / 7);
-        entry[0] = (uint8_t)((i & 3) * 255 / 3);
-    }
+    palette_reset(state + CONS32_PALETTE_OFFSET);
     text_reset(state);
     sound_reset(state);
+    video_reset(state);
 }
 
 uint32_t cons32_devices_valid(const uint8_t *state)
@@ -52,7 +60,7 @@ uint32_t cons32_devices_valid(const uint8_t *state)
             return 0;
         }
     }
-    return sound_valid(state);
+    return sound_valid(state) && video_valid(state);
 }
 
 uint32_t cons32_input_push(uint8_t *state, uint32_t event)

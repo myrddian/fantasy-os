@@ -15,9 +15,10 @@
  *   out: DROP; JMP default
  *   table: .word case_lo ... case_hi     a hole holds the default (or end) label
  *
- *   The fixed part is 22 words and the table one word per value, where a compare chain costs
- *   9 words per case, so under this threshold the table is never the larger form and its
- *   dispatch time does not depend on the case count.
+ *   That is at most 20 words plus one per value, so at most 20 + 3n words for n cases, where a
+ *   compare chain costs 9n + 3: from 4 cases on the table is never the larger form, and its
+ *   dispatch time does not depend on the case count. The order only picks the smallest window
+ *   that covers the cases; the index v - lo is computed modulo 2^32 either way.
  * - Otherwise a compare chain: DUP; LIT v; EQ; JZ next; DROP; JMP case, per case in source order.
  *
  * Both forms drop the value before jumping, so every case body starts with the function's

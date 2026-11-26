@@ -4,7 +4,7 @@ import "core:mem"
 import "cons32:microcode"
 import "cons32:native"
 
-// The native microcode images (spec/abi/c-odin-v6.md, capacities and images): the v1 image
+// The native microcode images (spec/abi/c-odin-v7.md, "Native images"): the v1 image
 // initializes the v1 memory layout, the v2 image the v2 layout and ISA v2, and the v3 image the
 // v2 layout and ISA v3 (spec/isa/native-v3.md). They are built from shared sources, so the C32N
 // header version alone selects the image.

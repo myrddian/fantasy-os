@@ -43,3 +43,5 @@ The v1-layout image is the v1 native microprogram unchanged: it dispatches only 
 `CONS32_CPU_SNAPSHOT_WORDS` stays 5,552. CPU block v2 is the [format v3 block](../snapshots/format-v3.md#cpu-block) with two reserved words defined: index 37 holds `IE` and index 38 holds the IRQ sample, each 0 or 1. Indices 39–63 stay reserved and zero. The frame pointer and the interrupt handler address are microcode scratchpad words A12 and A13, so they are inside the block already. A machine snapshot is [format v4](../snapshots/format-v4.md) with header `43 33 32 53 04 00 00 00` and 25,667,496 bytes. Restore rejects v3 and older, and validates every word before it replaces any state.
 
 The caller serializes operations on a machine, and each Odin machine owns its CPU buffer, RAM and ROM.
+
+Superseded by [ABI v7](c-odin-v7.md).

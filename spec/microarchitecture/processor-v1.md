@@ -153,7 +153,7 @@ This amendment, marked ABI v6, is additive. It follows [ADR 0010](../../docs/adr
 
 **State.** The CPU gains `IE` (one bit) and the IRQ sample (one bit). A warm or cold reset clears both. The host sets the sample with `cons32_cpu_set_irq` ([ABI v6](../abi/c-odin-v6.md)) before each edge and the CPU keeps it until the next call. Neither bit affects any other state.
 
-**IE.** Microcode reads IE with M source 27 and writes it with M-space DEST 26, from bit 0 of the ALU result. Both are in [microcode format v1](../microcode/format-v1.md). Hardware also clears IE when vector 6 is entered. A write to IE obeys the rules of every destination: a microword suppressed by its own fault, or by vectors 1–4, does not write it.
+**IE.** Microcode reads IE with M source 27 and writes it with M-space DEST 26, from bit 0 of the ALU result. Both are in [microcode format v1](../microcode/format-v1.md). Hardware also clears IE when vector 6 is entered. A write to IE obeys the rules of every destination: a microword suppressed by its own fault, or by vectors 1–4 or 7, does not write it.
 
 **When it is taken.** At the point where a NATIVE microword would dispatch the opcode at NPC, whether on its retire edge or later from the `Fetch` wait, the CPU tests `IE` and the IRQ sample. The test is made on an edge on which the opcode is queued, after the microword's own effects, including any write to IE or NPC, have applied. If both are set, the CPU does not dispatch. Instead:
 

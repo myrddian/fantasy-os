@@ -14,7 +14,7 @@ This file is normative for CPU v1. It formalizes [ADR 0009](../../docs/adr/0009-
 | Data stack buffer | 64 entries on chip |
 | Native prefetch queue | 2 words |
 
-Cold initialization fills the control store with HALT words and marks every dispatch entry unset. Warm reset clears scratchpads, flags, the micro-return stack, NPC, IR, DSP, RSP, DS_LIMIT, DS_BASE, RS_LIMIT, RS_BASE, the stack buffer, the prefetch queue, native mode and any latched bus transaction. It retains both stores and both memories and zeroes the clock counter. Reset then starts the fill phase.
+Cold initialization fills the control store with HALT words and marks every dispatch entry unset. Warm reset clears `IE` and the IRQ sample (ABI v6), scratchpads, flags, the micro-return stack, NPC, IR, DSP, RSP, DS_LIMIT, DS_BASE, RS_LIMIT, RS_BASE, the stack buffer, the prefetch queue, native mode and any latched bus transaction. It retains both stores and both memories and zeroes the clock counter. Reset then starts the fill phase.
 
 ## Pipeline
 
@@ -84,7 +84,7 @@ RSP and RPOP as M sources read the value before the edge. The micro-return stack
 
 ## Vectors and faults
 
-Micro-addresses 0–7 are entry points. 0 is reset. Vectors 1–4 are the stack conditions above and 5 is a bad native opcode word. 6 and 7 are reserved. Entering vectors 1–4 suppresses every effect of the offending microword. Vector 5 suppresses nothing, since the dispatch belongs to the next-address step. Entering a vector saves no state and replaces the next micro-address. The vector word executes on the following edge. The native microprogram places a jump or a `TRAP` at each vector, so trap reasons 1–8 remain exactly as in native-v1.
+Micro-addresses 0–7 are entry points. 0 is reset. Vectors 1–4 are the stack conditions above and 5 is a bad native opcode word. 6 is the interrupt entry (ABI v6, see [below](#interrupt-input-abi-v6)). 7 is reserved. Entering vectors 1–4 suppresses every effect of the offending microword. Vector 5 suppresses nothing, since the dispatch belongs to the next-address step. Entering a vector saves no state and replaces the next micro-address. The vector word executes on the following edge. The native microprogram places a jump or a `TRAP` at each vector, so trap reasons 1–8 remain exactly as in native-v1.
 
 | Vector | Cause |
 | --- | --- |
@@ -93,6 +93,7 @@ Micro-addresses 0–7 are entry points. 0 is reset. Vectors 1–4 are the stack 
 | 3 | Return stack underflow |
 | 4 | Return stack overflow |
 | 5 | Native opcode word with bits 31:8 nonzero |
+| 6 | Interrupt taken at a NATIVE dispatch boundary (ABI v6) |
 
 The fault set and its numbering are unchanged from v0.
 
@@ -143,4 +144,33 @@ The edge count for a microword counts from the edge on which it entered the MIR 
 
 ## Observability and compatibility
 
-The observe API reports the micro-PC, phase, flags, clocks, fault, MIR word, A and M operands, dispatch index, return depth, NPC, IR, DSP, RSP, TOS, stack-buffer depth and prefetch-queue depth. Snapshot format v3 stores the CPU block, including the stack buffer and prefetch queue. No v0 microcode image or snapshot runs on v1.
+The observe API reports (ABI v6: also `IE` and the IRQ sample) the micro-PC, phase, flags, clocks, fault, MIR word, A and M operands, dispatch index, return depth, NPC, IR, DSP, RSP, TOS, stack-buffer depth and prefetch-queue depth. Snapshot format v3 stores the CPU block, including the stack buffer and prefetch queue. No v0 microcode image or snapshot runs on v1.
+
+## Interrupt input (ABI v6)
+
+This amendment, marked ABI v6, is additive. It follows [ADR 0010](../../docs/adr/0010-phase5a-platform-and-compiler.md). With `IE` clear, or the IRQ sample clear, the CPU behaves exactly as above, so every v5 microprogram and timing is unchanged. It adds no pipeline stage, no stall and no bus signal.
+
+**State.** The CPU gains `IE` (one bit) and the IRQ sample (one bit). A warm or cold reset clears both. The host sets the sample with `cons32_cpu_set_irq` ([ABI v6](../abi/c-odin-v6.md)) before each edge and the CPU keeps it until the next call. Neither bit affects any other state.
+
+**IE.** Microcode reads IE with M source 27 and writes it with M-space DEST 26, from bit 0 of the ALU result. Both are in [microcode format v1](../microcode/format-v1.md). Hardware also clears IE when vector 6 is entered. A write to IE obeys the rules of every destination: a microword suppressed by its own fault, or by vectors 1–4, does not write it.
+
+**When it is taken.** At the point where a NATIVE microword would dispatch the opcode at NPC, whether on its retire edge or later from the `Fetch` wait, the CPU tests `IE` and the IRQ sample. The test is made on an edge on which the opcode is queued, after the microword's own effects, including any write to IE or NPC, have applied. If both are set, the CPU does not dispatch. Instead:
+
+1. The next micro-address is 6. The vector word executes on the following edge, as for vectors 1–5.
+2. `IE` is cleared on this edge, after any write to IE by the same microword.
+3. NPC, IR, the prefetch queue and `NATIVE_COUNT` are not changed. The opcode is not consumed and NPC still addresses it.
+4. The interrupt test comes before the opcode checks. The bits 31:8 test of vector 5, `Dispatch_Missing`, and a poisoned-word `Memory_Error` are not raised for that opcode on this edge. They happen when the instruction is dispatched after the handler returns.
+
+The IRQ sample is not changed by taking the interrupt. The NATIVE microword retires normally, since its effects belong to the previous native instruction. This is the same "never suppress the retiring microword" rule as vector 5. A NATIVE whose condition is false, or one outside native mode, does not dispatch and does not take an interrupt. A halted or faulted CPU takes none. The CPU does not take an interrupt while it executes a microword that is not a NATIVE dispatch point, so every native instruction completes or never starts.
+
+**Edge timing.** The edge order is: Odin evaluates the bus, ticks the CPU, ticks the devices. Before the next edge Odin computes `(PENDING & ENABLE) != 0` from the devices as the tick left them, and calls `cons32_cpu_set_irq`. The CPU samples that level at the NATIVE boundary of the next edge.
+
+| Edge | What happens |
+| --- | --- |
+| e | A device tick sets PENDING bit s. The CPU of edge e ran with the earlier level |
+| between e and e + 1 | The host sets the IRQ sample to 1 |
+| e + 1 | If a NATIVE boundary falls on this edge with IE set and the opcode queued, vector 6 is entered. IE clears on edge e + 1 and the vector word runs on e + 2 |
+
+A source raised on edge e is therefore never seen by the CPU before edge e + 1. If the boundary falls later, the interrupt is taken at the first dispatch point with IE set and the sample still high. Events injected by the host between edges reach PENDING in the next tick and the CPU one edge after that.
+
+**Microcode.** The native microprogram places the vector 6 code at micro-address 6, which jumps to the handler entry. The native-level behavior and traps are in [native ISA v2](../isa/native-v2.md#interrupts).

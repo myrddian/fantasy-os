@@ -93,15 +93,21 @@ static void put_position(Line *line, const char *file, int line_number, int col)
 
 void diag_error(const char *file, int line, int col, const char *fmt, ...)
 {
-    Line out;
     va_list args;
+
+    va_start(args, fmt);
+    diag_verror(file, line, col, fmt, args);
+    va_end(args);
+}
+
+void diag_verror(const char *file, int line, int col, const char *fmt, va_list args)
+{
+    Line out;
 
     out.length = 0;
     put_position(&out, file, line, col);
     put_string(&out, "error: ");
-    va_start(args, fmt);
     put_formatted(&out, fmt, args);
-    va_end(args);
     put_char(&out, '\n');
     out.text[out.length] = '\0';
     sys_diag(out.text);

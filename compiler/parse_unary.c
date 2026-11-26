@@ -1,0 +1,115 @@
+#include "parse.h"
+
+/* Cast and unary expressions, sizeof and compound literals (C99 6.5.2.5, 6.5.3, 6.5.4). */
+
+/* Called after "(type-name)" with the current token at '{'. */
+static Node *compound_literal(Parser *ps, Type *t, const Token *tok)
+{
+    Node *n;
+    Obj *obj;
+
+    if (t->kind == TY_FUNC) {
+        ps_error(ps, tok, "compound literal has function type");
+        t = ty_int;
+    }
+    if (ps->fn == NULL) {
+        obj = obj_static(ps, NULL, t, tok);
+        obj->is_defined = 1;
+        obj->has_init = 1;
+        obj->init = *parse_initializer(ps, &obj->type);
+        sema_check_static_init(ps, &obj->init);
+        n = node_new(ps->arena, ND_VAR, tok);
+        n->obj = obj;
+        n->type = obj->type;
+        return n;
+    }
+    obj = obj_local(ps, NULL, t, tok);
+    n = node_new(ps->arena, ND_COMPOUND_LIT, tok);
+    n->obj = obj;
+    n->init = parse_initializer(ps, &obj->type);
+    n->type = obj->type;
+    return n;
+}
+
+static int at_type_in_parens(Parser *ps)
+{
+    return ps_at(ps, "(") && ps_is_typename(ps, ps->tok->next);
+}
+
+Node *parse_cast(Parser *ps)
+{
+    const Token *tok = ps->tok;
+    Type *t;
+
+    if (!at_type_in_parens(ps)) {
+        return parse_unary(ps);
+    }
+    ps_advance(ps);
+    t = parse_type_name(ps);
+    ps_expect(ps, ")");
+    if (ps_at(ps, "{")) {
+        return parse_postfix_tail(ps, compound_literal(ps, t, tok));
+    }
+    return sema_explicit_cast(ps, t, parse_cast(ps), tok);
+}
+
+static Node *parse_sizeof(Parser *ps, const Token *tok)
+{
+    Node *e;
+
+    if (at_type_in_parens(ps)) {
+        const Token *open = ps->tok;
+        Type *t;
+
+        ps_advance(ps);
+        t = parse_type_name(ps);
+        ps_expect(ps, ")");
+        if (!ps_at(ps, "{")) {
+            return sema_sizeof(ps, t, tok);
+        }
+        e = parse_postfix_tail(ps, compound_literal(ps, t, open));
+    } else {
+        e = parse_unary(ps);
+    }
+    if (sema_is_error(e)) {
+        return e;
+    }
+    return sema_sizeof(ps, e->type, tok);
+}
+
+typedef struct UnaryOp {
+    const char *punct;
+    NodeKind kind;
+} UnaryOp;
+
+/* ND_CAST stands for unary plus, which only promotes its operand. */
+static const UnaryOp unary_ops[] = {
+    {"-", ND_NEG}, {"~", ND_BITNOT}, {"!", ND_NOT}, {"+", ND_CAST}, {NULL, ND_NUM}};
+
+Node *parse_unary(Parser *ps)
+{
+    const Token *tok = ps->tok;
+    int i;
+
+    if (ps_accept(ps, "++") || ps_accept(ps, "--")) {
+        Node *operand = parse_unary(ps);
+
+        return sema_assign_op(ps, ND_ASSIGN_OP, tok->text[0] == '+' ? ND_ADD : ND_SUB, operand,
+                              node_num(ps->arena, 1, ty_int, tok), tok);
+    }
+    if (ps_accept(ps, "&")) {
+        return sema_addr(ps, parse_cast(ps), tok);
+    }
+    if (ps_accept(ps, "*")) {
+        return sema_deref(ps, parse_cast(ps), tok);
+    }
+    for (i = 0; unary_ops[i].punct != NULL; i++) {
+        if (ps_accept(ps, unary_ops[i].punct)) {
+            return sema_unary(ps, unary_ops[i].kind, parse_cast(ps), tok);
+        }
+    }
+    if (ps_accept_keyword(ps, "sizeof")) {
+        return parse_sizeof(ps, tok);
+    }
+    return parse_postfix(ps);
+}

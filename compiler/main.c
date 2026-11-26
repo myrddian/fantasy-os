@@ -1,3 +1,4 @@
+#include "ast.h"
 #include "buffer.h"
 #include "diag.h"
 #include "preproc.h"
@@ -14,6 +15,7 @@ typedef struct Options {
     Dialect dialect;
     int preprocess_only;
     int assembly_only;
+    int check_only;
     const char *output;
     const char *includes[MAX_INCLUDES + 2]; /* then the runtime directory and NULL */
     int include_count;
@@ -22,7 +24,8 @@ typedef struct Options {
 } Options;
 
 static const char usage[] =
-    "usage: cons32cc [-HC | -std=c] [-S] [-E] [-I dir]... [-o out] file...\n";
+    "usage: cons32cc [-HC | -std=c] [-S] [-E] [--check] [-I dir]... [-o out] file...\n"
+    "  --check  parse and check only, writing nothing\n";
 
 static int add_path(const char **list, int *count, int capacity, const char *path, const char *what)
 {
@@ -48,6 +51,8 @@ static int parse_option(Options *opt, int argc, char **argv, int i)
         opt->assembly_only = 1;
     } else if (strcmp(arg, "-E") == 0) {
         opt->preprocess_only = 1;
+    } else if (strcmp(arg, "--check") == 0) {
+        opt->check_only = 1;
     } else if (strcmp(arg, "-I") == 0 || strcmp(arg, "-o") == 0) {
         if (i + 1 >= argc) {
             diag_error(NULL, 0, 0, "option %s needs an argument", arg);
@@ -142,22 +147,29 @@ static int write_preprocessed(Options *opt)
     return !failed;
 }
 
-/* Parsing and code generation arrive in later tasks. Until then every input that
- * preprocesses cleanly is rejected. */
+/* Preprocesses, parses and checks every input as one program. Code generation arrives in
+ * Task 4; until then a clean program is rejected unless --check asked for checking only. */
 static int compile(Options *opt)
 {
+    TokenList *units[MAX_INPUTS];
+    Program *prog;
     int i;
 
     if (opt->preprocess_only) {
         return write_preprocessed(opt);
     }
     for (i = 0; i < opt->input_count; i++) {
-        int errors = diag_count();
-
-        preprocess(opt->inputs[i], opt->dialect, opt->includes);
-        if (diag_count() == errors) {
-            diag_error(opt->inputs[i], 1, 1, "not implemented");
-        }
+        units[i] = preprocess(opt->inputs[i], opt->dialect, opt->includes);
+    }
+    if (diag_count() != 0) {
+        return 0;
+    }
+    prog = parse_program(units, opt->input_count);
+    if (sema_check(prog) != 0) {
+        return 0;
+    }
+    if (!opt->check_only) {
+        diag_error(opt->inputs[0], 1, 1, "not implemented");
     }
     return diag_count() == 0;
 }

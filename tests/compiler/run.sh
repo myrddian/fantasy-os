@@ -14,6 +14,13 @@
 #   CC -I compiler/runtime/include FILE -o out.c32n
 # so later tasks find the runtime headers; sources of the runtime are located by the compiler.
 #
+# sema/*.c and sema/*.HC must pass `CC --check -I compiler/runtime/include FILE` (parse and check
+# only) with exit status 0 and nothing on stderr.
+#
+# In diagnostics/ and sema/, each `// with: PATH` line adds PATH (relative to the test's
+# directory, for example units/b.c) as a further input after FILE, so a test can be a program
+# of several files. Files in subdirectories are not run on their own.
+#
 # preproc/*.c and preproc/*.HC run from inside preproc/ as `CC -E -I system NAME -o out`, so
 # __FILE__ and diagnostics show relative paths. With a NAME.expected beside the test, the compile
 # must succeed and its output must equal that file. Without one, the test uses `// error:` lines
@@ -116,11 +123,36 @@ check_errors() {
     passed=$((passed + 1))
 }
 
+# Prints the extra inputs named by `// with:` lines of FILE, one per line, as absolute paths.
+with_files() {
+    directives with "$1" | while IFS= read -r extra; do
+        printf '%s\n' "$(dirname "$1")/$extra"
+    done
+}
+
 run_diagnostic() {
     status=0
     rm -f "$scratch/out.c32n"
-    "$cc" -I "$include" "$1" -o "$scratch/out.c32n" 2> "$scratch/err" || status=$?
+    with_files "$1" > "$scratch/with"
+    # shellcheck disable=SC2046
+    "$cc" -I "$include" "$1" $(cat "$scratch/with") -o "$scratch/out.c32n" 2> "$scratch/err" ||
+        status=$?
     check_errors "$1" "$(basename "$1")" "$status"
+}
+
+run_sema() {
+    name=$(basename "$1")
+    status=0
+    with_files "$1" > "$scratch/with"
+    # shellcheck disable=SC2046
+    "$cc" --check -I "$include" "$1" $(cat "$scratch/with") 2> "$scratch/err" || status=$?
+    if [ "$status" -ne 0 ]; then
+        fail "$name" "check failed: $(head -n 1 "$scratch/err")"
+    elif [ -s "$scratch/err" ]; then
+        fail "$name" "unexpected stderr: $(head -n 1 "$scratch/err")"
+    else
+        passed=$((passed + 1))
+    fi
 }
 
 run_preproc() {
@@ -149,6 +181,9 @@ for file in "$here"/programs/*.c "$here"/programs/*.HC; do
 done
 for file in "$here"/diagnostics/*.c "$here"/diagnostics/*.HC; do
     [ -f "$file" ] && run_diagnostic "$file"
+done
+for file in "$here"/sema/*.c "$here"/sema/*.HC; do
+    [ -f "$file" ] && run_sema "$file"
 done
 for file in "$here"/preproc/*.c "$here"/preproc/*.HC; do
     [ -f "$file" ] && run_preproc "$file"

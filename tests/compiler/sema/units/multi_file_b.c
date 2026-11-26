@@ -1,0 +1,16 @@
+/* The second file of multi_file.c. */
+struct point { int x, y; };
+struct node { struct node *next; struct point at; };
+
+struct node head = { &head, { 1, 2 } };
+extern int shared_counter;
+static int helper(void) { return 2; }
+int b_only = 3;
+
+struct point origin(void)
+{
+    struct point p = { 0, 0 };
+
+    shared_counter += helper();
+    return p;
+}

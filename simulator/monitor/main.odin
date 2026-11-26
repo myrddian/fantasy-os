@@ -31,44 +31,80 @@ run_program :: proc(options: Options) -> bool {
 	}
 	defer machine.destroy(&system)
 
-	if options.rom != "" && !load_rom_file(&system, options.rom) {
+	if !load_run(&system, options) {
 		return false
 	}
-	if options.disk != "" && !load_disk_file(&system, options.disk) {
+	audio: [dynamic]byte
+	defer delete(audio)
+	if options.wav != "" {
+		if resize(&audio, WAV_HEADER_BYTES) != nil {
+			fmt.eprintln("Could not allocate an audio export buffer")
+			return false
+		}
+		// Keep any queued frames supplied by a restored snapshot.
+		if !capture_audio(&system, &audio) {
+			return false
+		}
+	}
+
+	state: machine.State
+	if options.max_clocks != 0 {
+		ok: bool
+		state, ok = run_budget(&system, options.max_clocks, &audio)
+		if !ok {
+			return false
+		}
+	} else {
+		state = run_traced(&system, options)
+		if !capture_audio(&system, &audio) {
+			return false
+		}
+	}
+	print_state(&system, state, options.native_program != "")
+	if options.save != "" && !save_file(&system, options.save) {
+		return false
+	}
+	return export_devices(&system, options, audio[:]) && run_succeeded(options, state)
+}
+
+load_run :: proc(system: ^machine.Machine, options: Options) -> bool {
+	if options.rom != "" && !load_rom_file(system, options.rom) {
+		return false
+	}
+	if options.disk != "" && !load_disk_file(system, options.disk) {
 		return false
 	}
 	switch {
 	case options.restore != "":
-		if !restore_file(&system, options.restore) {
+		if !restore_file(system, options.restore) {
 			return false
 		}
 		fmt.printfln("CONS-32 snapshot %s", options.restore)
 	case options.program != "":
-		if !load_image(&system, options.program) {
+		if !load_image(system, options.program) {
 			return false
 		}
 		fmt.printfln("CONS-32 microprogram %s", options.program)
 	case options.native_program != "":
-		if !load_native_file(&system, options.native_program) {
+		if !load_native_file(system, options.native_program) {
 			return false
 		}
 		fmt.printfln("CONS-32 native program %s", options.native_program)
 	case:
 		fmt.println("CONS-32 boot microprogram")
 	}
-	before := machine.inspect(&system)
+	return true
+}
+
+run_traced :: proc(system: ^machine.Machine, options: Options) -> machine.State {
+	before := machine.inspect(system)
 	remaining := options.clocks
 	is_native := options.native_program != ""
 	show_micro := !is_native || options.trace_micro
 	bus_trace := trace_bus if show_micro else nil
-	if options.max_clocks != 0 {
-		// A budgeted run executes whole chunks without a trace, so long programs stay quiet.
-		before = run_budget(&system, options.max_clocks)
-		remaining = 0
-	}
 	for remaining > 0 && before.phase != .Halted && before.phase != .Faulted {
 		// One edge at a time, so the MIR before the edge is the word that retires on it.
-		result := machine.step_micro(&system, 1, bus_trace)
+		result := machine.step_micro(system, 1, bus_trace)
 		after := result.state
 		remaining -= result.clocks
 		if is_native && after.native.dispatches != before.native.dispatches {
@@ -76,35 +112,36 @@ run_program :: proc(options: Options) -> bool {
 			fmt.printfln("clock %02d  PC %08X  %v", after.clocks, address, native.Opcode(after.native.ir))
 		}
 		if result.retired != 0 && show_micro {
-			trace(&system, before, after)
+			trace(system, before, after)
 		}
 		before = after
 	}
+	return before
+}
+
+print_state :: proc(system: ^machine.Machine, state: machine.State, is_native: bool) {
 	fmt.printfln("%v at uPC=%03X after %d clocks   A0=%d A1=%d A2=%d M0=%d M1=%d",
-		before.phase, before.micro_pc, before.clocks,
-		before.a[0], before.a[1], before.a[2], before.m[0], before.m[1])
+		state.phase, state.micro_pc, state.clocks,
+		state.a[0], state.a[1], state.a[2], state.m[0], state.m[1])
 	if is_native {
-		print_native_state(&system, before)
+		print_native_state(system, state)
 	}
-	if options.save != "" && !save_file(&system, options.save) {
-		return false
-	}
-	if !export_devices(&system, options) {
-		return false
-	}
-	if before.fault != .None {
-		if before.fault == .Micro_Trap {
-			fmt.eprintfln("CPU fault: Micro_Trap reason %d", (before.instruction >> 45) & 255)
+}
+
+run_succeeded :: proc(options: Options, state: machine.State) -> bool {
+	if state.fault != .None {
+		if state.fault == .Micro_Trap {
+			fmt.eprintfln("CPU fault: Micro_Trap reason %d", (state.instruction >> 45) & 255)
 		} else {
-			fmt.eprintfln("CPU fault: %v", before.fault)
+			fmt.eprintfln("CPU fault: %v", state.fault)
 		}
 		return false
 	}
-	if before.phase == .Halted {
-		return is_native || options.program != "" || options.restore != "" || before.a[2] == 3
+	if state.phase == .Halted {
+		return options.native_program != "" || options.program != "" || options.restore != "" || state.a[2] == 3
 	}
 	if options.max_clocks != 0 {
-		fmt.eprintfln("Clock budget exhausted after %d clocks", before.clocks)
+		fmt.eprintfln("Clock budget exhausted after %d clocks", state.clocks)
 		return false
 	}
 	if !options.explicit_clocks {
@@ -114,19 +151,22 @@ run_program :: proc(options: Options) -> bool {
 	return true
 }
 
-// Runs 4,096-clock chunks until the machine halts or faults, or the budget is spent.
-run_budget :: proc(system: ^machine.Machine, budget: u32) -> machine.State {
+// Runs without tracing and drains audio well before the ring can fill.
+run_budget :: proc(system: ^machine.Machine, budget: u32, audio: ^[dynamic]byte) -> (machine.State, bool) {
 	remaining := budget
 	state := machine.inspect(system)
 	for remaining > 0 && state.phase != .Halted && state.phase != .Faulted {
 		result, _ := machine.run_clocks(system, min(remaining, machine.MAX_CLOCKS))
 		state = result.state
+		if !capture_audio(system, audio) {
+			return state, false
+		}
 		if result.clocks == 0 {
 			break
 		}
 		remaining -= result.clocks
 	}
-	return state
+	return state, true
 }
 
 print_native_state :: proc(system: ^machine.Machine, state: machine.State) {

@@ -59,6 +59,9 @@ open_desktop :: proc(path: string, once: bool) -> bool {
 	defer sdl.DestroyTexture(texture)
 
 	audio := start_audio()
+	if once && audio == 0 {
+		return false
+	}
 	defer if audio != 0 {
 		sdl.CloseAudioDevice(audio)
 	}
@@ -100,7 +103,12 @@ start_audio :: proc() -> sdl.AudioDeviceID {
 		sdl_error("Audio output unavailable")
 		return 0
 	}
-	spec := sdl.AudioSpec{freq = machine.SAMPLE_RATE, format = sdl.AUDIO_S16SYS, channels = 1, samples = 512}
+	spec := sdl.AudioSpec{
+		freq = machine.SAMPLE_RATE,
+		format = sdl.AUDIO_S16SYS,
+		channels = machine.SAMPLE_CHANNELS,
+		samples = 512,
+	}
 	audio := sdl.OpenAudioDevice(nil, false, &spec, nil, {})
 	if audio == 0 {
 		sdl_error("Audio output unavailable")
@@ -172,13 +180,14 @@ run_desktop :: proc(
 }
 
 play_samples :: proc(system: ^machine.Machine, audio: sdl.AudioDeviceID) -> bool {
-	samples: [machine.SAMPLE_CAPACITY]i16
-	count := machine.read_audio(system, samples[:])
+	bytes_per_frame :: size_of(i16) * machine.SAMPLE_CHANNELS
+	frames: [machine.SAMPLE_CHANNELS * machine.SAMPLE_CAPACITY]i16
+	count := machine.read_audio(system, frames[:])
 	if count == 0 {
 		return true
 	}
-	if sdl.GetQueuedAudioSize(audio) > 2 * machine.SAMPLE_CAPACITY {
+	if sdl.GetQueuedAudioSize(audio) > bytes_per_frame * machine.SAMPLE_CAPACITY {
 		sdl.ClearQueuedAudio(audio)
 	}
-	return sdl.QueueAudio(audio, &samples[0], u32(2 * count)) == 0
+	return sdl.QueueAudio(audio, &frames[0], u32(bytes_per_frame * count)) == 0
 }

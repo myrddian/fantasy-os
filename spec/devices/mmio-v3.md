@@ -36,11 +36,11 @@ Sample RAM holds 2,097,152 bytes and is accessed by the CPU only through this po
 | `1C` | CONTROL | R/W | Bit 0 play, bit 1 16-bit format, bit 2 end IRQ, bit 3 route to filter. Other bits must be zero |
 | `20` | POSITION | R | Integer playback point |
 
-START through LOOP_LENGTH have active and pending copies. Reads return the latest programmed values. While stopped, writes set both copies. While playing, writes update the pending set and mark it dirty. A CONTROL write with play set validates and latches the pending set, clears its dirty flag and restarts at position zero. A CONTROL write with play clear stops the channel. A set can latch only if its byte extent fits in sample RAM, 16-bit format has an even START, and a nonzero loop length does not extend past LENGTH. A zero-length sample is silent.
+START through LOOP_LENGTH have active and pending copies. Reads return the pending copy. While stopped, writes set both copies. While playing, writes update the pending set and mark it dirty. A CONTROL write with play set validates and latches the pending set, clears its dirty flag and restarts at position zero. A CONTROL write with play clear stops the channel, keeps its position and fraction, and keeps the staged register values for the next start. A set can latch only if its byte extent fits in sample RAM, 16-bit format has an even START, and a nonzero loop length does not extend past LENGTH. Starting a zero-length sample leaves play clear and generates no end event.
 
 For each playing channel a frame reads one point at the integer part of its 32.16 position and advances by RATE. The mixer uses signed 8-bit points multiplied by 256 or signed little-endian 16-bit points. A non-looping sample ends at LENGTH. A looping sample ends at LOOP_START + LOOP_LENGTH, including on the first pass.
 
-Reaching the end signals one end event for that frame. A valid dirty set replaces the active set and starts with the overshoot relative to point zero. If that position is outside the replacement's playable span, a loop wraps it into the loop and a one-shot stops at its LENGTH. If the dirty set is invalid, it is discarded. Without a replacement, a loop wraps to LOOP_START plus the overshoot modulo LOOP_LENGTH, including the fractional part. A one-shot clears play and leaves POSITION at LENGTH. VOLUME, PAN and RATE apply on the next mixed frame, independent of the sample latch.
+Reaching the end signals one end event for that frame. A valid dirty set replaces the active set and starts with the overshoot relative to point zero. If that position exhausts a short or empty replacement one-shot, play clears and POSITION is the replacement's LENGTH. A replacement with a loop always contains the overshoot because the minimum loop length is eight and the overshoot is less than eight. If the dirty set is invalid, the pending copy reverts to the active set. Without a replacement, a loop wraps to LOOP_START plus the overshoot modulo LOOP_LENGTH, including the fractional part. A one-shot clears play and leaves POSITION at LENGTH. VOLUME, PAN and RATE apply on the next mixed frame, independent of the sample latch.
 
 If bit 2 of CONTROL is set at the end event, the channel sets its STATUS bit and raises interrupt source 5. Set STATUS bits remain sticky. Further enabled end events raise source 5 even when the STATUS bit is already set.
 
@@ -77,6 +77,8 @@ The envelope level starts at zero. A gate rise enters attack from the current le
 ```
 
 For decay and release, multiply the base period by 1 for a level above 128, 2 above 64, 4 above 32, 8 above 16, 16 above 8, and 32 otherwise. The multiplier uses the level before the step. The mixer uses the envelope level after this frame's step.
+
+A gate transition resets the step counter. A gate rise at level 255 enters decay directly. A write that changes the current step period restarts its counter. Lowering the sustain target below the held level resumes decay. Raising it above the current level ends decay and holds the current level.
 
 ## Frame clock, mixer and output
 

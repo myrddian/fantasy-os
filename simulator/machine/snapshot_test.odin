@@ -3,7 +3,7 @@ package machine
 import "core:testing"
 import cpu "cons32:simulator/bindings"
 
-// Snapshot v4 (spec/snapshots/format-v4.md): the interrupt line and the v4 header.
+// The v6 snapshot keeps the interrupt-line replay behavior introduced by v4.
 
 @(private = "file")
 store_word :: proc(b: ^Builder, value, address: u32) {
@@ -92,7 +92,7 @@ snapshot_mid_irq_replays :: proc(t: ^testing.T) {
 }
 
 @(test)
-restore_rejects_v3 :: proc(t: ^testing.T) {
+restore_rejects_old_snapshot_versions :: proc(t: ^testing.T) {
 	system, fork: Machine
 	if !testing.expect(t, init(&system)) {
 		return
@@ -106,10 +106,10 @@ restore_rejects_v3 :: proc(t: ^testing.T) {
 	snapshot := make([]byte, SNAPSHOT_SIZE)
 	defer delete(snapshot)
 	testing.expect(t, save_snapshot(&system, snapshot))
-	testing.expect_value(t, string(snapshot[:8]), "C32S\x04\x00\x00\x00")
-	testing.expect_value(t, SNAPSHOT_SIZE, 25_667_496)
+	testing.expect_value(t, string(snapshot[:8]), "C32S\x06\x00\x00\x00")
+	testing.expect_value(t, SNAPSHOT_SIZE, 27_773_832)
 	expected := inspect(&fork)
-	for version in ([?]byte{3, 2, 1, 0, 5}) {
+	for version in ([?]byte{0, 1, 2, 3, 4, 5, 7}) {
 		snapshot[4] = version
 		testing.expectf(t, !restore_snapshot(&fork, snapshot), "version %d accepted", version)
 	}

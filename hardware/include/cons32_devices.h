@@ -19,12 +19,18 @@
 #define CONS32_TEXT_BYTES (2 * CONS32_TEXT_COLUMNS * CONS32_TEXT_ROWS)
 #define CONS32_FONT_OFFSET (CONS32_TEXT_OFFSET + CONS32_TEXT_BYTES)
 #define CONS32_FONT_BYTES UINT32_C(4096)
-#define CONS32_SAMPLE_RATE UINT32_C(32000)
+#define CONS32_SOUND_BASE UINT32_C(0xf005b000)
+#define CONS32_SOUND_RAM_BYTES UINT32_C(2097152)
+#define CONS32_SOUND_CHANNEL_COUNT UINT32_C(8)
+#define CONS32_SOUND_VOICE_COUNT UINT32_C(8)
+#define CONS32_SAMPLE_RATE UINT32_C(44100)
 #define CONS32_SAMPLE_CAPACITY UINT32_C(4096)
 #define CONS32_DEVICE_BYTES                                                                        \
-    (CONS32_FONT_OFFSET + CONS32_FONT_BYTES + UINT32_C(352) + 2 * CONS32_SAMPLE_CAPACITY)
+    (CONS32_FONT_OFFSET + CONS32_FONT_BYTES + UINT32_C(256) + UINT32_C(1088) +                     \
+     4 * CONS32_SAMPLE_CAPACITY + CONS32_SOUND_RAM_BYTES)
 
 /* Device state is a canonical byte array of CONS32_DEVICE_BYTES bytes. */
+/* Zero-initialize storage at cold creation. Reset preserves the disk and sample RAM. */
 void cons32_devices_reset(uint8_t *state);
 uint32_t cons32_devices_valid(const uint8_t *state);
 void cons32_devices_tick(uint8_t *state);
@@ -35,6 +41,9 @@ uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, 
 uint32_t cons32_input_push(uint8_t *state, uint32_t event);
 uint32_t cons32_mail_send(uint8_t *state, uint32_t word);
 uint32_t cons32_mail_receive(uint8_t *state, uint32_t *word);
-uint32_t cons32_audio_read(uint8_t *state, int16_t *samples, uint32_t capacity);
+/* Capacity and return value count frames. Each frame writes two interleaved i16 values. */
+uint32_t cons32_audio_read(uint8_t *state, int16_t *frames, uint32_t capacity);
+/* Reads a sound register without modifying device state. Returns 0 for an invalid offset. */
+uint32_t cons32_sound_peek(const uint8_t *state, uint32_t offset, uint32_t *value);
 
 #endif

@@ -207,7 +207,7 @@ static void ie_dest_and_source(void)
 static void irq_decode(void)
 {
     Microinstruction out;
-    assert(cons32_cpu_abi_version() == 6);
+    assert(cons32_cpu_abi_version() == 8);
     assert(cons32_decode(mw((Microinstruction){.m = 27, .width = 1}), &out) && out.m == M_IE);
     assert(cons32_decode(mw(to((Microinstruction){.width = 1}, DEST_M_SPACE, 26)), &out));
     assert(out.dest == DEST_IE);

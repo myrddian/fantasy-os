@@ -1,4 +1,4 @@
-; Green pixels, periodic timer, square wave and one sector write.
+; Green pixels, periodic timer, stereo pulse voice and one sector write.
     LIT 0x0000ff00
     LIT 0xf0050004
     STORE
@@ -8,11 +8,24 @@
     LIT 2400
     LIT 0xf0052000
     STORE
-    LIT 4000
-    LIT 0xf0053000
+; The phase increment is round(4000 * 2^24 / 44100).
+    LIT 1521743
+    LIT 0xf005b400
+    STORE
+    LIT 0x800
+    LIT 0xf005b404
+    STORE
+    LIT 0xf0
+    LIT 0xf005b410
     STORE
     LIT 64
-    LIT 0xf0053004
+    LIT 0xf005b414
+    STORE
+    LIT 128
+    LIT 0xf005b418
+    STORE
+    LIT 0x41
+    LIT 0xf005b408
     STORE
     LIT 0x11223344
     LIT 0xf0054000

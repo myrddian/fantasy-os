@@ -9,6 +9,7 @@ RGB_BYTES :: 3 * SCREEN_WIDTH * SCREEN_HEIGHT
 DISK_BYTES :: cpu.DISK_BYTES
 SAMPLE_RATE :: cpu.SAMPLE_RATE
 SAMPLE_CAPACITY :: cpu.SAMPLE_CAPACITY
+SAMPLE_CHANNELS :: cpu.SAMPLE_CHANNELS
 
 push_input :: proc(machine: ^Machine, event: u32) -> bool {
 	return cpu.cons32_input_push(&machine.devices[0], event) != 0
@@ -24,13 +25,18 @@ receive_mail :: proc(machine: ^Machine) -> (u32, bool) {
 	return word, present
 }
 
-read_audio :: proc(machine: ^Machine, samples: []i16) -> int {
-	if len(samples) == 0 {
+// Drains whole frames into the interleaved left/right buffer and returns the frame count.
+read_audio :: proc(machine: ^Machine, frames: []i16) -> int {
+	capacity := min(len(frames) / SAMPLE_CHANNELS, SAMPLE_CAPACITY)
+	if capacity == 0 {
 		return 0
 	}
-	return int(cpu.cons32_audio_read(
-		&machine.devices[0], &samples[0], u32(min(len(samples), SAMPLE_CAPACITY)),
-	))
+	return int(cpu.cons32_audio_read(&machine.devices[0], &frames[0], u32(capacity)))
+}
+
+sound_peek :: proc(machine: ^Machine, offset: u32) -> (value: u32, ok: bool) {
+	ok = cpu.cons32_sound_peek(&machine.devices[0], offset, &value) != 0
+	return
 }
 
 // Composes the presentation frame by MODE: the framebuffer, the text plane, or both.

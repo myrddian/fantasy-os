@@ -46,7 +46,7 @@ static int32_t parse_overlapped(uint32_t size, const ElfObject *parsed)
 bool test_elf_parse_checks(void)
 {
     ElfObject parsed;
-    int32_t size = FileRead("/BIN/HELLO", (uint8_t *)object, sizeof object);
+    int32_t size = FileRead("/BIN/TST/HELLO", (uint8_t *)object, sizeof object);
     uint32_t rel;
     uint32_t symtab;
 

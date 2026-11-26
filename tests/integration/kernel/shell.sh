@@ -70,22 +70,25 @@ expect 2 '/> help' '.[0] == "Commands:" and any(.[]; test("^  ls \\[path\\] +Lis
 expect_lines 3 '/> help me' '/>' "error: too many arguments; usage: help"
 # shellcheck disable=SC2086
 expect_lines 4 '/> ls /BIN' '/>' $("$disk_tool" "$system_img" ls /BIN | cut -f 1)
-[ "$bin_count" -ge 11 ] || fail "/BIN holds $bin_count programs"
+[ "$bin_count" -eq 3 ] || fail "/BIN holds $bin_count entries, not SHELL, MODPLAY and TST/"
+set -- $("$disk_tool" "$system_img" ls /BIN/TST | cut -f 1)
+[ "$#" -ge 11 ] || fail "/BIN/TST holds $# programs"
 expect_lines 5 '/> LS /NOPE' '/>' "error: cannot list '/NOPE': not found"
 expect_lines 6 '/> cat /README.TXT' '/>' "CONS-32 system disk" "" \
-    "/BIN holds the programs. Each is an ELF relocatable object (spec/abi/elf-v1.md)" \
-    "that the kernel loads with TaskRun (spec/abi/kernel-v1.md#programs)." "" \
+    "/BIN system programs, /BIN/TST test programs, /DEMO demos, /MUSIC MODs." \
+    "Programs are ELF objects (spec/abi/elf-v1.md) that TaskRun loads." \
+    "A bare name runs from /BIN, else /DEMO. Tests need a path." "" \
     "run copper  Play Copper Steps" "run synth   Play the synth demo" "run modplay Choose a MOD file"
 expect_lines 7 '/> cat /NOPE' '/>' "error: cannot show '/NOPE': not found"
 expect_lines 8 '/> mkdir /TMP' '/>'
-expect_lines 9 '/> ls' '/>' "BIN/" "MUSIC/" "README.TXT" "TMP/"
+expect_lines 9 '/> ls' '/>' "BIN/" "DEMO/" "MUSIC/" "README.TXT" "TMP/"
 expect_lines 10 '/> mkdir /BIN' '/>' "error: cannot make '/BIN': already exists"
 expect_lines 11 '/> cd /tmp' '/TMP>'
 expect_lines 12 '/TMP> cd /NOPE' '/TMP>' "error: cannot change to '/NOPE': not found"
 expect_lines 13 '/TMP> cd' '/TMP>' "error: missing argument; usage: cd path"
 expect_lines 14 '/TMP> cd ..' '/>'
 expect_lines 15 '/> rm /TMP' '/>'
-expect_lines 16 '/> ls /' '/>' "BIN/" "MUSIC/" "README.TXT"
+expect_lines 16 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "README.TXT"
 expect_lines 17 '/> rm /NOPE' '/>' "error: cannot remove '/NOPE': not found"
 expect_lines 18 '/> peek 3FFF00 2' '/>' "003fff00: 4b323343 00000001"
 expect_lines 19 '/> peek 1000000' '/>' "error: address 01000000 is outside RAM (00000000 to 00ffffff)"
@@ -105,15 +108,15 @@ expect_lines 28 '/> peek 3FFF18' '/>' "003fff18: $(printf '%08x' "$(grep -c '^  
 # Session 2: programs and tasks. Ids are handed out in turn: kernel 1, SHELL 2, HELLO 3, ECHO 4,
 # SPIN 5, so the new shell after kill 2 is 6.
 start tasks
-cmd 'run HELLO'
+cmd 'run /BIN/TST/HELLO'
 cmd 'run NOPE'
-keys 'run ECHO\n'
+keys 'run /BIN/TST/ECHO\n'
 clocks "$STEP_CLOCKS"
 keys 'hi there\n'
 clocks "$ECHO_CLOCKS"
 screen
 cmd 'help'
-cmd 'run SPIN &'
+cmd 'run /BIN/TST/SPIN &'
 cmd 'ps'
 cmd 'kill 5'
 cmd 'ps'
@@ -124,16 +127,16 @@ cmd 'ps x'
 cmd 'kill 2' "$BOOT_CLOCKS"
 cmd 'ps'
 cmd 'kill 1'
-cmd 'run SPLIT'
-cmd 'run DUPE'
+cmd 'run /BIN/TST/SPLIT'
+cmd 'run /BIN/TST/DUPE'
 finish
 
-expect_lines 1 '/> run HELLO' '/>' "HELLO from HolyC32" "exit 0"
-expect_lines 2 '/> run NOPE' '/>' "error: cannot run '/BIN/NOPE': not found"
+expect_lines 1 '/> run /BIN/TST/HELLO' '/>' "HELLO from HolyC32" "exit 0"
+expect_lines 2 '/> run NOPE' '/>' "error: cannot run 'NOPE': not found in /BIN or /DEMO"
 # Typed while ECHO runs, the line reaches ECHO, not the shell, and the shell answers afterwards.
-expect_lines 3 '/> run ECHO' '/>' "ECHO got 8: hi there" "exit 8"
+expect_lines 3 '/> run /BIN/TST/ECHO' '/>' "ECHO got 8: hi there" "exit 8"
 expect 4 '/> help' '.[0] == "Commands:"'
-expect_lines 5 '/> run SPIN &' '/>' "task 5 started"
+expect_lines 5 '/> run /BIN/TST/SPIN &' '/>' "task 5 started"
 expect 6 '/> ps' '.[0] == "ID STATE    PRIORITY    NAME            PAGES" and
     any(.[]; test("^ 0 ready    background  idle +0$")) and
     any(.[]; test("^ 1 blocked  system      kernel +0$")) and
@@ -151,16 +154,16 @@ expect 14 '/> ps' 'any(.[]; test("^ 6 running  interactive SHELL +16$")) and all
 # The kernel task, which restarts the shell, cannot be killed.
 expect_lines 15 '/> kill 1' '/>' "error: task 1 is the kernel task; it cannot be killed"
 # SPLIT defines a global Split, as the shell's own helper is named, and runs beside the shell.
-expect_lines 16 '/> run SPLIT' '/>' "SPLIT 3" "exit 0"
+expect_lines 16 '/> run /BIN/TST/SPLIT' '/>' "SPLIT 3" "exit 0"
 # DUPE defines TaskYield, which the kernel exports, and the refusal names it.
-expect_lines 17 '/> run DUPE' '/>' "TaskRun: symbol TaskYield is exported already" \
-    "error: cannot run '/BIN/DUPE': already exists"
+expect_lines 17 '/> run /BIN/TST/DUPE' '/>' "TaskRun: symbol TaskYield is exported already" \
+    "error: cannot run '/BIN/TST/DUPE': already exists"
 
 # Session 3: a full input buffer drops characters without hanging. ECHO sleeps while 96
 # characters arrive, the kernel keeps the first 64 for it, and the newline afterwards ends its
 # line. Then an over-long shell line is cut at the line limit and the shell still answers.
 start full
-keys 'run ECHO\n'
+keys 'run /BIN/TST/ECHO\n'
 clocks "$STEP_CLOCKS"
 for c in a b c; do
     keys "$(printf "%32s" "" | tr ' ' "$c")"
@@ -184,7 +187,7 @@ cmd 'lp'
 finish
 
 a32=$(printf "%32s" "" | tr ' ' a)
-expect_lines 1 '/> run ECHO' '/>' "ECHO got 64: $a32" "exit 64"
+expect_lines 1 '/> run /BIN/TST/ECHO' '/>' "ECHO got 64: $a32" "exit 64"
 jq -e -s '(map(select(.id == 1002))[0].result.structuredContent.lines) as $l |
     any($l[]; test("^error: unknown command .xxxxxxxx"))' "$out" >/dev/null ||
     fail "over-long line: $(jq -s -c 'map(select(.id == 1002))' "$out")"
@@ -206,7 +209,7 @@ jq -e -s '(map(select(.id == 1001))[0].result.structuredContent.lines) as $l |
 # then its thread SWAP (63, after the last of them ends) kills the shell, takes its slot (2) and
 # ends three seconds later.
 start full-table
-keys 'run FILL &\n'
+keys 'run /BIN/TST/FILL &\n'
 clocks "$STEP_CLOCKS"
 screen
 clocks "$BOOT_CLOCKS"
@@ -216,14 +219,14 @@ cmd 'help'
 finish
 
 # FILL prints after the shell's prompt, and the new shell's greeting follows its last line.
-expect_lines 1 '/> run FILL &' '' "task 3 started" "/> FILL holds 60 threads, error -7" "FILL took slot 2"
-expect_lines 2 '/> run FILL &' '/>' "task 3 started" "/> FILL holds 60 threads, error -7" "FILL took slot 2" \
+expect_lines 1 '/> run /BIN/TST/FILL &' '' "task 3 started" "/> FILL holds 60 threads, error -7" "FILL took slot 2"
+expect_lines 2 '/> run /BIN/TST/FILL &' '/>' "task 3 started" "/> FILL holds 60 threads, error -7" "FILL took slot 2" \
     "FILL frees task 63" "CONS-32 shell. Type help for the commands."
 expect 3 '/> help' '.[0] == "Commands:"'
 
 # Session 6: a shell that ends at once is started again only after a second's pause, and after
 # five quick ends in a row the kernel stops. HELLO stands in for the shell.
-"$disk_tool" "$system_img" get /BIN/HELLO "$scratch/hello.o"
+"$disk_tool" "$system_img" get /BIN/TST/HELLO "$scratch/hello.o"
 cp "$system_img" "$scratch/quick.img"
 "$disk_tool" "$scratch/quick.img" rm /BIN/SHELL
 "$disk_tool" "$scratch/quick.img" put "$scratch/hello.o" /BIN/SHELL

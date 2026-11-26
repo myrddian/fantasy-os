@@ -18,7 +18,7 @@ static void spin(void)
 static void filer(void)
 {
     for (;;) {
-        if (FileSize("/BIN/THREADS") > 0) {
+        if (FileSize("/BIN/TST/THREADS") > 0) {
             sizes++;
         }
     }

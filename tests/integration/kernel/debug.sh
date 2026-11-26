@@ -48,8 +48,8 @@ print_shim=$((0x400000 + 8 * (print_index - 1)))
 steps() {
     start "$1"
     cmd 'ls /BIN'
-    cmd 'run HELLO'
-    cmd 'run BADPTR'
+    cmd 'run /BIN/TST/HELLO'
+    cmd 'run /BIN/TST/BADPTR'
     call crash_report
     call symbol_lookup "{\"address\":$top}"
     call symbol_lookup "{\"address\":$pc}"
@@ -58,7 +58,7 @@ steps() {
     cmd 'help'
     cmd 'ps'
     call task_list
-    cmd 'run PATCHME'
+    cmd 'run /BIN/TST/PATCHME'
     call crash_report
     call symbol_lookup "{\"address\":$top}"
     call memory_write "{\"address\":$patch,\"values\":[$PATCHED]}"
@@ -82,9 +82,9 @@ steps debug
 
 # shellcheck disable=SC2046
 expect_lines 1 '/> ls /BIN' '/>' $("$disk_tool" "$system_img" ls /BIN | cut -f 1)
-expect_lines 2 '/> run HELLO' '/>' "HELLO from HolyC32" "exit 0"
+expect_lines 2 '/> run /BIN/TST/HELLO' '/>' "HELLO from HolyC32" "exit 0"
 trap_pc=$(printf '%08x' "$pc")
-expect_lines 3 '/> run BADPTR' '/>' "TRAP task 4 BADPTR: reason 12 at $trap_pc" "exit -1"
+expect_lines 3 '/> run /BIN/TST/BADPTR' '/>' "TRAP task 4 BADPTR: reason 12 at $trap_pc" "exit -1"
 
 # The crash: reason 12, a bus error at 01000000, in task 4, with the CPU running on. The top of
 # the backtrace, BADPTR's __cc_entry calling main, and the PC resolve into BADPTR's code.
@@ -133,7 +133,7 @@ expect_lines 7 "PATCHME value 00001234 at $(printf '%08x' "$patch")" '/>' "PATCH
 
 # With all 64 tasks live (FILL and its threads), task_list still fits under the reply cap.
 start full
-keys 'run FILL &\n'
+keys 'run /BIN/TST/FILL &\n'
 clocks "$STEP_CLOCKS"
 call task_list
 finish

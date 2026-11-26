@@ -12,9 +12,9 @@ make build/cons32-desktop build/kernel.c32n build/system.img
 build/cons32-desktop --disk build/system.img build/kernel.c32n
 ```
 
-- Enter `run copper` to start Copper Steps from `/BIN/COPPER` without a prompt.
+- Enter `run copper` to start Copper Steps from `/DEMO/COPPER` without a prompt.
 - Enter `run synth` for a 30-second synth piece with a filtered saw bass, a pulse lead, noise
-  percussion, hard sync and a ring-modulated bell. Its executable is `/BIN/SYNTH`.
+  percussion, hard sync and a ring-modulated bell. Its executable is `/DEMO/SYNTH`.
 - Enter `run modplay` to choose a MOD file. The prompt accepts an absolute path or a path
   relative to the shell's current directory. Press Enter for the bundled `/MUSIC/TEST.MOD`.
 - Ctrl-C stops foreground playback. For background playback, enter `run copper &` or

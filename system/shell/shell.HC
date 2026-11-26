@@ -34,7 +34,7 @@ static U0 CmdHelp(I32 argc, U8 **argv)
     for (i = 0; i < COMMAND_COUNT; i++) {
         "  %-18s %s\n", commands[i].usage, commands[i].summary;
     }
-    "Addresses and values are hex, counts and ids decimal. Bare names run from /BIN.\n";
+    "Addresses and values are hex, counts and ids decimal. A bare name runs from /BIN, else /DEMO.\n";
 }
 
 // What a kernel error code means, for the messages.

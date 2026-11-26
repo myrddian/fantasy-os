@@ -2,7 +2,7 @@
 # Usage: kernel.sh MCP MONITOR CC KERNEL.c32n KERNEL-TEST.c32n EXPORTS.c DISK-TOOL SYSTEM-IMG
 # The real kernel boots in cons32-mcp and its records are read back from RAM (spec/abi/kernel-v1.md).
 # The test kernel runs its unit tests in the monitor on a disk image and halts with TOS 600D when
-# all pass, and kernel/fat.sh checks the image it leaves. The image is the system disk, whose /BIN
+# all pass, and kernel/fat.sh checks the image it leaves. The image is the system disk, whose /BIN/TST
 # programs the load tests run, filled up for the fat tests. fat.sh checks it once on a checkpoint
 # run that skips the full-disk fill, then on the full run. A third build, with
 # tests/integration/kernel/panic_main.c as its KernelMain, checks Panic on a double free. Last,
@@ -151,7 +151,7 @@ grep -q '^TRAP task [0-9]* divider: reason 9 at [0-9a-f]\{8\} *$' "$scratch/scre
 grep -q '^TRAP task [0-9]* badputs: reason 12 at [0-9a-f]\{8\} *$' "$scratch/screen.txt" ||
     fail "no trap line for the console bus error: $(cat "$scratch/screen.txt")"
 grep -q '^console ok *$' "$scratch/screen.txt" || fail "the console failed after a trap in it"
-# The programs from /BIN: HELLO prints, the loads of MISSING and DUPE name the symbol and BADPTR
+# The programs from /BIN/TST: HELLO prints, the loads of MISSING and DUPE name the symbol and BADPTR
 # traps.
 grep -q '^HELLO from HolyC32 *$' "$scratch/screen.txt" || fail "HELLO did not print: $(cat "$scratch/screen.txt")"
 grep -q '^TaskRun: unresolved symbol NoSuchCall *$' "$scratch/screen.txt" ||

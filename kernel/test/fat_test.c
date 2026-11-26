@@ -124,7 +124,7 @@ bool test_fat_dirs(void)
     }
     CHECK(FileDelete("/MANY/F3") == 0 && write_pattern("/MANY/G", 20, 5) == 0);
     CHECK(lists("/MANY", "F0\nF1\nF2\nG\nF4\nF5\nF6\nF7\nF8\nF9\nF10\nF11\nF12\nF13\nF14\n", 15));
-    CHECK(lists("/", "BIN/\nMUSIC/\nREADME.TXT\nBIG.DAT\nA.TXT\nZ.TXT\nB.TXT\nSYS/\nMANY/\n", 9));
+    CHECK(lists("/", "BIN/\nDEMO/\nMUSIC/\nREADME.TXT\nBIG.DAT\nA.TXT\nZ.TXT\nB.TXT\nSYS/\nMANY/\n", 10));
     CHECK(lists("/SYS/BIN", "DEEP/\n", 1));
     CHECK(DirList("/", out, 10) == KERR_NO_SPACE);
 

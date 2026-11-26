@@ -2,5 +2,5 @@
 
 void KernelMain(void)
 {
-    sound_demo_boot("/BIN/SYNTH");
+    sound_demo_boot("/DEMO/SYNTH");
 }

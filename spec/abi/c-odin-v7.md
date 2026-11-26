@@ -24,6 +24,16 @@ Signals 0 to 26 keep their v6 meaning. The appended signals:
 
 An invalid selector returns zero. While the CPU runs vector 7 microcode, `NPC`, `IR` and `IR_ADDRESS` describe the native instruction as the processor specification states for each source. The phase is `Execute` and `FAULT` is 0, since the machine did not stop.
 
+## Native images
+
+`load_native` selects a third microcode image for C32N version 3, built from the same shared sources:
+
+| Image | Selected by | Initialization |
+| --- | --- | --- |
+| v3 | C32N version 3 | The [v2 memory layout](../isa/native-v2.md#memory-layout), with the trap delivery of [native ISA v3](../isa/native-v3.md) |
+
+The v1 and v2 images and their selection are those of [v6](c-odin-v6.md#capacities-and-images).
+
 ## Microcode encodings
 
 Microcode format v1 gains M source `FAULT_ADDRESS` (28), M source `IR_ADDRESS` (29) and M-space destination `FAULT_VECTOR` (27). A v6 microcode image that does not use those values decodes unchanged. The C32U container stays version 2. A warm reset clears `FAULT_VECTOR` and the latch.

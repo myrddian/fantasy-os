@@ -11,10 +11,12 @@ Diagnostic :: struct {
 	message: string,
 }
 
+// trap_prefix is the `.traps` prefix in effect at the line, or "" for real TRAP words.
 Source_Instruction :: struct {
-	tokens: []string,
-	file:   string,
-	line:   int,
+	tokens:      []string,
+	file:        string,
+	line:        int,
+	trap_prefix: string,
 }
 
 Source_Target :: struct {
@@ -31,6 +33,7 @@ Assembly :: struct {
 	dispatch:     []Source_Target,
 	address:      int,
 	files:        [dynamic]string,
+	trap_prefix:  string,
 }
 
 // Assembles format-v1 source. path names the source for diagnostics and is the base for
@@ -80,7 +83,7 @@ finish :: proc(state: ^Assembly, program: ^microcode.Program) -> (microcode.Prog
 		if instruction.line == 0 {
 			continue
 		}
-		micro, message := parse_microword(instruction.tokens, state.labels, state.address)
+		micro, message := parse_microword(instruction, state.labels, state.address)
 		if message != "" {
 			return {}, {instruction.file, instruction.line, message}
 		}
@@ -128,11 +131,13 @@ assemble_line :: proc(state: ^Assembly, raw_line: string, file: string, line: in
 		return directive_dispatch(state, tokens, file, line)
 	case ".org":
 		return directive_org(state, tokens)
+	case ".traps":
+		return directive_traps(state, tokens)
 	}
 	if state.address == microcode.WORD_COUNT {
 		return "Control store exceeds 4096 microwords"
 	}
-	state.instructions[state.address] = {tokens, file, line}
+	state.instructions[state.address] = {tokens, file, line, state.trap_prefix}
 	state.address += 1
 	return ""
 }

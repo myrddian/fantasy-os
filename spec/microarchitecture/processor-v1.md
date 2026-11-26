@@ -193,5 +193,5 @@ This amendment, marked ABI v7, is additive. It follows [ADR 0011](../../docs/adr
 
 On that edge the next micro-address is 7, the phase is `Execute` and the vector word executes on the following edge, as for vectors 1–6. Entering vector 7 saves no other state and changes neither `FAULT_VECTOR` nor `IE`. Fills and spills that ended on earlier edges stay done: their entries are on chip or in RAM at their home addresses. A coherence write-back started by the suppressed microword is abandoned, and the next microword makes its own check. Step 5 of the edge may latch a prefetch, as on any non-faulting edge. The latch is written only when vector 7 is entered. It holds that address until the next entry to vector 7 or a reset, so a `Memory_Error` that enters `Faulted` leaves it unchanged.
 
-**Microcode.** The v1 and v2 native images never write `FAULT_VECTOR`, and they keep `HALT` at micro-address 7. The native ISA v3 image sets the bit at init and places its bus-error delivery at vector 7.
+**Microcode.** The v1 and v2 native images never write `FAULT_VECTOR`, and they keep `HALT` at micro-address 7. The [native ISA v3](../isa/native-v3.md) image sets the bit in `SETTVEC` exactly while a trap handler is installed, and places a jump to its bus-error delivery at vector 7.
 

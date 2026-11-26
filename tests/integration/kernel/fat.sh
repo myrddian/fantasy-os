@@ -1,11 +1,15 @@
 #!/bin/sh
-# Usage: fat.sh prepare TOOL IMAGE | fat.sh compare TOOL IMAGE KERNEL-OUT
-# The disk side of the test kernel's fat tests (kernel/test/fat_test.c and fat_full_test.c).
-# prepare makes the image the test kernel boots with: formatted, with /BIG.DAT taking all but
-# 200 clusters, so the full-disk test is short. compare builds the same image again, replays
-# every change the fat tests make with cons32-disk, and checks the image the monitor saved
-# (KERNEL-OUT) is byte-identical (spec/disk/fat-v1.md). The fat tests and this replay change
-# together.
+# Usage: fat.sh prepare|checkpoint TOOL IMAGE
+#        fat.sh compare|compare-checkpoint TOOL IMAGE KERNEL-OUT
+# The disk side of the test kernel's fat tests (kernel/test/fat_test.c, fat_full_test.c and
+# fat_task_test.c). prepare makes the image the test kernel boots with: formatted, with /BIG.DAT
+# taking all but 200 clusters, so the full-disk test is short. compare builds the same image
+# again, replays every change the fat tests make with cons32-disk, in the kernel's order, and
+# checks the image the monitor saved (KERNEL-OUT) is byte-identical (spec/disk/fat-v1.md).
+# The fill takes every free slot and cluster, which hides how earlier calls left them, so the
+# checkpoint modes mark the boot block's reserved bytes with CKPT, which makes the test kernel
+# skip the fill, and compare the image as it was before it. The fat tests and this replay
+# change together.
 set -eu
 
 mode=$1
@@ -84,13 +88,21 @@ replay_files() {
     write '/{}~^@-_.!#$' 7 3
 }
 
-# test_fat_corrupt restores what it damages, and test_fat_full fills the disk.
-replay_full() {
-    write /C.TXT 8 1000
-    "$tool" "$image" rm /C.TXT
+# test_fat_trap changes nothing, test_fat_kill's write completes before its task ends and
+# test_fat_corrupt restores what it damages. Each later write reuses the slots and clusters an
+# earlier delete freed, so the corruption test, whose order of effects the checkpoint pins,
+# runs last before the fill.
+replay_tasks() {
+    write /K.DAT 13 30720
+    "$tool" "$image" rm /K.DAT
     "$tool" "$image" mkdir /CD
     "$tool" "$image" rm /CD
+    write /C.TXT 8 1000
+    "$tool" "$image" rm /C.TXT
+}
 
+# test_fat_full fills the disk.
+replay_full() {
     size=$(($(free_clusters) * 512 - 100))
     write /FILL.DAT 10 "$size"
     write /EMPTY.TXT 0 0
@@ -98,17 +110,37 @@ replay_full() {
     [ "$(free_clusters)" -eq 0 ] || fail "the replay did not fill the disk"
 }
 
+# The checkpoint mark: CKPT at byte 32 of the boot block, which the tool and kernel preserve.
+mark() {
+    printf CKPT | dd of="$image" bs=1 seek=32 conv=notrunc 2>/dev/null
+}
+
+same() {
+    cmp "$image" "$1" >"$work/cmp" 2>&1 ||
+        fail "the kernel's image differs from cons32-disk's$2: $(cat "$work/cmp")"
+}
+
 case $mode in
     prepare)
         prepare
         ;;
+    checkpoint)
+        prepare
+        mark
+        ;;
     compare)
-        kernel_out=$4
         prepare
         replay_files
+        replay_tasks
         replay_full
-        cmp "$image" "$kernel_out" >"$work/cmp" 2>&1 ||
-            fail "the kernel's image differs from cons32-disk's: $(cat "$work/cmp")"
+        same "$4" ""
+        ;;
+    compare-checkpoint)
+        prepare
+        mark
+        replay_files
+        replay_tasks
+        same "$4" " before the fill"
         ;;
     *)
         fail "unknown mode $mode"

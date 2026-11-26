@@ -71,6 +71,7 @@ int32_t fat_mount(void);
 int32_t fat_status(void);
 uint32_t fat_free_count(void);
 uint32_t fat_next(uint32_t cluster);
+bool fat_is_data(uint32_t cluster);
 int32_t fat_chain_length(uint32_t first, uint32_t *length);
 int32_t fat_file_chain(const DirEntry *entry, uint32_t *length);
 uint32_t fat_cluster_at(uint32_t first, uint32_t index);

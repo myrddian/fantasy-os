@@ -2,7 +2,8 @@
 # Usage: kernel.sh MCP MONITOR CC KERNEL.c32n KERNEL-TEST.c32n EXPORTS.c DISK-TOOL
 # The real kernel boots in cons32-mcp and its records are read back from RAM (spec/abi/kernel-v1.md).
 # The test kernel runs its unit tests in the monitor on a disk image and halts with TOS 600D when
-# all pass, and kernel/fat.sh checks the image it leaves. A third build, with
+# all pass, and kernel/fat.sh checks the image it leaves: once on a checkpoint run that skips the
+# full-disk fill, then on the full run. A third build, with
 # tests/integration/kernel/panic_main.c as its KernelMain, checks Panic on a double free.
 set -eu
 
@@ -112,6 +113,15 @@ jq -e -s '
 # count must match the test table (kernel/test/main_test.c, one entry per line). The trap tests run
 # last, so their lines are on the final screen.
 want_tests=$(grep -c '^    { "' "$(dirname "$exports")/test/main_test.c")
+
+# A first run on a checkpoint image skips the fill and checks the image before it.
+sh "$here/kernel/fat.sh" checkpoint "$disk_tool" "$scratch/disk.img"
+"$monitor" --native "$test_kernel" --max-clocks 300000000 --text "$scratch/screen.txt" \
+    --disk "$scratch/disk.img" --disk-out "$scratch/disk-out.img" >"$scratch/run.out" 2>&1 ||
+    fail "checkpoint run failed: $(cat "$scratch/run.out")"
+grep -q ' TOS=0000600D$' "$scratch/run.out" || fail "checkpoint run did not pass: $(cat "$scratch/screen.txt")"
+sh "$here/kernel/fat.sh" compare-checkpoint "$disk_tool" "$scratch/expected.img" "$scratch/disk-out.img"
+
 sh "$here/kernel/fat.sh" prepare "$disk_tool" "$scratch/disk.img"
 status=0
 "$monitor" --native "$test_kernel" --max-clocks 300000000 --text "$scratch/screen.txt" \

@@ -156,8 +156,9 @@ void sched_preempt(void);
 void Schedule(void);
 void sched_leave(void);
 
-/* file.c: the file system lock, which an ending task gives up. */
+/* fs.c: the file system lock. An ending task gives it up, and a kill of its owner waits. */
 void fs_task_end(Task *task);
+bool fs_defer_kill(Task *task);
 
 /* trap.c: the trap handler and the crash record. */
 extern uint32_t kernel_crash_record[CRASH_RECORD_WORDS];

@@ -1,0 +1,95 @@
+#include "test.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "../fs.h"
+
+/* Tasks that end inside the file system (spec/abi/kernel-v1.md#files-and-directories). They
+ * run after fat_test.c's tests and before fat_full_test.c's in the sequence that
+ * tests/integration/kernel/fat.sh replays: a trap leaves no lock or disk status behind, and a
+ * kill waits for the call to end. */
+
+#define UNMAPPED 0x01000000u
+#define STATUS_COMPLETE 2u
+#define KILL_CLUSTERS 60u
+#define KILL_BYTES (KILL_CLUSTERS * SECTOR_BYTES)
+#define KILL_SEED 13u
+
+static Sector scratch;
+static uint8_t *kill_data;
+static volatile bool writing;
+static volatile bool written;
+
+/* The read completes, then the copy out of the buffer traps, so the task dies holding interrupts
+ * off and leaves the disk's complete status unacknowledged. */
+static void disk_trap(void)
+{
+    disk_read(FAT_ROOT_START, (Sector *)UNMAPPED);
+}
+
+/* Traps while it holds the file system lock. */
+static void file_trap(void)
+{
+    FileRead("/A.TXT", (uint8_t *)UNMAPPED, 300);
+}
+
+/* A task that traps inside the driver or a file call leaves no lock or disk status behind. */
+bool test_fat_trap(void)
+{
+    int32_t id = TaskSpawnFn(&disk_trap, "baddisk", TASK_SYSTEM, 1);
+
+    CHECK(id > 0 && TaskWait(id) == -1 && *CONS32_DISK_STATUS == STATUS_COMPLETE);
+    CHECK(disk_read(FAT_ROOT_START, &scratch) == 0 && *CONS32_DISK_STATUS == 0);
+    id = TaskSpawnFn(&file_trap, "badfile", TASK_SYSTEM, 1);
+    CHECK(id > 0 && TaskWait(id) == -1);
+    CHECK(FileSize("/A.TXT") == 300);
+    return true;
+}
+
+/* Writes /K.DAT, 60 clusters, which takes dozens of ticks, then would idle. */
+static void kill_writer(void)
+{
+    writing = true;
+    FileWrite("/K.DAT", kill_data, KILL_BYTES);
+    written = true;
+    for (;;) {
+        TaskSleep(1000);
+    }
+}
+
+/* The writer is killed inside its FileWrite. The kill returns at once but the writer finishes
+ * the call before it ends, so the file is whole and the table and its counters agree. */
+static bool kill_inside_write(uint8_t *back)
+{
+    uint32_t before = fat_free_count();
+    int32_t id = TaskSpawnFn(&kill_writer, "writer", TASK_BACKGROUND, 1);
+
+    CHECK(id > 0);
+    while (!writing) {
+        TaskSleep(MS_PER_TICK);
+    }
+    TaskSleep(3 * MS_PER_TICK);
+    CHECK(TaskKill(id) == 0 && kernel_task_table[id].state != TASK_FREE);
+    CHECK(TaskWait(id) == -1 && !written);
+    CHECK(fat_free_count() == before - KILL_CLUSTERS);
+    CHECK(FileRead("/K.DAT", back, KILL_BYTES) == (int32_t)KILL_BYTES);
+    CHECK(memcmp(back + KILL_BYTES - SECTOR_BYTES, kill_data + KILL_BYTES - SECTOR_BYTES,
+                 SECTOR_BYTES) == 0);
+    CHECK(FileDelete("/K.DAT") == 0 && fat_free_count() == before);
+    return true;
+}
+
+bool test_fat_kill(void)
+{
+    uint8_t *back = malloc(KILL_BYTES);
+    bool ok;
+
+    kill_data = malloc(KILL_BYTES);
+    CHECK(back != NULL && kill_data != NULL);
+    fat_pattern(kill_data, KILL_SEED, KILL_BYTES);
+    ok = kill_inside_write(back);
+    free(back);
+    free(kill_data);
+    return ok;
+}

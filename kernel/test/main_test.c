@@ -43,9 +43,10 @@ static const KTest tests[] = {
     { "fat_dirs", &test_fat_dirs },
     { "fat_paths", &test_fat_paths },
     { "fat_errors", &test_fat_errors },
+    { "fat_trap", &test_fat_trap },
+    { "fat_kill", &test_fat_kill },
     { "fat_corrupt", &test_fat_corrupt },
     { "fat_full", &test_fat_full },
-    { "fat_trap", &test_fat_trap },
     { "trap_divide", &test_trap_divide },
     { "trap_console", &test_trap_console },
 };

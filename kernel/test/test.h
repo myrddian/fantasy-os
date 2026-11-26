@@ -36,8 +36,9 @@ bool test_fat_dirs(void);
 bool test_fat_paths(void);
 bool test_fat_errors(void);
 bool test_fat_corrupt(void);
-bool test_fat_full(void);
 bool test_fat_trap(void);
+bool test_fat_kill(void);
+bool test_fat_full(void);
 
 /* fat_test.c: pattern(seed, n) and the check that prints where a fat test failed. */
 void fat_pattern(uint8_t *buf, uint32_t seed, uint32_t n);

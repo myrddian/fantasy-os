@@ -3,7 +3,8 @@
 #include <string.h>
 
 /* A file's data in its chain (spec/disk/fat-v1.md#allocation-table). The last cluster is zero
- * padded. Every chain here is one that fat.c allocated or accepted, so it is long enough. */
+ * padded. Every chain here is one that fat.c allocated or accepted, so it is long enough, but a
+ * cluster outside the data area still stops a transfer with -8 rather than reach another sector. */
 
 static Sector work;
 
@@ -27,6 +28,9 @@ int32_t chain_write(uint32_t first, const uint8_t *data, uint32_t size)
         uint32_t count = smaller(SECTOR_BYTES, size - done);
         int32_t result;
 
+        if (!fat_is_data(cluster)) {
+            return KERR_CORRUPT;
+        }
         memset(work.bytes, 0, SECTOR_BYTES);
         memcpy(work.bytes, data + done, count);
         result = disk_write(cluster, &work);
@@ -45,7 +49,7 @@ int32_t chain_read(uint32_t first, uint8_t *out, uint32_t size)
     uint32_t done;
 
     for (done = 0; done < size; done += SECTOR_BYTES) {
-        int32_t result = disk_read(cluster, &work);
+        int32_t result = fat_is_data(cluster) ? disk_read(cluster, &work) : KERR_CORRUPT;
 
         if (result != 0) {
             return result;
@@ -67,9 +71,9 @@ int32_t chain_append(uint32_t first, uint32_t old_size, const uint8_t *data, uin
 
     while (done < size) {
         uint32_t count = smaller(SECTOR_BYTES - offset, size - done);
-        int32_t result = 0;
+        int32_t result = fat_is_data(cluster) ? 0 : KERR_CORRUPT;
 
-        if (offset != 0) {
+        if (result == 0 && offset != 0) {
             result = disk_read(cluster, &work);
         } else {
             memset(work.bytes, 0, SECTOR_BYTES);

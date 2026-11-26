@@ -189,7 +189,8 @@ void task_abort(void)
 }
 
 /* Ends task id with exit code -1. Returns 0, -4 for the idle task or -1 for an id that is out
- * of range or free. Killing the caller does not return. */
+ * of range or free. Killing the caller does not return. A task inside a file call ends when the
+ * call completes (fs.c). */
 int32_t TaskKill(int32_t id)
 {
     if (id == IDLE_ID) {
@@ -203,7 +204,9 @@ int32_t TaskKill(int32_t id)
         kernel_unlock();
         return KERR_NOT_FOUND;
     }
-    task_end(&tasks[id], -1);
+    if (!fs_defer_kill(&tasks[id])) {
+        task_end(&tasks[id], -1);
+    }
     kernel_unlock();
     return 0;
 }

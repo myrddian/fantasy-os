@@ -3,11 +3,14 @@
 /* The file system lock and the lookup the file and directory calls share.
  *
  * One task at a time uses the file system. A task waiting for the lock sleeps a tick at a time,
- * so a lower-priority owner still runs. A task that ends while it holds the lock, because it
- * trapped or was killed inside a call, gives it up (fs_task_end), so the lock is never left
- * behind. The medium may then hold that call's effects only in part. */
+ * so a lower-priority owner still runs. A TaskKill aimed at the owner is deferred: the owner
+ * finishes its call and ends in fs_leave, so a kill never stops a call halfway. A trap cannot
+ * be deferred: a task that traps inside a call gives the lock up as it ends (fs_task_end), and
+ * fat.c keeps the table consistent at every step that can trap, so the medium holds at most an
+ * unreferenced chain from that call. */
 
 static Task *owner;
+static bool kill_pending; /* the owner was killed inside its call */
 
 void fs_enter(void)
 {
@@ -19,11 +22,27 @@ void fs_enter(void)
     kernel_unlock();
 }
 
+/* Releases the lock, and ends the caller with exit code -1 if it was killed meanwhile. */
 void fs_leave(void)
 {
     kernel_lock();
     owner = NULL;
+    if (kill_pending) {
+        kill_pending = false;
+        task_end(sched_current(), -1);
+    }
     kernel_unlock();
+}
+
+/* Whether a kill of task must wait for its file call to end, which it then records. Called
+ * with the lock held. */
+bool fs_defer_kill(Task *task)
+{
+    if (owner != task) {
+        return false;
+    }
+    kill_pending = true;
+    return true;
 }
 
 /* Called with the lock held when task ends. */
@@ -31,6 +50,7 @@ void fs_task_end(Task *task)
 {
     if (owner == task) {
         owner = NULL;
+        kill_pending = false;
     }
 }
 

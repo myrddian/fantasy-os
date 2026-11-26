@@ -5,9 +5,10 @@
 
 #include "../fs.h"
 
-/* Corruption and a full disk (spec/disk/fat-v1.md). They continue fat_test.c's sequence, which
- * tests/integration/kernel/fat.sh replays. The corruption test damages the image through the
- * driver, checks the calls report -8 and change nothing, and restores every byte it changed. */
+/* Corruption and a full disk (spec/disk/fat-v1.md). They continue the sequence of fat_test.c and
+ * fat_task_test.c, which tests/integration/kernel/fat.sh replays. The corruption test damages
+ * the image through the driver, checks the calls report -8 and change nothing, and restores
+ * every byte it changed. */
 
 #define BUF_BYTES 1100u
 
@@ -137,11 +138,22 @@ static bool fill(uint8_t *buf, uint32_t clusters)
     return fat_check(memcmp(buf + size, data, 100) == 0, __FILE__, __LINE__);
 }
 
+/* fat.sh's checkpoint run marks the boot block's reserved bytes so the fill is skipped, and it
+ * compares the image before the fill hides the freed slots and clusters. */
+static bool checkpoint_run(void)
+{
+    return disk_read(0, &saved) == 0 && memcmp(&saved.bytes[32], "CKPT", 4) == 0;
+}
+
 bool test_fat_full(void)
 {
     uint32_t clusters = fat_free_count();
     uint8_t *buf;
     bool ok;
+
+    if (checkpoint_run()) {
+        return true;
+    }
 
     CHECK(clusters > 2 && clusters < 1000);
     buf = malloc(clusters * SECTOR_BYTES + 1);
@@ -149,33 +161,4 @@ bool test_fat_full(void)
     ok = fill(buf, clusters);
     free(buf);
     return ok;
-}
-
-#define UNMAPPED 0x01000000u
-#define STATUS_COMPLETE 2u
-
-/* The read completes, then the copy out of the buffer traps, so the task dies holding interrupts
- * off and leaves the disk's complete status unacknowledged. */
-static void disk_trap(void)
-{
-    disk_read(FAT_ROOT_START, (Sector *)UNMAPPED);
-}
-
-/* Traps while it holds the file system lock. */
-static void file_trap(void)
-{
-    FileRead("/A.TXT", (uint8_t *)UNMAPPED, 300);
-}
-
-/* A task that traps inside the driver or a file call leaves no lock or disk status behind. */
-bool test_fat_trap(void)
-{
-    int32_t id = TaskSpawnFn(&disk_trap, "baddisk", TASK_SYSTEM, 1);
-
-    CHECK(id > 0 && TaskWait(id) == -1 && *CONS32_DISK_STATUS == STATUS_COMPLETE);
-    CHECK(disk_read(FAT_ROOT_START, &edited) == 0 && *CONS32_DISK_STATUS == 0);
-    id = TaskSpawnFn(&file_trap, "badfile", TASK_SYSTEM, 1);
-    CHECK(id > 0 && TaskWait(id) == -1);
-    CHECK(FileSize("/A.TXT") == 300);
-    return true;
 }

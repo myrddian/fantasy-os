@@ -42,3 +42,32 @@ type_text_is_all_or_nothing :: proc(t: ^testing.T) {
 		testing.expect_value(t, read_register(&system, 32 + slot), CHARACTER_EVENT | expected)
 	}
 }
+
+@(test)
+push_key_adds_enter_and_backspace_characters :: proc(t: ^testing.T) {
+	system: Machine
+	if !testing.expect(t, init(&system)) {
+		return
+	}
+	defer destroy(&system)
+
+	push_key(&system, SCANCODE_RETURN, true)
+	push_key(&system, SCANCODE_RETURN, false)
+	push_key(&system, 4, true) // A: a key event only, its text comes as SDL text input
+	push_key(&system, SCANCODE_BACKSPACE, true)
+	push_key(&system, SCANCODE_KP_ENTER, true)
+	expected := [?]u32 {
+		KEY_EVENT | KEY_PRESSED | 40,
+		CHARACTER_EVENT | 0x0A,
+		KEY_EVENT | 40,
+		KEY_EVENT | KEY_PRESSED | 4,
+		KEY_EVENT | KEY_PRESSED | 42,
+		CHARACTER_EVENT | 0x08,
+		KEY_EVENT | KEY_PRESSED | 88,
+		CHARACTER_EVENT | 0x0A,
+	}
+	testing.expect_value(t, input_free(&system), INPUT_CAPACITY - len(expected))
+	for word, slot in expected {
+		testing.expect_value(t, read_register(&system, 32 + slot), word)
+	}
+}

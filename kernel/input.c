@@ -12,14 +12,8 @@
 #define BUFFER_SIZE 64u
 #define FIFO_CAPACITY 32u
 #define EVENT_TYPE_SHIFT 24
-#define EVENT_KEY 1u
 #define EVENT_CHARACTER 7u
 #define CODE_POINT_MASK 0x1FFFFFu
-#define KEY_PRESSED 0x10000u
-#define KEY_SCANCODE_MASK 0xFFFFu
-#define SCANCODE_RETURN 40u    /* SDL scancodes, as the desktop sends them */
-#define SCANCODE_BACKSPACE 42u
-#define SCANCODE_KP_ENTER 88u
 
 static uint32_t buffer[BUFFER_SIZE];
 static uint32_t head;
@@ -34,23 +28,13 @@ void input_init(void)
     *CONS32_IRQ_ENABLE |= IRQ_INPUT;
 }
 
-/* The character an event carries, or -1. The desktop sends Enter and Backspace only as key
- * presses, so those two keys count as U+000A and U+0008. */
+/* The character a type 7 event carries, or -1 for any other event. */
 static int32_t character(uint32_t event)
 {
-    uint32_t type = event >> EVENT_TYPE_SHIFT;
-    uint32_t scancode = event & KEY_SCANCODE_MASK;
-
-    if (type == EVENT_CHARACTER) {
-        return (int32_t)(event & CODE_POINT_MASK);
-    }
-    if (type != EVENT_KEY || (event & KEY_PRESSED) == 0) {
+    if (event >> EVENT_TYPE_SHIFT != EVENT_CHARACTER) {
         return -1;
     }
-    if (scancode == SCANCODE_RETURN || scancode == SCANCODE_KP_ENTER) {
-        return '\n';
-    }
-    return scancode == SCANCODE_BACKSPACE ? '\b' : -1;
+    return (int32_t)(event & CODE_POINT_MASK);
 }
 
 /* Moves the queued events into the buffer, at most one FIFO's worth, so the loop is bounded. */

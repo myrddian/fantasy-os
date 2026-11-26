@@ -5,6 +5,11 @@ import "core:unicode/utf8"
 import cpu "cons32:simulator/bindings"
 
 CHARACTER_EVENT :: u32(7) << 24
+KEY_EVENT :: u32(1) << 24
+KEY_PRESSED :: u32(1) << 16
+SCANCODE_RETURN :: 40 // SDL scancodes, which the keyboard events carry (mmio-v1.md)
+SCANCODE_BACKSPACE :: 42
+SCANCODE_KP_ENTER :: 88
 INPUT_COUNT_INDEX :: 7
 INPUT_CAPACITY :: 32
 
@@ -26,6 +31,22 @@ type_text :: proc(machine: ^Machine, text: string) -> (queued: int, ok: bool) {
 		push_input(machine, CHARACTER_EVENT | u32(character))
 	}
 	return count, true
+}
+
+// Queues a type 1 keyboard event for an SDL scancode. SDL text input carries no control
+// characters, so a press of Return or keypad Enter also queues the character U+000A, and a press
+// of Backspace U+0008, after the key event. A program that reads text sees each once.
+push_key :: proc(machine: ^Machine, scancode: u32, pressed: bool) {
+	push_input(machine, KEY_EVENT | (KEY_PRESSED if pressed else 0) | scancode)
+	if !pressed {
+		return
+	}
+	switch scancode {
+	case SCANCODE_RETURN, SCANCODE_KP_ENTER:
+		push_input(machine, CHARACTER_EVENT | '\n')
+	case SCANCODE_BACKSPACE:
+		push_input(machine, CHARACTER_EVENT | '\b')
+	}
 }
 
 // The text of row y as UTF-8. Trailing blank cells (space or NUL) are trimmed. The result is

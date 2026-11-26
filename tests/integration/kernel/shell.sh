@@ -21,78 +21,8 @@ BOOT_CLOCKS=50000000 # boot, the mount and loading /BIN/SHELL
 STEP_CLOCKS=5000000  # one command
 ECHO_CLOCKS=30000000 # past ECHO's one-second sleep (16,000,000 clocks)
 
-fail() {
-    echo "shell: $*" >&2
-    exit 1
-}
-
-# A session is a list of requests built up by these helpers. Step n's console_read has id 1000 + n.
-start() {
-    requests=$scratch/$1.in
-    out=$scratch/$1.json
-    id=10
-    step=0
-    echo "$INIT" >"$requests"
-    clocks "$BOOT_CLOCKS"
-}
-
-clocks() {
-    printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":%d}}}\n' \
-        "$id" "$1" >>"$requests"
-    id=$((id + 1))
-}
-
-# keys TEXT: TEXT is a JSON string body, so a newline is written \n.
-keys() {
-    printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"console_type","arguments":{"text":"%s"}}}\n' \
-        "$id" "$1" >>"$requests"
-    id=$((id + 1))
-}
-
-screen() {
-    step=$((step + 1))
-    printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"console_read"}}\n' \
-        "$((1000 + step))" >>"$requests"
-}
-
-# cmd TEXT [CLOCKS]: types TEXT and Enter, runs and reads the screen.
-cmd() {
-    keys "$1\\n"
-    clocks "${2:-$STEP_CLOCKS}"
-    screen
-}
-
-finish() {
-    "$mcp" "$kernel" --disk "${1:-$system_img}" <"$requests" >"$out" || fail "cons32-mcp failed"
-    jq -e -s 'all(.[]; .error == null and (.result.isError // false) == false)' "$out" >/dev/null ||
-        fail "a request failed: $(jq -s -c 'map(select(.error != null or .result.isError == true))' "$out")"
-}
-
-# expect STEP LINE FILTER: on step STEP's screen, the lines after the last one equal to LINE pass
-# the jq FILTER.
-expect() {
-    jq -e -s --argjson n "$1" --arg line "$2" "
-        (map(select(.id == 1000 + \$n))[0].result.structuredContent.lines) as \$lines |
-        (\$lines | indices(\$line) | last) as \$i |
-        \$i != null and (\$lines[\$i + 1:] | $3)
-    " "$out" >/dev/null ||
-        fail "step $1, after '$2': $(jq -s -c "map(select(.id == 1000 + $1))[0].result.structuredContent.lines" "$out")"
-}
-
-# expect_lines STEP LINE PROMPT OUTPUT...: the lines after LINE are OUTPUT, then PROMPT.
-expect_lines() {
-    n=$1
-    line=$2
-    prompt=$3
-    shift 3
-    jq -e -s --argjson n "$n" --arg line "$line" --arg prompt "$prompt" '
-        (map(select(.id == 1000 + $n))[0].result.structuredContent.lines) as $lines |
-        ($lines | indices($line) | last) as $i |
-        ($ARGS.positional + [$prompt]) as $want |
-        $i != null and $lines[$i + 1:$i + 1 + ($want | length)] == $want
-    ' "$out" --args "$@" >/dev/null ||
-        fail "step $n, after '$line': $(jq -s -c "map(select(.id == 1000 + $n))[0].result.structuredContent.lines" "$out")"
-}
+# shellcheck source=tests/integration/kernel/session.sh
+. "$(dirname "$0")/session.sh"
 
 # Session 1: files and the monitor commands.
 start files
@@ -230,6 +160,11 @@ for c in x y z; do
 done
 cmd ''
 cmd 'help'
+# A key event is not a character: a press of Return (SDL scancode 40) between "he" and "lp" does
+# not end the line. Hosts send Enter as U+000A.
+keys 'he'
+push $((0x01010028))
+cmd 'lp'
 finish
 
 a32=$(printf "%32s" "" | tr ' ' a)
@@ -238,6 +173,7 @@ jq -e -s '(map(select(.id == 1002))[0].result.structuredContent.lines) as $l |
     any($l[]; test("^error: unknown command .xxxxxxxx"))' "$out" >/dev/null ||
     fail "over-long line: $(jq -s -c 'map(select(.id == 1002))' "$out")"
 expect 3 '/> help' '.[0] == "Commands:"'
+expect 4 '/> help' '.[0] == "Commands:" and all(.[]; test("unknown") | not)'
 
 # Session 4: without /BIN/SHELL the kernel says so and idles.
 cp "$system_img" "$scratch/noshell.img"
@@ -248,5 +184,43 @@ finish "$scratch/noshell.img"
 jq -e -s '(map(select(.id == 1001))[0].result.structuredContent.lines) as $l |
     $l[0] == "CONS-32 kernel 1" and $l[1] == "error: no /BIN/SHELL" and $l[2] == ""' "$out" >/dev/null ||
     fail "no message for a missing shell: $(jq -s -c 'map(select(.id == 1001))' "$out")"
+
+# Session 5: with every task slot taken, a killed shell cannot start (-7), and the kernel tries
+# again each second until a slot is free. FILL (task 3) fills the table with threads 4 to 63,
+# then its thread SWAP (63, after the last of them ends) kills the shell, takes its slot (2) and
+# ends three seconds later.
+start full-table
+keys 'run FILL &\n'
+clocks "$STEP_CLOCKS"
+screen
+clocks "$BOOT_CLOCKS"
+clocks "$BOOT_CLOCKS"
+screen
+cmd 'help'
+finish
+
+# FILL prints after the shell's prompt, and the new shell's greeting follows its last line.
+expect_lines 1 '/> run FILL &' '' "task 3 started" "/> FILL holds 60 threads, error -7" "FILL took slot 2"
+expect_lines 2 '/> run FILL &' '/>' "task 3 started" "/> FILL holds 60 threads, error -7" "FILL took slot 2" \
+    "FILL frees task 63" "CONS-32 shell. Type help for the commands."
+expect 3 '/> help' '.[0] == "Commands:"'
+
+# Session 6: a shell that ends at once is started again only after a second's pause, and after
+# five quick ends in a row the kernel stops. HELLO stands in for the shell.
+"$disk_tool" "$system_img" get /BIN/HELLO "$scratch/hello.o"
+cp "$system_img" "$scratch/quick.img"
+"$disk_tool" "$scratch/quick.img" rm /BIN/SHELL
+"$disk_tool" "$scratch/quick.img" put "$scratch/hello.o" /BIN/SHELL
+start quick 10000000
+screen
+clocks "$BOOT_CLOCKS"
+clocks "$BOOT_CLOCKS"
+screen
+finish "$scratch/quick.img"
+
+hello='HELLO from HolyC32'
+expect_lines 1 'CONS-32 kernel 1' '' "$hello"
+expect_lines 2 'CONS-32 kernel 1' '' "$hello" "$hello" "$hello" "$hello" "$hello" \
+    "error: /BIN/SHELL ended 5 times in a row within a second; not restarting it"
 
 echo "shell: all tests passed"

@@ -31,7 +31,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
         test-console test-compiler test-sound test-graphics compiler-selfcheck test-desktop bench-video clean \
-        demo-graphics export-graphics
+        demo-graphics export-graphics force-graphics-export
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc
 
@@ -228,7 +228,10 @@ demo-graphics: build/cons32-desktop build/graphics-demo.c32n
 
 export-graphics: build/graphics-export.ppm
 
-build/graphics-export.ppm: build/cons32-monitor build/graphics-demo.c32n Makefile
+# GRAPHICS_VBLANKS can change between invocations while the output path stays fixed.
+force-graphics-export:
+
+build/graphics-export.ppm: build/cons32-monitor build/graphics-demo.c32n Makefile force-graphics-export
 	build/cons32-monitor --native build/graphics-demo.c32n --vblanks $(GRAPHICS_VBLANKS) --frame $@
 
 test-graphics: build/cons32-monitor build/graphics-fixture.c32n build/graphics-demo.c32n build/cons32-videobench

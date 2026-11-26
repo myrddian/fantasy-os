@@ -352,7 +352,11 @@ HolyC32 programs use the same addresses through its fixed-address devices.
 
 ### Hosts
 
-- **Machine.** `clock_edge` moves to `clock.odin` and routes `GFX_BASE..GFX_END` to `cons32_video_bus` with `waited`. `frame_rgb` calls `cons32_video_compose` and returns the width and height. `run_vblanks(n)` runs until FRAME has advanced n times, or the machine halts or faults.
+- **Machine.** `clock_edge` moves to `clock.odin` and routes `GFX_BASE..GFX_END` to
+  `cons32_video_bus` with `waited`. `frame_size` returns the active raster width and height.
+  `frame_rgb` fills the caller's buffer through `cons32_video_compose` and returns whether
+  composition succeeded. `run_vblanks(n)` runs until FRAME has advanced n times, or the machine
+  halts or faults.
 - **Desktop.** The texture and logical size follow the raster and are recreated when it changes. Pointer coordinates are clamped to the raster. New options `--vblanks N` (with `--once`) and `--frame FILE` write the exact bytes uploaded to the texture as a PPM. The host loop is unchanged: CLOCK_HZ / 60 edges per presented frame.
 - **Monitor.** `--vblanks N` runs to the Nth VB and prints `Video: frames=… published=… render_edges=… sprite_samples=…`. `--frame` writes the composed size, 640 × 480 or 1024 × 768. `--save` and `--restore` work with `--vblanks`.
 - **Measurement.** Guest timing is RENDER_EDGES, FRAME and PUBLISHED, exact and portable. Host cost is reported by `cons32-videobench`, which builds the worst-case scene, then times submit and compose in nanoseconds over N iterations. `make bench-video` runs it outside `make test`, and `make test-graphics` smoke-runs it with one iteration.

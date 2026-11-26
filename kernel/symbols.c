@@ -1,0 +1,191 @@
+#include "kernel.h"
+
+#include <string.h>
+
+/* The symbol table and its shims (spec/abi/kernel-v1.md#symbol-table).
+ *
+ * Entry i owns the shim at 00400000 + 8i, two words: JMP and the entry's target. Programs call a
+ * symbol only through its shim, so re-pointing the shim moves the function for every caller.
+ * Entries and shims are never freed. Withdrawing a symbol sets its target to 0 and points its
+ * shim at WithdrawnSymbol, and exporting the name again reuses both. */
+
+#define JMP_OPCODE 0x0Eu
+
+static KSymbol symbol_table[SYMBOL_CAPACITY];
+static uint32_t symbol_count;
+
+uint32_t symbols_count(void)
+{
+    return symbol_count;
+}
+
+const KSymbol *symbols_table(void)
+{
+    return symbol_table;
+}
+
+static void write_shim(uint32_t shim, uint32_t target)
+{
+    volatile uint32_t *words = (volatile uint32_t *)shim;
+
+    words[0] = JMP_OPCODE;
+    words[1] = target;
+}
+
+/* The entry for name, withdrawn or not, or NULL. */
+static KSymbol *find_symbol(const uint8_t *name)
+{
+    uint32_t i;
+
+    for (i = 0; i < symbol_count; i++) {
+        if (strcmp(symbol_table[i].name, (const char *)name) == 0) {
+            return &symbol_table[i];
+        }
+    }
+    return NULL;
+}
+
+static bool valid_name(const uint8_t *name)
+{
+    size_t length;
+
+    if (name == NULL) {
+        return false;
+    }
+    length = strlen((const char *)name);
+    return length > 0 && length < SYMBOL_NAME_SIZE;
+}
+
+static KSymbol *add_symbol(const uint8_t *name)
+{
+    KSymbol *symbol = &symbol_table[symbol_count];
+
+    memset(symbol->name, 0, SYMBOL_NAME_SIZE);
+    strcpy(symbol->name, (const char *)name);
+    symbol->shim = SHIM_BLOCK_START + symbol_count * SHIM_SIZE;
+    symbol->target = 0;
+    symbol_count++;
+    info_set(INFO_SYMBOL_COUNT, symbol_count);
+    return symbol;
+}
+
+/* Gives name a shim that jumps to target. Returns 0, or -2 when name is exported, -3 when the
+ * table is full and -4 for an empty or over-long name or a target of 0. */
+int32_t SymExport(uint8_t *name, uint32_t target)
+{
+    KSymbol *symbol;
+
+    if (!valid_name(name) || target == 0) {
+        return KERR_INVALID;
+    }
+    symbol = find_symbol(name);
+    if (symbol != NULL && symbol->target != 0) {
+        return KERR_EXISTS;
+    }
+    if (symbol == NULL) {
+        if (symbol_count == SYMBOL_CAPACITY) {
+            return KERR_NO_SPACE;
+        }
+        symbol = add_symbol(name);
+    }
+    write_shim(symbol->shim, target);
+    symbol->target = target;
+    return 0;
+}
+
+/* Withdraws name. A name that is not exported is left alone. */
+void SymWithdraw(uint8_t *name)
+{
+    KSymbol *symbol;
+
+    if (!valid_name(name)) {
+        return;
+    }
+    symbol = find_symbol(name);
+    if (symbol != NULL && symbol->target != 0) {
+        symbol->target = 0;
+        write_shim(symbol->shim, (uint32_t)&WithdrawnSymbol);
+    }
+}
+
+/* The shim address of an exported name, or 0. */
+uint32_t SymLookup(uint8_t *name)
+{
+    KSymbol *symbol;
+
+    if (!valid_name(name)) {
+        return 0;
+    }
+    symbol = find_symbol(name);
+    return symbol != NULL && symbol->target != 0 ? symbol->shim : 0;
+}
+
+/* The entry whose shim holds address, or NULL outside the shim block's used part. */
+static const KSymbol *shim_symbol(uint32_t address)
+{
+    if (address < SHIM_BLOCK_START || address >= SHIM_BLOCK_START + symbol_count * SHIM_SIZE) {
+        return NULL;
+    }
+    return &symbol_table[(address - SHIM_BLOCK_START) / SHIM_SIZE];
+}
+
+/* The exported entry with the highest target at or below address, or NULL. */
+static const KSymbol *nearest_target(uint32_t address)
+{
+    const KSymbol *best = NULL;
+    uint32_t i;
+
+    for (i = 0; i < symbol_count; i++) {
+        const KSymbol *symbol = &symbol_table[i];
+
+        if (symbol->target != 0 && symbol->target <= address &&
+            (best == NULL || symbol->target > best->target)) {
+            best = symbol;
+        }
+    }
+    return best;
+}
+
+/* The name of the symbol that address falls in, and address's offset from it. An address in the
+ * shim block names that shim's entry. Any other address names the exported symbol with the
+ * highest target at or below it. Returns NULL when no symbol fits. */
+uint8_t *SymName(uint32_t address, uint32_t *offset)
+{
+    const KSymbol *symbol = shim_symbol(address);
+    uint32_t base;
+
+    if (symbol != NULL) {
+        base = symbol->shim;
+    } else {
+        symbol = nearest_target(address);
+        if (symbol == NULL) {
+            return NULL;
+        }
+        base = symbol->target;
+    }
+    if (offset != NULL) {
+        *offset = address - base;
+    }
+    return (uint8_t *)symbol->name;
+}
+
+/* The target of every withdrawn shim, so a stale caller stops instead of running freed code. */
+void WithdrawnSymbol(void)
+{
+    Panic((uint8_t *)"call of a withdrawn symbol");
+}
+
+/* Exports the kernel's own functions, in export table order. */
+void symbols_init(void)
+{
+    uint32_t i;
+
+    symbol_count = 0;
+    for (i = 0; i < kernel_export_count; i++) {
+        const KExport *export = &kernel_exports[i];
+
+        if (SymExport((uint8_t *)export->name, (uint32_t)export->target) != 0) {
+            Panic((uint8_t *)"bad kernel export table");
+        }
+    }
+}

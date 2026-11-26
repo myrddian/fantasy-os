@@ -127,6 +127,18 @@ build/cons32-monitor --native build/print.c32n --max-clocks 50000000 --text buil
 
 The monitor reports `Halted` with `TOS=00000007`, and the first four lines of `build/print.txt` are `Hello, HolyC32!`, `6 * 7 = 42`, `abc-x 255` and `done`. The [compiler tests](tests/compiler/run.sh) compile and run every program under `tests/compiler/programs` this way and check diagnostics, `--check` and `-E` output.
 
+## The kernel
+
+The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface](spec/abi/kernel-v1.md)) is C compiled by `cons32cc` into a C32N v3 image. It is in progress: today it boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table and writes the info block at `003FFF00` that debuggers read. Then it idles.
+
+```sh
+make build/kernel.c32n build/kernel-test.c32n
+build/cons32-monitor --native build/kernel-test.c32n --max-clocks 50000000 --text build/kernel.txt
+make test-kernel
+```
+
+The first line of the console is `CONS-32 kernel 1`. The test kernel, built with `kernel/test` in place of `kernel/main.c`, prints `PASS` or `FAIL` and a name for each unit test and halts with `TOS=0000600D` when all of them pass, or `BAD` otherwise. A kernel panic prints `PANIC:` and a message and halts with `TOS=50414E43`. `make test-kernel`, part of `make test`, also boots the real kernel in `cons32-mcp` and checks the banner, the info block and the first shim.
+
 ## Pause and resume
 
 An explicit clock budget lets the monitor stop and save between any two edges. This example stops in `Bus_Wait` with a pending write after 5 clocks and resumes it in a new process.
@@ -205,7 +217,8 @@ build/cons32-disk disk.img rm /SYS/PRINT.C32N
 | Peripherals | [MMIO map and protocol](spec/devices/mmio-v3.md), the [FAT-simple disk format](spec/disk/fat-v1.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
 | Sound | [Plan S1](docs/superpowers/plans/2026-11-26-sound-hardware.md) device and host support, including `make test-sound`. The kernel MOD player and synth demo are [Plan S2](docs/superpowers/plans/2026-11-26-sound-software.md) |
 | Compiler | `cons32cc` for C and [HolyC32](spec/lang/holyc32-v1.md), the [C builtins](spec/lang/c-builtins-v1.md) for the kernel, the [C calling convention](spec/abi/c-calling-v1.md), [ELF relocatable objects](spec/abi/elf-v1.md) checked by the `elflink` test linker, the freestanding runtime and the self-check |
-| Later machine work | Guest kernel, self-hosted compiler and HolyC32 REPL, Lisp, MCP resources and remote/multi-client control |
+| Kernel | [Interface v1](spec/abi/kernel-v1.md) in progress: boot, the system heap, the page pool, the symbol table and shims, and the info block. Tasks, the file system, the loader and the shell are to come |
+| Later machine work | Self-hosted compiler and HolyC32 REPL, Lisp, MCP resources and remote/multi-client control |
 | Hardware work | [FPGA migration and verification plan](docs/fpga-and-verification.md). RTL and physical testing remain future milestones. |
 
 The v1 encoding and capacities are provisional. The C and Odin test suites use independent expected values and exercise both taken and untaken branches, edge-level visibility, reset/replay and the stdio protocol.

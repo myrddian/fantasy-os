@@ -1,0 +1,160 @@
+#include "test.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+/* The symbol table and its shims (spec/abi/kernel-v1.md#symbol-table). Withdrawn entries stay in
+ * the table, so these tests use names of their own and withdraw them before they return. */
+
+#define NAME(s) ((uint8_t *)(s))
+#define JMP_OPCODE 0x0Eu
+
+typedef int (*IntFn)(int);
+typedef size_t (*LengthFn)(const char *);
+
+static int twice(int x)
+{
+    return 2 * x;
+}
+
+static int thrice(int x)
+{
+    return 3 * x;
+}
+
+static const volatile uint32_t *shim_words(uint32_t shim)
+{
+    return (const volatile uint32_t *)shim;
+}
+
+static bool is_shim(uint32_t shim, uint32_t target)
+{
+    uint32_t end = SHIM_BLOCK_START + symbols_count() * SHIM_SIZE;
+
+    return shim >= SHIM_BLOCK_START && shim < end && shim_words(shim)[0] == JMP_OPCODE &&
+           shim_words(shim)[1] == target;
+}
+
+static bool same_name(const uint8_t *name, const char *want)
+{
+    return name != NULL && strcmp((const char *)name, want) == 0;
+}
+
+/* The table starts with the export table in order, and the info block keeps the count as
+ * symbols are added. */
+bool test_sym_info_count(void)
+{
+    const volatile uint32_t *info = (const volatile uint32_t *)INFO_BLOCK_ADDRESS;
+    const KSymbol *table = symbols_table();
+    uint32_t count = symbols_count();
+    uint32_t i;
+    bool counted;
+
+    counted = SymExport(NAME("TestCounted"), (uint32_t)&twice) == 0;
+    counted = counted && info[INFO_SYMBOL_COUNT] == count + 1;
+    SymWithdraw(NAME("TestCounted"));
+    if (!counted || info[INFO_SYMBOL_COUNT] != symbols_count() || count < kernel_export_count) {
+        return false;
+    }
+    if (info[INFO_SYMBOL_TABLE] != (uint32_t)table || info[INFO_SYMBOL_CAPACITY] != SYMBOL_CAPACITY) {
+        return false;
+    }
+    for (i = 0; i < kernel_export_count; i++) {
+        if (strcmp(table[i].name, kernel_exports[i].name) != 0 ||
+            table[i].shim != SHIM_BLOCK_START + i * SHIM_SIZE) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* A kernel export is reached through a JMP shim that calls the real function. */
+bool test_sym_shim_jumps(void)
+{
+    uint32_t length = SymLookup(NAME("strlen"));
+    uint32_t absolute = SymLookup(NAME("abs"));
+
+    return is_shim(length, (uint32_t)&strlen) && is_shim(absolute, (uint32_t)&abs) &&
+           ((LengthFn)length)("kernel") == 6 && ((IntFn)absolute)(-5) == 5;
+}
+
+/* Exporting a live name again fails with -2 and leaves its shim alone. */
+bool test_sym_export_duplicate(void)
+{
+    uint32_t count = symbols_count();
+    uint32_t shim = SymLookup(NAME("strlen"));
+
+    return SymExport(NAME("strlen"), (uint32_t)&twice) == KERR_EXISTS && symbols_count() == count &&
+           SymLookup(NAME("strlen")) == shim && is_shim(shim, (uint32_t)&strlen);
+}
+
+/* A withdrawn name is not found, its entry keeps target 0 and its shim no longer reaches the
+ * function. Withdrawing an unknown name changes nothing. */
+bool test_sym_withdraw(void)
+{
+    uint32_t shim;
+    uint32_t count;
+    bool ok;
+
+    ok = SymExport(NAME("TestTwice"), (uint32_t)&twice) == 0;
+    shim = SymLookup(NAME("TestTwice"));
+    ok = ok && is_shim(shim, (uint32_t)&twice) && ((IntFn)shim)(21) == 42;
+    SymWithdraw(NAME("TestTwice"));
+    ok = ok && SymLookup(NAME("TestTwice")) == 0 && is_shim(shim, (uint32_t)&WithdrawnSymbol);
+    ok = ok && symbols_table()[(shim - SHIM_BLOCK_START) / SHIM_SIZE].target == 0;
+    count = symbols_count();
+    SymWithdraw(NAME("TestNeverExported"));
+    return ok && symbols_count() == count && SymLookup(NAME("TestNeverExported")) == 0;
+}
+
+/* Exporting a withdrawn name again reuses its entry and shim, re-pointed at the new target. */
+bool test_sym_reexport(void)
+{
+    uint32_t first;
+    uint32_t count;
+    bool ok;
+
+    ok = SymExport(NAME("TestAgain"), (uint32_t)&twice) == 0;
+    first = SymLookup(NAME("TestAgain"));
+    count = symbols_count();
+    SymWithdraw(NAME("TestAgain"));
+    ok = ok && SymExport(NAME("TestAgain"), (uint32_t)&thrice) == 0;
+    ok = ok && SymLookup(NAME("TestAgain")) == first && symbols_count() == count;
+    ok = ok && ((IntFn)first)(7) == 21;
+    SymWithdraw(NAME("TestAgain"));
+    return ok;
+}
+
+/* Names must be 1 to 23 bytes and targets nonzero; a rejected export adds no entry. */
+bool test_sym_invalid(void)
+{
+    uint32_t count = symbols_count();
+    bool ok;
+
+    ok = SymExport(NAME(""), (uint32_t)&twice) == KERR_INVALID;
+    ok = ok && SymExport(NULL, (uint32_t)&twice) == KERR_INVALID;
+    ok = ok && SymExport(NAME("TestZeroTarget"), 0) == KERR_INVALID;
+    ok = ok && SymExport(NAME("TestNameOf24Characters__"), (uint32_t)&twice) == KERR_INVALID;
+    ok = ok && symbols_count() == count && SymLookup(NAME("NoSuchName")) == 0;
+    ok = ok && SymExport(NAME("TestNameOf23Characters_"), (uint32_t)&twice) == 0;
+    ok = ok && SymLookup(NAME("TestNameOf23Characters_")) != 0;
+    SymWithdraw(NAME("TestNameOf23Characters_"));
+    return ok;
+}
+
+/* An address inside a function or a shim gives the symbol's name and the offset from it. */
+bool test_sym_name(void)
+{
+    uint32_t shim = SymLookup(NAME("memcpy"));
+    uint32_t offset = 99;
+    bool ok;
+
+    ok = same_name(SymName((uint32_t)&strlen, &offset), "strlen") && offset == 0;
+    ok = ok && same_name(SymName((uint32_t)&strlen + 8, &offset), "strlen") && offset == 8;
+    ok = ok && same_name(SymName(shim + 4, &offset), "memcpy") && offset == 4;
+    ok = ok && SymName(0, &offset) == NULL;
+    ok = ok && SymExport(NAME("TestNamed"), (uint32_t)&thrice) == 0;
+    ok = ok && same_name(SymName((uint32_t)&thrice + 4, &offset), "TestNamed") && offset == 4;
+    SymWithdraw(NAME("TestNamed"));
+    return ok && !same_name(SymName((uint32_t)&thrice, &offset), "TestNamed");
+}

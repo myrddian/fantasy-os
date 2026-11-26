@@ -1,0 +1,92 @@
+#!/bin/sh
+# Runs cons32-disk through the formatting, file, directory and error cases.
+# Usage: sh tests/integration/disk.sh build/cons32-disk
+set -eu
+
+tool=$1
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+trap 'exit 1' HUP INT TERM
+
+image="$scratch/disk.img"
+fail() {
+    echo "disk.sh: $*" >&2
+    exit 1
+}
+
+# expect_status STATUS MESSAGE COMMAND...: the command exits with STATUS and its standard
+# error contains MESSAGE.
+expect_status() {
+    want=$1
+    text=$2
+    shift 2
+    status=0
+    "$@" > "$scratch/stdout" 2> "$scratch/stderr" || status=$?
+    [ "$status" = "$want" ] || fail "$*: status $status, expected $want"
+    grep -F -- "$text" "$scratch/stderr" > /dev/null || fail "$*: no '$text' in $(cat "$scratch/stderr")"
+}
+
+# expect_unchanged MESSAGE COMMAND...: the command fails with status 1 and the image keeps its bytes.
+expect_unchanged() {
+    text=$1
+    shift
+    cp "$image" "$scratch/before.img"
+    expect_status 1 "$text" "$@"
+    cmp "$image" "$scratch/before.img" || fail "$*: changed the image"
+}
+
+# make_file NAME SIZE writes SIZE bytes of a repeating pattern.
+make_file() {
+    awk -v n="$2" 'BEGIN { for (i = 0; i < n; i++) printf "%c", 65 + (i % 26) }' > "$scratch/$1"
+}
+
+"$tool" "$image" format
+[ "$(wc -c < "$image" | tr -d ' ')" = 8388608 ] || fail "image is not 8 MiB"
+[ "$(head -c 8 "$image" | od -An -tx1 | tr -d ' \n')" = 4333324601000000 ] || fail "boot block header"
+[ -z "$("$tool" "$image" ls /)" ] || fail "root is not empty"
+
+for size in 0 1 512 513 100000; do
+    make_file "in$size" "$size"
+    "$tool" "$image" put "$scratch/in$size" "/F$size.TXT"
+    "$tool" "$image" get "/F$size.TXT" "$scratch/out$size"
+    cmp "$scratch/in$size" "$scratch/out$size" || fail "size $size differs"
+done
+"$tool" "$image" ls / > "$scratch/listing"
+printf 'F0.TXT\t0\nF1.TXT\t1\nF512.TXT\t512\nF513.TXT\t513\nF100000.TXT\t100000\n' > "$scratch/expected"
+cmp "$scratch/listing" "$scratch/expected" || fail "root listing"
+
+"$tool" "$image" mkdir /SYS
+"$tool" "$image" mkdir /sys/bin
+"$tool" "$image" put "$scratch/in513" /SYS/BIN/data.bin
+[ "$("$tool" "$image" ls /SYS)" = "BIN/	<DIR>" ] || fail "sys listing"
+[ "$("$tool" "$image" ls /SYS/BIN)" = "DATA.BIN	513" ] || fail "bin listing"
+
+expect_unchanged "name" "$tool" "$image" put "$scratch/in1" /WAYTOOLONG.TXT
+expect_unchanged "not found" "$tool" "$image" put "$scratch/in1" /MISSING/X.TXT
+expect_unchanged "not found" "$tool" "$image" mkdir /MISSING/D
+expect_unchanged "not empty" "$tool" "$image" rm /SYS
+expect_unchanged "exists" "$tool" "$image" mkdir /SYS
+expect_unchanged "exists" "$tool" "$image" put "$scratch/in1" /F1.TXT
+expect_unchanged "not found" "$tool" "$image" rm /NOPE
+head -c 8400000 /dev/zero > "$scratch/huge"
+expect_unchanged "space" "$tool" "$image" put "$scratch/huge" /HUGE.BIN
+
+before_rm=$(cksum < "$image")
+"$tool" "$image" rm /F100000.TXT
+[ "$(cksum < "$image")" != "$before_rm" ] || fail "rm changed nothing"
+"$tool" "$image" put "$scratch/in100000" /F100000.TXT
+"$tool" "$image" get /F100000.TXT "$scratch/again"
+cmp "$scratch/in100000" "$scratch/again" || fail "refill differs"
+
+"$tool" "$image" rm /SYS/BIN/DATA.BIN
+"$tool" "$image" rm /SYS/BIN
+"$tool" "$image" rm /SYS
+[ "$("$tool" "$image" ls / | grep -c '<DIR>')" = 0 ] || fail "directories remain"
+
+expect_status 2 "Usage" "$tool"
+expect_status 2 "Usage" "$tool" "$image" frobnicate
+expect_status 2 "Usage" "$tool" "$image" ls
+expect_status 1 "8 MiB" "$tool" "$scratch/in513" ls /
+expect_status 1 "absent.img" "$tool" "$scratch/absent.img" ls /
+
+echo "disk: ok"

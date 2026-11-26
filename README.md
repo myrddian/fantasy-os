@@ -170,6 +170,21 @@ build/cons32-mcp <<'EOF'
 EOF
 ```
 
+## Disk images
+
+The 8 MiB block medium holds a FAT-simple file system with 8.3 names and nested directories ([spec](spec/disk/fat-v1.md)). `cons32-disk` builds and edits image files that the monitor and desktop load as the medium:
+
+```sh
+build/cons32-disk disk.img format
+build/cons32-disk disk.img mkdir /SYS
+build/cons32-disk disk.img put build/print.c32n /SYS/PRINT.C32N
+build/cons32-disk disk.img ls /SYS
+build/cons32-disk disk.img get /SYS/PRINT.C32N out.c32n
+build/cons32-disk disk.img rm /SYS/PRINT.C32N
+```
+
+Every change is written to a copy that replaces the image only on success, so a failed command leaves the image unchanged.
+
 ## Design and status
 
 | Area | Status |
@@ -178,7 +193,7 @@ EOF
 | Processor | [CPU v1 datapath and timing](spec/microarchitecture/processor-v1.md), [microcode encoding v1](spec/microcode/format-v1.md), [C/Odin ABI v7](spec/abi/c-odin-v7.md) and decisions [0009](docs/adr/0009-cpu-v1.md), [0010](docs/adr/0010-phase5a-platform-and-compiler.md) and [0011](docs/adr/0011-phase5c-kernel.md). The [v0 design](spec/microarchitecture/processor.md) is retired |
 | VM | [Synchronous memory bus](spec/bus/memory-v2.md), trace monitor, [snapshots](spec/snapshots/format-v5.md), stdio MCP and [architecture decision](docs/adr/0006-phase2-memory.md) |
 | Native programming | [Stack ISA v3](spec/isa/native-v3.md) trap delivery over [v2](spec/isa/native-v2.md) and [v1](spec/isa/native-v1.md), C32N v1, v2 and v3 images, assembler, disassembler, tagged fixnums and cons cells. Simple operations take 2 clocks and a `LIT`/`ADD` pair 6. A 64-word display band takes about 31 clocks per word, against about 880 on v0 |
-| Peripherals | [MMIO map and protocol](spec/devices/mmio-v2.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
+| Peripherals | [MMIO map and protocol](spec/devices/mmio-v2.md), the [FAT-simple disk format](spec/disk/fat-v1.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
 | Compiler | `cons32cc` for C and [HolyC32](spec/lang/holyc32-v1.md), the [C calling convention](spec/abi/c-calling-v1.md), [ELF relocatable objects](spec/abi/elf-v1.md) checked by the `elflink` test linker, the freestanding runtime and the self-check |
 | Later machine work | Guest kernel, self-hosted compiler and HolyC32 REPL, Lisp, MCP resources and remote/multi-client control |
 | Hardware work | [FPGA migration and verification plan](docs/fpga-and-verification.md). RTL and physical testing remain future milestones. |

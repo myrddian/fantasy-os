@@ -28,9 +28,9 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
                   $(wildcard simulator/bindings/*.odin simulator/machine/*.odin)
 
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
-        check test test-core test-microcode test-memory test-native test-mcp test-devices test-console test-compiler compiler-selfcheck test-desktop clean
+        check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices test-console test-compiler compiler-selfcheck test-desktop clean
 
-all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32cc
+all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc
 
 build:
 	mkdir -p $@
@@ -162,6 +162,13 @@ test-memory: build/cons32-monitor build/memory-demo.c32u
 test-native: build/cons32-monitor build/pairs-demo.c32n build/cons32-mcp
 	sh tests/integration/native.sh build/cons32-native build/cons32-monitor build/pairs-demo.c32n build/cons32-mcp
 
+build/cons32-disk: $(wildcard toolchain/disk/*.odin) | build
+	$(ODIN) build toolchain/disk $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@
+
+test-disk: build/cons32-disk
+	$(ODIN) test toolchain/disk $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/disk-test
+	sh tests/integration/disk.sh build/cons32-disk
+
 test-devices: build/device-tests build/cons32-monitor build/cons32-mcp build/devices-demo.c32n
 	build/device-tests
 	sh tests/integration/devices.sh build/cons32-monitor build/cons32-mcp build/devices-demo.c32n
@@ -191,7 +198,7 @@ test-desktop: build/cons32-desktop build/devices-demo.c32n
 check:
 	sh scripts/check-structure.sh
 
-test: check test-core test-mcp test-microcode test-memory test-native test-devices test-console test-compiler compiler-selfcheck
+test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console test-compiler compiler-selfcheck
 
 clean:
 	rm -rf build

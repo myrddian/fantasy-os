@@ -212,7 +212,7 @@ test-devices: build/device-tests build/sound-tests build/video-tests build/cons3
 test-console: build/cons32-monitor build/cons32-mcp $(CONSOLE_PROGRAMS)
 	sh tests/integration/console.sh build/cons32-monitor build/cons32-mcp $(CONSOLE_PROGRAMS)
 
-# elflink is a host test linker for the objects of cons32cc -c, not compiler source.
+# elflink is a host test linker for the objects of cons32cc, not compiler source.
 build/elflink: $(wildcard tests/compiler/elflink/*.c tests/compiler/elflink/*.h) | build
 	$(CC) $(CFLAGS) $(C17_FLAGS) $(wildcard tests/compiler/elflink/*.c) -o $@
 

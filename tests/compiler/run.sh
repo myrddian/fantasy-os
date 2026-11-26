@@ -229,6 +229,16 @@ run_default_output() {
     else
         passed=$((passed + 1))
     fi
+    mkdir "$scratch/default-co"
+    printf 'int helper(void);\nint main(void) { return helper(); }\n' > "$scratch/default-co/x.c"
+    printf 'int helper(void) { return 7; }\n' > "$scratch/default-co/y.c"
+    if ! (cd "$scratch/default-co" && "$cc" --compile-all -c -I "$include" x.c y.c) 2> "$scratch/err"; then
+        fail "default output compile-all -c" "compile failed: $(head -n 1 "$scratch/err")"
+    elif [ "$(ls "$scratch/default-co" | tr '\n' ' ')" != "a.o x.c y.c " ]; then
+        fail "default output compile-all -c" "expected a.o, got: $(ls "$scratch/default-co")"
+    else
+        passed=$((passed + 1))
+    fi
 }
 
 run_default_output

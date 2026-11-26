@@ -110,16 +110,16 @@ Native ISA v3 ([spec](spec/isa/native-v3.md), [ADR 0011](docs/adr/0011-phase5c-k
 `cons32cc` compiles C and HolyC32 to C32N v2 images, or v3 images with `--isa=3` ([ADR 0010](docs/adr/0010-phase5a-platform-and-compiler.md)). `make` builds it as `build/cons32cc` with the host C compiler. Its own source is written in the subset it accepts, and `make compiler-selfcheck` (part of `make test`) proves it: `build/cons32cc` compiles every compiler source except `sys_host.c`, plus the stub portability layer `compiler/sys_stub.c`, into `build/cons32cc-self.c32n`. The monitor runs that image, which loads, starts and calls `main`. `main` reaches its first host request and the stub's `abort` halts with TOS `DEADBEEF`.
 
 ```text
-cons32cc [-HC | -std=c] [-c | -S | -E] [--check] [-nostart] [-I dir]... [-o out] file
+cons32cc [-HC | -std=c] [-c] [-S | -E] [--check] [-nostart] [-I dir]... [-o out] file
 cons32cc --compile-all [-HC | -std=c] [-c | -S | -E] [--check] [--isa=3] [-nostart] [-I dir]... [-o out] file...
 ```
 
 | Option | Effect |
 | --- | --- |
 | `-HC`, `-std=c` | Compile every input as HolyC32 or as C. Without either, `.HC` files are HolyC32 and other files C |
-| *(default)* | One file in, one [ELF32 relocatable object](spec/abi/elf-v1.md) out, named from the file's stem plus `.o` in the working directory, without the runtime. More than one input is an error without `--compile-all` |
+| *(default)* | One file in, one [ELF32 relocatable object](spec/abi/elf-v1.md) out, named from the file's stem plus `.o` in the working directory, without the runtime. More than one input is an error without `--compile-all`. A `-o` ending in `.c32n` draws a warning |
 | `--compile-all` | Compile all the inputs as one program with the runtime and write a C32N image. This is the whole-program mode the kernel, the self-compile and the examples use. The image needs it even for one file |
-| `-c` | Accepted, and does nothing per file. With `--compile-all`, write an ELF object of all the inputs instead of an image, without the runtime. A program object (one with `main` or top-level statements) has the entry `__cc_entry`, and a library object has none. Runtime calls stay undefined for the loader |
+| `-c` | Accepted and ignored per file, even with `-S` or `-E`. With `--compile-all`, write an ELF object of all the inputs instead of an image, without the runtime. A program object (one with `main` or top-level statements) has the entry `__cc_entry`, and a library object has none. Runtime calls stay undefined for the loader |
 | `-E` | Write the preprocessed text |
 | `-S` | Write native assembly, which `cons32-native asm` turns into the same image |
 | `--check` | Parse and check only, writing nothing |

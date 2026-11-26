@@ -108,8 +108,9 @@ run_option_cli() {
         passed=$((passed + 1))
     fi
     if ! "$cc" -I "$include" "$here/programs/return42.c" -o "$scratch/x.c32n" 2> "$scratch/err" ||
-        ! head -c 4 "$scratch/x.c32n" | grep -q ELF; then
-        fail "cli -o" "-o with one file did not write the object"
+        ! head -c 4 "$scratch/x.c32n" | grep -q ELF ||
+        ! grep -Fq "is an ELF object; use --compile-all" "$scratch/err"; then
+        fail "cli -o" "-o x.c32n did not write an object with a warning"
     else
         passed=$((passed + 1))
     fi
@@ -127,7 +128,36 @@ run_option_cli() {
     fi
 }
 
+# One file with -S, --check, -E and -c together with them, no --compile-all.
+run_option_single_file() {
+    src="$here/programs/return42.c"
+    mkdir "$scratch/single"
+    if ! (cd "$scratch/single" && "$cc" -S -I "$include" "$src") 2> "$scratch/err" ||
+        [ "$(ls "$scratch/single")" != a.s32 ]; then
+        fail "cli -S one file" "did not write only a.s32: $(head -n 1 "$scratch/err")"
+    else
+        passed=$((passed + 1))
+    fi
+    if ! "$cc" -c -S -I "$include" "$src" -o "$scratch/cs.s32" 2> "$scratch/err" ||
+        ! grep -q '^\.version' "$scratch/cs.s32"; then
+        fail "cli -c -S one file" "-c with -S was not ignored"
+    else
+        passed=$((passed + 1))
+    fi
+    if ! "$cc" --check -I "$include" "$src" 2> "$scratch/err" || [ -s "$scratch/err" ]; then
+        fail "cli --check one file" "failed or was noisy: $(head -n 1 "$scratch/err")"
+    else
+        passed=$((passed + 1))
+    fi
+    if ! "$cc" -c -E -I "$include" "$src" -o "$scratch/e.i" 2> "$scratch/err" || [ ! -s "$scratch/e.i" ]; then
+        fail "cli -c -E one file" "-c with -E was not ignored"
+    else
+        passed=$((passed + 1))
+    fi
+}
+
 run_option_tests() {
+    run_option_single_file
     run_option_cli
     run_option_isa
     run_option_nostart

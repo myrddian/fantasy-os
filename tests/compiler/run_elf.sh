@@ -189,7 +189,7 @@ run_elf_entries() {
 # Option combinations that -c rejects, and a link with an undefined symbol.
 run_elf_errors() {
     for opt in -S -E; do
-        if "$cc" -c "$opt" -I "$include" "$here/programs/return42.c" -o "$scratch/x" \
+        if "$cc" --compile-all -c "$opt" -I "$include" "$here/programs/return42.c" -o "$scratch/x" \
             2> "$scratch/err"; then
             fail "elf -c $opt" "accepted"
         elif ! grep -q -- "-c" "$scratch/err"; then

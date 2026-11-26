@@ -92,6 +92,7 @@ void gen_addr(Gen *g, Node *n);
 void gen_load(Gen *g, const Type *t);
 void gen_store(Gen *g, const Type *t);
 int gen_is_word(const Type *t);
+int gen_is_frame_word(const Node *n);
 void gen_assign(Gen *g, Node *n, int want);
 void gen_update(Gen *g, Node *n, int want);
 

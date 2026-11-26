@@ -1,0 +1,135 @@
+#include "emit.h"
+
+/*
+ * Peephole rewrites over the finished instruction list, before layout. The list is compacted
+ * in place: each entry is appended to the output and the output's tail is then rewritten
+ * until no rule applies, so one rewrite can enable the next. Every rule matches adjacent
+ * entries only. A label is an entry of its own, so no rule ever spans a jump target, and data
+ * words (OP_WORD) match no rule. The rules, each of which leaves every value, memory write
+ * and control transfer of the program unchanged:
+ *
+ *   STL n; LDL n                  ->  DUP; STL n      reload of the value just stored
+ *   LDL n; LDL n                  ->  LDL n; DUP
+ *   LIT a; ADD; LIT b; ADD        ->  LIT a+b; ADD    modulo 2^32, as ADD is
+ *   LIT 0; ADD                    ->  (nothing)       x + 0 is x
+ *   LIT 0; EQ; LIT 0; EQ; JZ L    ->  JZ L            !!x is 0 exactly when x is
+ *   JMP L, then label L           ->  label L         also when other labels come between
+ *   entries after JMP, JMPI, RET, IRET or HALT, up to the next label or data word: removed,
+ *   since only a label can be the target of a jump or a table
+ *
+ * The frame rules are sound because the code generator reaches a volatile local through LEAL
+ * and a load or store, never LDL or STL, so every LDL and STL here names an ordinary slot.
+ * Only the clocks, the code size and the peak data-stack depth change (STL; LDL needs one
+ * entry more for a moment). A rule is kept only while some test program exercises it.
+ */
+
+static int is_imm(const Insn *in, Op op, uint32_t v)
+{
+    return in->op == op && in->kind == OPND_IMM && in->imm == v;
+}
+
+static int is_op(const Insn *in, Op op)
+{
+    return in->op == op && in->kind == OPND_NONE;
+}
+
+static int same_slot(const Insn *a, Op op_a, const Insn *b, Op op_b)
+{
+    return a->op == op_a && b->op == op_b && a->kind == OPND_IMM && b->kind == OPND_IMM &&
+           a->imm == b->imm;
+}
+
+static void set_op(Insn *in, Op op)
+{
+    in->op = op;
+    in->kind = OPND_NONE;
+    in->imm = 0;
+    in->ref = -1;
+}
+
+static int is_lit(const Insn *in)
+{
+    return in->op == OP_LIT && in->kind == OPND_IMM;
+}
+
+/* Rewrites the tail of out[0..*n) once. Returns 1 when a rule applied. */
+static int rewrite_tail(Insn *out, int *n)
+{
+    Insn *t = out + *n;
+
+    if (*n >= 2 && same_slot(&t[-2], OP_STL, &t[-1], OP_LDL)) {
+        t[-1] = t[-2];
+        set_op(&t[-2], OP_DUP);
+        return 1;
+    }
+    if (*n >= 2 && same_slot(&t[-2], OP_LDL, &t[-1], OP_LDL)) {
+        set_op(&t[-1], OP_DUP);
+        return 1;
+    }
+    if (*n >= 4 && is_lit(&t[-4]) && is_op(&t[-3], OP_ADD) && is_lit(&t[-2]) &&
+        is_op(&t[-1], OP_ADD)) {
+        t[-4].imm += t[-2].imm;
+        *n -= 2;
+        return 1;
+    }
+    if (*n >= 2 && is_imm(&t[-2], OP_LIT, 0) && is_op(&t[-1], OP_ADD)) {
+        *n -= 2;
+        return 1;
+    }
+    if (*n >= 5 && is_imm(&t[-5], OP_LIT, 0) && is_op(&t[-4], OP_EQ) && is_imm(&t[-3], OP_LIT, 0) &&
+        is_op(&t[-2], OP_EQ) && t[-1].op == OP_JZ) {
+        t[-5] = t[-1];
+        *n -= 4;
+        return 1;
+    }
+    return 0;
+}
+
+/* A jump to the label being appended, before any labels already there, becomes a fall-through. */
+static void fall_through(Insn *out, int *n, int label)
+{
+    int j = *n;
+    int k;
+
+    while (j > 0 && out[j - 1].op == OP_LABEL) {
+        j--;
+    }
+    if (j == 0 || out[j - 1].op != OP_JMP || out[j - 1].kind != OPND_REF ||
+        out[j - 1].ref != label || out[j - 1].imm != 0) {
+        return;
+    }
+    for (k = j - 1; k < *n - 1; k++) {
+        out[k] = out[k + 1];
+    }
+    (*n)--;
+}
+
+static int ends_flow(Op op)
+{
+    return op == OP_JMP || op == OP_JMPI || op == OP_RET || op == OP_IRET || op == OP_HALT;
+}
+
+void peephole(Image *im)
+{
+    int n = 0;
+    int dead = 0;
+    int i;
+
+    for (i = 0; i < im->count; i++) {
+        Insn in = im->code[i];
+
+        if (in.op == OP_LABEL || in.op == OP_WORD) {
+            dead = 0;
+        } else if (dead) {
+            continue;
+        }
+        if (in.op == OP_LABEL) {
+            fall_through(im->code, &n, in.ref);
+        }
+        im->code[n++] = in;
+        while (rewrite_tail(im->code, &n)) {
+        }
+        dead = n > 0 && ends_flow(im->code[n - 1].op);
+    }
+    im->count = n;
+}

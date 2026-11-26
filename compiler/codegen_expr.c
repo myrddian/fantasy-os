@@ -168,7 +168,7 @@ static void gen_value_of_lvalue(Gen *g, Node *n)
 {
     if (type_is_record(n->type)) {
         gen_addr(g, n);
-    } else if (n->kind == ND_VAR && n->obj->is_local && gen_is_word(n->type)) {
+    } else if (gen_is_frame_word(n)) {
         gen_imm(g, OP_LDL, (uint32_t)gen_slot(g, n->obj));
     } else {
         gen_addr(g, n);

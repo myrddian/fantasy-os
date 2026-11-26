@@ -205,6 +205,7 @@ int codegen(Program *p, Image *out)
     check_links(&g);
     if (diag_count() == 0) {
         gen_program(&g);
+        peephole(out);
     }
     if (diag_count() == 0 && !image_layout(out)) {
         diag_error(NULL, 0, 0, "program does not fit below address 0x00C00000");

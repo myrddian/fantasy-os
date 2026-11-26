@@ -32,10 +32,16 @@ void gen_store(Gen *g, const Type *t)
     }
 }
 
-/* A word-sized local, which LDL and STL reach directly. */
+/* A word-sized local that LDL and STL may reach directly. A volatile one is always accessed
+ * through its address, which keeps LDL and STL free for the peephole rules (peephole.c). */
+int gen_is_frame_word(const Node *n)
+{
+    return n->kind == ND_VAR && n->obj->is_local && gen_is_word(n->type) && !n->type->is_volatile;
+}
+
 static int local_word(Gen *g, const Node *n, int32_t *slot)
 {
-    if (n->kind != ND_VAR || !n->obj->is_local || !gen_is_word(n->type)) {
+    if (!gen_is_frame_word(n)) {
         return 0;
     }
     *slot = gen_slot(g, n->obj);

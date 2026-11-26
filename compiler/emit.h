@@ -90,6 +90,9 @@ uint32_t image_operand(const Image *im, int i);
 /* The bytes of entry i: 0, 4 or 8. */
 int insn_size(const Insn *in);
 
+/* peephole.c: local rewrites of the finished list, run before image_layout. */
+void peephole(Image *im);
+
 /* image.c */
 void image_write_c32n(Image *im, Buffer *b);
 /* asm_out.c */

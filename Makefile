@@ -87,7 +87,7 @@ build/sound-tests: $(SOUND_TEST_SOURCES) tests/components/sound_test.h build/lib
 
 VIDEO_TEST_SOURCES = $(wildcard tests/components/video_*.c)
 
-build/video-tests: $(VIDEO_TEST_SOURCES) build/libcons32.a
+build/video-tests: $(VIDEO_TEST_SOURCES) tests/components/video_test.h build/libcons32.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) $(VIDEO_TEST_SOURCES) build/libcons32.a -o $@
 
 desktop: build/cons32-desktop

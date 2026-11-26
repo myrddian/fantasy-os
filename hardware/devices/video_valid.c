@@ -30,7 +30,7 @@ static bool sprite_result_valid(uint32_t value)
     return (value & UINT32_C(0xff00ff00)) == 0 && drawn + dropped <= 128;
 }
 
-static bool video_word_valid(enum video_word word, uint32_t value)
+bool video_word_valid(enum video_word word, uint32_t value)
 {
     switch (word) {
     case VIDEO_RASTER:

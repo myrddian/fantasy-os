@@ -62,6 +62,7 @@ static inline void reg_write(uint8_t *state, uint32_t index, uint32_t value)
 }
 
 void palette_reset(uint8_t *palette);
+uint64_t device_transfer_bytes(uint8_t *bytes, bool write, uint32_t data, uint32_t lanes);
 
 /* Text plane and boot font (text.c). */
 void text_reset(uint8_t *state);

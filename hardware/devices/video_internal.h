@@ -52,6 +52,9 @@ static inline void video_write(uint8_t *state, enum video_word word, uint32_t va
 }
 
 void video_reset(uint8_t *state);
+bool video_word_valid(enum video_word word, uint32_t value);
+uint64_t video_register_access(uint8_t *state, uint32_t offset, bool write, uint32_t data);
+uint64_t video_submit(uint8_t *state);
 uint32_t video_valid(const uint8_t *state);
 
 #endif

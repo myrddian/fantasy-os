@@ -1,4 +1,5 @@
 #include "sound_internal.h"
+#include "video_internal.h"
 
 #include <stddef.h>
 
@@ -12,7 +13,7 @@
 #define FONT_RAM_BASE UINT32_C(0xf0059000)
 #define IRQ_BASE UINT32_C(0xf005a000)
 
-static uint64_t transfer_bytes(uint8_t *bytes, bool write, uint32_t data, uint32_t lanes)
+uint64_t device_transfer_bytes(uint8_t *bytes, bool write, uint32_t data, uint32_t lanes)
 {
     if (write) {
         for (uint32_t lane = 0; lane < 4; lane++) {
@@ -162,13 +163,13 @@ uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, 
     bool write = command == CONS32_BUS_WRITE;
     uint8_t *window = buffer_window(state, address);
     if (window != NULL) {
-        return transfer_bytes(window, write, data, lanes);
+        return device_transfer_bytes(window, write, data, lanes);
     }
     if (address >= DISK_BASE && address < DISK_BASE + CONS32_SECTOR_BYTES) {
         if (reg_read(state, DISK_STATUS) == 1) {
             return BUS_FAILURE;
         }
-        return transfer_bytes(state + SECTOR_OFFSET + (address - DISK_BASE), write, data, lanes);
+        return device_transfer_bytes(state + SECTOR_OFFSET + (address - DISK_BASE), write, data, lanes);
     }
     if (lanes != 15) {
         return BUS_FAILURE;
@@ -187,6 +188,9 @@ uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, 
     }
     if (address >= CONS32_SOUND_BASE && address < CONS32_SOUND_BASE + 0x1000) {
         return sound_register_access(state, address - CONS32_SOUND_BASE, write, data);
+    }
+    if (address >= CONS32_VIDEO_BASE && address < CONS32_VIDEO_BASE + 0x100) {
+        return video_register_access(state, address - CONS32_VIDEO_BASE, write, data);
     }
     if (address >= DISK_BASE + 512 && address <= DISK_BASE + 520) {
         return disk_access(state, address - DISK_BASE, write, data);

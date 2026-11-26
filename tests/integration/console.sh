@@ -108,8 +108,8 @@ jq -e -s '
         .cursor == {x: 0, y: 29})
 ' "$scratch/edit.json" >/dev/null
 
-# Keyboard events: the desktop sends Enter (scancode 40, keypad 88) and Backspace (42) as type 1
-# events, pressed bit 16. Key-down acts, key-up and other keys do nothing.
+# Keyboard events (type 1) do nothing: the desktop sends Enter and Backspace as LF and BS
+# characters too, so the echo program reads only characters and sees each key once.
 push() { printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"input_push","arguments":{"word":%d}}}\n' "$1" "$2"; }
 {
     echo "$INIT"
@@ -128,7 +128,7 @@ push() { printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name"
 } | "$mcp" "$echo_program" > "$scratch/keys.json"
 jq -e -s '
     all(.[2:9][]; .result.isError == false) and
-    (.[11].result.structuredContent | .lines[0:3] == ["ab", "c", ""] and .cursor == {x: 0, y: 2})
+    (.[11].result.structuredContent | .lines[0:2] == ["abcd", ""] and .cursor == {x: 4, y: 0})
 ' "$scratch/keys.json" >/dev/null
 
 # The largest reply: every cell is a three-byte character, and the request ID is the longest the

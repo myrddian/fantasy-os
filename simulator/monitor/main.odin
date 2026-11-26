@@ -71,7 +71,7 @@ load_run :: proc(system: ^machine.Machine, options: Options) -> bool {
 	if options.rom != "" && !load_rom_file(system, options.rom) {
 		return false
 	}
-	if options.disk != "" && !load_disk_file(system, options.disk) {
+	if options.disk != "" && !machine.load_disk_file(system, options.disk) {
 		return false
 	}
 	switch {
@@ -200,7 +200,7 @@ trace_bus :: proc(edge: machine.Bus_Edge) {
 
 load_image :: proc(system: ^machine.Machine, path: string) -> bool {
 	data: [microcode.IMAGE_SIZE + 1]byte
-	count, ok := read_file(path, data[:])
+	count, ok := machine.read_host_file(path, data[:])
 	if !ok {
 		return false
 	}

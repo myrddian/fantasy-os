@@ -45,7 +45,7 @@ static void check_interrupt_calls(Program *p)
         if (s->callee->is_interrupt) {
             diag_error(at->file, at->line, at->col,
                        "cannot call interrupt handler '%s' directly; install it with "
-                       "SetInterruptHandler", s->callee->name);
+                       "SetInterruptHandler or __builtin_setivec", s->callee->name);
         }
     }
 }

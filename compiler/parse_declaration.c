@@ -175,7 +175,8 @@ static const Token *interrupt_prefix(Parser *ps)
 
 /* Parses one declaration. At block scope it returns the ND_DECL statements of its automatic
  * objects; a function definition is parsed whole at file scope. HolyC32 adds device
- * declarations (holyc.c) and the 'interrupt' prefix of a handler definition. */
+ * declarations (holyc.c) and the 'interrupt' prefix of a handler definition, which the
+ * __interrupt specifier gives in both dialects. */
 Node *parse_declaration(Parser *ps, int file_scope)
 {
     Node head;
@@ -196,6 +197,9 @@ Node *parse_declaration(Parser *ps, int file_scope)
     if (!parse_declspec(ps, &ds, 1)) {
         ps_syntax_error(ps, "expected a declaration", NULL);
         return NULL;
+    }
+    if (interrupt == NULL) {
+        interrupt = ds.interrupt_at;
     }
     if (ps_accept(ps, ";")) {
         if (!declares_tag(&ds)) {

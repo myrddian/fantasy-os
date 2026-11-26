@@ -1,0 +1,117 @@
+# CONS-32 C builtins v1
+
+The kernel is written in C ([ADR 0011](../../docs/adr/0011-phase5c-kernel.md#goals)), and it needs a few machine operations that C cannot express: interrupt control, interrupt handlers, the trap handler and the task switch. `cons32cc` provides them as builtins with names that C reserves for the implementation, `__builtin_…` and `__interrupt`. A call of a builtin is an ordinary C function call and `__interrupt` is a declaration specifier, so C mode gains no new syntax and no HolyC32 construct enters it ([ADR 0010](../../docs/adr/0010-phase5a-platform-and-compiler.md), [HolyC32 C mode](holyc32-v1.md#c-mode)). Every builtin is accepted in both dialects with the same meaning.
+
+A builtin name is recognized when it is followed by `(` and no declaration of that name is visible. A visible declaration of the same name wins, as for the [HolyC32 intrinsics](holyc32-v1.md#reserved-words). Arguments are converted to the parameter types as by assignment. No builtin is a constant expression, and none has an address.
+
+| Builtin | Needs | Code |
+| --- | --- | --- |
+| `void __builtin_ei(void)` | | `EI` |
+| `void __builtin_di(void)` | | `DI` |
+| `void __builtin_setivec(void (*handler)(void))` | | `LIT handler; SETIVEC` |
+| `void __builtin_settvec(uint32_t *frame, void (*handler)(void))` | `--isa=3` | frame, handler, `SETTVEC` |
+| `void __builtin_switch_context(uint32_t *save, uint32_t *load)` | | [the switch sequence](#context-switch) |
+
+A wrong argument count is an error, "'__builtin_ei' takes 0 arguments".
+
+## Target options
+
+- `--isa=3` writes a [C32N v3 image](../isa/native-v3.md#native-image), whose header is `43 33 32 4e 03 00 00 00`, and its `-S` assembly starts with `.version 3`. Only such a program may use `SETTVEC`: `__builtin_settvec`, or `SETTVEC` in a HolyC32 `asm` block, is otherwise an error, "'__builtin_settvec' needs native ISA v3; compile with --isa=3". The default is `--isa=2`, the C32N v2 image. `--isa=3` cannot be combined with `-c`, because [ELF objects](../abi/elf-v1.md) hold native ISA v2 code, and any other value is an error, "--isa must be 2 or 3".
+- `-nostart` leaves `compiler/runtime/start.c` out of the program and links the rest of the runtime as usual. The program must define `_start` with start.c's contract ([startup](../abi/c-calling-v1.md#startup)): the code at address 0 calls it and halts with its result, and it clears BSS and sets up the heap and console itself if it uses them. A program without one is an error, "-nostart needs a definition of _start". Since start.c also defines `abort`, `exit` and `abs`, a `-nostart` program may define them, and must if it calls them.
+
+## Interrupt handlers
+
+```c
+__interrupt void timer_tick(void);   /* lets __builtin_setivec install it before its definition */
+
+__interrupt void timer_tick(void)
+{
+    *CONS32_IRQ_ACK = 1;
+    ticks++;
+}
+
+__builtin_setivec(timer_tick);
+```
+
+`__interrupt` is a function specifier, written among the declaration specifiers in any position, like `inline`. It means exactly what HolyC32's `interrupt` prefix means ([HolyC32 interrupt handlers](holyc32-v1.md#interrupt-handlers)), and the code is the same: `ENTER m`, the body, `LEAVE`, `IRET` ([C calling convention](../abi/c-calling-v1.md#interrupt-handlers)). HolyC32 accepts `__interrupt` as well.
+
+- It applies only to a function declared at file scope, which takes no parameters and returns `void`. The errors are those of HolyC32, with the C wording: "'__interrupt' applies only to functions", "interrupt handler 'X' must be defined (declared) at file scope", "... cannot take parameters", "... must return void". `__interrupt` in a parameter, a member or a type name is the first of these.
+- Every declaration of a handler that says `__interrupt` (or HolyC32's `interrupt`) and every definition must agree, so a C prototype with `__interrupt` followed by a definition without it is "conflicting declarations of 'X': declared earlier as an interrupt handler". A C prototype without `__interrupt` is not compared, as before.
+- A handler cannot be called directly, in either dialect: "cannot call interrupt handler 'X' directly; install it with SetInterruptHandler or __builtin_setivec".
+
+## Interrupt control
+
+`__builtin_ei()` and `__builtin_di()` set and clear IE ([native ISA v2](../isa/native-v2.md#interrupts)). `__builtin_setivec(X)` installs handler X, which must be an interrupt handler's name or `&X`, as for `SetInterruptHandler`; anything else is "'__builtin_setivec' needs an interrupt handler".
+
+## Trap handler
+
+`__builtin_settvec(frame, handler)` pushes frame, then handler, then executes `SETTVEC` ([native ISA v3](../isa/native-v3.md#opcodes)). frame is the 76-byte trap frame, whose words 13–18 (offsets 52–72) the program writes with the trap stack, and whose STATUS it sets to 0, before the call ([kernel protocol](../isa/native-v3.md#kernel-protocol)). handler is any function of type `void (void)`. A handler of 0 removes the handler.
+
+The handler is entered by trap delivery, not by a call, on the trap stack with FP at its return-stack base, an empty return stack and IE clear. An ordinary C function works: its `ENTER` builds its frame on the trap stack. It must never return, because no return address exists. It reads the frame, and typically kills the task, frees the frame by writing 0 to STATUS and switches to another task with `__builtin_switch_context(0, next)`, or halts.
+
+## Context switch
+
+```c
+void __builtin_switch_context(uint32_t *save, uint32_t *load);
+```
+
+It saves the running context into the block at save, unless save is 0, and continues the context in the block at load. A context block is eight words:
+
+| Word | Offset | Register | `RDCTX`/`WRCTX` code |
+| --- | --- | --- | --- |
+| 0 | 0 | DSP | 0 |
+| 1 | 4 | RSP | 1 |
+| 2 | 8 | FP | 6 |
+| 3 | 12 | DS_LIMIT | 2 |
+| 4 | 16 | DS_BASE | 3 |
+| 5 | 20 | RS_LIMIT | 4 |
+| 6 | 24 | RS_BASE | 5 |
+| 7 | 28 | IE | 7 |
+
+**Resuming.** A context saved by the call continues after that call, with its stacks, frame and IE as they were at the call. A value the caller had on its data stack, such as the left operand of `x + (__builtin_switch_context(a, b), 0)`, is still there.
+
+**Fresh contexts.** A kernel builds a context that starts at a function `entry` this way: a return stack holding the one word `entry`, so RSP addresses it and RS_BASE is RSP + 4; FP = RS_BASE; an empty data stack, DSP = DS_BASE; and IE. The context starts at `entry`'s first instruction with that IE. `entry` must never return, since its return stack holds no return address.
+
+**Code.** Each call compiles to the sequence below, where `P` is a two-word static the compiler allocates for the call (shown as an anonymous `__D` symbol in `-S` output) and `save` and `load` stand for the code of the arguments, evaluated left to right. Every instruction is exempt from the peephole pass. The labels are internal.
+
+```text
+        save                    ; the arguments, left to right
+        load
+        CALL Ls                 ; pushes the address of JMP La, where a saved context resumes
+        JMP La
+Ls:     LIT P+4; STORE          ; stash load
+        LIT P; STORE            ; stash save: the data stack is now as it was at the call
+        LIT P; LOAD; JZ Ld      ; save = 0: discard the running context
+        SPILL
+        RDCTX 0; LIT P; LOAD; STORE                 ; DSP, before RDCTX pushed
+        RDCTX 1; LIT P; LOAD; LIT 4; ADD; STORE     ; RSP, with the address CALL pushed
+        RDCTX 6; LIT P; LOAD; LIT 8; ADD; STORE     ; FP
+        RDCTX 2; LIT P; LOAD; LIT 12; ADD; STORE    ; DS_LIMIT
+        RDCTX 3; LIT P; LOAD; LIT 16; ADD; STORE    ; DS_BASE
+        RDCTX 4; LIT P; LOAD; LIT 20; ADD; STORE    ; RS_LIMIT
+        RDCTX 5; LIT P; LOAD; LIT 24; ADD; STORE    ; RS_BASE
+        RDCTX 7; LIT P; LOAD; LIT 28; ADD; STORE    ; IE
+Ld:     DI
+        LIT P+4; LOAD                               ; the floor: load stays on the stack
+        DUP; LIT 20; ADD; LOAD; WRCTX 4             ; RS_LIMIT
+        DUP; LIT 24; ADD; LOAD; WRCTX 5             ; RS_BASE
+        DUP; LIT 4; ADD; LOAD; WRCTX 1              ; RSP
+        DUP; LIT 8; ADD; LOAD; WRCTX 6              ; FP
+        DUP; LIT 12; ADD; LOAD; WRCTX 2             ; DS_LIMIT
+        DUP; LIT 16; ADD; LOAD; WRCTX 3             ; DS_BASE
+        LIT P+4; LOAD; LIT 28; ADD; LOAD; JZ Lr     ; the new context's IE
+        LIT P+4; LOAD; LOAD; WRCTX 0                ; DSP, last
+        IRET
+Lr:     LIT P+4; LOAD; LOAD; WRCTX 0                ; DSP, last
+        RET
+La:
+```
+
+The writes follow the task-switch order of [native ISA v2](../isa/native-v2.md#context-registers): RS_LIMIT, RS_BASE, RSP, FP, DS_LIMIT, DS_BASE and DSP last, and nothing between the return-stack writes and the final `IRET` or `RET` uses the return stack. That instruction pops the new context's resume address: `JMP La` for a context this sequence saved, `entry` for a fresh one. `IRET` sets IE to 1. `RET` leaves it as `DI` left it, 0. So the new context continues with its own IE whatever IE the switch ran with.
+
+**Data stacks.** The sequence runs on the old context's data stack until it writes DSP. Let D be DSP at the call, after the arguments were stashed. The floor entry at D − 4 stays below the working entries from the `LIT P+4` after `Ld` to the DSP write. The `WRCTX 3` drops it from the chip and leaves DSP at D − 4, and it is never read again. So while the new DS_LIMIT is in force, the sequence pushes only while DSP is D − 4 or D − 8 and pops only while DSP is D − 8 or D − 12, never at D. The requirements are:
+
+- The new context's DS_LIMIT must differ from D − 4 and D − 8, and its DS_BASE from D − 8 and D − 12. Two data stacks that do not overlap meet this whenever the old one has room for four more entries. In particular adjacent stacks, one's DS_BASE being the other's DS_LIMIT, are allowed in both directions, although the old context's D is its DS_BASE when it switches with an empty stack.
+- `SPILL` makes the old stack's RAM image complete before the save. When save is 0 the old stack is not spilled, and its entries are lost.
+
+**Interrupts.** Interrupts are disabled from `Ld` on, so the load is never interrupted. The save runs with the IE of the call, and an interrupt taken there runs on the old context's stacks and returns before the save goes on, which is harmless. `P` is shared by every execution of one call site, so an interrupt handler that itself switches contexts must not interrupt a switch: a kernel calls it with interrupts disabled. The saved IE is the IE at the call.

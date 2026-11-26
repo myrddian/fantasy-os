@@ -1,0 +1,136 @@
+#include "parse.h"
+
+#include "opcode.h"
+
+#include <string.h>
+
+/*
+ * Calls of native operations. Each compiles to its operands, left to right, then one opcode, or
+ * for __builtin_switch_context to the sequence of codegen_context.c. HolyC32 supplies its
+ * intrinsics through holyc_builtin. The C builtins of spec/lang/c-builtins-v1.md are reserved
+ * names, so they need no new syntax and are accepted in both dialects.
+ */
+
+static const Intrinsic c_builtins[] = {
+    {"__builtin_setivec", ND_NATIVE, OP_SETIVEC, 1, ty_void, {ARG_INTERRUPT, ARG_INT}, 2},
+    {"__builtin_ei", ND_NATIVE, OP_EI, 0, ty_void, {ARG_INT, ARG_INT}, 2},
+    {"__builtin_di", ND_NATIVE, OP_DI, 0, ty_void, {ARG_INT, ARG_INT}, 2},
+    {"__builtin_settvec", ND_NATIVE, OP_SETTVEC, 2, ty_void, {ARG_WORD_PTR, ARG_FUNCTION}, 3},
+    {"__builtin_switch_context", ND_SWITCH_CONTEXT, OP_HALT, 2, ty_void,
+     {ARG_WORD_PTR, ARG_WORD_PTR}, 2},
+    {NULL, ND_NATIVE, OP_HALT, 0, NULL, {ARG_INT, ARG_INT}, 2}};
+
+static Type *arg_type(Parser *ps, ArgKind kind)
+{
+    Type *ft;
+
+    switch (kind) {
+    case ARG_INT: return ty_int;
+    case ARG_UINT: return ty_uint;
+    case ARG_WORD_PTR: return type_pointer(ps->arena, ty_uint);
+    default: break;
+    }
+    ft = type_function(ps->arena, ty_void);
+    ft->is_prototype = 1;
+    return type_pointer(ps->arena, ft);
+}
+
+/* An interrupt handler argument: a handler's name, or & of one. */
+static Node *handler_argument(Parser *ps, const Intrinsic *in, Node *a)
+{
+    const Node *v = a->kind == ND_ADDR ? a->lhs : a;
+
+    if (sema_is_error(a)) {
+        return a;
+    }
+    if (v->kind != ND_VAR || !v->obj->is_interrupt) {
+        ps_error(ps, a->tok, "'%s' needs an interrupt handler", in->name);
+        return sema_error_node(ps, a->tok);
+    }
+    return sema_rvalue(ps, a);
+}
+
+static Node *convert_argument(Parser *ps, const Intrinsic *in, int i, Node *a)
+{
+    if (in->arg[i] == ARG_INTERRUPT) {
+        return handler_argument(ps, in, a);
+    }
+    return sema_convert_assign(ps, arg_type(ps, in->arg[i]), a, a->tok, "argument");
+}
+
+/* The arguments in parentheses into args, up to two. Returns how many there were. */
+static int parse_arguments(Parser *ps, Node **args)
+{
+    int count = 0;
+
+    ps_expect(ps, "(");
+    while (!ps_at(ps, ")") && !ps->panic) {
+        Node *a = parse_assign(ps);
+
+        if (count < 2) {
+            args[count] = a;
+        }
+        count++;
+        if (!ps_accept(ps, ",")) {
+            break;
+        }
+    }
+    ps_expect(ps, ")");
+    return count;
+}
+
+/* The two-word static that __builtin_switch_context stashes its pointers in. */
+static Obj *stash_pair(Parser *ps, const Token *tok)
+{
+    Obj *obj = obj_static(ps, NULL, type_array(ps->arena, ty_uint, 2), tok);
+
+    obj->is_defined = 1;
+    return obj;
+}
+
+Node *native_call(Parser *ps, const Intrinsic *in, const Token *tok)
+{
+    Node *n = node_new(ps->arena, in->kind, tok);
+    Node *args[2];
+    int count = parse_arguments(ps, args);
+    int i;
+
+    if (count != in->argc) {
+        ps_error(ps, tok, "'%s' takes %d argument%s", in->name, in->argc, in->argc == 1 ? "" : "s");
+        return sema_error_node(ps, tok);
+    }
+    if (ps->prog->isa < in->isa) {
+        ps_error(ps, tok, "'%s' needs native ISA v%d; compile with --isa=%d", in->name, in->isa,
+                 in->isa);
+        return sema_error_node(ps, tok);
+    }
+    for (i = 0; i < count; i++) {
+        args[i] = convert_argument(ps, in, i, args[i]);
+        if (sema_is_error(args[i])) {
+            return sema_error_node(ps, tok);
+        }
+    }
+    n->lhs = count > 0 ? args[0] : NULL;
+    n->rhs = count > 1 ? args[1] : NULL;
+    n->value = (uint32_t)in->op;
+    n->type = in->ret;
+    if (in->kind == ND_SWITCH_CONTEXT) {
+        n->obj = stash_pair(ps, tok);
+    }
+    return n;
+}
+
+Node *c_builtin(Parser *ps, const Token *tok)
+{
+    int i;
+
+    if (strncmp(tok->text, "__builtin_", 10) != 0 || !ps_at(ps, "(")) {
+        return NULL;
+    }
+    for (i = 0; c_builtins[i].name != NULL; i++) {
+        if (strcmp(tok->text, c_builtins[i].name) == 0) {
+            return native_call(ps, &c_builtins[i], tok);
+        }
+    }
+    return NULL;
+}

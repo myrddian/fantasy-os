@@ -83,6 +83,31 @@ cmp "$scratch/in100000" "$scratch/again" || fail "refill differs"
 "$tool" "$image" rm /SYS
 [ "$("$tool" "$image" ls / | grep -c '<DIR>')" = 0 ] || fail "directories remain"
 
+# write replaces a file, append extends it, and a full disk refuses both without a change.
+make_file big 3000
+make_file mid 1700
+head -c 1000 "$scratch/big" > "$scratch/head"
+tail -c 2000 "$scratch/big" > "$scratch/tail"
+"$tool" "$image" put "$scratch/head" /GROW.TXT
+"$tool" "$image" append "$scratch/tail" /GROW.TXT
+"$tool" "$image" get /GROW.TXT "$scratch/grown"
+cmp "$scratch/big" "$scratch/grown" || fail "append differs"
+"$tool" "$image" write "$scratch/mid" /GROW.TXT
+"$tool" "$image" get /GROW.TXT "$scratch/grown"
+cmp "$scratch/mid" "$scratch/grown" || fail "write differs"
+"$tool" "$image" write "$scratch/mid" /MADE.TXT
+"$tool" "$image" append "$scratch/mid" /APPENDED.TXT
+"$tool" "$image" get /APPENDED.TXT "$scratch/grown"
+cmp "$scratch/mid" "$scratch/grown" || fail "append to a missing file differs"
+[ "$("$tool" "$image" ls / | grep -c 'GROW.TXT	1700')" = 1 ] || fail "write size"
+"$tool" "$image" mkdir /DIR
+expect_unchanged "is a directory" "$tool" "$image" write "$scratch/mid" /DIR
+expect_unchanged "is a directory" "$tool" "$image" append "$scratch/mid" /DIR
+expect_unchanged "space" "$tool" "$image" write "$scratch/huge" /GROW.TXT
+expect_unchanged "space" "$tool" "$image" append "$scratch/huge" /GROW.TXT
+expect_status 2 "Usage" "$tool" "$image" write "$scratch/mid"
+expect_status 2 "Usage" "$tool" "$image" append "$scratch/mid"
+
 expect_status 2 "Usage" "$tool"
 expect_status 2 "Usage" "$tool" "$image" frobnicate
 expect_status 2 "Usage" "$tool" "$image" ls

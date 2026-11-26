@@ -219,6 +219,7 @@ void gen_expr(Gen *g, Node *n)
     case ND_POST_OP: gen_update(g, n, 1); return;
     case ND_VA_ARG: gen_va_arg(g, n); return;
     case ND_NATIVE: gen_native(g, n); return;
+    case ND_SWITCH_CONTEXT: gen_switch_context(g, n); return;
     default: break;
     }
     if (is_plain_binary(n->kind)) {
@@ -240,6 +241,7 @@ void gen_discard(Gen *g, Node *n)
     case ND_CAST: gen_discard(g, n->lhs); return;
     case ND_COND: gen_cond(g, n, 0); return;
     case ND_VA_START: gen_va_start(g, n); return;
+    case ND_SWITCH_CONTEXT: gen_switch_context(g, n); return;
     case ND_NATIVE:
     case ND_CALL:
         if (n->kind == ND_NATIVE) {

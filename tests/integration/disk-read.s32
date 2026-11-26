@@ -1,0 +1,16 @@
+; Read sector 0 of the disk and halt with its first word on top of the stack.
+    LIT 1
+    LIT 0xf0054208
+    STORE
+wait:
+    LIT 0xf0054204
+    LOAD
+    LIT 2
+    XOR
+    JZ ready
+    LIT 0
+    JZ wait
+ready:
+    LIT 0xf0054000
+    LOAD
+    HALT

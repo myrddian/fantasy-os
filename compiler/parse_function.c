@@ -120,7 +120,7 @@ static void parse_unit(Parser *ps)
     scope_pop(ps);
 }
 
-Program *parse_program(TokenList **files, int count)
+Program *parse_program(TokenList **files, int count, int isa)
 {
     static Arena arena;
     Program *prog = arena_alloc(&arena, sizeof *prog);
@@ -130,6 +130,7 @@ Program *parse_program(TokenList **files, int count)
 
     prog->units = arena_alloc(&arena, sizeof *prog->units * (size_t)(count > 0 ? count : 1));
     prog->unit_count = count;
+    prog->isa = isa;
     for (i = 0; i < count; i++) {
         Parser ps;
 

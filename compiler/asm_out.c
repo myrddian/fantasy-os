@@ -1,7 +1,7 @@
 #include "emit.h"
 
-/* The -S writer: native-v2 assembly that cons32-native assembles to the same bytes as
- * image_write_c32n (spec/abi/c-calling-v1.md#assembly-output). */
+/* The -S writer: native assembly, of the image's ISA version, that cons32-native assembles to
+ * the same bytes as image_write_c32n (spec/abi/c-calling-v1.md#assembly-output). */
 
 static const char *const mnemonics[OP_LAST_NATIVE + 1] = {
     "HALT", "LIT", "DUP", "DROP", "SWAP", "ADD", "SUB", "AND", "OR", "XOR", "EQ", "ULT",
@@ -9,7 +9,7 @@ static const char *const mnemonics[OP_LAST_NATIVE + 1] = {
     "LOADB", "LOADBS", "STOREB", "LOADH", "LOADHS", "STOREH", "SHL", "SHR", "SAR", "MUL", "DIV",
     "MOD", "DIVU", "MODU", "NEG", "NOT", "LT", "GT", "LE", "OVER", "ROT", "PICK", "CALLI",
     "JMPI", "ENTER", "LEAVE", "LDL", "STL", "LEAL", "EI", "DI", "IRET", "SETIVEC", "RDCTX",
-    "WRCTX", "SPILL"
+    "WRCTX", "SPILL", "SETTVEC"
 };
 
 const char *op_mnemonic(int op)
@@ -88,11 +88,13 @@ static void put_operand(Buffer *b, const Image *im, int i)
     }
 }
 
-void asm_write(Image *im, Buffer *b)
+void asm_write(Image *im, Buffer *b, int version)
 {
     int i;
 
-    buf_puts(b, "; cons32cc output (spec/abi/c-calling-v1.md)\n.version 2\n");
+    buf_puts(b, "; cons32cc output (spec/abi/c-calling-v1.md)\n.version ");
+    put_unsigned(b, (uint32_t)version);
+    buf_putc(b, '\n');
     for (i = 0; i < im->count; i++) {
         const Insn *in = &im->code[i];
 

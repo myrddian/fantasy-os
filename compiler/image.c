@@ -1,7 +1,8 @@
 #include "emit.h"
 
-/* The C32N v2 image writer (spec/isa/native-v2.md#native-image): the header, then every word
- * of the instruction list, little-endian, loaded at address 0. */
+/* The C32N image writer (spec/isa/native-v2.md#native-image, native-v3.md#native-image): the
+ * header of the given version, then every word of the instruction list, little-endian, loaded at
+ * address 0. This is the only place that writes the header. */
 
 static void put_word(Buffer *b, uint32_t w)
 {
@@ -14,11 +15,12 @@ static void put_word(Buffer *b, uint32_t w)
     buf_put(b, bytes, sizeof bytes);
 }
 
-void image_write_c32n(Image *im, Buffer *b)
+void image_write_c32n(Image *im, Buffer *b, int version)
 {
-    static const char header[8] = { 'C', '3', '2', 'N', 2, 0, 0, 0 };
+    char header[8] = { 'C', '3', '2', 'N', 0, 0, 0, 0 };
     int i;
 
+    header[4] = (char)version;
     buf_put(b, header, sizeof header);
     for (i = 0; i < im->count; i++) {
         const Insn *in = &im->code[i];

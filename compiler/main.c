@@ -3,6 +3,7 @@
 #include "codegen.h"
 #include "diag.h"
 #include "elf_out.h"
+#include "options.h"
 #include "preproc.h"
 #include "sys.h"
 
@@ -10,108 +11,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAX_INPUTS 256
-#define MAX_INCLUDES 64
 #define RUNTIME_FILES 5
 
+/* start.c comes first: -nostart leaves it out. */
 static const char *const runtime_files[RUNTIME_FILES] = { "start.c", "string.c", "malloc.c",
                                                           "print.c", "console.c" };
-
-typedef struct Options {
-    Dialect dialect;
-    int preprocess_only;
-    int assembly_only;
-    int check_only;
-    int object; /* -c */
-    const char *output;
-    const char *includes[MAX_INCLUDES + 2]; /* then the runtime directory and NULL */
-    int include_count;
-    const char *inputs[MAX_INPUTS];
-    int input_count;
-} Options;
-
-static const char usage[] =
-    "usage: cons32cc [-HC | -std=c] [-c | -S | -E] [--check] [-I dir]... [-o out] file...\n"
-    "  -c       write an ELF relocatable object of the inputs alone, without the runtime\n"
-    "  --check  parse and check only, writing nothing\n";
-
-static int add_path(const char **list, int *count, int capacity, const char *path, const char *what)
-{
-    if (*count >= capacity) {
-        diag_error(NULL, 0, 0, "too many %s", what);
-        return 0;
-    }
-    list[*count] = path;
-    (*count)++;
-    return 1;
-}
-
-/* Returns the number of arguments consumed, or 0 after reporting an error. */
-static int parse_option(Options *opt, int argc, char **argv, int i)
-{
-    const char *arg = argv[i];
-
-    if (strcmp(arg, "-HC") == 0) {
-        opt->dialect = DIALECT_HOLYC;
-    } else if (strcmp(arg, "-std=c") == 0) {
-        opt->dialect = DIALECT_C;
-    } else if (strcmp(arg, "-S") == 0) {
-        opt->assembly_only = 1;
-    } else if (strcmp(arg, "-E") == 0) {
-        opt->preprocess_only = 1;
-    } else if (strcmp(arg, "-c") == 0) {
-        opt->object = 1;
-    } else if (strcmp(arg, "--check") == 0) {
-        opt->check_only = 1;
-    } else if (strcmp(arg, "-I") == 0 || strcmp(arg, "-o") == 0) {
-        if (i + 1 >= argc) {
-            diag_error(NULL, 0, 0, "option %s needs an argument", arg);
-            return 0;
-        }
-        if (arg[1] == 'o') {
-            opt->output = argv[i + 1];
-        } else if (!add_path(opt->includes, &opt->include_count, MAX_INCLUDES, argv[i + 1],
-                             "include directories")) {
-            return 0;
-        }
-        return 2;
-    } else {
-        diag_error(NULL, 0, 0, "unknown option %s", arg);
-        return 0;
-    }
-    return 1;
-}
-
-static int parse_args(Options *opt, int argc, char **argv)
-{
-    int i = 1;
-
-    while (i < argc) {
-        int used;
-
-        if (argv[i][0] != '-' || argv[i][1] == '\0') {
-            if (!add_path(opt->inputs, &opt->input_count, MAX_INPUTS, argv[i], "input files")) {
-                return 0;
-            }
-            i++;
-            continue;
-        }
-        used = parse_option(opt, argc, argv, i);
-        if (used == 0) {
-            return 0;
-        }
-        i += used;
-    }
-    if (opt->input_count == 0) {
-        diag_error(NULL, 0, 0, "no input files");
-        return 0;
-    }
-    if (opt->object && (opt->assembly_only || opt->preprocess_only)) {
-        diag_error(NULL, 0, 0, "-c cannot be combined with %s", opt->assembly_only ? "-S" : "-E");
-        return 0;
-    }
-    return 1;
-}
 
 /* The runtime directory: CONS32_RUNTIME, else compiler/runtime beside the binary's build
  * directory (build/cons32cc finds ../compiler/runtime). Returns a malloc'd path or NULL. */
@@ -203,13 +107,13 @@ static int write_output(Options *opt, Program *prog)
 
     image_init(&image);
     buf_init(&out);
-    if (codegen(prog, &image, opt->object) == 0) {
+    if (codegen(prog, &image, opt->object, opt->no_start) == 0) {
         if (opt->assembly_only) {
-            asm_write(&image, &out);
+            asm_write(&image, &out, opt->isa);
         } else if (opt->object) {
             elf_write(&image, &out);
         } else {
-            image_write_c32n(&image, &out);
+            image_write_c32n(&image, &out, opt->isa);
         }
         if (path == NULL) {
             path = opt->assembly_only ? "a.s32" : opt->object ? "a.o" : "a.c32n";
@@ -226,7 +130,7 @@ static int write_output(Options *opt, Program *prog)
 
 /* Appends the runtime sources, always as C, after the user's files, so the user's top-level
  * statements run first and the link check sees the runtime's definitions. An object (-c) gets
- * no runtime: its runtime calls stay undefined. */
+ * no runtime: its runtime calls stay undefined. -nostart leaves out start.c. */
 static int add_runtime_units(Options *opt, const char *runtime, TokenList **units, int *count)
 {
     int i;
@@ -235,7 +139,7 @@ static int add_runtime_units(Options *opt, const char *runtime, TokenList **unit
         diag_error(NULL, 0, 0, "cannot find the runtime: set CONS32_RUNTIME");
         return 0;
     }
-    for (i = 0; i < RUNTIME_FILES; i++) {
+    for (i = opt->no_start ? 1 : 0; i < RUNTIME_FILES; i++) {
         char *path = join_path(runtime, runtime_files[i]);
 
         if (path == NULL) {
@@ -269,7 +173,7 @@ static int compile(Options *opt, const char *runtime)
     if (diag_count() != 0) {
         return 0;
     }
-    prog = parse_program(units, count);
+    prog = parse_program(units, count, opt->isa);
     if (sema_check(prog) != 0) {
         return 0;
     }
@@ -285,8 +189,8 @@ int main(int argc, char **argv)
     char *runtime;
 
     memset(&opt, 0, sizeof opt);
-    if (!parse_args(&opt, argc, argv)) {
-        sys_diag(usage);
+    if (!options_parse(&opt, argc, argv)) {
+        sys_diag(options_usage);
         return 1;
     }
     runtime = runtime_dir(argv[0]);

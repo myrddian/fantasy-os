@@ -87,10 +87,11 @@ Reading past the W words is undefined, as in C. A `va_list` stays valid only whi
 
 A HolyC32 `interrupt U0 Name() { … }` ([HolyC32](../lang/holyc32-v1.md#interrupt-handlers)) is entered by vector 6, which has pushed the interrupted NPC to the return stack and cleared IE. It runs on the interrupted task's data and return stacks.
 
+- A C function declared with [`__interrupt`](../lang/c-builtins-v1.md#interrupt-handlers) is the same kind of handler with the same code.
 - It is compiled as `ENTER m`, the body, `LEAVE`, `IRET`. It takes no parameters, pushes no count word and returns no value. `return;` inside it jumps to that epilogue.
 - It saves nothing beyond what `IRET` restores. No registers exist, the interrupted code's FP is saved and restored by `ENTER` and `LEAVE`, and the interrupted code's data-stack temporaries stay below the handler's, which are balanced at every statement boundary, so the handler leaves the data stack exactly as it found it.
 - It may call compiled functions, which follow this convention as usual. It must acknowledge its source at the interrupt controller and may `EI` to allow nesting.
-- Its address is installed with `SETIVEC` (`SetInterruptHandler`). It is never at address 0, because the startup code occupies address 0.
+- Its address is installed with `SETIVEC` (`SetInterruptHandler`, or `__builtin_setivec` in C). It is never at address 0, because the startup code occupies address 0.
 
 ## Program memory layout
 
@@ -117,7 +118,7 @@ The loader clears all RAM outside the image, so BSS starts out zero. The startup
 
 ### Startup
 
-The code at address 0 is `CALL _start`, then `HALT`, so the value `_start` returns is the halt TOS. A relocatable object built with `-c` has neither: its entry is `__cc_entry` ([ELF objects v1](elf-v1.md#entry)). `_start` is the C function in `compiler/runtime/start.c`, which the compiler links into every program (a program that has no `_start`, such as one built without the runtime, halts with 0). It does the following in order:
+The code at address 0 is `CALL _start`, then `HALT`, so the value `_start` returns is the halt TOS. A relocatable object built with `-c` has neither: its entry is `__cc_entry` ([ELF objects v1](elf-v1.md#entry)). `_start` is the C function in `compiler/runtime/start.c`, which the compiler links into every program (a program that has no `_start`, such as one built without the runtime, halts with 0). With [`-nostart`](../lang/c-builtins-v1.md#target-options) the compiler leaves start.c out and the program must define `_start` itself, or the compile fails. start.c's `_start` does the following in order:
 
 1. clears BSS, from `__bss_start` to `__bss_end`
 2. gives the allocator the heap from `__heap_start` up to `00C00000`
@@ -147,4 +148,4 @@ The code generator may append these routines. They are not C functions: they use
 
 ## Assembly output
 
-`cons32cc -S` writes native assembly that `cons32-native asm` assembles to the same bytes as the image: `.version 2`, one instruction per line, labels for functions, objects and branch targets, and `.word` for data. A data word or operand that refers to an address outside the image (BSS) or to an address plus a nonzero offset is written as a number, with the symbol in a comment.
+`cons32cc -S` writes native assembly that `cons32-native asm` assembles to the same bytes as the image: `.version 2`, or `.version 3` with `--isa=3`, one instruction per line, labels for functions, objects and branch targets, and `.word` for data. A data word or operand that refers to an address outside the image (BSS) or to an address plus a nonzero offset is written as a number, with the symbol in a comment.

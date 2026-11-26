@@ -63,6 +63,9 @@ console_read :: proc(system: ^machine.Machine, id: json.Value) -> bool {
 			break
 		}
 	}
+	if len(reply.buf) + 1 > MAX_RESPONSE_BYTES {
+		return tool_error(id, OVERSIZE_MESSAGE)
+	}
 	return write_frame(reply.buf[:])
 }
 

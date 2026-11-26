@@ -267,13 +267,26 @@ initialize :: proc(server: ^Server, id: json.Value, params: json.Object) -> bool
 	return true
 }
 
+// A reply that would exceed the response cap is replaced by a small tool error with the same
+// ID, so a large result never ends the session. The error always fits: an ID has at most 128
+// bytes, and its escaped form stays below 800.
 reply :: proc(id: json.Value, result: $T) -> bool {
-	return send(struct {
+	data, err := json.marshal(struct {
 		jsonrpc: string,
 		id: json.Value,
 		result: T,
-	}{"2.0", id, result})
+	}{"2.0", id, result}, JSON_OPTIONS)
+	if err != nil {
+		return false
+	}
+	defer delete(data)
+	if len(data) + 1 > MAX_RESPONSE_BYTES {
+		return tool_error(id, OVERSIZE_MESSAGE)
+	}
+	return write_frame(data)
 }
+
+OVERSIZE_MESSAGE :: "The reply would exceed the 8192-byte response cap"
 
 rpc_error :: proc(id: json.Value, code: int, message: string) -> bool {
 	// An unknown or unusable request ID is represented by null on the wire.

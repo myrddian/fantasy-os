@@ -84,6 +84,22 @@ jq -e '
     .structuredContent.cursor == {x: 0, y: 0}
 ' "$scratch/rows-last.json" >/dev/null
 
+# An ID of 128 control characters is echoed as 768 bytes of \u escapes, so the full screen no
+# longer fits. The server answers with a small tool error and keeps the session alive.
+escape_id=$(awk 'BEGIN { for (i = 0; i < 128; i++) printf "\\u0001" }')
+{
+    echo "$INIT"
+    awk 'BEGIN { for (i = 2; i <= 12; i++)
+        printf "{\"jsonrpc\":\"2.0\",\"id\":%d,\"method\":\"tools/call\",\"params\":{\"name\":\"run_clocks\",\"arguments\":{\"clocks\":4096}}}\n", i }'
+    printf '{"jsonrpc":"2.0","id":"%s","method":"tools/call","params":{"name":"console_read"}}\n' "$escape_id"
+    echo '{"jsonrpc":"2.0","id":"after","method":"ping"}'
+} | "$mcp" "$rows_program" > "$scratch/escape.json"
+jq -e -s '
+    all(.[]; tojson | length <= 8192) and
+    (.[-2].result.isError == true) and (.[-2].id | length) == 128 and
+    (.[-1] | .id == "after" and .result == {})
+' "$scratch/escape.json" >/dev/null
+
 # The monitor's text export and the MCP reading of the same program agree.
 "$monitor" --native "$hello_program" --text "$scratch/hello.txt" >/dev/null
 test "$(wc -l < "$scratch/hello.txt" | tr -d '[:space:]')" = 30

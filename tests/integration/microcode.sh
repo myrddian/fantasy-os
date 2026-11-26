@@ -77,6 +77,13 @@ trace=$("$monitor" "$scratch/ie.c32u")
 printf '%s\n' "$trace" | grep -qx 'clock 02  uPC 000  PASS_M A0 FOUR -> IE  IE=00000004'
 printf '%s\n' "$trace" | grep -qx 'clock 03  uPC 001  PASS_M A0 IE -> M0  M0=00000000'
 
+# DEST FAULT_VECTOR (ABI v7) prints the same way, and FAULT_ADDRESS reads the latch.
+printf '%s\n' 'NOT A0 ZERO -> FAULT_VECTOR' 'PASS_M A0 FAULT_ADDRESS -> M0' 'HALT' > "$scratch/fv.uasm"
+"$assembler" "$scratch/fv.uasm" > "$scratch/fv.c32u"
+trace=$("$monitor" "$scratch/fv.c32u")
+printf '%s\n' "$trace" | grep -qx 'clock 02  uPC 000  NOT A0 ZERO -> FAULT_VECTOR  FAULT_VECTOR=FFFFFFFF'
+printf '%s\n' "$trace" | grep -qx 'clock 03  uPC 001  PASS_M A0 FAULT_ADDRESS -> M0  M0=00000000'
+
 # .include reads relative to the including file and errors name the included file.
 mkdir "$scratch/inc"
 printf '%s\n' 'PASS_M A0 ONE -> A1' '.include "inc/leaf.uasm"' 'HALT' > "$scratch/top.uasm"

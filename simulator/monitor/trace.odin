@@ -70,18 +70,25 @@ destination_value :: proc(
 		case .RS_BASE:
 			return native_state.rs_base, true
 		case .IE:
-			return ie_value(system, micro, after), true
+			return bit_value(system, micro, after, .IE), true
+		case .FAULT_VECTOR:
+			return bit_value(system, micro, after, .Fault_Vector), true
 		}
 	}
 	return 0, false
 }
 
-// DEST IE stores only bit 0, so the trace prints the full ALU result from the retired operands
-// (spec/microcode/format-v1.md). A load into IE prints the stored bit, since the loaded word is
-// not observable.
-ie_value :: proc(system: ^machine.Machine, micro: microcode.Micro, after: machine.State) -> u32 {
+// DEST IE and DEST FAULT_VECTOR store only bit 0, so the trace prints the full ALU result from the
+// retired operands (spec/microcode/format-v1.md). A load into either prints the stored bit, since
+// the loaded word is not observable.
+bit_value :: proc(
+	system: ^machine.Machine,
+	micro: microcode.Micro,
+	after: machine.State,
+	bit: cpu.Signal,
+) -> u32 {
 	if micro.mem == .LOAD || micro.mem == .LOADB {
-		return u32(cpu.cons32_cpu_observe(system.cpu_state, .IE))
+		return u32(cpu.cons32_cpu_observe(system.cpu_state, bit))
 	}
 	return microcode.alu_value(micro, after.a_operand, after.m_operand)
 }

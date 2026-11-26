@@ -6,12 +6,12 @@ static bool valid_fields(const Microinstruction *ins)
     bool uses_rpush = ins->dest_kind == DEST_M_SPACE && ins->dest == DEST_RPUSH;
     uint32_t bus_users = (ins->mem != MEM_NONE) + (ins->m == M_RPOP) + uses_rpush;
 
-    if (ins->alu > ALU_DEPOSIT || ins->l > L_NOS || ins->m > M_IE ||
+    if (ins->alu > ALU_DEPOSIT || ins->l > L_NOS || ins->m > M_IR_ADDRESS ||
         ins->dest_kind > DEST_M_SPACE || ins->mem > MEM_STOREB) {
         return false;
     }
     if ((ins->dest_kind == DEST_NONE && ins->dest != 0) ||
-        (ins->dest_kind == DEST_M_SPACE && ins->dest > DEST_IE)) {
+        (ins->dest_kind == DEST_M_SPACE && ins->dest > DEST_FAULT_VECTOR)) {
         return false;
     }
     if (bitfield ? ins->position + ins->width > 32 : (ins->position != 0 || ins->width != 1)) {

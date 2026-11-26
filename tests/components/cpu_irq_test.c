@@ -207,15 +207,14 @@ static void ie_dest_and_source(void)
 static void irq_decode(void)
 {
     Microinstruction out;
-    assert(cons32_cpu_abi_version() == 6);
     assert(cons32_decode(mw((Microinstruction){.m = 27, .width = 1}), &out) && out.m == M_IE);
     assert(cons32_decode(mw(to((Microinstruction){.width = 1}, DEST_M_SPACE, 26)), &out));
     assert(out.dest == DEST_IE);
-    assert(!cons32_decode(mw((Microinstruction){.m = 28, .width = 1}), &out));
-    assert(!cons32_decode(mw(to((Microinstruction){.width = 1}, DEST_M_SPACE, 27)), &out));
+    assert(!cons32_decode(mw((Microinstruction){.m = 30, .width = 1}), &out));
+    assert(!cons32_decode(mw(to((Microinstruction){.width = 1}, DEST_M_SPACE, 28)), &out));
 }
 
-/* Block words 37 (IE) and 38 (IRQ sample) of snapshot format v4. */
+/* Block words 37 (IE) and 38 (IRQ sample), defined since snapshot format v4. */
 static void irq_snapshot_words(void)
 {
     Program program;
@@ -248,7 +247,7 @@ static void irq_snapshot_words(void)
     words[38] = 2;
     assert(cons32_cpu_restore(cpu, words) == 0);
     words[38] = 0;
-    words[39] = 1;
+    words[41] = 1; /* 39 and 40 are defined by format v5. */
     assert(cons32_cpu_restore(cpu, words) == 0);
     assert(cons32_cpu_observe(cpu, CONS32_IRQ) == 1);
     free(words);

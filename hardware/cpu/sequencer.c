@@ -3,6 +3,7 @@
 
 #define LAST_MICRO_ADDRESS (CONS32_CONTROL_WORDS - 1u)
 #define LAST_DISPATCH_INDEX (CONS32_DISPATCH_WORDS - 1u)
+#define MEMORY_ERROR_VECTOR UINT32_C(7)
 
 static void load_mir(Cpu *cpu, uint32_t address)
 {
@@ -29,6 +30,26 @@ static uint32_t vector_edge(Cpu *cpu, uint32_t vector)
     unit_prefetch(cpu);
     cpu->exec.clocks++;
     return CONS32_ADVANCED;
+}
+
+/* ABI v7: a Memory_Error enters vector 7 in native mode with FAULT_VECTOR set. */
+static bool memory_vectored(const Cpu *cpu, uint32_t fault)
+{
+    return fault == CONS32_MEMORY_ERROR && cpu->fetch.native_mode && cpu->exec.fault_vector;
+}
+
+/*
+ * A fault of the microword in the MIR. address is the bus address of the failed access when the
+ * fault is Memory_Error. Vector 7 suppresses the microword like vectors 1-4 and latches address.
+ */
+static uint32_t microword_fault(Cpu *cpu, uint32_t fault, uint32_t address)
+{
+    if (!memory_vectored(cpu, fault)) {
+        return fault_edge(cpu, fault);
+    }
+    cpu->exec.fault_address = address;
+    unit_abandon(cpu);
+    return vector_edge(cpu, MEMORY_ERROR_VECTOR);
 }
 
 static bool sequencing_taken(const Microinstruction *ins, uint32_t flags)
@@ -88,6 +109,8 @@ static void write_destination(ExecutionState *exec, const Microinstruction *ins,
         exec->m[ins->dest] = value;
     } else if (ins->dest_kind == DEST_M_SPACE && ins->dest == DEST_IE) {
         exec->ie = value & 1u;
+    } else if (ins->dest_kind == DEST_M_SPACE && ins->dest == DEST_FAULT_VECTOR) {
+        exec->fault_vector = value & 1u;
     }
 }
 
@@ -116,8 +139,9 @@ static uint32_t next_address(Cpu *cpu, const Microinstruction *ins, uint32_t m, 
 
 /*
  * The NATIVE dispatch step, on the retire edge or a Fetch wait edge. It never suppresses the
- * microword that carried NATIVE. A fault leaves the micro-PC on that microword. Without a usable
- * opcode the MIR is empty and the sequencer waits in Fetch, with the micro-PC unchanged.
+ * microword that carried NATIVE. A fault leaves the micro-PC on that microword. A poisoned opcode
+ * at NPC enters vector 7 instead when memory_vectored. Without a usable opcode the MIR is empty
+ * and the sequencer waits in Fetch, with the micro-PC unchanged.
  */
 static void native_step(Cpu *cpu)
 {
@@ -131,6 +155,12 @@ static void native_step(Cpu *cpu)
         break;
     case UNIT_FAULT:
         cpu->fetch.waiting = 0;
+        if (memory_vectored(cpu, status.code)) {
+            exec->fault_address = cpu->fetch.npc;
+            exec->phase = CONS32_EXECUTE;
+            load_mir(cpu, MEMORY_ERROR_VECTOR);
+            break;
+        }
         exec->phase = CONS32_FAULTED;
         exec->fault = status.code;
         cpu->bus = (BusState){0};
@@ -198,7 +228,7 @@ static uint32_t execute_edge(Cpu *cpu, uint64_t response)
     }
     UnitStatus poll = unit_poll(cpu, ins, ended);
     if (poll.kind == UNIT_FAULT) {
-        return fault_edge(cpu, poll.code);
+        return microword_fault(cpu, poll.code, ended.address);
     }
     if (poll.kind == UNIT_STALL) {
         exec->phase = unit_prefetch(cpu) ? CONS32_BUS_WAIT : CONS32_EXECUTE;
@@ -208,9 +238,10 @@ static uint32_t execute_edge(Cpu *cpu, uint64_t response)
 
     uint32_t l = unit_read_l(cpu, ins);
     uint32_t m = unit_operand_m(cpu, ins, poll.code);
+    /* The only Memory_Error here is a poisoned NEXT_WORD, the word at NPC. */
     fault = retire_fault(cpu, ins, m);
     if (fault != CONS32_NO_FAULT) {
-        return fault_edge(cpu, fault);
+        return microword_fault(cpu, fault, cpu->fetch.npc);
     }
     DatapathResult result = cons32_alu(ins->alu, l, m, ins->position, ins->width);
     return retire(cpu, ins, l, m, poll.code, result);

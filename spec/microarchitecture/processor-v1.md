@@ -14,7 +14,7 @@ This file is normative for CPU v1. It formalizes [ADR 0009](../../docs/adr/0009-
 | Data stack buffer | 64 entries on chip |
 | Native prefetch queue | 2 words |
 
-Cold initialization fills the control store with HALT words and marks every dispatch entry unset. Warm reset clears `IE` and the IRQ sample (ABI v6), scratchpads, flags, the micro-return stack, NPC, IR, DSP, RSP, DS_LIMIT, DS_BASE, RS_LIMIT, RS_BASE, the stack buffer, the prefetch queue, native mode and any latched bus transaction. It retains both stores and both memories and zeroes the clock counter. Reset then starts the fill phase.
+Cold initialization fills the control store with HALT words and marks every dispatch entry unset. Warm reset clears `IE` and the IRQ sample (ABI v6), `FAULT_VECTOR` and the fault-address latch (ABI v7), scratchpads, flags, the micro-return stack, NPC, IR, DSP, RSP, DS_LIMIT, DS_BASE, RS_LIMIT, RS_BASE, the stack buffer, the prefetch queue, native mode and any latched bus transaction. It retains both stores and both memories and zeroes the clock counter. Reset then starts the fill phase.
 
 ## Pipeline
 
@@ -84,7 +84,7 @@ RSP and RPOP as M sources read the value before the edge. The micro-return stack
 
 ## Vectors and faults
 
-Micro-addresses 0–7 are entry points. 0 is reset. Vectors 1–4 are the stack conditions above and 5 is a bad native opcode word. 6 is the interrupt entry (ABI v6, see [below](#interrupt-input-abi-v6)). 7 is reserved. Entering vectors 1–4 suppresses every effect of the offending microword. Vector 5 suppresses nothing, since the dispatch belongs to the next-address step. Entering a vector saves no state and replaces the next micro-address. The vector word executes on the following edge. The native microprogram places a jump or a `TRAP` at each vector, so trap reasons 1–8 remain exactly as in native-v1.
+Micro-addresses 0–7 are entry points. 0 is reset. Vectors 1–4 are the stack conditions above and 5 is a bad native opcode word. 6 is the interrupt entry (ABI v6, see [below](#interrupt-input-abi-v6)). 7 is the `Memory_Error` entry (ABI v7, see [below](#memory-error-vector-abi-v7)). Entering vectors 1–4 suppresses every effect of the offending microword. Vector 5 suppresses nothing, since the dispatch belongs to the next-address step. Entering a vector saves no state and replaces the next micro-address. The vector word executes on the following edge. The native microprogram places a jump or a `TRAP` at each vector, so trap reasons 1–8 remain exactly as in native-v1.
 
 | Vector | Cause |
 | --- | --- |
@@ -94,6 +94,7 @@ Micro-addresses 0–7 are entry points. 0 is reset. Vectors 1–4 are the stack 
 | 4 | Return stack overflow |
 | 5 | Native opcode word with bits 31:8 nonzero |
 | 6 | Interrupt taken at a NATIVE dispatch boundary (ABI v6) |
+| 7 | `Memory_Error` in native mode with `FAULT_VECTOR` set (ABI v7) |
 
 The fault set and its numbering are unchanged from v0.
 
@@ -114,7 +115,7 @@ A fault, except one raised by the NATIVE dispatch, suppresses the faulting micro
 2. On the retire edge, after all requirements are met: `Dispatch_Overflow`, `Dispatch_Missing`, vector 5, a poisoned NEXT_WORD or NATIVE word, and `Micro_Trap`.
 3. On the first response edge of the microword's own transaction: `Memory_Error`.
 
-A bus ERROR on a stack fill or spill also faults `Memory_Error` on its response edge. An ERROR on a prefetch only poisons its entry.
+A bus ERROR on a stack fill or spill also faults `Memory_Error` on its response edge. An ERROR on a prefetch only poisons its entry. In native mode with `FAULT_VECTOR` set, each `Memory_Error` enters vector 7 instead of `Faulted`, at the same point and with the same suppression (ABI v7, [below](#memory-error-vector-abi-v7)).
 
 ## Bus unit and timing
 
@@ -144,7 +145,7 @@ The edge count for a microword counts from the edge on which it entered the MIR 
 
 ## Observability and compatibility
 
-The observe API reports (ABI v6: also `IE` and the IRQ sample) the micro-PC, phase, flags, clocks, fault, MIR word, A and M operands, dispatch index, return depth, NPC, IR, DSP, RSP, TOS, stack-buffer depth and prefetch-queue depth. Snapshot format v4 stores the CPU block (CPU block v2), including the stack buffer and prefetch queue. No v0 microcode image or snapshot runs on v1.
+The observe API reports (ABI v6: also `IE` and the IRQ sample; ABI v7: also the fault-address latch and `FAULT_VECTOR`) the micro-PC, phase, flags, clocks, fault, MIR word, A and M operands, dispatch index, return depth, NPC, IR, DSP, RSP, TOS, stack-buffer depth and prefetch-queue depth. Snapshot format v5 stores the CPU block (CPU block v3), including the stack buffer and prefetch queue. No v0 microcode image or snapshot runs on v1.
 
 ## Interrupt input (ABI v6)
 
@@ -174,3 +175,23 @@ The IRQ sample is not changed by taking the interrupt. The NATIVE microword reti
 A source raised on edge e is therefore never seen by the CPU before edge e + 1. If the boundary falls later, the interrupt is taken at the first dispatch point with IE set and the sample still high. Events injected by the host between edges reach PENDING in the next tick and the CPU one edge after that.
 
 **Microcode.** The native microprogram places the vector 6 code at micro-address 6, which jumps to the handler entry. The native-level behavior and traps are in [native ISA v2](../isa/native-v2.md#interrupts).
+
+## Memory_Error vector (ABI v7)
+
+This amendment, marked ABI v7, is additive. It follows [ADR 0011](../../docs/adr/0011-phase5c-kernel.md#cpu-amendment-catchable-faults). With `FAULT_VECTOR` clear, the CPU behaves exactly as above, so every v6 microprogram, including the v1 and v2 native images, and its timing is unchanged. It adds no pipeline stage, no stall and no bus signal.
+
+**State.** The CPU gains `FAULT_VECTOR` (one bit) and the fault-address latch (32 bits). A warm or cold reset clears both. Microcode writes `FAULT_VECTOR` with M-space DEST 27, from bit 0 of the ALU result, under the rules of every destination: a microword suppressed by its own fault or by vectors 1–4 or 7 does not write it. Microcode reads the latch with M source 28 (`FAULT_ADDRESS`) and the address of the opcode the last NATIVE dispatch consumed with M source 29 (`IR_ADDRESS`), both from the state before the edge. The encodings are in [microcode format v1](../microcode/format-v1.md).
+
+**When it is taken.** A `Memory_Error` enters vector 7 instead of `Faulted` when native mode is on and `FAULT_VECTOR` is set. For a suppressed microword both are taken from the state before the edge. For a poisoned opcode they are taken after the NATIVE microword's own effects, which may write either, as for the interrupt test. Every other fault, and every `Memory_Error` outside that condition, still enters `Faulted` as above. Vector 7 replaces only the final "enter `Faulted`" of each source. The point, the edge and the effects each source suppresses stay as specified above:
+
+| Source | Edge vector 7 is entered on | Suppression | Latched address |
+| --- | --- | --- | --- |
+| The microword's own transaction (MEM, RPUSH, RPOP) | Its first response edge (fault point 3) | Every effect of the microword | The transaction's bus address (word-aligned for LOADB and STOREB) |
+| A stack fill or spill | Its response edge | Every effect of the microword waiting on it | The fill or spill address |
+| A poisoned NEXT_WORD | The retire edge (fault point 2) | Every effect of the microword. NPC still addresses the poisoned word | NPC |
+| A poisoned opcode consumed by NATIVE | The dispatch edge, on the retire edge or from the `Fetch` wait | Nothing: the NATIVE microword retires and its effects commit. NPC, IR and the queue are unchanged, as for vector 5 | NPC |
+
+On that edge the next micro-address is 7, the phase is `Execute` and the vector word executes on the following edge, as for vectors 1–6. Entering vector 7 saves no other state and changes neither `FAULT_VECTOR` nor `IE`. Fills and spills that ended on earlier edges stay done: their entries are on chip or in RAM at their home addresses. A coherence write-back started by the suppressed microword is abandoned, and the next microword makes its own check. Step 5 of the edge may latch a prefetch, as on any non-faulting edge. The latch is written only when vector 7 is entered. It holds that address until the next entry to vector 7 or a reset, so a `Memory_Error` that enters `Faulted` leaves it unchanged.
+
+**Microcode.** The v1 and v2 native images never write `FAULT_VECTOR`, and they keep `HALT` at micro-address 7. The native ISA v3 image sets the bit at init and places its bus-error delivery at vector 7.
+

@@ -128,7 +128,7 @@ build/cons32-monitor --clocks 5 --save build/pending.c32s build/memory-demo.c32u
 build/cons32-monitor --restore build/pending.c32s
 ```
 
-Use `--rom FILE` when starting a new machine to load up to 128 KiB of raw ROM bytes. The [memory map](spec/bus/memory-v2.md) defines addresses and wait states. The [snapshot specification](spec/snapshots/format-v4.md) covers the CPU block, validation and the devices. Snapshots from earlier versions are rejected.
+Use `--rom FILE` when starting a new machine to load up to 128 KiB of raw ROM bytes. The [memory map](spec/bus/memory-v2.md) defines addresses and wait states. The [snapshot specification](spec/snapshots/format-v5.md) covers the CPU block, validation and the devices. Snapshots from earlier versions are rejected.
 
 ## Connect an MCP client
 
@@ -166,8 +166,8 @@ EOF
 | Area | Status |
 | --- | --- |
 | Research and provenance | [CADR analysis](docs/research/cadr.md), [source provenance](docs/provenance/sources.md) and [decision records](docs/adr/0001-0005.md) |
-| Processor | [CPU v1 datapath and timing](spec/microarchitecture/processor-v1.md), [microcode encoding v1](spec/microcode/format-v1.md), [C/Odin ABI v6](spec/abi/c-odin-v6.md) and [decisions 0009](docs/adr/0009-cpu-v1.md) and [0010](docs/adr/0010-phase5a-platform-and-compiler.md). The [v0 design](spec/microarchitecture/processor.md) is retired |
-| VM | [Synchronous memory bus](spec/bus/memory-v2.md), trace monitor, [snapshots](spec/snapshots/format-v4.md), stdio MCP and [architecture decision](docs/adr/0006-phase2-memory.md) |
+| Processor | [CPU v1 datapath and timing](spec/microarchitecture/processor-v1.md), [microcode encoding v1](spec/microcode/format-v1.md), [C/Odin ABI v7](spec/abi/c-odin-v7.md) and decisions [0009](docs/adr/0009-cpu-v1.md), [0010](docs/adr/0010-phase5a-platform-and-compiler.md) and [0011](docs/adr/0011-phase5c-kernel.md). The [v0 design](spec/microarchitecture/processor.md) is retired |
+| VM | [Synchronous memory bus](spec/bus/memory-v2.md), trace monitor, [snapshots](spec/snapshots/format-v5.md), stdio MCP and [architecture decision](docs/adr/0006-phase2-memory.md) |
 | Native programming | [Stack ISA v2](spec/isa/native-v2.md) over [v1](spec/isa/native-v1.md), C32N v1 and v2 images, assembler, disassembler, tagged fixnums and cons cells. Simple operations take 2 clocks and a `LIT`/`ADD` pair 6. A 64-word display band takes about 31 clocks per word, against about 880 on v0 |
 | Peripherals | [MMIO map and protocol](spec/devices/mmio-v2.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
 | Compiler | `cons32cc` for C and [HolyC32](spec/lang/holyc32-v1.md), the [C calling convention](spec/abi/c-calling-v1.md), the freestanding runtime and the self-check |

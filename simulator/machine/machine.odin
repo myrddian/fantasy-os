@@ -41,6 +41,8 @@ Native_State :: struct {
 	dispatches:                  u64,
 	ds_limit, ds_base:           u32,
 	rs_limit, rs_base:           u32,
+	fault_address:               u32,
+	fault_vector:                bool,
 }
 
 State :: struct {
@@ -163,6 +165,8 @@ inspect :: proc(machine: ^Machine) -> State {
 			ds_base = observe(state, .DS_Base),
 			rs_limit = observe(state, .RS_Limit),
 			rs_base = observe(state, .RS_Base),
+			fault_address = observe(state, .Fault_Address),
+			fault_vector = cpu.cons32_cpu_observe(state, .Fault_Vector) != 0,
 		},
 	}
 	for index in 0..<cpu.SCRATCH_WORDS {

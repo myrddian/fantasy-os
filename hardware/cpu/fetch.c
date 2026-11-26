@@ -65,6 +65,7 @@ uint32_t fetch_read_m(const Cpu *cpu, const Microinstruction *ins)
     case M_NEXT_WORD: return cpu->fetch.words[0];
     case M_NPC: return cpu->fetch.npc;
     case M_IR: return cpu->fetch.ir;
+    case M_IR_ADDRESS: return cpu->fetch.ir_address;
     case M_RSP: return cpu->stack.rsp;
     default: return 0;
     }

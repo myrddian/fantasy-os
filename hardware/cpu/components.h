@@ -35,7 +35,9 @@ enum m_source {
     M_DSP,
     M_RSP,
     M_RPOP,
-    M_IE
+    M_IE,
+    M_FAULT_ADDRESS,
+    M_IR_ADDRESS
 };
 enum dest_kind { DEST_NONE, DEST_A, DEST_M_SPACE };
 enum m_dest {
@@ -49,7 +51,8 @@ enum m_dest {
     DEST_DS_BASE,
     DEST_RS_LIMIT,
     DEST_RS_BASE,
-    DEST_IE
+    DEST_IE,
+    DEST_FAULT_VECTOR
 };
 enum stack_operation { STACK_NONE, STACK_PUSH, STACK_POP, STACK_POP2 };
 enum memory_operation { MEM_NONE, MEM_LOAD, MEM_STORE, MEM_LOADB, MEM_STOREB };

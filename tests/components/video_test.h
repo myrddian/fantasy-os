@@ -29,4 +29,20 @@ static inline uint64_t vbyte(uint8_t *state, uint32_t address, uint8_t value)
                    1u << lane);
 }
 
+static inline void put_tile_pixel(uint8_t *state, uint32_t tile, uint32_t x, uint32_t y,
+                                  uint32_t nibble)
+{
+    uint8_t *pixel = state + CONS32_TILE_OFFSET + 32 * tile + 4 * y + x / 2;
+    uint32_t shift = 4 * (x % 2);
+    *pixel = (uint8_t)((*pixel & ~(15u << shift)) | (nibble << shift));
+}
+
+/* Map fixture helper for the reset width of 32 tiles. */
+static inline void put_map(uint8_t *state, uint32_t layer, uint32_t mx, uint32_t my, uint32_t entry)
+{
+    uint8_t *bytes = state + CONS32_MAP_OFFSET + 32768 * layer + 2 * (32 * my + mx);
+    bytes[0] = (uint8_t)entry;
+    bytes[1] = (uint8_t)(entry >> 8);
+}
+
 #endif

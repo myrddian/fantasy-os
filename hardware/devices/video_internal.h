@@ -64,4 +64,11 @@ uint64_t video_register_access(uint8_t *state, uint32_t offset, bool write, uint
 uint64_t video_submit(uint8_t *state);
 uint32_t video_valid(const uint8_t *state);
 
+/* Tile pixel coordinates are 0–7 on each axis. */
+uint32_t video_tile_pixel(const uint8_t *state, uint32_t tile, uint32_t x, uint32_t y);
+int64_t video_floor_div17(int64_t value);
+/* The modulus must be positive. */
+uint32_t video_mod(int64_t value, uint32_t modulus);
+uint32_t video_background_sample(const uint8_t *state, uint32_t layer, uint32_t dx, uint32_t dy);
+
 #endif

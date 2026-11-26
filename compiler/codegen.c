@@ -194,10 +194,11 @@ int codegen(Program *p, Image *out)
     g.prog = p;
     g.im = out;
     g.ids = malloc(sizeof *g.ids * (size_t)(p->next_id + 1));
-    g.slots = calloc((size_t)(p->next_id + 1), sizeof *g.slots);
+    g.slots = malloc(sizeof *g.slots * (size_t)(p->next_id + 1));
     if (g.ids == NULL || g.slots == NULL) {
         abort();
     }
+    memset(g.slots, 0, sizeof *g.slots * (size_t)(p->next_id + 1));
     for (i = 0; i <= p->next_id; i++) {
         g.ids[i] = -1;
     }

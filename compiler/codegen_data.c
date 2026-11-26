@@ -64,11 +64,12 @@ static void gen_data(Gen *g, Obj *obj, int id)
     if (d.count == 0) {
         d.count = 1;
     }
-    d.words = calloc((size_t)d.count, sizeof *d.words);
+    d.words = malloc((size_t)d.count * sizeof *d.words);
     d.refs = malloc((size_t)d.count * sizeof *d.refs);
     if (d.words == NULL || d.refs == NULL) {
         abort();
     }
+    memset(d.words, 0, (size_t)d.count * sizeof *d.words);
     for (i = 0; i < d.count; i++) {
         d.refs[i] = -1;
     }
@@ -104,13 +105,14 @@ static void gen_static_object(Gen *g, Obj *obj)
  * inside sizeof) are left out. Runs after the functions, so their references are known. */
 void gen_static_objects(Gen *g)
 {
-    char *done = calloc((size_t)g->prog->next_id + 1u, 1);
+    char *done = malloc((size_t)g->prog->next_id + 1u);
     int changed = 1;
     Obj *obj;
 
     if (done == NULL) {
         abort();
     }
+    memset(done, 0, (size_t)g->prog->next_id + 1u);
     while (changed) {
         changed = 0;
         for (obj = g->prog->objects; obj != NULL; obj = obj->next) {

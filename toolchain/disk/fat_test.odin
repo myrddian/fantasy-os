@@ -233,15 +233,15 @@ a_subdirectory_grows_past_one_cluster :: proc(t: ^testing.T) {
 @(test)
 a_full_root_directory_is_rejected :: proc(t: ^testing.T) {
 	path := new_image("root.img")
-	disk := Disk{data = read_image(path)}
+	disk := Disk{data = read_image(path), version = VERSION_1}
 	out: strings.Builder
 	strings.builder_init(&out, context.temp_allocator)
 	empty := host_file("empty.bin", pattern(0))
 	for i in 0 ..< 512 {
-		failure, message := execute(&disk, {"put", empty, fmt.tprintf("/R%d", i)}, &out)
+		failure, message := execute(&disk, {"put", empty, fmt.tprintf("/R%d", i)}, Options{}, &out)
 		testing.expectf(t, failure == .None, "entry %d: %s", i, message)
 	}
-	failure, message := execute(&disk, {"put", empty, "/OVER"}, &out)
+	failure, message := execute(&disk, {"put", empty, "/OVER"}, Options{}, &out)
 	testing.expect_value(t, failure, Failure.Error)
 	testing.expect(t, strings.contains(message, "full"))
 }

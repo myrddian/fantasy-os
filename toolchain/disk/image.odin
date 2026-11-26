@@ -4,7 +4,7 @@ import "core:encoding/endian"
 import "core:fmt"
 import "core:os"
 
-// The layout is pinned in spec/disk/fat-v1.md. A cluster is one sector.
+// The layout is pinned in spec/disk/fat-v1.md and fat-v2.md, which share it. A cluster is one sector.
 SECTOR_BYTES :: 512
 SECTOR_COUNT :: 16384
 IMAGE_BYTES :: SECTOR_BYTES * SECTOR_COUNT
@@ -16,11 +16,14 @@ DATA_START :: 97
 DATA_CLUSTERS :: SECTOR_COUNT - DATA_START
 
 BOOT_MAGIC :: [4]byte{0x43, 0x33, 0x32, 0x46}
-BOOT_VERSION :: 1
+VERSION_1 :: 1
+VERSION_2 :: 2
 
-// Disk owns the 8 MiB image bytes, allocated by the caller.
+// Disk owns the 8 MiB image bytes, allocated by the caller. The version is the format version
+// of the boot block: 1 for spec/disk/fat-v1.md, 2 for spec/disk/fat-v2.md.
 Disk :: struct {
-	data: []byte,
+	data:    []byte,
+	version: int,
 }
 
 // The boot block words after the version, at byte offsets 8, 12, 16, 20, 24 and 28.
@@ -32,7 +35,7 @@ format_image :: proc(disk: Disk) {
 	}
 	magic := BOOT_MAGIC
 	copy(disk.data[0:4], magic[:])
-	endian.put_u32(disk.data[4:8], .Little, BOOT_VERSION)
+	endian.put_u32(disk.data[4:8], .Little, u32(disk.version))
 	for field, index in BOOT_FIELDS {
 		endian.put_u32(disk.data[8 + 4 * index:][:4], .Little, field)
 	}
@@ -41,27 +44,28 @@ format_image :: proc(disk: Disk) {
 	}
 }
 
-boot_block_valid :: proc(disk: Disk) -> bool {
+// boot_block_version returns the format version of an image whose magic and fields are valid.
+boot_block_version :: proc(disk: Disk) -> (version: int, ok: bool) {
 	magic := BOOT_MAGIC
 	for value, index in magic {
 		if disk.data[index] != value {
-			return false
+			return 0, false
 		}
 	}
-	version, _ := endian.get_u32(disk.data[4:8], .Little)
-	if version != BOOT_VERSION {
-		return false
+	word, _ := endian.get_u32(disk.data[4:8], .Little)
+	if word != VERSION_1 && word != VERSION_2 {
+		return 0, false
 	}
 	for field, index in BOOT_FIELDS {
 		value, _ := endian.get_u32(disk.data[8 + 4 * index:][:4], .Little)
 		if value != field {
-			return false
+			return 0, false
 		}
 	}
-	return true
+	return int(word), true
 }
 
-// load_image reads an image file of exactly 8 MiB with a valid boot block. The caller deletes the bytes.
+// load_image reads an image file of exactly 8 MiB with a valid v1 or v2 boot block. The caller deletes the bytes.
 load_image :: proc(path: string) -> (disk: Disk, message: string) {
 	data, error := os.read_entire_file(path, context.allocator)
 	if error != nil {
@@ -71,11 +75,13 @@ load_image :: proc(path: string) -> (disk: Disk, message: string) {
 		delete(data)
 		return {}, fmt.tprintf("%s: not a disk image of exactly 8 MiB", path)
 	}
-	disk = Disk{data}
-	if !boot_block_valid(disk) {
+	disk = Disk{data, 0}
+	version, valid := boot_block_version(disk)
+	if !valid {
 		delete(data)
 		return {}, fmt.tprintf("%s: invalid boot block", path)
 	}
+	disk.version = version
 	return disk, ""
 }
 

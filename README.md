@@ -267,7 +267,7 @@ EOF
 
 ## Disk images
 
-The 8 MiB block medium holds a FAT-simple file system with 8.3 names and nested directories ([spec](spec/disk/fat-v1.md)). `cons32-disk` builds and edits image files that the monitor and desktop load as the medium:
+The 8 MiB block medium holds a FAT-simple file system with nested directories. Version 1 has 8.3 names ([spec](spec/disk/fat-v1.md)). Version 2 has 40-byte case-insensitive names and a change stamp on every entry ([spec](spec/disk/fat-v2.md)); until the kernel moves to it, `--v2` before the image selects it. `cons32-disk` builds and edits image files that the monitor and desktop load as the medium:
 
 ```sh
 build/cons32-disk disk.img format
@@ -278,6 +278,9 @@ build/cons32-disk disk.img write build/print.c32n /SYS/PRINT.C32N
 build/cons32-disk disk.img append log.txt /SYS/LOG.TXT
 build/cons32-disk disk.img get /SYS/PRINT.C32N out.c32n
 build/cons32-disk disk.img rm /SYS/PRINT.C32N
+build/cons32-disk --v2 v2.img format
+build/cons32-disk v2.img ls -l /
+build/cons32-disk disk.img upgrade
 ```
 
 `put` creates a file, `write` creates or replaces one, and `append` extends one (the spec fixes which clusters each uses). Every change is written to a copy that replaces the image only on success, so a failed command leaves the image unchanged.

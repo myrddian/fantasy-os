@@ -1,0 +1,99 @@
+# FAT-simple disk format v2
+
+Version 2 of the file system on the 8 MiB block medium of [peripherals v2](../devices/mmio-v2.md). It follows [ADR 0015](../../docs/adr/0015-system-utilities.md). Names grow from 8.3 to 40 bytes, so that the compiler's own sources fit, and every change takes a stamp from a disk-wide counter, so that `make` can compare file ages.
+
+[FAT v1](fat-v1.md) defines everything that this document does not change: the image and sector geometry, the allocation table, the allocation order, the cluster chain rules, the order of effects of `format`, `put`, `write` and `append`, `get` and `rm`, the subdirectory growth rule and the path syntax. Read both. The host tool `cons32-disk` and the kernel implement v2 independently and must produce byte-identical images, stamps and counter included, for the same operations. All multi-byte fields are little-endian.
+
+## What changes
+
+| Item | v1 | v2 |
+| --- | --- | --- |
+| Boot block version, offset 4 | 1 | 2 |
+| Boot block change counter, offset 32 | reserved, 0 | u32 counter, 0 after `format` |
+| Directory entry | 32 bytes, 16 per sector | 64 bytes, 8 per sector |
+| Name | 8.3, uppercase | up to 40 bytes, stored as written |
+| Stamp | none | u32 in each entry |
+| Root directory | sectors 65–96, 512 entries | sectors 65–96, 256 entries |
+
+The sector map, the table and the data area are as in v1: boot block in sector 0, table in 1–64, root in 65–96, data clusters 97–16,383.
+
+## Boot block
+
+As in v1, with the version word 2. The u32 at byte offset 32 is the change counter. Bytes 36–511 are reserved for a boot loader, which a writer other than the tool must preserve, and `format` writes them as zero. A reader rejects an image whose magic or fields at offsets 0–28 differ from v1's values, and whose version is neither 1 nor 2.
+
+## Directory entries
+
+A directory is a sequence of 64-byte entries, 8 to a sector.
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 40 | Name, ASCII, padded on the right with `00` |
+| 40 | 1 | Attributes. Bit 0 is set for a directory. Other bits are 0 |
+| 41 | 3 | Reserved, written as zeros and ignored when read |
+| 44 | 4 | Stamp |
+| 48 | 4 | First cluster. 0 for an empty file |
+| 52 | 4 | Size in bytes. 0 for a directory |
+| 56 | 8 | Reserved, written as zeros and ignored when read |
+
+The first name byte selects the state of an entry, as in v1: `00` ends the directory and a writer keeps every byte after the first `00` entry zero, `E5` marks a deleted entry whose slot may be reused, and any other value is a live entry. Deleting an entry sets its first byte to `E5` and leaves the other bytes, stamp included. No valid name begins with `00` or `E5`, because name bytes are in 1–126.
+
+**Root directory.** The fixed 32 sectors 65–96 hold 256 entries and cannot grow. Adding an entry to a full root fails.
+
+**Subdirectories.** As in v1, with 8 entries per cluster. The first two entries are `.` and `..`, whose names are `.` and `..` padded with `00`, with the directory attribute and **stamp 0**. `..` has first cluster 0 when the parent is the root. A subdirectory that has no free slot gets one new zero-filled cluster appended, from the allocation order, so a directory of n clusters holds 8n entries.
+
+**Adding an entry.** A writer uses the lowest slot in the directory that is `E5` or `00`.
+
+## Names and paths
+
+A name is 1 to 40 bytes. Each byte is in 1–126 and is not `/`. Spaces and a leading dot are allowed. The name is stored as written, in whatever case it was given. Two names are equal when they have the same length and are equal after mapping the bytes `a–z` to `A–Z`, and no other folding applies. A directory therefore never holds two live entries whose names are equal. Creating a name that equals an existing one fails as "already exists", whatever the case of either.
+
+The path separator is `/`. A path is absolute, and `/` alone names the root. Empty components, a trailing `/` and any component that fails the name rule are errors. The components `.` and `..` are resolved before lookup, and `..` at the root stays at the root. A name cannot be `.` or `..` when it is created. A component of 41 or more bytes fails the name rule, so it is an error in every operation, including lookup.
+
+`write` and `append` over an existing entry keep the stored name, with its stored case, and the attribute. Only the stamp, first cluster and size change.
+
+## Change stamps
+
+The counter is the u32 at boot block offset 32. A stamp is a value of that counter. Each of these operations that succeeds takes exactly one stamp:
+
+- `mkdir`, `put` and the creating form of `write` and `append`: the new entry gets the stamp.
+- `write` over an existing file, and `append` of one or more bytes to an existing file: the existing entry gets the stamp, together with its new first cluster and size.
+- `rename`, where an implementation has one: the renamed entry gets the stamp, together with its new name or parent.
+
+`rm`, `get`, `ls`, `append` of 0 bytes to an existing file, and any operation that fails take no stamp. The `.` and `..` entries of a new directory are written with stamp 0. A directory entry is not stamped when an entry is added to the directory it describes.
+
+**Order of effects.** An operation that takes a stamp does this as its last stage, after every check that could fail has passed and after the order of effects in [v1](fat-v1.md#operations) has allocated and written the data:
+
+1. It adds 1 to the counter.
+2. It writes the new counter value to the boot block, offset 32.
+3. It stores the new value in the stamp field of the entry that it changes, in the same write as the operation's other updates to that entry (the whole new entry for a create, or the cluster and size for a replace). For a `write` over an existing file the old chain is freed after this.
+
+The next stamp is therefore always the counter plus one, and the stamp in an entry never exceeds the counter. If the counter is `FFFFFFFF` the operation fails before changing anything, with an error that says the counter is exhausted: it does not wrap.
+
+An operation that fails changes nothing: the image, the counter and every stamp stay as they were. The tool achieves this by writing its result only on success, and the kernel by making every check before its first write. In particular a failure to add the entry (a full root, no cluster to extend a directory) leaves the counter unchanged.
+
+## Operations
+
+As in v1, with these differences. `mkdir` and `put` add the entry last, so the stamp of the new entry is taken after the chain is allocated and written. `write` over a file rewrites the stamp, cluster and size of the entry in its existing slot. `ls` is unchanged except that names print as stored.
+
+## Upgrading a v1 image
+
+`cons32-disk IMAGE upgrade` replaces a v1 image with a v2 image. The result is defined as the image that `format` of v2 followed by these operations produces. It walks the v1 directory tree depth first. It visits the live entries of a directory in slot order, other than `.` and `..`, and it handles a subdirectory immediately after its own entry, before the next entry of the same directory. For each entry it creates a directory with `mkdir`, or a file with `put` of the same bytes. The names are the v1 names, which are uppercase and valid v2 names. Consequently:
+
+- File contents, directory structure and names are kept. Deleted slots, free space and the old cluster numbers are not, and the clusters are allocated afresh in the allocation order.
+- The stamps are 1, 2, … in the walk order, and the counter ends equal to the number of entries.
+- It fails, changing nothing, when the v1 image is corrupt, when the root holds more than 256 entries, or when the result would not fit. A v2 image is refused with "already".
+
+## Tool
+
+`cons32-disk [--v2] IMAGE format | ls [-l] PATH | mkdir PATH | put HOSTFILE PATH | write HOSTFILE PATH | append HOSTFILE PATH | get PATH HOSTFILE | rm PATH | upgrade`
+
+Everything in the [v1 tool section](fat-v1.md#tool) applies, with these additions.
+
+- Every command except `format` and `upgrade` reads the version from the boot block and works on a v1 or a v2 image. This keeps old images usable until the kernel and the system disk move to v2.
+- `format` writes a v1 image unless `--v2` precedes IMAGE, in which case it writes a v2 image.
+- `--v2` also makes every other command refuse a v1 image, with an error that names `cons32-disk IMAGE upgrade`, and change nothing.
+- `ls -l PATH` prints the stamp after the size: `NAME`, a tab, the size or `<DIR>`, a tab, and the stamp in decimal. A v1 image has no stamps, and `ls -l` of one is an error.
+- `upgrade` needs a v1 image and writes the v2 image over it, only on success.
+- Invalid names report the rule for the image's version: 8.3 for v1, 1 to 40 characters for v2.
+
+The kernel implements v2 only, and rejects a v1 image as an invalid boot block.

@@ -114,4 +114,37 @@ expect_status 2 "Usage" "$tool" "$image" ls
 expect_status 1 "8 MiB" "$tool" "$scratch/in513" ls /
 expect_status 1 "absent.img" "$tool" "$scratch/absent.img" ls /
 
+# FAT v2: a 40-byte name, stamps in order, a failure that leaves the counter alone, and upgrade.
+v2="$scratch/v2.img"
+"$tool" --v2 "$v2" format
+[ "$(head -c 8 "$v2" | od -An -tx1 | tr -d ' \n')" = 4333324602000000 ] || fail "v2 boot block header"
+[ "$(dd if="$v2" bs=1 skip=32 count=4 2>/dev/null | od -An -tx1 | tr -d ' \n')" = 00000000 ] || fail "v2 counter"
+name40=AbcdefghijAbcdefghijAbcdefghijAbcdefghij
+"$tool" "$v2" mkdir /Include
+"$tool" "$v2" put "$scratch/in513" "/include/$name40"
+"$tool" "$v2" get "/INCLUDE/$(echo "$name40" | tr a-z A-Z)" "$scratch/v2out"
+cmp "$scratch/in513" "$scratch/v2out" || fail "v2 mixed-case lookup"
+"$tool" "$v2" write "$scratch/in1" /Second
+"$tool" "$v2" ls -l /Include > "$scratch/listing"
+printf '%s\t513\t2\n' "$name40" > "$scratch/expected"
+cmp "$scratch/listing" "$scratch/expected" || fail "v2 ls -l"
+[ "$(dd if="$v2" bs=1 skip=32 count=4 2>/dev/null | od -An -tx1 | tr -d ' \n')" = 03000000 ] || fail "v2 counter after 3"
+image="$v2"
+expect_unchanged "name" "$tool" "$v2" put "$scratch/in1" "/${name40}x"
+expect_unchanged "not found" "$tool" "$v2" mkdir /MISSING/D
+expect_unchanged "space" "$tool" "$v2" put "$scratch/huge" /HUGE.BIN
+
+"$tool" "$image" format
+"$tool" "$image" mkdir /SYS
+"$tool" "$image" put "$scratch/in513" /SYS/DATA.BIN
+"$tool" "$image" put "$scratch/in1" /TOP.TXT
+expect_status 1 "upgrade" "$tool" --v2 "$image" ls /
+"$tool" "$image" upgrade
+"$tool" "$image" ls -l / > "$scratch/listing"
+printf 'SYS/\t<DIR>\t1\nTOP.TXT\t1\t3\n' > "$scratch/expected"
+cmp "$scratch/listing" "$scratch/expected" || fail "upgrade listing"
+"$tool" --v2 "$image" get /SYS/DATA.BIN "$scratch/again"
+cmp "$scratch/in513" "$scratch/again" || fail "upgrade content"
+expect_unchanged "already" "$tool" "$image" upgrade
+
 echo "disk: ok"

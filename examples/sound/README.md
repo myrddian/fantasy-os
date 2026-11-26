@@ -35,6 +35,9 @@ The player uses the kernel's 10 ms `TaskSleep` tick. It carries fractional inter
 tracker ticks and sleeps to cumulative deadlines, so tempo changes do not accumulate rounding
 drift. Scheduling can delay a deadline. The default is six ticks per row at 125 BPM, or 20 ms
 per tracker tick. A sample number without a note stages a swap at the active sample's next end.
+Selecting an instrument immediately sets the finetune table for subsequent effects. A pattern
+delay adds whole rows' worth of ticks without reading new notes, and slides and vibrato continue
+on the first tick of each repeat.
 
 | MOD effect | Playback |
 | --- | --- |

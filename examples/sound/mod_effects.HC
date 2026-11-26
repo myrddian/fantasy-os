@@ -70,6 +70,7 @@ static U0 ModNote(class ModSong *song, U32 channel, U32 instrument, U32 period)
             track->trigger_offset = 0;
         }
         track->selected = instrument;
+        track->finetune = song->instrument[instrument].finetune;
         track->volume = song->instrument[instrument].volume;
         if (!period || (tone && track->period != 0)) {
             ModStageInstrument(channel, &song->instrument[instrument]);
@@ -79,10 +80,9 @@ static U0 ModNote(class ModSong *song, U32 channel, U32 instrument, U32 period)
         return;
     }
     if (tone && track->period != 0) {
-        track->target = ModNotePeriod(period, song->instrument[track->selected].finetune);
+        track->target = ModNotePeriod(period, track->finetune);
         return;
     }
-    track->finetune = song->instrument[track->selected].finetune;
     track->period = ModNotePeriod(period, track->finetune);
     track->target = 0;
     track->vibrato_phase = 0;
@@ -244,16 +244,17 @@ static U0 ModSlide(class ModTrack *track)
 MOD_API U0 ModEffectTick(class ModSong *song, U32 channel)
 {
     class ModTrack *track = &song->track[channel];
+    Bool ongoing = song->tick != 0 || song->delayed;
     I32 output;
 
-    if (song->tick != 0) {
+    if (ongoing) {
         ModSlide(track);
-        if (track->effect == 0xE) {
-            ModExtendedTick(song, track, channel);
-        }
+    }
+    if (song->tick != 0 && track->effect == 0xE) {
+        ModExtendedTick(song, track, channel);
     }
     output = track->period;
-    if (output != 0 && song->tick != 0) {
+    if (output != 0 && ongoing) {
         if (track->effect == 0 && track->param != 0) {
             U32 step = song->tick % 3;
             U32 semitones = step == 1 ? track->param >> 4 : (step == 2 ? track->param & 15 : 0);

@@ -35,7 +35,7 @@ A directory is a sequence of 64-byte entries, 8 to a sector.
 | 52 | 4 | Size in bytes. 0 for a directory |
 | 56 | 8 | Reserved, written as zeros and ignored when read |
 
-The first name byte selects the state of an entry, as in v1: `00` ends the directory and a writer keeps every byte after the first `00` entry zero, `E5` marks a deleted entry whose slot may be reused, and any other value is a live entry. Deleting an entry sets its first byte to `E5` and leaves the other bytes, stamp included. No valid name begins with `00` or `E5`, because name bytes are in 1–126.
+The first name byte selects the state of an entry, as in v1: `00` ends the directory and a writer keeps every byte after the first `00` entry zero, `E5` marks a deleted entry whose slot may be reused, and any other value is a live entry. Deleting an entry sets its first byte to `E5` and leaves the other bytes, stamp included. No valid name begins with `00` or `E5`, because name bytes are in 20–7E.
 
 **Root directory.** The fixed 32 sectors 65–96 hold 256 entries and cannot grow. Adding an entry to a full root fails.
 
@@ -45,7 +45,7 @@ The first name byte selects the state of an entry, as in v1: `00` ends the direc
 
 ## Names and paths
 
-A name is 1 to 40 bytes. Each byte is in 1–126 and is not `/`. Spaces and a leading dot are allowed. The name is stored as written, in whatever case it was given. Two names are equal when they have the same length and are equal after mapping the bytes `a–z` to `A–Z`, and no other folding applies. A directory therefore never holds two live entries whose names are equal. Creating a name that equals an existing one fails as "already exists", whatever the case of either.
+A name is 1 to 40 bytes. Each byte is in 20–7E (printable ASCII, space included) and is not `/`, so tab, newline and every other control byte are refused: they separate the fields and lines of `DirList` and `ls`. Spaces and a leading dot are allowed. The name is stored as written, in whatever case it was given. Two names are equal when they have the same length and are equal after mapping the bytes `a–z` to `A–Z`, and no other folding applies. A directory therefore never holds two live entries whose names are equal. Creating a name that equals an existing one fails as "already exists", whatever the case of either.
 
 The path separator is `/`. A path is absolute, and `/` alone names the root. Empty components, a trailing `/` and any component that fails the name rule are errors. The components `.` and `..` are resolved before lookup, and `..` at the root stays at the root. A name cannot be `.` or `..` when it is created. A component of 41 or more bytes fails the name rule, so it is an error in every operation, including lookup.
 
@@ -122,6 +122,6 @@ Everything in the [v1 tool section](fat-v1.md#tool) applies, with these addition
 - `ls -l PATH` prints the stamp after the size: `NAME`, a tab, the size or `<DIR>`, a tab, and the stamp in decimal.
 - `rename FROM TO` is [rename](#rename). Both are absolute paths.
 - `upgrade` needs a v1 image and writes the v2 image over it, only on success.
-- Invalid names report the rule: 1 to 40 characters other than `/`.
+- Invalid names report the rule: 1 to 40 printable ASCII characters (20–7E) other than `/`.
 
 The kernel implements v2 only.

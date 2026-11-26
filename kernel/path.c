@@ -2,14 +2,15 @@
 
 #include <string.h>
 
-/* Names and paths (spec/disk/fat-v2.md#names-and-paths). A name is 1 to 40 bytes, each in 1-126
+/* Names and paths (spec/disk/fat-v2.md#names-and-paths). A name is 1 to 40 bytes, each in 20-7E
  * and not /, kept as written and compared without regard to the case of a-z (entry.c). A path
  * that starts with / is absolute, and any other is relative to a current directory. Its
  * components are separated by single slashes, and . and .. are resolved lexically before any
  * lookup: .. drops the name before it, and at the root it stays at the root. A resolved path's
  * canonical form must fit a current directory, DIR_PATH_MAX bytes with its NUL. */
 
-#define NAME_LAST_BYTE 126u
+#define NAME_FIRST_BYTE 0x20u
+#define NAME_LAST_BYTE 0x7Eu
 
 /* Copies the length bytes at text into the name's 40 bytes, padded with NULs. */
 static int32_t parse_name(const char *text, uint32_t length, uint8_t *name)
@@ -23,7 +24,7 @@ static int32_t parse_name(const char *text, uint32_t length, uint8_t *name)
     for (i = 0; i < length; i++) {
         uint8_t c = (uint8_t)text[i];
 
-        if (c == 0 || c > NAME_LAST_BYTE) {
+        if (c < NAME_FIRST_BYTE || c > NAME_LAST_BYTE) {
             return KERR_INVALID;
         }
         name[i] = c;

@@ -57,7 +57,7 @@ name_rule :: proc(version: int) -> string {
 	if version == VERSION_1 {
 		return fmt.tprintf("use an 8.3 name of ASCII letters, digits and %s", NAME_PUNCTUATION)
 	}
-	return "use 1 to 40 ASCII characters other than /"
+	return "use 1 to 40 printable ASCII characters (space to ~) other than /"
 }
 
 parse_name :: proc(version: int, text: string) -> (name: Name, ok: bool) {
@@ -73,7 +73,7 @@ parse_name :: proc(version: int, text: string) -> (name: Name, ok: bool) {
 		return {}, false
 	}
 	for character in transmute([]byte)text {
-		if character == 0 || character == '/' || character > 126 {
+		if character < 0x20 || character == '/' || character > 126 {
 			return {}, false
 		}
 	}

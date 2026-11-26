@@ -28,7 +28,7 @@
 
     | Bytes | Field |
     | --- | --- |
-    | 0–39 | Name, ASCII, NUL-padded, compared case-insensitively, stored as written. Bytes 1–126 except `/` and NUL |
+    | 0–39 | Name, ASCII, NUL-padded, compared case-insensitively, stored as written. Bytes 20–7E except `/` |
     | 40 | Attributes, bit 0 = directory |
     | 41–43 | Reserved, 0 |
     | 44–47 | Stamp |
@@ -72,7 +72,7 @@
 **Files:** `spec/disk/fat-v2.md` (new; fat-v1 gets a superseded-by line), `toolchain/disk/*.odin`, tests, `Makefile`, and README.
 
 **Interfaces:**
-- **`cons32-disk`:** every command works on v2. A new `upgrade IMAGE` rewrites a v1 image as v2. Names and data are kept, and each entry gets a stamp in the image's directory walk order.
+- **`cons32-disk`:** every command works on v2. A new `IMAGE upgrade` rewrites a v1 image as v2. Names and data are kept, and each entry gets a stamp in the image's directory walk order.
 - **`ls -l`:** prints the stamp.
 - **`build/system.img`** is v2.
 

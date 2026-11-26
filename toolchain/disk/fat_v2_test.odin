@@ -127,6 +127,9 @@ v2_names_reject_slash_nul_and_non_ascii :: proc(t: ^testing.T) {
 	expect_rejected(t, .Error, "name", path, "put", source, "/café")
 	expect_rejected(t, .Error, "name", path, "put", source, "/a\x7Fb")
 	expect_rejected(t, .Error, "name", path, "put", source, "/a\x00b")
+	expect_rejected(t, .Error, "name", path, "put", source, "/a\tb")
+	expect_rejected(t, .Error, "name", path, "put", source, "/a\x01b")
+	expect_rejected(t, .Error, "name", path, "mkdir", "/a\nb")
 	expect_ok(t, path, "put", source, "/a b~.c")
 	testing.expect_value(t, listing(t, path, "/"), "a b~.c\t1\t1\n")
 }

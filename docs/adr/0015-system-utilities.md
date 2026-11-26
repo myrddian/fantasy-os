@@ -29,11 +29,14 @@ The owner decided these points:
 | `I32 FileStat(U8 *path, KFileStat *out)` | Size, directory flag and change stamp |
 | `I32 FileRename(U8 *from, U8 *to)` | Rename or move within the disk |
 | `I32 MemInfo(KMemInfo *out)`, `I32 TaskMem(I32 id, KTaskMem *out)` | Page pool, code area and system heap use, and each task's heap, code block and stack slots, for the memory map viewer |
-| `U8 *SessionPath()` | The session program named by `/SYS/BOOT.CFG` |
+| `U8 *SessionPath()` | The session program named by `/SYS/BOOT.CFG`. The kernel falls back to the shell when it names none, and a non-shell session that fails to start or quits at once is tried 5 times in a row before that fallback |
+| `Bool EventAvail()` | Whether an input event is waiting, without taking it. `KeyAvail` drops key events, and the editor polls with `GetEvent` |
 
 The C runtime's `__cc_entry` calls `main(argc, argv)` with `TaskArgv`. Programs that define `main(void)` keep working.
 
 ### FAT v2: longer names and change stamps (*ruling*)
+
+Awaiting the owner: the 64-byte entry, the 40-byte name and the name-byte rule (printable ASCII, 20–7E, other than `/`, because tab and newline separate the fields and lines of `DirList` and `cons32-disk ls`) are rulings.
 
 36 of the compiler's 73 source names do not fit 8.3. For example, `codegen_context.c` does not. Self-hosting the sources as they are therefore needs longer names. The ruling is to widen the directory entry rather than add VFAT-style name chains:
 
@@ -52,7 +55,7 @@ The C runtime's `__cc_entry` calls `main(argc, argv)` with `TaskArgv`. Programs 
   A sector holds 8 entries. The root directory keeps its 32 sectors, which now hold 256 entries.
 - **Boot block.** The format version becomes 2. The disk-wide change counter is a new word at offset 32.
 - **Stamping.** Every create, write, append, rename and mkdir takes the next counter value. The counter is written before the entry, as one more step in each operation's order of effects.
-- **Old images.** v1 images are rejected with a clear message. `cons32-disk upgrade IMAGE` converts them.
+- **Old images.** v1 images are rejected with a clear message. `cons32-disk IMAGE upgrade` converts them.
 - **Tools.** `cons32-disk` and the kernel both implement v2. The byte-for-byte cross-check against `cons32-disk` stays.
 
 ### The compiler and the build tools

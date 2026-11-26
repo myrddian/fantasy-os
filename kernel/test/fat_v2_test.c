@@ -42,6 +42,9 @@ bool test_fat_names(void)
     CHECK(fat_write_pattern(NAME_40, 14, 40) == 0 && fat_holds(NAME_40_UPPER, 14, 40));
     CHECK(fat_write_pattern(NAME_41, 14, 40) == KERR_INVALID);
     CHECK(DirMake(NAME_41) == KERR_INVALID && FileSize(NAME_41) == KERR_INVALID);
+    CHECK(DirMake("/V2/a\tb") == KERR_INVALID && DirMake("/V2/a\x01b") == KERR_INVALID);
+    /* Spaces and printable punctuation pass the name rule: the lookup misses, it is not invalid. */
+    CHECK(FileSize("/V2/a b!#(x)~") == KERR_NOT_FOUND && FileSize("/V2/a\tb") == KERR_INVALID);
     CHECK(fat_write_pattern("/V2/Mixed.Case", 15, 600) == 0);
     CHECK(fat_holds("/v2/mIXED.cASE", 15, 600));
     CHECK(fat_write_pattern("/V2/MIXED.CASE", 16, 10) == 0);

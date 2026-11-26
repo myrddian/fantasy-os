@@ -232,7 +232,9 @@ selected_text_is_inverse :: proc(t: ^testing.T) {
 key_map_matches_microui_names :: proc(t: ^testing.T) {
 	for k in Key {
 		want := strings.to_upper(fmt.tprintf("%v", k), context.temp_allocator)
-		testing.expect_value(t, fmt.tprintf("%v", key_map(k)), want)
+		key, ok := key_map(k)
+		testing.expect(t, ok == (k != .Escape), "only Escape has no microui key")
+		testing.expect_value(t, fmt.tprintf("%v", key) if ok else want, want)
 	}
 }
 

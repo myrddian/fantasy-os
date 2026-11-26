@@ -31,6 +31,7 @@ Key :: enum {
 	X,
 	C,
 	V,
+	Escape, // no microui key; the command line and the memory edit read it
 }
 
 // The pointer and keyboard state for one frame. buttons and keys are the ones held now. wheel is in
@@ -73,6 +74,7 @@ Ui :: struct {
 	show_code:    Show_Request,
 	code:         Code_Pane, // the Disassembly pane's position and menu (pane_code.odin)
 	memory:       Memory_Pane, // the Memory pane's position and edit (pane_memory.odin)
+	input:        Input, // this frame's input, during ui_frame, for the editors (edit_keys.odin)
 }
 
 DEFAULT_DOC_LINE :: "Mouse: L select   M run to here   R menu"
@@ -134,38 +136,40 @@ button_map :: proc(b: Button) -> mu.Mouse {
 	return .LEFT
 }
 
-key_map :: proc(k: Key) -> mu.Key {
+// microui's key for k. Escape has none: only the editors read it (edit_keys.odin).
+key_map :: proc(k: Key) -> (mu.Key, bool) {
 	switch k {
 	case .Shift:
-		return .SHIFT
+		return .SHIFT, true
 	case .Ctrl:
-		return .CTRL
+		return .CTRL, true
 	case .Alt:
-		return .ALT
+		return .ALT, true
 	case .Backspace:
-		return .BACKSPACE
+		return .BACKSPACE, true
 	case .Delete:
-		return .DELETE
+		return .DELETE, true
 	case .Return:
-		return .RETURN
+		return .RETURN, true
 	case .Left:
-		return .LEFT
+		return .LEFT, true
 	case .Right:
-		return .RIGHT
+		return .RIGHT, true
 	case .Home:
-		return .HOME
+		return .HOME, true
 	case .End:
-		return .END
+		return .END, true
 	case .A:
-		return .A
+		return .A, true
 	case .X:
-		return .X
+		return .X, true
 	case .C:
-		return .C
+		return .C, true
 	case .V:
-		return .V
+		return .V, true
+	case .Escape:
 	}
-	return .SHIFT
+	return .SHIFT, false
 }
 
 @(private = "file")
@@ -180,10 +184,11 @@ feed_input :: proc(ui: ^Ui, in_: Input) {
 		}
 	}
 	for k in Key {
-		if k in in_.keys && k not_in ui.prev_keys {
-			mu.input_key_down(&ui.mu, key_map(k))
-		} else if k not_in in_.keys && k in ui.prev_keys {
-			mu.input_key_up(&ui.mu, key_map(k))
+		key, ok := key_map(k)
+		if ok && k in in_.keys && k not_in ui.prev_keys {
+			mu.input_key_down(&ui.mu, key)
+		} else if ok && k not_in in_.keys && k in ui.prev_keys {
+			mu.input_key_up(&ui.mu, key)
 		}
 	}
 	if in_.wheel != 0 {
@@ -234,6 +239,7 @@ run_panes :: proc(ui: ^Ui, panes: Pane_Procs) {
 // the result through draw. width and height are the window size in pixels.
 ui_frame :: proc(ui: ^Ui, input: Input, width, height: int, panes: Pane_Procs, draw: Draw) {
 	ui.width, ui.height = max(width, 0), max(height, 0)
+	ui.input = input
 	layout_compute(&ui.layout, ui.width, ui.height)
 	drag_dividers(ui, input, ui.width, ui.height)
 	feed_input(ui, input)

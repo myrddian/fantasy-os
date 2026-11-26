@@ -1,5 +1,6 @@
 package debugui
 
+import "core:fmt"
 import "core:testing"
 import "cons32:simulator/debugview"
 import "cons32:simulator/machine"
@@ -176,4 +177,29 @@ cpu_pane_shows_the_trap_frame_while_a_trap_is_delivered :: proc(t: ^testing.T) {
 	}
 	expect_row(t, cpu, "  DS_LIMIT ")
 	expect_row(t, cpu, "  IE ")
+}
+
+@(test)
+stacks_pane_shows_a_deep_stack_top_first_and_counts_the_rest :: proc(t: ^testing.T) {
+	b: Bench
+	defer bench_close(&b)
+	if !bench_open(t, &b, fixture("push")) {
+		return
+	}
+	debugview.step(&b.view, 2 + 4 * 19) // twenty values, 19 on top
+	bench_frame(&b)
+	stacks := pane_text(&b, .Stacks)
+	expect_prefix(t, stacks[0], "DATA STACK  depth 20  ")
+	testing.expect_value(t, stacks[1], "  0  00000013")
+	testing.expect_value(t, stacks[2], "  1  00000012")
+	shown := pane_rows(pane_body(b.ui.layout.panes[.Stacks])) / 2 - 1
+	testing.expect_value(t, stacks[1 + shown], fmt.tprintf("  ... %d more", 20 - shown))
+
+	// Past the 256 entries data_stack reads, the count is a lower bound.
+	debugview.step(&b.view, 4 * 280)
+	bench_frame(&b)
+	stacks = pane_text(&b, .Stacks)
+	expect_prefix(t, stacks[0], "DATA STACK  depth 300  ")
+	testing.expect_value(t, stacks[1], "  0  0000012B")
+	testing.expect_value(t, stacks[1 + shown], fmt.tprintf("  ... at least %d more", 256 - shown))
 }

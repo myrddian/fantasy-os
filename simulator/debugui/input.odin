@@ -4,11 +4,10 @@ import "cons32:simulator/debugview"
 
 // The command line's editing. It has no widget: ui_frame feeds it the frame's text and key edges.
 //
-// Input is held-state, so a key edge inside one frame can be lost and a held key does not repeat.
-// The desktop adapter therefore sends key repeats as text, and the command line accepts them in the
-// same path: a Backspace is also the text byte 8 (or 127), and a Return the byte 10 or 13. The
-// Backspace and Return keys count on their press edge. The line's focus is its own flag, active,
-// because a press on a divider clears microui's focus.
+// Typing follows the rule of edit_keys.odin, which the Memory pane's edit shares: Backspace deletes,
+// Return runs the line and Escape clears it, each once per press, whether the press arrives as a
+// key edge, a text byte or both. The line's focus is its own flag, active, because a press on a
+// divider clears microui's focus.
 
 MAX_COMMAND :: 120
 MAX_RESULT :: 200
@@ -30,21 +29,17 @@ command_input :: proc(ui: ^Ui, v: ^debugview.Debug_View, in_: Input) {
 	if !ui.cmd.active {
 		return
 	}
-	for char in transmute([]byte)in_.text[:min(len(in_.text), MAX_TEXT_PER_FRAME)] {
-		switch char {
-		case 8, 127:
+	for event in edit_events(ui, in_) {
+		switch event.key {
+		case .None:
+			edit_append(ui, event.char)
+		case .Backspace:
 			edit_backspace(ui)
-		case 10, 13:
+		case .Return:
 			submit(ui, v)
-		case 32 ..= 126:
-			edit_append(ui, char)
+		case .Escape:
+			ui.cmd.length, ui.cmd.result_length = 0, 0
 		}
-	}
-	if .Backspace in in_.keys && .Backspace not_in ui.prev_keys {
-		edit_backspace(ui)
-	}
-	if .Return in in_.keys && .Return not_in ui.prev_keys {
-		submit(ui, v)
 	}
 }
 

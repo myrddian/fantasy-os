@@ -12,9 +12,9 @@ import "cons32:simulator/debugview"
 // with no word in RAM says so. The pane opens at 00000000 and at every mem command or Show in
 // memory, aligned down to a word, and the wheel moves it a row per notch.
 //
-// Edits. Left on a word starts an edit of it, drawn inverse. Hex digits fill it, Backspace (or the
-// text byte 8 or 127) deletes, Return (or 10 or 13) writes and Escape (the text byte 27) cancels,
-// as a left click anywhere else does. While an edit is open the command line takes no typing. The
+// Edits. Left on a word starts an edit of it, drawn inverse. Hex digits fill it, Backspace deletes,
+// Return writes and Escape cancels, by the typing rule of edit_keys.odin, and a left click anywhere
+// else cancels too. While an edit is open the command line takes no typing. The
 // write goes through debugview's write_word, as MCP memory_write does, and a refused write leaves
 // memory unchanged and shows why in the command row. Middle on a word opens the address it holds.
 
@@ -148,33 +148,29 @@ memory_mouse :: proc(ui: ^Ui, v: ^debugview.Debug_View, body: Rect) {
 	}
 }
 
-// The edit's typing: the frame's text first, then the Backspace and Return key presses.
+// The edit's typing, by the rule of edit_keys.odin. Only hex digits are taken.
 @(private = "file")
 memory_keys :: proc(ui: ^Ui, v: ^debugview.Debug_View) {
 	m := &ui.memory
-	for char in transmute([]byte)strings.to_string(ui.mu.text_input) {
-		switch char {
-		case '0' ..= '9', 'a' ..= 'f', 'A' ..= 'F':
-			if m.edit_length < len(m.edit) {
+	for event in edit_events(ui, ui.input) {
+		switch event.key {
+		case .None:
+			char := event.char
+			hex := char >= '0' && char <= '9' || char >= 'a' && char <= 'f' || char >= 'A' && char <= 'F'
+			if hex && m.edit_length < len(m.edit) {
 				m.edit[m.edit_length] = char - 32 if char >= 'a' else char
 				m.edit_length += 1
 			}
-		case 8, 127:
+		case .Backspace:
 			m.edit_length = max(m.edit_length - 1, 0)
-		case 10, 13:
+		case .Return:
 			memory_write(ui, v)
-		case 27:
+		case .Escape:
 			memory_end_edit(ui)
 		}
 		if !m.editing {
 			return
 		}
-	}
-	if .BACKSPACE in ui.mu.key_pressed_bits {
-		m.edit_length = max(m.edit_length - 1, 0)
-	}
-	if .RETURN in ui.mu.key_pressed_bits {
-		memory_write(ui, v)
 	}
 }
 

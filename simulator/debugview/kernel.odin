@@ -47,6 +47,19 @@ resolve :: proc(v: ^Debug_View, address: u32) -> string {
 	return fmt.tprintf("%s+%d", place.name, place.offset) if found else ""
 }
 
+// The name+offset of a crash record address (its PC or a backtrace entry) as it was when the
+// task crashed, through resolve_crash_address as MCP's crash_report uses it: a program loaded
+// into the crashed program's freed block since does not take the name. "" when it belongs to
+// nothing then, or there is no valid kernel. It is allocated with context.temp_allocator.
+resolve_crash :: proc(v: ^Debug_View, address: u32) -> string {
+	cache := cached(v)
+	if cache.error != .None {
+		return ""
+	}
+	place, found := machine.resolve_crash_address(cache.view, address)
+	return fmt.tprintf("%s+%d", place.name, place.offset) if found else ""
+}
+
 // The address of the kernel symbol named name: its function's target. A withdrawn symbol has
 // none.
 lookup :: proc(v: ^Debug_View, name: string) -> (u32, bool) {

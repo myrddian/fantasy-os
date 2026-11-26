@@ -5,12 +5,14 @@ import "core:strings"
 import "cons32:simulator/debugview"
 
 // The Tasks pane: the kernel's task table as the shell's ps prints it, then the last crash record.
-// Both come from the debug view's kernel cache, read once per stop. Without a valid info block
-// the pane gives the reason and says what it cannot show.
+// Both come from the debug view's kernel cache, read once per stop. The crash record's addresses
+// resolve as they were at the crash (debugview.resolve_crash, as MCP's crash_report does), so a
+// program loaded into the crashed program's freed block does not take its name. Without a valid
+// info block the pane gives the reason and says what it cannot show.
 
-TASK_STATES := [?]string{"free", "ready", "running", "blocked", "sleeping"}
-TASK_PRIORITIES := [?]string{"system", "interactive", "background"}
-CRASH_ROWS :: 3
+TASK_STATES :: [?]string{"free", "ready", "running", "blocked", "sleeping"}
+TASK_PRIORITIES :: [?]string{"system", "interactive", "background"}
+CRASH_ROWS :: 4
 
 pane_tasks :: proc(ui: ^Ui, v: ^debugview.Debug_View, body: Rect) {
 	kernel := debugview.kernel(v)
@@ -29,12 +31,13 @@ pane_tasks :: proc(ui: ^Ui, v: ^debugview.Debug_View, body: Rect) {
 		shown = room - 1
 		pane_row(ui, body, 2 + shown, fmt.tprintf("... %d more", len(kernel.tasks) - shown))
 	}
+	states, priorities := TASK_STATES, TASK_PRIORITIES
 	for task, index in kernel.tasks[:shown] {
 		line := fmt.tprintf(
 			"%2s %-8s %-11s %-15s %d",
 			fmt.tprintf("%d", task.id), // %2d pads with zeros
-			name_of(TASK_STATES[:], task.state),
-			name_of(TASK_PRIORITIES[:], task.priority),
+			name_of(states[:], task.state),
+			name_of(priorities[:], task.priority),
 			task.name,
 			task.heap_pages,
 		)
@@ -55,28 +58,27 @@ crash_rows :: proc(ui: ^Ui, v: ^debugview.Debug_View, body: Rect, kernel: debugv
 		pane_row(ui, body, row, "last crash: none")
 		return
 	}
-	pane_row(
-		ui,
-		body,
-		row,
-		fmt.tprintf("last crash #%d  task %d %s  reason %d  PC %s", c.sequence, c.task, c.name, c.reason, addr_text(v, c.pc)),
-	)
-	registers := fmt.tprintf(
-		"  NPC %08X  FAULT_ADDRESS %08X  DSP %08X  RSP %08X  FP %08X",
-		c.npc,
-		c.fault_address,
-		c.dsp,
-		c.rsp,
-		c.fp,
-	)
-	pane_row(ui, body, row + 1, registers)
+	pc := crash_text(v, c.pc)
+	summary := fmt.tprintf("last crash #%d  task %d %s  reason %d  PC %s", c.sequence, c.task, c.name, c.reason, pc)
+	pane_row(ui, body, row, summary)
+	pane_row(ui, body, row + 1, fmt.tprintf("  NPC %08X  FAULT_ADDRESS %08X", c.npc, c.fault_address))
+	pane_row(ui, body, row + 2, fmt.tprintf("  DSP %08X  RSP %08X  FP %08X", c.dsp, c.rsp, c.fp))
 	b := strings.builder_make(context.temp_allocator)
 	strings.write_string(&b, "  backtrace")
 	for address in c.backtrace {
-		fmt.sbprintf(&b, " %s,", addr_text(v, address))
+		fmt.sbprintf(&b, " %s,", crash_text(v, address))
 	}
 	if len(c.backtrace) == 0 {
 		strings.write_string(&b, " none")
 	}
-	pane_row(ui, body, row + 2, strings.trim_right(strings.to_string(b), ","))
+	pane_row(ui, body, row + 3, strings.trim_right(strings.to_string(b), ","))
+}
+
+// "xxxxxxxx name+off" for a crash record address, or the address alone.
+@(private = "file")
+crash_text :: proc(v: ^debugview.Debug_View, address: u32) -> string {
+	if place := debugview.resolve_crash(v, address); place != "" {
+		return fmt.tprintf("%08X %s", address, place)
+	}
+	return fmt.tprintf("%08X", address)
 }

@@ -5,8 +5,9 @@ import "cons32:simulator/debugview"
 
 // The Stacks pane: the data stack from the top, on-chip entries included, then the frame chain
 // from FP as a backtrace, innermost first, each with its symbol. The data stack gets at most half
-// the rows, and what does not fit is counted. Middle on a data stack entry opens the address it
-// holds in Memory. Outside native mode there is no stack to show, and the pane says so.
+// the rows, and what does not fit is counted ("at least" when the read was capped). Middle on a
+// data stack entry opens the address it holds in Memory. Outside native mode there is no stack to
+// show, and the pane says so.
 
 pane_stacks :: proc(ui: ^Ui, v: ^debugview.Debug_View, body: Rect) {
 	n := debugview.cpu(v).state.native
@@ -27,8 +28,10 @@ pane_stacks :: proc(ui: ^Ui, v: ^debugview.Debug_View, body: Rect) {
 		pane_row(ui, body, 1 + index, fmt.tprintf("  %d  %08X %s", index, entry.value, entry.symbol))
 	}
 	row := 1 + shown
-	if hidden := int(depth) - shown; len(entries) > 0 && hidden > 0 {
-		pane_row(ui, body, row, fmt.tprintf("  ... %d more", hidden))
+	if hidden := len(entries) - shown; hidden > 0 {
+		// data_stack reads at most MAX_STACK_ENTRIES, so a deeper stack hides more than it counts.
+		more := "at least " if u32(len(entries)) < depth else ""
+		pane_row(ui, body, row, fmt.tprintf("  ... %s%d more", more, hidden))
 		row += 1
 	}
 	stack_mouse(ui, v, body, entries[:min(shown, len(entries))])

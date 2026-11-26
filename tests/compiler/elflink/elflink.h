@@ -69,4 +69,33 @@ extern const char *const stub_defined_names[STUB_DEFINED];
  * returns its size in bytes. */
 uint32_t stub_build(uint8_t *out, const StubLayout *layout, uint32_t defined[STUB_DEFINED]);
 
+/* The link: main.c lays it out and writes it, resolve.c resolves its symbols. */
+#define MAX_OBJECTS 64
+#define MAX_GLOBALS 4096
+
+typedef struct Global {
+    const char *name;
+    uint32_t value;
+} Global;
+
+typedef struct Link {
+    Object objs[MAX_OBJECTS];
+    int count;
+    Global globals[MAX_GLOBALS];
+    int global_count;
+    StubLayout stub;
+    uint32_t image_end;
+    int errors;
+} Link;
+
+/* Reports "elflink: WHAT 'NAME'" and counts the error. Returns 0. */
+int link_error(Link *l, const char *what, const char *name);
+/* Sets the stub's entry from the one program object, or reports the objects at fault. */
+void find_entry(Link *l);
+/* The stub's routines, the layout names, then every object's globals except __cc_entry. */
+void collect_globals(Link *l, const uint32_t defined[STUB_DEFINED]);
+/* Every symbol's final address and the stub's call targets. Each undefined one must name a
+ * global. */
+void resolve(Link *l);
+
 #endif

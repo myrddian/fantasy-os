@@ -54,7 +54,7 @@ Every section is present even when it is empty. `sh_addr` is 0 throughout.
 | --- | --- | --- | --- |
 | a static function or object, a block static, a literal, or a HolyC32 file's top-level routine (the names beginning with `__S` or `__D`) | `STB_LOCAL` | its section | its offset in the section |
 | a compiler-internal helper (`__cc_copy4`, `__cc_copy1`, `__cc_zero4`) | `STB_LOCAL`, since every object has its own copy | 1 | its offset |
-| a defined function or object with external linkage, and `__cc_entry` | `STB_GLOBAL` | its section | its offset |
+| a defined function or object with external linkage, and the `__cc_entry` of a program object | `STB_GLOBAL` | its section | its offset |
 | a referenced external symbol that the inputs do not define, including the layout names `__bss_start`, `__bss_end` and `__heap_start` | `STB_GLOBAL` | `SHN_UNDEF` | 0 |
 | a HolyC32 device | `STB_LOCAL` | `SHN_ABS` | its address |
 
@@ -74,9 +74,18 @@ S is the final address of the symbol in `ELF32_R_SYM(r_info)`, and A, the addend
 - **Which symbol.** A relocation names the target symbol when it has a `.symtab` entry, with A the offset within the target, so `&array[3]` of `int array[]` names `array` with 12 in place. A relocation of an unnamed label names that label's section symbol instead, with A the label's offset in the section plus the offset within the target.
 - **Absolute words.** A word that refers to a device has its address in place and no relocation.
 
+## Program and library objects
+
+An object is a **program object** when its inputs define `main` or contain a HolyC32 top-level statement. Any other object is a **library object**. The runtime compiled with `-c` is one, and so is a file of helper functions.
+
+- A program object defines the global function `__cc_entry` at offset 0 of `.text`.
+- A library object has no `__cc_entry` and no code that runs by itself.
+- A program is exactly one program object plus any number of library objects. A loader rejects a set with no program object or with more than one.
+- `__cc_entry` and `main` belong to their program. A loader never exports either into a symbol table that other programs share, such as the kernel's system symbol table. A program's other globals may be exported.
+
 ## Entry
 
-The entry is the global function `__cc_entry`. It takes no arguments and returns an `int`: it calls each HolyC32 file's top-level routine in the order the files were given, then, if the inputs define `main`, pushes `LIT 0` per parameter of `main`, calls it and returns its result, or 0 for a void `main` or no `main` ([startup](c-calling-v1.md#startup)). Every object has one, at offset 0 of `.text`.
+The entry `__cc_entry` takes no arguments and returns an `int`. It calls each HolyC32 file's top-level routine in the order the files were given, then, if the inputs define `main`, pushes `LIT 0` per parameter of `main`, calls it and returns its result. A void `main`, or a program object of top-level statements without `main`, gives 0 ([startup](c-calling-v1.md#startup)).
 
 The loader does what `compiler/runtime/start.c` does before `__cc_main`: it clears BSS, gives the allocator its heap and initializes the console, or supplies the runtime functions that make these unnecessary. An object has no code at address 0, no `_start`, and no `__cc_toplevel`, `__cc_main` or `__cc_halt`.
 
@@ -94,7 +103,7 @@ elflink -o out.c32n -base ADDR obj...
 
 `ADDR` is hexadecimal, a multiple of 4 and past the stub. `elflink` lays out the `.text` and then the `.data` of each object in command-line order from `ADDR`, then the `.bss` of each object, so BSS lies past the image end, and the heap starts at the BSS end rounded up to 8. It resolves undefined symbols against the globals of all the objects, applies every `R_CONS32_32`, and writes a [C32N v2 image](../isa/native-v2.md#native-image) that holds a stub at address 0, zeros up to `ADDR` and then the sections.
 
-The stub does what `start.c` does before `main`, calls the `__cc_entry` of the first object and halts with its result as TOS:
+Exactly one of the objects must be a program object, in any position on the command line. The stub does what `start.c` does before `main`, calls that object's `__cc_entry` and halts with its result as TOS:
 
 ```text
 LIT __bss_start; LIT 0; LIT __bss_end - __bss_start; CALL memset; DROP
@@ -103,6 +112,6 @@ CALL cons32_console_init
 CALL __cc_entry; HALT
 ```
 
-It also defines the symbols that `start.c` supplies to the runtime: `abort` (halt with TOS `DEADBEEF`), `exit` (halt with the status as TOS) and `abs`, together with the layout names `__bss_start`, `__bss_end` and `__heap_start`. Only the first object's `__cc_entry` is used, and the `__cc_entry` of any other object, such as the runtime compiled with `-c`, stays private to that object. Any other global defined twice is an error. So is an undefined symbol that no object defines, and the message names it.
+It also defines the symbols that `start.c` supplies to the runtime: `abort` (halt with TOS `DEADBEEF`), `exit` (halt with the status as TOS) and `abs`, together with the layout names `__bss_start`, `__bss_end` and `__heap_start`. With no program object or with more than one, `elflink` fails with a message that lists the objects concerned. A global defined twice is an error. So is an undefined symbol that no object defines, and the message names it. `elflink` links one program, so `main` and `__cc_entry` are never shared beyond it.
 
-`elflink` checks each object against this spec: the header values, the nine sections by name and type, and that every table, name and relocated word lies inside the file. `make test-compiler` links every program in `tests/compiler/programs/` with the runtime object at `00100000` and requires the halt TOS, or trap, and the screen of its C32N build.
+`elflink` checks each object against this spec: the header values, the nine sections by name and type, and that every table, name and relocated word lies inside the file. `make test-compiler` links every program in `tests/compiler/programs/` with the runtime object at `00100000` and requires the halt TOS, or trap, and the screen of its C32N build. A test program that defines no `main` and has no top-level statements compiles to a library object, and `elflink` must refuse it with the runtime.

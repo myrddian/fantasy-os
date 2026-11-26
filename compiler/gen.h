@@ -74,7 +74,7 @@ void gen_static_objects(Gen *g);
 void gen_helpers(Gen *g);
 
 /* codegen_start.c: the code at address 0 and the routines the runtime's start file calls, or
- * an object's entry __cc_entry. */
+ * the entry __cc_entry of a program object (none for a library object). */
 void gen_startup(Gen *g);
 void gen_entry(Gen *g);
 void gen_hooks(Gen *g);

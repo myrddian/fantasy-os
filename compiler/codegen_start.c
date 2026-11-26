@@ -86,12 +86,31 @@ static void gen_hook(Gen *g, Obj *obj)
     }
 }
 
-/* The entry of a relocatable object (spec/abi/elf-v1.md#entry): the top-level statements in
- * file order, then main, returning its result or 0. The loader does the setup of start.c. */
+/* A program object defines main or has top-level statements. Any other object is a library
+ * object and has no entry (spec/abi/elf-v1.md#program-and-library-objects). */
+static int is_program(Gen *g)
+{
+    Obj *main_fn = find_function(g->prog, "main");
+    int i;
+
+    for (i = 0; i < g->prog->unit_count; i++) {
+        if (g->prog->units[i].toplevel != NULL) {
+            return 1;
+        }
+    }
+    return main_fn != NULL && main_fn->is_defined;
+}
+
+/* The entry of a program object (spec/abi/elf-v1.md#entry): the top-level statements in file
+ * order, then main, returning its result or 0. The loader does the setup of start.c. */
 void gen_entry(Gen *g)
 {
-    int id = image_new_id(g->im);
+    int id;
 
+    if (!is_program(g)) {
+        return;
+    }
+    id = image_new_id(g->im);
     image_set_name(g->im, id, "__cc_entry");
     gen_label(g, id);
     gen_toplevel_calls(g);

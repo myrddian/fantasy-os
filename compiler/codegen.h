@@ -11,8 +11,8 @@
  * out. It returns the number of errors, 0 on success.
  *
  * With object set it builds a relocatable object instead (spec/abi/elf-v1.md): the entry
- * __cc_entry replaces the startup code, and external references and the layout names may stay
- * undefined, as unplaced named symbols.
+ * __cc_entry replaces the startup code (a library object has none), and external references
+ * and the layout names may stay undefined, as unplaced named symbols.
  */
 int codegen(Program *p, Image *out, int object);
 

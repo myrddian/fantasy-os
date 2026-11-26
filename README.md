@@ -69,7 +69,7 @@ cons32cc [-HC | -std=c] [-c | -S | -E] [--check] [-I dir]... [-o out] file...
 | Option | Effect |
 | --- | --- |
 | `-HC`, `-std=c` | Compile every input as HolyC32 or as C. Without either, `.HC` files are HolyC32 and other files C |
-| `-c` | Write an [ELF32 relocatable object](spec/abi/elf-v1.md) of the inputs alone, without the runtime. Its entry is `__cc_entry`, and runtime calls stay undefined for the loader |
+| `-c` | Write an [ELF32 relocatable object](spec/abi/elf-v1.md) of the inputs alone, without the runtime. A program object (one with `main` or top-level statements) has the entry `__cc_entry`, and a library object has none. Runtime calls stay undefined for the loader |
 | `-E` | Write the preprocessed text |
 | `-S` | Write native assembly, which `cons32-native asm` turns into the same image |
 | `--check` | Parse and check only, writing nothing |

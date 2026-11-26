@@ -174,7 +174,7 @@ The monitor reports `Halted` with `TOS=00000007`, and the first four lines of `b
 
 ## The kernel
 
-The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface](spec/abi/kernel-v1.md)) is C compiled by `cons32cc` into a C32N v3 image. It boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table, writes the info block at `003FFF00` that debuggers read, mounts the disk and runs tasks under preemptive priority scheduling. It then runs the shell, `/BIN/SHELL` on the system disk, and runs it again whenever it ends.
+The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface](spec/abi/kernel-v1.md)) is C compiled by `cons32cc` into a C32N v3 image. It boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table, writes the info block at `003FFF00` that debuggers read, mounts the disk and runs tasks under preemptive priority scheduling. It then runs the shell, `/BIN/SHELL` on the system disk, and runs it again whenever it ends. The system disk keeps system programs in `/BIN`, test programs in `/BIN/TST` and demo programs in `/DEMO`; the shell runs a bare program name from `/BIN`, else `/DEMO`.
 
 The [shell](spec/abi/kernel-v1.md#shell) is a HolyC32 program built from `system/shell`. Its prompt is the current directory, such as `/> `, and `help` lists its commands: `ls`, `cd`, `cat`, `mkdir`, `rm`, `run` (with `&` for the background), `ps`, `kill`, `peek`, `poke` and `sym`. A program the shell runs without `&` gets the keyboard until it ends. To use it on the desktop:
 

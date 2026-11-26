@@ -277,10 +277,10 @@ build/kernel-test.c32n: $(KERNEL_TEST_SOURCES) $(KERNEL_HEADERS) $(wildcard kern
                         $(COMPILER_RUNTIME)
 	$(KERNEL_CC) -o $@ $(KERNEL_TEST_SOURCES)
 
-# The system disk: /BIN holds the shell, one program object built from system/shell/shell.HC,
-# which includes the other system/shell files, and each test program as a program object named by
-# its stem. /BIN also holds the sound programs, /MUSIC holds the bundled MOD, and /README.TXT
-# describes the disk.
+# The system disk: /BIN holds the system programs, the shell (one program object built from
+# system/shell/shell.HC, which includes the other system/shell files) and the MOD player.
+# /BIN/TST holds each test program as a program object named by its stem, /DEMO holds the demo
+# programs, /MUSIC holds the bundled MOD, and /README.TXT describes the disk.
 KERNEL_PROGRAMS = $(wildcard tests/kernel/programs/*.c tests/kernel/programs/*.HC)
 SHELL_SOURCES = $(wildcard system/shell/*.HC)
 MOD_SOURCES = $(wildcard system/sound/mod_*.HC) system/sound/mod.h
@@ -306,18 +306,20 @@ build/system.img: $(KERNEL_PROGRAMS) $(SHELL_SOURCES) system/shell/shell.h kerne
 	mkdir -p build/programs
 	build/cons32-disk $@.tmp format
 	build/cons32-disk $@.tmp mkdir /BIN
+	build/cons32-disk $@.tmp mkdir /BIN/TST
+	build/cons32-disk $@.tmp mkdir /DEMO
 	build/cons32-disk $@.tmp mkdir /MUSIC
 	for f in $(KERNEL_PROGRAMS); do \
 		stem=$$(basename "$$f" | sed 's/\.[^.]*$$//' | tr a-z A-Z); \
 		build/cons32cc -c -I kernel/include -o "build/programs/$$stem.o" "$$f" && \
-		build/cons32-disk $@.tmp put "build/programs/$$stem.o" "/BIN/$$stem" || exit 1; \
+		build/cons32-disk $@.tmp put "build/programs/$$stem.o" "/BIN/TST/$$stem" || exit 1; \
 	done
 	build/cons32cc -c -I kernel/include -o build/programs/SHELL.o system/shell/shell.HC
 	build/cons32-disk $@.tmp put build/programs/SHELL.o /BIN/SHELL
 	build/cons32-disk $@.tmp put system/README.TXT /README.TXT
 	build/cons32-disk $@.tmp put build/modplay.o /BIN/MODPLAY
-	build/cons32-disk $@.tmp put build/copper.o /BIN/COPPER
-	build/cons32-disk $@.tmp put build/synthdemo.o /BIN/SYNTH
+	build/cons32-disk $@.tmp put build/copper.o /DEMO/COPPER
+	build/cons32-disk $@.tmp put build/synthdemo.o /DEMO/SYNTH
 	build/cons32-disk $@.tmp put build/test.mod /MUSIC/TEST.MOD
 	mv $@.tmp $@
 

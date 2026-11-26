@@ -2,7 +2,7 @@
 
 #include <string.h>
 
-/* Programs from the system disk's /BIN (spec/abi/kernel-v1.md#programs), built from
+/* Programs from the system disk's /BIN/TST (spec/abi/kernel-v1.md#programs), built from
  * tests/kernel/programs by cons32cc -c. Each test checks the run leaves the pool, the code area
  * and the task table as it found them, and kernel.sh checks the lines the programs print. */
 
@@ -86,7 +86,7 @@ bool test_load_hello(void)
     int32_t id;
 
     snapshot(&before);
-    id = TaskRun("/bin/hello", TASK_INTERACTIVE);
+    id = TaskRun("/bin/tst/hello", TASK_INTERACTIVE);
     CHECK(id > 0);
     entry = &kernel_task_table[id];
     CHECK(strcmp(entry->name, "HELLO") == 0 && entry->heap_pages == DEFAULT_HEAP_PAGES);
@@ -103,8 +103,8 @@ bool test_load_args(void)
     Snapshot before;
 
     snapshot(&before);
-    CHECK(TaskWait(TaskRun("/BIN/ARGS", TASK_INTERACTIVE)) == ARGS_PASSED);
-    CHECK(TaskWait(TaskRun("/BIN/ARGS", TASK_INTERACTIVE)) == ARGS_PASSED);
+    CHECK(TaskWait(TaskRun("/BIN/TST/ARGS", TASK_INTERACTIVE)) == ARGS_PASSED);
+    CHECK(TaskWait(TaskRun("/BIN/TST/ARGS", TASK_INTERACTIVE)) == ARGS_PASSED);
     return unchanged(&before);
 }
 
@@ -120,14 +120,14 @@ bool test_load_export(void)
 
     snapshot(&before);
     sched_set_period(FAST_PERIOD);
-    exporter = TaskRun("/BIN/EXPORT", TASK_INTERACTIVE);
+    exporter = TaskRun("/BIN/TST/EXPORT", TASK_INTERACTIVE);
     CHECK(exporter > 0 && SymLookup("Twice") != 0);
     snapshot(&running);
-    CHECK(TaskRun("/BIN/EXPORT", TASK_INTERACTIVE) == KERR_EXISTS && unchanged(&running));
-    user = TaskRun("/BIN/USE", TASK_BACKGROUND);
+    CHECK(TaskRun("/BIN/TST/EXPORT", TASK_INTERACTIVE) == KERR_EXISTS && unchanged(&running));
+    user = TaskRun("/BIN/TST/USE", TASK_BACKGROUND);
     CHECK(user > 0 && TaskWait(user) == KERR_UNRESOLVED);
     CHECK(TaskWait(exporter) == 0 && SymLookup("Twice") == 0);
-    CHECK(TaskRun("/BIN/USE", TASK_BACKGROUND) == KERR_UNRESOLVED);
+    CHECK(TaskRun("/BIN/TST/USE", TASK_BACKGROUND) == KERR_UNRESOLVED);
     sched_set_period(TIMER_PERIOD_EDGES);
     before.symbols++;
     return unchanged(&before);
@@ -139,7 +139,7 @@ bool test_load_missing(void)
     Snapshot before;
 
     snapshot(&before);
-    CHECK(TaskRun("/BIN/MISSING", TASK_INTERACTIVE) == KERR_UNRESOLVED);
+    CHECK(TaskRun("/BIN/TST/MISSING", TASK_INTERACTIVE) == KERR_UNRESOLVED);
     return unchanged(&before);
 }
 
@@ -152,7 +152,7 @@ bool test_load_badptr(void)
     int32_t id;
 
     snapshot(&before);
-    id = TaskRun("/BIN/BADPTR", TASK_INTERACTIVE);
+    id = TaskRun("/BIN/TST/BADPTR", TASK_INTERACTIVE);
     CHECK(id > 0 && TaskWait(id) == -1);
     CHECK(record[RECORD_SEQUENCE] == sequence + 1 && record[RECORD_TASK] == (uint32_t)id);
     CHECK(strcmp((const char *)&record[RECORD_NAME], "BADPTR") == 0);
@@ -168,12 +168,12 @@ bool test_load_errors(void)
 
     snapshot(&before);
     CHECK(TaskRun(NULL, TASK_INTERACTIVE) == KERR_INVALID);
-    CHECK(TaskRun("/BIN/HELLO", 3) == KERR_INVALID && TaskRun("/BIN/HELLO", -1) == KERR_INVALID);
-    CHECK(TaskRun("/BIN/NONE", TASK_INTERACTIVE) == KERR_NOT_FOUND);
+    CHECK(TaskRun("/BIN/TST/HELLO", 3) == KERR_INVALID && TaskRun("/BIN/TST/HELLO", -1) == KERR_INVALID);
+    CHECK(TaskRun("/BIN/TST/NONE", TASK_INTERACTIVE) == KERR_NOT_FOUND);
     CHECK(TaskRun("/BIN", TASK_INTERACTIVE) == KERR_INVALID);
-    CHECK(TaskRun("/BIN/LIBRARY", TASK_INTERACTIVE) == KERR_NOT_PROGRAM);
+    CHECK(TaskRun("/BIN/TST/LIBRARY", TASK_INTERACTIVE) == KERR_NOT_PROGRAM);
     CHECK(TaskRun("/README.TXT", TASK_INTERACTIVE) == KERR_NOT_PROGRAM);
-    CHECK(TaskRun("/BIN/DUPE", TASK_INTERACTIVE) == KERR_EXISTS);
+    CHECK(TaskRun("/BIN/TST/DUPE", TASK_INTERACTIVE) == KERR_EXISTS);
     return unchanged(&before);
 }
 
@@ -198,7 +198,7 @@ bool test_load_exhaustion(void)
     block = codearea_alloc(CODE_AREA_END - PROGRAM_AREA_START);
     kernel_unlock();
     snapshot(&before);
-    CHECK(block != 0 && TaskRun("/BIN/HELLO", TASK_INTERACTIVE) == KERR_NO_SPACE);
+    CHECK(block != 0 && TaskRun("/BIN/TST/HELLO", TASK_INTERACTIVE) == KERR_NO_SPACE);
     CHECK(unchanged(&before));
     kernel_lock();
     codearea_free(block);
@@ -206,14 +206,14 @@ bool test_load_exhaustion(void)
     block = PagesAlloc(pages);
     kernel_unlock();
     snapshot(&before);
-    CHECK(block != 0 && TaskRun("/BIN/HELLO", TASK_INTERACTIVE) == KERR_NO_SPACE);
+    CHECK(block != 0 && TaskRun("/BIN/TST/HELLO", TASK_INTERACTIVE) == KERR_NO_SPACE);
     CHECK(unchanged(&before));
     PagesFree(block, pages);
     while (count < TASK_CAPACITY && (id = TaskSpawnFn(&sleep_forever, "full", 2, 1)) > 0) {
         ids[count++] = id;
     }
     snapshot(&before);
-    CHECK(id == KERR_TOO_MANY && TaskRun("/BIN/HELLO", TASK_INTERACTIVE) == KERR_TOO_MANY);
+    CHECK(id == KERR_TOO_MANY && TaskRun("/BIN/TST/HELLO", TASK_INTERACTIVE) == KERR_TOO_MANY);
     CHECK(unchanged(&before));
     while (count > 0) {
         CHECK(TaskKill(ids[--count]) == 0);
@@ -233,13 +233,13 @@ bool test_load_threads(void)
     int32_t id;
 
     snapshot(&before);
-    id = TaskRun("/BIN/THREADS", TASK_INTERACTIVE);
+    id = TaskRun("/BIN/TST/THREADS", TASK_INTERACTIVE);
     CHECK(id > 0);
     block = kernel_task_table[id].entry;
     code = TaskWait(id);
     CHECK(code > 0 && TaskWait(code / 64) == -1 && TaskWait(code % 64) == -1);
     CHECK(unchanged(&before));
-    id = TaskRun("/BIN/ARGS", TASK_INTERACTIVE);
+    id = TaskRun("/BIN/TST/ARGS", TASK_INTERACTIVE);
     CHECK(id > 0 && kernel_task_table[id].entry == block && TaskWait(id) == ARGS_PASSED);
     return kernel_crash_record[RECORD_SEQUENCE] == sequence && unchanged(&before);
 }

@@ -14,8 +14,8 @@ trap 'exit 1' HUP INT TERM
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"console-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
 
-# The echo program stores the low byte of each typed code point, so this test types ASCII. Events
-# carry code points unchanged, and the smiley and CP437 mapping are covered through hello.s32.
+# Events carry code points unchanged. The echo program shows printable ASCII, so this test types
+# ASCII. The smiley and CP437 mapping are covered through hello.s32.
 {
     echo "$INIT"
     cat <<'REQUESTS'
@@ -65,6 +65,48 @@ jq -e -s '
     (.[2].result.structuredContent | .queued == 2 and .free == 30) and
     (.[4].result.structuredContent | .lines[0] == "ok" and .cursor.x == 2)
 ' "$scratch/reject.json" >/dev/null
+
+# Editing, wrapping and scrolling: CR and LF start a line, BS erases a cell, a code point above 126
+# shows as "?", text wraps at column 80, and typing past the last row scrolls the screen up.
+{
+    echo "$INIT"
+    printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"console_type","arguments":{"text":"ab\rcd\bX\n\u00e9"}}}'
+    for n in 3 4; do
+        printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"run_clocks","arguments":{"clocks":4096}}}\n' "$n"
+    done
+    echo '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"console_read"}}'
+    id=6
+    for chunk in 1 2 3 4 5; do
+        printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"console_type","arguments":{"text":"0123456789abcdef"}}}\n' "$id"
+        id=$((id + 1))
+        for n in 1 2 3 4; do
+            printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"run_clocks","arguments":{"clocks":4096}}}\n' "$id"
+            id=$((id + 1))
+        done
+    done
+    printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"console_read"}}\n' "$id"
+    id=$((id + 1))
+    for row in $(seq 1 30); do
+        printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"console_type","arguments":{"text":"r%02d\\n"}}}\n' "$id" "$row"
+        id=$((id + 1))
+        for n in $(seq 1 24); do
+            printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"run_clocks","arguments":{"clocks":4096}}}\n' "$id"
+            id=$((id + 1))
+        done
+    done
+    printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"console_read"}}\n' "$id"
+} | "$mcp" "$echo_program" > "$scratch/edit.json"
+jq -e -s '
+    ([.[] | select(.result.structuredContent.lines)] | length) == 3 and
+    ([.[] | select(.result.structuredContent.lines)][0].result.structuredContent |
+        .lines[0:3] == ["ab", "cX", "?"] and .cursor == {x: 1, y: 2}) and
+    ([.[] | select(.result.structuredContent.lines)][1].result.structuredContent |
+        .lines[2] == "?0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde" and
+        .lines[3] == "f" and .cursor == {x: 1, y: 3}) and
+    ([.[] | select(.result.structuredContent.lines)][2].result.structuredContent |
+        .lines[0] == "r02" and .lines[27] == "r29" and .lines[28:] == ["r30", ""] and
+        .cursor == {x: 0, y: 29})
+' "$scratch/edit.json" >/dev/null
 
 # The largest reply: every cell is a three-byte character, and the request ID is the longest the
 # server accepts (128 bytes). The reply must stay within the 8 KiB response cap.

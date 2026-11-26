@@ -24,7 +24,7 @@ NATIVE_SOURCES = $(wildcard native/*.odin)
 MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u build/native-stack-v2.c32u \
                   $(wildcard simulator/bindings/*.odin simulator/machine/*.odin)
 
-.PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 desktop play-phase4 \
+.PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-mcp test-devices test-console test-desktop clean
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native
@@ -91,6 +91,9 @@ demo-phase4: build/cons32-monitor build/devices-demo.c32n
 	build/cons32-monitor --native build/devices-demo.c32n --frame build/devices.ppm \
 		--wav build/devices.wav --disk-out build/devices.img
 
+demo-phase5a: build/cons32-desktop build/console-echo.c32n
+	build/cons32-desktop build/console-echo.c32n
+
 play-phase4: build/cons32-desktop build/display-demo.c32n
 	build/cons32-desktop build/display-demo.c32n
 
@@ -113,6 +116,10 @@ build/display-demo.c32n: examples/display.s32 build/cons32-native
 	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
 
 CONSOLE_PROGRAMS = build/console-echo.c32n build/console-rows.c32n build/console-hello.c32n
+
+# The echo test program is the shipped demo.
+build/console-echo.c32n: examples/console.s32 build/cons32-native
+	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
 
 build/console-%.c32n: tests/integration/console/%.s32 build/cons32-native
 	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@

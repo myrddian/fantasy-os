@@ -1,0 +1,7 @@
+a_defined
+b_undefined
+level_two
+nested_else
+elif_after_ifndef
+outer_elif
+end

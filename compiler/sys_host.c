@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define READ_CHUNK 4096u
 
@@ -48,14 +49,15 @@ char *sys_read_file(const char *path, size_t *size)
 
 int sys_write_file(const char *path, const void *data, size_t size)
 {
-    FILE *file = fopen(path, "wb");
+    int to_stdout = strcmp(path, "-") == 0;
+    FILE *file = to_stdout ? stdout : fopen(path, "wb");
     int failed;
 
     if (file == NULL) {
         return 1;
     }
     failed = size != 0 && fwrite(data, 1, size, file) != size;
-    if (fclose(file) != 0) {
+    if ((to_stdout ? fflush(file) : fclose(file)) != 0) {
         failed = 1;
     }
     return failed;

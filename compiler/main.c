@@ -1,4 +1,6 @@
+#include "buffer.h"
 #include "diag.h"
+#include "preproc.h"
 #include "sys.h"
 
 #include <stddef.h>
@@ -8,14 +10,12 @@
 #define MAX_INPUTS 64
 #define MAX_INCLUDES 64
 
-typedef enum Dialect { DIALECT_BY_EXTENSION, DIALECT_HOLYC, DIALECT_C } Dialect;
-
 typedef struct Options {
     Dialect dialect;
     int preprocess_only;
     int assembly_only;
     const char *output;
-    const char *includes[MAX_INCLUDES];
+    const char *includes[MAX_INCLUDES + 2]; /* then the runtime directory and NULL */
     int include_count;
     const char *inputs[MAX_INPUTS];
     int input_count;
@@ -94,21 +94,70 @@ static int parse_args(Options *opt, int argc, char **argv)
     return 1;
 }
 
-/* The pipeline arrives in later tasks. Until then every readable input is rejected. */
-static int compile(const Options *opt)
+/* The runtime headers sit at compiler/runtime/include, found from the binary at build/cons32cc.
+ * Task 5 adds CONS32_RUNTIME. */
+static void add_runtime_include(Options *opt, const char *argv0)
+{
+    static const char suffix[] = "/../compiler/runtime/include";
+    size_t dir_len = strlen(argv0);
+    char *path;
+
+    while (dir_len > 0 && argv0[dir_len - 1u] != '/') {
+        dir_len--;
+    }
+    if (dir_len == 0) {
+        return;
+    }
+    dir_len--;
+    path = malloc(dir_len + sizeof suffix);
+    if (path == NULL) {
+        return;
+    }
+    memcpy(path, argv0, dir_len);
+    memcpy(path + dir_len, suffix, sizeof suffix);
+    opt->includes[opt->include_count] = path;
+    opt->include_count++;
+}
+
+/* -E writes the preprocessed text of every input, in order, to -o or standard output. */
+static int write_preprocessed(Options *opt)
+{
+    Buffer text;
+    int i;
+    int failed;
+
+    buf_init(&text);
+    for (i = 0; i < opt->input_count; i++) {
+        preproc_print(preprocess(opt->inputs[i], opt->dialect, opt->includes), &text);
+    }
+    if (diag_count() != 0) {
+        buf_free(&text);
+        return 0;
+    }
+    failed = sys_write_file(opt->output != NULL ? opt->output : "-", text.data, text.len);
+    if (failed) {
+        diag_error(NULL, 0, 0, "cannot write %s", opt->output != NULL ? opt->output : "output");
+    }
+    buf_free(&text);
+    return !failed;
+}
+
+/* Parsing and code generation arrive in later tasks. Until then every input that
+ * preprocesses cleanly is rejected. */
+static int compile(Options *opt)
 {
     int i;
 
+    if (opt->preprocess_only) {
+        return write_preprocessed(opt);
+    }
     for (i = 0; i < opt->input_count; i++) {
-        size_t size = 0;
-        char *text = sys_read_file(opt->inputs[i], &size);
+        int errors = diag_count();
 
-        if (text == NULL) {
-            diag_error(opt->inputs[i], 0, 0, "cannot read file");
-            continue;
+        preprocess(opt->inputs[i], opt->dialect, opt->includes);
+        if (diag_count() == errors) {
+            diag_error(opt->inputs[i], 1, 1, "not implemented");
         }
-        diag_error(opt->inputs[i], 1, 1, "not implemented");
-        free(text);
     }
     return diag_count() == 0;
 }
@@ -122,5 +171,6 @@ int main(int argc, char **argv)
         sys_diag(usage);
         return 1;
     }
+    add_runtime_include(&opt, argv[0]);
     return compile(&opt) ? 0 : 1;
 }

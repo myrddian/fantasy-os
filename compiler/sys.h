@@ -12,7 +12,8 @@
  * The caller releases it with free. *size excludes the terminator. */
 char *sys_read_file(const char *path, size_t *size);
 
-/* Writes size bytes to path, replacing it. Returns 0 on success and nonzero on failure. */
+/* Writes size bytes to path, replacing it; the path "-" means standard output. data may be NULL
+ * when size is 0. Returns 0 on success and nonzero on failure. */
 int sys_write_file(const char *path, const void *data, size_t size);
 
 /* Writes text to the diagnostic stream (standard error on the host), without adding a newline. */

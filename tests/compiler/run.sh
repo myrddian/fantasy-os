@@ -13,10 +13,19 @@
 # line names text that stderr must contain. The compiler is invoked as
 #   CC -I compiler/runtime/include FILE -o out.c32n
 # so later tasks find the runtime headers; sources of the runtime are located by the compiler.
+#
+# preproc/*.c and preproc/*.HC run from inside preproc/ as `CC -E -I system NAME -o out`, so
+# __FILE__ and diagnostics show relative paths. With a NAME.expected beside the test, the compile
+# must succeed and its output must equal that file. Without one, the test uses `// error:` lines
+# as diagnostics/ does.
 set -u
 
 cc=$1
 monitor=$2
+case $cc in
+/*) ;;
+*) cc="$PWD/$cc" ;;
+esac
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 include="$root/compiler/runtime/include"
@@ -87,27 +96,52 @@ run_program() {
     fi
 }
 
-run_diagnostic() {
-    name=$(basename "$1")
-    status=0
-    rm -f "$scratch/out.c32n"
-    "$cc" -I "$include" "$1" -o "$scratch/out.c32n" 2> "$scratch/err" || status=$?
-    if [ "$status" -ne 1 ]; then
-        fail "$name" "expected exit status 1, got $status"
+# Checks that a compile of FILE (named NAME) exited with STATUS 1 and printed every `// error:` text.
+check_errors() {
+    if [ "$3" -ne 1 ]; then
+        fail "$2" "expected exit status 1, got $3"
         return
     fi
     directives error "$1" > "$scratch/want"
     if [ ! -s "$scratch/want" ]; then
-        fail "$name" "missing // error: line"
+        fail "$2" "missing // error: line"
         return
     fi
     while IFS= read -r text; do
         if ! grep -Fq -- "$text" "$scratch/err"; then
-            fail "$name" "stderr lacks '$text'"
+            fail "$2" "stderr lacks '$text'"
             return
         fi
     done < "$scratch/want"
     passed=$((passed + 1))
+}
+
+run_diagnostic() {
+    status=0
+    rm -f "$scratch/out.c32n"
+    "$cc" -I "$include" "$1" -o "$scratch/out.c32n" 2> "$scratch/err" || status=$?
+    check_errors "$1" "$(basename "$1")" "$status"
+}
+
+run_preproc() {
+    name=$(basename "$1")
+    expected="${1%.*}.expected"
+    status=0
+    rm -f "$scratch/pp.out"
+    (cd "$here/preproc" && "$cc" -E -I system "$name" -o "$scratch/pp.out") 2> "$scratch/err" ||
+        status=$?
+    if [ ! -f "$expected" ]; then
+        check_errors "$1" "$name" "$status"
+    elif [ "$status" -ne 0 ]; then
+        fail "$name" "preprocessing failed: $(head -n 1 "$scratch/err")"
+    elif [ ! -f "$scratch/pp.out" ]; then
+        fail "$name" "compiler exited 0 but wrote no output"
+    elif ! diff -u "$expected" "$scratch/pp.out" > "$scratch/diff"; then
+        fail "$name" "output differs from $(basename "$expected")"
+        cat "$scratch/diff" >&2
+    else
+        passed=$((passed + 1))
+    fi
 }
 
 for file in "$here"/programs/*.c "$here"/programs/*.HC; do
@@ -115,6 +149,9 @@ for file in "$here"/programs/*.c "$here"/programs/*.HC; do
 done
 for file in "$here"/diagnostics/*.c "$here"/diagnostics/*.HC; do
     [ -f "$file" ] && run_diagnostic "$file"
+done
+for file in "$here"/preproc/*.c "$here"/preproc/*.HC; do
+    [ -f "$file" ] && run_preproc "$file"
 done
 
 echo "compiler tests: $passed passed, $failed failed"

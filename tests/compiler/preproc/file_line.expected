@@ -1,0 +1,6 @@
+first 3 "file_line.c" : 3
+1
+X
+at_100 100
+at_101 101
+"renamed.c" : 200

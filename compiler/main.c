@@ -1,5 +1,6 @@
 #include "ast.h"
 #include "buffer.h"
+#include "codegen.h"
 #include "diag.h"
 #include "preproc.h"
 #include "sys.h"
@@ -147,8 +148,37 @@ static int write_preprocessed(Options *opt)
     return !failed;
 }
 
-/* Preprocesses, parses and checks every input as one program. Code generation arrives in
- * Task 4; until then a clean program is rejected unless --check asked for checking only. */
+/* Generates code for a checked program and writes the image, or its assembly with -S. */
+static int write_output(Options *opt, Program *prog)
+{
+    Image image;
+    Buffer out;
+    const char *path = opt->output;
+    int ok = 0;
+
+    image_init(&image);
+    buf_init(&out);
+    if (codegen(prog, &image) == 0) {
+        if (opt->assembly_only) {
+            asm_write(&image, &out);
+        } else {
+            image_write_c32n(&image, &out);
+        }
+        if (path == NULL) {
+            path = opt->assembly_only ? "a.s32" : "a.c32n";
+        }
+        ok = sys_write_file(path, out.data, out.len) == 0;
+        if (!ok) {
+            diag_error(NULL, 0, 0, "cannot write %s", path);
+        }
+    }
+    buf_free(&out);
+    image_free(&image);
+    return ok;
+}
+
+/* Preprocesses, parses and checks every input as one program, then generates code unless
+ * --check asked for checking only. */
 static int compile(Options *opt)
 {
     TokenList *units[MAX_INPUTS];
@@ -168,10 +198,10 @@ static int compile(Options *opt)
     if (sema_check(prog) != 0) {
         return 0;
     }
-    if (!opt->check_only) {
-        diag_error(opt->inputs[0], 1, 1, "not implemented");
+    if (opt->check_only) {
+        return 1;
     }
-    return diag_count() == 0;
+    return write_output(opt, prog);
 }
 
 int main(int argc, char **argv)

@@ -1,0 +1,110 @@
+#include "gen.h"
+
+/* Conversions between scalar types and the arithmetic and comparison operators. */
+
+void gen_add_const(Gen *g, uint32_t v)
+{
+    if (v != 0) {
+        gen_imm(g, OP_LIT, v);
+        gen_op(g, OP_ADD);
+    }
+}
+
+static void gen_narrow(Gen *g, const Type *to)
+{
+    uint32_t bits = (uint32_t)to->size * 8u;
+
+    if (to->is_unsigned) {
+        gen_imm(g, OP_LIT, (1u << bits) - 1u);
+        gen_op(g, OP_AND);
+        return;
+    }
+    gen_imm(g, OP_LIT, 32u - bits);
+    gen_op(g, OP_SHL);
+    gen_imm(g, OP_LIT, 32u - bits);
+    gen_op(g, OP_SAR);
+}
+
+/* Converts the canonical word on top from one scalar type to another (C99 6.3.1). */
+void gen_convert(Gen *g, const Type *from, const Type *to)
+{
+    int from_unsigned = from->is_unsigned || from->kind == TY_BOOL;
+
+    if (to->kind == TY_VOID) {
+        if (from->kind != TY_VOID) {
+            gen_op(g, OP_DROP);
+        }
+        return;
+    }
+    if (to->kind == TY_BOOL) {
+        if (from->kind != TY_BOOL) {
+            gen_imm(g, OP_LIT, 0);
+            gen_op(g, OP_EQ);
+            gen_imm(g, OP_LIT, 0);
+            gen_op(g, OP_EQ);
+        }
+        return;
+    }
+    if (to->size >= 4 || (from->size < to->size && (from_unsigned || !to->is_unsigned)) ||
+        (from->size == to->size && from_unsigned == to->is_unsigned)) {
+        return;
+    }
+    gen_narrow(g, to);
+}
+
+static void gen_compare(Gen *g, NodeKind kind, int is_unsigned)
+{
+    switch (kind) {
+    case ND_EQ: gen_op(g, OP_EQ); return;
+    case ND_NE:
+        gen_op(g, OP_EQ);
+        gen_imm(g, OP_LIT, 0);
+        gen_op(g, OP_EQ);
+        return;
+    case ND_LT: gen_op(g, is_unsigned ? OP_ULT : OP_LT); return;
+    case ND_GT:
+        if (is_unsigned) {
+            gen_op(g, OP_SWAP);
+        }
+        gen_op(g, is_unsigned ? OP_ULT : OP_GT);
+        return;
+    case ND_LE:
+    case ND_GE:
+        if (!is_unsigned) {
+            if (kind == ND_GE) {
+                gen_op(g, OP_SWAP);
+            }
+            gen_op(g, OP_LE);
+            return;
+        }
+        if (kind == ND_LE) {
+            gen_op(g, OP_SWAP);
+        }
+        gen_op(g, OP_ULT);
+        gen_imm(g, OP_LIT, 1);
+        gen_op(g, OP_XOR);
+        return;
+    default: return;
+    }
+}
+
+/* lhs rhs -> result, for the arithmetic and comparison kinds. For a comparison, type is the
+ * operands' type; otherwise it is the result type. */
+void gen_binop(Gen *g, NodeKind kind, const Type *type)
+{
+    int u = type->is_unsigned;
+
+    switch (kind) {
+    case ND_ADD: gen_op(g, OP_ADD); return;
+    case ND_SUB: gen_op(g, OP_SUB); return;
+    case ND_MUL: gen_op(g, OP_MUL); return;
+    case ND_DIV: gen_op(g, u ? OP_DIVU : OP_DIV); return;
+    case ND_MOD: gen_op(g, u ? OP_MODU : OP_MOD); return;
+    case ND_SHL: gen_op(g, OP_SHL); return;
+    case ND_SHR: gen_op(g, u ? OP_SHR : OP_SAR); return;
+    case ND_BITAND: gen_op(g, OP_AND); return;
+    case ND_BITOR: gen_op(g, OP_OR); return;
+    case ND_BITXOR: gen_op(g, OP_XOR); return;
+    default: gen_compare(g, kind, u); return;
+    }
+}

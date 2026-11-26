@@ -1,12 +1,15 @@
 #!/bin/sh
-# Compiler test harness. Usage: sh tests/compiler/run.sh CC MONITOR
+# Compiler test harness. Usage: sh tests/compiler/run.sh CC MONITOR NATIVE
 #
 # programs/*.c and programs/*.HC are compiled, run on the monitor and checked. Comment lines
 # (the comment must start at column 0 of its line):
 #   // expect: 0xVALUE   required. The halt TOS, as hex of up to 8 digits.
 #   // screen: TEXT      optional, repeatable. After the run, each TEXT must be a whole line of
 #                        the text screen, in this order, others may sit between them.
-# The run is `MONITOR --native out.c32n --max-clocks 50000000 --text screen.txt` and must halt.
+# The run is `MONITOR --native out.c32n --max-clocks 50000000 --text screen.txt` and must halt
+# with that one word on the data stack and the return stack empty.
+# Every program is also compiled with -S, and `NATIVE asm` of that text must reproduce the image
+# byte for byte.
 #
 # diagnostics/*.c and diagnostics/*.HC must fail to compile with exit status 1. Each
 #   // error: SUBSTRING
@@ -29,6 +32,7 @@ set -u
 
 cc=$1
 monitor=$2
+native=$3
 case $cc in
 /*) ;;
 *) cc="$PWD/$cc" ;;
@@ -61,6 +65,22 @@ check_screen() {
          END { exit k != n }' "$scratch/want" "$scratch/screen.txt"
 }
 
+# Compiles FILE with -S, assembles the text and compares it with out.c32n.
+check_assembly() {
+    if ! "$cc" -S -I "$include" "$1" -o "$scratch/out.s32" 2> "$scratch/err"; then
+        fail "$name" "-S failed: $(head -n 1 "$scratch/err")"
+        return 1
+    fi
+    if ! "$native" asm "$scratch/out.s32" > "$scratch/re.c32n" 2> "$scratch/err"; then
+        fail "$name" "-S output does not assemble: $(head -n 1 "$scratch/err")"
+        return 1
+    fi
+    if ! cmp -s "$scratch/out.c32n" "$scratch/re.c32n"; then
+        fail "$name" "-S output assembles to a different image"
+        return 1
+    fi
+}
+
 run_program() {
     name=$(basename "$1")
     expect=$(directives expect "$1" | head -n 1)
@@ -84,6 +104,9 @@ run_program() {
         fail "$name" "compiler exited 0 but wrote no output"
         return
     fi
+    if ! check_assembly "$1"; then
+        return
+    fi
     if ! "$monitor" --native "$scratch/out.c32n" --max-clocks 50000000 \
         --text "$scratch/screen.txt" > "$scratch/run.out" 2> "$scratch/run.err"; then
         fail "$name" "run failed: $(head -n 1 "$scratch/run.err")"
@@ -96,6 +119,8 @@ run_program() {
         fail "$name" "did not halt"
     elif ! grep -q " TOS=$want\$" "$scratch/run.out"; then
         fail "$name" "expected TOS=$want, got: $(grep ' TOS=' "$scratch/run.out")"
+    elif ! grep -q " SP=00EFFFFC RP=01000000 " "$scratch/run.out"; then
+        fail "$name" "stacks not balanced: $(grep ' TOS=' "$scratch/run.out")"
     elif ! check_screen "$1"; then
         fail "$name" "screen lines not found"
     else

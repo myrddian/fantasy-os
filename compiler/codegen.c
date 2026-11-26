@@ -1,0 +1,239 @@
+#include "codegen.h"
+
+#include "diag.h"
+#include "gen.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+/* The code generator driver: symbols, frames, the startup code, functions and the link check
+ * (spec/abi/c-calling-v1.md). */
+
+void *gen_grow(void *data, int *cap, int need, size_t size)
+{
+    int next = *cap == 0 ? 16 : *cap;
+
+    if (need <= *cap) {
+        return data;
+    }
+    while (next < need) {
+        next *= 2;
+    }
+    data = realloc(data, (size_t)next * size);
+    if (data == NULL) {
+        abort();
+    }
+    *cap = next;
+    return data;
+}
+
+void gen_op(Gen *g, Op op)
+{
+    emit_op(g->im, op);
+}
+
+void gen_imm(Gen *g, Op op, uint32_t v)
+{
+    emit_imm(g->im, op, v);
+}
+
+void gen_jump(Gen *g, Op op, int id)
+{
+    emit_ref(g->im, op, id, 0);
+}
+
+int gen_new_label(Gen *g)
+{
+    return image_new_id(g->im);
+}
+
+void gen_label(Gen *g, int id)
+{
+    emit_label(g->im, id);
+}
+
+void gen_internal_error(const Node *n, const char *what)
+{
+    const Token *t = n != NULL ? n->tok : NULL;
+
+    diag_error(t != NULL ? t->file : NULL, t != NULL ? t->line : 0, t != NULL ? t->col : 0,
+               "cannot generate code for %s", what);
+}
+
+int gen_spine_push(Gen *g, Node *n)
+{
+    g->spine = gen_grow(g->spine, &g->spine_cap, g->spine_len + 1, sizeof *g->spine);
+    g->spine[g->spine_len] = n;
+    g->spine_len++;
+    return g->spine_len - 1;
+}
+
+int32_t gen_frame_alloc(Gen *g, int size)
+{
+    uint32_t bytes = size <= 0 ? 4u : ((uint32_t)size + 3u) & ~3u;
+
+    g->frame += bytes;
+    return -(int32_t)g->frame;
+}
+
+int32_t gen_slot(Gen *g, const Obj *obj)
+{
+    return g->slots[obj->id];
+}
+
+static Obj *find_main(Program *p)
+{
+    Obj *obj;
+
+    for (obj = p->objects; obj != NULL; obj = obj->next) {
+        if (obj->is_function && obj->is_defined && obj->linkage == LINK_EXTERNAL &&
+            strcmp(obj->name, "main") == 0) {
+            return obj;
+        }
+    }
+    return NULL;
+}
+
+/* Ruling R1: the minimal startup until the runtime start file lands. */
+static void gen_startup(Gen *g)
+{
+    Obj *main_fn = find_main(g->prog);
+    int i;
+
+    if (main_fn == NULL) {
+        gen_imm(g, OP_LIT, 0);
+        gen_op(g, OP_HALT);
+        return;
+    }
+    for (i = 0; i < main_fn->type->param_count; i++) {
+        gen_imm(g, OP_LIT, 0);
+    }
+    gen_jump(g, OP_CALL, gen_obj_ref(g, main_fn));
+    if (main_fn->type->base->kind == TY_VOID) {
+        gen_imm(g, OP_LIT, 0);
+    }
+    gen_op(g, OP_HALT);
+}
+
+static void gen_function(Gen *g, Obj *fn)
+{
+    Obj *local;
+    int enter;
+
+    g->fn = fn;
+    g->frame = 0;
+    for (local = fn->locals; local != NULL; local = local->next) {
+        g->slots[local->id] = gen_frame_alloc(g, local->type->size);
+    }
+    if (type_is_record(fn->type->base)) {
+        g->ret_slot = gen_frame_alloc(g, 4);
+    }
+    if (fn->type->is_variadic) {
+        g->va_slot = gen_frame_alloc(g, 4);
+        g->count_slot = gen_frame_alloc(g, 4);
+    }
+    gen_label(g, gen_obj_ref(g, fn));
+    enter = emit_imm(g->im, OP_ENTER, 0);
+    gen_prologue_args(g, fn);
+    gen_stmt(g, fn->body);
+    if (g->im->code[g->im->count - 1].op != OP_RET) {
+        gen_return(g, NULL); /* the end of the body is reachable */
+    }
+    g->im->code[enter].imm = g->frame;
+    g->fn = NULL;
+}
+
+static int is_layout_name(const char *name)
+{
+    return name != NULL && (strcmp(name, "__bss_start") == 0 || strcmp(name, "__bss_end") == 0 ||
+                            strcmp(name, "__heap_start") == 0);
+}
+
+/* Reports every used object or function that no input defines. */
+static void check_links(Gen *g)
+{
+    Obj *obj;
+
+    for (obj = g->prog->objects; obj != NULL; obj = obj->next) {
+        if (!obj->is_used || obj->is_defined || (!obj->is_function && is_layout_name(obj->name))) {
+            continue;
+        }
+        diag_error(obj->tok->file, obj->tok->line, obj->tok->col, "undefined reference to '%s'",
+                   obj->name != NULL ? obj->name : "?");
+    }
+}
+
+static void place_layout_names(Gen *g)
+{
+    Obj *obj;
+
+    for (obj = g->prog->objects; obj != NULL; obj = obj->next) {
+        uint32_t addr;
+
+        if (obj->is_defined || obj->is_function || !is_layout_name(obj->name)) {
+            continue;
+        }
+        addr = g->im->bss_start;
+        if (strcmp(obj->name, "__bss_end") == 0) {
+            addr = g->im->bss_end;
+        } else if (strcmp(obj->name, "__heap_start") == 0) {
+            addr = g->im->heap_start;
+        }
+        image_place(g->im, gen_obj_ref(g, obj), addr);
+    }
+}
+
+static void gen_program(Gen *g)
+{
+    Obj *obj;
+
+    gen_startup(g);
+    for (obj = g->prog->objects; obj != NULL; obj = obj->next) {
+        if (obj->is_function && obj->is_defined) {
+            gen_function(g, obj);
+        }
+    }
+    gen_helpers(g);
+    for (obj = g->prog->objects; obj != NULL; obj = obj->next) {
+        if (!obj->is_function && obj->is_defined) {
+            gen_static_object(g, obj);
+        }
+    }
+}
+
+int codegen(Program *p, Image *out)
+{
+    Gen g;
+    int i;
+
+    memset(&g, 0, sizeof g);
+    g.prog = p;
+    g.im = out;
+    g.ids = malloc(sizeof *g.ids * (size_t)(p->next_id + 1));
+    g.slots = calloc((size_t)(p->next_id + 1), sizeof *g.slots);
+    if (g.ids == NULL || g.slots == NULL) {
+        abort();
+    }
+    for (i = 0; i <= p->next_id; i++) {
+        g.ids[i] = -1;
+    }
+    for (i = 0; i < HELPER_COUNT; i++) {
+        g.helpers[i] = -1;
+    }
+    check_links(&g);
+    if (diag_count() == 0) {
+        gen_program(&g);
+    }
+    if (diag_count() == 0 && !image_layout(out)) {
+        diag_error(NULL, 0, 0, "program does not fit below address 0x00C00000");
+    }
+    if (diag_count() == 0) {
+        place_layout_names(&g);
+    }
+    free(g.ids);
+    free(g.slots);
+    free(g.jumps);
+    free(g.switches);
+    free(g.spine);
+    return diag_count();
+}

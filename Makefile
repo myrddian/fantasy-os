@@ -163,8 +163,8 @@ test-devices: build/device-tests build/cons32-monitor build/cons32-mcp build/dev
 test-console: build/cons32-monitor build/cons32-mcp $(CONSOLE_PROGRAMS)
 	sh tests/integration/console.sh build/cons32-monitor build/cons32-mcp $(CONSOLE_PROGRAMS)
 
-test-compiler: build/cons32cc build/cons32-monitor
-	sh tests/compiler/run.sh build/cons32cc build/cons32-monitor
+test-compiler: build/cons32cc build/cons32-monitor build/cons32-native
+	sh tests/compiler/run.sh build/cons32cc build/cons32-monitor build/cons32-native
 
 test-desktop: build/cons32-desktop build/devices-demo.c32n
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once build/devices-demo.c32n

@@ -89,14 +89,17 @@ write_chain :: proc(disk: Disk, chain: [dynamic]int, data: []byte) {
 // read_chain returns size bytes from the chain starting at first. The result uses the temporary allocator.
 read_chain :: proc(disk: Disk, first, size: int) -> (data: []byte, message: string) {
 	if size == 0 {
+		if first != 0 {
+			return nil, "corrupt file: an empty file has a first cluster"
+		}
 		return nil, ""
 	}
 	chain, chain_message := chain_of(disk, first)
 	if chain_message != "" {
 		return nil, chain_message
 	}
-	if len(chain) * SECTOR_BYTES < size {
-		return nil, "corrupt cluster chain: shorter than the file size"
+	if len(chain) != (size + SECTOR_BYTES - 1) / SECTOR_BYTES {
+		return nil, "corrupt cluster chain: its length does not match the file size"
 	}
 	data = make([]byte, size, context.temp_allocator)
 	for cluster, index in chain {

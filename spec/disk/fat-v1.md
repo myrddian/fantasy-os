@@ -42,7 +42,7 @@ The table has one 16-bit entry for each cluster, 16,384 entries in 64 sectors. T
 | `FFFE` | Reserved. Entries 0–96 hold this value, covering the boot block, table and root directory |
 | other | The next cluster of the chain, in 97–16,383 |
 
-A file or subdirectory is a chain of clusters from its first cluster. A reader fails with a corrupt-image error when a chain reaches a free or reserved entry, leaves 97–16,383, or is longer than 16,287 clusters. A file of size s uses `ceil(s / 512)` clusters. The last cluster is zero padded.
+A file or subdirectory is a chain of clusters from its first cluster. A reader fails with a corrupt-image error when a chain reaches a free or reserved entry, leaves 97–16,383, or is longer than 16,287 clusters. A file of size s uses `ceil(s / 512)` clusters. The last cluster is zero padded. Freeing never writes to the data area: freed clusters and the entries of a deleted directory keep their bytes. A reader rejects a file as corrupt when its chain is shorter or longer than `ceil(s / 512)` clusters, or when s is 0 and the first cluster is not 0.
 
 **Allocation order.** To allocate a cluster, scan upward from cluster 97 and take the lowest cluster whose entry is `0000`. A chain of k clusters takes k such clusters in ascending order, each linked to the next, and the last is marked `FFFF`. Freeing a chain sets every entry in it to `0000`. The tool and kernel follow this rule so that equal operations produce equal images.
 
@@ -63,13 +63,13 @@ The first name byte selects the state of an entry. `00` ends the directory: no l
 
 **Root directory.** It is the fixed 32 sectors 65–96, 512 entries, and cannot grow. It has no `.` or `..` entries. Adding an entry to a full root fails.
 
-**Subdirectories.** A subdirectory is a file whose chain holds entries and whose size field is 0. Its first two entries are `.` (the directory itself) and `..` (its parent), named `.` and `..` padded with spaces, with the directory attribute. `..` has first cluster 0 when the parent is the root. A directory is empty when it has no live entries other than `.` and `..`. When a subdirectory has no free slot, a new cluster from the allocation order above, zero filled, is appended to its chain.
+**Subdirectories.** A subdirectory is a file whose chain holds entries and whose size field is 0. Its first two entries are `.` (the directory itself) and `..` (its parent), named `.` and `..` padded with spaces, with the directory attribute. `..` has first cluster 0 when the parent is the root. A reader rejects a directory entry whose first cluster is below 97 as corrupt, so no subdirectory aliases the root. A directory is empty when it has no live entries other than `.` and `..`. When a subdirectory has no free slot, a new cluster from the allocation order above, zero filled, is appended to its chain.
 
 **Adding an entry.** A writer uses the lowest slot in the directory that is `E5` or `00`.
 
 ## Names and paths
 
-A name is 1 to 8 characters, optionally followed by a dot and 1 to 3 characters. The allowed characters are `A–Z`, `0–9` and `! # $ % & ' ( ) - @ ^ _ { } ~`. Input is accepted in either case and stored in uppercase. Names compare case-insensitively. The path separator is `/`. A path is absolute and must start with `/`, and `/` alone names the root. Empty components, a trailing `/` and any component that fails the name rule are errors. The components `.` and `..` are resolved before lookup, and `..` at the root stays at the root. A name cannot be `.` or `..` when it is created.
+A name is 1 to 8 characters, optionally followed by a dot and 1 to 3 characters. The allowed characters are `A–Z`, `0–9` and `! # $ % & ' ( ) - @ ^ _ { } ~`. Names are ASCII: any byte at or above `80` is invalid. Input is accepted in either ASCII case and stored in uppercase, folding only `a–z`. Names compare case-insensitively. The path separator is `/`. A path is absolute and must start with `/`, and `/` alone names the root. Empty components, a trailing `/` and any component that fails the name rule are errors. The components `.` and `..` are resolved before lookup, and `..` at the root stays at the root. A name cannot be `.` or `..` when it is created.
 
 ## Operations
 

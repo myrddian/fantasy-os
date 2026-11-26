@@ -10,7 +10,8 @@ ROOT_ENTRIES :: ROOT_SECTORS * ENTRIES_PER_SECTOR
 DELETED :: 0xE5
 ATTRIBUTE_DIRECTORY :: 0x01
 
-NAME_CHARACTERS :: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&'()-@^_{}~"
+NAME_PUNCTUATION :: "!#$%&'()-@^_{}~"
+NAME_CHARACTERS :: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" + NAME_PUNCTUATION
 
 // Name is the 8 + 3 bytes of a directory entry, uppercase and padded with spaces.
 Name :: [11]byte
@@ -31,6 +32,11 @@ Slot :: distinct int
 parse_name :: proc(text: string) -> (name: Name, ok: bool) {
 	for &value in name {
 		value = ' '
+	}
+	for character in transmute([]byte)text {
+		if character >= 0x80 {
+			return {}, false
+		}
 	}
 	base, dot, extension := strings.partition(text, ".")
 	if len(base) < 1 || len(base) > 8 || len(extension) > 3 || (dot == "" && extension != "") {

@@ -25,7 +25,7 @@ parse_path :: proc(path: string) -> (names: [dynamic]Name, message: string) {
 		case:
 			name, ok := parse_name(part)
 			if !ok {
-				return nil, fmt.tprintf("invalid name %q: use an uppercase 8.3 name", part)
+				return nil, fmt.tprintf("invalid name %q: use an 8.3 name of ASCII letters, digits and %s", part, NAME_PUNCTUATION)
 			}
 			append(&names, name)
 		}
@@ -56,6 +56,9 @@ open_directory :: proc(disk: Disk, names: []Name) -> (dir: Directory, message: s
 		entry := decode_entry(disk, slot)
 		if !entry.is_dir {
 			return 0, fmt.tprintf("%s: not a directory", format_name(entry))
+		}
+		if entry.cluster < DATA_START {
+			return 0, fmt.tprintf("%s: corrupt directory entry with first cluster %d", format_name(entry), entry.cluster)
 		}
 		dir = Directory(entry.cluster)
 	}

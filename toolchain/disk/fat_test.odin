@@ -281,3 +281,13 @@ a_corrupt_chain_is_reported :: proc(t: ^testing.T) {
 	loop := host_file("loop.img", image)
 	expect_rejected(t, .Error, "corrupt", loop, "get", "/F.BIN", scratch_path("x.bin"))
 }
+
+@(test)
+non_ascii_names_are_rejected :: proc(t: ^testing.T) {
+	path := new_image("ascii.img")
+	source := host_file("in.bin", pattern(1))
+	expect_rejected(t, .Error, "name", path, "put", source, "/\u017Fx.TXT")
+	expect_rejected(t, .Error, "name", path, "mkdir", "/\u0131")
+	expect_rejected(t, .Error, "name", path, "ls", "/\u00E9")
+}
+

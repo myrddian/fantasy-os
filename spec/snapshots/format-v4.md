@@ -2,7 +2,7 @@
 
 Format v4 snapshots the Phase 5a machine: [CPU v1](../microarchitecture/processor-v1.md) with the [ABI v6](../abi/c-odin-v6.md) interrupt input, 16 MiB of RAM, and the [v2 peripherals](../devices/mmio-v2.md). It replaces [v3](format-v3.md). Restore rejects v3 and older. A v3 snapshot describes 4 MiB of RAM and a 128 KiB disk and cannot be converted.
 
-The monitor saves a complete machine at an edge boundary, after a CPU tick and a device tick, as in v3. Restoring starts from that same edge and replays the same later edges. Before the next edge Odin recomputes the IRQ level from the restored devices and calls `cons32_cpu_set_irq`. The stored IRQ sample is the level the last edge ran with.
+The monitor saves a complete machine at an edge boundary, after a CPU tick and a device tick, as in v3. Restoring starts from that same edge and replays the same later edges. Before the next edge Odin recomputes the IRQ level from the restored devices and calls `cons32_cpu_set_irq`. The stored IRQ sample is the level of the last `cons32_cpu_set_irq` call.
 
 | Byte offset | Length | Contents |
 | --- | --- | --- |

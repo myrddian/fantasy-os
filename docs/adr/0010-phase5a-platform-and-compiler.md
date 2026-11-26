@@ -1,6 +1,6 @@
 # 0010 · Phase 5a: platform groundwork and the C/HolyC32 compiler
 
-**Status:** Proposed for Phase 5a. Amends [0009](0009-cpu-v1.md) with one additive interrupt input. Amends [0007](0007-native-stack-machine.md) with native ISA v2 and [0008](0008-personal-computer-devices.md) with text mode, an interrupt controller, a larger disk and character input. Amends [0006](0006-phase2-memory.md) with 16 MiB of RAM.
+**Status:** Accepted. The platform half is implemented; the compiler half follows. Amends [0009](0009-cpu-v1.md) with one additive interrupt input. Amends [0007](0007-native-stack-machine.md) with native ISA v2 and [0008](0008-personal-computer-devices.md) with text mode, an interrupt controller, a larger disk and character input. Amends [0006](0006-phase2-memory.md) with 16 MiB of RAM.
 
 ## Context
 

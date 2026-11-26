@@ -39,7 +39,7 @@ The text plane is a grid of 80 columns and 30 rows. Each cell is an 8 × 16 pixe
 - A visible cursor inverts nothing. It fills the cell rows from the first through last scanline, all 8 pixels wide, in the foreground color of the cell it sits on. In modes 1 and 2 only.
 - Blink phase belongs to the presentation and is not guest-visible. The monitor's text and image exports treat a blinking visible cursor as shown.
 
-**Reset values.** A machine reset sets MODE 0, CURSOR 0, and CURSOR_STYLE `0xFE03`: visible, blinking, scanlines 14 to 15. It fills text RAM with the pairs `20 07` (space, light gray on black) and loads the boot font into font RAM. The boot font is the CP437 glyph set, drawn originally in this repository, and glyph 0x20 is all zero. Palette entries 0–15 keep the boot palette until written.
+**Reset values.** A machine reset sets MODE 0, CURSOR 0, and CURSOR_STYLE `0xFE03`: visible, blinking, scanlines 14 to 15. It fills text RAM with the pairs `20 07` (space, light gray on black) and loads the boot font into font RAM. The boot font is the CP437 glyph set (for now only codes 0x01, 0x20–0x7E and 0xB0–0xDF have glyphs; other codes are placeholder boxes), drawn originally in this repository, and glyph 0x20 is all zero. Palette entries 0–15 keep the boot palette until written.
 
 ## Interrupt controller
 

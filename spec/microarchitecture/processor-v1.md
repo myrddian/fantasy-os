@@ -144,7 +144,7 @@ The edge count for a microword counts from the edge on which it entered the MIR 
 
 ## Observability and compatibility
 
-The observe API reports (ABI v6: also `IE` and the IRQ sample) the micro-PC, phase, flags, clocks, fault, MIR word, A and M operands, dispatch index, return depth, NPC, IR, DSP, RSP, TOS, stack-buffer depth and prefetch-queue depth. Snapshot format v3 stores the CPU block, including the stack buffer and prefetch queue. No v0 microcode image or snapshot runs on v1.
+The observe API reports (ABI v6: also `IE` and the IRQ sample) the micro-PC, phase, flags, clocks, fault, MIR word, A and M operands, dispatch index, return depth, NPC, IR, DSP, RSP, TOS, stack-buffer depth and prefetch-queue depth. Snapshot format v4 stores the CPU block (CPU block v2), including the stack buffer and prefetch queue. No v0 microcode image or snapshot runs on v1.
 
 ## Interrupt input (ABI v6)
 

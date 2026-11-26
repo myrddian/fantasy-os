@@ -10,7 +10,7 @@ void cons32_cpu_set_irq(void *state, uint32_t level);
 
 - `level` zero clears the CPU's IRQ sample and any nonzero value sets it. The call changes nothing else.
 - Odin calls it **before every edge**, after the previous edge's device tick, with `(PENDING & ENABLE) != 0` from the [interrupt controller](../devices/mmio-v2.md#interrupt-controller). Host events that arrive between edges change device state, not the level. The level reaches the CPU on the next edge, so a source raised on edge e is seen on edge e + 1 (see [the timing rule](../microarchitecture/processor-v1.md#interrupt-input-abi-v6)).
-- Odin also calls it after a machine reset or restore, with the level the restored devices give, before the next edge.
+- Odin calls it before every edge (`machine.run` sets it first), including after a machine reset or restore, with the level the devices give.
 - The call is accepted in every phase, including `Halted` and `Faulted`. A halted or faulted CPU takes no interrupt.
 - A warm reset of the CPU clears the sample and `IE`.
 

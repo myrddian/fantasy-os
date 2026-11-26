@@ -9,13 +9,16 @@ import "cons32:simulator/debugview"
 //
 //	run | pause | step [n] | over | go ADDR | break ADDR | clear ADDR | mem ADDR | dis ADDR
 //
-// ADDR is a hex number, with or without a 0x prefix, or a kernel symbol name. A name is tried first
-// unless it carries the 0x prefix, which always means hex, so a symbol that looks like a number
-// stays reachable and any number stays writable.
+// ADDR is hex when the token is valid hex (an optional 0x prefix and 1 to 8 digits), so ADD and
+// BEEF are numbers. Any other token is a kernel symbol name, and @name always looks a symbol up, so
+// @ADD finds a function called ADD. The results echo the resolved address with its symbol.
+
+HELP_TEXT :: "run pause step [n] over go|break|clear|mem|dis ADDR; ADDR is hex (ADD is a number) or a symbol, @name forces a symbol"
 
 MAX_STEP_COUNT :: 100_000 // one command never blocks the frame for longer than this many steps
 
-// A request for a pane to show an address. A pane that honours it clears pending (Task 5).
+// A request for a pane to show an address. A pane that shows the address MUST clear pending
+// when it does, or the request repeats every frame (Task 5).
 Show_Request :: struct {
 	pending: bool,
 	address: u32,
@@ -40,6 +43,8 @@ execute :: proc(v: ^debugview.Debug_View, ui: ^Ui, line: string) -> string {
 		return step_command(v, args)
 	case "over":
 		return over_command(v, args)
+	case "help":
+		return HELP_TEXT
 	case "go", "break", "clear", "mem", "dis":
 		return address_command(v, ui, fields[0], args)
 	}
@@ -100,46 +105,55 @@ address_command :: proc(v: ^debugview.Debug_View, ui: ^Ui, name: string, args: [
 		if stop := debugview.run_to(v, address); stop != .Running {
 			return stop_text(v, stop, "")
 		}
-		return fmt.tprintf("running to %08X", address)
+		return fmt.tprintf("running to %s", addr_text(v, address))
 	case "break":
 		if !debugview.set_breakpoint(v, address) {
 			return fmt.tprintf("break: cannot set a breakpoint at %08X (misaligned or all 16 in use)", address)
 		}
-		return fmt.tprintf("breakpoint set at %08X", address)
+		return fmt.tprintf("breakpoint set at %s", addr_text(v, address))
 	case "clear":
 		if !debugview.clear_breakpoint(v, address) {
-			return fmt.tprintf("clear: no breakpoint at %08X", address)
+			return fmt.tprintf("clear: no breakpoint at %s", addr_text(v, address))
 		}
-		return fmt.tprintf("breakpoint cleared at %08X", address)
+		return fmt.tprintf("breakpoint cleared at %s", addr_text(v, address))
 	case "mem":
 		ui.show_memory = {true, address}
-		return fmt.tprintf("memory at %08X", address)
+		return fmt.tprintf("memory at %s", addr_text(v, address))
 	}
 	ui.show_code = {true, address}
-	return fmt.tprintf("disassembly at %08X", address)
+	return fmt.tprintf("disassembly at %s", addr_text(v, address))
 }
 
 // A hex number or a kernel symbol. The second result is an error message, "" when it parsed.
 @(private = "file")
 parse_address :: proc(v: ^debugview.Debug_View, text: string) -> (u32, string) {
+	if strings.has_prefix(text, "@") {
+		return symbol_address(v, text[1:])
+	}
 	digits := text
 	prefixed := strings.has_prefix(text, "0x") || strings.has_prefix(text, "0X")
 	if prefixed {
 		digits = text[2:]
-	} else if address, found := debugview.lookup(v, text); found {
-		return address, ""
 	}
 	value, ok := strconv.parse_u64_of_base(digits, 16)
-	if ok && len(digits) <= 8 && !strings.contains_any(digits, "_+-") {
+	if ok && !strings.contains_any(digits, "_+-") {
+		if len(digits) > 8 {
+			return 0, fmt.tprintf("%q is not a 32-bit hex number", text)
+		}
 		return u32(value), ""
 	}
-	if prefixed || ok {
+	if prefixed {
 		return 0, fmt.tprintf("%q is not a 32-bit hex number", text)
 	}
-	if strings.contains_any(text[:1], "0123456789") {
-		return 0, fmt.tprintf("%q is not a hex number", text)
+	return symbol_address(v, text)
+}
+
+@(private = "file")
+symbol_address :: proc(v: ^debugview.Debug_View, name: string) -> (u32, string) {
+	if address, found := debugview.lookup(v, name); found {
+		return address, ""
 	}
-	return 0, fmt.tprintf("unknown symbol %q", text)
+	return 0, fmt.tprintf("unknown symbol %q", name)
 }
 
 // The result line for a stop. done is what a stop of None says first, and "" means nothing ran.

@@ -127,7 +127,7 @@ invalid_commands_are_errors :: proc(t: ^testing.T) {
 	expect_prefix(t, execute(&v, ui, "break"), "usage: break ADDR")
 	expect_prefix(t, execute(&v, ui, "break 0xZZ"), "\"0xZZ\" is not a 32-bit hex")
 	expect_prefix(t, execute(&v, ui, "mem 123456789"), "\"123456789\" is not a 32-bit hex")
-	expect_prefix(t, execute(&v, ui, "mem 12G"), "\"12G\" is not a hex number")
+	expect_prefix(t, execute(&v, ui, "mem 12G"), "unknown symbol \"12G\"")
 	expect_prefix(t, execute(&v, ui, "dis nosuch"), "unknown symbol \"nosuch\"")
 	expect_prefix(t, execute(&v, ui, "go nosuch"), "unknown symbol")
 	expect_prefix(t, execute(&v, ui, "frobnicate"), "unknown command")
@@ -166,4 +166,54 @@ commands_take_kernel_symbols :: proc(t: ^testing.T) {
 	expect_prefix(t, execute(&v, ui, "go TaskRun"), "running to")
 	testing.expect_value(t, v.target.address, address)
 	expect_prefix(t, execute(&v, ui, "go NoSuchSymbol"), "unknown symbol")
+}
+
+@(test)
+hex_looking_tokens_are_hex_and_at_forces_a_symbol :: proc(t: ^testing.T) {
+	system: machine.Machine
+	if !open_image(t, &system, "build/kernel.c32n", with_disk = true) {
+		return
+	}
+	defer machine.destroy(&system)
+	v := debugview.make_view(&system)
+	defer debugview.destroy(&v)
+	defer free_all(context.temp_allocator)
+	ui := new(Ui)
+	defer free(ui)
+	ui_init(ui)
+	debugview.advance(&v, BOOT_CLOCKS)
+	debugview.pause(&v)
+
+	// ADD, BEEF and CAFE are numbers whatever the symbols are.
+	expect_prefix(t, execute(&v, ui, "mem ADD"), "memory at 00000ADD")
+	testing.expect_value(t, ui.show_memory, Show_Request{true, 0xADD})
+	execute(&v, ui, "mem beef")
+	testing.expect_value(t, ui.show_memory, Show_Request{true, 0xBEEF})
+	address, _ := debugview.lookup(&v, "TaskRun")
+	execute(&v, ui, "dis @TaskRun")
+	testing.expect_value(t, ui.show_code, Show_Request{true, address})
+	expect_contains(t, execute(&v, ui, "break @TaskRun"), "TaskRun+0")
+	expect_prefix(t, execute(&v, ui, "dis @NoSuchSymbol"), "unknown symbol \"NoSuchSymbol\"")
+	expect_prefix(t, execute(&v, ui, "dis @BEEF"), "unknown symbol \"BEEF\"")
+	expect_prefix(t, execute(&v, ui, "dis zzNoSuch"), "unknown symbol")
+}
+
+@(test)
+help_lists_the_commands_and_the_address_rule :: proc(t: ^testing.T) {
+	system: machine.Machine
+	if !open_image(t, &system, fixture("calls")) {
+		return
+	}
+	defer machine.destroy(&system)
+	v := debugview.make_view(&system)
+	defer debugview.destroy(&v)
+	defer free_all(context.temp_allocator)
+	ui := new(Ui)
+	defer free(ui)
+	ui_init(ui)
+	text := execute(&v, ui, "help")
+	for word in ([]string{"run", "pause", "step [n]", "over", "go", "break", "clear", "mem", "dis", "hex", "@name"}) {
+		expect_contains(t, text, word)
+	}
+	testing.expect(t, len(text) < MAX_RESULT)
 }

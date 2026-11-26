@@ -58,7 +58,9 @@ Ui :: struct {
 	prev_keys:    bit_set[Key],
 	width:        int, // the window size of the last frame
 	height:       int,
-	doc_line:     string, // the documentation line, borrowed (see lines.odin), refreshed by ui_frame
+	cmd_line:     string, // the command row, borrowed like the others, refreshed by ui_frame
+	cmd_buf:      [LINE_CAP]byte,
+	doc_line:     string, // the mouse documentation line, borrowed (see lines.odin), refreshed by ui_frame
 	who_line:     string, // the who line, borrowed in the same way
 	doc_buf:      [LINE_CAP]byte, // what the lines are formatted into
 	who_buf:      [LINE_CAP]byte,
@@ -71,6 +73,7 @@ Ui :: struct {
 }
 
 DEFAULT_DOC_LINE :: "Mouse: L select   M run to here   R menu"
+DEFAULT_CMD_LINE :: "> "
 DEFAULT_WHO_LINE :: "no machine"
 MAX_TEXT_PER_FRAME :: 256
 
@@ -92,7 +95,7 @@ ui_init :: proc(ui: ^Ui) {
 	ui.mu.draw_frame = draw_frame
 	layout_default(&ui.layout)
 	ui.prev_buttons, ui.prev_keys = {}, {}
-	ui.doc_line, ui.who_line = DEFAULT_DOC_LINE, DEFAULT_WHO_LINE
+	ui.cmd_line, ui.doc_line, ui.who_line = DEFAULT_CMD_LINE, DEFAULT_DOC_LINE, DEFAULT_WHO_LINE
 	ui.cmd = {active = true}
 	ui.hover, ui.show_memory, ui.show_code = {}, {}, {}
 }

@@ -3,10 +3,11 @@ package debugui
 import "core:fmt"
 import "cons32:simulator/debugview"
 
-// The two bottom lines: the mouse documentation line and the who line.
+// The three bottom lines, top to bottom: the command row, the mouse documentation line (mouse help
+// only) and the who line.
 //
-// Ownership: ui.doc_line and ui.who_line are borrowed strings. They point at DEFAULT_DOC_LINE and
-// DEFAULT_WHO_LINE, at constants, or into ui.doc_buf and ui.who_buf, which the Ui owns, so they
+// Ownership: ui.cmd_line, ui.doc_line and ui.who_line are borrowed strings. They point at constants
+// or into ui.cmd_buf, ui.doc_buf and ui.who_buf, which the Ui owns, so they
 // stay valid until the next refresh_lines and while the Ui is not moved or copied.
 
 LINE_CAP :: 256
@@ -26,6 +27,9 @@ Hover :: struct {
 	address: u32, // the line's address, or the word's address (a stack word's is its slot's address)
 }
 
+// Panes MUST call set_hover every frame in which they draw a hoverable item under the pointer: the
+// hover is cleared at the start of every frame, so a pane that does not call it leaves the
+// documentation line on its default.
 set_hover :: proc(ui: ^Ui, kind: Hover_Kind, address: u32) {
 	ui.hover = {kind, address}
 }
@@ -37,17 +41,14 @@ set_fps :: proc(ui: ^Ui, fps: int) {
 
 // Fills doc_line and who_line from the machine. Called by ui_frame when the panes have a view.
 refresh_lines :: proc(ui: ^Ui, v: ^debugview.Debug_View) {
+	ui.cmd_line = cmd_text(ui)
 	ui.doc_line = doc_text(ui)
 	ui.who_line = who_text(ui, v)
 }
 
-// Typing shows the command being typed. Otherwise a pointer over an item says what the buttons do
-// there. Otherwise the last command result shows, and with none, the default.
+// A pointer over an item says what the buttons do there. Otherwise the default mouse help.
 @(private = "file")
 doc_text :: proc(ui: ^Ui) -> string {
-	if ui.cmd.length > 0 {
-		return fmt.bprintf(ui.doc_buf[:], "> %s_", string(ui.cmd.text[:ui.cmd.length]))
-	}
 	switch ui.hover.kind {
 	case .Disassembly_Line:
 		return fmt.bprintf(
@@ -55,16 +56,21 @@ doc_text :: proc(ui: ^Ui) -> string {
 			"%08X  L toggle breakpoint   M run to here   R menu: Run to here, Toggle breakpoint, Show in memory",
 			ui.hover.address,
 		)
-	case .Memory_Word:
-		return fmt.bprintf(ui.doc_buf[:], "%08X  M open this address in Memory", ui.hover.address)
-	case .Stack_Word:
+	case .Memory_Word, .Stack_Word:
 		return fmt.bprintf(ui.doc_buf[:], "%08X  M open this address in Memory", ui.hover.address)
 	case .None:
 	}
-	if ui.cmd.result_length > 0 {
-		return string(ui.cmd.result[:ui.cmd.result_length])
-	}
 	return DEFAULT_DOC_LINE
+}
+
+// The command row: the prompt and the typed text while typing, otherwise the last result, which
+// stays until the next command or until typing starts.
+@(private = "file")
+cmd_text :: proc(ui: ^Ui) -> string {
+	if ui.cmd.length > 0 || ui.cmd.result_length == 0 {
+		return fmt.bprintf(ui.cmd_buf[:], "> %s", string(ui.cmd.text[:ui.cmd.length]))
+	}
+	return string(ui.cmd.result[:ui.cmd.result_length])
 }
 
 // RUN, PAUSED, HALTED or FAULTED (RUN carries (over) or (to) while a target is pending), the
@@ -116,9 +122,13 @@ task_text :: proc(kernel: debugview.Kernel_State) -> string {
 // "xxxxxxxx name+off" for the PC, or just the address when it belongs to nothing. It is allocated
 // with context.temp_allocator.
 pc_text :: proc(v: ^debugview.Debug_View) -> string {
-	pc := debugview.cpu(v).state.native.ir_address
-	if place := debugview.resolve(v, pc); place != "" {
-		return fmt.tprintf("%08X %s", pc, place)
+	return addr_text(v, debugview.cpu(v).state.native.ir_address)
+}
+
+// "xxxxxxxx name+off" for any address, in context.temp_allocator.
+addr_text :: proc(v: ^debugview.Debug_View, address: u32) -> string {
+	if place := debugview.resolve(v, address); place != "" {
+		return fmt.tprintf("%08X %s", address, place)
 	}
-	return fmt.tprintf("%08X", pc)
+	return fmt.tprintf("%08X", address)
 }

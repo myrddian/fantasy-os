@@ -11,6 +11,7 @@ package debugui
 //	| Memory            |  +-----------+
 //	|                   |  | Tasks     |
 //	+-------------------+--+-----------+
+//	command row
 //	documentation line
 //	who line
 //
@@ -27,7 +28,7 @@ MIN_COLS :: 10 // the minimum pane body, in text cells
 MIN_ROWS :: 4
 PANE_MIN_W :: MIN_COLS * CELL_W + 2 * BORDER
 PANE_MIN_H :: MIN_ROWS * CELL_H + TITLE_H + 2 * BORDER
-BOTTOM_H :: 2 * CELL_H // the documentation line and the who line
+BOTTOM_H :: 3 * CELL_H // the command row, the documentation line and the who line
 MIN_WINDOW_W :: 640 // below either minimum, the panes stack
 MIN_WINDOW_H :: 400
 RATIO_ONE :: 100000

@@ -42,11 +42,11 @@ pinned_rectangles_at_1600_by_1000 :: proc(t: ^testing.T) {
 	ui_init(ui)
 	run_frame(ui, &rec, {}, 1600, 1000)
 
-	testing.expect_value(t, ui.layout.panes[.Disassembly], Rect{0, 0, 960, 605})
-	testing.expect_value(t, ui.layout.panes[.Memory], Rect{0, 609, 960, 359})
-	testing.expect_value(t, ui.layout.panes[.CPU], Rect{964, 0, 636, 290})
-	testing.expect_value(t, ui.layout.panes[.Stacks], Rect{964, 294, 636, 383})
-	testing.expect_value(t, ui.layout.panes[.Tasks], Rect{964, 681, 636, 287})
+	testing.expect_value(t, ui.layout.panes[.Disassembly], Rect{0, 0, 960, 595})
+	testing.expect_value(t, ui.layout.panes[.Memory], Rect{0, 599, 960, 353})
+	testing.expect_value(t, ui.layout.panes[.CPU], Rect{964, 0, 636, 285})
+	testing.expect_value(t, ui.layout.panes[.Stacks], Rect{964, 289, 636, 377})
+	testing.expect_value(t, ui.layout.panes[.Tasks], Rect{964, 670, 636, 282})
 	testing.expect(t, !ui.layout.stacked)
 
 	// Each pane is a 1-pixel box with a one-line title and a rule under it.
@@ -59,7 +59,8 @@ pinned_rectangles_at_1600_by_1000 :: proc(t: ^testing.T) {
 		testing.expect(t, has_text(&rec, r.x + 1, r.y + 1, pane_title(p)), "title")
 		testing.expect(t, has_rule(&rec, r.x + 1, r.y + 17, r.x + r.w - 2, r.y + 17), "title rule")
 	}
-	// The two bottom lines sit under the panes, in the last 32 pixels.
+	// The three bottom lines sit under the panes, in the last 48 pixels.
+	testing.expect(t, has_text(&rec, 0, 952, DEFAULT_CMD_LINE), "command row")
 	testing.expect(t, has_text(&rec, 0, 968, DEFAULT_DOC_LINE), "documentation line")
 	testing.expect(t, has_text(&rec, 0, 984, DEFAULT_WHO_LINE), "who line")
 }

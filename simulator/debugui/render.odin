@@ -2,7 +2,7 @@ package debugui
 
 import mu "vendor:microui"
 
-// Turns a frame into Draw calls: the pane chrome (borders, titles, the two bottom lines) from the
+// Turns a frame into Draw calls: the pane chrome (borders, titles, the three bottom lines) from the
 // layout, then microui's command list for the pane bodies.
 
 render_frame :: proc(ui: ^Ui, draw: Draw) {
@@ -42,8 +42,9 @@ render_bottom_lines :: proc(ui: ^Ui, draw: Draw) {
 	if cells <= 0 || top < 0 {
 		return
 	}
-	draw_text(draw, 0, top, ui.doc_line[:min(len(ui.doc_line), cells)], false)
-	draw_text(draw, 0, top + CELL_H, ui.who_line[:min(len(ui.who_line), cells)], false)
+	draw_text(draw, 0, top, ui.cmd_line[:min(len(ui.cmd_line), cells)], false)
+	draw_text(draw, 0, top + CELL_H, ui.doc_line[:min(len(ui.doc_line), cells)], false)
+	draw_text(draw, 0, top + 2 * CELL_H, ui.who_line[:min(len(ui.who_line), cells)], false)
 }
 
 // Black or white from a microui colour. Only these two ever reach Draw.

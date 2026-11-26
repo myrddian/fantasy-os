@@ -31,6 +31,24 @@ bool test_task_kill(void);
 bool test_task_heap(void);
 bool test_task_limits(void);
 
+bool test_fat_files(void);
+bool test_fat_dirs(void);
+bool test_fat_paths(void);
+bool test_fat_errors(void);
+bool test_fat_corrupt(void);
+bool test_fat_full(void);
+bool test_fat_trap(void);
+
+/* fat_test.c: pattern(seed, n) and the check that prints where a fat test failed. */
+void fat_pattern(uint8_t *buf, uint32_t seed, uint32_t n);
+bool fat_check(bool ok, const char *file, int line);
+#define CHECK(cond)                                                                            \
+    do {                                                                                       \
+        if (!fat_check((cond), __FILE__, __LINE__)) {                                          \
+            return false;                                                                      \
+        }                                                                                      \
+    } while (0)
+
 bool test_trap_divide(void);
 bool test_trap_console(void);
 

@@ -1,8 +1,9 @@
 #!/bin/sh
-# Usage: kernel.sh MCP MONITOR CC KERNEL.c32n KERNEL-TEST.c32n EXPORTS.c
+# Usage: kernel.sh MCP MONITOR CC KERNEL.c32n KERNEL-TEST.c32n EXPORTS.c DISK-TOOL
 # The real kernel boots in cons32-mcp and its records are read back from RAM (spec/abi/kernel-v1.md).
-# The test kernel runs its unit tests in the monitor and halts with TOS 600D when all pass. A third
-# build, with tests/integration/kernel/panic_main.c as its KernelMain, checks Panic on a double free.
+# The test kernel runs its unit tests in the monitor on a disk image and halts with TOS 600D when
+# all pass, and kernel/fat.sh checks the image it leaves. A third build, with
+# tests/integration/kernel/panic_main.c as its KernelMain, checks Panic on a double free.
 set -eu
 
 mcp=$1
@@ -11,6 +12,7 @@ cc=$3
 kernel=$4
 test_kernel=$5
 exports=$6
+disk_tool=$7
 here=$(dirname "$0")
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -105,23 +107,28 @@ jq -e -s '
     $r["6"].result.structuredContent.values == [0]
 ' "$scratch/symbols.json" >/dev/null || fail "task table or crash record wrong: $(cat "$scratch/symbols.json")"
 
-# The test kernel: every unit test passes and the kernel halts with 600D.
+# The test kernel: every unit test passes and the kernel halts with 600D. The PASS lines of the
+# first tests scroll off the 30-line screen, so the verdict is the TOS and the summary line, whose
+# count must match the test table (kernel/test/main_test.c, one entry per line). The trap tests run
+# last, so their lines are on the final screen.
+want_tests=$(grep -c '^    { "' "$(dirname "$exports")/test/main_test.c")
+sh "$here/kernel/fat.sh" prepare "$disk_tool" "$scratch/disk.img"
 status=0
-"$monitor" --native "$test_kernel" --max-clocks 150000000 --text "$scratch/screen.txt" \
+"$monitor" --native "$test_kernel" --max-clocks 300000000 --text "$scratch/screen.txt" \
+    --disk "$scratch/disk.img" --disk-out "$scratch/disk-out.img" \
     >"$scratch/run.out" 2>"$scratch/run.err" || status=$?
 [ "$status" -eq 0 ] || fail "test kernel run failed: $(cat "$scratch/run.err")"
 grep -q '^Halted at ' "$scratch/run.out" || fail "test kernel did not halt: $(cat "$scratch/run.out")"
 if grep -q '^FAIL ' "$scratch/screen.txt"; then
-    fail "test kernel failures: $(grep '^FAIL ' "$scratch/screen.txt")"
+    fail "test kernel failures: $(cat "$scratch/screen.txt")"
 fi
+grep -q "^TESTS $want_tests FAILED 0 *\$" "$scratch/screen.txt" ||
+    fail "test kernel summary is not TESTS $want_tests FAILED 0: $(cat "$scratch/screen.txt")"
 grep -q ' TOS=0000600D$' "$scratch/run.out" || fail "test kernel did not halt with 600D: $(cat "$scratch/screen.txt")"
-for name in pages_lowest_run pages_exhaustion pages_free_realloc pages_free_middle \
-    sym_shim_jumps sym_export_duplicate sym_withdraw sym_reexport sym_invalid sym_name sym_info_count \
-    sym_withdrawn_call \
-    sched_preemption sched_priority sched_sleep sched_stress task_table task_wait task_kill task_heap \
-    task_limits trap_divide trap_console; do
-    grep -q "^PASS $name\$" "$scratch/screen.txt" || fail "test $name did not pass"
+for name in trap_divide trap_console; do
+    grep -q "^PASS $name *\$" "$scratch/screen.txt" || fail "test $name did not pass"
 done
+sh "$here/kernel/fat.sh" compare "$disk_tool" "$scratch/expected.img" "$scratch/disk-out.img"
 # The two trap tests print the kernel's trap lines, and the task after the console trap prints.
 grep -q '^TRAP task [0-9]* divider: reason 9 at [0-9a-f]\{8\} *$' "$scratch/screen.txt" ||
     fail "no trap line for the division by zero: $(cat "$scratch/screen.txt")"

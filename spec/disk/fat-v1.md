@@ -82,10 +82,11 @@ These effects are the same for the tool and the kernel.
   1. A new file allocates its whole chain, lowest free clusters first, writes the data and then adds the entry, as `put` does.
   2. An existing file allocates the new chain, lowest free clusters first, **while the old chain is still allocated**, so the new chain never reuses the old one's clusters. It writes the data, then rewrites the cluster and size of the entry in its existing slot (the name and attribute do not change), and only then frees the old chain. A chain of zero bytes has no clusters and first cluster 0.
   3. It fails, changing nothing, when the free clusters cannot hold the whole new chain. A write over a file therefore needs room for the new chain in addition to the old one.
-- **append PATH** extends a file. Appending to a missing name is `write`. A directory is refused. Appending 0 bytes changes nothing. Otherwise, with S the old size, D the appended bytes and H = ceil(S / 512) the old cluster count:
+- **append PATH** extends a file. Appending to a missing name is `write`: an append to a missing name creates the file, even with 0 bytes. A directory is refused. Appending 0 bytes changes nothing. Otherwise, with S the old size, D the appended bytes and H = ceil(S / 512) the old cluster count:
   1. It allocates ceil((S + D) / 512) - H new clusters, lowest free first, and links the old last cluster to the first new one. For an empty file the first new cluster becomes the entry's first cluster, written with the size.
   2. It writes the data, filling the free tail of the old last cluster first and then the new clusters in order. New clusters are zero filled beyond the data.
   3. It updates the entry size last. It fails, changing nothing, when too few clusters are free.
+- `write` and `append` reject a corrupt target chain as corrupt, before any change, even when the append is 0 bytes. A chain is corrupt by the rules of the [allocation table](#allocation-table).
 - **get** reads the chain of a file up to its size.
 - **rm** deletes a file, freeing its chain, or an empty directory. It refuses the root and a directory that is not empty.
 

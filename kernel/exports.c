@@ -39,6 +39,15 @@ const KExport kernel_exports[] = {
     { "TaskWait", &TaskWait },
     { "TaskId", &TaskId },
     { "TimeMs", &TimeMs },
+    { "FileRead", &FileRead },
+    { "FileWrite", &FileWrite },
+    { "FileAppend", &FileAppend },
+    { "FileDelete", &FileDelete },
+    { "FileSize", &FileSize },
+    { "DirMake", &DirMake },
+    { "DirList", &DirList },
+    { "DirChange", &DirChange },
+    { "DirCurrent", &DirCurrent },
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

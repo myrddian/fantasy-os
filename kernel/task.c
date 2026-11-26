@@ -27,8 +27,8 @@ static void set_name(KTaskEntry *entry, const char *name)
     memcpy(entry->name, name, length);
 }
 
-/* Every entry starts free, with the exit code -1 that TaskWait reports for an unused id. Boot
- * becomes task 0. */
+/* Every entry starts free, with the exit code -1 that TaskWait reports for an unused id, and
+ * every task in the root directory. Boot becomes task 0. */
 void task_init(void)
 {
     uint32_t i;
@@ -40,6 +40,7 @@ void task_init(void)
         kernel_task_table[i].exit_code = KERR_NOT_FOUND;
         tasks[i].entry = &kernel_task_table[i];
         tasks[i].waiting_for = NO_TASK;
+        tasks[i].cwd[0] = '/';
     }
     kernel_task_table[IDLE_ID].state = TASK_RUNNING;
     kernel_task_table[IDLE_ID].priority = TASK_BACKGROUND;
@@ -103,6 +104,7 @@ int32_t task_create(void (*start)(void), uint32_t entry, const char *name, int32
     fill_entry(task->entry, name, priority, heap_pages, entry);
     task->depth = 0;
     task->waiting_for = NO_TASK;
+    memcpy(task->cwd, sched_current()->cwd, DIR_PATH_MAX);
     slots_fresh_context((uint32_t)id, start, 1, task->context);
     last_id = (uint32_t)id;
     sched_ready(task);
@@ -150,9 +152,9 @@ static void wake_waiters(int32_t id, int32_t code)
     }
 }
 
-/* Ends task with code: it leaves the scheduler, its heap pages return to the pool, its entry is
- * freed and its waiters wake. Ending the running task switches away for good. Called with the
- * lock held. */
+/* Ends task with code: it leaves the scheduler, its heap pages return to the pool, it gives up
+ * the file system lock if it holds it, its entry is freed and its waiters wake. Ending the
+ * running task switches away for good. Called with the lock held. */
 void task_end(Task *task, int32_t code)
 {
     KTaskEntry *entry = task->entry;
@@ -162,6 +164,7 @@ void task_end(Task *task, int32_t code)
     }
     sched_remove(task);
     heap_task_destroy(task);
+    fs_task_end(task);
     entry->state = TASK_FREE;
     entry->heap_pages = 0;
     entry->exit_code = code;

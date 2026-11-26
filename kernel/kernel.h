@@ -56,6 +56,7 @@ enum {
 #define MS_PER_TICK 10u
 #define SLICE_TICKS 1u
 #define BACKTRACE_MAX 13u
+#define DIR_PATH_MAX 256u /* a canonical current directory and its NUL */
 
 /* Task states, as the task table shows them. */
 enum { TASK_FREE, TASK_READY, TASK_RUNNING, TASK_BLOCKED, TASK_SLEEPING };
@@ -114,6 +115,7 @@ typedef struct Task {
     int32_t wait_result;
     uint32_t heap_base; /* 0 when the task uses the system heap */
     Cons32Heap heap;
+    char cwd[DIR_PATH_MAX]; /* the current directory, a canonical absolute path */
 } Task;
 
 /* exports.c */
@@ -153,6 +155,9 @@ void sched_remove(Task *task);
 void sched_preempt(void);
 void Schedule(void);
 void sched_leave(void);
+
+/* file.c: the file system lock, which an ending task gives up. */
+void fs_task_end(Task *task);
 
 /* trap.c: the trap handler and the crash record. */
 extern uint32_t kernel_crash_record[CRASH_RECORD_WORDS];

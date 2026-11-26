@@ -3,7 +3,11 @@
 #include "cons32.h"
 
 /* The test kernel's KernelMain, which runs as the kernel task: it runs every unit test, prints
- * PASS or FAIL with the test's name and halts with TOS 600D when all passed, BAD otherwise. */
+ * PASS or FAIL with the test's name, then the summary line `TESTS n FAILED m`, and halts with
+ * TOS 600D when all passed, BAD otherwise. The screen has 30 lines, so the first PASS lines
+ * scroll away: kernel.sh decides on the TOS and the summary, and checks by name only the lines
+ * of the trap tests, which run last so their lines stay on the final screen. One entry per line:
+ * kernel.sh counts the lines that open with `{ "` to check n. */
 
 #define ALL_PASSED 0x600Du
 #define SOME_FAILED 0xBADu
@@ -35,6 +39,13 @@ static const KTest tests[] = {
     { "task_kill", &test_task_kill },
     { "task_heap", &test_task_heap },
     { "task_limits", &test_task_limits },
+    { "fat_files", &test_fat_files },
+    { "fat_dirs", &test_fat_dirs },
+    { "fat_paths", &test_fat_paths },
+    { "fat_errors", &test_fat_errors },
+    { "fat_corrupt", &test_fat_corrupt },
+    { "fat_full", &test_fat_full },
+    { "fat_trap", &test_fat_trap },
     { "trap_divide", &test_trap_divide },
     { "trap_console", &test_trap_console },
 };
@@ -53,5 +64,6 @@ void KernelMain(void)
             failed++;
         }
     }
+    console_print("TESTS %u FAILED %u\n", count, failed);
     kernel_halt(failed == 0 ? ALL_PASSED : SOME_FAILED);
 }

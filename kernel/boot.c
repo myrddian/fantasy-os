@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "cons32.h"
+#include "fs.h"
 
 /* Kernel start (spec/abi/kernel-v1.md#boot). The code at address 0 calls _start and halts with
  * its result, but _start never returns. It runs on the native default stacks, whose tops are
@@ -16,6 +17,17 @@ extern char __bss_start[];
 extern char __bss_end[];
 
 static uint32_t boot_context[CONTEXT_WORDS];
+
+/* Mounts the disk. A medium that is not FAT-simple v1 is reported and left unmounted, so every
+ * file call fails with the error, but the kernel boots on. */
+static void mount(void)
+{
+    int32_t result = fat_mount();
+
+    if (result != 0) {
+        Print("disk: not mounted, error %d\n", result);
+    }
+}
 
 /* Runs on slot 0 with interrupts off, as the idle task. It has no return address, so it must
  * never return. KernelMain runs as task 1, "kernel", at system priority, on the system heap,
@@ -30,6 +42,7 @@ static void boot(void)
     info_init();
     trap_init();
     Print("CONS-32 kernel %u\n", KERNEL_VERSION);
+    mount();
     sched_start();
     if (task_spawn(&KernelMain, "kernel", TASK_SYSTEM, 0) < 0) {
         Panic("no kernel task");

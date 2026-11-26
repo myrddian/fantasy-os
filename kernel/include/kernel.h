@@ -35,7 +35,18 @@ int32_t TaskWait(int32_t id);
 int32_t TaskId(void);
 uint32_t TimeMs(void);
 
-/* TODO(kernel-v1): the file, directory, input and symbol calls are declared here as each one is
- * exported. */
+/* Files and directories (spec/disk/fat-v1.md). A path is absolute, or relative to the calling
+ * task's current directory. */
+int32_t FileRead(const char *path, uint8_t *buf, uint32_t max);
+int32_t FileWrite(const char *path, uint8_t *buf, uint32_t size);
+int32_t FileAppend(const char *path, uint8_t *buf, uint32_t size);
+int32_t FileDelete(const char *path);
+int32_t FileSize(const char *path);
+int32_t DirMake(const char *path);
+int32_t DirList(const char *path, uint8_t *buf, uint32_t max);
+int32_t DirChange(const char *path);
+const char *DirCurrent(void);
+
+/* TODO(kernel-v1): the input and symbol calls are declared here as each one is exported. */
 
 #endif

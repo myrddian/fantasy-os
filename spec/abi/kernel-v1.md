@@ -30,7 +30,7 @@ The code at address 0 calls `_start`, as for every C program ([startup](c-callin
 2. Move onto stack slot 0, the idle task's, with a load-only `__builtin_switch_context(0, context)` ([context switch](../lang/c-builtins-v1.md#context-switch)). The context is a fresh one: DS_LIMIT `00E00000`, DS_BASE and DSP `00E04000`, RS_LIMIT `00F00000`, RS_BASE and FP `00F04000`, RSP `00F03FFC` holding the address of the boot continuation, and IE 0. The switch ends in `RET`, so the continuation runs with interrupts off, and it never returns. The default stacks are abandoned, so no task's slot overlaps a live kernel stack. Every later step runs on slot 0.
 3. Give the allocator the system heap, from `__heap_start` to `003FFF00`.
 4. Select text mode and clear the console.
-5. Check the system heap's size, empty the page pool, make the boot code task 0, the idle task, export the kernel's functions in [export table](#exports) order, write the [info block](#info-block) (the magic last), install the [trap handler](#traps) and print `CONS-32 kernel 1` on the first line of the console.
+5. Check the system heap's size, empty the page pool, make the boot code task 0, the idle task, export the kernel's functions in [export table](#exports) order, write the [info block](#info-block) (the magic last), install the [trap handler](#traps) and print `CONS-32 kernel 1` on the first line of the console. Then mount the disk ([files and directories](#files-and-directories)). A mount that fails prints `disk: not mounted, error <code>` with the code in decimal and is not fatal.
 6. Start timer 0 with a period of 160,000 edges, enable interrupt source 0 and enable interrupts ([scheduling](#scheduling)).
 7. Spawn `KernelMain()` as task 1, named `kernel`, at system priority with no heap pages of its own, so it allocates from the system heap. It runs at once, and if it returns the task ends with exit code 0. The real kernel's `KernelMain` returns at once. TODO(kernel-v1): it starts the shell.
 8. Loop on `TaskYield()` as the idle task.
@@ -154,7 +154,7 @@ At boot the kernel exports each entry of its export table, in order, so the firs
 | Program end | `exit`, `abort` |
 | Other | `abs` |
 
-After them come the core calls in this order: `TaskSpawnFn`, `TaskExit`, `TaskKill`, `TaskYield`, `TaskSleep`, `TaskWait`, `TaskId` and `TimeMs`.
+After them come the core calls in this order: `TaskSpawnFn`, `TaskExit`, `TaskKill`, `TaskYield`, `TaskSleep`, `TaskWait`, `TaskId`, `TimeMs`, `FileRead`, `FileWrite`, `FileAppend`, `FileDelete`, `FileSize`, `DirMake`, `DirList`, `DirChange` and `DirCurrent`.
 
 - The console exports keep the runtime's meaning, and each one holds interrupts off for the whole call, because every task shares the console. A task that traps inside one leaves no lock behind ([traps](#traps)).
 - `malloc`, `free`, `realloc` and `calloc` use the calling task's heap ([task heaps](#task-heaps)).
@@ -183,7 +183,7 @@ A task runs a function on its own stacks: task i has stack slot i and task table
 | `I32 TaskInfo(I32 id, KTaskInfo *out)` | Copies one task table entry; 0 or a negative code |
 | `I32 TaskForeground(I32 id)` | Routes console input to the task; 0 or a negative code |
 
-- **`TaskSpawnFn`** creates a ready task that calls fn with interrupts enabled and ends with exit code 0 if fn returns. Its heap is heap_pages pool pages, 16 (64 KiB) when heap_pages is 0. It returns -4 for a NULL fn or name or a priority outside 0–2, -7 when 64 tasks exist and -3 when the pool has no run of heap_pages free pages, in that order of checks. A failed spawn changes nothing: no entry, slot or page is taken. A new task that outranks the caller runs at once.
+- **`TaskSpawnFn`** creates a ready task that calls fn with interrupts enabled and ends with exit code 0 if fn returns. It starts in the caller's [current directory](#files-and-directories). Its heap is heap_pages pool pages, 16 (64 KiB) when heap_pages is 0. It returns -4 for a NULL fn or name or a priority outside 0–2, -7 when 64 tasks exist and -3 when the pool has no run of heap_pages free pages, in that order of checks. A failed spawn changes nothing: no entry, slot or page is taken. A new task that outranks the caller runs at once.
 - **`TaskExit(code)`** ends the calling task with code. Its heap pages return to the pool, its entry becomes free and every task waiting for it wakes with code. It does not return. TODO(kernel-v1): the symbols a program exported are withdrawn.
 - **`TaskKill(id)`** ends task id the same way with exit code -1, and returns 0. Killing the caller does not return. It returns -4 for id 0 and -1 for an id that is out of range or free.
 - **`TaskYield()`** lets every other ready task of the caller's priority run before the caller runs again, and lets a higher-priority task run if one is ready.
@@ -215,7 +215,23 @@ A trap in the idle task writes the record and panics. A task that traps inside a
 
 ### Files and directories
 
-TODO(kernel-v1): semantics, following [FAT-simple v1](../disk/fat-v1.md).
+The file system is [FAT-simple v1](../disk/fat-v1.md) on the block medium of [peripherals v2](../devices/mmio-v2.md#block-medium). The calls have the effects of its [operations](../disk/fat-v1.md#operations), in the order given there: the same calls on the same image leave the same bytes as `cons32-disk` running the matching commands. Each call checks everything that can make it fail before it changes the medium, so a call that fails changes nothing.
+
+- **Mount.** At boot the kernel checks the boot block and reads the allocation table into memory. Every table change is written through to the medium before the call returns. If the boot block is not FAT-simple v1 the mount fails with -8, or -5 for a failed transfer, and every call below except `DirCurrent` returns that code.
+- **Paths.** A path that starts with `/` is absolute. Any other path is relative to the calling task's current directory. Names follow [names and paths](../disk/fat-v1.md#names-and-paths): they are folded to uppercase, `.` and `..` are resolved lexically before lookup and `..` at the root stays at the root. An empty path, an empty component, a trailing `/`, a name that breaks the name rule and a path that holds more than 16 names at any point of its resolution are -4, and so is a NULL path or a NULL buf with a nonzero size.
+- **Current directory.** Each task has one, kept in its control block as a canonical absolute path such as `/SYS/BIN`, at most 255 bytes. Boot's tasks start at `/`, and a spawned task starts in its parent's. `DirChange(path)` sets it to the directory that path names and returns 0, or -1 when it is missing, -4 when it names a file and -8 for a corrupt directory, changing nothing. `DirCurrent()` returns the calling task's, which stays valid until the task changes or ends it.
+- **Errors.** A missing name or directory on the way is -1 and a name that exists already is -2 (`DirMake`). A file call on a directory, a directory call on a file, a component on the way that names a file, the root or a final `.` or `..` where a new name is needed, and deleting a directory that is not empty are -4. No free clusters for the whole change, or a full root directory, are -3. A transfer that fails is -5, and anything the format calls corrupt is -8.
+- **Locking.** One task at a time uses the file system: a call waits, sleeping a tick at a time, while another task's call is in progress. Each sector command holds interrupts off. Before each command the driver acknowledges any status an earlier command left, so a task that traps or is killed inside a call leaves neither the lock nor the disk behind, though the medium may hold that call's effects in part.
+
+| Call | Effect |
+| --- | --- |
+| `FileRead(path, buf, max)` | Copies the first min(size, max) bytes of the file into buf and returns its size, so a result above max means the copy is short. A corrupt chain is -8 |
+| `FileWrite(path, buf, size)` | `write`: creates the file or replaces its data |
+| `FileAppend(path, buf, size)` | `append`. A missing name is created, even with 0 bytes |
+| `FileDelete(path)` | `rm`: deletes a file or an empty directory |
+| `FileSize(path)` | The file's size, from its entry |
+| `DirMake(path)` | `mkdir` |
+| `DirList(path, buf, max)` | Writes one line for each live entry but `.` and `..`, in directory order, each `NAME.EXT` or `NAME.EXT/` for a directory followed by `\n`, then a NUL, and returns the count. A name with no extension has no dot. It is -3 when the lines and the NUL do not fit in max bytes |
 
 | Signature | Result |
 | --- | --- |

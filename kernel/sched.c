@@ -168,9 +168,7 @@ void Schedule(void)
         Panic("Schedule reentered or called without the lock");
     }
     scheduling = true;
-    if (prev == idle_task) {
-        prev->entry->state = TASK_READY;
-    } else if (prev->entry->state == TASK_RUNNING) {
+    if (prev != idle_task && prev->entry->state == TASK_RUNNING) {
         sched_ready(prev);
     }
     next = take_highest();
@@ -179,6 +177,9 @@ void Schedule(void)
         prev->entry->state = TASK_RUNNING;
         scheduling = false;
         return;
+    }
+    if (prev == idle_task) {
+        prev->entry->state = TASK_READY; /* only once it is switched out, so idling shows running */
     }
     prev->depth = depth;
     enter(next);

@@ -1,0 +1,89 @@
+#include "fs.h"
+
+#include <string.h>
+
+/* A file's data in its chain (spec/disk/fat-v1.md#allocation-table). The last cluster is zero
+ * padded. Every chain here is one that fat.c allocated or accepted, so it is long enough. */
+
+static Sector work;
+
+uint32_t chain_clusters_for(uint32_t bytes)
+{
+    return bytes / SECTOR_BYTES + (bytes % SECTOR_BYTES != 0);
+}
+
+static uint32_t smaller(uint32_t a, uint32_t b)
+{
+    return a < b ? a : b;
+}
+
+/* Stores size bytes of data in the chain from first, zero padding the last cluster. */
+int32_t chain_write(uint32_t first, const uint8_t *data, uint32_t size)
+{
+    uint32_t cluster = first;
+    uint32_t done;
+
+    for (done = 0; done < size; done += SECTOR_BYTES) {
+        uint32_t count = smaller(SECTOR_BYTES, size - done);
+        int32_t result;
+
+        memset(work.bytes, 0, SECTOR_BYTES);
+        memcpy(work.bytes, data + done, count);
+        result = disk_write(cluster, &work);
+        if (result != 0) {
+            return result;
+        }
+        cluster = fat_next(cluster);
+    }
+    return 0;
+}
+
+/* Reads the first size bytes of the chain from first into out. */
+int32_t chain_read(uint32_t first, uint8_t *out, uint32_t size)
+{
+    uint32_t cluster = first;
+    uint32_t done;
+
+    for (done = 0; done < size; done += SECTOR_BYTES) {
+        int32_t result = disk_read(cluster, &work);
+
+        if (result != 0) {
+            return result;
+        }
+        memcpy(out + done, work.bytes, smaller(SECTOR_BYTES, size - done));
+        cluster = fat_next(cluster);
+    }
+    return 0;
+}
+
+/* Stores size bytes of data after the first old_size bytes of the chain from first, whose new
+ * clusters are already linked. The free tail of the old last cluster is filled first, keeping
+ * its bytes before old_size, and each new cluster is zero filled beyond the data. */
+int32_t chain_append(uint32_t first, uint32_t old_size, const uint8_t *data, uint32_t size)
+{
+    uint32_t cluster = fat_cluster_at(first, old_size / SECTOR_BYTES);
+    uint32_t offset = old_size % SECTOR_BYTES;
+    uint32_t done = 0;
+
+    while (done < size) {
+        uint32_t count = smaller(SECTOR_BYTES - offset, size - done);
+        int32_t result = 0;
+
+        if (offset != 0) {
+            result = disk_read(cluster, &work);
+        } else {
+            memset(work.bytes, 0, SECTOR_BYTES);
+        }
+        if (result == 0) {
+            memcpy(work.bytes + offset, data + done, count);
+            result = disk_write(cluster, &work);
+        }
+        if (result != 0) {
+            return result;
+        }
+        done += count;
+        offset = 0;
+        cluster = fat_next(cluster);
+    }
+    return 0;
+}

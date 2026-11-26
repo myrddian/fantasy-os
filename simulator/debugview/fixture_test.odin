@@ -1,0 +1,49 @@
+package debugview
+
+import "core:fmt"
+import "core:os"
+import "core:testing"
+import "cons32:simulator/machine"
+
+// Test machines. The images are built by `make test-debugview` before the tests run: the
+// fixtures in tests/debugview, the kernel and the system disk. Paths are relative to the
+// repository root, where make runs the tests.
+
+@(private)
+KERNEL_IMAGE :: "build/kernel.c32n"
+@(private)
+SYSTEM_DISK :: "build/system.img"
+
+// The path of an assembled fixture from tests/debugview.
+@(private)
+fixture :: proc(name: string) -> string {
+	return fmt.tprintf("build/debugview/%s.c32n", name)
+}
+
+// Initializes system and loads the image at path. with_disk first loads the system disk, as the
+// desktop's --disk does.
+@(private)
+open_image :: proc(
+	t: ^testing.T,
+	system: ^machine.Machine,
+	path: string,
+	with_disk := false,
+	loc := #caller_location,
+) -> bool {
+	if !testing.expect(t, machine.init(system), loc = loc) {
+		return false
+	}
+	if with_disk && !testing.expect(t, machine.load_disk_file(system, SYSTEM_DISK), loc = loc) {
+		return false
+	}
+	data, error := os.read_entire_file(path, context.temp_allocator)
+	if !testing.expectf(t, error == nil, "%s: %v", path, error, loc = loc) {
+		return false
+	}
+	return testing.expect(t, machine.load_native(system, data), loc = loc)
+}
+
+@(private)
+pc :: proc(v: ^Debug_View) -> u32 {
+	return machine.inspect(v.machine).native.ir_address
+}

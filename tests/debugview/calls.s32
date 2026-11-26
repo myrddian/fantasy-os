@@ -1,0 +1,17 @@
+; Debug view fixture: a recursive call, then data. Addresses are fixed by the 4-byte opcode and
+; operand words, and simulator/debugview/view_test.odin relies on them.
+.version 3
+    LIT 3           ; 00000000
+    CALL count      ; 00000008, returns to 00000010
+    HALT            ; 00000010
+; Counts its argument down to zero, one recursive call per step.
+count:
+    DUP             ; 00000014
+    JZ done         ; 00000018
+    LIT 1           ; 00000020
+    SUB             ; 00000028
+    CALL count      ; 0000002C, returns to 00000034
+done:
+    RET             ; 00000034
+table:
+    .word 0xDEADBEEF ; 00000038

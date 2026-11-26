@@ -1,0 +1,130 @@
+package debugview
+
+import "core:slice"
+import "core:strings"
+import "core:testing"
+import "cons32:simulator/machine"
+
+// Kernel records and symbols (kernel.odin) on the real kernel booted from the system disk, and
+// the determinism of debugging a run.
+
+@(private)
+BOOT_CLOCKS :: 20_000_000
+
+@(test)
+kernel_view_of_the_booted_kernel :: proc(t: ^testing.T) {
+	system: machine.Machine
+	if !open_image(t, &system, KERNEL_IMAGE, with_disk = true) {
+		return
+	}
+	defer machine.destroy(&system)
+	v := make_view(&system)
+	defer destroy(&v)
+	defer free_all(context.temp_allocator)
+
+	testing.expect_value(t, advance(&v, BOOT_CLOCKS), Stop.Budget)
+	pause(&v)
+	state := kernel(&v)
+	if !testing.expectf(t, state.valid, "kernel view invalid: %s", state.error) {
+		return
+	}
+	testing.expect_value(t, state.error, "")
+	testing.expect_value(t, state.crash.sequence, 0)
+	names := make([dynamic]string, context.temp_allocator)
+	for task in state.tasks {
+		testing.expect(t, task.state != 0)
+		append(&names, task.name)
+	}
+	testing.expectf(t, slice.contains(names[:], "SHELL"), "tasks %v", names)
+
+	// The view is cached until the machine runs or memory changes.
+	again := kernel(&v)
+	testing.expect(t, raw_data(again.tasks) == raw_data(state.tasks))
+
+	// Symbols resolve both ways, and disassembly labels each line with them.
+	address, found := lookup(&v, "TaskRun")
+	testing.expect(t, found && address != 0)
+	_, unknown := lookup(&v, "NoSuchSymbol")
+	testing.expect(t, !unknown)
+	testing.expect_value(t, resolve(&v, address), "TaskRun+0")
+	testing.expect_value(t, resolve(&v, address + 8), "TaskRun+8")
+	testing.expect_value(t, resolve(&v, 0x00FFFFF0), "")
+	lines := code(&v, address, 3)
+	if testing.expect_value(t, len(lines), 3) {
+		testing.expect_value(t, lines[0].symbol, "TaskRun+0")
+		testing.expect_value(t, lines[1].symbol, resolve(&v, lines[1].address))
+		testing.expect(t, strings.has_prefix(lines[2].symbol, "TaskRun+"))
+	}
+	for entry in backtrace(&v) {
+		testing.expect_value(t, entry.symbol, resolve(&v, entry.frame.return_address))
+	}
+	for entry in data_stack(&v) {
+		testing.expect_value(t, entry.symbol, resolve(&v, entry.value))
+	}
+}
+
+@(test)
+kernel_view_of_a_bare_image :: proc(t: ^testing.T) {
+	system: machine.Machine
+	if !open_image(t, &system, fixture("calls")) {
+		return
+	}
+	defer machine.destroy(&system)
+	v := make_view(&system)
+	defer destroy(&v)
+	defer free_all(context.temp_allocator)
+
+	state := kernel(&v)
+	testing.expect(t, !state.valid)
+	testing.expect(t, strings.contains(state.error, "no CONS-32 kernel"))
+	testing.expect_value(t, len(state.tasks), 0)
+	testing.expect_value(t, resolve(&v, 0x08), "")
+	_, found := lookup(&v, "TaskRun")
+	testing.expect(t, !found)
+
+	// A memory write drops the cached view: with the magic in place the version is checked next.
+	testing.expect_value(t, write_word(&v, machine.KERNEL_INFO_ADDRESS, machine.KERNEL_MAGIC), machine.Debug_Error.None)
+	state = kernel(&v)
+	testing.expect(t, !state.valid)
+	testing.expect(t, strings.contains(state.error, "version"))
+}
+
+// A straight run of the kernel boot and one that is paused, stepped, stopped at a breakpoint and
+// continued end in the same state at the same clock.
+@(test)
+debugging_does_not_change_the_run :: proc(t: ^testing.T) {
+	straight: machine.Machine
+	if !open_image(t, &straight, KERNEL_IMAGE, with_disk = true) {
+		return
+	}
+	defer machine.destroy(&straight)
+	for machine.inspect(&straight).clocks < BOOT_CLOCKS {
+		remaining := BOOT_CLOCKS - machine.inspect(&straight).clocks
+		machine.run_clocks(&straight, u32(min(remaining, machine.MAX_CLOCKS)))
+	}
+
+	system: machine.Machine
+	if !open_image(t, &system, KERNEL_IMAGE, with_disk = true) {
+		return
+	}
+	defer machine.destroy(&system)
+	v := make_view(&system)
+	defer destroy(&v)
+	testing.expect_value(t, advance(&v, BOOT_CLOCKS / 4), Stop.Budget)
+	pause(&v)
+	testing.expect_value(t, step(&v, 50), Stop.None)
+	target, found := lookup(&v, "TaskYield")
+	testing.expect(t, found && set_breakpoint(&v, target))
+	resume(&v)
+	testing.expect_value(t, advance(&v, BOOT_CLOCKS / 2), Stop.Breakpoint)
+	testing.expect_value(t, pc(&v), target)
+	testing.expect(t, clear_breakpoint(&v, target))
+	resume(&v)
+	clocks := machine.inspect(&system).clocks
+	testing.expect(t, clocks < BOOT_CLOCKS)
+	testing.expect_value(t, advance(&v, u32(BOOT_CLOCKS - clocks)), Stop.Budget)
+
+	testing.expect(t, machine.inspect(&system) == machine.inspect(&straight))
+	testing.expect_value(t, machine.inspect(&system).clocks, BOOT_CLOCKS)
+	testing.expect(t, slice.equal(system.ram, straight.ram))
+}

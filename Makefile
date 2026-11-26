@@ -31,7 +31,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
         test-console test-compiler test-sound test-graphics compiler-selfcheck test-kernel test-desktop bench-video clean \
-        demo-graphics export-graphics force-graphics-export
+        test-debugview demo-graphics export-graphics force-graphics-export
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc
 
@@ -293,6 +293,16 @@ test-kernel: build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c
 	sh tests/integration/kernel.sh build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n \
 		build/kernel-test.c32n kernel/exports.c build/cons32-disk build/system.img
 
+# The debug view's tests run the fixtures in tests/debugview and boot the kernel from the system disk.
+DEBUGVIEW_FIXTURES = $(patsubst tests/debugview/%.s32,build/debugview/%.c32n,$(wildcard tests/debugview/*.s32))
+
+build/debugview/%.c32n: tests/debugview/%.s32 build/cons32-native
+	mkdir -p $(@D)
+	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
+
+test-debugview: $(MACHINE_SOURCES) build/libcons32.a $(DEBUGVIEW_FIXTURES) build/kernel.c32n build/system.img
+	$(ODIN) test simulator/debugview $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/debugview-test
+
 test-desktop: build/cons32-desktop build/cons32-disk build/devices-demo.c32n build/disk-read.c32n \
               build/graphics-export.ppm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once build/devices-demo.c32n
@@ -306,7 +316,7 @@ check:
 	sh scripts/check-structure.sh
 
 test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
-      test-compiler test-sound test-graphics compiler-selfcheck test-kernel
+      test-compiler test-sound test-graphics compiler-selfcheck test-kernel test-debugview
 
 clean:
 	rm -rf build

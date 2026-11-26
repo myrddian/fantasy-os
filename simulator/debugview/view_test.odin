@@ -1,0 +1,225 @@
+package debugview
+
+import "core:testing"
+import "cons32:simulator/bindings"
+import "cons32:simulator/machine"
+
+// Execution control (view.odin) on the fixtures in tests/debugview. Addresses come from their
+// listings. A stop lands on a NATIVE dispatch edge: the instruction at the PC is dispatched and
+// has not yet run.
+
+@(test)
+step_and_step_over_a_call :: proc(t: ^testing.T) {
+	system: machine.Machine
+	if !open_image(t, &system, fixture("calls")) {
+		return
+	}
+	defer machine.destroy(&system)
+	v := make_view(&system)
+	defer destroy(&v)
+
+	testing.expect_value(t, step(&v, 1), Stop.None)
+	testing.expect_value(t, pc(&v), 0x00)
+	testing.expect_value(t, step(&v, 1), Stop.None)
+	testing.expect_value(t, pc(&v), 0x08) // CALL count
+	before := cpu(&v).state.native.rsp
+	testing.expect_value(t, step_over(&v), Stop.None)
+	testing.expect_value(t, pc(&v), 0x10) // the outer return, after the whole recursion
+	testing.expect_value(t, cpu(&v).state.native.rsp, before)
+	testing.expect(t, v.paused)
+
+	// A plain instruction steps once. Stepping into a call lands on the callee.
+	fresh: machine.Machine
+	if !open_image(t, &fresh, fixture("calls")) {
+		return
+	}
+	defer machine.destroy(&fresh)
+	w := make_view(&fresh)
+	defer destroy(&w)
+	testing.expect_value(t, step_over(&w), Stop.None) // reaches the first dispatch edge
+	testing.expect_value(t, pc(&w), 0x00)
+	testing.expect_value(t, step_over(&w), Stop.None)
+	testing.expect_value(t, pc(&w), 0x08)
+	testing.expect_value(t, step(&w, 1), Stop.None)
+	testing.expect_value(t, pc(&w), 0x14)
+}
+
+@(test)
+step_over_recursion_stops_at_its_own_return :: proc(t: ^testing.T) {
+	system: machine.Machine
+	if !open_image(t, &system, fixture("calls")) {
+		return
+	}
+	defer machine.destroy(&system)
+	v := make_view(&system)
+	defer destroy(&v)
+
+	// The first inner CALL is at depth 1. Its return address 34 is dispatched three times at
+	// deeper levels before this call returns, each with a lower RSP.
+	testing.expect_value(t, run_to(&v, 0x2C), Stop.None)
+	before := cpu(&v).state.native.rsp
+	testing.expect_value(t, step_over(&v), Stop.None)
+	testing.expect_value(t, pc(&v), 0x34)
+	testing.expect_value(t, cpu(&v).state.native.rsp, before)
+	testing.expect_value(t, step(&v, 1), Stop.None) // this frame's RET returns to the outer call
+	testing.expect_value(t, pc(&v), 0x10)
+}
+
+@(test)
+step_over_stops_at_a_breakpoint_in_the_callee :: proc(t: ^testing.T) {
+	system: machine.Machine
+	if !open_image(t, &system, fixture("calls")) {
+		return
+	}
+	defer machine.destroy(&system)
+	v := make_view(&system)
+	defer destroy(&v)
+
+	testing.expect(t, set_breakpoint(&v, 0x28))
+	testing.expect_value(t, step(&v, 2), Stop.None)
+	testing.expect_value(t, step_over(&v), Stop.Breakpoint)
+	testing.expect_value(t, pc(&v), 0x28)
+	testing.expect(t, has_breakpoint(&v, 0x28))
+	testing.expect(t, clear_breakpoint(&v, 0x28))
+	testing.expect(t, !has_breakpoint(&v, 0x28))
+}
+
+@(test)
+step_over_a_trapping_callee :: proc(t: ^testing.T) {
+	system: machine.Machine
+	if !open_image(t, &system, fixture("trap")) {
+		return
+	}
+	defer machine.destroy(&system)
+	v := make_view(&system)
+	defer destroy(&v)
+
+	// No handler is installed, so the trap halts the CPU at the trap edge.
+	testing.expect_value(t, step(&v, 1), Stop.None)
+	testing.expect_value(t, step_over(&v), Stop.Faulted)
+	state := cpu(&v).state
+	testing.expect_value(t, state.phase, bindings.Phase.Faulted)
+	testing.expect_value(t, state.fault, bindings.Fault.Micro_Trap)
+	testing.expect_value(t, state.native.ir_address, 0x0C)
+	testing.expect_value(t, step(&v, 1), Stop.Faulted)
+}
+
+@(test)
+step_over_a_trap_delivered_to_a_handler :: proc(t: ^testing.T) {
+	system: machine.Machine
+	if !open_image(t, &system, fixture("handler")) {
+		return
+	}
+	defer machine.destroy(&system)
+	v := make_view(&system)
+	defer destroy(&v)
+
+	// DIV by zero is delivered: step-over stops on the handler's first dispatch, where the CPU
+	// is, with the frame busy, instead of running the handler on.
+	testing.expect_value(t, run_to(&v, 0x14), Stop.None)
+	testing.expect(t, !cpu(&v).in_trap)
+	testing.expect_value(t, step_over(&v), Stop.Faulted)
+	state := cpu(&v)
+	testing.expect_value(t, state.state.native.ir_address, 0x38)
+	testing.expect_value(t, state.state.fault, bindings.Fault.None)
+	testing.expect(t, state.in_trap)
+	testing.expect_value(t, state.frame.reason, 9)
+	testing.expect_value(t, state.frame.pc, 0x30)
+	testing.expect_value(t, step(&v, 2), Stop.Halted)
+}
+
+@(test)
+run_to_an_address :: proc(t: ^testing.T) {
+	system: machine.Machine
+	if !open_image(t, &system, fixture("calls")) {
+		return
+	}
+	defer machine.destroy(&system)
+	v := make_view(&system)
+	defer destroy(&v)
+
+	// A misaligned target can never be dispatched, so nothing runs.
+	testing.expect_value(t, run_to(&v, 0x16), Stop.Budget)
+	testing.expect_value(t, cpu(&v).state.clocks, 0)
+
+	// A breakpoint on the way stops the run, and the target leaves no breakpoint behind.
+	testing.expect(t, set_breakpoint(&v, 0x14))
+	testing.expect_value(t, run_to(&v, 0x34), Stop.Breakpoint)
+	testing.expect_value(t, pc(&v), 0x14)
+	testing.expect_value(t, run_to(&v, 0x34), Stop.Breakpoint) // the next level's DUP
+	testing.expect(t, clear_breakpoint(&v, 0x14))
+	testing.expect_value(t, run_to(&v, 0x34), Stop.None)
+	testing.expect_value(t, pc(&v), 0x34)
+	testing.expect_value(t, system.breakpoints.count, 0)
+
+	// With the breakpoint table full the target is still reached, by stepping.
+	for index in u32(0)..<machine.MAX_BREAKPOINTS {
+		testing.expect(t, set_breakpoint(&v, 0x00100000 + 4 * index))
+	}
+	testing.expect_value(t, run_to(&v, 0x10), Stop.None)
+	testing.expect_value(t, pc(&v), 0x10)
+	testing.expect_value(t, system.breakpoints.count, machine.MAX_BREAKPOINTS)
+	testing.expect_value(t, run_to(&v, 0x34), Stop.Halted)
+}
+
+@(test)
+pause_mid_instruction_lands_on_an_edge :: proc(t: ^testing.T) {
+	reference: machine.Machine
+	if !open_image(t, &reference, fixture("calls")) {
+		return
+	}
+	defer machine.destroy(&reference)
+	edges: [6]u64
+	for &edge in edges {
+		edge = machine.step_native(&reference).state.clocks
+	}
+	testing.expect(t, edges[4] > edges[3] + 1)
+
+	system: machine.Machine
+	if !open_image(t, &system, fixture("calls")) {
+		return
+	}
+	defer machine.destroy(&system)
+	v := make_view(&system)
+	defer destroy(&v)
+	testing.expect_value(t, advance(&v, u32(edges[3] + 1)), Stop.Budget)
+	testing.expect(t, !v.paused)
+	pause(&v)
+	testing.expect(t, v.paused)
+	state := cpu(&v).state
+	testing.expect_value(t, state.clocks, edges[4])
+	testing.expect_value(t, state.native.dispatches, 5)
+
+	// Pausing on an edge stays there, and a paused view does not advance.
+	pause(&v)
+	testing.expect_value(t, cpu(&v).state.clocks, edges[4])
+	testing.expect_value(t, advance(&v, 1000), Stop.Paused)
+	testing.expect_value(t, cpu(&v).state.clocks, edges[4])
+	resume(&v)
+	testing.expect(t, !v.paused)
+	testing.expect_value(t, advance(&v, 100_000), Stop.Halted)
+	testing.expect(t, v.paused)
+}
+
+@(test)
+advance_stops_at_breakpoints :: proc(t: ^testing.T) {
+	system: machine.Machine
+	if !open_image(t, &system, fixture("calls")) {
+		return
+	}
+	defer machine.destroy(&system)
+	v := make_view(&system)
+	defer destroy(&v)
+
+	testing.expect(t, set_breakpoint(&v, 0x28))
+	for _ in 0..<3 {
+		testing.expect_value(t, advance(&v, 100_000), Stop.Breakpoint)
+		testing.expect_value(t, pc(&v), 0x28)
+		testing.expect(t, v.paused)
+		resume(&v)
+	}
+	testing.expect_value(t, advance(&v, 100_000), Stop.Halted)
+	testing.expect_value(t, advance(&v, 0), Stop.Paused)
+	resume(&v)
+	testing.expect_value(t, advance(&v, 0), Stop.Budget)
+}

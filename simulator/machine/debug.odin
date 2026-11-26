@@ -111,7 +111,7 @@ clear_breakpoint :: proc(machine: ^Machine, address: u32) -> bool {
 	return false
 }
 
-@(private)
+// Whether a breakpoint is set at address.
 has_breakpoint :: proc(points: ^Breakpoints, address: u32) -> bool {
 	for index in 0..<points.count {
 		if points.addresses[index] == address {

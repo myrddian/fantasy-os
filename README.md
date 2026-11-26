@@ -56,6 +56,69 @@ The native ISA v2 ([spec](spec/isa/native-v2.md)) adds byte and halfword access,
 
 `make demo-phase5a` opens the desktop and runs [console.s32](examples/console.s32), an echo program. It polls the input FIFO, shows typed printable ASCII in the text plane, handles Enter and Backspace (as key events in the desktop and as LF, CR and BS characters through MCP), wraps at column 80 and scrolls at the bottom. To drive it headlessly, start `build/cons32-mcp build/console-echo.c32n` after `make build/console-echo.c32n`, call `console_type` with the text, advance with `run_clocks` (4,096 clocks cover a few characters, while a scroll takes more than 32,768, so the test allows 98,304 per line) and call `console_read` to get the screen as 30 lines of text. [tests/integration/console.sh](tests/integration/console.sh) does this.
 
+## The C and HolyC32 compiler
+
+`cons32cc` compiles C and HolyC32 to C32N v2 images ([ADR 0010](docs/adr/0010-phase5a-platform-and-compiler.md)). `make` builds it as `build/cons32cc` with the host C compiler. Its own source is written in the subset it accepts, and `make compiler-selfcheck` (part of `make test`) proves it: `build/cons32cc` compiles every compiler source except `sys_host.c`, plus the stub portability layer `compiler/sys_stub.c`, into `build/cons32cc-self.c32n`. The monitor runs that image, which loads, starts and calls `main`. `main` reaches its first host request and the stub's `abort` halts with TOS `DEADBEEF`.
+
+```text
+cons32cc [-HC | -std=c] [-S] [-E] [--check] [-I dir]... [-o out] file...
+```
+
+| Option | Effect |
+| --- | --- |
+| `-HC`, `-std=c` | Compile every input as HolyC32 or as C. Without either, `.HC` files are HolyC32 and other files C |
+| `-E` | Write the preprocessed text |
+| `-S` | Write native assembly, which `cons32-native asm` turns into the same image |
+| `--check` | Parse and check only, writing nothing |
+| `-I dir` | Add an include directory, searched before the runtime headers |
+| `-o out` | Name the output. The default is `a.c32n` |
+
+The files given form one program, and one program may mix both dialects. Diagnostics are `file:line:col: error: message` on standard error, up to 20 before the compiler stops, and the exit status is 0 on success and 1 on any error.
+
+- **C mode** accepts a freestanding C99 subset with a full preprocessor: no floating point, no `long long`, no VLAs and no compiler extensions. `char` is signed and 1 byte, `short` 2 bytes, and `int`, `long`, pointers and `size_t` 4 bytes. A C file never accepts HolyC32 syntax, and each HolyC32 construct used there gets a message that names it.
+- **HolyC32** adds built-in type names such as `U8` and `I32`, `class`, print statements, default arguments, case ranges, calls without parentheses, top-level statements, devices at fixed addresses, interrupt handlers, inline `asm { … }` blocks and tagged-word intrinsics. The [HolyC32 language v1](spec/lang/holyc32-v1.md) pins each one.
+- **Calls, frames and memory** follow the [C calling convention v1](spec/abi/c-calling-v1.md). Code and data load at address 0, then BSS and the heap up to `00BFFFFF`. The data stack is at `00E00000`, and frames live on the return stack at `00F00000`.
+
+**The runtime** in `compiler/runtime` is compiled as C into every program. Startup clears BSS, sets up the heap, runs every file's top-level statements in command-line order and then calls `main` if it is defined. The program halts with main's return value, or 0 without a `main`, as TOS. The headers are `stdint.h`, `stddef.h`, `stdbool.h`, `stdarg.h`, `limits.h`, `string.h` (`memcpy`, `memmove`, `memset`, `memcmp`, `strlen`, `strcmp`, `strncmp`, `strchr`), `stdlib.h` (`malloc`, `calloc`, `realloc`, `free`, `abort`, `exit`, `abs`) and the platform header `cons32.h`. `abort` halts with TOS `DEADBEEF` and `exit` with its status.
+
+**The console.** `cons32.h` declares every device register as a volatile pointer, and the text console on the 80 × 30 text plane. Startup selects text mode and clears the screen. `Print` writes formatted text there with `%d %u %x %c %s %%`, an optional `-` or `0` flag and a field width. The console handles `\n`, `\r`, `\t` and `\b` and scrolls past the last row.
+
+A C program, [hello.c](tests/compiler/programs/hello.c), prints one line and returns 0:
+
+```c
+#include <cons32.h>
+
+int main(void)
+{
+    Print("Hello, CONS-32!");
+    return 0;
+}
+```
+
+A HolyC32 program, [print_statement.HC](tests/compiler/programs/print_statement.HC), prints with bare string statements and returns 7. It needs no header:
+
+```c
+I32 main()
+{
+    I32 n = 6;
+
+    "Hello, HolyC32!\n";
+    "%d * %d = %d\n", n, 7, n * 7;
+    "%s-%c %u\n", "abc", 'x', 255;
+    "do" "ne\n";
+    return 7;
+}
+```
+
+Compile and run it with the following commands. `--max-clocks N` runs a native image without a trace until it halts or faults. It fails with "Clock budget exhausted" when N clocks pass first. `--text FILE` writes the screen.
+
+```sh
+build/cons32cc tests/compiler/programs/print_statement.HC -o build/print.c32n
+build/cons32-monitor --native build/print.c32n --max-clocks 50000000 --text build/print.txt
+```
+
+The monitor reports `Halted` with `TOS=00000007`, and the first four lines of `build/print.txt` are `Hello, HolyC32!`, `6 * 7 = 42`, `abc-x 255` and `done`. The [compiler tests](tests/compiler/run.sh) compile and run every program under `tests/compiler/programs` this way and check diagnostics, `--check` and `-E` output.
+
 ## Pause and resume
 
 An explicit clock budget lets the monitor stop and save between any two edges. This example stops in `Bus_Wait` with a pending write after 5 clocks and resumes it in a new process.
@@ -107,7 +170,8 @@ EOF
 | VM | [Synchronous memory bus](spec/bus/memory-v2.md), trace monitor, [snapshots](spec/snapshots/format-v4.md), stdio MCP and [architecture decision](docs/adr/0006-phase2-memory.md) |
 | Native programming | [Stack ISA v2](spec/isa/native-v2.md) over [v1](spec/isa/native-v1.md), C32N v1 and v2 images, assembler, disassembler, tagged fixnums and cons cells. Simple operations take 2 clocks and a `LIT`/`ADD` pair 6. A 64-word display band takes about 31 clocks per word, against about 880 on v0 |
 | Peripherals | [MMIO map and protocol](spec/devices/mmio-v2.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
-| Later machine work | The C and HolyC32 compiler, guest kernel, Lisp, MCP resources and remote/multi-client control |
+| Compiler | `cons32cc` for C and [HolyC32](spec/lang/holyc32-v1.md), the [C calling convention](spec/abi/c-calling-v1.md), the freestanding runtime and the self-check |
+| Later machine work | Guest kernel, self-hosted compiler and HolyC32 REPL, Lisp, MCP resources and remote/multi-client control |
 | Hardware work | [FPGA migration and verification plan](docs/fpga-and-verification.md). RTL and physical testing remain future milestones. |
 
 The v1 encoding and capacities are provisional. The C and Odin test suites use independent expected values and exercise both taken and untaken branches, edge-level visibility, reset/replay and the stdio protocol.

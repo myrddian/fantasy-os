@@ -194,6 +194,19 @@ run_preproc() {
     fi
 }
 
+# Without -o the image is a.c32n in the working directory.
+run_default_output() {
+    mkdir "$scratch/default"
+    if ! (cd "$scratch/default" && "$cc" -I "$include" "$here/programs/return42.c") 2> "$scratch/err"; then
+        fail "default output" "compile failed: $(head -n 1 "$scratch/err")"
+    elif [ "$(ls "$scratch/default")" != a.c32n ]; then
+        fail "default output" "expected only a.c32n, got: $(ls "$scratch/default")"
+    else
+        passed=$((passed + 1))
+    fi
+}
+
+run_default_output
 for file in "$here"/programs/*.c "$here"/programs/*.HC; do
     [ -f "$file" ] && run_program "$file"
 done

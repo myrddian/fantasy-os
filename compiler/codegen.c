@@ -192,7 +192,7 @@ static void gen_program(Gen *g)
     gen_static_objects(g);
 }
 
-int codegen(Program *p, Image *out, int object)
+int codegen(Program *p, Image *out, int object, int no_start)
 {
     Gen g;
     int i;
@@ -201,6 +201,7 @@ int codegen(Program *p, Image *out, int object)
     g.prog = p;
     g.im = out;
     g.object = object;
+    g.no_start = no_start;
     g.ids = malloc(sizeof *g.ids * (size_t)(p->next_id + 1));
     g.slots = malloc(sizeof *g.slots * (size_t)(p->next_id + 1));
     if (g.ids == NULL || g.slots == NULL) {

@@ -43,7 +43,8 @@ typedef struct DeclSpec {
     Type *type;
     Storage storage;
     int is_inline;
-    int is_interrupt; /* HolyC32: the declaration began with 'interrupt' */
+    int is_interrupt; /* the declaration began with 'interrupt' or has __interrupt */
+    const Token *interrupt_at; /* the __interrupt specifier, or NULL */
     const Token *tok;
 } DeclSpec;
 
@@ -210,6 +211,31 @@ int holyc_all_defaults(const Type *ft);
 Node *holyc_statement(Parser *ps);
 Node *holyc_case_range(Parser *ps, Node *n, int lo_ok);
 Node *holyc_builtin(Parser *ps, const Token *tok);
+
+/* builtins.c: calls of native operations, the HolyC32 intrinsics and the C builtins of
+ * spec/lang/c-builtins-v1.md. An argument is converted as by assignment to its kind's type. */
+typedef enum ArgKind {
+    ARG_INT,       /* int */
+    ARG_UINT,      /* unsigned */
+    ARG_WORD_PTR,  /* uint32_t * */
+    ARG_FUNCTION,  /* void (*)(void) */
+    ARG_INTERRUPT  /* the name of an interrupt handler, or & of one */
+} ArgKind;
+
+typedef struct Intrinsic {
+    const char *name;
+    NodeKind kind; /* ND_NATIVE or ND_SWITCH_CONTEXT */
+    int op;        /* ND_NATIVE: the Op after the operands */
+    int argc;
+    Type *ret;
+    ArgKind arg[2];
+    int isa; /* the lowest --isa that allows it */
+} Intrinsic;
+
+/* Called at the '(' after in's name at tok. */
+Node *native_call(Parser *ps, const Intrinsic *in, const Token *tok);
+/* An undeclared identifier that names a C builtin and is followed by '('; NULL otherwise. */
+Node *c_builtin(Parser *ps, const Token *tok);
 
 /* holyc_asm.c */
 Node *holyc_asm(Parser *ps);

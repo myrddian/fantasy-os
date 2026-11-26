@@ -12,8 +12,8 @@ check_screen() {
 # Compiles FILE with -S, assembles the text and compares it with out.c32n.
 check_assembly() {
     # shellcheck disable=SC2046
-    if ! "$cc" -S -I "$include" "$1" $(cat "$scratch/with") -o "$scratch/out.s32" \
-        2> "$scratch/err"; then
+    if ! "$cc" $(cat "$scratch/opts") -S -I "$include" "$1" $(cat "$scratch/with") \
+        -o "$scratch/out.s32" 2> "$scratch/err"; then
         fail "$name" "-S failed: $(head -n 1 "$scratch/err")"
         return 1
     fi
@@ -103,8 +103,10 @@ run_program() {
     esac
     rm -f "$scratch/out.c32n" "$scratch/screen.txt"
     with_files "$1" > "$scratch/with"
+    directives cc "$1" > "$scratch/opts"
     # shellcheck disable=SC2046
-    if ! "$cc" -I "$include" "$1" $(cat "$scratch/with") -o "$scratch/out.c32n" 2> "$scratch/err"; then
+    if ! "$cc" $(cat "$scratch/opts") -I "$include" "$1" $(cat "$scratch/with") \
+        -o "$scratch/out.c32n" 2> "$scratch/err"; then
         fail "$name" "compile failed: $(head -n 1 "$scratch/err")"
         return
     fi

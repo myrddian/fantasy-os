@@ -1,0 +1,128 @@
+#include "options.h"
+
+#include "diag.h"
+
+#include <string.h>
+
+/* Command-line parsing: the options, their arguments and the combinations that are refused. */
+
+const char options_usage[] =
+    "usage: cons32cc [-HC | -std=c] [-c | -S | -E] [--check] [--isa=3] [-nostart] [-I dir]...\n"
+    "                [-o out] file...\n"
+    "  -c        write an ELF relocatable object of the inputs alone, without the runtime\n"
+    "  --check   parse and check only, writing nothing\n"
+    "  --isa=3   write a native ISA v3 image, which allows SETTVEC and __builtin_settvec\n"
+    "  -nostart  leave out the runtime's start.c: the program defines _start\n";
+
+static int add_path(const char **list, int *count, int capacity, const char *path, const char *what)
+{
+    if (*count >= capacity) {
+        diag_error(NULL, 0, 0, "too many %s", what);
+        return 0;
+    }
+    list[*count] = path;
+    (*count)++;
+    return 1;
+}
+
+/* --isa=2 or --isa=3. */
+static int parse_isa(Options *opt, const char *value)
+{
+    if (strcmp(value, "2") == 0 || strcmp(value, "3") == 0) {
+        opt->isa = value[0] - '0';
+        return 1;
+    }
+    diag_error(NULL, 0, 0, "--isa must be 2 or 3");
+    return 0;
+}
+
+/* -I dir and -o out. Returns the number of arguments consumed, or 0 after reporting an error. */
+static int parse_path_option(Options *opt, int argc, char **argv, int i)
+{
+    const char *arg = argv[i];
+
+    if (i + 1 >= argc) {
+        diag_error(NULL, 0, 0, "option %s needs an argument", arg);
+        return 0;
+    }
+    if (arg[1] == 'o') {
+        opt->output = argv[i + 1];
+    } else if (!add_path(opt->includes, &opt->include_count, MAX_INCLUDES, argv[i + 1],
+                         "include directories")) {
+        return 0;
+    }
+    return 2;
+}
+
+/* Returns the number of arguments consumed, or 0 after reporting an error. */
+static int parse_option(Options *opt, int argc, char **argv, int i)
+{
+    const char *arg = argv[i];
+
+    if (strcmp(arg, "-HC") == 0) {
+        opt->dialect = DIALECT_HOLYC;
+    } else if (strcmp(arg, "-std=c") == 0) {
+        opt->dialect = DIALECT_C;
+    } else if (strcmp(arg, "-S") == 0) {
+        opt->assembly_only = 1;
+    } else if (strcmp(arg, "-E") == 0) {
+        opt->preprocess_only = 1;
+    } else if (strcmp(arg, "-c") == 0) {
+        opt->object = 1;
+    } else if (strcmp(arg, "--check") == 0) {
+        opt->check_only = 1;
+    } else if (strcmp(arg, "-nostart") == 0) {
+        opt->no_start = 1;
+    } else if (strncmp(arg, "--isa=", 6) == 0) {
+        return parse_isa(opt, arg + 6);
+    } else if (strcmp(arg, "-I") == 0 || strcmp(arg, "-o") == 0) {
+        return parse_path_option(opt, argc, argv, i);
+    } else {
+        diag_error(NULL, 0, 0, "unknown option %s", arg);
+        return 0;
+    }
+    return 1;
+}
+
+/* The combinations refused once every argument is read. */
+static int check_combinations(const Options *opt)
+{
+    if (opt->input_count == 0) {
+        diag_error(NULL, 0, 0, "no input files");
+        return 0;
+    }
+    if (opt->object && (opt->assembly_only || opt->preprocess_only)) {
+        diag_error(NULL, 0, 0, "-c cannot be combined with %s", opt->assembly_only ? "-S" : "-E");
+        return 0;
+    }
+    if (opt->object && opt->isa == 3) {
+        diag_error(NULL, 0, 0, "--isa=3 cannot be combined with -c: ELF objects hold native ISA v2 "
+                               "code");
+        return 0;
+    }
+    return 1;
+}
+
+int options_parse(Options *opt, int argc, char **argv)
+{
+    int i = 1;
+
+    opt->isa = 2;
+    while (i < argc) {
+        int used;
+
+        if (argv[i][0] != '-' || argv[i][1] == '\0') {
+            if (!add_path(opt->inputs, &opt->input_count, MAX_INPUTS, argv[i], "input files")) {
+                return 0;
+            }
+            i++;
+            continue;
+        }
+        used = parse_option(opt, argc, argv, i);
+        if (used == 0) {
+            return 0;
+        }
+        i += used;
+    }
+    return check_combinations(opt);
+}

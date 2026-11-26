@@ -84,9 +84,9 @@ int insn_size(const Insn *in);
 /* peephole.c: local rewrites of the finished list, run before image_layout. */
 void peephole(Image *im);
 
-/* image.c */
-void image_write_c32n(Image *im, Buffer *b);
-/* asm_out.c */
-void asm_write(Image *im, Buffer *b);
+/* image.c: the C32N image of native ISA version 2 or 3. */
+void image_write_c32n(Image *im, Buffer *b, int version);
+/* asm_out.c: its assembly, which starts with `.version` and the version. */
+void asm_write(Image *im, Buffer *b, int version);
 
 #endif

@@ -57,7 +57,8 @@ typedef enum NodeKind {
     ND_COMPOUND_LIT, /* obj initialised by init, then used as an lvalue */
     ND_VA_START,     /* va_start(lhs, ...): lhs is the va_list lvalue */
     ND_VA_ARG,       /* va_arg(lhs, type) */
-    ND_NATIVE,       /* HolyC32: value is an Op applied to lhs (and rhs when set), e.g. FIX */
+    ND_NATIVE,       /* value is an Op applied to lhs and rhs when set, e.g. FIX or EI */
+    ND_SWITCH_CONTEXT, /* __builtin_switch_context(lhs, rhs): obj is the stash pair */
     /* statements */
     ND_BLOCK,        /* body: statements linked by next */
     ND_EXPR_STMT,    /* lhs evaluated and discarded */
@@ -159,7 +160,8 @@ struct Node {
     Node *lhs;
     Node *rhs;
     uint32_t value;   /* ND_NUM, ND_CASE */
-    Obj *obj;         /* ND_VAR, ND_DECL, ND_COMPOUND_LIT; ND_CALL: struct result buffer */
+    Obj *obj;         /* ND_VAR, ND_DECL, ND_COMPOUND_LIT; ND_CALL: struct result buffer;
+                         ND_SWITCH_CONTEXT: its two-word static stash */
     Member *member;   /* ND_MEMBER */
     NodeKind binop;   /* ND_ASSIGN_OP, ND_POST_OP: ND_ADD, ND_SUB, ... ND_SHR */
     Type *op_type;    /* ND_ASSIGN_OP, ND_POST_OP: the type the operation is done in */
@@ -205,6 +207,7 @@ typedef struct Program {
     Unit *units;
     int unit_count;
     int next_id;
+    int isa; /* the native ISA version of the image, 2 or 3 (--isa=3) */
 } Program;
 
 /* ast.c */
@@ -213,7 +216,8 @@ Node *node_num(Arena *a, uint32_t value, Type *type, const Token *tok);
 int node_is_lvalue(const Node *n);
 
 /* parse_program.c */
-Program *parse_program(TokenList **files, int count);
+/* isa is the native ISA version the program targets: v3-only operations need 3. */
+Program *parse_program(TokenList **files, int count, int isa);
 
 /* sema.c */
 int sema_check(Program *p);

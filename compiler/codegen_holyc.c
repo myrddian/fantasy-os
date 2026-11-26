@@ -1,12 +1,15 @@
 #include "gen.h"
 
-/* Code for the HolyC32 additions (spec/lang/holyc32-v1.md): native-op intrinsics, asm blocks
- * and the routine that runs every file's top-level statements. */
+/* Code for the HolyC32 additions (spec/lang/holyc32-v1.md): native-op intrinsics, which the C
+ * builtins share, asm blocks and the routine that runs every file's top-level statements. */
 
-/* Fix, Unfix, Tag, Cons, Car, Cdr and SetInterruptHandler: the operands, then the opcode. */
+/* The HolyC32 intrinsics and the C builtins that are one opcode (builtins.c): the operands,
+ * then the opcode. */
 void gen_native(Gen *g, Node *n)
 {
-    gen_expr(g, n->lhs);
+    if (n->lhs != NULL) {
+        gen_expr(g, n->lhs);
+    }
     if (n->rhs != NULL) {
         gen_expr(g, n->rhs);
     }

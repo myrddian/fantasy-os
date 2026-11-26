@@ -16,6 +16,9 @@
 #                        removed, must equal A, B, ... exactly, for tests that pin an instruction
 #                        sequence (an asm block the peephole pass must leave alone).
 #   // with: PATH        optional, repeatable. As in diagnostics/: a further input file.
+#   // cc: OPTIONS       optional, repeatable. Compiler options such as --isa=3 or -nostart,
+#                        passed before FILE to the compile and to the -S compile. Such a program
+#                        is not repeated as an ELF object, whose code is native ISA v2.
 # The run is `MONITOR --native out.c32n --max-clocks 50000000 --text screen.txt` and must halt
 # with that one word on the data stack and the return stack empty.
 # Every program is also compiled with -S, and `NATIVE asm` of that text must reproduce the image
@@ -47,7 +50,8 @@
 # as diagnostics/ does.
 #
 # run_elf.sh repeats every program as an ELF object built with -c and linked by ELFLINK, and
-# runs the tests in elf/.
+# runs the tests in elf/. run_options.sh checks --isa, -nostart and the __interrupt twin in
+# options/.
 set -u
 
 cc=$1
@@ -82,6 +86,8 @@ directives() {
 . "$here/run_programs.sh"
 # shellcheck source=tests/compiler/run_elf.sh
 . "$here/run_elf.sh"
+# shellcheck source=tests/compiler/run_options.sh
+. "$here/run_options.sh"
 
 # Checks that a compile of FILE (named NAME) exited with STATUS 1 and printed every `// error:` text.
 check_errors() {
@@ -229,6 +235,7 @@ for file in "$here"/preproc/*.c "$here"/preproc/*.HC; do
     [ -f "$file" ] && run_preproc "$file"
 done
 run_elf_tests
+run_option_tests
 
 echo "compiler tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

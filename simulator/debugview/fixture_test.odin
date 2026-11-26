@@ -47,3 +47,28 @@ open_image :: proc(
 pc :: proc(v: ^Debug_View) -> u32 {
 	return machine.inspect(v.machine).native.ir_address
 }
+
+// step_over and run_to as the desktop drives them: a pending target is serviced by advance,
+// frame by frame, until it stops.
+@(private)
+over :: proc(v: ^Debug_View) -> Stop {
+	return settle(v, step_over(v))
+}
+
+@(private)
+to :: proc(v: ^Debug_View, address: u32) -> Stop {
+	return settle(v, run_to(v, address))
+}
+
+@(private)
+settle :: proc(v: ^Debug_View, started: Stop, frames := 1000) -> Stop {
+	if started != .Running {
+		return started
+	}
+	for _ in 0..<frames {
+		if stop := advance(v, 100_000); stop != .Budget {
+			return stop
+		}
+	}
+	return .Budget
+}

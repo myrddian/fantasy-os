@@ -16,6 +16,9 @@ Machine :: struct {
 	allocator: runtime.Allocator,
 	// Debugger state (debug.odin). Not part of the machine: reset and snapshots leave it alone.
 	breakpoints: Breakpoints,
+	// The C32N version of the last image load_native accepted, 1 to 3, or 0 before one, so that
+	// a debugger decodes the code as the image was assembled. Reset and snapshots leave it alone.
+	version:     int,
 }
 
 Bus_Request :: struct {

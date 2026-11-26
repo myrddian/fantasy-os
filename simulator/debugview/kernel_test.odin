@@ -89,8 +89,8 @@ kernel_view_of_a_bare_image :: proc(t: ^testing.T) {
 	testing.expect(t, strings.contains(state.error, "version"))
 }
 
-// A straight run of the kernel boot and one that is paused, stepped, stopped at a breakpoint and
-// continued end in the same state at the same clock.
+// A straight run of the kernel boot and one that is paused, stepped, stopped at a breakpoint,
+// stepped over, run to an address and continued end in the same state at the same clock.
 @(test)
 debugging_does_not_change_the_run :: proc(t: ^testing.T) {
 	straight: machine.Machine
@@ -119,6 +119,23 @@ debugging_does_not_change_the_run :: proc(t: ^testing.T) {
 	testing.expect_value(t, advance(&v, BOOT_CLOCKS / 2), Stop.Breakpoint)
 	testing.expect_value(t, pc(&v), target)
 	testing.expect(t, clear_breakpoint(&v, target))
+
+	// Step over the next 20 instructions, calls among them, then run to TaskYield again.
+	calls := 0
+	for _ in 0..<20 {
+		started := step_over(&v)
+		if started == .Running {
+			calls += 1
+		}
+		if stop := settle(&v, started, 20); stop != .None {
+			testing.expectf(t, stop == .Budget, "step over stopped with %v", stop)
+			pause(&v)
+		}
+	}
+	testing.expect(t, calls > 0)
+	testing.expect_value(t, to(&v, target), Stop.None)
+	testing.expect_value(t, pc(&v), target)
+	testing.expect_value(t, system.breakpoints.count, 0)
 	resume(&v)
 	clocks := machine.inspect(&system).clocks
 	testing.expect(t, clocks < BOOT_CLOCKS)

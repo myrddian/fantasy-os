@@ -76,14 +76,21 @@ style_colours_are_black_or_white :: proc(t: ^testing.T) {
 	}
 }
 
-@(private = "file")
-button_rect: mu.Rect
-
+// Tests run on parallel threads, so each test that reads a pane's state has its own pane procedure
+// and its own global. demo_pane keeps no state and is shared freely.
 @(private = "file")
 demo_pane :: proc(ctx: ^mu.Context, view: ^debugview.Debug_View, body: mu.Rect) {
 	mu.layout_row(ctx, {-1}, 0)
 	mu.label(ctx, "hello")
 	mu.button(ctx, "press")
+}
+
+@(private = "file")
+button_rect: mu.Rect // written only by hover_pane, read only by the hover test
+
+@(private = "file")
+hover_pane :: proc(ctx: ^mu.Context, view: ^debugview.Debug_View, body: mu.Rect) {
+	demo_pane(ctx, view, body)
 	button_rect = ctx.last_rect
 }
 
@@ -117,7 +124,7 @@ hover_and_press_draw_exactly_these_ops :: proc(t: ^testing.T) {
 	defer recorder_destroy(&rec)
 	ui_init(ui)
 	procs := Pane_Procs{}
-	procs.body[.CPU] = demo_pane
+	procs.body[.CPU] = hover_pane
 
 	// Idle: a white button with one border, and plain text. The controls do draw something.
 	run_frame(ui, &rec, {mouse_x = 5, mouse_y = 990}, 1600, 1000, procs)
@@ -276,4 +283,34 @@ tiny_windows_do_not_crash :: proc(t: ^testing.T) {
 		run_frame(ui, &rec, {mouse_x = 5, mouse_y = 5}, s.x, s.y, procs)
 	}
 	testing.expect(t, true)
+}
+
+@(private = "file")
+overflow_pane :: proc(ctx: ^mu.Context, view: ^debugview.Debug_View, body: mu.Rect) {
+	black := mu.Color{0, 0, 0, 255}
+	white := mu.Color{255, 255, 255, 255}
+	mu.draw_rect(ctx, {body.x, body.y, 80, 16}, black)
+	for i in 0 ..< 300 { // far more fills than the history holds
+		mu.draw_rect(ctx, {body.x + 100 + i32(i % 100) * 2, body.y + 32 + i32(i / 100) * 2, 1, 1}, white)
+	}
+	mu.draw_text(ctx, nil, "abc", {body.x, body.y}, black)
+}
+
+@(test)
+text_over_the_oldest_black_fill_is_inverse_after_many_fills :: proc(t: ^testing.T) {
+	ui := new(Ui)
+	defer free(ui)
+	rec: Recorder
+	defer recorder_destroy(&rec)
+	ui_init(ui)
+	procs := Pane_Procs{}
+	procs.body[.CPU] = overflow_pane
+	run_frame(ui, &rec, {}, 1600, 1000, procs)
+	fills := 0
+	for op in rec.ops {
+		fills += 1 if op.kind == .Fill else 0
+	}
+	testing.expect(t, fills > 300, "more fills than the old fixed history")
+	inverse, found := text_inverse(&rec, "abc")
+	testing.expect(t, found && inverse, "text on the oldest black fill is inverse")
 }

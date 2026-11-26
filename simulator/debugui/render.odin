@@ -52,30 +52,34 @@ is_black :: proc(c: mu.Color) -> bool {
 	return int(c.r) + int(c.g) + int(c.b) < 3 * 128
 }
 
-// The recent fills of one frame, newest last. Text takes its video from the fill under each of its
-// cells: a cell on a black fill is drawn inverse, whatever colour microui asked for.
-HISTORY :: 256
-
+// The fills of one frame, newest last. Text takes its video from the fill under each of its cells:
+// a cell on a black fill is drawn inverse, whatever colour microui asked for. The list grows with
+// the frame, so no fill is ever forgotten.
 @(private = "file")
 Fill_History :: struct {
-	rects: [HISTORY]mu.Rect,
-	black: [HISTORY]bool,
-	count: int,
+	rects: [dynamic]mu.Rect,
+	black: [dynamic]bool,
 }
 
 @(private = "file")
 history_add :: proc(h: ^Fill_History, r: mu.Rect, black: bool) {
-	h.rects[h.count % HISTORY], h.black[h.count % HISTORY] = r, black
-	h.count += 1
+	append(&h.rects, r)
+	append(&h.black, black)
+}
+
+@(private = "file")
+history_destroy :: proc(h: ^Fill_History) {
+	delete(h.rects)
+	delete(h.black)
 }
 
 // Whether the newest fill covering the point is black. Nothing covering it means the white window.
 @(private = "file")
 history_black_at :: proc(h: ^Fill_History, x, y: int) -> bool {
-	for i := h.count - 1; i >= max(h.count - HISTORY, 0); i -= 1 {
-		r := h.rects[i % HISTORY]
+	for i := len(h.rects) - 1; i >= 0; i -= 1 {
+		r := h.rects[i]
 		if x >= int(r.x) && x < int(r.x + r.w) && y >= int(r.y) && y < int(r.y + r.h) {
-			return h.black[i % HISTORY]
+			return h.black[i]
 		}
 	}
 	return false
@@ -99,6 +103,7 @@ render_text :: proc(h: ^Fill_History, x, y: int, s: string, draw: Draw) {
 @(private = "file")
 render_commands :: proc(ctx: ^mu.Context, w, h: int, draw: Draw) {
 	history: Fill_History
+	defer history_destroy(&history)
 	cmd: ^mu.Command
 	for mu.next_command(ctx, &cmd) {
 		switch c in cmd.variant {

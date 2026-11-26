@@ -41,7 +41,7 @@ The owner decided the following:
 
 This is additive to CPU v1 and uses encodings ADR 0009 reserved. It becomes ABI v7.
 
-- **Opt-in.** A new state bit, `FAULT_VECTOR`, clears on reset and is set by microcode through reserved M-space DEST 27. The v1 and v2 microcode images never set it, so their bus errors still stop the machine exactly as before. The v3 image's init sets it.
+- **Opt-in.** A new state bit, `FAULT_VECTOR`, clears on reset and is set by microcode through reserved M-space DEST 27. The v1 and v2 microcode images never set it, so their bus errors still stop the machine exactly as before. In the v3 image, `SETTVEC` sets it exactly when a handler is installed.
 - **Vector 7.** In native mode with `FAULT_VECTOR` set, a `Memory_Error` enters vector 7 instead of stopping the machine. That covers a microword's own transaction, a consumed poisoned prefetch, and a stack fill or spill that gets bus ERROR. Entering vector 7 saves no state, like the other vectors. Outside native mode, `Memory_Error` faults as before.
 - **Fault address.** The CPU latches the bus address of the access that got ERROR. Microcode reads it through reserved M source 28.
 - **Instruction address.** The CPU already holds the address of the opcode the last NATIVE dispatch consumed (`ir_address`, observable and snapshotted). Microcode reads it through reserved M source 29, so a trap frame records exactly which instruction trapped.

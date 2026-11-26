@@ -4,7 +4,7 @@ This is the interface of the CONS-32 kernel described in [ADR 0011](../../docs/a
 
 The kernel is C, compiled by `cons32cc` into a [C32N v3 image](../isa/native-v3.md#native-image) that the host loads. Programs reach it only through [shims](#shims). All multi-byte fields are little-endian 32-bit words unless a field says otherwise.
 
-Signatures use the HolyC32 type names of [HolyC32 v1](../lang/holyc32-v1.md#types). In C, `U0` is `void`, `U8` is `uint8_t`, `I32` is `int32_t`, `U32` is `uint32_t` and `Bool` is `bool`. The C declarations are in `kernel/include/kernel.h`, which C and HolyC32 programs can both include.
+Signatures use the HolyC32 type names of [HolyC32 v1](../lang/holyc32-v1.md#types). In C, `U0` is `void`, `I32` is `int32_t`, `U32` is `uint32_t` and `Bool` is `bool`. Strings (names, paths and messages) are `U8 *` in HolyC32 and `const char *` in C. Byte buffers are `U8 *` in HolyC32 and `uint8_t *` in C. The C declarations are in `kernel/include/kernel.h`, which C and HolyC32 programs can both include.
 
 ## Memory map
 
@@ -26,11 +26,12 @@ Signatures use the HolyC32 type names of [HolyC32 v1](../lang/holyc32-v1.md#type
 
 The code at address 0 calls `_start`, as for every C program ([startup](c-calling-v1.md#startup)), and the kernel's `_start` never returns. It runs these steps in order:
 
-1. Clear BSS, from `__bss_start` to `__bss_end`.
-2. Give the allocator the system heap, from `__heap_start` to `003FFF00`.
-3. Select text mode and clear the console.
-4. Check the system heap's size, empty the page pool, export the kernel's functions in [export table](#exports) order, write the [info block](#info-block) (the magic last), and print `CONS-32 kernel 1` on the first line of the console.
-5. Call `KernelMain()`. The real kernel's `KernelMain` idles. TODO(kernel-v1): it starts the shell.
+1. Clear BSS, from `__bss_start` to `__bss_end`. This runs on the native default stacks, whose tops are stack slot 63.
+2. Move onto stack slot 0, the idle task's, with a load-only `__builtin_switch_context(0, context)` ([context switch](../lang/c-builtins-v1.md#context-switch)). The context is a fresh one: DS_LIMIT `00E00000`, DS_BASE and DSP `00E04000`, RS_LIMIT `00F00000`, RS_BASE and FP `00F04000`, RSP `00F03FFC` holding the address of the boot continuation, and IE 0. The switch ends in `RET`, so the continuation runs with interrupts off, and it never returns. The default stacks are abandoned, so no task's slot overlaps a live kernel stack. Every later step runs on slot 0.
+3. Give the allocator the system heap, from `__heap_start` to `003FFF00`.
+4. Select text mode and clear the console.
+5. Check the system heap's size, empty the page pool, export the kernel's functions in [export table](#exports) order, write the [info block](#info-block) (the magic last), and print `CONS-32 kernel 1` on the first line of the console.
+6. Call `KernelMain()`. The real kernel's `KernelMain` idles. TODO(kernel-v1): it starts the shell.
 
 The kernel replaces the runtime's `start.c` (it is built with [`-nostart`](../lang/c-builtins-v1.md#target-options)), so it also defines `abort`, `exit` and `abs`.
 
@@ -154,6 +155,8 @@ Until the kernel has tasks, `malloc`, `free`, `realloc` and `calloc` use the sys
 ## Core API
 
 These are the versioned kernel calls. Each one is exported when it is implemented, and the sections marked TODO are filled in then.
+
+In the C declarations, every `name` and `path` parameter below is `const char *`, every `buf` is `uint8_t *`, and `DirCurrent` and `SymName` return `const char *`. For example, `I32 FileRead(U8 *path, U8 *buf, U32 max)` is `int32_t FileRead(const char *path, uint8_t *buf, uint32_t max)` in C.
 
 ### Tasks and time
 

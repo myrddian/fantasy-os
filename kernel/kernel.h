@@ -18,6 +18,23 @@
 #define PAGE_POOL_START 0x00800000u
 #define PAGE_SIZE 4096u
 #define PAGE_COUNT 1024u
+#define DATA_SLOTS_START 0x00E00000u
+#define RETURN_SLOTS_START 0x00F00000u
+#define SLOT_SIZE 0x4000u /* 16 KiB per stack slot */
+#define SLOT_COUNT 64u
+
+/* A context block for __builtin_switch_context (spec/lang/c-builtins-v1.md#context-switch). */
+enum {
+    CONTEXT_DSP,
+    CONTEXT_RSP,
+    CONTEXT_FP,
+    CONTEXT_DS_LIMIT,
+    CONTEXT_DS_BASE,
+    CONTEXT_RS_LIMIT,
+    CONTEXT_RS_BASE,
+    CONTEXT_IE,
+    CONTEXT_WORDS
+};
 
 /* The records MCP reads (spec/abi/kernel-v1.md#records). */
 #define INFO_MAGIC_WORD 0x4B323343u /* "C32K" as little-endian bytes */
@@ -75,18 +92,21 @@ void memory_pool_init(void);
 uint32_t PagesAlloc(uint32_t n);
 void PagesFree(uint32_t base, uint32_t n);
 
+/* slots.c: the fixed stack slots. */
+void slots_fresh_context(uint32_t slot, void (*entry)(void), uint32_t ie, uint32_t *context);
+
 /* symbols.c: the symbol table and its shims. */
 void symbols_init(void);
 uint32_t symbols_count(void);
 const KSymbol *symbols_table(void);
-uint32_t SymLookup(uint8_t *name);
-uint8_t *SymName(uint32_t address, uint32_t *offset);
-int32_t SymExport(uint8_t *name, uint32_t target);
-void SymWithdraw(uint8_t *name);
+uint32_t SymLookup(const char *name);
+const char *SymName(uint32_t address, uint32_t *offset);
+int32_t SymExport(const char *name, uint32_t target);
+void SymWithdraw(const char *name);
 void WithdrawnSymbol(void);
 
 /* panic.c */
-void Panic(uint8_t *message);
+void Panic(const char *message);
 void kernel_halt(uint32_t tos);
 
 /* main.c in the real kernel, kernel/test in the test kernel. It does not return. */

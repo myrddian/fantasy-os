@@ -13,11 +13,11 @@ void kernel_halt(uint32_t tos)
 }
 
 /* Prints "PANIC: message" and halts with TOS 50414E43. */
-void Panic(uint8_t *message)
+void Panic(const char *message)
 {
     __builtin_di();
     cons32_puts("PANIC: ");
-    cons32_puts((const char *)message);
+    cons32_puts(message);
     cons32_putc('\n');
     __cc_halt(PANIC_TOS);
 }

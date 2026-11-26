@@ -41,6 +41,7 @@ boot_session() {
 boot_session \
     '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"console_read"}}' \
     "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"memory_read\",\"arguments\":{\"address\":$INFO_BLOCK,\"count\":10}}}" \
+    '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"cpu_inspect"}}' \
     >"$scratch/boot.json"
 jq -e -s '
     (map(select(.id != null)) | map({key: (.id|tostring), value: .}) | from_entries) as $r |
@@ -49,6 +50,14 @@ jq -e -s '
     ($r["4"].result.structuredContent.values | .[0] == 1261581123 and .[1] == 1 and
         .[4] == 64 and .[8] == 0 and .[9] == 0)
 ' "$scratch/boot.json" >/dev/null || fail "banner or info block wrong: $(cat "$scratch/boot.json")"
+
+# The kernel left the default stacks at boot and idles on slot 0: data stack 00E00000-00E04000,
+# return stack 00F00000-00F04000.
+jq -e -s '
+    .[] | select(.id == 5) | .result.structuredContent.native |
+    .ds_limit == 14680064 and .ds_base == 14696448 and .dsp >= .ds_limit and .dsp <= .ds_base and
+    .rs_limit == 15728640 and .rs_base == 15745024 and .rsp >= .rs_limit and .rsp < .rs_base
+' "$scratch/boot.json" >/dev/null || fail "kernel is not on slot 0: $(jq -s -c '.[] | select(.id == 5)' "$scratch/boot.json")"
 
 info=$(jq -s -c '.[] | select(.id == 4) | .result.structuredContent.values' "$scratch/boot.json")
 symbols=$(printf '%s' "$info" | jq '.[5]')

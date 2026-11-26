@@ -25,7 +25,7 @@ void memory_heap_init(void)
 void memory_pool_init(void)
 {
     if ((uint32_t)__heap_start > SYSTEM_HEAP_END - SYSTEM_HEAP_MIN) {
-        Panic((uint8_t *)"the kernel image leaves no room for the system heap");
+        Panic("the kernel image leaves no room for the system heap");
     }
     memset(page_map, 0, sizeof page_map);
 }
@@ -79,7 +79,7 @@ void PagesFree(uint32_t base, uint32_t n)
 
     if (base < PAGE_POOL_START || base % PAGE_SIZE != 0 || n == 0 || first >= PAGE_COUNT ||
         n > PAGE_COUNT - first) {
-        Panic((uint8_t *)"PagesFree: range outside the page pool");
+        Panic("PagesFree: range outside the page pool");
     }
     mark_pages(first, n, false);
 }

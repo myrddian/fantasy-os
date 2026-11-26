@@ -5,11 +5,11 @@
 
 typedef void (*VoidFn)(void);
 
-uint32_t SymLookup(uint8_t *name);
+uint32_t SymLookup(const char *name);
 
 void KernelMain(void)
 {
-    VoidFn abort_shim = (VoidFn)SymLookup((uint8_t *)"abort");
+    VoidFn abort_shim = (VoidFn)SymLookup("abort");
 
     abort_shim();
 }

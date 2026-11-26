@@ -184,7 +184,7 @@ A task runs a function on its own stacks: task i has stack slot i and task table
 | `I32 TaskForeground(I32 id)` | Routes console input to the task; 0 or a negative code |
 
 - **`TaskSpawnFn`** creates a ready task that calls fn with interrupts enabled and ends with exit code 0 if fn returns. It starts in the caller's [current directory](#files-and-directories). Its heap is heap_pages pool pages, 16 (64 KiB) when heap_pages is 0. It returns -4 for a NULL fn or name or a priority outside 0–2, -7 when 64 tasks exist and -3 when the pool has no run of heap_pages free pages, in that order of checks. A failed spawn changes nothing: no entry, slot or page is taken. A new task that outranks the caller runs at once.
-- **`TaskExit(code)`** ends the calling task with code. Its heap pages return to the pool, its entry becomes free and every task waiting for it wakes with code. A [program](#programs) task's exports are withdrawn and its code-area block is freed. It does not return.
+- **`TaskExit(code)`** ends the calling task with code. Its heap pages return to the pool, its entry becomes free and every task waiting for it wakes with code. A [program](#programs) task's exports are withdrawn, its threads end and its code-area block is freed. It does not return.
 - **`TaskKill(id)`** ends task id the same way with exit code -1, and returns 0. Killing the caller does not return. It returns -4 for id 0 and -1 for an id that is out of range or free. A task inside a [file call](#files-and-directories) ends when that call completes: `TaskKill` returns 0 at once, and the task finishes the call and then ends with -1.
 - **`TaskYield()`** lets every other ready task of the caller's priority run before the caller runs again, and lets a higher-priority task run if one is ready.
 - **`TaskSleep(ms)`** blocks until `TimeMs()` has advanced by at least ms, then makes the task ready. It wakes on the tick that ends the wait, so it sleeps ⌈ms / 10⌉ ticks. `TaskSleep(0)` is `TaskYield()`.
@@ -257,7 +257,7 @@ A program is one program object of [ELF objects v1](elf-v1.md), as `cons32cc -c`
 `TaskRun(path, priority)` reads the file at path and runs it as a new ready task at priority, with the default heap of 16 pages. The task is named for the file: its name without the extension, in uppercase, truncated to 15 bytes, so `/BIN/HELLO` runs as `HELLO`. Its table entry's entry address is the program's `__cc_entry`. It runs in the caller's current directory, and if it outranks the caller it runs at once. The loader:
 
 1. Reads the whole file into the system heap.
-2. Checks it against ELF objects v1: the header, the nine sections by name, type and extent, every symbol name and section, and every relocation's type, symbol and word. Each section and the section header table must start at a multiple of 4, and `.text`, `.data` and `.bss` must be whole words.
+2. Checks it against ELF objects v1: the header, the nine sections by name, type and extent, every symbol name and section, and every relocation's type, symbol and word. Each section and the section header table must start at a multiple of 4, `.text`, `.data` and `.bss` must be whole words, and the header, the section header table and the file extents of the sections other than `.bss` must not overlap.
 3. Takes one code-area block for `.text`, `.data` and `.bss`, in that order, copies in `.text` and `.data` and zeroes `.bss`.
 4. Gives every symbol its final address: a defined symbol its section's address plus its value, an `SHN_ABS` symbol its value, and an undefined symbol the shim address of the exported name (`SymLookup`).
 5. Applies each `R_CONS32_32` of `.rel.text` and `.rel.data`: the word at `r_offset` in its section becomes S + A, A being the word in place.
@@ -266,7 +266,13 @@ A program is one program object of [ELF objects v1](elf-v1.md), as `cons32cc -c`
 
 The system heap's file copy is freed when `TaskRun` returns. The kernel has already done the rest of `start.c`'s work: the console is set up and the task's heap is its own.
 
-When the task ends, however it ends, every symbol whose target lies in its block is withdrawn, so a later call through such a shim ends its caller with -10 ([shims](#shims)), and the block and the heap pages are freed. The withdrawn entries and their shims stay, and exporting the same name again reuses them.
+When the task ends, however it ends:
+
+- Every symbol whose target lies in its block is withdrawn, so a later call through such a shim ends its caller with -10 ([shims](#shims)). The withdrawn entries and their shims stay, and exporting the same name again reuses them.
+- Every other live task whose entry address lies in the block, a thread the program spawned with `TaskSpawnFn`, ends with exit code -1, as `TaskKill` ends it. A thread inside a [file call](#files-and-directories) finishes the call first and ends when it completes. Any other thread ends at once, before the program's own entry is freed. A thread that killed the program ends with it.
+- Its heap pages are freed, and so is the block, but only once no task can run in it or read from it: when the program ends, or, if a thread was inside a file call, when the last such thread ends. Until then the block is not given to another program.
+
+Withdrawal only stops new calls. A task that is executing inside another program's exported function when that program ends is not ended and keeps running in the freed block. Only threads whose entry lies in the block are tracked.
 
 | Code | Cases |
 | --- | --- |

@@ -173,11 +173,17 @@ static void wake_waiters(int32_t id, int32_t code)
     }
 }
 
-/* Ends task with code: it leaves the scheduler, its heap pages return to the pool, its program
- * is unloaded, it gives up the file system lock if it holds it, its entry is freed and its
- * waiters wake. Ending the
- * running task switches away for good. Called with the lock held. */
-void task_end(Task *task, int32_t code)
+/* Task id's control block, for the loader's sweep of a program's threads. */
+Task *task_get(uint32_t id)
+{
+    return &tasks[id];
+}
+
+/* Ends task with code without switching: it leaves the scheduler, its heap pages return to the
+ * pool, its program is unloaded (which may release the program's threads the same way), it gives
+ * up the file system lock if it holds it, its entry is freed and its waiters wake. Called with
+ * the lock held. */
+void task_release(Task *task, int32_t code)
 {
     KTaskEntry *entry = task->entry;
 
@@ -193,7 +199,14 @@ void task_end(Task *task, int32_t code)
     entry->exit_code = code;
     task->waiting_for = NO_TASK;
     wake_waiters((int32_t)entry->id, code);
-    if (task == sched_current()) {
+}
+
+/* Ends task with code. If that ended the running task, which may also be one of the program's
+ * threads that killed it, it switches away for good. Called with the lock held. */
+void task_end(Task *task, int32_t code)
+{
+    task_release(task, code);
+    if (sched_current()->entry->state == TASK_FREE) {
         sched_leave();
     }
     sched_preempt();

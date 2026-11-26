@@ -154,7 +154,8 @@ grep -q '^TaskRun: unresolved symbol NoSuchCall *$' "$scratch/screen.txt" ||
     fail "no unresolved symbol message for MISSING: $(cat "$scratch/screen.txt")"
 grep -q '^TRAP task [0-9]* BADPTR: reason 12 at [0-9a-f]\{8\} *$' "$scratch/screen.txt" ||
     fail "no trap line for BADPTR: $(cat "$scratch/screen.txt")"
-for name in load_hello load_args load_export load_missing load_badptr load_errors load_exhaustion; do
+for name in load_hello load_args load_export load_missing load_badptr load_errors elf_parse_checks load_exhaustion \
+    load_threads; do
     grep -q "^PASS $name *\$" "$scratch/screen.txt" || fail "test $name did not pass"
 done
 

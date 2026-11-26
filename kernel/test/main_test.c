@@ -56,7 +56,9 @@ static const KTest tests[] = {
     { "load_missing", &test_load_missing },
     { "load_badptr", &test_load_badptr },
     { "load_errors", &test_load_errors },
+    { "elf_parse_checks", &test_elf_parse_checks },
     { "load_exhaustion", &test_load_exhaustion },
+    { "load_threads", &test_load_threads },
 };
 
 void KernelMain(void)

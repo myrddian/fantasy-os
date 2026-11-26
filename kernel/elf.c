@@ -5,8 +5,9 @@
 /* Checks an object read into memory against spec/abi/elf-v1.md before load.c trusts any of it. A
  * file that is not an ELF32 ET_REL object for e_machine C032, or is a library object without
  * __cc_entry at offset 0 of .text, is not a program (-9). An object whose headers, tables, names,
- * symbols or relocations break the spec is corrupt (-8). An accepted object's every table, name
- * and relocated word lies inside the file or its section, so linking it cannot stray.
+ * symbols or relocations break the spec, or whose header, section header table and sections
+ * overlap in the file, is corrupt (-8). An accepted object's every table, name and relocated
+ * word lies inside the file or its section, so linking it cannot stray.
  *
  * The file is word aligned, as the system heap gives it, and the spec starts every section and
  * the section header table at a multiple of 4, which is checked, so the tables are read as
@@ -100,6 +101,37 @@ static int32_t check_sections(ElfObject *object, uint32_t size, uint32_t shoff)
     return 0;
 }
 
+/* The header, the section header table and the file extents of every section but .bss must be
+ * disjoint, so writing the final addresses into .symtab (elf_set_value) cannot change a checked
+ * name, relocation or table. Empty extents overlap nothing. The slots of the null section and
+ * .bss, which have no file extent, hold the header and the section header table. */
+static int32_t check_disjoint(const ElfObject *object, uint32_t shoff)
+{
+    uint32_t start[ELF_SECTIONS];
+    uint32_t end[ELF_SECTIONS];
+    uint32_t i;
+    uint32_t j;
+
+    start[ELF_NULL] = 0;
+    end[ELF_NULL] = HEADER_BYTES;
+    start[ELF_BSS] = shoff;
+    end[ELF_BSS] = shoff + ELF_SECTIONS * SECTION_HEADER_WORDS * 4u;
+    for (i = 1; i < ELF_SECTIONS; i++) {
+        if (i != ELF_BSS) {
+            start[i] = object->offset[i];
+            end[i] = object->offset[i] + object->length[i];
+        }
+    }
+    for (i = 0; i < ELF_SECTIONS; i++) {
+        for (j = i + 1; j < ELF_SECTIONS; j++) {
+            if (start[i] < end[i] && start[j] < end[j] && start[i] < end[j] && start[j] < end[i]) {
+                return KERR_CORRUPT;
+            }
+        }
+    }
+    return 0;
+}
+
 /* Every name ends inside .strtab, and every defined symbol lies in its section. */
 static int32_t check_symbols(const ElfObject *object)
 {
@@ -169,6 +201,9 @@ int32_t elf_parse(uint8_t *file, uint32_t size, ElfObject *object)
     object->file = file;
     if (result == 0) {
         result = check_sections(object, size, shoff);
+    }
+    if (result == 0) {
+        result = check_disjoint(object, shoff);
     }
     if (result == 0) {
         result = check_symbols(object);

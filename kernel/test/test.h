@@ -60,6 +60,8 @@ bool test_load_export(void);
 bool test_load_missing(void);
 bool test_load_badptr(void);
 bool test_load_errors(void);
+bool test_elf_parse_checks(void);
 bool test_load_exhaustion(void);
+bool test_load_threads(void);
 
 #endif

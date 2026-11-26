@@ -2,8 +2,6 @@
 
 #include <string.h>
 
-#include "../elf.h"
-
 /* Programs from the system disk's /BIN (spec/abi/kernel-v1.md#programs), built from
  * tests/kernel/programs by cons32cc -c. Each test checks the run leaves the pool, the code area
  * and the task table as it found them, and kernel.sh checks the lines the programs print. */
@@ -12,7 +10,6 @@
 #define ARGS_PASSED 77
 #define UNMAPPED 0x01000000u
 #define REASON_BUS_ERROR 12u
-#define OBJECT_WORDS 512u
 
 /* Crash record word indexes (spec/abi/kernel-v1.md#crash-record). */
 enum {
@@ -30,8 +27,6 @@ typedef struct Snapshot {
     uint32_t symbols;
 } Snapshot;
 
-static uint32_t object[OBJECT_WORDS];
-static uint32_t damaged[OBJECT_WORDS];
 
 static void snapshot(Snapshot *s)
 {
@@ -165,38 +160,6 @@ bool test_load_badptr(void)
     return unchanged(&before);
 }
 
-/* elf_parse of HELLO's object after one change at byte offset at to value. */
-static int32_t parse_damaged(uint32_t size, uint32_t at, uint32_t value)
-{
-    ElfObject parsed;
-
-    memcpy(damaged, object, size);
-    damaged[at / 4u] = value;
-    return elf_parse((uint8_t *)damaged, size, &parsed);
-}
-
-/* elf_parse refuses what breaks elf-v1.md: -9 for no CONS-32 object, -8 for a corrupt one. */
-static bool parse_checks(void)
-{
-    ElfObject parsed;
-    int32_t size = FileRead("/BIN/HELLO", (uint8_t *)object, sizeof object);
-    uint32_t rel;
-    uint32_t symtab;
-
-    CHECK(size > 0 && (uint32_t)size <= sizeof object);
-    CHECK(elf_parse((uint8_t *)object, (uint32_t)size, &parsed) == 0);
-    rel = parsed.offset[ELF_REL_TEXT];
-    symtab = parsed.offset[ELF_SYMTAB];
-    CHECK(parsed.length[ELF_REL_TEXT] > 0);
-    CHECK(parse_damaged((uint32_t)size, 16, 0xC0330001u) == KERR_NOT_PROGRAM);
-    CHECK(parse_damaged((uint32_t)size, 48, 0x0006000Au) == KERR_CORRUPT);
-    CHECK(parse_damaged((uint32_t)size, rel, parsed.length[ELF_TEXT]) == KERR_CORRUPT);
-    CHECK(parse_damaged((uint32_t)size, rel + 4u, object[rel / 4u + 1u] | 2u) == KERR_CORRUPT);
-    CHECK(parse_damaged((uint32_t)size, symtab + 16u, parsed.length[ELF_STRTAB]) == KERR_CORRUPT);
-    CHECK(elf_parse((uint8_t *)object, 51, &parsed) == KERR_NOT_PROGRAM);
-    return elf_parse((uint8_t *)object, (uint32_t)size - 4u, &parsed) == KERR_CORRUPT;
-}
-
 /* Bad arguments, missing files, a library object and a file that is no object change nothing. */
 bool test_load_errors(void)
 {
@@ -209,7 +172,6 @@ bool test_load_errors(void)
     CHECK(TaskRun("/BIN", TASK_INTERACTIVE) == KERR_INVALID);
     CHECK(TaskRun("/BIN/LIBRARY", TASK_INTERACTIVE) == KERR_NOT_PROGRAM);
     CHECK(TaskRun("/README.TXT", TASK_INTERACTIVE) == KERR_NOT_PROGRAM);
-    CHECK(parse_checks());
     return unchanged(&before);
 }
 
@@ -255,4 +217,27 @@ bool test_load_exhaustion(void)
         CHECK(TaskKill(ids[--count]) == 0);
     }
     return codearea_used() == 0;
+}
+
+/* THREADS spawns two threads into its block and exits while they run. Both end with -1 as the
+ * program ends, or as FILER's file call completes, so nothing is left behind and nothing traps
+ * when ARGS is loaded into the same block next. */
+bool test_load_threads(void)
+{
+    uint32_t sequence = kernel_crash_record[RECORD_SEQUENCE];
+    Snapshot before;
+    uint32_t block;
+    int32_t code;
+    int32_t id;
+
+    snapshot(&before);
+    id = TaskRun("/BIN/THREADS", TASK_INTERACTIVE);
+    CHECK(id > 0);
+    block = kernel_task_table[id].entry;
+    code = TaskWait(id);
+    CHECK(code > 0 && TaskWait(code / 64) == -1 && TaskWait(code % 64) == -1);
+    CHECK(unchanged(&before));
+    id = TaskRun("/BIN/ARGS", TASK_INTERACTIVE);
+    CHECK(id > 0 && kernel_task_table[id].entry == block && TaskWait(id) == ARGS_PASSED);
+    return kernel_crash_record[RECORD_SEQUENCE] == sequence && unchanged(&before);
 }

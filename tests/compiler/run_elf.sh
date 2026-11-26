@@ -39,7 +39,7 @@ elf_readelf_ok() {
 elf_compile() {
     with_files "$1" > "$scratch/with"
     # shellcheck disable=SC2046
-    "$cc" -c -I "$include" "$1" $(cat "$scratch/with") -o "$scratch/prog.o" 2> "$scratch/err"
+    "$cc" --compile-all -c -I "$include" "$1" $(cat "$scratch/with") -o "$scratch/prog.o" 2> "$scratch/err"
 }
 
 # Links the objects given, or prog.o and rt.o, to $scratch/prog.c32n.
@@ -73,7 +73,7 @@ run_elf_program() {
     [ -z "$(directives cc "$1")" ] || return 0
     rm -f "$scratch/prog.o" "$scratch/prog.c32n" "$scratch/flat.txt" "$scratch/elf.txt"
     # shellcheck disable=SC2046
-    if ! "$cc" -I "$include" "$1" $(with_files "$1") -o "$scratch/flat.c32n" 2> "$scratch/err"; then
+    if ! "$cc" --compile-all -I "$include" "$1" $(with_files "$1") -o "$scratch/flat.c32n" 2> "$scratch/err"; then
         fail "$name" "C32N build failed: $(head -n 1 "$scratch/err")"
     elif ! elf_compile "$1"; then
         fail "$name" "-c failed: $(head -n 1 "$scratch/err")"
@@ -211,7 +211,7 @@ run_elf_errors() {
 
 run_elf_tests() {
     rt="$root/compiler/runtime"
-    if ! "$cc" -c -I "$include" "$rt/string.c" "$rt/malloc.c" "$rt/print.c" "$rt/console.c" \
+    if ! "$cc" --compile-all -c -I "$include" "$rt/string.c" "$rt/malloc.c" "$rt/print.c" "$rt/console.c" \
         -o "$scratch/rt.o" 2> "$scratch/err"; then
         fail "elf runtime" "-c failed: $(head -n 1 "$scratch/err")"
         return

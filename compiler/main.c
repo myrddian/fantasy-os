@@ -96,6 +96,30 @@ static int write_preprocessed(Options *opt)
     return !failed;
 }
 
+/* The default object path: the first input's stem, in the current directory, plus ".o". */
+static char *default_object_path(const char *input)
+{
+    size_t start = strlen(input);
+    size_t end;
+    char *path;
+
+    while (start > 0 && input[start - 1u] != '/') {
+        start--;
+    }
+    end = strlen(input);
+    while (end > start + 1u && input[end - 1u] != '.') {
+        end--;
+    }
+    end = (end > start + 1u) ? end - 1u : strlen(input);
+    path = malloc(end - start + 3u);
+    if (path == NULL) {
+        abort();
+    }
+    memcpy(path, input + start, end - start);
+    memcpy(path + (end - start), ".o", 3u);
+    return path;
+}
+
 /* Generates code for a checked program and writes the image, its assembly with -S or an
  * object with -c. */
 static int write_output(Options *opt, Program *prog)
@@ -116,7 +140,8 @@ static int write_output(Options *opt, Program *prog)
             image_write_c32n(&image, &out, opt->isa);
         }
         if (path == NULL) {
-            path = opt->assembly_only ? "a.s32" : opt->object ? "a.o" : "a.c32n";
+            path = opt->assembly_only ? "a.s32" : opt->object ? default_object_path(opt->inputs[0])
+                                                          : "a.c32n";
         }
         ok = sys_write_file(path, out.data, out.len) == 0;
         if (!ok) {

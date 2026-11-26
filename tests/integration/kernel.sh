@@ -172,7 +172,7 @@ done
 # Panic: a second PagesFree of the same page prints the message and halts with TOS 50414E43.
 kernel_dir=$(dirname "$exports")
 # shellcheck disable=SC2046
-"$cc" --isa=3 -nostart -I "$kernel_dir/include" -o "$scratch/panic.c32n" \
+"$cc" --compile-all --isa=3 -nostart -I "$kernel_dir/include" -o "$scratch/panic.c32n" \
     $(ls "$kernel_dir"/*.c | grep -v '/main\.c$') "$here/kernel/panic_main.c" ||
     fail "panic kernel did not compile"
 "$monitor" --native "$scratch/panic.c32n" --max-clocks 5000000 --text "$scratch/panic.txt" \

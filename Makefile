@@ -223,19 +223,19 @@ test-compiler: build/cons32cc build/cons32-monitor build/cons32-native build/elf
 COMPILER_RUNTIME = $(wildcard compiler/runtime/*.c compiler/runtime/include/*.h)
 
 build/sound-channel.c32n: tests/compiler/programs/sound_channel.c build/cons32cc $(COMPILER_RUNTIME)
-	build/cons32cc $< -o $@
+	build/cons32cc --compile-all $< -o $@
 
 test-sound: build/cons32-monitor build/sound-channel.c32n build/display-demo.c32n
 	sh tests/integration/sound.sh build/cons32-monitor build/sound-channel.c32n build/display-demo.c32n
 
 build/graphics-fixture.c32n: tests/integration/graphics/fixture.c build/cons32cc $(COMPILER_RUNTIME)
-	build/cons32cc $< -o $@
+	build/cons32cc --compile-all $< -o $@
 
 GRAPHICS_DEMO_SOURCES = $(wildcard examples/graphics/*.c)
 GRAPHICS_VBLANKS = 180
 
 build/graphics-demo.c32n: $(GRAPHICS_DEMO_SOURCES) examples/graphics/demo.h build/cons32cc $(COMPILER_RUNTIME)
-	build/cons32cc $(GRAPHICS_DEMO_SOURCES) -o $@
+	build/cons32cc --compile-all $(GRAPHICS_DEMO_SOURCES) -o $@
 
 demo-graphics: build/cons32-desktop build/graphics-demo.c32n
 	build/cons32-desktop build/graphics-demo.c32n
@@ -253,13 +253,13 @@ test-graphics: build/cons32-monitor build/graphics-fixture.c32n build/graphics-d
 	    build/graphics-demo.c32n $(GRAPHICS_VBLANKS) build/cons32-videobench
 
 build/cons32cc-self.c32n: build/cons32cc $(COMPILER_SELF_SOURCES) $(COMPILER_HEADERS) $(COMPILER_RUNTIME)
-	build/cons32cc -std=c -I compiler/runtime/include $(COMPILER_SELF_SOURCES) -o $@
+	build/cons32cc --compile-all -std=c -I compiler/runtime/include $(COMPILER_SELF_SOURCES) -o $@
 
 compiler-selfcheck: build/cons32cc-self.c32n build/cons32-monitor
 	sh tests/compiler/selfcheck.sh build/cons32cc-self.c32n build/cons32-monitor
 
 # The kernel (spec/abi/kernel-v1.md). The test kernel replaces main.c with the unit tests.
-KERNEL_CC = build/cons32cc --isa=3 -nostart -I kernel/include
+KERNEL_CC = build/cons32cc --compile-all --isa=3 -nostart -I kernel/include
 KERNEL_SOURCES = $(wildcard kernel/*.c)
 KERNEL_HEADERS = $(wildcard kernel/*.h kernel/include/*.h)
 KERNEL_CORE_SOURCES = $(filter-out kernel/main.c,$(KERNEL_SOURCES))
@@ -304,10 +304,10 @@ build/test.mod: build/cons32-modgen
 
 build/modplay.o build/copper.o: build/%.o: system/sound/%.HC $(MOD_SOURCES) $(KERNEL_HEADERS) \
                                build/cons32cc $(COMPILER_RUNTIME)
-	build/cons32cc -c -I kernel/include -o $@ $<
+	build/cons32cc -I kernel/include -o $@ $<
 
 build/synthdemo.o: system/sound/synthdemo.HC $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
-	build/cons32cc -c -I kernel/include -o $@ $<
+	build/cons32cc -I kernel/include -o $@ $<
 
 build/system.img: $(KERNEL_PROGRAMS) $(SHELL_SOURCES) system/shell/shell.h kernel/include/kernel.h \
                   system/README.TXT build/cons32cc build/cons32-disk $(SOUND_PROGRAMS) build/test.mod
@@ -320,10 +320,10 @@ build/system.img: $(KERNEL_PROGRAMS) $(SHELL_SOURCES) system/shell/shell.h kerne
 	build/cons32-disk $@.tmp mkdir /MUSIC
 	for f in $(KERNEL_PROGRAMS); do \
 		stem=$$(basename "$$f" | sed 's/\.[^.]*$$//' | tr a-z A-Z); \
-		build/cons32cc -c -I kernel/include -o "build/programs/$$stem.o" "$$f" && \
+		build/cons32cc -I kernel/include -o "build/programs/$$stem.o" "$$f" && \
 		build/cons32-disk $@.tmp put "build/programs/$$stem.o" "/BIN/TST/$$stem" || exit 1; \
 	done
-	build/cons32cc -c -I kernel/include -o build/programs/SHELL.o system/shell/shell.HC
+	build/cons32cc -I kernel/include -o build/programs/SHELL.o system/shell/shell.HC
 	build/cons32-disk $@.tmp put build/programs/SHELL.o /BIN/SHELL
 	build/cons32-disk $@.tmp put system/README.TXT /README.TXT
 	build/cons32-disk $@.tmp put build/modplay.o /BIN/MODPLAY

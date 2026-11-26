@@ -122,7 +122,7 @@ run_diagnostic() {
     rm -f "$scratch/out.c32n"
     with_files "$1" > "$scratch/with"
     # shellcheck disable=SC2046
-    "$cc" -I "$include" "$1" $(cat "$scratch/with") -o "$scratch/out.c32n" 2> "$scratch/err" ||
+    "$cc" --compile-all -I "$include" "$1" $(cat "$scratch/with") -o "$scratch/out.c32n" 2> "$scratch/err" ||
         status=$?
     check_errors "$1" "$(basename "$1")" "$status"
 }
@@ -154,7 +154,7 @@ run_message() {
     # shellcheck disable=SC2046
     (cd "$here/diagnostics/messages" &&
         CONS32_RUNTIME=${runtime_dir:-${CONS32_RUNTIME:-}} \
-            "$cc" -I "$include" "$name" $(sed "s|^$here/diagnostics/messages/||" "$scratch/with") \
+            "$cc" --compile-all -I "$include" "$name" $(sed "s|^$here/diagnostics/messages/||" "$scratch/with") \
             -o "$scratch/out.c32n") 2> "$scratch/err" || status=$?
     directives error "$1" > "$scratch/want"
     if [ "$status" -ne 1 ]; then
@@ -176,7 +176,7 @@ run_sema() {
     status=0
     with_files "$1" > "$scratch/with"
     # shellcheck disable=SC2046
-    "$cc" --check -I "$include" "$1" $(cat "$scratch/with") 2> "$scratch/err" || status=$?
+    "$cc" --compile-all --check -I "$include" "$1" $(cat "$scratch/with") 2> "$scratch/err" || status=$?
     if [ "$status" -ne 0 ]; then
         fail "$name" "check failed: $(head -n 1 "$scratch/err")"
     elif [ -s "$scratch/err" ]; then
@@ -207,13 +207,25 @@ run_preproc() {
     fi
 }
 
-# Without -o the image is a.c32n in the working directory.
+# Without -o, one file writes its stem plus .o in the working directory, and --compile-all writes
+# a.c32n.
 run_default_output() {
     mkdir "$scratch/default"
     if ! (cd "$scratch/default" && "$cc" -I "$include" "$here/programs/return42.c") 2> "$scratch/err"; then
         fail "default output" "compile failed: $(head -n 1 "$scratch/err")"
-    elif [ "$(ls "$scratch/default")" != a.c32n ]; then
-        fail "default output" "expected only a.c32n, got: $(ls "$scratch/default")"
+    elif [ "$(ls "$scratch/default")" != return42.o ]; then
+        fail "default output" "expected only return42.o, got: $(ls "$scratch/default")"
+    elif ! head -c 4 "$scratch/default/return42.o" | grep -q ELF; then
+        fail "default output" "return42.o is not an ELF object"
+    else
+        passed=$((passed + 1))
+    fi
+    mkdir "$scratch/default-all"
+    if ! (cd "$scratch/default-all" && "$cc" --compile-all -I "$include" \
+        "$here/programs/return42.c") 2> "$scratch/err"; then
+        fail "default output all" "compile failed: $(head -n 1 "$scratch/err")"
+    elif [ "$(ls "$scratch/default-all")" != a.c32n ]; then
+        fail "default output all" "expected only a.c32n, got: $(ls "$scratch/default-all")"
     else
         passed=$((passed + 1))
     fi

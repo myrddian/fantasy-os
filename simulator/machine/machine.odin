@@ -223,6 +223,9 @@ bus_request :: proc(machine: ^Machine) -> Bus_Request {
 run :: proc(machine: ^Machine, limit: u32, stop_on_retire: bool, trace_bus: Bus_Trace = nil) -> Run_Result {
 	result: Run_Result
 	for result.clocks < limit {
+		// The level computed after the previous edge's device tick reaches the CPU before this
+		// edge, ahead of this edge's bus access, which only affects the level of the next edge.
+		cpu.cons32_cpu_set_irq(machine.cpu_state, cpu.cons32_devices_irq(&machine.devices[0]))
 		request := bus_request(machine)
 		response: u64
 		if request.command != .Idle && request.address >= cpu.MMIO_BASE && request.address < cpu.MMIO_END {
@@ -235,8 +238,6 @@ run :: proc(machine: ^Machine, limit: u32, stop_on_retire: bool, trace_bus: Bus_
 				request.lanes, request.waited,
 			)
 		}
-		// The level computed after the previous edge's device tick reaches the CPU before this edge.
-		cpu.cons32_cpu_set_irq(machine.cpu_state, cpu.cons32_devices_irq(&machine.devices[0]))
 		event := cpu.cons32_cpu_tick_bus(machine.cpu_state, response)
 		if event == .Idle {
 			break

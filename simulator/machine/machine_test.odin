@@ -195,3 +195,56 @@ irq_reaches_cpu :: proc(t: ^testing.T) {
 	_, _ = run_clocks(&system, 1)
 	testing.expect_value(t, signal(&system, .IRQ), 0)
 }
+
+// The guest itself writes ENABLE = 0. The level an edge runs with is fixed before that edge's bus
+// access, so the CPU line stays high on the edge E of the write (the interrupt was raised earlier
+// and may still be taken) and falls on edge E + 1. PENDING stays set. Timer 0 (reload 3) expires on
+// edge 3, long before the store. The program builds A0 = F005A004 with eight deposits of ones
+// (F0000000 plus bits 18, 16, 15, 13 and 2) and stores zero there.
+@(test)
+guest_enable_write_lowers_level_next_edge :: proc(t: ^testing.T) {
+	system: Machine
+	if !testing.expect(t, init(&system)) {
+		return
+	}
+	defer destroy(&system)
+
+	program := microcode.empty_program()
+	program.control[0] = microcode.encode({
+		alu = .NOT, a = 1, m = .ZERO, dest_kind = .M_SPACE, dest = u8(microcode.Dest_M.M0),
+	})
+	positions := [?]u8{28, 18, 16, 15, 13, 2}
+	for position, index in positions {
+		program.control[1 + index] = microcode.encode({
+			alu = .DEPOSIT, a = 0, m = .M0, dest_kind = .A, dest = 0,
+			position = position, width = 4 if position == 28 else 1,
+		})
+	}
+	program.control[7] = microcode.encode({alu = .PASS_L, a = 0, m = .ZERO, mem = .STORE})
+	program.control[8] = microcode.encode({seq = .JMP, target = 8})
+	if !testing.expect(t, load_program(&system, &program)) {
+		return
+	}
+	devices := &system.devices[0]
+	testing.expect(t, cpu.cons32_devices_bus(devices, .Write, 0xF0052000, 3, 15) & cpu.BUS_READY != 0)
+	testing.expect(t, cpu.cons32_devices_bus(devices, .Write, 0xF005A004, 1, 15) & cpu.BUS_READY != 0)
+
+	irq :: proc(system: ^Machine) -> u64 {
+		return cpu.cons32_cpu_observe(system.cpu_state, .IRQ)
+	}
+	write_edge := 0
+	for edge in 1 ..= 80 {
+		_, _ = run_clocks(&system, 1)
+		if read_register(&system, IRQ_ENABLE_INDEX) == 0 {
+			write_edge = edge
+			break
+		}
+	}
+	if !testing.expect(t, write_edge > 3) {
+		return
+	}
+	testing.expect_value(t, read_register(&system, IRQ_PENDING_INDEX) & 1, 1)
+	testing.expect_value(t, irq(&system), 1) // Edge E ran with the level raised earlier.
+	_, _ = run_clocks(&system, 1)
+	testing.expect_value(t, irq(&system), 0) // Edge E + 1 sees ENABLE clear.
+}

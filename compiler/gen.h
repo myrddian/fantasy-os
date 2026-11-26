@@ -109,7 +109,12 @@ void gen_pop_record(Gen *g, int32_t slot, int size);
 
 /* codegen_stmt.c */
 void gen_stmt(Gen *g, Node *n);
+void gen_push_jump(Gen *g, const Node *target, int break_id, int continue_id);
 void gen_local_init(Gen *g, Obj *obj, Init *init);
 void gen_return(Gen *g, Node *value);
+
+/* codegen_switch.c */
+void gen_switch(Gen *g, Node *n);
+int gen_case_label(Gen *g, const Node *n);
 
 #endif

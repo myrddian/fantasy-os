@@ -1,11 +1,10 @@
 #include "gen.h"
 
-#include <stdlib.h>
 
 /* Statements, local initializers and returns. Each statement starts and ends with the
  * function's part of the data stack empty. */
 
-static void push_jump(Gen *g, const Node *target, int break_id, int continue_id)
+void gen_push_jump(Gen *g, const Node *target, int break_id, int continue_id)
 {
     g->jumps = gen_grow(g->jumps, &g->jump_cap, g->jump_count + 1, sizeof *g->jumps);
     g->jumps[g->jump_count].target = target;
@@ -160,7 +159,7 @@ static void gen_loop(Gen *g, Node *n)
     if (n->kind == ND_FOR && n->for_init != NULL) {
         gen_stmt(g, n->for_init);
     }
-    push_jump(g, n, end, next);
+    gen_push_jump(g, n, end, next);
     gen_label(g, top);
     if (n->kind != ND_DO && n->cond != NULL) {
         gen_branch_false(g, n->cond, end);
@@ -178,79 +177,6 @@ static void gen_loop(Gen *g, Node *n)
     g->jump_count--;
 }
 
-/* A chain of compares against the switch value, which is dropped before any jump. */
-static void gen_switch(Gen *g, Node *n)
-{
-    Switch *sw;
-    const Node *c;
-    int end = gen_new_label(g);
-    int i = 0;
-
-    g->switches = gen_grow(g->switches, &g->switch_cap, g->switch_count + 1, sizeof *g->switches);
-    sw = &g->switches[g->switch_count];
-    sw->count = 0;
-    for (c = n->cases; c != NULL; c = c->case_next) {
-        sw->count++;
-    }
-    sw->cases = malloc(sizeof *sw->cases * (size_t)(sw->count + 1));
-    sw->ids = malloc(sizeof *sw->ids * (size_t)(sw->count + 1));
-    if (sw->cases == NULL || sw->ids == NULL) {
-        abort();
-    }
-    sw->pos = 0;
-    sw->default_id = n->default_case != NULL ? gen_new_label(g) : end;
-    gen_expr(g, n->cond);
-    for (c = n->cases; c != NULL; c = c->case_next, i++) {
-        int skip = gen_new_label(g);
-
-        sw->cases[i] = c;
-        sw->ids[i] = gen_new_label(g);
-        gen_op(g, OP_DUP);
-        gen_imm(g, OP_LIT, c->value);
-        gen_op(g, OP_EQ);
-        gen_jump(g, OP_JZ, skip);
-        gen_op(g, OP_DROP);
-        gen_jump(g, OP_JMP, sw->ids[i]);
-        gen_label(g, skip);
-    }
-    gen_op(g, OP_DROP);
-    gen_jump(g, OP_JMP, sw->default_id);
-    g->switch_count++;
-    push_jump(g, n, end, -1);
-    gen_stmt(g, n->body);
-    g->jump_count--;
-    g->switch_count--;
-    free(g->switches[g->switch_count].cases);
-    free(g->switches[g->switch_count].ids);
-    gen_label(g, end);
-}
-
-/* Cases appear in the body in the order of the switch's list. */
-static int case_label(Gen *g, const Node *n)
-{
-    Switch *sw = g->switch_count > 0 ? &g->switches[g->switch_count - 1] : NULL;
-    int i;
-
-    if (sw == NULL) {
-        return -1;
-    }
-    if (n->kind == ND_DEFAULT) {
-        return sw->default_id;
-    }
-    for (i = sw->pos; i < sw->count; i++) {
-        if (sw->cases[i] == n) {
-            sw->pos = i + 1;
-            return sw->ids[i];
-        }
-    }
-    for (i = 0; i < sw->count; i++) {
-        if (sw->cases[i] == n) {
-            return sw->ids[i];
-        }
-    }
-    return -1;
-}
-
 static void gen_labeled(Gen *g, Node *n)
 {
     int id;
@@ -258,7 +184,7 @@ static void gen_labeled(Gen *g, Node *n)
     if (n->kind == ND_LABEL) {
         id = gen_label_ref(g, n->label->id);
     } else {
-        id = case_label(g, n);
+        id = gen_case_label(g, n);
     }
     if (id < 0) {
         gen_internal_error(n, "this label");

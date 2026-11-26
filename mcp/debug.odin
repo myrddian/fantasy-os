@@ -172,7 +172,7 @@ run_until :: proc(system: ^machine.Machine, id: json.Value, arguments: json.Obje
 	run, reason := machine.run_until(system, clocks)
 	return tool_result(id, struct {
 		stop: machine.Stop_Reason,
-		clocks, retired: u32,
+		clocks, retired: u64,
 		state: machine.State,
 	}{reason, run.clocks, run.retired, run.state}, run.state.fault != .None)
 }

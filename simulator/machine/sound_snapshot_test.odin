@@ -87,7 +87,7 @@ snapshot_sound_replay :: proc(t: ^testing.T) {
 		step := min(remaining, MAX_CLOCKS)
 		expected, _ := run_clocks(&system, step)
 		actual, _ := run_clocks(&fork, step)
-		if !testing.expect(t, expected.clocks == step && actual == expected) {
+		if !testing.expect(t, expected.clocks == u64(step) && actual == expected) {
 			return
 		}
 		remaining -= step

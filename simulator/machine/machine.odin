@@ -64,9 +64,10 @@ State :: struct {
 	native:         Native_State,
 }
 
+// A vblank run may advance more than 2^32 edges in one call.
 Run_Result :: struct {
-	clocks:  u32,
-	retired: u32,
+	clocks:  u64,
+	retired: u64,
 	state:   State,
 }
 
@@ -229,7 +230,7 @@ bus_request :: proc(machine: ^Machine) -> Bus_Request {
 @(private)
 run :: proc(machine: ^Machine, limit: u32, stop_on_retire: bool, trace_bus: Bus_Trace = nil) -> Run_Result {
 	result: Run_Result
-	for result.clocks < limit {
+	for result.clocks < u64(limit) {
 		event := clock_edge(machine, trace_bus)
 		if event == .Idle {
 			break

@@ -91,5 +91,9 @@ uint32_t video_valid(const uint8_t *state)
             return 0;
         }
     }
-    return 1;
+    uint32_t remaining = video_read(state, VIDEO_REMAINING);
+    if (video_read(state, VIDEO_STATE) == VIDEO_BUSY) {
+        return remaining != 0 && remaining <= video_read(state, VIDEO_RENDER_EDGES);
+    }
+    return remaining == 0;
 }

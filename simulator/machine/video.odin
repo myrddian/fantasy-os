@@ -7,11 +7,22 @@ SCREEN_HEIGHT :: cpu.SCREEN_HEIGHT
 RGB_BYTES :: 3 * SCREEN_WIDTH * SCREEN_HEIGHT
 MAX_RGB_BYTES :: 3 * cpu.HIRES_WIDTH * cpu.HIRES_HEIGHT
 
+VIDEO_STATUS_OFFSET :: 0x000
+VIDEO_FRAME_OFFSET :: 0x008
+VIDEO_PUBLISHED_OFFSET :: 0x00c
 RASTER_OFFSET :: 0x010
+VIDEO_SPRITE_RESULT_OFFSET :: 0x01c
+VIDEO_SPRITE_SAMPLES_OFFSET :: 0x020
+VIDEO_RENDER_EDGES_OFFSET :: 0x024
+MAX_VBLANKS :: 100_000
+
+video_peek :: proc(machine: ^Machine, offset: u32) -> (value: u32, ok: bool) {
+	ok = cpu.cons32_video_peek(&machine.devices[0], offset, &value) != 0
+	return
+}
 
 frame_size :: proc(machine: ^Machine) -> (width, height: int) {
-	raster: u32
-	_ = cpu.cons32_video_peek(&machine.devices[0], RASTER_OFFSET, &raster)
+	raster, _ := video_peek(machine, RASTER_OFFSET)
 	if raster == 1 {
 		return cpu.HIRES_WIDTH, cpu.HIRES_HEIGHT
 	}
@@ -26,4 +37,36 @@ frame_rgb :: proc(machine: ^Machine, pixels: []byte) -> bool {
 	capacity := u32(min(len(pixels), MAX_RGB_BYTES))
 	width, height: u32
 	return cpu.cons32_video_compose(&machine.devices[0], &pixels[0], capacity, &width, &height) != 0
+}
+
+// Returns false for an invalid count or exhausted guard. Halt and fault are reported in state.
+run_vblanks :: proc(machine: ^Machine, count: u32) -> (Run_Result, bool) {
+	if count == 0 || count > MAX_VBLANKS {
+		return {}, false
+	}
+
+	result: Run_Result
+	start, _ := video_peek(machine, VIDEO_FRAME_OFFSET)
+	target := start + count // FRAME and its target wrap modulo 2^32.
+	limit := u64(count) * 266_667 + 4096
+	phase := cpu.Phase(cpu.cons32_cpu_observe(machine.cpu_state, .Phase))
+	reached := false
+	for result.clocks < limit && phase != .Halted && phase != .Faulted {
+		event := clock_edge(machine, nil)
+		if event == .Idle {
+			break
+		}
+		result.clocks += 1
+		if event == .Retired {
+			result.retired += 1
+			phase = cpu.Phase(cpu.cons32_cpu_observe(machine.cpu_state, .Phase))
+		}
+		frame, _ := video_peek(machine, VIDEO_FRAME_OFFSET)
+		reached = frame == target
+		if reached || event == .Trapped {
+			break
+		}
+	}
+	result.state = inspect(machine)
+	return result, reached || result.state.phase == .Halted || result.state.phase == .Faulted
 }

@@ -107,7 +107,7 @@ sound_measure :: proc(system: ^machine.Machine, id: json.Value, arguments: json.
 		if result.clocks == 0 {
 			break
 		}
-		remaining -= result.clocks
+		remaining -= u32(result.clocks)
 	}
 	return tool_result(id, Sound_Stats{
 		frames = measurement.frames,

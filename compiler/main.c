@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAX_INPUTS 64
+#define MAX_INPUTS 256
 #define MAX_INCLUDES 64
 #define RUNTIME_FILES 5
 

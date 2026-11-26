@@ -51,6 +51,9 @@ build/cons32-fontgen: tools/fontgen/main.odin | build
 build/font8x16.h: assets/font8x16.txt build/cons32-fontgen
 	build/cons32-fontgen $< > $@.tmp && mv $@.tmp $@
 
+build/font8x16.bin: assets/font8x16.txt build/cons32-fontgen
+	build/cons32-fontgen --bin $< > $@.tmp && mv $@.tmp $@
+
 build/libcons32.a: $(C_OBJECTS)
 	$(AR) rcs $@.tmp $(C_OBJECTS) && mv $@.tmp $@
 
@@ -182,7 +185,9 @@ test-microcode: build/cons32-monitor build/cons32-microasm build/dispatch-demo.c
 test-memory: build/cons32-monitor build/memory-demo.c32u
 	sh tests/integration/memory.sh build/cons32-monitor build/memory-demo.c32u
 
-test-native: build/cons32-monitor build/pairs-demo.c32n build/cons32-mcp
+test-native: build/cons32-monitor build/pairs-demo.c32n build/cons32-mcp build/font8x16.bin
+	$(ODIN) test native $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/native-test
+	sh tests/integration/fontbin.sh build/cons32-fontgen assets/font8x16.txt build/font8x16.bin
 	sh tests/integration/native.sh build/cons32-native build/cons32-monitor build/pairs-demo.c32n build/cons32-mcp
 
 build/cons32-disk: $(wildcard toolchain/disk/*.odin) | build

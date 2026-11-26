@@ -12,15 +12,28 @@ WIDTH :: 8
 MAX_SOURCE_BYTES :: 1 << 20
 
 main :: proc() {
-	if len(os.args) != 2 {
-		fmt.eprintln("Usage: cons32-fontgen FONT.txt > font8x16.h")
+	binary := len(os.args) == 3 && os.args[1] == "--bin"
+	if len(os.args) != 2 && !binary {
+		fmt.eprintln("Usage: cons32-fontgen [--bin] FONT.txt > font8x16.h (or font8x16.bin)")
 		os.exit(2)
 	}
-	font, ok := load_font(os.args[1])
+	font, ok := load_font(os.args[len(os.args) - 1])
 	if !ok {
 		os.exit(1)
 	}
-	write_header(&font)
+	if binary {
+		write_binary(&font)
+	} else {
+		write_header(&font)
+	}
+}
+
+// The raw table: GLYPHS x ROWS bytes, one per row, bit 7 leftmost.
+write_binary :: proc(font: ^[GLYPHS * ROWS]u8) {
+	if _, err := os.write(os.stdout, font[:]); err != nil {
+		fmt.eprintfln("Could not write output: %s", os.error_string(err))
+		os.exit(1)
+	}
 }
 
 // Reads the text art. Blank lines and lines starting with ';' are ignored. Each glyph is

@@ -1,6 +1,6 @@
 # CONS-32 mixed-mode graphics design
 
-**Date:** 2026-11-26 · **Status:** design for owner review; [Plan G1](../plans/2026-11-26-graphics-device.md) · **ADR:** [0013](../../adr/0013-graphics-device.md) (proposed)
+**Date:** 2026-11-26 · **Status:** reference implementation complete under [Plan G1](../plans/2026-11-26-graphics-device.md) · **ADR:** [0013](../../adr/0013-graphics-device.md) (proposed)
 
 ## Intent
 
@@ -392,7 +392,7 @@ HolyC32 programs use the same addresses through its fixed-address devices.
 The DE10-Nano has a Cyclone V 5CSEBA6 with about 5.5 Mbit of M10K block RAM (about 690 KB), a 1 GB DDR3 shared with the HPS, and on MiSTer an SDRAM add-on of 32–128 MB. These figures are to be confirmed against the board documentation at FPGA time.
 
 - **BRAM** holds the sprite table and its latch (16 KiB), both palette copies plus the raster palette (3 KiB), line buffers (two 1,024-entry index-and-priority lines) and a small tile cache.
-- **SDRAM** holds tile RAM, the maps, both scene buffers and both framebuffers, about 1.98 MB. Peak traffic is about 60 M tile fetches per second, mostly cache hits, plus about 85 MB/s of scanout and scene writes. A 16-bit SDRAM at 100+ MHz has the headroom, but arbitration needs measurement.
+- **SDRAM** holds tile RAM, the maps, both scene buffers and both framebuffers (2,035,712 bytes, about 1.94 MiB). Peak traffic is about 60 M tile fetches per second, mostly cache hits, plus about 85 MB/s of scanout and scene writes. A 16-bit SDRAM at 100+ MHz has the headroom, but arbitration needs measurement.
 - **Rendering** in hardware is per scanline into a line buffer with a priority tag, which gives the same per-pixel result as painter's order. A pre-pass over 128 descriptors computes box costs and acceptance before line rendering starts.
 - **1024 × 768 at 60 Hz** needs a 65 MHz pixel clock, or MiSTer's framebuffer scaler path. The choice is deferred.
 
@@ -404,9 +404,38 @@ The DE10-Nano has a Cyclone V 5CSEBA6 with about 5.5 Mbit of M10K block RAM (abo
 
 ## Open measurements
 
-1. Host render and compose cost at the worst case, from `cons32-videobench`. The target is below 4 ms per frame at 60 Hz on the reference Mac.
-2. The renderer throughput constants (8, 4 and 512) against a real line renderer's clock on the Cyclone V.
-3. The graphics window wait count under scanout contention.
-4. Tile RAM placement: BRAM against SDRAM with a tile cache.
-5. The 1024 × 768 scanout path on MiSTer.
-6. Whether 393,216 samples and 128 sprites suit the first real games.
+### Host benchmark
+
+Measured on 26 November 2026 (Australia/Melbourne) on an arm64 MacBook Pro (Mac17,6,
+Apple M5 Max, 48 GB) running macOS 26.6.2 (25G83). The toolchain was Xcode 27.2 (27B52),
+Apple Clang 21.0.0 (clang-2100.4.1.1) with the Makefile's default C optimization `-O2`,
+Odin `dev-2026-06:285f6d87b` and GNU Make 3.81.
+
+Each invocation of `make bench-video` reports the median of 60 iterations. It times SUBMIT with
+two 640 × 480 backgrounds and the full 393,216-sample sprite budget, then separately times
+composition of the 1024 × 768 raster after the scene publishes. Guest stepping and file output
+are outside the host timing intervals.
+
+| Run | `render_ns` | `compose_ns` |
+| --- | ---: | ---: |
+| 1 | 3,119,771 | 758,916 |
+| 2 | 3,063,979 | 759,146 |
+| 3 | 3,084,437 | 758,750 |
+| Median of the three runs | **3,084,437** | **758,916** |
+
+The two medians sum to 3.843 ms, below the 4 ms target for render and composition at 60 Hz
+on this host. Tests check the benchmark workload without asserting host durations.
+
+### Deterministic guest timing
+
+All three runs reported `render_edges=175616`. This is the exact worst-case guest render
+duration, about 65.9% of one virtual frame. `FRAME` counts virtual vertical blanks and
+`PUBLISHED` increments when a ready scene becomes visible at a vertical blank.
+
+### Remaining measurements
+
+1. The renderer throughput constants (8, 4 and 512) against a real line renderer's clock on the Cyclone V.
+2. The graphics window wait count under scanout contention.
+3. Tile RAM placement: BRAM against SDRAM with a tile cache.
+4. The 1024 × 768 scanout path on MiSTer.
+5. Whether 393,216 samples and 128 sprites suit the first real games.

@@ -449,7 +449,7 @@ The fixture is a 2 × 2-tile sprite with the Task 6 pattern, X = 100, Y = 50, PX
   - Sprite 0: affine identity, X = Y = 0, PX = PY = 0, a 1 × 1-tile source at tile 1, bank 3, box (0, 0) of 640 × 480. Its cost is 307,200.
   - Sprite 1: the same with tile 2 at X = Y = 2 and a box (0, 0) of 336 × 256. Its cost is 86,016.
   - Sprite 2: plain, 1 × 1 tile at (0, 0). Its cost is 64, so it is dropped.
-  - Submit, then spin until PUBLISHED = 1. Halt with TOS = `(SPRITE_SAMPLES == 393216) | (SPRITE_RESULT == 0x00010002) << 1 | (RENDER_EDGES == 98816) << 2 | (STATUS == 0) << 3`. A pass is TOS `0000000F`.
+  - Submit, then spin until PUBLISHED = 1. Halt with TOS = `(SPRITE_SAMPLES == 393216) | (SPRITE_RESULT == 0x00010002) << 1 | (RENDER_EDGES == 98816) << 2 | (STATUS == 4) << 3`. The device is idle and retains the dropped-sprite flag. A pass is TOS `0000000F`.
 - [ ] **Step 2: Add to `graphics.sh`:**
   - Compile with `build/cons32cc` and run `build/cons32-monitor --native build/graphics-fixture.c32n --max-clocks 20000000 --frame "$scratch/fixture.ppm"`. Expect `Halted`, `TOS=0000000F` and a 921,615-byte PPM.
   - Probe at PPM offset `15 + 3 × (640y + x)`. Scene palette entries keep their RGB332 boot colors.

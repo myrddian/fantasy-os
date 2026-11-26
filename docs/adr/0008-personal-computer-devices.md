@@ -11,3 +11,5 @@ The simulator mounts an explicit 128 KiB virtual medium. Writes update that medi
 **Amendment (Phase 5a):** [ADR 0010](0010-phase5a-platform-and-compiler.md) amends this decision: the peripherals gain text mode, an interrupt controller, character input events and an 8 MiB disk. The rest of this record still holds.
 
 **Amendment (sound):** [ADR 0012](0012-sound-system.md) replaces the Phase 4 voices with stereo sample playback and synthesis and adds the sound interrupt source.
+
+**Graphics amendment (Proposed):** [ADR 0013](0013-graphics-device.md) records the implemented second raster, the tile and sprite scene engine, and vertical blank IRQ source 6. The decision awaits owner acceptance.

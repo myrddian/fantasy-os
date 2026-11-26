@@ -64,6 +64,7 @@ foreign cons32 {
 	cons32_devices_reset     :: proc "c" (state: ^u8) ---
 	cons32_devices_valid     :: proc "c" (state: ^u8) -> u32 ---
 	cons32_devices_tick      :: proc "c" (state: ^u8) ---
+	cons32_devices_irq       :: proc "c" (state: ^u8) -> u32 ---
 	cons32_devices_bus       :: proc "c" (state: ^u8, command: Bus_Command, address, data, lanes: u32) -> u64 ---
 	cons32_input_push        :: proc "c" (state: ^u8, event: u32) -> u32 ---
 	cons32_mail_send         :: proc "c" (state: ^u8, word: u32) -> u32 ---

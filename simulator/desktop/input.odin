@@ -1,5 +1,6 @@
 package desktop
 
+import "core:unicode/utf8"
 import "cons32:simulator/machine"
 import sdl "vendor:sdl2"
 
@@ -22,6 +23,21 @@ controller_slot :: proc(controllers: ^Controllers, instance: sdl.JoystickID) -> 
 	return 0, false
 }
 
+// Forwards each code point of an SDL text input event as a type 7 character event. Malformed
+// UTF-8, surrogates and values above 10FFFF are dropped, as the host rule in mmio-v2.md requires.
+push_text :: proc(system: ^machine.Machine, text: ^[32]u8) {
+	input := string(cstring(&text[0]))
+	for index := 0; index < len(input); {
+		rune_value, width := utf8.decode_rune_in_string(input[index:])
+		index += width
+		code := u32(rune_value)
+		if (rune_value == utf8.RUNE_ERROR && width == 1) || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF) {
+			continue
+		}
+		machine.push_input(system, 0x07000000 | code)
+	}
+}
+
 poll_input :: proc(system: ^machine.Machine, controllers: ^Controllers) -> bool {
 	event: sdl.Event
 	for sdl.PollEvent(&event) {
@@ -33,6 +49,8 @@ poll_input :: proc(system: ^machine.Machine, controllers: ^Controllers) -> bool 
 				pressed := u32(event.type == .KEYDOWN)
 				machine.push_input(system, 0x01000000 | pressed << 16 | u32(event.key.keysym.scancode))
 			}
+		case .TEXTINPUT:
+			push_text(system, &event.text.text)
 		case .MOUSEMOTION:
 			x := u32(clamp(event.motion.x, 0, machine.SCREEN_WIDTH - 1))
 			y := u32(clamp(event.motion.y, 0, machine.SCREEN_HEIGHT - 1))

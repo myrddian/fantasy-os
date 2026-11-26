@@ -28,6 +28,8 @@
 void cons32_devices_reset(uint8_t *state);
 uint32_t cons32_devices_valid(const uint8_t *state);
 void cons32_devices_tick(uint8_t *state);
+/* The CPU IRQ level: 1 when PENDING & ENABLE is non-zero. Call after a device tick. */
+uint32_t cons32_devices_irq(const uint8_t *state);
 uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
                             uint32_t lanes);
 uint32_t cons32_input_push(uint8_t *state, uint32_t event);

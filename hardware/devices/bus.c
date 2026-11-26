@@ -11,6 +11,7 @@
 #define TEXT_BASE UINT32_C(0xf0056000)
 #define TEXT_RAM_BASE UINT32_C(0xf0057000)
 #define FONT_RAM_BASE UINT32_C(0xf0059000)
+#define IRQ_BASE UINT32_C(0xf005a000)
 
 static uint64_t transfer_bytes(uint8_t *bytes, bool write, uint32_t data, uint32_t lanes)
 {
@@ -97,6 +98,7 @@ static uint64_t disk_access(uint8_t *state, uint32_t offset, bool write, uint32_
             reg_write(state, DISK_STATUS, 0);
         } else if (reg_read(state, DISK_LBA) >= CONS32_SECTOR_COUNT) {
             reg_write(state, DISK_STATUS, 3);
+            irq_raise(state, IRQ_DISK);
         } else {
             reg_write(state, DISK_STATUS, 1);
             reg_write(state, DISK_COMMAND, data);
@@ -174,6 +176,9 @@ uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, 
     }
     if (address >= TEXT_BASE && address <= TEXT_BASE + 8) {
         return text_register_access(state, address - TEXT_BASE, write, data);
+    }
+    if (address >= IRQ_BASE && address <= IRQ_BASE + 8) {
+        return irq_register_access(state, address - IRQ_BASE, write, data);
     }
     if (address >= INPUT_BASE && address <= INPUT_BASE + 8 && !write) {
         return input_read(state, address - INPUT_BASE);

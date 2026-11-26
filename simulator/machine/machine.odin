@@ -235,6 +235,8 @@ run :: proc(machine: ^Machine, limit: u32, stop_on_retire: bool, trace_bus: Bus_
 				request.lanes, request.waited,
 			)
 		}
+		// The level computed after the previous edge's device tick reaches the CPU before this edge.
+		cpu.cons32_cpu_set_irq(machine.cpu_state, cpu.cons32_devices_irq(&machine.devices[0]))
 		event := cpu.cons32_cpu_tick_bus(machine.cpu_state, response)
 		if event == .Idle {
 			break

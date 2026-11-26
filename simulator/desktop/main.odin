@@ -43,6 +43,7 @@ open_desktop :: proc(path: string, once: bool) -> bool {
 		return sdl_error("Could not open the display")
 	}
 	defer sdl.DestroyWindow(window)
+	sdl.StartTextInput()
 	renderer := sdl.CreateRenderer(window, -1, {})
 	if renderer == nil {
 		return sdl_error("Could not create a renderer")

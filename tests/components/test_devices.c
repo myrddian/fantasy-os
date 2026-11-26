@@ -17,6 +17,9 @@
 #define CURSOR_STYLE UINT32_C(0xf0056008)
 #define TEXT UINT32_C(0xf0057000)
 #define FONT UINT32_C(0xf0059000)
+#define IRQ_PENDING UINT32_C(0xf005a000)
+#define IRQ_ENABLE UINT32_C(0xf005a004)
+#define IRQ_ACK UINT32_C(0xf005a008)
 #define FAILURE (CONS32_BUS_READY | CONS32_BUS_ERROR)
 
 static uint64_t read_word(uint8_t *state, uint32_t address)
@@ -208,13 +211,132 @@ static void test_text_ram_and_font_bus(uint8_t *state)
     assert(read_word(state, FONT + 16 * 0x20) == (CONS32_BUS_READY | 0x01020304));
     assert(write_lanes(state, FONT + 4092, 0xaa000000, 8) == CONS32_BUS_READY);
     assert((read_word(state, FONT + 4092) & 0xff000000) == 0xaa000000);
-    assert(read_word(state, FONT + 4096) == FAILURE);
+    assert(read_word(state, FONT + 4096 + 12) == FAILURE); /* F005A00C is unmapped */
 
     /* Reset restores the boot font and the blank text plane. */
     cons32_devices_reset(state);
     assert(read_word(state, FONT + 16 * 0x20) == CONS32_BUS_READY);
     assert(read_word(state, TEXT) == (CONS32_BUS_READY | 0x07200720));
     assert(read_word(state, MODE) == CONS32_BUS_READY);
+}
+
+static void expect_irq_source(uint8_t *state, uint32_t bit, uint32_t level)
+{
+    assert(read_word(state, IRQ_PENDING) == (CONS32_BUS_READY | (1u << bit)));
+    assert(cons32_devices_irq(state) == 0);
+    assert(write_word(state, IRQ_ENABLE, 1u << bit) == CONS32_BUS_READY);
+    assert(cons32_devices_irq(state) == 1);
+    assert(write_word(state, IRQ_ACK, 1u << bit) == CONS32_BUS_READY);
+    if (level) {
+        /* A level source still asserted sets the bit again in the same edge's tick. */
+        assert(read_word(state, IRQ_PENDING) == CONS32_BUS_READY);
+        tick(state, 1);
+        assert(read_word(state, IRQ_PENDING) == (CONS32_BUS_READY | (1u << bit)));
+    } else {
+        assert(read_word(state, IRQ_PENDING) == CONS32_BUS_READY);
+        assert(cons32_devices_irq(state) == 0);
+    }
+    assert(write_word(state, IRQ_ENABLE, 0) == CONS32_BUS_READY);
+    write_word(state, IRQ_ACK, 0x1f);
+}
+
+static void test_irq_registers(uint8_t *state)
+{
+    cons32_devices_reset(state);
+    assert(read_word(state, IRQ_PENDING) == CONS32_BUS_READY);
+    assert(read_word(state, IRQ_ENABLE) == CONS32_BUS_READY);
+    assert(write_word(state, IRQ_PENDING, 1) == FAILURE);
+    assert(read_word(state, IRQ_ACK) == FAILURE);
+    assert(read_word(state, IRQ_ACK + 4) == FAILURE);
+    assert(write_word(state, IRQ_ENABLE, 0xffffffe5) == CONS32_BUS_READY);
+    assert(read_word(state, IRQ_ENABLE) == (CONS32_BUS_READY | 5));
+    write_word(state, IRQ_ENABLE, 0);
+}
+
+static void test_irq_sources_latch_and_ack(uint8_t *state)
+{
+    test_irq_registers(state);
+    /* Timer 0 and timer 1: reload 2 expires on the second tick. */
+    assert(write_word(state, TIMERS, 2) == CONS32_BUS_READY);
+    tick(state, 1);
+    assert(read_word(state, IRQ_PENDING) == CONS32_BUS_READY);
+    tick(state, 1);
+    expect_irq_source(state, 0, 0);
+    assert(write_word(state, TIMERS, 0) == CONS32_BUS_READY);
+    assert(write_word(state, TIMERS + 16, 1) == CONS32_BUS_READY);
+    tick(state, 1);
+    expect_irq_source(state, 1, 0);
+    assert(write_word(state, TIMERS + 16, 0) == CONS32_BUS_READY);
+    /* Same-edge ordering: an ACK before the tick of an expiry edge leaves the bit set. */
+    assert(write_word(state, TIMERS, 1) == CONS32_BUS_READY);
+    assert(write_word(state, IRQ_ACK, 1) == CONS32_BUS_READY);
+    tick(state, 1);
+    assert(read_word(state, IRQ_PENDING) == (CONS32_BUS_READY | 1));
+    write_word(state, TIMERS, 0);
+    write_word(state, IRQ_ACK, 0x1f);
+
+    /* Input FIFO: a level source. */
+    assert(cons32_input_push(state, 0x07000041));
+    assert(read_word(state, IRQ_PENDING) == CONS32_BUS_READY);
+    tick(state, 1);
+    expect_irq_source(state, 2, 1);
+    assert(read_word(state, INPUT + 4) == (CONS32_BUS_READY | 0x07000041));
+    tick(state, 1);
+    write_word(state, IRQ_ACK, 4);
+    assert(read_word(state, IRQ_PENDING) == CONS32_BUS_READY);
+
+    /* Disk: complete (status 2) on the edge of completion, invalid LBA (status 3) on the command. */
+    assert(write_word(state, DISK + 512, 3) == CONS32_BUS_READY);
+    assert(write_word(state, DISK + 520, 1) == CONS32_BUS_READY);
+    tick(state, 31);
+    assert(read_word(state, IRQ_PENDING) == CONS32_BUS_READY);
+    tick(state, 1);
+    expect_irq_source(state, 3, 0);
+    assert(write_word(state, DISK + 512, CONS32_SECTOR_COUNT) == CONS32_BUS_READY);
+    assert(write_word(state, DISK + 520, 1) == CONS32_BUS_READY);
+    assert(read_word(state, DISK + 516) == (CONS32_BUS_READY | 3));
+    expect_irq_source(state, 3, 0);
+
+    /* Inbound mailbox: a level source until the guest reads the word. */
+    assert(cons32_mail_send(state, 9));
+    tick(state, 1);
+    expect_irq_source(state, 4, 1);
+    assert(read_word(state, MAIL + 4) == (CONS32_BUS_READY | 9));
+    write_word(state, IRQ_ACK, 0x10);
+    tick(state, 1);
+    assert(read_word(state, IRQ_PENDING) == CONS32_BUS_READY);
+}
+
+static void test_char_event_push(uint8_t *state)
+{
+    cons32_devices_reset(state);
+    assert(cons32_input_push(state, 0x07000041));
+    assert(cons32_input_push(state, 0x0710ffff));
+    assert(read_word(state, INPUT + 4) == (CONS32_BUS_READY | 0x07000041));
+    assert(read_word(state, INPUT + 4) == (CONS32_BUS_READY | 0x0710ffff));
+}
+
+static void test_irq_state_validation(uint8_t *state)
+{
+    cons32_devices_reset(state);
+    assert(cons32_devices_valid(state));
+    uint8_t *words = state + CONS32_FONT_OFFSET + CONS32_FONT_BYTES;
+    for (uint32_t index = 22; index <= 23; index++) {
+        words[4 * index + 1] = 1; /* 0x100 is above 0x1f. */
+        assert(!cons32_devices_valid(state));
+        words[4 * index + 1] = 0;
+        words[4 * index] = 0x1f;
+        assert(cons32_devices_valid(state));
+        words[4 * index] = 0x20;
+        assert(!cons32_devices_valid(state));
+        words[4 * index] = 0;
+    }
+    for (uint32_t index = 24; index < 32; index++) {
+        words[4 * index] = 1;
+        assert(!cons32_devices_valid(state));
+        words[4 * index] = 0;
+    }
+    assert(cons32_devices_valid(state));
 }
 
 int main(void)
@@ -231,6 +353,9 @@ int main(void)
     test_audio(state);
     test_text_registers(state);
     test_text_ram_and_font_bus(state);
+    test_irq_sources_latch_and_ack(state);
+    test_char_event_push(state);
+    test_irq_state_validation(state);
     assert(cons32_devices_valid(state));
     free(state);
     puts("Peripheral register, timing and queue tests passed");

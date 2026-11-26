@@ -183,6 +183,24 @@ static void place_layout_names(Gen *g)
     }
 }
 
+/* Every operand must name a placed symbol: anything else is a code generator bug, which would
+ * otherwise resolve silently to address 0. */
+static void check_placed(Gen *g)
+{
+    const Image *im = g->im;
+    int i;
+
+    for (i = 0; i < im->count; i++) {
+        const Insn *in = &im->code[i];
+
+        if (in->kind == OPND_REF && !im->syms[in->ref].placed) {
+            diag_error(NULL, 0, 0, "internal error: symbol %s is referenced but never placed",
+                       im->syms[in->ref].name != NULL ? im->syms[in->ref].name : "(label)");
+            return;
+        }
+    }
+}
+
 static void gen_program(Gen *g)
 {
     Obj *obj;
@@ -194,11 +212,7 @@ static void gen_program(Gen *g)
         }
     }
     gen_helpers(g);
-    for (obj = g->prog->objects; obj != NULL; obj = obj->next) {
-        if (!obj->is_function && obj->is_defined) {
-            gen_static_object(g, obj);
-        }
-    }
+    gen_static_objects(g);
 }
 
 int codegen(Program *p, Image *out)
@@ -229,6 +243,7 @@ int codegen(Program *p, Image *out)
     }
     if (diag_count() == 0) {
         place_layout_names(&g);
+        check_placed(&g);
     }
     free(g.ids);
     free(g.slots);

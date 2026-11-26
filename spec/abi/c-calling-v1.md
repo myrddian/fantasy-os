@@ -64,12 +64,12 @@ A record is copied in units of its alignment, capped at 4: words for an alignmen
 A variadic function `f(a, b, ...)` finds the variadic word count W on top of the stack and the W variadic words beneath it. Its prologue, after `ENTER m`:
 
 1. pops W into a frame slot;
-2. computes `R = RSP − 4W` (`RDCTX 1`). If R is below RS_LIMIT (`RDCTX 4`, unsigned) it executes `ENTER 0xFFFFFFFC`, which always traps with reason 4 and changes nothing, so a variadic call that cannot fit is a return stack overflow like any other;
+2. computes `R = RSP − 4W` (`RDCTX 1`). W is a compile-time constant of the call site and the variadic words came off the 1 MiB data stack, so 4W is below 2^20 and RSP − 4W, with RSP at least `00F00000`, cannot wrap. If R is below RS_LIMIT (`RDCTX 4`, unsigned) it executes `ENTER 0xFFFFFFFC`, which always traps with reason 4 and changes nothing, so a variadic call that cannot fit is a return stack overflow like any other;
 3. otherwise stores R as the **variadic base** in a frame slot and writes RSP ← R (`WRCTX 1`). The 4W bytes from R up to the old RSP now extend the frame. `LEAVE` sets RSP ← FP and so releases them;
 4. pops the variadic words into that area: the first variadic word at R, word i at R + 4i;
 5. then pops the named parameters as any function does.
 
-This is the only write of RSP outside the kernel. It only moves RSP down inside the running task's return stack, and an interrupt taken between any two of these instructions pushes and pops its return address below the current RSP, so the sequence is interrupt-safe.
+This is the only write of RSP outside the kernel, and [native ISA v2](../isa/native-v2.md#context-registers) records it as the one sanctioned exception. It only moves RSP down inside the running task's return stack, and an interrupt taken between any two of these instructions pushes and pops its return address below the current RSP, so the sequence is interrupt-safe.
 
 `va_list` is `char *`. The operations walk the frame copy:
 

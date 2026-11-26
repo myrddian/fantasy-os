@@ -30,7 +30,9 @@ static Node *var_node(Parser *ps, Obj *obj, const Token *tok)
 
     n->obj = obj;
     n->type = obj->type;
-    obj->is_used = 1;
+    if (ps->in_sizeof == 0) {
+        obj->is_used = 1; /* a sizeof operand is not a use (C99 6.9p5) */
+    }
     return n;
 }
 

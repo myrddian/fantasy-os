@@ -69,7 +69,7 @@ int gen_label_ref(Gen *g, int prog_id);
 int gen_helper(Gen *g, Helper h);
 
 /* codegen_data.c */
-void gen_static_object(Gen *g, Obj *obj);
+void gen_static_objects(Gen *g);
 void gen_helpers(Gen *g);
 
 /* codegen_expr.c */

@@ -54,14 +54,25 @@ static Node *loop_body(Parser *ps, Node *n)
     return body;
 }
 
+/* An else-if chain is built in a loop, so its length does not count as nesting. */
 static Node *parse_if(Parser *ps, Node *n)
 {
-    n->cond = parse_paren_condition(ps, "if");
-    n->then = parse_stmt(ps);
-    if (ps_accept_keyword(ps, "else")) {
-        n->els = parse_stmt(ps);
+    Node *first = n;
+
+    for (;;) {
+        n->cond = parse_paren_condition(ps, "if");
+        n->then = parse_stmt(ps);
+        if (!ps_accept_keyword(ps, "else")) {
+            return first;
+        }
+        if (!ps_at_keyword(ps, "if")) {
+            n->els = parse_stmt(ps);
+            return first;
+        }
+        n->els = new_stmt(ps, ND_IF, ps->tok);
+        n = n->els;
+        ps_advance(ps);
     }
-    return n;
 }
 
 static Node *parse_do(Parser *ps, Node *n)
@@ -220,7 +231,10 @@ Node *parse_stmt(Parser *ps)
     Node *n;
 
     if (!ps_nest(ps, NEST_STMT)) {
-        return new_stmt(ps, ND_BLOCK, ps->tok);
+        n = new_stmt(ps, ND_BLOCK, ps->tok);
+        ps_skip_statement(ps);
+        ps->panic = 0; /* the statement is consumed whole: nothing left to cascade */
+        return n;
     }
     n = statement(ps);
     ps_unnest(ps, NEST_STMT);

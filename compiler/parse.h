@@ -69,6 +69,8 @@ typedef struct Parser {
     Node *sw;           /* innermost switch */
     int panic;          /* a syntax error was reported; quiet until the next sync point */
     int nesting[NEST_KINDS];
+    int nest_reported[NEST_KINDS]; /* the cap error was given inside this outermost construct */
+    int in_sizeof;      /* inside a sizeof operand, which is not a use (C99 6.9p5) */
 } Parser;
 
 /* parse_util.c */
@@ -85,10 +87,14 @@ void ps_syntax_error(Parser *ps, const char *fmt, const char *arg);
 void ps_sync(Parser *ps);
 void ps_skip_balanced(Parser *ps);
 void ps_skip_braces(Parser *ps);
-/* Enters one level of kind. Past MAX_NESTING it reports "<kind> nested too deeply" and
- * returns 0 without entering; otherwise the caller leaves with ps_unnest. */
+/* Enters one level of kind. Past MAX_NESTING it reports "<kind> nested too deeply", once per
+ * outermost construct of that kind, and returns 0 without entering; otherwise the caller leaves
+ * with ps_unnest. */
 int ps_nest(Parser *ps, NestKind kind);
 void ps_unnest(Parser *ps, NestKind kind);
+
+/* parse_skip.c: skips one whole statement, after a nesting-cap error. */
+void ps_skip_statement(Parser *ps);
 
 /* scope.c */
 void scope_push(Parser *ps);

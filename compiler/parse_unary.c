@@ -73,9 +73,13 @@ static Node *parse_sizeof(Parser *ps, const Token *tok)
         if (!ps_at(ps, "{")) {
             return sema_sizeof(ps, t, tok);
         }
+        ps->in_sizeof++;
         e = parse_postfix_tail(ps, compound_literal(ps, t, open));
+        ps->in_sizeof--;
     } else {
+        ps->in_sizeof++;
         e = parse_unary(ps);
+        ps->in_sizeof--;
     }
     if (sema_is_error(e)) {
         return e;

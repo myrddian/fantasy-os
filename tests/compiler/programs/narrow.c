@@ -1,8 +1,10 @@
-// expect: 0x38F9
-// c = 200 is -56, uc 200, s = 40000 is -25536, us 40000: 14608.
-// buf[i] = (char)(i * 40): 0 40 80 120 -96 -56 -16 24, sum 96: 14704.
-// uc 255 + 1 wraps to 0. c 127 + 1 wraps to -128: 14576. *px += 3 makes x 8: 14584.
-// _Bool b = 7 is 1: 14585 = 0x38F9.
+// expect: 0x14421
+// Values are weighted by position (k = 1..9), so a swapped signed and unsigned load shows.
+// k1 c = 200 is -56: -56. k2 uc 200: 400. k3 s = 40000 is -25536: -76608. k4 us 40000: 160000.
+// buf[i] = (char)(i * 40) is 0 40 80 120 -96 -56 -16 24, weighted by i + 1:
+//   0 + 80 + 240 + 480 - 480 - 336 - 112 + 192 = 64.
+// k6 uc 255 + 1 wraps to 0: 0. k7 c 127 + 1 wraps to -128: -896. k8 x 5 + 3 = 8: 64.
+// k9 _Bool b = 7 is 1: 9. Sum 82977 = 0x14421.
 int main(void)
 {
     char c = (char)200;
@@ -17,24 +19,24 @@ int main(void)
     int *px = &x;
     _Bool b = 7;
 
-    r += c;
-    r += uc;
-    r += s;
-    r += us;
+    r += 1 * c;
+    r += 2 * uc;
+    r += 3 * s;
+    r += 4 * us;
     for (i = 0; i < 8; i++) {
         *p++ = (char)(i * 40);
     }
     for (i = 0; i < 8; i++) {
-        r += buf[i];
+        r += (i + 1) * buf[i];
     }
     uc = 255;
     uc++;
-    r += uc;
+    r += 6 * uc;
     c = 127;
     c++;
-    r += c;
+    r += 7 * c;
     *px += 3;
-    r += x;
-    r += b;
+    r += 8 * x;
+    r += 9 * b;
     return r;
 }

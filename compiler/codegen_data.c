@@ -87,20 +87,43 @@ static void gen_data(Gen *g, Obj *obj, int id)
     free(d.refs);
 }
 
-/* Anonymous objects that nothing references (copies from re-parsed initializers) are left out. */
-void gen_static_object(Gen *g, Obj *obj)
+static void gen_static_object(Gen *g, Obj *obj)
 {
-    int id;
+    int id = gen_obj_ref(g, obj);
 
-    if (obj->name == NULL && !obj->is_used) {
-        return;
-    }
-    id = gen_obj_ref(g, obj);
     if (obj->init.items == NULL) {
         image_reserve_bss(g->im, id, (uint32_t)(obj->type->size > 0 ? obj->type->size : 4));
         return;
     }
     gen_data(g, obj, id);
+}
+
+/* Emits every named static object, then every anonymous one that code or data refers to,
+ * repeating until the set is closed, since data can refer to further anonymous objects.
+ * Anonymous objects nothing refers to (copies from re-parsed initializers, or used only
+ * inside sizeof) are left out. Runs after the functions, so their references are known. */
+void gen_static_objects(Gen *g)
+{
+    char *done = calloc((size_t)g->prog->next_id + 1u, 1);
+    int changed = 1;
+    Obj *obj;
+
+    if (done == NULL) {
+        abort();
+    }
+    while (changed) {
+        changed = 0;
+        for (obj = g->prog->objects; obj != NULL; obj = obj->next) {
+            if (obj->is_function || !obj->is_defined || done[obj->id] ||
+                (obj->name == NULL && g->ids[obj->id] < 0)) {
+                continue;
+            }
+            done[obj->id] = 1;
+            changed = 1;
+            gen_static_object(g, obj);
+        }
+    }
+    free(done);
 }
 
 /* dst src n -> dst, copying units of size unit from the highest one down. */

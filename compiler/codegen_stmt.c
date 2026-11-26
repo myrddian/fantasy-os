@@ -125,21 +125,29 @@ void gen_return(Gen *g, Node *value)
     gen_op(g, OP_RET);
 }
 
+/* An else-if chain is walked in a loop, so its length costs no host recursion. */
 static void gen_if(Gen *g, Node *n)
 {
-    int els = gen_new_label(g);
     int end = gen_new_label(g);
 
-    gen_branch_false(g, n->cond, els);
-    gen_stmt(g, n->then);
-    if (n->els != NULL) {
+    for (;;) {
+        int els = gen_new_label(g);
+
+        gen_branch_false(g, n->cond, els);
+        gen_stmt(g, n->then);
+        if (n->els == NULL) {
+            gen_label(g, els);
+            break;
+        }
         gen_jump(g, OP_JMP, end);
+        gen_label(g, els);
+        if (n->els->kind != ND_IF) {
+            gen_stmt(g, n->els);
+            break;
+        }
+        n = n->els;
     }
-    gen_label(g, els);
-    if (n->els != NULL) {
-        gen_stmt(g, n->els);
-        gen_label(g, end);
-    }
+    gen_label(g, end);
 }
 
 /* while, do and for: top, continue and break labels around cond, body and inc. */

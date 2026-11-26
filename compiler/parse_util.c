@@ -175,7 +175,10 @@ int ps_nest(Parser *ps, NestKind kind)
                                                   "initializer", "struct or union"};
 
     if (ps->nesting[kind] >= MAX_NESTING) {
-        ps_syntax_error(ps, "%s nested too deeply", names[kind]);
+        if (!ps->nest_reported[kind]) {
+            ps_syntax_error(ps, "%s nested too deeply", names[kind]);
+        }
+        ps->nest_reported[kind] = 1; /* once until this outermost construct ends */
         return 0;
     }
     ps->nesting[kind]++;
@@ -185,4 +188,7 @@ int ps_nest(Parser *ps, NestKind kind)
 void ps_unnest(Parser *ps, NestKind kind)
 {
     ps->nesting[kind]--;
+    if (ps->nesting[kind] == 0) {
+        ps->nest_reported[kind] = 0;
+    }
 }

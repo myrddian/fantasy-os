@@ -93,5 +93,6 @@ bool test_load_argv(void);
 bool test_load_argv_edges(void);
 bool test_load_argv_pointers(void);
 bool test_load_heap_sizes(void);
+bool test_load_heap_request(void);
 
 #endif

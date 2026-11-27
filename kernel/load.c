@@ -155,16 +155,43 @@ static int32_t start_program(Task *self, const ElfObject *object, const LoadRequ
     return id;
 }
 
-/* Places, links and starts the object at self->load_file. */
-static int32_t link_program(Task *self, uint32_t size, const LoadRequest *request)
+/* The program's heap request: the initial word of a global __cc_heap_pages that lies wholly in
+ * .data, or 0 for none. A definition anywhere else, such as .bss, asks for nothing. */
+static uint32_t heap_request(const ElfObject *object)
+{
+    ElfSymbol symbol;
+    uint32_t pages;
+    uint32_t i;
+
+    for (i = object->first_global; i < object->symbol_count; i++) {
+        elf_symbol(object, i, &symbol);
+        if (symbol.section == ELF_DATA && object->length[ELF_DATA] >= 4u &&
+            symbol.value <= object->length[ELF_DATA] - 4u &&
+            strcmp(symbol.name, "__cc_heap_pages") == 0) {
+            memcpy(&pages, object->file + object->offset[ELF_DATA] + symbol.value, 4u);
+            return pages;
+        }
+    }
+    return 0;
+}
+
+/* Places, links and starts the object at self->load_file. The heap is the larger of the
+ * caller's and the program's request, so a request above the pool fails with -3 as the
+ * caller's own would. */
+static int32_t link_program(Task *self, uint32_t size, LoadRequest *request)
 {
     ElfObject object;
     uint32_t block;
     uint32_t data;
+    uint32_t asked;
     int32_t result = elf_parse(self->load_file, size, &object);
 
     if (result != 0) {
         return result;
+    }
+    asked = heap_request(&object);
+    if (asked > request->heap_pages) {
+        request->heap_pages = asked;
     }
     if (object.length[ELF_BSS] > CODE_AREA_END - PROGRAM_AREA_START) {
         return KERR_NO_SPACE;
@@ -197,12 +224,12 @@ static int32_t link_program(Task *self, uint32_t size, const LoadRequest *reques
 }
 
 /* Runs the program object at path as a task named for the file at priority, with args, NULL for
- * none, and a heap of heap_pages pages, 16 for 0. Returns its id, -4 for a path or args that is
- * not a string in RAM (args.c) or a bad priority, the file call's error, -3 when the system
- * heap, the code area, the symbol table or the pool has no room, or the heap none for the
- * arguments, -9 for a file that is not a program object, -8 for a corrupt one, -10 for a symbol
- * nobody exports, -2 for an exported function whose name is exported already or -7 when 64
- * tasks exist. A failed run changes nothing. */
+ * none, and a heap of heap_pages pages, 16 for 0, or of the program's __cc_heap_pages when that
+ * is larger. Returns its id, -4 for a path or args that is not a string in RAM (args.c) or a bad
+ * priority, the file call's error, -3 when the system heap, the code area, the symbol table or
+ * the pool has no room, or the heap none for the arguments, -9 for a file that is not a program
+ * object, -8 for a corrupt one, -10 for a symbol nobody exports, -2 for an exported function
+ * whose name is exported already or -7 when 64 tasks exist. A failed run changes nothing. */
 int32_t TaskRunWith(const char *path, const char *args, int32_t priority, uint32_t heap_pages)
 {
     Task *self = sched_current();

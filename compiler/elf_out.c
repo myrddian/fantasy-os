@@ -71,23 +71,13 @@ static void assign_symbols(ElfOut *e)
     }
 }
 
-static void put_sym(Buffer *b, uint32_t name, uint32_t value, int bind, int type, uint32_t shndx)
-{
-    elf_put_u32(b, name);
-    elf_put_u32(b, value);
-    elf_put_u32(b, 0);
-    buf_putc(b, (char)((bind << 4) | type));
-    buf_putc(b, 0);
-    elf_put_u16(b, shndx);
-}
-
 /* STT_FUNC in .text, STT_OBJECT in .data or .bss, otherwise STT_NOTYPE. */
 static int sym_type(int sec)
 {
     if (sec == SEC_TEXT) {
-        return 2;
+        return STT_FUNC;
     }
-    return sec == SEC_DATA || sec == SEC_BSS ? 1 : 0;
+    return sec == SEC_DATA || sec == SEC_BSS ? STT_OBJECT : STT_NOTYPE;
 }
 
 /* Adds every named symbol of the given binding (0 local, 1 global) to .symtab and .strtab. */
@@ -103,8 +93,8 @@ static void put_named(ElfOut *e, int bind, int *index)
         if (s->name == NULL || (s->is_local ? 0 : 1) != bind) {
             continue;
         }
-        put_sym(&e->sec[SEC_SYMTAB], (uint32_t)strtab->len, e->sym_off[i], bind, sym_type(sec),
-                (uint32_t)sec);
+        elf_put_symbol(&e->sec[SEC_SYMTAB], (uint32_t)strtab->len, e->sym_off[i], bind,
+                       sym_type(sec), (uint32_t)sec);
         buf_puts(strtab, s->name);
         buf_putc(strtab, '\0');
         e->sym_index[i] = *index;
@@ -119,9 +109,9 @@ static void build_symtab(ElfOut *e)
     int k;
 
     buf_putc(&e->sec[SEC_STRTAB], '\0');
-    put_sym(&e->sec[SEC_SYMTAB], 0, 0, 0, 0, 0);
+    elf_put_symbol(&e->sec[SEC_SYMTAB], 0, 0, 0, 0, 0);
     for (k = SEC_TEXT; k <= SEC_BSS; k++) {
-        put_sym(&e->sec[SEC_SYMTAB], 0, 0, 0, 3, (uint32_t)k);
+        elf_put_symbol(&e->sec[SEC_SYMTAB], 0, 0, STB_LOCAL, STT_SECTION, (uint32_t)k);
     }
     put_named(e, 0, &index);
     e->first_global = index;
@@ -189,7 +179,7 @@ void elf_write(const Image *im, Buffer *b)
     assign_symbols(&e);
     build_symtab(&e);
     build_contents(&e);
-    elf_write_file(&e, b);
+    elf_write_file(e.sec, im->bss_end - im->bss_start, (uint32_t)e.first_global, b);
     for (k = 0; k < SEC_COUNT; k++) {
         buf_free(&e.sec[k]);
     }

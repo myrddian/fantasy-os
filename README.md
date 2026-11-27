@@ -175,6 +175,53 @@ build/cons32-monitor --native build/print.c32n --max-clocks 50000000 --text buil
 
 The monitor reports `Halted` with `TOS=00000007`, and the first four lines of `build/print.txt` are `Hello, HolyC32!`, `6 * 7 = 42`, `abc-x 255` and `done`. The [compiler tests](tests/compiler/run.sh) compile and run every program under `tests/compiler/programs` this way and check diagnostics, `--check` and `-E` output.
 
+### The linker
+
+`ld` merges ELF objects into one program object ([merged objects](spec/abi/elf-v1.md#merged-objects)). `make` builds it as `build/cons32-ld`. Like the compiler, it is written in the compiler's subset behind `compiler/sys.h`, and `make ld-selfcheck` builds it with `cons32cc` and runs the image to its first host request. Every symbol of the output is local except `__cc_entry`, `__cc_heap_pages` and the names given with `--export`, and names that no object defines stay undefined as kernel imports.
+
+```sh
+build/cons32cc -I compiler/runtime/include tests/ld/fixtures/main.c -o build/main.o
+build/cons32cc -I compiler/runtime/include tests/ld/fixtures/count.c -o build/count.o
+build/cons32cc -I compiler/runtime/include tests/ld/fixtures/table.c -o build/table.o
+build/cons32-ld -o build/linked.o build/main.o build/count.o build/table.o
+```
+
+`make test-ld` links multi-file programs this way and runs them through `elflink` against their `--compile-all` builds, and checks the symbol table, deterministic output and the failures.
+
+### The compiler and the linker on CONS-32
+
+The system disk carries both tools as CONS-32 programs, `/BIN/CC` and `/BIN/LD`. `make` compiles each of their sources on its own with `build/cons32cc`, using `compiler/sys_cons32.c`, which implements `compiler/sys.h` with the kernel's file calls and the console, and links the objects with `build/cons32-ld` into `build/programs/CC` and `build/programs/LD`. Each defines `__cc_heap_pages`, a heap request that the loader honours ([programs](spec/abi/kernel-v1.md#programs)): 768 pages for CC and for LD, which holds its inputs and output in memory and needs 497 to 512 to link CC. CC and LD together ask for more than the 1,024-page pool, so they cannot run at the same time. On CONS-32, CC searches `/SYS/INCLUDE`, which holds the runtime's headers and `kernel.h`, after its `-I` directories. In the shell:
+
+```text
+/> cd /SRC/T
+/SRC/T> run CC hello.c
+/SRC/T> run CC -I INC util_with_long_name.HC
+/SRC/T> run LD -o HELLO hello.o util_with_long_name.o
+/SRC/T> run ./HELLO
+```
+
+`make test-kernel` runs these steps in the shell through MCP. Since the MCP disk is read-only, it then runs them again in the monitor with `/BIN/TST/CCBUILD` as the session and checks that the objects and the program that session wrote are byte-identical to the host's.
+
+### make
+
+`make [-f FILE] [TARGET]` reads `MAKEFILE` and rebuilds the out-of-date targets ([make v1](spec/tools/make-v1.md)): rules `target: deps` with tab-indented commands, `NAME = value` with `$(NAME)` and `#` comments. A command is a program and its arguments run directly, without a shell, and a target is rebuilt when it is missing or a dependency's stamp is newer: the FAT v2 change stamp on CONS-32, the modification time on the host. `make` builds it as `build/cons32-make`, in the compiler's subset behind `compiler/sys.h`; `make make-selfcheck` builds it with `cons32cc` and runs the image to its first host request, and `make test-make` runs it on temporary directories. The system disk carries it as `/BIN/MAKE`, built like CC and LD, with a heap request of 32 pages, and `/SRC/T/MAKEFILE` builds the program above:
+
+```text
+/SRC/T> run MAKE
+CC hello.c
+CC -I INC util_with_long_name.HC
+LD -o HELLO hello.o util_with_long_name.o
+exit 0
+```
+
+On CONS-32 a bare command name is found in `/BIN` and then `/DEMO`, as the shell finds it; on the host it is found in `PATH`.
+
+### Self-hosting
+
+`make test-selfhost` is the self-hosting proof ([ADR 0015](docs/adr/0015-system-utilities.md#the-self-hosting-proof)): CONS-32 rebuilds its compiler from its own disk. `build/selfhost.img` is the system disk plus `/SRC/CC`, which holds every source and header of `/BIN/CC` and a `MAKEFILE` that `tests/selfhost/makefile.sh` generates from the Makefile's list of CC's sources, so the two builds cannot drift. The self-host kernel, `build/kernel-selfhost.c32n` with `kernel/test/selfhost_main.c` as its `KernelMain`, runs `/BIN/MAKE` in `/SRC/CC` and halts with TOS `600D` only when make exits 0. Make compiles each of the 73 sources with `/BIN/CC` and links them with `/BIN/LD`. The test then checks that every object and the linked `/SRC/CC/CC` equal, byte for byte, the host's per-file build in `build/cons32-objs` and `build/programs/CC`. Last, it installs the machine-built compiler as `/BIN/CC` in `build/selfhost-out.img`, boots the ordinary kernel on that disk and compiles, links and runs `/SRC/T/hello.c` with it.
+
+The monitor takes at most 4,294,967,295 clocks in one run, so the test runs the build in chunks of 4,000,000,000 clocks, each restoring the snapshot the one before saved. A full run takes 20,075,272,007 clocks, about 21 minutes of machine time at 16,000 clocks per millisecond, in 6 chunks, and about 13 minutes of wall time on an Apple-silicon Mac. The test allows 8 chunks, about 1.6 times the measured run. That run time is why `make test-selfhost` is not part of `make test`.
+
 ## The kernel
 
 The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface](spec/abi/kernel-v1.md)) is C compiled by `cons32cc` into a C32N v3 image. It boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table, writes the info block at `003FFF00` that debuggers read, mounts the disk and runs tasks under preemptive priority scheduling. It then boots the session program that `/SYS/BOOT.CFG` names, falling back to `/BIN/SHELL` when the file names none, and supervises it: a session that ends within a second is run again only after a one-second sleep, and after 5 such quick ends supervision stops. A session other than the shell that cannot start for lack of a slot or space is tried 5 times, and then the shell runs instead. The shell is run again whenever it ends. The system disk keeps system programs in `/BIN`, test programs in `/BIN/TST` and demo programs in `/DEMO`; the shell runs a bare program name from `/BIN`, else `/DEMO`.
@@ -299,7 +346,7 @@ build/cons32-disk old-v1.img upgrade
 | Peripherals | [MMIO map and protocol](spec/devices/mmio-v4.md), the [FAT-simple disk format](spec/disk/fat-v2.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
 | Graphics | C17 reference model, SDL display and headless export implemented. [Plan G1](docs/superpowers/plans/2026-11-26-graphics-device.md), [host measurements](docs/superpowers/specs/2026-11-26-graphics-design.md#open-measurements) and [ADR 0013](docs/adr/0013-graphics-device.md) (Proposed) |
 | Sound | Device and host support ([S1](docs/superpowers/plans/2026-11-26-sound-hardware.md)) and kernel MOD player, synth demo and generated MOD ([S2](docs/superpowers/plans/2026-11-26-sound-software.md)) implemented. `make test-sound` and `make test-sound-software` verify them |
-| Compiler | `cons32cc` for C and [HolyC32](spec/lang/holyc32-v1.md), the [C builtins](spec/lang/c-builtins-v1.md) for the kernel, the [C calling convention](spec/abi/c-calling-v1.md), [ELF relocatable objects](spec/abi/elf-v1.md) checked by the `elflink` test linker, the freestanding runtime and the self-check |
+| Compiler | `cons32cc` for C and [HolyC32](spec/lang/holyc32-v1.md), the [C builtins](spec/lang/c-builtins-v1.md) for the kernel, the [C calling convention](spec/abi/c-calling-v1.md), [ELF relocatable objects](spec/abi/elf-v1.md) checked by the `elflink` test linker, the `ld` object linker, the freestanding runtime and the self-check |
 | Kernel | [Interface v1](spec/abi/kernel-v1.md): boot, the system heap, the page pool, the symbol table and shims, the info block, tasks, the file system, the loader, console input and the HolyC32 shell, and the kernel-aware MCP tools `crash_report`, `task_list` and `symbol_lookup` |
 | Later machine work | Self-hosted compiler and HolyC32 REPL, Lisp, MCP resources and remote/multi-client control |
 | Hardware work | [FPGA migration and verification plan](docs/fpga-and-verification.md). RTL and physical testing remain future milestones. |

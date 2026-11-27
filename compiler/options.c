@@ -136,5 +136,9 @@ int options_parse(Options *opt, int argc, char **argv)
         }
         i += used;
     }
+#ifdef OPTIONS_SYSTEM_INCLUDE
+    opt->includes[opt->include_count] = OPTIONS_SYSTEM_INCLUDE;
+    opt->include_count++;
+#endif
     return check_combinations(opt);
 }

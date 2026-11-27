@@ -392,8 +392,8 @@ $(eval $(call kernel_image,kernel-sound-desktop,$(KERNEL_CORE_SOURCES) tests/int
 $(foreach demo,$(SOUND_DEMOS),$(eval $(call kernel_image,demo-$(demo),$(KERNEL_CORE_SOURCES) \
     examples/sound/demo_boot.c examples/sound/demo-$(demo).c)))
 
-demo-copper-steps demo-synth: demo-%: build/demo-%.c32n build/cons32-desktop build/system.img
-	build/cons32-desktop --disk build/system.img $<
+demo-copper-steps demo-synth: demo-%: build/demo-%.c32n build/demo-%.o build/cons32-desktop build/system.img
+	build/cons32-desktop --disk build/system.img --symbols build/demo-$*.o $<
 
 # The system disk: /BIN holds the system programs, the shell (one program object built from
 # system/shell/shell.HC, which includes the other system/shell files) and the MOD player.
@@ -503,21 +503,23 @@ build/debugview/%.c32n: tests/debugview/%.s32 build/cons32-native
 	mkdir -p $(@D)
 	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
 
-test-debugview: $(MACHINE_SOURCES) build/libcons32.a $(DEBUGVIEW_FIXTURES) build/kernel.c32n build/system.img
+test-debugview: $(MACHINE_SOURCES) build/libcons32.a $(DEBUGVIEW_FIXTURES) build/kernel.c32n build/kernel.o \
+		build/system.img
 	$(ODIN) test simulator/debugview $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/debugview-test
 
 # The debug window's drawing layer and layout. It imports debugview, so it links the same library.
-test-debugui: $(MACHINE_SOURCES) build/libcons32.a $(DEBUGVIEW_FIXTURES) build/kernel.c32n build/system.img
+test-debugui: $(MACHINE_SOURCES) build/libcons32.a $(DEBUGVIEW_FIXTURES) build/kernel.c32n build/kernel.o \
+		build/system.img
 	$(ODIN) test simulator/debugui $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/debugui-test
 
 test-desktop: build/cons32-desktop build/cons32-disk build/devices-demo.c32n build/disk-read.c32n \
               build/graphics-export.ppm build/kernel-sound-desktop.c32n build/system.img \
-              build/debugview/calls.c32n
+              build/debugview/calls.c32n build/kernel.o
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
 	    $(ODIN) test simulator/desktop $(ODIN_FLAGS) $(ODIN_STYLE) -vet $(SDL2_LINK) -out:build/desktop-test
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once build/devices-demo.c32n
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy sh tests/integration/desktop.sh \
-		build/cons32-desktop build/cons32-disk build/disk-read.c32n build/devices-demo.c32n
+		build/cons32-desktop build/cons32-disk build/disk-read.c32n build/devices-demo.c32n build/kernel.o
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once \
 	    --vblanks $(GRAPHICS_VBLANKS) --frame build/desktop-graphics.ppm build/graphics-demo.c32n
 	cmp build/desktop-graphics.ppm build/graphics-export.ppm

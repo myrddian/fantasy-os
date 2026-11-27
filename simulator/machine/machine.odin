@@ -21,6 +21,9 @@ Machine :: struct {
 	// The C32N version of the last image load_native accepted, 1 to 4, or 0 before one, so that
 	// a debugger decodes the code as the image was assembled. Reset and snapshots leave it alone.
 	version:     int,
+	// The kernel object's symbols loaded with --symbols (kernel_object.odin), empty without one.
+	// Reset and snapshots leave them alone.
+	kernel_object: Kernel_Object,
 }
 
 Bus_Request :: struct {
@@ -115,6 +118,7 @@ init :: proc(machine: ^Machine, allocator := context.allocator, ram_bytes: u32 =
 }
 
 destroy :: proc(machine: ^Machine) {
+	destroy_kernel_object(&machine.kernel_object, machine.allocator)
 	delete(machine.devices, machine.allocator)
 	delete(machine.rom, machine.allocator)
 	delete(machine.ram, machine.allocator)

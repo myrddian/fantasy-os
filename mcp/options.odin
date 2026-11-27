@@ -5,11 +5,11 @@ import "core:os"
 import cpu "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
-USAGE :: "Usage: cons32-mcp [PROGRAM.c32u | PROGRAM.c32n] [--disk FILE] [--ram-mib N]"
+USAGE :: "Usage: cons32-mcp [PROGRAM.c32u | PROGRAM.c32n] [--disk FILE] [--ram-mib N] [--symbols KERNEL.o]"
 
 Options :: struct {
-	program, disk: string,
-	ram_bytes:     u32,
+	program, disk, symbols: string,
+	ram_bytes:              u32,
 }
 
 // Reads the command line after the program name. The disk is read-only here: it is loaded and never
@@ -26,12 +26,13 @@ parse_options :: proc(args: []string) -> (options: Options, ok: bool) {
 			}
 			options.ram_bytes = machine.parse_ram_mib(args[index]) or_return
 			explicit_ram = true
-		case args[index] == "--disk":
+		case args[index] == "--disk" || args[index] == "--symbols":
+			slot := &options.disk if args[index] == "--disk" else &options.symbols
 			index += 1
-			if options.disk != "" || index == len(args) || args[index] == "" {
+			if slot^ != "" || index == len(args) || args[index] == "" {
 				return {}, false
 			}
-			options.disk = args[index]
+			slot^ = args[index]
 		case options.program != "" || args[index] == "":
 			return {}, false
 		case:
@@ -41,8 +42,18 @@ parse_options :: proc(args: []string) -> (options: Options, ok: bool) {
 	return options, true
 }
 
-// Loads the medium first, as the monitor does, and then the program.
+// Loads the kernel object's symbols, then the medium before the program, as the monitor does.
+// A --symbols file that is not an ELF v1 object is a usage error.
 load_options :: proc(system: ^machine.Machine, options: Options) -> bool {
+	if options.symbols != "" {
+		switch machine.load_kernel_object(system, options.symbols) {
+		case .None:
+		case .Unreadable:
+			return false
+		case .Invalid:
+			report_usage()
+		}
+	}
 	if options.disk != "" && !machine.load_disk_file(system, options.disk) {
 		return false
 	}

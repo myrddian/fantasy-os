@@ -1,16 +1,18 @@
 package desktop
 
+import "core:fmt"
+import "core:os"
 import cpu "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
 USAGE :: "Usage: cons32-desktop [--once] [--vblanks N] [--frame FILE] [--debug] [--ram-mib N] " +
-	"[--disk FILE [--disk-out FILE]] PROGRAM.c32n"
+	"[--disk FILE [--disk-out FILE]] [--symbols KERNEL.o] PROGRAM.c32n"
 
 Options :: struct {
-	program, frame, disk, disk_out: string,
-	vblanks, ram_bytes:             u32,
-	once:                           bool,
-	debug:                          bool, // open the debugger at start, paused before the first instruction
+	program, frame, disk, disk_out, symbols: string,
+	vblanks, ram_bytes:                      u32,
+	once:                                    bool,
+	debug:                                   bool, // open the debugger at start, paused before the first instruction
 }
 
 parse_options :: proc(args: []string) -> (Options, bool) {
@@ -52,7 +54,7 @@ parse_options :: proc(args: []string) -> (Options, bool) {
 			options.ram_bytes = value
 			explicit_ram = true
 			index += 1
-		case "--frame", "--disk", "--disk-out":
+		case "--frame", "--disk", "--disk-out", "--symbols":
 			if index == len(args) || !set_file_option(&options, arg, args[index]) {
 				return {}, false
 			}
@@ -93,6 +95,8 @@ set_file_option :: proc(options: ^Options, arg, path: string) -> bool {
 		slot = &options.disk
 	case "--disk-out":
 		slot = &options.disk_out
+	case "--symbols":
+		slot = &options.symbols
 	}
 	if slot^ != "" {
 		return false
@@ -101,7 +105,19 @@ set_file_option :: proc(options: ^Options, arg, path: string) -> bool {
 	return true
 }
 
+// Loads the kernel object's symbols, the medium and then the image. A --symbols file that is not
+// an ELF v1 object is a usage error.
 load_options :: proc(system: ^machine.Machine, options: Options) -> bool {
+	if options.symbols != "" {
+		switch machine.load_kernel_object(system, options.symbols) {
+		case .None:
+		case .Unreadable:
+			return false
+		case .Invalid:
+			fmt.eprintln(USAGE)
+			os.exit(2)
+		}
+	}
 	if options.disk != "" && !machine.load_disk_file(system, options.disk) {
 		return false
 	}

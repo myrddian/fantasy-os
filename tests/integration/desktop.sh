@@ -1,17 +1,18 @@
 #!/bin/sh
-# Checks the desktop's --disk, --disk-out and --debug options with a dummy display.
+# Checks the desktop's --disk, --disk-out, --debug and --symbols options with a dummy display.
 #
 # Test hook: with CONS32_DEBUG_SMOKE set to a non-empty value, the desktop opens the debug window
 # before its first frame, renders one debug frame, closes the window and reports it on standard
 # error. It has no other effect; the run's output and frame must equal a run without it.
 # Usage: sh tests/integration/desktop.sh build/cons32-desktop build/cons32-disk build/disk-read.c32n \
-#            build/devices-demo.c32n
+#            build/devices-demo.c32n build/kernel.o
 set -eu
 
 desktop=$1
 disk_tool=$2
 program=$3
 writer=$4
+kernel_object=$5
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -84,5 +85,17 @@ expect_exit 2 "Usage" --once --ram-mib 32 --ram-mib 32 "$writer"
 "$desktop" --once --frame "$scratch/ram16.ppm" "$writer" > "$scratch/ram16.out"
 cmp "$scratch/ram16.out" "$scratch/ram32.out" || fail "--ram-mib 32 changed the run"
 cmp "$scratch/ram16.ppm" "$scratch/ram32.ppm" || fail "--ram-mib 32 changed the frame"
+
+# --symbols takes an ELF v1 object once. Another file is a usage error that names it, and the
+# symbols do not change a run.
+printf 'not an object\n' > "$scratch/symbols.txt"
+expect_exit 2 "$scratch/symbols.txt: not a CONS-32 ELF v1 object" --once --symbols "$scratch/symbols.txt" "$writer"
+expect_exit 2 "Usage" --once --symbols "$scratch/symbols.txt" "$writer"
+expect_exit 1 "absent.o" --once --symbols "$scratch/absent.o" "$writer"
+expect_exit 2 "Usage" --once --symbols "$kernel_object" --symbols "$kernel_object" "$writer"
+"$desktop" --once --symbols "$kernel_object" --frame "$scratch/symbols.ppm" "$writer" > "$scratch/symbols.out" ||
+    fail "--symbols did not run"
+cmp "$scratch/ram16.out" "$scratch/symbols.out" || fail "--symbols changed the run"
+cmp "$scratch/ram16.ppm" "$scratch/symbols.ppm" || fail "--symbols changed the frame"
 
 echo "desktop: ok"

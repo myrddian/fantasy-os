@@ -1,5 +1,6 @@
 package debugview
 
+import "core:fmt"
 import "core:slice"
 import "core:strings"
 import "core:testing"
@@ -146,4 +147,46 @@ debugging_does_not_change_the_run :: proc(t: ^testing.T) {
 	testing.expect(t, machine.inspect(&system) == machine.inspect(&straight))
 	testing.expect_value(t, machine.inspect(&system).clocks, BOOT_CLOCKS)
 	testing.expect(t, slice.equal(system.ram, straight.ram))
+}
+
+// With the kernel object's symbols (--symbols build/kernel.o), addresses in the idle loop, the
+// static boot, and in the scheduler's static take_highest resolve to them. Without, the same
+// addresses resolve to the exports below them, as they did before.
+@(test)
+kernel_object_names_static_functions :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	names := [?]string{"boot", "take_highest"}
+	addresses: [len(names)]u32
+	for with_object in ([?]bool{true, false}) {
+		system: machine.Machine
+		if !open_image(t, &system, KERNEL_IMAGE, with_disk = true) {
+			return
+		}
+		defer machine.destroy(&system)
+		if with_object {
+			loaded := machine.load_kernel_object(&system, KERNEL_OBJECT)
+			if !testing.expect_value(t, loaded, machine.Object_Error.None) {
+				return
+			}
+		}
+		v := make_view(&system)
+		defer destroy(&v)
+		testing.expect_value(t, advance(&v, BOOT_CLOCKS / 4), Stop.Budget)
+		pause(&v)
+		for name, index in names {
+			if with_object {
+				found: bool
+				addresses[index], found = lookup(&v, name)
+				testing.expectf(t, found, "%s not found", name)
+				testing.expect_value(t, resolve(&v, addresses[index] + 8), fmt.tprintf("%s+8", name))
+				continue
+			}
+			_, found := lookup(&v, name)
+			testing.expect(t, !found)
+			symbol := resolve(&v, addresses[index] + 8)
+			export := symbol[:max(strings.index_byte(symbol, '+'), 0)]
+			_, exported := lookup(&v, export)
+			testing.expectf(t, exported && export != name, "%s: %q", name, symbol)
+		}
+	}
 }

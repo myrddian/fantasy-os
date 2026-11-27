@@ -8,6 +8,7 @@ Symbol_Kind :: enum {
 	Shim, // an address in a used shim, offset from the shim
 	Function, // an exported function, offset from its target
 	Program, // a program's code, offset from its task's entry address
+	Kernel, // a kernel function or object of the kernel object (--symbols), offset from its address
 }
 
 // Where an address belongs. A Program place names the task, has no shim and has the task's entry
@@ -24,10 +25,13 @@ Symbol_Place :: struct {
 // task. That is the page pool of kernel interface v2, and the v1 code area past the used shims:
 //
 // - An address in a used shim belongs to that shim's entry, withdrawn or not.
-// - An address in the kernel image belongs to the exported function with the highest target at
-//   or below it, among those outside the programs' range. The image is taken to end at the lowest
-//   of the three kernel records, which lie in its BSS, since the info block does not give
-//   __bss_start. It starts wherever the boot stage placed it, so an address below every such
+// - An address of the kernel's text, data or BSS, when the view has the kernel object's symbols,
+//   belongs to the highest of them at or below it. An exported function at the same address
+//   keeps its export, so its shim is shown.
+// - Any other address in the kernel image belongs to the exported function with the highest
+//   target at or below it, among those outside the programs' range. The image is taken to end at
+//   the lowest of the three kernel records, which lie in its BSS, since the info block does not
+//   give __bss_start. It starts wherever the boot stage placed it, so an address below every such
 //   target belongs to nothing.
 // - An address in the programs' range belongs to the highest of these at or below it: an exported
 //   function there, the entry address of a live task, and that of the crashed program
@@ -82,13 +86,19 @@ resolve_fixed :: proc(view: Kernel_View, address: u32) -> (place: Symbol_Place, 
 	if in_programs(view, address) {
 		return {}, false, true
 	}
+	in_object := address >= view.info.pool_end && address < view.kernel_end
 	image_end := kernel_image_end(view.info)
-	if address >= image_end {
+	if address >= image_end && !in_object {
 		return {}, false, false
 	}
 	for symbol in view.symbols {
 		if symbol.target != 0 && symbol.target < image_end && !in_programs(view, symbol.target) {
 			closer(&place, &found, address, {symbol.name, 0, .Function, symbol.shim, symbol.target, 0})
+		}
+	}
+	if in_object {
+		for symbol in view.kernel {
+			closer(&place, &found, address, {symbol.name, 0, .Kernel, 0, symbol.address, 0})
 		}
 	}
 	return place, found, false
@@ -156,11 +166,17 @@ kernel_image_end :: proc(info: Kernel_Info) -> u32 {
 	return min(info.crash_record, info.task_table, info.symbol_table)
 }
 
-// The symbol entry named name, withdrawn or not.
+// The symbol entry named name, withdrawn or not, or else the first of the kernel object's symbols
+// shown as name or named so in the object, as an entry with no shim and its address as target.
 find_symbol :: proc(view: Kernel_View, name: string) -> (Kernel_Symbol, bool) {
 	for symbol in view.symbols {
 		if symbol.name == name {
 			return symbol, true
+		}
+	}
+	for symbol in view.kernel {
+		if symbol.name == name || symbol.symbol == name {
+			return {symbol.name, 0, symbol.address}, true
 		}
 	}
 	return {}, false

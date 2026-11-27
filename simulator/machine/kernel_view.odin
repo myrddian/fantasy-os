@@ -35,14 +35,18 @@ Kernel_Symbol :: struct {
 	shim, target: u32,
 }
 
-// Everything read_kernel_view decodes: all 64 task entries, free ones included, and the symbol
-// entries in use. Strings and slices are allocated with context.allocator; destroy_kernel_view
-// frees them.
+// Everything read_kernel_view decodes: all 64 task entries, free ones included, the symbol
+// entries in use and, when the machine has a kernel object that matches the running kernel, its
+// symbols placed from __kernel_start to kernel_end (place_kernel_object). Strings and slices are
+// allocated with context.allocator and destroy_kernel_view frees them, except the placed
+// symbols' names, which are the machine's.
 Kernel_View :: struct {
-	info:    Kernel_Info,
-	crash:   Crash_Record,
-	tasks:   []Task_Entry,
-	symbols: []Kernel_Symbol,
+	info:       Kernel_Info,
+	crash:      Crash_Record,
+	tasks:      []Task_Entry,
+	symbols:    []Kernel_Symbol,
+	kernel:     []Placed_Symbol,
+	kernel_end: u32,
 }
 
 // Decodes the info block and the three records. On an error it returns an empty view.
@@ -58,6 +62,9 @@ read_kernel_view :: proc(machine: ^Machine) -> (Kernel_View, Kernel_Error) {
 	}
 	if error == .None {
 		view.symbols, error = read_symbols(machine, view.info)
+	}
+	if error == .None {
+		view.kernel, view.kernel_end = place_kernel_object(machine.kernel_object, view.info)
 	}
 	if error != .None {
 		destroy_kernel_view(&view)
@@ -76,6 +83,7 @@ destroy_kernel_view :: proc(view: ^Kernel_View) {
 		delete(symbol.name)
 	}
 	delete(view.symbols)
+	delete(view.kernel)
 	view^ = {}
 }
 

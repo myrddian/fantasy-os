@@ -1,0 +1,85 @@
+#!/bin/sh
+# Usage: symbols.sh MCP KERNEL.c32n KERNEL.o SYSTEM-IMG
+# cons32-mcp --symbols KERNEL.o names the kernel's functions that it does not export. On 16 and
+# 32 MiB, symbol_lookup finds the static boot (the idle loop) and the scheduler's take_highest by
+# name, and an address inside each resolves to it with kind Kernel. Without --symbols the names
+# are unknown and the same addresses resolve to an export below them, as before. A --symbols file
+# that is not an ELF v1 object is a usage error that names the file.
+set -eu
+
+mcp=$1
+kernel=$2
+kernel_object=$3
+system_img=$4
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+trap 'exit 1' HUP INT TERM
+
+INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"symbols-test","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}'
+BOOT_CLOCKS=12000000 # past the boot stage, with the kernel placed and its info block written
+
+fail() {
+    echo "symbols: $*" >&2
+    exit 1
+}
+
+# session OUT RAM-MIB ARGUMENTS... [-- ADDRESS...]: boots on RAM-MIB MiB with cons32-mcp's
+# ARGUMENTS and looks up boot and take_highest, then each ADDRESS.
+session() {
+    out=$1
+    ram=$2
+    shift 2
+    lookups=$(printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"symbol_lookup","arguments":{"name":"%s"}}}\n' \
+        2001 boot 2002 take_highest)
+    n=2003
+    for address in $addresses; do
+        lookups=$lookups$(printf '\n{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"symbol_lookup","arguments":{"address":%d}}}' \
+            "$n" "$address")
+        n=$((n + 1))
+    done
+    printf '%s\n{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":%d}}}\n%s\n' \
+        "$INIT" "$BOOT_CLOCKS" "$lookups" |
+        "$mcp" "$kernel" --disk "$system_img" --ram-mib "$ram" "$@" >"$out" || fail "cons32-mcp failed"
+}
+
+result() {
+    jq -e -s "map(select(.id == $2))[0].result | $3" "$1" >/dev/null ||
+        fail "$1 call $2: $(jq -s -c "map(select(.id == $2))[0].result" "$1")"
+}
+
+for ram in 16 32; do
+    addresses=
+    session "$scratch/names$ram.json" "$ram" --symbols "$kernel_object"
+    result "$scratch/names$ram.json" 2001 '.isError == false and .structuredContent.name == "boot" and
+        .structuredContent.shim == 0 and .structuredContent.withdrawn == false'
+    result "$scratch/names$ram.json" 2002 '.isError == false and .structuredContent.name == "take_highest"'
+    boot=$(jq -s 'map(select(.id == 2001))[0].result.structuredContent.target' "$scratch/names$ram.json")
+    take=$(jq -s 'map(select(.id == 2002))[0].result.structuredContent.target' "$scratch/names$ram.json")
+    addresses="$((boot + 16)) $((take + 8))"
+
+    session "$scratch/with$ram.json" "$ram" --symbols "$kernel_object"
+    result "$scratch/with$ram.json" 2003 ".structuredContent | .symbol == \"boot+16\" and .kind == \"Kernel\" and
+        .shim == 0 and .target == $boot"
+    result "$scratch/with$ram.json" 2004 ".structuredContent | .symbol == \"take_highest+8\" and .kind == \"Kernel\""
+
+    session "$scratch/without$ram.json" "$ram"
+    for call in 2001 2002; do
+        result "$scratch/without$ram.json" "$call" '.isError == true and (.content[0].text | startswith("No symbol"))'
+    done
+    for call in 2003 2004; do
+        result "$scratch/without$ram.json" "$call" '.structuredContent | .kind == "Function" and .shim > 0 and
+            (.name == "boot" or .name == "take_highest" | not)'
+    done
+done
+
+# A text file is not an ELF v1 object: a usage error naming it, before any session starts.
+printf 'not an object\n' >"$scratch/symbols.txt"
+status=0
+"$mcp" "$kernel" --symbols "$scratch/symbols.txt" </dev/null >"$scratch/text.out" 2>"$scratch/text.err" || status=$?
+[ "$status" -eq 2 ] || fail "a text --symbols file exited with $status"
+grep -q "^$scratch/symbols.txt: not a CONS-32 ELF v1 object$" "$scratch/text.err" ||
+    fail "the usage error does not name the file: $(cat "$scratch/text.err")"
+grep -q '^Usage: cons32-mcp ' "$scratch/text.err" || fail "no usage line: $(cat "$scratch/text.err")"
+
+echo "symbols: all tests passed"

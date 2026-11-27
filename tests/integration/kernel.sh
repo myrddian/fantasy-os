@@ -202,6 +202,9 @@ sh "$here/kernel/boot_config.sh" "$mcp" "$kernel" "$disk_tool" "$system_img"
 # The kernel-aware MCP tools on the real kernel and the system disk.
 sh "$here/kernel/debug.sh" "$mcp" "$kernel" "$exports" "$disk_tool" "$system_img"
 
+# The kernel object's symbols in the MCP tools (--symbols).
+sh "$here/kernel/symbols.sh" "$mcp" "$kernel" "$kernel_object" "$system_img"
+
 # The boot stage on 16 and 32 MiB, and its refusal of a foreign import.
 sh "$here/kernel/boot_stage.sh" "$mcp" "$monitor" "$cc" "$ld" "$kernel" "$kernel_object" "$exports" \
     "$system_img"

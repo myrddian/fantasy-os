@@ -6,13 +6,15 @@ import "core:testing"
 import "cons32:simulator/machine"
 
 // Test machines. The images are built by `make test-debugview` before the tests run: the
-// fixtures in tests/debugview, the kernel and the system disk. Paths are relative to the
+// fixtures in tests/debugview, the kernel, its object and the system disk. Paths are relative to the
 // repository root, where make runs the tests.
 
 @(private)
 KERNEL_IMAGE :: "build/kernel.c32n"
 @(private)
 SYSTEM_DISK :: "build/system.img"
+@(private)
+KERNEL_OBJECT :: "build/kernel.o"
 
 // The path of an assembled fixture from tests/debugview.
 @(private)

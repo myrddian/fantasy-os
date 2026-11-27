@@ -12,8 +12,8 @@
 # runs the kernel-aware MCP tools (crash_report, task_list and symbol_lookup) end to end.
 # kernel/boot_stage.sh checks where the boot stage places the kernel object, KERNEL.o, and that it
 # refuses one with a foreign import.
-# kernel/pool.sh loads a 5 MiB program file and runs CC and LD at once. kernel/cc_ld.sh compiles,
-# links and runs a program with /BIN/CC and /BIN/LD, and kernel/make.sh builds it with /BIN/MAKE.
+# kernel/make.sh builds a program with /BIN/MAKE. The two longest scripts, kernel/pool.sh and
+# kernel/cc_ld.sh, are in kernel_slow.sh, which runs under make test-slow.
 set -eu
 
 mcp=$1
@@ -208,12 +208,6 @@ sh "$here/kernel/symbols.sh" "$mcp" "$kernel" "$kernel_object" "$system_img"
 # The boot stage on 16 and 32 MiB, and its refusal of a foreign import.
 sh "$here/kernel/boot_stage.sh" "$mcp" "$monitor" "$cc" "$ld" "$kernel" "$kernel_object" "$exports" \
     "$system_img"
-
-# The page pool: a 5 MiB program file, and CC and LD at once on 16 MiB.
-sh "$here/kernel/pool.sh" "$mcp" "$kernel" "$disk_tool" "$system_img"
-
-# The compiler and ld on CONS-32, against the host's cons32cc and cons32-ld.
-sh "$here/kernel/cc_ld.sh" "$mcp" "$monitor" "$kernel" "$cc" "$ld" "$disk_tool" "$system_img"
 
 # make on CONS-32 builds the same program from /SRC/T/MAKEFILE, against the host's make.
 sh "$here/kernel/make.sh" "$mcp" "$kernel" "$system_img" "$host_make" "$cc" "$ld"

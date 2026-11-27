@@ -31,7 +31,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
         test-console test-compiler test-sound test-graphics compiler-selfcheck test-runtime test-kernel test-ld ld-selfcheck \
-        test-make make-selfcheck test-selfhost \
+        test-make make-selfcheck test-selfhost test-kernel-slow test-slow test-all \
         test-sound-software test-desktop bench-video clean test-debugview test-debugui \
         demo-graphics export-graphics force-graphics-export demo-copper-steps demo-synth
 
@@ -491,6 +491,13 @@ test-kernel: build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c
 		build/kernel-test.c32n kernel/exports.c build/cons32-disk build/system.img build/cons32-ld \
 		build/cons32-make build/kernel-panic.c32n build/kernel.o
 
+# The two longest kernel scripts, over 60 seconds each, are the part of the kernel tests that make test
+# leaves to make test-slow.
+test-kernel-slow: build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n build/cons32-disk \
+		build/system.img build/cons32-ld
+	sh tests/integration/kernel_slow.sh build/cons32-mcp build/cons32-monitor build/cons32cc \
+		build/kernel.c32n build/cons32-ld build/cons32-disk build/system.img
+
 test-sound-software: build/cons32-mcp build/kernel.c32n build/system.img $(SOUND_DEMO_IMAGES)
 	sh tests/integration/modgen.sh build/cons32-modgen build/test.mod
 	sh tests/integration/sound_kernel.sh build/cons32-mcp build/kernel.c32n build/system.img build/cons32-disk
@@ -526,7 +533,7 @@ test-desktop: build/cons32-desktop build/cons32-disk build/devices-demo.c32n bui
 	sh tests/integration/sound/desktop.sh build/cons32-desktop build/cons32-disk \
 	    build/kernel-sound-desktop.c32n build/system.img
 
-# The self-hosting proof (ADR 0015), outside make test because it runs for a long time: the
+# The self-hosting proof (ADR 0015), outside make test and make test-all because it runs for a long time: the
 # self-host kernel runs make in /SRC/CC on build/selfhost.img, and the compiler CONS-32 builds
 # there must equal build/programs/CC and its objects byte for byte.
 test-selfhost: build/cons32-monitor build/kernel-selfhost.c32n build/selfhost.img build/kernel.c32n \
@@ -538,9 +545,16 @@ test-selfhost: build/cons32-monitor build/kernel-selfhost.c32n build/selfhost.im
 check:
 	sh scripts/check-structure.sh
 
+# make test is the per-commit suite: check and every suite under 60 seconds on the owner's Mac.
+# make test-slow holds the rest, and make test-all runs test, test-slow and test-desktop before a
+# branch is offered for merge. Every suite is in exactly one of test and test-slow.
 test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
       test-compiler test-sound test-graphics compiler-selfcheck test-runtime test-ld ld-selfcheck test-make make-selfcheck \
       test-kernel test-sound-software test-debugview test-debugui
+
+test-slow: test-kernel-slow
+
+test-all: test test-slow test-desktop
 
 clean:
 	rm -rf build

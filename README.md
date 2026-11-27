@@ -19,6 +19,8 @@ make demo-phase5a
 make test
 ```
 
+`make test` is the per-commit suite: `make check` and every suite that takes under 60 seconds, about 205 seconds on an Apple-silicon Mac. `make test-slow` runs the suites over 60 seconds, `tests/integration/kernel_slow.sh` (the page pool in `kernel/pool.sh` and the compiler and linker in `kernel/cc_ld.sh`, 146 seconds together). `make test-all` runs `test`, then `test-slow`, then `make test-desktop`, about 337 seconds, and is run once before a branch is offered for merge. `make test-selfhost` is in neither and runs only when asked.
+
 The built-in boot demo halts at `uPC=009` after 9 clocks with `A2=3`. The Phase 1 demo assembles [dispatch.uasm](examples/dispatch.uasm), selects table entry `0x21`, calls and returns from a micro-subroutine and halts at `uPC=006` after 8 clocks with `A2=1`.
 
 The Phase 2 demo assembles [memory.uasm](examples/memory.uasm), traces a full RAM write, a masked write and a readback, and halts after 13 clocks with `A2=0xFFFF01FF`.

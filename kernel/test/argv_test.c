@@ -159,7 +159,7 @@ bool test_load_heap_sizes(void)
     id = TaskRunWith("/BIN/TST/BIGHEAP", NULL, TASK_INTERACTIVE, BIG_HEAP_PAGES);
     CHECK(id > 0 && kernel_task_table[id].heap_pages == BIG_HEAP_PAGES);
     CHECK(TaskWait(id) == 0);
-    CHECK(TaskRunWith("/BIN/TST/BIGHEAP", NULL, TASK_INTERACTIVE, PAGE_COUNT + 1u) == KERR_NO_SPACE);
+    CHECK(TaskRunWith("/BIN/TST/BIGHEAP", NULL, TASK_INTERACTIVE, pool_pages() + 1u) == KERR_NO_SPACE);
     return load_unchanged(&before);
 }
 

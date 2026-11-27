@@ -7,8 +7,9 @@
  * data words, and the BSS words read 0 though an earlier run left them all ones. Returns 77 when
  * every check passes, otherwise the number of the first that failed. */
 
-#define POOL_START 0x00800000u
-#define POOL_END 0x00C00000u
+/* The info block's pool start and end words (spec/abi/kernel-v2.md#info-block). */
+#define INFO_POOL_START ((const volatile uint32_t *)0x00001028u)
+#define INFO_POOL_END ((const volatile uint32_t *)0x0000102Cu)
 
 static const char *greeting = "hello";
 static size_t (*length_of)(const char *) = &strlen;
@@ -29,7 +30,7 @@ static int check_bss(void)
 
 static int in_pool(const void *p)
 {
-    return (uint32_t)p >= POOL_START && (uint32_t)p < POOL_END;
+    return (uint32_t)p >= *INFO_POOL_START && (uint32_t)p < *INFO_POOL_END;
 }
 
 static int check_strings(char *a, char *b)

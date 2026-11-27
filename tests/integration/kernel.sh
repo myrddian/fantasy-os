@@ -1,7 +1,7 @@
 #!/bin/sh
 # Usage: kernel.sh MCP MONITOR CC KERNEL.c32n KERNEL-TEST.c32n EXPORTS.c DISK-TOOL SYSTEM-IMG LD MAKE
 #        KERNEL-PANIC.c32n KERNEL.o
-# The real kernel boots in cons32-mcp and its records are read back from RAM (spec/abi/kernel-v1.md).
+# The real kernel boots in cons32-mcp and its records are read back from RAM (spec/abi/kernel-v2.md).
 # The test kernel runs its unit tests in the monitor on a disk image and halts with TOS 600D when
 # all pass, and kernel/fat.sh checks the image it leaves. The image is the system disk, whose /BIN/TST
 # programs the load tests run, filled up for the fat tests. fat.sh checks it once on a checkpoint
@@ -12,8 +12,8 @@
 # runs the kernel-aware MCP tools (crash_report, task_list and symbol_lookup) end to end.
 # kernel/boot_stage.sh checks where the boot stage places the kernel object, KERNEL.o, and that it
 # refuses one with a foreign import.
-# kernel/cc_ld.sh compiles, links and runs a program with /BIN/CC and /BIN/LD, and kernel/make.sh
-# builds it with /BIN/MAKE.
+# kernel/pool.sh loads a 5 MiB program file and runs CC and LD at once. kernel/cc_ld.sh compiles,
+# links and runs a program with /BIN/CC and /BIN/LD, and kernel/make.sh builds it with /BIN/MAKE.
 set -eu
 
 mcp=$1
@@ -41,8 +41,8 @@ fail() {
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"kernel-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
 BOOT='{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":15000000}}}'
-INFO_BLOCK=4194048 # 003FFF00
-SHIM_BLOCK=4194304 # 00400000
+INFO_BLOCK=4096 # 00001000
+SHIM_BLOCK=8192 # 00002000
 JMP=14
 
 # Boots the real kernel, then sends the requests given as arguments, one per line.
@@ -54,21 +54,25 @@ boot_session() {
     } | "$mcp" "$kernel"
 }
 
-# Session 1: the banner, the missing-disk messages and the info block.
+# Session 1: the banner, the missing-disk messages and the info block, version 2 with the layout of
+# 16 MiB: the pool from 00004000 to the kernel, which starts on a page below the stack slots, and
+# the shim block at 00002000.
 boot_session \
     '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"console_read"}}' \
-    "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"memory_read\",\"arguments\":{\"address\":$INFO_BLOCK,\"count\":10}}}" \
+    "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"memory_read\",\"arguments\":{\"address\":$INFO_BLOCK,\"count\":14}}}" \
     '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"cpu_inspect"}}' \
     >"$scratch/boot.json"
 jq -e -s '
     (map(select(.id != null)) | map({key: (.id|tostring), value: .}) | from_entries) as $r |
     ($r["2"].result.isError == false) and
-    ($r["3"].result.structuredContent.lines[0:4] == ["CONS-32 kernel 1", "disk: not mounted, error -8",
+    ($r["3"].result.structuredContent.lines[0:4] == ["CONS-32 kernel 2", "disk: not mounted, error -8",
         "session: cannot read /SYS/BOOT.CFG, error -8; running /BIN/SHELL",
         "error: /BIN/SHELL did not start, error -8"]) and
-    ($r["4"].result.structuredContent.values | .[0] == 1261581123 and .[1] == 1 and
-        .[4] == 64 and .[8] == 0 and .[9] >= 1 and .[9] <= 93)
-' "$scratch/boot.json" >/dev/null || fail "banner or info block wrong: $(cat "$scratch/boot.json")"
+    ($r["4"].result.structuredContent.values | .[0] == 1261581123 and .[1] == 2 and
+        .[4] == 64 and .[8] == 0 and .[9] >= 1 and .[9] <= 93 and .[10] == 16384 and
+        .[11] % 4096 == 0 and .[11] > 16384 and .[11] < 14680064 and .[12] == 16777216 and
+        .[13] == $shim)
+' --argjson shim "$SHIM_BLOCK" "$scratch/boot.json" >/dev/null || fail "banner or info block wrong: $(cat "$scratch/boot.json")"
 
 # These sessions have no disk, so the kernel task finds no shell to run and ends. After 15,000,000
 # clocks, the boot stage's copy of the kernel included, the timer has ticked at most 93 times
@@ -201,6 +205,9 @@ sh "$here/kernel/debug.sh" "$mcp" "$kernel" "$exports" "$disk_tool" "$system_img
 # The boot stage on 16 and 32 MiB, and its refusal of a foreign import.
 sh "$here/kernel/boot_stage.sh" "$mcp" "$monitor" "$cc" "$ld" "$kernel" "$kernel_object" "$exports" \
     "$system_img"
+
+# The page pool: a 5 MiB program file, and CC and LD at once on 16 MiB.
+sh "$here/kernel/pool.sh" "$mcp" "$kernel" "$disk_tool" "$system_img"
 
 # The compiler and ld on CONS-32, against the host's cons32cc and cons32-ld.
 sh "$here/kernel/cc_ld.sh" "$mcp" "$monitor" "$kernel" "$cc" "$ld" "$disk_tool" "$system_img"

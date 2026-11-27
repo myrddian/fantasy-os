@@ -1,8 +1,10 @@
 # CONS-32 kernel interface v1
 
+Kernel interface [v2](kernel-v2.md) supersedes this one with the memory layout of [ADR 0016](../../docs/adr/0016-memory-layout.md).
+
 This is the interface of the CONS-32 kernel described in [ADR 0011](../../docs/adr/0011-phase5c-kernel.md). It pins the memory map, the records that the kernel keeps in RAM for debuggers, the symbol table and its shims, the error codes, and the names and signatures of the core kernel calls. A later kernel keeps every name in the [core API](#core-api) with the meaning given here. Every other export is available but unversioned.
 
-The kernel is C, compiled by `cons32cc` into one relocatable [kernel object](elf-v1.md#the-kernel-object) for native ISA v4. The host loads a C32N v4 boot stage that carries it, and the boot stage places it below the stack slots at the top of RAM. Programs reach it only through [shims](#shims). All multi-byte fields are little-endian 32-bit words unless a field says otherwise.
+The kernel is C, compiled by `cons32cc` into a [C32N v3 image](../isa/native-v3.md#native-image) that the host loads. Programs reach it only through [shims](#shims). All multi-byte fields are little-endian 32-bit words unless a field says otherwise.
 
 Signatures use the HolyC32 type names of [HolyC32 v1](../lang/holyc32-v1.md#types). In C, `U0` is `void`, `I32` is `int32_t`, `U32` is `uint32_t` and `Bool` is `bool`. Strings (names, paths and messages) are `U8 *` in HolyC32 and `const char *` in C. Byte buffers are `U8 *` in HolyC32 and `uint8_t *` in C. The C declarations are in `kernel/include/kernel.h`, which C and HolyC32 programs can both include.
 
@@ -10,28 +12,27 @@ Signatures use the HolyC32 type names of [HolyC32 v1](../lang/holyc32-v1.md#type
 
 | Range | Use |
 | --- | --- |
-| `00000000–003FFEFF` | The boot stage, unused once the kernel runs |
+| `00000000–003FFEFF` | Kernel image, data, BSS, then the system heap |
 | `003FFF00–003FFFFF` | [Kernel info block](#info-block) |
 | `00400000–007FFFFF` | Code area: the kernel shim block, then loaded programs |
 | `00800000–00BFFFFF` | [Page pool](#page-pool), 1,024 pages of 4 KiB, for task heaps |
-| `00C00000–00DFFFFF` | Kernel text, data and BSS from `__kernel_start`, then the 1 MiB system heap, ending at or below `00E00000` |
+| `00C00000–00DFFFFF` | Pair heap, reserved for Phase 5e |
 | `00E00000–00EFFFFF` | Data stack slots: task slot i at `00E00000 + i·4000h`, 16 KiB each |
 | `00F00000–00FFFFFF` | Return stack slots: task slot i at `00F00000 + i·4000h`, 16 KiB each |
 
-- **RAM size.** The map is that of the 16 MiB board. On a larger RAM the kernel and the system heap lie below `T − 200000h`, where `T` is `RAM_SIZE`, and every other range stays where it is. RAM, which a buffer may name, is `00000000` to `T − 1`: the checks below that name `00FFFFFF` use `T − 1`.
-- **System heap.** It runs from `__heap_start`, the end of the kernel's BSS rounded up to 8, to `__heap_end`, 1 MiB later, as the boot stage placed them, and the runtime's allocator manages it. It holds data that is shared on purpose and the kernel's own allocations.
+- **System heap.** It runs from the end of the kernel's BSS (`__heap_start`) up to `003FFF00`, and the runtime's allocator manages it. It holds data that is shared on purpose and the kernel's own allocations. A kernel image that leaves less than 64 KiB of system heap panics at boot.
 - **Code area.** The shim block takes the first 8 KiB, `00400000–00401FFF`: one 8-byte shim for each of the 1,024 [symbol table](#symbol-table) entries. Loaded [programs](#programs) go from `00402000` up to `007FFFFF`, one block each, taken first fit: the lowest gap that holds the program's size rounded up to 8 bytes.
 - **Stack slots.** Each task has one fixed data-stack slot and one fixed return-stack slot, both with the task's slot number. There are 64 slots of each, one per possible task, and slot 0 belongs to the kernel's idle task (id 0). A slot's limit is its lowest address and its base is the address 16 KiB above it.
 
 ## Boot
 
-The boot stage clears the kernel's BSS and calls its `__cc_entry`, which calls `_start` ([the kernel object](elf-v1.md#the-kernel-object)), and the kernel's `_start` never returns. It runs these steps in order:
+The code at address 0 calls `_start`, as for every C program ([startup](c-calling-v1.md#startup)), and the kernel's `_start` never returns. It runs these steps in order:
 
-1. Write 0 over the [info block](#info-block)'s magic, so a block left in RAM by an earlier run is not taken for this kernel's before step 5 writes it. This runs on the native default stacks, whose tops are stack slot 63 on the 16 MiB board.
+1. Write 0 over the [info block](#info-block)'s magic, so a block left in RAM by an earlier run is not taken for this kernel's before step 5 writes it. Clear BSS, from `__bss_start` to `__bss_end`. This runs on the native default stacks, whose tops are stack slot 63.
 2. Move onto stack slot 0, the idle task's, with a load-only `__builtin_switch_context(0, context)` ([context switch](../lang/c-builtins-v1.md#context-switch)). The context is a fresh one: DS_LIMIT `00E00000`, DS_BASE and DSP `00E04000`, RS_LIMIT `00F00000`, RS_BASE and FP `00F04000`, RSP `00F03FFC` holding the address of the boot continuation, and IE 0. The switch ends in `RET`, so the continuation runs with interrupts off, and it never returns. The default stacks are abandoned, so no task's slot overlaps a live kernel stack. Every later step runs on slot 0.
-3. Give the allocator the system heap, from `__heap_start` to `__heap_end`.
+3. Give the allocator the system heap, from `__heap_start` to `003FFF00`.
 4. Select text mode and clear the console.
-5. Empty the page pool, make the boot code task 0, the idle task, export the kernel's functions in [export table](#exports) order, write the [info block](#info-block) (the magic last), install the [trap handler](#traps) and print `CONS-32 kernel 1` on the first line of the console. Then mount the disk ([files and directories](#files-and-directories)). A mount that fails prints `disk: not mounted, error <code>` with the code in decimal and is not fatal.
+5. Check the system heap's size, empty the page pool, make the boot code task 0, the idle task, export the kernel's functions in [export table](#exports) order, write the [info block](#info-block) (the magic last), install the [trap handler](#traps) and print `CONS-32 kernel 1` on the first line of the console. Then mount the disk ([files and directories](#files-and-directories)). A mount that fails prints `disk: not mounted, error <code>` with the code in decimal and is not fatal.
 6. Enable interrupt source 2, input FIFO not empty ([console input](#console-input)). Start timer 0 with a period of 160,000 edges, enable interrupt source 0 and enable interrupts ([scheduling](#scheduling)).
 7. Spawn `KernelMain()` as task 1, named `kernel`, at system priority with no heap pages of its own, so it allocates from the system heap. It runs at once, and if it returns the task ends with exit code 0. The real kernel's `KernelMain` runs the [session](#session).
 8. Loop on `TaskYield()` as the idle task.
@@ -126,7 +127,7 @@ Entry i owns the shim at `00400000 + 8·i`, which is two words: `0000000E` (`JMP
 - `I32 SymExport(U8 *name, U32 target)` gives name a shim that jumps to target and returns 0. It returns -4 for a NULL or empty name, a name longer than 23 bytes or a target of 0, -2 when name is exported, and -3 when the table is full. Exporting a withdrawn name reuses its entry and shim. A new name takes the next entry and updates the info block's symbol count. A rejected export changes nothing.
 - `U0 SymWithdraw(U8 *name)` sets name's target to 0 and points its shim at `WithdrawnSymbol`. A name that is not exported is left alone.
 - `U32 SymLookup(U8 *name)` returns the shim address of an exported name, or 0 for a withdrawn or unknown name.
-- `U8 *SymName(U32 address, U32 *offset)` returns the name of the symbol that address belongs to and stores address minus the symbol's address at offset, unless offset is NULL. An address in the used part of the shim block belongs to that shim's entry, withdrawn or not, and the offset is from the shim. An address in the kernel image, from `__kernel_start` to below `__bss_start`, belongs to the exported symbol with the highest target at or below it, and the offset is from that target: a symbol extends to the next exported target or to the image end. Any other address belongs to no symbol. It returns NULL, storing nothing, when no symbol fits. The name is the table entry's own storage.
+- `U8 *SymName(U32 address, U32 *offset)` returns the name of the symbol that address belongs to and stores address minus the symbol's address at offset, unless offset is NULL. An address in the used part of the shim block belongs to that shim's entry, withdrawn or not, and the offset is from the shim. An address in the kernel image, below `__bss_start`, belongs to the exported symbol with the highest target at or below it, and the offset is from that target: a symbol extends to the next exported target or to the image end. Any other address belongs to no symbol. It returns NULL, storing nothing, when no symbol fits. The name is the table entry's own storage.
 
 ## Page pool
 
@@ -382,7 +383,7 @@ These report the system's memory, for the memory map viewer. Each is copied with
 | `I32 MemInfo(KMemInfo *out)` | 0, or -4 |
 | `I32 TaskMem(I32 id, KTaskMem *out)` | 0, -1 or -4 |
 
-- **`MemInfo(out)`** fills a 24-byte `KMemInfo`, six words in this order: the [page pool](#page-pool)'s pages, 1,024, and its allocated pages; the code area's program part in bytes, `00402000–007FFFFF`, and the bytes of its blocks, each rounded up to 8 as it is taken, including a block that a `TaskRun` in progress holds; and the system heap in bytes, from `__heap_start` rounded up to 8 to `__heap_end`, and the bytes of its allocated blocks, 8-byte headers included.
+- **`MemInfo(out)`** fills a 24-byte `KMemInfo`, six words in this order: the [page pool](#page-pool)'s pages, 1,024, and its allocated pages; the code area's program part in bytes, `00402000–007FFFFF`, and the bytes of its blocks, each rounded up to 8 as it is taken, including a block that a `TaskRun` in progress holds; and the system heap in bytes, from `__heap_start` rounded up to 8 to `003FFF00`, and the bytes of its allocated blocks, 8-byte headers included.
 - **`TaskMem(id, out)`** fills a 32-byte `KTaskMem` for task id, eight words in this order: its heap's first page address and its page count, both 0 for a task on the system heap; its program's code-area block address and size, both 0 for a task that is no program, such as a thread; and its data stack slot's limit and base and its return stack slot's limit and base ([memory map](#memory-map)). It returns -1 for a free entry and -4 for an id outside 0–63, copying nothing.
 - Both return -4 for an out that is NULL or does not lie wholly in RAM, writing nothing. `kernel.h` declares `KMemInfo` and `KTaskMem`.
 

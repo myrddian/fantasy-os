@@ -1,0 +1,114 @@
+# CONS-32 kernel interface v2
+
+Kernel interface v2 is [v1](kernel-v1.md) with the memory layout of [ADR 0016](../../docs/adr/0016-memory-layout.md): fixed things at the two ends of RAM and one page pool in the middle. Everything in v1 still applies, except where this file amends it: the crash record, the task table, the symbol table's entries, the errors, the exports and every call of the [core API](kernel-v1.md#core-api) keep their names and meanings.
+
+The kernel is C, compiled by `cons32cc` into one relocatable [kernel object](elf-v1.md#the-kernel-object) for native ISA v4. The host loads a C32N v4 boot stage that carries it, and the boot stage places it below the stack slots at the top of RAM. Programs reach it only through [shims](#shims), as in v1.
+
+## Memory map
+
+Let `T` be the RAM size, which the kernel reads from `RAM_SIZE` at `F005D000` ([peripherals v5](../devices/mmio-v5.md)). It is a multiple of 1 MiB from 16 MiB to 256 MiB, and `01000000` on the reference board.
+
+| Range | Use |
+| --- | --- |
+| `00000000–00000FFF` | Null page, every word `FFFFFFFF` |
+| `00001000–000010FF` | [Info block](#info-block) |
+| `00002000–00003FFF` | Shim block, 1,024 shims of 8 bytes |
+| `00004000` to `__kernel_start` | [Page pool](#page-pool), 4 KiB pages |
+| `__kernel_start` to `T − 200000h` | Kernel text, data and BSS, then the 1 MiB system heap, rounded up to a whole page |
+| `T − 200000h` to `T − 100001h` | Data stack slots: task slot i at `T − 200000h + i·4000h`, 16 KiB each |
+| `T − 100000h` to `T − 1` | Return stack slots: task slot i at `T − 100000h + i·4000h`, 16 KiB each |
+
+- **Null page.** It holds nothing. The kernel fills it with `FFFFFFFF` at boot, so a call through a NULL function pointer runs a word with bits 31:8 set and traps with reason 8 at PC 0 ([traps](kernel-v1.md#traps)): the task ends with exit code -1. A read through NULL returns `FFFFFFFF`, and a write lands in the null page, or beyond it in the info block or the shims. Nothing guards them.
+- **Shim block.** One 8-byte shim for each of the 1,024 [symbol table](kernel-v1.md#symbol-table) entries. The first shim is at `00002000`, not 0, so no shim address is NULL. The block is at the same address whatever the RAM size, so the kernel ABI is too.
+- **Kernel.** The boot stage places the kernel at `__kernel_start` = `T − 200000h − round_up(round_up(text + data + bss, 8) + 100000h, 1000h)`. `__heap_start` is the end of its BSS rounded up to 8, and `__heap_end` is 1 MiB later. The kernel's size does not depend on `T`, so on every RAM it starts the same distance below the top.
+- **System heap.** It runs from `__heap_start` to `__heap_end`, and the runtime's allocator manages it. It holds data that is shared on purpose and the kernel's own allocations. Program files no longer pass through it.
+- **Stack slots.** As in v1: one data-stack slot and one return-stack slot per possible task, both with the task's slot number, and slot 0 belongs to the idle task. The kernel computes the slot bases once at boot from `T`.
+- **RAM.** A buffer may name only RAM, `00000000` to `T − 1`. Every check of v1 that names `00FFFFFF` as the end of RAM uses `T − 1` instead: the buffers of the [file calls](kernel-v1.md#files-and-directories), `ConSize`, the strings of `TaskRunWith` and the out of the [memory queries](#memory-queries).
+
+## Boot
+
+The boot stage clears the kernel's BSS and calls its `__cc_entry`, which calls `_start` ([the kernel object](elf-v1.md#the-kernel-object)). The boot steps are those of [v1](kernel-v1.md#boot), with these changes:
+
+1. Write 0 over the info block's magic, then fill the null page with `FFFFFFFF` and compute the stack slots from `T`. This runs on the native default stacks, whose tops are stack slot 63. The boot stage's pages at the bottom of RAM are dead by then, and become the null page, the info block, the shims and the pool.
+2. The fresh context of slot 0 is DS_LIMIT `T − 200000h`, DS_BASE and DSP `T − 1FC000h`, RS_LIMIT `T − 100000h`, RS_BASE and FP `T − FC000h`, and RSP 4 below RS_BASE. On the reference board these are v1's values.
+3. Give the allocator the system heap, from `__heap_start` to `__heap_end`.
+4. As in v1.
+5. Empty the page pool, then as in v1. The banner is `CONS-32 kernel 2`. There is no check of the system heap's size.
+
+Steps 6 to 8 are those of v1.
+
+## Info block
+
+The info block is 256 bytes at `00001000`, the one fixed address a debugger needs. Offsets 0–39 are as in [v1](kernel-v1.md#info-block), except that the version word is 2. The new words give the memory layout:
+
+| Offset | Field |
+| --- | --- |
+| 40 | Pool start, `00004000` |
+| 44 | Pool end, `__kernel_start` |
+| 48 | RAM size, `T` |
+| 52 | Shim block start, `00002000` |
+
+Offsets 56–255 are 0. The kernel writes the block at boot, the magic last, as in v1.
+
+Host tools find the layout through the info block, never through other constants. They read `00001000` first. When it does not hold the magic, they read the v1 block at `003FFF00` of an older kernel, whose layout is the fixed map of v1. A block with the magic and another version is refused, as is a v2 block whose RAM size is not the machine's, whose pool is not page-aligned, empty or past RAM, or whose shim block is not word-aligned or leaves RAM.
+
+## Shims
+
+Entry i owns the shim at `00002000 + 8·i`, so the first export's shim is at `00002000`. A shim's two words and the rules for withdrawn symbols are those of [v1](kernel-v1.md#shims).
+
+`SymName` treats as the kernel image the addresses from `__kernel_start` to below `__bss_start`. An address in the pool belongs to no symbol, as the v1 code area did ([symbol calls](kernel-v1.md#symbol-calls)).
+
+## Page pool
+
+The page pool is every 4 KiB page from `00004000` up to `__kernel_start`, about 12.8 MiB on the reference board. A page is free or allocated, one bit per page, and the map has room for the pool of a 256 MiB RAM. The pool starts empty at boot.
+
+The pool is allocated from both ends:
+
+- **Code blocks and file buffers** take the lowest run of free pages that holds them.
+- **Heap runs** take the top pages of the highest run that holds them.
+
+So code and heaps grow toward each other and do not interleave, which keeps large free runs. Nothing moves once placed, because pointers are raw addresses.
+
+- `U32 PagesAlloc(U32 n)` takes the top n pages of the highest run of free pages that holds them and returns the address of its first page. It returns 0, taking nothing, when n is 0, when n is above the pool's size or when no run of n free pages exists.
+- `U0 PagesFree(U32 base, U32 n)` is as in [v1](kernel-v1.md#page-pool), for the v2 pool: base must be a page address in the pool, the n pages must lie inside it and every one of them must be allocated, or the kernel panics.
+- [Task heaps](kernel-v1.md#task-heaps) are as in v1, with their runs from the high end.
+
+## Programs
+
+[Programs](kernel-v1.md#programs) run as in v1, with these changes to the loader's steps:
+
+1. Read the whole file into a temporary run of the pool's pages: the lowest run that holds its size rounded up to whole pages, at least one.
+3. Take the code block for `.text`, `.data` and `.bss`, in that order, as the lowest run of pages that holds their size rounded up to whole pages, at least one. So at most 4 KiB is lost per program. The file's run lies below it while the program links.
+
+The file's run returns to the pool when `TaskRunWith` returns, and so does the code block of a run that fails. If the calling task ends during `TaskRunWith`, killed or trapped, the file's run and the block it holds are freed as it ends.
+
+**Heap requests** are as in v1, against the v2 pool. On the system disk `/BIN/CC` and `/BIN/LD` each ask for 768 pages. Together, 1,536 pages, they fit the pool of the reference board, so the two can run at the same time.
+
+When the task ends, its code block returns to the pool as in v1. In the table of errors, -3 is: no run in the pool for the file, for the code block or for a heap of heap_pages pages or of the program's heap request, so any heap above the pool's size, or no room in the symbol table for the exports or in the new heap for the arguments. A run that fails leaves no page of the pool taken.
+
+## Memory queries
+
+These are the calls of [v1](kernel-v1.md#memory-queries), with the v1 code area folded into the pool.
+
+- **`MemInfo(out)`** fills a 24-byte `KMemInfo`, six words in this order: the [page pool](#page-pool)'s size in pages and its allocated pages; the pages of its largest free run, and the pages that code blocks hold, each block counted once and a block that a `TaskRunWith` in progress holds included; and the system heap in bytes, from `__heap_start` rounded up to 8 to `__heap_end`, and the bytes of its allocated blocks, 8-byte headers included. An allocation that fails while the pool has more free pages than the largest run fails because the pool is fragmented, not full.
+- **`TaskMem(id, out)`** fills a 32-byte `KTaskMem` as in v1, except that the fourth word, its program's code block size, is in pages, and the stack slots are those of the [memory map](#memory-map).
+
+| `KMemInfo` offset | Field |
+| --- | --- |
+| 0 | `pool_pages_total` |
+| 4 | `pool_pages_used` |
+| 8 | `pool_largest_free_run`, in pages |
+| 12 | `code_pages_used` |
+| 16 | `heap_bytes_total` |
+| 20 | `heap_bytes_used` |
+
+| `KTaskMem` offset | Field |
+| --- | --- |
+| 0, 4 | `heap_base`, `heap_pages` |
+| 8, 12 | `code_base`, `code_pages` |
+| 16, 20 | `data_limit`, `data_base` |
+| 24, 28 | `return_limit`, `return_base` |
+
+## Shell
+
+The [shell](kernel-v1.md#shell) is as in v1, except that `peek` and `poke` accept only aligned words inside RAM, `00000000` to `T − 1`, where `T` is the size `RAM_SIZE` reports. An address outside prints `error: address <addr> is outside RAM (00000000 to <T − 1>)`, both in eight hex digits.

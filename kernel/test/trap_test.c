@@ -6,6 +6,7 @@
  * and the tasks that keep running. */
 
 #define UNMAPPED 0x01000000u
+#define REASON_HIGH_BITS 8u /* FFFFFFFF, the null page's word, as an instruction */
 #define REASON_DIVIDE 9u
 #define REASON_BUS_ERROR 12u
 #define HEADROOM_MAX 320u /* bytes of return stack, more than a yield's deepest call chain needs */
@@ -24,6 +25,7 @@ enum {
 };
 
 typedef void (*PutsFn)(const char *);
+typedef void (*VoidFn)(void);
 typedef int (*PrintFn)(const char *, ...);
 
 extern char __bss_start[];
@@ -92,7 +94,7 @@ static void descend(uint32_t floor)
 static void yield_at_the_edge(void)
 {
     kernel_lock();
-    descend(RETURN_SLOTS_START + (uint32_t)TaskId() * SLOT_SIZE + headroom);
+    descend(slot_return_limit((uint32_t)TaskId()) + headroom);
     kernel_unlock();
 }
 
@@ -158,4 +160,24 @@ bool test_trap_console(void)
     ok = ok && named("badputs") && record[RECORD_REASON] == REASON_BUS_ERROR;
     ok = ok && record[RECORD_FAULT_ADDRESS] == UNMAPPED && record[RECORD_IE] == 0;
     return ok && TaskWait(TaskSpawnFn(&print_and_tick, "printer", TASK_BACKGROUND, 1)) == 0;
+}
+
+static volatile VoidFn null_function;
+
+static void call_null(void)
+{
+    null_function();
+}
+
+/* A call through a NULL function pointer runs the null page, whose first word traps with reason
+ * 8 at address 0, and the task ends with -1. */
+bool test_trap_null_call(void)
+{
+    const uint32_t *record = kernel_crash_record;
+    uint32_t sequence = record[RECORD_SEQUENCE];
+    int32_t id = TaskSpawnFn(&call_null, "nullcall", TASK_BACKGROUND, 1);
+    bool ok;
+
+    ok = id > 0 && TaskWait(id) == -1 && record[RECORD_SEQUENCE] == sequence + 1;
+    return ok && named("nullcall") && record[RECORD_REASON] == REASON_HIGH_BITS && record[RECORD_PC] == 0;
 }

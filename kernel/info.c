@@ -1,7 +1,7 @@
 #include "kernel.h"
 
-/* The kernel info block at 003FFF00 (spec/abi/kernel-v1.md#info-block): the fixed place where
- * MCP finds the crash record, the task table and the symbol table. */
+/* The kernel info block v2 at 00001000 (spec/abi/kernel-v2.md#info-block): the fixed place where
+ * MCP finds the crash record, the task table, the symbol table and the memory layout. */
 
 #define INFO_BLOCK_WORDS 64u
 
@@ -35,6 +35,10 @@ void info_init(void)
     info[INFO_SYMBOL_CAPACITY] = SYMBOL_CAPACITY;
     info[INFO_CURRENT_TASK] = 0;
     info[INFO_TICKS] = 0;
+    info[INFO_POOL_START] = POOL_START;
+    info[INFO_POOL_END] = POOL_END;
+    info[INFO_RAM_SIZE] = RAM_END;
+    info[INFO_SHIM_BLOCK] = SHIM_BLOCK_START;
     info[INFO_MAGIC] = INFO_MAGIC_WORD;
 }
 

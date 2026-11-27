@@ -4,7 +4,7 @@
 #include <string.h>
 
 /* Every function a program may call (spec/abi/kernel-v1.md#exports). At boot each entry gets a
- * shim, in this order, so entry i's shim is at 00400000 + 8i. One entry per line: the kernel
+ * shim, in this order, so entry i's shim is at 00002000 + 8i. One entry per line: the kernel
  * integration test counts the lines that open with `{ "`.
  *
  * The console calls hold interrupts off (console.c and console_api.c). malloc, free, realloc and

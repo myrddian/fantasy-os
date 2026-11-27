@@ -10,6 +10,8 @@ bool test_pages_lowest_run(void);
 bool test_pages_exhaustion(void);
 bool test_pages_free_realloc(void);
 bool test_pages_free_middle(void);
+bool test_pages_highest_run(void);
+bool test_pages_largest_run(void);
 
 bool test_sym_shim_jumps(void);
 bool test_sym_export_duplicate(void);
@@ -19,6 +21,7 @@ bool test_sym_invalid(void);
 bool test_sym_name(void);
 bool test_sym_info_count(void);
 bool test_sym_withdrawn_call(void);
+bool test_info_layout(void);
 
 bool test_sched_preemption(void);
 bool test_sched_priority(void);
@@ -66,8 +69,8 @@ bool fat_check(bool ok, const char *file, int line);
 bool test_trap_schedule(void);
 bool test_trap_divide(void);
 bool test_trap_console(void);
+bool test_trap_null_call(void);
 
-bool test_codearea_first_fit(void);
 bool test_load_hello(void);
 bool test_load_args(void);
 bool test_load_export(void);
@@ -81,7 +84,7 @@ bool test_load_threads(void);
 /* load_test.c: what a program run must leave as it found it. */
 typedef struct LoadSnapshot {
     uint32_t pages;
-    uint32_t code;
+    uint32_t code; /* code pages, as MemInfo counts them */
     uint32_t tasks;
     uint32_t symbols;
 } LoadSnapshot;

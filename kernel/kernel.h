@@ -11,21 +11,24 @@
 
 #include "cons32.h"
 
-#define KERNEL_VERSION 1u
+#define KERNEL_VERSION 2u
 
-/* The memory map (spec/abi/kernel-v1.md#memory-map). */
-#define INFO_BLOCK_ADDRESS 0x003FFF00u
-#define CODE_AREA_START 0x00400000u
-#define PROGRAM_AREA_START 0x00402000u /* the code area after the shim block */
-#define CODE_AREA_END 0x00800000u
-#define PAGE_POOL_START 0x00800000u
+/* The memory map (spec/abi/kernel-v2.md#memory-map). The null page, the info block and the shim
+ * block are fixed at the bottom of RAM. The page pool runs from POOL_START to the kernel, which the
+ * boot stage placed below the stack slots at the top of RAM. */
+#define NULL_PAGE_WORDS 1024u
+#define INFO_BLOCK_ADDRESS 0x00001000u
+#define SHIM_BLOCK_START 0x00002000u
+#define POOL_START 0x00004000u
+#define POOL_END ((uint32_t)__kernel_start)
 #define PAGE_SIZE 4096u
-#define PAGE_COUNT 1024u
-#define DATA_SLOTS_START 0x00E00000u
-#define RETURN_SLOTS_START 0x00F00000u
+#define POOL_PAGE_CAPACITY 65536u /* the pages of 256 MiB, the most RAM a board has */
+#define STACK_SLOTS_BYTES 0x00200000u /* 64 data-stack slots, then 64 return-stack slots */
 #define SLOT_SIZE 0x4000u /* 16 KiB per stack slot */
 #define SLOT_COUNT 64u
 #define RAM_END (*CONS32_RAM_SIZE) /* RAM ends at RAM_SIZE: the only memory a buffer may name */
+
+extern char __kernel_start[]; /* the kernel's first byte, where the boot stage placed it */
 
 /* A context block for __builtin_switch_context (spec/lang/c-builtins-v1.md#context-switch). */
 enum {
@@ -40,13 +43,12 @@ enum {
     CONTEXT_WORDS
 };
 
-/* The records MCP reads (spec/abi/kernel-v1.md#records). */
+/* The records MCP reads (spec/abi/kernel-v2.md#records). */
 #define INFO_MAGIC_WORD 0x4B323343u /* "C32K" as little-endian bytes */
 #define TASK_CAPACITY 64u
 #define CRASH_RECORD_WORDS 32u
 #define SYMBOL_CAPACITY 1024u
 #define SYMBOL_NAME_SIZE 24u
-#define SHIM_BLOCK_START CODE_AREA_START
 #define SHIM_SIZE 8u
 
 /* Tasks (spec/abi/kernel-v1.md#tasks-and-time). */
@@ -72,7 +74,11 @@ enum {
     INFO_SYMBOL_COUNT,
     INFO_SYMBOL_CAPACITY,
     INFO_CURRENT_TASK,
-    INFO_TICKS
+    INFO_TICKS,
+    INFO_POOL_START,
+    INFO_POOL_END,
+    INFO_RAM_SIZE,
+    INFO_SHIM_BLOCK
 };
 
 /* One export: a name and the function its shim jumps to. */
@@ -103,9 +109,12 @@ typedef struct Task {
     uint32_t heap_base; /* 0 when the task uses the system heap */
     Cons32Heap heap;
     char cwd[DIR_PATH_MAX]; /* the current directory, a canonical absolute path */
-    uint32_t code_block;    /* a loaded program's code-area block, 0 for none */
-    uint8_t *load_file;     /* while the task is in TaskRun: the object read into the system heap */
-    uint32_t load_block;    /* and the code-area block being linked, both freed if the task ends */
+    uint32_t code_block;    /* a loaded program's code block, a run of pool pages, 0 for none */
+    uint32_t code_pages;
+    uint8_t *load_file;     /* while the task is in TaskRun: the object, read into a pool run */
+    uint32_t load_file_pages;
+    uint32_t load_block;    /* and the code block being linked, both freed if the task ends */
+    uint32_t load_pages;
     char **argv;            /* a program's, in its heap, or NULL for a task that is no program */
     int32_t argc;
     char *no_args;          /* the one-NULL argv TaskArgv gives a task that is no program */
@@ -189,18 +198,14 @@ void fs_task_end(Task *task);
 bool fs_defer_kill(Task *task);
 int32_t fs_check_buffer(const void *buf, uint32_t size);
 
-/* codearea.c: first-fit blocks in the code area, used with the lock held. */
-uint32_t codearea_alloc(uint32_t size);
-void codearea_free(uint32_t base);
-uint32_t codearea_size(uint32_t base);
-uint32_t codearea_used(void);
-
 /* args.c: a program task's arguments in its heap. */
 int32_t args_measure(TaskArgs *out, const char *path, const char *args);
 int32_t args_place(Task *task, const TaskArgs *args);
 
-/* unload.c: an ending task's program is unloaded (spec/abi/elf-v1.md). */
+/* unload.c: an ending task's program is unloaded (spec/abi/elf-v1.md), and the pages that code
+ * blocks hold. */
 void load_task_end(Task *task);
+uint32_t load_code_pages(void);
 
 /* trap.c: the trap handler and the crash record. */
 extern uint32_t kernel_crash_record[CRASH_RECORD_WORDS];
@@ -215,14 +220,22 @@ void heap_free(void *ptr);
 void *heap_calloc(size_t count, size_t size);
 void *heap_realloc(void *ptr, size_t size);
 
-/* memory.c: the system heap and the page pool. */
+/* memory.c: the system heap and the page pool. Code blocks and file buffers take the lowest run
+ * that fits, heaps the highest (PagesAlloc). Each returns a run's base, or 0 when none fits. */
 void memory_heap_init(void);
 void memory_pool_init(void);
+uint32_t pool_take_low(uint32_t pages);
+uint32_t pool_take_high(uint32_t pages);
 uint32_t PagesAlloc(uint32_t n);
 void PagesFree(uint32_t base, uint32_t n);
+uint32_t pool_pages(void);
+uint32_t pool_largest_run(void);
 uint32_t memory_pages_used(void);
 
-/* slots.c: the fixed stack slots. */
+/* slots.c: the stack slots at the top of RAM, placed by slots_init from RAM_SIZE. */
+void slots_init(void);
+uint32_t slot_data_limit(uint32_t slot);
+uint32_t slot_return_limit(uint32_t slot);
 void slots_fresh_context(uint32_t slot, void (*entry)(void), uint32_t ie, uint32_t *context);
 
 /* symbols.c: the symbol table and its shims. */

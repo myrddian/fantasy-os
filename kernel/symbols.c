@@ -2,17 +2,17 @@
 
 #include <string.h>
 
-/* The symbol table and its shims (spec/abi/kernel-v1.md#symbol-table).
+/* The symbol table and its shims (spec/abi/kernel-v1.md#symbol-table), with the shim block of
+ * spec/abi/kernel-v2.md#memory-map.
  *
- * Entry i owns the shim at 00400000 + 8i, two words: JMP and the entry's target. Programs call a
+ * Entry i owns the shim at 00002000 + 8i, two words: JMP and the entry's target. Programs call a
  * symbol only through its shim, so re-pointing the shim moves the function for every caller.
  * Entries and shims are never freed. Withdrawing a symbol sets its target to 0 and points its
  * shim at WithdrawnSymbol, and exporting the name again reuses both. */
 
 #define JMP_OPCODE 0x0Eu
 
-extern char __kernel_start[]; /* the kernel image, where the boot stage placed it */
-extern char __bss_start[];    /* its end */
+extern char __bss_start[]; /* the kernel image's end */
 
 static KSymbol symbol_table[SYMBOL_CAPACITY];
 static uint32_t symbol_count;

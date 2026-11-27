@@ -6,7 +6,6 @@
  * The tests run in the kernel task at system priority and end every task they spawn. */
 
 #define HEAP_TASKS 64
-#define POOL_END (PAGE_POOL_START + PAGE_COUNT * PAGE_SIZE)
 
 typedef void (*VoidFn)(void);
 typedef void (*ExitFn)(int);
@@ -112,7 +111,7 @@ static void use_heap(void)
     char *big = ((MallocFn)SymLookup("malloc"))(PAGE_SIZE);
     bool ok = a != NULL && b != NULL && big == NULL && b[99] == 0;
 
-    ok = ok && (uint32_t)a >= PAGE_POOL_START && (uint32_t)b < POOL_END;
+    ok = ok && (uint32_t)a >= POOL_START && (uint32_t)b < POOL_END;
     memset(a, 'x', 1000);
     a = ((ReallocFn)SymLookup("realloc"))(a, 2000);
     ok = ok && a != NULL && a[999] == 'x';
@@ -150,8 +149,8 @@ bool test_task_limits(void)
     ok = result == KERR_TOO_MANY && live_tasks() == TASK_CAPACITY;
     ok = ok && TaskKill(ids[--count]) == 0;
     live = live_tasks();
-    ok = ok && TaskSpawnFn(&sleep_forever, "huge", 2, PAGE_COUNT + 1) == KERR_NO_SPACE;
-    ok = ok && TaskSpawnFn(&sleep_forever, "huge", 2, PAGE_COUNT) == KERR_NO_SPACE;
+    ok = ok && TaskSpawnFn(&sleep_forever, "huge", 2, pool_pages() + 1u) == KERR_NO_SPACE;
+    ok = ok && TaskSpawnFn(&sleep_forever, "huge", 2, pool_pages()) == KERR_NO_SPACE;
     ok = ok && TaskSpawnFn(&sleep_forever, "bad", 3, 1) == KERR_INVALID;
     ok = ok && TaskSpawnFn(NULL, "bad", 2, 1) == KERR_INVALID;
     ok = ok && TaskSpawnFn(&sleep_forever, NULL, 2, 1) == KERR_INVALID;

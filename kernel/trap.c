@@ -69,7 +69,7 @@ void trap_init(void)
  * outside the slot or one that does not lead outward. Returns the number of addresses stored. */
 static uint32_t backtrace(uint32_t slot, uint32_t fp, uint32_t *out)
 {
-    uint32_t limit = RETURN_SLOTS_START + slot * SLOT_SIZE;
+    uint32_t limit = slot_return_limit(slot);
     uint32_t base = limit + SLOT_SIZE;
     uint32_t count = 0;
 

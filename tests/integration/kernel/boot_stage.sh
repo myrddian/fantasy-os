@@ -2,7 +2,9 @@
 # Usage: boot_stage.sh MCP MONITOR CC LD KERNEL.c32n KERNEL.o EXPORTS.c SYSTEM-IMG
 # The boot stage (spec/abi/elf-v1.md#the-kernel-object) places the kernel object at the top of RAM.
 # On 16 MiB the kernel's TaskRun lies in 00C00000-00DFFFFF, below the stack slots, and on 32 MiB in
-# 01C00000-01DFFFFF, where the shell still runs. A kernel object with an import other than the
+# 01C00000-01DFFFFF, where the shell still runs. On both, info block v2 (spec/abi/kernel-v2.md)
+# gives the layout: the pool from 00004000 to the kernel's first page, at the same distance below
+# the top of RAM on both, the RAM size and the shim block at 00002000. A kernel object with an import other than the
 # layout names makes the boot stage halt with TOS 424F4F54 and name the import.
 set -eu
 
@@ -40,25 +42,45 @@ finish() {
 }
 
 index=$(grep '^    { "' "$exports" | grep -n '^    { "TaskRun"' | cut -d : -f 1)
-shim=$((0x400000 + 8 * (index - 1)))
+shim=$((0x2000 + 8 * (index - 1)))
 
-# check_ram MIB LOW HIGH: on MIB MiB the shell runs, sym TaskRun names its shim and TaskRun's
-# target lies in LOW to HIGH - 1.
+# check_ram MIB LOW HIGH: on MIB MiB the shell runs, sym TaskRun names its shim, peek names the
+# RAM's range for the first address past it, TaskRun's
+# target lies in LOW to HIGH - 1 and the info block gives the layout. Sets kernel_below to the
+# kernel's distance below the top of RAM.
 check_ram() {
     start "ram$1"
     cmd 'sym TaskRun'
+    cmd "peek $(printf '%x' $(($1 * 1048576)))"
     call symbol_lookup '{"name":"TaskRun"}'
+    call memory_read '{"address":4096,"count":14}'
     finish "$1"
     expect_lines 1 '/> sym TaskRun' '/>' "TaskRun $(printf '%08x' "$shim")"
+    expect_lines 2 "/> peek $(printf '%x' $(($1 * 1048576)))" '/>' \
+        "error: address $(printf '%08x' $(($1 * 1048576))) is outside RAM (00000000 to $(printf '%08x' $(($1 * 1048576 - 1))))"
     jq -e -s --argjson shim "$shim" --argjson low "$2" --argjson high "$3" '
         map(select(.id == 2001))[0].result.structuredContent |
         .name == "TaskRun" and .shim == $shim and .target >= $low and .target < $high
     ' "$out" >/dev/null ||
         fail "TaskRun on $1 MiB: $(jq -s -c 'map(select(.id == 2001))[0].result' "$out")"
+    jq -e -s --argjson ram "$(($1 * 1048576))" '
+        (map(select(.id == 2001))[0].result.structuredContent.target) as $target |
+        map(select(.id == 2002))[0].result.structuredContent.values |
+        .[1] == 2 and .[10] == 16384 and .[11] % 4096 == 0 and .[11] <= $target and
+        .[12] == $ram and .[13] == 8192
+    ' "$out" >/dev/null ||
+        fail "info block on $1 MiB: $(jq -s -c 'map(select(.id == 2002))[0].result' "$out")"
+    pool_end=$(jq -s 'map(select(.id == 2002))[0].result.structuredContent.values[11]' "$out")
+    kernel_below=$(($1 * 1048576 - pool_end))
 }
 
 check_ram 16 12582912 14680064 # 00C00000-00DFFFFF
+below16=$kernel_below
 check_ram 32 29360128 31457280 # 01C00000-01DFFFFF
+[ "$kernel_below" -eq "$below16" ] ||
+    fail "the kernel is $below16 bytes below the top of 16 MiB and $kernel_below below 32 MiB"
+# The stack slots, 2 MiB, and the system heap, 1 MiB, lie above the kernel's first page.
+[ "$below16" -gt 3145728 ] || fail "the kernel is only $below16 bytes below the top of RAM"
 
 # A kernel object that imports NoSuchKernelImport.
 printf 'extern int NoSuchKernelImport;\nint boot_stage_probe(void) { return NoSuchKernelImport; }\n' \

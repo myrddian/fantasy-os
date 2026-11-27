@@ -3,7 +3,8 @@ package machine
 import "core:testing"
 
 // Kernel records of the debugger (kernel_view.odin), decoded from records built by hand in RAM as
-// spec/abi/kernel-v1.md lays them out. kernel_symbols_test.odin shares the builders.
+// spec/abi/kernel-v1.md lays them out, the layout of an older snapshot, which host tools still
+// read. kernel_symbols_test.odin shares the builders, and kernel_info_test.odin builds a v2 kernel.
 
 @(private)
 TEST_CRASH :: 0x00010000
@@ -29,7 +30,7 @@ put_name :: proc(t: ^testing.T, system: ^Machine, address: u32, name: string, lo
 
 @(private)
 put_info :: proc(t: ^testing.T, system: ^Machine, symbol_count: u32) {
-	put(t, system, KERNEL_INFO_ADDRESS, KERNEL_MAGIC, 1, TEST_CRASH, TEST_TASKS, 64, TEST_SYMBOLS, symbol_count,
+	put(t, system, KERNEL_INFO_ADDRESS_V1, KERNEL_MAGIC, 1, TEST_CRASH, TEST_TASKS, 64, TEST_SYMBOLS, symbol_count,
 		1024, 2, 77)
 }
 
@@ -45,10 +46,10 @@ put_task :: proc(t: ^testing.T, system: ^Machine, id, state, priority: u32, name
 put_symbol :: proc(t: ^testing.T, system: ^Machine, index: u32, name: string, target: u32) {
 	address := TEST_SYMBOLS + 32 * index
 	put_name(t, system, address, name)
-	put(t, system, address + 24, SHIM_BLOCK + 8 * index, target)
+	put(t, system, address + 24, V1_SHIM_BLOCK + 8 * index, target)
 }
 
-// A booted kernel: four symbols, one of them withdrawn and one exported by a program, three live
+// A booted v1 kernel at 0: four symbols, one of them withdrawn and one exported by a program, three live
 // tasks, and two ended tasks that ran in the same code-area block. BADPTR crashed there.
 @(private)
 put_kernel :: proc(t: ^testing.T, system: ^Machine) {
@@ -86,7 +87,8 @@ kernel_records_decode :: proc(t: ^testing.T) {
 	if !testing.expect_value(t, error, Kernel_Error.None) {
 		return
 	}
-	testing.expect_value(t, view.info, Kernel_Info{1, TEST_CRASH, TEST_TASKS, 64, TEST_SYMBOLS, 4, 1024, 2, 77})
+	testing.expect_value(t, view.info, Kernel_Info{1, TEST_CRASH, TEST_TASKS, 64, TEST_SYMBOLS, 4, 1024, 2, 77,
+		V1_POOL_START, V1_POOL_END, system.ram_bytes, V1_SHIM_BLOCK})
 	if testing.expect_value(t, len(view.symbols), 4) {
 		testing.expect_value(t, view.symbols[1], Kernel_Symbol{"malloc", 0x00400008, 0x3000})
 		testing.expect_value(t, view.symbols[3], Kernel_Symbol{"Gone", 0x00400018, 0})
@@ -129,24 +131,24 @@ kernel_view_rejects_bad_records :: proc(t: ^testing.T) {
 		error:         Kernel_Error,
 	}
 	cases := [?]Case{
-		{KERNEL_INFO_ADDRESS, 0x4B323344, .No_Kernel},
-		{KERNEL_INFO_ADDRESS + 4, 2, .Bad_Version},
-		{KERNEL_INFO_ADDRESS + 8, TEST_CRASH + 2, .Bad_Layout},
-		{KERNEL_INFO_ADDRESS + 8, 0x00FFFFC0, .Bad_Layout},
-		{KERNEL_INFO_ADDRESS + 16, 63, .Bad_Layout},
+		{KERNEL_INFO_ADDRESS_V1, 0x4B323344, .No_Kernel},
+		{KERNEL_INFO_ADDRESS_V1 + 4, 2, .Bad_Version},
+		{KERNEL_INFO_ADDRESS_V1 + 8, TEST_CRASH + 2, .Bad_Layout},
+		{KERNEL_INFO_ADDRESS_V1 + 8, 0x00FFFFC0, .Bad_Layout},
+		{KERNEL_INFO_ADDRESS_V1 + 16, 63, .Bad_Layout},
 		// A symbol table cut off by the end of RAM, and a count above the capacity.
-		{KERNEL_INFO_ADDRESS + 20, 0x00FFFFC0, .Truncated_Symbols},
-		{KERNEL_INFO_ADDRESS + 24, 1025, .Truncated_Symbols},
+		{KERNEL_INFO_ADDRESS_V1 + 20, 0x00FFFFC0, .Truncated_Symbols},
+		{KERNEL_INFO_ADDRESS_V1 + 24, 1025, .Truncated_Symbols},
 		{TEST_TASKS + 64 * 9, 8, .Corrupt_Record},
 		{TEST_TASKS + 64 * 2 + 4, 5, .Corrupt_Record},
 		{TEST_TASKS + 64 * 2 + 8, 3, .Corrupt_Record},
 		{TEST_TASKS + 64 * 2 + 28, 1025, .Corrupt_Record},
 		{TEST_TASKS + 64 * 2 + 32, 0x01000000, .Corrupt_Record},
-		{KERNEL_INFO_ADDRESS + 32, 64, .Corrupt_Record},
+		{KERNEL_INFO_ADDRESS_V1 + 32, 64, .Corrupt_Record},
 		{TEST_CRASH + 72, 14, .Corrupt_Record},
 		{TEST_CRASH + 4, 64, .Corrupt_Record},
-		{KERNEL_INFO_ADDRESS + 28, 1025, .Bad_Layout},
-		{TEST_SYMBOLS + 32 + 24, SHIM_BLOCK, .Corrupt_Record},
+		{KERNEL_INFO_ADDRESS_V1 + 28, 1025, .Bad_Layout},
+		{TEST_SYMBOLS + 32 + 24, V1_SHIM_BLOCK, .Corrupt_Record},
 	}
 	for item in cases {
 		before, _ := read_memory(&system, item.address, 1, 4)

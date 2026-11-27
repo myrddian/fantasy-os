@@ -43,27 +43,27 @@ cmd 'cd ..'
 cmd 'rm /TMP'
 cmd 'ls /'
 cmd 'rm /NOPE'
-cmd 'peek 3FFF00 2'
+cmd 'peek 1000 2'
 cmd 'peek 1000000'
-cmd 'poke BFFFF0 CAFE'
-cmd 'peek 0xbffff0'
-cmd 'poke BFFFF1 1'
+cmd 'poke 7FFFF0 CAFE'
+cmd 'peek 0x7ffff0'
+cmd 'poke 7FFFF1 1'
 cmd 'sym Print'
-cmd 'sym 400044'
+cmd 'sym 2044'
 cmd 'sym NoSuch'
 cmd 'sym 0'
 cmd 'frob'
-cmd 'peek 3FFF18'
+cmd 'peek 1018'
 finish
 
 # shellcheck disable=SC2046
 set -- $("$disk_tool" "$system_img" ls /BIN | cut -f 1)
 bin_count=$#
 print_index=$(grep '^    { "' "$exports" | grep -n '^    { "Print"' | cut -d : -f 1)
-print_shim=$(printf '%08x' $((0x400000 + 8 * (print_index - 1))))
+print_shim=$(printf '%08x' $((0x2000 + 8 * (print_index - 1))))
 
 jq -e -s '(map(select(.id == 1001))[0].result.structuredContent.lines) as $l |
-    $l[0] == "CONS-32 kernel 1" and $l[1] == "CONS-32 shell. Type help for the commands." and $l[2] == "/>"' \
+    $l[0] == "CONS-32 kernel 2" and $l[1] == "CONS-32 shell. Type help for the commands." and $l[2] == "/>"' \
     "$out" >/dev/null || fail "no greeting and prompt: $(jq -s -c 'map(select(.id == 1001))' "$out")"
 expect 2 '/> help' '.[0] == "Commands:" and any(.[]; test("^  ls \\[path\\] +List a directory$")) and
     any(.[]; test("^  sym name\\|addr +")) and (map(select(. == "/>")) | length) == 1'
@@ -93,20 +93,21 @@ expect_lines 14 '/TMP> cd ..' '/>'
 expect_lines 15 '/> rm /TMP' '/>'
 expect_lines 16 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "README.TXT" "SYS/" "SRC/"
 expect_lines 17 '/> rm /NOPE' '/>' "error: cannot remove '/NOPE': not found"
-expect_lines 18 '/> peek 3FFF00 2' '/>' "003fff00: 4b323343 00000001"
+expect_lines 18 '/> peek 1000 2' '/>' "00001000: 4b323343 00000002"
 expect_lines 19 '/> peek 1000000' '/>' "error: address 01000000 is outside RAM (00000000 to 00ffffff)"
-# The poke target is the last word of the page pool, which no task in this session uses.
-expect_lines 20 '/> poke BFFFF0 CAFE' '/>'
-expect_lines 21 '/> peek 0xbffff0' '/>' "00bffff0: 0000cafe"
-expect_lines 22 '/> poke BFFFF1 1' '/>' "error: address 00bffff1 is not word aligned"
+# The poke target is in the middle of the page pool, between the code at its low end and the
+# heaps at its high end, so no task in this session uses it.
+expect_lines 20 '/> poke 7FFFF0 CAFE' '/>'
+expect_lines 21 '/> peek 0x7ffff0' '/>' "007ffff0: 0000cafe"
+expect_lines 22 '/> poke 7FFFF1 1' '/>' "error: address 007ffff1 is not word aligned"
 expect_lines 23 '/> sym Print' '/>' "Print $print_shim"
-expect_lines 24 '/> sym 400044' '/>' "Print+4"
+expect_lines 24 '/> sym 2044' '/>' "Print+4"
 expect_lines 25 '/> sym NoSuch' '/>' "error: no symbol 'NoSuch'"
 expect_lines 26 '/> sym 0' '/>' "error: no symbol at 00000000"
 expect_lines 27 '/> frob' '/>' "error: unknown command 'frob'; type help for the list"
 # The info block's symbol count (offset 24) with the shell running is the kernel's own export
 # count: the shell's helpers are static, so it exports nothing.
-expect_lines 28 '/> peek 3FFF18' '/>' "003fff18: $(printf '%08x' "$(grep -c '^    { "' "$exports")")"
+expect_lines 28 '/> peek 1018' '/>' "00001018: $(printf '%08x' "$(grep -c '^    { "' "$exports")")"
 
 # Session 2: programs and tasks. Ids are handed out in turn: kernel 1, SHELL 2, HELLO 3, ECHO 4,
 # SPIN 5, so the new shell after kill 2 is 6.
@@ -214,7 +215,7 @@ start noshell
 screen
 finish "$scratch/noshell.img"
 jq -e -s '(map(select(.id == 1001))[0].result.structuredContent.lines) as $l |
-    $l[0] == "CONS-32 kernel 1" and $l[1] == "error: no /BIN/SHELL" and $l[2] == ""' "$out" >/dev/null ||
+    $l[0] == "CONS-32 kernel 2" and $l[1] == "error: no /BIN/SHELL" and $l[2] == ""' "$out" >/dev/null ||
     fail "no message for a missing shell: $(jq -s -c 'map(select(.id == 1001))' "$out")"
 
 # Session 5: with every task slot taken, a killed shell cannot start (-7), and the kernel tries
@@ -252,8 +253,8 @@ screen
 finish "$scratch/quick.img"
 
 hello='HELLO from HolyC32'
-expect_lines 1 'CONS-32 kernel 1' '' "$hello"
-expect_lines 2 'CONS-32 kernel 1' '' "$hello" "$hello" "$hello" "$hello" "$hello" \
+expect_lines 1 'CONS-32 kernel 2' '' "$hello"
+expect_lines 2 'CONS-32 kernel 2' '' "$hello" "$hello" "$hello" "$hello" "$hello" \
     "error: /BIN/SHELL ended 5 times in a row within a second; not restarting it"
 
 echo "shell: all tests passed"

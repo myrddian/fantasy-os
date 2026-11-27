@@ -110,25 +110,25 @@ void ConClear(void);
 void ConPutAt(int32_t x, int32_t y, uint8_t ch, uint8_t attr);
 void ConSize(int32_t *w, int32_t *h);
 
-/* What MemInfo copies: the page pool in pages, and the code area's program part and the system
- * heap in bytes (spec/abi/kernel-v1.md#memory-queries). */
+/* What MemInfo copies: the page pool in pages, its largest free run and the pages that hold code
+ * blocks, and the system heap in bytes (spec/abi/kernel-v2.md#memory-queries). */
 typedef struct KMemInfo {
     uint32_t pool_pages_total;
     uint32_t pool_pages_used;
-    uint32_t code_bytes_total;
-    uint32_t code_bytes_used;
+    uint32_t pool_largest_free_run;
+    uint32_t code_pages_used;
     uint32_t heap_bytes_total;
     uint32_t heap_bytes_used;
 } KMemInfo;
 
 /* What TaskMem copies for one task: its heap's first pool page and page count, its program's
- * code-area block, and its two stack slots, each as its limit (lowest address) and base. A
- * field is 0 for what the task does not have. */
+ * code block and page count, and its two stack slots, each as its limit (lowest address) and
+ * base. A field is 0 for what the task does not have. */
 typedef struct KTaskMem {
     uint32_t heap_base;
     uint32_t heap_pages;
     uint32_t code_base;
-    uint32_t code_size;
+    uint32_t code_pages;
     uint32_t data_limit;
     uint32_t data_base;
     uint32_t return_limit;

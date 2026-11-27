@@ -9,8 +9,8 @@
  * path and argv[argc] is NULL.
  *
  * Both strings are the caller's memory. args_measure checks them before anything is taken: each
- * must start in RAM and have its NUL in RAM, found by a scan that never reads past 00FFFFFF, as
- * the device range has side effects. It runs without the lock, so under the lock args_place only
+ * must start in RAM and have its NUL in RAM, found by a scan that never reads at or past RAM_SIZE,
+ * as the device range has side effects. It runs without the lock, so under the lock args_place only
  * copies the measured bytes into an allocation that already succeeded, and nothing it reads can
  * trap. */
 

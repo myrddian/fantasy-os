@@ -106,6 +106,7 @@ int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int3
     task->depth = 0;
     task->waiting_for = NO_TASK;
     task->code_block = 0;
+    task->code_pages = 0;
     memcpy(task->cwd, sched_current()->cwd, DIR_PATH_MAX);
     slots_fresh_context((uint32_t)id, start, 1, task->context);
     last_id = (uint32_t)id;

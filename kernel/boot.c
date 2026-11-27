@@ -5,12 +5,13 @@
 #include "cons32.h"
 #include "fs.h"
 
-/* Kernel start (spec/abi/kernel-v1.md#boot). The boot stage places the kernel object with its BSS
+/* Kernel start (spec/abi/kernel-v2.md#boot). The boot stage places the kernel object with its BSS
  * cleared and calls its __cc_entry, which calls _start and halts with its result, but _start
- * never returns. It runs on the native default stacks, slot 63 on the 16 MiB board, only long
- * enough to move onto slot 0, the idle task's, and continues in boot, which becomes the idle
- * task. The kernel is built with -nostart, so this file also replaces the runtime's abort, exit
- * and abs for the kernel's own code; programs reach other ones through their exports. */
+ * never returns. It runs on the native default stacks, slot 63, only long enough to fill the null
+ * page and move onto slot 0, the idle task's, and continues in boot, which becomes the idle
+ * task. The boot stage's pages at the bottom of RAM are dead by then. The kernel is built with
+ * -nostart, so this file also replaces the runtime's abort, exit and abs for the kernel's own
+ * code; programs reach other ones through their exports. */
 
 static uint32_t boot_context[CONTEXT_WORDS];
 
@@ -49,9 +50,23 @@ static void boot(void)
     }
 }
 
+/* Fills the null page with FFFFFFFF, which traps with reason 8 as an instruction, so a call
+ * through a NULL function pointer traps. */
+static void fill_null_page(void)
+{
+    volatile uint32_t *page = (volatile uint32_t *)0;
+    uint32_t i;
+
+    for (i = 0; i < NULL_PAGE_WORDS; i++) {
+        page[i] = 0xFFFFFFFFu;
+    }
+}
+
 int _start(void)
 {
     info_invalidate();
+    fill_null_page();
+    slots_init();
     slots_fresh_context(0, &boot, 0, boot_context);
     __builtin_switch_context(0, boot_context);
     return 0;

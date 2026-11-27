@@ -1,15 +1,15 @@
 #include "reloc.h"
 
-#include <stdlib.h>
 #include <string.h>
 
-/* Programs (spec/abi/kernel-v1.md#programs). TaskRunWith reads a program object into the system
- * heap, places its .text, .data and .bss in one code-area block, resolves its undefined symbols
- * through the symbol table and applies its relocations (reloc.c), exports its global functions
- * and starts it as a task, with its arguments in its heap (args.c), that calls __cc_entry and
- * exits with the result. When the task ends it is unloaded (unload.c). The calling task holds
- * the file and the block in its control block until the program starts, so if it ends halfway,
- * killed or trapped, task_end frees them (load_task_end) and nothing is left behind. */
+/* Programs (spec/abi/kernel-v1.md#programs, spec/abi/kernel-v2.md#programs). TaskRunWith reads
+ * a program object into a run of pool pages, places its .text, .data and .bss in one code block,
+ * another run, both taken lowest first, resolves its undefined symbols through the symbol table
+ * and applies its relocations (reloc.c), exports its global functions and starts it as a task,
+ * with its arguments in its heap (args.c), that calls __cc_entry and exits with the result. When
+ * the task ends it is unloaded (unload.c). The calling task holds the file and the block in its
+ * control block until the program starts, so if it ends halfway, killed or trapped, task_end
+ * frees them (load_task_end) and nothing is left behind. */
 
 /* What a run gives the new task: its name, arguments, priority and heap size. */
 typedef struct LoadRequest {
@@ -102,7 +102,9 @@ static int32_t start_program(Task *self, const ElfObject *object, const LoadRequ
     if (id >= 0) {
         export_all(object, false);
         task->code_block = self->load_block;
+        task->code_pages = self->load_pages;
         self->load_block = 0;
+        self->load_pages = 0;
         task_start(task);
     }
     kernel_unlock();
@@ -129,6 +131,26 @@ static uint32_t heap_request(const ElfObject *object)
     return 0;
 }
 
+/* The pages that hold bytes, at least one. */
+static uint32_t pages_for(uint32_t bytes)
+{
+    return bytes == 0 ? 1u : (bytes - 1u) / PAGE_SIZE + 1u;
+}
+
+/* Takes the lowest run of pages_for(bytes) pages for self's code block, or none. */
+static uint32_t take_block(Task *self, uint32_t bytes)
+{
+    uint32_t pages = pages_for(bytes);
+    uint32_t block;
+
+    kernel_lock();
+    block = pool_take_low(pages);
+    self->load_block = block;
+    self->load_pages = block != 0 ? pages : 0;
+    kernel_unlock();
+    return block;
+}
+
 /* Places, links and starts the object at self->load_file. The heap is the larger of the
  * caller's and the program's request, so a request above the pool fails with -3 as the
  * caller's own would. */
@@ -147,14 +169,11 @@ static int32_t link_program(Task *self, uint32_t size, LoadRequest *request)
     if (asked > request->heap_pages) {
         request->heap_pages = asked;
     }
-    if (object.length[ELF_BSS] > CODE_AREA_END - PROGRAM_AREA_START) {
+    if (object.length[ELF_BSS] > pool_pages() * PAGE_SIZE) {
         return KERR_NO_SPACE;
     }
-    kernel_lock();
-    block = codearea_alloc(object.length[ELF_TEXT] + object.length[ELF_DATA] +
-                           object.length[ELF_BSS]);
-    self->load_block = block;
-    kernel_unlock();
+    block = take_block(self, object.length[ELF_TEXT] + object.length[ELF_DATA] +
+                                 object.length[ELF_BSS]);
     if (block == 0) {
         return KERR_NO_SPACE;
     }
@@ -169,18 +188,48 @@ static int32_t link_program(Task *self, uint32_t size, LoadRequest *request)
     }
     kernel_lock();
     if (self->load_block != 0) {
-        codearea_free(self->load_block);
+        PagesFree(self->load_block, self->load_pages);
         self->load_block = 0;
+        self->load_pages = 0;
     }
     kernel_unlock();
     return result;
 }
 
+/* Reads the file at path, size bytes, into the lowest run of pool pages that holds it, held in
+ * self->load_file until TaskRunWith frees it. Returns the bytes read, -3 when no run fits or the
+ * file call's error. */
+static int32_t read_file(Task *self, const char *path, uint32_t size)
+{
+    uint32_t pages = pages_for(size);
+
+    kernel_lock();
+    self->load_file = (uint8_t *)pool_take_low(pages);
+    self->load_file_pages = self->load_file != NULL ? pages : 0;
+    kernel_unlock();
+    if (self->load_file == NULL) {
+        return KERR_NO_SPACE;
+    }
+    return FileRead(path, self->load_file, size);
+}
+
+/* Returns the file's run to the pool. */
+static void free_file(Task *self)
+{
+    kernel_lock();
+    if (self->load_file != NULL) {
+        PagesFree((uint32_t)self->load_file, self->load_file_pages);
+        self->load_file = NULL;
+        self->load_file_pages = 0;
+    }
+    kernel_unlock();
+}
+
 /* Runs the program object at path as a task named for the file at priority, with args, NULL for
  * none, and a heap of heap_pages pages, 16 for 0, or of the program's __cc_heap_pages when that
  * is larger. Returns its id, -4 for a path or args that is not a string in RAM (args.c) or a bad
- * priority, the file call's error, -3 when the system heap, the code area, the symbol table or
- * the pool has no room, or the heap none for the arguments, -9 for a file that is not a program
+ * priority, the file call's error, -3 when the pool has no run for the file or the code block,
+ * the symbol table no room or the pool no heap, or the heap none for the arguments, -9 for a file that is not a program
  * object, -8 for a corrupt one, -10 for a symbol nobody exports, -2 for an exported function
  * whose name is exported already or -7 when 64 tasks exist. A failed run changes nothing. */
 int32_t TaskRunWith(const char *path, const char *args, int32_t priority, uint32_t heap_pages)
@@ -198,13 +247,7 @@ int32_t TaskRunWith(const char *path, const char *args, int32_t priority, uint32
     if (size < 0) {
         return size;
     }
-    kernel_lock();
-    self->load_file = malloc(size == 0 ? 1u : (size_t)size);
-    kernel_unlock();
-    if (self->load_file == NULL) {
-        return KERR_NO_SPACE;
-    }
-    result = FileRead(path, self->load_file, (uint32_t)size);
+    result = read_file(self, path, (uint32_t)size);
     if (result >= 0) {
         stem(path, request.name);
         request.priority = priority;
@@ -212,10 +255,7 @@ int32_t TaskRunWith(const char *path, const char *args, int32_t priority, uint32
         size = result < size ? result : size;
         result = link_program(self, (uint32_t)size, &request);
     }
-    kernel_lock();
-    free(self->load_file);
-    self->load_file = NULL;
-    kernel_unlock();
+    free_file(self);
     return result;
 }
 

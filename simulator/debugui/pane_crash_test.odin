@@ -39,9 +39,9 @@ put_task :: proc(t: ^testing.T, system: ^machine.Machine, id, state: u32, name: 
 
 @(private = "file")
 put_crashed_kernel :: proc(t: ^testing.T, system: ^machine.Machine) {
-	put(t, system, machine.KERNEL_INFO_ADDRESS, machine.KERNEL_MAGIC, 1, CRASH, TASKS, 64, SYMBOLS, 1, 1024, 2, 77)
+	put(t, system, machine.KERNEL_INFO_ADDRESS_V1, machine.KERNEL_MAGIC, 1, CRASH, TASKS, 64, SYMBOLS, 1, 1024, 2, 77)
 	put_name(t, system, SYMBOLS, "Print")
-	put(t, system, SYMBOLS + 24, machine.SHIM_BLOCK, 0x2000)
+	put(t, system, SYMBOLS + 24, machine.V1_SHIM_BLOCK, 0x2000)
 	for id in u32(0) ..< 64 {
 		put(t, system, TASKS + 64 * id, id)
 		put(t, system, TASKS + 64 * id + 36, 0xFFFFFFFF)

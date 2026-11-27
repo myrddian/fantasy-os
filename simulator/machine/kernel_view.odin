@@ -2,50 +2,15 @@ package machine
 
 import "core:strings"
 
-// The records a CONS-32 kernel keeps for debuggers (spec/abi/kernel-v1.md, ADR 0011 "Debugging
-// through MCP"): the info block at 003FFF00, the crash record, the task table and the symbol
-// table. They are read through read_memory, so only RAM is touched, and nothing is read but these
-// records. Every address and count the info block gives is checked before it is used.
+// The records a CONS-32 kernel keeps for debuggers (spec/abi/kernel-v2.md, ADR 0011 "Debugging
+// through MCP"): the crash record, the task table and the symbol table, found through the info
+// block (kernel_info.odin). They are read through read_memory, so only RAM is touched, and nothing
+// is read but these records.
 
-KERNEL_INFO_ADDRESS :: 0x003FFF00
-KERNEL_MAGIC :: 0x4B323343 // the bytes "C32K"
-KERNEL_VERSION :: 1
-KERNEL_TASKS :: 64
-CRASH_BACKTRACE :: 13
-SHIM_BLOCK :: 0x00400000
-CODE_AREA_END :: 0x00800000
-
-@(private = "file")
-INFO_WORDS :: 10
-@(private = "file")
-CRASH_WORDS :: 32
-@(private = "file")
-TASK_WORDS :: 16
-@(private = "file")
-SYMBOL_WORDS :: 8
 @(private = "file")
 TASK_STATES :: 5
 @(private = "file")
 TASK_PRIORITIES :: 3
-@(private = "file")
-POOL_PAGES :: 1024
-@(private = "file")
-SYMBOL_CAPACITY :: 1024
-
-Kernel_Error :: enum {
-	None,
-	No_Kernel, // the info block's magic is not "C32K"
-	Bad_Version, // a kernel interface other than v1
-	Bad_Layout, // a misaligned record, one past RAM, or a task or symbol capacity out of range
-	Truncated_Symbols, // a symbol count above the capacity, or a table that leaves RAM
-	Corrupt_Record, // a current task id, task entry, symbol shim or crash record field out of range
-}
-
-Kernel_Info :: struct {
-	version, crash_record, task_table, task_capacity: u32,
-	symbol_table, symbol_count, symbol_capacity:      u32,
-	current_task, ticks:                              u32,
-}
 
 // The crash record, its trap frame words named as in Trap_Frame. A sequence of 0 means no crash.
 Crash_Record :: struct {
@@ -125,31 +90,6 @@ live_tasks :: proc(view: Kernel_View) -> []Task_Entry {
 	return live[:]
 }
 
-read_kernel_info :: proc(machine: ^Machine) -> (info: Kernel_Info, error: Kernel_Error) {
-	words := read_words(machine, KERNEL_INFO_ADDRESS, INFO_WORDS) or_return
-	defer delete(words)
-	if words[0] != KERNEL_MAGIC {
-		return {}, .No_Kernel
-	}
-	if words[1] != KERNEL_VERSION {
-		return {}, .Bad_Version
-	}
-	info = {words[1], words[2], words[3], words[4], words[5], words[6], words[7], words[8], words[9]}
-	if info.task_capacity != KERNEL_TASKS || info.symbol_capacity > SYMBOL_CAPACITY ||
-	   !fits(machine, info.crash_record, CRASH_WORDS) ||
-	   !fits(machine, info.task_table, KERNEL_TASKS * TASK_WORDS) {
-		return {}, .Bad_Layout
-	}
-	if info.symbol_count > info.symbol_capacity ||
-	   !fits(machine, info.symbol_table, int(info.symbol_count) * SYMBOL_WORDS) {
-		return {}, .Truncated_Symbols
-	}
-	if info.current_task >= KERNEL_TASKS {
-		return {}, .Corrupt_Record
-	}
-	return info, .None
-}
-
 @(private = "file")
 read_crash_record :: proc(machine: ^Machine, info: Kernel_Info) -> (record: Crash_Record, error: Kernel_Error) {
 	words := read_words(machine, info.crash_record, CRASH_WORDS) or_return
@@ -183,7 +123,7 @@ read_tasks :: proc(machine: ^Machine, info: Kernel_Info) -> ([]Task_Entry, Kerne
 	}
 	for task, id in tasks {
 		if task.id != u32(id) || task.state >= TASK_STATES || task.priority >= TASK_PRIORITIES ||
-		   task.heap_pages > POOL_PAGES || task.entry >= machine.ram_bytes {
+		   task.heap_pages > pool_pages(info) || task.entry >= machine.ram_bytes {
 			corrupt := Kernel_View{tasks = tasks}
 			destroy_kernel_view(&corrupt)
 			return nil, .Corrupt_Record
@@ -206,7 +146,7 @@ read_symbols :: proc(machine: ^Machine, info: Kernel_Info) -> ([]Kernel_Symbol, 
 		symbol = {decode_name(entry[0:6]), entry[6], entry[7]}
 	}
 	for symbol, index in symbols {
-		if symbol.shim != SHIM_BLOCK + 8 * u32(index) {
+		if symbol.shim != info.shim_block + 8 * u32(index) {
 			corrupt := Kernel_View{symbols = symbols}
 			destroy_kernel_view(&corrupt)
 			return nil, .Corrupt_Record
@@ -216,14 +156,14 @@ read_symbols :: proc(machine: ^Machine, info: Kernel_Info) -> ([]Kernel_Symbol, 
 }
 
 // Whether words 32-bit words from address are aligned and lie in RAM.
-@(private = "file")
+@(private)
 fits :: proc(machine: ^Machine, address: u32, words: int) -> bool {
 	return address % 4 == 0 && u64(address) + 4 * u64(words) <= u64(machine.ram_bytes)
 }
 
 // Reads count words through read_memory, at most MAX_ACCESS_COUNT at a time. The caller checked
 // the range with fits, so a failure is a layout error. The result belongs to the caller.
-@(private = "file")
+@(private)
 read_words :: proc(machine: ^Machine, address: u32, count: int) -> ([]u32, Kernel_Error) {
 	words := make([]u32, count)
 	for start := 0; start < count; start += MAX_ACCESS_COUNT {

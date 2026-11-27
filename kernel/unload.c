@@ -1,10 +1,9 @@
 #include "kernel.h"
 
-#include <stdlib.h>
-
 /* Program ends (spec/abi/kernel-v1.md#programs): when a program task ends, however it ends, its
- * exports are withdrawn, the threads it spawned end and its code-area block is freed, and a load
- * it left halfway in TaskRunWith is freed too (load.c). */
+ * exports are withdrawn, the threads it spawned end and its code block is freed, and a load it
+ * left halfway in TaskRunWith, the file's pool run and the block being linked, is freed too
+ * (load.c). */
 
 /* Withdraws the exports of a program's block and ends every other live task that runs in it: a
  * thread the program spawned, whose entry lies in the block, ends with exit code -1 as TaskKill
@@ -13,9 +12,9 @@
  * Every other thread is released at once, without a switch; the running task, if it is one,
  * switches away in task_end. So no task runs in the block, or reads a buffer in it, once the
  * block is freed and can be loaded again. */
-static void unload(Task *task, uint32_t block)
+static void unload(Task *task, uint32_t block, uint32_t pages)
 {
-    uint32_t end = block + codearea_size(block);
+    uint32_t end = block + pages * PAGE_SIZE;
     bool held = false;
     uint32_t i;
 
@@ -32,6 +31,7 @@ static void unload(Task *task, uint32_t block)
         } else if (entry >= block && entry < end) {
             if (fs_defer_kill(other)) {
                 other->code_block = block;
+                other->code_pages = pages;
                 held = true;
             } else {
                 task_release(other, -1);
@@ -39,7 +39,7 @@ static void unload(Task *task, uint32_t block)
         }
     }
     if (!held) {
-        codearea_free(block);
+        PagesFree(block, pages);
     }
 }
 
@@ -51,12 +51,51 @@ void load_task_end(Task *task)
 
     task->code_block = 0;
     if (block != 0) {
-        unload(task, block);
+        unload(task, block, task->code_pages);
     }
+    task->code_pages = 0;
     if (task->load_block != 0) {
-        codearea_free(task->load_block);
+        PagesFree(task->load_block, task->load_pages);
         task->load_block = 0;
     }
-    free(task->load_file);
-    task->load_file = NULL;
+    if (task->load_file != NULL) {
+        PagesFree((uint32_t)task->load_file, task->load_file_pages);
+        task->load_file = NULL;
+    }
+}
+
+/* Whether a live task before index holds block, so the block is counted already. */
+static bool counted(uint32_t index, uint32_t block)
+{
+    uint32_t i;
+
+    for (i = 0; i < index; i++) {
+        Task *other = task_get(i);
+
+        if (other->entry->state != TASK_FREE && other->code_block == block) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The pages of every code block, loaded or being linked, each counted once, for MemInfo. Called
+ * with the lock held. */
+uint32_t load_code_pages(void)
+{
+    uint32_t pages = 0;
+    uint32_t i;
+
+    for (i = 0; i < TASK_CAPACITY; i++) {
+        Task *task = task_get(i);
+
+        if (task->entry->state == TASK_FREE) {
+            continue;
+        }
+        if (task->code_block != 0 && !counted(i, task->code_block)) {
+            pages += task->code_pages;
+        }
+        pages += task->load_block != 0 ? task->load_pages : 0;
+    }
+    return pages;
 }

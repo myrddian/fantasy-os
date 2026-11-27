@@ -16,7 +16,7 @@ static void filter_step_fixture(uint8_t *state)
         {4104, 10241, 4080}, /* 16384 - 4104 - 8200 = 4080 */
         {9229, 8696, -3086}, /* Negative band increment floors to -1545 */
     };
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_word(state, FILTER_CUTOFF, 1023);
     set_word(state, FILTER_MODE, 4);
     for (uint32_t frame = 0; frame < 3; frame++) {
@@ -28,18 +28,18 @@ static void filter_step_fixture(uint8_t *state)
 
 static void filter_modes_sum(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_word(state, FILTER_CUTOFF, 1023);
     set_word(state, FILTER_MODE, 7);
     /* First fixture step: low 0 + band 8200 + high 16384. */
     assert(sound_filter_frame(state, 16384) == 24584);
     assert(sound_filter_frame(state, 16384) == 18425);
 
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_word(state, FILTER_CUTOFF, 1023);
     set_word(state, FILTER_MODE, 7);
     assert(sound_filter_frame(state, 50000) == 32767);
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_word(state, FILTER_CUTOFF, 1023);
     set_word(state, FILTER_MODE, 7);
     assert(sound_filter_frame(state, -50000) == -32768);
@@ -53,7 +53,7 @@ static bool filter_state_in_range(const uint8_t *word)
 
 static void filter_saturation(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_word(state, FILTER_CUTOFF, 2047);
     set_word(state, FILTER_RESONANCE, 15);
     set_word(state, FILTER_MODE, 7);
@@ -84,7 +84,7 @@ static void filter_saturation(uint8_t *state)
 
 static void channel_routed_to_filter(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_word(state, SRAM_ADDR, 0);
     set_word(state, SRAM_DATA, 64);
     set_word(state, CHANNEL(0) + CH_LENGTH, 1);

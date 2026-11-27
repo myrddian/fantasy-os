@@ -32,7 +32,7 @@ main :: proc() {
 		report_usage()
 	}
 	server: Server
-	if !machine.init(&server.system) {
+	if !machine.init(&server.system, ram_bytes = options.ram_bytes) {
 		fmt.eprintln("Could not initialize the CONS-32 machine")
 		os.exit(1)
 	}

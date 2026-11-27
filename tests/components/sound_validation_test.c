@@ -95,7 +95,7 @@ static void sound_valid_voices(uint8_t *state)
 
 void test_sound_validation(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     uint8_t *copy = malloc(CONS32_DEVICE_BYTES);
     assert(copy != NULL);
     memcpy(copy, state, CONS32_DEVICE_BYTES);

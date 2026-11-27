@@ -26,8 +26,8 @@ test "$expected" = "$actual"
 cmp "$scratch/full.c32s" "$scratch/replayed.c32s"
 
 cp "$scratch/pending.c32s" "$scratch/invalid.c32s"
-# Phase 1 (the retired Read phase) is word 0 of the CPU block, at byte 8.
-printf '\001' | dd of="$scratch/invalid.c32s" bs=1 seek=8 conv=notrunc 2>/dev/null
+# Phase 1 (the retired Read phase) is word 0 of the CPU block, at byte 12 after the RAM size.
+printf '\001' | dd of="$scratch/invalid.c32s" bs=1 seek=12 conv=notrunc 2>/dev/null
 if "$1" --restore "$scratch/invalid.c32s" > "$scratch/output" 2>&1; then
     echo "Monitor accepted an invalid snapshot phase" >&2
     exit 1

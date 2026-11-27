@@ -12,6 +12,7 @@
 #define TEXT_RAM_BASE UINT32_C(0xf0057000)
 #define FONT_RAM_BASE UINT32_C(0xf0059000)
 #define IRQ_BASE UINT32_C(0xf005a000)
+#define RAM_SIZE_BASE UINT32_C(0xf005d000)
 
 uint64_t device_transfer_bytes(uint8_t *bytes, bool write, uint32_t data, uint32_t lanes)
 {
@@ -174,6 +175,9 @@ uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, 
     }
     if (lanes != 15) {
         return BUS_FAILURE;
+    }
+    if (address >= RAM_SIZE_BASE && address < RAM_SIZE_BASE + 0x1000) {
+        return ram_size_register_access(state, address - RAM_SIZE_BASE, write);
     }
     if (address >= TEXT_BASE && address <= TEXT_BASE + 8) {
         return text_register_access(state, address - TEXT_BASE, write, data);

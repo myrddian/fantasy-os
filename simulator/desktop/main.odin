@@ -27,7 +27,7 @@ main :: proc() {
 // Runs the program in a window and then writes the medium when --disk-out asks for it.
 open_desktop :: proc(options: Options) -> bool {
 	system: machine.Machine
-	if !machine.init(&system) {
+	if !machine.init(&system, ram_bytes = options.ram_bytes) {
 		fmt.eprintln("Could not initialize the CONS-32 machine")
 		return false
 	}

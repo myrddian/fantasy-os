@@ -49,7 +49,8 @@
 
 /* Device state is a canonical byte array of CONS32_DEVICE_BYTES bytes. */
 /* Zero-initialize storage at cold creation. Reset preserves the disk and sample RAM. */
-void cons32_devices_reset(uint8_t *state);
+/* ram_bytes is the size RAM_SIZE reports, a valid RAM size of cons32.h. */
+void cons32_devices_reset(uint8_t *state, uint32_t ram_bytes);
 uint32_t cons32_devices_valid(const uint8_t *state);
 void cons32_devices_tick(uint8_t *state);
 /* The CPU IRQ level: 1 when PENDING & ENABLE is non-zero. Call after a device tick. */

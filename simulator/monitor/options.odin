@@ -11,12 +11,13 @@ import cpu "cons32:simulator/bindings"
 Options :: struct {
 	program, native_program, restore, save, rom: string,
 	frame, wav, disk, disk_out, text:           string,
-	clocks, max_clocks, vblanks:                u32,
+	clocks, max_clocks, vblanks, ram_bytes:     u32,
 	explicit_clocks, trace_micro:               bool,
 }
 
 parse_options :: proc(args: []string) -> (Options, string) {
-	options := Options{clocks = machine.MAX_CLOCKS}
+	options := Options{clocks = machine.MAX_CLOCKS, ram_bytes = cpu.RAM_BYTES}
+	explicit_ram := false
 	index := 0
 	for index < len(args) {
 		arg := args[index]
@@ -26,18 +27,9 @@ parse_options :: proc(args: []string) -> (Options, string) {
 			if options.explicit_clocks || index == len(args) {
 				return {}, "Expected one clock budget"
 			}
-			value: u32
-			for digit in args[index] {
-				if digit < '0' || digit > '9' {
-					return {}, "Invalid clock budget"
-				}
-				value = value * 10 + u32(digit - '0')
-				if value > machine.MAX_CLOCKS {
-					return {}, "Clock budget must be at most 4096"
-				}
-			}
-			if value == 0 {
-				return {}, "Clock budget must be positive"
+			value, message := parse_clock_budget(args[index])
+			if message != "" {
+				return {}, message
 			}
 			options.clocks = value
 			options.explicit_clocks = true
@@ -68,6 +60,16 @@ parse_options :: proc(args: []string) -> (Options, string) {
 				return {}, "Vblank count must be an integer from 1 to 100000"
 			}
 			options.vblanks = value
+		case "--ram-mib":
+			if explicit_ram || index == len(args) {
+				return {}, "Expected one RAM size"
+			}
+			value, ok := machine.parse_ram_mib(args[index])
+			if !ok {
+				return {}, "RAM size must be a whole number of MiB from 16 to 256"
+			}
+			options.ram_bytes = value
+			explicit_ram = true
 		case "--trace-micro":
 			options.trace_micro = true
 			continue
@@ -133,6 +135,24 @@ set_file_option :: proc(options: ^Options, arg, path: string) -> bool {
 	return true
 }
 
+// Parses a --clocks budget, 1 to MAX_CLOCKS, or returns the usage message.
+parse_clock_budget :: proc(arg: string) -> (u32, string) {
+	value: u32
+	for digit in arg {
+		if digit < '0' || digit > '9' {
+			return 0, "Invalid clock budget"
+		}
+		value = value * 10 + u32(digit - '0')
+		if value > machine.MAX_CLOCKS {
+			return 0, "Clock budget must be at most 4096"
+		}
+	}
+	if value == 0 {
+		return 0, "Clock budget must be positive"
+	}
+	return value, ""
+}
+
 parse_vblanks :: proc(arg: string) -> (u32, bool) {
 	value: u32
 	for digit in arg {
@@ -179,7 +199,8 @@ load_rom_file :: proc(system: ^machine.Machine, path: string) -> bool {
 }
 
 restore_file :: proc(system: ^machine.Machine, path: string) -> bool {
-	data, err := make([]byte, machine.SNAPSHOT_SIZE + 1)
+	// A v7 file is four bytes shorter than v8, and a larger file is rejected by its length.
+	data, err := make([]byte, machine.snapshot_size(system) + 1)
 	if err != nil {
 		fmt.eprintln("Could not allocate a snapshot read buffer")
 		return false
@@ -191,14 +212,18 @@ restore_file :: proc(system: ^machine.Machine, path: string) -> bool {
 		return false
 	}
 	if !machine.restore_snapshot(system, data[:count]) {
-		fmt.eprintfln("%s: invalid CONS-32 snapshot", path)
+		if message := machine.snapshot_ram_mismatch(system, data[:count]); message != "" {
+			fmt.eprintfln("%s: %s", path, message)
+		} else {
+			fmt.eprintfln("%s: invalid CONS-32 snapshot", path)
+		}
 		return false
 	}
 	return true
 }
 
 save_file :: proc(system: ^machine.Machine, path: string) -> bool {
-	data, allocation_error := make([]byte, machine.SNAPSHOT_SIZE)
+	data, allocation_error := make([]byte, machine.snapshot_size(system))
 	if allocation_error != nil {
 		fmt.eprintln("Could not allocate a snapshot write buffer")
 		return false

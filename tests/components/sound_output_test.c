@@ -6,7 +6,7 @@
 
 static void frame_clock_spacing(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(CONS32_SAMPLE_RATE == 44100);
     int16_t pcm[2];
     uint32_t previous = 0;
@@ -30,7 +30,7 @@ static void frame_clock_spacing(uint8_t *state)
 
 static void ring_drops_oldest(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(CONS32_SAMPLE_CAPACITY == 4096);
     set_word(state, SRAM_ADDR, 0);
     set_word(state, SRAM_DATA, 0x030201);
@@ -52,7 +52,7 @@ static void ring_drops_oldest(uint8_t *state)
 
 static void sram_wrap_and_peek_no_side_effect(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_word(state, SRAM_ADDR, 0x1ffffc);
     set_word(state, SRAM_DATA, 0x12345678);
     expect_word(state, SRAM_ADDR, 0);
@@ -82,17 +82,17 @@ static void sram_wrap_and_peek_no_side_effect(uint8_t *state)
 
 static void sram_preserved_by_reset(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_word(state, SRAM_ADDR, 12);
     set_word(state, SRAM_DATA, 0x01020304);
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     expect_word(state, SRAM_ADDR, 0);
     set_word(state, SRAM_ADDR, 12);
     expect_word(state, SRAM_DATA, 0x01020304);
 
     uint8_t *fresh = calloc(CONS32_DEVICE_BYTES, 1);
     assert(fresh != NULL);
-    cons32_devices_reset(fresh);
+    cons32_devices_reset(fresh, CONS32_RAM_BYTES);
     set_word(fresh, SRAM_ADDR, 12);
     expect_word(fresh, SRAM_DATA, 0);
     free(fresh);
@@ -100,7 +100,7 @@ static void sram_preserved_by_reset(uint8_t *state)
 
 static void globals_ranges(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     expect_word(state, MASTER_VOLUME, 0xffff);
     set_word(state, MASTER_VOLUME, 0x12345678);
     expect_word(state, MASTER_VOLUME, 0x5678);
@@ -121,7 +121,7 @@ static void globals_ranges(uint8_t *state)
     assert(read_word(state, SOUND_BASE + 0xffc) == FAILURE);
     assert(read_word(state, 0xf0053000) == FAILURE);
     assert(write_word(state, 0xf005303c, 1) == FAILURE);
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     expect_word(state, MASTER_VOLUME, 0xffff);
     expect_word(state, FILTER_CUTOFF, 0);
     expect_word(state, FILTER_RESONANCE, 0);

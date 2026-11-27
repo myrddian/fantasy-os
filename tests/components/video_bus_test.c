@@ -105,7 +105,7 @@ void test_video_bus(void)
 {
     uint8_t *state = calloc(CONS32_DEVICE_BYTES, 1);
     assert(state != NULL);
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     register_write_rules(state);
     window_regions(state);
     peek_no_side_effects(state);

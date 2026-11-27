@@ -14,6 +14,8 @@ Machine :: struct {
 	rom:       []byte,
 	devices:   []byte,
 	allocator: runtime.Allocator,
+	// The RAM size in bytes, len(ram), fixed for the machine's life (ram_size.odin).
+	ram_bytes: u32,
 	// Debugger state (debug.odin). Not part of the machine: reset and snapshots leave it alone.
 	breakpoints: Breakpoints,
 	// The C32N version of the last image load_native accepted, 1 to 3, or 0 before one, so that
@@ -75,15 +77,16 @@ Run_Result :: struct {
 	state:   State,
 }
 
-init :: proc(machine: ^Machine, allocator := context.allocator) -> bool {
-	if cpu.cons32_cpu_abi_version() != cpu.ABI_VERSION {
+// Creates a machine with ram_bytes of RAM, a size that ram_size_valid accepts.
+init :: proc(machine: ^Machine, allocator := context.allocator, ram_bytes: u32 = cpu.RAM_BYTES) -> bool {
+	if cpu.cons32_cpu_abi_version() != cpu.ABI_VERSION || !ram_size_valid(ram_bytes) {
 		return false
 	}
 	state, err := mem.alloc(int(cpu.cons32_cpu_size()), int(cpu.cons32_cpu_alignment()), allocator)
 	if err != nil {
 		return false
 	}
-	ram, ram_error := make([]byte, cpu.RAM_BYTES, allocator)
+	ram, ram_error := make([]byte, int(ram_bytes), allocator)
 	if ram_error != nil {
 		mem.free(state, allocator)
 		return false
@@ -101,7 +104,9 @@ init :: proc(machine: ^Machine, allocator := context.allocator) -> bool {
 		mem.free(state, allocator)
 		return false
 	}
-	machine^ = {cpu_state = state, ram = ram, rom = rom, devices = devices, allocator = allocator}
+	machine^ = {
+		cpu_state = state, ram = ram, rom = rom, devices = devices, allocator = allocator, ram_bytes = ram_bytes,
+	}
 	if !reset(machine) {
 		destroy(machine)
 		return false
@@ -122,7 +127,7 @@ reset :: proc(machine: ^Machine) -> bool {
 	if !load_program(machine, &program) {
 		return false
 	}
-	cpu.cons32_devices_reset(&machine.devices[0])
+	cpu.cons32_devices_reset(&machine.devices[0], machine.ram_bytes)
 	return true
 }
 

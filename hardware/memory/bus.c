@@ -1,7 +1,7 @@
 #include "cons32.h"
 
-uint64_t cons32_memory_cycle(uint8_t *ram, const uint8_t *rom, uint32_t command, uint32_t address,
-                             uint32_t data, uint32_t lanes, uint32_t waited)
+uint64_t cons32_memory_cycle(uint8_t *ram, const uint8_t *rom, uint32_t ram_bytes, uint32_t command,
+                             uint32_t address, uint32_t data, uint32_t lanes, uint32_t waited)
 {
     if (command == CONS32_BUS_IDLE) {
         return 0;
@@ -14,7 +14,7 @@ uint64_t cons32_memory_cycle(uint8_t *ram, const uint8_t *rom, uint32_t command,
         (command != CONS32_BUS_READ && command != CONS32_BUS_WRITE)) {
         return CONS32_BUS_READY | CONS32_BUS_ERROR;
     }
-    if (address < CONS32_RAM_BYTES) {
+    if (address < ram_bytes) {
         source = ram;
         offset = address;
         wait_edges = 1;

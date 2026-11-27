@@ -2,7 +2,7 @@
 
 static void voice_saw_and_osc(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_word(state, VOICE(0) + V_FREQ, 0x100000);
     set_word(state, VOICE(0) + V_CONTROL, V_SAW);
     expect_word(state, VOICE(0) + V_OSC, 0);
@@ -14,7 +14,7 @@ static void voice_saw_and_osc(uint8_t *state)
 
 static void voice_triangle_pulse(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_word(state, VOICE(0) + V_FREQ, 0x400000);
     set_word(state, VOICE(0) + V_CONTROL, V_TRIANGLE);
     set_word(state, VOICE(1) + V_FREQ, 0x400000);
@@ -33,7 +33,7 @@ static void voice_triangle_pulse(uint8_t *state)
 
 static void voice_noise_lfsr(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_word(state, VOICE(0) + V_FREQ, 0x080000);
     set_word(state, VOICE(0) + V_CONTROL, V_NOISE | V_TEST);
     tick_frames(state, 0, 2);
@@ -63,7 +63,7 @@ static void voice_noise_lfsr(uint8_t *state)
 
 static void voice_sync_ring(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_word(state, VOICE(7) + V_FREQ, 0x800000);
     set_word(state, VOICE(0) + V_FREQ, 0x800000);
     set_word(state, VOICE(0) + V_CONTROL, V_SAW | V_SYNC);
@@ -78,7 +78,7 @@ static void voice_sync_ring(uint8_t *state)
     expect_word(state, VOICE(0) + V_OSC, 0x80);
     expect_word(state, VOICE(1) + V_OSC, 0);
 
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_word(state, VOICE(0) + V_FREQ, 0x800000);
     set_word(state, VOICE(1) + V_FREQ, 0x100000);
     set_word(state, VOICE(1) + V_CONTROL, V_TRIANGLE | V_RING);
@@ -91,7 +91,7 @@ static void voice_sync_ring(uint8_t *state)
 
 static void voice_bad_waveform_silent(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_word(state, VOICE(0) + V_FREQ, 0x200000);
     set_word(state, VOICE(0) + V_CONTROL, V_GATE);
     set_word(state, VOICE(0) + V_VOLUME, 255);
@@ -107,7 +107,7 @@ static void voice_bad_waveform_silent(uint8_t *state)
 
 static void voice_validation(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(write_word(state, VOICE(7) + V_FREQ, 0x1000000) == FAILURE);
     assert(write_word(state, VOICE(7) + V_PULSE_WIDTH, 0x1000) == FAILURE);
     assert(write_word(state, VOICE(7) + V_CONTROL, 256) == FAILURE);
@@ -126,7 +126,7 @@ static void voice_validation(uint8_t *state)
 
 static void voice_mix_saturates(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     for (uint32_t voice = 0; voice < 8; voice++) {
         set_word(state, VOICE(voice) + V_CONTROL, V_GATE | V_PULSE);
         set_word(state, VOICE(voice) + V_PULSE_WIDTH, 0);

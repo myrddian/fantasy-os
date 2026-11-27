@@ -34,7 +34,7 @@ static void nonnegative_modulus(void)
 
 static void text_scroll_wrap(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(vwrite(state, 0xf005c040, 0x101) == CONS32_BUS_READY);
     put_map(state, 0, 0, 0, 0x3002);
     put_tile_pixel(state, 1026, 4, 0, 6);
@@ -54,7 +54,7 @@ static void text_scroll_wrap(uint8_t *state)
 
 static void map_sizes(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(vwrite(state, 0xf005c040, 0x91) == CONS32_BUS_READY);
     state[CONS32_MAP_OFFSET + 80] = 7;
     state[CONS32_MAP_OFFSET + 12800] = 9;
@@ -74,7 +74,7 @@ static void map_sizes(uint8_t *state)
 
 static void map_flips(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(vwrite(state, 0xf005c040, 1) == CONS32_BUS_READY);
     put_map(state, 0, 0, 0, 0x0c01);
     put_map(state, 0, 1, 0, 0x0401);
@@ -89,7 +89,7 @@ static void map_flips(uint8_t *state)
 
 static void transparent_index_zero(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(vwrite(state, 0xf005c040, 1) == CONS32_BUS_READY);
     assert(vwrite(state, 0xf005c060, 1) == CONS32_BUS_READY);
     put_map(state, 0, 0, 0, 0xf006);
@@ -104,7 +104,7 @@ static void transparent_index_zero(uint8_t *state)
 
 static void disabled_layer(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     put_map(state, 0, 0, 0, 0x1009);
     put_map(state, 1, 0, 0, 0x2009);
     put_tile_pixel(state, 9, 0, 0, 5);

@@ -6,6 +6,8 @@ int main(void)
     test_decode_v1();
     test_memory_endpoint();
     test_ram_top_and_unmapped();
+    test_ram_size_parameter();
+    test_ram_size_register();
     test_sequencer();
     test_bus();
     test_stack();

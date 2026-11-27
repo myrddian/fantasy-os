@@ -191,8 +191,9 @@ test-microcode: build/cons32-monitor build/cons32-microasm build/dispatch-demo.c
 	$(ODIN) test toolchain/microassembler $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/microassembler-test
 	sh tests/integration/microcode.sh build/cons32-microasm build/cons32-monitor build/dispatch-demo.c32u
 
-test-memory: build/cons32-monitor build/memory-demo.c32u
+test-memory: build/cons32-monitor build/memory-demo.c32u build/cons32-native build/cons32-mcp
 	sh tests/integration/memory.sh build/cons32-monitor build/memory-demo.c32u
+	sh tests/integration/ram_size.sh build/cons32-monitor build/cons32-native build/cons32-mcp
 
 test-native: build/cons32-monitor build/pairs-demo.c32n build/cons32-mcp build/font8x16.bin
 	$(ODIN) test native $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/native-test

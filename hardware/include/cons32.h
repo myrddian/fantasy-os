@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define CONS32_ABI_VERSION UINT32_C(9)
+#define CONS32_ABI_VERSION UINT32_C(10)
 #define CONS32_CONTROL_WORDS UINT32_C(4096)
 #define CONS32_A_WORDS UINT32_C(256)
 #define CONS32_M_WORDS UINT32_C(16)
@@ -13,7 +13,11 @@
 #define CONS32_RETURN_WORDS UINT32_C(32)
 #define CONS32_STACK_BUFFER_WORDS UINT32_C(64)
 #define CONS32_PREFETCH_WORDS UINT32_C(2)
+/* RAM is a whole number of CONS32_RAM_UNIT_BYTES from CONS32_RAM_BYTES, the default, up to
+ * CONS32_RAM_MAX_BYTES (spec/bus/memory-v4.md). */
 #define CONS32_RAM_BYTES UINT32_C(0x01000000)
+#define CONS32_RAM_MAX_BYTES UINT32_C(0x10000000)
+#define CONS32_RAM_UNIT_BYTES UINT32_C(0x00100000)
 #define CONS32_ROM_BYTES UINT32_C(0x00020000)
 #define CONS32_ROM_BASE UINT32_C(0xfffe0000)
 #define CONS32_BUS_READY (UINT64_C(1) << 32)
@@ -98,9 +102,10 @@ void cons32_cpu_set_irq(void *state, uint32_t level);
 /* Returns the command and fills the outputs, which are zero when idle. */
 uint32_t cons32_cpu_bus_request(const void *state, uint32_t *address, uint32_t *data,
                                 uint32_t *lanes, uint32_t *waited);
-/* Evaluate and commit the memory side of one edge. Buffers are caller-owned. */
-uint64_t cons32_memory_cycle(uint8_t *ram, const uint8_t *rom, uint32_t command, uint32_t address,
-                             uint32_t data, uint32_t lanes, uint32_t waited);
+/* Evaluate and commit the memory side of one edge. Buffers are caller-owned, and ram holds
+ * ram_bytes bytes, a RAM size the bus accepts. */
+uint64_t cons32_memory_cycle(uint8_t *ram, const uint8_t *rom, uint32_t ram_bytes, uint32_t command,
+                             uint32_t address, uint32_t data, uint32_t lanes, uint32_t waited);
 /* Both buffers hold CONS32_CPU_SNAPSHOT_WORDS entries and do not alias CPU state. */
 void cons32_cpu_save(const void *state, uint64_t *words);
 uint32_t cons32_cpu_restore(void *state, const uint64_t *words);

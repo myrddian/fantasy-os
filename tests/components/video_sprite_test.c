@@ -22,7 +22,7 @@ static const uint8_t *submit(uint8_t *state)
 
 static void sprite_plain_pivot(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     pattern(state, 2);
     uint32_t words[16] = {0x00320064, 0x00080008, 0x01010028, 0x201};
     assert(put_sprite(state, 0, words));
@@ -37,7 +37,7 @@ static void sprite_plain_pivot(uint8_t *state)
 
 static void sprite_flips(uint8_t *state, uint32_t control, uint8_t next_pixel)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     pattern(state, 2);
     uint32_t words[16] = {0x00320064, 0x00080008, 0x01010028, control};
     assert(put_sprite(state, 0, words));
@@ -50,7 +50,7 @@ static void sprite_viewport_clip(uint8_t *state, uint32_t position, uint32_t siz
                                  uint32_t visible_pixel, uint32_t clear_pixel, uint8_t color,
                                  uint32_t expected_area, Video_Box expected)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     pattern(state, 4);
     uint32_t words[16] = {position, 0, 0x03030028, 0x201};
     const uint8_t *descriptor = put_sprite(state, 0, words);
@@ -68,7 +68,7 @@ static void sprite_viewport_clip(uint8_t *state, uint32_t position, uint32_t siz
 
 static void sprite_extreme_coordinates(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     uint32_t words[16] = {0x8000, 0x7fff, 0x3f3f0028, 0x201};
     for (uint32_t tile = 40; tile < 4136; tile++) {
         for (uint32_t y = 0; y < 8; y++) {
@@ -90,7 +90,7 @@ static void sprite_extreme_coordinates(uint8_t *state)
 
 static void sprite_disabled(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     pattern(state, 2);
     uint32_t words[16] = {0x00320064, 0x00080008, 0x01010028, 0x200};
     const uint8_t *descriptor = put_sprite(state, 0, words);
@@ -103,7 +103,7 @@ static void sprite_disabled(uint8_t *state)
 
 static void sprite_tiles_wrap(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     uint32_t words[16] = {0, 0, 0x01011fff, 0xf01};
     put_tile_pixel(state, 8191, 0, 0, 1);
     put_tile_pixel(state, 0, 0, 0, 2);

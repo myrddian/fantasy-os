@@ -62,7 +62,7 @@ void test_video_valid(void)
 {
     uint8_t *state = calloc(CONS32_DEVICE_BYTES, 1);
     assert(state != NULL);
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     video_valid_rejects_render_state(state);
     video_valid_accepts_any_vram(state);
     free(state);

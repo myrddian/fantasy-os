@@ -26,7 +26,7 @@ static void compose_legacy_sizes(uint8_t *state, uint8_t *pixels)
 {
     const uint32_t required = 921600;
     uint32_t width = 17, height = 19;
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     memset(pixels, 0xa5, required + 1);
 
     assert(cons32_video_compose(state, pixels, required - 1, &width, &height) == 0);
@@ -44,7 +44,7 @@ static void compose_legacy_sizes(uint8_t *state, uint8_t *pixels)
 
 static void compose_hires(uint8_t *state, uint8_t *pixels)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(vwrite(state, 0xf005c010, 1) == CONS32_BUS_READY);
     assert(vbyte(state, 0xf01bffff, 0xe0) == CONS32_BUS_READY);
     compose(state, pixels, 1024, 768);
@@ -75,7 +75,7 @@ static void tick_to_blank(uint8_t *state)
 
 static void compose_scene_key_clip_scale(uint8_t *state, uint8_t *pixels)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(vwrite(state, 0xf005c010, 1) == CONS32_BUS_READY);
     memset(state + CONS32_HIRES_OFFSET, 7, 786432);
     assert(vwrite(state, 0xf005001c, 0x000102) == CONS32_BUS_READY);
@@ -104,7 +104,7 @@ static void compose_scene_key_clip_scale(uint8_t *state, uint8_t *pixels)
 
 static void compose_window_offscreen(uint8_t *state, uint8_t *pixels)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(vwrite(state, 0xf005c010, 1) == CONS32_BUS_READY);
     state[CONS32_SCENE_OFFSET + 1] = 0xe0;
     state[CONS32_SCENE_OFFSET + 640 * 384 + 513] = 3;
@@ -121,7 +121,7 @@ static void compose_window_offscreen(uint8_t *state, uint8_t *pixels)
 
 static void compose_uses_front_size(uint8_t *state, uint8_t *pixels)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(vwrite(state, 0xf005c014, 0x00040004) == CONS32_BUS_READY);
     assert(vwrite(state, 0xf005c018, 3) == CONS32_BUS_READY);
     present(state, 1, 0, 0, 0x01e00280, 0);
@@ -140,7 +140,7 @@ static void compose_uses_front_size(uint8_t *state, uint8_t *pixels)
 
 static void compose_text_over_scene(uint8_t *state, uint8_t *pixels)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     memset(state + CONS32_SCENE_OFFSET, 0xe0, 8);
     present(state, 1, 0, 0, 0x01e00280, 0);
     tick_to_blank(state);

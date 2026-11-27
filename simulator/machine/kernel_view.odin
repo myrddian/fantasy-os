@@ -1,7 +1,6 @@
 package machine
 
 import "core:strings"
-import cpu "cons32:simulator/bindings"
 
 // The records a CONS-32 kernel keeps for debuggers (spec/abi/kernel-v1.md, ADR 0011 "Debugging
 // through MCP"): the info block at 003FFF00, the crash record, the task table and the symbol
@@ -137,11 +136,12 @@ read_kernel_info :: proc(machine: ^Machine) -> (info: Kernel_Info, error: Kernel
 	}
 	info = {words[1], words[2], words[3], words[4], words[5], words[6], words[7], words[8], words[9]}
 	if info.task_capacity != KERNEL_TASKS || info.symbol_capacity > SYMBOL_CAPACITY ||
-	   !fits(info.crash_record, CRASH_WORDS) ||
-	   !fits(info.task_table, KERNEL_TASKS * TASK_WORDS) {
+	   !fits(machine, info.crash_record, CRASH_WORDS) ||
+	   !fits(machine, info.task_table, KERNEL_TASKS * TASK_WORDS) {
 		return {}, .Bad_Layout
 	}
-	if info.symbol_count > info.symbol_capacity || !fits(info.symbol_table, int(info.symbol_count) * SYMBOL_WORDS) {
+	if info.symbol_count > info.symbol_capacity ||
+	   !fits(machine, info.symbol_table, int(info.symbol_count) * SYMBOL_WORDS) {
 		return {}, .Truncated_Symbols
 	}
 	if info.current_task >= KERNEL_TASKS {
@@ -183,7 +183,7 @@ read_tasks :: proc(machine: ^Machine, info: Kernel_Info) -> ([]Task_Entry, Kerne
 	}
 	for task, id in tasks {
 		if task.id != u32(id) || task.state >= TASK_STATES || task.priority >= TASK_PRIORITIES ||
-		   task.heap_pages > POOL_PAGES || task.entry >= cpu.RAM_BYTES {
+		   task.heap_pages > POOL_PAGES || task.entry >= machine.ram_bytes {
 			corrupt := Kernel_View{tasks = tasks}
 			destroy_kernel_view(&corrupt)
 			return nil, .Corrupt_Record
@@ -217,8 +217,8 @@ read_symbols :: proc(machine: ^Machine, info: Kernel_Info) -> ([]Kernel_Symbol, 
 
 // Whether words 32-bit words from address are aligned and lie in RAM.
 @(private = "file")
-fits :: proc(address: u32, words: int) -> bool {
-	return address % 4 == 0 && u64(address) + 4 * u64(words) <= u64(cpu.RAM_BYTES)
+fits :: proc(machine: ^Machine, address: u32, words: int) -> bool {
+	return address % 4 == 0 && u64(address) + 4 * u64(words) <= u64(machine.ram_bytes)
 }
 
 // Reads count words through read_memory, at most MAX_ACCESS_COUNT at a time. The caller checked

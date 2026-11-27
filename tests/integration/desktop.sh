@@ -74,4 +74,15 @@ expect_exit 2 "Usage" --once --debug "$program"
 expect_exit 2 "Usage" --debug --debug "$program"
 expect_exit 2 "Usage"
 
+# --ram-mib takes whole MiB from 16 to 256, once. The run and its frame do not depend on it.
+for size in 15 257 17.5; do
+    expect_exit 2 "Usage" --once --ram-mib "$size" "$writer"
+done
+expect_exit 2 "Usage" --once --ram-mib 32 --ram-mib 32 "$writer"
+"$desktop" --once --ram-mib 32 --frame "$scratch/ram32.ppm" "$writer" > "$scratch/ram32.out" ||
+    fail "--ram-mib 32 did not run"
+"$desktop" --once --frame "$scratch/ram16.ppm" "$writer" > "$scratch/ram16.out"
+cmp "$scratch/ram16.out" "$scratch/ram32.out" || fail "--ram-mib 32 changed the run"
+cmp "$scratch/ram16.ppm" "$scratch/ram32.ppm" || fail "--ram-mib 32 changed the frame"
+
 echo "desktop: ok"

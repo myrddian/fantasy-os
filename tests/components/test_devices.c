@@ -113,7 +113,7 @@ static void test_disk(uint8_t *state)
     assert(state[CONS32_DISK_OFFSET + 255 * 512] == 0);
     tick(state, 1);
     assert(read_word(state, DISK + 516) == (CONS32_BUS_READY | 2));
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(read_word(state, DISK) == CONS32_BUS_READY);
     assert(write_word(state, DISK + 512, 255) == CONS32_BUS_READY);
     assert(write_word(state, DISK + 520, 1) == CONS32_BUS_READY);
@@ -123,7 +123,7 @@ static void test_disk(uint8_t *state)
 
 static void test_disk_last_sector(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(write_word(state, DISK + 512, 16383) == CONS32_BUS_READY);
     assert(write_word(state, DISK + 520, 1) == CONS32_BUS_READY);
     tick(state, 32);
@@ -140,7 +140,7 @@ static uint64_t write_lanes(uint8_t *state, uint32_t address, uint32_t value, ui
 
 static void test_text_registers(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(read_word(state, MODE) == CONS32_BUS_READY);
     assert(read_word(state, CURSOR) == CONS32_BUS_READY);
     assert(read_word(state, CURSOR_STYLE) == (CONS32_BUS_READY | 0xfe03));
@@ -165,7 +165,7 @@ static void test_text_registers(uint8_t *state)
 
 static void test_text_ram_and_font_bus(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     /* Reset fills every cell with the pair 20 07, which reads as 0x07200720. */
     assert(read_word(state, TEXT) == (CONS32_BUS_READY | 0x07200720));
     assert(read_word(state, TEXT + 4796) == (CONS32_BUS_READY | 0x07200720));
@@ -199,7 +199,7 @@ static void test_text_ram_and_font_bus(uint8_t *state)
     assert(read_word(state, FONT + 4096 + 12) == FAILURE); /* F005A00C is unmapped */
 
     /* Reset restores the boot font and the blank text plane. */
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(read_word(state, FONT + 16 * 0x20) == CONS32_BUS_READY);
     assert(read_word(state, TEXT) == (CONS32_BUS_READY | 0x07200720));
     assert(read_word(state, MODE) == CONS32_BUS_READY);
@@ -227,7 +227,7 @@ static void expect_irq_source(uint8_t *state, uint32_t bit, uint32_t level)
 
 static void test_irq_registers(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(read_word(state, IRQ_PENDING) == CONS32_BUS_READY);
     assert(read_word(state, IRQ_ENABLE) == CONS32_BUS_READY);
     assert(write_word(state, IRQ_PENDING, 1) == FAILURE);
@@ -294,7 +294,7 @@ static void test_irq_sources_latch_and_ack(uint8_t *state)
 
 static void test_char_event_push(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(cons32_input_push(state, 0x07000041));
     assert(cons32_input_push(state, 0x0710ffff));
     assert(read_word(state, INPUT + 4) == (CONS32_BUS_READY | 0x07000041));
@@ -303,7 +303,7 @@ static void test_char_event_push(uint8_t *state)
 
 static void test_irq_state_validation(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(cons32_devices_valid(state));
     uint8_t *words = state + CONS32_FONT_OFFSET + CONS32_FONT_BYTES;
     for (uint32_t index = 22; index <= 23; index++) {
@@ -316,7 +316,7 @@ static void test_irq_state_validation(uint8_t *state)
         assert(!cons32_devices_valid(state));
         words[4 * index] = 0;
     }
-    for (uint32_t index = 24; index < 32; index++) {
+    for (uint32_t index = 25; index < 32; index++) {
         words[4 * index] = 1;
         assert(!cons32_devices_valid(state));
         words[4 * index] = 0;
@@ -328,7 +328,7 @@ int main(void)
 {
     uint8_t *state = calloc(CONS32_DEVICE_BYTES, 1);
     assert(state != NULL);
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     test_video(state);
     test_input_and_mail(state);
     test_timers(state);

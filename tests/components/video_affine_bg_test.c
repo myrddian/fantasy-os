@@ -12,7 +12,7 @@ static uint32_t expected(uint32_t mx, uint32_t my)
 
 static void reset_affine_map(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(vwrite(state, 0xf005c060, 0x1001) == CONS32_BUS_READY);
     for (uint32_t ty = 0; ty < 32; ty++) {
         for (uint32_t tx = 0; tx < 32; tx++) {

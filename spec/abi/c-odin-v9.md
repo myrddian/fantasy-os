@@ -18,3 +18,5 @@ uint32_t cons32_video_peek(const uint8_t *state, uint32_t offset, uint32_t *valu
 - `cons32_video_bus` serves the graphics window with the `cons32_memory_cycle` wait protocol: it returns 0 until `waited ≥ 1` for graphics READ and WRITE requests. The address is an absolute byte address in the graphics window. The video registers stay behind `cons32_devices_bus`.
 - `cons32_video_compose` writes 3 × width × height RGB bytes, row-major, writes the dimensions through the output pointers and returns 1. It returns 0 and writes nothing when capacity is too small.
 - `cons32_video_peek` returns a register's value as a read would, without side effects, or 0 without modifying the result for an invalid or unreadable offset. The offset is relative to `CONS32_VIDEO_BASE`.
+
+Superseded by [ABI v10](c-odin-v10.md), which passes the RAM size to the bus and the devices.

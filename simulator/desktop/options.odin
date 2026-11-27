@@ -1,19 +1,21 @@
 package desktop
 
+import cpu "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
-USAGE :: "Usage: cons32-desktop [--once] [--vblanks N] [--frame FILE] [--debug] " +
+USAGE :: "Usage: cons32-desktop [--once] [--vblanks N] [--frame FILE] [--debug] [--ram-mib N] " +
 	"[--disk FILE [--disk-out FILE]] PROGRAM.c32n"
 
 Options :: struct {
 	program, frame, disk, disk_out: string,
-	vblanks:                        u32,
+	vblanks, ram_bytes:             u32,
 	once:                           bool,
 	debug:                          bool, // open the debugger at start, paused before the first instruction
 }
 
 parse_options :: proc(args: []string) -> (Options, bool) {
-	options: Options
+	options := Options{ram_bytes = cpu.RAM_BYTES}
+	explicit_ram := false
 	index := 0
 	for index < len(args) {
 		arg := args[index]
@@ -38,6 +40,17 @@ parse_options :: proc(args: []string) -> (Options, bool) {
 				return {}, false
 			}
 			options.vblanks = count
+			index += 1
+		case "--ram-mib":
+			if explicit_ram || index == len(args) {
+				return {}, false
+			}
+			value, ok := machine.parse_ram_mib(args[index])
+			if !ok {
+				return {}, false
+			}
+			options.ram_bytes = value
+			explicit_ram = true
 			index += 1
 		case "--frame", "--disk", "--disk-out":
 			if index == len(args) || !set_file_option(&options, arg, args[index]) {

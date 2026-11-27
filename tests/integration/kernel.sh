@@ -6,14 +6,9 @@
 # all pass, and kernel/fat.sh checks the image it leaves. The image is the system disk, whose /BIN/TST
 # programs the load tests run, filled up for the fat tests. fat.sh checks it once on a checkpoint
 # run that skips the full-disk fill, then on the full run. A third kernel, KERNEL-PANIC.c32n, with
-# tests/integration/kernel/panic_main.c as its KernelMain, checks Panic on a double free. Last,
-# kernel/shell.sh drives the shell on the real kernel with the system disk, kernel/console_api.sh
-# and kernel/boot_config.sh check programs' console calls and session boot, and kernel/debug.sh
-# runs the kernel-aware MCP tools (crash_report, task_list and symbol_lookup) end to end.
-# kernel/boot_stage.sh checks where the boot stage places the kernel object, KERNEL.o, and that it
-# refuses one with a foreign import.
-# kernel/make.sh builds a program with /BIN/MAKE. The two longest scripts, kernel/pool.sh and
-# kernel/cc_ld.sh, are in kernel_slow.sh, which runs under make test-slow.
+# tests/integration/kernel/panic_main.c as its KernelMain, checks Panic on a double free.
+# The scripts that drive the real kernel through MCP run under their own make targets:
+# kernel_tools.sh, kernel/make.sh and, together over 60 seconds, kernel_slow.sh.
 set -eu
 
 mcp=$1
@@ -191,25 +186,5 @@ done
 grep -q ' TOS=50414E43$' "$scratch/panic.out" || fail "panic did not halt with 50414E43: $(cat "$scratch/panic.out")"
 grep -q '^PANIC: PagesFree: page not allocated *$' "$scratch/panic.txt" ||
     fail "panic message missing: $(cat "$scratch/panic.txt")"
-
-# The shell on the real kernel and the system disk.
-sh "$here/kernel/shell.sh" "$mcp" "$kernel" "$exports" "$disk_tool" "$system_img"
-
-# Programs' input events and console calls, and session boot from /SYS/BOOT.CFG.
-sh "$here/kernel/console_api.sh" "$mcp" "$kernel" "$system_img"
-sh "$here/kernel/boot_config.sh" "$mcp" "$kernel" "$disk_tool" "$system_img"
-
-# The kernel-aware MCP tools on the real kernel and the system disk.
-sh "$here/kernel/debug.sh" "$mcp" "$kernel" "$exports" "$disk_tool" "$system_img"
-
-# The kernel object's symbols in the MCP tools (--symbols).
-sh "$here/kernel/symbols.sh" "$mcp" "$kernel" "$kernel_object" "$system_img"
-
-# The boot stage on 16 and 32 MiB, and its refusal of a foreign import.
-sh "$here/kernel/boot_stage.sh" "$mcp" "$monitor" "$cc" "$ld" "$kernel" "$kernel_object" "$exports" \
-    "$system_img"
-
-# make on CONS-32 builds the same program from /SRC/T/MAKEFILE, against the host's make.
-sh "$here/kernel/make.sh" "$mcp" "$kernel" "$system_img" "$host_make" "$cc" "$ld"
 
 echo "kernel: all tests passed"

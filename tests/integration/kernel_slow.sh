@@ -1,7 +1,8 @@
 #!/bin/sh
-# Usage: kernel_slow.sh MCP MONITOR CC KERNEL.c32n LD DISK-TOOL SYSTEM-IMG
-# The two longest kernel scripts, each over 60 seconds, run by make test-slow. The rest of the
-# kernel tests are in kernel.sh and run under make test.
+# Usage: kernel_slow.sh MCP MONITOR CC KERNEL.c32n LD DISK-TOOL SYSTEM-IMG EXPORTS.c
+# The kernel scripts that keep make test over its 60 second budget, run by make test-slow: together
+# they take over 60 seconds. kernel/shell.sh drives the shell on the real kernel with the system
+# disk, and kernel/boot_config.sh checks session boot from /SYS/BOOT.CFG.
 # kernel/pool.sh loads a 5 MiB program file and runs CC and LD at once. kernel/cc_ld.sh compiles,
 # links and runs a program with /BIN/CC and /BIN/LD.
 set -eu
@@ -13,7 +14,14 @@ kernel=$4
 ld=$5
 disk_tool=$6
 system_img=$7
+exports=$8
 here=$(dirname "$0")
+
+# The shell on the real kernel and the system disk.
+sh "$here/kernel/shell.sh" "$mcp" "$kernel" "$exports" "$disk_tool" "$system_img"
+
+# Session boot from /SYS/BOOT.CFG.
+sh "$here/kernel/boot_config.sh" "$mcp" "$kernel" "$disk_tool" "$system_img"
 
 # The page pool: a 5 MiB program file, and CC and LD at once on 16 MiB.
 sh "$here/kernel/pool.sh" "$mcp" "$kernel" "$disk_tool" "$system_img"

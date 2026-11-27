@@ -31,7 +31,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
         test-console test-compiler test-sound test-graphics compiler-selfcheck test-runtime test-kernel test-ld ld-selfcheck \
-        test-make make-selfcheck test-selfhost test-kernel-slow test-slow test-all \
+        test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make test-kernel-slow test-slow test-all \
         test-sound-software test-desktop bench-video clean test-debugview test-debugui \
         demo-graphics export-graphics force-graphics-export demo-copper-steps demo-synth
 
@@ -491,12 +491,23 @@ test-kernel: build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c
 		build/kernel-test.c32n kernel/exports.c build/cons32-disk build/system.img build/cons32-ld \
 		build/cons32-make build/kernel-panic.c32n build/kernel.o
 
-# The two longest kernel scripts, over 60 seconds each, are the part of the kernel tests that make test
-# leaves to make test-slow.
-test-kernel-slow: build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n build/cons32-disk \
-		build/system.img build/cons32-ld
+# The kernel scripts that drive the real kernel through MCP, each target under 60 seconds.
+KERNEL_DEPS = build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n build/cons32-disk \
+              build/system.img build/cons32-ld
+
+test-kernel-tools: $(KERNEL_DEPS) build/kernel.o $(BOOT_SOURCES)
+	sh tests/integration/kernel_tools.sh build/cons32-mcp build/cons32-monitor build/cons32cc \
+		build/kernel.c32n kernel/exports.c build/cons32-disk build/system.img build/cons32-ld build/kernel.o
+
+test-kernel-make: $(KERNEL_DEPS) build/cons32-make
+	sh tests/integration/kernel/make.sh build/cons32-mcp build/kernel.c32n build/system.img \
+		build/cons32-make build/cons32cc build/cons32-ld
+
+# The kernel scripts that together take over 60 seconds: the shell, session boot, the page pool and
+# the compiler and linker on CONS-32.
+test-kernel-slow: $(KERNEL_DEPS)
 	sh tests/integration/kernel_slow.sh build/cons32-mcp build/cons32-monitor build/cons32cc \
-		build/kernel.c32n build/cons32-ld build/cons32-disk build/system.img
+		build/kernel.c32n build/cons32-ld build/cons32-disk build/system.img kernel/exports.c
 
 test-sound-software: build/cons32-mcp build/kernel.c32n build/system.img $(SOUND_DEMO_IMAGES)
 	sh tests/integration/modgen.sh build/cons32-modgen build/test.mod
@@ -550,7 +561,7 @@ check:
 # branch is offered for merge. Every suite is in exactly one of test and test-slow.
 test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
       test-compiler test-sound test-graphics compiler-selfcheck test-runtime test-ld ld-selfcheck test-make make-selfcheck \
-      test-kernel test-sound-software test-debugview test-debugui
+      test-kernel test-kernel-tools test-kernel-make test-sound-software test-debugview test-debugui
 
 test-slow: test-kernel-slow
 

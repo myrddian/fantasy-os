@@ -1,4 +1,5 @@
-usage: cc [-HC | -std=c] [-S | -E] [--check] [-I dir]... [-o out] FILE
+usage: cc [-HC | -std=c] [-S | -E] [--check] [-nostart] [-I dir]... [-o OUT]
+          FILE
        cc --compile-all [options] FILE...
 
 Compiles C99 or HolyC32 for CONS-32. By default it writes an ELF object of
@@ -10,7 +11,8 @@ the one FILE, FILE.o, without the runtime.
   -S, -E        write assembly, or the preprocessed text, instead of an object
   --check       parse and check only, writing nothing
   --compile-all compile the FILEs as one program and write a C32N image
-  -c            with --compile-all, write an ELF object of all the FILEs
+  -c            ignored, except with --compile-all: write an ELF object of all
+                the FILEs
   --isa=3, --isa=4   target a native ISA v3 or v4 machine
   -nostart      leave out the runtime's start.c
 

@@ -35,12 +35,14 @@ I32 main(I32 argc, U8 **argv)
     const U8 *name = "index";
     U8 *text;
     U32 size;
+    U32 flags;
+    I32 first = ToolOptions(argc, argv, "", &flags);
 
-    if (argc > 2) {
+    if (first < 0 || argc - first > 1) {
         return ToolUsage(HELP_USAGE);
     }
-    if (argc == 2) {
-        name = argv[1];
+    if (argc - first == 1) {
+        name = argv[first];
     }
     if (!HelpPath(name, path, sizeof(path)) || ToolReadAll(path, &text, &size) < 0) {
         "error: no help for '%s'\n", name;

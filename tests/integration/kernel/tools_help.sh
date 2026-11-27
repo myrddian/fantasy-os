@@ -47,6 +47,11 @@ for tool in ls cp mv rm mkdir hexdump grep more help; do
     [ "$(head -n 1 "$root/system/help/$upper.TXT")" = "$want" ] || fail "$upper.TXT: first line is not '$want'"
 done
 
+# CC, LD and MAKE pages name the options of the real usage text.
+for option in --check -nostart --compile-all; do grep -q -e "$option" "$root/system/help/CC.TXT" || fail "CC.TXT lacks $option"; done
+grep -q -e "--library" "$root/system/help/LD.TXT" || fail "LD.TXT lacks --library"
+head -n 1 "$root/system/help/MAKE.TXT" | grep -qx "usage: make \[-f FILE\] \[TARGET\]" || fail "MAKE.TXT usage line"
+
 # expect_page STEP LINE FILE: the lines after LINE are the lines of FILE, then "exit 0" and the prompt.
 expect_page() {
     page_step=$1
@@ -60,13 +65,16 @@ expect_page() {
 }
 
 start help
-cmd 'run HELP'
+cmd 'run HELP' 30000000
 cmd 'run HELP grep'
 cmd 'run HELP Shell' 30000000
 cmd 'run HELP nope'
 cmd 'run HELP ../BIN/SHELL'
 cmd 'run HELP grep ls'
 cmd 'run HELP index' 30000000
+cmd 'run HELP -x'
+cmd 'run HELP -- grep' 20000000
+cmd 'run HELP --' 30000000
 finish
 
 expect_page 1 '/> run HELP' "$root/system/help/INDEX.TXT"
@@ -77,5 +85,9 @@ expect_lines 4 '/> run HELP nope' '/>' "error: no help for 'nope'" "exit 1"
 expect_lines 5 '/> run HELP ../BIN/SHELL' '/>' "error: no help for '../BIN/SHELL'" "exit 1"
 expect_lines 6 '/> run HELP grep ls' '/>' "usage: help [NAME]" "exit 1"
 expect_page 7 '/> run HELP index' "$root/system/help/INDEX.TXT"
+
+expect_lines 8 '/> run HELP -x' '/>' "usage: help [NAME]" "exit 1"
+expect_page 9 '/> run HELP -- grep' "$root/system/help/GREP.TXT"
+expect_page 10 '/> run HELP --' "$root/system/help/INDEX.TXT"
 
 echo "tools_help: all tests passed"

@@ -16,5 +16,7 @@ Programs in /BIN:
   MAKE     rebuild programs from a MAKEFILE
   MODPLAY  play a MOD file
 
-A tool exits 0 on success and 1 on any error. Options come before operands,
-and -- ends them.
+The file and text tools (LS, CP, MV, RM, MKDIR, HEXDUMP, GREP, MORE, HELP)
+exit 0 on success and 1 on any error. They take options before operands, and
+"--" ends the options. GREP exits 0 if it printed a line, 1 if none and 2 on
+an error. CC, LD, MAKE, MODPLAY and SHELL have their own options.

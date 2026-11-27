@@ -3,4 +3,4 @@ usage: modplay
 Plays a MOD file. It asks "MOD path [/MUSIC/TEST.MOD]:"; type a path and
 Return, or just Return for the default. Ctrl-C at the prompt quits.
 
-Press Q or Ctrl-C while it plays to return to the shell.
+Press Ctrl-C while it plays to stop and return to the shell.

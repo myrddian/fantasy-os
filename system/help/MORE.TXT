@@ -10,4 +10,5 @@ Long lines wrap.
   /        search: type the text and Return; the next line that holds it
            goes to the top, and "not found" shows if there is none
   n        search again for the same text
+  Escape   leave the text being typed for a search
   q        quit and clear the screen

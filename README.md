@@ -202,6 +202,20 @@ The system disk carries both tools as CONS-32 programs, `/BIN/CC` and `/BIN/LD`.
 
 `make test-kernel` runs these steps through MCP and checks that the objects and the program written on the machine are byte-identical to the host's.
 
+### make
+
+`make [-f FILE] [TARGET]` reads `MAKEFILE` and rebuilds the out-of-date targets ([make v1](spec/tools/make-v1.md)): rules `target: deps` with tab-indented commands, `NAME = value` with `$(NAME)` and `#` comments. A command is a program and its arguments run directly, without a shell, and a target is rebuilt when it is missing or a dependency's stamp is newer: the FAT v2 change stamp on CONS-32, the modification time on the host. `make` builds it as `build/cons32-make`, in the compiler's subset behind `compiler/sys.h`; `make make-selfcheck` builds it with `cons32cc` and runs the image to its first host request, and `make test-make` runs it on temporary directories. The system disk carries it as `/BIN/MAKE`, built like CC and LD, with a heap request of 32 pages, and `/SRC/T/MAKEFILE` builds the program above:
+
+```text
+/SRC/T> run MAKE
+CC hello.c
+CC -I INC util_with_long_name.HC
+LD -o HELLO hello.o util_with_long_name.o
+exit 0
+```
+
+On CONS-32 a bare command name is found in `/BIN` and then `/DEMO`, as the shell finds it; on the host it is found in `PATH`.
+
 ## The kernel
 
 The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface](spec/abi/kernel-v1.md)) is C compiled by `cons32cc` into a C32N v3 image. It boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table, writes the info block at `003FFF00` that debuggers read, mounts the disk and runs tasks under preemptive priority scheduling. It then boots the session program that `/SYS/BOOT.CFG` names, falling back to `/BIN/SHELL` when the file names none, and supervises it: a session that ends within a second is run again only after a one-second sleep, and after 5 such quick ends supervision stops. A session other than the shell that cannot start for lack of a slot or space is tried 5 times, and then the shell runs instead. The shell is run again whenever it ends. The system disk keeps system programs in `/BIN`, test programs in `/BIN/TST` and demo programs in `/DEMO`; the shell runs a bare program name from `/BIN`, else `/DEMO`.

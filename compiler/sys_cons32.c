@@ -7,9 +7,9 @@
 
 /*
  * The portability layer for the compiler's tools running as CONS-32 programs (ADR 0015): files
- * through the kernel's file calls, relative to the task's current directory, and the console for
- * standard output and diagnostics. Like sys_host.c it is the one file of its build that reaches
- * outside the compiler's library subset.
+ * through the kernel's file calls, relative to the task's current directory, the console for
+ * standard output and diagnostics, and programs through TaskRunWith and TaskWait. Like
+ * sys_host.c it is the one file of its build that reaches outside the compiler's library subset.
  */
 
 char *sys_read_file(const char *path, size_t *size)
@@ -67,4 +67,102 @@ const char *sys_getenv(const char *name)
 void sys_exit(int status)
 {
     exit(status);
+}
+
+int sys_stamp(const char *path, unsigned int *stamp)
+{
+    KFileStat info;
+
+    if (FileStat(path, &info) != 0) {
+        return 1;
+    }
+    *stamp = info.stamp;
+    return 0;
+}
+
+/* The longest bare program name, a FAT v2 name (spec/disk/fat-v2.md). */
+#define NAME_MAX_BYTES 40u
+
+/* The file a command's first word runs, as the shell finds it (spec/abi/kernel-v1.md#shell): a
+ * word with a '/' as given, a bare name in /BIN and then in /DEMO. NULL when none exists. */
+static const char *program_path(const char *name, char *path)
+{
+    static const char *const dirs[2] = { "/BIN/", "/DEMO/" };
+    size_t length = strlen(name);
+    int i;
+
+    if (strchr(name, '/') != NULL) {
+        return name;
+    }
+    if (length == 0 || length > NAME_MAX_BYTES) {
+        return NULL;
+    }
+    for (i = 0; i < 2; i++) {
+        KFileStat info;
+        size_t dir = strlen(dirs[i]);
+
+        memcpy(path, dirs[i], dir);
+        memcpy(path + dir, name, length + 1u);
+        if (FileStat(path, &info) == 0 && !info.is_dir) {
+            return path;
+        }
+    }
+    return NULL;
+}
+
+/* argv[1] on joined by single spaces, as TaskRunWith takes them, in a malloc'd string. */
+static char *join_arguments(char *const *argv)
+{
+    size_t total = 1;
+    size_t used = 0;
+    char *text;
+    int i;
+
+    for (i = 1; argv[i] != NULL; i++) {
+        total += strlen(argv[i]) + 1u;
+    }
+    text = malloc(total);
+    if (text == NULL) {
+        return NULL;
+    }
+    for (i = 1; argv[i] != NULL; i++) {
+        size_t length = strlen(argv[i]);
+
+        if (used != 0) {
+            text[used] = ' ';
+            used++;
+        }
+        memcpy(text + used, argv[i], length);
+        used += length;
+    }
+    text[used] = '\0';
+    return text;
+}
+
+/* The program runs at the caller's priority, with heap 0 so that its own request applies. */
+int sys_run(char *const *argv)
+{
+    char path[NAME_MAX_BYTES + 8u];
+    const char *file = program_path(argv[0], path);
+    int32_t priority = TASK_INTERACTIVE;
+    KTaskInfo self;
+    char *arguments;
+    int32_t id;
+
+    if (file == NULL) {
+        return SYS_RUN_FAILED;
+    }
+    arguments = join_arguments(argv);
+    if (arguments == NULL) {
+        return SYS_RUN_FAILED;
+    }
+    if (TaskInfo(TaskId(), &self) == 0) {
+        priority = (int32_t)self.priority;
+    }
+    id = TaskRunWith(file, arguments, priority, 0u);
+    free(arguments);
+    if (id < 0) {
+        return SYS_RUN_FAILED;
+    }
+    return TaskWait(id);
 }

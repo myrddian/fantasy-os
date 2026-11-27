@@ -31,11 +31,12 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
         test-console test-compiler test-sound test-graphics compiler-selfcheck test-kernel test-ld ld-selfcheck \
+        test-make make-selfcheck \
         test-sound-software test-desktop bench-video clean test-debugview test-debugui \
         demo-graphics export-graphics force-graphics-export demo-copper-steps demo-synth
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc \
-     build/cons32-ld
+     build/cons32-ld build/cons32-make
 
 build:
 	mkdir -p $@
@@ -285,15 +286,36 @@ build/cons32-ld-self.c32n: build/cons32cc $(LD_SOURCES) $(LD_HEADERS) compiler/s
 ld-selfcheck: build/cons32-ld-self.c32n build/cons32-monitor
 	sh tests/compiler/selfcheck.sh build/cons32-ld-self.c32n build/cons32-monitor ld tools/ld
 
-# CC and LD, the compiler and ld as CONS-32 programs (ADR 0015): every source compiled on its own
-# by cons32cc, with compiler/sys_cons32.c as the portability layer and a heap request, then linked
-# by cons32-ld. The objects go to build/cons32-objs, named for their sources.
+# make (spec/tools/make-v1.md) is written in the compiler's subset behind compiler/sys.h, like ld,
+# and uses the compiler's buffer. heap_cons32.c belongs to make built as a CONS-32 program,
+# /BIN/MAKE.
+MAKE_SOURCES = $(filter-out tools/make/heap_cons32.c,$(wildcard tools/make/*.c)) compiler/buffer.c
+MAKE_HEADERS = $(wildcard tools/make/*.h) compiler/buffer.h compiler/sys.h
+
+build/cons32-make: $(MAKE_SOURCES) $(MAKE_HEADERS) compiler/sys_host.c | build
+	$(CC) $(CFLAGS) $(C99_FLAGS) -Icompiler $(MAKE_SOURCES) compiler/sys_host.c -o $@
+
+test-make: build/cons32-make
+	sh tests/make/run.sh build/cons32-make
+
+build/cons32-make-self.c32n: build/cons32cc $(MAKE_SOURCES) $(MAKE_HEADERS) compiler/sys_stub.c $(COMPILER_RUNTIME)
+	build/cons32cc --compile-all -std=c -I compiler/runtime/include -I compiler $(MAKE_SOURCES) \
+	    compiler/sys_stub.c -o $@
+
+make-selfcheck: build/cons32-make-self.c32n build/cons32-monitor
+	sh tests/compiler/selfcheck.sh build/cons32-make-self.c32n build/cons32-monitor make tools/make
+
+# CC, LD and MAKE, the compiler, ld and make as CONS-32 programs (ADR 0015): every source compiled
+# on its own by cons32cc, with compiler/sys_cons32.c as the portability layer and a heap request,
+# then linked by cons32-ld. The objects go to build/cons32-objs, named for their sources.
 CONS32_CC_SOURCES = $(filter-out compiler/sys_host.c,$(COMPILER_SOURCES)) $(COMPILER_CONS32_ONLY)
 CONS32_LD_SOURCES = $(LD_SOURCES) compiler/sys_cons32.c tools/ld/heap_cons32.c
 CONS32_CC_OBJECTS = $(patsubst %.c,build/cons32-objs/%.o,$(CONS32_CC_SOURCES))
 CONS32_LD_OBJECTS = $(patsubst %.c,build/cons32-objs/%.o,$(CONS32_LD_SOURCES))
+CONS32_MAKE_SOURCES = $(MAKE_SOURCES) compiler/sys_cons32.c tools/make/heap_cons32.c
+CONS32_MAKE_OBJECTS = $(patsubst %.c,build/cons32-objs/%.o,$(CONS32_MAKE_SOURCES))
 
-build/cons32-objs/%.o: %.c $(COMPILER_HEADERS) $(LD_HEADERS) kernel/include/kernel.h build/cons32cc \
+build/cons32-objs/%.o: %.c $(COMPILER_HEADERS) $(LD_HEADERS) $(MAKE_HEADERS) kernel/include/kernel.h build/cons32cc \
                        $(COMPILER_RUNTIME)
 	mkdir -p $(@D)
 	build/cons32cc -I compiler -I kernel/include -o $@ $<
@@ -305,6 +327,10 @@ build/programs/CC: $(CONS32_CC_OBJECTS) build/cons32-ld
 build/programs/LD: $(CONS32_LD_OBJECTS) build/cons32-ld
 	mkdir -p $(@D)
 	build/cons32-ld -o $@ $(CONS32_LD_OBJECTS)
+
+build/programs/MAKE: $(CONS32_MAKE_OBJECTS) build/cons32-ld
+	mkdir -p $(@D)
+	build/cons32-ld -o $@ $(CONS32_MAKE_OBJECTS)
 
 # The kernel (spec/abi/kernel-v1.md). The test kernel replaces main.c with the unit tests.
 KERNEL_CC = build/cons32cc --compile-all --isa=3 -nostart -I kernel/include
@@ -338,11 +364,12 @@ build/kernel-test.c32n: $(KERNEL_TEST_SOURCES) $(KERNEL_HEADERS) $(wildcard kern
 # system/shell/shell.HC, which includes the other system/shell files) and the MOD player.
 # /BIN/TST holds each test program as a program object named by its stem, /DEMO holds the demo
 # programs, /MUSIC holds the bundled MOD, /README.TXT describes the disk and /SYS/BOOT.CFG names
-# the session program that the kernel runs at boot. /BIN/CC and /BIN/LD are the compiler and ld,
-# /SYS/INCLUDE holds the headers that CC searches after its -I directories, and /SRC/T the sources
-# of the compile-link-run test (tests/integration/kernel/cc_ld.sh).
+# the session program that the kernel runs at boot. /BIN/CC, /BIN/LD and /BIN/MAKE are the compiler,
+# ld and make, /SYS/INCLUDE holds the headers that CC searches after its -I directories, and /SRC/T
+# the sources and MAKEFILE of the compile-link-run tests (tests/integration/kernel/cc_ld.sh and
+# make.sh).
 SYS_INCLUDE_FILES = $(wildcard compiler/runtime/include/*.h) kernel/include/kernel.h
-SRC_T_FILES = $(wildcard tests/integration/kernel/src-t/*.*)
+SRC_T_FILES = $(wildcard tests/integration/kernel/src-t/*.*) tests/integration/kernel/src-t/MAKEFILE
 SRC_T_INC_FILES = $(wildcard tests/integration/kernel/src-t/INC/*.h)
 KERNEL_PROGRAMS = $(wildcard tests/kernel/programs/*.c tests/kernel/programs/*.HC)
 SHELL_SOURCES = $(wildcard system/shell/*.HC)
@@ -365,7 +392,8 @@ build/synthdemo.o: system/sound/synthdemo.HC $(KERNEL_HEADERS) build/cons32cc $(
 
 build/system.img: $(KERNEL_PROGRAMS) $(SHELL_SOURCES) system/shell/shell.h kernel/include/kernel.h \
                   system/README.TXT system/BOOT.CFG build/cons32cc build/cons32-disk $(SOUND_PROGRAMS) \
-                  build/test.mod build/programs/CC build/programs/LD $(SRC_T_FILES) $(SRC_T_INC_FILES)
+                  build/test.mod build/programs/CC build/programs/LD build/programs/MAKE \
+                  $(SRC_T_FILES) $(SRC_T_INC_FILES)
 	rm -f $@.tmp
 	mkdir -p build/programs
 	build/cons32-disk $@.tmp format
@@ -389,6 +417,7 @@ build/system.img: $(KERNEL_PROGRAMS) $(SHELL_SOURCES) system/shell/shell.h kerne
 	build/cons32-disk $@.tmp put build/test.mod /MUSIC/TEST.MOD
 	build/cons32-disk $@.tmp put build/programs/CC /BIN/CC
 	build/cons32-disk $@.tmp put build/programs/LD /BIN/LD
+	build/cons32-disk $@.tmp put build/programs/MAKE /BIN/MAKE
 	build/cons32-disk $@.tmp mkdir /SYS/INCLUDE
 	for f in $(SYS_INCLUDE_FILES); do \
 		build/cons32-disk $@.tmp put "$$f" "/SYS/INCLUDE/$$(basename "$$f")" || exit 1; \
@@ -405,9 +434,10 @@ build/system.img: $(KERNEL_PROGRAMS) $(SHELL_SOURCES) system/shell/shell.h kerne
 	mv $@.tmp $@
 
 test-kernel: build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n build/kernel-test.c32n \
-		build/cons32-disk build/system.img build/cons32-ld
+		build/cons32-disk build/system.img build/cons32-ld build/cons32-make
 	sh tests/integration/kernel.sh build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n \
-		build/kernel-test.c32n kernel/exports.c build/cons32-disk build/system.img build/cons32-ld
+		build/kernel-test.c32n kernel/exports.c build/cons32-disk build/system.img build/cons32-ld \
+		build/cons32-make
 
 test-sound-software: build/cons32-mcp build/kernel.c32n build/system.img $(SOUND_DEMO_IMAGES)
 	sh tests/integration/modgen.sh build/cons32-modgen build/test.mod
@@ -446,8 +476,8 @@ check:
 	sh scripts/check-structure.sh
 
 test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
-      test-compiler test-sound test-graphics compiler-selfcheck test-ld ld-selfcheck test-kernel \
-      test-sound-software test-debugview test-debugui
+      test-compiler test-sound test-graphics compiler-selfcheck test-ld ld-selfcheck test-make make-selfcheck \
+      test-kernel test-sound-software test-debugview test-debugui
 
 clean:
 	rm -rf build

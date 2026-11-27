@@ -1,5 +1,5 @@
 #!/bin/sh
-# Usage: kernel.sh MCP MONITOR CC KERNEL.c32n KERNEL-TEST.c32n EXPORTS.c DISK-TOOL SYSTEM-IMG LD
+# Usage: kernel.sh MCP MONITOR CC KERNEL.c32n KERNEL-TEST.c32n EXPORTS.c DISK-TOOL SYSTEM-IMG LD MAKE
 # The real kernel boots in cons32-mcp and its records are read back from RAM (spec/abi/kernel-v1.md).
 # The test kernel runs its unit tests in the monitor on a disk image and halts with TOS 600D when
 # all pass, and kernel/fat.sh checks the image it leaves. The image is the system disk, whose /BIN/TST
@@ -9,7 +9,8 @@
 # kernel/shell.sh drives the shell on the real kernel with the system disk, kernel/console_api.sh
 # and kernel/boot_config.sh check programs' console calls and session boot, and kernel/debug.sh
 # runs the kernel-aware MCP tools (crash_report, task_list and symbol_lookup) end to end.
-# kernel/cc_ld.sh compiles, links and runs a program with /BIN/CC and /BIN/LD.
+# kernel/cc_ld.sh compiles, links and runs a program with /BIN/CC and /BIN/LD, and kernel/make.sh
+# builds it with /BIN/MAKE.
 set -eu
 
 mcp=$1
@@ -21,6 +22,7 @@ exports=$6
 disk_tool=$7
 system_img=$8
 ld=$9
+host_make=${10}
 here=$(dirname "$0")
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -197,5 +199,8 @@ sh "$here/kernel/debug.sh" "$mcp" "$kernel" "$exports" "$disk_tool" "$system_img
 
 # The compiler and ld on CONS-32, against the host's cons32cc and cons32-ld.
 sh "$here/kernel/cc_ld.sh" "$mcp" "$monitor" "$kernel" "$cc" "$ld" "$disk_tool" "$system_img"
+
+# make on CONS-32 builds the same program from /SRC/T/MAKEFILE, against the host's make.
+sh "$here/kernel/make.sh" "$mcp" "$kernel" "$system_img" "$host_make" "$cc" "$ld"
 
 echo "kernel: all tests passed"

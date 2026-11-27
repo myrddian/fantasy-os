@@ -1,0 +1,13 @@
+# /SRC/T/MAKEFILE, the make test (kernel/make.sh): HELLO from two objects, built with CC and LD.
+OBJS = hello.o util_with_long_name.o
+
+HELLO: $(OBJS)
+	LD -o HELLO $(OBJS)
+hello.o: hello.c greet.h
+	CC hello.c
+util_with_long_name.o: util_with_long_name.HC INC/answer.h
+	CC -I INC util_with_long_name.HC
+
+# A target whose command fails: CC finds no source.
+broken:
+	CC missing_source.c

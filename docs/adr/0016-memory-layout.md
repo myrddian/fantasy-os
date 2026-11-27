@@ -94,6 +94,22 @@ The owner decided: the kernel allocates pages, and `malloc` in each program mana
 - **Debuggers find the info block at `00001000`.** MCP, the host debugger and the tests read it there, and from it find everything else, as today.
 - **The heap request of U2 Ruling R3 becomes moot.** With the whole middle of RAM as the pool, CC at 768 pages and LD at 768 pages fit together on the reference board, and with growing heaps both can start small.
 
+### Amendment: the C library is linked into each program (2026-11-27)
+
+M1 built the program heaps as kernel exports: `malloc`, `free`, `realloc` and `calloc` ran in the kernel, kept each task's allocator state in the system heap, and stored an 8-byte header in front of every block. After seeing it, the owner decided:
+
+- **`malloc` is a C library call, not a kernel call.** The kernel gives pages (`PagesTake`, `PagesGive`) and nothing smaller. A program's 64 KiB `malloc` comes from its own pool, and the kernel sees only the page runs that pool takes.
+- **The C library is linked into each program.** `ld` links a C library object into every program: `build/libc.o` on the host, `/SYS/LIB/LIBC.O` on the system disk. All of the allocator's code and state live in the program's own memory, so a program that damages its heap harms only itself.
+- **No header in front of a block.** The allocator keeps each block's order in a side table, outside the blocks, so an exact power-of-two request fits a block of that size: 128 × `malloc(65536)` fits in 8 MiB.
+
+Consequences for the design above:
+
+- **The kernel exports kernel calls only.** The string functions, the memory functions, `abs`, `exit` and `abort` leave the kernel's export table and come from the C library. The console functions (`Print` and the `cons32_` console calls) stay kernel exports, because the console and its lock belong to the kernel.
+- **The first run stays.** The kernel still gives a new task its first run, `heap_pages` or `__cc_heap_pages`. The C library's start code takes it as the first arena.
+- **Misuse ends only the program.** A bad `free` makes the C library call `abort`, which ends the task. The kernel's per-task allocator state and its misuse checks are removed, because nothing of the allocator is in the kernel any more.
+- **The kernel's own allocator is unchanged.** The system heap keeps `cons32_heap_*`.
+- **Every program is linked.** A single-file program is now `cons32cc` then `ld`, as multi-file programs already are. Programs built for M1's kernel must be relinked, and the build does that.
+
 ## Consequences
 
 - A program can use as much of RAM as is free: an 8 MiB game fits on the 16 MiB board, and more fits on a larger board, when its requests are not just over a power of two. The buddy heap rounds each request and its 8-byte header up to a power of two, so an exact 64 KiB request takes a 128 KiB block, and 8 MiB asked for in 64 KiB pieces needs 16 MiB of blocks and does not fit.

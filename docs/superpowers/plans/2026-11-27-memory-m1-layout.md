@@ -336,3 +336,21 @@ The owner asked for this after seeing the debugger label internal kernel code as
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `LC_ALL=C make test` and `make test-desktop`. Expect PASS.
 - [ ] **Step 5: Commit** `debug: full kernel symbols from the kernel object`.
+
+### Task 8: A quick `make test`, with the slow suites behind `make test-all`
+
+The owner asked for this: long runs are kept but opt-in. `make test-selfhost` already is. `make test` itself now takes about ten minutes.
+
+**Files:** `Makefile` (the `test` target and a new `test-slow` and `test-all`), `AGENTS.md` (the Rules line on testing), README (the testing section), and `scripts/` if a timing helper is useful.
+
+**Interfaces:**
+- **`make test`:** `check` plus every suite that takes under 60 seconds on the owner's Mac (*ruling*: 60 s per suite). It is the per-commit gate, as now.
+- **`make test-slow`:** the suites over 60 seconds. Expected candidates: `test-kernel`, `test-sound-software`, and the slow parts of the kernel integration scripts, such as `cc_ld.sh` and `pool.sh`. When a suite is part fast and part slow, split it into two targets rather than dropping coverage.
+- **`make test-all`:** `test`, then `test-slow`, then `test-desktop`. It is run once before a branch is offered for merge, not after every commit.
+- **`make test-selfhost`:** stays outside both and is run only when asked.
+- **AGENTS.md:** "Run `make test` from the repository root before reporting work as done" becomes `make test` (and `make test-desktop` when desktop code changed) before every commit, and `make test-all` before a branch is offered for merge. `make test-selfhost` only on request.
+
+- [ ] **Step 1: Measure.** Time each suite in `test` separately with `time make test-<name>`, after one warm build. Record the table in the report.
+- [ ] **Step 2: Split** the targets by the 60-second rule. No suite and no test case is deleted; every one runs in exactly one of `test` and `test-slow`. Check that with a list of the suites before and after.
+- [ ] **Step 3: Run** `time make test` and `time make test-all`. Expect PASS, and record both times in README.
+- [ ] **Step 4: Commit** `build: quick make test; slow suites behind make test-all`.

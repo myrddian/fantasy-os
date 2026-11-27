@@ -74,6 +74,7 @@ Ui :: struct {
 	show_code:    Show_Request,
 	code:         Code_Pane, // the Disassembly pane's position and menu (pane_code.odin)
 	memory:       Memory_Pane, // the Memory pane's position and edit (pane_memory.odin)
+	io_top:       int, // first visible row in the I/O pane
 	input:        Input, // this frame's input, during ui_frame, for the editors (edit_keys.odin)
 }
 
@@ -104,6 +105,7 @@ ui_init :: proc(ui: ^Ui) {
 	ui.cmd = {active = true}
 	ui.hover, ui.show_memory, ui.show_code = {}, {}, {}
 	ui.code, ui.memory = {}, {}
+	ui.io_top = 0
 	ui.fps = -1
 }
 

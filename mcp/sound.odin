@@ -6,9 +6,6 @@ import "cons32:simulator/machine"
 
 SOUND_TOOL_COUNT :: 2
 SOUND_MAX_CLOCKS :: 100_000_000
-SOUND_CHANNEL_BASE :: 0x100
-SOUND_VOICE_BASE :: 0x400
-SOUND_STRIDE :: 0x40
 
 Sound_Globals :: struct {
 	sram_addr, master_volume, status, filter_cutoff, filter_resonance, filter_mode: u32,
@@ -24,8 +21,8 @@ Sound_Voice :: struct {
 
 Sound_State :: struct {
 	globals:  Sound_Globals,
-	channels: [8]Sound_Channel,
-	voices:   [8]Sound_Voice,
+	channels: [machine.SOUND_CHANNEL_COUNT]Sound_Channel,
+	voices:   [machine.SOUND_VOICE_COUNT]Sound_Voice,
 }
 
 Sound_Stats :: struct {
@@ -61,14 +58,14 @@ sound_inspect :: proc(system: ^machine.Machine, id: json.Value, arguments: json.
 	state.globals = {address, globals[0], globals[1], globals[2], globals[3], globals[4]}
 	for &channel, index in state.channels {
 		words: [9]u32
-		if !read_sound_registers(system, SOUND_CHANNEL_BASE + SOUND_STRIDE * u32(index), words[:]) {
+		if !read_sound_registers(system, machine.SOUND_CHANNEL_BASE + machine.SOUND_STRIDE * u32(index), words[:]) {
 			return tool_error(id, "Could not inspect sound channel")
 		}
 		channel = {words[0], words[1], words[2], words[3], words[4], words[5], words[6], words[7], words[8]}
 	}
 	for &voice, index in state.voices {
 		words: [10]u32
-		if !read_sound_registers(system, SOUND_VOICE_BASE + SOUND_STRIDE * u32(index), words[:]) {
+		if !read_sound_registers(system, machine.SOUND_VOICE_BASE + machine.SOUND_STRIDE * u32(index), words[:]) {
 			return tool_error(id, "Could not inspect sound voice")
 		}
 		voice = {words[0], words[1], words[2], words[3], words[4], words[5], words[6], words[7], words[8], words[9]}

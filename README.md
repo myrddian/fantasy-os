@@ -202,7 +202,9 @@ make build/kernel.c32n build/system.img build/cons32-desktop
 build/cons32-desktop --debug --disk build/system.img build/kernel.c32n
 ```
 
-The window shows five panes (Disassembly, CPU, Memory, Stacks and Tasks) above three lines. The command row holds the command line, or the last result, and the `Run`, `Pause`, `Step`, `Over` and `To` buttons at its right end. Below it, a line says what the mouse does, and the who line shows the run state, clock, task, PC and frame rate. The rate shows `-` until it has been measured.
+The window shows six panes (Disassembly, CPU, Memory, Stacks, Tasks and I/O) above three lines. The command row holds the command line, or the last result, and the `Run`, `Pause`, `Step`, `Over` and `To` buttons at its right end. Below it, a line says what the mouse does, and the who line shows the run state, clock, task, PC and frame rate. The rate shows `-` until it has been measured.
+
+The I/O pane shows the interrupt controller, both timers, the input FIFO, the disk controller, both mailbox slots, the video device and sound activity. Sound masks are hexadecimal with one bit per sample channel or synth voice, starting with bit 0. The pane samples the current device state without advancing clocks or consuming queued input or mail. Use the mouse wheel over the pane to see any rows hidden by its height.
 
 With the debug window focused, F5 runs or continues, Shift+F5 pauses, F10 steps over and F11 steps one native instruction. Holding F10 does not start a new step over while one is still running. Other typing goes to the command line, whose commands are `run`, `pause`, `step [n]`, `over`, `go ADDR`, `break ADDR`, `clear ADDR`, `mem ADDR`, `dis ADDR` and `help [2]`. ADDR is hex when it is valid hex, with an optional `0x`, so `ADD` is a number. Any other ADDR is a kernel symbol name, and `@name` always means a symbol, so `@ADD` finds a function called `ADD`. Each button runs the command of the same name. `To` runs to the selected disassembly line, or says `select a line first`.
 

@@ -61,12 +61,23 @@ dragging_a_divider_moves_it_and_keeps_the_minimums :: proc(t: ^testing.T) {
 	testing.expect(t, !l.dragging)
 	expect_sane(t, &l, 1600, 1000)
 
-	// The right column's two dividers push against each other and never cross.
+	// Each divider leaves room for the panes below it.
 	layout_compute(&l, 1600, 1000)
 	testing.expect(t, layout_drag_begin(&l, l.dividers[.Right_Upper].x + 5, l.dividers[.Right_Upper].y + 1))
 	layout_drag_to(&l, 1200, 5000, 1600, 1000)
 	testing.expect_value(t, l.panes[.Tasks].h, PANE_MIN_H)
 	testing.expect_value(t, l.panes[.Stacks].h, PANE_MIN_H)
+	testing.expect_value(t, l.panes[.IO].h, PANE_MIN_H)
+	layout_drag_end(&l)
+	expect_sane(t, &l, 1600, 1000)
+
+	layout_default(&l)
+	layout_compute(&l, 1600, 1000)
+	div = l.dividers[.Right_Bottom]
+	testing.expect(t, layout_drag_begin(&l, div.x + 5, div.y + 1))
+	layout_drag_to(&l, 1200, 500, 1600, 1000)
+	testing.expect_value(t, l.panes[.Tasks].h, PANE_MIN_H)
+	testing.expect_value(t, l.panes[.IO].y, l.panes[.Tasks].y + PANE_MIN_H + GAP)
 	layout_drag_end(&l)
 	expect_sane(t, &l, 1600, 1000)
 }

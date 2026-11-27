@@ -1,6 +1,6 @@
 package debugui
 
-// The tiled layout: five panes and four draggable dividers above two text lines at the bottom
+// The tiled layout: six panes and five draggable dividers above three text lines at the bottom
 // (docs/adr/0014-host-debugger.md, "The look"). The panes are this package's own layout, not microui
 // windows, because microui windows float and overlap. microui runs inside each pane's body.
 //
@@ -10,6 +10,8 @@ package debugui
 //	+-------------------+  | Stacks    |
 //	| Memory            |  +-----------+
 //	|                   |  | Tasks     |
+//	|                   |  +-----------+
+//	|                   |  | I/O       |
 //	+-------------------+--+-----------+
 //	command row
 //	documentation line
@@ -39,6 +41,7 @@ Pane :: enum {
 	Memory,
 	Stacks,
 	Tasks,
+	IO,
 }
 
 Divider :: enum {
@@ -46,6 +49,7 @@ Divider :: enum {
 	Left, // between Disassembly and Memory
 	Right_Upper, // between CPU and Stacks
 	Right_Lower, // between Stacks and Tasks
+	Right_Bottom, // between Tasks and I/O
 }
 
 Rect :: struct {
@@ -69,6 +73,7 @@ pane_title :: proc(p: Pane) -> string {
 		.Memory      = "Memory",
 		.Stacks      = "Stacks",
 		.Tasks       = "Tasks",
+		.IO          = "I/O",
 	}
 	return titles[p]
 }
@@ -80,7 +85,13 @@ pane_body :: proc(r: Rect) -> Rect {
 
 layout_default :: proc(l: ^Layout) {
 	l^ = {}
-	l.ratio = {.Columns = 60000, .Left = 62500, .Right_Upper = 30000, .Right_Lower = 70000}
+	l.ratio = {
+		.Columns = 60000,
+		.Left = 62500,
+		.Right_Upper = 26000,
+		.Right_Lower = 52000,
+		.Right_Bottom = 75000,
+	}
 }
 
 clamp_span :: proc(v, lo, hi: int) -> int {
@@ -104,17 +115,23 @@ layout_compute :: proc(l: ^Layout, w, h: int) {
 	right_x := left_w + GAP
 	right_w := w - right_x
 	split := clamp_span(l.ratio[.Left] * area / RATIO_ONE, PANE_MIN_H, area - PANE_MIN_H - GAP)
-	upper := clamp_span(l.ratio[.Right_Upper] * area / RATIO_ONE, PANE_MIN_H, area - 2 * (PANE_MIN_H + GAP))
-	lower := clamp_span(l.ratio[.Right_Lower] * area / RATIO_ONE, upper + GAP + PANE_MIN_H, area - PANE_MIN_H - GAP)
 	l.panes[.Disassembly] = Rect{0, 0, left_w, split}
 	l.panes[.Memory] = Rect{0, split + GAP, left_w, area - split - GAP}
-	l.panes[.CPU] = Rect{right_x, 0, right_w, upper}
-	l.panes[.Stacks] = Rect{right_x, upper + GAP, right_w, lower - upper - GAP}
-	l.panes[.Tasks] = Rect{right_x, lower + GAP, right_w, area - lower - GAP}
 	l.dividers[.Columns] = Rect{left_w, 0, GAP, area}
 	l.dividers[.Left] = Rect{0, split, left_w, GAP}
-	l.dividers[.Right_Upper] = Rect{right_x, upper, right_w, GAP}
-	l.dividers[.Right_Lower] = Rect{right_x, lower, right_w, GAP}
+
+	right_panes := [3]Pane{.CPU, .Stacks, .Tasks}
+	right_dividers := [3]Divider{.Right_Upper, .Right_Lower, .Right_Bottom}
+	top := 0
+	for divider, index in right_dividers {
+		// Reserve a minimum pane and a gap for each pane below this divider.
+		limit := area - (len(right_panes) - index) * (PANE_MIN_H + GAP)
+		bottom := clamp_span(l.ratio[divider] * area / RATIO_ONE, top + PANE_MIN_H, limit)
+		l.panes[right_panes[index]] = Rect{right_x, top, right_w, bottom - top}
+		l.dividers[divider] = Rect{right_x, bottom, right_w, GAP}
+		top = bottom + GAP
+	}
+	l.panes[.IO] = Rect{right_x, top, right_w, area - top}
 }
 
 rect_has :: proc(r: Rect, x, y: int) -> bool {

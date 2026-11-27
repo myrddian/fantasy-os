@@ -4,7 +4,7 @@ import "cons32:simulator/debugview"
 import "cons32:simulator/machine"
 import mu "vendor:microui"
 
-// The text-row grid the five panes draw on, and the pointer on it. A pane body holds whole rows
+// The text-row grid the panes draw on, and the pointer on it. A pane body holds whole rows
 // of the 8 x 16 font from its top, inset PANE_PAD pixels from its left border. A row drawn
 // inverse is filled black first, so render.odin draws its text white on black.
 //
@@ -15,7 +15,7 @@ PANE_PAD :: 2
 
 BLACK :: mu.Color{0, 0, 0, 255}
 
-// The five panes, for the desktop's ui_frame.
+// The desktop's pane procedures.
 default_panes :: proc(v: ^debugview.Debug_View) -> Pane_Procs {
 	procs := Pane_Procs{view = v}
 	procs.body = {
@@ -24,6 +24,7 @@ default_panes :: proc(v: ^debugview.Debug_View) -> Pane_Procs {
 		.Memory      = pane_memory,
 		.Stacks      = pane_stacks,
 		.Tasks       = pane_tasks,
+		.IO          = pane_io,
 	}
 	return procs
 }

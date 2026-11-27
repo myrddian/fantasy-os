@@ -40,6 +40,7 @@ The owner decided:
 - pause, step-instruction, step-over, run-to-address and continue;
 - breakpoints;
 - the CPU and trap state;
+- the I/O devices' current state;
 - memory reads and writes;
 - disassembly of a range;
 - the stacks and frame chain;
@@ -48,7 +49,7 @@ The owner decided:
 
 It wraps the existing `machine` procedures, which are the ones MCP uses, plus the decoder in `toolchain/native`. That decoder is moved into a shared package, not copied.
 
-Reads keep the existing rules: RAM only, and device registers are never read. Breakpoints and pausing take effect on NATIVE dispatch edges, exactly as `run_until` does today.
+Memory reads are restricted to RAM. The I/O pane uses a separate machine snapshot that reads device state without a guest bus transaction. Breakpoints and pausing take effect on NATIVE dispatch edges, exactly as `run_until` does today.
 
 **Panels.** A panel is a function of view state and the debug view. It draws through a small drawing layer of text, rules and inverse fills, and through `microui` for layout, scrolling and input. Every drawing procedure takes the adapter's `data` pointer as its first parameter, so nothing depends on `context.user_ptr`. Panels never call SDL. In the desktop, a debug window adapter supplies the drawing layer and the input. A future attach-mode debugger supplies its own.
 
@@ -79,6 +80,7 @@ Whenever the per-frame run stops a running machine for any reason other than `Pa
   | Memory | Hex and ASCII. Opens at an address or a symbol. Editing a word writes through the same rules as MCP `memory_write` |
   | Stacks | The data stack, on-chip entries included, and the frame chain as a backtrace with symbols |
   | Tasks | The kernel task table and the last crash record, when the kernel info block is valid. Otherwise it says the machine runs no CONS-32 kernel |
+  | I/O | Interrupt masks and line level, timer countdowns, input FIFO, disk transfer status, mailbox slots, video state and sound activity |
 
 - **Bottom lines.** There are three. The last two follow the Lisp machine:
   - a command row, which holds the one-line command area after the prompt `> `, or the last result, and the word buttons at its right end;

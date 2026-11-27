@@ -7,10 +7,8 @@ import "cons32:simulator/debugview"
 import "cons32:simulator/machine"
 import sdl "vendor:sdl2"
 
-// The debugger session (docs/adr/0014-host-debugger.md): whether the debug window is open, the
-// view it drives and its user interface. The window and the view exist only while it is open, so
-// with it closed the desktop runs exactly as it does without a debugger. The Ui lives as long as
-// the desktop, so the layout and the command line survive closing and opening the window.
+// The debugger session owns the window and view. With attach enabled the desktop keeps the view
+// alive independently of the window. The Ui keeps its layout and command line across openings.
 //
 // Test hook: with CONS32_DEBUG_SMOKE set to a non-empty value, the debugger opens before the first
 // frame, renders one frame, reports it on standard error and closes (tests/integration/desktop.sh).
@@ -18,6 +16,7 @@ SMOKE_VARIABLE :: "CONS32_DEBUG_SMOKE"
 
 Debugger :: struct {
 	enabled:    bool, // F12 opens it; false under --once, where F12 stays an ordinary key
+	attach:     bool,
 	open:       bool,
 	toggle:     bool, // F12 or the debug window's close button asked to open or close it
 	smoke:      bool, // the test hook: close after one rendered frame
@@ -39,12 +38,19 @@ debugger_destroy :: proc(d: ^Debugger) {
 	if d.open {
 		debugger_close(d)
 	}
+	if d.attach {
+		debugview.destroy(&d.view)
+	}
 	free(d.ui)
 	d^ = {}
 }
 
 // Opens the debugger as --debug and the test hook ask. --debug pauses before the first instruction.
 debugger_start :: proc(d: ^Debugger, system: ^machine.Machine, options: Options) -> bool {
+	d.attach = options.listen != ""
+	if d.attach {
+		d.view = debugview.make_view(system)
+	}
 	smoke := os.get_env(SMOKE_VARIABLE, context.temp_allocator) != ""
 	if !options.debug && !smoke {
 		return true
@@ -67,17 +73,20 @@ debugger_open :: proc(d: ^Debugger, system: ^machine.Machine) -> bool {
 		return false
 	}
 	d.window, d.input = window, {}
-	d.view = debugview.make_view(system)
+	if !d.attach {
+		d.view = debugview.make_view(system)
+	}
 	d.open = true
 	d.fps_tick, d.frames = sdl.GetTicks(), 0
 	return true
 }
 
-// Closes the debug window. A pending step over or run to is dropped and the machine runs on, as
-// it does without a debugger. The user's breakpoints stay in the machine for the next opening;
-// with the window closed the desktop runs without them.
+// With attach enabled the window hides and the shared view continues to drive the machine.
+// Otherwise closing drops the pending target and the machine runs without debugger control.
 debugger_close :: proc(d: ^Debugger) {
-	debugview.destroy(&d.view)
+	if !d.attach {
+		debugview.destroy(&d.view)
+	}
 	debug_window_close(&d.window)
 	d.open, d.input = false, {}
 }
@@ -92,10 +101,14 @@ debugger_toggle :: proc(d: ^Debugger, system: ^machine.Machine) {
 	}
 }
 
+debugger_active :: proc(d: ^Debugger) -> bool {
+	return d.open || d.attach
+}
+
 // Whether the debugger holds the machine: then no clocks advance, the audio is silent and the
 // game window shows its last frame.
 debugger_paused :: proc(d: ^Debugger) -> bool {
-	return d.open && d.view.paused
+	return debugger_active(d) && d.view.paused
 }
 
 // Draws one frame of the debug window from the input gathered since the last one.

@@ -1,6 +1,5 @@
 package mcp
 
-import "core:encoding/json"
 import "cons32:simulator/machine"
 
 // The cpu_inspect reply: the machine state plus the trap registers of native ISA v3. A18 holds
@@ -14,7 +13,7 @@ Inspection :: struct {
 }
 
 // Also the reply of machine_reset, so a reset and a fresh machine inspect alike.
-cpu_inspect :: proc(system: ^machine.Machine, id: json.Value) -> bool {
+cpu_inspect :: proc(system: ^machine.Machine, call: Reply) -> bool {
 	state := machine.inspect(system)
 	registers: [2]u32
 	machine.read_scratch(system, .A, 18, 2, registers[:])
@@ -22,5 +21,5 @@ cpu_inspect :: proc(system: ^machine.Machine, id: json.Value) -> bool {
 	if frame, ok := machine.read_trap_frame(system); ok {
 		result.trap = frame
 	}
-	return tool_result(id, result)
+	return tool_result(call, result)
 }

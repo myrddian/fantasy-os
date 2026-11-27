@@ -3,6 +3,7 @@ package desktop
 import "core:fmt"
 import "core:io"
 import "core:os"
+import "cons32:mcp"
 import "cons32:native"
 import "cons32:simulator/debugui"
 import "cons32:simulator/debugview"
@@ -124,6 +125,13 @@ run_desktop :: proc(
 	if !debugger_start(&debugger, system, options) {
 		return false
 	}
+	listener: mcp.Attach_Listener
+	if debugger.attach && !mcp.attach_listen(&listener, options.listen) {
+		return false
+	}
+	defer if debugger.attach {
+		mcp.attach_close(&listener)
+	}
 
 	frame_clock: u32
 	frame_ms: u32
@@ -133,6 +141,9 @@ run_desktop :: proc(
 	for poll_input(system, &controllers, &debugger) {
 		if debugger.toggle {
 			debugger_toggle(&debugger, system)
+		}
+		if debugger.attach {
+			mcp.attach_service(&listener, &debugger.view)
 		}
 		paused := debugger_paused(&debugger) && !terminal
 		if !terminal && !paused {
@@ -189,8 +200,8 @@ wait_for_frame :: proc(frame_ms, frame_deadline: ^u32) {
 	}
 }
 
-// Runs one frame. With the debugger open, the frame runs through the view, so a breakpoint or a
-// pending step over or run to ends it early and pauses, and a fault pauses instead of quitting.
+// An active debugger runs the frame through the view. A breakpoint, pending target or fault can
+// stop the run and leave the desktop open for inspection.
 // Counted vblanks exist only under --once, where the debugger opens only for the test hook, which
 // sets no breakpoints, so they run as before.
 advance_frame :: proc(
@@ -213,10 +224,10 @@ advance_frame :: proc(
 		frame_clock^ += CLOCK_HZ
 		budget := frame_clock^ / REFRESH_HZ
 		frame_clock^ %= REFRESH_HZ
-		if debugger.open {
+		if debugger_active(debugger) {
 			// Why a running machine stopped goes to the command row, as a command's result does.
 			stop := debugview.advance(&debugger.view, budget)
-			if stop != .Budget && stop != .Paused {
+			if debugger.open && stop != .Budget && stop != .Paused {
 				debugui.report_stop(debugger.ui, &debugger.view, stop)
 			}
 			state = machine.inspect(system)
@@ -224,7 +235,7 @@ advance_frame :: proc(
 			state = run_frame_clocks(system, budget)
 		}
 	}
-	if state.fault != .None && !debugger.open {
+	if state.fault != .None && !debugger_active(debugger) {
 		fmt.eprintfln("CPU fault: %v at clock %d", state.fault, state.clocks)
 		return state, false
 	}

@@ -8,17 +8,17 @@ import "cons32:simulator/machine"
 
 // Queues one type 7 character event per character, carrying its code point (spec/devices/mmio-v2.md).
 // The call fails without queuing anything when the text needs more slots than the FIFO has free.
-console_type :: proc(system: ^machine.Machine, id: json.Value, arguments: json.Object) -> bool {
+console_type :: proc(system: ^machine.Machine, call: Reply, arguments: json.Object) -> bool {
 	text, is_string := arguments["text"].(json.String)
 	if len(arguments) != 1 || !is_string {
-		return tool_error(id, "text must be a string")
+		return tool_error(call, "text must be a string")
 	}
 	queued, ok := machine.type_text(system, text)
 	if !ok {
-		return tool_error(id, fmt.tprintf("Nothing was queued: the text needs more than the %d free input FIFO slots",
+		return tool_error(call, fmt.tprintf("Nothing was queued: the text needs more than the %d free input FIFO slots",
 			machine.input_free(system)))
 	}
-	return tool_result(id, struct { queued: int, free: int }{queued, machine.input_free(system)})
+	return tool_result(call, struct { queued: int, free: int }{queued, machine.input_free(system)})
 }
 
 // Returns the 30 text rows as UTF-8 and the cursor. Trailing blank cells (space or NUL) are
@@ -29,7 +29,7 @@ console_type :: proc(system: ^machine.Machine, id: json.Value, arguments: json.O
 // 8 KiB response cap on its own. Raw UTF-8 makes the worst case 3 bytes per cell, or about
 // 7.3 KiB of structured result. The text copy of the result that other tools carry would not
 // fit twice, so it is replaced by a short note when the screen is large.
-console_read :: proc(system: ^machine.Machine, id: json.Value) -> bool {
+console_read :: proc(system: ^machine.Machine, call: Reply) -> bool {
 	screen: strings.Builder
 	defer strings.builder_destroy(&screen)
 	strings.write_string(&screen, `{"lines":[`)
@@ -42,7 +42,7 @@ console_read :: proc(system: ^machine.Machine, id: json.Value) -> bool {
 	x, y := machine.cursor_position(system)
 	fmt.sbprintf(&screen, `,"cursor":{{"x":%d,"y":%d}}}`, x, y)
 
-	id_json, error := json.marshal(id, JSON_OPTIONS)
+	id_json, error := json.marshal(call.id, JSON_OPTIONS)
 	if error != nil {
 		return false
 	}
@@ -64,9 +64,9 @@ console_read :: proc(system: ^machine.Machine, id: json.Value) -> bool {
 		}
 	}
 	if len(reply.buf) + 1 > MAX_RESPONSE_BYTES {
-		return tool_error(id, oversize_message())
+		return tool_error(call, oversize_message())
 	}
-	return write_frame(reply.buf[:])
+	return write_frame(call, reply.buf[:])
 }
 
 // Writes s as a JSON string. Only the quote, the backslash and control characters are escaped,

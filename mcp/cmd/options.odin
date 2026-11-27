@@ -1,20 +1,26 @@
-package mcp
+package main
 
 import "core:fmt"
 import "core:os"
 import "cons32:simulator/machine"
 
-USAGE :: "Usage: cons32-mcp [PROGRAM.c32u | PROGRAM.c32n] [--disk FILE]"
+USAGE :: "Usage: cons32-mcp [PROGRAM.c32u | PROGRAM.c32n] [--disk FILE]\n" +
+	"       cons32-mcp --attach SOCKET"
 
 Options :: struct {
-	program, disk: string,
+	program, disk, attach: string,
 }
 
 // Reads the command line after the program name. The disk is read-only here: it is loaded and never
 // written back.
 parse_options :: proc(args: []string) -> (options: Options, ok: bool) {
+	if len(args) == 2 && args[0] == "--attach" && args[1] != "" {
+		return {attach = args[1]}, true
+	}
 	for index := 0; index < len(args); index += 1 {
 		switch {
+		case args[index] == "--attach":
+			return {}, false
 		case args[index] == "--disk":
 			index += 1
 			if options.disk != "" || index == len(args) || args[index] == "" {

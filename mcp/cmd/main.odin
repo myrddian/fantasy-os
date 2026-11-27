@@ -1,0 +1,63 @@
+package main
+
+import "core:fmt"
+import "core:io"
+import "core:os"
+import "cons32:mcp"
+import "cons32:microcode"
+import "cons32:native"
+import "cons32:simulator/machine"
+
+main :: proc() {
+	options, parsed := parse_options(os.args[1:])
+	if !parsed {
+		report_usage()
+	}
+	ok := mcp.run_stdio(nil, options.attach) if options.attach != "" else run_machine(options)
+	if !ok {
+		os.exit(1)
+	}
+}
+
+run_machine :: proc(options: Options) -> bool {
+	system: machine.Machine
+	if !machine.init(&system) {
+		fmt.eprintln("Could not initialize the CONS-32 machine")
+		return false
+	}
+	defer machine.destroy(&system)
+	return load_options(&system, options) && mcp.run_stdio(&system, "")
+}
+
+load_program_file :: proc(system: ^machine.Machine, path: string) -> bool {
+	file, err := os.open(path)
+	if err != nil {
+		fmt.eprintfln("%s: %s", path, os.error_string(err))
+		return false
+	}
+	defer os.close(file)
+	data, allocation_error := make([]byte, native.MAX_IMAGE_BYTES + 1)
+	if allocation_error != nil {
+		fmt.eprintln("Could not allocate the program image buffer")
+		return false
+	}
+	defer delete(data)
+	count, read_error := os.read_full(file, data)
+	if read_error != nil && read_error != io.Error.EOF {
+		fmt.eprintfln("%s: %s", path, os.error_string(read_error))
+		return false
+	}
+	if _, version := native.unpack(data[:count]); version != 0 {
+		if !machine.load_native(system, data[:count]) {
+			fmt.eprintfln("%s: invalid CONS-32 native image", path)
+			return false
+		}
+		return true
+	}
+	program, valid := microcode.read_image(data[:count])
+	if !valid || !machine.load_program(system, &program) {
+		fmt.eprintfln("%s: invalid CONS-32 microprogram image", path)
+		return false
+	}
+	return true
+}

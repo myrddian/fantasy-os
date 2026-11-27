@@ -54,6 +54,7 @@ host_dump() {
 printf 'Hello, CONS-32!\n\001\177\377\n' >"$scratch/twenty.bin"
 [ "$(wc -c <"$scratch/twenty.bin")" -eq 20 ] || fail "twenty.bin is not 20 bytes"
 printf 'The KERNEL boots\na plain line\nkernel panic test\nKernel again\n' >"$scratch/notes.txt"
+printf 'first\n\000 NUL line\nKERNEL after NUL\nlast' >"$scratch/nul.bin" # a NUL inside line 2
 printf 'no match here\nKERNEL two' >"$scratch/other.txt" # no newline after the last line
 # 2 MiB, past the C library's first heap arena, with lines that never repeat.
 seq 1 400000 | head -c 2097152 >"$scratch/big.bin"
@@ -64,14 +65,18 @@ cp "$system_img" "$img"
 "$disk_tool" "$img" put "$scratch/twenty.bin" /D/TWENTY.BIN
 "$disk_tool" "$img" put "$scratch/notes.txt" /D/NOTES.TXT
 "$disk_tool" "$img" put "$scratch/other.txt" /D/OTHER.TXT
+"$disk_tool" "$img" put "$scratch/nul.bin" /D/NUL.BIN
 "$disk_tool" "$img" mkdir /B
 "$disk_tool" "$img" put "$scratch/big.bin" /B/BIG.BIN
 
-# The big file's dumps, compared with the host's. 4093 crosses HEXDUMP's 4096-byte piece, 1048583
-# starts off a line and 0x1FFFF0 asks for 32 bytes where 16 remain.
+# The big file's dumps, compared with the host's. 4093 starts off a line, 1048583 starts off a line
+# deep in the file and 0x1FFFF0 asks for 32 bytes where 16 remain. The 4200 bytes from 4000 take
+# two of HEXDUMP's 4096-byte pieces; the screen holds only the last 20 lines, which cross the
+# join (line 256).
 host_dump "$scratch/big.bin" 4093 8 >"$scratch/d1"
 host_dump "$scratch/big.bin" 1048583 40 >"$scratch/d2"
 host_dump "$scratch/big.bin" 2097136 16 >"$scratch/d3"
+host_dump "$scratch/big.bin" 4000 4200 | tail -n 20 >"$scratch/d5"
 host_dump "$scratch/twenty.bin" 0 20 >"$scratch/d0"
 host_dump "$scratch/twenty.bin" 16 4 >"$scratch/d4"
 [ "$(wc -l <"$scratch/d0")" -eq 2 ] || fail "host dump of twenty.bin is not two lines"
@@ -105,9 +110,16 @@ line 'run GREP ZZZ /D/NOTES.TXT /D/NOPE'
 line 'run GREP KERNEL'
 line 'run GREP -x KERNEL /D/NOTES.TXT'
 line 'run GREP -- -x /D/NOTES.TXT'
+line 'run GREP -n NUL /D/NUL.BIN'
+line 'run GREP KERNEL /D/NUL.BIN'
 line 'run GREP -n 315465 /B/BIG.BIN'
 for chunk in 1 2 3 4 5 6 7 8 9 10; do
     clocks 50000000 # the search of 2 MiB takes between 400,000,000 and 500,000,000 clocks
+done
+screen
+line 'run HEXDUMP -s 4000 -n 4200 /B/BIG.BIN'
+for chunk in 1 2 3; do
+    clocks 50000000 # 263 lines scroll past, at about 3 lines per million clocks
 done
 screen
 finish "$img"
@@ -156,12 +168,26 @@ expect_lines 22 '/> run GREP KERNEL /D/NOPE /D/NOTES.TXT' '/>' "error: cannot re
     "/D/NOTES.TXT:The KERNEL boots" "exit 2"
 expect_lines 23 '/> run GREP ZZZ /D/NOTES.TXT /D/NOPE' '/>' "error: cannot read '/D/NOPE': not found" "exit 2"
 usage="usage: grep [-i] [-n] [-v] PATTERN FILE..."
-expect_lines 24 '/> run GREP KERNEL' '/>' "$usage" "exit 1"
-expect_lines 25 '/> run GREP -x KERNEL /D/NOTES.TXT' '/>' "$usage" "exit 1"
+expect_lines 24 '/> run GREP KERNEL' '/>' "$usage" "exit 2"
+expect_lines 25 '/> run GREP -x KERNEL /D/NOTES.TXT' '/>' "$usage" "exit 2"
 expect_lines 26 '/> run GREP -- -x /D/NOTES.TXT' '/>' "exit 1"
 host_grep=$(grep -nF 315465 "$scratch/big.bin")
 [ -n "$host_grep" ] || fail "the host's grep found nothing in big.bin"
-# Step 27 reads the screen as the search starts and is not checked.
-expect_lines 28 '/> run GREP -n 315465 /B/BIG.BIN' '/>' "$host_grep" "exit 0"
+expect_lines 27 '/> run GREP -n NUL /D/NUL.BIN' '/>' "2: NUL line" "3:KERNEL after NUL" "exit 0"
+expect_lines 28 '/> run GREP KERNEL /D/NUL.BIN' '/>' "KERNEL after NUL" "exit 0"
+# Step 29 reads the screen as the search starts and is not checked; step 30 holds the result.
+expect_lines 30 '/> run GREP -n 315465 /B/BIG.BIN' '/>' "$host_grep" "exit 0"
+
+# Step 32: 263 lines scroll past, so only the last 20 are on the screen, then "exit 0".
+set --
+while IFS= read -r dump_text; do
+    set -- "$@" "$dump_text"
+done <"$scratch/d5"
+jq -e -s --argjson n 32 '
+    (map(select(.id == 1000 + $n))[0].result.structuredContent.lines) as $lines |
+    ($lines | indices("exit 0") | last) as $i |
+    $i != null and $lines[$i - 20:$i] == $ARGS.positional and $lines[$i + 1] == "/>"
+' "$out" --args "$@" >/dev/null ||
+    fail "step 32: $(jq -s -c "map(select(.id == 1032))[0].result.structuredContent.lines" "$out")"
 
 echo "tools_text: all tests passed"

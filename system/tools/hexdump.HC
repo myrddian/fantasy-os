@@ -105,8 +105,8 @@ static I32 Hexdump(const U8 *path, U32 offset, U32 count)
         I32 got = FileReadAt(path, piece, want, offset);
         U32 i;
 
-        if (got < 0) {
-            ToolFail("read", path, got);
+        if (got < 0 || got < offset + want) { // a file that shrank must not dump stale bytes
+            ToolFail("read", path, got < 0 ? got : KERR_BUSY);
             return 1;
         }
         for (i = 0; i < want; i += 16) {

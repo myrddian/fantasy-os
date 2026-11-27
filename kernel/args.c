@@ -106,7 +106,7 @@ int32_t args_place(Task *task, const TaskArgs *args)
         return KERR_NO_SPACE;
     }
     table = (args->argc + 1u) * (uint32_t)sizeof(char *);
-    argv = cons32_heap_alloc(&task->heap, table + args->path_length + 1u + args->args_length + 1u);
+    argv = cons32_buddy_alloc(task->heap, table + args->path_length + 1u + args->args_length + 1u);
     if (argv == NULL) {
         return KERR_NO_SPACE;
     }

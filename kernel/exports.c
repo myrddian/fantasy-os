@@ -71,6 +71,8 @@ const KExport kernel_exports[] = {
     { "TaskMem", &TaskMem },
     { "SessionPath", &SessionPath },
     { "EventAvail", &EventAvail },
+    { "PagesTake", &PagesTake },
+    { "PagesGive", &PagesGive },
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

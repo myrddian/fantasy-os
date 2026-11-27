@@ -30,7 +30,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
 
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
-        test-console test-compiler test-sound test-graphics compiler-selfcheck test-kernel test-ld ld-selfcheck \
+        test-console test-compiler test-sound test-graphics compiler-selfcheck test-runtime test-kernel test-ld ld-selfcheck \
         test-make make-selfcheck test-selfhost \
         test-sound-software test-desktop bench-video clean test-debugview test-debugui \
         demo-graphics export-graphics force-graphics-export demo-copper-steps demo-synth
@@ -265,6 +265,10 @@ build/cons32cc-self.c32n: build/cons32cc $(COMPILER_SELF_SOURCES) $(COMPILER_HEA
 
 compiler-selfcheck: build/cons32cc-self.c32n build/cons32-monitor
 	sh tests/compiler/selfcheck.sh build/cons32cc-self.c32n build/cons32-monitor
+
+# The runtime's buddy heap, which the kernel's task heaps use, unit-tested as a bare-metal program.
+test-runtime: build/cons32cc build/cons32-monitor $(COMPILER_RUNTIME) tests/runtime/buddy_test.c
+	sh tests/runtime/run.sh build/cons32cc build/cons32-monitor compiler/runtime
 
 # ld, the object linker (spec/abi/elf-v1.md#merged-objects), is written in the compiler's subset
 # behind compiler/sys.h and shares the compiler's buffer and ELF container writer.
@@ -533,7 +537,7 @@ check:
 	sh scripts/check-structure.sh
 
 test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
-      test-compiler test-sound test-graphics compiler-selfcheck test-ld ld-selfcheck test-make make-selfcheck \
+      test-compiler test-sound test-graphics compiler-selfcheck test-runtime test-ld ld-selfcheck test-make make-selfcheck \
       test-kernel test-sound-software test-debugview test-debugui
 
 clean:

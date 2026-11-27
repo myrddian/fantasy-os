@@ -147,15 +147,15 @@ bool test_load_argv_pointers(void)
     return load_unchanged(&before);
 }
 
-/* BIGHEAP's 2,000,000-byte malloc fails in the default heap and works in one of 600 pages. A heap
- * larger than the pool is -3 with nothing left behind. */
+/* BIGHEAP's 2,000,000-byte malloc works in the default heap, as a run of its own, and in one of
+ * 600 pages. A heap larger than the pool is -3 with nothing left behind. */
 bool test_load_heap_sizes(void)
 {
     LoadSnapshot before;
     int32_t id;
 
     load_snapshot(&before);
-    CHECK(TaskWait(TaskRun("/BIN/TST/BIGHEAP", TASK_INTERACTIVE)) == 1);
+    CHECK(TaskWait(TaskRun("/BIN/TST/BIGHEAP", TASK_INTERACTIVE)) == 0);
     id = TaskRunWith("/BIN/TST/BIGHEAP", NULL, TASK_INTERACTIVE, BIG_HEAP_PAGES);
     CHECK(id > 0 && kernel_task_table[id].heap_pages == BIG_HEAP_PAGES);
     CHECK(TaskWait(id) == 0);

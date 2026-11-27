@@ -106,8 +106,8 @@ typedef struct Task {
     uint32_t wake_tick; /* while sleeping */
     int32_t waiting_for; /* while blocked in TaskWait */
     int32_t wait_result;
-    uint32_t heap_base; /* 0 when the task uses the system heap */
-    Cons32Heap heap;
+    uint32_t heap_base;  /* the heap's first run, 0 when the task uses the system heap */
+    Cons32Buddy *heap;   /* then its state, in the system heap, or NULL */
     char cwd[DIR_PATH_MAX]; /* the current directory, a canonical absolute path */
     uint32_t code_block;    /* a loaded program's code block, a run of pool pages, 0 for none */
     uint32_t code_pages;
@@ -212,9 +212,11 @@ extern uint32_t kernel_crash_record[CRASH_RECORD_WORDS];
 void trap_init(void);
 void KernelTrap(void);
 
-/* heap.c: task heaps. */
+/* heap.c: task heaps and the runs of pages each task holds, at most TASK_RUNS. */
+#define TASK_RUNS 64u
 int32_t heap_task_create(Task *task, uint32_t pages, const TaskArgs *args);
 void heap_task_destroy(Task *task);
+uint32_t heap_task_pages(const Task *task);
 void *heap_malloc(size_t size);
 void heap_free(void *ptr);
 void *heap_calloc(size_t count, size_t size);

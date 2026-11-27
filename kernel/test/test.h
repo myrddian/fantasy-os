@@ -38,6 +38,11 @@ bool test_input_calls(void);
 bool test_input_queue(void);
 bool test_mem_queries(void);
 
+bool test_pages_take(void);
+bool test_pages_run_limit(void);
+bool test_pages_give_bad(void);
+bool test_pages_kill(void);
+
 bool test_fat_files(void);
 bool test_fat_dirs(void);
 bool test_fat_paths(void);
@@ -97,5 +102,8 @@ bool test_load_argv_edges(void);
 bool test_load_argv_pointers(void);
 bool test_load_heap_sizes(void);
 bool test_load_heap_request(void);
+
+bool test_grow_program(void);
+bool test_grow_kill(void);
 
 #endif

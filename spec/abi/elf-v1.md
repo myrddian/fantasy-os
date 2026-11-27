@@ -98,7 +98,7 @@ The loader does what `compiler/runtime/start.c` does before `__cc_main`: it clea
 
 ## Heap requests
 
-A program may ask the loader for a heap size by defining the global object `__cc_heap_pages`, for example `unsigned int __cc_heap_pages = 768;` in any of its objects. It is an ordinary `STB_GLOBAL` `STT_OBJECT` symbol in `.data`, whose initial word is the request in 4 KiB pool pages. The kernel's loader reads it and gives the task the larger of the request and the caller's heap size ([programs](kernel-v1.md#programs)), and ld keeps the symbol global in a merged object ([merged objects](#merged-objects)). The loader exports only functions, so the name never reaches the system symbol table. A program that does not define it gets the caller's heap size, as before.
+A program may ask the loader for a heap size by defining the global object `__cc_heap_pages`, for example `unsigned int __cc_heap_pages = 768;` in any of its objects. It is an ordinary `STB_GLOBAL` `STT_OBJECT` symbol in `.data`, whose initial word is the request in 4 KiB pool pages. The kernel's loader reads it and gives the task the larger of the request and the caller's heap size ([programs](kernel-v1.md#programs)). Under [kernel interface v2](kernel-v2.md#task-heaps) the heap grows as the program allocates, so the request is a start size, not a limit: a program asks for more only to start with it. ld keeps the symbol global in a merged object ([merged objects](#merged-objects)). The loader exports only functions, so the name never reaches the system symbol table. A program that does not define it gets the caller's heap size, as before.
 
 ## Compiling objects
 

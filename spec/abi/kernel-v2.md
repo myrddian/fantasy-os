@@ -1,6 +1,6 @@
 # CONS-32 kernel interface v2
 
-Kernel interface v2 is [v1](kernel-v1.md) with the memory layout of [ADR 0016](../../docs/adr/0016-memory-layout.md): fixed things at the two ends of RAM and one page pool in the middle. Everything in v1 still applies, except where this file amends it: the crash record, the task table, the symbol table's entries, the errors, the exports and every call of the [core API](kernel-v1.md#core-api) keep their names and meanings.
+Kernel interface v2 is [v1](kernel-v1.md) with the memory layout of [ADR 0016](../../docs/adr/0016-memory-layout.md): fixed things at the two ends of RAM and one page pool in the middle. Everything in v1 still applies, except where this file amends it: the crash record, the task table, the symbol table's entries, the errors, the exports and every call of the [core API](kernel-v1.md#core-api) keep their names and meanings. v2 adds the [page runs](#page-runs) calls, their error and [growing task heaps](#task-heaps).
 
 The kernel is C, compiled by `cons32cc` into one relocatable [kernel object](elf-v1.md#the-kernel-object) for native ISA v4. The host loads a C32N v4 boot stage that carries it, and the boot stage places it below the stack slots at the top of RAM. Programs reach it only through [shims](#shims), as in v1.
 
@@ -71,7 +71,36 @@ So code and heaps grow toward each other and do not interleave, which keeps larg
 
 - `U32 PagesAlloc(U32 n)` takes the top n pages of the highest run of free pages that holds them and returns the address of its first page. It returns 0, taking nothing, when n is 0, when n is above the pool's size or when no run of n free pages exists.
 - `U0 PagesFree(U32 base, U32 n)` is as in [v1](kernel-v1.md#page-pool), for the v2 pool: base must be a page address in the pool, the n pages must lie inside it and every one of them must be allocated, or the kernel panics.
-- [Task heaps](kernel-v1.md#task-heaps) are as in v1, with their runs from the high end.
+- [Task heaps](#task-heaps) and [page runs](#page-runs) take their runs from the high end.
+
+## Page runs
+
+A task may hold up to 64 runs of the pool's pages: the runs of its heap and those it takes itself.
+
+- **`U32 PagesTake(U32 pages)`** takes the top pages pages of the highest run of free pages that holds them, as `PagesAlloc` does, for the calling task, and returns the address of its first page. It returns 0, taking nothing, when pages is 0, when no run of pages free pages exists or when the task already holds 64 runs, its heap's included. The task lives on.
+- **`U0 PagesGive(U32 base)`** returns to the pool the run at base that `PagesTake` gave the calling task. A base that is not one, such as another task's run, a run of the caller's own heap, a run given back already or 0, ends the calling task with exit code -11 (`KERR_BAD_RUN`), and the call does not return. The kernel never panics for it.
+- **Ending.** Every run a task still holds, its heap's and its own, returns to the pool when it ends, however it ends: by `TaskExit`, `TaskKill` from another task, a trap or a bad `PagesGive`.
+
+| Code | Name | Meaning |
+| --- | --- | --- |
+| -11 | `KERR_BAD_RUN` | The exit code of a task that gave back a run it did not take |
+
+`KERR_BAD_RUN` is never a call's result, only an exit code. The other [errors](kernel-v1.md#errors) are as in v1.
+
+## Task heaps
+
+A task spawned with heap pages has a heap of its own, as in [v1](kernel-v1.md#task-heaps), but the heap grows. The exported `malloc`, `free`, `calloc` and `realloc` run a binary buddy allocator, the runtime's `cons32_buddy_` calls of `cons32.h`, over the task's heap runs. The kernel's own tasks allocate from the system heap as in v1.
+
+- **First run.** The heap starts as one run of the task's heap pages: those of `TaskSpawnFn`, 16 for 0, or those of a [program](#programs)'s heap request. A program's arguments are placed in it before it can grow.
+- **Arenas and roots.** Each run is an arena, split from its base into power-of-two roots, largest first, so a 768-page arena is a 512-page root and then a 256-page root.
+- **Blocks.** A block is a power of two from 16 bytes up to its root's size, with an 8-byte header that holds its order and a free bit, so every payload is 8-aligned and a request takes the smallest block that holds it and the header: 20 bytes take 32, and a 64 KiB request a 128 KiB block. Block addresses are offsets from the root's base. A block is split in halves down to the size a request needs, and a freed block merges with its buddy while that is free and of the same size, up to its root.
+- **Growth.** When no free block fits, the heap takes a new arena from the high end of the pool: 16 pages while it holds no arena but the first, then twice the size for each arena it holds, 32, 64 and 128 pages, up to 256 pages (1 MiB), and then 256 pages at a time. An arena is never smaller than the block that the request needs.
+- **Large requests.** A request over 512 KiB takes a run of exactly its pages, rounded up to whole pages, with no header: 600 KiB take 150 pages. `free` returns the run at once.
+- **Returning arenas.** When the last block in use of an arena other than the first is freed, the arena returns to the pool. The first run stays until the task ends.
+- **Failure.** `malloc`, `calloc` and `realloc` return NULL when the pool has no run for the arena or large run, or when the task holds 64 runs. `calloc` also returns NULL when count × size overflows 32 bits. `realloc` keeps the contents up to the smaller size, and returns the same pointer when the block or run already holds the new size.
+- **Runs.** The heap's runs count toward the task's 64 runs, are not `PagesTake` runs, and return to the pool with the rest when the task ends.
+
+Misuse is not detected, as in v1: freeing a pointer the heap did not give, freeing twice or using a block after `free` corrupts the heap.
 
 ## Programs
 
@@ -82,7 +111,7 @@ So code and heaps grow toward each other and do not interleave, which keeps larg
 
 The file's run returns to the pool when `TaskRunWith` returns, and so does the code block of a run that fails. If the calling task ends during `TaskRunWith`, killed or trapped, the file's run and the block it holds are freed as it ends.
 
-**Heap requests** are as in v1, against the v2 pool. On the system disk `/BIN/CC` and `/BIN/LD` each ask for 768 pages. Together, 1,536 pages, they fit the pool of the reference board, so the two can run at the same time.
+**Heap requests** are as in v1, against the v2 pool, except that the heap a run gives is the [task heap](#task-heaps)'s first run, a size to start from and not a limit. On the system disk `/BIN/CC` and `/BIN/LD` each ask for 768 pages. Together, 1,536 pages, they fit the pool of the reference board, so the two can run at the same time.
 
 When the task ends, its code block returns to the pool as in v1. In the table of errors, -3 is: no run in the pool for the file, for the code block or for a heap of heap_pages pages or of the program's heap request, so any heap above the pool's size, or no room in the symbol table for the exports or in the new heap for the arguments. A run that fails leaves no page of the pool taken.
 
@@ -91,7 +120,7 @@ When the task ends, its code block returns to the pool as in v1. In the table of
 These are the calls of [v1](kernel-v1.md#memory-queries), with the v1 code area folded into the pool.
 
 - **`MemInfo(out)`** fills a 24-byte `KMemInfo`, six words in this order: the [page pool](#page-pool)'s size in pages and its allocated pages; the pages of its largest free run, and the pages that code blocks hold, each block counted once and a block that a `TaskRunWith` in progress holds included; and the system heap in bytes, from `__heap_start` rounded up to 8 to `__heap_end`, and the bytes of its allocated blocks, 8-byte headers included. An allocation that fails while the pool has more free pages than the largest run fails because the pool is fragmented, not full.
-- **`TaskMem(id, out)`** fills a 32-byte `KTaskMem` as in v1, except that the fourth word, its program's code block size, is in pages, and the stack slots are those of the [memory map](#memory-map).
+- **`TaskMem(id, out)`** fills a 32-byte `KTaskMem` as in v1, except that the fourth word, its program's code block size, is in pages, and the stack slots are those of the [memory map](#memory-map). A [task heap](#task-heaps) may span several runs, which need not be adjacent: `heap_base` is its first run's base and `heap_pages` the pages of all its runs, the large ones included, but not of its `PagesTake` runs. The task table's `heap_pages` stays the size of the first run.
 
 | `KMemInfo` offset | Field |
 | --- | --- |
@@ -112,3 +141,7 @@ These are the calls of [v1](kernel-v1.md#memory-queries), with the v1 code area 
 ## Shell
 
 The [shell](kernel-v1.md#shell) is as in v1, except that `peek` and `poke` accept only aligned words inside RAM, `00000000` to `T − 1`, where `T` is the size `RAM_SIZE` reports. An address outside prints `error: address <addr> is outside RAM (00000000 to <T − 1>)`, both in eight hex digits.
+
+## Exports
+
+The exports are those of [v1](kernel-v1.md#exports), in the same order, followed by new shims for `PagesTake` and `PagesGive`, in that order, after `EventAvail`.

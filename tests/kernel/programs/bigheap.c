@@ -1,7 +1,8 @@
 #include <stdlib.h>
 
-/* Allocates 2,000,000 bytes, more than the default heap of 16 pages holds, and touches both
- * ends. Returns 0 when that works and 1 when malloc fails. */
+/* Allocates 2,000,000 bytes, more than the default start heap of 16 pages holds, so the heap
+ * takes a run of its own for them (spec/abi/kernel-v2.md#task-heaps), and touches both ends.
+ * Returns 0 when that works and 1 when malloc fails. */
 
 #define BIG 2000000u
 

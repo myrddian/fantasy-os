@@ -171,6 +171,49 @@ void *cons32_heap_realloc(Cons32Heap *heap, void *ptr, size_t size);
  * given or, for NULL, the one malloc uses. */
 void cons32_heap_usage(const Cons32Heap *heap, uint32_t *total, uint32_t *used);
 
+/* A buddy heap over runs of 4 KiB pages (spec/abi/kernel-v2.md#task-heaps), which the kernel's
+ * task heaps use. Each run is an arena split into power-of-two roots, and a block is a power of
+ * two from 16 bytes with an 8-byte header. When no block fits, grow is asked for a new arena of
+ * pages pages and returns its base, or 0 for none. A request over 512 KiB takes its own run of
+ * exactly its pages instead. give returns a run that is wholly free again, except the first. A
+ * heap made with grow and give NULL never grows, and the two may be set later, together. The
+ * fields are the allocator's own. */
+#define CONS32_BUDDY_ARENAS 64u
+#define CONS32_BUDDY_ORDERS 25u /* block orders 4 (16 bytes) to 28 (256 MiB) */
+
+typedef uint32_t (*Cons32BuddyGrow)(uint32_t pages);
+typedef void (*Cons32BuddyGive)(uint32_t base);
+
+/* One run: its base and pages, 0 for an empty slot, the bytes of its blocks in use and whether
+ * it is a large request's own run. Slot 0 is the first arena. */
+typedef struct Cons32BuddyArena {
+    uint32_t base;
+    uint32_t pages;
+    uint32_t used;
+    uint32_t large;
+} Cons32BuddyArena;
+
+typedef struct Cons32Buddy {
+    void *free_blocks[CONS32_BUDDY_ORDERS];
+    Cons32BuddyArena arenas[CONS32_BUDDY_ARENAS];
+    uint32_t slots; /* the arena slots in use or used before; those above hold nothing */
+    uint32_t grown; /* arenas held besides the first and the large runs */
+    uint32_t large; /* large runs held */
+    Cons32BuddyGrow grow;
+    Cons32BuddyGive give;
+} Cons32Buddy;
+
+void cons32_buddy_create(Cons32Buddy *heap, void *base, uint32_t pages, Cons32BuddyGrow grow,
+                         Cons32BuddyGive give);
+void *cons32_buddy_alloc(Cons32Buddy *heap, size_t size);
+void cons32_buddy_free(Cons32Buddy *heap, void *ptr);
+void *cons32_buddy_calloc(Cons32Buddy *heap, size_t count, size_t size);
+void *cons32_buddy_realloc(Cons32Buddy *heap, void *ptr, size_t size);
+
+/* The bytes of the heap's runs and the bytes of its blocks in use, headers included, a large
+ * request counting its whole run. */
+void cons32_buddy_usage(const Cons32Buddy *heap, uint32_t *total, uint32_t *used);
+
 /* The text console writes CP437 bytes into text RAM at a cursor. It handles '\n' (next line),
  * '\r' (column 0), '\t' (next multiple of 8) and '\b' (one column left, no erase). A character
  * written in the last column moves the cursor to the start of the next line at once. Past the

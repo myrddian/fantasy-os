@@ -26,8 +26,9 @@ int32_t TaskInfo(int32_t id, KTaskInfo *out)
     return 0;
 }
 
-/* Copies task id's heap, code block and stack slots into out and returns 0, or -4 for an id out
- * of range or an out that is NULL or not in RAM, or -1 for a free entry, copying nothing. */
+/* Copies task id's heap, its first run and the pages of all its runs, its code block and its
+ * stack slots into out and returns 0, or -4 for an id out of range or an out that is NULL or not
+ * in RAM, or -1 for a free entry, copying nothing. */
 int32_t TaskMem(int32_t id, KTaskMem *out)
 {
     KTaskMem mem;
@@ -45,7 +46,7 @@ int32_t TaskMem(int32_t id, KTaskMem *out)
         return KERR_NOT_FOUND;
     }
     mem.heap_base = task->heap_base;
-    mem.heap_pages = task->heap_base != 0 ? task->entry->heap_pages : 0;
+    mem.heap_pages = heap_task_pages(task);
     mem.code_base = task->code_block;
     mem.code_pages = task->code_pages;
     kernel_unlock();

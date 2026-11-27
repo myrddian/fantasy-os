@@ -20,6 +20,7 @@
 #define KERR_CORRUPT -8
 #define KERR_NOT_PROGRAM -9
 #define KERR_UNRESOLVED -10
+#define KERR_BAD_RUN -11 /* the exit code of a task that gave back a run it did not take */
 
 /* Task priorities: a lower number runs first. */
 #define TASK_SYSTEM 0
@@ -121,9 +122,9 @@ typedef struct KMemInfo {
     uint32_t heap_bytes_used;
 } KMemInfo;
 
-/* What TaskMem copies for one task: its heap's first pool page and page count, its program's
- * code block and page count, and its two stack slots, each as its limit (lowest address) and
- * base. A field is 0 for what the task does not have. */
+/* What TaskMem copies for one task: its heap's first run and the pages of all its runs, which
+ * need not be adjacent, its program's code block and page count, and its two stack slots, each as
+ * its limit (lowest address) and base. A field is 0 for what the task does not have. */
 typedef struct KTaskMem {
     uint32_t heap_base;
     uint32_t heap_pages;
@@ -137,6 +138,13 @@ typedef struct KTaskMem {
 
 int32_t MemInfo(KMemInfo *out);
 int32_t TaskMem(int32_t id, KTaskMem *out);
+
+/* Runs of pool pages for the calling task (spec/abi/kernel-v2.md#page-runs). PagesTake returns the
+ * base of a new run of pages pages, or 0 for 0 pages, when no run fits or when the task holds 64
+ * runs, its heap's included. PagesGive returns one, and ends the task with exit code -11 for a base
+ * that PagesTake did not give it. The runs a task still holds are freed when it ends. */
+uint32_t PagesTake(uint32_t pages);
+void PagesGive(uint32_t base);
 
 /* The session program that /SYS/BOOT.CFG names (spec/abi/kernel-v1.md#session). */
 const char *SessionPath(void);

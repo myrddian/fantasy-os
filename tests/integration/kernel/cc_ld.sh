@@ -119,17 +119,20 @@ for name in hello.o util_with_long_name.o HELLO; do
         fail "/SRC/T/$name from the machine differs from the host's"
 done
 
-# Session 3: an input larger than LD's 768-page heap (3 MiB) exists but cannot be held, which LD
-# reports as out of memory rather than as a file it cannot read. A source that fills most of CC's
-# heap leaves it too little to compile in, and CC names itself CC in its message. CC builds no
-# image on CONS-32, which has no runtime sources, and says so.
+# Session 3: with growing heaps (spec/abi/kernel-v2.md#task-heaps) a program runs out of memory only
+# when the pool does, so HOG first takes all of it but 1,100 pages, enough to start LD or CC with
+# its heap request of 768 pages and then little more. A 3.2 MiB input exists but cannot be held,
+# which LD reports as out of memory rather than as a file it cannot read. A 420 KB source, which
+# fits CC's first heap run, leaves it too little to compile in, and CC names itself CC in its
+# message. CC builds no image on CONS-32, which has no runtime sources, and says so.
 cp "$system_img" "$scratch/oom.img"
 dd if=/dev/zero of="$scratch/BIG.o" bs=1024 count=3200 2>/dev/null
 "$disk_tool" "$scratch/oom.img" put "$scratch/BIG.o" /SRC/T/BIG.o
-awk 'BEGIN { for (i = 0; i < 420000; i++) print "int a;" }' >"$scratch/BIG.c"
+awk 'BEGIN { for (i = 0; i < 60000; i++) print "int a;" }' >"$scratch/BIG.c"
 "$disk_tool" "$scratch/oom.img" put "$scratch/BIG.c" /SRC/T/BIG.c
 start oom
 cmd 'cd /SRC/T'
+cmd 'run /BIN/TST/HOG 1100 &'
 type_line 'run LD -o BIG BIG.o'
 run_for 1
 screen
@@ -140,9 +143,10 @@ type_line 'run CC --compile-all hello.c'
 run_for 1
 screen
 finish "$scratch/oom.img"
-expect_lines 2 '/SRC/T> run LD -o BIG BIG.o' '/SRC/T>' "ld: BIG.o: out of memory" "exit 1"
-expect_lines 3 '/SRC/T> run CC BIG.c' '/SRC/T>' "CC: error: out of memory" "exit 1"
-expect_lines 4 '/SRC/T> run CC --compile-all hello.c' '/SRC/T>' \
+expect_lines 2 '/SRC/T> run /BIN/TST/HOG 1100 &' '/SRC/T>' "task 3 started"
+expect_lines 3 '/SRC/T> run LD -o BIG BIG.o' '/SRC/T>' "ld: BIG.o: out of memory" "exit 1"
+expect_lines 4 '/SRC/T> run CC BIG.c' '/SRC/T>' "CC: error: out of memory" "exit 1"
+expect_lines 5 '/SRC/T> run CC --compile-all hello.c' '/SRC/T>' \
     "cons32cc: error: --compile-all without -c is not supported on CONS-32" "exit 1"
 
 echo "cc_ld: all tests passed"

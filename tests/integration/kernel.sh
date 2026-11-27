@@ -137,7 +137,7 @@ want_tests=$(grep -c '^    { "' "$(dirname "$exports")/test/main_test.c")
 
 # A first run on a checkpoint image skips the fill and checks the image before it.
 sh "$here/kernel/fat.sh" checkpoint "$disk_tool" "$system_img" "$scratch/disk.img"
-"$monitor" --native "$test_kernel" --max-clocks 300000000 --text "$scratch/screen.txt" \
+"$monitor" --native "$test_kernel" --max-clocks 400000000 --text "$scratch/screen.txt" \
     --disk "$scratch/disk.img" --disk-out "$scratch/disk-out.img" >"$scratch/run.out" 2>&1 ||
     fail "checkpoint run failed: $(cat "$scratch/run.out")"
 grep -q ' TOS=0000600D$' "$scratch/run.out" || fail "checkpoint run did not pass: $(cat "$scratch/screen.txt")"
@@ -146,7 +146,7 @@ sh "$here/kernel/fat.sh" compare-checkpoint "$disk_tool" "$system_img" "$scratch
 
 sh "$here/kernel/fat.sh" prepare "$disk_tool" "$system_img" "$scratch/disk.img"
 status=0
-"$monitor" --native "$test_kernel" --max-clocks 300000000 --text "$scratch/screen.txt" \
+"$monitor" --native "$test_kernel" --max-clocks 400000000 --text "$scratch/screen.txt" \
     --disk "$scratch/disk.img" --disk-out "$scratch/disk-out.img" \
     >"$scratch/run.out" 2>"$scratch/run.err" || status=$?
 [ "$status" -eq 0 ] || fail "test kernel run failed: $(cat "$scratch/run.err")"

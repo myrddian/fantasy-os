@@ -7,12 +7,7 @@
 
 #define HEAP_TASKS 64
 
-typedef void (*VoidFn)(void);
-typedef void (*ExitFn)(int);
-typedef void *(*MallocFn)(size_t);
-typedef void (*FreeFn)(void *);
-typedef void *(*ReallocFn)(void *, size_t);
-typedef void *(*CallocFn)(size_t, size_t);
+typedef void (*ExitFn)(int32_t);
 
 static void exit_42(void)
 {
@@ -25,12 +20,7 @@ static void return_normally(void)
 
 static void exit_through_shim(void)
 {
-    ((ExitFn)SymLookup("exit"))(7);
-}
-
-static void abort_through_shim(void)
-{
-    ((VoidFn)SymLookup("abort"))();
+    ((ExitFn)SymLookup("TaskExit"))(7);
 }
 
 static void sleep_forever(void)
@@ -73,7 +63,7 @@ bool test_task_table(void)
 }
 
 /* TaskWait returns the exit code, also after the task has already ended. Returning from the
- * function exits with 0, and the exit and abort exports end the caller with their codes. */
+ * function exits with 0, and the TaskExit export ends the caller with its code. */
 bool test_task_wait(void)
 {
     int32_t early = TaskSpawnFn(&exit_42, "early", TASK_SYSTEM, 1);
@@ -83,7 +73,6 @@ bool test_task_wait(void)
     ok = early > 0 && kernel_task_table[early].state == TASK_FREE && TaskWait(early) == 42;
     ok = ok && TaskWait(TaskSpawnFn(&return_normally, "normal", TASK_BACKGROUND, 1)) == 0;
     ok = ok && TaskWait(TaskSpawnFn(&exit_through_shim, "exit", TASK_BACKGROUND, 1)) == 7;
-    ok = ok && TaskWait(TaskSpawnFn(&abort_through_shim, "abort", TASK_BACKGROUND, 1)) == -1;
     return ok && TaskWait(TaskId()) == KERR_INVALID && TaskWait(0) == KERR_INVALID &&
            TaskWait(64) == KERR_INVALID;
 }
@@ -102,29 +91,25 @@ bool test_task_kill(void)
     return ok && TaskKill(64) == KERR_NOT_FOUND && TaskKill(-1) == KERR_NOT_FOUND;
 }
 
-/* Allocates through the exports, which use this task's own heap of pool pages. A 4 KiB start heap
- * cannot hold 4 KiB, so it grows by a run of 16 pages. Exits 0 when everything worked. */
+/* Uses this task's runs of pool pages: its 2-page first heap run, which the table shows, and a run
+ * of its own that it writes and gives back, then another that it leaves for its end to free.
+ * Exits 0 when everything worked. */
 static void use_heap(void)
 {
-    uint32_t first = sched_current()->heap_base;
-    char *a = ((MallocFn)SymLookup("malloc"))(1000);
-    char *b = ((CallocFn)SymLookup("calloc"))(10, 10);
-    char *big = ((MallocFn)SymLookup("malloc"))(PAGE_SIZE);
-    bool ok = a != NULL && b != NULL && big != NULL && b[99] == 0;
+    Task *self = sched_current();
+    uint32_t *run = (uint32_t *)PagesTake(DEFAULT_HEAP_PAGES);
+    bool ok = self->heap_base != 0 && heap_task_pages(self) == 2u && run != NULL;
 
-    ok = ok && (uint32_t)a >= first && (uint32_t)b < first + PAGE_SIZE;
-    ok = ok && ((uint32_t)big < first || (uint32_t)big >= first + PAGE_SIZE);
-    ok = ok && heap_task_pages(sched_current()) == 1u + DEFAULT_HEAP_PAGES;
-    ((FreeFn)SymLookup("free"))(big);
-    ok = ok && heap_task_pages(sched_current()) == 1u;
-    memset(a, 'x', 1000);
-    a = ((ReallocFn)SymLookup("realloc"))(a, 2000);
-    ok = ok && a != NULL && a[999] == 'x';
-    ((FreeFn)SymLookup("free"))(a);
+    if (ok) {
+        memset(run, 0x5A, DEFAULT_HEAP_PAGES * PAGE_SIZE);
+        ok = run[DEFAULT_HEAP_PAGES * PAGE_SIZE / 4u - 1u] == 0x5A5A5A5Au;
+        PagesGive((uint32_t)run);
+    }
+    ok = ok && heap_task_pages(self) == 2u && PagesTake(1) != 0;
     TaskExit(ok ? 0 : 1);
 }
 
-/* 64 tasks spawned and ended in turn, each using its heap, leave the pool as it was. */
+/* 64 tasks spawned and ended in turn, each using its runs, leave the pool as it was. */
 bool test_task_heap(void)
 {
     uint32_t used = memory_pages_used();
@@ -132,7 +117,7 @@ bool test_task_heap(void)
     int i;
 
     for (i = 0; i < HEAP_TASKS && ok; i++) {
-        ok = TaskWait(TaskSpawnFn(&use_heap, "heap", TASK_BACKGROUND, 1)) == 0;
+        ok = TaskWait(TaskSpawnFn(&use_heap, "heap", TASK_BACKGROUND, 2)) == 0;
     }
     return ok && memory_pages_used() == used;
 }

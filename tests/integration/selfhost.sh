@@ -1,5 +1,6 @@
 #!/bin/sh
-# Usage: selfhost.sh MONITOR SELFHOST-KERNEL SELFHOST-IMG OUT-IMG KERNEL DISK-TOOL HOST-CC HOST-LD CC-PROGRAM OBJECT...
+# Usage: selfhost.sh MONITOR SELFHOST-KERNEL SELFHOST-IMG OUT-IMG KERNEL DISK-TOOL HOST-CC HOST-LD LIBC CC-PROGRAM
+#        OBJECT...
 # The self-hosting proof (ADR 0015). The self-host kernel boots SELFHOST-IMG, runs /BIN/MAKE in
 # /SRC/CC, whose MAKEFILE builds the compiler from its own sources with /BIN/CC and /BIN/LD, and
 # halts with TOS 600D only when make exits 0. Every object the machine wrote, and the linked
@@ -20,8 +21,9 @@ disk_tool=$6
 # The host build of /SRC/T runs in another directory, so these become absolute paths.
 host_cc=$(cd "$(dirname "$7")" && pwd)/$(basename "$7")
 host_ld=$(cd "$(dirname "$8")" && pwd)/$(basename "$8")
-cc_program=$9
-shift 9
+libc=$(cd "$(dirname "$9")" && pwd)/$(basename "$9")
+cc_program=${10}
+shift 10
 here=$(cd "$(dirname "$0")" && pwd)
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -131,7 +133,7 @@ cp -R "$here/kernel/src-t/." "$scratch/host/"
     cd "$scratch/host"
     "$host_cc" hello.c
     "$host_cc" -I INC util_with_long_name.HC
-    "$host_ld" -o HELLO hello.o util_with_long_name.o
+    "$host_ld" --libc "$libc" -o HELLO hello.o util_with_long_name.o
 ) || fail "the host build of /SRC/T failed"
 for name in hello.o util_with_long_name.o HELLO; do
     "$disk_tool" "$scratch/ccbuild-out.img" get "/SRC/T/$name" "$scratch/machine-$name" ||

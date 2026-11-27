@@ -24,6 +24,11 @@ ECHO_CLOCKS=30000000 # past ECHO's one-second sleep (16,000,000 clocks)
 # shellcheck source=tests/integration/kernel/session.sh
 . "$(dirname "$0")/session.sh"
 
+# Print's shim, from the export table's order, and an address 4 bytes into it.
+print_index=$(grep '^    { "' "$exports" | grep -n '^    { "Print"' | cut -d : -f 1)
+print_shim=$(printf '%08x' $((0x2000 + 8 * (print_index - 1))))
+print_inside=$(printf '%x' $((0x2000 + 8 * (print_index - 1) + 4)))
+
 # Session 1: files and the monitor commands.
 start files
 screen
@@ -49,8 +54,9 @@ cmd 'poke 7FFFF0 CAFE'
 cmd 'peek 0x7ffff0'
 cmd 'poke 7FFFF1 1'
 cmd 'sym Print'
-cmd 'sym 2044'
+cmd "sym $print_inside"
 cmd 'sym NoSuch'
+cmd 'sym malloc'
 cmd 'sym 0'
 cmd 'frob'
 cmd 'peek 1018'
@@ -59,8 +65,6 @@ finish
 # shellcheck disable=SC2046
 set -- $("$disk_tool" "$system_img" ls /BIN | cut -f 1)
 bin_count=$#
-print_index=$(grep '^    { "' "$exports" | grep -n '^    { "Print"' | cut -d : -f 1)
-print_shim=$(printf '%08x' $((0x2000 + 8 * (print_index - 1))))
 
 jq -e -s '(map(select(.id == 1001))[0].result.structuredContent.lines) as $l |
     $l[0] == "CONS-32 kernel 2" and $l[1] == "CONS-32 shell. Type help for the commands." and $l[2] == "/>"' \
@@ -77,7 +81,7 @@ expect_lines 5 '/> LS /NOPE' '/>' "error: cannot list '/NOPE': not found"
 expect_lines 6 '/> cat /README.TXT' '/>' "CONS-32 system disk" "" \
     "/BIN system programs, /BIN/TST test programs, /DEMO demos, /MUSIC MODs." \
     "Programs are ELF objects (spec/abi/elf-v1.md) that TaskRun loads." \
-    "A heap starts small and grows from the pool as its program allocates." \
+    "Each links the C library, /SYS/LIB/LIBC.O, whose heap grows from the pool." \
     "A bare name runs from /BIN, else /DEMO. Tests need a path." \
     "/BIN/CC compiles, /BIN/LD links and /BIN/MAKE builds programs on the machine." \
     "CC finds the system headers in /SYS/INCLUDE. /SRC/T is a project to try:" \
@@ -104,13 +108,15 @@ expect_lines 20 '/> poke 7FFFF0 CAFE' '/>'
 expect_lines 21 '/> peek 0x7ffff0' '/>' "007ffff0: 0000cafe"
 expect_lines 22 '/> poke 7FFFF1 1' '/>' "error: address 007ffff1 is not word aligned"
 expect_lines 23 '/> sym Print' '/>' "Print $print_shim"
-expect_lines 24 '/> sym 2044' '/>' "Print+4"
+expect_lines 24 "/> sym $print_inside" '/>' "Print+4"
 expect_lines 25 '/> sym NoSuch' '/>' "error: no symbol 'NoSuch'"
-expect_lines 26 '/> sym 0' '/>' "error: no symbol at 00000000"
-expect_lines 27 '/> frob' '/>' "error: unknown command 'frob'; type help for the list"
+# malloc is the C library's, linked into each program, and no kernel export.
+expect_lines 26 '/> sym malloc' '/>' "error: no symbol 'malloc'"
+expect_lines 27 '/> sym 0' '/>' "error: no symbol at 00000000"
+expect_lines 28 '/> frob' '/>' "error: unknown command 'frob'; type help for the list"
 # The info block's symbol count (offset 24) with the shell running is the kernel's own export
-# count: the shell's helpers are static, so it exports nothing.
-expect_lines 28 '/> peek 1018' '/>' "00001018: $(printf '%08x' "$(grep -c '^    { "' "$exports")")"
+# count: the shell is linked by ld, which exports nothing.
+expect_lines 29 '/> peek 1018' '/>' "00001018: $(printf '%08x' "$(grep -c '^    { "' "$exports")")"
 
 # Session 2: programs and tasks. Ids are handed out in turn: kernel 1, SHELL 2, HELLO 3, ECHO 4,
 # SPIN 5, so the new shell after kill 2 is 6.
@@ -136,6 +142,8 @@ cmd 'ps'
 cmd 'kill 1'
 cmd 'run /BIN/TST/SPLIT'
 cmd 'run /BIN/TST/DUPE'
+cmd 'run /BIN/TST/NOLIBC'
+cmd 'run /BIN/TST/DFREE'
 cmd 'run /BIN/TST/ARGV x y'
 cmd 'cd /BIN'
 cmd 'run TST/ARGV  a   b '
@@ -170,11 +178,16 @@ expect_lines 16 '/> run /BIN/TST/SPLIT' '/>' "SPLIT 3" "exit 0"
 # DUPE defines TaskYield, which the kernel exports, and the refusal names it.
 expect_lines 17 '/> run /BIN/TST/DUPE' '/>' "TaskRun: symbol TaskYield is exported already" \
     "error: cannot run '/BIN/TST/DUPE': already exists"
+# NOLIBC, linked without the C library, calls malloc, which the kernel does not export.
+expect_lines 18 '/> run /BIN/TST/NOLIBC' '/>' "TaskRun: unresolved symbol malloc" \
+    "error: cannot run '/BIN/TST/NOLIBC': it needs a symbol nobody exports"
+# DFREE frees a block twice: the C library's abort ends it alone, and the shell carries on.
+expect_lines 19 '/> run /BIN/TST/DFREE' '/>' "abort" "exit -1"
 # run passes the words after the program to it, joined by single spaces.
-expect 18 '/> run /BIN/TST/ARGV x y' '.[0] == "ARGV 3 /BIN/TST/ARGV x y" and (.[1] | test("^exit [0-9]+$"))'
-expect 20 '/BIN> run TST/ARGV  a   b' '.[0] == "ARGV 3 TST/ARGV a b" and (.[1] | test("^exit [0-9]+$"))'
-expect_lines 21 '/BIN> run NOPE x' '/BIN>' "error: cannot run 'NOPE': not found in /BIN or /DEMO"
-expect 22 '/BIN> run /BIN/TST/ARGV x &' '(.[0] | test("^task [0-9]+ started$")) and .[1] == "/BIN> ARGV 2 /BIN/TST/ARGV x"'
+expect 20 '/> run /BIN/TST/ARGV x y' '.[0] == "ARGV 3 /BIN/TST/ARGV x y" and (.[1] | test("^exit [0-9]+$"))'
+expect 22 '/BIN> run TST/ARGV  a   b' '.[0] == "ARGV 3 TST/ARGV a b" and (.[1] | test("^exit [0-9]+$"))'
+expect_lines 23 '/BIN> run NOPE x' '/BIN>' "error: cannot run 'NOPE': not found in /BIN or /DEMO"
+expect 24 '/BIN> run /BIN/TST/ARGV x &' '(.[0] | test("^task [0-9]+ started$")) and .[1] == "/BIN> ARGV 2 /BIN/TST/ARGV x"'
 
 # Session 3: a full input queue drops characters without hanging. ECHO sleeps while 288
 # characters arrive, the kernel keeps the first 256 for it, and the newline afterwards ends its

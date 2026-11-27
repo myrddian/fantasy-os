@@ -1,7 +1,7 @@
 #include <kernel.h>
 
-/* Exports Twice, a global function, for USE to call through the symbol table while this program
- * runs. When it exits, Twice is withdrawn. */
+/* Exports Twice, a global function linked with --export Twice, for USE to call through the symbol
+ * table while this program runs. When it exits, Twice is withdrawn. */
 
 int Twice(int x)
 {

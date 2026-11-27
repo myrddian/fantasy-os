@@ -6,9 +6,8 @@
 /* Unit tests of the buddy heap, compiler/runtime/buddy.c (spec/abi/kernel-v2.md#task-heaps). The
  * program runs on the machine with the runtime's own heap, from which the grow callback takes
  * each run, and halts with 0 when every test passes or with the line of the first failed check. A
- * run need only be 8-aligned, because block addresses are computed from their root's base. */
-
-#define PIECE (65536u - 8u) /* the payload of a 64 KiB block */
+ * run need only be 8-aligned, because block addresses are computed from their root's base, which
+ * follows the arena's side table. */
 
 static uint32_t grow_pages[MAX_CALLS];
 static uint32_t give_bases[MAX_CALLS];
@@ -67,42 +66,48 @@ uint32_t used_bytes(void)
     return used;
 }
 
+/* An arena's side table takes its first pages, one byte for each 16 bytes of its roots: a
+ * 16-page arena is a 1-page table and roots of 8, 4, 2 and 1 pages. A block has no header, so 16
+ * bytes take one 16-byte granule and 20 bytes a 32-byte block, from the smallest root. */
 static int small_blocks(void)
 {
-    void *first = fresh(16);
+    char *first = fresh(16);
+    char *roots = first + PAGE;
     uint32_t total;
     uint32_t used;
     char *a = cons32_buddy_alloc(&heap, 20);
     char *b = cons32_buddy_alloc(&heap, 20);
+    char *c = cons32_buddy_alloc(&heap, 16);
     char *whole;
 
     cons32_buddy_usage(&heap, &total, &used);
-    CHECK(a != NULL && b != NULL && total == 16u * PAGE && used == 64u);
-    CHECK(((uint32_t)a & 7u) == 0 && b == a + 32);
+    CHECK(a == roots + 14u * PAGE && b == a + 32 && c == a + 64);
+    CHECK(total == 16u * PAGE && used == 80u);
     cons32_buddy_free(&heap, a);
-    CHECK(used_bytes() == 32u);
+    CHECK(used_bytes() == 48u);
     cons32_buddy_free(&heap, b);
+    cons32_buddy_free(&heap, c);
     CHECK(used_bytes() == 0);
-    whole = cons32_buddy_alloc(&heap, PIECE);
-    CHECK(whole == (char *)first + 8 && grow_count == 0);
+    whole = cons32_buddy_alloc(&heap, 32768u);
+    CHECK(whole == roots && used_bytes() == 32768u && grow_count == 0);
     cons32_buddy_free(&heap, whole);
     free(first);
     return 0;
 }
 
-/* A 768-page arena is a 512-page root at its base and a 256-page root above it. */
+/* An 816-page arena is a 48-page table, then a 512-page root and a 256-page root. */
 static int two_roots(void)
 {
-    char *first = fresh(768);
+    char *first = fresh(816);
     uint32_t order;
 
     for (order = 4; order <= 28; order++) {
         void *head = heap.free_blocks[order - 4u];
 
         if (order == 21u) {
-            CHECK(head == first);
+            CHECK(head == first + 48u * PAGE);
         } else if (order == 20u) {
-            CHECK(head == first + 512u * PAGE);
+            CHECK(head == first + 560u * PAGE);
         } else {
             CHECK(head == NULL);
         }
@@ -111,29 +116,51 @@ static int two_roots(void)
     return 0;
 }
 
-/* 64 KiB blocks fill the first arena, then arenas of 16, 32, 64, 128 and 256 pages, then 256 at
- * a time. Freeing every block gives back each grown arena, never the first. */
-static int growth(void)
+/* An arena of 1 MiB of roots holds exactly 16 blocks of 64 KiB, each 65,536 bytes above the one
+ * before. */
+static int exact_blocks(void)
 {
-    static char *pieces[64];
-    static const uint32_t want[7] = { 16, 32, 64, 128, 256, 256, 256 };
-    void *first = fresh(16);
+    char *first = fresh(272);
+    char *roots = first + 16u * PAGE;
     uint32_t i;
 
-    for (i = 0; i < 64u; i++) {
-        pieces[i] = cons32_buddy_alloc(&heap, PIECE);
-        CHECK(pieces[i] != NULL);
-        memset(pieces[i], (int)i, PIECE);
+    grow_fails = 1;
+    for (i = 0; i < 16u; i++) {
+        CHECK(cons32_buddy_alloc(&heap, 65536u) == roots + i * 65536u);
     }
-    CHECK(grow_count == 7u && heap.grown == 7u);
-    for (i = 0; i < 7u; i++) {
+    CHECK(cons32_buddy_alloc(&heap, 16) == NULL && used_bytes() == 0x100000u);
+    free(first);
+    return 0;
+}
+
+/* 128 blocks of 64 KiB fill grown arenas of 16, 32, 64 and 128 pages of roots, then eight of 256
+ * pages, each with its table. Freeing every block gives back each grown arena, never the first. */
+static int growth(void)
+{
+    static char *pieces[128];
+    static const uint32_t want[12] = { 17, 34, 68, 136, 272, 272, 272, 272, 272, 272, 272, 272 };
+    void *first = fresh(16);
+    uint32_t total;
+    uint32_t used;
+    uint32_t i;
+
+    for (i = 0; i < 128u; i++) {
+        pieces[i] = cons32_buddy_alloc(&heap, 65536u);
+        CHECK(pieces[i] != NULL);
+        pieces[i][0] = (char)i;
+        pieces[i][65535] = (char)i;
+    }
+    CHECK(grow_count == 12u && heap.grown == 12u);
+    for (i = 0; i < 12u; i++) {
         CHECK(grow_pages[i] == want[i]);
     }
-    for (i = 0; i < 64u; i++) {
-        CHECK(pieces[i][0] == (char)i && pieces[i][PIECE - 1u] == (char)i);
+    cons32_buddy_usage(&heap, &total, &used);
+    CHECK(total == 2447u * PAGE && used == 128u * 65536u);
+    for (i = 0; i < 128u; i++) {
+        CHECK(pieces[i][0] == (char)i && pieces[i][65535] == (char)i);
         cons32_buddy_free(&heap, pieces[i]);
     }
-    CHECK(give_count == 7u && heap.grown == 0 && used_bytes() == 0);
+    CHECK(give_count == 12u && heap.grown == 0 && used_bytes() == 0);
     for (i = 0; i < give_count; i++) {
         CHECK(give_bases[i] != (uint32_t)first);
     }
@@ -162,16 +189,19 @@ static int large_run(void)
 /* When grow gives nothing, a request that does not fit, large or not, gives NULL. */
 static int failed_growth(void)
 {
-    void *first = fresh(1);
+    char *first = fresh(2); /* a 1-page table and one 4 KiB root */
     void *small;
 
     grow_fails = 1;
-    CHECK(cons32_buddy_alloc(&heap, PAGE) == NULL && cons32_buddy_alloc(&heap, LARGE) == NULL);
+    CHECK(cons32_buddy_alloc(&heap, PAGE + 1u) == NULL && cons32_buddy_alloc(&heap, LARGE) == NULL);
     small = cons32_buddy_alloc(&heap, 100);
     CHECK(small != NULL && cons32_buddy_calloc(&heap, 0x10000u, 0x10000u) == NULL);
     cons32_buddy_free(&heap, small);
+    cons32_buddy_create(&heap, first, 2, NULL, NULL);
+    CHECK(cons32_buddy_alloc(&heap, PAGE) == first + PAGE);
+    CHECK(cons32_buddy_alloc(&heap, 16) == NULL && grow_count == 0);
     cons32_buddy_create(&heap, first, 1, NULL, NULL);
-    CHECK(cons32_buddy_alloc(&heap, PAGE) == NULL && grow_count == 0);
+    CHECK(cons32_buddy_alloc(&heap, 16) == NULL && grow_count == 0);
     free(first);
     return 0;
 }
@@ -186,7 +216,7 @@ static int realloc_keeps(void)
     for (i = 0; i < 100u; i++) {
         p[i] = (unsigned char)i;
     }
-    CHECK(cons32_buddy_realloc(&heap, p, 110) == p);
+    CHECK(cons32_buddy_realloc(&heap, p, 128) == p);
     p = cons32_buddy_realloc(&heap, p, 5000);
     CHECK(p != NULL && p[0] == 0 && p[99] == 99);
     p = cons32_buddy_realloc(&heap, p, LARGE);
@@ -205,13 +235,15 @@ int main(void)
     int line = small_blocks();
 
     line = line != 0 ? line : two_roots();
+    line = line != 0 ? line : exact_blocks();
     line = line != 0 ? line : growth();
     line = line != 0 ? line : large_run();
     line = line != 0 ? line : failed_growth();
     line = line != 0 ? line : realloc_keeps();
     line = line != 0 ? line : misuse();
-    line = line != 0 ? line : misuse_split();
-    line = line != 0 ? line : misuse_stale_head();
+    line = line != 0 ? line : misuse_blocks();
+    line = line != 0 ? line : misuse_links();
+    line = line != 0 ? line : misuse_orders();
     if (line == 0) {
         Print("buddy: all tests passed\n");
     }

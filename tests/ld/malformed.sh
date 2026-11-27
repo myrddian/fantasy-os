@@ -37,7 +37,7 @@ fresh() {
     printf '%s\n' "$scratch/bad-$1.o"
 }
 
-# expect_exact NAME LINE ARG...: ld ARG... must exit 1, write no $scratch/out.o and print
+# expect_exact NAME LINE ARG...: ld --nostdlib ARG... must exit 1, write no $scratch/out.o and print
 # exactly LINE on stderr.
 expect_exact() {
     name=$1
@@ -45,7 +45,7 @@ expect_exact() {
     shift 2
     rm -f "$scratch/out.o"
     status=0
-    "$ld" "$@" 2> "$scratch/err" || status=$?
+    "$ld" --nostdlib "$@" 2> "$scratch/err" || status=$?
     if [ "$status" -ne 1 ]; then
         fail "$name" "exit status $status, expected 1"
     elif [ -e "$scratch/out.o" ]; then

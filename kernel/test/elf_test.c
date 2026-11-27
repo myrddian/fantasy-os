@@ -4,15 +4,16 @@
 
 #include "../elf.h"
 
-/* elf_parse (kernel/elf.c) on HELLO's object from the system disk, read into a word-aligned
- * buffer, and on copies with one or two words damaged. */
+/* elf_parse (kernel/elf.c) on NOLIBC's object from the system disk, read into a word-aligned
+ * buffer, and on copies with one or two words damaged. NOLIBC links no C library, so it is small,
+ * and its names are fewer than its section names. */
 
 #define OBJECT_WORDS 512u
 
 static uint32_t object[OBJECT_WORDS];
 static uint32_t damaged[OBJECT_WORDS];
 
-/* elf_parse of HELLO's object after the change of the word at byte offset at to value, and of
+/* elf_parse of the object after the change of the word at byte offset at to value, and of
  * the word at at2 to value2 (at2 = at for one change). */
 static int32_t parse_damaged2(uint32_t size, uint32_t at, uint32_t value, uint32_t at2,
                               uint32_t value2)
@@ -46,7 +47,7 @@ static int32_t parse_overlapped(uint32_t size, const ElfObject *parsed)
 bool test_elf_parse_checks(void)
 {
     ElfObject parsed;
-    int32_t size = FileRead("/BIN/TST/HELLO", (uint8_t *)object, sizeof object);
+    int32_t size = FileRead("/BIN/TST/NOLIBC", (uint8_t *)object, sizeof object);
     uint32_t rel;
     uint32_t symtab;
 

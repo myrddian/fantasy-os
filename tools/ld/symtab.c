@@ -26,23 +26,31 @@ static uint32_t out_value(const Object *o, const Sym *s)
     return s->shndx >= SEC_TEXT && s->shndx <= SEC_BSS ? o->base[s->shndx] + s->value : s->value;
 }
 
-static int stays_global(Link *l, const Sym *s)
+/* A global of object stays global only as the name's definition, so the C library's copy of a
+ * name that another object defines stays local. */
+static int stays_global(Link *l, int object, const Sym *s)
 {
-    return s->bind == STB_GLOBAL && s->shndx != SHN_UNDEF &&
-           (strcmp(s->name, LD_ENTRY) == 0 || strcmp(s->name, LD_HEAP_PAGES) == 0 ||
-            table_slot(&l->names, s->name)->exported);
+    const Entry *e;
+
+    if (s->bind != STB_GLOBAL || s->shndx == SHN_UNDEF) {
+        return 0;
+    }
+    e = table_slot(&l->names, s->name);
+    return e->object == object && (strcmp(s->name, LD_ENTRY) == 0 ||
+                                   strcmp(s->name, LD_HEAP_PAGES) == 0 || e->exported);
 }
 
 /* The defined symbols of one object with the given output binding. */
-static void put_defined(Link *l, const Object *o, uint32_t bind)
+static void put_defined(Link *l, int object, uint32_t bind)
 {
+    const Object *o = &l->objs[object];
     uint32_t s;
 
     for (s = 1; s < o->sym_count; s++) {
         const Sym *y = &o->syms[s];
 
         if (y->type == STT_SECTION || y->shndx == SHN_UNDEF || y->name[0] == '\0' ||
-            (stays_global(l, y) ? STB_GLOBAL : STB_LOCAL) != bind) {
+            (stays_global(l, object, y) ? STB_GLOBAL : STB_LOCAL) != bind) {
             continue;
         }
         put(l, y->name, out_value(o, y), bind, y->type, y->shndx);
@@ -83,11 +91,11 @@ void symtab_build(Link *l)
         put(l, "", 0, STB_LOCAL, STT_SECTION, k);
     }
     for (i = 0; i < l->count; i++) {
-        put_defined(l, &l->objs[l->order[i]], STB_LOCAL);
+        put_defined(l, l->order[i], STB_LOCAL);
     }
     l->first_global = l->sym_out;
     for (i = 0; i < l->count; i++) {
-        put_defined(l, &l->objs[l->order[i]], STB_GLOBAL);
+        put_defined(l, l->order[i], STB_GLOBAL);
     }
     for (i = 0; i < l->count; i++) {
         put_imports(l, &l->objs[l->order[i]]);

@@ -19,12 +19,6 @@
         }                                                                                      \
     } while (0)
 
-/* A free block's payload: its free-list links (compiler/runtime/buddy.h). */
-typedef struct BlockLinks {
-    void *next;
-    void *prev;
-} BlockLinks;
-
 /* The heap under test, and what its callbacks saw: the pages of each grow, the base of each give
  * and the count of misuse reports. grow gives nothing while grow_fails is set. */
 extern Cons32Buddy heap;
@@ -41,7 +35,8 @@ uint32_t used_bytes(void);
 
 /* buddy_misuse_test.c */
 int misuse(void);
-int misuse_split(void);
-int misuse_stale_head(void);
+int misuse_blocks(void);
+int misuse_links(void);
+int misuse_orders(void);
 
 #endif

@@ -107,7 +107,7 @@ typedef struct Task {
     int32_t waiting_for; /* while blocked in TaskWait */
     int32_t wait_result;
     uint32_t heap_base;  /* the heap's first run, 0 when the task uses the system heap */
-    Cons32Buddy *heap;   /* then its state, in the system heap, or NULL */
+    struct Task *owner;  /* whose run table holds its PagesTake runs: its program's, or its own */
     char cwd[DIR_PATH_MAX]; /* the current directory, a canonical absolute path */
     uint32_t code_block;    /* a loaded program's code block, a run of pool pages, 0 for none */
     uint32_t code_pages;
@@ -115,7 +115,7 @@ typedef struct Task {
     uint32_t load_file_pages;
     uint32_t load_block;    /* and the code block being linked, both freed if the task ends */
     uint32_t load_pages;
-    char **argv;            /* a program's, in its heap, or NULL for a task that is no program */
+    char **argv;            /* a program's, in its own run, or NULL for a task that is no program */
     int32_t argc;
     char *no_args;          /* the one-NULL argv TaskArgv gives a task that is no program */
 } Task;
@@ -158,7 +158,11 @@ int32_t task_spawn(void (*fn)(void), const char *name, int32_t priority, uint32_
 Task *task_get(uint32_t id);
 void task_release(Task *task, int32_t code);
 void task_end(Task *task, int32_t code);
-void task_abort(void);
+
+/* owner.c: the program that owns a task's page runs and ends it. */
+Task *task_owner_of(uint32_t entry, Task *task);
+void task_disown(Task *task);
+uint32_t task_entry_of(uint32_t address);
 
 /* The interrupt sources the kernel enables. */
 #define IRQ_INPUT 4u /* input FIFO not empty, a level source */
@@ -199,9 +203,10 @@ void fs_task_end(Task *task);
 bool fs_defer_kill(Task *task);
 int32_t fs_check_buffer(const void *buf, uint32_t size);
 
-/* args.c: a program task's arguments in its heap. */
+/* args.c: a program task's arguments, in a run of their own. */
 int32_t args_measure(TaskArgs *out, const char *path, const char *args);
-int32_t args_place(Task *task, const TaskArgs *args);
+uint32_t args_bytes(const TaskArgs *args);
+void args_place(Task *task, const TaskArgs *args, void *at);
 
 /* unload.c: an ending task's program is unloaded (spec/abi/elf-v1.md), and the pages that code
  * blocks hold. */
@@ -213,15 +218,13 @@ extern uint32_t kernel_crash_record[CRASH_RECORD_WORDS];
 void trap_init(void);
 void KernelTrap(void);
 
-/* heap.c: task heaps and the runs of pages each task holds, at most TASK_RUNS. */
+/* heap.c: the runs of pages each task holds, at most TASK_RUNS: its heap's first run, a program's
+ * arguments and its PagesTake runs. */
 #define TASK_RUNS 64u
 int32_t heap_task_create(Task *task, uint32_t pages, const TaskArgs *args);
 void heap_task_destroy(Task *task);
+void heap_task_hand_over(Task *ending, Task *holder);
 uint32_t heap_task_pages(const Task *task);
-void *heap_malloc(size_t size);
-void heap_free(void *ptr);
-void *heap_calloc(size_t count, size_t size);
-void *heap_realloc(void *ptr, size_t size);
 
 /* memory.c: the system heap and the page pool. Code blocks and file buffers take the lowest run
  * that fits, heaps the highest (PagesAlloc). Each returns a run's base, or 0 when none fits. */

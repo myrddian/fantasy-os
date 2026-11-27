@@ -2,12 +2,11 @@
 #include <stdlib.h>
 
 /* A growing heap (spec/abi/kernel-v2.md#task-heaps): 8 MiB in 128 pieces of 64 KiB, from the
- * default 16-page start. Each piece's payload is 8 bytes short of 64 KiB, so that with its header
- * it is one 64 KiB buddy block; a 64 KiB payload would take a 128 KiB block. Every piece is
- * written as it is taken and checked once all are taken, then all are freed, and the pool must then
- * hold no more pages than before the first malloc, because the heap gives back every arena it
- * grew. Exits 0, or 1 when MemInfo fails, 2 when malloc fails, 3 when a word differs and 4 when
- * the pool kept pages. */
+ * default 16-page start. Each piece is 8 bytes short of 64 KiB and takes one 64 KiB buddy block,
+ * as an exact 64 KiB piece does (GROWPOW). Every piece is written as it is taken and checked once
+ * all are taken, then all are freed, and the pool must then hold no more pages than before the
+ * first malloc, because the heap gives back every arena it grew. Exits 0, or 1 when MemInfo
+ * fails, 2 when malloc fails, 3 when a word differs and 4 when the pool kept pages. */
 
 #define PIECES 128u
 #define PIECE_BYTES (65536u - 8u)

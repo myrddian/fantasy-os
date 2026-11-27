@@ -15,6 +15,8 @@
  *   abs:    DUP; LIT 0; LT; JZ done; NEG; done: RET
  * and TaskArgv, which a main(argc, argv) imports, giving argc 0 and an argv of one NULL entry:
  *   TaskArgv: LIT 0; SWAP; STORE; LIT none; RET; none: 0
+ * and __cc_libc_init, which every program object's __cc_entry calls, with nothing to do:
+ *   __cc_libc_init: RET
  */
 
 enum {
@@ -26,7 +28,8 @@ enum {
 
 const char *const stub_target_names[STUB_TARGETS] = { "memset", "cons32_heap_init",
                                                       "cons32_console_init", "__cc_entry" };
-const char *const stub_defined_names[STUB_DEFINED] = { "abort", "exit", "abs", "TaskArgv" };
+const char *const stub_defined_names[STUB_DEFINED] = { "abort", "exit", "abs", "TaskArgv",
+                                                       "__cc_libc_init" };
 
 typedef struct Emitter {
     uint8_t *out;
@@ -91,5 +94,7 @@ uint32_t stub_build(uint8_t *out, const StubLayout *layout, uint32_t defined[STU
     op_imm(&e, OP_LIT, e.pos + 12u); /* past this LIT (8 bytes) and the RET (4) */
     op(&e, OP_RET);
     word(&e, 0);
+    defined[STUB_LIBC_INIT] = e.pos;
+    op(&e, OP_RET);
     return e.pos;
 }

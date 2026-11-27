@@ -6,10 +6,10 @@
  * a program object into a run of pool pages, places its .text, .data and .bss in one code block,
  * another run, both taken lowest first, resolves its undefined symbols through the symbol table
  * and applies its relocations (reloc.c), exports its global functions and starts it as a task,
- * with its arguments in its heap (args.c), that calls __cc_entry and exits with the result. When
- * the task ends it is unloaded (unload.c). The calling task holds the file and the block in its
- * control block until the program starts, so if it ends halfway, killed or trapped, task_end
- * frees them (load_task_end) and nothing is left behind. */
+ * with its arguments in a run of their own (args.c), that calls __cc_entry and exits with the
+ * result. When the task ends it is unloaded (unload.c). The calling task holds the file and the
+ * block in its control block until the program starts, so if it ends halfway, killed or trapped,
+ * task_end frees them (load_task_end) and nothing is left behind. */
 
 /* What a run gives the new task: its name, arguments, priority and heap size. */
 typedef struct LoadRequest {
@@ -101,6 +101,7 @@ static int32_t start_program(Task *self, const ElfObject *object, const LoadRequ
     }
     if (id >= 0) {
         export_all(object, false);
+        task->owner = task;
         task->code_block = self->load_block;
         task->code_pages = self->load_pages;
         self->load_block = 0;
@@ -129,6 +130,24 @@ static uint32_t heap_request(const ElfObject *object)
         }
     }
     return 0;
+}
+
+/* Prints why the object cannot load: the first name nobody exports, or, for an object that
+ * imports __cc_libc_init, that it was not linked with the C library, which defines that name
+ * (spec/abi/elf-v1.md#the-c-library), as a cons32cc object run without LD is not. */
+static void report_missing(const ElfObject *object, const char *missing, const char *name)
+{
+    ElfSymbol symbol;
+    uint32_t i;
+
+    for (i = object->first_global; i < object->symbol_count; i++) {
+        elf_symbol(object, i, &symbol);
+        if (symbol.section == ELF_SHN_UNDEF && strcmp(symbol.name, "__cc_libc_init") == 0) {
+            console_print("TaskRun: %s is not linked with the C library; link it with LD\n", name);
+            return;
+        }
+    }
+    console_print("TaskRun: unresolved symbol %s\n", missing);
 }
 
 /* The pages that hold bytes, at least one. */
@@ -180,7 +199,7 @@ static int32_t link_program(Task *self, uint32_t size, LoadRequest *request)
     reloc_place(&object, block);
     missing = reloc_resolve(&object, block, &lookup_export, NULL);
     if (missing != NULL) {
-        console_print("TaskRun: unresolved symbol %s\n", missing);
+        report_missing(&object, missing, request->name);
         result = KERR_UNRESOLVED;
     } else {
         reloc_apply(&object, block);
@@ -229,9 +248,9 @@ static void free_file(Task *self)
  * none, and a heap of heap_pages pages, 16 for 0, or of the program's __cc_heap_pages when that
  * is larger. Returns its id, -4 for a path or args that is not a string in RAM (args.c) or a bad
  * priority, the file call's error, -3 when the pool has no run for the file or the code block,
- * the symbol table no room or the pool no heap, or the heap none for the arguments, -9 for a file that is not a program
- * object, -8 for a corrupt one, -10 for a symbol nobody exports, -2 for an exported function
- * whose name is exported already or -7 when 64 tasks exist. A failed run changes nothing. */
+ * the symbol table no room or the pool no heap or no run for the arguments, -9 for a file that is
+ * not a program object, -8 for a corrupt one, -10 for a symbol nobody exports, -2 for an exported
+ * function whose name is exported already or -7 when 64 tasks exist. A failed run changes nothing. */
 int32_t TaskRunWith(const char *path, const char *args, int32_t priority, uint32_t heap_pages)
 {
     Task *self = sched_current();

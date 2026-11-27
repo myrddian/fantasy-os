@@ -12,8 +12,9 @@
 #define STEPS 4
 
 static const char *const programs[STEPS] = { "/BIN/CC", "/BIN/CC", "/BIN/LD", "/SRC/T/HELLO" };
-static const char *const arguments[STEPS] = { "hello.c", "-I INC util_with_long_name.HC",
-                                              "-o HELLO hello.o util_with_long_name.o", NULL };
+static const char *const arguments[STEPS] = {
+    "hello.c", "-I INC util_with_long_name.HC", "-o HELLO hello.o util_with_long_name.o", NULL
+};
 
 static int run_steps(void)
 {

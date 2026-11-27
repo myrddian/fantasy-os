@@ -150,8 +150,9 @@ debugging_does_not_change_the_run :: proc(t: ^testing.T) {
 }
 
 // With the kernel object's symbols (--symbols build/kernel.o), addresses in the idle loop, the
-// static boot, and in the scheduler's static take_highest resolve to them. Without, the same
-// addresses resolve to the exports below them, as they did before.
+// static boot, and in the scheduler's static take_highest resolve to them. Without, take_highest's
+// resolves to an export below it, as it did before, and boot's to nothing: boot.c comes first in
+// the kernel's text and exports nothing.
 @(test)
 kernel_object_names_static_functions :: proc(t: ^testing.T) {
 	defer free_all(context.temp_allocator)
@@ -184,6 +185,10 @@ kernel_object_names_static_functions :: proc(t: ^testing.T) {
 			_, found := lookup(&v, name)
 			testing.expect(t, !found)
 			symbol := resolve(&v, addresses[index] + 8)
+			if name == "boot" {
+				testing.expectf(t, symbol == "", "%s: %q", name, symbol)
+				continue
+			}
 			export := symbol[:max(strings.index_byte(symbol, '+'), 0)]
 			_, exported := lookup(&v, export)
 			testing.expectf(t, exported && export != name, "%s: %q", name, symbol)

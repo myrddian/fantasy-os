@@ -45,7 +45,6 @@ bool test_pages_take(void);
 bool test_pages_run_limit(void);
 bool test_pages_give_bad(void);
 bool test_pages_kill(void);
-bool test_heap_misuse(void);
 
 bool test_fat_files(void);
 bool test_fat_dirs(void);
@@ -84,6 +83,7 @@ bool test_load_hello(void);
 bool test_load_args(void);
 bool test_load_export(void);
 bool test_load_missing(void);
+bool test_load_libc(void);
 bool test_load_badptr(void);
 bool test_load_errors(void);
 bool test_elf_parse_checks(void);
@@ -110,5 +110,9 @@ bool test_load_heap_request(void);
 bool test_grow_program(void);
 bool test_grow_kill(void);
 bool test_grow_power_of_two(void);
+bool test_grow_thread(void);
+bool test_grow_shared(void);
+bool test_grow_export(void);
+bool test_grow_file_call(void);
 
 #endif

@@ -2,9 +2,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Exercises malloc and the string functions, all kernel exports reached through their shims, and
- * a program's .data and .bss: a pointer to a literal and a pointer to an export are relocated
- * data words, and the BSS words read 0 though an earlier run left them all ones. Returns 77 when
+/* Exercises malloc and the string functions, all the C library's, linked into the program, and a
+ * program's .data and .bss: a pointer to a literal and a pointer to a library function are
+ * relocated data words, and the BSS words read 0 though an earlier run left them all ones. Returns 77 when
  * every check passes, otherwise the number of the first that failed. */
 
 /* The info block's pool start and end words (spec/abi/kernel-v2.md#info-block). */

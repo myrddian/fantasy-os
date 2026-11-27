@@ -112,6 +112,21 @@ bool test_load_missing(void)
     return load_unchanged(&before);
 }
 
+/* Programs and the C library (spec/abi/elf-v1.md#the-c-library). NOLIBC, linked without it,
+ * calls malloc, which the kernel does not export: -10 and nothing left behind. DFREE frees a
+ * block twice, so the library's abort ends it with -1, and the pool is as it was. Only the codes
+ * are checked here: this test runs early, so its console lines scroll off the screen that
+ * kernel.sh reads, and kernel/shell.sh checks their text instead. */
+bool test_load_libc(void)
+{
+    LoadSnapshot before;
+
+    load_snapshot(&before);
+    CHECK(TaskRun("/BIN/TST/NOLIBC", TASK_INTERACTIVE) == KERR_UNRESOLVED);
+    CHECK(TaskWait(TaskRun("/BIN/TST/DFREE", TASK_INTERACTIVE)) == -1);
+    return load_unchanged(&before);
+}
+
 /* BADPTR's bus error at 01000000 is recorded, and its block and heap are freed. */
 bool test_load_badptr(void)
 {

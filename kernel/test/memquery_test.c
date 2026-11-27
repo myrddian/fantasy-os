@@ -46,9 +46,13 @@ static bool meminfo_checks(void)
     CHECK(info.heap_bytes_total == (uint32_t)__heap_end - heap_start);
     CHECK(info.heap_bytes_used < info.heap_bytes_total);
     used = info.heap_bytes_used;
-    probe = heap_malloc(HEAP_PROBE);
+    kernel_lock();
+    probe = malloc(HEAP_PROBE);
+    kernel_unlock();
     CHECK(probe != NULL && MemInfo(&info) == 0 && info.heap_bytes_used >= used + HEAP_PROBE);
-    heap_free(probe);
+    kernel_lock();
+    free(probe);
+    kernel_unlock();
     CHECK(MemInfo(&info) == 0 && info.heap_bytes_used == used);
     return true;
 }

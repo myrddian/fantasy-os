@@ -92,17 +92,18 @@ static void gen_hook(Gen *g, Obj *obj)
     }
 }
 
-/* The kernel export TaskArgv, which the inputs may also declare: the same symbol either way. */
-static int task_argv_ref(Gen *g)
+/* A function that the entry calls and another object supplies, such as the kernel export
+ * TaskArgv, which the inputs may also declare: the same symbol either way. */
+static int entry_import_ref(Gen *g, const char *name)
 {
-    Obj *declared = find_function(g->prog, "TaskArgv");
+    Obj *declared = find_function(g->prog, name);
     int id;
 
     if (declared != NULL) {
         return gen_obj_ref(g, declared);
     }
     id = image_new_id(g->im);
-    image_set_name(g->im, id, "TaskArgv");
+    image_set_name(g->im, id, name);
     return id;
 }
 
@@ -113,7 +114,7 @@ static void gen_entry_main_args(Gen *g, Obj *main_fn)
 {
     gen_imm(g, OP_ENTER, 4);
     gen_imm(g, OP_LEAL, (uint32_t)-4);
-    gen_jump(g, OP_CALL, task_argv_ref(g));
+    gen_jump(g, OP_CALL, entry_import_ref(g, "TaskArgv"));
     gen_imm(g, OP_LDL, (uint32_t)-4);
     gen_op(g, OP_SWAP);
     gen_jump(g, OP_CALL, gen_obj_ref(g, main_fn));
@@ -148,10 +149,11 @@ static void gen_entry_label(Gen *g)
     gen_label(g, id);
 }
 
-/* The entry of a program object (spec/abi/elf-v1.md#entry): the top-level statements in file
- * order, then main, returning its result or 0. A main of two parameters gets argc and argv from
- * TaskArgv. The loader does the setup of start.c. With -nostart the object that defines _start
- * is the program object, and its entry is CALL _start; HALT, as at address 0 of an image. */
+/* The entry of a program object (spec/abi/elf-v1.md#entry): the C library's start-up
+ * __cc_libc_init, the top-level statements in file order, then main, returning its result or 0.
+ * A main of two parameters gets argc and argv from TaskArgv. The loader does the setup of start.c.
+ * With -nostart the object that defines _start is the program object, and its entry is
+ * CALL _start; HALT, as at address 0 of an image. */
 void gen_entry(Gen *g)
 {
     Obj *main_fn = find_function(g->prog, "main");
@@ -169,6 +171,7 @@ void gen_entry(Gen *g)
         return;
     }
     gen_entry_label(g);
+    gen_jump(g, OP_CALL, entry_import_ref(g, "__cc_libc_init"));
     gen_toplevel_calls(g);
     if (main_fn != NULL && main_fn->is_defined && main_fn->type->param_count == 2) {
         gen_entry_main_args(g, main_fn);

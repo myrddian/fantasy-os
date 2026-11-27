@@ -8,10 +8,13 @@
 /* Withdraws the exports of a program's block and ends every other live task that runs in it: a
  * thread the program spawned, whose entry lies in the block, ends with exit code -1 as TaskKill
  * would end it. A thread inside a file call cannot stop halfway, so it ends when the call
- * completes (fs.c), and it takes over the block, which is freed only when its last holder ends.
- * Every other thread is released at once, without a switch; the running task, if it is one,
- * switches away in task_end. So no task runs in the block, or reads a buffer in it, once the
- * block is freed and can be loaded again. */
+ * completes (fs.c), and it takes over the block, which is freed only when its last holder ends,
+ * and the program's page runs (heap.c), which its buffer may lie in and which are freed when it
+ * ends. One task at a time holds the file system lock and only its kill is deferred (fs.c), so
+ * a program has at most one such holder. Every other thread is released at once, without a
+ * switch; the running task, if it is one, switches away in task_end. So no task runs in the
+ * block, or reads or writes a buffer in it or in the program's runs, once they are freed and can
+ * be taken again. */
 static void unload(Task *task, uint32_t block, uint32_t pages)
 {
     uint32_t end = block + pages * PAGE_SIZE;
@@ -32,6 +35,7 @@ static void unload(Task *task, uint32_t block, uint32_t pages)
             if (fs_defer_kill(other)) {
                 other->code_block = block;
                 other->code_pages = pages;
+                heap_task_hand_over(task, other);
                 held = true;
             } else {
                 task_release(other, -1);

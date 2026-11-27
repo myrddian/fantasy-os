@@ -1,23 +1,26 @@
 #!/bin/sh
-# Usage: cc_ld.sh MCP MONITOR KERNEL.c32n CC LD DISK-TOOL SYSTEM-IMG
+# Usage: cc_ld.sh MCP MONITOR KERNEL.c32n CC LD DISK-TOOL SYSTEM-IMG LIBC
 # The compiler and ld as CONS-32 programs (ADR 0015), /BIN/CC and /BIN/LD on the system disk.
 # Session 1 drives the shell through MCP, as shell.sh does: in /SRC/T it compiles hello.c, whose
 # headers come from /SYS/INCLUDE and the current directory, and util_with_long_name.HC, a FAT v2
 # name with a header found through -I, links them with LD and runs the result. The MCP disk is
 # read-only, so the monitor then runs the same steps from a session program, CCBUILD, and writes
 # its disk out. The objects and the program that CC and LD wrote on the machine must equal, byte
-# for byte, what the host's cons32cc and cons32-ld write for the same files. Session 3 runs LD and
-# CC out of memory and asks CC for an image, which it cannot build on CONS-32.
+# for byte, what the host's cons32cc and cons32-ld, with the C library LIBC, write for the same
+# files. Session 3 runs LD and
+# CC out of memory and asks CC for an image, which it cannot build on CONS-32. Session 4 links with
+# --nostdlib, and the program is refused at load for the library name it needs first.
 set -eu
 
 mcp=$1
 monitor=$2
 kernel=$3
-# The host build runs in another directory, so these two become absolute paths.
+# The host build runs in another directory, so these three become absolute paths.
 cc=$(cd "$(dirname "$4")" && pwd)/$(basename "$4")
 ld=$(cd "$(dirname "$5")" && pwd)/$(basename "$5")
 disk_tool=$6
 system_img=$7
+libc=$(cd "$(dirname "$8")" && pwd)/$(basename "$8")
 here=$(cd "$(dirname "$0")" && pwd)
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -97,7 +100,7 @@ cp -R "$here/src-t/." "$scratch/host/"
     cd "$scratch/host"
     "$cc" hello.c
     "$cc" -I INC util_with_long_name.HC
-    "$ld" -o HELLO hello.o util_with_long_name.o
+    "$ld" --libc "$libc" -o HELLO hello.o util_with_long_name.o
 ) || fail "the host build of /SRC/T failed"
 
 # Session 2: CCBUILD, as the session in the monitor, runs the same steps with the default heap.
@@ -148,5 +151,20 @@ expect_lines 3 '/SRC/T> run LD -o BIG BIG.o' '/SRC/T>' "ld: BIG.o: out of memory
 expect_lines 4 '/SRC/T> run CC BIG.c' '/SRC/T>' "CC: error: out of memory" "exit 1"
 expect_lines 5 '/SRC/T> run CC --compile-all hello.c' '/SRC/T>' \
     "cons32cc: error: --compile-all without -c is not supported on CONS-32" "exit 1"
+
+# Session 4: --nostdlib links no library, and the kernel exports none of its names, so the program
+# that results is refused at load. It imports __cc_libc_init, so the message says to link it.
+start bare
+cmd 'cd /SRC/T'
+type_line 'run CC hello.c'
+run_for 5
+type_line 'run LD --nostdlib -o BARE hello.o'
+run_for 1
+screen
+cmd 'run ./BARE'
+finish
+expect_lines 2 '/SRC/T> run LD --nostdlib -o BARE hello.o' '/SRC/T>' "exit 0"
+expect_lines 3 '/SRC/T> run ./BARE' '/SRC/T>' "TaskRun: BARE is not linked with the C library; link it with LD" \
+    "error: cannot run './BARE': it needs a symbol nobody exports"
 
 echo "cc_ld: all tests passed"

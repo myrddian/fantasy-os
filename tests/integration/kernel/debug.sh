@@ -19,6 +19,7 @@ INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
 BOOT_CLOCKS=50000000 # boot, the mount and loading /BIN/SHELL
 STEP_CLOCKS=5000000  # one command
+FILL_CLOCKS=10000000 # loading FILL, which links the C library, and its 60 spawns
 PATCHED=51966        # 0000CAFE
 
 # shellcheck source=tests/integration/kernel/session.sh
@@ -135,7 +136,7 @@ expect_lines 7 "PATCHME value 00001234 at $(printf '%08x' "$patch")" '/>' "PATCH
 # With all 64 tasks live (FILL and its threads), task_list still fits under the reply cap.
 start full
 keys 'run /BIN/TST/FILL &\n'
-clocks "$STEP_CLOCKS"
+clocks "$FILL_CLOCKS"
 call task_list
 finish
 result 1 '(.tasks | length) == 64 and ([.tasks[].id] == [range(64)])'

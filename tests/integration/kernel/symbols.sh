@@ -3,7 +3,8 @@
 # cons32-mcp --symbols KERNEL.o names the kernel's functions that it does not export. On 16 and
 # 32 MiB, symbol_lookup finds the static boot (the idle loop) and the scheduler's take_highest by
 # name, and an address inside each resolves to it with kind Kernel. Without --symbols the names
-# are unknown and the same addresses resolve to an export below them, as before. A --symbols file
+# are unknown and take_highest's address resolves to an export below it, as before; boot's to
+# none, since nothing the kernel exports lies below it. A --symbols file
 # that is not an ELF v1 object is a usage error that names the file. OTHER.o, the object of another
 # kernel, places nothing, and cons32-mcp says so once.
 set -eu
@@ -69,10 +70,10 @@ for ram in 16 32; do
     for call in 2001 2002; do
         result "$scratch/without$ram.json" "$call" '.isError == true and (.content[0].text | startswith("No symbol"))'
     done
-    for call in 2003 2004; do
-        result "$scratch/without$ram.json" "$call" '.structuredContent | .kind == "Function" and .shim > 0 and
-            (.name == "boot" or .name == "take_highest" | not)'
-    done
+    # boot.c comes first in the kernel's .text and exports nothing, so no export lies below boot.
+    result "$scratch/without$ram.json" 2003 '.isError == true and (.content[0].text | startswith("No symbol"))'
+    result "$scratch/without$ram.json" 2004 '.structuredContent | .kind == "Function" and .shim > 0 and
+        .name != "take_highest"'
 done
 
 # A stale object: build/kernel-panic.o, the kernel with tests/integration/kernel/panic_main.c in

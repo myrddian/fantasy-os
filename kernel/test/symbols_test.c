@@ -157,6 +157,9 @@ bool test_sym_name(void)
     ok = ok && SymName(PAGE_POOL_START, &offset) == NULL && SymName(0x00402000u, &offset) == NULL;
     ok = ok && SymName((uint32_t)__bss_start - 4u, NULL) != NULL;
     ok = ok && SymName((uint32_t)__kernel_start - 4u, &offset) == NULL && offset == 99;
+    ok = ok && SymExport("TestProgramFn", PROGRAM_AREA_START) == 0;
+    ok = ok && !same_name(SymName((uint32_t)__kernel_start, &offset), "TestProgramFn");
+    SymWithdraw("TestProgramFn");
     ok = ok && same_name(SymName((uint32_t)&strlen, &offset), "strlen") && offset == 0;
     ok = ok && same_name(SymName((uint32_t)&strlen + 8, &offset), "strlen") && offset == 8;
     ok = ok && same_name(SymName(shim + 4, &offset), "memcpy") && offset == 4;

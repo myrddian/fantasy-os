@@ -17,7 +17,7 @@
 #define PAGE_BYTES 4096u
 #define LAYOUT_NAMES 5u
 
-extern const uint32_t kernel_object_words[];
+extern uint32_t kernel_object_words[]; /* writable: reloc_resolve keeps addresses in place */
 extern const uint32_t kernel_object_bytes;
 extern char __heap_start[];
 
@@ -95,8 +95,9 @@ int main(void)
     uint32_t ram = *CONS32_RAM_SIZE;
     uint32_t start;
     const char *name;
-    int32_t result = elf_parse((uint8_t *)kernel_object_words, kernel_object_bytes, &object);
+    int32_t result;
 
+    result = elf_parse((uint8_t *)(void *)kernel_object_words, kernel_object_bytes, &object);
     if (result != 0) {
         Print("boot: the kernel object is not a program, error %d\n", result);
         return (int)BOOT_TOS;

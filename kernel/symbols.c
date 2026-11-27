@@ -164,8 +164,9 @@ static const KSymbol *shim_symbol(uint32_t address)
     return &symbol_table[(address - SHIM_BLOCK_START) / SHIM_SIZE];
 }
 
-/* The exported entry with the highest target at or below address, or NULL. Only an address in
- * the kernel image has one, so the symbol's extent ends at the next target or the image end. */
+/* The exported kernel entry with the highest target at or below address, or NULL. Only an address
+ * in the kernel image has one, and only a target in it counts, since programs' code lies below
+ * the kernel, so the symbol's extent ends at the next target or the image end. */
 static const KSymbol *nearest_target(uint32_t address)
 {
     const KSymbol *best = NULL;
@@ -177,7 +178,7 @@ static const KSymbol *nearest_target(uint32_t address)
     for (i = 0; i < symbol_count; i++) {
         const KSymbol *symbol = &symbol_table[i];
 
-        if (symbol->target != 0 && symbol->target <= address &&
+        if (symbol->target >= (uint32_t)__kernel_start && symbol->target <= address &&
             (best == NULL || symbol->target > best->target)) {
             best = symbol;
         }

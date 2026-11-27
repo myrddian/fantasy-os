@@ -73,6 +73,10 @@ cmd 'run MORE'
 cmd 'run MORE /D/NOPE'
 cmd 'run MORE -x /D/LINES.TXT'
 cmd 'run MORE /D'
+cmd 'run MORE /D/SHORT.TXT'
+push $((0x07000000 | 3)) # Ctrl-C, character event U+0003
+clocks "$KEY_CLOCKS"
+screen
 finish "$img"
 
 # page STEP STATUS ROW...: step STEP's screen holds the ROWs from the top, blank rows after them
@@ -138,5 +142,8 @@ expect_lines 22 '/> run MORE' '/>' "usage: more FILE" "exit 1"
 expect_lines 23 '/> run MORE /D/NOPE' '/>' "error: cannot read '/D/NOPE': not found" "exit 1"
 expect_lines 24 '/> run MORE -x /D/LINES.TXT' '/>' "usage: more FILE" "exit 1"
 expect_lines 25 '/> run MORE /D' '/>' "error: cannot read '/D': not valid here" "exit 1"
+
+page 26 "/D/SHORT.TXT  3/3 (END)" one two three
+quit 27 # Ctrl-C quits like q
 
 echo "tools_more: all tests passed"

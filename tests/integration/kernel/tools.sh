@@ -95,6 +95,20 @@ line 'run LS -l /B'
 line 'run CP /B/BIG.BIN /B/BIG.BIN'
 line 'run CP /B/BIG.BIN /B'
 line 'run LS -l /B'
+line 'run MKDIR -p /E/A/'
+line 'run MKDIR /E/A/'
+line 'run CP /SYS/BOOT.CFG /E/A/'
+line 'run LS /E/A/'
+line 'run LS -l /E/'
+line 'run MV /E/A/BOOT.CFG /E/'
+line 'run MV /E/A/ /E/Z/'
+line 'run LS /E/'
+line 'run RM -r /E/'
+line 'ls /'
+line 'run MKDIR /T'
+line 'run CP /SYS/BOOT.CFG /T'
+line 'run MV /T/BOOT.CFG /T/BOOT.CFG'
+line 'run LS /T'
 finish "$img"
 
 # ls -l: kind, size and stamp as cons32-disk shows them, in directory order.
@@ -174,5 +188,24 @@ expect_lines 37 '/> run CP /B/BIG.BIN /B/BIG.BIN' '/>' \
 expect_lines 38 '/> run CP /B/BIG.BIN /B' '/>' \
     "error: cannot copy '/B/BIG.BIN': same file as '/B/BIG.BIN'" "exit 1"
 expect 39 '/> run LS -l /B' "$big_lines"
+
+# A trailing / on an operand is dropped, as is the case of mkdir -p, which made /E/A and then
+# failed on the prefix "/E/A/". It stays a directory path: /E/A/ names the directory.
+expect_lines 40 '/> run MKDIR -p /E/A/' '/>' "exit 0"
+expect_lines 41 '/> run MKDIR /E/A/' '/>' "error: cannot make '/E/A': already exists" "exit 1"
+expect_lines 42 '/> run CP /SYS/BOOT.CFG /E/A/' '/>' "exit 0"
+expect_lines 43 '/> run LS /E/A/' '/>' "BOOT.CFG" "exit 0"
+expect 44 '/> run LS -l /E/' '(.[0] | test("^d          0 +[0-9]+ A$")) and .[1] == "exit 0"'
+expect_lines 45 '/> run MV /E/A/BOOT.CFG /E/' '/>' "exit 0"
+expect_lines 46 '/> run MV /E/A/ /E/Z/' '/>' "exit 0"
+expect_lines 47 '/> run LS /E/' '/>' "BOOT.CFG" "Z/" "exit 0"
+expect_lines 48 '/> run RM -r /E/' '/>' "exit 0"
+expect_lines 49 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "README.TXT" "SYS/" "SRC/" "L/" "B/"
+# mv A A in the same case is refused and leaves the file as it was.
+expect_lines 50 '/> run MKDIR /T' '/>' "exit 0" # /T was removed above
+expect_lines 51 '/> run CP /SYS/BOOT.CFG /T' '/>' "exit 0"
+expect_lines 52 '/> run MV /T/BOOT.CFG /T/BOOT.CFG' '/>' \
+    "error: cannot move '/T/BOOT.CFG': same file as '/T/BOOT.CFG'" "exit 1"
+expect_lines 53 '/> run LS /T' '/>' "BOOT.CFG" "exit 0"
 
 echo "tools: all tests passed"

@@ -16,7 +16,8 @@ decimal.
   poke addr value       write a word of RAM
   sym name|addr         look up a symbol by name or address
 
-A bare name that is not a built-in runs from /BIN, else /DEMO. A program
-that is not on those paths needs its path: run /BIN/TST/NAME.
+Anything else is an error: only run NAME starts a program. A bare NAME
+runs /BIN/NAME, else /DEMO/NAME. For any other program give its path:
+run /BIN/TST/NAME.
 
 The programs in /BIN do more than the built-ins: run HELP NAME.

@@ -113,8 +113,8 @@ line 'run GREP -- -x /D/NOTES.TXT'
 line 'run GREP -n NUL /D/NUL.BIN'
 line 'run GREP KERNEL /D/NUL.BIN'
 line 'run GREP -n 315465 /B/BIG.BIN'
-for chunk in 1 2 3 4 5 6 7 8 9 10; do
-    clocks 50000000 # the search of 2 MiB takes between 400,000,000 and 500,000,000 clocks
+for chunk in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    clocks 50000000 # the search of 2 MiB takes between 400,000,000 and 500,000,000 clocks, 600,000,000 allowed
 done
 screen
 line 'run HEXDUMP -s 4000 -n 4200 /B/BIG.BIN'

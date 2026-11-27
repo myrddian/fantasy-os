@@ -3,6 +3,7 @@
 // A short last line is padded so the bars line up. OFFSET and COUNT are decimal or 0x hex. It
 // reads the file in pieces of HEXDUMP_PIECE bytes, so a large file needs no large buffer.
 #include "tool.HC"
+#include "path.HC"
 
 #define HEXDUMP_USAGE "hexdump [-s OFFSET] [-n COUNT] FILE"
 #define HEXDUMP_PIECE 4096 // a multiple of 16, so only the last line of a dump can be short
@@ -138,5 +139,6 @@ I32 main(I32 argc, U8 **argv)
     if (argc - i != 1) {
         return ToolUsage(HEXDUMP_USAGE);
     }
+    ToolTrim(argv[i]);
     return Hexdump(argv[i], offset, count);
 }

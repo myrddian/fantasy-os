@@ -4,4 +4,5 @@ Moves or renames SRC to DST. When DST is an existing directory the result is
 DST/NAME, with NAME the last name of SRC.
 
 A move onto itself fails and loses nothing. A DST that names SRC in another
-case only changes the case of the name.
+case only changes the case of the name. An existing DST file is not
+replaced: the move fails with already exists.

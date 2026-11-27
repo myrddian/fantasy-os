@@ -111,6 +111,7 @@ I32 main(I32 argc, U8 **argv)
     if (first < 0 || first == argc) {
         return ToolUsage(RM_USAGE);
     }
+    ToolTrimAll(argc, argv, first);
     for (i = first; i < argc; i++) {
         ok = Remove(argv[i], (flags & RM_RECURSIVE) != 0) && ok;
     }

@@ -5,6 +5,7 @@
 // quit, which clears the screen. It acts on character events, so each key counts once whether
 // the host sends its key events or not, and on the press of Escape, which leaves a search.
 #include "tool.HC"
+#include "path.HC"
 #include "match.HC"
 #include "more_page.HC"
 
@@ -56,7 +57,7 @@ static Bool MoreAsk(class Pager *p)
         if (c == '\n' || c == '\r') {
             break;
         }
-        if (c == '\b') {
+        if (c == '\b' || c == 0x7F) {
             if (--length == 0) {
                 return false;
             }
@@ -105,7 +106,7 @@ static U0 MoreRun(class Pager *p)
         if (event >> 24 != EVENT_CHAR) {
             continue;
         }
-        if (c == 'q') {
+        if (c == 'q' || c == 3) { // q, or Ctrl-C as the desktop sends it
             break;
         }
         p->message = NULL;
@@ -128,6 +129,7 @@ I32 main(I32 argc, U8 **argv)
     if (first < 0 || argc - first != 1) {
         return ToolUsage(MORE_USAGE);
     }
+    ToolTrim(argv[first]);
     memset(&p, 0, sizeof(p));
     p.name = argv[first];
     result = ToolReadAll(p.name, &p.text, &size);

@@ -2,6 +2,7 @@
 // are made too, and a directory that exists already is no error. It goes on past a PATH that fails
 // and exits 1 at the end if any did.
 #include "tool.HC"
+#include "path.HC"
 
 #define MKDIR_USAGE "mkdir [-p] PATH..."
 #define MKDIR_PARENTS 1u
@@ -53,6 +54,7 @@ I32 main(I32 argc, U8 **argv)
     if (first < 0 || first == argc) {
         return ToolUsage(MKDIR_USAGE);
     }
+    ToolTrimAll(argc, argv, first);
     for (i = first; i < argc; i++) {
         if ((flags & MKDIR_PARENTS) != 0) {
             ok = MakeParents(argv[i]) && ok;

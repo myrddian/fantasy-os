@@ -97,6 +97,7 @@ A task may hold up to 64 runs of the pool's pages: its heap's [first run](#task-
 - It holds the file system lock that serialises the file calls, so it never runs during one, and it sees the medium as the last file call left it: the kernel writes each change, the allocation table included, through to the medium before the call that made it returns.
 - On any error nothing is written to buf.
 
+## Task heaps
 
 A task spawned with heap pages gets a first run of them from the kernel, as the heap of [v1](kernel-v1.md#task-heaps) was, and the kernel gives it nothing smaller than pages. `malloc`, `free`, `calloc` and `realloc` are the [C library](elf-v1.md#the-c-library)'s, linked into each program, and run a binary buddy allocator, the runtime's `cons32_buddy_` calls of `cons32.h`, in the program's own memory. The kernel keeps no allocator state for a task. The kernel's own tasks allocate from the system heap as in v1.
 

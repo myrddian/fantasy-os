@@ -50,5 +50,6 @@ I32 main(I32 argc, U8 **argv)
     if (first < 0 || argc - first != 2) {
         return ToolUsage(MV_USAGE);
     }
+    ToolTrimAll(argc, argv, first);
     return Move(argv[first], argv[first + 1]);
 }

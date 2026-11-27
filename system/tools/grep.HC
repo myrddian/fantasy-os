@@ -4,6 +4,7 @@
 // 0 when any line was selected, 1 when none was and 2 on any error, a usage error too. It scans
 // every byte (NULs print as nothing); the plain matcher takes about 450M CONS-32 clocks per 2 MiB.
 #include "tool.HC"
+#include "path.HC"
 #include "match.HC"
 
 #define GREP_USAGE "grep [-i] [-n] [-v] PATTERN FILE..."
@@ -87,6 +88,7 @@ I32 main(I32 argc, U8 **argv)
         ToolUsage(GREP_USAGE);
         return 2;
     }
+    ToolTrimAll(argc, argv, first + 1);
     for (i = first + 1; i < argc; i++) {
         I32 result = GrepFile(argv[i], argc - first > 2 ? argv[i] : NULL, argv[first], flags);
 

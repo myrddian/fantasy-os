@@ -90,6 +90,7 @@ I32 main(I32 argc, U8 **argv)
     if (first == argc) {
         return ListPath(DirCurrent(), long_form, false) ? 0 : 1;
     }
+    ToolTrimAll(argc, argv, first);
     for (i = first; i < argc; i++) {
         ok = ListPath(argv[i], long_form, argc - first > 1) && ok;
     }

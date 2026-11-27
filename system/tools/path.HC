@@ -23,6 +23,25 @@ static Bool ToolJoin(const U8 *dir, const U8 *name, U8 *out, U32 cap)
     return true;
 }
 
+// Drops the trailing slashes of an operand in place, but not the path "/" itself, because the
+// kernel refuses a path that ends in /. Every tool does it to its path operands.
+static U0 ToolTrim(U8 *path)
+{
+    U32 length = strlen(path);
+
+    while (length > 1 && path[length - 1] == '/') {
+        path[--length] = 0;
+    }
+}
+
+// ToolTrim for each of argv[first] to argv[argc - 1].
+static U0 ToolTrimAll(I32 argc, U8 **argv, I32 first)
+{
+    for (; first < argc; first++) {
+        ToolTrim(argv[first]);
+    }
+}
+
 // The last name of a path.
 static const U8 *ToolBase(const U8 *path)
 {

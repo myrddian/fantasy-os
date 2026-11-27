@@ -196,8 +196,9 @@ static uint32_t drop_first_run(Task *holder)
 
 /* Moves every run of ending, a program that ends while holder, one of its threads, is inside a
  * file call (unload.c), into holder's row, so a buffer the call writes stays out of the pool until
- * holder ends, as the code block does. The moved runs are held, not taken, so PagesGive refuses
- * them. holder's row holds at most its own first run, and ending's at most TASK_RUNS, so when
+ * holder ends, as the code block does. Only the file system lock's holder is deferred (fs.c), so
+ * no second holder needs them. The moved runs are held, not taken, so PagesGive refuses them.
+ * holder's row holds at most its own first run, and ending's at most TASK_RUNS, so when
  * the row is full the first run makes room. Called with the lock held. */
 void heap_task_hand_over(Task *ending, Task *holder)
 {

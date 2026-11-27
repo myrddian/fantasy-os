@@ -10,9 +10,11 @@
  * would end it. A thread inside a file call cannot stop halfway, so it ends when the call
  * completes (fs.c), and it takes over the block, which is freed only when its last holder ends,
  * and the program's page runs (heap.c), which its buffer may lie in and which are freed when it
- * ends. Every other thread is released at once, without a switch; the running task, if it is
- * one, switches away in task_end. So no task runs in the block, or reads or writes a buffer in it
- * or in the program's runs, once they are freed and can be taken again. */
+ * ends. One task at a time holds the file system lock and only its kill is deferred (fs.c), so
+ * a program has at most one such holder. Every other thread is released at once, without a
+ * switch; the running task, if it is one, switches away in task_end. So no task runs in the
+ * block, or reads or writes a buffer in it or in the program's runs, once they are freed and can
+ * be taken again. */
 static void unload(Task *task, uint32_t block, uint32_t pages)
 {
     uint32_t end = block + pages * PAGE_SIZE;

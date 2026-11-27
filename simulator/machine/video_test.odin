@@ -81,7 +81,7 @@ graphics_window_wait_edges :: proc(t: ^testing.T) {
 	expect_video_store(t, 0xf0000000, 0, 2)
 }
 
-@(private = "file")
+@(private)
 video_loop :: proc(system: ^Machine) -> bool {
 	builder := Builder{version = 2}
 	mark(&builder, "loop")
@@ -107,6 +107,10 @@ submit_video_replay :: proc(t: ^testing.T, system: ^Machine) {
 		reply := cpu.cons32_video_bus(devices, .Write, 0xf0250000 + u32(4 * index), word, 15, 1)
 		testing.expect_value(t, reply, cpu.BUS_READY)
 	}
+	// Row zero changes the backdrop to index 6, visible on the tiles' transparent rows.
+	testing.expect_value(t, cpu.cons32_video_bus(devices, .Write, cpu.COPPER_BANK_BASE, 0x80000000, 15, 1), cpu.BUS_READY)
+	testing.expect_value(t, cpu.cons32_video_bus(devices, .Write, cpu.COPPER_BANK_BASE + 4, 6, 15, 1), cpu.BUS_READY)
+	testing.expect_value(t, cpu.cons32_devices_bus(devices, .Write, cpu.VIDEO_BASE + 0x094, 1, 15), cpu.BUS_READY)
 	testing.expect_value(t, cpu.cons32_devices_bus(devices, .Write, cpu.VIDEO_BASE + 0x004, 1, 15), cpu.BUS_READY)
 }
 
@@ -125,6 +129,18 @@ replay_publish_edge :: proc(system: ^Machine) -> u64 {
 	return 0
 }
 
+@(private = "file")
+reject_busy_render_without_countdown :: proc(t: ^testing.T, fork: ^Machine, snapshot: []byte) {
+	remaining := SNAPSHOT_ROM_END + cpu.VIDEO_OFFSET + 4 * 24
+	field := snapshot[remaining:][:4]
+	saved_remaining, _ := endian.get_u32(field, .Little)
+	endian.put_u32(field, .Little, 0)
+	before := inspect(fork)
+	testing.expect(t, !restore_snapshot(fork, snapshot), "Busy snapshots need a positive remaining count")
+	testing.expect(t, inspect(fork) == before)
+	endian.put_u32(field, .Little, saved_remaining)
+}
+
 @(test)
 snapshot_busy_replay :: proc(t: ^testing.T) {
 	system, fork: Machine
@@ -141,22 +157,23 @@ snapshot_busy_replay :: proc(t: ^testing.T) {
 	}
 	_, _ = run_clocks(&system, 999)
 	submit_video_replay(t, &system) // The following device tick is edge 1,000.
-	mid, _ := run_clocks(&system, 301)
+	snapshot := make([]byte, SNAPSHOT_SIZE)
+	defer delete(snapshot)
+	_, _ = run_clocks(&system, 1)
+	testing.expect(t, save_snapshot(&system, snapshot))
+	if !testing.expect(t, restore_snapshot(&fork, snapshot)) {
+		return
+	}
+	mid, _ := run_clocks(&system, 300)
+	mid_replay, _ := run_clocks(&fork, 300)
+	testing.expect(t, mid == mid_replay)
 	testing.expect_value(t, mid.state.clocks, 1_300)
 	status, ok := video_peek(&system, VIDEO_STATUS_OFFSET)
 	testing.expect(t, ok)
 	testing.expect_value(t, status, 1)
-	snapshot := make([]byte, SNAPSHOT_SIZE)
-	defer delete(snapshot)
 	testing.expect(t, save_snapshot(&system, snapshot))
 
-	remaining := SNAPSHOT_ROM_END + cpu.VIDEO_OFFSET + 4 * 24
-	saved_remaining, _ := endian.get_u32(snapshot[remaining:remaining + 4], .Little)
-	endian.put_u32(snapshot[remaining:remaining + 4], .Little, 0)
-	before := inspect(&fork)
-	testing.expect(t, !restore_snapshot(&fork, snapshot), "Busy snapshots need a positive remaining count")
-	testing.expect(t, inspect(&fork) == before)
-	endian.put_u32(snapshot[remaining:remaining + 4], .Little, saved_remaining)
+	reject_busy_render_without_countdown(t, &fork, snapshot)
 	if !testing.expect(t, restore_snapshot(&fork, snapshot)) {
 		return
 	}
@@ -177,6 +194,8 @@ snapshot_busy_replay :: proc(t: ^testing.T) {
 	testing.expect(t, frame_rgb(&system, rgb_a) && frame_rgb(&fork, rgb_b))
 	testing.expect(t, string(rgb_a) == string(rgb_b))
 	testing.expect_value(t, string(rgb_a[:3]), "\x00\x24\x55") // BG0 tile index 5.
+	backdrop_pixel := 3 * (SCREEN_WIDTH + 8)
+	testing.expect_value(t, string(rgb_a[backdrop_pixel:][:3]), "\x00\x24\xaa") // Copper backdrop index 6.
 	sprite_pixel := 3 * (50 * SCREEN_WIDTH + 100)
 	testing.expect_value(t, string(rgb_a[sprite_pixel:sprite_pixel + 3]), "\x24\x00\xaa")
 	testing.expect(t, string(system.devices) == string(fork.devices))

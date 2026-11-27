@@ -2,7 +2,7 @@ package machine
 
 import cpu "cons32:simulator/bindings"
 
-// General register indices from spec/snapshots/format-v2.md, inherited by v7.
+// General register indices from spec/snapshots/format-v2.md, inherited by v8.
 TIMER_REGISTER_WORDS :: 3
 INPUT_HEAD_INDEX :: 6
 INPUT_DROPPED_INDEX :: 8
@@ -32,22 +32,16 @@ IO_State :: struct {
 	input_count, input_dropped, input_next:             u32,
 	disk_lba, disk_status, disk_remaining, disk_command: u32,
 	mail_flags, mail_in, mail_out:                       u32,
-	width, height:                                      int,
 	text_mode, cursor_style:                            u32,
 	cursor_x, cursor_y:                                 int,
-	video_status, frame, published, sprite_result:      u32,
+	video:                                              Video_State,
 	sound:                                              IO_Sound,
 }
 
 // Copies the current device state without a bus cycle. Observing FIFO and mailbox entries leaves
 // them available for the guest and the host.
 inspect_io :: proc(system: ^Machine) -> IO_State {
-	width, height := frame_size(system)
 	cursor_x, cursor_y := cursor_position(system)
-	video_status, _ := video_peek(system, VIDEO_STATUS_OFFSET)
-	frame, _ := video_peek(system, VIDEO_FRAME_OFFSET)
-	published, _ := video_peek(system, VIDEO_PUBLISHED_OFFSET)
-	sprite_result, _ := video_peek(system, VIDEO_SPRITE_RESULT_OFFSET)
 	state := IO_State{
 		irq_pending = read_register(system, IRQ_PENDING_INDEX),
 		irq_enable = read_register(system, IRQ_ENABLE_INDEX),
@@ -59,16 +53,11 @@ inspect_io :: proc(system: ^Machine) -> IO_State {
 		disk_remaining = read_register(system, DISK_WAIT_INDEX),
 		disk_command = read_register(system, DISK_COMMAND_INDEX),
 		mail_flags = read_register(system, MAIL_FLAGS_INDEX),
-		width = width,
-		height = height,
 		text_mode = read_register(system, MODE_INDEX),
 		cursor_x = cursor_x,
 		cursor_y = cursor_y,
 		cursor_style = read_register(system, CURSOR_STYLE_INDEX),
-		video_status = video_status,
-		frame = frame,
-		published = published,
-		sprite_result = sprite_result,
+		video = inspect_video(system),
 		sound = inspect_io_sound(system),
 	}
 	for &timer, n in state.timers {

@@ -1,0 +1,72 @@
+; Leave a rejected scene Copper list, an active display list and a pending raster flip.
+.version 3
+    LIT 0x80000000  ; Scene row 0, move to BACKDROP.
+    LIT 0xf0254000
+    STORE
+    LIT 2
+    LIT 0xf0254004
+    STORE
+    LIT 1           ; Entry 1 is neither MOVE nor END.
+    LIT 0xf0254008
+    STORE
+    LIT 1
+    LIT 0xf005c094  ; Scene Copper bank 0.
+    STORE
+    LIT 1
+    LIT 0xf005c004  ; SUBMIT records the malformed scene list.
+    STORE
+    LIT 3
+    LIT 0xf005c094  ; Select bank 1 for the next SUBMIT.
+    STORE
+
+    LIT 0x80040400  ; Display row 0, set raster palette index 1.
+    LIT 0xf025a000
+    STORE
+    LIT 0x005294d6
+    LIT 0xf025a004
+    STORE
+    LIT 3
+    LIT 0xf005c09c  ; Display Copper bank 1.
+    STORE
+    LIT 3
+    LIT 0xf005c0a4  ; Buffer both raster modes.
+    STORE
+first_blank:
+    LIT 0xf005c008
+    LOAD
+    JZ first_blank
+    LIT 1
+    LIT 0xf005c0ac  ; Flip 640 mode to front page 1.
+    STORE
+second_blank:
+    LIT 0xf005c008
+    LOAD
+    LIT 2
+    SUB
+    JZ fill_draw_page
+    JMP second_blank
+
+fill_draw_page:
+    LIT 1
+    LIT 0xf005c0a4  ; Request direct 1024 mode at the next blank.
+    STORE
+    LIT 0xf0000000
+    LIT 0xf005c0d4
+    STORE
+    LIT 0x01e00280  ; 640 by 480 at (0, 0).
+    LIT 0xf005c0e8
+    STORE
+    LIT 1
+    LIT 0xf005c0ec
+    STORE
+    LIT 2
+    LIT 0xf005c0c4  ; Fill hidden page 0.
+    STORE
+    LIT 2
+    LIT 0xf005c0c4  ; A second START updates the result while the fill keeps running.
+    STORE
+    LIT 1
+    LIT 0xf005c0ac  ; Request publication after the fill retires.
+    STORE
+idle:
+    JMP idle

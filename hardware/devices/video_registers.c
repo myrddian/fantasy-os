@@ -1,5 +1,7 @@
 #include "video_internal.h"
 
+#include "video_extension_internal.h"
+
 enum video_access { UNMAPPED, READ_ONLY, READ_WRITE };
 
 typedef struct {
@@ -7,7 +9,7 @@ typedef struct {
     enum video_access access;
 } VideoRegister;
 
-static const VideoRegister registers[0x100 / 4] = {
+static const VideoRegister registers[VIDEO_SCENE_COPPER_REG / 4] = {
     [0x000 / 4] = {VIDEO_STATE, READ_ONLY},
     [0x008 / 4] = {VIDEO_FRAME, READ_ONLY},
     [0x00c / 4] = {VIDEO_PUBLISHED, READ_ONLY},
@@ -36,7 +38,7 @@ static const VideoRegister registers[0x100 / 4] = {
 
 static VideoRegister decode(uint32_t offset)
 {
-    if ((offset & 3u) || offset >= 0x100) {
+    if ((offset & 3u) || offset >= VIDEO_SCENE_COPPER_REG) {
         return (VideoRegister){0};
     }
     return registers[offset / 4];
@@ -44,6 +46,9 @@ static VideoRegister decode(uint32_t offset)
 
 uint32_t cons32_video_peek(const uint8_t *state, uint32_t offset, uint32_t *value)
 {
+    if (offset >= VIDEO_SCENE_COPPER_REG) {
+        return video_extension_register_peek(state, offset, value);
+    }
     VideoRegister reg = decode(offset);
     if (reg.access == UNMAPPED) {
         return 0;
@@ -66,6 +71,9 @@ uint64_t video_register_access(uint8_t *state, uint32_t offset, bool write, uint
     }
     if (offset == 4) {
         return data == 1 ? video_submit(state) : BUS_FAILURE;
+    }
+    if (offset >= VIDEO_SCENE_COPPER_REG) {
+        return video_extension_register_write(state, offset, data);
     }
 
     VideoRegister reg = decode(offset);

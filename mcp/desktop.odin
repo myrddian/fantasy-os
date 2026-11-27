@@ -8,7 +8,7 @@ import "cons32:simulator/machine"
 @(private)
 desktop_shared_tool :: proc(name: string) -> bool {
 	switch name {
-	case "console_read", "console_type", "cpu_inspect", "task_list", "symbol_lookup", "crash_report",
+	case "console_read", "console_type", "cpu_inspect", "video_inspect", "task_list", "symbol_lookup", "crash_report",
 	     "breakpoint_set", "breakpoint_clear", "memory_read", "stack_read":
 		return true
 	}
@@ -46,6 +46,8 @@ call_desktop_tool :: proc(
 		return desktop_control(view, call, name, arguments)
 	case "console_type":
 		return console_type(system, call, arguments)
+	case "video_inspect":
+		return video_inspect(system, call, arguments)
 	case "console_read", "cpu_inspect":
 		if len(arguments) != 0 {
 			return tool_error(call, "This tool accepts no arguments")

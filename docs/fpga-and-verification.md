@@ -40,6 +40,44 @@ scanout, 18.4 MB/s for scene scanout with line reuse at 2×, and 18.4 MB/s for s
 tile cache hit rate and render throughput on the Cyclone V. The 1024 × 768 output still needs a
 choice between a 65 MHz pixel clock and MiSTer's framebuffer scaler path.
 
+### Copper and Blitter
+
+The two Copper domains latch at SUBMIT and vertical blank. Check list validation, ordered moves
+on the same row, same-edge writes, palette baseline capture, and pixel identity between the
+scanout implementation and `cons32_video_compose`. Add four 8 KiB Copper list banks to the BRAM
+budget. The two private pages per raster and 256 KiB scratch use 2,449,408 additional external
+memory bytes. A page flip publishes only at vertical blank after the Blitter has retired.
+[Copper and Blitter design](superpowers/specs/2026-11-27-copper-blitter-design.md#fpga-mapping-and-timing)
+
+The Blitter charges two 16 MHz edges per 16-bit transfer, with separate command and row overhead.
+The scene engine and Blitter serialize their graphics-memory transfers. During a Blitter window,
+the 16 MB/s transfer allowance combines with peak scanout demand of about 80.47 MB/s on a
+1024 × 768 timing profile with a 1× scene, up to 32 MB/s of CPU payload and up to 16 audio bytes
+per 362 or 363 edges. Budget about 129.2 MB/s over the peak line window. The 130 MB/s service
+target is net of refresh and turnaround. At 120 MB/s, provide approximately 92 KiB of extra
+prefetch capacity for the 480-line peak window or provide separate memory service. Validate these
+assumptions against measured short-window service, CPU deadlines, audio and row setup on the target.
+
+### Reference benchmark
+
+`make bench-video` runs 60 samples of each workload. Both exercise the full scene and sprite sample
+budgets. The extended workload uses 1,023 MOVE entries and an END in each Copper list, then runs a
+full 1024 × 768 colour-key copy on the hidden draw page. Source and destination select the same
+page. One byte in each row matches the key. The benchmark checks retirement and the deferred flip
+before composing the published frame.
+
+The results below are medians of three runs on 27 November 2026 in macOS 26.6.2 (25G83) arm64,
+using Apple Clang 21.0.0 at `-O2` and Odin `dev-2026-06:285f6d87b`. Host time measures the SUBMIT,
+START and composition calls. Device ticking and publication checks fall outside those measurements.
+
+| Workload | Render edges | Blit edges | Host render | Host blit | Host composition |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Base scene | 175,616 | — | 3.557 ms | — | 0.860 ms |
+| Copper and Blitter | 177,663 | 1,579,040 | 3.526 ms | 0.239 ms | 0.869 ms |
+
+The extended render takes 11.104 ms of virtual time at 16 MHz. The full blit takes 98.690 ms of
+virtual time across about six frame intervals. The host measurements exercise the C reference model.
+
 ## Other hardware models
 
 Use SystemC for a clocked reference integration model if it adds value during bus or peripheral work. Compare transitions at edges and keep combinational settle separate from retirement. Try HLS on a bounded component such as BYTE before considering control logic. Evaluate generated latency, area, reset behavior and I/O timing against the handwritten design. C remains the portable reference. [Accellera SystemC synthesis](https://www.accellera.org/activities/working-groups/systemc-synthesis)
@@ -65,7 +103,7 @@ The order of comparisons below follows the build order. Steps 1 to 7 were first 
 4. Verify DISPATCH, micro-call/return and the standalone microassembler against independent edge fixtures and a portable assembled image. Use these fixtures for the first RTL comparison.
 5. Compare the [Phase 2 memory bus](../spec/bus/memory-v1.md) against RTL, including wait edges, byte lanes, faults, and reset cancellation. Use snapshot replay to reproduce a transaction from the edge where execution diverges.
 6. Run the [native instruction handlers](../microcode/native/stack.uasm) as the same control-store image on both implementations. Compare the native PC, data and return stack pointers, pair heap writes and the microclock trace. The Phase 3 pair demo provides a checked-in fixture, which halts after 85 clocks on v1.
-7. Replay the [peripheral registers](../spec/devices/mmio-v4.md) at the bus boundary. Compare framebuffer and text-plane scanout, FIFO ordering, timer expiry edges, the block transfer commit edge, stereo PCM frames and the edge that sets sound IRQ bit 5. For graphics, compare scene-buffer contents at publication, the buffer swap edge and the edge that sets vertical blank IRQ bit 6 before adding board-specific scanout and audio interfaces.
+7. Replay the [peripheral registers](../spec/devices/mmio-v5.md) at the bus boundary. Compare framebuffer and text-plane scanout, FIFO ordering, timer expiry edges, the block transfer commit edge, stereo PCM frames and the edge that sets sound IRQ bit 5. For graphics, compare scene-buffer contents at publication, Copper latching and RGB, Blitter retirement and operand locks, page flips and the edge that sets vertical blank IRQ bit 6 before adding board-specific scanout and audio interfaces.
 8. Compare the v1 pipeline, now with the interrupt input, vector 6 entry and the ABI v7 vector 7 entry: dispatch and retirement timing against the [bus timing table](../spec/microarchitecture/processor-v1.md#bus-unit-and-timing), stack buffer spill, fill and coherence write-back order, prefetch flush and poison, and the [snapshot v6](../spec/snapshots/format-v6.md) CPU block at every edge of a native program. The native performance checks (2 clocks per simple operation, 6 per `LIT`/`ADD` pair) give end-to-end bounds.
 
 Current status is tracked in the [README](../README.md).

@@ -1,5 +1,6 @@
 package debugui
 
+import "core:slice"
 import "core:testing"
 import cpu "cons32:simulator/bindings"
 import "cons32:simulator/debugview"
@@ -95,8 +96,66 @@ io_pane_scrolls_when_resized :: proc(t: ^testing.T) {
 	testing.expect_value(t, b.ui.doc_line, "Mouse: wheel scrolls I/O state")
 	hover.wheel = -100
 	run_frame(b.ui, &b.rec, hover, 640, 400, panes)
-	expect_row(t, pane_text(&b, .IO), "PCM play 00  synth gate 00")
-	bench_frame(&b)
+	expect_row(t, pane_text(&b, .IO), "BLITTER idle")
+	run_frame(b.ui, &b.rec, {}, 1600, 1500, panes)
 	testing.expect_value(t, b.ui.io_top, 0)
 	expect_row(t, pane_text(&b, .IO), "IRQ   line 0")
+}
+
+@(test)
+io_pane_preserves_copper_and_blitter_run :: proc(t: ^testing.T) {
+	path := fixture("video-inspect")
+	b: Bench
+	defer bench_close(&b)
+	if !bench_open(t, &b, path) {
+		return
+	}
+	reference: machine.Machine
+	defer machine.destroy(&reference)
+	if !open_image(t, &reference, path) {
+		return
+	}
+
+	testing.expect_value(t, debugview.advance(&b.view, 534_000), debugview.Stop.Budget)
+	debugview.pause(&b.view)
+	at_pause := machine.inspect(&b.system)
+	paused_device := slice.clone(b.system.devices)
+	defer delete(paused_device)
+	panes := default_panes(&b.view)
+	run_frame(b.ui, &b.rec, {}, 1600, 1500, panes)
+	rows := pane_text(&b, .IO)
+	expect_row(t, rows, "COPPER scene  working on bank 1  effective bad entry 1")
+	expect_row(t, rows, "COPPER display  working on bank 1  effective bank 1")
+	expect_row(t, rows, "RASTER 640x480  req buffered  active buffered  front 1  pending 1  flips 1")
+	expect_row(t, rows, "RASTER 1024x768  req direct  active buffered  front 0  pending 0  flips 0")
+	expect_row(t, rows, "BLITTER busy  result 1")
+	run_frame(b.ui, &b.rec, {}, 1600, 1500, panes)
+	testing.expect(t, slice.equal(rows, pane_text(&b, .IO)))
+	testing.expect(t, slice.equal(paused_device, b.system.devices))
+	testing.expect(t, at_pause == machine.inspect(&b.system))
+	video := machine.inspect_video(&b.system)
+	testing.expect_value(t, video.blitter.edges, u32(311_072))
+	testing.expect(t, video.blitter.remaining > 310_000 && video.blitter.remaining < video.blitter.edges)
+
+	testing.expect_value(t, debugview.step(&b.view, 1), debugview.Stop.None)
+	debugview.resume(&b.view)
+	end :: 1_066_667
+	remaining := end - u32(machine.inspect(&b.system).clocks)
+	testing.expect_value(t, debugview.advance(&b.view, remaining), debugview.Stop.Budget)
+	_, reason := machine.run_until(&reference, end)
+	testing.expect_value(t, reason, machine.Stop_Reason.Budget)
+	testing.expect(t, machine.inspect(&b.system) == machine.inspect(&reference))
+	testing.expect(t, slice.equal(b.system.devices, reference.devices))
+	testing.expect(t, slice.equal(b.system.ram, reference.ram))
+	testing.expect_value(t, machine.inspect_video(&b.system).raster_640.flips, u32(2))
+
+	debugged_rgb := make([]byte, machine.RGB_BYTES)
+	plain_rgb := make([]byte, machine.RGB_BYTES)
+	defer delete(debugged_rgb)
+	defer delete(plain_rgb)
+	testing.expect(t, machine.frame_rgb(&b.system, debugged_rgb))
+	testing.expect(t, machine.frame_rgb(&reference, plain_rgb))
+	testing.expect(t, slice.equal(debugged_rgb, plain_rgb))
+	color := [3]byte{0x52, 0x94, 0xd6}
+	testing.expect(t, slice.equal(debugged_rgb[:3], color[:]))
 }

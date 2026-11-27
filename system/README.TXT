@@ -7,3 +7,5 @@ A bare name runs from /BIN, else /DEMO. Tests need a path.
 run copper  Play Copper Steps
 run synth   Play the synth demo
 run modplay Choose a MOD file
+run copblit Rainbow Copper, wobbling logo and a Blitter-filled vector demo
+            Press Q or Ctrl-C to return to the shell.

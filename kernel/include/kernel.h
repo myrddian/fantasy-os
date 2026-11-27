@@ -73,6 +73,9 @@ const char *DirCurrent(void);
 /* Playback programs share one cooperative device claim. It is released on task exit. */
 int32_t SoundAcquire(void);
 
+/* Cooperatively claim graphics effects and save the current display controls. */
+int32_t GraphicsAcquire(void);
+
 /* Like FileRead, beginning at a byte offset. The result is still the whole file's size. */
 int32_t FileReadAt(const char *path, uint8_t *buf, uint32_t max, uint32_t offset);
 

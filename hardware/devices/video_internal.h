@@ -1,7 +1,7 @@
 #ifndef CONS32_VIDEO_INTERNAL_H
 #define CONS32_VIDEO_INTERNAL_H
 
-#include "internal.h"
+#include "video_copper.h"
 
 #define VIDEO_CLOCK_HZ UINT32_C(16000000)
 #define VIDEO_REFRESH_HZ UINT32_C(60)
@@ -119,6 +119,8 @@ int64_t video_floor_div17(int64_t value);
 /* The modulus must be positive. */
 uint32_t video_mod(int64_t value, uint32_t modulus);
 uint32_t video_background_sample(const uint8_t *state, uint32_t layer, uint32_t dx, uint32_t dy);
+uint32_t video_background_sample_row(const uint8_t *state, const VideoSceneRow *row, uint32_t layer,
+                                     uint32_t dx, uint32_t dy);
 
 uint32_t video_sprite_box(const uint8_t *descriptor, uint32_t scene_size, Video_Box *clipped);
 uint32_t video_sprite_sample(const uint8_t *state, const uint8_t *descriptor, int32_t dx,

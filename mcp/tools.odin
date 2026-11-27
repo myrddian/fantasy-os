@@ -35,7 +35,7 @@ Item :: struct {
 	maximum: u32,
 }
 
-TOOL_COUNT :: 10 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT + KERNEL_TOOL_COUNT
+TOOL_COUNT :: 11 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT + KERNEL_TOOL_COUNT
 
 list_tools :: proc(call: Reply, desktop: bool) -> bool {
 	empty := Schema{type = "object", properties = make(map[string]Property)}
@@ -65,7 +65,7 @@ list_tools :: proc(call: Reply, desktop: bool) -> bool {
 		required = {"text"},
 	}
 	text.properties["text"] = {type = "string"}
-	base := [10]Tool{
+	base := [?]Tool{
 		{"machine_reset", "Restore the boot microprogram and reset the CPU and volatile devices.", empty},
 		{"cpu_inspect", "Read CPU state, flags, 16 words of each scratchpad and native stack state.", empty},
 		{"run_clocks", "Run up to the requested number of clock edges, stopping at halt or fault.", clocks},
@@ -76,6 +76,7 @@ list_tools :: proc(call: Reply, desktop: bool) -> bool {
 		{"scratch_read", "Read 1 to 64 words of scratchpad A (256 words) or M (16 words).", scratch},
 		{"console_type", "Queue text as Unicode character events. It fails if the input FIFO lacks room.", text},
 		{"console_read", "Read the 80x30 text screen as 30 UTF-8 lines, trailing blanks trimmed, and the cursor.", empty},
+		{"video_inspect", "Inspect scene, Copper, raster page and Blitter state without advancing clocks.", empty},
 	}
 	tools: [TOOL_COUNT]Tool
 	copy(tools[:len(base)], base[:])
@@ -122,6 +123,8 @@ call_tool :: proc(server: ^Server, call: Reply, params: json.Object) -> bool {
 		return scratch_read(system, call, arguments)
 	case "console_type":
 		return console_type(system, call, arguments)
+	case "video_inspect":
+		return video_inspect(system, call, arguments)
 	case "sound_inspect":
 		return sound_inspect(system, call, arguments)
 	case "sound_measure":

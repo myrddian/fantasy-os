@@ -1,5 +1,8 @@
 #include "video_internal.h"
 
+#include "video_blit.h"
+#include "video_raster.h"
+
 #include <string.h>
 
 void video_reset(uint8_t *state)
@@ -26,7 +29,7 @@ uint32_t video_render_edges(uint32_t background_samples, uint32_t sprite_samples
 
 uint64_t video_submit(uint8_t *state)
 {
-    if (video_read(state, VIDEO_STATE) != VIDEO_IDLE) {
+    if (video_read(state, VIDEO_STATE) != VIDEO_IDLE || video_blit_busy(state)) {
         return BUS_FAILURE;
     }
 
@@ -38,11 +41,12 @@ uint64_t video_submit(uint8_t *state)
     Sprite_Plan plan;
     video_plan_sprites(state, size, &plan);
     video_write(state, VIDEO_BACK_SIZE, size);
+    uint32_t copper_edges = video_copper_latch_scene(state);
     video_render(state, &plan);
     video_write(state, VIDEO_SPRITE_RESULT, plan.drawn | (plan.dropped << 16));
     video_write(state, VIDEO_SPRITE_SAMPLES, plan.samples);
     video_write(state, VIDEO_DROPPED, plan.dropped != 0);
-    uint32_t edges = video_render_edges(background_samples, plan.samples);
+    uint32_t edges = video_render_edges(background_samples, plan.samples) + copper_edges;
     video_write(state, VIDEO_RENDER_EDGES, edges);
     video_write(state, VIDEO_REMAINING, edges);
     video_write(state, VIDEO_STATE, VIDEO_BUSY);
@@ -74,6 +78,7 @@ static void vertical_blank(uint8_t *state)
 
     uint8_t *palette = state + CONS32_SCENE_PALETTE_OFFSET;
     memcpy(palette + VIDEO_PALETTE_BYTES, palette, VIDEO_PALETTE_BYTES);
+    video_copper_latch_display(state);
 
     if (video_read(state, VIDEO_STATE) == VIDEO_READY) {
         video_write(state, VIDEO_FRONT, video_read(state, VIDEO_FRONT) ^ 1);
@@ -82,6 +87,7 @@ static void vertical_blank(uint8_t *state)
         video_write(state, VIDEO_STATE, VIDEO_IDLE);
     }
 
+    video_raster_vblank(state);
     video_write(state, VIDEO_FRAME, video_read(state, VIDEO_FRAME) + 1);
     irq_raise(state, IRQ_VBLANK);
 }
@@ -90,8 +96,9 @@ void video_tick(uint8_t *state)
 {
     uint32_t accumulator = video_read(state, VIDEO_ACCUMULATOR) + VIDEO_REFRESH_HZ;
 
-    /* SUBMIT's edge starts the countdown, and completion can publish on this edge. */
+    /* Each starting edge counts toward retirement. Either completion can publish at this VB. */
     tick_render(state);
+    video_blit_tick(state);
     if (accumulator < VIDEO_CLOCK_HZ) {
         video_write(state, VIDEO_ACCUMULATOR, accumulator);
         return;

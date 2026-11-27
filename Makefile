@@ -30,9 +30,9 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
 
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
-        test-console test-compiler test-sound test-graphics compiler-selfcheck test-kernel \
+        test-console test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-kernel \
         test-sound-software test-desktop test-attach bench-video clean test-debugview test-debugui \
-        demo-graphics export-graphics force-graphics-export demo-copper-steps demo-synth
+        demo-graphics export-graphics force-graphics-export demo-copper-steps demo-synth demo-copper-blitter
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc
 
@@ -95,7 +95,7 @@ build/sound-tests: $(SOUND_TEST_SOURCES) tests/components/sound_test.h build/lib
 
 VIDEO_TEST_SOURCES = $(wildcard tests/components/video_*.c)
 
-build/video-tests: $(VIDEO_TEST_SOURCES) tests/components/video_test.h build/libcons32.a
+build/video-tests: $(VIDEO_TEST_SOURCES) $(wildcard tests/components/video_*.h) build/libcons32.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) $(VIDEO_TEST_SOURCES) build/libcons32.a -o $@
 
 desktop: build/cons32-desktop
@@ -109,7 +109,7 @@ build/cons32-desktop: $(MACHINE_SOURCES) $(DESKTOP_SOURCES) $(MCP_SOURCES) build
 	command -v $(SDL2_CONFIG) >/dev/null
 	$(ODIN) build simulator/desktop $(ODIN_FLAGS) $(ODIN_STYLE) -vet $(SDL2_LINK) -out:$@
 
-build/cons32-videobench: $(MACHINE_SOURCES) tools/videobench/main.odin build/libcons32.a
+build/cons32-videobench: $(MACHINE_SOURCES) $(wildcard tools/videobench/*.odin) build/libcons32.a
 	$(ODIN) build tools/videobench $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@
 
 bench-video: build/cons32-videobench
@@ -234,7 +234,7 @@ test-sound: build/cons32-monitor build/sound-channel.c32n build/display-demo.c32
 build/graphics-fixture.c32n: tests/integration/graphics/fixture.c build/cons32cc $(COMPILER_RUNTIME)
 	build/cons32cc $< -o $@
 
-GRAPHICS_DEMO_SOURCES = $(wildcard examples/graphics/*.c)
+GRAPHICS_DEMO_SOURCES = $(filter-out examples/graphics/demo-copper-blitter.c,$(wildcard examples/graphics/*.c))
 GRAPHICS_VBLANKS = 180
 
 build/graphics-demo.c32n: $(GRAPHICS_DEMO_SOURCES) examples/graphics/demo.h build/cons32cc $(COMPILER_RUNTIME)
@@ -254,6 +254,9 @@ build/graphics-export.ppm: build/cons32-monitor build/graphics-demo.c32n Makefil
 test-graphics: build/cons32-monitor build/graphics-fixture.c32n build/graphics-demo.c32n build/cons32-videobench
 	sh tests/integration/graphics.sh build/cons32-monitor build/graphics-fixture.c32n \
 	    build/graphics-demo.c32n $(GRAPHICS_VBLANKS) build/cons32-videobench
+
+test-copper-blitter: build/cons32-monitor build/demo-copper-blitter.c32n build/system.img
+	sh tests/integration/copper-blitter.sh build/cons32-monitor build/demo-copper-blitter.c32n build/system.img
 
 build/cons32cc-self.c32n: build/cons32cc $(COMPILER_SELF_SOURCES) $(COMPILER_HEADERS) $(COMPILER_RUNTIME)
 	build/cons32cc -std=c -I compiler/runtime/include $(COMPILER_SELF_SOURCES) -o $@
@@ -285,6 +288,13 @@ $(SOUND_DEMO_IMAGES): build/demo-%.c32n: examples/sound/demo-%.c examples/sound/
 demo-copper-steps demo-synth: demo-%: build/demo-%.c32n build/cons32-desktop build/system.img
 	build/cons32-desktop --disk build/system.img $<
 
+build/demo-copper-blitter.c32n: examples/graphics/demo-copper-blitter.c $(KERNEL_CORE_SOURCES) \
+                              $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	$(KERNEL_CC) -o $@ $(KERNEL_CORE_SOURCES) $<
+
+demo-copper-blitter: build/demo-copper-blitter.c32n build/cons32-desktop build/system.img
+	build/cons32-desktop --disk build/system.img $<
+
 build/kernel-test.c32n: $(KERNEL_TEST_SOURCES) $(KERNEL_HEADERS) $(wildcard kernel/test/*.h) build/cons32cc \
                         $(COMPILER_RUNTIME)
 	$(KERNEL_CC) -o $@ $(KERNEL_TEST_SOURCES)
@@ -297,6 +307,7 @@ KERNEL_PROGRAMS = $(wildcard tests/kernel/programs/*.c tests/kernel/programs/*.H
 SHELL_SOURCES = $(wildcard system/shell/*.HC)
 MOD_SOURCES = $(wildcard system/sound/mod_*.HC) system/sound/mod.h
 SOUND_PROGRAMS = build/modplay.o build/copper.o build/synthdemo.o
+COPBLIT_SOURCES = $(wildcard system/graphics/*.c)
 
 build/cons32-modgen: tools/modgen/main.odin | build
 	$(ODIN) build tools/modgen $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@
@@ -312,8 +323,13 @@ build/modplay.o build/copper.o: build/%.o: system/sound/%.HC $(MOD_SOURCES) $(KE
 build/synthdemo.o: system/sound/synthdemo.HC $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
 	build/cons32cc -c -I kernel/include -o $@ $<
 
+build/copblit.o: $(COPBLIT_SOURCES) system/graphics/copblit.h $(KERNEL_HEADERS) \
+                 build/cons32cc $(COMPILER_RUNTIME)
+	build/cons32cc -c -I kernel/include -o $@ $(COPBLIT_SOURCES)
+
 build/system.img: $(KERNEL_PROGRAMS) $(SHELL_SOURCES) system/shell/shell.h kernel/include/kernel.h \
-                  system/README.TXT build/cons32cc build/cons32-disk $(SOUND_PROGRAMS) build/test.mod
+                  system/README.TXT build/cons32cc build/cons32-disk $(SOUND_PROGRAMS) \
+                  build/copblit.o build/test.mod
 	rm -f $@.tmp
 	mkdir -p build/programs
 	build/cons32-disk $@.tmp format
@@ -332,6 +348,7 @@ build/system.img: $(KERNEL_PROGRAMS) $(SHELL_SOURCES) system/shell/shell.h kerne
 	build/cons32-disk $@.tmp put build/modplay.o /BIN/MODPLAY
 	build/cons32-disk $@.tmp put build/copper.o /DEMO/COPPER
 	build/cons32-disk $@.tmp put build/synthdemo.o /DEMO/SYNTH
+	build/cons32-disk $@.tmp put build/copblit.o /DEMO/COPBLIT
 	build/cons32-disk $@.tmp put build/test.mod /MUSIC/TEST.MOD
 	mv $@.tmp $@
 
@@ -369,7 +386,7 @@ endif
 
 test-desktop: build/cons32-desktop build/cons32-disk build/devices-demo.c32n build/disk-read.c32n \
               build/graphics-export.ppm build/kernel-sound-desktop.c32n build/system.img \
-              build/debugview/calls.c32n
+              build/debugview/calls.c32n build/demo-copper-blitter.c32n
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
 	    $(ODIN) test simulator/desktop $(ODIN_FLAGS) $(ODIN_STYLE) -vet $(SDL2_LINK) -out:build/desktop-test
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once build/devices-demo.c32n
@@ -378,6 +395,8 @@ test-desktop: build/cons32-desktop build/cons32-disk build/devices-demo.c32n bui
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once \
 	    --vblanks $(GRAPHICS_VBLANKS) --frame build/desktop-graphics.ppm build/graphics-demo.c32n
 	cmp build/desktop-graphics.ppm build/graphics-export.ppm
+	sh tests/integration/copper-blitter.sh build/cons32-monitor build/demo-copper-blitter.c32n \
+	    build/system.img build/cons32-desktop
 	sh tests/integration/sound/desktop.sh build/cons32-desktop build/cons32-disk \
 	    build/kernel-sound-desktop.c32n build/system.img
 
@@ -385,8 +404,8 @@ check:
 	sh scripts/check-structure.sh
 
 test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
-      test-compiler test-sound test-graphics compiler-selfcheck test-kernel test-sound-software test-debugview \
-      test-debugui
+      test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-kernel \
+      test-sound-software test-debugview test-debugui
 
 clean:
 	rm -rf build

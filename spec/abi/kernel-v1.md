@@ -418,7 +418,7 @@ The shell is the HolyC32 program `/BIN/SHELL`, built with `cons32cc` from `syste
 
 | Command | Action |
 | --- | --- |
-| `help` | List the commands |
+| `help` | List the commands, then the line `run HELP NAME for a program's help` |
 | `ls [path]` | List a directory, the current one by default, as `DirList` writes it |
 | `cd path` | Change directory |
 | `cat path` | Show a file's bytes, with a newline after the last if it has none |

@@ -255,6 +255,18 @@ make build/kernel.c32n build/kernel.o build/system.img build/cons32-desktop
 build/cons32-desktop --disk build/system.img --symbols build/kernel.o build/kernel.c32n
 ```
 
+The file tools ([ADR 0015](docs/adr/0015-system-utilities.md#utilities-in-build-order)) are programs in `/BIN`, one HolyC32 source each in `system/tools` that includes the shared helpers of `system/tools/tool.HC`. Run them with `run NAME args`, or from any session with `TaskRunWith`. Each exits 0 on success and 1 on any error, prints a failed call as the shell does, `error: cannot VERB 'PATH': TEXT`, and prints `usage: NAME ARGS` for wrong arguments. Options come before operands, and `--` ends them.
+
+| Tool | Action |
+| --- | --- |
+| `ls [-l] [PATH...]` | The names as the shell's `ls` shows them. With `-l`, one line per entry: `d` or `-`, the size and the FAT v2 change stamp, each right-aligned in 10 columns, and the name. A file PATH lists that file alone, and with more than one PATH each directory's listing follows a `PATH:` line |
+| `cp SRC DST` | Copies a file, into DST/basename(SRC) when DST is a directory. It refuses a directory SRC and a DST that names SRC in any case, and reads the whole source before it writes |
+| `mv SRC DST` | Renames or moves with `FileRename`, into DST/basename(SRC) when DST is a directory. A DST that names SRC in the same case is refused, and in another case only the case changes |
+| `rm [-r] PATH...` | Removes files and empty directories, with `-r` a directory's contents first, depth first. It goes on past a PATH that fails and exits 1 if any did. It refuses the root and a last name of `.` or `..` |
+| `mkdir [-p] PATH...` | Makes directories, with `-p` the missing ones on the way too, and an existing directory is then no error |
+
+`make test-tools`, part of `make test`, runs them from the shell through MCP on a copy of the system disk, with a 40-byte mixed-case name and a 2 MiB file.
+
 The test kernel and the tests:
 
 ```sh

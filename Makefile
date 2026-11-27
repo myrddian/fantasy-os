@@ -32,7 +32,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
         test-console test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime \
         test-kernel test-ld ld-selfcheck test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
-        test-kernel-slow test-slow test-all test-sound-software test-desktop test-attach bench-video clean \
+        test-tools test-kernel-slow test-slow test-all test-sound-software test-desktop test-attach bench-video clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
         demo-synth demo-copper-blitter
 
@@ -455,8 +455,12 @@ TST_LD_FLAGS_dupe = --libc build/libc.o --export TaskYield
 TST_LD_FLAGS_share = --libc build/libc.o --export ShareGrow
 TST_LD_FLAGS_xlib = --libc build/libc.o --export XGrow --export XDrop
 TST_LD_FLAGS_nolibc = --nostdlib
+# The tools (ADR 0015) are one HolyC32 program each, system/tools/NAME.HC including tool.HC, built
+# as build/programs/NAME in uppercase and put on the disk as /BIN/NAME in the order listed.
+TOOL_NAMES = ls cp mv rm mkdir
+TOOL_PROGRAMS = $(addprefix build/programs/,$(shell echo $(TOOL_NAMES) | tr a-z A-Z))
 SYSTEM_PROGRAMS = build/programs/SHELL build/programs/MODPLAY build/programs/COPPER build/programs/SYNTH \
-                  build/programs/COPBLIT
+                  build/programs/COPBLIT $(TOOL_PROGRAMS)
 
 build/tst-objs/%.o: tests/kernel/programs/%.c $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
 	mkdir -p $(@D)
@@ -503,6 +507,15 @@ build/system-objs/COPBLIT.o: $(COPBLIT_SOURCES) system/graphics/copblit.h $(KERN
 	mkdir -p $(@D)
 	build/cons32cc --compile-all -c -I kernel/include -o $@ $(COPBLIT_SOURCES)
 
+# build/system-objs/NAME.o from system/tools/name.HC, for each tool.
+define TOOL_OBJECT
+build/system-objs/$(shell echo $(1) | tr a-z A-Z).o: system/tools/$(1).HC system/tools/tool.HC $(KERNEL_HEADERS) \
+                                                     build/cons32cc $(COMPILER_RUNTIME)
+	mkdir -p $$(@D)
+	build/cons32cc -I kernel/include -o $$@ $$<
+endef
+$(foreach name,$(TOOL_NAMES),$(eval $(call TOOL_OBJECT,$(name))))
+
 $(SYSTEM_PROGRAMS): build/programs/%: build/system-objs/%.o build/libc.o build/cons32-ld
 	mkdir -p $(@D)
 	build/cons32-ld --libc build/libc.o -o $@ $<
@@ -540,6 +553,9 @@ build/system.img: $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) system/README.TXT system/BO
 	build/cons32-disk $@.tmp put build/programs/CC /BIN/CC
 	build/cons32-disk $@.tmp put build/programs/LD /BIN/LD
 	build/cons32-disk $@.tmp put build/programs/MAKE /BIN/MAKE
+	for f in $(TOOL_PROGRAMS); do \
+		build/cons32-disk $@.tmp put "$$f" "/BIN/$$(basename "$$f")" || exit 1; \
+	done
 	build/cons32-disk $@.tmp mkdir /SYS/INCLUDE
 	for f in $(SYS_INCLUDE_FILES); do \
 		build/cons32-disk $@.tmp put "$$f" "/SYS/INCLUDE/$$(basename "$$f")" || exit 1; \
@@ -586,6 +602,10 @@ test-kernel-tools: $(KERNEL_DEPS) build/kernel.o build/kernel-panic.o $(BOOT_SOU
 	sh tests/integration/kernel_tools.sh build/cons32-mcp build/cons32-monitor build/cons32cc \
 		build/kernel.c32n kernel/exports.c build/cons32-disk build/system.img build/cons32-ld build/kernel.o \
 		build/kernel-panic.o
+
+# The file and text tools in /BIN, run from the shell.
+test-tools: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+	sh tests/integration/kernel/tools.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 
 test-kernel-make: $(KERNEL_DEPS) build/cons32-make build/libc.o
 	sh tests/integration/kernel/make.sh build/cons32-mcp build/kernel.c32n build/system.img \
@@ -660,8 +680,8 @@ check:
 # branch is offered for merge. Every suite is in exactly one of test and test-slow.
 test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
       test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime test-ld \
-      ld-selfcheck test-make make-selfcheck test-kernel test-kernel-tools test-kernel-make test-sound-software \
-      test-debugview test-debugui
+      ld-selfcheck test-make make-selfcheck test-kernel test-kernel-tools test-kernel-make test-tools \
+      test-sound-software test-debugview test-debugui
 
 test-slow: test-kernel-slow
 

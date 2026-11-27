@@ -36,6 +36,7 @@ static U0 CmdHelp(I32 argc, U8 **argv)
         "  %-19s %s\n", commands[i].usage, commands[i].summary;
     }
     "Addresses and values are hex, counts and ids decimal. A bare name runs from /BIN, else /DEMO.\n";
+    "run HELP NAME for a program's help\n";
 }
 
 // What a kernel error code means, for the messages.

@@ -4,6 +4,8 @@ import "core:fmt"
 import "core:io"
 import "core:os"
 import "cons32:native"
+import "cons32:simulator/debugui"
+import "cons32:simulator/debugview"
 import "cons32:simulator/machine"
 import sdl "vendor:sdl2"
 
@@ -116,25 +118,40 @@ run_desktop :: proc(
 	}
 	controllers: Controllers
 	defer close_controllers(&controllers)
+	debugger: Debugger
+	debugger_init(&debugger, !options.once)
+	defer debugger_destroy(&debugger)
+	if !debugger_start(&debugger, system, options) {
+		return false
+	}
 
 	frame_clock: u32
 	frame_ms: u32
 	terminal := false
 	remaining := options.vblanks
 	frame_deadline := sdl.GetTicks()
-	for poll_input(system, &controllers) {
-		if !terminal {
-			state, ok := advance_frame(system, &frame_clock, &remaining)
+	for poll_input(system, &controllers, &debugger) {
+		if debugger.toggle {
+			debugger_toggle(&debugger, system)
+		}
+		paused := debugger_paused(&debugger) && !terminal
+		if !terminal && !paused {
+			state, ok := advance_frame(system, &debugger, &frame_clock, &remaining)
 			if !ok {
 				return false
 			}
 			terminal = state.phase == .Halted
 		}
 
-		if !present(system, renderer, &display, pixels) {
+		if !present(system, renderer, &display, pixels, paused) {
 			return false
 		}
-		if audio.id != 0 && !play_samples(system, audio, terminal) {
+		if debugger.open {
+			debugger_frame(&debugger)
+		}
+		if audio.id != 0 && paused {
+			silence_audio(audio)
+		} else if audio.id != 0 && !play_samples(system, audio, terminal) {
 			return sdl_error("Could not queue audio")
 		}
 		if options.once && (terminal || (options.vblanks != 0 && remaining == 0)) {
@@ -142,19 +159,8 @@ run_desktop :: proc(
 				display.width, display.height, machine.inspect(system).clocks)
 			break
 		}
-		frame_ms += 1000
-		period := frame_ms / REFRESH_HZ
-		frame_ms %= REFRESH_HZ
 		if !options.once {
-			// A late wake-up borrows time from the next frame instead of slowing the audio clock.
-			frame_deadline += period
-			now := sdl.GetTicks()
-			delay := i32(frame_deadline - now)
-			if delay > 0 {
-				sdl.Delay(u32(delay))
-			} else if delay < -MAX_FRAME_LAG_MS {
-				frame_deadline = now
-			}
+			wait_for_frame(&frame_ms, &frame_deadline)
 		}
 	}
 
@@ -168,7 +174,33 @@ run_desktop :: proc(
 	return true
 }
 
-advance_frame :: proc(system: ^machine.Machine, frame_clock, remaining: ^u32) -> (machine.State, bool) {
+// Waits for the next frame's deadline. A late wake-up borrows time from the next frame instead of
+// slowing the audio clock.
+wait_for_frame :: proc(frame_ms, frame_deadline: ^u32) {
+	frame_ms^ += 1000
+	frame_deadline^ += frame_ms^ / REFRESH_HZ
+	frame_ms^ %= REFRESH_HZ
+	now := sdl.GetTicks()
+	delay := i32(frame_deadline^ - now)
+	if delay > 0 {
+		sdl.Delay(u32(delay))
+	} else if delay < -MAX_FRAME_LAG_MS {
+		frame_deadline^ = now
+	}
+}
+
+// Runs one frame. With the debugger open, the frame runs through the view, so a breakpoint or a
+// pending step over or run to ends it early and pauses, and a fault pauses instead of quitting.
+// Counted vblanks exist only under --once, where the debugger opens only for the test hook, which
+// sets no breakpoints, so they run as before.
+advance_frame :: proc(
+	system: ^machine.Machine,
+	debugger: ^Debugger,
+	frame_clock, remaining: ^u32,
+) -> (
+	machine.State,
+	bool,
+) {
 	state: machine.State
 	ok := true
 	if remaining^ != 0 {
@@ -179,10 +211,20 @@ advance_frame :: proc(system: ^machine.Machine, frame_clock, remaining: ^u32) ->
 		remaining^ -= 1
 	} else {
 		frame_clock^ += CLOCK_HZ
-		state = run_frame_clocks(system, frame_clock^ / REFRESH_HZ)
+		budget := frame_clock^ / REFRESH_HZ
 		frame_clock^ %= REFRESH_HZ
+		if debugger.open {
+			// Why a running machine stopped goes to the command row, as a command's result does.
+			stop := debugview.advance(&debugger.view, budget)
+			if stop != .Budget && stop != .Paused {
+				debugui.report_stop(debugger.ui, &debugger.view, stop)
+			}
+			state = machine.inspect(system)
+		} else {
+			state = run_frame_clocks(system, budget)
+		}
 	}
-	if state.fault != .None {
+	if state.fault != .None && !debugger.open {
 		fmt.eprintfln("CPU fault: %v at clock %d", state.fault, state.clocks)
 		return state, false
 	}

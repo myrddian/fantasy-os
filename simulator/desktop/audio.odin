@@ -56,3 +56,13 @@ play_samples :: proc(system: ^machine.Machine, audio: ^Audio_Output, terminal: b
 	}
 	return true
 }
+
+// Stops the sound at once while the debugger holds the machine. play_samples prerolls again when
+// the machine runs on.
+silence_audio :: proc(audio: ^Audio_Output) {
+	if audio.started {
+		sdl.PauseAudioDevice(audio.id, true)
+		audio.started = false
+	}
+	sdl.ClearQueuedAudio(audio.id)
+}

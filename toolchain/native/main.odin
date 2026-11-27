@@ -88,40 +88,17 @@ disassemble_file :: proc(path: string, image: []byte) -> bool {
 	pc := 0
 	for pc < len(code) {
 		buffer: [64]byte
-		line, size := disassemble_at(code, pc, version, buffer[:])
+		line, size := native.disassemble(code, pc, version, buffer[:])
+		if line == "" {
+			fmt.eprintfln("%s: Truncated native code at byte %08X", path, pc)
+			return false
+		}
 		if !write_output(transmute([]byte)line) {
 			return false
 		}
 		pc += size
 	}
 	return true
-}
-
-// Renders the instruction at pc so that assembling it reproduces the words. In a v2 or v3 image
-// a word that is no instruction, or an instruction whose operand cannot be written in source,
-// prints as .word.
-disassemble_at :: proc(code: []byte, pc, version: int, buffer: []byte) -> (string, int) {
-	last := native.LAST_V1_OPCODE
-	switch version {
-	case 2:
-		last = native.LAST_V2_OPCODE
-	case 3:
-		last = native.Opcode.SETTVEC
-	}
-	instruction, error := native.decode(code, pc, last)
-	if error == .Valid && instruction.size == 8 && native.operand_kind(instruction.op) == .Context {
-		if instruction.operand <= 7 {
-			return fmt.bprintf(buffer, "%v %d ; %08X\n", instruction.op, instruction.operand, pc), 8
-		}
-		error = .Opcode
-	}
-	switch {
-	case error != .Valid:
-		return fmt.bprintf(buffer, ".word 0x%08X ; %08X\n", native.word_at(code, pc), pc), 4
-	case instruction.size == 8:
-		return fmt.bprintf(buffer, "%v 0x%08X ; %08X\n", instruction.op, instruction.operand, pc), 8
-	}
-	return fmt.bprintf(buffer, "%v ; %08X\n", instruction.op, pc), 4
 }
 
 write_output :: proc(data: []byte) -> bool {

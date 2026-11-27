@@ -1,0 +1,7 @@
+; Debug view fixture: the callee traps with no handler installed, which halts the CPU.
+.version 3
+    CALL boom       ; 00000000, returns to 00000008
+    HALT            ; 00000008
+boom:
+    DROP            ; 0000000C, an empty stack traps
+    RET             ; 00000010

@@ -36,6 +36,7 @@ load_native :: proc(machine: ^Machine, image: []byte) -> bool {
 
 	mem.zero_slice(machine.ram)
 	copy(machine.ram, code)
+	machine.version = version
 	return true
 }
 

@@ -11,7 +11,29 @@ Display :: struct {
 	width, height: int,
 }
 
-present :: proc(system: ^machine.Machine, renderer: ^sdl.Renderer, display: ^Display, pixels: []byte) -> bool {
+// Composes the machine's frame and shows it. A frozen display (the debugger has paused the machine)
+// shows the last composed frame again, so stepping never shows a frame the guest has not finished.
+present :: proc(
+	system: ^machine.Machine,
+	renderer: ^sdl.Renderer,
+	display: ^Display,
+	pixels: []byte,
+	frozen: bool,
+) -> bool {
+	if !frozen || display.texture == nil {
+		if !compose(system, renderer, display, pixels) {
+			return false
+		}
+	}
+	if sdl.RenderClear(renderer) != 0 || sdl.RenderCopy(renderer, display.texture, nil, nil) != 0 {
+		return sdl_error("Could not present the framebuffer")
+	}
+	sdl.RenderPresent(renderer)
+	return true
+}
+
+@(private = "file")
+compose :: proc(system: ^machine.Machine, renderer: ^sdl.Renderer, display: ^Display, pixels: []byte) -> bool {
 	width, height := machine.frame_size(system)
 	if width != display.width || height != display.height {
 		if sdl.RenderSetLogicalSize(renderer, i32(width), i32(height)) != 0 {
@@ -30,11 +52,9 @@ present :: proc(system: ^machine.Machine, renderer: ^sdl.Renderer, display: ^Dis
 		fmt.eprintln("Could not compose the framebuffer")
 		return false
 	}
-	if sdl.UpdateTexture(display.texture, nil, &pixels[0], i32(3 * width)) != 0 ||
-	   sdl.RenderClear(renderer) != 0 || sdl.RenderCopy(renderer, display.texture, nil, nil) != 0 {
+	if sdl.UpdateTexture(display.texture, nil, &pixels[0], i32(3 * width)) != 0 {
 		return sdl_error("Could not present the framebuffer")
 	}
-	sdl.RenderPresent(renderer)
 	return true
 }
 

@@ -1,0 +1,215 @@
+package desktop
+
+import "core:testing"
+import "cons32:simulator/debugview"
+import "cons32:simulator/machine"
+import sdl "vendor:sdl2"
+
+// The event adapter's focus routing (Review Focus 5): while the debug window has focus, keys and
+// text go to debugui.Input and never to the guest. No SDL window is needed: the events name a
+// window id, and the debugger is marked open on a fake one.
+
+GAME_WINDOW :: 1
+DEBUG_WINDOW :: 2
+
+@(private)
+open_fake_debugger :: proc(d: ^Debugger, system: ^machine.Machine) {
+	debugger_init(d, true)
+	d.open = true
+	d.window.id = DEBUG_WINDOW
+	d.view = debugview.make_view(system)
+}
+
+@(private)
+key_event :: proc(window: u32, scancode: sdl.Scancode, down: bool, repeat: u8 = 0) -> sdl.Event {
+	event: sdl.Event
+	event.key.type = .KEYDOWN if down else .KEYUP
+	event.key.windowID = window
+	event.key.repeat = repeat
+	event.key.keysym.scancode = scancode
+	return event
+}
+
+@(private = "file")
+text_event :: proc(window: u32, text: string) -> sdl.Event {
+	event: sdl.Event
+	event.text.type = .TEXTINPUT
+	event.text.windowID = window
+	copy(event.text.text[:len(event.text.text) - 1], text)
+	return event
+}
+
+@(test)
+debug_focus_keeps_keys_from_guest :: proc(t: ^testing.T) {
+	system: machine.Machine
+	if !testing.expect(t, machine.init(&system)) {
+		return
+	}
+	defer machine.destroy(&system)
+	d: Debugger
+	open_fake_debugger(&d, &system)
+	defer debugger_destroy(&d)
+	controllers: Controllers
+
+	events := [?]sdl.Event {
+		key_event(DEBUG_WINDOW, .A, true),
+		key_event(DEBUG_WINDOW, .RETURN, true),
+		key_event(DEBUG_WINDOW, .BACKSPACE, true),
+		key_event(DEBUG_WINDOW, .BACKSPACE, true, 1),
+		text_event(DEBUG_WINDOW, "x"),
+		key_event(DEBUG_WINDOW, .F11, true),
+	}
+	for &event in events {
+		testing.expect(t, handle_event(&system, &controllers, &d, &event))
+	}
+	testing.expect_value(t, machine.input_free(&system), machine.INPUT_CAPACITY)
+
+	in_ := debug_frame_input(&d.input)
+	testing.expect(t, in_.keys >= {.A, .Return, .Backspace})
+	testing.expect_value(t, in_.text, "\bx") // the held repeat comes as text, the press as an edge
+	testing.expect(t, d.view.paused) // F11 stepped
+
+	// The key goes up while the debug window still has focus: the next frame drops it.
+	release := key_event(DEBUG_WINDOW, .A, false)
+	handle_event(&system, &controllers, &d, &release)
+	debug_input_next(&d.input)
+	in_ = debug_frame_input(&d.input)
+	testing.expect(t, .A not_in in_.keys)
+	testing.expect(t, .Return in in_.keys)
+	testing.expect_value(t, in_.text, "")
+	testing.expect_value(t, machine.input_free(&system), machine.INPUT_CAPACITY)
+}
+
+@(test)
+game_focus_still_reaches_guest :: proc(t: ^testing.T) {
+	system: machine.Machine
+	if !testing.expect(t, machine.init(&system)) {
+		return
+	}
+	defer machine.destroy(&system)
+	d: Debugger
+	open_fake_debugger(&d, &system)
+	defer debugger_destroy(&d)
+	controllers: Controllers
+
+	press := key_event(GAME_WINDOW, .A, true)
+	typed := text_event(GAME_WINDOW, "a")
+	handle_event(&system, &controllers, &d, &press)
+	handle_event(&system, &controllers, &d, &typed)
+	testing.expect_value(t, machine.input_free(&system), machine.INPUT_CAPACITY - 2)
+	testing.expect(t, debug_frame_input(&d.input).keys == {})
+}
+
+@(test)
+f12_toggles_and_never_reaches_guest :: proc(t: ^testing.T) {
+	system: machine.Machine
+	if !testing.expect(t, machine.init(&system)) {
+		return
+	}
+	defer machine.destroy(&system)
+	d: Debugger
+	debugger_init(&d, true)
+	defer debugger_destroy(&d)
+	controllers: Controllers
+
+	press := key_event(GAME_WINDOW, .F12, true)
+	release := key_event(GAME_WINDOW, .F12, false)
+	handle_event(&system, &controllers, &d, &press)
+	handle_event(&system, &controllers, &d, &release)
+	testing.expect(t, d.toggle)
+	testing.expect_value(t, machine.input_free(&system), machine.INPUT_CAPACITY)
+
+	// Under --once the debugger is unavailable and F12 is an ordinary key, as before.
+	once: Debugger
+	debugger_init(&once, false)
+	defer debugger_destroy(&once)
+	handle_event(&system, &controllers, &once, &press)
+	testing.expect(t, !once.toggle)
+	testing.expect_value(t, machine.input_free(&system), machine.INPUT_CAPACITY - 1)
+}
+
+@(private = "file")
+window_event_of :: proc(window: u32, id: sdl.WindowEventID) -> sdl.Event {
+	event: sdl.Event
+	event.window.type = .WINDOWEVENT
+	event.window.windowID = window
+	event.window.event = id
+	return event
+}
+
+// A key held in the game window when the focus moves to the debug window would stay down for the
+// guest, because SDL sends its release to the debug window. The guest gets the release when the
+// game window loses the focus, and when the debugger opens, once.
+@(test)
+guest_keys_are_released_when_the_focus_leaves :: proc(t: ^testing.T) {
+	system: machine.Machine
+	if !testing.expect(t, machine.init(&system)) {
+		return
+	}
+	defer machine.destroy(&system)
+	d: Debugger
+	open_fake_debugger(&d, &system)
+	defer debugger_destroy(&d)
+	controllers: Controllers
+
+	press := key_event(GAME_WINDOW, .A, true)
+	lost := window_event_of(GAME_WINDOW, .FOCUS_LOST)
+	handle_event(&system, &controllers, &d, &press)
+	testing.expect(t, d.guest_keys[sdl.Scancode.A])
+	testing.expect_value(t, machine.input_free(&system), machine.INPUT_CAPACITY - 1)
+	handle_event(&system, &controllers, &d, &lost)
+	testing.expect(t, !d.guest_keys[sdl.Scancode.A])
+	testing.expect_value(t, machine.input_free(&system), machine.INPUT_CAPACITY - 2) // the release
+	handle_event(&system, &controllers, &d, &lost)
+	testing.expect_value(t, machine.input_free(&system), machine.INPUT_CAPACITY - 2) // only once
+
+	// The release that SDL then sends to the debug window stays there.
+	release := key_event(DEBUG_WINDOW, .A, false)
+	handle_event(&system, &controllers, &d, &release)
+	testing.expect_value(t, machine.input_free(&system), machine.INPUT_CAPACITY - 2)
+
+	// A key released in the game window is not released again, and the debugger opening releases
+	// what is still held (debugger_open calls release_guest_keys).
+	b_down, b_up := key_event(GAME_WINDOW, .B, true), key_event(GAME_WINDOW, .B, false)
+	c_down := key_event(GAME_WINDOW, .C, true)
+	handle_event(&system, &controllers, &d, &b_down)
+	handle_event(&system, &controllers, &d, &b_up)
+	handle_event(&system, &controllers, &d, &c_down)
+	testing.expect_value(t, machine.input_free(&system), machine.INPUT_CAPACITY - 5)
+	release_guest_keys(&system, &d.guest_keys)
+	testing.expect_value(t, machine.input_free(&system), machine.INPUT_CAPACITY - 6)
+	testing.expect(t, !d.guest_keys[sdl.Scancode.C])
+}
+
+// A held F10 repeats. While a step over is still pending, a repeat does not start another one.
+@(test)
+f10_repeats_wait_for_a_pending_step_over :: proc(t: ^testing.T) {
+	system: machine.Machine
+	if !testing.expect(t, machine.init(&system)) {
+		return
+	}
+	defer machine.destroy(&system)
+	if !load_image(&system, "build/debugview/calls.c32n") {
+		testing.fail_now(t, "build/debugview/calls.c32n did not load")
+	}
+	d: Debugger
+	open_fake_debugger(&d, &system)
+	defer debugger_destroy(&d)
+	controllers: Controllers
+
+	step := key_event(DEBUG_WINDOW, .F11, true)
+	for index := 0; index < 10 && machine.inspect(&system).native.ir_address != 0x08; index += 1 {
+		handle_event(&system, &controllers, &d, &step) // to the CALL
+	}
+	over := key_event(DEBUG_WINDOW, .F10, true)
+	handle_event(&system, &controllers, &d, &over)
+	testing.expect(t, debugview.pending(&d.view), "F10 steps over the CALL")
+	testing.expect_value(t, debugview.advance(&d.view, 1), debugview.Stop.Budget) // into the call
+	target := d.view.target
+	clock := machine.inspect(&system).clocks
+	repeat := key_event(DEBUG_WINDOW, .F10, true, 1)
+	handle_event(&system, &controllers, &d, &repeat)
+	testing.expect(t, debugview.pending(&d.view) && d.view.target == target, "the repeat is ignored")
+	testing.expect_value(t, machine.inspect(&system).clocks, clock)
+	free_all(context.temp_allocator)
+}

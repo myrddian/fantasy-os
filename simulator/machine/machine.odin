@@ -16,6 +16,9 @@ Machine :: struct {
 	allocator: runtime.Allocator,
 	// Debugger state (debug.odin). Not part of the machine: reset and snapshots leave it alone.
 	breakpoints: Breakpoints,
+	// The C32N version of the last image load_native accepted, 1 to 3, or 0 before one, so that
+	// a debugger decodes the code as the image was assembled. Reset and snapshots leave it alone.
+	version:     int,
 }
 
 Bus_Request :: struct {
@@ -45,6 +48,7 @@ Native_State :: struct {
 	rs_limit, rs_base:           u32,
 	fault_address, ir_address:   u32,
 	fault_vector:                bool,
+	ie:                          bool,
 }
 
 State :: struct {
@@ -171,6 +175,7 @@ inspect :: proc(machine: ^Machine) -> State {
 			fault_address = observe(state, .Fault_Address),
 			ir_address = observe(state, .IR_Address),
 			fault_vector = cpu.cons32_cpu_observe(state, .Fault_Vector) != 0,
+			ie = cpu.cons32_cpu_observe(state, .IE) != 0,
 		},
 	}
 	for index in 0..<cpu.SCRATCH_WORDS {

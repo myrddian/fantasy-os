@@ -255,7 +255,7 @@ make build/kernel.c32n build/kernel.o build/system.img build/cons32-desktop
 build/cons32-desktop --disk build/system.img --symbols build/kernel.o build/kernel.c32n
 ```
 
-The file tools ([ADR 0015](docs/adr/0015-system-utilities.md#utilities-in-build-order)) are programs in `/BIN`, one HolyC32 source each in `system/tools` that includes the shared helpers of `system/tools/tool.HC`. Run them with `run NAME args`, or from any session with `TaskRunWith`. Each exits 0 on success and 1 on any error, prints a failed call as the shell does, `error: cannot VERB 'PATH': TEXT`, and prints `usage: NAME ARGS` for wrong arguments. Options come before operands, and `--` ends them.
+The file tools ([ADR 0015](docs/adr/0015-system-utilities.md#utilities-in-build-order)) are programs in `/BIN`, one HolyC32 source each in `system/tools` that includes the shared helpers of `system/tools/tool.HC` and `path.HC`. The tools and the shell share their error texts in `system/include/error_text.HC`. Run them with `run NAME args`, or from any session with `TaskRunWith`. Each exits 0 on success and 1 on any error, prints a failed call as the shell does, `error: cannot VERB 'PATH': TEXT`, and prints `usage: NAME ARGS` for wrong arguments. Options come before operands, and `--` ends them.
 
 | Tool | Action |
 | --- | --- |

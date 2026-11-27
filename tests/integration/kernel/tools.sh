@@ -40,8 +40,10 @@ long=Forty_Byte_Name_With_Mixed_Case_abcdefgh
 [ "${#long}" -eq 40 ] || fail "the long name has ${#long} bytes"
 printf 'forty\n' >"$scratch/long.txt"
 printf 'mixed\n' >"$scratch/mixed.txt"
-# 2 MiB, past the C library's first heap arena of 16 pages, so the heap must grow to copy it.
-yes 0123456789abcde | head -c 2097152 >"$scratch/big.bin"
+# 2 MiB, past the C library's first heap arena of 16 pages, so the heap must grow to copy it. The
+# numbered lines never repeat, so a later check of its bytes cannot pass on a shifted copy.
+seq 1 400000 | head -c 2097152 >"$scratch/big.bin"
+[ "$(wc -c <"$scratch/big.bin")" -eq 2097152 ] || fail "big.bin is not 2 MiB"
 img=$scratch/tools.img
 cp "$system_img" "$img"
 "$disk_tool" "$img" mkdir /L
@@ -89,6 +91,9 @@ line 'run CP /B/BIG.BIN /B/COPY.BIN'
 for chunk in 1 2 3 4 5 6 7; do
     clocks 50000000 # run_until's most; the copy takes about 300,000,000 clocks
 done
+line 'run LS -l /B'
+line 'run CP /B/BIG.BIN /B/BIG.BIN'
+line 'run CP /B/BIG.BIN /B'
 line 'run LS -l /B'
 finish "$img"
 
@@ -139,7 +144,7 @@ expect_lines 19 '/L> run MV /T/BOOT.CFG /T/A' '/L>' "exit 0"
 # Into its own directory, mv names the entry itself and is refused. A name that differs only in
 # case renames it in place.
 expect_lines 20 '/L> run MV /T/A/BOOT.CFG /T/A' '/L>' \
-    "error: cannot move '/T/A/BOOT.CFG': same file as '/T/A'" "exit 1"
+    "error: cannot move '/T/A/BOOT.CFG': same file as '/T/A/BOOT.CFG'" "exit 1"
 expect_lines 21 '/L> run MV /T/A/BOOT.CFG /t/a/boot.cfg' '/L>' "exit 0"
 expect_lines 22 '/L> run LS /T/A' '/L>' "B/" "boot.cfg" "exit 0"
 
@@ -156,8 +161,18 @@ expect_lines 32 '/> run MKDIR' '/>' "usage: mkdir [-p] PATH..." "exit 1"
 expect_lines 33 '/> run LS -x' '/>' "usage: ls [-l] [PATH...]" "exit 1"
 expect_lines 34 '/> run RM -q /L' '/>' "usage: rm [-r] PATH..." "exit 1"
 
+# Step 35 reads the screen as the copy starts and is not checked. The copy's exit and the listing
+# after it are both on step 36's screen.
 expect 36 '/> run CP /B/BIG.BIN /B/COPY.BIN' '.[0] == "exit 0"'
-expect 36 '/> run LS -l /B' '(.[0] | test("^-    2097152 +[0-9]+ BIG.BIN$")) and
+big_lines='(.[0] | test("^-    2097152 +[0-9]+ BIG.BIN$")) and
     (.[1] | test("^-    2097152 +[0-9]+ COPY.BIN$")) and .[2] == "exit 0"'
+expect 36 '/> run LS -l /B' "$big_lines"
+# cp A A in the same case, and cp A into A's own directory, are refused before anything is read
+# or written.
+expect_lines 37 '/> run CP /B/BIG.BIN /B/BIG.BIN' '/>' \
+    "error: cannot copy '/B/BIG.BIN': same file as '/B/BIG.BIN'" "exit 1"
+expect_lines 38 '/> run CP /B/BIG.BIN /B' '/>' \
+    "error: cannot copy '/B/BIG.BIN': same file as '/B/BIG.BIN'" "exit 1"
+expect 39 '/> run LS -l /B' "$big_lines"
 
 echo "tools: all tests passed"

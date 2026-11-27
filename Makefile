@@ -439,6 +439,9 @@ SRC_T_FILES = $(wildcard tests/integration/kernel/src-t/*.*) tests/integration/k
 SRC_T_INC_FILES = $(wildcard tests/integration/kernel/src-t/INC/*.h)
 KERNEL_PROGRAMS = $(wildcard tests/kernel/programs/*.c tests/kernel/programs/*.HC)
 SHELL_SOURCES = $(wildcard system/shell/*.HC)
+# Sources the shell and the tools share, such as error_text.HC, found with -I system/include.
+SYSTEM_INCLUDES = $(wildcard system/include/*.HC)
+TOOL_HELPERS = system/tools/tool.HC system/tools/path.HC
 MOD_SOURCES = $(wildcard system/sound/mod_*.HC) system/sound/mod.h
 COPBLIT_SOURCES = $(wildcard system/graphics/*.c)
 
@@ -483,10 +486,10 @@ build/tst/library: build/tst-objs/library.o
 	mkdir -p $(@D)
 	cp $< $@
 
-build/system-objs/SHELL.o: $(SHELL_SOURCES) system/shell/shell.h $(KERNEL_HEADERS) build/cons32cc \
-                           $(COMPILER_RUNTIME)
+build/system-objs/SHELL.o: $(SHELL_SOURCES) system/shell/shell.h $(SYSTEM_INCLUDES) $(KERNEL_HEADERS) \
+                           build/cons32cc $(COMPILER_RUNTIME)
 	mkdir -p $(@D)
-	build/cons32cc -I kernel/include -o $@ system/shell/shell.HC
+	build/cons32cc -I kernel/include -I system/include -o $@ system/shell/shell.HC
 
 build/system-objs/MODPLAY.o: system/sound/modplay.HC $(MOD_SOURCES) $(KERNEL_HEADERS) build/cons32cc \
                              $(COMPILER_RUNTIME)
@@ -509,10 +512,10 @@ build/system-objs/COPBLIT.o: $(COPBLIT_SOURCES) system/graphics/copblit.h $(KERN
 
 # build/system-objs/NAME.o from system/tools/name.HC, for each tool.
 define TOOL_OBJECT
-build/system-objs/$(shell echo $(1) | tr a-z A-Z).o: system/tools/$(1).HC system/tools/tool.HC $(KERNEL_HEADERS) \
-                                                     build/cons32cc $(COMPILER_RUNTIME)
+build/system-objs/$(shell echo $(1) | tr a-z A-Z).o: system/tools/$(1).HC $(TOOL_HELPERS) $(SYSTEM_INCLUDES) \
+                                                     $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
 	mkdir -p $$(@D)
-	build/cons32cc -I kernel/include -o $$@ $$<
+	build/cons32cc -I kernel/include -I system/include -o $$@ $$<
 endef
 $(foreach name,$(TOOL_NAMES),$(eval $(call TOOL_OBJECT,$(name))))
 

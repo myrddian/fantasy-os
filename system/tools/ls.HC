@@ -4,6 +4,7 @@
 // a file lists that file alone, and with more than one PATH each directory's listing follows a
 // PATH: line.
 #include "tool.HC"
+#include "path.HC"
 
 #define LS_USAGE "ls [-l] [PATH...]"
 #define LS_LONG 1u
@@ -28,9 +29,11 @@ static Bool ListLong(const U8 *path, U8 *list)
 
         if (ToolJoin(path, name, full, sizeof(full))) {
             result = FileStat(full, &stat);
+        } else {
+            strcpy(full, name); // the full path does not fit, so the error names the entry
         }
         if (result < 0) {
-            ToolFail("list", name, result);
+            ToolFail("list", full, result);
             ok = false;
         } else {
             ShowLong(&stat, name);

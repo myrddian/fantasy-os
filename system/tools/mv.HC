@@ -2,6 +2,7 @@
 // directory, other than SRC itself in another case, the result is DST/basename(SRC). A DST that
 // names SRC in the same case is refused; in another case only the name's case changes.
 #include "tool.HC"
+#include "path.HC"
 
 #define MV_USAGE "mv SRC DST"
 
@@ -26,7 +27,7 @@ static I32 Move(const U8 *src, const U8 *dst)
         return 1;
     }
     if (ToolSamePath(src, target, &exact) && exact) {
-        ToolFailSame("move", src, dst);
+        ToolFailSame("move", src, target);
         return 1;
     }
     result = FileRename(src, target);

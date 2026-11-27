@@ -2,6 +2,7 @@
 // refuses a directory SRC and a DST that names SRC itself, in any case. It reads the whole source
 // before it writes, so DST is never truncated before the source is read.
 #include "tool.HC"
+#include "path.HC"
 
 #define CP_USAGE "cp SRC DST"
 
@@ -22,7 +23,7 @@ static I32 Copy(const U8 *src, const U8 *dst)
         return 1;
     }
     if (ToolSamePath(src, target, &exact)) {
-        ToolFailSame("copy", src, dst);
+        ToolFailSame("copy", src, target);
         return 1;
     }
     result = ToolReadAll(src, &data, &size);

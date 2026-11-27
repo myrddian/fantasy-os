@@ -3,6 +3,7 @@
 // did. It refuses the root and a PATH whose last name is . or .., which name a directory above
 // or the one being worked in.
 #include "tool.HC"
+#include "path.HC"
 
 #define RM_USAGE "rm [-r] PATH..."
 #define RM_RECURSIVE 1u

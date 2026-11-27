@@ -410,7 +410,7 @@ Both are as defined in [symbol calls](#symbol-calls).
 
 ## Shell
 
-The shell is the HolyC32 program `/BIN/SHELL`, built with `cons32cc` from `system/shell/shell.HC`, which includes the other `system/shell/*.HC` files ([ADR 0011](../../docs/adr/0011-phase5c-kernel.md)). It is one translation unit and every function in it is `static`, so it exports nothing ([export policy](#programs)) and a program may use any name. It is the system disk's [session](#session), so the kernel runs it at boot and runs it again whenever it ends. It uses only exported kernel calls.
+The shell is the HolyC32 program `/BIN/SHELL`, built with `cons32cc` from `system/shell/shell.HC`, which includes the other `system/shell/*.HC` files and the error texts it shares with the tools, `system/include/error_text.HC` ([ADR 0011](../../docs/adr/0011-phase5c-kernel.md)). It is one translation unit and every function in it is `static`, so it exports nothing ([export policy](#programs)) and a program may use any name. It is the system disk's [session](#session), so the kernel runs it at boot and runs it again whenever it ends. It uses only exported kernel calls.
 
 - **Prompt.** At start it prints `CONS-32 shell. Type help for the commands.`, then for each command the prompt `<cwd>> `, for example `/> `.
 - **Input.** It reads a line with `GetChar` and echoes it. Printable ASCII (U+0020–U+007E) is added up to 72 characters and any more is dropped. Backspace (U+0008 or U+007F) erases the last character, and U+000A or U+000D ends the line. Every other character is ignored. The 72-character line limits command length, so use `cd` and relative names for long paths.

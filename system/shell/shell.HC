@@ -1,11 +1,13 @@
 // The console shell (spec/abi/kernel-v1.md#shell): it prints the prompt, reads a line from the
 // console and runs the command it names. The kernel runs it as /BIN/SHELL and starts it again
 // whenever it ends. The commands are in files.HC, tasks.HC and monitor.HC, which this file
-// includes so the whole shell is one translation unit whose functions are all static.
+// includes with the shared error texts of system/include/error_text.HC, so the whole shell is one
+// translation unit whose functions are all static.
 #include "shell.h"
 #include "files.HC"
 #include "tasks.HC"
 #include "monitor.HC"
+#include "error_text.HC"
 
 static U0 CmdHelp(I32 argc, U8 **argv);
 
@@ -37,34 +39,6 @@ static U0 CmdHelp(I32 argc, U8 **argv)
     }
     "Addresses and values are hex, counts and ids decimal. A bare name runs from /BIN, else /DEMO.\n";
     "run HELP NAME for a program's help\n";
-}
-
-// What a kernel error code means, for the messages.
-static U8 *ErrorText(I32 code)
-{
-    switch (code) {
-    case KERR_NOT_FOUND:
-        return "not found";
-    case KERR_EXISTS:
-        return "already exists";
-    case KERR_NO_SPACE:
-        return "no space left";
-    case KERR_INVALID:
-        return "not valid here";
-    case KERR_IO:
-        return "disk error";
-    case KERR_BUSY:
-        return "busy";
-    case KERR_TOO_MANY:
-        return "too many tasks";
-    case KERR_CORRUPT:
-        return "corrupt data";
-    case KERR_NOT_PROGRAM:
-        return "not a program";
-    case KERR_UNRESOLVED:
-        return "it needs a symbol nobody exports";
-    }
-    return "unexpected error";
 }
 
 // error: cannot <verb> '<path>': <what the code means>

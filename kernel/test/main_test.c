@@ -70,6 +70,7 @@ static const KTest tests[] = {
     { "load_argv_edges", &test_load_argv_edges },
     { "load_argv_pointers", &test_load_argv_pointers },
     { "load_heap_sizes", &test_load_heap_sizes },
+    { "load_heap_request", &test_load_heap_request },
     { "load_argv", &test_load_argv },
 };
 

@@ -10,7 +10,8 @@
 # tools/ld for the linker.
 #
 # The image cannot show a call of a runtime function outside the compiler's subset, since the
-# runtime links them all, so the sources in DIR are also searched for those calls and headers.
+# runtime links them all, so the sources in DIR are also searched for those calls and headers,
+# except the portability layers sys_host.c and sys_cons32.c.
 set -u
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -25,7 +26,10 @@ trap 'rm -rf "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
 
 for file in "$root/$dir"/*.c "$root/$dir"/*.h; do
-    [ "$(basename "$file")" = sys_host.c ] && continue
+    # The portability layers for the host and for CONS-32 are the files allowed outside it.
+    case "$(basename "$file")" in
+        sys_host.c | sys_cons32.c) continue ;;
+    esac
     # Comment lines (starting with /* or *) may name these functions.
     if grep -vE '^[[:space:]]*(/[*]|[*])' "$file" |
         grep -E '(^|[^A-Za-z0-9_])(calloc|exit|abs|Print|cons32_[a-z_]+) *\(' ||

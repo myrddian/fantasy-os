@@ -94,6 +94,10 @@ A C32N image, which `compiler/runtime/start.c` starts, never imports `TaskArgv`:
 
 The loader does what `compiler/runtime/start.c` does before `__cc_main`: it clears BSS, gives the allocator its heap and initializes the console, or supplies the runtime functions that make these unnecessary. An object has no code at address 0, no `_start`, and no `__cc_toplevel`, `__cc_main` or `__cc_halt`.
 
+## Heap requests
+
+A program may ask the loader for a heap size by defining the global object `__cc_heap_pages`, for example `unsigned int __cc_heap_pages = 768;` in any of its objects. It is an ordinary `STB_GLOBAL` `STT_OBJECT` symbol in `.data`, whose initial word is the request in 4 KiB pool pages. The kernel's loader reads it and gives the task the larger of the request and the caller's heap size ([programs](kernel-v1.md#programs)), and ld keeps the symbol global in a merged object ([merged objects](#merged-objects)). The loader exports only functions, so the name never reaches the system symbol table. A program that does not define it gets the caller's heap size, as before.
+
 ## Compiling objects
 
 `cons32cc file [-o out]` compiles the file as a program and writes an object, adding no runtime source files. `-c` is accepted and changes nothing. `cons32cc --compile-all -c file... [-o out]` does the same for several files as one program, which is how the runtime is built. The runtime functions a program calls (`memset`, `malloc`, `Print`, `abort` and the others) are therefore undefined symbols for the loader to resolve. The default output is the input's stem plus `.o` in the working directory, or `a.o` with `--compile-all -c`. With `--compile-all`, `-c` with `-S` or `-E` is an error (per file, `-c` is ignored, and `-S` and `-E` write their usual output). `--isa=3` is refused for objects: an ISA v3 program, such as the kernel, cannot yet be an object. A per-file `-o` that ends in `.c32n` gets a warning, since the output is an object. The undefined-reference check still applies to symbols with internal linkage, and an object must still fit the code region below `00C00000`.

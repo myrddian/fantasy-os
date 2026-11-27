@@ -15,6 +15,7 @@
 #define WORD_LENGTH 999u
 #define HUGE_LENGTH 4200u
 #define BIG_HEAP_PAGES 600u
+#define ASKED_HEAP_PAGES 600u /* HEAPASK's __cc_heap_pages */
 #define ARGS_PASSED 77
 
 static char word_a[WORD_LENGTH + 1u];
@@ -159,5 +160,28 @@ bool test_load_heap_sizes(void)
     CHECK(id > 0 && kernel_task_table[id].heap_pages == BIG_HEAP_PAGES);
     CHECK(TaskWait(id) == 0);
     CHECK(TaskRunWith("/BIN/TST/BIGHEAP", NULL, TASK_INTERACTIVE, PAGE_COUNT + 1u) == KERR_NO_SPACE);
+    return load_unchanged(&before);
+}
+
+/* HEAPASK asks for 600 pages with __cc_heap_pages, so TaskRun gives it them and its big malloc
+ * works. A caller's larger heap wins, a smaller one or 0 gives the request, and HEAPHUGE's request
+ * above the pool is -3 with nothing left behind. */
+bool test_load_heap_request(void)
+{
+    LoadSnapshot before;
+    int32_t id;
+
+    load_snapshot(&before);
+    id = TaskRun("/BIN/TST/HEAPASK", TASK_INTERACTIVE);
+    CHECK(id > 0 && kernel_task_table[id].heap_pages == ASKED_HEAP_PAGES);
+    CHECK(TaskWait(id) == 0);
+    id = TaskRunWith("/BIN/TST/HEAPASK", NULL, TASK_INTERACTIVE, ASKED_HEAP_PAGES + 1u);
+    CHECK(id > 0 && kernel_task_table[id].heap_pages == ASKED_HEAP_PAGES + 1u);
+    CHECK(TaskWait(id) == 0);
+    id = TaskRunWith("/BIN/TST/HEAPASK", NULL, TASK_INTERACTIVE, DEFAULT_HEAP_PAGES + 1u);
+    CHECK(id > 0 && kernel_task_table[id].heap_pages == ASKED_HEAP_PAGES);
+    CHECK(TaskWait(id) == 0);
+    CHECK(TaskRun("/BIN/TST/HEAPHUGE", TASK_INTERACTIVE) == KERR_NO_SPACE);
+    CHECK(TaskRunWith("/BIN/TST/HEAPHUGE", NULL, TASK_INTERACTIVE, 1u) == KERR_NO_SPACE);
     return load_unchanged(&before);
 }

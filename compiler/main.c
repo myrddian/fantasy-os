@@ -239,7 +239,11 @@ int main(int argc, char **argv)
         return 1;
     }
     warn_image_name(&opt);
+#ifdef OPTIONS_SYSTEM_INCLUDE
+    runtime = NULL;
+#else
     runtime = runtime_dir(argv[0]);
+#endif
     if (runtime != NULL) {
         add_runtime_include(&opt, runtime);
     }

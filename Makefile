@@ -72,7 +72,9 @@ build/cons32-native: $(NATIVE_SOURCES) $(wildcard toolchain/native/*.odin) | bui
 	$(ODIN) build toolchain/native $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@
 
 # sys_host.c is the host portability layer and sys_stub.c the one the self-compiled image uses.
-COMPILER_SOURCES = $(filter-out compiler/sys_stub.c,$(wildcard compiler/*.c))
+# sys_cons32.c and heap_cons32.c belong to the compiler built as a CONS-32 program, /BIN/CC.
+COMPILER_CONS32_ONLY = compiler/sys_cons32.c compiler/heap_cons32.c
+COMPILER_SOURCES = $(filter-out compiler/sys_stub.c $(COMPILER_CONS32_ONLY),$(wildcard compiler/*.c))
 COMPILER_SELF_SOURCES = $(filter-out compiler/sys_host.c,$(COMPILER_SOURCES)) compiler/sys_stub.c
 COMPILER_HEADERS = $(wildcard compiler/*.h)
 
@@ -261,7 +263,9 @@ compiler-selfcheck: build/cons32cc-self.c32n build/cons32-monitor
 
 # ld, the object linker (spec/abi/elf-v1.md#merged-objects), is written in the compiler's subset
 # behind compiler/sys.h and shares the compiler's buffer and ELF container writer.
-LD_SOURCES = $(wildcard tools/ld/*.c) compiler/buffer.c compiler/elf_file.c
+# heap_cons32.c belongs to ld built as a CONS-32 program, /BIN/LD.
+LD_SOURCES = $(filter-out tools/ld/heap_cons32.c,$(wildcard tools/ld/*.c)) compiler/buffer.c \
+             compiler/elf_file.c
 LD_HEADERS = $(wildcard tools/ld/*.h) compiler/buffer.h compiler/elf_file.h compiler/sys.h
 
 build/cons32-ld: $(LD_SOURCES) $(LD_HEADERS) compiler/sys_host.c | build
@@ -280,6 +284,27 @@ build/cons32-ld-self.c32n: build/cons32cc $(LD_SOURCES) $(LD_HEADERS) compiler/s
 
 ld-selfcheck: build/cons32-ld-self.c32n build/cons32-monitor
 	sh tests/compiler/selfcheck.sh build/cons32-ld-self.c32n build/cons32-monitor ld tools/ld
+
+# CC and LD, the compiler and ld as CONS-32 programs (ADR 0015): every source compiled on its own
+# by cons32cc, with compiler/sys_cons32.c as the portability layer and a heap request, then linked
+# by cons32-ld. The objects go to build/cons32-objs, named for their sources.
+CONS32_CC_SOURCES = $(filter-out compiler/sys_host.c,$(COMPILER_SOURCES)) $(COMPILER_CONS32_ONLY)
+CONS32_LD_SOURCES = $(LD_SOURCES) compiler/sys_cons32.c tools/ld/heap_cons32.c
+CONS32_CC_OBJECTS = $(patsubst %.c,build/cons32-objs/%.o,$(CONS32_CC_SOURCES))
+CONS32_LD_OBJECTS = $(patsubst %.c,build/cons32-objs/%.o,$(CONS32_LD_SOURCES))
+
+build/cons32-objs/%.o: %.c $(COMPILER_HEADERS) $(LD_HEADERS) kernel/include/kernel.h build/cons32cc \
+                       $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc -I compiler -I kernel/include -o $@ $<
+
+build/programs/CC: $(CONS32_CC_OBJECTS) build/cons32-ld
+	mkdir -p $(@D)
+	build/cons32-ld -o $@ $(CONS32_CC_OBJECTS)
+
+build/programs/LD: $(CONS32_LD_OBJECTS) build/cons32-ld
+	mkdir -p $(@D)
+	build/cons32-ld -o $@ $(CONS32_LD_OBJECTS)
 
 # The kernel (spec/abi/kernel-v1.md). The test kernel replaces main.c with the unit tests.
 KERNEL_CC = build/cons32cc --compile-all --isa=3 -nostart -I kernel/include
@@ -313,7 +338,12 @@ build/kernel-test.c32n: $(KERNEL_TEST_SOURCES) $(KERNEL_HEADERS) $(wildcard kern
 # system/shell/shell.HC, which includes the other system/shell files) and the MOD player.
 # /BIN/TST holds each test program as a program object named by its stem, /DEMO holds the demo
 # programs, /MUSIC holds the bundled MOD, /README.TXT describes the disk and /SYS/BOOT.CFG names
-# the session program that the kernel runs at boot.
+# the session program that the kernel runs at boot. /BIN/CC and /BIN/LD are the compiler and ld,
+# /SYS/INCLUDE holds the headers that CC searches after its -I directories, and /SRC/T the sources
+# of the compile-link-run test (tests/integration/kernel/cc_ld.sh).
+SYS_INCLUDE_FILES = $(wildcard compiler/runtime/include/*.h) kernel/include/kernel.h
+SRC_T_FILES = $(wildcard tests/integration/kernel/src-t/*.*)
+SRC_T_INC_FILES = $(wildcard tests/integration/kernel/src-t/INC/*.h)
 KERNEL_PROGRAMS = $(wildcard tests/kernel/programs/*.c tests/kernel/programs/*.HC)
 SHELL_SOURCES = $(wildcard system/shell/*.HC)
 MOD_SOURCES = $(wildcard system/sound/mod_*.HC) system/sound/mod.h
@@ -335,7 +365,7 @@ build/synthdemo.o: system/sound/synthdemo.HC $(KERNEL_HEADERS) build/cons32cc $(
 
 build/system.img: $(KERNEL_PROGRAMS) $(SHELL_SOURCES) system/shell/shell.h kernel/include/kernel.h \
                   system/README.TXT system/BOOT.CFG build/cons32cc build/cons32-disk $(SOUND_PROGRAMS) \
-                  build/test.mod
+                  build/test.mod build/programs/CC build/programs/LD $(SRC_T_FILES) $(SRC_T_INC_FILES)
 	rm -f $@.tmp
 	mkdir -p build/programs
 	build/cons32-disk $@.tmp format
@@ -357,12 +387,27 @@ build/system.img: $(KERNEL_PROGRAMS) $(SHELL_SOURCES) system/shell/shell.h kerne
 	build/cons32-disk $@.tmp put build/copper.o /DEMO/COPPER
 	build/cons32-disk $@.tmp put build/synthdemo.o /DEMO/SYNTH
 	build/cons32-disk $@.tmp put build/test.mod /MUSIC/TEST.MOD
+	build/cons32-disk $@.tmp put build/programs/CC /BIN/CC
+	build/cons32-disk $@.tmp put build/programs/LD /BIN/LD
+	build/cons32-disk $@.tmp mkdir /SYS/INCLUDE
+	for f in $(SYS_INCLUDE_FILES); do \
+		build/cons32-disk $@.tmp put "$$f" "/SYS/INCLUDE/$$(basename "$$f")" || exit 1; \
+	done
+	build/cons32-disk $@.tmp mkdir /SRC
+	build/cons32-disk $@.tmp mkdir /SRC/T
+	build/cons32-disk $@.tmp mkdir /SRC/T/INC
+	for f in $(SRC_T_FILES); do \
+		build/cons32-disk $@.tmp put "$$f" "/SRC/T/$$(basename "$$f")" || exit 1; \
+	done
+	for f in $(SRC_T_INC_FILES); do \
+		build/cons32-disk $@.tmp put "$$f" "/SRC/T/INC/$$(basename "$$f")" || exit 1; \
+	done
 	mv $@.tmp $@
 
 test-kernel: build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n build/kernel-test.c32n \
-		build/cons32-disk build/system.img
+		build/cons32-disk build/system.img build/cons32-ld
 	sh tests/integration/kernel.sh build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n \
-		build/kernel-test.c32n kernel/exports.c build/cons32-disk build/system.img
+		build/kernel-test.c32n kernel/exports.c build/cons32-disk build/system.img build/cons32-ld
 
 test-sound-software: build/cons32-mcp build/kernel.c32n build/system.img $(SOUND_DEMO_IMAGES)
 	sh tests/integration/modgen.sh build/cons32-modgen build/test.mod

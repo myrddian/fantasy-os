@@ -188,6 +188,20 @@ build/cons32-ld -o build/linked.o build/main.o build/count.o build/table.o
 
 `make test-ld` links multi-file programs this way and runs them through `elflink` against their `--compile-all` builds, and checks the symbol table, deterministic output and the failures.
 
+### The compiler and the linker on CONS-32
+
+The system disk carries both tools as CONS-32 programs, `/BIN/CC` and `/BIN/LD`. `make` compiles each of their sources on its own with `build/cons32cc`, using `compiler/sys_cons32.c`, which implements `compiler/sys.h` with the kernel's file calls and the console, and links the objects with `build/cons32-ld` into `build/programs/CC` and `build/programs/LD`. Each defines `__cc_heap_pages`, a heap request that the loader honours ([programs](spec/abi/kernel-v1.md#programs)): 768 pages for CC and 128 for LD. On CONS-32, CC searches `/SYS/INCLUDE`, which holds the runtime's headers and `kernel.h`, after its `-I` directories. In the shell:
+
+```text
+/> cd /SRC/T
+/SRC/T> run CC hello.c
+/SRC/T> run CC -I INC util_with_long_name.HC
+/SRC/T> run LD -o HELLO hello.o util_with_long_name.o
+/SRC/T> run ./HELLO
+```
+
+`make test-kernel` runs these steps through MCP and checks that the objects and the program written on the machine are byte-identical to the host's.
+
 ## The kernel
 
 The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface](spec/abi/kernel-v1.md)) is C compiled by `cons32cc` into a C32N v3 image. It boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table, writes the info block at `003FFF00` that debuggers read, mounts the disk and runs tasks under preemptive priority scheduling. It then boots the session program that `/SYS/BOOT.CFG` names, falling back to `/BIN/SHELL` when the file names none, and supervises it: a session that ends within a second is run again only after a one-second sleep, and after 5 such quick ends supervision stops. A session other than the shell that cannot start for lack of a slot or space is tried 5 times, and then the shell runs instead. The shell is run again whenever it ends. The system disk keeps system programs in `/BIN`, test programs in `/BIN/TST` and demo programs in `/DEMO`; the shell runs a bare program name from `/BIN`, else `/DEMO`.

@@ -127,8 +127,8 @@ bool test_fat_dirs(void)
     CHECK(fat_lists("/MANY", "F0\nF1\nF2\nG\nF4\nF5\nF6\nF7\nF8\nF9\nF10\nF11\nF12\nF13\nF14\n",
                     15));
     CHECK(fat_lists("/",
-                    "BIN/\nDEMO/\nMUSIC/\nREADME.TXT\nSYS/\nBIG.DAT\nA.TXT\nZ.TXT\nB.TXT\nUSR/\nMANY/\n",
-                    11));
+                    "BIN/\nDEMO/\nMUSIC/\nREADME.TXT\nSYS/\nSRC/\nBIG.DAT\nA.TXT\nZ.TXT\nB.TXT\nUSR/\nMANY/\n",
+                    12));
     CHECK(fat_lists("/USR/BIN", "DEEP/\n", 1));
     CHECK(DirList("/", out, 10) == KERR_NO_SPACE);
 

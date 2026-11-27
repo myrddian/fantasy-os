@@ -151,13 +151,20 @@ static void run_function(void)
     TaskExit(0);
 }
 
-/* A task that runs fn, with task_create's heap_pages and results. */
+/* A task that runs fn, with task_create's heap_pages and results. A shim is resolved under the
+ * same lock as the task is made, so its program cannot end in between and leave a stale target:
+ * a withdrawn shim stays the entry, and the task reaches WithdrawnSymbol. */
 int32_t task_spawn(void (*fn)(void), const char *name, int32_t priority, uint32_t heap_pages)
 {
+    int32_t id;
+
     if (fn == NULL) {
         return KERR_INVALID;
     }
-    return task_create(&run_function, task_entry_of((uint32_t)fn), name, priority, heap_pages);
+    kernel_lock();
+    id = task_create(&run_function, task_entry_of((uint32_t)fn), name, priority, heap_pages);
+    kernel_unlock();
+    return id;
 }
 
 /* A heap_pages of 0 means DEFAULT_HEAP_PAGES. */

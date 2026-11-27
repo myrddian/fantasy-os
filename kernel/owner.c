@@ -6,8 +6,9 @@
  * through an export's shim counts as running the function the shim jumps to. */
 
 /* The program task whose code block holds entry, or task itself when none does. A program task
- * owns itself; a task that only holds a block, a thread that outlived its program in a file call
- * (unload.c), owns nothing else. Called with the lock held. */
+ * owns itself. A thread that outlived its program in a file call (unload.c) holds the block and,
+ * after task_disown, owns itself too, so a task spawned into that block meanwhile would be its
+ * thread until it ends, which it does once the call completes. Called with the lock held. */
 Task *task_owner_of(uint32_t entry, Task *task)
 {
     uint32_t i;
@@ -40,17 +41,16 @@ void task_disown(Task *task)
 }
 
 /* The function that the shim at address jumps to, or address when it is no live shim, so a task
- * spawned through another program's export runs, and is owned and ended, as that program's. */
+ * spawned through another program's export runs, and is owned and ended, as that program's.
+ * Called with the lock held, which the caller keeps until the task is made (task_spawn). */
 uint32_t task_entry_of(uint32_t address)
 {
     uint32_t index = (address - SHIM_BLOCK_START) / SHIM_SIZE;
     uint32_t target = address;
 
-    kernel_lock();
     if (address >= SHIM_BLOCK_START && address % SHIM_SIZE == 0 && index < symbols_count() &&
         symbols_table()[index].target != 0) {
         target = symbols_table()[index].target;
     }
-    kernel_unlock();
     return target;
 }

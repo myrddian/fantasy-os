@@ -88,7 +88,15 @@ who_line_faulted_and_with_a_kernel :: proc(t: ^testing.T) {
 	expect_contains(t, ui.who_line, "  PC ")
 	task := debugview.kernel(&v).info.current_task
 	expect_contains(t, ui.who_line, fmt.tprintf("task %d ", task))
-	expect_contains(t, ui.who_line, "+")
+	// The PC's place follows it. In the idle loop, boot.c's static boot, the first code of the
+	// kernel's text, no export lies below the PC, so the place is empty there; elsewhere it is an
+	// export and an offset.
+	pc := debugview.cpu(&v).state.native.ir_address
+	place := debugview.resolve(&v, pc)
+	expect_contains(t, ui.who_line, fmt.tprintf("PC %08X %s ", pc, place))
+	if place != "" {
+		expect_contains(t, ui.who_line, "+")
+	}
 }
 
 @(test)

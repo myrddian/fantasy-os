@@ -3,9 +3,10 @@
 # The editor /BIN/VI (system/tools/vi, ADR 0015), run from the shell on the real kernel through
 # MCP, on a scratch copy of the system disk that holds files in /S: a 40-line file whose first
 # line has words and whose second has a tab and a control byte, a file without a final newline,
-# an empty file, a file of 0D 0A lines, a 200-column line and 2,000 numbered lines. Each step sends
-# keys and reads the whole screen: rows 0 to 28 are the file and row 29 the status line. HEXDUMP and
-# LS -l then show that :wq on an unchanged file writes it again byte for byte.
+# an empty file, a file of 0D 0A lines, a 200-column line, 2,000 numbered lines and 100 KiB of
+# lines. Each step sends keys and reads the whole screen: rows 0 to 28 are the file and row 29 the
+# status line. HEXDUMP and LS -l then show that :wq on an unchanged file writes it again byte for
+# byte.
 set -eu
 
 mcp=$1
@@ -21,6 +22,7 @@ INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
 BOOT_CLOCKS=50000000 # boot, the mount and loading /BIN/SHELL
 STEP_CLOCKS=10000000 # loading VI, reading the file and drawing the screen
 BIG_CLOCKS=30000000  # loading VI and reading 2,000 lines
+HUGE_CLOCKS=50000000 # loading VI and reading 100 KiB, which takes about 40,000,000
 KEY_CLOCKS=1000000   # VI taking one key and drawing the status line again
 DRAW_CLOCKS=5000000  # VI drawing the file's rows again, about 4,000,000
 DOWN=$((0x01000000 | 0x10000 | 81)) # a press of the down arrow (SDL scancode 81), a key event
@@ -30,7 +32,7 @@ UP=$((0x01000000 | 0x10000 | 82))
 . "$(dirname "$0")/session.sh"
 
 # key TEXT [COUNT [DRAWS]]: types TEXT (a JSON string body) of COUNT keys, by default 1, at most
-# 32, the input FIFO's size. It runs a key's clocks for each and a draw's for each of the DRAWS
+# 30, which leaves a margin in the input FIFO's 32 slots. It runs a key's clocks for each and a draw's for each of the DRAWS
 # times the file's rows are drawn again, by default none, and reads the screen.
 key() {
     keys "$1"
@@ -60,10 +62,20 @@ printf 'one\r\ntwo\r\n' >"$scratch/crlf.txt"
 wide=$(repeat 0123456789 20)
 printf '%s\nend\n' "$wide" >"$scratch/wide.txt"
 seq 1 2000 | awk '{ print "line " $0 }' >"$scratch/big.txt"
+# About 100 KiB of lines of 6 to 70 bytes, so lines cross every 4 KiB boundary.
+awk 'BEGIN {
+    for (i = 1; i <= 2700; i++) {
+        s = "row " i " "
+        for (k = 0; k < (i * 7) % 61; k++) s = s "x"
+        print s
+    }
+}' >"$scratch/huge.txt"
+huge_size=$(wc -c <"$scratch/huge.txt" | tr -d ' ')
+[ "$huge_size" -gt 100000 ] || fail "huge.txt has only $huge_size bytes"
 img=$scratch/vi.img
 cp "$system_img" "$img"
 "$disk_tool" "$img" mkdir /S
-for f in a noeol empty crlf wide big; do
+for f in a noeol empty crlf wide big huge; do
     "$disk_tool" "$img" put "$scratch/$f.txt" "/S/$(echo "$f" | tr a-z A-Z).TXT"
 done
 
@@ -134,6 +146,16 @@ cmd 'run HEXDUMP /S/COPY.TXT'  # 59
 cmd 'run HEXDUMP /S/NEW.TXT'   # 60
 cmd 'run LS -l /S'             # 61
 cmd 'ls /'                     # 62
+cmd 'run VI /S/HUGE.TXT' "$HUGE_CLOCKS" # 63
+key ':wq\n' 40                 # 64: joining and writing 100 KiB
+cmd 'run LS -l /S/HUGE.TXT'    # 65
+# HEXDUMP windows across the 4 KiB and 64 KiB boundaries, in the middle and at the end.
+huge_windows="4090 65530 51200 $((huge_size - 20))"
+for offset in $huge_windows; do
+    keys "run HEXDUMP -s $offset " # the whole line needs more than the input FIFO's 32 slots
+    clocks "$KEY_CLOCKS"
+    cmd '-n 20 /S/HUGE.TXT'    # 66 to 69
+done
 finish "$img"
 
 lines_of() {
@@ -276,5 +298,22 @@ for name in NOEOL.TXT EMPTY.TXT CRLF.TXT; do
         .[3] == \"$name\" and (.[2] | tonumber) > $before)"
 done
 expect 62 '/> ls /' 'all(.[]; . != "NOPE/")' # the failed :w made nothing
+
+# :wq on 100 KiB writes it whole: the size, a new stamp and the bytes at each window are the same.
+view_file 63 'HUGE.TXT 1,1' 1 29 "$scratch/huge.txt"
+quit 64
+huge_before=$("$disk_tool" "$img" ls -l /S | awk -F '\t' '$1 == "HUGE.TXT" { print $3 }')
+expect 65 '/> run LS -l /S/HUGE.TXT' "(.[0] | split(\" \") | map(select(. != \"\"))) as \$f |
+    \$f[1] == \"$huge_size\" and (\$f[2] | tonumber) > $huge_before and \$f[3] == \"/S/HUGE.TXT\""
+dump_step=66
+for offset in $huge_windows; do
+    hexdump -C -s "$offset" -n 20 "$scratch/huge.txt" | grep -v '^[0-9a-f]*$' >"$scratch/dump"
+    set --
+    while IFS= read -r row; do
+        set -- "$@" "$row"
+    done <"$scratch/dump"
+    expect_lines "$dump_step" "/> run HEXDUMP -s $offset -n 20 /S/HUGE.TXT" '/>' "$@" 'exit 0'
+    dump_step=$((dump_step + 1))
+done
 
 echo "tools_vi: all tests passed"

@@ -7,8 +7,6 @@
 
 #include "../tool.HC"
 
-#define BUF_CHUNK 4096 // a save writes the file this many bytes at a time
-
 class ViLine {
     U8 *text; // NULL for an empty line that owns nothing
     U32 length;
@@ -30,7 +28,6 @@ class ViBuffer {
 };
 
 static class ViBuffer Buf;
-static U8 BufChunk[BUF_CHUNK];
 
 // Whether line at owns its text, rather than pointing into the file as read.
 static Bool BufOwns(U32 at)
@@ -218,60 +215,58 @@ static I32 BufLoad(const U8 *path)
     return BufIndex(size) ? 0 : KERR_NO_SPACE;
 }
 
-// Adds length bytes to the file at path through BufChunk, which holds *used bytes, writing the
-// chunk each time it fills: the first write replaces the file, later ones append. Returns 0 or a
-// negative code.
-static I32 BufPut(const U8 *path, const U8 *bytes, U32 length, U32 *used, Bool *started)
+// Joins the lines into one new allocation, which the caller frees: each line and a 0A after it,
+// but after the last only when newline. Sets *size to its bytes. Returns NULL for no memory.
+static U8 *BufJoin(Bool newline, U32 *size)
 {
-    while (length > 0) {
-        U32 n = BUF_CHUNK - *used < length ? BUF_CHUNK - *used : length;
-        I32 result;
+    U32 total = newline;
+    U32 at = 0;
+    U8 *out;
+    U32 i;
 
-        memcpy(BufChunk + *used, bytes, n);
-        *used += n;
-        bytes += n;
-        length -= n;
-        if (*used < BUF_CHUNK) {
-            break;
-        }
-        result = *started ? FileAppend(path, BufChunk, *used) : FileWrite(path, BufChunk, *used);
-        if (result < 0) {
-            return result;
-        }
-        *started = true;
-        *used = 0;
+    for (i = 0; i < Buf.count; i++) {
+        total += Buf.lines[i].length + (i + 1 < Buf.count);
     }
-    return 0;
+    out = malloc(total > 0 ? total : 1);
+    if (out == NULL) {
+        return NULL;
+    }
+    for (i = 0; i < Buf.count; i++) {
+        U32 length;
+        U8 *text = BufLine(i, &length);
+
+        memcpy(out + at, text, length);
+        at += length;
+        if (i + 1 < Buf.count || newline) {
+            out[at++] = '\n';
+        }
+    }
+    *size = total;
+    return out;
 }
 
 // Writes the lines to path, joined by 0A and with a final 0A when the file had one, or when it was
-// empty and gains text. A buffer of one empty line that ends in none writes no bytes. Sets *written
-// to the lines written. On success the buffer is unchanged and its file is path's. Returns 0 or a
-// negative code, which leaves the buffer as it was.
+// empty and gains text. A buffer of one empty line that ends in none writes no bytes. The text is
+// joined first and written with one FileWrite, which replaces the file whole or changes nothing.
+// Sets *written to the lines written. On success the buffer is unchanged and its file is path's.
+// Returns 0 or a negative code, which leaves the buffer and the file on disk as they were.
 static I32 BufSave(const U8 *path, U32 *written)
 {
     Bool empty = Buf.count == 1 && Buf.lines[0].length == 0;
     Bool newline = Buf.final_newline || (Buf.was_empty && !empty);
-    Bool started = false;
-    U32 used = 0;
-    I32 result = 0;
-    U32 i;
+    U32 size;
+    U8 *text;
+    I32 result;
 
     if (strlen(path) >= TOOL_PATH_MAX) {
         return KERR_INVALID;
     }
-    for (i = 0; i < Buf.count && result == 0; i++) {
-        U32 length;
-        U8 *text = BufLine(i, &length);
-
-        result = BufPut(path, text, length, &used, &started);
-        if (result == 0 && (i + 1 < Buf.count || newline)) {
-            result = BufPut(path, "\n", 1, &used, &started);
-        }
+    text = BufJoin(newline, &size);
+    if (text == NULL) {
+        return KERR_NO_SPACE;
     }
-    if (result == 0) {
-        result = started ? FileAppend(path, BufChunk, used) : FileWrite(path, BufChunk, used);
-    }
+    result = FileWrite(path, text, size);
+    free(text);
     if (result < 0) {
         return result;
     }

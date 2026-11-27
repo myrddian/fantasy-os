@@ -69,7 +69,9 @@ static Bool ExWrite(U8 *name)
         ViewSay("no file name");
         return false;
     }
-    ToolTrim(path);
+    if (name != NULL) {
+        ToolTrim(name);
+    }
     result = BufSave(path, &written);
     if (result < 0) {
         ExFail(path, result);

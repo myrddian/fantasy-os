@@ -21,8 +21,10 @@ that are not blank. Other keys do nothing.
 
 Commands:
   :w       write the file, ending each line with a newline but the last,
-           which ends with one when the file's did
-  :w NAME  write to NAME, which becomes the buffer's file
+           which ends with one when the file's did, or when the file was
+           empty or new and gains text
+  :w NAME  write to NAME, the rest of the line, which becomes the buffer's
+           file
   :q       quit; refused when there are unsaved changes
   :q!      quit without saving
   :wq      write, then quit if the write succeeded

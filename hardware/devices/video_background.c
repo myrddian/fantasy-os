@@ -36,17 +36,18 @@ static uint32_t map_pixel(const uint8_t *map, const uint8_t *state, uint32_t con
     return nibble == 0 ? 0 : 16 * (entry >> 12) + nibble;
 }
 
-static int64_t affine_coordinate(const uint8_t *state, enum video_word reference,
-                                 enum video_word row, int64_t center_x, int64_t center_y)
+static int64_t affine_coordinate(const VideoSceneRow *row, enum video_scene_target reference,
+                                 enum video_scene_target matrix, int64_t center_x, int64_t center_y)
 {
-    int64_t origin = video_signed_word(video_read(state, reference));
-    int64_t x_coefficient = video_signed_word(video_read(state, row));
-    int64_t y_coefficient = video_signed_word(video_read(state, row + 1));
+    int64_t origin = video_signed_word(row->values[reference]);
+    int64_t x_coefficient = video_signed_word(row->values[matrix]);
+    int64_t y_coefficient = video_signed_word(row->values[matrix + 1]);
 
     return video_floor_div17(2 * origin + x_coefficient * center_x + y_coefficient * center_y);
 }
 
-uint32_t video_background_sample(const uint8_t *state, uint32_t layer, uint32_t dx, uint32_t dy)
+uint32_t video_background_sample_row(const uint8_t *state, const VideoSceneRow *row, uint32_t layer,
+                                     uint32_t dx, uint32_t dy)
 {
     if (layer > 1) {
         return 0;
@@ -68,8 +69,8 @@ uint32_t video_background_sample(const uint8_t *state, uint32_t layer, uint32_t 
         /* Double pixel centers before applying the signed 16.16 matrix. */
         int64_t center_x = 2 * (int64_t)dx + 1;
         int64_t center_y = 2 * (int64_t)dy + 1;
-        sx = affine_coordinate(state, VIDEO_BG1_REF_X, VIDEO_BG1_PA, center_x, center_y);
-        sy = affine_coordinate(state, VIDEO_BG1_REF_Y, VIDEO_BG1_PC, center_x, center_y);
+        sx = affine_coordinate(row, COPPER_BG1_REF_X, COPPER_BG1_PA, center_x, center_y);
+        sy = affine_coordinate(row, COPPER_BG1_REF_Y, COPPER_BG1_PC, center_x, center_y);
         if (control & 0x2000u) {
             sx = video_mod(sx, 8 * width);
             sy = video_mod(sy, 8 * height);
@@ -77,7 +78,7 @@ uint32_t video_background_sample(const uint8_t *state, uint32_t layer, uint32_t 
             return 0;
         }
     } else {
-        uint32_t scroll = video_read(state, layer == 0 ? VIDEO_BG0_SCROLL : VIDEO_BG1_SCROLL);
+        uint32_t scroll = row->values[layer == 0 ? COPPER_BG0_SCROLL : COPPER_BG1_SCROLL];
         sx = (int64_t)(((uint64_t)dx + (scroll & 0xffffu)) % (8 * width));
         sy = (int64_t)(((uint64_t)dy + (scroll >> 16)) % (8 * height));
     }
@@ -85,4 +86,10 @@ uint32_t video_background_sample(const uint8_t *state, uint32_t layer, uint32_t 
     const uint32_t map_bytes = (CONS32_SPRITE_OFFSET - CONS32_MAP_OFFSET) / 2;
     const uint8_t *map = state + CONS32_MAP_OFFSET + layer * map_bytes;
     return map_pixel(map, state, control, width, (uint32_t)sx, (uint32_t)sy);
+}
+
+uint32_t video_background_sample(const uint8_t *state, uint32_t layer, uint32_t dx, uint32_t dy)
+{
+    VideoSceneRow row = video_copper_scene_base(state);
+    return video_background_sample_row(state, &row, layer, dx, dy);
 }

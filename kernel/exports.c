@@ -58,6 +58,7 @@ const KExport kernel_exports[] = {
     { "SymName", &SymName },
     { "FileReadAt", &FileReadAt },
     { "SoundAcquire", &SoundAcquire },
+    { "GraphicsAcquire", &GraphicsAcquire },
     { "FileStat", &FileStat },
     { "FileRename", &FileRename },
     { "TaskRunWith", &TaskRunWith },

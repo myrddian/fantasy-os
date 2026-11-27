@@ -4,14 +4,14 @@ import "core:encoding/endian"
 import "core:fmt"
 import cpu "cons32:simulator/bindings"
 
-// Snapshot v8 (spec/snapshots/format-v8.md): the header, the RAM size word, the CPU block, then
-// RAM of that size, ROM and the device payload. Restore also accepts v7, which has no RAM size
+// Snapshot v9 (spec/snapshots/format-v9.md): the header, the RAM size word, the CPU block, then
+// RAM of that size, ROM and the device payload. Restore also accepts v8, which has no RAM size
 // word and always holds 16 MiB of RAM.
-SNAPSHOT_HEADER :: "C32S\x08\x00\x00\x00"
-SNAPSHOT_V7_HEADER :: "C32S\x07\x00\x00\x00"
+SNAPSHOT_HEADER :: "C32S\x09\x00\x00\x00"
+SNAPSHOT_V8_HEADER :: "C32S\x08\x00\x00\x00"
 SNAPSHOT_CPU_START :: len(SNAPSHOT_HEADER) + 4
 SNAPSHOT_CPU_END :: SNAPSHOT_CPU_START + 8 * cpu.CPU_SNAPSHOT_WORDS
-// The end of RAM, the end of ROM and the size of a v8 snapshot of a machine with the default
+// The end of RAM, the end of ROM and the size of a v9 snapshot of a machine with the default
 // 16 MiB of RAM. snapshot_size gives the size for any machine.
 SNAPSHOT_RAM_END :: SNAPSHOT_CPU_END + cpu.RAM_BYTES
 SNAPSHOT_ROM_END :: SNAPSHOT_RAM_END + cpu.ROM_BYTES
@@ -28,7 +28,7 @@ Snapshot_Layout :: struct {
 	legacy:                     bool,
 }
 
-// The v8 snapshot size for this machine's RAM.
+// The v9 snapshot size for this machine's RAM.
 snapshot_size :: proc(machine: ^Machine) -> int {
 	return SNAPSHOT_CPU_END + int(machine.ram_bytes) + cpu.ROM_BYTES + cpu.DEVICE_BYTES
 }
@@ -53,7 +53,7 @@ save_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	return true
 }
 
-// Restores a v8 snapshot of the machine's RAM size, or a v7 snapshot into a 16 MiB machine. A
+// Restores a v9 snapshot of the machine's RAM size, or a v8 snapshot into a 16 MiB machine. A
 // rejected snapshot leaves the machine unchanged.
 restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	layout, ok := snapshot_layout(data)
@@ -115,8 +115,8 @@ snapshot_layout :: proc(data: []byte) -> (Snapshot_Layout, bool) {
 			ram_start = SNAPSHOT_CPU_END,
 			size = SNAPSHOT_CPU_END + int(ram_bytes) + cpu.ROM_BYTES + cpu.DEVICE_BYTES,
 		}, true
-	case SNAPSHOT_V7_HEADER:
-		cpu_start := len(SNAPSHOT_V7_HEADER)
+	case SNAPSHOT_V8_HEADER:
+		cpu_start := len(SNAPSHOT_V8_HEADER)
 		ram_start := cpu_start + 8 * cpu.CPU_SNAPSHOT_WORDS
 		return {
 			ram_bytes = cpu.RAM_BYTES,
@@ -129,7 +129,7 @@ snapshot_layout :: proc(data: []byte) -> (Snapshot_Layout, bool) {
 	return {}, false
 }
 
-// Validates a device payload. A v8 payload's RAM size word must equal the header's size. A v7
+// Validates a device payload. A v9 payload's RAM size word must equal the header's size. A v8
 // payload holds zero there, so it is checked as a copy that holds 16 MiB there, and the caller's
 // data is not modified.
 @(private = "file")

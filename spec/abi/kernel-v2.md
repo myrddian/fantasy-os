@@ -6,7 +6,7 @@ The kernel is C, compiled by `cons32cc` into one relocatable [kernel object](elf
 
 ## Memory map
 
-Let `T` be the RAM size, which the kernel reads from `RAM_SIZE` at `F005D000` ([peripherals v5](../devices/mmio-v5.md)). It is a multiple of 1 MiB from 16 MiB to 256 MiB, and `01000000` on the reference board.
+Let `T` be the RAM size, which the kernel reads from `RAM_SIZE` at `F005D000` ([peripherals v6](../devices/mmio-v6.md)). It is a multiple of 1 MiB from 16 MiB to 256 MiB, and `01000000` on the reference board.
 
 | Range | Use |
 | --- | --- |

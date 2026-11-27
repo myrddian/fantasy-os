@@ -1,7 +1,11 @@
 #include "video_internal.h"
 
+#include "video_blit.h"
+
 #define VIDEO_MAX_RENDER_EDGES                                                                     \
-    VIDEO_RENDER_EDGE_COUNT(2 * CONS32_SCENE_STRIDE * CONS32_SCREEN_HEIGHT, CONS32_SPRITE_BUDGET)
+    (VIDEO_RENDER_EDGE_COUNT(2 * CONS32_SCENE_STRIDE * CONS32_SCREEN_HEIGHT,                       \
+                             CONS32_SPRITE_BUDGET) +                                               \
+     VIDEO_COPPER_MAX_SCENE_EDGES)
 
 _Static_assert(VIDEO_MAX_RENDER_EDGES < VIDEO_CLOCK_HZ / VIDEO_REFRESH_HZ,
                "The longest render must fit inside the shortest vertical blank interval");
@@ -87,6 +91,110 @@ bool video_word_valid(enum video_word word, uint32_t value)
     return value == 0;
 }
 
+static bool copper_state_valid(const uint8_t *state, bool display, bool check_bank)
+{
+    uint32_t select = video_extension_read(state, display ? VIDEO_DISPLAY_COPPER_EFFECTIVE
+                                                          : VIDEO_SCENE_COPPER_EFFECTIVE);
+    uint32_t error = video_extension_read(state, display ? VIDEO_DISPLAY_COPPER_ERROR
+                                                         : VIDEO_SCENE_COPPER_ERROR);
+    if (select == 0) {
+        const uint32_t bad_list = UINT32_C(1) << 8;
+        const uint32_t index_mask = UINT32_C(0x3ff) << 16;
+        return error == 0 || ((error & bad_list) && (error & ~(index_mask | bad_list)) == 0);
+    }
+    return (select == 1 || select == 3) && error == 0 &&
+           (!check_bank || video_copper_scan(state, display, select).valid);
+}
+
+static bool private_surface_is_draw_page(enum video_surface surface, uint32_t front)
+{
+    switch (surface) {
+    case VIDEO_SURFACE_640_PAGE0:
+    case VIDEO_SURFACE_640_PAGE1:
+        return surface == VIDEO_SURFACE_640_PAGE1 - (front & 1);
+    case VIDEO_SURFACE_1024_PAGE0:
+    case VIDEO_SURFACE_1024_PAGE1:
+        return surface == VIDEO_SURFACE_1024_PAGE1 - (front >> 1);
+    default:
+        return true;
+    }
+}
+
+static bool active_blit_valid(const uint8_t *state, uint32_t edges, uint32_t front)
+{
+    uint32_t source = video_extension_read(state, VIDEO_BLIT_ACTIVE_SRC);
+    uint32_t destination = video_extension_read(state, VIDEO_BLIT_ACTIVE_DST);
+    uint32_t command = video_extension_read(state, VIDEO_BLIT_ACTIVE_COMMAND);
+    uint32_t operation = command & 3;
+    if (source > VIDEO_SURFACE_SCRATCH || destination > VIDEO_SURFACE_SCRATCH ||
+        destination == VIDEO_SURFACE_NONE || destination == VIDEO_SURFACE_640_DIRECT ||
+        destination == VIDEO_SURFACE_1024_DIRECT || operation == 0 ||
+        (command & ~UINT32_C(0xff03))) {
+        return false;
+    }
+
+    uint32_t size = video_extension_read(state, VIDEO_BLIT_ACTIVE_SIZE);
+    VideoBlit blit = {
+        .source = {(enum video_surface)source,
+                   video_extension_read(state, VIDEO_BLIT_ACTIVE_SRC_OFFSET),
+                   video_extension_read(state, VIDEO_BLIT_ACTIVE_SRC_STRIDE)},
+        .destination = {(enum video_surface)destination,
+                        video_extension_read(state, VIDEO_BLIT_ACTIVE_DST_OFFSET),
+                        video_extension_read(state, VIDEO_BLIT_ACTIVE_DST_STRIDE)},
+        .width = size & 0xffff,
+        .height = size >> 16,
+        .operation = (enum video_blit_operation)operation,
+    };
+    if (!private_surface_is_draw_page(blit.source.surface, front) ||
+        !private_surface_is_draw_page(blit.destination.surface, front) ||
+        !video_blit_operand_fits(blit.destination, blit.width, blit.height)) {
+        return false;
+    }
+    if (operation == VIDEO_BLIT_FILL) {
+        if (source != VIDEO_SURFACE_NONE || blit.source.offset != 0 || blit.source.stride != 0) {
+            return false;
+        }
+    } else if (!video_blit_operand_fits(blit.source, blit.width, blit.height) ||
+               (blit.source.stride != blit.destination.stride && video_blit_overlap(&blit))) {
+        return false;
+    }
+    return video_blit_cost(&blit) == edges;
+}
+
+static bool blit_state_valid(const uint8_t *state, bool render_busy, uint32_t front)
+{
+    uint32_t edges = video_extension_read(state, VIDEO_BLIT_EDGES);
+    uint32_t remaining = video_extension_read(state, VIDEO_BLIT_REMAINING);
+    if (video_extension_read(state, VIDEO_BLIT_RESULT) > VIDEO_BLIT_DESTINATION_SEALED ||
+        (edges != 0 && (edges < VIDEO_BLIT_MIN_EDGES || edges > VIDEO_BLIT_MAX_EDGES))) {
+        return false;
+    }
+    if (remaining != 0) {
+        return !render_busy && remaining <= edges && active_blit_valid(state, edges, front);
+    }
+    for (uint32_t word = VIDEO_BLIT_ACTIVE_SRC; word <= VIDEO_BLIT_ACTIVE_COMMAND; word++) {
+        if (video_extension_read(state, (enum video_extension_word)word) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool extension_valid(const uint8_t *state, bool render_busy)
+{
+    uint32_t scene = video_extension_read(state, VIDEO_SCENE_COPPER_SELECT);
+    uint32_t display = video_extension_read(state, VIDEO_DISPLAY_COPPER_SELECT);
+    uint32_t requested = video_extension_read(state, VIDEO_BUFFER_REQUESTED);
+    uint32_t active = video_extension_read(state, VIDEO_BUFFER_ACTIVE);
+    uint32_t front = video_extension_read(state, VIDEO_BUFFER_FRONT);
+    uint32_t pending = video_extension_read(state, VIDEO_BUFFER_PENDING);
+    return (scene | display | requested | active | front | pending) <= 3 &&
+           (pending & ~active) == 0 && video_extension_read(state, VIDEO_BLIT_COLOR) <= 0xff &&
+           video_extension_read(state, VIDEO_EXTENSION_RESERVED) == 0 &&
+           copper_state_valid(state, false, render_busy) && copper_state_valid(state, true, true) &&
+           blit_state_valid(state, render_busy, front);
+}
+
 uint32_t video_valid(const uint8_t *state)
 {
     for (uint32_t index = 0; index < CONS32_VIDEO_WORDS; index++) {
@@ -96,8 +204,9 @@ uint32_t video_valid(const uint8_t *state)
         }
     }
     uint32_t remaining = video_read(state, VIDEO_REMAINING);
-    if (video_read(state, VIDEO_STATE) == VIDEO_BUSY) {
-        return remaining != 0 && remaining <= video_read(state, VIDEO_RENDER_EDGES);
-    }
-    return remaining == 0;
+    bool busy = video_read(state, VIDEO_STATE) == VIDEO_BUSY;
+    bool countdown_valid =
+        busy ? remaining != 0 && remaining <= video_read(state, VIDEO_RENDER_EDGES)
+             : remaining == 0;
+    return countdown_valid && extension_valid(state, busy);
 }

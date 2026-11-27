@@ -3,6 +3,7 @@ package mcp
 import "core:encoding/json"
 import "core:fmt"
 import cpu "cons32:simulator/bindings"
+import "cons32:simulator/debugview"
 import "cons32:simulator/machine"
 
 // Machine-level debugging tools (ADR 0011 "Debugging through MCP"). Memory access is RAM only,
@@ -68,25 +69,25 @@ object_schema :: proc(required: ..string) -> Schema {
 	return schema
 }
 
-call_debug_tool :: proc(system: ^machine.Machine, id: json.Value, name: string, arguments: json.Object) -> bool {
+call_debug_tool :: proc(system: ^machine.Machine, call: Reply, name: string, arguments: json.Object) -> bool {
 	switch name {
 	case "memory_read":
-		return memory_read(system, id, arguments)
+		return memory_read(system, call, arguments)
 	case "memory_write":
-		return memory_write(system, id, arguments)
+		return memory_write(system, call, arguments)
 	case "breakpoint_set", "breakpoint_clear":
-		return breakpoint(system, id, name == "breakpoint_set", arguments)
+		return breakpoint(system, call, name == "breakpoint_set", arguments)
 	case "run_until":
-		return run_until(system, id, arguments)
+		return run_until(system, call, arguments)
 	case "stack_read":
-		return stack_read(system, id, arguments)
+		return stack_read(system, call, arguments)
 	case "step_native":
 		if len(arguments) != 0 {
-			return tool_error(id, "This tool accepts no arguments")
+			return tool_error(call, "This tool accepts no arguments")
 		}
-		return run_result(id, machine.step_native(system))
+		return run_result(call, machine.step_native(system))
 	}
-	return call_kernel_tool(system, id, name, arguments)
+	return call_kernel_tool(system, call, name, arguments)
 }
 
 // The optional width argument: 1 or 4, default 4. Reports whether it was valid.
@@ -114,74 +115,93 @@ debug_error_message :: proc(system: ^machine.Machine, error: machine.Debug_Error
 	return ""
 }
 
-memory_read :: proc(system: ^machine.Machine, id: json.Value, arguments: json.Object) -> bool {
+memory_read :: proc(system: ^machine.Machine, call: Reply, arguments: json.Object) -> bool {
 	address, address_valid := unsigned_argument(arguments["address"], 0, system.ram_bytes - 1)
 	count, count_valid := unsigned_argument(arguments["count"], 1, machine.MAX_ACCESS_COUNT)
 	width, extra, width_valid := width_argument(arguments)
 	if len(arguments) != 2 + extra || !address_valid || !count_valid || !width_valid {
 		message := fmt.tprintf("address is 0 to %08X, count 1 to 256 and width 1 or 4", system.ram_bytes - 1)
-		return tool_error(id, message)
+		return tool_error(call, message)
 	}
 	values, error := machine.read_memory(system, address, int(count), width)
 	if error != .None {
-		return tool_error(id, debug_error_message(system, error))
+		return tool_error(call, debug_error_message(system, error))
 	}
-	return tool_result(id, struct { address: u32, width: int, values: []u32 }{address, width, values})
+	return tool_result(call, struct { address: u32, width: int, values: []u32 }{address, width, values})
 }
 
-memory_write :: proc(system: ^machine.Machine, id: json.Value, arguments: json.Object) -> bool {
+memory_write :: proc(system: ^machine.Machine, call: Reply, arguments: json.Object) -> bool {
 	address, address_valid := unsigned_argument(arguments["address"], 0, system.ram_bytes - 1)
 	list, is_list := arguments["values"].(json.Array)
 	width, extra, width_valid := width_argument(arguments)
 	if len(arguments) != 2 + extra || !address_valid || !is_list || !width_valid {
 		message := fmt.tprintf("address is 0 to %08X, values an array and width 1 or 4", system.ram_bytes - 1)
-		return tool_error(id, message)
+		return tool_error(call, message)
 	}
 	limit := u32(0xff) if width == 1 else 0xffffffff
 	values := make([]u32, len(list))
 	for entry, index in list {
 		value, valid := unsigned_argument(entry, 0, limit)
 		if !valid {
-			return tool_error(id, fmt.tprintf("Every value must be an integer from 0 to %d", limit))
+			return tool_error(call, fmt.tprintf("Every value must be an integer from 0 to %d", limit))
 		}
 		values[index] = value
 	}
 	if error := machine.write_memory(system, address, values, width); error != .None {
-		return tool_error(id, debug_error_message(system, error))
+		return tool_error(call, debug_error_message(system, error))
 	}
-	return tool_result(id, struct { written: int }{len(values)})
+	return tool_result(call, struct { written: int }{len(values)})
 }
 
-breakpoint :: proc(system: ^machine.Machine, id: json.Value, set: bool, arguments: json.Object) -> bool {
+breakpoint :: proc(
+	system: ^machine.Machine,
+	call: Reply,
+	set: bool,
+	arguments: json.Object,
+	view: ^debugview.Debug_View = nil,
+) -> bool {
 	address, valid := unsigned_argument(arguments["address"], 0, 0xffffffff)
 	if len(arguments) != 1 || !valid {
-		return tool_error(id, "address must be a 32-bit unsigned integer")
+		return tool_error(call, "address must be a 32-bit unsigned integer")
 	}
-	if set && !machine.set_breakpoint(system, address) {
-		return tool_error(id, fmt.tprintf("The address must be word aligned and at most %d breakpoints may be set",
+	ok: bool
+	if view != nil {
+		ok = debugview.set_breakpoint(view, address) if set else debugview.clear_breakpoint(view, address)
+	} else {
+		ok = machine.set_breakpoint(system, address) if set else machine.clear_breakpoint(system, address)
+	}
+	if set && !ok {
+		return tool_error(call, fmt.tprintf("The address must be word aligned and at most %d breakpoints may be set",
 			machine.MAX_BREAKPOINTS))
 	}
-	if !set && !machine.clear_breakpoint(system, address) {
-		return tool_error(id, "No breakpoint is set at that address")
+	if !ok {
+		return tool_error(call, "No breakpoint is set at that address")
 	}
-	points := system.breakpoints
-	return tool_result(id, struct { breakpoints: []u32 }{points.addresses[:points.count]})
+	points: [machine.MAX_BREAKPOINTS]u32
+	count := 0
+	for point in system.breakpoints.addresses[:system.breakpoints.count] {
+		if view == nil || debugview.has_breakpoint(view, point) {
+			points[count] = point
+			count += 1
+		}
+	}
+	return tool_result(call, struct { breakpoints: []u32 }{points[:count]})
 }
 
-run_until :: proc(system: ^machine.Machine, id: json.Value, arguments: json.Object) -> bool {
+run_until :: proc(system: ^machine.Machine, call: Reply, arguments: json.Object) -> bool {
 	clocks, valid := unsigned_argument(arguments["clocks"], 1, machine.MAX_RUN_CLOCKS)
 	if len(arguments) != 1 || !valid {
-		return tool_error(id, fmt.tprintf("clocks must be an integer from 1 to %d", machine.MAX_RUN_CLOCKS))
+		return tool_error(call, fmt.tprintf("clocks must be an integer from 1 to %d", machine.MAX_RUN_CLOCKS))
 	}
 	run, reason := machine.run_until(system, clocks)
-	return tool_result(id, struct {
+	return tool_result(call, struct {
 		stop: machine.Stop_Reason,
 		clocks, retired: u64,
 		state: machine.State,
 	}{reason, run.clocks, run.retired, run.state}, run.state.fault != .None)
 }
 
-stack_read :: proc(system: ^machine.Machine, id: json.Value, arguments: json.Object) -> bool {
+stack_read :: proc(system: ^machine.Machine, call: Reply, arguments: json.Object) -> bool {
 	kind, is_string := arguments["kind"].(json.String)
 	limit, limit_valid := unsigned_argument(arguments["max"], 1, machine.MAX_STACK_ENTRIES)
 	_, has_limit := arguments["max"]
@@ -189,11 +209,11 @@ stack_read :: proc(system: ^machine.Machine, id: json.Value, arguments: json.Obj
 		limit, limit_valid = machine.MAX_FRAMES, true
 	}
 	if len(arguments) != 1 + int(has_limit) || !is_string || (kind != "data" && kind != "frames") || !limit_valid {
-		return tool_error(id, "kind must be data or frames and max 1 to 256")
+		return tool_error(call, "kind must be data or frames and max 1 to 256")
 	}
 	if kind == "data" {
 		values := machine.read_data_stack(system, int(limit))
-		return tool_result(id, struct { values: []u32 }{values})
+		return tool_result(call, struct { values: []u32 }{values})
 	}
-	return tool_result(id, struct { frames: []machine.Call_Frame }{machine.frame_chain(system, int(limit))})
+	return tool_result(call, struct { frames: []machine.Call_Frame }{machine.frame_chain(system, int(limit))})
 }

@@ -189,6 +189,7 @@ void input_interrupt(void);
 void input_set_home(int32_t id);
 void input_queue_put(uint32_t event);
 void sound_task_end(Task *task);
+void graphics_task_end(Task *task);
 void input_task_end(Task *task);
 
 /* fs.c: the file system lock. An ending task gives it up, and a kill of its owner waits. It also

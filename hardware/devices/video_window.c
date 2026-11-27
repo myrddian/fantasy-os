@@ -1,19 +1,40 @@
 #include "video_internal.h"
 
+#include "video_extension_internal.h"
+
 typedef struct {
     uint32_t base;
     uint32_t bytes;
     uint32_t offset;
-    bool frozen_during_render;
 } VideoRegion;
 
 static const VideoRegion regions[] = {
-    {CONS32_GFX_BASE, CONS32_HIRES_BYTES, CONS32_HIRES_OFFSET, false},
-    {0xf0200000, CONS32_MAP_OFFSET - CONS32_TILE_OFFSET, CONS32_TILE_OFFSET, true},
-    {0xf0240000, CONS32_SPRITE_OFFSET - CONS32_MAP_OFFSET, CONS32_MAP_OFFSET, true},
-    {0xf0250000, CONS32_SCENE_PALETTE_OFFSET - CONS32_SPRITE_OFFSET, CONS32_SPRITE_OFFSET, false},
-    {0xf0252000, VIDEO_PALETTE_BYTES, CONS32_SCENE_PALETTE_OFFSET, false},
+    {0xf0250000, CONS32_SCENE_PALETTE_OFFSET - CONS32_SPRITE_OFFSET, CONS32_SPRITE_OFFSET},
+    {0xf0252000, VIDEO_PALETTE_BYTES, CONS32_SCENE_PALETTE_OFFSET},
 };
+
+static bool copper_bank_locked(const uint8_t *state, uint32_t slot)
+{
+    uint32_t select;
+    if (slot < 2) {
+        if (video_read(state, VIDEO_STATE) != VIDEO_BUSY) {
+            return false;
+        }
+        select = video_extension_read(state, VIDEO_SCENE_COPPER_EFFECTIVE);
+    } else {
+        select = video_extension_read(state, VIDEO_DISPLAY_COPPER_EFFECTIVE);
+    }
+    return select == (1u | ((slot & 1) << 1));
+}
+
+static uint64_t copper_window(uint8_t *state, uint32_t offset, bool write, uint32_t data,
+                              uint32_t lanes)
+{
+    if (write && copper_bank_locked(state, offset / CONS32_COPPER_BANK_BYTES)) {
+        return BUS_FAILURE;
+    }
+    return device_transfer_bytes(state + CONS32_COPPER_BANK_OFFSET + offset, write, data, lanes);
+}
 
 uint64_t cons32_video_bus(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
                           uint32_t lanes, uint32_t waited)
@@ -27,18 +48,25 @@ uint64_t cons32_video_bus(uint8_t *state, uint32_t command, uint32_t address, ui
     if (waited < 1) {
         return 0;
     }
-    if ((address & 3u) || lanes == 0 || lanes > 15) {
+    if (address < CONS32_GFX_BASE || address >= CONS32_GFX_END || (address & 3u) || lanes == 0 ||
+        lanes > 15) {
         return BUS_FAILURE;
     }
 
     bool write = command == CONS32_BUS_WRITE;
+    uint32_t relative;
+    enum video_surface surface = video_surface_resolve(state, address, &relative);
+    if (surface != VIDEO_SURFACE_NONE) {
+        return video_surface_transfer(state, surface, relative, write, data, lanes);
+    }
+    if (address >= CONS32_COPPER_BANK_BASE &&
+        address - CONS32_COPPER_BANK_BASE < 4 * CONS32_COPPER_BANK_BYTES) {
+        return copper_window(state, address - CONS32_COPPER_BANK_BASE, write, data, lanes);
+    }
     for (uint32_t i = 0; i < sizeof(regions) / sizeof(regions[0]); i++) {
         const VideoRegion *region = &regions[i];
         if (address < region->base || address - region->base >= region->bytes) {
             continue;
-        }
-        if (write && region->frozen_during_render && video_read(state, VIDEO_STATE) == VIDEO_BUSY) {
-            return BUS_FAILURE;
         }
         return device_transfer_bytes(state + region->offset + (address - region->base), write, data,
                                      lanes);

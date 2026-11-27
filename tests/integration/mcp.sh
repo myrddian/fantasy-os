@@ -51,7 +51,7 @@ printf '%s\n' "$responses" | jq -e -s '
     ($r["4"].result.tools | map(.name) ==
         ["machine_reset", "cpu_inspect", "run_clocks", "step_microinstruction",
          "input_push", "mailbox_send", "mailbox_receive", "scratch_read",
-         "console_type", "console_read", "memory_read", "memory_write", "step_native",
+         "console_type", "console_read", "video_inspect", "memory_read", "memory_write", "step_native",
          "breakpoint_set", "breakpoint_clear", "run_until", "stack_read", "sound_inspect", "sound_measure",
          "crash_report", "task_list", "symbol_lookup"]) and
     ($r["4"].result.tools[8].inputSchema ==
@@ -94,6 +94,8 @@ printf '%s\n' "$responses" | jq -e -s '
     ([.[] | select(.id == null)] | length == 4 and all(.[]; .error.code == -32700)) and
     ($r["18"].result == {})
 ' >/dev/null
+
+sh "$(dirname "$0")/mcp-video.sh" "$1"
 
 "$1" "$2" <<'REQUESTS' | jq -e -s '
     length == 4 and

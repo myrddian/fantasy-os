@@ -14,9 +14,17 @@ static void layout_constants(void)
     assert(CONS32_SPRITE_OFFSET == 11935488);
     assert(CONS32_SCENE_PALETTE_OFFSET == 11943680);
     assert(CONS32_SCENE_OFFSET == 11945728);
-    assert(CONS32_SCENE_OFFSET + 2 * CONS32_SCENE_BYTES == CONS32_DEVICE_BYTES);
-    assert(CONS32_DEVICE_BYTES == 12560128);
-    assert(cons32_cpu_abi_version() == 10);
+    assert(CONS32_VIDEO_EXTENSION_OFFSET == 12560128);
+    assert(CONS32_VIDEO_EXTENSION_WORDS == 32);
+    assert(CONS32_COPPER_PALETTE_OFFSET == 12560256);
+    assert(CONS32_COPPER_BANK_OFFSET == 12561280);
+    assert(CONS32_BLIT_SCRATCH_OFFSET == 12594048);
+    assert(CONS32_RASTER_640_PAGE0_OFFSET == 12856192);
+    assert(CONS32_RASTER_640_PAGE1_OFFSET == 13163392);
+    assert(CONS32_RASTER_1024_PAGE0_OFFSET == 13470592);
+    assert(CONS32_RASTER_1024_PAGE1_OFFSET == 14257024);
+    assert(CONS32_DEVICE_BYTES == 15043456);
+    assert(cons32_cpu_abi_version() == 11);
 }
 
 static void video_reset_values(uint8_t *state)

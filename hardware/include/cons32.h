@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define CONS32_ABI_VERSION UINT32_C(10)
+#define CONS32_ABI_VERSION UINT32_C(11)
 #define CONS32_CONTROL_WORDS UINT32_C(4096)
 #define CONS32_A_WORDS UINT32_C(256)
 #define CONS32_M_WORDS UINT32_C(16)
@@ -14,7 +14,7 @@
 #define CONS32_STACK_BUFFER_WORDS UINT32_C(64)
 #define CONS32_PREFETCH_WORDS UINT32_C(2)
 /* RAM is a whole number of CONS32_RAM_UNIT_BYTES from CONS32_RAM_BYTES, the default, up to
- * CONS32_RAM_MAX_BYTES (spec/bus/memory-v4.md). */
+ * CONS32_RAM_MAX_BYTES (spec/bus/memory-v5.md). */
 #define CONS32_RAM_BYTES UINT32_C(0x01000000)
 #define CONS32_RAM_MAX_BYTES UINT32_C(0x10000000)
 #define CONS32_RAM_UNIT_BYTES UINT32_C(0x00100000)

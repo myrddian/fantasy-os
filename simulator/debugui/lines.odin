@@ -18,6 +18,7 @@ Hover_Kind :: enum {
 	Disassembly_Line,
 	Memory_Word,
 	Stack_Word,
+	IO_Scroll,
 }
 
 // ui_frame clears it at the start of every frame, so a pane calls set_hover while it runs, and
@@ -59,6 +60,8 @@ doc_text :: proc(ui: ^Ui) -> string {
 		)
 	case .Memory_Word, .Stack_Word:
 		return fmt.bprintf(ui.doc_buf[:], "%08X  M open this address in Memory", ui.hover.address)
+	case .IO_Scroll:
+		return "Mouse: wheel scrolls I/O state"
 	case .None:
 	}
 	return DEFAULT_DOC_LINE

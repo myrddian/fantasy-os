@@ -33,6 +33,9 @@ bool test_task_wait(void);
 bool test_task_kill(void);
 bool test_task_heap(void);
 bool test_task_limits(void);
+bool test_graphics_exit(void);
+bool test_graphics_kill(void);
+bool test_graphics_trap(void);
 
 bool test_input_calls(void);
 bool test_input_queue(void);

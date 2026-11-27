@@ -82,7 +82,9 @@ expect_lines 6 '/> cat /README.TXT' '/>' "CONS-32 system disk" "" \
     "/BIN/CC compiles, /BIN/LD links and /BIN/MAKE builds programs on the machine." \
     "CC finds the system headers in /SYS/INCLUDE. /SRC/T is a project to try:" \
     "cd /SRC/T, then run MAKE, then run ./HELLO." "" \
-    "run copper  Play Copper Steps" "run synth   Play the synth demo" "run modplay Choose a MOD file"
+    "run copper  Play Copper Steps" "run synth   Play the synth demo" "run modplay Choose a MOD file" \
+    "run copblit Rainbow Copper, wobbling logo and a Blitter-filled vector demo" \
+    "            Press Q or Ctrl-C to return to the shell."
 expect_lines 7 '/> cat /NOPE' '/>' "error: cannot show '/NOPE': not found"
 expect_lines 8 '/> mkdir /TMP' '/>'
 expect_lines 9 '/> ls' '/>' "BIN/" "DEMO/" "MUSIC/" "README.TXT" "SYS/" "SRC/" "TMP/"
@@ -257,5 +259,17 @@ hello='HELLO from HolyC32'
 expect_lines 1 'CONS-32 kernel 2' '' "$hello"
 expect_lines 2 'CONS-32 kernel 2' '' "$hello" "$hello" "$hello" "$hello" "$hello" \
     "error: /BIN/SHELL ended 5 times in a row within a second; not restarting it"
+
+# Session 7: run the disk's graphics demo and return to the foreground shell.
+start graphics
+cmd 'run copblit' 20000000
+keys 'q'
+clocks 3000000
+screen
+finish
+
+graphic_banner='COPBLIT. Q or Ctrl-C returns to the shell.'
+expect 1 '/> run copblit' '.[0] == "COPBLIT. Q or Ctrl-C returns to the shell." and all(.[]; test("^TRAP|^exit") | not)'
+expect_lines 2 '/> run copblit' '/>' "$graphic_banner" 'exit 0'
 
 echo "shell: all tests passed"

@@ -6,11 +6,15 @@ void test_video_frame(void);
 void test_video_background(void);
 void test_video_affine_bg(void);
 void test_video_compose(void);
+void test_video_copper_scene(void);
+void test_video_copper_display(void);
 void test_video_sprite(void);
 void test_video_rotate(void);
 void test_video_priority(void);
 void test_video_budget(void);
 void test_video_valid(void);
+void test_video_blit(void);
+void test_video_raster(void);
 
 int main(void)
 {
@@ -20,11 +24,15 @@ int main(void)
     test_video_background();
     test_video_affine_bg();
     test_video_compose();
+    test_video_copper_scene();
+    test_video_copper_display();
     test_video_sprite();
     test_video_rotate();
     test_video_priority();
     test_video_budget();
     test_video_valid();
+    test_video_blit();
+    test_video_raster();
     puts("video tests passed");
     return 0;
 }

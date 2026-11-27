@@ -1,5 +1,24 @@
 #include "video_internal.h"
 
+#include "video_extension_internal.h"
+
+#include <string.h>
+
+enum video_presentation_target {
+    COPPER_PRESENT_CONTROL,
+    COPPER_PRESENT_ORIGIN,
+    COPPER_PRESENT_CLIP_ORIGIN,
+    COPPER_PRESENT_CLIP_SIZE,
+    COPPER_PRESENT_KEY,
+    COPPER_PRESENT_TARGETS,
+};
+
+typedef struct {
+    uint32_t words[COPPER_PRESENT_TARGETS];
+    const uint8_t *front;
+    uint32_t front_size;
+} VideoPresentation;
+
 static Video_Box video_rect(uint32_t origin, uint32_t size, int32_t scale)
 {
     int32_t left = video_signed_halfword(origin);
@@ -12,44 +31,94 @@ static Video_Box video_rect(uint32_t origin, uint32_t size, int32_t scale)
     };
 }
 
-static void compose_raster(const uint8_t *state, const uint8_t *raster, uint8_t *rgb,
-                           uint32_t pixels)
+static void compose_raster_row(const uint8_t *palette, const uint8_t *raster, uint8_t *rgb,
+                               uint32_t width)
 {
-    const uint8_t *palette = state + CONS32_PALETTE_OFFSET;
-    for (uint32_t i = 0; i < pixels; i++) {
+    for (uint32_t i = 0; i < width; i++) {
         video_store_rgb(rgb + 3 * i, palette + 4 * raster[i]);
     }
 }
 
-static void compose_scene(const uint8_t *state, const uint8_t *raster, uint8_t *rgb, int32_t width,
-                          int32_t height)
+static void compose_scene_row(const VideoPresentation *presentation, const uint8_t *palette,
+                              const uint8_t *raster, uint8_t *rgb, int32_t y, int32_t width)
 {
-    uint32_t control = video_read(state, VIDEO_DISPLAY_CONTROL);
+    uint32_t control = presentation->words[COPPER_PRESENT_CONTROL];
     if ((control & 1) == 0) {
         return;
     }
 
     int32_t scale = (control & 2) != 0 ? 2 : 1;
-    Video_Box scene = video_rect(video_read(state, VIDEO_DISPLAY_ORIGIN),
-                                 video_read(state, VIDEO_FRONT_SIZE), scale);
-    Video_Box clip = video_rect(video_read(state, VIDEO_DISPLAY_CLIP_ORIGIN),
-                                video_read(state, VIDEO_DISPLAY_CLIP_SIZE), 1);
+    Video_Box scene =
+        video_rect(presentation->words[COPPER_PRESENT_ORIGIN], presentation->front_size, scale);
+    Video_Box clip = video_rect(presentation->words[COPPER_PRESENT_CLIP_ORIGIN],
+                                presentation->words[COPPER_PRESENT_CLIP_SIZE], 1);
     Video_Box window =
-        video_intersect(video_intersect(scene, clip), (Video_Box){0, 0, width, height});
-    uint32_t key = video_read(state, VIDEO_DISPLAY_KEY);
-    const uint8_t *front =
-        state + CONS32_SCENE_OFFSET + CONS32_SCENE_BYTES * video_read(state, VIDEO_FRONT);
-    const uint8_t *palette = state + CONS32_SCENE_PALETTE_OFFSET + VIDEO_PALETTE_BYTES;
+        video_intersect(video_intersect(scene, clip), (Video_Box){0, y, width, y + 1});
+    if (window.top >= window.bottom) {
+        return;
+    }
 
-    for (int32_t y = window.top; y < window.bottom; y++) {
-        const uint8_t *row = front + CONS32_SCENE_STRIDE * ((y - scene.top) / scale);
-        for (int32_t x = window.left; x < window.right; x++) {
-            int32_t pixel = width * y + x;
-            if (raster[pixel] == key) {
-                uint8_t index = row[(x - scene.left) / scale];
-                video_store_rgb(rgb + 3 * pixel, palette + 4 * index);
-            }
+    uint32_t key = presentation->words[COPPER_PRESENT_KEY];
+    const uint8_t *row = presentation->front + CONS32_SCENE_STRIDE * ((y - scene.top) / scale);
+    for (int32_t x = window.left; x < window.right; x++) {
+        if (raster[x] == key) {
+            uint8_t index = row[(x - scene.left) / scale];
+            video_store_rgb(rgb + 3 * x, palette + 4 * index);
         }
+    }
+}
+
+static VideoPresentation presentation_base(const uint8_t *state)
+{
+    VideoPresentation presentation = {
+        .front = state + CONS32_SCENE_OFFSET + CONS32_SCENE_BYTES * video_read(state, VIDEO_FRONT),
+        .front_size = video_read(state, VIDEO_FRONT_SIZE),
+    };
+    for (uint32_t target = 0; target < COPPER_PRESENT_TARGETS; target++) {
+        enum video_word word = (enum video_word)(VIDEO_DISPLAY_CONTROL + target);
+        presentation.words[target] = video_read(state, word);
+    }
+    return presentation;
+}
+
+static void display_moves(VideoCopperCursor *cursor, uint32_t row, VideoPresentation *presentation,
+                          uint8_t *raster_palette, uint8_t *scene_palette)
+{
+    uint32_t target, value;
+    while (video_copper_next(cursor, row, &target, &value)) {
+        if (target < COPPER_PRESENT_TARGETS) {
+            presentation->words[target] = value;
+        } else if (target < VIDEO_COPPER_SCENE_PALETTE) {
+            le_write(raster_palette + 4 * (target - VIDEO_COPPER_RASTER_PALETTE), value);
+        } else {
+            le_write(scene_palette + 4 * (target - VIDEO_COPPER_SCENE_PALETTE), value);
+        }
+    }
+}
+
+static void compose_planes(const uint8_t *state, const uint8_t *raster, uint8_t *rgb,
+                           uint32_t width, uint32_t height)
+{
+    VideoPresentation presentation = presentation_base(state);
+    VideoCopperCursor cursor = video_copper_begin(state, true);
+    const uint8_t *raster_palette = state + CONS32_PALETTE_OFFSET;
+    const uint8_t *scene_palette = state + CONS32_SCENE_PALETTE_OFFSET + VIDEO_PALETTE_BYTES;
+    uint8_t raster_overrides[VIDEO_PALETTE_BYTES];
+    uint8_t scene_overrides[VIDEO_PALETTE_BYTES];
+    if (cursor.bank != NULL) {
+        memcpy(raster_overrides, state + CONS32_COPPER_PALETTE_OFFSET, VIDEO_PALETTE_BYTES);
+        memcpy(scene_overrides, scene_palette, VIDEO_PALETTE_BYTES);
+        raster_palette = raster_overrides;
+        scene_palette = scene_overrides;
+    }
+
+    for (uint32_t y = 0; y < height; y++) {
+        const uint8_t *raster_row = raster + width * y;
+        uint8_t *rgb_row = rgb + 3 * width * y;
+        display_moves(&cursor, y, &presentation, raster_overrides, scene_overrides);
+        compose_raster_row(raster_palette, raster_row, rgb_row, width);
+        compose_scene_row(&presentation, scene_palette, raster_row, rgb_row, (int32_t)y,
+                          (int32_t)width);
     }
 }
 
@@ -65,9 +134,9 @@ uint32_t cons32_video_compose(const uint8_t *state, uint8_t *rgb, uint32_t capac
 
     uint32_t mode = reg_read(state, MODE);
     if (hires || mode != 1) {
-        const uint8_t *raster = hires ? state + CONS32_HIRES_OFFSET : state;
-        compose_raster(state, raster, rgb, w * h);
-        compose_scene(state, raster, rgb, (int32_t)w, (int32_t)h);
+        enum video_surface surface = video_raster_surface(state, hires, true);
+        const uint8_t *raster = state + video_surface_region(surface).offset;
+        compose_planes(state, raster, rgb, w, h);
     }
     if (!hires && (mode == 1 || mode == 2)) {
         video_draw_text(state, rgb, mode == 1);

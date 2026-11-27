@@ -1,24 +1,28 @@
 # Synchronous memory bus v4
 
-Bus memory v4 extends [v3](memory-v3.md) with a RAM size that the board sets, as [ADR 0016](../../docs/adr/0016-memory-layout.md) decides. The transaction protocol, byte lanes, wait counts, ERROR rules and CPU-side timing are those of v3. [Peripherals v5](../devices/mmio-v5.md) adds the `RAM_SIZE` register that reports the size.
+Bus memory v4 extends [v3](memory-v3.md) inside its existing graphics window. The CPU remains the
+sole bus master. The video device performs Blitter transfers through its own graphics memory
+ports, with admission and duration specified by [peripherals v5](../devices/mmio-v5.md#blitter).
 
-| Address range | Device | Permissions | Wait edges before READY |
+| Range | Contents added | Wait edges before READY | Access edges |
 | --- | --- | --- | --- |
-| `00000000` to `RAM_SIZE − 1` | RAM | Read and write | 1 |
-| `RAM_SIZE` to `EFFFFFFF` | Unmapped | None | 0, returns ERROR |
-| `F0000000–F005FFFF` | [Memory-mapped devices](../devices/mmio-v5.md) | Per device | 0 |
-| `F0100000–F02FFFFF` | [Graphics memory window](memory-v3.md) | Per region | 1 |
-| `FFFE0000–FFFFFFFF` | 128 KiB ROM | Read | 2 |
-| All other addresses | Unmapped | None | 0, returns ERROR |
+| `F0254000–F0255FFF` | Scene Copper bank 0 | 1 | 3 |
+| `F0256000–F0257FFF` | Scene Copper bank 1 | 1 | 3 |
+| `F0258000–F0259FFF` | Display Copper bank 0 | 1 | 3 |
+| `F025A000–F025BFFF` | Display Copper bank 1 | 1 | 3 |
+| `F0260000–F029FFFF` | 256 KiB graphics scratch | 1 | 3 |
 
-## RAM size
+The new windows support all four byte lanes. Remaining unassigned ranges return ERROR, including
+`F0252400–F0253FFF`, `F025C000–F025FFFF` and `F02A0000–F02FFFFF`.
 
-- The RAM size is a whole number of MiB from 16 MiB (`01000000`) to 256 MiB (`10000000`). The reference board has 16 MiB, the default.
-- The size is fixed for the life of a machine. Reset, microcode installation and native image loads do not change it. A snapshot records it ([format v8](../snapshots/format-v8.md)).
-- The unmapped test address is `RAM_SIZE`, the first byte above RAM. On the reference board it is `01000000`, as in v2 and v3.
-- RAM ends below `10000000` on every board, so it never reaches the device window.
-- Cold initialization fills all of RAM with zero. A native image load clears all of RAM, then writes the image at address zero. v1 to v3 images use the same fixed layouts as before, inside the first 16 MiB.
+The two existing framebuffer windows retain their addresses and wait counts. A window selects a
+physical framebuffer according to its raster's buffered state. The original store and two private
+pages have the same row stride and byte-lane behavior. The CPU window resolves to either the
+original store or the private draw page. Scanout uses the original store or the private front page.
+[Buffered raster rules](../devices/mmio-v5.md#buffered-rasters)
 
-## Hosts
+Reads and writes rejected by Copper, framebuffer, render or Blitter locks return ERROR without
+modifying state. Legacy framebuffer refusals occur at the existing zero-wait response. The
+graphics window evaluates its locks on the normal ready edge, after the existing wait.
 
-The monitor, the desktop and MCP take `--ram-mib N` with N from 16 to 256. Any other value, or a second `--ram-mib`, is a usage error. Without the option the machine has 16 MiB.
+Superseded by [bus memory v5](memory-v5.md), which makes the RAM size a board setting.

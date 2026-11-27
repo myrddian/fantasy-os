@@ -35,9 +35,9 @@ Item :: struct {
 	maximum: u32,
 }
 
-TOOL_COUNT :: 10 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT + KERNEL_TOOL_COUNT
+TOOL_COUNT :: 11 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT + KERNEL_TOOL_COUNT
 
-list_tools :: proc(id: json.Value) -> bool {
+list_tools :: proc(call: Reply, desktop: bool) -> bool {
 	empty := Schema{type = "object", properties = make(map[string]Property)}
 	clocks := Schema{
 		type = "object",
@@ -65,7 +65,7 @@ list_tools :: proc(id: json.Value) -> bool {
 		required = {"text"},
 	}
 	text.properties["text"] = {type = "string"}
-	base := [10]Tool{
+	base := [?]Tool{
 		{"machine_reset", "Restore the boot microprogram and reset the CPU and volatile devices.", empty},
 		{"cpu_inspect", "Read CPU state, flags, 16 words of each scratchpad and native stack state.", empty},
 		{"run_clocks", "Run up to the requested number of clock edges, stopping at halt or fault.", clocks},
@@ -76,6 +76,7 @@ list_tools :: proc(id: json.Value) -> bool {
 		{"scratch_read", "Read 1 to 64 words of scratchpad A (256 words) or M (16 words).", scratch},
 		{"console_type", "Queue text as Unicode character events. It fails if the input FIFO lacks room.", text},
 		{"console_read", "Read the 80x30 text screen as 30 UTF-8 lines, trailing blanks trimmed, and the cursor.", empty},
+		{"video_inspect", "Inspect scene, Copper, raster page and Blitter state without advancing clocks.", empty},
 	}
 	tools: [TOOL_COUNT]Tool
 	copy(tools[:len(base)], base[:])
@@ -85,76 +86,84 @@ list_tools :: proc(id: json.Value) -> bool {
 	copy(tools[len(base) + len(extra):], sound[:])
 	kernel := kernel_tools()
 	copy(tools[len(base) + len(extra) + len(sound):], kernel[:])
-	return reply(id, struct { tools: [TOOL_COUNT]Tool }{tools})
+	if desktop {
+		return list_desktop_tools(call, tools[:], empty)
+	}
+	return reply(call, struct { tools: [TOOL_COUNT]Tool }{tools})
 }
 
-call_tool :: proc(server: ^Server, id: json.Value, params: json.Object) -> bool {
+call_tool :: proc(server: ^Server, call: Reply, params: json.Object) -> bool {
 	name, has_name := params["name"].(json.String)
 	if !has_name {
-		return rpc_error(id, -32602, "A tool name is required")
+		return rpc_error(call, -32602, "A tool name is required")
 	}
 
 	value, has_args := params["arguments"]
 	arguments, is_object := value.(json.Object)
 	if has_args && !is_object {
-		return rpc_error(id, -32602, "Tool arguments must be an object")
+		return rpc_error(call, -32602, "Tool arguments must be an object")
+	}
+	if server.view != nil {
+		return call_desktop_tool(server.view, call, name, arguments)
 	}
 
-	system := &server.system
+	system := server.system
 	switch name {
 	case "run_clocks":
 		clocks, valid := clock_budget(arguments["clocks"])
 		if len(arguments) != 1 || !valid {
-			return tool_error(id, fmt.tprintf("clocks must be an integer from 1 to %d", machine.MAX_CLOCKS))
+			return tool_error(call, fmt.tprintf("clocks must be an integer from 1 to %d", machine.MAX_CLOCKS))
 		}
 		run, ok := machine.run_clocks(system, clocks)
 		if !ok {
-			return tool_error(id, "Clock budget rejected")
+			return tool_error(call, "Clock budget rejected")
 		}
-		return run_result(id, run)
+		return run_result(call, run)
 	case "scratch_read":
-		return scratch_read(system, id, arguments)
+		return scratch_read(system, call, arguments)
 	case "console_type":
-		return console_type(system, id, arguments)
+		return console_type(system, call, arguments)
+	case "video_inspect":
+		return video_inspect(system, call, arguments)
 	case "sound_inspect":
-		return sound_inspect(system, id, arguments)
+		return sound_inspect(system, call, arguments)
 	case "sound_measure":
-		return sound_measure(system, id, arguments)
+		return sound_measure(system, call, arguments)
 	case "input_push", "mailbox_send":
 		word, valid := unsigned_argument(arguments["word"], 0, 0xffffffff)
 		if len(arguments) != 1 || !valid {
-			return tool_error(id, "word must be a 32-bit unsigned integer")
+			return tool_error(call, "word must be a 32-bit unsigned integer")
 		}
 		if name == "input_push" {
 			if !machine.push_input(system, word) {
-				return tool_error(id, "Input FIFO is full")
+				return tool_error(call, "Input FIFO is full")
 			}
 		} else if !machine.send_mail(system, word) {
-			return tool_error(id, "Inbound mailbox is full")
+			return tool_error(call, "Inbound mailbox is full")
 		}
-		return tool_result(id, struct { accepted: bool }{true})
+		return tool_result(call, struct { accepted: bool }{true})
 	case "machine_reset", "cpu_inspect", "step_microinstruction", "mailbox_receive", "console_read":
 		if len(arguments) != 0 {
-			return tool_error(id, "This tool accepts no arguments")
+			return tool_error(call, "This tool accepts no arguments")
 		}
 		switch name {
 		case "machine_reset":
 			if !machine.reset(system) {
-				return tool_error(id, "Boot image rejected")
+				return tool_error(call, "Boot image rejected")
 			}
-			return cpu_inspect(system, id)
+			return cpu_inspect(system, call)
 		case "cpu_inspect":
-			return cpu_inspect(system, id)
+			return cpu_inspect(system, call)
 		case "step_microinstruction":
-			return run_result(id, machine.step_micro(system))
+			return run_result(call, machine.step_micro(system))
 		case "console_read":
-			return console_read(system, id)
+			return console_read(system, call)
 		case "mailbox_receive":
 			word, present := machine.receive_mail(system)
-			return tool_result(id, struct { present: bool, word: u32 }{present, word})
+			return tool_result(call, struct { present: bool, word: u32 }{present, word})
 		}
 	}
-	return call_debug_tool(system, id, name, arguments)
+	return call_debug_tool(system, call, name, arguments)
 }
 
 clock_budget :: proc(value: json.Value) -> (u32, bool) {
@@ -175,24 +184,24 @@ unsigned_argument :: proc(value: json.Value, minimum, maximum: u32) -> (u32, boo
 	return 0, false
 }
 
-run_result :: proc(id: json.Value, result: machine.Run_Result) -> bool {
-	return tool_result(id, result, result.state.fault != .None)
+run_result :: proc(call: Reply, result: machine.Run_Result) -> bool {
+	return tool_result(call, result, result.state.fault != .None)
 }
 
-tool_result :: proc(id: json.Value, result: $T, is_error := false) -> bool {
+tool_result :: proc(call: Reply, result: $T, is_error := false) -> bool {
 	data, error := json.marshal(result, JSON_OPTIONS)
 	if error != nil {
 		return false
 	}
-	return reply(id, struct {
+	return reply(call, struct {
 		content: [1]Text_Content,
 		structuredContent: T,
 		isError: bool,
 	}{{{"text", string(data)}}, result, is_error})
 }
 
-tool_error :: proc(id: json.Value, message: string) -> bool {
-	return reply(id, struct {
+tool_error :: proc(call: Reply, message: string) -> bool {
+	return reply(call, struct {
 		content: [1]Text_Content,
 		isError: bool,
 	}{{{"text", message}}, true})
@@ -203,19 +212,19 @@ Text_Content :: struct {
 	text: string,
 }
 
-scratch_read :: proc(system: ^machine.Machine, id: json.Value, arguments: json.Object) -> bool {
+scratch_read :: proc(system: ^machine.Machine, call: Reply, arguments: json.Object) -> bool {
 	bank_name, is_string := arguments["bank"].(json.String)
 	start, start_valid := unsigned_argument(arguments["start"], 0, 255)
 	count, count_valid := unsigned_argument(arguments["count"], 1, 64)
 	if len(arguments) != 3 || !is_string || (bank_name != "A" && bank_name != "M") ||
 	   !start_valid || !count_valid {
-		return tool_error(id, "bank must be A or M, start 0 to 255 and count 1 to 64")
+		return tool_error(call, "bank must be A or M, start 0 to 255 and count 1 to 64")
 	}
 	bank := cpu.Bank.A if bank_name == "A" else cpu.Bank.M
 	buffer: [64]u32
 	words, ok := machine.read_scratch(system, bank, start, count, buffer[:])
 	if !ok {
-		return tool_error(id, "Range is outside the scratchpad bank (A has 256 words, M has 16)")
+		return tool_error(call, "Range is outside the scratchpad bank (A has 256 words, M has 16)")
 	}
-	return tool_result(id, struct { words: []u32 }{words})
+	return tool_result(call, struct { words: []u32 }{words})
 }

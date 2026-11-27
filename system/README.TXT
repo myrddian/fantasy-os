@@ -11,3 +11,5 @@ cd /SRC/T, then run MAKE, then run ./HELLO.
 run copper  Play Copper Steps
 run synth   Play the synth demo
 run modplay Choose a MOD file
+run copblit Rainbow Copper, wobbling logo and a Blitter-filled vector demo
+            Press Q or Ctrl-C to return to the shell.

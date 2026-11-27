@@ -169,7 +169,7 @@ At boot the kernel exports each entry of its export table, in order, so the firs
 | Program end | `exit`, `abort` |
 | Other | `abs` |
 
-After them come the core calls in this order: `TaskSpawnFn`, `TaskExit`, `TaskKill`, `TaskYield`, `TaskSleep`, `TaskWait`, `TaskId`, `TimeMs`, `FileRead`, `FileWrite`, `FileAppend`, `FileDelete`, `FileSize`, `DirMake`, `DirList`, `DirChange`, `DirCurrent`, `TaskRun`, `TaskInfo`, `TaskForeground`, `GetChar`, `KeyAvail`, `SymLookup` and `SymName`. New shims for `FileReadAt`, `SoundAcquire`, `FileStat`, `FileRename`, `TaskRunWith`, `TaskArgv`, `GetEvent`, `ConGoto`, `ConClear`, `ConPutAt`, `ConSize`, `MemInfo`, `TaskMem`, `SessionPath` and `EventAvail` follow these, in that order.
+After them come the core calls in this order: `TaskSpawnFn`, `TaskExit`, `TaskKill`, `TaskYield`, `TaskSleep`, `TaskWait`, `TaskId`, `TimeMs`, `FileRead`, `FileWrite`, `FileAppend`, `FileDelete`, `FileSize`, `DirMake`, `DirList`, `DirChange`, `DirCurrent`, `TaskRun`, `TaskInfo`, `TaskForeground`, `GetChar`, `KeyAvail`, `SymLookup` and `SymName`. New shims for `FileReadAt`, `SoundAcquire`, `GraphicsAcquire`, `FileStat`, `FileRename`, `TaskRunWith`, `TaskArgv`, `GetEvent`, `ConGoto`, `ConClear`, `ConPutAt`, `ConSize`, `MemInfo`, `TaskMem`, `SessionPath` and `EventAvail` follow these, in that order.
 
 - The console exports keep the runtime's meaning, and each one holds interrupts off for the whole call, because every task shares the console. So do the [console output](#console-output) calls. A task that traps inside one leaves no lock behind ([traps](#traps)).
 - `malloc`, `free`, `realloc` and `calloc` use the calling task's heap ([task heaps](#task-heaps)).
@@ -286,6 +286,18 @@ cooperative. It is available to any task and does not restrict guest MMIO access
 When the owner exits, is killed or traps, task cleanup stops all eight sample channels, writes zero
 to all eight synth CONTROL registers and disables the filter output before making the claim available
 to another task. This ends new sound from those sources. Queued PCM and sample RAM are preserved.
+
+### Graphics device ownership
+
+`I32 GraphicsAcquire()` reserves the [graphics effects](../devices/mmio-v5.md) for the calling task.
+It returns 0 for a new claim or a repeated call by the owner, -6 if another task holds the claim,
+and -4 from the idle task. This is cooperative and leaves guest MMIO accesses available.
+
+On an initial claim, the kernel saves MODE, RASTER, PRESENT_CONTROL, PRESENT_ORIGIN,
+PRESENT_CLIP_ORIGIN, PRESENT_CLIP_SIZE and PRESENT_KEY. When the owner exits, is killed or traps,
+the kernel writes GRAPHICS_RELEASE and restores the saved working registers before releasing the
+claim. The release cancels pending page flips and disables buffered raster routing and the display
+Copper at vertical blank. An admitted blit completes on its original schedule.
 
 ### Programs
 

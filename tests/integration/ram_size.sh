@@ -1,5 +1,5 @@
 #!/bin/sh
-# Checks --ram-mib and the RAM_SIZE register (bus memory v4) in the monitor and MCP. The desktop's
+# Checks --ram-mib and the RAM_SIZE register (bus memory v5) in the monitor and MCP. The desktop's
 # option is checked by tests/integration/desktop.sh.
 # Usage: sh tests/integration/ram_size.sh build/cons32-monitor build/cons32-native build/cons32-mcp
 set -eu
@@ -11,7 +11,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
 
-# --ram-mib sets the RAM size that RAM_SIZE at F005D000 reports (bus memory v4).
+# --ram-mib sets the RAM size that RAM_SIZE at F005D000 reports (bus memory v5).
 for size in 15 257 17.5 ''; do
     status=0
     "$monitor" --ram-mib "$size" > /dev/null 2> "$scratch/err" || status=$?
@@ -30,7 +30,7 @@ PROGRAM
 "$native" asm "$scratch/ram-size.s32" > "$scratch/ram-size.c32n"
 "$monitor" --native "$scratch/ram-size.c32n" | grep -q ' TOS=01000000$'
 "$monitor" --ram-mib 32 --native "$scratch/ram-size.c32n" --save "$scratch/ram32.c32s" | grep -q ' TOS=02000000$'
-test "$(wc -c < "$scratch/ram32.c32s" | tr -d ' ')" -eq 46290060
+test "$(wc -c < "$scratch/ram32.c32s" | tr -d ' ')" -eq 48773388
 "$monitor" --ram-mib 32 --restore "$scratch/ram32.c32s" | grep -q '^Halted at'
 status=0
 "$monitor" --restore "$scratch/ram32.c32s" > /dev/null 2> "$scratch/err" || status=$?

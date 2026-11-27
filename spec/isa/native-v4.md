@@ -1,12 +1,12 @@
 # CONS-32 native ISA v4
 
-Native ISA v4 is [v3](native-v3.md) with the power-on layout of [ADR 0016](../../docs/adr/0016-memory-layout.md#native-isa-v4): the stacks sit at the top of RAM, wherever that is, and the pair heap starts empty. Opcodes 00–3C, trap reasons 1–12, trap delivery, interrupts, context registers and the scratchpad conventions are those of v3 and v2, except where this file amends them. It runs on [CPU v1](../microarchitecture/processor-v1.md) with the ABI v7 `Memory_Error` vector, on RAM of any size that [bus memory v4](../bus/memory-v4.md) allows.
+Native ISA v4 is [v3](native-v3.md) with the power-on layout of [ADR 0016](../../docs/adr/0016-memory-layout.md#native-isa-v4): the stacks sit at the top of RAM, wherever that is, and the pair heap starts empty. Opcodes 00–3C, trap reasons 1–12, trap delivery, interrupts, context registers and the scratchpad conventions are those of v3 and v2, except where this file amends them. It runs on [CPU v1](../microarchitecture/processor-v1.md) with the ABI v7 `Memory_Error` vector, on RAM of any size that [bus memory v5](../bus/memory-v5.md) allows.
 
 Clock counts are implementation-defined and not normative, as in v2 and v3.
 
 ## Memory layout
 
-Let `T` be the RAM size, which the reset microcode reads from `RAM_SIZE` at `F005D000` ([peripherals v5](../devices/mmio-v5.md)) with one bus read. On the reference board `T` is `01000000`.
+Let `T` be the RAM size, which the reset microcode reads from `RAM_SIZE` at `F005D000` ([peripherals v6](../devices/mmio-v6.md)) with one bus read. On the reference board `T` is `01000000`.
 
 | Region | Inclusive byte addresses | Use |
 | --- | --- | --- |

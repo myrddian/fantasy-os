@@ -1,7 +1,7 @@
 #ifndef CONS32_PLATFORM_H
 #define CONS32_PLATFORM_H
 
-/* The CONS-32 platform: device registers and windows (spec/devices/mmio-v4.md),
+/* The CONS-32 platform: device registers and windows (spec/devices/mmio-v6.md),
  * the text console and the Print helper. Plain C: every register is a volatile pointer. */
 
 #include <stdarg.h>
@@ -143,6 +143,8 @@
      (((uint32_t)(wcode) & 3u) << 4) | (((uint32_t)(hcode) & 3u) << 6) |                              \
      (((uint32_t)(block) & 7u) << 8) | (((uint32_t)(affine) & 1u) << 12) |                            \
      (((uint32_t)(wrap) & 1u) << 13))
+
+#include <cons32_copper_blitter.h>
 
 #define CONS32_TEXT_COLUMNS 80
 #define CONS32_TEXT_ROWS 30

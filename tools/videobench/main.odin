@@ -10,7 +10,8 @@ import "cons32:simulator/machine"
 
 SCENE_WIDTH :: 640
 SCENE_HEIGHT :: 480
-FRAME_EDGES :: 266_667
+CLOCKS_PER_SECOND :: 16_000_000
+FRAMES_PER_SECOND :: 60
 SPRITE_SAMPLES :: 393_216
 RENDER_EDGES :: 175_616
 TILE_RAM :: 0xf0200000
@@ -22,7 +23,7 @@ main :: proc() {
 		fmt.eprintln("Usage: cons32-videobench [--iterations N]")
 		os.exit(2)
 	}
-	if !benchmark(iterations) {
+	if !benchmark(iterations, false) || !benchmark(iterations, true) {
 		os.exit(1)
 	}
 }
@@ -40,10 +41,10 @@ parse_iterations :: proc(args: []string) -> (int, bool) {
 		}
 	}
 	value, ok := strconv.parse_int(args[1], 10)
-	return value, ok && value > 0 && value <= max(int) / (2 * size_of(time.Duration))
+	return value, ok && value > 0 && value <= max(int) / (3 * size_of(time.Duration))
 }
 
-benchmark :: proc(iterations: int) -> bool {
+benchmark :: proc(iterations: int, extended: bool) -> bool {
 	system: machine.Machine
 	if !machine.init(&system) {
 		fmt.eprintln("Could not initialize the CONS-32 machine")
@@ -58,36 +59,39 @@ benchmark :: proc(iterations: int) -> bool {
 	}
 	defer delete(pixels)
 
-	timings, timing_error := make([]time.Duration, 2 * iterations)
+	timings, timing_error := make([]time.Duration, 3 * iterations)
 	if timing_error != nil {
 		fmt.eprintln("Could not allocate timing samples")
 		return false
 	}
 	defer delete(timings)
 	render := timings[:iterations]
-	compose := timings[iterations:]
+	blit := timings[iterations:2 * iterations]
+	compose := timings[2 * iterations:]
 
-	devices := &system.devices[0]
-	if !setup_scene(devices) {
+	if !setup_scene(&system.devices[0]) {
 		return false
 	}
+	clock: u64
+	if extended && !setup_copper_blitter(&system, &clock) {
+		return false
+	}
+	edges := u32(COPPER_RENDER_EDGES) if extended else u32(RENDER_EDGES)
 	for i in 0..<iterations {
-		start := time.tick_now()
-		reply := cpu.cons32_devices_bus(devices, .Write, cpu.VIDEO_BASE + 0x004, 1, 15)
-		render[i] = time.tick_since(start)
-		edges, _ := machine.video_peek(&system, machine.VIDEO_RENDER_EDGES_OFFSET)
-		samples, _ := machine.video_peek(&system, machine.VIDEO_SPRITE_SAMPLES_OFFSET)
-		if reply != cpu.BUS_READY || edges != RENDER_EDGES || samples != SPRITE_SAMPLES {
-			fmt.eprintfln("Unexpected benchmark workload: render_edges=%d sprite_samples=%d", edges, samples)
+		duration, ok := measure_render(&system, edges)
+		if !ok {
 			return false
 		}
-		// At 16 MHz and 60 Hz, every third vblank takes one edge fewer.
-		interval := FRAME_EDGES - int(i % 3 == 2)
-		for _ in 0..<interval {
-			cpu.cons32_devices_tick(devices)
+		render[i] = duration
+		advance_blank(&system, &clock)
+		if extended {
+			blit[i], ok = measure_blit(&system, &clock)
+			if !ok {
+				return false
+			}
 		}
 
-		start = time.tick_now()
+		start := time.tick_now()
 		composed := machine.frame_rgb(&system, pixels)
 		compose[i] = time.tick_since(start)
 		if !composed {
@@ -95,8 +99,44 @@ benchmark :: proc(iterations: int) -> bool {
 			return false
 		}
 	}
-	fmt.printfln("render_edges=%d render_ns=%d compose_ns=%d", RENDER_EDGES, i64(median(render)), i64(median(compose)))
+	print_timings(extended, edges, median(render), median(blit), median(compose))
 	return true
+}
+
+measure_render :: proc(system: ^machine.Machine, expected_edges: u32) -> (time.Duration, bool) {
+	start := time.tick_now()
+	reply := cpu.cons32_devices_bus(&system.devices[0], .Write, cpu.VIDEO_BASE + 0x004, 1, 15)
+	duration := time.tick_since(start)
+	edges, _ := machine.video_peek(system, machine.VIDEO_RENDER_EDGES_OFFSET)
+	samples, _ := machine.video_peek(system, machine.VIDEO_SPRITE_SAMPLES_OFFSET)
+	if reply != cpu.BUS_READY || edges != expected_edges || samples != SPRITE_SAMPLES {
+		fmt.eprintfln("Unexpected benchmark workload: render_edges=%d sprite_samples=%d", edges, samples)
+		return 0, false
+	}
+	return duration, true
+}
+
+advance_blank :: proc(system: ^machine.Machine, clock: ^u64) {
+	// Round the next 60 Hz boundary up to a whole 16 MHz edge.
+	frame := clock^ * FRAMES_PER_SECOND / CLOCKS_PER_SECOND + 1
+	next := (frame * CLOCKS_PER_SECOND + FRAMES_PER_SECOND - 1) / FRAMES_PER_SECOND
+	advance_edges(system, clock, next - clock^)
+}
+
+advance_edges :: proc(system: ^machine.Machine, clock: ^u64, edges: u64) {
+	for _ in 0..<edges {
+		cpu.cons32_devices_tick(&system.devices[0])
+	}
+	clock^ += edges
+}
+
+print_timings :: proc(extended: bool, edges: u32, render, blit, compose: time.Duration) {
+	if extended {
+		fmt.printfln("copper_render_edges=%d blit_edges=%d copper_render_ns=%d blit_ns=%d copper_compose_ns=%d",
+			edges, BLIT_EDGES, i64(render), i64(blit), i64(compose))
+		return
+	}
+	fmt.printfln("render_edges=%d render_ns=%d compose_ns=%d", edges, i64(render), i64(compose))
 }
 
 median :: proc(samples: []time.Duration) -> time.Duration {
@@ -154,7 +194,7 @@ write_sprite :: proc(devices: ^u8, index: u32, words: []u32) -> bool {
 
 write_video :: proc(devices: ^u8, address, value: u32) -> bool {
 	reply: u64
-	if address < TILE_RAM {
+	if address < cpu.GFX_BASE {
 		reply = cpu.cons32_devices_bus(devices, .Write, address, value, 15)
 	} else {
 		reply = cpu.cons32_video_bus(devices, .Write, address, value, 15, 1)

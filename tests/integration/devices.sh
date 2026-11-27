@@ -84,8 +84,8 @@ if "$monitor" --restore "$scratch/v4.c32s" > "$scratch/v4.log" 2>&1; then
     exit 1
 fi
 grep -F 'invalid CONS-32 snapshot' "$scratch/v4.log" >/dev/null
-test "$(od -An -tx1 -N 12 "$scratch/full.c32s" | tr -d '[:space:]')" = 433332530800000000000001
-test "$(wc -c < "$scratch/full.c32s" | tr -d '[:space:]')" = 29512844
+test "$(od -An -tx1 -N 12 "$scratch/full.c32s" | tr -d '[:space:]')" = 433332530900000000000001
+test "$(wc -c < "$scratch/full.c32s" | tr -d '[:space:]')" = 31996172
 
 "$mcp" "$program" <<'REQUESTS' > "$scratch/mcp.json"
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"device-test","version":"1"}}}

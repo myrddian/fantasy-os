@@ -1,24 +1,30 @@
-package mcp
+package main
 
 import "core:fmt"
 import "core:os"
 import cpu "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
-USAGE :: "Usage: cons32-mcp [PROGRAM.c32u | PROGRAM.c32n] [--disk FILE] [--ram-mib N] [--symbols KERNEL.o]"
+USAGE :: "Usage: cons32-mcp [PROGRAM.c32u | PROGRAM.c32n] [--disk FILE] [--ram-mib N] [--symbols KERNEL.o]\n" +
+	"       cons32-mcp --attach SOCKET"
 
 Options :: struct {
-	program, disk, symbols: string,
-	ram_bytes:              u32,
+	program, disk, symbols, attach: string,
+	ram_bytes:                      u32,
 }
 
 // Reads the command line after the program name. The disk is read-only here: it is loaded and never
-// written back.
+// written back. --attach takes no other option: the desktop owns the machine and its RAM size.
 parse_options :: proc(args: []string) -> (options: Options, ok: bool) {
+	if len(args) == 2 && args[0] == "--attach" && args[1] != "" {
+		return {attach = args[1]}, true
+	}
 	options.ram_bytes = cpu.RAM_BYTES
 	explicit_ram := false
 	for index := 0; index < len(args); index += 1 {
 		switch {
+		case args[index] == "--attach":
+			return {}, false
 		case args[index] == "--ram-mib":
 			index += 1
 			if explicit_ram || index == len(args) {

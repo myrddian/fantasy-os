@@ -198,7 +198,7 @@ load_rom_file :: proc(system: ^machine.Machine, path: string) -> bool {
 }
 
 restore_file :: proc(system: ^machine.Machine, path: string) -> bool {
-	// A v7 file is four bytes shorter than v8, and a larger file is rejected by its length.
+	// A v8 file is four bytes shorter than v9, and a larger file is rejected by its length.
 	data, err := make([]byte, machine.snapshot_size(system) + 1)
 	if err != nil {
 		fmt.eprintln("Could not allocate a snapshot read buffer")

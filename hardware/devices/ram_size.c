@@ -1,6 +1,6 @@
 #include "internal.h"
 
-/* A board's RAM is whole MiB from 16 MiB to 256 MiB (spec/bus/memory-v4.md). */
+/* A board's RAM is whole MiB from 16 MiB to 256 MiB (spec/bus/memory-v5.md). */
 bool ram_size_valid(uint32_t ram_bytes)
 {
     return ram_bytes >= CONS32_RAM_BYTES && ram_bytes <= CONS32_RAM_MAX_BYTES &&

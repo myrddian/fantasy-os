@@ -192,4 +192,4 @@ Machine reset is volatile, like the framebuffer:
 
 The block medium and sample RAM are still preserved.
 
-Superseded by [peripherals v5](mmio-v5.md), which adds the RAM_SIZE register.
+Superseded by [peripherals v5](mmio-v5.md), which adds the Copper lists, buffered rasters and the Blitter.

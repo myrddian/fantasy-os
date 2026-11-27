@@ -1,32 +1,20 @@
 # C/Odin ABI v10
 
-ABI v10 extends [v9](c-odin-v9.md) with the RAM size of [bus memory v4](../bus/memory-v4.md) and the `RAM_SIZE` register of [peripherals v5](../devices/mmio-v5.md). Odin checks `cons32_cpu_abi_version() == 10` before allocation. The device array keeps `CONS32_DEVICE_BYTES = 12560128` bytes and follows the [snapshot v8 device layout](../snapshots/format-v8.md#device-payload-v5).
+ABI v10 extends [v9](c-odin-v9.md) with [peripherals v5](../devices/mmio-v5.md) graphics state.
+Odin checks `cons32_cpu_abi_version() == 10` before allocating machine state. The canonical
+`CONS32_DEVICE_BYTES` grows to **15,043,456**. Offsets through the end of the v4 graphics block
+are inherited. [Device payload v5](../snapshots/format-v8.md#device-payload-v5)
 
-```c
-#define CONS32_RAM_BYTES UINT32_C(0x01000000)
-#define CONS32_RAM_MAX_BYTES UINT32_C(0x10000000)
-#define CONS32_RAM_UNIT_BYTES UINT32_C(0x00100000)
+The entry points, address ranges and maximum RGB capacity from v9 stay the same:
 
-uint64_t cons32_memory_cycle(uint8_t *ram, const uint8_t *rom, uint32_t ram_bytes, uint32_t command,
-                             uint32_t address, uint32_t data, uint32_t lanes, uint32_t waited);
-void cons32_devices_reset(uint8_t *state, uint32_t ram_bytes);
-```
+- `cons32_video_bus` serves the new Copper and scratch windows with the existing graphics wait
+  count. Legacy framebuffer access still enters through `cons32_devices_bus`.
+- `cons32_video_peek` reads the new readable video offsets without side effects or advancing
+  clocks. Invalid or unreadable offsets return 0 without modifying the result.
+- `cons32_video_compose` resolves the active raster, Copper display list, front page, scene and
+  text. Its result is row-major RGB. The desktop texture and monitor export consume these bytes.
+  An inspection or composition call leaves the device payload unchanged.
 
-- `CONS32_RAM_BYTES` is the default and the minimum RAM size, not the only one. A valid size is a multiple of `CONS32_RAM_UNIT_BYTES` from `CONS32_RAM_BYTES` to `CONS32_RAM_MAX_BYTES`.
-- `cons32_memory_cycle` takes the RAM size in bytes after `rom`. The caller owns `ram`, which holds `ram_bytes` bytes of a valid size. An address at or above `ram_bytes` that is not a ROM read returns READY | ERROR.
-- `cons32_devices_reset` stores `ram_bytes`, a valid size, in the RAM_SIZE state word. It still preserves the block medium and sample RAM.
-- `cons32_devices_valid` also requires a valid size in the RAM_SIZE word.
-- The Odin `machine.init` takes `ram_bytes`, 16 MiB by default, and rejects an invalid size. The machine passes its size to every memory cycle and device reset.
+Reset initializes the new state and continues preserving the mounted disk and sample RAM.
 
-## Native images
-
-`load_native` selects a fourth microcode image for C32N version 4, built from the same shared sources:
-
-| Image | Selected by | Initialization |
-| --- | --- | --- |
-| v4 | C32N version 4 | The layout of the RAM size and the trap delivery of [native ISA v4](../isa/native-v4.md) |
-
-The v1 to v3 images and their selection are those of [v7](c-odin-v7.md#native-images).
-
-- `load_native` rejects a v4 image that ends above `ram_bytes − 200000h` and leaves the machine unchanged. `native_load_error` gives a host the reason, which names both sizes for such an image.
-- `NATIVE_IMAGE_CAPACITY` is the largest image any machine can load, a v4 image for 256 MiB. A host reads one byte more, so that it reads every loadable file whole.
+Superseded by [ABI v11](c-odin-v11.md), which passes the RAM size to the bus and the devices.

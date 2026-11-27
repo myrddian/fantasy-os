@@ -2,8 +2,12 @@ package debugview
 
 import "cons32:simulator/machine"
 
-// Snapshots of the CPU, the trap frame, memory and the stacks. Each read is a machine package
-// read that MCP also uses, so memory is RAM only and no device register is ever touched.
+// Snapshots of the CPU, the trap frame, memory, stacks and device state through the machine package.
+// Memory is RAM only. The I/O snapshot reads device state without a guest bus transaction.
+
+io_state :: proc(v: ^Debug_View) -> machine.IO_State {
+	return machine.inspect_io(v.machine)
+}
 
 // The CPU as the CPU pane shows it; IE is state.native.ie. FP is A12, and the trap frame is
 // decoded while a trap is being delivered (in_trap).

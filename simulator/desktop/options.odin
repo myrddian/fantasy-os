@@ -6,13 +6,14 @@ import cpu "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
 USAGE :: "Usage: cons32-desktop [--once] [--vblanks N] [--frame FILE] [--debug] [--ram-mib N] " +
-	"[--disk FILE [--disk-out FILE]] [--symbols KERNEL.o] PROGRAM.c32n"
+	"[--listen SOCKET] [--disk FILE [--disk-out FILE]] [--symbols KERNEL.o] PROGRAM.c32n"
 
 Options :: struct {
-	program, frame, disk, disk_out, symbols: string,
-	vblanks, ram_bytes:                      u32,
-	once:                                    bool,
-	debug:                                   bool, // open the debugger at start, paused before the first instruction
+	program, frame, disk, disk_out, symbols, listen: string,
+	vblanks, ram_bytes:                              u32,
+	once:                                            bool,
+	// Open the debugger at start, paused before the first instruction.
+	debug:                                           bool,
 }
 
 parse_options :: proc(args: []string) -> (Options, bool) {
@@ -54,7 +55,7 @@ parse_options :: proc(args: []string) -> (Options, bool) {
 			options.ram_bytes = value
 			explicit_ram = true
 			index += 1
-		case "--frame", "--disk", "--disk-out", "--symbols":
+		case "--frame", "--disk", "--disk-out", "--symbols", "--listen":
 			if index == len(args) || !set_file_option(&options, arg, args[index]) {
 				return {}, false
 			}
@@ -66,9 +67,10 @@ parse_options :: proc(args: []string) -> (Options, bool) {
 			options.program = arg
 		}
 	}
-	// --once with --debug would wait at the first instruction for a person who is not there.
+	// --once is a batch run and cannot offer interactive debugging or attach.
 	return options, options.program != "" && (options.once || options.vblanks == 0) &&
-	                (options.disk_out == "" || options.disk != "") && !(options.once && options.debug)
+	                (options.disk_out == "" || options.disk != "") &&
+	                !(options.once && (options.debug || options.listen != ""))
 }
 
 parse_vblanks :: proc(arg: string) -> (u32, bool) {
@@ -97,6 +99,8 @@ set_file_option :: proc(options: ^Options, arg, path: string) -> bool {
 		slot = &options.disk_out
 	case "--symbols":
 		slot = &options.symbols
+	case "--listen":
+		slot = &options.listen
 	}
 	if slot^ != "" {
 		return false

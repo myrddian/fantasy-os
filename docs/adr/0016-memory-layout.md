@@ -82,9 +82,9 @@ The owner decided: the kernel allocates pages, and `malloc` in each program mana
 - **The pair heap is no longer reserved.** The v4 layout starts with an empty pair heap: A3, A7 and A9 are equal, so a `CONS` traps with reason 5 until a runtime gives it space. Setting the pair heap pointer and end becomes an ISA addition in Phase 5e, where the Lisp runtime takes its pair heap from the pool. The pair heap therefore stops costing 2 MiB that no program can use.
 - **v1 to v3 images are unchanged.** As before, the layout is chosen by the C32N header version, so existing images, snapshots and their timing behave as they do today.
 
-### RAM size (bus memory v4, peripherals v5)
+### RAM size (bus memory v5, peripherals v6)
 
-- **A read-only word `RAM_SIZE` at `F005D000`** reports the RAM size in bytes. It is a multiple of 1 MiB, at least 16 MiB. The rest of `F005D000–F005DFFF` is reserved and returns ERROR. Its page is free in peripherals v4.
+- **A read-only word `RAM_SIZE` at `F005D000`** reports the RAM size in bytes. It is a multiple of 1 MiB, at least 16 MiB. The rest of `F005D000–F005DFFF` is reserved and returns ERROR. Its page is free in peripherals v5, whose Copper and Blitter registers extend the video block at `F005C000`.
 - **RAM is `00000000` to `RAM_SIZE − 1`.** The unmapped test address becomes `RAM_SIZE`, the first byte above RAM, instead of the fixed `01000000`. On the reference board it is the same address.
 - **The board sets the size.** The emulator takes it as a configuration value, 16 MiB by default. The MiSTer target can report its SDRAM size.
 

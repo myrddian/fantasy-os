@@ -3,17 +3,33 @@
 #include <string.h>
 
 static void draw_background(const uint8_t *state, uint8_t *back, uint32_t layer,
-                            uint32_t scene_size)
+                            uint32_t scene_size, const VideoSceneRow *rows)
 {
     uint32_t width = scene_size & 0xffff;
     uint32_t height = scene_size >> 16;
     for (uint32_t y = 0; y < height; y++) {
         uint8_t *row = back + y * CONS32_SCENE_STRIDE;
         for (uint32_t x = 0; x < width; x++) {
-            uint32_t pixel = video_background_sample(state, layer, x, y);
+            uint32_t pixel = video_background_sample_row(state, &rows[y], layer, x, y);
             if (pixel != 0) {
                 row[x] = (uint8_t)pixel;
             }
+        }
+    }
+}
+
+static void draw_backdrop(const uint8_t *state, uint8_t *back, uint32_t size,
+                          const VideoSceneRow *rows)
+{
+    uint32_t width = size & 0xffff;
+    uint32_t height = size >> 16;
+    uint32_t base = video_read(state, VIDEO_BACKDROP);
+    memset(back, (int)base, CONS32_SCENE_BYTES);
+    /* The inactive part of the scene buffer retains the normal backdrop fill. */
+    for (uint32_t y = 0; y < height; y++) {
+        uint32_t backdrop = rows[y].values[COPPER_BACKDROP];
+        if (backdrop != base) {
+            memset(back + y * CONS32_SCENE_STRIDE, (int)backdrop, width);
         }
     }
 }
@@ -71,16 +87,18 @@ void video_render(uint8_t *state, const Sprite_Plan *plan)
     uint32_t bg1 = video_read(state, VIDEO_BG1_CONTROL);
     const uint8_t *sprites = state + CONS32_SPRITE_OFFSET;
 
-    memset(back, (int)video_read(state, VIDEO_BACKDROP), CONS32_SCENE_BYTES);
+    VideoSceneRow rows[CONS32_SCREEN_HEIGHT];
+    video_copper_scene_rows(state, rows, size >> 16);
+    draw_backdrop(state, back, size, rows);
     /* Draw back to front so opaque pixels replace lower-ranked samples. */
     for (uint32_t p = 4; p > 0; p--) {
         uint32_t priority = p - 1;
         uint32_t background_control = 1 + 2 * priority;
         if ((bg1 & 7) == background_control) {
-            draw_background(state, back, 1, size);
+            draw_background(state, back, 1, size, rows);
         }
         if ((bg0 & 7) == background_control) {
-            draw_background(state, back, 0, size);
+            draw_background(state, back, 0, size, rows);
         }
         for (uint32_t i = VIDEO_SPRITE_COUNT; i > 0; i--) {
             uint32_t sprite = i - 1;

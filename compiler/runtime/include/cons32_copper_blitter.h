@@ -1,0 +1,67 @@
+#ifndef CONS32_COPPER_BLITTER_H
+#define CONS32_COPPER_BLITTER_H
+
+#include <stdint.h>
+
+/* Copper lists and page publication (peripherals v5). */
+#define CONS32_SCENE_COPPER ((volatile uint32_t *)0xF005C094)
+#define CONS32_SCENE_COPPER_STATUS ((const volatile uint32_t *)0xF005C098)
+#define CONS32_DISPLAY_COPPER ((volatile uint32_t *)0xF005C09C)
+#define CONS32_DISPLAY_COPPER_STATUS ((const volatile uint32_t *)0xF005C0A0)
+#define CONS32_RASTER_BUFFER_CONTROL ((volatile uint32_t *)0xF005C0A4)
+#define CONS32_RASTER_BUFFER_STATUS ((const volatile uint32_t *)0xF005C0A8)
+#define CONS32_RASTER_FLIP ((volatile uint32_t *)0xF005C0AC)
+#define CONS32_GRAPHICS_RELEASE ((volatile uint32_t *)0xF005C0B0)
+#define CONS32_RASTER_FLIPS_640 ((const volatile uint32_t *)0xF005C0B4)
+#define CONS32_RASTER_FLIPS_1024 ((const volatile uint32_t *)0xF005C0B8)
+
+#define CONS32_BUFFER_640 1u
+#define CONS32_BUFFER_1024 2u
+#define CONS32_BUFFER_PENDING(bits) ((uint32_t)(bits) << 8)
+#define CONS32_COPPER_ENABLE 1u
+#define CONS32_COPPER_BAD_LIST 0x100u
+#define CONS32_SCENE_COPPER_BANK(bank) ((volatile uint32_t *)(0xF0254000u + 0x2000u * (bank)))
+#define CONS32_DISPLAY_COPPER_BANK(bank) ((volatile uint32_t *)(0xF0258000u + 0x2000u * (bank)))
+#define CONS32_COPPER_MOVE(line, target)                                                           \
+    (0x80000000u | ((uint32_t)(target) << 10) | (uint32_t)(line))
+
+#define CONS32_COPPER_BACKDROP 0x000u
+#define CONS32_COPPER_BG0_SCROLL 0x001u
+#define CONS32_COPPER_BG1_SCROLL 0x002u
+#define CONS32_COPPER_BG1_PA 0x003u
+#define CONS32_COPPER_BG1_PB 0x004u
+#define CONS32_COPPER_BG1_PC 0x005u
+#define CONS32_COPPER_BG1_PD 0x006u
+#define CONS32_COPPER_BG1_REF_X 0x007u
+#define CONS32_COPPER_BG1_REF_Y 0x008u
+
+#define CONS32_COPPER_PRESENT_CONTROL 0x000u
+#define CONS32_COPPER_PRESENT_ORIGIN 0x001u
+#define CONS32_COPPER_PRESENT_CLIP_ORIGIN 0x002u
+#define CONS32_COPPER_PRESENT_CLIP_SIZE 0x003u
+#define CONS32_COPPER_PRESENT_KEY 0x004u
+#define CONS32_COPPER_RASTER_RGB(index) (0x100u + (uint32_t)(index))
+#define CONS32_COPPER_SCENE_RGB(index) (0x200u + (uint32_t)(index))
+
+/* Graphics-memory transfers (peripherals v5). */
+#define CONS32_BLIT_STATUS ((const volatile uint32_t *)0xF005C0C0)
+#define CONS32_BLIT_START ((volatile uint32_t *)0xF005C0C4)
+#define CONS32_BLIT_EDGES ((const volatile uint32_t *)0xF005C0C8)
+#define CONS32_BLIT_REMAINING ((const volatile uint32_t *)0xF005C0CC)
+#define CONS32_BLIT_SRC ((volatile uint32_t *)0xF005C0D0)
+#define CONS32_BLIT_DST ((volatile uint32_t *)0xF005C0D4)
+#define CONS32_BLIT_SRC_XY ((volatile uint32_t *)0xF005C0D8)
+#define CONS32_BLIT_DST_XY ((volatile uint32_t *)0xF005C0DC)
+#define CONS32_BLIT_SRC_STRIDE ((volatile uint32_t *)0xF005C0E0)
+#define CONS32_BLIT_DST_STRIDE ((volatile uint32_t *)0xF005C0E4)
+#define CONS32_BLIT_SIZE ((volatile uint32_t *)0xF005C0E8)
+#define CONS32_BLIT_COLOR ((volatile uint32_t *)0xF005C0EC)
+#define CONS32_BLIT_SCRATCH ((volatile uint8_t *)0xF0260000)
+
+#define CONS32_BLIT_BUSY 1u
+#define CONS32_BLIT_RESULT(status) (((uint32_t)(status) >> 4) & 15u)
+#define CONS32_BLIT_COPY 1u
+#define CONS32_BLIT_FILL 2u
+#define CONS32_BLIT_COLOR_KEY 3u
+
+#endif

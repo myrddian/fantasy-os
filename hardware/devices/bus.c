@@ -1,4 +1,5 @@
 #include "sound_internal.h"
+#include "video_extension_internal.h"
 #include "video_internal.h"
 
 #include <stddef.h>
@@ -135,9 +136,6 @@ static uint64_t mail_access(uint8_t *state, uint32_t offset, bool write, uint32_
 /* Returns the byte storage behind a window that supports byte lanes, or NULL. */
 static uint8_t *buffer_window(uint8_t *state, uint32_t address)
 {
-    if (address >= CONS32_MMIO_BASE && address < CONS32_MMIO_BASE + CONS32_FRAME_BYTES) {
-        return state + (address - CONS32_MMIO_BASE);
-    }
     if (address >= PALETTE_BASE && address < PALETTE_BASE + 1024) {
         return state + CONS32_PALETTE_OFFSET + (address - PALETTE_BASE);
     }
@@ -162,6 +160,11 @@ uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, 
     }
 
     bool write = command == CONS32_BUS_WRITE;
+    if (address >= CONS32_MMIO_BASE && address < CONS32_MMIO_BASE + CONS32_FRAME_BYTES) {
+        enum video_surface surface = video_raster_surface(state, false, false);
+        return video_surface_transfer(state, surface, address - CONS32_MMIO_BASE, write, data,
+                                      lanes);
+    }
     uint8_t *window = buffer_window(state, address);
     if (window != NULL) {
         return device_transfer_bytes(window, write, data, lanes);

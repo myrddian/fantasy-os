@@ -2,7 +2,7 @@ package machine
 
 import cpu "cons32:simulator/bindings"
 
-// RAM size at run time (spec/bus/memory-v4.md): whole MiB from 16 MiB to 256 MiB.
+// RAM size at run time (spec/bus/memory-v5.md): whole MiB from 16 MiB to 256 MiB.
 
 RAM_MIB_MIN :: cpu.RAM_BYTES / cpu.RAM_UNIT_BYTES
 RAM_MIB_MAX :: cpu.RAM_MAX_BYTES / cpu.RAM_UNIT_BYTES

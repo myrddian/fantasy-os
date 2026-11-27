@@ -31,7 +31,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
         test-console test-compiler test-sound test-graphics compiler-selfcheck test-kernel test-ld ld-selfcheck \
-        test-make make-selfcheck \
+        test-make make-selfcheck test-selfhost \
         test-sound-software test-desktop bench-video clean test-debugview test-debugui \
         demo-graphics export-graphics force-graphics-export demo-copper-steps demo-synth
 
@@ -337,7 +337,8 @@ KERNEL_CC = build/cons32cc --compile-all --isa=3 -nostart -I kernel/include
 KERNEL_SOURCES = $(wildcard kernel/*.c)
 KERNEL_HEADERS = $(wildcard kernel/*.h kernel/include/*.h)
 KERNEL_CORE_SOURCES = $(filter-out kernel/main.c,$(KERNEL_SOURCES))
-KERNEL_TEST_SOURCES = $(KERNEL_CORE_SOURCES) $(wildcard kernel/test/*.c)
+# kernel/test/selfhost_main.c is the self-host kernel's KernelMain (test-selfhost), not a unit test.
+KERNEL_TEST_SOURCES = $(KERNEL_CORE_SOURCES) $(filter-out kernel/test/selfhost_main.c,$(wildcard kernel/test/*.c))
 
 build/kernel.c32n: $(KERNEL_SOURCES) $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
 	$(KERNEL_CC) -o $@ $(KERNEL_SOURCES)
@@ -433,6 +434,26 @@ build/system.img: $(KERNEL_PROGRAMS) $(SHELL_SOURCES) system/shell/shell.h kerne
 	done
 	mv $@.tmp $@
 
+# The self-host disk: the system disk plus /SRC/CC, every source and header of CC and a MAKEFILE
+# generated from CONS32_CC_SOURCES, so the machine's build cannot drift from build/programs/CC.
+build/selfhost/MAKEFILE: tests/selfhost/makefile.sh Makefile $(CONS32_CC_SOURCES) $(COMPILER_HEADERS)
+	mkdir -p $(@D)
+	sh tests/selfhost/makefile.sh "$(COMPILER_HEADERS)" $(CONS32_CC_SOURCES) >$@.tmp
+	mv $@.tmp $@
+
+build/selfhost.img: build/system.img build/selfhost/MAKEFILE build/cons32-disk $(CONS32_CC_SOURCES) \
+                    $(COMPILER_HEADERS)
+	cp build/system.img $@.tmp
+	build/cons32-disk $@.tmp mkdir /SRC/CC
+	for f in $(CONS32_CC_SOURCES) $(COMPILER_HEADERS) build/selfhost/MAKEFILE; do \
+		build/cons32-disk $@.tmp put "$$f" "/SRC/CC/$$(basename "$$f")" || exit 1; \
+	done
+	mv $@.tmp $@
+
+build/kernel-selfhost.c32n: $(KERNEL_CORE_SOURCES) $(KERNEL_HEADERS) kernel/test/selfhost_main.c build/cons32cc \
+                            $(COMPILER_RUNTIME)
+	$(KERNEL_CC) -o $@ $(KERNEL_CORE_SOURCES) kernel/test/selfhost_main.c
+
 test-kernel: build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n build/kernel-test.c32n \
 		build/cons32-disk build/system.img build/cons32-ld build/cons32-make
 	sh tests/integration/kernel.sh build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n \
@@ -471,6 +492,15 @@ test-desktop: build/cons32-desktop build/cons32-disk build/devices-demo.c32n bui
 	cmp build/desktop-graphics.ppm build/graphics-export.ppm
 	sh tests/integration/sound/desktop.sh build/cons32-desktop build/cons32-disk \
 	    build/kernel-sound-desktop.c32n build/system.img
+
+# The self-hosting proof (ADR 0015), outside make test because it runs for a long time: the
+# self-host kernel runs make in /SRC/CC on build/selfhost.img, and the compiler CONS-32 builds
+# there must equal build/programs/CC and its objects byte for byte.
+test-selfhost: build/cons32-monitor build/kernel-selfhost.c32n build/selfhost.img build/kernel.c32n \
+               build/cons32-disk build/cons32cc build/cons32-ld build/programs/CC
+	sh tests/integration/selfhost.sh build/cons32-monitor build/kernel-selfhost.c32n build/selfhost.img \
+	    build/selfhost-out.img build/kernel.c32n build/cons32-disk build/cons32cc build/cons32-ld \
+	    build/programs/CC $(CONS32_CC_OBJECTS)
 
 check:
 	sh scripts/check-structure.sh

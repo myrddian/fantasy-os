@@ -1,5 +1,6 @@
 package machine
 
+import "core:encoding/endian"
 import "core:mem"
 import cpu "cons32:simulator/bindings"
 
@@ -7,6 +8,24 @@ DISK_BYTES :: cpu.DISK_BYTES
 SAMPLE_RATE :: cpu.SAMPLE_RATE
 SAMPLE_CAPACITY :: cpu.SAMPLE_CAPACITY
 SAMPLE_CHANNELS :: cpu.SAMPLE_CHANNELS
+SOUND_CHANNEL_COUNT :: 8
+SOUND_VOICE_COUNT :: 8
+SOUND_CHANNEL_BASE :: 0x100
+SOUND_VOICE_BASE :: 0x400
+SOUND_STRIDE :: 0x40
+
+// Device register word indices in the canonical device payload.
+MODE_INDEX :: 19
+CURSOR_INDEX :: 20
+CURSOR_STYLE_INDEX :: 21
+IRQ_PENDING_INDEX :: 22
+IRQ_ENABLE_INDEX :: 23
+
+read_register :: proc(machine: ^Machine, index: int) -> u32 {
+	offset := cpu.REGISTER_OFFSET + 4 * index
+	value, _ := endian.get_u32(machine.devices[offset:offset + 4], .Little)
+	return value
+}
 
 push_input :: proc(machine: ^Machine, event: u32) -> bool {
 	return cpu.cons32_input_push(&machine.devices[0], event) != 0

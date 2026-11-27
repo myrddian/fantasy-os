@@ -44,9 +44,10 @@ pinned_rectangles_at_1600_by_1000 :: proc(t: ^testing.T) {
 
 	testing.expect_value(t, ui.layout.panes[.Disassembly], Rect{0, 0, 960, 595})
 	testing.expect_value(t, ui.layout.panes[.Memory], Rect{0, 599, 960, 353})
-	testing.expect_value(t, ui.layout.panes[.CPU], Rect{964, 0, 636, 285})
-	testing.expect_value(t, ui.layout.panes[.Stacks], Rect{964, 289, 636, 377})
-	testing.expect_value(t, ui.layout.panes[.Tasks], Rect{964, 670, 636, 282})
+	testing.expect_value(t, ui.layout.panes[.CPU], Rect{964, 0, 636, 247})
+	testing.expect_value(t, ui.layout.panes[.Stacks], Rect{964, 251, 636, 244})
+	testing.expect_value(t, ui.layout.panes[.Tasks], Rect{964, 499, 636, 215})
+	testing.expect_value(t, ui.layout.panes[.IO], Rect{964, 718, 636, 234})
 	testing.expect(t, !ui.layout.stacked)
 
 	// Each pane is a 1-pixel box with a one-line title and a rule under it.

@@ -53,8 +53,13 @@ type_line() {
 }
 
 # Session 1: /BIN/TST/BIG5 is HELLO followed by zeros up to 5 MiB, which the loader ignores.
-cp "$system_img" "$scratch/big.img"
-"$disk_tool" "$scratch/big.img" get /BIN/TST/HELLO "$scratch/BIG5"
+# Use a fresh medium so unrelated programs cannot take the space needed by this fixture.
+"$disk_tool" "$system_img" get /BIN/SHELL "$scratch/SHELL"
+"$disk_tool" "$system_img" get /BIN/TST/HELLO "$scratch/BIG5"
+"$disk_tool" "$scratch/big.img" format
+"$disk_tool" "$scratch/big.img" mkdir /BIN
+"$disk_tool" "$scratch/big.img" mkdir /BIN/TST
+"$disk_tool" "$scratch/big.img" put "$scratch/SHELL" /BIN/SHELL
 size=$(wc -c <"$scratch/BIG5")
 head -c $((BIG_BYTES - size)) /dev/zero >>"$scratch/BIG5"
 [ "$(wc -c <"$scratch/BIG5")" -eq "$BIG_BYTES" ] || fail "BIG5 is not 5 MiB"

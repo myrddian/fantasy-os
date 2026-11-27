@@ -1,0 +1,19 @@
+#ifndef CONS32_LISP_OUTPUT_H
+#define CONS32_LISP_OUTPUT_H
+
+#include "lisp.h"
+
+typedef struct LispOutput {
+    LispWorld *world;
+    char *bytes;
+    uint32_t capacity, length;
+    bool strict;
+} LispOutput;
+
+void lisp_put_scalar(LispOutput *, uint32_t scalar);
+void lisp_put_text(LispOutput *, const char *);
+void lisp_put_number(LispOutput *, int32_t, uint32_t base);
+void lisp_render(LispOutput *, LispValue, bool readable);
+LispValue lisp_console_op(LispWorld *, const char *, LispValue);
+
+#endif

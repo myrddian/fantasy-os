@@ -9,7 +9,7 @@ static const char *const mnemonics[OP_LAST_NATIVE + 1] = {
     "LOADB", "LOADBS", "STOREB", "LOADH", "LOADHS", "STOREH", "SHL", "SHR", "SAR", "MUL", "DIV",
     "MOD", "DIVU", "MODU", "NEG", "NOT", "LT", "GT", "LE", "OVER", "ROT", "PICK", "CALLI",
     "JMPI", "ENTER", "LEAVE", "LDL", "STL", "LEAL", "EI", "DI", "IRET", "SETIVEC", "RDCTX",
-    "WRCTX", "SPILL", "SETTVEC"
+    "WRCTX", "SPILL", "SETTVEC", "PAIRSET"
 };
 
 const char *op_mnemonic(int op)

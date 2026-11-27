@@ -1,6 +1,6 @@
 # ELF relocatable objects v1
 
-`cons32cc FILE` writes one ELF32 relocatable object for its input file, and `cons32cc --compile-all -c FILE...` for several input files together ([ADR 0011](../../docs/adr/0011-phase5c-kernel.md#relocatable-objects)). The code inside is the code of the [C calling convention v1](c-calling-v1.md) for [native ISA v2](../isa/native-v2.md), or for [native ISA v4](../isa/native-v4.md) with `--isa=4`, and only its placement changes: every address the code or data holds is a relocation, so the object runs at whatever address a loader puts it. This spec defines the subset of ELF that the objects use. A loader may rely on everything here and on nothing else. Multi-byte fields are little-endian, as in the [ELF specification](https://refspecs.linuxfoundation.org/elf/gabi4+/contents.html).
+`cons32cc FILE` writes one ELF32 relocatable object for its input file, and `cons32cc --compile-all -c FILE...` for several input files together ([ADR 0011](../../docs/adr/0011-phase5c-kernel.md#relocatable-objects)). The code inside is the code of the [C calling convention v1](c-calling-v1.md) for [native ISA v2](../isa/native-v2.md), for [native ISA v4](../isa/native-v4.md) with `--isa=4`, or for [v5](../isa/native-v5.md) with `--isa=5`, and only its placement changes: every address the code or data holds is a relocation, so the object runs at whatever address a loader puts it. This spec defines the subset of ELF that the objects use. A loader may rely on everything here and on nothing else. Multi-byte fields are little-endian, as in the [ELF specification](https://refspecs.linuxfoundation.org/elf/gabi4+/contents.html).
 
 ## Header
 
@@ -102,7 +102,7 @@ A program may ask the loader for a heap size by defining the global object `__cc
 
 ## Compiling objects
 
-`cons32cc file [-o out]` compiles the file as a program and writes an object, adding no runtime source files. `-c` is accepted and changes nothing. `cons32cc --compile-all -c file... [-o out]` does the same for several files as one program, which is how the runtime is built. The runtime functions a program calls (`memset`, `malloc`, `Print`, `abort` and the others) are therefore undefined symbols for the loader to resolve. The default output is the input's stem plus `.o` in the working directory, or `a.o` with `--compile-all -c`. With `--compile-all`, `-c` with `-S` or `-E` is an error (per file, `-c` is ignored, and `-S` and `-E` write their usual output). `--isa=3` is refused for objects. `--isa=4` is accepted, and its code may use the v3 opcodes, such as `SETTVEC`: such an object runs only on a native v4 machine. No ELF field marks it, so the builder must not give it to a v2 loader. A per-file `-o` that ends in `.c32n` gets a warning, since the output is an object. The undefined-reference check still applies to symbols with internal linkage, and an object must still fit the code region below `00C00000`.
+`cons32cc file [-o out]` compiles the file as a program and writes an object, adding no runtime source files. `-c` is accepted and changes nothing. `cons32cc --compile-all -c file... [-o out]` does the same for several files as one program, which is how the runtime is built. The runtime functions a program calls (`memset`, `malloc`, `Print`, `abort` and the others) are therefore undefined symbols for the loader to resolve. The default output is the input's stem plus `.o` in the working directory, or `a.o` with `--compile-all -c`. With `--compile-all`, `-c` with `-S` or `-E` is an error (per file, `-c` is ignored, and `-S` and `-E` write their usual output). `--isa=3` is refused for objects. `--isa=4` permits the v3 instruction set in the v4 layout, including `SETTVEC`. `--isa=5` permits the v5 pair instructions and context builtins. The builder selects suitable ELF objects for the native version that the boot image loads, because the ELF header carries no native version. A per-file `-o` that ends in `.c32n` gets a warning, since the output is an object. The undefined-reference check still applies to symbols with internal linkage, and an object must still fit the code region below `00C00000`.
 
 ## Merged objects
 
@@ -143,12 +143,12 @@ The C library is one library object, `build/libc.o` on the host and `/SYS/LIB/LI
 
 The kernel is one program object ([ADR 0016](../../docs/adr/0016-memory-layout.md#the-kernel)). Its sources and the runtime's, except `start.c`, are each compiled with `cons32cc --isa=4 -nostart`, so the kernel's `boot.c`, which defines `_start`, is the program object, and `ld --nostdlib` merges them all. The merged object's only imports are some of the five **layout names**, which the boot stage defines. Any other import is an error.
 
-The **boot stage**, `boot/stage.c`, is a C32N v4 image, compiled with `--compile-all --isa=4` together with `kernel/elf.c`, `kernel/reloc.c` and the object's bytes as a C array (`scripts/words2c.sh`). The host loads it at 0. Let `T` be the RAM size. It runs these steps in order:
+The **boot stage**, `boot/stage.c`, is a C32N v5 image, compiled with `--compile-all --isa=5` together with `kernel/elf.c`, `kernel/reloc.c` and the object's bytes as a C array (`scripts/words2c.sh`). The host loads it at 0. Let `T` be the RAM size. It runs these steps in order:
 
 1. Read `RAM_SIZE` ([peripherals v6](../devices/mmio-v6.md)).
 2. Parse the object as the kernel's loader does, and check that every undefined symbol is a layout name.
 3. Place the kernel below the [stack slots](../isa/native-v4.md#memory-layout), copy `.text` and `.data`, clear `.bss`, give every symbol its address and apply the relocations, by the same source as the program loader, `kernel/reloc.c`.
-4. Call `__cc_entry` at `__kernel_start` on the default v4 stacks. The kernel never returns.
+4. Call `__cc_entry` at `__kernel_start` on the default stacks from the v4 memory layout. The kernel never returns.
 
 | Name | Value |
 | --- | --- |

@@ -68,7 +68,7 @@ int _start(void)
     fill_null_page();
     slots_init();
     slots_fresh_context(0, &boot, 0, boot_context);
-    __builtin_switch_context(0, boot_context);
+    __builtin_switch_context_v5(0, boot_context);
     return 0;
 }
 

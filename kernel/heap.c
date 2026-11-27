@@ -2,15 +2,15 @@
 
 /* The runs of pool pages each task holds (spec/abi/kernel-v2.md#task-heaps and #page-runs).
  *
- * A task holds up to TASK_RUNS runs of pool pages, each from the high end of the pool and
- * recorded in its row of task_runs: the first run of its heap, the run that holds a program's
- * arguments, and those it took with PagesTake. All of them return to the pool when the task
- * ends, however it ends, unless a thread of its program is inside a file call then: that thread
- * holds them until it ends (heap_task_hand_over). The kernel gives pages only: a program's heap
+ * A task holds up to TASK_RUNS runs of pool pages, recorded by kind and owner in task_runs.
+ * Heap, argument and PagesTake runs come from the high end, and PagesTakeCode runs from the
+ * low end. They return to the pool when the task ends, unless a thread of its program is
+ * inside a file call. That thread holds them until it ends (heap_task_hand_over). The kernel
+ * gives pages only: a program's heap
  * is the C library's, linked into the program, which takes the first run as its first arena and
  * grows with PagesTake. The kernel's own tasks have no pages and allocate from the system heap.
  *
- * Page runs belong to the program, not to the thread that took them: PagesTake and PagesGive
+ * The program owns the page runs taken by its code: PagesTake, PagesTakeCode and PagesGive
  * work on the row of the program whose code makes the call, which for the C library, linked into
  * each program, is the program whose heap it is, whichever task runs the code. A call from code in
  * no program, the kernel's own, works on the row of the caller's owner (owner.c). So the runs that
@@ -27,15 +27,38 @@ typedef struct HeldRun {
 } HeldRun;
 
 /* A base is page-aligned, so its low bits are free for the kind. */
-#define RUN_TAKEN 0u /* a PagesTake run, the only kind PagesGive returns */
-#define RUN_HEAP 1u  /* the heap's first run */
-#define RUN_ARGS 2u  /* a program's arguments */
-#define RUN_HELD 3u  /* an ending program's run, held by its thread in a file call until it ends */
-#define RUN_KIND 3u
+#define RUN_TAKEN 0u     /* PagesTake data run */
+#define RUN_HEAP 1u      /* first heap run */
+#define RUN_ARGS 2u      /* program arguments */
+#define RUN_HELD 3u      /* run held until a deferred file call ends */
+#define RUN_CODE 4u      /* PagesTakeCode run */
+#define RUN_HELD_CODE 5u /* deferred run that still counts toward MemInfo code pages */
+#define RUN_KIND 7u
 
 /* A row is empty when its task starts: rows start zeroed and heap_task_destroy empties one as its
  * task ends. */
 static HeldRun task_runs[TASK_CAPACITY][TASK_RUNS];
+static uint32_t code_run_pages;
+
+static bool code_run(uint32_t kind)
+{
+    return kind == RUN_CODE || kind == RUN_HELD_CODE;
+}
+
+static void run_remove(HeldRun *run)
+{
+    if (code_run(run->base & RUN_KIND)) {
+        code_run_pages -= run->pages;
+    }
+    PagesFree(run->base & ~RUN_KIND, run->pages);
+    run->base = 0;
+    run->pages = 0;
+}
+
+uint32_t heap_code_pages(void)
+{
+    return code_run_pages;
+}
 
 static HeldRun *runs_of(const Task *task)
 {
@@ -55,40 +78,51 @@ static uint32_t run_take(Task *task, uint32_t pages, uint32_t kind)
     if (pages == 0 || i == TASK_RUNS) {
         return 0;
     }
-    runs[i].base = PagesAlloc(pages);
-    runs[i].pages = pages;
-    if (runs[i].base == 0) {
-        return 0;
+    uint32_t base = kind == RUN_CODE ? pool_take_low(pages) : PagesAlloc(pages);
+    if (base != 0) {
+        runs[i].base = base | kind;
+        runs[i].pages = pages;
+        if (kind == RUN_CODE) {
+            code_run_pages += pages;
+        }
     }
-    runs[i].base |= kind;
-    return runs[i].base & ~RUN_KIND;
+    return base;
 }
 
-/* Frees task's PagesTake run at base. Returns false, freeing nothing, when the task holds no
- * such run. Called with the lock held. */
+/* Finds an exact data run eligible for a managed pair binding. The caller holds the lock. */
+uint32_t heap_pair_pages(const Task *program, uint32_t base)
+{
+    const HeldRun *runs = runs_of(program);
+    uint32_t i;
+
+    if (base == 0 || base % PAGE_SIZE != 0) {
+        return 0;
+    }
+    for (i = 0; i < TASK_RUNS; i++) {
+        if (runs[i].base == (base | RUN_TAKEN)) {
+            return runs[i].pages;
+        }
+    }
+    return 0;
+}
+
+/* Returns an unpinned PagesTake or PagesTakeCode run. The caller holds the lock. */
 static bool run_give(Task *task, uint32_t base)
 {
     HeldRun *runs = runs_of(task);
     uint32_t i;
 
+    if (base == 0 || base % PAGE_SIZE != 0) {
+        return false;
+    }
     for (i = 0; i < TASK_RUNS; i++) {
-        if (base != 0 && base % PAGE_SIZE == 0 && runs[i].base == (base | RUN_TAKEN)) {
-            PagesFree(base, runs[i].pages);
-            runs[i].base = 0;
+        if (runs[i].base == (base | RUN_CODE) ||
+            (runs[i].base == (base | RUN_TAKEN) && !pair_run_pinned(base))) {
+            run_remove(&runs[i]);
             return true;
         }
     }
     return false;
-}
-
-/* The program whose code made a page call, given frame, the page call's own FP: the program task
- * whose code block holds the call's return address, the word at FP + 4
- * (spec/abi/c-calling-v1.md#frames). A call through a shim returns past the CALL that reached the
- * shim, in the caller's code. When no program's block holds it, the caller's owner. Called with
- * the lock held. */
-static Task *calling_program(uint32_t frame)
-{
-    return task_owner_of(*(const uint32_t *)(frame + 4u), sched_current()->owner);
 }
 
 uint32_t PagesTake(uint32_t pages)
@@ -102,8 +136,18 @@ uint32_t PagesTake(uint32_t pages)
     return base;
 }
 
-/* A base that is not one of the calling program's PagesTake runs ends the calling task with -11,
- * and does not return. */
+uint32_t PagesTakeCode(uint32_t pages)
+{
+    uint32_t frame = __builtin_rdctx(6);
+    uint32_t base;
+
+    kernel_lock();
+    base = run_take(calling_program(frame), pages, RUN_CODE);
+    kernel_unlock();
+    return base;
+}
+
+/* An invalid, foreign or pinned run ends the caller with -11. */
 void PagesGive(uint32_t base)
 {
     uint32_t frame = __builtin_rdctx(6);
@@ -168,8 +212,7 @@ void heap_task_destroy(Task *task)
 
     for (i = 0; i < TASK_RUNS; i++) {
         if (runs[i].base != 0) {
-            PagesFree(runs[i].base & ~RUN_KIND, runs[i].pages);
-            runs[i].base = 0;
+            run_remove(&runs[i]);
         }
     }
     task->heap_base = 0;
@@ -184,8 +227,7 @@ static uint32_t drop_first_run(Task *holder)
 
     for (i = 0; i < TASK_RUNS; i++) {
         if ((runs[i].base & RUN_KIND) == RUN_HEAP) {
-            PagesFree(runs[i].base & ~RUN_KIND, runs[i].pages);
-            runs[i].base = 0;
+            run_remove(&runs[i]);
             holder->heap_base = 0;
             return i;
         }
@@ -217,9 +259,11 @@ void heap_task_hand_over(Task *ending, Task *holder)
         if (j == TASK_RUNS) {
             j = drop_first_run(holder);
         }
-        to[j].base = (from[i].base & ~RUN_KIND) | RUN_HELD;
+        uint32_t kind = code_run(from[i].base & RUN_KIND) ? RUN_HELD_CODE : RUN_HELD;
+        to[j].base = (from[i].base & ~RUN_KIND) | kind;
         to[j].pages = from[i].pages;
         from[i].base = 0;
+        from[i].pages = 0;
     }
     ending->heap_base = 0;
 }

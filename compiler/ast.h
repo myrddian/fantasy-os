@@ -59,7 +59,7 @@ typedef enum NodeKind {
     ND_VA_ARG,       /* va_arg(lhs, type) */
     ND_NATIVE,       /* value is an Op applied to lhs and rhs when set, e.g. FIX or EI; for
                         RDCTX lhs is the ND_NUM operand word instead */
-    ND_SWITCH_CONTEXT, /* __builtin_switch_context(lhs, rhs): obj is the stash pair */
+    ND_SWITCH_CONTEXT, /* context switch: obj stashes pointers and value selects the variant */
     /* statements */
     ND_BLOCK,        /* body: statements linked by next */
     ND_EXPR_STMT,    /* lhs evaluated and discarded */
@@ -208,7 +208,7 @@ typedef struct Program {
     Unit *units;
     int unit_count;
     int next_id;
-    int isa; /* the native ISA version of the image, 2 to 4 (--isa=) */
+    int isa; /* the native ISA version of the image, 2 to 5 (--isa=) */
 } Program;
 
 /* ast.c */

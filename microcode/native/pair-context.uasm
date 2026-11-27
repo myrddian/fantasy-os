@@ -1,0 +1,70 @@
+; Native ISA v5 pair context. PAIRSET validates a descriptor and stages its words
+; in A6/A8/A10, leaving the operand and pair tuple intact on every failed check.
+.traps trap_
+op_pairset:
+    EXTRACT A0 TOS 0 2 FLAGS            ; missing TOS enters vector 1
+    IF NZ TRAP 13
+    SUB A20 M13 -> A5
+    SUB A5 FOUR -> A5
+    SUB A5 TOS FLAGS                   ; unsigned address <= RAM_TOP - 12
+    IF NC TRAP 13
+    PASS_L TOS ZERO -> A6 LOAD         ; base
+    ADD TOS FOUR -> A5
+    PASS_L A5 ZERO -> A8 LOAD          ; cursor
+    ADD A5 FOUR -> A5
+    PASS_L A5 ZERO -> A10 LOAD         ; limit
+
+    ADD A4 M15 -> M4                   ; eight-byte alignment mask
+    AND A6 M4 FLAGS
+    IF NZ TRAP 13
+    AND A8 M4 FLAGS
+    IF NZ TRAP 13
+    AND A10 M4 FLAGS
+    IF NZ TRAP 13
+    PASS_L A6 ZERO -> M5
+    SUB A8 M5 FLAGS
+    IF NC TRAP 13
+    PASS_L A8 ZERO -> M5
+    SUB A10 M5 FLAGS
+    IF NC TRAP 13
+    PASS_L A10 ZERO -> M5
+    SUB A20 M5 FLAGS
+    IF NC TRAP 13
+
+    PASS_L A6 ZERO -> A7
+    PASS_L A8 ZERO -> A3
+    PASS_L A10 ZERO -> A9
+    PASS_L A10 ZERO -> M9 POP NATIVE
+
+op_rdctx_v5:
+    PASS_M A0 NEXT_WORD -> M5
+    EXTRACT A0 M5 3 29 FLAGS
+    IF Z JMP rdctx_dispatch            ; 0–7 use the original table
+    PASS_M A0 M5 -> A10
+    ADD A4 M15 -> M4
+    ADD A4 M4 -> M4                    ; 11: first invalid selector
+    SUB A10 M4 FLAGS
+    IF C TRAP 11
+    DISPATCH M5 0 2 0x120
+
+rd_pair_base:
+    PASS_L A7 ZERO -> TOS PUSH NATIVE
+rd_pair_cursor:
+    PASS_L A3 ZERO -> TOS PUSH NATIVE
+rd_pair_limit:
+    PASS_L A9 ZERO -> TOS PUSH NATIVE
+
+trap_13:
+    ADD A4 M13 -> A10
+    ADD A10 ONE -> M3 JMP trap_at_ir
+
+.traps
+trap_halt_13:
+    TRAP 13
+
+.dispatch 0x39 op_rdctx_v5
+.dispatch 0x3d op_pairset
+.dispatch 0x120 rd_pair_base
+.dispatch 0x121 rd_pair_cursor
+.dispatch 0x122 rd_pair_limit
+.dispatch 0x11d trap_halt_13

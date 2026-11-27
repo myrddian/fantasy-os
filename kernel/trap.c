@@ -2,8 +2,8 @@
 
 /* The trap handler and the crash record (spec/abi/kernel-v1.md#traps). A trap is delivered to
  * KernelTrap on a trap stack of its own in kernel BSS (spec/isa/native-v3.md#trap-delivery). The
- * handler records the trap, kills the task and runs the next one. A trap in the idle task is a
- * panic. */
+ * handler can enter a task-local recovery continuation on fresh stacks. Other traps are recorded,
+ * kill the task and run the next one. A trap in the idle task is a panic. */
 
 /* Word indexes of the 76-byte trap frame (spec/isa/native-v3.md#trap-frame). */
 enum {
@@ -108,11 +108,69 @@ static void record_crash(const Task *task)
     record[CRASH_SEQUENCE]++;
 }
 
+/* A delivered task context must still describe its assigned slots, not an interrupt handler,
+ * another task, or a partially installed stack replacement. */
+static bool original_stacks(uint32_t slot)
+{
+    uint32_t ds = slot_data_limit(slot);
+    uint32_t rs = slot_return_limit(slot);
+    uint32_t dsp = trap_frame[FRAME_DSP];
+    uint32_t rsp = trap_frame[FRAME_RSP];
+    uint32_t fp = trap_frame[FRAME_FP];
+
+    return trap_frame[FRAME_DS_LIMIT] == ds && trap_frame[FRAME_DS_BASE] == ds + SLOT_SIZE &&
+           trap_frame[FRAME_RS_LIMIT] == rs && trap_frame[FRAME_RS_BASE] == rs + SLOT_SIZE &&
+           dsp >= ds && dsp <= ds + SLOT_SIZE && rsp >= rs && rsp <= rs + SLOT_SIZE &&
+           fp >= rsp && fp <= rs + SLOT_SIZE && (dsp | rsp | fp) % 4u == 0;
+}
+
+static bool can_recover(const Task *task)
+{
+    const KTrapGuard *guard = &task->trap_guard;
+    uint32_t reason = trap_frame[FRAME_REASON];
+
+    return guard->recovery_entry != 0 && guard->pc == trap_frame[FRAME_PC] && reason < 32u &&
+           ((1u << reason) & guard->reason_mask) != 0 && trap_frame[FRAME_STATUS] == 1 &&
+           trap_frame[FRAME_IE] == 1 && sched_trap_recoverable() && !fs_call_active(task) &&
+           original_stacks(task->entry->id);
+}
+
+/* Called on the trap stack with interrupts off and the scheduler unlocked. The context switch
+ * installs IE together with the recovery PC, after the trap frame and the stacks are ready. */
+static void recover(Task *task)
+{
+    void (*entry)(void) = (void (*)(void))task->trap_guard.recovery_entry;
+    uint32_t pair_base = __builtin_rdctx(8);
+    uint32_t pair_cursor = __builtin_rdctx(9);
+    uint32_t pair_limit = __builtin_rdctx(10);
+    KTrapResult *result = &task->trap_result;
+
+    task->trap_guard.recovery_entry = 0;
+    result->reason = trap_frame[FRAME_REASON];
+    result->pc = trap_frame[FRAME_PC];
+    result->npc = trap_frame[FRAME_NPC];
+    result->fault_address = trap_frame[FRAME_FAULT_ADDRESS];
+    result->dsp = trap_frame[FRAME_DSP];
+    result->rsp = trap_frame[FRAME_RSP];
+    result->fp = trap_frame[FRAME_FP];
+
+    slots_fresh_context(task->entry->id, entry, 1, task->context);
+    task->context[CONTEXT_PAIR_BASE] = pair_base;
+    task->context[CONTEXT_PAIR_CURSOR] = pair_cursor;
+    task->context[CONTEXT_PAIR_LIMIT] = pair_limit;
+    trap_frame[FRAME_STATUS] = 0;
+    __builtin_switch_context_v5(0, task->context);
+    Panic("KernelTrap: recovery returned");
+}
+
 /* Entered by trap delivery on the trap stack with interrupts off. It never returns. */
 void KernelTrap(void)
 {
     Task *task = sched_current();
 
+    if (can_recover(task)) {
+        recover(task);
+    }
     kernel_lock();
     record_crash(task);
     if (task->entry->id == 0) {

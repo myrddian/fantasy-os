@@ -110,9 +110,12 @@ int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int3
     fill_entry(task->entry, name, priority, heap_pages, entry);
     task->depth = 0;
     task->program_depth = 0;
+    task->pair_base = 0;
     task->waiting_for = NO_TASK;
     task->code_block = 0;
     task->code_pages = 0;
+    task->text_bytes = 0;
+    trap_task_release(task);
     memcpy(task->cwd, sched_current()->cwd, DIR_PATH_MAX);
     slots_fresh_context((uint32_t)id, start, 1, task->context);
     last_id = (uint32_t)id;
@@ -207,6 +210,8 @@ void task_release(Task *task, int32_t code)
         Panic("the idle task ended");
     }
     sched_remove(task);
+    trap_task_release(task);
+    pair_task_release(task);
     sound_task_end(task);
     graphics_task_end(task);
     load_task_end(task);

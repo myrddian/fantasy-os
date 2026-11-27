@@ -57,6 +57,10 @@ const KExport kernel_exports[] = {
     { "PagesTake", &PagesTake },
     { "PagesGive", &PagesGive },
     { "DiskRead", &DiskRead },
+    { "PagesTakeCode", &PagesTakeCode },
+    { "PairArenaConfigure", &PairArenaConfigure },
+    { "TrapGuard", &TrapGuard },
+    { "TrapTake", &TrapTake },
     { "ProgramLock", &ProgramLock },
     { "ProgramUnlock", &ProgramUnlock },
 };

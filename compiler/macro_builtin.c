@@ -36,7 +36,7 @@ Token *macro_builtin(Pp *pp, const Macro *m, const Token *at)
 }
 
 /* CONS-32 is freestanding, so __STDC_HOSTED__ is 0. __DATE__ and __TIME__ are not defined:
- * output must not depend on the clock. __CONS32_ISA__ is the native ISA version, 2 to 4. */
+ * output must not depend on the clock. __CONS32_ISA__ is the native ISA version, 2 to 5. */
 void macro_init(Pp *pp, int isa)
 {
     char isa_macro[] = "__CONS32_ISA__ 0";

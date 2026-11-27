@@ -129,6 +129,14 @@ done
 # is left but leaves CC too little to compile in, and CC names itself CC in its message. CC builds
 # no image on CONS-32, which has no runtime sources, and says so.
 cp "$system_img" "$scratch/oom.img"
+# This session uses HOG to fill RAM. Leave disk space for both large files.
+"$disk_tool" "$scratch/oom.img" ls /BIN/TST >"$scratch/oom-tests"
+tab=$(printf '\t')
+while IFS="$tab" read -r entry remainder; do
+    if [ "$entry" != HOG ]; then
+        "$disk_tool" "$scratch/oom.img" rm "/BIN/TST/$entry"
+    fi
+done <"$scratch/oom-tests"
 dd if=/dev/zero of="$scratch/BIG.o" bs=1024 count=3200 2>/dev/null
 "$disk_tool" "$scratch/oom.img" put "$scratch/BIG.o" /SRC/T/BIG.o
 awk 'BEGIN { for (i = 0; i < 60000; i++) print "int a;" }' >"$scratch/BIG.c"

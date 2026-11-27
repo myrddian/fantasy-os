@@ -35,6 +35,7 @@ static void unload(Task *task, uint32_t block, uint32_t pages)
             if (fs_defer_kill(other)) {
                 other->code_block = block;
                 other->code_pages = pages;
+                other->text_bytes = task->text_bytes;
                 heap_task_hand_over(task, other);
                 held = true;
             } else {
@@ -58,6 +59,7 @@ void load_task_end(Task *task)
         unload(task, block, task->code_pages);
     }
     task->code_pages = 0;
+    task->text_bytes = 0;
     if (task->load_block != 0) {
         PagesFree(task->load_block, task->load_pages);
         task->load_block = 0;

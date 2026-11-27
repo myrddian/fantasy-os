@@ -5,16 +5,17 @@ import "core:os"
 import cpu "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
-USAGE :: "Usage: cons32-mcp [PROGRAM.c32u | PROGRAM.c32n] [--disk FILE] [--ram-mib N] [--symbols KERNEL.o]\n" +
+USAGE :: "Usage: cons32-mcp [PROGRAM.c32u | PROGRAM.c32n] [--disk FILE [--disk-out FILE]]\n" +
+	"                   [--ram-mib N] [--symbols KERNEL.o]\n" +
 	"       cons32-mcp --attach SOCKET"
 
 Options :: struct {
-	program, disk, symbols, attach: string,
-	ram_bytes:                      u32,
+	program, disk, disk_out, symbols, attach: string,
+	ram_bytes:                                u32,
 }
 
-// Reads the command line after the program name. The disk is read-only here: it is loaded and never
-// written back. --attach takes no other option: the desktop owns the machine and its RAM size.
+// --disk-out exports a local machine's loaded medium when its stdio session closes cleanly.
+// --attach takes no other option: the desktop owns the machine and its medium.
 parse_options :: proc(args: []string) -> (options: Options, ok: bool) {
 	if len(args) == 2 && args[0] == "--attach" && args[1] != "" {
 		return {attach = args[1]}, true
@@ -32,8 +33,13 @@ parse_options :: proc(args: []string) -> (options: Options, ok: bool) {
 			}
 			options.ram_bytes = machine.parse_ram_mib(args[index]) or_return
 			explicit_ram = true
-		case args[index] == "--disk" || args[index] == "--symbols":
-			slot := &options.disk if args[index] == "--disk" else &options.symbols
+		case args[index] == "--disk" || args[index] == "--disk-out" || args[index] == "--symbols":
+			slot := &options.disk
+			if args[index] == "--disk-out" {
+				slot = &options.disk_out
+			} else if args[index] == "--symbols" {
+				slot = &options.symbols
+			}
 			index += 1
 			if slot^ != "" || index == len(args) || args[index] == "" {
 				return {}, false
@@ -45,7 +51,7 @@ parse_options :: proc(args: []string) -> (options: Options, ok: bool) {
 			options.program = args[index]
 		}
 	}
-	return options, true
+	return options, options.disk_out == "" || options.disk != ""
 }
 
 // Loads the kernel object's symbols, then the medium before the program, as the monitor does.

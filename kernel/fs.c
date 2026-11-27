@@ -48,6 +48,12 @@ void fs_leave(void)
     kernel_unlock();
 }
 
+/* Called with interrupts off. A preemptible file call can hold this lock with IE set. */
+bool fs_call_active(const Task *task)
+{
+    return owner == task;
+}
+
 /* Whether a kill of task must wait for its file call to end, which it then records. Called
  * with the lock held. */
 bool fs_defer_kill(Task *task)

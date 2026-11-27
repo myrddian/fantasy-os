@@ -5,7 +5,7 @@
 
 #include "cons32.h"
 
-/* The boot stage (spec/abi/elf-v1.md#the-kernel-object): the C32N v4 image that the host loads
+/* The boot stage (spec/abi/elf-v1.md#the-kernel-object): the C32N v5 image that the host loads
  * at 0. It carries the kernel as one relocatable object (kernel_object.c, generated), places it
  * below the stack slots at the top of RAM, relocates it there and calls its __cc_entry on the
  * default stacks. The kernel never returns. On any failure it prints "boot: " and the reason and

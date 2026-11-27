@@ -156,6 +156,30 @@ void PagesGive(uint32_t base);
  * It is read-only: there is no raw write. */
 int32_t DiskRead(uint32_t lba, uint8_t *buf);
 
+/* Kernel v3 page and pair services (spec/abi/kernel-v3.md#page-and-pair-services). */
+uint32_t PagesTakeCode(uint32_t pages);
+int32_t PairArenaConfigure(uint32_t base);
+
+/* One-shot native recovery and its copied record (spec/abi/kernel-v3.md#trap-guard). */
+typedef struct KTrapGuard {
+    uint32_t pc;
+    uint32_t recovery_entry;
+    uint32_t reason_mask;
+} KTrapGuard;
+
+typedef struct KTrapResult {
+    uint32_t reason;
+    uint32_t pc;
+    uint32_t npc;
+    uint32_t fault_address;
+    uint32_t dsp;
+    uint32_t rsp;
+    uint32_t fp;
+} KTrapResult;
+
+int32_t TrapGuard(const KTrapGuard *guard);
+int32_t TrapTake(KTrapResult *out);
+
 /* The C library's heap lock, which malloc, free, realloc and calloc hold around their heap work
  * but not calloc's clear or realloc's copy (spec/abi/kernel-v2.md#program-lock). It nests up to
  * 16 levels: interrupts come back on only at the outermost ProgramUnlock. Today it holds

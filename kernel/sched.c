@@ -150,7 +150,15 @@ void Schedule(void)
     enter(next);
     taken = NULL;
     scheduling = false;
-    __builtin_switch_context(prev->context, next->context);
+    __builtin_switch_context_v5(prev->context, next->context);
+}
+
+/* Trap entry has already disabled interrupts. Check the previous scheduler state before the
+ * handler acquires a lock. Recovery leaves the current task and its scheduling state in place. */
+bool sched_trap_recoverable(void)
+{
+    return depth == 0 && !scheduling && taken == NULL && current != idle_task &&
+           current->entry->state == TASK_RUNNING;
 }
 
 /* Called by KernelTrap, with the lock held, before it ends the trapped task. A task that runs
@@ -173,7 +181,7 @@ void sched_leave(void)
     Task *next = take_highest();
 
     enter(next);
-    __builtin_switch_context(0, next->context);
+    __builtin_switch_context_v5(0, next->context);
     Panic("sched_leave resumed");
 }
 

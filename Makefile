@@ -31,7 +31,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
         test-console test-compiler test-sound test-graphics compiler-selfcheck test-kernel \
-        test-sound-software test-desktop bench-video clean test-debugview test-debugui \
+        test-sound-software test-desktop test-attach bench-video clean test-debugview test-debugui \
         demo-graphics export-graphics force-graphics-export demo-copper-steps demo-synth
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc
@@ -61,8 +61,10 @@ build/libcons32.a: $(C_OBJECTS)
 build/cons32-monitor: $(MACHINE_SOURCES) $(wildcard simulator/monitor/*.odin) build/libcons32.a
 	$(ODIN) build simulator/monitor $(ODIN_FLAGS) $(ODIN_STYLE) -out:$@
 
-build/cons32-mcp: $(MACHINE_SOURCES) $(wildcard mcp/*.odin) build/libcons32.a
-	$(ODIN) build mcp $(ODIN_FLAGS) $(ODIN_STYLE) -out:$@
+MCP_SOURCES = $(filter-out %_test.odin,$(wildcard mcp/*.odin simulator/debugview/*.odin))
+
+build/cons32-mcp: $(MACHINE_SOURCES) $(MCP_SOURCES) $(wildcard mcp/cmd/*.odin) build/libcons32.a
+	$(ODIN) build mcp/cmd $(ODIN_FLAGS) $(ODIN_STYLE) -out:$@
 
 build/cons32-microasm: $(MICROCODE_SOURCES) $(wildcard toolchain/microassembler/*.odin) | build
 	$(ODIN) build toolchain/microassembler $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@
@@ -103,7 +105,7 @@ DESKTOP_SOURCES = $(filter-out %_test.odin,$(wildcard simulator/desktop/*.odin s
 SDL2_LINK = -extra-linker-flags:"-L$$($(SDL2_CONFIG) --prefix)/lib"
 
 # The debug window #loads the font, so the desktop is rebuilt when the font changes.
-build/cons32-desktop: $(MACHINE_SOURCES) $(DESKTOP_SOURCES) build/libcons32.a build/font8x16.bin
+build/cons32-desktop: $(MACHINE_SOURCES) $(DESKTOP_SOURCES) $(MCP_SOURCES) build/libcons32.a build/font8x16.bin
 	command -v $(SDL2_CONFIG) >/dev/null
 	$(ODIN) build simulator/desktop $(ODIN_FLAGS) $(ODIN_STYLE) -vet $(SDL2_LINK) -out:$@
 
@@ -180,6 +182,7 @@ build/disk-read.c32n: tests/integration/disk-read.s32 build/cons32-native
 	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
 
 test-mcp: build/cons32-mcp build/cons32-disk build/memory-demo.c32u build/display-demo.c32n build/disk-read.c32n
+	$(ODIN) test mcp $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/mcp-test
 	sh tests/integration/mcp.sh build/cons32-mcp build/memory-demo.c32u build/display-demo.c32n \
 		build/disk-read.c32n build/cons32-disk
 
@@ -355,6 +358,14 @@ test-debugview: $(MACHINE_SOURCES) build/libcons32.a $(DEBUGVIEW_FIXTURES) build
 # The debug window's drawing layer and layout. It imports debugview, so it links the same library.
 test-debugui: $(MACHINE_SOURCES) build/libcons32.a $(DEBUGVIEW_FIXTURES) build/kernel.c32n build/system.img
 	$(ODIN) test simulator/debugui $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/debugui-test
+
+ifneq ($(filter Darwin Linux,$(shell uname -s)),)
+test-desktop: test-attach
+
+test-attach: build/cons32-desktop build/cons32-mcp build/kernel.c32n build/system.img build/font8x16.bin
+	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy sh tests/integration/attach.sh \
+		build/cons32-desktop build/cons32-mcp build/kernel.c32n build/system.img build/font8x16.bin
+endif
 
 test-desktop: build/cons32-desktop build/cons32-disk build/devices-demo.c32n build/disk-read.c32n \
               build/graphics-export.ppm build/kernel-sound-desktop.c32n build/system.img \

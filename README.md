@@ -227,6 +227,40 @@ Use `--rom FILE` when starting a new machine to load up to 128 KiB of raw ROM by
 
 ## Connect an MCP client
 
+### Control the open desktop
+
+On macOS and Linux, start the desktop with a private Unix socket and give Codex the same absolute
+socket path. From the repository root, build both executables and register `cons32-live` once.
+
+```sh
+make build/cons32-desktop build/cons32-mcp build/kernel.c32n build/system.img
+mkdir -m 700 -p "$HOME/.cons32-live"
+codex mcp add cons32-live -- "$PWD/build/cons32-mcp" --attach "$HOME/.cons32-live/desktop.sock"
+```
+
+To open a desktop that Codex can control, run:
+
+```sh
+build/cons32-desktop --listen "$HOME/.cons32-live/desktop.sock" --disk build/system.img build/kernel.c32n
+```
+
+After registering the server, reload MCP servers in Codex or restart the Codex app. With the
+CONS-32 shell visible, ask Codex “Run `ls` in the live CONS-32 window.”
+You can take turns at the keyboard and use F12 to show the shared debugger. Its breakpoints and
+run state stay active when you hide it. The bridge can discover tools with the desktop closed
+and reconnects on the next request after you reopen the desktop. The desktop removes the socket
+on clean exit. After a forced exit, use a new socket path or remove the stale socket once you have
+confirmed the original desktop is gone.
+
+Live MCP exposes `console_read`, `console_type`, `cpu_inspect`, `task_list`, `symbol_lookup`,
+`crash_report`, `memory_read`, `stack_read`, `breakpoint_set`, `breakpoint_clear`,
+`machine_status`, `machine_pause`, `machine_resume`, and `step_native`. The desktop advances
+clocks automatically while running. If paused, `console_type` queues characters for when it
+resumes. `step_native` advances to the next native dispatch edge and leaves the desktop paused.
+See [the attach decision record](docs/adr/0015-desktop-attach.md).
+
+### Start a headless machine
+
 Configure the client to launch the absolute path to `build/cons32-mcp` as a stdio server. Each process owns a fresh machine. Optionally pass a `PROGRAM.c32u` or `PROGRAM.c32n` path at launch, and `--disk FILE` to load a sector-aligned disk image (up to 8 MiB) as the monitor does. The medium is never written back. It implements the MCP `2025-11-25` handshake, `ping`, `tools/list` and `tools/call`. Clocks and retirement counts refer to the microarchitecture. With a native image, `state.native` reports the next PC, data SP, return SP and the on-chip TOS (see `buffered`; 0 when nothing is on chip, whereas the monitor summary falls back to RAM), and A3 holds the heap cursor.
 
 | Tool | Arguments and effect |
@@ -290,7 +324,7 @@ build/cons32-disk disk.img rm /SYS/PRINT.C32N
 | --- | --- |
 | Research and provenance | [CADR analysis](docs/research/cadr.md), [source provenance](docs/provenance/sources.md) and [decision records](docs/adr/0001-0005.md) |
 | Processor | [CPU v1 datapath and timing](spec/microarchitecture/processor-v1.md), [microcode encoding v1](spec/microcode/format-v1.md), [C/Odin ABI v9](spec/abi/c-odin-v9.md) and decisions [0009](docs/adr/0009-cpu-v1.md), [0010](docs/adr/0010-phase5a-platform-and-compiler.md) and [0011](docs/adr/0011-phase5c-kernel.md). The [v0 design](spec/microarchitecture/processor.md) is retired |
-| VM | [Synchronous memory bus](spec/bus/memory-v3.md), trace monitor, [snapshots](spec/snapshots/format-v7.md), stdio MCP and [architecture decision](docs/adr/0006-phase2-memory.md) |
+| VM | [Synchronous memory bus](spec/bus/memory-v3.md), trace monitor, [snapshots](spec/snapshots/format-v7.md), headless and desktop attach MCP and [architecture decision](docs/adr/0006-phase2-memory.md) |
 | Native programming | [Stack ISA v3](spec/isa/native-v3.md) trap delivery over [v2](spec/isa/native-v2.md) and [v1](spec/isa/native-v1.md), C32N v1, v2 and v3 images, assembler, disassembler, tagged fixnums and cons cells. Simple operations take 2 clocks and a `LIT`/`ADD` pair 6. A 64-word display band takes about 31 clocks per word, against about 880 on v0 |
 | Peripherals | [MMIO map and protocol](spec/devices/mmio-v4.md), the [FAT-simple disk format](spec/disk/fat-v1.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
 | Graphics | C17 reference model, SDL display and headless export implemented. [Plan G1](docs/superpowers/plans/2026-11-26-graphics-device.md), [host measurements](docs/superpowers/specs/2026-11-26-graphics-design.md#open-measurements) and [ADR 0013](docs/adr/0013-graphics-device.md) (Proposed) |

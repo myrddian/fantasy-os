@@ -44,33 +44,33 @@ sound_tools :: proc(empty: Schema) -> [SOUND_TOOL_COUNT]Tool {
 	}
 }
 
-sound_inspect :: proc(system: ^machine.Machine, id: json.Value, arguments: json.Object) -> bool {
+sound_inspect :: proc(system: ^machine.Machine, call: Reply, arguments: json.Object) -> bool {
 	if len(arguments) != 0 {
-		return tool_error(id, "This tool accepts no arguments")
+		return tool_error(call, "This tool accepts no arguments")
 	}
 	state: Sound_State
 	address, ok := machine.sound_peek(system, 0)
 	// Skip the SRAM data port to keep sample data out of the protocol.
 	globals: [5]u32
 	if !ok || !read_sound_registers(system, 8, globals[:]) {
-		return tool_error(id, "Could not inspect sound globals")
+		return tool_error(call, "Could not inspect sound globals")
 	}
 	state.globals = {address, globals[0], globals[1], globals[2], globals[3], globals[4]}
 	for &channel, index in state.channels {
 		words: [9]u32
 		if !read_sound_registers(system, machine.SOUND_CHANNEL_BASE + machine.SOUND_STRIDE * u32(index), words[:]) {
-			return tool_error(id, "Could not inspect sound channel")
+			return tool_error(call, "Could not inspect sound channel")
 		}
 		channel = {words[0], words[1], words[2], words[3], words[4], words[5], words[6], words[7], words[8]}
 	}
 	for &voice, index in state.voices {
 		words: [10]u32
 		if !read_sound_registers(system, machine.SOUND_VOICE_BASE + machine.SOUND_STRIDE * u32(index), words[:]) {
-			return tool_error(id, "Could not inspect sound voice")
+			return tool_error(call, "Could not inspect sound voice")
 		}
 		voice = {words[0], words[1], words[2], words[3], words[4], words[5], words[6], words[7], words[8], words[9]}
 	}
-	return tool_result(id, state)
+	return tool_result(call, state)
 }
 
 read_sound_registers :: proc(system: ^machine.Machine, base: u32, words: []u32) -> bool {
@@ -84,10 +84,10 @@ read_sound_registers :: proc(system: ^machine.Machine, base: u32, words: []u32) 
 	return true
 }
 
-sound_measure :: proc(system: ^machine.Machine, id: json.Value, arguments: json.Object) -> bool {
+sound_measure :: proc(system: ^machine.Machine, call: Reply, arguments: json.Object) -> bool {
 	clocks, valid := unsigned_argument(arguments["clocks"], 1, SOUND_MAX_CLOCKS)
 	if len(arguments) != 1 || !valid {
-		return tool_error(id, fmt.tprintf("clocks must be an integer from 1 to %d", SOUND_MAX_CLOCKS))
+		return tool_error(call, fmt.tprintf("clocks must be an integer from 1 to %d", SOUND_MAX_CLOCKS))
 	}
 
 	buffer: [machine.SAMPLE_CHANNELS * machine.SAMPLE_CAPACITY]i16
@@ -106,7 +106,7 @@ sound_measure :: proc(system: ^machine.Machine, id: json.Value, arguments: json.
 		}
 		remaining -= u32(result.clocks)
 	}
-	return tool_result(id, Sound_Stats{
+	return tool_result(call, Sound_Stats{
 		frames = measurement.frames,
 		peak_left = measurement.peak[0],
 		peak_right = measurement.peak[1],

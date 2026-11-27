@@ -53,3 +53,35 @@ a_stop_while_running_is_reported :: proc(t: ^testing.T) {
 result_text :: proc(d: ^Debugger) -> string {
 	return string(d.ui.cmd.result[:d.ui.cmd.result_length])
 }
+
+@(test)
+closing_the_debug_window_keeps_an_attach_pause :: proc(t: ^testing.T) {
+	system: machine.Machine
+	if !testing.expect(t, machine.init(&system)) {
+		return
+	}
+	defer machine.destroy(&system)
+	if !load_image(&system, "build/debugview/calls.c32n") {
+		testing.fail_now(t, "build/debugview/calls.c32n did not load")
+	}
+
+	d: Debugger
+	debugger_init(&d, true)
+	defer debugger_destroy(&d)
+	d.attach = true
+	d.view = debugview.make_view(&system)
+	d.open = true
+	debugview.pause(&d.view)
+	clock := machine.inspect(&system).clocks
+	debugger_close(&d)
+
+	testing.expect(t, debugger_paused(&d))
+	frame_clock, remaining: u32
+	advance_frame(&system, &d, &frame_clock, &remaining)
+	testing.expect_value(t, machine.inspect(&system).clocks, clock)
+	testing.expect(t, debugview.set_breakpoint(&d.view, 0x14))
+	debugview.resume(&d.view)
+	advance_frame(&system, &d, &frame_clock, &remaining)
+	testing.expect(t, debugger_paused(&d))
+	testing.expect_value(t, machine.inspect(&system).native.ir_address, u32(0x14))
+}

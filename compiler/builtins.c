@@ -16,6 +16,7 @@ static const Intrinsic c_builtins[] = {
     {"__builtin_ei", ND_NATIVE, OP_EI, 0, ty_void, {ARG_INT, ARG_INT}, 2},
     {"__builtin_di", ND_NATIVE, OP_DI, 0, ty_void, {ARG_INT, ARG_INT}, 2},
     {"__builtin_settvec", ND_NATIVE, OP_SETTVEC, 2, ty_void, {ARG_WORD_PTR, ARG_FUNCTION}, 3},
+    {"__builtin_rdctx", ND_NATIVE, OP_RDCTX, 1, ty_uint, {ARG_CONTEXT, ARG_INT}, 2},
     {"__builtin_switch_context", ND_SWITCH_CONTEXT, OP_HALT, 2, ty_void,
      {ARG_WORD_PTR, ARG_WORD_PTR}, 2},
     {NULL, ND_NATIVE, OP_HALT, 0, NULL, {ARG_INT, ARG_INT}, 2}};
@@ -25,7 +26,8 @@ static Type *arg_type(Parser *ps, ArgKind kind)
     Type *ft;
 
     switch (kind) {
-    case ARG_INT: return ty_int;
+    case ARG_INT:
+    case ARG_CONTEXT: return ty_int;
     case ARG_UINT: return ty_uint;
     case ARG_WORD_PTR: return type_pointer(ps->arena, ty_uint);
     default: break;
@@ -50,12 +52,33 @@ static Node *handler_argument(Parser *ps, const Intrinsic *in, Node *a)
     return sema_rvalue(ps, a);
 }
 
+/* A context register code: an integer constant 0-7, which becomes a plain number node. */
+static Node *context_argument(Parser *ps, const Intrinsic *in, Node *a)
+{
+    int ok;
+    long code;
+
+    if (sema_is_error(a)) {
+        return a;
+    }
+    code = const_eval(a, &ok);
+    if (!ok || code < 0 || code > 7) {
+        ps_error(ps, a->tok, "'%s' needs a context register code from 0 to 7", in->name);
+        return sema_error_node(ps, a->tok);
+    }
+    return node_num(ps->arena, (uint32_t)code, ty_int, a->tok);
+}
+
 static Node *convert_argument(Parser *ps, const Intrinsic *in, int i, Node *a)
 {
     if (in->arg[i] == ARG_INTERRUPT) {
         return handler_argument(ps, in, a);
     }
-    return sema_convert_assign(ps, arg_type(ps, in->arg[i]), a, a->tok, "argument");
+    a = sema_convert_assign(ps, arg_type(ps, in->arg[i]), a, a->tok, "argument");
+    if (in->arg[i] == ARG_CONTEXT) {
+        return context_argument(ps, in, a);
+    }
+    return a;
 }
 
 /* The arguments in parentheses into args, up to two. Returns how many there were. */

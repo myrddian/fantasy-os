@@ -1,0 +1,36 @@
+; Reset initialization for the v4 memory layout (spec/isa/native-v4.md#memory-layout). The layout
+; follows the RAM size T, which a bus read of RAM_SIZE (F005D000) returns: the data stack is
+; T - 2 MiB to T - 1 MiB, the return stack T - 1 MiB to T and the pair heap is empty at T - 2 MiB.
+; The constants are those of init-v2.uasm. Reset has cleared every scratchpad, so the handler
+; address A13 starts at 0 (no handler). A5 and M1 are temporaries here.
+init:
+    NOT A0 ZERO -> M0                   ; M0 = all ones
+    DEPOSIT A0 M0 28 4 -> A5            ; A5 = 0xF0000000
+    DEPOSIT A5 M0 14 3 -> A5            ; A5 = 0xF001C000
+    DEPOSIT A5 ONE 12 1 -> A5           ; A5 = 0xF001D000
+    DEPOSIT A5 ONE 18 1 -> A5           ; A5 = 0xF005D000, RAM_SIZE
+    PASS_L A5 ZERO -> A17 LOAD          ; A17 = T
+    DEPOSIT A0 ONE 20 1 -> M1           ; M1 = 0x00100000, 1 MiB
+    SUB A17 M1 -> A15                   ; A15 = T - 1 MiB
+    SUB A15 M1 -> A9                    ; A9 = T - 2 MiB, pair heap end
+    PASS_L A9 ZERO -> A7                ; pair heap start, equal to its end
+    PASS_L A9 ZERO -> A3                ; HP
+    PASS_L A9 ZERO -> M9
+    PASS_L A9 ZERO -> A14               ; DS_LIMIT and its copy
+    PASS_L A9 ZERO -> DS_LIMIT
+    PASS_L A15 ZERO -> DS_BASE          ; DS_BASE and its copy A15, the empty DSP
+    PASS_L A15 ZERO -> DSP
+    PASS_L A15 ZERO -> A16              ; RS_LIMIT and its copy
+    PASS_L A15 ZERO -> RS_LIMIT
+    PASS_L A17 ZERO -> RS_BASE          ; RS_BASE and its copy A17, the empty RSP and the initial FP
+    PASS_L A17 ZERO -> RSP
+    PASS_L A17 ZERO -> A12
+    PASS_M A0 FOUR -> A4
+    DEPOSIT A0 ONE 1 1 -> M2            ; M2 = 2
+    DEPOSIT A0 ONE 31 1 -> M10          ; M10 = 0x80000000, the sign bit
+    DEPOSIT A0 M0 3 2 -> M11            ; M11 = 24
+    DEPOSIT A0 ONE 4 1 -> M12           ; M12 = 16
+    DEPOSIT A0 ONE 3 1 -> M13           ; M13 = 8
+    EXTRACT A0 M0 0 5 -> M14            ; M14 = 31
+    EXTRACT A0 M0 0 2 -> M15            ; M15 = 3
+    PASS_L A0 ZERO -> NPC NATIVE

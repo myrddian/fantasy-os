@@ -12,14 +12,14 @@ Instruction_Text :: struct {
 	valid:    bool,
 }
 
-// Decodes the instruction at pc for an image version. In a v2 or v3 image a word that is no
+// Decodes the instruction at pc for an image version. In a v2, v3 or v4 image a word that is no
 // instruction, or an instruction whose operand cannot be written in source, is not valid.
 decode_version :: proc(code: []byte, pc, version: int) -> (Instruction, bool) {
 	last := LAST_V1_OPCODE
 	switch version {
 	case 2:
 		last = LAST_V2_OPCODE
-	case 3:
+	case 3, 4:
 		last = Opcode.SETTVEC
 	}
 	instruction, error := decode(code, pc, last)

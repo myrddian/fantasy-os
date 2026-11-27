@@ -95,7 +95,7 @@ A HolyC32 `interrupt U0 Name() { … }` ([HolyC32](../lang/holyc32-v1.md#interru
 
 ## Program memory layout
 
-The image is a C32N v2 image. Its words load at address 0 and execution enters at address 0.
+The image is a C32N v2 image, v3 with `--isa=3` or v4 with `--isa=4`. Its words load at address 0 and execution enters at address 0. The table is the v2 and v3 layout. The v4 layout follows it.
 
 | Addresses | Contents |
 | --- | --- |
@@ -108,7 +108,18 @@ The image is a C32N v2 image. Its words load at address 0 and execution enters a
 | `00E00000–00EFFFFF` | data stack |
 | `00F00000–00FFFFFF` | return and frame stack |
 
-The loader clears all RAM outside the image, so BSS starts out zero. The startup code nevertheless owns clearing it, so that a restart without a reload works. Image, BSS and heap start must end at or below `00C00000`, otherwise the compiler reports that the program does not fit.
+A v4 image has the [native ISA v4 layout](../isa/native-v4.md#memory-layout), where `T` is the RAM size:
+
+| Addresses | Contents |
+| --- | --- |
+| 0 to BSS end | as in the table above |
+| BSS end, rounded up to 8 | the heap start. The heap grows up to `T − 200001h`, below DS_LIMIT |
+| `T − 200000h` to `T − 100001h` | data stack |
+| `T − 100000h` to `T − 1` | return and frame stack |
+
+A v4 image has no pair heap. On 16 MiB its heap runs to `00DFFFFF`, 2 MiB further than the v2 heap.
+
+The loader clears all RAM outside the image, so BSS starts out zero. The startup code nevertheless owns clearing it, so that a restart without a reload works. Image, BSS and heap start must end at or below `00C00000`, otherwise the compiler reports that the program does not fit. This limit holds for v4 too, because the compiler cannot know the board's RAM. The loader checks a v4 image against `T − 200000h`.
 
 ### Symbols
 
@@ -121,7 +132,7 @@ The loader clears all RAM outside the image, so BSS starts out zero. The startup
 The code at address 0 is `CALL _start`, then `HALT`, so the value `_start` returns is the halt TOS. A relocatable object built with `-c` has neither: its entry is `__cc_entry` ([ELF objects v1](elf-v1.md#entry)). `_start` is the C function in `compiler/runtime/start.c`, which the compiler links into every program (a program that has no `_start`, such as one built without the runtime, halts with 0). With [`-nostart`](../lang/c-builtins-v1.md#target-options) the compiler leaves start.c out and the program must define `_start` itself, or the compile fails. start.c's `_start` does the following in order:
 
 1. clears BSS, from `__bss_start` to `__bss_end`
-2. gives the allocator the heap from `__heap_start` up to `00C00000`
+2. gives the allocator the heap from `__heap_start` up to `00C00000`, or for a v4 image up to DS_LIMIT as reset left it, `T − 200000h`, which it reads with [`__builtin_rdctx(2)`](../lang/c-builtins-v1.md#context-registers)
 3. selects text mode and clears the console
 4. calls `__cc_toplevel()`, which runs every file's top-level statements in the order the files were given
 5. returns `__cc_main()`
@@ -148,4 +159,4 @@ The code generator may append these routines. They are not C functions: they use
 
 ## Assembly output
 
-`cons32cc -S` writes native assembly that `cons32-native asm` assembles to the same bytes as the image: `.version 2`, or `.version 3` with `--isa=3`, one instruction per line, labels for functions, objects and branch targets, and `.word` for data. A data word or operand that refers to an address outside the image (BSS) or to an address plus a nonzero offset is written as a number, with the symbol in a comment.
+`cons32cc -S` writes native assembly that `cons32-native asm` assembles to the same bytes as the image: `.version 2`, or `.version 3` with `--isa=3` and `.version 4` with `--isa=4`, one instruction per line, labels for functions, objects and branch targets, and `.word` for data. A data word or operand that refers to an address outside the image (BSS) or to an address plus a nonzero offset is written as a number, with the symbol in a comment.

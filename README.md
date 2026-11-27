@@ -2,7 +2,7 @@
 
 CONS-32 is a fictional 32-bit microprogrammable personal computer. Its long-term goal is a machine that boots into native HolyC32 and Lisp, lets people and agents change its microcode, and runs the same software in an emulator and on an FPGA.
 
-This checkout implements the CPU v1 microprocessor with an interrupt input, virtual machine with 16 MiB of RAM, native stack ISA v3, and the Phase 5a personal computer platform with later sound and graphics extensions. It provides an indexed display with text mode and a tile and sprite scene engine, stereo sound, an interrupt controller and console access for hosts and agents. The native instruction handlers run in microcode on the C17 CPU, which fetches and dispatches native instructions in hardware and keeps the top of the data stack on chip. A simple native instruction takes 2 clocks. Odin owns machine scheduling, the tools, the desktop and MCP. See the [coding standard](docs/coding-standard.md) for formatting and implementation rules.
+This checkout implements the CPU v1 microprocessor with an interrupt input, virtual machine with 16 MiB of RAM, native stack ISA v4, and the Phase 5a personal computer platform with later sound and graphics extensions. It provides an indexed display with text mode and a tile and sprite scene engine, stereo sound, an interrupt controller and console access for hosts and agents. The native instruction handlers run in microcode on the C17 CPU, which fetches and dispatches native instructions in hardware and keeps the top of the data stack on chip. A simple native instruction takes 2 clocks. Odin owns machine scheduling, the tools, the desktop and MCP. See the [coding standard](docs/coding-standard.md) for formatting and implementation rules.
 
 ## Build and run
 
@@ -103,15 +103,17 @@ The native ISA v2 ([spec](spec/isa/native-v2.md)) adds byte and halfword access,
 
 Native ISA v3 ([spec](spec/isa/native-v3.md), [ADR 0011](docs/adr/0011-phase5c-kernel.md)) lets a kernel catch traps. `SETTVEC` (opcode 3C) installs a trap handler and a 76-byte trap frame, and every trap, including a bus error in native mode, then saves the trapped registers in the frame and continues at the handler on a trap stack the kernel supplied. Without a handler every trap halts as in v2. A C32N v3 image is selected by `.version 3` and has the v2 layout.
 
+Native ISA v4 ([spec](spec/isa/native-v4.md), [ADR 0016](docs/adr/0016-memory-layout.md)) is v3 with a reset layout taken from the RAM size `T`, which the reset microcode reads from `RAM_SIZE`: the data stack is `T − 2 MiB` to `T − 1 MiB`, the return stack the top MiB, and the pair heap starts empty, so `CONS` traps with reason 5. A C32N v4 image is selected by `.version 4` and must end at or below `T − 2 MiB`.
+
 `make demo-phase5a` opens the desktop and runs [console.s32](examples/console.s32), an echo program. It polls the input FIFO, shows typed printable ASCII in the text plane, handles Enter and Backspace as LF, CR and BS characters (the desktop sends those keys as characters as well as key events), wraps at column 80 and scrolls at the bottom. To drive it headlessly, start `build/cons32-mcp build/console-echo.c32n` after `make build/console-echo.c32n`, call `console_type` with the text, advance with `run_clocks` (4,096 clocks cover a few characters, while a scroll takes more than 32,768, so the test allows 98,304 per line) and call `console_read` to get the screen as 30 lines of text. [tests/integration/console.sh](tests/integration/console.sh) does this.
 
 ## The C and HolyC32 compiler
 
-`cons32cc` compiles C and HolyC32 to C32N v2 images, or v3 images with `--isa=3` ([ADR 0010](docs/adr/0010-phase5a-platform-and-compiler.md)). `make` builds it as `build/cons32cc` with the host C compiler. Its own source is written in the subset it accepts, and `make compiler-selfcheck` (part of `make test`) proves it: `build/cons32cc` compiles every compiler source except `sys_host.c`, plus the stub portability layer `compiler/sys_stub.c`, into `build/cons32cc-self.c32n`. The monitor runs that image, which loads, starts and calls `main`. `main` reaches its first host request and the stub's `abort` halts with TOS `DEADBEEF`.
+`cons32cc` compiles C and HolyC32 to C32N v2 images, or v3 and v4 images with `--isa=3` and `--isa=4` ([ADR 0010](docs/adr/0010-phase5a-platform-and-compiler.md)). `make` builds it as `build/cons32cc` with the host C compiler. Its own source is written in the subset it accepts, and `make compiler-selfcheck` (part of `make test`) proves it: `build/cons32cc` compiles every compiler source except `sys_host.c`, plus the stub portability layer `compiler/sys_stub.c`, into `build/cons32cc-self.c32n`. The monitor runs that image, which loads, starts and calls `main`. `main` reaches its first host request and the stub's `abort` halts with TOS `DEADBEEF`.
 
 ```text
 cons32cc [-HC | -std=c] [-c] [-S | -E] [--check] [-nostart] [-I dir]... [-o out] file
-cons32cc --compile-all [-HC | -std=c] [-c | -S | -E] [--check] [--isa=3] [-nostart] [-I dir]... [-o out] file...
+cons32cc --compile-all [-HC | -std=c] [-c | -S | -E] [--check] [--isa=3|4] [-nostart] [-I dir]... [-o out] file...
 ```
 
 | Option | Effect |
@@ -123,7 +125,8 @@ cons32cc --compile-all [-HC | -std=c] [-c | -S | -E] [--check] [--isa=3] [-nosta
 | `-E` | Write the preprocessed text |
 | `-S` | Write native assembly, which `cons32-native asm` turns into the same image |
 | `--check` | Parse and check only, writing nothing |
-| `--isa=3` | Write a [native ISA v3](spec/isa/native-v3.md) image, the only kind that may use `SETTVEC` and `__builtin_settvec`. The default is `--isa=2`. Needs `--compile-all` and no `-c`, because objects hold v2 code |
+| `--isa=3` | Write a [native ISA v3](spec/isa/native-v3.md) image, which may use `SETTVEC` and `__builtin_settvec`. The default is `--isa=2`. Needs `--compile-all` and no `-c`, because objects hold v2 code |
+| `--isa=4` | Write a [native ISA v4](spec/isa/native-v4.md) image: v3 with the layout of the RAM size, whose heap runs up to DS_LIMIT. Needs `--compile-all` and no `-c` |
 | `-nostart` | Leave the runtime's `start.c` out. The program defines `_start`, and may define `abort`, `exit` and `abs` |
 | `-I dir` | Add an include directory, searched before the runtime headers |
 | `-o out` | Name the output. The default is the stem plus `.o` per file, `a.c32n` with `--compile-all`, `a.s32` with `-S` and `a.o` with `--compile-all -c` |
@@ -342,7 +345,7 @@ build/cons32-disk old-v1.img upgrade
 | Research and provenance | [CADR analysis](docs/research/cadr.md), [source provenance](docs/provenance/sources.md) and [decision records](docs/adr/0001-0005.md) |
 | Processor | [CPU v1 datapath and timing](spec/microarchitecture/processor-v1.md), [microcode encoding v1](spec/microcode/format-v1.md), [C/Odin ABI v10](spec/abi/c-odin-v10.md) and decisions [0009](docs/adr/0009-cpu-v1.md), [0010](docs/adr/0010-phase5a-platform-and-compiler.md) and [0011](docs/adr/0011-phase5c-kernel.md). The [v0 design](spec/microarchitecture/processor.md) is retired |
 | VM | [Synchronous memory bus](spec/bus/memory-v4.md), trace monitor, [snapshots](spec/snapshots/format-v8.md), stdio MCP and [architecture decision](docs/adr/0006-phase2-memory.md) |
-| Native programming | [Stack ISA v3](spec/isa/native-v3.md) trap delivery over [v2](spec/isa/native-v2.md) and [v1](spec/isa/native-v1.md), C32N v1, v2 and v3 images, assembler, disassembler, tagged fixnums and cons cells. Simple operations take 2 clocks and a `LIT`/`ADD` pair 6. A 64-word display band takes about 31 clocks per word, against about 880 on v0 |
+| Native programming | [Stack ISA v4](spec/isa/native-v4.md) layout from the RAM size, [v3](spec/isa/native-v3.md) trap delivery over [v2](spec/isa/native-v2.md) and [v1](spec/isa/native-v1.md), C32N v1 to v4 images, assembler, disassembler, tagged fixnums and cons cells. Simple operations take 2 clocks and a `LIT`/`ADD` pair 6. A 64-word display band takes about 31 clocks per word, against about 880 on v0 |
 | Peripherals | [MMIO map and protocol](spec/devices/mmio-v5.md), the [FAT-simple disk format](spec/disk/fat-v2.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
 | Graphics | C17 reference model, SDL display and headless export implemented. [Plan G1](docs/superpowers/plans/2026-11-26-graphics-device.md), [host measurements](docs/superpowers/specs/2026-11-26-graphics-design.md#open-measurements) and [ADR 0013](docs/adr/0013-graphics-device.md) (Proposed) |
 | Sound | Device and host support ([S1](docs/superpowers/plans/2026-11-26-sound-hardware.md)) and kernel MOD player, synth demo and generated MOD ([S2](docs/superpowers/plans/2026-11-26-sound-software.md)) implemented. `make test-sound` and `make test-sound-software` verify them |

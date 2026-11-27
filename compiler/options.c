@@ -15,6 +15,7 @@ const char options_usage[] =
     "  -c        accepted and ignored; with --compile-all, write an ELF object of all the files\n"
     "  --check   parse and check only, writing nothing\n"
     "  --isa=3   with --compile-all, write a native ISA v3 image, which allows SETTVEC and __builtin_settvec\n"
+    "  --isa=4   with --compile-all, write a native ISA v4 image, ISA v3 with the layout of the RAM size\n"
     "  -nostart  leave out the runtime's start.c: the program defines _start\n";
 
 static int add_path(const char **list, int *count, int capacity, const char *path, const char *what)
@@ -28,14 +29,14 @@ static int add_path(const char **list, int *count, int capacity, const char *pat
     return 1;
 }
 
-/* --isa=2 or --isa=3. */
+/* --isa=2, --isa=3 or --isa=4. */
 static int parse_isa(Options *opt, const char *value)
 {
-    if (strcmp(value, "2") == 0 || strcmp(value, "3") == 0) {
+    if (value[0] >= '2' && value[0] <= '4' && value[1] == '\0') {
         opt->isa = value[0] - '0';
         return 1;
     }
-    diag_error(NULL, 0, 0, "--isa must be 2 or 3");
+    diag_error(NULL, 0, 0, "--isa must be 2, 3 or 4");
     return 0;
 }
 
@@ -107,9 +108,9 @@ static int check_combinations(Options *opt)
     /* Per file the result is an object, except for the outputs that are not one. */
     opt->object = opt->compile_all ? opt->object_flag
                                    : !(opt->assembly_only || opt->preprocess_only || opt->check_only);
-    if (opt->object && opt->isa == 3) {
-        diag_error(NULL, 0, 0, "--isa=3 needs --compile-all and no -c: ELF objects hold native ISA "
-                               "v2 code");
+    if (opt->object && opt->isa != 2) {
+        diag_error(NULL, 0, 0, "--isa=%d needs --compile-all and no -c: ELF objects hold native ISA "
+                               "v2 code", opt->isa);
         return 0;
     }
     return 1;

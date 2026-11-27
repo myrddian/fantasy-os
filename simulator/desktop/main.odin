@@ -3,7 +3,6 @@ package desktop
 import "core:fmt"
 import "core:io"
 import "core:os"
-import "cons32:native"
 import "cons32:simulator/debugui"
 import "cons32:simulator/debugview"
 import "cons32:simulator/machine"
@@ -77,7 +76,7 @@ load_image :: proc(system: ^machine.Machine, path: string) -> bool {
 		return false
 	}
 	defer os.close(file)
-	data, alloc_error := make([]byte, native.MAX_IMAGE_BYTES + 1)
+	data, alloc_error := make([]byte, machine.NATIVE_IMAGE_CAPACITY + 1)
 	if alloc_error != nil {
 		fmt.eprintln("Could not allocate the native image buffer")
 		return false
@@ -89,7 +88,7 @@ load_image :: proc(system: ^machine.Machine, path: string) -> bool {
 		return false
 	}
 	if !machine.load_native(system, data[:count]) {
-		fmt.eprintfln("%s: invalid CONS-32 native image", path)
+		fmt.eprintfln("%s: %s", path, machine.native_load_error(system, data[:count]))
 		return false
 	}
 	return true

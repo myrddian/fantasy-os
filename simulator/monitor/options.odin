@@ -3,7 +3,6 @@ package monitor
 import "core:fmt"
 import "core:io"
 import "core:os"
-import "cons32:native"
 import "cons32:simulator/hostfile"
 import "cons32:simulator/machine"
 import cpu "cons32:simulator/bindings"
@@ -168,7 +167,7 @@ parse_vblanks :: proc(arg: string) -> (u32, bool) {
 }
 
 load_native_file :: proc(system: ^machine.Machine, path: string) -> bool {
-	data, err := make([]byte, native.MAX_IMAGE_BYTES + 1)
+	data, err := make([]byte, machine.NATIVE_IMAGE_CAPACITY + 1)
 	if err != nil {
 		fmt.eprintln("Could not allocate a native image buffer")
 		return false
@@ -179,7 +178,7 @@ load_native_file :: proc(system: ^machine.Machine, path: string) -> bool {
 		return false
 	}
 	if !machine.load_native(system, data[:count]) {
-		fmt.eprintfln("%s: invalid CONS-32 native image", path)
+		fmt.eprintfln("%s: %s", path, machine.native_load_error(system, data[:count]))
 		return false
 	}
 	return true

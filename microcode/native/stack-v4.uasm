@@ -1,0 +1,17 @@
+; Native stack ISA v4 (spec/isa/native-v4.md) on CPU v1 with the ABI v7 Memory_Error vector. This
+; is the microcode image for C32N version 4 images. It is the v3 image (stack-v3.uasm) with the v4
+; reset layout of init-v4.uasm, which reads the RAM size: the same opcodes 00-3C, trap reasons,
+; trap delivery and scratchpad words, A18 and A19 included.
+
+.traps trap_
+.include "vectors.uasm"
+    PASS_L A13 ZERO FLAGS JMP interrupt ; 6: interrupt entry, Z when no handler is set
+    JMP trap_12                         ; 7: Memory_Error in native mode, FAULT_VECTOR set
+.include "init-v4.uasm"
+.include "core.uasm"
+.include "memory.uasm"
+.include "arithmetic.uasm"
+.include "divide.uasm"
+.include "frames.uasm"
+.include "context.uasm"
+.include "trap.uasm"

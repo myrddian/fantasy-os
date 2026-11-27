@@ -2,16 +2,19 @@ package native
 
 import "core:encoding/endian"
 
-// C32N headers (spec/isa/native-v1.md, native-v2.md and native-v3.md): magic, version and three
-// zero bytes. A v3 image has the v2 layout and size limit.
+// C32N headers (spec/isa/native-v1.md to native-v4.md): magic, version and three zero bytes. A
+// v3 image has the v2 layout and size limit. A v4 image has the layout of the RAM size.
 HEADER :: "C32N\x01\x00\x00\x00"
 HEADER_V2 :: "C32N\x02\x00\x00\x00"
 HEADER_V3 :: "C32N\x03\x00\x00\x00"
+HEADER_V4 :: "C32N\x04\x00\x00\x00"
 HEADER_BYTES :: len(HEADER)
 // The v1 code region holds 262,144 words. A v2 image fills up to the 12 MiB code region.
 MAX_CODE_BYTES :: 0x00100000
 MAX_CODE_BYTES_V2 :: 0x00C00000
 MAX_IMAGE_BYTES :: HEADER_BYTES + MAX_CODE_BYTES_V2
+// A v4 image ends at or below T - V4_STACK_BYTES, where the default data stack begins.
+V4_STACK_BYTES :: 0x00200000
 DATA_BOTTOM :: 0x00300000
 DATA_TOP :: 0x003f0000
 
@@ -80,7 +83,7 @@ decode :: proc(code: []byte, offset: int, last := LAST_V1_OPCODE) -> (Instructio
 	return instruction, .Valid
 }
 
-// Returns the code after the header and the image version, 1 to 3, or version 0 when the
+// Returns the code after the header and the image version, 1 to 4, or version 0 when the
 // header is not a C32N header this package knows.
 unpack :: proc(image: []byte) -> (code: []byte, version: int) {
 	if len(image) < HEADER_BYTES {
@@ -93,6 +96,8 @@ unpack :: proc(image: []byte) -> (code: []byte, version: int) {
 		return image[HEADER_BYTES:], 2
 	case HEADER_V3:
 		return image[HEADER_BYTES:], 3
+	case HEADER_V4:
+		return image[HEADER_BYTES:], 4
 	}
 	return nil, 0
 }
@@ -100,6 +105,15 @@ unpack :: proc(image: []byte) -> (code: []byte, version: int) {
 // A v2 or v3 image mixes code and data, so only its size is checked (spec/isa/native-v2.md).
 validate_v2 :: proc(code: []byte) -> Validation {
 	if len(code) == 0 || len(code) > MAX_CODE_BYTES_V2 || len(code) % 4 != 0 {
+		return .Image_Size
+	}
+	return .Valid
+}
+
+// A v4 image is checked like a v2 one, against the limit of the RAM it loads into
+// (spec/isa/native-v4.md#native-image).
+validate_v4 :: proc(code: []byte, max_code_bytes: int) -> Validation {
+	if len(code) == 0 || len(code) > max_code_bytes || len(code) % 4 != 0 {
 		return .Image_Size
 	}
 	return .Valid

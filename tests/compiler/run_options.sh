@@ -1,12 +1,13 @@
 # Option tests of the compiler test harness, sourced by run.sh, which defines fail and the
 # variables used here: the image version of --isa, -nostart without _start, the options -c
-# rejects with --isa=3, and an __interrupt function in C against its HolyC32 twin.
+# rejects with --isa=3 and --isa=4, and an __interrupt function in C against its HolyC32 twin.
 
 # Checks that the image $scratch/opt.c32n starts with the C32N header of version $2 (NAME $1).
 options_header() {
     case $2 in
     2) printf 'C32N\002\000\000\000' > "$scratch/opt-header" ;;
-    *) printf 'C32N\003\000\000\000' > "$scratch/opt-header" ;;
+    3) printf 'C32N\003\000\000\000' > "$scratch/opt-header" ;;
+    *) printf 'C32N\004\000\000\000' > "$scratch/opt-header" ;;
     esac
     if ! head -c 8 "$scratch/opt.c32n" | cmp -s - "$scratch/opt-header"; then
         fail "$1" "image does not start with the C32N v$2 header"
@@ -41,26 +42,35 @@ run_option_isa() {
     else
         options_header "isa 3" 3
     fi
-    if ! "$cc" --compile-all --isa=3 -S -I "$include" "$here/programs/return42.c" -o "$scratch/opt.s32" \
-        2> "$scratch/err"; then
-        fail "isa 3 -S" "compile failed: $(head -n 1 "$scratch/err")"
-    elif [ "$(head -n 2 "$scratch/opt.s32" | tail -n 1)" != ".version 3" ]; then
-        fail "isa 3 -S" "the assembly does not declare .version 3"
+    if ! options_compile --isa=4; then
+        fail "isa 4" "compile failed: $(head -n 1 "$scratch/err")"
     else
-        passed=$((passed + 1))
+        options_header "isa 4" 4
     fi
-    for opt in --isa=1 --isa=4 --isa=; do
-        if options_rejected "--isa must be 2 or 3" "$opt"; then
-            passed=$((passed + 1))
+    for version in 3 4; do
+        if ! "$cc" --compile-all --isa=$version -S -I "$include" "$here/programs/return42.c" \
+            -o "$scratch/opt.s32" 2> "$scratch/err"; then
+            fail "isa $version -S" "compile failed: $(head -n 1 "$scratch/err")"
+        elif [ "$(head -n 2 "$scratch/opt.s32" | tail -n 1)" != ".version $version" ]; then
+            fail "isa $version -S" "the assembly does not declare .version $version"
         else
-            fail "isa $opt" "not rejected with '--isa must be 2 or 3'"
+            passed=$((passed + 1))
         fi
     done
-    if options_rejected "--isa=3 needs --compile-all and no -c" --isa=3 -c; then
-        passed=$((passed + 1))
-    else
-        fail "isa 3 -c" "not rejected: ELF objects hold native ISA v2 code"
-    fi
+    for opt in --isa=1 --isa=5 --isa=44 --isa=; do
+        if options_rejected "--isa must be 2, 3 or 4" "$opt"; then
+            passed=$((passed + 1))
+        else
+            fail "isa $opt" "not rejected with '--isa must be 2, 3 or 4'"
+        fi
+    done
+    for version in 3 4; do
+        if options_rejected "--isa=$version needs --compile-all and no -c" --isa=$version -c; then
+            passed=$((passed + 1))
+        else
+            fail "isa $version -c" "not rejected: ELF objects hold native ISA v2 code"
+        fi
+    done
 }
 
 run_option_nostart() {

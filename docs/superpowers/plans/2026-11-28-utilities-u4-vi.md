@@ -172,3 +172,35 @@
 - [ ] **Step 3: Implement.** An undo record keeps the changed lines and the cursor from before the change. One insert session, from entering insert mode to Escape, is one change.
 - [ ] **Step 4: Run** `LC_ALL=C make test`, and once at the end of the plan `LC_ALL=C make test-all`. Expect PASS.
 - [ ] **Step 5: Commit** `vi: undo and search`.
+
+### Task 4: A lock for the C library's heap
+
+The owner decided this after U3:
+- **Now: option 1.** Interrupts are turned off around the C library's heap calls. On one CPU, with preemption only by the timer, that is a complete lock.
+- **With an MMU: option 2.** A kernel mutex, recorded as a future ADR.
+- **No user-space change at the switch.** Every program links the C library statically, so the switch must not need any program relinked.
+
+**Files:**
+- **Kernel:** the new calls (`kernel/heap.c` or a new small file); `kernel/exports.c`, with the calls appended at the end of the order; `kernel/include/kernel.h`.
+- **The C library:** the code around `malloc`, `free`, `realloc` and `calloc` in `compiler/runtime/`.
+- **Specs:** `spec/abi/kernel-v2.md` and `spec/abi/elf-v1.md` (the C library section).
+- **ADR 0016:** a short note under the Amendment.
+- **Tests:** kernel tests.
+
+**Interfaces:**
+- **Produces:**
+  - **`U0 ProgramLock()` and `U0 ProgramUnlock()`.** They are kernel exports.
+    - Today they are the kernel's nesting interrupt lock, `kernel_lock` and `kernel_unlock`.
+    - They nest: a program may call `ProgramLock` again while holding it, and interrupts come back on only at the outermost `ProgramUnlock`.
+    - Kernel calls made while holding the lock work as they do under `kernel_lock` today.
+    - The spec says that a later kernel may make them a per-program mutex with the same names and meaning: one thread of a program at a time, nesting, held by a task.
+  - **In the C library,** `malloc`, `free`, `realloc` and `calloc` bracket their heap work with `ProgramLock` and `ProgramUnlock`, including the paths that call `PagesTake` and `PagesGive`.
+
+- [ ] **Step 1: Write failing tests.**
+  - A program starts two threads that each `malloc` and `free` 2,000 blocks of mixed sizes while the timer preempts them. It then checks every block's contents and exits 0. The pool returns to its baseline.
+  - The same program without the lock would be expected to corrupt its heap. Keep the test even if a corrupt run is not deterministic.
+  - `ProgramLock` nesting: lock, lock, unlock leaves interrupts off, and the second unlock turns them on.
+- [ ] **Step 2: Run.** Expect FAIL.
+- [ ] **Step 3: Implement.** Add the ADR 0016 note: "The C library's heap lock is `ProgramLock`/`ProgramUnlock`, kernel calls, so that moving to a kernel mutex when an MMU arrives changes no program. That move is a future ADR."
+- [ ] **Step 4: Run** `LC_ALL=C make test`. Expect PASS.
+- [ ] **Step 5: Commit** `libc: heap lock through ProgramLock and ProgramUnlock`.

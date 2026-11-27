@@ -267,6 +267,8 @@ The file tools ([ADR 0015](docs/adr/0015-system-utilities.md#utilities-in-build-
 
 `make test-tools`, part of `make test`, runs them from the shell through MCP on a copy of the system disk, with a 40-byte mixed-case name and a 2 MiB file.
 
+`help [NAME]` prints `/SYS/HELP/NAME.TXT`, or `INDEX.TXT` without a NAME, and `error: no help for 'NAME'` for a missing page. `system/help` holds one page for each program in `/BIN`, `SHELL` for its built-in commands too, with the usage line first and lines of at most 78 columns, and the system disk carries them as `/SYS/HELP`. `make test-tools-help`, part of `make test`, lists `/BIN` and fails for a program without a page.
+
 The test kernel and the tests:
 
 ```sh

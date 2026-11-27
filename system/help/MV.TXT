@@ -1,0 +1,6 @@
+usage: mv SRC DST
+
+Moves or renames SRC to DST. When DST is an existing directory the result is
+DST/NAME, with NAME the last name of SRC.
+
+A move onto itself fails and loses nothing.

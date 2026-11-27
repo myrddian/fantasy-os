@@ -1,0 +1,8 @@
+usage: cp SRC DST
+
+Copies the file SRC to DST. When DST is an existing directory the copy is
+DST/NAME, with NAME the last name of SRC.
+
+It refuses a directory SRC, and a DST that is SRC itself (names compare
+without regard to case). It reads all of SRC before it writes, so a failed
+copy leaves DST as it was.

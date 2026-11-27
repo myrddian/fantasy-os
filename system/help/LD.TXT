@@ -1,0 +1,12 @@
+usage: ld [--libc FILE | --nostdlib | --library] [--export NAME]...
+          -o OUT OBJ...
+
+Links the ELF objects OBJ... into the program OUT.
+
+  --libc FILE   link the C library FILE; by default /SYS/LIB/LIBC.O
+  --nostdlib    link no C library
+  --library     merge library objects into one library object, no program
+  --export NAME keep the symbol NAME global in the output
+  -o OUT        the output file
+
+Objects come from CC. MAKE runs both from a MAKEFILE.

@@ -1,0 +1,12 @@
+usage: ls [-l] [PATH...]
+
+Lists each PATH, or the current directory when there is none. A PATH that
+names a file lists that file alone. With more than one PATH, each directory's
+listing follows a PATH: line.
+
+  -l   one line per entry: d for a directory or - for a file, the size in
+       decimal and the change stamp in decimal, each right-aligned in 10
+       columns, then the name
+
+Without -l the names are printed one per line, with a / after a directory's.
+Exits 1 if any PATH cannot be listed.

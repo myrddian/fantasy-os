@@ -1,0 +1,20 @@
+CONS-32 help. run HELP NAME prints the page for NAME.
+
+Programs in /BIN:
+  SHELL    the console shell and its built-in commands
+  LS       list directories
+  CP       copy a file
+  MV       move or rename a file
+  RM       remove files and directories
+  MKDIR    make directories
+  HEXDUMP  show a file's bytes in hex
+  GREP     print the lines of files that hold a text
+  MORE     page through a file
+  HELP     show these pages
+  CC       compile C or HolyC32
+  LD       link objects into a program
+  MAKE     rebuild programs from a MAKEFILE
+  MODPLAY  play a MOD file
+
+A tool exits 0 on success and 1 on any error. Options come before operands,
+and -- ends them.

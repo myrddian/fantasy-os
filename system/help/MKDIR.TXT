@@ -1,0 +1,8 @@
+usage: mkdir [-p] PATH...
+
+Makes a directory at each PATH.
+
+  -p   make the missing directories on the way too, and take a directory that
+       exists already as success
+
+mkdir goes on past a PATH that fails and exits 1 at the end if any did.

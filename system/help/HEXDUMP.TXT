@@ -1,0 +1,11 @@
+usage: hexdump [-s OFFSET] [-n COUNT] FILE
+
+Prints the bytes of FILE, 16 to a line: an 8-digit hex offset, the 16 bytes
+in hex, and the bytes as text between | marks, with . for a byte outside
+20 to 7E.
+
+  -s OFFSET   start at byte OFFSET
+  -n COUNT    print at most COUNT bytes
+
+OFFSET and COUNT are decimal, or hex with a 0x prefix. An OFFSET past the end
+of the file prints nothing.

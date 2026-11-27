@@ -30,7 +30,7 @@ trap 'exit 1' HUP INT TERM
 # The monitor takes at most 4,294,967,295 clocks in one run, and make in /SRC/CC needs more, so
 # the run goes in chunks: each saves a snapshot, which holds the disk, and the next restores it.
 CHUNK_CLOCKS=4000000000
-# make finishes after 20,075,272,007 clocks, in 6 chunks; 8 allow about 1.6 times that (README).
+# make finishes after 20,151,762,814 clocks, in 6 chunks; 8 allow about 1.6 times that (README).
 MAX_CHUNKS=8
 # CCBUILD finishes about 173,000,000 clocks after reset, as in kernel/cc_ld.sh.
 BUILD_CLOCKS=300000000

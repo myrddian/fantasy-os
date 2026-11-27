@@ -4,7 +4,7 @@
 # 16 MiB RAM, driven through the shell as shell.sh does. Session 1 runs a 5 MiB program file,
 # HELLO padded with zeros, which TaskRun reads into the pool: the 1 MiB system heap that held
 # program files before could not. Session 2 runs CC and LD at the same time, each with its own
-# request of 768 heap pages: CC compiles in the background while LD links in the foreground, and
+# request of 64 heap pages: CC compiles in the background while LD links in the foreground, and
 # both end with exit code 0, which their free task table entries keep.
 set -eu
 
@@ -102,7 +102,7 @@ expect_lines 5 '/SRC/T> run LD -o HELLO hello.o util_with_long_name.o' '/SRC/T>'
 expect_lines 6 '/SRC/T> run ./HELLO' '/SRC/T>' "Hello from ./HELLO, linked on CONS-32" \
     "twice 6, argc 1" "exit 7"
 jq -e -s 'map(select(.id == 2001))[0].result.structuredContent.tasks |
-    any(.[]; .name == "CC" and .pages == 768) and any(.[]; .name == "LD" and .pages == 768)' "$out" \
+    any(.[]; .name == "CC" and .pages == 64) and any(.[]; .name == "LD" and .pages == 64)' "$out" \
     >/dev/null || fail "CC and LD do not run together: $(jq -s -c 'map(select(.id == 2001))' "$out")"
 # An ended task's entry is free (state 0) and keeps its name and exit code (words 1, 3-6 and 9).
 for call_id in 2002 2003; do

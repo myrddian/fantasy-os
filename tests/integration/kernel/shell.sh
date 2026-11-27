@@ -77,6 +77,7 @@ expect_lines 5 '/> LS /NOPE' '/>' "error: cannot list '/NOPE': not found"
 expect_lines 6 '/> cat /README.TXT' '/>' "CONS-32 system disk" "" \
     "/BIN system programs, /BIN/TST test programs, /DEMO demos, /MUSIC MODs." \
     "Programs are ELF objects (spec/abi/elf-v1.md) that TaskRun loads." \
+    "A heap starts small and grows from the pool as its program allocates." \
     "A bare name runs from /BIN, else /DEMO. Tests need a path." \
     "/BIN/CC compiles, /BIN/LD links and /BIN/MAKE builds programs on the machine." \
     "CC finds the system headers in /SYS/INCLUDE. /SRC/T is a project to try:" \

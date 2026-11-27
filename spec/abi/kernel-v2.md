@@ -111,7 +111,7 @@ A task spawned with heap pages has a heap of its own, as in [v1](kernel-v1.md#ta
 
 The file's run returns to the pool when `TaskRunWith` returns, and so does the code block of a run that fails. If the calling task ends during `TaskRunWith`, killed or trapped, the file's run and the block it holds are freed as it ends.
 
-**Heap requests** are as in v1, against the v2 pool, except that the heap a run gives is the [task heap](#task-heaps)'s first run, a size to start from and not a limit. On the system disk `/BIN/CC` and `/BIN/LD` each ask for 768 pages. Together, 1,536 pages, they fit the pool of the reference board, so the two can run at the same time.
+**Heap requests** are as in v1, against the v2 pool, except that the heap a run gives is the [task heap](#task-heaps)'s first run, a size to start from and not a limit. On the system disk `/BIN/CC` and `/BIN/LD` each ask for 64 pages and `/BIN/MAKE` for 32, and each grows from there. Compiling any of CC's own sources takes CC's heap to at most 528 pages from a 16-page start, and linking CC takes LD's to 768, so the two fit the pool of the reference board at the same time.
 
 When the task ends, its code block returns to the pool as in v1. In the table of errors, -3 is: no run in the pool for the file, for the code block or for a heap of heap_pages pages or of the program's heap request, so any heap above the pool's size, or no room in the symbol table for the exports or in the new heap for the arguments. A run that fails leaves no page of the pool taken.
 

@@ -1,6 +1,6 @@
 # 0016 · Memory layout: fixed ends, one pool in the middle
 
-**Status:** Accepted. Written from the owner's design in conversation. Items marked *ruling* were decided by the writer and accepted by the owner with the ADR. It replaces the region model of [ADR 0011](0011-phase5c-kernel.md) ("The builder sets the region boundaries within 16 MiB") and the fixed v2 layout of [native ISA v2](../../spec/isa/native-v2.md#memory-layout).
+**Status:** Accepted. Implemented in [Plan M1](../superpowers/plans/2026-11-27-memory-m1-layout.md). Written from the owner's design in conversation. Items marked *ruling* were decided by the writer and accepted by the owner with the ADR. It replaces the region model of [ADR 0011](0011-phase5c-kernel.md) ("The builder sets the region boundaries within 16 MiB") and the fixed v2 layout of [native ISA v2](../../spec/isa/native-v2.md#memory-layout).
 
 ## Context
 

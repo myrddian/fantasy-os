@@ -1,3 +1,4 @@
-/* make's heap request on CONS-32 (spec/abi/kernel-v1.md#programs): 32 pool pages, 128 KiB. Only
- * the CONS-32 build of make links this file. */
+/* make's heap request on CONS-32 (spec/abi/kernel-v2.md#task-heaps): 32 pool pages to start,
+ * 128 KiB, the most make in /SRC/CC (test-selfhost) holds when it starts from 16 pages. Only the
+ * CONS-32 build of make links this file. */
 unsigned int __cc_heap_pages = 32;

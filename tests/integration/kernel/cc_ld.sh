@@ -59,7 +59,7 @@ type_line() {
     keys '\n'
 }
 
-# Session 1: compile, link and run in the shell. CC loads with its own request of 768 heap pages,
+# Session 1: compile, link and run in the shell. CC loads with its own request of 64 heap pages,
 # which task_list shows while it runs.
 start build
 cmd 'cd /SRC/T'
@@ -80,8 +80,8 @@ finish
 
 expect_lines 1 '/> cd /SRC/T' '/SRC/T>'
 jq -e -s 'map(select(.id == 2001))[0].result.structuredContent.tasks |
-    any(.[]; .name == "CC" and .pages == 768)' "$out" >/dev/null ||
-    fail "CC does not run with 768 heap pages: $(jq -s -c 'map(select(.id == 2001))' "$out")"
+    any(.[]; .name == "CC" and .pages == 64)' "$out" >/dev/null ||
+    fail "CC does not run with 64 heap pages: $(jq -s -c 'map(select(.id == 2001))' "$out")"
 expect_lines 2 '/SRC/T> run CC hello.c' '/SRC/T>' "exit 0"
 expect_lines 3 '/SRC/T> run CC -I INC util_with_long_name.HC' '/SRC/T>' "exit 0"
 expect_lines 4 '/SRC/T> run LD -o HELLO hello.o util_with_long_name.o' '/SRC/T>' "exit 0"
@@ -120,11 +120,11 @@ for name in hello.o util_with_long_name.o HELLO; do
 done
 
 # Session 3: with growing heaps (spec/abi/kernel-v2.md#task-heaps) a program runs out of memory only
-# when the pool does, so HOG first takes all of it but 1,100 pages, enough to start LD or CC with
-# its heap request of 768 pages and then little more. A 3.2 MiB input exists but cannot be held,
-# which LD reports as out of memory rather than as a file it cannot read. A 420 KB source, which
-# fits CC's first heap run, leaves it too little to compile in, and CC names itself CC in its
-# message. CC builds no image on CONS-32, which has no runtime sources, and says so.
+# when the pool does, so HOG first takes all of it but 400 pages, enough to start LD or CC with its
+# heap request of 64 pages and then little more. A 3.2 MiB input exists but cannot be held, which
+# LD reports as out of memory rather than as a file it cannot read. A 420 KB source fits in what
+# is left but leaves CC too little to compile in, and CC names itself CC in its message. CC builds
+# no image on CONS-32, which has no runtime sources, and says so.
 cp "$system_img" "$scratch/oom.img"
 dd if=/dev/zero of="$scratch/BIG.o" bs=1024 count=3200 2>/dev/null
 "$disk_tool" "$scratch/oom.img" put "$scratch/BIG.o" /SRC/T/BIG.o
@@ -132,7 +132,7 @@ awk 'BEGIN { for (i = 0; i < 60000; i++) print "int a;" }' >"$scratch/BIG.c"
 "$disk_tool" "$scratch/oom.img" put "$scratch/BIG.c" /SRC/T/BIG.c
 start oom
 cmd 'cd /SRC/T'
-cmd 'run /BIN/TST/HOG 1100 &'
+cmd 'run /BIN/TST/HOG 400 &'
 type_line 'run LD -o BIG BIG.o'
 run_for 1
 screen
@@ -143,7 +143,7 @@ type_line 'run CC --compile-all hello.c'
 run_for 1
 screen
 finish "$scratch/oom.img"
-expect_lines 2 '/SRC/T> run /BIN/TST/HOG 1100 &' '/SRC/T>' "task 3 started"
+expect_lines 2 '/SRC/T> run /BIN/TST/HOG 400 &' '/SRC/T>' "task 3 started"
 expect_lines 3 '/SRC/T> run LD -o BIG BIG.o' '/SRC/T>' "ld: BIG.o: out of memory" "exit 1"
 expect_lines 4 '/SRC/T> run CC BIG.c' '/SRC/T>' "CC: error: out of memory" "exit 1"
 expect_lines 5 '/SRC/T> run CC --compile-all hello.c' '/SRC/T>' \

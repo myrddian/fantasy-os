@@ -5,8 +5,8 @@
 # library's start-up, heap, exit and abort run for real.
 
 # The names that the C library keeps global, sorted.
-LIBC_API="__cc_libc_init abort abs calloc exit free malloc memcmp memcpy memmove memset realloc strchr \
-strcmp strlen strncmp"
+LIBC_API="__cc_libc_init abort abs calloc exit free malloc memchr memcmp memcpy memmove memset realloc \
+strcat strchr strcmp strcpy strlen strncmp strncpy strrchr"
 
 # expect_raw NAME LINE ARG...: ld ARG..., with no library option added, must exit 1, write no
 # $scratch/out.o and print exactly LINE on stderr.

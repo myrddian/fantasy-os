@@ -3,7 +3,9 @@
 
 #include <stddef.h>
 
-/* Runtime functions are strong symbols: defining one in a program is a redefinition error. */
+/* In an image built with --compile-all these are strong runtime symbols, and defining one is a
+ * redefinition error. In a program object they come from the C library, and a program's own
+ * definition wins (spec/abi/elf-v1.md#the-c-library). */
 
 void *memcpy(void *dst, const void *src, size_t n);
 void *memmove(void *dst, const void *src, size_t n);

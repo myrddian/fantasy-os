@@ -173,8 +173,8 @@ void *cons32_heap_realloc(Cons32Heap *heap, void *ptr, size_t size);
  * given or, for NULL, the one malloc uses. */
 void cons32_heap_usage(const Cons32Heap *heap, uint32_t *total, uint32_t *used);
 
-/* A buddy heap over runs of 4 KiB pages (spec/abi/kernel-v2.md#task-heaps), which the kernel's
- * task heaps use. Each run is an arena: a side table, whole pages of one byte for each 16 bytes
+/* A buddy heap over runs of 4 KiB pages (spec/abi/kernel-v2.md#task-heaps), which the C
+ * library's heap uses. Each run is an arena: a side table, whole pages of one byte for each 16 bytes
  * of the roots that follow it, then power-of-two roots. A block is a power of two from 16 bytes,
  * with no header, as its order is in the table. When no block fits, grow is asked for a new arena
  * of pages pages and returns its base, or 0 for none. A request over 512 KiB takes its own run of

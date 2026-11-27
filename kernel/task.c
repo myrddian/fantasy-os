@@ -194,10 +194,10 @@ Task *task_get(uint32_t id)
     return &tasks[id];
 }
 
-/* Ends task with code without switching: it leaves the scheduler, its heap pages return to the
- * pool, its program is unloaded (which may release the program's threads the same way), it gives
- * up the file system lock if it holds it and the foreground if it has it, its entry is freed and
- * its waiters wake. Called with the lock held. */
+/* Ends task with code without switching: it leaves the scheduler, its program is unloaded (which
+ * may end its threads the same way, or hand its block and runs to one in a file call), its pages
+ * return to the pool, it gives up the file system lock if it holds it and the foreground if it
+ * has it, its entry is freed and its waiters wake. Called with the lock held. */
 void task_release(Task *task, int32_t code)
 {
     KTaskEntry *entry = task->entry;
@@ -208,8 +208,8 @@ void task_release(Task *task, int32_t code)
     sched_remove(task);
     sound_task_end(task);
     graphics_task_end(task);
-    heap_task_destroy(task);
     load_task_end(task);
+    heap_task_destroy(task);
     fs_task_end(task);
     input_task_end(task);
     entry->state = TASK_FREE;

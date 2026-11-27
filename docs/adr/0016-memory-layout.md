@@ -109,6 +109,7 @@ Consequences for the design above:
 - **Misuse ends only the program.** A bad `free` makes the C library call `abort`, which ends the task. The kernel's per-task allocator state and its misuse checks are removed, because nothing of the allocator is in the kernel any more.
 - **The kernel's own allocator is unchanged.** The system heap keeps `cons32_heap_*`.
 - **Every program is linked.** A single-file program is now `cons32cc` then `ld`, as multi-file programs already are. Programs built for M1's kernel must be relinked, and the build does that.
+- **Runs follow the code that takes them.** The kernel charges `PagesTake` and `PagesGive` to the program whose code block holds the call's return address, because each program carries its own library and heap. An export that allocates uses its own program's heap and runs whichever task calls it, so a caller's end frees none of them, and a free there never ends the caller. A thread that outlives its program inside a file call holds the program's runs, as it holds the code block, until it ends.
 
 ## Consequences
 

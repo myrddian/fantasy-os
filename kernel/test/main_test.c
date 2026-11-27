@@ -70,6 +70,8 @@ static const KTest tests[] = {
     { "grow_power_of_two", &test_grow_power_of_two },
     { "grow_thread", &test_grow_thread },
     { "grow_shared", &test_grow_shared },
+    { "grow_export", &test_grow_export },
+    { "grow_file_call", &test_grow_file_call },
     { "trap_null_call", &test_trap_null_call },
     { "trap_schedule", &test_trap_schedule },
     { "trap_divide", &test_trap_divide },

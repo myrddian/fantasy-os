@@ -5,15 +5,19 @@
  * A task holds up to TASK_RUNS runs of pool pages, each from the high end of the pool and
  * recorded in its row of task_runs: the first run of its heap, the run that holds a program's
  * arguments, and those it took with PagesTake. All of them return to the pool when the task
- * ends, however it ends. The kernel gives pages only: a program's heap is the C library's, linked
- * into the program, which takes the first run as its first arena and grows with PagesTake. The
- * kernel's own tasks have no pages and allocate from the system heap.
+ * ends, however it ends, unless a thread of its program is inside a file call then: that thread
+ * holds them until it ends (heap_task_hand_over). The kernel gives pages only: a program's heap
+ * is the C library's, linked into the program, which takes the first run as its first arena and
+ * grows with PagesTake. The kernel's own tasks have no pages and allocate from the system heap.
  *
  * Page runs belong to the program, not to the thread that took them: PagesTake and PagesGive
- * work on the row of the caller's owner (task.c), the program whose code holds its entry, so the
- * runs that one of its threads takes for the shared heap stay until the program ends, and the
- * threads end with it. A thread's own first run and
- * the program's runs count separately, the latter toward the program's TASK_RUNS. */
+ * work on the row of the program whose code makes the call, which for the C library, linked into
+ * each program, is the program whose heap it is, whichever task runs the code. A call from code in
+ * no program, the kernel's own, works on the row of the caller's owner (owner.c). So the runs that
+ * one of a program's threads takes for the shared heap stay until the program ends, and the
+ * threads end with it, and an export's heap keeps its runs when the task that called it ends. A
+ * thread's own first run and the program's runs count separately, the latter toward the
+ * program's TASK_RUNS. */
 
 /* One run: its base, 0 for an empty slot, with its kind in the low bits, and its pages. Two
  * words, since the table is 32 KiB of BSS as it is. */
@@ -26,6 +30,7 @@ typedef struct HeldRun {
 #define RUN_TAKEN 0u /* a PagesTake run, the only kind PagesGive returns */
 #define RUN_HEAP 1u  /* the heap's first run */
 #define RUN_ARGS 2u  /* a program's arguments */
+#define RUN_HELD 3u  /* an ending program's run, held by its thread in a file call until it ends */
 #define RUN_KIND 3u
 
 /* A row is empty when its task starts: rows start zeroed and heap_task_destroy empties one as its
@@ -76,22 +81,35 @@ static bool run_give(Task *task, uint32_t base)
     return false;
 }
 
+/* The program whose code made a page call, given frame, the page call's own FP: the program task
+ * whose code block holds the call's return address, the word at FP + 4
+ * (spec/abi/c-calling-v1.md#frames). A call through a shim returns past the CALL that reached the
+ * shim, in the caller's code. When no program's block holds it, the caller's owner. Called with
+ * the lock held. */
+static Task *calling_program(uint32_t frame)
+{
+    return task_owner_of(*(const uint32_t *)(frame + 4u), sched_current()->owner);
+}
+
 uint32_t PagesTake(uint32_t pages)
 {
+    uint32_t frame = __builtin_rdctx(6);
     uint32_t base;
 
     kernel_lock();
-    base = run_take(sched_current()->owner, pages, RUN_TAKEN);
+    base = run_take(calling_program(frame), pages, RUN_TAKEN);
     kernel_unlock();
     return base;
 }
 
-/* A base that is not one of the caller's PagesTake runs ends the caller with -11, and does not
- * return. */
+/* A base that is not one of the calling program's PagesTake runs ends the calling task with -11,
+ * and does not return. */
 void PagesGive(uint32_t base)
 {
+    uint32_t frame = __builtin_rdctx(6);
+
     kernel_lock();
-    if (!run_give(sched_current()->owner, base)) {
+    if (!run_give(calling_program(frame), base)) {
         task_end(sched_current(), KERR_BAD_RUN);
     }
     kernel_unlock();
@@ -155,6 +173,54 @@ void heap_task_destroy(Task *task)
         }
     }
     task->heap_base = 0;
+}
+
+/* Frees holder's own first run, which its program's code cannot reach (TaskMem reports the
+ * program's), and returns its slot. Called with the lock held. */
+static uint32_t drop_first_run(Task *holder)
+{
+    HeldRun *runs = runs_of(holder);
+    uint32_t i;
+
+    for (i = 0; i < TASK_RUNS; i++) {
+        if ((runs[i].base & RUN_KIND) == RUN_HEAP) {
+            PagesFree(runs[i].base & ~RUN_KIND, runs[i].pages);
+            runs[i].base = 0;
+            holder->heap_base = 0;
+            return i;
+        }
+    }
+    Panic("heap: no slot for an ending program's run");
+    return 0;
+}
+
+/* Moves every run of ending, a program that ends while holder, one of its threads, is inside a
+ * file call (unload.c), into holder's row, so a buffer the call writes stays out of the pool until
+ * holder ends, as the code block does. The moved runs are held, not taken, so PagesGive refuses
+ * them. holder's row holds at most its own first run, and ending's at most TASK_RUNS, so when
+ * the row is full the first run makes room. Called with the lock held. */
+void heap_task_hand_over(Task *ending, Task *holder)
+{
+    HeldRun *from = runs_of(ending);
+    HeldRun *to = runs_of(holder);
+    uint32_t i;
+    uint32_t j = 0;
+
+    for (i = 0; i < TASK_RUNS; i++) {
+        if (from[i].base == 0) {
+            continue;
+        }
+        while (j < TASK_RUNS && to[j].base != 0) {
+            j++;
+        }
+        if (j == TASK_RUNS) {
+            j = drop_first_run(holder);
+        }
+        to[j].base = (from[i].base & ~RUN_KIND) | RUN_HELD;
+        to[j].pages = from[i].pages;
+        from[i].base = 0;
+    }
+    ending->heap_base = 0;
 }
 
 /* The pages of task's first heap run, 0 for a task on the system heap. Called with the lock held,

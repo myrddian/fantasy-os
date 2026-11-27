@@ -223,6 +223,7 @@ void KernelTrap(void);
 #define TASK_RUNS 64u
 int32_t heap_task_create(Task *task, uint32_t pages, const TaskArgs *args);
 void heap_task_destroy(Task *task);
+void heap_task_hand_over(Task *ending, Task *holder);
 uint32_t heap_task_pages(const Task *task);
 
 /* memory.c: the system heap and the page pool. Code blocks and file buffers take the lowest run

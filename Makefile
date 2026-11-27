@@ -292,8 +292,8 @@ build/cons32-ld: $(LD_SOURCES) $(LD_HEADERS) compiler/sys_host.c | build
 LIBC_SOURCES = compiler/runtime/string.c compiler/runtime/buddy.c compiler/runtime/buddy_blocks.c \
                compiler/runtime/libc_start.c
 LIBC_OBJECTS = $(patsubst compiler/runtime/%.c,build/libc-objs/%.o,$(LIBC_SOURCES))
-LIBC_NAMES = memcpy memmove memset memcmp strlen strcmp strncmp strchr malloc free realloc calloc abs exit \
-             abort __cc_libc_init
+LIBC_NAMES = memcpy memmove memset memcmp memchr strlen strcmp strncmp strchr strrchr strcpy strncpy strcat \
+             malloc free realloc calloc abs exit abort __cc_libc_init
 
 build/libc-objs/%.o: compiler/runtime/%.c $(COMPILER_RUNTIME) kernel/include/kernel.h build/cons32cc
 	mkdir -p $(@D)
@@ -445,7 +445,7 @@ COPBLIT_SOURCES = $(wildcard system/graphics/*.c)
 # Every program on the disk is compiled by cons32cc into build/system-objs or build/tst-objs, then
 # linked by cons32-ld with the C library into build/programs or build/tst. Each test program
 # becomes build/tst/NAME, put on the disk as /BIN/TST/NAME in uppercase. TST_LD_FLAGS_NAME
-# replaces --libc for one that links otherwise: EXPORT, DUPE and SHARE export a function and
+# replaces --libc for one that links otherwise: EXPORT, DUPE, SHARE and XLIB export functions and
 # NOLIBC links no library. LIBRARY, a library object, is no program to link and goes on as it is.
 TST_NAMES = $(basename $(notdir $(KERNEL_PROGRAMS)))
 TST_PROGRAMS = $(addprefix build/tst/,$(TST_NAMES))
@@ -453,6 +453,7 @@ TST_OBJECTS = $(addprefix build/tst-objs/,$(addsuffix .o,$(TST_NAMES)))
 TST_LD_FLAGS_export = --libc build/libc.o --export Twice
 TST_LD_FLAGS_dupe = --libc build/libc.o --export TaskYield
 TST_LD_FLAGS_share = --libc build/libc.o --export ShareGrow
+TST_LD_FLAGS_xlib = --libc build/libc.o --export XGrow --export XDrop
 TST_LD_FLAGS_nolibc = --nostdlib
 SYSTEM_PROGRAMS = build/programs/SHELL build/programs/MODPLAY build/programs/COPPER build/programs/SYNTH \
                   build/programs/COPBLIT

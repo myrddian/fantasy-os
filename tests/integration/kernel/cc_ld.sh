@@ -153,7 +153,7 @@ expect_lines 5 '/SRC/T> run CC --compile-all hello.c' '/SRC/T>' \
     "cons32cc: error: --compile-all without -c is not supported on CONS-32" "exit 1"
 
 # Session 4: --nostdlib links no library, and the kernel exports none of its names, so the program
-# that results is refused at load, naming the first name it needs that nothing defines.
+# that results is refused at load. It imports __cc_libc_init, so the message says to link it.
 start bare
 cmd 'cd /SRC/T'
 type_line 'run CC hello.c'
@@ -164,7 +164,7 @@ screen
 cmd 'run ./BARE'
 finish
 expect_lines 2 '/SRC/T> run LD --nostdlib -o BARE hello.o' '/SRC/T>' "exit 0"
-expect_lines 3 '/SRC/T> run ./BARE' '/SRC/T>' "TaskRun: unresolved symbol __cc_libc_init" \
+expect_lines 3 '/SRC/T> run ./BARE' '/SRC/T>' "TaskRun: BARE is not linked with the C library; link it with LD" \
     "error: cannot run './BARE': it needs a symbol nobody exports"
 
 echo "cc_ld: all tests passed"

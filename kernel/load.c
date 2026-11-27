@@ -132,6 +132,24 @@ static uint32_t heap_request(const ElfObject *object)
     return 0;
 }
 
+/* Prints why the object cannot load: the first name nobody exports, or, for an object that
+ * imports __cc_libc_init, that it was not linked with the C library, which defines that name
+ * (spec/abi/elf-v1.md#the-c-library), as a cons32cc object run without LD is not. */
+static void report_missing(const ElfObject *object, const char *missing, const char *name)
+{
+    ElfSymbol symbol;
+    uint32_t i;
+
+    for (i = object->first_global; i < object->symbol_count; i++) {
+        elf_symbol(object, i, &symbol);
+        if (symbol.section == ELF_SHN_UNDEF && strcmp(symbol.name, "__cc_libc_init") == 0) {
+            console_print("TaskRun: %s is not linked with the C library; link it with LD\n", name);
+            return;
+        }
+    }
+    console_print("TaskRun: unresolved symbol %s\n", missing);
+}
+
 /* The pages that hold bytes, at least one. */
 static uint32_t pages_for(uint32_t bytes)
 {
@@ -181,7 +199,7 @@ static int32_t link_program(Task *self, uint32_t size, LoadRequest *request)
     reloc_place(&object, block);
     missing = reloc_resolve(&object, block, &lookup_export, NULL);
     if (missing != NULL) {
-        console_print("TaskRun: unresolved symbol %s\n", missing);
+        report_missing(&object, missing, request->name);
         result = KERR_UNRESOLVED;
     } else {
         reloc_apply(&object, block);

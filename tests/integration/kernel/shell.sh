@@ -70,11 +70,14 @@ jq -e -s '(map(select(.id == 1001))[0].result.structuredContent.lines) as $l |
     $l[0] == "CONS-32 kernel 2" and $l[1] == "CONS-32 shell. Type help for the commands." and $l[2] == "/>"' \
     "$out" >/dev/null || fail "no greeting and prompt: $(jq -s -c 'map(select(.id == 1001))' "$out")"
 expect 2 '/> help' '.[0] == "Commands:" and any(.[]; test("^  ls \\[path\\] +List a directory$")) and
-    any(.[]; test("^  sym name\\|addr +")) and (map(select(. == "/>")) | length) == 1'
+    any(.[]; test("^  sym name\\|addr +")) and (map(select(. == "/>")) | length) == 1 and
+    (index("/>") as $stop | .[$stop - 1] | test("^run HELP NAME for a program.s help$"))'
 expect_lines 3 '/> help me' '/>' "error: too many arguments; usage: help"
 # shellcheck disable=SC2086
 expect_lines 4 '/> ls /BIN' '/>' $("$disk_tool" "$system_img" ls /BIN | cut -f 1)
-[ "$bin_count" -eq 6 ] || fail "/BIN holds $bin_count entries, not SHELL, MODPLAY, CC, LD, MAKE and TST/"
+[ "$bin_count" -eq 16 ] ||
+    fail "/BIN holds $bin_count entries, not SHELL, MODPLAY, CC, LD, MAKE, LS, CP, MV, RM, MKDIR, HEXDUMP," \
+        "GREP, MORE, HELP, FSCK and TST/"
 set -- $("$disk_tool" "$system_img" ls /BIN/TST | cut -f 1)
 [ "$#" -ge 11 ] || fail "/BIN/TST holds $# programs"
 expect_lines 5 '/> LS /NOPE' '/>' "error: cannot list '/NOPE': not found"
@@ -85,7 +88,8 @@ expect_lines 6 '/> cat /README.TXT' '/>' "CONS-32 system disk" "" \
     "A bare name runs from /BIN, else /DEMO. Tests need a path." \
     "/BIN/CC compiles, /BIN/LD links and /BIN/MAKE builds programs on the machine." \
     "CC finds the system headers in /SYS/INCLUDE. /SRC/T is a project to try:" \
-    "cd /SRC/T, then run MAKE, then run ./HELLO." "" \
+    "cd /SRC/T, then run MAKE, then run ./HELLO." \
+    "File tools: run LS -l, run CP SRC DST, run MV SRC DST, run RM -r, run MKDIR -p." "" \
     "run copper  Play Copper Steps" "run synth   Play the synth demo" "run modplay Choose a MOD file" \
     "run copblit Rainbow Copper, wobbling logo and a Blitter-filled vector demo" \
     "            Press Q or Ctrl-C to return to the shell."

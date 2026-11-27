@@ -32,7 +32,9 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
         test-console test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime \
         test-kernel test-ld ld-selfcheck test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
-        test-kernel-slow test-slow test-all test-sound-software test-desktop test-attach bench-video clean \
+        test-tools test-tools-text test-tools-more test-tools-help test-tools-fsck test-kernel-slow test-slow \
+        test-all test-sound-software \
+        test-desktop test-attach bench-video clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
         demo-synth demo-copper-blitter
 
@@ -435,10 +437,15 @@ demo-copper-blitter: build/demo-copper-blitter.c32n build/demo-copper-blitter.o 
 # the sources and MAKEFILE of the compile-link-run tests (tests/integration/kernel/cc_ld.sh and
 # make.sh).
 SYS_INCLUDE_FILES = $(wildcard compiler/runtime/include/*.h) kernel/include/kernel.h
+# /SYS/HELP holds a page for each program in /BIN and the index (ADR 0015).
+SYS_HELP_FILES = $(wildcard system/help/*.TXT)
 SRC_T_FILES = $(wildcard tests/integration/kernel/src-t/*.*) tests/integration/kernel/src-t/MAKEFILE
 SRC_T_INC_FILES = $(wildcard tests/integration/kernel/src-t/INC/*.h)
 KERNEL_PROGRAMS = $(wildcard tests/kernel/programs/*.c tests/kernel/programs/*.HC)
 SHELL_SOURCES = $(wildcard system/shell/*.HC)
+# Sources the shell and the tools share, such as error_text.HC, found with -I system/include.
+SYSTEM_INCLUDES = $(wildcard system/include/*.HC)
+TOOL_HELPERS = system/tools/tool.HC system/tools/path.HC system/tools/match.HC
 MOD_SOURCES = $(wildcard system/sound/mod_*.HC) system/sound/mod.h
 COPBLIT_SOURCES = $(wildcard system/graphics/*.c)
 
@@ -455,8 +462,12 @@ TST_LD_FLAGS_dupe = --libc build/libc.o --export TaskYield
 TST_LD_FLAGS_share = --libc build/libc.o --export ShareGrow
 TST_LD_FLAGS_xlib = --libc build/libc.o --export XGrow --export XDrop
 TST_LD_FLAGS_nolibc = --nostdlib
+# The tools (ADR 0015) are one HolyC32 program each, system/tools/NAME.HC including tool.HC, built
+# as build/programs/NAME in uppercase and put on the disk as /BIN/NAME in the order listed.
+TOOL_NAMES = ls cp mv rm mkdir hexdump grep more help fsck
+TOOL_PROGRAMS = $(addprefix build/programs/,$(shell echo $(TOOL_NAMES) | tr a-z A-Z))
 SYSTEM_PROGRAMS = build/programs/SHELL build/programs/MODPLAY build/programs/COPPER build/programs/SYNTH \
-                  build/programs/COPBLIT
+                  build/programs/COPBLIT $(TOOL_PROGRAMS)
 
 build/tst-objs/%.o: tests/kernel/programs/%.c $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
 	mkdir -p $(@D)
@@ -479,10 +490,10 @@ build/tst/library: build/tst-objs/library.o
 	mkdir -p $(@D)
 	cp $< $@
 
-build/system-objs/SHELL.o: $(SHELL_SOURCES) system/shell/shell.h $(KERNEL_HEADERS) build/cons32cc \
-                           $(COMPILER_RUNTIME)
+build/system-objs/SHELL.o: $(SHELL_SOURCES) system/shell/shell.h $(SYSTEM_INCLUDES) $(KERNEL_HEADERS) \
+                           build/cons32cc $(COMPILER_RUNTIME)
 	mkdir -p $(@D)
-	build/cons32cc -I kernel/include -o $@ system/shell/shell.HC
+	build/cons32cc -I kernel/include -I system/include -o $@ system/shell/shell.HC
 
 build/system-objs/MODPLAY.o: system/sound/modplay.HC $(MOD_SOURCES) $(KERNEL_HEADERS) build/cons32cc \
                              $(COMPILER_RUNTIME)
@@ -503,6 +514,17 @@ build/system-objs/COPBLIT.o: $(COPBLIT_SOURCES) system/graphics/copblit.h $(KERN
 	mkdir -p $(@D)
 	build/cons32cc --compile-all -c -I kernel/include -o $@ $(COPBLIT_SOURCES)
 
+# build/system-objs/NAME.o from system/tools/name.HC, for each tool.
+define TOOL_OBJECT
+build/system-objs/$(shell echo $(1) | tr a-z A-Z).o: system/tools/$(1).HC $(TOOL_HELPERS) $(SYSTEM_INCLUDES) \
+                                                     $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	mkdir -p $$(@D)
+	build/cons32cc -I kernel/include -I system/include -o $$@ $$<
+endef
+$(foreach name,$(TOOL_NAMES),$(eval $(call TOOL_OBJECT,$(name))))
+build/system-objs/MORE.o: system/tools/more_page.HC
+build/system-objs/FSCK.o: system/tools/fsck_walk.HC
+
 $(SYSTEM_PROGRAMS): build/programs/%: build/system-objs/%.o build/libc.o build/cons32-ld
 	mkdir -p $(@D)
 	build/cons32-ld --libc build/libc.o -o $@ $<
@@ -516,7 +538,7 @@ build/test.mod: build/cons32-modgen
 
 build/system.img: $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) system/README.TXT system/BOOT.CFG build/cons32-disk \
                   build/libc.o build/test.mod build/programs/CC build/programs/LD build/programs/MAKE \
-                  $(SYS_INCLUDE_FILES) $(SRC_T_FILES) $(SRC_T_INC_FILES)
+                  $(SYS_INCLUDE_FILES) $(SYS_HELP_FILES) $(SRC_T_FILES) $(SRC_T_INC_FILES)
 	rm -f $@.tmp
 	build/cons32-disk $@.tmp format
 	build/cons32-disk $@.tmp mkdir /BIN
@@ -540,9 +562,16 @@ build/system.img: $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) system/README.TXT system/BO
 	build/cons32-disk $@.tmp put build/programs/CC /BIN/CC
 	build/cons32-disk $@.tmp put build/programs/LD /BIN/LD
 	build/cons32-disk $@.tmp put build/programs/MAKE /BIN/MAKE
+	for f in $(TOOL_PROGRAMS); do \
+		build/cons32-disk $@.tmp put "$$f" "/BIN/$$(basename "$$f")" || exit 1; \
+	done
 	build/cons32-disk $@.tmp mkdir /SYS/INCLUDE
 	for f in $(SYS_INCLUDE_FILES); do \
 		build/cons32-disk $@.tmp put "$$f" "/SYS/INCLUDE/$$(basename "$$f")" || exit 1; \
+	done
+	build/cons32-disk $@.tmp mkdir /SYS/HELP
+	for f in $(SYS_HELP_FILES); do \
+		build/cons32-disk $@.tmp put "$$f" "/SYS/HELP/$$(basename "$$f")" || exit 1; \
 	done
 	build/cons32-disk $@.tmp mkdir /SRC
 	build/cons32-disk $@.tmp mkdir /SRC/T
@@ -586,6 +615,26 @@ test-kernel-tools: $(KERNEL_DEPS) build/kernel.o build/kernel-panic.o $(BOOT_SOU
 	sh tests/integration/kernel_tools.sh build/cons32-mcp build/cons32-monitor build/cons32cc \
 		build/kernel.c32n kernel/exports.c build/cons32-disk build/system.img build/cons32-ld build/kernel.o \
 		build/kernel-panic.o
+
+# The file and text tools in /BIN, run from the shell.
+test-tools: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+	sh tests/integration/kernel/tools.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+
+# The text tools in /BIN, run from the shell.
+test-tools-text: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+	sh tests/integration/kernel/tools_text.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+
+# The pager in /BIN, run from the shell.
+test-tools-more: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+	sh tests/integration/kernel/tools_more.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+
+# FSCK on the system disk and on a disk with crafted damage, run from the shell.
+test-tools-fsck: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+	sh tests/integration/kernel/tools_fsck.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+
+# HELP and the pages in /SYS/HELP, run from the shell.
+test-tools-help: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+	sh tests/integration/kernel/tools_help.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 
 test-kernel-make: $(KERNEL_DEPS) build/cons32-make build/libc.o
 	sh tests/integration/kernel/make.sh build/cons32-mcp build/kernel.c32n build/system.img \
@@ -660,8 +709,8 @@ check:
 # branch is offered for merge. Every suite is in exactly one of test and test-slow.
 test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
       test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime test-ld \
-      ld-selfcheck test-make make-selfcheck test-kernel test-kernel-tools test-kernel-make test-sound-software \
-      test-debugview test-debugui
+      ld-selfcheck test-make make-selfcheck test-kernel test-kernel-tools test-kernel-make test-tools test-tools-text \
+      test-tools-more test-tools-help test-tools-fsck test-sound-software test-debugview test-debugui
 
 test-slow: test-kernel-slow
 

@@ -1,0 +1,14 @@
+usage: more FILE
+
+Shows FILE one screen at a time. The last line of the screen is a status
+line: the name, the line number out of the total, and (END) at the end.
+Long lines wrap.
+
+  space    next page
+  b        previous page
+  Return   next line
+  /        search: type the text and Return; the next line that holds it
+           goes to the top, and "not found" shows if there is none
+  n        search again for the same text
+  Escape   leave the text being typed for a search
+  q        quit and clear the screen (Ctrl-C does too)

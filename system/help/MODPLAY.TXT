@@ -1,0 +1,6 @@
+usage: modplay
+
+Plays a MOD file. It asks "MOD path [/MUSIC/TEST.MOD]:"; type a path and
+Return, or just Return for the default. Ctrl-C at the prompt quits.
+
+Press Ctrl-C while it plays to stop and return to the shell.

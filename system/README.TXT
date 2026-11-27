@@ -7,6 +7,7 @@ A bare name runs from /BIN, else /DEMO. Tests need a path.
 /BIN/CC compiles, /BIN/LD links and /BIN/MAKE builds programs on the machine.
 CC finds the system headers in /SYS/INCLUDE. /SRC/T is a project to try:
 cd /SRC/T, then run MAKE, then run ./HELLO.
+File tools: run LS -l, run CP SRC DST, run MV SRC DST, run RM -r, run MKDIR -p.
 
 run copper  Play Copper Steps
 run synth   Play the synth demo

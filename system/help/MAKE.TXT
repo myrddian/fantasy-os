@@ -1,0 +1,14 @@
+usage: make [-f FILE] [TARGET]
+
+Rebuilds TARGET, by default the first target of the MAKEFILE, from the rules
+in MAKEFILE, or in FILE with -f.
+
+A rule is a line "target: dependencies" and then command lines that start
+with a tab. NAME = value defines a variable, used as $(NAME). # starts a
+comment. A command is a program and its arguments, run directly: there is no
+shell, no quoting and no redirection.
+
+A target is rebuilt when its file is missing or a dependency's change stamp
+is newer. Exits 0 when everything is up to date or was rebuilt, 1 on an error.
+
+Try it: cd /SRC/T, then run MAKE, then run ./HELLO.

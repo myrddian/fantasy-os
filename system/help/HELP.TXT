@@ -1,0 +1,8 @@
+usage: help [NAME]
+
+Prints the help page for the program NAME, in upper or lower case. Without
+NAME it prints the index, which lists every page.
+
+A NAME with no page is the error "no help for 'NAME'", and exit 1.
+
+The shell's own help command lists its built-in commands: type help.

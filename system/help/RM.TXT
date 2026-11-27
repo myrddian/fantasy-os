@@ -1,0 +1,9 @@
+usage: rm [-r] PATH...
+
+Removes each PATH, a file or an empty directory.
+
+  -r   remove a directory with its contents, the contents first, depth first
+
+Without -r, a directory that is not empty is the error
+"directory not empty". rm goes on past a PATH that fails and exits 1 at the
+end if any did. It refuses the root, and a PATH that ends in . or ..

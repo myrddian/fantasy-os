@@ -1,0 +1,144 @@
+// hexdump [-s OFFSET] [-n COUNT] FILE: dumps a file 16 bytes to a line: the 8-digit hex offset,
+// the bytes in hex with an extra space after the eighth, then the printable ASCII between bars.
+// A short last line is padded so the bars line up. OFFSET and COUNT are decimal or 0x hex. It
+// reads the file in pieces of HEXDUMP_PIECE bytes, so a large file needs no large buffer.
+#include "tool.HC"
+#include "path.HC"
+
+#define HEXDUMP_USAGE "hexdump [-s OFFSET] [-n COUNT] FILE"
+#define HEXDUMP_PIECE 4096 // a multiple of 16, so only the last line of a dump can be short
+#define HEXDUMP_LINE 80
+
+static U32 HexDigit(U32 value)
+{
+    return "0123456789abcdef"[value & 15];
+}
+
+// Parses a decimal or 0x hex number into *value. Returns false for no digits, a stray byte or a
+// number past 32 bits.
+static Bool HexdumpNumber(const U8 *text, U32 *value)
+{
+    U32 base = 10;
+    U32 result = 0;
+
+    if (text[0] == '0' && (text[1] == 'x' || text[1] == 'X')) {
+        base = 16;
+        text += 2;
+    }
+    if (*text == 0) {
+        return false;
+    }
+    for (; *text != 0; text++) {
+        U32 digit;
+        U32 c = *text;
+
+        if (c >= '0' && c <= '9') {
+            digit = c - '0';
+        } else if (base == 16 && c >= 'a' && c <= 'f') {
+            digit = c - 'a' + 10;
+        } else if (base == 16 && c >= 'A' && c <= 'F') {
+            digit = c - 'A' + 10;
+        } else {
+            return false;
+        }
+        if (result > (0xFFFFFFFFu - digit) / base) {
+            return false;
+        }
+        result = result * base + digit;
+    }
+    *value = result;
+    return true;
+}
+
+// Prints one line for the count bytes (1 to 16) at bytes, which stand at offset in the file.
+static U0 HexdumpLine(U32 offset, const U8 *bytes, U32 count)
+{
+    U8 line[HEXDUMP_LINE];
+    U32 at = 0;
+    U32 i;
+
+    for (i = 8; i > 0; i--) {
+        line[at++] = HexDigit(offset >> ((i - 1) * 4));
+    }
+    line[at++] = ' ';
+    for (i = 0; i < 16; i++) {
+        line[at++] = ' ';
+        if (i == 8) {
+            line[at++] = ' ';
+        }
+        if (i < count) {
+            line[at++] = HexDigit(bytes[i] >> 4);
+            line[at++] = HexDigit(bytes[i]);
+        } else {
+            line[at++] = ' ';
+            line[at++] = ' ';
+        }
+    }
+    line[at++] = ' ';
+    line[at++] = ' ';
+    line[at++] = '|';
+    for (i = 0; i < count; i++) {
+        line[at++] = bytes[i] >= 0x20 && bytes[i] <= 0x7E ? bytes[i] : '.';
+    }
+    line[at++] = '|';
+    line[at] = 0;
+    "%s\n", line;
+}
+
+// Dumps count bytes of path from offset on, fewer when the file ends first. Returns 0 or 1.
+static I32 Hexdump(const U8 *path, U32 offset, U32 count)
+{
+    U8 piece[HEXDUMP_PIECE];
+    I32 size = FileSize(path);
+
+    if (size < 0) {
+        ToolFail("read", path, size);
+        return 1;
+    }
+    if (offset >= size) {
+        return 0;
+    }
+    if (count > size - offset) {
+        count = size - offset;
+    }
+    while (count > 0) {
+        U32 want = count < HEXDUMP_PIECE ? count : HEXDUMP_PIECE;
+        I32 got = FileReadAt(path, piece, want, offset);
+        U32 i;
+
+        if (got < 0 || got < offset + want) { // a file that shrank must not dump stale bytes
+            ToolFail("read", path, got < 0 ? got : KERR_BUSY);
+            return 1;
+        }
+        for (i = 0; i < want; i += 16) {
+            HexdumpLine(offset + i, piece + i, want - i < 16 ? want - i : 16);
+        }
+        offset += want;
+        count -= want;
+    }
+    return 0;
+}
+
+I32 main(I32 argc, U8 **argv)
+{
+    U32 offset = 0;
+    U32 count = 0xFFFFFFFFu;
+    I32 i = 1;
+
+    for (; i < argc && argv[i][0] == '-' && argv[i][1] != 0; i++) {
+        if (strcmp(argv[i], "--") == 0) {
+            i++;
+            break;
+        }
+        if (i + 1 >= argc || (strcmp(argv[i], "-s") != 0 && strcmp(argv[i], "-n") != 0) ||
+            !HexdumpNumber(argv[i + 1], argv[i][1] == 's' ? &offset : &count)) {
+            return ToolUsage(HEXDUMP_USAGE);
+        }
+        i++;
+    }
+    if (argc - i != 1) {
+        return ToolUsage(HEXDUMP_USAGE);
+    }
+    ToolTrim(argv[i]);
+    return Hexdump(argv[i], offset, count);
+}

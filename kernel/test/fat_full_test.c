@@ -94,9 +94,26 @@ static bool counter_exhausted(void)
     return fat_check(disk_write(0, &saved) == 0 && fat_mount() == 0, __FILE__, __LINE__);
 }
 
+/* DiskRead copies a sector of the mounted disk to a buffer at any alignment, and refuses a sector
+ * at or past the end and a buffer that is NULL or runs past RAM. */
+static bool disk_read_mounted(void)
+{
+    uint8_t *buf = data + 1;
+
+    CHECK(DiskRead(0, buf) == 0 && memcmp(buf, "C32F", 4) == 0 && buf[4] == 2 && buf[5] == 0);
+    CHECK(disk_read(0, &saved) == 0 && memcmp(buf, saved.bytes, SECTOR_BYTES) == 0);
+    CHECK(DiskRead(DISK_SECTORS - 1, buf) == 0);
+    CHECK(DiskRead(DISK_SECTORS, buf) == KERR_INVALID);
+    CHECK(DiskRead(0xFFFFFFFFu, buf) == KERR_INVALID);
+    CHECK(DiskRead(0, NULL) == KERR_INVALID);
+    return fat_check(DiskRead(0, (uint8_t *)(RAM_END - SECTOR_BYTES + 1)) == KERR_INVALID, __FILE__,
+                     __LINE__);
+}
+
 /* A bad boot block, a directory entry that aliases the reserved sectors, a chain that reaches a
- * free entry and a chain shorter than its file's size are corrupt. A mount costs millions of
- * clocks, so the test mounts only twice with a valid boot block. */
+ * free entry and a chain shorter than its file's size are corrupt, and DiskRead fails with -8
+ * while no disk is mounted. A mount costs millions of clocks, so the test mounts only twice with a
+ * valid boot block. */
 bool test_fat_corrupt(void)
 {
     uint32_t sector;
@@ -106,6 +123,7 @@ bool test_fat_corrupt(void)
     uint8_t size[2] = { 0xD0, 0x07 }; /* 2,000 bytes, which need four clusters */
     uint8_t magic = 'X';
 
+    CHECK(disk_read_mounted());
     CHECK(DirMake("/CD") == 0 && root_entry("CD", &sector, &index, &cluster));
     CHECK(damage(sector, ENTRY_BYTES * index + 48, low, 2));
     CHECK(FileRead("/CD/X", data, BUF_BYTES) == KERR_CORRUPT);
@@ -125,6 +143,7 @@ bool test_fat_corrupt(void)
     /* The boot block is restored without a mount, and the next mount sees the damaged table. */
     CHECK(damage(0, 0, &magic, 1) && fat_mount() == KERR_CORRUPT && fat_status() == KERR_CORRUPT);
     CHECK(FileSize("/A.TXT") == KERR_CORRUPT && DirMake("/D") == KERR_CORRUPT);
+    CHECK(DiskRead(0, data) == KERR_CORRUPT && DiskRead(DISK_SECTORS, data) == KERR_INVALID);
     CHECK(disk_write(0, &saved) == 0);
     CHECK(damage_table(cluster, FAT_FREE) && chain_rejected());
     CHECK(repair(FAT_TABLE_START + cluster / 256u));

@@ -150,6 +150,12 @@ int32_t TaskMem(int32_t id, KTaskMem *out);
 uint32_t PagesTake(uint32_t pages);
 void PagesGive(uint32_t base);
 
+/* Copies sector lba of the mounted disk, 512 bytes, into buf (spec/abi/kernel-v2.md#disk). Returns
+ * 0, -4 for a sector at or past the disk's end or a buf outside RAM, -8 when no disk is mounted or
+ * -5 for a failed transfer. It holds the file system lock, so it never sees a file call half done.
+ * It is read-only: there is no raw write. */
+int32_t DiskRead(uint32_t lba, uint8_t *buf);
+
 /* The session program that /SYS/BOOT.CFG names (spec/abi/kernel-v1.md#session). */
 const char *SessionPath(void);
 

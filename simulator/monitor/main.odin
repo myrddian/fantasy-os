@@ -12,7 +12,7 @@ main :: proc() {
 	if err != "" {
 		fmt.eprintln(err)
 		if err != "Image path must be non-empty" {
-			fmt.eprintln("Usage: cons32-monitor [--clocks N | --max-clocks N | --vblanks N] [--trace-micro]")
+			fmt.eprintln("Usage: cons32-monitor [--clocks N | --max-clocks N | --vblanks N] [--trace-micro] [--ram-mib N]")
 			fmt.eprintln("       [PROGRAM.c32u | --native PROGRAM.c32n | --restore FILE] [--rom FILE] [--save FILE]")
 			fmt.eprintln("       [--disk FILE] [--disk-out FILE] [--frame FILE] [--wav FILE] [--text FILE]")
 		}
@@ -25,7 +25,7 @@ main :: proc() {
 
 run_program :: proc(options: Options) -> bool {
 	system: machine.Machine
-	if !machine.init(&system) {
+	if !machine.init(&system, ram_bytes = options.ram_bytes) {
 		fmt.eprintln("Could not initialize the CONS-32 machine")
 		return false
 	}

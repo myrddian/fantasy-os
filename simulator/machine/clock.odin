@@ -21,8 +21,8 @@ clock_edge :: proc(machine: ^Machine, trace_bus: Bus_Trace) -> cpu.Event {
 		)
 	} else if request.command != .Idle {
 		response = cpu.cons32_memory_cycle(
-			&machine.ram[0], &machine.rom[0], request.command, request.address, request.data,
-			request.lanes, request.waited,
+			&machine.ram[0], &machine.rom[0], machine.ram_bytes, request.command, request.address,
+			request.data, request.lanes, request.waited,
 		)
 	}
 	event := cpu.cons32_cpu_tick_bus(machine.cpu_state, response)

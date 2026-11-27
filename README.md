@@ -2,7 +2,7 @@
 
 CONS-32 is a fictional 32-bit microprogrammable personal computer. Its long-term goal is a machine that boots into native HolyC32 and Lisp, lets people and agents change its microcode, and runs the same software in an emulator and on an FPGA.
 
-This checkout implements the CPU v1 microprocessor with an interrupt input, virtual machine with 16 MiB of RAM, native stack ISA v3, and the Phase 5a personal computer platform with later sound and graphics extensions. It provides an indexed display with text mode and a tile and sprite scene engine, stereo sound, an interrupt controller and console access for hosts and agents. The native instruction handlers run in microcode on the C17 CPU, which fetches and dispatches native instructions in hardware and keeps the top of the data stack on chip. A simple native instruction takes 2 clocks. Odin owns machine scheduling, the tools, the desktop and MCP. See the [coding standard](docs/coding-standard.md) for formatting and implementation rules.
+This checkout implements the CPU v1 microprocessor with an interrupt input, virtual machine with 16 MiB of RAM, native stack ISA v4, and the Phase 5a personal computer platform with later sound and graphics extensions. It provides an indexed display with text mode and a tile and sprite scene engine, stereo sound, an interrupt controller and console access for hosts and agents. The native instruction handlers run in microcode on the C17 CPU, which fetches and dispatches native instructions in hardware and keeps the top of the data stack on chip. A simple native instruction takes 2 clocks. Odin owns machine scheduling, the tools, the desktop and MCP. See the [coding standard](docs/coding-standard.md) for formatting and implementation rules.
 
 ## Build and run
 
@@ -18,6 +18,8 @@ make demo-phase4
 make demo-phase5a
 make test
 ```
+
+`make test` is the per-commit suite: `make check` and every make target that takes under 60 seconds, about 137 seconds in all on an Apple-silicon Mac. The kernel tests are split into `test-kernel`, `test-kernel-tools` and `test-kernel-make` for that reason. `make test-slow` runs `test-kernel-slow`, which takes 175 seconds: `kernel/shell.sh`, `kernel/boot_config.sh`, `kernel/pool.sh` and `kernel/cc_ld.sh`. `make test-all` runs `test`, then `test-slow`, then `make test-desktop`, about 319 seconds, and is run once before a branch is offered for merge. `make test-selfhost` is in neither and runs only when asked.
 
 The built-in boot demo halts at `uPC=009` after 9 clocks with `A2=3`. The Phase 1 demo assembles [dispatch.uasm](examples/dispatch.uasm), selects table entry `0x21`, calls and returns from a micro-subroutine and halts at `uPC=006` after 8 clocks with `A2=1`.
 
@@ -44,9 +46,9 @@ The Phase 3 demo halts after 85 clocks. The monitor shows native instruction dis
 
 ## Phase 4 desktop and devices
 
-`make play-phase4` opens the 640 × 480 indexed display and runs a native program that paints a band. Press a key in the window to change its colour and play a tone. Release the key to restore the colour and mute the tone. You can build the desktop separately with `make desktop` and launch `build/cons32-desktop [--once] [--debug] [--disk FILE [--disk-out FILE]] PROGRAM.c32n`. With `--disk-out` the desktop writes the medium to FILE on exit. `make test-desktop` exercises the SDL presentation and audio paths using dummy host drivers.
+`make play-phase4` opens the 640 × 480 indexed display and runs a native program that paints a band. Press a key in the window to change its colour and play a tone. Release the key to restore the colour and mute the tone. You can build the desktop separately with `make desktop` and launch `build/cons32-desktop [--once] [--debug] [--ram-mib N] [--disk FILE [--disk-out FILE]] [--symbols KERNEL.o] PROGRAM.c32n`. With `--disk-out` the desktop writes the medium to FILE on exit. `make test-desktop` exercises the SDL presentation and audio paths using dummy host drivers.
 
-`make demo-phase4` runs the terminating peripheral demo in the monitor and writes `build/devices.ppm`, `build/devices.wav` and `build/devices.img`. The [MMIO specification](spec/devices/mmio-v5.md) covers the current device map, including eight sample channels, eight SID-style synth voices, 2 MiB of private sample RAM, and interrupt source 5 for sample end events.
+`make demo-phase4` runs the terminating peripheral demo in the monitor and writes `build/devices.ppm`, `build/devices.wav` and `build/devices.img`. The [MMIO specification](spec/devices/mmio-v6.md) covers the current device map, including eight sample channels, eight SID-style synth voices, 2 MiB of private sample RAM, and interrupt source 5 for sample end events.
 
 The monitor accepts `--disk FILE` to load a sector-aligned image up to 8 MiB and `--disk-out FILE` to export the full medium. Use `--frame FILE` for a PPM at the selected RASTER size (it includes the text plane when visible under MODE), `--text FILE` for the 80 × 30 text grid as 30 UTF-8 lines and `--wav FILE` for the entire run as signed 16-bit stereo PCM at 44,100 Hz, up to 60 seconds. All paths are supplied on the host command line. The guest operates on the emulated devices.
 
@@ -67,8 +69,8 @@ the guest shell when playback ends.
 To start at the guest shell instead, build and boot the standard kernel.
 
 ```sh
-make build/cons32-desktop build/kernel.c32n build/system.img
-build/cons32-desktop --disk build/system.img build/kernel.c32n
+make build/cons32-desktop build/kernel.c32n build/kernel.o build/system.img
+build/cons32-desktop --disk build/system.img --symbols build/kernel.o build/kernel.c32n
 ```
 
 At the guest prompt, enter `run copper` for Copper Steps or `run synth` for the synth demo.
@@ -118,29 +120,35 @@ The native ISA v2 ([spec](spec/isa/native-v2.md)) adds byte and halfword access,
 
 Native ISA v3 ([spec](spec/isa/native-v3.md), [ADR 0011](docs/adr/0011-phase5c-kernel.md)) lets a kernel catch traps. `SETTVEC` (opcode 3C) installs a trap handler and a 76-byte trap frame, and every trap, including a bus error in native mode, then saves the trapped registers in the frame and continues at the handler on a trap stack the kernel supplied. Without a handler every trap halts as in v2. A C32N v3 image is selected by `.version 3` and has the v2 layout.
 
+Native ISA v4 ([spec](spec/isa/native-v4.md), [ADR 0016](docs/adr/0016-memory-layout.md)) is v3 with a reset layout taken from the RAM size `T`, which the reset microcode reads from `RAM_SIZE`: the data stack is `T − 2 MiB` to `T − 1 MiB`, the return stack the top MiB, and the pair heap starts empty, so `CONS` traps with reason 5. A C32N v4 image is selected by `.version 4` and must end at or below `T − 2 MiB`.
+
 `make demo-phase5a` opens the desktop and runs [console.s32](examples/console.s32), an echo program. It polls the input FIFO, shows typed printable ASCII in the text plane, handles Enter and Backspace as LF, CR and BS characters (the desktop sends those keys as characters as well as key events), wraps at column 80 and scrolls at the bottom. To drive it headlessly, start `build/cons32-mcp build/console-echo.c32n` after `make build/console-echo.c32n`, call `console_type` with the text, advance with `run_clocks` (4,096 clocks cover a few characters, while a scroll takes more than 32,768, so the test allows 98,304 per line) and call `console_read` to get the screen as 30 lines of text. [tests/integration/console.sh](tests/integration/console.sh) does this.
 
 ## The C and HolyC32 compiler
 
-`cons32cc` compiles C and HolyC32 to C32N v2 images, or v3 images with `--isa=3` ([ADR 0010](docs/adr/0010-phase5a-platform-and-compiler.md)). `make` builds it as `build/cons32cc` with the host C compiler. Its own source is written in the subset it accepts, and `make compiler-selfcheck` (part of `make test`) proves it: `build/cons32cc` compiles every compiler source except `sys_host.c`, plus the stub portability layer `compiler/sys_stub.c`, into `build/cons32cc-self.c32n`. The monitor runs that image, which loads, starts and calls `main`. `main` reaches its first host request and the stub's `abort` halts with TOS `DEADBEEF`.
+`cons32cc` compiles C and HolyC32 to C32N v2 images, or v3 and v4 images with `--isa=3` and `--isa=4` ([ADR 0010](docs/adr/0010-phase5a-platform-and-compiler.md)). `make` builds it as `build/cons32cc` with the host C compiler. Its own source is written in the subset it accepts, and `make compiler-selfcheck` (part of `make test`) proves it: `build/cons32cc` compiles every compiler source except `sys_host.c`, plus the stub portability layer `compiler/sys_stub.c`, into `build/cons32cc-self.c32n`. The monitor runs that image, which loads, starts and calls `main`. `main` reaches its first host request and the stub's `abort` halts with TOS `DEADBEEF`.
 
 ```text
-cons32cc [-HC | -std=c] [-c | -S | -E] [--check] [--isa=3] [-nostart] [-I dir]... [-o out] file...
+cons32cc [-HC | -std=c] [-c] [-S | -E] [--check] [--isa=4] [-nostart] [-I dir]... [-o out] file
+cons32cc --compile-all [-HC | -std=c] [-c | -S | -E] [--check] [--isa=3|4] [-nostart] [-I dir]... [-o out] file...
 ```
 
 | Option | Effect |
 | --- | --- |
 | `-HC`, `-std=c` | Compile every input as HolyC32 or as C. Without either, `.HC` files are HolyC32 and other files C |
-| `-c` | Write an [ELF32 relocatable object](spec/abi/elf-v1.md) of the inputs alone, without the runtime. A program object (one with `main` or top-level statements) has the entry `__cc_entry`, and a library object has none. Runtime calls stay undefined for the loader |
+| *(default)* | One file in, one [ELF32 relocatable object](spec/abi/elf-v1.md) out, named from the file's stem plus `.o` in the working directory, without the runtime. More than one input is an error without `--compile-all`. A `-o` ending in `.c32n` draws a warning |
+| `--compile-all` | Compile all the inputs as one program with the runtime and write a C32N image. This is the whole-program mode the kernel, the self-compile and the examples use. The image needs it even for one file |
+| `-c` | Accepted and ignored per file, even with `-S` or `-E`. With `--compile-all`, write an ELF object of all the inputs instead of an image, without the runtime. A program object (one with `main` or top-level statements) has the entry `__cc_entry`, and a library object has none. Runtime calls stay undefined for the loader |
 | `-E` | Write the preprocessed text |
 | `-S` | Write native assembly, which `cons32-native asm` turns into the same image |
 | `--check` | Parse and check only, writing nothing |
-| `--isa=3` | Write a [native ISA v3](spec/isa/native-v3.md) image, the only kind that may use `SETTVEC` and `__builtin_settvec`. The default is `--isa=2`. Not with `-c` |
-| `-nostart` | Leave the runtime's `start.c` out. The program defines `_start`, and may define `abort`, `exit` and `abs` |
+| `--isa=3` | Write a [native ISA v3](spec/isa/native-v3.md) image, which may use `SETTVEC` and `__builtin_settvec`. The default is `--isa=2`. Needs `--compile-all` and no `-c`, because objects hold v2 or v4 code |
+| `--isa=4` | Write a [native ISA v4](spec/isa/native-v4.md) image: v3 with the layout of the RAM size, whose heap runs up to DS_LIMIT. An object built with it may use the v3 opcodes and runs only on a v4 machine |
+| `-nostart` | Leave the runtime's `start.c` out. The program defines `_start`, and may define `abort`, `exit` and `abs`. In an object, the file that defines `_start` is the program object, and its `__cc_entry` is `CALL _start; HALT` |
 | `-I dir` | Add an include directory, searched before the runtime headers |
-| `-o out` | Name the output. The default is `a.c32n`, `a.s32` with `-S` and `a.o` with `-c` |
+| `-o out` | Name the output. The default is the stem plus `.o` per file, `a.c32n` with `--compile-all`, `a.s32` with `-S` and `a.o` with `--compile-all -c` |
 
-The files given form one program, and one program may mix both dialects. Diagnostics are `file:line:col: error: message` on standard error, up to 20 before the compiler stops, and the exit status is 0 on success and 1 on any error.
+With `--compile-all` the files given form one program, and one program may mix both dialects. Diagnostics are `file:line:col: error: message` on standard error, up to 20 before the compiler stops, and the exit status is 0 on success and 1 on any error.
 
 - **C mode** accepts a freestanding C99 subset with a full preprocessor: no floating point, no `long long`, no VLAs and no compiler extensions. `char` is signed and 1 byte, `short` 2 bytes, and `int`, `long`, pointers and `size_t` 4 bytes. A C file never accepts HolyC32 syntax, and each HolyC32 construct used there gets a message that names it.
 - **Kernel builtins** give C the machine operations a kernel needs without new syntax: `__builtin_ei`, `__builtin_di`, `__builtin_setivec`, `__builtin_settvec`, `__builtin_switch_context` and the `__interrupt` function specifier. [C builtins v1](spec/lang/c-builtins-v1.md) pins each one, including the exact task-switch sequence.
@@ -181,21 +189,68 @@ I32 main()
 Compile and run it with the following commands. `--max-clocks N` runs a native image without a trace until it halts or faults. It fails with "Clock budget exhausted" when N clocks pass first. `--text FILE` writes the screen.
 
 ```sh
-build/cons32cc tests/compiler/programs/print_statement.HC -o build/print.c32n
+build/cons32cc --compile-all tests/compiler/programs/print_statement.HC -o build/print.c32n
 build/cons32-monitor --native build/print.c32n --max-clocks 50000000 --text build/print.txt
 ```
 
 The monitor reports `Halted` with `TOS=00000007`, and the first four lines of `build/print.txt` are `Hello, HolyC32!`, `6 * 7 = 42`, `abc-x 255` and `done`. The [compiler tests](tests/compiler/run.sh) compile and run every program under `tests/compiler/programs` this way and check diagnostics, `--check` and `-E` output.
 
-## The kernel
+### The linker
 
-The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface](spec/abi/kernel-v1.md)) is C compiled by `cons32cc` into a C32N v3 image. It boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table, writes the info block at `003FFF00` that debuggers read, mounts the disk and runs tasks under preemptive priority scheduling. It then runs the shell, `/BIN/SHELL` on the system disk, and runs it again whenever it ends. The system disk keeps system programs in `/BIN`, test programs in `/BIN/TST` and demo programs in `/DEMO`; the shell runs a bare program name from `/BIN`, else `/DEMO`.
-
-The [shell](spec/abi/kernel-v1.md#shell) is a HolyC32 program built from `system/shell`. Its prompt is the current directory, such as `/> `, and `help` lists its commands: `ls`, `cd`, `cat`, `mkdir`, `rm`, `run` (with `&` for the background), `ps`, `kill`, `peek`, `poke` and `sym`. A program the shell runs without `&` gets the keyboard until it ends. To use it on the desktop:
+`ld` merges ELF objects into one program object ([merged objects](spec/abi/elf-v1.md#merged-objects)). `make` builds it as `build/cons32-ld`. Like the compiler, it is written in the compiler's subset behind `compiler/sys.h`, and `make ld-selfcheck` builds it with `cons32cc` and runs the image to its first host request. Every symbol of the output is local except `__cc_entry`, `__cc_heap_pages` and the names given with `--export`, and names that no object defines stay undefined as kernel imports.
 
 ```sh
-make build/kernel.c32n build/system.img build/cons32-desktop
-build/cons32-desktop --disk build/system.img build/kernel.c32n
+build/cons32cc -I compiler/runtime/include tests/ld/fixtures/main.c -o build/main.o
+build/cons32cc -I compiler/runtime/include tests/ld/fixtures/count.c -o build/count.o
+build/cons32cc -I compiler/runtime/include tests/ld/fixtures/table.c -o build/table.o
+build/cons32-ld -o build/linked.o build/main.o build/count.o build/table.o
+```
+
+`make test-ld` links multi-file programs this way and runs them through `elflink` against their `--compile-all` builds, and checks the symbol table, deterministic output and the failures.
+
+### The compiler and the linker on CONS-32
+
+The system disk carries both tools as CONS-32 programs, `/BIN/CC` and `/BIN/LD`. `make` compiles each of their sources on its own with `build/cons32cc`, using `compiler/sys_cons32.c`, which implements `compiler/sys.h` with the kernel's file calls and the console, and links the objects with `build/cons32-ld` into `build/programs/CC` and `build/programs/LD`. Each defines `__cc_heap_pages`, the start of a heap that grows as the program allocates ([task heaps](spec/abi/kernel-v2.md#task-heaps)): 64 pages for CC and for LD, which holds its inputs and output in memory. Measured from 16-page starts while make in `/SRC/CC` built CC, with a sampler task reading `TaskMem` for every task each 50 ms, compiling any of CC's 73 sources took CC's heap to at most 528 pages (2.1 MiB, for most of them), and linking the 73 objects took LD's to 768 pages (3 MiB). CC and LD together fit the page pool of a 16 MiB machine, so they can run at the same time ([page pool](spec/abi/kernel-v2.md#page-pool)). On CONS-32, CC searches `/SYS/INCLUDE`, which holds the runtime's headers and `kernel.h`, after its `-I` directories. In the shell:
+
+```text
+/> cd /SRC/T
+/SRC/T> run CC hello.c
+/SRC/T> run CC -I INC util_with_long_name.HC
+/SRC/T> run LD -o HELLO hello.o util_with_long_name.o
+/SRC/T> run ./HELLO
+```
+
+`make test-kernel` runs these steps in the shell through MCP. Since the MCP disk is read-only, it then runs them again in the monitor with `/BIN/TST/CCBUILD` as the session and checks that the objects and the program that session wrote are byte-identical to the host's.
+
+### make
+
+`make [-f FILE] [TARGET]` reads `MAKEFILE` and rebuilds the out-of-date targets ([make v1](spec/tools/make-v1.md)): rules `target: deps` with tab-indented commands, `NAME = value` with `$(NAME)` and `#` comments. A command is a program and its arguments run directly, without a shell, and a target is rebuilt when it is missing or a dependency's stamp is newer: the FAT v2 change stamp on CONS-32, the modification time on the host. `make` builds it as `build/cons32-make`, in the compiler's subset behind `compiler/sys.h`; `make make-selfcheck` builds it with `cons32cc` and runs the image to its first host request, and `make test-make` runs it on temporary directories. The system disk carries it as `/BIN/MAKE`, built like CC and LD, with a heap request of 32 pages, the most it held in that measurement, and `/SRC/T/MAKEFILE` builds the program above:
+
+```text
+/SRC/T> run MAKE
+CC hello.c
+CC -I INC util_with_long_name.HC
+LD -o HELLO hello.o util_with_long_name.o
+exit 0
+```
+
+On CONS-32 a bare command name is found in `/BIN` and then `/DEMO`, as the shell finds it; on the host it is found in `PATH`.
+
+### Self-hosting
+
+`make test-selfhost` is the self-hosting proof ([ADR 0015](docs/adr/0015-system-utilities.md#the-self-hosting-proof)): CONS-32 rebuilds its compiler from its own disk. `build/selfhost.img` is the system disk plus `/SRC/CC`, which holds every source and header of `/BIN/CC` and a `MAKEFILE` that `tests/selfhost/makefile.sh` generates from the Makefile's list of CC's sources, so the two builds cannot drift. The self-host kernel, `build/kernel-selfhost.c32n` with `kernel/test/selfhost_main.c` as its `KernelMain`, runs `/BIN/MAKE` in `/SRC/CC` and halts with TOS `600D` only when make exits 0. Make compiles each of the 73 sources with `/BIN/CC` and links them with `/BIN/LD`. The test then checks that every object and the linked `/SRC/CC/CC` equal, byte for byte, the host's per-file build in `build/cons32-objs` and `build/programs/CC`. Last, it installs the machine-built compiler as `/BIN/CC` in `build/selfhost-out.img`, boots the ordinary kernel on that disk and compiles, links and runs `/SRC/T/hello.c` with it.
+
+The monitor takes at most 4,294,967,295 clocks in one run, so the test runs the build in chunks of 4,000,000,000 clocks, each restoring the snapshot the one before saved. On the ADR 0016 layout, with CC and LD starting from 64-page heaps, a full run takes 20,151,762,814 clocks, about 21 minutes of machine time at 16,000 clocks per millisecond, in 6 chunks, and make took 818 s (the whole test 832 s, about 14 minutes) of wall time on an Apple-silicon Mac. The test allows 8 chunks, about 1.6 times the measured run. That run time is why `make test-selfhost` is not part of `make test`.
+
+## The kernel
+
+The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface v2](spec/abi/kernel-v2.md), [memory layout](docs/adr/0016-memory-layout.md)) is C compiled by `cons32cc` into one relocatable ELF object: each source with `--isa=4 -nostart`, merged by `cons32-ld`. `build/kernel.c32n` is a C32N v4 boot stage (`boot/stage.c`) that carries the object, places it below the stack slots at the top of RAM, relocates it and jumps to it ([the kernel object](spec/abi/elf-v1.md#the-kernel-object)); on a failure it prints `boot: ` and the reason and halts with `TOS=424F4F54`. Every kernel image the Makefile builds is made the same way. The kernel boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table, fills the null page at 0, writes the info block at `00001000` that debuggers read, mounts the disk and runs tasks under preemptive priority scheduling. It then boots the session program that `/SYS/BOOT.CFG` names, falling back to `/BIN/SHELL` when the file names none, and supervises it: a session that ends within a second is run again only after a one-second sleep, and after 5 such quick ends supervision stops. A session other than the shell that cannot start for lack of a slot or space is tried 5 times, and then the shell runs instead. The shell is run again whenever it ends. The system disk keeps system programs in `/BIN`, test programs in `/BIN/TST` and demo programs in `/DEMO`; the shell runs a bare program name from `/BIN`, else `/DEMO`.
+
+The [shell](spec/abi/kernel-v1.md#shell) is a HolyC32 program built from `system/shell`. Its prompt is the current directory, such as `/> `, and `help` lists its commands: `ls`, `cd`, `cat`, `mkdir`, `rm`, `run PROGRAM [args…] [&]` (the arguments go to the program through `TaskRunWith`, and `&` runs it in the background), `ps`, `kill`, `peek`, `poke` and `sym`. A program the shell runs without `&` gets the keyboard until it ends. To use it on the desktop:
+
+```sh
+make build/kernel.c32n build/kernel.o build/system.img build/cons32-desktop
+build/cons32-desktop --disk build/system.img --symbols build/kernel.o build/kernel.c32n
 ```
 
 The test kernel and the tests:
@@ -206,16 +261,18 @@ build/cons32-monitor --native build/kernel-test.c32n --max-clocks 50000000 --tex
 make test-kernel
 ```
 
-The first line of the console is `CONS-32 kernel 1`. The test kernel, built with `kernel/test` in place of `kernel/main.c`, prints `PASS` or `FAIL` and a name for each unit test and halts with `TOS=0000600D` when all of them pass, or `BAD` otherwise. A kernel panic prints `PANIC:` and a message and halts with `TOS=50414E43`. `make test-kernel`, part of `make test`, also boots the real kernel in `cons32-mcp` and checks the banner, the info block and the first shim, and then drives the shell with `console_type` and `console_read`: every command, its errors, typing to a program the shell runs, a full input buffer and a restart of the shell. Last, it debugs through MCP as an agent would: it runs `BADPTR`, reads the crash with `crash_report`, resolves its backtrace with `symbol_lookup`, checks `task_list` against `ps` and patches `PATCHME`'s data with `memory_write` while it waits for a key. `task_list`, `symbol_lookup` and the crash part of `crash_report` read only the info block and the records it points to, and refuse a block with the wrong magic or version or records that leave RAM.
+The first line of the console is `CONS-32 kernel 2`. The test kernel, built with `kernel/test` in place of `kernel/main.c`, prints `PASS` or `FAIL` and a name for each unit test and halts with `TOS=0000600D` when all of them pass, or `BAD` otherwise. A kernel panic prints `PANIC:` and a message and halts with `TOS=50414E43`. `make test-kernel`, part of `make test`, also boots the real kernel in `cons32-mcp` and checks the banner, the info block and the first shim, and then drives the shell with `console_type` and `console_read`: every command, its errors, typing to a program the shell runs, a full input buffer and a restart of the shell. Last, it debugs through MCP as an agent would: it runs `BADPTR`, reads the crash with `crash_report`, resolves its backtrace with `symbol_lookup`, checks `task_list` against `ps` and patches `PATCHME`'s data with `memory_write` while it waits for a key. `task_list`, `symbol_lookup` and the crash part of `crash_report` read only the info block and the records it points to, and refuse a block with the wrong magic or version or records that leave RAM.
 
 ## The debugger
 
 The desktop has a debugger in a second window ([ADR 0014](docs/adr/0014-host-debugger.md)). Press F12 to open or close it. `--debug` opens it at start, paused before the first instruction:
 
 ```sh
-make build/kernel.c32n build/system.img build/cons32-desktop
-build/cons32-desktop --debug --disk build/system.img build/kernel.c32n
+make build/kernel.c32n build/kernel.o build/system.img build/cons32-desktop
+build/cons32-desktop --debug --disk build/system.img --symbols build/kernel.o build/kernel.c32n
 ```
+
+`--symbols build/kernel.o` gives the debugger the kernel object's symbol table, so it names every kernel function and static object, not only the exports. Without it, code the kernel does not export is shown as the nearest export below it, such as `abort+84`. The object's statics, named `__S<id>_name` in it, are shown as `name`, and either form finds them. Functions and objects of `.text`, `.data` and `.bss` count, local or global; section symbols and the compiler's unnamed literals (`__D<id>`) do not. They are placed as the boot stage placed the kernel, from `__kernel_start` in info block v2, and are used only when the object is the running kernel's: its size must match the kernel's region, and every export the kernel gives in that region must start one of the object's functions. An object from another build, such as a `build/kernel.o` newer than a restored snapshot, places nothing, and the host says so once on stderr, so names come from the exports alone rather than being wrong. A file that is not an ELF v1 object is a usage error.
 
 The window shows six panes (Disassembly, CPU, Memory, Stacks, Tasks and I/O) above three lines. The command row holds the command line, or the last result, and the `Run`, `Pause`, `Step`, `Over` and `To` buttons at its right end. Below it, a line says what the mouse does, and the who line shows the run state, clock, task, PC and frame rate. The rate shows `-` until it has been measured.
 
@@ -243,7 +300,7 @@ build/cons32-monitor --clocks 5 --save build/pending.c32s build/memory-demo.c32u
 build/cons32-monitor --restore build/pending.c32s
 ```
 
-Use `--rom FILE` when starting a new machine to load up to 128 KiB of raw ROM bytes. The [memory map](spec/bus/memory-v4.md) defines addresses and wait states. The [snapshot specification](spec/snapshots/format-v8.md) covers the CPU block, validation and the devices. Snapshots from earlier versions are rejected.
+Use `--rom FILE` when starting a new machine to load up to 128 KiB of raw ROM bytes. The monitor, the desktop and MCP take `--ram-mib N` for a RAM of N MiB, from 16 (the default) to 256, which the guest reads from `RAM_SIZE` at `F005D000`. The [memory map](spec/bus/memory-v5.md) defines addresses and wait states. The [snapshot specification](spec/snapshots/format-v9.md) covers the CPU block, validation and the devices. A snapshot restores only into a machine with the same RAM size. v8 snapshots restore at 16 MiB, and earlier versions are rejected.
 
 ## Connect an MCP client
 
@@ -281,7 +338,7 @@ See [the attach decision record](docs/adr/0019-desktop-attach.md).
 
 ### Start a headless machine
 
-Configure the client to launch the absolute path to `build/cons32-mcp` as a stdio server. Each process owns a fresh machine. Optionally pass a `PROGRAM.c32u` or `PROGRAM.c32n` path at launch, and `--disk FILE` to load a sector-aligned disk image (up to 8 MiB) as the monitor does. The medium is never written back. It implements the MCP `2025-11-25` handshake, `ping`, `tools/list` and `tools/call`. Clocks and retirement counts refer to the microarchitecture. With a native image, `state.native` reports the next PC, data SP, return SP and the on-chip TOS (see `buffered`; 0 when nothing is on chip, whereas the monitor summary falls back to RAM), and A3 holds the heap cursor.
+Configure the client to launch the absolute path to `build/cons32-mcp` as a stdio server. Each process owns a fresh machine. Optionally pass a `PROGRAM.c32u` or `PROGRAM.c32n` path at launch, and `--disk FILE` to load a sector-aligned disk image (up to 8 MiB) as the monitor does, and `--ram-mib N` to set the RAM size. With `--symbols build/kernel.o`, the kernel-aware tools also know the kernel's functions and objects that it does not export, as the [debugger](#the-debugger) does. The medium is never written back. It implements the MCP `2025-11-25` handshake, `ping`, `tools/list` and `tools/call`. Clocks and retirement counts refer to the microarchitecture. With a native image, `state.native` reports the next PC, data SP, return SP and the on-chip TOS (see `buffered`; 0 when nothing is on chip, whereas the monitor summary falls back to RAM), and A3 holds the heap cursor.
 
 | Tool | Arguments and effect |
 | --- | --- |
@@ -304,9 +361,9 @@ Configure the client to launch the absolute path to `build/cons32-mcp` as a stdi
 | `sound_inspect` | Reads sound globals and the eight channel and voice register sets without advancing clocks. |
 | `video_inspect` | No arguments. Reads raster dimensions, scene counters, Copper list selections and faults, buffer pages and flip counts, and Blitter status and timing without advancing clocks. |
 | `sound_measure` | `{"clocks": 441000}` advances 1–100,000,000 clocks, stopping early on halt or fault. Returns generated frame count, peak and integer RMS per side, and non-silent frame count. Discards audio queued before the call. |
-| `crash_report` | No arguments. `cpu` gives the phase, fault, clocks, native PC, next PC and fault-address latch, and `stopped` is true after a halt or fault. `delivery_in_progress` is true, with the frame in `trap`, while the trap frame's STATUS is 1: inside the kernel's handler, or after a halt during delivery such as a double fault or a bus error on the spill. With a kernel info block at `003FFF00` ([kernel interface v1](spec/abi/kernel-v1.md)), `crash` is the kernel's last crash record, if any: the task, reason, PC, fault address, stack registers and backtrace, the PC and each return address resolved to `name+offset` as it was at the crash. Shims and kernel functions resolve as in `symbol_lookup`. A code-area address is named only after the crashed program, measured from its entry, while its task entry is still free with the record's name and no other export or live task starts between that entry and the address. A program loaded since into the freed block does not take the name. Otherwise the symbol is `""`, never a guess. Without one, `kernel` is false and `kernel_error` says why. |
+| `crash_report` | No arguments. `cpu` gives the phase, fault, clocks, native PC, next PC and fault-address latch, and `stopped` is true after a halt or fault. `delivery_in_progress` is true, with the frame in `trap`, while the trap frame's STATUS is 1: inside the kernel's handler, or after a halt during delivery such as a double fault or a bus error on the spill. With a kernel info block at `00001000` ([kernel interface v2](spec/abi/kernel-v2.md)), or at `003FFF00` for a v1 kernel in an older snapshot, `crash` is the kernel's last crash record, if any: the task, reason, PC, fault address, stack registers and backtrace, the PC and each return address resolved to `name+offset` as it was at the crash. Shims and kernel functions resolve as in `symbol_lookup`. An address where programs' code lies, the page pool (the code area of v1), is named only after the crashed program, measured from its entry, while its task entry is still free with the record's name and no other export or live task starts between that entry and the address. A program loaded since into the freed block does not take the name. Otherwise the symbol is `""`, never a guess. Without one, `kernel` is false and `kernel_error` says why. |
 | `task_list` | No arguments. The live tasks of the kernel's task table in id order: `id`, `state`, `priority` and `name` as the shell's `ps` shows them, heap `pages` and `entry` address, with the `current` task id and the tick count. |
-| `symbol_lookup` | `{"name": "Print"}` returns the symbol's `shim` and `target`, and `withdrawn`, which is true, with target 0, for a withdrawn symbol. `{"address": 4194372}` returns where the address belongs as `symbol` (`name+offset`, decimal offset) and its `kind`: `Shim` for a used shim, `Function` for an exported function at or below it in the kernel image or the code area, or `Program` for the code of a live task or of the crashed program, named by the task and measured from its entry address, so a crashed program's code still resolves after its exports were withdrawn. A tie goes to the export, then the live task, so a lookup shows what a block holds now. The crashed program counts only while its task entry is free and keeps the crash record's name. |
+| `symbol_lookup` | `{"name": "Print"}` returns the symbol's `shim` and `target`, and `withdrawn`, which is true, with target 0, for a withdrawn symbol. A name that only the `--symbols` object has gives shim 0 and its address as `target`. `{"address": 8260}` returns where the address belongs as `symbol` (`name+offset`, decimal offset) and its `kind`: `Shim` for a used shim, `Function` for an exported function at or below it in the kernel image or the page pool, `Kernel` for a function or object of the `--symbols` object at or below it in the kernel's text, data or BSS, which wins over a lower export but not over one at the same address, or `Program` for the code of a live task or of the crashed program, named by the task and measured from its entry address, so a crashed program's code still resolves after its exports were withdrawn. A tie goes to the export, then the live task, so a lookup shows what a block holds now. The crashed program counts only while its task entry is free and keeps the crash record's name. |
 
 Run and step report the clocks and microinstructions retired by that call, alongside the resulting CPU state. Frames are newline-delimited JSON-RPC. The server accepts up to 16 KiB per frame, 32 nested JSON containers and 128 UTF-8 bytes per string request ID. Protocol replies are capped at 8 KiB. Clients can inspect the machine after a rejected request or a stopped run without advancing it. [MCP stdio specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
 
@@ -324,7 +381,7 @@ EOF
 
 ## Disk images
 
-The 8 MiB block medium holds a FAT-simple file system with 8.3 names and nested directories ([spec](spec/disk/fat-v1.md)). `cons32-disk` builds and edits image files that the monitor and desktop load as the medium:
+The 8 MiB block medium holds a FAT-simple file system with nested directories. The kernel and the tool use version 2, which has 40-byte case-insensitive names and a change stamp on every entry ([spec](spec/disk/fat-v2.md)). Version 1, with 8.3 names ([spec](spec/disk/fat-v1.md)), is read only by `upgrade`. `cons32-disk` builds and edits image files that the monitor and desktop load as the medium:
 
 ```sh
 build/cons32-disk disk.img format
@@ -334,25 +391,28 @@ build/cons32-disk disk.img ls /SYS
 build/cons32-disk disk.img write build/print.c32n /SYS/PRINT.C32N
 build/cons32-disk disk.img append log.txt /SYS/LOG.TXT
 build/cons32-disk disk.img get /SYS/PRINT.C32N out.c32n
+build/cons32-disk disk.img rename /SYS/LOG.TXT /Old-log.txt
 build/cons32-disk disk.img rm /SYS/PRINT.C32N
+build/cons32-disk disk.img ls -l /
+build/cons32-disk old-v1.img upgrade
 ```
 
-`put` creates a file, `write` creates or replaces one, and `append` extends one (the spec fixes which clusters each uses). Every change is written to a copy that replaces the image only on success, so a failed command leaves the image unchanged.
+`put` creates a file, `write` creates or replaces one, `append` extends one and `rename` moves one (the spec fixes which clusters and slots each uses). Every change is written to a copy that replaces the image only on success, so a failed command leaves the image unchanged.
 
 ## Design and status
 
 | Area | Status |
 | --- | --- |
 | Research and provenance | [CADR analysis](docs/research/cadr.md), [source provenance](docs/provenance/sources.md) and [decision records](docs/adr/0001-0005.md) |
-| Processor | [CPU v1 datapath and timing](spec/microarchitecture/processor-v1.md), [microcode encoding v1](spec/microcode/format-v1.md), [C/Odin ABI v10](spec/abi/c-odin-v10.md) and decisions [0009](docs/adr/0009-cpu-v1.md), [0010](docs/adr/0010-phase5a-platform-and-compiler.md) and [0011](docs/adr/0011-phase5c-kernel.md). The [v0 design](spec/microarchitecture/processor.md) is retired |
-| VM | [Synchronous memory bus](spec/bus/memory-v4.md), trace monitor, [snapshots](spec/snapshots/format-v8.md), headless and desktop attach MCP and [architecture decision](docs/adr/0006-phase2-memory.md) |
-| Native programming | [Stack ISA v3](spec/isa/native-v3.md) trap delivery over [v2](spec/isa/native-v2.md) and [v1](spec/isa/native-v1.md), C32N v1, v2 and v3 images, assembler, disassembler, tagged fixnums and cons cells. Simple operations take 2 clocks and a `LIT`/`ADD` pair 6. A 64-word display band takes about 31 clocks per word, against about 880 on v0 |
-| Peripherals | [MMIO map and protocol](spec/devices/mmio-v5.md), the [FAT-simple disk format](spec/disk/fat-v1.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
+| Processor | [CPU v1 datapath and timing](spec/microarchitecture/processor-v1.md), [microcode encoding v1](spec/microcode/format-v1.md), [C/Odin ABI v11](spec/abi/c-odin-v11.md) and decisions [0009](docs/adr/0009-cpu-v1.md), [0010](docs/adr/0010-phase5a-platform-and-compiler.md) and [0011](docs/adr/0011-phase5c-kernel.md). The [v0 design](spec/microarchitecture/processor.md) is retired |
+| VM | [Synchronous memory bus](spec/bus/memory-v5.md), trace monitor, [snapshots](spec/snapshots/format-v9.md), headless and desktop attach MCP and [architecture decision](docs/adr/0006-phase2-memory.md) |
+| Native programming | [Stack ISA v4](spec/isa/native-v4.md) layout from the RAM size, [v3](spec/isa/native-v3.md) trap delivery over [v2](spec/isa/native-v2.md) and [v1](spec/isa/native-v1.md), C32N v1 to v4 images, assembler, disassembler, tagged fixnums and cons cells. Simple operations take 2 clocks and a `LIT`/`ADD` pair 6. A 64-word display band takes about 31 clocks per word, against about 880 on v0 |
+| Peripherals | [MMIO map and protocol](spec/devices/mmio-v6.md), the [FAT-simple disk format](spec/disk/fat-v2.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
 | Graphics | C17 reference model, SDL display and headless export implemented. [Plan G1](docs/superpowers/plans/2026-11-26-graphics-device.md), [host measurements](docs/superpowers/specs/2026-11-26-graphics-design.md#open-measurements) and [ADR 0013](docs/adr/0013-graphics-device.md) (Proposed) |
 | Copper and Blitter | Dual Copper lists, graphics-memory blits and explicit page flips implemented. [ADR 0017](docs/adr/0017-copper-blitter.md) (Proposed) and [delivery graph](docs/superpowers/plans/2026-11-27-copper-blitter-delivery.md) |
 | Sound | Device and host support ([S1](docs/superpowers/plans/2026-11-26-sound-hardware.md)) and kernel MOD player, synth demo and generated MOD ([S2](docs/superpowers/plans/2026-11-26-sound-software.md)) implemented. `make test-sound` and `make test-sound-software` verify them |
-| Compiler | `cons32cc` for C and [HolyC32](spec/lang/holyc32-v1.md), the [C builtins](spec/lang/c-builtins-v1.md) for the kernel, the [C calling convention](spec/abi/c-calling-v1.md), [ELF relocatable objects](spec/abi/elf-v1.md) checked by the `elflink` test linker, the freestanding runtime and the self-check |
-| Kernel | [Interface v1](spec/abi/kernel-v1.md): boot, the system heap, the page pool, the symbol table and shims, the info block, tasks, the file system, the loader, console input and the HolyC32 shell, and the kernel-aware MCP tools `crash_report`, `task_list` and `symbol_lookup` |
+| Compiler | `cons32cc` for C and [HolyC32](spec/lang/holyc32-v1.md), the [C builtins](spec/lang/c-builtins-v1.md) for the kernel, the [C calling convention](spec/abi/c-calling-v1.md), [ELF relocatable objects](spec/abi/elf-v1.md) checked by the `elflink` test linker, the `ld` object linker, the freestanding runtime and the self-check |
+| Kernel | [Interface v2](spec/abi/kernel-v2.md), on [v1](spec/abi/kernel-v1.md): boot, the null page, the system heap, the page pool, the symbol table and shims, the info block, tasks, the file system, the loader, console input and the HolyC32 shell, and the kernel-aware MCP tools `crash_report`, `task_list` and `symbol_lookup` |
 | Later machine work | Self-hosted compiler and HolyC32 REPL, Lisp, MCP resources and remote/multi-client control |
 | Hardware work | [FPGA migration and verification plan](docs/fpga-and-verification.md). RTL and physical testing remain future milestones. |
 

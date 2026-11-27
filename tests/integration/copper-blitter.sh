@@ -47,25 +47,35 @@ check_showcase() {
     test "$(pixel "$1" 320 429)" = 100d22
 }
 
+# The kernel v2 boot stage relocates the kernel before KernelMain starts COPBLIT, so the showcase
+# frame checked below is presented at vblank 90 and the animated one at vblank 120.
 first="$scratch/first.ppm"
 if [ -n "$desktop" ]; then
-    boot_frame 60 "$first"
+    boot_frame 90 "$first"
     SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$desktop" --once --disk "$disk" \
-        --vblanks 60 --frame "$scratch/desktop.ppm" "$demo" > "$scratch/desktop-run"
-    grep -q '^Presented 640 x 480 framebuffer at clock 16000000$' "$scratch/desktop-run"
+        --vblanks 90 --frame "$scratch/desktop.ppm" "$demo" > "$scratch/desktop-run"
+    grep -q '^Presented 640 x 480 framebuffer at clock 24000000$' "$scratch/desktop-run"
     cmp "$first" "$scratch/desktop.ppm"
-    echo "Copper and Blitter showcase monitor and SDL frames match at vblank 60"
+    echo "Copper and Blitter showcase monitor and SDL frames match at vblank 90"
     exit 0
 fi
 
 snapshot="$scratch/showcase.snap"
 later="$scratch/later.ppm"
-boot_frame 60 "$first" --save "$snapshot"
+boot_frame 90 "$first" --save "$snapshot"
 check_showcase "$first"
-boot_frame 90 "$later"
+boot_frame 120 "$later"
 "$monitor" --restore "$snapshot" --vblanks 30 --frame "$scratch/restored.ppm" > "$scratch/restored-run"
-grep -Eq '^Video: frames=90 published=[1-9][0-9]* .* dropped=0$' "$scratch/restored-run"
+grep -Eq '^Video: frames=120 published=[1-9][0-9]* .* dropped=0$' "$scratch/restored-run"
 cmp "$later" "$scratch/restored.ppm"
+
+# Graphics memory is in the F01xxxxx window, so 32 MiB of RAM, with the kernel at its top, presents
+# the same frames, and a 32 MiB snapshot replays them.
+boot_frame 90 "$scratch/large.ppm" --ram-mib 32 --save "$scratch/large.snap"
+cmp "$first" "$scratch/large.ppm"
+"$monitor" --ram-mib 32 --restore "$scratch/large.snap" --vblanks 30 --frame "$scratch/large-restored.ppm" \
+    > "$scratch/large-run"
+cmp "$later" "$scratch/large-restored.ppm"
 
 for row in 80 305; do
     scanline "$first" "$row" > "$scratch/first-row"
@@ -75,4 +85,4 @@ for row in 80 305; do
         exit 1
     fi
 done
-echo "Copper and Blitter showcase pixels, animation and snapshot replay passed"
+echo "Copper and Blitter showcase pixels, animation and snapshot replay at 16 and 32 MiB passed"

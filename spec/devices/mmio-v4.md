@@ -191,3 +191,5 @@ Machine reset is volatile, like the framebuffer:
 - The registers take their reset values. Render state is idle, the front buffer is 0 and the accumulator, FRAME and PUBLISHED are 0.
 
 The block medium and sample RAM are still preserved.
+
+Superseded by [peripherals v5](mmio-v5.md), which adds the Copper lists, buffered rasters and the Blitter.

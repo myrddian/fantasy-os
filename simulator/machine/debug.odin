@@ -4,7 +4,7 @@ import cpu "cons32:simulator/bindings"
 import "cons32:native"
 
 // Machine-level debugging for the MCP tools and other hosts (spec/abi/c-odin-v7.md, ADR 0011
-// "Debugging through MCP"). Memory access is RAM only, 00000000-00FFFFFF: a read of the device
+// "Debugging through MCP"). Memory access is RAM only, 0 to RAM_SIZE - 1: a read of the device
 // range pops FIFOs and clears flags, so it is never offered. RAM is read as stored. The home
 // word of an on-chip data-stack entry is stale until a SPILL or a coherence write-back, so read
 // the data stack with read_data_stack.
@@ -36,7 +36,7 @@ Breakpoints :: struct {
 
 // Validates a RAM access of count values of the given width, in the order of the error codes.
 @(private)
-check_access :: proc(address: u32, count, width: int) -> Debug_Error {
+check_access :: proc(machine: ^Machine, address: u32, count, width: int) -> Debug_Error {
 	if width != 1 && width != 4 {
 		return .Bad_Width
 	}
@@ -46,7 +46,7 @@ check_access :: proc(address: u32, count, width: int) -> Debug_Error {
 	if width == 4 && address % 4 != 0 {
 		return .Misaligned
 	}
-	if u64(address) + u64(count * width) > u64(cpu.RAM_BYTES) {
+	if u64(address) + u64(count * width) > u64(machine.ram_bytes) {
 		return .Out_Of_Range
 	}
 	return .None
@@ -55,7 +55,7 @@ check_access :: proc(address: u32, count, width: int) -> Debug_Error {
 // Reads count values of width 1 or 4 bytes from RAM. A word is little-endian. The result is
 // allocated with context.allocator and owned by the caller. A rejected access allocates nothing.
 read_memory :: proc(machine: ^Machine, address: u32, count, width: int) -> ([]u32, Debug_Error) {
-	if error := check_access(address, count, width); error != .None {
+	if error := check_access(machine, address, count, width); error != .None {
 		return nil, error
 	}
 	values := make([]u32, count)
@@ -69,7 +69,7 @@ read_memory :: proc(machine: ^Machine, address: u32, count, width: int) -> ([]u3
 // Writes values to RAM, one byte (the low 8 bits) or one word each. It validates the whole range
 // first and changes nothing when it rejects the access.
 write_memory :: proc(machine: ^Machine, address: u32, values: []u32, width: int) -> Debug_Error {
-	if error := check_access(address, len(values), width); error != .None {
+	if error := check_access(machine, address, len(values), width); error != .None {
 		return error
 	}
 	for value, index in values {

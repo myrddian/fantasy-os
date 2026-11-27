@@ -1,9 +1,10 @@
 // The monitor commands: peek and poke words of RAM, and look up symbols. The shell shares one
 // address space with the kernel and every program, so peek and poke reach RAM directly, after a
 // check that the words lie in RAM: the device range has side effects and past it is a bus error.
+// RAM ends at the size the RAM_SIZE register reports (spec/abi/kernel-v2.md#memory-map).
 #include "shell.h"
 
-#define RAM_END 0x01000000
+#define RAM_END (*CONS32_RAM_SIZE)
 #define PEEK_MOST 256
 #define WORDS_PER_LINE 4
 

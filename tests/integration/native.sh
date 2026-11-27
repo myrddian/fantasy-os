@@ -141,6 +141,35 @@ head -n 1 "$scratch/v3-reassembled.s32" | grep -Fx '.version 3' >/dev/null
 grep -Fx 'SETTVEC ; 00000010' "$scratch/v3-reassembled.s32" >/dev/null
 "$tool" asm "$scratch/v3-reassembled.s32" | cmp - "$scratch/v3.c32n"
 "$monitor" --native "$scratch/v3.c32n" | grep -Fx 'PC=0000002C SP=00000000 RP=00000000 HP=00C00000' >/dev/null
+# A C32N v4 image takes its layout from the RAM size: DSP T - 1 MiB, RSP T and an empty pair heap
+# at T - 2 MiB, where CONS traps with reason 5 (spec/isa/native-v4.md).
+printf '.version 4\nRDCTX 2\nHALT\n' > "$scratch/v4.s32"
+"$tool" asm "$scratch/v4.s32" > "$scratch/v4.c32n"
+printf 'C32N\004\000\000\000' > "$scratch/v4-header"
+head -c 8 "$scratch/v4.c32n" | cmp - "$scratch/v4-header"
+"$tool" disasm "$scratch/v4.c32n" > "$scratch/v4-reassembled.s32"
+head -n 1 "$scratch/v4-reassembled.s32" | grep -Fx '.version 4' >/dev/null
+"$tool" asm "$scratch/v4-reassembled.s32" | cmp - "$scratch/v4.c32n"
+"$monitor" --native "$scratch/v4.c32n" | grep -Fx 'PC=0000000C SP=00EFFFFC RP=01000000 HP=00E00000 TOS=00E00000' >/dev/null
+"$monitor" --ram-mib 32 --native "$scratch/v4.c32n" |
+    grep -Fx 'PC=0000000C SP=01EFFFFC RP=02000000 HP=01E00000 TOS=01E00000' >/dev/null
+printf '.version 4\nLIT 1\nLIT 2\nCONS\nHALT\n' > "$scratch/v4-cons.s32"
+"$tool" asm "$scratch/v4-cons.s32" > "$scratch/v4-cons.c32n"
+if "$monitor" --native "$scratch/v4-cons.c32n" > "$scratch/output" 2> "$scratch/error"; then
+    echo "A v4 CONS on the empty pair heap did not trap" >&2
+    exit 1
+fi
+grep -Fx 'CPU fault: Micro_Trap reason 5' "$scratch/error" >/dev/null
+# A v4 image must end at or below T - 2 MiB: 14 MiB of code fits 16 MiB of RAM, one word more not.
+head -c 14680064 /dev/zero | cat "$scratch/v4-header" - > "$scratch/v4-full.c32n"
+"$monitor" --native "$scratch/v4-full.c32n" --max-clocks 100 > /dev/null
+cat "$scratch/v4-full.c32n" "$scratch/v4-header" | head -c 14680076 > "$scratch/v4-large.c32n"
+if "$monitor" --native "$scratch/v4-large.c32n" > "$scratch/output" 2> "$scratch/error"; then
+    echo "Monitor accepted a v4 image above T - 2 MiB" >&2
+    exit 1
+fi
+grep -F 'holds 14680068 bytes but 16 MiB of RAM leaves 14680064 bytes below the stacks' "$scratch/error" >/dev/null
+"$monitor" --ram-mib 17 --native "$scratch/v4-large.c32n" --max-clocks 100 > /dev/null
 
 reject_source() {
     printf '%s\n' "$1" > "$scratch/rejected.s32"
@@ -160,7 +189,7 @@ reject_source 'HALT 1' 'Incorrect number of operands'
 reject_source 'LOADB' 'Instruction requires .version 2'
 reject_source '.version 2
 SETTVEC' 'Instruction requires .version 3'
-reject_source '.version 4' 'Expected .version 1, 2 or 3'
+reject_source '.version 5' 'Expected .version 1, 2, 3 or 4'
 reject_source 'start: LIT start' 'Invalid 32-bit literal'
 reject_source '.word 1' '.word requires .version 2'
 reject_source 'HALT

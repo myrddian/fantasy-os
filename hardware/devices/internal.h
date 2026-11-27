@@ -23,6 +23,7 @@ enum register_index {
     CURSOR_STYLE,
     IRQ_PENDING,
     IRQ_ENABLE,
+    RAM_SIZE,
     INPUT_FIFO = 32,
     REGISTER_WORDS = 64
 };
@@ -72,5 +73,9 @@ uint64_t text_register_access(uint8_t *state, uint32_t offset, bool write, uint3
 void irq_raise(uint8_t *state, enum irq_source source);
 void irq_tick_levels(uint8_t *state);
 uint64_t irq_register_access(uint8_t *state, uint32_t offset, bool write, uint32_t data);
+
+/* RAM size register (ram_size.c). */
+bool ram_size_valid(uint32_t ram_bytes);
+uint64_t ram_size_register_access(const uint8_t *state, uint32_t offset, bool write);
 
 #endif

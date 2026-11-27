@@ -28,7 +28,7 @@ static void expect_word(uint8_t *state, uint32_t address, uint32_t value)
 
 static void vblank_edges(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(vwrite(state, 0xf005a004, 0x40) == CONS32_BUS_READY);
     tick(state, FIRST_VBLANK - 1);
     expect_word(state, FRAME_REG, 0);
@@ -66,7 +66,7 @@ static void render_edges_formula(void)
 
 static void render_edges_for_enabled_layers(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(vwrite(state, 0xf005c014, 0x00f00140) == CONS32_BUS_READY);
     assert(vwrite(state, 0xf005c040, 1) == CONS32_BUS_READY);
     assert(vwrite(state, 0xf005c060, 0x1001) == CONS32_BUS_READY);
@@ -76,7 +76,7 @@ static void render_edges_for_enabled_layers(uint8_t *state)
 
 static void submit_busy_ready(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     tick(state, 1000);
     assert(vwrite(state, 0xf005c014, 0x00f00140) == CONS32_BUS_READY);
     assert(vwrite(state, 0xf005c018, 9) == CONS32_BUS_READY);
@@ -115,7 +115,7 @@ static void publish_at_vblank(uint8_t *state)
 
 static void late_render_skips_vblank(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     tick(state, FIRST_VBLANK - 100);
     assert(vwrite(state, 0xf005c040, 1) == CONS32_BUS_READY);
     assert(vwrite(state, SUBMIT_REG, 1) == CONS32_BUS_READY);
@@ -134,7 +134,7 @@ static void late_render_skips_vblank(uint8_t *state)
 
 static void ready_on_vblank_edge(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     tick(state, FIRST_VBLANK - 512);
     assert(vwrite(state, SUBMIT_REG, 1) == CONS32_BUS_READY);
     tick(state, 511);
@@ -159,7 +159,7 @@ static void expect_refused_submit(uint8_t *state, uint32_t value)
 
 static void submit_refused_when_not_idle(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     expect_refused_submit(state, 2);
 
     assert(vwrite(state, 0xf005c018, 9) == CONS32_BUS_READY);
@@ -174,7 +174,7 @@ static void submit_refused_when_not_idle(uint8_t *state)
 
 static void busy_refuses_tile_and_map_writes(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(vbyte(state, 0xf0200000, 3) == CONS32_BUS_READY);
     assert(vbyte(state, 0xf0248000, 5) == CONS32_BUS_READY);
     assert(vwrite(state, SUBMIT_REG, 1) == CONS32_BUS_READY);
@@ -198,7 +198,7 @@ static void busy_refuses_tile_and_map_writes(uint8_t *state)
 
 static void vblank_latches_presentation(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     const uint8_t *display_entry = state + CONS32_SCENE_PALETTE_OFFSET + 1024 + 4;
     assert(vwrite(state, 0xf005c090, 5) == CONS32_BUS_READY);
     assert(vwrite(state, 0xf0252004, 0x123456) == CONS32_BUS_READY);

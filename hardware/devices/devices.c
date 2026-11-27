@@ -16,7 +16,7 @@ void palette_reset(uint8_t *palette)
     }
 }
 
-void cons32_devices_reset(uint8_t *state)
+void cons32_devices_reset(uint8_t *state, uint32_t ram_bytes)
 {
     for (uint32_t i = 0; i < CONS32_DISK_OFFSET; i++) {
         state[i] = 0;
@@ -25,6 +25,7 @@ void cons32_devices_reset(uint8_t *state)
         state[i] = 0;
     }
 
+    reg_write(state, RAM_SIZE, ram_bytes);
     palette_reset(state + CONS32_PALETTE_OFFSET);
     text_reset(state);
     sound_reset(state);
@@ -40,7 +41,8 @@ uint32_t cons32_devices_valid(const uint8_t *state)
         reg_read(state, INPUT_COUNT) > INPUT_CAPACITY || reg_read(state, MAIL_FLAGS) > 3 ||
         status > 3 || reg_read(state, MODE) >= TEXT_MODES || reg_read(state, CURSOR) > 0xffff ||
         reg_read(state, CURSOR_STYLE) > 0xffff || reg_read(state, IRQ_PENDING) > IRQ_MASK ||
-        reg_read(state, IRQ_ENABLE) > IRQ_MASK || remaining > DISK_CLOCKS || command > 2 ||
+        reg_read(state, IRQ_ENABLE) > IRQ_MASK || !ram_size_valid(reg_read(state, RAM_SIZE)) ||
+        remaining > DISK_CLOCKS || command > 2 ||
         ((status == 1) != (remaining != 0)) ||
         (status == 1 && (command == 0 || reg_read(state, DISK_LBA) >= CONS32_SECTOR_COUNT))) {
         return 0;
@@ -50,7 +52,7 @@ uint32_t cons32_devices_valid(const uint8_t *state)
             return 0;
         }
     }
-    for (uint32_t index = IRQ_ENABLE + 1; index < INPUT_FIFO; index++) {
+    for (uint32_t index = RAM_SIZE + 1; index < INPUT_FIFO; index++) {
         if (reg_read(state, index) != 0) {
             return 0;
         }

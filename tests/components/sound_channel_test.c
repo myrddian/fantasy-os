@@ -19,7 +19,7 @@ static void start_channel(uint8_t *state, uint32_t length, uint32_t rate)
 
 static void channel_one_shot(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     load_ramp(state);
     start_channel(state, 4, 0x10000);
 
@@ -39,7 +39,7 @@ static void channel_one_shot(uint8_t *state)
 
 static void channel_rate_half(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     load_ramp(state);
     start_channel(state, 2, 0x8000);
     expect_frame(state, 253, 0);
@@ -52,7 +52,7 @@ static void channel_rate_half(uint8_t *state)
 
 static void channel_loop_wrap_overshoot(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     load_ramp(state);
     set_word(state, CHANNEL(0) + CH_LOOP_START, 8);
     set_word(state, CHANNEL(0) + CH_LOOP_LENGTH, 8);
@@ -68,7 +68,7 @@ static void channel_loop_wrap_overshoot(uint8_t *state)
 
 static void channel_max_rate_tight_loop(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     load_ramp(state);
     set_word(state, CHANNEL(0) + CH_LOOP_LENGTH, 8);
     start_channel(state, 16, 0x80000);
@@ -84,7 +84,7 @@ static void channel_max_rate_tight_loop(uint8_t *state)
 
 static void channel_pending_relatch(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     load_ramp(state);
     start_channel(state, 3, 0x28000);
     expect_frame(state, 253, 0);
@@ -104,7 +104,7 @@ static void channel_pending_relatch(uint8_t *state)
 
 static void channel_retrigger_takes_pending(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     load_ramp(state);
     start_channel(state, 4, 0x10000);
     expect_frame(state, 253, 0);
@@ -121,7 +121,7 @@ static void channel_retrigger_takes_pending(uint8_t *state)
 
 static void channel_pending_short_sample(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     load_ramp(state);
     start_channel(state, 2, 0x80000);
     set_word(state, CHANNEL(0) + CH_CONTROL, CH_PLAY | CH_IRQ);
@@ -142,7 +142,7 @@ static void channel_pending_short_sample(uint8_t *state)
 
 static void channel_16bit_points(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_word(state, SRAM_ADDR, 0);
     set_word(state, SRAM_DATA, 0x80007fff);
     set_word(state, SRAM_DATA, 0xff000100);
@@ -166,7 +166,7 @@ static void channel_16bit_points(uint8_t *state)
 
 static void channel_last_sample_word(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_word(state, SRAM_ADDR, 0x1ffffc);
     set_word(state, SRAM_DATA, 0xff000000);
     set_word(state, CHANNEL(0) + CH_START, 0x1ffffe);
@@ -180,7 +180,7 @@ static void channel_last_sample_word(uint8_t *state)
 
 static void channel_validation(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     load_ramp(state);
     assert(write_word(state, CHANNEL(0) + CH_START, 0x200000) == FAILURE);
     assert(write_word(state, CHANNEL(0) + CH_LENGTH, 0x200001) == FAILURE);
@@ -217,7 +217,7 @@ static void channel_validation(uint8_t *state)
 
 static void sample_ram_write_precedes_frame(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_word(state, SRAM_ADDR, 0);
     set_word(state, SRAM_DATA, 1);
     set_word(state, SRAM_ADDR, 0);

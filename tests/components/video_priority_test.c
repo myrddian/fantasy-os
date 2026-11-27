@@ -7,7 +7,7 @@ static void priority_scene(uint8_t *state, uint32_t bg0, uint32_t bg1, uint32_t 
                            uint32_t sprite_5, uint32_t sprite_9, uint8_t sprite_5_pixel,
                            uint8_t expected)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(vwrite(state, 0xf005c018, 77) == CONS32_BUS_READY);
     assert(vwrite(state, 0xf005c040, bg0) == CONS32_BUS_READY);
     assert(vwrite(state, 0xf005c060, bg1) == CONS32_BUS_READY);

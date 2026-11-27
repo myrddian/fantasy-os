@@ -11,12 +11,16 @@ A builtin name is recognized when it is followed by `(` and no declaration of th
 | `void __builtin_setivec(void (*handler)(void))` | | `LIT handler; SETIVEC` |
 | `void __builtin_settvec(uint32_t *frame, void (*handler)(void))` | `--isa=3` | frame, handler, `SETTVEC` |
 | `void __builtin_switch_context(uint32_t *save, uint32_t *load)` | | [the switch sequence](#context-switch) |
+| `uint32_t __builtin_rdctx(int code)` | | `RDCTX code` |
 
 A wrong argument count is an error, "'__builtin_ei' takes 0 arguments".
 
 ## Target options
 
-- `--isa=3` writes a [C32N v3 image](../isa/native-v3.md#native-image), whose header is `43 33 32 4e 03 00 00 00`, and its `-S` assembly starts with `.version 3`. Only such a program may use `SETTVEC`: `__builtin_settvec`, or `SETTVEC` in a HolyC32 `asm` block, is otherwise an error, "'__builtin_settvec' needs native ISA v3; compile with --isa=3". The default is `--isa=2`, the C32N v2 image. `--isa=3` cannot be combined with `-c`, because [ELF objects](../abi/elf-v1.md) hold native ISA v2 code, and any other value is an error, "--isa must be 2 or 3".
+- `--isa=3` writes a [C32N v3 image](../isa/native-v3.md#native-image), whose header is `43 33 32 4e 03 00 00 00`, and its `-S` assembly starts with `.version 3`. Only such a program, or a v4 one, may use `SETTVEC`: `__builtin_settvec`, or `SETTVEC` in a HolyC32 `asm` block, is otherwise an error, "'__builtin_settvec' needs native ISA v3; compile with --isa=3". The default is `--isa=2`, the C32N v2 image.
+- `--isa=4` writes a [C32N v4 image](../isa/native-v4.md#native-image), whose header is `43 33 32 4e 04 00 00 00`, and its `-S` assembly starts with `.version 4`. The language is that of `--isa=3`. Only the layout differs, and start.c sets the heap end from it ([startup](../abi/c-calling-v1.md#startup)).
+- `--isa=3` and `--isa=4` cannot be combined with `-c`, because [ELF objects](../abi/elf-v1.md) hold native ISA v2 code: "--isa=4 needs --compile-all and no -c: ELF objects hold native ISA v2 code". Any other value is an error, "--isa must be 2, 3 or 4".
+- The predefined macro `__CONS32_ISA__` is the `--isa` version, 2, 3 or 4, in every file of the program, the runtime's included.
 - `-nostart` leaves `compiler/runtime/start.c` out of the program and links the rest of the runtime as usual. The program must define `_start` with start.c's contract ([startup](../abi/c-calling-v1.md#startup)): the code at address 0 calls it and halts with its result, and it clears BSS and sets up the heap and console itself if it uses them. A program without one is an error, "-nostart needs a definition of _start". Since start.c also defines `abort`, `exit` and `abs`, a `-nostart` program may define them, and must if it calls them.
 
 ## Interrupt handlers
@@ -48,6 +52,10 @@ __builtin_setivec(timer_tick);
 `__builtin_settvec(frame, handler)` pushes frame, then handler, then executes `SETTVEC` ([native ISA v3](../isa/native-v3.md#opcodes)). frame is the 76-byte trap frame, whose words 13–18 (offsets 52–72) the program writes with the trap stack, and whose STATUS it sets to 0, before the call ([kernel protocol](../isa/native-v3.md#kernel-protocol)). handler is any function of type `void (void)`. A handler of 0 removes the handler.
 
 The handler is entered by trap delivery, not by a call, on the trap stack with FP at its return-stack base, an empty return stack and IE clear. An ordinary C function works: its `ENTER` builds its frame on the trap stack. It must never return, because no return address exists. It reads the frame, and typically kills the task, frees the frame by writing 0 to STATUS and switches to another task with `__builtin_switch_context(0, next)`, or halts.
+
+## Context registers
+
+`__builtin_rdctx(code)` pushes the context register with that code, as `RDCTX code` does ([native ISA v2](../isa/native-v2.md#context-registers)), and returns it as a `uint32_t`. code must be an integer constant expression from 0 to 7, which becomes the instruction's operand word. Anything else is an error, "'__builtin_rdctx' needs a context register code from 0 to 7". The codes are those of the table below: 0 DSP, 1 RSP, 2 DS_LIMIT, 3 DS_BASE, 4 RS_LIMIT, 5 RS_BASE, 6 FP and 7 IE.
 
 ## Context switch
 

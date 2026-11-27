@@ -8,16 +8,25 @@
 #define MAX_INPUTS 256
 #define MAX_INCLUDES 64
 
+/* A compiler that cons32cc builds, which predefines __CONS32__, runs on CONS-32. There the system
+ * headers are in /SYS/INCLUDE (ADR 0015), searched after the -I directories in place of the
+ * runtime's include directory, and no runtime sources are installed. */
+#ifdef __CONS32__
+#define OPTIONS_SYSTEM_INCLUDE "/SYS/INCLUDE"
+#endif
+
 typedef struct Options {
     Dialect dialect;
     int preprocess_only;
     int assembly_only;
     int check_only;
-    int object;   /* -c */
-    int isa;      /* --isa=: the native ISA version of the image, 2 (the default) or 3 */
+    int compile_all; /* --compile-all: one program from all the inputs, a C32N image by default */
+    int object_flag; /* -c: with --compile-all, an ELF object of the inputs; otherwise a no-op */
+    int object;      /* the result is an ELF object: always per file, -c with --compile-all */
+    int isa;      /* --isa=: the native ISA version of the image, 2 (the default), 3 or 4 */
     int no_start; /* -nostart: leave compiler/runtime/start.c out, the program defines _start */
     const char *output;
-    const char *includes[MAX_INCLUDES + 2]; /* then the runtime directory and NULL */
+    const char *includes[MAX_INCLUDES + 2]; /* then the runtime or system directory and NULL */
     int include_count;
     const char *inputs[MAX_INPUTS];
     int input_count;

@@ -95,7 +95,7 @@ panes_with_the_pc_on_data_and_an_invalid_info_block :: proc(t: ^testing.T) {
 	testing.expect_value(t, debugview.write_word(&b.view, 0x08, 0xDEADBEEF), machine.Debug_Error.None)
 	testing.expect_value(t, debugview.write_word(&b.view, machine.KERNEL_INFO_ADDRESS, machine.KERNEL_MAGIC),
 		machine.Debug_Error.None)
-	testing.expect_value(t, debugview.write_word(&b.view, machine.KERNEL_INFO_ADDRESS + 4, 2),
+	testing.expect_value(t, debugview.write_word(&b.view, machine.KERNEL_INFO_ADDRESS + 4, 3),
 		machine.Debug_Error.None)
 	bench_frame(&b)
 

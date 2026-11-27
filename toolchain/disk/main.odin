@@ -18,13 +18,13 @@ Command :: struct {
 
 command_table :: proc(word: string) -> (Command, bool) {
 	switch word {
-	case "format":
+	case "format", "upgrade":
 		return {0, true}, true
 	case "ls":
 		return {1, false}, true
 	case "mkdir", "rm":
 		return {1, true}, true
-	case "put", "write", "append":
+	case "put", "write", "append", "rename":
 		return {2, true}, true
 	case "get":
 		return {2, false}, true
@@ -41,7 +41,7 @@ main :: proc() {
 		fmt.print(strings.to_string(out))
 	case .Usage:
 		fmt.eprintln("Usage:")
-		fmt.eprintln("  cons32-disk IMAGE format | ls PATH | mkdir PATH | rm PATH")
+		fmt.eprintln("  cons32-disk IMAGE format | ls [-l] PATH | mkdir PATH | rm PATH | rename FROM TO | upgrade")
 		fmt.eprintln("  cons32-disk IMAGE put|write|append HOSTFILE PATH | get PATH HOSTFILE")
 		os.exit(2)
 	case .Error:
@@ -50,8 +50,22 @@ main :: proc() {
 	}
 }
 
+// Options are the command's flags: -l after ls asks for the long listing.
+Options :: struct {
+	long: bool,
+}
+
 // run executes one command line, IMAGE COMMAND ARGUMENTS. A failure leaves the image file untouched.
-run :: proc(args: []string, out: ^strings.Builder) -> (Failure, string) {
+run :: proc(arguments: []string, out: ^strings.Builder) -> (Failure, string) {
+	args := arguments
+	options: Options
+	if len(args) >= 3 && args[1] == "ls" && args[2] == "-l" {
+		options.long = true
+		rest := make([dynamic]string, context.temp_allocator)
+		append(&rest, args[0], args[1])
+		append(&rest, ..args[3:])
+		args = rest[:]
+	}
 	if len(args) < 2 {
 		return .Usage, ""
 	}
@@ -59,40 +73,63 @@ run :: proc(args: []string, out: ^strings.Builder) -> (Failure, string) {
 	if !known || len(args) != 2 + command.arguments {
 		return .Usage, ""
 	}
-	image := args[0]
-	work := Disk{make([]byte, IMAGE_BYTES)}
-	defer delete(work.data)
-	if args[1] == "format" {
-		format_image(work)
-	} else {
-		original, load_message := load_image(image)
-		if load_message != "" {
-			return .Error, load_message
-		}
-		defer delete(original.data)
-		copy(work.data, original.data)
-		if failure, message := execute(&work, args[1:], out); failure != .None {
-			return failure, message
-		}
+	work, failure, message := prepare(args[0], args[1])
+	if failure == .None && args[1] != "format" && args[1] != "upgrade" {
+		failure, message = execute(&work, args[1:], options, out)
 	}
+	if failure != .None {
+		delete(work.data)
+		return failure, message
+	}
+	defer delete(work.data)
 	if command.writes {
-		if message := save_image(image, work); message != "" {
-			return .Error, message
+		if save_message := save_image(args[0], work); save_message != "" {
+			return .Error, save_message
 		}
 	}
 	return .None, ""
 }
 
-// execute applies a command other than format to a disk in memory. Errors may leave it half changed.
-execute :: proc(disk: ^Disk, args: []string, out: ^strings.Builder) -> (Failure, string) {
+// prepare builds the in-memory disk that a command starts from. A v1 image is accepted only by
+// upgrade. The caller deletes its bytes.
+prepare :: proc(image, word: string) -> (work: Disk, failure: Failure, message: string) {
+	if word == "format" {
+		work = Disk{make([]byte, IMAGE_BYTES), VERSION_2}
+		format_image(work)
+		return work, .None, ""
+	}
+	original, load_message := load_image(image)
+	if load_message != "" {
+		return {}, .Error, load_message
+	}
+	defer delete(original.data)
+	if word == "upgrade" {
+		if original.version != VERSION_1 {
+			return {}, .Error, fmt.tprintf("%s: already a FAT v2 image", image)
+		}
+		upgraded, upgrade_message := upgrade_image(original)
+		return upgraded, .Error if upgrade_message != "" else .None, upgrade_message
+	}
+	if original.version == VERSION_1 {
+		return {}, .Error, fmt.tprintf("%s: a FAT v1 image: run cons32-disk %s upgrade to convert it to v2", image, image)
+	}
+	work = Disk{make([]byte, IMAGE_BYTES), original.version}
+	copy(work.data, original.data)
+	return work, .None, ""
+}
+
+// execute applies a command other than format and upgrade to a disk in memory. Errors may leave it half changed.
+// prepare never hands it a v1 disk, but the commands stay version-aware, VERSION_1 write paths included:
+// upgrade reads v1 through the same procedures, and the tests build their v1 input images with them.
+execute :: proc(disk: ^Disk, args: []string, options: Options, out: ^strings.Builder) -> (Failure, string) {
 	command, known := command_table(args[0])
-	if !known || args[0] == "format" || len(args) != 1 + command.arguments {
+	if !known || args[0] == "format" || args[0] == "upgrade" || len(args) != 1 + command.arguments {
 		return .Usage, ""
 	}
 	message: string
 	switch args[0] {
 	case "ls":
-		message = command_ls(disk^, args[1], out)
+		message = command_ls(disk^, args[1], options.long, out)
 	case "mkdir":
 		message = command_mkdir(disk^, args[1])
 	case "put":
@@ -105,6 +142,8 @@ execute :: proc(disk: ^Disk, args: []string, out: ^strings.Builder) -> (Failure,
 		message = command_get(disk^, args[1], args[2])
 	case "rm":
 		message = command_rm(disk^, args[1])
+	case "rename":
+		message = command_rename(disk^, args[1], args[2])
 	}
 	return .Error if message != "" else .None, message
 }

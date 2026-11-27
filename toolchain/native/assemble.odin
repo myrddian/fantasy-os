@@ -29,7 +29,8 @@ Source :: struct {
 // Assembles native source into output and returns the image size. Without `.version 2` the
 // image is C32N v1 and is validated as before. With it, the image is v2: the v2 opcodes and
 // `.word` become available and only labels are checked (spec/isa/native-v2.md#native-image).
-// `.version 3` is the same with SETTVEC and a C32N v3 header (spec/isa/native-v3.md).
+// `.version 3` is the same with SETTVEC and a C32N v3 header (spec/isa/native-v3.md), and
+// `.version 4` the same as `.version 3` with a C32N v4 header (spec/isa/native-v4.md).
 assemble :: proc(source: string, output: []byte) -> (int, Diagnostic) {
 	context.allocator = context.temp_allocator
 	state := Source {
@@ -57,6 +58,8 @@ assemble :: proc(source: string, output: []byte) -> (int, Diagnostic) {
 		copy(output, native.HEADER_V2)
 	case 3:
 		copy(output, native.HEADER_V3)
+	case 4:
+		copy(output, native.HEADER_V4)
 	case:
 		copy(output, native.HEADER)
 		return native.HEADER_BYTES + state.size, validate_v1(&state)
@@ -117,8 +120,8 @@ assemble_line :: proc(state: ^Source, raw_line: string, line: int) -> string {
 }
 
 directive_version :: proc(state: ^Source, operand: string, has_operand: bool) -> string {
-	if !has_operand || (operand != "1" && operand != "2" && operand != "3") {
-		return "Expected .version 1, 2 or 3"
+	if !has_operand || len(operand) != 1 || operand[0] < '1' || operand[0] > '4' {
+		return "Expected .version 1, 2, 3 or 4"
 	}
 	if state.size != 0 || len(state.labels) != 0 {
 		return ".version must precede the first instruction"

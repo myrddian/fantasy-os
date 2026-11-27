@@ -2,31 +2,43 @@ package main
 
 import "core:fmt"
 import "core:os"
+import cpu "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
-USAGE :: "Usage: cons32-mcp [PROGRAM.c32u | PROGRAM.c32n] [--disk FILE]\n" +
+USAGE :: "Usage: cons32-mcp [PROGRAM.c32u | PROGRAM.c32n] [--disk FILE] [--ram-mib N] [--symbols KERNEL.o]\n" +
 	"       cons32-mcp --attach SOCKET"
 
 Options :: struct {
-	program, disk, attach: string,
+	program, disk, symbols, attach: string,
+	ram_bytes:                      u32,
 }
 
 // Reads the command line after the program name. The disk is read-only here: it is loaded and never
-// written back.
+// written back. --attach takes no other option: the desktop owns the machine and its RAM size.
 parse_options :: proc(args: []string) -> (options: Options, ok: bool) {
 	if len(args) == 2 && args[0] == "--attach" && args[1] != "" {
 		return {attach = args[1]}, true
 	}
+	options.ram_bytes = cpu.RAM_BYTES
+	explicit_ram := false
 	for index := 0; index < len(args); index += 1 {
 		switch {
 		case args[index] == "--attach":
 			return {}, false
-		case args[index] == "--disk":
+		case args[index] == "--ram-mib":
 			index += 1
-			if options.disk != "" || index == len(args) || args[index] == "" {
+			if explicit_ram || index == len(args) {
 				return {}, false
 			}
-			options.disk = args[index]
+			options.ram_bytes = machine.parse_ram_mib(args[index]) or_return
+			explicit_ram = true
+		case args[index] == "--disk" || args[index] == "--symbols":
+			slot := &options.disk if args[index] == "--disk" else &options.symbols
+			index += 1
+			if slot^ != "" || index == len(args) || args[index] == "" {
+				return {}, false
+			}
+			slot^ = args[index]
 		case options.program != "" || args[index] == "":
 			return {}, false
 		case:
@@ -36,8 +48,18 @@ parse_options :: proc(args: []string) -> (options: Options, ok: bool) {
 	return options, true
 }
 
-// Loads the medium first, as the monitor does, and then the program.
+// Loads the kernel object's symbols, then the medium before the program, as the monitor does.
+// A --symbols file that is not an ELF v1 object is a usage error.
 load_options :: proc(system: ^machine.Machine, options: Options) -> bool {
+	if options.symbols != "" {
+		switch machine.load_kernel_object(system, options.symbols) {
+		case .None:
+		case .Unreadable:
+			return false
+		case .Invalid:
+			report_usage()
+		}
+	}
 	if options.disk != "" && !machine.load_disk_file(system, options.disk) {
 		return false
 	}

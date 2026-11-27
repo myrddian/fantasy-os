@@ -16,3 +16,5 @@ The entry points, address ranges and maximum RGB capacity from v9 stay the same:
   An inspection or composition call leaves the device payload unchanged.
 
 Reset initializes the new state and continues preserving the mounted disk and sample RAM.
+
+Superseded by [ABI v11](c-odin-v11.md), which passes the RAM size to the bus and the devices.

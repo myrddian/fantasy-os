@@ -104,7 +104,7 @@ cached :: proc(v: ^Debug_View) -> ^Kernel_Cache {
 kernel_error_text :: proc(error: machine.Kernel_Error) -> string {
 	switch error {
 	case .No_Kernel:
-		return "no CONS-32 kernel: the info block at 003FFF00 has no C32K magic"
+		return "no CONS-32 kernel: no info block at 00001000 or 003FFF00 has the C32K magic"
 	case .Bad_Version:
 		return "unsupported kernel interface version in the info block"
 	case .Bad_Layout:

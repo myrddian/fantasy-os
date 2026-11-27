@@ -1,13 +1,14 @@
 #!/bin/sh
-# Usage: kernel.sh MCP MONITOR CC KERNEL.c32n KERNEL-TEST.c32n EXPORTS.c DISK-TOOL SYSTEM-IMG
-# The real kernel boots in cons32-mcp and its records are read back from RAM (spec/abi/kernel-v1.md).
+# Usage: kernel.sh MCP MONITOR CC KERNEL.c32n KERNEL-TEST.c32n EXPORTS.c DISK-TOOL SYSTEM-IMG LD MAKE
+#        KERNEL-PANIC.c32n KERNEL.o
+# The real kernel boots in cons32-mcp and its records are read back from RAM (spec/abi/kernel-v2.md).
 # The test kernel runs its unit tests in the monitor on a disk image and halts with TOS 600D when
 # all pass, and kernel/fat.sh checks the image it leaves. The image is the system disk, whose /BIN/TST
 # programs the load tests run, filled up for the fat tests. fat.sh checks it once on a checkpoint
-# run that skips the full-disk fill, then on the full run. A third build, with
-# tests/integration/kernel/panic_main.c as its KernelMain, checks Panic on a double free. Last,
-# kernel/shell.sh drives the shell on the real kernel with the system disk, and kernel/debug.sh
-# runs the kernel-aware MCP tools (crash_report, task_list and symbol_lookup) end to end.
+# run that skips the full-disk fill, then on the full run. A third kernel, KERNEL-PANIC.c32n, with
+# tests/integration/kernel/panic_main.c as its KernelMain, checks Panic on a double free.
+# The scripts that drive the real kernel through MCP run under their own make targets:
+# kernel_tools.sh, kernel/make.sh and, together over 60 seconds, kernel_slow.sh.
 set -eu
 
 mcp=$1
@@ -18,6 +19,10 @@ test_kernel=$5
 exports=$6
 disk_tool=$7
 system_img=$8
+ld=$9
+host_make=${10}
+panic_kernel=${11}
+kernel_object=${12}
 here=$(dirname "$0")
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -30,9 +35,9 @@ fail() {
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"kernel-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT='{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":5000000}}}'
-INFO_BLOCK=4194048 # 003FFF00
-SHIM_BLOCK=4194304 # 00400000
+BOOT='{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":15000000}}}'
+INFO_BLOCK=4096 # 00001000
+SHIM_BLOCK=8192 # 00002000
 JMP=14
 
 # Boots the real kernel, then sends the requests given as arguments, one per line.
@@ -44,24 +49,30 @@ boot_session() {
     } | "$mcp" "$kernel"
 }
 
-# Session 1: the banner, the missing-disk messages and the info block.
+# Session 1: the banner, the missing-disk messages and the info block, version 2 with the layout of
+# 16 MiB: the pool from 00004000 to the kernel, which starts on a page below the stack slots, and
+# the shim block at 00002000.
 boot_session \
     '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"console_read"}}' \
-    "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"memory_read\",\"arguments\":{\"address\":$INFO_BLOCK,\"count\":10}}}" \
+    "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"memory_read\",\"arguments\":{\"address\":$INFO_BLOCK,\"count\":14}}}" \
     '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"cpu_inspect"}}' \
     >"$scratch/boot.json"
 jq -e -s '
     (map(select(.id != null)) | map({key: (.id|tostring), value: .}) | from_entries) as $r |
     ($r["2"].result.isError == false) and
-    ($r["3"].result.structuredContent.lines[0:3] == ["CONS-32 kernel 1", "disk: not mounted, error -8",
+    ($r["3"].result.structuredContent.lines[0:4] == ["CONS-32 kernel 2", "disk: not mounted, error -8",
+        "session: cannot read /SYS/BOOT.CFG, error -8; running /BIN/SHELL",
         "error: /BIN/SHELL did not start, error -8"]) and
-    ($r["4"].result.structuredContent.values | .[0] == 1261581123 and .[1] == 1 and
-        .[4] == 64 and .[8] == 0 and .[9] >= 1 and .[9] <= 31)
-' "$scratch/boot.json" >/dev/null || fail "banner or info block wrong: $(cat "$scratch/boot.json")"
+    ($r["4"].result.structuredContent.values | .[0] == 1261581123 and .[1] == 2 and
+        .[4] == 64 and .[8] == 0 and .[9] >= 1 and .[9] <= 93 and .[10] == 16384 and
+        .[11] % 4096 == 0 and .[11] > 16384 and .[11] < 14680064 and .[12] == 16777216 and
+        .[13] == $shim)
+' --argjson shim "$SHIM_BLOCK" "$scratch/boot.json" >/dev/null || fail "banner or info block wrong: $(cat "$scratch/boot.json")"
 
-# These sessions have no disk, so the kernel task finds no shell to run and ends. After 5,000,000
-# clocks the timer has ticked at most 31 times (every 160,000 edges), and the idle task (id 0) runs. It left the default stacks at boot and idles on
-# slot 0: data stack 00E00000-00E04000, return stack 00F00000-00F04000.
+# These sessions have no disk, so the kernel task finds no shell to run and ends. After 15,000,000
+# clocks, the boot stage's copy of the kernel included, the timer has ticked at most 93 times
+# (every 160,000 edges), and the idle task (id 0) runs. It left the default stacks at boot and
+# idles on slot 0: data stack 00E00000-00E04000, return stack 00F00000-00F04000.
 jq -e -s '
     .[] | select(.id == 5) | .result.structuredContent.native |
     .ds_limit == 14680064 and .ds_base == 14696448 and .dsp >= .ds_limit and .dsp <= .ds_base and
@@ -121,7 +132,7 @@ want_tests=$(grep -c '^    { "' "$(dirname "$exports")/test/main_test.c")
 
 # A first run on a checkpoint image skips the fill and checks the image before it.
 sh "$here/kernel/fat.sh" checkpoint "$disk_tool" "$system_img" "$scratch/disk.img"
-"$monitor" --native "$test_kernel" --max-clocks 300000000 --text "$scratch/screen.txt" \
+"$monitor" --native "$test_kernel" --max-clocks 400000000 --text "$scratch/screen.txt" \
     --disk "$scratch/disk.img" --disk-out "$scratch/disk-out.img" >"$scratch/run.out" 2>&1 ||
     fail "checkpoint run failed: $(cat "$scratch/run.out")"
 grep -q ' TOS=0000600D$' "$scratch/run.out" || fail "checkpoint run did not pass: $(cat "$scratch/screen.txt")"
@@ -130,7 +141,7 @@ sh "$here/kernel/fat.sh" compare-checkpoint "$disk_tool" "$system_img" "$scratch
 
 sh "$here/kernel/fat.sh" prepare "$disk_tool" "$system_img" "$scratch/disk.img"
 status=0
-"$monitor" --native "$test_kernel" --max-clocks 300000000 --text "$scratch/screen.txt" \
+"$monitor" --native "$test_kernel" --max-clocks 400000000 --text "$scratch/screen.txt" \
     --disk "$scratch/disk.img" --disk-out "$scratch/disk-out.img" \
     >"$scratch/run.out" 2>"$scratch/run.err" || status=$?
 [ "$status" -eq 0 ] || fail "test kernel run failed: $(cat "$scratch/run.err")"
@@ -160,27 +171,20 @@ grep -q '^TaskRun: symbol TaskYield is exported already *$' "$scratch/screen.txt
     fail "no exported symbol message for DUPE: $(cat "$scratch/screen.txt")"
 grep -q '^TRAP task [0-9]* BADPTR: reason 12 at [0-9a-f]\{8\} *$' "$scratch/screen.txt" ||
     fail "no trap line for BADPTR: $(cat "$scratch/screen.txt")"
+# ARGV prints its argc and argv: once without arguments and once given "a  b   c".
+grep -q '^ARGV 1 /BIN/TST/ARGV *$' "$scratch/screen.txt" || fail "ARGV without arguments: $(cat "$scratch/screen.txt")"
+grep -q '^ARGV 4 /bin/tst/argv a b c *$' "$scratch/screen.txt" ||
+    fail "ARGV with arguments: $(cat "$scratch/screen.txt")"
 for name in load_hello load_args load_export load_missing load_badptr load_errors elf_parse_checks load_exhaustion \
-    load_threads; do
+    load_threads load_argv_edges load_argv_pointers load_heap_sizes load_heap_request load_argv; do
     grep -q "^PASS $name *\$" "$scratch/screen.txt" || fail "test $name did not pass"
 done
 
 # Panic: a second PagesFree of the same page prints the message and halts with TOS 50414E43.
-kernel_dir=$(dirname "$exports")
-# shellcheck disable=SC2046
-"$cc" --isa=3 -nostart -I "$kernel_dir/include" -o "$scratch/panic.c32n" \
-    $(ls "$kernel_dir"/*.c | grep -v '/main\.c$') "$here/kernel/panic_main.c" ||
-    fail "panic kernel did not compile"
-"$monitor" --native "$scratch/panic.c32n" --max-clocks 5000000 --text "$scratch/panic.txt" \
+"$monitor" --native "$panic_kernel" --max-clocks 20000000 --text "$scratch/panic.txt" \
     >"$scratch/panic.out" 2>&1 || fail "panic kernel run failed: $(cat "$scratch/panic.out")"
 grep -q ' TOS=50414E43$' "$scratch/panic.out" || fail "panic did not halt with 50414E43: $(cat "$scratch/panic.out")"
 grep -q '^PANIC: PagesFree: page not allocated *$' "$scratch/panic.txt" ||
     fail "panic message missing: $(cat "$scratch/panic.txt")"
-
-# The shell on the real kernel and the system disk.
-sh "$here/kernel/shell.sh" "$mcp" "$kernel" "$exports" "$disk_tool" "$system_img"
-
-# The kernel-aware MCP tools on the real kernel and the system disk.
-sh "$here/kernel/debug.sh" "$mcp" "$kernel" "$exports" "$disk_tool" "$system_img"
 
 echo "kernel: all tests passed"

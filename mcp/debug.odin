@@ -2,14 +2,16 @@ package mcp
 
 import "core:encoding/json"
 import "core:fmt"
+import cpu "cons32:simulator/bindings"
 import "cons32:simulator/debugview"
 import "cons32:simulator/machine"
 
 // Machine-level debugging tools (ADR 0011 "Debugging through MCP"). Memory access is RAM only,
-// 00000000-00FFFFFF: a read of the device range has side effects, such as popping a FIFO.
+// 00000000 to RAM_SIZE - 1: a read of the device range has side effects, such as popping a FIFO.
 
 DEBUG_TOOL_COUNT :: 7
-RAM_LAST :: 0x00ffffff
+// The schema admits the last address of the largest RAM. A call checks the machine's own size.
+RAM_LAST :: cpu.RAM_MAX_BYTES - 1
 
 // Package-level so the schema slice outlives debug_tools.
 @(rodata)
@@ -47,7 +49,7 @@ debug_tools :: proc() -> [DEBUG_TOOL_COUNT]Tool {
 
 	no_args := object_schema()
 	return {
-		{"memory_read", "Read 1 to 256 bytes (width 1) or words (width 4, default) of RAM, 0 to 00FFFFFF.", read},
+		{"memory_read", "Read 1 to 256 bytes (width 1) or words (width 4, default) of RAM, 0 to RAM_SIZE - 1.", read},
 		{"memory_write", "Write 1 to 256 bytes or words to RAM. It validates the whole range first.", write},
 		{"step_native", "Run until one more native opcode is consumed, a halt or a fault (1,000,000 clocks).", no_args},
 		{"breakpoint_set", "Set one of 16 breakpoints at a word-aligned opcode address. Reply lists all.", point},
@@ -98,7 +100,7 @@ width_argument :: proc(arguments: json.Object) -> (width: int, extra: int, valid
 	return int(number), 1, ok && (number == 1 || number == 4)
 }
 
-debug_error_message :: proc(error: machine.Debug_Error) -> string {
+debug_error_message :: proc(system: ^machine.Machine, error: machine.Debug_Error) -> string {
 	switch error {
 	case .Bad_Width:
 		return "width must be 1 or 4"
@@ -107,32 +109,34 @@ debug_error_message :: proc(error: machine.Debug_Error) -> string {
 	case .Misaligned:
 		return "A word access needs a 4-byte aligned address"
 	case .Out_Of_Range:
-		return "The access leaves RAM, which is 00000000 to 00FFFFFF"
+		return fmt.tprintf("The access leaves RAM, which is 00000000 to %08X", system.ram_bytes - 1)
 	case .None:
 	}
 	return ""
 }
 
 memory_read :: proc(system: ^machine.Machine, call: Reply, arguments: json.Object) -> bool {
-	address, address_valid := unsigned_argument(arguments["address"], 0, RAM_LAST)
+	address, address_valid := unsigned_argument(arguments["address"], 0, system.ram_bytes - 1)
 	count, count_valid := unsigned_argument(arguments["count"], 1, machine.MAX_ACCESS_COUNT)
 	width, extra, width_valid := width_argument(arguments)
 	if len(arguments) != 2 + extra || !address_valid || !count_valid || !width_valid {
-		return tool_error(call, "address is 0 to 00FFFFFF, count 1 to 256 and width 1 or 4")
+		message := fmt.tprintf("address is 0 to %08X, count 1 to 256 and width 1 or 4", system.ram_bytes - 1)
+		return tool_error(call, message)
 	}
 	values, error := machine.read_memory(system, address, int(count), width)
 	if error != .None {
-		return tool_error(call, debug_error_message(error))
+		return tool_error(call, debug_error_message(system, error))
 	}
 	return tool_result(call, struct { address: u32, width: int, values: []u32 }{address, width, values})
 }
 
 memory_write :: proc(system: ^machine.Machine, call: Reply, arguments: json.Object) -> bool {
-	address, address_valid := unsigned_argument(arguments["address"], 0, RAM_LAST)
+	address, address_valid := unsigned_argument(arguments["address"], 0, system.ram_bytes - 1)
 	list, is_list := arguments["values"].(json.Array)
 	width, extra, width_valid := width_argument(arguments)
 	if len(arguments) != 2 + extra || !address_valid || !is_list || !width_valid {
-		return tool_error(call, "address is 0 to 00FFFFFF, values an array and width 1 or 4")
+		message := fmt.tprintf("address is 0 to %08X, values an array and width 1 or 4", system.ram_bytes - 1)
+		return tool_error(call, message)
 	}
 	limit := u32(0xff) if width == 1 else 0xffffffff
 	values := make([]u32, len(list))
@@ -144,7 +148,7 @@ memory_write :: proc(system: ^machine.Machine, call: Reply, arguments: json.Obje
 		values[index] = value
 	}
 	if error := machine.write_memory(system, address, values, width); error != .None {
-		return tool_error(call, debug_error_message(error))
+		return tool_error(call, debug_error_message(system, error))
 	}
 	return tool_result(call, struct { written: int }{len(values)})
 }

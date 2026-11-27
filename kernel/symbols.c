@@ -2,16 +2,17 @@
 
 #include <string.h>
 
-/* The symbol table and its shims (spec/abi/kernel-v1.md#symbol-table).
+/* The symbol table and its shims (spec/abi/kernel-v1.md#symbol-table), with the shim block of
+ * spec/abi/kernel-v2.md#memory-map.
  *
- * Entry i owns the shim at 00400000 + 8i, two words: JMP and the entry's target. Programs call a
+ * Entry i owns the shim at 00002000 + 8i, two words: JMP and the entry's target. Programs call a
  * symbol only through its shim, so re-pointing the shim moves the function for every caller.
  * Entries and shims are never freed. Withdrawing a symbol sets its target to 0 and points its
  * shim at WithdrawnSymbol, and exporting the name again reuses both. */
 
 #define JMP_OPCODE 0x0Eu
 
-extern char __bss_start[]; /* the end of the kernel image */
+extern char __bss_start[]; /* the kernel image's end */
 
 static KSymbol symbol_table[SYMBOL_CAPACITY];
 static uint32_t symbol_count;
@@ -163,20 +164,21 @@ static const KSymbol *shim_symbol(uint32_t address)
     return &symbol_table[(address - SHIM_BLOCK_START) / SHIM_SIZE];
 }
 
-/* The exported entry with the highest target at or below address, or NULL. Only an address in
- * the kernel image has one, so the symbol's extent ends at the next target or the image end. */
+/* The exported kernel entry with the highest target at or below address, or NULL. Only an address
+ * in the kernel image has one, and only a target in it counts, since programs' code lies below
+ * the kernel, so the symbol's extent ends at the next target or the image end. */
 static const KSymbol *nearest_target(uint32_t address)
 {
     const KSymbol *best = NULL;
     uint32_t i;
 
-    if (address >= (uint32_t)__bss_start) {
+    if (address < (uint32_t)__kernel_start || address >= (uint32_t)__bss_start) {
         return NULL;
     }
     for (i = 0; i < symbol_count; i++) {
         const KSymbol *symbol = &symbol_table[i];
 
-        if (symbol->target != 0 && symbol->target <= address &&
+        if (symbol->target >= (uint32_t)__kernel_start && symbol->target <= address &&
             (best == NULL || symbol->target > best->target)) {
             best = symbol;
         }

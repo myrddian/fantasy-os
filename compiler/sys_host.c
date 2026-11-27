@@ -1,8 +1,18 @@
+/* posix_spawnp, waitpid and stat are POSIX, outside C99. */
+#define _POSIX_C_SOURCE 200809L
+
 #include "sys.h"
 
+#include <errno.h>
+#include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+
+extern char **environ;
 
 #define READ_CHUNK 4096u
 
@@ -76,4 +86,39 @@ void sys_exit(int status)
 const char *sys_getenv(const char *name)
 {
     return getenv(name);
+}
+
+int sys_stamp(const char *path, unsigned int *stamp)
+{
+    struct stat info;
+
+    if (stat(path, &info) != 0) {
+        return 1;
+    }
+    *stamp = (unsigned int)info.st_mtime;
+    return 0;
+}
+
+int sys_run(char *const *argv)
+{
+    pid_t pid;
+    int status;
+
+    fflush(stdout);
+    fflush(stderr);
+    if (posix_spawnp(&pid, argv[0], NULL, NULL, argv, environ) != 0) {
+        return SYS_RUN_FAILED;
+    }
+    while (waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR) {
+            return SYS_RUN_FAILED;
+        }
+    }
+    if (WIFEXITED(status)) {
+        return WEXITSTATUS(status);
+    }
+    if (WIFSIGNALED(status)) {
+        return 128 + WTERMSIG(status);
+    }
+    return SYS_RUN_FAILED;
 }

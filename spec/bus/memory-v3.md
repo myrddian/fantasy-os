@@ -19,3 +19,5 @@ The graphics window takes one wait edge, like RAM, because every board places th
 | `F0252000–F02523FF` | 1,024 | Scene palette, working copy: 256 words, RGB in bits 23:0 and the high byte ignored | Yes |
 
 Each region supports the four byte lanes, as the framebuffer does. Any other address in the window returns ERROR. A write refused while rendering returns ERROR and changes nothing. Reads are always allowed.
+
+Superseded by [bus memory v4](memory-v4.md), which adds the Copper banks and graphics scratch.

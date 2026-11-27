@@ -3,7 +3,8 @@ package disk
 import "core:fmt"
 import "core:os"
 
-// write and append follow the order of effects in spec/disk/fat-v1.md, so the kernel produces the same image.
+// write and append follow the order of effects in spec/disk/fat-v1.md and fat-v2.md, so the kernel
+// produces the same image.
 
 // file_target resolves a path that names a file or can name a new one. When the file exists, slot and
 // entry describe it. A directory is refused.
@@ -22,7 +23,7 @@ file_target :: proc(
 	if message != "" {
 		return
 	}
-	names, parse_message := parse_path(path)
+	names, parse_message := parse_path(disk.version, path)
 	if parse_message != "" {
 		message = parse_message
 		return
@@ -89,10 +90,11 @@ command_write :: proc(disk: Disk, host_path, path: string) -> string {
 			return message
 		}
 	}
-	chain, ok := allocate_chain(disk, clusters_for(len(data)))
-	if !ok {
-		return fmt.tprintf("%s: not enough space on the disk", path)
+	// The old chain stays allocated, so the whole new chain must fit beside it.
+	if message = check_room(disk, parent, !exists, clusters_for(len(data)), path); message != "" {
+		return message
 	}
+	chain, _ := allocate_chain(disk, clusters_for(len(data)))
 	write_chain(disk, chain, data)
 	entry := Entry{name = name, size = len(data)}
 	if len(chain) > 0 {
@@ -101,7 +103,11 @@ command_write :: proc(disk: Disk, host_path, path: string) -> string {
 	if !exists {
 		return add_entry(disk, parent, entry)
 	}
-	encode_entry(disk, slot, entry)
+	// The slot keeps its stored name and attribute: only the stamp, cluster and size change.
+	old_entry.cluster, old_entry.size = entry.cluster, entry.size
+	if message = store_entry(disk, slot, old_entry); message != "" {
+		return message
+	}
 	free_chain(disk, old_chain)
 	return ""
 }
@@ -128,10 +134,11 @@ command_append :: proc(disk: Disk, host_path, path: string) -> string {
 	if len(data) == 0 {
 		return ""
 	}
-	added, ok := allocate_chain(disk, clusters_for(entry.size + len(data)) - len(chain))
-	if !ok {
-		return fmt.tprintf("%s: not enough space on the disk", path)
+	grown := clusters_for(entry.size + len(data)) - len(chain)
+	if message = check_room(disk, 0, false, grown, path); message != "" {
+		return message
 	}
+	added, _ := allocate_chain(disk, grown)
 	if len(chain) > 0 && len(added) > 0 {
 		table_set(disk, chain[len(chain) - 1], u16(added[0]))
 	}
@@ -140,8 +147,7 @@ command_append :: proc(disk: Disk, host_path, path: string) -> string {
 		entry.cluster = added[0]
 	}
 	entry.size += len(data)
-	encode_entry(disk, slot, entry)
-	return ""
+	return store_entry(disk, slot, entry)
 }
 
 // store_appended writes data after the first size bytes of old followed by added. The last partial

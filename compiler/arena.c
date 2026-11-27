@@ -1,6 +1,6 @@
 #include "arena.h"
 
-#include "sys.h"
+#include "buffer.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -18,18 +18,12 @@ struct ArenaChunk {
 /* The payload starts at the first multiple of ALIGNMENT past the header. */
 #define HEADER_BYTES ((sizeof(ArenaChunk) + ALIGNMENT - 1u) / ALIGNMENT * ALIGNMENT)
 
-static void out_of_memory(void)
-{
-    sys_diag("cons32cc: error: out of memory\n");
-    sys_exit(1);
-}
-
 static ArenaChunk *new_chunk(Arena *a, size_t capacity)
 {
     ArenaChunk *chunk = malloc(HEADER_BYTES + capacity);
 
     if (chunk == NULL) {
-        out_of_memory();
+        buf_out_of_memory();
         return NULL;
     }
     chunk->used = 0;
@@ -51,7 +45,7 @@ void *arena_alloc(Arena *a, size_t size)
     void *result;
 
     if (size > SIZE_MAX - ALIGNMENT - HEADER_BYTES) {
-        out_of_memory();
+        buf_out_of_memory();
         return NULL;
     }
     rounded = (size + ALIGNMENT - 1u) / ALIGNMENT * ALIGNMENT;

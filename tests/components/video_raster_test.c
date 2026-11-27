@@ -15,7 +15,7 @@ static void expect_first_pixel(const uint8_t *state, uint8_t *rgb, uint32_t rast
 
 static void retire_at_vblank(uint8_t *state, uint8_t *rgb, bool release)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     write_word(state, 0xf0050000 + 4 * 5, 0x112233);
     write_word(state, 0xf0050000 + 4 * 7, 0x456789);
     write_word(state, FB_640, 5);
@@ -68,7 +68,7 @@ static void retire_at_vblank(uint8_t *state, uint8_t *rgb, bool release)
 
 static void toggle_during_long_blit(uint8_t *state, uint8_t *rgb)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     write_word(state, 0xf0050000 + 4 * 5, 0x112233);
     write_word(state, 0xf0050000 + 4 * 6, 0x223344);
     write_word(state, 0xf0050000 + 4 * 7, 0x456789);
@@ -125,7 +125,7 @@ static void toggle_during_long_blit(uint8_t *state, uint8_t *rgb)
 
 static void source_lock_follows_physical_store(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     write_word(state, FB_1024, 0x11223344);
     set_blit_source(state, FB_1024, 0, 0);
     set_blit_destination(state, SCRATCH, 0, 341);

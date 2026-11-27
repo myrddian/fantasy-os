@@ -1,7 +1,7 @@
 #ifndef CONS32_PLATFORM_H
 #define CONS32_PLATFORM_H
 
-/* The CONS-32 platform: device registers and windows (spec/devices/mmio-v5.md),
+/* The CONS-32 platform: device registers and windows (spec/devices/mmio-v6.md),
  * the text console and the Print helper. Plain C: every register is a volatile pointer. */
 
 #include <stdarg.h>
@@ -124,6 +124,9 @@
 #define CONS32_SCENE_PALETTE ((volatile uint32_t *)0xF0252000)
 #define CONS32_SPRITE(n) ((volatile uint32_t *)(0xF0250000u + 64 * (n)))
 
+/* RAM size (v5): the bytes of RAM, a multiple of 1 MiB from 16 MiB. Read-only, whole words. */
+#define CONS32_RAM_SIZE ((const volatile uint32_t *)0xF005D000)
+
 /* Sizes are counts (sprites in tiles, boxes in pixels). BG sizes are map dimension codes. */
 #define CONS32_PACK_XY(x, y) (((uint32_t)(x) & 0xFFFFu) | ((uint32_t)(y) << 16))
 #define CONS32_SPRITE_SIZE(base, w, h)                                                              \
@@ -166,6 +169,57 @@ void cons32_heap_free(Cons32Heap *heap, void *ptr);
 void *cons32_heap_calloc(Cons32Heap *heap, size_t count, size_t size);
 void *cons32_heap_realloc(Cons32Heap *heap, void *ptr, size_t size);
 
+/* The bytes a heap spans and the bytes of its blocks in use, headers included, for the heap
+ * given or, for NULL, the one malloc uses. */
+void cons32_heap_usage(const Cons32Heap *heap, uint32_t *total, uint32_t *used);
+
+/* A buddy heap over runs of 4 KiB pages (spec/abi/kernel-v2.md#task-heaps), which the kernel's
+ * task heaps use. Each run is an arena split into power-of-two roots, and a block is a power of
+ * two from 16 bytes with an 8-byte header. When no block fits, grow is asked for a new arena of
+ * pages pages and returns its base, or 0 for none. A request over 512 KiB takes its own run of
+ * exactly its pages instead. give returns a run that is wholly free again, except the first. A
+ * heap made with grow and give NULL never grows, and the two may be set later, together. bad,
+ * NULL from create and set like them, hears of misuse: a free or realloc of a pointer that is
+ * neither a live block nor a large run, or free lists whose links leave the arenas. The heap then
+ * changes nothing, and bad may end the program. The fields are the allocator's own. */
+#define CONS32_BUDDY_ARENAS 64u
+#define CONS32_BUDDY_ORDERS 25u /* block orders 4 (16 bytes) to 28 (256 MiB) */
+
+typedef uint32_t (*Cons32BuddyGrow)(uint32_t pages);
+typedef void (*Cons32BuddyGive)(uint32_t base);
+typedef void (*Cons32BuddyBad)(void);
+
+/* One run: its base and pages, 0 for an empty slot, the bytes of its blocks in use and whether
+ * it is a large request's own run. Slot 0 is the first arena. */
+typedef struct Cons32BuddyArena {
+    uint32_t base;
+    uint32_t pages;
+    uint32_t used;
+    uint32_t large;
+} Cons32BuddyArena;
+
+typedef struct Cons32Buddy {
+    void *free_blocks[CONS32_BUDDY_ORDERS];
+    Cons32BuddyArena arenas[CONS32_BUDDY_ARENAS];
+    uint32_t slots; /* the arena slots in use or used before; those above hold nothing */
+    uint32_t grown; /* arenas held besides the first and the large runs */
+    uint32_t large; /* large runs held */
+    Cons32BuddyGrow grow;
+    Cons32BuddyGive give;
+    Cons32BuddyBad bad;
+} Cons32Buddy;
+
+void cons32_buddy_create(Cons32Buddy *heap, void *base, uint32_t pages, Cons32BuddyGrow grow,
+                         Cons32BuddyGive give);
+void *cons32_buddy_alloc(Cons32Buddy *heap, size_t size);
+void cons32_buddy_free(Cons32Buddy *heap, void *ptr);
+void *cons32_buddy_calloc(Cons32Buddy *heap, size_t count, size_t size);
+void *cons32_buddy_realloc(Cons32Buddy *heap, void *ptr, size_t size);
+
+/* The bytes of the heap's runs and the bytes of its blocks in use, headers included, a large
+ * request counting its whole run. */
+void cons32_buddy_usage(const Cons32Buddy *heap, uint32_t *total, uint32_t *used);
+
 /* The text console writes CP437 bytes into text RAM at a cursor. It handles '\n' (next line),
  * '\r' (column 0), '\t' (next multiple of 8) and '\b' (one column left, no erase). A character
  * written in the last column moves the cursor to the start of the next line at once. Past the
@@ -174,6 +228,8 @@ void cons32_console_init(void); /* MODE 1, clear the screen, cursor to 0,0, attr
 void cons32_set_attr(uint8_t attr);
 void cons32_putc(int c);
 void cons32_puts(const char *s); /* no newline is added */
+void cons32_goto(int x, int y);  /* moves the cursor; a cell off the screen changes nothing */
+void cons32_clear(void);         /* blanks every cell with the attribute, cursor to 0,0 */
 
 /* Print writes to the console and returns the number of characters. Formats: %d %u %x %c %s
  * %%, each with an optional '-' or '0' flag and a field width. cons32_print is the same call,

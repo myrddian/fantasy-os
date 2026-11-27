@@ -4,11 +4,12 @@
 #include <string.h>
 
 /* Every function a program may call (spec/abi/kernel-v1.md#exports). At boot each entry gets a
- * shim, in this order, so entry i's shim is at 00400000 + 8i. One entry per line: the kernel
+ * shim, in this order, so entry i's shim is at 00002000 + 8i. One entry per line: the kernel
  * integration test counts the lines that open with `{ "`.
  *
- * The console calls hold interrupts off (console.c). malloc, free, realloc and calloc use the
- * calling task's heap (heap.c), exit is TaskExit and abort ends the caller with exit code -1. */
+ * The console calls hold interrupts off (console.c and console_api.c). malloc, free, realloc and
+ * calloc use the calling task's heap (heap.c), exit is TaskExit and abort ends the caller with exit
+ * code -1. */
 const KExport kernel_exports[] = {
     { "memcpy", &memcpy },
     { "memmove", &memmove },
@@ -58,6 +59,21 @@ const KExport kernel_exports[] = {
     { "FileReadAt", &FileReadAt },
     { "SoundAcquire", &SoundAcquire },
     { "GraphicsAcquire", &GraphicsAcquire },
+    { "FileStat", &FileStat },
+    { "FileRename", &FileRename },
+    { "TaskRunWith", &TaskRunWith },
+    { "TaskArgv", &TaskArgv },
+    { "GetEvent", &GetEvent },
+    { "ConGoto", &ConGoto },
+    { "ConClear", &ConClear },
+    { "ConPutAt", &ConPutAt },
+    { "ConSize", &ConSize },
+    { "MemInfo", &MemInfo },
+    { "TaskMem", &TaskMem },
+    { "SessionPath", &SessionPath },
+    { "EventAvail", &EventAvail },
+    { "PagesTake", &PagesTake },
+    { "PagesGive", &PagesGive },
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

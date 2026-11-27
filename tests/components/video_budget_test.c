@@ -37,7 +37,7 @@ static void tick(uint8_t *state, uint32_t count)
 
 static void budget_fixture(uint8_t *state, uint32_t second_width)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     put_tile_pixel(state, 0, 1, 0, 3);
     put_tile_pixel(state, 1, 0, 0, 7);
     put_tile_pixel(state, 2, 0, 0, 4);
@@ -76,7 +76,7 @@ static void budget_one_over(uint8_t *state)
 
 static void budget_clipped_sprite_drawn(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     put_tile_pixel(state, 1, 0, 0, 7);
     identity_sprite(state, 0, 640, 8, 8, 1, 1);
     identity_sprite(state, 127, (479u << 16) | 639, 8, 8, 1, 1);
@@ -120,7 +120,7 @@ static void budget_dropped_flag_resets(uint8_t *state)
 
 static void render_edges_with_layers(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(vwrite(state, SCENE_SIZE_REG, 0x00f00140) == CONS32_BUS_READY);
     assert(vwrite(state, BG0_CONTROL_REG, 1) == CONS32_BUS_READY);
     assert(vwrite(state, BG1_CONTROL_REG, 0x1001) == CONS32_BUS_READY);
@@ -132,7 +132,7 @@ static void render_edges_with_layers(uint8_t *state)
 
 static void budget_ignores_transparency(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     identity_sprite(state, 0, 10, 13, 11, 1, 0);
     assert(vwrite(state, 0xf005c018, 77) == CONS32_BUS_READY);
     assert(vwrite(state, SUBMIT_REG, 1) == CONS32_BUS_READY);

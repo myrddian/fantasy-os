@@ -7,13 +7,12 @@
  * in its parent's directory (task.c). */
 
 /* mkdir: one zero-filled cluster with . and .. is taken first, then the entry is added, which
- * may grow the parent. */
+ * may grow the parent, and takes the stamp. */
 int32_t DirMake(const char *path)
 {
     KPath resolved;
     Target target;
     DirEntry entry;
-    uint32_t extra = 0;
     int32_t result = fs_begin(path, &resolved);
 
     if (result != 0) {
@@ -24,10 +23,7 @@ int32_t DirMake(const char *path)
         result = KERR_EXISTS;
     }
     if (result == 0) {
-        result = fs_entry_clusters(target.parent, &extra);
-    }
-    if (result == 0 && 1 + extra > fat_free_count()) {
-        result = KERR_NO_SPACE;
+        result = fs_room(target.parent, true, 1);
     }
     if (result == 0) {
         result = fat_allocate(1, &entry.cluster);
@@ -44,8 +40,8 @@ int32_t DirMake(const char *path)
     return fs_end(result);
 }
 
-/* Writes the directory's entries but . and .., one NAME.EXT or NAME.EXT/ line each, and a NUL,
- * and returns their count. */
+/* Writes the directory's entries but . and .., one line each with the name as stored and a / for
+ * a directory, and a NUL, and returns their count. */
 int32_t DirList(const char *path, uint8_t *buf, uint32_t max)
 {
     KPath resolved;

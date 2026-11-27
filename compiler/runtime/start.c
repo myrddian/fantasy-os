@@ -17,7 +17,13 @@ void __cc_toplevel(void);
 int __cc_main(void);
 void __cc_halt(unsigned status);
 
+/* The heap ends below the pair heap of the v2 layout, or for a v4 image at the reset DS_LIMIT,
+ * T - 2 MiB, which RDCTX 2 reads (spec/isa/native-v4.md#memory-layout). */
+#if __CONS32_ISA__ >= 4
+#define HEAP_END ((void *)__builtin_rdctx(2))
+#else
 #define HEAP_END ((void *)0x00C00000)
+#endif
 
 int _start(void)
 {

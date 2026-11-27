@@ -1,15 +1,23 @@
-#include "elf.h"
+#include "reloc.h"
 
-#include <stdlib.h>
 #include <string.h>
 
-/* Programs (spec/abi/kernel-v1.md#programs). TaskRun reads a program object into the system
- * heap, places its .text, .data and .bss in one code-area block, resolves its undefined symbols
- * through the symbol table, applies its relocations, exports its global functions and starts it
- * as a task that calls __cc_entry and exits with the result. When the task ends its exports are
- * withdrawn, the threads it spawned end and its block is freed (unload). The calling task holds
- * the file and the block in its control block until the program starts, so if it ends halfway,
- * killed or trapped, task_end frees them (load_task_end) and nothing is left behind. */
+/* Programs (spec/abi/kernel-v1.md#programs, spec/abi/kernel-v2.md#programs). TaskRunWith reads
+ * a program object into a run of pool pages, places its .text, .data and .bss in one code block,
+ * another run, both taken lowest first, resolves its undefined symbols through the symbol table
+ * and applies its relocations (reloc.c), exports its global functions and starts it as a task,
+ * with its arguments in its heap (args.c), that calls __cc_entry and exits with the result. When
+ * the task ends it is unloaded (unload.c). The calling task holds the file and the block in its
+ * control block until the program starts, so if it ends halfway, killed or trapped, task_end
+ * frees them (load_task_end) and nothing is left behind. */
+
+/* What a run gives the new task: its name, arguments, priority and heap size. */
+typedef struct LoadRequest {
+    char name[TASK_NAME_SIZE];
+    TaskArgs args;
+    int32_t priority;
+    uint32_t heap_pages;
+} LoadRequest;
 
 /* Every program task starts here. */
 static void program_start(void)
@@ -36,57 +44,11 @@ static void stem(const char *path, char *name)
     name[n] = 0;
 }
 
-/* .text at the block's start, then .data, then .bss. */
-static uint32_t section_base(const ElfObject *object, uint32_t block, uint32_t section)
+/* Resolves an undefined name to the shim of the exported name. */
+static uint32_t lookup_export(const char *name, void *ctx)
 {
-    uint32_t base = block;
-
-    if (section > ELF_TEXT) {
-        base += object->length[ELF_TEXT];
-    }
-    if (section > ELF_DATA) {
-        base += object->length[ELF_DATA];
-    }
-    return base;
-}
-
-/* Gives every symbol its final address, kept in place of its st_value: a defined one its
- * section's base plus its value, an absolute one its value and an undefined one the shim of the
- * exported name. An undefined name nobody exports is -10, and the message names it. */
-static int32_t resolve(const ElfObject *object, uint32_t block)
-{
-    ElfSymbol symbol;
-    uint32_t address;
-    uint32_t i;
-
-    for (i = 1; i < object->symbol_count; i++) {
-        elf_symbol(object, i, &symbol);
-        if (symbol.section == ELF_SHN_ABS) {
-            continue;
-        }
-        if (symbol.section != ELF_SHN_UNDEF) {
-            address = section_base(object, block, symbol.section) + symbol.value;
-        } else if ((address = SymLookup(symbol.name)) == 0) {
-            console_print("TaskRun: unresolved symbol %s\n", symbol.name);
-            return KERR_UNRESOLVED;
-        }
-        elf_set_value(object, i, address);
-    }
-    return 0;
-}
-
-/* Adds S, the symbol's final address, to each relocated word, whose addend A is in place. */
-static void relocate(const ElfObject *object, uint32_t block, uint32_t rel, uint32_t section)
-{
-    const uint32_t *r = elf_words(object, rel);
-    const uint32_t *symbols = elf_words(object, ELF_SYMTAB);
-    uint32_t base = section_base(object, block, section);
-    uint32_t count = object->length[rel] / (ELF_REL_WORDS * 4u);
-    uint32_t i;
-
-    for (i = 0; i < count; i++, r += ELF_REL_WORDS) {
-        *(uint32_t *)(base + r[0]) += symbols[(r[1] >> 8) * ELF_SYMBOL_WORDS + 1u];
-    }
+    (void)ctx;
+    return SymLookup(name);
 }
 
 /* A global function other than __cc_entry and main, which belong to their program. */
@@ -126,8 +88,7 @@ static int32_t export_all(const ElfObject *object, bool check)
 /* Exports the functions and starts the task, or fails having changed nothing. The lock is held
  * throughout, so the exports are in place before the program can run, and no other export can
  * come between the check and the export. */
-static int32_t start_program(Task *self, const ElfObject *object, const char *name,
-                             int32_t priority)
+static int32_t start_program(Task *self, const ElfObject *object, const LoadRequest *request)
 {
     Task *task;
     int32_t id;
@@ -135,150 +96,170 @@ static int32_t start_program(Task *self, const ElfObject *object, const char *na
     kernel_lock();
     id = export_all(object, true);
     if (id == 0) {
-        id = task_prepare(&program_start, self->load_block, name, priority, DEFAULT_HEAP_PAGES,
-                          &task);
+        id = task_prepare(&program_start, self->load_block, request->name, request->priority,
+                          request->heap_pages, &request->args, &task);
     }
     if (id >= 0) {
         export_all(object, false);
         task->code_block = self->load_block;
+        task->code_pages = self->load_pages;
         self->load_block = 0;
+        self->load_pages = 0;
         task_start(task);
     }
     kernel_unlock();
     return id;
 }
 
-/* Places, links and starts the object at self->load_file. */
-static int32_t link_program(Task *self, uint32_t size, const char *name, int32_t priority)
+/* The program's heap request: the initial word of a global __cc_heap_pages that lies wholly in
+ * .data, or 0 for none. A definition anywhere else, such as .bss, asks for nothing. */
+static uint32_t heap_request(const ElfObject *object)
+{
+    ElfSymbol symbol;
+    uint32_t pages;
+    uint32_t i;
+
+    for (i = object->first_global; i < object->symbol_count; i++) {
+        elf_symbol(object, i, &symbol);
+        if (symbol.section == ELF_DATA && object->length[ELF_DATA] >= 4u &&
+            symbol.value <= object->length[ELF_DATA] - 4u &&
+            strcmp(symbol.name, "__cc_heap_pages") == 0) {
+            memcpy(&pages, object->file + object->offset[ELF_DATA] + symbol.value, 4u);
+            return pages;
+        }
+    }
+    return 0;
+}
+
+/* The pages that hold bytes, at least one. */
+static uint32_t pages_for(uint32_t bytes)
+{
+    return bytes == 0 ? 1u : (bytes - 1u) / PAGE_SIZE + 1u;
+}
+
+/* Takes the lowest run of pages_for(bytes) pages for self's code block, or none. */
+static uint32_t take_block(Task *self, uint32_t bytes)
+{
+    uint32_t pages = pages_for(bytes);
+    uint32_t block;
+
+    kernel_lock();
+    block = pool_take_low(pages);
+    self->load_block = block;
+    self->load_pages = block != 0 ? pages : 0;
+    kernel_unlock();
+    return block;
+}
+
+/* Places, links and starts the object at self->load_file. The heap is the larger of the
+ * caller's and the program's request, so a request above the pool fails with -3 as the
+ * caller's own would. */
+static int32_t link_program(Task *self, uint32_t size, LoadRequest *request)
 {
     ElfObject object;
     uint32_t block;
-    uint32_t data;
+    uint32_t asked;
+    const char *missing;
     int32_t result = elf_parse(self->load_file, size, &object);
 
     if (result != 0) {
         return result;
     }
-    if (object.length[ELF_BSS] > CODE_AREA_END - PROGRAM_AREA_START) {
+    asked = heap_request(&object);
+    if (asked > request->heap_pages) {
+        request->heap_pages = asked;
+    }
+    if (object.length[ELF_BSS] > pool_pages() * PAGE_SIZE) {
         return KERR_NO_SPACE;
     }
-    kernel_lock();
-    block = codearea_alloc(object.length[ELF_TEXT] + object.length[ELF_DATA] +
-                           object.length[ELF_BSS]);
-    self->load_block = block;
-    kernel_unlock();
+    block = take_block(self, object.length[ELF_TEXT] + object.length[ELF_DATA] +
+                                 object.length[ELF_BSS]);
     if (block == 0) {
         return KERR_NO_SPACE;
     }
-    memcpy((void *)block, self->load_file + object.offset[ELF_TEXT], object.length[ELF_TEXT]);
-    data = section_base(&object, block, ELF_DATA);
-    memcpy((void *)data, self->load_file + object.offset[ELF_DATA], object.length[ELF_DATA]);
-    memset((void *)section_base(&object, block, ELF_BSS), 0, object.length[ELF_BSS]);
-    result = resolve(&object, block);
-    if (result == 0) {
-        relocate(&object, block, ELF_REL_TEXT, ELF_TEXT);
-        relocate(&object, block, ELF_REL_DATA, ELF_DATA);
-        result = start_program(self, &object, name, priority);
+    reloc_place(&object, block);
+    missing = reloc_resolve(&object, block, &lookup_export, NULL);
+    if (missing != NULL) {
+        console_print("TaskRun: unresolved symbol %s\n", missing);
+        result = KERR_UNRESOLVED;
+    } else {
+        reloc_apply(&object, block);
+        result = start_program(self, &object, request);
     }
     kernel_lock();
     if (self->load_block != 0) {
-        codearea_free(self->load_block);
+        PagesFree(self->load_block, self->load_pages);
         self->load_block = 0;
+        self->load_pages = 0;
     }
     kernel_unlock();
     return result;
 }
 
-/* Runs the program object at path as a task named for the file at priority, with the default
- * heap. Returns its id, -4 for a NULL path or a bad priority, the file call's error, -3 when the
- * system heap, the code area, the symbol table or the pool has no room, -9 for a file that is not
- * a program object, -8 for a corrupt one, -10 for a symbol nobody exports, -2 for an exported
- * function whose name is exported already or -7 when 64 tasks exist. A failed run changes
- * nothing. */
-int32_t TaskRun(const char *path, int32_t priority)
+/* Reads the file at path, size bytes, into the lowest run of pool pages that holds it, held in
+ * self->load_file until TaskRunWith frees it. Returns the bytes read, -3 when no run fits or the
+ * file call's error. */
+static int32_t read_file(Task *self, const char *path, uint32_t size)
+{
+    uint32_t pages = pages_for(size);
+
+    kernel_lock();
+    self->load_file = (uint8_t *)pool_take_low(pages);
+    self->load_file_pages = self->load_file != NULL ? pages : 0;
+    kernel_unlock();
+    if (self->load_file == NULL) {
+        return KERR_NO_SPACE;
+    }
+    return FileRead(path, self->load_file, size);
+}
+
+/* Returns the file's run to the pool. */
+static void free_file(Task *self)
+{
+    kernel_lock();
+    if (self->load_file != NULL) {
+        PagesFree((uint32_t)self->load_file, self->load_file_pages);
+        self->load_file = NULL;
+        self->load_file_pages = 0;
+    }
+    kernel_unlock();
+}
+
+/* Runs the program object at path as a task named for the file at priority, with args, NULL for
+ * none, and a heap of heap_pages pages, 16 for 0, or of the program's __cc_heap_pages when that
+ * is larger. Returns its id, -4 for a path or args that is not a string in RAM (args.c) or a bad
+ * priority, the file call's error, -3 when the pool has no run for the file or the code block,
+ * the symbol table no room or the pool no heap, or the heap none for the arguments, -9 for a file that is not a program
+ * object, -8 for a corrupt one, -10 for a symbol nobody exports, -2 for an exported function
+ * whose name is exported already or -7 when 64 tasks exist. A failed run changes nothing. */
+int32_t TaskRunWith(const char *path, const char *args, int32_t priority, uint32_t heap_pages)
 {
     Task *self = sched_current();
-    char name[TASK_NAME_SIZE];
+    LoadRequest request;
     int32_t size;
     int32_t result;
 
-    if (path == NULL || priority < 0 || priority >= (int32_t)TASK_PRIORITIES) {
+    if (args_measure(&request.args, path, args) != 0 || priority < 0 ||
+        priority >= (int32_t)TASK_PRIORITIES) {
         return KERR_INVALID;
     }
     size = FileSize(path);
     if (size < 0) {
         return size;
     }
-    kernel_lock();
-    self->load_file = malloc(size == 0 ? 1u : (size_t)size);
-    kernel_unlock();
-    if (self->load_file == NULL) {
-        return KERR_NO_SPACE;
-    }
-    result = FileRead(path, self->load_file, (uint32_t)size);
+    result = read_file(self, path, (uint32_t)size);
     if (result >= 0) {
-        stem(path, name);
+        stem(path, request.name);
+        request.priority = priority;
+        request.heap_pages = heap_pages == 0 ? DEFAULT_HEAP_PAGES : heap_pages;
         size = result < size ? result : size;
-        result = link_program(self, (uint32_t)size, name, priority);
+        result = link_program(self, (uint32_t)size, &request);
     }
-    kernel_lock();
-    free(self->load_file);
-    self->load_file = NULL;
-    kernel_unlock();
+    free_file(self);
     return result;
 }
 
-/* Withdraws the exports of a program's block and ends every other live task that runs in it: a
- * thread the program spawned, whose entry lies in the block, ends with exit code -1 as TaskKill
- * would end it. A thread inside a file call cannot stop halfway, so it ends when the call
- * completes (fs.c), and it takes over the block, which is freed only when its last holder ends.
- * Every other thread is released at once, without a switch; the running task, if it is one,
- * switches away in task_end. So no task runs in the block, or reads a buffer in it, once the
- * block is freed and can be loaded again. */
-static void unload(Task *task, uint32_t block)
+int32_t TaskRun(const char *path, int32_t priority)
 {
-    uint32_t end = block + codearea_size(block);
-    bool held = false;
-    uint32_t i;
-
-    symbols_withdraw_range(block, end);
-    for (i = 1; i < TASK_CAPACITY; i++) {
-        Task *other = task_get(i);
-        uint32_t entry = other->entry->entry;
-
-        if (other == task || other->entry->state == TASK_FREE) {
-            continue;
-        }
-        if (other->code_block == block) {
-            held = true;
-        } else if (entry >= block && entry < end) {
-            if (fs_defer_kill(other)) {
-                other->code_block = block;
-                held = true;
-            } else {
-                task_release(other, -1);
-            }
-        }
-    }
-    if (!held) {
-        codearea_free(block);
-    }
-}
-
-/* Unloads an ending task's program, and frees a load it left halfway. Called with the lock
- * held. */
-void load_task_end(Task *task)
-{
-    uint32_t block = task->code_block;
-
-    task->code_block = 0;
-    if (block != 0) {
-        unload(task, block);
-    }
-    if (task->load_block != 0) {
-        codearea_free(task->load_block);
-        task->load_block = 0;
-    }
-    free(task->load_file);
-    task->load_file = NULL;
+    return TaskRunWith(path, NULL, priority, 0);
 }

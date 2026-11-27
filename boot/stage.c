@@ -1,0 +1,123 @@
+#include "reloc.h"
+
+#include <stdint.h>
+#include <string.h>
+
+#include "cons32.h"
+
+/* The boot stage (spec/abi/elf-v1.md#the-kernel-object): the C32N v4 image that the host loads
+ * at 0. It carries the kernel as one relocatable object (kernel_object.c, generated), places it
+ * below the stack slots at the top of RAM, relocates it there and calls its __cc_entry on the
+ * default stacks. The kernel never returns. On any failure it prints "boot: " and the reason and
+ * halts with TOS 424F4F54, "BOOT". It allocates nothing, so its own heap stays unused. */
+
+#define BOOT_TOS 0x424F4F54u
+#define STACKS_BYTES 0x00200000u
+#define SYSTEM_HEAP_BYTES 0x00100000u
+#define PAGE_BYTES 4096u
+#define LAYOUT_NAMES 5u
+
+extern uint32_t kernel_object_words[]; /* writable: reloc_resolve keeps addresses in place */
+extern const uint32_t kernel_object_bytes;
+extern char __heap_start[];
+
+/* The names a kernel object may import, and their values once the kernel's place is known. */
+static const char *const layout_names[LAYOUT_NAMES] = {
+    "__kernel_start", "__bss_start", "__bss_end", "__heap_start", "__heap_end",
+};
+
+static uint32_t layout_values[LAYOUT_NAMES];
+
+static uint32_t round_up(uint32_t value, uint32_t unit)
+{
+    return (value + unit - 1u) & ~(unit - 1u);
+}
+
+/* The index of a layout name, or LAYOUT_NAMES for any other name. */
+static uint32_t layout_index(const char *name)
+{
+    uint32_t i = 0;
+
+    while (i < LAYOUT_NAMES && strcmp(name, layout_names[i]) != 0) {
+        i++;
+    }
+    return i;
+}
+
+/* The value of a layout name, or 0 for any other name. */
+static uint32_t layout_value(const char *name, void *ctx)
+{
+    uint32_t i = layout_index(name);
+
+    (void)ctx;
+    return i < LAYOUT_NAMES ? layout_values[i] : 0;
+}
+
+/* The first undefined symbol that is not a layout name, or NULL. */
+static const char *foreign_import(const ElfObject *object)
+{
+    ElfSymbol symbol;
+    uint32_t i;
+
+    for (i = object->first_global; i < object->symbol_count; i++) {
+        elf_symbol(object, i, &symbol);
+        if (symbol.section == ELF_SHN_UNDEF && layout_index(symbol.name) == LAYOUT_NAMES) {
+            return symbol.name;
+        }
+    }
+    return NULL;
+}
+
+/* Places the kernel below the stack slots of a RAM of ram bytes: text, data and BSS, then the
+ * system heap, 8-byte aligned, all rounded up to whole pages. Returns the kernel's start, or 0
+ * when it would not fit above the boot stage. */
+static uint32_t place_kernel(const ElfObject *object, uint32_t ram)
+{
+    uint32_t image = object->length[ELF_TEXT] + object->length[ELF_DATA] + object->length[ELF_BSS];
+    uint32_t region = round_up(round_up(image, 8u) + SYSTEM_HEAP_BYTES, PAGE_BYTES);
+    uint32_t start;
+
+    if (region > ram - STACKS_BYTES || ram - STACKS_BYTES - region < (uint32_t)__heap_start) {
+        return 0;
+    }
+    start = ram - STACKS_BYTES - region;
+    layout_values[0] = start;
+    layout_values[1] = reloc_section_base(object, start, ELF_BSS);
+    layout_values[2] = layout_values[1] + object->length[ELF_BSS];
+    layout_values[3] = round_up(layout_values[2], 8u);
+    layout_values[4] = layout_values[3] + SYSTEM_HEAP_BYTES;
+    return start;
+}
+
+int main(void)
+{
+    ElfObject object;
+    uint32_t ram = *CONS32_RAM_SIZE;
+    uint32_t start;
+    const char *name;
+    int32_t result;
+
+    result = elf_parse((uint8_t *)(void *)kernel_object_words, kernel_object_bytes, &object);
+    if (result != 0) {
+        Print("boot: the kernel object is not a program, error %d\n", result);
+        return (int)BOOT_TOS;
+    }
+    name = foreign_import(&object);
+    if (name != NULL) {
+        Print("boot: undefined symbol %s\n", name);
+        return (int)BOOT_TOS;
+    }
+    start = place_kernel(&object, ram);
+    if (start == 0) {
+        Print("boot: the kernel does not fit in %u bytes of RAM\n", ram);
+        return (int)BOOT_TOS;
+    }
+    reloc_place(&object, start);
+    name = reloc_resolve(&object, start, &layout_value, NULL);
+    if (name != NULL) {
+        Print("boot: undefined symbol %s\n", name);
+        return (int)BOOT_TOS;
+    }
+    reloc_apply(&object, start);
+    return ((int (*)(void))start)();
+}

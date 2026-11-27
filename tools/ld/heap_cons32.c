@@ -1,0 +1,5 @@
+/* ld's heap request on CONS-32 (spec/abi/kernel-v2.md#task-heaps): 64 pool pages to start,
+ * 256 KiB. ld holds every input and the output in memory in a heap that grows, and linking CC's 73
+ * objects in /SRC/CC (test-selfhost) from 16 pages peaks at 768 pages. Only the CONS-32 build of
+ * ld links this file. */
+unsigned int __cc_heap_pages = 64;

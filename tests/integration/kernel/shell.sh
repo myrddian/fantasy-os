@@ -31,7 +31,7 @@ cmd 'help'
 cmd 'help me'
 cmd 'ls /BIN'
 cmd 'LS /NOPE'
-cmd 'cat /README.TXT'
+cmd 'cat /README.TXT' 10000000 # printing and scrolling it takes more than one step
 cmd 'cat /NOPE'
 cmd 'mkdir /TMP'
 cmd 'ls'
@@ -43,69 +43,74 @@ cmd 'cd ..'
 cmd 'rm /TMP'
 cmd 'ls /'
 cmd 'rm /NOPE'
-cmd 'peek 3FFF00 2'
+cmd 'peek 1000 2'
 cmd 'peek 1000000'
-cmd 'poke BFFFF0 CAFE'
-cmd 'peek 0xbffff0'
-cmd 'poke BFFFF1 1'
+cmd 'poke 7FFFF0 CAFE'
+cmd 'peek 0x7ffff0'
+cmd 'poke 7FFFF1 1'
 cmd 'sym Print'
-cmd 'sym 400044'
+cmd 'sym 2044'
 cmd 'sym NoSuch'
 cmd 'sym 0'
 cmd 'frob'
-cmd 'peek 3FFF18'
+cmd 'peek 1018'
 finish
 
 # shellcheck disable=SC2046
 set -- $("$disk_tool" "$system_img" ls /BIN | cut -f 1)
 bin_count=$#
 print_index=$(grep '^    { "' "$exports" | grep -n '^    { "Print"' | cut -d : -f 1)
-print_shim=$(printf '%08x' $((0x400000 + 8 * (print_index - 1))))
+print_shim=$(printf '%08x' $((0x2000 + 8 * (print_index - 1))))
 
 jq -e -s '(map(select(.id == 1001))[0].result.structuredContent.lines) as $l |
-    $l[0] == "CONS-32 kernel 1" and $l[1] == "CONS-32 shell. Type help for the commands." and $l[2] == "/>"' \
+    $l[0] == "CONS-32 kernel 2" and $l[1] == "CONS-32 shell. Type help for the commands." and $l[2] == "/>"' \
     "$out" >/dev/null || fail "no greeting and prompt: $(jq -s -c 'map(select(.id == 1001))' "$out")"
 expect 2 '/> help' '.[0] == "Commands:" and any(.[]; test("^  ls \\[path\\] +List a directory$")) and
     any(.[]; test("^  sym name\\|addr +")) and (map(select(. == "/>")) | length) == 1'
 expect_lines 3 '/> help me' '/>' "error: too many arguments; usage: help"
 # shellcheck disable=SC2086
 expect_lines 4 '/> ls /BIN' '/>' $("$disk_tool" "$system_img" ls /BIN | cut -f 1)
-[ "$bin_count" -eq 3 ] || fail "/BIN holds $bin_count entries, not SHELL, MODPLAY and TST/"
+[ "$bin_count" -eq 6 ] || fail "/BIN holds $bin_count entries, not SHELL, MODPLAY, CC, LD, MAKE and TST/"
 set -- $("$disk_tool" "$system_img" ls /BIN/TST | cut -f 1)
 [ "$#" -ge 11 ] || fail "/BIN/TST holds $# programs"
 expect_lines 5 '/> LS /NOPE' '/>' "error: cannot list '/NOPE': not found"
 expect_lines 6 '/> cat /README.TXT' '/>' "CONS-32 system disk" "" \
     "/BIN system programs, /BIN/TST test programs, /DEMO demos, /MUSIC MODs." \
     "Programs are ELF objects (spec/abi/elf-v1.md) that TaskRun loads." \
-    "A bare name runs from /BIN, else /DEMO. Tests need a path." "" \
+    "A heap starts small and grows from the pool as its program allocates." \
+    "A bare name runs from /BIN, else /DEMO. Tests need a path." \
+    "/BIN/CC compiles, /BIN/LD links and /BIN/MAKE builds programs on the machine." \
+    "CC finds the system headers in /SYS/INCLUDE. /SRC/T is a project to try:" \
+    "cd /SRC/T, then run MAKE, then run ./HELLO." "" \
     "run copper  Play Copper Steps" "run synth   Play the synth demo" "run modplay Choose a MOD file" \
     "run copblit Rainbow Copper, wobbling logo and a Blitter-filled vector demo" \
     "            Press Q or Ctrl-C to return to the shell."
 expect_lines 7 '/> cat /NOPE' '/>' "error: cannot show '/NOPE': not found"
 expect_lines 8 '/> mkdir /TMP' '/>'
-expect_lines 9 '/> ls' '/>' "BIN/" "DEMO/" "MUSIC/" "README.TXT" "TMP/"
+expect_lines 9 '/> ls' '/>' "BIN/" "DEMO/" "MUSIC/" "README.TXT" "SYS/" "SRC/" "TMP/"
 expect_lines 10 '/> mkdir /BIN' '/>' "error: cannot make '/BIN': already exists"
 expect_lines 11 '/> cd /tmp' '/TMP>'
 expect_lines 12 '/TMP> cd /NOPE' '/TMP>' "error: cannot change to '/NOPE': not found"
 expect_lines 13 '/TMP> cd' '/TMP>' "error: missing argument; usage: cd path"
 expect_lines 14 '/TMP> cd ..' '/>'
 expect_lines 15 '/> rm /TMP' '/>'
-expect_lines 16 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "README.TXT"
+expect_lines 16 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "README.TXT" "SYS/" "SRC/"
 expect_lines 17 '/> rm /NOPE' '/>' "error: cannot remove '/NOPE': not found"
-expect_lines 18 '/> peek 3FFF00 2' '/>' "003fff00: 4b323343 00000001"
+expect_lines 18 '/> peek 1000 2' '/>' "00001000: 4b323343 00000002"
 expect_lines 19 '/> peek 1000000' '/>' "error: address 01000000 is outside RAM (00000000 to 00ffffff)"
-# The poke target is the last word of the page pool, which no task in this session uses.
-expect_lines 20 '/> poke BFFFF0 CAFE' '/>'
-expect_lines 21 '/> peek 0xbffff0' '/>' "00bffff0: 0000cafe"
-expect_lines 22 '/> poke BFFFF1 1' '/>' "error: address 00bffff1 is not word aligned"
+# The poke target is in the middle of the page pool, between the code at its low end and the
+# heaps at its high end, so no task in this session uses it.
+expect_lines 20 '/> poke 7FFFF0 CAFE' '/>'
+expect_lines 21 '/> peek 0x7ffff0' '/>' "007ffff0: 0000cafe"
+expect_lines 22 '/> poke 7FFFF1 1' '/>' "error: address 007ffff1 is not word aligned"
 expect_lines 23 '/> sym Print' '/>' "Print $print_shim"
-expect_lines 24 '/> sym 400044' '/>' "Print+4"
+expect_lines 24 '/> sym 2044' '/>' "Print+4"
 expect_lines 25 '/> sym NoSuch' '/>' "error: no symbol 'NoSuch'"
 expect_lines 26 '/> sym 0' '/>' "error: no symbol at 00000000"
 expect_lines 27 '/> frob' '/>' "error: unknown command 'frob'; type help for the list"
 # The info block's symbol count (offset 24) with the shell running is the kernel's own export
 # count: the shell's helpers are static, so it exports nothing.
-expect_lines 28 '/> peek 3FFF18' '/>' "003fff18: $(printf '%08x' "$(grep -c '^    { "' "$exports")")"
+expect_lines 28 '/> peek 1018' '/>' "00001018: $(printf '%08x' "$(grep -c '^    { "' "$exports")")"
 
 # Session 2: programs and tasks. Ids are handed out in turn: kernel 1, SHELL 2, HELLO 3, ECHO 4,
 # SPIN 5, so the new shell after kill 2 is 6.
@@ -131,6 +136,11 @@ cmd 'ps'
 cmd 'kill 1'
 cmd 'run /BIN/TST/SPLIT'
 cmd 'run /BIN/TST/DUPE'
+cmd 'run /BIN/TST/ARGV x y'
+cmd 'cd /BIN'
+cmd 'run TST/ARGV  a   b '
+cmd 'run NOPE x'
+cmd 'run /BIN/TST/ARGV x &'
 finish
 
 expect_lines 1 '/> run /BIN/TST/HELLO' '/>' "HELLO from HolyC32" "exit 0"
@@ -160,16 +170,21 @@ expect_lines 16 '/> run /BIN/TST/SPLIT' '/>' "SPLIT 3" "exit 0"
 # DUPE defines TaskYield, which the kernel exports, and the refusal names it.
 expect_lines 17 '/> run /BIN/TST/DUPE' '/>' "TaskRun: symbol TaskYield is exported already" \
     "error: cannot run '/BIN/TST/DUPE': already exists"
+# run passes the words after the program to it, joined by single spaces.
+expect 18 '/> run /BIN/TST/ARGV x y' '.[0] == "ARGV 3 /BIN/TST/ARGV x y" and (.[1] | test("^exit [0-9]+$"))'
+expect 20 '/BIN> run TST/ARGV  a   b' '.[0] == "ARGV 3 TST/ARGV a b" and (.[1] | test("^exit [0-9]+$"))'
+expect_lines 21 '/BIN> run NOPE x' '/BIN>' "error: cannot run 'NOPE': not found in /BIN or /DEMO"
+expect 22 '/BIN> run /BIN/TST/ARGV x &' '(.[0] | test("^task [0-9]+ started$")) and .[1] == "/BIN> ARGV 2 /BIN/TST/ARGV x"'
 
-# Session 3: a full input buffer drops characters without hanging. ECHO sleeps while 96
-# characters arrive, the kernel keeps the first 64 for it, and the newline afterwards ends its
+# Session 3: a full input queue drops characters without hanging. ECHO sleeps while 288
+# characters arrive, the kernel keeps the first 256 for it, and the newline afterwards ends its
 # line. Then an over-long shell line is cut at the line limit and the shell still answers.
 start full
 keys 'run /BIN/TST/ECHO\n'
 clocks "$STEP_CLOCKS"
-for c in a b c; do
+for c in a b c d e f g h i; do
     keys "$(printf "%32s" "" | tr ' ' "$c")"
-    clocks 1000000
+    clocks 500000
 done
 clocks "$ECHO_CLOCKS"
 keys '\n'
@@ -189,7 +204,7 @@ cmd 'lp'
 finish
 
 a32=$(printf "%32s" "" | tr ' ' a)
-expect_lines 1 '/> run /BIN/TST/ECHO' '/>' "ECHO got 64: $a32" "exit 64"
+expect_lines 1 '/> run /BIN/TST/ECHO' '/>' "ECHO got 256: $a32" "exit 256"
 jq -e -s '(map(select(.id == 1002))[0].result.structuredContent.lines) as $l |
     any($l[]; test("^error: unknown command .xxxxxxxx"))' "$out" >/dev/null ||
     fail "over-long line: $(jq -s -c 'map(select(.id == 1002))' "$out")"
@@ -203,7 +218,7 @@ start noshell
 screen
 finish "$scratch/noshell.img"
 jq -e -s '(map(select(.id == 1001))[0].result.structuredContent.lines) as $l |
-    $l[0] == "CONS-32 kernel 1" and $l[1] == "error: no /BIN/SHELL" and $l[2] == ""' "$out" >/dev/null ||
+    $l[0] == "CONS-32 kernel 2" and $l[1] == "error: no /BIN/SHELL" and $l[2] == ""' "$out" >/dev/null ||
     fail "no message for a missing shell: $(jq -s -c 'map(select(.id == 1001))' "$out")"
 
 # Session 5: with every task slot taken, a killed shell cannot start (-7), and the kernel tries
@@ -212,7 +227,8 @@ jq -e -s '(map(select(.id == 1001))[0].result.structuredContent.lines) as $l |
 # ends three seconds later.
 start full-table
 keys 'run /BIN/TST/FILL &\n'
-clocks "$STEP_CLOCKS"
+# FILL's 60 spawns, the kill and the take need about 5,000,000 clocks, so this step has twice that.
+clocks $((2 * STEP_CLOCKS))
 screen
 clocks "$BOOT_CLOCKS"
 clocks "$BOOT_CLOCKS"
@@ -232,7 +248,7 @@ expect 3 '/> help' '.[0] == "Commands:"'
 cp "$system_img" "$scratch/quick.img"
 "$disk_tool" "$scratch/quick.img" rm /BIN/SHELL
 "$disk_tool" "$scratch/quick.img" put "$scratch/hello.o" /BIN/SHELL
-start quick 10000000
+start quick 20000000 # boot, then HELLO once: its restart waits a second, 16,000,000 clocks
 screen
 clocks "$BOOT_CLOCKS"
 clocks "$BOOT_CLOCKS"
@@ -240,8 +256,8 @@ screen
 finish "$scratch/quick.img"
 
 hello='HELLO from HolyC32'
-expect_lines 1 'CONS-32 kernel 1' '' "$hello"
-expect_lines 2 'CONS-32 kernel 1' '' "$hello" "$hello" "$hello" "$hello" "$hello" \
+expect_lines 1 'CONS-32 kernel 2' '' "$hello"
+expect_lines 2 'CONS-32 kernel 2' '' "$hello" "$hello" "$hello" "$hello" "$hello" \
     "error: /BIN/SHELL ended 5 times in a row within a second; not restarting it"
 
 # Session 7: run the disk's graphics demo and return to the foreground shell.

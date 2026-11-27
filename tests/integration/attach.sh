@@ -1,5 +1,6 @@
 #!/bin/sh
-# Drive an already running SDL desktop through the actual stdio bridge.
+# Drive an already running SDL desktop through the actual stdio bridge. The restarted desktop has
+# 32 MiB of RAM and the kernel object's symbols, so attach sees the kernel at the top of that RAM.
 set -eu
 
 desktop=$1
@@ -7,6 +8,7 @@ mcp=$2
 kernel=$3
 disk=$4
 font=$5
+kernel_object=$6
 scratch=$(mktemp -d /tmp/cons32-attach.XXXXXX)
 socket="$scratch/live.sock"
 desktop_pid=
@@ -62,8 +64,9 @@ expect() {
     jq -e "$1" "$scratch/reply" >/dev/null || fail "unexpected reply: $(cat "$scratch/reply")"
 }
 
+# start_desktop [OPTION...] passes the options to the desktop before the kernel image.
 start_desktop() {
-    "$desktop" --listen "$socket" --frame "$scratch/screen.ppm" --disk "$disk" "$kernel" \
+    "$desktop" --listen "$socket" --frame "$scratch/screen.ppm" --disk "$disk" "$@" "$kernel" \
         >"$scratch/desktop.log" 2>&1 &
     desktop_pid=$!
     start_attempt=0
@@ -113,7 +116,7 @@ request tools/list '{}'
 expect '[.result.tools[].name] | (index("console_read") != null) and (index("machine_pause") != null) and
     (index("video_inspect") != null) and
     (index("machine_reset") == null) and (index("sound_measure") == null)'
-wait_console '.result.structuredContent.lines | .[0] == "CONS-32 kernel 1" and any(. == "/>")'
+wait_console '.result.structuredContent.lines | .[0] == "CONS-32 kernel 2" and any(. == "/>")'
 tool task_list
 expect '.result.structuredContent.tasks | any(.name == "SHELL")'
 tool machine_reset
@@ -177,10 +180,22 @@ fi
 
 tool console_read
 expect '.result.isError == true and (.result.content[0].text | contains("desktop is unavailable"))'
-start_desktop
+start_desktop --ram-mib 32 --symbols "$kernel_object"
 wait_console '.result.structuredContent.lines | any(. == "/>") and all(. != "/> ls")'
+tool task_list
+expect '.result.structuredContent.tasks | any(.name == "SHELL")'
+# sched_current is not exported: only the --symbols object names it, in the kernel below the stacks.
+tool symbol_lookup '{"name":"sched_current"}'
+expect '.result.structuredContent | .shim == 0 and .target >= 16777216 and .target < 31457280'
+internal=$(jq -er '.result.structuredContent.target' "$scratch/reply")
+tool symbol_lookup "{\"address\":$internal}"
+expect '.result.structuredContent | .symbol == "sched_current+0" and .kind == "Kernel"'
+tool memory_read '{"address":33554428,"count":1}'
+expect '.result.structuredContent.values | length == 1'
+tool memory_read '{"address":33554432,"count":1}'
+expect '.result.isError == true'
 stop_desktop
 exec 3>&-
 wait "$bridge_pid" || fail "the MCP bridge did not exit cleanly"
 bridge_pid=
-printf '%s\n' 'attach: SDL console, shared breakpoints, pause/step and reconnect passed'
+printf '%s\n' 'attach: SDL console, shared breakpoints, pause/step, reconnect at 32 MiB with symbols passed'

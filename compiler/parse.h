@@ -219,7 +219,8 @@ typedef enum ArgKind {
     ARG_UINT,      /* unsigned */
     ARG_WORD_PTR,  /* uint32_t * */
     ARG_FUNCTION,  /* void (*)(void) */
-    ARG_INTERRUPT  /* the name of an interrupt handler, or & of one */
+    ARG_INTERRUPT, /* the name of an interrupt handler, or & of one */
+    ARG_CONTEXT    /* a context register code 0-7, an integer constant: the opcode's operand */
 } ArgKind;
 
 typedef struct Intrinsic {

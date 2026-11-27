@@ -87,3 +87,5 @@ Apply the v7 checks with these additions and amendments:
 
 Scratch, raster, palette and inactive Copper memory can contain arbitrary byte patterns.
 Validation precedes installation of restored machine state.
+
+Superseded by [format v9](format-v9.md), which records the RAM size; restore still accepts v8 at 16 MiB.

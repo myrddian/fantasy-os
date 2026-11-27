@@ -4,7 +4,7 @@
 
 static void scene_latch(uint8_t *state, uint8_t *pixels)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     copper_write(state, 0xf005c014, 0x00040003);
     copper_write(state, 0xf005c018, 3);
     copper_write(state, 0xf005c040, 1);
@@ -62,7 +62,7 @@ static void scene_latch(uint8_t *state, uint8_t *pixels)
 
 static void scene_affine(uint8_t *state, uint8_t *pixels)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     copper_write(state, 0xf005c014, 0x00030002);
     copper_write(state, 0xf005c018, 5);
     copper_write(state, 0xf005c060, 0x1001);
@@ -101,7 +101,7 @@ static void scene_bad_list(uint8_t *state)
         {0x80000000, 9},             /* decreasing row */
     };
     for (uint32_t i = 0; i < sizeof(bad_entry) / sizeof(bad_entry[0]); i++) {
-        cons32_devices_reset(state);
+        cons32_devices_reset(state, CONS32_RAM_BYTES);
         copper_write(state, 0xf005c018, 3);
         copper_move(state, COPPER_SCENE_BANK, 0, 1, 0, 8);
         copper_write(state, COPPER_SCENE_BANK + 8, bad_entry[i][0]);
@@ -114,7 +114,7 @@ static void scene_bad_list(uint8_t *state)
         copper_write(state, COPPER_SCENE_BANK + 4, 14);
     }
 
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     for (uint32_t i = 0; i < 9; i++) {
         copper_move(state, COPPER_SCENE_BANK, i, 0, 0, i);
     }
@@ -126,7 +126,7 @@ static void scene_bad_list(uint8_t *state)
 
 static void scene_maximum_cost(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     for (uint32_t i = 0; i < 1024; i++) {
         copper_move(state, COPPER_SCENE_BANK, i, i / 8, 0, i & 0xff);
     }

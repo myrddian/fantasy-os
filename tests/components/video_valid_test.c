@@ -99,7 +99,7 @@ static void video_valid_checks_idle_extension(uint8_t *state)
         {VIDEO_BLIT_ACTIVE_SRC, 1},
         {VIDEO_EXTENSION_RESERVED, 1},
     };
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     // The low raster can have a pending flip while a disable is waiting for vertical blank.
     video_extension_write(state, VIDEO_BUFFER_ACTIVE, 1);
     video_extension_write(state, VIDEO_BUFFER_PENDING, 1);
@@ -112,7 +112,7 @@ static void video_valid_checks_idle_extension(uint8_t *state)
 
 static void video_valid_checks_effective_lists(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     video_extension_write(state, VIDEO_SCENE_COPPER_EFFECTIVE, 1);
     video_extension_write(state, VIDEO_DISPLAY_COPPER_EFFECTIVE, 3);
     uint8_t *banks = state + CONS32_COPPER_BANK_OFFSET;
@@ -155,7 +155,7 @@ static void video_valid_checks_active_blitter(uint8_t *state)
         {VIDEO_BLIT_ACTIVE_COMMAND, 0xaa00},
         {VIDEO_BLIT_ACTIVE_COMMAND, 0xaa06},
     };
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     // The captured destination remains the draw page after the raster mode is disabled.
     video_extension_write(state, VIDEO_BUFFER_FRONT, 1);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_DST, VIDEO_SURFACE_640_PAGE0);
@@ -174,7 +174,7 @@ static void video_valid_checks_active_blitter(uint8_t *state)
 
 static void video_valid_checks_blitter_overlap(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_SRC, VIDEO_SURFACE_SCRATCH);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_DST, VIDEO_SURFACE_SCRATCH);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_DST_STRIDE, 4);
@@ -193,7 +193,7 @@ void test_video_valid(void)
 {
     uint8_t *state = calloc(CONS32_DEVICE_BYTES, 1);
     assert(state != NULL);
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     video_valid_rejects_render_state(state);
     video_valid_accepts_any_vram(state);
     video_valid_checks_idle_extension(state);

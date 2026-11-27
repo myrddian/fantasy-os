@@ -220,3 +220,5 @@ latches at accepted SUBMIT and reads the working values already present before t
 
 Reset clears the new register words, palette copy, lists, scratch and private pages. It retains
 the v4 disk and sound reset behavior.
+
+Superseded by [peripherals v6](mmio-v6.md), which adds the RAM_SIZE register.

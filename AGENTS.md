@@ -19,4 +19,4 @@ Read the `docs/` folder before you plan or edit, and read the parts of `spec/` t
 - Keep machine control and host transports in Odin behind the versioned C ABI. Keep protocol details out of hardware code.
 - Keep files and routines small and single-purpose. When a file or routine nears its limit, split it along its responsibilities instead of growing it. Never satisfy `make check` by cramming code.
 - Update the specification and tests when observable instruction or timing semantics change.
-- Run `make test` from the repository root before reporting work as done. It runs `make check` first.
+- Run `make test` from the repository root before every commit, and `make test-desktop` when desktop code changed. `make test` runs `make check` first and only the suites under 60 seconds. Run `make test-all` once before a branch is offered for merge: it adds `make test-slow` and `make test-desktop`. Run `make test-selfhost` only when asked.

@@ -86,6 +86,7 @@ Native ISA v3 is a superset of v2 written in microcode. It adds the instruction 
 
 **Memory.**
 
+- **Replaced by [ADR 0016](0016-memory-layout.md):** fixed ends and one page pool replace these regions.
 - The builder sets the region boundaries within 16 MiB and records them in the kernel spec. The regions are the kernel image and its data, a page pool, the code area, and the pair heap reserved for 5e.
 - Each task's heap is pages taken from the pool. When the task ends, its pages return to the pool.
 - **Amended in Plan C2:** a task's stacks are not pool pages. Each task has one fixed 16 KiB data-stack slot in `00E00000–00EFFFFF` and one fixed 16 KiB return-stack slot in `00F00000–00FFFFFF`, both numbered by the task's slot. The 64 slots of each match the 64-task limit, slot 0 is the idle task's, and the slots are fixed regions of the memory map in `spec/abi/kernel-v1.md`. Fixed slots keep the native stack regions where native ISA v2 puts them and let the kernel bound a backtrace by the slot.

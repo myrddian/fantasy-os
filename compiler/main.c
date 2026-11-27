@@ -82,7 +82,7 @@ static int write_preprocessed(Options *opt)
 
     buf_init(&text);
     for (i = 0; i < opt->input_count; i++) {
-        preproc_print(preprocess(opt->inputs[i], opt->dialect, opt->includes), &text);
+        preproc_print(preprocess(opt->inputs[i], opt->dialect, opt->includes, opt->isa), &text);
     }
     if (diag_count() != 0) {
         buf_free(&text);
@@ -96,8 +96,32 @@ static int write_preprocessed(Options *opt)
     return !failed;
 }
 
+/* The default object path: the first input's stem, in the current directory, plus ".o". */
+static char *default_object_path(const char *input)
+{
+    size_t start = strlen(input);
+    size_t end;
+    char *path;
+
+    while (start > 0 && input[start - 1u] != '/') {
+        start--;
+    }
+    end = strlen(input);
+    while (end > start + 1u && input[end - 1u] != '.') {
+        end--;
+    }
+    end = (end > start + 1u) ? end - 1u : strlen(input);
+    path = malloc(end - start + 3u);
+    if (path == NULL) {
+        abort();
+    }
+    memcpy(path, input + start, end - start);
+    memcpy(path + (end - start), ".o", 3u);
+    return path;
+}
+
 /* Generates code for a checked program and writes the image, its assembly with -S or an
- * object with -c. */
+ * object, which is per file or --compile-all -c. */
 static int write_output(Options *opt, Program *prog)
 {
     Image image;
@@ -116,7 +140,10 @@ static int write_output(Options *opt, Program *prog)
             image_write_c32n(&image, &out, opt->isa);
         }
         if (path == NULL) {
-            path = opt->assembly_only ? "a.s32" : opt->object ? "a.o" : "a.c32n";
+            path = opt->assembly_only ? "a.s32" : "a.c32n";
+            if (opt->object) {
+                path = opt->compile_all ? "a.o" : default_object_path(opt->inputs[0]);
+            }
         }
         ok = sys_write_file(path, out.data, out.len) == 0;
         if (!ok) {
@@ -129,27 +156,22 @@ static int write_output(Options *opt, Program *prog)
 }
 
 /* Appends the runtime sources, always as C, after the user's files, so the user's top-level
- * statements run first and the link check sees the runtime's definitions. An object (-c) gets
+ * statements run first and the link check sees the runtime's definitions. An object gets
  * no runtime: its runtime calls stay undefined. -nostart leaves out start.c. */
-static int add_runtime_units(Options *opt, const char *runtime, TokenList **units, int *count)
+static void add_runtime_units(Options *opt, const char *runtime, TokenList **units, int *count)
 {
     int i;
 
-    if (runtime == NULL) {
-        diag_error(NULL, 0, 0, "cannot find the runtime: set CONS32_RUNTIME");
-        return 0;
-    }
     for (i = opt->no_start ? 1 : 0; i < RUNTIME_FILES; i++) {
         char *path = join_path(runtime, runtime_files[i]);
 
         if (path == NULL) {
             abort();
         }
-        units[*count] = preprocess(path, DIALECT_C, opt->includes);
+        units[*count] = preprocess(path, DIALECT_C, opt->includes, opt->isa);
         units[*count]->is_runtime = 1;
         (*count)++;
     }
-    return 1;
 }
 
 /* Preprocesses, parses and checks every input as one program, then generates code unless
@@ -164,11 +186,20 @@ static int compile(Options *opt, const char *runtime)
     if (opt->preprocess_only) {
         return write_preprocessed(opt);
     }
-    for (i = 0; i < opt->input_count; i++) {
-        units[i] = preprocess(opt->inputs[i], opt->dialect, opt->includes);
-    }
-    if (!opt->check_only && !opt->object && !add_runtime_units(opt, runtime, units, &count)) {
+    /* An image needs the runtime's sources, which CONS-32 does not carry. */
+    if (!opt->check_only && !opt->object && runtime == NULL) {
+#ifdef __CONS32__
+        diag_error(NULL, 0, 0, "--compile-all without -c is not supported on CONS-32");
+#else
+        diag_error(NULL, 0, 0, "cannot find the runtime: set CONS32_RUNTIME");
+#endif
         return 0;
+    }
+    for (i = 0; i < opt->input_count; i++) {
+        units[i] = preprocess(opt->inputs[i], opt->dialect, opt->includes, opt->isa);
+    }
+    if (!opt->check_only && !opt->object) {
+        add_runtime_units(opt, runtime, units, &count);
     }
     if (diag_count() != 0) {
         return 0;
@@ -183,17 +214,44 @@ static int compile(Options *opt, const char *runtime)
     return write_output(opt, prog);
 }
 
+/* A per-file compile always writes an object, so an old caller that names an image gets told. */
+static void warn_image_name(const Options *opt)
+{
+    static const char ext[] = ".c32n";
+    size_t len;
+
+    if (opt->compile_all || !opt->object || opt->output == NULL) {
+        return;
+    }
+    len = strlen(opt->output);
+    if (len >= sizeof ext - 1u && strcmp(opt->output + len - (sizeof ext - 1u), ext) == 0) {
+        sys_diag("cons32cc: warning: ");
+        sys_diag(opt->output);
+        sys_diag(" is an ELF object; use --compile-all for an image\n");
+    }
+}
+
 int main(int argc, char **argv)
 {
     Options opt;
     char *runtime;
 
+#ifdef __CONS32__
+    buf_tool_name = "CC"; /* the name it runs as on CONS-32, /BIN/CC */
+#else
+    buf_tool_name = "cons32cc";
+#endif
     memset(&opt, 0, sizeof opt);
     if (!options_parse(&opt, argc, argv)) {
         sys_diag(options_usage);
         return 1;
     }
+    warn_image_name(&opt);
+#ifdef OPTIONS_SYSTEM_INCLUDE
+    runtime = NULL;
+#else
     runtime = runtime_dir(argv[0]);
+#endif
     if (runtime != NULL) {
         add_runtime_include(&opt, runtime);
     }

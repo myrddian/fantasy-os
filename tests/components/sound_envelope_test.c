@@ -2,7 +2,7 @@
 
 static void envelope_attack_decay_sustain(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_word(state, VOICE(0) + V_ATTACK_DECAY, 0x10);
     set_word(state, VOICE(0) + V_SUSTAIN_RELEASE, 0x80);
     set_word(state, VOICE(0) + V_CONTROL, V_GATE);
@@ -27,7 +27,7 @@ static void envelope_attack_decay_sustain(uint8_t *state)
 
 static void envelope_release_curve(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_word(state, VOICE(0) + V_SUSTAIN_RELEASE, 0xf0);
     set_word(state, VOICE(0) + V_CONTROL, V_GATE);
     tick_frames(state, 0, 255);
@@ -59,7 +59,7 @@ static void envelope_release_curve(uint8_t *state)
 
 static void envelope_retrigger(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_word(state, VOICE(0) + V_ATTACK_DECAY, 0x10);
     set_word(state, VOICE(0) + V_CONTROL, V_GATE);
     tick_frames(state, 0, 20);

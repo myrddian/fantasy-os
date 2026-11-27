@@ -7,6 +7,10 @@
  * then the opcode. */
 void gen_native(Gen *g, Node *n)
 {
+    if ((Op)n->value == OP_RDCTX) {
+        gen_imm(g, OP_RDCTX, n->lhs->value); /* the operand word, a constant code */
+        return;
+    }
     if (n->lhs != NULL) {
         gen_expr(g, n->lhs);
     }

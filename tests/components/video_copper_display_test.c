@@ -5,7 +5,7 @@
 
 static void display_fixture(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     copper_write(state, 0xf005c014, 0x00020001);
     copper_write(state, 0xf005c018, 5);
     copper_write(state, 0xf005c080, 3);
@@ -73,7 +73,7 @@ static void display_latch(uint8_t *state, uint8_t *pixels)
 
 static void display_text_uses_working_palette(uint8_t *state, uint8_t *pixels)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     copper_write(state, 0xf0056000, 2);
     copper_write(state, 0xf0056008, 0);
     copper_write(state, 0xf0057000, 0x00000300);
@@ -97,7 +97,7 @@ static void display_text_uses_working_palette(uint8_t *state, uint8_t *pixels)
 
 static void display_last_line_and_bad_list(uint8_t *state, uint8_t *pixels)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     copper_write(state, 0xf005c010, 1);
     copper_write(state, 0xf0050000, 0x010203);
     copper_move(state, COPPER_DISPLAY_BANK, 0, 767, 0x100, 0x040506);

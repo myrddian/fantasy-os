@@ -57,7 +57,8 @@ typedef enum NodeKind {
     ND_COMPOUND_LIT, /* obj initialised by init, then used as an lvalue */
     ND_VA_START,     /* va_start(lhs, ...): lhs is the va_list lvalue */
     ND_VA_ARG,       /* va_arg(lhs, type) */
-    ND_NATIVE,       /* value is an Op applied to lhs and rhs when set, e.g. FIX or EI */
+    ND_NATIVE,       /* value is an Op applied to lhs and rhs when set, e.g. FIX or EI; for
+                        RDCTX lhs is the ND_NUM operand word instead */
     ND_SWITCH_CONTEXT, /* __builtin_switch_context(lhs, rhs): obj is the stash pair */
     /* statements */
     ND_BLOCK,        /* body: statements linked by next */
@@ -207,7 +208,7 @@ typedef struct Program {
     Unit *units;
     int unit_count;
     int next_id;
-    int isa; /* the native ISA version of the image, 2 or 3 (--isa=3) */
+    int isa; /* the native ISA version of the image, 2 to 4 (--isa=) */
 } Program;
 
 /* ast.c */

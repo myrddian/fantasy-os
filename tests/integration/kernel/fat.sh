@@ -1,16 +1,16 @@
 #!/bin/sh
 # Usage: fat.sh prepare|checkpoint TOOL SYSTEM-IMG IMAGE
 #        fat.sh compare|compare-checkpoint TOOL SYSTEM-IMG IMAGE KERNEL-OUT
-# The disk side of the test kernel's fat tests (kernel/test/fat_test.c, fat_full_test.c and
-# fat_task_test.c). prepare makes the image the test kernel boots with: a copy of the system disk,
-# whose /BIN/TST programs the load tests run, with /BIG.DAT taking all but 200 of the free clusters,
-# so the full-disk test is short. compare builds the same image
+# The disk side of the test kernel's fat tests (kernel/test/fat_test.c, fat_v2_test.c,
+# fat_full_test.c and fat_task_test.c). prepare makes the image the test kernel boots with: a
+# copy of the system disk, whose /BIN/TST programs the load tests run, with /BIG.DAT taking all
+# but 200 of the free clusters, so the full-disk test is short. compare builds the same image
 # again, replays every change the fat tests make with cons32-disk, in the kernel's order, and
-# checks the image the monitor saved (KERNEL-OUT) is byte-identical (spec/disk/fat-v1.md).
-# The fill takes every free slot and cluster, which hides how earlier calls left them, so the
-# checkpoint modes mark the boot block's reserved bytes with CKPT, which makes the test kernel
-# skip the fill, and compare the image as it was before it. The fat tests and this replay
-# change together.
+# checks the image the monitor saved (KERNEL-OUT) is byte-identical, stamps and the change counter
+# included (spec/disk/fat-v2.md). The fill takes every free slot and cluster, which hides how
+# earlier calls left them, so the checkpoint modes mark the boot block's reserved bytes after the
+# counter with CKPT, which makes the test kernel skip the fill, and compare the image as it was
+# before it. The fat tests and this replay change together.
 set -eu
 
 mode=$1
@@ -70,10 +70,10 @@ replay_files() {
     "$tool" "$image" rm /E.TXT
     write /Z.TXT 0 0
 
-    "$tool" "$image" mkdir /SYS
-    "$tool" "$image" mkdir /SYS/BIN
-    "$tool" "$image" mkdir /SYS/BIN/DEEP
-    write /SYS/BIN/DEEP/D.TXT 5 513
+    "$tool" "$image" mkdir /USR
+    "$tool" "$image" mkdir /USR/BIN
+    "$tool" "$image" mkdir /USR/BIN/DEEP
+    write /USR/BIN/DEEP/D.TXT 5 513
     "$tool" "$image" mkdir /MANY
     i=0
     while [ "$i" -lt 15 ]; do
@@ -85,15 +85,68 @@ replay_files() {
     "$tool" "$image" mkdir /TMP
     "$tool" "$image" rm /TMP
 
-    write /SYS/BIN/REL.TXT 6 20
-    "$tool" "$image" mkdir /SYS/BIN/NEW
+    write /USR/BIN/REL.TXT 6 20
+    "$tool" "$image" mkdir /USR/BIN/NEW
     write '/{}~^@-_.!#$' 7 3
 }
 
+# test_fat_names, test_fat_stat and test_fat_rename (fat_v2_test.c).
+replay_v2() {
+    "$tool" "$image" mkdir /V2
+    write /V2/Abcdefghij0123456789Abcdefghij0123456789 14 40
+    write /V2/Mixed.Case 15 600
+    write /V2/MIXED.CASE 16 10
+
+    append /V2/Mixed.Case 0 0
+    "$tool" "$image" rm /Z.TXT
+    write /V2/X 0 5
+    "$tool" "$image" rm /V2/X
+    append /V2/Mixed.Case 17 5
+
+    "$tool" "$image" rename /V2/Mixed.Case /USR/BIN/moved.txt
+    "$tool" "$image" rename /v2/ABCDEFGHIJ0123456789ABCDEFGHIJ0123456789 /V2/Short
+    "$tool" "$image" rename /USR/BIN/NEW /V2/Newer
+    write /V2/Newer/Inside 18 3
+    "$tool" "$image" rename /A.TXT /a.txt
+}
+
+# deep BASE N prints BASE followed by /D1 ... /Dn-1, N names in all, as fat_v2_test.c's deep_path.
+deep() {
+    printf '%s' "$1"
+    i=1
+    while [ "$i" -lt "$2" ]; do
+        printf '/D%d' "$i"
+        i=$((i + 1))
+    done
+}
+
+# test_fat_limits (fat_v2_test.c). The rejected renames change nothing.
+replay_limits() {
+    for base in /L /M; do
+        n=1
+        while [ "$n" -le 8 ]; do
+            "$tool" "$image" mkdir "$(deep "$base" "$n")"
+            n=$((n + 1))
+        done
+    done
+    write "$(deep /L 8)/F" 19 1
+    "$tool" "$image" rm "$(deep /L 8)/F"
+    "$tool" "$image" rename /L "$(deep /M 8)/L"
+
+    long=/P
+    "$tool" "$image" mkdir "$long"
+    for _ in 1 2 3 4 5 6; do
+        long="$long/Abcdefghij0123456789Abcdefghij0123456789"
+        "$tool" "$image" mkdir "$long"
+    done
+    write "$long/F23456" 20 1
+    "$tool" "$image" rename /P /Q
+}
+
 # test_fat_trap changes nothing, test_fat_kill's write completes before its task ends and
-# test_fat_corrupt restores what it damages. Each later write reuses the slots and clusters an
-# earlier delete freed, so the corruption test, whose order of effects the checkpoint pins,
-# runs last before the fill.
+# test_fat_corrupt restores what it damages, the exhausted counter included. Each later write
+# reuses the slots and clusters an earlier delete freed, so the corruption test, whose order of
+# effects the checkpoint pins, runs last before the fill.
 replay_tasks() {
     write /K.DAT 13 30720
     "$tool" "$image" rm /K.DAT
@@ -108,13 +161,15 @@ replay_full() {
     size=$(($(free_clusters) * 512 - 100))
     write /FILL.DAT 10 "$size"
     write /EMPTY.TXT 0 0
+    "$tool" "$image" rename /EMPTY.TXT /Empty2.txt
     append /FILL.DAT 12 100
     [ "$(free_clusters)" -eq 0 ] || fail "the replay did not fill the disk"
 }
 
-# The checkpoint mark: CKPT at byte 32 of the boot block, which the tool and kernel preserve.
+# The checkpoint mark: CKPT at byte 36 of the boot block, just after the change counter, which
+# the tool and kernel preserve.
 mark() {
-    printf CKPT | dd of="$image" bs=1 seek=32 conv=notrunc 2>/dev/null
+    printf CKPT | dd of="$image" bs=1 seek=36 conv=notrunc 2>/dev/null
 }
 
 same() {
@@ -133,6 +188,8 @@ case $mode in
     compare)
         prepare
         replay_files
+        replay_v2
+        replay_limits
         replay_tasks
         replay_full
         same "$5" ""
@@ -141,6 +198,8 @@ case $mode in
         prepare
         mark
         replay_files
+        replay_v2
+        replay_limits
         replay_tasks
         same "$5" " before the fill"
         ;;

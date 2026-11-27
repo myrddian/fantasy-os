@@ -88,3 +88,5 @@ The delivery microcode uses the temporaries A10, M3, M4, M6 and M7.
 A C32N v3 image starts with `43 33 32 4e 03 00 00 00`. Its size limit, layout and loader checks are those of a v2 image. `load_native` installs the v3 microcode image, `microcode/native/stack-v3.uasm`, for it. That image assembles the same vector and handler sources as the v2 image, with the microassembler directive `.traps trap_` ([format v1](../microcode/format-v1.md#microassembler)), which turns each `TRAP n` into a jump to the delivery stub `trap_n` in `trap.uasm`. Vectors 1–5 therefore deliver too, and micro-address 7 jumps to the reason 12 stub. The v1 and v2 images are unchanged.
 
 **Assembly.** A source whose first directive is `.version 3` assembles to a v3 image. It accepts everything a `.version 2` source does, plus `SETTVEC`. `SETTVEC` in a v1 or v2 source is an error. The disassembler prints `.version 3` first for a v3 image.
+
+Superseded by [native ISA v4](native-v4.md), which takes its reset layout from the RAM size.

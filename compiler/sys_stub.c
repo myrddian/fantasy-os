@@ -43,3 +43,18 @@ void sys_exit(int status)
     (void)status;
     abort();
 }
+
+int sys_stamp(const char *path, unsigned int *stamp)
+{
+    (void)path;
+    (void)stamp;
+    abort();
+    return 1;
+}
+
+int sys_run(char *const *argv)
+{
+    (void)argv;
+    abort();
+    return SYS_RUN_FAILED;
+}

@@ -10,5 +10,5 @@ void KernelMain(void)
         TaskForeground(id);
         TaskWait(id);
     }
-    kernel_run_shell();
+    kernel_run_session();
 }

@@ -25,4 +25,17 @@ const char *sys_getenv(const char *name);
 /* Ends the program with the given status. */
 void sys_exit(int status);
 
+/* Stores a file's change stamp in *stamp and returns 0, or returns nonzero when it is missing. On
+ * CONS-32 the stamp is the FAT v2 change stamp, on the host the modification time in seconds,
+ * truncated to 32 bits. A larger stamp is a later change. */
+int sys_stamp(const char *path, unsigned int *stamp);
+
+/* What sys_run returns for a program that could not be started at all. */
+#define SYS_RUN_FAILED (-2147483647 - 1)
+
+/* Runs argv[0] with the arguments argv[1] on, up to a NULL entry, waits for it and returns its
+ * exit status (0 for success), or SYS_RUN_FAILED when it could not start. A name without a '/' is
+ * looked up in /BIN and then /DEMO on CONS-32 and in PATH on the host (spec/tools/make-v1.md). */
+int sys_run(char *const *argv);
+
 #endif

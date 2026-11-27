@@ -155,11 +155,11 @@ target_hit :: proc(v: ^Debug_View, state: machine.State) -> Stop {
 	return .Running
 }
 
-// A19, the address of the trap handler that a v3 trap is delivered to, or 0 for none or one that
+// A19, the address of the trap handler that a v3 or v4 trap is delivered to, or 0 for none or one that
 // is not word aligned and so is never dispatched.
 @(private)
 trap_handler :: proc(v: ^Debug_View) -> u32 {
-	if v.version != 3 {
+	if v.version < 3 {
 		return 0
 	}
 	buffer: [1]u32

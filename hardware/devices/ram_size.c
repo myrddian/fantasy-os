@@ -1,0 +1,17 @@
+#include "internal.h"
+
+/* A board's RAM is whole MiB from 16 MiB to 256 MiB (spec/bus/memory-v5.md). */
+bool ram_size_valid(uint32_t ram_bytes)
+{
+    return ram_bytes >= CONS32_RAM_BYTES && ram_bytes <= CONS32_RAM_MAX_BYTES &&
+           ram_bytes % CONS32_RAM_UNIT_BYTES == 0;
+}
+
+/* RAM_SIZE at offset 0 is read-only. Every other offset of its page is reserved. */
+uint64_t ram_size_register_access(const uint8_t *state, uint32_t offset, bool write)
+{
+    if (offset != 0 || write) {
+        return BUS_FAILURE;
+    }
+    return CONS32_BUS_READY | reg_read(state, RAM_SIZE);
+}

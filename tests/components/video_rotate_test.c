@@ -13,7 +13,7 @@ static const uint32_t affine_sprite[16] = {
 static void reset_sprite(uint8_t *state, uint32_t words[16])
 {
     memcpy(words, affine_sprite, sizeof(affine_sprite));
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(vwrite(state, 0xf005c018, 77) == CONS32_BUS_READY);
     for (uint32_t y = 0; y < 16; y++) {
         for (uint32_t x = 0; x < 16; x++) {
@@ -126,7 +126,7 @@ static void sprite_affine_flip(uint8_t *state)
 
 static void sprite_512_source(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     uint32_t words[16] = {0, 0, 0x3f3f1000, 0x201};
     put_tile_pixel(state, 7935, 7, 7, 7);
     const uint8_t *descriptor = put_sprite(state, 0, words);
@@ -138,7 +138,7 @@ static void sprite_512_source(uint8_t *state)
     assert(back[479 * CONS32_SCENE_STRIDE + 511] == 39);
     assert(back[479 * CONS32_SCENE_STRIDE + 512] == 0);
 
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     words[2] = 0x3f3f1f40;
     put_tile_pixel(state, 0, 0, 0, 9);
     assert(put_sprite(state, 0, words));

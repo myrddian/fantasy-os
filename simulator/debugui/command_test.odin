@@ -168,6 +168,40 @@ commands_take_kernel_symbols :: proc(t: ^testing.T) {
 	expect_prefix(t, execute(&v, ui, "go NoSuchSymbol"), "unknown symbol")
 }
 
+// With the kernel object's symbols, break takes a static kernel function's name, here the
+// scheduler's take_highest, and the run stops there.
+@(test)
+break_takes_a_static_kernel_function :: proc(t: ^testing.T) {
+	system: machine.Machine
+	if !open_image(t, &system, "build/kernel.c32n", with_disk = true) {
+		return
+	}
+	defer machine.destroy(&system)
+	loaded := machine.load_kernel_object(&system, "build/kernel.o")
+	if !testing.expect_value(t, loaded, machine.Object_Error.None) {
+		return
+	}
+	v := debugview.make_view(&system)
+	defer debugview.destroy(&v)
+	defer free_all(context.temp_allocator)
+	ui := new(Ui)
+	defer free(ui)
+	ui_init(ui)
+
+	testing.expect_value(t, debugview.advance(&v, BOOT_CLOCKS), debugview.Stop.Budget)
+	debugview.pause(&v)
+	address, found := debugview.lookup(&v, "take_highest")
+	if !testing.expect(t, found) {
+		return
+	}
+	set := execute(&v, ui, "break take_highest")
+	expect_contains(t, set, fmt.tprintf("breakpoint set at %08X", address))
+	debugview.resume(&v)
+	testing.expect_value(t, debugview.advance(&v, BOOT_CLOCKS), debugview.Stop.Breakpoint)
+	testing.expect_value(t, machine.inspect(&system).native.ir_address, address)
+	testing.expect_value(t, debugview.resolve(&v, address), "take_highest+0")
+}
+
 @(test)
 hex_looking_tokens_are_hex_and_at_forces_a_symbol :: proc(t: ^testing.T) {
 	system: machine.Machine

@@ -3,10 +3,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The symbol table and its shims (spec/abi/kernel-v1.md#symbol-table). Withdrawn entries stay in
+/* The symbol table and its shims (spec/abi/kernel-v1.md#symbol-table), and the fixed bottom of
+ * the memory map that holds them (spec/abi/kernel-v2.md#memory-map). Withdrawn entries stay in
  * the table, so these tests use names of their own and withdraw them before they return. */
 
 #define JMP_OPCODE 0x0Eu
+#define FIRST_SHIM 0x00002000u
+#define INFO_WORDS 64u
 
 extern char __bss_start[];
 
@@ -67,6 +70,28 @@ bool test_sym_info_count(void)
             return false;
         }
     }
+    return true;
+}
+
+/* The null page holds FFFFFFFF in every word. The info block is version 2 and gives the layout:
+ * the pool from 00004000 to the kernel, the RAM size and the shim block, whose first shim is the
+ * first export's, and its other words are 0. */
+bool test_info_layout(void)
+{
+    const volatile uint32_t *null_page = (const volatile uint32_t *)0;
+    const volatile uint32_t *info = (const volatile uint32_t *)INFO_BLOCK_ADDRESS;
+    uint32_t i;
+
+    for (i = 0; i < NULL_PAGE_WORDS; i++) {
+        CHECK(null_page[i] == 0xFFFFFFFFu);
+    }
+    CHECK(info[INFO_MAGIC] == INFO_MAGIC_WORD && info[INFO_VERSION] == 2u);
+    CHECK(info[INFO_POOL_START] == 0x00004000u && info[INFO_POOL_END] == (uint32_t)__kernel_start);
+    CHECK(info[INFO_RAM_SIZE] == *CONS32_RAM_SIZE && info[INFO_SHIM_BLOCK] == FIRST_SHIM);
+    for (i = INFO_SHIM_BLOCK + 1u; i < INFO_WORDS; i++) {
+        CHECK(info[i] == 0);
+    }
+    CHECK(symbols_table()[0].shim == FIRST_SHIM && SymLookup(kernel_exports[0].name) == FIRST_SHIM);
     return true;
 }
 
@@ -145,7 +170,7 @@ bool test_sym_invalid(void)
 }
 
 /* An address inside a function or a shim gives the symbol's name and the offset from it. An
- * address past the kernel image names nothing, and a NULL offset is not written. */
+ * address before or past the kernel image names nothing, and a NULL offset is not written. */
 bool test_sym_name(void)
 {
     uint32_t shim = SymLookup("memcpy");
@@ -153,8 +178,12 @@ bool test_sym_name(void)
     bool ok;
 
     ok = SymName((uint32_t)__bss_start, &offset) == NULL && offset == 99;
-    ok = ok && SymName(PAGE_POOL_START, &offset) == NULL && SymName(0x00402000u, &offset) == NULL;
+    ok = ok && SymName(POOL_START, &offset) == NULL && SymName(POOL_END - 4u, &offset) == NULL;
     ok = ok && SymName((uint32_t)__bss_start - 4u, NULL) != NULL;
+    ok = ok && SymName((uint32_t)__kernel_start - 4u, &offset) == NULL && offset == 99;
+    ok = ok && SymExport("TestProgramFn", POOL_START) == 0;
+    ok = ok && !same_name(SymName((uint32_t)__kernel_start, &offset), "TestProgramFn");
+    SymWithdraw("TestProgramFn");
     ok = ok && same_name(SymName((uint32_t)&strlen, &offset), "strlen") && offset == 0;
     ok = ok && same_name(SymName((uint32_t)&strlen + 8, &offset), "strlen") && offset == 8;
     ok = ok && same_name(SymName(shim + 4, &offset), "memcpy") && offset == 4;

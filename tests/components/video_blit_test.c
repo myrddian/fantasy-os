@@ -4,7 +4,7 @@
 
 static void copy_and_locks(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     write_word(state, SCRATCH, 0x000c0b00);
     write_word(state, SCRATCH + 4, 0x1f001615);
     write_word(state, SCRATCH + 8, 0x20);
@@ -46,7 +46,7 @@ static void copy_and_locks(uint8_t *state)
 
 static void rejected_geometry_and_noop(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_blit_source(state, 0x12345678, 0xdeadbeef, 0);
     set_blit_destination(state, TILE, 0, 1);
     write_word(state, REG_BLIT_SIZE, 0x00010001);
@@ -87,7 +87,7 @@ static void rejected_geometry_and_noop(uint8_t *state)
 
 static void render_interlock(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     set_blit_destination(state, TILE, 0, 1);
     write_word(state, REG_BLIT_SIZE, 0x00010001);
     write_word(state, REG_SUBMIT, 1);
@@ -104,7 +104,7 @@ static void render_interlock(uint8_t *state)
 
 static void overlapping_rows(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     write_word(state, SCRATCH, 0x04030201);
     write_word(state, SCRATCH + 4, 0x08070605);
     write_word(state, SCRATCH + 8, 0x0c0b0a09);
@@ -139,7 +139,7 @@ static void overlapping_rows(uint8_t *state)
 
 static void keyed_overlap(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     write_word(state, SCRATCH, 0x03020001);
     write_word(state, SCRATCH + 4, 0x08070604);
     set_blit_source(state, SCRATCH, 0, 4);
@@ -154,7 +154,7 @@ static void keyed_overlap(uint8_t *state)
 
 static void jointly_clipped_framebuffers(uint8_t *state)
 {
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     write_word(state, FB_640 + 479 * 640, 0x04030201);
     write_word(state, REG_BUFFER_CONTROL, 2);
     tick(state, FIRST_VBLANK);

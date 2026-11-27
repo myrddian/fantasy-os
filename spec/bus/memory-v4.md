@@ -24,3 +24,5 @@ original store or the private draw page. Scanout uses the original store or the 
 Reads and writes rejected by Copper, framebuffer, render or Blitter locks return ERROR without
 modifying state. Legacy framebuffer refusals occur at the existing zero-wait response. The
 graphics window evaluates its locks on the normal ready edge, after the existing wait.
+
+Superseded by [bus memory v5](memory-v5.md), which makes the RAM size a board setting.

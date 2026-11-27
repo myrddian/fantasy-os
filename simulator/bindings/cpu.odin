@@ -2,11 +2,14 @@ package bindings
 
 foreign import cons32 "../../build/libcons32.a"
 
-ABI_VERSION :: 10
+ABI_VERSION :: 11
 SCRATCH_WORDS :: 16
 A_WORDS :: 256
 M_WORDS :: 16
+// The default and minimum RAM size. A machine's RAM is whole RAM_UNIT_BYTES up to RAM_MAX_BYTES.
 RAM_BYTES :: 0x01000000
+RAM_MAX_BYTES :: 0x10000000
+RAM_UNIT_BYTES :: 0x00100000
 ROM_BYTES :: 0x00020000
 CPU_SNAPSHOT_WORDS :: 5552
 MMIO_BASE :: 0xf0000000
@@ -77,7 +80,7 @@ foreign cons32 {
 	cons32_cpu_tick_bus      :: proc "c" (state: rawptr, response: u64) -> Event ---
 	cons32_cpu_set_irq       :: proc "c" (state: rawptr, level: u32) ---
 	cons32_cpu_bus_request   :: proc "c" (state: rawptr, address, data, lanes, waited: ^u32) -> Bus_Command ---
-	cons32_memory_cycle      :: proc "c" (ram, rom: ^u8, command: Bus_Command,
+	cons32_memory_cycle      :: proc "c" (ram, rom: ^u8, ram_bytes: u32, command: Bus_Command,
 	                                     address, data, lanes, waited: u32) -> u64 ---
 	cons32_cpu_save          :: proc "c" (state: rawptr, words: ^u64) ---
 	cons32_cpu_restore       :: proc "c" (state: rawptr, words: ^u64) -> u32 ---
@@ -86,7 +89,7 @@ foreign cons32 {
 	cons32_cpu_read_scratch  :: proc "c" (state: rawptr, bank: Bank, address: u32) -> u32 ---
 	cons32_cpu_observe       :: proc "c" (state: rawptr, signal: Signal) -> u64 ---
 	cons32_cpu_stack_buffer  :: proc "c" (state: rawptr, index: u32, value: ^u32) -> bool ---
-	cons32_devices_reset     :: proc "c" (state: ^u8) ---
+	cons32_devices_reset     :: proc "c" (state: ^u8, ram_bytes: u32) ---
 	cons32_devices_valid     :: proc "c" (state: ^u8) -> u32 ---
 	cons32_devices_tick      :: proc "c" (state: ^u8) ---
 	cons32_devices_irq       :: proc "c" (state: ^u8) -> u32 ---

@@ -40,7 +40,7 @@ value() {
 }
 
 print_index=$(grep '^    { "' "$exports" | grep -n '^    { "Print"' | cut -d : -f 1)
-print_shim=$((0x400000 + 8 * (print_index - 1)))
+print_shim=$((0x2000 + 8 * (print_index - 1)))
 
 # The steps. The lookups and the patch need addresses that only a run shows, so a first pass runs
 # with stand-ins and the second with the addresses it found. The calls do not advance the machine,
@@ -97,7 +97,7 @@ symbol=$(value 1 '.crash.backtrace[0].symbol')
 result 2 ".name == \"BADPTR\" and .kind == \"Program\" and .task == 4 and .symbol == \"$symbol\" and
     .address == $top and .shim == 0 and .target + .offset == $top"
 result 3 ".name == \"BADPTR\" and .symbol == \"$(value 1 '.crash.pc_symbol')\""
-result 4 ".name == \"Print\" and .shim == $print_shim and .target > 0 and .target < 4194304 and
+result 4 ".name == \"Print\" and .shim == $print_shim and .target >= 12582912 and .target < 14680064 and
     .withdrawn == false"
 result 5 ".symbol == \"Print+4\" and .kind == \"Shim\" and .shim == $print_shim and .task == null"
 
@@ -121,9 +121,10 @@ jq -e -s '
     ($tasks[] | select(.name == "SHELL") | .state) == "blocked"
 ' "$out" >/dev/null || fail "task_list and ps differ: $(jq -s -c 'map(select(.id == 1005 or .id == 2006))' "$out")"
 
-# The patch lands in PATCHME's code-area block, and the value it prints after the key is the
-# patched one.
-[ "$patch" -ge 4194304 ] && [ "$patch" -lt 8388608 ] || fail "PATCHME's word $patch is outside the code area"
+# The patch lands in PATCHME's code block, at the low end of the page pool, which starts at
+# 00004000 and ends below the kernel at 00C00000 or above, and the value it prints after the key is
+# the patched one.
+[ "$patch" -ge 16384 ] && [ "$patch" -lt 12582912 ] || fail "PATCHME's word $patch is outside the pool's low end"
 # PATCHME runs in BADPTR's freed block, so a lookup of the old top address now names PATCHME, but
 # the crash report still names BADPTR, as it was at the crash.
 result 8 ".name == \"PATCHME\" and .kind == \"Program\" and .target == $(value 2 '.target')"

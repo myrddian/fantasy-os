@@ -4,14 +4,11 @@ import "core:fmt"
 import "core:os"
 import "core:strings"
 
-DOT_NAME :: Name{'.', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '}
-DOT_DOT_NAME :: Name{'.', '.', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '}
-
 // The commands change the disk in memory. run replaces the image file only when one succeeds.
 
 // locate finds the entry that a path names, with the directory that holds it.
 locate :: proc(disk: Disk, path: string) -> (slot: Slot, parent: Directory, message: string) {
-	names, parse_message := parse_path(path)
+	names, parse_message := parse_path(disk.version, path)
 	if parse_message != "" {
 		return 0, 0, parse_message
 	}
@@ -36,7 +33,7 @@ new_entry_parent :: proc(disk: Disk, path: string) -> (parent: Directory, name: 
 	if message != "" {
 		return 0, {}, message
 	}
-	names, parse_message := parse_path(path)
+	names, parse_message := parse_path(disk.version, path)
 	if parse_message != "" {
 		return 0, {}, parse_message
 	}
@@ -55,8 +52,9 @@ new_entry_parent :: proc(disk: Disk, path: string) -> (parent: Directory, name: 
 	return parent, name, ""
 }
 
-command_ls :: proc(disk: Disk, path: string, out: ^strings.Builder) -> string {
-	names, message := parse_path(path)
+// command_ls lists a directory. With long set, the listing adds the change stamp as a third column.
+command_ls :: proc(disk: Disk, path: string, long: bool, out: ^strings.Builder) -> string {
+	names, message := parse_path(disk.version, path)
 	if message != "" {
 		return message
 	}
@@ -72,13 +70,48 @@ command_ls :: proc(disk: Disk, path: string, out: ^strings.Builder) -> string {
 	}
 	for slot in live {
 		entry := decode_entry(disk, slot)
-		if entry.name == DOT_NAME || entry.name == DOT_DOT_NAME {
+		if is_dot_entry(entry.name) {
 			continue
 		}
 		detail := "<DIR>" if entry.is_dir else fmt.tprintf("%d", entry.size)
+		if long {
+			detail = fmt.tprintf("%s\t%d", detail, entry.stamp)
+		}
 		fmt.sbprintf(out, "%s\t%s\n", format_name(entry), detail)
 	}
 	return ""
+}
+
+// create_directory allocates and fills a new subdirectory and adds its entry to parent. The dot entries
+// carry no stamp: only the entry in the parent does. It returns the first cluster of the new directory.
+create_directory :: proc(disk: Disk, parent: Directory, name: Name) -> (cluster: int, message: string) {
+	if message = check_room(disk, parent, true, 1, "mkdir"); message != "" {
+		return 0, message
+	}
+	chain, _ := allocate_chain(disk, 1)
+	cluster = chain[0]
+	write_chain(disk, chain, nil)
+	encode_entry(disk, Slot(SECTOR_BYTES * cluster), Entry{name = dot_name(), is_dir = true, cluster = cluster})
+	encode_entry(
+		disk,
+		Slot(SECTOR_BYTES * cluster + entry_bytes(disk)),
+		Entry{name = dot_dot_name(), is_dir = true, cluster = int(parent)},
+	)
+	return cluster, add_entry(disk, parent, Entry{name = name, is_dir = true, cluster = cluster})
+}
+
+// create_file allocates a chain for the data, writes it and adds the entry to parent.
+create_file :: proc(disk: Disk, parent: Directory, name: Name, data: []byte, path: string) -> string {
+	if message := check_room(disk, parent, true, clusters_for(len(data)), path); message != "" {
+		return message
+	}
+	chain, _ := allocate_chain(disk, clusters_for(len(data)))
+	write_chain(disk, chain, data)
+	entry := Entry{name = name, size = len(data)}
+	if len(chain) > 0 {
+		entry.cluster = chain[0]
+	}
+	return add_entry(disk, parent, entry)
 }
 
 command_mkdir :: proc(disk: Disk, path: string) -> string {
@@ -86,40 +119,20 @@ command_mkdir :: proc(disk: Disk, path: string) -> string {
 	if message != "" {
 		return message
 	}
-	chain, ok := allocate_chain(disk, 1)
-	if !ok {
-		return "not enough space on the disk"
-	}
-	cluster := chain[0]
-	write_chain(disk, chain, nil)
-	encode_entry(disk, Slot(SECTOR_BYTES * cluster), Entry{name = DOT_NAME, is_dir = true, cluster = cluster})
-	encode_entry(
-		disk,
-		Slot(SECTOR_BYTES * cluster + ENTRY_BYTES),
-		Entry{name = DOT_DOT_NAME, is_dir = true, cluster = int(parent)},
-	)
-	return add_entry(disk, parent, Entry{name = name, is_dir = true, cluster = cluster})
+	_, message = create_directory(disk, parent, name)
+	return message
 }
 
 command_put :: proc(disk: Disk, host_path, path: string) -> string {
-	data, read_error := os.read_entire_file(host_path, context.temp_allocator)
-	if read_error != nil {
-		return fmt.tprintf("host file %s: %s", host_path, os.error_string(read_error))
-	}
-	parent, name, message := new_entry_parent(disk, path)
+	data, message := read_host_file(host_path)
 	if message != "" {
 		return message
 	}
-	chain, ok := allocate_chain(disk, (len(data) + SECTOR_BYTES - 1) / SECTOR_BYTES)
-	if !ok {
-		return fmt.tprintf("%s: not enough space on the disk", path)
+	parent, name, parent_message := new_entry_parent(disk, path)
+	if parent_message != "" {
+		return parent_message
 	}
-	write_chain(disk, chain, data)
-	entry := Entry{name = name, size = len(data)}
-	if len(chain) > 0 {
-		entry.cluster = chain[0]
-	}
-	return add_entry(disk, parent, entry)
+	return create_file(disk, parent, name, data, path)
 }
 
 command_get :: proc(disk: Disk, path, host_path: string) -> string {
@@ -149,8 +162,7 @@ directory_is_empty :: proc(disk: Disk, dir: Directory) -> (empty: bool, message:
 		return false, live_message
 	}
 	for slot in live {
-		name := decode_entry(disk, slot).name
-		if name != DOT_NAME && name != DOT_DOT_NAME {
+		if !is_dot_entry(decode_entry(disk, slot).name) {
 			return false, ""
 		}
 	}

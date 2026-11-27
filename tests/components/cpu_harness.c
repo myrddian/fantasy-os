@@ -45,7 +45,7 @@ void bench_init(Bench *bench, const Program *program)
     bench->rom = calloc(CONS32_ROM_BYTES, 1);
     bench->devices = calloc(CONS32_DEVICE_BYTES, 1);
     assert(bench->cpu && bench->ram && bench->rom && bench->devices);
-    cons32_devices_reset(bench->devices);
+    cons32_devices_reset(bench->devices, CONS32_RAM_BYTES);
     cons32_cpu_init(bench->cpu);
     assert(cons32_cpu_load_program(bench->cpu, program->control, program->dispatch) == 1);
 }
@@ -67,8 +67,8 @@ static uint64_t respond(Bench *bench, const BusEvent *request)
         return cons32_devices_bus(bench->devices, request->command, request->address,
                                   request->data, request->lanes);
     }
-    return cons32_memory_cycle(bench->ram, bench->rom, request->command, request->address,
-                               request->data, request->lanes, request->waited);
+    return cons32_memory_cycle(bench->ram, bench->rom, CONS32_RAM_BYTES, request->command,
+                               request->address, request->data, request->lanes, request->waited);
 }
 
 uint32_t run_edges(Bench *bench, uint32_t n)

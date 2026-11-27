@@ -24,7 +24,7 @@ static void layout_constants(void)
     assert(CONS32_RASTER_1024_PAGE0_OFFSET == 13470592);
     assert(CONS32_RASTER_1024_PAGE1_OFFSET == 14257024);
     assert(CONS32_DEVICE_BYTES == 15043456);
-    assert(cons32_cpu_abi_version() == 10);
+    assert(cons32_cpu_abi_version() == 11);
 }
 
 static void video_reset_values(uint8_t *state)
@@ -38,7 +38,7 @@ static void video_reset_values(uint8_t *state)
         [VIDEO_BACK_SIZE] = 0x01e00280,
         [VIDEO_FRONT_SIZE] = 0x01e00280,
     };
-    cons32_devices_reset(state);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
     for (uint32_t word = 0; word < 64; word++) {
         assert(video_read(state, (enum video_word)word) == expected[word]);
     }

@@ -6,9 +6,9 @@ import cpu "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
 // Kernel-level debugging tools (ADR 0011 "Debugging through MCP"). They read only the records of
-// spec/abi/kernel-v1.md, found through the info block at 003FFF00, and decode them with
-// machine.read_kernel_view. task_list and symbol_lookup are tool errors without a valid info
-// block, and crash_report then shows the CPU alone.
+// spec/abi/kernel-v2.md, found through the info block at 00001000 (or a v1 kernel's at 003FFF00),
+// and decode them with machine.read_kernel_view. task_list and symbol_lookup are tool errors
+// without a valid info block, and crash_report then shows the CPU alone.
 
 KERNEL_TOOL_COUNT :: 3
 
@@ -43,11 +43,12 @@ call_kernel_tool :: proc(system: ^machine.Machine, call: Reply, name: string, ar
 kernel_error_message :: proc(error: machine.Kernel_Error) -> string {
 	switch error {
 	case .No_Kernel:
-		return "No kernel is running: the info block at 003FFF00 lacks the magic C32K"
+		return "No kernel is running: neither 00001000 nor 003FFF00 holds an info block with the magic C32K"
 	case .Bad_Version:
-		return "The kernel info block is not version 1"
+		return "The kernel info block is not version 2 at 00001000 or version 1 at 003FFF00"
 	case .Bad_Layout:
-		return "The kernel info block gives a record that is misaligned or leaves RAM, or a task capacity other than 64"
+		return "The kernel info block gives a record that is misaligned or leaves RAM, a task capacity other " +
+			"than 64 or a memory map that does not fit RAM"
 	case .Truncated_Symbols:
 		return "The kernel symbol table is truncated: its count exceeds its capacity or it runs past RAM"
 	case .Corrupt_Record:

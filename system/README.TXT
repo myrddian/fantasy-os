@@ -2,7 +2,11 @@ CONS-32 system disk
 
 /BIN system programs, /BIN/TST test programs, /DEMO demos, /MUSIC MODs.
 Programs are ELF objects (spec/abi/elf-v1.md) that TaskRun loads.
+A heap starts small and grows from the pool as its program allocates.
 A bare name runs from /BIN, else /DEMO. Tests need a path.
+/BIN/CC compiles, /BIN/LD links and /BIN/MAKE builds programs on the machine.
+CC finds the system headers in /SYS/INCLUDE. /SRC/T is a project to try:
+cd /SRC/T, then run MAKE, then run ./HELLO.
 
 run copper  Play Copper Steps
 run synth   Play the synth demo

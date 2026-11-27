@@ -85,50 +85,88 @@ static void push(Cons32Buddy *heap, Block *block, uint32_t order)
     *head = block;
 }
 
-/* Takes block out of the free list of order. Returns 0, changing nothing, when its links do not
- * hold: a link outside the arenas, or no prev while it is not the head. */
+/* Whether a whole block of order can start at address: in an arena, within its root's order and
+ * at a multiple of its size in that root. Every block reached through a link is checked so before
+ * anything is written to it, since a split writes a header half a block above it. */
+static int block_fits(const Cons32Buddy *heap, uint32_t address, uint32_t order)
+{
+    uint32_t slot = buddy_slot_of(heap, address);
+    uint32_t top;
+    uint32_t root;
+
+    if (slot == NO_SLOT) {
+        return 0;
+    }
+    root = buddy_find_root(&heap->arenas[slot], address, &top);
+    return order <= top && (address - root) % (1u << order) == 0;
+}
+
+/* Whether block's links in the free list of order hold: each a whole block of that order, and no
+ * prev only for the head. */
+static int links_hold(const Cons32Buddy *heap, const Block *block, uint32_t order)
+{
+    const Block *next = block->next;
+    const Block *prev = block->prev;
+
+    return (next == NULL || block_fits(heap, (uint32_t)next, order)) &&
+           (prev == NULL || block_fits(heap, (uint32_t)prev, order)) &&
+           (prev != NULL || heap->free_blocks[order - MIN_ORDER] == block);
+}
+
+/* Takes block, whose links hold, out of the free list of order. */
+static void unlink_held(Cons32Buddy *heap, Block *block, uint32_t order)
+{
+    if (block->prev != NULL) {
+        block->prev->next = block->next;
+    } else {
+        heap->free_blocks[order - MIN_ORDER] = block->next;
+    }
+    if (block->next != NULL) {
+        block->next->prev = block->prev;
+    }
+}
+
+/* Takes block out of the free list of order. Returns 0 and reports misuse, changing nothing, when
+ * its links do not hold. */
 static int unlink_block(Cons32Buddy *heap, Block *block, uint32_t order)
 {
-    Block **head = (Block **)&heap->free_blocks[order - MIN_ORDER];
-    Block *next = block->next;
-    Block *prev = block->prev;
-
-    if ((next != NULL && buddy_slot_of(heap, (uint32_t)next) == NO_SLOT) ||
-        (prev != NULL && buddy_slot_of(heap, (uint32_t)prev) == NO_SLOT) ||
-        (prev == NULL && *head != block)) {
+    if (!links_hold(heap, block, order)) {
         buddy_misuse(heap);
         return 0;
     }
-    if (prev != NULL) {
-        prev->next = next;
-    } else {
-        *head = next;
-    }
-    if (next != NULL) {
-        next->prev = prev;
-    }
+    unlink_held(heap, block, order);
     return 1;
 }
 
-/* Frees each root of arena slot, or with take set unlinks each, which must then be free whole.
- * Returns 0 when a root is not. */
+/* Frees each root of arena slot, or with take set unlinks each. To take, every root must first be
+ * free whole with links that hold, so that a heap found broken loses no root from its lists;
+ * otherwise this reports misuse and returns 0, changing nothing. */
 static int walk_roots(Cons32Buddy *heap, uint32_t slot, int take)
 {
     const Cons32BuddyArena *arena = &heap->arenas[slot];
-    uint32_t at = arena->base;
-    uint32_t remaining = arena->pages;
+    int pass;
 
-    while (remaining > 0) {
-        uint32_t pages = root_pages(remaining);
-        uint32_t order = root_order(pages);
+    for (pass = take ? 0 : 1; pass < 2; pass++) {
+        uint32_t at = arena->base;
+        uint32_t remaining = arena->pages;
 
-        if (!take) {
-            push(heap, (Block *)at, order);
-        } else if (((Block *)at)->tag != (order | FREE) || !unlink_block(heap, (Block *)at, order)) {
-            return 0;
+        while (remaining > 0) {
+            uint32_t pages = root_pages(remaining);
+            uint32_t order = root_order(pages);
+            Block *root = (Block *)at;
+
+            if (pass == 0 && (root->tag != (order | FREE) || !links_hold(heap, root, order))) {
+                buddy_misuse(heap);
+                return 0;
+            }
+            if (pass == 1 && take) {
+                unlink_held(heap, root, order);
+            } else if (pass == 1) {
+                push(heap, root, order);
+            }
+            at += pages * PAGE_BYTES;
+            remaining -= pages;
         }
-        at += pages * PAGE_BYTES;
-        remaining -= pages;
     }
     return 1;
 }
@@ -158,8 +196,12 @@ Block *buddy_take_block(Cons32Buddy *heap, uint32_t order)
         return NULL;
     }
     block = (Block *)heap->free_blocks[k - MIN_ORDER];
+    if (!block_fits(heap, (uint32_t)block, k)) {
+        buddy_misuse(heap);
+        return NULL;
+    }
     slot = buddy_slot_of(heap, (uint32_t)block);
-    if (slot == NO_SLOT || !unlink_block(heap, block, k)) {
+    if (!unlink_block(heap, block, k)) {
         return NULL;
     }
     while (k > order) {
@@ -189,7 +231,7 @@ void buddy_merge(Cons32Buddy *heap, Block *block, uint32_t slot)
             break;
         }
         if (!unlink_block(heap, (Block *)other, order)) {
-            return;
+            break; /* reported; the block merged so far still goes on its list */
         }
         if (other < address) {
             address = other;

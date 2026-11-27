@@ -255,6 +255,32 @@ static int misuse(void)
     return 0;
 }
 
+/* A free block's link rewritten to the last 16 bytes of the arena, where no 32 KiB block fits, is
+ * misuse when an allocation would take the block and split what the link names. The page above
+ * the arena stays as it was. */
+static int misuse_split(void)
+{
+    char *run = malloc(17u * PAGE);
+    BlockLinks *links;
+    uint32_t i;
+
+    memset(run + 16u * PAGE, 0x5A, PAGE);
+    cons32_buddy_create(&heap, run, 16, &test_grow, &test_give);
+    heap.bad = &test_bad;
+    bad_count = 0;
+    grow_fails = 1;
+    CHECK(cons32_buddy_alloc(&heap, 20) != NULL);
+    links = (BlockLinks *)(run + 32768u + 8u); /* the payload of the free 32 KiB block */
+    links->next = run + 16u * PAGE - 16u;
+    CHECK(cons32_buddy_alloc(&heap, 32768u - 8u) == NULL && bad_count == 1u);
+    CHECK(cons32_buddy_alloc(&heap, 16384u - 8u) != NULL && bad_count == 1u);
+    for (i = 0; i < PAGE; i++) {
+        CHECK(run[16u * PAGE + i] == 0x5A);
+    }
+    free(run);
+    return 0;
+}
+
 int main(void)
 {
     int line = small_blocks();
@@ -265,6 +291,7 @@ int main(void)
     line = line != 0 ? line : failed_growth();
     line = line != 0 ? line : realloc_keeps();
     line = line != 0 ? line : misuse();
+    line = line != 0 ? line : misuse_split();
     if (line == 0) {
         Print("buddy: all tests passed\n");
     }

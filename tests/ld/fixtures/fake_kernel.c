@@ -1,6 +1,7 @@
 // The kernel calls that the C library makes, so that a program linked with it runs under
 // elflink (tests/ld/libc.sh): task 3 with a first run of 16 pages in BSS and no further pages,
-// and TaskExit as elflink's exit, which halts with the exit code as TOS.
+// and TaskExit as elflink's exit, which halts with the exit code as TOS. One task runs, so the
+// heap lock only counts its depth, and an unlock without a lock exits with -4 as the kernel's.
 #include <kernel.h>
 #include <stdlib.h>
 
@@ -8,6 +9,7 @@
 #define PAGE 4096u
 
 static char pool[(FIRST_PAGES + 1u) * PAGE];
+static uint32_t lock_depth;
 
 uint32_t fake_first_run(void)
 {
@@ -50,4 +52,17 @@ void PagesGive(uint32_t base)
 void TaskExit(int32_t code)
 {
     exit(code);
+}
+
+void ProgramLock(void)
+{
+    lock_depth++;
+}
+
+void ProgramUnlock(void)
+{
+    if (lock_depth == 0) {
+        exit(-4);
+    }
+    lock_depth--;
 }

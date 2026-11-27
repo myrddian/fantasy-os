@@ -156,6 +156,13 @@ void PagesGive(uint32_t base);
  * It is read-only: there is no raw write. */
 int32_t DiskRead(uint32_t lba, uint8_t *buf);
 
+/* The C library's heap lock, which malloc, free, realloc and calloc hold around their heap work
+ * (spec/abi/kernel-v2.md#program-lock). It nests: interrupts come back on only at the outermost
+ * ProgramUnlock. Today it holds interrupts off; a later kernel may make it a mutex per program,
+ * with the same names and meaning. A ProgramUnlock without ProgramLock ends the caller with -4. */
+void ProgramLock(void);
+void ProgramUnlock(void);
+
 /* The session program that /SYS/BOOT.CFG names (spec/abi/kernel-v1.md#session). */
 const char *SessionPath(void);
 

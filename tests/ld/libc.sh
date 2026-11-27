@@ -37,7 +37,7 @@ check_libc_object() {
     else
         pass
         expect_names "libc.o globals" '$2 == "G" && $3 != "UND"' "$LIBC_API"
-        expect_names "libc.o imports" '$3 == "UND"' "PagesGive PagesTake TaskExit TaskId TaskMem cons32_puts"
+        expect_names "libc.o imports" '$3 == "UND"' "PagesGive PagesTake ProgramLock ProgramUnlock TaskExit TaskId TaskMem cons32_puts"
     fi
 }
 
@@ -85,7 +85,7 @@ check_libc_resolution() {
     fi
     expect_names "libc malloc defined" '$3 != "UND" && $5 == "malloc"' "malloc"
     expect_names "libc imports" '$3 == "UND"' \
-        "PagesGive PagesTake TaskExit TaskId TaskMem cons32_puts fake_first_run"
+        "PagesGive PagesTake ProgramLock ProgramUnlock TaskExit TaskId TaskMem cons32_puts fake_first_run"
     expect_names "libc globals" '$2 == "G" && $3 != "UND"' "__cc_entry"
     if ! "$ld" --nostdlib -o "$scratch/bare.o" "$scratch/alloc-main.o" 2> "$scratch/err" ||
         ! symbols_of "$scratch/bare.o"; then

@@ -39,6 +39,23 @@ void kernel_unlock(void)
     }
 }
 
+/* The C library's heap lock (spec/abi/kernel-v2.md#program-lock). Today it is the kernel lock,
+ * which on one CPU with timer preemption keeps every other task out. An unlock that the calling
+ * task does not hold ends it with -4, because kernel_unlock would panic. */
+void ProgramLock(void)
+{
+    kernel_lock();
+}
+
+void ProgramUnlock(void)
+{
+    if (depth == 0) {
+        kernel_lock();
+        task_end(current, KERR_INVALID);
+    }
+    kernel_unlock();
+}
+
 /* Boot runs as the idle task, with interrupts off: one lock level until sched_start. */
 void sched_init(Task *idle)
 {

@@ -312,3 +312,27 @@
 - [ ] **Step 2: Run** `make test-selfhost`. Expect PASS, with byte-identical objects and CC. Record the clocks and the wall time in README.
 - [ ] **Step 3: Run** `LC_ALL=C make test` and `make test-desktop`. Expect PASS.
 - [ ] **Step 4: Commit** `memory: small start heaps; self-host on the new layout`.
+
+### Task 7: Full kernel symbols in the debugger and MCP
+
+The owner asked for this after seeing the debugger label internal kernel code as `abort+84`: the host tools know only the kernel's exports, so every non-exported function is named after the nearest export below it.
+
+**Files:** `simulator/machine/kernel_symbols.odin` (and a new file for reading an ELF symbol table if that file nears its limit), the host options (`simulator/monitor/options.odin`, `simulator/desktop/main.odin`, `mcp/main.odin`), `mcp/kernel.odin`, the debug view's symbol resolution, README, and tests.
+
+**Interfaces:**
+- **Consumes:** Task 3's kernel object `build/kernel.o` (its `.symtab` keeps local symbols), and Task 4's info block v2, whose word at offset 44 is `__kernel_start`.
+- **Produces:**
+  - Hosts take `--symbols FILE`, an ELF v1 object. When the running kernel's info block is v2, every `STT_FUNC` and `STT_OBJECT` symbol of `.text`, `.data` and `.bss`, local or global, is placed at `__kernel_start` plus its section's offset in the kernel's layout plus its value. The layout is the boot stage's, from `kernel/reloc.c`'s rules.
+  - Resolution order for an address: a full-table symbol of the kernel region (the nearest at or below it, within the region), then the exports as today. A symbol name lookup (`mem NAME`, `break NAME`, MCP `symbol_lookup`) finds full-table names too.
+  - Without `--symbols`, or with an info block v1, behaviour is as today. A file that is not a valid ELF v1 object is a usage error that names the file.
+  - Makefile targets and README commands that start the desktop or MCP on `build/kernel.c32n` pass `--symbols build/kernel.o`.
+
+- [ ] **Step 1: Write failing tests.**
+  - With `--symbols build/kernel.o`, an address inside the kernel's idle loop or scheduler resolves to that static function's name, not `abort+N`. Check two such names chosen from `build/kernel.o`.
+  - `break` on a static kernel function name stops there.
+  - Without `--symbols`, the same address resolves as before.
+  - A text file passed as `--symbols` is a usage error.
+- [ ] **Step 2: Run** `make test`. Expect FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** `LC_ALL=C make test` and `make test-desktop`. Expect PASS.
+- [ ] **Step 5: Commit** `debug: full kernel symbols from the kernel object`.

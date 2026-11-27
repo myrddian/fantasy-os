@@ -88,15 +88,18 @@ who_line_faulted_and_with_a_kernel :: proc(t: ^testing.T) {
 	expect_contains(t, ui.who_line, "  PC ")
 	task := debugview.kernel(&v).info.current_task
 	expect_contains(t, ui.who_line, fmt.tprintf("task %d ", task))
-	// The PC's place follows it. In the idle loop, boot.c's static boot, the first code of the
-	// kernel's text, no export lies below the PC, so the place is empty there; elsewhere it is an
-	// export and an offset.
+	// The PC's place follows it. At BOOT_CLOCKS the PC is the same on every run: in the idle
+	// loop, boot.c's static boot, the first code of the kernel's text, where no export lies below
+	// it, so the place is empty there.
 	pc := debugview.cpu(&v).state.native.ir_address
 	place := debugview.resolve(&v, pc)
 	expect_contains(t, ui.who_line, fmt.tprintf("PC %08X %s ", pc, place))
-	if place != "" {
-		expect_contains(t, ui.who_line, "+")
-	}
+	// Symbol resolution itself is checked against a known export: its address and a few bytes in
+	// resolve to its name and the offset.
+	run_task, found := debugview.lookup(&v, "TaskRun")
+	testing.expect(t, found)
+	testing.expect_value(t, debugview.resolve(&v, run_task), "TaskRun+0")
+	testing.expect_value(t, debugview.resolve(&v, run_task + 4), "TaskRun+4")
 }
 
 @(test)

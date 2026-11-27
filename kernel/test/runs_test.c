@@ -1,15 +1,11 @@
 #include "test.h"
 
-#include <string.h>
-
 /* PagesTake and PagesGive (spec/abi/kernel-v2.md#page-runs): a task's own runs of pool pages, at
  * most 64 with its heap's, each freed when the task ends. The workers report through their exit
  * codes and the statics below. */
 
 #define RUN_LIMIT 64u
 #define HELD_RUNS 10u
-
-typedef void *(*MallocFn)(size_t);
 
 static volatile uint32_t foreign_base;
 static volatile uint32_t held;
@@ -73,43 +69,12 @@ static void hold_runs(void)
     sleep_forever();
 }
 
-/* More pages than the largest free run: PagesTake and a malloc of them give 0, and the task lives
- * on to exit 0. */
+/* More pages than the largest free run: PagesTake gives 0, and the task lives on to exit 0. */
 static void take_too_many(void)
 {
-    uint32_t pages = pool_largest_run() + 1u;
-
-    if (PagesTake(pages) != 0 || ((MallocFn)SymLookup("malloc"))(pages * PAGE_SIZE) != NULL) {
+    if (PagesTake(pool_largest_run() + 1u) != 0) {
         TaskExit(1);
     }
-    TaskExit(0);
-}
-
-#define LARGE_BYTES (600u * 1024u)
-
-/* Misuse of a task heap: each frees what is no longer, or never was, a live block or large run. */
-static void free_large_twice(void)
-{
-    void *p = heap_malloc(LARGE_BYTES);
-
-    heap_free(p);
-    heap_free(p);
-    TaskExit(0);
-}
-
-static void free_forged(void)
-{
-    heap_free((void *)(sched_current()->heap_base + 100u));
-    TaskExit(0);
-}
-
-static void free_small_twice(void)
-{
-    void *p = heap_malloc(20);
-
-    heap_malloc(20);
-    heap_free(p);
-    heap_free(p);
     TaskExit(0);
 }
 
@@ -179,23 +144,6 @@ bool test_pages_kill(void)
     }
     CHECK(memory_pages_used() == used + 2u + HELD_RUNS * (HELD_RUNS + 1u) / 2u);
     CHECK(TaskKill(id) == 0 && TaskWait(id) == -1);
-    CHECK(memory_pages_used() == used);
-    return true;
-}
-
-/* A second free of a large run or of a block and a free of a forged pointer end the task with -11.
- * The system heap, which holds the heap's state, and the pool are as they were. */
-bool test_heap_misuse(void)
-{
-    uint32_t used = memory_pages_used();
-    KMemInfo before;
-    KMemInfo after;
-
-    CHECK(MemInfo(&before) == 0);
-    CHECK(TaskWait(TaskSpawnFn(&free_large_twice, "large2", TASK_SYSTEM, 1)) == KERR_BAD_RUN);
-    CHECK(TaskWait(TaskSpawnFn(&free_forged, "forged", TASK_SYSTEM, 1)) == KERR_BAD_RUN);
-    CHECK(TaskWait(TaskSpawnFn(&free_small_twice, "small2", TASK_SYSTEM, 1)) == KERR_BAD_RUN);
-    CHECK(MemInfo(&after) == 0 && after.heap_bytes_used == before.heap_bytes_used);
     CHECK(memory_pages_used() == used);
     return true;
 }

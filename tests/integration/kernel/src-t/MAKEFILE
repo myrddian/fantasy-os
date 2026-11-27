@@ -2,7 +2,7 @@
 OBJS = hello.o util_with_long_name.o
 
 HELLO: $(OBJS)
-	LD --nostdlib -o HELLO $(OBJS)
+	LD -o HELLO $(OBJS)
 hello.o: hello.c greet.h
 	CC hello.c
 util_with_long_name.o: util_with_long_name.HC INC/answer.h

@@ -273,7 +273,7 @@ build/cons32cc-self.c32n: build/cons32cc $(COMPILER_SELF_SOURCES) $(COMPILER_HEA
 compiler-selfcheck: build/cons32cc-self.c32n build/cons32-monitor
 	sh tests/compiler/selfcheck.sh build/cons32cc-self.c32n build/cons32-monitor
 
-# The runtime's buddy heap, which the kernel's task heaps use, unit-tested as a bare-metal program.
+# The runtime's buddy heap, the C library's heap, unit-tested as a bare-metal program.
 test-runtime: build/cons32cc build/cons32-monitor $(COMPILER_RUNTIME) $(wildcard tests/runtime/*.c tests/runtime/*.h)
 	sh tests/runtime/run.sh build/cons32cc build/cons32-monitor compiler/runtime
 
@@ -338,7 +338,7 @@ make-selfcheck: build/cons32-make-self.c32n build/cons32-monitor
 
 # CC, LD and MAKE, the compiler, ld and make as CONS-32 programs (ADR 0015): every source compiled
 # on its own by cons32cc, with compiler/sys_cons32.c as the portability layer and a heap request,
-# then linked by cons32-ld --nostdlib against the kernel's exports, until they link the C library.
+# then linked by cons32-ld with the C library.
 # The objects go to build/cons32-objs, named for their sources.
 CONS32_CC_SOURCES = $(filter-out compiler/sys_host.c,$(COMPILER_SOURCES)) $(COMPILER_CONS32_ONLY)
 CONS32_LD_SOURCES = $(LD_SOURCES) compiler/sys_cons32.c tools/ld/heap_cons32.c
@@ -352,17 +352,17 @@ build/cons32-objs/%.o: %.c $(COMPILER_HEADERS) $(LD_HEADERS) $(MAKE_HEADERS) ker
 	mkdir -p $(@D)
 	build/cons32cc -I compiler -I kernel/include -o $@ $<
 
-build/programs/CC: $(CONS32_CC_OBJECTS) build/cons32-ld
+build/programs/CC: $(CONS32_CC_OBJECTS) build/libc.o build/cons32-ld
 	mkdir -p $(@D)
-	build/cons32-ld --nostdlib -o $@ $(CONS32_CC_OBJECTS)
+	build/cons32-ld --libc build/libc.o -o $@ $(CONS32_CC_OBJECTS)
 
-build/programs/LD: $(CONS32_LD_OBJECTS) build/cons32-ld
+build/programs/LD: $(CONS32_LD_OBJECTS) build/libc.o build/cons32-ld
 	mkdir -p $(@D)
-	build/cons32-ld --nostdlib -o $@ $(CONS32_LD_OBJECTS)
+	build/cons32-ld --libc build/libc.o -o $@ $(CONS32_LD_OBJECTS)
 
-build/programs/MAKE: $(CONS32_MAKE_OBJECTS) build/cons32-ld
+build/programs/MAKE: $(CONS32_MAKE_OBJECTS) build/libc.o build/cons32-ld
 	mkdir -p $(@D)
-	build/cons32-ld --nostdlib -o $@ $(CONS32_MAKE_OBJECTS)
+	build/cons32-ld --libc build/libc.o -o $@ $(CONS32_MAKE_OBJECTS)
 
 # The kernel (spec/abi/kernel-v1.md). The test kernel replaces main.c with the unit tests.
 KERNEL_SOURCES = $(wildcard kernel/*.c)
@@ -372,12 +372,13 @@ KERNEL_CORE_SOURCES = $(filter-out kernel/main.c,$(KERNEL_SOURCES))
 KERNEL_TEST_SOURCES = $(KERNEL_CORE_SOURCES) $(filter-out kernel/test/selfhost_main.c,$(wildcard kernel/test/*.c))
 
 # Every kernel image is the boot stage carrying one kernel object (spec/abi/elf-v1.md#the-kernel-object).
-# Each source, and the runtime but start.c and the C library's libc_start.c, is compiled on its own
-# into build/kernel-objs; ld --nostdlib merges them into build/NAME.o; scripts/words2c.sh turns that into build/NAME_object.c; and the boot stage
-# is compiled with it into build/NAME.c32n.
+# Each source, and the runtime but start.c and the C library's own libc_start.c and buddy heap, is
+# compiled on its own into build/kernel-objs; ld --nostdlib merges them into build/NAME.o;
+# scripts/words2c.sh turns that into build/NAME_object.c; and the boot stage is compiled with it
+# into build/NAME.c32n.
 KERNEL_OBJECT_CC = build/cons32cc --isa=4 -nostart -I kernel/include
-KERNEL_RUNTIME_SOURCES = $(filter-out compiler/runtime/start.c compiler/runtime/libc_start.c, \
-                         $(wildcard compiler/runtime/*.c))
+KERNEL_RUNTIME_SOURCES = $(filter-out compiler/runtime/start.c compiler/runtime/libc_start.c \
+                         compiler/runtime/buddy.c compiler/runtime/buddy_blocks.c, $(wildcard compiler/runtime/*.c))
 KERNEL_OBJECT_HEADERS = $(KERNEL_HEADERS) $(wildcard kernel/test/*.h) examples/sound/demo_boot.h
 BOOT_CC = build/cons32cc --compile-all --isa=4 -I kernel/include -I kernel
 BOOT_SOURCES = boot/stage.c kernel/elf.c kernel/reloc.c
@@ -429,7 +430,8 @@ demo-copper-blitter: build/demo-copper-blitter.c32n build/demo-copper-blitter.o 
 # /BIN/TST holds each test program as a program object named by its stem, /DEMO holds the demo
 # programs, /MUSIC holds the bundled MOD, /README.TXT describes the disk and /SYS/BOOT.CFG names
 # the session program that the kernel runs at boot. /BIN/CC, /BIN/LD and /BIN/MAKE are the compiler,
-# ld and make, /SYS/INCLUDE holds the headers that CC searches after its -I directories, and /SRC/T
+# ld and make, /SYS/LIB/LIBC.O is the C library that LD links into each program (build/libc.o),
+# /SYS/INCLUDE holds the headers that CC searches after its -I directories, and /SRC/T
 # the sources and MAKEFILE of the compile-link-run tests (tests/integration/kernel/cc_ld.sh and
 # make.sh).
 SYS_INCLUDE_FILES = $(wildcard compiler/runtime/include/*.h) kernel/include/kernel.h
@@ -438,8 +440,70 @@ SRC_T_INC_FILES = $(wildcard tests/integration/kernel/src-t/INC/*.h)
 KERNEL_PROGRAMS = $(wildcard tests/kernel/programs/*.c tests/kernel/programs/*.HC)
 SHELL_SOURCES = $(wildcard system/shell/*.HC)
 MOD_SOURCES = $(wildcard system/sound/mod_*.HC) system/sound/mod.h
-SOUND_PROGRAMS = build/modplay.o build/copper.o build/synthdemo.o
 COPBLIT_SOURCES = $(wildcard system/graphics/*.c)
+
+# Every program on the disk is compiled by cons32cc into build/system-objs or build/tst-objs, then
+# linked by cons32-ld with the C library into build/programs or build/tst. Each test program
+# becomes build/tst/NAME, put on the disk as /BIN/TST/NAME in uppercase. TST_LD_FLAGS_NAME
+# replaces --libc for one that links otherwise: EXPORT and DUPE export a function and NOLIBC
+# links no library. LIBRARY, a library object, is no program to link and goes on as it is.
+TST_NAMES = $(basename $(notdir $(KERNEL_PROGRAMS)))
+TST_PROGRAMS = $(addprefix build/tst/,$(TST_NAMES))
+TST_OBJECTS = $(addprefix build/tst-objs/,$(addsuffix .o,$(TST_NAMES)))
+TST_LD_FLAGS_export = --libc build/libc.o --export Twice
+TST_LD_FLAGS_dupe = --libc build/libc.o --export TaskYield
+TST_LD_FLAGS_nolibc = --nostdlib
+SYSTEM_PROGRAMS = build/programs/SHELL build/programs/MODPLAY build/programs/COPPER build/programs/SYNTH \
+                  build/programs/COPBLIT
+
+build/tst-objs/%.o: tests/kernel/programs/%.c $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc -I kernel/include -o $@ $<
+
+build/tst-objs/%.o: tests/kernel/programs/%.HC $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc -I kernel/include -o $@ $<
+
+build/tst-objs/argvq.o: tests/kernel/programs/argv.c
+
+# The objects are kept, as the system programs' are, for --symbols.
+.SECONDARY: $(TST_OBJECTS)
+
+build/tst/%: build/tst-objs/%.o build/libc.o build/cons32-ld
+	mkdir -p $(@D)
+	build/cons32-ld $(or $(TST_LD_FLAGS_$*),--libc build/libc.o) -o $@ $<
+
+build/tst/library: build/tst-objs/library.o
+	mkdir -p $(@D)
+	cp $< $@
+
+build/system-objs/SHELL.o: $(SHELL_SOURCES) system/shell/shell.h $(KERNEL_HEADERS) build/cons32cc \
+                           $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc -I kernel/include -o $@ system/shell/shell.HC
+
+build/system-objs/MODPLAY.o: system/sound/modplay.HC $(MOD_SOURCES) $(KERNEL_HEADERS) build/cons32cc \
+                             $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc -I kernel/include -o $@ $<
+
+build/system-objs/COPPER.o: system/sound/copper.HC $(MOD_SOURCES) $(KERNEL_HEADERS) build/cons32cc \
+                            $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc -I kernel/include -o $@ $<
+
+build/system-objs/SYNTH.o: system/sound/synthdemo.HC $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc -I kernel/include -o $@ $<
+
+build/system-objs/COPBLIT.o: $(COPBLIT_SOURCES) system/graphics/copblit.h $(KERNEL_HEADERS) \
+                             build/cons32cc $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc --compile-all -c -I kernel/include -o $@ $(COPBLIT_SOURCES)
+
+$(SYSTEM_PROGRAMS): build/programs/%: build/system-objs/%.o build/libc.o build/cons32-ld
+	mkdir -p $(@D)
+	build/cons32-ld --libc build/libc.o -o $@ $<
 
 build/cons32-modgen: tools/modgen/main.odin | build
 	$(ODIN) build tools/modgen $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@
@@ -448,42 +512,28 @@ build/test.mod: build/cons32-modgen
 	$< > $@.tmp
 	mv $@.tmp $@
 
-build/modplay.o build/copper.o: build/%.o: system/sound/%.HC $(MOD_SOURCES) $(KERNEL_HEADERS) \
-                               build/cons32cc $(COMPILER_RUNTIME)
-	build/cons32cc -I kernel/include -o $@ $<
-
-build/synthdemo.o: system/sound/synthdemo.HC $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
-	build/cons32cc -I kernel/include -o $@ $<
-
-build/copblit.o: $(COPBLIT_SOURCES) system/graphics/copblit.h $(KERNEL_HEADERS) \
-                 build/cons32cc $(COMPILER_RUNTIME)
-	build/cons32cc --compile-all -c -I kernel/include -o $@ $(COPBLIT_SOURCES)
-
-build/system.img: $(KERNEL_PROGRAMS) $(SHELL_SOURCES) system/shell/shell.h kernel/include/kernel.h \
-                  system/README.TXT system/BOOT.CFG build/cons32cc build/cons32-disk $(SOUND_PROGRAMS) \
-                  build/copblit.o build/test.mod build/programs/CC build/programs/LD build/programs/MAKE \
-                  $(SRC_T_FILES) $(SRC_T_INC_FILES)
+build/system.img: $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) system/README.TXT system/BOOT.CFG build/cons32-disk \
+                  build/libc.o build/test.mod build/programs/CC build/programs/LD build/programs/MAKE \
+                  $(SYS_INCLUDE_FILES) $(SRC_T_FILES) $(SRC_T_INC_FILES)
 	rm -f $@.tmp
-	mkdir -p build/programs
 	build/cons32-disk $@.tmp format
 	build/cons32-disk $@.tmp mkdir /BIN
 	build/cons32-disk $@.tmp mkdir /BIN/TST
 	build/cons32-disk $@.tmp mkdir /DEMO
 	build/cons32-disk $@.tmp mkdir /MUSIC
-	for f in $(KERNEL_PROGRAMS); do \
-		stem=$$(basename "$$f" | sed 's/\.[^.]*$$//' | tr a-z A-Z); \
-		build/cons32cc -I kernel/include -o "build/programs/$$stem.o" "$$f" && \
-		build/cons32-disk $@.tmp put "build/programs/$$stem.o" "/BIN/TST/$$stem" || exit 1; \
+	for f in $(TST_PROGRAMS); do \
+		build/cons32-disk $@.tmp put "$$f" "/BIN/TST/$$(basename "$$f" | tr a-z A-Z)" || exit 1; \
 	done
-	build/cons32cc -I kernel/include -o build/programs/SHELL.o system/shell/shell.HC
-	build/cons32-disk $@.tmp put build/programs/SHELL.o /BIN/SHELL
+	build/cons32-disk $@.tmp put build/programs/SHELL /BIN/SHELL
 	build/cons32-disk $@.tmp put system/README.TXT /README.TXT
 	build/cons32-disk $@.tmp mkdir /SYS
 	build/cons32-disk $@.tmp put system/BOOT.CFG /SYS/BOOT.CFG
-	build/cons32-disk $@.tmp put build/modplay.o /BIN/MODPLAY
-	build/cons32-disk $@.tmp put build/copper.o /DEMO/COPPER
-	build/cons32-disk $@.tmp put build/synthdemo.o /DEMO/SYNTH
-	build/cons32-disk $@.tmp put build/copblit.o /DEMO/COPBLIT
+	build/cons32-disk $@.tmp mkdir /SYS/LIB
+	build/cons32-disk $@.tmp put build/libc.o /SYS/LIB/LIBC.O
+	build/cons32-disk $@.tmp put build/programs/MODPLAY /BIN/MODPLAY
+	build/cons32-disk $@.tmp put build/programs/COPPER /DEMO/COPPER
+	build/cons32-disk $@.tmp put build/programs/SYNTH /DEMO/SYNTH
+	build/cons32-disk $@.tmp put build/programs/COPBLIT /DEMO/COPBLIT
 	build/cons32-disk $@.tmp put build/test.mod /MUSIC/TEST.MOD
 	build/cons32-disk $@.tmp put build/programs/CC /BIN/CC
 	build/cons32-disk $@.tmp put build/programs/LD /BIN/LD
@@ -535,15 +585,15 @@ test-kernel-tools: $(KERNEL_DEPS) build/kernel.o build/kernel-panic.o $(BOOT_SOU
 		build/kernel.c32n kernel/exports.c build/cons32-disk build/system.img build/cons32-ld build/kernel.o \
 		build/kernel-panic.o
 
-test-kernel-make: $(KERNEL_DEPS) build/cons32-make
+test-kernel-make: $(KERNEL_DEPS) build/cons32-make build/libc.o
 	sh tests/integration/kernel/make.sh build/cons32-mcp build/kernel.c32n build/system.img \
-		build/cons32-make build/cons32cc build/cons32-ld
+		build/cons32-make build/cons32cc build/cons32-ld build/libc.o
 
 # The kernel scripts that together take over 60 seconds: the shell, session boot, the page pool and
 # the compiler and linker on CONS-32.
-test-kernel-slow: $(KERNEL_DEPS)
+test-kernel-slow: $(KERNEL_DEPS) build/libc.o
 	sh tests/integration/kernel_slow.sh build/cons32-mcp build/cons32-monitor build/cons32cc \
-		build/kernel.c32n build/cons32-ld build/cons32-disk build/system.img kernel/exports.c
+		build/kernel.c32n build/cons32-ld build/cons32-disk build/system.img kernel/exports.c build/libc.o
 
 test-sound-software: build/cons32-mcp build/kernel.c32n build/system.img $(SOUND_DEMO_IMAGES)
 	sh tests/integration/modgen.sh build/cons32-modgen build/test.mod
@@ -595,10 +645,10 @@ test-desktop: build/cons32-desktop build/cons32-disk build/devices-demo.c32n bui
 # self-host kernel runs make in /SRC/CC on build/selfhost.img, and the compiler CONS-32 builds
 # there must equal build/programs/CC and its objects byte for byte.
 test-selfhost: build/cons32-monitor build/kernel-selfhost.c32n build/selfhost.img build/kernel.c32n \
-               build/cons32-disk build/cons32cc build/cons32-ld build/programs/CC
+               build/cons32-disk build/cons32cc build/cons32-ld build/libc.o build/programs/CC
 	sh tests/integration/selfhost.sh build/cons32-monitor build/kernel-selfhost.c32n build/selfhost.img \
 	    build/selfhost-out.img build/kernel.c32n build/cons32-disk build/cons32cc build/cons32-ld \
-	    build/programs/CC $(CONS32_CC_OBJECTS)
+	    build/libc.o build/programs/CC $(CONS32_CC_OBJECTS)
 
 check:
 	sh scripts/check-structure.sh

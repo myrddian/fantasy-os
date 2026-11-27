@@ -2,16 +2,16 @@
 
 #include <string.h>
 
-/* Program arguments (spec/abi/kernel-v1.md#programs). TaskRunWith's path and argument string go
- * into the new task's heap as one allocation: argv, argc + 1 words, then the path and the words
- * of the arguments, each with its NUL. The arguments split at runs of spaces, so leading,
- * trailing and repeated spaces make no empty words, and there is no quoting. argv[0] is the
- * path and argv[argc] is NULL.
+/* Program arguments (spec/abi/kernel-v2.md#programs). TaskRunWith's path and argument string go
+ * into a run of the new task's own, apart from its heap, which the C library takes whole: argv,
+ * argc + 1 words, then the path and the words of the arguments, each with its NUL. The arguments
+ * split at runs of spaces, so leading, trailing and repeated spaces make no empty words, and there
+ * is no quoting. argv[0] is the path and argv[argc] is NULL.
  *
  * Both strings are the caller's memory. args_measure checks them before anything is taken: each
  * must start in RAM and have its NUL in RAM, found by a scan that never reads at or past RAM_SIZE,
- * as the device range has side effects. It runs without the lock, so under the lock args_place only
- * copies the measured bytes into an allocation that already succeeded, and nothing it reads can
+ * as the device range has side effects. It runs without the lock, so under the lock args_place
+ * only copies the measured bytes into a run that was already taken, and nothing it reads can
  * trap. */
 
 /* The length of the string at s, or -4 when it does not start in RAM or has no NUL there. */
@@ -88,29 +88,26 @@ static uint32_t split(const char *s, uint32_t length, char *out, char **argv, ui
     return count;
 }
 
-/* Places measured args in task's heap, or records none for NULL. Returns 0, or -3 when the task
- * has no heap of its own or the heap cannot hold them, having changed nothing. Called with the
- * lock held, before the task runs. */
-int32_t args_place(Task *task, const TaskArgs *args)
+/* The bytes that measured args take: the argv table and both strings with their NULs. */
+uint32_t args_bytes(const TaskArgs *args)
 {
-    uint32_t table;
+    return (args->argc + 1u) * (uint32_t)sizeof(char *) + args->path_length + 1u +
+           args->args_length + 1u;
+}
+
+/* Places measured args at at, which holds args_bytes of them, or records none for NULL. Called
+ * with the lock held, before the task runs. */
+void args_place(Task *task, const TaskArgs *args, void *at)
+{
     uint32_t argc;
-    char **argv;
+    char **argv = at;
 
     if (args == NULL) {
         task->argv = NULL;
         task->argc = 0;
-        return 0;
+        return;
     }
-    if (task->heap_base == 0) {
-        return KERR_NO_SPACE;
-    }
-    table = (args->argc + 1u) * (uint32_t)sizeof(char *);
-    argv = cons32_buddy_alloc(task->heap, table + args->path_length + 1u + args->args_length + 1u);
-    if (argv == NULL) {
-        return KERR_NO_SPACE;
-    }
-    argv[0] = (char *)argv + table;
+    argv[0] = (char *)(argv + args->argc + 1u);
     memcpy(argv[0], args->path, args->path_length);
     argv[0][args->path_length] = 0;
     argc = 1u + split(args->args, args->args_length, argv[0] + args->path_length + 1u, argv + 1,
@@ -118,7 +115,6 @@ int32_t args_place(Task *task, const TaskArgs *args)
     argv[argc] = NULL;
     task->argv = argv;
     task->argc = (int32_t)argc;
-    return 0;
 }
 
 /* The caller's arguments: argc through argc unless it is NULL, and argv. A task that is no

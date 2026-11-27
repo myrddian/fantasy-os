@@ -88,14 +88,15 @@ static void build_long_args(void)
 }
 
 /* An empty string and one of spaces give argc 1. 3,002 bytes of arguments, with leading,
- * trailing and doubled spaces, give their three words. A 2-page heap is a page of side table and
- * a 4 KiB root, which holds a short argument but not 4,200 bytes of them: those are -3 with
- * nothing left behind. A task that was not run with arguments, such as this one, sees
- * argc 0 and an argv of one NULL. */
+ * trailing and doubled spaces, give their three words. The arguments lie in a run of their own,
+ * not in the heap that the C library takes whole, so 4,200 bytes of them reach a program with a
+ * 2-page heap intact. A task that was not run with arguments, such as this one, sees argc 0 and
+ * an argv of one NULL. */
 bool test_load_argv_edges(void)
 {
     static const char *const none[] = { QUIET_PATH };
     static const char *const one[] = { QUIET_PATH, "a" };
+    const char *huge[2];
     const char *words[4];
     LoadSnapshot before;
     int32_t argc = -1;
@@ -110,13 +111,15 @@ bool test_load_argv_edges(void)
     words[2] = word_b;
     words[3] = word_c;
     fill(huge_args, 'z', HUGE_LENGTH);
+    huge[0] = QUIET_PATH;
+    huge[1] = huge_args;
     load_snapshot(&before);
     CHECK(strlen(long_args) == 3002u);
     CHECK(run_argv(QUIET_PATH, "", 0) == argv_code(none, 1));
     CHECK(run_argv(QUIET_PATH, "      ", 0) == argv_code(none, 1));
     CHECK(run_argv(QUIET_PATH, long_args, 0) == argv_code(words, 4));
     CHECK(run_argv(QUIET_PATH, "a", 2) == argv_code(one, 2));
-    CHECK(TaskRunWith(QUIET_PATH, huge_args, TASK_INTERACTIVE, 2) == KERR_NO_SPACE);
+    CHECK(run_argv(QUIET_PATH, huge_args, 2) == argv_code(huge, 2));
     CHECK(TaskRunWith(NULL, "a", TASK_INTERACTIVE, 0) == KERR_INVALID);
     argv = TaskArgv(&argc);
     CHECK(argc == 0 && argv != NULL && argv[0] == NULL);

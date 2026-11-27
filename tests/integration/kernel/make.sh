@@ -1,5 +1,5 @@
 #!/bin/sh
-# Usage: make.sh MCP KERNEL.c32n SYSTEM-IMG MAKE CC LD
+# Usage: make.sh MCP KERNEL.c32n SYSTEM-IMG MAKE CC LD LIBC
 # make as a CONS-32 program (spec/tools/make-v1.md), /BIN/MAKE on the system disk. The shell, driven
 # through MCP, runs MAKE in /SRC/T, whose MAKEFILE builds HELLO from two sources with CC and LD;
 # runs it again, when everything is up to date; runs HELLO; recompiles hello.c by hand, so that
@@ -17,6 +17,7 @@ absolute() {
 host_make=$(absolute "$4")
 host_cc=$(absolute "$5")
 host_ld=$(absolute "$6")
+libc=$(absolute "$7")
 here=$(cd "$(dirname "$0")" && pwd)
 scratch=$(mktemp -d)
 mcp_pid=
@@ -117,12 +118,13 @@ printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}' >&3
 clocks=0
 run_clocks "$BOOT_CLOCKS"
 
-# The host's make on a copy of /SRC/T, with CC and LD in PATH as the host's tools.
+# The host's make on a copy of /SRC/T, with CC and LD in PATH as the host's tools. The host's LD
+# links LIBC, the C library that LD on CONS-32 finds as /SYS/LIB/LIBC.O.
 mkdir "$scratch/host" "$scratch/bin"
 cp -R "$here/src-t/." "$scratch/host/"
 # Wrappers rather than links: cons32cc finds its runtime headers from the path it ran as.
 printf '#!/bin/sh\nexec "%s" "$@"\n' "$host_cc" >"$scratch/bin/CC"
-printf '#!/bin/sh\nexec "%s" "$@"\n' "$host_ld" >"$scratch/bin/LD"
+printf '#!/bin/sh\nexec "%s" --libc "%s" "$@"\n' "$host_ld" "$libc" >"$scratch/bin/LD"
 chmod +x "$scratch/bin/CC" "$scratch/bin/LD"
 (cd "$scratch/host" && PATH="$scratch/bin:$PATH" "$host_make") >"$scratch/host-build" ||
     fail "the host's make failed"
@@ -137,7 +139,7 @@ printf 'exit 0\n' >>"$scratch/host-build"
 cmp -s "$scratch/lines" "$scratch/host-build" ||
     fail "the machine's make printed: $(cat "$scratch/lines"), the host's: $(cat "$scratch/host-build")"
 expect_output 'run MAKE' 'CC hello.c' 'CC -I INC util_with_long_name.HC' \
-    'LD --nostdlib -o HELLO hello.o util_with_long_name.o' 'exit 0'
+    'LD -o HELLO hello.o util_with_long_name.o' 'exit 0'
 echo "make: the full build ran $took clocks"
 
 shell_run 'run MAKE HELLO'
@@ -154,7 +156,7 @@ expect_output 'run ./HELLO' 'Hello from ./HELLO, linked on CONS-32' 'twice 6, ar
 shell_run 'run CC hello.c'
 expect_output 'run CC hello.c' 'exit 0'
 shell_run 'run MAKE -f MAKEFILE'
-expect_output 'run MAKE -f MAKEFILE' 'LD --nostdlib -o HELLO hello.o util_with_long_name.o' 'exit 0'
+expect_output 'run MAKE -f MAKEFILE' 'LD -o HELLO hello.o util_with_long_name.o' 'exit 0'
 echo "make: the relink ran $took clocks"
 
 # The first failing command stops MAKE, which names the target and exits 1.

@@ -81,9 +81,9 @@ static void fill_entry(KTaskEntry *entry, const char *name, int32_t priority, ui
  * interrupts on, and fills its entry, but leaves it off the ready queues until task_start, so the
  * caller can finish setting it up first. entry is the address the table shows and start reads.
  * heap_pages of 0 gives no heap of its own: the task allocates from the system heap, as the
- * kernel's own tasks do. args, NULL for none, go into the heap (args.c). Returns the id, -4 for
- * a bad argument, -7 when 64 tasks exist or -3 when the pool has no run of heap_pages pages or
- * the arguments do not fit the heap, and changes nothing on failure. Called with the lock held,
+ * kernel's own tasks do. args, NULL for none, go into a run of their own (args.c). Returns the
+ * id, -4 for a bad argument, -7 when 64 tasks exist or -3 when the pool has no run of heap_pages
+ * pages or none for the arguments, and changes nothing on failure. Called with the lock held,
  * which the caller keeps until task_start. */
 int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int32_t priority,
                      uint32_t heap_pages, const TaskArgs *args, Task **out)
@@ -222,12 +222,6 @@ void TaskExit(int32_t code)
 {
     kernel_lock();
     task_end(sched_current(), code);
-}
-
-/* The abort export: the caller ends with exit code -1. */
-void task_abort(void)
-{
-    TaskExit(-1);
 }
 
 /* Whether task id is the kernel task, the one boot spawned to run KernelMain, which restarts

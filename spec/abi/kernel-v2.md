@@ -1,6 +1,6 @@
 # CONS-32 kernel interface v2
 
-Kernel interface v2 is [v1](kernel-v1.md) with the memory layout of [ADR 0016](../../docs/adr/0016-memory-layout.md): fixed things at the two ends of RAM and one page pool in the middle. Everything in v1 still applies, except where this file amends it: the crash record, the task table, the symbol table's entries, the errors, the exports and every call of the [core API](kernel-v1.md#core-api) keep their names and meanings. v2 adds the [page runs](#page-runs) calls, their error and [growing task heaps](#task-heaps).
+Kernel interface v2 is [v1](kernel-v1.md) with the memory layout of [ADR 0016](../../docs/adr/0016-memory-layout.md): fixed things at the two ends of RAM and one page pool in the middle. Everything in v1 still applies, except where this file amends it: the crash record, the task table, the symbol table's entries, the errors and every call of the [core API](kernel-v1.md#core-api) keep their names and meanings. v2 adds the [page runs](#page-runs) calls and their error. The kernel gives a program pages only: its heap, `malloc` and its friends, is the [C library](elf-v1.md#the-c-library)'s, linked into the program ([task heaps](#task-heaps)), and the [exports](#exports) are kernel calls only.
 
 The kernel is C, compiled by `cons32cc` into one relocatable [kernel object](elf-v1.md#the-kernel-object) for native ISA v4. The host loads a C32N v4 boot stage that carries it, and the boot stage places it below the stack slots at the top of RAM. Programs reach it only through [shims](#shims), as in v1.
 
@@ -75,11 +75,11 @@ So code and heaps grow toward each other and do not interleave, which keeps larg
 
 ## Page runs
 
-A task may hold up to 64 runs of the pool's pages: the runs of its heap and those it takes itself.
+A task may hold up to 64 runs of the pool's pages: its heap's [first run](#task-heaps), a program's [argument run](#programs) and those it takes itself.
 
-- **`U32 PagesTake(U32 pages)`** takes the top pages pages of the highest run of free pages that holds them, as `PagesAlloc` does, for the calling task, and returns the address of its first page. It returns 0, taking nothing, when pages is 0, when no run of pages free pages exists or when the task already holds 64 runs, its heap's included. The task lives on.
-- **`U0 PagesGive(U32 base)`** returns to the pool the run at base that `PagesTake` gave the calling task. A base that is not one, such as another task's run, a run of the caller's own heap, a run given back already or 0, ends the calling task with exit code -11 (`KERR_BAD_RUN`), and the call does not return. The kernel never panics for it.
-- **Ending.** Every run a task still holds, its heap's and its own, returns to the pool when it ends, however it ends: by `TaskExit`, `TaskKill` from another task, a trap or a bad `PagesGive`.
+- **`U32 PagesTake(U32 pages)`** takes the top pages pages of the highest run of free pages that holds them, as `PagesAlloc` does, for the calling task, and returns the address of its first page. It returns 0, taking nothing, when pages is 0, when no run of pages free pages exists or when the task already holds 64 runs, its first run and argument run included. The task lives on.
+- **`U0 PagesGive(U32 base)`** returns to the pool the run at base that `PagesTake` gave the calling task. A base that is not one, such as another task's run, the caller's own first heap run or argument run, a run given back already or 0, ends the calling task with exit code -11 (`KERR_BAD_RUN`), and the call does not return. The kernel never panics for it.
+- **Ending.** Every run a task still holds, its first run, its argument run and its own, returns to the pool when it ends, however it ends: by `TaskExit`, `TaskKill` from another task, a trap or a bad `PagesGive`.
 
 | Code | Name | Meaning |
 | --- | --- | --- |
@@ -89,18 +89,19 @@ A task may hold up to 64 runs of the pool's pages: the runs of its heap and thos
 
 ## Task heaps
 
-A task spawned with heap pages has a heap of its own, as in [v1](kernel-v1.md#task-heaps), but the heap grows. The exported `malloc`, `free`, `calloc` and `realloc` run a binary buddy allocator, the runtime's `cons32_buddy_` calls of `cons32.h`, over the task's heap runs. The kernel's own tasks allocate from the system heap as in v1.
+A task spawned with heap pages gets a first run of them from the kernel, as the heap of [v1](kernel-v1.md#task-heaps) was, and the kernel gives it nothing smaller than pages. `malloc`, `free`, `calloc` and `realloc` are the [C library](elf-v1.md#the-c-library)'s, linked into each program, and run a binary buddy allocator, the runtime's `cons32_buddy_` calls of `cons32.h`, in the program's own memory. The kernel keeps no allocator state for a task. The kernel's own tasks allocate from the system heap as in v1.
 
-- **First run.** The heap starts as one run of the task's heap pages: those of `TaskSpawnFn`, 16 for 0, or those of a [program](#programs)'s heap request. A program's arguments are placed in it before it can grow.
+- **First run.** The kernel gives the task one run of its heap pages: those of `TaskSpawnFn`, 16 for 0, or those of a [program](#programs)'s heap request. A program's arguments are not in it. The library's start-up takes the whole run as its first arena.
 - **Arenas and roots.** Each run is an arena. It starts with a side table, whole pages of one byte for each 16-byte granule of the roots that follow it: the fewest pages that cover the rest of the run, so a 16-page arena has a 1-page table and a 1-page run is all table, its first request growing the heap. The rest is split into power-of-two roots, largest first, so an 816-page arena is a 48-page table, a 512-page root and then a 256-page root.
 - **Blocks.** A block is a power of two from 16 bytes up to its root's size, with no header: its table entry, the byte of its first granule, holds its order and whether it is in use, and the entries of its other granules are 0. A request takes the smallest block that holds it: 16 bytes take 16, 20 bytes take 32, and a 64 KiB request a 64 KiB block, so 128 requests of 64 KiB take 8 MiB of blocks. Block addresses are offsets from the root's base. A block is split in halves down to the size a request needs, and a freed block merges with its buddy while that is free and of the same size, up to its root. A free block's first 8 bytes hold the links of its free list.
-- **Growth.** When no free block fits, the heap takes a new arena from the high end of the pool. Its roots are 16 pages while the heap holds no arena but the first, then twice the size for each arena it holds, 32, 64 and 128 pages, up to 256 pages (1 MiB), and then 256 pages at a time, never fewer than the block that the request needs. The run adds a table page for each 16 pages of roots: 17, 34, 68, 136 and 272 pages.
-- **Large requests.** A request over 512 KiB takes a run of exactly its pages, rounded up to whole pages, with no table: 600 KiB take 150 pages. `free` returns the run at once.
-- **Returning arenas.** When the last block in use of an arena other than the first is freed, the arena returns to the pool. The first run stays until the task ends.
+- **Growth.** When no free block fits, the heap takes a new arena from the high end of the pool with `PagesTake`. Its roots are 16 pages while the heap holds no arena but the first, then twice the size for each arena it holds, 32, 64 and 128 pages, up to 256 pages (1 MiB), and then 256 pages at a time, never fewer than the block that the request needs. The run adds a table page for each 16 pages of roots: 17, 34, 68, 136 and 272 pages.
+- **Large requests.** A request over 512 KiB takes a `PagesTake` run of exactly its pages, rounded up to whole pages, with no table: 600 KiB take 150 pages. `free` gives the run back at once with `PagesGive`.
+- **Returning arenas.** When the last block in use of an arena other than the first is freed, the arena goes back to the pool with `PagesGive`. The first run stays until the task ends.
 - **Failure.** `malloc`, `calloc` and `realloc` return NULL when the pool has no run for the arena or large run, or when the task holds 64 runs. `calloc` also returns NULL when count × size overflows 32 bits. `realloc` keeps the contents up to the smaller size, and returns the same pointer when the block or run already holds the new size.
-- **Runs.** The heap's runs count toward the task's 64 runs, are not `PagesTake` runs, and return to the pool with the rest when the task ends.
+- **Runs.** The heap's runs but the first are the task's `PagesTake` runs. They count toward its 64 runs and return to the pool with the rest when the task ends.
 
-- **Misuse.** A `free` or `realloc` of a pointer that is neither a live block nor a live large run, such as a second `free` of either, a pointer into the middle of a block or a forged pointer, and heap metadata that a stray write has broken, a table entry whose order does not fit its block or a free-list link that leaves the heap's arenas, end the calling task with exit code -11 (`KERR_BAD_RUN`), as a bad `PagesGive` does, without changing the heap. A pointer names a live block when it is a granule of one of the heap's arenas' roots whose table entry is in use, with an order that fits there and no more than the bytes its arena has in use. Other damage from using a block after `free`, or writing past one, corrupts only the task's own heap and is not detected.
+- **Misuse.** A `free` or `realloc` of a pointer that is neither a live block nor a live large run, such as a second `free` of either, a pointer into the middle of a block or a forged pointer, and heap metadata that a stray write has broken, a table entry whose order does not fit its block or a free-list link that leaves the heap's arenas, make the library call `abort`, which prints `abort` and ends the calling task with exit code -1, without changing the heap. A pointer names a live block when it is a granule of one of the heap's arenas' roots whose table entry is in use, with an order that fits there and no more than the bytes its arena has in use. Other damage from using a block after `free`, or writing past one, corrupts only the program's own heap and is not detected. The heap lies in the program's own memory, so the kernel and the other tasks run on.
+- **Known limit: threads.** The library's heap is one set of statics in the program. A program that allocates from more than one of its tasks, its main task and threads that `TaskSpawnFn` started, is not supported: they share the heap without a lock, and a run that a thread's request takes is the thread's, freed when the thread ends while the heap still holds it.
 
 ## Programs
 
@@ -112,16 +113,18 @@ A task spawned with heap pages has a heap of its own, as in [v1](kernel-v1.md#ta
 
 The file's run returns to the pool when `TaskRunWith` returns, and so does the code block of a run that fails. If the calling task ends during `TaskRunWith`, killed or trapped, the file's run and the block it holds are freed as it ends.
 
+**Arguments.** `TaskRunWith`'s path and argument string become argv as in [v1](kernel-v1.md#programs), but in a run of the task's own rather than in its heap: argc + 1 words of argv, then the path and each word of the arguments with their NULs, in the fewest pages that hold them, from the high end of the pool after the heap's first run. The run is the task's, counts toward its 64 [runs](#page-runs) and returns to the pool when the task ends. It is not part of the first run that [TaskMem](#memory-queries) reports, so the C library may take that run whole, and arguments of any length that the pool holds reach the program.
+
 **Heap requests** are as in v1, against the v2 pool, except that the heap a run gives is the [task heap](#task-heaps)'s first run, a size to start from and not a limit. On the system disk `/BIN/CC` and `/BIN/LD` each ask for 64 pages and `/BIN/MAKE` for 32, and each grows from there. Compiling any of CC's own sources takes CC's heap to at most 528 pages from a 16-page start, and linking CC takes LD's to 768, so the two fit the pool of the reference board at the same time.
 
-When the task ends, its code block returns to the pool as in v1. In the table of errors, -3 is: no run in the pool for the file, for the code block or for a heap of heap_pages pages or of the program's heap request, so any heap above the pool's size, or no room in the symbol table for the exports or in the new heap for the arguments. A run that fails leaves no page of the pool taken.
+When the task ends, its code block returns to the pool as in v1. In the table of errors, -3 is: no run in the pool for the file, for the code block or for a heap of heap_pages pages or of the program's heap request, so any heap above the pool's size, or no room in the symbol table for the exports or in the pool for the argument run. A run that fails leaves no page of the pool taken.
 
 ## Memory queries
 
 These are the calls of [v1](kernel-v1.md#memory-queries), with the v1 code area folded into the pool.
 
 - **`MemInfo(out)`** fills a 24-byte `KMemInfo`, six words in this order: the [page pool](#page-pool)'s size in pages and its allocated pages; the pages of its largest free run, and the pages that code blocks hold, each block counted once and a block that a `TaskRunWith` in progress holds included; and the system heap in bytes, from `__heap_start` rounded up to 8 to `__heap_end`, and the bytes of its allocated blocks, 8-byte headers included. An allocation that fails while the pool has more free pages than the largest run fails because the pool is fragmented, not full.
-- **`TaskMem(id, out)`** fills a 32-byte `KTaskMem` as in v1, except that the fourth word, its program's code block size, is in pages, and the stack slots are those of the [memory map](#memory-map). A [task heap](#task-heaps) may span several runs, which need not be adjacent: `heap_base` is its first run's base and `heap_pages` the pages of all its runs, the large ones included, but not of its `PagesTake` runs. The task table's `heap_pages` stays the size of the first run.
+- **`TaskMem(id, out)`** fills a 32-byte `KTaskMem` as in v1, except that the fourth word, its program's code block size, is in pages, and the stack slots are those of the [memory map](#memory-map). `heap_base` and `heap_pages` are the base and pages of the task's [first run](#task-heaps), the run the C library takes as its first arena, and the same as the task table's `heap_pages`. The heap's further arenas and large runs are `PagesTake` runs, and neither they nor the [argument run](#programs) count.
 
 | `KMemInfo` offset | Field |
 | --- | --- |
@@ -145,4 +148,12 @@ The [shell](kernel-v1.md#shell) is as in v1, except that `peek` and `poke` accep
 
 ## Exports
 
-The exports are those of [v1](kernel-v1.md#exports), in the same order, followed by new shims for `PagesTake`, `PagesGive` and `__cc_libc_init`, in that order, after `EventAvail`. The exported `__cc_libc_init` does nothing. Every program object's entry calls `__cc_libc_init` ([entry](elf-v1.md#entry)), and a program that links the [C library](elf-v1.md#the-c-library) calls the library's own, so the export serves the programs linked without it.
+The exports are kernel calls only (*ruling*: the runtime exports were never part of the versioned core API). v1's Strings, Memory and Program-end groups and `abs` leave the table: `memcpy`, `memmove`, `memset`, `memcmp`, `strlen`, `strcmp`, `strncmp`, `strchr`, `malloc`, `free`, `realloc`, `calloc`, `exit`, `abort` and `abs` are the [C library](elf-v1.md#the-c-library)'s, which ld links into each program. The console group stays, because the console and its lock belong to the kernel, and so does every core call, in v1's order. The table is, in this order:
+
+| Group | Exports |
+| --- | --- |
+| Console | `Print`, `cons32_print`, `cons32_vprint`, `cons32_putc`, `cons32_puts`, `cons32_set_attr` |
+| Core | v1's core calls in v1's order, `TaskSpawnFn` to `EventAvail` |
+| Page runs | `PagesTake`, `PagesGive` |
+
+So `Print`'s shim is at `00002000`. The kernel exports no `__cc_libc_init`: every program object's [entry](elf-v1.md#entry) calls it, and the C library defines it. A program linked with `--nostdlib` that does not define it, or calls a library name it does not define, imports a name nobody exports, and `TaskRun` refuses it with -10 and names the symbol, as for any unresolved symbol ([programs](kernel-v1.md#programs)).

@@ -21,6 +21,7 @@ INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
 BOOT_CLOCKS=50000000 # boot, the mount and loading /BIN/SHELL
 STEP_CLOCKS=5000000  # one shell command
+LD_START_CLOCKS=10000000 # loading LD, which links the C library, beside the background CC
 CHUNK_CLOCKS=50000000 # the most one run_until may take
 BIG_BYTES=5242880 # 5 MiB
 
@@ -84,8 +85,8 @@ screen
 type_line 'run CC -o again.o hello.c &'
 run_for 1
 screen
-type_line 'run LD --nostdlib -o HELLO hello.o util_with_long_name.o'
-clocks "$STEP_CLOCKS"
+type_line 'run LD -o HELLO hello.o util_with_long_name.o'
+clocks "$LD_START_CLOCKS"
 call task_list
 run_for 2
 screen
@@ -98,7 +99,7 @@ finish
 expect_lines 2 '/SRC/T> run CC hello.c' '/SRC/T>' "exit 0"
 expect_lines 3 '/SRC/T> run CC -I INC util_with_long_name.HC' '/SRC/T>' "exit 0"
 expect_lines 4 '/SRC/T> run CC -o again.o hello.c &' '/SRC/T>' "task 5 started"
-expect_lines 5 '/SRC/T> run LD --nostdlib -o HELLO hello.o util_with_long_name.o' '/SRC/T>' "exit 0"
+expect_lines 5 '/SRC/T> run LD -o HELLO hello.o util_with_long_name.o' '/SRC/T>' "exit 0"
 expect_lines 6 '/SRC/T> run ./HELLO' '/SRC/T>' "Hello from ./HELLO, linked on CONS-32" \
     "twice 6, argc 1" "exit 7"
 jq -e -s 'map(select(.id == 2001))[0].result.structuredContent.tasks |

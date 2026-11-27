@@ -1,5 +1,5 @@
 #!/bin/sh
-# Usage: kernel_slow.sh MCP MONITOR CC KERNEL.c32n LD DISK-TOOL SYSTEM-IMG EXPORTS.c
+# Usage: kernel_slow.sh MCP MONITOR CC KERNEL.c32n LD DISK-TOOL SYSTEM-IMG EXPORTS.c LIBC
 # The kernel scripts that keep make test over its 60 second budget, run by make test-slow: together
 # they take over 60 seconds. kernel/shell.sh drives the shell on the real kernel with the system
 # disk, and kernel/boot_config.sh checks session boot from /SYS/BOOT.CFG.
@@ -15,6 +15,7 @@ ld=$5
 disk_tool=$6
 system_img=$7
 exports=$8
+libc=$9
 here=$(dirname "$0")
 
 # The shell on the real kernel and the system disk.
@@ -27,6 +28,6 @@ sh "$here/kernel/boot_config.sh" "$mcp" "$kernel" "$disk_tool" "$system_img"
 sh "$here/kernel/pool.sh" "$mcp" "$kernel" "$disk_tool" "$system_img"
 
 # The compiler and ld on CONS-32, against the host's cons32cc and cons32-ld.
-sh "$here/kernel/cc_ld.sh" "$mcp" "$monitor" "$kernel" "$cc" "$ld" "$disk_tool" "$system_img"
+sh "$here/kernel/cc_ld.sh" "$mcp" "$monitor" "$kernel" "$cc" "$ld" "$disk_tool" "$system_img" "$libc"
 
 echo "kernel_slow: all tests passed"

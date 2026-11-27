@@ -26,9 +26,9 @@ int32_t TaskInfo(int32_t id, KTaskInfo *out)
     return 0;
 }
 
-/* Copies task id's heap, its first run and the pages of all its runs, its code block and its
- * stack slots into out and returns 0, or -4 for an id out of range or an out that is NULL or not
- * in RAM, or -1 for a free entry, copying nothing. */
+/* Copies task id's first heap run, its code block and its stack slots into out and returns 0, or
+ * -4 for an id out of range or an out that is NULL or not in RAM, or -1 for a free entry, copying
+ * nothing. */
 int32_t TaskMem(int32_t id, KTaskMem *out)
 {
     KTaskMem mem;

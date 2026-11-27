@@ -182,7 +182,7 @@ place_kernel_object :: proc(
 }
 
 // Whether a function of the object starts at address once placed at bases. An export is checked
-// against every function, not only the one of its name: a dozen exports, Print and malloc among
+// against every function, not only the one of its name: the console exports, Print among
 // them, are implemented by kernel functions of other names, and the object also holds the
 // runtime's own functions of the exported names. A stale object fails anyway, because a rebuild
 // that moves code moves the exports off the starts of the old object's functions.

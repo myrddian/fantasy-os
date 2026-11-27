@@ -1,6 +1,5 @@
 #include "test.h"
 
-#include <stdlib.h>
 #include <string.h>
 
 /* The symbol table and its shims (spec/abi/kernel-v1.md#symbol-table), and the fixed bottom of
@@ -14,8 +13,9 @@
 extern char __bss_start[];
 
 typedef int (*IntFn)(int);
+typedef int32_t (*IdFn)(void);
 typedef void (*VoidFn)(void);
-typedef size_t (*LengthFn)(const char *);
+typedef int32_t (*MemInfoFn)(KMemInfo *);
 
 static int twice(int x)
 {
@@ -98,21 +98,21 @@ bool test_info_layout(void)
 /* A kernel export is reached through a JMP shim that calls the real function. */
 bool test_sym_shim_jumps(void)
 {
-    uint32_t length = SymLookup("strlen");
-    uint32_t absolute = SymLookup("abs");
+    uint32_t id = SymLookup("TaskId");
+    uint32_t info = SymLookup("MemInfo");
 
-    return is_shim(length, (uint32_t)&strlen) && is_shim(absolute, (uint32_t)&abs) &&
-           ((LengthFn)length)("kernel") == 6 && ((IntFn)absolute)(-5) == 5;
+    return is_shim(id, (uint32_t)&TaskId) && is_shim(info, (uint32_t)&MemInfo) &&
+           ((IdFn)id)() == TaskId() && ((MemInfoFn)info)(NULL) == KERR_INVALID;
 }
 
 /* Exporting a live name again fails with -2 and leaves its shim alone. */
 bool test_sym_export_duplicate(void)
 {
     uint32_t count = symbols_count();
-    uint32_t shim = SymLookup("strlen");
+    uint32_t shim = SymLookup("TaskId");
 
-    return SymExport("strlen", (uint32_t)&twice) == KERR_EXISTS && symbols_count() == count &&
-           SymLookup("strlen") == shim && is_shim(shim, (uint32_t)&strlen);
+    return SymExport("TaskId", (uint32_t)&twice) == KERR_EXISTS && symbols_count() == count &&
+           SymLookup("TaskId") == shim && is_shim(shim, (uint32_t)&TaskId);
 }
 
 /* A withdrawn name is not found, its entry keeps target 0 and its shim no longer reaches the
@@ -173,7 +173,7 @@ bool test_sym_invalid(void)
  * address before or past the kernel image names nothing, and a NULL offset is not written. */
 bool test_sym_name(void)
 {
-    uint32_t shim = SymLookup("memcpy");
+    uint32_t shim = SymLookup("Print");
     uint32_t offset = 99;
     bool ok;
 
@@ -184,9 +184,9 @@ bool test_sym_name(void)
     ok = ok && SymExport("TestProgramFn", POOL_START) == 0;
     ok = ok && !same_name(SymName((uint32_t)__kernel_start, &offset), "TestProgramFn");
     SymWithdraw("TestProgramFn");
-    ok = ok && same_name(SymName((uint32_t)&strlen, &offset), "strlen") && offset == 0;
-    ok = ok && same_name(SymName((uint32_t)&strlen + 8, &offset), "strlen") && offset == 8;
-    ok = ok && same_name(SymName(shim + 4, &offset), "memcpy") && offset == 4;
+    ok = ok && same_name(SymName((uint32_t)&TaskSleep, &offset), "TaskSleep") && offset == 0;
+    ok = ok && same_name(SymName((uint32_t)&TaskSleep + 8, &offset), "TaskSleep") && offset == 8;
+    ok = ok && same_name(SymName(shim + 4, &offset), "Print") && offset == 4;
     ok = ok && SymName(0, &offset) == NULL;
     ok = ok && SymExport("TestNamed", (uint32_t)&thrice) == 0;
     ok = ok && same_name(SymName((uint32_t)&thrice + 4, &offset), "TestNamed") && offset == 4;

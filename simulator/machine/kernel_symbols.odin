@@ -25,8 +25,10 @@ Symbol_Place :: struct {
 //
 // - An address in a used shim belongs to that shim's entry, withdrawn or not.
 // - An address in the kernel image belongs to the exported function with the highest target at
-//   or below it. The image is taken to end at the lowest of the three kernel records, which lie
-//   in its BSS, since the info block does not give __bss_start.
+//   or below it, among those outside the code area. The image is taken to end at the lowest of
+//   the three kernel records, which lie in its BSS, since the info block does not give
+//   __bss_start. It starts wherever the boot stage placed it, so an address below every such
+//   target belongs to nothing.
 // - An address in the code area belongs to the highest of these at or below it: an exported
 //   function there, the entry address of a live task, and that of the crashed program
 //   (crashed_program). A tie goes to them in that order, since a live program shows what the
@@ -85,7 +87,8 @@ resolve_fixed :: proc(view: Kernel_View, address: u32) -> (place: Symbol_Place, 
 		return {}, false, false
 	}
 	for symbol in view.symbols {
-		if symbol.target != 0 && symbol.target < image_end {
+		in_code_area := symbol.target >= SHIM_BLOCK && symbol.target < CODE_AREA_END
+		if symbol.target != 0 && symbol.target < image_end && !in_code_area {
 			closer(&place, &found, address, {symbol.name, 0, .Function, symbol.shim, symbol.target, 0})
 		}
 	}
@@ -143,7 +146,7 @@ closer :: proc(best: ^Symbol_Place, found: ^bool, address: u32, candidate: Symbo
 
 @(private = "file")
 kernel_image_end :: proc(info: Kernel_Info) -> u32 {
-	return min(info.crash_record, info.task_table, info.symbol_table, KERNEL_INFO_ADDRESS)
+	return min(info.crash_record, info.task_table, info.symbol_table)
 }
 
 // The symbol entry named name, withdrawn or not.

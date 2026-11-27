@@ -6,11 +6,12 @@
 
 /* The system heap and the page pool (spec/abi/kernel-v1.md#memory-map).
  *
- * The system heap runs from the end of the kernel's BSS up to the info block, and the runtime's
- * allocator manages it. The page pool is 1,024 pages of 4 KiB at 00800000, one bit per page in
- * page_map, set while the page is allocated. */
+ * The system heap is the 1 MiB that the boot stage leaves after the kernel's BSS, from
+ * __heap_start to __heap_end, and the runtime's allocator manages it. The page pool is 1,024
+ * pages of 4 KiB at 00800000, one bit per page in page_map, set while the page is allocated. */
 
 extern char __heap_start[];
+extern char __heap_end[];
 
 #define MAP_WORDS (PAGE_COUNT / 32u)
 
@@ -18,15 +19,11 @@ static uint32_t page_map[MAP_WORDS];
 
 void memory_heap_init(void)
 {
-    cons32_heap_init(__heap_start, (void *)SYSTEM_HEAP_END);
+    cons32_heap_init(__heap_start, __heap_end);
 }
 
-/* Runs once the console works, so a kernel image too large for its heap can say so. */
 void memory_pool_init(void)
 {
-    if ((uint32_t)__heap_start > SYSTEM_HEAP_END - SYSTEM_HEAP_MIN) {
-        Panic("the kernel image leaves no room for the system heap");
-    }
     memset(page_map, 0, sizeof page_map);
 }
 

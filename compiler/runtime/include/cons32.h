@@ -124,6 +124,9 @@
 #define CONS32_SCENE_PALETTE ((volatile uint32_t *)0xF0252000)
 #define CONS32_SPRITE(n) ((volatile uint32_t *)(0xF0250000u + 64 * (n)))
 
+/* RAM size (v5): the bytes of RAM, a multiple of 1 MiB from 16 MiB. Read-only, whole words. */
+#define CONS32_RAM_SIZE ((const volatile uint32_t *)0xF005D000)
+
 /* Sizes are counts (sprites in tiles, boxes in pixels). BG sizes are map dimension codes. */
 #define CONS32_PACK_XY(x, y) (((uint32_t)(x) & 0xFFFFu) | ((uint32_t)(y) << 16))
 #define CONS32_SPRITE_SIZE(base, w, h)                                                              \

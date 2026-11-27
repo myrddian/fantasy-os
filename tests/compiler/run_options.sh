@@ -1,6 +1,7 @@
 # Option tests of the compiler test harness, sourced by run.sh, which defines fail and the
-# variables used here: the image version of --isa, -nostart without _start, the options -c
-# rejects with --isa=3 and --isa=4, and an __interrupt function in C against its HolyC32 twin.
+# variables used here: the image version of --isa, -nostart without _start and in objects, -c
+# with --isa=3, which it rejects, and --isa=4, and an __interrupt function in C against its
+# HolyC32 twin.
 
 # Checks that the image $scratch/opt.c32n starts with the C32N header of version $2 (NAME $1).
 options_header() {
@@ -64,13 +65,16 @@ run_option_isa() {
             fail "isa $opt" "not rejected with '--isa must be 2, 3 or 4'"
         fi
     done
-    for version in 3 4; do
-        if options_rejected "--isa=$version needs --compile-all and no -c" --isa=$version -c; then
-            passed=$((passed + 1))
-        else
-            fail "isa $version -c" "not rejected: ELF objects hold native ISA v2 code"
-        fi
-    done
+    if options_rejected "--isa=3 needs --compile-all and no -c" --isa=3 -c; then
+        passed=$((passed + 1))
+    else
+        fail "isa 3 -c" "not rejected: ELF objects hold native ISA v2 or v4 code"
+    fi
+    if ! options_compile --isa=4 -c || ! head -c 4 "$scratch/opt.c32n" | grep -q ELF; then
+        fail "isa 4 -c" "no object for a v4 machine: $(head -n 1 "$scratch/err")"
+    else
+        passed=$((passed + 1))
+    fi
 }
 
 run_option_nostart() {
@@ -78,6 +82,25 @@ run_option_nostart() {
         passed=$((passed + 1))
     else
         fail "nostart" "a program without _start was not rejected: $(head -n 1 "$scratch/err")"
+    fi
+    # Per file, -nostart makes the file that defines _start the program object, whose __cc_entry
+    # is CALL _start; HALT, so it halts with 42 and main is never called. A file without _start
+    # is a library object. The runtime object is run_elf.sh's.
+    printf 'int main(void) { return 1; }\nint _start(void) { return 42; }\n' > "$scratch/start.c"
+    rm -f "$scratch/prog.c32n"
+    if ! "$cc" --isa=4 -nostart -I "$include" "$scratch/start.c" -o "$scratch/start.o" \
+        2> "$scratch/err" || ! elf_link "$scratch/start.o" "$scratch/rt.o"; then
+        fail "nostart object" "build failed: $(head -n 1 "$scratch/err")"
+    elif elf_run "$scratch/prog.c32n" start > /dev/null && [ "$(elf_result start)" != 0000002A ]; then
+        fail "nostart object" "__cc_entry did not halt with _start's 42: '$(elf_result start)'"
+    else
+        passed=$((passed + 1))
+    fi
+    if ! "$cc" --isa=4 -nostart -I "$include" "$here/programs/return42.c" -o "$scratch/lib.o" \
+        2> "$scratch/err" || elf_has_entry "$scratch/lib.o"; then
+        fail "nostart library" "a file without _start has an entry or failed: $(head -n 1 "$scratch/err")"
+    else
+        passed=$((passed + 1))
     fi
 }
 

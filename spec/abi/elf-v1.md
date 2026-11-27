@@ -1,6 +1,6 @@
 # ELF relocatable objects v1
 
-`cons32cc FILE` writes one ELF32 relocatable object for its input file, and `cons32cc --compile-all -c FILE...` for several input files together ([ADR 0011](../../docs/adr/0011-phase5c-kernel.md#relocatable-objects)). The code inside is the code of the [C calling convention v1](c-calling-v1.md) for [native ISA v2](../isa/native-v2.md), and only its placement changes: every address the code or data holds is a relocation, so the object runs at whatever address a loader puts it. This spec defines the subset of ELF that the objects use. A loader may rely on everything here and on nothing else. Multi-byte fields are little-endian, as in the [ELF specification](https://refspecs.linuxfoundation.org/elf/gabi4+/contents.html).
+`cons32cc FILE` writes one ELF32 relocatable object for its input file, and `cons32cc --compile-all -c FILE...` for several input files together ([ADR 0011](../../docs/adr/0011-phase5c-kernel.md#relocatable-objects)). The code inside is the code of the [C calling convention v1](c-calling-v1.md) for [native ISA v2](../isa/native-v2.md), or for [native ISA v4](../isa/native-v4.md) with `--isa=4`, and only its placement changes: every address the code or data holds is a relocation, so the object runs at whatever address a loader puts it. This spec defines the subset of ELF that the objects use. A loader may rely on everything here and on nothing else. Multi-byte fields are little-endian, as in the [ELF specification](https://refspecs.linuxfoundation.org/elf/gabi4+/contents.html).
 
 ## Header
 
@@ -55,7 +55,7 @@ Every section is present even when it is empty. `sh_addr` is 0 throughout.
 | a static function or object, a block static, a literal, or a HolyC32 file's top-level routine (the names beginning with `__S` or `__D`) | `STB_LOCAL` | its section | its offset in the section |
 | a compiler-internal helper (`__cc_copy4`, `__cc_copy1`, `__cc_zero4`) | `STB_LOCAL`, since every object has its own copy | 1 | its offset |
 | a defined function or object with external linkage, and the `__cc_entry` of a program object | `STB_GLOBAL` | its section | its offset |
-| a referenced external symbol that the inputs do not define, including the layout names `__bss_start`, `__bss_end` and `__heap_start` | `STB_GLOBAL` | `SHN_UNDEF` | 0 |
+| a referenced external symbol that the inputs do not define, including the layout names `__kernel_start`, `__bss_start`, `__bss_end`, `__heap_start` and `__heap_end` | `STB_GLOBAL` | `SHN_UNDEF` | 0 |
 | a HolyC32 device | `STB_LOCAL` | `SHN_ABS` | its address |
 
 `st_type` is `STT_FUNC` in `.text`, `STT_OBJECT` in `.data` and `.bss`, and `STT_NOTYPE` otherwise. `st_size`, `st_other` and the values of undefined symbols are 0.
@@ -76,7 +76,7 @@ S is the final address of the symbol in `ELF32_R_SYM(r_info)`, and A, the addend
 
 ## Program and library objects
 
-An object is a **program object** when its inputs define `main` or contain a HolyC32 top-level statement. Any other object is a **library object**. The runtime compiled with `--compile-all -c` is one, and so is a file of helper functions.
+An object is a **program object** when its inputs define `main` or contain a HolyC32 top-level statement, or, with `-nostart`, when they define `_start`. Any other object is a **library object**. The runtime compiled with `--compile-all -c` is one, and so is a file of helper functions.
 
 - A program object defines the global function `__cc_entry` at offset 0 of `.text`.
 - A library object has no `__cc_entry` and no code that runs by itself.
@@ -90,6 +90,8 @@ The entry `__cc_entry` takes no arguments and returns an `int`. It calls each Ho
 - **`main(argc, argv)`.** When `main` takes two parameters, `__cc_entry` gets them from the kernel export `char **TaskArgv(int32_t *argc)` ([programs](kernel-v1.md#programs)), so such a program object has the undefined global symbol `TaskArgv`, resolved like any other. The code is `ENTER 4; LEAL -4; CALL TaskArgv; LDL -4; SWAP; CALL main`, then `LIT 0` for a void `main`, then `LEAVE; RET`. If the inputs declare `TaskArgv` themselves, the call names that same symbol. Only the number of parameters decides: their types are not checked, and a `main` whose two parameters are not `int` and `char **` gets the two words anyway.
 - **Any other `main`.** It is called with `LIT 0` pushed per parameter, so `main(void)` is called as before.
 
+- **`-nostart`.** The object that defines `_start` is the program object, and its `__cc_entry` is `CALL _start; HALT`, the code at address 0 of an image ([startup](c-calling-v1.md#startup)), whether or not the inputs define `main` or top-level statements. An object without `_start` is a library object. This is how the [kernel object](#the-kernel-object) is built.
+
 A C32N image, which `compiler/runtime/start.c` starts, never imports `TaskArgv`: its `__cc_main` calls `main` with argc 0 and a NULL argv.
 
 The loader does what `compiler/runtime/start.c` does before `__cc_main`: it clears BSS, gives the allocator its heap and initializes the console, or supplies the runtime functions that make these unnecessary. An object has no code at address 0, no `_start`, and no `__cc_toplevel`, `__cc_main` or `__cc_halt`.
@@ -100,7 +102,7 @@ A program may ask the loader for a heap size by defining the global object `__cc
 
 ## Compiling objects
 
-`cons32cc file [-o out]` compiles the file as a program and writes an object, adding no runtime source files. `-c` is accepted and changes nothing. `cons32cc --compile-all -c file... [-o out]` does the same for several files as one program, which is how the runtime is built. The runtime functions a program calls (`memset`, `malloc`, `Print`, `abort` and the others) are therefore undefined symbols for the loader to resolve. The default output is the input's stem plus `.o` in the working directory, or `a.o` with `--compile-all -c`. With `--compile-all`, `-c` with `-S` or `-E` is an error (per file, `-c` is ignored, and `-S` and `-E` write their usual output). `--isa=3` is refused for objects: an ISA v3 program, such as the kernel, cannot yet be an object. A per-file `-o` that ends in `.c32n` gets a warning, since the output is an object. The undefined-reference check still applies to symbols with internal linkage, and an object must still fit the code region below `00C00000`.
+`cons32cc file [-o out]` compiles the file as a program and writes an object, adding no runtime source files. `-c` is accepted and changes nothing. `cons32cc --compile-all -c file... [-o out]` does the same for several files as one program, which is how the runtime is built. The runtime functions a program calls (`memset`, `malloc`, `Print`, `abort` and the others) are therefore undefined symbols for the loader to resolve. The default output is the input's stem plus `.o` in the working directory, or `a.o` with `--compile-all -c`. With `--compile-all`, `-c` with `-S` or `-E` is an error (per file, `-c` is ignored, and `-S` and `-E` write their usual output). `--isa=3` is refused for objects. `--isa=4` is accepted, and its code may use the v3 opcodes, such as `SETTVEC`: such an object runs only on a native v4 machine. No ELF field marks it, so the builder must not give it to a v2 loader. A per-file `-o` that ends in `.c32n` gets a warning, since the output is an object. The undefined-reference check still applies to symbols with internal linkage, and an object must still fit the code region below `00C00000`.
 
 ## Merged objects
 
@@ -120,6 +122,27 @@ The inputs are program and library objects, which ld checks as `elflink` does: t
 - **Determinism.** The output depends only on the bytes of the inputs, their order and the `--export` names. No path, time or address goes into it.
 - **Failure.** With no program object or more than one, ld fails with a message that lists the objects concerned. Any error, including an unreadable, truncated or malformed input, a duplicate global, a usage error or a bad `--export` name, writes no output and exits with status 1.
 - **Known limit.** ld does not remove an existing OUT when a link fails: the file stays as it was. If writing OUT itself fails, a partial file may remain. Removing it needs a `sys_remove` entry in `compiler/sys.h`, which a later version adds.
+
+## The kernel object
+
+The kernel is one program object ([ADR 0016](../../docs/adr/0016-memory-layout.md#the-kernel)). Its sources and the runtime's, except `start.c`, are each compiled with `cons32cc --isa=4 -nostart`, so the kernel's `boot.c`, which defines `_start`, is the program object, and `ld` merges them all. The merged object's only imports are some of the five **layout names**, which the boot stage defines. Any other import is an error.
+
+The **boot stage**, `boot/stage.c`, is a C32N v4 image, compiled with `--compile-all --isa=4` together with `kernel/elf.c`, `kernel/reloc.c` and the object's bytes as a C array (`scripts/words2c.sh`). The host loads it at 0. Let `T` be the RAM size. It runs these steps in order:
+
+1. Read `RAM_SIZE` ([peripherals v5](../devices/mmio-v5.md)).
+2. Parse the object as the kernel's loader does, and check that every undefined symbol is a layout name.
+3. Place the kernel below the [stack slots](../isa/native-v4.md#memory-layout), copy `.text` and `.data`, clear `.bss`, give every symbol its address and apply the relocations, by the same source as the program loader, `kernel/reloc.c`.
+4. Call `__cc_entry` at `__kernel_start` on the default v4 stacks. The kernel never returns.
+
+| Name | Value |
+| --- | --- |
+| `__kernel_start` | `T − 200000h − round_up(S + 1 MiB, 4096)`, where `S` is `.text`, `.data` and `.bss` together, rounded up to 8. `.text` starts here |
+| `__bss_start` | `__kernel_start` plus `.text` and `.data` |
+| `__bss_end` | `__bss_start` plus `.bss` |
+| `__heap_start` | `__bss_end` rounded up to 8: the system heap |
+| `__heap_end` | `__heap_start + 1 MiB`, at or below `T − 200000h` |
+
+**Failure.** When the object is not a program object or is corrupt, imports any other name, or does not fit between the boot stage's heap start and the stack slots, the boot stage prints `boot: ` and the reason on the text console and halts with TOS `424F4F54` ("BOOT"). An import other than a layout name prints `boot: undefined symbol NAME`.
 
 ## elflink
 

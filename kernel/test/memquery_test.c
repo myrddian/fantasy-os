@@ -11,6 +11,7 @@
 #define PAST_RAM 0x00FFFFF0u /* a KMemInfo or KTaskMem here runs past the end of RAM */
 
 extern char __heap_start[];
+extern char __heap_end[];
 
 static volatile bool hold;
 
@@ -41,7 +42,7 @@ static bool meminfo_checks(void)
     CHECK(info.pool_pages_total == PAGE_COUNT && info.pool_pages_used == memory_pages_used());
     CHECK(info.code_bytes_total == CODE_AREA_END - PROGRAM_AREA_START);
     CHECK(info.code_bytes_used == codearea_used());
-    CHECK(info.heap_bytes_total == SYSTEM_HEAP_END - heap_start);
+    CHECK(info.heap_bytes_total == (uint32_t)__heap_end - heap_start);
     CHECK(info.heap_bytes_used < info.heap_bytes_total);
     used = info.heap_bytes_used;
     probe = heap_malloc(HEAP_PROBE);

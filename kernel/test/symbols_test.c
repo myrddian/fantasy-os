@@ -8,6 +8,7 @@
 
 #define JMP_OPCODE 0x0Eu
 
+extern char __kernel_start[];
 extern char __bss_start[];
 
 typedef int (*IntFn)(int);
@@ -145,7 +146,7 @@ bool test_sym_invalid(void)
 }
 
 /* An address inside a function or a shim gives the symbol's name and the offset from it. An
- * address past the kernel image names nothing, and a NULL offset is not written. */
+ * address before or past the kernel image names nothing, and a NULL offset is not written. */
 bool test_sym_name(void)
 {
     uint32_t shim = SymLookup("memcpy");
@@ -155,6 +156,7 @@ bool test_sym_name(void)
     ok = SymName((uint32_t)__bss_start, &offset) == NULL && offset == 99;
     ok = ok && SymName(PAGE_POOL_START, &offset) == NULL && SymName(0x00402000u, &offset) == NULL;
     ok = ok && SymName((uint32_t)__bss_start - 4u, NULL) != NULL;
+    ok = ok && SymName((uint32_t)__kernel_start - 4u, &offset) == NULL && offset == 99;
     ok = ok && same_name(SymName((uint32_t)&strlen, &offset), "strlen") && offset == 0;
     ok = ok && same_name(SymName((uint32_t)&strlen + 8, &offset), "strlen") && offset == 8;
     ok = ok && same_name(SymName(shim + 4, &offset), "memcpy") && offset == 4;

@@ -139,20 +139,36 @@ static int is_program(Gen *g)
     return main_fn != NULL && main_fn->is_defined;
 }
 
+/* Starts the global __cc_entry at the current position. */
+static void gen_entry_label(Gen *g)
+{
+    int id = image_new_id(g->im);
+
+    image_set_name(g->im, id, "__cc_entry");
+    gen_label(g, id);
+}
+
 /* The entry of a program object (spec/abi/elf-v1.md#entry): the top-level statements in file
  * order, then main, returning its result or 0. A main of two parameters gets argc and argv from
- * TaskArgv. The loader does the setup of start.c. */
+ * TaskArgv. The loader does the setup of start.c. With -nostart the object that defines _start
+ * is the program object, and its entry is CALL _start; HALT, as at address 0 of an image. */
 void gen_entry(Gen *g)
 {
     Obj *main_fn = find_function(g->prog, "main");
-    int id;
+    Obj *start = find_function(g->prog, "_start");
 
+    if (g->no_start) {
+        if (start != NULL && start->is_defined) {
+            gen_entry_label(g);
+            gen_jump(g, OP_CALL, gen_obj_ref(g, start));
+            gen_op(g, OP_HALT);
+        }
+        return;
+    }
     if (!is_program(g)) {
         return;
     }
-    id = image_new_id(g->im);
-    image_set_name(g->im, id, "__cc_entry");
-    gen_label(g, id);
+    gen_entry_label(g);
     gen_toplevel_calls(g);
     if (main_fn != NULL && main_fn->is_defined && main_fn->type->param_count == 2) {
         gen_entry_main_args(g, main_fn);

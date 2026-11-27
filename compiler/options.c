@@ -15,8 +15,10 @@ const char options_usage[] =
     "  -c        accepted and ignored; with --compile-all, write an ELF object of all the files\n"
     "  --check   parse and check only, writing nothing\n"
     "  --isa=3   with --compile-all, write a native ISA v3 image, which allows SETTVEC and __builtin_settvec\n"
-    "  --isa=4   with --compile-all, write a native ISA v4 image, ISA v3 with the layout of the RAM size\n"
-    "  -nostart  leave out the runtime's start.c: the program defines _start\n";
+    "  --isa=4   write a native ISA v4 image, ISA v3 with the layout of the RAM size, or an object\n"
+    "            for a v4 machine\n"
+    "  -nostart  leave out the runtime's start.c: the program defines _start; in an object,\n"
+    "            __cc_entry calls _start\n";
 
 static int add_path(const char **list, int *count, int capacity, const char *path, const char *what)
 {
@@ -108,9 +110,10 @@ static int check_combinations(Options *opt)
     /* Per file the result is an object, except for the outputs that are not one. */
     opt->object = opt->compile_all ? opt->object_flag
                                    : !(opt->assembly_only || opt->preprocess_only || opt->check_only);
-    if (opt->object && opt->isa != 2) {
-        diag_error(NULL, 0, 0, "--isa=%d needs --compile-all and no -c: ELF objects hold native ISA "
-                               "v2 code", opt->isa);
+    /* An object holds v2 code, or with --isa=4 code for a v4 machine (spec/abi/elf-v1.md). */
+    if (opt->object && opt->isa == 3) {
+        diag_error(NULL, 0, 0, "--isa=3 needs --compile-all and no -c: ELF objects hold native ISA "
+                               "v2 or v4 code");
         return 0;
     }
     return 1;

@@ -337,33 +337,59 @@ build/programs/MAKE: $(CONS32_MAKE_OBJECTS) build/cons32-ld
 	build/cons32-ld -o $@ $(CONS32_MAKE_OBJECTS)
 
 # The kernel (spec/abi/kernel-v1.md). The test kernel replaces main.c with the unit tests.
-KERNEL_CC = build/cons32cc --compile-all --isa=3 -nostart -I kernel/include
 KERNEL_SOURCES = $(wildcard kernel/*.c)
 KERNEL_HEADERS = $(wildcard kernel/*.h kernel/include/*.h)
 KERNEL_CORE_SOURCES = $(filter-out kernel/main.c,$(KERNEL_SOURCES))
 # kernel/test/selfhost_main.c is the self-host kernel's KernelMain (test-selfhost), not a unit test.
 KERNEL_TEST_SOURCES = $(KERNEL_CORE_SOURCES) $(filter-out kernel/test/selfhost_main.c,$(wildcard kernel/test/*.c))
 
-build/kernel.c32n: $(KERNEL_SOURCES) $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
-	$(KERNEL_CC) -o $@ $(KERNEL_SOURCES)
+# Every kernel image is the boot stage carrying one kernel object (spec/abi/elf-v1.md#the-kernel-object).
+# Each source, and the runtime but start.c, is compiled on its own into build/kernel-objs; ld merges
+# them into build/NAME.o; scripts/words2c.sh turns that into build/NAME_object.c; and the boot stage
+# is compiled with it into build/NAME.c32n.
+KERNEL_OBJECT_CC = build/cons32cc --isa=4 -nostart -I kernel/include
+KERNEL_RUNTIME_SOURCES = $(filter-out compiler/runtime/start.c,$(wildcard compiler/runtime/*.c))
+KERNEL_OBJECT_HEADERS = $(KERNEL_HEADERS) $(wildcard kernel/test/*.h) examples/sound/demo_boot.h
+BOOT_CC = build/cons32cc --compile-all --isa=4 -I kernel/include -I kernel
+BOOT_SOURCES = boot/stage.c kernel/elf.c kernel/reloc.c
 
-build/kernel-sound-desktop.c32n: $(KERNEL_CORE_SOURCES) $(KERNEL_HEADERS) \
-                                tests/integration/sound/desktop.HC build/cons32cc $(COMPILER_RUNTIME)
-	$(KERNEL_CC) -o $@ $(KERNEL_CORE_SOURCES) tests/integration/sound/desktop.HC
+kernel_objects = $(patsubst %,build/kernel-objs/%.o,$(basename $(1) $(KERNEL_RUNTIME_SOURCES)))
 
-SOUND_DEMO_IMAGES = build/demo-copper-steps.c32n build/demo-synth.c32n
+build/kernel-objs/%.o: %.c $(KERNEL_OBJECT_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	$(KERNEL_OBJECT_CC) -o $@ $<
 
-$(SOUND_DEMO_IMAGES): build/demo-%.c32n: examples/sound/demo-%.c examples/sound/demo_boot.c \
-                      examples/sound/demo_boot.h $(KERNEL_CORE_SOURCES) $(KERNEL_HEADERS) \
-                      build/cons32cc $(COMPILER_RUNTIME)
-	$(KERNEL_CC) -o $@ $(KERNEL_CORE_SOURCES) examples/sound/demo_boot.c $<
+build/kernel-objs/%.o: %.HC $(KERNEL_OBJECT_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	$(KERNEL_OBJECT_CC) -o $@ $<
+
+# $(call kernel_image,NAME,SOURCES) defines build/NAME.c32n, a kernel of the SOURCES.
+define kernel_image
+build/$(1).o: $(call kernel_objects,$(2)) build/cons32-ld
+	build/cons32-ld -o $$@ $(call kernel_objects,$(2))
+
+build/$(1)_object.c: build/$(1).o scripts/words2c.sh
+	sh scripts/words2c.sh $$< >$$@.tmp
+	mv $$@.tmp $$@
+
+build/$(1).c32n: build/$(1)_object.c $(BOOT_SOURCES) kernel/elf.h kernel/reloc.h $(KERNEL_HEADERS) \
+                 build/cons32cc $(COMPILER_RUNTIME)
+	$(BOOT_CC) -o $$@ $(BOOT_SOURCES) build/$(1)_object.c
+endef
+
+SOUND_DEMOS = copper-steps synth
+SOUND_DEMO_IMAGES = $(patsubst %,build/demo-%.c32n,$(SOUND_DEMOS))
+
+$(eval $(call kernel_image,kernel,$(KERNEL_SOURCES)))
+$(eval $(call kernel_image,kernel-test,$(KERNEL_TEST_SOURCES)))
+$(eval $(call kernel_image,kernel-selfhost,$(KERNEL_CORE_SOURCES) kernel/test/selfhost_main.c))
+$(eval $(call kernel_image,kernel-panic,$(KERNEL_CORE_SOURCES) tests/integration/kernel/panic_main.c))
+$(eval $(call kernel_image,kernel-sound-desktop,$(KERNEL_CORE_SOURCES) tests/integration/sound/desktop.HC))
+$(foreach demo,$(SOUND_DEMOS),$(eval $(call kernel_image,demo-$(demo),$(KERNEL_CORE_SOURCES) \
+    examples/sound/demo_boot.c examples/sound/demo-$(demo).c)))
 
 demo-copper-steps demo-synth: demo-%: build/demo-%.c32n build/cons32-desktop build/system.img
 	build/cons32-desktop --disk build/system.img $<
-
-build/kernel-test.c32n: $(KERNEL_TEST_SOURCES) $(KERNEL_HEADERS) $(wildcard kernel/test/*.h) build/cons32cc \
-                        $(COMPILER_RUNTIME)
-	$(KERNEL_CC) -o $@ $(KERNEL_TEST_SOURCES)
 
 # The system disk: /BIN holds the system programs, the shell (one program object built from
 # system/shell/shell.HC, which includes the other system/shell files) and the MOD player.
@@ -454,15 +480,12 @@ build/selfhost.img: build/system.img build/selfhost/MAKEFILE build/cons32-disk $
 	done
 	mv $@.tmp $@
 
-build/kernel-selfhost.c32n: $(KERNEL_CORE_SOURCES) $(KERNEL_HEADERS) kernel/test/selfhost_main.c build/cons32cc \
-                            $(COMPILER_RUNTIME)
-	$(KERNEL_CC) -o $@ $(KERNEL_CORE_SOURCES) kernel/test/selfhost_main.c
-
 test-kernel: build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n build/kernel-test.c32n \
-		build/cons32-disk build/system.img build/cons32-ld build/cons32-make
+		build/cons32-disk build/system.img build/cons32-ld build/cons32-make build/kernel-panic.c32n \
+		build/kernel.o $(BOOT_SOURCES)
 	sh tests/integration/kernel.sh build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n \
 		build/kernel-test.c32n kernel/exports.c build/cons32-disk build/system.img build/cons32-ld \
-		build/cons32-make
+		build/cons32-make build/kernel-panic.c32n build/kernel.o
 
 test-sound-software: build/cons32-mcp build/kernel.c32n build/system.img $(SOUND_DEMO_IMAGES)
 	sh tests/integration/modgen.sh build/cons32-modgen build/test.mod

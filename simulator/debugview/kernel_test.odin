@@ -8,8 +8,10 @@ import "cons32:simulator/machine"
 // Kernel records and symbols (kernel.odin) on the real kernel booted from the system disk, and
 // the determinism of debugging a run.
 
+// The boot stage takes about 8,000,000 clocks to place the kernel, so a quarter of the budget
+// reaches a booted kernel and the whole reaches the shell.
 @(private)
-BOOT_CLOCKS :: 20_000_000
+BOOT_CLOCKS :: 48_000_000
 
 @(test)
 kernel_view_of_the_booted_kernel :: proc(t: ^testing.T) {

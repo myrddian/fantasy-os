@@ -1,15 +1,15 @@
-#include "elf.h"
+#include "reloc.h"
 
 #include <stdlib.h>
 #include <string.h>
 
 /* Programs (spec/abi/kernel-v1.md#programs). TaskRunWith reads a program object into the system
  * heap, places its .text, .data and .bss in one code-area block, resolves its undefined symbols
- * through the symbol table, applies its relocations, exports its global functions and starts it
- * as a task, with its arguments in its heap (args.c), that calls __cc_entry and exits with the
- * result. When the task ends it is unloaded (unload.c). The calling task holds the file and the
- * block in its control block until the program starts, so if it ends halfway, killed or
- * trapped, task_end frees them (load_task_end) and nothing is left behind. */
+ * through the symbol table and applies its relocations (reloc.c), exports its global functions
+ * and starts it as a task, with its arguments in its heap (args.c), that calls __cc_entry and
+ * exits with the result. When the task ends it is unloaded (unload.c). The calling task holds
+ * the file and the block in its control block until the program starts, so if it ends halfway,
+ * killed or trapped, task_end frees them (load_task_end) and nothing is left behind. */
 
 /* What a run gives the new task: its name, arguments, priority and heap size. */
 typedef struct LoadRequest {
@@ -44,57 +44,11 @@ static void stem(const char *path, char *name)
     name[n] = 0;
 }
 
-/* .text at the block's start, then .data, then .bss. */
-static uint32_t section_base(const ElfObject *object, uint32_t block, uint32_t section)
+/* Resolves an undefined name to the shim of the exported name. */
+static uint32_t lookup_export(const char *name, void *ctx)
 {
-    uint32_t base = block;
-
-    if (section > ELF_TEXT) {
-        base += object->length[ELF_TEXT];
-    }
-    if (section > ELF_DATA) {
-        base += object->length[ELF_DATA];
-    }
-    return base;
-}
-
-/* Gives every symbol its final address, kept in place of its st_value: a defined one its
- * section's base plus its value, an absolute one its value and an undefined one the shim of the
- * exported name. An undefined name nobody exports is -10, and the message names it. */
-static int32_t resolve(const ElfObject *object, uint32_t block)
-{
-    ElfSymbol symbol;
-    uint32_t address;
-    uint32_t i;
-
-    for (i = 1; i < object->symbol_count; i++) {
-        elf_symbol(object, i, &symbol);
-        if (symbol.section == ELF_SHN_ABS) {
-            continue;
-        }
-        if (symbol.section != ELF_SHN_UNDEF) {
-            address = section_base(object, block, symbol.section) + symbol.value;
-        } else if ((address = SymLookup(symbol.name)) == 0) {
-            console_print("TaskRun: unresolved symbol %s\n", symbol.name);
-            return KERR_UNRESOLVED;
-        }
-        elf_set_value(object, i, address);
-    }
-    return 0;
-}
-
-/* Adds S, the symbol's final address, to each relocated word, whose addend A is in place. */
-static void relocate(const ElfObject *object, uint32_t block, uint32_t rel, uint32_t section)
-{
-    const uint32_t *r = elf_words(object, rel);
-    const uint32_t *symbols = elf_words(object, ELF_SYMTAB);
-    uint32_t base = section_base(object, block, section);
-    uint32_t count = object->length[rel] / (ELF_REL_WORDS * 4u);
-    uint32_t i;
-
-    for (i = 0; i < count; i++, r += ELF_REL_WORDS) {
-        *(uint32_t *)(base + r[0]) += symbols[(r[1] >> 8) * ELF_SYMBOL_WORDS + 1u];
-    }
+    (void)ctx;
+    return SymLookup(name);
 }
 
 /* A global function other than __cc_entry and main, which belong to their program. */
@@ -182,8 +136,8 @@ static int32_t link_program(Task *self, uint32_t size, LoadRequest *request)
 {
     ElfObject object;
     uint32_t block;
-    uint32_t data;
     uint32_t asked;
+    const char *missing;
     int32_t result = elf_parse(self->load_file, size, &object);
 
     if (result != 0) {
@@ -204,14 +158,13 @@ static int32_t link_program(Task *self, uint32_t size, LoadRequest *request)
     if (block == 0) {
         return KERR_NO_SPACE;
     }
-    memcpy((void *)block, self->load_file + object.offset[ELF_TEXT], object.length[ELF_TEXT]);
-    data = section_base(&object, block, ELF_DATA);
-    memcpy((void *)data, self->load_file + object.offset[ELF_DATA], object.length[ELF_DATA]);
-    memset((void *)section_base(&object, block, ELF_BSS), 0, object.length[ELF_BSS]);
-    result = resolve(&object, block);
-    if (result == 0) {
-        relocate(&object, block, ELF_REL_TEXT, ELF_TEXT);
-        relocate(&object, block, ELF_REL_DATA, ELF_DATA);
+    reloc_place(&object, block);
+    missing = reloc_resolve(&object, block, &lookup_export, NULL);
+    if (missing != NULL) {
+        console_print("TaskRun: unresolved symbol %s\n", missing);
+        result = KERR_UNRESOLVED;
+    } else {
+        reloc_apply(&object, block);
         result = start_program(self, &object, request);
     }
     kernel_lock();

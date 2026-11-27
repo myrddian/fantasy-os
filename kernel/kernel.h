@@ -14,8 +14,6 @@
 #define KERNEL_VERSION 1u
 
 /* The memory map (spec/abi/kernel-v1.md#memory-map). */
-#define SYSTEM_HEAP_END 0x003FFF00u
-#define SYSTEM_HEAP_MIN 0x00010000u /* the least system heap the kernel boots with */
 #define INFO_BLOCK_ADDRESS 0x003FFF00u
 #define CODE_AREA_START 0x00400000u
 #define PROGRAM_AREA_START 0x00402000u /* the code area after the shim block */
@@ -27,7 +25,7 @@
 #define RETURN_SLOTS_START 0x00F00000u
 #define SLOT_SIZE 0x4000u /* 16 KiB per stack slot */
 #define SLOT_COUNT 64u
-#define RAM_END 0x01000000u /* RAM is 00000000-00FFFFFF, the only memory a buffer may name */
+#define RAM_END (*CONS32_RAM_SIZE) /* RAM ends at RAM_SIZE: the only memory a buffer may name */
 
 /* A context block for __builtin_switch_context (spec/lang/c-builtins-v1.md#context-switch). */
 enum {

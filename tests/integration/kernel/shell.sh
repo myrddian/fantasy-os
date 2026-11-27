@@ -244,7 +244,7 @@ expect 3 '/> help' '.[0] == "Commands:"'
 cp "$system_img" "$scratch/quick.img"
 "$disk_tool" "$scratch/quick.img" rm /BIN/SHELL
 "$disk_tool" "$scratch/quick.img" put "$scratch/hello.o" /BIN/SHELL
-start quick 10000000
+start quick 20000000 # boot, then HELLO once: its restart waits a second, 16,000,000 clocks
 screen
 clocks "$BOOT_CLOCKS"
 clocks "$BOOT_CLOCKS"

@@ -1,14 +1,17 @@
 #!/bin/sh
 # Usage: kernel.sh MCP MONITOR CC KERNEL.c32n KERNEL-TEST.c32n EXPORTS.c DISK-TOOL SYSTEM-IMG LD MAKE
+#        KERNEL-PANIC.c32n KERNEL.o
 # The real kernel boots in cons32-mcp and its records are read back from RAM (spec/abi/kernel-v1.md).
 # The test kernel runs its unit tests in the monitor on a disk image and halts with TOS 600D when
 # all pass, and kernel/fat.sh checks the image it leaves. The image is the system disk, whose /BIN/TST
 # programs the load tests run, filled up for the fat tests. fat.sh checks it once on a checkpoint
-# run that skips the full-disk fill, then on the full run. A third build, with
+# run that skips the full-disk fill, then on the full run. A third kernel, KERNEL-PANIC.c32n, with
 # tests/integration/kernel/panic_main.c as its KernelMain, checks Panic on a double free. Last,
 # kernel/shell.sh drives the shell on the real kernel with the system disk, kernel/console_api.sh
 # and kernel/boot_config.sh check programs' console calls and session boot, and kernel/debug.sh
 # runs the kernel-aware MCP tools (crash_report, task_list and symbol_lookup) end to end.
+# kernel/boot_stage.sh checks where the boot stage places the kernel object, KERNEL.o, and that it
+# refuses one with a foreign import.
 # kernel/cc_ld.sh compiles, links and runs a program with /BIN/CC and /BIN/LD, and kernel/make.sh
 # builds it with /BIN/MAKE.
 set -eu
@@ -23,6 +26,8 @@ disk_tool=$7
 system_img=$8
 ld=$9
 host_make=${10}
+panic_kernel=${11}
+kernel_object=${12}
 here=$(dirname "$0")
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -35,7 +40,7 @@ fail() {
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"kernel-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT='{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":5000000}}}'
+BOOT='{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":15000000}}}'
 INFO_BLOCK=4194048 # 003FFF00
 SHIM_BLOCK=4194304 # 00400000
 JMP=14
@@ -62,12 +67,13 @@ jq -e -s '
         "session: cannot read /SYS/BOOT.CFG, error -8; running /BIN/SHELL",
         "error: /BIN/SHELL did not start, error -8"]) and
     ($r["4"].result.structuredContent.values | .[0] == 1261581123 and .[1] == 1 and
-        .[4] == 64 and .[8] == 0 and .[9] >= 1 and .[9] <= 31)
+        .[4] == 64 and .[8] == 0 and .[9] >= 1 and .[9] <= 93)
 ' "$scratch/boot.json" >/dev/null || fail "banner or info block wrong: $(cat "$scratch/boot.json")"
 
-# These sessions have no disk, so the kernel task finds no shell to run and ends. After 5,000,000
-# clocks the timer has ticked at most 31 times (every 160,000 edges), and the idle task (id 0) runs. It left the default stacks at boot and idles on
-# slot 0: data stack 00E00000-00E04000, return stack 00F00000-00F04000.
+# These sessions have no disk, so the kernel task finds no shell to run and ends. After 15,000,000
+# clocks, the boot stage's copy of the kernel included, the timer has ticked at most 93 times
+# (every 160,000 edges), and the idle task (id 0) runs. It left the default stacks at boot and
+# idles on slot 0: data stack 00E00000-00E04000, return stack 00F00000-00F04000.
 jq -e -s '
     .[] | select(.id == 5) | .result.structuredContent.native |
     .ds_limit == 14680064 and .ds_base == 14696448 and .dsp >= .ds_limit and .dsp <= .ds_base and
@@ -176,12 +182,7 @@ for name in load_hello load_args load_export load_missing load_badptr load_error
 done
 
 # Panic: a second PagesFree of the same page prints the message and halts with TOS 50414E43.
-kernel_dir=$(dirname "$exports")
-# shellcheck disable=SC2046
-"$cc" --compile-all --isa=3 -nostart -I "$kernel_dir/include" -o "$scratch/panic.c32n" \
-    $(ls "$kernel_dir"/*.c | grep -v '/main\.c$') "$here/kernel/panic_main.c" ||
-    fail "panic kernel did not compile"
-"$monitor" --native "$scratch/panic.c32n" --max-clocks 5000000 --text "$scratch/panic.txt" \
+"$monitor" --native "$panic_kernel" --max-clocks 20000000 --text "$scratch/panic.txt" \
     >"$scratch/panic.out" 2>&1 || fail "panic kernel run failed: $(cat "$scratch/panic.out")"
 grep -q ' TOS=50414E43$' "$scratch/panic.out" || fail "panic did not halt with 50414E43: $(cat "$scratch/panic.out")"
 grep -q '^PANIC: PagesFree: page not allocated *$' "$scratch/panic.txt" ||
@@ -196,6 +197,10 @@ sh "$here/kernel/boot_config.sh" "$mcp" "$kernel" "$disk_tool" "$system_img"
 
 # The kernel-aware MCP tools on the real kernel and the system disk.
 sh "$here/kernel/debug.sh" "$mcp" "$kernel" "$exports" "$disk_tool" "$system_img"
+
+# The boot stage on 16 and 32 MiB, and its refusal of a foreign import.
+sh "$here/kernel/boot_stage.sh" "$mcp" "$monitor" "$cc" "$ld" "$kernel" "$kernel_object" "$exports" \
+    "$system_img"
 
 # The compiler and ld on CONS-32, against the host's cons32cc and cons32-ld.
 sh "$here/kernel/cc_ld.sh" "$mcp" "$monitor" "$kernel" "$cc" "$ld" "$disk_tool" "$system_img"

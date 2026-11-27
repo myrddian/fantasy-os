@@ -112,7 +112,7 @@ Native ISA v4 ([spec](spec/isa/native-v4.md), [ADR 0016](docs/adr/0016-memory-la
 `cons32cc` compiles C and HolyC32 to C32N v2 images, or v3 and v4 images with `--isa=3` and `--isa=4` ([ADR 0010](docs/adr/0010-phase5a-platform-and-compiler.md)). `make` builds it as `build/cons32cc` with the host C compiler. Its own source is written in the subset it accepts, and `make compiler-selfcheck` (part of `make test`) proves it: `build/cons32cc` compiles every compiler source except `sys_host.c`, plus the stub portability layer `compiler/sys_stub.c`, into `build/cons32cc-self.c32n`. The monitor runs that image, which loads, starts and calls `main`. `main` reaches its first host request and the stub's `abort` halts with TOS `DEADBEEF`.
 
 ```text
-cons32cc [-HC | -std=c] [-c] [-S | -E] [--check] [-nostart] [-I dir]... [-o out] file
+cons32cc [-HC | -std=c] [-c] [-S | -E] [--check] [--isa=4] [-nostart] [-I dir]... [-o out] file
 cons32cc --compile-all [-HC | -std=c] [-c | -S | -E] [--check] [--isa=3|4] [-nostart] [-I dir]... [-o out] file...
 ```
 
@@ -125,9 +125,9 @@ cons32cc --compile-all [-HC | -std=c] [-c | -S | -E] [--check] [--isa=3|4] [-nos
 | `-E` | Write the preprocessed text |
 | `-S` | Write native assembly, which `cons32-native asm` turns into the same image |
 | `--check` | Parse and check only, writing nothing |
-| `--isa=3` | Write a [native ISA v3](spec/isa/native-v3.md) image, which may use `SETTVEC` and `__builtin_settvec`. The default is `--isa=2`. Needs `--compile-all` and no `-c`, because objects hold v2 code |
-| `--isa=4` | Write a [native ISA v4](spec/isa/native-v4.md) image: v3 with the layout of the RAM size, whose heap runs up to DS_LIMIT. Needs `--compile-all` and no `-c` |
-| `-nostart` | Leave the runtime's `start.c` out. The program defines `_start`, and may define `abort`, `exit` and `abs` |
+| `--isa=3` | Write a [native ISA v3](spec/isa/native-v3.md) image, which may use `SETTVEC` and `__builtin_settvec`. The default is `--isa=2`. Needs `--compile-all` and no `-c`, because objects hold v2 or v4 code |
+| `--isa=4` | Write a [native ISA v4](spec/isa/native-v4.md) image: v3 with the layout of the RAM size, whose heap runs up to DS_LIMIT. An object built with it may use the v3 opcodes and runs only on a v4 machine |
+| `-nostart` | Leave the runtime's `start.c` out. The program defines `_start`, and may define `abort`, `exit` and `abs`. In an object, the file that defines `_start` is the program object, and its `__cc_entry` is `CALL _start; HALT` |
 | `-I dir` | Add an include directory, searched before the runtime headers |
 | `-o out` | Name the output. The default is the stem plus `.o` per file, `a.c32n` with `--compile-all`, `a.s32` with `-S` and `a.o` with `--compile-all -c` |
 
@@ -227,7 +227,7 @@ The monitor takes at most 4,294,967,295 clocks in one run, so the test runs the 
 
 ## The kernel
 
-The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface](spec/abi/kernel-v1.md)) is C compiled by `cons32cc` into a C32N v3 image. It boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table, writes the info block at `003FFF00` that debuggers read, mounts the disk and runs tasks under preemptive priority scheduling. It then boots the session program that `/SYS/BOOT.CFG` names, falling back to `/BIN/SHELL` when the file names none, and supervises it: a session that ends within a second is run again only after a one-second sleep, and after 5 such quick ends supervision stops. A session other than the shell that cannot start for lack of a slot or space is tried 5 times, and then the shell runs instead. The shell is run again whenever it ends. The system disk keeps system programs in `/BIN`, test programs in `/BIN/TST` and demo programs in `/DEMO`; the shell runs a bare program name from `/BIN`, else `/DEMO`.
+The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface](spec/abi/kernel-v1.md)) is C compiled by `cons32cc` into one relocatable ELF object: each source with `--isa=4 -nostart`, merged by `cons32-ld`. `build/kernel.c32n` is a C32N v4 boot stage (`boot/stage.c`) that carries the object, places it below the stack slots at the top of RAM, relocates it and jumps to it ([the kernel object](spec/abi/elf-v1.md#the-kernel-object)); on a failure it prints `boot: ` and the reason and halts with `TOS=424F4F54`. Every kernel image the Makefile builds is made the same way. The kernel boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table, writes the info block at `003FFF00` that debuggers read, mounts the disk and runs tasks under preemptive priority scheduling. It then boots the session program that `/SYS/BOOT.CFG` names, falling back to `/BIN/SHELL` when the file names none, and supervises it: a session that ends within a second is run again only after a one-second sleep, and after 5 such quick ends supervision stops. A session other than the shell that cannot start for lack of a slot or space is tried 5 times, and then the shell runs instead. The shell is run again whenever it ends. The system disk keeps system programs in `/BIN`, test programs in `/BIN/TST` and demo programs in `/DEMO`; the shell runs a bare program name from `/BIN`, else `/DEMO`.
 
 The [shell](spec/abi/kernel-v1.md#shell) is a HolyC32 program built from `system/shell`. Its prompt is the current directory, such as `/> `, and `help` lists its commands: `ls`, `cd`, `cat`, `mkdir`, `rm`, `run PROGRAM [args…] [&]` (the arguments go to the program through `TaskRunWith`, and `&` runs it in the background), `ps`, `kill`, `peek`, `poke` and `sym`. A program the shell runs without `&` gets the keyboard until it ends. To use it on the desktop:
 

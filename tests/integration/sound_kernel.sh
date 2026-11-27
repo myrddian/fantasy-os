@@ -103,7 +103,7 @@ task_id() {
 
 large_mod
 start
-clocks 10000000
+clocks 20000000 # the boot stage, the kernel and the shell
 inspect
 cold=$reply
 prompt_mod

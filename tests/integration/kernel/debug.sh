@@ -97,7 +97,7 @@ symbol=$(value 1 '.crash.backtrace[0].symbol')
 result 2 ".name == \"BADPTR\" and .kind == \"Program\" and .task == 4 and .symbol == \"$symbol\" and
     .address == $top and .shim == 0 and .target + .offset == $top"
 result 3 ".name == \"BADPTR\" and .symbol == \"$(value 1 '.crash.pc_symbol')\""
-result 4 ".name == \"Print\" and .shim == $print_shim and .target > 0 and .target < 4194304 and
+result 4 ".name == \"Print\" and .shim == $print_shim and .target >= 12582912 and .target < 14680064 and
     .withdrawn == false"
 result 5 ".symbol == \"Print+4\" and .kind == \"Shim\" and .shim == $print_shim and .task == null"
 

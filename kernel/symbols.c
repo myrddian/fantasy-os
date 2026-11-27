@@ -11,7 +11,8 @@
 
 #define JMP_OPCODE 0x0Eu
 
-extern char __bss_start[]; /* the end of the kernel image */
+extern char __kernel_start[]; /* the kernel image, where the boot stage placed it */
+extern char __bss_start[];    /* its end */
 
 static KSymbol symbol_table[SYMBOL_CAPACITY];
 static uint32_t symbol_count;
@@ -170,7 +171,7 @@ static const KSymbol *nearest_target(uint32_t address)
     const KSymbol *best = NULL;
     uint32_t i;
 
-    if (address >= (uint32_t)__bss_start) {
+    if (address < (uint32_t)__kernel_start || address >= (uint32_t)__bss_start) {
         return NULL;
     }
     for (i = 0; i < symbol_count; i++) {

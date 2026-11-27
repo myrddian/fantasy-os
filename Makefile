@@ -228,7 +228,7 @@ test-compiler: build/cons32cc build/cons32-monitor build/cons32-native build/elf
 	sh tests/compiler/run.sh build/cons32cc build/cons32-monitor build/cons32-native build/elflink
 
 # The compiler compiles itself in C mode. The image must load, start and reach its first host request.
-COMPILER_RUNTIME = $(wildcard compiler/runtime/*.c compiler/runtime/include/*.h)
+COMPILER_RUNTIME = $(wildcard compiler/runtime/*.c compiler/runtime/*.h compiler/runtime/include/*.h)
 
 build/sound-channel.c32n: tests/compiler/programs/sound_channel.c build/cons32cc $(COMPILER_RUNTIME)
 	build/cons32cc --compile-all $< -o $@

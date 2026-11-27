@@ -94,6 +94,13 @@ static void heap_give(uint32_t base)
     kernel_unlock();
 }
 
+/* Misuse of the heap, such as a second free, ends the task as a bad PagesGive does. */
+static void heap_bad(void)
+{
+    kernel_lock();
+    task_end(sched_current(), KERR_BAD_RUN);
+}
+
 uint32_t PagesTake(uint32_t pages)
 {
     uint32_t base;
@@ -142,6 +149,7 @@ int32_t heap_task_create(Task *task, uint32_t pages, const TaskArgs *args)
     if (base != 0) {
         task->heap->grow = &heap_grow;
         task->heap->give = &heap_give;
+        task->heap->bad = &heap_bad;
     }
     return 0;
 }

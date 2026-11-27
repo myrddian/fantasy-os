@@ -176,13 +176,16 @@ void cons32_heap_usage(const Cons32Heap *heap, uint32_t *total, uint32_t *used);
  * two from 16 bytes with an 8-byte header. When no block fits, grow is asked for a new arena of
  * pages pages and returns its base, or 0 for none. A request over 512 KiB takes its own run of
  * exactly its pages instead. give returns a run that is wholly free again, except the first. A
- * heap made with grow and give NULL never grows, and the two may be set later, together. The
- * fields are the allocator's own. */
+ * heap made with grow and give NULL never grows, and the two may be set later, together. bad,
+ * NULL from create and set like them, hears of misuse: a free or realloc of a pointer that is
+ * neither a live block nor a large run, or free lists whose links leave the arenas. The heap then
+ * changes nothing, and bad may end the program. The fields are the allocator's own. */
 #define CONS32_BUDDY_ARENAS 64u
 #define CONS32_BUDDY_ORDERS 25u /* block orders 4 (16 bytes) to 28 (256 MiB) */
 
 typedef uint32_t (*Cons32BuddyGrow)(uint32_t pages);
 typedef void (*Cons32BuddyGive)(uint32_t base);
+typedef void (*Cons32BuddyBad)(void);
 
 /* One run: its base and pages, 0 for an empty slot, the bytes of its blocks in use and whether
  * it is a large request's own run. Slot 0 is the first arena. */
@@ -201,6 +204,7 @@ typedef struct Cons32Buddy {
     uint32_t large; /* large runs held */
     Cons32BuddyGrow grow;
     Cons32BuddyGive give;
+    Cons32BuddyBad bad;
 } Cons32Buddy;
 
 void cons32_buddy_create(Cons32Buddy *heap, void *base, uint32_t pages, Cons32BuddyGrow grow,

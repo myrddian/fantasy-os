@@ -85,6 +85,34 @@ static void take_too_many(void)
     TaskExit(0);
 }
 
+#define LARGE_BYTES (600u * 1024u)
+
+/* Misuse of a task heap: each frees what is no longer, or never was, a live block or large run. */
+static void free_large_twice(void)
+{
+    void *p = heap_malloc(LARGE_BYTES);
+
+    heap_free(p);
+    heap_free(p);
+    TaskExit(0);
+}
+
+static void free_forged(void)
+{
+    heap_free((void *)(sched_current()->heap_base + 100u));
+    TaskExit(0);
+}
+
+static void free_small_twice(void)
+{
+    void *p = heap_malloc(20);
+
+    heap_malloc(20);
+    heap_free(p);
+    heap_free(p);
+    TaskExit(0);
+}
+
 /* PagesTake(0) gives 0 and a run comes from the high end, as heaps do. */
 bool test_pages_take(void)
 {
@@ -151,6 +179,23 @@ bool test_pages_kill(void)
     }
     CHECK(memory_pages_used() == used + 2u + HELD_RUNS * (HELD_RUNS + 1u) / 2u);
     CHECK(TaskKill(id) == 0 && TaskWait(id) == -1);
+    CHECK(memory_pages_used() == used);
+    return true;
+}
+
+/* A second free of a large run or of a block and a free of a forged pointer end the task with -11.
+ * The system heap, which holds the heap's state, and the pool are as they were. */
+bool test_heap_misuse(void)
+{
+    uint32_t used = memory_pages_used();
+    KMemInfo before;
+    KMemInfo after;
+
+    CHECK(MemInfo(&before) == 0);
+    CHECK(TaskWait(TaskSpawnFn(&free_large_twice, "large2", TASK_SYSTEM, 1)) == KERR_BAD_RUN);
+    CHECK(TaskWait(TaskSpawnFn(&free_forged, "forged", TASK_SYSTEM, 1)) == KERR_BAD_RUN);
+    CHECK(TaskWait(TaskSpawnFn(&free_small_twice, "small2", TASK_SYSTEM, 1)) == KERR_BAD_RUN);
+    CHECK(MemInfo(&after) == 0 && after.heap_bytes_used == before.heap_bytes_used);
     CHECK(memory_pages_used() == used);
     return true;
 }

@@ -42,6 +42,7 @@ bool test_pages_take(void);
 bool test_pages_run_limit(void);
 bool test_pages_give_bad(void);
 bool test_pages_kill(void);
+bool test_heap_misuse(void);
 
 bool test_fat_files(void);
 bool test_fat_dirs(void);

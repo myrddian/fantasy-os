@@ -49,6 +49,7 @@ static const KTest tests[] = {
     { "pages_run_limit", &test_pages_run_limit },
     { "pages_give_bad", &test_pages_give_bad },
     { "pages_kill", &test_pages_kill },
+    { "heap_misuse", &test_heap_misuse },
     { "fat_files", &test_fat_files },
     { "fat_dirs", &test_fat_dirs },
     { "fat_paths", &test_fat_paths },

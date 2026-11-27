@@ -100,7 +100,7 @@ A task spawned with heap pages has a heap of its own, as in [v1](kernel-v1.md#ta
 - **Failure.** `malloc`, `calloc` and `realloc` return NULL when the pool has no run for the arena or large run, or when the task holds 64 runs. `calloc` also returns NULL when count × size overflows 32 bits. `realloc` keeps the contents up to the smaller size, and returns the same pointer when the block or run already holds the new size.
 - **Runs.** The heap's runs count toward the task's 64 runs, are not `PagesTake` runs, and return to the pool with the rest when the task ends.
 
-Misuse is not detected, as in v1: freeing a pointer the heap did not give, freeing twice or using a block after `free` corrupts the heap.
+- **Misuse.** The heap's state is kept by the kernel, in the system heap, and is never harmed by what the task does to its own memory. A `free` or `realloc` of a pointer that is neither a live block nor a live large run, such as a second `free` of either or a forged pointer, and free lists whose links a task has overwritten to leave its heap's runs, end the calling task with exit code -11 (`KERR_BAD_RUN`), as a bad `PagesGive` does, without changing the heap. A pointer names a live block when it is 8 bytes past a block start in one of the heap's runs whose header holds an order in use that fits there. Using a block after `free`, or writing past one, corrupts only the task's own heap and is not detected.
 
 ## Programs
 

@@ -87,7 +87,8 @@ grep -F 'invalid CONS-32 snapshot' "$scratch/v4.log" >/dev/null
 test "$(od -An -tx1 -N 12 "$scratch/full.c32s" | tr -d '[:space:]')" = 433332530900000000000001
 test "$(wc -c < "$scratch/full.c32s" | tr -d '[:space:]')" = 31996172
 
-"$mcp" "$program" <<'REQUESTS' > "$scratch/mcp.json"
+"$mcp" "$program" --disk "$scratch/source.img" --disk-out "$scratch/mcp.img" \
+    <<'REQUESTS' > "$scratch/mcp.json"
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"device-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"input_push","arguments":{"word":16842756}}}
@@ -107,3 +108,7 @@ jq -e -s '
     (.[5].result.structuredContent == {present: true, word: 2881146073}) and
     (.[6].result.structuredContent == {present: false, word: 0})
 ' "$scratch/mcp.json" >/dev/null
+
+# The same guest sector write survives a clean MCP EOF. The input image retains its original size.
+cmp "$scratch/disk.img" "$scratch/mcp.img"
+test "$(wc -c < "$scratch/source.img" | tr -d '[:space:]')" = 512

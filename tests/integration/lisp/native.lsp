@@ -1,0 +1,5 @@
+(defun native-probe (x)
+  (let ((total 0))
+    (dotimes (i x total)
+      (if (< i 3) (setq total (+ total i))
+          (setq total (+ total 13))))))

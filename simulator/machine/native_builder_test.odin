@@ -56,7 +56,7 @@ mark :: proc(builder: ^Builder, label: string) {
 }
 
 // Returns the C32N image, owned by the caller, and releases the builder. A builder with
-// version 2, 3 or 4 emits a C32N image of that version, any other version a v1 image.
+// version 2 through 5 emits a C32N image of that version, any other version a v1 image.
 @(private)
 finish :: proc(builder: ^Builder) -> []byte {
 	for fixup in builder.fixups {
@@ -70,6 +70,8 @@ finish :: proc(builder: ^Builder) -> []byte {
 		copy(image, native.HEADER_V3)
 	case 4:
 		copy(image, native.HEADER_V4)
+	case 5:
+		copy(image, native.HEADER_V5)
 	case:
 		copy(image, native.HEADER)
 	}

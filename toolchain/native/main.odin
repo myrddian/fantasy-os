@@ -72,7 +72,7 @@ disassemble_file :: proc(path: string, image: []byte) -> bool {
 			fmt.eprintfln("%s: Invalid native code at byte %08X (%v)", path, offset, error)
 			return false
 		}
-	case 2, 3, 4:
+	case 2, 3, 4, 5:
 		if native.validate_v2(code) != .Valid {
 			fmt.eprintfln("%s: Invalid C32N v%d image size", path, version)
 			return false

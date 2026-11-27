@@ -104,6 +104,7 @@ static int32_t start_program(Task *self, const ElfObject *object, const LoadRequ
         task->owner = task;
         task->code_block = self->load_block;
         task->code_pages = self->load_pages;
+        task->text_bytes = object->length[ELF_TEXT];
         self->load_block = 0;
         self->load_pages = 0;
         task_start(task);

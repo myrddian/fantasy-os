@@ -6,7 +6,7 @@ import "core:strings"
 import "cons32:native"
 
 // Writes every operand word, in source order. A label gives its byte address to a branch
-// target and, in a v2 or v3 source, to any operand except a context code.
+// target and, in v2 and later, to any operand except a context code.
 resolve :: proc(state: ^Source) -> Diagnostic {
 	for fixup in state.fixups {
 		value: u32
@@ -33,8 +33,10 @@ resolve :: proc(state: ^Source) -> Diagnostic {
 			}
 		case .Context:
 			value, valid = parse_word(fixup.text)
-			if !valid || value > 7 {
-				return {fixup.line, "Context register code must be 0 to 7"}
+			limit := native.context_code_limit(fixup.op, state.version)
+			if !valid || value > limit {
+				message := fmt.tprintf("Context register code must be 0 to %d", limit)
+				return {fixup.line, message}
 			}
 		}
 		endian.put_u32(state.code[fixup.offset:fixup.offset + 4], .Little, value)

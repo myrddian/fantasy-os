@@ -6,6 +6,7 @@
 
 #define GROW_PATH "/BIN/TST/GROW"
 #define GROWPOW_PATH "/BIN/TST/GROWPOW"
+#define FILE_WAIT_TICKS 100u
 #define KILL_AT_PAGES 512u /* the pool pages at which the kill comes, 2 MiB into the growth */
 
 bool test_grow_program(void)
@@ -95,34 +96,64 @@ static uint32_t thread_of(int32_t id)
     return 0;
 }
 
-/* THRFILE is killed while its thread reads into a malloc buffer, in the program's runs. The thread
- * finishes its call first, and holds the program's code block and runs until it ends, so the
- * pool's used pages do not drop at the kill, and come back to what they were once it ends. */
-bool test_grow_file_call(void)
+/* Wait for the real file lock to be held by this thread. Hold the kernel lock across sampling,
+ * deferring the thread, killing the owner and confirming which pages and bindings survived. */
+static bool kill_file_owner(int32_t id, Task *thread, bool managed)
 {
-    LoadSnapshot before;
-    uint32_t used;
-    uint32_t thread;
-    int32_t id;
-    bool deferred;
-    bool kept;
+    for (uint32_t tick = 0; tick < FILE_WAIT_TICKS; tick++) {
+        kernel_lock();
+        if ((!managed || thread->pair_base != 0) && fs_defer_kill(thread)) {
+            uint32_t used = memory_pages_used();
+            uint32_t code = heap_code_pages();
+            uint32_t pin = thread->pair_base;
+            bool kept = TaskKill(id) == 0 && thread->entry->state != TASK_FREE &&
+                        thread->owner == thread && memory_pages_used() == used &&
+                        heap_code_pages() == code && thread->pair_base == pin;
 
-    load_snapshot(&before);
-    id = TaskRun("/BIN/TST/THRFILE", TASK_BACKGROUND);
-    CHECK(id > 0);
-    while ((thread = thread_of(id)) == 0) {
+            if (managed) {
+                kept = kept && code == 2u && pin != 0 &&
+                       thread->context[CONTEXT_PAIR_BASE] == pin;
+            }
+            kernel_unlock();
+            return kept;
+        }
+        kernel_unlock();
         TaskSleep(MS_PER_TICK);
     }
-    TaskSleep(5u * MS_PER_TICK);
-    kernel_lock();
-    used = memory_pages_used();
-    deferred = TaskKill(id) == 0 && kernel_task_table[thread].state != TASK_FREE;
-    kept = memory_pages_used() == used;
-    kernel_unlock();
-    CHECK(deferred && kept);
+    return false;
+}
+
+/* THRFILE keeps reading into a program-owned run. The malloc and pair-backed requests both
+ * survive main task teardown until the retained thread finishes the file call. */
+static bool test_file_call(bool managed)
+{
+    LoadSnapshot before;
+    uint32_t thread = 0;
+    int32_t id;
+
+    load_snapshot(&before);
+    id = TaskRunWith("/BIN/TST/THRFILE", managed ? "managed" : "", TASK_BACKGROUND, 0);
+    CHECK(id > 0);
+    for (uint32_t tick = 0; tick < FILE_WAIT_TICKS && thread == 0; tick++) {
+        TaskSleep(MS_PER_TICK);
+        thread = thread_of(id);
+    }
+    CHECK(thread != 0);
+    TaskSleep(5u * MS_PER_TICK); /* past FileSize and buffer allocation */
+    CHECK(kill_file_owner(id, task_get(thread), managed));
     CHECK(TaskWait((int32_t)thread) == -1 && TaskWait(id) == -1);
-    CHECK(load_unchanged(&before));
+    CHECK(task_get(thread)->pair_base == 0 && load_unchanged(&before));
     return true;
+}
+
+bool test_grow_file_call(void)
+{
+    return test_file_call(false);
+}
+
+bool test_pair_file_call(void)
+{
+    return test_file_call(true);
 }
 
 /* TaskKill from this task lands while GROW is between two runs of its growth: its heap, the C

@@ -8,13 +8,13 @@ import cpu "cons32:simulator/bindings"
 
 // The native microcode images (spec/abi/c-odin-v7.md, "Native images"): the v1 image
 // initializes the v1 memory layout, the v2 image the v2 layout and ISA v2, the v3 image the
-// v2 layout and ISA v3 (spec/isa/native-v3.md), and the v4 image ISA v3 with the layout of the
-// RAM size (spec/isa/native-v4.md). They are built from shared sources, so the C32N header
-// version alone selects the image.
+// v2 layout and ISA v3, the v4 image the layout of the RAM size, and v5 the v4 layout plus
+// pair-context operations. The C32N header version alone selects the image.
 NATIVE_MICROCODE :: #load("../../build/native-stack.c32u", []byte)
 NATIVE_MICROCODE_V2 :: #load("../../build/native-stack-v2.c32u", []byte)
 NATIVE_MICROCODE_V3 :: #load("../../build/native-stack-v3.c32u", []byte)
 NATIVE_MICROCODE_V4 :: #load("../../build/native-stack-v4.c32u", []byte)
+NATIVE_MICROCODE_V5 :: #load("../../build/native-stack-v5.c32u", []byte)
 
 load_native :: proc(machine: ^Machine, image: []byte) -> bool {
 	code, version := native.unpack(image)
@@ -30,11 +30,11 @@ load_native :: proc(machine: ^Machine, image: []byte) -> bool {
 			return false
 		}
 		microprogram = NATIVE_MICROCODE_V2 if version == 2 else NATIVE_MICROCODE_V3
-	case 4:
+	case 4, 5:
 		if native.validate_v4(code, v4_code_limit(machine)) != .Valid {
 			return false
 		}
-		microprogram = NATIVE_MICROCODE_V4
+		microprogram = NATIVE_MICROCODE_V4 if version == 4 else NATIVE_MICROCODE_V5
 	case:
 		return false
 	}
@@ -49,7 +49,7 @@ load_native :: proc(machine: ^Machine, image: []byte) -> bool {
 	return true
 }
 
-// The most code a v4 image may hold: it loads at 0 and ends at or below T - 2 MiB.
+// The most code a v4 or v5 image may hold: it loads at 0 and ends at or below T - 2 MiB.
 @(private = "file")
 v4_code_limit :: proc(machine: ^Machine) -> int {
 	return int(machine.ram_bytes) - native.V4_STACK_BYTES
@@ -61,16 +61,17 @@ v4_code_limit :: proc(machine: ^Machine) -> int {
 NATIVE_IMAGE_CAPACITY :: native.HEADER_BYTES + cpu.RAM_MAX_BYTES - native.V4_STACK_BYTES
 #assert(NATIVE_IMAGE_CAPACITY >= native.MAX_IMAGE_BYTES)
 
-// Why load_native rejects image, for a host's message. A v4 image too large for the RAM names
+// Why load_native rejects image, for a host's message. A v4 or v5 image too large for the RAM names
 // both sizes. The text is in the temporary allocator.
 native_load_error :: proc(machine: ^Machine, image: []byte) -> string {
 	code, version := native.unpack(image)
-	if version != 4 || len(code) <= v4_code_limit(machine) {
+	if (version != 4 && version != 5) || len(code) <= v4_code_limit(machine) {
 		return "invalid CONS-32 native image"
 	}
 	more := "more than " if len(image) > NATIVE_IMAGE_CAPACITY else ""
 	return fmt.tprintf(
-		"the C32N v4 image holds %s%d bytes but %d MiB of RAM leaves %d bytes below the stacks",
+		"the C32N v%d image holds %s%d bytes but %d MiB of RAM leaves %d bytes below the stacks",
+		version,
 		more,
 		min(len(code), NATIVE_IMAGE_CAPACITY - native.HEADER_BYTES),
 		machine.ram_bytes / (1 << 20),

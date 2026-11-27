@@ -46,6 +46,12 @@ seq 1 400000 | head -c 2097152 >"$scratch/big.bin"
 [ "$(wc -c <"$scratch/big.bin")" -eq 2097152 ] || fail "big.bin is not 2 MiB"
 img=$scratch/tools.img
 cp "$system_img" "$img"
+# Leave room for two full 2 MiB files by dropping unused test programs from this private disk.
+"$disk_tool" "$img" ls /BIN/TST >"$scratch/test-programs"
+tab=$(printf '\t')
+while IFS="$tab" read -r entry remainder; do
+    "$disk_tool" "$img" rm "/BIN/TST/$entry"
+done <"$scratch/test-programs"
 "$disk_tool" "$img" mkdir /L
 "$disk_tool" "$img" put "$scratch/long.txt" "/L/$long"
 "$disk_tool" "$img" put "$scratch/mixed.txt" /L/Mixed.txt
@@ -166,7 +172,7 @@ expect_lines 23 '/L> run RM /T/A' '/L>' "error: cannot remove '/T/A': directory 
 expect_lines 24 '/L> run RM /T/NOPE /T/A/BOOT.CFG' '/L>' "error: cannot remove '/T/NOPE': not found" "exit 1"
 expect_lines 25 '/L> run LS /T/A' '/L>' "B/" "exit 0"
 expect_lines 27 '/> run RM -r /T' '/>' "exit 0"
-expect_lines 28 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "README.TXT" "SYS/" "SRC/" "L/" "B/"
+expect_lines 28 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/" "L/" "B/"
 
 expect_lines 29 '/> run CP /X' '/>' "usage: cp SRC DST" "exit 1"
 expect_lines 30 '/> run MV' '/>' "usage: mv SRC DST" "exit 1"
@@ -200,7 +206,7 @@ expect_lines 45 '/> run MV /E/A/BOOT.CFG /E/' '/>' "exit 0"
 expect_lines 46 '/> run MV /E/A/ /E/Z/' '/>' "exit 0"
 expect_lines 47 '/> run LS /E/' '/>' "BOOT.CFG" "Z/" "exit 0"
 expect_lines 48 '/> run RM -r /E/' '/>' "exit 0"
-expect_lines 49 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "README.TXT" "SYS/" "SRC/" "L/" "B/"
+expect_lines 49 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/" "L/" "B/"
 # mv A A in the same case is refused and leaves the file as it was.
 expect_lines 50 '/> run MKDIR /T' '/>' "exit 0" # /T was removed above
 expect_lines 51 '/> run CP /SYS/BOOT.CFG /T' '/>' "exit 0"

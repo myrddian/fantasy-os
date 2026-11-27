@@ -12,15 +12,22 @@ A builtin name is recognized when it is followed by `(` and no declaration of th
 | `void __builtin_settvec(uint32_t *frame, void (*handler)(void))` | `--isa=3` | frame, handler, `SETTVEC` |
 | `void __builtin_switch_context(uint32_t *save, uint32_t *load)` | | [the switch sequence](#context-switch) |
 | `uint32_t __builtin_rdctx(int code)` | | `RDCTX code` |
+| `void __builtin_pairset(uint32_t *tuple)` | `--isa=5` | tuple, `PAIRSET` |
+| `void __builtin_switch_context_v5(uint32_t *save, uint32_t *load)` | `--isa=5` | [the v5 switch](#context-switch-v5) |
 
 A wrong argument count is an error, "'__builtin_ei' takes 0 arguments".
 
 ## Target options
 
-- `--isa=3` writes a [C32N v3 image](../isa/native-v3.md#native-image), whose header is `43 33 32 4e 03 00 00 00`, and its `-S` assembly starts with `.version 3`. Only such a program, or a v4 one, may use `SETTVEC`: `__builtin_settvec`, or `SETTVEC` in a HolyC32 `asm` block, is otherwise an error, "'__builtin_settvec' needs native ISA v3; compile with --isa=3". The default is `--isa=2`, the C32N v2 image.
+- `--isa=3` writes a [C32N v3 image](../isa/native-v3.md#native-image), whose header is `43 33 32 4e 03 00 00 00`, and its `-S` assembly starts with `.version 3`. ISA v3 and later may use `SETTVEC`: `__builtin_settvec`, or `SETTVEC` in a HolyC32 `asm` block, is otherwise an error, "'__builtin_settvec' needs native ISA v3; compile with --isa=3". The default is `--isa=2`, the C32N v2 image.
 - `--isa=4` writes a [C32N v4 image](../isa/native-v4.md#native-image), whose header is `43 33 32 4e 04 00 00 00`, and its `-S` assembly starts with `.version 4`. The language is that of `--isa=3`. Only the layout differs, and start.c sets the heap end from it ([startup](../abi/c-calling-v1.md#startup)).
-- `--isa=3` and `--isa=4` cannot be combined with `-c`, because [ELF objects](../abi/elf-v1.md) hold native ISA v2 code: "--isa=4 needs --compile-all and no -c: ELF objects hold native ISA v2 code". Any other value is an error, "--isa must be 2, 3 or 4".
-- The predefined macro `__CONS32_ISA__` is the `--isa` version, 2, 3 or 4, in every file of the program, the runtime's included.
+- `--isa=5` writes a [C32N v5 image](../isa/native-v5.md#images-and-tools), or v5 code in an ELF
+  object. Assembly output starts with `.version 5`. Pair operations and the extended context
+  builtin are available on this target.
+- ELF objects can target v2, v4 or v5 and carry the usual [ELF format](../abi/elf-v1.md).
+  `--isa=3` requires standalone output with `--compile-all`. Invalid versions produce
+  a diagnostic listing the valid values, 2 through 5.
+- The predefined macro `__CONS32_ISA__` is the `--isa` version, 2 through 5, in every file of the program, the runtime's included.
 - `-nostart` leaves `compiler/runtime/start.c` out of the program and links the rest of the runtime as usual. The program must define `_start` with start.c's contract ([startup](../abi/c-calling-v1.md#startup)): the code at address 0 calls it and halts with its result, and it clears BSS and sets up the heap and console itself if it uses them. A program without one is an error, "-nostart needs a definition of _start". Since start.c also defines `abort`, `exit` and `abs`, a `-nostart` program may define them, and must if it calls them.
 
 ## Interrupt handlers
@@ -55,7 +62,7 @@ The handler is entered by trap delivery, not by a call, on the trap stack with F
 
 ## Context registers
 
-`__builtin_rdctx(code)` pushes the context register with that code, as `RDCTX code` does ([native ISA v2](../isa/native-v2.md#context-registers)), and returns it as a `uint32_t`. code must be an integer constant expression from 0 to 7, which becomes the instruction's operand word. Anything else is an error, "'__builtin_rdctx' needs a context register code from 0 to 7". The codes are those of the table below: 0 DSP, 1 RSP, 2 DS_LIMIT, 3 DS_BASE, 4 RS_LIMIT, 5 RS_BASE, 6 FP and 7 IE.
+`__builtin_rdctx(code)` pushes the context register with that code, as `RDCTX code` does ([native ISA v2](../isa/native-v2.md#context-registers)), and returns it as a `uint32_t`. Code is an integer constant expression from 0 to 7, which becomes the instruction's operand word. Anything else is an error, "'__builtin_rdctx' needs a context register code from 0 to 7". The codes are those of the table below: 0 DSP, 1 RSP, 2 DS_LIMIT, 3 DS_BASE, 4 RS_LIMIT, 5 RS_BASE, 6 FP and 7 IE. With `--isa=5`, selectors 8, 9 and 10 read the pair base, cursor and limit.
 
 ## Context switch
 
@@ -123,3 +130,14 @@ The writes follow the task-switch order of [native ISA v2](../isa/native-v2.md#c
 - `SPILL` makes the old stack's RAM image complete before the save. When save is 0 the old stack is not spilled, and its entries are lost.
 
 **Interrupts.** Interrupts are disabled from `Ld` on, so the load is never interrupted. The save runs with the IE of the call, and an interrupt taken there runs on the old context's stacks and returns before the save goes on, which is harmless. `P` is shared by every execution of one call site, so an interrupt handler that itself switches contexts must not interrupt a switch: a kernel calls it with interrupts disabled. The saved IE is the IE at the call.
+
+## Context switch v5
+
+`__builtin_pairset(tuple)` passes three aligned words containing the base, cursor and exclusive
+limit to [`PAIRSET`](../isa/native-v5.md#pair-tuple), including its descriptor and bounds checks.
+`__builtin_switch_context_v5(save, load)` keeps the original block's eight leading words and
+appends these three words at offsets 32, 36 and 40. It reads them with `RDCTX 8` through
+`RDCTX 10` when saving. After `DI` and with the outgoing stack registers still installed,
+it duplicates the incoming load pointer, adds 32, and executes `PAIRSET`. It then restores the
+original prefix in the established order, with DSP last. Fresh v5 contexts supply a valid tuple.
+The eight-word `__builtin_switch_context` uses its original sequence on all targets.

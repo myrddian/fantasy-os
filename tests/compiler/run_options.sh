@@ -8,7 +8,8 @@ options_header() {
     case $2 in
     2) printf 'C32N\002\000\000\000' > "$scratch/opt-header" ;;
     3) printf 'C32N\003\000\000\000' > "$scratch/opt-header" ;;
-    *) printf 'C32N\004\000\000\000' > "$scratch/opt-header" ;;
+    4) printf 'C32N\004\000\000\000' > "$scratch/opt-header" ;;
+    5) printf 'C32N\005\000\000\000' > "$scratch/opt-header" ;;
     esac
     if ! head -c 8 "$scratch/opt.c32n" | cmp -s - "$scratch/opt-header"; then
         fail "$1" "image does not start with the C32N v$2 header"
@@ -48,7 +49,12 @@ run_option_isa() {
     else
         options_header "isa 4" 4
     fi
-    for version in 3 4; do
+    if ! options_compile --isa=5; then
+        fail "isa 5" "compile failed: $(head -n 1 "$scratch/err")"
+    else
+        options_header "isa 5" 5
+    fi
+    for version in 3 4 5; do
         if ! "$cc" --compile-all --isa=$version -S -I "$include" "$here/programs/return42.c" \
             -o "$scratch/opt.s32" 2> "$scratch/err"; then
             fail "isa $version -S" "compile failed: $(head -n 1 "$scratch/err")"
@@ -58,23 +64,25 @@ run_option_isa() {
             passed=$((passed + 1))
         fi
     done
-    for opt in --isa=1 --isa=5 --isa=44 --isa=; do
-        if options_rejected "--isa must be 2, 3 or 4" "$opt"; then
+    for opt in --isa=1 --isa=6 --isa=44 --isa=; do
+        if options_rejected "--isa must be 2, 3, 4 or 5" "$opt"; then
             passed=$((passed + 1))
         else
-            fail "isa $opt" "not rejected with '--isa must be 2, 3 or 4'"
+            fail "isa $opt" "not rejected with '--isa must be 2, 3, 4 or 5'"
         fi
     done
     if options_rejected "--isa=3 needs --compile-all and no -c" --isa=3 -c; then
         passed=$((passed + 1))
     else
-        fail "isa 3 -c" "not rejected: ELF objects hold native ISA v2 or v4 code"
+        fail "isa 3 -c" "accepted an ISA v3 ELF object"
     fi
-    if ! options_compile --isa=4 -c || ! head -c 4 "$scratch/opt.c32n" | grep -q ELF; then
-        fail "isa 4 -c" "no object for a v4 machine: $(head -n 1 "$scratch/err")"
-    else
-        passed=$((passed + 1))
-    fi
+    for version in 4 5; do
+        if ! options_compile --isa=$version -c || ! head -c 4 "$scratch/opt.c32n" | grep -q ELF; then
+            fail "isa $version -c" "no object for a v$version machine: $(head -n 1 "$scratch/err")"
+        else
+            passed=$((passed + 1))
+        fi
+    done
 }
 
 run_option_nostart() {

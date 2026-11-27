@@ -28,7 +28,7 @@ void load_snapshot(LoadSnapshot *s)
 
     kernel_lock();
     s->pages = memory_pages_used();
-    s->code = load_code_pages();
+    s->code = load_code_pages() + heap_code_pages();
     kernel_unlock();
     s->symbols = symbols_count();
     s->tasks = 0;

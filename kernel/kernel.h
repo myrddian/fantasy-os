@@ -30,7 +30,7 @@
 
 extern char __kernel_start[]; /* the kernel's first byte, where the boot stage placed it */
 
-/* A context block for __builtin_switch_context (spec/lang/c-builtins-v1.md#context-switch). */
+/* The native v5 context keeps the pair tuple after the eight-word v2 context prefix. */
 enum {
     CONTEXT_DSP,
     CONTEXT_RSP,
@@ -40,6 +40,9 @@ enum {
     CONTEXT_RS_LIMIT,
     CONTEXT_RS_BASE,
     CONTEXT_IE,
+    CONTEXT_PAIR_BASE,
+    CONTEXT_PAIR_CURSOR,
+    CONTEXT_PAIR_LIMIT,
     CONTEXT_WORDS
 };
 
@@ -107,10 +110,14 @@ typedef struct Task {
     int32_t waiting_for; /* while blocked in TaskWait */
     int32_t wait_result;
     uint32_t heap_base;  /* the heap's first run, 0 when the task uses the system heap */
+    uint32_t pair_base;  /* the base of this task's managed pair binding, or 0 */
     struct Task *owner;  /* whose run table holds its PagesTake runs: its program's, or its own */
     char cwd[DIR_PATH_MAX]; /* the current directory, a canonical absolute path */
     uint32_t code_block;    /* a loaded program's code block, a run of pool pages, 0 for none */
     uint32_t code_pages;
+    uint32_t text_bytes;    /* .text starts at code_block, before .data and .bss */
+    KTrapGuard trap_guard;   /* recovery_entry is zero when disarmed */
+    KTrapResult trap_result; /* reason is zero when there is no unread record */
     uint8_t *load_file;     /* while the task is in TaskRun: the object, read into a pool run */
     uint32_t load_file_pages;
     uint32_t load_block;    /* and the code block being linked, both freed if the task ends */
@@ -161,6 +168,7 @@ void task_end(Task *task, int32_t code);
 
 /* owner.c: the program that owns a task's page runs and ends it. */
 Task *task_owner_of(uint32_t entry, Task *task);
+Task *calling_program(uint32_t frame);
 void task_disown(Task *task);
 uint32_t task_entry_of(uint32_t address);
 
@@ -177,6 +185,7 @@ Task *sched_current(void);
 void sched_preempt(void);
 void Schedule(void);
 void sched_leave(void);
+bool sched_trap_recoverable(void);
 void sched_trap_reset(void);
 
 /* queue.c: the ready queues and the sleep list. */
@@ -201,6 +210,7 @@ void input_task_end(Task *task);
  * RAM: 0, or -4. */
 void fs_task_end(Task *task);
 bool fs_defer_kill(Task *task);
+bool fs_call_active(const Task *task);
 int32_t fs_check_buffer(const void *buf, uint32_t size);
 
 /* args.c: a program task's arguments, in a run of their own. */
@@ -217,14 +227,22 @@ uint32_t load_code_pages(void);
 extern uint32_t kernel_crash_record[CRASH_RECORD_WORDS];
 void trap_init(void);
 void KernelTrap(void);
+void trap_task_release(Task *task);
 
 /* heap.c: the runs of pages each task holds, at most TASK_RUNS: its heap's first run, a program's
- * arguments and its PagesTake runs. */
+ * arguments and its PagesTake and PagesTakeCode runs. */
 #define TASK_RUNS 64u
 int32_t heap_task_create(Task *task, uint32_t pages, const TaskArgs *args);
 void heap_task_destroy(Task *task);
 void heap_task_hand_over(Task *ending, Task *holder);
 uint32_t heap_task_pages(const Task *task);
+uint32_t heap_pair_pages(const Task *program, uint32_t base);
+uint32_t heap_code_pages(void);
+
+/* pairs.c: task-local pair bindings (spec/abi/kernel-v3.md#page-and-pair-services). */
+bool pair_run_pinned(uint32_t base);
+void pair_task_release(Task *task);
+void pair_reset_context(uint32_t *context);
 
 /* memory.c: the system heap and the page pool. Code blocks and file buffers take the lowest run
  * that fits, heaps the highest (PagesAlloc). Each returns a run's base, or 0 when none fits. */

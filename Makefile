@@ -495,9 +495,10 @@ test-kernel: build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c
 KERNEL_DEPS = build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n build/cons32-disk \
               build/system.img build/cons32-ld
 
-test-kernel-tools: $(KERNEL_DEPS) build/kernel.o $(BOOT_SOURCES)
+test-kernel-tools: $(KERNEL_DEPS) build/kernel.o build/kernel-panic.o $(BOOT_SOURCES)
 	sh tests/integration/kernel_tools.sh build/cons32-mcp build/cons32-monitor build/cons32cc \
-		build/kernel.c32n kernel/exports.c build/cons32-disk build/system.img build/cons32-ld build/kernel.o
+		build/kernel.c32n kernel/exports.c build/cons32-disk build/system.img build/cons32-ld build/kernel.o \
+		build/kernel-panic.o
 
 test-kernel-make: $(KERNEL_DEPS) build/cons32-make
 	sh tests/integration/kernel/make.sh build/cons32-mcp build/kernel.c32n build/system.img \

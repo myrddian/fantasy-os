@@ -1,16 +1,18 @@
 #!/bin/sh
-# Usage: symbols.sh MCP KERNEL.c32n KERNEL.o SYSTEM-IMG
+# Usage: symbols.sh MCP KERNEL.c32n KERNEL.o SYSTEM-IMG OTHER.o
 # cons32-mcp --symbols KERNEL.o names the kernel's functions that it does not export. On 16 and
 # 32 MiB, symbol_lookup finds the static boot (the idle loop) and the scheduler's take_highest by
 # name, and an address inside each resolves to it with kind Kernel. Without --symbols the names
 # are unknown and the same addresses resolve to an export below them, as before. A --symbols file
-# that is not an ELF v1 object is a usage error that names the file.
+# that is not an ELF v1 object is a usage error that names the file. OTHER.o, the object of another
+# kernel, places nothing, and cons32-mcp says so once.
 set -eu
 
 mcp=$1
 kernel=$2
 kernel_object=$3
 system_img=$4
+other_object=$5
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -72,6 +74,18 @@ for ram in 16 32; do
             (.name == "boot" or .name == "take_highest" | not)'
     done
 done
+
+# A stale object: build/kernel-panic.o, the kernel with tests/integration/kernel/panic_main.c in
+# place of main.c, is the size of build/kernel.o in pages today, so only its exports tell it apart:
+# the functions linked after main.c lie elsewhere. Lookups by name fail as without --symbols, and
+# the one message comes however many calls there are.
+addresses=
+session "$scratch/stale.json" 16 --symbols "$other_object" 2>"$scratch/stale.err"
+for call in 2001 2002; do
+    result "$scratch/stale.json" "$call" '.isError == true and (.content[0].text | startswith("No symbol"))'
+done
+[ "$(cat "$scratch/stale.err")" = "--symbols: the kernel object is not the running kernel's; kernel names come from its exports" ] ||
+    fail "no single message for a stale object: $(cat "$scratch/stale.err")"
 
 # A text file is not an ELF v1 object: a usage error naming it, before any session starts.
 printf 'not an object\n' >"$scratch/symbols.txt"

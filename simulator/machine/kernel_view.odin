@@ -1,5 +1,6 @@
 package machine
 
+import "core:fmt"
 import "core:strings"
 
 // The records a CONS-32 kernel keeps for debuggers (spec/abi/kernel-v2.md, ADR 0011 "Debugging
@@ -64,12 +65,25 @@ read_kernel_view :: proc(machine: ^Machine) -> (Kernel_View, Kernel_Error) {
 		view.symbols, error = read_symbols(machine, view.info)
 	}
 	if error == .None {
-		view.kernel, view.kernel_end = place_kernel_object(machine.kernel_object, view.info)
+		view.kernel, view.kernel_end = place_kernel_object(machine.kernel_object, view.info, view.symbols)
+		report_other_kernel(machine, view.kernel)
 	}
 	if error != .None {
 		destroy_kernel_view(&view)
 	}
 	return view, error
+}
+
+// Says once on stderr, where load_kernel_object reports a bad --symbols file, that the loaded kernel
+// object places nothing because it is not the running kernel's, so names come from the exports.
+@(private = "file")
+report_other_kernel :: proc(machine: ^Machine, placed: []Placed_Symbol) {
+	object := &machine.kernel_object
+	if len(object.symbols) == 0 || placed != nil || object.reported {
+		return
+	}
+	fmt.eprintln("--symbols: the kernel object is not the running kernel's; kernel names come from its exports")
+	object.reported = true
 }
 
 destroy_kernel_view :: proc(view: ^Kernel_View) {

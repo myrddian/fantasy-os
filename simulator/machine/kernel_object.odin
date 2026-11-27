@@ -52,10 +52,12 @@ Object_Symbol :: struct {
 }
 
 // The kernel object's section sizes, indexed by section, and its kept symbols in table order.
-// Strings and the slice belong to the allocator read_kernel_object was given.
+// Strings and the slice belong to the allocator read_kernel_object was given. reported is set once
+// read_kernel_view has said that the object is not the running kernel's.
 Kernel_Object :: struct {
-	sizes:   [ELF_BSS + 1]u32,
-	symbols: []Object_Symbol,
+	sizes:    [ELF_BSS + 1]u32,
+	symbols:  []Object_Symbol,
+	reported: bool,
 }
 
 Object_Error :: enum {
@@ -142,12 +144,15 @@ SYSTEM_HEAP_BYTES :: 0x00100000
 // The kernel object's symbols at their addresses in the running kernel, and the end of its BSS.
 // The boot stage (boot/stage.c, by kernel/reloc.c's rules) puts .text at __kernel_start, which
 // info block v2 gives as the pool's end, .data right after it and .bss after that. There are none
-// when no object is loaded, when the info block is v1, or when the kernel's region, from
-// __kernel_start to the stack slots, is not the size the object gives: the object is then not the
-// running kernel's. The slice is allocated with context.allocator.
+// when no object is loaded, when the info block is v1, when the kernel's region, from
+// __kernel_start to the stack slots, is not the size the object gives, or when an export of the
+// running kernel, one of exports, lies in the object's sections at an address where no function of
+// the object starts: the object is then not the running kernel's. The slice is allocated with
+// context.allocator.
 place_kernel_object :: proc(
 	object: Kernel_Object,
 	info: Kernel_Info,
+	exports: []Kernel_Symbol,
 ) -> (
 	symbols: []Placed_Symbol,
 	end: u32,
@@ -163,11 +168,32 @@ place_kernel_object :: proc(
 	bases := [ELF_BSS + 1]u32{0, info.pool_end, 0, 0}
 	bases[ELF_DATA] = bases[ELF_TEXT] + object.sizes[ELF_TEXT]
 	bases[ELF_BSS] = bases[ELF_DATA] + object.sizes[ELF_DATA]
+	end = bases[ELF_BSS] + object.sizes[ELF_BSS]
+	for export in exports {
+		if export.target >= info.pool_end && export.target < end && !starts_function(object, bases, export.target) {
+			return nil, 0
+		}
+	}
 	symbols = make([]Placed_Symbol, len(object.symbols))
 	for symbol, index in object.symbols {
 		symbols[index] = {symbol.name, symbol.symbol, bases[symbol.section] + symbol.value}
 	}
-	return symbols, bases[ELF_BSS] + object.sizes[ELF_BSS]
+	return symbols, end
+}
+
+// Whether a function of the object starts at address once placed at bases. An export is checked
+// against every function, not only the one of its name: a dozen exports, Print and malloc among
+// them, are implemented by kernel functions of other names, and the object also holds the
+// runtime's own functions of the exported names. A stale object fails anyway, because a rebuild
+// that moves code moves the exports off the starts of the old object's functions.
+@(private = "file")
+starts_function :: proc(object: Kernel_Object, bases: [ELF_BSS + 1]u32, address: u32) -> bool {
+	for symbol in object.symbols {
+		if symbol.section == ELF_TEXT && bases[ELF_TEXT] + symbol.value == address {
+			return true
+		}
+	}
+	return false
 }
 
 @(private = "file")

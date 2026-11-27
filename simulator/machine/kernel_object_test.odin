@@ -226,7 +226,7 @@ kernel_object_of_another_kernel_places_nothing :: proc(t: ^testing.T) {
 	defer destroy_kernel_object(&object)
 	testing.expect(t, ok)
 	info := Kernel_Info{version = 2, pool_end = KERNEL_START, ram_size = 0x01000000}
-	placed, end := place_kernel_object(object, info)
+	placed, end := place_kernel_object(object, info, nil)
 	testing.expect(t, len(placed) == len(object.symbols) && end != 0)
 	delete(placed)
 	for other in ([?]Kernel_Info{
@@ -234,7 +234,52 @@ kernel_object_of_another_kernel_places_nothing :: proc(t: ^testing.T) {
 		{version = 2, pool_end = KERNEL_START, ram_size = 0x02000000},
 		{version = 1, pool_end = KERNEL_START, ram_size = 0x01000000},
 	}) {
-		none, none_end := place_kernel_object(object, other)
+		none, none_end := place_kernel_object(object, other, nil)
 		testing.expectf(t, none == nil && none_end == 0, "placed for %v", other)
+	}
+}
+
+// An export that lands where no function of the object starts places nothing, as from an object
+// left over from an older build of the kernel. An export implemented under another name, at
+// another function's start, and one outside the kernel's sections, still place the object.
+@(test)
+kernel_object_checks_the_exports :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	object, ok := read_kernel_object(build_object(TEST_SYMBOLS_TABLE[:]))
+	defer destroy_kernel_object(&object)
+	testing.expect(t, ok)
+	info := Kernel_Info{version = 2, pool_end = KERNEL_START, ram_size = 0x01000000}
+	others := [?]Kernel_Symbol{{"exit", 0x00002000, KERNEL_START + 0x100}, {"far", 0x00002008, 0x00004000}}
+	placed, _ := place_kernel_object(object, info, others[:])
+	testing.expect(t, len(placed) == len(object.symbols))
+	delete(placed)
+	stale := [?]Kernel_Symbol{{"Print", 0x00002000, KERNEL_START + 0x404}}
+	none, none_end := place_kernel_object(object, info, stale[:])
+	testing.expect(t, none == nil && none_end == 0)
+}
+
+// The running kernel exports Print at 00C00400, and the object, from another build, has it at
+// 00C00404: the debugger names addresses from the exports only and says so once.
+@(test)
+kernel_object_of_an_older_build_is_reported :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	system: Machine
+	if !testing.expect(t, init(&system)) {
+		return
+	}
+	defer destroy(&system)
+	put_object_kernel(t, &system)
+	moved := TEST_SYMBOLS_TABLE
+	moved[6].value = 0x404
+	ok: bool
+	system.kernel_object, ok = read_kernel_object(build_object(moved[:]), system.allocator)
+	testing.expect(t, ok)
+	for _ in 0..<2 {
+		view, error := read_kernel_view(&system)
+		testing.expect_value(t, error, Kernel_Error.None)
+		testing.expect(t, view.kernel == nil && system.kernel_object.reported)
+		place, found := resolve_address(view, KERNEL_START + 0x408)
+		testing.expect(t, found && place == Symbol_Place{"Print", 8, .Function, 0x00002000, KERNEL_START + 0x400, 0})
+		destroy_kernel_view(&view)
 	}
 }

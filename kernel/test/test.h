@@ -45,6 +45,11 @@ bool test_pages_take(void);
 bool test_pages_run_limit(void);
 bool test_pages_give_bad(void);
 bool test_pages_kill(void);
+bool test_code_runs(void);
+bool test_pair_context(void);
+bool test_pair_trap(void);
+bool test_pair_pins(void);
+bool test_pair_foreign(void);
 
 bool test_fat_files(void);
 bool test_fat_dirs(void);
@@ -77,6 +82,10 @@ bool fat_check(bool ok, const char *file, int line);
 bool test_trap_schedule(void);
 bool test_trap_divide(void);
 bool test_trap_console(void);
+bool test_guard_recovery(void);
+bool test_guard_mismatch(void);
+bool test_guard_slot_reuse(void);
+bool test_guard_kernel_context(void);
 bool test_trap_null_call(void);
 
 bool test_load_hello(void);
@@ -114,5 +123,6 @@ bool test_grow_thread(void);
 bool test_grow_shared(void);
 bool test_grow_export(void);
 bool test_grow_file_call(void);
+bool test_pair_file_call(void);
 
 #endif

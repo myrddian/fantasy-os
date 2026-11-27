@@ -24,3 +24,4 @@
 .include "divide.uasm"
 .include "frames.uasm"
 .include "context.uasm"
+.dispatch 0x39 op_rdctx

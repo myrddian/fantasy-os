@@ -9,7 +9,7 @@
  *
  *     asm { MNEMONIC [OPERAND] (';' | new line) ... }
  *
- * Mnemonics are those of native ISA v2, plus v3's SETTVEC with --isa=3. An operand is a number,
+ * The target ISA selects the allowed mnemonics. An operand is a number,
  * optionally negated, or &identifier naming a global object, device or function. The
  * instructions are emitted exactly as written: code generation pins them so the peephole pass
  * never rewrites or removes them.
@@ -91,12 +91,13 @@ static int parse_operand(Parser *ps, AsmInsn *a)
     const Token *t;
     int negate;
     int is_context = a->op == OP_RDCTX || a->op == OP_WRCTX;
+    unsigned limit = a->op == OP_RDCTX && ps->prog->isa >= 5 ? 10u : 7u;
 
     a->has_operand = 1;
     t = ps->tok;
     if (ps_accept(ps, "&")) {
         if (is_context) {
-            ps_error(ps, t, "context code must be 0 to 7");
+            ps_error(ps, t, "context code must be 0 to %u", limit);
             return 0;
         }
         return address_operand(ps, a);
@@ -109,8 +110,8 @@ static int parse_operand(Parser *ps, AsmInsn *a)
     }
     ps_advance(ps);
     a->imm = negate ? 0u - t->value : t->value;
-    if (is_context && a->imm > 7u) {
-        ps_error(ps, t, "context code must be 0 to 7");
+    if (is_context && a->imm > limit) {
+        ps_error(ps, t, "context code must be 0 to %u", limit);
         return 0;
     }
     return 1;
@@ -122,14 +123,15 @@ static AsmInsn *parse_insn(Parser *ps)
     const Token *t = ps->tok;
     int op = find_mnemonic(t);
     AsmInsn *a;
+    int isa = op == OP_PAIRSET ? 5 : op == OP_SETTVEC ? 3 : 2;
 
     if (op < 0) {
         ps_error(ps, t, "unknown asm mnemonic '%s'", t->text);
         skip_insn(ps);
         return NULL;
     }
-    if (op == OP_SETTVEC && ps->prog->isa < 3) {
-        ps_error(ps, t, "'%s' needs native ISA v3; compile with --isa=3", t->text);
+    if (ps->prog->isa < isa) {
+        ps_error(ps, t, "'%s' needs native ISA v%d; compile with --isa=%d", t->text, isa, isa);
         skip_insn(ps);
         return NULL;
     }

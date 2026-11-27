@@ -26,7 +26,7 @@ uint32_t slot_return_limit(uint32_t slot)
 }
 
 /* Builds a context in slot's stacks that starts at entry with the given IE, as a fresh context
- * of __builtin_switch_context: the return stack holds the one word entry, FP is RS_BASE and the
+ * of __builtin_switch_context_v5: the return stack holds the entry, FP is RS_BASE and the
  * data stack is empty. entry must never return. */
 void slots_fresh_context(uint32_t slot, void (*entry)(void), uint32_t ie, uint32_t *context)
 {
@@ -46,4 +46,5 @@ void slots_fresh_context(uint32_t slot, void (*entry)(void), uint32_t ie, uint32
     context[CONTEXT_RS_LIMIT] = rs_limit;
     context[CONTEXT_RS_BASE] = rs_base;
     context[CONTEXT_IE] = ie;
+    pair_reset_context(context);
 }

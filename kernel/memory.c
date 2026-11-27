@@ -230,7 +230,7 @@ int32_t MemInfo(KMemInfo *out)
     kernel_lock();
     info.pool_pages_used = memory_pages_used();
     info.pool_largest_free_run = pool_largest_run();
-    info.code_pages_used = load_code_pages();
+    info.code_pages_used = load_code_pages() + heap_code_pages();
     cons32_heap_usage(NULL, &info.heap_bytes_total, &info.heap_bytes_used);
     kernel_unlock();
     memcpy(out, &info, sizeof info);

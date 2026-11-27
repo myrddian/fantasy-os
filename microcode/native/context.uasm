@@ -25,6 +25,7 @@ op_rdctx:
     PASS_M A0 NEXT_WORD -> M5
     EXTRACT A0 M5 3 29 FLAGS            ; nonzero above 7
     IF NZ TRAP 11
+rdctx_dispatch:
     DISPATCH M5 0 3 0x100
 op_wrctx:
     PASS_M A0 NEXT_WORD -> M5
@@ -83,7 +84,6 @@ op_spill:
 .dispatch 0x36 op_di
 .dispatch 0x37 op_iret
 .dispatch 0x38 op_setivec
-.dispatch 0x39 op_rdctx
 .dispatch 0x3a op_wrctx
 .dispatch 0x3b op_spill
 .dispatch 0x100 rd_dsp

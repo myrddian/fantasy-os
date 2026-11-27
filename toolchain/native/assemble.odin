@@ -16,6 +16,7 @@ Fixup :: struct {
 	kind:   native.Operand,
 	offset: int,
 	line:   int,
+	op:     native.Opcode,
 }
 
 Source :: struct {
@@ -30,7 +31,7 @@ Source :: struct {
 // image is C32N v1 and is validated as before. With it, the image is v2: the v2 opcodes and
 // `.word` become available and only labels are checked (spec/isa/native-v2.md#native-image).
 // `.version 3` is the same with SETTVEC and a C32N v3 header (spec/isa/native-v3.md), and
-// `.version 4` the same as `.version 3` with a C32N v4 header (spec/isa/native-v4.md).
+// `.version 4` switches to its RAM-dependent layout. V5 adds PAIRSET and RDCTX 8–10.
 assemble :: proc(source: string, output: []byte) -> (int, Diagnostic) {
 	context.allocator = context.temp_allocator
 	state := Source {
@@ -60,6 +61,8 @@ assemble :: proc(source: string, output: []byte) -> (int, Diagnostic) {
 		copy(output, native.HEADER_V3)
 	case 4:
 		copy(output, native.HEADER_V4)
+	case 5:
+		copy(output, native.HEADER_V5)
 	case:
 		copy(output, native.HEADER)
 		return native.HEADER_BYTES + state.size, validate_v1(&state)
@@ -100,7 +103,7 @@ assemble_line :: proc(state: ^Source, raw_line: string, line: int) -> string {
 		if state.version < 2 || !has_operand {
 			return ".word requires .version 2 and one value"
 		}
-		return emit(state, 0, false, {operand, .None, 0, line})
+		return emit(state, 0, false, {text = operand, line = line})
 	}
 	op, recognized := reflect.enum_from_name(native.Opcode, name)
 	if !recognized {
@@ -112,16 +115,19 @@ assemble_line :: proc(state: ^Source, raw_line: string, line: int) -> string {
 	if op > native.LAST_V2_OPCODE && state.version < 3 {
 		return "Instruction requires .version 3"
 	}
+	if op > native.Opcode.SETTVEC && state.version < 5 {
+		return "Instruction requires .version 5"
+	}
 	kind := native.operand_kind(op)
 	if has_operand != (kind != .None) {
 		return "Incorrect number of operands"
 	}
-	return emit(state, u32(op), true, {operand, kind, 0, line})
+	return emit(state, u32(op), true, {text = operand, kind = kind, line = line, op = op})
 }
 
 directive_version :: proc(state: ^Source, operand: string, has_operand: bool) -> string {
-	if !has_operand || len(operand) != 1 || operand[0] < '1' || operand[0] > '4' {
-		return "Expected .version 1, 2, 3 or 4"
+	if !has_operand || len(operand) != 1 || operand[0] < '1' || operand[0] > '5' {
+		return "Expected .version 1, 2, 3, 4 or 5"
 	}
 	if state.size != 0 || len(state.labels) != 0 {
 		return ".version must precede the first instruction"

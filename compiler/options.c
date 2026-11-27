@@ -17,6 +17,7 @@ const char options_usage[] =
     "  --isa=3   with --compile-all, write a native ISA v3 image, which allows SETTVEC and __builtin_settvec\n"
     "  --isa=4   write a native ISA v4 image, ISA v3 with the layout of the RAM size, or an object\n"
     "            for a v4 machine\n"
+    "  --isa=5   write a native ISA v5 image or a v5 object with pair-context operations\n"
     "  -nostart  leave out the runtime's start.c: the program defines _start; in an object,\n"
     "            __cc_entry calls _start\n";
 
@@ -31,14 +32,14 @@ static int add_path(const char **list, int *count, int capacity, const char *pat
     return 1;
 }
 
-/* --isa=2, --isa=3 or --isa=4. */
+/* The selected native ISA version, from 2 through 5. */
 static int parse_isa(Options *opt, const char *value)
 {
-    if (value[0] >= '2' && value[0] <= '4' && value[1] == '\0') {
+    if (value[0] >= '2' && value[0] <= '5' && value[1] == '\0') {
         opt->isa = value[0] - '0';
         return 1;
     }
-    diag_error(NULL, 0, 0, "--isa must be 2, 3 or 4");
+    diag_error(NULL, 0, 0, "--isa must be 2, 3, 4 or 5");
     return 0;
 }
 
@@ -110,10 +111,10 @@ static int check_combinations(Options *opt)
     /* Per file the result is an object, except for the outputs that are not one. */
     opt->object = opt->compile_all ? opt->object_flag
                                    : !(opt->assembly_only || opt->preprocess_only || opt->check_only);
-    /* An object holds v2 code, or with --isa=4 code for a v4 machine (spec/abi/elf-v1.md). */
+    /* Layout-aware kernels use v4 or later object code (spec/abi/elf-v1.md). */
     if (opt->object && opt->isa == 3) {
         diag_error(NULL, 0, 0, "--isa=3 needs --compile-all and no -c: ELF objects hold native ISA "
-                               "v2 or v4 code");
+                               "v2, v4 or v5 code");
         return 0;
     }
     return 1;

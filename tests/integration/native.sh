@@ -189,7 +189,7 @@ reject_source 'HALT 1' 'Incorrect number of operands'
 reject_source 'LOADB' 'Instruction requires .version 2'
 reject_source '.version 2
 SETTVEC' 'Instruction requires .version 3'
-reject_source '.version 5' 'Expected .version 1, 2, 3 or 4'
+reject_source '.version 6' 'Expected .version 1, 2, 3, 4 or 5'
 reject_source 'start: LIT start' 'Invalid 32-bit literal'
 reject_source '.word 1' '.word requires .version 2'
 reject_source 'HALT

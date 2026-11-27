@@ -2,12 +2,13 @@ package native
 
 import "core:encoding/endian"
 
-// C32N headers (spec/isa/native-v1.md to native-v4.md): magic, version and three zero bytes. A
-// v3 image has the v2 layout and size limit. A v4 image has the layout of the RAM size.
+// C32N headers (spec/isa/native-v1.md to native-v5.md): magic, version and three zero bytes.
+// A v3 image has the v2 layout and size limit. V4 and v5 use the layout of the RAM size.
 HEADER :: "C32N\x01\x00\x00\x00"
 HEADER_V2 :: "C32N\x02\x00\x00\x00"
 HEADER_V3 :: "C32N\x03\x00\x00\x00"
 HEADER_V4 :: "C32N\x04\x00\x00\x00"
+HEADER_V5 :: "C32N\x05\x00\x00\x00"
 HEADER_BYTES :: len(HEADER)
 // The v1 code region holds 262,144 words. A v2 image fills up to the 12 MiB code region.
 MAX_CODE_BYTES :: 0x00100000
@@ -27,14 +28,17 @@ Opcode :: enum u32 {
 	EI, DI, IRET, SETIVEC, RDCTX, WRCTX, SPILL,
 	// Native ISA v3, opcode 3C.
 	SETTVEC,
+	// Native ISA v5, opcode 3D.
+	PAIRSET,
 }
 
 LAST_V1_OPCODE :: Opcode.UNFIX
 LAST_V2_OPCODE :: Opcode.SPILL
 #assert(u32(Opcode.LOADB) == 0x18 && u32(Opcode.SPILL) == 0x3B && u32(Opcode.SETTVEC) == 0x3C)
+#assert(u32(Opcode.PAIRSET) == 0x3D)
 
 // Literal operands take any 32-bit word, Address operands a branch target and Context
-// operands a RDCTX or WRCTX register code 0-7.
+// operands an RDCTX or WRCTX register code.
 Operand :: enum {None, Literal, Address, Context}
 
 Instruction :: struct {
@@ -56,6 +60,11 @@ operand_kind :: proc(op: Opcode) -> Operand {
 	case:
 		return .None
 	}
+}
+
+// ISA v5 adds three read-only context selectors for the pair tuple.
+context_code_limit :: proc(op: Opcode, version: int) -> u32 {
+	return 10 if op == .RDCTX && version >= 5 else 7
 }
 
 word_at :: proc(code: []byte, offset: int) -> u32 {
@@ -83,7 +92,7 @@ decode :: proc(code: []byte, offset: int, last := LAST_V1_OPCODE) -> (Instructio
 	return instruction, .Valid
 }
 
-// Returns the code after the header and the image version, 1 to 4, or version 0 when the
+// Returns the code after the header and the image version, 1 to 5, or version 0 when the
 // header is not a C32N header this package knows.
 unpack :: proc(image: []byte) -> (code: []byte, version: int) {
 	if len(image) < HEADER_BYTES {
@@ -98,6 +107,8 @@ unpack :: proc(image: []byte) -> (code: []byte, version: int) {
 		return image[HEADER_BYTES:], 3
 	case HEADER_V4:
 		return image[HEADER_BYTES:], 4
+	case HEADER_V5:
+		return image[HEADER_BYTES:], 5
 	}
 	return nil, 0
 }

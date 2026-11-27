@@ -25,16 +25,17 @@ MICROCODE_SOURCES = $(wildcard microcode/*.odin)
 NATIVE_SOURCES = $(wildcard native/*.odin)
 HOSTFILE_SOURCES = $(wildcard simulator/hostfile/*.odin)
 MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u build/native-stack-v2.c32u \
-                  build/native-stack-v3.c32u build/native-stack-v4.c32u \
+                  build/native-stack-v3.c32u build/native-stack-v4.c32u build/native-stack-v5.c32u \
                   $(wildcard simulator/bindings/*.odin simulator/machine/*.odin) $(HOSTFILE_SOURCES)
 
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
         test-console test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime \
         test-kernel test-ld ld-selfcheck test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
-        test-tools test-tools-text test-tools-more test-tools-help test-tools-fsck test-kernel-slow test-slow \
-        test-all test-sound-software \
-        test-desktop test-attach bench-video clean \
+        test-tools test-tools-text test-tools-more test-tools-help test-tools-fsck \
+        test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
+        test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-conditions test-lisp-band \
+        test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
         demo-synth demo-copper-blitter
 
@@ -159,6 +160,9 @@ build/native-stack-v3.c32u: microcode/native/stack-v3.uasm $(NATIVE_MICROCODE_SO
 build/native-stack-v4.c32u: microcode/native/stack-v4.uasm $(NATIVE_MICROCODE_SOURCES) build/cons32-microasm
 	build/cons32-microasm $< > $@.tmp && mv $@.tmp $@
 
+build/native-stack-v5.c32u: microcode/native/stack-v5.uasm $(NATIVE_MICROCODE_SOURCES) build/cons32-microasm
+	build/cons32-microasm $< > $@.tmp && mv $@.tmp $@
+
 build/pairs-demo.c32n: examples/pairs.s32 build/cons32-native
 	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
 
@@ -191,7 +195,8 @@ test-core: build/component-tests build/cons32-monitor build/cons32-native build/
 build/disk-read.c32n: tests/integration/disk-read.s32 build/cons32-native
 	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
 
-test-mcp: build/cons32-mcp build/cons32-disk build/memory-demo.c32u build/display-demo.c32n build/disk-read.c32n
+test-mcp: build/cons32-mcp build/cons32-disk build/memory-demo.c32u build/display-demo.c32n \
+          build/disk-read.c32n build/pairs-demo.c32n
 	$(ODIN) test mcp $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/mcp-test
 	sh tests/integration/mcp.sh build/cons32-mcp build/memory-demo.c32u build/display-demo.c32n \
 		build/disk-read.c32n build/cons32-disk
@@ -208,6 +213,7 @@ test-native: build/cons32-monitor build/pairs-demo.c32n build/cons32-mcp build/f
 	$(ODIN) test native $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/native-test
 	sh tests/integration/fontbin.sh build/cons32-fontgen assets/font8x16.txt build/font8x16.bin
 	sh tests/integration/native.sh build/cons32-native build/cons32-monitor build/pairs-demo.c32n build/cons32-mcp
+	sh tests/integration/native-v5.sh build/cons32-native build/cons32-monitor build/cons32-mcp
 
 build/cons32-disk: $(wildcard toolchain/disk/*.odin) | build
 	$(ODIN) build toolchain/disk $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@
@@ -378,11 +384,11 @@ KERNEL_TEST_SOURCES = $(KERNEL_CORE_SOURCES) $(filter-out kernel/test/selfhost_m
 # compiled on its own into build/kernel-objs; ld --nostdlib merges them into build/NAME.o;
 # scripts/words2c.sh turns that into build/NAME_object.c; and the boot stage is compiled with it
 # into build/NAME.c32n.
-KERNEL_OBJECT_CC = build/cons32cc --isa=4 -nostart -I kernel/include
+KERNEL_OBJECT_CC = build/cons32cc --isa=5 -nostart -I kernel/include
 KERNEL_RUNTIME_SOURCES = $(filter-out compiler/runtime/start.c compiler/runtime/libc_start.c \
                          compiler/runtime/buddy.c compiler/runtime/buddy_blocks.c, $(wildcard compiler/runtime/*.c))
 KERNEL_OBJECT_HEADERS = $(KERNEL_HEADERS) $(wildcard kernel/test/*.h) examples/sound/demo_boot.h
-BOOT_CC = build/cons32cc --compile-all --isa=4 -I kernel/include -I kernel
+BOOT_CC = build/cons32cc --compile-all --isa=5 -I kernel/include -I kernel
 BOOT_SOURCES = boot/stage.c kernel/elf.c kernel/reloc.c
 
 kernel_objects = $(patsubst %,build/kernel-objs/%.o,$(basename $(1) $(KERNEL_RUNTIME_SOURCES)))
@@ -448,6 +454,11 @@ SYSTEM_INCLUDES = $(wildcard system/include/*.HC)
 TOOL_HELPERS = system/tools/tool.HC system/tools/path.HC system/tools/match.HC
 MOD_SOURCES = $(wildcard system/sound/mod_*.HC) system/sound/mod.h
 COPBLIT_SOURCES = $(wildcard system/graphics/*.c)
+LISP_SOURCES = $(wildcard system/lisp/*.c)
+LISP_HEADERS = $(wildcard system/lisp/*.h)
+LISP_CORE = $(filter-out system/lisp/repl.c,$(LISP_SOURCES))
+LISP_COMPILER = $(wildcard system/lisp/compiler/*.LSP)
+LISP_SEED = system/lisp/seed/seed.lsp
 
 # Every program on the disk is compiled by cons32cc into build/system-objs or build/tst-objs, then
 # linked by cons32-ld with the C library into build/programs or build/tst. Each test program
@@ -461,13 +472,15 @@ TST_LD_FLAGS_export = --libc build/libc.o --export Twice
 TST_LD_FLAGS_dupe = --libc build/libc.o --export TaskYield
 TST_LD_FLAGS_share = --libc build/libc.o --export ShareGrow
 TST_LD_FLAGS_xlib = --libc build/libc.o --export XGrow --export XDrop
+TST_LD_FLAGS_pairlib = --libc build/libc.o --export PairForeign
+TST_LD_FLAGS_trapguard = --libc build/libc.o --export GuardFault --export GuardForeign
 TST_LD_FLAGS_nolibc = --nostdlib
 # The tools (ADR 0015) are one HolyC32 program each, system/tools/NAME.HC including tool.HC, built
 # as build/programs/NAME in uppercase and put on the disk as /BIN/NAME in the order listed.
 TOOL_NAMES = ls cp mv rm mkdir hexdump grep more help fsck
 TOOL_PROGRAMS = $(addprefix build/programs/,$(shell echo $(TOOL_NAMES) | tr a-z A-Z))
 SYSTEM_PROGRAMS = build/programs/SHELL build/programs/MODPLAY build/programs/COPPER build/programs/SYNTH \
-                  build/programs/COPBLIT $(TOOL_PROGRAMS)
+                  build/programs/COPBLIT build/programs/LISP $(TOOL_PROGRAMS)
 
 build/tst-objs/%.o: tests/kernel/programs/%.c $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
 	mkdir -p $(@D)
@@ -478,6 +491,24 @@ build/tst-objs/%.o: tests/kernel/programs/%.HC $(KERNEL_HEADERS) build/cons32cc 
 	build/cons32cc -I kernel/include -o $@ $<
 
 build/tst-objs/argvq.o: tests/kernel/programs/argv.c
+
+build/tst-objs/lispseed.o build/tst-objs/lispproc.o build/tst-objs/lispgc.o build/tst-objs/lispgcedge.o \
+        build/tst-objs/lispmod.o build/tst-objs/lispfix.o: build/tst-objs/%.o: \
+        tests/kernel/programs/%.c $(LISP_CORE) $(LISP_HEADERS) \
+                          $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc --compile-all --isa=5 -c -I kernel/include -I system/lisp -o $@ $< $(LISP_CORE)
+
+build/tst-objs/lispband.o: tests/kernel/programs/lispband.c tests/kernel/lispband_module.c \
+                          tests/kernel/lispband_module.h $(LISP_CORE) $(LISP_HEADERS) \
+                          $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc --compile-all --isa=5 -c -I kernel/include -I system/lisp -o $@ $< tests/kernel/lispband_module.c $(LISP_CORE)
+
+build/tst-objs/trapguard.o: tests/kernel/programs/trapguard.HC $(KERNEL_HEADERS) build/cons32cc \
+                           $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc --isa=5 -I kernel/include -o $@ $<
 
 # The objects are kept, as the system programs' are, for --symbols.
 .SECONDARY: $(TST_OBJECTS)
@@ -525,6 +556,11 @@ $(foreach name,$(TOOL_NAMES),$(eval $(call TOOL_OBJECT,$(name))))
 build/system-objs/MORE.o: system/tools/more_page.HC
 build/system-objs/FSCK.o: system/tools/fsck_walk.HC
 
+build/system-objs/LISP.o: $(LISP_SOURCES) $(LISP_HEADERS) $(KERNEL_HEADERS) build/cons32cc \
+                         $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc --compile-all --isa=5 -c -I kernel/include -o $@ $(LISP_SOURCES)
+
 $(SYSTEM_PROGRAMS): build/programs/%: build/system-objs/%.o build/libc.o build/cons32-ld
 	mkdir -p $(@D)
 	build/cons32-ld --libc build/libc.o -o $@ $<
@@ -538,17 +574,24 @@ build/test.mod: build/cons32-modgen
 
 build/system.img: $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) system/README.TXT system/BOOT.CFG build/cons32-disk \
                   build/libc.o build/test.mod build/programs/CC build/programs/LD build/programs/MAKE \
-                  $(SYS_INCLUDE_FILES) $(SYS_HELP_FILES) $(SRC_T_FILES) $(SRC_T_INC_FILES)
+                  $(SYS_INCLUDE_FILES) $(SYS_HELP_FILES) $(SRC_T_FILES) $(SRC_T_INC_FILES) $(LISP_SEED) $(LISP_COMPILER)
 	rm -f $@.tmp
 	build/cons32-disk $@.tmp format
 	build/cons32-disk $@.tmp mkdir /BIN
 	build/cons32-disk $@.tmp mkdir /BIN/TST
 	build/cons32-disk $@.tmp mkdir /DEMO
 	build/cons32-disk $@.tmp mkdir /MUSIC
+	build/cons32-disk $@.tmp mkdir /LISP
+	build/cons32-disk $@.tmp put $(LISP_SEED) /LISP/SEED.LSP
+	build/cons32-disk $@.tmp put system/lisp/compiler/COMPILER.LSP /LISP/COMPILER.LSP
+	build/cons32-disk $@.tmp put system/lisp/compiler/PRELUDE.LSP /LISP/PRELUDE.LSP
+	build/cons32-disk $@.tmp put system/lisp/compiler/CONTROL.LSP /LISP/CONTROL.LSP
+	build/cons32-disk $@.tmp put system/lisp/compiler/CONDITIONS.LSP /LISP/CONDITIONS.LSP
 	for f in $(TST_PROGRAMS); do \
 		build/cons32-disk $@.tmp put "$$f" "/BIN/TST/$$(basename "$$f" | tr a-z A-Z)" || exit 1; \
 	done
 	build/cons32-disk $@.tmp put build/programs/SHELL /BIN/SHELL
+	build/cons32-disk $@.tmp put build/programs/LISP /BIN/LISP
 	build/cons32-disk $@.tmp put system/README.TXT /README.TXT
 	build/cons32-disk $@.tmp mkdir /SYS
 	build/cons32-disk $@.tmp put system/BOOT.CFG /SYS/BOOT.CFG
@@ -674,6 +717,19 @@ test-attach: build/cons32-desktop build/cons32-mcp build/kernel.c32n build/kerne
              build/font8x16.bin
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy sh tests/integration/attach.sh \
 		build/cons32-desktop build/cons32-mcp build/kernel.c32n build/system.img build/font8x16.bin build/kernel.o
+
+LISP_DESKTOP_TEST = test-lisp-desktop
+LISP_DESKTOP_DEPS = build/cons32-desktop build/kernel.o build/native-stack-v5.c32u
+
+test-lisp-desktop: test-lisp-band $(LISP_DESKTOP_DEPS)
+	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy sh tests/integration/lisp_desktop.sh \
+		build/cons32-desktop build/cons32-mcp build/kernel.c32n build/kernel.o \
+		build/native-stack-v5.c32u build/cons32-disk build/system.img build/lisp-band.img
+
+test-lisp-desktop-rebuild: test-lisp-compiler $(LISP_DESKTOP_DEPS)
+	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy sh tests/integration/lisp_desktop.sh \
+		build/cons32-desktop build/cons32-mcp build/kernel.c32n build/kernel.o \
+		build/native-stack-v5.c32u build/cons32-disk build/lisp-rebuilt.img
 endif
 
 test-desktop: build/cons32-desktop build/cons32-disk build/devices-demo.c32n build/disk-read.c32n \
@@ -710,11 +766,35 @@ check:
 test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
       test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime test-ld \
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-tools test-kernel-make test-tools test-tools-text \
-      test-tools-more test-tools-help test-tools-fsck test-sound-software test-debugview test-debugui
+      test-tools-more test-tools-help test-tools-fsck test-sound-software test-debugview test-debugui \
+      test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-conditions
 
-test-slow: test-kernel-slow
 
-test-all: test test-slow test-desktop
+test-slow: test-kernel-slow test-lisp-band
+
+test-lisp: test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-conditions
+
+test-lisp-bootstrap: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/lisp.sh build/cons32-mcp build/kernel.c32n build/system.img bootstrap
+
+test-lisp-runtime: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/lisp.sh build/cons32-mcp build/kernel.c32n build/system.img runtime
+
+test-lisp-conditions: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/lisp_conditions.sh build/cons32-mcp build/kernel.c32n build/system.img
+
+test-lisp-compiler: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+	sh tests/integration/lisp_compiler.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img \
+		rebuild build/lisp-rebuilt.img
+
+test-lisp-compiler-seed: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+	sh tests/integration/lisp_compiler.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img seed
+
+test-lisp-band: build/cons32-monitor build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+	sh tests/integration/lisp_band.sh build/cons32-monitor build/cons32-mcp build/kernel.c32n \
+	    build/cons32-disk build/system.img build/lisp-band.img
+
+test-all: test test-slow test-desktop $(LISP_DESKTOP_TEST)
 
 clean:
 	rm -rf build

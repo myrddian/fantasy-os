@@ -289,3 +289,12 @@ expect_exit 1 "sector-aligned" "$disk_program" --disk "$dir/oversize.img"
 expect_exit 2 "Usage" --disk
 expect_exit 2 "Usage" "$disk_program" --disk "$dir/formatted.img" --disk "$dir/formatted.img"
 expect_exit 2 "Usage" "$disk_program" "$disk_program"
+expect_exit 2 "Usage" --disk "$dir/formatted.img" --disk-out
+expect_exit 2 "Usage" --disk-out "$dir/unwritten.img"
+expect_exit 2 "Usage" --attach "$dir/live.sock" --disk-out "$dir/unwritten.img"
+expect_exit 2 "Usage" --disk "$dir/formatted.img" --disk-out "$dir/unwritten.img" --disk-out "$dir/unwritten.img"
+expect_exit 1 "absent.img" --disk "$dir/absent.img" --disk-out "$dir/unwritten.img"
+expect_exit 1 "missing-dir" --disk "$dir/formatted.img" --disk-out "$dir/missing-dir/out.img"
+[ ! -e "$dir/unwritten.img" ]
+"$1" --disk-out "$dir/exported.img" --disk "$dir/formatted.img" </dev/null
+cmp "$dir/formatted.img" "$dir/exported.img"

@@ -19,6 +19,9 @@ static const Intrinsic c_builtins[] = {
     {"__builtin_rdctx", ND_NATIVE, OP_RDCTX, 1, ty_uint, {ARG_CONTEXT, ARG_INT}, 2},
     {"__builtin_switch_context", ND_SWITCH_CONTEXT, OP_HALT, 2, ty_void,
      {ARG_WORD_PTR, ARG_WORD_PTR}, 2},
+    {"__builtin_switch_context_v5", ND_SWITCH_CONTEXT, OP_PAIRSET, 2, ty_void,
+     {ARG_WORD_PTR, ARG_WORD_PTR}, 5},
+    {"__builtin_pairset", ND_NATIVE, OP_PAIRSET, 1, ty_void, {ARG_WORD_PTR, ARG_INT}, 5},
     {NULL, ND_NATIVE, OP_HALT, 0, NULL, {ARG_INT, ARG_INT}, 2}};
 
 static Type *arg_type(Parser *ps, ArgKind kind)
@@ -52,18 +55,19 @@ static Node *handler_argument(Parser *ps, const Intrinsic *in, Node *a)
     return sema_rvalue(ps, a);
 }
 
-/* A context register code: an integer constant 0-7, which becomes a plain number node. */
+/* A context register code becomes a plain number node. */
 static Node *context_argument(Parser *ps, const Intrinsic *in, Node *a)
 {
     int ok;
     long code;
+    int limit = ps->prog->isa >= 5 ? 10 : 7;
 
     if (sema_is_error(a)) {
         return a;
     }
     code = const_eval(a, &ok);
-    if (!ok || code < 0 || code > 7) {
-        ps_error(ps, a->tok, "'%s' needs a context register code from 0 to 7", in->name);
+    if (!ok || code < 0 || code > limit) {
+        ps_error(ps, a->tok, "'%s' needs a context register code from 0 to %d", in->name, limit);
         return sema_error_node(ps, a->tok);
     }
     return node_num(ps->arena, (uint32_t)code, ty_int, a->tok);

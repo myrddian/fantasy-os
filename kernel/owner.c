@@ -25,6 +25,14 @@ Task *task_owner_of(uint32_t entry, Task *task)
     return task;
 }
 
+/* Finds the program that called a page service. FP + 4 names the return address, including calls
+ * through a shim. Kernel code falls back to the executing task's owner. The caller holds the lock.
+ * See spec/abi/kernel-v2.md#page-runs and spec/abi/c-calling-v1.md#frames. */
+Task *calling_program(uint32_t frame)
+{
+    return task_owner_of(*(const uint32_t *)(frame + 4u), sched_current()->owner);
+}
+
 /* Makes every task that task owned its own owner, so no owner names a free slot: a thread of the
  * program still in a file call (unload.c) ends on its own soon after. */
 void task_disown(Task *task)

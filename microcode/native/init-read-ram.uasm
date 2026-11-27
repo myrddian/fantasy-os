@@ -1,0 +1,7 @@
+; Read the RAM size from RAM_SIZE into A17. A5 and M0 are reset temporaries.
+    NOT A0 ZERO -> M0                   ; M0 = all ones
+    DEPOSIT A0 M0 28 4 -> A5            ; A5 = 0xF0000000
+    DEPOSIT A5 M0 14 3 -> A5            ; A5 = 0xF001C000
+    DEPOSIT A5 ONE 12 1 -> A5           ; A5 = 0xF001D000
+    DEPOSIT A5 ONE 18 1 -> A5           ; A5 = 0xF005D000, RAM_SIZE
+    PASS_L A5 ZERO -> A17 LOAD          ; A17 = T

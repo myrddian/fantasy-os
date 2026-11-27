@@ -2,7 +2,8 @@
 
 /*
  * __builtin_switch_context(save, load) (spec/lang/c-builtins-v1.md#context-switch). A context
- * block is eight words: DSP, RSP, FP, DS_LIMIT, DS_BASE, RS_LIMIT, RS_BASE, IE. The call is
+ * block starts with DSP, RSP, FP, DS_LIMIT, DS_BASE, RS_LIMIT, RS_BASE, IE. The v5 builtin
+ * appends the three pair words. The call is
  *
  *         <save> <load> CALL Ls; JMP La
  *     Ls: the switch body
@@ -14,7 +15,7 @@
  */
 
 /* The RDCTX and WRCTX code of each word of the block, in block order. */
-static const uint32_t block_codes[8] = { 0, 1, 6, 2, 3, 4, 5, 7 };
+static const uint32_t block_codes[11] = { 0, 1, 6, 2, 3, 4, 5, 7, 8, 9, 10 };
 
 /* The block words that the load writes, in the task-switch order of native ISA v2: RS_LIMIT,
  * RS_BASE, RSP, FP, DS_LIMIT, then DS_BASE. DSP (word 0) comes last, separately. */
@@ -57,14 +58,14 @@ static void word_address(Gen *g, int w)
 }
 
 /* If save is not 0: SPILL, then each register into its word of *save. */
-static void save_registers(Gen *g, int pair, int skip)
+static void save_registers(Gen *g, int pair, int skip, int words)
 {
     int w;
 
     stashed(g, pair, 0);
     ref(g, OP_JZ, skip, 0);
     op(g, OP_SPILL);
-    for (w = 0; w < 8; w++) {
+    for (w = 0; w < words; w++) {
         imm(g, OP_RDCTX, block_codes[w]);
         stashed(g, pair, 0);
         word_address(g, w);
@@ -76,12 +77,18 @@ static void save_registers(Gen *g, int pair, int skip)
  * floor below the working entries, so nothing is pushed at the DSP of the call while the new
  * DS_LIMIT is in force. The DS_BASE write discards it from the chip, which is harmless because
  * it is never read again. */
-static void load_registers(Gen *g, int pair)
+static void load_registers(Gen *g, int pair, int with_pair)
 {
     int i;
 
     op(g, OP_DI);
     stashed(g, pair, 4);
+    if (with_pair) {
+        /* Install the tuple on the outgoing stacks before replacing their limits. */
+        op(g, OP_DUP);
+        word_address(g, 8);
+        op(g, OP_PAIRSET);
+    }
     for (i = 0; i < 6; i++) {
         op(g, OP_DUP);
         word_address(g, load_order[i]);
@@ -106,6 +113,7 @@ void gen_switch_context(Gen *g, Node *n)
     int after = gen_new_label(g);
     int skip = gen_new_label(g);
     int with_ret = gen_new_label(g);
+    int with_pair = n->value == OP_PAIRSET;
 
     gen_expr(g, n->lhs);
     gen_expr(g, n->rhs);
@@ -116,9 +124,9 @@ void gen_switch_context(Gen *g, Node *n)
     op(g, OP_STORE);
     ref(g, OP_LIT, pair, 0);
     op(g, OP_STORE);
-    save_registers(g, pair, skip);
+    save_registers(g, pair, skip, with_pair ? 11 : 8);
     gen_label(g, skip);
-    load_registers(g, pair);
+    load_registers(g, pair, with_pair);
     stashed(g, pair, 4);
     word_address(g, 7);
     op(g, OP_LOAD);

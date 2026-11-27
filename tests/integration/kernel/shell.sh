@@ -75,9 +75,9 @@ expect 2 '/> help' '.[0] == "Commands:" and any(.[]; test("^  ls \\[path\\] +Lis
 expect_lines 3 '/> help me' '/>' "error: too many arguments; usage: help"
 # shellcheck disable=SC2086
 expect_lines 4 '/> ls /BIN' '/>' $("$disk_tool" "$system_img" ls /BIN | cut -f 1)
-[ "$bin_count" -eq 16 ] ||
+[ "$bin_count" -eq 17 ] ||
     fail "/BIN holds $bin_count entries, not SHELL, MODPLAY, CC, LD, MAKE, LS, CP, MV, RM, MKDIR, HEXDUMP," \
-        "GREP, MORE, HELP, FSCK and TST/"
+        "GREP, MORE, HELP, FSCK, VI and TST/"
 set -- $("$disk_tool" "$system_img" ls /BIN/TST | cut -f 1)
 [ "$#" -ge 11 ] || fail "/BIN/TST holds $# programs"
 expect_lines 5 '/> LS /NOPE' '/>' "error: cannot list '/NOPE': not found"

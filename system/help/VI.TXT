@@ -1,0 +1,30 @@
+usage: vi [FILE]
+
+Edits FILE full screen. With no FILE the buffer has no name, and :w needs
+one. A FILE that does not exist opens empty, and :w makes it. Rows 0 to 28
+show the file and the last row is the status line: the name, [+] when there
+are unsaved changes, and the line and column, counted from 1. Long lines
+wrap, a tab shows as spaces to the next multiple of 8, other bytes outside
+20 to 7E show as ?, and a row past the end of the file shows ~.
+
+Normal mode:
+  h j k l  left, down, up, right; the arrow keys too. j and k keep the
+           column, as far as the line reaches
+  w        the start of the next word
+  b        the start of the word before
+  0 $      the start or the end of the line
+  :        type a command and Return; Escape, or Backspace on an empty
+           command, cancels it
+
+A word is a run of letters, digits and _, or a run of other characters
+that are not blank. Other keys do nothing.
+
+Commands:
+  :w       write the file, ending each line with a newline but the last,
+           which ends with one when the file's did
+  :w NAME  write to NAME, which becomes the buffer's file
+  :q       quit; refused when there are unsaved changes
+  :q!      quit without saving
+  :wq      write, then quit if the write succeeded
+
+vi exits 0 when it quits and 1 on a usage error or a FILE it cannot read.

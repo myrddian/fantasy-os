@@ -32,8 +32,8 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
         test-console test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime \
         test-kernel test-ld ld-selfcheck test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
-        test-tools test-tools-text test-tools-more test-tools-help test-tools-fsck test-kernel-slow test-slow \
-        test-all test-sound-software \
+        test-tools test-tools-text test-tools-more test-tools-vi test-tools-help test-tools-fsck test-kernel-slow \
+        test-slow test-all test-sound-software \
         test-desktop test-attach bench-video clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
         demo-synth demo-copper-blitter
@@ -463,9 +463,11 @@ TST_LD_FLAGS_share = --libc build/libc.o --export ShareGrow
 TST_LD_FLAGS_xlib = --libc build/libc.o --export XGrow --export XDrop
 TST_LD_FLAGS_nolibc = --nostdlib
 # The tools (ADR 0015) are one HolyC32 program each, system/tools/NAME.HC including tool.HC, built
-# as build/programs/NAME in uppercase and put on the disk as /BIN/NAME in the order listed.
+# as build/programs/NAME in uppercase and put on the disk as /BIN/NAME in the order listed. VI,
+# the editor, is several files in system/tools/vi that vi.HC includes, and is installed last.
 TOOL_NAMES = ls cp mv rm mkdir hexdump grep more help fsck
-TOOL_PROGRAMS = $(addprefix build/programs/,$(shell echo $(TOOL_NAMES) | tr a-z A-Z))
+TOOL_PROGRAMS = $(addprefix build/programs/,$(shell echo $(TOOL_NAMES) | tr a-z A-Z)) build/programs/VI
+VI_SOURCES = $(wildcard system/tools/vi/*.HC)
 SYSTEM_PROGRAMS = build/programs/SHELL build/programs/MODPLAY build/programs/COPPER build/programs/SYNTH \
                   build/programs/COPBLIT $(TOOL_PROGRAMS)
 
@@ -524,6 +526,11 @@ endef
 $(foreach name,$(TOOL_NAMES),$(eval $(call TOOL_OBJECT,$(name))))
 build/system-objs/MORE.o: system/tools/more_page.HC
 build/system-objs/FSCK.o: system/tools/fsck_walk.HC
+
+build/system-objs/VI.o: $(VI_SOURCES) $(TOOL_HELPERS) $(SYSTEM_INCLUDES) $(KERNEL_HEADERS) build/cons32cc \
+                        $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc -I kernel/include -I system/include -o $@ system/tools/vi/vi.HC
 
 $(SYSTEM_PROGRAMS): build/programs/%: build/system-objs/%.o build/libc.o build/cons32-ld
 	mkdir -p $(@D)
@@ -632,6 +639,10 @@ test-tools-more: build/cons32-mcp build/kernel.c32n build/cons32-disk build/syst
 test-tools-fsck: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/kernel/tools_fsck.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 
+# The editor in /BIN, run from the shell.
+test-tools-vi: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+	sh tests/integration/kernel/tools_vi.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+
 # HELP and the pages in /SYS/HELP, run from the shell.
 test-tools-help: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/kernel/tools_help.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
@@ -710,7 +721,7 @@ check:
 test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
       test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime test-ld \
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-tools test-kernel-make test-tools test-tools-text \
-      test-tools-more test-tools-help test-tools-fsck test-sound-software test-debugview test-debugui
+      test-tools-more test-tools-vi test-tools-help test-tools-fsck test-sound-software test-debugview test-debugui
 
 test-slow: test-kernel-slow
 

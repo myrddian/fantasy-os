@@ -267,7 +267,7 @@ compiler-selfcheck: build/cons32cc-self.c32n build/cons32-monitor
 	sh tests/compiler/selfcheck.sh build/cons32cc-self.c32n build/cons32-monitor
 
 # The runtime's buddy heap, which the kernel's task heaps use, unit-tested as a bare-metal program.
-test-runtime: build/cons32cc build/cons32-monitor $(COMPILER_RUNTIME) tests/runtime/buddy_test.c
+test-runtime: build/cons32cc build/cons32-monitor $(COMPILER_RUNTIME) $(wildcard tests/runtime/*.c tests/runtime/*.h)
 	sh tests/runtime/run.sh build/cons32cc build/cons32-monitor compiler/runtime
 
 # ld, the object linker (spec/abi/elf-v1.md#merged-objects), is written in the compiler's subset

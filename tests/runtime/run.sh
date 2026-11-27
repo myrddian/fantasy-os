@@ -19,7 +19,8 @@ fail() {
     exit 1
 }
 
-"$cc" --compile-all "$here/buddy_test.c" "$runtime/buddy.c" "$runtime/buddy_blocks.c" -o "$scratch/buddy.c32n" ||
+"$cc" --compile-all "$here/buddy_test.c" "$here/buddy_misuse_test.c" "$runtime/buddy.c" \
+    "$runtime/buddy_blocks.c" -o "$scratch/buddy.c32n" ||
     fail "buddy_test.c did not compile"
 status=0
 "$monitor" --native "$scratch/buddy.c32n" --max-clocks 200000000 --text "$scratch/screen.txt" \

@@ -1,39 +1,29 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "cons32.h"
+#include "buddy_test.h"
 
 /* Unit tests of the buddy heap, compiler/runtime/buddy.c (spec/abi/kernel-v2.md#task-heaps). The
  * program runs on the machine with the runtime's own heap, from which the grow callback takes
  * each run, and halts with 0 when every test passes or with the line of the first failed check. A
  * run need only be 8-aligned, because block addresses are computed from their root's base. */
 
-#define PAGE 4096u
 #define PIECE (65536u - 8u) /* the payload of a 64 KiB block */
-#define LARGE (600u * 1024u)
-#define MAX_CALLS 16u
-
-#define CHECK(cond)                                                                            \
-    do {                                                                                       \
-        if (!(cond)) {                                                                         \
-            Print("FAIL line %d\n", __LINE__);                                                 \
-            return __LINE__;                                                                   \
-        }                                                                                      \
-    } while (0)
 
 static uint32_t grow_pages[MAX_CALLS];
-static uint32_t grow_count;
 static uint32_t give_bases[MAX_CALLS];
-static uint32_t give_count;
-static int grow_fails;
-static uint32_t bad_count;
+uint32_t grow_count;
+uint32_t give_count;
+uint32_t bad_count;
+int grow_fails;
+Cons32Buddy heap;
 
-static void test_bad(void)
+void test_bad(void)
 {
     bad_count++;
 }
 
-static uint32_t test_grow(uint32_t pages)
+uint32_t test_grow(uint32_t pages)
 {
     void *run;
 
@@ -48,7 +38,7 @@ static uint32_t test_grow(uint32_t pages)
     return (uint32_t)run;
 }
 
-static void test_give(uint32_t base)
+void test_give(uint32_t base)
 {
     if (give_count < MAX_CALLS) {
         give_bases[give_count++] = base;
@@ -56,16 +46,8 @@ static void test_give(uint32_t base)
     free((void *)base);
 }
 
-static Cons32Buddy heap;
-
-/* A free block's payload: its free-list links (compiler/runtime/buddy.h). */
-typedef struct BlockLinks {
-    void *next;
-    void *prev;
-} BlockLinks;
-
 /* A fresh heap of pages pages from the runtime's heap, growing through the test callbacks. */
-static void *fresh(uint32_t pages)
+void *fresh(uint32_t pages)
 {
     void *first = malloc(pages * PAGE);
 
@@ -76,7 +58,7 @@ static void *fresh(uint32_t pages)
     return first;
 }
 
-static uint32_t used_bytes(void)
+uint32_t used_bytes(void)
 {
     uint32_t total;
     uint32_t used;
@@ -218,69 +200,6 @@ static int realloc_keeps(void)
     return 0;
 }
 
-/* A free or realloc of what is neither a live block nor a large run is reported and changes
- * nothing: a second free of a large run, of a block and of a block that has merged, a forged
- * pointer and one into a free block. So is a free list whose link leaves the arenas. */
-static int misuse(void)
-{
-    char *first = fresh(16);
-    char *big;
-    char *a;
-    char *b;
-    BlockLinks *c;
-
-    heap.bad = &test_bad;
-    bad_count = 0;
-    big = cons32_buddy_alloc(&heap, LARGE);
-    cons32_buddy_free(&heap, big);
-    cons32_buddy_free(&heap, big);
-    CHECK(bad_count == 1u && give_count == 1u && heap.large == 0 && used_bytes() == 0);
-    cons32_buddy_free(&heap, (void *)0x12345678u);
-    cons32_buddy_free(&heap, first + 100);
-    CHECK(cons32_buddy_realloc(&heap, first + 4096, 10) == NULL && bad_count == 4u);
-    a = cons32_buddy_alloc(&heap, 20);
-    b = cons32_buddy_alloc(&heap, 20);
-    cons32_buddy_free(&heap, a);
-    cons32_buddy_free(&heap, a);
-    CHECK(bad_count == 5u && used_bytes() == 32u);
-    cons32_buddy_free(&heap, b);
-    cons32_buddy_free(&heap, b);
-    CHECK(bad_count == 6u && used_bytes() == 0);
-    a = cons32_buddy_alloc(&heap, 20);
-    c = (BlockLinks *)(a + 32); /* the payload of a's free buddy, which holds its links */
-    c->next = (void *)0x10u;
-    grow_fails = 1;
-    CHECK(cons32_buddy_alloc(&heap, 20) == NULL && bad_count == 7u);
-    free(first);
-    return 0;
-}
-
-/* A free block's link rewritten to the last 16 bytes of the arena, where no 32 KiB block fits, is
- * misuse when an allocation would take the block and split what the link names. The page above
- * the arena stays as it was. */
-static int misuse_split(void)
-{
-    char *run = malloc(17u * PAGE);
-    BlockLinks *links;
-    uint32_t i;
-
-    memset(run + 16u * PAGE, 0x5A, PAGE);
-    cons32_buddy_create(&heap, run, 16, &test_grow, &test_give);
-    heap.bad = &test_bad;
-    bad_count = 0;
-    grow_fails = 1;
-    CHECK(cons32_buddy_alloc(&heap, 20) != NULL);
-    links = (BlockLinks *)(run + 32768u + 8u); /* the payload of the free 32 KiB block */
-    links->next = run + 16u * PAGE - 16u;
-    CHECK(cons32_buddy_alloc(&heap, 32768u - 8u) == NULL && bad_count == 1u);
-    CHECK(cons32_buddy_alloc(&heap, 16384u - 8u) != NULL && bad_count == 1u);
-    for (i = 0; i < PAGE; i++) {
-        CHECK(run[16u * PAGE + i] == 0x5A);
-    }
-    free(run);
-    return 0;
-}
-
 int main(void)
 {
     int line = small_blocks();
@@ -292,6 +211,7 @@ int main(void)
     line = line != 0 ? line : realloc_keeps();
     line = line != 0 ? line : misuse();
     line = line != 0 ? line : misuse_split();
+    line = line != 0 ? line : misuse_stale_head();
     if (line == 0) {
         Print("buddy: all tests passed\n");
     }

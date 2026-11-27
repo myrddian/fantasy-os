@@ -70,11 +70,19 @@ uint32_t buddy_find_root(const Cons32BuddyArena *arena, uint32_t address, uint32
     return at;
 }
 
-/* Puts block, which lies in an arena, at the head of the free list of order. */
+static int block_fits(const Cons32Buddy *heap, uint32_t address, uint32_t order);
+
+/* Puts block, a whole block of order in an arena, at the head of the free list of order. A head
+ * that no longer fits, such as one in a run given back, is misuse: the list then starts again
+ * with block alone, and nothing is written through the old head. */
 static void push(Cons32Buddy *heap, Block *block, uint32_t order)
 {
     Block **head = (Block **)&heap->free_blocks[order - MIN_ORDER];
 
+    if (*head != NULL && !block_fits(heap, (uint32_t)*head, order)) {
+        buddy_misuse(heap);
+        *head = NULL;
+    }
     block->tag = order | FREE;
     block->spare = 0;
     block->next = *head;
@@ -102,7 +110,7 @@ static int block_fits(const Cons32Buddy *heap, uint32_t address, uint32_t order)
 }
 
 /* Whether block's links in the free list of order hold: each a whole block of that order, and no
- * prev only for the head. */
+ * prev exactly when block is the head. */
 static int links_hold(const Cons32Buddy *heap, const Block *block, uint32_t order)
 {
     const Block *next = block->next;
@@ -110,7 +118,7 @@ static int links_hold(const Cons32Buddy *heap, const Block *block, uint32_t orde
 
     return (next == NULL || block_fits(heap, (uint32_t)next, order)) &&
            (prev == NULL || block_fits(heap, (uint32_t)prev, order)) &&
-           (prev != NULL || heap->free_blocks[order - MIN_ORDER] == block);
+           (prev == NULL) == (heap->free_blocks[order - MIN_ORDER] == block);
 }
 
 /* Takes block, whose links hold, out of the free list of order. */

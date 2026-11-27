@@ -82,9 +82,10 @@ static void fill_entry(KTaskEntry *entry, const char *name, int32_t priority, ui
  * interrupts on, and fills its entry, but leaves it off the ready queues until task_start, so the
  * caller can finish setting it up first. entry is the address the table shows and start reads.
  * heap_pages of 0 gives no heap of its own: the task allocates from the system heap, as the
- * kernel's own tasks do. args, NULL for none, go into a run of their own (args.c). A task that a
- * program or one of its threads spawns is a thread of that program, which owns its page runs
- * (heap.c); any other task owns its own, and load.c makes a new program its own owner. Returns the
+ * kernel's own tasks do. args, NULL for none, go into a run of their own (args.c). A task whose
+ * entry lies in a program's code block is a thread of that program, which owns its page runs
+ * (heap.c) and ends it (unload.c); any other task owns its own, and load.c makes a new program
+ * its own owner. Returns the
  * id, -4 for a bad argument, -7 when 64 tasks exist or -3 when the pool has no run of heap_pages
  * pages or none for the arguments, and changes nothing on failure. Called with the lock held,
  * which the caller keeps until task_start. */
@@ -102,7 +103,7 @@ int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int3
         return KERR_TOO_MANY;
     }
     task = &tasks[id];
-    task->owner = sched_current()->owner->code_block != 0 ? sched_current()->owner : task;
+    task->owner = task_owner_of(entry, task);
     if (heap_task_create(task, heap_pages, args) != 0) {
         return KERR_NO_SPACE;
     }
@@ -156,7 +157,7 @@ int32_t task_spawn(void (*fn)(void), const char *name, int32_t priority, uint32_
     if (fn == NULL) {
         return KERR_INVALID;
     }
-    return task_create(&run_function, (uint32_t)fn, name, priority, heap_pages);
+    return task_create(&run_function, task_entry_of((uint32_t)fn), name, priority, heap_pages);
 }
 
 /* A heap_pages of 0 means DEFAULT_HEAP_PAGES. */
@@ -206,6 +207,7 @@ void task_release(Task *task, int32_t code)
     input_task_end(task);
     entry->state = TASK_FREE;
     entry->heap_pages = 0;
+    task_disown(task);
     entry->exit_code = code;
     task->waiting_for = NO_TASK;
     wake_waiters((int32_t)entry->id, code);

@@ -111,5 +111,6 @@ bool test_grow_program(void);
 bool test_grow_kill(void);
 bool test_grow_power_of_two(void);
 bool test_grow_thread(void);
+bool test_grow_shared(void);
 
 #endif

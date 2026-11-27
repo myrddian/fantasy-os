@@ -10,8 +10,9 @@
  * kernel's own tasks have no pages and allocate from the system heap.
  *
  * Page runs belong to the program, not to the thread that took them: PagesTake and PagesGive
- * work on the row of the caller's owner (task.c), the program task, so the runs that one of its
- * threads takes for the shared heap stay until the program ends. A thread's own first run and
+ * work on the row of the caller's owner (task.c), the program whose code holds its entry, so the
+ * runs that one of its threads takes for the shared heap stay until the program ends, and the
+ * threads end with it. A thread's own first run and
  * the program's runs count separately, the latter toward the program's TASK_RUNS. */
 
 /* One run: its base, 0 for an empty slot, with its kind in the low bits, and its pages. Two
@@ -96,6 +97,21 @@ void PagesGive(uint32_t base)
     kernel_unlock();
 }
 
+/* Whether task's row holds no run, as it must when a task takes its slot: every owner's row is
+ * emptied as it ends, and no task outlives its owner (task.c). */
+static bool runs_empty(const Task *task)
+{
+    const HeldRun *runs = runs_of(task);
+    uint32_t i;
+
+    for (i = 0; i < TASK_RUNS; i++) {
+        if (runs[i].base != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /* Gives task a first heap run of pages pages, or none for 0, and places args, NULL for none, in a
  * run of their own, the fewest pages that hold them. Returns 0, or -3 when the pool has no run
  * for either, having taken nothing. Called with the lock held. */
@@ -105,6 +121,9 @@ int32_t heap_task_create(Task *task, uint32_t pages, const TaskArgs *args)
     uint32_t at = 0;
 
     task->heap_base = 0;
+    if (!runs_empty(task)) {
+        Panic("heap: a new task's runs are not empty");
+    }
     if (pages != 0) {
         base = run_take(task, pages, RUN_HEAP);
         if (base == 0) {

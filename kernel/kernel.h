@@ -159,6 +159,11 @@ Task *task_get(uint32_t id);
 void task_release(Task *task, int32_t code);
 void task_end(Task *task, int32_t code);
 
+/* owner.c: the program that owns a task's page runs and ends it. */
+Task *task_owner_of(uint32_t entry, Task *task);
+void task_disown(Task *task);
+uint32_t task_entry_of(uint32_t address);
+
 /* The interrupt sources the kernel enables. */
 #define IRQ_INPUT 4u /* input FIFO not empty, a level source */
 

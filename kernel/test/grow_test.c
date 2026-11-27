@@ -42,6 +42,26 @@ bool test_grow_thread(void)
     return true;
 }
 
+/* SPAWNER spawns ShareGrow, SHARE's export, and ends at once. The task runs in SHARE's code, so
+ * SHARE owns it and the run its malloc takes: after SPAWNER's end its TaskMem and PagesTake still
+ * work on SHARE, the piece stays intact, and the pool comes back only once SHARE ends. */
+bool test_grow_shared(void)
+{
+    LoadSnapshot before;
+    int32_t share;
+    int32_t task;
+
+    load_snapshot(&before);
+    share = TaskRun("/BIN/TST/SHARE", TASK_INTERACTIVE);
+    CHECK(share > 0);
+    task = TaskWait(TaskRun("/BIN/TST/SPAWNER", TASK_INTERACTIVE));
+    CHECK(task > 0 && task_get((uint32_t)task)->owner == task_get((uint32_t)share));
+    CHECK(TaskWait(task) == 0 && TaskWait(share) == 0 && SymLookup("ShareGrow") == 0);
+    before.symbols++; /* the table keeps ShareGrow's withdrawn entry */
+    CHECK(load_unchanged(&before));
+    return true;
+}
+
 /* TaskKill from this task lands while GROW is between two runs of its growth: its heap, the C
  * library's in the program, has taken 2 MiB of the pool's pages with PagesTake and is not yet at
  * the end. Its first run is still the 16 pages the kernel gave. */

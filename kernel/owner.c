@@ -1,0 +1,56 @@
+#include "kernel.h"
+
+/* Which program owns a task (spec/abi/kernel-v2.md#page-runs). A task whose entry lies in a
+ * program's code block is a thread of that program: the program owns its page runs (heap.c) and
+ * its end ends the thread (unload.c), so the owner always outlives the task. A task spawned
+ * through an export's shim counts as running the function the shim jumps to. */
+
+/* The program task whose code block holds entry, or task itself when none does. A program task
+ * owns itself; a task that only holds a block, a thread that outlived its program in a file call
+ * (unload.c), owns nothing else. Called with the lock held. */
+Task *task_owner_of(uint32_t entry, Task *task)
+{
+    uint32_t i;
+
+    for (i = 1; i < TASK_CAPACITY; i++) {
+        Task *other = task_get(i);
+        uint32_t start = other->code_block;
+
+        if (other->entry->state != TASK_FREE && other->owner == other && start != 0 &&
+            entry >= start && entry - start < other->code_pages * PAGE_SIZE) {
+            return other;
+        }
+    }
+    return task;
+}
+
+/* Makes every task that task owned its own owner, so no owner names a free slot: a thread of the
+ * program still in a file call (unload.c) ends on its own soon after. */
+void task_disown(Task *task)
+{
+    uint32_t i;
+
+    for (i = 0; i < TASK_CAPACITY; i++) {
+        Task *other = task_get(i);
+
+        if (other->owner == task) {
+            other->owner = other;
+        }
+    }
+}
+
+/* The function that the shim at address jumps to, or address when it is no live shim, so a task
+ * spawned through another program's export runs, and is owned and ended, as that program's. */
+uint32_t task_entry_of(uint32_t address)
+{
+    uint32_t index = (address - SHIM_BLOCK_START) / SHIM_SIZE;
+    uint32_t target = address;
+
+    kernel_lock();
+    if (address >= SHIM_BLOCK_START && address % SHIM_SIZE == 0 && index < symbols_count() &&
+        symbols_table()[index].target != 0) {
+        target = symbols_table()[index].target;
+    }
+    kernel_unlock();
+    return target;
+}

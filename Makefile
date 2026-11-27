@@ -445,13 +445,14 @@ COPBLIT_SOURCES = $(wildcard system/graphics/*.c)
 # Every program on the disk is compiled by cons32cc into build/system-objs or build/tst-objs, then
 # linked by cons32-ld with the C library into build/programs or build/tst. Each test program
 # becomes build/tst/NAME, put on the disk as /BIN/TST/NAME in uppercase. TST_LD_FLAGS_NAME
-# replaces --libc for one that links otherwise: EXPORT and DUPE export a function and NOLIBC
-# links no library. LIBRARY, a library object, is no program to link and goes on as it is.
+# replaces --libc for one that links otherwise: EXPORT, DUPE and SHARE export a function and
+# NOLIBC links no library. LIBRARY, a library object, is no program to link and goes on as it is.
 TST_NAMES = $(basename $(notdir $(KERNEL_PROGRAMS)))
 TST_PROGRAMS = $(addprefix build/tst/,$(TST_NAMES))
 TST_OBJECTS = $(addprefix build/tst-objs/,$(addsuffix .o,$(TST_NAMES)))
 TST_LD_FLAGS_export = --libc build/libc.o --export Twice
 TST_LD_FLAGS_dupe = --libc build/libc.o --export TaskYield
+TST_LD_FLAGS_share = --libc build/libc.o --export ShareGrow
 TST_LD_FLAGS_nolibc = --nostdlib
 SYSTEM_PROGRAMS = build/programs/SHELL build/programs/MODPLAY build/programs/COPPER build/programs/SYNTH \
                   build/programs/COPBLIT

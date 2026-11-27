@@ -62,7 +62,7 @@ restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	}
 	ram_end := layout.ram_start + int(layout.ram_bytes)
 	devices := data[ram_end + cpu.ROM_BYTES:]
-	if !snapshot_devices_valid(machine, devices, layout.legacy) {
+	if !payload_valid(machine, devices, layout) {
 		return false
 	}
 
@@ -90,7 +90,11 @@ snapshot_ram_mismatch :: proc(machine: ^Machine, data: []byte) -> string {
 	if !ok || layout.ram_bytes == machine.ram_bytes {
 		return ""
 	}
-	return fmt.tprintf("snapshot RAM is %d bytes but the machine has %d bytes", layout.ram_bytes, machine.ram_bytes)
+	return fmt.tprintf(
+		"snapshot RAM is %d bytes but the machine has %d bytes",
+		layout.ram_bytes,
+		machine.ram_bytes,
+	)
 }
 
 // Reads the version and RAM size from the start of a snapshot.
@@ -105,23 +109,34 @@ snapshot_layout :: proc(data: []byte) -> (Snapshot_Layout, bool) {
 		if !ram_size_valid(ram_bytes) {
 			return {}, false
 		}
-		return {ram_bytes, SNAPSHOT_CPU_START, SNAPSHOT_CPU_END, SNAPSHOT_CPU_END + int(ram_bytes) +
-			cpu.ROM_BYTES + cpu.DEVICE_BYTES, false}, true
+		return {
+			ram_bytes = ram_bytes,
+			cpu_start = SNAPSHOT_CPU_START,
+			ram_start = SNAPSHOT_CPU_END,
+			size = SNAPSHOT_CPU_END + int(ram_bytes) + cpu.ROM_BYTES + cpu.DEVICE_BYTES,
+		}, true
 	case SNAPSHOT_V7_HEADER:
 		cpu_start := len(SNAPSHOT_V7_HEADER)
 		ram_start := cpu_start + 8 * cpu.CPU_SNAPSHOT_WORDS
-		return {cpu.RAM_BYTES, cpu_start, ram_start, ram_start + cpu.RAM_BYTES + cpu.ROM_BYTES + cpu.DEVICE_BYTES,
-			true}, true
+		return {
+			ram_bytes = cpu.RAM_BYTES,
+			cpu_start = cpu_start,
+			ram_start = ram_start,
+			size = ram_start + cpu.RAM_BYTES + cpu.ROM_BYTES + cpu.DEVICE_BYTES,
+			legacy = true,
+		}, true
 	}
 	return {}, false
 }
 
-// Validates a device payload. A v7 payload holds zero in the RAM size word, so it is checked as a
-// copy that holds 16 MiB there, and the caller's data is not modified.
+// Validates a device payload. A v8 payload's RAM size word must equal the header's size. A v7
+// payload holds zero there, so it is checked as a copy that holds 16 MiB there, and the caller's
+// data is not modified.
 @(private = "file")
-snapshot_devices_valid :: proc(machine: ^Machine, devices: []byte, legacy: bool) -> bool {
-	if !legacy {
-		return cpu.cons32_devices_valid(&devices[0]) != 0
+payload_valid :: proc(machine: ^Machine, devices: []byte, layout: Snapshot_Layout) -> bool {
+	if !layout.legacy {
+		word, _ := endian.get_u32(devices[DEVICE_RAM_SIZE:][:4], .Little)
+		return word == layout.ram_bytes && cpu.cons32_devices_valid(&devices[0]) != 0
 	}
 	if string(devices[DEVICE_RAM_SIZE:][:4]) != "\x00\x00\x00\x00" {
 		return false

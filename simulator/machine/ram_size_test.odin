@@ -147,6 +147,15 @@ snapshot_v8_round_trips_at_32_mib :: proc(t: ^testing.T) {
 	testing.expectf(t, strings.contains(message, "33554432") && strings.contains(message, "16777216"),
 	                "message %q", message)
 	testing.expect_value(t, snapshot_ram_mismatch(&fork, snapshot[:12]), "")
+
+	// Device word 24 must equal the header's size, even when it holds another valid size.
+	ram_word := len(snapshot) - cpu.DEVICE_BYTES + cpu.REGISTER_OFFSET + 4 * 24
+	copy(snapshot[ram_word:], "\x00\x00\x00\x01")
+	before = inspect(&fork)
+	testing.expect(t, !restore_snapshot(&fork, snapshot))
+	testing.expect(t, inspect(&fork) == before)
+	copy(snapshot[ram_word:], "\x00\x00\x00\x02")
+	testing.expect(t, restore_snapshot(&fork, snapshot))
 }
 
 // A v7 file, the v8 layout without the RAM-size word, restores at 16 MiB and only there.

@@ -53,8 +53,9 @@ expanded d | limit_error expanded_4097 "make: MAKEFILE:4: line longer than 4096 
 # Rules and targets: 256 of each.
 { printf 'x:\n'; numbered 255 't%d:\n'; } | limit_ok rules_256
 { printf 'x:\n'; numbered 256 't%d:\n'; } | limit_error rules_257 "make: MAKEFILE:257: more than 256 rules"
-{ printf 'x'; numbered 127 ' a%d'; printf ':\n'; numbered 128 ' b%d'; printf ':\n'; } | limit_ok targets_256
-{ printf 'x'; numbered 127 ' a%d'; printf ':\n'; numbered 128 ' b%d'; printf ' c:\n'; } |
+# The second rule's line starts with its first target: a space there would read as a command.
+{ printf 'x'; numbered 127 ' a%d'; printf ':\n'; numbered 128 'b%d '; printf ':\n'; } | limit_ok targets_256
+{ printf 'x'; numbered 127 ' a%d'; printf ':\n'; numbered 128 'b%d '; printf 'c:\n'; } |
     limit_error targets_257 "make: MAKEFILE:2: more than 256 targets"
 
 # Dependencies of one rule: 128.

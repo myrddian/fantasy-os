@@ -3,9 +3,9 @@
 # make as a CONS-32 program (spec/tools/make-v1.md), /BIN/MAKE on the system disk. The shell, driven
 # through MCP, runs MAKE in /SRC/T, whose MAKEFILE builds HELLO from two sources with CC and LD;
 # runs it again, when everything is up to date; runs HELLO; recompiles hello.c by hand, so that
-# MAKE then only links; and runs a target whose command fails and one that does not exist. MCP
-# runs as a coprocess, so each command runs until the shell's prompt follows it rather than for a
-# fixed time. The host's MAKE, CC and LD on a copy of /SRC/T must print the same lines.
+# MAKE then only links; and runs a target whose command fails, one whose command cannot start and
+# one that does not exist. MCP runs as a coprocess, so each command runs until the shell's prompt
+# follows it rather than for a fixed time. The host's MAKE, CC and LD on a copy of /SRC/T must print the same lines.
 set -eu
 
 mcp=$1
@@ -164,6 +164,10 @@ printf '%s\n' 'make: broken: command failed (1)' 'exit 1' >"$scratch/want"
 cmp -s "$scratch/tail" "$scratch/want" || fail "'run MAKE broken' printed: $(cat "$scratch/lines")"
 head -n 1 "$scratch/lines" | grep -qx 'CC missing_source.c' ||
     fail "'run MAKE broken' did not print its command: $(cat "$scratch/lines")"
+# A command that cannot start: sys_run names the TaskRunWith error before MAKE stops.
+shell_run 'run MAKE notprog'
+expect_output 'run MAKE notprog' './hello.c' 'TaskRunWith ./hello.c: -9 (not a program)' \
+    "make: notprog: cannot run './hello.c'" 'exit 1'
 shell_run 'run MAKE nothing'
 expect_output 'run MAKE nothing' "make: no rule to make 'nothing'" 'exit 1'
 

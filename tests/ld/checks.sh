@@ -158,6 +158,17 @@ run_failure_tests() {
     expect_failure "export unknown" "cannot export 'nothing'" --export nothing -o "$out" "$scratch/pair.o" \
         "$scratch/count.o"
     expect_failure "export static" "cannot export 'step'" --export step -o "$out" "$scratch/pair.o" "$scratch/count.o"
+    expect_failure "export data" "cannot export 'ops': it is data, and the loader exports only functions" \
+        --export ops -o "$out" "$scratch/main.o" "$scratch/count.o" "$scratch/table.o"
+    expect_failure "export long name" \
+        "cannot export 'a_name_of_twenty_four_by': longer than the kernel's 23-byte export limit" \
+        --export a_name_of_twenty_four_by -o "$out" "$scratch/pair.o" "$scratch/count.o" "$scratch/long.o"
+    if "$ld" --export a_name_of_twenty_three_ -o "$out" "$scratch/pair.o" "$scratch/count.o" \
+        "$scratch/long.o" 2> "$scratch/err"; then
+        pass
+    else
+        fail "export 23-byte name" "the link failed: $(head -n 1 "$scratch/err")"
+    fi
     expect_failure "no output name" "usage" "$scratch/pair.o" "$scratch/count.o"
     expect_failure "no objects" "usage" -o "$out"
     expect_failure "-o without a name" "usage" "$scratch/pair.o" -o

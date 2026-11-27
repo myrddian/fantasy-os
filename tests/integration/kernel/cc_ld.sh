@@ -6,7 +6,8 @@
 # name with a header found through -I, links them with LD and runs the result. The MCP disk is
 # read-only, so the monitor then runs the same steps from a session program, CCBUILD, and writes
 # its disk out. The objects and the program that CC and LD wrote on the machine must equal, byte
-# for byte, what the host's cons32cc and cons32-ld write for the same files.
+# for byte, what the host's cons32cc and cons32-ld write for the same files. Session 3 runs LD and
+# CC out of memory and asks CC for an image, which it cannot build on CONS-32.
 set -eu
 
 mcp=$1
@@ -117,5 +118,31 @@ for name in hello.o util_with_long_name.o HELLO; do
     cmp "$scratch/machine-$name" "$scratch/host/$name" ||
         fail "/SRC/T/$name from the machine differs from the host's"
 done
+
+# Session 3: an input larger than LD's 768-page heap (3 MiB) exists but cannot be held, which LD
+# reports as out of memory rather than as a file it cannot read. A source that fills most of CC's
+# heap leaves it too little to compile in, and CC names itself CC in its message. CC builds no
+# image on CONS-32, which has no runtime sources, and says so.
+cp "$system_img" "$scratch/oom.img"
+dd if=/dev/zero of="$scratch/BIG.o" bs=1024 count=3200 2>/dev/null
+"$disk_tool" "$scratch/oom.img" put "$scratch/BIG.o" /SRC/T/BIG.o
+awk 'BEGIN { for (i = 0; i < 420000; i++) print "int a;" }' >"$scratch/BIG.c"
+"$disk_tool" "$scratch/oom.img" put "$scratch/BIG.c" /SRC/T/BIG.c
+start oom
+cmd 'cd /SRC/T'
+type_line 'run LD -o BIG BIG.o'
+run_for 1
+screen
+type_line 'run CC BIG.c'
+run_for 10
+screen
+type_line 'run CC --compile-all hello.c'
+run_for 1
+screen
+finish "$scratch/oom.img"
+expect_lines 2 '/SRC/T> run LD -o BIG BIG.o' '/SRC/T>' "ld: BIG.o: out of memory" "exit 1"
+expect_lines 3 '/SRC/T> run CC BIG.c' '/SRC/T>' "CC: error: out of memory" "exit 1"
+expect_lines 4 '/SRC/T> run CC --compile-all hello.c' '/SRC/T>' \
+    "cons32cc: error: --compile-all without -c is not supported on CONS-32" "exit 1"
 
 echo "cc_ld: all tests passed"

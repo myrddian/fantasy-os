@@ -158,14 +158,10 @@ static int write_output(Options *opt, Program *prog)
 /* Appends the runtime sources, always as C, after the user's files, so the user's top-level
  * statements run first and the link check sees the runtime's definitions. An object gets
  * no runtime: its runtime calls stay undefined. -nostart leaves out start.c. */
-static int add_runtime_units(Options *opt, const char *runtime, TokenList **units, int *count)
+static void add_runtime_units(Options *opt, const char *runtime, TokenList **units, int *count)
 {
     int i;
 
-    if (runtime == NULL) {
-        diag_error(NULL, 0, 0, "cannot find the runtime: set CONS32_RUNTIME");
-        return 0;
-    }
     for (i = opt->no_start ? 1 : 0; i < RUNTIME_FILES; i++) {
         char *path = join_path(runtime, runtime_files[i]);
 
@@ -176,7 +172,6 @@ static int add_runtime_units(Options *opt, const char *runtime, TokenList **unit
         units[*count]->is_runtime = 1;
         (*count)++;
     }
-    return 1;
 }
 
 /* Preprocesses, parses and checks every input as one program, then generates code unless
@@ -191,11 +186,20 @@ static int compile(Options *opt, const char *runtime)
     if (opt->preprocess_only) {
         return write_preprocessed(opt);
     }
+    /* An image needs the runtime's sources, which CONS-32 does not carry. */
+    if (!opt->check_only && !opt->object && runtime == NULL) {
+#ifdef __CONS32__
+        diag_error(NULL, 0, 0, "--compile-all without -c is not supported on CONS-32");
+#else
+        diag_error(NULL, 0, 0, "cannot find the runtime: set CONS32_RUNTIME");
+#endif
+        return 0;
+    }
     for (i = 0; i < opt->input_count; i++) {
         units[i] = preprocess(opt->inputs[i], opt->dialect, opt->includes);
     }
-    if (!opt->check_only && !opt->object && !add_runtime_units(opt, runtime, units, &count)) {
-        return 0;
+    if (!opt->check_only && !opt->object) {
+        add_runtime_units(opt, runtime, units, &count);
     }
     if (diag_count() != 0) {
         return 0;
@@ -232,7 +236,11 @@ int main(int argc, char **argv)
     Options opt;
     char *runtime;
 
+#ifdef __CONS32__
+    buf_tool_name = "CC"; /* the name it runs as on CONS-32, /BIN/CC */
+#else
     buf_tool_name = "cons32cc";
+#endif
     memset(&opt, 0, sizeof opt);
     if (!options_parse(&opt, argc, argv)) {
         sys_diag(options_usage);

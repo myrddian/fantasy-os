@@ -18,6 +18,9 @@ extern const char *buf_tool_name;
 void buf_out_of_memory(void);
 
 void buf_init(Buffer *b);
+/* Makes room for extra more bytes in one allocation of exactly that size, so that appends up to
+ * that much never move the data. Appends past it grow the buffer by doubling, as before. */
+void buf_reserve(Buffer *b, size_t extra);
 void buf_put(Buffer *b, const void *bytes, size_t size);
 void buf_putc(Buffer *b, char c);
 void buf_puts(Buffer *b, const char *s);

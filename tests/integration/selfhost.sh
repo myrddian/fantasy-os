@@ -8,7 +8,7 @@
 # compiler then replaces /BIN/CC, and the ordinary kernel boots that disk with CCBUILD as its
 # session, which compiles, links and runs /SRC/T/hello.c with it, as kernel/cc_ld.sh does. Any
 # step that fails, runs out of clocks or differs fails the test and names the step. OUT-IMG keeps
-# the disk the machine wrote, with the machine-built compiler as /BIN/CC.
+# the disk the machine wrote, with the machine-built compiler as /BIN/CC, and boots to the shell.
 set -eu
 
 monitor=$1
@@ -30,7 +30,7 @@ trap 'exit 1' HUP INT TERM
 # The monitor takes at most 4,294,967,295 clocks in one run, and make in /SRC/CC needs more, so
 # the run goes in chunks: each saves a snapshot, which holds the disk, and the next restores it.
 CHUNK_CLOCKS=4000000000
-# make finishes after 20,032,112,813 clocks, in 6 chunks; 8 leave about 1.5 times that (README).
+# make finishes after 20,075,272,007 clocks, in 6 chunks; 8 allow about 1.6 times that (README).
 MAX_CHUNKS=8
 # CCBUILD finishes about 173,000,000 clocks after reset, as in kernel/cc_ld.sh.
 BUILD_CLOCKS=300000000
@@ -100,11 +100,12 @@ cmp "$scratch/CC" "$cc_program" || fail "/SRC/CC/CC from the machine differs fro
 echo "selfhost: $# objects and CC equal the host's"
 
 # Step 3: the machine-built compiler as /BIN/CC compiles, links and runs /SRC/T/hello.c.
-"$disk_tool" "$out_img" rm /BIN/CC
-"$disk_tool" "$out_img" put "$scratch/CC" /BIN/CC
-"$disk_tool" "$out_img" rm /SYS/BOOT.CFG
-printf 'SESSION=/BIN/TST/CCBUILD\n' >"$scratch/ccbuild.cfg"
-"$disk_tool" "$out_img" put "$scratch/ccbuild.cfg" /SYS/BOOT.CFG
+"$disk_tool" "$out_img" rm /BIN/CC || fail "cannot remove /BIN/CC from $out_img"
+"$disk_tool" "$out_img" put "$scratch/CC" /BIN/CC || fail "cannot install the machine-built CC as /BIN/CC"
+"$disk_tool" "$out_img" rm /SYS/BOOT.CFG || fail "cannot remove /SYS/BOOT.CFG from $out_img"
+printf 'SESSION=/BIN/TST/CCBUILD\n' >"$scratch/ccbuild.cfg" || fail "cannot write the CCBUILD BOOT.CFG"
+"$disk_tool" "$out_img" put "$scratch/ccbuild.cfg" /SYS/BOOT.CFG ||
+    fail "cannot set CCBUILD as the session of $out_img"
 "$monitor" --native "$kernel" --max-clocks "$BUILD_CLOCKS" --text "$scratch/ccbuild.txt" \
     --disk "$out_img" --disk-out "$scratch/ccbuild-out.img" \
     >"$scratch/ccbuild.out" 2>"$scratch/ccbuild.err" || true
@@ -114,6 +115,15 @@ grep -q '^CCBUILD done *$' "$scratch/ccbuild.txt" ||
     fail "the machine-built CC did not build and run HELLO: $(cat "$scratch/ccbuild.txt")"
 grep -q '^Hello from /SRC/T/HELLO, linked on CONS-32 *$' "$scratch/ccbuild.txt" ||
     fail "HELLO did not print its greeting: $(cat "$scratch/ccbuild.txt")"
+
+# OUT-IMG boots to the shell again, as the system disk does, with the machine-built /BIN/CC.
+"$disk_tool" "$out_img" rm /SYS/BOOT.CFG || fail "cannot remove the CCBUILD BOOT.CFG from $out_img"
+printf 'SESSION=/BIN/SHELL\n' >"$scratch/shell.cfg" || fail "cannot write the shell BOOT.CFG"
+"$disk_tool" "$out_img" put "$scratch/shell.cfg" /SYS/BOOT.CFG ||
+    fail "cannot restore the shell as the session of $out_img"
+"$disk_tool" "$out_img" get /SYS/BOOT.CFG "$scratch/boot.cfg" || fail "$out_img has no /SYS/BOOT.CFG"
+cmp -s "$scratch/boot.cfg" "$scratch/shell.cfg" ||
+    fail "$out_img does not boot to /BIN/SHELL: $(cat "$scratch/boot.cfg")"
 
 mkdir "$scratch/host"
 cp -R "$here/kernel/src-t/." "$scratch/host/"

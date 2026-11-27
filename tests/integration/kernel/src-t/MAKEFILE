@@ -11,3 +11,7 @@ util_with_long_name.o: util_with_long_name.HC INC/answer.h
 # A target whose command fails: CC finds no source.
 broken:
 	CC missing_source.c
+
+# A target whose command cannot start: hello.c is not a program.
+notprog:
+	./hello.c

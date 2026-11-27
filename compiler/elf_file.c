@@ -88,6 +88,19 @@ static void put_shdr(Buffer *b, uint32_t size, uint32_t info, int k, uint32_t na
     elf_put_u32(b, sec_entsize[k]);
 }
 
+/* The size of the file's contents: every section padded to 4. Both copies of them are sized
+ * before they are filled, so that neither grows by doubling, which holds it twice as it moves. */
+static size_t body_size(const Buffer sec[SEC_COUNT])
+{
+    size_t total = 0;
+    int k;
+
+    for (k = 0; k < SEC_COUNT; k++) {
+        total += (sec[k].len + 3u) & ~(size_t)3u;
+    }
+    return total;
+}
+
 void elf_write_file(Buffer sec[SEC_COUNT], uint32_t bss_size, uint32_t first_global, Buffer *b)
 {
     Buffer body;
@@ -101,6 +114,8 @@ void elf_write_file(Buffer sec[SEC_COUNT], uint32_t bss_size, uint32_t first_glo
         buf_putc(&sec[SEC_SHSTRTAB], '\0');
     }
     buf_init(&body);
+    buf_reserve(&body, body_size(sec));
+    buf_reserve(b, EHDR_SIZE + body_size(sec) + SEC_COUNT * SHDR_SIZE);
     for (k = 0; k < SEC_COUNT; k++) {
         offsets[k] = EHDR_SIZE + (uint32_t)body.len;
         buf_put(&body, sec[k].data, sec[k].len);

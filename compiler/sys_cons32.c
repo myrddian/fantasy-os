@@ -139,6 +139,28 @@ static char *join_arguments(char *const *argv)
     return text;
 }
 
+/* Says why TaskRunWith could not start file: its code and the meaning of the kernel's error codes
+ * (spec/abi/kernel-v1.md#errors), so that a caller's "cannot run" has a reason. */
+static void run_failed(const char *file, int32_t code)
+{
+    static const char *const reasons[10] = {
+        "-1 (not found)",      "-2 (already exists)", "-3 (no room)",
+        "-4 (not valid)",      "-5 (disk error)",     "-6 (busy)",
+        "-7 (too many tasks)", "-8 (corrupt)",        "-9 (not a program)",
+        "-10 (unresolved symbol)",
+    };
+
+    sys_diag("TaskRunWith ");
+    sys_diag(file);
+    sys_diag(": ");
+    if (code <= -1 && code >= -10) {
+        sys_diag(reasons[-code - 1]);
+    } else {
+        sys_diag("failed");
+    }
+    sys_diag("\n");
+}
+
 /* The program runs at the caller's priority, with heap 0 so that its own request applies. */
 int sys_run(char *const *argv)
 {
@@ -162,6 +184,7 @@ int sys_run(char *const *argv)
     id = TaskRunWith(file, arguments, priority, 0u);
     free(arguments);
     if (id < 0) {
+        run_failed(file, id);
         return SYS_RUN_FAILED;
     }
     return TaskWait(id);

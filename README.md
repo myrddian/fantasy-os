@@ -177,7 +177,7 @@ The monitor reports `Halted` with `TOS=00000007`, and the first four lines of `b
 
 ### The linker
 
-`ld` merges ELF objects into one program object ([merged objects](spec/abi/elf-v1.md#merged-objects)). `make` builds it as `build/cons32-ld`. Like the compiler, it is written in the compiler's subset behind `compiler/sys.h`, and `make ld-selfcheck` builds it with `cons32cc` and runs the image to its first host request. Every symbol of the output is local except `__cc_entry` and the names given with `--export`, and names that no object defines stay undefined as kernel imports.
+`ld` merges ELF objects into one program object ([merged objects](spec/abi/elf-v1.md#merged-objects)). `make` builds it as `build/cons32-ld`. Like the compiler, it is written in the compiler's subset behind `compiler/sys.h`, and `make ld-selfcheck` builds it with `cons32cc` and runs the image to its first host request. Every symbol of the output is local except `__cc_entry`, `__cc_heap_pages` and the names given with `--export`, and names that no object defines stay undefined as kernel imports.
 
 ```sh
 build/cons32cc -I compiler/runtime/include tests/ld/fixtures/main.c -o build/main.o
@@ -190,7 +190,7 @@ build/cons32-ld -o build/linked.o build/main.o build/count.o build/table.o
 
 ### The compiler and the linker on CONS-32
 
-The system disk carries both tools as CONS-32 programs, `/BIN/CC` and `/BIN/LD`. `make` compiles each of their sources on its own with `build/cons32cc`, using `compiler/sys_cons32.c`, which implements `compiler/sys.h` with the kernel's file calls and the console, and links the objects with `build/cons32-ld` into `build/programs/CC` and `build/programs/LD`. Each defines `__cc_heap_pages`, a heap request that the loader honours ([programs](spec/abi/kernel-v1.md#programs)): 768 pages for CC and for LD, which holds its inputs and output in memory and needs about 700 to link CC. On CONS-32, CC searches `/SYS/INCLUDE`, which holds the runtime's headers and `kernel.h`, after its `-I` directories. In the shell:
+The system disk carries both tools as CONS-32 programs, `/BIN/CC` and `/BIN/LD`. `make` compiles each of their sources on its own with `build/cons32cc`, using `compiler/sys_cons32.c`, which implements `compiler/sys.h` with the kernel's file calls and the console, and links the objects with `build/cons32-ld` into `build/programs/CC` and `build/programs/LD`. Each defines `__cc_heap_pages`, a heap request that the loader honours ([programs](spec/abi/kernel-v1.md#programs)): 768 pages for CC and for LD, which holds its inputs and output in memory and needs 497 to 512 to link CC. CC and LD together ask for more than the 1,024-page pool, so they cannot run at the same time. On CONS-32, CC searches `/SYS/INCLUDE`, which holds the runtime's headers and `kernel.h`, after its `-I` directories. In the shell:
 
 ```text
 /> cd /SRC/T
@@ -200,7 +200,7 @@ The system disk carries both tools as CONS-32 programs, `/BIN/CC` and `/BIN/LD`.
 /SRC/T> run ./HELLO
 ```
 
-`make test-kernel` runs these steps through MCP and checks that the objects and the program written on the machine are byte-identical to the host's.
+`make test-kernel` runs these steps in the shell through MCP. Since the MCP disk is read-only, it then runs them again in the monitor with `/BIN/TST/CCBUILD` as the session and checks that the objects and the program that session wrote are byte-identical to the host's.
 
 ### make
 
@@ -220,7 +220,7 @@ On CONS-32 a bare command name is found in `/BIN` and then `/DEMO`, as the shell
 
 `make test-selfhost` is the self-hosting proof ([ADR 0015](docs/adr/0015-system-utilities.md#the-self-hosting-proof)): CONS-32 rebuilds its compiler from its own disk. `build/selfhost.img` is the system disk plus `/SRC/CC`, which holds every source and header of `/BIN/CC` and a `MAKEFILE` that `tests/selfhost/makefile.sh` generates from the Makefile's list of CC's sources, so the two builds cannot drift. The self-host kernel, `build/kernel-selfhost.c32n` with `kernel/test/selfhost_main.c` as its `KernelMain`, runs `/BIN/MAKE` in `/SRC/CC` and halts with TOS `600D` only when make exits 0. Make compiles each of the 73 sources with `/BIN/CC` and links them with `/BIN/LD`. The test then checks that every object and the linked `/SRC/CC/CC` equal, byte for byte, the host's per-file build in `build/cons32-objs` and `build/programs/CC`. Last, it installs the machine-built compiler as `/BIN/CC` in `build/selfhost-out.img`, boots the ordinary kernel on that disk and compiles, links and runs `/SRC/T/hello.c` with it.
 
-The monitor takes at most 4,294,967,295 clocks in one run, so the test runs the build in chunks of 4,000,000,000 clocks, each restoring the snapshot the one before saved. A full run takes 20,032,112,813 clocks, about 21 minutes of machine time at 16,000 clocks per millisecond, in 6 chunks, and about 13 minutes of wall time on an Apple-silicon Mac; the test allows 8 chunks, so `make test-selfhost` is not part of `make test`.
+The monitor takes at most 4,294,967,295 clocks in one run, so the test runs the build in chunks of 4,000,000,000 clocks, each restoring the snapshot the one before saved. A full run takes 20,075,272,007 clocks, about 21 minutes of machine time at 16,000 clocks per millisecond, in 6 chunks, and about 13 minutes of wall time on an Apple-silicon Mac. The test allows 8 chunks, about 1.6 times the measured run. That run time is why `make test-selfhost` is not part of `make test`.
 
 ## The kernel
 

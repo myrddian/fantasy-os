@@ -4,8 +4,8 @@
 
 /* The names of a link (spec/abi/elf-v1.md#merged-objects): every global that an object defines,
  * found by name. A global defined twice is an error naming both objects. Exactly one object,
- * the program object, defines __cc_entry. Each --export name must be such a global, and never
- * __cc_entry or main, which belong to the program. */
+ * the program object, defines __cc_entry. Each --export name must be such a global, never
+ * __cc_entry or main, which belong to the program, and a function the kernel can export. */
 
 static uint32_t hash(const char *name)
 {
@@ -105,6 +105,31 @@ static void find_entry(Link *l)
     buf_free(&list);
 }
 
+/* The longest name the kernel's loader exports (spec/abi/kernel-v1.md#programs). */
+#define EXPORT_NAME_MAX 23u
+
+/* Why name, defined as entry e, cannot be exported, or NULL when it can. __cc_heap_pages stays
+ * global in any case, so its --export changes nothing, though it is data. */
+static const char *export_fault(const Link *l, const char *name, const Entry *e)
+{
+    if (strcmp(name, LD_ENTRY) == 0 || strcmp(name, "main") == 0) {
+        return "it belongs to the program";
+    }
+    if (e->name == NULL) {
+        return "no object defines it as a global";
+    }
+    if (strcmp(name, LD_HEAP_PAGES) == 0) {
+        return NULL;
+    }
+    if (strlen(name) > EXPORT_NAME_MAX) {
+        return "longer than the kernel's 23-byte export limit";
+    }
+    if (l->objs[e->object].syms[e->index].type != STT_FUNC) {
+        return "it is data, and the loader exports only functions";
+    }
+    return NULL;
+}
+
 static void mark_exports(Link *l)
 {
     int i;
@@ -112,11 +137,10 @@ static void mark_exports(Link *l)
     for (i = 0; i < l->export_count; i++) {
         const char *name = l->exports[i];
         Entry *e = table_slot(&l->names, name);
+        const char *fault = export_fault(l, name, e);
 
-        if (strcmp(name, LD_ENTRY) == 0 || strcmp(name, "main") == 0) {
-            ld_error(l, "cannot export '", name, "': it belongs to the program", NULL);
-        } else if (e->name == NULL) {
-            ld_error(l, "cannot export '", name, "': no object defines it as a global", NULL);
+        if (fault != NULL) {
+            ld_error(l, "cannot export '", name, "': ", fault, NULL);
         } else {
             e->exported = 1;
         }

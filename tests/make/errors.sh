@@ -95,6 +95,8 @@ printf 'A = $(A\nx:\n' | file_error unterminated '' "make: MAKEFILE:1: untermina
 printf 'x:\n\techo $x\n' | file_error bad_dollar '' "make: MAKEFILE:2: '\$' must start \$(NAME) or \$\$"
 printf '\techo hi\nx:\n' | file_error command_first '' "make: MAKEFILE:1: command outside a rule"
 printf 'x:\nhello world\n' | file_error junk '' "make: MAKEFILE:2: expected a rule or NAME = value"
+# Spaces where a rule's command needs a tab, which would otherwise read as a rule.
+printf 'x:\n    echo a:b\n' | file_error space_command '' "make: MAKEFILE:2: commands start with a tab"
 printf 'A B = c\n' | file_error variable_name '' "make: MAKEFILE:1: bad variable name 'A B'"
 printf '= c\n' | file_error empty_variable_name '' "make: MAKEFILE:1: bad variable name ''"
 printf 'a:\n\ttouch a\nb a:\n' | file_error duplicate '' "make: MAKEFILE:3: target 'a' is defined twice"

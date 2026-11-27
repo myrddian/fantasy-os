@@ -45,6 +45,28 @@ static void reserve(Buffer *b, size_t extra)
     b->cap = cap;
 }
 
+void buf_reserve(Buffer *b, size_t extra)
+{
+    size_t want = b->len + extra + 1u;
+    char *grown;
+
+    if (want < b->len) {
+        buf_out_of_memory();
+        return;
+    }
+    if (want <= b->cap) {
+        return;
+    }
+    grown = realloc(b->data, want);
+    if (grown == NULL) {
+        buf_out_of_memory();
+        return;
+    }
+    b->data = grown;
+    b->cap = want;
+    b->data[b->len] = '\0';
+}
+
 void buf_put(Buffer *b, const void *bytes, size_t size)
 {
     reserve(b, size);

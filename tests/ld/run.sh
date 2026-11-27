@@ -83,7 +83,7 @@ if ! "$cc" --compile-all -c -I "$include" "$root/compiler/runtime/string.c" \
     echo "FAIL ld: the runtime object did not build: $(head -n 1 "$scratch/err")" >&2
     exit 1
 fi
-for name in main count table pair dup heap; do
+for name in main count table pair dup heap long; do
     if ! compile "$fixtures/$name.c" "$scratch/$name.o"; then
         echo "FAIL ld: fixture $name.c did not compile: $(head -n 1 "$scratch/err")" >&2
         exit 1

@@ -25,6 +25,7 @@
 - `ld` and `make` live in `tools/ld/` and `tools/make/`. They obey the compiler's subset rules and are checked like `compiler-selfcheck` (a self-build plus the forbidden-call scan). They reach the host only through `compiler/sys.h`. `sys.h` may grow; every new entry is implemented in `sys_host.c`, `sys_stub.c` and `sys_cons32.c`.
 - **Deterministic output.** The same inputs give byte-identical output on host and machine. No timestamps, paths or memory addresses go into any output.
 - **Heap requests (ruling):** a program object may define a global 32-bit data word `__cc_heap_pages`. `TaskRunWith` uses the larger of the caller's `heap_pages` and that value, a request above the pool fails with -3, as `TaskRunWith` does. kernel-v1.md and elf-v1.md record the rule. `CC` asks for 768 pages, `LD` for 128 and `MAKE` for 32.
+  - *Note:* Ruling R3 raised `LD`'s request to 768 pages after measurement: linking CC's 73 objects in Task 4 needed 640 to 704 pages, as ld holds every input and the output in memory. With its merged buffers sized up front, the need is now 497 to 512 pages, and the request stays 768.
 - **Linked symbols (ruling):** `ld` makes every symbol in its output local, except names listed with `--export NAME`. It never exports `__cc_entry` or `main`. A linked tool therefore exports nothing by default, which avoids name collisions between tools and the 23-byte export-name limit, with no kernel change.
 - **On-disk layout:**
 

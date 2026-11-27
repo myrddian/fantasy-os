@@ -155,6 +155,10 @@ static void parse_line(Make *m, char *line, int *rule)
         parse_command(m, line + 1, *rule);
         return;
     }
+    /* After a rule, an indented line is meant as a command, but only a tab starts one. */
+    if (line[0] == ' ' && *rule >= 0) {
+        make_fail(m, "commands start with a tab", NULL);
+    }
     line = trim(line);
     colon = strchr(line, ':');
     equals = strchr(line, '=');

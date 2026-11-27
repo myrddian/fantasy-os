@@ -168,9 +168,15 @@ static int read_relocations(Link *l, const Object *o, int rel, int target)
 
 int object_load(Link *l, Object *o, const char *path)
 {
+    unsigned int stamp;
+
     memset(o, 0, sizeof *o);
     o->path = path;
     o->file = sys_read_file(path, &o->size);
+    /* A file that exists but could not be read in whole most likely did not fit in the heap. */
+    if (o->file == NULL && sys_stamp(path, &stamp) == 0) {
+        return bad(l, o, "out of memory");
+    }
     if (o->file == NULL) {
         return bad(l, o, "cannot read");
     }

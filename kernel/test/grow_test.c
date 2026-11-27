@@ -5,6 +5,7 @@
  * pool's used pages and its code pages go back to what they were. */
 
 #define GROW_PATH "/BIN/TST/GROW"
+#define GROWPOW_PATH "/BIN/TST/GROWPOW"
 #define KILL_AT_PAGES 512u /* the heap pages at which the kill comes, 2 MiB into the growth */
 
 bool test_grow_program(void)
@@ -13,6 +14,19 @@ bool test_grow_program(void)
 
     load_snapshot(&before);
     CHECK(TaskWait(TaskRun(GROW_PATH, TASK_INTERACTIVE)) == 0);
+    CHECK(load_unchanged(&before));
+    return true;
+}
+
+/* /BIN/TST/GROWPOW asks for 128 pieces of exactly 64 KiB, each a 128 KiB block with its header:
+ * malloc returns NULL before the last, the program lives and exits 0, and the pool goes back to
+ * what it was. */
+bool test_grow_power_of_two(void)
+{
+    LoadSnapshot before;
+
+    load_snapshot(&before);
+    CHECK(TaskWait(TaskRun(GROWPOW_PATH, TASK_INTERACTIVE)) == 0);
     CHECK(load_unchanged(&before));
     return true;
 }

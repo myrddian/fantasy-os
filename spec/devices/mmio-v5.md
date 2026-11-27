@@ -2,6 +2,8 @@
 
 Peripherals v5 extends [v4](mmio-v4.md) with the `RAM_SIZE` register of [bus memory v4](../bus/memory-v4.md) in the page at `F005D000`, which v4 leaves free. Every other device keeps its v4 register and timing contract.
 
+Devices are versioned by the peripherals spec, not the ISA, so native v1 to v3 images see peripherals v5 too: their read of `F005D000` returns `RAM_SIZE`, where peripherals v4 returned ERROR.
+
 ## RAM size
 
 | Address | Register | Access | Meaning | Reset |

@@ -91,7 +91,7 @@
 ## Review Focus
 
 1. **A board with more RAM.** A 32 MiB and a 64 MiB machine boot the kernel and run the shell. The kernel sits at the top, the info block reports the size, and the pool covers the difference.
-2. **The owner's 8 MiB case.** On the 16 MiB board, one program allocates 8 MiB in 64 KiB pieces, writes every piece and checks it back, then exits. Afterwards the pool's used pages return to what they were before it ran.
+2. **The owner's 8 MiB case.** On the 16 MiB board, one program allocates 8 MiB in pieces just under 64 KiB, writes every piece and checks it back, then exits. Afterwards the pool's used pages return to what they were before it ran. An 8 MiB program fits when its requests are not just over a power of two: with its 8-byte header an exact 64 KiB request takes a 128 KiB block, so 128 × `malloc(65536)` needs 16 MiB of blocks. A second program does exactly that: `malloc` returns NULL part of the way, the program lives and exits normally, and the pool returns to its baseline.
 3. **Fragmentation is reported, not hidden:**
    - `PagesTake` larger than the largest free run returns 0, and the task lives.
    - `malloc` then returns NULL.

@@ -106,5 +106,6 @@ bool test_load_heap_request(void);
 
 bool test_grow_program(void);
 bool test_grow_kill(void);
+bool test_grow_power_of_two(void);
 
 #endif

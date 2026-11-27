@@ -96,7 +96,7 @@ The owner decided: the kernel allocates pages, and `malloc` in each program mana
 
 ## Consequences
 
-- A program can use as much of RAM as is free: an 8 MiB game fits on the 16 MiB board, and more fits on a larger board.
+- A program can use as much of RAM as is free: an 8 MiB game fits on the 16 MiB board, and more fits on a larger board, when its requests are not just over a power of two. The buddy heap rounds each request and its 8-byte header up to a power of two, so an exact 64 KiB request takes a 128 KiB block, and 8 MiB asked for in 64 KiB pieces needs 16 MiB of blocks and does not fit.
 - A board with more RAM needs no software change. Only `RAM_SIZE` differs.
 - A NULL call traps, because the null page holds trapping words. A NULL read returns `FFFFFFFF` instead of faulting. A NULL write lands in the null page when its offset is below 4 KiB, and can reach the info block or the shims beyond that. Trapping these waits for the MMU.
 - Fragmentation becomes the limit instead of region sizes. It is reported, not hidden, and two-ended allocation slows it. Real compaction needs relocation hardware, an MMU or a base register, and is a separate decision.

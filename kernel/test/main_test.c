@@ -64,6 +64,7 @@ static const KTest tests[] = {
     { "fat_full", &test_fat_full },
     { "grow_program", &test_grow_program },
     { "grow_kill", &test_grow_kill },
+    { "grow_power_of_two", &test_grow_power_of_two },
     { "trap_null_call", &test_trap_null_call },
     { "trap_schedule", &test_trap_schedule },
     { "trap_divide", &test_trap_divide },

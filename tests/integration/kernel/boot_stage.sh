@@ -1,10 +1,10 @@
 #!/bin/sh
 # Usage: boot_stage.sh MCP MONITOR CC LD KERNEL.c32n KERNEL.o EXPORTS.c SYSTEM-IMG
 # The boot stage (spec/abi/elf-v1.md#the-kernel-object) places the kernel object at the top of RAM.
-# On 16 MiB the kernel's TaskRun lies in 00C00000-00DFFFFF, below the stack slots, and on 32 MiB in
-# 01C00000-01DFFFFF, where the shell still runs. On both, info block v2 (spec/abi/kernel-v2.md)
-# gives the layout: the pool from 00004000 to the kernel's first page, at the same distance below
-# the top of RAM on both, the RAM size and the shim block at 00002000. A kernel object with an import other than the
+# On 16 MiB the kernel's TaskRun lies in 00C00000-00DFFFFF, below the stack slots, on 32 MiB in
+# 01C00000-01DFFFFF and on 64 MiB in 03C00000-03DFFFFF, where the shell still runs. On each, info
+# block v2 (spec/abi/kernel-v2.md) gives the layout: the pool from 00004000 to the kernel's first
+# page, at the same distance below the top of RAM on all three, the RAM size and the shim block at 00002000. A kernel object with an import other than the
 # layout names makes the boot stage halt with TOS 424F4F54 and name the import.
 set -eu
 
@@ -76,9 +76,11 @@ check_ram() {
 
 check_ram 16 12582912 14680064 # 00C00000-00DFFFFF
 below16=$kernel_below
-check_ram 32 29360128 31457280 # 01C00000-01DFFFFF
-[ "$kernel_below" -eq "$below16" ] ||
-    fail "the kernel is $below16 bytes below the top of 16 MiB and $kernel_below below 32 MiB"
+for ram in 32 64; do
+    check_ram "$ram" $(((ram - 4) * 1048576)) $(((ram - 2) * 1048576)) # 01C00000-01DFFFFF on 32 MiB
+    [ "$kernel_below" -eq "$below16" ] ||
+        fail "the kernel is $below16 bytes below the top of 16 MiB and $kernel_below below $ram MiB"
+done
 # The stack slots, 2 MiB, and the system heap, 1 MiB, lie above the kernel's first page.
 [ "$below16" -gt 3145728 ] || fail "the kernel is only $below16 bytes below the top of RAM"
 

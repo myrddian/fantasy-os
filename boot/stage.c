@@ -113,7 +113,11 @@ int main(void)
         return (int)BOOT_TOS;
     }
     reloc_place(&object, start);
-    reloc_resolve(&object, start, &layout_value, NULL);
+    name = reloc_resolve(&object, start, &layout_value, NULL);
+    if (name != NULL) {
+        Print("boot: undefined symbol %s\n", name);
+        return (int)BOOT_TOS;
+    }
     reloc_apply(&object, start);
     return ((int (*)(void))start)();
 }

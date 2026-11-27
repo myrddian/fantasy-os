@@ -106,8 +106,9 @@ A task spawned with heap pages has a heap of its own, as in [v1](kernel-v1.md#ta
 
 [Programs](kernel-v1.md#programs) run as in v1, with these changes to the loader's steps:
 
-1. Read the whole file into a temporary run of the pool's pages: the lowest run that holds its size rounded up to whole pages, at least one.
-3. Take the code block for `.text`, `.data` and `.bss`, in that order, as the lowest run of pages that holds their size rounded up to whole pages, at least one. So at most 4 KiB is lost per program. The file's run lies below it while the program links.
+**Step 1.** Read the whole file into a temporary run of the pool's pages: the lowest run that holds its size rounded up to whole pages, at least one.
+
+**Step 3.** Take the code block for `.text`, `.data` and `.bss`, in that order, as the lowest run of pages that holds their size rounded up to whole pages, at least one. So at most 4 KiB is lost per program. The file's run lies below it while the program links.
 
 The file's run returns to the pool when `TaskRunWith` returns, and so does the code block of a run that fails. If the calling task ends during `TaskRunWith`, killed or trapped, the file's run and the block it holds are freed as it ends.
 

@@ -41,10 +41,16 @@ static const KTest tests[] = {
     { "task_heap", &test_task_heap },
     { "task_limits", &test_task_limits },
     { "input_calls", &test_input_calls },
+    { "input_queue", &test_input_queue },
+    { "mem_queries", &test_mem_queries },
     { "fat_files", &test_fat_files },
     { "fat_dirs", &test_fat_dirs },
     { "fat_paths", &test_fat_paths },
     { "fat_errors", &test_fat_errors },
+    { "fat_names", &test_fat_names },
+    { "fat_stat", &test_fat_stat },
+    { "fat_rename", &test_fat_rename },
+    { "fat_limits", &test_fat_limits },
     { "fat_trap", &test_fat_trap },
     { "fat_kill", &test_fat_kill },
     { "fat_corrupt", &test_fat_corrupt },
@@ -61,6 +67,10 @@ static const KTest tests[] = {
     { "elf_parse_checks", &test_elf_parse_checks },
     { "load_exhaustion", &test_load_exhaustion },
     { "load_threads", &test_load_threads },
+    { "load_argv_edges", &test_load_argv_edges },
+    { "load_argv_pointers", &test_load_argv_pointers },
+    { "load_heap_sizes", &test_load_heap_sizes },
+    { "load_argv", &test_load_argv },
 };
 
 void KernelMain(void)

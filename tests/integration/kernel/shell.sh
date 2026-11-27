@@ -81,14 +81,14 @@ expect_lines 6 '/> cat /README.TXT' '/>' "CONS-32 system disk" "" \
     "run copper  Play Copper Steps" "run synth   Play the synth demo" "run modplay Choose a MOD file"
 expect_lines 7 '/> cat /NOPE' '/>' "error: cannot show '/NOPE': not found"
 expect_lines 8 '/> mkdir /TMP' '/>'
-expect_lines 9 '/> ls' '/>' "BIN/" "DEMO/" "MUSIC/" "README.TXT" "TMP/"
+expect_lines 9 '/> ls' '/>' "BIN/" "DEMO/" "MUSIC/" "README.TXT" "SYS/" "TMP/"
 expect_lines 10 '/> mkdir /BIN' '/>' "error: cannot make '/BIN': already exists"
 expect_lines 11 '/> cd /tmp' '/TMP>'
 expect_lines 12 '/TMP> cd /NOPE' '/TMP>' "error: cannot change to '/NOPE': not found"
 expect_lines 13 '/TMP> cd' '/TMP>' "error: missing argument; usage: cd path"
 expect_lines 14 '/TMP> cd ..' '/>'
 expect_lines 15 '/> rm /TMP' '/>'
-expect_lines 16 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "README.TXT"
+expect_lines 16 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "README.TXT" "SYS/"
 expect_lines 17 '/> rm /NOPE' '/>' "error: cannot remove '/NOPE': not found"
 expect_lines 18 '/> peek 3FFF00 2' '/>' "003fff00: 4b323343 00000001"
 expect_lines 19 '/> peek 1000000' '/>' "error: address 01000000 is outside RAM (00000000 to 00ffffff)"
@@ -129,6 +129,11 @@ cmd 'ps'
 cmd 'kill 1'
 cmd 'run /BIN/TST/SPLIT'
 cmd 'run /BIN/TST/DUPE'
+cmd 'run /BIN/TST/ARGV x y'
+cmd 'cd /BIN'
+cmd 'run TST/ARGV  a   b '
+cmd 'run NOPE x'
+cmd 'run /BIN/TST/ARGV x &'
 finish
 
 expect_lines 1 '/> run /BIN/TST/HELLO' '/>' "HELLO from HolyC32" "exit 0"
@@ -158,16 +163,21 @@ expect_lines 16 '/> run /BIN/TST/SPLIT' '/>' "SPLIT 3" "exit 0"
 # DUPE defines TaskYield, which the kernel exports, and the refusal names it.
 expect_lines 17 '/> run /BIN/TST/DUPE' '/>' "TaskRun: symbol TaskYield is exported already" \
     "error: cannot run '/BIN/TST/DUPE': already exists"
+# run passes the words after the program to it, joined by single spaces.
+expect 18 '/> run /BIN/TST/ARGV x y' '.[0] == "ARGV 3 /BIN/TST/ARGV x y" and (.[1] | test("^exit [0-9]+$"))'
+expect 20 '/BIN> run TST/ARGV  a   b' '.[0] == "ARGV 3 TST/ARGV a b" and (.[1] | test("^exit [0-9]+$"))'
+expect_lines 21 '/BIN> run NOPE x' '/BIN>' "error: cannot run 'NOPE': not found in /BIN or /DEMO"
+expect 22 '/BIN> run /BIN/TST/ARGV x &' '(.[0] | test("^task [0-9]+ started$")) and .[1] == "/BIN> ARGV 2 /BIN/TST/ARGV x"'
 
-# Session 3: a full input buffer drops characters without hanging. ECHO sleeps while 96
-# characters arrive, the kernel keeps the first 64 for it, and the newline afterwards ends its
+# Session 3: a full input queue drops characters without hanging. ECHO sleeps while 288
+# characters arrive, the kernel keeps the first 256 for it, and the newline afterwards ends its
 # line. Then an over-long shell line is cut at the line limit and the shell still answers.
 start full
 keys 'run /BIN/TST/ECHO\n'
 clocks "$STEP_CLOCKS"
-for c in a b c; do
+for c in a b c d e f g h i; do
     keys "$(printf "%32s" "" | tr ' ' "$c")"
-    clocks 1000000
+    clocks 500000
 done
 clocks "$ECHO_CLOCKS"
 keys '\n'
@@ -187,7 +197,7 @@ cmd 'lp'
 finish
 
 a32=$(printf "%32s" "" | tr ' ' a)
-expect_lines 1 '/> run /BIN/TST/ECHO' '/>' "ECHO got 64: $a32" "exit 64"
+expect_lines 1 '/> run /BIN/TST/ECHO' '/>' "ECHO got 256: $a32" "exit 256"
 jq -e -s '(map(select(.id == 1002))[0].result.structuredContent.lines) as $l |
     any($l[]; test("^error: unknown command .xxxxxxxx"))' "$out" >/dev/null ||
     fail "over-long line: $(jq -s -c 'map(select(.id == 1002))' "$out")"
@@ -210,7 +220,8 @@ jq -e -s '(map(select(.id == 1001))[0].result.structuredContent.lines) as $l |
 # ends three seconds later.
 start full-table
 keys 'run /BIN/TST/FILL &\n'
-clocks "$STEP_CLOCKS"
+# FILL's 60 spawns, the kill and the take need about 5,000,000 clocks, so this step has twice that.
+clocks $((2 * STEP_CLOCKS))
 screen
 clocks "$BOOT_CLOCKS"
 clocks "$BOOT_CLOCKS"

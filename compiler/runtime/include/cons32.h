@@ -164,6 +164,10 @@ void cons32_heap_free(Cons32Heap *heap, void *ptr);
 void *cons32_heap_calloc(Cons32Heap *heap, size_t count, size_t size);
 void *cons32_heap_realloc(Cons32Heap *heap, void *ptr, size_t size);
 
+/* The bytes a heap spans and the bytes of its blocks in use, headers included, for the heap
+ * given or, for NULL, the one malloc uses. */
+void cons32_heap_usage(const Cons32Heap *heap, uint32_t *total, uint32_t *used);
+
 /* The text console writes CP437 bytes into text RAM at a cursor. It handles '\n' (next line),
  * '\r' (column 0), '\t' (next multiple of 8) and '\b' (one column left, no erase). A character
  * written in the last column moves the cursor to the start of the next line at once. Past the
@@ -172,6 +176,8 @@ void cons32_console_init(void); /* MODE 1, clear the screen, cursor to 0,0, attr
 void cons32_set_attr(uint8_t attr);
 void cons32_putc(int c);
 void cons32_puts(const char *s); /* no newline is added */
+void cons32_goto(int x, int y);  /* moves the cursor; a cell off the screen changes nothing */
+void cons32_clear(void);         /* blanks every cell with the attribute, cursor to 0,0 */
 
 /* Print writes to the console and returns the number of characters. Formats: %d %u %x %c %s
  * %%, each with an optional '-' or '0' flag and a field width. cons32_print is the same call,

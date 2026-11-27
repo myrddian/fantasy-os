@@ -63,18 +63,23 @@ void cons32_set_attr(uint8_t value)
     attr = value;
 }
 
-void cons32_console_init(void)
+void cons32_clear(void)
 {
     int row;
 
-    attr = 0x07;
-    *CONS32_MODE = 1;
     for (row = 0; row < CONS32_TEXT_ROWS; row++) {
         blank_row(row);
     }
     cursor_x = 0;
     cursor_y = 0;
     sync_cursor();
+}
+
+void cons32_console_init(void)
+{
+    attr = 0x07;
+    *CONS32_MODE = 1;
+    cons32_clear();
 }
 
 void cons32_putc(int c)
@@ -108,4 +113,14 @@ void cons32_puts(const char *s)
     for (; *s != '\0'; s++) {
         cons32_putc((unsigned char)*s);
     }
+}
+
+void cons32_goto(int x, int y)
+{
+    if (x < 0 || x >= CONS32_TEXT_COLUMNS || y < 0 || y >= CONS32_TEXT_ROWS) {
+        return;
+    }
+    cursor_x = x;
+    cursor_y = y;
+    sync_cursor();
 }

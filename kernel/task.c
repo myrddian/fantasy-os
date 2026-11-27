@@ -81,11 +81,12 @@ static void fill_entry(KTaskEntry *entry, const char *name, int32_t priority, ui
  * interrupts on, and fills its entry, but leaves it off the ready queues until task_start, so the
  * caller can finish setting it up first. entry is the address the table shows and start reads.
  * heap_pages of 0 gives no heap of its own: the task allocates from the system heap, as the
- * kernel's own tasks do. Returns the id, -4 for a bad argument, -7 when 64 tasks exist or -3
- * when the pool has no run of heap_pages pages, and changes nothing on failure. Called with the
- * lock held, which the caller keeps until task_start. */
+ * kernel's own tasks do. args, NULL for none, go into the heap (args.c). Returns the id, -4 for
+ * a bad argument, -7 when 64 tasks exist or -3 when the pool has no run of heap_pages pages or
+ * the arguments do not fit the heap, and changes nothing on failure. Called with the lock held,
+ * which the caller keeps until task_start. */
 int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int32_t priority,
-                     uint32_t heap_pages, Task **out)
+                     uint32_t heap_pages, const TaskArgs *args, Task **out)
 {
     Task *task;
     int32_t id;
@@ -98,7 +99,7 @@ int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int3
         return KERR_TOO_MANY;
     }
     task = &tasks[id];
-    if (heap_task_create(task, heap_pages) != 0) {
+    if (heap_task_create(task, heap_pages, args) != 0) {
         return KERR_NO_SPACE;
     }
     fill_entry(task->entry, name, priority, heap_pages, entry);
@@ -127,7 +128,7 @@ int32_t task_create(void (*start)(void), uint32_t entry, const char *name, int32
     int32_t id;
 
     kernel_lock();
-    id = task_prepare(start, entry, name, priority, heap_pages, &task);
+    id = task_prepare(start, entry, name, priority, heap_pages, NULL, &task);
     if (id >= 0) {
         task_start(task);
     }

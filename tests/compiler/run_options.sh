@@ -18,7 +18,7 @@ options_header() {
 # Compiles return42.c with the options given into $scratch/opt.c32n.
 options_compile() {
     rm -f "$scratch/opt.c32n"
-    "$cc" "$@" -I "$include" "$here/programs/return42.c" -o "$scratch/opt.c32n" 2> "$scratch/err"
+    "$cc" --compile-all "$@" -I "$include" "$here/programs/return42.c" -o "$scratch/opt.c32n" 2> "$scratch/err"
 }
 
 # Succeeds when a compile with the options given fails with exit status 1 and stderr has $1.
@@ -41,7 +41,7 @@ run_option_isa() {
     else
         options_header "isa 3" 3
     fi
-    if ! "$cc" --isa=3 -S -I "$include" "$here/programs/return42.c" -o "$scratch/opt.s32" \
+    if ! "$cc" --compile-all --isa=3 -S -I "$include" "$here/programs/return42.c" -o "$scratch/opt.s32" \
         2> "$scratch/err"; then
         fail "isa 3 -S" "compile failed: $(head -n 1 "$scratch/err")"
     elif [ "$(head -n 2 "$scratch/opt.s32" | tail -n 1)" != ".version 3" ]; then
@@ -56,7 +56,7 @@ run_option_isa() {
             fail "isa $opt" "not rejected with '--isa must be 2 or 3'"
         fi
     done
-    if options_rejected "--isa=3 cannot be combined with -c" --isa=3 -c; then
+    if options_rejected "--isa=3 needs --compile-all and no -c" --isa=3 -c; then
         passed=$((passed + 1))
     else
         fail "isa 3 -c" "not rejected: ELF objects hold native ISA v2 code"
@@ -72,9 +72,9 @@ run_option_nostart() {
 }
 
 run_option_interrupt_twin() {
-    if ! "$cc" -S -I "$include" "$here/options/handler.c" -o "$scratch/twin-c.s32" \
+    if ! "$cc" --compile-all -S -I "$include" "$here/options/handler.c" -o "$scratch/twin-c.s32" \
         2> "$scratch/err" ||
-        ! "$cc" -S -I "$include" "$here/options/handler.HC" -o "$scratch/twin-hc.s32" \
+        ! "$cc" --compile-all -S -I "$include" "$here/options/handler.HC" -o "$scratch/twin-hc.s32" \
             2> "$scratch/err"; then
         fail "interrupt twin" "compile failed: $(head -n 1 "$scratch/err")"
     elif ! grep -q '^    IRET$' "$scratch/twin-c.s32"; then
@@ -87,7 +87,78 @@ run_option_interrupt_twin() {
     fi
 }
 
+# The per-file default and --compile-all.
+run_option_cli() {
+    printf 'int helper(void);\nint main(void) { return helper(); }\n' > "$scratch/a.c"
+    printf 'int helper(void) { return 7; }\n' > "$scratch/b.c"
+    two="$scratch/a.c $scratch/b.c"
+    status=0
+    # shellcheck disable=SC2086
+    "$cc" -I "$include" $two -o "$scratch/two.out" 2> "$scratch/err" || status=$?
+    if [ "$status" -ne 1 ] || ! grep -Fq -- "--compile-all" "$scratch/err" ||
+        [ -f "$scratch/two.out" ]; then
+        fail "cli two inputs" "not rejected with a message naming --compile-all"
+    else
+        passed=$((passed + 1))
+    fi
+    if ! "$cc" -c -I "$include" "$here/programs/return42.c" -o "$scratch/c.o" 2> "$scratch/err" ||
+        ! head -c 4 "$scratch/c.o" | grep -q ELF; then
+        fail "cli -c" "-c on one file did not write an object"
+    else
+        passed=$((passed + 1))
+    fi
+    if ! "$cc" -I "$include" "$here/programs/return42.c" -o "$scratch/x.c32n" 2> "$scratch/err" ||
+        ! head -c 4 "$scratch/x.c32n" | grep -q ELF ||
+        ! grep -Fq "is an ELF object; use --compile-all" "$scratch/err"; then
+        fail "cli -o" "-o x.c32n did not write an object with a warning"
+    else
+        passed=$((passed + 1))
+    fi
+    # shellcheck disable=SC2086
+    if ! "$cc" --compile-all -I "$include" $two -o "$scratch/all.c32n" 2> "$scratch/err" ||
+        head -c 4 "$scratch/all.c32n" | grep -q ELF; then
+        fail "cli compile-all" "two inputs did not write an image: $(head -n 1 "$scratch/err")"
+    else
+        passed=$((passed + 1))
+    fi
+    if "$cc" --isa=3 -I "$include" "$here/programs/return42.c" -o "$scratch/x.o" 2> "$scratch/err"; then
+        fail "cli isa 3 per file" "accepted"
+    else
+        passed=$((passed + 1))
+    fi
+}
+
+# One file with -S, --check, -E and -c together with them, no --compile-all.
+run_option_single_file() {
+    src="$here/programs/return42.c"
+    mkdir "$scratch/single"
+    if ! (cd "$scratch/single" && "$cc" -S -I "$include" "$src") 2> "$scratch/err" ||
+        [ "$(ls "$scratch/single")" != a.s32 ]; then
+        fail "cli -S one file" "did not write only a.s32: $(head -n 1 "$scratch/err")"
+    else
+        passed=$((passed + 1))
+    fi
+    if ! "$cc" -c -S -I "$include" "$src" -o "$scratch/cs.s32" 2> "$scratch/err" ||
+        ! grep -q '^\.version' "$scratch/cs.s32"; then
+        fail "cli -c -S one file" "-c with -S was not ignored"
+    else
+        passed=$((passed + 1))
+    fi
+    if ! "$cc" --check -I "$include" "$src" 2> "$scratch/err" || [ -s "$scratch/err" ]; then
+        fail "cli --check one file" "failed or was noisy: $(head -n 1 "$scratch/err")"
+    else
+        passed=$((passed + 1))
+    fi
+    if ! "$cc" -c -E -I "$include" "$src" -o "$scratch/e.i" 2> "$scratch/err" || [ ! -s "$scratch/e.i" ]; then
+        fail "cli -c -E one file" "-c with -E was not ignored"
+    else
+        passed=$((passed + 1))
+    fi
+}
+
 run_option_tests() {
+    run_option_single_file
+    run_option_cli
     run_option_isa
     run_option_nostart
     run_option_interrupt_twin

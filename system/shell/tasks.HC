@@ -46,19 +46,35 @@ static I32 ProgramPath(U8 *name, U8 *path, U32 size)
     return KERR_NOT_FOUND;
 }
 
-// Runs a program. With & it runs in the background and the shell goes on. Otherwise it gets the
-// console input while the shell waits for it, and the shell takes the input back afterwards.
+// Joins the words argv[first] to argv[last - 1] with single spaces into args, which holds a line.
+static U0 JoinArgs(I32 first, I32 last, U8 **argv, U8 *args)
+{
+    U32 length = 0;
+    I32 i;
+
+    args[0] = 0;
+    for (i = first; i < last; i++) {
+        U32 word = strlen(argv[i]);
+
+        if (i > first) {
+            args[length++] = ' ';
+        }
+        memcpy(args + length, argv[i], word + 1);
+        length += word;
+    }
+}
+
+// Runs a program with the words after its name as its arguments. With a last word & it runs in
+// the background and the shell goes on. Otherwise it gets the console input while the shell
+// waits for it, and the shell takes the input back afterwards.
 static U0 CmdRun(I32 argc, U8 **argv)
 {
     U8 path[LINE_MAX + 8];
-    Bool background = argc == 3;
+    U8 args[LINE_MAX + 1];
+    Bool background = argc > 2 && strcmp(argv[argc - 1], "&") == 0;
     I32 id;
     I32 code;
 
-    if (background && strcmp(argv[2], "&") != 0) {
-        BadArgument(argv[0], argv[2], "&");
-        return;
-    }
     id = ProgramPath(argv[1], path, sizeof(path));
     if (id == KERR_NOT_FOUND) {
         "error: cannot run '%s': not found in /BIN or /DEMO\n", argv[1];
@@ -68,7 +84,8 @@ static U0 CmdRun(I32 argc, U8 **argv)
         Fail("run", argv[1], id);
         return;
     }
-    id = TaskRun(path, background ? TASK_BACKGROUND : TASK_INTERACTIVE);
+    JoinArgs(2, background ? argc - 1 : argc, argv, args);
+    id = TaskRunWith(path, args, background ? TASK_BACKGROUND : TASK_INTERACTIVE, 0);
     if (id < 0) {
         Fail("run", path, id);
         return;

@@ -27,6 +27,7 @@
 #define RETURN_SLOTS_START 0x00F00000u
 #define SLOT_SIZE 0x4000u /* 16 KiB per stack slot */
 #define SLOT_COUNT 64u
+#define RAM_END 0x01000000u /* RAM is 00000000-00FFFFFF, the only memory a buffer may name */
 
 /* A context block for __builtin_switch_context (spec/lang/c-builtins-v1.md#context-switch). */
 enum {
@@ -107,7 +108,20 @@ typedef struct Task {
     uint32_t code_block;    /* a loaded program's code-area block, 0 for none */
     uint8_t *load_file;     /* while the task is in TaskRun: the object read into the system heap */
     uint32_t load_block;    /* and the code-area block being linked, both freed if the task ends */
+    char **argv;            /* a program's, in its heap, or NULL for a task that is no program */
+    int32_t argc;
+    char *no_args;          /* the one-NULL argv TaskArgv gives a task that is no program */
 } Task;
+
+/* What TaskRunWith gives a program task: its path, which becomes argv[0], and its arguments,
+ * NULL for none, measured by args_measure before the lock is taken. */
+typedef struct TaskArgs {
+    const char *path;
+    const char *args;
+    uint32_t path_length; /* without the NUL */
+    uint32_t args_length; /* without the NUL, 0 for none */
+    uint32_t argc;
+} TaskArgs;
 
 /* exports.c */
 extern const KExport kernel_exports[];
@@ -129,7 +143,7 @@ void console_set_attr(uint8_t attr);
 extern KTaskEntry kernel_task_table[TASK_CAPACITY];
 void task_init(void);
 int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int32_t priority,
-                     uint32_t heap_pages, Task **out);
+                     uint32_t heap_pages, const TaskArgs *args, Task **out);
 void task_start(Task *task);
 int32_t task_create(void (*start)(void), uint32_t entry, const char *name, int32_t priority,
                     uint32_t heap_pages);
@@ -166,12 +180,16 @@ void queue_wake(uint32_t ticks);
 void input_init(void);
 void input_interrupt(void);
 void input_set_home(int32_t id);
+void input_queue_put(uint32_t event);
 void sound_task_end(Task *task);
 void input_task_end(Task *task);
 
-/* fs.c: the file system lock. An ending task gives it up, and a kill of its owner waits. */
+/* fs.c: the file system lock. An ending task gives it up, and a kill of its owner waits. It also
+ * has the check, which every call that writes to a caller's buffer makes, that the buffer lies in
+ * RAM: 0, or -4. */
 void fs_task_end(Task *task);
 bool fs_defer_kill(Task *task);
+int32_t fs_check_buffer(const void *buf, uint32_t size);
 
 /* codearea.c: first-fit blocks in the code area, used with the lock held. */
 uint32_t codearea_alloc(uint32_t size);
@@ -179,7 +197,11 @@ void codearea_free(uint32_t base);
 uint32_t codearea_size(uint32_t base);
 uint32_t codearea_used(void);
 
-/* load.c: programs from ELF objects (spec/abi/elf-v1.md). An ending task's program is unloaded. */
+/* args.c: a program task's arguments in its heap. */
+int32_t args_measure(TaskArgs *out, const char *path, const char *args);
+int32_t args_place(Task *task, const TaskArgs *args);
+
+/* unload.c: an ending task's program is unloaded (spec/abi/elf-v1.md). */
 void load_task_end(Task *task);
 
 /* trap.c: the trap handler and the crash record. */
@@ -188,7 +210,7 @@ void trap_init(void);
 void KernelTrap(void);
 
 /* heap.c: task heaps. */
-int32_t heap_task_create(Task *task, uint32_t pages);
+int32_t heap_task_create(Task *task, uint32_t pages, const TaskArgs *args);
 void heap_task_destroy(Task *task);
 void *heap_malloc(size_t size);
 void heap_free(void *ptr);
@@ -219,8 +241,13 @@ void symbols_withdraw_range(uint32_t base, uint32_t end);
 void Panic(const char *message);
 void kernel_halt(uint32_t tos);
 
-/* shell.c: run and supervise the interactive shell. */
-void kernel_run_shell(void);
+/* shell.c: run a session program and supervise it, and session.c: choose it from
+ * /SYS/BOOT.CFG and fall back to the shell. */
+#define SHELL_PATH "/BIN/SHELL"
+#define SUPERVISE_QUICK_ENDS 5u /* quick ends in a row after which supervision gives up */
+#define SUPERVISE_GAVE_UP 1     /* kernel_supervise's result then */
+int32_t kernel_supervise(const char *path, uint32_t full_tries);
+void kernel_run_session(void);
 
 /* main.c in the real kernel, replaced by demos or the test kernel. */
 void KernelMain(void);

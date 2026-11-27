@@ -6,7 +6,8 @@
 # programs the load tests run, filled up for the fat tests. fat.sh checks it once on a checkpoint
 # run that skips the full-disk fill, then on the full run. A third build, with
 # tests/integration/kernel/panic_main.c as its KernelMain, checks Panic on a double free. Last,
-# kernel/shell.sh drives the shell on the real kernel with the system disk, and kernel/debug.sh
+# kernel/shell.sh drives the shell on the real kernel with the system disk, kernel/console_api.sh
+# and kernel/boot_config.sh check programs' console calls and session boot, and kernel/debug.sh
 # runs the kernel-aware MCP tools (crash_report, task_list and symbol_lookup) end to end.
 set -eu
 
@@ -53,7 +54,8 @@ boot_session \
 jq -e -s '
     (map(select(.id != null)) | map({key: (.id|tostring), value: .}) | from_entries) as $r |
     ($r["2"].result.isError == false) and
-    ($r["3"].result.structuredContent.lines[0:3] == ["CONS-32 kernel 1", "disk: not mounted, error -8",
+    ($r["3"].result.structuredContent.lines[0:4] == ["CONS-32 kernel 1", "disk: not mounted, error -8",
+        "session: cannot read /SYS/BOOT.CFG, error -8; running /BIN/SHELL",
         "error: /BIN/SHELL did not start, error -8"]) and
     ($r["4"].result.structuredContent.values | .[0] == 1261581123 and .[1] == 1 and
         .[4] == 64 and .[8] == 0 and .[9] >= 1 and .[9] <= 31)
@@ -160,15 +162,19 @@ grep -q '^TaskRun: symbol TaskYield is exported already *$' "$scratch/screen.txt
     fail "no exported symbol message for DUPE: $(cat "$scratch/screen.txt")"
 grep -q '^TRAP task [0-9]* BADPTR: reason 12 at [0-9a-f]\{8\} *$' "$scratch/screen.txt" ||
     fail "no trap line for BADPTR: $(cat "$scratch/screen.txt")"
+# ARGV prints its argc and argv: once without arguments and once given "a  b   c".
+grep -q '^ARGV 1 /BIN/TST/ARGV *$' "$scratch/screen.txt" || fail "ARGV without arguments: $(cat "$scratch/screen.txt")"
+grep -q '^ARGV 4 /bin/tst/argv a b c *$' "$scratch/screen.txt" ||
+    fail "ARGV with arguments: $(cat "$scratch/screen.txt")"
 for name in load_hello load_args load_export load_missing load_badptr load_errors elf_parse_checks load_exhaustion \
-    load_threads; do
+    load_threads load_argv_edges load_argv_pointers load_heap_sizes load_argv; do
     grep -q "^PASS $name *\$" "$scratch/screen.txt" || fail "test $name did not pass"
 done
 
 # Panic: a second PagesFree of the same page prints the message and halts with TOS 50414E43.
 kernel_dir=$(dirname "$exports")
 # shellcheck disable=SC2046
-"$cc" --isa=3 -nostart -I "$kernel_dir/include" -o "$scratch/panic.c32n" \
+"$cc" --compile-all --isa=3 -nostart -I "$kernel_dir/include" -o "$scratch/panic.c32n" \
     $(ls "$kernel_dir"/*.c | grep -v '/main\.c$') "$here/kernel/panic_main.c" ||
     fail "panic kernel did not compile"
 "$monitor" --native "$scratch/panic.c32n" --max-clocks 5000000 --text "$scratch/panic.txt" \
@@ -179,6 +185,10 @@ grep -q '^PANIC: PagesFree: page not allocated *$' "$scratch/panic.txt" ||
 
 # The shell on the real kernel and the system disk.
 sh "$here/kernel/shell.sh" "$mcp" "$kernel" "$exports" "$disk_tool" "$system_img"
+
+# Programs' input events and console calls, and session boot from /SYS/BOOT.CFG.
+sh "$here/kernel/console_api.sh" "$mcp" "$kernel" "$system_img"
+sh "$here/kernel/boot_config.sh" "$mcp" "$kernel" "$disk_tool" "$system_img"
 
 # The kernel-aware MCP tools on the real kernel and the system disk.
 sh "$here/kernel/debug.sh" "$mcp" "$kernel" "$exports" "$disk_tool" "$system_img"

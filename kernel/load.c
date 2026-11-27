@@ -3,13 +3,21 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Programs (spec/abi/kernel-v1.md#programs). TaskRun reads a program object into the system
+/* Programs (spec/abi/kernel-v1.md#programs). TaskRunWith reads a program object into the system
  * heap, places its .text, .data and .bss in one code-area block, resolves its undefined symbols
  * through the symbol table, applies its relocations, exports its global functions and starts it
- * as a task that calls __cc_entry and exits with the result. When the task ends its exports are
- * withdrawn, the threads it spawned end and its block is freed (unload). The calling task holds
- * the file and the block in its control block until the program starts, so if it ends halfway,
- * killed or trapped, task_end frees them (load_task_end) and nothing is left behind. */
+ * as a task, with its arguments in its heap (args.c), that calls __cc_entry and exits with the
+ * result. When the task ends it is unloaded (unload.c). The calling task holds the file and the
+ * block in its control block until the program starts, so if it ends halfway, killed or
+ * trapped, task_end frees them (load_task_end) and nothing is left behind. */
+
+/* What a run gives the new task: its name, arguments, priority and heap size. */
+typedef struct LoadRequest {
+    char name[TASK_NAME_SIZE];
+    TaskArgs args;
+    int32_t priority;
+    uint32_t heap_pages;
+} LoadRequest;
 
 /* Every program task starts here. */
 static void program_start(void)
@@ -126,8 +134,7 @@ static int32_t export_all(const ElfObject *object, bool check)
 /* Exports the functions and starts the task, or fails having changed nothing. The lock is held
  * throughout, so the exports are in place before the program can run, and no other export can
  * come between the check and the export. */
-static int32_t start_program(Task *self, const ElfObject *object, const char *name,
-                             int32_t priority)
+static int32_t start_program(Task *self, const ElfObject *object, const LoadRequest *request)
 {
     Task *task;
     int32_t id;
@@ -135,8 +142,8 @@ static int32_t start_program(Task *self, const ElfObject *object, const char *na
     kernel_lock();
     id = export_all(object, true);
     if (id == 0) {
-        id = task_prepare(&program_start, self->load_block, name, priority, DEFAULT_HEAP_PAGES,
-                          &task);
+        id = task_prepare(&program_start, self->load_block, request->name, request->priority,
+                          request->heap_pages, &request->args, &task);
     }
     if (id >= 0) {
         export_all(object, false);
@@ -149,7 +156,7 @@ static int32_t start_program(Task *self, const ElfObject *object, const char *na
 }
 
 /* Places, links and starts the object at self->load_file. */
-static int32_t link_program(Task *self, uint32_t size, const char *name, int32_t priority)
+static int32_t link_program(Task *self, uint32_t size, const LoadRequest *request)
 {
     ElfObject object;
     uint32_t block;
@@ -178,7 +185,7 @@ static int32_t link_program(Task *self, uint32_t size, const char *name, int32_t
     if (result == 0) {
         relocate(&object, block, ELF_REL_TEXT, ELF_TEXT);
         relocate(&object, block, ELF_REL_DATA, ELF_DATA);
-        result = start_program(self, &object, name, priority);
+        result = start_program(self, &object, request);
     }
     kernel_lock();
     if (self->load_block != 0) {
@@ -189,20 +196,22 @@ static int32_t link_program(Task *self, uint32_t size, const char *name, int32_t
     return result;
 }
 
-/* Runs the program object at path as a task named for the file at priority, with the default
- * heap. Returns its id, -4 for a NULL path or a bad priority, the file call's error, -3 when the
- * system heap, the code area, the symbol table or the pool has no room, -9 for a file that is not
- * a program object, -8 for a corrupt one, -10 for a symbol nobody exports, -2 for an exported
- * function whose name is exported already or -7 when 64 tasks exist. A failed run changes
- * nothing. */
-int32_t TaskRun(const char *path, int32_t priority)
+/* Runs the program object at path as a task named for the file at priority, with args, NULL for
+ * none, and a heap of heap_pages pages, 16 for 0. Returns its id, -4 for a path or args that is
+ * not a string in RAM (args.c) or a bad priority, the file call's error, -3 when the system
+ * heap, the code area, the symbol table or the pool has no room, or the heap none for the
+ * arguments, -9 for a file that is not a program object, -8 for a corrupt one, -10 for a symbol
+ * nobody exports, -2 for an exported function whose name is exported already or -7 when 64
+ * tasks exist. A failed run changes nothing. */
+int32_t TaskRunWith(const char *path, const char *args, int32_t priority, uint32_t heap_pages)
 {
     Task *self = sched_current();
-    char name[TASK_NAME_SIZE];
+    LoadRequest request;
     int32_t size;
     int32_t result;
 
-    if (path == NULL || priority < 0 || priority >= (int32_t)TASK_PRIORITIES) {
+    if (args_measure(&request.args, path, args) != 0 || priority < 0 ||
+        priority >= (int32_t)TASK_PRIORITIES) {
         return KERR_INVALID;
     }
     size = FileSize(path);
@@ -217,9 +226,11 @@ int32_t TaskRun(const char *path, int32_t priority)
     }
     result = FileRead(path, self->load_file, (uint32_t)size);
     if (result >= 0) {
-        stem(path, name);
+        stem(path, request.name);
+        request.priority = priority;
+        request.heap_pages = heap_pages == 0 ? DEFAULT_HEAP_PAGES : heap_pages;
         size = result < size ? result : size;
-        result = link_program(self, (uint32_t)size, name, priority);
+        result = link_program(self, (uint32_t)size, &request);
     }
     kernel_lock();
     free(self->load_file);
@@ -228,57 +239,7 @@ int32_t TaskRun(const char *path, int32_t priority)
     return result;
 }
 
-/* Withdraws the exports of a program's block and ends every other live task that runs in it: a
- * thread the program spawned, whose entry lies in the block, ends with exit code -1 as TaskKill
- * would end it. A thread inside a file call cannot stop halfway, so it ends when the call
- * completes (fs.c), and it takes over the block, which is freed only when its last holder ends.
- * Every other thread is released at once, without a switch; the running task, if it is one,
- * switches away in task_end. So no task runs in the block, or reads a buffer in it, once the
- * block is freed and can be loaded again. */
-static void unload(Task *task, uint32_t block)
+int32_t TaskRun(const char *path, int32_t priority)
 {
-    uint32_t end = block + codearea_size(block);
-    bool held = false;
-    uint32_t i;
-
-    symbols_withdraw_range(block, end);
-    for (i = 1; i < TASK_CAPACITY; i++) {
-        Task *other = task_get(i);
-        uint32_t entry = other->entry->entry;
-
-        if (other == task || other->entry->state == TASK_FREE) {
-            continue;
-        }
-        if (other->code_block == block) {
-            held = true;
-        } else if (entry >= block && entry < end) {
-            if (fs_defer_kill(other)) {
-                other->code_block = block;
-                held = true;
-            } else {
-                task_release(other, -1);
-            }
-        }
-    }
-    if (!held) {
-        codearea_free(block);
-    }
-}
-
-/* Unloads an ending task's program, and frees a load it left halfway. Called with the lock
- * held. */
-void load_task_end(Task *task)
-{
-    uint32_t block = task->code_block;
-
-    task->code_block = 0;
-    if (block != 0) {
-        unload(task, block);
-    }
-    if (task->load_block != 0) {
-        codearea_free(task->load_block);
-        task->load_block = 0;
-    }
-    free(task->load_file);
-    task->load_file = NULL;
+    return TaskRunWith(path, NULL, priority, 0);
 }

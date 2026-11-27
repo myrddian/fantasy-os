@@ -7,8 +7,9 @@
  * shim, in this order, so entry i's shim is at 00400000 + 8i. One entry per line: the kernel
  * integration test counts the lines that open with `{ "`.
  *
- * The console calls hold interrupts off (console.c). malloc, free, realloc and calloc use the
- * calling task's heap (heap.c), exit is TaskExit and abort ends the caller with exit code -1. */
+ * The console calls hold interrupts off (console.c and console_api.c). malloc, free, realloc and
+ * calloc use the calling task's heap (heap.c), exit is TaskExit and abort ends the caller with exit
+ * code -1. */
 const KExport kernel_exports[] = {
     { "memcpy", &memcpy },
     { "memmove", &memmove },
@@ -57,6 +58,19 @@ const KExport kernel_exports[] = {
     { "SymName", &SymName },
     { "FileReadAt", &FileReadAt },
     { "SoundAcquire", &SoundAcquire },
+    { "FileStat", &FileStat },
+    { "FileRename", &FileRename },
+    { "TaskRunWith", &TaskRunWith },
+    { "TaskArgv", &TaskArgv },
+    { "GetEvent", &GetEvent },
+    { "ConGoto", &ConGoto },
+    { "ConClear", &ConClear },
+    { "ConPutAt", &ConPutAt },
+    { "ConSize", &ConSize },
+    { "MemInfo", &MemInfo },
+    { "TaskMem", &TaskMem },
+    { "SessionPath", &SessionPath },
+    { "EventAvail", &EventAvail },
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

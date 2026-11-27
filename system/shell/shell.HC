@@ -16,7 +16,8 @@ class Command commands[] = {
     { "cat", "cat path", "Show a file", 1, 1, &CmdCat },
     { "mkdir", "mkdir path", "Make a directory", 1, 1, &CmdMkdir },
     { "rm", "rm path", "Remove a file or empty directory", 1, 1, &CmdRm },
-    { "run", "run path [&]", "Run a program, in the background with &", 1, 2, &CmdRun },
+    { "run", "run path [args] [&]", "Run a program, in the background with &", 1, ARGS_MAX - 1,
+      &CmdRun },
     { "ps", "ps", "List the tasks", 0, 0, &CmdPs },
     { "kill", "kill id", "Kill a task", 1, 1, &CmdKill },
     { "peek", "peek addr [count]", "Show words of RAM", 1, 2, &CmdPeek },
@@ -32,7 +33,7 @@ static U0 CmdHelp(I32 argc, U8 **argv)
 
     "Commands:\n";
     for (i = 0; i < COMMAND_COUNT; i++) {
-        "  %-18s %s\n", commands[i].usage, commands[i].summary;
+        "  %-19s %s\n", commands[i].usage, commands[i].summary;
     }
     "Addresses and values are hex, counts and ids decimal. A bare name runs from /BIN, else /DEMO.\n";
 }
@@ -173,7 +174,8 @@ static U0 ReadLine(U8 *line)
     }
 }
 
-// Splits line at spaces in place. Returns the number of words and keeps the first ARGS_MAX.
+// Splits line at spaces in place. Returns the number of words and keeps the first ARGS_MAX, which
+// is every word a line can hold.
 static I32 Split(U8 *line, U8 **argv)
 {
     I32 argc = 0;

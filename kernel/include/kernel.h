@@ -58,7 +58,7 @@ uint32_t TimeMs(void);
 int32_t TaskInfo(int32_t id, KTaskInfo *out);
 int32_t TaskForeground(int32_t id);
 
-/* Files and directories (spec/disk/fat-v1.md). A path is absolute, or relative to the calling
+/* Files and directories (spec/disk/fat-v2.md). A path is absolute, or relative to the calling
  * task's current directory. */
 int32_t FileRead(const char *path, uint8_t *buf, uint32_t max);
 int32_t FileWrite(const char *path, uint8_t *buf, uint32_t size);
@@ -76,12 +76,70 @@ int32_t SoundAcquire(void);
 /* Like FileRead, beginning at a byte offset. The result is still the whole file's size. */
 int32_t FileReadAt(const char *path, uint8_t *buf, uint32_t max, uint32_t offset);
 
-/* Programs (spec/abi/elf-v1.md): runs the program object at path as a new task. */
-int32_t TaskRun(const char *path, int32_t priority);
+/* What FileStat copies: a file's or directory's size, its change stamp and whether it is a
+ * directory (spec/abi/kernel-v1.md#files-and-directories). */
+typedef struct KFileStat {
+    uint32_t size;
+    uint32_t stamp;
+    uint8_t is_dir;
+} KFileStat;
 
-/* Console input: characters go to the foreground task (spec/abi/kernel-v1.md#console-input). */
+int32_t FileStat(const char *path, KFileStat *out);
+int32_t FileRename(const char *from, const char *to);
+
+/* Programs (spec/abi/elf-v1.md): runs the program object at path as a new task. TaskRunWith also
+ * gives it args, split at runs of spaces after argv[0], the path, and a heap of heap_pages pool
+ * pages, 16 for 0 (spec/abi/kernel-v1.md#programs). TaskArgv gives the caller its own. */
+int32_t TaskRun(const char *path, int32_t priority);
+int32_t TaskRunWith(const char *path, const char *args, int32_t priority, uint32_t heap_pages);
+char **TaskArgv(int32_t *argc);
+
+/* Console input: key and character events go to the foreground task, in one queue
+ * (spec/abi/kernel-v1.md#console-input). GetChar takes the next character and skips key events,
+ * GetEvent takes the next event word of either kind. GetEvent readers poll with EventAvail, which
+ * drops nothing, not KeyAvail. */
 int32_t GetChar(void);
 bool KeyAvail(void);
+int32_t GetEvent(void);
+bool EventAvail(void);
+
+/* Console output: the text screen's cells and cursor (spec/abi/kernel-v1.md#console-output).
+ * Positions are a column x and a row y from 0, 0 at the top left. */
+void ConGoto(int32_t x, int32_t y);
+void ConClear(void);
+void ConPutAt(int32_t x, int32_t y, uint8_t ch, uint8_t attr);
+void ConSize(int32_t *w, int32_t *h);
+
+/* What MemInfo copies: the page pool in pages, and the code area's program part and the system
+ * heap in bytes (spec/abi/kernel-v1.md#memory-queries). */
+typedef struct KMemInfo {
+    uint32_t pool_pages_total;
+    uint32_t pool_pages_used;
+    uint32_t code_bytes_total;
+    uint32_t code_bytes_used;
+    uint32_t heap_bytes_total;
+    uint32_t heap_bytes_used;
+} KMemInfo;
+
+/* What TaskMem copies for one task: its heap's first pool page and page count, its program's
+ * code-area block, and its two stack slots, each as its limit (lowest address) and base. A
+ * field is 0 for what the task does not have. */
+typedef struct KTaskMem {
+    uint32_t heap_base;
+    uint32_t heap_pages;
+    uint32_t code_base;
+    uint32_t code_size;
+    uint32_t data_limit;
+    uint32_t data_base;
+    uint32_t return_limit;
+    uint32_t return_base;
+} KTaskMem;
+
+int32_t MemInfo(KMemInfo *out);
+int32_t TaskMem(int32_t id, KTaskMem *out);
+
+/* The session program that /SYS/BOOT.CFG names (spec/abi/kernel-v1.md#session). */
+const char *SessionPath(void);
 
 /* Symbols (spec/abi/kernel-v1.md#symbol-calls). */
 uint32_t SymLookup(const char *name);

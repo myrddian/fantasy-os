@@ -110,22 +110,25 @@ Native ISA v3 ([spec](spec/isa/native-v3.md), [ADR 0011](docs/adr/0011-phase5c-k
 `cons32cc` compiles C and HolyC32 to C32N v2 images, or v3 images with `--isa=3` ([ADR 0010](docs/adr/0010-phase5a-platform-and-compiler.md)). `make` builds it as `build/cons32cc` with the host C compiler. Its own source is written in the subset it accepts, and `make compiler-selfcheck` (part of `make test`) proves it: `build/cons32cc` compiles every compiler source except `sys_host.c`, plus the stub portability layer `compiler/sys_stub.c`, into `build/cons32cc-self.c32n`. The monitor runs that image, which loads, starts and calls `main`. `main` reaches its first host request and the stub's `abort` halts with TOS `DEADBEEF`.
 
 ```text
-cons32cc [-HC | -std=c] [-c | -S | -E] [--check] [--isa=3] [-nostart] [-I dir]... [-o out] file...
+cons32cc [-HC | -std=c] [-c] [-S | -E] [--check] [-nostart] [-I dir]... [-o out] file
+cons32cc --compile-all [-HC | -std=c] [-c | -S | -E] [--check] [--isa=3] [-nostart] [-I dir]... [-o out] file...
 ```
 
 | Option | Effect |
 | --- | --- |
 | `-HC`, `-std=c` | Compile every input as HolyC32 or as C. Without either, `.HC` files are HolyC32 and other files C |
-| `-c` | Write an [ELF32 relocatable object](spec/abi/elf-v1.md) of the inputs alone, without the runtime. A program object (one with `main` or top-level statements) has the entry `__cc_entry`, and a library object has none. Runtime calls stay undefined for the loader |
+| *(default)* | One file in, one [ELF32 relocatable object](spec/abi/elf-v1.md) out, named from the file's stem plus `.o` in the working directory, without the runtime. More than one input is an error without `--compile-all`. A `-o` ending in `.c32n` draws a warning |
+| `--compile-all` | Compile all the inputs as one program with the runtime and write a C32N image. This is the whole-program mode the kernel, the self-compile and the examples use. The image needs it even for one file |
+| `-c` | Accepted and ignored per file, even with `-S` or `-E`. With `--compile-all`, write an ELF object of all the inputs instead of an image, without the runtime. A program object (one with `main` or top-level statements) has the entry `__cc_entry`, and a library object has none. Runtime calls stay undefined for the loader |
 | `-E` | Write the preprocessed text |
 | `-S` | Write native assembly, which `cons32-native asm` turns into the same image |
 | `--check` | Parse and check only, writing nothing |
-| `--isa=3` | Write a [native ISA v3](spec/isa/native-v3.md) image, the only kind that may use `SETTVEC` and `__builtin_settvec`. The default is `--isa=2`. Not with `-c` |
+| `--isa=3` | Write a [native ISA v3](spec/isa/native-v3.md) image, the only kind that may use `SETTVEC` and `__builtin_settvec`. The default is `--isa=2`. Needs `--compile-all` and no `-c`, because objects hold v2 code |
 | `-nostart` | Leave the runtime's `start.c` out. The program defines `_start`, and may define `abort`, `exit` and `abs` |
 | `-I dir` | Add an include directory, searched before the runtime headers |
-| `-o out` | Name the output. The default is `a.c32n`, `a.s32` with `-S` and `a.o` with `-c` |
+| `-o out` | Name the output. The default is the stem plus `.o` per file, `a.c32n` with `--compile-all`, `a.s32` with `-S` and `a.o` with `--compile-all -c` |
 
-The files given form one program, and one program may mix both dialects. Diagnostics are `file:line:col: error: message` on standard error, up to 20 before the compiler stops, and the exit status is 0 on success and 1 on any error.
+With `--compile-all` the files given form one program, and one program may mix both dialects. Diagnostics are `file:line:col: error: message` on standard error, up to 20 before the compiler stops, and the exit status is 0 on success and 1 on any error.
 
 - **C mode** accepts a freestanding C99 subset with a full preprocessor: no floating point, no `long long`, no VLAs and no compiler extensions. `char` is signed and 1 byte, `short` 2 bytes, and `int`, `long`, pointers and `size_t` 4 bytes. A C file never accepts HolyC32 syntax, and each HolyC32 construct used there gets a message that names it.
 - **Kernel builtins** give C the machine operations a kernel needs without new syntax: `__builtin_ei`, `__builtin_di`, `__builtin_setivec`, `__builtin_settvec`, `__builtin_switch_context` and the `__interrupt` function specifier. [C builtins v1](spec/lang/c-builtins-v1.md) pins each one, including the exact task-switch sequence.
@@ -166,7 +169,7 @@ I32 main()
 Compile and run it with the following commands. `--max-clocks N` runs a native image without a trace until it halts or faults. It fails with "Clock budget exhausted" when N clocks pass first. `--text FILE` writes the screen.
 
 ```sh
-build/cons32cc tests/compiler/programs/print_statement.HC -o build/print.c32n
+build/cons32cc --compile-all tests/compiler/programs/print_statement.HC -o build/print.c32n
 build/cons32-monitor --native build/print.c32n --max-clocks 50000000 --text build/print.txt
 ```
 
@@ -174,9 +177,9 @@ The monitor reports `Halted` with `TOS=00000007`, and the first four lines of `b
 
 ## The kernel
 
-The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface](spec/abi/kernel-v1.md)) is C compiled by `cons32cc` into a C32N v3 image. It boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table, writes the info block at `003FFF00` that debuggers read, mounts the disk and runs tasks under preemptive priority scheduling. It then runs the shell, `/BIN/SHELL` on the system disk, and runs it again whenever it ends. The system disk keeps system programs in `/BIN`, test programs in `/BIN/TST` and demo programs in `/DEMO`; the shell runs a bare program name from `/BIN`, else `/DEMO`.
+The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface](spec/abi/kernel-v1.md)) is C compiled by `cons32cc` into a C32N v3 image. It boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table, writes the info block at `003FFF00` that debuggers read, mounts the disk and runs tasks under preemptive priority scheduling. It then boots the session program that `/SYS/BOOT.CFG` names, falling back to `/BIN/SHELL` when the file names none, and supervises it: a session that ends within a second is run again only after a one-second sleep, and after 5 such quick ends supervision stops. A session other than the shell that cannot start for lack of a slot or space is tried 5 times, and then the shell runs instead. The shell is run again whenever it ends. The system disk keeps system programs in `/BIN`, test programs in `/BIN/TST` and demo programs in `/DEMO`; the shell runs a bare program name from `/BIN`, else `/DEMO`.
 
-The [shell](spec/abi/kernel-v1.md#shell) is a HolyC32 program built from `system/shell`. Its prompt is the current directory, such as `/> `, and `help` lists its commands: `ls`, `cd`, `cat`, `mkdir`, `rm`, `run` (with `&` for the background), `ps`, `kill`, `peek`, `poke` and `sym`. A program the shell runs without `&` gets the keyboard until it ends. To use it on the desktop:
+The [shell](spec/abi/kernel-v1.md#shell) is a HolyC32 program built from `system/shell`. Its prompt is the current directory, such as `/> `, and `help` lists its commands: `ls`, `cd`, `cat`, `mkdir`, `rm`, `run PROGRAM [args…] [&]` (the arguments go to the program through `TaskRunWith`, and `&` runs it in the background), `ps`, `kill`, `peek`, `poke` and `sym`. A program the shell runs without `&` gets the keyboard until it ends. To use it on the desktop:
 
 ```sh
 make build/kernel.c32n build/system.img build/cons32-desktop
@@ -267,7 +270,7 @@ EOF
 
 ## Disk images
 
-The 8 MiB block medium holds a FAT-simple file system with 8.3 names and nested directories ([spec](spec/disk/fat-v1.md)). `cons32-disk` builds and edits image files that the monitor and desktop load as the medium:
+The 8 MiB block medium holds a FAT-simple file system with nested directories. The kernel and the tool use version 2, which has 40-byte case-insensitive names and a change stamp on every entry ([spec](spec/disk/fat-v2.md)). Version 1, with 8.3 names ([spec](spec/disk/fat-v1.md)), is read only by `upgrade`. `cons32-disk` builds and edits image files that the monitor and desktop load as the medium:
 
 ```sh
 build/cons32-disk disk.img format
@@ -277,10 +280,13 @@ build/cons32-disk disk.img ls /SYS
 build/cons32-disk disk.img write build/print.c32n /SYS/PRINT.C32N
 build/cons32-disk disk.img append log.txt /SYS/LOG.TXT
 build/cons32-disk disk.img get /SYS/PRINT.C32N out.c32n
+build/cons32-disk disk.img rename /SYS/LOG.TXT /Old-log.txt
 build/cons32-disk disk.img rm /SYS/PRINT.C32N
+build/cons32-disk disk.img ls -l /
+build/cons32-disk old-v1.img upgrade
 ```
 
-`put` creates a file, `write` creates or replaces one, and `append` extends one (the spec fixes which clusters each uses). Every change is written to a copy that replaces the image only on success, so a failed command leaves the image unchanged.
+`put` creates a file, `write` creates or replaces one, `append` extends one and `rename` moves one (the spec fixes which clusters and slots each uses). Every change is written to a copy that replaces the image only on success, so a failed command leaves the image unchanged.
 
 ## Design and status
 
@@ -290,7 +296,7 @@ build/cons32-disk disk.img rm /SYS/PRINT.C32N
 | Processor | [CPU v1 datapath and timing](spec/microarchitecture/processor-v1.md), [microcode encoding v1](spec/microcode/format-v1.md), [C/Odin ABI v9](spec/abi/c-odin-v9.md) and decisions [0009](docs/adr/0009-cpu-v1.md), [0010](docs/adr/0010-phase5a-platform-and-compiler.md) and [0011](docs/adr/0011-phase5c-kernel.md). The [v0 design](spec/microarchitecture/processor.md) is retired |
 | VM | [Synchronous memory bus](spec/bus/memory-v3.md), trace monitor, [snapshots](spec/snapshots/format-v7.md), stdio MCP and [architecture decision](docs/adr/0006-phase2-memory.md) |
 | Native programming | [Stack ISA v3](spec/isa/native-v3.md) trap delivery over [v2](spec/isa/native-v2.md) and [v1](spec/isa/native-v1.md), C32N v1, v2 and v3 images, assembler, disassembler, tagged fixnums and cons cells. Simple operations take 2 clocks and a `LIT`/`ADD` pair 6. A 64-word display band takes about 31 clocks per word, against about 880 on v0 |
-| Peripherals | [MMIO map and protocol](spec/devices/mmio-v4.md), the [FAT-simple disk format](spec/disk/fat-v1.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
+| Peripherals | [MMIO map and protocol](spec/devices/mmio-v4.md), the [FAT-simple disk format](spec/disk/fat-v2.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
 | Graphics | C17 reference model, SDL display and headless export implemented. [Plan G1](docs/superpowers/plans/2026-11-26-graphics-device.md), [host measurements](docs/superpowers/specs/2026-11-26-graphics-design.md#open-measurements) and [ADR 0013](docs/adr/0013-graphics-device.md) (Proposed) |
 | Sound | Device and host support ([S1](docs/superpowers/plans/2026-11-26-sound-hardware.md)) and kernel MOD player, synth demo and generated MOD ([S2](docs/superpowers/plans/2026-11-26-sound-software.md)) implemented. `make test-sound` and `make test-sound-software` verify them |
 | Compiler | `cons32cc` for C and [HolyC32](spec/lang/holyc32-v1.md), the [C builtins](spec/lang/c-builtins-v1.md) for the kernel, the [C calling convention](spec/abi/c-calling-v1.md), [ELF relocatable objects](spec/abi/elf-v1.md) checked by the `elflink` test linker, the freestanding runtime and the self-check |

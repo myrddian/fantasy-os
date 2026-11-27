@@ -9,9 +9,10 @@
  * which work on the calling task's heap. A task's heap is used only by that task, so they take
  * no lock, but the system heap is shared and they lock it. */
 
-/* Gives task a heap of pages pool pages, or none for 0. Returns 0, or -3 when the pool has no
- * such run. Called with the lock held. */
-int32_t heap_task_create(Task *task, uint32_t pages)
+/* Gives task a heap of pages pool pages, or none for 0, and places args in it, NULL for none.
+ * Returns 0, or -3 when the pool has no such run or the arguments do not fit, having taken
+ * nothing. Called with the lock held. */
+int32_t heap_task_create(Task *task, uint32_t pages, const TaskArgs *args)
 {
     uint32_t base = 0;
 
@@ -23,6 +24,13 @@ int32_t heap_task_create(Task *task, uint32_t pages)
         cons32_heap_create(&task->heap, (void *)base, (void *)(base + pages * PAGE_SIZE));
     }
     task->heap_base = base;
+    if (args_place(task, args) != 0) {
+        if (base != 0) {
+            PagesFree(base, pages);
+        }
+        task->heap_base = 0;
+        return KERR_NO_SPACE;
+    }
     return 0;
 }
 

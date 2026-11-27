@@ -32,18 +32,29 @@ bool test_task_heap(void);
 bool test_task_limits(void);
 
 bool test_input_calls(void);
+bool test_input_queue(void);
+bool test_mem_queries(void);
 
 bool test_fat_files(void);
 bool test_fat_dirs(void);
 bool test_fat_paths(void);
 bool test_fat_errors(void);
+bool test_fat_names(void);
+bool test_fat_stat(void);
+bool test_fat_rename(void);
+bool test_fat_limits(void);
 bool test_fat_corrupt(void);
 bool test_fat_trap(void);
 bool test_fat_kill(void);
 bool test_fat_full(void);
 
-/* fat_test.c: pattern(seed, n) and the check that prints where a fat test failed. */
+/* fat_test.c: pattern(seed, n), the calls that store and check it, and the check that prints
+ * where a fat test failed. */
 void fat_pattern(uint8_t *buf, uint32_t seed, uint32_t n);
+int32_t fat_write_pattern(const char *path, uint32_t seed, uint32_t n);
+int32_t fat_append_pattern(const char *path, uint32_t seed, uint32_t n);
+bool fat_holds(const char *path, uint32_t seed, uint32_t n);
+bool fat_lists(const char *path, const char *want, int32_t count);
 bool fat_check(bool ok, const char *file, int line);
 #define CHECK(cond)                                                                            \
     do {                                                                                       \
@@ -66,5 +77,21 @@ bool test_load_errors(void);
 bool test_elf_parse_checks(void);
 bool test_load_exhaustion(void);
 bool test_load_threads(void);
+
+/* load_test.c: what a program run must leave as it found it. */
+typedef struct LoadSnapshot {
+    uint32_t pages;
+    uint32_t code;
+    uint32_t tasks;
+    uint32_t symbols;
+} LoadSnapshot;
+
+void load_snapshot(LoadSnapshot *s);
+bool load_unchanged(const LoadSnapshot *before);
+
+bool test_load_argv(void);
+bool test_load_argv_edges(void);
+bool test_load_argv_pointers(void);
+bool test_load_heap_sizes(void);
 
 #endif

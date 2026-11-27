@@ -1,7 +1,8 @@
 #include "fs.h"
 
-/* The boot block and the allocation table (spec/disk/fat-v1.md#allocation-table). Mounting checks
- * the boot block and reads the whole table into memory. Every change is made in memory and then
+/* The boot block and the allocation table (spec/disk/fat-v1.md#allocation-table, unchanged in
+ * fat-v2.md). Mounting checks the boot block, hands it to stamp.c for the change counter and
+ * reads the whole table into memory. Every change is made in memory and then
  * written through, one table sector at a time, before the call that made it returns, so the
  * medium always holds the table the kernel uses. Clusters are taken lowest first.
  *
@@ -23,7 +24,7 @@
 
 /* "C32F" as a little-endian word, the version, then the layout's fields. */
 static const uint32_t boot_block[BOOT_WORDS] = {
-    0x46323343u,       1u,
+    0x46323343u,       2u,
     DISK_SECTORS,      FAT_TABLE_START,
     FAT_TABLE_SECTORS, FAT_ROOT_START,
     FAT_ROOT_SECTORS,  FAT_DATA_START,
@@ -88,6 +89,7 @@ static int32_t load(void)
             return KERR_CORRUPT;
         }
     }
+    stamp_mount(&work);
     for (s = 0; s < FAT_TABLE_SECTORS; s++) {
         result = disk_read(FAT_TABLE_START + s, table_sector(s));
         if (result != 0) {
@@ -99,7 +101,7 @@ static int32_t load(void)
     return 0;
 }
 
-/* Mounts the medium: 0, -8 for a boot block that is not FAT-simple v1, or -5. Until a mount
+/* Mounts the medium: 0, -8 for a boot block that is not FAT-simple v2, or -5. Until a mount
  * succeeds, every file call fails with its result. */
 int32_t fat_mount(void)
 {

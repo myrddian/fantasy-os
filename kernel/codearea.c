@@ -81,7 +81,7 @@ uint32_t codearea_size(uint32_t base)
     return i == block_count ? 0 : blocks[i].size;
 }
 
-/* The bytes in use, for tests that check the area is as it was. */
+/* The bytes in use, for MemInfo and for tests that check the area is as it was. */
 uint32_t codearea_used(void)
 {
     uint32_t used = 0;

@@ -7,11 +7,14 @@
 /* Command-line parsing: the options, their arguments and the combinations that are refused. */
 
 const char options_usage[] =
-    "usage: cons32cc [-HC | -std=c] [-c | -S | -E] [--check] [--isa=3] [-nostart] [-I dir]...\n"
-    "                [-o out] file...\n"
-    "  -c        write an ELF relocatable object of the inputs alone, without the runtime\n"
+    "usage: cons32cc [-HC | -std=c] [-S | -E] [--check] [-nostart] [-I dir]... [-o out]\n"
+    "                file\n"
+    "       cons32cc --compile-all [options] file...\n"
+    "  (default) write an ELF relocatable object of the one file, without the runtime: FILE.o\n"
+    "  --compile-all  compile all the files as one program and write a C32N image\n"
+    "  -c        accepted and ignored; with --compile-all, write an ELF object of all the files\n"
     "  --check   parse and check only, writing nothing\n"
-    "  --isa=3   write a native ISA v3 image, which allows SETTVEC and __builtin_settvec\n"
+    "  --isa=3   with --compile-all, write a native ISA v3 image, which allows SETTVEC and __builtin_settvec\n"
     "  -nostart  leave out the runtime's start.c: the program defines _start\n";
 
 static int add_path(const char **list, int *count, int capacity, const char *path, const char *what)
@@ -68,7 +71,9 @@ static int parse_option(Options *opt, int argc, char **argv, int i)
     } else if (strcmp(arg, "-E") == 0) {
         opt->preprocess_only = 1;
     } else if (strcmp(arg, "-c") == 0) {
-        opt->object = 1;
+        opt->object_flag = 1;
+    } else if (strcmp(arg, "--compile-all") == 0) {
+        opt->compile_all = 1;
     } else if (strcmp(arg, "--check") == 0) {
         opt->check_only = 1;
     } else if (strcmp(arg, "-nostart") == 0) {
@@ -85,19 +90,26 @@ static int parse_option(Options *opt, int argc, char **argv, int i)
 }
 
 /* The combinations refused once every argument is read. */
-static int check_combinations(const Options *opt)
+static int check_combinations(Options *opt)
 {
     if (opt->input_count == 0) {
         diag_error(NULL, 0, 0, "no input files");
         return 0;
     }
-    if (opt->object && (opt->assembly_only || opt->preprocess_only)) {
+    if (opt->input_count > 1 && !opt->compile_all) {
+        diag_error(NULL, 0, 0, "more than one input file needs --compile-all");
+        return 0;
+    }
+    if (opt->compile_all && opt->object_flag && (opt->assembly_only || opt->preprocess_only)) {
         diag_error(NULL, 0, 0, "-c cannot be combined with %s", opt->assembly_only ? "-S" : "-E");
         return 0;
     }
+    /* Per file the result is an object, except for the outputs that are not one. */
+    opt->object = opt->compile_all ? opt->object_flag
+                                   : !(opt->assembly_only || opt->preprocess_only || opt->check_only);
     if (opt->object && opt->isa == 3) {
-        diag_error(NULL, 0, 0, "--isa=3 cannot be combined with -c: ELF objects hold native ISA v2 "
-                               "code");
+        diag_error(NULL, 0, 0, "--isa=3 needs --compile-all and no -c: ELF objects hold native ISA "
+                               "v2 code");
         return 0;
     }
     return 1;

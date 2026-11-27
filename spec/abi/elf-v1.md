@@ -1,6 +1,6 @@
 # ELF relocatable objects v1
 
-`cons32cc -c` writes one ELF32 relocatable object for all of its input files together ([ADR 0011](../../docs/adr/0011-phase5c-kernel.md#relocatable-objects)). The code inside is the code of the [C calling convention v1](c-calling-v1.md) for [native ISA v2](../isa/native-v2.md), and only its placement changes: every address the code or data holds is a relocation, so the object runs at whatever address a loader puts it. This spec defines the subset of ELF that the objects use. A loader may rely on everything here and on nothing else. Multi-byte fields are little-endian, as in the [ELF specification](https://refspecs.linuxfoundation.org/elf/gabi4+/contents.html).
+`cons32cc FILE` writes one ELF32 relocatable object for its input file, and `cons32cc --compile-all -c FILE...` for several input files together ([ADR 0011](../../docs/adr/0011-phase5c-kernel.md#relocatable-objects)). The code inside is the code of the [C calling convention v1](c-calling-v1.md) for [native ISA v2](../isa/native-v2.md), and only its placement changes: every address the code or data holds is a relocation, so the object runs at whatever address a loader puts it. This spec defines the subset of ELF that the objects use. A loader may rely on everything here and on nothing else. Multi-byte fields are little-endian, as in the [ELF specification](https://refspecs.linuxfoundation.org/elf/gabi4+/contents.html).
 
 ## Header
 
@@ -76,7 +76,7 @@ S is the final address of the symbol in `ELF32_R_SYM(r_info)`, and A, the addend
 
 ## Program and library objects
 
-An object is a **program object** when its inputs define `main` or contain a HolyC32 top-level statement. Any other object is a **library object**. The runtime compiled with `-c` is one, and so is a file of helper functions.
+An object is a **program object** when its inputs define `main` or contain a HolyC32 top-level statement. Any other object is a **library object**. The runtime compiled with `--compile-all -c` is one, and so is a file of helper functions.
 
 - A program object defines the global function `__cc_entry` at offset 0 of `.text`.
 - A library object has no `__cc_entry` and no code that runs by itself.
@@ -85,13 +85,18 @@ An object is a **program object** when its inputs define `main` or contain a Hol
 
 ## Entry
 
-The entry `__cc_entry` takes no arguments and returns an `int`. It calls each HolyC32 file's top-level routine in the order the files were given, then, if the inputs define `main`, pushes `LIT 0` per parameter of `main`, calls it and returns its result. A void `main`, or a program object of top-level statements without `main`, gives 0 ([startup](c-calling-v1.md#startup)).
+The entry `__cc_entry` takes no arguments and returns an `int`. It calls each HolyC32 file's top-level routine in the order the files were given, then, if the inputs define `main`, calls it and returns its result. A void `main`, or a program object of top-level statements without `main`, gives 0 ([startup](c-calling-v1.md#startup)).
+
+- **`main(argc, argv)`.** When `main` takes two parameters, `__cc_entry` gets them from the kernel export `char **TaskArgv(int32_t *argc)` ([programs](kernel-v1.md#programs)), so such a program object has the undefined global symbol `TaskArgv`, resolved like any other. The code is `ENTER 4; LEAL -4; CALL TaskArgv; LDL -4; SWAP; CALL main`, then `LIT 0` for a void `main`, then `LEAVE; RET`. If the inputs declare `TaskArgv` themselves, the call names that same symbol. Only the number of parameters decides: their types are not checked, and a `main` whose two parameters are not `int` and `char **` gets the two words anyway.
+- **Any other `main`.** It is called with `LIT 0` pushed per parameter, so `main(void)` is called as before.
+
+A C32N image, which `compiler/runtime/start.c` starts, never imports `TaskArgv`: its `__cc_main` calls `main` with argc 0 and a NULL argv.
 
 The loader does what `compiler/runtime/start.c` does before `__cc_main`: it clears BSS, gives the allocator its heap and initializes the console, or supplies the runtime functions that make these unnecessary. An object has no code at address 0, no `_start`, and no `__cc_toplevel`, `__cc_main` or `__cc_halt`.
 
-## Compiling with -c
+## Compiling objects
 
-`cons32cc -c file... [-o out]` compiles the given files as one program, exactly as without `-c`, but adds no runtime source files. The runtime functions a program calls (`memset`, `malloc`, `Print`, `abort` and the others) are therefore undefined symbols for the loader to resolve. The default output is `a.o`. `-c` with `-S` or `-E` is an error. The undefined-reference check still applies to symbols with internal linkage, and an object must still fit the code region below `00C00000`.
+`cons32cc file [-o out]` compiles the file as a program and writes an object, adding no runtime source files. `-c` is accepted and changes nothing. `cons32cc --compile-all -c file... [-o out]` does the same for several files as one program, which is how the runtime is built. The runtime functions a program calls (`memset`, `malloc`, `Print`, `abort` and the others) are therefore undefined symbols for the loader to resolve. The default output is the input's stem plus `.o` in the working directory, or `a.o` with `--compile-all -c`. With `--compile-all`, `-c` with `-S` or `-E` is an error (per file, `-c` is ignored, and `-S` and `-E` write their usual output). `--isa=3` is refused for objects: an ISA v3 program, such as the kernel, cannot yet be an object. A per-file `-o` that ends in `.c32n` gets a warning, since the output is an object. The undefined-reference check still applies to symbols with internal linkage, and an object must still fit the code region below `00C00000`.
 
 ## elflink
 
@@ -112,6 +117,6 @@ CALL cons32_console_init
 CALL __cc_entry; HALT
 ```
 
-It also defines the symbols that `start.c` supplies to the runtime: `abort` (halt with TOS `DEADBEEF`), `exit` (halt with the status as TOS) and `abs`, together with the layout names `__bss_start`, `__bss_end` and `__heap_start`. With no program object or with more than one, `elflink` fails with a message that lists the objects concerned. A global defined twice is an error. So is an undefined symbol that no object defines, and the message names it. `elflink` links one program, so `main` and `__cc_entry` are never shared beyond it.
+It also defines the symbols that `start.c` supplies to the runtime: `abort` (halt with TOS `DEADBEEF`), `exit` (halt with the status as TOS) and `abs`, and `TaskArgv` (`LIT 0; SWAP; STORE; LIT none; RET; none: 0`), which stores argc 0 and returns an argv whose one entry is NULL, so `argv[argc]` is NULL, together with the layout names `__bss_start`, `__bss_end` and `__heap_start`. With no program object or with more than one, `elflink` fails with a message that lists the objects concerned. A global defined twice is an error. So is an undefined symbol that no object defines, and the message names it. `elflink` links one program, so `main` and `__cc_entry` are never shared beyond it.
 
 `elflink` checks each object against this spec: the header values, the nine sections by name and type, and that every table, name and relocated word lies inside the file. `make test-compiler` links every program in `tests/compiler/programs/` with the runtime object at `00100000` and requires the halt TOS, or trap, and the screen of its C32N build. A test program that defines no `main` and has no top-level statements compiles to a library object, and `elflink` must refuse it with the runtime.

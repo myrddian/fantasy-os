@@ -91,7 +91,7 @@ void PagesFree(uint32_t base, uint32_t n)
     mark_pages(first, n, false);
 }
 
-/* The number of allocated pages, for tests that check the pool is as it was. */
+/* The number of allocated pages, for MemInfo and for tests that check the pool is as it was. */
 uint32_t memory_pages_used(void)
 {
     uint32_t used = 0;
@@ -101,4 +101,25 @@ uint32_t memory_pages_used(void)
         used += page_used(i);
     }
     return used;
+}
+
+/* Copies the pool's, the code area's and the system heap's sizes and use into out and returns
+ * 0, or -4 for an out that is NULL or not in RAM. The counts are taken under the lock, so they
+ * are consistent with each other, and copied to the caller without it. */
+int32_t MemInfo(KMemInfo *out)
+{
+    KMemInfo info;
+
+    if (out == NULL || fs_check_buffer(out, sizeof *out) != 0) {
+        return KERR_INVALID;
+    }
+    info.pool_pages_total = PAGE_COUNT;
+    info.code_bytes_total = CODE_AREA_END - PROGRAM_AREA_START;
+    kernel_lock();
+    info.pool_pages_used = memory_pages_used();
+    info.code_bytes_used = codearea_used();
+    cons32_heap_usage(NULL, &info.heap_bytes_total, &info.heap_bytes_used);
+    kernel_unlock();
+    memcpy(out, &info, sizeof info);
+    return 0;
 }

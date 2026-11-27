@@ -10,14 +10,16 @@
 #define EX_MAX 300 // the bytes a command may have
 #define EX_ESCAPE 0x1B
 
-// Reads a command after the : into text, which has room for EX_MAX bytes and a NUL, showing :
-// and the text on the status line with the cursor after it. Backspace takes back a byte and,
-// with none left, cancels, as Escape does. Return ends the command. Returns false when cancelled.
-static Bool ExRead(U8 *text)
+// Reads a command after the prompt, : or the / of a search, into text, which has room for EX_MAX
+// bytes and a NUL, showing the prompt and the text on the status line with the cursor after it.
+// Backspace takes back a byte and, with none left, cancels, as Escape does. Return ends the
+// command. Returns false when cancelled.
+static Bool ExRead(U8 prompt, U8 *text)
 {
-    U8 typed[EX_MAX + 2] = ":";
+    U8 typed[EX_MAX + 2];
     U32 length = 1;
 
+    typed[0] = prompt;
     for (;;) {
         I32 event;
         U32 c;
@@ -133,7 +135,7 @@ static Bool ExCommand()
 {
     U8 text[EX_MAX + 1];
 
-    if (!ExRead(text)) {
+    if (!ExRead(':', text)) {
         return false;
     }
     return ExRun(text);

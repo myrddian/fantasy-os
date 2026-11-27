@@ -32,8 +32,8 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
         test-console test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime \
         test-kernel test-ld ld-selfcheck test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
-        test-tools test-tools-text test-tools-more test-tools-vi test-tools-vi-edit test-tools-help test-tools-fsck \
-        test-kernel-slow \
+        test-tools test-tools-text test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo test-tools-help \
+        test-tools-fsck test-kernel-slow \
         test-slow test-all test-sound-software \
         test-desktop test-attach bench-video clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
@@ -648,6 +648,10 @@ test-tools-vi: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system
 test-tools-vi-edit: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/kernel/tools_vi_edit.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 
+# The editor's undo and search, run from the shell.
+test-tools-vi-undo: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+	sh tests/integration/kernel/tools_vi_undo.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+
 # HELP and the pages in /SYS/HELP, run from the shell.
 test-tools-help: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/kernel/tools_help.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
@@ -726,8 +730,8 @@ check:
 test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
       test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime test-ld \
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-tools test-kernel-make test-tools test-tools-text \
-      test-tools-more test-tools-vi test-tools-vi-edit test-tools-help test-tools-fsck test-sound-software \
-      test-debugview test-debugui
+      test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck \
+      test-sound-software test-debugview test-debugui
 
 test-slow: test-kernel-slow
 

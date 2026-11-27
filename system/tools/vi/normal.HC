@@ -1,4 +1,4 @@
-// vi's normal mode: the motions, and the edits x, dd, yy and p and i, a and o, which enter insert
+// vi's normal mode: the motions, the edits x, dd, yy and p, u, and i, a and o, which enter insert
 // mode. In normal mode the cursor sits on a byte of its line, or at column 0 of an empty one. A
 // line move keeps the column of the last key that was not a line move, clamped to the line. A word
 // is a run of letters, digits and _, or a run of other bytes that are not blank; the end of a line
@@ -228,13 +228,13 @@ static Bool NormalYank()
 }
 
 // dd: moves the cursor's line into the register. The only line is emptied instead, and an empty
-// buffer, one empty line, stays as it is with no change made.
+// buffer, one empty line, stays as it is, as does the register.
 static U0 NormalDeleteLine()
 {
     U32 length;
 
     BufLine(Buf.line, &length);
-    if (!NormalYank() || (BufCount() == 1 && length == 0)) {
+    if ((BufCount() == 1 && length == 0) || !NormalYank()) {
         return;
     }
     UndoRecord(Buf.line, 1, Buf.line, Buf.col, false);
@@ -258,7 +258,7 @@ static U0 NormalPut()
     NormalToIndent();
 }
 
-// Acts on an edit key: x, dd, yy and p, or i, a and o, which run insert mode until its Escape. A
+// Acts on an edit key: x, dd, yy, p and u, or i, a and o, which run insert mode until Escape. A
 // first d or y waits for the second, and any other key after it cancels it and does nothing more.
 // Returns false for a key that is no edit, which changes nothing.
 static Bool NormalEdit(U32 c)
@@ -278,6 +278,9 @@ static Bool NormalEdit(U32 c)
         NormalDeleteChar();
     } else if (c == 'p') {
         NormalPut();
+    } else if (c == 'u') {
+        UndoToggle();
+        NormalClamp();
     } else if (c == 'i' || c == 'a' || c == 'o') {
         InsertRun(c);
     } else {

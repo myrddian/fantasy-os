@@ -19,6 +19,11 @@ Normal mode:
   p        put the kept line below the cursor's line
   i a      insert before the cursor, or after it
   o        insert on a new line below
+  u        undo the last change, and u again does it again. An insert,
+           from i, a or o to Escape, is one change
+  /TEXT    and Return: search forward for TEXT, as it is, going on from
+           the start of the file past its end; says not found when none
+  n        search for the last TEXT again
   :        type a command and Return; Escape, or Backspace on an empty
            command, cancels it
 

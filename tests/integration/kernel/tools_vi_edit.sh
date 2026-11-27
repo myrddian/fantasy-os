@@ -1,10 +1,11 @@
 #!/bin/sh
 # Usage: tools_vi_edit.sh MCP KERNEL.c32n DISK-TOOL SYSTEM-IMG
 # The edits of /BIN/VI (system/tools/vi, ADR 0015): insert mode from i, a and o, Return and
-# Backspace in it, and x, dd, yy and p. It runs from the shell on the real kernel through MCP, on
-# a scratch copy of the system disk that holds files in /S. Each step sends keys and reads the
-# whole screen: rows 0 to 28 are the file and row 29 the status line. :q refuses while there are
-# unsaved changes, and HEXDUMP then shows the bytes that :wq and :q! left in each file.
+# Backspace in it, x, dd, yy and p, and edits to a line that wraps past 80 columns. It runs from
+# the shell on the real kernel through MCP, on a scratch copy of the system disk that holds files
+# in /S. Each step sends keys and reads the whole screen: rows 0 to 28 are the file and row 29 the
+# status line. :q refuses while there are unsaved changes, and HEXDUMP then shows the bytes that
+# :wq and :q! left in each file.
 set -eu
 
 mcp=$1
@@ -31,10 +32,12 @@ printf 'one two\nthree\n' >"$scratch/ed.txt"
 printf 'keep\n' >"$scratch/keep.txt"
 : >"$scratch/empty.txt"
 printf 'abc\n' >"$scratch/one.txt"
+wide=$(repeat 0123456789 10)
+printf '%s\n%s\nend\n' "$wide" "$(printf '%s' "$wide" | cut -c1-79)" >"$scratch/wrap.txt"
 img=$scratch/vi.img
 cp "$system_img" "$img"
 "$disk_tool" "$img" mkdir /S
-for f in ed keep empty one; do
+for f in ed keep empty one wrap; do
     "$disk_tool" "$img" put "$scratch/$f.txt" "/S/$(echo "$f" | tr a-z A-Z).TXT"
 done
 
@@ -71,19 +74,28 @@ key 'i\b\u001b' 3               # 29
 key 'x'                         # 30
 key 'p'                         # 31
 key 'dd' 2                      # 32
-key 'p' 1 1                     # 33
-key 'dd' 2 1                    # 34
-key 'dd' 2                      # 35
-key ':wq\n' 4                   # 36
-cmd 'run VI /S/ONE.TXT'         # 37
-key 'dd' 2 1                    # 38
-key 'p' 1 1                     # 39
-key 'oend\u001b' 5 1            # 40
-key ':wq\n' 4                   # 41
-cmd 'run HEXDUMP /S/ED.TXT'     # 42
-cmd 'run HEXDUMP /S/KEEP.TXT'   # 43
-cmd 'run HEXDUMP /S/EMPTY.TXT'  # 44
-cmd 'run HEXDUMP /S/ONE.TXT'    # 45
+key 'p'                         # 33
+key 'oa\u001b' 3 1              # 34
+key 'dd' 2 1                    # 35
+key 'dd' 2                      # 36
+key 'p' 1 1                     # 37
+key ':wq\n' 4                   # 38
+cmd 'run VI /S/ONE.TXT'         # 39
+key 'dd' 2 1                    # 40
+key 'p' 1 1                     # 41
+key 'oend\u001b' 5 1            # 42
+key ':wq\n' 4                   # 43
+cmd 'run VI /S/WRAP.TXT'        # 44
+key 'x'                         # 45
+key 'j$a' 3                     # 46
+key 'x' 1 1                     # 47
+key 'y'                         # 48
+key '\u001b'                    # 49
+key ':q!\n' 4                   # 50
+cmd 'run HEXDUMP /S/ED.TXT'     # 51
+cmd 'run HEXDUMP /S/KEEP.TXT'   # 52
+cmd 'run HEXDUMP /S/EMPTY.TXT'  # 53
+cmd 'run HEXDUMP /S/ONE.TXT'    # 54
 finish "$img"
 
 view 1 'ED.TXT 1,1' 'one two' 'three'
@@ -128,27 +140,46 @@ view 25 'KEEP.TXT [+] 1,1' eep
 status 26 'unsaved changes; :q! to discard'
 quit 27                                        # :q! quits without writing
 
-# An empty buffer: Backspace at line 1, column 0, x, p with nothing yanked and dd change nothing.
-for n in 28 29 30 31 32; do
+# An empty buffer: Backspace at line 1, column 0, x, p with nothing yanked and dd change nothing,
+# and dd yanks nothing, so the p after it still has nothing to put.
+for n in 28 29 30 31 32 33; do
     view "$n" 'EMPTY.TXT 1,1' ''
 done
-view 33 'EMPTY.TXT [+] 2,1' '' ''              # dd yanked the empty line, which p puts
-view 34 'EMPTY.TXT [+] 1,1' ''
+view 34 'EMPTY.TXT [+] 2,1' '' a
 view 35 'EMPTY.TXT [+] 1,1' ''
-quit 36
+view 36 'EMPTY.TXT [+] 1,1' ''                 # dd on the empty buffer keeps the register
+view 37 'EMPTY.TXT [+] 2,1' '' a
+quit 38
 
-view 37 'ONE.TXT 1,1' abc
-view 38 'ONE.TXT [+] 1,1' ''                   # dd on the only line empties it
-view 39 'ONE.TXT [+] 2,1' '' abc
-view 40 'ONE.TXT [+] 3,3' '' abc end           # o on the last line
-quit 41
+view 39 'ONE.TXT 1,1' abc
+view 40 'ONE.TXT [+] 1,1' ''                   # dd on the only line empties it
+view 41 'ONE.TXT [+] 2,1' '' abc
+view 42 'ONE.TXT [+] 3,3' '' abc end           # o on the last line
+quit 43
+
+# A change to a line that wraps redraws that line alone, across its rows, until its rows change.
+wrapped=${wide#0}
+row1=$(printf '%s' "$wrapped" | cut -c1-80)
+row2=$(printf '%s' "$wrapped" | cut -c81-)
+line2=$(printf '%s' "$wide" | cut -c1-79)
+view 44 'WRAP.TXT 1,1' "$(repeat 0123456789 8)" "$(repeat 0123456789 2)" "$line2" end
+view 45 'WRAP.TXT [+] 1,1' "$row1" "$row2" "$line2" end # x on a line of two rows
+status 46 '-- INSERT --' 79 2
+# At 80 columns the cursor takes a row of its own, and the 81st column wraps onto that row.
+view 47 '-- INSERT --' "$row1" "$row2" "${line2}x" '' end
+status 47 '-- INSERT --' 0 3
+view 48 '-- INSERT --' "$row1" "$row2" "${line2}x" y end
+status 48 '-- INSERT --' 1 3
+status 49 'WRAP.TXT [+] 2,81' 0 3
+quit 50
 
 # What :wq wrote, and that :q! wrote nothing.
 printf 'helloXone two!\nhelloXone two!\nthre\nz\n' >"$scratch/ed-want"
 printf '\nabc\nend\n' >"$scratch/one-want"
-dump 42 ED.TXT "$scratch/ed-want"
-dump 43 KEEP.TXT "$scratch/keep.txt"
-dump 44 EMPTY.TXT "$scratch/empty.txt"
-dump 45 ONE.TXT "$scratch/one-want"
+printf '\na\n' >"$scratch/empty-want"
+dump 51 ED.TXT "$scratch/ed-want"
+dump 52 KEEP.TXT "$scratch/keep.txt"
+dump 53 EMPTY.TXT "$scratch/empty-want"
+dump 54 ONE.TXT "$scratch/one-want"
 
 echo "tools_vi_edit: all tests passed"

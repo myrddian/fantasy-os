@@ -25,7 +25,8 @@ static U0 InsertRecord(U32 first, U32 count)
 }
 
 // Replaces the remove bytes at col of line at with the length bytes at text, which may be another
-// line's. normal mode's x uses it too. Returns false, changing nothing, for no memory.
+// line's, and may be NULL when length is 0. normal mode's x uses it too. Returns false, changing
+// nothing, for no memory.
 static Bool InsertSplice(U32 at, U32 col, U32 remove, const U8 *text, U32 length)
 {
     U32 old;
@@ -37,8 +38,10 @@ static Bool InsertSplice(U32 at, U32 col, U32 remove, const U8 *text, U32 length
     if (out == NULL) {
         return false;
     }
-    memcpy(out, line, col);
-    memcpy(out + col, text, length);
+    memcpy(out, line, col); // BufLine gives "" for an empty line, never NULL
+    if (length > 0) {
+        memcpy(out + col, text, length);
+    }
     memcpy(out + col + length, line + col + remove, old - col - remove);
     ok = BufSetLine(at, out, size);
     free(out);
@@ -63,11 +66,13 @@ static U0 InsertChar(U8 c)
 }
 
 // Return: the bytes from the cursor on become a new line after the cursor's, and the cursor goes
-// to its start.
+// to its start. When the second step fails, taking the new line out again leaves the buffer, and
+// whether it has unsaved changes, as they were.
 static U0 InsertReturn()
 {
     U32 length;
     U8 *text = BufLine(Buf.line, &length);
+    Bool changed = Buf.changed;
 
     InsertRecord(Buf.line, 1);
     if (!BufInsertLine(Buf.line + 1, text + Buf.col, length - Buf.col)) {
@@ -76,6 +81,7 @@ static U0 InsertReturn()
     }
     if (!BufSetLine(Buf.line, text, Buf.col)) {
         BufDeleteLine(Buf.line + 1);
+        Buf.changed = changed;
         InsertNoSpace();
         return;
     }

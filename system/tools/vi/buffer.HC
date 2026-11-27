@@ -29,12 +29,17 @@ class ViBuffer {
 
 static class ViBuffer Buf;
 
-// Whether line at owns its text, rather than pointing into the file as read.
+// Whether a line's text is a copy of its own, which it frees, rather than none or a pointer into
+// the file as read. undo.HC keeps lines out of the buffer too.
+static Bool BufOwnsText(const U8 *text)
+{
+    return text != NULL && !(text >= Buf.loaded && text < Buf.loaded + Buf.loaded_size);
+}
+
+// Whether line at owns its text.
 static Bool BufOwns(U32 at)
 {
-    U8 *text = Buf.lines[at].text;
-
-    return text != NULL && !(text >= Buf.loaded && text < Buf.loaded + Buf.loaded_size);
+    return BufOwnsText(Buf.lines[at].text);
 }
 
 // Makes room for one more line. Returns false for no memory.

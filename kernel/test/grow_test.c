@@ -18,9 +18,8 @@ bool test_grow_program(void)
     return true;
 }
 
-/* /BIN/TST/GROWPOW asks for 128 pieces of exactly 64 KiB, each a 128 KiB block with its header:
- * malloc returns NULL before the last, the program lives and exits 0, and the pool goes back to
- * what it was. */
+/* /BIN/TST/GROWPOW asks for 128 pieces of exactly 64 KiB, each a 64 KiB block with no header:
+ * every one fits, the program exits 0, and the pool goes back to what it was. */
 bool test_grow_power_of_two(void)
 {
     LoadSnapshot before;

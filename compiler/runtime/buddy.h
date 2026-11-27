@@ -8,23 +8,22 @@
 
 #include "cons32.h"
 
-/* A block's 8-byte header, then while it is free the links of its free list. The tag is the
- * order, with FREE set while the block is free; the second word is 0. Nothing in a header is
- * trusted: the slot of a block is always found from its address. */
+/* A free block holds the links of its free list. A block has no header: its order is in its
+ * arena's side table. */
 typedef struct Block {
-    uint32_t tag;
-    uint32_t spare;
     struct Block *next;
     struct Block *prev;
 } Block;
 
-#define HEADER 8u
-#define FREE 0x100u
+/* A side-table entry, one byte for each 16-byte granule of an arena's roots: 0 when no block
+ * starts there, or the order of the block that does, with LIVE set while it is allocated. */
+#define LIVE 0x80u
 #define MIN_ORDER 4u
 #define MIN_BLOCK (1u << MIN_ORDER)
 #define MAX_ORDER (MIN_ORDER + CONS32_BUDDY_ORDERS - 1u)
 #define PAGE_ORDER 12u
 #define PAGE_BYTES (1u << PAGE_ORDER)
+#define TABLE_SPAN 16u /* pages of roots whose entries one table page holds */
 #define MAX_ROOT_PAGES (1u << (MAX_ORDER - PAGE_ORDER))
 #define NO_SLOT CONS32_BUDDY_ARENAS
 
@@ -32,11 +31,12 @@ typedef struct Block {
 void buddy_misuse(Cons32Buddy *heap);
 
 /* buddy_blocks.c */
+uint32_t buddy_roots(const Cons32BuddyArena *arena);
+uint8_t *buddy_entry(const Cons32BuddyArena *arena, uint32_t address);
 uint32_t buddy_slot_of(const Cons32Buddy *heap, uint32_t address);
-uint32_t buddy_find_root(const Cons32BuddyArena *arena, uint32_t address, uint32_t *order);
 void buddy_add_roots(Cons32Buddy *heap, uint32_t slot);
-int buddy_take_roots(Cons32Buddy *heap, uint32_t slot);
+void buddy_take_roots(Cons32Buddy *heap, uint32_t slot);
 Block *buddy_take_block(Cons32Buddy *heap, uint32_t order);
-void buddy_merge(Cons32Buddy *heap, Block *block, uint32_t slot);
+void buddy_merge(Cons32Buddy *heap, uint32_t address, uint32_t slot);
 
 #endif

@@ -102,21 +102,23 @@ bool test_task_kill(void)
     return ok && TaskKill(64) == KERR_NOT_FOUND && TaskKill(-1) == KERR_NOT_FOUND;
 }
 
-/* Allocates through the exports, which use this task's own heap of pool pages. A 4 KiB start heap
- * cannot hold 4 KiB, so it grows by a run of 16 pages. Exits 0 when everything worked. */
+/* Allocates through the exports, which use this task's own heap of pool pages. A 2-page start heap
+ * is a page of side table and a 4 KiB root, which holds the first two blocks and then cannot hold
+ * 4 KiB, so the heap grows by a run of 16 pages of roots and their page of table. Exits 0 when
+ * everything worked. */
 static void use_heap(void)
 {
-    uint32_t first = sched_current()->heap_base;
+    uint32_t roots = sched_current()->heap_base + PAGE_SIZE;
     char *a = ((MallocFn)SymLookup("malloc"))(1000);
     char *b = ((CallocFn)SymLookup("calloc"))(10, 10);
     char *big = ((MallocFn)SymLookup("malloc"))(PAGE_SIZE);
     bool ok = a != NULL && b != NULL && big != NULL && b[99] == 0;
 
-    ok = ok && (uint32_t)a >= first && (uint32_t)b < first + PAGE_SIZE;
-    ok = ok && ((uint32_t)big < first || (uint32_t)big >= first + PAGE_SIZE);
-    ok = ok && heap_task_pages(sched_current()) == 1u + DEFAULT_HEAP_PAGES;
+    ok = ok && (uint32_t)a >= roots && (uint32_t)b < roots + PAGE_SIZE;
+    ok = ok && ((uint32_t)big < roots || (uint32_t)big >= roots + PAGE_SIZE);
+    ok = ok && heap_task_pages(sched_current()) == 2u + DEFAULT_HEAP_PAGES + 1u;
     ((FreeFn)SymLookup("free"))(big);
-    ok = ok && heap_task_pages(sched_current()) == 1u;
+    ok = ok && heap_task_pages(sched_current()) == 2u;
     memset(a, 'x', 1000);
     a = ((ReallocFn)SymLookup("realloc"))(a, 2000);
     ok = ok && a != NULL && a[999] == 'x';
@@ -132,7 +134,7 @@ bool test_task_heap(void)
     int i;
 
     for (i = 0; i < HEAP_TASKS && ok; i++) {
-        ok = TaskWait(TaskSpawnFn(&use_heap, "heap", TASK_BACKGROUND, 1)) == 0;
+        ok = TaskWait(TaskSpawnFn(&use_heap, "heap", TASK_BACKGROUND, 2)) == 0;
     }
     return ok && memory_pages_used() == used;
 }

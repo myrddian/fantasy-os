@@ -13,8 +13,20 @@ Normal mode:
   w        the start of the next word
   b        the start of the word before
   0 $      the start or the end of the line
+  x        delete the character under the cursor
+  dd       delete the line and keep it for p
+  yy       keep a copy of the line for p
+  p        put the kept line below the cursor's line
+  i a      insert before the cursor, or after it
+  o        insert on a new line below
   :        type a command and Return; Escape, or Backspace on an empty
            command, cancels it
+
+Insert mode, shown by -- INSERT --, puts in what you type before the
+cursor. Return splits the line there, and Backspace deletes the character
+before the cursor or, at the start of a line, joins it to the line above.
+Escape returns to normal mode, one column to the left. The arrow keys do
+nothing in insert mode.
 
 A word is a run of letters, digits and _, or a run of other characters
 that are not blank. Other keys do nothing.

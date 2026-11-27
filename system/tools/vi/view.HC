@@ -28,6 +28,9 @@ static U32 ViewShownTop;
 static U32 ViewShownTopSeg;
 static U32 ViewShownEdits;
 static U32 ViewShownExtra; // the line with the cursor's extra row, or VIEW_NONE
+static U32 ViewShownLine; // the cursor's line, the rows it took and the buffer's line count
+static U32 ViewShownRows;
+static U32 ViewShownCount;
 
 static U0 ViewInit()
 {
@@ -242,26 +245,47 @@ static U0 ViewText()
     }
 }
 
+// Whether the one change since the text rows were drawn was to the cursor's line alone, which
+// still takes the rows it took, rows, on a screen with the same top. A change that keeps the line
+// count and the cursor's line is one to that line: x, dd on the only line, and in insert mode a
+// character or a Backspace within the line.
+static Bool ViewLineOnly(U32 rows)
+{
+    return ViewShown && ViewShownTop == ViewTop && ViewShownTopSeg == ViewTopSeg &&
+           ViewShownEdits + 1 == Buf.edits && ViewShownLine == Buf.line &&
+           ViewShownCount == BufCount() && ViewShownRows == rows;
+}
+
 // Redraws the screen, scrolled to show the cursor, then the status line, and puts the cursor on
 // its cell. The text rows are drawn again only when the top, the buffer or the cursor's extra row
-// changed since they were drawn, because a full screen costs a ConPutAt for each of 2,320 cells.
+// changed since they were drawn, because a full screen costs a ConPutAt for each of 2,320 cells,
+// and after a change to the cursor's line alone only that line is drawn again.
 static U0 ViewDraw()
 {
     U32 extra;
+    U32 rows;
+    U32 seg;
     U32 length;
     U8 *text;
 
     ViewScroll();
     extra = ViewExtraRow() ? Buf.line : VIEW_NONE;
-    if (!ViewShown || ViewShownTop != ViewTop || ViewShownTopSeg != ViewTopSeg ||
-        ViewShownEdits != Buf.edits || ViewShownExtra != extra) {
+    rows = ViewSegments(Buf.line);
+    if (ViewLineOnly(rows)) {
+        seg = Buf.line == ViewTop ? ViewTopSeg : 0;
+        ViewLine(Buf.line, seg, ViewRowsToCursor() - (ViewCursorSeg() - seg));
+    } else if (!ViewShown || ViewShownTop != ViewTop || ViewShownTopSeg != ViewTopSeg ||
+               ViewShownEdits != Buf.edits || ViewShownExtra != extra) {
         ViewText();
-        ViewShown = true;
-        ViewShownTop = ViewTop;
-        ViewShownTopSeg = ViewTopSeg;
-        ViewShownEdits = Buf.edits;
-        ViewShownExtra = extra;
     }
+    ViewShown = true;
+    ViewShownTop = ViewTop;
+    ViewShownTopSeg = ViewTopSeg;
+    ViewShownEdits = Buf.edits;
+    ViewShownExtra = extra;
+    ViewShownLine = Buf.line;
+    ViewShownRows = rows;
+    ViewShownCount = BufCount();
     ViewStatus();
     text = BufLine(Buf.line, &length);
     ConGoto(ViewCell(text, Buf.col) % ViewWidth, ViewRowsToCursor());

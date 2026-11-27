@@ -1,12 +1,15 @@
 // vi [FILE]: a small full-screen editor in the manner of vim (ADR 0015). Rows 0 to 28 show the
 // file and row 29 is the status line. This file holds main and the key loop; buffer.HC holds the
-// lines, view.HC the screen, normal.HC the motions and ex.HC the : commands. Keys arrive from
-// GetEvent: characters as character events and the arrow keys, which move as h, j, k and l do,
-// as key events. Other key events are ignored.
+// lines, view.HC the screen, normal.HC the motions and edits, insert.HC insert mode, undo.HC undo
+// and ex.HC the : commands. Keys arrive from GetEvent: characters as character events and the
+// arrow keys, which move as h, j, k and l do in normal mode, as key events. Other key events are
+// ignored.
 #include "../tool.HC"
 #include "../path.HC"
 #include "buffer.HC"
 #include "view.HC"
+#include "undo.HC"
+#include "insert.HC"
 #include "normal.HC"
 #include "ex.HC"
 
@@ -45,10 +48,13 @@ static U32 ViKey(I32 event)
 // Acts on one key in normal mode. Returns whether vi quits.
 static Bool ViNormal(U32 c)
 {
-    if (NormalMotion(c)) {
+    if (NormalPending == 0 && NormalMotion(c)) {
         return false;
     }
     NormalVertical = false;
+    if (NormalEdit(c)) {
+        return false;
+    }
     if (c == ':') {
         return ExCommand();
     }

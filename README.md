@@ -277,7 +277,7 @@ Live MCP exposes `console_read`, `console_type`, `cpu_inspect`, `video_inspect`,
 `machine_status`, `machine_pause`, `machine_resume`, and `step_native`. The desktop advances
 clocks automatically while running. If paused, `console_type` queues characters for when it
 resumes. `step_native` advances to the next native dispatch edge and leaves the desktop paused.
-See [the attach decision record](docs/adr/0015-desktop-attach.md).
+See [the attach decision record](docs/adr/0019-desktop-attach.md).
 
 ### Start a headless machine
 

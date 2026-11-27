@@ -242,6 +242,8 @@ int main(void)
     line = line != 0 ? line : realloc_keeps();
     line = line != 0 ? line : misuse();
     line = line != 0 ? line : misuse_blocks();
+    line = line != 0 ? line : misuse_links();
+    line = line != 0 ? line : misuse_orders();
     if (line == 0) {
         Print("buddy: all tests passed\n");
     }

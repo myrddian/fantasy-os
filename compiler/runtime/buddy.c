@@ -15,8 +15,10 @@
  * arena other than the first goes back through give once its last block is freed.
  *
  * Misuse is freeing or resizing a pointer that is neither a live block, by its table entry, nor a
- * large run, such as a second free. It changes nothing and is reported through bad, which may not
- * return. Use after free and writes past a block, the side table included, are not seen. */
+ * large run, such as a second free, or metadata found broken by a stray write: an order that does
+ * not fit its block, or a free-list link outside the arenas (buddy_blocks.c). It changes nothing
+ * and is reported through bad, which may not return. Use after free and writes past a block are
+ * otherwise not seen. */
 
 #define LARGE_LIMIT 0x80000u /* 512 KiB: a larger request gets its own run */
 #define GROW_FIRST_PAGES 16u
@@ -89,7 +91,8 @@ static uint32_t take_run(Cons32Buddy *heap, uint32_t pages, uint32_t table, uint
 }
 
 /* A new arena whose roots hold a block of order: the next size in the doubling, or larger, and
- * whole pages of table for them. */
+ * whole pages of table for them. Its roots go onto the free lists, so a head that is not NULL or
+ * in an arena is misuse, and nothing is taken. */
 static int grow_arena(Cons32Buddy *heap, uint32_t order)
 {
     uint32_t roots = GROW_FIRST_PAGES << GROW_DOUBLINGS;
@@ -97,6 +100,10 @@ static int grow_arena(Cons32Buddy *heap, uint32_t order)
     uint32_t table;
     uint32_t slot;
 
+    if (!buddy_heads_ok(heap)) {
+        buddy_misuse(heap);
+        return 0;
+    }
     if (heap->grown < GROW_DOUBLINGS) {
         roots = GROW_FIRST_PAGES << heap->grown;
     }
@@ -127,6 +134,7 @@ void *cons32_buddy_alloc(Cons32Buddy *heap, size_t size)
 {
     uint32_t order = MIN_ORDER;
     Block *block;
+    int bad;
 
     if (size > LARGE_LIMIT) {
         return alloc_large(heap, size);
@@ -134,9 +142,12 @@ void *cons32_buddy_alloc(Cons32Buddy *heap, size_t size)
     while ((1u << order) < (uint32_t)size) {
         order++;
     }
-    block = buddy_take_block(heap, order);
-    if (block == NULL && grow_arena(heap, order)) {
-        block = buddy_take_block(heap, order);
+    block = buddy_take_block(heap, order, &bad);
+    if (block == NULL && !bad && grow_arena(heap, order)) {
+        block = buddy_take_block(heap, order, &bad);
+    }
+    if (bad) {
+        buddy_misuse(heap);
     }
     return block;
 }
@@ -155,29 +166,41 @@ static uint32_t large_slot(const Cons32Buddy *heap, const void *ptr)
 }
 
 /* The order of the live block at ptr, with its arena's slot in slot, or 0 when ptr is none: it
- * names a granule of an arena's roots whose table entry is live. */
+ * names a granule of an arena's roots whose table entry is live, with an order that fits there
+ * and no more than the bytes its arena counts in use. */
 static uint32_t live_order(const Cons32Buddy *heap, const void *ptr, uint32_t *slot)
 {
+    const Cons32BuddyArena *arena;
+    uint32_t order;
     uint32_t entry;
 
     *slot = buddy_slot_of(heap, (uint32_t)ptr);
     if (*slot == NO_SLOT) {
         return 0;
     }
-    entry = *buddy_entry(&heap->arenas[*slot], (uint32_t)ptr);
-    return (entry & LIVE) != 0 ? entry & ~LIVE : 0;
+    arena = &heap->arenas[*slot];
+    entry = *buddy_entry(arena, (uint32_t)ptr);
+    order = entry & ~LIVE;
+    if ((entry & LIVE) == 0 || !buddy_fits(arena, (uint32_t)ptr, order) ||
+        arena->used < (1u << order)) {
+        return 0;
+    }
+    return order;
 }
 
-/* Gives back the run in slot, whose blocks are all free. */
+/* Gives back the run in slot, whose blocks are all free. A root whose links cannot be written
+ * through is misuse, and the arena stays. */
 static void release(Cons32Buddy *heap, uint32_t slot)
 {
     Cons32BuddyArena *arena = &heap->arenas[slot];
 
     if (arena->large) {
         heap->large--;
-    } else {
-        buddy_take_roots(heap, slot);
+    } else if (buddy_take_roots(heap, slot)) {
         heap->grown--;
+    } else {
+        buddy_misuse(heap);
+        return;
     }
     if (heap->give != NULL) {
         heap->give(arena->base);
@@ -199,12 +222,11 @@ void cons32_buddy_free(Cons32Buddy *heap, void *ptr)
         return;
     }
     order = live_order(heap, ptr, &slot);
-    if (order == 0) {
+    if (order == 0 || !buddy_merge(heap, (uint32_t)ptr, slot, order)) {
         buddy_misuse(heap);
         return;
     }
     heap->arenas[slot].used -= 1u << order;
-    buddy_merge(heap, (uint32_t)ptr, slot);
     if (slot != 0 && heap->arenas[slot].used == 0) {
         release(heap, slot);
     }

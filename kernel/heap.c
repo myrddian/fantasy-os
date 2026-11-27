@@ -9,7 +9,7 @@
  * of them return to the pool when the task ends, however it ends. A task spawned with heap pages
  * has a buddy heap of its own (the runtime's cons32_buddy_ calls), whose first run is those pages
  * and which grows by taking further runs and gives back the ones it empties. The heap's state,
- * about 1 KiB, is in the system heap rather than in each control block, because boot clears BSS
+ * about 1.4 KiB, is in the system heap rather than in each control block, because boot clears BSS
  * slowly and 64 of them delay it measurably. The kernel's own tasks have no pages and allocate
  * from the system heap. The malloc, free, calloc and realloc exports are the heap_ calls here,
  * which work on the calling task's heap. A task's heap is used only by that task, so they take no

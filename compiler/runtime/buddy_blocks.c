@@ -12,7 +12,13 @@
  * bytes, order 4 (16 bytes) up to its root's, at an offset from its root's base that is a multiple
  * of its size, so a root needs no alignment beyond 8 bytes. The table entry of a block's first
  * granule holds its order and whether it is live, and every other granule's entry is 0. A free
- * block's first 8 bytes link it into the list of its order. */
+ * block's first 8 bytes link it into the list of its order.
+ *
+ * The table and the links lie in the program's own memory, where a stray write can reach them.
+ * So before anything is written, an order read from the table must fit its block, and a link
+ * written through must be NULL or lie in an arena; otherwise the call changes nothing and the
+ * caller reports misuse. This keeps an overflow into the heap's metadata from turning into writes
+ * outside the heap, though it does not catch every corruption. */
 
 /* The base of arena's roots, which follow its table. */
 uint32_t buddy_roots(const Cons32BuddyArena *arena)
@@ -82,7 +88,47 @@ static uint32_t find_root(const Cons32BuddyArena *arena, uint32_t address, uint3
     return at;
 }
 
-/* Puts block, a free block of order, at the head of the free list of order. */
+/* Whether a block of order can start at address in arena: order 4 up to its root's, at a
+ * multiple of its size in that root. */
+int buddy_fits(const Cons32BuddyArena *arena, uint32_t address, uint32_t order)
+{
+    uint32_t top;
+    uint32_t root;
+
+    if (order < MIN_ORDER) {
+        return 0;
+    }
+    root = find_root(arena, address, &top);
+    return order <= top && (address - root) % (1u << order) == 0;
+}
+
+/* Whether a link read from the heap's memory can be written through: NULL, or a granule of one
+ * of the heap's arenas. */
+static int link_ok(const Cons32Buddy *heap, const void *link)
+{
+    return link == NULL || buddy_slot_of(heap, (uint32_t)link) != NO_SLOT;
+}
+
+/* Whether the links of block, which lies in an arena, can be written through. */
+static int links_ok(const Cons32Buddy *heap, const Block *block)
+{
+    return link_ok(heap, block->next) && link_ok(heap, block->prev);
+}
+
+int buddy_heads_ok(const Cons32Buddy *heap)
+{
+    uint32_t i;
+
+    for (i = 0; i < CONS32_BUDDY_ORDERS; i++) {
+        if (!link_ok(heap, heap->free_blocks[i])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* Puts block, a free block of order, at the head of the free list of order, whose head is known
+ * to be NULL or in an arena. */
 static void push(Cons32Buddy *heap, Block *block, uint32_t order)
 {
     Block **head = (Block **)&heap->free_blocks[order - MIN_ORDER];
@@ -95,7 +141,7 @@ static void push(Cons32Buddy *heap, Block *block, uint32_t order)
     *head = block;
 }
 
-/* Takes block out of the free list of order. */
+/* Takes block, whose links are known to be NULL or in an arena, out of the free list of order. */
 static void unlink_block(Cons32Buddy *heap, Block *block, uint32_t order)
 {
     if (block->prev != NULL) {
@@ -108,51 +154,67 @@ static void unlink_block(Cons32Buddy *heap, Block *block, uint32_t order)
     }
 }
 
-/* Clears the table of arena slot, then marks each of its roots free and frees it, or with take
- * set unlinks each, as the arena goes back. */
-static void walk_roots(Cons32Buddy *heap, uint32_t slot, int take)
+enum { ROOTS_ADD, ROOTS_CHECK, ROOTS_TAKE };
+
+/* Visits each root of arena slot: ROOTS_ADD marks it free and frees it, ROOTS_CHECK returns 0
+ * when its links cannot be written through, and ROOTS_TAKE unlinks it. */
+static int each_root(Cons32Buddy *heap, uint32_t slot, int action)
 {
     const Cons32BuddyArena *arena = &heap->arenas[slot];
     uint32_t at = buddy_roots(arena);
     uint32_t remaining = arena->pages - arena->table;
 
-    if (!take) {
-        memset((void *)arena->base, 0, remaining * (PAGE_BYTES >> MIN_ORDER));
-    }
     while (remaining > 0) {
         uint32_t pages = root_pages(remaining);
         uint32_t order = root_order(pages);
 
-        if (take) {
-            unlink_block(heap, (Block *)at, order);
-        } else {
+        if (action == ROOTS_ADD) {
             *buddy_entry(arena, at) = (uint8_t)order;
             push(heap, (Block *)at, order);
+        } else if (action == ROOTS_CHECK && !links_ok(heap, (Block *)at)) {
+            return 0;
+        } else if (action == ROOTS_TAKE) {
+            unlink_block(heap, (Block *)at, order);
         }
         at += pages * PAGE_BYTES;
         remaining -= pages;
     }
+    return 1;
 }
 
+/* Clears the table of arena slot and frees its roots, onto heads known to be NULL or in an
+ * arena. */
 void buddy_add_roots(Cons32Buddy *heap, uint32_t slot)
 {
-    walk_roots(heap, slot, 0);
+    const Cons32BuddyArena *arena = &heap->arenas[slot];
+
+    memset((void *)arena->base, 0, (arena->pages - arena->table) * (PAGE_BYTES >> MIN_ORDER));
+    each_root(heap, slot, ROOTS_ADD);
 }
 
-/* Unlinks the roots of arena slot, whose blocks are all free and so merged into its roots. */
-void buddy_take_roots(Cons32Buddy *heap, uint32_t slot)
+/* Unlinks the roots of arena slot, whose blocks are all free and so merged into its roots. Returns
+ * 0, changing nothing, when a root's links cannot be written through. */
+int buddy_take_roots(Cons32Buddy *heap, uint32_t slot)
 {
-    walk_roots(heap, slot, 1);
+    if (!each_root(heap, slot, ROOTS_CHECK)) {
+        return 0;
+    }
+    each_root(heap, slot, ROOTS_TAKE);
+    return 1;
 }
 
 /* Takes the smallest free block of order or above, splits it down to order, marks it live and
- * counts it in its arena. NULL when none is free. */
-Block *buddy_take_block(Cons32Buddy *heap, uint32_t order)
+ * counts it in its arena. NULL when none is free, or with *bad set, changing nothing, when the
+ * head taken is no free block of an arena or its links cannot be written through. The lists it
+ * splits onto are empty, as no smaller block was free. */
+Block *buddy_take_block(Cons32Buddy *heap, uint32_t order, int *bad)
 {
     uint32_t k = order;
+    uint32_t slot;
     Cons32BuddyArena *arena;
     Block *block;
 
+    *bad = 0;
     while (k <= MAX_ORDER && heap->free_blocks[k - MIN_ORDER] == NULL) {
         k++;
     }
@@ -160,7 +222,17 @@ Block *buddy_take_block(Cons32Buddy *heap, uint32_t order)
         return NULL;
     }
     block = (Block *)heap->free_blocks[k - MIN_ORDER];
-    arena = &heap->arenas[buddy_slot_of(heap, (uint32_t)block)];
+    slot = buddy_slot_of(heap, (uint32_t)block);
+    if (slot == NO_SLOT) {
+        *bad = 1;
+        return NULL;
+    }
+    arena = &heap->arenas[slot];
+    if (*buddy_entry(arena, (uint32_t)block) != k || !buddy_fits(arena, (uint32_t)block, k) ||
+        !links_ok(heap, block)) {
+        *bad = 1;
+        return NULL;
+    }
     unlink_block(heap, block, k);
     while (k > order) {
         uint32_t upper;
@@ -175,27 +247,50 @@ Block *buddy_take_block(Cons32Buddy *heap, uint32_t order)
     return block;
 }
 
-/* Returns the live block at address in arena slot to the free lists, merged with its free buddies
- * up to its root. The entry of each buddy merged into a lower one becomes 0, so a second free of
- * the block finds no live entry. */
-void buddy_merge(Cons32Buddy *heap, uint32_t address, uint32_t slot)
+/* Merges the block of order at *address in arena with its free buddies up to its root, and returns
+ * the order reached, with *address its base. Without apply it only checks, returning 0 when a
+ * buddy's links cannot be written through; with apply it unlinks each buddy and clears the entry
+ * of the upper one of each pair. */
+static uint32_t walk_merge(Cons32Buddy *heap, const Cons32BuddyArena *arena, uint32_t *address,
+                           uint32_t order, int apply)
 {
-    const Cons32BuddyArena *arena = &heap->arenas[slot];
-    uint32_t order = *buddy_entry(arena, address) & ~LIVE;
     uint32_t top;
-    uint32_t root = find_root(arena, address, &top);
+    uint32_t root = find_root(arena, *address, &top);
 
     while (order < top) {
-        uint32_t other = root + ((address - root) ^ (1u << order));
+        uint32_t other = root + ((*address - root) ^ (1u << order));
 
         if (*buddy_entry(arena, other) != order) {
             break;
         }
-        unlink_block(heap, (Block *)other, order);
-        *buddy_entry(arena, other > address ? other : address) = 0;
-        address = other < address ? other : address;
+        if (!apply && !links_ok(heap, (Block *)other)) {
+            return 0;
+        }
+        if (apply) {
+            unlink_block(heap, (Block *)other, order);
+            *buddy_entry(arena, other > *address ? other : *address) = 0;
+        }
+        *address = other < *address ? other : *address;
         order++;
     }
-    *buddy_entry(arena, address) = (uint8_t)order;
-    push(heap, (Block *)address, order);
+    return order;
+}
+
+/* Returns the live block of order at address in arena slot to the free lists, merged with its
+ * free buddies up to its root. The entry of each buddy merged into a lower one becomes 0, so a
+ * second free of the block finds no live entry. Returns 0, changing nothing, when a link it would
+ * write through is not NULL or in an arena. */
+int buddy_merge(Cons32Buddy *heap, uint32_t address, uint32_t slot, uint32_t order)
+{
+    const Cons32BuddyArena *arena = &heap->arenas[slot];
+    uint32_t base = address;
+    uint32_t reached = walk_merge(heap, arena, &base, order, 0);
+
+    if (reached == 0 || !link_ok(heap, heap->free_blocks[reached - MIN_ORDER])) {
+        return 0;
+    }
+    walk_merge(heap, arena, &address, order, 1);
+    *buddy_entry(arena, address) = (uint8_t)reached;
+    push(heap, (Block *)address, reached);
+    return 1;
 }

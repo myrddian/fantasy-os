@@ -36,5 +36,7 @@ uint32_t used_bytes(void);
 /* buddy_misuse_test.c */
 int misuse(void);
 int misuse_blocks(void);
+int misuse_links(void);
+int misuse_orders(void);
 
 #endif

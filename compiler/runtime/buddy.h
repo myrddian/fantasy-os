@@ -34,9 +34,11 @@ void buddy_misuse(Cons32Buddy *heap);
 uint32_t buddy_roots(const Cons32BuddyArena *arena);
 uint8_t *buddy_entry(const Cons32BuddyArena *arena, uint32_t address);
 uint32_t buddy_slot_of(const Cons32Buddy *heap, uint32_t address);
+int buddy_fits(const Cons32BuddyArena *arena, uint32_t address, uint32_t order);
+int buddy_heads_ok(const Cons32Buddy *heap); /* every free-list head NULL or in an arena */
 void buddy_add_roots(Cons32Buddy *heap, uint32_t slot);
-void buddy_take_roots(Cons32Buddy *heap, uint32_t slot);
-Block *buddy_take_block(Cons32Buddy *heap, uint32_t order);
-void buddy_merge(Cons32Buddy *heap, uint32_t address, uint32_t slot);
+int buddy_take_roots(Cons32Buddy *heap, uint32_t slot);
+Block *buddy_take_block(Cons32Buddy *heap, uint32_t order, int *bad);
+int buddy_merge(Cons32Buddy *heap, uint32_t address, uint32_t slot, uint32_t order);
 
 #endif

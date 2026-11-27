@@ -131,7 +131,7 @@ cp -R "$here/kernel/src-t/." "$scratch/host/"
     cd "$scratch/host"
     "$host_cc" hello.c
     "$host_cc" -I INC util_with_long_name.HC
-    "$host_ld" -o HELLO hello.o util_with_long_name.o
+    "$host_ld" --nostdlib -o HELLO hello.o util_with_long_name.o
 ) || fail "the host build of /SRC/T failed"
 for name in hello.o util_with_long_name.o HELLO; do
     "$disk_tool" "$scratch/ccbuild-out.img" get "/SRC/T/$name" "$scratch/machine-$name" ||

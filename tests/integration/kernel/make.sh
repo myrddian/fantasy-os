@@ -137,7 +137,7 @@ printf 'exit 0\n' >>"$scratch/host-build"
 cmp -s "$scratch/lines" "$scratch/host-build" ||
     fail "the machine's make printed: $(cat "$scratch/lines"), the host's: $(cat "$scratch/host-build")"
 expect_output 'run MAKE' 'CC hello.c' 'CC -I INC util_with_long_name.HC' \
-    'LD -o HELLO hello.o util_with_long_name.o' 'exit 0'
+    'LD --nostdlib -o HELLO hello.o util_with_long_name.o' 'exit 0'
 echo "make: the full build ran $took clocks"
 
 shell_run 'run MAKE HELLO'
@@ -154,7 +154,7 @@ expect_output 'run ./HELLO' 'Hello from ./HELLO, linked on CONS-32' 'twice 6, ar
 shell_run 'run CC hello.c'
 expect_output 'run CC hello.c' 'exit 0'
 shell_run 'run MAKE -f MAKEFILE'
-expect_output 'run MAKE -f MAKEFILE' 'LD -o HELLO hello.o util_with_long_name.o' 'exit 0'
+expect_output 'run MAKE -f MAKEFILE' 'LD --nostdlib -o HELLO hello.o util_with_long_name.o' 'exit 0'
 echo "make: the relink ran $took clocks"
 
 # The first failing command stops MAKE, which names the target and exits 1.

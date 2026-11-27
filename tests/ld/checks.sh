@@ -39,7 +39,7 @@ run_symbol_tests() {
         return
     fi
     expect_names "default exports" '$2 == "G" && $3 != "UND"' "__cc_entry"
-    expect_names "imports" '$3 == "UND"' "Print memset strlen"
+    expect_names "imports" '$3 == "UND"' "Print __cc_libc_init memset strlen"
     expect_names "undefined locals" '$3 == "UND" && $2 == "L"' ""
     expect_names "localised globals" '$2 == "L" && ($5 == "main" || $5 == "bump" || $5 == "ops")' \
         "bump main ops"
@@ -57,7 +57,7 @@ run_symbol_tests() {
     done
 
     rm -f "$scratch/exported.o"
-    if ! "$ld" --export table_sum -o "$scratch/exported.o" --export bump "$scratch/main.o" \
+    if ! "$ld" --nostdlib --export table_sum -o "$scratch/exported.o" --export bump "$scratch/main.o" \
         "$scratch/count.o" "$scratch/table.o" 2> "$scratch/err" || ! symbols_of "$scratch/exported.o"; then
         fail "--export" "the link failed: $(head -n 1 "$scratch/err")"
         return
@@ -82,7 +82,7 @@ run_heap_pages_tests() {
     for exports in "" "--export __cc_heap_pages"; do
         rm -f "$scratch/heap-linked.o"
         # shellcheck disable=SC2086
-        if ! "$ld" $exports -o "$scratch/heap-linked.o" "$scratch/pair.o" "$scratch/count.o" \
+        if ! "$ld" --nostdlib $exports -o "$scratch/heap-linked.o" "$scratch/pair.o" "$scratch/count.o" \
             "$scratch/heap.o" 2> "$scratch/err" || ! symbols_of "$scratch/heap-linked.o"; then
             fail "heap pages $exports" "the link failed: $(head -n 1 "$scratch/err")"
             continue
@@ -96,13 +96,13 @@ run_heap_pages_tests() {
 # The same inputs give the same bytes, whatever the objects' paths.
 run_determinism_tests() {
     set -- "$scratch/main.o" "$scratch/count.o" "$scratch/table.o"
-    "$ld" -o "$scratch/once.o" "$@" 2> /dev/null
-    "$ld" -o "$scratch/twice.o" "$@" 2> /dev/null
+    "$ld" --nostdlib -o "$scratch/once.o" "$@" 2> /dev/null
+    "$ld" --nostdlib -o "$scratch/twice.o" "$@" 2> /dev/null
     mkdir -p "$scratch/elsewhere/deeper"
     cp "$scratch/main.o" "$scratch/elsewhere/deeper/m.o"
     cp "$scratch/count.o" "$scratch/elsewhere/another-name.o"
     cp "$scratch/table.o" "$scratch/elsewhere/t.o"
-    (cd "$scratch/elsewhere" && "$ld" -o out.o deeper/m.o another-name.o t.o 2> /dev/null)
+    (cd "$scratch/elsewhere" && "$ld" --nostdlib -o out.o deeper/m.o another-name.o t.o 2> /dev/null)
     if [ ! -s "$scratch/once.o" ] || ! cmp -s "$scratch/once.o" "$scratch/twice.o"; then
         fail "determinism" "two links of the same objects differ"
     elif ! cmp -s "$scratch/once.o" "$scratch/elsewhere/out.o"; then
@@ -112,7 +112,7 @@ run_determinism_tests() {
     fi
 }
 
-# expect_failure NAME TEXT ARG...: ld ARG... must exit 1 with TEXT on stderr and write no
+# expect_failure NAME TEXT ARG...: ld --nostdlib ARG... must exit 1 with TEXT on stderr and write no
 # $scratch/out.o.
 expect_failure() {
     name=$1
@@ -120,7 +120,7 @@ expect_failure() {
     shift 2
     rm -f "$scratch/out.o"
     status=0
-    "$ld" "$@" 2> "$scratch/err" || status=$?
+    "$ld" --nostdlib "$@" 2> "$scratch/err" || status=$?
     if [ "$status" -ne 1 ]; then
         fail "$name" "exit status $status, expected 1"
     elif [ -e "$scratch/out.o" ]; then
@@ -163,7 +163,7 @@ run_failure_tests() {
     expect_failure "export long name" \
         "cannot export 'a_name_of_twenty_four_by': longer than the kernel's 23-byte export limit" \
         --export a_name_of_twenty_four_by -o "$out" "$scratch/pair.o" "$scratch/count.o" "$scratch/long.o"
-    if "$ld" --export a_name_of_twenty_three_ -o "$out" "$scratch/pair.o" "$scratch/count.o" \
+    if "$ld" --nostdlib --export a_name_of_twenty_three_ -o "$out" "$scratch/pair.o" "$scratch/count.o" \
         "$scratch/long.o" 2> "$scratch/err"; then
         pass
     else

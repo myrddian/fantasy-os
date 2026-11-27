@@ -1,7 +1,8 @@
 #include "ld.h"
 
 /* The layout of the output (spec/abi/elf-v1.md#merged-objects). The program object comes first,
- * so that its __cc_entry stays at offset 0 of .text, and the others follow in argument order.
+ * so that its __cc_entry stays at offset 0 of .text, and the others follow in argument order,
+ * then the C library. A --library link has no program object and keeps argument order.
  * Each object's .text, .data and .bss start at a multiple of 4 in the merged section. */
 
 #define SIZE_LIMIT 0xFFFFFFFFu
@@ -67,11 +68,14 @@ static void presize(Link *l)
 
 void layout_build(Link *l)
 {
-    int n = 1;
+    int n = 0;
     int i;
 
     l->order = ld_alloc((size_t)l->count, sizeof *l->order);
-    l->order[0] = l->entry;
+    if (l->entry >= 0) {
+        l->order[0] = l->entry;
+        n = 1;
+    }
     for (i = 0; i < l->count; i++) {
         if (i != l->entry) {
             l->order[n] = i;

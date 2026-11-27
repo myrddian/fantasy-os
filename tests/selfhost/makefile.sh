@@ -44,7 +44,7 @@ fi
 echo "OBJS =$all"
 echo
 echo "CC: \$(OBJS)"
-printf '\tLD -o CC $(OBJS)\n'
+printf '\tLD --nostdlib -o CC $(OBJS)\n'
 for path in "$@"; do
     stem=$(basename "$path" .c)
     echo

@@ -9,7 +9,12 @@
  *
  * The console calls hold interrupts off (console.c and console_api.c). malloc, free, realloc and
  * calloc use the calling task's heap (heap.c), exit is TaskExit and abort ends the caller with exit
- * code -1. */
+ * code -1. __cc_libc_init, which every program object's __cc_entry calls, does nothing here: it is
+ * for programs that do not link the C library, which defines it (spec/abi/kernel-v2.md#exports). */
+static void libc_init_none(void)
+{
+}
+
 const KExport kernel_exports[] = {
     { "memcpy", &memcpy },
     { "memmove", &memmove },
@@ -74,6 +79,7 @@ const KExport kernel_exports[] = {
     { "EventAvail", &EventAvail },
     { "PagesTake", &PagesTake },
     { "PagesGive", &PagesGive },
+    { "__cc_libc_init", &libc_init_none },
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

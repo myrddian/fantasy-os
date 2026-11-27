@@ -1,14 +1,16 @@
 #!/bin/sh
-# ld tests. Usage: sh tests/ld/run.sh LD CC ELFLINK MONITOR SYMBOLS
+# ld tests. Usage: sh tests/ld/run.sh LD CC ELFLINK MONITOR SYMBOLS LIBC
 #
 # LD is build/cons32-ld, CC build/cons32cc, ELFLINK the host test linker, MONITOR the monitor and
-# SYMBOLS build/ld-symbols, which prints an object's symbol table (tests/ld/symbols.c).
+# SYMBOLS build/ld-symbols, which prints an object's symbol table (tests/ld/symbols.c), and LIBC
+# build/libc.o, the C library.
 #
 # programs.sh links multi-object programs, each file compiled on its own, into one object with
 # LD, links that object with the runtime through ELFLINK and runs the image. It must give what
 # the --compile-all build of the same files gives. checks.sh covers the symbol table of the
 # output, deterministic output and every failure, which must exit 1 and write nothing.
-# malformed.sh patches bytes of real objects and checks that ld refuses each one.
+# malformed.sh patches bytes of real objects and checks that ld refuses each one. libc.sh covers
+# the C library and the library options. The other scripts link with --nostdlib.
 set -u
 
 ld=$1
@@ -16,6 +18,7 @@ cc=$2
 elflink=$3
 monitor=$4
 symbols=$5
+libc=$6
 
 absolute() {
     case $1 in
@@ -25,6 +28,7 @@ absolute() {
 }
 ld=$(absolute "$ld")
 symbols=$(absolute "$symbols")
+libc=$(absolute "$libc")
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 include="$root/compiler/runtime/include"
@@ -96,12 +100,15 @@ done
 . "$here/checks.sh"
 # shellcheck source=tests/ld/malformed.sh
 . "$here/malformed.sh"
+# shellcheck source=tests/ld/libc.sh
+. "$here/libc.sh"
 
 run_program_tests
 run_symbol_tests
 run_determinism_tests
 run_failure_tests
 run_malformed_tests
+run_libc_tests
 
 echo "ld tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

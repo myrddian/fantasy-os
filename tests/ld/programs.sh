@@ -16,7 +16,7 @@ check_linked() {
     expect=$2
     shift 2
     rm -f "$scratch/linked.o" "$scratch/prog.c32n"
-    if ! "$ld" -o "$scratch/linked.o" "$@" 2> "$scratch/err"; then
+    if ! "$ld" --nostdlib -o "$scratch/linked.o" "$@" 2> "$scratch/err"; then
         fail "$name" "ld failed: $(head -n 1 "$scratch/err")"
         return 1
     fi
@@ -57,7 +57,7 @@ run_fixture_programs() {
         fail "three objects" "the screen does not show '$(directives screen "$fixtures/main.c")'"
     fi
     check_linked "program object last" "$expect" "$scratch/count.o" "$scratch/table.o" "$scratch/main.o"
-    "$ld" -o "$scratch/three.o" "$scratch/main.o" "$scratch/count.o" "$scratch/table.o" 2> /dev/null
+    "$ld" --nostdlib -o "$scratch/three.o" "$scratch/main.o" "$scratch/count.o" "$scratch/table.o" 2> /dev/null
     check_linked "a linked object linked again" "$expect" "$scratch/three.o"
 
     expect=$(printf '%08X' "$(directives expect "$fixtures/pair.c")")
@@ -89,7 +89,7 @@ link_test_program() {
     done
     if [ "$entries" -gt 1 ]; then
         rm -f "$scratch/linked.o"
-        if "$ld" -o "$scratch/linked.o" "$@" 2> "$scratch/err"; then
+        if "$ld" --nostdlib -o "$scratch/linked.o" "$@" 2> "$scratch/err"; then
             fail "$name" "ld linked $entries program objects"
         elif [ -e "$scratch/linked.o" ] || ! grep -q "more than one program object" "$scratch/err"; then
             fail "$name" "ld did not refuse $entries program objects cleanly: $(head -n 1 "$scratch/err")"

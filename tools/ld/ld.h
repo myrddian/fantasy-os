@@ -13,7 +13,8 @@
 
 /*
  * ld, the object linker (spec/abi/elf-v1.md#merged-objects). It merges ELF v1 program and
- * library objects into one program object in the same nine-section layout. It is written in
+ * library objects, and the C library, into one program object in the same nine-section layout,
+ * or with --library library objects into one library object. It is written in
  * the compiler's subset and reaches the host only through compiler/sys.h, so the same source
  * builds on the host and on CONS-32.
  */
@@ -62,8 +63,10 @@ typedef struct Link {
     int *order; /* layout order: the program object, then the others in argument order */
     const char **exports;
     int export_count;
+    int library;     /* --library: the output is a library object, of library objects only */
+    int libc_object; /* the C library's index in objs, last, or -1 for none */
     Table names;
-    int entry; /* the program object */
+    int entry; /* the program object, or -1 in a --library link */
     Buffer sec[SEC_COUNT];
     uint32_t bss_size;
     uint32_t first_global;

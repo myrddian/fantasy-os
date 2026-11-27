@@ -199,24 +199,26 @@ The monitor reports `Halted` with `TOS=00000007`, and the first four lines of `b
 
 `ld` merges ELF objects into one program object ([merged objects](spec/abi/elf-v1.md#merged-objects)). `make` builds it as `build/cons32-ld`. Like the compiler, it is written in the compiler's subset behind `compiler/sys.h`, and `make ld-selfcheck` builds it with `cons32cc` and runs the image to its first host request. Every symbol of the output is local except `__cc_entry`, `__cc_heap_pages` and the names given with `--export`, and names that no object defines stay undefined as kernel imports.
 
+`ld` links the C library into each program by default ([the C library](spec/abi/elf-v1.md#the-c-library)): `/SYS/LIB/LIBC.O` on CONS-32, and on the host the file that `--libc FILE` names, such as `build/libc.o`, which `make` builds. `--nostdlib` links none, and leaves the library's names as kernel imports. On the host a link needs one of the two. `--library` merges library objects into one library object instead, which is how `build/libc.o` is made. Every program object's `__cc_entry` calls the library's `__cc_libc_init` before `main`. Until the system programs link the library, they and the examples below use `--nostdlib`.
+
 ```sh
 build/cons32cc -I compiler/runtime/include tests/ld/fixtures/main.c -o build/main.o
 build/cons32cc -I compiler/runtime/include tests/ld/fixtures/count.c -o build/count.o
 build/cons32cc -I compiler/runtime/include tests/ld/fixtures/table.c -o build/table.o
-build/cons32-ld -o build/linked.o build/main.o build/count.o build/table.o
+build/cons32-ld --nostdlib -o build/linked.o build/main.o build/count.o build/table.o
 ```
 
-`make test-ld` links multi-file programs this way and runs them through `elflink` against their `--compile-all` builds, and checks the symbol table, deterministic output and the failures.
+`make test-ld` links multi-file programs this way and runs them through `elflink` against their `--compile-all` builds, and checks the symbol table, deterministic output and the failures. It also links programs with `build/libc.o` and runs them through `elflink` with a stand-in for the kernel calls that the library makes.
 
 ### The compiler and the linker on CONS-32
 
-The system disk carries both tools as CONS-32 programs, `/BIN/CC` and `/BIN/LD`. `make` compiles each of their sources on its own with `build/cons32cc`, using `compiler/sys_cons32.c`, which implements `compiler/sys.h` with the kernel's file calls and the console, and links the objects with `build/cons32-ld` into `build/programs/CC` and `build/programs/LD`. Each defines `__cc_heap_pages`, the start of a heap that grows as the program allocates ([task heaps](spec/abi/kernel-v2.md#task-heaps)): 64 pages for CC and for LD, which holds its inputs and output in memory. Measured from 16-page starts while make in `/SRC/CC` built CC, with a sampler task reading `TaskMem` for every task each 50 ms, compiling any of CC's 73 sources took CC's heap to at most 528 pages (2.1 MiB, for most of them), and linking the 73 objects took LD's to 768 pages (3 MiB). CC and LD together fit the page pool of a 16 MiB machine, so they can run at the same time ([page pool](spec/abi/kernel-v2.md#page-pool)). On CONS-32, CC searches `/SYS/INCLUDE`, which holds the runtime's headers and `kernel.h`, after its `-I` directories. In the shell:
+The system disk carries both tools as CONS-32 programs, `/BIN/CC` and `/BIN/LD`. `make` compiles each of their sources on its own with `build/cons32cc`, using `compiler/sys_cons32.c`, which implements `compiler/sys.h` with the kernel's file calls and the console, and links the objects with `build/cons32-ld --nostdlib` into `build/programs/CC` and `build/programs/LD`. Each defines `__cc_heap_pages`, the start of a heap that grows as the program allocates ([task heaps](spec/abi/kernel-v2.md#task-heaps)): 64 pages for CC and for LD, which holds its inputs and output in memory. Measured from 16-page starts while make in `/SRC/CC` built CC, with a sampler task reading `TaskMem` for every task each 50 ms, compiling any of CC's 73 sources took CC's heap to at most 528 pages (2.1 MiB, for most of them), and linking the 73 objects took LD's to 768 pages (3 MiB). CC and LD together fit the page pool of a 16 MiB machine, so they can run at the same time ([page pool](spec/abi/kernel-v2.md#page-pool)). On CONS-32, CC searches `/SYS/INCLUDE`, which holds the runtime's headers and `kernel.h`, after its `-I` directories. In the shell:
 
 ```text
 /> cd /SRC/T
 /SRC/T> run CC hello.c
 /SRC/T> run CC -I INC util_with_long_name.HC
-/SRC/T> run LD -o HELLO hello.o util_with_long_name.o
+/SRC/T> run LD --nostdlib -o HELLO hello.o util_with_long_name.o
 /SRC/T> run ./HELLO
 ```
 
@@ -230,7 +232,7 @@ The system disk carries both tools as CONS-32 programs, `/BIN/CC` and `/BIN/LD`.
 /SRC/T> run MAKE
 CC hello.c
 CC -I INC util_with_long_name.HC
-LD -o HELLO hello.o util_with_long_name.o
+LD --nostdlib -o HELLO hello.o util_with_long_name.o
 exit 0
 ```
 

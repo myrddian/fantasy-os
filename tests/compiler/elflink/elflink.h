@@ -53,7 +53,7 @@ void object_free(Object *o);
 
 /* stub.c: the code at address 0. */
 enum { STUB_MEMSET, STUB_HEAP_INIT, STUB_CONSOLE_INIT, STUB_ENTRY, STUB_TARGETS };
-enum { STUB_ABORT, STUB_EXIT, STUB_ABS, STUB_ARGV, STUB_DEFINED };
+enum { STUB_ABORT, STUB_EXIT, STUB_ABS, STUB_ARGV, STUB_LIBC_INIT, STUB_DEFINED };
 
 typedef struct StubLayout {
     uint32_t bss_start;

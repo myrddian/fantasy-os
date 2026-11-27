@@ -71,7 +71,7 @@ screen
 type_line 'run CC -I INC util_with_long_name.HC'
 run_for 3
 screen
-type_line 'run LD -o HELLO hello.o util_with_long_name.o'
+type_line 'run LD --nostdlib -o HELLO hello.o util_with_long_name.o'
 run_for 1
 screen
 cmd 'run ./HELLO'
@@ -84,7 +84,7 @@ jq -e -s 'map(select(.id == 2001))[0].result.structuredContent.tasks |
     fail "CC does not run with 64 heap pages: $(jq -s -c 'map(select(.id == 2001))' "$out")"
 expect_lines 2 '/SRC/T> run CC hello.c' '/SRC/T>' "exit 0"
 expect_lines 3 '/SRC/T> run CC -I INC util_with_long_name.HC' '/SRC/T>' "exit 0"
-expect_lines 4 '/SRC/T> run LD -o HELLO hello.o util_with_long_name.o' '/SRC/T>' "exit 0"
+expect_lines 4 '/SRC/T> run LD --nostdlib -o HELLO hello.o util_with_long_name.o' '/SRC/T>' "exit 0"
 expect_lines 5 '/SRC/T> run ./HELLO' '/SRC/T>' "Hello from ./HELLO, linked on CONS-32" \
     "twice 6, argc 1" "exit 7"
 expect 6 '/SRC/T> ls' 'any(.[]; startswith("hello.o")) and any(.[]; startswith("util_with_long_name.o")) and
@@ -97,7 +97,7 @@ cp -R "$here/src-t/." "$scratch/host/"
     cd "$scratch/host"
     "$cc" hello.c
     "$cc" -I INC util_with_long_name.HC
-    "$ld" -o HELLO hello.o util_with_long_name.o
+    "$ld" --nostdlib -o HELLO hello.o util_with_long_name.o
 ) || fail "the host build of /SRC/T failed"
 
 # Session 2: CCBUILD, as the session in the monitor, runs the same steps with the default heap.
@@ -133,7 +133,7 @@ awk 'BEGIN { for (i = 0; i < 60000; i++) print "int a;" }' >"$scratch/BIG.c"
 start oom
 cmd 'cd /SRC/T'
 cmd 'run /BIN/TST/HOG 400 &'
-type_line 'run LD -o BIG BIG.o'
+type_line 'run LD --nostdlib -o BIG BIG.o'
 run_for 1
 screen
 type_line 'run CC BIG.c'
@@ -144,7 +144,7 @@ run_for 1
 screen
 finish "$scratch/oom.img"
 expect_lines 2 '/SRC/T> run /BIN/TST/HOG 400 &' '/SRC/T>' "task 3 started"
-expect_lines 3 '/SRC/T> run LD -o BIG BIG.o' '/SRC/T>' "ld: BIG.o: out of memory" "exit 1"
+expect_lines 3 '/SRC/T> run LD --nostdlib -o BIG BIG.o' '/SRC/T>' "ld: BIG.o: out of memory" "exit 1"
 expect_lines 4 '/SRC/T> run CC BIG.c' '/SRC/T>' "CC: error: out of memory" "exit 1"
 expect_lines 5 '/SRC/T> run CC --compile-all hello.c' '/SRC/T>' \
     "cons32cc: error: --compile-all without -c is not supported on CONS-32" "exit 1"

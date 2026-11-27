@@ -145,4 +145,4 @@ The [shell](kernel-v1.md#shell) is as in v1, except that `peek` and `poke` accep
 
 ## Exports
 
-The exports are those of [v1](kernel-v1.md#exports), in the same order, followed by new shims for `PagesTake` and `PagesGive`, in that order, after `EventAvail`.
+The exports are those of [v1](kernel-v1.md#exports), in the same order, followed by new shims for `PagesTake`, `PagesGive` and `__cc_libc_init`, in that order, after `EventAvail`. The exported `__cc_libc_init` does nothing. Every program object's entry calls `__cc_libc_init` ([entry](elf-v1.md#entry)), and a program that links the [C library](elf-v1.md#the-c-library) calls the library's own, so the export serves the programs linked without it.

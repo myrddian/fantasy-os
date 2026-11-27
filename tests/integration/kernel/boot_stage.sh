@@ -88,7 +88,7 @@ done
 printf 'extern int NoSuchKernelImport;\nint boot_stage_probe(void) { return NoSuchKernelImport; }\n' \
     >"$scratch/import.c"
 "$cc" --isa=4 -nostart -o "$scratch/import.o" "$scratch/import.c" || fail "the probe did not compile"
-"$ld" -o "$scratch/kernel.o" "$kernel_object" "$scratch/import.o" || fail "the probe did not link"
+"$ld" --nostdlib -o "$scratch/kernel.o" "$kernel_object" "$scratch/import.o" || fail "the probe did not link"
 sh "$root/scripts/words2c.sh" "$scratch/kernel.o" >"$scratch/kernel_object.c"
 "$cc" --compile-all --isa=4 -I "$root/kernel/include" -I "$root/kernel" -o "$scratch/bad.c32n" \
     "$root/boot/stage.c" "$root/kernel/elf.c" "$root/kernel/reloc.c" "$scratch/kernel_object.c" ||

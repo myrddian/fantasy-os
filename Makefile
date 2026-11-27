@@ -287,12 +287,28 @@ LD_HEADERS = $(wildcard tools/ld/*.h) compiler/buffer.h compiler/elf_file.h comp
 build/cons32-ld: $(LD_SOURCES) $(LD_HEADERS) compiler/sys_host.c | build
 	$(CC) $(CFLAGS) $(C99_FLAGS) -Icompiler $(LD_SOURCES) compiler/sys_host.c -o $@
 
+# The C library (spec/abi/elf-v1.md#the-c-library): each source compiled on its own, merged by ld
+# into one library object whose globals are the library's names.
+LIBC_SOURCES = compiler/runtime/string.c compiler/runtime/buddy.c compiler/runtime/buddy_blocks.c \
+               compiler/runtime/libc_start.c
+LIBC_OBJECTS = $(patsubst compiler/runtime/%.c,build/libc-objs/%.o,$(LIBC_SOURCES))
+LIBC_NAMES = memcpy memmove memset memcmp strlen strcmp strncmp strchr malloc free realloc calloc abs exit \
+             abort __cc_libc_init
+
+build/libc-objs/%.o: compiler/runtime/%.c $(COMPILER_RUNTIME) kernel/include/kernel.h build/cons32cc
+	mkdir -p $(@D)
+	build/cons32cc -I kernel/include -o $@ $<
+
+build/libc.o: $(LIBC_OBJECTS) build/cons32-ld
+	build/cons32-ld --library $(addprefix --export ,$(LIBC_NAMES)) -o $@ $(LIBC_OBJECTS)
+
 # ld-symbols prints an object's symbol table for tests/ld; it is test tooling.
 build/ld-symbols: tests/ld/symbols.c | build
 	$(CC) $(CFLAGS) $(C17_FLAGS) $< -o $@
 
-test-ld: build/cons32-ld build/cons32cc build/elflink build/cons32-monitor build/ld-symbols
-	sh tests/ld/run.sh build/cons32-ld build/cons32cc build/elflink build/cons32-monitor build/ld-symbols
+test-ld: build/cons32-ld build/cons32cc build/elflink build/cons32-monitor build/ld-symbols build/libc.o
+	sh tests/ld/run.sh build/cons32-ld build/cons32cc build/elflink build/cons32-monitor build/ld-symbols \
+	    build/libc.o
 
 build/cons32-ld-self.c32n: build/cons32cc $(LD_SOURCES) $(LD_HEADERS) compiler/sys_stub.c $(COMPILER_RUNTIME)
 	build/cons32cc --compile-all -std=c -I compiler/runtime/include -I compiler $(LD_SOURCES) \
@@ -322,7 +338,8 @@ make-selfcheck: build/cons32-make-self.c32n build/cons32-monitor
 
 # CC, LD and MAKE, the compiler, ld and make as CONS-32 programs (ADR 0015): every source compiled
 # on its own by cons32cc, with compiler/sys_cons32.c as the portability layer and a heap request,
-# then linked by cons32-ld. The objects go to build/cons32-objs, named for their sources.
+# then linked by cons32-ld --nostdlib against the kernel's exports, until they link the C library.
+# The objects go to build/cons32-objs, named for their sources.
 CONS32_CC_SOURCES = $(filter-out compiler/sys_host.c,$(COMPILER_SOURCES)) $(COMPILER_CONS32_ONLY)
 CONS32_LD_SOURCES = $(LD_SOURCES) compiler/sys_cons32.c tools/ld/heap_cons32.c
 CONS32_CC_OBJECTS = $(patsubst %.c,build/cons32-objs/%.o,$(CONS32_CC_SOURCES))
@@ -337,15 +354,15 @@ build/cons32-objs/%.o: %.c $(COMPILER_HEADERS) $(LD_HEADERS) $(MAKE_HEADERS) ker
 
 build/programs/CC: $(CONS32_CC_OBJECTS) build/cons32-ld
 	mkdir -p $(@D)
-	build/cons32-ld -o $@ $(CONS32_CC_OBJECTS)
+	build/cons32-ld --nostdlib -o $@ $(CONS32_CC_OBJECTS)
 
 build/programs/LD: $(CONS32_LD_OBJECTS) build/cons32-ld
 	mkdir -p $(@D)
-	build/cons32-ld -o $@ $(CONS32_LD_OBJECTS)
+	build/cons32-ld --nostdlib -o $@ $(CONS32_LD_OBJECTS)
 
 build/programs/MAKE: $(CONS32_MAKE_OBJECTS) build/cons32-ld
 	mkdir -p $(@D)
-	build/cons32-ld -o $@ $(CONS32_MAKE_OBJECTS)
+	build/cons32-ld --nostdlib -o $@ $(CONS32_MAKE_OBJECTS)
 
 # The kernel (spec/abi/kernel-v1.md). The test kernel replaces main.c with the unit tests.
 KERNEL_SOURCES = $(wildcard kernel/*.c)
@@ -355,11 +372,12 @@ KERNEL_CORE_SOURCES = $(filter-out kernel/main.c,$(KERNEL_SOURCES))
 KERNEL_TEST_SOURCES = $(KERNEL_CORE_SOURCES) $(filter-out kernel/test/selfhost_main.c,$(wildcard kernel/test/*.c))
 
 # Every kernel image is the boot stage carrying one kernel object (spec/abi/elf-v1.md#the-kernel-object).
-# Each source, and the runtime but start.c, is compiled on its own into build/kernel-objs; ld merges
-# them into build/NAME.o; scripts/words2c.sh turns that into build/NAME_object.c; and the boot stage
+# Each source, and the runtime but start.c and the C library's libc_start.c, is compiled on its own
+# into build/kernel-objs; ld --nostdlib merges them into build/NAME.o; scripts/words2c.sh turns that into build/NAME_object.c; and the boot stage
 # is compiled with it into build/NAME.c32n.
 KERNEL_OBJECT_CC = build/cons32cc --isa=4 -nostart -I kernel/include
-KERNEL_RUNTIME_SOURCES = $(filter-out compiler/runtime/start.c,$(wildcard compiler/runtime/*.c))
+KERNEL_RUNTIME_SOURCES = $(filter-out compiler/runtime/start.c compiler/runtime/libc_start.c, \
+                         $(wildcard compiler/runtime/*.c))
 KERNEL_OBJECT_HEADERS = $(KERNEL_HEADERS) $(wildcard kernel/test/*.h) examples/sound/demo_boot.h
 BOOT_CC = build/cons32cc --compile-all --isa=4 -I kernel/include -I kernel
 BOOT_SOURCES = boot/stage.c kernel/elf.c kernel/reloc.c
@@ -377,7 +395,7 @@ build/kernel-objs/%.o: %.HC $(KERNEL_OBJECT_HEADERS) build/cons32cc $(COMPILER_R
 # $(call kernel_image,NAME,SOURCES) defines build/NAME.c32n, a kernel of the SOURCES.
 define kernel_image
 build/$(1).o: $(call kernel_objects,$(2)) build/cons32-ld
-	build/cons32-ld -o $$@ $(call kernel_objects,$(2))
+	build/cons32-ld --nostdlib -o $$@ $(call kernel_objects,$(2))
 
 build/$(1)_object.c: build/$(1).o scripts/words2c.sh
 	sh scripts/words2c.sh $$< >$$@.tmp

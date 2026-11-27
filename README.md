@@ -46,7 +46,7 @@ The Phase 3 demo halts after 85 clocks. The monitor shows native instruction dis
 
 `make play-phase4` opens the 640 × 480 indexed display and runs a native program that paints a band. Press a key in the window to change its colour and play a tone. Release the key to restore the colour and mute the tone. You can build the desktop separately with `make desktop` and launch `build/cons32-desktop [--once] [--debug] [--disk FILE [--disk-out FILE]] PROGRAM.c32n`. With `--disk-out` the desktop writes the medium to FILE on exit. `make test-desktop` exercises the SDL presentation and audio paths using dummy host drivers.
 
-`make demo-phase4` runs the terminating peripheral demo in the monitor and writes `build/devices.ppm`, `build/devices.wav` and `build/devices.img`. The [MMIO specification](spec/devices/mmio-v4.md) covers the current device map, including eight sample channels, eight SID-style synth voices, 2 MiB of private sample RAM, and interrupt source 5 for sample end events.
+`make demo-phase4` runs the terminating peripheral demo in the monitor and writes `build/devices.ppm`, `build/devices.wav` and `build/devices.img`. The [MMIO specification](spec/devices/mmio-v5.md) covers the current device map, including eight sample channels, eight SID-style synth voices, 2 MiB of private sample RAM, and interrupt source 5 for sample end events.
 
 The monitor accepts `--disk FILE` to load a sector-aligned image up to 8 MiB and `--disk-out FILE` to export the full medium. Use `--frame FILE` for a PPM at the selected RASTER size (it includes the text plane when visible under MODE), `--text FILE` for the 80 × 30 text grid as 30 UTF-8 lines and `--wav FILE` for the entire run as signed 16-bit stereo PCM at 44,100 Hz, up to 60 seconds. All paths are supplied on the host command line. The guest operates on the emulated devices.
 
@@ -94,8 +94,23 @@ a desktop panel that covers part of the game window. It first publishes at virtu
 115. The export captures vertical blank 180. At the same blank, `make test-desktop` writes
 `build/desktop-graphics.ppm` and compares it byte for byte with the headless export.
 
-See the [graphics registers and timing](spec/devices/mmio-v4.md), [graphics memory window](spec/bus/memory-v3.md)
+See the [graphics registers and timing](spec/devices/mmio-v5.md), [graphics memory window](spec/bus/memory-v4.md)
 and [graphics design](docs/superpowers/specs/2026-11-26-graphics-design.md).
+
+### Copper and Blitter showcase
+
+Run `make demo-copper-blitter` to launch the desktop and start the system disk's `/DEMO/COPBLIT`.
+From the CONS-32 shell, enter `run copblit`. Press Q or Ctrl-C to return to the shell.
+
+The display Copper draws the sky gradient and splits the screen at the stage. The scene Copper
+scrolls the logo by row. The Blitter fills the rotating vector object on a draw page, which the
+guest publishes with an explicit vertical-blank flip.
+
+`make test` checks the showcase pixels, animation and snapshot replay. `make test-desktop` compares
+the monitor export with the SDL-presented bytes at virtual vertical blank 60. `make bench-video`
+reports exact virtual edge counts and separate host timings for rendering, blitting and composition.
+[Copper and Blitter design](docs/superpowers/specs/2026-11-27-copper-blitter-design.md) ·
+[Delivery graph and reviews](docs/superpowers/plans/2026-11-27-copper-blitter-delivery.md)
 
 ## Phase 5a platform and console
 
@@ -204,7 +219,12 @@ build/cons32-desktop --debug --disk build/system.img build/kernel.c32n
 
 The window shows six panes (Disassembly, CPU, Memory, Stacks, Tasks and I/O) above three lines. The command row holds the command line, or the last result, and the `Run`, `Pause`, `Step`, `Over` and `To` buttons at its right end. Below it, a line says what the mouse does, and the who line shows the run state, clock, task, PC and frame rate. The rate shows `-` until it has been measured.
 
-The I/O pane shows the interrupt controller, both timers, the input FIFO, the disk controller, both mailbox slots, the video device and sound activity. Sound masks are hexadecimal with one bit per sample channel or synth voice, starting with bit 0. The pane samples the current device state without advancing clocks or consuming queued input or mail. Use the mouse wheel over the pane to see any rows hidden by its height.
+The I/O pane shows the interrupt controller, both timers, the input FIFO, the disk controller,
+both mailbox slots, video and sound. The video rows include Copper list selections and faults,
+buffering, front pages, pending flips and the Blitter countdown. Sound masks are hexadecimal with one bit
+per sample channel or synth voice, starting with bit 0. The pane samples the current device state
+without advancing clocks or consuming queued input or mail. Use the mouse wheel over the pane
+to see any rows hidden by its height.
 
 With the debug window focused, F5 runs or continues, Shift+F5 pauses, F10 steps over and F11 steps one native instruction. Holding F10 does not start a new step over while one is still running. Other typing goes to the command line, whose commands are `run`, `pause`, `step [n]`, `over`, `go ADDR`, `break ADDR`, `clear ADDR`, `mem ADDR`, `dis ADDR` and `help [2]`. ADDR is hex when it is valid hex, with an optional `0x`, so `ADD` is a number. Any other ADDR is a kernel symbol name, and `@name` always means a symbol, so `@ADD` finds a function called `ADD`. Each button runs the command of the same name. `To` runs to the selected disassembly line, or says `select a line first`.
 
@@ -223,7 +243,7 @@ build/cons32-monitor --clocks 5 --save build/pending.c32s build/memory-demo.c32u
 build/cons32-monitor --restore build/pending.c32s
 ```
 
-Use `--rom FILE` when starting a new machine to load up to 128 KiB of raw ROM bytes. The [memory map](spec/bus/memory-v3.md) defines addresses and wait states. The [snapshot specification](spec/snapshots/format-v7.md) covers the CPU block, validation and the devices. Snapshots from earlier versions are rejected.
+Use `--rom FILE` when starting a new machine to load up to 128 KiB of raw ROM bytes. The [memory map](spec/bus/memory-v4.md) defines addresses and wait states. The [snapshot specification](spec/snapshots/format-v8.md) covers the CPU block, validation and the devices. Snapshots from earlier versions are rejected.
 
 ## Connect an MCP client
 
@@ -252,12 +272,12 @@ and reconnects on the next request after you reopen the desktop. The desktop rem
 on clean exit. After a forced exit, use a new socket path or remove the stale socket once you have
 confirmed the original desktop is gone.
 
-Live MCP exposes `console_read`, `console_type`, `cpu_inspect`, `task_list`, `symbol_lookup`,
+Live MCP exposes `console_read`, `console_type`, `cpu_inspect`, `video_inspect`, `task_list`, `symbol_lookup`,
 `crash_report`, `memory_read`, `stack_read`, `breakpoint_set`, `breakpoint_clear`,
 `machine_status`, `machine_pause`, `machine_resume`, and `step_native`. The desktop advances
 clocks automatically while running. If paused, `console_type` queues characters for when it
 resumes. `step_native` advances to the next native dispatch edge and leaves the desktop paused.
-See [the attach decision record](docs/adr/0015-desktop-attach.md).
+See [the attach decision record](docs/adr/0019-desktop-attach.md).
 
 ### Start a headless machine
 
@@ -282,6 +302,7 @@ Configure the client to launch the absolute path to `build/cons32-mcp` as a stdi
 | `run_until` | `{"clocks": 1000000}` runs 1–50,000,000 clocks, or until a breakpoint, halt or fault. `stop` is `Breakpoint`, `Halted`, `Faulted` or `Budget`. |
 | `stack_read` | `{"kind": "data", "max": 16}` reads the data stack from the top, on-chip entries first and then RAM up to DS_BASE, at most 256. `{"kind": "frames"}` walks the frame chain from FP (`fp` and `return_address`), at most 64. |
 | `sound_inspect` | Reads sound globals and the eight channel and voice register sets without advancing clocks. |
+| `video_inspect` | No arguments. Reads raster dimensions, scene counters, Copper list selections and faults, buffer pages and flip counts, and Blitter status and timing without advancing clocks. |
 | `sound_measure` | `{"clocks": 441000}` advances 1–100,000,000 clocks, stopping early on halt or fault. Returns generated frame count, peak and integer RMS per side, and non-silent frame count. Discards audio queued before the call. |
 | `crash_report` | No arguments. `cpu` gives the phase, fault, clocks, native PC, next PC and fault-address latch, and `stopped` is true after a halt or fault. `delivery_in_progress` is true, with the frame in `trap`, while the trap frame's STATUS is 1: inside the kernel's handler, or after a halt during delivery such as a double fault or a bus error on the spill. With a kernel info block at `003FFF00` ([kernel interface v1](spec/abi/kernel-v1.md)), `crash` is the kernel's last crash record, if any: the task, reason, PC, fault address, stack registers and backtrace, the PC and each return address resolved to `name+offset` as it was at the crash. Shims and kernel functions resolve as in `symbol_lookup`. A code-area address is named only after the crashed program, measured from its entry, while its task entry is still free with the record's name and no other export or live task starts between that entry and the address. A program loaded since into the freed block does not take the name. Otherwise the symbol is `""`, never a guess. Without one, `kernel` is false and `kernel_error` says why. |
 | `task_list` | No arguments. The live tasks of the kernel's task table in id order: `id`, `state`, `priority` and `name` as the shell's `ps` shows them, heap `pages` and `entry` address, with the `current` task id and the tick count. |
@@ -323,11 +344,12 @@ build/cons32-disk disk.img rm /SYS/PRINT.C32N
 | Area | Status |
 | --- | --- |
 | Research and provenance | [CADR analysis](docs/research/cadr.md), [source provenance](docs/provenance/sources.md) and [decision records](docs/adr/0001-0005.md) |
-| Processor | [CPU v1 datapath and timing](spec/microarchitecture/processor-v1.md), [microcode encoding v1](spec/microcode/format-v1.md), [C/Odin ABI v9](spec/abi/c-odin-v9.md) and decisions [0009](docs/adr/0009-cpu-v1.md), [0010](docs/adr/0010-phase5a-platform-and-compiler.md) and [0011](docs/adr/0011-phase5c-kernel.md). The [v0 design](spec/microarchitecture/processor.md) is retired |
-| VM | [Synchronous memory bus](spec/bus/memory-v3.md), trace monitor, [snapshots](spec/snapshots/format-v7.md), headless and desktop attach MCP and [architecture decision](docs/adr/0006-phase2-memory.md) |
+| Processor | [CPU v1 datapath and timing](spec/microarchitecture/processor-v1.md), [microcode encoding v1](spec/microcode/format-v1.md), [C/Odin ABI v10](spec/abi/c-odin-v10.md) and decisions [0009](docs/adr/0009-cpu-v1.md), [0010](docs/adr/0010-phase5a-platform-and-compiler.md) and [0011](docs/adr/0011-phase5c-kernel.md). The [v0 design](spec/microarchitecture/processor.md) is retired |
+| VM | [Synchronous memory bus](spec/bus/memory-v4.md), trace monitor, [snapshots](spec/snapshots/format-v8.md), headless and desktop attach MCP and [architecture decision](docs/adr/0006-phase2-memory.md) |
 | Native programming | [Stack ISA v3](spec/isa/native-v3.md) trap delivery over [v2](spec/isa/native-v2.md) and [v1](spec/isa/native-v1.md), C32N v1, v2 and v3 images, assembler, disassembler, tagged fixnums and cons cells. Simple operations take 2 clocks and a `LIT`/`ADD` pair 6. A 64-word display band takes about 31 clocks per word, against about 880 on v0 |
-| Peripherals | [MMIO map and protocol](spec/devices/mmio-v4.md), the [FAT-simple disk format](spec/disk/fat-v1.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
+| Peripherals | [MMIO map and protocol](spec/devices/mmio-v5.md), the [FAT-simple disk format](spec/disk/fat-v1.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
 | Graphics | C17 reference model, SDL display and headless export implemented. [Plan G1](docs/superpowers/plans/2026-11-26-graphics-device.md), [host measurements](docs/superpowers/specs/2026-11-26-graphics-design.md#open-measurements) and [ADR 0013](docs/adr/0013-graphics-device.md) (Proposed) |
+| Copper and Blitter | Dual Copper lists, graphics-memory blits and explicit page flips implemented. [ADR 0017](docs/adr/0017-copper-blitter.md) (Proposed) and [delivery graph](docs/superpowers/plans/2026-11-27-copper-blitter-delivery.md) |
 | Sound | Device and host support ([S1](docs/superpowers/plans/2026-11-26-sound-hardware.md)) and kernel MOD player, synth demo and generated MOD ([S2](docs/superpowers/plans/2026-11-26-sound-software.md)) implemented. `make test-sound` and `make test-sound-software` verify them |
 | Compiler | `cons32cc` for C and [HolyC32](spec/lang/holyc32-v1.md), the [C builtins](spec/lang/c-builtins-v1.md) for the kernel, the [C calling convention](spec/abi/c-calling-v1.md), [ELF relocatable objects](spec/abi/elf-v1.md) checked by the `elflink` test linker, the freestanding runtime and the self-check |
 | Kernel | [Interface v1](spec/abi/kernel-v1.md): boot, the system heap, the page pool, the symbol table and shims, the info block, tasks, the file system, the loader, console input and the HolyC32 shell, and the kernel-aware MCP tools `crash_report`, `task_list` and `symbol_lookup` |

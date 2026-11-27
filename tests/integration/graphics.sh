@@ -43,4 +43,7 @@ test "$(pixel "$frame" 16 1024 100 100)" = 6d6d55
 "$monitor" --restore "$scratch/mid.c32s" --vblanks "$((vblanks - 60))" \
     --frame "$scratch/replay.ppm" > "$scratch/run"
 cmp "$frame" "$scratch/replay.ppm"
-"$videobench" --iterations 1
+"$videobench" --iterations 1 > "$scratch/bench"
+grep -q '^render_edges=175616 ' "$scratch/bench"
+grep -q '^copper_render_edges=177663 blit_edges=1579040 ' "$scratch/bench"
+cat "$scratch/bench"

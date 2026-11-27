@@ -111,6 +111,7 @@ printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}' >&3
 
 request tools/list '{}'
 expect '[.result.tools[].name] | (index("console_read") != null) and (index("machine_pause") != null) and
+    (index("video_inspect") != null) and
     (index("machine_reset") == null) and (index("sound_measure") == null)'
 wait_console '.result.structuredContent.lines | .[0] == "CONS-32 kernel 1" and any(. == "/>")'
 tool task_list
@@ -120,6 +121,10 @@ expect '.result.isError == true'
 tool machine_pause
 expect '.result.structuredContent.paused == true'
 paused_clock=$(jq -er '.result.structuredContent.clocks' "$scratch/reply")
+tool video_inspect
+expect '.result.structuredContent | .width == 640 and .height == 480 and .frame > 0 and
+    (.scene_copper.working.enabled | not) and (.display_copper.effective.enabled | not) and
+    (.raster_640.active | not) and (.blitter.busy | not)'
 tool machine_status
 expect ".result.structuredContent | .paused and .clocks == $paused_clock"
 tool step_native

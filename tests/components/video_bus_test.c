@@ -1,5 +1,6 @@
 #include "video_test.h"
 
+#include "../../hardware/devices/video_extension_internal.h"
 #include "../../hardware/devices/video_internal.h"
 
 #include <assert.h>
@@ -27,7 +28,7 @@ static void register_write_rules(uint8_t *state)
     assert(vread(state, 0xf005c068) == (CONS32_BUS_READY | 0x80000000));
     assert(vread(state, 0xf005c004) == BUS_FAILURE);
     assert(vwrite(state, 0xf005c000, 1) == BUS_FAILURE);
-    assert(vread(state, 0xf005c0c0) == BUS_FAILURE);
+    assert(vread(state, 0xf005c0bc) == BUS_FAILURE);
     assert(vbyte(state, 0xf005c010, 0) == BUS_FAILURE);
     assert(vread(state, 0xf005c010) == (CONS32_BUS_READY | 1));
 }
@@ -39,7 +40,9 @@ static void window_regions(uint8_t *state)
     } regions[] = {
         {0xf0100000, 10821376}, {0xf01bffff, 11607807}, {0xf0200000, 11607808},
         {0xf0240000, 11869952}, {0xf0248000, 11902720}, {0xf0250000, 11935488},
-        {0xf0252000, 11943680},
+        {0xf0252000, 11943680}, {0xf0254000, 12561280}, {0xf0256000, 12569472},
+        {0xf0258000, 12577664}, {0xf025bfff, 12594047}, {0xf0260000, 12594048},
+        {0xf029ffff, 12856191},
     };
     for (size_t i = 0; i < sizeof(regions) / sizeof(regions[0]); i++) {
         uint32_t address = regions[i].address;
@@ -51,6 +54,8 @@ static void window_regions(uint8_t *state)
     }
     assert(vread(state, 0xf01c0000) == BUS_FAILURE);
     assert(vread(state, 0xf0252400) == BUS_FAILURE);
+    assert(vread(state, 0xf025c000) == BUS_FAILURE);
+    assert(vread(state, 0xf02a0000) == BUS_FAILURE);
     assert(vread(state, 0xf02ffffc) == BUS_FAILURE);
     assert(cons32_video_bus(state, CONS32_BUS_READ, 0xf02ffffc, 0, 15, 0) == 0);
     assert(vread(state, 0xf0300000) == BUS_FAILURE);
@@ -60,6 +65,50 @@ static void window_regions(uint8_t *state)
     assert(cons32_video_bus(state, CONS32_BUS_WRITE, 0xf0100000, 0xff, 1, 0) == 0);
     assert(state[10821376] == 7);
     assert(cons32_video_bus(state, CONS32_BUS_READ, 0xf0100000, 0, 8, 1) == CONS32_BUS_READY);
+}
+
+static void extension_register_rules(uint8_t *state)
+{
+    assert(vread(state, 0xf005c0c0) == CONS32_BUS_READY);
+    assert(vread(state, 0xf005c0c4) == BUS_FAILURE);
+    assert(vwrite(state, 0xf005c0c0, 0) == BUS_FAILURE);
+    assert(vwrite(state, 0xf005c094, 3) == CONS32_BUS_READY);
+    assert(vwrite(state, 0xf005c094, 4) == BUS_FAILURE);
+    assert(vread(state, 0xf005c094) == (CONS32_BUS_READY | 3));
+    assert(vbyte(state, 0xf005c094, 1) == BUS_FAILURE);
+    assert(vwrite(state, 0xf005c0ec, 255) == CONS32_BUS_READY);
+    assert(vwrite(state, 0xf005c0ec, 256) == BUS_FAILURE);
+    assert(vread(state, 0xf005c0ec) == (CONS32_BUS_READY | 255));
+    assert(vwrite(state, 0xf005c0d4, 0xffffffff) == CONS32_BUS_READY);
+    assert(vread(state, 0xf005c0d4) == (CONS32_BUS_READY | 0xffffffff));
+    assert(cons32_video_bus(state, CONS32_BUS_WRITE, 0xf0260000, 1, 15, 0) == 0);
+}
+
+static void framebuffer_access_uses_physical_surface(uint8_t *state)
+{
+    const uint32_t legacy = 0xf0000000;
+    const uint32_t hires = 0xf0100000;
+    const uint32_t scratch = 0xf0260000;
+    video_extension_write(state, VIDEO_BUFFER_ACTIVE, 3);
+    video_extension_write(state, VIDEO_BUFFER_FRONT, 2);
+    assert(vwrite(state, legacy, 17) == CONS32_BUS_READY);
+    assert(vwrite(state, hires, 18) == CONS32_BUS_READY);
+    assert(state[13163392] == 17);
+    assert(state[13470592] == 18);
+    assert(state[0] == 0);
+    assert(vread(state, 0xf005c0a8) == (CONS32_BUS_READY | 0x23));
+
+    video_extension_write(state, VIDEO_BUFFER_PENDING, 1);
+    assert(vwrite(state, legacy, 19) == BUS_FAILURE);
+    assert(vread(state, legacy) == (CONS32_BUS_READY | 17));
+
+    video_extension_write(state, VIDEO_BLIT_REMAINING, 1);
+    video_extension_write(state, VIDEO_BLIT_ACTIVE_SRC, VIDEO_SURFACE_1024_PAGE0);
+    video_extension_write(state, VIDEO_BLIT_ACTIVE_DST, VIDEO_SURFACE_SCRATCH);
+    assert(vwrite(state, hires, 19) == BUS_FAILURE);
+    assert(vread(state, hires) == (CONS32_BUS_READY | 18));
+    assert(vread(state, scratch) == BUS_FAILURE);
+    assert(vwrite(state, scratch, 19) == BUS_FAILURE);
 }
 
 static void peek_no_side_effects(uint8_t *state)
@@ -110,5 +159,8 @@ void test_video_bus(void)
     window_regions(state);
     peek_no_side_effects(state);
     submit_and_busy_access(state);
+    cons32_devices_reset(state);
+    extension_register_rules(state);
+    framebuffer_access_uses_physical_surface(state);
     free(state);
 }

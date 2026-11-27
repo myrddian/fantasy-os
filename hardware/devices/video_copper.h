@@ -1,0 +1,46 @@
+#ifndef CONS32_VIDEO_COPPER_H
+#define CONS32_VIDEO_COPPER_H
+
+#include "video_extension_internal.h"
+
+#define VIDEO_COPPER_ENTRIES (CONS32_COPPER_BANK_BYTES / 8)
+#define VIDEO_COPPER_MAX_SCENE_EDGES (2 * VIDEO_COPPER_ENTRIES - 1)
+#define VIDEO_COPPER_RASTER_PALETTE UINT32_C(0x100)
+#define VIDEO_COPPER_SCENE_PALETTE UINT32_C(0x200)
+
+enum video_scene_target {
+    COPPER_BACKDROP,
+    COPPER_BG0_SCROLL,
+    COPPER_BG1_SCROLL,
+    COPPER_BG1_PA,
+    COPPER_BG1_PB,
+    COPPER_BG1_PC,
+    COPPER_BG1_PD,
+    COPPER_BG1_REF_X,
+    COPPER_BG1_REF_Y,
+    COPPER_SCENE_TARGETS,
+};
+
+typedef struct {
+    uint32_t values[COPPER_SCENE_TARGETS];
+} VideoSceneRow;
+
+typedef struct {
+    uint32_t checked;
+    bool valid;
+} VideoCopperScan;
+
+typedef struct {
+    const uint8_t *bank;
+    uint32_t next;
+} VideoCopperCursor;
+
+VideoCopperScan video_copper_scan(const uint8_t *state, bool display, uint32_t select);
+uint32_t video_copper_latch_scene(uint8_t *state);
+void video_copper_latch_display(uint8_t *state);
+VideoCopperCursor video_copper_begin(const uint8_t *state, bool display);
+bool video_copper_next(VideoCopperCursor *cursor, uint32_t line, uint32_t *target, uint32_t *value);
+VideoSceneRow video_copper_scene_base(const uint8_t *state);
+void video_copper_scene_rows(const uint8_t *state, VideoSceneRow *rows, uint32_t height);
+
+#endif

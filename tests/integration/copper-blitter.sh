@@ -49,7 +49,10 @@ check_showcase() {
 
 # The kernel v2 boot stage relocates the kernel before KernelMain starts COPBLIT, which links the C
 # library and so takes two frames more to load than it did, so the showcase frame checked below
-# is presented at vblank 93 and the animated one at vblank 123.
+# is presented at vblank 93 and the animated one at vblank 123. If loading moves again, find the
+# new showcase vblank by running the monitor with --vblanks N --frame for N upward from 90 and
+# taking one in the middle of the first range whose frame passes check_showcase; the later frame
+# stays 30 vblanks after it.
 first="$scratch/first.ppm"
 if [ -n "$desktop" ]; then
     boot_frame 93 "$first"

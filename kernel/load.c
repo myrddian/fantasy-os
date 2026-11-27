@@ -6,10 +6,10 @@
  * a program object into a run of pool pages, places its .text, .data and .bss in one code block,
  * another run, both taken lowest first, resolves its undefined symbols through the symbol table
  * and applies its relocations (reloc.c), exports its global functions and starts it as a task,
- * with its arguments in a run of their own (args.c), that calls __cc_entry and exits with the result. When
- * the task ends it is unloaded (unload.c). The calling task holds the file and the block in its
- * control block until the program starts, so if it ends halfway, killed or trapped, task_end
- * frees them (load_task_end) and nothing is left behind. */
+ * with its arguments in a run of their own (args.c), that calls __cc_entry and exits with the
+ * result. When the task ends it is unloaded (unload.c). The calling task holds the file and the
+ * block in its control block until the program starts, so if it ends halfway, killed or trapped,
+ * task_end frees them (load_task_end) and nothing is left behind. */
 
 /* What a run gives the new task: its name, arguments, priority and heap size. */
 typedef struct LoadRequest {
@@ -101,6 +101,7 @@ static int32_t start_program(Task *self, const ElfObject *object, const LoadRequ
     }
     if (id >= 0) {
         export_all(object, false);
+        task->owner = task;
         task->code_block = self->load_block;
         task->code_pages = self->load_pages;
         self->load_block = 0;
@@ -230,8 +231,8 @@ static void free_file(Task *self)
  * is larger. Returns its id, -4 for a path or args that is not a string in RAM (args.c) or a bad
  * priority, the file call's error, -3 when the pool has no run for the file or the code block,
  * the symbol table no room or the pool no heap or no run for the arguments, -9 for a file that is
- * not a program object, -8 for a corrupt one, -10 for a symbol nobody exports, -2 for an exported function
- * whose name is exported already or -7 when 64 tasks exist. A failed run changes nothing. */
+ * not a program object, -8 for a corrupt one, -10 for a symbol nobody exports, -2 for an exported
+ * function whose name is exported already or -7 when 64 tasks exist. A failed run changes nothing. */
 int32_t TaskRunWith(const char *path, const char *args, int32_t priority, uint32_t heap_pages)
 {
     Task *self = sched_current();

@@ -42,6 +42,7 @@ void task_init(void)
         tasks[i].entry = &kernel_task_table[i];
         tasks[i].waiting_for = NO_TASK;
         tasks[i].cwd[0] = '/';
+        tasks[i].owner = &tasks[i];
     }
     kernel_task_table[IDLE_ID].state = TASK_RUNNING;
     kernel_task_table[IDLE_ID].priority = TASK_BACKGROUND;
@@ -81,7 +82,9 @@ static void fill_entry(KTaskEntry *entry, const char *name, int32_t priority, ui
  * interrupts on, and fills its entry, but leaves it off the ready queues until task_start, so the
  * caller can finish setting it up first. entry is the address the table shows and start reads.
  * heap_pages of 0 gives no heap of its own: the task allocates from the system heap, as the
- * kernel's own tasks do. args, NULL for none, go into a run of their own (args.c). Returns the
+ * kernel's own tasks do. args, NULL for none, go into a run of their own (args.c). A task that a
+ * program or one of its threads spawns is a thread of that program, which owns its page runs
+ * (heap.c); any other task owns its own, and load.c makes a new program its own owner. Returns the
  * id, -4 for a bad argument, -7 when 64 tasks exist or -3 when the pool has no run of heap_pages
  * pages or none for the arguments, and changes nothing on failure. Called with the lock held,
  * which the caller keeps until task_start. */
@@ -99,6 +102,7 @@ int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int3
         return KERR_TOO_MANY;
     }
     task = &tasks[id];
+    task->owner = sched_current()->owner->code_block != 0 ? sched_current()->owner : task;
     if (heap_task_create(task, heap_pages, args) != 0) {
         return KERR_NO_SPACE;
     }

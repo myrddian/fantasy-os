@@ -1,8 +1,8 @@
 #include "test.h"
 
 /* Growing heaps (spec/abi/kernel-v2.md#task-heaps) with /BIN/TST/GROW, which takes 8 MiB in
- * 64 KiB pieces through the C library from a 16-page start: run to its end, and killed while it grows. Either way the
- * pool's used pages and its code pages go back to what they were. */
+ * 64 KiB pieces through the C library from a 16-page start: run to its end, and killed while it
+ * grows. Either way the pool's used pages and its code pages go back to what they were. */
 
 #define GROW_PATH "/BIN/TST/GROW"
 #define GROWPOW_PATH "/BIN/TST/GROWPOW"
@@ -30,6 +30,18 @@ bool test_grow_power_of_two(void)
     return true;
 }
 
+/* /BIN/TST/THRGROW's thread mallocs 600 KiB, a PagesTake run, and ends. The run is the program's,
+ * so it stays for the main task to check, and returns to the pool only when the program ends. */
+bool test_grow_thread(void)
+{
+    LoadSnapshot before;
+
+    load_snapshot(&before);
+    CHECK(TaskWait(TaskRun("/BIN/TST/THRGROW", TASK_INTERACTIVE)) == 0);
+    CHECK(load_unchanged(&before));
+    return true;
+}
+
 /* TaskKill from this task lands while GROW is between two runs of its growth: its heap, the C
  * library's in the program, has taken 2 MiB of the pool's pages with PagesTake and is not yet at
  * the end. Its first run is still the 16 pages the kernel gave. */
@@ -46,7 +58,8 @@ bool test_grow_kill(void)
         TaskSleep(MS_PER_TICK);
     } while (memory_pages_used() < before.pages + KILL_AT_PAGES);
     CHECK(memory_pages_used() < before.pages + 2048u && TaskMem(id, &mem) == 0);
-    CHECK(mem.heap_pages == DEFAULT_HEAP_PAGES && mem.heap_base == task_get((uint32_t)id)->heap_base);
+    CHECK(mem.heap_pages == DEFAULT_HEAP_PAGES);
+    CHECK(mem.heap_base == task_get((uint32_t)id)->heap_base);
     CHECK(TaskKill(id) == 0 && TaskWait(id) == -1);
     CHECK(load_unchanged(&before));
     return true;

@@ -114,7 +114,9 @@ bool test_load_missing(void)
 
 /* Programs and the C library (spec/abi/elf-v1.md#the-c-library). NOLIBC, linked without it,
  * calls malloc, which the kernel does not export: -10 and nothing left behind. DFREE frees a
- * block twice, so the library's abort ends it with -1, and the pool is as it was. */
+ * block twice, so the library's abort ends it with -1, and the pool is as it was. Only the codes
+ * are checked here: this test runs early, so its console lines scroll off the screen that
+ * kernel.sh reads, and kernel/shell.sh checks their text instead. */
 bool test_load_libc(void)
 {
     LoadSnapshot before;

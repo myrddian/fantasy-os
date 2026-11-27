@@ -7,7 +7,12 @@
  * arguments, and those it took with PagesTake. All of them return to the pool when the task
  * ends, however it ends. The kernel gives pages only: a program's heap is the C library's, linked
  * into the program, which takes the first run as its first arena and grows with PagesTake. The
- * kernel's own tasks have no pages and allocate from the system heap. */
+ * kernel's own tasks have no pages and allocate from the system heap.
+ *
+ * Page runs belong to the program, not to the thread that took them: PagesTake and PagesGive
+ * work on the row of the caller's owner (task.c), the program task, so the runs that one of its
+ * threads takes for the shared heap stay until the program ends. A thread's own first run and
+ * the program's runs count separately, the latter toward the program's TASK_RUNS. */
 
 /* One run: its base, 0 for an empty slot, with its kind in the low bits, and its pages. Two
  * words, since the table is 32 KiB of BSS as it is. */
@@ -75,7 +80,7 @@ uint32_t PagesTake(uint32_t pages)
     uint32_t base;
 
     kernel_lock();
-    base = run_take(sched_current(), pages, RUN_TAKEN);
+    base = run_take(sched_current()->owner, pages, RUN_TAKEN);
     kernel_unlock();
     return base;
 }
@@ -85,7 +90,7 @@ uint32_t PagesTake(uint32_t pages)
 void PagesGive(uint32_t base)
 {
     kernel_lock();
-    if (!run_give(sched_current(), base)) {
+    if (!run_give(sched_current()->owner, base)) {
         task_end(sched_current(), KERR_BAD_RUN);
     }
     kernel_unlock();

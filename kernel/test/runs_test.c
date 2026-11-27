@@ -112,7 +112,8 @@ bool test_pages_run_limit(void)
 }
 
 /* A base that is not one of the caller's PagesTake runs ends it with -11: another task's run, its
- * own heap's run, a run already given back and 0. The other task's run stays taken. */
+ * own heap's run, a run already given back, 0, and GIVEARGS's argument run. The other task's run
+ * stays taken. */
 bool test_pages_give_bad(void)
 {
     uint32_t used = memory_pages_used();
@@ -124,6 +125,7 @@ bool test_pages_give_bad(void)
     PagesGive(foreign_base);
     CHECK(TaskWait(TaskSpawnFn(&give_own_heap, "ownheap", TASK_SYSTEM, 1)) == KERR_BAD_RUN);
     CHECK(TaskWait(TaskSpawnFn(&give_twice, "twice", TASK_SYSTEM, 1)) == KERR_BAD_RUN);
+    CHECK(TaskWait(TaskRun("/BIN/TST/GIVEARGS", TASK_INTERACTIVE)) == KERR_BAD_RUN);
     foreign_base = 0;
     CHECK(TaskWait(TaskSpawnFn(&give_foreign, "zero", TASK_SYSTEM, 1)) == KERR_BAD_RUN);
     CHECK(memory_pages_used() == used);

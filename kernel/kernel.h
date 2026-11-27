@@ -107,6 +107,7 @@ typedef struct Task {
     int32_t waiting_for; /* while blocked in TaskWait */
     int32_t wait_result;
     uint32_t heap_base;  /* the heap's first run, 0 when the task uses the system heap */
+    struct Task *owner;  /* whose run table holds its PagesTake runs: its program's, or its own */
     char cwd[DIR_PATH_MAX]; /* the current directory, a canonical absolute path */
     uint32_t code_block;    /* a loaded program's code block, a run of pool pages, 0 for none */
     uint32_t code_pages;

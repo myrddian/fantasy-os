@@ -142,11 +142,11 @@ typedef struct KTaskMem {
 int32_t MemInfo(KMemInfo *out);
 int32_t TaskMem(int32_t id, KTaskMem *out);
 
-/* Runs of pool pages for the calling task (spec/abi/kernel-v2.md#page-runs). PagesTake returns the
- * base of a new run of pages pages, or 0 for 0 pages, when no run fits or when the task holds 64
- * runs, its first heap run and a program's argument run included. PagesGive returns one, and ends
- * the task with exit code -11 for a base that PagesTake did not give it. The runs a task still
- * holds are freed when it ends. */
+/* Runs of pool pages for the calling task's program, which owns the runs its threads take too
+ * (spec/abi/kernel-v2.md#page-runs). PagesTake returns the base of a new run of pages pages, or 0
+ * for 0 pages, when no run fits or when the program holds 64 runs, its first heap run and its
+ * argument run included. PagesGive returns one, and ends the caller with exit code -11 for a base
+ * that PagesTake did not give the program. The runs are freed when the program ends. */
 uint32_t PagesTake(uint32_t pages);
 void PagesGive(uint32_t base);
 

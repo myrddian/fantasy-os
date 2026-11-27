@@ -61,7 +61,7 @@ build/libcons32.a: $(C_OBJECTS)
 build/cons32-monitor: $(MACHINE_SOURCES) $(wildcard simulator/monitor/*.odin) build/libcons32.a
 	$(ODIN) build simulator/monitor $(ODIN_FLAGS) $(ODIN_STYLE) -out:$@
 
-MCP_SOURCES = $(wildcard mcp/*.odin) $(filter-out %_test.odin,$(wildcard simulator/debugview/*.odin))
+MCP_SOURCES = $(filter-out %_test.odin,$(wildcard mcp/*.odin simulator/debugview/*.odin))
 
 build/cons32-mcp: $(MACHINE_SOURCES) $(MCP_SOURCES) $(wildcard mcp/cmd/*.odin) build/libcons32.a
 	$(ODIN) build mcp/cmd $(ODIN_FLAGS) $(ODIN_STYLE) -out:$@
@@ -182,6 +182,7 @@ build/disk-read.c32n: tests/integration/disk-read.s32 build/cons32-native
 	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
 
 test-mcp: build/cons32-mcp build/cons32-disk build/memory-demo.c32u build/display-demo.c32n build/disk-read.c32n
+	$(ODIN) test mcp $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/mcp-test
 	sh tests/integration/mcp.sh build/cons32-mcp build/memory-demo.c32u build/display-demo.c32n \
 		build/disk-read.c32n build/cons32-disk
 

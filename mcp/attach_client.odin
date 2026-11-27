@@ -28,6 +28,9 @@ forward_call :: proc(path: string, call: Reply, frame: []byte) -> bool {
 	if !ok {
 		return tool_error(call, "CONS-32 desktop did not reply. The request may have run")
 	}
+	if !response_matches(response, call.id) {
+		return tool_error(call, "CONS-32 desktop returned an invalid reply. The request may have run")
+	}
 	return write_frame(call, response)
 }
 

@@ -109,6 +109,7 @@ int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int3
     }
     fill_entry(task->entry, name, priority, heap_pages, entry);
     task->depth = 0;
+    task->program_depth = 0;
     task->waiting_for = NO_TASK;
     task->code_block = 0;
     task->code_pages = 0;

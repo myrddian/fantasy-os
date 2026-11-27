@@ -11,6 +11,7 @@
  * task, and every task outranks it. */
 
 #define IRQ_TIMER_0 1u
+#define PROGRAM_LOCK_MAX 16u /* the ProgramLock levels a task may hold */
 
 static Task *idle_task;
 static Task *current;
@@ -40,19 +41,28 @@ void kernel_unlock(void)
 }
 
 /* The C library's heap lock (spec/abi/kernel-v2.md#program-lock). Today it is the kernel lock,
- * which on one CPU with timer preemption keeps every other task out. An unlock that the calling
- * task does not hold ends it with -4, because kernel_unlock would panic. */
+ * which on one CPU with timer preemption keeps every other task out. The task counts its own
+ * levels apart from the kernel's, so an unlock it does not hold, or a 17th level, is caught and
+ * ends it with -4: task_end ends the running task for good and never returns here. */
 void ProgramLock(void)
 {
     kernel_lock();
+    if (current->program_depth == PROGRAM_LOCK_MAX) {
+        task_end(current, KERR_INVALID);
+        return;
+    }
+    current->program_depth++;
 }
 
 void ProgramUnlock(void)
 {
-    if (depth == 0) {
-        kernel_lock();
+    kernel_lock();
+    if (current->program_depth == 0) {
         task_end(current, KERR_INVALID);
+        return;
     }
+    current->program_depth--;
+    kernel_unlock();
     kernel_unlock();
 }
 

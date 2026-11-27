@@ -1,7 +1,8 @@
 // The kernel calls that the C library makes, so that a program linked with it runs under
 // elflink (tests/ld/libc.sh): task 3 with a first run of 16 pages in BSS and no further pages,
 // and TaskExit as elflink's exit, which halts with the exit code as TOS. One task runs, so the
-// heap lock only counts its depth, and an unlock without a lock exits with -4 as the kernel's.
+// heap lock only counts its depth, and an unlock without a lock or a 17th level exits with -4 as
+// the kernel's.
 #include <kernel.h>
 #include <stdlib.h>
 
@@ -56,6 +57,9 @@ void TaskExit(int32_t code)
 
 void ProgramLock(void)
 {
+    if (lock_depth == 16u) {
+        exit(-4);
+    }
     lock_depth++;
 }
 

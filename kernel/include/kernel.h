@@ -157,9 +157,14 @@ void PagesGive(uint32_t base);
 int32_t DiskRead(uint32_t lba, uint8_t *buf);
 
 /* The C library's heap lock, which malloc, free, realloc and calloc hold around their heap work
- * (spec/abi/kernel-v2.md#program-lock). It nests: interrupts come back on only at the outermost
- * ProgramUnlock. Today it holds interrupts off; a later kernel may make it a mutex per program,
- * with the same names and meaning. A ProgramUnlock without ProgramLock ends the caller with -4. */
+ * but not calloc's clear or realloc's copy (spec/abi/kernel-v2.md#program-lock). It nests up to
+ * 16 levels: interrupts come back on only at the outermost ProgramUnlock. Today it holds
+ * interrupts off; a later kernel may make it a mutex per program, with the same names and
+ * meaning, taken for the program whose code makes the call, as PagesTake charges runs, so an
+ * export's heap calls take the exporter's lock. A program must not block or sleep while it holds
+ * it (TaskWait, TaskSleep, TaskYield, GetEvent, file calls): what that does to the lock is
+ * unspecified, and a later mutex stays held across it. A ProgramUnlock with no ProgramLock level
+ * held, or a 17th nested ProgramLock, ends the caller with -4. */
 void ProgramLock(void);
 void ProgramUnlock(void);
 

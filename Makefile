@@ -293,7 +293,7 @@ build/cons32-ld: $(LD_SOURCES) $(LD_HEADERS) compiler/sys_host.c | build
 # The C library (spec/abi/elf-v1.md#the-c-library): each source compiled on its own, merged by ld
 # into one library object whose globals are the library's names.
 LIBC_SOURCES = compiler/runtime/string.c compiler/runtime/buddy.c compiler/runtime/buddy_blocks.c \
-               compiler/runtime/libc_start.c
+               compiler/runtime/buddy_resize.c compiler/runtime/libc_start.c
 LIBC_OBJECTS = $(patsubst compiler/runtime/%.c,build/libc-objs/%.o,$(LIBC_SOURCES))
 LIBC_NAMES = memcpy memmove memset memcmp memchr strlen strcmp strncmp strchr strrchr strcpy strncpy strcat \
              malloc free realloc calloc abs exit abort __cc_libc_init
@@ -381,7 +381,8 @@ KERNEL_TEST_SOURCES = $(KERNEL_CORE_SOURCES) $(filter-out kernel/test/selfhost_m
 # into build/NAME.c32n.
 KERNEL_OBJECT_CC = build/cons32cc --isa=4 -nostart -I kernel/include
 KERNEL_RUNTIME_SOURCES = $(filter-out compiler/runtime/start.c compiler/runtime/libc_start.c \
-                         compiler/runtime/buddy.c compiler/runtime/buddy_blocks.c, $(wildcard compiler/runtime/*.c))
+                         compiler/runtime/buddy.c compiler/runtime/buddy_blocks.c compiler/runtime/buddy_resize.c, \
+                         $(wildcard compiler/runtime/*.c))
 KERNEL_OBJECT_HEADERS = $(KERNEL_HEADERS) $(wildcard kernel/test/*.h) examples/sound/demo_boot.h
 BOOT_CC = build/cons32cc --compile-all --isa=4 -I kernel/include -I kernel
 BOOT_SOURCES = boot/stage.c kernel/elf.c kernel/reloc.c

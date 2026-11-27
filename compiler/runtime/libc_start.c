@@ -8,8 +8,9 @@
  * object's __cc_entry calls __cc_libc_init before main. The heap is the runtime's buddy heap over
  * runs of pages that the kernel gives: the task's first run, then PagesTake runs, given back with
  * PagesGive. Misuse of the heap calls abort. A program's threads share its heap, so each heap
- * call holds the kernel's ProgramLock, which nests, around all of its work, the PagesTake and
- * PagesGive calls included (spec/abi/kernel-v2.md#program-lock). */
+ * call holds the kernel's ProgramLock, which nests, around all of its heap work, the PagesTake and
+ * PagesGive calls included, but not calloc's clear or realloc's copy
+ * (spec/abi/kernel-v2.md#program-lock). */
 
 static Cons32Buddy heap;
 
@@ -26,6 +27,8 @@ void __cc_libc_init(void)
     }
     cons32_buddy_create(&heap, (void *)mem.heap_base, mem.heap_pages, &PagesTake, &PagesGive);
     heap.bad = &abort;
+    heap.lock = &ProgramLock;
+    heap.unlock = &ProgramUnlock;
 }
 
 void *malloc(size_t size)
@@ -46,24 +49,16 @@ void free(void *ptr)
     ProgramUnlock();
 }
 
+/* calloc and realloc hold the lock only while they change the heap: their clear and copy run
+ * outside it (compiler/runtime/buddy_resize.c). */
 void *calloc(size_t count, size_t size)
 {
-    void *p;
-
-    ProgramLock();
-    p = cons32_buddy_calloc(&heap, count, size);
-    ProgramUnlock();
-    return p;
+    return cons32_buddy_calloc(&heap, count, size);
 }
 
 void *realloc(void *ptr, size_t size)
 {
-    void *p;
-
-    ProgramLock();
-    p = cons32_buddy_realloc(&heap, ptr, size);
-    ProgramUnlock();
-    return p;
+    return cons32_buddy_realloc(&heap, ptr, size);
 }
 
 void exit(int status)

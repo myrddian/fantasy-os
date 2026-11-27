@@ -83,6 +83,63 @@ bool test_lock_unheld(void)
     return true;
 }
 
+#define LOCK_LEVELS 16u /* the levels a task may hold */
+
+static bool levels_balanced;
+
+/* Takes and gives back the most levels, then takes one more than that. */
+static void lock_too_deep(void)
+{
+    uint32_t i;
+
+    for (i = 0; i < LOCK_LEVELS; i++) {
+        program_lock();
+    }
+    for (i = 0; i < LOCK_LEVELS; i++) {
+        program_unlock();
+    }
+    levels_balanced = true;
+    for (i = 0; i <= LOCK_LEVELS; i++) {
+        program_lock();
+    }
+    TaskExit(0);
+}
+
+/* 16 levels nest; a 17th ProgramLock ends the task with -4, and the kernel runs on. */
+bool test_lock_overflow(void)
+{
+    CHECK(find_calls());
+    levels_balanced = false;
+    CHECK(TaskWait(TaskSpawnFn(&lock_too_deep, "DEEP", TASK_INTERACTIVE, 1)) == KERR_INVALID);
+    CHECK(levels_balanced && time_moves(TICKS_OFF * loops_per_tick()));
+    return true;
+}
+
+static void unlock_kernel_level(void)
+{
+    kernel_lock();
+    program_unlock();
+    TaskExit(0);
+}
+
+/* The check counts the task's ProgramLock levels apart from its kernel lock levels: a
+ * ProgramUnlock made holding only a kernel level ends the task with -4. */
+bool test_lock_kernel_level(void)
+{
+    CHECK(find_calls());
+    CHECK(TaskWait(TaskSpawnFn(&unlock_kernel_level, "KLEVEL", TASK_INTERACTIVE, 1)) == KERR_INVALID);
+    CHECK(time_moves(TICKS_OFF * loops_per_tick()));
+    return true;
+}
+
+/* BIGCLEAR's large calloc and realloc clear and copy with interrupts on: TimeMs advances across
+ * each. */
+bool test_lock_clear_outside(void)
+{
+    CHECK(TaskWait(TaskRun("/BIN/TST/BIGCLEAR", TASK_INTERACTIVE)) == 0);
+    return true;
+}
+
 /* HEAPLOCK's two threads churn 1,000 blocks each through the program's one heap while the timer
  * preempts them. Every block keeps its contents, the program exits 0, and the pool goes back to
  * what it was. */

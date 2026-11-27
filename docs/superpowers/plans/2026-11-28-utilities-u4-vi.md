@@ -198,6 +198,7 @@ The owner decided this after U3:
 
 - [ ] **Step 1: Write failing tests.**
   - A program starts two threads that each `malloc` and `free` 2,000 blocks of mixed sizes while the timer preempts them. It then checks every block's contents and exits 0. The pool returns to its baseline.
+  - *Amended at the final review (owner-accepted ruling):* the test, HEAPLOCK, uses 1,000 blocks per thread, not 2,000. At 2,000, `make test-kernel` neared the 60 s budget and reached the run's 700M `--max-clocks` limit. 1,000 still exposed the race deterministically without the lock.
   - The same program without the lock would be expected to corrupt its heap. Keep the test even if a corrupt run is not deterministic.
   - `ProgramLock` nesting: lock, lock, unlock leaves interrupts off, and the second unlock turns them on.
 - [ ] **Step 2: Run.** Expect FAIL.

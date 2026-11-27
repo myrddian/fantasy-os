@@ -103,6 +103,7 @@ typedef struct Task {
     KTaskEntry *entry;
     struct Task *next;  /* the next task in its ready queue or in the sleep list */
     uint32_t depth;     /* kernel_lock depth while the task is switched out */
+    uint32_t program_depth; /* the ProgramLock levels it holds, at most 16, part of depth */
     uint32_t wake_tick; /* while sleeping */
     int32_t waiting_for; /* while blocked in TaskWait */
     int32_t wait_result;

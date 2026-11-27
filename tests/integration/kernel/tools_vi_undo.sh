@@ -3,6 +3,7 @@
 # The undo and search of /BIN/VI (system/tools/vi, ADR 0015): u undoes the last change, one level,
 # and a second u does it again; an insert session from i or o to Escape is one change. /TEXT and
 # Return searches forward for the literal TEXT, wrapping at the end of the file, and n repeats it.
+# u also takes out a line that p put and the lines of an insert session that pressed Return.
 # It runs from the shell on the real kernel through MCP, on a scratch copy of the system disk that
 # holds files in /S. Each step sends keys and reads the whole screen: rows 0 to 28 are the file
 # and row 29 the status line. A failed :w keeps the [+], and HEXDUMP then shows that :wq after the
@@ -55,8 +56,12 @@ key '/nope\n' 6                 # 16
 key 'l'                         # 17
 key ':w /NOPE/X\n' 15           # 18
 key 'l'                         # 19
-key ':wq\n' 4                   # 20
-cmd 'run HEXDUMP /S/U.TXT'      # 21
+key 'yyp' 3 1                   # 20
+key 'u' 1 1                     # 21
+key 'oab\ncd\u001b' 7 2          # 22
+key 'u' 1 1                     # 23
+key ':wq\n' 4                   # 24
+cmd 'run HEXDUMP /S/U.TXT'      # 25
 finish "$img"
 
 view 1 'U.TXT 1,1' one 'two needle' three 'needle four'
@@ -81,9 +86,14 @@ status 16 'not found' 0 3       # a missing text leaves the cursor
 status 17 'U.TXT [+] 4,2' 1 3
 status 18 "error: cannot write '/NOPE/X': not found"
 status 19 'U.TXT [+] 4,3' 2 3   # a failed :w keeps the [+]
-quit 20
+view 20 'U.TXT [+] 5,1' one 'two needle' three 'needle four' 'needle four'
+view 21 'U.TXT [+] 4,3' one 'two needle' three 'needle four' # u takes the put line out
+view 22 'U.TXT [+] 6,2' one 'two needle' three 'needle four' ab cd
+# u takes out both lines of an insert session that split its line with Return.
+view 23 'U.TXT [+] 4,3' one 'two needle' three 'needle four'
+quit 24
 
 # The undos left the text as it was, so :wq wrote the file back byte for byte.
-dump 21 U.TXT "$scratch/u.txt"
+dump 25 U.TXT "$scratch/u.txt"
 
 echo "tools_vi_undo: all tests passed"

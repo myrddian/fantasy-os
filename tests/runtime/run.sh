@@ -1,6 +1,7 @@
 #!/bin/sh
 # Usage: run.sh CC MONITOR RUNTIME-DIR
-# Unit tests of the runtime's buddy heap (compiler/runtime/buddy.c and buddy_blocks.c).
+# Unit tests of the runtime's buddy heap (compiler/runtime/buddy.c, buddy_blocks.c and
+# buddy_resize.c).
 # buddy_test.c is compiled with them by cons32cc, as a bare-metal program, and run in the monitor.
 # It halts with TOS 0 when every test passes, or with the source line of the first failed check,
 # which it also prints.
@@ -20,7 +21,7 @@ fail() {
 }
 
 "$cc" --compile-all "$here/buddy_test.c" "$here/buddy_misuse_test.c" "$runtime/buddy.c" \
-    "$runtime/buddy_blocks.c" -o "$scratch/buddy.c32n" ||
+    "$runtime/buddy_blocks.c" "$runtime/buddy_resize.c" -o "$scratch/buddy.c32n" ||
     fail "buddy_test.c did not compile"
 status=0
 "$monitor" --native "$scratch/buddy.c32n" --max-clocks 200000000 --text "$scratch/screen.txt" \

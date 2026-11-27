@@ -1,0 +1,57 @@
+#include <kernel.h>
+#include <stdlib.h>
+
+/* calloc's clear and realloc's copy run outside the program lock (spec/abi/kernel-v2.md#program-
+ * lock), which holds interrupts off. Each here works on a block of BIG bytes, which takes about 8
+ * ticks, so TimeMs must advance by MIN_MS across the call: with interrupts off it would advance by
+ * at most one tick, the tick taken at the unlock. Exits 0, 1 when calloc fails or leaves a byte
+ * set, 2 when TimeMs stood still across calloc, 3 when realloc fails or loses a byte and 4 when
+ * TimeMs stood still across realloc. */
+
+#define BIG 0x10000u /* 64 KiB, from an arena that the heap grows for it */
+#define MIN_MS 30u   /* three ticks */
+
+static int check_calloc(void)
+{
+    uint32_t start = TimeMs();
+    unsigned char *p = calloc(1, BIG);
+
+    if (p == NULL || p[0] != 0 || p[BIG / 2u] != 0 || p[BIG - 1u] != 0) {
+        return 1;
+    }
+    if (TimeMs() - start < MIN_MS) {
+        return 2;
+    }
+    free(p);
+    return 0;
+}
+
+static int check_realloc(void)
+{
+    unsigned char *p = malloc(BIG);
+    unsigned char *q;
+    uint32_t start;
+
+    if (p == NULL) {
+        return 3;
+    }
+    p[0] = 1;
+    p[BIG - 1u] = 2;
+    start = TimeMs();
+    q = realloc(p, 2u * BIG);
+    if (q == NULL || q[0] != 1 || q[BIG - 1u] != 2) {
+        return 3;
+    }
+    if (TimeMs() - start < MIN_MS) {
+        return 4;
+    }
+    free(q);
+    return 0;
+}
+
+int main(void)
+{
+    int code = check_calloc();
+
+    return code != 0 ? code : check_realloc();
+}

@@ -1,0 +1,20 @@
+usage: fsck
+
+Checks the mounted disk and changes nothing: there is no repair. It reads the
+boot block, the allocation table and every directory with DiskRead, follows
+each chain from the root and prints one line for each problem it finds:
+
+  PATH: bad chain       a chain leaves the data clusters 97 to 16383, or
+                        loops
+  PATH: size mismatch   a file's chain is not the clusters its size needs
+  PATH: cross-linked    a chain reaches a cluster an earlier chain reached
+  PATH: stamp ahead     a stamp is above the disk's change counter
+  PATH: duplicate name  a name equals an earlier one in its directory,
+                        ignoring case
+  PATH: bad name        a name holds a byte outside 20 to 7E or a /, or is
+                        . or ..
+  DIR: path too long    an entry of DIR has a path over 255 bytes
+  lost cluster N        a used cluster that no chain reaches; a run of them
+                        is one line, lost clusters N-M
+
+The last line is "fsck: N problems". It exits 0 when N is 0 and 1 otherwise.

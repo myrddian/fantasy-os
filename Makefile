@@ -32,7 +32,8 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
         test-console test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime \
         test-kernel test-ld ld-selfcheck test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
-        test-tools test-tools-text test-tools-more test-tools-help test-kernel-slow test-slow test-all test-sound-software \
+        test-tools test-tools-text test-tools-more test-tools-help test-tools-fsck test-kernel-slow test-slow \
+        test-all test-sound-software \
         test-desktop test-attach bench-video clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
         demo-synth demo-copper-blitter
@@ -463,7 +464,7 @@ TST_LD_FLAGS_xlib = --libc build/libc.o --export XGrow --export XDrop
 TST_LD_FLAGS_nolibc = --nostdlib
 # The tools (ADR 0015) are one HolyC32 program each, system/tools/NAME.HC including tool.HC, built
 # as build/programs/NAME in uppercase and put on the disk as /BIN/NAME in the order listed.
-TOOL_NAMES = ls cp mv rm mkdir hexdump grep more help
+TOOL_NAMES = ls cp mv rm mkdir hexdump grep more help fsck
 TOOL_PROGRAMS = $(addprefix build/programs/,$(shell echo $(TOOL_NAMES) | tr a-z A-Z))
 SYSTEM_PROGRAMS = build/programs/SHELL build/programs/MODPLAY build/programs/COPPER build/programs/SYNTH \
                   build/programs/COPBLIT $(TOOL_PROGRAMS)
@@ -522,6 +523,7 @@ build/system-objs/$(shell echo $(1) | tr a-z A-Z).o: system/tools/$(1).HC $(TOOL
 endef
 $(foreach name,$(TOOL_NAMES),$(eval $(call TOOL_OBJECT,$(name))))
 build/system-objs/MORE.o: system/tools/more_page.HC
+build/system-objs/FSCK.o: system/tools/fsck_walk.HC
 
 $(SYSTEM_PROGRAMS): build/programs/%: build/system-objs/%.o build/libc.o build/cons32-ld
 	mkdir -p $(@D)
@@ -626,6 +628,10 @@ test-tools-text: build/cons32-mcp build/kernel.c32n build/cons32-disk build/syst
 test-tools-more: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/kernel/tools_more.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 
+# FSCK on the system disk and on a disk with crafted damage, run from the shell.
+test-tools-fsck: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+	sh tests/integration/kernel/tools_fsck.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+
 # HELP and the pages in /SYS/HELP, run from the shell.
 test-tools-help: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/kernel/tools_help.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
@@ -704,7 +710,7 @@ check:
 test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
       test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime test-ld \
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-tools test-kernel-make test-tools test-tools-text \
-      test-tools-more test-tools-help test-sound-software test-debugview test-debugui
+      test-tools-more test-tools-help test-tools-fsck test-sound-software test-debugview test-debugui
 
 test-slow: test-kernel-slow
 

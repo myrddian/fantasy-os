@@ -4,7 +4,8 @@
 /* The file system's internal declarations (spec/disk/fat-v2.md). disk.c moves sectors, fat.c
  * owns the allocation table, stamp.c the change counter, chain.c a file's data, entry.c the
  * entry layout, dir.c the directory entries and path.c names and paths. fs.c holds the file
- * system lock and the lookup that the calls in file.c, rename.c and directories.c share.
+ * system lock and the lookup that the calls in file.c, rename.c and directories.c share, and
+ * diskread.c the raw, read-only sector call.
  * Everything below fs.c runs with that lock held, or at boot before any other task exists, so
  * the static sector buffers are never shared. */
 

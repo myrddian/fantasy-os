@@ -1,6 +1,6 @@
 # CONS-32 kernel interface v2
 
-Kernel interface v2 is [v1](kernel-v1.md) with the memory layout of [ADR 0016](../../docs/adr/0016-memory-layout.md): fixed things at the two ends of RAM and one page pool in the middle. Everything in v1 still applies, except where this file amends it: the crash record, the task table, the symbol table's entries, the errors and every call of the [core API](kernel-v1.md#core-api) keep their names and meanings. v2 adds the [page runs](#page-runs) calls and their error. The kernel gives a program pages only: its heap, `malloc` and its friends, is the [C library](elf-v1.md#the-c-library)'s, linked into the program ([task heaps](#task-heaps)), and the [exports](#exports) are kernel calls only.
+Kernel interface v2 is [v1](kernel-v1.md) with the memory layout of [ADR 0016](../../docs/adr/0016-memory-layout.md): fixed things at the two ends of RAM and one page pool in the middle. Everything in v1 still applies, except where this file amends it: the crash record, the task table, the symbol table's entries, the errors and every call of the [core API](kernel-v1.md#core-api) keep their names and meanings. v2 adds the [page runs](#page-runs) calls and their error, and the read-only [disk](#disk) call. The kernel gives a program pages only: its heap, `malloc` and its friends, is the [C library](elf-v1.md#the-c-library)'s, linked into the program ([task heaps](#task-heaps)), and the [exports](#exports) are kernel calls only.
 
 The kernel is C, compiled by `cons32cc` into one relocatable [kernel object](elf-v1.md#the-kernel-object) for native ISA v4. The host loads a C32N v4 boot stage that carries it, and the boot stage places it below the stack slots at the top of RAM. Programs reach it only through [shims](#shims), as in v1.
 
@@ -89,7 +89,14 @@ A task may hold up to 64 runs of the pool's pages: its heap's [first run](#task-
 
 `KERR_BAD_RUN` is never a call's result, only an exit code. The other [errors](kernel-v1.md#errors) are as in v1.
 
-## Task heaps
+## Disk
+
+`I32 DiskRead(U32 sector, U8 *buf)` copies sector `sector` of the mounted disk, 512 bytes, into buf, for a checker such as `fsck`. It is the one raw view of the medium, and it is read-only: there is no `DiskWrite`, and every change goes through the [file calls](kernel-v1.md#files-and-directories).
+
+- It returns 0, -4 (`KERR_INVALID`) for a sector at or past the disk's end, 16,384 for [FAT v2](../disk/fat-v2.md), or for a buf that is NULL or whose 512 bytes do not lie inside RAM, `00000000` to `T − 1`, and -8 (`KERR_CORRUPT`) when no disk is mounted, because the last mount failed. A failed transfer is -5 (`KERR_IO`), as for the file calls. The checks of the sector and of buf come first, so -4 wins over -8. buf needs no alignment.
+- It holds the file system lock that serialises the file calls, so it never runs during one, and it sees the medium as the last file call left it: the kernel writes each change, the allocation table included, through to the medium before the call that made it returns.
+- On any error nothing is written to buf.
+
 
 A task spawned with heap pages gets a first run of them from the kernel, as the heap of [v1](kernel-v1.md#task-heaps) was, and the kernel gives it nothing smaller than pages. `malloc`, `free`, `calloc` and `realloc` are the [C library](elf-v1.md#the-c-library)'s, linked into each program, and run a binary buddy allocator, the runtime's `cons32_buddy_` calls of `cons32.h`, in the program's own memory. The kernel keeps no allocator state for a task. The kernel's own tasks allocate from the system heap as in v1.
 
@@ -158,5 +165,6 @@ The exports are kernel calls only (*ruling*: the runtime exports were never part
 | Console | `Print`, `cons32_print`, `cons32_vprint`, `cons32_putc`, `cons32_puts`, `cons32_set_attr` |
 | Core | v1's core calls in v1's order, `TaskSpawnFn` to `EventAvail` |
 | Page runs | `PagesTake`, `PagesGive` |
+| Disk | `DiskRead` ([disk](#disk)) |
 
 So `Print`'s shim is at `00002000`. The kernel exports no `__cc_libc_init`: every program object's [entry](elf-v1.md#entry) calls it, and the C library defines it. A program linked with `--nostdlib` that does not define it, or calls a library name it does not define, imports a name nobody exports, and `TaskRun` refuses it with -10 and names the symbol, as for any unresolved symbol ([programs](kernel-v1.md#programs)). When `__cc_libc_init` is among its imports, the console says instead that the program is not linked with the C library ([the C library](elf-v1.md#the-c-library)), the likely mistake of running a `cons32cc` object without LD.

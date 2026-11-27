@@ -56,6 +56,7 @@ const KExport kernel_exports[] = {
     { "EventAvail", &EventAvail },
     { "PagesTake", &PagesTake },
     { "PagesGive", &PagesGive },
+    { "DiskRead", &DiskRead },
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

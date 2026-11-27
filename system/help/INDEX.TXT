@@ -11,12 +11,14 @@ Programs in /BIN:
   GREP     print the lines of files that hold a text
   MORE     page through a file
   HELP     show these pages
+  FSCK     check the disk for damage
   CC       compile C or HolyC32
   LD       link objects into a program
   MAKE     rebuild programs from a MAKEFILE
   MODPLAY  play a MOD file
 
-The file and text tools (LS, CP, MV, RM, MKDIR, HEXDUMP, GREP, MORE, HELP)
-exit 0 on success and 1 on any error. They take options before operands, and
-"--" ends the options. GREP exits 0 if it printed a line, 1 if none and 2 on
-an error. CC, LD, MAKE, MODPLAY and SHELL have their own options.
+The file and text tools (LS, CP, MV, RM, MKDIR, HEXDUMP, GREP, MORE, HELP,
+FSCK) exit 0 on success and 1 on any error. They take options before
+operands, and "--" ends the options. GREP exits 0 if it printed a line, 1 if
+none and 2 on an error. CC, LD, MAKE, MODPLAY and SHELL have their own
+options.

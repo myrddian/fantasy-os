@@ -40,7 +40,7 @@ done <"$scratch/programs"
 [ "$(awk 'length > 78' "$root"/system/help/*.TXT | wc -l)" -eq 0 ] || fail "a help line is over 78 columns"
 
 # A tool's page starts with the usage line its source prints.
-for tool in ls cp mv rm mkdir hexdump grep more help; do
+for tool in ls cp mv rm mkdir hexdump grep more help fsck; do
     upper=$(echo "$tool" | tr a-z A-Z)
     want=$(sed -n "s/^#define ${upper}_USAGE \"\\(.*\\)\"\$/usage: \\1/p" "$root/system/tools/$tool.HC")
     [ -n "$want" ] || fail "no usage line in system/tools/$tool.HC"
@@ -66,7 +66,7 @@ expect_page() {
 
 start help
 cmd 'run HELP' 30000000
-cmd 'run HELP grep'
+cmd 'run HELP grep' 20000000
 cmd 'run HELP Shell' 30000000
 cmd 'run HELP nope'
 cmd 'run HELP ../BIN/SHELL'

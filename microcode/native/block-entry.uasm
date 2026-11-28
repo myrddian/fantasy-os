@@ -2,7 +2,10 @@
 ; (spec/isa/native-v5.1.md, timing in spec/isa/native-v6.md). After block_operands: A23 dst,
 ; A24 src or value, A25 count bits 30:0, M3 dst and M6 count bit 31. A27 and A28 are the
 ; inclusive destination and source ends, A29 the span in bytes minus one, A35 scratch and A37
-; IR_ADDRESS.
+; IR_ADDRESS. In a chunk A30 counts the units left in it and A36 is one more than the units
+; after it (block-word.uasm, block-chunk.uasm); MOVEB and FILLB keep A38 = dst − IR_ADDRESS
+; (block-byte.uasm). The line operations never touch A51, the rectangle continuation marker
+; (block-rect.uasm), which is zero whenever one of them runs.
 ; A conditional branch folds into the next microword, which tests the flags of the one before.
 .traps trap_
 

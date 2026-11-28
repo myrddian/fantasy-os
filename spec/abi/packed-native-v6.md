@@ -5,7 +5,8 @@ the ABI and container changes for [native v6](../isa/native-v6.md).
 
 ## Host ABI and control images
 
-Odin requires `cons32_cpu_abi_version() == 14` before CPU allocation. CPU storage remains
+ABI v14 required `cons32_cpu_abi_version() == 14` before CPU allocation. See [ABI v15](c-odin-v15.md)
+for the batched machine interface. CPU storage remains
 opaque. The 32 MiB FAT medium, RAM and device APIs from [ABI v13](c-odin-v13.md) carry forward.
 CPU initialization, reset and `cons32_cpu_load_program()` select the sole v6 native decoder and
 the existing v5.1 device response behavior. `cons32_cpu_load_program_profile()` and
@@ -35,6 +36,8 @@ v6 when a path used to compare with the encoded v5.1 selector. Lisp, GFX, SND, b
 refusals and the clock builtins have the same availability on v6.
 
 ## Snapshot v12
+
+The current loader also supports [snapshot v13](../snapshots/format-v13.md).
 
 The header is `43 33 32 53 0C 00 00 00`. RAM, ROM, the device payload and all file extents
 remain those of [snapshot v11](../snapshots/format-v11.md). The total remains

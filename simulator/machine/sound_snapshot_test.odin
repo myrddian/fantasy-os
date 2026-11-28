@@ -85,7 +85,7 @@ snapshot_sound_replay :: proc(t: ^testing.T) {
 	// 2,000 frames at 44.1 kHz take 725,624 edges when rounded up.
 	for remaining := u32(725_624); remaining > 0; {
 		step := min(remaining, MAX_CLOCKS)
-		expected, _ := run_clocks(&system, step)
+		expected := scalar_budget(&system, step)
 		actual, _ := run_clocks(&fork, step)
 		if !testing.expect(t, expected.clocks == u64(step) && actual == expected) {
 			return

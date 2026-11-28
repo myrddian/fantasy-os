@@ -6,7 +6,6 @@
 #define FULL_LANES UINT32_C(0xf)
 #define HALF_MASK UINT32_C(0xffff)
 #define BAD_OPCODE_VECTOR UINT32_C(5)
-#define INTERRUPT_VECTOR UINT32_C(6)
 
 static bool writes(const Microinstruction *ins, uint32_t dest)
 {
@@ -35,7 +34,8 @@ bool fetch_bad_instruction(const Cpu *cpu, const Microinstruction *ins)
         return !cpu->fetch.operand_valid;
     }
     /* NATIVE sees an NPC write in the same microword, which enables native mode. */
-    return !cpu->fetch.native_mode && native_taken(cpu, ins) && !writes(ins, DEST_NPC);
+    return !cpu->fetch.native_mode &&
+           (ins->seq == SEQ_WAIT_IRQ || (native_taken(cpu, ins) && !writes(ins, DEST_NPC)));
 }
 
 uint32_t fetch_vector(const Cpu *cpu, const Microinstruction *ins)
@@ -89,7 +89,7 @@ void fetch_settle(Cpu *cpu, bool error, uint32_t data)
     fetch->arrived = 1;
 }
 
-static void flush(Cpu *cpu)
+void fetch_flush(Cpu *cpu)
 {
     FetchState *fetch = &cpu->fetch;
     if (prefetch_latched(cpu)) {
@@ -140,7 +140,7 @@ void fetch_apply(Cpu *cpu, const Microinstruction *ins, uint32_t result)
     }
     switch (ins->dest) {
     case DEST_NPC:
-        flush(cpu);
+        fetch_flush(cpu);
         cpu->fetch.npc = result;
         cpu->fetch.native_mode = 1;
         break;
@@ -164,7 +164,7 @@ void fetch_snoop_write(Cpu *cpu, uint32_t address, uint32_t length)
     for (uint32_t i = 0; length != 0 && i < words; i++) {
         uint64_t start = fetch_word_address(fetch, i);
         if ((uint64_t)address < start + WORD_BYTES && start < (uint64_t)address + length) {
-            flush(cpu);
+            fetch_flush(cpu);
             return;
         }
     }
@@ -221,7 +221,7 @@ FetchKind fetch_dispatch(Cpu *cpu, uint32_t *next_or_fault)
     }
     if (cpu->exec.ie && cpu->exec.irq) {
         cpu->exec.ie = 0;
-        *next_or_fault = INTERRUPT_VECTOR;
+        *next_or_fault = NATIVE_INTERRUPT_VECTOR;
         return FETCH_VECTOR;
     }
     if (odd || fetch->poisoned[0]) {

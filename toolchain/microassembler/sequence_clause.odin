@@ -29,6 +29,8 @@ parse_sequencing :: proc(parse: ^Parse) -> string {
 		micro.seq = .NATIVE
 	case "HALT":
 		micro.seq = .HALT
+	case "WAITIRQ":
+		micro.seq = .WAITIRQ
 	case "TRAP":
 		return parse_trap(parse)
 	case "DISPATCH":

@@ -4,6 +4,7 @@
 supersedes the native fetch and operand sections of [processor v1](processor-v1.md). It keeps
 the edge, bus arbitration, stack, microsequencer and device contracts except where specified.
 The companion [ISA](../isa/native-v6.md) defines the instruction bytes.
+The [interrupt-wait extension](interrupt-wait.md) defines vector entry while parked.
 
 ## Queue and bus
 

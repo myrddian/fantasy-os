@@ -9,7 +9,6 @@ import "cons32:simulator/debugview"
 import "cons32:simulator/machine"
 import sdl "vendor:sdl2"
 
-CLOCK_HZ :: 16_000_000
 REFRESH_HZ :: 60
 MAX_FRAME_LAG_MS :: 100
 
@@ -132,7 +131,6 @@ run_desktop :: proc(
 		mcp.attach_close(&listener)
 	}
 
-	frame_clock: u32
 	frame_ms: u32
 	terminal := false
 	remaining := options.vblanks
@@ -146,7 +144,7 @@ run_desktop :: proc(
 		}
 		paused := debugger_paused(&debugger) && !terminal
 		if !terminal && !paused {
-			state, ok := advance_frame(system, &debugger, &frame_clock, &remaining)
+			state, ok := advance_frame(system, &debugger, &remaining)
 			if !ok {
 				return false
 			}
@@ -206,33 +204,27 @@ wait_for_frame :: proc(frame_ms, frame_deadline: ^u32) {
 advance_frame :: proc(
 	system: ^machine.Machine,
 	debugger: ^Debugger,
-	frame_clock, remaining: ^u32,
+	remaining: ^u32,
 ) -> (
 	machine.State,
 	bool,
 ) {
 	state: machine.State
 	ok := true
-	if remaining^ != 0 {
-		// Present and drain audio once per vblank, even when running without a host delay.
+	if remaining^ != 0 || !debugger_active(debugger) {
+		// Present and drain audio at the actual guest vblank, including in unpaced runs.
 		result: machine.Run_Result
 		result, ok = machine.run_vblanks(system, 1)
 		state = result.state
-		remaining^ -= 1
-	} else {
-		frame_clock^ += CLOCK_HZ
-		budget := frame_clock^ / REFRESH_HZ
-		frame_clock^ %= REFRESH_HZ
-		if debugger_active(debugger) {
-			// Why a running machine stopped goes to the command row, as a command's result does.
-			stop := debugview.advance(&debugger.view, budget)
-			if debugger.open && stop != .Budget && stop != .Paused {
-				debugui.report_stop(debugger.ui, &debugger.view, stop)
-			}
-			state = machine.inspect(system)
-		} else {
-			state = run_frame_clocks(system, budget)
+		if remaining^ != 0 {
+			remaining^ -= 1
 		}
+	} else {
+		stop := debugview.advance(&debugger.view, machine.clocks_to_vblank(system))
+		if debugger.open && stop != .Budget && stop != .Paused {
+			debugui.report_stop(debugger.ui, &debugger.view, stop)
+		}
+		state = machine.inspect(system)
 	}
 	if state.fault != .None && !debugger_active(debugger) {
 		fmt.eprintfln("CPU fault: %v at clock %d", state.fault, state.clocks)
@@ -242,19 +234,4 @@ advance_frame :: proc(
 		fmt.eprintfln("Vblank budget exhausted after %d clocks", state.clocks)
 	}
 	return state, ok
-}
-
-run_frame_clocks :: proc(system: ^machine.Machine, budget: u32) -> machine.State {
-	remaining := budget
-	state: machine.State
-	for remaining != 0 {
-		step := min(remaining, machine.MAX_CLOCKS)
-		result, _ := machine.run_clocks(system, step)
-		state = result.state
-		if state.fault != .None || state.phase == .Halted {
-			break
-		}
-		remaining -= step
-	}
-	return state
 }

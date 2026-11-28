@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define CONS32_ABI_VERSION UINT32_C(14)
+#define CONS32_ABI_VERSION UINT32_C(16)
 #define CONS32_CONTROL_WORDS UINT32_C(4096)
 #define CONS32_A_WORDS UINT32_C(256)
 #define CONS32_M_WORDS UINT32_C(16)
@@ -48,7 +48,8 @@ enum cons32_phase {
     CONS32_EXECUTE = 2,
     CONS32_HALTED = 3,
     CONS32_FAULTED = 4,
-    CONS32_BUS_WAIT = 6
+    CONS32_BUS_WAIT = 6,
+    CONS32_INTERRUPT_WAIT = 7
 };
 
 enum cons32_signal {

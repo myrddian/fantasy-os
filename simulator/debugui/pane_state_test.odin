@@ -128,7 +128,7 @@ panes_on_a_running_kernel :: proc(t: ^testing.T) {
 	expect_row(t, tasks, "last crash")
 
 	code := pane_text(&b, .Disassembly)
-	expect_contains(t, code[0], " ; ") // the first frame shows the PC, labelled
+	expect_contains(t, code[0], "WAITIRQ") // the booted kernel is parked in its idle loop
 	testing.expect(t, row_inverse(&b, .Disassembly, 0), "the PC's line is shown inverse")
 	expect_row(t, pane_text(&b, .CPU), "MODE native")
 	expect_prefix(t, pane_text(&b, .Stacks)[0], "DATA STACK  depth ")

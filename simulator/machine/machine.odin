@@ -266,6 +266,10 @@ bus_request :: proc(machine: ^Machine) -> Bus_Request {
 
 @(private)
 run :: proc(machine: ^Machine, limit: u32, stop_on_retire: bool, trace_bus: Bus_Trace = nil) -> Run_Result {
+	if !stop_on_retire && trace_bus == nil && !machine.profile.active {
+		clocks, retired, _ := batch_edges(machine, limit)
+		return {u64(clocks), u64(retired), inspect(machine)}
+	}
 	result: Run_Result
 	for result.clocks < u64(limit) {
 		event := clock_edge(machine, trace_bus)

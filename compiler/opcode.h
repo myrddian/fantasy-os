@@ -14,7 +14,8 @@ typedef enum Op {
     OP_SETTVEC, OP_PAIRSET,
     OP_MOVEW, OP_MOVEB, OP_FILLW, OP_FILLB, OP_OUTW,
     OP_NOP,
-    OP_LAST_NATIVE = OP_NOP,
+    OP_WAITIRQ = 0x45,
+    OP_LAST_NATIVE = OP_WAITIRQ,
     OP_WORD,  /* a data word: its operand */
     OP_LABEL  /* defines symbol ref at this address; occupies nothing */
 } Op;

@@ -1,0 +1,98 @@
+package emulatorbench
+
+import "core:fmt"
+import "core:os"
+import "core:slice"
+import "core:strconv"
+import "core:time"
+import "cons32:simulator/machine"
+
+WARMUP :: 360
+SAMPLES :: 120
+PANEL_FLIPS :: 0x0b8
+
+main :: proc() {
+	if len(os.args) != 4 {
+		fmt.eprintln("Usage: cons32-emulatorbench KERNEL.c32n SOCCER.img PANEL.img")
+		os.exit(2)
+	}
+	minimum: int
+	floor := os.get_env("CONS32_EMULATOR_MIN_MHZ", context.temp_allocator)
+	if floor != "" {
+		ok: bool
+		minimum, ok = strconv.parse_int(floor)
+		if !ok || minimum < 0 {
+			fmt.eprintln("CONS32_EMULATOR_MIN_MHZ must be a nonnegative integer")
+			os.exit(2)
+		}
+	}
+	image, err := os.read_entire_file(os.args[1], context.allocator)
+	if err != nil {
+		fmt.eprintfln("Could not read %s", os.args[1])
+		os.exit(2)
+	}
+	defer delete(image)
+	soccer := benchmark("Robo-Soccer duel", image, os.args[2], false, minimum)
+	panel := benchmark("1024 x 768 panel", image, os.args[3], true, minimum)
+	if !soccer || !panel {
+		os.exit(1)
+	}
+}
+
+benchmark :: proc(label: string, image: []byte, disk: string, panel: bool, minimum: int) -> bool {
+	system: machine.Machine
+	if !machine.init(&system) {
+		fmt.eprintln("Could not initialize the benchmark machine")
+		return false
+	}
+	defer machine.destroy(&system)
+	if !machine.load_disk_file(&system, disk) || !machine.load_native(&system, image) {
+		fmt.eprintfln("Could not load benchmark %s", label)
+		return false
+	}
+	warm, ok := machine.run_vblanks(&system, WARMUP)
+	if !ok || warm.state.phase == .Halted || warm.state.fault != .None {
+		fmt.eprintfln("%s stopped during warmup", label)
+		return false
+	}
+	before, _ := machine.video_peek(&system, machine.VIDEO_PUBLISHED_OFFSET)
+	samples: [SAMPLES]time.Duration
+	clocks: u64
+	total: time.Duration
+	for &sample in samples {
+		start := time.tick_now()
+		result, ran := machine.run_vblanks(&system, 1)
+		sample = time.tick_since(start)
+		if !ran || result.state.phase == .Halted || result.state.fault != .None {
+			fmt.eprintfln("%s stopped during measurement", label)
+			return false
+		}
+		clocks += result.clocks
+		total += sample
+	}
+	if !verify_workload(&system, panel, before) {
+		fmt.eprintfln("%s did not publish the expected output", label)
+		return false
+	}
+	slice.sort(samples[:])
+	mhz := f64(clocks) / time.duration_seconds(total) / 1_000_000
+	p99 := time.duration_seconds(samples[(99 * SAMPLES + 99) / 100 - 1]) * 1_000
+	fmt.printfln("%s | %d edges | %.2f MHz | %.2f ms p99", label, clocks, mhz, p99)
+	if mhz < f64(minimum) {
+		fmt.eprintfln("%s fell below %d MHz", label, minimum)
+		return false
+	}
+	return true
+}
+
+verify_workload :: proc(system: ^machine.Machine, panel: bool, before: u32) -> bool {
+	width, height := machine.frame_size(system)
+	if panel {
+		flips, _ := machine.video_peek(system, PANEL_FLIPS)
+		return width == 1024 && height == 768 && flips > 0
+	}
+	published, _ := machine.video_peek(system, machine.VIDEO_PUBLISHED_OFFSET)
+	scenes := published - before
+	fmt.printfln("Robo-Soccer published %d scenes in %d vblanks", scenes, SAMPLES)
+	return width == 640 && height == 480 && scenes > SAMPLES / 2
+}

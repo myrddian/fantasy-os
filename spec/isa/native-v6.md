@@ -17,6 +17,9 @@ its extension. Let `P` be the address of the first slot.
   rules below.
 - `43` is `NOP`. It takes no operand and changes only the instruction position and dispatch
   observations. Its stock handler is one `NATIVE` microword.
+- `45` is `WAITIRQ`. It takes no operand. With IE set it parks until the next sampled IRQ,
+  then enters vector 6 with the following slot as the continuation. With IE clear it
+  continues to native admission. See the [edge contract](../microarchitecture/interrupt-wait.md).
 - An instruction with no operand has extension zero and occupies two bytes. A nonzero extension
   for such an opcode is an illegal header.
 - An operand opcode with its own opcode byte occupies two bytes and decodes its extension as in
@@ -24,7 +27,7 @@ its extension. Let `P` be the address of the first slot.
   extension, and reads its 32-bit operand little-endian at `P + 2`. It occupies six bytes and may
   be used for any operand of that opcode, including one that fits the short form. The two operand
   slots have no independent interpretation during admission.
-- `44–FD` with zero extension are available for custom no-operand instructions through the
+- `44` and `46–FD` with zero extension are available for custom no-operand instructions through the
   writable dispatch table. The stock table leaves these slots unset, which gives
   `Dispatch_Missing`. Nonzero extensions for those opcodes are illegal. `FF` is an illegal low
   byte with any extension. A long prefix with any extension other than an operand opcode is
@@ -52,6 +55,7 @@ requirements. Code addresses stored in word locations may have bit 1 set.
 | --- | --- |
 | `ADD` | `05 00` |
 | `NOP` | `43 00` |
+| `WAITIRQ` | `45 00` |
 | `LIT -1` | `01 FF` |
 | `LIT 128` | `FE 01 80 00 00 00` |
 | `LIT.long 0x12345678` | `FE 01 78 56 34 12` |

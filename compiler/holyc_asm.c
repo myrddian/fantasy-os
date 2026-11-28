@@ -24,7 +24,8 @@ static int find_mnemonic(const Token *t)
         return -1;
     }
     for (op = 0; op <= OP_LAST_NATIVE; op++) {
-        if (strcmp(t->text, op_mnemonic(op)) == 0) {
+        const char *name = op_mnemonic(op);
+        if (name != NULL && strcmp(t->text, name) == 0) {
             return op;
         }
     }

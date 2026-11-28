@@ -63,6 +63,8 @@ typedef struct {
 
 typedef struct {
     uint64_t control[CONS32_CONTROL_WORDS];
+    /* Derived from control. Snapshots rebuild it from the encoded words. */
+    Microinstruction decoded_control[CONS32_CONTROL_WORDS];
     uint16_t dispatch[CONS32_DISPATCH_WORDS];
     ExecutionState exec;
     StackState stack;

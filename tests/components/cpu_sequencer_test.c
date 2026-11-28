@@ -322,6 +322,27 @@ static void invalid_word_is_rejected(void)
     fixture_free(&f);
 }
 
+static void reset_fetches_rewritten_control_word(void)
+{
+    Fixture f = {0};
+    fixture_init(&f);
+    fixture_load(&f);
+    cons32_cpu_tick(f.cpu);
+    assert(cons32_cpu_tick(f.cpu) == CONS32_RETIRED);
+    assert(observe(&f, CONS32_PHASE) == CONS32_HALTED);
+
+    uint64_t replacement = mw(add(0, M_ONE, DEST_A, 0));
+    assert(cons32_cpu_write_control(f.cpu, 0, replacement));
+    assert(!cons32_cpu_write_control(f.cpu, 0, MICRO_HALT_WORD | 1));
+    assert(observe(&f, CONS32_INSTRUCTION) == MICRO_HALT_WORD);
+    cons32_cpu_reset(f.cpu);
+    cons32_cpu_tick(f.cpu);
+    assert(observe(&f, CONS32_INSTRUCTION) == replacement);
+    assert(cons32_cpu_tick(f.cpu) == CONS32_RETIRED);
+    assert(cons32_cpu_read_scratch(f.cpu, CONS32_A, 0) == 1);
+    fixture_free(&f);
+}
+
 void test_sequencer(void)
 {
     straight_line_retires_one_per_edge();
@@ -331,4 +352,5 @@ void test_sequencer(void)
     faults_suppress_every_effect();
     branch_tests_flags_before_the_edge();
     invalid_word_is_rejected();
+    reset_fetches_rewritten_control_word();
 }

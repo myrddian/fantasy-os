@@ -1,0 +1,21 @@
+#ifndef CONS32_CPU_CONTEXT_H
+#define CONS32_CPU_CONTEXT_H
+
+#include "cpu_state.h"
+
+enum context_selector {
+    CTX_FAULT_COUNT = 11,
+    CTX_FAULT_FIRST,
+    CTX_FAULT_KIND,
+    CTX_FAULT_CONTROL,
+    CTX_CLOCK_LO,
+    CTX_CLOCK_HI,
+    CTX_CLOCK_HIGH_LATCH,
+    CTX_FAULT_REPLY,
+    CTX_FAULT_CAUSE
+};
+
+uint32_t context_read(const ExecutionState *exec, uint32_t selector);
+void context_write(ExecutionState *exec, uint32_t selector, uint32_t value);
+
+#endif

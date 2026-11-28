@@ -1,9 +1,9 @@
 // expect: 0x08024008
-// with: ../../../system/sound/mod_parse.HC
+// with: ../../../system/libsnd/mod_parse.c
 #include "mod_fixture.h"
 
 static U8 Data[1084 + 3 * 2048 + 64];
-static class ModSong Song;
+static ModSong Song;
 
 I32 main()
 {

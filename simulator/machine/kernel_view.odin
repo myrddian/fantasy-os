@@ -21,6 +21,7 @@ Crash_Record :: struct {
 	ds_limit, ds_base, rs_limit, rs_base: u32,
 	ie, fault_address:                    u32,
 	backtrace:                            []u32,
+	version, refusal_cause:               u32,
 }
 
 Task_Entry :: struct {
@@ -114,18 +115,26 @@ live_tasks :: proc(view: Kernel_View) -> []Task_Entry {
 
 @(private = "file")
 read_crash_record :: proc(machine: ^Machine, info: Kernel_Info) -> (record: Crash_Record, error: Kernel_Error) {
-	words := read_words(machine, info.crash_record, CRASH_WORDS) or_return
+	words := read_words(machine, info.crash_record, crash_words(info)) or_return
 	defer delete(words)
 	count := int(words[18])
 	if count > CRASH_BACKTRACE || words[1] >= KERNEL_TASKS {
 		return {}, .Corrupt_Record
 	}
 	frame := words[6:18]
+	cause: u32
+	if info.crash_version == CRASH_VERSION_V2 {
+		cause = words[CRASH_WORDS]
+		reason_code := cause & ~u32(0x100)
+		if (frame[0] == 14 && (reason_code < 1 || reason_code > 7)) || (frame[0] != 14 && cause != 0) {
+			return {}, .Corrupt_Record
+		}
+	}
 	record = {
 		words[0], words[1], decode_name(words[2:6]),
 		frame[0], frame[1], frame[2], frame[3], frame[4], frame[5],
 		frame[6], frame[7], frame[8], frame[9], frame[10], frame[11],
-		make([]u32, count),
+		make([]u32, count), info.crash_version, cause,
 	}
 	copy(record.backtrace, words[19:19 + count])
 	return record, .None

@@ -1,4 +1,6 @@
 #include "sequencer.h"
+
+#include "context.h"
 #include "units.h"
 
 #define LAST_MICRO_ADDRESS (CONS32_CONTROL_WORDS - 1u)
@@ -10,7 +12,7 @@ static void load_mir(Cpu *cpu, uint32_t address)
     ExecutionState *exec = &cpu->exec;
     exec->pc = address;
     exec->mir = cpu->control[address];
-    exec->mir_valid = cons32_decode(exec->mir, &exec->decoded);
+    exec->mir_valid = cons32_decode_profile(exec->mir, exec->profile, &exec->decoded);
 }
 
 static uint32_t fault_edge(Cpu *cpu, uint32_t fault)
@@ -42,12 +44,13 @@ static bool memory_vectored(const Cpu *cpu, uint32_t fault)
  * A fault of the microword in the MIR. address is the bus address of the failed access when the
  * fault is Memory_Error. Vector 7 suppresses the microword like vectors 1-4 and latches address.
  */
-static uint32_t microword_fault(Cpu *cpu, uint32_t fault, uint32_t address)
+static uint32_t microword_fault(Cpu *cpu, uint32_t fault, uint32_t address, uint32_t refusal)
 {
     if (!memory_vectored(cpu, fault)) {
         return fault_edge(cpu, fault);
     }
     cpu->exec.fault_address = address;
+    cpu->exec.fault_cause = refusal;
     unit_abandon(cpu);
     return vector_edge(cpu, MEMORY_ERROR_VECTOR);
 }
@@ -111,6 +114,8 @@ static void write_destination(ExecutionState *exec, const Microinstruction *ins,
         exec->ie = value & 1u;
     } else if (ins->dest_kind == DEST_M_SPACE && ins->dest == DEST_FAULT_VECTOR) {
         exec->fault_vector = value & 1u;
+    } else if (ins->dest_kind == DEST_M_SPACE && ins->dest == DEST_CTX) {
+        context_write(exec, ins->a, value);
     }
 }
 
@@ -157,6 +162,7 @@ static void native_step(Cpu *cpu)
         cpu->fetch.waiting = 0;
         if (memory_vectored(cpu, status.code)) {
             exec->fault_address = cpu->fetch.npc;
+            exec->fault_cause = 0;
             exec->phase = CONS32_EXECUTE;
             load_mir(cpu, MEMORY_ERROR_VECTOR);
             break;
@@ -175,7 +181,7 @@ static void native_step(Cpu *cpu)
 
 /* Retires the MIR. All requirements are met and no fault applies. */
 static uint32_t retire(Cpu *cpu, const Microinstruction *ins, uint32_t l, uint32_t m,
-                       uint32_t loaded, DatapathResult result)
+                       uint32_t loaded, bool refused, DatapathResult result)
 {
     ExecutionState *exec = &cpu->exec;
     bool taken = sequencing_taken(ins, exec->flags);
@@ -183,7 +189,7 @@ static uint32_t retire(Cpu *cpu, const Microinstruction *ins, uint32_t l, uint32
     exec->a_operand = l;
     exec->m_operand = m;
     exec->phase = CONS32_EXECUTE;
-    unit_apply(cpu, ins, m, loaded, &result);
+    unit_apply(cpu, ins, m, loaded, refused, &result);
     write_destination(exec, ins, result.value);
     if (ins->flags) {
         exec->flags = result.flags;
@@ -236,7 +242,7 @@ static uint32_t execute_edge(Cpu *cpu, uint64_t response)
     }
     UnitStatus poll = unit_poll(cpu, ins, ended);
     if (poll.kind == UNIT_FAULT) {
-        return microword_fault(cpu, poll.code, ended.address);
+        return microword_fault(cpu, poll.code, ended.address, ended.refusal);
     }
     if (poll.kind == UNIT_STALL) {
         exec->phase = unit_prefetch(cpu) ? CONS32_BUS_WAIT : CONS32_EXECUTE;
@@ -249,10 +255,10 @@ static uint32_t execute_edge(Cpu *cpu, uint64_t response)
     /* The only Memory_Error here is a poisoned NEXT_WORD, the word at NPC. */
     fault = retire_fault(cpu, ins, m);
     if (fault != CONS32_NO_FAULT) {
-        return microword_fault(cpu, fault, cpu->fetch.npc);
+        return microword_fault(cpu, fault, cpu->fetch.npc, 0);
     }
     DatapathResult result = cons32_alu(ins->alu, l, m, ins->position, ins->width);
-    return retire(cpu, ins, l, m, poll.code, result);
+    return retire(cpu, ins, l, m, poll.code, ended.refusal != 0, result);
 }
 
 /* The MIR is empty while a NATIVE dispatch waits for its opcode. */

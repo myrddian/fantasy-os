@@ -4,6 +4,7 @@
 #include "transfer.h"
 #include "condition.h"
 #include "console_read.h"
+#include "device_bridge.h"
 
 enum CallPhase { CALL_BEGIN, CALL_SCAN, CALL_OPERATOR, CALL_ARGUMENT, CALL_MACRO, CALL_EXPANDED };
 
@@ -160,6 +161,10 @@ static void apply_primitive(LispWorld *world, LispProcess *process, LispFrame *f
         lisp_process_call(world, process, frame);
     } else if (lisp_named(world, name, "READ")) {
         lisp_read_primitive(world, process, frame, slots[1]);
+#ifdef LISP_DEVICE_BRIDGE
+    } else if (lisp_named(world, name, "DEVICE-CALL")) {
+        lisp_device_enter(world, process, frame);
+#endif
     } else if (!lisp_condition_primitive(world, process, frame, name, slots[1])) {
         frame->values = LISP_UNBOUND;
         LispValue result = lisp_call_builtin(world, name, slots[1]);

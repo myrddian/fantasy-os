@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define CONS32_ABI_VERSION UINT32_C(11)
+#define CONS32_ABI_VERSION UINT32_C(12)
 #define CONS32_CONTROL_WORDS UINT32_C(4096)
 #define CONS32_A_WORDS UINT32_C(256)
 #define CONS32_M_WORDS UINT32_C(16)
@@ -22,7 +22,22 @@
 #define CONS32_ROM_BASE UINT32_C(0xfffe0000)
 #define CONS32_BUS_READY (UINT64_C(1) << 32)
 #define CONS32_BUS_ERROR (UINT64_C(1) << 33)
-/* CPU block v3 of spec/snapshots/format-v5.md. */
+#define CONS32_BUS_REFUSED (UINT64_C(1) << 34)
+#define CONS32_BUS_REFUSAL_SHIFT UINT32_C(40)
+#define CONS32_BUS_REFUSAL_MASK UINT32_C(0xff)
+#define CONS32_FAULT_WRITE UINT32_C(0x100)
+
+enum cons32_bus_profile { CONS32_BUS_PROFILE_LEGACY, CONS32_BUS_PROFILE_V5_1 };
+enum cons32_refusal {
+    CONS32_REFUSAL_DIRECTION = 1,
+    CONS32_REFUSAL_WIDTH,
+    CONS32_REFUSAL_VALUE,
+    CONS32_REFUSAL_BUSY,
+    CONS32_REFUSAL_FULL,
+    CONS32_REFUSAL_LOCKED,
+    CONS32_REFUSAL_SEALED
+};
+/* CPU block v4 of spec/snapshots/format-v10.md. */
 #define CONS32_CPU_SNAPSHOT_WORDS UINT32_C(5552)
 
 enum cons32_bus_command { CONS32_BUS_IDLE, CONS32_BUS_READ, CONS32_BUS_WRITE };
@@ -65,7 +80,15 @@ enum cons32_signal {
     CONS32_IE,
     CONS32_IRQ,
     CONS32_FAULT_ADDRESS,
-    CONS32_FAULT_VECTOR
+    CONS32_FAULT_VECTOR,
+    CONS32_BUS_PROFILE,
+    CONS32_FAULT_COUNT,
+    CONS32_FAULT_FIRST,
+    CONS32_FAULT_KIND,
+    CONS32_FAULT_CONTROL,
+    CONS32_FAULT_REPLY,
+    CONS32_FAULT_CAUSE,
+    CONS32_CLOCK_HIGH_LATCH
 };
 
 enum cons32_event { CONS32_IDLE, CONS32_ADVANCED, CONS32_RETIRED, CONS32_TRAPPED };
@@ -115,6 +138,8 @@ uint32_t cons32_cpu_restore(void *state, const uint64_t *words);
  * entries.
  */
 uint32_t cons32_cpu_load_program(void *state, const uint64_t *control, const uint16_t *dispatch);
+uint32_t cons32_cpu_load_program_profile(void *state, const uint64_t *control,
+                                        const uint16_t *dispatch, uint32_t profile);
 /* Returns one on success and zero on an invalid word, address or phase. */
 uint32_t cons32_cpu_write_control(void *state, uint32_t address, uint64_t word);
 uint32_t cons32_cpu_write_dispatch(void *state, uint32_t address, uint32_t target);

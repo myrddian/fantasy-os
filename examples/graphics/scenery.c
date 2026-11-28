@@ -20,11 +20,11 @@ static const uint32_t sky_colors[SKY_BANDS] = {
     0x7CC0E8, 0x88CAEA, 0x94D4EC, 0xA4DCEC, 0xB4E4EC,
 };
 
-static void load_sky(void)
+static void load_sky(const DemoScenery *scenery)
 {
-    volatile uint32_t *tiles = (volatile uint32_t *)CONS32_TILE_RAM;
-    volatile uint16_t *map = CONS32_MAP(1);
-    volatile uint32_t *palette = CONS32_SCENE_PALETTE + 16 * SKY_BANK;
+    volatile uint32_t *tiles = scenery->tiles;
+    volatile uint16_t *map = scenery->map1;
+    volatile uint32_t *palette = scenery->palette + 16 * SKY_BANK;
 
     for (uint32_t band = 1; band <= SKY_BANDS; ++band) {
         palette[band] = sky_colors[band - 1];
@@ -38,10 +38,10 @@ static void load_sky(void)
     }
 }
 
-static void load_hills(void)
+static void load_hills(const DemoScenery *scenery)
 {
-    volatile uint32_t *tiles = (volatile uint32_t *)CONS32_TILE_RAM;
-    volatile uint16_t *map = CONS32_MAP(0);
+    volatile uint32_t *tiles = scenery->tiles;
+    volatile uint16_t *map = scenery->map0;
 
     for (uint32_t edge = 0; edge < 8; ++edge) {
         for (uint32_t y = 0; y < 8; ++y) {
@@ -92,10 +92,10 @@ static uint32_t cloud_color(int x, int y)
     return 0;
 }
 
-static void load_clouds(void)
+static void load_clouds(const DemoScenery *scenery)
 {
-    volatile uint32_t *tiles = (volatile uint32_t *)CONS32_TILE_RAM;
-    volatile uint16_t *map = CONS32_MAP(0);
+    volatile uint32_t *tiles = scenery->tiles;
+    volatile uint16_t *map = scenery->map0;
     uint32_t tile = CLOUD_FIRST;
 
     for (int ty = 0; ty < CLOUD_HEIGHT; ++ty) {
@@ -116,9 +116,9 @@ static void load_clouds(void)
     }
 }
 
-void demo_load_scenery(void)
+void demo_load_scenery(const DemoScenery *scenery)
 {
-    volatile uint32_t *palette = CONS32_SCENE_PALETTE + 16 * LAND_BANK;
+    volatile uint32_t *palette = scenery->palette + 16 * LAND_BANK;
 
     palette[1] = 0xA6D481;
     palette[2] = 0x508B66;
@@ -129,9 +129,7 @@ void demo_load_scenery(void)
     palette[7] = 0x719BA1;
     palette[8] = 0x6C939C;
 
-    load_sky();
-    load_hills();
-    load_clouds();
-    *CONS32_BG_CONTROL(0) = CONS32_BG_CTRL(1, 2, 1, 0, 0, 0, 0);
-    *CONS32_BG_CONTROL(1) = CONS32_BG_CTRL(1, 3, 1, 0, 0, 0, 0);
+    load_sky(scenery);
+    load_hills(scenery);
+    load_clouds(scenery);
 }

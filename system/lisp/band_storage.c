@@ -1,4 +1,5 @@
 #include "band.h"
+#include "device_bridge.h"
 #include "execution.h"
 #include "heap.h"
 
@@ -172,6 +173,12 @@ static bool find_published_slot(LispWorld *world, uint32_t *generation, uint32_t
 
 bool lisp_band_save(LispWorld *world, const char *entry_name)
 {
+#ifdef LISP_DEVICE_BRIDGE
+    if (!lisp_device_saveable(world)) {
+        lisp_error(world, "storage-condition: close the device sessions before saving");
+        return false;
+    }
+#endif
     if (lisp_workers_pending(world) || world->root_count != 0 ||
         (world->execution != NULL && world->execution->active != LISP_NO_PROCESS)) {
         lisp_error(world, "storage-condition: save requires a quiescent Lisp world");

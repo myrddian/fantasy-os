@@ -11,13 +11,24 @@ void gen_native(Gen *g, Node *n)
         gen_imm(g, OP_RDCTX, n->lhs->value); /* the operand word, a constant code */
         return;
     }
+    if ((Op)n->value == OP_WRCTX) {
+        gen_expr(g, n->rhs);
+        gen_imm(g, OP_WRCTX, n->lhs->value);
+        return;
+    }
     if (n->lhs != NULL) {
         gen_expr(g, n->lhs);
     }
     if (n->rhs != NULL) {
         gen_expr(g, n->rhs);
     }
-    gen_op(g, (Op)n->value);
+    if (n->args != NULL) {
+        gen_block_transfer(g, n);
+    } else if ((Op)n->value == OP_LOAD || (Op)n->value == OP_STORE) {
+        gen_scalar_access(g, (Op)n->value);
+    } else {
+        gen_op(g, (Op)n->value);
+    }
 }
 
 /* The block's instructions as written, each pinned against the peephole pass. */

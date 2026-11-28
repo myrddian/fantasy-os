@@ -180,6 +180,33 @@ typedef struct KTrapResult {
 int32_t TrapGuard(const KTrapGuard *guard);
 int32_t TrapTake(KTrapResult *out);
 
+/* Exports on the v5.1 kernel (spec/abi/kernel-v4.md). */
+#define KTRAP_DEVICE_REFUSAL 14u
+#define KTRAP_REFUSAL_WRITE 0x100u
+
+typedef struct KDeviceTrapGuard {
+    uint32_t pc;
+    uint32_t recovery_entry;
+    uint32_t fault_address;
+} KDeviceTrapGuard;
+
+typedef struct KTrapResultV2 {
+    KTrapResult trap;
+    uint32_t refusal_cause;
+} KTrapResultV2;
+
+#if __CONS32_PROFILE__
+int32_t DeviceFaultStrict(uint32_t strict);
+int32_t TrapGuardDevice(const KDeviceTrapGuard *guard);
+int32_t TrapTakeV2(KTrapResultV2 *out);
+uint32_t TimeEdges(void);
+int32_t TimeEdges64(uint32_t *hi, uint32_t *lo);
+int32_t SleepEdges(uint32_t edges);
+int32_t SleepUntil(uint32_t deadline);
+uint32_t WaitFrame(void);
+int32_t SoundWait(uint32_t mask);
+#endif
+
 /* The session program that /SYS/BOOT.CFG names (spec/abi/kernel-v1.md#session). */
 const char *SessionPath(void);
 

@@ -71,6 +71,11 @@ void cons32_devices_tick(uint8_t *state);
 uint32_t cons32_devices_irq(const uint8_t *state);
 uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
                             uint32_t lanes);
+uint64_t cons32_devices_bus_profile(uint8_t *state, uint32_t command, uint32_t address,
+                                    uint32_t data, uint32_t lanes, uint32_t profile);
+uint64_t cons32_video_bus_profile(uint8_t *state, uint32_t command, uint32_t address,
+                                  uint32_t data, uint32_t lanes, uint32_t waited,
+                                  uint32_t profile);
 uint64_t cons32_video_bus(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
                           uint32_t lanes, uint32_t waited);
 /* Reads a video register without modifying state. Returns 0 for an unreadable offset. */

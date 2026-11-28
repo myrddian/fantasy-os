@@ -19,11 +19,13 @@ V1_POOL_START :: 0x00800000
 V1_POOL_END :: 0x00C00000
 
 @(private = "file")
-INFO_WORDS :: 14
+INFO_WORDS :: 15
 @(private = "file")
 V1_INFO_WORDS :: 10
 @(private)
 CRASH_WORDS :: 32
+@(private)
+CRASH_VERSION_V2 :: 2
 @(private)
 TASK_WORDS :: 16
 @(private)
@@ -49,6 +51,7 @@ Kernel_Info :: struct {
 	symbol_table, symbol_count, symbol_capacity:      u32,
 	current_task, ticks:                              u32,
 	pool_start, pool_end, ram_size, shim_block:       u32,
+	crash_version:                                    u32,
 }
 
 // The info block v2 at 00001000, or when that holds no magic the v1 block at 003FFF00.
@@ -84,9 +87,10 @@ read_info_words :: proc(
 		return {}, .Bad_Version
 	}
 	info = Kernel_Info{words[1], words[2], words[3], words[4], words[5], words[6], words[7], words[8], words[9],
-		0, 0, 0, 0}
+		0, 0, 0, 0, 0}
 	if count == INFO_WORDS {
 		info.pool_start, info.pool_end, info.ram_size, info.shim_block = words[10], words[11], words[12], words[13]
+		info.crash_version = words[14]
 	}
 	return info, .None
 }
@@ -98,8 +102,11 @@ check_info :: proc(machine: ^Machine, info: Kernel_Info) -> (Kernel_Info, Kernel
 	   !fits(machine, info.shim_block, SYMBOL_CAPACITY * 2) {
 		return {}, .Bad_Layout
 	}
+	if info.crash_version != 0 && info.crash_version != CRASH_VERSION_V2 {
+		return {}, .Bad_Version
+	}
 	if info.task_capacity != KERNEL_TASKS || info.symbol_capacity > SYMBOL_CAPACITY ||
-	   !fits(machine, info.crash_record, CRASH_WORDS) ||
+	   !fits(machine, info.crash_record, crash_words(info)) ||
 	   !fits(machine, info.task_table, KERNEL_TASKS * TASK_WORDS) {
 		return {}, .Bad_Layout
 	}
@@ -111,6 +118,11 @@ check_info :: proc(machine: ^Machine, info: Kernel_Info) -> (Kernel_Info, Kernel
 		return {}, .Corrupt_Record
 	}
 	return info, .None
+}
+
+@(private)
+crash_words :: proc(info: Kernel_Info) -> int {
+	return CRASH_WORDS + int(info.crash_version == CRASH_VERSION_V2)
 }
 
 // The pool's size in pages, the most a task's heap can have.

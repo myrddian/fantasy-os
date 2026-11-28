@@ -33,9 +33,9 @@ resolve :: proc(state: ^Source) -> Diagnostic {
 			}
 		case .Context:
 			value, valid = parse_word(fixup.text)
-			limit := native.context_code_limit(fixup.op, state.version)
-			if !valid || value > limit {
-				message := fmt.tprintf("Context register code must be 0 to %d", limit)
+			if !valid || !native.context_code_valid(fixup.op, state.version, value) {
+				range := native.context_code_range(fixup.op, state.version)
+				message := fmt.tprintf("Context register code must be %s", range)
 				return {fixup.line, message}
 			}
 		}

@@ -1,4 +1,4 @@
-#include "kernel.h"
+#include "timing.h"
 
 /* The scheduler (spec/abi/kernel-v1.md#scheduling): the lock, the running task, task switches,
  * the interrupt handler, yield and sleep. The ready queues and the sleep list are in queue.c.
@@ -53,7 +53,11 @@ void sched_start(void)
 {
     __builtin_setivec(sched_interrupt);
     sched_set_period(TIMER_PERIOD_EDGES);
+#if __CONS32_PROFILE__
+    *CONS32_IRQ_ENABLE |= IRQ_TIMER_0 | IRQ_TIMER_1 | CONS32_IRQ_SOUND | CONS32_IRQ_VBLANK;
+#else
     *CONS32_IRQ_ENABLE |= IRQ_TIMER_0;
+#endif
     kernel_unlock();
 }
 
@@ -123,7 +127,7 @@ void Schedule(void)
     enter(next);
     taken = NULL;
     scheduling = false;
-    __builtin_switch_context_v5(prev->context, next->context);
+    switch_task_context(prev->context, next->context);
 }
 
 /* Trap entry has already disabled interrupts. Check the previous scheduler state before the
@@ -154,7 +158,7 @@ void sched_leave(void)
     Task *next = take_highest();
 
     enter(next);
-    __builtin_switch_context_v5(0, next->context);
+    switch_task_context(0, next->context);
     Panic("sched_leave resumed");
 }
 
@@ -177,18 +181,22 @@ static void tick(void)
     info_set(INFO_TICKS, ticks);
     queue_wake(ticks);
     slice_left--;
+#if !__CONS32_PROFILE__
     if (slice_left == 0) {
         Schedule();
     }
+#endif
 }
 
-/* The one interrupt handler. It serves the input FIFO first, so a reader it wakes is ready for
- * the tick, and then the timer. A task woken by either that outranks the running one runs at
- * once. */
+/* In v5.1, acknowledge recognized enabled sources and make all resulting waiters
+ * ready before making the scheduler decision. The legacy path retains its original order. */
 __interrupt void sched_interrupt(void)
 {
     uint32_t pending = *CONS32_IRQ_PENDING;
 
+#if __CONS32_PROFILE__
+    pending &= *CONS32_IRQ_ENABLE;
+#endif
     depth++;
     if ((pending & IRQ_INPUT) != 0) {
         input_interrupt();
@@ -196,7 +204,24 @@ __interrupt void sched_interrupt(void)
     if ((pending & IRQ_TIMER_0) != 0) {
         tick();
     }
+#if __CONS32_PROFILE__
+    if ((pending & IRQ_TIMER_1) != 0) {
+        alarm_interrupt();
+    }
+    if ((pending & CONS32_IRQ_VBLANK) != 0) {
+        frame_interrupt();
+    }
+    if ((pending & CONS32_IRQ_SOUND) != 0) {
+        sound_interrupt();
+    }
+    if (slice_left == 0) {
+        Schedule();
+    } else {
+        sched_preempt();
+    }
+#else
     sched_preempt();
+#endif
     depth--;
 }
 

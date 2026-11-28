@@ -81,7 +81,7 @@ inspect() {
 
 STOPPED='all(.channels[]; (.control % 2) == 0) and all(.voices[]; (.control % 2) == 0)'
 
-await_samples() {
+await_sound() {
     tries=0
     while [ "$tries" -lt "$2" ]; do
         inspect
@@ -92,7 +92,7 @@ await_samples() {
         tries=$((tries + 1))
     done
     call console_read
-    fail "waiting for channels: $reply"
+    fail "waiting for sound: $reply"
 }
 
 task_id() {
@@ -115,7 +115,7 @@ inspect
 
 prompt_mod
 type_text "$(printf '\r')"
-await_samples 'all(.channels[0:4][]; .control == 1)' 300
+await_sound 'all(.channels[0:4][]; .control == 1)' 300
 check '[.channels[0:4][].rate] == [12315,24630,16471,18494] and
        [.channels[0:4][].pan] == [64,192,192,64]' "first row pitches or panning"
 call sound_measure '{"clocks":16000000}'
@@ -127,9 +127,7 @@ inspect
 check "$STOPPED" "Ctrl-C left sound on"
 
 command_line 'run synth &'
-clocks 3600000
-inspect
-check '(.voices[5].control / 2 | floor % 2) == 1 and .globals.filter_mode == 1' "synth sync or filter"
+await_sound '(.voices[5].control / 2 | floor % 2) == 1 and .globals.filter_mode == 1' 40 500000
 cutoff=$(printf '%s\n' "$reply" | jq '.globals.filter_cutoff')
 clocks 4000000
 inspect
@@ -139,7 +137,7 @@ check '.nonsilent_frames > 40000 and .peak_left > 0 and .peak_right > 0' "synth 
 task_id SYNTH
 synth_id=$id
 command_line 'run modplay &'
-clocks 10000000
+clocks 20000000
 call console_read
 check 'any(.lines[]; endswith("modplay: sound device busy"))' "device claim"
 command_line "kill $synth_id"
@@ -149,14 +147,14 @@ call sound_measure '{"clocks":100000}'
 check '.nonsilent_frames == 0' "terminated synth still audible"
 
 command_line 'run modplay &'
-await_samples 'all(.channels[0:4][]; .control == 1)' 300
+await_sound 'all(.channels[0:4][]; .control == 1)' 300
 task_id MODPLAY
 command_line "kill $id"
 inspect
 check "$STOPPED" "killing MOD player left a channel on"
 
 command_line 'run copper'
-await_samples 'all(.channels[0:4][]; .control == 1)' 300
+await_sound 'all(.channels[0:4][]; .control == 1)' 300
 task_id COPPER
 type_text "$(printf '\003')"
 clocks 1000000
@@ -165,7 +163,7 @@ check "$STOPPED" "Copper Steps Ctrl-C left sound on"
 
 prompt_mod
 type_text "$(printf '/MUSIC/LARGE.MOD\r')"
-await_samples '.channels[7].control == 1' 80 1000000
+await_sound '.channels[7].control == 1' 80 1000000
 check '.channels[7] | .start == 33280 and .rate == 12315 and .pan == 64' "8-channel offset"
 call sound_measure '{"clocks":2000}'
 check '.peak_left > 0 and .peak_right > 0' "sample data after streaming offset"

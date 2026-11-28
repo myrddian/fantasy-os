@@ -43,13 +43,32 @@ enum {
     CONTEXT_PAIR_BASE,
     CONTEXT_PAIR_CURSOR,
     CONTEXT_PAIR_LIMIT,
+#if __CONS32_PROFILE__
+    CONTEXT_FAULT_COUNT,
+    CONTEXT_FAULT_FIRST,
+    CONTEXT_FAULT_KIND,
+    CONTEXT_FAULT_CONTROL,
+    CONTEXT_CLOCK_HIGH_LATCH,
+#endif
     CONTEXT_WORDS
 };
+
+#if __CONS32_PROFILE__
+#define switch_task_context(save, load) __builtin_switch_context_v5_1(save, load)
+#else
+#define switch_task_context(save, load) __builtin_switch_context_v5(save, load)
+#endif
 
 /* The records MCP reads (spec/abi/kernel-v2.md#records). */
 #define INFO_MAGIC_WORD 0x4B323343u /* "C32K" as little-endian bytes */
 #define TASK_CAPACITY 64u
+#if __CONS32_PROFILE__
+#define CRASH_RECORD_VERSION 2u
+#define CRASH_REFUSAL_CAUSE 32u
+#define CRASH_RECORD_WORDS 33u
+#else
 #define CRASH_RECORD_WORDS 32u
+#endif
 #define SYMBOL_CAPACITY 1024u
 #define SYMBOL_NAME_SIZE 24u
 #define SHIM_SIZE 8u
@@ -81,7 +100,8 @@ enum {
     INFO_POOL_START,
     INFO_POOL_END,
     INFO_RAM_SIZE,
-    INFO_SHIM_BLOCK
+    INFO_SHIM_BLOCK,
+    INFO_CRASH_VERSION
 };
 
 /* One export: a name and the function its shim jumps to. */
@@ -99,6 +119,13 @@ typedef struct KSymbol {
 
 /* One task table entry, 64 bytes (spec/abi/kernel-v1.md#task-table), as TaskInfo copies it. */
 typedef KTaskInfo KTaskEntry;
+
+#if __CONS32_PROFILE__
+typedef struct KEdge {
+    uint32_t lo;
+    uint32_t hi;
+} KEdge;
+#endif
 
 /* A task's control block. Task i runs on stack slot i and its table entry is entry i. */
 typedef struct Task {
@@ -118,6 +145,13 @@ typedef struct Task {
     uint32_t text_bytes;    /* .text starts at code_block, before .data and .bss */
     KTrapGuard trap_guard;   /* recovery_entry is zero when disarmed */
     KTrapResult trap_result; /* reason is zero when there is no unread record */
+#if __CONS32_PROFILE__
+    uint32_t trap_guard_address;
+    uint32_t trap_guard_opcode;
+    uint32_t trap_refusal_cause;
+    KEdge alarm;
+    uint32_t frame_stamp;
+#endif
     uint8_t *load_file;     /* while the task is in TaskRun: the object, read into a pool run */
     uint32_t load_file_pages;
     uint32_t load_block;    /* and the code block being linked, both freed if the task ends */
@@ -228,6 +262,9 @@ extern uint32_t kernel_crash_record[CRASH_RECORD_WORDS];
 void trap_init(void);
 void KernelTrap(void);
 void trap_task_release(Task *task);
+#if __CONS32_PROFILE__
+bool trap_guard_device_matches(const Task *task, uint32_t address, uint32_t kind);
+#endif
 
 /* heap.c: the runs of pages each task holds, at most TASK_RUNS: its heap's first run, a program's
  * arguments and its PagesTake and PagesTakeCode runs. */

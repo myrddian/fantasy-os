@@ -1,0 +1,164 @@
+; Block instruction entry and range checks. A21 is operation kind (move 0, fill 1, port 2).
+; A22 is unit size. A23–26 hold destination, source/value, remaining count and reverse mode.
+; A27–28 are inclusive range ends. A29 holds span minus one. A35–36 are range-check scratch.
+.traps trap_
+op_movew:
+    PASS_M A0 FOUR -> A22
+    PASS_M A0 ZERO -> A21 JMP block_entry
+op_moveb:
+    PASS_M A0 ONE -> A22
+    PASS_M A0 ZERO -> A21 JMP block_entry
+op_fillw:
+    PASS_M A0 FOUR -> A22
+    PASS_M A0 ONE -> A21 JMP block_entry
+op_fillb:
+    PASS_M A0 ONE -> A22
+    PASS_M A0 ONE -> A21 JMP block_entry
+op_outw:
+    PASS_M A0 FOUR -> A22
+    PASS_M A0 M2 -> A21
+
+block_entry:
+    ; Check and map all three stack homes before the temporary pop.
+    SUB A15 DSP -> A35 FLAGS
+    IF NC TRAP 1
+    SUB A35 M13 -> A35 FLAGS
+    IF NC TRAP 1
+    SUB A35 FOUR FLAGS
+    IF NC TRAP 1
+    EXTRACT A0 DSP 0 2 FLAGS
+    IF NZ TRAP 15
+    SUB A20 DSP -> A35 FLAGS
+    IF NC TRAP 15
+    SUB A35 M13 -> A35 FLAGS
+    IF NC TRAP 15
+    SUB A35 FOUR FLAGS
+    IF NC TRAP 15
+
+    PASS_L TOS ZERO -> A25 POP
+    PASS_L NOS ZERO -> A23
+    PASS_L TOS ZERO -> A24
+    PASS_L A25 ZERO -> TOS PUSH
+    AND TOS M10 -> A26
+    EXTRACT A0 TOS 0 31 -> A25 FLAGS
+    IF Z JMP block_zero
+
+    ; An explicit reverse count is valid only for MOVE with destination above source.
+    PASS_L A26 ZERO FLAGS
+    IF Z JMP block_width
+    PASS_L A21 ZERO FLAGS
+    IF NZ TRAP 15
+    PASS_L A24 ZERO -> M4
+    SUB A23 M4 FLAGS
+    IF NC TRAP 15
+    IF Z TRAP 15
+
+block_width:
+    SUB A22 FOUR FLAGS
+    IF NZ JMP block_byte_span
+
+    PASS_L A23 ZERO -> M4
+    EXTRACT A0 M4 0 2 FLAGS
+    IF NZ JMP block_word_address_error
+    SUB A21 ONE FLAGS
+    IF Z JMP block_word_span
+    PASS_L A24 ZERO -> M4
+    EXTRACT A0 M4 0 2 FLAGS
+    IF NZ JMP block_word_address_error
+
+block_word_span:
+    ; (n - 1) * 4 + 3 fits for n <= 0x40000000. The whole-space case then
+    ; necessarily fails the wrap or live-stack intersection check.
+    SUB A25 ONE -> M4
+    EXTRACT A0 M4 30 2 FLAGS
+    IF NZ TRAP 15
+    DEPOSIT A0 M4 2 30 -> A29
+    ADD A29 M15 -> A29 JMP block_destination_range
+block_byte_span:
+    SUB A25 ONE -> A29
+
+block_destination_range:
+    PASS_L A29 ZERO -> M4
+    SUB A21 M2 FLAGS
+    IF NZ JMP block_check_destination
+    PASS_M A0 M15 -> M4                ; port occupies one word
+block_check_destination:
+    PASS_L A23 ZERO -> A35
+    CALL block_range
+    PASS_L A36 ZERO -> A27
+
+    ; A subsequent native dispatch must still see this block opcode.
+    SUB A27 IR_ADDRESS FLAGS
+    IF NC JMP block_source_range
+    PASS_M A0 IR_ADDRESS -> A35
+    ADD A35 M15 -> A35
+    PASS_L A23 ZERO -> M5
+    SUB A35 M5 FLAGS
+    IF C TRAP 15
+
+block_source_range:
+    SUB A21 ONE FLAGS
+    IF Z JMP block_prepare
+    PASS_L A29 ZERO -> M4
+    PASS_L A24 ZERO -> A35
+    CALL block_range
+    PASS_L A36 ZERO -> A28
+    SUB A21 M2 FLAGS
+    IF NZ JMP block_prepare
+
+    ; OUTW reads ordinary RAM and writes one aligned port in a device window.
+    PASS_L A28 ZERO -> M4
+    SUB A20 M4 FLAGS
+    IF Z TRAP 15
+    IF NC TRAP 15
+    PASS_L A23 ZERO -> M5
+    EXTRACT A0 M5 16 16 -> A35
+    DEPOSIT A0 M0 12 4 -> M5
+    SUB A35 M5 -> A35 FLAGS
+    IF NC TRAP 15
+    ADD A4 ONE -> M5
+    SUB A35 M5 FLAGS
+    IF NC JMP block_prepare
+    IF Z JMP block_prepare
+    SUB A35 M12 FLAGS
+    IF NC TRAP 15
+    DEPOSIT A0 M15 4 2 -> M5
+    SUB A35 M5 FLAGS
+    IF C TRAP 15
+    JMP block_prepare
+
+; A35 is the start and M4 is the span-minus-one. Return the inclusive end in A36.
+block_range:
+    ADD A35 M4 -> A36 FLAGS
+    IF C TRAP 15
+    PASS_L A35 ZERO -> M5
+    SUB A15 M5 FLAGS
+    IF NC RET
+    IF Z RET
+    SUB A36 DSP FLAGS
+    IF C TRAP 15
+    RET
+
+block_word_address_error:
+    PASS_M A0 M4 LOAD                  ; report the failing unaligned byte address
+    HALT                               ; the bus rejects the access before it retires
+
+block_zero:
+    PASS_L A26 ZERO FLAGS
+    IF NZ TRAP 15
+    JMP block_done
+
+trap_15:
+    ADD A4 M15 -> A10
+    ADD A10 M13 -> M3 JMP trap_at_ir
+
+.traps
+trap_halt_15:
+    TRAP 15
+
+.dispatch 0x3e op_movew
+.dispatch 0x3f op_moveb
+.dispatch 0x40 op_fillw
+.dispatch 0x41 op_fillb
+.dispatch 0x42 op_outw
+.dispatch 0x11f trap_halt_15

@@ -1,13 +1,13 @@
 // expect: 0x301B
-// with: ../../../system/sound/mod_period.HC
-#include "../../../system/sound/mod.h"
+// with: ../../../system/libsnd/mod_period.c
+#include "../../../system/libsnd/mod.h"
 
 I32 main()
 {
-    if (ModNotePeriod(428, 15) != 431 || ModRate(431) != 12229 ||
-        ModNotePeriod(113, 7) != 108 || ModArpeggio(428, 0, 7) != 285 ||
-        ModArpeggio(120, 0, 7) != 113) {
+    if (mod_note_period(428, 15) != 431 || mod_rate(431) != 12229 ||
+        mod_note_period(113, 7) != 108 || mod_arpeggio(428, 0, 7) != 285 ||
+        mod_arpeggio(120, 0, 7) != 113) {
         return 0;
     }
-    return ModRate(ModNotePeriod(428, 0));
+    return mod_rate(mod_note_period(428, 0));
 }

@@ -30,7 +30,7 @@ uint32_t video_render_edges(uint32_t background_samples, uint32_t sprite_samples
 uint64_t video_submit(uint8_t *state)
 {
     if (video_read(state, VIDEO_STATE) != VIDEO_IDLE || video_blit_busy(state)) {
-        return BUS_FAILURE;
+        return BUS_REFUSAL(BUSY);
     }
 
     uint32_t size = video_read(state, VIDEO_SCENE_SIZE);

@@ -26,15 +26,19 @@ NATIVE_SOURCES = $(wildcard native/*.odin)
 HOSTFILE_SOURCES = $(wildcard simulator/hostfile/*.odin)
 MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u build/native-stack-v2.c32u \
                   build/native-stack-v3.c32u build/native-stack-v4.c32u build/native-stack-v5.c32u \
+                  build/native-stack-v5.1.c32u \
                   $(wildcard simulator/bindings/*.odin simulator/machine/*.odin) $(HOSTFILE_SOURCES)
 
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
         test-console test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime \
-        test-kernel test-ld ld-selfcheck test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
-        test-tools test-tools-text test-tools-more test-tools-help test-tools-fsck \
+        test-kernel test-kernel-v5.1 test-kernel-timing test-ld ld-selfcheck test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
+        test-tools test-tools-text test-tools-more test-tools-help test-tools-fsck test-device-abi \
+        test-libgfx test-libgfx-video test-gfx-demos test-libsnd test-block-access test-device-profile \
+        bench-libc-profile \
         test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
         test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-conditions test-lisp-band \
+        test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop demo-lisp-av \
         test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
         demo-synth demo-copper-blitter
@@ -163,6 +167,9 @@ build/native-stack-v4.c32u: microcode/native/stack-v4.uasm $(NATIVE_MICROCODE_SO
 build/native-stack-v5.c32u: microcode/native/stack-v5.uasm $(NATIVE_MICROCODE_SOURCES) build/cons32-microasm
 	build/cons32-microasm $< > $@.tmp && mv $@.tmp $@
 
+build/native-stack-v5.1.c32u: microcode/native/stack-v5.1.uasm $(NATIVE_MICROCODE_SOURCES) build/cons32-microasm
+	build/cons32-microasm --profile=5.1 $< > $@.tmp && mv $@.tmp $@
+
 build/pairs-demo.c32n: examples/pairs.s32 build/cons32-native
 	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
 
@@ -214,6 +221,7 @@ test-native: build/cons32-monitor build/pairs-demo.c32n build/cons32-mcp build/f
 	sh tests/integration/fontbin.sh build/cons32-fontgen assets/font8x16.txt build/font8x16.bin
 	sh tests/integration/native.sh build/cons32-native build/cons32-monitor build/pairs-demo.c32n build/cons32-mcp
 	sh tests/integration/native-v5.sh build/cons32-native build/cons32-monitor build/cons32-mcp
+	sh tests/integration/native-v5.1.sh build/cons32-native build/cons32-monitor
 
 build/cons32-disk: $(wildcard toolchain/disk/*.odin) | build
 	$(ODIN) build toolchain/disk $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@
@@ -253,24 +261,43 @@ build/graphics-fixture.c32n: tests/integration/graphics/fixture.c build/cons32cc
 
 GRAPHICS_DEMO_SOURCES = $(filter-out examples/graphics/demo-copper-blitter.c,$(wildcard examples/graphics/*.c))
 GRAPHICS_VBLANKS = 180
+GRAPHICS_GUEST_VBLANKS = 692
+GRAPHICS_GUEST_SOURCES = examples/graphics/guest/desktop.c examples/graphics/scenery.c \
+                        examples/graphics/emblem.c
+GRAPHICS_GUEST_PROGRAMS = build/programs/GFXDESK build/programs/GFXPANEL
 
 build/graphics-demo.c32n: $(GRAPHICS_DEMO_SOURCES) examples/graphics/demo.h build/cons32cc $(COMPILER_RUNTIME)
 	build/cons32cc --compile-all $(GRAPHICS_DEMO_SOURCES) -o $@
 
-demo-graphics: build/cons32-desktop build/graphics-demo.c32n
-	build/cons32-desktop build/graphics-demo.c32n
+build/graphics-demo.img: build/system.img
+	cp $< $@.tmp
+	printf 'SESSION=/DEMO/GFXDESK\n' > $@.cfg
+	build/cons32-disk $@.tmp write $@.cfg /SYS/BOOT.CFG
+	rm -f $@.cfg
+	mv $@.tmp $@
+
+demo-graphics: build/cons32-desktop build/kernel.c32n build/graphics-demo.img
+	build/cons32-desktop --disk build/graphics-demo.img build/kernel.c32n
 
 export-graphics: build/graphics-export.ppm
 
 # GRAPHICS_VBLANKS can change between invocations while the output path stays fixed.
 force-graphics-export:
 
-build/graphics-export.ppm: build/cons32-monitor build/graphics-demo.c32n Makefile force-graphics-export
-	build/cons32-monitor --native build/graphics-demo.c32n --vblanks $(GRAPHICS_VBLANKS) --frame $@
+build/graphics-export.ppm: build/cons32-monitor build/kernel.c32n build/graphics-demo.img \
+                           Makefile force-graphics-export
+	build/cons32-monitor --native build/kernel.c32n --disk build/graphics-demo.img \
+	    --vblanks $(GRAPHICS_GUEST_VBLANKS) --frame $@
 
 test-graphics: build/cons32-monitor build/graphics-fixture.c32n build/graphics-demo.c32n build/cons32-videobench
 	sh tests/integration/graphics.sh build/cons32-monitor build/graphics-fixture.c32n \
 	    build/graphics-demo.c32n $(GRAPHICS_VBLANKS) build/cons32-videobench
+
+test-gfx-demos: build/cons32-monitor build/cons32-desktop build/graphics-demo.c32n \
+                build/kernel.c32n build/graphics-export.ppm build/graphics-demo.img
+	sh tests/integration/graphics-guest.sh build/cons32-monitor build/cons32-desktop \
+	    build/kernel.c32n build/cons32-disk build/graphics-demo.c32n build/graphics-demo.img \
+	    build/graphics-export.ppm $(GRAPHICS_VBLANKS) $(GRAPHICS_GUEST_VBLANKS)
 
 test-copper-blitter: build/cons32-monitor build/demo-copper-blitter.c32n build/system.img
 	sh tests/integration/copper-blitter.sh build/cons32-monitor build/demo-copper-blitter.c32n build/system.img
@@ -309,6 +336,116 @@ build/libc-objs/%.o: compiler/runtime/%.c $(COMPILER_RUNTIME) kernel/include/ker
 
 build/libc.o: $(LIBC_OBJECTS) build/cons32-ld
 	build/cons32-ld --library $(addprefix --export ,$(LIBC_NAMES)) -o $@ $(LIBC_OBJECTS)
+
+# The profiled libc substitutes guest block transfers for the ordinary RAM path.
+PROFILE_LIBC_OBJECTS = build/libc-v5.1-objs/string.o build/libc-v5.1-objs/memory.o \
+                       $(filter-out build/libc-objs/string.o,$(LIBC_OBJECTS))
+
+build/libc-v5.1-objs/string.o: compiler/runtime/profile/string.c $(COMPILER_RUNTIME) build/cons32cc
+	mkdir -p $(@D)
+	build/cons32cc --isa=5.1 -o $@ $<
+
+build/libc-v5.1-objs/memory.o: compiler/runtime/profile/memory.c $(COMPILER_RUNTIME) build/cons32cc
+	mkdir -p $(@D)
+	build/cons32cc --isa=5.1 -o $@ $<
+
+build/libc-v5.1.o: $(PROFILE_LIBC_OBJECTS) build/cons32-ld
+	build/cons32-ld --library $(addprefix --export ,$(LIBC_NAMES)) -o $@ $(PROFILE_LIBC_OBJECTS)
+
+bench-libc-profile: build/cons32cc build/cons32-monitor
+	sh tests/integration/libc-profile-timing.sh build/cons32cc build/cons32-monitor compiler/runtime
+
+# LIBGFX exposes only the guest functions declared in cons32_gfx.h.
+LIBGFX_SOURCES = $(sort $(wildcard system/libgfx/*.c))
+LIBGFX_OBJECTS = $(patsubst system/libgfx/%.c,build/libgfx-objs/%.o,$(LIBGFX_SOURCES))
+LIBGFX_PROFILE_OBJECTS = $(patsubst system/libgfx/%.c,build/libgfx-v5.1-objs/%.o,$(LIBGFX_SOURCES))
+LIBGFX_NAMES = gfx_open gfx_close gfx_present gfx_reveal gfx_wait_frame gfx_clip gfx_pixel gfx_hline \
+               gfx_vline gfx_line gfx_rect gfx_fill gfx_palette_set gfx_palette_get gfx_bitmap_alloc \
+               gfx_bitmap_free gfx_bitmap_upload gfx_blit gfx_blit_key gfx_text gfx_font_reload \
+               gfx_damage_add gfx_damage_read gfx_damage_ack gfx_open_begin gfx_close_begin \
+               gfx_present_begin gfx_wait_frame_begin gfx_fill_begin gfx_rect_begin gfx_line_begin \
+               gfx_bitmap_upload_begin gfx_blit_begin gfx_text_begin gfx_progress gfx_step gfx_cancel \
+               gfx_tile_upload gfx_map_upload gfx_scene_palette_set gfx_scene_palette_get \
+               gfx_scene_size gfx_scene_background gfx_scene_sprite gfx_sprites_disable \
+               gfx_scene_compose gfx_scene_submit gfx_scene_poll gfx_scene_wait gfx_copper_begin \
+               gfx_copper_move gfx_copper_commit gfx_copper_disable gfx_copper_commit_begin \
+               gfx_copper_off_begin gfx_sin gfx_cos gfx_fixed_mul \
+               gfx_matrix_mul gfx_sprite_box gfx_buffered_bands
+
+build/libgfx-objs/%.o: system/libgfx/%.c $(wildcard system/libgfx/*.h) $(KERNEL_HEADERS) \
+                      $(COMPILER_RUNTIME) build/cons32cc
+	mkdir -p $(@D)
+	build/cons32cc --isa=5 -I kernel/include -o $@ $<
+
+build/libgfx-v5.1-objs/%.o: system/libgfx/%.c system/libgfx/internal.h $(KERNEL_HEADERS) \
+                           $(COMPILER_RUNTIME) build/cons32cc
+	mkdir -p $(@D)
+	build/cons32cc --isa=5.1 -I kernel/include -o $@ $<
+
+build/libgfx-objs/fixed.o build/libgfx-v5.1-objs/fixed.o: system/lisp/fixed_sine.h
+
+build/libgfx.o: $(LIBGFX_OBJECTS) build/cons32-ld
+	build/cons32-ld --library $(addprefix --export ,$(LIBGFX_NAMES)) -o $@ $(LIBGFX_OBJECTS)
+
+build/libgfx-v5.1.o: $(LIBGFX_PROFILE_OBJECTS) build/cons32-ld
+	build/cons32-ld --library $(addprefix --export ,$(LIBGFX_NAMES)) -o $@ $(LIBGFX_PROFILE_OBJECTS)
+
+LIBGFX_PROBE_SOURCES = $(sort $(wildcard tests/integration/kernel/libgfx/*.c))
+
+build/libgfx-probe.o: $(LIBGFX_PROBE_SOURCES) tests/integration/kernel/libgfx/probe.h \
+                     $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
+	build/cons32cc --compile-all --isa=5 -c -I kernel/include -o $@ $(LIBGFX_PROBE_SOURCES)
+
+build/libgfx-probe: build/libgfx-probe.o build/libgfx.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/libgfx-probe.o build/libgfx.o
+
+test-libgfx: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img build/libgfx-probe
+	sh tests/integration/kernel/libgfx.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
+	    build/system.img build/libgfx.o build/libgfx-probe
+
+build/libgfx-view.o: tests/integration/kernel/libgfx-view.HC $(KERNEL_HEADERS) \
+                    $(COMPILER_RUNTIME) build/cons32cc
+	build/cons32cc --isa=5 -I kernel/include -o $@ $<
+
+build/libgfx-view: build/libgfx-view.o build/libgfx.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/libgfx-view.o build/libgfx.o
+
+test-libgfx-video: build/cons32-monitor build/cons32-desktop build/kernel.c32n \
+                  build/cons32-disk build/system.img build/libgfx-view
+	sh tests/integration/kernel/libgfx_video.sh build/cons32-monitor build/cons32-desktop \
+	    build/kernel.c32n build/cons32-disk build/system.img build/libgfx-view
+
+# The guest sound library uses the ordinary explicit library-object convention.
+LIBSND_SOURCES = $(wildcard system/libsnd/*.c)
+LIBSND_HEADERS = $(wildcard system/libsnd/*.h)
+LIBSND_OBJECTS = $(patsubst system/libsnd/%.c,build/libsnd-objs/%.o,$(LIBSND_SOURCES))
+LIBSND_PROFILE_OBJECTS = $(patsubst system/libsnd/%.c,build/libsnd-v5.1-objs/%.o,$(LIBSND_SOURCES))
+LIBSND_EXPORTS = snd_init snd_shutdown snd_set_master snd_set_filter \
+                 snd_sample_begin snd_sample_write snd_sample_commit snd_sample_free snd_sample_upload \
+                 snd_sample_play snd_sample_stop snd_sample_position snd_sample_rate_hz snd_sample_rate_note \
+                 snd_voice_reserve snd_voice_start snd_voice_configure snd_voice_gate snd_voice_stop \
+                 snd_voice_inspect snd_voice_freq_hz snd_voice_freq_note \
+                 snd_music_reserve snd_music_release snd_music_start snd_music_stage snd_music_tune snd_music_stop \
+                 snd_mod_load_begin snd_mod_load_step snd_mod_load_cancel snd_mod_play snd_mod_pause snd_mod_resume \
+                 snd_mod_stop snd_mod_unload snd_mod_jump snd_mod_position snd_time snd_next_deadline snd_wait \
+                 snd_update snd_effect_sample snd_effect_sample_at snd_effect_synth snd_effect_synth_at \
+                 snd_effect_cancel
+
+build/libsnd-objs/%.o: system/libsnd/%.c $(LIBSND_HEADERS) $(COMPILER_RUNTIME) $(KERNEL_HEADERS) build/cons32cc
+	mkdir -p $(@D)
+	build/cons32cc -I kernel/include -o $@ $<
+
+build/libsnd-v5.1-objs/%.o: system/libsnd/%.c $(LIBSND_HEADERS) $(COMPILER_RUNTIME) \
+                           $(KERNEL_HEADERS) build/cons32cc
+	mkdir -p $(@D)
+	build/cons32cc --isa=5.1 -I kernel/include -o $@ $<
+
+build/libsnd.o: $(LIBSND_OBJECTS) build/cons32-ld
+	build/cons32-ld --library $(addprefix --export ,$(LIBSND_EXPORTS)) -o $@ $(LIBSND_OBJECTS)
+
+build/libsnd-v5.1.o: $(LIBSND_PROFILE_OBJECTS) build/cons32-ld
+	build/cons32-ld --library $(addprefix --export ,$(LIBSND_EXPORTS) snd_sample_wait) \
+	    -o $@ $(LIBSND_PROFILE_OBJECTS)
 
 # ld-symbols prints an object's symbol table for tests/ld; it is test tooling.
 build/ld-symbols: tests/ld/symbols.c | build
@@ -374,6 +511,7 @@ build/programs/MAKE: $(CONS32_MAKE_OBJECTS) build/libc.o build/cons32-ld
 
 # The kernel (spec/abi/kernel-v1.md). The test kernel replaces main.c with the unit tests.
 KERNEL_SOURCES = $(wildcard kernel/*.c)
+KERNEL_TIMING_SOURCES = $(wildcard kernel/timing/*.c)
 KERNEL_HEADERS = $(wildcard kernel/*.h kernel/include/*.h)
 KERNEL_CORE_SOURCES = $(filter-out kernel/main.c,$(KERNEL_SOURCES))
 # kernel/test/selfhost_main.c is the self-host kernel's KernelMain (test-selfhost), not a unit test.
@@ -384,27 +522,35 @@ KERNEL_TEST_SOURCES = $(KERNEL_CORE_SOURCES) $(filter-out kernel/test/selfhost_m
 # compiled on its own into build/kernel-objs; ld --nostdlib merges them into build/NAME.o;
 # scripts/words2c.sh turns that into build/NAME_object.c; and the boot stage is compiled with it
 # into build/NAME.c32n.
-KERNEL_OBJECT_CC = build/cons32cc --isa=5 -nostart -I kernel/include
+KERNEL_OBJECT_CC = build/cons32cc -nostart -I kernel/include
 KERNEL_RUNTIME_SOURCES = $(filter-out compiler/runtime/start.c compiler/runtime/libc_start.c \
                          compiler/runtime/buddy.c compiler/runtime/buddy_blocks.c, $(wildcard compiler/runtime/*.c))
 KERNEL_OBJECT_HEADERS = $(KERNEL_HEADERS) $(wildcard kernel/test/*.h) examples/sound/demo_boot.h
-BOOT_CC = build/cons32cc --compile-all --isa=5 -I kernel/include -I kernel
+BOOT_CC = build/cons32cc --compile-all -I kernel/include -I kernel
 BOOT_SOURCES = boot/stage.c kernel/elf.c kernel/reloc.c
 
-kernel_objects = $(patsubst %,build/kernel-objs/%.o,$(basename $(1) $(KERNEL_RUNTIME_SOURCES)))
+kernel_objects = $(patsubst %,build/kernel$(2)-objs/%.o,$(basename $(1) $(KERNEL_RUNTIME_SOURCES)))
 
 build/kernel-objs/%.o: %.c $(KERNEL_OBJECT_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
 	mkdir -p $(@D)
-	$(KERNEL_OBJECT_CC) -o $@ $<
+	$(KERNEL_OBJECT_CC) --isa=5 -o $@ $<
 
 build/kernel-objs/%.o: %.HC $(KERNEL_OBJECT_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
 	mkdir -p $(@D)
-	$(KERNEL_OBJECT_CC) -o $@ $<
+	$(KERNEL_OBJECT_CC) --isa=5 -o $@ $<
 
-# $(call kernel_image,NAME,SOURCES) defines build/NAME.c32n, a kernel of the SOURCES.
+build/kernel-v5.1-objs/%.o: %.c $(KERNEL_OBJECT_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	$(KERNEL_OBJECT_CC) --isa=5.1 -o $@ $<
+
+build/kernel-v5.1-objs/%.o: %.HC $(KERNEL_OBJECT_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	$(KERNEL_OBJECT_CC) --isa=5.1 -o $@ $<
+
+# $(call kernel_image,NAME,SOURCES,-v5.1) defines build/NAME.c32n. Omit the suffix for v5.0.
 define kernel_image
-build/$(1).o: $(call kernel_objects,$(2)) build/cons32-ld
-	build/cons32-ld --nostdlib -o $$@ $(call kernel_objects,$(2))
+build/$(1).o: $(call kernel_objects,$(2),$(3)) build/cons32-ld
+	build/cons32-ld --nostdlib -o $$@ $(call kernel_objects,$(2),$(3))
 
 build/$(1)_object.c: build/$(1).o scripts/words2c.sh
 	sh scripts/words2c.sh $$< >$$@.tmp
@@ -412,7 +558,7 @@ build/$(1)_object.c: build/$(1).o scripts/words2c.sh
 
 build/$(1).c32n: build/$(1)_object.c $(BOOT_SOURCES) kernel/elf.h kernel/reloc.h $(KERNEL_HEADERS) \
                  build/cons32cc $(COMPILER_RUNTIME)
-	$(BOOT_CC) -o $$@ $(BOOT_SOURCES) build/$(1)_object.c
+	$(BOOT_CC) --isa=$(if $(3),5.1,5) -o $$@ $(BOOT_SOURCES) build/$(1)_object.c
 endef
 
 SOUND_DEMOS = copper-steps synth
@@ -420,6 +566,12 @@ SOUND_DEMO_IMAGES = $(patsubst %,build/demo-%.c32n,$(SOUND_DEMOS))
 
 $(eval $(call kernel_image,kernel,$(KERNEL_SOURCES)))
 $(eval $(call kernel_image,kernel-test,$(KERNEL_TEST_SOURCES)))
+$(eval $(call kernel_image,kernel-v5.1,$(KERNEL_SOURCES) $(KERNEL_TIMING_SOURCES),-v5.1))
+$(eval $(call kernel_image,kernel-test-v5.1,$(KERNEL_TEST_SOURCES) $(KERNEL_TIMING_SOURCES),-v5.1))
+$(eval $(call kernel_image,kernel-timing-test,$(KERNEL_CORE_SOURCES) $(KERNEL_TIMING_SOURCES) \
+                            $(wildcard tests/kernel/timing/*.c),-v5.1))
+
+$(patsubst %.c,build/kernel-v5.1-objs/%.o,$(wildcard tests/kernel/timing/*.c)): tests/kernel/timing/fixture.h
 $(eval $(call kernel_image,kernel-selfhost,$(KERNEL_CORE_SOURCES) kernel/test/selfhost_main.c))
 $(eval $(call kernel_image,kernel-panic,$(KERNEL_CORE_SOURCES) tests/integration/kernel/panic_main.c))
 $(eval $(call kernel_image,kernel-sound-desktop,$(KERNEL_CORE_SOURCES) tests/integration/sound/desktop.HC))
@@ -452,13 +604,15 @@ SHELL_SOURCES = $(wildcard system/shell/*.HC)
 # Sources the shell and the tools share, such as error_text.HC, found with -I system/include.
 SYSTEM_INCLUDES = $(wildcard system/include/*.HC)
 TOOL_HELPERS = system/tools/tool.HC system/tools/path.HC system/tools/match.HC
-MOD_SOURCES = $(wildcard system/sound/mod_*.HC) system/sound/mod.h
+MOD_SOURCES = system/sound/mod_playback.HC
 COPBLIT_SOURCES = $(wildcard system/graphics/*.c)
 LISP_SOURCES = $(wildcard system/lisp/*.c)
 LISP_HEADERS = $(wildcard system/lisp/*.h)
 LISP_CORE = $(filter-out system/lisp/repl.c,$(LISP_SOURCES))
 LISP_COMPILER = $(wildcard system/lisp/compiler/*.LSP)
 LISP_SEED = system/lisp/seed/seed.lsp
+LISP_DEVICE_SOURCES = $(wildcard system/lisp/device/*.c system/lisp/device/*.HC)
+LISP_DEVICE_HEADERS = $(wildcard system/lisp/device/*.h)
 
 # Every program on the disk is compiled by cons32cc into build/system-objs or build/tst-objs, then
 # linked by cons32-ld with the C library into build/programs or build/tst. Each test program
@@ -559,11 +713,74 @@ build/system-objs/FSCK.o: system/tools/fsck_walk.HC
 build/system-objs/LISP.o: $(LISP_SOURCES) $(LISP_HEADERS) $(KERNEL_HEADERS) build/cons32cc \
                          $(COMPILER_RUNTIME)
 	mkdir -p $(@D)
-	build/cons32cc --compile-all --isa=5 -c -I kernel/include -o $@ $(LISP_SOURCES)
+	build/cons32cc --compile-all --isa=5 -c -I kernel/include -I system/lisp -o $@ $(LISP_SOURCES)
 
-$(SYSTEM_PROGRAMS): build/programs/%: build/system-objs/%.o build/libc.o build/cons32-ld
+# Opt-in device bridge. The default Lisp program retains its existing link inputs.
+build/system-objs/LISPAV.o: $(LISP_SOURCES) $(LISP_HEADERS) $(LISP_DEVICE_SOURCES) \
+                            $(LISP_DEVICE_HEADERS) $(KERNEL_HEADERS) build/cons32cc \
+                            $(COMPILER_RUNTIME)
 	mkdir -p $(@D)
-	build/cons32-ld --libc build/libc.o -o $@ $<
+	build/cons32cc --compile-all --isa=5 -c -I kernel/include -I system/lisp/device -I system/lisp \
+	    -o $@ $(LISP_SOURCES) $(LISP_DEVICE_SOURCES)
+
+build/programs/LISPAV: build/system-objs/LISPAV.o build/libgfx.o build/libsnd.o \
+                      build/libc.o build/cons32-ld
+	mkdir -p $(@D)
+	build/cons32-ld --libc build/libc.o -o $@ $< build/libgfx.o build/libsnd.o
+
+build/system-objs/LISPAV-v5.1.o: $(LISP_SOURCES) $(LISP_HEADERS) $(LISP_DEVICE_SOURCES) \
+                                 $(LISP_DEVICE_HEADERS) $(KERNEL_HEADERS) build/cons32cc \
+                                 $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc --compile-all --isa=5.1 -c -I kernel/include -I system/lisp/device -I system/lisp \
+	    -o $@ $(LISP_SOURCES) $(LISP_DEVICE_SOURCES)
+
+build/programs/LISPAV-v5.1: build/system-objs/LISPAV-v5.1.o build/libgfx-v5.1.o build/libsnd-v5.1.o \
+                           build/libc-v5.1.o build/cons32-ld
+	mkdir -p $(@D)
+	build/cons32-ld --libc build/libc-v5.1.o -o $@ $< build/libgfx-v5.1.o build/libsnd-v5.1.o
+
+build/lisp-device.img: build/system.img build/programs/LISPAV examples/lisp/avdemo.lsp
+	cp $< $@.tmp
+	build/cons32-disk $@.tmp put build/programs/LISPAV /BIN/LISPAV
+	build/cons32-disk $@.tmp put examples/lisp/avdemo.lsp /LISP/AVDEMO.LSP
+	mv $@.tmp $@
+
+build/system-objs/LISP-v5.1.o: $(LISP_SOURCES) $(LISP_HEADERS) $(KERNEL_HEADERS) build/cons32cc \
+                              $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc --compile-all --isa=5.1 -c -I kernel/include -I system/lisp -o $@ $(LISP_SOURCES)
+
+build/programs/LISP-v5.1: build/system-objs/LISP-v5.1.o build/libc-v5.1.o build/cons32-ld
+	mkdir -p $(@D)
+	build/cons32-ld --libc build/libc-v5.1.o -o $@ $<
+
+$(filter-out build/programs/COPBLIT,$(SYSTEM_PROGRAMS)): build/programs/%: build/system-objs/%.o build/libc.o build/cons32-ld
+	mkdir -p $(@D)
+	build/cons32-ld --libc build/libc.o -o $@ $< $(SOUND_LIBRARY)
+
+SOUND_PROGRAMS = $(addprefix build/programs/,MODPLAY COPPER SYNTH)
+$(SOUND_PROGRAMS): SOUND_LIBRARY = build/libsnd.o
+$(SOUND_PROGRAMS): build/libsnd.o
+
+build/programs/COPBLIT: build/system-objs/COPBLIT.o build/libgfx.o build/libc.o build/cons32-ld
+	mkdir -p $(@D)
+	build/cons32-ld --libc build/libc.o -o $@ $< build/libgfx.o
+
+build/system-objs/GFXDESK.o: $(GRAPHICS_GUEST_SOURCES) examples/graphics/demo.h $(KERNEL_HEADERS) \
+                             $(COMPILER_RUNTIME) build/cons32cc
+	mkdir -p $(@D)
+	build/cons32cc --compile-all --isa=5 -c -I kernel/include -o $@ $(GRAPHICS_GUEST_SOURCES)
+
+build/system-objs/GFXPANEL.o: examples/graphics/guest/panel.HC $(KERNEL_HEADERS) \
+                              $(COMPILER_RUNTIME) build/cons32cc
+	mkdir -p $(@D)
+	build/cons32cc --isa=5 -I kernel/include -o $@ $<
+
+$(GRAPHICS_GUEST_PROGRAMS): build/programs/%: build/system-objs/%.o build/libgfx.o \
+                                             build/libc.o build/cons32-ld
+	mkdir -p $(@D)
+	build/cons32-ld --libc build/libc.o -o $@ $< build/libgfx.o
 
 build/cons32-modgen: tools/modgen/main.odin | build
 	$(ODIN) build tools/modgen $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@
@@ -572,8 +789,8 @@ build/test.mod: build/cons32-modgen
 	$< > $@.tmp
 	mv $@.tmp $@
 
-build/system.img: $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) system/README.TXT system/BOOT.CFG build/cons32-disk \
-                  build/libc.o build/test.mod build/programs/CC build/programs/LD build/programs/MAKE \
+build/system.img: $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_PROGRAMS) system/README.TXT system/BOOT.CFG build/cons32-disk \
+                  build/libc.o build/libgfx.o build/libsnd.o build/test.mod build/programs/CC build/programs/LD build/programs/MAKE \
                   $(SYS_INCLUDE_FILES) $(SYS_HELP_FILES) $(SRC_T_FILES) $(SRC_T_INC_FILES) $(LISP_SEED) $(LISP_COMPILER)
 	rm -f $@.tmp
 	build/cons32-disk $@.tmp format
@@ -597,10 +814,14 @@ build/system.img: $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) system/README.TXT system/BO
 	build/cons32-disk $@.tmp put system/BOOT.CFG /SYS/BOOT.CFG
 	build/cons32-disk $@.tmp mkdir /SYS/LIB
 	build/cons32-disk $@.tmp put build/libc.o /SYS/LIB/LIBC.O
+	build/cons32-disk $@.tmp put build/libgfx.o /SYS/LIB/LIBGFX.O
+	build/cons32-disk $@.tmp put build/libsnd.o /SYS/LIB/LIBSND.O
 	build/cons32-disk $@.tmp put build/programs/MODPLAY /BIN/MODPLAY
 	build/cons32-disk $@.tmp put build/programs/COPPER /DEMO/COPPER
 	build/cons32-disk $@.tmp put build/programs/SYNTH /DEMO/SYNTH
 	build/cons32-disk $@.tmp put build/programs/COPBLIT /DEMO/COPBLIT
+	build/cons32-disk $@.tmp put build/programs/GFXDESK /DEMO/GFXDESK
+	build/cons32-disk $@.tmp put build/programs/GFXPANEL /DEMO/GFXPANEL
 	build/cons32-disk $@.tmp put build/test.mod /MUSIC/TEST.MOD
 	build/cons32-disk $@.tmp put build/programs/CC /BIN/CC
 	build/cons32-disk $@.tmp put build/programs/LD /BIN/LD
@@ -629,6 +850,64 @@ build/system.img: $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) system/README.TXT system/BO
 
 # The self-host disk: the system disk plus /SRC/CC, every source and header of CC and a MAKEFILE
 # generated from CONS32_CC_SOURCES, so the machine's build cannot drift from build/programs/CC.
+build/lisp-av-demo.lsp: examples/lisp/avdemo.lsp examples/lisp/avprofile.lsp | build
+	cat $^ > $@.tmp
+	mv $@.tmp $@
+
+# Test executables on the v5.0 development disk are not needed on the v5.1 Lisp disk.
+build/system-v5.1.img: build/system.img build/cons32-disk build/libc-v5.1.o build/libgfx-v5.1.o \
+                       build/libsnd-v5.1.o build/programs/LISPAV-v5.1 build/lisp-av-demo.lsp
+	cp $< $@.tmp
+	for f in $(TST_PROGRAMS); do \
+		build/cons32-disk $@.tmp rm "/BIN/TST/$$(basename "$$f" | tr a-z A-Z)" || exit 1; \
+	done
+	build/cons32-disk $@.tmp rm /BIN/TST
+	build/cons32-disk $@.tmp write build/libc-v5.1.o /SYS/LIB/LIBC.O
+	build/cons32-disk $@.tmp write build/libgfx-v5.1.o /SYS/LIB/LIBGFX.O
+	build/cons32-disk $@.tmp write build/libsnd-v5.1.o /SYS/LIB/LIBSND.O
+	build/cons32-disk $@.tmp write build/programs/LISPAV-v5.1 /BIN/LISP
+	build/cons32-disk $@.tmp put build/lisp-av-demo.lsp /LISP/AVDEMO.LSP
+	mv $@.tmp $@
+
+demo-lisp-av: build/cons32-desktop build/kernel-v5.1.c32n build/kernel-v5.1.o build/system-v5.1.img
+	build/cons32-desktop --disk build/system-v5.1.img --disk-out build/lisp-av-session.img \
+	    --symbols build/kernel-v5.1.o build/kernel-v5.1.c32n
+
+build/device-profile.o: tests/integration/kernel/device-profile.c $(KERNEL_HEADERS) \
+                        $(COMPILER_RUNTIME) build/cons32cc
+	build/cons32cc --isa=5.1 -I kernel/include -o $@ $<
+
+build/device-profile: build/device-profile.o build/libc-v5.1.o build/libgfx-v5.1.o \
+                      build/libsnd-v5.1.o build/cons32-ld
+	build/cons32-ld --libc build/libc-v5.1.o -o $@ $< build/libgfx-v5.1.o build/libsnd-v5.1.o
+
+test-device-profile: build/cons32-mcp build/kernel-v5.1.c32n build/system-v5.1.img build/device-profile
+	sh tests/integration/kernel/device_profile.sh build/cons32-mcp build/kernel-v5.1.c32n \
+	    build/cons32-disk build/system-v5.1.img build/device-profile build/libc-v5.1.o \
+	    build/libgfx-v5.1.o build/libsnd-v5.1.o build/programs/LISPAV-v5.1
+
+test-lisp-av: test-device-profile build/cons32-mcp build/kernel-v5.1.c32n build/system-v5.1.img
+	sh tests/integration/lisp_av.sh build/cons32-mcp build/kernel-v5.1.c32n \
+	    build/cons32-disk build/system-v5.1.img
+
+build/lisp-av-band.o: tests/kernel/lisp_av_band.c tests/kernel/lispband_module.c \
+                        tests/kernel/lispband_module.h $(LISP_CORE) $(LISP_HEADERS) \
+                        $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
+	build/cons32cc --compile-all --isa=5.1 -c -I kernel/include -I system/lisp -o $@ \
+	    tests/kernel/lisp_av_band.c tests/kernel/lispband_module.c $(LISP_CORE)
+
+build/lisp-av-band: build/lisp-av-band.o build/libc-v5.1.o build/cons32-ld
+	build/cons32-ld --libc build/libc-v5.1.o -o $@ $<
+
+build/lisp-av-capture.img: test-lisp-band build/cons32-mcp build/kernel-v5.1.c32n \
+                            build/system-v5.1.img build/lisp-av-band
+	sh tests/integration/lisp_av.sh build/cons32-mcp build/kernel-v5.1.c32n \
+	    build/cons32-disk build/system-v5.1.img $@ build/lisp-band.img build/lisp-av-band
+
+test-lisp-av-desktop: build/cons32-monitor build/cons32-desktop build/lisp-av-capture.img
+	sh tests/integration/lisp_av_frames.sh build/cons32-monitor build/cons32-desktop \
+	    build/kernel-v5.1.c32n build/lisp-av-capture.img
+
 build/selfhost/MAKEFILE: tests/selfhost/makefile.sh Makefile $(CONS32_CC_SOURCES) $(COMPILER_HEADERS)
 	mkdir -p $(@D)
 	sh tests/selfhost/makefile.sh "$(COMPILER_HEADERS)" $(CONS32_CC_SOURCES) >$@.tmp
@@ -653,6 +932,29 @@ test-kernel: build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c
 # The kernel scripts that drive the real kernel through MCP, each target under 60 seconds.
 KERNEL_DEPS = build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n build/cons32-disk \
               build/system.img build/cons32-ld
+
+build/kernel-profile-task.o: tests/integration/kernel/profile-task.HC $(KERNEL_HEADERS) \
+                             $(COMPILER_RUNTIME) build/cons32cc
+	build/cons32cc --isa=5.1 -I kernel/include -c -o $@ $<
+
+build/kernel-profile-task: build/kernel-profile-task.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/kernel-profile-task.o
+
+test-kernel-timing: build/kernel-timing-test.c32n build/libcons32.a $(MACHINE_SOURCES) \
+                    build/memory-demo.c32u build/pairs-demo.c32n
+	$(ODIN) test tests/timing $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/timing-test
+
+test-kernel-v5.1: build/cons32-mcp build/kernel-v5.1.c32n build/cons32-disk build/system.img \
+                  build/kernel-profile-task
+	sh tests/integration/kernel/profile.sh build/cons32-mcp build/kernel-v5.1.c32n \
+	    build/cons32-disk build/system.img build/kernel-profile-task
+
+test-block-access: build/cons32-mcp build/kernel-v5.1.c32n build/cons32cc build/cons32-ld \
+                   build/cons32-disk build/system.img build/libc-v5.1.o build/programs/LISP-v5.1 \
+                   build/cons32-native
+	sh tests/integration/kernel/block_access.sh build/cons32-mcp build/kernel-v5.1.c32n \
+	    build/cons32cc build/cons32-ld build/cons32-disk build/system.img build/libc-v5.1.o \
+	    build/programs/LISP-v5.1 build/cons32-native
 
 test-kernel-tools: $(KERNEL_DEPS) build/kernel.o build/kernel-panic.o $(BOOT_SOURCES)
 	sh tests/integration/kernel_tools.sh build/cons32-mcp build/cons32-monitor build/cons32cc \
@@ -683,6 +985,11 @@ test-kernel-make: $(KERNEL_DEPS) build/cons32-make build/libc.o
 	sh tests/integration/kernel/make.sh build/cons32-mcp build/kernel.c32n build/system.img \
 		build/cons32-make build/cons32cc build/cons32-ld build/libc.o
 
+# The shared guest device-library ABI with real host and guest CC/LD.
+test-device-abi: $(KERNEL_DEPS) build/libc.o
+	sh tests/integration/kernel/device_abi.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
+		build/cons32-ld build/cons32-disk build/system.img build/libc.o
+
 # The kernel scripts that together take over 60 seconds: the shell, session boot, the page pool and
 # the compiler and linker on CONS-32.
 test-kernel-slow: $(KERNEL_DEPS) build/libc.o
@@ -693,6 +1000,12 @@ test-sound-software: build/cons32-mcp build/kernel.c32n build/system.img $(SOUND
 	sh tests/integration/modgen.sh build/cons32-modgen build/test.mod
 	sh tests/integration/sound_kernel.sh build/cons32-mcp build/kernel.c32n build/system.img build/cons32-disk
 	sh tests/integration/sound/demos.sh build/cons32-mcp build/system.img $(SOUND_DEMO_IMAGES)
+
+test-libsnd: $(KERNEL_DEPS) build/cons32-monitor build/libc.o build/libsnd.o
+	sh tests/integration/kernel/snd_core.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
+		build/cons32-ld build/cons32-disk build/system.img build/libc.o build/libsnd.o
+	sh tests/integration/kernel/snd_music.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
+		build/cons32-ld build/cons32-monitor build/cons32-disk build/system.img build/libc.o build/libsnd.o
 
 # The debug view's tests run the fixtures in tests/debugview and boot the kernel from the system disk.
 DEBUGVIEW_FIXTURES = $(patsubst tests/debugview/%.s32,build/debugview/%.c32n,$(wildcard tests/debugview/*.s32))
@@ -733,16 +1046,13 @@ test-lisp-desktop-rebuild: test-lisp-compiler $(LISP_DESKTOP_DEPS)
 endif
 
 test-desktop: build/cons32-desktop build/cons32-disk build/devices-demo.c32n build/disk-read.c32n \
-              build/graphics-export.ppm build/kernel-sound-desktop.c32n build/system.img \
+              test-gfx-demos build/kernel-sound-desktop.c32n build/system.img \
               build/debugview/calls.c32n build/kernel.o build/demo-copper-blitter.c32n
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
 	    $(ODIN) test simulator/desktop $(ODIN_FLAGS) $(ODIN_STYLE) -vet $(SDL2_LINK) -out:build/desktop-test
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once build/devices-demo.c32n
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy sh tests/integration/desktop.sh \
 		build/cons32-desktop build/cons32-disk build/disk-read.c32n build/devices-demo.c32n build/kernel.o
-	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once \
-	    --vblanks $(GRAPHICS_VBLANKS) --frame build/desktop-graphics.ppm build/graphics-demo.c32n
-	cmp build/desktop-graphics.ppm build/graphics-export.ppm
 	sh tests/integration/copper-blitter.sh build/cons32-monitor build/demo-copper-blitter.c32n \
 	    build/system.img build/cons32-desktop
 	sh tests/integration/sound/desktop.sh build/cons32-desktop build/cons32-disk \
@@ -765,8 +1075,8 @@ check:
 # branch is offered for merge. Every suite is in exactly one of test and test-slow.
 test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
       test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime test-ld \
-      ld-selfcheck test-make make-selfcheck test-kernel test-kernel-tools test-kernel-make test-tools test-tools-text \
-      test-tools-more test-tools-help test-tools-fsck test-sound-software test-debugview test-debugui \
+      ld-selfcheck test-make make-selfcheck test-kernel test-kernel-v5.1 test-kernel-timing test-kernel-tools test-kernel-make test-tools test-tools-text test-block-access \
+      test-tools-more test-tools-help test-tools-fsck test-device-abi test-libgfx test-libsnd test-sound-software test-debugview test-debugui \
       test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-conditions
 
 
@@ -790,11 +1100,19 @@ test-lisp-compiler: build/cons32-mcp build/kernel.c32n build/cons32-disk build/s
 test-lisp-compiler-seed: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/lisp_compiler.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img seed
 
+test-lisp-devices: build/cons32-mcp build/kernel.c32n build/cons32-disk build/lisp-device.img
+	sh tests/integration/lisp_devices.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
+	    build/lisp-device.img
+
+test-lisp-device-band: test-lisp-band build/lisp-device.img
+	sh tests/integration/lisp_devices.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
+	    build/lisp-device.img build/lisp-band.img
+
 test-lisp-band: build/cons32-monitor build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/lisp_band.sh build/cons32-monitor build/cons32-mcp build/kernel.c32n \
 	    build/cons32-disk build/system.img build/lisp-band.img
 
-test-all: test test-slow test-desktop $(LISP_DESKTOP_TEST)
+test-all: test test-slow test-desktop $(LISP_DESKTOP_TEST) test-lisp-av test-lisp-av-desktop
 
 clean:
 	rm -rf build

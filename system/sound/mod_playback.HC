@@ -1,39 +1,9 @@
+#include <cons32.h>
+#include <cons32_snd.h>
 #include <kernel.h>
-#include <stdlib.h>
-
-#define MOD_API static
-#include "mod_parse.HC"
-#include "mod_period.HC"
-#include "mod_effects.HC"
-#include "mod_tick.HC"
 
 #define DEFAULT_MOD "/MUSIC/TEST.MOD"
-#define SAMPLE_CHUNK 32768
-#define EDGES_PER_KERNEL_TICK 160000u
 #define CTRL_C 3
-
-static class ModSong Song;
-static U8 Patterns[MOD_PATTERN_BYTES];
-
-static I32 ModLoadPatterns(const char *path)
-{
-    U8 header[MOD_HEADER_BYTES];
-    I32 size = FileRead(path, header, sizeof(header));
-    I32 read;
-
-    if (size < 0) {
-        return size;
-    }
-    if (!ModParseHeader(&Song, header, size)) {
-        return KERR_CORRUPT;
-    }
-    read = FileReadAt(path, Patterns, Song.pattern_bytes, MOD_HEADER_BYTES);
-    if (read != size) {
-        return read < 0 ? read : KERR_CORRUPT;
-    }
-    Song.patterns = Patterns;
-    return size;
-}
 
 static Bool ModInterrupted()
 {
@@ -45,97 +15,72 @@ static Bool ModInterrupted()
     return false;
 }
 
-static I32 ModLoadSamples(const char *path, I32 size)
+static I32 ModLoadFile(const char *path, U32 *omitted)
 {
-    U8 *buffer = malloc(SAMPLE_CHUNK);
-    Bool omitted = false;
+    I32 status = snd_mod_load_begin(path);
 
-    if (buffer == NULL) {
-        return KERR_NO_SPACE;
+    if (status != 0) {
+        return status;
     }
-    ModLayout(&Song, MOD_SAMPLE_RAM_BYTES);
-    for (U32 index = 1; index <= MOD_INSTRUMENTS; index++) {
-        class ModInstrument *instrument = &Song.instrument[index];
-        U32 length = instrument->length;
-
-        if (!instrument->loaded) {
-            omitted = omitted || length != 0;
-            continue;
+    do {
+        if (ModInterrupted()) {
+            snd_mod_load_cancel();
+            return CONS32_DEVICE_PENDING;
         }
-        for (U32 done = 0; done < length; done += SAMPLE_CHUNK) {
-            U32 chunk = length - done > SAMPLE_CHUNK ? SAMPLE_CHUNK : length - done;
-            I32 read;
-
-            if (ModInterrupted()) {
-                free(buffer);
-                return 1;
-            }
-            read = FileReadAt(path, buffer, chunk, instrument->file_offset + done);
-            if (read != size) {
-                free(buffer);
-                return read < 0 ? read : KERR_CORRUPT;
-            }
-            ModUploadBlock(instrument->address + done, buffer, chunk);
-        }
-    }
-    free(buffer);
-    if (omitted) {
-        "modplay: sample RAM full; some instruments are silent\n";
-    }
-    return 0;
+        status = snd_mod_load_step(omitted);
+    } while (status == CONS32_DEVICE_PENDING);
+    return status;
 }
 
-static U0 ModPlaySong()
+static I32 ModPlaySong()
 {
-    U32 origin = TimeMs();
-    U32 deadline = 0;
-    U32 part = EDGES_PER_KERNEL_TICK - 1;
+    I32 status = snd_mod_play();
+    SndEdge deadline;
 
-    ModStart(&Song);
-    while (!ModInterrupted()) {
-        U32 edges = ModTick(&Song);
-        U32 elapsed;
-
-        if (edges == 0) {
+    while (status == 0 && !ModInterrupted()) {
+        status = snd_update();
+        if (status == CONS32_DEVICE_PENDING) {
+            status = 0;
+            continue;
+        }
+        if (status < 0 || snd_next_deadline(&deadline) != 0) {
             break;
         }
-        part += edges;
-        deadline += 10 * (part / EDGES_PER_KERNEL_TICK);
-        part %= EDGES_PER_KERNEL_TICK;
-        elapsed = TimeMs() - origin;
-        if ((I32)(deadline - elapsed) > 0) {
-            TaskSleep(deadline - elapsed);
+        status = snd_wait(&deadline);
+        if (status == CONS32_DEVICE_PENDING) {
+            status = 0;
         }
     }
-    ModStop(&Song);
+    snd_mod_stop();
+    return status;
 }
 
 static I32 ModPlayFile(const char *path)
 {
-    I32 size = ModLoadPatterns(path);
-    I32 result;
+    U32 omitted;
+    SndModPosition position;
+    I32 status = snd_init();
 
-    if (size == KERR_CORRUPT) {
-        "modplay: invalid or truncated MOD\n";
-        return 1;
-    }
-    if (size < 0) {
-        "modplay: cannot read %s (%d)\n", path, size;
-        return 1;
-    }
-    if (SoundAcquire() != 0) {
+    if (status != 0) {
         "modplay: sound device busy\n";
         return 1;
     }
-    result = ModLoadSamples(path, size);
-    if (result > 0) {
-        return 0;
+    status = ModLoadFile(path, &omitted);
+    if (status == SND_MOD_CORRUPT) {
+        "modplay: invalid or truncated MOD\n";
+    } else if (status < 0) {
+        "modplay: cannot read %s (%d)\n", path, status;
+    } else if (status == 0) {
+        if (omitted != 0) {
+            "modplay: sample RAM full; some instruments are silent\n";
+        }
+        snd_mod_position(&position);
+        "Playing %s (%u channels). Ctrl-C stops playback.\n", path, position.channels;
+        status = ModPlaySong();
+        if (status < 0) {
+            "modplay: playback stopped (%d)\n", status;
+        }
     }
-    if (result < 0) {
-        "modplay: cannot load samples (%d)\n", result;
-        return 1;
-    }
-    "Playing %s (%u channels). Ctrl-C stops playback.\n", path, Song.channels;
-    ModPlaySong();
-    return 0;
+    snd_shutdown();
+    return status < 0;
 }

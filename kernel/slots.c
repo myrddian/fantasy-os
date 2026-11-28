@@ -47,4 +47,11 @@ void slots_fresh_context(uint32_t slot, void (*entry)(void), uint32_t ie, uint32
     context[CONTEXT_RS_BASE] = rs_base;
     context[CONTEXT_IE] = ie;
     pair_reset_context(context);
+#if __CONS32_PROFILE__
+    context[CONTEXT_FAULT_COUNT] = 0;
+    context[CONTEXT_FAULT_FIRST] = 0;
+    context[CONTEXT_FAULT_KIND] = 0;
+    context[CONTEXT_FAULT_CONTROL] = slot == 0;
+    context[CONTEXT_CLOCK_HIGH_LATCH] = 0;
+#endif
 }

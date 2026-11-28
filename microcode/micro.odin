@@ -13,14 +13,14 @@ L_Source :: enum u8 {A, TOS, NOS}
 M_Source :: enum u8 {
 	M0, M1, M2, M3, M4, M5, M6, M7, M8, M9, M10, M11, M12, M13, M14, M15,
 	ZERO, ONE, FOUR, TOS, NOS, NEXT_WORD, NPC, IR, DSP, RSP, RPOP, IE,
-	FAULT_ADDRESS, IR_ADDRESS,
+	FAULT_ADDRESS, IR_ADDRESS, CTX,
 }
 Dest_Kind :: enum u8 {NONE, A, M_SPACE}
 // The DEST field of a Dest_Kind.M_SPACE microword.
 Dest_M :: enum u8 {
 	M0, M1, M2, M3, M4, M5, M6, M7, M8, M9, M10, M11, M12, M13, M14, M15,
 	TOS, NOS, NPC, DSP, RSP, RPUSH, DS_LIMIT, DS_BASE, RS_LIMIT, RS_BASE, IE, FAULT_VECTOR,
-	MRET_CLEAR,
+	MRET_CLEAR, CTX,
 }
 Stack_Op :: enum u8 {NONE, PUSH, POP, POP2}
 Mem_Op :: enum u8 {NONE, LOAD, STORE, LOADB, STOREB}
@@ -62,7 +62,7 @@ encode :: proc(m: Micro) -> u64 {
 }
 
 // Unpacks a microword. It accepts exactly the words the C cons32_decode accepts.
-decode :: proc(word: u64) -> (Micro, bool) {
+decode :: proc(word: u64, extended := false) -> (Micro, bool) {
 	m := Micro {
 		seq       = Seq((word >> 60) & 15),
 		cond      = Cond((word >> 57) & 7),
@@ -79,7 +79,7 @@ decode :: proc(word: u64) -> (Micro, bool) {
 		position  = u8((word >> 5) & 31),
 		width     = u8(word & 31) + 1,
 	}
-	if validate(m) != "" {
+	if validate(m, extended) != "" {
 		return {}, false
 	}
 	return m, true
@@ -87,11 +87,11 @@ decode :: proc(word: u64) -> (Micro, bool) {
 
 // Applies the format-v1 decode validity rules. It returns "" for a valid microword and
 // otherwise a message naming the violation.
-validate :: proc(m: Micro) -> string {
+validate :: proc(m: Micro, extended := false) -> string {
 	if message := validate_sequencing(m); message != "" {
 		return message
 	}
-	return validate_fields(m)
+	return validate_fields(m, extended)
 }
 
 validate_sequencing :: proc(m: Micro) -> string {
@@ -128,17 +128,33 @@ validate_sequencing :: proc(m: Micro) -> string {
 	return ""
 }
 
-validate_fields :: proc(m: Micro) -> string {
-	reserved_m := m.m > .IR_ADDRESS
+indexed_context_valid :: proc(m: Micro, extended: bool, writes: bool) -> bool {
+	if !extended || m.alu != .PASS_M || m.l != .A || m.mem != .NONE || m.m == .RPOP ||
+	   (writes && m.m == .CTX) ||
+	   (m.dest_kind == .M_SPACE && Dest_M(m.dest) == .RPUSH) {
+		return false
+	}
+	if writes {
+		return (11 <= m.a && m.a <= 14) || m.a == 17
+	}
+	return 11 <= m.a && m.a <= 19
+}
+
+validate_fields :: proc(m: Micro, extended := false) -> string {
+	reserved_m := m.m > .CTX
 	if m.alu > .DEPOSIT || m.l > .NOS || reserved_m || m.dest_kind > .M_SPACE || m.mem > .STOREB {
 		return "Reserved field value"
 	}
 	if m.stack > .POP2 {
 		return "Reserved stack value"
 	}
-	reserved_dest := m.dest_kind == .M_SPACE && Dest_M(m.dest) > .MRET_CLEAR
+	reserved_dest := m.dest_kind == .M_SPACE && Dest_M(m.dest) > .CTX
 	if (m.dest_kind == .NONE && m.dest != 0) || reserved_dest {
 		return "Invalid destination"
+	}
+	writes_context := m.dest_kind == .M_SPACE && Dest_M(m.dest) == .CTX
+	if (m.m == .CTX || writes_context) && !indexed_context_valid(m, extended, writes_context) {
+		return "Invalid indexed context operation for the selected profile"
 	}
 	width := effective_width(m)
 	bitfield := m.alu == .EXTRACT || m.alu == .DEPOSIT || m.seq == .DISPATCH

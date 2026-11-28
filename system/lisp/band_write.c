@@ -99,6 +99,11 @@ static bool payload(LispWorld *world, BandGraph *graph, BandBuffer *out,
         return band_word(out, value[0]);
     case LISP_NATIVE_CODE:
         return code_record(graph, out, value);
+#ifdef LISP_DEVICE_BRIDGE
+    case LISP_DEVICE_HANDLE:
+        lisp_error(world, "storage-condition: world reaches an unsaveable device handle");
+        return false;
+#endif
     default:
         lisp_error(world, "storage-condition: world reaches an unsaveable object");
         return false;

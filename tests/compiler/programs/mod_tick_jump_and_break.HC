@@ -1,12 +1,14 @@
 // expect: 0x600D
-// with: ../../../system/sound/mod_parse.HC
-// with: ../../../system/sound/mod_period.HC
-// with: ../../../system/sound/mod_effects.HC
-// with: ../../../system/sound/mod_tick.HC
-#include "mod_fixture.h"
+// with: ../../../system/libsnd/mod_parse.c
+// with: ../../../system/libsnd/mod_period.c
+// with: ../../../system/libsnd/mod_effects.c
+// with: ../../../system/libsnd/mod_tick.c
+// with: ../../../system/libsnd/mod_channels.c
+// with: units/mod_device_fixture.c
+#include "mod_replay_fixture.h"
 
 static U8 Data[1084 + 3 * 1024];
-static class ModSong Song;
+static ModSong Song;
 
 I32 main()
 {

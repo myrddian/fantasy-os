@@ -1,0 +1,110 @@
+#include "probe.h"
+
+static void sibling(void)
+{
+    if (gfx_open(CONS32_GFX_DIRECT_640, 0) != CONS32_DEVICE_BUSY ||
+        gfx_pixel(0, 0, 1) != CONS32_DEVICE_INVALID ||
+        gfx_close_begin() != CONS32_DEVICE_INVALID) {
+        TaskExit(2);
+    }
+    TaskExit(17);
+}
+
+static int32_t damage_pages(void)
+{
+    Cons32GfxRect areas[CONS32_GFX_DAMAGE_LIMIT];
+    uint32_t count = 99, generation = 99;
+    CHECK(gfx_damage_read(areas, 0, &count, &generation) == CONS32_DEVICE_NO_SPACE);
+    CHECK(count == 99 && generation == 99);
+    CHECK(gfx_damage_read(areas, CONS32_GFX_DAMAGE_LIMIT, &count, &count) == CONS32_DEVICE_INVALID);
+    CHECK(count == 99);
+    OK(gfx_damage_read(areas, CONS32_GFX_DAMAGE_LIMIT, &count, &generation));
+    CHECK(count == 1 && areas[0].width == 1024u && areas[0].height == 768u);
+    OK(gfx_damage_ack(generation));
+    CHECK(gfx_damage_ack(generation) == CONS32_DEVICE_CONFLICT);
+
+    OK(gfx_fill(0, 0, 32, 32, 31));
+    CHECK(PIXEL_1024(31, 31) == 31);
+    uint32_t fence;
+    uint32_t before = *CONS32_RASTER_FLIPS_1024;
+    OK(gfx_present(&fence));
+    CHECK(fence == before + 1u && PIXEL_1024(31, 31) != 31);
+
+    OK(gfx_damage_read(areas, CONS32_GFX_DAMAGE_LIMIT, &count, &generation));
+    CHECK(count == 1 && areas[0].width == 1024u);
+    OK(gfx_damage_ack(generation));
+    Cons32GfxRect mark = {10, 20, 4, 5};
+    OK(gfx_damage_add(&mark));
+    CHECK(gfx_damage_ack(generation) == CONS32_DEVICE_CONFLICT);
+    OK(gfx_damage_read(areas, CONS32_GFX_DAMAGE_LIMIT, &count, &generation));
+    CHECK(count == 1 && areas[0].x == 10 && areas[0].y == 20);
+    OK(gfx_damage_ack(generation));
+    OK(gfx_present(&fence));
+    CHECK(PIXEL_1024(31, 31) == 31);
+    OK(gfx_damage_read(areas, CONS32_GFX_DAMAGE_LIMIT, &count, &generation));
+    CHECK(count == 1 && areas[0].width == 4 && areas[0].height == 5);
+    return 0;
+}
+
+static int32_t close_while_busy(void)
+{
+    uint32_t before = *CONS32_RASTER_FLIPS_1024;
+    CHECK(gfx_fill_begin(0, 0, 1024, 768, 29) == CONS32_DEVICE_PENDING);
+    CHECK(gfx_step(0, 0, 0) == CONS32_DEVICE_PENDING);
+    CHECK((*CONS32_BLIT_STATUS & CONS32_BLIT_BUSY) != 0);
+    *CONS32_RASTER_FLIP = CONS32_BUFFER_1024;
+    CHECK((*CONS32_RASTER_BUFFER_STATUS & CONS32_BUFFER_PENDING(CONS32_BUFFER_1024)) != 0);
+    CHECK(gfx_close_begin() == CONS32_DEVICE_PENDING);
+    CHECK((*CONS32_RASTER_BUFFER_STATUS & CONS32_BUFFER_PENDING(CONS32_BUFFER_1024)) == 0);
+    CHECK((*CONS32_BLIT_STATUS & CONS32_BLIT_BUSY) != 0);
+
+    Cons32DeviceStatus progress;
+    do {
+        progress = gfx_step(0, 0, 0);
+        if (progress == CONS32_DEVICE_PENDING) {
+            TaskYield();
+        }
+    } while (progress == CONS32_DEVICE_PENDING);
+    CHECK(progress == CONS32_DEVICE_OK);
+    CHECK(*CONS32_RASTER_FLIPS_1024 == before);
+    CHECK((*CONS32_BLIT_STATUS & CONS32_BLIT_BUSY) == 0);
+    return 0;
+}
+
+static int32_t cancel_external_flip(void)
+{
+    OK(gfx_open(CONS32_GFX_BUFFERED_640, CONS32_GFX_TEXT_OVERLAY));
+    CHECK(*CONS32_MODE == 2);
+    CHECK(gfx_present_begin() == CONS32_DEVICE_PENDING);
+    CHECK(gfx_step(0, 0, 0) == CONS32_DEVICE_PENDING);
+    *CONS32_GRAPHICS_RELEASE = 1;
+    CHECK(gfx_step(0, 0, 0) == CONS32_DEVICE_CONFLICT);
+    OK(gfx_close());
+    return 0;
+}
+
+int32_t probe_sessions(void)
+{
+    uint32_t original_mode = *CONS32_MODE, original_raster = *CONS32_VIDEO_RASTER;
+    CHECK(gfx_open(CONS32_GFX_DEFAULT, CONS32_GFX_TEXT_OVERLAY) == CONS32_DEVICE_INVALID);
+    CHECK(*CONS32_MODE == original_mode);
+    __builtin_di();
+    int32_t irq_status = gfx_open_begin(CONS32_GFX_DEFAULT, 0);
+    uint32_t enabled = __builtin_rdctx(7);
+    __builtin_ei();
+    CHECK(irq_status == CONS32_DEVICE_BUSY && enabled == 0);
+    OK(gfx_open(CONS32_GFX_DEFAULT, 0));
+    CHECK(*CONS32_VIDEO_RASTER == 1 && *CONS32_RASTER_BUFFER_CONTROL == CONS32_BUFFER_1024);
+    int32_t task = TaskSpawnFn(sibling, "gfx-sibling", 1, 0);
+    CHECK(task > 0 && TaskWait(task) == 17);
+    int32_t result = damage_pages();
+    if (result) {
+        return result;
+    }
+    result = close_while_busy();
+    if (result) {
+        return result;
+    }
+    CHECK(*CONS32_MODE == original_mode && *CONS32_VIDEO_RASTER == original_raster);
+    return cancel_external_flip();
+}

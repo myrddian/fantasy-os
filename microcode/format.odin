@@ -10,8 +10,8 @@ FORMAT_BUFFER_SIZE :: 160
 // Renders a microword as canonical source (format-v1 trace format) into buffer and returns
 // the text, which aliases buffer. It returns "" for an invalid word. A buffer shorter than
 // FORMAT_BUFFER_SIZE may truncate the text.
-format :: proc(word: u64, buffer: []byte) -> string {
-	m, valid := decode(word)
+format :: proc(word: u64, buffer: []byte, extended := false) -> string {
+	m, valid := decode(word, extended)
 	if !valid {
 		return ""
 	}

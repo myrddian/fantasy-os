@@ -5,17 +5,18 @@ import "core:os"
 import "cons32:microcode"
 
 main :: proc() {
-	if len(os.args) != 2 {
-		fmt.eprintln("Usage: cons32-microasm SOURCE.uasm > PROGRAM.c32u")
+	extended := len(os.args) == 3 && os.args[1] == "--profile=5.1"
+	if len(os.args) != 2 && !extended {
+		fmt.eprintln("Usage: cons32-microasm [--profile=5.1] SOURCE.uasm > PROGRAM.c32u")
 		os.exit(2)
 	}
-	if !assemble_file(os.args[1]) {
+	if !assemble_file(os.args[len(os.args) - 1], extended) {
 		os.exit(1)
 	}
 }
 
-assemble_file :: proc(path: string) -> bool {
-	program, diagnostic := assemble_path(path)
+assemble_file :: proc(path: string, extended := false) -> bool {
+	program, diagnostic := assemble_path(path, extended)
 	if diagnostic.message != "" {
 		if diagnostic.line == 0 {
 			fmt.eprintln(diagnostic.message)

@@ -11,9 +11,10 @@ trace :: proc(system: ^machine.Machine, before, after: machine.State) {
 	// The instruction signal is the MIR, so the word that retired is the one held before the edge.
 	word := before.instruction
 	buffer: [microcode.FORMAT_BUFFER_SIZE]byte
-	source := microcode.format(word, buffer[:])
+	extended := before.native.bus_profile == cpu.BUS_PROFILE_V5_1
+	source := microcode.format(word, buffer[:], extended)
 	fmt.printf("clock %02d  uPC %03X  %s", after.clocks, before.micro_pc, source)
-	micro, valid := microcode.decode(word)
+	micro, valid := microcode.decode(word, extended)
 	if !valid {
 		fmt.println()
 		return
@@ -73,6 +74,8 @@ destination_value :: proc(
 			return bit_value(system, micro, after, .IE), true
 		case .FAULT_VECTOR:
 			return bit_value(system, micro, after, .Fault_Vector), true
+		case .CTX:
+			return microcode.alu_value(micro, after.a_operand, after.m_operand), true
 		case .MRET_CLEAR:
 			// The value is ignored, so the trace prints the ALU result.
 			return microcode.alu_value(micro, after.a_operand, after.m_operand), true

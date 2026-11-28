@@ -33,6 +33,11 @@ enum register_index {
 #define INPUT_CAPACITY UINT32_C(32)
 #define DISK_CLOCKS UINT32_C(32)
 #define BUS_FAILURE (CONS32_BUS_READY | CONS32_BUS_ERROR)
+#define BUS_REFUSAL(kind) (CONS32_BUS_READY | CONS32_BUS_REFUSED | \
+                           ((uint64_t)CONS32_REFUSAL_ ## kind << CONS32_BUS_REFUSAL_SHIFT))
+
+uint64_t device_bus_reply(uint64_t reply, uint32_t profile, bool write, uint32_t lanes);
+
 #define TEXT_MODES UINT32_C(3)
 #define CURSOR_STYLE_RESET UINT32_C(0xfe03)
 #define IRQ_MASK UINT32_C(0x7f)

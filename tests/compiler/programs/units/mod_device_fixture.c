@@ -1,0 +1,14 @@
+/* This monitor fixture has a single thread in place of the kernel's task owner. */
+#include "../../../../system/libsnd/internal.h"
+#include "../../../../system/libsnd/backend.c"
+#include "../../../../system/libsnd/channels.c"
+#include "../../../../system/libsnd/lanes.c"
+#include "../../../../system/libsnd/music_channels.c"
+#include "../../../../system/libsnd/samples.c"
+
+SndSession snd_session;
+
+Cons32DeviceStatus snd_owner(void)
+{
+    return CONS32_DEVICE_OK;
+}

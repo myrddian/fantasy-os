@@ -2,19 +2,10 @@
 
 #include <string.h>
 
-MOD_API U0 ModStop(class ModSong *song)
+void mod_reset(ModSong *song, uint32_t order)
 {
-    for (U32 channel = 0; channel < MOD_CHANNELS; channel++) {
-        *CONS32_CHANNEL_CONTROL(channel) = 0;
-    }
-    song->finished = true;
-}
-
-MOD_API U0 ModStart(class ModSong *song)
-{
-    ModStop(song);
     memset(song->track, 0, sizeof(song->track));
-    song->order = 0;
+    song->order = order;
     song->row = 0;
     song->tick = 0;
     song->delay = 0;
@@ -22,14 +13,10 @@ MOD_API U0 ModStart(class ModSong *song)
     song->speed = 6;
     song->tempo = 125;
     song->finished = false;
-    for (U32 channel = 0; channel < song->channels; channel++) {
-        U32 side = channel % 4;
-
-        *CONS32_CHANNEL_PAN(channel) = side == 0 || side == 3 ? 64 : 192;
-    }
+    song->status = CONS32_DEVICE_OK;
 }
 
-static U0 ModPatternLoop(class ModSong *song, class ModTrack *track, U32 count)
+static void mod_pattern_loop(ModSong *song, ModTrack *track, uint32_t count)
 {
     if (count == 0) {
         track->loop_row = song->row;
@@ -45,10 +32,10 @@ static U0 ModPatternLoop(class ModSong *song, class ModTrack *track, U32 count)
     }
 }
 
-static U0 ModFlowCommand(class ModSong *song, class ModTrack *track)
+static void mod_flow_command(ModSong *song, ModTrack *track)
 {
-    U32 hi = track->param >> 4;
-    U32 lo = track->param & 15;
+    uint32_t hi = track->param >> 4;
+    uint32_t lo = track->param & 15;
 
     switch (track->effect) {
     case 0xB:
@@ -62,38 +49,57 @@ static U0 ModFlowCommand(class ModSong *song, class ModTrack *track)
         break;
     case 0xE:
         if (hi == 6) {
-            ModPatternLoop(song, track, lo);
+            mod_pattern_loop(song, track, lo);
         } else if (hi == 0xE) {
             song->delay = lo;
         }
         break;
-    case 0xF:
-        if (track->param == 0) {
-            song->finished = true;
-        } else if (track->param < 32) {
-            song->speed = track->param;
-        } else {
-            song->tempo = track->param;
-        }
-        break;
     }
 }
 
-static U0 ModReadRow(class ModSong *song)
+static void mod_row_tempo(ModSong *song, const uint8_t *cell)
 {
-    U32 pattern = song->orders[song->order];
-    U8 *cell = song->patterns + (pattern * MOD_ROWS + song->row) * song->channels * 4;
+    uint32_t speed = song->speed;
+    uint32_t tempo = song->tempo;
 
+    for (uint32_t channel = 0; channel < song->channels; channel++, cell += 4) {
+        if ((cell[2] & 15) == 0xF) {
+            uint32_t param = cell[3];
+
+            if (param == 0) {
+                song->finished = true;
+                return;
+            }
+            if (param < 32) {
+                speed = param;
+            } else {
+                tempo = param;
+            }
+        }
+    }
+    song->speed = speed;
+    song->tempo = tempo;
+}
+
+static void mod_read_row(ModSong *song)
+{
+    uint32_t pattern = song->orders[song->order];
+    const uint8_t *cell = song->patterns + (pattern * MOD_ROWS + song->row) * song->channels * 4;
+
+    mod_row_tempo(song, cell);
+    if (song->finished) {
+        return;
+    }
     song->jump_order = -1;
     song->break_row = -1;
     song->loop_row = -1;
-    for (U32 channel = 0; channel < song->channels; channel++) {
-        ModReadCell(song, channel, cell + channel * 4);
-        ModFlowCommand(song, &song->track[channel]);
+    for (uint32_t channel = 0; channel < song->channels; channel++) {
+        mod_read_cell(song, channel, cell + channel * 4);
+        mod_flow_command(song, &song->track[channel]);
     }
 }
 
-static U0 ModNextRow(class ModSong *song)
+static void mod_next_row(ModSong *song)
 {
     if (song->jump_order < 0 && song->break_row < 0) {
         if (song->loop_row >= 0) {
@@ -110,26 +116,25 @@ static U0 ModNextRow(class ModSong *song)
     if (song->order >= song->order_count) {
         song->order = 0;
     }
-    for (U32 channel = 0; channel < song->channels; channel++) {
+    for (uint32_t channel = 0; channel < song->channels; channel++) {
         song->track[channel].loop_row = 0;
         song->track[channel].loop_count = 0;
     }
 }
 
-MOD_API U32 ModTick(class ModSong *song)
+uint32_t mod_tick(ModSong *song)
 {
     if (song->finished) {
         return 0;
     }
     if (song->tick == 0 && !song->delayed) {
-        ModReadRow(song);
+        mod_read_row(song);
         if (song->finished) {
-            ModStop(song);
             return 0;
         }
     }
-    for (U32 channel = 0; channel < song->channels; channel++) {
-        ModEffectTick(song, channel);
+    for (uint32_t channel = 0; channel < song->channels; channel++) {
+        mod_effect_tick(song, channel);
     }
     song->tick++;
     if (song->tick >= song->speed) {
@@ -139,7 +144,7 @@ MOD_API U32 ModTick(class ModSong *song)
             song->delayed = true;
         } else {
             song->delayed = false;
-            ModNextRow(song);
+            mod_next_row(song);
         }
     }
     return 40000000u / song->tempo;

@@ -1,4 +1,5 @@
 #include "kernel.h"
+#include "timing.h"
 
 #include <string.h>
 
@@ -209,6 +210,10 @@ void task_release(Task *task, int32_t code)
         Panic("the idle task ended");
     }
     sched_remove(task);
+#if __CONS32_PROFILE__
+    alarm_task_end(task);
+    event_task_end(task);
+#endif
     trap_task_release(task);
     pair_task_release(task);
     sound_task_end(task);

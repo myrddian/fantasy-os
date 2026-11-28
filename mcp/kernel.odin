@@ -86,6 +86,9 @@ Crash_Summary :: struct {
 	ds_limit, ds_base, rs_limit, rs_base: u32,
 	ie:                                   u32,
 	backtrace:                            []Frame_Symbol,
+	record_version:                       Maybe(u32) `json:"record_version,omitempty"`,
+	refusal_cause:                        Maybe(u32) `json:"refusal_cause,omitempty"`,
+	refusal_name:                         Maybe(string) `json:"refusal_name,omitempty"`,
 }
 
 // stopped is true when the CPU halted or faulted. delivery_in_progress means the trap frame's
@@ -124,11 +127,20 @@ crash_report :: proc(system: ^machine.Machine, call: Reply) -> bool {
 		for address, index in record.backtrace {
 			backtrace[index] = {address, crash_symbol(report.view, address)}
 		}
-		result.crash = Crash_Summary{
+		summary := Crash_Summary{
 			record.sequence, record.task, record.name, record.reason, record.pc,
 			crash_symbol(report.view, record.pc), record.npc, record.fault_address, record.dsp, record.rsp,
 			record.fp, record.ds_limit, record.ds_base, record.rs_limit, record.rs_base, record.ie, backtrace,
+			nil, nil, nil,
 		}
+		if record.version != 0 {
+			summary.record_version = record.version
+			summary.refusal_cause = record.refusal_cause
+			if record.refusal_cause != 0 {
+				summary.refusal_name = cpu.refusal_name(record.refusal_cause)
+			}
+		}
+		result.crash = summary
 	}
 	return large_result(call, result)
 }

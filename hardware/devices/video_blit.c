@@ -93,7 +93,7 @@ static void admit(uint8_t *state, const VideoBlit *blit)
 uint64_t video_blit_start(uint8_t *state, uint32_t value)
 {
     if (value < VIDEO_BLIT_COPY || value > VIDEO_BLIT_COLOR_KEY) {
-        return BUS_FAILURE;
+        return BUS_REFUSAL(VALUE);
     }
 
     VideoBlit blit = {

@@ -68,8 +68,18 @@ static void submit_scene(uint32_t frame)
 int main(void)
 {
     draw_desktop();
-    demo_load_scenery();
-    demo_load_emblem();
+    DemoScenery scenery = {
+        (volatile uint32_t *)CONS32_TILE_RAM, CONS32_MAP(0), CONS32_MAP(1), CONS32_SCENE_PALETTE,
+    };
+    demo_load_scenery(&scenery);
+    demo_load_emblem(scenery.tiles + 8 * DEMO_EMBLEM_BASE, scenery.palette);
+    *CONS32_BG_CONTROL(0) = CONS32_BG_CTRL(1, 2, 1, 0, 0, 0, 0);
+    *CONS32_BG_CONTROL(1) = CONS32_BG_CTRL(1, 3, 1, 0, 0, 0, 0);
+    volatile uint32_t *sprite = CONS32_SPRITE(0);
+    sprite[0] = CONS32_PACK_XY(DEMO_SCENE_WIDTH / 2, DEMO_SCENE_HEIGHT / 2);
+    sprite[1] = CONS32_PACK_XY(DEMO_EMBLEM_PIVOT, DEMO_EMBLEM_PIVOT);
+    sprite[2] = CONS32_SPRITE_SIZE(DEMO_EMBLEM_BASE, DEMO_EMBLEM_TILES, DEMO_EMBLEM_TILES);
+    sprite[3] = CONS32_SPRITE_CTRL(1, 1, 0, 0, 1, 2);
 
     for (;;) {
         while ((*CONS32_VIDEO_STATUS & 3u) != 0) {

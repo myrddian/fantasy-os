@@ -60,8 +60,14 @@ cmd() {
     screen
 }
 
+# finish [DISK [DISK-OUT]]: run the queued MCP requests and optionally export the guest disk.
 finish() {
-    "$mcp" "$kernel" --disk "${1:-$system_img}" <"$requests" >"$out" || fail "cons32-mcp failed"
+    disk_export=${2:-}
+    set -- "$kernel" --disk "${1:-$system_img}"
+    if [ -n "$disk_export" ]; then
+        set -- "$@" --disk-out "$disk_export"
+    fi
+    "$mcp" "$@" <"$requests" >"$out" || fail "cons32-mcp failed"
     jq -e -s 'all(.[]; .error == null and (.result.isError // false) == false)' "$out" >/dev/null ||
         fail "a request failed: $(jq -s -c 'map(select(.error != null or .result.isError == true))' "$out")"
 }

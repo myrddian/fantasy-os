@@ -32,6 +32,73 @@ build/cons32-microasm examples/dispatch.uasm > build/dispatch.c32u
 build/cons32-monitor build/dispatch.c32u
 ```
 
+## Start the Lisp REPL
+
+From the repository root, build the kernel and open the CONS-32 desktop.
+
+```sh
+make build/cons32-desktop build/kernel.c32n build/kernel.o build/system.img
+build/cons32-desktop --disk build/system.img --disk-out build/lisp-session.img \
+  --symbols build/kernel.o build/kernel.c32n
+```
+
+In the desktop window, type this at the guest `/>` prompt for a quick interpreted session.
+
+```text
+run lisp --seed
+```
+
+At `LISP>`, enter `(+ 20 22)` to get `42`. Type `:quit` to return to the guest shell.
+
+### Lisp graphics and sound on v5.1
+
+Run `make demo-lisp-av` to open the desktop with the v5.1 kernel and its matching system disk.
+At the guest shell prompt, load the demo.
+
+```text
+run lisp --seed /LISP/AVDEMO.LSP
+```
+
+At `LISP>`, enter `(av-start)`. A Lisp worker animates the raster while another plays the
+included MOD with a resident sample effect. The REPL remains available while they run.
+Enter `(av-stop)` to close both sessions, then `:quit` to return to the shell. Closing the desktop
+exports the guest disk to `build/lisp-av-session.img`.
+
+The demo opens the 640 × 480 text-overlay mode so the prompt stays visible. A program can
+select the default buffered 1024 × 768 raster with `(device-call :gfx-open 0 0)`.
+The v5.1 disk installs matching LIBC, LIBGFX and LIBSND objects. Guest C and HolyC32 programs
+compile with `run CC --isa=5.1` and pass the device libraries they use to `run LD`.
+[Graphics ABI](spec/abi/libgfx-v1.md) · [Sound ABI](spec/abi/libsnd-v1.md)
+
+The v5.0 bridge is also available on the opt-in disk built by `make build/lisp-device.img`.
+Boot it with the v5.0 kernel and enter `run lispav --seed /LISP/AVDEMO.LSP`.
+[Typed Lisp device calls](spec/abi/lisp-devices-v1.md)
+
+### Native Lisp and saved worlds
+
+At the guest `/>` prompt, type `run lisp` for the native Lisp world. The first run on a fresh
+disk builds the compiler and libraries inside CONS-32 and can take a long time. Close the desktop
+to export the disk. Open that disk on later runs to reuse the compiler or resume a saved world.
+
+```sh
+build/cons32-desktop --disk build/lisp-session.img --disk-out build/lisp-session.img \
+  --symbols build/kernel.o build/kernel.c32n
+```
+
+Try `(car 5)` to see the logical frames and available restarts. At `DEBUG>`, type
+`USE-VALUE (42)` to supply a cons or `ABORT` to return to the top-level prompt.
+`(/ 84 0)` also offers `USE-VALUE`, such as `USE-VALUE 2`. Named restarts take an optional
+argument list. Batch probes may start Lisp with `--no-debugger` to report errors directly.
+
+The REPL accepts UTF-8 source and uses the guest's console font for display.
+`make test-lisp` exercises the interpreter, collector, seed compilation to native code
+and conditions through MCP. `make test-lisp-conditions` checks the debugger, real guarded
+native divide recovery, and fixed-point samples.
+`make test-lisp-desktop` verifies native Lisp and warm boot in SDL. The full guest compiler rebuild
+and desktop cycle run on demand through `make test-lisp-desktop-rebuild`.
+[Implementation plan](docs/superpowers/plans/2026-11-27-lisp-world.md) ·
+[Verification commands and measurements](docs/superpowers/plans/2026-11-27-lisp-world-verification.md)
+
 ## Run native assembly
 
 The Phase 3 example builds a tagged pair, calls a subroutine, reads both fields and leaves 42 on the data stack. See the [native ISA and calling convention](spec/isa/native-v1.md) and the [microcode handlers](microcode/native/stack.uasm).
@@ -90,11 +157,12 @@ make demo-graphics
 make export-graphics
 ```
 
-The first command opens the SDL desktop. The second runs headlessly and writes a 1024 × 768 PPM to
-`build/graphics-export.ppm`. The demo shows scrolling hills and clouds, a rotating compass rose and
-a desktop panel that covers part of the game window. It first publishes at virtual vertical blank
-115. The export captures vertical blank 180. At the same blank, `make test-desktop` writes
-`build/desktop-graphics.ppm` and compares it byte for byte with the headless export.
+The first command opens the SDL desktop and starts the kernel guest program `/DEMO/GFXDESK`.
+At the shell, enter `run gfxdesk` for the same direct-mode demo or `run gfxpanel` for a small
+buffered 1024 × 768 panel written in HolyC32. From a shell launch, Q or Ctrl-C returns to the prompt.
+The second command writes the indexed desktop capture to `build/graphics-export.ppm` at blank 692.
+`make test-gfx-demos` compares it byte for byte with both SDL and the standalone hardware
+fixture at the matching animation phase. It also checks the panel's border, fill, glyph and line.
 
 See the [graphics registers and timing](spec/devices/mmio-v5.md), [graphics memory window](spec/bus/memory-v4.md)
 and [graphics design](docs/superpowers/specs/2026-11-26-graphics-design.md).
@@ -109,7 +177,7 @@ scrolls the logo by row. The Blitter fills the rotating vector object on a draw 
 guest publishes with an explicit vertical-blank flip.
 
 `make test` checks the showcase pixels, animation and snapshot replay. `make test-desktop` compares
-the monitor export with the SDL-presented bytes at virtual vertical blank 60. `make bench-video`
+the monitor export with the SDL-presented bytes at virtual vertical blank 140. `make bench-video`
 reports exact virtual edge counts and separate host timings for rendering, blitting and composition.
 [Copper and Blitter design](docs/superpowers/specs/2026-11-27-copper-blitter-design.md) ·
 [Delivery graph and reviews](docs/superpowers/plans/2026-11-27-copper-blitter-delivery.md)
@@ -256,34 +324,10 @@ The [shell](spec/abi/kernel-v1.md#shell) is a HolyC32 program built from `system
 
 ```sh
 make build/kernel.c32n build/kernel.o build/system.img build/cons32-desktop
-build/cons32-desktop --disk build/system.img --disk-out build/lisp-session.img \
-  --symbols build/kernel.o build/kernel.c32n
+build/cons32-desktop --disk build/system.img --symbols build/kernel.o build/kernel.c32n
 ```
 
-At the guest shell, `run lisp` opens the Phase 5e Lisp REPL. The first native startup builds
-the compiler and libraries on the guest disk. Try `'(a . b)` or
-`(funcall (lambda (x) (+ x 1)) 41)`. Enter `:quit` to return to the shell and close the desktop
-to export the disk. Use the exported image in later desktop sessions to reuse the compiler
-and libraries or resume a saved world.
-
-```sh
-build/cons32-desktop --disk build/lisp-session.img --disk-out build/lisp-session.img \
-  --symbols build/kernel.o build/kernel.c32n
-```
-
-Try `(car 5)` to see the logical frames and available restarts. At `DEBUG>`, type
-`USE-VALUE (42)` to supply a cons or `ABORT` to return to the top-level prompt.
-`(/ 84 0)` also offers `USE-VALUE`, such as `USE-VALUE 2`. Named restarts take an optional
-argument list. Batch probes may start Lisp with `--no-debugger` to report errors directly.
-
-The REPL accepts UTF-8 source and uses the guest's console font for display.
-`make test-lisp` exercises the interpreter, collector, seed compilation to native code
-and conditions through MCP. `make test-lisp-conditions` checks the debugger, real guarded
-native divide recovery, and fixed-point samples.
-`make test-lisp-desktop` verifies native Lisp and warm boot in SDL. The full guest compiler rebuild
-and desktop cycle run on demand through `make test-lisp-desktop-rebuild`.
-[Implementation plan](docs/superpowers/plans/2026-11-27-lisp-world.md) ·
-[Verification commands and measurements](docs/superpowers/plans/2026-11-27-lisp-world-verification.md)
+See [Start the Lisp REPL](#start-the-lisp-repl) to launch Lisp from this shell.
 
 The file tools ([ADR 0015](docs/adr/0015-system-utilities.md#utilities-in-build-order)) are programs in `/BIN`, one HolyC32 source each in `system/tools` that includes the shared helpers of `system/tools/tool.HC` and `path.HC`. The tools and the shell share their error texts in `system/include/error_text.HC`. Run them with `run NAME args`, or from any session with `TaskRunWith`. Each exits 0 on success and 1 on any error, prints a failed call as the shell does, `error: cannot VERB 'PATH': TEXT`, and prints `usage: NAME ARGS` for wrong arguments. Options come before operands, and `--` ends them.
 

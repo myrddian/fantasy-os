@@ -1,17 +1,11 @@
 #include "copblit.h"
 
 #include <cons32.h>
+#include <cons32_gfx.h>
 #include <kernel.h>
+#include <stddef.h>
 
 #define CTRL_C 3
-
-static void wait_vblank(void)
-{
-    uint32_t frame = *CONS32_VIDEO_FRAME;
-
-    while (*CONS32_VIDEO_FRAME == frame) {
-    }
-}
 
 static bool quit_requested(void)
 {
@@ -22,20 +16,6 @@ static bool quit_requested(void)
         }
     }
     return false;
-}
-
-static void wait_for_idle(void)
-{
-    while ((*CONS32_BLIT_STATUS & CONS32_BLIT_BUSY) || (*CONS32_VIDEO_STATUS & 3u) != 0) {
-    }
-}
-
-static void flip(void)
-{
-    uint32_t count = *CONS32_RASTER_FLIPS_640;
-    *CONS32_RASTER_FLIP = CONS32_BUFFER_640;
-    while (*CONS32_RASTER_FLIPS_640 == count) {
-    }
 }
 
 static bool paint_sparks(void)
@@ -76,65 +56,49 @@ static bool paint_stage(void)
 
 static bool prepare_display(void)
 {
-    /* A former owner's release can still be waiting for a blank. */
-    *CONS32_GRAPHICS_RELEASE = 1;
-    wait_for_idle();
-    wait_vblank();
-
-    *CONS32_VIDEO_RASTER = 0;
-    *CONS32_MODE = 1;
-    demo_setup_logo();
-    demo_setup_display();
-    *CONS32_PRESENT_KEY = SKY_INDEX;
-    *CONS32_PRESENT_CONTROL = 0;
-    *CONS32_PRESENT_ORIGIN = CONS32_PACK_XY(LOGO_X, LOGO_Y);
-    *CONS32_PRESENT_CLIP_ORIGIN = 0;
-    *CONS32_PRESENT_CLIP_SIZE = CONS32_PACK_XY(RASTER_WIDTH, RASTER_HEIGHT);
-    *CONS32_RASTER_BUFFER_CONTROL = CONS32_BUFFER_640;
-    while ((*CONS32_RASTER_BUFFER_STATUS & CONS32_BUFFER_640) == 0) {
+    Cons32GfxComposition composition = {
+        0, LOGO_X, LOGO_Y, {0, 0, RASTER_WIDTH, RASTER_HEIGHT}, SKY_INDEX,
+    };
+    if (!demo_setup_logo() || gfx_scene_compose(&composition) != CONS32_DEVICE_OK ||
+        !demo_setup_display()) {
+        return false;
     }
-
-    *CONS32_BLIT_DST = (uint32_t)CONS32_FRAMEBUFFER;
-    *CONS32_BLIT_DST_STRIDE = 0;
     for (uint32_t page = 0; page < 2; page++) {
-        if (!paint_stage()) {
+        if (!paint_stage() || gfx_present(NULL) != CONS32_DEVICE_OK) {
             return false;
         }
-        flip();
     }
     return true;
 }
 
 static bool draw_frame(uint32_t frame)
 {
+    uint32_t fence;
     if (!demo_fill(OBJECT_X, OBJECT_Y, OBJECT_WIDTH, OBJECT_HEIGHT, SKY_INDEX) ||
-        !demo_draw_object(frame)) {
+        !demo_draw_object(frame) || !demo_wobble(frame) ||
+        gfx_scene_submit(&fence) != CONS32_DEVICE_OK ||
+        gfx_present(NULL) != CONS32_DEVICE_OK) {
         return false;
     }
-    wait_for_idle();
-    demo_wobble(frame);
-    *CONS32_VIDEO_SUBMIT = 1;
-    flip();
-    return true;
+    return gfx_scene_wait(fence) == CONS32_DEVICE_OK;
 }
 
 int main(void)
 {
-    if (GraphicsAcquire() != 0) {
+    if (gfx_open(CONS32_GFX_BUFFERED_640, CONS32_GFX_HIDDEN) != CONS32_DEVICE_OK) {
         Print("COPBLIT: graphics device busy\n");
         return 1;
     }
     Print("COPBLIT. Q or Ctrl-C returns to the shell.\n");
-    if (!prepare_display() || !draw_frame(0)) {
+    if (!prepare_display() || !draw_frame(0) || gfx_reveal() != CONS32_DEVICE_OK) {
         Print("COPBLIT: transfer refused\n");
         return 1;
     }
-    *CONS32_MODE = 0;
     for (uint32_t frame = 1; !quit_requested(); frame++) {
         if (!draw_frame(frame)) {
             Print("COPBLIT: transfer refused\n");
             return 1;
         }
     }
-    return 0;
+    return gfx_close() == CONS32_DEVICE_OK ? 0 : 1;
 }

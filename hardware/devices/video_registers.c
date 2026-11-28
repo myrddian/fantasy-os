@@ -60,25 +60,40 @@ uint32_t cons32_video_peek(const uint8_t *state, uint32_t offset, uint32_t *valu
     return 1;
 }
 
+bool video_register_mapped(const uint8_t *state, uint32_t offset)
+{
+    if (offset >= VIDEO_SCENE_COPPER_REG) {
+        return video_extension_register_mapped(state, offset);
+    }
+    return offset == 4 || decode(offset).access != UNMAPPED;
+}
+
 uint64_t video_register_access(uint8_t *state, uint32_t offset, bool write, uint32_t data)
 {
     if (!write) {
         uint32_t value;
         if (!cons32_video_peek(state, offset, &value)) {
-            return BUS_FAILURE;
+            return offset == 4 || video_extension_register_write_only(offset)
+                       ? BUS_REFUSAL(DIRECTION) : BUS_FAILURE;
         }
         return CONS32_BUS_READY | value;
     }
     if (offset == 4) {
-        return data == 1 ? video_submit(state) : BUS_FAILURE;
+        return data == 1 ? video_submit(state) : BUS_REFUSAL(VALUE);
     }
     if (offset >= VIDEO_SCENE_COPPER_REG) {
         return video_extension_register_write(state, offset, data);
     }
 
     VideoRegister reg = decode(offset);
-    if (reg.access != READ_WRITE || !video_word_valid(reg.word, data)) {
+    if (reg.access == UNMAPPED) {
         return BUS_FAILURE;
+    }
+    if (reg.access == READ_ONLY) {
+        return BUS_REFUSAL(DIRECTION);
+    }
+    if (!video_word_valid(reg.word, data)) {
+        return BUS_REFUSAL(VALUE);
     }
     video_write(state, reg.word, data);
     return CONS32_BUS_READY;

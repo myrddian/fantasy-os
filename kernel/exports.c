@@ -61,6 +61,9 @@ const KExport kernel_exports[] = {
     { "PairArenaConfigure", &PairArenaConfigure },
     { "TrapGuard", &TrapGuard },
     { "TrapTake", &TrapTake },
+#if __CONS32_PROFILE__
+#include "profile_exports.h"
+#endif
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

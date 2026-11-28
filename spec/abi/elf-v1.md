@@ -139,6 +139,23 @@ The C library is one library object, `build/libc.o` on the host and `/SYS/LIB/LI
 - **Its own start-up.** A program that defines `__cc_libc_init` itself, as ld lets it ([merged objects](#merged-objects)), replaces the library's start-up, so the library's heap is never set up: `malloc`, `calloc` and `realloc` return NULL, `free` does nothing, and no message says why. Such a program must bring its own heap or use none.
 - **Arguments.** The kernel places a program's arguments in a run of their own, apart from the first heap run ([programs](kernel-v2.md#programs)), so the library takes that run whole and `argv` stays intact.
 
+The v5.1 profile can instead link the same libc ABI from `build/libc-v5.1.o` with
+`ld --libc build/libc-v5.1.o ...`. Use this artifact with the v5.1 kernel. This ELF revision
+has no target-profile field. The buddy allocator, initialization hooks, imports and export names
+are identical to the default library.
+
+The profiled `memcpy`, `memmove` and `memset` return their usual destination. Small transfers,
+non-RAM ranges and the task's data-stack area use the existing scalar implementations.
+Ordinary ranges use byte moves for unequal alignment and word transfers with scalar heads and
+tails otherwise. A right-overlapping move processes the high end first. The linker retains each
+program's independent C library and its existing kernel page ownership.
+
+`make bench-libc-profile` measures completed calls with the same v5.1 clock on both paths.
+For aligned 256- and 512-byte cases, the extra 64 words cost 6,720 → 1,874 edges for `memcpy`,
+22,016 → 1,694 for right-overlapping `memmove`, and 5,184 → 1,508 for `memset`. The fixture
+also reports short and unaligned-tail sizes. The profiled functions select the block path at
+52 bytes for ordinary copy, 16 for right overlap and 44 for fill.
+
 ## The kernel object
 
 The kernel is one program object ([ADR 0016](../../docs/adr/0016-memory-layout.md#the-kernel)). Its sources and the runtime's, except `start.c`, are each compiled with `cons32cc --isa=4 -nostart`, so the kernel's `boot.c`, which defines `_start`, is the program object, and `ld --nostdlib` merges them all. The merged object's only imports are some of the five **layout names**, which the boot stage defines. Any other import is an error.

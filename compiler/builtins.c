@@ -1,5 +1,6 @@
 #include "parse.h"
 
+#include "isa.h"
 #include "opcode.h"
 
 #include <string.h>
@@ -17,12 +18,35 @@ static const Intrinsic c_builtins[] = {
     {"__builtin_di", ND_NATIVE, OP_DI, 0, ty_void, {ARG_INT, ARG_INT}, 2},
     {"__builtin_settvec", ND_NATIVE, OP_SETTVEC, 2, ty_void, {ARG_WORD_PTR, ARG_FUNCTION}, 3},
     {"__builtin_rdctx", ND_NATIVE, OP_RDCTX, 1, ty_uint, {ARG_CONTEXT, ARG_INT}, 2},
-    {"__builtin_switch_context", ND_SWITCH_CONTEXT, OP_HALT, 2, ty_void,
+    {"__builtin_wrctx", ND_NATIVE, OP_WRCTX, 2, ty_void,
+     {ARG_CONTEXT_WRITE, ARG_UINT}, CONS32_ISA_V5_1},
+    {"__builtin_switch_context", ND_SWITCH_CONTEXT, 8, 2, ty_void,
      {ARG_WORD_PTR, ARG_WORD_PTR}, 2},
-    {"__builtin_switch_context_v5", ND_SWITCH_CONTEXT, OP_PAIRSET, 2, ty_void,
+    {"__builtin_switch_context_v5", ND_SWITCH_CONTEXT, 11, 2, ty_void,
      {ARG_WORD_PTR, ARG_WORD_PTR}, 5},
+    {"__builtin_switch_context_v5_1", ND_SWITCH_CONTEXT, 16, 2, ty_void,
+     {ARG_WORD_PTR, ARG_WORD_PTR}, CONS32_ISA_V5_1},
     {"__builtin_pairset", ND_NATIVE, OP_PAIRSET, 1, ty_void, {ARG_WORD_PTR, ARG_INT}, 5},
+    {"__builtin_movew", ND_NATIVE, OP_MOVEW, 3, ty_uint,
+     {ARG_WORD_DST, ARG_WORD_SRC, ARG_UINT}, CONS32_ISA_V5_1},
+    {"__builtin_moveb", ND_NATIVE, OP_MOVEB, 3, ty_uint,
+     {ARG_BYTE_DST, ARG_BYTE_SRC, ARG_UINT}, CONS32_ISA_V5_1},
+    {"__builtin_fillw", ND_NATIVE, OP_FILLW, 3, ty_uint,
+     {ARG_WORD_DST, ARG_UINT, ARG_UINT}, CONS32_ISA_V5_1},
+    {"__builtin_fillb", ND_NATIVE, OP_FILLB, 3, ty_uint,
+     {ARG_BYTE_DST, ARG_UINT, ARG_UINT}, CONS32_ISA_V5_1},
+    {"__builtin_outw", ND_NATIVE, OP_OUTW, 3, ty_uint,
+     {ARG_WORD_DST, ARG_RAM_WORDS, ARG_UINT}, CONS32_ISA_V5_1},
+    {"__builtin_mmio_read32", ND_NATIVE, OP_LOAD, 2, ty_uint,
+     {ARG_WORD_SRC, ARG_WORD_PTR}, CONS32_ISA_V5_1},
+    {"__builtin_mmio_write32", ND_NATIVE, OP_STORE, 2, ty_uint,
+     {ARG_WORD_DST, ARG_UINT}, CONS32_ISA_V5_1},
     {NULL, ND_NATIVE, OP_HALT, 0, NULL, {ARG_INT, ARG_INT}, 2}};
+
+static Type *pointer_arg(Parser *ps, Type *base, int is_const, int is_volatile)
+{
+    return type_pointer(ps->arena, type_qualify(ps->arena, base, is_const, is_volatile));
+}
 
 static Type *arg_type(Parser *ps, ArgKind kind)
 {
@@ -30,9 +54,15 @@ static Type *arg_type(Parser *ps, ArgKind kind)
 
     switch (kind) {
     case ARG_INT:
-    case ARG_CONTEXT: return ty_int;
+    case ARG_CONTEXT:
+    case ARG_CONTEXT_WRITE: return ty_int;
     case ARG_UINT: return ty_uint;
     case ARG_WORD_PTR: return type_pointer(ps->arena, ty_uint);
+    case ARG_WORD_SRC: return pointer_arg(ps, ty_uint, 1, 1);
+    case ARG_WORD_DST: return pointer_arg(ps, ty_uint, 0, 1);
+    case ARG_RAM_WORDS: return pointer_arg(ps, ty_uint, 1, 0);
+    case ARG_BYTE_SRC: return pointer_arg(ps, ty_uchar, 1, 1);
+    case ARG_BYTE_DST: return pointer_arg(ps, ty_uchar, 0, 1);
     default: break;
     }
     ft = type_function(ps->arena, ty_void);
@@ -56,18 +86,19 @@ static Node *handler_argument(Parser *ps, const Intrinsic *in, Node *a)
 }
 
 /* A context register code becomes a plain number node. */
-static Node *context_argument(Parser *ps, const Intrinsic *in, Node *a)
+static Node *context_argument(Parser *ps, const Intrinsic *in, int is_read, Node *a)
 {
     int ok;
     long code;
-    int limit = ps->prog->isa >= 5 ? 10 : 7;
+    int isa = ps->prog->isa;
 
     if (sema_is_error(a)) {
         return a;
     }
     code = const_eval(a, &ok);
-    if (!ok || code < 0 || code > limit) {
-        ps_error(ps, a->tok, "'%s' needs a context register code from 0 to %d", in->name, limit);
+    if (!ok || code < 0 || !isa_context_code_valid(isa, is_read, (uint32_t)code)) {
+        ps_error(ps, a->tok, "'%s' needs a context register code from %s", in->name,
+                 isa_context_code_range(isa, is_read));
         return sema_error_node(ps, a->tok);
     }
     return node_num(ps->arena, (uint32_t)code, ty_int, a->tok);
@@ -79,13 +110,13 @@ static Node *convert_argument(Parser *ps, const Intrinsic *in, int i, Node *a)
         return handler_argument(ps, in, a);
     }
     a = sema_convert_assign(ps, arg_type(ps, in->arg[i]), a, a->tok, "argument");
-    if (in->arg[i] == ARG_CONTEXT) {
-        return context_argument(ps, in, a);
+    if (in->arg[i] == ARG_CONTEXT || in->arg[i] == ARG_CONTEXT_WRITE) {
+        return context_argument(ps, in, in->arg[i] == ARG_CONTEXT, a);
     }
     return a;
 }
 
-/* The arguments in parentheses into args, up to two. Returns how many there were. */
+/* The arguments in parentheses into args, up to NATIVE_MAX_ARGS. Returns the full count. */
 static int parse_arguments(Parser *ps, Node **args)
 {
     int count = 0;
@@ -94,7 +125,7 @@ static int parse_arguments(Parser *ps, Node **args)
     while (!ps_at(ps, ")") && !ps->panic) {
         Node *a = parse_assign(ps);
 
-        if (count < 2) {
+        if (count < NATIVE_MAX_ARGS) {
             args[count] = a;
         }
         count++;
@@ -106,10 +137,10 @@ static int parse_arguments(Parser *ps, Node **args)
     return count;
 }
 
-/* The two-word static that __builtin_switch_context stashes its pointers in. */
-static Obj *stash_pair(Parser *ps, const Token *tok)
+/* The static switch pointers and, for v5.1, the IE saved before DI. */
+static Obj *switch_stash(Parser *ps, const Token *tok, int words)
 {
-    Obj *obj = obj_static(ps, NULL, type_array(ps->arena, ty_uint, 2), tok);
+    Obj *obj = obj_static(ps, NULL, type_array(ps->arena, ty_uint, words == 16 ? 3 : 2), tok);
 
     obj->is_defined = 1;
     return obj;
@@ -118,7 +149,7 @@ static Obj *stash_pair(Parser *ps, const Token *tok)
 Node *native_call(Parser *ps, const Intrinsic *in, const Token *tok)
 {
     Node *n = node_new(ps->arena, in->kind, tok);
-    Node *args[2];
+    Node *args[NATIVE_MAX_ARGS];
     int count = parse_arguments(ps, args);
     int i;
 
@@ -127,8 +158,12 @@ Node *native_call(Parser *ps, const Intrinsic *in, const Token *tok)
         return sema_error_node(ps, tok);
     }
     if (ps->prog->isa < in->isa) {
-        ps_error(ps, tok, "'%s' needs native ISA v%d; compile with --isa=%d", in->name, in->isa,
-                 in->isa);
+        if (in->isa == CONS32_ISA_V5_1) {
+            ps_error(ps, tok, "'%s' needs native ISA v5.1; compile with --isa=5.1", in->name);
+        } else {
+            ps_error(ps, tok, "'%s' needs native ISA v%d; compile with --isa=%d", in->name, in->isa,
+                     in->isa);
+        }
         return sema_error_node(ps, tok);
     }
     for (i = 0; i < count; i++) {
@@ -139,10 +174,11 @@ Node *native_call(Parser *ps, const Intrinsic *in, const Token *tok)
     }
     n->lhs = count > 0 ? args[0] : NULL;
     n->rhs = count > 1 ? args[1] : NULL;
+    n->args = count > 2 ? args[2] : NULL;
     n->value = (uint32_t)in->op;
     n->type = in->ret;
     if (in->kind == ND_SWITCH_CONTEXT) {
-        n->obj = stash_pair(ps, tok);
+        n->obj = switch_stash(ps, tok, in->op);
     }
     return n;
 }

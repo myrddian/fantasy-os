@@ -1,12 +1,14 @@
 // expect: 0x0
-// with: ../../../system/sound/mod_parse.HC
-// with: ../../../system/sound/mod_period.HC
-// with: ../../../system/sound/mod_effects.HC
-// with: ../../../system/sound/mod_tick.HC
-#include "mod_fixture.h"
+// with: ../../../system/libsnd/mod_parse.c
+// with: ../../../system/libsnd/mod_period.c
+// with: ../../../system/libsnd/mod_effects.c
+// with: ../../../system/libsnd/mod_tick.c
+// with: ../../../system/libsnd/mod_channels.c
+// with: units/mod_device_fixture.c
+#include "mod_replay_fixture.h"
 
 static U8 Data[1084 + 1024 + 32];
-static class ModSong Song;
+static ModSong Song;
 
 I32 main()
 {
@@ -25,7 +27,7 @@ I32 main()
     if (!ModParse(&Song, Data, sizeof(Data))) {
         return 1;
     }
-    ModLayout(&Song, 32);
+    ModLoadSamples(&Song, Data);
     ModStart(&Song);
     // EE1 adds three effect ticks. A10 and 448 continue from their prior volume and phase.
     for (U32 tick = 0; tick < 6; tick++) {

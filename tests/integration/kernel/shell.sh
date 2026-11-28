@@ -281,7 +281,7 @@ expect_lines 2 'CONS-32 kernel 2' '' "$hello" "$hello" "$hello" "$hello" "$hello
 start graphics
 cmd 'run copblit' 20000000
 keys 'q'
-clocks 3000000
+clocks 8000000 # Complete the first frame, consume Q and return to the shell.
 screen
 finish
 

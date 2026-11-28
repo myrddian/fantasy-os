@@ -1,4 +1,5 @@
 #include "units.h"
+#include "context.h"
 #include "fetch.h"
 #include "stack.h"
 
@@ -37,6 +38,7 @@ uint32_t unit_read_m(const Cpu *cpu, const Microinstruction *ins)
     case M_DSP: return cpu->stack.dsp;
     case M_IE: return cpu->exec.ie;
     case M_FAULT_ADDRESS: return cpu->exec.fault_address;
+    case M_CTX: return context_read(&cpu->exec, ins->a);
     default: return ins->m < CONS32_M_WORDS ? cpu->exec.m[ins->m] : fetch_read_m(cpu, ins);
     }
 }
@@ -126,8 +128,12 @@ UnitStatus unit_retire_check(const Cpu *cpu, const Microinstruction *ins)
 }
 
 void unit_apply(Cpu *cpu, const Microinstruction *ins, uint32_t m, uint32_t loaded,
-                DatapathResult *result)
+                bool refused, DatapathResult *result)
 {
+    /* CLOCK_LO's M operand and captured high come from the same pre-edge count. */
+    if (ins->m == M_CTX && ins->a == CTX_CLOCK_LO) {
+        cpu->exec.clock_high_latch = (uint32_t)(cpu->exec.clocks >> 32);
+    }
     uint32_t address = result->value;
     if (ins->mem == MEM_LOAD || ins->mem == MEM_LOADB) {
         result->value = bus_loaded_value(ins, address, loaded);
@@ -135,7 +141,7 @@ void unit_apply(Cpu *cpu, const Microinstruction *ins, uint32_t m, uint32_t load
     fetch_consume(cpu, ins);
     stack_apply(cpu, ins, result->value);
     /* The own write completed on this edge: snoop after NEXT_WORD consumed, before NATIVE. */
-    if (ins->mem == MEM_STORE || ins->mem == MEM_STOREB) {
+    if ((ins->mem == MEM_STORE || ins->mem == MEM_STOREB) && !refused) {
         BusRequest store = bus_memory_request(ins, address, m);
         stack_snoop_write(cpu, store.address, store.data, store.lanes);
         fetch_snoop_write(cpu, store.address);

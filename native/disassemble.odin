@@ -23,10 +23,12 @@ decode_version :: proc(code: []byte, pc, version: int) -> (Instruction, bool) {
 		last = Opcode.SETTVEC
 	case 5:
 		last = Opcode.PAIRSET
+	case VERSION_V5_1:
+		last = Opcode.OUTW
 	}
 	instruction, error := decode(code, pc, last)
 	if error == .Valid && instruction.size == 8 && operand_kind(instruction.op) == .Context {
-		return instruction, instruction.operand <= context_code_limit(instruction.op, version)
+		return instruction, context_code_valid(instruction.op, version, instruction.operand)
 	}
 	return instruction, error == .Valid
 }

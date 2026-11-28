@@ -37,7 +37,8 @@ enum m_source {
     M_RPOP,
     M_IE,
     M_FAULT_ADDRESS,
-    M_IR_ADDRESS
+    M_IR_ADDRESS,
+    M_CTX
 };
 enum dest_kind { DEST_NONE, DEST_A, DEST_M_SPACE };
 enum m_dest {
@@ -53,7 +54,8 @@ enum m_dest {
     DEST_RS_BASE,
     DEST_IE,
     DEST_FAULT_VECTOR,
-    DEST_MRET_CLEAR
+    DEST_MRET_CLEAR,
+    DEST_CTX
 };
 enum stack_operation { STACK_NONE, STACK_PUSH, STACK_POP, STACK_POP2 };
 enum memory_operation { MEM_NONE, MEM_LOAD, MEM_STORE, MEM_LOADB, MEM_STOREB };
@@ -74,6 +76,7 @@ typedef struct {
 DatapathResult cons32_alu(enum alu_operation operation, uint32_t l, uint32_t m, uint32_t position,
                           uint32_t width);
 bool cons32_decode(uint64_t word, Microinstruction *out);
+bool cons32_decode_profile(uint64_t word, uint32_t profile, Microinstruction *out);
 bool cons32_condition(enum cond condition, uint32_t flags);
 
 #endif

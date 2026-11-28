@@ -1,12 +1,14 @@
 // expect: 0x600D
-// with: ../../../system/sound/mod_parse.HC
-// with: ../../../system/sound/mod_period.HC
-// with: ../../../system/sound/mod_effects.HC
-// with: ../../../system/sound/mod_tick.HC
-#include "mod_fixture.h"
+// with: ../../../system/libsnd/mod_parse.c
+// with: ../../../system/libsnd/mod_period.c
+// with: ../../../system/libsnd/mod_effects.c
+// with: ../../../system/libsnd/mod_tick.c
+// with: ../../../system/libsnd/mod_channels.c
+// with: units/mod_device_fixture.c
+#include "mod_replay_fixture.h"
 
 static U8 Data[1084 + 1024 + 320 + 32];
-static class ModSong Song;
+static ModSong Song;
 
 static U0 WaitEdges(U32 edges)
 {
@@ -41,7 +43,7 @@ I32 main()
     if (!ModParse(&Song, Data, sizeof(Data))) {
         return 1;
     }
-    ModLayout(&Song, 352);
+    ModLoadSamples(&Song, Data);
     ModStart(&Song);
     ModTick(&Song);
     // 901 begins at byte 256 and queues the full loop from byte 200.

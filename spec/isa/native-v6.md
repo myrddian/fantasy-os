@@ -224,8 +224,8 @@ Source and destination are refused only when their spans meet and then:
   Columns side by side on one surface therefore copy. The test treats the first row as whole,
   so a resumed descriptor can also be refused for bytes of its first row that are already done.
 
-**Chunks and progress.** A chunk is 32 transfers. A MOVEK chunk is 64 bytes, or 8 rows when the
-width is below 8 bytes. The first chunk of an instruction that validated its descriptor is a
+**Chunks and progress.** A chunk is 32 transfers. A MOVEK chunk is 64 bytes or 8 rows, whichever
+comes first, because of the 937-edge interrupt bound (a narrow row costs more edges per byte). The first chunk of an instruction that validated its descriptor is a
 quarter of that, so the validation adds to a short span. When a chunk ends with work left, the
 operation writes words 0, 1, 5 and 6 and reassigns NPC to `P`, as the block operations do. FILLR
 leaves word 1 as it is, and the operation never writes words 2–4 or 7. Completion pushes 0 and
@@ -305,6 +305,7 @@ overlap test, marked "=", add to the first chunk.
 | MOVEK 8 × 200 = | Draw page to draw page | 20,871 | 820 |
 | MOVEK 64 × 8 =, strides `0x10000` | Draw page to draw page | 6,405 | 750 |
 | MOVER 128 × 8 =, strides `0x10000` | Draw page to draw page | 3,331 | 514 |
+| MOVER 320 × 8 = | Draw page to draw page | 7,557 | 480 |
 
 The longest span without an interrupt point is 820 edges, a continuation chunk of a narrow
 MOVEK whose source and destination are both graphics memory. The longest first chunk is 750

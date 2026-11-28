@@ -232,7 +232,7 @@ reports exact virtual edge counts and separate host timings for rendering, blitt
 literals, frame slots and relative control transfers fit in one slot. A long instruction carries
 a full 32-bit operand. Native assembly uses `.version 6`. Rebuild the kernel and system disk with
 the current toolchain to run native code. The monitor reads C32N v6, C32U v3, and snapshots v12 and v13.
-The packed ISA retains tagged pairs, device refusals, clock reads and block transfers.
+The packed ISA retains tagged pairs, device refusals, clock reads and block transfers, and adds the rectangle operations MOVER, FILLR and MOVEK.
 
 The reset layout sets the data stack to the region from T − 2 MiB to T − 1 MiB and the return
 stack to the top MiB of RAM. The pair arena starts empty. A kernel or standalone program can

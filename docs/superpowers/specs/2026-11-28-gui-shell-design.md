@@ -116,6 +116,7 @@ These would count as failures even if everything else worked:
   | Command line | black |
   | Primary action, cursor and highlight | yellow `ffec27`, and red for the text cursor |
   | Pixel font | uppercase labels, as in PICO-8 |
+| Icons | 8 × 8 pixel art, one per frame, pane title and file type, drawn in single theme colours on hard pixel edges, never anti-aliased |
 
 - **Themes** are data files in `/SYS/THEMES/` (*call*). Each holds colours, a font choice, border style and icons, and is switched from the frame bar or with a command.
 - **The home directory** is `/HOME/NAME/`, with the user chosen in `/SYS/BOOT.CFG` (*call*: one user for now, no login).

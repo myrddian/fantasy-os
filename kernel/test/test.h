@@ -48,6 +48,9 @@ bool test_vcon_where(void);
 bool test_vcon_scroll(void);
 bool test_vcon_odd_scroll(void);
 bool test_vcon_fallback(void);
+bool test_vcon_calls_pointer(void);
+bool test_vcon_calls_creator_end(void);
+bool test_vcon_calls_exhaust(void);
 bool test_mem_queries(void);
 
 bool test_pages_take(void);

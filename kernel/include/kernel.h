@@ -116,6 +116,19 @@ void ConPutAt(int32_t x, int32_t y, uint8_t ch, uint8_t attr);
 void ConSize(int32_t *w, int32_t *h);
 int32_t ConWhere(int32_t *x, int32_t *y);
 
+/* The console calls (spec/abi/kernel-v5.md#the-console-calls). A console made by ConCreate
+ * belongs to the task that made it and is freed when that task ends. ConFree, ConPush, ConShow,
+ * ConPointer and ConChildren return -1 to a task that does not own the console; the system
+ * console, 1, belongs to no task, and any task may push to, show or opt in that one. */
+int32_t ConCreate(int32_t w, int32_t h);
+int32_t ConFree(int32_t id);
+int32_t ConChildren(int32_t id);
+int32_t ConCells(int32_t id, uint8_t *buf, uint32_t len);
+uint32_t ConChanged(int32_t id);
+int32_t ConPush(int32_t id, uint32_t event);
+int32_t ConShow(int32_t id);
+int32_t ConPointer(int32_t id, int32_t on);
+
 /* What MemInfo copies: the page pool in pages, its largest free run and the pages that hold code
  * blocks, and the system heap in bytes (spec/abi/kernel-v2.md#memory-queries). */
 typedef struct KMemInfo {

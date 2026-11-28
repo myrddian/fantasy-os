@@ -2,11 +2,12 @@
 
 /* Console input (spec/abi/kernel-v5.md#console-input): the input FIFO's routing and the reading
  * calls. The interrupt handler drains the FIFO into the queue of the shown console
- * (input_queue.c), which wakes the console's foreground task if it waits in GetChar or GetEvent.
- * The rescue key, Ctrl+Alt+F1, is taken before any queue: it shows the system console. The
- * reading calls and TaskForeground act on the caller's console. GetEvent takes the next event of
- * either kind, and GetChar and KeyAvail drop the key events in front of the next character.
- * Every operation runs with interrupts off. */
+ * (input_queue.c), which takes pointer events only once it has opted in with ConPointer, and
+ * which wakes the console's foreground task if it waits in GetChar or GetEvent. The rescue key,
+ * Ctrl+Alt+F1, is taken before any queue: it shows the system console. The reading calls and
+ * TaskForeground act on the caller's console. GetEvent takes the next event of any kind, and
+ * GetChar and KeyAvail drop the other events in front of the next character. Every operation
+ * runs with interrupts off. */
 
 #define FIFO_CAPACITY 32u
 #define CODE_POINT_MASK 0x1FFFFFu
@@ -171,13 +172,14 @@ int32_t GetChar(void)
     return event < 0 ? event : (int32_t)((uint32_t)event & CODE_POINT_MASK);
 }
 
-/* The next key or character event, as the FIFO word. */
+/* The next key, character or, on a console that has opted in, pointer event, as the FIFO
+ * word. */
 int32_t GetEvent(void)
 {
     return next_event(false);
 }
 
-/* Whether GetChar would return at once. Like GetChar, it drops the key events in front of the
+/* Whether GetChar would return at once. Like GetChar, it drops the other events in front of the
  * next character. */
 bool KeyAvail(void)
 {

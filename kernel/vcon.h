@@ -32,8 +32,11 @@ typedef struct VConsole {
     bool shown;
     bool repaint;
     uint32_t changes; /* bumped by every write */
+    int32_t owner;    /* the task that made it with ConCreate, or VCON_NO_OWNER */
     uint8_t *cells;
 } VConsole;
+
+#define VCON_NO_OWNER (-1)
 
 /* vcon.c: the consoles, their grids and their cursors. */
 void vcon_init(void);
@@ -46,6 +49,10 @@ void vcon_clear(VConsole *c);
 void vcon_goto(VConsole *c, int32_t x, int32_t y);
 VConsole *vcon_open(int32_t width, int32_t height, uint8_t *cells);
 void vcon_close(VConsole *c);
+
+/* vcon_calls.c: the console calls, and the consoles' part in a task's start and end. */
+void vcon_task_start(Task *task, Task *starter);
+void vcon_task_end(Task *task);
 
 /* vcon_screen.c: the presenter. */
 void vcon_screen_init(void);

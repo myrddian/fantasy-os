@@ -20,12 +20,31 @@ A virtual console is a kernel object:
 - a change counter, which every write bumps.
 
 Console ids are 1 to 64. Console 1, the **system console**, is 80 × 30. The kernel makes it at
-boot and never frees it.
+boot and never frees it. `ConCreate` makes the others, up to 63 of them
+([the console calls](#the-console-calls)).
 
 Every task has a console. The idle task and the kernel task, and so the session program, have
 the system console. A task started with `TaskRun`, `TaskRunWith` or `TaskSpawnFn` gets the
-console of the task that started it. So a program that SHELL runs, in the foreground or with
-`&`, writes SHELL's console. A task whose console no longer exists writes the system console.
+console that its starter picked with `ConChildren`, or else the console of the task that started
+it. So a program that SHELL runs, in the foreground or with `&`, writes SHELL's console. A task
+whose console no longer exists writes the system console.
+
+**Ownership.** A console made by `ConCreate` belongs to the task that made it, not to that task's
+program, and is freed when that task ends, however it ends. The system console belongs to no
+task. When a console is freed:
+
+- if it was shown, the system console is shown in its place;
+- its queue is emptied, and it loses its foreground task, home task and pointer opt-in;
+- every task on it moves to the system console, which it writes and reads from then on, and a
+  task blocked in `GetChar` or `GetEvent` on it is woken to look again: it then waits on the
+  system console as v1 gives, until it is that console's foreground task and an event comes;
+- a `ConChildren` choice of it falls back to the chooser's own console;
+- its id is free for a later `ConCreate`.
+
+**Grids.** The kernel takes a console's grid from the page pool, as the high run of
+`width × height × 2` bytes rounded up to whole 4 KiB pages, 4 pages for 128 × 64, and gives the
+pages back when the console is freed. They are the kernel's: no task's run table counts them,
+and `MemInfo`'s `pool_pages_used` includes them.
 
 ## Console output
 
@@ -89,21 +108,76 @@ the caller's console. A task whose console no longer exists reads the system con
   empties that console's queue only; making the console's foreground task its foreground again
   changes nothing.
 - **Delivery.** The input FIFO's key and character events go to the shown console's queue, after
-  the rescue key below has been taken out. Other event types, such as pointer events, are still
-  discarded. An event that finds the queue full, or the console without a foreground task, is
-  dropped. A task that waits in `GetChar` or `GetEvent` is woken by an event for the console whose
+  the rescue key below has been taken out. Its pointer events (types 2 and 3) go there too while
+  that console has opted in with `ConPointer`, and are discarded otherwise, so a program that
+  never opts in never sees one. Other event types are discarded. An event that finds the queue
+  full, or the console without a foreground task, is dropped. `ConPush` queues an event as the
+  FIFO's delivery would, on the console it names. `GetChar` and `KeyAvail` skip pointer events as
+  they skip key events. A task that waits in `GetChar` or `GetEvent` is woken by an event for the console whose
   foreground task it is, and by no other.
 - **The home task.** The session program that `KernelMain` starts is the home task of its
   console, the system console, and gets that console's foreground. When a task ends, every
   console whose foreground task it was gives its foreground to its own home task, or to no task
   when it has none.
+- **A new console's reader.** A task started on a console other than the system console, while
+  that console has no foreground task, becomes its foreground task, and its home task too when it
+  has none. So the first program run on a new console reads it, and so does the next one after
+  that one ends, without a call from the task that started it. The system console's input is
+  unchanged: its foreground comes only from `TaskForeground` and the session program.
 - **The rescue key.** Ctrl+Alt+F1 shows the system console, whatever console is shown, and
   repaints the screen from it. The kernel follows the FIFO's key events for Left Ctrl (SDL
   scancode 224), Right Ctrl (228), Left Alt (226) and Right Alt (230). A press of F1 (58) while a
   Ctrl key and an Alt key are down is the rescue key: it and the release of that F1 reach no
   queue. The Ctrl and Alt events themselves, and F1 without both modifiers, are queued as usual.
 
+## The console calls
+
+| Signature | Result |
+| --- | --- |
+| `I32 ConCreate(I32 w, I32 h)` | Makes a blank console of w × h cells, owned by the caller; its id, -4 or -3 |
+| `I32 ConFree(I32 id)` | Frees a console the caller made; 0, -4 or -1 |
+| `I32 ConChildren(I32 id)` | Picks console id for the tasks the caller starts from now on, 0 for its own; 0, -4 or -1 |
+| `I32 ConCells(I32 id, U8 *buf, U32 len)` | Copies the grid into buf; the grid's size in bytes, or -4 |
+| `U32 ConChanged(I32 id)` | The console's change counter, or 0 |
+| `I32 ConPush(I32 id, U32 event)` | Queues an input event on the console; 0, -3, -4 or -1 |
+| `I32 ConShow(I32 id)` | Makes the console the shown one; 0, -4 or -1 |
+| `I32 ConPointer(I32 id, I32 on)` | Opts the console in to pointer events, or out for on 0; 0, -4 or -1 |
+
+The codes are the kernel's: -4 for a bad id, size or buffer, -3 for no free console, and -1 when
+the caller does not own the console. An id that names no console, 0 or out of 1–64 or free, is -4.
+
+- **Who may call.** `ConFree`, `ConPush`, `ConShow`, `ConPointer` and `ConChildren` change a
+  console, and give -1 for a console another task made. `ConChildren` also accepts the caller's
+  own console. The system console belongs to no task: every task may push to it, show it, opt it
+  in or out and pick it with `ConChildren`, and `ConFree(1)` is -4. `ConCells` and `ConChanged`
+  read any console.
+- **`ConCreate`.** w is 1 to 128 and h 1 to 64, and 0 for either takes the default, 80 or 30.
+  The new console has the lowest free id, a blank grid of spaces with attribute `07`, its cursor
+  at 0, 0 and attribute `07`, an empty queue with no foreground or home task, no pointer events,
+  and is not shown. It is -3 when 64 consoles exist or the page pool has no run for its grid.
+- **`ConChildren`** holds until the caller picks again, and starts nothing itself: each task the
+  caller starts with `TaskRun`, `TaskRunWith` or `TaskSpawnFn` gets that console. A task starts
+  with no pick, and its own console is used.
+- **`ConCells`** copies the grid row by row, each cell its CP437 byte then its attribute byte, as
+  text RAM holds them, up to len bytes. It returns the whole grid's size, `w × h × 2`, as
+  `FileRead` returns the whole file's, and -4, copying nothing, when the bytes it would copy are
+  not in RAM (`00000000–00FFFFFF`).
+- **`ConChanged`** counts the writes to the console: each output character, and each `ConGoto`,
+  `ConClear` and `ConPutAt` on the grid. `cons32_set_attr` and a position off the grid count
+  nothing. A new console's counter is 1 after its first clear. It wraps modulo
+  2^32. A program that draws the console polls it and copies the cells when it moves. It is 0
+  for an id that names no console.
+- **`ConPush`** takes a key (type 1), pointer (2, 3) or character (7) event word, and is -4 for
+  another type. The event is queued as the FIFO's delivery would queue it: a pointer event only
+  on a console that has opted in, and only while the console has a foreground task and room in
+  its queue. It wakes that task if it waits. It is -3 when the event was dropped. The rescue key
+  is the FIFO's, so a pushed Ctrl+Alt+F1 is queued as ordinary keys.
+- **`ConShow`** makes the console the shown one and repaints the screen from it, as the rescue key
+  does for the system console. Keys typed from then on go to it.
+
 ## Exports
 
 `ConWhere` follows every earlier export, after `ProgramUnlock` in the v5.0 kernel and after
-`SoundWait` in the v5.1 kernel, so no earlier shim moves. Its prototype is in `<kernel.h>`.
+`SoundWait` in the v5.1 kernel, so no earlier shim moves. The console calls follow it, in the order
+`ConCreate`, `ConFree`, `ConChildren`, `ConCells`, `ConChanged`, `ConPush`, `ConShow` and
+`ConPointer`. Their prototypes are in `<kernel.h>`.

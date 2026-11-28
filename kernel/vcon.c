@@ -92,6 +92,7 @@ static void setup(VConsole *c, int32_t id, int32_t width, int32_t height, uint8_
     c->width = width;
     c->height = height;
     c->attr = VCON_DEFAULT_ATTR;
+    c->owner = VCON_NO_OWNER;
     c->cells = cells;
     vcon_clear(c);
 }
@@ -106,7 +107,8 @@ void vcon_init(void)
 
 /* A new blank console of width x height on cells, word-aligned storage of width x height cells
  * that the caller keeps until vcon_close, in the lowest free slot: NULL when every slot is used or
- * the size is out of range. Not shown, and its queue empty with no foreground task. */
+ * the size is out of range. Not shown, owned by no task, and its queue empty with no foreground
+ * task. */
 VConsole *vcon_open(int32_t width, int32_t height, uint8_t *cells)
 {
     int32_t i;

@@ -6,7 +6,9 @@
  * queue full, or no foreground task, is dropped, so input never blocks anything. A change of a
  * console's foreground empties its queue: what was typed for one task never reaches another.
  * A task blocked in GetChar or GetEvent is marked reading, and an event for the console whose
- * foreground task it is wakes it. Called with the lock held. */
+ * foreground task it is wakes it. Pointer events are queued only on a console that has opted in
+ * with ConPointer. A task started on a console with no foreground task takes it (input_adopt).
+ * Called with the lock held. */
 
 #define QUEUE_SIZE 256u /* a desktop keystroke is 3 events, a shifted one 5 */
 
@@ -16,6 +18,7 @@ typedef struct ConsoleInput {
     uint32_t count;
     int32_t foreground;
     int32_t home;
+    bool pointer; /* pointer events are queued too */
 } ConsoleInput;
 
 /* Indexed by console id - 1. input_init resets every entry at boot, and vcon_open a console's
@@ -33,8 +36,8 @@ static uint32_t type_of(uint32_t event)
     return event >> INPUT_EVENT_TYPE_SHIFT;
 }
 
-/* Wakes task id if it waits for input. */
-static void wake(int32_t id)
+/* Wakes task id if it waits for input, so that it looks at its console again. */
+void input_wake(int32_t id)
 {
     if (id != INPUT_NO_TASK && reading[id]) {
         reading[id] = false;
@@ -42,20 +45,31 @@ static void wake(int32_t id)
     }
 }
 
-/* Queues a key or character event on console and wakes the console's foreground task if it
- * waits. Any other event is dropped, as is any event when the queue is full or the console has no
- * foreground task. */
-void input_console_put(int32_t console, uint32_t event)
+/* Whether in's console takes events of type: key and character events, and pointer events once
+ * it has opted in. */
+static bool takes(const ConsoleInput *in, uint32_t type)
+{
+    if (type == INPUT_EVENT_KEY || type == INPUT_EVENT_CHARACTER) {
+        return true;
+    }
+    return in->pointer && (type == INPUT_EVENT_POINTER_MOVE || type == INPUT_EVENT_POINTER_BUTTON);
+}
+
+/* Queues event on console, if the console takes its type, and wakes the console's foreground
+ * task if it waits. An event is dropped when the console does not take it, the queue is full or
+ * the console has no foreground task. Returns whether it was queued. */
+bool input_console_put(int32_t console, uint32_t event)
 {
     ConsoleInput *in = input_of(console);
-    uint32_t type = type_of(event);
 
-    if ((type == INPUT_EVENT_KEY || type == INPUT_EVENT_CHARACTER) &&
-        in->foreground != INPUT_NO_TASK && in->count < QUEUE_SIZE) {
-        in->events[(in->head + in->count) % QUEUE_SIZE] = event;
-        in->count++;
-        wake(in->foreground);
+    if (!takes(in, type_of(event)) || in->foreground == INPUT_NO_TASK ||
+        in->count >= QUEUE_SIZE) {
+        return false;
     }
+    in->events[(in->head + in->count) % QUEUE_SIZE] = event;
+    in->count++;
+    input_wake(in->foreground);
+    return true;
 }
 
 /* Gives console's input to task, or to no task for INPUT_NO_TASK, emptying the queue on a
@@ -71,7 +85,28 @@ void input_set_foreground(int32_t console, int32_t task)
     }
 }
 
-/* Empties console's queue and leaves it no foreground or home task, as a new console has. */
+/* Gives console's input to task, just started on it, if no task has it: task becomes the
+ * foreground task, and the home task too when the console has none. */
+void input_adopt(int32_t console, int32_t task)
+{
+    ConsoleInput *in = input_of(console);
+
+    if (in->foreground == INPUT_NO_TASK) {
+        if (in->home == INPUT_NO_TASK) {
+            in->home = task;
+        }
+        input_set_foreground(console, task);
+    }
+}
+
+/* Opts console in to pointer events, or out. */
+void input_set_pointer(int32_t console, bool on)
+{
+    input_of(console)->pointer = on;
+}
+
+/* Empties console's queue and leaves it no foreground or home task and no pointer events, as a
+ * new console has. */
 void input_console_reset(int32_t console)
 {
     ConsoleInput *in = input_of(console);
@@ -80,6 +115,7 @@ void input_console_reset(int32_t console)
     in->count = 0;
     in->foreground = INPUT_NO_TASK;
     in->home = INPUT_NO_TASK;
+    in->pointer = false;
 }
 
 /* The number of events in console's queue. */
@@ -89,7 +125,7 @@ uint32_t input_pending(int32_t console)
 }
 
 /* Whether task is console's foreground task and its queue holds an event, or a character when
- * characters is set. With characters set it drops the key events in front of the next
+ * characters is set. With characters set it drops the other events in front of the next
  * character, so the queue is then empty or starts with one. */
 bool input_ready(int32_t console, int32_t task, bool characters)
 {

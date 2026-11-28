@@ -385,6 +385,8 @@ The file tools ([ADR 0015](docs/adr/0015-system-utilities.md#utilities-in-build-
 
 `help [NAME]` prints `/SYS/HELP/NAME.TXT`, or `INDEX.TXT` without a NAME, and `error: no help for 'NAME'` for a missing page. `system/help` holds one page for each program in `/BIN`, `SHELL` for its built-in commands too, with the usage line first and lines of at most 78 columns, and the system disk carries them as `/SYS/HELP`. `make test-tools-help`, part of `make test`, lists `/BIN` and fails for a program without a page.
 
+**Virtual consoles.** Every task writes and reads a console, a grid of up to 128 × 64 text cells with its own cursor and a 256-event input queue ([ADR 0024](docs/adr/0024-virtual-consoles.md), [kernel ABI v5](spec/abi/kernel-v5.md)). The kernel, the shell and the programs it runs share the 80 × 30 system console, console 1, so the text screen looks as it always has. The screen shows one console, and keys go to it. `ConCreate` makes another console, whose grid takes up to 4 pages of the page pool, owned by the calling task and freed when that task ends. `ConChildren` starts later tasks on it, `ConCells` and `ConChanged` read it back, `ConPush` queues input on it, `ConShow` puts it on the screen and `ConPointer` lets it receive pointer events. Ctrl+Alt+F1 always brings back the system console. `make test-vcon`, part of `make test`, drives these calls from the shell through MCP.
+
 The test kernel and the tests:
 
 ```sh
@@ -544,7 +546,7 @@ build/cons32-disk old-v2.img upgrade
 | Copper and Blitter | Dual Copper lists, graphics-memory blits and explicit page flips implemented. [ADR 0017](docs/adr/0017-copper-blitter.md) (Proposed) and [delivery graph](docs/superpowers/plans/2026-11-27-copper-blitter-delivery.md) |
 | Sound | Device and host support ([S1](docs/superpowers/plans/2026-11-26-sound-hardware.md)) and kernel MOD player, synth demo and generated MOD ([S2](docs/superpowers/plans/2026-11-26-sound-software.md)) implemented. `make test-sound` and `make test-sound-software` verify them |
 | Compiler | `cons32cc` for C and [HolyC32](spec/lang/holyc32-v1.md), the [C builtins](spec/lang/c-builtins-v1.md) for the kernel, the [C calling convention](spec/abi/c-calling-v1.md), [ELF relocatable objects](spec/abi/elf-v1.md) checked by the `elflink` test linker, the `ld` object linker, the freestanding runtime and the self-check |
-| Kernel | [Interface v2](spec/abi/kernel-v2.md), on [v1](spec/abi/kernel-v1.md): boot, the null page, the system heap, the page pool, the symbol table and shims, the info block, tasks, the file system, the loader, console input and the HolyC32 shell, and the kernel-aware MCP tools `crash_report`, `task_list` and `symbol_lookup` |
+| Kernel | [Interface v2](spec/abi/kernel-v2.md), on [v1](spec/abi/kernel-v1.md): boot, the null page, the system heap, the page pool, the symbol table and shims, the info block, tasks, the file system, the loader, console input and the HolyC32 shell, and the kernel-aware MCP tools `crash_report`, `task_list` and `symbol_lookup`. [Interface v5](spec/abi/kernel-v5.md) adds virtual consoles |
 | Later machine work | Self-hosted compiler and HolyC32 REPL, Lisp, MCP resources and remote/multi-client control |
 | Hardware work | [FPGA migration and verification plan](docs/fpga-and-verification.md). RTL and physical testing remain future milestones. |
 

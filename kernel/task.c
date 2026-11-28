@@ -120,7 +120,7 @@ int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int3
     task->text_bytes = 0;
     trap_task_release(task);
     memcpy(task->cwd, sched_current()->cwd, DIR_PATH_MAX);
-    task->console = sched_current()->console;
+    vcon_task_start(task, sched_current());
     slots_fresh_context((uint32_t)id, start, 1, task->context);
     last_id = (uint32_t)id;
     *out = task;
@@ -204,8 +204,9 @@ Task *task_get(uint32_t id)
 
 /* Ends task with code without switching: it leaves the scheduler, its program is unloaded (which
  * may end its threads the same way, or hand its block and runs to one in a file call), its pages
- * return to the pool, it gives up the file system lock if it holds it and the foreground if it
- * has it, its entry is freed and its waiters wake. Called with the lock held. */
+ * return to the pool, it gives up the file system lock if it holds it, the consoles it made are
+ * freed, it gives up the foreground if it has it, its entry is freed and its waiters wake.
+ * Called with the lock held. */
 void task_release(Task *task, int32_t code)
 {
     KTaskEntry *entry = task->entry;
@@ -225,6 +226,7 @@ void task_release(Task *task, int32_t code)
     load_task_end(task);
     heap_task_destroy(task);
     fs_task_end(task);
+    vcon_task_end(task);
     input_task_end(task);
     entry->state = TASK_FREE;
     entry->heap_pages = 0;

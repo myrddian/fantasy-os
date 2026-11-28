@@ -1,0 +1,75 @@
+; MOVEB and FILLB, with the registers of block-word.uasm. A byte move takes the aligned
+; full-word read path of LOADB and stores one lane with STOREB. A38 = dst − IR_ADDRESS: the
+; shared range test finds IR itself, and a byte destination may also start at IR + 1.
+.traps trap_
+
+op_moveb:
+    SUB A15 DSP -> A35 FLAGS CALL block_operands
+    PASS_L A23 ZERO -> M3 IF Z JMP block_zero
+    SUB A23 IR_ADDRESS -> A38
+    PASS_M A0 M6 FLAGS
+    SUB A25 ONE -> A29 IF NZ JMP block_moveb_explicit
+    SUB A38 ONE FLAGS                           ; Z: dst is the opcode's second byte
+    SUB A25 M14 -> A36 IF Z TRAP 15
+    CALL block_move_ranges
+    ; Copy backwards only when dst lies inside the source range and above src.
+    IF C JMP block_moveb_forward
+    SUB A28 M3 FLAGS                            ; C: dst is inside the source range
+    SUB A0 ONE -> M4 IF NC JMP block_moveb_forward
+block_moveb_backward:
+    PASS_L A27 ZERO -> A23 CALL block_chunk     ; the last byte
+    PASS_L A27 ZERO FLAGS JMP block_moveb_select
+block_moveb_forward:
+    PASS_M A0 ONE -> M4 CALL block_chunk
+    PASS_L A27 ZERO FLAGS                       ; N: the destination may reach a device
+block_moveb_select:
+    PASS_L A28 ZERO FLAGS IF N JMP block_moveb_device
+    ADD A23 M6 -> M5 LOADB IF N JMP block_moveb_device_loaded
+block_moveb_ram:
+    SUB A30 ONE -> A30 FLAGS
+    PASS_L A23 M5 STOREB IF Z JMP block_move_end
+    ADD A23 M4 -> A23
+    ADD A23 M6 -> M5 LOADB JMP block_moveb_ram
+
+block_moveb_device:
+    ADD A23 M6 -> M5 LOADB
+block_moveb_device_loaded:
+    PASS_M A18 CTX FLAGS
+    SUB A30 ONE -> A30 FLAGS IF NZ JMP block_refused_unit
+    PASS_L A23 M5 STOREB IF Z JMP block_move_checked_end
+    PASS_M A18 CTX FLAGS
+    ADD A23 M4 -> A23 IF Z JMP block_moveb_device
+    PASS_L A36 ZERO -> M4 JMP block_refused_tail
+
+; An explicit reverse request needs dst above src.
+block_moveb_explicit:
+    SUB A24 M3 FLAGS
+    SUB A38 ONE FLAGS IF C TRAP 15              ; Z: dst is the opcode's second byte
+    SUB A25 M14 -> A36 IF Z TRAP 15
+    CALL block_move_ranges
+    SUB A0 ONE -> M4 JMP block_moveb_backward
+
+op_fillb:
+    SUB A15 DSP -> A35 FLAGS CALL block_operands
+    PASS_L A23 ZERO -> M3 IF Z JMP block_zero
+    SUB A23 IR_ADDRESS -> A38
+    PASS_M A0 M6 FLAGS
+    SUB A38 ONE FLAGS IF NZ TRAP 15             ; Z: dst is the opcode's second byte
+    SUB A25 ONE -> A29 IF Z TRAP 15
+    CALL block_fill_range
+    PASS_M A0 ONE -> M4 IF C TRAP 15
+    SUB A25 M14 -> A36 CALL block_chunk
+    PASS_L A27 ZERO FLAGS                       ; N: the destination may reach a device
+    SUB A30 ONE -> A30 FLAGS IF N JMP block_fillb_device_counted
+block_fillb_ram:
+    PASS_L A23 NOS STOREB IF Z JMP block_fill_end
+    ADD A23 ONE -> A23
+    SUB A30 ONE -> A30 FLAGS JMP block_fillb_ram
+
+block_fillb_device:
+    SUB A30 ONE -> A30 FLAGS
+block_fillb_device_counted:
+    PASS_L A23 NOS STOREB IF Z JMP block_fill_checked_end
+    PASS_M A18 CTX FLAGS
+    ADD A23 ONE -> A23 IF Z JMP block_fillb_device
+    PASS_L A36 ZERO -> M4 JMP block_refused_tail

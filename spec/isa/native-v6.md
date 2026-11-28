@@ -97,14 +97,72 @@ still reassigns NPC to its own `IR_ADDRESS` at the 32-unit boundary when work re
 successful re-entry is one dispatch and IRQ/IRET preserves the same restart address and the
 progress operands. The protected opcode interval for reason 15 is exactly `[P, P + 1]`; a byte
 operation may touch the adjacent slot if it meets the other overlap and address rules. Word
-coherence still invalidates the whole queued fetch word. A strict refusal or ordinary data
-fault within a chunk leaves the existing residual operands and reports PC `P`.
+coherence still invalidates the whole queued fetch word. A fault within a chunk reports PC `P`
+and the operands given by [block progress](#block-progress-and-faults).
 
 `RDCTX`/`WRCTX` keep their respective v5.1 selector sets, including the pair arena, fault and
 clock behavior. All Lisp tagging, return-stack, task switch, interrupt, trap and accelerated
 media capabilities of v5.1 carry forward. Baseline `SWAP` retains its three-microword handler.
 A separately measured control-store optimization may shorten it with identical successful
 results and trap inputs.
+
+## Block progress and faults
+
+[ADR 0029](../../docs/adr/0029-fast-block-operations.md) replaces the per-unit progress rule of
+[v5.1](native-v5.1.md#chunks-and-progress). Opcodes, operands, results, checks, chunks of at most
+32 units and backwards residuals are unchanged.
+
+- **Progress.** A block writes its operands back to the data stack only when a chunk ends with
+  units left, on a flagged refusal and at completion. Inside a chunk the stack keeps the operands
+  the chunk started with, and the in-flight state is CPU scratchpad, so a snapshot taken inside a
+  chunk replays it exactly.
+- **Faults.** A conventional bus error (reason 12) or a strict refusal (reason 14) inside a chunk
+  leaves the operands as they were at that chunk's start. The units before the failing access are
+  stored, the failing unit is not, and the fault address latch names the failing access. Faulting
+  tasks are killed, so nothing resumes from the exact unit.
+- **Flagged refusals** still consume the three operands and return the exact number of units
+  outstanding, as in v5.1.
+
+## Block operation timing
+
+Count edges from the dispatch of the block to the next native dispatch. The fixtures are those of
+`make bench-blocks` (`tools/blockbench`): three long LITs, the block and HALT, with operands
+outside the live data-stack homes. RAM targets use `00007000`–`00008000`. Draw-page targets write
+the 1024 × 768 page at `F0100000` with buffered raster 1 enabled. Explicit backward cases set bit
+31. A 33-unit block is the first chunk and then the redispatched one-unit chunk. Starting cache
+residency and prefetch can change the prerequisite waits. The bench measures these numbers; no
+test checks them.
+
+When both ranges end below `80000000` the block runs an unchecked loop. RAM ends below `10000000`
+and nothing answers between there and `F0000000`, so only the device windows can refuse, and the
+choice never changes a result. Any other range takes a checked loop that tests the reply of every
+access. Inside a chunk each further unit costs:
+
+| Loop | Edges per unit | Bus transaction edges |
+| --- | ---: | --- |
+| MOVEW or MOVEB, unchecked | 8 | RAM read and write, 6 |
+| MOVEW or MOVEB, checked, RAM to graphics memory | 10 | RAM read and graphics write, 6 |
+| FILLW or FILLB, unchecked | 5 | RAM write, 3 |
+| FILLW or FILLB, checked, to graphics memory | 6 | Graphics write, 3 |
+| OUTW to sound SRAM | 8 | RAM read 3, port write 2 |
+
+| Operation | Target | 1 unit | 2 units | 32 units | 33 units by chunk |
+| --- | --- | ---: | ---: | ---: | --- |
+| MOVEW forward | RAM | 46 | 54 | 294 | 301 + 46 |
+| MOVEW explicit backwards | RAM | 47 | 55 | 295 | 300 + 47 |
+| MOVEB forward | RAM | 46 | 54 | 294 | 301 + 46 |
+| MOVEB explicit backwards | RAM | 45 | 53 | 293 | 298 + 45 |
+| FILLW | RAM | 36 | 41 | 191 | 196 + 36 |
+| FILLB | RAM | 36 | 41 | 191 | 196 + 36 |
+| OUTW | Sound SRAM | 47 | 55 | 295 | 299 + 47 |
+| MOVEW forward | Draw page | 52 | 62 | 362 | 369 + 52 |
+| MOVEW explicit backwards | Draw page | 53 | 63 | 363 | 368 + 53 |
+| MOVEB forward | Draw page | 52 | 62 | 362 | 369 + 52 |
+| FILLW | Draw page | 39 | 45 | 225 | 230 + 39 |
+| FILLB | Draw page | 39 | 45 | 225 | 230 + 39 |
+
+The longest span without an interrupt point is a full checked MOVEW or MOVEB chunk with its
+continuation dispatch, 369 edges.
 
 ## Native image version
 

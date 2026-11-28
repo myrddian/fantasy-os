@@ -1,0 +1,38 @@
+; OUTW reads ordinary RAM and writes one aligned port in a device window. A23 is the port and
+; A24 the address of the next source word. The other registers are those of block-word.uasm.
+.traps trap_
+
+op_outw:
+    SUB A15 DSP -> A35 FLAGS CALL block_operands
+    PASS_L A23 ZERO -> M3 IF Z JMP block_zero
+    PASS_M A0 M6 FLAGS
+    OR A24 M3 -> M4 IF NZ TRAP 15
+    EXTRACT A0 M4 0 2 FLAGS
+    EXTRACT A0 TOS 30 1 FLAGS IF NZ JMP block_word_address_error
+    DEPOSIT A0 TOS 2 30 -> A29 IF NZ TRAP 15
+    SUB A29 ONE -> A29
+    ; A port in a device window cannot wrap or meet the stack homes, but may hold the opcode.
+    ADD A29 NOS -> A28 FLAGS                    ; C: the source wraps
+    SUB A28 DSP FLAGS IF C TRAP 15              ; C: the source ends at or above DSP
+    SUB A37 M3 -> M4 IF C CALL block_source_stack     ; M4 = IR − port
+    EXTRACT A0 M4 2 30 FLAGS                    ; Z: the port word covers the opcode
+    PASS_L A28 ZERO -> M4 IF Z TRAP 15
+    SUB A20 M4 FLAGS                            ; NC or Z: the source leaves RAM
+    EXTRACT A0 M3 16 16 -> A35 IF NC TRAP 15
+    DEPOSIT A0 M0 12 4 -> M5 IF Z TRAP 15       ; M5 = F000
+    SUB A35 M5 -> A35 FLAGS                     ; NC: below F0000000
+    ADD A4 M2 -> M5 IF NC TRAP 15               ; M5 = 6
+    SUB A35 M5 FLAGS                            ; NC: in F0000000–F005FFFF
+    SUB A35 M12 FLAGS IF NC JMP block_outw_port
+    DEPOSIT A0 M15 4 2 -> M5 IF NC TRAP 15      ; NC: below F0100000. M5 = 0x30
+    SUB A35 M5 FLAGS                            ; C: above F02FFFFF
+block_outw_port:
+    SUB A25 M14 -> A36 IF C TRAP 15
+    CALL block_chunk
+block_outw_loop:
+    PASS_L A24 ZERO -> M5 LOAD
+    SUB A30 ONE -> A30 FLAGS
+    PASS_L A23 M5 STORE IF Z JMP block_port_checked_end
+    PASS_M A18 CTX FLAGS
+    ADD A24 FOUR -> A24 IF Z JMP block_outw_loop
+    PASS_L A36 ZERO -> M4 JMP block_refused_tail

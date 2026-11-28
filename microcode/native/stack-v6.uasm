@@ -18,7 +18,10 @@ init:
 .include "pair-context.uasm"
 .include "fault-context.uasm"
 .include "block-entry.uasm"
-.include "block-transfer.uasm"
+.include "block-word.uasm"
+.include "block-byte.uasm"
+.include "block-port.uasm"
+.include "block-chunk.uasm"
 
 op_waitirq:
     WAITIRQ

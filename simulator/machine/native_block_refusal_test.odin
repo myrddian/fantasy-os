@@ -60,8 +60,10 @@ v5_1_flagged_fill_preserves_partial_write :: proc(t: ^testing.T) {
 	testing.expect_value(t, reply, cpu.BUS_READY | 56)
 }
 
+// A strict refusal is a fault: the stack keeps the chunk-start operands, and the frame and the
+// fault address latch name the refused access (ADR 0029).
 @(test)
-v5_1_strict_fill_delivers_precise_residual_operands :: proc(t: ^testing.T) {
+v5_1_strict_fill_keeps_chunk_operands :: proc(t: ^testing.T) {
 	system: Machine
 	if !testing.expect(t, init(&system)) {
 		return
@@ -83,7 +85,7 @@ v5_1_strict_fill_delivers_precise_residual_operands :: proc(t: ^testing.T) {
 	frame, found := read_trap_frame(&system)
 	cause, present := frame.refusal_cause.?
 	testing.expect(t, found && present && cause == 0x101)
-	expect_ram(t, &system, expected.dsp, {2, 56, TIMER0_VALUE})
+	expect_ram(t, &system, expected.dsp, {3, 56, TIMER0_PERIOD})
 	testing.expect_value(t, state.native.fault_count, u32(1))
 	testing.expect_value(t, state.native.fault_first, TIMER0_VALUE)
 	testing.expect_value(t, state.native.fault_kind, u32(0x101))

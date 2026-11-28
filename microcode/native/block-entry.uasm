@@ -1,152 +1,81 @@
-; Block instruction entry and range checks. A21 is operation kind (move 0, fill 1, port 2).
-; A22 is unit size. A23–26 hold destination, source/value, remaining count and reverse mode.
-; A27–28 are inclusive range ends. A29 holds span minus one. A35–36 are range-check scratch.
+; Block instruction entry checks shared by MOVEW, MOVEB, FILLW, FILLB and OUTW
+; (spec/isa/native-v5.1.md, timing in spec/isa/native-v6.md). After block_operands: A23 dst,
+; A24 src or value, A25 count bits 30:0, M3 dst and M6 count bit 31. A27 and A28 are the
+; inclusive destination and source ends, A29 the span in bytes minus one, A35 scratch and A37
+; IR_ADDRESS.
+; A conditional branch folds into the next microword, which tests the flags of the one before.
 .traps trap_
-op_movew:
-    PASS_M A0 FOUR -> A22
-    PASS_M A0 ZERO -> A21 JMP block_entry
-op_moveb:
-    PASS_M A0 ONE -> A22
-    PASS_M A0 ZERO -> A21 JMP block_entry
-op_fillw:
-    PASS_M A0 FOUR -> A22
-    PASS_M A0 ONE -> A21 JMP block_entry
-op_fillb:
-    PASS_M A0 ONE -> A22
-    PASS_M A0 ONE -> A21 JMP block_entry
-op_outw:
-    PASS_M A0 FOUR -> A22
-    PASS_M A0 M2 -> A21
 
-block_entry:
-    ; Check and map all three stack homes before the temporary pop.
-    SUB A15 DSP -> A35 FLAGS
-    IF NC TRAP 1
-    SUB A35 M13 -> A35 FLAGS
-    IF NC TRAP 1
-    SUB A35 FOUR FLAGS
-    IF NC TRAP 1
-    EXTRACT A0 DSP 0 2 FLAGS
-    IF NZ TRAP 15
-    SUB A20 DSP -> A35 FLAGS
-    IF NC TRAP 15
-    SUB A35 M13 -> A35 FLAGS
-    IF NC TRAP 15
-    SUB A35 FOUR FLAGS
-    IF NC TRAP 15
-
-    PASS_L TOS ZERO -> A25 POP
+; Called with `SUB A15 DSP -> A35 FLAGS`. Check and map all three stack homes before the
+; temporary pop, then read the operands. Returns Z when the count is zero.
+block_operands:
+    SUB A35 M13 -> A35 FLAGS IF NC TRAP 1
+    SUB A35 FOUR FLAGS IF NC TRAP 1
+    EXTRACT A0 DSP 0 2 FLAGS IF NC TRAP 1
+    SUB A20 DSP -> A35 FLAGS IF NZ TRAP 15
+    SUB A35 M13 -> A35 FLAGS IF NC TRAP 15
+    SUB A35 FOUR FLAGS IF NC TRAP 15
+    PASS_M A0 IR_ADDRESS -> A37 IF NC TRAP 15   ; no stack read until the homes are checked
+    AND TOS M10 -> M6
+    EXTRACT A0 TOS 0 31 -> A25 FLAGS POP
     PASS_L NOS ZERO -> A23
     PASS_L TOS ZERO -> A24
-    PASS_L A25 ZERO -> TOS PUSH
-    AND TOS M10 -> A26
-    EXTRACT A0 TOS 0 31 -> A25 FLAGS
-    IF Z JMP block_zero
+    OR A25 M6 -> TOS PUSH RET
 
-    ; An explicit reverse count is valid only for MOVE with destination above source.
-    PASS_L A26 ZERO FLAGS
-    IF Z JMP block_width
-    PASS_L A21 ZERO FLAGS
-    IF NZ TRAP 15
-    PASS_L A24 ZERO -> M4
-    SUB A23 M4 FLAGS
-    IF NC TRAP 15
-    IF Z TRAP 15
+; MOVEW, with the alignment flags of dst | src. A misaligned operand is a bus error at its
+; address. A count of 2^30 or more cannot fit in 32 bits and is trap 15.
+block_movew_ranges:
+    EXTRACT A0 TOS 30 1 FLAGS IF NZ JMP block_word_address_error
+    DEPOSIT A0 TOS 2 30 -> A29 IF NZ TRAP 15
+    SUB A29 ONE -> A29
 
-block_width:
-    SUB A22 FOUR FLAGS
-    IF NZ JMP block_byte_span
+; MOVEW and MOVEB. Trap 15 for a wrapped range, a range over the live data-stack homes, or a
+; destination over the opcode. Sets M6 = src − dst and returns C when src ≥ dst. The opcode
+; test finds IR in [dst, A27] when IR − dst ≤ A29. Only a byte destination can start at IR + 1
+; instead, and the byte operations test that themselves.
+block_move_ranges:
+    ADD A29 M3 -> A27 FLAGS                     ; C: the destination wraps
+    ADD A29 NOS -> A28 FLAGS IF C TRAP 15       ; C: the source wraps
+    SUB A28 DSP FLAGS IF C TRAP 15              ; C: the source ends at or above DSP
+    SUB A37 M3 -> M4 IF C CALL block_source_stack     ; M4 = IR − dst
+    SUB A29 M4 FLAGS                            ; C: the destination covers the opcode
+    SUB A27 DSP FLAGS IF C TRAP 15              ; C: the destination ends at or above DSP
+    SUB A24 M3 -> M6 FLAGS IF NC RET
+    CALL block_destination_stack
+    SUB A24 M3 FLAGS RET
 
-    PASS_L A23 ZERO -> M4
-    EXTRACT A0 M4 0 2 FLAGS
-    IF NZ JMP block_word_address_error
-    SUB A21 ONE FLAGS
-    IF Z JMP block_word_span
-    PASS_L A24 ZERO -> M4
-    EXTRACT A0 M4 0 2 FLAGS
-    IF NZ JMP block_word_address_error
+; FILLW and FILLB. Returns C when the destination covers IR, for the caller's trap 15.
+block_fill_range:
+    ADD A29 M3 -> A27 FLAGS
+    SUB A27 DSP FLAGS IF C TRAP 15
+    SUB A37 M3 -> M4 IF C CALL block_destination_stack
+    SUB A29 M4 FLAGS RET
 
-block_word_span:
-    ; (n - 1) * 4 + 3 fits for n <= 0x40000000. The whole-space case then
-    ; necessarily fails the wrap or live-stack intersection check.
-    SUB A25 ONE -> M4
-    EXTRACT A0 M4 30 2 FLAGS
-    IF NZ TRAP 15
-    DEPOSIT A0 M4 2 30 -> A29
-    ADD A29 M15 -> A29 JMP block_destination_range
-block_byte_span:
-    SUB A25 ONE -> A29
-
-block_destination_range:
-    PASS_L A29 ZERO -> M4
-    SUB A21 M2 FLAGS
-    IF NZ JMP block_check_destination
-    PASS_M A0 M15 -> M4                ; port occupies one word
-block_check_destination:
-    PASS_L A23 ZERO -> A35
-    CALL block_range
-    PASS_L A36 ZERO -> A27
-
-    ; A subsequent native dispatch must still see this block opcode.
-    SUB A27 IR_ADDRESS FLAGS
-    IF NC JMP block_source_range
-    PASS_M A0 IR_ADDRESS -> A35
-    ADD A35 ONE -> A35                 ; this block opcode occupies two bytes
-    PASS_L A23 ZERO -> M5
-    SUB A35 M5 FLAGS
-    IF C TRAP 15
-
-block_source_range:
-    SUB A21 ONE FLAGS
-    IF Z JMP block_prepare
-    PASS_L A29 ZERO -> M4
-    PASS_L A24 ZERO -> A35
-    CALL block_range
-    PASS_L A36 ZERO -> A28
-    SUB A21 M2 FLAGS
-    IF NZ JMP block_prepare
-
-    ; OUTW reads ordinary RAM and writes one aligned port in a device window.
-    PASS_L A28 ZERO -> M4
-    SUB A20 M4 FLAGS
-    IF Z TRAP 15
-    IF NC TRAP 15
-    PASS_L A23 ZERO -> M5
-    EXTRACT A0 M5 16 16 -> A35
-    DEPOSIT A0 M0 12 4 -> M5
-    SUB A35 M5 -> A35 FLAGS
-    IF NC TRAP 15
-    ADD A4 ONE -> M5
-    SUB A35 M5 FLAGS
-    IF NC JMP block_prepare
-    IF Z JMP block_prepare
-    SUB A35 M12 FLAGS
-    IF NC TRAP 15
-    DEPOSIT A0 M15 4 2 -> M5
-    SUB A35 M5 FLAGS
-    IF C TRAP 15
-    JMP block_prepare
-
-; A35 is the start and M4 is the span-minus-one. Return the inclusive end in A36.
-block_range:
-    ADD A35 M4 -> A36 FLAGS
-    IF C TRAP 15
-    PASS_L A35 ZERO -> M5
-    SUB A15 M5 FLAGS
+; A range ending at or above DSP meets the stack homes when it starts below the stack base.
+block_destination_stack:
+    SUB A15 M3 FLAGS
     IF NC RET
     IF Z RET
-    SUB A36 DSP FLAGS
-    IF C TRAP 15
-    RET
+    TRAP 15
+block_source_stack:
+    SUB A15 NOS FLAGS
+    IF NC RET
+    IF Z RET
+    TRAP 15
 
 block_word_address_error:
-    PASS_M A0 M4 LOAD                  ; report the failing unaligned byte address
-    HALT                               ; the bus rejects the access before it retires
+    EXTRACT A0 M3 0 2 FLAGS
+    IF Z JMP block_source_address_error
+    PASS_M A0 M3 LOAD                           ; report the failing unaligned byte address
+    HALT                                        ; the bus rejects the access before it retires
+block_source_address_error:
+    PASS_M A0 NOS LOAD
+    HALT
 
 block_zero:
-    PASS_L A26 ZERO FLAGS
+    PASS_M A0 M6 FLAGS                          ; a zero count may not request reverse
     IF NZ TRAP 15
-    JMP block_done
+    PASS_M A0 ZERO -> TOS POP2 NATIVE
 
 trap_15:
     ADD A4 M15 -> A10

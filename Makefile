@@ -39,7 +39,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
         test-libsnd test-block-access test-device-profile bench-libc-profile bench-native-profile \
         test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
         test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-conditions test-lisp-band \
-        test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop demo-lisp-av \
+        test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native demo-lisp-av \
         test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
         demo-synth demo-copper-blitter test-robo-soccer
@@ -624,6 +624,7 @@ LISP_HEADERS = $(wildcard system/lisp/*.h)
 LISP_CORE = $(filter-out system/lisp/repl.c,$(LISP_SOURCES))
 LISP_COMPILER = $(wildcard system/lisp/compiler/*.LSP)
 LISP_SEED = system/lisp/seed/seed.lsp
+LISP_MEDIA = system/lisp/media/GFX.LSP system/lisp/media/SND.LSP
 LISP_DEVICE_SOURCES = $(wildcard system/lisp/device/*.c system/lisp/device/*.HC)
 LISP_DEVICE_HEADERS = $(wildcard system/lisp/device/*.h)
 
@@ -876,7 +877,7 @@ build/lisp-av-demo.lsp: examples/lisp/avdemo.lsp examples/lisp/avprofile.lsp | b
 
 # Test executables on the v5.0 development disk are not needed on the v5.1 Lisp disk.
 build/system-v5.1.img: build/system.img build/cons32-disk build/libc-v5.1.o build/libgfx-v5.1.o \
-                       build/libsnd-v5.1.o build/programs/LISPAV-v5.1 build/lisp-av-demo.lsp
+                       build/libsnd-v5.1.o build/programs/LISPAV-v5.1 build/lisp-av-demo.lsp $(LISP_MEDIA)
 	cp $< $@.tmp
 	for f in $(TST_PROGRAMS); do \
 		build/cons32-disk $@.tmp rm "/BIN/TST/$$(basename "$$f" | tr a-z A-Z)" || exit 1; \
@@ -887,6 +888,9 @@ build/system-v5.1.img: build/system.img build/cons32-disk build/libc-v5.1.o buil
 	build/cons32-disk $@.tmp write build/libsnd-v5.1.o /SYS/LIB/LIBSND.O
 	build/cons32-disk $@.tmp write build/programs/LISPAV-v5.1 /BIN/LISP
 	build/cons32-disk $@.tmp put build/lisp-av-demo.lsp /LISP/AVDEMO.LSP
+	for module in $(LISP_MEDIA); do \
+		build/cons32-disk $@.tmp put "$$module" "/LISP/$$(basename "$$module")" || exit 1; \
+	done
 	mv $@.tmp $@
 
 demo-lisp-av: build/cons32-desktop build/kernel-v5.1.c32n build/kernel-v5.1.o build/system-v5.1.img
@@ -905,6 +909,14 @@ test-device-profile: build/cons32-mcp build/kernel-v5.1.c32n build/system-v5.1.i
 	sh tests/integration/kernel/device_profile.sh build/cons32-mcp build/kernel-v5.1.c32n \
 	    build/cons32-disk build/system-v5.1.img build/device-profile build/libc-v5.1.o \
 	    build/libgfx-v5.1.o build/libsnd-v5.1.o build/programs/LISPAV-v5.1
+
+test-lisp-media: build/cons32-mcp build/kernel-v5.1.c32n build/system-v5.1.img
+	sh tests/integration/lisp_media.sh build/cons32-mcp build/kernel-v5.1.c32n \
+	    build/cons32-disk build/system-v5.1.img
+
+test-lisp-media-native: build/cons32-mcp build/kernel-v5.1.c32n build/system-v5.1.img
+	sh tests/integration/lisp_media.sh build/cons32-mcp build/kernel-v5.1.c32n \
+	    build/cons32-disk build/system-v5.1.img native
 
 test-lisp-av: test-device-profile build/cons32-mcp build/kernel-v5.1.c32n build/system-v5.1.img
 	sh tests/integration/lisp_av.sh build/cons32-mcp build/kernel-v5.1.c32n \
@@ -1125,7 +1137,7 @@ test: check test-core test-mcp test-microcode test-memory test-native test-disk 
       test-kernel-tools test-kernel-make test-tools test-tools-text test-tools-more test-tools-vi test-tools-vi-edit \
       test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi test-libgfx test-libsnd \
       test-sound-software test-debugview test-debugui test-robo-soccer \
-      test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-conditions
+      test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-conditions test-lisp-media
 
 
 test-slow: test-kernel-slow test-lisp-band
@@ -1160,7 +1172,7 @@ test-lisp-band: build/cons32-monitor build/cons32-mcp build/kernel.c32n build/co
 	sh tests/integration/lisp_band.sh build/cons32-monitor build/cons32-mcp build/kernel.c32n \
 	    build/cons32-disk build/system.img build/lisp-band.img
 
-test-all: test test-slow test-desktop $(LISP_DESKTOP_TEST) test-lisp-av test-lisp-av-desktop
+test-all: test test-slow test-desktop $(LISP_DESKTOP_TEST) test-lisp-av test-lisp-av-desktop test-lisp-media-native
 
 clean:
 	rm -rf build

@@ -7,6 +7,7 @@ flowchart TD
     ND00[ND00 Verify proposal and pin baseline] --> ND01[ND01 Dynamic profiler]
     ND00 --> ND02[ND02 Benchmark workloads and baselines]
     ND01 --> ND02
+    ND02 --> ND02R[ND02R Reconcile and profile current main]
     ND02 --> ND03[ND03 Console startup constant]
     ND02 --> ND04[ND04 Stack-resident locals]
     ND02 --> ND05[ND05 Constant division and remainder]
@@ -14,9 +15,11 @@ flowchart TD
     ND02 --> ND07[ND07 Profile-guided peepholes]
     ND03 --> ND08[ND08 Packed encoding design and ADR]
     ND04 --> ND04V[ND04V Verify loop stack regions]
+    ND02R --> ND04V
     ND04V --> ND04C[ND04C Opt-in frame-coherent local cache]
     ND04C --> ND08
     ND05 --> ND08
+    ND05 --> ND02R
     ND06 --> ND08
     ND07 --> ND08
     ND08 --> ND09[ND09 Fetch, dispatch, ABI and snapshots]
@@ -36,10 +39,11 @@ an independent observable check as well as a source review.
 | ND00 | Recheck measurement claims, compatibility, and architectural constraints | `native_facts_auditor` | `native_profile_reviewer` | Finished |
 | ND01 | Shared dynamic profiler, monitor file output and MCP tools | `native_profile_implementer` | `native_profile_reviewer` | Finished |
 | ND02 | Deterministic workloads, bench target and recorded baseline | Coordinator | `native_profile_reviewer` | Finished |
+| ND02R | Reconcile division lowering with GitHub main and refresh benchmarks | `native_profile_implementer` | `native_profile_reviewer` | Finished |
 | ND03 | Fold the console row width at compilation | `native_facts_auditor` | `native_profile_reviewer` | Finished |
 | ND04 | Stack allocation and block/loop stack scheduling | `native_facts_auditor` | `native_profile_implementer` | Straight-line slice reviewed |
-| ND04V | Verify pre-layout loop edges, stack effects and cache safety | `native_facts_auditor` | `native_profile_reviewer` | Planned |
-| ND04C | Carry one frame-coherent local in an opt-in C32N loop | `native_facts_auditor` | `native_profile_reviewer` | Planned |
+| ND04V | Verify pre-layout loop edges, stack effects and cache safety | `loop_verifier_implementer` | `native_profile_reviewer` | In implementation |
+| ND04C | Carry one frame-coherent local in an opt-in C32N loop | Pending | `native_profile_reviewer` | Planned |
 | ND05 | Constant division and remainder | `native_profile_implementer` | `native_profile_reviewer` | Finished |
 | ND06 | Frameless eligible leaf functions and small static inlining | `native_profile_reviewer` | `native_profile_implementer` | Finished |
 | ND07 | Measured peephole rules | `native_facts_auditor` | `native_profile_implementer` | Measured rule delivered |
@@ -121,3 +125,23 @@ The joined checkpoint passed `make test` and `make test-desktop` on `dae32ad` wi
 compiler slices. The compiler harness passed 309 cases and the compiler self-check produced the
 expected `DEADBEEF` halt. Kernel, desktop attach, exact COPBLIT RGB and desktop sound checks
 passed. The ordered remaining loop work is ND04V then ND04C, followed by the packed ISA design.
+
+GitHub main at `409dbd6` includes the Lisp media layer and the newer Lisp evaluator and
+power-of-two arithmetic paths. The joined source tree
+`8148ee60f423691f3eeb996543f6cddd793bc47e` was independently approved. It retains one DIV/MOD
+lowering path, main's MUL lowering, and main's regression cases. The reviewer independently
+compared regenerated C32N and ELF results with the prior compiler checkpoint, checked the
+19,028-pair division oracle, and verified both Lisp media modules in the packaged disk.
+The focused suite passed 311 C cases, compiler self-check and guest Lisp media. COPBLIT
+matched exact pixels at blank 155, including SDL, and published ten scenes per 30 blanks.
+The joined checkpoint then passed the full `make test` suite.
+
+The same host profiler and workload windows measured guest artifacts rebuilt from
+`409dbd6` and from the joined tree. Both runs passed their result oracles.
+
+| Workload | GitHub main edges | Joined compiler edges | Edge reduction |
+| --- | ---: | ---: | ---: |
+| Mix | 2,413,003 | 2,146,949 | 11.03% |
+| `fib(20)` | 1,707,196 | 1,680,136 | 1.59% |
+| Sound channel | 132,534 | 105,678 | 20.26% |
+| Lisp seed list | 5,123,497 | 5,121,658 | 0.04% |

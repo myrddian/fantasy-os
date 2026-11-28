@@ -31,7 +31,7 @@ changes = {
          '    {"%MAZE-KEY", maze_key}, {"%MAZE-PLAY", maze_play},\n'),
     ),
     "eval.c": (
-        ("static const LispForm forms[] = {\n", '    {"%MAZE-WHILE", FRAME_LOOP, 2},\n'),
+        ("static const LispForm forms[] = {\n", '    {"%MAZE-WHILE", FRAME_LOOP, 2, false},\n'),
     ),
     "loops.c": (
         ("void lisp_loop_step(", "void maze_while_step(LispWorld *, LispProcess *, LispFrame *);\n\n"),

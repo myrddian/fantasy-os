@@ -60,9 +60,68 @@ used 1-million-clock slices. Each row reports the elapsed count at the first
 observed completed prompt. The final slice can include idle clocks. The numbers
 are workload comparisons, with the percentages rounded to whole points.
 
+## First Lisp and C compiler changes
+
+The follow-up started from the published demo at `dae32ad`. These runs use the same
+v5.0 kernel and match inputs. Each column adds the change in its heading to
+the preceding build. The probe warms its structural fitness cache before timing
+two candidates from a fixed population with RNG seed 103.
+
+| Workload | Published demo | Cache Lisp syntax | Lower constant division | Direct Lisp builtin calls |
+| --- | ---: | ---: | ---: | ---: |
+| Chaser pair | 33M | 32M | 26M | 26M |
+| Six-match fitness | 123M | 114M | 88M | 87M |
+| Two cached breeding candidates | 271M | 162M | 94M | 80M |
+
+Values are guest clocks, sampled in one-million-clock slices. The match output
+and both cached offspring were identical across all builds. The final changes
+cut six-match fitness by 29% and the cached Lisp probe by 70%. The complete
+six-match form took 5.44 simulated seconds. The two cached candidates took
+5.00 simulated seconds, including REPL result printing. The full default
+training run completed in 2.37 billion guest clocks and retained the three
+generation scores, 6, 8, and 14, and their original winning trees.
+
+- **Lisp evaluator.** An interned operator now carries its syntax classification,
+  including the ordinary-call case. Each execution still checks the current
+  compiler mode and current function or macro binding. A cached ordinary builtin
+  can go straight to its handler. Calls that manage logical frames still use the
+  separate control dispatcher. Bands continue to serialize the special-declaration
+  flag, and the runtime repopulates both caches when it needs them.
+- **C/HolyC32 code generation.** A literal power-of-two divisor now lowers to a
+  shift. Signed division by a positive power of two adds the rounding bias only
+  to negative dividends. Unsigned remainder by a power of two uses a mask.
+  The collision search midpoint now uses the signed shift sequence. Tests
+  cover negative inputs, the signed minimum, the largest unsigned power of two,
+  and side effects for a divisor of one.
+- **CPU attribution.** The Chaser pair dispatched about 4.74M native instructions
+  after the changes, up from about 4.59M, while guest clocks fell by 21%.
+  Prioritize microcycles spent per opcode over dispatch counts alone.
+  The remaining frame loads and stores warrant a dynamic hot-path measurement
+  before changing the C stack layout or microcode.
+
+To repeat the cached breeding probe, add the fixture to the benchmark disk
+before opening the guest. The fixture uses synthetic fitness and temporarily
+redefines training fitness in the active Lisp session. Run it in a separate
+session after recording the match timings.
+
+```sh
+build/cons32-disk build/robo-soccer-profile.img put     examples/lisp/robo-soccer/profile.lsp /PROBE.LSP
+```
+
+At the `ROBOLISP` seed REPL, evaluate the following forms in order. Time
+the second form after the first has finished warming the cache.
+
+```text
+:load /PROBE.LSP
+(rs-cache-probe)
+```
+
+The expected result is RNG state `1222958` and two mutations, `CHASE` and
+`(BALL-NEAR (RACING-HOME GUARD GUARD) (BALL-UP WING-UP CHASE))`.
+
 ## What the compiler emitted
 
-These are static instruction sites from a joined v5.0 C assembly listing.
+These are baseline static instruction sites from a joined v5.0 C assembly listing.
 Dynamic frequency depends on the selected policy, the encounter, and whether
 robots collide.
 
@@ -144,10 +203,10 @@ cost.
    referee event sequence, and run the native, interrupt, and profile suites
    for any changed instruction path.
 
-The largest demonstrated improvement here came from moving tree translation
-across the application/guest-C boundary. The remaining measurements make
-frame traffic and fixed-point collision work good test cases for a compiler
-pass or a scoped assembly experiment.
+Moving tree translation across the application/guest-C boundary cut fitness
+time in the original demo. The follow-up isolated repeated Lisp dispatch and
+software division as further costs. Frame traffic and fixed-point collision
+work are the next candidates for dynamic profiling.
 
 ## Reproduce
 

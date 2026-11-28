@@ -52,7 +52,7 @@ check_showcase() {
     test "$(pixel "$1" 320 429)" = 100d22
 }
 
-# Capture scene three after profiled compiler output boots on the 32 MiB disk.
+# The compiled demo publishes scene three at this blank in both RAM configurations.
 showcase_blank=155
 later_blank=$((showcase_blank + 30))
 showcase_clock=$(((showcase_blank * 16000000 + 59) / 60))

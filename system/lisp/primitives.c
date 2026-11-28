@@ -6,6 +6,9 @@
 #include "condition.h"
 #include "output.h"
 
+#define BUILTIN_SHIFT 16u
+#define BUILTIN_MISS 0xffffu
+
 typedef LispValue (*Builtin)(LispWorld *, const char *, LispValue);
 
 static LispValue missing_argument(LispWorld *world, const char *name, LispValue args)
@@ -55,6 +58,7 @@ static LispValue arithmetic(LispWorld *world, const char *name, LispValue argume
     return lisp_arithmetic(world, name[0], arguments);
 }
 
+/* Entries without a C handler have a dedicated path in the apply frame. */
 typedef struct BuiltinEntry {
     const char *name;
     Builtin call;
@@ -74,7 +78,7 @@ static const BuiltinEntry builtins[] = {
     {"FX", lisp_fixed_op}, {"FX-TRUNCATE", lisp_fixed_op},
     {"FX+", lisp_fixed_op}, {"FX-", lisp_fixed_op}, {"FX*", lisp_fixed_op}, {"FX/", lisp_fixed_op},
     {"FX-SIN", lisp_fixed_op}, {"FX-COS", lisp_fixed_op},
-    {"READ", lisp_console_op}, {"PRINT", lisp_console_op}, {"PRIN1", lisp_console_op},
+    {"READ", NULL}, {"PRINT", lisp_console_op}, {"PRIN1", lisp_console_op},
     {"PRINC", lisp_console_op}, {"FORMAT", lisp_console_op},
     {"MAKE-CONDITION", lisp_condition_op}, {"CONDITION-KIND", lisp_condition_op},
     {"CONDITION-REPORT", lisp_condition_op}, {"CONDITION-FIELDS", lisp_condition_op},
@@ -112,16 +116,20 @@ static const BuiltinEntry *find_builtin(LispWorld *world, LispValue name)
     if (symbol == NULL || symbol[LISP_SYM_PACKAGE] != LISP_USER_PACKAGE) {
         return NULL;
     }
-    uint32_t cached = symbol[LISP_SYM_FLAGS] >> 16;
+    uint32_t cached = symbol[LISP_SYM_FLAGS] >> BUILTIN_SHIFT;
+    if (cached == BUILTIN_MISS) {
+        return NULL;
+    }
     if (cached != 0) {
         return &builtins[cached - 1u];
     }
     for (uint32_t i = 0; i < sizeof(builtins) / sizeof(builtins[0]); i++) {
         if (lisp_named(world, name, builtins[i].name)) {
-            symbol[LISP_SYM_FLAGS] |= (i + 1u) << 16;
+            symbol[LISP_SYM_FLAGS] |= (i + 1u) << BUILTIN_SHIFT;
             return &builtins[i];
         }
     }
+    symbol[LISP_SYM_FLAGS] |= BUILTIN_MISS << BUILTIN_SHIFT;
     return NULL;
 }
 
@@ -136,11 +144,14 @@ bool lisp_builtin_named(LispWorld *world, LispValue name)
            lisp_condition_named(world, name);
 }
 
-LispValue lisp_call_builtin(LispWorld *world, LispValue name, LispValue arguments)
+bool lisp_apply_builtin(LispWorld *world, LispProcess *process, LispFrame *frame)
 {
-    const BuiltinEntry *entry = find_builtin(world, name);
+    const BuiltinEntry *entry = find_builtin(world, frame->slots[0]);
     if (entry == NULL || entry->call == NULL) {
-        return lisp_error(world, "undefined-function");
+        return false;
     }
-    return entry->call(world, entry->name, arguments);
+    frame->values = LISP_UNBOUND;
+    LispValue result = entry->call(world, entry->name, frame->slots[1]);
+    lisp_return_values(world, process, result, frame->values);
+    return true;
 }

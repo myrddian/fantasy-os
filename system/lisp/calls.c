@@ -134,6 +134,9 @@ static bool indirect_call(LispWorld *world, LispFrame *frame)
 static void apply_primitive(LispWorld *world, LispProcess *process, LispFrame *frame)
 {
     LispValue *slots = frame->slots;
+    if (lisp_apply_builtin(world, process, frame)) {
+        return;
+    }
     LispValue name = slots[0];
     if (lisp_named(world, name, "FUNCALL")) {
         if (!indirect_call(world, frame)) {
@@ -167,8 +170,7 @@ static void apply_primitive(LispWorld *world, LispProcess *process, LispFrame *f
 #endif
     } else if (!lisp_condition_primitive(world, process, frame, name, slots[1])) {
         frame->values = LISP_UNBOUND;
-        LispValue result = lisp_call_builtin(world, name, slots[1]);
-        lisp_return_values(world, process, result, frame->values);
+        lisp_error(world, "undefined-function");
     }
 }
 

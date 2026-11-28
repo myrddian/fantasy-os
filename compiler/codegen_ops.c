@@ -108,3 +108,34 @@ void gen_binop(Gen *g, NodeKind kind, const Type *type)
     default: gen_compare(g, kind, u); return;
     }
 }
+
+static int power_of_two(const Node *n)
+{
+    int bits = 0;
+
+    if (n->kind != ND_NUM || n->value == 0 || (n->value & (n->value - 1u)) != 0) {
+        return -1;
+    }
+    while ((n->value >> bits) != 1u) {
+        bits++;
+    }
+    return bits;
+}
+
+/* The right operand of b and b's operator, with the left operand already on the stack. */
+void gen_rhs_op(Gen *g, Node *b)
+{
+    int shift = b->kind == ND_MUL ? power_of_two(b->rhs) : -1;
+
+    if (shift >= 0) {
+        if (shift != 0) {
+            gen_imm(g, OP_LIT, (uint32_t)shift);
+            gen_op(g, OP_SHL);
+        }
+        return;
+    }
+    if (!gen_divide_rhs(g, b->kind, b->type, b->rhs)) {
+        gen_expr(g, b->rhs);
+        gen_binop(g, b->kind, b->kind >= ND_EQ ? b->lhs->type : b->type);
+    }
+}

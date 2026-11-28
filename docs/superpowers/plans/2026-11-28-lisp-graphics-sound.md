@@ -9,10 +9,10 @@
 - [Native ISA v5](../../../spec/isa/native-v5.md) and [kernel v3](../../../spec/abi/kernel-v3.md)
 
 This follow-on gives the Lisp world access to the graphics and sound devices through the same
-guest libraries used by C and HolyC32. The GUI follows the Lisp graphics and sound acceptance
-check. Start from the Phase 5e merge on GitHub `main` at `ec51a9a`, which includes U3 and the
-bounded verification. The production compiler rebuild remains an explicit test for runs that
-require the full cold proof. [Phase 5e PR](https://github.com/myrddian/fantasy-os/pull/17)
+guest libraries used by C and HolyC32. The GUI depends on the packaged Lisp graphics and sound
+modules and their guest acceptance checks. The original bridge work started from the Phase 5e
+merge at `ec51a9a`, which includes U3 and the bounded verification. The production compiler
+rebuild remains an explicit test for runs that require the full cold proof. [Phase 5e PR](https://github.com/myrddian/fantasy-os/pull/17)
 
 The library and platform work can proceed in parallel once the relevant interfaces are agreed.
 LIBGFX and LIBSND start on v5.0 with checked scalar I/O and existing guest timing. The shared
@@ -105,5 +105,31 @@ timing contracts.
   and run it when the delivery gate requires it.
 
 **Exit check** A single Lisp world uses both shared libraries on CONS-32. Its program keeps
-rendering and playing sound while the REPL and GC remain responsive. The GUI phase can use the
-verified bridge and device contracts.
+rendering and playing sound while the REPL and GC remain responsive. The Lisp modules below use
+the verified bridge and device contracts.
+
+## Before the GUI · Reusable Lisp graphics and sound
+
+Start from GitHub `main` at `dae32ad`. The native v5.1 Lisp image carries the modules and the
+typed device bridge. The module files are ordinary Lisp source. Programs load them through
+`:load` in the REPL or pass them as source files at startup. Loading registers functions
+without acquiring either device. Keep the public module entry points usable from both seed
+and native Lisp.
+
+- **AV14 · Graphics.** Give Lisp programs a scoped graphics session, indexed drawing, an
+  offscreen bitmap path, and frame presentation and waits. Default to the buffered 1024 × 768
+  raster and keep an explicit text-overlay mode. The calling logical process owns the session.
+  A GUI can place that session in its display process. Close the session and retire resources
+  on normal return or Lisp unwind. Verify a drawing result at the framebuffer boundary.
+- **AV15 · Sound.** Give Lisp programs scoped ownership, MOD playback, and in-memory sample
+  effects. Use guest-clock deadlines and bounded service calls so the sound process can play
+  while a sibling draws or the REPL runs. Close the session and release effects on return or
+  unwind. Verify active playback, silence after shutdown, and a fresh session after cleanup.
+- **AV16 · Install and integrate.** Install both modules on the standard v5.1 disk and document
+  how to load them from the regular Lisp command. Use the public Lisp APIs to exercise graphics
+  and sound concurrently. Verify REPL access, owner isolation, cleanup, and a guest-compiled
+  application calling the installed modules. Warm worlds use the existing Lisp source loader
+  and preserve its quiescent-band rules for transient device handles.
+
+**GUI prerequisite** AV14, AV15 and AV16 have independent approvals. The combined acceptance
+starts from the packaged system disk and exercises both modules through their public Lisp APIs.

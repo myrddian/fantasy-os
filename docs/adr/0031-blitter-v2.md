@@ -1,4 +1,4 @@
-# 0031 · Blitter v2, raster scroll and Copper targets: freeing the CPU
+# 0031 · Blitter v2, raster regions and Copper targets: freeing the CPU
 
 **Status:** Proposed. The owner decided on 2026-11-29 that the Blitter should be a parallel accelerator, not a fallback for what the CPU can't do. It works on graphics memory through its own ports, so every job it takes is CPU time handed back to the program. Items marked *ruling* were decided by the writer and are open to the owner's correction.
 
@@ -87,7 +87,7 @@ The CPU writes descriptors with MOVEW ([ADR 0029](0029-fast-block-operations.md)
 
 **The Copper doesn't start blits** (*ruling*, keeping ADR 0017). The vertical-blank start covers the case that mattered on the Amiga, starting graphics work in step with the beam, without letting the Copper reach the Blitter.
 
-### 4. Copper display targets and raster scroll
+### 4. Copper display targets and raster regions
 
 The display Copper gains three targets, applied per raster row like the presentation targets:
 
@@ -96,21 +96,45 @@ The display Copper gains three targets, applied per raster row like the presenta
 | `005` | GLYPH_CONTROL |
 | `006` | GLYPH_FONT |
 | `007` | GLYPH_ORIGIN |
-| `008` | RASTER_SCROLL |
+| `040–07F` | Raster region registers, as described below |
 
 **What this enables:**
 - a different font, cell size or pixel offset per band of rows, for example a large Friendly title bar over 8 × 16 panes, or a status line in a 16 × 16 font;
 - the glyph plane turned off over a band, for a pixel area;
 - smooth vertical scrolling of a full-width band.
 
-**Raster scroll**, borrowed from the Amiga's per-row display pointers.
-- A new latched register, RASTER_SCROLL at `0FC` (`F005C0FC`), holds a signed X offset in bits 15:0 and a signed Y offset in bits 31:16.
-- Raster pixel (rx, ry) is read from framebuffer pixel `((rx + X) mod R, (ry + Y) mod R')` of the page being shown. The reset value is 0, which keeps today's picture.
-- As display Copper target `008`, it can change per raster row, which allows:
-  - **scrolling a band of pixels** with no copying: a pixel pane or a game area scrolls by changing its band's offset and drawing only the newly exposed rows, with the band acting as a ring buffer;
-  - **split screens**, with different parts of the framebuffer shown in different bands;
-  - **the Workbench drag**, where the shell is pulled down to reveal what is drawn lower in the framebuffer.
-- The offset applies to the raster only. The scene window and the glyph plane keep their own origins.
+**Raster regions**, which generalise the Amiga's per-row display pointers to rectangles (owner). There are 16 regions at `F005C200–F005C2FF`. Region i is 4 words at `F005C200 + 16 × i`, and all of them are latched at vertical blank:
+
+| Word | Name | Fields |
+| --- | --- | --- |
+| 0 | REGION_ORIGIN | Screen X in bits 15:0 and Y in bits 31:16, unsigned |
+| 1 | REGION_SIZE | Width in bits 15:0 and height in bits 31:16. A width or height of 0 disables the region |
+| 2 | REGION_SOURCE | The framebuffer X and Y the region's top-left pixel comes from |
+| 3 | REGION_SCROLL | X and Y offsets, each smaller than the region's width and height |
+
+**Mapping a pixel.**
+- For raster pixel (rx, ry), the lowest-numbered enabled region that contains it wins.
+- With `u = rx − X + scroll_x`, reduced by one width if it is at least the width, and v the same way down, the pixel comes from framebuffer pixel `(source_x + u, source_y + v)` of the page being shown.
+- A pixel in no region shows the framebuffer as today.
+
+**What it allows:**
+- **Each region is a ring buffer.** A pane scrolls by changing its scroll word and drawing only the newly exposed rows or columns, side by side with other panes.
+- **Split screens** and the Workbench drag, by giving regions different sources.
+
+**Invalid regions.** A region whose latched scroll is not smaller than its size, or whose source rectangle passes the raster's edge, is disabled for that frame. So the hardware never needs a general modulo, only one compare and subtract per axis.
+
+**Reset.** Region 0 covers 1024 × 768 with source and scroll 0, which is the identity, and regions 1 to 15 are disabled. Nothing changes until software uses them.
+
+**Scope.** Regions apply to the raster only. The scene window and the glyph plane keep their own origins.
+
+**Copper.** Display Copper targets `040–07F` reach region i, word j, as target `040 + 4i + j`. A list can therefore move a region's scroll per row, or reuse regions further down the screen.
+
+**Full-screen programs.** When a program borrows the screen (ADR 0028 §3), the kernel:
+- saves the lender's region table with the other display registers;
+- resets the table to the identity, so the borrower starts with a plain raster in whichever resolution it picks;
+- restores the lender's table when the screen returns.
+
+The ADR 0028 rework in Plan G1 adds this, and the 256 bytes join the lend save.
 
 Display palette targets (`100–1FF`) already give a different palette per row. The themes can use them for title-bar gradients and for more than 256 colours down the screen.
 
@@ -144,7 +168,7 @@ That lease, and who may use the Blitter while it is held, belongs to the GUI ker
 | Line | A Bresenham stepper: two error adders and a comparator |
 | Queue | A small descriptor-fetch state machine reading scratch through the Blitter's existing port |
 | Copper targets | Four more register destinations in the display list's decoder |
-| Raster scroll | Two adders, with wrap, on the scanout's framebuffer address |
+| Raster regions | 16 rectangle comparisons per pixel, a priority encoder, and one subtract-on-overflow and add per axis on the scanout address. That is comfortable at a 65 MHz pixel clock on a Cyclone V |
 
 None of this adds a bus master or a new memory port.
 
@@ -160,7 +184,7 @@ None of this adds a bus master or a new memory port.
   - `gfx_queue_begin`, `gfx_queue_add` and `gfx_queue_submit(flags)`. Flag `CONS32_GFX_AT_VBLANK` is the vertical-blank start.
 
   These are plain C over the registers. `BlitWait` from ADR 0030 waits for a queue's end.
-- **LIBGFX also gains** `gfx_raster_scroll(x, y)` and display-list helpers for the new targets.
+- **LIBGFX also gains** `gfx_region_set(index, const Cons32GfxRegion *r)` and display-list helpers for the new targets.
 - **Measuring.** `make bench-video` adds Blitter v2 cases: a full-page expand, 1,000 lines, and a queue of 200 icon blits, each with its Blitter edges and the CPU edges spent issuing it. It is a measurement and never a test.
 
 ## Consequences

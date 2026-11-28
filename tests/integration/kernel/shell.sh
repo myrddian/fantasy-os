@@ -34,7 +34,7 @@ start files
 screen
 cmd 'help'
 cmd 'help me'
-cmd 'ls /BIN'
+cmd 'ls /BIN' 10000000 # 18 lines scroll the screen; one step can end mid-scroll
 cmd 'LS /NOPE'
 cmd 'cat /README.TXT' 10000000 # printing and scrolling it takes more than one step
 cmd 'cat /NOPE'

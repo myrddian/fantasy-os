@@ -33,6 +33,7 @@
   - Timing is measured with `make bench-blocks` while tuning. No timing check goes into `make test`, `make test-all` or any test target.
   - Validation tests check behaviour only: results, faults, interrupts and snapshots.
   - Run `make bench-blocks` and `make test-emulator-performance` on their own, never in parallel with other work.
+- **FPGA-implementable (owner).** Everything is microcode on the existing CPU v1 datapath: no new datapath units, registers, bus masters or host-only shortcuts. The C model's edge behaviour is what an FPGA build would do.
 - **Versioning:** amend native ISA v6 in place, with no new image version. Old v6 images with the old edge timing are not kept.
 - **Opcodes:**
   - The five block operations keep `3E–42`, their stack effects, results and 32-unit chunks.

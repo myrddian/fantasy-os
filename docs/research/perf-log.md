@@ -1,0 +1,52 @@
+# Performance log
+
+The owner asked on 2026-11-29 for benches to be run after each task while the block operations, glyph plane, Blitter v2 and Plan G1 are built. They are measurements, not tests: each was run on its own on the M1 Max reference host, with no other build or test running. Guest numbers are clock edges at 16 MHz, where a frame is 266,666 edges.
+
+## 2026-11-29: block operations, after Task 4 (branch block-ops, 2dafb89)
+
+**Line operations.** These are edges for each further unit inside a 32-unit chunk.
+
+| Operation | Target | Before (Task 1) | Now | ADR target |
+| --- | --- | ---: | ---: | ---: |
+| MOVEW | RAM to RAM | 26 | 8 | ≤ 9 |
+| MOVEW | draw page | 26 | 10 | ≤ 10 |
+| FILLW | RAM | 21 | 5 | ≤ 5 |
+| MOVEW, 1 unit | RAM | 118 | 46 | ≤ 70 |
+
+**Rectangle operations.**
+
+| Case | Edges | Edges per byte | Note |
+| --- | ---: | ---: | --- |
+| MOVER 320 × 240, RAM to draw page | 196,525 | 2.56 | Target ≤ 200,000. About 0.74 frame |
+| MOVER 320 × 240, RAM to RAM | 177,311 | 2.31 | |
+| FILLR 320 × 240, draw page | 137,110 | 1.79 | |
+| MOVEK 320 × 240, draw page | 812,727 | 10.58 | Keyed, byte by byte, 10 per further byte |
+| Longest span without an interrupt point | 820 | | Limit ≤ 937 |
+
+**Lisp primitives.**
+
+| Primitive | Edges per unit |
+| --- | ---: |
+| `copy-byte-vector-range` | 9.96, using MOVEB; the word path would be about 3, a follow-up |
+| `fill-byte-vector-range` | 6.12 |
+| `copy-byte-rect`, 64 × 48 | 2.95 |
+| `copy-byte-rect-key` | 10.23 |
+| `fill-byte-rect`, 64 × 48 | 1.93 |
+| `copy-vector-range`, per element of a general vector | 224 |
+
+**Console** (`make bench-console`). Unchanged from PR #30. The kernel still links the scalar `string.c`, and giving it the block path is a follow-up.
+
+| Operation | Clocks |
+| --- | ---: |
+| `cons32_putc`, no scroll | 647 |
+| Scroll, a newline at the bottom | 64,305 |
+| `Print` of a line that scrolls | 85,274 |
+| `ConClear` | 66,452 |
+| Longest interrupts-off span | 8,295 |
+
+**Emulator** (`make test-emulator-performance`). Baseline from Task 1: duel 38.85 and panel 39.92.
+
+| Workload | Guest MHz | p99 frame work |
+| --- | ---: | ---: |
+| Robo-Soccer duel | 39.30 | 7.07 ms |
+| 1024 × 768 panel | 40.12 | 6.86 ms |

@@ -119,10 +119,11 @@ DESKTOP_SOURCES = $(filter-out %_test.odin,$(wildcard simulator/desktop/*.odin s
                   simulator/debugui/*.odin))
 SDL2_LINK = -extra-linker-flags:"-L$$($(SDL2_CONFIG) --prefix)/lib"
 
+# Optimize the live clock loop so CPU work leaves time for display and audio.
 # The debug window #loads the font, so the desktop is rebuilt when the font changes.
-build/cons32-desktop: $(MACHINE_SOURCES) $(DESKTOP_SOURCES) $(MCP_SOURCES) build/libcons32.a build/font8x16.bin
+build/cons32-desktop: $(MACHINE_SOURCES) $(DESKTOP_SOURCES) $(MCP_SOURCES) build/libcons32.a build/font8x16.bin Makefile
 	command -v $(SDL2_CONFIG) >/dev/null
-	$(ODIN) build simulator/desktop $(ODIN_FLAGS) $(ODIN_STYLE) -vet $(SDL2_LINK) -out:$@
+	$(ODIN) build simulator/desktop $(ODIN_FLAGS) $(ODIN_STYLE) -vet -o:speed $(SDL2_LINK) -out:$@
 
 build/cons32-videobench: $(MACHINE_SOURCES) $(wildcard tools/videobench/*.odin) build/libcons32.a
 	$(ODIN) build tools/videobench $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@

@@ -3,7 +3,8 @@
 
 /* The native opcodes, shared by code generation and the HolyC32 asm block parser. */
 
-/* Opcodes 00–3B of native ISA v2, 3C of v3 and 3D of v5, 3E–42 of v5.1, then the pseudo entries. */
+/* Opcodes 00–3B of native ISA v2, 3C of v3 and 3D of v5, 3E–42 of v5.1, 43 and 45 of v6, the
+ * rectangle operations 46–48 (ADR 0029), then the pseudo entries. */
 typedef enum Op {
     OP_HALT, OP_LIT, OP_DUP, OP_DROP, OP_SWAP, OP_ADD, OP_SUB, OP_AND, OP_OR, OP_XOR, OP_EQ,
     OP_ULT, OP_LOAD, OP_STORE, OP_JMP, OP_JZ, OP_CALL, OP_RET, OP_CONS, OP_CAR, OP_CDR, OP_TAG,
@@ -15,7 +16,8 @@ typedef enum Op {
     OP_MOVEW, OP_MOVEB, OP_FILLW, OP_FILLB, OP_OUTW,
     OP_NOP,
     OP_WAITIRQ = 0x45,
-    OP_LAST_NATIVE = OP_WAITIRQ,
+    OP_MOVER, OP_FILLR, OP_MOVEK,
+    OP_LAST_NATIVE = OP_MOVEK,
     OP_WORD,  /* a data word: its operand */
     OP_LABEL  /* defines symbol ref at this address; occupies nothing */
 } Op;

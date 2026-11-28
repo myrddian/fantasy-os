@@ -22,6 +22,11 @@ init:
 .include "block-byte.uasm"
 .include "block-port.uasm"
 .include "block-chunk.uasm"
+.include "block-rect-entry.uasm"
+.include "block-rect.uasm"
+.include "block-rect-copy.uasm"
+.include "block-key.uasm"
+.include "block-rect-chunk.uasm"
 
 op_waitirq:
     WAITIRQ

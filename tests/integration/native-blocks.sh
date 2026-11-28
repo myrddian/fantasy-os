@@ -35,6 +35,24 @@ grep -Fx 'MOVEW ; 0000001C' "$scratch/disassembled.s32" >/dev/null
 grep -F 'TOS=0000002A' "$scratch/trace" >/dev/null
 [ "$(grep -c 'PC 0000001C  MOVEW' "$scratch/trace")" = 2 ]
 
+# The rectangle operations take only the descriptor address and round-trip as no-operand slots.
+cat >"$scratch/rect.s32" <<'PROGRAM'
+.version 6
+    LIT 0x6000
+    MOVER
+    FILLR
+    MOVEK
+    HALT
+PROGRAM
+"$tool" asm "$scratch/rect.s32" >"$scratch/rect.c32n"
+"$tool" disasm "$scratch/rect.c32n" >"$scratch/rect.disassembled"
+for line in 'MOVER ; 00000006' 'FILLR ; 00000008' 'MOVEK ; 0000000A'; do
+    grep -Fx "$line" "$scratch/rect.disassembled" >/dev/null
+done
+"$tool" asm "$scratch/rect.disassembled" | cmp - "$scratch/rect.c32n"
+printf '\106\000\107\000\110\000' >"$scratch/rect-slots"
+tail -c +15 "$scratch/rect.c32n" | head -c 6 | cmp - "$scratch/rect-slots"
+
 cat >"$scratch/context.s32" <<'PROGRAM'
 .version 6
     RDCTX 11
@@ -74,4 +92,4 @@ for code in 8 9 10 15 16 18 19 31 32; do
     reject_context WRCTX "$code"
 done
 
-echo "packed blocks: context selectors and chunk continuation passed"
+echo "packed blocks: rectangles, context selectors and chunk continuation passed"

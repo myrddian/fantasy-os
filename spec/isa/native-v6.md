@@ -27,7 +27,9 @@ its extension. Let `P` be the address of the first slot.
   extension, and reads its 32-bit operand little-endian at `P + 2`. It occupies six bytes and may
   be used for any operand of that opcode, including one that fits the short form. The two operand
   slots have no independent interpretation during admission.
-- `44` and `46–FD` with zero extension are available for custom no-operand instructions through the
+- `46` is `MOVER`, `47` is `FILLR` and `48` is `MOVEK`, the [rectangle operations](#rectangle-operations).
+  Each takes no operand and has the stack effect `desc → result`.
+- `44` and `49–FD` with zero extension are available for custom no-operand instructions through the
   writable dispatch table. The stock table leaves these slots unset, which gives
   `Dispatch_Missing`. Nonzero extensions for those opcodes are illegal. `FF` is an illegal low
   byte with any extension. A long prefix with any extension other than an operand opcode is
@@ -162,7 +164,125 @@ access. Inside a chunk each further unit costs:
 | FILLB | Draw page | 39 | 45 | 225 | 230 + 39 |
 
 The longest span without an interrupt point is a full checked MOVEW or MOVEB chunk with its
-continuation dispatch, 369 edges.
+continuation dispatch, 369 edges. A rectangle operation's longest span is longer, 915 edges, and
+is given under [rectangle timing](#rectangle-timing).
+
+## Rectangle operations
+
+[ADR 0029](../../docs/adr/0029-fast-block-operations.md) adds three operations on a rectangle of
+rows in memory. Each pops the address of a descriptor, works through the rectangle and pushes the
+result. The result is 0 when the rectangle is done. After a flagged refusal it is the positive
+count of units outstanding.
+
+| Opcode | Name | Effect |
+| --- | --- | --- |
+| `46` | `MOVER` | Copies the source rectangle to the destination |
+| `47` | `FILLR` | Stores bits 7:0 of word 1 in every destination byte |
+| `48` | `MOVEK` | Copies, skipping each source byte equal to the key |
+
+The descriptor is 8 words. It must be word-aligned and lie entirely in RAM.
+
+| Word | Field |
+| --- | --- |
+| 0 | Destination address of the next unit |
+| 1 | Source address of the next unit, or the fill value for FILLR |
+| 2 | Destination stride in bytes |
+| 3 | Source stride in bytes (ignored by FILLR) |
+| 4 | Width in bytes |
+| 5 | Rows remaining |
+| 6 | Bytes done in the current row, written by the operation |
+| 7 | Key byte for MOVEK, in bits 7:0 |
+
+**Transfers.** The current row starts at word 0 minus word 6, and the operation transfers its
+bytes from word 6 to the width. Each later row starts one stride further on. MOVER and FILLR
+transfer words when words 0 and 1 (for MOVER), both strides, the width and word 6 are all
+multiples of 4, and bytes otherwise. MOVEK always transfers bytes. A unit is the size of one
+transfer.
+
+**Validation.** At the start of an instruction, before any transfer, the operation checks the
+descriptor and traps with reason 15, as the block operations do:
+
+- a descriptor that is unaligned or does not end at or below the RAM end;
+- otherwise, a width of 0 or 0 rows returns 0 with nothing written;
+- a destination stride, or for MOVER and MOVEK a source stride, below the width;
+- word 6 at or above the width;
+- a rectangle that does not lie in RAM, in `F0000000–F005FFFF` or in `F0100000–F02FFFFF`;
+- a rectangle that meets the live data-stack homes `[DSP, DS_BASE)`;
+- a destination that meets the opcode slot `[P, P + 1]`;
+- a source and destination that meet.
+
+Each check uses the rectangle's span: from its next unit to the end of its last row, which is
+`(rows − 1) × stride + width − word 6` bytes. A span that needs more than 32 bits traps. Bytes in
+the gaps between rows count, so a gap that holds the stack homes, the opcode or the other
+rectangle also traps.
+
+**Chunks and progress.** A chunk is 32 transfers. A MOVEK chunk is 64 bytes, or 8 rows when the
+width is below 8 bytes. When a chunk ends with work left, the operation writes words 0, 1, 5 and
+6 and reassigns NPC to `P`, as the block operations do. FILLR leaves word 1 as it is, and the
+operation never writes words 2–4 or 7. Completion pushes 0 and leaves the descriptor as the
+last chunk started. The descriptor and the operand on the stack are all a task switch needs.
+
+A dispatch that follows a chunk end directly continues from the CPU scratchpad and does not read
+or check the descriptor again. Entering vector 6 at that redispatch cancels the continuation, so
+after `IRET` the instruction starts again from its descriptor and validates it. Only a host can
+change the descriptor between a chunk end and its redispatch, and such a change is not seen.
+
+**Faults and refusals.** A bus error or strict refusal inside a chunk leaves the descriptor as
+the chunk started, and the fault address latch names the failing access, as for the block
+operations. A flagged refusal ends the instruction with the exact count of units outstanding,
+the refused unit included. The descriptor keeps the chunk start, and the latest own reply still
+names the refusal.
+
+### Rectangle timing
+
+The fixtures of `make bench-blocks` are a long LIT of the descriptor address, the operation and
+HALT, with the descriptor after the code. RAM rectangles use `00100000` and `00200000`. Draw-page
+rectangles write the 1024 × 768 page at `F0100000` with a 1024-byte stride. The source rows are
+packed at the width. The bench measures these numbers; no test checks them. Inside a segment each
+further unit costs:
+
+| Loop | Edges per unit |
+| --- | ---: |
+| MOVER, RAM to RAM | 8 |
+| MOVER, RAM to graphics memory | 9 |
+| MOVER, from graphics memory | 10 |
+| FILLR, RAM | 5 |
+| FILLR, graphics memory | 6 |
+| MOVEK, RAM to RAM, byte stored or skipped | 9 or 6 |
+| MOVEK, RAM to graphics memory, byte stored or skipped | 10 or 6 |
+| MOVEK, from graphics memory, byte stored or skipped | 11 or 7 |
+
+One row of 1, 2, a chunk and a chunk plus one units. The last column is the first dispatch and
+then the continuation dispatch.
+
+| Operation | Target | 1 unit | 2 units | Chunk | Chunk + 1 |
+| --- | --- | ---: | ---: | ---: | --- |
+| MOVER words | RAM | 87 | 95 | 335 | 355 + 21 |
+| MOVER bytes | RAM | 88 | 96 | 336 | 356 + 21 |
+| FILLR words | RAM | 70 | 75 | 225 | 242 + 18 |
+| FILLR bytes | RAM | 71 | 76 | 226 | 243 + 18 |
+| MOVEK | RAM | 91 | 100 | 657 | 677 + 22 |
+| MOVER words | Draw page | 102 | 111 | 381 | 401 + 22 |
+| MOVER bytes | Draw page | 103 | 112 | 382 | 402 + 22 |
+| FILLR words | Draw page | 85 | 91 | 271 | 288 + 19 |
+| FILLR bytes | Draw page | 86 | 92 | 272 | 289 + 19 |
+| MOVEK | Draw page | 106 | 116 | 735 | 755 + 23 |
+
+Whole rectangles, from the first dispatch to HALT's:
+
+| Operation | Source and target | Edges | Longest span |
+| --- | --- | ---: | ---: |
+| MOVER 320 × 240 | RAM to draw page | 194,456 | 401 |
+| MOVER 320 × 240 | RAM to RAM | 175,242 | 355 |
+| FILLR 320 × 240 | Draw page | 134,926 | 288 |
+| MOVEK 320 × 240 | RAM to draw page | 808,618 | 755 |
+| MOVER 4 × 200 | RAM to draw page | 4,238 | 746 |
+| MOVER 1 × 200 | Draw page to draw page | 4,454 | 794 |
+| MOVEK 8 × 200 | Draw page to draw page | 20,523 | 915 |
+
+The longest span without an interrupt point is a narrow rectangle's first chunk, which also
+validates the descriptor and steps a row after every few units. It is at most 915 edges, for a
+MOVEK 8 bytes wide whose source and destination are both graphics memory.
 
 ## Native image version
 

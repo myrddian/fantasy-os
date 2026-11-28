@@ -1,0 +1,76 @@
+; Segments, row steps, chunk ends, completion and refusal of the rectangle operations, with the
+; registers of block-rect-entry.uasm. A segment is the run of units a loop makes without a test:
+; the rest of the row or of the chunk, whichever ends first. A41 is the chunk budget left after
+; the segment. The descriptor in RAM keeps the progress of the chunk start until a chunk end
+; writes words 0, 1, 5 and 6, so a fault inside a chunk leaves it as the chunk started.
+
+; A loop calls one of these after a segment, with A23 past its last unit and NZ if that unit's
+; store was refused. It steps to the next row when the row is done, ends the chunk when the
+; budget is spent, and otherwise returns through rect_segment to start the next segment.
+rect_fill_next:
+    PASS_M A0 M8 FLAGS IF NZ JMP rect_refused
+    SUB A40 ONE -> A42 FLAGS IF NZ JMP rect_fill_chunk_end
+    ADD A23 M3 -> A23 IF Z JMP rect_done
+    PASS_L A41 ZERO FLAGS
+    PASS_L A42 ZERO -> A40
+    PASS_L A39 ZERO -> M8 IF Z JMP rect_fill_chunk_end
+    JMP rect_segment
+rect_copy_next:
+    PASS_M A0 M8 FLAGS IF NZ JMP rect_refused   ; Z: the row is done
+    SUB A40 ONE -> A42 FLAGS IF NZ JMP rect_copy_chunk_end
+    ADD A23 M3 -> A23 IF Z JMP rect_done        ; the next row
+    ADD A46 M6 -> M6
+    PASS_L A41 ZERO FLAGS                       ; Z: the chunk is spent
+    PASS_L A42 ZERO -> A40
+    PASS_L A39 ZERO -> M8 IF Z JMP rect_copy_chunk_end
+; Sets A30 = min(M8, A41) and takes it from both.
+rect_segment:
+    SUB A41 M8 -> M7 FLAGS                      ; C: the row ends within the chunk
+    PASS_M A0 M8 -> A30 IF C JMP rect_segment_row
+    PASS_L A41 ZERO -> A30                      ; the chunk ends inside the row
+    SUB A0 M7 -> M8
+    PASS_M A0 ZERO -> A41 RET
+rect_segment_row:
+    PASS_M A0 M7 -> A41
+    PASS_M A0 ZERO -> M8 RET
+
+; Writes the progress and redispatches, as the line operations do. A51 = D + 24 marks the
+; continuation for the entry. Words 2–4 and 7 are left as they are.
+rect_copy_chunk_end:
+    PASS_L A23 ZERO -> M7
+    PASS_L A31 M7 STORE                         ; 0 the next destination unit
+    ADD A23 M6 -> M7
+    PASS_L A32 M7 STORE                         ; 1 its source
+rect_chunk_rows:
+    ADD A32 M12 -> A42
+    PASS_L A40 ZERO -> M7
+    PASS_L A42 M7 -> MRET_CLEAR STORE           ; 5 rows left
+    ADD A31 M11 -> A42
+    SUB A39 M8 -> M7
+    PASS_L A42 M7 -> A51 STORE                  ; 6 bytes done in the row
+    PASS_M A0 IR_ADDRESS -> NPC NATIVE
+rect_fill_chunk_end:
+    PASS_L A23 ZERO -> M7
+    PASS_L A31 M7 STORE JMP rect_chunk_rows     ; 0. Word 1 keeps the fill value
+
+; Also the result of an empty rectangle, which may arrive from inside rect_descriptor.
+rect_done:
+    PASS_M A0 ZERO -> MRET_CLEAR
+    PASS_M A0 ZERO -> TOS NATIVE
+
+; A flagged refusal returns the units outstanding: the refused unit, the rest of its segment
+; (A30, already counted down past it), the rest of its row (M8) and the later rows. The
+; descriptor keeps the chunk start, and the latest own reply still names the refusal.
+rect_refused_load:
+    SUB A30 ONE -> A30
+rect_refused:
+    PASS_L A49 ZERO -> M7
+    EXTRACT A0 M7 0 3 -> M4                     ; the unit, 4 or 1 bytes
+    ADD A30 M8 -> A42
+    ADD A42 M4 -> A42
+    SUB A40 ONE -> M7
+    MUL A39 M7 -> M7                            ; the bytes of the later rows
+    ADD A42 M7 -> A42
+    EXTRACT A0 M4 2 1 -> MRET_CLEAR FLAGS       ; NZ: words
+    PASS_L A42 ZERO -> TOS IF Z NATIVE
+    SHR A42 M2 -> TOS NATIVE

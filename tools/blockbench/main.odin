@@ -54,6 +54,7 @@ main :: proc() {
 	for row in rows {
 		report_row(&system, row)
 	}
+	report_rects(&system)
 }
 
 enable_draw_page :: proc(system: ^machine.Machine) -> bool {

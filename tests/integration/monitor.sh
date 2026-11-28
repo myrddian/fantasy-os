@@ -12,12 +12,11 @@ message=$("$1" '' 2>&1) || status=$?
 test "$status" -eq 2
 test "$message" = 'Image path must be non-empty'
 
-# --max-clocks runs in chunks past the 4096-clock --clocks limit. The loop below needs about
-# 85,000 clocks (10,000 passes), well past 4096 and under the 200,000 the budget tests use.
+# The 10,000-pass packed loop exceeds the 4,096-clock limit of --clocks.
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 cat > "$scratch/loop.s32" <<'PROGRAM'
-.version 2
+.version 6
     LIT 10000
 spin:
     LIT 1
@@ -63,7 +62,7 @@ status=0
 test "$status" -eq 2
 
 cat > "$scratch/vblank.s32" <<'PROGRAM'
-.version 2
+.version 6
 spin:
     JMP spin
 PROGRAM

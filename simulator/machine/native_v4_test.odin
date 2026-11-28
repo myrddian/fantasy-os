@@ -12,7 +12,6 @@ MIB :: 0x00100000
 @(private = "file")
 halt_image :: proc() -> []byte {
 	b: Builder
-	b.version = 4
 	op(&b, .HALT)
 	return finish(&b)
 }
@@ -28,7 +27,7 @@ expect_v4_layout :: proc(t: ^testing.T, ram_mib: u32, loc := #caller_location) {
 	defer destroy(&system)
 	state := run_native(t, &system, halt_image())
 	testing.expect_value(t, state.phase, cpu.Phase.Halted, loc)
-	testing.expect_value(t, system.version, 4, loc)
+	testing.expect_value(t, system.version, 6, loc)
 	testing.expect_value(t, state.native.dsp, top - MIB, loc)
 	testing.expect_value(t, state.native.rsp, top, loc)
 	testing.expect_value(t, state.native.ds_limit, top - 2 * MIB, loc)
@@ -67,7 +66,6 @@ v4_cons_traps_on_empty_pair_heap :: proc(t: ^testing.T) {
 	}
 	defer destroy(&system)
 	b: Builder
-	b.version = 4
 	lit(&b, 1)
 	lit(&b, 2)
 	op(&b, .CONS, .HALT)
@@ -88,16 +86,16 @@ v4_image_end_limit :: proc(t: ^testing.T) {
 	defer destroy(&system)
 	image := make([]byte, native.HEADER_BYTES + 14 * MIB + 4)
 	defer delete(image)
-	copy(image, native.HEADER_V4)
+	copy(image, native.HEADER_V6)
 	testing.expect(t, !load_native(&system, image))
-	testing.expect_value(t, system.version, 0)
+	testing.expect_value(t, system.version, 6)
 	message := native_load_error(&system, image)
 	testing.expectf(t, strings.contains(message, "14680068 bytes"), "message: %s", message)
 	testing.expectf(t, strings.contains(message, "14680064 bytes"), "message: %s", message)
 
 	fits := image[:native.HEADER_BYTES + 14 * MIB]
 	testing.expect(t, load_native(&system, fits))
-	testing.expect_value(t, system.version, 4)
+	testing.expect_value(t, system.version, 6)
 	testing.expect_value(t, native_load_error(&system, image[:9]), "invalid CONS-32 native image")
 }
 
@@ -114,7 +112,6 @@ v4_snapshot_restores :: proc(t: ^testing.T) {
 	}
 	defer destroy(&fork)
 	b: Builder
-	b.version = 4
 	with(&b, .RDCTX, 2)
 	with(&b, .RDCTX, 5)
 	op(&b, .SUB, .HALT)

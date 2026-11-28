@@ -1,5 +1,6 @@
 package debugview
 
+import "cons32:native"
 import "cons32:simulator/machine"
 
 // Pending targets of step_over and run_to, and the user's breakpoints around them. A target
@@ -155,8 +156,7 @@ target_hit :: proc(v: ^Debug_View, state: machine.State) -> Stop {
 	return .Running
 }
 
-// A19, the address of the trap handler that a v3 or v4 trap is delivered to, or 0 for none or one that
-// is not word aligned and so is never dispatched.
+// A19 names the native trap handler. Zero and odd byte addresses cannot be admitted.
 @(private)
 trap_handler :: proc(v: ^Debug_View) -> u32 {
 	if v.version < 3 {
@@ -164,7 +164,7 @@ trap_handler :: proc(v: ^Debug_View) -> u32 {
 	}
 	buffer: [1]u32
 	words, ok := machine.read_scratch(v.machine, .A, 19, 1, buffer[:])
-	if !ok || words[0] % 4 != 0 {
+	if !ok || words[0] % native.SLOT_BYTES != 0 {
 		return 0
 	}
 	return words[0]

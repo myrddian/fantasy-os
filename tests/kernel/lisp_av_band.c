@@ -4,14 +4,9 @@
 #include <module.h>
 #include <stdlib.h>
 
-#define WORDS(array) (sizeof(array) / sizeof((array)[0]))
+#define COUNT(array) (sizeof(array) / sizeof((array)[0]))
 #define CAPTURE_LITERALS 40u
 #define CAPTURE_SLOTS 8u
-
-enum CaptureOpcode {
-    CAPTURE_LIT = 1, CAPTURE_RET = 17, CAPTURE_CALLI = 46, CAPTURE_ENTER = 48,
-    CAPTURE_LEAVE = 49, CAPTURE_LDL = 50, CAPTURE_STL = 51
-};
 
 /* These are the colors and first box from AVDEMO.LSP. The band contains only
  * native code and literals. On warm boot it acquires fresh device sessions and
@@ -48,39 +43,41 @@ static bool put_words(ModuleBuffer *out, const uint32_t *words, uint32_t count)
 
 static bool begin_entry(CaptureCode *capture)
 {
-    const uint32_t prologue[] = {
-        CAPTURE_ENTER, 12, CAPTURE_STL, -12, CAPTURE_STL, -8, CAPTURE_STL, -4
+    const uint8_t prologue[] = {
+        MODULE_ENTER, 3, /* Frame size in words. */
+        MODULE_STL, 2, MODULE_STL, 1, MODULE_STL, 0, /* Slots -12, -8, -4. */
     };
     return module_put(&capture->entries, capture->code.size) &&
-           put_words(&capture->code, prologue, WORDS(prologue));
+           module_bytes(&capture->code, prologue, sizeof prologue);
 }
 
 static bool relocate(CaptureCode *capture, uint32_t kind, uint32_t target)
 {
-    const uint32_t reloc[] = {capture->code.size / 4u + 1u, kind, target};
-    const uint32_t literal[] = {CAPTURE_LIT, 0};
-    return put_words(&capture->relocations, reloc, WORDS(reloc)) &&
-           put_words(&capture->code, literal, WORDS(literal));
+    const uint32_t reloc[] = {capture->code.size + MODULE_SLOT, kind, target};
+    const uint8_t literal[] = {MODULE_PREFIX, MODULE_LIT, 0, 0, 0, 0};
+    return put_words(&capture->relocations, reloc, COUNT(reloc)) &&
+           module_bytes(&capture->code, literal, sizeof literal);
 }
 
 static bool put_slot(CaptureCode *capture, uint32_t slot, LispValue value)
 {
-    const uint32_t args[] = {CAPTURE_LDL, -4, CAPTURE_LDL, -12, CAPTURE_LIT, slot};
     if (capture->literal_count >= CAPTURE_LITERALS || slot >= CAPTURE_SLOTS) {
         return false;
     }
+    const uint8_t args[] = {MODULE_LDL, 0, MODULE_LDL, 2, MODULE_LIT, (uint8_t)slot};
+    const uint8_t call[] = {MODULE_CALLI, 0};
     uint32_t index = capture->literal_count++;
     lisp_store(&world, &capture->literals[index], value);
-    return put_words(&capture->code, args, WORDS(args)) &&
+    return module_bytes(&capture->code, args, sizeof args) &&
            relocate(capture, MODULE_LITERAL, index) && relocate(capture, MODULE_BRIDGE, 1) &&
-           module_put(&capture->code, CAPTURE_CALLI);
+           module_bytes(&capture->code, call, sizeof call);
 }
 
 static bool end_entry(CaptureCode *capture, uint32_t bridge)
 {
-    const uint32_t return_code[] = {CAPTURE_CALLI, CAPTURE_LEAVE, CAPTURE_RET};
+    const uint8_t return_code[] = {MODULE_CALLI, 0, MODULE_LEAVE, 0, MODULE_RET, 0};
     return relocate(capture, MODULE_BRIDGE, bridge) &&
-           put_words(&capture->code, return_code, WORDS(return_code));
+           module_bytes(&capture->code, return_code, sizeof return_code);
 }
 
 static bool emit_call(CaptureCode *capture, const char *text, uint32_t resume)
@@ -99,37 +96,37 @@ static bool emit_call(CaptureCode *capture, const char *text, uint32_t resume)
     if (form != LISP_NIL || count == 0) {
         return false;
     }
-    const uint32_t args[] = {
-        CAPTURE_LDL, -4, CAPTURE_LDL, -8, CAPTURE_LDL, -12, CAPTURE_LIT, 0,
-        CAPTURE_LIT, 1, CAPTURE_LIT, count - 1u, CAPTURE_LIT, 0, CAPTURE_LIT, resume,
+    const uint8_t args[] = {
+        MODULE_LDL, 0, MODULE_LDL, 1, MODULE_LDL, 2, MODULE_LIT, 0,
+        MODULE_LIT, 1, MODULE_LIT, (uint8_t)(count - 1u), MODULE_LIT, 0,
+        MODULE_LIT, (uint8_t)resume,
     };
-    return put_words(&capture->code, args, WORDS(args)) && end_entry(capture, 3);
+    return module_bytes(&capture->code, args, sizeof args) && end_entry(capture, 3);
 }
 
 static bool write_module(CaptureCode *capture, ModuleBuffer *image)
 {
-    for (uint32_t i = 0; i < WORDS(capture_calls); i++) {
+    for (uint32_t i = 0; i < COUNT(capture_calls); i++) {
         if (!emit_call(capture, capture_calls[i], i + 1u)) {
             return false;
         }
     }
-    const uint32_t ret[] = {CAPTURE_LDL, -4, CAPTURE_LDL, -12, CAPTURE_LIT, 0};
-    if (!begin_entry(capture) || !put_words(&capture->code, ret, WORDS(ret)) ||
+    const uint8_t ret[] = {MODULE_LDL, 0, MODULE_LDL, 2, MODULE_LIT, 0};
+    if (!begin_entry(capture) || !module_bytes(&capture->code, ret, sizeof ret) ||
         !end_entry(capture, 4)) {
         return false;
     }
     const uint32_t header[] = {
-        MODULE_MAGIC, 1, MODULE_ISA, capture->code.size / 4u, capture->entries.size / 4u,
+        MODULE_MAGIC, MODULE_VERSION, MODULE_ISA, capture->code.size, capture->entries.size / 4u,
         capture->relocations.size / 12u, capture->literal_count + 1u, 0
     };
-    const ModuleBuffer *parts[] = {&capture->code, &capture->entries, &capture->relocations};
-    if (!put_words(image, header, WORDS(header))) {
+    const uint8_t padding[MODULE_SLOT] = {0};
+    if (!put_words(image, header, COUNT(header)) ||
+        !module_bytes(image, capture->code.bytes, capture->code.size) ||
+        !module_bytes(image, padding, (0u - capture->code.size) & 3u) ||
+        !module_bytes(image, capture->entries.bytes, capture->entries.size) ||
+        !module_bytes(image, capture->relocations.bytes, capture->relocations.size)) {
         return false;
-    }
-    for (uint32_t i = 0; i < WORDS(parts); i++) {
-        if (!module_bytes(image, parts[i]->bytes, parts[i]->size)) {
-            return false;
-        }
     }
     const char *definition = "((AV-CAPTURE 0 10 0 8))";
     LispValue declarations;

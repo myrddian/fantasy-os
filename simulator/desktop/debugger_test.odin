@@ -23,30 +23,31 @@ a_stop_while_running_is_reported :: proc(t: ^testing.T) {
 	defer free_all(context.temp_allocator)
 	frame_clock, remaining: u32
 
-	testing.expect(t, debugview.set_breakpoint(&d.view, 0x14))
+	testing.expect(t, debugview.set_breakpoint(&d.view, 0x06))
 	_, ok := advance_frame(&system, &d, &frame_clock, &remaining)
 	testing.expect(t, ok)
 	testing.expect(t, d.view.paused, "the breakpoint paused the machine")
-	testing.expect_value(t, result_text(&d), "breakpoint at 00000014")
+	testing.expect_value(t, result_text(&d), "breakpoint at 00000006")
 
 	// Paused, a frame runs nothing and leaves the result. Over a CALL, the frame reaches the
 	// target and says so.
 	d.ui.cmd.result_length = 0
 	advance_frame(&system, &d, &frame_clock, &remaining)
 	testing.expect_value(t, result_text(&d), "")
-	debugview.clear_breakpoint(&d.view, 0x14)
-	for machine.inspect(&system).native.ir_address != 0x2C {
-		debugview.step(&d.view, 1)
+	testing.expect(t, debugview.clear_breakpoint(&d.view, 0x06))
+	if !testing.expect_value(t, debugview.step(&d.view, 4), debugview.Stop.None) ||
+	   !testing.expect_value(t, machine.inspect(&system).native.ir_address, 0x0E) {
+		return
 	}
 	testing.expect_value(t, debugview.step_over(&d.view), debugview.Stop.Running)
 	advance_frame(&system, &d, &frame_clock, &remaining)
-	testing.expect_value(t, result_text(&d), "reached, PC 00000034")
+	testing.expect_value(t, result_text(&d), "reached, PC 00000010")
 
 	// Running on, the machine halts.
 	debugview.resume(&d.view)
 	_, ok = advance_frame(&system, &d, &frame_clock, &remaining)
 	testing.expect(t, ok)
-	testing.expect_value(t, result_text(&d), "halted at 00000010")
+	testing.expect_value(t, result_text(&d), "halted at 00000004")
 }
 
 @(private = "file")
@@ -79,9 +80,9 @@ closing_the_debug_window_keeps_an_attach_pause :: proc(t: ^testing.T) {
 	frame_clock, remaining: u32
 	advance_frame(&system, &d, &frame_clock, &remaining)
 	testing.expect_value(t, machine.inspect(&system).clocks, clock)
-	testing.expect(t, debugview.set_breakpoint(&d.view, 0x14))
+	testing.expect(t, debugview.set_breakpoint(&d.view, 0x06))
 	debugview.resume(&d.view)
 	advance_frame(&system, &d, &frame_clock, &remaining)
 	testing.expect(t, debugger_paused(&d))
-	testing.expect_value(t, machine.inspect(&system).native.ir_address, u32(0x14))
+	testing.expect_value(t, machine.inspect(&system).native.ir_address, u32(0x06))
 }

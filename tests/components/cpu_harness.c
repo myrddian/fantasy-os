@@ -52,7 +52,7 @@ void bench_init_profile(Bench *bench, const Program *program, uint32_t profile)
 
 void bench_init(Bench *bench, const Program *program)
 {
-    bench_init_profile(bench, program, CONS32_BUS_PROFILE_LEGACY);
+    bench_init_profile(bench, program, CONS32_BUS_PROFILE_V5_1);
 }
 
 void bench_free(Bench *bench)

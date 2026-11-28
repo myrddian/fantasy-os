@@ -5,7 +5,7 @@
 
 # Builds $scratch/flat.c32n from the sources given, as one program.
 build_flat() {
-    "$cc" --compile-all -I "$include" "$@" -o "$scratch/flat.c32n" 2> "$scratch/err"
+    "$cc" --compile-all -I "$include" -I "$kernel_include" "$@" -o "$scratch/flat.c32n" 2> "$scratch/err"
 }
 
 # check_linked NAME EXPECT OBJECT...: links the objects with LD, the result with the runtime

@@ -22,11 +22,22 @@ flowchart TD
     ND05 --> ND02R
     ND06 --> ND08
     ND07 --> ND08
-    ND08 --> ND09[ND09 Fetch, dispatch, ABI and snapshots]
-    ND08 --> ND10[ND10 Assembler, disassembler, compiler and linkers]
+    ND08 --> ND09F[ND09F Packed fetch and dispatch in the C core]
+    ND09F --> ND09S[ND09S Control store, hardware ABI and snapshots]
+    ND09S --> ND09[ND09 Packed CPU integration and fixture migration]
+    ND08 --> ND10A[ND10A Flat assembler and disassembler]
+    ND10A --> ND10B[ND10B C and HolyC32 packed emission]
+    ND10B --> ND10D[ND10D Host debugger and MCP]
+    ND10D --> ND10[ND10 Linkers and toolchain integration]
+    ND09S --> ND11K[ND11K Kernel and boot migration]
+    ND10B --> ND11K
+    ND10B --> ND11L[ND11L Lisp native module and band migration]
+    ND11K --> ND11
+    ND11L --> ND11
     ND09 --> ND11[ND11 Kernel, Lisp and system disk migration]
     ND10 --> ND11
     ND11 --> ND12[ND12 Packed system measurements and release checks]
+    ND09S --> ND13[ND13 Measure one-edge SWAP separately]
 ```
 
 The coordinator integrates reviewed candidates and records their source identity and measured
@@ -47,11 +58,19 @@ an independent observable check as well as a source review.
 | ND05 | Constant division and remainder | `native_profile_implementer` | `native_profile_reviewer` | Finished |
 | ND06 | Frameless eligible leaf functions and small static inlining | `native_profile_reviewer` | `native_profile_implementer` | Finished |
 | ND07 | Measured peephole rules | `native_facts_auditor` | `native_profile_implementer` | Finished |
-| ND08 | Reviewed native ISA design and ADR 0024 | `native_profile_implementer` | `native_profile_reviewer` | In design |
-| ND09 | Narrow fetch change, packed dispatch, traps, control flow, snapshots and hardware ABI | Pending | Pending | Planned |
-| ND10 | Packed assembly and disassembly, C/HolyC32 emission, linking and host debugging | Pending | Pending | Planned |
-| ND11 | Kernel, guest Lisp compiler and native modules, new system disk | Pending | Pending | Planned |
-| ND12 | Benchmarks, packed system integration and bounded release checks | Pending | Pending | Planned |
+| ND08 | Reviewed native ISA design and ADR 0024 | `native_profile_implementer` | `native_profile_reviewer` | Finished |
+| ND09F | C17 packed decoder, fetch, IRQ, poison and write invalidation | `native_profile_implementer` | `native_profile_reviewer` | Finished |
+| ND09S | Stock control store, host ABI v14 and machine snapshots v12 | `native_profile_implementer` | `native_profile_reviewer` | Finished |
+| ND09 | Packed CPU integration and retired fixture migration | `native_profile_implementer` with integration fixtures by the coordinator | `native_profile_reviewer` | Finished |
+| ND10A | Packed flat assembler, disassembler and image validation | `loop_verifier_implementer` | `native_profile_reviewer` | Finished |
+| ND10B | Packed C/HolyC32 compile-all, assembly and ELF emission | `loop_verifier_implementer` | `native_profile_reviewer` | Finished |
+| ND10D | Half-word addresses in the debugger, MCP, step-over and traps | `loop_verifier_implementer` with integration fixtures by the coordinator | `native_profile_reviewer` | Finished |
+| ND10 | Packed linker, host symbol loading and toolchain integration | `loop_verifier_implementer` | `native_profile_reviewer` | Finished |
+| ND11K | Kernel and boot load layout, relocations, shims and trap guards | `native_profile_implementer` | `native_profile_reviewer` | Finished |
+| ND11L | Lisp native code, relocations, compiler caches and saved bands | Coordinator | `native_profile_reviewer` | Finished |
+| ND11 | Kernel, guest Lisp compiler and native modules, new system disk | Coordinator | `native_profile_reviewer` | Finished |
+| ND12 | Benchmarks, packed system integration and bounded release checks | Coordinator | `native_profile_reviewer` | Finished |
+| ND13 | Isolated one-edge SWAP experiment and A/B benchmark | `loop_verifier_implementer` | `native_profile_reviewer` | Finished |
 
 The base is the 28 November 2026 GitHub `main` commit `f7dc68c`. ND00 independently
 reproduced the historical static counts, the current `fib(20)` result and elapsed clocks,
@@ -168,3 +187,122 @@ timer interrupt, an actual switch to a second stack, return to the precise loop 
 and reason-2 boundaries that match the one-word budget. Its ordered writes, four exit
 patterns and frame observations passed, and it saved 256 edges on a 2,302-edge baseline.
 The full `make test` suite passed with both loop-stack deliverables and the runtime fixture.
+
+ND08 was independently approved as joined tree
+`fce3f645330d988ce453a71823183ca7d99b1ee0`, with patch SHA-256
+`b74ad67dcdd2e3d54a2b6d43aba42e48d96db4ddc628beb6bec667944af740cb`.
+The review checked alignment and slot timing, fetch error and interrupt ordering, canonical
+dispatch and operand lifetime, debugger write invalidation, shims, snapshots, and kernel and
+Lisp migration. Adoption of ADR 0024 awaited the packed edge fixtures and workload
+measurements.
+
+ND09F was independently approved at patch SHA-256
+`00a1e30d192eb50fb9405afbef338bf9553b4f913287c8d3a06295f6c2092763`. The reviewer
+built the exact slice as C17 and checked short and long admission edges on both halves,
+interrupt priority, poison and odd addresses, MMIO refusal counters, ROM wrap, writable
+dispatch and pending prefetch invalidation. The partial implementation uses handwritten
+control words. ABI, stock control store and snapshot integration remain in ND09.
+
+ND10A was independently approved at patch SHA-256
+`73d9c340f002f03c543f63cac62ac0d237b90bb804ad9be85d96f202210fc24d`. All 15 native
+and assembler tests passed in an independent rebuild. Review covered cascade relaxation
+and boundary displacements, aligned word data, stale images and byte-exact reassembly
+of 9,646 slots in 52 raw images. The two decoders each matched the independent oracle
+for all 65,536 headers at three byte addresses. The coordinator passed bytes emitted by
+the assembler to the packed C core and observed dispatch at PCs 0, 6, 8, 10 and 14 and
+the expected halt value `0x12345677`.
+
+ND09S was independently approved on joined tree
+`ce9b83b8ce9a95815f0117ca6e8ed15650d4d74d`. The stock C32U v3 verified both packed
+`CALL` forms and `CALLI`, a false long `JZ`, and the exact upper-slot block restart after
+an interrupt and `IRET`. Machine snapshot v12 replayed byte for byte with a long operand
+latched. The reviewer also rejected eleven malformed CPU snapshot mutations without
+changing state. The coordinator's 64 `DUP`/`DROP` pairs used 256 clocks on v5.1 and 128 on
+v6, with the same result and dispatch count.
+
+ND10B was independently approved at corrected patch SHA-256
+`6e65e5af7b2b1c8738b1ccb6ef02ad850441c21ec5299a2f113e6ba8d57f94fd`. The review checked
+byte-exact assembly reassembly, dense switch data and relocations at both half-word residues.
+Forced-short numeric control transfers work in flat images. Relocatable ELF requires a
+long absolute target for those instructions. The joined packed compiler self-check halted
+with the expected `DEADBEEF` result.
+
+ND09 was independently approved at joined tree `5802d00d0aae06ef8236b92ed66813a2191a8a71`.
+The joined gates passed the C components, 127 machine tests, exact block timings, monitor,
+MCP and SDL desktop build. The migrated fixtures retain successful HALT with unconsumed
+prefetch poison and verify that a rejected next slot cannot repeat the preceding microword.
+
+ND10D was independently approved at patch SHA-256
+`56bc8caa2ffb4dd9d99bfa2984d2208bb9f5fce8bc20a68ebe83adf2c923dea4`. Both call widths and a
+real trap into an upper slot passed step-over. The host fixture check verified an upper
+slot breakpoint, odd address rejection, exact profiler results and the packed trap frame.
+
+ND10's C ELF linkers were independently approved at patch `6317580b`, and the host symbol
+reader at `7b9c9169`. Exact ELF probes checked both text patch alignments, word-aligned
+data, direct and merged linking, and agreement about valid text symbols and transfers.
+All 305 compiler cases passed on the packed monitor. The independent debugger fixture
+review approved `a85cb8a8` with the real kernel, trapped execution and upper-slot controls.
+
+ND11K was independently approved at feature and closure patches `b7b623f7` and
+`2fd50402`. The closure requires a function entry at a validated text start and applies
+the same relocation rules in the guest loader as the host linker. An independently
+reviewed packed timer reaches the exact deadline across wraparound at both code placements.
+The 35- and 37-edge far paths were measured, and both snapshots replayed pending alarms.
+
+ND11L was independently approved at patch `9b7b8c14`. The reviewer validated emitted
+short operands, both byte relocation offsets, entry alignment, and rejection before page
+allocation. Both installation paths validate before acquiring code pages and publish
+only after the prerequisites. Actual guest-compiled Lisp used both packaged media modules
+on the rebuilt v6 disk. Full saved-world and desktop checks run under ND11 and ND12.
+
+The independent packed benchmark review used the post-PR #22 compiler checkpoint
+`451091c` and the unified v6 disk. The workloads kept their result oracles. The Lisp
+measurement starts at the same warmed evaluator boundary and returns 120.
+
+| Workload | v5.1 edges | Packed v6 edges | Edge reduction | v5.1 / v6 image bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Mix | 2,146,949 | 1,373,261 | 36.04% | 16,600 / 5,720 |
+| `fib(20)` | 1,680,136 | 1,394,884 | 16.98% | 15,332 / 5,228 |
+| Sound channel | 105,678 | 71,546 | 32.30% | 15,816 / 5,432 |
+| Lisp seed list | 5,121,658 | 3,751,923 | 26.74% | — |
+
+The v6 saved-world run restored FAT generations and shared captures, decoded packed
+relocations, and passed cold and interrupted fallback. Its collector completed 5,425
+slices at a maximum 7,349 edges while a peer received 44 frames with zero misses.
+COPBLIT preserved both measured scene checksums and the SDL match. It published 15
+scenes per 30 vblanks in each mature window with zero dropped frames and replayed its
+snapshots at 16 and 32 MiB. Packed boot and guest compiler startup checks use measured
+readiness windows. The benchmark table records work after those startup windows.
+
+The packed guard now checks the current owner's actual instruction boundaries. The Lisp
+native-divide scenario was still validating them at 22 million edges after submission
+and reached its recovery prompt by 26 million. The normal and nested recoveries and the
+native retry preserve the original task, restart value, unwind behavior and crash state.
+The packed kernel checkpoint passed all 88 cases and retained byte-exact FAT replay.
+
+ND11's integrated kernel, Lisp and disk candidate received independent approval after the
+full kernel, seed compiler, runtime, conditions, media and saved-world runs. The desktop
+session returned the page pool from 447 pages to its original 21 after Lisp exit. From
+a source-free disk it restored generation 2, returned 73 and the captured closure's 42,
+preserved shared objects, and saved generation 3. The separately reviewed AV fixture
+saved and restored generation 4 with 10 packed native entry points and 70 typed
+long-operand relocations. Warm monitor and SDL frames matched byte for byte and the
+WAV had 218,454 active frames with distinct left and right samples.
+
+ND12 independently approved staged source tree `55ca26368fee061eb9638a6eb17c826abee183ef`
+before the final ledger and ADR wording. The normal suite ran 305 compiler cases, 83 linker
+cases and the compiler, linker and make self-checks. The slow kernel scripts passed using the
+same packed runtime and system artifacts. They checked guest toolchain byte parity, memory
+exhaustion, and simultaneous compiler and linker tasks with 64 pages each. The complete desktop
+checks passed in scoped runs, including all eight desktop unit tests, local-socket attach,
+graphics and sound. Validation used the saved-world route for Lisp and the compiler self-check.
+
+ND13's separate exchange experiment was independently approved at patch SHA-256
+`72fe0843087ed580d7633799387fe1abd4d39bd633eafe8a8b004ff2073c846b`.
+Cached exchange, underflow, fills, interrupt handoff and pending exchange snapshots
+passed. The identical packed mix image ran 572,047 dispatches and returned
+`CBA6B6C8` in both variants. Its 34,393 stock exchanges used 103,179 edges. The
+experiment used 34,393 edges for those exchanges and brought the total from
+1,373,261 to 1,304,475 edges (5.01%). The stock v6 build uses the three-edge handler.
+The experimental destination is a new control word that the stock reader rejects.
+Selecting it later requires a decision on the control image and snapshot markers.

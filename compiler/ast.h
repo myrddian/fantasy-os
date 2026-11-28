@@ -84,6 +84,7 @@ typedef enum NodeKind {
 typedef struct AsmInsn {
     int op;
     int has_operand;
+    int native_form;
     uint32_t imm;
     struct Obj *ref;
     const Token *tok;

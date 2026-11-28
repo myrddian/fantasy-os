@@ -31,7 +31,8 @@ INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
 BOOT_CLOCKS=50000000 # boot, the mount and loading /BIN/SHELL
 STEP_CLOCKS=5000000  # one shell command
 CHUNK_CLOCKS=50000000 # the most one run_until may take
-# CCBUILD finishes about 173,000,000 clocks after reset (10,840 ms at 16,000 clocks per ms).
+CC_LOAD_TAIL_CLOCKS=20000000 # the packed CC text audit continues beyond the first chunk
+# Allow the cold boot, two guest compiles and a guest link in one monitor run.
 BUILD_CLOCKS=300000000
 
 # shellcheck source=tests/integration/kernel/session.sh
@@ -68,6 +69,7 @@ start build
 cmd 'cd /SRC/T'
 type_line 'run CC hello.c'
 run_for 1
+clocks "$CC_LOAD_TAIL_CLOCKS"
 call task_list
 run_for 4
 screen
@@ -152,6 +154,7 @@ run_for 10
 screen
 type_line 'run CC --compile-all hello.c'
 run_for 1
+clocks "$CC_LOAD_TAIL_CLOCKS"
 screen
 finish "$scratch/oom.img"
 expect_lines 2 '/SRC/T> run /BIN/TST/HOG 400 &' '/SRC/T>' "task 3 started"

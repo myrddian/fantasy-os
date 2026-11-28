@@ -34,15 +34,6 @@ half_misaligned_load:
     PASS_L TOS ZERO -> M5 LOAD          ; odd address: the bus answers ERROR
     HALT                                ; not reached
 
-; STOREH stores the low byte at addr, then bits 15:8 at addr + 1, in the same word. The second
-; store cannot fail once the first succeeded.
-op_storeh:
-    EXTRACT A0 TOS 0 1 FLAGS
-    IF NZ JMP half_misaligned_store
-    PASS_L TOS NOS STOREB               ; fewer than two entries enter vector 1
-    SHR NOS M13 -> M5                   ; M13 = 8
-    ADD TOS ONE -> TOS
-    PASS_L TOS M5 POP2 STOREB NATIVE
 half_misaligned_store:
     PASS_L TOS NOS STORE                ; fewer than two entries enter vector 1, else ERROR
     HALT                                ; not reached
@@ -52,4 +43,3 @@ half_misaligned_store:
 .dispatch 0x1a op_storeb
 .dispatch 0x1b op_loadh
 .dispatch 0x1c op_loadhs
-.dispatch 0x1d op_storeh

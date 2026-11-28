@@ -15,14 +15,14 @@ Loop_Points :: struct {
 // keeps the frame store, but emits a DUP after the update to preserve the result on stack.
 loop_points :: proc(image: []byte, cached: bool) -> Loop_Points {
 	code, version := native.unpack(image)
-	check(version == native.VERSION_V5_1, "fixture is a v5.1 native image")
+	check(version == native.VERSION_V6, "fixture is a packed v6 native image")
 	previous: [4]native.Instruction
 	points: Loop_Points
 	for offset := 0; offset < len(code); {
-		current, valid := native.decode(code, offset, .OUTW)
+		current, valid := native.decode_v6(code, offset)
 		if valid != .Valid {
 			previous = {}
-			offset += 4
+			offset += native.SLOT_BYTES
 			continue
 		}
 		if current.op == .JMP && current.operand < u32(offset) && update_before(previous, cached) {

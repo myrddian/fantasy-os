@@ -28,7 +28,7 @@ expect_video_store :: proc(t: ^testing.T, address: u32, offset: int, edges: u64)
 		return
 	}
 	defer destroy(&system)
-	builder := Builder{version = 2}
+	builder := Builder{}
 	lit(&builder, 7)
 	lit(&builder, address)
 	op(&builder, .STOREB, .HALT)
@@ -83,7 +83,7 @@ graphics_window_wait_edges :: proc(t: ^testing.T) {
 
 @(private)
 video_loop :: proc(system: ^Machine) -> bool {
-	builder := Builder{version = 2}
+	builder := Builder{}
 	mark(&builder, "loop")
 	branch(&builder, .JMP, "loop")
 	image := finish(&builder)
@@ -263,14 +263,14 @@ vblank_stops_at_terminal_edge :: proc(t: ^testing.T) {
 
 	trap: Builder
 	op(&trap, .DROP)
-	load_v2(t, &system, &trap)
+	load_packed(t, &system, &trap)
 	fault, fault_ok := run_vblanks(&system, 1)
 	testing.expect(t, fault_ok)
 	testing.expect_value(t, fault.state.phase, cpu.Phase.Faulted)
 	testing.expect_value(t, fault.state.fault, cpu.Fault.Micro_Trap)
-	// Native v2 boot and DROP on an empty stack fault on edge 32 without retiring DROP.
-	testing.expect_value(t, fault.clocks, 32)
-	testing.expect_value(t, fault.retired, 26)
+	// The packed boot and reason-1 delivery stub stop on the terminal edge.
+	testing.expect_value(t, fault.clocks, 50)
+	testing.expect_value(t, fault.retired, 43)
 	testing.expect_value(t, fault.clocks, fault.state.clocks)
 	frame, _ := video_peek(&system, VIDEO_FRAME_OFFSET)
 	testing.expect_value(t, frame, 0)

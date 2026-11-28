@@ -17,8 +17,8 @@ compile() {
     if [ "$mode" = cached ]; then
         flag=--cache-loop-locals
     fi
-    "$cc" --compile-all --isa=5.1 ${flag:+"$flag"} "$input" -o "$scratch/$name.c32n"
-    "$cc" --compile-all --isa=5.1 ${flag:+"$flag"} "$input" -S -o "$scratch/$name.s32"
+    "$cc" --compile-all --isa=6 ${flag:+"$flag"} "$input" -o "$scratch/$name.c32n"
+    "$cc" --compile-all --isa=6 ${flag:+"$flag"} "$input" -S -o "$scratch/$name.s32"
     "$native" asm "$scratch/$name.s32" > "$scratch/$name.assembled"
     cmp "$scratch/$name.c32n" "$scratch/$name.assembled"
 }
@@ -36,7 +36,8 @@ done
 for mode in ordinary cached; do
     awk '/^__S[0-9]+_walk:$/ { keep = 1; next }
          /^[^ ]+:/ && !/^__L[0-9]+:/ { keep = 0 }
-         keep { print }' "$scratch/$mode.s32" > "$scratch/$mode.walk"
+         keep { print }' "$scratch/$mode.s32" |
+        sed -E 's/^([[:space:]]+[A-Z][A-Z0-9]*)\.(short|long) /\1 /' > "$scratch/$mode.walk"
 done
 grep -q '^    DUP$' "$scratch/cached.walk"
 grep -q '^    OVER$' "$scratch/cached.walk"

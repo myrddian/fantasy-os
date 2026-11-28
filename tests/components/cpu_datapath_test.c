@@ -97,7 +97,7 @@ static void test_decode_rules(void)
     reject((Microinstruction){.alu = 15});
     reject((Microinstruction){.l = 3});
     reject((Microinstruction){.m = 30});
-    reject((Microinstruction){.m = 31});
+    accept((Microinstruction){.m = M_FAULT_PC});
     reject((Microinstruction){.dest_kind = 3});
     reject((Microinstruction){.dest_kind = DEST_NONE, .dest = 1});
     reject((Microinstruction){.dest_kind = DEST_M_SPACE, .dest = 29});

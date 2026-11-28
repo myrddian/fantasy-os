@@ -1,13 +1,12 @@
 # CONS-32 kernel ABI v4
 
-This ABI is selected with the [native v5.1 profile](../isa/native-v5.1.md). Build
-`build/kernel-v5.1.c32n` for the bootable image and `build/kernel-v5.1.o` for host debugger symbols.
-The v5.0 kernel image remains available under `build/kernel.c32n` with the
-[kernel v3 ABI](kernel-v3.md), including the shared [program lock](kernel-v2.md#program-lock).
-Existing export shims, the info-block version and the task-table format remain stable.
+The [native v6 kernel](packed-native-v6.md) keeps the v4 exports and task context
+introduced with native v5.1. Build `build/kernel.c32n` for the bootable image and
+`build/kernel.o` for host debugger symbols. Existing export shim addresses, the
+info-block version and the task-table format remain stable.
 [Kernel ABI v3](kernel-v3.md) · [Kernel info block](kernel-v2.md#info-block)
 
-The v5.1 kernel saves and restores count, first address, kind, strict control and the saved clock
+The kernel saves and restores count, first address, kind, strict control and the saved clock
 high word alongside each task's stack and pair context. It restores count before first address
 and kind. New tasks, including reused slots, begin with empty fault and clock state and flagged
 accesses. Boot and idle begin strict. The latest transaction reply is transient. It can change
@@ -22,7 +21,7 @@ during kernel code and is outside the saved context.
 | `I32 TrapTakeV2(KTrapResultV2 *out)` | Copy and consume the current task's unread trap result, including its exact refusal cause. |
 
 These three exports follow `ProgramLock` and `ProgramUnlock`, the last shared v3 exports,
-in the order shown. Their prototypes in `<kernel.h>` are enabled with `--isa=5.1`. Both trap
+in the order shown. Their prototypes in `<kernel.h>` are available to v6 programs. Both trap
 calls check the caller's loaded program and the full aligned input or output buffer. An accepted existing
 guard or unread result makes a new arm return -6. With a valid output and no unread result,
 either copy returns -1. A rejected call leaves the output and guard state unchanged.
@@ -34,7 +33,7 @@ either copy returns -1. A rejected call leaves the output and guard state unchan
 The PC is the exact `LOAD` or `STORE` opcode in the owner program's loaded text. It must be
 preceded by `LIT fault_address` and followed by `RET` or `LEAVE; RET` in that same text.
 The expected fault address must be an aligned word in the peripheral or graphics window.
-The recovery address must also be an aligned instruction word in the owner program's text.
+The recovery address must also identify a packed instruction start in the owner program's text.
 Registration does not probe the device. Other instructions, including halfword and block
 operations, cannot register for reason 14 through either guard API.
 
@@ -49,13 +48,13 @@ Either copy API consumes the same pending record. `TrapTake` copies just the v3 
 
 ## Crash record version 2
 
-The 32-word crash record prefix keeps its layout and sequence publication rule. The v5.1
+The 32-word crash record prefix keeps its layout and sequence publication rule. The
 kernel writes value 2 to info word 14 at byte offset 56. A legacy kernel leaves that word
 zero, or uses the original v1 info block. With value 2, crash word 32 is the refusal cause
 in the same format as `KTrapResultV2`. It is zero for every reason except 14. It is written
 before the sequence word. An old reader can still decode the first 32 words of the record.
 
-MCP `crash_report` includes the extended record version and numeric cause in a v5.1 crash
+MCP `crash_report` includes the extended record version and numeric cause in a kernel v4 crash
 and decodes the name for a refusal. It reports the saved record, which survives later device
 activity and unrelated changes to the CPU's context registers.
 
@@ -87,14 +86,15 @@ when the alarm-list head changes or an alarm interrupt runs. It wakes due tasks 
 and programs the remaining head. An empty list leaves the timer disabled. Task retirement
 unlinks its wait and reprograms Timer 1 if the task was the head.
 
-The fixed native CALL into the RAM arming routine establishes prefetch before the sample.
-The far path accepts its period store 46 edges after the sampled clock value. Writing
-`deadline - sample - 45` makes the timer expire on the deadline because the accepting edge
-also decrements the counter. With fewer than 46 available edges the routine writes period 1,
-so it expires on its accepting edge. In either path the IRQ handler checks the two-word
-time under the lock before marking a task ready. If the near trigger falls before the
-deadline, the handler re-arms the alarm. An alarm already due at the locked queue check
-becomes ready directly.
+The call into the RAM arming routine establishes the packed fetch phase before
+the sample. On the far path the period store is accepted 35 edges after the
+sample for a lower-slot entry and 37 for an upper-slot entry. The routine
+subtracts 34 or 36, respectively, from `deadline - sample`, because the
+accepting edge also decrements the counter. The near path writes period one.
+In either path the IRQ handler checks the two-word time under the lock before
+marking a task ready. If the trigger falls before the deadline, the handler
+re-arms the alarm. An alarm already due at the locked queue check becomes
+ready directly. [Packed timing contract](packed-native-v6.md#kernel-shims-and-audited-leaves)
 
 ### Interrupt and wait ordering
 
@@ -120,13 +120,13 @@ so a whole-machine snapshot with a pending alarm replays the same wake and devic
 
 ### Reference fixture
 
-`make test-kernel-timing` boots the linked v5.1 kernel and observes the Timer 1 bus write
-and pending edge across low-word wrap. In the fixture, the idle waiter sampled time 3,737
-edges after the exact expiry. The period-one trigger accepted 40 edges after its arming
-sample and expired 281 edges past the requested deadline. The higher-priority waiter
-sampled time 7,073 edges after its deadline and 3,694 edges after the masked runner's
-release sample. Runnable latency depends on the interrupted instruction, kernel work and
-competing priorities.
+`make test-kernel-timing` boots the linked v6 kernel and observes the Timer 1
+bus write and pending edge across low-word wrap. The two linked entry
+alignments were exercised independently. The period-one writes were accepted
+31 edges after their samples at a lower-slot entry and 33 at an upper-slot
+entry. The idle waiter sampled time about 3,100 edges after exact expiry in
+both runs. Runnable latency depends on the interrupted instruction, kernel
+work and competing priorities.
 
 The same fixture confirms FIFO ties, head removal, masked pending state and snapshot replay
 with three pending alarms. It compares the replayed CPU state, device state, guest outputs

@@ -113,18 +113,19 @@ sh "$(dirname "$0")/mcp-video.sh" "$1"
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"run_clocks","arguments":{"clocks":100}}}
 REQUESTS
 
-# Machine-level debugging on a native v2 image: LIT 5, LIT 6, ADD, HALT at addresses 0, 8, 16, 20.
+# Pause before ADD at the upper half of an aligned word with both operands live.
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
+native=$6
 
-word() {
-    for value in "$@"; do
-        printf "$(printf '\\%03o\\%03o\\%03o\\%03o' $((value & 255)) $((value >> 8 & 255)) \
-            $((value >> 16 & 255)) $((value >> 24 & 255)))"
-    done
-}
-
-{ printf 'C32N\002\000\000\000'; word 1 5 1 6 5 0; } >"$dir/debug.c32n"
+cat > "$dir/debug.s32" <<'PROGRAM'
+    LIT 5
+    LIT 6
+    NOP
+    ADD
+    HALT
+PROGRAM
+"$native" asm "$dir/debug.s32" > "$dir/debug.c32n"
 
 . "$(dirname "$0")/mcp-profile.sh"
 
@@ -132,30 +133,30 @@ word() {
     length == 21 and
     all(.[]; tojson | length <= 8192) and
     (map(select(.id != null)) | map({key: (.id|tostring), value: .}) | from_entries) as $r |
-    ($r["2"].result.structuredContent == {address: 0, width: 4, values: [1, 5, 1, 6, 5, 0]}) and
+    ($r["2"].result.structuredContent == {address: 0, width: 4, values: [100730113, 327747, 0]}) and
     ($r["3"].result.structuredContent == {written: 2}) and
     ($r["4"].result.structuredContent.values == [3735928559, 7]) and
     ($r["5"].result.structuredContent.values == [239, 190, 173, 222]) and
     ([$r["6","7","8","9"].result.isError] == [true, true, true, true]) and
-    ($r["10"].result.structuredContent == {breakpoints: [16]}) and
+    ($r["10"].result.structuredContent == {breakpoints: [6]}) and
     ($r["11"].result.isError == true) and
-    ($r["12"].result.structuredContent | .stop == "Breakpoint" and .state.native.ir_address == 16 and
+    ($r["12"].result.structuredContent | .stop == "Breakpoint" and .state.native.ir_address == 6 and
         .state.native.tos == 6 and .state.native.nos == 5) and
     ($r["13"].result.structuredContent == {values: [6, 5]}) and
-    ($r["14"].result.structuredContent | .clocks > 0 and .state.native.dispatches == 4 and
-        .state.native.ir_address == 20) and
+    ($r["14"].result.structuredContent | .clocks > 0 and .state.native.dispatches == 5 and
+        .state.native.ir_address == 8) and
     ($r["15"].result.structuredContent == {breakpoints: []}) and
     ($r["16"].result.isError == true) and
     ($r["17"].result.structuredContent | .stop == "Halted" and .state.phase == "Halted") and
     ($r["18"].result.structuredContent == {frames: []}) and
     ($r["19"].result.structuredContent |
-        .trap_frame == 0 and .trap_handler == 0 and .native.ir_address == 20 and
+        .trap_frame == 0 and .trap_handler == 0 and .native.ir_address == 8 and
         .native.fault_address == 0 and (has("trap") | not)) and
     ([$r["20","21"].result.isError] == [true, true])
 ' >/dev/null
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"debug-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
-{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"memory_read","arguments":{"address":0,"count":6}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"memory_read","arguments":{"address":0,"count":3}}}
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"memory_write","arguments":{"address":8192,"values":[3735928559,7]}}}
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"memory_read","arguments":{"address":8192,"count":2,"width":4}}}
 {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"memory_read","arguments":{"address":8192,"count":4,"width":1}}}
@@ -163,13 +164,13 @@ word() {
 {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"memory_read","arguments":{"address":2,"count":1}}}
 {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"memory_read","arguments":{"address":0,"count":257}}}
 {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"memory_write","arguments":{"address":16777214,"values":[1,2],"width":4}}}
-{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"breakpoint_set","arguments":{"address":16}}}
-{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"breakpoint_set","arguments":{"address":18}}}
+{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"breakpoint_set","arguments":{"address":6}}}
+{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"breakpoint_set","arguments":{"address":7}}}
 {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":10000}}}
 {"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"stack_read","arguments":{"kind":"data"}}}
 {"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"step_native"}}
-{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"breakpoint_clear","arguments":{"address":16}}}
-{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"breakpoint_clear","arguments":{"address":16}}}
+{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"breakpoint_clear","arguments":{"address":6}}}
+{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"breakpoint_clear","arguments":{"address":6}}}
 {"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":10000}}}
 {"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"stack_read","arguments":{"kind":"frames"}}}
 {"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"cpu_inspect"}}
@@ -177,29 +178,28 @@ word() {
 {"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"stack_read","arguments":{"kind":"other"}}}
 REQUESTS
 
-# Trap frame in cpu_inspect: a v3 image installs a frame at 16384 and a halting handler at 144, then
-# DROP on the empty stack traps with reason 1 at address 140.
+# Install a trap frame and run DROP at PC 98. The handler at 100 halts.
 poke() {
-    word 1 "$1" 1 "$2" 13
+    printf 'LIT %s\nLIT %s\nSTORE\n' "$1" "$2"
 }
 
 {
-    printf 'C32N\003\000\000\000'
     poke 524288 16436
     poke 528384 16440
     poke 528384 16444
     poke 532480 16448
     poke 536576 16452
     poke 536576 16456
-    word 1 16384 1 144 60 3 0
-} >"$dir/trap.c32n"
+    printf 'LIT 16384\nLIT handler\nSETTVEC\nDROP\nhandler: HALT\n'
+} > "$dir/trap.s32"
+"$native" asm "$dir/trap.s32" > "$dir/trap.c32n"
 
 "$1" "$dir/trap.c32n" <<'REQUESTS' | jq -e -s '
     length == 3 and
     all(.[]; tojson | length <= 8192) and
     (.[1].result.structuredContent | .stop == "Halted" and .state.phase == "Halted") and
-    (.[2].result.structuredContent | .trap_frame == 16384 and .trap_handler == 144 and
-        .trap == {status: 1, reason: 1, pc: 140, npc: 144, dsp: 15728640, rsp: 16777216,
+    (.[2].result.structuredContent | .trap_frame == 16384 and .trap_handler == 100 and
+        .trap == {status: 1, reason: 1, pc: 98, npc: 100, dsp: 15728640, rsp: 16777216,
                   fp: 16777216, ds_limit: 14680064, ds_base: 15728640, rs_limit: 15728640,
                   rs_base: 16777216, ie: 0, fault_address: 0})
 ' >/dev/null

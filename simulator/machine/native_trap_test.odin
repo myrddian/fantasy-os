@@ -1,6 +1,6 @@
 package machine
 
-import "core:hash"
+import "cons32:microcode"
 import "core:testing"
 import cpu "cons32:simulator/bindings"
 
@@ -46,7 +46,7 @@ Frame :: struct {
 }
 
 initial_frame :: proc(reason, pc: u32) -> Frame {
-	return {reason, pc, pc + 4, 0x00F00000, 0x01000000, 0x01000000, 0x00E00000, 0x00F00000,
+	return {reason, pc, pc + 2, 0x00F00000, 0x01000000, 0x01000000, 0x00E00000, 0x00F00000,
 		0x00F00000, 0x01000000, 0, 0}
 }
 
@@ -76,20 +76,20 @@ Trap_Case :: struct {
 }
 
 TRAP_CASES :: [?]Trap_Case {
-	{1, body_drop, 4, 0x00F00000, 0, 0},
-	{2, body_overflow, 4, 0x00EFFFF8, 0x00EFFFF8, 0},
-	{3, body_leave, 4, 0x00F00000, 0, 0},
-	{4, body_enter, 8, 0x00F00000, 0, 0},
-	{5, body_cons, 4, 0x00EFFFF8, 0, 0},
-	{6, body_cdr, 4, 0x00EFFFFC, 0, 0},
-	{7, body_unfix, 4, 0x00EFFFFC, 0, 0},
+	{1, body_drop, 2, 0x00F00000, 0, 0},
+	{2, body_overflow, 6, 0x00EFFFF8, 0x00EFFFF8, 0},
+	{3, body_leave, 2, 0x00F00000, 0, 0},
+	{4, body_enter, 6, 0x00F00000, 0, 0},
+	{5, body_cons, 2, 0x00EFFFF8, 0, 0},
+	{6, body_cdr, 2, 0x00EFFFFC, 0, 0},
+	{7, body_unfix, 2, 0x00EFFFFC, 0, 0},
 	{8, body_high_bits, 0, 0x00F00000, 0, 0},
-	{9, body_divide, 4, 0x00EFFFF8, 0, 0},
+	{9, body_divide, 2, 0x00EFFFF8, 0, 0},
 	{10, body_interrupt, 0, 0x00F00000, 0, 0},
-	{11, body_context, 8, 0x00F00000, 0, 1},
-	{12, body_bus_error, 4, 0x00EFFFFC, 0, 0},
-	{1, body_short_rot, 4, 0x00EFFFF8, 0, 0},
-	{1, body_empty_rot, 4, 0x00F00000, 0, 0},
+	{11, body_context, 6, 0x00F00000, 0, 1},
+	{12, body_bus_error, 2, 0x00EFFFFC, 0, 0},
+	{1, body_short_rot, 2, 0x00EFFFF8, 0, 0},
+	{1, body_empty_rot, 2, 0x00F00000, 0, 0},
 }
 
 body_drop :: proc(b: ^Builder) {
@@ -138,12 +138,11 @@ body_unfix :: proc(b: ^Builder) {
 	op(b, .UNFIX)
 }
 
-// The loader takes any v2 or v3 word, but the program writes 0x105 over its own HALT anyway, as
-// the v1 test does, so the bad word is reached by a jump.
+// Patch a simple header with a nonzero extension in its byte slot.
 body_high_bits :: proc(b: ^Builder) {
 	lit(b, 0x105)
 	branch(b, .LIT, "trap")
-	op(b, .STORE)
+	op(b, .STOREH)
 	branch(b, .JMP, "trap")
 	mark(b, "trap")
 	op(b, .HALT)
@@ -169,7 +168,7 @@ body_interrupt :: proc(b: ^Builder) {
 body_context :: proc(b: ^Builder) {
 	op(b, .EI)
 	mark(b, "trap")
-	with(b, .RDCTX, 8)
+	with(b, .RDCTX, 19)
 }
 
 // ROT's own depth check traps on two entries, which stay. On none, vector 1 traps.
@@ -199,7 +198,6 @@ trap_delivers_each_reason :: proc(t: ^testing.T) {
 			return
 		}
 		b: Builder
-		b.version = 3
 		install(&b)
 		entry.body(&b)
 		halting_handler(&b)
@@ -230,51 +228,39 @@ trap_vector :: proc(system: ^Machine) -> [2]u32 {
 }
 
 // Runs a trapping body with no handler on one image version.
-run_trap_body :: proc(t: ^testing.T, body: proc(b: ^Builder), version: int) -> (State, [2]u32) {
+run_trap_body :: proc(t: ^testing.T, body: proc(b: ^Builder)) -> (State, [2]u32) {
 	system: Machine
 	if !testing.expect(t, init(&system)) {
 		return {}, {}
 	}
 	defer destroy(&system)
 	b: Builder
-	b.version = version
 	body(&b)
 	state := run_native(t, &system, finish(&b), 20_000_000)
 	return state, trap_vector(&system)
 }
 
-// With no handler a v3 image stops exactly where and how the v2 image does: the same fault, trap
-// reason and native state. Only the clock count differs, by the stub's few microwords.
+// With no handler, every trap stops with its specific reason.
 @(test)
 trap_halts_without_handler :: proc(t: ^testing.T) {
 	for entry in TRAP_CASES {
-		v2, _ := run_trap_body(t, entry.body, 2)
-		v3, vector := run_trap_body(t, entry.body, 3)
-		testing.expect_value(t, v3.phase, cpu.Phase.Faulted)
-		testing.expectf(t, v3.fault == v2.fault, "reason %d: %v, v2 %v", entry.reason, v3.fault, v2.fault)
-		testing.expect_value(t, v3.instruction >> 45 & 255, v2.instruction >> 45 & 255)
-		v2.native.prefetched, v3.native.prefetched = 0, 0
-		testing.expectf(t, v3.native == v2.native, "reason %d: %v, v2 %v", entry.reason, v3.native, v2.native)
+		state, vector := run_trap_body(t, entry.body)
+		testing.expect_value(t, state.phase, cpu.Phase.Faulted)
+		if entry.reason == 12 {
+			testing.expect_value(t, state.fault, cpu.Fault.Memory_Error)
+		} else {
+			testing.expect_value(t, state.fault, cpu.Fault.Micro_Trap)
+			testing.expect_value(t, state.instruction >> 45 & 255, u64(entry.reason))
+		}
 		testing.expect_value(t, vector, [2]u32{0, 0})
 	}
-	divide, _ := run_trap_body(t, body_divide, 3)
-	testing.expect_value(t, divide.fault, cpu.Fault.Micro_Trap)
-	bus, _ := run_trap_body(t, body_bus_error, 3)
-	testing.expect_value(t, bus.fault, cpu.Fault.Memory_Error)
 }
 
-// The v1 and v2 microcode images are the base commit's bytes, and the v2 traps take the clock
-// counts they took there.
 @(test)
-v2_image_unchanged :: proc(t: ^testing.T) {
-	testing.expect_value(t, len(NATIVE_MICROCODE_V2), 34824)
-	testing.expect_value(t, hash.crc32(NATIVE_MICROCODE), 0x637AA270)
-	testing.expect_value(t, hash.crc32(NATIVE_MICROCODE_V2), 0x56CB4F52)
-	BASE_CLOCKS :: [?]u64{32, 50, 34, 34, 5767206, 39, 36, 48, 43, 56, 36, 36, 42, 35}
-	clocks := BASE_CLOCKS
-	for entry, index in TRAP_CASES {
-		state, _ := run_trap_body(t, entry.body, 2)
-		testing.expectf(t, state.clocks == clocks[index], "reason %d: %d clocks, base %d",
-		                entry.reason, state.clocks, clocks[index])
-	}
+packed_control_image_header :: proc(t: ^testing.T) {
+	data := NATIVE_MICROCODE
+	testing.expect_value(t, len(data), 34824)
+	testing.expect_value(t, string(data[:8]), "C32U\x03\x00\x00\x00")
+	_, valid := microcode.read_image(NATIVE_MICROCODE)
+	testing.expect(t, valid)
 }

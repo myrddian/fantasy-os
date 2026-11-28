@@ -1,5 +1,7 @@
 #include "emit.h"
 
+#include "native_pack.h"
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -71,6 +73,8 @@ static int append(Image *im, Op op, OperandKind kind, uint32_t imm, int ref)
     in->imm = imm;
     in->ref = ref;
     in->fixed = 0;
+    in->form = NATIVE_AUTO;
+    in->size = 0;
     im->count++;
     return im->count - 1;
 }
@@ -101,41 +105,13 @@ int insn_size(const Insn *in)
     if (in->op == OP_LABEL) {
         return 0;
     }
-    if (in->op == OP_WORD || in->kind == OPND_NONE) {
+    if (in->op == OP_WORD) {
         return 4;
     }
-    return 8;
-}
-
-/* Labels take the address of the next entry; BSS blocks follow the image. */
-int image_layout(Image *im)
-{
-    uint32_t addr = 0;
-    int i;
-
-    for (i = 0; i < im->count; i++) {
-        if (im->code[i].op == OP_LABEL) {
-            image_place(im, im->code[i].ref, addr);
-        }
-        addr += (uint32_t)insn_size(&im->code[i]);
-        if (addr > IMAGE_LIMIT) {
-            return 0;
-        }
+    if (in->size != 0) {
+        return in->size;
     }
-    im->size = addr;
-    im->bss_start = addr;
-    for (i = 0; i < im->sym_count; i++) {
-        if (im->syms[i].is_bss) {
-            if (im->syms[i].bss_size > IMAGE_LIMIT - addr) {
-                return 0;
-            }
-            image_place(im, i, addr);
-            addr += im->syms[i].bss_size;
-        }
-    }
-    im->bss_end = addr;
-    im->heap_start = (addr + 7u) & ~7u;
-    return im->heap_start <= IMAGE_LIMIT;
+    return in->kind == OPND_NONE ? PACKED_SHORT_BYTES : PACKED_LONG_BYTES;
 }
 
 uint32_t image_operand(const Image *im, int i)

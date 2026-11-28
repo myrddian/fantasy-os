@@ -1,11 +1,11 @@
-// cc: --isa=3
-// expect: 0xB
-// The v3 twin of heap_v4.c: the heap of a v2 or v3 program ends at 00C00000, so only 11 of the
-// 13 pieces of 1 MiB fit (spec/abi/c-calling-v1.md).
+// cc: --isa=6
+// expect: 0xD
+// The default v6 image uses RAM up to DS_LIMIT (T - 2 MiB). On the default 16 MiB
+// machine, 13 separate 1 MiB allocations fit. Both ends of each piece must be RAM.
 #include <stdlib.h>
 
-#if __CONS32_ISA__ != 3
-#error "__CONS32_ISA__ is not 3 with --isa=3"
+#if __CONS32_ISA__ != 6
+#error "__CONS32_ISA__ is not 6 with --isa=6"
 #endif
 
 #define PIECE 0x00100000

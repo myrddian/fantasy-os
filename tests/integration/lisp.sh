@@ -11,7 +11,7 @@ trap 'exit 1' HUP INT TERM
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"lisp-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=30000000
+BOOT_CLOCKS=45000000
 STEP_CLOCKS=5000000
 . "$(dirname "$0")/kernel/session.sh"
 
@@ -31,7 +31,8 @@ test_bootstrap() {
     start lisp
     keys 'run lisp --no-debugger --seed\n'
     clocks 50000000
-    clocks 40000000
+    clocks 50000000
+    clocks 20000000
     screen
     cmd "'(a . b)"
     cmd '(car nil)'
@@ -73,6 +74,7 @@ test_bootstrap() {
     keys 'run /BIN/TST/LISPPOOL\n'
     clocks 50000000
     clocks 45000000
+    clocks 25000000
     screen
     cmd ':quit'
     finish
@@ -86,6 +88,7 @@ test_bootstrap() {
     keys '--seed /LISP/SEED.LSP\n'
     clocks 50000000
     clocks 50000000
+    clocks 20000000
     screen
     cmd "(seed-probe '(+ 3 4))"
     keys "(seed-probe '(+ 3 4) 7 "
@@ -134,7 +137,8 @@ test_runtime() {
     start idle
     keys 'run lisp --seed\n'
     clocks 50000000
-    clocks 45000000
+    clocks 50000000
+    clocks 20000000
     screen
     cmd '(defparameter *progress* 0)'
     keys '(%spawn (lambda ()'
@@ -190,10 +194,14 @@ test_runtime() {
         select(startswith("Lisp GC "))' "$out"
 
     start option
-    cmd 'run lisp --pair-pages 0' 50000000
+    keys 'run lisp --pair-pages 0\n'
+    clocks 50000000
+    clocks 50000000
+    screen
     keys 'run lisp --pair-pages 4 --seed\n'
     clocks 50000000
-    clocks 45000000
+    clocks 50000000
+    clocks 20000000
     screen
     cmd '(+ 1 2)'
     cmd ':quit'

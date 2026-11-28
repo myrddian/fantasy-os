@@ -1,5 +1,5 @@
-; V5.1 rejection handling. A19 here indexes CTX, not the A19 scratchpad.
-fault_v5_1:
+; Device refusal and extended context handling. A19 here indexes CTX, not the A19 scratchpad.
+fault_vector:
     PASS_M A19 CTX FLAGS
     IF Z JMP trap_12
 trap_14:
@@ -28,21 +28,21 @@ trap_halt_14:
     TRAP 14
 
 .traps trap_
-op_rdctx_v5_1:
+op_rdctx:
     PASS_M A0 NEXT_WORD -> M5
     EXTRACT A0 M5 3 29 FLAGS
     IF Z JMP rdctx_dispatch
     EXTRACT A0 M5 5 27 FLAGS
     IF NZ TRAP 11
     DISPATCH M5 0 5 0x130
-op_wrctx_v5_1:
+op_wrctx:
     PASS_M A0 NEXT_WORD -> M5
     EXTRACT A0 M5 3 29 FLAGS
-    IF Z JMP wrctx_legacy_v5_1
+    IF Z JMP wrctx_basic
     EXTRACT A0 M5 5 27 FLAGS
     IF NZ TRAP 11
     DISPATCH M5 0 5 0x150
-wrctx_legacy_v5_1:
+wrctx_basic:
     DISPATCH M5 0 3 0x108
 
 rd_fault_count:
@@ -75,7 +75,7 @@ wr_clock_high_latch:
 
 ; Check the latest-own reply after the low byte. If accepted, keep the original
 ; stack operands in place until the high byte retires or faults.
-op_storeh_v5_1:
+op_storeh:
     EXTRACT A0 TOS 0 1 FLAGS
     IF NZ JMP half_misaligned_store
     PASS_L TOS NOS STOREB
@@ -87,9 +87,9 @@ op_storeh_v5_1:
 storeh_refused:
     POP2 NATIVE
 
-.redispatch 0x1d op_storeh_v5_1
-.redispatch 0x39 op_rdctx_v5_1
-.redispatch 0x3a op_wrctx_v5_1
+.dispatch 0x1d op_storeh
+.dispatch 0x39 op_rdctx
+.dispatch 0x3a op_wrctx
 .dispatch 0x11e trap_halt_14
 .dispatch 0x138 rd_pair_base
 .dispatch 0x139 rd_pair_cursor

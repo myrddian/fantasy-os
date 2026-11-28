@@ -1,15 +1,16 @@
 #include "reloc.h"
 
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "cons32.h"
 
-/* The boot stage (spec/abi/elf-v1.md#the-kernel-object): the C32N v5 image that the host loads
+/* The boot stage (spec/abi/elf-v1.md#the-kernel-object): the C32N v6 image that the host loads
  * at 0. It carries the kernel as one relocatable object (kernel_object.c, generated), places it
  * below the stack slots at the top of RAM, relocates it there and calls its __cc_entry on the
  * default stacks. The kernel never returns. On any failure it prints "boot: " and the reason and
- * halts with TOS 424F4F54, "BOOT". It allocates nothing, so its own heap stays unused. */
+ * halts with TOS 424F4F54, "BOOT". Elf validation frees its scratch before placement. */
 
 #define BOOT_TOS 0x424F4F54u
 #define STACKS_BYTES 0x00200000u
@@ -73,10 +74,15 @@ static const char *foreign_import(const ElfObject *object)
  * when it would not fit above the boot stage. */
 static uint32_t place_kernel(const ElfObject *object, uint32_t ram)
 {
-    uint32_t image = object->length[ELF_TEXT] + object->length[ELF_DATA] + object->length[ELF_BSS];
-    uint32_t region = round_up(round_up(image, 8u) + SYSTEM_HEAP_BYTES, PAGE_BYTES);
+    uint32_t image = reloc_image_size(object);
+    uint32_t region;
     uint32_t start;
 
+    if (ram < STACKS_BYTES + SYSTEM_HEAP_BYTES ||
+        image == 0 || image > ram - STACKS_BYTES - SYSTEM_HEAP_BYTES) {
+        return 0;
+    }
+    region = round_up(round_up(image, 8u) + SYSTEM_HEAP_BYTES, PAGE_BYTES);
     if (region > ram - STACKS_BYTES || ram - STACKS_BYTES - region < (uint32_t)__heap_start) {
         return 0;
     }
@@ -96,8 +102,16 @@ int main(void)
     uint32_t start;
     const char *name;
     int32_t result;
+    uint32_t scratch_size = elf_scratch_bytes(kernel_object_bytes);
+    uint8_t *scratch = malloc(scratch_size);
 
-    result = elf_parse((uint8_t *)(void *)kernel_object_words, kernel_object_bytes, &object);
+    if (scratch == NULL) {
+        Print("boot: not enough memory to validate the kernel object\n");
+        return (int)BOOT_TOS;
+    }
+    result = elf_parse((uint8_t *)(void *)kernel_object_words, kernel_object_bytes, &object, scratch,
+                       scratch_size);
+    free(scratch);
     if (result != 0) {
         Print("boot: the kernel object is not a program, error %d\n", result);
         return (int)BOOT_TOS;

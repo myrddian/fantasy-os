@@ -6,7 +6,7 @@ _Static_assert(SW_SCALARS_END <= SW_STACK, "scalars precede the stack buffer");
 
 #define NOT_U32 SIZE_MAX
 
-/* The 32-bit scalar words by index. Words held as 64-bit or Boolean fields are NOT_U32. */
+/* The 32-bit scalar words by index. Other words are NOT_U32. */
 #define SLOT(field) offsetof(Cpu, field)
 static const size_t scalar_offsets[SW_SCALARS_END] = {
     [SW_PHASE] = SLOT(exec.phase),
@@ -50,7 +50,7 @@ static const size_t scalar_offsets[SW_SCALARS_END] = {
     [SW_IRQ] = SLOT(exec.irq),
     [SW_FAULT_ADDRESS] = SLOT(exec.fault_address),
     [SW_FAULT_VECTOR] = SLOT(exec.fault_vector),
-    [SW_PROFILE] = SLOT(exec.profile),
+    [SW_PROFILE] = NOT_U32,
     [SW_FAULT_COUNT] = SLOT(exec.fault_count),
     [SW_FAULT_FIRST] = SLOT(exec.fault_first),
     [SW_FAULT_KIND] = SLOT(exec.fault_kind),
@@ -58,6 +58,10 @@ static const size_t scalar_offsets[SW_SCALARS_END] = {
     [SW_FAULT_REPLY] = SLOT(exec.fault_reply),
     [SW_FAULT_CAUSE] = SLOT(exec.fault_cause),
     [SW_CLOCK_HIGH_LATCH] = SLOT(exec.clock_high_latch),
+    [SW_NATIVE_OPERAND] = SLOT(fetch.operand),
+    [SW_NATIVE_OPERAND_VALID] = SLOT(fetch.operand_valid),
+    [SW_NATIVE_LENGTH] = SLOT(fetch.length),
+    [SW_FAULT_PC] = SLOT(exec.fault_pc),
 };
 
 static uint64_t scalar_value(const Cpu *cpu, uint32_t index)
@@ -67,6 +71,7 @@ static uint64_t scalar_value(const Cpu *cpu, uint32_t index)
     case SW_MIR_VALID: return cpu->exec.mir_valid;
     case SW_CLOCKS: return cpu->exec.clocks;
     case SW_NATIVE_COUNT: return cpu->fetch.native_count;
+    case SW_PROFILE: return CONS32_BUS_PROFILE_V5_1;
     default: return *(const uint32_t *)((const char *)cpu + scalar_offsets[index]);
     }
 }
@@ -77,9 +82,7 @@ void cons32_cpu_save(const void *state, uint64_t *words)
     for (uint32_t i = 0; i < CONS32_CPU_SNAPSHOT_WORDS; i++) {
         words[i] = 0;
     }
-    uint32_t scalar_count = cpu->exec.profile == CONS32_BUS_PROFILE_LEGACY
-                                ? SW_PROFILE : SW_SCALARS_END;
-    for (uint32_t i = 0; i < scalar_count; i++) {
+    for (uint32_t i = 0; i < SW_SCALARS_END; i++) {
         words[i] = scalar_value(cpu, i);
     }
     for (uint32_t i = 0; i < CONS32_STACK_BUFFER_WORDS; i++) {
@@ -148,9 +151,7 @@ static bool reset_state(const uint64_t *words)
 static bool reserved_zero(const uint64_t *words)
 {
     uint64_t any = 0;
-    uint32_t reserved_start = words[SW_PROFILE] == CONS32_BUS_PROFILE_LEGACY
-                                  ? SW_PROFILE : SW_SCALARS_END;
-    for (uint32_t i = reserved_start; i < SW_STACK; i++) {
+    for (uint32_t i = SW_SCALARS_END; i < SW_STACK; i++) {
         any |= words[i];
     }
     return any == 0;
@@ -164,7 +165,7 @@ static bool valid_cause(uint64_t kind)
 
 static bool profile_fields_valid(const uint64_t *words)
 {
-    return words[SW_PROFILE] <= CONS32_BUS_PROFILE_V5_1 && words[SW_FAULT_CONTROL] <= 1 &&
+    return words[SW_PROFILE] == CONS32_BUS_PROFILE_V5_1 && words[SW_FAULT_CONTROL] <= 1 &&
            valid_cause(words[SW_FAULT_REPLY]) && valid_cause(words[SW_FAULT_CAUSE]);
 }
 
@@ -173,7 +174,7 @@ static bool stores_valid(const uint64_t *words)
 {
     Microinstruction decoded;
     for (uint32_t i = 0; i < CONS32_CONTROL_WORDS; i++) {
-        if (!cons32_decode_profile(words[SW_CONTROL + i], (uint32_t)words[SW_PROFILE], &decoded)) {
+        if (!cons32_decode(words[SW_CONTROL + i], &decoded)) {
             return false;
         }
     }
@@ -193,12 +194,9 @@ static void assemble(Cpu *cpu, const uint64_t *words)
             *(uint32_t *)((char *)cpu + scalar_offsets[i]) = (uint32_t)words[i];
         }
     }
-    if (cpu->exec.profile == CONS32_BUS_PROFILE_LEGACY) {
-        cpu->exec.fault_control = 1;
-    }
     cpu->exec.mir = words[SW_MIR];
     cpu->exec.mir_valid = words[SW_MIR_VALID] &&
-                         cons32_decode_profile(cpu->exec.mir, cpu->exec.profile, &cpu->exec.decoded);
+                         cons32_decode(cpu->exec.mir, &cpu->exec.decoded);
     cpu->exec.clocks = words[SW_CLOCKS];
     cpu->fetch.native_count = words[SW_NATIVE_COUNT];
     for (uint32_t i = 0; i < CONS32_STACK_BUFFER_WORDS; i++) {

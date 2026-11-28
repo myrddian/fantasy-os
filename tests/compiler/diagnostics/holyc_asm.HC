@@ -3,7 +3,7 @@
 // error: holyc_asm.HC:14:11: error: 'LIT' needs an operand
 // error: holyc_asm.HC:15:16: error: use of undeclared identifier 'missing'
 // error: holyc_asm.HC:16:16: error: asm operand '&local' must name a global object or function
-// error: holyc_asm.HC:17:17: error: context code must be 0 to 7
+// error: holyc_asm.HC:17:17: error: context code must be 0 to 18
 // Malformed asm blocks. Positions: the mnemonic, the stray or missing operand, the identifier.
 U0 F()
 {
@@ -14,5 +14,5 @@ U0 F()
     asm { LIT }
     asm { LIT &missing; DROP }
     asm { LIT &local; DROP }
-    asm { RDCTX 8; DROP }
+    asm { RDCTX 19; DROP }
 }

@@ -11,10 +11,9 @@ trace :: proc(system: ^machine.Machine, before, after: machine.State) {
 	// The instruction signal is the MIR, so the word that retired is the one held before the edge.
 	word := before.instruction
 	buffer: [microcode.FORMAT_BUFFER_SIZE]byte
-	extended := before.native.bus_profile == cpu.BUS_PROFILE_V5_1
-	source := microcode.format(word, buffer[:], extended)
+	source := microcode.format(word, buffer[:])
 	fmt.printf("clock %02d  uPC %03X  %s", after.clocks, before.micro_pc, source)
-	micro, valid := microcode.decode(word, extended)
+	micro, valid := microcode.decode(word)
 	if !valid {
 		fmt.println()
 		return

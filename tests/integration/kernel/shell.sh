@@ -118,9 +118,11 @@ expect_lines 25 '/> sym NoSuch' '/>' "error: no symbol 'NoSuch'"
 expect_lines 26 '/> sym malloc' '/>' "error: no symbol 'malloc'"
 expect_lines 27 '/> sym 0' '/>' "error: no symbol at 00000000"
 expect_lines 28 '/> frob' '/>' "error: unknown command 'frob'; type help for the list"
-# The info block's symbol count (offset 24) with the shell running is the kernel's own export
-# count: the shell is linked by ld, which exports nothing.
-expect_lines 29 '/> peek 1018' '/>' "00001018: $(printf '%08x' "$(grep -c '^    { "' "$exports")")"
+# The info block's symbol count with the shell running includes both sets of kernel exports.
+# The linked shell exports nothing.
+profile_exports=$(dirname "$exports")/profile_exports.h
+export_count=$(awk '/^    { "/ { count++ } END { print count }' "$exports" "$profile_exports")
+expect_lines 29 '/> peek 1018' '/>' "00001018: $(printf '%08x' "$export_count")"
 
 # Session 2: programs and tasks. Ids are handed out in turn: kernel 1, SHELL 2, HELLO 3, ECHO 4,
 # SPIN 5, so the new shell after kill 2 is 6.
@@ -265,7 +267,7 @@ expect 3 '/> help' '.[0] == "Commands:"'
 cp "$system_img" "$scratch/quick.img"
 "$disk_tool" "$scratch/quick.img" rm /BIN/SHELL
 "$disk_tool" "$scratch/quick.img" put "$scratch/hello.o" /BIN/SHELL
-start quick 30000000 # boot and HELLO once, about 24,000,000; its restart waits a second, 16,000,000 clocks
+start quick 40000000 # packed boot and HELLO once, before the one-second restart
 screen
 clocks "$BOOT_CLOCKS"
 clocks "$BOOT_CLOCKS"
@@ -279,14 +281,18 @@ expect_lines 2 'CONS-32 kernel 2' '' "$hello" "$hello" "$hello" "$hello" "$hello
 
 # Session 7: run the disk's graphics demo and return to the foreground shell.
 start graphics
-cmd 'run copblit' 20000000
+cmd 'run copblit' 28000000 # Wait for a visible flip after loading COPBLIT.
+call video_inspect
 keys 'q'
-clocks 8000000 # Complete the first frame, consume Q and return to the shell.
+clocks 8000000 # Consume Q and return to the shell.
 screen
 finish
 
 graphic_banner='COPBLIT. Q or Ctrl-C returns to the shell.'
 expect 1 '/> run copblit' '.[0] == "COPBLIT. Q or Ctrl-C returns to the shell." and all(.[]; test("^TRAP|^exit") | not)'
+jq -e -s 'map(select(.id == 2001))[0].result.structuredContent |
+    .published > 0 and .raster_640.active and .raster_640.flips > 0' "$out" >/dev/null ||
+    fail "COPBLIT did not present a buffered frame"
 expect_lines 2 '/> run copblit' '/>' "$graphic_banner" 'exit 0'
 
 echo "shell: all tests passed"

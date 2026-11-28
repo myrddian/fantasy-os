@@ -178,7 +178,6 @@ crash_report_shows_delivery_in_progress :: proc(t: ^testing.T) {
 	testing.expect(t, !quiet.in_delivery && quiet.kernel == .No_Kernel)
 
 	b: Builder
-	b.version = 3
 	install(&b)
 	mark(&b, "trap")
 	op(&b, .DROP) // empty stack: reason 1

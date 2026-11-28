@@ -1,6 +1,6 @@
 ; Fill text RAM with a full-block character (CP437 DB, three bytes in UTF-8) in every cell, so
 ; console_read returns its largest result. Two cells are written per word store.
-.version 2
+.version 6
     LIT 1
     LIT 0xf0056000
     STORE

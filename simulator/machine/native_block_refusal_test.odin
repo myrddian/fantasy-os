@@ -1,7 +1,6 @@
 package machine
 
 import "core:testing"
-import "cons32:native"
 import cpu "cons32:simulator/bindings"
 
 @(private = "file")
@@ -15,7 +14,7 @@ v5_1_flagged_block_read_never_writes_destination :: proc(t: ^testing.T) {
 	}
 	defer destroy(&system)
 
-	b := Builder{version = native.VERSION_V5_1}
+	b := Builder{}
 	poke(&b, 0x12345678, BLOCK_BUFFER)
 	poke(&b, 0xabcdef01, BLOCK_BUFFER + 4)
 	lit(&b, 0)
@@ -41,7 +40,7 @@ v5_1_flagged_fill_preserves_partial_write :: proc(t: ^testing.T) {
 	}
 	defer destroy(&system)
 
-	b := Builder{version = native.VERSION_V5_1}
+	b := Builder{}
 	lit(&b, 0)
 	with(&b, .WRCTX, 14)
 	emit_block(&b, TIMER0_PERIOD, 56, 3, 0x40)
@@ -69,9 +68,9 @@ v5_1_strict_fill_delivers_precise_residual_operands :: proc(t: ^testing.T) {
 	}
 	defer destroy(&system)
 
-	b := Builder{version = native.VERSION_V5_1}
+	b := Builder{}
 	install(&b)
-	trap_pc := u32(len(b.words) * 4 + 24)
+	trap_pc := builder_pc(&b) + 18
 	emit_block(&b, TIMER0_PERIOD, 56, 3, 0x40)
 	op(&b, .HALT)
 	halting_handler(&b)
@@ -104,7 +103,7 @@ v5_1_storeh_checks_display_copper_lock_between_bytes :: proc(t: ^testing.T) {
 	}
 	defer destroy(&system)
 
-	b := Builder{version = native.VERSION_V5_1}
+	b := Builder{}
 	poke(&b, 1, DISPLAY_COPPER_SELECT)
 	poke(&b, 0x11223344, UNUSED_COPPER_WORD)
 	lit(&b, 0)
@@ -112,7 +111,7 @@ v5_1_storeh_checks_display_copper_lock_between_bytes :: proc(t: ^testing.T) {
 	for value in ([?]u32{0xabcd, 0x5678}) {
 		lit(&b, value)
 		lit(&b, UNUSED_COPPER_WORD)
-		words(&b, 0x1d) // STOREH
+		op(&b, Opcode_Name(0x1d)) // STOREH
 	}
 	op(&b, .HALT)
 	image := finish(&b)
@@ -168,7 +167,7 @@ v5_1_nested_refusal_keeps_the_first_frame_cause :: proc(t: ^testing.T) {
 	}
 	defer destroy(&system)
 
-	b := Builder{version = native.VERSION_V5_1}
+	b := Builder{}
 	install(&b)
 	poke(&b, 1, TIMER0_VALUE)
 	mark(&b, "handler")

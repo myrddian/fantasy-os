@@ -75,8 +75,8 @@ each_button_runs_its_command :: proc(t: ^testing.T) {
 
 	x, y = button_point(.Step)
 	bench_click(&b, x, y, .Left)
-	testing.expect_value(t, machine.inspect(&b.system).native.ir_address, 0x08)
-	expect_prefix(t, b.ui.cmd_line, "stepped 1, PC 00000008")
+	testing.expect_value(t, machine.inspect(&b.system).native.ir_address, 0x02)
+	expect_prefix(t, b.ui.cmd_line, "stepped 1, PC 00000002")
 	x, y = button_point(.Over)
 	bench_click(&b, x, y, .Left)
 	testing.expect(t, debugview.pending(&b.view), "Over steps over the CALL")
@@ -105,16 +105,16 @@ to_runs_to_the_selected_line :: proc(t: ^testing.T) {
 
 	// A right click selects a line without changing its breakpoint. The menu it opens is closed by
 	// the next click outside it.
-	lx, ly := cell_point(&b, .Disassembly, 8, 4) // the RET at 00000034
+	lx, ly := cell_point(&b, .Disassembly, 8, 4) // the RET at 00000010
 	bench_click(&b, lx, ly, .Right)
-	testing.expect(t, b.ui.code.has_selection && b.ui.code.selected == 0x34)
-	expect_prefix(t, pane_text(&b, .Disassembly)[8], " >00000034")
-	testing.expect(t, !debugview.has_breakpoint(&b.view, 0x34))
+	testing.expect(t, b.ui.code.has_selection && b.ui.code.selected == 0x10)
+	expect_prefix(t, pane_text(&b, .Disassembly)[8], " >00000010")
+	testing.expect(t, !debugview.has_breakpoint(&b.view, 0x10))
 	bench_click(&b, x, y, .Left)
 	testing.expect(t, debugview.pending(&b.view), "To runs to the line")
-	testing.expect_value(t, b.ui.cmd_line, "running to 00000034")
+	testing.expect_value(t, b.ui.cmd_line, "running to 00000010")
 	testing.expect_value(t, debugview.advance(&b.view, 100_000), debugview.Stop.None)
-	testing.expect_value(t, machine.inspect(&b.system).native.ir_address, 0x34)
+	testing.expect_value(t, machine.inspect(&b.system).native.ir_address, 0x10)
 }
 
 @(test)
@@ -153,11 +153,11 @@ every_stop_is_reported :: proc(t: ^testing.T) {
 	}
 
 	// A real stop: advance reaches a breakpoint while the machine runs.
-	execute(&b.view, b.ui, "break 14")
+	execute(&b.view, b.ui, "break 06")
 	debugview.resume(&b.view)
 	stop := debugview.advance(&b.view, 100_000)
 	testing.expect_value(t, stop, debugview.Stop.Breakpoint)
 	report_stop(b.ui, &b.view, stop)
 	bench_frame(&b)
-	testing.expect_value(t, b.ui.cmd_line, "breakpoint at 00000014")
+	testing.expect_value(t, b.ui.cmd_line, "breakpoint at 00000006")
 }

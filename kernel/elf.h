@@ -1,7 +1,7 @@
 #ifndef CONS32_KERNEL_ELF_H
 #define CONS32_KERNEL_ELF_H
 
-/* The loader's view of an ELF relocatable object v1 (spec/abi/elf-v1.md). elf.c checks an object
+/* The loader's view of an ELF relocatable object v2 (spec/abi/packed-native-v6.md). elf.c checks an object
  * read into memory against the spec, and load.c places, links and starts it. */
 
 #include "kernel.h"
@@ -44,8 +44,10 @@ typedef struct ElfSymbol {
     uint32_t type;
 } ElfSymbol;
 
-/* elf.c */
-int32_t elf_parse(uint8_t *file, uint32_t size, ElfObject *object);
+/* elf.c. Scratch is separate from the file and only used during validation. */
+uint32_t elf_scratch_bytes(uint32_t file_size);
+int32_t elf_parse(uint8_t *file, uint32_t size, ElfObject *object, uint8_t *scratch,
+                  uint32_t scratch_size);
 void elf_symbol(const ElfObject *object, uint32_t index, ElfSymbol *out);
 void elf_set_value(const ElfObject *object, uint32_t index, uint32_t value);
 const uint32_t *elf_words(const ElfObject *object, uint32_t section);

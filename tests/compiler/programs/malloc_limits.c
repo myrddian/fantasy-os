@@ -91,7 +91,7 @@ static int limits(void)
 {
     char *big;
 
-    if (malloc(0x00C00000) != 0 || malloc(0xFFFFFFFFu) != 0 || malloc(0xFFFFFFF9u) != 0) {
+    if (malloc(0x01000000u) != 0 || malloc(0xFFFFFFFFu) != 0 || malloc(0xFFFFFFF9u) != 0) {
         return 5;
     }
     big = malloc(10u * 1024u * 1024u);

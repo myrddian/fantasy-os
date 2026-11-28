@@ -1,4 +1,4 @@
-#include "emit.h"
+#include "native_pack.h"
 
 /* The -S writer: native assembly, of the image's ISA version, that cons32-native assembles to
  * the same bytes as image_write_c32n (spec/abi/c-calling-v1.md#assembly-output). */
@@ -9,7 +9,7 @@ static const char *const mnemonics[OP_LAST_NATIVE + 1] = {
     "LOADB", "LOADBS", "STOREB", "LOADH", "LOADHS", "STOREH", "SHL", "SHR", "SAR", "MUL", "DIV",
     "MOD", "DIVU", "MODU", "NEG", "NOT", "LT", "GT", "LE", "OVER", "ROT", "PICK", "CALLI",
     "JMPI", "ENTER", "LEAVE", "LDL", "STL", "LEAL", "EI", "DI", "IRET", "SETIVEC", "RDCTX",
-    "WRCTX", "SPILL", "SETTVEC", "PAIRSET", "MOVEW", "MOVEB", "FILLW", "FILLB", "OUTW"
+    "WRCTX", "SPILL", "SETTVEC", "PAIRSET", "MOVEW", "MOVEB", "FILLW", "FILLB", "OUTW", "NOP"
 };
 
 const char *op_mnemonic(int op)
@@ -88,17 +88,11 @@ static void put_operand(Buffer *b, const Image *im, int i)
     }
 }
 
-void asm_write(Image *im, Buffer *b, int version)
+void asm_write(const Image *im, Buffer *b)
 {
     int i;
 
-    buf_puts(b, "; cons32cc output (spec/abi/c-calling-v1.md)\n.version ");
-    put_unsigned(b, (uint32_t)(version & 0xff));
-    if ((version >> 8) != 0) {
-        buf_putc(b, '.');
-        put_unsigned(b, (uint32_t)(version >> 8));
-    }
-    buf_putc(b, '\n');
+    buf_puts(b, "; cons32cc output (spec/abi/c-calling-v1.md)\n.version 6\n");
     for (i = 0; i < im->count; i++) {
         const Insn *in = &im->code[i];
 
@@ -109,6 +103,9 @@ void asm_write(Image *im, Buffer *b, int version)
         }
         buf_puts(b, "    ");
         buf_puts(b, in->op == OP_WORD ? ".word" : mnemonics[in->op]);
+        if (in->op != OP_WORD && in->kind != OPND_NONE) {
+            buf_puts(b, in->size == PACKED_LONG_BYTES ? ".long" : ".short");
+        }
         if (in->op == OP_WORD || in->kind != OPND_NONE) {
             buf_putc(b, ' ');
             put_operand(b, im, i);

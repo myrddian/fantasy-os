@@ -57,7 +57,7 @@ int loop_stack_rewrite(Insn *out, const Image *in, const LoopStackFlow *flow, ui
 static int same_insn(const Insn *a, const Insn *b)
 {
     return a->op == b->op && a->kind == b->kind && a->imm == b->imm &&
-           a->ref == b->ref && a->fixed == b->fixed;
+           a->ref == b->ref && a->fixed == b->fixed && a->form == b->form;
 }
 
 static int new_op(const Insn *in, Op op)

@@ -87,10 +87,10 @@ expect_exit 2 "Usage" --once --ram-mib 32 --ram-mib 32 "$writer"
 cmp "$scratch/ram16.out" "$scratch/ram32.out" || fail "--ram-mib 32 changed the run"
 cmp "$scratch/ram16.ppm" "$scratch/ram32.ppm" || fail "--ram-mib 32 changed the frame"
 
-# --symbols takes an ELF v1 object once. Another file is a usage error that names it, and the
+# --symbols takes a packed ELF v2 object once. Another file is a usage error that names it, and the
 # symbols do not change a run.
 printf 'not an object\n' > "$scratch/symbols.txt"
-expect_exit 2 "$scratch/symbols.txt: not a CONS-32 ELF v1 object" --once --symbols "$scratch/symbols.txt" "$writer"
+expect_exit 2 "$scratch/symbols.txt: not a CONS-32 packed ELF v2 object" --once --symbols "$scratch/symbols.txt" "$writer"
 expect_exit 2 "Usage" --once --symbols "$scratch/symbols.txt" "$writer"
 expect_exit 1 "absent.o" --once --symbols "$scratch/absent.o" "$writer"
 expect_exit 2 "Usage" --once --symbols "$kernel_object" --symbols "$kernel_object" "$writer"

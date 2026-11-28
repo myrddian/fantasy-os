@@ -6,7 +6,7 @@
  * the memory map that holds them (spec/abi/kernel-v2.md#memory-map). Withdrawn entries stay in
  * the table, so these tests use names of their own and withdraw them before they return. */
 
-#define JMP_OPCODE 0x0Eu
+#define SHIM_HEADER_WORD 0x0EFE0043u
 #define FIRST_SHIM 0x00002000u
 #define INFO_WORDS 64u
 
@@ -36,7 +36,7 @@ static bool is_shim(uint32_t shim, uint32_t target)
 {
     uint32_t end = SHIM_BLOCK_START + symbols_count() * SHIM_SIZE;
 
-    return shim >= SHIM_BLOCK_START && shim < end && shim_words(shim)[0] == JMP_OPCODE &&
+    return shim >= SHIM_BLOCK_START && shim < end && shim_words(shim)[0] == SHIM_HEADER_WORD &&
            shim_words(shim)[1] == target;
 }
 
@@ -75,7 +75,7 @@ bool test_sym_info_count(void)
 
 /* The null page holds FFFFFFFF in every word. The info block is version 2 and gives the layout:
  * the pool from 00004000 to the kernel, the RAM size and the shim block, whose first shim is the
- * first export's, and its other words are 0. */
+ * first export's. Check the crash version and the reserved words. */
 bool test_info_layout(void)
 {
     const volatile uint32_t *null_page = (const volatile uint32_t *)0;
@@ -88,7 +88,8 @@ bool test_info_layout(void)
     CHECK(info[INFO_MAGIC] == INFO_MAGIC_WORD && info[INFO_VERSION] == 2u);
     CHECK(info[INFO_POOL_START] == 0x00004000u && info[INFO_POOL_END] == (uint32_t)__kernel_start);
     CHECK(info[INFO_RAM_SIZE] == *CONS32_RAM_SIZE && info[INFO_SHIM_BLOCK] == FIRST_SHIM);
-    for (i = INFO_SHIM_BLOCK + 1u; i < INFO_WORDS; i++) {
+    CHECK(info[INFO_CRASH_VERSION] == CRASH_RECORD_VERSION);
+    for (i = INFO_CRASH_VERSION + 1u; i < INFO_WORDS; i++) {
         CHECK(info[i] == 0);
     }
     CHECK(symbols_table()[0].shim == FIRST_SHIM && SymLookup(kernel_exports[0].name) == FIRST_SHIM);

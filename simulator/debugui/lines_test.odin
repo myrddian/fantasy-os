@@ -34,14 +34,14 @@ who_line_in_every_run_state_without_a_kernel :: proc(t: ^testing.T) {
 	refresh_lines(ui, &v)
 	expect_prefix(t, ui.who_line, "PAUSED")
 
-	for machine.inspect(&system).native.ir_address != 8 {
+	for machine.inspect(&system).native.ir_address != 2 {
 		execute(&v, ui, "step") // to the CALL
 	}
 	execute(&v, ui, "over")
 	refresh_lines(ui, &v)
 	expect_prefix(t, ui.who_line, "RUN (over)  clock")
 	debugview.pause(&v)
-	execute(&v, ui, "go 0x34")
+	execute(&v, ui, "go 0x10")
 	refresh_lines(ui, &v)
 	expect_prefix(t, ui.who_line, "RUN (to)  clock")
 
@@ -119,9 +119,9 @@ documentation_line_follows_the_pointer :: proc(t: ^testing.T) {
 	refresh_lines(ui, &v)
 	testing.expect_value(t, ui.doc_line, DEFAULT_DOC_LINE)
 
-	set_hover(ui, .Disassembly_Line, 0x14)
+	set_hover(ui, .Disassembly_Line, 0x06)
 	refresh_lines(ui, &v)
-	expect_prefix(t, ui.doc_line, "00000014  L toggle breakpoint   M run to here   R menu")
+	expect_prefix(t, ui.doc_line, "00000006  L toggle breakpoint   M run to here   R menu")
 	expect_contains(t, ui.doc_line, "Run to here, Toggle breakpoint, Show in memory")
 
 	set_hover(ui, .Memory_Word, 0x1000)
@@ -133,13 +133,13 @@ documentation_line_follows_the_pointer :: proc(t: ^testing.T) {
 
 	// Empty space shows the default mouse help, and the result stays in the command row.
 	set_hover(ui, .None, 0)
-	ui.cmd.result_length = copy(ui.cmd.result[:], "breakpoint set at 00000014")
+	ui.cmd.result_length = copy(ui.cmd.result[:], "breakpoint set at 00000006")
 	refresh_lines(ui, &v)
 	testing.expect_value(t, ui.doc_line, DEFAULT_DOC_LINE)
-	testing.expect_value(t, ui.cmd_line, "breakpoint set at 00000014")
+	testing.expect_value(t, ui.cmd_line, "breakpoint set at 00000006")
 	set_hover(ui, .Memory_Word, 0x1000) // a pointer over a pane does not hide the result
 	refresh_lines(ui, &v)
-	testing.expect_value(t, ui.cmd_line, "breakpoint set at 00000014")
+	testing.expect_value(t, ui.cmd_line, "breakpoint set at 00000006")
 }
 
 @(private = "file")
@@ -174,11 +174,11 @@ typing_and_repeated_keys_reach_only_the_command_line :: proc(t: ^testing.T) {
 	type_text(ui, &v, "", {.Backspace}) // and the key's own press edge works too
 	type_text(ui, &v, "", {.Backspace}) // still held: no new edge
 	testing.expect_value(t, string(ui.cmd.text[:ui.cmd.length]), "bre")
-	type_text(ui, &v, "ak 14")
+	type_text(ui, &v, "ak 06")
 	type_text(ui, &v, "", {.Return})
 	testing.expect_value(t, ui.cmd.length, 0)
-	testing.expect_value(t, ui.cmd_line, "breakpoint set at 00000014")
-	testing.expect(t, debugview.has_breakpoint(&v, 0x14))
+	testing.expect_value(t, ui.cmd_line, "breakpoint set at 00000006")
+	testing.expect(t, debugview.has_breakpoint(&v, 0x06))
 	type_text(ui, &v, "x") // the next input clears the result
 	testing.expect_value(t, ui.cmd_line, "> x")
 

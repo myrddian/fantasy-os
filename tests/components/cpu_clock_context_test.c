@@ -73,7 +73,7 @@ static void spill_stalls_sampling_until_retirement(void)
     bench_free(&bench);
 }
 
-static void suppressed_sample_and_legacy_gates(void)
+static void suppressed_sample_and_index_checks(void)
 {
     Program program;
     program_init(&program);
@@ -95,12 +95,10 @@ static void suppressed_sample_and_legacy_gates(void)
     assert(cons32_cpu_write_control(bench.cpu, 4, mw(read_clock(16, 1))));
     assert(!cons32_cpu_write_control(bench.cpu, 4,
                                      mw(to(word(ALU_PASS_M, L_A, 16, M_ONE), DEST_M_SPACE, 29))));
-    assert(!cons32_cpu_load_program(bench.cpu, program.control, program.dispatch));
+    assert(!cons32_cpu_load_program_profile(bench.cpu, program.control, program.dispatch, 0));
 
     program_init(&program);
     assert(cons32_cpu_load_program(bench.cpu, program.control, program.dispatch));
-    assert(!cons32_cpu_write_control(bench.cpu, 0, mw(read_clock(15, 1))));
-    assert(!cons32_cpu_write_control(bench.cpu, 0, mw(write_latch(M_ONE))));
     cons32_cpu_save(bench.cpu, words);
     assert(words[LATCH_WORD] == 0 && bench_observe(&bench, CONS32_CLOCK_HIGH_LATCH) == 0);
     words[LATCH_WORD] = 1;
@@ -111,5 +109,5 @@ static void suppressed_sample_and_legacy_gates(void)
 void test_clock_context(void)
 {
     spill_stalls_sampling_until_retirement();
-    suppressed_sample_and_legacy_gates();
+    suppressed_sample_and_index_checks();
 }

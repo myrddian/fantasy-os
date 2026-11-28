@@ -9,9 +9,9 @@ import mu "vendor:microui"
 
 // The Disassembly pane (docs/adr/0014-host-debugger.md, "The look"). One line per instruction:
 //
-//	* 00000008  00000010 00000014  CALL 0x00000014    ; main+8  -> count+0
+//	* 00000002  10FE 0014 0000    CALL.long 0x00000014    ; main+8  -> count+0
 //
-// the breakpoint gutter (`*`), the address, the instruction's words, the disassembler's text, then
+// the breakpoint gutter (`*`), the address, the instruction's slots, the disassembler's text, then
 // after `;` the line's name+off and, after `->`, the symbol of a JMP, JZ or CALL target, or of a
 // LIT whose value is exactly where a symbol starts. The current instruction is inverse. A first
 // row says what the pane cannot show: a halted or faulted machine, the PC on data or outside RAM.
@@ -21,8 +21,8 @@ import mu "vendor:microui"
 // machine runs the pane stays where it is. Turning the wheel over the pane, or the dis command,
 // holds the pane where the user put it; it follows again at the first stop after the machine has
 // run, for example after a step, an over, a go or a run that stopped. The wheel moves one line
-// per notch toward higher addresses, and one word per notch back, because instructions cannot be
-// decoded backwards; a line that starts inside an instruction shows how its words decode.
+// per notch toward higher addresses, and one slot per notch back, because instructions cannot be
+// decoded backwards; a line that starts inside an instruction shows how its slots decode.
 //
 // Mouse: left toggles a breakpoint, middle runs to the line, right opens the menu. Each runs the
 // command-line command of the same action, so the result lands in the command row. Left and right
@@ -75,7 +75,7 @@ code_place :: proc(ui: ^Ui, v: ^debugview.Debug_View, body: Rect, state: machine
 	clock := state.clocks
 	if ui.show_code.pending {
 		ui.show_code.pending = false
-		ui.code.top = ui.show_code.address &~ 3
+		ui.code.top = ui.show_code.address &~ 1
 		ui.code.held, ui.code.held_clock = true, clock
 	}
 	if n := wheel_rows(ui, body); n > 0 {
@@ -85,7 +85,7 @@ code_place :: proc(ui: ^Ui, v: ^debugview.Debug_View, body: Rect, state: machine
 		}
 		ui.code.held, ui.code.held_clock = true, clock
 	} else if n < 0 {
-		ui.code.top = ui.code.top - u32(-4 * n) if ui.code.top >= u32(-4 * n) else 0
+		ui.code.top = ui.code.top - u32(-native.SLOT_BYTES * n) if ui.code.top >= u32(-native.SLOT_BYTES * n) else 0
 		ui.code.held, ui.code.held_clock = true, clock
 	}
 	if ui.code.held && is_stopped(v, state) && clock != ui.code.held_clock {
@@ -102,7 +102,7 @@ code_follow :: proc(ui: ^Ui, v: ^debugview.Debug_View, pc: u32, rows: int) {
 			return
 		}
 	}
-	ui.code.top = pc &~ 3
+	ui.code.top = pc &~ 1
 }
 
 // What the pane cannot show, or "".
@@ -130,18 +130,21 @@ code_notice :: proc(v: ^debugview.Debug_View, state: machine.State) -> string {
 // One line in the format above, in context.temp_allocator.
 code_text :: proc(v: ^debugview.Debug_View, line: debugview.Code_Line) -> string {
 	mark := "*" if line.breakpoint else " "
-	words := fmt.tprintf("%08X", line.words[0])
-	if len(line.words) > 1 {
-		words = fmt.tprintf("%08X %08X", line.words[0], line.words[1])
+	slots := fmt.tprintf("%04X", line.slots[0])
+	switch len(line.slots) {
+	case 2:
+		slots = fmt.tprintf("%04X %04X", line.slots[0], line.slots[1])
+	case 3:
+		slots = fmt.tprintf("%04X %04X %04X", line.slots[0], line.slots[1], line.slots[2])
 	}
 	comment := line.symbol
 	if target := operand_symbol(v, line); target != "" {
 		comment = fmt.tprintf("%s  -> %s", comment, target) if comment != "" else fmt.tprintf("-> %s", target)
 	}
 	if comment == "" {
-		return fmt.tprintf("%s %08X  %-17s  %s", mark, line.address, words, line.text)
+		return fmt.tprintf("%s %08X  %-17s  %s", mark, line.address, slots, line.text)
 	}
-	return fmt.tprintf("%s %08X  %-17s  %-18s  ; %s", mark, line.address, words, line.text, comment)
+	return fmt.tprintf("%s %08X  %-17s  %-18s  ; %s", mark, line.address, slots, line.text, comment)
 }
 
 // The symbol of a code or data address in the operand: any JMP, JZ or CALL target, and a LIT
@@ -149,10 +152,10 @@ code_text :: proc(v: ^debugview.Debug_View, line: debugview.Code_Line) -> string
 @(private = "file")
 operand_symbol :: proc(v: ^debugview.Debug_View, line: debugview.Code_Line) -> string {
 	operand, has := line.instruction.operand.?
-	if !line.instruction.valid || !has || len(line.words) == 0 {
+	if !line.instruction.valid || !has {
 		return ""
 	}
-	op := native.Opcode(line.words[0])
+	op := line.instruction.op
 	place := debugview.resolve(v, operand)
 	switch {
 	case native.operand_kind(op) == .Address:

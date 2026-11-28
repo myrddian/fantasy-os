@@ -46,13 +46,14 @@ lisp_ready() {
     keys '/LISP/BENCH.LSP\n'
     clocks 50000000
     clocks 45000000
+    clocks 25000000
     screen
 }
 
 # Reuse the kernel MCP helpers to build each session's request frames.
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"native-bench","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=30000000
+BOOT_CLOCKS=45000000
 STEP_CLOCKS=1000000
 system_img=$scratch/disk.img
 . "$here/../integration/kernel/session.sh"

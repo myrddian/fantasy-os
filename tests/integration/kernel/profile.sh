@@ -69,6 +69,6 @@ jq -e -s '
     (crash(2007) | .sequence == 5 and .reason == 12 and .refusal_cause == 0 and
         .fault_address == 4026925056) and
     (response(2008).native | .fault_control == 1 and .fault_count == 0 and .clock_high_latch == 0)
-' "$out" >/dev/null || fail "v5.1 crash or idle context mismatch: $(jq -c 'select(.id >= 2001)' "$out")"
+' "$out" >/dev/null || fail "Crash or idle context mismatch: $(jq -c 'select(.id >= 2001)' "$out")"
 
-echo "kernel v5.1: task-local context, audited strict guard, versioned copies and fatal traps passed"
+echo "Kernel: task-local context, audited strict guard, versioned copies and fatal traps passed"

@@ -2,9 +2,10 @@
 
 The Lisp compiler's input is an ordered list of source forms. The compiler expands forms,
 assigns lexical slots, lowers calls and branches to continuation entries, and chooses the native
-instructions and typed relocations. Guest C packs the supplied words, validates and installs the
+instructions and typed relocations. Word indexes are internal to this compiler representation.
+Guest C assigns packed byte offsets, shortens in-range branches, validates and installs the
 result, and provides the runtime entry bridges below. The module format is
-[C32M v1](band-v1.md#native-modules-and-the-compiler-rebuild-artifact).
+[C32M v2](../abi/packed-native-v6.md#lisp-modules-and-disk).
 
 ## Entries and frame slots
 

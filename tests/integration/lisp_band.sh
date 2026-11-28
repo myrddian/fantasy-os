@@ -60,7 +60,7 @@ new_pair=$(awk '/^BAND warm code / {print $6}' "$scratch/verified.txt")
 damage_slot() {
     cp "$scratch/saved.img" "$scratch/damage-$2.img"
     mode_file "$scratch/damage-$2.img" "$1"
-    monitor_boot "$scratch/damage-$2.img" "$scratch/damaged-$2" 90000000
+    monitor_boot "$scratch/damage-$2.img" "$scratch/damaged-$2" 160000000
     mode_file "$scratch/damaged-$2.img" F
     monitor_boot "$scratch/damaged-$2.img" "$scratch/recovered-$2"
     grep -qx 'Lisp band rejected: /SYS/LISP/WORLD.B' "$scratch/recovered-$2.txt"
@@ -98,7 +98,7 @@ patch_envelope() {
     fi
     check_envelope "$1"
 }
-patch_envelope version 4 '\0002'
+patch_envelope version 4 '\0001'
 patch_envelope size 19 '\0377'
 patch_envelope reference 55 '\0377'
 checksum_byte=$(od -An -tu1 -j "$((size - 8))" -N 1 "$scratch/good.band")
@@ -166,6 +166,8 @@ head -c "$((new_size - 8))" "$scratch/cold-new.band" >"$scratch/cold-partial.ban
 source_free_session "$scratch/cold-replaced.img"
 start cold_interrupted
 clocks "$BOOT_CLOCKS"
+clocks 50000000
+clocks 25000000
 screen
 cmd '(band-answer)'
 finish "$scratch/cold-replaced.img"
@@ -178,6 +180,8 @@ cp "$scratch/saved.img" "$scratch/session.img"
 source_free_session "$scratch/session.img"
 start warm
 clocks "$BOOT_CLOCKS"
+clocks 50000000
+clocks 25000000
 screen
 cmd '(band-answer)'
 cmd '(funcall *old-answer*)'

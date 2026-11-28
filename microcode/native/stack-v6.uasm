@@ -1,9 +1,9 @@
-; Native stack ISA v5 (spec/isa/native-v5.md) on CPU v1. The v4 layout and trap
-; delivery are shared with v5. A20 preserves the RAM size when WRCTX changes A17.
+; Packed native ISA v6 (spec/isa/native-v6.md).
+; A20 preserves the RAM size when WRCTX changes A17.
 .traps trap_
 .include "vectors.uasm"
     PASS_L A13 ZERO FLAGS JMP interrupt
-    JMP trap_12
+    JMP fault_vector
 init:
 .include "init-read-ram.uasm"
     PASS_L A17 ZERO -> A20
@@ -16,3 +16,6 @@ init:
 .include "context.uasm"
 .include "trap.uasm"
 .include "pair-context.uasm"
+.include "fault-context.uasm"
+.include "block-entry.uasm"
+.include "block-transfer.uasm"

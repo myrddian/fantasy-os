@@ -5,8 +5,8 @@ import "core:io"
 import "core:os"
 import "cons32:native"
 
-// Source for the largest v1 image fits easily. v2 sources are held to the same bound.
-MAX_SOURCE_BYTES :: 8 * native.MAX_CODE_BYTES
+// Enough text to disassemble the largest image into individual raw slots and reassemble it.
+MAX_SOURCE_BYTES :: 16 * native.MAX_CODE_BYTES_V6
 
 main :: proc() {
 	if len(os.args) != 3 || (os.args[1] != "asm" && os.args[1] != "disasm") {
@@ -29,7 +29,16 @@ process_file :: proc(mode, path: string) -> bool {
 	defer os.close(file)
 
 	max_input := MAX_SOURCE_BYTES if mode == "asm" else native.MAX_IMAGE_BYTES
-	input, allocation_error := make([]byte, max_input + 1)
+	declared, size_error := os.file_size(file)
+	if size_error != nil {
+		fmt.eprintfln("%s: %s", path, os.error_string(size_error))
+		return false
+	}
+	if declared < 0 || declared > i64(max_input) {
+		fmt.eprintfln("%s: input exceeds %d bytes", path, max_input)
+		return false
+	}
+	input, allocation_error := make([]byte, int(declared) + 1)
 	if allocation_error != nil {
 		fmt.eprintln("Could not allocate the input buffer")
 		return false
@@ -41,55 +50,42 @@ process_file :: proc(mode, path: string) -> bool {
 		fmt.eprintfln("%s: %s", path, os.error_string(read_error))
 		return false
 	}
-	if count > max_input {
-		fmt.eprintfln("%s: input exceeds %d bytes", path, max_input)
+	if count > int(declared) {
+		fmt.eprintfln("%s: input grew while it was being read", path)
 		return false
 	}
 	if mode == "disasm" {
 		return disassemble_file(path, input[:count])
 	}
 
-	output, output_error := make([]byte, native.MAX_IMAGE_BYTES)
-	if output_error != nil {
-		fmt.eprintln("Could not allocate the output image")
-		return false
-	}
-	defer delete(output)
-	size, diagnostic := assemble(string(input[:count]), output)
+	output, diagnostic := assemble(string(input[:count]), context.allocator)
 	if diagnostic.message != "" {
 		fmt.eprintfln("%s:%d: %s", path, diagnostic.line, diagnostic.message)
 		return false
 	}
-	return write_output(output[:size])
+	defer delete(output)
+	return write_output(output)
 }
 
 disassemble_file :: proc(path: string, image: []byte) -> bool {
 	code, version := native.unpack(image)
-	switch version {
-	case 1:
-		offset, error := native.validate(code)
-		if error != .Valid {
-			fmt.eprintfln("%s: Invalid native code at byte %08X (%v)", path, offset, error)
-			return false
-		}
-	case 2, 3, 4, 5, native.VERSION_V5_1:
-		if native.validate_v2(code) != .Valid {
-			fmt.eprintfln("%s: Invalid C32N v%s image size", path, native.version_name(version))
-			return false
-		}
-		directive := fmt.tprintf(".version %s\n", native.version_name(version))
-		if !write_output(transmute([]byte)directive) {
-			return false
-		}
-	case:
-		fmt.eprintfln("%s: Invalid C32N header", path)
+	if version != native.VERSION_V6 {
+		fmt.eprintfln("%s: Invalid C32N v6 header", path)
+		return false
+	}
+	if native.validate_v6(code) != .Valid {
+		fmt.eprintfln("%s: Invalid C32N v6 image size", path)
+		return false
+	}
+	directive: string = ".version 6\n"
+	if !write_output(transmute([]byte)directive) {
 		return false
 	}
 
 	pc := 0
 	for pc < len(code) {
-		buffer: [64]byte
-		line, size := native.disassemble(code, pc, version, buffer[:])
+		buffer: [96]byte
+		line, size := native.disassemble_v6(code, pc, 0, buffer[:])
 		if line == "" {
 			fmt.eprintfln("%s: Truncated native code at byte %08X", path, pc)
 			return false

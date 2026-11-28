@@ -40,7 +40,7 @@ Token *macro_builtin(Pp *pp, const Macro *m, const Token *at)
 void macro_init(Pp *pp, int isa)
 {
     char isa_macro[] = "__CONS32_ISA__ 0";
-    char profile_macro[] = "__CONS32_PROFILE__ 0";
+    const char profile_macro[] = "__CONS32_PROFILE__ 1";
 
     macro_predefine(pp, "__FILE__", MACRO_FILE);
     macro_predefine(pp, "__LINE__", MACRO_LINE);
@@ -49,7 +49,6 @@ void macro_init(Pp *pp, int isa)
     macro_predefine(pp, "__STDC_HOSTED__ 0", MACRO_NORMAL);
     macro_predefine(pp, "__CONS32__ 1", MACRO_NORMAL);
     isa_macro[sizeof isa_macro - 2u] = (char)('0' + (isa & 0xff));
-    profile_macro[sizeof profile_macro - 2u] = (char)('0' + (isa >> 8));
     macro_predefine(pp, isa_macro, MACRO_NORMAL);
     macro_predefine(pp, profile_macro, MACRO_NORMAL);
     if (pp->dialect == DIALECT_HOLYC) {

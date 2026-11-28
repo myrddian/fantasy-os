@@ -1,15 +1,47 @@
 #include "kernel.h"
 
+#include "../compiler/elf_text.h"
+
 #include <string.h>
 
 #define TRAP_GUARD_REASONS ((1u << 5) | (1u << 6) | (1u << 7) | (1u << 9))
 
-/* Only complete aligned words inside the owner's .text qualify. The loaded block also contains
- * other ELF sections and padding, so its page count is insufficient for this check. */
-static bool text_pc(const Task *owner, uint32_t pc)
+static ElfText owner_text(const Task *owner)
 {
-    return owner->code_block != 0 && owner->text_bytes >= 4u && pc != 0 && pc % 4u == 0 &&
-           pc >= owner->code_block && pc - owner->code_block <= owner->text_bytes - 4u;
+    return (ElfText){(const uint8_t *)owner->code_block, owner->text_bytes, NULL};
+}
+
+/* Decode from the owner's text start to find both current boundaries. This also
+ * rules out even addresses inside preceding long operands. */
+static bool text_starts(const Task *owner, uint32_t first, uint32_t second)
+{
+    ElfText text = owner_text(owner);
+    uint32_t offset = 0;
+    ElfInstruction ins;
+    bool found_first = false;
+
+    if (owner->code_block == 0 || first < owner->code_block || second < owner->code_block) {
+        return false;
+    }
+    first -= owner->code_block;
+    second -= owner->code_block;
+    if (first > second) {
+        uint32_t swap = first;
+
+        first = second;
+        second = swap;
+    }
+    if (((first | second) & 1u) != 0 || second >= text.size) {
+        return false;
+    }
+    while (offset <= second && elf_text_decode(&text, offset, &ins)) {
+        found_first = found_first || offset == first;
+        if (offset == second) {
+            return found_first;
+        }
+        offset += ins.size;
+    }
+    return false;
 }
 
 static bool valid_buffer(const void *ptr, uint32_t bytes)
@@ -42,7 +74,7 @@ static int32_t arm(Task *task, uint32_t frame, const KTrapGuard *guard)
         return KERR_INVALID;
     }
     memcpy(&copy, guard, sizeof copy);
-    if (!text_pc(task->owner, copy.pc) || !text_pc(task->owner, copy.recovery_entry) ||
+    if (!text_starts(task->owner, copy.pc, copy.recovery_entry) ||
         copy.reason_mask == 0 || (copy.reason_mask & ~TRAP_GUARD_REASONS) != 0) {
         return KERR_INVALID;
     }
@@ -103,12 +135,6 @@ void trap_task_release(Task *task)
 }
 
 #if __CONS32_PROFILE__
-#define NATIVE_LIT 0x01u
-#define NATIVE_LOAD 0x0Cu
-#define NATIVE_STORE 0x0Du
-#define NATIVE_RET 0x11u
-#define NATIVE_LEAVE 0x31u
-
 static bool device_address(uint32_t address)
 {
     return address % 4u == 0 &&
@@ -116,41 +142,53 @@ static bool device_address(uint32_t address)
             (address >= 0xF0100000u && address <= 0xF02FFFFFu));
 }
 
-/* Only a single full-word device access, with a literal address and a return, can be guarded.
- * Check before reading instruction words, and repeat at delivery in case text changed. */
-static bool device_leaf(const Task *owner, uint32_t pc, uint32_t address)
+/* A device guard covers a long literal, one word access and its epilogue. */
+static uint32_t device_leaf(const Task *owner, uint32_t pc, uint32_t recovery, uint32_t address)
 {
-    const uint32_t *code = (const uint32_t *)(pc - 8u);
+    ElfText text = owner_text(owner);
+    ElfInstruction ins;
+    uint32_t offset;
+    uint32_t opcode;
 
-    if (!device_address(address) || pc < 8u || !text_pc(owner, pc - 8u) ||
-        !text_pc(owner, pc + 4u)) {
-        return false;
+    if (!device_address(address) || pc < 6u || !text_starts(owner, pc - 6u, recovery)) {
+        return 0;
     }
-    return code[0] == NATIVE_LIT && code[1] == address &&
-           (code[2] == NATIVE_LOAD || code[2] == NATIVE_STORE) &&
-           (code[3] == NATIVE_RET ||
-            (code[3] == NATIVE_LEAVE && text_pc(owner, pc + 8u) && code[4] == NATIVE_RET));
+    offset = pc - owner->code_block;
+    if (!elf_text_decode(&text, offset - 6u, &ins) || ins.op != OP_LIT ||
+        ins.size != 6u || ins.operand != address ||
+        !elf_text_decode(&text, offset, &ins) || (ins.op != OP_LOAD && ins.op != OP_STORE)) {
+        return 0;
+    }
+    opcode = (uint32_t)ins.op;
+    if (!elf_text_decode(&text, offset + 2u, &ins)) {
+        return 0;
+    }
+    if (ins.op == OP_LEAVE && !elf_text_decode(&text, offset + 4u, &ins)) {
+        return 0;
+    }
+    return ins.op == OP_RET ? opcode : 0;
 }
 
 bool trap_guard_device_matches(const Task *task, uint32_t address, uint32_t kind)
 {
-    uint32_t pc = task->trap_guard.pc;
-    uint32_t opcode = (kind & KTRAP_REFUSAL_WRITE) != 0 ? NATIVE_STORE : NATIVE_LOAD;
+    uint32_t opcode = (kind & KTRAP_REFUSAL_WRITE) != 0 ? OP_STORE : OP_LOAD;
 
-    return address == task->trap_guard_address && opcode == task->trap_guard_opcode &&
-           device_leaf(task->owner, pc, address) && *(const uint32_t *)pc == opcode;
+    return kind != 0 && address == task->trap_guard_address && opcode == task->trap_guard_opcode &&
+           device_leaf(task->owner, task->trap_guard.pc, task->trap_guard.recovery_entry,
+                       address) == opcode;
 }
 
 static int32_t arm_device(Task *task, uint32_t frame, const KDeviceTrapGuard *guard)
 {
     KDeviceTrapGuard copy;
+    uint32_t opcode;
 
     if (!valid_caller(task, frame) || !valid_buffer(guard, sizeof copy)) {
         return KERR_INVALID;
     }
     memcpy(&copy, guard, sizeof copy);
-    if (!text_pc(task->owner, copy.recovery_entry) ||
-        !device_leaf(task->owner, copy.pc, copy.fault_address)) {
+    opcode = device_leaf(task->owner, copy.pc, copy.recovery_entry, copy.fault_address);
+    if (opcode == 0) {
         return KERR_INVALID;
     }
     if (task->trap_guard.recovery_entry != 0 || task->trap_result.reason != 0) {
@@ -160,7 +198,7 @@ static int32_t arm_device(Task *task, uint32_t frame, const KDeviceTrapGuard *gu
     task->trap_guard.recovery_entry = copy.recovery_entry;
     task->trap_guard.reason_mask = 1u << KTRAP_DEVICE_REFUSAL;
     task->trap_guard_address = copy.fault_address;
-    task->trap_guard_opcode = *(const uint32_t *)copy.pc;
+    task->trap_guard_opcode = opcode;
     return 0;
 }
 

@@ -5,10 +5,18 @@
 #include "../../../../system/libsnd/lanes.c"
 #include "../../../../system/libsnd/music_channels.c"
 #include "../../../../system/libsnd/samples.c"
+#include "../../../../system/libsnd/sram.c"
 
 SndSession snd_session;
 
 Cons32DeviceStatus snd_owner(void)
 {
     return CONS32_DEVICE_OK;
+}
+
+/* This fixture runs without a kernel task or a sound interrupt subscription. */
+int32_t SoundWait(uint32_t mask)
+{
+    (void)mask;
+    return CONS32_DEVICE_FAULT_UNAVAILABLE;
 }

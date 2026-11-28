@@ -3,7 +3,7 @@
 /* The layout of the output (spec/abi/elf-v1.md#merged-objects). The program object comes first,
  * so that its __cc_entry stays at offset 0 of .text, and the others follow in argument order,
  * then the C library. A --library link has no program object and keeps argument order.
- * Each object's .text, .data and .bss start at a multiple of 4 in the merged section. */
+ * Text stays on two-byte boundaries and data and BSS stay word-aligned. */
 
 #define SIZE_LIMIT 0xFFFFFFFFu
 
@@ -12,7 +12,7 @@ static void too_large(Link *l, const Object *o, int k)
     ld_error(l, o->path, ": the merged ", elf_sec_names[k], " does not fit in 32 bits", NULL);
 }
 
-/* Sizes are multiples of 4, so a section that fits keeps every base + value inside 32 bits. */
+/* Input lengths are already aligned to the output section's required alignment. */
 static void append(Link *l, Object *o, int k)
 {
     Buffer *b = &l->sec[k];
@@ -21,14 +21,11 @@ static void append(Link *l, Object *o, int k)
         too_large(l, o, k);
         return;
     }
-    while (b->len % 4u != 0) {
-        buf_putc(b, '\0');
-    }
     o->base[k] = (uint32_t)b->len;
     buf_put(b, o->file + o->off[k], o->len[k]);
 }
 
-/* The most bytes a merged section can take: its parts, each padded to 4, for .text, .data and
+/* The most bytes a merged section can take: its concatenated parts for .text, .data and
  * the relocations, every symbol of every object for .symtab, and all their names for .strtab. */
 static size_t merged_size(const Link *l, int k)
 {
@@ -47,7 +44,7 @@ static size_t merged_size(const Link *l, int k)
         if (k == SEC_SYMTAB) {
             total += (size_t)o->sym_count * SYM_SIZE;
         } else {
-            total += ((size_t)o->len[k] + 3u) & ~(size_t)3u;
+            total += (size_t)o->len[k];
         }
     }
     return total;

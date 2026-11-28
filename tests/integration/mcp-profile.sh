@@ -1,18 +1,19 @@
-# Sourced by mcp.sh with its MCP binary in $1 and word writer and fixtures in $dir.
+# Sourced by mcp.sh with the MCP binary in $1, native assembler in $native and fixtures in $dir.
 
 "$1" "$dir/debug.c32n" <<'REQUESTS' | jq -e -s '
     length == 14 and
     (.[1].result.isError and .[3].result.isError and .[6].result.isError and .[13].result.isError) and
     (.[2].result.structuredContent | .version == 1 and .active and .dispatches == 0 and
         .trailing_opcode == null and .opcodes == []) and
-    (.[5].result.structuredContent | .active and .end_clock == 30 and .leading_clocks == 30 and
+    (.[5].result.structuredContent | .active and .end_clock == 37 and .leading_clocks == 37 and
         .dispatches == 1 and .trailing_opcode == 1 and .trailing_clocks == 0 and
         .opcodes == [{opcode:1, mnemonic:"LIT", dispatches:1, completed_intervals:0, clocks:0}]) and
-    (.[8].result.structuredContent | (.active | not) and .end_clock == 41 and .leading_clocks == 30 and
-        .dispatches == 4 and .attributed_clocks == 10 and .trailing_clocks == 1 and .trailing_opcode == 0 and
-        .opcodes == [{opcode:1, mnemonic:"LIT", dispatches:2, completed_intervals:2, clocks:8},
-                     {opcode:5, mnemonic:"ADD", dispatches:1, completed_intervals:1, clocks:2}]) and
-    (.[9].result.structuredContent.opcodes | map(.mnemonic) == ["HALT","LIT","ADD"]) and
+    (.[8].result.structuredContent | (.active | not) and .end_clock == 42 and .leading_clocks == 37 and
+        .dispatches == 5 and .attributed_clocks == 4 and .trailing_clocks == 1 and .trailing_opcode == 0 and
+        .opcodes == [{opcode:1, mnemonic:"LIT", dispatches:2, completed_intervals:2, clocks:2},
+                     {opcode:5, mnemonic:"ADD", dispatches:1, completed_intervals:1, clocks:1},
+                     {opcode:67, mnemonic:"NOP", dispatches:1, completed_intervals:1, clocks:1}]) and
+    (.[9].result.structuredContent.opcodes | map(.mnemonic) == ["HALT","LIT","ADD","NOP"]) and
     (.[9].result.structuredContent == .[11].result.structuredContent)
 ' >/dev/null
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"profile-test","version":"1"}}}
@@ -34,12 +35,12 @@ REQUESTS
 
 # Exercise two actual transport pages. Each operation leaves the stack empty for the next one.
 {
-    printf 'C32N\002\000\000\000'
-    for operation in 5 6 7 8 9 10 11 30 31 32 33 34 35 36 37 40 41 42; do
-        word 1 8 1 2 "$operation" 3
+    for operation in ADD SUB AND OR XOR EQ ULT SHL SHR SAR MUL DIV MOD DIVU MODU LT GT LE; do
+        printf 'LIT 8\nLIT 2\n%s\nDROP\n' "$operation"
     done
-    word 0
-} > "$dir/profile-pages.c32n"
+    printf 'HALT\n'
+} > "$dir/profile-pages.s32"
+"$native" asm "$dir/profile-pages.s32" > "$dir/profile-pages.c32n"
 
 "$1" "$dir/profile-pages.c32n" <<'REQUESTS' | jq -e -s '
     length == 5 and all(.[]; tojson | length <= 8192) and

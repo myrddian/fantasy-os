@@ -102,22 +102,24 @@ static void opcode_leaf(void)
     asm { LIT 0; LIT VIDEO_SUBMIT_REG; STORE; LEAVE; RET }
 }
 
+/* The audited function starts with ENTER and a short value, then a long MMIO literal. */
 static uint32_t leaf_pc(void (*leaf)(void), uint32_t address)
 {
-    const uint32_t *code = (const uint32_t *)leaf;
+    const uint8_t *code = (const uint8_t *)leaf;
+    uint32_t literal = 0;
 
-    for (uint32_t i = 0; i < 10; i++) {
-        if (code[i] == 0x01u && code[i + 1u] == address && code[i + 2u] == 0x0Du) {
-            return (uint32_t)&code[i + 2u];
-        }
+    memcpy(&literal, code + 6, sizeof literal);
+    if (code[0] != 0x30u || code[2] != 0x01u || code[4] != 0xfeu || code[5] != 0x01u ||
+        literal != address || code[10] != 0x0du || code[11] != 0) {
+        return 0;
     }
-    return 0;
+    return (uint32_t)(code + 10);
 }
 
 static bool exact_copy(const KTrapResult *result)
 {
     return result->reason == KTRAP_DEVICE_REFUSAL && result->pc == guarded_pc &&
-           result->npc == guarded_pc + 4u && result->fault_address == RAM_SIZE_REG &&
+           result->npc == guarded_pc + 2u && result->fault_address == RAM_SIZE_REG &&
            result->dsp != 0 && result->rsp != 0 && result->fp != 0;
 }
 
@@ -142,6 +144,7 @@ static void recovered(void)
 static void arm(KDeviceTrapGuard *guard, uint32_t address)
 {
     KTrapGuard old_guard;
+    uint32_t recovery = guard->recovery_entry;
 
     old_guard.pc = guard->pc;
     old_guard.recovery_entry = guard->recovery_entry;
@@ -153,6 +156,9 @@ static void arm(KDeviceTrapGuard *guard, uint32_t address)
     guard->pc -= 4u;
     check(TrapGuardDevice(guard) == KERR_INVALID, 58);
     guard->pc += 4u;
+    guard->recovery_entry = guard->pc - 4u;
+    check(TrapGuardDevice(guard) == KERR_INVALID, 64);
+    guard->recovery_entry = recovery;
     check(TrapGuardDevice(guard) == 0 && TrapGuardDevice(guard) == KERR_BUSY, 59);
 }
 
@@ -188,10 +194,12 @@ int main(int argc, char **argv)
         return 62;
     }
     if (strcmp(argv[1], "address") == 0) {
-        *(uint32_t *)(guarded_pc - 4u) = TIMER_VALUE_REG;
+        uint32_t patch = TIMER_VALUE_REG;
+
+        memcpy((void *)(guarded_pc - 4u), &patch, sizeof patch);
     }
     if (opcode_case) {
-        *(uint32_t *)guarded_pc = 0x0Cu;
+        *(uint16_t *)guarded_pc = 0x0Cu;
     }
     Print("STRICT-PC %08x\n", guarded_pc);
     if (strcmp(argv[1], "locked") == 0) {

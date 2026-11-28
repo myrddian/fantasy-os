@@ -4,15 +4,13 @@ import "core:encoding/endian"
 import "core:fmt"
 import cpu "cons32:simulator/bindings"
 
-// Snapshot v11 (spec/snapshots/format-v11.md): the header, the RAM size word, the CPU block v4 of
-// v10, then RAM of that size, ROM and the device payload with its 32 MiB medium. Restore accepts
-// only v11.
-SNAPSHOT_HEADER :: "C32S\x0b\x00\x00\x00"
-NATIVE_VERSION_PROFILE_V5_1 :: 0x105
+// Snapshot v12 (spec/abi/packed-native-v6.md): the header, RAM size, CPU block v5, RAM, ROM and
+// the device payload with its 32 MiB medium.
+SNAPSHOT_HEADER :: "C32S\x0c\x00\x00\x00"
 SNAPSHOT_CPU_PROFILE_WORD :: 41
 SNAPSHOT_CPU_START :: len(SNAPSHOT_HEADER) + 4
 SNAPSHOT_CPU_END :: SNAPSHOT_CPU_START + 8 * cpu.CPU_SNAPSHOT_WORDS
-// The end of RAM, the end of ROM and the size of a v11 snapshot of a machine with the default
+// The end of RAM, the end of ROM and the size of a v12 snapshot of a machine with the default
 // 16 MiB of RAM. snapshot_size gives the size for any machine.
 SNAPSHOT_RAM_END :: SNAPSHOT_CPU_END + cpu.RAM_BYTES
 SNAPSHOT_ROM_END :: SNAPSHOT_RAM_END + cpu.ROM_BYTES
@@ -28,7 +26,7 @@ Snapshot_Layout :: struct {
 	cpu_start, ram_start, size: int,
 }
 
-// The v11 snapshot size for this machine's RAM.
+// The v12 snapshot size for this machine's RAM.
 snapshot_size :: proc(machine: ^Machine) -> int {
 	return SNAPSHOT_CPU_END + int(machine.ram_bytes) + cpu.ROM_BYTES + cpu.DEVICE_BYTES
 }
@@ -53,7 +51,7 @@ save_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	return true
 }
 
-// Restores a v11 snapshot of the machine's RAM size. A rejected snapshot leaves the machine
+// Restores a v12 snapshot of the machine's RAM size. A rejected snapshot leaves the machine
 // unchanged.
 restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	layout, ok := snapshot_layout(data)
@@ -78,7 +76,6 @@ restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	copy(machine.rom, data[ram_end:ram_end + cpu.ROM_BYTES])
 	copy(machine.devices, devices)
 	machine.profile = {}
-	update_bus_profile_version(machine, u32(words[SNAPSHOT_CPU_PROFILE_WORD]))
 	return true
 }
 

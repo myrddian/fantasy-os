@@ -203,6 +203,24 @@ static void gen_program(Gen *g)
     gen_static_objects(g);
 }
 
+static void finish_image(Gen *g)
+{
+    ImageLayout layout = image_layout(g->im, g->object);
+
+    if (layout == IMAGE_TOO_LARGE) {
+        diag_error(NULL, 0, 0, "program does not fit below address 0x0FE00000");
+        return;
+    }
+    if (layout == IMAGE_BAD_FORM) {
+        diag_error(NULL, 0, 0, "operand does not fit the requested native form or target");
+        return;
+    }
+    if (!g->object) {
+        place_layout_names(g);
+    }
+    check_placed(g);
+}
+
 int codegen(Program *p, Image *out, int object, int no_start, int frameless_leaves,
             int inline_static_leaves, int verify_loop_stacks, int cache_loop_locals)
 {
@@ -249,14 +267,8 @@ int codegen(Program *p, Image *out, int object, int no_start, int frameless_leav
             free(loops.regions);
         }
     }
-    if (diag_count() == 0 && !image_layout(out)) {
-        diag_error(NULL, 0, 0, "program does not fit below address 0x00C00000");
-    }
     if (diag_count() == 0) {
-        if (!object) {
-            place_layout_names(&g);
-        }
-        check_placed(&g);
+        finish_image(&g);
     }
     free(g.ids);
     free(g.slots);

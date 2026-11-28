@@ -4,14 +4,13 @@ import "core:testing"
 import "cons32:native"
 import cpu "cons32:simulator/bindings"
 
-// Native programs built in memory as C32N images: opcode and operand words with labels
-// resolved on finish, so these tests need no native assembler.
+// Hand-packed C32N fixtures. Operand helpers use explicit long forms to keep label placement
+// independent of assembler relaxation. Raw slots allow invalid-opcode fixtures.
 @(private)
 Builder :: struct {
-	version: int,
-	words:   [dynamic]u32,
-	labels:  map[string]u32,
-	fixups:  [dynamic]Fixup,
+	slots:  [dynamic]u16,
+	labels: map[string]u32,
+	fixups: [dynamic]Fixup,
 }
 
 @(private)
@@ -23,67 +22,57 @@ Fixup :: struct {
 @(private)
 op :: proc(builder: ^Builder, opcodes: ..native.Opcode) {
 	for opcode in opcodes {
-		append(&builder.words, u32(opcode))
+		append(&builder.slots, u16(opcode))
 	}
 }
 
 @(private)
 lit :: proc(builder: ^Builder, value: u32) {
-	append(&builder.words, u32(native.Opcode.LIT), value)
+	with(builder, .LIT, value)
 }
 
-// Appends an opcode and its operand word, such as PICK 2 or LDL -4.
 @(private)
 with :: proc(builder: ^Builder, opcode: native.Opcode, operand: u32) {
-	append(&builder.words, u32(opcode), operand)
+	append(&builder.slots, (u16(opcode) << 8) | 0xfe, u16(operand), u16(operand >> 16))
 }
 
 @(private)
-words :: proc(builder: ^Builder, values: ..u32) {
-	append(&builder.words, ..values)
+raw_slots :: proc(builder: ^Builder, values: ..u16) {
+	append(&builder.slots, ..values)
 }
 
-// Appends an opcode whose operand is a label's byte address, such as JMP or LIT of a handler.
 @(private)
 branch :: proc(builder: ^Builder, opcode: native.Opcode, label: string) {
-	append(&builder.words, u32(opcode), 0)
-	append(&builder.fixups, Fixup{len(builder.words) - 1, label})
+	with(builder, opcode, 0)
+	append(&builder.fixups, Fixup{len(builder.slots) - 2, label})
+}
+
+@(private)
+builder_pc :: proc(builder: ^Builder) -> u32 {
+	return 2 * u32(len(builder.slots))
 }
 
 @(private)
 mark :: proc(builder: ^Builder, label: string) {
-	builder.labels[label] = u32(len(builder.words) * 4)
+	builder.labels[label] = builder_pc(builder)
 }
 
-// Returns the C32N image, owned by the caller, and releases the builder. A builder with
-// version from 2 through v5.1 emits that header, any other version a v1 image.
+// Returns an image owned by the caller and releases the builder.
 @(private)
 finish :: proc(builder: ^Builder) -> []byte {
 	for fixup in builder.fixups {
-		builder.words[fixup.index] = builder.labels[fixup.label]
+		target := builder.labels[fixup.label]
+		builder.slots[fixup.index] = u16(target)
+		builder.slots[fixup.index + 1] = u16(target >> 16)
 	}
-	image := make([]byte, native.HEADER_BYTES + 4 * len(builder.words))
-	switch builder.version {
-	case 2:
-		copy(image, native.HEADER_V2)
-	case 3:
-		copy(image, native.HEADER_V3)
-	case 4:
-		copy(image, native.HEADER_V4)
-	case 5:
-		copy(image, native.HEADER_V5)
-	case native.VERSION_V5_1:
-		copy(image, native.HEADER_V5_1)
-	case:
-		copy(image, native.HEADER)
+	image := make([]byte, native.HEADER_BYTES + int(builder_pc(builder)))
+	copy(image, native.HEADER_V6)
+	for slot, index in builder.slots {
+		offset := native.HEADER_BYTES + 2 * index
+		image[offset] = byte(slot)
+		image[offset + 1] = byte(slot >> 8)
 	}
-	for word, index in builder.words {
-		offset := native.HEADER_BYTES + 4 * index
-		for lane in 0..<4 {
-			image[offset + lane] = byte(word >> (8 * u32(lane)))
-		}
-	}
-	delete(builder.words)
+	delete(builder.slots)
 	delete(builder.labels)
 	delete(builder.fixups)
 	return image
@@ -108,7 +97,7 @@ run_native :: proc(
 	return state
 }
 
-// Native ISA v2 tests record results with STORE at RESULTS + 4 * index, top of stack first.
+// Native tests record results with STORE at RESULTS + 4 * index, top of stack first.
 @(private)
 RESULTS :: 0x3000
 
@@ -129,10 +118,10 @@ expect_ram :: proc(t: ^testing.T, system: ^Machine, address: u32, expected: []u3
 	}
 }
 
-// Runs a v2 builder on a fresh machine and expects a fault. A Micro_Trap must carry reason; the
+// Runs a packed builder on a fresh machine and expects a fault. A Micro_Trap must carry reason; the
 // state is returned for further checks of what the trap left unchanged.
 @(private)
-expect_v2_fault :: proc(
+expect_native_fault :: proc(
 	t: ^testing.T,
 	builder: ^Builder,
 	fault: cpu.Fault,
@@ -144,7 +133,7 @@ expect_v2_fault :: proc(
 		return {}
 	}
 	defer destroy(&system)
-	builder.version = 2
+
 	state := run_native(t, &system, finish(builder))
 	testing.expect_value(t, state.phase, cpu.Phase.Faulted, loc)
 	testing.expect_value(t, state.fault, fault, loc)

@@ -4,13 +4,13 @@
 #include <stdlib.h>
 
 /* Native fixture blocks use the same slot and return bridges as compiled C32M code. */
-static const uint32_t captured_block[] = {
-    48, 12, 51, -12, 51, -8, 51, -4, /* Save world, process and frame. */
-    50, -4, 50, -12, 1, 1,         /* Prepare writing slot 1. */
-    50, -4, 50, -12, 1, 0, 1, 0, 46, /* Read lexical slot 0 as the value. */
-    1, 0, 46,                     /* Write slot 1. */
-    50, -4, 50, -12, 1, 1, 1, 0, 46, /* Return slot 1. */
-    49, 17
+static const uint16_t captured_block[] = {
+    0x0330, 0x0233, 0x0133, 0x0033, /* Save world, process and frame. */
+    0x0032, 0x0232, 0x0101,         /* Prepare writing slot 1. */
+    0x0032, 0x0232, 0x0001, 0x01fe, 0, 0, 0x002e, /* Read lexical slot 0. */
+    0x01fe, 0, 0, 0x002e,           /* Write slot 1. */
+    0x0032, 0x0232, 0x0101, 0x01fe, 0, 0, 0x002e, /* Return slot 1. */
+    0x0031, 0x0011
 };
 
 static bool fixture_reloc(ModuleBuffer *image, uint32_t destination, uint32_t kind, uint32_t target)
@@ -29,49 +29,68 @@ static bool fixture_words(ModuleBuffer *image, const uint32_t *words, uint32_t c
     return true;
 }
 
+static bool fixture_slots(ModuleBuffer *image, const uint16_t *slots, uint32_t bytes)
+{
+    for (uint32_t i = 0; i < bytes / 2u; i++) {
+        uint8_t slot[] = {(uint8_t)slots[i], (uint8_t)(slots[i] >> 8)};
+        if (!module_bytes(image, slot, sizeof slot)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool native_module(ModuleBuffer *image, LispWorld *world, const char *declarations,
                           LispValue answer, uint32_t count, enum BandFixtureShape shape)
 {
     bool capture = shape == BAND_FIXTURE_CAPTURE;
     bool literal = shape == BAND_FIXTURE_LITERAL;
-    const uint32_t block[] = {
-        48, 12, 51, -12, 51, -8, 51, -4, 50, -4, 50, -12, 1, 0, 1, literal ? 0 : answer, 1, 0, 46,
-        50, -4, 50, -12, 1, 0, 1, 0, 46, 49, 17
+    uint32_t value = literal ? 0 : answer;
+    const uint16_t block[] = {
+        0x0330, 0x0233, 0x0133, 0x0033, /* Save world, process and frame. */
+        0x0032, 0x0232, 0x0001, 0x01fe, (uint16_t)value, (uint16_t)(value >> 16),
+        0x01fe, 0, 0, 0x002e, /* Write slot 0. */
+        0x0032, 0x0232, 0x0001, 0x01fe, 0, 0, 0x002e, /* Return slot 0. */
+        0x0031, 0x0011
     };
-    uint32_t words = sizeof block / sizeof block[0];
+    uint32_t block_bytes = sizeof block;
     uint32_t plain = capture ? count - 1u : count;
-    uint32_t captured = capture ? sizeof captured_block / sizeof captured_block[0] : 0;
+    uint32_t captured = capture ? sizeof captured_block : 0;
+    uint32_t code_bytes = block_bytes * plain + captured;
     uint32_t header[] = {
-        MODULE_MAGIC, 1, MODULE_ISA, words * plain + captured, count,
+        MODULE_MAGIC, MODULE_VERSION, MODULE_ISA, code_bytes, count,
         plain * (literal ? 3u : 2u) + (capture ? 3u : 0u), literal ? 2u : 1u, 0
     };
     if (!fixture_words(image, header, sizeof header / sizeof header[0])) {
         return false;
     }
     for (uint32_t i = 0; i < plain; i++) {
-        if (!fixture_words(image, block, words)) {
+        if (!fixture_slots(image, block, block_bytes)) {
             return false;
         }
     }
-    if (!fixture_words(image, captured_block, captured)) {
+    const uint16_t zero[] = {0};
+    if (!fixture_slots(image, captured_block, captured) ||
+        !fixture_slots(image, zero, (0u - code_bytes) & 3u)) {
         return false;
     }
     for (uint32_t i = 0; i < count; i++) {
-        if (!module_put(image, i * words * 4u)) {
+        if (!module_put(image, i * block_bytes)) {
             return false;
         }
     }
     for (uint32_t i = 0; i < plain; i++) {
-        uint32_t offset = i * words;
-        if ((literal && !fixture_reloc(image, offset + 15u, MODULE_LITERAL, 0)) ||
-            !fixture_reloc(image, offset + 17u, MODULE_BRIDGE, 1) ||
-            !fixture_reloc(image, offset + 26u, MODULE_BRIDGE, 4)) {
+        uint32_t offset = i * block_bytes;
+        if ((literal && !fixture_reloc(image, offset + 16u, MODULE_LITERAL, 0)) ||
+            !fixture_reloc(image, offset + 22u, MODULE_BRIDGE, 1) ||
+            !fixture_reloc(image, offset + 36u, MODULE_BRIDGE, 4)) {
             return false;
         }
     }
-    if (capture && (!fixture_reloc(image, plain * words + 21u, MODULE_BRIDGE, 9) ||
-                    !fixture_reloc(image, plain * words + 24u, MODULE_BRIDGE, 1) ||
-                    !fixture_reloc(image, plain * words + 33u, MODULE_BRIDGE, 4))) {
+    uint32_t offset = plain * block_bytes;
+    if (capture && (!fixture_reloc(image, offset + 22u, MODULE_BRIDGE, 9) ||
+                    !fixture_reloc(image, offset + 30u, MODULE_BRIDGE, 1) ||
+                    !fixture_reloc(image, offset + 44u, MODULE_BRIDGE, 4))) {
         return false;
     }
     uint32_t start = image->size;

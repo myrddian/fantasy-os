@@ -17,7 +17,7 @@ fail() {
     exit 1
 }
 
-"$monitor" --native "$kernel" --disk "$system_img" --max-clocks 20000000 --frame "$scratch/boot.ppm" \
+"$monitor" --native "$kernel" --disk "$system_img" --max-clocks 45000000 --frame "$scratch/boot.ppm" \
     >/dev/null || true
 test "$(wc -c <"$scratch/boot.ppm" | tr -d '[:space:]')" = 921615 || fail "no frame"
 

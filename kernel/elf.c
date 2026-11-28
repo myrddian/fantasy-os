@@ -1,8 +1,10 @@
 #include "elf.h"
 
+#include "../compiler/elf_text.h"
+
 #include <string.h>
 
-/* Checks an object read into memory against spec/abi/elf-v1.md before load.c trusts any of it. A
+/* Checks an object against spec/abi/packed-native-v6.md#elf-objects-v2 before load.c uses it. A
  * file that is not an ELF32 ET_REL object for e_machine C032, or is a library object without
  * __cc_entry at offset 0 of .text, is not a program (-9). An object whose headers, tables, names,
  * symbols or relocations break the spec, or whose header, section header table and sections
@@ -18,14 +20,17 @@
 #define TYPE_AND_MACHINE 0xC0320001u /* e_type 1 (ET_REL), e_machine C032 */
 #define SHENTSIZE_AND_PHNUM 0x00280000u
 #define SHNUM_AND_SHSTRNDX 0x00060009u
+#define ELF_FLAGS_V6 6u
 #define R_CONS32_32 1u
+#define R_CONS32_N32 2u
 
-enum { SH_NAME, SH_TYPE, SH_FLAGS, SH_ADDR, SH_OFFSET, SH_SIZE, SH_LINK, SH_INFO };
+enum { SH_NAME, SH_TYPE, SH_FLAGS, SH_ADDR, SH_OFFSET, SH_SIZE, SH_LINK, SH_INFO, SH_ALIGN };
 
 static const char *const section_names[ELF_SECTIONS] = {
     "", ".text", ".data", ".bss", ".symtab", ".strtab", ".shstrtab", ".rel.text", ".rel.data",
 };
 static const uint32_t section_types[ELF_SECTIONS] = { 0, 1, 1, 8, 2, 3, 3, 9, 9 };
+static const uint32_t section_align[ELF_SECTIONS] = { 0, 2, 4, 4, 4, 1, 1, 4, 4 };
 static const uint8_t ident[7] = { 0x7F, 'E', 'L', 'F', 1, 1, 1 };
 
 static const uint32_t *words_at(const uint8_t *file, uint32_t offset)
@@ -39,7 +44,7 @@ static int32_t check_header(const uint8_t *file, uint32_t size, uint32_t *shoff)
     const uint32_t *h = words_at(file, 0);
 
     if (size < HEADER_BYTES || memcmp(file, ident, sizeof ident) != 0 || h[4] != TYPE_AND_MACHINE ||
-        h[5] != 1u) {
+        h[5] != 1u || h[9] != ELF_FLAGS_V6) {
         return KERR_NOT_PROGRAM;
     }
     *shoff = h[8];
@@ -70,7 +75,7 @@ static int32_t check_sections(ElfObject *object, uint32_t size, uint32_t shoff)
 
         object->offset[k] = sh[SH_OFFSET];
         object->length[k] = sh[SH_SIZE];
-        if (sh[SH_TYPE] != section_types[k]) {
+        if (sh[SH_TYPE] != section_types[k] || sh[SH_ALIGN] != section_align[k]) {
             return KERR_CORRUPT;
         }
         if (k == ELF_NULL || k == ELF_BSS) {
@@ -90,7 +95,7 @@ static int32_t check_sections(ElfObject *object, uint32_t size, uint32_t shoff)
     }
     object->symbol_count = object->length[ELF_SYMTAB] / (ELF_SYMBOL_WORDS * 4u);
     object->first_global = headers[ELF_SYMTAB * SECTION_HEADER_WORDS + SH_INFO];
-    if (object->length[ELF_TEXT] % 4u != 0 || object->length[ELF_DATA] % 4u != 0 ||
+    if (object->length[ELF_TEXT] % 2u != 0 || object->length[ELF_DATA] % 4u != 0 ||
         object->length[ELF_BSS] % 4u != 0 ||
         object->length[ELF_SYMTAB] % (ELF_SYMBOL_WORDS * 4u) != 0 ||
         object->length[ELF_REL_TEXT] % (ELF_REL_WORDS * 4u) != 0 ||
@@ -133,7 +138,7 @@ static int32_t check_disjoint(const ElfObject *object, uint32_t shoff)
 }
 
 /* Every name ends inside .strtab, and every defined symbol lies in its section. */
-static int32_t check_symbols(const ElfObject *object)
+static int32_t check_symbols(const ElfObject *object, const ElfText *text)
 {
     uint32_t strings = object->length[ELF_STRTAB];
     uint32_t i;
@@ -148,7 +153,13 @@ static int32_t check_symbols(const ElfObject *object)
         if (s[0] >= strings) {
             return KERR_CORRUPT;
         }
-        if (section >= ELF_TEXT && section <= ELF_BSS && s[1] <= object->length[section]) {
+        if (section == ELF_TEXT) {
+            bool end_marker = (s[3] & 0xfu) != ELF_STT_FUNC && s[1] == text->size;
+
+            if (end_marker || elf_text_start(text, s[1])) {
+                continue;
+            }
+        } else if (section >= ELF_DATA && section <= ELF_BSS && s[1] <= object->length[section]) {
             continue;
         }
         if (section != ELF_SHN_UNDEF && section != ELF_SHN_ABS) {
@@ -158,25 +169,55 @@ static int32_t check_symbols(const ElfObject *object)
     return 0;
 }
 
-/* Every relocation is R_CONS32_32 on a whole word of its section and names a real symbol. */
-static int32_t check_relocations(const ElfObject *object, uint32_t rel, uint32_t target)
+/* A relocated transfer resolves to an even import address or a known text start. */
+static bool text_relocation(const ElfText *text, uint32_t offset, const uint32_t *symbol)
+{
+    uint32_t section = symbol[3] >> 16;
+    ElfInstruction ins;
+
+    if (offset < 2u || !elf_text_start(text, offset - 2u) ||
+        !elf_text_decode(text, offset - 2u, &ins) || ins.size != 6u) {
+        return false;
+    }
+    if (!elf_text_transfer(ins.op)) {
+        return true;
+    }
+    return ins.operand % 2u == 0 &&
+           (section == ELF_SHN_UNDEF ||
+            (section == ELF_TEXT && elf_text_start(text, symbol[1] + ins.operand)));
+}
+
+static int32_t check_relocations(const ElfObject *object, const ElfText *text, uint32_t rel)
 {
     const uint32_t *r = elf_words(object, rel);
+    const uint32_t *symbols = elf_words(object, ELF_SYMTAB);
     uint32_t count = object->length[rel] / (ELF_REL_WORDS * 4u);
+    uint32_t previous = 0;
     uint32_t i;
+    bool in_text = rel == ELF_REL_TEXT;
+    uint32_t type = in_text ? R_CONS32_N32 : R_CONS32_32;
+    uint32_t length = object->length[in_text ? ELF_TEXT : ELF_DATA];
 
     for (i = 0; i < count; i++, r += ELF_REL_WORDS) {
-        uint32_t symbol = r[1] >> 8;
+        uint32_t offset = r[0];
+        uint32_t index = r[1] >> 8;
+        const uint32_t *symbol;
 
-        if ((r[1] & 0xFFu) != R_CONS32_32 || symbol == 0 || symbol >= object->symbol_count ||
-            r[0] % 4u != 0 || r[0] >= object->length[target]) {
+        if ((r[1] & 0xffu) != type || index == 0 || index >= object->symbol_count ||
+            offset > length || length - offset < 4u || (i != 0 && offset <= previous)) {
             return KERR_CORRUPT;
         }
+        symbol = symbols + index * ELF_SYMBOL_WORDS;
+        if ((symbol[3] >> 16) == ELF_SHN_ABS ||
+            (in_text ? !text_relocation(text, offset, symbol) : offset % 4u != 0)) {
+            return KERR_CORRUPT;
+        }
+        previous = offset;
     }
     return 0;
 }
 
-/* A program object defines the global __cc_entry at offset 0 of .text. */
+/* Only a function already validated as an instruction start can be the program entry. */
 static bool is_program(const ElfObject *object)
 {
     ElfSymbol symbol;
@@ -185,14 +226,45 @@ static bool is_program(const ElfObject *object)
     for (i = object->first_global; i < object->symbol_count; i++) {
         elf_symbol(object, i, &symbol);
         if (strcmp(symbol.name, "__cc_entry") == 0) {
-            return symbol.section == ELF_TEXT && symbol.value == 0;
+            return symbol.bind == ELF_STB_GLOBAL && symbol.type == ELF_STT_FUNC &&
+                   symbol.section == ELF_TEXT && symbol.value == 0;
         }
     }
     return false;
 }
 
-/* Checks the size bytes at file. Returns 0 and fills object, -9 or -8. */
-int32_t elf_parse(uint8_t *file, uint32_t size, ElfObject *object)
+/* A bit per text halfword for opcode boundaries, and another for short transfer targets. */
+uint32_t elf_scratch_bytes(uint32_t file_size)
+{
+    return 2u * elf_text_map_bytes(file_size);
+}
+
+static int32_t check_text_and_links(const ElfObject *object, uint8_t *scratch, uint32_t scratch_size)
+{
+    uint32_t length = object->length[ELF_TEXT];
+    uint32_t map_size = elf_text_map_bytes(length);
+    ElfText text = {object->file + object->offset[ELF_TEXT], length, scratch};
+    int32_t result;
+
+    if (scratch_size < 2u * map_size || scratch == NULL) {
+        return KERR_NO_SPACE;
+    }
+    if (!elf_text_scan(&text, scratch + map_size)) {
+        return KERR_CORRUPT;
+    }
+    result = check_symbols(object, &text);
+    if (result == 0) {
+        result = check_relocations(object, &text, ELF_REL_TEXT);
+    }
+    if (result == 0) {
+        result = check_relocations(object, &text, ELF_REL_DATA);
+    }
+    return result;
+}
+
+/* Checks the size bytes at file. The temporary maps do not survive the parse. */
+int32_t elf_parse(uint8_t *file, uint32_t size, ElfObject *object, uint8_t *scratch,
+                  uint32_t scratch_size)
 {
     uint32_t shoff;
     int32_t result = check_header(file, size, &shoff);
@@ -206,13 +278,7 @@ int32_t elf_parse(uint8_t *file, uint32_t size, ElfObject *object)
         result = check_disjoint(object, shoff);
     }
     if (result == 0) {
-        result = check_symbols(object);
-    }
-    if (result == 0) {
-        result = check_relocations(object, ELF_REL_TEXT, ELF_TEXT);
-    }
-    if (result == 0) {
-        result = check_relocations(object, ELF_REL_DATA, ELF_DATA);
+        result = check_text_and_links(object, scratch, scratch_size);
     }
     if (result == 0 && !is_program(object)) {
         result = KERR_NOT_PROGRAM;

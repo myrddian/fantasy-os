@@ -50,6 +50,7 @@ void gen_asm(Gen *g, Node *n)
             i = emit_op(g->im, (Op)a->op);
         }
         g->im->code[i].fixed = 1;
+        g->im->code[i].form = (uint8_t)a->native_form;
     }
 }
 

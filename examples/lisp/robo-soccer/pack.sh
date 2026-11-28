@@ -46,7 +46,7 @@ for file in system/lisp/*.c; do
     esac
 done
 
-build/cons32cc --compile-all --isa=5 -c -I kernel/include -I system/lisp -I "$scratch" \
+build/cons32cc --compile-all --isa=6 -c -I kernel/include -I system/lisp -I "$scratch" \
     -o "$scratch/robo-soccer.o" "$@" "$demo"/*.c
 build/cons32-ld --libc build/libc.o -o "$scratch/ROBOLISP" "$scratch/robo-soccer.o" \
     build/libgfx.o build/libsnd.o

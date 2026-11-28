@@ -4,8 +4,8 @@
 #include "lisp.h"
 
 #define MODULE_MAGIC 0x4d323343u
-#define MODULE_VERSION 1u
-#define MODULE_ISA 5u
+#define MODULE_VERSION 2u
+#define MODULE_ISA 6u
 #define MODULE_HEADER_WORDS 8u
 #define MODULE_SIZE_LIMIT 1048576u
 #define MODULE_LITERALS_LIMIT 8192u
@@ -26,8 +26,12 @@ typedef struct ModuleReader {
 enum ModuleReference { MODULE_IMMEDIATE, MODULE_OBJECT };
 enum ModuleRelocation { MODULE_ADDRESS, MODULE_LITERAL, MODULE_BRIDGE };
 enum ModuleKind { MODULE_CONS = 0, MODULE_SYMBOL_NAME = 16 };
+enum ModuleOpcode {
+    MODULE_LIT = 1, MODULE_EQ = 10, MODULE_JZ = 15, MODULE_RET = 17, MODULE_CALLI = 46,
+    MODULE_ENTER = 48, MODULE_LEAVE = 49, MODULE_LDL = 50, MODULE_STL = 51
+};
 enum ModuleHeader {
-    MODULE_HEADER_MAGIC, MODULE_HEADER_VERSION, MODULE_HEADER_ISA, MODULE_WORDS,
+    MODULE_HEADER_MAGIC, MODULE_HEADER_VERSION, MODULE_HEADER_ISA, MODULE_CODE_BYTES,
     MODULE_ENTRIES, MODULE_RELOCS, MODULE_LITERALS, MODULE_PAYLOAD
 };
 
@@ -39,8 +43,14 @@ typedef struct ModuleGraph {
 
 typedef struct ModuleView {
     const uint8_t *code, *entries, *relocs, *payload;
-    uint32_t words, entry_count, reloc_count, literal_count, payload_size;
+    uint32_t code_bytes, entry_count, reloc_count, literal_count, payload_size;
 } ModuleView;
+
+typedef struct ModuleInstruction {
+    uint32_t opcode, size, operand;
+} ModuleInstruction;
+
+enum { MODULE_SLOT = 2, MODULE_LONG = 6, MODULE_PREFIX = 0xfe };
 
 bool module_put(ModuleBuffer *, uint32_t);
 bool module_bytes(ModuleBuffer *, const uint8_t *, uint32_t);
@@ -59,6 +69,11 @@ LispValue lisp_compiler_error(LispWorld *, const char *, LispValue);
 LispValue lisp_compiler_arity(LispWorld *, const char *, LispValue);
 LispValue lisp_compiler_binding_name(LispWorld *, const char *, LispValue);
 bool module_view(const ModuleBuffer *, ModuleView *);
+bool module_operand(uint32_t);
+bool module_opcode(uint32_t);
+bool module_short(uint32_t opcode, uint32_t operand, uint32_t *field);
+bool module_decode(const ModuleView *, uint32_t pc, ModuleInstruction *);
+bool module_emit_block(ModuleBuffer *, ModuleBuffer *, const uint32_t *, uint32_t, uint32_t);
 
 #define LISP_NATIVE_LIMIT 288u
 

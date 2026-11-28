@@ -41,7 +41,7 @@ SOURCE
 }
 
 edges() {
-    CONS32_RUNTIME=$1 "$cc" --compile-all --isa=5.1 -o "$scratch/probe.c32n" "$scratch/probe.c"
+    CONS32_RUNTIME=$1 "$cc" --compile-all --isa=6 -o "$scratch/probe.c32n" "$scratch/probe.c"
     "$monitor" --native "$scratch/probe.c32n" --max-clocks 2000000 > "$scratch/trace"
     grep -F 'Halted at' "$scratch/trace" >/dev/null
     elapsed=$(sed -n 's/.*TOS=\([0-9A-F]*\)$/\1/p' "$scratch/trace")

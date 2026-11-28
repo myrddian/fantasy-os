@@ -1,3 +1,16 @@
+; Pair arenas start empty. Install a descriptor for ordinary RAM.
+    LIT 0x100000
+    LIT 0x2800
+    STORE
+    LIT 0x100000
+    LIT 0x2804
+    STORE
+    LIT 0x300000
+    LIT 0x2808
+    STORE
+    LIT 0x2800
+    PAIRSET
+
 ; Create a tagged pair. A native subroutine gets its car and returns a raw value.
     LIT 20
     FIX

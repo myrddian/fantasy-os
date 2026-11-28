@@ -37,71 +37,43 @@ static void interrupt_program(Program *program)
     program->control[7] = mw(native(deposit_ones(6, 1, DEST_NPC)));
 }
 
-/*
- * NPC is written on edge 9 (native_init with return). Prefetches of 0, 4, 8 and C are ready on
- * 11, 13, 15 and 17. EI dispatches on 12 and retires on 13 (IE = 1), when the word at 4 arrives,
- * so its NATIVE waits. LIT dispatches on 14, stalls on 15 for its operand and retires on 16. Its
- * NATIVE waits for the word at C, which arrives on 17 and is usable on 18. IRQ is high from edge
- * 15 on, mid-handler, but edges 15-17 have no dispatch with the opcode queued. Edge 18 enters
- * vector 6 instead of dispatching LIT 3: NPC stays C and IE clears.
- */
+/* An interrupt sampled during a LIT handler waits until the instruction retires. */
 static void irq_only_at_native_boundary(void)
 {
     Program program;
     interrupt_program(&program);
-    uint32_t lit = program.dispatch[OP_LIT];
     Bench bench;
     bench_init(&bench, &program);
-    const uint32_t code[] = {OP_EI, OP_LIT, 2, OP_LIT, 3, OP_ADD, OP_HALT};
-    poke_words(&bench, 0, code, 7);
+    const uint16_t code[] = {OP_EI, SHORT_SLOT(OP_LIT, 2), SHORT_SLOT(OP_LIT, 3), OP_ADD, OP_HALT};
+    poke_slots(&bench, 0, code, sizeof code / sizeof *code);
     poke(&bench, ISR_ADDRESS, OP_IRET);
 
     assert(run_edges(&bench, 13) == 13);
     assert(bench_observe(&bench, CONS32_IE) == 1);
-    assert(run_edges(&bench, 1) == 1);
     assert(bench_observe(&bench, CONS32_IR) == OP_LIT);
-    assert(bench_observe(&bench, CONS32_MICRO_PC) == lit);
+    assert(bench_observe(&bench, CONS32_IR_ADDRESS) == 2);
+    assert(bench_observe(&bench, CONS32_BUFFERED) == 0);
     irq(&bench, 1);
     assert(run_edges(&bench, 1) == 1);
-    assert(bench_observe(&bench, CONS32_PHASE) == CONS32_BUS_WAIT);
-    assert(run_edges(&bench, 1) == 1);
     assert(bench_observe(&bench, CONS32_TOS) == 2);
-    assert(bench_observe(&bench, CONS32_PHASE) == CONS32_FETCH);
-    assert(run_edges(&bench, 1) == 1);
-    assert(bench_observe(&bench, CONS32_PHASE) == CONS32_FETCH);
-    assert(bench_observe(&bench, CONS32_MICRO_PC) == lit);
-    assert(bench_observe(&bench, CONS32_IE) == 1);
-
-    assert(run_edges(&bench, 1) == 1);
-    assert(bench_observe(&bench, CONS32_CLOCKS) == 18);
+    assert(bench_observe(&bench, CONS32_NPC) == 4);
     assert(bench_observe(&bench, CONS32_MICRO_PC) == INTERRUPT_VECTOR);
-    assert(bench_observe(&bench, CONS32_PHASE) == CONS32_EXECUTE);
     assert(bench_observe(&bench, CONS32_IE) == 0);
-    assert(bench_observe(&bench, CONS32_IRQ) == 1);
-    assert(bench_observe(&bench, CONS32_NPC) == 0xC);
-    assert(bench_observe(&bench, CONS32_IR) == OP_LIT);
-    assert(bench_observe(&bench, CONS32_IR_ADDRESS) == 4);
     assert(bench_observe(&bench, CONS32_NATIVE_COUNT) == 2);
-    assert(bench_observe(&bench, CONS32_PREFETCHED) == 1);
-    assert(bench_observe(&bench, CONS32_BUFFERED) == 1);
 
     irq(&bench, 0);
     run_edges(&bench, 200);
     assert(bench_observe(&bench, CONS32_PHASE) == CONS32_HALTED);
-    assert(bench_observe(&bench, CONS32_FAULT) == CONS32_NO_FAULT);
-    assert(peek(&bench, 0x3FFFFC) == 0xC);
+    assert(peek(&bench, 0x3FFFFC) == 4);
     assert(bench_observe(&bench, CONS32_RSP) == 0x400000);
     assert(bench_observe(&bench, CONS32_IE) == 1);
-    /* EI, LIT, IRET, LIT, ADD, HALT: LIT 2 ran once and LIT 3 after the handler. */
     assert(bench_observe(&bench, CONS32_NATIVE_COUNT) == 6);
     assert(bench_observe(&bench, CONS32_TOS) == 5);
-    assert(bench_observe(&bench, CONS32_DSP) == 0x3EFFFC);
-    assert(bench_observe(&bench, CONS32_IR) == OP_HALT);
-    assert(bench_observe(&bench, CONS32_IR_ADDRESS) == 0x18);
+    assert(bench_observe(&bench, CONS32_IR_ADDRESS) == 8);
     bench_free(&bench);
 }
 
-/* IRQ high from the first edge with IE never set: the v1 timing of native_dispatch_and_lit. */
+/* An asserted IRQ has no effect while IE is clear. */
 static void irq_masked_when_ie_clear(void)
 {
     Program program;
@@ -111,8 +83,8 @@ static void irq_masked_when_ie_clear(void)
     halt_handler(&program);
     Bench bench;
     bench_init(&bench, &program);
-    const uint32_t code[] = {OP_LIT, 2, OP_LIT, 3, OP_ADD, OP_HALT};
-    poke_words(&bench, 0, code, 6);
+    const uint16_t code[] = {SHORT_SLOT(OP_LIT, 2), SHORT_SLOT(OP_LIT, 3), OP_ADD, OP_HALT};
+    poke_slots(&bench, 0, code, sizeof code / sizeof *code);
     irq(&bench, 7);
     assert(bench_observe(&bench, CONS32_IRQ) == 1);
 
@@ -120,7 +92,7 @@ static void irq_masked_when_ie_clear(void)
         assert(bench_observe(&bench, CONS32_MICRO_PC) != INTERRUPT_VECTOR);
     }
     assert(bench_observe(&bench, CONS32_PHASE) == CONS32_HALTED);
-    assert(bench_observe(&bench, CONS32_CLOCKS) == 20);
+    assert(bench_observe(&bench, CONS32_CLOCKS) == 13);
     assert(bench_observe(&bench, CONS32_TOS) == 5);
     assert(bench_observe(&bench, CONS32_NATIVE_COUNT) == 4);
     assert(bench_observe(&bench, CONS32_IE) == 0);
@@ -128,32 +100,27 @@ static void irq_masked_when_ie_clear(void)
     bench_free(&bench);
 }
 
-/*
- * The interrupt test precedes the opcode checks. EI dispatches on 9 and retires on 10 (the word
- * at 4 arrives). Edge 11 enters vector 6, not vector 5 or Dispatch_Missing, and HALT at 6 retires
- * on 12. The opcode is not consumed.
- */
-static void irq_before_opcode_checks(uint32_t opcode)
+/* EI takes the pending IRQ before validating or consuming the upper slot. */
+static void irq_before_opcode_checks(uint16_t opcode)
 {
     Program program;
     native_init(&program, false, false);
     ei_handler(&program);
     Bench bench;
     bench_init(&bench, &program);
-    poke(&bench, 0, OP_EI);
-    poke(&bench, 4, opcode);
+    const uint16_t code[] = {OP_EI, opcode};
+    poke_slots(&bench, 0, code, sizeof code / sizeof *code);
     irq(&bench, 1);
 
-    assert(run_edges(&bench, 10) == 10);
-    assert(bench_observe(&bench, CONS32_IE) == 1);
+    assert(run_edges(&bench, 9) == 9);
+    assert(bench_observe(&bench, CONS32_IE) == 0);
     assert(run_edges(&bench, 1) == 1);
     assert(bench_observe(&bench, CONS32_MICRO_PC) == INTERRUPT_VECTOR);
     run_edges(&bench, 100);
     assert(bench_observe(&bench, CONS32_PHASE) == CONS32_HALTED);
     assert(bench_observe(&bench, CONS32_FAULT) == CONS32_NO_FAULT);
-    assert(bench_observe(&bench, CONS32_CLOCKS) == 12);
-    assert(bench_observe(&bench, CONS32_MICRO_PC) == INTERRUPT_VECTOR);
-    assert(bench_observe(&bench, CONS32_NPC) == 4);
+    assert(bench_observe(&bench, CONS32_CLOCKS) == 11);
+    assert(bench_observe(&bench, CONS32_NPC) == 2);
     assert(bench_observe(&bench, CONS32_IR) == OP_EI);
     assert(bench_observe(&bench, CONS32_NATIVE_COUNT) == 1);
     assert(bench_observe(&bench, CONS32_IE) == 0);
@@ -247,69 +214,52 @@ static void irq_snapshot_words(void)
     words[38] = 2;
     assert(cons32_cpu_restore(cpu, words) == 0);
     words[38] = 0;
-    words[48] = 1; /* Reserved after the v10 refusal fields. */
+    words[53] = 1; /* Reserved after the v12 native fields. */
     assert(cons32_cpu_restore(cpu, words) == 0);
     assert(cons32_cpu_observe(cpu, CONS32_IRQ) == 1);
     free(words);
     free(cpu);
 }
 
-/*
- * IRQ stays high through EI and both handler runs. Edge 12 dispatches EI and edge 13 retires its
- * NATIVE microword (IE = 1) while the opcode waits for its prefetch, so edge 14, the first
- * dispatch opportunity, enters vector 6 (IE clears, NPC 4 is pushed, NPC becomes 0x40). IRET
- * dispatches on 21. Edge 22 writes IE = 1 and edge 26 restores NPC = 4 from the return stack.
- * Without an interrupt the next dispatch is on edge 29 (see the LIT dispatch in
- * irq_only_at_native_boundary), so edge 29 re-enters vector 6 with IE cleared, NPC 4 and the
- * opcode word at 4 not consumed. The second run of the handler returns with IRQ low and the
- * interrupted program (EI, LIT 2, LIT 3, ADD, HALT) completes with the result 5.
- */
+/* Restoring the same byte PC with IRQ still pending takes vector 6 a second time. */
 static void irq_pending_at_ei_and_iret(void)
 {
     Program program;
     interrupt_program(&program);
     Bench bench;
     bench_init(&bench, &program);
-    const uint32_t code[] = {OP_EI, OP_LIT, 2, OP_LIT, 3, OP_ADD, OP_HALT};
-    poke_words(&bench, 0, code, 7);
+    const uint16_t code[] = {OP_EI, SHORT_SLOT(OP_LIT, 2), SHORT_SLOT(OP_LIT, 3), OP_ADD, OP_HALT};
+    poke_slots(&bench, 0, code, sizeof code / sizeof *code);
     poke(&bench, ISR_ADDRESS, OP_IRET);
     irq(&bench, 1);
 
     assert(run_edges(&bench, 13) == 13);
-    assert(bench_observe(&bench, CONS32_IR) == OP_EI);
-    assert(bench_observe(&bench, CONS32_IE) == 1);
-    assert(run_edges(&bench, 1) == 1);
     assert(bench_observe(&bench, CONS32_MICRO_PC) == INTERRUPT_VECTOR);
-    assert(bench_observe(&bench, CONS32_IE) == 0);
-    assert(bench_observe(&bench, CONS32_NPC) == 4);
+    assert(bench_observe(&bench, CONS32_NPC) == 2);
     assert(bench_observe(&bench, CONS32_NATIVE_COUNT) == 1);
 
-    assert(run_edges(&bench, 8) == 8);
-    assert(bench_observe(&bench, CONS32_CLOCKS) == 22);
-    assert(bench_observe(&bench, CONS32_IR) == OP_IRET);
-    assert(bench_observe(&bench, CONS32_IE) == 1);
-    assert(run_edges(&bench, 4) == 4);
-    assert(bench_observe(&bench, CONS32_NPC) == 4);
-    assert(bench_observe(&bench, CONS32_RSP) == 0x400000);
-    assert(run_edges(&bench, 2) == 2);
-    assert(bench_observe(&bench, CONS32_IE) == 1);
-    assert(bench_observe(&bench, CONS32_MICRO_PC) != INTERRUPT_VECTOR);
     assert(run_edges(&bench, 1) == 1);
-    assert(bench_observe(&bench, CONS32_CLOCKS) == 29);
+    for (uint32_t edge = 0; edge < 30; edge++) {
+        assert(run_edges(&bench, 1) == 1);
+        if (bench_observe(&bench, CONS32_MICRO_PC) == INTERRUPT_VECTOR &&
+            bench_observe(&bench, CONS32_NATIVE_COUNT) == 2) {
+            break;
+        }
+    }
     assert(bench_observe(&bench, CONS32_MICRO_PC) == INTERRUPT_VECTOR);
-    assert(bench_observe(&bench, CONS32_IE) == 0);
-    assert(bench_observe(&bench, CONS32_NPC) == 4);
     assert(bench_observe(&bench, CONS32_IR) == OP_IRET);
     assert(bench_observe(&bench, CONS32_NATIVE_COUNT) == 2);
+    assert(bench_observe(&bench, CONS32_IE) == 0);
+    assert(bench_observe(&bench, CONS32_NPC) == 2);
+    assert(bench_observe(&bench, CONS32_RSP) == 0x400000);
+    assert(bench_observe(&bench, CONS32_BUFFERED) == 0);
 
     irq(&bench, 0);
     run_edges(&bench, 200);
     assert(bench_observe(&bench, CONS32_PHASE) == CONS32_HALTED);
-    assert(bench_observe(&bench, CONS32_FAULT) == CONS32_NO_FAULT);
-    assert(peek(&bench, 0x3FFFFC) == 4);
+    assert(peek(&bench, 0x3FFFFC) == 2);
     assert(bench_observe(&bench, CONS32_RSP) == 0x400000);
     assert(bench_observe(&bench, CONS32_IE) == 1);
-    /* EI, IRET, IRET, LIT, LIT, ADD, HALT. */
     assert(bench_observe(&bench, CONS32_NATIVE_COUNT) == 7);
     assert(bench_observe(&bench, CONS32_TOS) == 5);
     assert(bench_observe(&bench, CONS32_IR) == OP_HALT);

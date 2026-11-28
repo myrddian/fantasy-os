@@ -162,11 +162,13 @@ exercise_limit :: proc(image: []byte, words: u32, faults: bool) {
 	}
 	result, stop := machine.run_until(&system, RUN_CLOCKS)
 	state := result.state
-	operand, ok := machine.peek_ram_word(&system, state.native.ir_address + 4)
+	code, _ := native.unpack(image)
+	instruction, valid := native.decode_v6(code, int(state.native.ir_address))
 	check(stop == .Faulted && state.fault == .Micro_Trap && (state.instruction >> 45) & 255 == 2,
 		"first push beyond the available words raises reason 2")
-	check(state.native.ir == u32(native.Opcode.LIT) && ok && operand == 85 &&
-		state.native.dsp == state.native.ds_limit, "overflow is the expected LIT at the exact limit")
+	check(state.native.ir == u32(native.Opcode.LIT) && valid == .Valid &&
+		instruction.op == .LIT && instruction.operand == 85 && state.native.dsp == state.native.ds_limit,
+		"overflow is the expected packed LIT at the exact limit")
 	value, readable := machine.peek_ram_word(&system, state.a[12] + LOOP_SLOT)
 	check(readable && value == 0, "earlier frame initializer remains materialized after overflow")
 }

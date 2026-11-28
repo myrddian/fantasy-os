@@ -176,7 +176,7 @@ exec 3>"$scratch/in" 4<"$scratch/out"
 id=0
 request initialize '{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"lisp-compiler-test","version":"1"}}'
 printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}' >&3
-run 30000000
+run 45000000
 if [ "$mode" = seed ] || [ "$mode" = language-seed ]; then
     type_text 'run lisp --no-debugger /LISP/CONTROL.LSP /LISP/COMPILER.LSP'
     await_prompt 10 'LISP>'

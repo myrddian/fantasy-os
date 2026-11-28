@@ -13,10 +13,13 @@ typedef enum Op {
     OP_LEAL, OP_EI, OP_DI, OP_IRET, OP_SETIVEC, OP_RDCTX, OP_WRCTX, OP_SPILL,
     OP_SETTVEC, OP_PAIRSET,
     OP_MOVEW, OP_MOVEB, OP_FILLW, OP_FILLB, OP_OUTW,
-    OP_LAST_NATIVE = OP_OUTW,
+    OP_NOP,
+    OP_LAST_NATIVE = OP_NOP,
     OP_WORD,  /* a data word: its operand */
     OP_LABEL  /* defines symbol ref at this address; occupies nothing */
 } Op;
+
+typedef enum NativeForm { NATIVE_AUTO, NATIVE_SHORT, NATIVE_LONG } NativeForm;
 
 /* asm_out.c: the assembly mnemonic of a native opcode (0 to OP_LAST_NATIVE). */
 const char *op_mnemonic(int op);

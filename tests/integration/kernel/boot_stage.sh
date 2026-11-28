@@ -87,11 +87,12 @@ done
 # A kernel object that imports NoSuchKernelImport.
 printf 'extern int NoSuchKernelImport;\nint boot_stage_probe(void) { return NoSuchKernelImport; }\n' \
     >"$scratch/import.c"
-"$cc" --isa=4 -nostart -o "$scratch/import.o" "$scratch/import.c" || fail "the probe did not compile"
+"$cc" --isa=6 -nostart -o "$scratch/import.o" "$scratch/import.c" || fail "the probe did not compile"
 "$ld" --nostdlib -o "$scratch/kernel.o" "$kernel_object" "$scratch/import.o" || fail "the probe did not link"
 sh "$root/scripts/words2c.sh" "$scratch/kernel.o" >"$scratch/kernel_object.c"
-"$cc" --compile-all --isa=4 -I "$root/kernel/include" -I "$root/kernel" -o "$scratch/bad.c32n" \
-    "$root/boot/stage.c" "$root/kernel/elf.c" "$root/kernel/reloc.c" "$scratch/kernel_object.c" ||
+"$cc" --compile-all --isa=6 -I "$root/kernel/include" -I "$root/kernel" -o "$scratch/bad.c32n" \
+    "$root/boot/stage.c" "$root/kernel/elf.c" "$root/kernel/reloc.c" "$root/compiler/elf_text.c" \
+    "$scratch/kernel_object.c" ||
     fail "the boot stage did not compile"
 "$monitor" --native "$scratch/bad.c32n" --max-clocks 50000000 --text "$scratch/bad.txt" \
     >"$scratch/bad.out" 2>&1 || fail "the bad kernel run failed: $(cat "$scratch/bad.out")"

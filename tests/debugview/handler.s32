@@ -1,15 +1,15 @@
 ; Debug view fixture: the callee divides by zero with a trap handler installed, so the trap is
 ; delivered and the handler runs instead of the return.
-.version 3
+.version 6
     LIT 0x4000      ; 00000000, the trap frame
-    LIT handler     ; 00000008
-    SETTVEC         ; 00000010
-    CALL boom       ; 00000014, returns to 0000001C
-    HALT            ; 0000001C
+    LIT handler     ; 00000006
+    SETTVEC         ; 0000000C
+    CALL boom       ; 0000000E, returns to 00000010
+    HALT            ; 00000010
 boom:
-    LIT 1           ; 00000020
-    LIT 0           ; 00000028
-    DIV             ; 00000030
-    RET             ; 00000034
+    LIT 1           ; 00000012
+    LIT 0           ; 00000014
+    DIV             ; 00000016
+    RET             ; 00000018
 handler:
-    HALT            ; 00000038
+    HALT            ; 0000001A

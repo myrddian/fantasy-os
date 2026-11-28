@@ -4,7 +4,7 @@
 #include <kernel.h>
 
 #define DIVIDE_REASON 9u
-#define DIVIDE_OPCODE_WORD 9u
+#define DIVIDE_OPCODE_OFFSET 10u
 
 static LispWorld *trap_world;
 static LispProcess *trap_process;
@@ -20,17 +20,23 @@ static int32_t audited_divide(int32_t left, int32_t right)
  * operand and single divisor load. The fault and recovery both live in ELF text. */
 static uint32_t divide_address(void)
 {
-    static const uint32_t expected[] = {
-        0x30u, 8u, 0x33u, 0xfffffff8u, 0x02u, 0x33u, 0xfffffffcu,
-        0x32u, 0xfffffff8u, 0x22u, 0x31u, 0x11u
+    static const uint8_t expected[] = {
+        0x30, 0x02, /* ENTER 8 */
+        0x33, 0x01, /* STL -8 */
+        0x02, 0x00, /* DUP */
+        0x33, 0x00, /* STL -4 */
+        0x32, 0x01, /* LDL -8 */
+        0x22, 0x00, /* DIV */
+        0x31, 0x00, /* LEAVE */
+        0x11, 0x00, /* RET */
     };
-    const uint32_t *text = (const uint32_t *)&audited_divide;
-    for (uint32_t i = 0; i < sizeof(expected) / sizeof(expected[0]); i++) {
+    const uint8_t *text = (const uint8_t *)&audited_divide;
+    for (uint32_t i = 0; i < sizeof expected; i++) {
         if (text[i] != expected[i]) {
             return 0;
         }
     }
-    return (uint32_t)(text + DIVIDE_OPCODE_WORD);
+    return (uint32_t)(text + DIVIDE_OPCODE_OFFSET);
 }
 
 static void resume_process(LispWorld *world, LispProcess *process)

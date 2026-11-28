@@ -1,8 +1,0 @@
-; Reset initialization for the v4 memory layout (spec/isa/native-v4.md#memory-layout). The layout
-; follows the RAM size T, which a bus read of RAM_SIZE (F005D000) returns: the data stack is
-; T - 2 MiB to T - 1 MiB, the return stack T - 1 MiB to T and the pair heap is empty at T - 2 MiB.
-; The constants are those of init-v2.uasm. Reset has cleared every scratchpad, so the handler
-; address A13 starts at 0 (no handler). A5 and M1 are temporaries here.
-init:
-.include "init-read-ram.uasm"
-.include "init-ram-layout.uasm"

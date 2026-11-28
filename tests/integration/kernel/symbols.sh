@@ -5,7 +5,7 @@
 # name, and an address inside each resolves to it with kind Kernel. Without --symbols the names
 # are unknown and take_highest's address resolves to an export below it, as before; boot's to
 # none, since nothing the kernel exports lies below it. A --symbols file
-# that is not an ELF v1 object is a usage error that names the file. OTHER.o, the object of another
+# that is not a packed ELF v2 object is a usage error that names the file. OTHER.o, the object of another
 # kernel, places nothing, and cons32-mcp says so once.
 set -eu
 
@@ -20,7 +20,7 @@ trap 'exit 1' HUP INT TERM
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"symbols-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=16000000 # FAT v3 boot has placed the kernel and written the info block
+BOOT_CLOCKS=45000000 # Packed boot has placed the kernel and written the info block
 
 fail() {
     echo "symbols: $*" >&2
@@ -88,12 +88,12 @@ done
 [ "$(cat "$scratch/stale.err")" = "--symbols: the kernel object is not the running kernel's; kernel names come from its exports" ] ||
     fail "no single message for a stale object: $(cat "$scratch/stale.err")"
 
-# A text file is not an ELF v1 object: a usage error naming it, before any session starts.
+# A text file is rejected before the session starts, with a usage error naming the file.
 printf 'not an object\n' >"$scratch/symbols.txt"
 status=0
 "$mcp" "$kernel" --symbols "$scratch/symbols.txt" </dev/null >"$scratch/text.out" 2>"$scratch/text.err" || status=$?
 [ "$status" -eq 2 ] || fail "a text --symbols file exited with $status"
-grep -q "^$scratch/symbols.txt: not a CONS-32 ELF v1 object$" "$scratch/text.err" ||
+grep -q "^$scratch/symbols.txt: not a CONS-32 packed ELF v2 object$" "$scratch/text.err" ||
     fail "the usage error does not name the file: $(cat "$scratch/text.err")"
 grep -q '^Usage: cons32-mcp ' "$scratch/text.err" || fail "no usage line: $(cat "$scratch/text.err")"
 

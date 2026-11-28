@@ -36,17 +36,6 @@ op_pairset:
     PASS_L A10 ZERO -> A9
     PASS_L A10 ZERO -> M9 POP NATIVE
 
-op_rdctx_v5:
-    PASS_M A0 NEXT_WORD -> M5
-    EXTRACT A0 M5 3 29 FLAGS
-    IF Z JMP rdctx_dispatch            ; 0–7 use the original table
-    PASS_M A0 M5 -> A10
-    ADD A4 M15 -> M4
-    ADD A4 M4 -> M4                    ; 11: first invalid selector
-    SUB A10 M4 FLAGS
-    IF C TRAP 11
-    DISPATCH M5 0 2 0x120
-
 rd_pair_base:
     PASS_L A7 ZERO -> TOS PUSH NATIVE
 rd_pair_cursor:
@@ -62,9 +51,5 @@ trap_13:
 trap_halt_13:
     TRAP 13
 
-.dispatch 0x39 op_rdctx_v5
 .dispatch 0x3d op_pairset
-.dispatch 0x120 rd_pair_base
-.dispatch 0x121 rd_pair_cursor
-.dispatch 0x122 rd_pair_limit
 .dispatch 0x11d trap_halt_13

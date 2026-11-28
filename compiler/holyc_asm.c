@@ -8,9 +8,9 @@
 /*
  * HolyC32 asm blocks (spec/lang/holyc32-v1.md#inline-native-code):
  *
- *     asm { MNEMONIC [OPERAND] (';' | new line) ... }
+ *     asm { MNEMONIC[.short | .long] [OPERAND] (';' | new line) ... }
  *
- * The target ISA selects the allowed mnemonics. An operand is a number,
+ * An operand is a number,
  * optionally negated, or &identifier naming a global object, device or function. The
  * instructions are emitted exactly as written: code generation pins them so the peephole pass
  * never rewrites or removes them.
@@ -119,27 +119,36 @@ static int parse_operand(Parser *ps, AsmInsn *a)
     return 1;
 }
 
+/* An explicit form is pinned with the assembly instruction itself. */
+static int parse_form(Parser *ps, AsmInsn *a)
+{
+    if (!ps_accept(ps, ".")) {
+        return 1;
+    }
+    if (!takes_operand(a->op)) {
+        ps_error(ps, ps->tok, "an instruction without an operand has no optional form");
+        return 0;
+    }
+    if (ps_accept_keyword(ps, "short")) {
+        a->native_form = NATIVE_SHORT;
+    } else if (ps_accept_keyword(ps, "long")) {
+        a->native_form = NATIVE_LONG;
+    } else {
+        ps_error(ps, ps->tok, "expected .short or .long");
+        return 0;
+    }
+    return 1;
+}
+
 /* One instruction, or NULL after reporting an error and skipping to its end. */
 static AsmInsn *parse_insn(Parser *ps)
 {
     const Token *t = ps->tok;
     int op = find_mnemonic(t);
     AsmInsn *a;
-    int isa = op == OP_PAIRSET ? 5 : op == OP_SETTVEC ? 3 : 2;
-
-    if (op >= OP_MOVEW && ps->prog->isa < CONS32_ISA_V5_1) {
-        ps_error(ps, t, "'%s' needs native ISA v5.1; compile with --isa=5.1", t->text);
-        skip_insn(ps);
-        return NULL;
-    }
 
     if (op < 0) {
         ps_error(ps, t, "unknown asm mnemonic '%s'", t->text);
-        skip_insn(ps);
-        return NULL;
-    }
-    if (ps->prog->isa < isa) {
-        ps_error(ps, t, "'%s' needs native ISA v%d; compile with --isa=%d", t->text, isa, isa);
         skip_insn(ps);
         return NULL;
     }
@@ -147,6 +156,10 @@ static AsmInsn *parse_insn(Parser *ps)
     a = arena_alloc(ps->arena, sizeof *a);
     a->op = op;
     a->tok = t;
+    if (!parse_form(ps, a)) {
+        skip_insn(ps);
+        return NULL;
+    }
     if (takes_operand(op) && at_insn_end(ps)) {
         ps_error(ps, t, "'%s' needs an operand", t->text);
         return NULL;

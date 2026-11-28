@@ -109,7 +109,7 @@ static int fits_layout(const Image *image)
         abort();
     }
     memcpy(preview.syms, image->syms, bytes);
-    fits = image_layout(&preview);
+    fits = image_layout(&preview, 0) == IMAGE_LAID_OUT;
     free(preview.syms);
     return fits;
 }

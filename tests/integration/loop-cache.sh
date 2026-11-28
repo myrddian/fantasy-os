@@ -12,8 +12,8 @@ trap 'exit 1' HUP INT TERM
 compile() {
     image=$1
     shift
-    "$compiler" --compile-all --isa=5.1 -nostart "$@" "$fixture" -o "$scratch/$image.c32n"
-    "$compiler" --compile-all --isa=5.1 -nostart "$@" -S "$fixture" -o "$scratch/$image.s32"
+    "$compiler" --compile-all --isa=6 -nostart "$@" "$fixture" -o "$scratch/$image.c32n"
+    "$compiler" --compile-all --isa=6 -nostart "$@" -S "$fixture" -o "$scratch/$image.s32"
     "$assembler" asm "$scratch/$image.s32" > "$scratch/$image-from-asm.c32n"
     cmp "$scratch/$image.c32n" "$scratch/$image-from-asm.c32n"
 }

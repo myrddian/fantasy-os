@@ -69,6 +69,64 @@ static void restore_specials(LispWorld *world, LispFrame *frame, uint32_t slot)
     }
 }
 
+static uint32_t store_next(LispWorld *world, LispFrame *frame, uint32_t destination,
+                           LispValue value, uint32_t resume)
+{
+    lisp_native_write_slot(world, frame, destination, value);
+    if (world->error != NULL) {
+        return LISP_ERROR;
+    }
+    if (resume >= frame->entry_count) {
+        return lisp_native_next(world, frame, resume);
+    }
+    frame->continuation = resume;
+    return LISP_NEXT;
+}
+
+static uint32_t copy_lexical_next(LispWorld *world, LispFrame *frame, uint32_t source,
+                                  uint32_t destination, uint32_t resume)
+{
+    LispValue value = lisp_native_read_lexical(world, frame, source);
+    return world->error == NULL ? store_next(world, frame, destination, value, resume) : LISP_ERROR;
+}
+
+static uint32_t call_named(LispWorld *world, LispProcess *process, LispFrame *frame,
+                           uint32_t target, LispValue name, uint32_t first, uint32_t count,
+                           uint32_t result, uint32_t resume)
+{
+    uint32_t action = lisp_native_call(world, process, frame, target, first, count, result, resume);
+    if (action == LISP_CALL) {
+        lisp_native_write_slot(world, frame, target, name);
+    }
+    return action;
+}
+
+static uint32_t prepare_argument_pair(LispWorld *world, LispFrame *frame, uint32_t destination,
+                                      uint32_t sources, LispValue left, LispValue right, uint32_t resume)
+{
+    if (sources > 3u || destination >= frame->slot_count || frame->slot_count - destination < 2u) {
+        lisp_error(world, "program-error: invalid native argument pair");
+        return LISP_ERROR;
+    }
+    if ((sources & 1u) != 0) {
+        left = lisp_native_read_lexical(world, frame, left);
+        if (world->error != NULL) {
+            return LISP_ERROR;
+        }
+    }
+    lisp_native_write_slot(world, frame, destination, left);
+    if (world->error != NULL) {
+        return LISP_ERROR;
+    }
+    if ((sources & 2u) != 0) {
+        right = lisp_native_read_lexical(world, frame, right);
+        if (world->error != NULL) {
+            return LISP_ERROR;
+        }
+    }
+    return store_next(world, frame, destination + 1u, right, resume);
+}
+
 uint32_t module_bridge(uint32_t ordinal)
 {
     switch (ordinal) {
@@ -76,11 +134,11 @@ uint32_t module_bridge(uint32_t ordinal)
         return (uint32_t)lisp_native_read_slot;
     case 1:
         return (uint32_t)lisp_native_write_slot;
-    case 2:
+    case MODULE_BRIDGE_NEXT:
         return (uint32_t)lisp_native_next;
-    case 3:
+    case MODULE_BRIDGE_CALL:
         return (uint32_t)lisp_native_call;
-    case 4:
+    case MODULE_BRIDGE_RETURN:
         return (uint32_t)lisp_native_return;
     case 5:
         return (uint32_t)read_global;
@@ -112,6 +170,14 @@ uint32_t module_bridge(uint32_t ordinal)
         return (uint32_t)lisp_native_implicit_key;
     case 19:
         return (uint32_t)lisp_native_dolist_next;
+    case MODULE_BRIDGE_STORE_NEXT:
+        return (uint32_t)store_next;
+    case MODULE_BRIDGE_COPY_LEXICAL_NEXT:
+        return (uint32_t)copy_lexical_next;
+    case MODULE_BRIDGE_CALL_NAMED:
+        return (uint32_t)call_named;
+    case MODULE_BRIDGE_ARGUMENT_PAIR:
+        return (uint32_t)prepare_argument_pair;
     default:
         return 0;
     }

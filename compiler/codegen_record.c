@@ -6,7 +6,7 @@
 #define MAX_UNROLLED 8
 
 /* dst src -> dst, copying a record of type t in units of its alignment, capped at 4. */
-void gen_copy(Gen *g, const Type *t)
+static void gen_copy(Gen *g, const Type *t)
 {
     uint32_t unit = t->align >= 4 ? 4u : 1u;
     uint32_t count = (uint32_t)t->size / unit;
@@ -26,6 +26,33 @@ void gen_copy(Gen *g, const Type *t)
         gen_op(g, unit == 4 ? OP_STORE : OP_STOREB);
     }
     gen_op(g, OP_DROP);
+}
+
+static int record_slot(Gen *g, const Node *value, int32_t *slot)
+{
+    const Type *type = value->type;
+
+    return type->align >= 4 && type->size <= 4 * MAX_UNROLLED &&
+           gen_frame_offset(g, value, slot) && *slot % 4 == 0 && !type_has_volatile_storage(type);
+}
+
+/* dst -> dst. Fixed frame reads avoid keeping a second address on the data stack. */
+void gen_copy_value(Gen *g, Node *source, const Type *t)
+{
+    int32_t slot;
+    uint32_t k;
+
+    if (t->align < 4 || !record_slot(g, source, &slot) || type_has_volatile_storage(t)) {
+        gen_addr(g, source);
+        gen_copy(g, t);
+        return;
+    }
+    for (k = 0; k < (uint32_t)t->size; k += 4u) {
+        gen_imm(g, OP_LDL, (uint32_t)slot + k);
+        gen_op(g, OP_OVER);
+        gen_add_const(g, k);
+        gen_op(g, OP_STORE);
+    }
 }
 
 /* Clears a whole frame slot, padding included, in words. */
@@ -54,6 +81,14 @@ int gen_push_record(Gen *g, Node *n)
     uint32_t words = ((uint32_t)t->size + 3u) / 4u;
     uint32_t k;
 
+    int32_t slot;
+
+    if (record_slot(g, n, &slot)) {
+        for (k = 0; k < words; k++) {
+            gen_imm(g, OP_LDL, (uint32_t)slot + 4u * k);
+        }
+        return (int)words;
+    }
     gen_addr(g, n);
     if (t->align < 4) {
         gen_imm(g, OP_LEAL, (uint32_t)gen_frame_alloc(g, t->size));

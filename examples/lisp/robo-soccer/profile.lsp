@@ -11,8 +11,9 @@
 (defun rs-evaluate (tree) (vector (mz-nodes tree) 0))
 (defun rs-cache-probe ()
   (setq *rs-rng* 103)
-  (let ((result nil))
-    (dotimes (i 2) (setq result (cons (rs-breed *rs-probe-pop*) result)))
-    (list *rs-rng* (reverse result))))
+  ; Keep the driver interpreted when the benchmark enables native compilation.
+  (let* ((first (rs-breed *rs-probe-pop*))
+         (second (rs-breed *rs-probe-pop*)))
+    (list *rs-rng* (list first second))))
 (setq *rs-cache* (make-hash-table :test 'equal))
 (rs-cache-probe)

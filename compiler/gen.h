@@ -97,7 +97,8 @@ void gen_addr(Gen *g, Node *n);
 void gen_load(Gen *g, const Type *t);
 void gen_store(Gen *g, const Type *t);
 int gen_is_word(const Type *t);
-int gen_is_frame_word(const Node *n);
+int gen_frame_offset(Gen *g, const Node *n, int32_t *slot);
+int gen_frame_word(Gen *g, const Node *n, int32_t *slot);
 void gen_assign(Gen *g, Node *n, int want);
 void gen_update(Gen *g, Node *n, int want);
 
@@ -108,7 +109,7 @@ void gen_va_arg(Gen *g, Node *n);
 void gen_prologue_args(Gen *g, Obj *fn);
 
 /* codegen_record.c */
-void gen_copy(Gen *g, const Type *t);
+void gen_copy_value(Gen *g, Node *source, const Type *t);
 void gen_zero_slot(Gen *g, int32_t slot, int size);
 int gen_push_record(Gen *g, Node *n);
 void gen_pop_record(Gen *g, int32_t slot, int size);

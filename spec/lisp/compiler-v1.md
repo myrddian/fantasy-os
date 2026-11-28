@@ -9,10 +9,13 @@ result, and provides the runtime entry bridges below. The module format is
 ## Entries and frame slots
 
 A called entry accepts pointers to the world, process, and current logical frame, in that order
-under the [C calling ABI](../abi/c-calling-v1.md). The entry prologue uses `ENTER 12` then
-`STL -12`, `STL -8`, and `STL -4` to consume the three arguments. It ends with `LEAVE` and `RET`
-and yields a raw action word. The return values of `next`, `call`, and `return` below are 0, 1,
-and 2 respectively; an invalid request reports an error and returns 5.
+under the [C calling ABI](../abi/c-calling-v1.md). A framed entry uses `ENTER 12` then
+`STL -12`, `STL -8`, and `STL -4` to consume the three arguments. It ends with `LEAVE` and `RET`.
+A tail entry stages its extra arguments with `LIT` and transfers to one bridge with `JMP`.
+The bridge consumes the inherited arguments and returns directly to the dispatcher. Stage-call
+entries pass all three incoming pointers. Other tail entries start with `SWAP` and `DROP` to
+discard process and retain world and frame. The return values of `next`, `call`, and `return`
+below are 0, 1, and 2 respectively. An invalid request reports an error and returns 5.
 
 Captures occupy the first slots. Parameter slots follow in source order, including supplied-p
 variables. Other slots hold lexical bindings, temporary results, a call's arguments in a consecutive
@@ -22,11 +25,18 @@ index is relative to the first entry of that function. A call stages its result 
 entry, returns to the dispatcher, and evaluates the callee in a distinct logical frame. Named
 calls resolve the symbol's function cell at that point. Thus guest Lisp call depth accumulates
 logical frames, while a native entry and its bridge use the kernel stack only during that entry.
+If the dispatcher finds a native closure with fixed arity matching the supplied arguments, it
+copies the values into the callee's new logical frame. Interpreted calls, primitives, methods,
+extended lambda lists and arity errors follow the normal apply path.
 
 ## Runtime bridge ordinals
 
 For a kind 2 relocation, the operand is the address of the ordinal's bridge. An entry calls the
-bridge with `LIT address` and `CALLI`. Bridges use the C calling ABI and consume all their inputs.
+bridge with `LIT address` and `CALLI`, or transfers to it with a tail entry's `JMP`. Bridges use
+the C calling ABI and consume all their inputs. Only ordinals 2, 3, 4, and 20 through 23 are valid
+`JMP` destinations. Ordinals 20 through 23 are exclusive to tail entries. An entry must supply
+the exact number of literal arguments for its bridge. Framed branches cannot target tail entry
+words.
 
 | Ordinal | Bridge | Inputs after world | Result |
 | --- | --- | --- | --- |
@@ -50,6 +60,21 @@ bridge with `LIT address` and `CALLI`. Bridges use the C calling ABI and consume
 | 17 | Restore special bindings | frame, source slot | Void |
 | 18 | Enter function block | frame, key slot | Unique tagged activation key |
 | 19 | Advance list iteration | frame, cursor slot, remaining count slot, element slot | T for a body iteration, NIL at the end |
+| 20 | Store and continue | frame, destination slot, tagged value, continuation | Raw action |
+| 21 | Copy lexical and continue | frame, source slot, destination slot, continuation | Raw action |
+| 22 | Stage named call | process, frame, function slot, tagged symbol, first argument slot, argument count, result slot, resume continuation | Raw action |
+| 23 | Prepare two arguments | frame, first destination slot, source flags, first source, second source, resume continuation | Raw action |
+
+Store and copy use the same write barrier and multiple-value handling as Write slot. Copy lexical
+dereferences a captured cell before writing the destination.
+The named-call bridge stores the symbol and stages the call in one continuation. It runs after
+argument evaluation. Symbol resolution still uses the current binding when the call transfers.
+
+The compiler may prepare two adjacent literal or lexical arguments in one continuation. Bits 0
+and 1 of the source flags select a lexical read for the corresponding source. Clear bits select
+tagged literals. The bridge reads and stores each argument in left-to-right order and applies the
+same capture and write-barrier rules as the individual entries. Argument evaluation that would
+run a call, macro expansion, or global or special lookup keeps its separate continuation.
 
 ## Compiler artifact declarations
 

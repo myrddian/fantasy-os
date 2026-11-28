@@ -26,7 +26,7 @@ bool lisp_parameter_slots(LispWorld *world, LispValue params, uint32_t *count)
 }
 
 static LispFrame *native_frame(LispWorld *world, LispProcess *process, LispValue function,
-                               const LispValue *descriptor)
+                               const LispValue *closure, const LispValue *descriptor)
 {
     LispModule *module = (LispModule *)descriptor[LISP_CODE_MODULE];
     const LispNativeEntry *entries = (const LispNativeEntry *)(module->entries +
@@ -34,13 +34,45 @@ static LispFrame *native_frame(LispWorld *world, LispProcess *process, LispValue
     LispFrame *frame = lisp_push_native(world, process, function, entries, descriptor[LISP_CODE_COUNT],
                                        descriptor[LISP_CODE_SLOTS]);
     if (frame != NULL) {
-        const LispValue *fields = lisp_object(world, function, LISP_CLOSURE);
         for (uint32_t i = 0; i < descriptor[LISP_CODE_CAPTURES]; i++) {
-            lisp_native_write_slot(world, frame, i, fields[2u + i]);
+            lisp_native_write_slot(world, frame, i, closure[2u + i]);
         }
         module->native_entries++;
     }
     return frame;
+}
+
+bool lisp_native_enter_slots(LispWorld *world, LispProcess *process, LispFrame *caller)
+{
+    LispValue function = caller->slots[caller->call_function];
+    const LispValue *symbol = lisp_object(world, function, LISP_SYMBOL);
+    if (symbol != NULL) {
+        function = symbol[LISP_SYM_FUNCTION];
+        if (function == LISP_UNBOUND) {
+            return false;
+        }
+    }
+    const LispValue *closure = lisp_object(world, function, LISP_CLOSURE);
+    if (closure == NULL) {
+        return false;
+    }
+    const LispValue *descriptor = lisp_object(world, closure[0], LISP_NATIVE_CODE);
+    uint32_t count = caller->argument_count;
+    if (descriptor == NULL || descriptor[LISP_CODE_PARAMS] != LISP_UNBOUND ||
+        descriptor[LISP_CODE_ARGS] != count) {
+        return false;
+    }
+
+    LispFrame *child = native_frame(world, process, function, closure, descriptor);
+    if (child != NULL) {
+        child->return_slot = caller->result_slot;
+        const LispValue *arguments = caller->slots + caller->first_argument;
+        LispValue *slots = child->slots + descriptor[LISP_CODE_CAPTURES];
+        for (uint32_t i = 0; i < count; i++) {
+            lisp_store(world, &slots[i], arguments[i]);
+        }
+    }
+    return true;
 }
 
 static void plan_call(LispWorld *world, LispProcess *process, LispFrame *caller,
@@ -83,7 +115,7 @@ bool lisp_module_enter(LispWorld *world, LispProcess *process, LispFrame *caller
         lisp_error(world, "program-error: wrong number of native Lisp arguments");
         return true;
     }
-    LispFrame *frame = native_frame(world, process, function, descriptor);
+    LispFrame *frame = native_frame(world, process, function, closure, descriptor);
     if (frame != NULL) {
         caller->mode = 2;
         for (uint32_t i = 0; i < count; i++) {
@@ -99,7 +131,7 @@ static void enter_planned(LispWorld *world, LispProcess *process, LispFrame *pla
 {
     const LispValue *closure = lisp_object(world, plan->closure, LISP_CLOSURE);
     const LispValue *descriptor = lisp_object(world, closure[0], LISP_NATIVE_CODE);
-    LispFrame *frame = native_frame(world, process, plan->closure, descriptor);
+    LispFrame *frame = native_frame(world, process, plan->closure, closure, descriptor);
     if (frame == NULL) {
         return;
     }

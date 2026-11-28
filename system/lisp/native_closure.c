@@ -28,8 +28,9 @@ static LispValue *lexical_cell(LispWorld *world, LispFrame *frame, uint32_t slot
 
 LispValue lisp_native_read_lexical(LispWorld *world, LispFrame *frame, uint32_t slot)
 {
-    const LispValue *cell = lexical_cell(world, frame, slot);
-    return cell == NULL ? lisp_native_read_slot(world, frame, slot) : cell[0];
+    LispValue value = lisp_native_read_slot(world, frame, slot);
+    const LispValue *cell = lisp_object(world, value, LISP_CELL);
+    return cell == NULL ? value : cell[0];
 }
 
 void lisp_native_write_lexical(LispWorld *world, LispFrame *frame, uint32_t slot, uint32_t source)

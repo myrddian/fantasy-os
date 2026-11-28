@@ -1,4 +1,4 @@
-# 0031 · Blitter v2: a parallel graphics accelerator, and Copper targets for the glyph plane
+# 0031 · Blitter v2, raster scroll and Copper targets: freeing the CPU
 
 **Status:** Proposed. The owner decided on 2026-11-29 that the Blitter should be a parallel accelerator, not a fallback for what the CPU can't do. It works on graphics memory through its own ports, so every job it takes is CPU time handed back to the program. Items marked *ruling* were decided by the writer and are open to the owner's correction.
 
@@ -96,15 +96,46 @@ The display Copper gains three targets, applied per raster row like the presenta
 | `005` | GLYPH_CONTROL |
 | `006` | GLYPH_FONT |
 | `007` | GLYPH_ORIGIN |
+| `008` | RASTER_SCROLL |
 
 **What this enables:**
 - a different font, cell size or pixel offset per band of rows, for example a large Friendly title bar over 8 × 16 panes, or a status line in a 16 × 16 font;
 - the glyph plane turned off over a band, for a pixel area;
 - smooth vertical scrolling of a full-width band.
 
+**Raster scroll**, borrowed from the Amiga's per-row display pointers.
+- A new latched register, RASTER_SCROLL at `0FC` (`F005C0FC`), holds a signed X offset in bits 15:0 and a signed Y offset in bits 31:16.
+- Raster pixel (rx, ry) is read from framebuffer pixel `((rx + X) mod R, (ry + Y) mod R')` of the page being shown. The reset value is 0, which keeps today's picture.
+- As display Copper target `008`, it can change per raster row, which allows:
+  - **scrolling a band of pixels** with no copying: a pixel pane or a game area scrolls by changing its band's offset and drawing only the newly exposed rows, with the band acting as a ring buffer;
+  - **split screens**, with different parts of the framebuffer shown in different bands;
+  - **the Workbench drag**, where the shell is pulled down to reveal what is drawn lower in the framebuffer.
+- The offset applies to the raster only. The scene window and the glyph plane keep their own origins.
+
 Display palette targets (`100–1FF`) already give a different palette per row. The themes can use them for title-bar gradients and for more than 256 colours down the screen.
 
-### 5. FPGA cost
+### 5. Why two Copper lists, and windowed scenes
+
+The two lists belong to two different pictures, latched at two different times:
+- **The scene list** changes scene registers per scene row while the sprite and tile engine renders, for parallax, affine and raster effects inside the game image. It is latched at SUBMIT, so it follows the game's own frame rate.
+- **The display list** changes presentation, palette and, after this ADR, glyph and raster-scroll registers per raster row. It is latched at vertical blank, so it follows the screen.
+
+A game's effects therefore stay inside its image, and the screen's effects stay on the screen.
+
+This split already gives windowed scenes. The sprite and tile engine is separate from the raster ([peripherals v4](../../spec/devices/mmio-v4.md#presentation-and-composition)):
+- it renders a scene of up to 640 × 480 into its own private buffers;
+- composition places that scene anywhere on the 1024 × 768 raster through PRESENT_ORIGIN, at 1× or 2×;
+- it is clipped by the PRESENT_CLIP rectangle and shown only where the raster pixel equals PRESENT_KEY, so overlapping panels cover it.
+
+A 640 × 480 game can therefore run in any 1024 × 768 area. The gap is ownership, not hardware. Graphics belongs to one task as a whole, so a game in a pane needs a **scene lease**: the GUI keeps the raster, the presentation registers and the display list, and lends the scene engine to the pane's program, meaning:
+- the scene registers;
+- tiles, maps and sprites;
+- the scene palette;
+- the scene list.
+
+That lease, and who may use the Blitter while it is held, belongs to the GUI kernel work, ADR 0028 and Plan G1 (*ruling*: decided there, not here).
+
+### 6. FPGA cost
 
 | Part | Cost |
 | --- | --- |
@@ -112,11 +143,12 @@ Display palette targets (`100–1FF`) already give a different palette per row. 
 | Expand | A bit-select multiplexer and two colour registers in front of the write path |
 | Line | A Bresenham stepper: two error adders and a comparator |
 | Queue | A small descriptor-fetch state machine reading scratch through the Blitter's existing port |
-| Copper targets | Three more register destinations in the display list's decoder |
+| Copper targets | Four more register destinations in the display list's decoder |
+| Raster scroll | Two adders, with wrap, on the scanout's framebuffer address |
 
 None of this adds a bus master or a new memory port.
 
-### 6. Software
+### 7. Software
 
 - **Versions:**
   - peripherals v11 carries the register page, the operations, the queue and the Copper targets;
@@ -128,6 +160,7 @@ None of this adds a bus master or a new memory port.
   - `gfx_queue_begin`, `gfx_queue_add` and `gfx_queue_submit(flags)`. Flag `CONS32_GFX_AT_VBLANK` is the vertical-blank start.
 
   These are plain C over the registers. `BlitWait` from ADR 0030 waits for a queue's end.
+- **LIBGFX also gains** `gfx_raster_scroll(x, y)` and display-list helpers for the new targets.
 - **Measuring.** `make bench-video` adds Blitter v2 cases: a full-page expand, 1,000 lines, and a queue of 200 icon blits, each with its Blitter edges and the CPU edges spent issuing it. It is a measurement and never a test.
 
 ## Consequences

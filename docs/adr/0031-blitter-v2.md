@@ -87,7 +87,7 @@ The CPU writes descriptors with MOVEW ([ADR 0029](0029-fast-block-operations.md)
 
 **The Copper doesn't start blits** (*ruling*, keeping ADR 0017). The vertical-blank start covers the case that mattered on the Amiga, starting graphics work in step with the beam, without letting the Copper reach the Blitter.
 
-### 4. Copper targets for the glyph plane
+### 4. Copper display targets and raster scroll
 
 The display Copper gains three targets, applied per raster row like the presentation targets:
 

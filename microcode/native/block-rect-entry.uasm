@@ -44,11 +44,15 @@ rect_path_bytes:
     DEPOSIT A0 ONE 5 1 -> A52 RET               ; 32 bytes
 
 ; The source [A24, A44) and then the destination [A23, A43) must each lie in RAM or in one
-; device window, clear of the live data-stack homes [DSP, A15). M6 and M5 are the two ends.
+; device window, clear of the live data-stack homes [DSP, A15) and of the descriptor [D, D + 32),
+; which chunk ends rewrite. M6 and M5 are the two ends.
 rect_check_copy:
     SUB A20 M6 FLAGS                            ; C: the source ends in RAM
     IF NC CALL rect_window_source
-    SUB A44 DSP FLAGS                           ; C: it reaches DSP
+    SUB A24 TOS -> M7 FLAGS                     ; C: src at or above D
+    EXTRACT A0 M7 5 27 FLAGS IF NC JMP rect_source_low   ; Z: src inside the descriptor
+rect_source_high:
+    SUB A44 DSP FLAGS IF Z TRAP 15              ; C: it reaches DSP
     IF NC JMP rect_check_destination
     PASS_L A24 ZERO -> M4 IF Z JMP rect_check_destination
     SUB A15 M4 FLAGS                            ; C and NZ: it starts below the stack base
@@ -77,6 +81,11 @@ rect_destination_low:
     SUB TOS M5 FLAGS                            ; NC: D below the end
     PASS_M A0 ONE FLAGS IF NC TRAP 15
     JMP rect_destination_high
+; src lies below D: its end must not pass D.
+rect_source_low:
+    SUB TOS M6 FLAGS                            ; NC: D below the end
+    PASS_M A0 ONE FLAGS IF NC TRAP 15
+    JMP rect_source_high
 rect_destination_stack:
     SUB A43 DSP FLAGS                           ; Z: it ends at DSP
     PASS_L A23 ZERO -> M4 IF Z JMP rect_destination_clear

@@ -97,8 +97,8 @@ report_rects :: proc(system: ^machine.Machine) {
 		report_rect_row(system, row)
 	}
 	fmt.println()
-	fmt.printfln("%-12s %-9s %9s %8s %9s %9s  %s", "rectangle", "target", "edges", "edges/B",
-	             "max span", "ms/MiB", "target")
+	fmt.printfln("%-12s %-9s %9s %8s %9s %9s %9s  %s", "rectangle", "target", "edges", "edges/B",
+	             "first", "max span", "ms/MiB", "target")
 	for entry in rect_cases {
 		report_rect_case(system, entry)
 	}
@@ -110,6 +110,7 @@ report_rect_row :: proc(system: ^machine.Machine, row: Rect_Row) {
 	counts := [5]u32{1, 2, row.chunk, row.chunk + 1, row.chunk / 2}
 	cells: [5]string
 	totals: [5]u32
+	measured := [5]bool{}
 	for count, index in counts {
 		width := count * row.unit
 		src := u32(RECT_SOURCE) if row.opcode != .FILLR else 0x5a
@@ -123,10 +124,11 @@ report_rect_row :: proc(system: ^machine.Machine, row: Rect_Row) {
 		}
 		cells[index] = edge_text(spans[:])
 		totals[index] = sum(spans[:])
+		measured[index] = true
 	}
-	per_unit := f64(totals[2] - totals[4]) / f64(row.chunk - row.chunk / 2)
+	per_unit := per_unit_text(totals[2], totals[4], measured[2] && measured[4], f64(row.chunk - row.chunk / 2))
 	fmt.printfln("%-12s %-9s %8s %8s %9s %12s %9s  %s", row.name, row.target, cells[0], cells[1],
-	             cells[2], cells[3], fmt.tprintf("%.2f", per_unit), row.goal)
+	             cells[2], cells[3], per_unit, row.goal)
 }
 
 report_rect_case :: proc(system: ^machine.Machine, entry: Rect_Case) {
@@ -146,7 +148,7 @@ report_rect_case :: proc(system: ^machine.Machine, entry: Rect_Case) {
 		longest = max(longest, span)
 	}
 	total := sum(spans[:])
-	fmt.printfln("%-12s %-9s %9s %8s %9s %9s  %s", entry.name, entry.target, fmt.tprint(total),
-	             fmt.tprintf("%.2f", f64(total) / f64(bytes)), fmt.tprint(longest),
+	fmt.printfln("%-12s %-9s %9s %8s %9s %9s %9s  %s", entry.name, entry.target, fmt.tprint(total),
+	             fmt.tprintf("%.2f", f64(total) / f64(bytes)), fmt.tprint(spans[0]), fmt.tprint(longest),
 	             fmt.tprintf("%.1f", host), entry.goal)
 }

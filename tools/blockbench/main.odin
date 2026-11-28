@@ -96,6 +96,7 @@ edge_text :: proc(spans: []u32) -> string {
 report_row :: proc(system: ^machine.Machine, row: Row) {
 	cells: [4]string
 	totals: [4]u32
+	measured := [4]bool{}
 	for count, index in SMALL_COUNTS {
 		image := block_image(row.opcode, row.dst, row.src, count + row.reverse)
 		defer delete(image)
@@ -107,21 +108,21 @@ report_row :: proc(system: ^machine.Machine, row: Row) {
 		}
 		cells[index] = edge_text(spans[:])
 		totals[index] = sum(spans[:])
+		measured[index] = true
 	}
 	dst, src := large_operands(row)
 	image := block_image(row.opcode, dst, src, LARGE + row.reverse)
 	defer delete(image)
 	spans, ok := guest_spans(system, image, row.opcode)
 	defer delete(spans)
-	// Within a chunk, and averaged over a long block with its chunk re-dispatches.
-	chunk := f64(totals[2] - totals[1]) / 30
-	marginal := f64(sum(spans[:]) - totals[0]) / (LARGE - 1)
 	host, host_ok := host_ms_per_mib(system, image, LARGE * row.unit_bytes)
 	if !ok || !host_ok {
 		fmt.printfln("%-10s %-9s the %d-unit run failed", row.name, row.target, LARGE)
 		return
 	}
+	// Within a chunk, and averaged over a long block with its chunk re-dispatches.
+	chunk := per_unit_text(totals[2], totals[1], measured[2] && measured[1], 30)
+	marginal := per_unit_text(sum(spans[:]), totals[0], measured[0], LARGE - 1)
 	fmt.printfln("%-10s %-9s %8s %8s %9s %12s %9s %9s %9s  %s", row.name, row.target,
-	             cells[0], cells[1], cells[2], cells[3], fmt.tprintf("%.2f", chunk),
-	             fmt.tprintf("%.2f", marginal), fmt.tprintf("%.1f", host), row.goal)
+	             cells[0], cells[1], cells[2], cells[3], chunk, marginal, fmt.tprintf("%.1f", host), row.goal)
 }

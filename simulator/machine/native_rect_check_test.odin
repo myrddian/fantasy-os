@@ -127,3 +127,29 @@ rect_stale_continuation_marker_is_ignored :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+// A source over the descriptor's 32 bytes traps too, so the copied bytes never depend on where
+// the chunk ends, which rewrite words 0, 1, 5 and 6, fall.
+@(test)
+rect_source_over_the_descriptor_traps :: proc(t: ^testing.T) {
+	over := [?]Rect{
+		{RECT_TARGET, RECT_DESC + 8, 64, 64, 4, 1, 0, 0},
+		{RECT_TARGET, RECT_DESC + 31, 64, 64, 1, 1, 0, 0},
+		{RECT_TARGET, RECT_DESC - 4, 64, 64, 8, 1, 0, 0},
+		{RECT_TARGET, RECT_DESC - 64, 64, 64, 4, 2, 0, 0},
+	}
+	for rect, index in over {
+		for opcode in ([?]u32{MOVER, MOVEK}) {
+			testing.expectf(t, expect_rect_trap(t, opcode, RECT_DESC, rect), "case %d op %02X", index, opcode)
+		}
+	}
+	beside := [?]Rect{
+		{RECT_TARGET, RECT_DESC + 32, 64, 64, 16, 3, 0, 0},
+		{RECT_TARGET, RECT_DESC - 64, 64, 64, 64, 1, 0, 0},
+	}
+	for rect in beside {
+		for opcode in ([?]u32{MOVER, MOVEK}) {
+			expect_rect_result(t, opcode, rect)
+		}
+	}
+}

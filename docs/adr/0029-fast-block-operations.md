@@ -73,7 +73,7 @@ The descriptor is 8 words:
 
 - every row of both rectangles stays inside RAM, or inside one device window;
 - the rectangle spans do not meet the live data-stack homes or the current opcode word (the checks are span-based);
-- a destination that meets the descriptor's 32 bytes traps with reason 15;
+- a source or destination that meets the descriptor's 32 bytes traps with reason 15 (ruling R12), since chunk ends rewrite words 0, 1, 5 and 6;
 - **overlap (ruling R4).** With equal strides, only a true intersection of source and destination rows traps. With unequal strides, meeting spans trap, as the Blitter's result 5 does.
 
   The GUI never needs an overlapping rectangle copy (*ruling*). Scrolling uses MOVEW, which handles overlap.
@@ -145,7 +145,7 @@ Rectangles: MOVER 320 × 240 to the draw page is 2.56 edges per byte (59.3 ms/Mi
 
 ## Consequences
 
-- **Bulk work speeds up without source changes.** Everything that calls `memcpy`, `memmove` or `memset` gets faster: libc, Lisp, the consoles, LIBGFX uploads and the GUI's pause save.
+- **Bulk work speeds up without source changes.** Everything that calls `memcpy`, `memmove` or `memset` in libc gets faster: Lisp, LIBGFX uploads and the GUI's pause save. The kernel still links the scalar runtime, and its console scroll uses neither call; that work moves to the G1 console plan (ruling R14).
 - **The CPU becomes a blitter that can read RAM.** Pixel panes, icons and sprites can be drawn from RAM onto the framebuffer, which makes a Blitter change optional rather than required.
 - **A hard fault reports less.** It no longer gives the exact unit, but the fault address does.
 - **The microcode grows** by a few hundred microwords in a 4,096-word control store.

@@ -3,6 +3,7 @@ package blockbench
 // The two measurements: exact guest edges from the block's dispatch to HALT's, and host time on
 // the headless batched loop.
 
+import "core:fmt"
 import "core:time"
 import "cons32:native"
 import "cons32:simulator/machine"
@@ -76,4 +77,13 @@ sum :: proc(spans: []u32) -> (total: u32) {
 		total += span
 	}
 	return
+}
+
+// Edges per unit between a larger run and a smaller one, or "-" when either run faulted, so a
+// faulted run never prints a wrapped difference.
+per_unit_text :: proc(more, fewer: u32, ok: bool, units: f64) -> string {
+	if !ok || more < fewer {
+		return "-"
+	}
+	return fmt.tprintf("%.2f", f64(more - fewer) / units)
 }

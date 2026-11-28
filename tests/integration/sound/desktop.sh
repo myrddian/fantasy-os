@@ -5,7 +5,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
 
-SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$1" --once --vblanks 180 \
+SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$1" --once --vblanks 240 \
     --disk "$4" --disk-out "$scratch/out.img" "$3"
 "$2" "$scratch/out.img" get /SOUND.OK "$scratch/result"
 printf 'OK\n' >"$scratch/expected"

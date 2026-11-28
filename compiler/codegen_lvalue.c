@@ -124,8 +124,10 @@ void gen_assign(Gen *g, Node *n, int want)
 static void gen_operate(Gen *g, Node *n)
 {
     gen_convert(g, n->lhs->type, n->op_type);
-    gen_expr(g, n->rhs);
-    gen_binop(g, n->binop, n->op_type);
+    if (!gen_divide_rhs(g, n->binop, n->op_type, n->rhs)) {
+        gen_expr(g, n->rhs);
+        gen_binop(g, n->binop, n->op_type);
+    }
     gen_convert(g, n->op_type, n->lhs->type);
 }
 

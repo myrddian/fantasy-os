@@ -225,6 +225,7 @@ int sema_check(Program *p);
 
 /* const_eval.c: values are 32-bit patterns returned sign-extended, so (uint32_t) recovers them. */
 long const_eval(Node *n, int *ok);
+uint32_t const_eval_codegen(Node *n, int *ok);
 /* An arithmetic or address constant: *sym is NULL for a plain integer. */
 int const_eval_reloc(Node *n, Obj **sym, long *offset);
 

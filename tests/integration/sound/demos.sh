@@ -10,7 +10,7 @@ check_demo() {
         "$mcp" --disk "$disk" "$1" <<'JSON'
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"demo-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
-{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":30000000}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":50000000}}}
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"sound_measure","arguments":{"clocks":1600000}}}
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"console_type","arguments":{"text":"\u0003"}}}
 {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":10000000}}}

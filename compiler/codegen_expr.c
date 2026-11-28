@@ -34,8 +34,10 @@ static void gen_rhs_op(Gen *g, Node *b)
         gen_op(g, OP_SHL);
         return;
     }
-    gen_expr(g, b->rhs);
-    gen_binop(g, b->kind, b->kind >= ND_EQ ? b->lhs->type : b->type);
+    if (!gen_divide_rhs(g, b->kind, b->type, b->rhs)) {
+        gen_expr(g, b->rhs);
+        gen_binop(g, b->kind, b->kind >= ND_EQ ? b->lhs->type : b->type);
+    }
 }
 
 static void gen_chain(Gen *g, Node *n)
@@ -44,11 +46,13 @@ static void gen_chain(Gen *g, Node *n)
     Node *cur = n;
     int i;
 
-    while (is_plain_binary(cur->kind)) {
+    while (is_plain_binary(cur->kind) && !gen_fold_divide(g, cur)) {
         gen_spine_push(g, cur);
         cur = cur->lhs;
     }
-    gen_expr(g, cur);
+    if (!is_plain_binary(cur->kind)) {
+        gen_expr(g, cur);
+    }
     for (i = g->spine_len - 1; i >= base; i--) {
         gen_rhs_op(g, g->spine[i]);
     }

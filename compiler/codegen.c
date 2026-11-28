@@ -108,6 +108,9 @@ static void gen_function(Gen *g, Obj *fn)
         gen_return(g, NULL); /* the end of the body is reachable */
     }
     g->im->code[enter].imm = g->frame;
+    if (g->frameless_leaves) {
+        gen_omit_leaf_frame(g, enter);
+    }
     g->fn = NULL;
 }
 
@@ -192,7 +195,8 @@ static void gen_program(Gen *g)
     gen_static_objects(g);
 }
 
-int codegen(Program *p, Image *out, int object, int no_start)
+int codegen(Program *p, Image *out, int object, int no_start, int frameless_leaves,
+            int inline_static_leaves)
 {
     Gen g;
     int i;
@@ -202,6 +206,8 @@ int codegen(Program *p, Image *out, int object, int no_start)
     g.im = out;
     g.object = object;
     g.no_start = no_start;
+    g.frameless_leaves = frameless_leaves;
+    g.inline_static_leaves = inline_static_leaves;
     g.ids = malloc(sizeof *g.ids * (size_t)(p->next_id + 1));
     g.slots = malloc(sizeof *g.slots * (size_t)(p->next_id + 1));
     if (g.ids == NULL || g.slots == NULL) {

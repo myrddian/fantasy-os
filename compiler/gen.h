@@ -51,6 +51,8 @@ typedef struct Gen {
     int helpers[HELPER_COUNT]; /* image ids, or -1 until first used */
     int object; /* -c: __cc_entry replaces the startup and externals may stay undefined */
     int no_start; /* -nostart: the program must define _start */
+    int frameless_leaves;
+    int inline_static_leaves;
 } Gen;
 
 /* codegen.c */
@@ -64,6 +66,9 @@ int32_t gen_slot(Gen *g, const Obj *obj);
 void gen_internal_error(const Node *n, const char *what);
 void *gen_grow(void *data, int *cap, int need, size_t size);
 int gen_spine_push(Gen *g, Node *n);
+
+/* codegen_leaf.c */
+void gen_omit_leaf_frame(Gen *g, int enter);
 
 /* codegen_symbols.c */
 int gen_obj_ref(Gen *g, Obj *obj);
@@ -89,6 +94,8 @@ void gen_branch_false(Gen *g, Node *n, int label);
 /* codegen_ops.c */
 void gen_convert(Gen *g, const Type *from, const Type *to);
 void gen_binop(Gen *g, NodeKind kind, const Type *type);
+int gen_fold_divide(Gen *g, Node *n);
+int gen_divide_rhs(Gen *g, NodeKind kind, const Type *type, Node *rhs);
 void gen_add_const(Gen *g, uint32_t v);
 
 /* codegen_lvalue.c */
@@ -105,6 +112,9 @@ void gen_call(Gen *g, Node *n);
 void gen_va_start(Gen *g, Node *n);
 void gen_va_arg(Gen *g, Node *n);
 void gen_prologue_args(Gen *g, Obj *fn);
+
+/* codegen_inline.c */
+int gen_inline_static_call(Gen *g, Node *call, const Obj *callee);
 
 /* codegen_record.c */
 void gen_copy(Gen *g, const Type *t);

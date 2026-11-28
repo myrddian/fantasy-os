@@ -20,6 +20,8 @@ const char options_usage[] =
     "            for a v4 machine\n"
     "  --isa=5   write a native ISA v5 image or a v5 object with pair-context operations\n"
     "  --isa=5.1 write a native ISA v5.1 image or object\n"
+    "  --frameless-leaves  omit eligible private leaf frames in a --compile-all native image\n"
+    "  --inline-static-leaves  inline eligible private calls in a --compile-all native image\n"
     "  -nostart  leave out the runtime's start.c: the program defines _start; in an object,\n"
     "            __cc_entry calls _start\n";
 
@@ -88,6 +90,10 @@ static int parse_option(Options *opt, int argc, char **argv, int i)
         opt->check_only = 1;
     } else if (strcmp(arg, "-nostart") == 0) {
         opt->no_start = 1;
+    } else if (strcmp(arg, "--frameless-leaves") == 0) {
+        opt->frameless_leaves = 1;
+    } else if (strcmp(arg, "--inline-static-leaves") == 0) {
+        opt->inline_static_leaves = 1;
     } else if (strncmp(arg, "--isa=", 6) == 0) {
         return parse_isa(opt, arg + 6);
     } else if (strcmp(arg, "-I") == 0 || strcmp(arg, "-o") == 0) {
@@ -117,6 +123,12 @@ static int check_combinations(Options *opt)
     /* Per file the result is an object, except for the outputs that are not one. */
     opt->object = opt->compile_all ? opt->object_flag
                                    : !(opt->assembly_only || opt->preprocess_only || opt->check_only);
+    if ((opt->frameless_leaves || opt->inline_static_leaves) && (!opt->compile_all || opt->object)) {
+        const char *mode = opt->frameless_leaves ? "--frameless-leaves" : "--inline-static-leaves";
+
+        diag_error(NULL, 0, 0, "%s needs --compile-all and no -c", mode);
+        return 0;
+    }
     /* Layout-aware kernels use v4 or later object code (spec/abi/elf-v1.md). */
     if (opt->object && opt->isa == 3) {
         diag_error(NULL, 0, 0, "--isa=3 needs --compile-all and no -c: ELF objects hold native ISA "

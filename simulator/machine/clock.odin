@@ -31,6 +31,9 @@ clock_edge :: proc(machine: ^Machine, trace_bus: Bus_Trace) -> cpu.Event {
 	if event == .Idle {
 		return event
 	}
+	if machine.profile.active {
+		profile_edge(machine)
+	}
 	cpu.cons32_devices_tick(&machine.devices[0])
 	if request.command != .Idle && trace_bus != nil {
 		trace_bus({

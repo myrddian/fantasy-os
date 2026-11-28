@@ -48,12 +48,41 @@ Memory below RSP is not preserved by anyone: an interrupt pushes its return addr
 
 ## Frames
 
-Every compiled function begins with `ENTER m` and leaves through `LEAVE` and `RET`. The frame layout of the ISA applies: the saved FP is at FP, the return address at FP + 4, and the m bytes of locals at FP − m through FP − 1.
+By default, every compiled function begins with `ENTER m` and leaves through `LEAVE` and `RET`. The frame layout of the ISA places the saved FP at FP, the return address at FP + 4, and the m bytes of locals at FP − m through FP − 1.
 
 - **Parameters.** Right after `ENTER`, and after the variadic copy below, the callee pops its arguments into frame slots with `STL`, last word first, then the result pointer, if any, into its own slot. A record parameter's word k lands at slot + 4k, which makes the slot a copy of the record.
 - **Locals.** Every automatic object lives in the frame: parameters, block-scope variables, compound literals, the hidden buffers for record results, and compiler temporaries. Each gets a slot of ⌈size / 4⌉ words at a 4-byte-aligned address below FP. `LEAL` gives its real RAM address, so taking the address of any local is valid for the object's lifetime. A narrow scalar occupies the low bytes of its slot and is always accessed through `LEAL` and a narrow load or store.
 - **Slot order** is private to the function: callers, debuggers and the runtime may rely only on the saved FP chain at FP and the return address at FP + 4. Code generator v1 assigns slots downward from FP − 4 in the order of the function's locals list, parameters first.
 - **The data stack** holds only expression temporaries. Between two statements a function's own part of the data stack is empty, so `break`, `continue`, `goto` and `return` never leave words behind.
+
+### Private frameless leaves
+
+`--compile-all --frameless-leaves` lets a native image omit `ENTER 0` and `LEAVE` for an internal
+function with an explicit no-argument prototype and no frame slots. Only generated stack
+arithmetic, local branches and ordinary returns qualify. Functions whose emitted instructions access memory, perform a native divide,
+call other functions, manipulate native context or contain inline assembly keep their frames.
+The runtime, interrupt handlers, public functions and ELF objects use the default layout.
+
+`CALL` and `CALLI` still save the return address, and `RET` restores it. FP still describes the
+nearest materialized caller frame while the leaf runs. The debugger tracks the current leaf PC
+and can step over its call, while a physical frame walk lists the caller and the outer frames.
+Each eligible call uses one fewer return-stack word, which can affect the point at which a deep
+call chain exhausts the return stack.
+
+### Inlined private calls
+
+`--compile-all --inline-static-leaves` can substitute the return expression of an internal
+function at a direct call in a native image. Eligible functions have an explicit prototype,
+zero or one integer parameter, one return of at most 12 integer expression nodes and no local
+objects beyond the parameter. An eligible expression uses its parameter exactly once, as its
+first value. This preserves the argument's evaluation and conversion on the original caller's
+stack. Constants, casts and integer arithmetic qualify. Memory accesses, division, remainder,
+calls, native builtins, short-circuit operators and volatile parameters keep the ordinary call.
+
+The compiler still emits the function for indirect callers and address uses. The debugger can
+step over calls that remain. It reports inlined instructions at the caller's addresses, without
+a call frame for the inlined expression. This option and private frameless leaves can be selected
+independently. The default compiler output and ELF object calling convention use ordinary calls.
 
 ### Records in memory
 

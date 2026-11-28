@@ -77,6 +77,7 @@ restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	copy(machine.ram, data[layout.ram_start:ram_end])
 	copy(machine.rom, data[ram_end:ram_end + cpu.ROM_BYTES])
 	copy(machine.devices, devices)
+	machine.profile = {}
 	update_bus_profile_version(machine, u32(words[SNAPSHOT_CPU_PROFILE_WORD]))
 	return true
 }

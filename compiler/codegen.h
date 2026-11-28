@@ -15,7 +15,10 @@
  * and the layout names may stay undefined, as unplaced named symbols.
  *
  * With no_start set (-nostart) the program must define _start, which the startup code calls.
+ * With frameless_leaves set, private native-image leaves may omit their physical frame.
+ * With inline_static_leaves set, eligible direct private calls emit their scalar return value.
  */
-int codegen(Program *p, Image *out, int object, int no_start);
+int codegen(Program *p, Image *out, int object, int no_start, int frameless_leaves,
+            int inline_static_leaves);
 
 #endif

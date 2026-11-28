@@ -33,11 +33,27 @@ total=$("$1" --native "$scratch/loop.c32n" --max-clocks 4000000 | sed -n 's/^Hal
 test -n "$total"
 test "$total" -gt 4096
 "$1" --native "$scratch/loop.c32n" --max-clocks "$((total + 100))" | grep -q '^Halted at'
+"$1" --native "$scratch/loop.c32n" --profile "$scratch/profile.json" > "$scratch/out"
+grep -q '^Halted at' "$scratch/out"
+if grep -q '^clock ' "$scratch/out"; then
+    exit 1
+fi
+jq -e --argjson total "$total" '
+    .version == 1 and (.active | not) and .start_clock == 0 and .end_clock == $total and
+    .dispatches == 50001 and .trailing_opcode == 0 and .trailing_clocks == 1 and .next_opcode == 256 and
+    .leading_clocks + .attributed_clocks + .trailing_clocks == $total and
+    ([.opcodes[].dispatches] | add) == 50001 and ([.opcodes[].completed_intervals] | add) == 50000 and
+    (.["attributed_clocks"] as $clocks | ([.opcodes[].clocks] | add) == $clocks) and
+    ([.opcodes[] | select(.mnemonic == "JMP") | .dispatches] == [9999])
+' "$scratch/profile.json" >/dev/null
 status=0
-"$1" --native "$scratch/loop.c32n" --max-clocks "$((total / 2))" > "$scratch/out" 2> "$scratch/err" || status=$?
+"$1" --native "$scratch/loop.c32n" --max-clocks "$((total / 2))" --profile "$scratch/partial.json" \
+    > "$scratch/out" 2> "$scratch/err" || status=$?
 test "$status" -eq 1
 grep -q 'Clock budget exhausted' "$scratch/err"
 grep -q ' at uPC=.* after ' "$scratch/out"
+jq -e --argjson end "$((total / 2))" '(.active | not) and .end_clock == $end and .dispatches < 50001' \
+    "$scratch/partial.json" >/dev/null
 status=0
 "$1" --native "$scratch/loop.c32n" --clocks 100 --max-clocks 100 > /dev/null 2> "$scratch/err" || status=$?
 test "$status" -eq 2

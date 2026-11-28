@@ -25,6 +25,9 @@ void gen_call(Gen *g, Node *n)
     Node *arg;
     int i = 0;
 
+    if (g->inline_static_leaves && callee != NULL && gen_inline_static_call(g, n, callee)) {
+        return;
+    }
     if (type_is_record(n->type)) {
         if (n->obj == NULL) {
             gen_internal_error(n, "a record result outside a function");

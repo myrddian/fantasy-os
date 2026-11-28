@@ -36,7 +36,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
         test-tools test-tools-text test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
         test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-video test-gfx-demos \
-        test-libsnd test-block-access test-device-profile bench-libc-profile \
+        test-libsnd test-block-access test-device-profile bench-libc-profile bench-native-profile \
         test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
         test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-conditions test-lisp-band \
         test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop demo-lisp-av \
@@ -256,6 +256,17 @@ build/sound-channel.c32n: tests/compiler/programs/sound_channel.c build/cons32cc
 
 test-sound: build/cons32-monitor build/sound-channel.c32n build/display-demo.c32n
 	sh tests/integration/sound.sh build/cons32-monitor build/sound-channel.c32n build/display-demo.c32n
+
+build/profile-mix.c32n: tests/benchmarks/mix.c build/cons32cc $(COMPILER_RUNTIME)
+	build/cons32cc --compile-all $< -o $@
+
+build/profile-fib.c32n: tests/compiler/programs/fib.c build/cons32cc $(COMPILER_RUNTIME)
+	build/cons32cc --compile-all $< -o $@
+
+bench-native-profile: build/cons32-monitor build/cons32-mcp build/profile-mix.c32n \
+                      build/profile-fib.c32n build/sound-channel.c32n build/kernel.c32n \
+                      build/cons32-disk build/system.img build/programs/LISP build/ld-symbols
+	sh tests/benchmarks/native-profile.sh build
 
 build/graphics-fixture.c32n: tests/integration/graphics/fixture.c build/cons32cc $(COMPILER_RUNTIME)
 	build/cons32cc --compile-all $< -o $@

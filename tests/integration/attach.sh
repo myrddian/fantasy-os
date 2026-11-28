@@ -114,7 +114,7 @@ printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}' >&3
 
 request tools/list '{}'
 expect '[.result.tools[].name] | (index("console_read") != null) and (index("machine_pause") != null) and
-    (index("video_inspect") != null) and
+    (index("video_inspect") != null) and (index("profile_start") != null) and
     (index("machine_reset") == null) and (index("sound_measure") == null)'
 wait_console '.result.structuredContent.lines | .[0] == "CONS-32 kernel 2" and any(. == "/>")'
 tool task_list
@@ -130,8 +130,12 @@ expect '.result.structuredContent | .width == 640 and .height == 480 and .frame 
     (.raster_640.active | not) and (.blitter.busy | not)'
 tool machine_status
 expect ".result.structuredContent | .paused and .clocks == $paused_clock"
+tool profile_start
+expect ".result.structuredContent | .active and .start_clock == $paused_clock and .dispatches == 0"
 tool step_native
 expect ".result.structuredContent | .paused and .clocks > $paused_clock"
+tool profile_read
+expect '.result.structuredContent | .active and .dispatches == 1 and .end_clock > .start_clock'
 
 tool symbol_lookup '{"name":"Print"}'
 target=$(jq -er '.result.structuredContent.target | select(. > 0)' "$scratch/reply")
@@ -151,12 +155,18 @@ while [ "$break_attempt" -lt 40 ]; do
     sleep 0.05
 done
 expect ".result.structuredContent | .paused and .pc == $target"
+break_clock=$(jq -er '.result.structuredContent.clocks' "$scratch/reply")
+tool profile_stop
+expect ".result.structuredContent | (.active | not) and .dispatches > 1 and .end_clock == $break_clock and
+    .leading_clocks + .attributed_clocks + .trailing_clocks == .end_clock - .start_clock"
 tool breakpoint_clear "{\"address\":$target}"
 expect '.result.structuredContent.breakpoints == []'
 tool machine_resume
 expect '.result.structuredContent.paused == false'
 wait_console '.result.structuredContent.lines | any(. == "/> ls") and any(. == "BIN/") and any(. == "/>")'
 bin_row=$(jq -er '.result.structuredContent.lines | index("BIN/")' "$scratch/reply")
+tool profile_read
+expect ".result.structuredContent | (.active | not) and .end_clock == $break_clock"
 
 stop_desktop
 [ -f "$scratch/screen.ppm" ] || fail "no desktop framebuffer was exported"

@@ -218,6 +218,8 @@ cons32cc --compile-all [-HC | -std=c] [-c | -S | -E] [--check] [--isa=3|4] [-nos
 | `--isa=4` | Write a [native ISA v4](spec/isa/native-v4.md) image: v3 with the layout of the RAM size, whose heap runs up to DS_LIMIT. An object built with it may use the v3 opcodes and runs only on a v4 machine |
 | `-nostart` | Leave the runtime's `start.c` out. The program defines `_start`, and may define `abort`, `exit` and `abs`. In an object, the file that defines `_start` is the program object, and its `__cc_entry` is `CALL _start; HALT` |
 | `-I dir` | Add an include directory, searched before the runtime headers |
+| `--frameless-leaves` | Allow eligible private leaves in `--compile-all` native images to omit their physical frames. [Frame rules](spec/abi/c-calling-v1.md#private-frameless-leaves) |
+| `--inline-static-leaves` | Inline eligible private integer calls in `--compile-all` native images. [Inlining rules](spec/abi/c-calling-v1.md#inlined-private-calls) |
 | `-o out` | Name the output. The default is the stem plus `.o` per file, `a.c32n` with `--compile-all`, `a.s32` with `-S` and `a.o` with `--compile-all -c` |
 
 With `--compile-all` the files given form one program, and one program may mix both dialects. Diagnostics are `file:line:col: error: message` on standard error, up to 20 before the compiler stops, and the exit status is 0 on success and 1 on any error.
@@ -380,6 +382,34 @@ On a disassembly line the left button selects the line, marked `>`, and toggles 
 When a breakpoint is hit, a step over or run to arrives, a trap is delivered in a stepped-over call, or the machine halts or faults, the command row says so. On a high-DPI display the window is drawn at a whole number of device pixels per point, with the font sharp at 1:1 in points.
 
 While the debugger is paused, the machine advances no clocks, the sound stops and the game window keeps its last frame. A breakpoint, a finished step over or run to, a halt or a fault pauses it. Closing the window lets the machine run on without breakpoints, as it does without the debugger, and the breakpoints come back when it opens again. Opening, pausing, stepping and continuing never change what the program computes. The debugger is not available with `--once`, which rejects `--debug`, and F12 is then an ordinary key.
+
+## Profile native execution
+
+Use `--profile FILE` to export a JSON histogram of native instructions. A profile without an
+explicit budget runs untraced until halt, fault, or the default 4,294,967,295-edge budget.
+Use `--max-clocks N`, `--clocks N` or `--vblanks N` to choose a different endpoint.
+
+```sh
+make build/cons32-monitor build/profile-fib.c32n
+build/cons32-monitor --native build/profile-fib.c32n --profile build/fib-profile.json
+make bench-native-profile
+```
+
+The benchmark target writes four verified workload profiles under `build/native-profile/`.
+Headless and attached MCP sessions expose `profile_start`, `profile_read`, and `profile_stop`.
+Start at the current clock, advance the machine normally, then stop to freeze the counters.
+`profile_start` takes no arguments. For reads and stops, `from_opcode` is an optional inclusive
+cursor from 0 to 255. Continue reading with the returned `next_opcode` until it is 256. Stop
+before reading multiple pages to get totals from the same edge.
+
+The version 1 report counts successful dispatches and attributes each complete interval to the
+opcode dispatched at its beginning. This includes any intervening fetch, spill, fill, or
+interrupt work. Each opcode row has `dispatches`, `completed_intervals`, and `clocks`. The
+`leading_clocks` before the first observed dispatch and `trailing_clocks` after the last one
+remain separate from `attributed_clocks`. For the mean clocks per completed interval, divide
+`attributed_clocks` by the sum of `completed_intervals`. A reset, successful image replacement,
+or restore clears the host profile. Saving a machine snapshot leaves the profile active.
+[Native density benchmarks and implementation plan](docs/superpowers/plans/2026-11-28-native-density.md)
 
 ## Pause and resume
 

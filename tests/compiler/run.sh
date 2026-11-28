@@ -89,6 +89,8 @@ directives() {
 . "$here/run_elf.sh"
 # shellcheck source=tests/compiler/run_options.sh
 . "$here/run_options.sh"
+# shellcheck source=tests/compiler/run_leaf_optimizations.sh
+. "$here/run_leaf_optimizations.sh"
 
 # Checks that a compile of FILE (named NAME) exited with STATUS 1 and printed every `// error:` text.
 check_errors() {
@@ -259,6 +261,8 @@ for file in "$here"/preproc/*.c "$here"/preproc/*.HC; do
 done
 run_elf_tests
 run_option_tests
+run_leaf_test --frameless-leaves frameless_leaf
+run_leaf_test --inline-static-leaves inline_static_leaf
 
 echo "compiler tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

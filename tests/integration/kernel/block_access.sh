@@ -98,6 +98,10 @@ keys '(copy-string-range \"x\" '
 clocks "$STEP_CLOCKS"
 cmd '2 \"x\" 0 1)'
 cmd '(fill-vector-range 4096 0 8 1)'
+cmd '(rect-probe)' 50000000
+cmd '(rect-stride-error)'
+cmd '(rect-bounds-error)'
+cmd '(rect-overlap-error)'
 cmd ':quit'
 finish "$scratch/blocks.img"
 
@@ -107,6 +111,12 @@ expect_lines 4 'LISP> (copy-string-range "x" 2 "x" 0 1)' 'LISP>' \
     'Error: index-error: sequence range is out of bounds'
 expect_lines 5 'LISP> (fill-vector-range 4096 0 8 1)' 'LISP>' \
     'Error: type-error: wrong sequence type for range operation'
-expect_lines 6 'LISP> :quit' '/>' 'exit 0'
+expect_lines 6 'LISP> (rect-probe)' 'LISP>' '(1 9 9 1 9 7 1 0 7 7)'
+expect_lines 7 'LISP> (rect-stride-error)' 'LISP>' \
+    'Error: index-error: rectangle stride is below its width'
+expect_lines 8 'LISP> (rect-bounds-error)' 'LISP>' 'Error: index-error: rectangle is out of bounds'
+expect_lines 9 'LISP> (rect-overlap-error)' 'LISP>' \
+    'Error: index-error: overlapping rectangles need equal strides'
+expect_lines 10 'LISP> :quit' '/>' 'exit 0'
 
-echo 'block access: guest C/HolyC32 ELF parity, residuals, exact replies, libc and Lisp ranges passed'
+echo 'block access: guest C/HolyC32 ELF parity, residuals, exact replies, libc, Lisp ranges and rectangles passed'

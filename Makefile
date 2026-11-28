@@ -142,8 +142,9 @@ bench-console: build/cons32-consolebench build/kernel-console-bench.c32n
 build/cons32-blockbench: $(MACHINE_SOURCES) $(wildcard tools/blockbench/*.odin) build/libcons32.a
 	$(ODIN) build tools/blockbench $(ODIN_FLAGS) $(ODIN_STYLE) -vet -o:speed -out:$@
 
-bench-blocks: build/cons32-blockbench
-	build/cons32-blockbench
+# The Lisp rows boot the kernel on a disk whose session is /BIN/TST/LISPBLOCK.
+bench-blocks: build/cons32-blockbench build/kernel.c32n build/bench-lisp-blocks.img
+	build/cons32-blockbench build/kernel.c32n build/bench-lisp-blocks.img
 
 demo: build/cons32-monitor
 	build/cons32-monitor
@@ -620,7 +621,7 @@ TOOL_HELPERS = system/tools/tool.HC system/tools/path.HC system/tools/match.HC
 MOD_SOURCES = system/sound/mod_playback.HC
 COPBLIT_SOURCES = $(wildcard system/graphics/*.c)
 LISP_SOURCES = $(wildcard system/lisp/*.c)
-LISP_HEADERS = $(wildcard system/lisp/*.h)
+LISP_HEADERS = $(wildcard system/lisp/*.h) system/include/cons32_block.h
 LISP_CORE = $(filter-out system/lisp/repl.c,$(LISP_SOURCES))
 LISP_COMPILER = $(wildcard system/lisp/compiler/*.LSP)
 LISP_CACHE = build/COMP.B2 build/PRE.B2 build/COND.B2
@@ -677,7 +678,7 @@ build/tst-objs/%.o: tests/kernel/programs/%.HC $(KERNEL_HEADERS) $(SYSTEM_HEADER
 build/tst-objs/argvq.o: tests/kernel/programs/argv.c
 
 build/tst-objs/lispseed.o build/tst-objs/lispproc.o build/tst-objs/lispgc.o build/tst-objs/lispgcedge.o \
-        build/tst-objs/lispmod.o build/tst-objs/lispfix.o: build/tst-objs/%.o: \
+        build/tst-objs/lispmod.o build/tst-objs/lispfix.o build/tst-objs/lispblock.o: build/tst-objs/%.o: \
         tests/kernel/programs/%.c $(LISP_CORE) $(LISP_HEADERS) \
                           $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
 	mkdir -p $(@D)
@@ -1198,6 +1199,13 @@ build/bench-soccer.img: build/system.img build/cons32-disk build/bench-soccer/DU
 	cp $< $@.tmp
 	build/cons32-disk $@.tmp put build/bench-soccer/DUEL /DEMO/DUEL
 	printf 'SESSION=/DEMO/DUEL\n' > $@.cfg
+	build/cons32-disk $@.tmp write $@.cfg /SYS/BOOT.CFG
+	rm -f $@.cfg
+	mv $@.tmp $@
+
+build/bench-lisp-blocks.img: build/system.img build/cons32-disk
+	cp $< $@.tmp
+	printf 'SESSION=/BIN/TST/LISPBLOCK\n' > $@.cfg
 	build/cons32-disk $@.tmp write $@.cfg /SYS/BOOT.CFG
 	rm -f $@.cfg
 	mv $@.tmp $@

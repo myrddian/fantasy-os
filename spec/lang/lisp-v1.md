@@ -114,6 +114,19 @@ On the v5.1 runtime, byte and string transfers use the corresponding native bloc
 their checked untagged payloads. Vector operations apply the collector's write barrier to each
 changed slot. The legacy runtime uses scalar transfers with the same Lisp contract.
 
+`COPY-BYTE-RECT` and `FILL-BYTE-RECT` treat byte vectors as 2D byte arrays, for sprite and tile
+editors: a rectangle is `width` bytes in each of `rows` rows, the first at a start index and each
+next row `stride` bytes on. `COPY-BYTE-RECT` takes destination, destination start, destination
+stride, source, source start, source stride, width, rows and an optional key byte, and skips
+source bytes equal to the key when one is given. `FILL-BYTE-RECT` takes destination, start,
+stride, a byte value from 0 through 255, width and rows. Each returns the destination. A zero
+width or zero rows changes nothing. Otherwise a stride below the width is an `index-error`, and
+so is a rectangle that leaves its vector. Rectangles in one vector whose spans meet are copied in
+address order, as memmove would, when their strides are equal, and are an `index-error`
+otherwise. All checks precede a mutation. On CONS-32 the transfers are `MOVER`, `MOVEK` and
+`FILLR` through `cons32_block.h` ([ADR 0029](../../docs/adr/0029-fast-block-operations.md)),
+except an overlapping copy, which uses a byte loop.
+
 - `EQ` compares value identity. `EQL` also compares fixed-point values of the same numeric
   type by payload. `EQUAL` compares cons trees and strings structurally and otherwise uses
   `EQL`. Traversals detect cycles and signal a condition for a cyclic structural comparison

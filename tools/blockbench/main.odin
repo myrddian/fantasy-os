@@ -1,9 +1,11 @@
 package blockbench
 
 // The block-operation bench (make bench-blocks). It is a measurement tool for tuning the
-// microcode, not validation: it prints measured against target and always exits 0.
+// microcode, not validation: it prints measured against target and always exits 0. Given a kernel
+// image and the Lisp bench disk, it also prints the Lisp primitives' rows (lisp.odin).
 
 import "core:fmt"
+import "core:os"
 import "core:strings"
 import "cons32:native"
 import "cons32:simulator/machine"
@@ -55,6 +57,9 @@ main :: proc() {
 		report_row(&system, row)
 	}
 	report_rects(&system)
+	if len(os.args) == 3 {
+		report_lisp(os.args[1], os.args[2])
+	}
 }
 
 enable_draw_page :: proc(system: ^machine.Machine) -> bool {

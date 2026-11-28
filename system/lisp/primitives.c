@@ -108,6 +108,7 @@ static const BuiltinEntry builtins[] = {
     {"COPY-BYTE-VECTOR-RANGE", lisp_sequence_range}, {"FILL-BYTE-VECTOR-RANGE", lisp_sequence_range},
     {"COPY-STRING-RANGE", lisp_sequence_range}, {"FILL-STRING-RANGE", lisp_sequence_range},
     {"COPY-VECTOR-RANGE", lisp_sequence_range}, {"FILL-VECTOR-RANGE", lisp_sequence_range},
+    {"COPY-BYTE-RECT", lisp_byte_rect}, {"FILL-BYTE-RECT", lisp_byte_rect},
 };
 
 static const BuiltinEntry *find_builtin(LispWorld *world, LispValue name)

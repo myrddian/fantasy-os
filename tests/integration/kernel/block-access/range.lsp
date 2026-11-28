@@ -11,3 +11,32 @@
     (list (byte-ref bytes 0) (byte-ref bytes 67) (byte-ref bytes 68)
           (char-code (char text 3)) (char-code (char text 7))
           (car (aref objects 1)) (car (aref objects 3)))))
+
+; A 16 x 8 surface and a 4 x 3 tile, byte vectors read as 2D byte arrays. The keyed copy skips
+; the tile's 0, and the last copy overlaps itself in one vector, so it runs backward as memmove.
+(defun rect-probe ()
+  (let ((surface (make-byte-vector 128))
+        (tile (make-byte-vector 12)))
+    (fill-byte-vector-range surface 0 1 128)
+    (fill-byte-vector-range tile 0 7 12)
+    (fill-byte-vector-range tile 5 0 1)
+    (fill-byte-rect surface 17 16 9 5 2)
+    (copy-byte-rect surface 34 16 tile 0 4 4 3 0)
+    (copy-byte-rect surface 40 16 tile 0 4 4 3)
+    (copy-byte-rect surface 18 16 surface 17 16 5 2)
+    (fill-byte-rect surface 0 16 5 0 8)
+    (copy-byte-rect surface 0 16 tile 0 4 4 0)
+    (list (byte-ref surface 16) (byte-ref surface 17) (byte-ref surface 22)
+          (byte-ref surface 23) (byte-ref surface 34) (byte-ref surface 35)
+          (byte-ref surface 51) (byte-ref surface 57) (byte-ref surface 73)
+          (byte-ref surface 74))))
+
+(defun rect-stride-error ()
+  (copy-byte-rect (make-byte-vector 8) 0 2 (make-byte-vector 8) 0 4 4 2))
+
+(defun rect-bounds-error ()
+  (fill-byte-rect (make-byte-vector 8) 0 4 1 4 3))
+
+(defun rect-overlap-error ()
+  (let ((v (make-byte-vector 64)))
+    (copy-byte-rect v 1 8 v 0 9 4 4)))

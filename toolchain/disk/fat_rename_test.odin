@@ -7,9 +7,9 @@ import "core:testing"
 
 @(test)
 rename_moves_a_file_across_directories_with_a_fresh_stamp :: proc(t: ^testing.T) {
-	path := new_image("rnfile.img")
+	path := new_image(t, "rnfile.img")
 	data := pattern(700)
-	expect_ok(t, path, "put", host_file("in.bin", data), "/Old.txt")
+	expect_ok(t, path, "put", host_file(t, "in.bin", data), "/Old.txt")
 	expect_ok(t, path, "mkdir", "/D")
 	expect_ok(t, path, "rename", "/old.TXT", "/d/Moved.Txt")
 	testing.expect_value(t, counter_of(path), 3)
@@ -26,9 +26,9 @@ rename_moves_a_file_across_directories_with_a_fresh_stamp :: proc(t: ^testing.T)
 
 @(test)
 rename_within_a_directory_adds_the_new_entry_before_deleting_the_old :: proc(t: ^testing.T) {
-	path := new_image("rnsame.img")
-	expect_ok(t, path, "put", host_file("in.bin", pattern(10)), "/A")
-	expect_ok(t, path, "put", host_file("in.bin", pattern(10)), "/B")
+	path := new_image(t, "rnsame.img")
+	expect_ok(t, path, "put", host_file(t, "in.bin", pattern(10)), "/A")
+	expect_ok(t, path, "put", host_file(t, "in.bin", pattern(10)), "/B")
 	expect_ok(t, path, "rename", "/A", "/C")
 	testing.expect_value(t, listing(t, path, "/"), "B\t10\t2\nC\t10\t3\n")
 	image := read_image(path)
@@ -38,10 +38,10 @@ rename_within_a_directory_adds_the_new_entry_before_deleting_the_old :: proc(t: 
 
 @(test)
 renaming_a_directory_repoints_its_dot_dot :: proc(t: ^testing.T) {
-	path := new_image("rndir.img")
+	path := new_image(t, "rndir.img")
 	expect_ok(t, path, "mkdir", "/P")
 	expect_ok(t, path, "mkdir", "/P/Child")
-	expect_ok(t, path, "put", host_file("in.bin", pattern(30)), "/P/Child/F")
+	expect_ok(t, path, "put", host_file(t, "in.bin", pattern(30)), "/P/Child/F")
 	expect_ok(t, path, "mkdir", "/Q")
 	expect_ok(t, path, "rename", "/P/Child", "/C2")
 	image := read_image(path)
@@ -58,8 +58,8 @@ renaming_a_directory_repoints_its_dot_dot :: proc(t: ^testing.T) {
 
 @(test)
 rename_into_a_full_subdirectory_grows_it :: proc(t: ^testing.T) {
-	path := new_image("rngrow.img")
-	empty := host_file("empty.bin", pattern(0))
+	path := new_image(t, "rngrow.img")
+	empty := host_file(t, "empty.bin", pattern(0))
 	expect_ok(t, path, "mkdir", "/D")
 	for i in 0 ..< 6 {
 		expect_ok(t, path, "put", empty, fmt.tprintf("/D/E%d", i))
@@ -74,8 +74,8 @@ rename_into_a_full_subdirectory_grows_it :: proc(t: ^testing.T) {
 
 @(test)
 rename_failures_change_nothing :: proc(t: ^testing.T) {
-	path := new_image("rnfail.img")
-	source := host_file("in.bin", pattern(10))
+	path := new_image(t, "rnfail.img")
+	source := host_file(t, "in.bin", pattern(10))
 	expect_ok(t, path, "mkdir", "/D")
 	expect_ok(t, path, "mkdir", "/D/E")
 	expect_ok(t, path, "put", source, "/F")
@@ -97,8 +97,8 @@ rename_failures_change_nothing :: proc(t: ^testing.T) {
 
 @(test)
 rename_into_a_full_root_or_with_an_exhausted_counter_fails :: proc(t: ^testing.T) {
-	path := new_image("rnroot.img")
-	empty := host_file("empty.bin", pattern(0))
+	path := new_image(t, "rnroot.img")
+	empty := host_file(t, "empty.bin", pattern(0))
 	expect_ok(t, path, "mkdir", "/D")
 	expect_ok(t, path, "put", empty, "/D/F")
 	for i in 0 ..< 255 {
@@ -107,32 +107,32 @@ rename_into_a_full_root_or_with_an_exhausted_counter_fails :: proc(t: ^testing.T
 	expect_rejected(t, .Error, "full", path, "rename", "/D/F", "/F")
 	image := slice.clone(read_image(path), context.temp_allocator)
 	image[32], image[33], image[34], image[35] = 0xFF, 0xFF, 0xFF, 0xFF
-	exhausted := host_file("rnexhausted.img", image)
+	exhausted := host_file(t, "rnexhausted.img", image)
 	expect_rejected(t, .Error, "exhausted", exhausted, "rename", "/R0", "/D/R0")
 }
 
 @(test)
 rename_needs_two_paths :: proc(t: ^testing.T) {
-	path := new_image("rnusage.img")
+	path := new_image(t, "rnusage.img")
 	failure, _, _ := cli(path, "rename", "/A")
 	testing.expect_value(t, failure, Failure.Usage)
 }
 
 @(test)
 renaming_a_directory_with_a_corrupt_chain_is_refused :: proc(t: ^testing.T) {
-	path := new_image("rncorrupt.img")
+	path := new_image(t, "rncorrupt.img")
 	expect_ok(t, path, "mkdir", "/D")
 	image := slice.clone(read_image(path), context.temp_allocator)
 	image[root_byte() + 48] = 5
-	expect_rejected(t, .Error, "corrupt", host_file("rncorrupt2.img", image), "rename", "/D", "/E")
+	expect_rejected(t, .Error, "corrupt", host_file(t, "rncorrupt2.img", image), "rename", "/D", "/E")
 	image[root_byte() + 48], image[root_byte() + 49] = 0x00, 0x80
-	expect_rejected(t, .Error, "corrupt", host_file("rncorrupt3.img", image), "rename", "/D", "/E")
+	expect_rejected(t, .Error, "corrupt", host_file(t, "rncorrupt3.img", image), "rename", "/D", "/E")
 }
 
 @(test)
 a_case_only_rename_rewrites_the_entry_in_place :: proc(t: ^testing.T) {
-	path := new_image("rncase.img")
-	expect_ok(t, path, "put", host_file("in.bin", pattern(700)), "/Readme")
+	path := new_image(t, "rncase.img")
+	expect_ok(t, path, "put", host_file(t, "in.bin", pattern(700)), "/Readme")
 	expect_ok(t, path, "mkdir", "/dir")
 	expect_ok(t, path, "mkdir", "/dir/sub")
 	before := slice.clone(read_image(path), context.temp_allocator)
@@ -170,10 +170,10 @@ make_chain :: proc(t: ^testing.T, path, base: string, names: int) {
 
 @(test)
 a_rename_that_puts_entries_past_16_names_is_refused :: proc(t: ^testing.T) {
-	path := new_image("rndeep.img")
+	path := new_image(t, "rndeep.img")
 	// /L holds 7 levels below it and a file under the deepest: 8 names below /L.
 	make_chain(t, path, "/L", 8)
-	expect_ok(t, path, "put", host_file("in.bin", pattern(1)), fmt.tprintf("%s/F", deep_path("/L", 8)))
+	expect_ok(t, path, "put", host_file(t, "in.bin", pattern(1)), fmt.tprintf("%s/F", deep_path("/L", 8)))
 	make_chain(t, path, "/M", 8)
 	target := fmt.tprintf("%s/L", deep_path("/M", 8))
 	expect_rejected(t, .Error, "too long", path, "rename", "/L", target)
@@ -185,7 +185,7 @@ a_rename_that_puts_entries_past_16_names_is_refused :: proc(t: ^testing.T) {
 
 @(test)
 a_rename_that_puts_entries_past_255_bytes_is_refused :: proc(t: ^testing.T) {
-	path := new_image("rnlong.img")
+	path := new_image(t, "rnlong.img")
 	// /P and six 40-byte names make 248 bytes, and /F23456 under them makes exactly 255.
 	deep := "/P"
 	expect_ok(t, path, "mkdir", deep)
@@ -193,7 +193,7 @@ a_rename_that_puts_entries_past_255_bytes_is_refused :: proc(t: ^testing.T) {
 		deep = fmt.tprintf("%s/%s", deep, NAME_40)
 		expect_ok(t, path, "mkdir", deep)
 	}
-	expect_ok(t, path, "put", host_file("in.bin", pattern(1)), fmt.tprintf("%s/F23456", deep))
+	expect_ok(t, path, "put", host_file(t, "in.bin", pattern(1)), fmt.tprintf("%s/F23456", deep))
 	expect_rejected(t, .Error, "too long", path, "rename", "/P", "/PQ")
 	expect_ok(t, path, "rename", "/P", "/Q")
 	// The file itself cannot take a longer name either.

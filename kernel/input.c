@@ -1,56 +1,99 @@
-#include "kernel.h"
+#include "input.h"
 
-/* Console input (spec/abi/kernel-v1.md#console-input). Exactly one task, the foreground task,
- * receives key and character events. The interrupt handler drains the input FIFO into one queue
- * of event words that belongs to the foreground task, in the order they came, and wakes the task
- * if it waits in GetChar or GetEvent. GetEvent takes the next event of either kind, and GetChar
- * and KeyAvail drop the key events in front of the next character. An event that finds the queue
- * full, or no foreground task, is dropped, so input never blocks anything. A change of the
- * foreground empties the queue: what was typed for one task never reaches another. When the
- * foreground task ends, the foreground returns to the home task, the session, which KernelMain
- * names. Every operation runs with interrupts off. */
+/* Console input (spec/abi/kernel-v5.md#console-input): the input FIFO's routing and the reading
+ * calls. The interrupt handler drains the FIFO into the queue of the shown console
+ * (input_queue.c), which takes pointer events only once it has opted in with ConPointer, and
+ * which wakes the console's foreground task if it waits in GetChar or GetEvent. The rescue key,
+ * Ctrl+Alt+F1, is taken before any queue: it shows the system console. The reading calls and
+ * TaskForeground act on the caller's console. GetEvent takes the next event of any kind, and
+ * GetChar and KeyAvail drop the other events in front of the next character. Every operation
+ * runs with interrupts off. */
 
-#define NO_TASK (-1)
-#define BUFFER_SIZE 256u /* a desktop keystroke is 3 events, a shifted one 5 */
 #define FIFO_CAPACITY 32u
-#define EVENT_TYPE_SHIFT 24
-#define EVENT_KEY 1u
-#define EVENT_CHARACTER 7u
 #define CODE_POINT_MASK 0x1FFFFFu
+#define KEY_SCANCODE_MASK 0xFFFFu
+#define KEY_PRESSED 0x10000u
+#define SCANCODE_F1 58u /* the SDL scancodes */
+#define SCANCODE_LCTRL 224u
+#define SCANCODE_LALT 226u
+#define SCANCODE_RCTRL 228u
+#define SCANCODE_RALT 230u
+#define HELD_LCTRL 1u
+#define HELD_LALT 2u
+#define HELD_RCTRL 4u
+#define HELD_RALT 8u
+#define HELD_CTRL (HELD_LCTRL | HELD_RCTRL)
+#define HELD_ALT (HELD_LALT | HELD_RALT)
 
-static uint32_t buffer[BUFFER_SIZE];
-static uint32_t head;
-static uint32_t count;
-static int32_t foreground = NO_TASK;
-static int32_t home = NO_TASK;
-static bool reading[TASK_CAPACITY]; /* blocked in GetChar or GetEvent */
+static uint32_t held;    /* the Ctrl and Alt keys held down, from the FIFO's key events */
+static bool rescue_down; /* F1 is down as the rescue key, so its release is taken too */
 
-/* Enables the FIFO's interrupt. Boot calls it before interrupts are on. */
+/* Enables the FIFO's interrupt and gives the system console an empty queue with no foreground
+ * task. Boot calls it before interrupts are on. */
 void input_init(void)
 {
+    input_queues_init();
     *CONS32_IRQ_ENABLE |= IRQ_INPUT;
 }
 
-static uint32_t type_of(uint32_t event)
+static uint32_t held_bit(uint32_t scancode)
 {
-    return event >> EVENT_TYPE_SHIFT;
-}
-
-/* Queues a key or character event for the foreground task, and drops any other event, or any
- * event when the queue is full or there is no foreground task. drain's step, which the tests also
- * call. Called with the lock held. */
-void input_queue_put(uint32_t event)
-{
-    uint32_t type = type_of(event);
-
-    if ((type == EVENT_KEY || type == EVENT_CHARACTER) && foreground != NO_TASK &&
-        count < BUFFER_SIZE) {
-        buffer[(head + count) % BUFFER_SIZE] = event;
-        count++;
+    switch (scancode) {
+    case SCANCODE_LCTRL:
+        return HELD_LCTRL;
+    case SCANCODE_LALT:
+        return HELD_LALT;
+    case SCANCODE_RCTRL:
+        return HELD_RCTRL;
+    case SCANCODE_RALT:
+        return HELD_RALT;
+    default:
+        return 0;
     }
 }
 
-/* Moves the FIFO's events into the queue, at most one FIFO's worth, so the loop is bounded. */
+/* Whether event belongs to the rescue key, and so reaches no queue: a press of F1 while a Ctrl
+ * key and an Alt key are down, which shows the system console, and the release of that F1. Keeps
+ * track of the Ctrl and Alt keys, whose own events are queued as usual. */
+static bool rescue(uint32_t event)
+{
+    uint32_t scancode = event & KEY_SCANCODE_MASK;
+    bool pressed = (event & KEY_PRESSED) != 0;
+    uint32_t bit;
+
+    if ((event >> INPUT_EVENT_TYPE_SHIFT) != INPUT_EVENT_KEY) {
+        return false;
+    }
+    bit = held_bit(scancode);
+    if (bit != 0) {
+        held = pressed ? held | bit : held & ~bit;
+        return false;
+    }
+    if (scancode != SCANCODE_F1) {
+        return false;
+    }
+    if (pressed && (held & HELD_CTRL) != 0 && (held & HELD_ALT) != 0) {
+        rescue_down = true;
+        vcon_show(vcon_get(VCON_SYSTEM));
+        return true;
+    }
+    if (!pressed && rescue_down) {
+        rescue_down = false;
+        return true;
+    }
+    return false;
+}
+
+/* Routes one FIFO event: the rescue key's events are taken, and any other goes to the shown
+ * console's queue. drain's step, which the tests also call. Called with the lock held. */
+void input_queue_put(uint32_t event)
+{
+    if (!rescue(event)) {
+        input_console_put(vcon_shown(), event);
+    }
+}
+
+/* Moves the FIFO's events into the queues, at most one FIFO's worth, so the loop is bounded. */
 static void drain(void)
 {
     uint32_t n;
@@ -60,71 +103,16 @@ static void drain(void)
     }
 }
 
-static uint32_t take(void)
-{
-    uint32_t event = buffer[head];
-
-    head = (head + 1) % BUFFER_SIZE;
-    count--;
-    return event;
-}
-
-/* Drops the key events in front of the next character, so the queue is empty or starts with
- * one. */
-static void skip_keys(void)
-{
-    while (count != 0 && type_of(buffer[head]) != EVENT_CHARACTER) {
-        take();
-    }
-}
-
 /* The FIFO interrupt, from the interrupt handler. A level source: acknowledging it while events
  * remain leaves it pending, so the handler runs again for the rest. */
 void input_interrupt(void)
 {
     drain();
     *CONS32_IRQ_ACK = IRQ_INPUT;
-    if (count != 0 && foreground != NO_TASK && reading[foreground]) {
-        reading[foreground] = false;
-        sched_ready(task_get((uint32_t)foreground));
-    }
 }
 
-static void set_foreground(int32_t id)
-{
-    if (id != foreground) {
-        foreground = id;
-        head = 0;
-        count = 0;
-    }
-}
-
-/* Names the task that gets the foreground back when the foreground task ends, and gives it the
- * foreground. KernelMain calls it for each shell it starts. */
-void input_set_home(int32_t id)
-{
-    kernel_lock();
-    home = id;
-    set_foreground(id);
-    kernel_unlock();
-}
-
-/* Called with the lock held when task ends. */
-void input_task_end(Task *task)
-{
-    int32_t id = (int32_t)task->entry->id;
-
-    reading[id] = false;
-    if (id == home) {
-        home = NO_TASK;
-    }
-    if (id == foreground) {
-        set_foreground(home);
-    }
-}
-
-/* Routes input to task id, a live task other than the idle task. Returns 0, -4 for the idle task
- * or an id out of range, or -1 for a free id. */
+/* Routes the input of the caller's console to task id, a live task other than the idle task.
+ * Returns 0, -4 for the idle task or an id out of range, or -1 for a free id. */
 int32_t TaskForeground(int32_t id)
 {
     if (id <= 0 || id >= (int32_t)TASK_CAPACITY) {
@@ -135,17 +123,19 @@ int32_t TaskForeground(int32_t id)
         kernel_unlock();
         return KERR_NOT_FOUND;
     }
-    set_foreground(id);
+    input_set_foreground(vcon_caller()->id, id);
     kernel_unlock();
     return 0;
 }
 
-/* Blocks until the caller is the foreground task and its queue holds an event, or a character
- * when characters is set, and takes it. The idle task never blocks, so it gets -4. */
+/* Blocks until the caller is its console's foreground task and the console's queue holds an
+ * event, or a character when characters is set, and takes it. The caller's console is looked up
+ * on every wake, as it may change. The idle task never blocks, so it gets -4. */
 static int32_t next_event(bool characters)
 {
     Task *self;
     int32_t id;
+    int32_t console;
     uint32_t event;
 
     kernel_lock();
@@ -157,17 +147,15 @@ static int32_t next_event(bool characters)
     }
     drain();
     for (;;) {
-        if (foreground == id && characters) {
-            skip_keys();
-        }
-        if (foreground == id && count != 0) {
+        console = vcon_caller()->id;
+        if (input_ready(console, id, characters)) {
             break;
         }
-        reading[id] = true;
+        input_wait(id);
         self->entry->state = TASK_BLOCKED;
         Schedule();
     }
-    event = take();
+    event = input_take(console);
     kernel_unlock();
     return (int32_t)event;
 }
@@ -180,24 +168,22 @@ int32_t GetChar(void)
     return event < 0 ? event : (int32_t)((uint32_t)event & CODE_POINT_MASK);
 }
 
-/* The next key or character event, as the FIFO word. */
+/* The next key, character or, on a console that has opted in, pointer event, as the FIFO
+ * word. */
 int32_t GetEvent(void)
 {
     return next_event(false);
 }
 
-/* Whether GetChar would return at once. Like GetChar, it drops the key events in front of the
+/* Whether GetChar would return at once. Like GetChar, it drops the other events in front of the
  * next character. */
 bool KeyAvail(void)
 {
-    bool available = false;
+    bool available;
 
     kernel_lock();
     drain();
-    if (foreground == TaskId()) {
-        skip_keys();
-        available = count != 0;
-    }
+    available = input_ready(vcon_caller()->id, TaskId(), true);
     kernel_unlock();
     return available;
 }
@@ -210,7 +196,7 @@ bool EventAvail(void)
 
     kernel_lock();
     drain();
-    available = foreground == TaskId() && count != 0;
+    available = input_ready(vcon_caller()->id, TaskId(), false);
     kernel_unlock();
     return available;
 }

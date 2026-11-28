@@ -251,4 +251,12 @@ int Print(const char *fmt, ...);
 int cons32_print(const char *fmt, ...);
 int cons32_vprint(const char *fmt, va_list ap);
 
+/* cons32_vformat formats as cons32_vprint does, but hands the text to write in order, in pieces
+ * of at most size characters, 1 to CONS32_FORMAT_BUFFER. cons32_vprint is cons32_vformat with a
+ * write that calls cons32_putc for each character and a size of 1, so it writes each character
+ * as it is formatted. The kernel's Print writes larger pieces (spec/abi/kernel-v5.md). */
+#define CONS32_FORMAT_BUFFER 64
+typedef void (*Cons32FormatWrite)(const char *text, int len);
+int cons32_vformat(Cons32FormatWrite write, int size, const char *fmt, va_list ap);
+
 #endif

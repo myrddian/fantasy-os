@@ -33,13 +33,13 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-compiler-loop-stack test-compiler-packed test-sound test-graphics test-copper-blitter \
         compiler-selfcheck test-runtime test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing test-ld ld-selfcheck \
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
-        test-tools test-tools-text test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
+        test-vcon test-tools test-tools-text test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
         test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-video test-gfx-demos \
         test-libsnd test-block-access test-device-profile bench-libc-profile bench-native-profile \
         test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
         test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-native-cache test-lisp-demos test-lisp-conditions test-lisp-band \
         test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
-        test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video clean \
+        test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-console clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
         demo-synth demo-copper-blitter test-robo-soccer test-emulator-performance
 
@@ -129,6 +129,13 @@ build/cons32-videobench: $(MACHINE_SOURCES) $(wildcard tools/videobench/*.odin) 
 
 bench-video: build/cons32-videobench
 	build/cons32-videobench
+
+# The console benchmark: each console operation's clocks and longest interrupts-off span.
+build/cons32-consolebench: $(MACHINE_SOURCES) $(wildcard tools/consolebench/*.odin) build/libcons32.a
+	$(ODIN) build tools/consolebench $(ODIN_FLAGS) $(ODIN_STYLE) -vet -o:speed -out:$@
+
+bench-console: build/cons32-consolebench build/kernel-console-bench.c32n
+	build/cons32-consolebench build/kernel-console-bench.c32n
 
 demo: build/cons32-monitor
 	build/cons32-monitor
@@ -519,12 +526,14 @@ KERNEL_CORE_SOURCES = $(filter-out kernel/main.c,$(KERNEL_SOURCES))
 KERNEL_TEST_SOURCES = $(KERNEL_CORE_SOURCES) $(filter-out kernel/test/selfhost_main.c,$(wildcard kernel/test/*.c))
 
 # Every kernel image is the boot stage carrying one kernel object (spec/abi/elf-v1.md#the-kernel-object).
-# Each source, and the runtime but start.c and the C library's own libc_start.c and buddy heap, is
+# Each source, and the runtime but start.c, the C library's own libc_start.c and buddy heap, and
+# console.c, whose calls kernel/console.c replaces with the caller's virtual console, is
 # compiled on its own into build/kernel-objs; ld --nostdlib merges them into build/NAME.o;
 # scripts/words2c.sh turns that into build/NAME_object.c; and the boot stage is compiled with it
 # into build/NAME.c32n.
 KERNEL_OBJECT_CC = build/cons32cc -nostart -I kernel/include
 KERNEL_RUNTIME_SOURCES = $(filter-out compiler/runtime/start.c compiler/runtime/libc_start.c \
+                         compiler/runtime/console.c \
                          compiler/runtime/buddy.c compiler/runtime/buddy_blocks.c compiler/runtime/buddy_resize.c, \
                          $(wildcard compiler/runtime/*.c))
 KERNEL_OBJECT_HEADERS = $(KERNEL_HEADERS) $(wildcard kernel/test/*.h) examples/sound/demo_boot.h
@@ -564,6 +573,7 @@ $(eval $(call kernel_image,kernel-timing-test,$(KERNEL_CORE_SOURCES) \
                             $(wildcard tests/kernel/timing/*.c)))
 
 $(patsubst %.c,build/kernel-objs/%.o,$(wildcard tests/kernel/timing/*.c)): tests/kernel/timing/fixture.h
+$(eval $(call kernel_image,kernel-console-bench,$(KERNEL_CORE_SOURCES) tests/kernel/console_bench.c))
 $(eval $(call kernel_image,kernel-selfhost,$(KERNEL_CORE_SOURCES) kernel/test/selfhost_main.c))
 $(eval $(call kernel_image,kernel-panic,$(KERNEL_CORE_SOURCES) tests/integration/kernel/panic_main.c))
 $(eval $(call kernel_image,kernel-sound-desktop,$(KERNEL_CORE_SOURCES) tests/integration/sound/desktop.HC))
@@ -1017,6 +1027,10 @@ test-kernel-tools: $(KERNEL_DEPS) build/kernel.o build/kernel-panic.o $(BOOT_SOU
 test-tools: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/kernel/tools.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 
+# Virtual consoles on the real kernel, from the shell.
+test-vcon: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/kernel/vcon.sh build/cons32-mcp build/kernel.c32n build/system.img
+
 # The text tools in /BIN, run from the shell.
 test-tools-text: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/kernel/tools_text.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
@@ -1195,10 +1209,12 @@ check:
 test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
       test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime test-ld \
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing \
-      test-kernel-tools test-kernel-make test-tools test-tools-text test-tools-more test-tools-vi test-tools-vi-edit \
-      test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi test-libgfx test-libsnd \
+      test-kernel-tools test-kernel-make test-vcon test-tools test-tools-text test-tools-more test-tools-vi \
+      test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \
+      test-libgfx test-libsnd \
       test-sound-software test-debugview test-debugui test-robo-soccer test-emulator-performance \
-      test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions test-lisp-media test-lisp-packed-module
+      test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions \
+      test-lisp-media test-lisp-packed-module
 
 
 test-slow: test-kernel-slow test-lisp-band test-lisp-demos

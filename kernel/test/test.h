@@ -39,6 +39,23 @@ bool test_graphics_trap(void);
 
 bool test_input_calls(void);
 bool test_input_queue(void);
+bool test_input_console_wake(void);
+bool test_input_console_foreground(void);
+bool test_input_shown_console(void);
+bool test_input_rescue_key(void);
+bool test_vcon_output(void);
+bool test_vcon_where(void);
+bool test_vcon_scroll(void);
+bool test_vcon_odd_scroll(void);
+bool test_vcon_fallback(void);
+bool test_vcon_puts_runs(void);
+bool test_vcon_ring_shown(void);
+bool test_vcon_idle_repaint(void);
+bool vcon_test_screen_now(const struct VConsole *c);
+bool vcon_test_on_screen(const struct VConsole *c);
+bool test_vcon_calls_pointer(void);
+bool test_vcon_calls_creator_end(void);
+bool test_vcon_calls_exhaust(void);
 bool test_mem_queries(void);
 
 bool test_pages_take(void);

@@ -6,6 +6,8 @@ introduced with native v5.1. Build `build/kernel.c32n` for the bootable image an
 info-block version and the task-table format remain stable.
 [Kernel ABI v3](kernel-v3.md) · [Kernel info block](kernel-v2.md#info-block)
 
+Its successor, [kernel ABI v5](kernel-v5.md), adds virtual consoles.
+
 The kernel saves and restores count, first address, kind, strict control and the saved clock
 high word alongside each task's stack and pair context. It restores count before first address
 and kind. New tasks, including reused slots, begin with empty fault and clock state and flagged

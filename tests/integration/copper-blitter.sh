@@ -52,8 +52,10 @@ check_showcase() {
     test "$(pixel "$1" 320 429)" = 100d22
 }
 
-# The compiled demo publishes scene three at this blank in both RAM configurations.
-showcase_blank=212
+# The compiled demo publishes scene three at this blank in both RAM configurations. The kernel's
+# virtual consoles (ADR 0027) boot it 13 blanks later than the native v6 kernel alone did: the boot
+# stage checks the kernel's larger code, which the ring grids and the row-by-row presenter grew.
+showcase_blank=225
 replay_blanks=20
 later_blank=$((showcase_blank + replay_blanks))
 showcase_clock=$(((showcase_blank * 16000000 + 59) / 60))
@@ -101,13 +103,13 @@ done
 echo "Copper and Blitter showcase pixels, animation and snapshot replay at 16 and 32 MiB passed"
 
 # Measure the mature renderer over two 30-vblank windows.
-boot_frame 245 "$scratch/cadence.ppm" --save "$scratch/cadence.snap"
-base=$(published_at 245 "$scratch/run")
+boot_frame 254 "$scratch/cadence.ppm" --save "$scratch/cadence.snap"
+base=$(published_at 254 "$scratch/run")
 "$monitor" --restore "$scratch/cadence.snap" --vblanks 30 \
     --save "$scratch/next.snap" >"$scratch/cadence-next"
-next=$(published_at 275 "$scratch/cadence-next")
+next=$(published_at 284 "$scratch/cadence-next")
 "$monitor" --restore "$scratch/next.snap" --vblanks 30 >"$scratch/cadence-last"
-last=$(published_at 305 "$scratch/cadence-last")
+last=$(published_at 314 "$scratch/cadence-last")
 test "$((next - base))" -ge 10
 test "$((last - next))" -ge 10
-echo "COPBLIT publications at blanks 245, 275 and 305: $base, $next, $last"
+echo "COPBLIT publications at blanks 254, 284 and 314: $base, $next, $last"

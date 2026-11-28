@@ -27,8 +27,8 @@ v1_ok :: proc(t: ^testing.T, disk: ^Disk, args: ..string) -> string {
 	return strings.to_string(out)
 }
 
-save_v1 :: proc(disk: Disk, name: string) -> string {
-	path := scratch_path(name)
+save_v1 :: proc(t: ^testing.T, disk: Disk, name: string) -> string {
+	path := scratch_path(t, name)
 	assert(os.write_entire_file(path, disk.data) == nil)
 	return path
 }
@@ -37,31 +37,31 @@ save_v1 :: proc(disk: Disk, name: string) -> string {
 build_v1_tree :: proc(t: ^testing.T, name: string) -> string {
 	disk := new_v1_disk()
 	v1_ok(t, &disk, "mkdir", "/SYS")
-	v1_ok(t, &disk, "put", host_file("a.bin", pattern(1500)), "/ZED.TXT")
+	v1_ok(t, &disk, "put", host_file(t, "a.bin", pattern(1500)), "/ZED.TXT")
 	v1_ok(t, &disk, "mkdir", "/SYS/BIN")
-	v1_ok(t, &disk, "put", host_file("b.bin", pattern(512)), "/SYS/BIN/TOOL.C32")
-	v1_ok(t, &disk, "put", host_file("c.bin", pattern(0)), "/SYS/EMPTY")
-	v1_ok(t, &disk, "put", host_file("d.bin", pattern(1)), "/SYS/ONE")
-	v1_ok(t, &disk, "put", host_file("e.bin", pattern(40)), "/GONE")
+	v1_ok(t, &disk, "put", host_file(t, "b.bin", pattern(512)), "/SYS/BIN/TOOL.C32")
+	v1_ok(t, &disk, "put", host_file(t, "c.bin", pattern(0)), "/SYS/EMPTY")
+	v1_ok(t, &disk, "put", host_file(t, "d.bin", pattern(1)), "/SYS/ONE")
+	v1_ok(t, &disk, "put", host_file(t, "e.bin", pattern(40)), "/GONE")
 	v1_ok(t, &disk, "rm", "/GONE")
 	v1_ok(t, &disk, "mkdir", "/EMPTYDIR")
 	for i in 0 ..< 30 {
-		v1_ok(t, &disk, "put", host_file("f.bin", pattern(i * 3)), fmt.tprintf("/SYS/F%d", i))
+		v1_ok(t, &disk, "put", host_file(t, "f.bin", pattern(i * 3)), fmt.tprintf("/SYS/F%d", i))
 	}
-	return save_v1(disk, name)
+	return save_v1(t, disk, name)
 }
 
 // build_v2_tree replays the entries of build_v1_tree in the depth-first walk order of the upgrade.
 build_v2_tree :: proc(t: ^testing.T, path: string) {
 	expect_ok(t, path, "mkdir", "/SYS")
 	expect_ok(t, path, "mkdir", "/SYS/BIN")
-	expect_ok(t, path, "put", host_file("b.bin", pattern(512)), "/SYS/BIN/TOOL.C32")
-	expect_ok(t, path, "put", host_file("c.bin", pattern(0)), "/SYS/EMPTY")
-	expect_ok(t, path, "put", host_file("d.bin", pattern(1)), "/SYS/ONE")
+	expect_ok(t, path, "put", host_file(t, "b.bin", pattern(512)), "/SYS/BIN/TOOL.C32")
+	expect_ok(t, path, "put", host_file(t, "c.bin", pattern(0)), "/SYS/EMPTY")
+	expect_ok(t, path, "put", host_file(t, "d.bin", pattern(1)), "/SYS/ONE")
 	for i in 0 ..< 30 {
-		expect_ok(t, path, "put", host_file("f.bin", pattern(i * 3)), fmt.tprintf("/SYS/F%d", i))
+		expect_ok(t, path, "put", host_file(t, "f.bin", pattern(i * 3)), fmt.tprintf("/SYS/F%d", i))
 	}
-	expect_ok(t, path, "put", host_file("a.bin", pattern(1500)), "/ZED.TXT")
+	expect_ok(t, path, "put", host_file(t, "a.bin", pattern(1500)), "/ZED.TXT")
 	expect_ok(t, path, "mkdir", "/EMPTYDIR")
 }
 
@@ -86,7 +86,7 @@ upgrade_keeps_content_and_stamps_in_walk_order :: proc(t: ^testing.T) {
 upgrade_equals_replaying_the_operations_on_a_v2_image :: proc(t: ^testing.T) {
 	upgraded := build_v1_tree(t, "upeq1.img")
 	expect_ok(t, upgraded, "upgrade")
-	replayed := new_image("upeq2.img")
+	replayed := new_image(t, "upeq2.img")
 	build_v2_tree(t, replayed)
 	testing.expect(t, slice.equal(read_image(upgraded), read_image(replayed)))
 }
@@ -94,19 +94,19 @@ upgrade_equals_replaying_the_operations_on_a_v2_image :: proc(t: ^testing.T) {
 @(test)
 upgrade_failures_leave_the_v1_image_untouched :: proc(t: ^testing.T) {
 	disk := new_v1_disk()
-	empty := host_file("empty.bin", pattern(0))
+	empty := host_file(t, "empty.bin", pattern(0))
 	for i in 0 ..< 300 {
 		v1_ok(t, &disk, "put", empty, fmt.tprintf("/R%d", i))
 	}
-	path := save_v1(disk, "upfail.img")
+	path := save_v1(t, disk, "upfail.img")
 	expect_rejected(t, .Error, "full", path, "upgrade")
 	testing.expect_value(t, read_image(path)[4], 1)
 	// A corrupt chain is reported too.
 	broken := new_v1_disk()
-	v1_ok(t, &broken, "put", host_file("in.bin", pattern(1500)), "/F.BIN")
+	v1_ok(t, &broken, "put", host_file(t, "in.bin", pattern(1500)), "/F.BIN")
 	broken.data[512 + 2 * 98] = 0xFF
 	broken.data[512 + 2 * 98 + 1] = 0xFF
-	expect_rejected(t, .Error, "corrupt", save_v1(broken, "upcorrupt.img"), "upgrade")
+	expect_rejected(t, .Error, "corrupt", save_v1(t, broken, "upcorrupt.img"), "upgrade")
 }
 
 // build_full_v2 makes a full v2 image whose stamps are not in walk order: a rename, a rewrite and a
@@ -114,15 +114,15 @@ upgrade_failures_leave_the_v1_image_untouched :: proc(t: ^testing.T) {
 build_full_v2 :: proc(t: ^testing.T) -> Disk {
 	disk := new_old_disk(VERSION_2)
 	v1_ok(t, &disk, "mkdir", "/Sys")
-	v1_ok(t, &disk, "put", host_file("a.bin", pattern(1500)), "/Sys/Long name with spaces.txt")
-	v1_ok(t, &disk, "put", host_file("b.bin", pattern(10)), "/gone")
-	v1_ok(t, &disk, "put", host_file("c.bin", pattern(0)), "/Empty")
-	v1_ok(t, &disk, "write", host_file("d.bin", pattern(700)), "/Sys/Long name with spaces.txt")
+	v1_ok(t, &disk, "put", host_file(t, "a.bin", pattern(1500)), "/Sys/Long name with spaces.txt")
+	v1_ok(t, &disk, "put", host_file(t, "b.bin", pattern(10)), "/gone")
+	v1_ok(t, &disk, "put", host_file(t, "c.bin", pattern(0)), "/Empty")
+	v1_ok(t, &disk, "write", host_file(t, "d.bin", pattern(700)), "/Sys/Long name with spaces.txt")
 	v1_ok(t, &disk, "rm", "/gone")
 	v1_ok(t, &disk, "mkdir", "/Sys/Inner")
 	v1_ok(t, &disk, "rename", "/Empty", "/Sys/Inner/Moved")
 	free := free_cluster_count(disk)
-	v1_ok(t, &disk, "put", host_file("fill.bin", pattern(free * SECTOR_BYTES)), "/FILL")
+	v1_ok(t, &disk, "put", host_file(t, "fill.bin", pattern(free * SECTOR_BYTES)), "/FILL")
 	testing.expect_value(t, free_cluster_count(disk), 0)
 	return disk
 }
@@ -139,7 +139,7 @@ old_listing :: proc(t: ^testing.T, disk: Disk, dir: string) -> string {
 @(test)
 upgrade_of_a_full_v2_image_keeps_files_and_stamps :: proc(t: ^testing.T) {
 	old := build_full_v2(t)
-	path := save_v1(old, "upfull2.img")
+	path := save_v1(t, old, "upfull2.img")
 	expect_ok(t, path, "upgrade")
 	image := read_image(path)
 	testing.expect_value(t, len(image), IMAGE_BYTES)
@@ -149,23 +149,23 @@ upgrade_of_a_full_v2_image_keeps_files_and_stamps :: proc(t: ^testing.T) {
 		testing.expect_value(t, listing(t, path, dir), old_listing(t, old, dir))
 	}
 	for file in ([]string{"/FILL", "/Sys/Long name with spaces.txt", "/Sys/Inner/Moved"}) {
-		target := scratch_path("old.bin")
+		target := scratch_path(t, "old.bin")
 		v1_ok(t, &old, "get", file, target)
 		testing.expect(t, slice.equal(get_file(t, path, file), read_image(target)), file)
 	}
 	// The v3 disk has room for the rest of its clusters.
 	free := data_clusters() - legacy_data_clusters()
-	expect_ok(t, path, "put", host_file("more.bin", pattern(free * SECTOR_BYTES)), "/MORE")
+	expect_ok(t, path, "put", host_file(t, "more.bin", pattern(free * SECTOR_BYTES)), "/MORE")
 }
 
 // A host exports a v2 disk as 32 MiB, its 8 MiB followed by zeros, and upgrade takes that too.
 @(test)
 upgrade_takes_a_v2_image_exported_at_32_mib :: proc(t: ^testing.T) {
 	old := new_old_disk(VERSION_2)
-	v1_ok(t, &old, "put", host_file("a.bin", pattern(900)), "/A")
+	v1_ok(t, &old, "put", host_file(t, "a.bin", pattern(900)), "/A")
 	padded := make([]byte, IMAGE_BYTES, context.temp_allocator)
 	copy(padded, old.data)
-	path := host_file("uppad.img", padded)
+	path := host_file(t, "uppad.img", padded)
 	expect_ok(t, path, "upgrade")
 	testing.expect_value(t, listing(t, path, "/"), "A\t900\t1\n")
 	testing.expect(t, slice.equal(get_file(t, path, "/A"), pattern(900)))

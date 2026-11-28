@@ -4,6 +4,7 @@
 set -eu
 
 tool=$1
+here=$(dirname "$0")
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -35,15 +36,36 @@ expect_unchanged() {
     cmp "$image" "$scratch/before.img" || fail "$*: changed the image"
 }
 
+# put_u32 FILE OFFSET VALUE writes a little-endian word into FILE.
+put_u32() {
+    printf "$(printf '\\%03o\\%03o\\%03o\\%03o' $(($3 & 255)) $(($3 >> 8 & 255)) $(($3 >> 16 & 255)) \
+        $(($3 >> 24 & 255)))" | dd of="$1" bs=1 seek="$2" conv=notrunc 2>/dev/null
+}
+
 # make_file NAME SIZE writes SIZE bytes of a repeating pattern.
 make_file() {
     awk -v n="$2" 'BEGIN { for (i = 0; i < n; i++) printf "%c", 65 + (i % 26) }' > "$scratch/$1"
 }
 
 "$tool" "$image" format
-[ "$(wc -c < "$image" | tr -d ' ')" = 33554432 ] || fail "image is not 32 MiB"
+# shellcheck disable=SC2046
+set -- $(sh "$here/disk_geometry.sh" "$image")
+total=$4
+image_bytes=$((total * 512))
+[ "$(wc -c < "$image" | tr -d ' ')" = "$image_bytes" ] || fail "the image is not its total sectors"
 [ "$(head -c 8 "$image" | od -An -tx1 | tr -d ' \n')" = 4333324603000000 ] || fail "boot block header"
+# format writes the same image as before its geometry became data (ADR 0023, amendment).
+[ "$(cksum < "$image" | cut -d ' ' -f 1)" = 532385149 ] || fail "format's image changed"
 [ -z "$("$tool" "$image" ls /)" ] || fail "root is not empty"
+
+# A boot block is checked against the medium: a total one short of it, and a root that overlaps
+# the table, are refused, naming the field.
+cp "$image" "$scratch/short.img"
+put_u32 "$scratch/short.img" 8 $((total - 1))
+expect_status 1 "total sectors" "$tool" "$scratch/short.img" ls /
+cp "$image" "$scratch/overlap.img"
+put_u32 "$scratch/overlap.img" 20 $(($1 + $(od -An -tu4 -j 16 -N 4 "$image") - 1))
+expect_status 1 "root start" "$tool" "$scratch/overlap.img" ls /
 
 for size in 0 1 512 513 100000; do
     make_file "in$size" "$size"
@@ -111,7 +133,7 @@ expect_status 2 "Usage" "$tool" "$image" append "$scratch/mid"
 expect_status 2 "Usage" "$tool"
 expect_status 2 "Usage" "$tool" "$image" frobnicate
 expect_status 2 "Usage" "$tool" "$image" ls
-expect_status 1 "must be 33554432 bytes (32 MiB)" "$tool" "$scratch/in513" ls /
+expect_status 1 "must be $image_bytes bytes (32 MiB)" "$tool" "$scratch/in513" ls /
 expect_status 1 "absent.img" "$tool" "$scratch/absent.img" ls /
 
 # The FAT v2 features that v3 keeps: a 40-byte name, stamps in order, rename, a failure that leaves the counter alone.
@@ -143,31 +165,38 @@ expect_unchanged "exists" "$tool" "$v2" rename /Include/Third "/include/$name40"
 expect_unchanged "into itself" "$tool" "$v2" rename /Include /Include/Inner
 expect_status 2 "Usage" "$tool" "$v2" rename /Include
 
-# upgrade: an 8 MiB v1 image, made by hand since the tool no longer writes v1, with the 8 MiB
-# geometry (spec/disk/fat-v1.md) and one root entry, TOP.TXT, whose one byte lies in cluster 97.
+# upgrade: an 8 MiB v1 image, made by hand since the tool no longer writes v1, with the geometry
+# that the formula gives 8 MiB (spec/disk/fat-v1.md) and one root entry, TOP.TXT, whose one byte
+# lies in the first data cluster.
 v1="$scratch/v1.img"
+v1_total=$((8388608 / 512))
+v1_table=$(((2 * v1_total + 511) / 512))
+v1_root=$((1 + v1_table))
+v1_data=$((v1_root + 32))
 head -c 8388608 /dev/zero > "$v1"
-# "C32F", version 1, 16,384 sectors, table 1 and 64, root 65 and 32, data 97, little-endian.
-printf 'C32F\001\000\000\000\000\100\000\000\001\000\000\000\100\000\000\000' |
-    dd of="$v1" bs=1 conv=notrunc 2>/dev/null
-printf '\101\000\000\000\040\000\000\000\141\000\000\000' | dd of="$v1" bs=1 seek=20 conv=notrunc 2>/dev/null
-# Table entries 0-96 are reserved, FFFE.
-awk 'BEGIN { for (i = 0; i < 97; i++) printf "\376\377" }' | dd of="$v1" bs=1 seek=512 conv=notrunc 2>/dev/null
-printf 'TOP     TXT' | dd of="$v1" bs=1 seek=$((65 * 512)) conv=notrunc 2>/dev/null
-printf 'a\000\001' | dd of="$v1" bs=1 seek=$((65 * 512 + 26)) conv=notrunc 2>/dev/null
-printf '\377\377' | dd of="$v1" bs=1 seek=$((512 + 2 * 97)) conv=notrunc 2>/dev/null
-printf 'Z' | dd of="$v1" bs=1 seek=$((97 * 512)) conv=notrunc 2>/dev/null
+printf 'C32F' | dd of="$v1" bs=1 conv=notrunc 2>/dev/null
+for word in 1 "$v1_total" 1 "$v1_table" "$v1_root" 32 "$v1_data"; do
+    put_u32 "$v1" $((4 + 4 * ${field:=0})) "$word"
+    field=$((field + 1))
+done
+# The table entries below the data clusters are reserved, FFFE.
+awk -v n="$v1_data" 'BEGIN { for (i = 0; i < n; i++) printf "\376\377" }' |
+    dd of="$v1" bs=1 seek=512 conv=notrunc 2>/dev/null
+printf 'TOP     TXT' | dd of="$v1" bs=1 seek=$((v1_root * 512)) conv=notrunc 2>/dev/null
+put_u32 "$v1" $((v1_root * 512 + 26)) $((v1_data | 1 << 16))
+printf '\377\377' | dd of="$v1" bs=1 seek=$((512 + 2 * v1_data)) conv=notrunc 2>/dev/null
+printf 'Z' | dd of="$v1" bs=1 seek=$((v1_data * 512)) conv=notrunc 2>/dev/null
 image="$v1"
 expect_unchanged "upgrade" "$tool" "$v1" ls /
 expect_unchanged "upgrade" "$tool" "$v1" put "$scratch/in1" /NEW.TXT
 "$tool" "$v1" upgrade
-[ "$(wc -c < "$v1" | tr -d ' ')" = 33554432 ] || fail "the upgraded image is not 32 MiB"
+[ "$(wc -c < "$v1" | tr -d ' ')" = "$image_bytes" ] || fail "the upgraded image is not 32 MiB"
 "$tool" "$v1" ls -l / > "$scratch/listing"
 printf 'TOP.TXT\t1\t1\n' > "$scratch/expected"
 cmp "$scratch/listing" "$scratch/expected" || fail "upgrade listing"
 "$tool" "$v1" get /top.txt "$scratch/again"
 [ "$(cat "$scratch/again")" = Z ] || fail "upgrade content"
 expect_unchanged "already" "$tool" "$v1" upgrade
-[ "$(wc -c < "$v1" | tr -d ' ')" = 33554432 ] || fail "the upgraded image is not 32 MiB"
+[ "$(wc -c < "$v1" | tr -d ' ')" = "$image_bytes" ] || fail "the upgraded image is not 32 MiB"
 
 echo "disk: ok"

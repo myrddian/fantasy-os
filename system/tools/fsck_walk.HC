@@ -210,7 +210,7 @@ static U0 FsckDir(Bool root, U32 first)
     seen.count = 0;
     seen.cap = FSCK_NAMES_FIRST;
     for (i = 0; i < count; i++) {
-        FsckRead(root ? FSCK_ROOT_START + i : cluster, sector);
+        FsckRead(root ? fsck_root_start + i : cluster, sector);
         if (!FsckEntries(sector, !root && i == 0, &seen)) {
             break;
         }

@@ -15,13 +15,17 @@
 
 static uint32_t boot_context[CONTEXT_WORDS];
 
-/* Mounts the disk. A medium that is not FAT-simple v1 is reported and left unmounted, so every
- * file call fails with the error, but the kernel boots on. */
+/* Mounts the disk. A medium that is not FAT-simple v3 is reported and left unmounted, so every
+ * file call fails with the error, but the kernel boots on. A layout that the medium cannot hold
+ * is reported with the boot block field that failed. */
 static void mount(void)
 {
     int32_t result = fat_mount();
+    const char *problem = fat_problem();
 
-    if (result != 0) {
+    if (result != 0 && problem != NULL) {
+        Print("disk: not mounted, error %d: %s\n", result, problem);
+    } else if (result != 0) {
         Print("disk: not mounted, error %d\n", result);
     }
 }

@@ -1,8 +1,9 @@
 #include "fs.h"
 
-/* The boot block and the allocation table (spec/disk/fat-v1.md#allocation-table, with the
- * geometry of fat-v3.md). Mounting checks the boot block, hands it to stamp.c for the change counter and
- * reads the whole table into memory. Every change is made in memory and then
+/* The allocation table (spec/disk/fat-v1.md#allocation-table, with the layout of fat-v3.md).
+ * Mounting checks the boot block and takes the layout from it (geometry.c), hands it to stamp.c
+ * for the change counter and reads the table sectors that hold an entry for each sector of the
+ * medium into memory. Every change is made in memory and then
  * written through, one table sector at a time, before the call that made it returns, so the
  * medium always holds the table the kernel uses. Clusters are taken lowest first.
  *
@@ -17,28 +18,22 @@
  * ends only when the call completes (fs.c). */
 
 #define ENTRIES_PER_TABLE_SECTOR (SECTOR_BYTES / 2u)
-#define TABLE_WORDS 32768u   /* DISK_SECTORS / 2, written out: cons32cc folds no constants */
-#define FIRST_PAIR_WORD 145u /* the word of clusters 290 and 291, the first pair of data clusters */
-#define END_PAIR_WORD 32767u /* the word of clusters 65534 and 65535, after the data clusters */
+/* The cache holds FAT_ENTRY_LIMIT entries, written out as words and sectors: cons32cc folds no
+ * constants. */
+#define TABLE_WORDS 0x8000u
+#define TABLE_CACHE_SECTORS 0x100u
 #define TABLE_SECTOR_WORDS 128u /* SECTOR_BYTES / 4 */
-#define BOOT_WORDS 8u
-
-/* "C32F" as a little-endian word, the version, then the layout's fields. */
-static const uint32_t boot_block[BOOT_WORDS] = {
-    0x46323343u,       3u,
-    DISK_SECTORS,      FAT_TABLE_START,
-    FAT_TABLE_SECTORS, FAT_ROOT_START,
-    FAT_ROOT_SECTORS,  FAT_DATA_START,
-};
 
 static union {
-    uint16_t entries[DISK_SECTORS];
+    uint16_t entries[FAT_ENTRY_LIMIT];
     uint32_t words[TABLE_WORDS];
 } table;
-static bool dirty[FAT_TABLE_SECTORS];
+static bool dirty[TABLE_CACHE_SECTORS];
+static uint32_t table_used; /* the table sectors that hold an entry for a sector of the medium */
 static uint32_t free_clusters;
 static uint32_t lowest_free;
 static int32_t mounted = KERR_CORRUPT; /* 0 once mounted, otherwise the error of the last mount */
+static const char *problem;            /* the boot block field the last mount refused, or NULL */
 static Sector work;
 
 /* Table sector s, which the driver moves straight to and from the table's words. */
@@ -47,21 +42,34 @@ static Sector *table_sector(uint32_t s)
     return (Sector *)&table.words[s * TABLE_SECTOR_WORDS];
 }
 
-/* Counts the free data clusters and finds the lowest, a word (two entries) at a time from
- * clusters 290 and 291, after cluster 289 alone, up to cluster 65533. The usual has-zero test is
- * nonzero whenever a half of the word is 0, so a word that fails it, the common case on a full
- * disk, costs one test. */
+/* Counts one free cluster, and takes it as the lowest when none is yet. */
+static void count_one(uint32_t cluster)
+{
+    if (table.entries[cluster] == FAT_FREE) {
+        free_clusters++;
+        if (lowest_free == fat_geometry.data_end) {
+            lowest_free = cluster;
+        }
+    }
+}
+
+/* Counts the free data clusters and finds the lowest, a word (two entries) at a time, with an
+ * odd first cluster and an odd last one alone. The usual has-zero test is nonzero whenever a
+ * half of the word is 0, so a word that fails it, the common case on a full disk, costs one
+ * test. */
 static void count_free(void)
 {
+    uint32_t start = fat_geometry.data_start;
+    uint32_t end = fat_geometry.data_end;
     uint32_t w;
 
     free_clusters = 0;
-    lowest_free = FAT_DATA_END;
-    if (table.entries[FAT_DATA_START] == FAT_FREE) {
-        free_clusters = 1;
-        lowest_free = FAT_DATA_START;
+    lowest_free = end;
+    if (start & 1u) {
+        count_one(start);
+        start++;
     }
-    for (w = FIRST_PAIR_WORD; w < END_PAIR_WORD; w++) {
+    for (w = start / 2u; w < end / 2u; w++) {
         uint32_t pair = table.words[w];
 
         if (pair == 0) {
@@ -71,29 +79,34 @@ static void count_free(void)
         } else {
             continue;
         }
-        if (lowest_free == FAT_DATA_END) {
+        if (lowest_free == end) {
             lowest_free = (pair & 0xFFFFu) == FAT_FREE ? w + w : w + w + 1u;
         }
+    }
+    if ((end & 1u) && end - 1u >= start) {
+        count_one(end - 1u);
     }
 }
 
 static int32_t load(void)
 {
     uint32_t s;
-    uint32_t i;
     int32_t result = disk_read(0, &work);
 
     if (result != 0) {
         return result;
     }
-    for (i = 0; i < BOOT_WORDS; i++) {
-        if (work.words[i] != boot_block[i]) {
-            return KERR_CORRUPT;
-        }
+    if (!geometry_is_fat3(&work)) {
+        return KERR_CORRUPT;
+    }
+    problem = geometry_read(&work);
+    if (problem != NULL) {
+        return KERR_CORRUPT;
     }
     stamp_mount(&work);
-    for (s = 0; s < FAT_TABLE_SECTORS; s++) {
-        result = disk_read(FAT_TABLE_START + s, table_sector(s));
+    table_used = (fat_geometry.sectors + ENTRIES_PER_TABLE_SECTOR - 1u) / ENTRIES_PER_TABLE_SECTOR;
+    for (s = 0; s < table_used; s++) {
+        result = disk_read(fat_geometry.table_start + s, table_sector(s));
         if (result != 0) {
             return result;
         }
@@ -103,10 +116,11 @@ static int32_t load(void)
     return 0;
 }
 
-/* Mounts the medium: 0, -8 for a boot block that is not FAT-simple v3, or -5. Until a mount
- * succeeds, every file call fails with its result. */
+/* Mounts the medium: 0, -8 for a boot block that is not FAT-simple v3 or whose layout the medium
+ * cannot hold, or -5. Until a mount succeeds, every file call fails with its result. */
 int32_t fat_mount(void)
 {
+    problem = NULL;
     mounted = load();
     return mounted;
 }
@@ -114,6 +128,12 @@ int32_t fat_mount(void)
 int32_t fat_status(void)
 {
     return mounted;
+}
+
+/* The boot block field that the last mount refused, or NULL. */
+const char *fat_problem(void)
+{
+    return problem;
 }
 
 uint32_t fat_free_count(void)
@@ -124,13 +144,13 @@ uint32_t fat_free_count(void)
 /* The entry of cluster. A cluster outside the table reads as the end of its chain. */
 uint32_t fat_next(uint32_t cluster)
 {
-    return cluster < DISK_SECTORS ? table.entries[cluster] : FAT_END;
+    return cluster < fat_geometry.sectors ? table.entries[cluster] : FAT_END;
 }
 
 /* Whether cluster lies in the data area. */
 bool fat_is_data(uint32_t cluster)
 {
-    return cluster >= FAT_DATA_START && cluster < FAT_DATA_END;
+    return cluster >= fat_geometry.data_start && cluster < fat_geometry.data_end;
 }
 
 static void set(uint32_t cluster, uint32_t value)
@@ -145,11 +165,11 @@ static int32_t flush(void)
     uint32_t s;
     int32_t result;
 
-    for (s = 0; s < FAT_TABLE_SECTORS; s++) {
+    for (s = 0; s < table_used; s++) {
         if (!dirty[s]) {
             continue;
         }
-        result = disk_write(FAT_TABLE_START + s, table_sector(s));
+        result = disk_write(fat_geometry.table_start + s, table_sector(s));
         if (result != 0) {
             return result;
         }
@@ -166,7 +186,7 @@ int32_t fat_chain_length(uint32_t first, uint32_t *length)
     uint32_t count = 0;
 
     for (;;) {
-        if (cluster < FAT_DATA_START || cluster >= FAT_DATA_END || count == FAT_DATA_CLUSTERS) {
+        if (!fat_is_data(cluster) || count == fat_geometry.data_clusters) {
             return KERR_CORRUPT;
         }
         count++;
@@ -222,7 +242,7 @@ int32_t fat_allocate(uint32_t count, uint32_t *first)
     if (count > free_clusters) {
         return KERR_NO_SPACE;
     }
-    for (cluster = lowest_free; cluster < FAT_DATA_END && taken < count; cluster++) {
+    for (cluster = lowest_free; cluster < fat_geometry.data_end && taken < count; cluster++) {
         if (table.entries[cluster] != FAT_FREE) {
             continue;
         }
@@ -259,7 +279,7 @@ int32_t fat_release(uint32_t first)
     uint32_t cluster = first;
     uint32_t count;
 
-    for (count = 0; count < FAT_DATA_CLUSTERS && fat_is_data(cluster); count++) {
+    for (count = 0; count < fat_geometry.data_clusters && fat_is_data(cluster); count++) {
         uint32_t next = table.entries[cluster];
 
         set(cluster, FAT_FREE);

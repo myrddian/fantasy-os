@@ -45,7 +45,7 @@ a_create_that_must_grow_a_directory_needs_one_more_cluster :: proc(t: ^testing.T
 		expect_ok(t, path, "put", empty, fmt.tprintf("/D/E%d", i))
 	}
 	// One cluster stays free: enough for the data of a put, not for the data and the growth.
-	fill := host_file("fill.bin", pattern((DATA_CLUSTERS - 2) * SECTOR_BYTES))
+	fill := host_file("fill.bin", pattern((data_clusters() - 2) * SECTOR_BYTES))
 	expect_ok(t, path, "put", fill, "/FILL")
 	one_cluster := host_file("one.bin", pattern(512))
 	expect_rejected(t, .Error, "space", path, "put", one_cluster, "/D/X")

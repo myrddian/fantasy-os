@@ -9,7 +9,7 @@ import "core:testing"
 // The tool accepts v1 and v2 images only as the input of upgrade, so the tests build them in memory
 // with the version-aware commands and save them as 8 MiB files. The bytes use the temporary allocator.
 new_old_disk :: proc(version: int) -> Disk {
-	disk := Disk{make([]byte, LEGACY_IMAGE_BYTES, context.temp_allocator), version}
+	disk := new_disk(LEGACY_IMAGE_BYTES, version, context.temp_allocator)
 	format_image(disk)
 	return disk
 }
@@ -154,7 +154,7 @@ upgrade_of_a_full_v2_image_keeps_files_and_stamps :: proc(t: ^testing.T) {
 		testing.expect(t, slice.equal(get_file(t, path, file), read_image(target)), file)
 	}
 	// The v3 disk has room for the rest of its clusters.
-	free := DATA_CLUSTERS - (LEGACY_SECTOR_COUNT - LEGACY_DATA_START)
+	free := data_clusters() - legacy_data_clusters()
 	expect_ok(t, path, "put", host_file("more.bin", pattern(free * SECTOR_BYTES)), "/MORE")
 }
 

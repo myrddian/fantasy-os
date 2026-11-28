@@ -52,3 +52,29 @@ The owner noted that compatibility with old formats is not required yet.
 | Disk size per image, 8–32 MiB | More cases in every reader and in the device for no current need. The owner chose one size |
 | Larger than 32 MiB now | Needs a new cluster scheme. 32 MiB is the limit of one-sector clusters with 16-bit entries |
 | Keep 8 MiB and slim the disk | Only postpones the problem |
+
+## Amendment: geometry is data, not constants (2026-11-28)
+
+Moving from 8 to 32 MiB meant editing the same sizes and offsets in the device, `cons32-disk`, the kernel, `fsck` and about a dozen test scripts, although the boot block already records the geometry. The owner asked for that to stop being an issue:
+
+- **The device reports its size.** A read-only word `SECTORS` at `F005420C` holds the medium's sector count, 65,536. Writes and partial-lane accesses return ERROR. Peripherals v9 records it.
+- **The boot block is authoritative.** The kernel, `cons32-disk` and `fsck` take every region from the boot block's geometry words, and check them against the medium before use:
+  - total sectors must equal the medium's;
+  - the table must hold one entry per sector;
+  - the regions must be in order and must not overlap.
+
+  A failed check is a mount error naming the field.
+- **Only `format` chooses a geometry.** It derives one from the medium's size by formula, and so does `upgrade`:
+
+  | Region | Formula |
+  | --- | --- |
+  | Table | sectors 1 to ⌈2·total/512⌉ |
+  | Root | 32 sectors after the table |
+  | Data | the rest |
+  | Last cluster | the smaller of total − 1 and `FFFD` |
+
+  For 65,536 sectors this gives the FAT v3 values above.
+- **Tests derive offsets** from the boot block through one shared helper. No test hard-codes a sector number.
+- **The 32 MiB size stays fixed.** The size lives in two places only: the hardware model's sector count and `cons32-disk format`'s default.
+
+The owner also noted that FAT may be outgrown: an ext2-like file system is a possible later ADR. Keeping the kernel's file calls as the only interface to the format leaves room for that.

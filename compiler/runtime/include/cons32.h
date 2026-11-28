@@ -27,6 +27,7 @@
 #define CONS32_DISK_LBA ((volatile uint32_t *)0xF0054200)
 #define CONS32_DISK_STATUS ((volatile uint32_t *)0xF0054204)
 #define CONS32_DISK_COMMAND ((volatile uint32_t *)0xF0054208)
+#define CONS32_DISK_SECTORS ((volatile uint32_t *)0xF005420C)
 
 /* Binary mailbox. */
 #define CONS32_MAILBOX_STATUS ((volatile uint32_t *)0xF0055000)

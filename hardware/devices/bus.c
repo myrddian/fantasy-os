@@ -106,12 +106,14 @@ static uint64_t disk_access(uint8_t *state, uint32_t offset, bool write, uint32_
             return CONS32_BUS_READY | reg_read(state, DISK_LBA);
         case 516:
             return CONS32_BUS_READY | status;
+        case 524:
+            return CONS32_BUS_READY | CONS32_SECTOR_COUNT;
         default:
             return BUS_REFUSAL(DIRECTION);
         }
     }
 
-    if (offset == 516) {
+    if (offset == 516 || offset == 524) {
         return BUS_REFUSAL(DIRECTION);
     }
     if (offset == 520 && data > 2) {
@@ -183,7 +185,7 @@ static bool word_register_mapped(const uint8_t *state, uint32_t address)
         (address >= IRQ_BASE && address <= IRQ_BASE + 8) ||
         (address >= INPUT_BASE && address <= INPUT_BASE + 8) ||
         (address >= TIMER_BASE && address < TIMER_BASE + 32 && address % 16 != 12) ||
-        (address >= DISK_BASE + 512 && address <= DISK_BASE + 520) ||
+        (address >= DISK_BASE + 512 && address <= DISK_BASE + 524) ||
         (address >= MAIL_BASE && address <= MAIL_BASE + 8)) {
         return true;
     }
@@ -248,7 +250,7 @@ static uint64_t device_access(uint8_t *state, uint32_t command, uint32_t address
     if (address >= CONS32_VIDEO_BASE && address < CONS32_VIDEO_BASE + 0x100) {
         return video_register_access(state, address - CONS32_VIDEO_BASE, write, data);
     }
-    if (address >= DISK_BASE + 512 && address <= DISK_BASE + 520) {
+    if (address >= DISK_BASE + 512 && address <= DISK_BASE + 524) {
         return disk_access(state, address - DISK_BASE, write, data);
     }
     if (address >= MAIL_BASE && address <= MAIL_BASE + 8) {

@@ -107,6 +107,7 @@ void video_reset(uint8_t *state);
 void video_tick(uint8_t *state);
 uint32_t video_render_edges(uint32_t background_samples, uint32_t sprite_samples);
 bool video_word_valid(enum video_word word, uint32_t value);
+bool video_register_mapped(const uint8_t *state, uint32_t offset);
 uint64_t video_register_access(uint8_t *state, uint32_t offset, bool write, uint32_t data);
 uint64_t video_submit(uint8_t *state);
 void video_plan_sprites(const uint8_t *state, uint32_t scene_size, Sprite_Plan *plan);

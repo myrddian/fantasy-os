@@ -103,6 +103,17 @@ and persists with the closure.
 
 ## Data operations and arithmetic
 
+`COPY-BYTE-VECTOR-RANGE`, `COPY-STRING-RANGE` and `COPY-VECTOR-RANGE` take destination,
+destination index, source, source index, and count. The corresponding `FILL-…-RANGE` forms take
+destination, index, value, and count. Each returns the destination. Ranges allow an empty slice
+at the end of an object and use memmove ordering for overlap. All sequence and range checks
+precede a mutation. Byte fills accept a fixnum from 0 through 255, string fills accept a Unicode
+scalar character, and vector fills accept any Lisp value.
+
+On the v5.1 runtime, byte and string transfers use the corresponding native block operations on
+their checked untagged payloads. Vector operations apply the collector's write barrier to each
+changed slot. The legacy runtime uses scalar transfers with the same Lisp contract.
+
 - `EQ` compares value identity. `EQL` also compares fixed-point values of the same numeric
   type by payload. `EQUAL` compares cons trees and strings structurally and otherwise uses
   `EQL`. Traversals detect cycles and signal a condition for a cyclic structural comparison

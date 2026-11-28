@@ -24,7 +24,7 @@ static void layout_constants(void)
     assert(CONS32_RASTER_1024_PAGE0_OFFSET == 13470592);
     assert(CONS32_RASTER_1024_PAGE1_OFFSET == 14257024);
     assert(CONS32_DEVICE_BYTES == 15043456);
-    assert(cons32_cpu_abi_version() == 11);
+    assert(cons32_cpu_abi_version() == 12);
 }
 
 static void video_reset_values(uint8_t *state)

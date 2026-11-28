@@ -10,8 +10,11 @@ bool ram_size_valid(uint32_t ram_bytes)
 /* RAM_SIZE at offset 0 is read-only. Every other offset of its page is reserved. */
 uint64_t ram_size_register_access(const uint8_t *state, uint32_t offset, bool write)
 {
-    if (offset != 0 || write) {
+    if (offset != 0) {
         return BUS_FAILURE;
+    }
+    if (write) {
+        return BUS_REFUSAL(DIRECTION);
     }
     return CONS32_BUS_READY | reg_read(state, RAM_SIZE);
 }

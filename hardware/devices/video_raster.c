@@ -7,7 +7,7 @@ uint64_t video_flip_request(uint8_t *state, uint32_t value)
     uint32_t active = video_extension_read(state, VIDEO_BUFFER_ACTIVE);
     uint32_t requested = video_extension_read(state, VIDEO_BUFFER_REQUESTED);
     if (value == 0 || (value & ~(active & requested)) != 0) {
-        return BUS_FAILURE;
+        return BUS_REFUSAL(VALUE);
     }
 
     uint32_t pending = video_extension_read(state, VIDEO_BUFFER_PENDING);
@@ -18,7 +18,7 @@ uint64_t video_flip_request(uint8_t *state, uint32_t value)
 uint64_t video_graphics_release(uint8_t *state, uint32_t value)
 {
     if (value != 1) {
-        return BUS_FAILURE;
+        return BUS_REFUSAL(VALUE);
     }
     video_extension_write(state, VIDEO_SCENE_COPPER_SELECT, 0);
     video_extension_write(state, VIDEO_DISPLAY_COPPER_SELECT, 0);

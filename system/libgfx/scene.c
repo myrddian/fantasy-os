@@ -1,0 +1,130 @@
+#include "internal.h"
+
+static uint32_t active_fence;
+static bool fence_live;
+
+bool gfx_signed_half(int32_t value)
+{
+    return value >= -32768 && value <= 32767;
+}
+
+/* Scene mutations require an idle renderer and a stable raster route. */
+Cons32DeviceStatus gfx_scene_guard(void)
+{
+    Cons32DeviceStatus status = gfx_guard(false);
+    if (status == CONS32_DEVICE_PENDING ||
+        (status == CONS32_DEVICE_OK && (*CONS32_VIDEO_STATUS & 3u) != GFX_RENDER_IDLE)) {
+        return CONS32_DEVICE_BUSY;
+    }
+    return status;
+}
+
+void gfx_scene_reset(void)
+{
+    fence_live = false;
+}
+
+Cons32DeviceStatus gfx_scene_submit(uint32_t *fence)
+{
+    if (!gfx_word_pointer(fence)) {
+        return CONS32_DEVICE_INVALID;
+    }
+    Cons32DeviceStatus status = gfx_idle();
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
+    uint32_t enabled = gfx_irq_save();
+    status = gfx_scene_guard();
+    if (status == CONS32_DEVICE_OK) {
+        active_fence = *CONS32_VIDEO_PUBLISHED + 1u;
+        *CONS32_VIDEO_SUBMIT = 1;
+        fence_live = true;
+        *fence = active_fence;
+    }
+    gfx_irq_restore(enabled);
+    return status;
+}
+
+Cons32DeviceStatus gfx_scene_poll(uint32_t fence)
+{
+    Cons32DeviceStatus status = gfx_idle();
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
+    if (!fence_live || fence != active_fence) {
+        return CONS32_DEVICE_CONFLICT;
+    }
+    uint32_t enabled = gfx_irq_save();
+    uint32_t state = *CONS32_VIDEO_STATUS & 3u;
+    uint32_t published = *CONS32_VIDEO_PUBLISHED;
+    if (!gfx_epoch_current()) {
+        status = CONS32_DEVICE_CONFLICT;
+    } else if (published == fence) {
+        status = CONS32_DEVICE_OK;
+    } else if (published + 1u == fence && state != GFX_RENDER_IDLE) {
+        status = CONS32_DEVICE_PENDING;
+    } else {
+        status = CONS32_DEVICE_CONFLICT;
+    }
+    gfx_irq_restore(enabled);
+    return status;
+}
+
+Cons32DeviceStatus gfx_scene_wait(uint32_t fence)
+{
+    Cons32DeviceStatus status;
+    do {
+        status = gfx_scene_poll(fence);
+        if (status == CONS32_DEVICE_PENDING && __builtin_rdctx(7) != 0) {
+            TaskYield();
+        }
+    } while (status == CONS32_DEVICE_PENDING);
+    return status;
+}
+
+Cons32DeviceStatus gfx_scene_size(uint32_t width, uint32_t height, uint32_t backdrop)
+{
+    if (width == 0 || width > 640u || height == 0 || height > 480u || backdrop > 255u) {
+        return CONS32_DEVICE_INVALID;
+    }
+    Cons32DeviceStatus status = gfx_idle();
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
+    uint32_t enabled = gfx_irq_save();
+    status = gfx_scene_guard();
+    if (status == CONS32_DEVICE_OK) {
+        *CONS32_VIDEO_SCENE_SIZE = CONS32_PACK_XY(width, height);
+        *CONS32_VIDEO_BACKDROP = backdrop;
+    }
+    gfx_irq_restore(enabled);
+    return status;
+}
+
+Cons32DeviceStatus gfx_scene_compose(const Cons32GfxComposition *composition)
+{
+    if (!gfx_word_buffer(composition, sizeof(*composition))) {
+        return CONS32_DEVICE_INVALID;
+    }
+    Cons32GfxComposition value = *composition;
+    if (value.control > 3u || value.key > 255u || !gfx_signed_half(value.x) ||
+        !gfx_signed_half(value.y) || !gfx_signed_half(value.clip.x) ||
+        !gfx_signed_half(value.clip.y) || value.clip.width > 65535u || value.clip.height > 65535u) {
+        return CONS32_DEVICE_INVALID;
+    }
+    Cons32DeviceStatus status = gfx_idle();
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
+    uint32_t enabled = gfx_irq_save();
+    status = gfx_scene_guard();
+    if (status == CONS32_DEVICE_OK) {
+        *CONS32_PRESENT_ORIGIN = CONS32_PACK_XY(value.x, value.y);
+        *CONS32_PRESENT_CLIP_ORIGIN = CONS32_PACK_XY(value.clip.x, value.clip.y);
+        *CONS32_PRESENT_CLIP_SIZE = CONS32_PACK_XY(value.clip.width, value.clip.height);
+        *CONS32_PRESENT_KEY = value.key;
+        *CONS32_PRESENT_CONTROL = value.control;
+    }
+    gfx_irq_restore(enabled);
+    return status;
+}

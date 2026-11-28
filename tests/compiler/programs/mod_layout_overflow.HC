@@ -1,29 +1,36 @@
 // expect: 0x25C
-// with: ../../../system/sound/mod_parse.HC
-#include "mod_fixture.h"
+// with: ../../../system/libsnd/mod_parse.c
+// with: units/mod_device_fixture.c
+#define MOD_FIXTURE_SAMPLES_ONLY
+#include "mod_replay_fixture.h"
+
+#define SPACE 1000u
+#define FIRST_SAMPLE (SND_SAMPLE_BYTES - SPACE)
 
 static U8 Data[1084 + 1024 + 1202];
-static class ModSong Song;
+static ModSong Song;
 
 I32 main()
 {
-    U32 used;
+    U32 guard;
+    U32 spare;
 
     ModFixture(Data, "M!K!", 1);
     ModFixtureWord(Data + 42, 300);
     ModFixtureWord(Data + 72, 300);
     ModFixtureWord(Data + 102, 1);
-    if (!ModParse(&Song, Data, sizeof(Data))) {
+    if (!ModParse(&Song, Data, sizeof(Data)) ||
+        snd_sample_begin(FIRST_SAMPLE, SND_SAMPLE_S8, &guard) != 0) {
         return 1;
-    }
-    used = ModLayout(&Song, 1000);
-    if (!Song.instrument[1].loaded || Song.instrument[2].loaded ||
-        !Song.instrument[3].loaded || Song.instrument[3].address != 600) {
-        return 2;
     }
     Data[1084 + 1024 + 1200] = 0xF1;
     Data[1084 + 1024 + 1201] = 0x82;
-    ModUpload(&Song, Data);
-    *CONS32_SOUND_SRAM_ADDR = 600;
-    return *CONS32_SOUND_SRAM_DATA == 0x82F1 ? used : 3;
+    ModLoadSamples(&Song, Data);
+    if (Song.instrument[1].sample == 0 || Song.instrument[2].sample != 0 ||
+        Song.instrument[3].sample == 0 || snd_sample_begin(397, SND_SAMPLE_S8, &spare) !=
+        CONS32_DEVICE_NO_SPACE || snd_sample_begin(396, SND_SAMPLE_S8, &spare) != 0) {
+        return 2;
+    }
+    *CONS32_SOUND_SRAM_ADDR = FIRST_SAMPLE + 600;
+    return *CONS32_SOUND_SRAM_DATA == 0x82F1 ? SPACE - 396 : 3;
 }

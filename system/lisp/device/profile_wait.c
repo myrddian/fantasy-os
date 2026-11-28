@@ -1,0 +1,64 @@
+#include "../device_bridge.h"
+
+#if __CONS32_PROFILE__
+#include <kernel.h>
+
+#define MAX_EDGE_DELAY 0x7fffffffu
+#define IDLE_CHECKPOINT_EDGES 16000u
+
+static void park_edge(LispProcess *process, uint32_t deadline)
+{
+    process->wake = deadline;
+    process->state = LISP_WAIT_EDGE;
+    process->yield = true;
+}
+
+void lisp_device_wait_hardware(LispProcess *process)
+{
+    park_edge(process, TimeEdges() + IDLE_CHECKPOINT_EDGES);
+}
+
+/* First compare full clock words, then lift at most one low-word half range.
+ * A far deadline keeps its original words in the Lisp frame for the next check. */
+bool lisp_device_wait_deadline(LispProcess *process, uint32_t lo, uint32_t hi)
+{
+    uint32_t now_lo;
+    uint32_t now_hi;
+    TimeEdges64(&now_hi, &now_lo);
+    if (hi < now_hi || (hi == now_hi && lo <= now_lo)) {
+        return false;
+    }
+    uint32_t delta = lo - now_lo;
+    uint32_t high = hi - now_hi - (lo < now_lo);
+    if (high != 0 || delta > MAX_EDGE_DELAY) {
+        lo = now_lo + MAX_EDGE_DELAY;
+    }
+    park_edge(process, lo);
+    return true;
+}
+
+/* The dispatcher calls this with an empty ready queue. A short checkpoint
+ * gives the REPL input service the same opportunity when no deadline is near. */
+void lisp_device_idle(LispWorld *world)
+{
+    if (lisp_gc_pending(world)) {
+        lisp_gc_poll(world);
+        return;
+    }
+    uint32_t delay = IDLE_CHECKPOINT_EDGES;
+    uint32_t now = TimeEdges();
+    for (uint32_t i = 0; i < LISP_PROCESS_LIMIT; i++) {
+        const LispProcess *process = &world->execution->processes[i];
+        if (process->state == LISP_WAIT_EDGE) {
+            int32_t left = (int32_t)(process->wake - now);
+            if (left <= 0) {
+                return;
+            }
+            if ((uint32_t)left < delay) {
+                delay = (uint32_t)left;
+            }
+        }
+    }
+    SleepEdges(delay);
+}
+#endif

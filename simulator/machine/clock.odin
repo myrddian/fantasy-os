@@ -12,12 +12,14 @@ clock_edge :: proc(machine: ^Machine, trace_bus: Bus_Trace) -> cpu.Event {
 	request := bus_request(machine)
 	response: u64
 	if request.command != .Idle && cpu.GFX_BASE <= request.address && request.address < cpu.GFX_END {
-		response = cpu.cons32_video_bus(
+		response = cpu.cons32_video_bus_profile(
 			&machine.devices[0], request.command, request.address, request.data, request.lanes, request.waited,
+			observe(machine.cpu_state, .Bus_Profile),
 		)
 	} else if request.command != .Idle && cpu.MMIO_BASE <= request.address && request.address < cpu.MMIO_END {
-		response = cpu.cons32_devices_bus(
+		response = cpu.cons32_devices_bus_profile(
 			&machine.devices[0], request.command, request.address, request.data, request.lanes,
+			observe(machine.cpu_state, .Bus_Profile),
 		)
 	} else if request.command != .Idle {
 		response = cpu.cons32_memory_cycle(
@@ -36,6 +38,7 @@ clock_edge :: proc(machine: ^Machine, trace_bus: Bus_Trace) -> cpu.Event {
 			request = request,
 			ready = (response & cpu.BUS_READY) != 0,
 			failed = (response & cpu.BUS_ERROR) != 0,
+			refusal = u32((response >> cpu.BUS_REFUSAL_SHIFT) & cpu.BUS_REFUSAL_MASK),
 			data = u32(response),
 		})
 	}

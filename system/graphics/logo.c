@@ -1,6 +1,8 @@
 #include "copblit.h"
 
 #include <cons32.h>
+#include <cons32_gfx.h>
+#include <string.h>
 
 #define MAP_WIDTH 64u
 #define GLYPH_TOP 19
@@ -25,6 +27,9 @@ static const uint8_t glyphs[10][7] = {
     {31, 4, 4, 4, 4, 4, 4},       /* T */
 };
 
+static uint32_t logo_tiles[8 * (1 + LOGO_TILES_W * LOGO_TILES_H)];
+static uint16_t logo_map[MAP_WIDTH * LOGO_TILES_H];
+
 static const uint8_t title[LETTER_COUNT] = {0, 1, 2, 2, 3, 4, 5, 6, 7, 8, 9, 9, 3, 4};
 
 static void plot(uint32_t x, uint32_t y, uint32_t color)
@@ -32,8 +37,9 @@ static void plot(uint32_t x, uint32_t y, uint32_t color)
     uint32_t tile = 1 + (y >> 3) * LOGO_TILES_W + (x >> 3);
     uint32_t offset = 32 * tile + 4 * (y & 7u) + ((x & 7u) >> 1);
     uint32_t shift = (x & 1u) * 4;
-    uint32_t old = CONS32_TILE_RAM[offset];
-    CONS32_TILE_RAM[offset] = (uint8_t)((old & ~(15u << shift)) | (color << shift));
+    uint8_t *tiles = (uint8_t *)logo_tiles;
+    uint32_t old = tiles[offset];
+    tiles[offset] = (uint8_t)((old & ~(15u << shift)) | (color << shift));
 }
 
 static void glyph_block(uint32_t x, uint32_t y, bool shadow, bool top, bool left)
@@ -63,15 +69,12 @@ static void paint_glyph(const uint8_t *glyph, uint32_t x, uint32_t y, bool shado
 
 static void build_logo(void)
 {
-    volatile uint32_t *tiles = (volatile uint32_t *)CONS32_TILE_RAM;
     uint32_t tile = 1;
 
-    for (uint32_t word = 0; word < 8 * (1 + LOGO_TILES_W * LOGO_TILES_H); word++) {
-        tiles[word] = 0;
-    }
+    memset(logo_tiles, 0, sizeof(logo_tiles));
     for (uint32_t row = 0; row < LOGO_TILES_H; row++) {
         for (uint32_t column = 0; column < MAP_WIDTH; column++) {
-            CONS32_MAP(0)[row * MAP_WIDTH + column] = column < LOGO_TILES_W ? (uint16_t)tile++ : 0;
+            logo_map[row * MAP_WIDTH + column] = column < LOGO_TILES_W ? (uint16_t)tile++ : 0;
         }
     }
     for (uint32_t letter = 0; letter < LETTER_COUNT; letter++) {
@@ -84,15 +87,15 @@ static void build_logo(void)
     }
 }
 
-void demo_setup_logo(void)
+bool demo_setup_logo(void)
 {
-    *CONS32_VIDEO_SCENE_SIZE = CONS32_PACK_XY(LOGO_WIDTH, LOGO_HEIGHT);
-    *CONS32_VIDEO_BACKDROP = 0;
-    *CONS32_BG_CONTROL(0) = CONS32_BG_CTRL(1, 0, 1, 0, 0, 0, 0);
-    *CONS32_BG_CONTROL(1) = 0;
-    *CONS32_BG_SCROLL(0) = 0;
-    for (uint32_t sprite = 0; sprite < 128; sprite++) {
-        CONS32_SPRITE(sprite)[3] = 0;
-    }
+    Cons32GfxBackground logo = {CONS32_BG_CTRL(1, 0, 1, 0, 0, 0, 0), 0, 0, {0, 0, 0, 0}, 0, 0};
+    Cons32GfxBackground disabled = {0, 0, 0, {0, 0, 0, 0}, 0, 0};
     build_logo();
+    return gfx_scene_size(LOGO_WIDTH, LOGO_HEIGHT, 0) == CONS32_DEVICE_OK &&
+           gfx_scene_background(0, &logo) == CONS32_DEVICE_OK &&
+           gfx_scene_background(1, &disabled) == CONS32_DEVICE_OK &&
+           gfx_sprites_disable(0, 128) == CONS32_DEVICE_OK &&
+           gfx_tile_upload(0, (const uint8_t *)logo_tiles, sizeof(logo_tiles)) == CONS32_DEVICE_OK &&
+           gfx_map_upload(0, 0, logo_map, sizeof(logo_map)) == CONS32_DEVICE_OK;
 }

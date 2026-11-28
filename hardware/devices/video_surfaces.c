@@ -73,32 +73,37 @@ enum video_surface video_surface_resolve(const uint8_t *state, uint32_t address,
     return VIDEO_SURFACE_NONE;
 }
 
-static bool surface_locked(const uint8_t *state, enum video_surface surface, bool write)
+static uint64_t surface_refusal(const uint8_t *state, enum video_surface surface, bool write)
 {
     if (video_extension_read(state, VIDEO_BLIT_REMAINING) != 0) {
         if (surface == video_extension_read(state, VIDEO_BLIT_ACTIVE_DST) ||
             (write && surface == video_extension_read(state, VIDEO_BLIT_ACTIVE_SRC))) {
-            return true;
+            return BUS_REFUSAL(LOCKED);
         }
     }
     if (!write) {
-        return false;
+        return 0;
     }
     if (surface >= VIDEO_SURFACE_TILE && surface <= VIDEO_SURFACE_BG1) {
-        return video_read(state, VIDEO_STATE) == VIDEO_BUSY;
+        return video_read(state, VIDEO_STATE) == VIDEO_BUSY ? BUS_REFUSAL(LOCKED) : 0;
     }
 
     uint32_t pending = video_extension_read(state, VIDEO_BUFFER_PENDING);
-    return ((pending & 1) && surface == video_raster_surface(state, false, false)) ||
-           ((pending & 2) && surface == video_raster_surface(state, true, false));
+    bool sealed = ((pending & 1) && surface == video_raster_surface(state, false, false)) ||
+                  ((pending & 2) && surface == video_raster_surface(state, true, false));
+    return sealed ? BUS_REFUSAL(SEALED) : 0;
 }
 
 uint64_t video_surface_transfer(uint8_t *state, enum video_surface surface, uint32_t offset,
                                 bool write, uint32_t data, uint32_t lanes)
 {
     VideoSurfaceRegion region = video_surface_region(surface);
-    if (offset >= region.bytes || surface_locked(state, surface, write)) {
+    if (offset >= region.bytes) {
         return BUS_FAILURE;
+    }
+    uint64_t refusal = surface_refusal(state, surface, write);
+    if (refusal != 0) {
+        return refusal;
     }
     return device_transfer_bytes(state + region.offset + offset, write, data, lanes);
 }

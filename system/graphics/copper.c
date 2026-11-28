@@ -1,6 +1,8 @@
 #include "copblit.h"
 
 #include <cons32.h>
+#include <cons32_gfx.h>
+#include <stddef.h>
 
 typedef struct SkyBand {
     uint32_t line;
@@ -29,32 +31,22 @@ static uint32_t blend(uint32_t a, uint32_t b, uint32_t step, uint32_t span)
            blend_channel(a, b, step, span, 0);
 }
 
-static void move(volatile uint32_t *bank, uint32_t *entry, uint32_t line, uint32_t target,
-                 uint32_t val)
+static bool move(uint32_t line, uint32_t target, uint32_t value)
 {
-    uint32_t word = 2 * *entry;
-    bank[word] = CONS32_COPPER_MOVE(line, target);
-    bank[word + 1] = val;
-    *entry += 1;
+    return gfx_copper_move(line, target, value) == CONS32_DEVICE_OK;
 }
 
-static void end_list(volatile uint32_t *bank, uint32_t entry)
+static bool opening_colors(void)
 {
-    bank[2 * entry] = 0;
-    bank[2 * entry + 1] = 0;
+    return move(0, CONS32_COPPER_PRESENT_CONTROL, 3) &&
+           move(0, CONS32_COPPER_SCENE_RGB(1), 0x93f3f5) &&
+           move(0, CONS32_COPPER_SCENE_RGB(2), 0x251b42) &&
+           move(0, CONS32_COPPER_SCENE_RGB(3), 0xffe7a3) &&
+           move(0, CONS32_COPPER_RASTER_RGB(LINE_INDEX), 0xfdc799) &&
+           move(0, CONS32_COPPER_RASTER_RGB(SPARK_INDEX), 0xbbaddd);
 }
 
-static void opening_colors(volatile uint32_t *bank, uint32_t *entry)
-{
-    move(bank, entry, 0, CONS32_COPPER_PRESENT_CONTROL, 3);
-    move(bank, entry, 0, CONS32_COPPER_SCENE_RGB(1), 0x93f3f5);
-    move(bank, entry, 0, CONS32_COPPER_SCENE_RGB(2), 0x251b42);
-    move(bank, entry, 0, CONS32_COPPER_SCENE_RGB(3), 0xffe7a3);
-    move(bank, entry, 0, CONS32_COPPER_RASTER_RGB(LINE_INDEX), 0xfdc799);
-    move(bank, entry, 0, CONS32_COPPER_RASTER_RGB(SPARK_INDEX), 0xbbaddd);
-}
-
-static void sky_bands(volatile uint32_t *bank, uint32_t *entry)
+static bool sky_bands(void)
 {
     uint32_t band = 0;
 
@@ -65,55 +57,58 @@ static void sky_bands(volatile uint32_t *bank, uint32_t *entry)
         const SkyBand *from = &sky[band];
         const SkyBand *to = &sky[band + 1];
         uint32_t rgb = blend(from->rgb, to->rgb, line - from->line, to->line - from->line);
-        move(bank, entry, line, CONS32_COPPER_RASTER_RGB(SKY_INDEX), rgb);
-        move(bank, entry, line, CONS32_COPPER_SCENE_RGB(0), rgb);
-        if (line == 82) {
-            move(bank, entry, line, CONS32_COPPER_SCENE_RGB(1), 0x55b5de);
-        }
-        if (line == 94) {
-            move(bank, entry, line, CONS32_COPPER_SCENE_RGB(1), 0xc67bd9);
+        if (!move(line, CONS32_COPPER_RASTER_RGB(SKY_INDEX), rgb) ||
+            !move(line, CONS32_COPPER_SCENE_RGB(0), rgb) ||
+            (line == 82 && !move(line, CONS32_COPPER_SCENE_RGB(1), 0x55b5de)) ||
+            (line == 94 && !move(line, CONS32_COPPER_SCENE_RGB(1), 0xc67bd9))) {
+            return false;
         }
     }
+    return true;
 }
 
-void demo_setup_display(void)
+static bool stage_colors(void)
 {
-    volatile uint32_t *bank = CONS32_DISPLAY_COPPER_BANK(0);
-    uint32_t entry = 0;
-
-    opening_colors(bank, &entry);
-    sky_bands(bank, &entry);
-    move(bank, &entry, SPLIT_Y, CONS32_COPPER_PRESENT_CONTROL, 0);
-    move(bank, &entry, SPLIT_Y, CONS32_COPPER_RASTER_RGB(0), 0x17122d);
-    move(bank, &entry, SPLIT_Y, CONS32_COPPER_RASTER_RGB(SKY_INDEX), 0x301b47);
-    move(bank, &entry, SPLIT_Y, CONS32_COPPER_RASTER_RGB(SHADOW_INDEX), 0x100d22);
-    for (uint32_t i = 0; i < 4; i++) {
-        move(bank, &entry, SPLIT_Y, CONS32_COPPER_RASTER_RGB(FACE_INDEX + i), faces[i]);
+    if (!move(SPLIT_Y, CONS32_COPPER_PRESENT_CONTROL, 0) ||
+        !move(SPLIT_Y, CONS32_COPPER_RASTER_RGB(0), 0x17122d) ||
+        !move(SPLIT_Y, CONS32_COPPER_RASTER_RGB(SKY_INDEX), 0x301b47) ||
+        !move(SPLIT_Y, CONS32_COPPER_RASTER_RGB(SHADOW_INDEX), 0x100d22)) {
+        return false;
     }
-    for (uint32_t i = 0; i < 4; i++) {
-        move(bank, &entry, SPLIT_Y + 4, CONS32_COPPER_RASTER_RGB(FACE_INDEX + i + 4), faces[i + 4]);
+    for (uint32_t i = 0; i < 8; i++) {
+        uint32_t line = i < 4u ? SPLIT_Y : SPLIT_Y + 4u;
+        if (!move(line, CONS32_COPPER_RASTER_RGB(FACE_INDEX + i), faces[i])) {
+            return false;
+        }
     }
     for (uint32_t line = SPLIT_Y + 8; line < RASTER_HEIGHT; line += 4) {
         uint32_t t = line - SPLIT_Y;
         uint32_t rgb = blend(0x301b47, 0x120d25, t, RASTER_HEIGHT - SPLIT_Y);
-        move(bank, &entry, line, CONS32_COPPER_RASTER_RGB(SKY_INDEX), rgb);
-        if (line == SPLIT_Y + 8) {
-            move(bank, &entry, line, CONS32_COPPER_RASTER_RGB(LINE_INDEX), 0x775282);
+        if (!move(line, CONS32_COPPER_RASTER_RGB(SKY_INDEX), rgb) ||
+            (line == SPLIT_Y + 8 && !move(line, CONS32_COPPER_RASTER_RGB(LINE_INDEX), 0x775282))) {
+            return false;
         }
     }
-    end_list(bank, entry);
-    *CONS32_DISPLAY_COPPER = CONS32_COPPER_ENABLE;
+    return true;
 }
 
-void demo_wobble(uint32_t frame)
+bool demo_setup_display(void)
 {
-    volatile uint32_t *bank = CONS32_SCENE_COPPER_BANK(0);
-    uint32_t entry = 0;
+    return gfx_copper_begin(CONS32_GFX_COPPER_DISPLAY) == CONS32_DEVICE_OK &&
+           opening_colors() && sky_bands() && stage_colors() &&
+           gfx_copper_commit(NULL) == CONS32_DEVICE_OK;
+}
 
+bool demo_wobble(uint32_t frame)
+{
+    if (gfx_copper_begin(CONS32_GFX_COPPER_SCENE) != CONS32_DEVICE_OK) {
+        return false;
+    }
     for (uint32_t y = 0; y < LOGO_HEIGHT; y++) {
         int32_t offset = demo_sine(6 * y + 7 * frame) / 32;
-        move(bank, &entry, y, CONS32_COPPER_BG0_SCROLL, (uint32_t)offset & 0xffffu);
+        if (!move(y, CONS32_COPPER_BG0_SCROLL, (uint32_t)offset & 0xffffu)) {
+            return false;
+        }
     }
-    end_list(bank, entry);
-    *CONS32_SCENE_COPPER = CONS32_COPPER_ENABLE;
+    return gfx_copper_commit(NULL) == CONS32_DEVICE_OK;
 }

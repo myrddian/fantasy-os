@@ -1,14 +1,17 @@
 package native
 
 import "core:encoding/endian"
+import "core:fmt"
 
-// C32N headers (spec/isa/native-v1.md to native-v5.md): magic, version and three zero bytes.
-// A v3 image has the v2 layout and size limit. V4 and v5 use the layout of the RAM size.
+// C32N headers carry a version and, for v5.1, a profile byte.
+// V3 has the v2 layout and size limit. V4 and v5 use the layout of the RAM size.
 HEADER :: "C32N\x01\x00\x00\x00"
 HEADER_V2 :: "C32N\x02\x00\x00\x00"
 HEADER_V3 :: "C32N\x03\x00\x00\x00"
 HEADER_V4 :: "C32N\x04\x00\x00\x00"
 HEADER_V5 :: "C32N\x05\x00\x00\x00"
+HEADER_V5_1 :: "C32N\x05\x01\x00\x00"
+VERSION_V5_1 :: 0x105
 HEADER_BYTES :: len(HEADER)
 // The v1 code region holds 262,144 words. A v2 image fills up to the 12 MiB code region.
 MAX_CODE_BYTES :: 0x00100000
@@ -30,12 +33,14 @@ Opcode :: enum u32 {
 	SETTVEC,
 	// Native ISA v5, opcode 3D.
 	PAIRSET,
+	// Native ISA v5.1, opcodes 3E–42.
+	MOVEW, MOVEB, FILLW, FILLB, OUTW,
 }
 
 LAST_V1_OPCODE :: Opcode.UNFIX
 LAST_V2_OPCODE :: Opcode.SPILL
 #assert(u32(Opcode.LOADB) == 0x18 && u32(Opcode.SPILL) == 0x3B && u32(Opcode.SETTVEC) == 0x3C)
-#assert(u32(Opcode.PAIRSET) == 0x3D)
+#assert(u32(Opcode.PAIRSET) == 0x3D && u32(Opcode.MOVEW) == 0x3E && u32(Opcode.OUTW) == 0x42)
 
 // Literal operands take any 32-bit word, Address operands a branch target and Context
 // operands an RDCTX or WRCTX register code.
@@ -62,9 +67,21 @@ operand_kind :: proc(op: Opcode) -> Operand {
 	}
 }
 
-// ISA v5 adds three read-only context selectors for the pair tuple.
-context_code_limit :: proc(op: Opcode, version: int) -> u32 {
-	return 10 if op == .RDCTX && version >= 5 else 7
+context_code_valid :: proc(op: Opcode, version: int, code: u32) -> bool {
+	if version == VERSION_V5_1 {
+		if op == .RDCTX {
+			return code <= 18
+		}
+		return code <= 7 || (11 <= code && code <= 14) || code == 17
+	}
+	return code <= (10 if op == .RDCTX && version >= 5 else 7)
+}
+
+context_code_range :: proc(op: Opcode, version: int) -> string {
+	if version == VERSION_V5_1 {
+		return "0 to 18" if op == .RDCTX else "0 to 7, 11 to 14 or 17"
+	}
+	return "0 to 10" if op == .RDCTX && version >= 5 else "0 to 7"
 }
 
 word_at :: proc(code: []byte, offset: int) -> u32 {
@@ -92,8 +109,12 @@ decode :: proc(code: []byte, offset: int, last := LAST_V1_OPCODE) -> (Instructio
 	return instruction, .Valid
 }
 
-// Returns the code after the header and the image version, 1 to 5, or version 0 when the
-// header is not a C32N header this package knows.
+// VERSION_V5_1 packs the profile and version bytes, with the version in the low byte.
+version_name :: proc(version: int) -> string {
+	return "5.1" if version == VERSION_V5_1 else fmt.tprintf("%d", version)
+}
+
+// Returns the code and packed image version. An unrecognized header returns version 0.
 unpack :: proc(image: []byte) -> (code: []byte, version: int) {
 	if len(image) < HEADER_BYTES {
 		return nil, 0
@@ -109,6 +130,8 @@ unpack :: proc(image: []byte) -> (code: []byte, version: int) {
 		return image[HEADER_BYTES:], 4
 	case HEADER_V5:
 		return image[HEADER_BYTES:], 5
+	case HEADER_V5_1:
+		return image[HEADER_BYTES:], VERSION_V5_1
 	}
 	return nil, 0
 }

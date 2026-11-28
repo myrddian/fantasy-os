@@ -65,6 +65,19 @@ bool video_extension_register_peek(const uint8_t *state, uint32_t offset, uint32
     return true;
 }
 
+bool video_extension_register_write_only(uint32_t offset)
+{
+    return offset == VIDEO_BLIT_START_REG || offset == VIDEO_FLIP_REG ||
+           offset == VIDEO_GRAPHICS_RELEASE_REG;
+}
+
+bool video_extension_register_mapped(const uint8_t *state, uint32_t offset)
+{
+    uint32_t ignored;
+    return video_extension_register_write_only(offset) ||
+           video_extension_register_peek(state, offset, &ignored);
+}
+
 uint64_t video_extension_register_write(uint8_t *state, uint32_t offset, uint32_t value)
 {
     switch (offset) {
@@ -77,8 +90,14 @@ uint64_t video_extension_register_write(uint8_t *state, uint32_t offset, uint32_
     }
 
     ExtensionRegister reg = decode(offset);
-    if (reg.write_mask == 0 || (value & ~reg.write_mask)) {
+    if (!video_extension_register_mapped(state, offset)) {
         return BUS_FAILURE;
+    }
+    if (reg.write_mask == 0) {
+        return BUS_REFUSAL(DIRECTION);
+    }
+    if (value & ~reg.write_mask) {
+        return BUS_REFUSAL(VALUE);
     }
     video_extension_write(state, reg.word, value);
     return CONS32_BUS_READY;

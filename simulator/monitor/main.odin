@@ -193,6 +193,8 @@ trace_bus :: proc(edge: machine.Bus_Edge) {
 	switch {
 	case edge.failed:
 		fmt.println(" ERROR")
+	case edge.refusal != 0:
+		fmt.printfln(" REFUSED reason=%d data=%08X", edge.refusal, edge.data)
 	case !edge.ready:
 		fmt.println(" WAIT")
 	case request.command == .Read:

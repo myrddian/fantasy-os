@@ -26,6 +26,9 @@ void test_snapshot(void);
 void test_irq(void);
 void test_fault(void);
 void test_mret(void);
+void test_cpu_refusal(void);
+void test_clock_context(void);
+void test_device_refusal(void);
 
 /* A microprogram under construction. emit() appends at next and returns the word's address. */
 typedef struct {
@@ -56,6 +59,7 @@ typedef struct {
 } Bench;
 
 void bench_init(Bench *bench, const Program *program);
+void bench_init_profile(Bench *bench, const Program *program, uint32_t profile);
 void bench_free(Bench *bench);
 /*
  * Runs up to n edges: request, then cons32_memory_cycle or cons32_devices_bus, then

@@ -247,7 +247,7 @@ static void irq_snapshot_words(void)
     words[38] = 2;
     assert(cons32_cpu_restore(cpu, words) == 0);
     words[38] = 0;
-    words[41] = 1; /* 39 and 40 are defined by format v5. */
+    words[48] = 1; /* Reserved after the v10 refusal fields. */
     assert(cons32_cpu_restore(cpu, words) == 0);
     assert(cons32_cpu_observe(cpu, CONS32_IRQ) == 1);
     free(words);

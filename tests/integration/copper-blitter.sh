@@ -27,12 +27,17 @@ boot_frame() {
     shift 2
     "$monitor" --native "$demo" --disk "$disk" --vblanks "$blank" --frame "$frame" \
         "$@" > "$scratch/run"
-    grep -Eq "^Video: frames=$blank published=[1-9][0-9]* .* dropped=0$" "$scratch/run"
+    grep -Eq "^Video: frames=$blank published=[1-9][0-9]* render_edges=2753 .* dropped=0$" "$scratch/run"
+}
+
+published_at() {
+    sed -n "s/^Video: frames=$1 published=\([0-9][0-9]*\) render_edges=2753 .* dropped=0$/\1/p" "$2"
 }
 
 check_showcase() {
     test "$(wc -c < "$1" | tr -d '[:space:]')" = 921615
     test "$(hex_bytes "$1" 0 15)" = 50360a363430203438300a3235350a
+    test "$(cksum <"$1")" = "3748439292 921615"
     # Sky gradient, a star, and the split between the sky and stage.
     test "$(pixel "$1" 0 0)" = 16102e
     test "$(pixel "$1" 23 27)" = bbaddd
@@ -47,17 +52,18 @@ check_showcase() {
     test "$(pixel "$1" 320 429)" = 100d22
 }
 
-# Boot relocation and the first v5 context switch precede the demo. Blanks 94 through 102
-# contain the same checked showcase pixels on this boot path. Use blank 99 and compare it
-# with a frame 30 blanks later for both direct boot and snapshot replay.
-showcase_blank=99
+# Scene three reaches both RAM configurations by blank 142.
+showcase_blank=142
 later_blank=$((showcase_blank + 30))
+showcase_clock=$(((showcase_blank * 16000000 + 59) / 60))
 first="$scratch/first.ppm"
 if [ -n "$desktop" ]; then
     boot_frame "$showcase_blank" "$first"
+    test "$(published_at "$showcase_blank" "$scratch/run")" -eq 3
+    check_showcase "$first"
     SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$desktop" --once --disk "$disk" \
         --vblanks "$showcase_blank" --frame "$scratch/desktop.ppm" "$demo" > "$scratch/desktop-run"
-    grep -q '^Presented 640 x 480 framebuffer at clock 26400000$' "$scratch/desktop-run"
+    grep -q "^Presented 640 x 480 framebuffer at clock $showcase_clock$" "$scratch/desktop-run"
     cmp "$first" "$scratch/desktop.ppm"
     echo "Copper and Blitter showcase monitor and SDL frames match at vblank $showcase_blank"
     exit 0
@@ -66,8 +72,11 @@ fi
 snapshot="$scratch/showcase.snap"
 later="$scratch/later.ppm"
 boot_frame "$showcase_blank" "$first" --save "$snapshot"
+test "$(published_at "$showcase_blank" "$scratch/run")" -eq 3
 check_showcase "$first"
 boot_frame "$later_blank" "$later"
+test "$(published_at "$later_blank" "$scratch/run")" -eq 13
+test "$(cksum <"$later")" = "4026297840 921615"
 "$monitor" --restore "$snapshot" --vblanks 30 --frame "$scratch/restored.ppm" > "$scratch/restored-run"
 grep -Eq "^Video: frames=$later_blank published=[1-9][0-9]* .* dropped=0$" "$scratch/restored-run"
 cmp "$later" "$scratch/restored.ppm"
@@ -89,3 +98,15 @@ for row in 80 305; do
     fi
 done
 echo "Copper and Blitter showcase pixels, animation and snapshot replay at 16 and 32 MiB passed"
+
+# Measure the mature renderer over the same two windows as the raw demo.
+boot_frame 160 "$scratch/cadence.ppm" --save "$scratch/cadence.snap"
+base=$(published_at 160 "$scratch/run")
+"$monitor" --restore "$scratch/cadence.snap" --vblanks 30 \
+    --save "$scratch/next.snap" >"$scratch/cadence-next"
+next=$(published_at 190 "$scratch/cadence-next")
+"$monitor" --restore "$scratch/next.snap" --vblanks 30 >"$scratch/cadence-last"
+last=$(published_at 220 "$scratch/cadence-last")
+test "$((next - base))" -ge 10
+test "$((last - next))" -ge 10
+echo "COPBLIT publications at blanks 160, 190 and 220: $base, $next, $last"

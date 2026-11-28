@@ -233,6 +233,9 @@ static bool object_shape(const LispValue *record, uint32_t words, uint32_t kind)
         return words >= 12u;
     case LISP_HASH:
         return words >= LISP_HASH_FIELDS + 2u;
+#ifdef LISP_DEVICE_BRIDGE
+    case LISP_DEVICE_HANDLE:
+#endif
     case LISP_FIXED:
         return words >= 4u;
     case LISP_CELL:

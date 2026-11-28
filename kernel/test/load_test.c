@@ -234,24 +234,34 @@ bool test_load_exhaustion(void)
 }
 
 /* THREADS spawns two threads into its block and exits while they run. Both end with -1 as the
- * program ends, or as FILER's file call completes, so nothing is left behind and nothing traps
- * when ARGS is loaded into the same block next. */
+ * program ends or as FILER's file call completes. ARGS reuses freed code pages without a trap.
+ * The temporary ELF read occupies low pool pages during placement, so ELF files whose sizes
+ * round to different page counts can get different code bases and still reuse code pages. */
 bool test_load_threads(void)
 {
     uint32_t sequence = kernel_crash_record[RECORD_SEQUENCE];
     LoadSnapshot before;
-    uint32_t block;
+    KTaskMem threads;
+    KTaskMem args;
+    int32_t mem_code;
     int32_t code;
     int32_t id;
 
     load_snapshot(&before);
     id = TaskRun("/BIN/TST/THREADS", TASK_INTERACTIVE);
     CHECK(id > 0);
-    block = kernel_task_table[id].entry;
+    mem_code = TaskMem(id, &threads);
     code = TaskWait(id);
     CHECK(code > 0 && TaskWait(code / 64) == -1 && TaskWait(code % 64) == -1);
-    CHECK(load_unchanged(&before));
+    CHECK(mem_code == 0 && load_unchanged(&before));
+
     id = TaskRun("/BIN/TST/ARGS", TASK_INTERACTIVE);
-    CHECK(id > 0 && kernel_task_table[id].entry == block && TaskWait(id) == ARGS_PASSED);
+    CHECK(id > 0);
+    mem_code = TaskMem(id, &args);
+    code = TaskWait(id);
+    CHECK(mem_code == 0 && code == ARGS_PASSED);
+    CHECK(threads.code_pages != 0 && args.code_pages != 0 &&
+          args.code_base < threads.code_base + threads.code_pages * PAGE_SIZE &&
+          threads.code_base < args.code_base + args.code_pages * PAGE_SIZE);
     return kernel_crash_record[RECORD_SEQUENCE] == sequence && load_unchanged(&before);
 }

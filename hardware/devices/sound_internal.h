@@ -104,6 +104,7 @@ static inline uint8_t sound_sram_byte(const uint8_t *state, uint32_t address)
 
 void sound_reset(uint8_t *state);
 uint32_t sound_valid(const uint8_t *state);
+bool sound_register_mapped(uint32_t offset);
 uint64_t sound_register_access(uint8_t *state, uint32_t offset, bool write, uint32_t data);
 void sound_tick(uint8_t *state);
 void sound_mix_add(SoundMix *mix, int32_t value, uint32_t pan, bool filtered);

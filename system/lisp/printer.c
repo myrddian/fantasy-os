@@ -142,6 +142,10 @@ static void print_value(LispOutput *out, LispValue value, uint32_t depth, bool r
             lisp_put_text(out, "/65536>");
         } else if (lisp_object(world, value, LISP_BYTES) != NULL) {
             lisp_put_text(out, "#<BYTE-VECTOR>");
+#ifdef LISP_DEVICE_BRIDGE
+        } else if (lisp_object(world, value, LISP_DEVICE_HANDLE) != NULL) {
+            lisp_put_text(out, "#<DEVICE-HANDLE>");
+#endif
         } else if (lisp_object(world, value, LISP_CLOSURE) != NULL ||
                    lisp_object(world, value, LISP_BUILTIN) != NULL) {
             lisp_put_text(out, "#<FUNCTION>");

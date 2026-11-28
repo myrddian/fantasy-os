@@ -37,7 +37,7 @@ void emit_constant(Program *program, uint32_t a, uint32_t value)
     }
 }
 
-void bench_init(Bench *bench, const Program *program)
+void bench_init_profile(Bench *bench, const Program *program, uint32_t profile)
 {
     *bench = (Bench){0};
     bench->cpu = calloc(1, cons32_cpu_size());
@@ -47,7 +47,12 @@ void bench_init(Bench *bench, const Program *program)
     assert(bench->cpu && bench->ram && bench->rom && bench->devices);
     cons32_devices_reset(bench->devices, CONS32_RAM_BYTES);
     cons32_cpu_init(bench->cpu);
-    assert(cons32_cpu_load_program(bench->cpu, program->control, program->dispatch) == 1);
+    assert(cons32_cpu_load_program_profile(bench->cpu, program->control, program->dispatch, profile) == 1);
+}
+
+void bench_init(Bench *bench, const Program *program)
+{
+    bench_init_profile(bench, program, CONS32_BUS_PROFILE_LEGACY);
 }
 
 void bench_free(Bench *bench)
@@ -64,8 +69,14 @@ static uint64_t respond(Bench *bench, const BusEvent *request)
         return 0;
     }
     if (request->address >= CONS32_MMIO_BASE && request->address < CONS32_MMIO_END) {
-        return cons32_devices_bus(bench->devices, request->command, request->address,
-                                  request->data, request->lanes);
+        uint32_t profile = (uint32_t)bench_observe(bench, CONS32_BUS_PROFILE);
+        return cons32_devices_bus_profile(bench->devices, request->command, request->address,
+                                          request->data, request->lanes, profile);
+    }
+    if (request->address >= CONS32_GFX_BASE && request->address < CONS32_GFX_END) {
+        uint32_t profile = (uint32_t)bench_observe(bench, CONS32_BUS_PROFILE);
+        return cons32_video_bus_profile(bench->devices, request->command, request->address,
+                                        request->data, request->lanes, request->waited, profile);
     }
     return cons32_memory_cycle(bench->ram, bench->rom, CONS32_RAM_BYTES, request->command,
                                request->address, request->data, request->lanes, request->waited);

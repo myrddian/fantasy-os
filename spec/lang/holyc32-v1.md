@@ -274,7 +274,7 @@ asm { LIT 5; CALL &Double; DROP }
 
 - Mnemonics are the native assembler's, case-sensitive: `HALT` through `SPILL`, v3's `SETTVEC` from `--isa=3`, and v5's `PAIRSET` with `--isa=5` ([C builtins](c-builtins-v1.md#target-options)). An unknown name is an error: "unknown asm mnemonic 'X'". `SETTVEC` with an earlier target is "'SETTVEC' needs native ISA v3; compile with --isa=3".
 - `LIT`, `JMP`, `JZ`, `CALL`, `PICK`, `ENTER`, `LDL`, `STL`, `LEAL`, `RDCTX` and `WRCTX` need one operand, and every other mnemonic takes none ("'X' needs an operand", "'X' takes no operand").
-- An operand is a number, optionally negated, or `&identifier`, the address of a global object, device or function. A local cannot be named ("asm operand '&x' must name a global object or function"). The context code ranges from 0 to 7, or from 0 to 10 for `RDCTX` on v5.
+- An operand is a number, optionally negated, or `&identifier`, the address of a global object, device or function. A local cannot be named ("asm operand '&x' must name a global object or function"). The context code ranges from 0 to 7, or from 0 to 10 for `RDCTX` on v5. The [v5.1 profile](../isa/native-v5.1.md) also accepts `MOVEW`, `MOVEB`, `FILLW`, `FILLB` and `OUTW` without an immediate. It extends `RDCTX` through 18 and permits `WRCTX` on 11–14 and 17. The typed [block and MMIO builtins](c-builtins-v1.md#blocks-and-checked-mmio) are also available in HolyC32.
 - Macros expand inside the block, so a `#define` constant can be an operand.
 - There are no labels inside a block. A jump target is `&function` or a number.
 

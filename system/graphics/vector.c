@@ -1,10 +1,11 @@
 #include "copblit.h"
 
-#include <cons32.h>
+#include <cons32_gfx.h>
 
 #define ONE 256
 #define CENTER_X 320
 #define CENTER_Y 306
+#define SHADOW_RADIUS 5
 
 typedef struct Point {
     int32_t x;
@@ -29,6 +30,10 @@ static const Vertex mesh[6] = {
 static const uint32_t faces[8][3] = {
     {4, 0, 2}, {4, 2, 1}, {4, 1, 3}, {4, 3, 0}, {5, 2, 0}, {5, 1, 2}, {5, 3, 1}, {5, 0, 3},
 };
+
+/* The shadow contributes one band per row and each face contributes up to two. */
+static Cons32GfxBand bands[2 * SHADOW_RADIUS + 1 + 2 * (sizeof(faces) / sizeof(faces[0]))];
+static uint32_t band_count;
 
 /* A parabolic half-wave approximates signed 8.8 sine over a 256-step turn. */
 int32_t demo_sine(uint32_t phase)
@@ -57,16 +62,7 @@ static void project(uint32_t frame, Point points[6])
 
 bool demo_fill(int32_t x, int32_t y, uint32_t width, uint32_t height, uint32_t color)
 {
-    uint32_t status;
-
-    *CONS32_BLIT_DST_XY = CONS32_PACK_XY(x, y);
-    *CONS32_BLIT_SIZE = CONS32_PACK_XY(width, height);
-    *CONS32_BLIT_COLOR = color;
-    *CONS32_BLIT_START = CONS32_BLIT_FILL;
-    do {
-        status = *CONS32_BLIT_STATUS;
-    } while (status & CONS32_BLIT_BUSY);
-    return CONS32_BLIT_RESULT(status) == 0;
+    return gfx_fill(x, y, width, height, color) == CONS32_DEVICE_OK;
 }
 
 static Edge edge(Point first, Point last)
@@ -77,20 +73,16 @@ static Edge edge(Point first, Point last)
     return result;
 }
 
-static bool spans(Edge left, Edge right, int32_t y, int32_t end, uint32_t color)
+static void add_band(Edge left, Edge right, int32_t y, int32_t end, uint32_t color)
 {
-    while (y < end) {
-        /* Pixel centres at n + 1/2. Both fixed-point x positions are positive. */
-        int32_t first = (left.x + ONE / 2 - 1) >> 8;
-        int32_t last = (right.x + ONE / 2 - 1) >> 8;
-        if (last > first && !demo_fill(first, y, (uint32_t)(last - first), 1, color)) {
-            return false;
-        }
-        left.x += left.dx;
-        right.x += right.dx;
-        y++;
-    }
-    return true;
+    Cons32GfxBand *band = bands + band_count++;
+    band->left = left.x;
+    band->right = right.x;
+    band->left_step = left.dx;
+    band->right_step = right.dx;
+    band->y = y;
+    band->height = (uint32_t)(end - y);
+    band->color = color;
 }
 
 static void sort_by_y(Point *a, Point *b)
@@ -107,10 +99,10 @@ static int32_t area(Point a, Point b, Point c)
     return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 }
 
-static bool draw_triangle(Point a, Point b, Point c, uint32_t color)
+static void draw_triangle(Point a, Point b, Point c, uint32_t color)
 {
     if (area(a, b, c) <= 0) {
-        return true;
+        return;
     }
     sort_by_y(&a, &b);
     sort_by_y(&b, &c);
@@ -120,43 +112,34 @@ static bool draw_triangle(Point a, Point b, Point c, uint32_t color)
     bool long_left = area(a, b, c) > 0;
     if (a.y != b.y) {
         Edge short_edge = edge(a, b);
-        if (!spans(long_left ? long_edge : short_edge, long_left ? short_edge : long_edge, a.y, b.y,
-                   color)) {
-            return false;
-        }
+        add_band(long_left ? long_edge : short_edge, long_left ? short_edge : long_edge, a.y, b.y, color);
     }
     if (b.y != c.y) {
         Edge short_edge = edge(b, c);
         long_edge.x += long_edge.dx * (b.y - a.y);
-        return spans(long_left ? long_edge : short_edge, long_left ? short_edge : long_edge, b.y,
-                     c.y, color);
+        add_band(long_left ? long_edge : short_edge, long_left ? short_edge : long_edge, b.y, c.y, color);
     }
-    return true;
 }
 
-static bool draw_shadow(void)
+static void draw_shadow(void)
 {
-    for (int32_t y = -5; y <= 5; y++) {
+    for (int32_t y = -SHADOW_RADIUS; y <= SHADOW_RADIUS; y++) {
         int32_t radius = 72 - 2 * y * y;
-        if (!demo_fill(CENTER_X - radius, 429 + y, (uint32_t)(2 * radius), 1, SHADOW_INDEX)) {
-            return false;
-        }
+        Edge left = {(CENTER_X - radius) * ONE, 0};
+        Edge right = {(CENTER_X + radius) * ONE, 0};
+        add_band(left, right, 429 + y, 430 + y, SHADOW_INDEX);
     }
-    return true;
 }
 
 bool demo_draw_object(uint32_t frame)
 {
     Point points[6];
-    if (!draw_shadow()) {
-        return false;
-    }
+    band_count = 0;
+    draw_shadow();
     project(frame, points);
-    for (uint32_t i = 0; i < 8; i++) {
+    for (uint32_t i = 0; i < sizeof(faces) / sizeof(faces[0]); i++) {
         const uint32_t *face = faces[i];
-        if (!draw_triangle(points[face[0]], points[face[1]], points[face[2]], FACE_INDEX + i)) {
-            return false;
-        }
+        draw_triangle(points[face[0]], points[face[1]], points[face[2]], FACE_INDEX + i);
     }
-    return true;
+    return gfx_buffered_bands(bands, band_count) == CONS32_DEVICE_OK;
 }

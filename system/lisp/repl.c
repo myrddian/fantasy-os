@@ -4,6 +4,7 @@
 #include "band.h"
 #include "condition.h"
 #include "debugger.h"
+#include "device_bridge.h"
 
 #include <cons32.h>
 #include <kernel.h>
@@ -36,7 +37,11 @@ static int32_t next_character(void)
             if (lisp_gc_pending(&world)) {
                 lisp_gc_poll(&world);
             } else {
+#if __CONS32_PROFILE__ && defined(LISP_DEVICE_BRIDGE)
+                lisp_device_idle(&world);
+#else
                 TaskSleep(1);
+#endif
             }
         }
     }

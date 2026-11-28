@@ -18,5 +18,8 @@ int main(void)
     test_irq();
     test_fault();
     test_mret();
+    test_cpu_refusal();
+    test_clock_context();
+    test_device_refusal();
     puts("C components and clock transitions passed");
 }

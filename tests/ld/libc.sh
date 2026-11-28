@@ -149,7 +149,7 @@ run_libc_tests() {
         return
     fi
     check_libc_object
-    for name in alloc misuse shadow; do
+    for name in alloc misuse shadow custom_init; do
         run_with_libc "$name"
     done
     check_libc_resolution

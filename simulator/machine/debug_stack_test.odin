@@ -114,7 +114,7 @@ trap_frame_decodes_while_delivered :: proc(t: ^testing.T) {
 	frame, ok := read_trap_frame(&system)
 	if testing.expect(t, ok) {
 		testing.expect_value(t, frame, Trap_Frame{1, 1, pc, pc + 4, 0x00F00000, 0x01000000, 0x01000000,
-			0x00E00000, 0x00F00000, 0x00F00000, 0x01000000, 0, 0})
+			0x00E00000, 0x00F00000, 0x00F00000, 0x01000000, 0, 0, nil})
 	}
 
 	// The kernel frees the frame by writing 0 at offset 0.

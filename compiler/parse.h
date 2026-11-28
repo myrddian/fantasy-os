@@ -218,18 +218,26 @@ typedef enum ArgKind {
     ARG_INT,       /* int */
     ARG_UINT,      /* unsigned */
     ARG_WORD_PTR,  /* uint32_t * */
+    ARG_WORD_SRC,  /* const volatile uint32_t * */
+    ARG_WORD_DST,  /* volatile uint32_t * */
+    ARG_RAM_WORDS, /* const uint32_t * */
+    ARG_BYTE_SRC,  /* const volatile uint8_t * */
+    ARG_BYTE_DST,  /* volatile uint8_t * */
     ARG_FUNCTION,  /* void (*)(void) */
     ARG_INTERRUPT, /* the name of an interrupt handler, or & of one */
-    ARG_CONTEXT    /* a context register code 0-7, an integer constant: the opcode's operand */
+    ARG_CONTEXT,   /* a readable context register code, an integer constant */
+    ARG_CONTEXT_WRITE /* a writable context register code, an integer constant */
 } ArgKind;
+
+#define NATIVE_MAX_ARGS 3
 
 typedef struct Intrinsic {
     const char *name;
     NodeKind kind; /* ND_NATIVE or ND_SWITCH_CONTEXT */
-    int op;        /* ND_NATIVE: the Op after the operands */
+    int op;        /* ND_NATIVE: the opcode. ND_SWITCH_CONTEXT: the number of saved words. */
     int argc;
     Type *ret;
-    ArgKind arg[2];
+    ArgKind arg[NATIVE_MAX_ARGS];
     int isa; /* the lowest --isa that allows it */
 } Intrinsic;
 

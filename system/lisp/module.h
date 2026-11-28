@@ -70,6 +70,9 @@ bool module_literals_write(LispWorld *, ModuleBuffer *, const LispValue *, uint3
 bool module_literals_check(const ModuleView *);
 bool module_literals_read(LispWorld *, const ModuleView *, LispValue *);
 bool module_encode(LispWorld *, LispValue, ModuleBuffer *);
+#ifdef LISP_HOST_COMPILER
+bool lisp_host_compile_module(LispWorld *, const char *path, ModuleBuffer *);
+#endif
 LispValue lisp_pack_block(LispWorld *, const char *, LispValue);
 LispValue lisp_compiler_error(LispWorld *, const char *, LispValue);
 LispValue lisp_compiler_arity(LispWorld *, const char *, LispValue);

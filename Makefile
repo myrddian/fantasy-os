@@ -37,7 +37,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-video test-gfx-demos \
         test-libsnd test-block-access test-device-profile bench-libc-profile bench-native-profile \
         test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
-        test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-conditions test-lisp-band \
+        test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions test-lisp-band \
         test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
         test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
@@ -602,6 +602,8 @@ LISP_SOURCES = $(wildcard system/lisp/*.c)
 LISP_HEADERS = $(wildcard system/lisp/*.h)
 LISP_CORE = $(filter-out system/lisp/repl.c,$(LISP_SOURCES))
 LISP_COMPILER = $(wildcard system/lisp/compiler/*.LSP)
+LISP_CACHE = build/COMP.B2 build/PRE.B2 build/COND.B2
+LISP_HOST_SOURCES = $(filter-out system/lisp/band_%.c,$(LISP_CORE)) $(wildcard tools/lispcache/*.c)
 LISP_SEED = system/lisp/seed/seed.lsp
 LISP_MEDIA = system/lisp/media/GFX.LSP system/lisp/media/SND.LSP
 LISP_DEVICE_SOURCES = $(wildcard system/lisp/device/*.c system/lisp/device/*.HC)
@@ -761,10 +763,23 @@ build/test.mod: build/cons32-modgen
 	$< > $@.tmp
 	mv $@.tmp $@
 
+build/cons32-lispcache: $(LISP_HOST_SOURCES) $(LISP_HEADERS) tools/lispcache/cons32.h $(KERNEL_HEADERS) Makefile | build
+	$(CC) $(CFLAGS) $(C17_FLAGS) -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast \
+	    -DLISP_HOST_COMPILER -Itools/lispcache -Isystem/lisp -Ikernel/include $(LISP_HOST_SOURCES) -o $@
+
+build/COMP.B2: build/cons32-lispcache $(LISP_COMPILER)
+	$< compiler $@.tmp && mv $@.tmp $@
+
+build/PRE.B2: build/cons32-lispcache $(LISP_COMPILER)
+	$< /LISP/PRELUDE.LSP $@.tmp && mv $@.tmp $@
+
+build/COND.B2: build/cons32-lispcache $(LISP_COMPILER)
+	$< /LISP/CONDITIONS.LSP $@.tmp && mv $@.tmp $@
+
 build/system.img: $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_PROGRAMS) system/README.TXT system/BOOT.CFG build/cons32-disk \
                   build/libc.o build/libgfx.o build/libsnd.o build/test.mod build/programs/CC build/programs/LD build/programs/MAKE \
                   $(SYS_INCLUDE_FILES) $(SYS_HELP_FILES) $(SRC_T_FILES) $(SRC_T_INC_FILES) $(LISP_SEED) $(LISP_COMPILER) \
-                  build/lisp-av-demo.lsp $(LISP_MEDIA)
+                  build/lisp-av-demo.lsp $(LISP_MEDIA) $(LISP_CACHE)
 	rm -f $@.tmp
 	build/cons32-disk $@.tmp format
 	build/cons32-disk $@.tmp mkdir /BIN
@@ -778,7 +793,7 @@ build/system.img: $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_PROGRAMS) 
 	build/cons32-disk $@.tmp put system/lisp/compiler/CONTROL.LSP /LISP/CONTROL.LSP
 	build/cons32-disk $@.tmp put system/lisp/compiler/CONDITIONS.LSP /LISP/CONDITIONS.LSP
 	build/cons32-disk $@.tmp put build/lisp-av-demo.lsp /LISP/AVDEMO.LSP
-	for module in $(LISP_MEDIA); do \
+	for module in $(LISP_MEDIA) $(LISP_CACHE); do \
 		build/cons32-disk $@.tmp put "$$module" "/LISP/$$(basename "$$module")" || exit 1; \
 	done
 	for f in $(TST_PROGRAMS); do \
@@ -1092,12 +1107,12 @@ test: check test-core test-mcp test-microcode test-memory test-native test-disk 
       test-kernel-tools test-kernel-make test-tools test-tools-text test-tools-more test-tools-vi test-tools-vi-edit \
       test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi test-libgfx test-libsnd \
       test-sound-software test-debugview test-debugui test-robo-soccer \
-      test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-conditions test-lisp-media test-lisp-packed-module
+      test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions test-lisp-media test-lisp-packed-module
 
 
 test-slow: test-kernel-slow test-lisp-band
 
-test-lisp: test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-conditions
+test-lisp: test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions
 
 test-lisp-bootstrap: build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/lisp.sh build/cons32-mcp build/kernel.c32n build/system.img bootstrap
@@ -1114,6 +1129,9 @@ test-lisp-compiler: build/cons32-mcp build/kernel.c32n build/cons32-disk build/s
 
 test-lisp-compiler-seed: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/lisp_compiler.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img seed
+
+test-lisp-native-cache: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+	sh tests/integration/lisp_compiler.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img cache
 
 test-lisp-devices: build/cons32-mcp build/kernel.c32n build/cons32-disk build/lisp-device.img
 	sh tests/integration/lisp_devices.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \

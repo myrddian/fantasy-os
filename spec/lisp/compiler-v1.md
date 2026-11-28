@@ -106,6 +106,12 @@ emits B1, runs it to emit B2, compares the canonical bytes, and installs B2 at a
 code placement. The guest writes `/LISP/COMP.B1` and `/LISP/COMP.B2`. Cold startup first
 loads the prelude into the seed interpreter for macro expansion, then replaces those
 definitions with the compiled prelude. Subsequent cold starts can load the cached modules.
+Image creation runs the seed evaluator and linker-independent C32M encoder on
+the host with the current compiler sources. The standard image installs the
+result under `/LISP/COMP.B2` together with `/LISP/PRE.B2` and `/LISP/COND.B2`.
+The guest validates, relocates and publishes those modules at startup. The
+explicit guest self-rebuild still runs both passes independently.
+
 The explicit `--seed` command starts the bootstrap interpreter. In the native session,
 `:compile /path.lsp` stages and installs a definition file and `:load /path.lsp` reads and
 evaluates each top-level form using the published compiler for definitions.

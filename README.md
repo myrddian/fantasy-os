@@ -42,13 +42,15 @@ build/cons32-desktop --disk build/system.img --disk-out build/lisp-session.img \
   --symbols build/kernel.o build/kernel.c32n
 ```
 
-In the desktop window, type this at the guest `/>` prompt for a quick interpreted session.
+In the desktop window, type this at the guest `/>` prompt to open the native REPL.
 
 ```text
-run lisp --seed
+run lisp
 ```
 
+The system image includes the compiler, prelude, and conditions caches built from this checkout.
 At `LISP>`, enter `(+ 20 22)` to get `42`. Type `:quit` to return to the guest shell.
+Use `run lisp --seed` for an interpreted session.
 
 ### Robo-Soccer with the native Lisp compiler
 

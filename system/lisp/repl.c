@@ -198,6 +198,9 @@ static bool start_source_world(int32_t argc, char **argv, int32_t first)
         return false;
     }
     bool native_boot = !seed && first == argc;
+    if (native_boot) {
+        cons32_puts("Starting native Lisp...\n");
+    }
     bool ready = native_boot ? lisp_compiler_start(&world)
                              : lisp_load_source(&world, "/LISP/CONDITIONS.LSP");
     if (!ready) {

@@ -152,8 +152,15 @@ test_iteration() {
 }
 
 cp "$system_img" "$scratch/compiler.img"
+if [ "$mode" = rebuild ]; then
+    for artifact in COMP.B2 PRE.B2 COND.B2; do
+        if "$disk_tool" "$scratch/compiler.img" get "/LISP/$artifact" "$scratch/$artifact" >/dev/null 2>&1; then
+            "$disk_tool" "$scratch/compiler.img" rm "/LISP/$artifact"
+        fi
+    done
+fi
 probe=$directory/lisp/native.lsp
-if [ "$mode" = seed ]; then
+if [ "$mode" = seed ] || [ "$mode" = cache ]; then
     cat >"$scratch/probe.lsp" <<'EOF'
 (defun native-probe (x) (values (+ x 36) x))
 (defun native-forward (x) (multiple-value-list (native-probe x)))
@@ -181,7 +188,26 @@ id=0
 request initialize '{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"lisp-compiler-test","version":"1"}}'
 printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}' >&3
 run 45000000
-if [ "$mode" = seed ] || [ "$mode" = language-seed ]; then
+if [ "$mode" = cache ]; then
+    type_text 'run lisp'
+    await_prompt 6 'LISP>'
+    printf '%s\n' "$transcript" | grep -qx 'CONS-32 Lisp native REPL. Type :quit to leave.' || fail "$screen"
+    if printf '%s\n' "$transcript" | grep -q '^Lisp compiler'; then
+        fail "the packaged compiler rebuilt from source: $screen"
+    fi
+    type_text ':compile /LISP/PROBE.LSP'
+    await_prompt 6 'LISP>'
+    check_form '(native-forward 6)' '(42 6)' 5
+    check_form '(handler-case (/ 1 0) (arithmetic-error (c) (condition-kind c)))' 'DIVISION-BY-ZERO' 5
+    type_text ':quit'
+    await_prompt 5 '/>'
+    printf '%s\n' "$transcript" | grep -qx 'exit 0' || fail "$screen"
+    exec 3>&- 4<&-
+    wait "$pid"
+    pid=
+    echo 'Lisp compiler: packaged cache launched the native REPL and compiled the probe'
+    exit 0
+elif [ "$mode" = seed ] || [ "$mode" = language-seed ]; then
     type_text 'run lisp --no-debugger /LISP/CONTROL.LSP /LISP/COMPILER.LSP'
     await_prompt 10 'LISP>'
 else

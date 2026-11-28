@@ -154,6 +154,32 @@ bool lisp_compiler_bootstrap(LispWorld *world)
     return ok;
 }
 
+#ifdef LISP_HOST_COMPILER
+bool lisp_host_compile_module(LispWorld *world, const char *path, ModuleBuffer *out)
+{
+    if (!lisp_load_source(world, "/LISP/PRELUDE.LSP")) {
+        return false;
+    }
+    if (path != NULL &&
+        (!lisp_load_source(world, CONTROL_PATH) || !lisp_load_source(world, COMPILER_PATH))) {
+        return false;
+    }
+    char *source = path == NULL ? compiler_sources(world) : lisp_source_bytes(world, path);
+    if (source == NULL) {
+        return false;
+    }
+    uint32_t mark = lisp_root_mark(world);
+    LispValue forms = LISP_NIL;
+    world->cold_compiling = true;
+    bool ok = lisp_root_push(world, &forms, 1) && parse_forms(world, source, &forms, path == NULL) &&
+              compile(world, forms, out);
+    world->cold_compiling = false;
+    lisp_root_restore(world, mark);
+    free(source);
+    return ok;
+}
+#endif
+
 static bool compile_source(LispWorld *world, const char *path, const char *cache)
 {
     char *source = lisp_source_bytes(world, path);

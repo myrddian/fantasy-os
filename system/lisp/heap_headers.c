@@ -1,4 +1,5 @@
 #include "heap.h"
+#include "arena_address.h"
 #include "module.h"
 
 #include <kernel.h>
@@ -26,7 +27,7 @@ uint32_t lisp_object_words(uint32_t payload_words)
 
 static uint32_t *links(const LispArena *arena, uint32_t slot)
 {
-    return (uint32_t *)(arena->base + 8u * slot);
+    return LISP_ARENA_ADDRESS(arena->base + 8u * slot);
 }
 
 /* Only free blocks use their first two words for list links. The side order byte at a block
@@ -86,13 +87,13 @@ bool lisp_header_grow(LispWorld *world, uint32_t minimum_words)
         PagesGive(base);
         return false;
     }
-    memset((void *)metadata, 0, metadata_pages * LISP_PAGE_BYTES);
+    memset(LISP_ARENA_ADDRESS(metadata), 0, metadata_pages * LISP_PAGE_BYTES);
     arena->base = base;
     arena->pages = pages;
     arena->metadata = metadata;
     arena->live_count = 0;
     memset(heap->owners + base / LISP_PAGE_BYTES, (int)(index + 1u), pages);
-    arena->orders = (uint8_t *)lisp_mark_init(&arena->marks, (uint32_t *)metadata, slots);
+    arena->orders = (uint8_t *)lisp_mark_init(&arena->marks, LISP_ARENA_ADDRESS(metadata), slots);
     memset(arena->orders, NO_CLASS, slots);
     for (uint32_t i = 0; i < LISP_HEADER_CLASSES; i++) {
         arena->free_lists[i] = LISP_NO_INDEX;

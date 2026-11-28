@@ -177,7 +177,7 @@ scrolls the logo by row. The Blitter fills the rotating vector object on a draw 
 guest publishes with an explicit vertical-blank flip.
 
 `make test` checks the showcase pixels, animation and snapshot replay. `make test-desktop` compares
-the monitor export with the SDL-presented bytes at virtual vertical blank 140. `make bench-video`
+the monitor export with the SDL-presented bytes for the same scene. `make bench-video`
 reports exact virtual edge counts and separate host timings for rendering, blitting and composition.
 [Copper and Blitter design](docs/superpowers/specs/2026-11-27-copper-blitter-design.md) ·
 [Delivery graph and reviews](docs/superpowers/plans/2026-11-27-copper-blitter-delivery.md)

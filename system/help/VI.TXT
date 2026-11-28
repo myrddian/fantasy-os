@@ -1,0 +1,28 @@
+usage: vi [FILE]
+
+Edits FILE full screen; a FILE that does not exist opens empty and :w makes
+it. The last row shows the name, [+] for unsaved changes, and the line and
+column from 1. Long lines wrap, a tab shows as spaces to the next multiple
+of 8, other bytes outside 20 to 7E as ?, and rows past the end as ~.
+
+Normal mode (other keys do nothing):
+  h j k l  left, down, up, right, also the arrow keys; 0 $ the line's ends
+  w b      the next word's start, or the start of the word before. A word
+           is a run of letters, digits and _, or of other non-blank bytes
+  x        delete the character; dd delete the line and keep it for p
+  yy p     keep a copy of the line; put the kept line below the cursor's
+           line. A d or y followed by any other key cancels it
+  i a o    insert before the cursor, after it, or on a new line below
+  u        undo the last change, u again redoes it; an insert is one change
+  /TEXT    and Return: search forward, going on past the end of the file to
+           its start. An empty TEXT, or n, searches for the last TEXT again
+  :        a command and Return; Escape, or Backspace when empty, cancels
+
+Insert mode (-- INSERT --) types before the cursor. Return splits the line,
+Backspace deletes back or joins to the line above, and Escape ends it.
+
+Commands: :w writes the file, its last line ending in a newline when the
+file's did or it was empty or new; with no FILE it needs a NAME. :w NAME
+writes to NAME, the rest of the line, which becomes the buffer's file. :wq
+and :wq NAME write, then quit if that worked. :q quits, refused with unsaved
+changes; :q! quits anyway. Exits 0, or 1 on a usage error or unreadable FILE.

@@ -1,0 +1,21 @@
+// expect: 42
+// A program-owned C library entry leaves the linked heap unavailable.
+#include <stdlib.h>
+
+void __cc_libc_init(void)
+{
+}
+
+int main(void)
+{
+    int value = 0;
+
+    if (malloc(16) != NULL || calloc(2, 16) != NULL || realloc(NULL, 32) != NULL) {
+        return 1;
+    }
+    if (realloc(&value, 32) != NULL) {
+        return 2;
+    }
+    free(&value);
+    return 42;
+}

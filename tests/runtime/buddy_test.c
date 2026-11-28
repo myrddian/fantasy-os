@@ -230,6 +230,41 @@ static int realloc_keeps(void)
     return 0;
 }
 
+static uint32_t lock_held;
+static uint32_t lock_count;
+
+static void test_lock(void)
+{
+    lock_held++;
+    lock_count++;
+}
+
+static void test_unlock(void)
+{
+    lock_held--;
+}
+
+/* calloc takes the heap's lock once, realloc once in place and twice when it moves the block,
+ * apart from its copy, and each gives it back (compiler/runtime/buddy_resize.c). */
+static int resize_locks(void)
+{
+    void *first = fresh(16);
+    unsigned char *p;
+
+    heap.lock = &test_lock;
+    heap.unlock = &test_unlock;
+    lock_count = 0;
+    p = cons32_buddy_calloc(&heap, 1, 100);
+    CHECK(p != NULL && lock_count == 1u && lock_held == 0u);
+    CHECK(cons32_buddy_realloc(&heap, p, 50) == p && lock_count == 2u && lock_held == 0u);
+    p = cons32_buddy_realloc(&heap, p, 5000);
+    CHECK(p != NULL && lock_count == 4u && lock_held == 0u);
+    CHECK(cons32_buddy_realloc(&heap, p, 0) == NULL && lock_count == 5u && lock_held == 0u);
+    CHECK(used_bytes() == 0);
+    free(first);
+    return 0;
+}
+
 int main(void)
 {
     int line = small_blocks();
@@ -240,6 +275,7 @@ int main(void)
     line = line != 0 ? line : large_run();
     line = line != 0 ? line : failed_growth();
     line = line != 0 ? line : realloc_keeps();
+    line = line != 0 ? line : resize_locks();
     line = line != 0 ? line : misuse();
     line = line != 0 ? line : misuse_blocks();
     line = line != 0 ? line : misuse_links();

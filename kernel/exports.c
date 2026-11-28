@@ -61,6 +61,8 @@ const KExport kernel_exports[] = {
     { "PairArenaConfigure", &PairArenaConfigure },
     { "TrapGuard", &TrapGuard },
     { "TrapTake", &TrapTake },
+    { "ProgramLock", &ProgramLock },
+    { "ProgramUnlock", &ProgramUnlock },
 #if __CONS32_PROFILE__
 #include "profile_exports.h"
 #endif

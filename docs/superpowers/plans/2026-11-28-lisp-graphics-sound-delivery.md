@@ -104,3 +104,27 @@ these decisions and their remaining review questions.
 | AV11 | `libsnd_music_implementer` | `libsnd_music_reviewer` |
 | AV12 | `lisp_device_bridge_implementer` | `lisp_device_bridge_reviewer` |
 | AV13 | `lisp_device_delivery_implementer` | `delivery_reviewer` |
+
+### GitHub main integration
+
+While the AV release tests ran, [U4](https://github.com/myrddian/fantasy-os/pull/18) merged at
+`d5126bc`. `u4_integration_implementer` resolved the merge and restored the documented NULL
+returns for `calloc` and `realloc` when a program supplies its own libc startup. The v5.0 and
+v5.1 kernels retain the U4 heap-lock exports in the same shim slots, followed by the v5.1
+extensions on the v5.1 kernel. Both system disks include VI. The earlier artifact comparisons
+in the graph apply to their reviewed pre-U4 baselines.
+
+`u4_copblit_implementer` found that the 32 MiB guest publishes scene three one blank later
+than the 16 MiB guest. The fixture captures the same scene in both guests at blank 142,
+retaining its exact RGB, snapshot, animation, SDL and steady-cadence checks.
+
+`u4_integration_reviewer` independently approved source tree
+`27b96e2a32efa31643a6b3cf1cbdf9e0e9195072` before this ledger entry. The reviewer reproduced
+the custom-startup regression, verified the repaired guest behavior and confirmed both RAM
+sizes capture the expected scenes.
+
+The allocator fix also moved the temporary ARGS ELF read from six to seven pages, shifting
+its loaded code base by one page. The kernel regression test now verifies that ARGS reuses
+pages from the released THREADS code range and waits for ARGS before comparing pool state.
+`u4_integration_reviewer` approved this final source tree at
+`7dd55c555a976517d2cbbb8bb8d8bbec17971a7e`.

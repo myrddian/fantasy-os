@@ -34,7 +34,7 @@ start files
 screen
 cmd 'help'
 cmd 'help me'
-cmd 'ls /BIN'
+cmd 'ls /BIN' 10000000 # 18 lines scroll the screen; one step can end mid-scroll
 cmd 'LS /NOPE'
 cmd 'cat /README.TXT' 10000000 # printing and scrolling it takes more than one step
 cmd 'cat /NOPE'
@@ -75,9 +75,9 @@ expect 2 '/> help' '.[0] == "Commands:" and any(.[]; test("^  ls \\[path\\] +Lis
 expect_lines 3 '/> help me' '/>' "error: too many arguments; usage: help"
 # shellcheck disable=SC2086
 expect_lines 4 '/> ls /BIN' '/>' $("$disk_tool" "$system_img" ls /BIN | cut -f 1)
-[ "$bin_count" -eq 17 ] ||
+[ "$bin_count" -eq 18 ] ||
     fail "/BIN holds $bin_count entries, not SHELL, LISP, MODPLAY, CC, LD, MAKE, LS, CP, MV, RM, MKDIR, HEXDUMP," \
-        "GREP, MORE, HELP, FSCK and TST/"
+        "GREP, MORE, HELP, FSCK, VI and TST/"
 set -- $("$disk_tool" "$system_img" ls /BIN/TST | cut -f 1)
 [ "$#" -ge 11 ] || fail "/BIN/TST holds $# programs"
 expect_lines 5 '/> LS /NOPE' '/>' "error: cannot list '/NOPE': not found"

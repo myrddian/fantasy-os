@@ -2,7 +2,8 @@
 
 This ABI is selected with the [native v5.1 profile](../isa/native-v5.1.md). Build
 `build/kernel-v5.1.c32n` for the bootable image and `build/kernel-v5.1.o` for host debugger symbols.
-The v5.0 kernel image remains available under `build/kernel.c32n` with its earlier ABI.
+The v5.0 kernel image remains available under `build/kernel.c32n` with the
+[kernel v3 ABI](kernel-v3.md), including the shared [program lock](kernel-v2.md#program-lock).
 Existing export shims, the info-block version and the task-table format remain stable.
 [Kernel ABI v3](kernel-v3.md) · [Kernel info block](kernel-v2.md#info-block)
 
@@ -20,9 +21,9 @@ during kernel code and is outside the saved context.
 | `I32 TrapGuardDevice(KDeviceTrapGuard *guard)` | Arm one strict device refusal recovery on the calling task. |
 | `I32 TrapTakeV2(KTrapResultV2 *out)` | Copy and consume the current task's unread trap result, including its exact refusal cause. |
 
-These three exports follow the v3 export table in the order shown. Their prototypes in
-`<kernel.h>` are enabled with `--isa=5.1`. Both trap calls check the
-caller's loaded program and the full aligned input or output buffer. An accepted existing
+These three exports follow `ProgramLock` and `ProgramUnlock`, the last shared v3 exports,
+in the order shown. Their prototypes in `<kernel.h>` are enabled with `--isa=5.1`. Both trap
+calls check the caller's loaded program and the full aligned input or output buffer. An accepted existing
 guard or unread result makes a new arm return -6. With a valid output and no unread result,
 either copy returns -1. A rejected call leaves the output and guard state unchanged.
 `TrapGuard(NULL)` disarms either guard without consuming a result.

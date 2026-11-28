@@ -52,8 +52,8 @@ check_showcase() {
     test "$(pixel "$1" 320 429)" = 100d22
 }
 
-# Capture scene three after the linked Copper progress code has loaded.
-showcase_blank=141
+# Scene three reaches both RAM configurations by blank 142.
+showcase_blank=142
 later_blank=$((showcase_blank + 30))
 showcase_clock=$(((showcase_blank * 16000000 + 59) / 60))
 first="$scratch/first.ppm"

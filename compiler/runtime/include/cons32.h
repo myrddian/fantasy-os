@@ -182,13 +182,16 @@ void cons32_heap_usage(const Cons32Heap *heap, uint32_t *total, uint32_t *used);
  * heap made with grow and give NULL never grows, and the two may be set later, together. bad,
  * NULL from create and set like them, hears of misuse: a free or realloc of a pointer that is
  * neither a live block nor a large run. The heap then changes nothing, and bad may end the
- * program. The fields are the allocator's own. */
+ * program. lock and unlock, which do nothing from create and are set like bad but never NULL,
+ * are held by calloc and realloc around their heap work but not their clear or copy; alloc and
+ * free leave locking to the caller. The fields are the allocator's own. */
 #define CONS32_BUDDY_ARENAS 64u
 #define CONS32_BUDDY_ORDERS 25u /* block orders 4 (16 bytes) to 28 (256 MiB) */
 
 typedef uint32_t (*Cons32BuddyGrow)(uint32_t pages);
 typedef void (*Cons32BuddyGive)(uint32_t base);
 typedef void (*Cons32BuddyBad)(void);
+typedef void (*Cons32BuddyLock)(void);
 
 /* One run: its base and pages, 0 for an empty slot, the pages of its side table, the bytes of its
  * blocks in use and whether it is a large request's own run, which has no table. Slot 0 is the
@@ -210,6 +213,8 @@ typedef struct Cons32Buddy {
     Cons32BuddyGrow grow;
     Cons32BuddyGive give;
     Cons32BuddyBad bad;
+    Cons32BuddyLock lock;
+    Cons32BuddyLock unlock;
 } Cons32Buddy;
 
 void cons32_buddy_create(Cons32Buddy *heap, void *base, uint32_t pages, Cons32BuddyGrow grow,
@@ -218,6 +223,10 @@ void *cons32_buddy_alloc(Cons32Buddy *heap, size_t size);
 void cons32_buddy_free(Cons32Buddy *heap, void *ptr);
 void *cons32_buddy_calloc(Cons32Buddy *heap, size_t count, size_t size);
 void *cons32_buddy_realloc(Cons32Buddy *heap, void *ptr, size_t size);
+
+/* The bytes that the live block or large run at ptr holds, at least the size it was asked for.
+ * A pointer that names neither is misuse: it calls bad and returns 0. */
+size_t cons32_buddy_size(Cons32Buddy *heap, const void *ptr);
 
 /* The bytes of the heap's runs, side tables included, and the bytes of its blocks in use, a large
  * request counting its whole run. */

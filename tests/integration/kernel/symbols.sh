@@ -20,7 +20,7 @@ trap 'exit 1' HUP INT TERM
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"symbols-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=12000000 # past the boot stage, with the kernel placed and its info block written
+BOOT_CLOCKS=16000000 # FAT v3 boot has placed the kernel and written the info block
 
 fail() {
     echo "symbols: $*" >&2

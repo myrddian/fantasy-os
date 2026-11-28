@@ -27,7 +27,7 @@ static VConsole *open_second(void)
     VConsole *c;
 
     kernel_lock();
-    c = vcon_open(CONS32_TEXT_COLUMNS, CONS32_TEXT_ROWS, (uint8_t *)second_cells);
+    c = vcon_open(CONS32_TEXT_COLUMNS, CONS32_TEXT_ROWS, (uint8_t *)second_cells, false);
     if (c != NULL) {
         input_console_open(c->id, &second_input);
     }
@@ -106,11 +106,8 @@ static void sleep_long(void)
 static bool shows_system(void)
 {
     VConsole *c = vcon_get(VCON_SYSTEM);
-    uint32_t cursor = (uint32_t)c->cursor_x | ((uint32_t)c->cursor_y << 8);
 
-    return vcon_shown() == VCON_SYSTEM && c->shown &&
-           memcmp((const uint8_t *)CONS32_TEXT_RAM, c->cells, sizeof second_cells) == 0 &&
-           *CONS32_CURSOR == cursor;
+    return vcon_shown() == VCON_SYSTEM && c->shown && vcon_test_on_screen(c);
 }
 
 /* An event put in the second console's queue wakes its reader and not the system console's, and

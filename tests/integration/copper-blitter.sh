@@ -53,9 +53,9 @@ check_showcase() {
 }
 
 # The compiled demo publishes scene three at this blank in both RAM configurations. The kernel's
-# virtual consoles (ADR 0027) boot it 9 blanks later than the native v6 kernel alone did: the boot
-# stage checks the kernel's larger code.
-showcase_blank=221
+# virtual consoles (ADR 0027) boot it 13 blanks later than the native v6 kernel alone did: the boot
+# stage checks the kernel's larger code, which the ring grids and the row-by-row presenter grew.
+showcase_blank=225
 replay_blanks=20
 later_blank=$((showcase_blank + replay_blanks))
 showcase_clock=$(((showcase_blank * 16000000 + 59) / 60))

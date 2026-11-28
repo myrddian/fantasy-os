@@ -217,6 +217,7 @@ void sched_init(Task *idle);
 void sched_start(void);
 void sched_set_period(uint32_t edges);
 Task *sched_current(void);
+extern Task *sched_running; /* sched_current without the call, set from boot on */
 void sched_preempt(void);
 void Schedule(void);
 void sched_leave(void);

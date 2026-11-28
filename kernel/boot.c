@@ -54,6 +54,7 @@ static void boot(void)
     }
     TaskYield();
     for (;;) {
+        vcon_settle(); /* a repaint that no console call finished, as after the rescue key */
         __builtin_waitirq();
     }
 }

@@ -10,7 +10,7 @@
 
 #define ATTR 0x07
 #define UNMAPPED 0x01000000u
-#define GRID_BYTES (CONS32_TEXT_COLUMNS * CONS32_TEXT_ROWS * VCON_CELL_BYTES)
+#define ROW_BYTES (CONS32_TEXT_COLUMNS * VCON_CELL_BYTES)
 
 typedef void (*PutsFn)(const char *);
 typedef int32_t (*WhereFn)(int32_t *, int32_t *);
@@ -23,18 +23,32 @@ static volatile int32_t child_console;
 
 static bool cell_is(const VConsole *c, int32_t x, int32_t y, uint8_t ch, uint8_t attr)
 {
-    const uint8_t *cell = c->cells + VCON_CELL_BYTES * (y * c->width + x);
+    const uint8_t *cell = vcon_row(c, y) + VCON_CELL_BYTES * x;
 
     return cell[0] == ch && cell[1] == attr;
 }
 
-/* The screen holds the console's cells and cursor. */
-static bool screen_matches(const VConsole *c)
+/* The screen holds the cells and cursor of c, an 80 x 30 console, row by row through its ring,
+ * once any pending repaint is done. */
+bool vcon_test_on_screen(const VConsole *c)
 {
     uint32_t cursor = (uint32_t)c->cursor_x | ((uint32_t)c->cursor_y << 8);
+    bool same = true;
+    int32_t y;
 
-    return memcmp((const uint8_t *)CONS32_TEXT_RAM, c->cells, GRID_BYTES) == 0 &&
-           *CONS32_CURSOR == cursor;
+    vcon_settle();
+    kernel_lock();
+    for (y = 0; y < CONS32_TEXT_ROWS; y++) {
+        same = same && memcmp((const uint8_t *)CONS32_TEXT_RAM + ROW_BYTES * y, vcon_row(c, y),
+                              ROW_BYTES) == 0;
+    }
+    kernel_unlock();
+    return same && *CONS32_CURSOR == cursor;
+}
+
+static bool screen_matches(const VConsole *c)
+{
+    return vcon_test_on_screen(c);
 }
 
 static void write_child(void)

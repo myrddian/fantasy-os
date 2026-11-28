@@ -3,13 +3,15 @@
 #include "vcon.h"
 
 /* The console exports (spec/abi/kernel-v5.md#console-output). Each writes the calling task's
- * console. The kernel links these in place of the runtime's compiler/runtime/console.c, so the
- * runtime's Print, cons32_print and cons32_vprint format into them too, a character at a time.
- * Interrupts are off only around each character's grid update, or a run of cons32_puts, never
- * across a whole Print: another task's output may come between two characters. A task that
- * traps inside one leaves nothing behind: the lock depth is its own and ends with it. */
+ * console. The kernel links these in place of the runtime's compiler/runtime/console.c, and
+ * formats Print, cons32_print and cons32_vprint with the runtime's cons32_vformat into a buffer
+ * that it writes as cons32_puts writes a string. Interrupts are off only around each run of at
+ * most RUN characters, which ends after a character that scrolls, never across a whole call:
+ * another task's output may come between two runs. A scroll of the shown console repaints the
+ * screen a row at a time after the run (vcon_settle), once for the whole call. A task that traps
+ * inside one leaves nothing behind: the lock depth is its own and ends with it. */
 
-#define PUTS_RUN 32u /* the characters cons32_puts writes under one lock */
+#define RUN 32u /* the characters written under one lock */
 
 /* The standard 16-colour text palette (CGA/VGA) as RGB words. The boot palette is RGB332, in which
  * index 7 is nearly pure blue, so the kernel loads these into palette entries 0-15 at boot. */
@@ -27,10 +29,33 @@ void console_palette_init(void)
     }
 }
 
-/* Formats into the caller's console through cons32_putc. */
+/* Writes text[0..len) to the caller's console a run at a time. */
+static void write_text(const char *text, int len)
+{
+    uint32_t left = (uint32_t)len;
+
+    while (left > 0) {
+        VConsole *con;
+        uint32_t n;
+
+        kernel_lock();
+        con = vcon_caller();
+        n = vcon_write(con, (const uint8_t *)text, left < RUN ? left : RUN, false, NULL);
+        kernel_unlock();
+        text += n;
+        left -= n;
+    }
+}
+
+/* Formats into the caller's console, a buffer at a time. */
 int console_vprint(const char *fmt, va_list ap)
 {
-    return cons32_vprint(fmt, ap);
+    int count = cons32_vformat(&write_text, CONS32_FORMAT_BUFFER, fmt, ap);
+
+    if (VCON_REPAINT_PENDING()) {
+        vcon_settle();
+    }
+    return count;
 }
 
 int console_print(const char *fmt, ...)
@@ -44,42 +69,27 @@ int console_print(const char *fmt, ...)
     return count;
 }
 
-void cons32_putc(int c)
-{
-    VConsole *con;
+/* cons32_putc is in vcon_grid.c, beside the grid writes it inlines. */
 
-    kernel_lock();
-    con = vcon_caller();
-    vcon_put(con, (uint8_t)c);
-    vcon_present(con);
-    kernel_unlock();
-}
-
-/* Writes s a run at a time: the lock, the console lookup and the presenter are taken once for each
- * run of at most PUTS_RUN characters, and a run ends after a character that scrolls, so interrupts
- * stay off for at most one scroll. Each character is read with interrupts off, so a fault on a
- * bad string is taken inside the export, as before. */
+/* Writes s a run at a time: the lock and the console lookup are taken once for each run of at
+ * most RUN characters, and a run ends after a character that scrolls, so interrupts stay off
+ * for at most one scroll of the grid. Each character is read with interrupts off, so a fault on
+ * a bad string is taken inside the export, as before. */
 void cons32_puts(const char *s)
 {
-    bool more = true;
+    bool ended = false;
 
-    while (more) {
+    while (!ended) {
         VConsole *con;
-        uint32_t n = 0;
-        uint8_t c;
 
         kernel_lock();
         con = vcon_caller();
-        while ((c = (uint8_t)*s) != '\0') {
-            s++;
-            n++;
-            if (vcon_put(con, c) || n == PUTS_RUN) {
-                break;
-            }
-        }
-        more = c != '\0' && *s != '\0';
-        vcon_present(con);
+        s += vcon_write(con, (const uint8_t *)s, RUN, true, &ended);
+        ended = ended || *s == '\0';
         kernel_unlock();
+    }
+    if (VCON_REPAINT_PENDING()) {
+        vcon_settle();
     }
 }
 

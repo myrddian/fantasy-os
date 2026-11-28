@@ -21,7 +21,7 @@ This extends the console sections of [ADR 0011](0011-phase5c-kernel.md) and of `
 - **Every task has a console.**
   - A task started with `TaskRun`, `TaskRunWith` or `TaskSpawnFn` gets its starter's console, unless the starter has named another with `ConChildren`.
   - The kernel and the session program use the system console, console 1.
-- **The console exports act on the calling task's console:** `Print`, the `cons32_*` console calls, `ConGoto`, `ConClear`, `ConPutAt`, `ConSize`, `GetEvent`, `GetChar`, `KeyAvail`, `EventAvail` and `TaskForeground`. Their behaviour on a console is today's behaviour on the screen, including scrolling and the queue emptying when the foreground task changes. One thing differs: a `Print` is no longer atomic (*ruling*). Interrupts are off around each character, or each run of at most 32 characters of `cons32_puts`, never across a whole `Print`, so two tasks printing to one console can interleave between characters.
+- **The console exports act on the calling task's console:** `Print`, the `cons32_*` console calls, `ConGoto`, `ConClear`, `ConPutAt`, `ConSize`, `GetEvent`, `GetChar`, `KeyAvail`, `EventAvail` and `TaskForeground`. Their behaviour on a console is today's behaviour on the screen, including scrolling and the queue emptying when the foreground task changes. One thing differs: a `Print` is no longer atomic (*ruling*). Interrupts are off around each character of `cons32_putc`, or each run of at most 32 characters of `cons32_puts` or of a `Print`'s formatted text, never across a whole call, so two tasks printing to one console can interleave between runs.
 - **The physical text screen shows one console, the shown console.**
   - The kernel keeps text RAM and the CURSOR register a copy of the shown console. MCP's `console_read` and the `--text` export stay correct.
   - Keys and characters from the input FIFO go into the shown console's queue.
@@ -55,7 +55,22 @@ This extends the console sections of [ADR 0011](0011-phase5c-kernel.md) and of `
 - Every console write now also updates a grid in RAM. Writes to the shown console still update text RAM as well. Some clock budgets in tests may move.
 - `system/lisp/repl.c` stops reading the CURSOR register.
 - A `Print` is no longer atomic: the output of two tasks on one console can interleave between characters, where the old kernel held the lock across a whole `Print`.
-- Console output costs more than the single-screen console did. A scroll of the shown console moves the grid and then copies it to text RAM, about twice the old work, and each character pays for the console lookup and the presenter. `cons32_puts` takes the lock, the lookup and the presenter once per run of characters to win some of it back. Each console's input queue lives in the pool run of its grid, so a console that does not exist costs no memory.
+- Console output must not cost much more than the single-screen console did (*ruling*, 2026-11-29: within about 1.2 times, measured by `make bench-console`). So each grid's rows form a ring and a scroll blanks one row instead of moving the grid; the shown console's scroll still copies the screen, since text RAM has no ring, but a row at a time with interrupts on between rows and once per call. `Print` formats into a buffer and writes it in runs, and `cons32_putc` and `ConPutAt` store a cell without further calls. The table below gives the measured costs. Each console's input queue lives in the pool run of its grid, so a console that does not exist costs no memory.
+- The kernel grew by about 4 KB for this, which the boot stage's check of the kernel turns into about 940,000 more boot clocks (some 60 ms).
+
+  Clocks per call on the shown system console, from `make bench-console`, with the longest span with interrupts off in any call of the kind. The single-screen console is the kernel before this ADR; the first version is this ADR's first implementation.
+
+  | Call | Single screen | First version | Ring grid |
+  | --- | ---: | ---: | ---: |
+  | `cons32_putc`, no scroll | 567 | 975 | 654 |
+  | `cons32_puts`, 40 characters | 11,936 | 20,484 | 9,612 |
+  | Newline that scrolls | 70,570 | 159,221 | 64,400–67,200 |
+  | `Print` of a line that scrolls | 88,316 | 198,541 | 85,800–88,400 |
+  | `ConPutAt` | 805 | 1,175 | 935 |
+  | `ConClear` | 59,302 | 150,422 | 83,400 |
+  | Longest span with interrupts off | 88,910 (a `Print`) | 159,152 (a scroll) | 7,936 (a 32-character run) |
+
+  The ranges come from where the timer interrupts fall. The idle phase's own longest span, an interrupt handler, is about 1,100 clocks.
 
 ## Open items for the GUI shell
 
@@ -67,7 +82,7 @@ None of these is a defect of this decision's first version, but each is a gap th
 - **Ownership is per task, not per program.** A console belongs to the task id that made it, so a helper thread that the shell or the Lisp world starts with `TaskSpawnFn` gets -1 on the main task's consoles.
 - **No resize call.** Resizing a pane needs one, together with a resize event for the program in it.
 - **Orphans land on console 1.** Tasks moved off a freed console write over console 1's grid, which under the GUI is the GUI's console. They can call `TaskForeground` there and take the session's keyboard, for example a SHELL in a freed pane that waits on a child, and a blocked reader cannot be found by console. The GUI plan needs a rule: end a freed console's tasks, give them a discard console, or restrict `TaskForeground` on console 1.
-- **`ConCells` copies the whole grid with interrupts off,** up to 16 KB for 128 × 64. With several panes polled each frame, that adds to sound and FIFO interrupt latency. A row range, or a copy row by row with the lock dropped between rows, bounds it, and `ConChanged` already says when a copy is needed.
+- **`ConCells` copies a row at a time,** with interrupts on between rows, so its latency is bounded, but a copy of a console that is being written can tear. `ConChanged` tells a caller to copy again. A row range would still save the GUI shell copying panes that did not change.
 
 ## Alternatives
 

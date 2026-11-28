@@ -6,7 +6,8 @@ Kernel ABI v5 adds virtual consoles ([ADR 0027](../../docs/adr/0027-virtual-cons
 shims, the info-block version and the task-table format remain stable. A program that runs on one
 console sees what earlier versions showed on the screen.
 Its idle task is the [kernel v4 idle task](kernel-v4.md#idle-task): after one yield it loops on
-WAITIRQ. Boot output from the idle task goes to the system console.
+WAITIRQ, and before each WAITIRQ it finishes a pending repaint of the screen
+([the shown console](#the-shown-console)). Boot output from the idle task goes to the system console.
 [Kernel ABI v4](kernel-v4.md) · [Console output v1](kernel-v1.md#console-output) ·
 [Console input v1](kernel-v1.md#console-input) ·
 [Text mode](../devices/mmio-v2.md#text-mode)
@@ -66,13 +67,24 @@ calling task's console. Their effect on it is what
   changes nothing.
 - `ConSize` stores the console's width and height, 80 and 30 for the system console.
 
-Interrupts are off only around each change to a grid, or around each run of at most 32
-characters of a `cons32_puts` string, never across a whole call. A run ends after a character
-that scrolls the grid, so it scrolls at most once. A `Print` of several characters can be
-interleaved with another task's output to the same console between two characters, and a
-`cons32_puts` string between two runs. `cons32_puts` reads each character of its string with
+`Print`, `cons32_print` and `cons32_vprint` format into a buffer of 64 characters and write each
+full buffer, and the rest at the end, as `cons32_puts` writes a string. Interrupts are off only
+around each run of at most 32 characters of output, or around one character of `cons32_putc`,
+never across a whole call. A run ends after a character that scrolls the grid, so it scrolls at
+most once. A `Print` or a `cons32_puts` string can be interleaved with another task's output to
+the same console between two runs. `cons32_puts` reads each character of its string with
 interrupts off, so a fault on a bad string is taken inside the export, and a task that traps
-there leaves no lock behind.
+there leaves no lock behind. `Print` reads its arguments as it formats, with interrupts on, so a
+fault on a bad `%s` string loses the text formatted since the last buffer was written.
+
+A grid's rows form a ring, so a scroll blanks one row and costs the same on any console, whatever
+its height. `ConClear` blanks the grid, and the screen if the console is shown, a row at a time
+with interrupts off for each row; output from another task between two rows may survive it.
+
+**Interrupt latency.** No console call keeps interrupts off for longer than one run of 32
+characters, one row of a grid or of the screen, plus a constant. `make bench-console` measures
+every console call's clocks and its longest span with interrupts off; at the time of writing the
+longest is a 32-character run of `cons32_puts`, about 8,000 clocks (0.5 ms at 16 MHz).
 
 ### ConWhere
 
@@ -92,7 +104,14 @@ The kernel keeps text RAM and the CURSOR register a copy of it:
 - The console's top-left 80 × 30 cells fill the screen. Screen cells beyond a smaller console are
   blank, a space with attribute `07`.
 - A write to the shown console reaches text RAM before the call returns, and only the cells it
-  changed are copied. Showing a console repaints the whole screen.
+  changed are copied. Text RAM has no ring, so a scroll of the shown console repaints the whole
+  screen from the grid, and so does showing a console. A repaint copies one screen row with
+  interrupts off at a time. A call that scrolls finishes the repaint before it returns, after its
+  last run, so a call that scrolls several times repaints once.
+- A repaint that no console call finishes, as after the rescue key or after a shown console is
+  freed when its owner ends, is finished by the idle task before it waits for an interrupt, and
+  meanwhile by the timer tick, a row a tick. Every console call finishes a pending repaint before
+  it returns, and `ConCells` before it copies.
 - Writes to a console that is not shown change only its grid.
 
 So MCP's `console_read` and the `--text` export read the shown console. At boot the kernel selects
@@ -165,14 +184,18 @@ the caller does not own the console. An id that names no console, 0 or out of 1�
   The new console has the lowest free id, a blank grid of spaces with attribute `07`, its cursor
   at 0, 0 and attribute `07`, an empty queue with no foreground or home task, no pointer events,
   and is not shown. It is -3 when 64 consoles exist or the page pool has no run for its grid and
-  queue.
+  queue. `ConCreate` blanks the new grid a row at a time with interrupts off for each row; until
+  it returns, the console holds its id and pages, is freed if the caller ends, and every other
+  call treats its id as naming no console. It is -3 too if the console is gone by then.
 - **`ConChildren`** holds until the caller picks again, and starts nothing itself: each task the
   caller starts with `TaskRun`, `TaskRunWith` or `TaskSpawnFn` gets that console. A task starts
   with no pick, and its own console is used.
 - **`ConCells`** copies the grid row by row, each cell its CP437 byte then its attribute byte, as
   text RAM holds them, up to len bytes. It returns the whole grid's size, `w × h × 2`, as
   `FileRead` returns the whole file's, and -4, copying nothing, when the bytes it would copy are
-  not in RAM (`00000000–00FFFFFF`).
+  not in RAM (`00000000–00FFFFFF`). Interrupts are off for each row on its own, so a write to the
+  console between two rows can tear the copy, and `ConChanged` has then moved. It is -4, with
+  the rows before copied, when the console is freed during the copy.
 - **`ConChanged`** counts the writes to the console: each output character, and each `ConGoto`,
   `ConClear` and `ConPutAt` on the grid. `cons32_set_attr` and a position off the grid count
   nothing. A new console's counter is 1 after its first clear. It wraps modulo 2^32. A program

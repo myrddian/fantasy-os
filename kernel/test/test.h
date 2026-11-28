@@ -49,6 +49,7 @@ bool test_vcon_scroll(void);
 bool test_vcon_odd_scroll(void);
 bool test_vcon_fallback(void);
 bool test_vcon_puts_runs(void);
+bool vcon_test_on_screen(const struct VConsole *c);
 bool test_vcon_calls_pointer(void);
 bool test_vcon_calls_creator_end(void);
 bool test_vcon_calls_exhaust(void);

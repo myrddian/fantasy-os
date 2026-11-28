@@ -39,6 +39,10 @@ bool test_graphics_trap(void);
 
 bool test_input_calls(void);
 bool test_input_queue(void);
+bool test_input_console_wake(void);
+bool test_input_console_foreground(void);
+bool test_input_shown_console(void);
+bool test_input_rescue_key(void);
 bool test_vcon_output(void);
 bool test_vcon_where(void);
 bool test_vcon_scroll(void);

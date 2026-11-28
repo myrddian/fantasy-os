@@ -230,7 +230,8 @@ Task *queue_take(void);
 void queue_sleep(Task *task, uint32_t wake_tick);
 void queue_wake(uint32_t ticks);
 
-/* input.c: console input for the foreground task. */
+/* input.c and input_queue.c: console input, a queue per console for its foreground task
+ * (input.h). */
 void input_init(void);
 void input_interrupt(void);
 void input_set_home(int32_t id);

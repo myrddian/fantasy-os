@@ -6,6 +6,7 @@ kernel images: `build/kernel.c32n`, which otherwise keeps the [kernel v3 ABI](ke
 shims, the info-block version and the task-table format remain stable. A program that runs on one
 console sees what earlier versions showed on the screen.
 [Kernel ABI v4](kernel-v4.md) · [Console output v1](kernel-v1.md#console-output) ·
+[Console input v1](kernel-v1.md#console-input) ·
 [Text mode](../devices/mmio-v2.md#text-mode)
 
 ## Virtual consoles
@@ -74,6 +75,33 @@ text mode, makes the system console, blank, and shows it, in place of the clear 
 
 `Panic` writes text RAM directly, at the CURSOR register's position with attribute `07`,
 whatever console the caller has.
+
+## Console input
+
+[Console input v1](kernel-v1.md#console-input) holds on each console: every console has its own
+queue of 256 events, its own foreground task, which alone reads the queue, and its own home task.
+`GetChar`, `KeyAvail`, `GetEvent` and `EventAvail` read the calling task's console, and block or
+answer as v1 gives for the one queue, with "the foreground task" meaning the foreground task of
+the caller's console. A task whose console no longer exists reads the system console.
+
+- **`TaskForeground(id)`** makes task id the foreground task of the caller's console, and leaves
+  every other console's foreground as it was. Its checks and results are those of v1. A change
+  empties that console's queue only; making the console's foreground task its foreground again
+  changes nothing.
+- **Delivery.** The input FIFO's key and character events go to the shown console's queue, after
+  the rescue key below has been taken out. Other event types, such as pointer events, are still
+  discarded. An event that finds the queue full, or the console without a foreground task, is
+  dropped. A task that waits in `GetChar` or `GetEvent` is woken by an event for the console whose
+  foreground task it is, and by no other.
+- **The home task.** The session program that `KernelMain` starts is the home task of its
+  console, the system console, and gets that console's foreground. When a task ends, every
+  console whose foreground task it was gives its foreground to its own home task, or to no task
+  when it has none.
+- **The rescue key.** Ctrl+Alt+F1 shows the system console, whatever console is shown, and
+  repaints the screen from it. The kernel follows the FIFO's key events for Left Ctrl (SDL
+  scancode 224), Right Ctrl (228), Left Alt (226) and Right Alt (230). A press of F1 (58) while a
+  Ctrl key and an Alt key are down is the rescue key: it and the release of that F1 reach no
+  queue. The Ctrl and Alt events themselves, and F1 without both modifiers, are queued as usual.
 
 ## Exports
 

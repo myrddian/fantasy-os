@@ -34,7 +34,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
         test-console test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime \
         test-kernel test-kernel-checkpoint test-kernel-v5.1 test-kernel-timing test-ld ld-selfcheck \
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
-        test-tools test-tools-text test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
+        test-vcon test-tools test-tools-text test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
         test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-video test-gfx-demos \
         test-libsnd test-block-access test-device-profile bench-libc-profile \
         test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
@@ -995,6 +995,10 @@ test-kernel-tools: $(KERNEL_DEPS) build/kernel.o build/kernel-panic.o $(BOOT_SOU
 test-tools: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/kernel/tools.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 
+# Virtual consoles on the real kernel, from the shell.
+test-vcon: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/kernel/vcon.sh build/cons32-mcp build/kernel.c32n build/system.img
+
 # The text tools in /BIN, run from the shell.
 test-tools-text: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/kernel/tools_text.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
@@ -1127,9 +1131,9 @@ check:
 test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
       test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime test-ld \
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-checkpoint test-kernel-v5.1 test-kernel-timing \
-      test-kernel-tools test-kernel-make test-tools test-tools-text test-tools-more test-tools-vi test-tools-vi-edit \
-      test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi test-libgfx test-libsnd \
-      test-sound-software test-debugview test-debugui test-robo-soccer \
+      test-kernel-tools test-kernel-make test-vcon test-tools test-tools-text test-tools-more test-tools-vi \
+      test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \
+      test-libgfx test-libsnd test-sound-software test-debugview test-debugui test-robo-soccer \
       test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-conditions test-lisp-media
 
 

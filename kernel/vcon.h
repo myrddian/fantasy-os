@@ -44,6 +44,8 @@ void vcon_put(VConsole *c, uint8_t ch);
 void vcon_put_at(VConsole *c, int32_t x, int32_t y, uint8_t ch, uint8_t attr);
 void vcon_clear(VConsole *c);
 void vcon_goto(VConsole *c, int32_t x, int32_t y);
+VConsole *vcon_open(int32_t width, int32_t height, uint8_t *cells);
+void vcon_close(VConsole *c);
 
 /* vcon_screen.c: the presenter. */
 void vcon_screen_init(void);

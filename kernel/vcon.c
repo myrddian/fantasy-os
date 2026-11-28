@@ -1,5 +1,7 @@
 #include "vcon.h"
 
+#include "input.h"
+
 #include <string.h>
 
 /* The consoles (spec/abi/kernel-v5.md#virtual-consoles): their table, grid writes, the cursor
@@ -82,18 +84,58 @@ static void new_line(VConsole *c)
     }
 }
 
+/* Makes slot c console id, blank, with its cursor at 0, 0 and the default attribute. */
+static void setup(VConsole *c, int32_t id, int32_t width, int32_t height, uint8_t *cells)
+{
+    memset(c, 0, sizeof *c);
+    c->id = id;
+    c->width = width;
+    c->height = height;
+    c->attr = VCON_DEFAULT_ATTR;
+    c->cells = cells;
+    vcon_clear(c);
+}
+
 /* The system console, 80 x 30 and blank, the only one at boot. */
 void vcon_init(void)
 {
-    VConsole *c = &consoles[VCON_SYSTEM - 1];
-
     memset(consoles, 0, sizeof consoles);
-    c->id = VCON_SYSTEM;
-    c->width = CONS32_TEXT_COLUMNS;
-    c->height = CONS32_TEXT_ROWS;
-    c->attr = VCON_DEFAULT_ATTR;
-    c->cells = (uint8_t *)system_cells;
-    vcon_clear(c);
+    setup(&consoles[VCON_SYSTEM - 1], VCON_SYSTEM, CONS32_TEXT_COLUMNS, CONS32_TEXT_ROWS,
+          (uint8_t *)system_cells);
+}
+
+/* A new blank console of width x height on cells, word-aligned storage of width x height cells
+ * that the caller keeps until vcon_close, in the lowest free slot: NULL when every slot is used or
+ * the size is out of range. Not shown, and its queue empty with no foreground task. */
+VConsole *vcon_open(int32_t width, int32_t height, uint8_t *cells)
+{
+    int32_t i;
+
+    if (width < 1 || width > VCON_MAX_COLUMNS || height < 1 || height > VCON_MAX_ROWS) {
+        return NULL;
+    }
+    for (i = VCON_SYSTEM; i < VCON_CAPACITY; i++) {
+        if (consoles[i].id == 0) {
+            setup(&consoles[i], i + 1, width, height, cells);
+            input_console_reset(i + 1);
+            return &consoles[i];
+        }
+    }
+    return NULL;
+}
+
+/* Frees console c, which is never the system console. If c is shown, the system console is shown
+ * in its place. Its queue is emptied, and its tasks write the system console from now on. */
+void vcon_close(VConsole *c)
+{
+    if (c->id == VCON_SYSTEM) {
+        return;
+    }
+    if (c->shown) {
+        vcon_show(&consoles[VCON_SYSTEM - 1]);
+    }
+    input_console_reset(c->id);
+    c->id = 0;
 }
 
 /* Console id, or NULL for an id out of range or free. */

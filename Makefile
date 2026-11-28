@@ -42,7 +42,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
         test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop demo-lisp-av \
         test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
-        demo-synth demo-copper-blitter
+        demo-synth demo-copper-blitter test-robo-soccer
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc \
      build/cons32-ld build/cons32-make
@@ -1093,6 +1093,15 @@ test-selfhost: build/cons32-monitor build/kernel-selfhost.c32n build/selfhost.im
 	    build/selfhost-out.img build/kernel.c32n build/cons32-disk build/cons32cc build/cons32-ld \
 	    build/libc.o build/programs/CC $(CONS32_CC_OBJECTS)
 
+ROBO_SOCCER_DIR = examples/lisp/robo-soccer
+ROBO_SOCCER_CORE = $(addprefix $(ROBO_SOCCER_DIR)/,physics.c referee.c policy.c)
+
+build/robo-soccer-rules: tests/integration/robo-soccer.c $(ROBO_SOCCER_CORE) $(ROBO_SOCCER_DIR)/soccer.h | build
+	$(CC) $(CFLAGS) $(C99_FLAGS) -I$(ROBO_SOCCER_DIR) -o $@ $< $(ROBO_SOCCER_CORE)
+
+test-robo-soccer: build/robo-soccer-rules
+	build/robo-soccer-rules
+
 check:
 	sh scripts/check-structure.sh
 
@@ -1104,7 +1113,7 @@ test: check test-core test-mcp test-microcode test-memory test-native test-disk 
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-checkpoint test-kernel-v5.1 test-kernel-timing \
       test-kernel-tools test-kernel-make test-tools test-tools-text test-tools-more test-tools-vi test-tools-vi-edit \
       test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi test-libgfx test-libsnd \
-      test-sound-software test-debugview test-debugui \
+      test-sound-software test-debugview test-debugui test-robo-soccer \
       test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-conditions
 
 

@@ -185,10 +185,12 @@ microstore=$(od -An -v -tu1 -j 8 "$microcode" | awk '
         byte++
     } }
     END {
-        if (byte != 34816 || count != 655 || last != 658 || entries != 148) exit 1
+        if (byte != 34816) exit 1
         printf "C32N v6 boot, C32U v3: %d non-HALT microwords through 0x%03X, %d dispatch entries\n",
                count, last, entries
-    }') || fail 'the native microstore differs from the packed v6 build'
+    }') || fail 'the native microstore image has the wrong size'
+build/cons32-microasm microcode/native/stack-v6.uasm > "$scratch/stack-v6.c32u"
+cmp -s "$microcode" "$scratch/stack-v6.c32u" || fail 'the native microstore differs from the packed v6 build'
 printf '%s\n' "$microstore"
 
 cp "$source_disk" "$scratch/session.img"

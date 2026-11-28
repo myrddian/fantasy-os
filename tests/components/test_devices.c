@@ -1,4 +1,5 @@
 #include "cons32_devices.h"
+#include "device_test.h"
 
 #undef NDEBUG
 #include <assert.h>
@@ -9,7 +10,6 @@
 #define PALETTE UINT32_C(0xf0050000)
 #define INPUT UINT32_C(0xf0051000)
 #define TIMERS UINT32_C(0xf0052000)
-#define DISK UINT32_C(0xf0054000)
 #define MAIL UINT32_C(0xf0055000)
 #define MODE UINT32_C(0xf0056000)
 #define CURSOR UINT32_C(0xf0056004)
@@ -19,24 +19,6 @@
 #define IRQ_PENDING UINT32_C(0xf005a000)
 #define IRQ_ENABLE UINT32_C(0xf005a004)
 #define IRQ_ACK UINT32_C(0xf005a008)
-#define FAILURE (CONS32_BUS_READY | CONS32_BUS_ERROR)
-
-static uint64_t read_word(uint8_t *state, uint32_t address)
-{
-    return cons32_devices_bus(state, CONS32_BUS_READ, address, 0, 15);
-}
-
-static uint64_t write_word(uint8_t *state, uint32_t address, uint32_t value)
-{
-    return cons32_devices_bus(state, CONS32_BUS_WRITE, address, value, 15);
-}
-
-static void tick(uint8_t *state, uint32_t clocks)
-{
-    for (uint32_t i = 0; i < clocks; i++) {
-        cons32_devices_tick(state);
-    }
-}
 
 static void test_video(uint8_t *state)
 {
@@ -99,39 +81,6 @@ static void test_timers(uint8_t *state)
     tick(state, 5);
     assert(read_word(state, TIMERS + 8) == CONS32_BUS_READY);
     assert(read_word(state, TIMERS + 24) == (CONS32_BUS_READY | 1));
-}
-
-static void test_disk(uint8_t *state)
-{
-    assert(write_word(state, DISK, 0x12345678) == CONS32_BUS_READY);
-    assert(write_word(state, DISK + 512, 255) == CONS32_BUS_READY);
-    assert(write_word(state, DISK + 520, 2) == CONS32_BUS_READY);
-    assert(read_word(state, DISK) == FAILURE);
-    assert(write_word(state, DISK + 512, 0) == FAILURE);
-    tick(state, 31);
-    assert(read_word(state, DISK + 516) == (CONS32_BUS_READY | 1));
-    assert(state[CONS32_DISK_OFFSET + 255 * 512] == 0);
-    tick(state, 1);
-    assert(read_word(state, DISK + 516) == (CONS32_BUS_READY | 2));
-    cons32_devices_reset(state, CONS32_RAM_BYTES);
-    assert(read_word(state, DISK) == CONS32_BUS_READY);
-    assert(write_word(state, DISK + 512, 255) == CONS32_BUS_READY);
-    assert(write_word(state, DISK + 520, 1) == CONS32_BUS_READY);
-    tick(state, 32);
-    assert(read_word(state, DISK) == (CONS32_BUS_READY | 0x12345678));
-}
-
-static void test_disk_last_sector(uint8_t *state)
-{
-    cons32_devices_reset(state, CONS32_RAM_BYTES);
-    assert(CONS32_SECTOR_COUNT == 65536);
-    assert(write_word(state, DISK + 512, 65535) == CONS32_BUS_READY);
-    assert(write_word(state, DISK + 520, 1) == CONS32_BUS_READY);
-    tick(state, 32);
-    assert(read_word(state, DISK + 516) == (CONS32_BUS_READY | 2));
-    assert(write_word(state, DISK + 512, 65536) == CONS32_BUS_READY);
-    assert(write_word(state, DISK + 520, 1) == CONS32_BUS_READY);
-    assert(read_word(state, DISK + 516) == (CONS32_BUS_READY | 3));
 }
 
 static uint64_t write_lanes(uint8_t *state, uint32_t address, uint32_t value, uint32_t lanes)
@@ -335,6 +284,7 @@ int main(void)
     test_timers(state);
     test_disk(state);
     test_disk_last_sector(state);
+    test_disk_sectors(state);
     test_text_registers(state);
     test_text_ram_and_font_bus(state);
     test_irq_sources_latch_and_ack(state);

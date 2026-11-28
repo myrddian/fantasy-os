@@ -25,7 +25,7 @@ static volatile bool written;
  * off and leaves the disk's complete status unacknowledged. */
 static void disk_trap(void)
 {
-    disk_read(FAT_ROOT_START, (Sector *)UNMAPPED);
+    disk_read(fat_geometry.root_start, (Sector *)UNMAPPED);
 }
 
 /* Traps while it holds the file system lock, reading its path. A bad buffer cannot trap: the
@@ -41,7 +41,7 @@ bool test_fat_trap(void)
     int32_t id = TaskSpawnFn(&disk_trap, "baddisk", TASK_SYSTEM, 1);
 
     CHECK(id > 0 && TaskWait(id) == -1 && *CONS32_DISK_STATUS == STATUS_COMPLETE);
-    CHECK(disk_read(FAT_ROOT_START, &scratch) == 0 && *CONS32_DISK_STATUS == 0);
+    CHECK(disk_read(fat_geometry.root_start, &scratch) == 0 && *CONS32_DISK_STATUS == 0);
     id = TaskSpawnFn(&file_trap, "badfile", TASK_SYSTEM, 1);
     CHECK(id > 0 && TaskWait(id) == -1);
     CHECK(FileSize("/A.TXT") == 300);

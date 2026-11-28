@@ -113,9 +113,14 @@ check_envelope interrupted
 # Fill the FAT completely after saving A. The guest save must fail without creating B or changing A.
 cp "$scratch/previous.img" "$scratch/full.img"
 mode_file "$scratch/full.img" W
-# The free clusters are the table entries 289-65,533 that are 0 (spec/disk/fat-v3.md).
-free=$(dd if="$scratch/full.img" bs=512 skip=1 count=256 2>/dev/null | od -An -v -tu2 |
-    awk '{ for (i = 1; i <= NF; i++) { if (n >= 289 && n <= 65533 && $i == 0) f++; n++ } } END { print f + 0 }')
+# The free clusters are the data clusters whose table entries are 0 (spec/disk/fat-v3.md).
+read -r table_start _ data_start total last_cluster <<EOF
+$(sh "$(dirname "$0")/disk_geometry.sh" "$scratch/full.img")
+EOF
+free=$(dd if="$scratch/full.img" bs=512 skip="$table_start" count=$(((total + 255) / 256)) 2>/dev/null |
+    od -An -v -tu2 | awk -v first="$data_start" -v last="$last_cluster" '
+        { for (i = 1; i <= NF; i++) { if (n >= first && n <= last && $i == 0) f++; n++ } }
+        END { print f + 0 }')
 head -c "$((free * 512))" /dev/zero >"$scratch/filler"
 "$disk" "$scratch/full.img" put "$scratch/filler" /BAND-FILL.DAT
 monitor_boot "$scratch/full.img" "$scratch/failed-save" 120000000

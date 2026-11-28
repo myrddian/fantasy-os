@@ -8,12 +8,12 @@ RESERVED :: 0xFFFE
 CHAIN_END :: 0xFFFF
 
 table_get :: proc(disk: Disk, cluster: int) -> u16 {
-	value, _ := endian.get_u16(disk.data[SECTOR_BYTES * TABLE_START + 2 * cluster:][:2], .Little)
+	value, _ := endian.get_u16(disk.data[SECTOR_BYTES * disk.geometry.table_start + 2 * cluster:][:2], .Little)
 	return value
 }
 
 table_set :: proc(disk: Disk, cluster: int, value: u16) {
-	endian.put_u16(disk.data[SECTOR_BYTES * TABLE_START + 2 * cluster:][:2], .Little, value)
+	endian.put_u16(disk.data[SECTOR_BYTES * disk.geometry.table_start + 2 * cluster:][:2], .Little, value)
 }
 
 sector :: proc(disk: Disk, number: int) -> []byte {

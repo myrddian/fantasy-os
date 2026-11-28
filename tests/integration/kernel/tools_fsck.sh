@@ -25,9 +25,14 @@ FSCK_CLOCKS=50000000 # loading FSCK and checking the disk, which takes about 25,
 . "$(dirname "$0")/session.sh"
 
 img=$scratch/damaged.img
-TABLE=512      # byte offset of the table, sector 1
-ROOT_START=257
+# The layout, from the system disk's boot block: the table's byte offset, the root's sectors and the
+# last data cluster.
+read -r table_start ROOT_START _ total LAST <<EOF
+$(sh "$(dirname "$0")/../disk_geometry.sh" "$system_img")
+EOF
+TABLE=$((table_start * 512))
 ROOT_SECTORS=32
+CHAIN_END=$((0xFFFF))
 
 # u16 OFFSET and u32 OFFSET: the little-endian number at a byte offset of the image.
 u16() {
@@ -80,7 +85,7 @@ entry_in() {
         done
     else
         c=$1
-        while [ "$c" -ne 65535 ]; do
+        while [ "$c" -ne "$CHAIN_END" ]; do
             found=$(in_sector "$c" "$2")
             [ -z "$found" ] || { echo "$found"; return; }
             c=$(u16 $((TABLE + 2 * c)))
@@ -103,9 +108,8 @@ f=$(u32 $(($(entry_in 0 F) + 48)))
 # A bad chain: ONE.TXT's one cluster leads to cluster 5, in the reserved sectors.
 one=$(u32 $(($(entry_in "$f" ONE.TXT) + 48)))
 put_u16 $((TABLE + 2 * one)) 5
-# A bad chain at the top of the disk: TOP.TXT's one cluster leads to 65,534, just past the last
-# data cluster.
-put_u16 $((TABLE + 2 * $(u32 $(($(entry_in "$f" TOP.TXT) + 48))))) 65534
+# A bad chain at the top of the disk: TOP.TXT's one cluster leads just past the last data cluster.
+put_u16 $((TABLE + 2 * $(u32 $(($(entry_in "$f" TOP.TXT) + 48))))) $((LAST + 1))
 # A size mismatch: LONG.TXT keeps its two clusters but says 10 bytes, which need one.
 put_u32 $(($(entry_in "$f" LONG.TXT) + 52)) 10
 # A cross-link: B.TXT starts at A.TXT's cluster, and its own cluster is freed, so nothing is lost.
@@ -114,8 +118,8 @@ b_entry=$(entry_in "$f" B.TXT)
 put_u16 $((TABLE + 2 * $(u32 $((b_entry + 48))))) 0
 put_u32 $((b_entry + 48)) "$a"
 # A lost cluster: the disk's last cluster, free on the system disk, is marked as a chain's end.
-[ "$(u16 $((TABLE + 2 * 65533)))" -eq 0 ] || fail "cluster 65533 is in use on the system disk"
-put_u16 $((TABLE + 2 * 65533)) 65535
+[ "$(u16 $((TABLE + 2 * LAST)))" -eq 0 ] || fail "cluster $LAST is in use on the system disk"
+put_u16 $((TABLE + 2 * LAST)) "$CHAIN_END"
 # A stamp ahead: NEW.TXT's stamp is 5 above the counter.
 put_u32 $(($(entry_in "$f" NEW.TXT) + 44)) $(($(u32 32) + 5))
 # A duplicate name: DUQ becomes DUp, which equals DUP under case folding.
@@ -147,8 +151,24 @@ expect_lines 1 '/> run FSCK' '/>' \
     "/F/BAD?AME: bad name" \
     "/F/TOP.TXT: bad chain" \
     "/F/LONG.TXT: size mismatch" \
-    "lost cluster 65533" \
+    "lost cluster $LAST" \
     "fsck: 8 problems" \
     "exit 1"
+
+# A boot block that the medium cannot hold, its total one short or its root inside the table, is
+# refused by the mount, which names the field. With no disk there is no shell, so FSCK, which reads
+# the disk through the mounted kernel, never sees it.
+refused() {
+    cp "$system_img" "$img"
+    put_u32 "$1" "$2"
+    start "$3"
+    screen
+    finish "$img"
+    jq -e -s --arg want "disk: not mounted, error -8: $4" '
+        map(select(.id == 1001))[0].result.structuredContent.lines | index($want) != null
+    ' "$out" >/dev/null || fail "$3: no '$4' in $(jq -s -c 'map(select(.id == 1001))[0].result.structuredContent.lines' "$out")"
+}
+refused 8 $((total - 1)) short "total sectors"
+refused 20 $((ROOT_START - 1)) overlap "root start"
 
 echo "tools_fsck: all tests passed"

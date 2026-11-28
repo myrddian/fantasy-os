@@ -8,7 +8,7 @@
  * includes its buffer, which must lie in RAM (fs_check_buffer), so copying to or from it cannot
  * trap. */
 
-#define DISK_BYTES (FAT_DATA_CLUSTERS * SECTOR_BYTES)
+#define DISK_BYTES (fat_geometry.data_clusters * SECTOR_BYTES)
 
 /* Finds an existing file. */
 static int32_t find_file(KPath *path, Target *target)
@@ -238,7 +238,7 @@ static int32_t delete_entry(const Target *target)
     bool empty = true;
     int32_t result = 0;
 
-    if (entry->is_dir && entry->cluster < FAT_DATA_START) {
+    if (entry->is_dir && entry->cluster < fat_geometry.data_start) {
         return KERR_CORRUPT;
     }
     if (entry->is_dir) {

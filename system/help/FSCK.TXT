@@ -4,8 +4,7 @@ Checks the mounted disk and changes nothing: there is no repair. It reads the
 boot block, the allocation table and every directory with DiskRead, follows
 each chain from the root and prints one line for each problem it finds:
 
-  PATH: bad chain       a chain leaves the data clusters 289 to 65533, or
-                        loops
+  PATH: bad chain       a chain leaves the data clusters, or loops
   PATH: size mismatch   a file's chain is not the clusters its size needs
   PATH: cross-linked    a chain reaches a cluster an earlier chain reached
   PATH: stamp ahead     a stamp is above the disk's change counter

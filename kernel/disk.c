@@ -1,6 +1,6 @@
 #include "fs.h"
 
-/* The block medium driver (spec/devices/mmio-v8.md#block-medium). Each call is one sector
+/* The block medium driver (spec/devices/mmio-v9.md#block-medium). Each call is one sector
  * command, polled to completion with interrupts held off, so a task switch never splits a
  * command. Before the command it waits out a transfer that is still busy and acknowledges a
  * complete or invalid status that an earlier command left, for example one whose task trapped
@@ -86,4 +86,10 @@ int32_t disk_write(uint32_t lba, const Sector *sector)
     make_idle();
     kernel_unlock();
     return result;
+}
+
+/* The medium's size in sectors, its read-only SECTORS register. */
+uint32_t disk_sectors(void)
+{
+    return *CONS32_DISK_SECTORS;
 }

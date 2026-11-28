@@ -16,6 +16,7 @@ static const Intrinsic c_builtins[] = {
     {"__builtin_setivec", ND_NATIVE, OP_SETIVEC, 1, ty_void, {ARG_INTERRUPT, ARG_INT}, 2},
     {"__builtin_ei", ND_NATIVE, OP_EI, 0, ty_void, {ARG_INT, ARG_INT}, 2},
     {"__builtin_di", ND_NATIVE, OP_DI, 0, ty_void, {ARG_INT, ARG_INT}, 2},
+    {"__builtin_waitirq", ND_NATIVE, OP_WAITIRQ, 0, ty_void, {ARG_INT, ARG_INT}, CONS32_ISA_V6},
     {"__builtin_settvec", ND_NATIVE, OP_SETTVEC, 2, ty_void, {ARG_WORD_PTR, ARG_FUNCTION}, 3},
     {"__builtin_rdctx", ND_NATIVE, OP_RDCTX, 1, ty_uint, {ARG_CONTEXT, ARG_INT}, 2},
     {"__builtin_wrctx", ND_NATIVE, OP_WRCTX, 2, ty_void,

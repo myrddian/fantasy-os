@@ -3,13 +3,15 @@
 
 #include "cpu_state.h"
 
+#define NATIVE_INTERRUPT_VECTOR UINT32_C(6)
+
 /*
  * Native fetch and the return stack. The queue holds the words starting at NPC & ~3. An
  * in-flight prefetch is the latched BUS_PREFETCH transaction and reads the first unqueued aligned word.
  * A word that arrived on this edge (arrived) is usable from the next edge.
  */
 
-/* Fault point 1: invalid operand read, or a taken NATIVE outside native mode. */
+/* Fault point 1: invalid operand read, or NATIVE/WAITIRQ outside native mode. */
 bool fetch_bad_instruction(const Cpu *cpu, const Microinstruction *ins);
 
 /* Fault point 1, after the data stack vectors: 3 for RPOP at RS_BASE, 4 for RPUSH at RS_LIMIT. */
@@ -35,6 +37,9 @@ void fetch_apply(Cpu *cpu, const Microinstruction *ins, uint32_t result);
 
 /* Drops a decoded operand without advancing NPC. */
 void fetch_discard_operand(Cpu *cpu);
+
+/* Clears queued words and cancels pending prefetch without changing NPC. */
+void fetch_flush(Cpu *cpu);
 
 /* Address of the ith aligned word from the head, with native address wrap. */
 uint32_t fetch_word_address(const FetchState *fetch, uint32_t index);

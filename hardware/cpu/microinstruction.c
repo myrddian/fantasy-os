@@ -1,6 +1,7 @@
 #include "components.h"
 
 #include "context.h"
+#include "stack.h"
 
 static bool indexed_context_valid(const Microinstruction *ins, bool writes)
 {
@@ -51,12 +52,13 @@ static bool valid_fields(const Microinstruction *ins)
 
 static bool valid_sequencing(uint64_t word, const Microinstruction *ins)
 {
-    if (ins->seq > SEQ_TRAP || ins->cond > COND_NC ||
+    if (ins->seq > SEQ_WAIT_IRQ || ins->cond > COND_NC ||
         (ins->cond != COND_ALWAYS && ins->seq == SEQ_NEXT)) {
         return false;
     }
     switch (ins->seq) {
     case SEQ_HALT: return word == MICRO_HALT_WORD;
+    case SEQ_WAIT_IRQ: return word == MICRO_WAIT_IRQ_WORD;
     case SEQ_RET:
     case SEQ_NATIVE: return ins->target == 0;
     case SEQ_TRAP: return ins->target <= 255;
@@ -89,6 +91,7 @@ bool cons32_decode(uint64_t word, Microinstruction *out)
     if (!valid_sequencing(word, &ins) || !valid_fields(&ins)) {
         return false;
     }
+    stack_decode(&ins);
     *out = ins;
     return true;
 }

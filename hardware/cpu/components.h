@@ -4,7 +4,9 @@
 #include "cons32.h"
 #include <stdbool.h>
 
-enum seq { SEQ_NEXT, SEQ_JUMP, SEQ_CALL, SEQ_RET, SEQ_NATIVE, SEQ_DISPATCH, SEQ_HALT, SEQ_TRAP };
+enum seq {
+    SEQ_NEXT, SEQ_JUMP, SEQ_CALL, SEQ_RET, SEQ_NATIVE, SEQ_DISPATCH, SEQ_HALT, SEQ_TRAP, SEQ_WAIT_IRQ
+};
 enum cond { COND_ALWAYS, COND_Z, COND_NZ, COND_N, COND_NN, COND_C, COND_NC };
 enum alu_operation {
     ALU_PASS_L,
@@ -62,6 +64,7 @@ enum stack_operation { STACK_NONE, STACK_PUSH, STACK_POP, STACK_POP2 };
 enum memory_operation { MEM_NONE, MEM_LOAD, MEM_STORE, MEM_LOADB, MEM_STOREB };
 
 #define MICRO_HALT_WORD (UINT64_C(6) << 60)
+#define MICRO_WAIT_IRQ_WORD ((UINT64_C(8) << 60) | (UINT64_C(16) << 26))
 
 typedef struct {
     uint32_t value;
@@ -70,7 +73,9 @@ typedef struct {
 
 /* width holds the field width itself (the encoded WIDTH - 1 plus one). */
 typedef struct {
-    uint32_t seq, cond, target, alu, l, a, m, dest_kind, dest, stack, mem, flags, position, width;
+    uint16_t target;
+    uint8_t seq, cond, alu, l, a, m, dest_kind, dest, stack, mem, flags, position, width;
+    uint8_t stack_depth, stack_buffer_depth;
 } Microinstruction;
 
 /* EXTRACT and DEPOSIT need position + width <= 32. Other operations ignore both. */

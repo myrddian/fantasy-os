@@ -29,6 +29,10 @@ frame_size :: proc(machine: ^Machine) -> (width, height: int) {
 	return SCREEN_WIDTH, SCREEN_HEIGHT
 }
 
+clocks_to_vblank :: proc(machine: ^Machine) -> u32 {
+	return u32(cpu.cons32_machine_vblank_clocks(&machine.devices[0], 1))
+}
+
 // Fills the active frame prefix and returns false if pixels is too small.
 frame_rgb :: proc(machine: ^Machine, pixels: []byte) -> bool {
 	if len(pixels) == 0 {
@@ -43,6 +47,9 @@ frame_rgb :: proc(machine: ^Machine, pixels: []byte) -> bool {
 run_vblanks :: proc(machine: ^Machine, count: u32) -> (Run_Result, bool) {
 	if count == 0 || count > MAX_VBLANKS {
 		return {}, false
+	}
+	if !machine.profile.active {
+		return batch_vblanks(machine, count)
 	}
 
 	result: Run_Result
@@ -70,4 +77,28 @@ run_vblanks :: proc(machine: ^Machine, count: u32) -> (Run_Result, bool) {
 	}
 	result.state = inspect(machine)
 	return result, reached || result.state.phase == .Halted || result.state.phase == .Faulted
+}
+
+@(private)
+batch_vblanks :: proc(machine: ^Machine, count: u32) -> (Run_Result, bool) {
+	result: Run_Result
+	start, _ := video_peek(machine, VIDEO_FRAME_OFFSET)
+	phase := cpu.Phase(cpu.cons32_cpu_observe(machine.cpu_state, .Phase))
+	if phase != .Halted && phase != .Faulted {
+		left := cpu.cons32_machine_vblank_clocks(&machine.devices[0], count)
+		for left != 0 {
+			limit := u32(min(left, u64(max(u32))))
+			clocks, retired, _ := batch_edges(machine, limit, true)
+			result.clocks += u64(clocks)
+			result.retired += u64(retired)
+			left -= u64(clocks)
+			phase = cpu.Phase(cpu.cons32_cpu_observe(machine.cpu_state, .Phase))
+			if clocks < limit || phase == .Halted || phase == .Faulted {
+				break
+			}
+		}
+	}
+	result.state = inspect(machine)
+	frame, _ := video_peek(machine, VIDEO_FRAME_OFFSET)
+	return result, frame == start + count || phase == .Halted || phase == .Faulted
 }

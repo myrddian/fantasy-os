@@ -77,7 +77,7 @@ short_extension :: proc(op: Opcode, operand, address: u32) -> (u8, bool) {
 
 // Writes only after checking that the requested form is representable and the slice fits.
 encode_v6 :: proc(dst: []byte, op: Opcode, operand, address: u32, size: int) -> bool {
-	if size != SLOT_BYTES && size != LONG_BYTES || len(dst) < size || address % 2 != 0 || op > .NOP {
+	if size != SLOT_BYTES && size != LONG_BYTES || len(dst) < size || address % 2 != 0 || !stock_opcode(op) {
 		return false
 	}
 	kind := operand_kind(op)

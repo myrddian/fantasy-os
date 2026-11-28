@@ -26,10 +26,15 @@ Opcode :: enum u32 {
 	// Native ISA v5.1, opcodes 3E–42.
 	MOVEW, MOVEB, FILLW, FILLB, OUTW,
 	NOP,
+	WAITIRQ = 0x45,
 }
 
 #assert(u32(Opcode.LOADB) == 0x18 && u32(Opcode.SPILL) == 0x3B && u32(Opcode.SETTVEC) == 0x3C)
 #assert(u32(Opcode.PAIRSET) == 0x3D && u32(Opcode.MOVEW) == 0x3E && u32(Opcode.OUTW) == 0x42)
+
+stock_opcode :: proc(op: Opcode) -> bool {
+	return op <= .NOP || op == .WAITIRQ
+}
 
 // Literal operands take any 32-bit word, Address operands a branch target and Context
 // operands an RDCTX or WRCTX register code.

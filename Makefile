@@ -41,7 +41,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
         test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
-        demo-synth demo-copper-blitter test-robo-soccer
+        demo-synth demo-copper-blitter test-robo-soccer test-emulator-performance
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc \
      build/cons32-ld build/cons32-make
@@ -1140,12 +1140,51 @@ test-selfhost: build/cons32-monitor build/kernel-selfhost.c32n build/selfhost.im
 
 ROBO_SOCCER_DIR = examples/lisp/robo-soccer
 ROBO_SOCCER_CORE = $(addprefix $(ROBO_SOCCER_DIR)/,physics.c referee.c policy.c)
+ROBO_SOCCER_REPLAY = $(addprefix $(ROBO_SOCCER_DIR)/,music.c pitch.c primitive-view.c replay.c view.c)
 
 build/robo-soccer-rules: tests/integration/robo-soccer.c $(ROBO_SOCCER_CORE) $(ROBO_SOCCER_DIR)/soccer.h | build
 	$(CC) $(CFLAGS) $(C99_FLAGS) -I$(ROBO_SOCCER_DIR) -o $@ $< $(ROBO_SOCCER_CORE)
 
 test-robo-soccer: build/robo-soccer-rules
 	build/robo-soccer-rules
+
+build/bench-soccer/pitch-art.h: $(ROBO_SOCCER_DIR)/pitch-art.py | build
+	mkdir -p $(@D)
+	python3 $< > $@.tmp && mv $@.tmp $@
+
+build/bench-soccer/music-score.h: $(ROBO_SOCCER_DIR)/music-score.py | build
+	mkdir -p $(@D)
+	python3 $< > $@.tmp && mv $@.tmp $@
+
+build/bench-soccer/replay.o: tests/benchmarks/soccer_replay.c $(ROBO_SOCCER_CORE) $(ROBO_SOCCER_REPLAY) \
+                           $(wildcard $(ROBO_SOCCER_DIR)/*.h) $(KERNEL_HEADERS) $(COMPILER_RUNTIME) \
+                           build/bench-soccer/pitch-art.h build/bench-soccer/music-score.h build/cons32cc
+	build/cons32cc --compile-all -c -I kernel/include -I $(ROBO_SOCCER_DIR) -I build/bench-soccer \
+	    -o $@ $< $(ROBO_SOCCER_CORE) $(ROBO_SOCCER_REPLAY)
+
+build/bench-soccer/DUEL: build/bench-soccer/replay.o build/cons32-ld build/libc.o build/libgfx.o build/libsnd.o
+	build/cons32-ld --libc build/libc.o -o $@ $< build/libgfx.o build/libsnd.o
+
+build/bench-soccer.img: build/system.img build/cons32-disk build/bench-soccer/DUEL
+	cp $< $@.tmp
+	build/cons32-disk $@.tmp put build/bench-soccer/DUEL /DEMO/DUEL
+	printf 'SESSION=/DEMO/DUEL\n' > $@.cfg
+	build/cons32-disk $@.tmp write $@.cfg /SYS/BOOT.CFG
+	rm -f $@.cfg
+	mv $@.tmp $@
+
+build/bench-panel.img: build/system.img build/cons32-disk
+	cp $< $@.tmp
+	printf 'SESSION=/DEMO/GFXPANEL\n' > $@.cfg
+	build/cons32-disk $@.tmp write $@.cfg /SYS/BOOT.CFG
+	rm -f $@.cfg
+	mv $@.tmp $@
+
+build/cons32-emulatorbench: $(MACHINE_SOURCES) $(wildcard tools/emulatorbench/*.odin) build/libcons32.a
+	$(ODIN) build tools/emulatorbench $(ODIN_FLAGS) $(ODIN_STYLE) -vet -o:speed -out:$@
+
+test-emulator-performance: build/cons32-emulatorbench build/kernel.c32n build/bench-soccer.img build/bench-panel.img
+	build/cons32-emulatorbench build/kernel.c32n build/bench-soccer.img build/bench-panel.img
 
 check:
 	sh scripts/check-structure.sh
@@ -1158,7 +1197,7 @@ test: check test-core test-mcp test-microcode test-memory test-native test-disk 
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing \
       test-kernel-tools test-kernel-make test-tools test-tools-text test-tools-more test-tools-vi test-tools-vi-edit \
       test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi test-libgfx test-libsnd \
-      test-sound-software test-debugview test-debugui test-robo-soccer \
+      test-sound-software test-debugview test-debugui test-robo-soccer test-emulator-performance \
       test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions test-lisp-media test-lisp-packed-module
 
 

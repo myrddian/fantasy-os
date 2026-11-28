@@ -4,6 +4,7 @@ import "core:fmt"
 import "core:slice"
 import "core:strings"
 import "core:testing"
+import bindings "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
 // Kernel records and symbols (kernel.odin) on the real kernel booted from the system disk, and
@@ -108,6 +109,11 @@ debugging_does_not_change_the_run :: proc(t: ^testing.T) {
 		remaining := BOOT_CLOCKS - machine.inspect(&straight).clocks
 		machine.run_clocks(&straight, u32(min(remaining, machine.MAX_CLOCKS)))
 	}
+	parked := machine.inspect(&straight)
+	if !testing.expect_value(t, parked.phase, bindings.Phase.Interrupt_Wait) {
+		return
+	}
+	target := parked.native.ir_address
 
 	system: machine.Machine
 	if !open_image(t, &system, KERNEL_IMAGE, with_disk = true) {
@@ -119,16 +125,15 @@ debugging_does_not_change_the_run :: proc(t: ^testing.T) {
 	testing.expect_value(t, advance(&v, KERNEL_INFO_CLOCKS), Stop.Budget)
 	pause(&v)
 	testing.expect_value(t, step(&v, 50), Stop.None)
-	target, found := lookup(&v, "TaskYield")
-	testing.expect(t, found && set_breakpoint(&v, target))
+	testing.expect(t, set_breakpoint(&v, target))
 	resume(&v)
 	testing.expect_value(t, advance(&v, BOOT_CLOCKS / 2), Stop.Breakpoint)
 	testing.expect_value(t, pc(&v), target)
 	testing.expect(t, clear_breakpoint(&v, target))
 
-	// Step over the next 20 instructions, calls among them, then run to TaskYield again.
+	// Step into the wake handler, including its calls, then run to the idle wait again.
 	calls := 0
-	for _ in 0..<20 {
+	for index in 0..<128 {
 		started := step_over(&v)
 		if started == .Running {
 			calls += 1
@@ -136,6 +141,9 @@ debugging_does_not_change_the_run :: proc(t: ^testing.T) {
 		if stop := settle(&v, started, 20); stop != .None {
 			testing.expectf(t, stop == .Budget, "step over stopped with %v", stop)
 			pause(&v)
+		}
+		if index >= 19 && calls > 0 {
+			break
 		}
 	}
 	testing.expect(t, calls > 0)

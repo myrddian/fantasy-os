@@ -12,6 +12,7 @@ A builtin name is recognized when it is followed by `(` and no declaration of th
 | `void __builtin_settvec(uint32_t *frame, void (*handler)(void))` | `--isa=3` | frame, handler, `SETTVEC` |
 | `void __builtin_switch_context(uint32_t *save, uint32_t *load)` | | [the switch sequence](#context-switch) |
 | `uint32_t __builtin_rdctx(int code)` | | `RDCTX code` |
+| `void __builtin_waitirq(void)` | v6 with interrupt wait | `WAITIRQ` |
 | `void __builtin_wrctx(int code, uint32_t value)` | `--isa=5.1` | value, `WRCTX code` |
 | `void __builtin_pairset(uint32_t *tuple)` | `--isa=5` | tuple, `PAIRSET` |
 | `void __builtin_switch_context_v5(uint32_t *save, uint32_t *load)` | `--isa=5` | [the v5 switch](#context-switch-v5) |

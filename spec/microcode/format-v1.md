@@ -6,7 +6,7 @@ Bits are numbered from least significant zero. A microword is a 64-bit little-en
 
 | Bits | Field | Values |
 | --- | --- | --- |
-| 63:60 | SEQ | 0 NEXT, 1 JUMP, 2 CALL, 3 RET, 4 NATIVE, 5 DISPATCH, 6 HALT, 7 TRAP, 8–15 reserved |
+| 63:60 | SEQ | 0 NEXT, 1 JUMP, 2 CALL, 3 RET, 4 NATIVE, 5 DISPATCH, 6 HALT, 7 TRAP, 8 WAITIRQ (ABI v16), 9–15 reserved |
 | 59:57 | COND | 0 always, 1 Z, 2 NZ, 3 N, 4 NN, 5 C, 6 NC, 7 reserved. Gates any SEQ except NEXT. A false condition falls through to NEXT. NEXT requires 0 |
 | 56:45 | TARGET | JUMP and CALL address, TRAP reason in bits 7:0, DISPATCH base in bits 9:0 |
 | 44:41 | ALU | 0 PASS_L, 1 PASS_M, 2 ADD, 3 SUB (L − M), 4 AND, 5 OR, 6 XOR, 7 NOT (L), 8 SHL, 9 SHR, 10 SAR (shift L by M bits 4:0), 11 MUL (low 32 bits), 12 EXTRACT (M field), 13 DEPOSIT (M into L field), 14–15 reserved |
@@ -25,8 +25,9 @@ Bits are numbered from least significant zero. A microword is a 64-bit little-en
 
 A microword is valid only if every rule holds. The CPU checks them when the microword reaches the MIR, and the microassembler and image loader check them before accepting a word. Any violation decodes as `Bad_Instruction`.
 
-1. SEQ ≤ 7 and COND ≤ 6. COND ≠ 0 requires SEQ ≠ NEXT.
-2. HALT is exactly `0x6000000000000000`.
+1. SEQ ≤ 8 and COND ≤ 6. COND ≠ 0 requires SEQ ≠ NEXT.
+2. HALT is exactly `0x6000000000000000`. WAITIRQ is exactly `0x8000000040000000`.
+   See the [interrupt-wait transition](../microarchitecture/interrupt-wait.md).
 3. RET and NATIVE require TARGET 0. TRAP requires TARGET ≤ 255.
 4. DISPATCH requires TARGET ≤ 1023, WIDTH − 1 ≤ 9, ALU not EXTRACT or DEPOSIT, and MEM 0.
 5. ALU ≤ 13, L ≤ 2, M ≤ 29 and DEST_KIND ≤ 2. Kind 0 requires DEST 0. Kind 2 requires DEST ≤ 28. (ABI v7: M 28, M 29, DEST 27 and DEST 28 are valid. In v6 the limits were 27 and 26, and before v6 26 and 25.)
@@ -74,7 +75,7 @@ After the optional label, a microword is a list of clauses in any order. A micro
 | Flags | `FLAGS` |
 | Stack | `PUSH`, `POP` or `POP2` |
 | Memory | `LOAD`, `STORE`, `LOADB` or `STOREB` |
-| Sequencing | `[IF Z\|NZ\|N\|NN\|C\|NC] JMP T`, `CALL T`, `RET`, `NATIVE`, `DISPATCH M POSITION WIDTH BASE`, `HALT` or `TRAP N`. The `IF` prefix is not allowed before `HALT` |
+| Sequencing | `[IF Z\|NZ\|N\|NN\|C\|NC] JMP T`, `CALL T`, `RET`, `NATIVE`, `DISPATCH M POSITION WIDTH BASE`, `HALT`, `TRAP N` or `WAITIRQ`. HALT and WAITIRQ are unconditional. |
 
 Omitted clauses default to the datapath `PASS_L A0 ZERO`, no destination and NEXT. `T` is a label or a number 0–4095. POSITION is 0–31 and WIDTH is 1–32, or 1–10 for DISPATCH. BASE is 0–1023 and N is 0–255. DISPATCH's M operand sets the M field. A datapath clause in the same microword must name the same M, and a different M is an error.
 

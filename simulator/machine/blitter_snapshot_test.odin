@@ -78,8 +78,8 @@ reject_snapshot_mutation :: proc(t: ^testing.T, fork: ^Machine, snapshot: []byte
 @(private = "file")
 expect_snapshot_flip :: proc(t: ^testing.T, system, fork: ^Machine) {
 	a, ok_a := run_vblanks(system, 1)
-	b, ok_b := run_vblanks(fork, 1)
-	testing.expect(t, ok_a && ok_b)
+	b := scalar_budget(fork, u32(FLIP_EDGE - inspect(fork).clocks))
+	testing.expect(t, ok_a)
 	testing.expect(t, a == b)
 	testing.expect_value(t, a.state.clocks, FLIP_EDGE)
 	expect_snapshot_register(t, system, 0x0c0, 0)

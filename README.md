@@ -21,6 +21,11 @@ make test
 
 `make test` runs the structure check and the per-commit suites. `make test-slow` runs the longer kernel shell, session boot, page pool and guest toolchain cases, plus the saved Lisp world tests. `make test-all` adds desktop and media checks to both suites and runs once before a branch is offered for merge. Run `make test-selfhost` only when asked.
 
+`make test-emulator-performance` measures 120 warm vblanks each of a fixed Robo-Soccer duel and the
+1024 × 768 panel. It reports guest MHz and p99 host time per vblank. Run it on its own for comparable
+timings. Set `CONS32_EMULATOR_MIN_MHZ=16` to enforce the real-time throughput floor on a dedicated host.
+[Proposed reference host and desktop criteria](docs/adr/0025-emulator-realtime.md)
+
 The built-in boot demo halts at `uPC=009` after 9 clocks with `A2=3`. The Phase 1 demo assembles [dispatch.uasm](examples/dispatch.uasm), selects table entry `0x21`, calls and returns from a micro-subroutine and halts at `uPC=006` after 8 clocks with `A2=1`.
 
 The Phase 2 demo assembles [memory.uasm](examples/memory.uasm), traces a full RAM write, a masked write and a readback, and halts after 13 clocks with `A2=0xFFFF01FF`.
@@ -226,7 +231,7 @@ reports exact virtual edge counts and separate host timings for rendering, blitt
 [Native ISA v6](spec/isa/native-v6.md) uses 16-bit instruction slots and even byte PCs. Common
 literals, frame slots and relative control transfers fit in one slot. A long instruction carries
 a full 32-bit operand. Native assembly uses `.version 6`. Rebuild the kernel and system disk with
-the current toolchain to run native code. The monitor reads C32N v6, C32U v3 and snapshot v12.
+the current toolchain to run native code. The monitor reads C32N v6, C32U v3, and snapshots v12 and v13.
 The packed ISA retains tagged pairs, device refusals, clock reads and block transfers.
 
 The reset layout sets the data stack to the region from T − 2 MiB to T − 1 MiB and the return

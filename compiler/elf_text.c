@@ -98,7 +98,7 @@ int elf_text_decode(const ElfText *text, uint32_t offset, ElfInstruction *out)
                        ((uint32_t)bytes[4] << 16) | ((uint32_t)bytes[5] << 24);
         return 1;
     }
-    if (op > OP_NOP || (!has_operand(op) && extension != 0)) {
+    if ((op > OP_NOP && op != OP_WAITIRQ) || (!has_operand(op) && extension != 0)) {
         return 0;
     }
     out->op = op;

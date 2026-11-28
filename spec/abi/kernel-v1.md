@@ -35,7 +35,8 @@ The code at address 0 calls `_start`, as for every C program ([startup](c-callin
 5. Check the system heap's size, empty the page pool, make the boot code task 0, the idle task, export the kernel's functions in [export table](#exports) order, write the [info block](#info-block) (the magic last), install the [trap handler](#traps) and print `CONS-32 kernel 1` on the first line of the console. Then mount the disk ([files and directories](#files-and-directories)). A mount that fails prints `disk: not mounted, error <code>` with the code in decimal and is not fatal.
 6. Enable interrupt source 2, input FIFO not empty ([console input](#console-input)). Start timer 0 with a period of 160,000 edges, enable interrupt source 0 and enable interrupts ([scheduling](#scheduling)).
 7. Spawn `KernelMain()` as task 1, named `kernel`, at system priority with no heap pages of its own, so it allocates from the system heap. It runs at once, and if it returns the task ends with exit code 0. The real kernel's `KernelMain` runs the [session](#session).
-8. Loop on `TaskYield()` as the idle task.
+8. Loop on `TaskYield()` as the idle task. The [interrupt-wait extension](kernel-v4.md#idle-task)
+   replaces this loop in the packed kernel.
 
 ### Session
 

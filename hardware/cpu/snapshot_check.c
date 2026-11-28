@@ -29,7 +29,8 @@ static bool execution_consistent(const Cpu *cpu)
     const ExecutionState *exec = &cpu->exec;
     uint32_t phase = exec->phase;
     bool known = phase == CONS32_FETCH || phase == CONS32_EXECUTE || phase == CONS32_HALTED ||
-                 phase == CONS32_FAULTED || phase == CONS32_BUS_WAIT;
+                 phase == CONS32_FAULTED || phase == CONS32_BUS_WAIT ||
+                 phase == CONS32_INTERRUPT_WAIT;
     bool faulted = phase == CONS32_FAULTED;
     if (!known || exec->flags > (CONS32_ZERO | CONS32_NEGATIVE | CONS32_CARRY) ||
         (faulted ? exec->fault < CONS32_BAD_INSTRUCTION || exec->fault > CONS32_MICRO_TRAP
@@ -41,7 +42,7 @@ static bool execution_consistent(const Cpu *cpu)
         return false;
     }
     /* A MIR is loaded from the store, and the store is writable only outside Execute. */
-    if ((phase == CONS32_EXECUTE || phase == CONS32_BUS_WAIT) &&
+    if ((phase == CONS32_EXECUTE || phase == CONS32_BUS_WAIT || phase == CONS32_INTERRUPT_WAIT) &&
         exec->mir != cpu->control[exec->pc]) {
         return false;
     }
@@ -49,6 +50,16 @@ static bool execution_consistent(const Cpu *cpu)
         return false;
     }
     return !cpu->fetch.waiting || exec->decoded.seq == SEQ_NATIVE;
+}
+
+static bool interrupt_wait_consistent(const Cpu *cpu)
+{
+    if (cpu->exec.phase != CONS32_INTERRUPT_WAIT) {
+        return true;
+    }
+    return cpu->exec.mir == MICRO_WAIT_IRQ_WORD && cpu->exec.ie && cpu->fetch.native_mode &&
+           cpu->fetch.queued == 0 && cpu->bus.command == CONS32_BUS_IDLE &&
+           cpu->stack.write_back == WRITE_BACK_PENDING;
 }
 
 static bool stack_consistent(const StackState *stack)
@@ -198,6 +209,7 @@ bool snapshot_consistent(const Cpu *cpu)
         cpu->bus.purpose != BUS_PREFETCH) {
         return false;
     }
-    return execution_consistent(cpu) && stack_consistent(&cpu->stack) &&
-           queue_consistent(&cpu->fetch) && admission_consistent(cpu) && bus_consistent(cpu);
+    return execution_consistent(cpu) && interrupt_wait_consistent(cpu) &&
+           stack_consistent(&cpu->stack) && queue_consistent(&cpu->fetch) &&
+           admission_consistent(cpu) && bus_consistent(cpu);
 }

@@ -74,6 +74,48 @@ The v5.0 bridge is also available on the opt-in disk built by `make build/lisp-d
 Boot it with the v5.0 kernel and enter `run lispav --seed /LISP/AVDEMO.LSP`.
 [Typed Lisp device calls](spec/abi/lisp-devices-v1.md)
 
+### Use the Lisp graphics and sound modules
+
+On the v5.1 disk opened by `make demo-lisp-av`, enter `run lisp --seed` at the guest shell.
+Load the two source modules at the Lisp prompt.
+
+```text
+:load /LISP/GFX.LSP
+:load /LISP/SND.LSP
+```
+
+The guest shell also accepts `run lisp --seed /LISP/GFX.LSP /LISP/SND.LSP`. Loading installs
+functions. Open a session when the program is ready to use its device.
+
+```lisp
+(gfx-open :buffered-640 :text-overlay)
+(gfx-palette-set 12 16711680)
+(gfx-fill 24 176 96 48 12)
+(gfx-present)
+(gfx-close)
+```
+
+`(gfx-open)` selects the buffered 1024 × 768 raster. Use `gfx-with-session` with a thunk
+when the display should close on return or unwind. Bitmaps use `gfx-make-bitmap`,
+`gfx-upload-bitmap`, `gfx-blit`, and `gfx-free-bitmap`.
+
+For sound, the process that opens the session also services its deadlines. Call `snd-service`
+from that process after starting music or queueing effects. A separate process can draw or use
+the REPL. `snd-with-session` closes the session and releases its resources on return or unwind.
+Enter each of these forms on its own line to play a MOD for 120 service steps.
+
+```lisp
+(snd-open)
+(snd-load-music "/MUSIC/TEST.MOD")
+(snd-play-music)
+(dotimes (i 120) (snd-service))
+(snd-close)
+```
+
+Use `snd-upload-pcm` with an in-memory byte vector and `snd-play-sample` or `snd-queue-sample`
+for effects. Join media workers and clear resource handles before saving a Lisp band.
+[Module contracts](spec/abi/lisp-media-v1.md)
+
 ### Native Lisp and saved worlds
 
 At the guest `/>` prompt, type `run lisp` for the native Lisp world. The first run on a fresh

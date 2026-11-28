@@ -38,7 +38,11 @@ flowchart TD
     AV03 --> AV13
     AV05 --> AV13
     AV06 --> AV13
-    AV13 --> GUI[GUI phase]
+    AV13 --> AV14[AV14 Lisp graphics module]
+    AV13 --> AV15[AV15 Lisp sound module]
+    AV14 --> AV16[AV16 Packaged Lisp access and joint acceptance]
+    AV15 --> AV16
+    AV16 --> GUI[GUI phase]
 ```
 
 ## Deliverables and approval
@@ -128,3 +132,43 @@ its loaded code base by one page. The kernel regression test now verifies that A
 pages from the released THREADS code range and waits for ARGS before comparing pool state.
 `u4_integration_reviewer` approved this final source tree at
 `7dd55c555a976517d2cbbb8bb8d8bbec17971a7e`.
+
+
+### Lisp modules before GUI
+
+| Node | Deliverable | Implementer | Independent reviewer | State |
+| --- | --- | --- | --- | --- |
+| AV14 | Reusable Lisp graphics sessions, drawing, bitmaps and presentation | `lisp_gfx_implementer` | `lisp_media_reviewer` | Finished |
+| AV15 | Reusable Lisp sound sessions, scheduled music and in-memory effects | `lisp_snd_implementer` | `lisp_media_reviewer` | Finished |
+| AV16 | v5.1 image packaging, ordinary Lisp access and combined acceptance | Coordinator | `lisp_media_reviewer` | Finished |
+
+The v5.1 graphics and sound bridge is the dependency. This follow-on starts at `dae32ad`,
+which includes FAT v3 and the existing Lisp game examples. An approval must name the candidate
+and record the guest checks before the coordinator marks its node **Finished**.
+
+AV14 review approved `GFX.LSP` at SHA-256
+`1d876e80f2fc6b5713694c1fbc553c31d2defb22a6d245d023a59d01d77f904a` and its fixture at
+`9b164091dfedfa2446ed1693632f884e9aa6f8a8dca5f243e2220b09b9a7d2a7`. From the packaged
+Lisp prompt the reviewer verified the 1024 × 768 default, peer rejection, unwind and reopen,
+invalid slices, and nine independently calculated SDL RGB pixels from the public drawing API.
+
+AV15 review approved `SND.LSP` at SHA-256
+`9a80b1deb1f1aad8a3b55f6c23ade9f1ba50c8f214175742452cdd3ce6b56b31` and its fixture at
+`243a83c25d063f6cb80756f7e560ca4e856d9f0e9e0ab90e25780231d8943701`. The reviewer checked failed
+open rollback, unwind, sliced PCM upload, owner isolation and reopen. Packaged Lisp played MOD
+music and a panned sample effect while presenting graphics and evaluating at the REPL. All
+4,410 sampled stereo frames were active, followed by 4,410 silent frames after shutdown.
+
+AV16 review approved the installer, public docs and integration fixtures with manifest SHA-256
+`dddadbe9103c68fe12d88d6a67e27e3b88cbb6ecba165c205ffd46c6df3b7567`. The reviewer extracted both
+modules from the FAT v3 v5.1 image and matched them byte for byte. The seed REPL loaded both files
+at the ordinary prompt, exercised both devices concurrently and closed them cleanly. A separate
+case compiled a Lisp client with the installed guest compiler source and called both public APIs.
+The v5.0 disk retained its existing Lisp files. The normal gate exposed inherited FAT v3 boot
+budgets in the symbol/debugger fixtures. Moving observation from 12M to 16M guest edges restored
+the checks on both RAM sizes and preserved the debugger's final 48M-edge comparison.
+
+The sound regression target also had inherited FAT v3 boot waits. The reviewer confirmed the
+shell prompt was present at 30M edges and both autoplay demos were active at 50M. Their existing
+PCM, quit and cleanup assertions pass with those observation points. All other `make test`
+targets passed in the normal run, and the corrected `test-sound-software` passed separately.

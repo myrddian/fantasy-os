@@ -9,8 +9,11 @@ import "cons32:simulator/machine"
 // Kernel records and symbols (kernel.odin) on the real kernel booted from the system disk, and
 // the determinism of debugging a run.
 
-// The boot stage takes about 8,000,000 clocks to place the kernel, so a quarter of the budget
-// reaches a booted kernel and the whole reaches the shell.
+// FAT v3 boot publishes the kernel info block before the first observation.
+@(private)
+KERNEL_INFO_CLOCKS :: 16_000_000
+
+// A full boot reaches the shell.
 @(private)
 BOOT_CLOCKS :: 48_000_000
 
@@ -113,7 +116,7 @@ debugging_does_not_change_the_run :: proc(t: ^testing.T) {
 	defer machine.destroy(&system)
 	v := make_view(&system)
 	defer destroy(&v)
-	testing.expect_value(t, advance(&v, BOOT_CLOCKS / 4), Stop.Budget)
+	testing.expect_value(t, advance(&v, KERNEL_INFO_CLOCKS), Stop.Budget)
 	pause(&v)
 	testing.expect_value(t, step(&v, 50), Stop.None)
 	target, found := lookup(&v, "TaskYield")
@@ -172,7 +175,7 @@ kernel_object_names_static_functions :: proc(t: ^testing.T) {
 		}
 		v := make_view(&system)
 		defer destroy(&v)
-		testing.expect_value(t, advance(&v, BOOT_CLOCKS / 4), Stop.Budget)
+		testing.expect_value(t, advance(&v, KERNEL_INFO_CLOCKS), Stop.Budget)
 		pause(&v)
 		for name, index in names {
 			if with_object {

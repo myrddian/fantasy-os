@@ -223,6 +223,7 @@ typedef enum ArgKind {
     ARG_RAM_WORDS, /* const uint32_t * */
     ARG_BYTE_SRC,  /* const volatile uint8_t * */
     ARG_BYTE_DST,  /* volatile uint8_t * */
+    ARG_DESCRIPTOR, /* void *, a rectangle descriptor */
     ARG_FUNCTION,  /* void (*)(void) */
     ARG_INTERRUPT, /* the name of an interrupt handler, or & of one */
     ARG_CONTEXT,   /* a readable context register code, an integer constant */

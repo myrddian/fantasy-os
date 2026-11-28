@@ -604,7 +604,8 @@ demo-copper-blitter: build/demo-copper-blitter.c32n build/demo-copper-blitter.o 
 # /SYS/INCLUDE holds the headers that CC searches after its -I directories, and /SRC/T
 # the sources and MAKEFILE of the compile-link-run tests (tests/integration/kernel/cc_ld.sh and
 # make.sh).
-SYS_INCLUDE_FILES = $(wildcard compiler/runtime/include/*.h) kernel/include/kernel.h
+SYS_INCLUDE_FILES = $(wildcard compiler/runtime/include/*.h) kernel/include/kernel.h \
+                    system/include/cons32_block.h
 # /SYS/HELP holds a page for each program in /BIN and the index (ADR 0015).
 SYS_HELP_FILES = $(wildcard system/help/*.TXT)
 SRC_T_FILES = $(wildcard tests/integration/kernel/src-t/*.*) tests/integration/kernel/src-t/MAKEFILE
@@ -613,6 +614,8 @@ KERNEL_PROGRAMS = $(wildcard tests/kernel/programs/*.c tests/kernel/programs/*.H
 SHELL_SOURCES = $(wildcard system/shell/*.HC)
 # Sources the shell and the tools share, such as error_text.HC, found with -I system/include.
 SYSTEM_INCLUDES = $(wildcard system/include/*.HC)
+# The arch headers in system/include, such as cons32_block.h (ADR 0029).
+SYSTEM_HEADERS = $(wildcard system/include/*.h)
 TOOL_HELPERS = system/tools/tool.HC system/tools/path.HC system/tools/match.HC
 MOD_SOURCES = system/sound/mod_playback.HC
 COPBLIT_SOURCES = $(wildcard system/graphics/*.c)
@@ -661,13 +664,15 @@ VI_SOURCES = $(wildcard system/tools/vi/*.HC)
 SYSTEM_PROGRAMS = build/programs/SHELL build/programs/MODPLAY build/programs/COPPER build/programs/SYNTH \
                   build/programs/COPBLIT build/programs/LISP $(TOOL_PROGRAMS)
 
-build/tst-objs/%.o: tests/kernel/programs/%.c $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+build/tst-objs/%.o: tests/kernel/programs/%.c $(KERNEL_HEADERS) $(SYSTEM_HEADERS) build/cons32cc \
+                    $(COMPILER_RUNTIME)
 	mkdir -p $(@D)
-	build/cons32cc -I kernel/include -o $@ $<
+	build/cons32cc -I kernel/include -I system/include -o $@ $<
 
-build/tst-objs/%.o: tests/kernel/programs/%.HC $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+build/tst-objs/%.o: tests/kernel/programs/%.HC $(KERNEL_HEADERS) $(SYSTEM_HEADERS) build/cons32cc \
+                    $(COMPILER_RUNTIME)
 	mkdir -p $(@D)
-	build/cons32cc -I kernel/include -o $@ $<
+	build/cons32cc -I kernel/include -I system/include -o $@ $<
 
 build/tst-objs/argvq.o: tests/kernel/programs/argv.c
 
@@ -1025,6 +1030,8 @@ test-block-access: build/cons32-mcp build/kernel.c32n build/cons32cc build/cons3
 	sh tests/integration/kernel/block_access.sh build/cons32-mcp build/kernel.c32n \
 	    build/cons32cc build/cons32-ld build/cons32-disk build/system.img build/libc.o \
 	    build/programs/LISP build/cons32-native
+	sh tests/integration/kernel/block_rect.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
+	    build/cons32-ld build/cons32-disk build/system.img build/libc.o build/cons32-native
 
 test-kernel-tools: $(KERNEL_DEPS) build/kernel.o build/kernel-panic.o $(BOOT_SOURCES)
 	sh tests/integration/kernel_tools.sh build/cons32-mcp build/cons32-monitor build/cons32cc \

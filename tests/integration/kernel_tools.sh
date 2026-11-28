@@ -4,8 +4,8 @@
 # kernel/console_api.sh checks programs' console calls, kernel/debug.sh runs the kernel-aware MCP
 # tools (crash_report, task_list and symbol_lookup) end to end, kernel/symbols.sh checks the kernel
 # object's symbols in the MCP tools and that OTHER.o, another kernel's object, places none, and
-# kernel/boot_stage.sh checks where the boot stage places the kernel object, KERNEL.o, and that it
-# refuses one with a foreign import.
+# kernel/palette.sh checks the console colours, and kernel/boot_stage.sh checks where the boot stage
+# places the kernel object, KERNEL.o, and that it refuses one with a foreign import.
 set -eu
 
 mcp=$1
@@ -22,6 +22,9 @@ here=$(dirname "$0")
 
 # Programs' input events and console calls.
 sh "$here/kernel/console_api.sh" "$mcp" "$kernel" "$system_img"
+
+# The text palette the kernel loads at boot.
+sh "$here/kernel/palette.sh" "$monitor" "$kernel" "$system_img"
 
 # The kernel-aware MCP tools on the real kernel and the system disk.
 sh "$here/kernel/debug.sh" "$mcp" "$kernel" "$exports" "$disk_tool" "$system_img"

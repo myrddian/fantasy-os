@@ -12,8 +12,17 @@ A builtin name is recognized when it is followed by `(` and no declaration of th
 | `void __builtin_settvec(uint32_t *frame, void (*handler)(void))` | `--isa=3` | frame, handler, `SETTVEC` |
 | `void __builtin_switch_context(uint32_t *save, uint32_t *load)` | | [the switch sequence](#context-switch) |
 | `uint32_t __builtin_rdctx(int code)` | | `RDCTX code` |
+| `void __builtin_wrctx(int code, uint32_t value)` | `--isa=5.1` | value, `WRCTX code` |
 | `void __builtin_pairset(uint32_t *tuple)` | `--isa=5` | tuple, `PAIRSET` |
 | `void __builtin_switch_context_v5(uint32_t *save, uint32_t *load)` | `--isa=5` | [the v5 switch](#context-switch-v5) |
+| `void __builtin_switch_context_v5_1(uint32_t *save, uint32_t *load)` | `--isa=5.1` | [the v5.1 switch](#context-switch-v51) |
+| `uint32_t __builtin_movew(volatile uint32_t *dst, const volatile uint32_t *src, uint32_t n)` | `--isa=5.1` | `MOVEW` |
+| `uint32_t __builtin_moveb(volatile uint8_t *dst, const volatile uint8_t *src, uint32_t n)` | `--isa=5.1` | `MOVEB` |
+| `uint32_t __builtin_fillw(volatile uint32_t *dst, uint32_t value, uint32_t n)` | `--isa=5.1` | `FILLW` |
+| `uint32_t __builtin_fillb(volatile uint8_t *dst, uint32_t value, uint32_t n)` | `--isa=5.1` | `FILLB` |
+| `uint32_t __builtin_outw(volatile uint32_t *port, const uint32_t *src, uint32_t n)` | `--isa=5.1` | `OUTW` |
+| `uint32_t __builtin_mmio_read32(const volatile uint32_t *reg, uint32_t *out)` | `--isa=5.1` | [one checked read](#blocks-and-checked-mmio) |
+| `uint32_t __builtin_mmio_write32(volatile uint32_t *reg, uint32_t value)` | `--isa=5.1` | [one checked write](#blocks-and-checked-mmio) |
 
 A wrong argument count is an error, "'__builtin_ei' takes 0 arguments".
 
@@ -24,11 +33,31 @@ A wrong argument count is an error, "'__builtin_ei' takes 0 arguments".
 - `--isa=5` writes a [C32N v5 image](../isa/native-v5.md#images-and-tools), or v5 code in an ELF
   object. Assembly output starts with `.version 5`. Pair operations and the extended context
   builtin are available on this target.
-- ELF objects can target v2, v4 or v5 and carry the usual [ELF format](../abi/elf-v1.md).
+- `--isa=5.1` selects the extension to native ISA v5 and writes `.version 5.1` assembly.
+- ELF objects can target v2, v4, v5 or the v5.1 profile and carry the usual [ELF format](../abi/elf-v1.md).
   `--isa=3` requires standalone output with `--compile-all`. Invalid versions produce
-  a diagnostic listing the valid values, 2 through 5.
-- The predefined macro `__CONS32_ISA__` is the `--isa` version, 2 through 5, in every file of the program, the runtime's included.
+  a diagnostic listing 2, 3, 4, 5 and 5.1.
+- `__CONS32_ISA__` reports the major ISA, 2 through 5. `__CONS32_PROFILE__` is 1 for v5.1
+  and 0 for every earlier target. Both are available in the runtime and program sources.
 - `-nostart` leaves `compiler/runtime/start.c` out of the program and links the rest of the runtime as usual. The program must define `_start` with start.c's contract ([startup](../abi/c-calling-v1.md#startup)): the code at address 0 calls it and halts with its result, and it clears BSS and sets up the heap and console itself if it uses them. A program without one is an error, "-nostart needs a definition of _start". Since start.c also defines `abort`, `exit` and `abs`, a `-nostart` program may define them, and must if it calls them.
+
+## Blocks and checked MMIO
+
+The five block builtins evaluate their three operands once in source order. The count is in words
+for `MOVEW`, `FILLW` and `OUTW`, and bytes for `MOVEB` and `FILLB`. A count above `0x7FFFFFFF`
+returns unchanged without accessing either address. In-range counts use the native operation,
+including zero, overlap detection, and the alignment and memory rules. The return is the remaining
+count, zero on completion. A flagged refusal preserves the completed prefix or suffix. The higher
+bit that forces reverse traversal is available through raw assembly. [Native v5.1 blocks](../isa/native-v5.1.md#chunks-and-progress)
+
+The MMIO builtins evaluate both arguments before saving and clearing IE. They execute the one
+explicit full-word device operation, immediately capture `RDCTX 18`, and restore the saved IE on
+completion. The result is zero on acceptance or the exact refusal kind including the write bit.
+The read additionally stores the sampled word, including `0xFFFFFFFF` on a flagged refusal, in the
+caller's aligned writable RAM output. The output store follows the capture. Ordinary memory
+transactions and interrupts can change the CPU's transient reply afterward. The result remains
+exact at a saturated sticky count. Strict refusal and ordinary bus errors take their architectural
+trap paths. [Device refusal context](../isa/native-v5.1.md#device-refusal-context)
 
 ## Interrupt handlers
 
@@ -57,12 +86,23 @@ __builtin_setivec(timer_tick);
 ## Trap handler
 
 `__builtin_settvec(frame, handler)` pushes frame, then handler, then executes `SETTVEC` ([native ISA v3](../isa/native-v3.md#opcodes)). frame is the 76-byte trap frame, whose words 13–18 (offsets 52–72) the program writes with the trap stack, and whose STATUS it sets to 0, before the call ([kernel protocol](../isa/native-v3.md#kernel-protocol)). handler is any function of type `void (void)`. A handler of 0 removes the handler.
+On v5.1 the frame reserves [one additional word](../isa/native-v5.1.md#trap-delivery)
+at offset 76 for the refusal cause.
 
 The handler is entered by trap delivery, not by a call, on the trap stack with FP at its return-stack base, an empty return stack and IE clear. An ordinary C function works: its `ENTER` builds its frame on the trap stack. It must never return, because no return address exists. It reads the frame, and typically kills the task, frees the frame by writing 0 to STATUS and switches to another task with `__builtin_switch_context(0, next)`, or halts.
 
 ## Context registers
 
-`__builtin_rdctx(code)` pushes the context register with that code, as `RDCTX code` does ([native ISA v2](../isa/native-v2.md#context-registers)), and returns it as a `uint32_t`. Code is an integer constant expression from 0 to 7, which becomes the instruction's operand word. Anything else is an error, "'__builtin_rdctx' needs a context register code from 0 to 7". The codes are those of the table below: 0 DSP, 1 RSP, 2 DS_LIMIT, 3 DS_BASE, 4 RS_LIMIT, 5 RS_BASE, 6 FP and 7 IE. With `--isa=5`, selectors 8, 9 and 10 read the pair base, cursor and limit.
+`__builtin_rdctx(code)` pushes the selected context register with `RDCTX code`
+and returns it as a `uint32_t`. The code is an integer constant expression and
+becomes the instruction's operand word. Selectors 0–7 are DSP, RSP, DS_LIMIT,
+DS_BASE, RS_LIMIT, RS_BASE, FP and IE. Native v5 adds the pair base, cursor and
+limit at 8–10. With `--isa=5.1`, selectors 11–14 read the sticky fault fields
+and control, 15–17 read the [clock context](../isa/native-v5.1.md#clock-context)
+and 18 reads the latest explicit bus refusal. The compiler diagnoses codes
+outside the selected profile's range. In v5.1, `__builtin_wrctx(code, value)` requires a
+constant writable selector (0–7, 11–14 or 17). Only the value expression is evaluated at
+runtime. Stack and interrupt registers retain the native `WRCTX` semantics.
 
 ## Context switch
 
@@ -141,3 +181,13 @@ appends these three words at offsets 32, 36 and 40. It reads them with `RDCTX 8`
 it duplicates the incoming load pointer, adds 32, and executes `PAIRSET`. It then restores the
 original prefix in the established order, with DSP last. Fresh v5 contexts supply a valid tuple.
 The eight-word `__builtin_switch_context` uses its original sequence on all targets.
+
+## Context switch v5.1
+
+The sixteen-word `__builtin_switch_context_v5_1` preserves the v5 prefix and adds the count,
+first address, kind, strict control and saved high clock word at offsets 44, 48, 52, 56 and 60.
+It samples old IE before `DI` and finishes saving and loading with interrupts disabled. The
+return resumes with the saved IE, using the established DSP-last sequence. The load writes
+selectors 11, 12, 13, 14 and 17 in that order. This restores FIRST and KIND even when COUNT
+is zero, since writing zero to COUNT clears both. Clock sampling registers 15 and 16 and
+the transient transaction reply are outside the context block.

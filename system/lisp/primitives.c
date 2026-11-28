@@ -101,6 +101,9 @@ static const BuiltinEntry builtins[] = {
     {"MOD", lisp_integer_op}, {"ASH", lisp_integer_op}, {"LOGAND", lisp_integer_op},
     {"LOGIOR", lisp_integer_op}, {"LOGXOR", lisp_integer_op}, {"LOGNOT", lisp_integer_op},
     {"FUNCALL", NULL}, {"APPLY", NULL}, {"MACROEXPAND", NULL}, {"MACROEXPAND-1", NULL},
+    {"COPY-BYTE-VECTOR-RANGE", lisp_sequence_range}, {"FILL-BYTE-VECTOR-RANGE", lisp_sequence_range},
+    {"COPY-STRING-RANGE", lisp_sequence_range}, {"FILL-STRING-RANGE", lisp_sequence_range},
+    {"COPY-VECTOR-RANGE", lisp_sequence_range}, {"FILL-VECTOR-RANGE", lisp_sequence_range},
 };
 
 static const BuiltinEntry *find_builtin(LispWorld *world, LispValue name)
@@ -124,6 +127,11 @@ static const BuiltinEntry *find_builtin(LispWorld *world, LispValue name)
 
 bool lisp_builtin_named(LispWorld *world, LispValue name)
 {
+#ifdef LISP_DEVICE_BRIDGE
+    if (lisp_named(world, name, "DEVICE-CALL")) {
+        return true;
+    }
+#endif
     return find_builtin(world, name) != NULL || lisp_is_process_call(world, name) ||
            lisp_condition_named(world, name);
 }

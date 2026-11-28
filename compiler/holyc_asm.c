@@ -1,5 +1,6 @@
 #include "parse.h"
 
+#include "isa.h"
 #include "opcode.h"
 
 #include <string.h>
@@ -90,14 +91,15 @@ static int parse_operand(Parser *ps, AsmInsn *a)
 {
     const Token *t;
     int negate;
-    int is_context = a->op == OP_RDCTX || a->op == OP_WRCTX;
-    unsigned limit = a->op == OP_RDCTX && ps->prog->isa >= 5 ? 10u : 7u;
+    int is_read = a->op == OP_RDCTX;
+    int is_context = is_read || a->op == OP_WRCTX;
+    int isa = ps->prog->isa;
 
     a->has_operand = 1;
     t = ps->tok;
     if (ps_accept(ps, "&")) {
         if (is_context) {
-            ps_error(ps, t, "context code must be 0 to %u", limit);
+            ps_error(ps, t, "context code must be %s", isa_context_code_range(isa, is_read));
             return 0;
         }
         return address_operand(ps, a);
@@ -110,8 +112,8 @@ static int parse_operand(Parser *ps, AsmInsn *a)
     }
     ps_advance(ps);
     a->imm = negate ? 0u - t->value : t->value;
-    if (is_context && a->imm > limit) {
-        ps_error(ps, t, "context code must be 0 to %u", limit);
+    if (is_context && !isa_context_code_valid(isa, is_read, a->imm)) {
+        ps_error(ps, t, "context code must be %s", isa_context_code_range(isa, is_read));
         return 0;
     }
     return 1;
@@ -124,6 +126,12 @@ static AsmInsn *parse_insn(Parser *ps)
     int op = find_mnemonic(t);
     AsmInsn *a;
     int isa = op == OP_PAIRSET ? 5 : op == OP_SETTVEC ? 3 : 2;
+
+    if (op >= OP_MOVEW && ps->prog->isa < CONS32_ISA_V5_1) {
+        ps_error(ps, t, "'%s' needs native ISA v5.1; compile with --isa=5.1", t->text);
+        skip_insn(ps);
+        return NULL;
+    }
 
     if (op < 0) {
         ps_error(ps, t, "unknown asm mnemonic '%s'", t->text);

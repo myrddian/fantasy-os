@@ -2,6 +2,7 @@
 #include "condition.h"
 #include "console_read.h"
 #include "transfer.h"
+#include "device_bridge.h"
 
 void lisp_dispatch_frame(LispWorld *world, LispProcess *process, LispFrame *frame)
 {
@@ -48,6 +49,11 @@ void lisp_dispatch_frame(LispWorld *world, LispProcess *process, LispFrame *fram
     case FRAME_TRANSFER_CLEANUP:
         lisp_cleanup_step(world, process, frame);
         break;
+#ifdef LISP_DEVICE_BRIDGE
+    case FRAME_DEVICE_CALL:
+        lisp_device_step(world, process, frame);
+        break;
+#endif
     case FRAME_NATIVE:
         lisp_native_step(world, process, frame);
         break;

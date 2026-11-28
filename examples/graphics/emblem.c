@@ -76,12 +76,11 @@ static void paint_cardinals(volatile uint32_t *row, int distance, int north)
     }
 }
 
-static void load_compass_tiles(void)
+static void load_compass_tiles(volatile uint32_t *tiles)
 {
-    volatile uint32_t *tiles = (volatile uint32_t *)CONS32_TILE_RAM + 8 * DEMO_EMBLEM_BASE;
     int mid = DEMO_EMBLEM_PIVOT;
 
-    // The demo starts from reset, where every tile pixel is transparent.
+    // The caller supplies zeroed tiles so untouched pixels stay transparent.
     for (int y = 0; y < DEMO_EMBLEM_SIZE; ++y) {
         volatile uint32_t *row = tiles + ((y & ~7) << 5) + (y & 7);
         int north = y < mid;
@@ -100,11 +99,9 @@ static void load_compass_tiles(void)
     }
 }
 
-void demo_load_emblem(void)
+void demo_load_emblem(volatile uint32_t *tiles, volatile uint32_t *palette)
 {
-    volatile uint32_t *palette = CONS32_SCENE_PALETTE + 16 * EMBLEM_BANK;
-    volatile uint32_t *sprite = CONS32_SPRITE(0);
-
+    palette += 16 * EMBLEM_BANK;
     palette[1] = 0xF0D040;
     palette[2] = 0x334667;
     palette[3] = 0xFFE9A3;
@@ -112,9 +109,5 @@ void demo_load_emblem(void)
     palette[5] = 0xF3BA62;
     palette[6] = 0x845074;
 
-    load_compass_tiles();
-    sprite[0] = CONS32_PACK_XY(DEMO_SCENE_WIDTH / 2, DEMO_SCENE_HEIGHT / 2);
-    sprite[1] = CONS32_PACK_XY(DEMO_EMBLEM_PIVOT, DEMO_EMBLEM_PIVOT);
-    sprite[2] = CONS32_SPRITE_SIZE(DEMO_EMBLEM_BASE, DEMO_EMBLEM_TILES, DEMO_EMBLEM_TILES);
-    sprite[3] = CONS32_SPRITE_CTRL(1, 1, 0, 0, 1, EMBLEM_BANK);
+    load_compass_tiles(tiles);
 }

@@ -1,9 +1,10 @@
 package machine
 
 import "core:testing"
+import "cons32:microcode"
 import cpu "cons32:simulator/bindings"
 
-// The v9 snapshot keeps the interrupt-line replay behavior introduced by v4.
+// The v11 snapshot keeps the interrupt-line replay behavior introduced by v4.
 
 @(private = "file")
 store_word :: proc(b: ^Builder, value, address: u32) {
@@ -106,15 +107,51 @@ restore_rejects_old_snapshot_versions :: proc(t: ^testing.T) {
 	snapshot := make([]byte, SNAPSHOT_SIZE)
 	defer delete(snapshot)
 	testing.expect(t, save_snapshot(&system, snapshot))
-	testing.expect_value(t, string(snapshot[:12]), "C32S\x0a\x00\x00\x00\x00\x00\x00\x01")
+	testing.expect_value(t, string(snapshot[:12]), "C32S\x0b\x00\x00\x00\x00\x00\x00\x01")
 	testing.expect_value(t, SNAPSHOT_SIZE, 57_161_996)
 	// The working SCENE_SIZE is the second video word in the appended block.
 	SCENE_SIZE_OFFSET :: 52_939_664
 	testing.expect_value(t, string(snapshot[SCENE_SIZE_OFFSET:][:4]), "\x80\x02\xe0\x01")
 	expected := inspect(&fork)
-	for version in ([?]byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11}) {
+	for version in ([?]byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12}) {
 		snapshot[4] = version
 		testing.expectf(t, !restore_snapshot(&fork, snapshot), "version %d accepted", version)
 	}
 	testing.expect(t, inspect(&fork) == expected)
+}
+
+@(test)
+snapshot_restores_bus_profile :: proc(t: ^testing.T) {
+	system, fork: Machine
+	if !testing.expect(t, init(&system)) {
+		return
+	}
+	defer destroy(&system)
+	if !testing.expect(t, init(&fork)) {
+		return
+	}
+	defer destroy(&fork)
+
+	// PASS_M A18 CTX FLAGS checks the latest own transfer and requires the v5.1 profile.
+	program := microcode.empty_program()
+	program.control[0] = 0x0000020978000400
+	legacy := make([]byte, SNAPSHOT_SIZE)
+	defer delete(legacy)
+	testing.expect(t, save_snapshot(&system, legacy))
+	testing.expect(t, load_program(&system, &program, cpu.BUS_PROFILE_V5_1))
+	extended := make([]byte, SNAPSHOT_SIZE)
+	defer delete(extended)
+	testing.expect(t, save_snapshot(&system, extended))
+	testing.expect(t, restore_snapshot(&fork, extended))
+	testing.expect_value(t, inspect(&fork).native.bus_profile, u32(cpu.BUS_PROFILE_V5_1))
+	testing.expect_value(t, inspect(&fork).native.fault_control, 1)
+	testing.expect_value(t, fork.version, 0x105)
+
+	extended[4] = 9
+	testing.expect(t, !restore_snapshot(&fork, extended))
+	testing.expect_value(t, inspect(&fork).native.bus_profile, u32(cpu.BUS_PROFILE_V5_1))
+	testing.expect(t, restore_snapshot(&fork, legacy))
+	testing.expect_value(t, inspect(&fork).native.bus_profile, u32(cpu.BUS_PROFILE_LEGACY))
+	testing.expect_value(t, inspect(&fork).native.fault_control, 1)
+	testing.expect_value(t, fork.version, 0)
 }

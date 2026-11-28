@@ -1,4 +1,5 @@
 #include "execution.h"
+#include "device_bridge.h"
 
 #include <stdlib.h>
 
@@ -107,6 +108,9 @@ LispFrame *lisp_push_eval(LispWorld *world, LispProcess *process, LispValue form
 static void pop_frame(LispWorld *world, LispProcess *process)
 {
     LispFrame *frame = process->frame;
+#ifdef LISP_DEVICE_BRIDGE
+    lisp_device_frame_drop(world, frame);
+#endif
     process->frame = frame->caller;
     process->frames--;
     if (frame->restores_specials) {

@@ -34,11 +34,12 @@ Assembly :: struct {
 	address:      int,
 	files:        [dynamic]string,
 	trap_prefix:  string,
+	extended:     bool,
 }
 
 // Assembles format-v1 source. path names the source for diagnostics and is the base for
 // relative .include paths. Allocations use the temporary allocator.
-assemble :: proc(source: string, path := "") -> (microcode.Program, Diagnostic) {
+assemble :: proc(source: string, path := "", extended := false) -> (microcode.Program, Diagnostic) {
 	context.allocator = context.temp_allocator
 	program := microcode.empty_program()
 	state := Assembly {
@@ -46,6 +47,7 @@ assemble :: proc(source: string, path := "") -> (microcode.Program, Diagnostic) 
 		instructions = make([]Source_Instruction, microcode.WORD_COUNT),
 		dispatch     = make([]Source_Target, microcode.DISPATCH_COUNT),
 		files        = make([dynamic]string),
+		extended     = extended,
 	}
 	if diagnostic := assemble_source(&state, source, path); diagnostic.message != "" {
 		return {}, diagnostic
@@ -83,7 +85,7 @@ finish :: proc(state: ^Assembly, program: ^microcode.Program) -> (microcode.Prog
 		if instruction.line == 0 {
 			continue
 		}
-		micro, message := parse_microword(instruction, state.labels, state.address)
+		micro, message := parse_microword(instruction, state.labels, state.address, state.extended)
 		if message != "" {
 			return {}, {instruction.file, instruction.line, message}
 		}
@@ -129,6 +131,11 @@ assemble_line :: proc(state: ^Assembly, raw_line: string, file: string, line: in
 	switch tokens[0] {
 	case ".dispatch":
 		return directive_dispatch(state, tokens, file, line)
+	case ".redispatch":
+		if !state.extended {
+			return ".redispatch requires the v5.1 profile"
+		}
+		return directive_dispatch(state, tokens, file, line, true)
 	case ".org":
 		return directive_org(state, tokens)
 	case ".traps":
@@ -142,16 +149,23 @@ assemble_line :: proc(state: ^Assembly, raw_line: string, file: string, line: in
 	return ""
 }
 
-directive_dispatch :: proc(state: ^Assembly, tokens: []string, file: string, line: int) -> string {
+directive_dispatch :: proc(
+	state: ^Assembly,
+	tokens: []string,
+	file: string,
+	line: int,
+	replacement := false,
+) -> string {
 	if len(tokens) != 3 {
-		return "Expected .dispatch INDEX TARGET"
+		return "Expected .redispatch INDEX TARGET" if replacement else "Expected .dispatch INDEX TARGET"
 	}
 	index, ok := number(tokens[1], microcode.DISPATCH_COUNT - 1)
 	if !ok {
 		return "Invalid dispatch table index"
 	}
-	if state.dispatch[index].line != 0 {
-		return "Duplicate dispatch table entry"
+	defined := state.dispatch[index].line != 0
+	if defined != replacement {
+		return "Missing dispatch table entry to replace" if replacement else "Duplicate dispatch table entry"
 	}
 	state.dispatch[index] = {tokens[2], file, line}
 	return ""

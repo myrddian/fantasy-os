@@ -1,24 +1,39 @@
 # Machine snapshot format v10
 
-Format v10 is [v9](format-v9.md) with the 32 MiB block medium of [peripherals v7](../devices/mmio-v7.md). The device payload grows by 25,165,824 bytes, and the parts before it are unchanged. Let R be the RAM size in bytes.
+Format v10 keeps the [v9](format-v9.md) file size, RAM bounds, device payload and offsets.
+It uses the header `43 33 32 53 0A 00 00 00` and assigns formerly reserved words in the CPU
+block. The container and CPU words are little-endian.
 
-| File offset | Length | Contents |
-| --- | --- | --- |
-| 0 | 8 | `43 33 32 53 0A 00 00 00` |
-| 8 | 4 | R, little-endian u32 |
-| 12 | 44,416 | CPU block v3, 5,552 little-endian u64 words, with [v5 semantics](format-v5.md#cpu-block-v3) |
-| 44,428 | R | RAM bytes |
-| 44,428 + R | 131,072 | ROM bytes |
-| 175,500 + R | 40,209,280 | Device payload v7 |
+## CPU block v4
 
-The total is 40,384,780 + R bytes, 57,161,996 at 16 MiB.
+The CPU block still holds 5,552 u64 words. The [v3 rules](format-v5.md#cpu-block-v3) apply
+except for the assignments below. The profiled microinstruction validity rules govern all
+control words and a live MIR. An outstanding request must also pass the existing phase,
+bounds, lane and purpose consistency checks.
 
-## Device payload v7
+| Word | Value for v5.1 |
+| --- | --- |
+| 41 | Profile, 1 |
+| 42 | FAULT_COUNT |
+| 43 | FAULT_FIRST |
+| 44 | FAULT_KIND |
+| 45 | FAULT_CONTROL, 0 or 1 |
+| 46 | Latest own refusal kind |
+| 47 | Exact vector 7 refusal cause |
+| 48 | Captured high clock word |
+| 49–63 | Reserved, zero |
 
-Device payload v7 is [payload v6](format-v9.md#device-payload-v6) with the block medium at payload offset 308,736 grown from 8,388,608 to 33,554,432 bytes, sectors 0–65,535 in order. Every later part of the payload keeps its order and size and moves 25,165,824 bytes later. General register word 24, which holds R, is at payload offset 33,872,160.
+Every assigned field fits in 32 bits. The first kind can hold any value from a context write.
+Words 46 and 47 hold zero or a reason from 1 through 7 with optional direction bit 8.
+A legacy CPU stores zeros in words 41–63, implying empty refusal state and strict enabled.
 
 ## Restore
 
-- R must be a valid RAM size: a whole number of MiB from 16 MiB to 256 MiB. Word 24 of the device payload must equal R.
-- A snapshot restores only into a machine with R bytes of RAM. Otherwise restore fails and changes nothing, and the monitor reports both sizes in bytes.
-- Restore rejects every other container version, v9 and v8 included.
+The host accepts v10, v9 with the legacy CPU block and v8 with its original fixed-size legacy
+layout. A v8 or v9 image restores the legacy CPU profile and empty refusal state with strict
+enabled and a zero clock latch. Older container versions still fail to restore. Restore checks the entire payload
+before replacing machine state. RAM, disk, device state, and video and audio state follow
+their prior rules. A CONS-32 machine snapshot contains the CPU, RAM, ROM and devices. A Lisp
+band stores Lisp state under its own format.
+
+Superseded by [format v11](format-v11.md), which carries the 32 MiB block medium.

@@ -2,6 +2,7 @@ package debugui
 
 import "core:fmt"
 import "core:strings"
+import hw "cons32:simulator/bindings"
 import "cons32:simulator/debugview"
 
 // The Tasks pane: the kernel's task table as the shell's ps prints it, then the last crash record.
@@ -61,7 +62,11 @@ crash_rows :: proc(ui: ^Ui, v: ^debugview.Debug_View, body: Rect, kernel: debugv
 	pc := crash_text(v, c.pc)
 	summary := fmt.tprintf("last crash #%d  task %d %s  reason %d  PC %s", c.sequence, c.task, c.name, c.reason, pc)
 	pane_row(ui, body, row, summary)
-	pane_row(ui, body, row + 1, fmt.tprintf("  NPC %08X  FAULT_ADDRESS %08X", c.npc, c.fault_address))
+	fault := fmt.tprintf("  NPC %08X  FAULT_ADDRESS %08X", c.npc, c.fault_address)
+	if c.refusal_cause != 0 {
+		fault = fmt.tprintf("%s  %s (%03X)", fault, hw.refusal_name(c.refusal_cause), c.refusal_cause)
+	}
+	pane_row(ui, body, row + 1, fault)
 	pane_row(ui, body, row + 2, fmt.tprintf("  DSP %08X  RSP %08X  FP %08X", c.dsp, c.rsp, c.fp))
 	b := strings.builder_make(context.temp_allocator)
 	strings.write_string(&b, "  backtrace")

@@ -120,6 +120,8 @@ void gen_return(Gen *g, Node *value);
 
 /* codegen_holyc.c */
 void gen_native(Gen *g, Node *n);
+void gen_block_transfer(Gen *g, Node *n);
+void gen_scalar_access(Gen *g, Op op);
 void gen_asm(Gen *g, Node *n);
 void gen_toplevel_calls(Gen *g);
 void gen_toplevel_hook(Gen *g);

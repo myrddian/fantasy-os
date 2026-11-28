@@ -26,7 +26,10 @@ static const ConditionClass classes[] = {
     {"UNDEFINED-FUNCTION", ERROR},
     {"READER-ERROR", ERROR},
     {"FILE-ERROR", ERROR},
-    {"PRINT-ERROR", ERROR}
+    {"PRINT-ERROR", ERROR},
+#ifdef LISP_DEVICE_BRIDGE
+    {"DEVICE-ERROR", ERROR}
+#endif
 };
 
 static uint32_t class_of(LispWorld *world, LispValue kind)

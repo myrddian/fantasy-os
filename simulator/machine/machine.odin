@@ -18,8 +18,8 @@ Machine :: struct {
 	ram_bytes: u32,
 	// Debugger state (debug.odin). Not part of the machine: reset and snapshots leave it alone.
 	breakpoints: Breakpoints,
-	// The C32N version of the last image load_native accepted, 1 to 4, or 0 before one, so that
-	// a debugger decodes the code as the image was assembled. Reset and snapshots leave it alone.
+	// The C32N version used by the debugger. Native loads set it and snapshots restore
+	// v5.1 from the persisted CPU profile. CPU warm reset keeps it.
 	version:     int,
 	// The kernel object's symbols loaded with --symbols (kernel_object.odin), empty without one.
 	// Reset and snapshots leave them alone.
@@ -39,6 +39,7 @@ Bus_Edge :: struct {
 	request: Bus_Request,
 	ready:   bool,
 	failed:  bool,
+	refusal: u32,
 	data:    u32,
 }
 
@@ -53,6 +54,11 @@ Native_State :: struct {
 	rs_limit, rs_base:           u32,
 	fault_address, ir_address:   u32,
 	fault_vector:                bool,
+	fault_count, fault_first:   u32,
+	fault_kind, fault_control:  u32,
+	fault_reply, fault_cause:    u32,
+	clock_high_latch:           u32,
+	bus_profile:                 u32,
 	ie:                          bool,
 }
 
@@ -144,12 +150,27 @@ load_rom :: proc(machine: ^Machine, image: []byte) -> bool {
 	return true
 }
 
-load_program :: proc(machine: ^Machine, program: ^microcode.Program) -> bool {
-	return cpu.cons32_cpu_load_program(
+load_program :: proc(machine: ^Machine, program: ^microcode.Program, profile: u32 = cpu.BUS_PROFILE_LEGACY) -> bool {
+	if cpu.cons32_cpu_load_program_profile(
 		machine.cpu_state,
 		&program.control[0],
 		&program.dispatch[0],
-	) != 0
+		profile,
+	) == 0 {
+		return false
+	}
+	update_bus_profile_version(machine, profile)
+	return true
+}
+
+// The profile is also available for a raw control image or a restored snapshot.
+@(private)
+update_bus_profile_version :: proc(machine: ^Machine, profile: u32) {
+	if profile == cpu.BUS_PROFILE_V5_1 {
+		machine.version = NATIVE_VERSION_PROFILE_V5_1
+	} else if machine.version == NATIVE_VERSION_PROFILE_V5_1 {
+		machine.version = 0
+	}
 }
 
 inspect :: proc(machine: ^Machine) -> State {
@@ -182,6 +203,14 @@ inspect :: proc(machine: ^Machine) -> State {
 			rs_limit = observe(state, .RS_Limit),
 			rs_base = observe(state, .RS_Base),
 			fault_address = observe(state, .Fault_Address),
+			fault_count = observe(state, .Fault_Count),
+			fault_first = observe(state, .Fault_First),
+			fault_kind = observe(state, .Fault_Kind),
+			fault_control = observe(state, .Fault_Control),
+			fault_reply = observe(state, .Fault_Reply),
+			fault_cause = observe(state, .Fault_Cause),
+			clock_high_latch = observe(state, .Clock_High_Latch),
+			bus_profile = observe(state, .Bus_Profile),
 			ir_address = observe(state, .IR_Address),
 			fault_vector = cpu.cons32_cpu_observe(state, .Fault_Vector) != 0,
 			ie = cpu.cons32_cpu_observe(state, .IE) != 0,

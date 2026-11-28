@@ -15,6 +15,24 @@
 #define IRQ_BASE UINT32_C(0xf005a000)
 #define RAM_SIZE_BASE UINT32_C(0xf005d000)
 
+uint64_t device_bus_reply(uint64_t reply, uint32_t profile, bool write, uint32_t lanes)
+{
+    if (!(reply & CONS32_BUS_REFUSED)) {
+        return reply;
+    }
+    if (profile != CONS32_BUS_PROFILE_V5_1) {
+        return BUS_FAILURE;
+    }
+    if (!write) {
+        for (uint32_t lane = 0; lane < 4; lane++) {
+            if (lanes & (1u << lane)) {
+                reply |= UINT32_C(0xff) << (8 * lane);
+            }
+        }
+    }
+    return reply;
+}
+
 uint64_t device_transfer_bytes(uint8_t *bytes, bool write, uint32_t data, uint32_t lanes)
 {
     if (write) {
@@ -62,8 +80,11 @@ static uint64_t timer_access(uint8_t *state, uint32_t offset, bool write, uint32
 {
     uint32_t timer = 3 * (offset / 16);
     uint32_t field = (offset % 16) / 4;
-    if (field == 3 || (write && field == 1)) {
+    if (field == 3) {
         return BUS_FAILURE;
+    }
+    if (write && field == 1) {
+        return BUS_REFUSAL(DIRECTION);
     }
     if (!write) {
         return CONS32_BUS_READY | reg_read(state, timer + field);
@@ -86,16 +107,22 @@ static uint64_t disk_access(uint8_t *state, uint32_t offset, bool write, uint32_
         case 516:
             return CONS32_BUS_READY | status;
         default:
-            return BUS_FAILURE;
+            return BUS_REFUSAL(DIRECTION);
         }
     }
 
+    if (offset == 516) {
+        return BUS_REFUSAL(DIRECTION);
+    }
+    if (offset == 520 && data > 2) {
+        return BUS_REFUSAL(VALUE);
+    }
     if (status == 1) {
-        return BUS_FAILURE;
+        return BUS_REFUSAL(BUSY);
     }
     if (offset == 512) {
         reg_write(state, DISK_LBA, data);
-    } else if (offset == 520 && data <= 2) {
+    } else {
         if (data == 0) {
             reg_write(state, DISK_STATUS, 0);
         } else if (reg_read(state, DISK_LBA) >= CONS32_SECTOR_COUNT) {
@@ -106,8 +133,6 @@ static uint64_t disk_access(uint8_t *state, uint32_t offset, bool write, uint32_
             reg_write(state, DISK_COMMAND, data);
             reg_write(state, DISK_WAIT, DISK_CLOCKS);
         }
-    } else {
-        return BUS_FAILURE;
     }
     return CONS32_BUS_READY;
 }
@@ -125,12 +150,15 @@ static uint64_t mail_access(uint8_t *state, uint32_t offset, bool write, uint32_
         reg_write(state, MAIL_FLAGS, flags & ~UINT32_C(1));
         return CONS32_BUS_READY | reg_read(state, MAIL_IN);
     }
-    if (write && offset == 8 && !(flags & 2)) {
+    if (write && offset == 8) {
+        if (flags & 2) {
+            return BUS_REFUSAL(FULL);
+        }
         reg_write(state, MAIL_OUT, data);
         reg_write(state, MAIL_FLAGS, flags | 2);
         return CONS32_BUS_READY;
     }
-    return BUS_FAILURE;
+    return BUS_REFUSAL(DIRECTION);
 }
 
 /* Returns the byte storage behind a window that supports byte lanes, or NULL. */
@@ -148,8 +176,28 @@ static uint8_t *buffer_window(uint8_t *state, uint32_t address)
     return NULL;
 }
 
-uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
-                            uint32_t lanes)
+static bool word_register_mapped(const uint8_t *state, uint32_t address)
+{
+    if (address == RAM_SIZE_BASE ||
+        (address >= TEXT_BASE && address <= TEXT_BASE + 8) ||
+        (address >= IRQ_BASE && address <= IRQ_BASE + 8) ||
+        (address >= INPUT_BASE && address <= INPUT_BASE + 8) ||
+        (address >= TIMER_BASE && address < TIMER_BASE + 32 && address % 16 != 12) ||
+        (address >= DISK_BASE + 512 && address <= DISK_BASE + 520) ||
+        (address >= MAIL_BASE && address <= MAIL_BASE + 8)) {
+        return true;
+    }
+    if (address >= CONS32_SOUND_BASE && address < CONS32_SOUND_BASE + 0x1000) {
+        return sound_register_mapped(address - CONS32_SOUND_BASE);
+    }
+    if (address >= CONS32_VIDEO_BASE && address < CONS32_VIDEO_BASE + 0x100) {
+        return video_register_mapped(state, address - CONS32_VIDEO_BASE);
+    }
+    return false;
+}
+
+static uint64_t device_access(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
+                              uint32_t lanes)
 {
     if (command == CONS32_BUS_IDLE) {
         return 0;
@@ -171,13 +219,13 @@ uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, 
     }
     if (address >= DISK_BASE && address < DISK_BASE + CONS32_SECTOR_BYTES) {
         if (reg_read(state, DISK_STATUS) == 1) {
-            return BUS_FAILURE;
+            return BUS_REFUSAL(BUSY);
         }
         return device_transfer_bytes(state + SECTOR_OFFSET + (address - DISK_BASE), write, data,
                                      lanes);
     }
     if (lanes != 15) {
-        return BUS_FAILURE;
+        return word_register_mapped(state, address) ? BUS_REFUSAL(WIDTH) : BUS_FAILURE;
     }
     if (address >= RAM_SIZE_BASE && address < RAM_SIZE_BASE + 0x1000) {
         return ram_size_register_access(state, address - RAM_SIZE_BASE, write);
@@ -188,8 +236,8 @@ uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, 
     if (address >= IRQ_BASE && address <= IRQ_BASE + 8) {
         return irq_register_access(state, address - IRQ_BASE, write, data);
     }
-    if (address >= INPUT_BASE && address <= INPUT_BASE + 8 && !write) {
-        return input_read(state, address - INPUT_BASE);
+    if (address >= INPUT_BASE && address <= INPUT_BASE + 8) {
+        return write ? BUS_REFUSAL(DIRECTION) : input_read(state, address - INPUT_BASE);
     }
     if (address >= TIMER_BASE && address < TIMER_BASE + 32) {
         return timer_access(state, address - TIMER_BASE, write, data);
@@ -207,4 +255,18 @@ uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, 
         return mail_access(state, address - MAIL_BASE, write, data);
     }
     return BUS_FAILURE;
+}
+
+uint64_t cons32_devices_bus_profile(uint8_t *state, uint32_t command, uint32_t address,
+                                    uint32_t data, uint32_t lanes, uint32_t profile)
+{
+    uint64_t reply = device_access(state, command, address, data, lanes);
+    return device_bus_reply(reply, profile, command == CONS32_BUS_WRITE, lanes);
+}
+
+uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
+                            uint32_t lanes)
+{
+    return cons32_devices_bus_profile(state, command, address, data, lanes,
+                                      CONS32_BUS_PROFILE_LEGACY);
 }

@@ -1,0 +1,121 @@
+; Each dispatch executes at most 32 units. A30 is the budget, A31/A32 the transfer
+; addresses (A32 is the value for a fill), A33/A34 the deltas. A21–26 are
+; initialized by block-entry.uasm and all persistent progress is in the stack.
+block_prepare:
+    PASS_M A0 M14 -> A30
+    ADD A30 ONE -> A30
+    PASS_L A23 ZERO -> A31
+    PASS_L A24 ZERO -> A32
+    PASS_L A22 ZERO -> A33
+    PASS_L A22 ZERO -> A34
+    PASS_L A21 ZERO FLAGS
+    IF Z JMP block_direction
+    SUB A21 ONE FLAGS
+    IF NZ JMP block_prepare_port
+    PASS_M A0 ZERO -> A34 JMP block_choose_width      ; fills hold the value
+block_prepare_port:
+    PASS_M A0 ZERO -> A33 JMP block_choose_width      ; OUTW holds the port
+
+block_direction:
+    PASS_L A26 ZERO FLAGS
+    IF NZ JMP block_backwards
+    PASS_L A24 ZERO -> M4
+    SUB A23 M4 FLAGS
+    IF NC JMP block_choose_width
+    IF Z JMP block_choose_width
+    PASS_L A23 ZERO -> M4
+    SUB A28 M4 FLAGS
+    IF NC JMP block_choose_width
+
+block_backwards:
+    PASS_M A0 M10 -> A26
+    SUB A22 ONE -> M4
+    SUB A27 M4 -> A31
+    SUB A28 M4 -> A32
+    PASS_L A22 ZERO -> M4
+    SUB A0 M4 -> A33
+    PASS_L A33 ZERO -> A34
+
+block_choose_width:
+    SUB A22 FOUR FLAGS
+    IF NZ JMP block_byte
+    SUB A21 ONE FLAGS
+    IF Z JMP block_fill_word
+block_move_word:
+    PASS_L A32 ZERO -> M5 LOAD
+    PASS_M A18 CTX FLAGS
+    IF NZ JMP block_refused
+    PASS_L A31 M5 STORE
+    PASS_M A18 CTX FLAGS
+    IF NZ JMP block_refused
+    CALL block_step
+    IF Z JMP block_chunk_end
+    JMP block_move_word
+
+block_fill_word:
+    PASS_L A32 ZERO -> M5
+block_fill_word_loop:
+    PASS_L A31 M5 STORE
+    PASS_M A18 CTX FLAGS
+    IF NZ JMP block_refused
+    CALL block_step
+    IF Z JMP block_chunk_end
+    JMP block_fill_word_loop
+
+block_byte:
+    SUB A21 ONE FLAGS
+    IF Z JMP block_fill_byte
+block_move_byte:
+    PASS_L A32 ZERO -> M5 LOADB
+    PASS_M A18 CTX FLAGS
+    IF NZ JMP block_refused
+    PASS_L A31 M5 STOREB
+    PASS_M A18 CTX FLAGS
+    IF NZ JMP block_refused
+    CALL block_step
+    IF Z JMP block_chunk_end
+    JMP block_move_byte
+
+block_fill_byte:
+    PASS_L A32 ZERO -> M5
+block_fill_byte_loop:
+    PASS_L A31 M5 STOREB
+    PASS_M A18 CTX FLAGS
+    IF NZ JMP block_refused
+    CALL block_step
+    IF Z JMP block_chunk_end
+    JMP block_fill_byte_loop
+
+; Return Z when all units are written or the chunk ran out. Between two units
+; the three cached entries contain exactly the state a fault handler would see.
+block_step:
+    SUB A25 ONE -> A25 FLAGS
+    IF Z RET
+    PASS_L A33 ZERO -> M4
+    ADD A31 M4 -> A31
+    PASS_L A34 ZERO -> M4
+    ADD A32 M4 -> A32
+    PASS_L A26 ZERO FLAGS
+    IF NZ JMP block_step_backwards
+    POP
+    PASS_L A31 ZERO -> NOS
+    PASS_L A32 ZERO -> TOS
+    PASS_L A25 ZERO -> TOS PUSH
+    SUB A30 ONE -> A30 FLAGS RET
+
+block_step_backwards:
+    OR A25 M10 -> TOS
+    SUB A30 ONE -> A30 FLAGS RET
+
+block_chunk_end:
+    PASS_L A25 ZERO FLAGS
+    IF Z JMP block_done
+    PASS_M A0 IR_ADDRESS -> NPC NATIVE
+
+block_done:
+    POP2
+    PASS_M A0 ZERO -> TOS NATIVE
+
+block_refused:
+    POP2
+    PASS_L A25 ZERO -> TOS NATIVE

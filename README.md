@@ -32,6 +32,73 @@ build/cons32-microasm examples/dispatch.uasm > build/dispatch.c32u
 build/cons32-monitor build/dispatch.c32u
 ```
 
+## Start the Lisp REPL
+
+From the repository root, build the kernel and open the CONS-32 desktop.
+
+```sh
+make build/cons32-desktop build/kernel.c32n build/kernel.o build/system.img
+build/cons32-desktop --disk build/system.img --disk-out build/lisp-session.img \
+  --symbols build/kernel.o build/kernel.c32n
+```
+
+In the desktop window, type this at the guest `/>` prompt for a quick interpreted session.
+
+```text
+run lisp --seed
+```
+
+At `LISP>`, enter `(+ 20 22)` to get `42`. Type `:quit` to return to the guest shell.
+
+### Lisp graphics and sound on v5.1
+
+Run `make demo-lisp-av` to open the desktop with the v5.1 kernel and its matching system disk.
+At the guest shell prompt, load the demo.
+
+```text
+run lisp --seed /LISP/AVDEMO.LSP
+```
+
+At `LISP>`, enter `(av-start)`. A Lisp worker animates the raster while another plays the
+included MOD with a resident sample effect. The REPL remains available while they run.
+Enter `(av-stop)` to close both sessions, then `:quit` to return to the shell. Closing the desktop
+exports the guest disk to `build/lisp-av-session.img`.
+
+The demo opens the 640 × 480 text-overlay mode so the prompt stays visible. A program can
+select the default buffered 1024 × 768 raster with `(device-call :gfx-open 0 0)`.
+The v5.1 disk installs matching LIBC, LIBGFX and LIBSND objects. Guest C and HolyC32 programs
+compile with `run CC --isa=5.1` and pass the device libraries they use to `run LD`.
+[Graphics ABI](spec/abi/libgfx-v1.md) · [Sound ABI](spec/abi/libsnd-v1.md)
+
+The v5.0 bridge is also available on the opt-in disk built by `make build/lisp-device.img`.
+Boot it with the v5.0 kernel and enter `run lispav --seed /LISP/AVDEMO.LSP`.
+[Typed Lisp device calls](spec/abi/lisp-devices-v1.md)
+
+### Native Lisp and saved worlds
+
+At the guest `/>` prompt, type `run lisp` for the native Lisp world. The first run on a fresh
+disk builds the compiler and libraries inside CONS-32 and can take a long time. Close the desktop
+to export the disk. Open that disk on later runs to reuse the compiler or resume a saved world.
+
+```sh
+build/cons32-desktop --disk build/lisp-session.img --disk-out build/lisp-session.img \
+  --symbols build/kernel.o build/kernel.c32n
+```
+
+Try `(car 5)` to see the logical frames and available restarts. At `DEBUG>`, type
+`USE-VALUE (42)` to supply a cons or `ABORT` to return to the top-level prompt.
+`(/ 84 0)` also offers `USE-VALUE`, such as `USE-VALUE 2`. Named restarts take an optional
+argument list. Batch probes may start Lisp with `--no-debugger` to report errors directly.
+
+The REPL accepts UTF-8 source and uses the guest's console font for display.
+`make test-lisp` exercises the interpreter, collector, seed compilation to native code
+and conditions through MCP. `make test-lisp-conditions` checks the debugger, real guarded
+native divide recovery, and fixed-point samples.
+`make test-lisp-desktop` verifies native Lisp and warm boot in SDL. The full guest compiler rebuild
+and desktop cycle run on demand through `make test-lisp-desktop-rebuild`.
+[Implementation plan](docs/superpowers/plans/2026-11-27-lisp-world.md) ·
+[Verification commands and measurements](docs/superpowers/plans/2026-11-27-lisp-world-verification.md)
+
 ## Run native assembly
 
 The Phase 3 example builds a tagged pair, calls a subroutine, reads both fields and leaves 42 on the data stack. See the [native ISA and calling convention](spec/isa/native-v1.md) and the [microcode handlers](microcode/native/stack.uasm).
@@ -48,7 +115,7 @@ The Phase 3 demo halts after 85 clocks. The monitor shows native instruction dis
 
 `make play-phase4` opens the 640 × 480 indexed display and runs a native program that paints a band. Press a key in the window to change its colour and play a tone. Release the key to restore the colour and mute the tone. You can build the desktop separately with `make desktop` and launch `build/cons32-desktop [--once] [--debug] [--ram-mib N] [--disk FILE [--disk-out FILE]] [--symbols KERNEL.o] PROGRAM.c32n`. With `--disk-out` the desktop writes the medium to FILE on exit. `make test-desktop` exercises the SDL presentation and audio paths using dummy host drivers.
 
-`make demo-phase4` runs the terminating peripheral demo in the monitor and writes `build/devices.ppm`, `build/devices.wav` and `build/devices.img`. The [MMIO specification](spec/devices/mmio-v7.md) covers the current device map, including eight sample channels, eight SID-style synth voices, 2 MiB of private sample RAM, and interrupt source 5 for sample end events.
+`make demo-phase4` runs the terminating peripheral demo in the monitor and writes `build/devices.ppm`, `build/devices.wav` and `build/devices.img`. The [MMIO specification](spec/devices/mmio-v8.md) covers the current device map, including eight sample channels, eight SID-style synth voices, 2 MiB of private sample RAM, and interrupt source 5 for sample end events.
 
 The monitor accepts `--disk FILE` to load a 32 MiB image and `--disk-out FILE` to export the full 32 MiB medium. An image of any other size is refused. Use `--frame FILE` for a PPM at the selected RASTER size (it includes the text plane when visible under MODE), `--text FILE` for the 80 × 30 text grid as 30 UTF-8 lines and `--wav FILE` for the entire run as signed 16-bit stereo PCM at 44,100 Hz, up to 60 seconds. All paths are supplied on the host command line. The guest operates on the emulated devices.
 
@@ -90,11 +157,12 @@ make demo-graphics
 make export-graphics
 ```
 
-The first command opens the SDL desktop. The second runs headlessly and writes a 1024 × 768 PPM to
-`build/graphics-export.ppm`. The demo shows scrolling hills and clouds, a rotating compass rose and
-a desktop panel that covers part of the game window. It first publishes at virtual vertical blank
-115. The export captures vertical blank 180. At the same blank, `make test-desktop` writes
-`build/desktop-graphics.ppm` and compares it byte for byte with the headless export.
+The first command opens the SDL desktop and starts the kernel guest program `/DEMO/GFXDESK`.
+At the shell, enter `run gfxdesk` for the same direct-mode demo or `run gfxpanel` for a small
+buffered 1024 × 768 panel written in HolyC32. From a shell launch, Q or Ctrl-C returns to the prompt.
+The second command writes the indexed desktop capture to `build/graphics-export.ppm` at blank 692.
+`make test-gfx-demos` compares it byte for byte with both SDL and the standalone hardware
+fixture at the matching animation phase. It also checks the panel's border, fill, glyph and line.
 
 See the [graphics registers and timing](spec/devices/mmio-v5.md), [graphics memory window](spec/bus/memory-v4.md)
 and [graphics design](docs/superpowers/specs/2026-11-26-graphics-design.md).
@@ -109,7 +177,7 @@ scrolls the logo by row. The Blitter fills the rotating vector object on a draw 
 guest publishes with an explicit vertical-blank flip.
 
 `make test` checks the showcase pixels, animation and snapshot replay. `make test-desktop` compares
-the monitor export with the SDL-presented bytes at virtual vertical blank 60. `make bench-video`
+the monitor export with the SDL-presented bytes for the same scene. `make bench-video`
 reports exact virtual edge counts and separate host timings for rendering, blitting and composition.
 [Copper and Blitter design](docs/superpowers/specs/2026-11-27-copper-blitter-design.md) ·
 [Delivery graph and reviews](docs/superpowers/plans/2026-11-27-copper-blitter-delivery.md)
@@ -256,34 +324,10 @@ The [shell](spec/abi/kernel-v1.md#shell) is a HolyC32 program built from `system
 
 ```sh
 make build/kernel.c32n build/kernel.o build/system.img build/cons32-desktop
-build/cons32-desktop --disk build/system.img --disk-out build/lisp-session.img \
-  --symbols build/kernel.o build/kernel.c32n
+build/cons32-desktop --disk build/system.img --symbols build/kernel.o build/kernel.c32n
 ```
 
-At the guest shell, `run lisp` opens the Phase 5e Lisp REPL. The first native startup builds
-the compiler and libraries on the guest disk. Try `'(a . b)` or
-`(funcall (lambda (x) (+ x 1)) 41)`. Enter `:quit` to return to the shell and close the desktop
-to export the disk. Use the exported image in later desktop sessions to reuse the compiler
-and libraries or resume a saved world.
-
-```sh
-build/cons32-desktop --disk build/lisp-session.img --disk-out build/lisp-session.img \
-  --symbols build/kernel.o build/kernel.c32n
-```
-
-Try `(car 5)` to see the logical frames and available restarts. At `DEBUG>`, type
-`USE-VALUE (42)` to supply a cons or `ABORT` to return to the top-level prompt.
-`(/ 84 0)` also offers `USE-VALUE`, such as `USE-VALUE 2`. Named restarts take an optional
-argument list. Batch probes may start Lisp with `--no-debugger` to report errors directly.
-
-The REPL accepts UTF-8 source and uses the guest's console font for display.
-`make test-lisp` exercises the interpreter, collector, seed compilation to native code
-and conditions through MCP. `make test-lisp-conditions` checks the debugger, real guarded
-native divide recovery, and fixed-point samples.
-`make test-lisp-desktop` verifies native Lisp and warm boot in SDL. The full guest compiler rebuild
-and desktop cycle run on demand through `make test-lisp-desktop-rebuild`.
-[Implementation plan](docs/superpowers/plans/2026-11-27-lisp-world.md) ·
-[Verification commands and measurements](docs/superpowers/plans/2026-11-27-lisp-world-verification.md)
+See [Start the Lisp REPL](#start-the-lisp-repl) to launch Lisp from this shell.
 
 The file tools ([ADR 0015](docs/adr/0015-system-utilities.md#utilities-in-build-order)) are programs in `/BIN`, one HolyC32 source each in `system/tools` that includes the shared helpers of `system/tools/tool.HC` and `path.HC`. The tools and the shell share their error texts in `system/include/error_text.HC`. Run them with `run NAME args`, or from any session with `TaskRunWith`. Each exits 0 on success and 1 on any error, prints a failed call as the shell does, `error: cannot VERB 'PATH': TEXT`, and prints `usage: NAME ARGS` for wrong arguments. Options come before operands, and `--` ends them.
 
@@ -307,7 +351,7 @@ build/cons32-monitor --native build/kernel-test.c32n --max-clocks 50000000 --tex
 make test-kernel
 ```
 
-The first line of the console is `CONS-32 kernel 2`. The test kernel, built with `kernel/test` in place of `kernel/main.c`, prints `PASS` or `FAIL` and a name for each unit test and halts with `TOS=0000600D` when all of them pass, or `BAD` otherwise. A kernel panic prints `PANIC:` and a message and halts with `TOS=50414E43`. `make test-kernel`, part of `make test`, also boots the real kernel in `cons32-mcp` and checks the banner, the info block and the first shim, and then drives the shell with `console_type` and `console_read`: every command, its errors, typing to a program the shell runs, a full input buffer and a restart of the shell. Last, it debugs through MCP as an agent would: it runs `BADPTR`, reads the crash with `crash_report`, resolves its backtrace with `symbol_lookup`, checks `task_list` against `ps` and patches `PATCHME`'s data with `memory_write` while it waits for a key. `task_list`, `symbol_lookup` and the crash part of `crash_report` read only the info block and the records it points to, and refuse a block with the wrong magic or version or records that leave RAM.
+The first line of the console is `CONS-32 kernel 2`. Boot loads palette entries 0–15 with the standard 16-colour text palette, so text is light gray (`AAAAAA`) on black rather than the RGB332 boot palette's blue. The test kernel, built with `kernel/test` in place of `kernel/main.c`, prints `PASS` or `FAIL` and a name for each unit test and halts with `TOS=0000600D` when all of them pass, or `BAD` otherwise. A kernel panic prints `PANIC:` and a message and halts with `TOS=50414E43`. `make test-kernel`, part of `make test`, also boots the real kernel in `cons32-mcp` and checks the banner, the info block and the first shim, and then drives the shell with `console_type` and `console_read`: every command, its errors, typing to a program the shell runs, a full input buffer and a restart of the shell. Last, it debugs through MCP as an agent would: it runs `BADPTR`, reads the crash with `crash_report`, resolves its backtrace with `symbol_lookup`, checks `task_list` against `ps` and patches `PATCHME`'s data with `memory_write` while it waits for a key. `task_list`, `symbol_lookup` and the crash part of `crash_report` read only the info block and the records it points to, and refuse a block with the wrong magic or version or records that leave RAM.
 
 ## The debugger
 
@@ -346,7 +390,7 @@ build/cons32-monitor --clocks 5 --save build/pending.c32s build/memory-demo.c32u
 build/cons32-monitor --restore build/pending.c32s
 ```
 
-Use `--rom FILE` when starting a new machine to load up to 128 KiB of raw ROM bytes. The monitor, the desktop and MCP take `--ram-mib N` for a RAM of N MiB, from 16 (the default) to 256, which the guest reads from `RAM_SIZE` at `F005D000`. The [memory map](spec/bus/memory-v5.md) defines addresses and wait states. The [snapshot specification](spec/snapshots/format-v10.md) covers the CPU block, validation and the devices. A snapshot restores only into a machine with the same RAM size. Earlier versions are rejected.
+Use `--rom FILE` when starting a new machine to load up to 128 KiB of raw ROM bytes. The monitor, the desktop and MCP take `--ram-mib N` for a RAM of N MiB, from 16 (the default) to 256, which the guest reads from `RAM_SIZE` at `F005D000`. The [memory map](spec/bus/memory-v5.md) defines addresses and wait states. The [snapshot specification](spec/snapshots/format-v11.md) covers the CPU block, validation and the devices. A snapshot restores only into a machine with the same RAM size. Earlier versions are rejected.
 
 ## Connect an MCP client
 
@@ -450,10 +494,10 @@ build/cons32-disk old-v2.img upgrade
 | Area | Status |
 | --- | --- |
 | Research and provenance | [CADR analysis](docs/research/cadr.md), [source provenance](docs/provenance/sources.md) and [decision records](docs/adr/0001-0005.md) |
-| Processor | [CPU v1 datapath and timing](spec/microarchitecture/processor-v1.md), [microcode encoding v1](spec/microcode/format-v1.md), [C/Odin ABI v12](spec/abi/c-odin-v12.md) and decisions [0009](docs/adr/0009-cpu-v1.md), [0010](docs/adr/0010-phase5a-platform-and-compiler.md) and [0011](docs/adr/0011-phase5c-kernel.md). The [v0 design](spec/microarchitecture/processor.md) is retired |
-| VM | [Synchronous memory bus](spec/bus/memory-v5.md), trace monitor, [snapshots](spec/snapshots/format-v10.md), headless and desktop attach MCP and [architecture decision](docs/adr/0006-phase2-memory.md) |
+| Processor | [CPU v1 datapath and timing](spec/microarchitecture/processor-v1.md), [microcode encoding v1](spec/microcode/format-v1.md), [C/Odin ABI v13](spec/abi/c-odin-v13.md) and decisions [0009](docs/adr/0009-cpu-v1.md), [0010](docs/adr/0010-phase5a-platform-and-compiler.md) and [0011](docs/adr/0011-phase5c-kernel.md). The [v0 design](spec/microarchitecture/processor.md) is retired |
+| VM | [Synchronous memory bus](spec/bus/memory-v5.md), trace monitor, [snapshots](spec/snapshots/format-v11.md), headless and desktop attach MCP and [architecture decision](docs/adr/0006-phase2-memory.md) |
 | Native programming | [Stack ISA v4](spec/isa/native-v4.md) layout from the RAM size, [v3](spec/isa/native-v3.md) trap delivery over [v2](spec/isa/native-v2.md) and [v1](spec/isa/native-v1.md), C32N v1 to v4 images, assembler, disassembler, tagged fixnums and cons cells. Simple operations take 2 clocks and a `LIT`/`ADD` pair 6. A 64-word display band takes about 31 clocks per word, against about 880 on v0 |
-| Peripherals | [MMIO map and protocol](spec/devices/mmio-v7.md), the [FAT-simple disk format](spec/disk/fat-v2.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
+| Peripherals | [MMIO map and protocol](spec/devices/mmio-v8.md), the [FAT-simple disk format](spec/disk/fat-v2.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
 | Graphics | C17 reference model, SDL display and headless export implemented. [Plan G1](docs/superpowers/plans/2026-11-26-graphics-device.md), [host measurements](docs/superpowers/specs/2026-11-26-graphics-design.md#open-measurements) and [ADR 0013](docs/adr/0013-graphics-device.md) (Proposed) |
 | Copper and Blitter | Dual Copper lists, graphics-memory blits and explicit page flips implemented. [ADR 0017](docs/adr/0017-copper-blitter.md) (Proposed) and [delivery graph](docs/superpowers/plans/2026-11-27-copper-blitter-delivery.md) |
 | Sound | Device and host support ([S1](docs/superpowers/plans/2026-11-26-sound-hardware.md)) and kernel MOD player, synth demo and generated MOD ([S2](docs/superpowers/plans/2026-11-26-sound-software.md)) implemented. `make test-sound` and `make test-sound-software` verify them |

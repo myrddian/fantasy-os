@@ -1,5 +1,7 @@
 #include "bus_unit.h"
 
+#include "fault.h"
+
 #define FULL_LANES UINT32_C(0xf)
 #define BYTE_MASK UINT32_C(0xff)
 
@@ -23,7 +25,7 @@ void bus_latch(Cpu *cpu, enum bus_purpose purpose, uint32_t command, uint32_t ad
 
 BusOutcome bus_sample(Cpu *cpu, uint64_t response)
 {
-    BusOutcome outcome = {BUS_NONE, false, 0, 0};
+    BusOutcome outcome = {0};
     if (bus_free(cpu)) {
         return outcome;
     }
@@ -35,6 +37,7 @@ BusOutcome bus_sample(Cpu *cpu, uint64_t response)
     outcome.error = (response & CONS32_BUS_ERROR) != 0;
     outcome.data = (uint32_t)response;
     outcome.address = cpu->bus.address;
+    fault_bus_reply(cpu, response, &outcome);
     cpu->bus = (BusState){0};
     return outcome;
 }

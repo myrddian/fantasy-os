@@ -62,6 +62,7 @@ trap_check:
     SUB A10 ONE FLAGS
     IF Z JMP trap_double
     PASS_L A18 ONE STORE                ; 0 STATUS = 1, busy
+trap_fields:
     ADD A18 FOUR -> A10
     PASS_L A10 M3 STORE                 ; 4 REASON
     ADD A10 FOUR -> A10

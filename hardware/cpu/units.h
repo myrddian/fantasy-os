@@ -85,7 +85,7 @@ UnitStatus unit_retire_check(const Cpu *cpu, const Microinstruction *ins);
  * to retire.
  */
 void unit_apply(Cpu *cpu, const Microinstruction *ins, uint32_t m, uint32_t loaded,
-                DatapathResult *result);
+                bool refused, DatapathResult *result);
 
 /*
  * NATIVE dispatch: after unit_apply on the edge a taken NATIVE retires, and on each Fetch wait

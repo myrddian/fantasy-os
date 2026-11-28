@@ -99,6 +99,8 @@ enum video_surface video_surface_resolve(const uint8_t *state, uint32_t address,
 uint64_t video_surface_transfer(uint8_t *state, enum video_surface surface, uint32_t offset,
                                 bool write, uint32_t data, uint32_t lanes);
 bool video_extension_register_peek(const uint8_t *state, uint32_t offset, uint32_t *value);
+bool video_extension_register_mapped(const uint8_t *state, uint32_t offset);
+bool video_extension_register_write_only(uint32_t offset);
 uint64_t video_extension_register_write(uint8_t *state, uint32_t offset, uint32_t value);
 
 #endif

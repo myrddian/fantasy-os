@@ -1,39 +1,43 @@
 #include <cons32.h>
+#include <cons32_snd.h>
 #include <kernel.h>
 
 #define BEAT_TICKS 15
 #define BEATS 200
 #define CTRL_C 3
 
-// One step of the 24-bit phase accumulator per output sample, rounded down.
+static U32 Voices[8];
+static SndVoiceSpec Specs[8] = {
+    {0, 0, SND_VOICE_SAW, 0x05, 0x94, 80, 128, 1},
+    {0, 0, SND_VOICE_SAW, 0x25, 0x74, 49, 128, 1},
+    {0, 0, SND_VOICE_PULSE, 0x14, 0x83, 70, 192, 0},
+    {0, 0, 0, 0x56, 0x17, 0, 192, 0},
+    {0, 0, SND_VOICE_NOISE, 0x00, 0x02, 70, 128, 0},
+    {0, 0, SND_VOICE_SAW | SND_VOICE_SYNC, 0x24, 0x64, 48, 64, 0},
+    {0, 0, SND_VOICE_TRIANGLE | SND_VOICE_SYNC, 0x25, 0x54, 36, 170, 0},
+    {0, 0, SND_VOICE_TRIANGLE | SND_VOICE_RING, 0x06, 0x04, 50, 219, 0},
+};
+
+// Preserve the score's round-down phase increments.
 static U32 Pitch(U32 hz)
 {
     return 380 * hz + 19216 * hz / 44100;
 }
 
-static U0 Voice(U32 voice, U32 volume, U32 pan, U32 attack_decay, U32 sustain_release)
+static I32 SetUpVoices()
 {
-    *CONS32_VOICE_CONTROL(voice) = 0;
-    *CONS32_VOICE_VOLUME(voice) = volume;
-    *CONS32_VOICE_PAN(voice) = pan;
-    *CONS32_VOICE_ATTACK_DECAY(voice) = attack_decay;
-    *CONS32_VOICE_SUSTAIN_RELEASE(voice) = sustain_release;
-    *CONS32_VOICE_ROUTE(voice) = voice < 2;
-}
+    Specs[4].frequency = Pitch(164);
+    for (U32 voice = 0; voice < 8; voice++) {
+        I32 status = snd_voice_reserve(voice, &Voices[voice]);
 
-static U0 SetUpVoices()
-{
-    Voice(0, 80, 128, 0x05, 0x94);
-    Voice(1, 49, 128, 0x25, 0x74);
-    Voice(2, 70, 192, 0x14, 0x83);
-    Voice(3, 0, 192, 0x56, 0x17);
-    Voice(4, 70, 128, 0x00, 0x02);
-    Voice(5, 48, 64, 0x24, 0x64);
-    Voice(6, 36, 170, 0x25, 0x54);
-    Voice(7, 50, 219, 0x06, 0x04);
-    *CONS32_VOICE_FREQ(4) = Pitch(164);
-    *CONS32_SOUND_FILTER_MODE = CONS32_SOUND_FILTER_LOW_PASS;
-    *CONS32_SOUND_FILTER_RESONANCE = 5;
+        if (status == 0) {
+            status = snd_voice_configure(Voices[voice], &Specs[voice]);
+        }
+        if (status != 0) {
+            return status;
+        }
+    }
+    return snd_set_filter(240, 5, SND_FILTER_LOW);
 }
 
 static U0 StartBeat(U32 beat)
@@ -46,41 +50,41 @@ static U0 StartBeat(U32 beat)
     U32 root = bass[(beat / 2) % 8];
     U32 note = lead[beat % 16];
 
-    *CONS32_VOICE_FREQ(0) = Pitch(root);
-    *CONS32_VOICE_FREQ(1) = Pitch(2 * root + 1);
-    *CONS32_VOICE_FREQ(2) = Pitch(note);
-    *CONS32_VOICE_FREQ(5) = Pitch(note * 3 / 2);
-    *CONS32_VOICE_FREQ(6) = Pitch(note / 2 + 1);
-    *CONS32_VOICE_FREQ(7) = Pitch(note * 2 + 19);
-    *CONS32_VOICE_CONTROL(0) = CONS32_VOICE_SAW | CONS32_VOICE_GATE;
-    *CONS32_VOICE_CONTROL(1) = CONS32_VOICE_SAW | CONS32_VOICE_GATE;
-    *CONS32_VOICE_CONTROL(2) = CONS32_VOICE_PULSE | CONS32_VOICE_GATE;
-    *CONS32_VOICE_CONTROL(3) = CONS32_VOICE_GATE;
-    *CONS32_VOICE_CONTROL(4) = CONS32_VOICE_NOISE | CONS32_VOICE_GATE;
-    *CONS32_VOICE_CONTROL(5) = CONS32_VOICE_SAW | CONS32_VOICE_SYNC | CONS32_VOICE_GATE;
-    *CONS32_VOICE_CONTROL(6) = CONS32_VOICE_TRIANGLE | CONS32_VOICE_SYNC | CONS32_VOICE_GATE;
-    if (beat % 4 == 0) {
-        *CONS32_VOICE_CONTROL(7) = CONS32_VOICE_TRIANGLE | CONS32_VOICE_RING | CONS32_VOICE_GATE;
+    Specs[0].frequency = Pitch(root);
+    Specs[1].frequency = Pitch(2 * root + 1);
+    Specs[2].frequency = Pitch(note);
+    Specs[5].frequency = Pitch(note * 3 / 2);
+    Specs[6].frequency = Pitch(note / 2 + 1);
+    Specs[7].frequency = Pitch(note * 2 + 19);
+    for (U32 voice = 0; voice < 8; voice++) {
+        snd_voice_configure(Voices[voice], &Specs[voice]);
+        if (voice < 7 || beat % 4 == 0) {
+            snd_voice_gate(Voices[voice], 1);
+        }
     }
 }
 
 static U0 ReleaseBeat()
 {
     for (U32 voice = 0; voice < 8; voice++) {
-        *CONS32_VOICE_CONTROL(voice) &= ~CONS32_VOICE_GATE;
+        snd_voice_gate(Voices[voice], 0);
     }
 }
 
 I32 main()
 {
-    if (SoundAcquire() != 0) {
+    if (snd_init() != 0) {
         "synthdemo: sound device busy\n";
         return 1;
     }
+    if (SetUpVoices() != 0) {
+        snd_shutdown();
+        return 1;
+    }
     "Synth demo. Ctrl-C stops playback.\n";
-    SetUpVoices();
     for (U32 tick = 0; tick < BEATS * BEAT_TICKS; tick++) {
         U32 sweep = tick % 128;
+        SndVoiceState modulation;
 
         if (KeyAvail() && GetChar() == CTRL_C) {
             break;
@@ -90,9 +94,13 @@ I32 main()
         } else if (tick % BEAT_TICKS == 11) {
             ReleaseBeat();
         }
-        *CONS32_SOUND_FILTER_CUTOFF = 240 + 19 * (sweep > 64 ? 128 - sweep : sweep);
-        *CONS32_VOICE_PULSE_WIDTH(2) = 700 + 10 * *CONS32_VOICE_ENV(3);
+        snd_set_filter(240 + 19 * (sweep > 64 ? 128 - sweep : sweep), 5, SND_FILTER_LOW);
+        if (snd_voice_inspect(Voices[3], &modulation) == 0) {
+            Specs[2].pulse_width = 700 + 10 * modulation.envelope;
+            snd_voice_configure(Voices[2], &Specs[2]);
+        }
         TaskSleep(10);
     }
+    snd_shutdown();
     return 0;
 }

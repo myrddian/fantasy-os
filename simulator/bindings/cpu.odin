@@ -2,7 +2,7 @@ package bindings
 
 foreign import cons32 "../../build/libcons32.a"
 
-ABI_VERSION :: 12
+ABI_VERSION :: 13
 SCRATCH_WORDS :: 16
 A_WORDS :: 256
 M_WORDS :: 16
@@ -56,6 +56,26 @@ RASTER_1024_PAGE1_OFFSET :: RASTER_1024_PAGE0_OFFSET + HIRES_BYTES
 DEVICE_BYTES :: RASTER_1024_PAGE1_OFFSET + HIRES_BYTES
 BUS_READY :: u64(1) << 32
 BUS_ERROR :: u64(1) << 33
+BUS_REFUSED :: u64(1) << 34
+BUS_REFUSAL_SHIFT :: 40
+BUS_REFUSAL_MASK :: 0xff
+BUS_PROFILE_LEGACY :: 0
+BUS_PROFILE_V5_1 :: 1
+FAULT_WRITE :: 0x100
+
+refusal_name :: proc(kind: u32) -> string {
+	switch kind & ~u32(FAULT_WRITE) {
+	case 0: return "none"
+	case 1: return "direction"
+	case 2: return "width"
+	case 3: return "value"
+	case 4: return "busy"
+	case 5: return "full"
+	case 6: return "locked"
+	case 7: return "sealed"
+	case: return "unknown"
+	}
+}
 
 Bus_Command :: enum u32 {Idle, Read, Write}
 // Phases 1 and 5 are retired and never reported.
@@ -65,6 +85,8 @@ Signal :: enum u32 {
 	Dispatch_Index, Return_Depth, NPC, IR, DSP, RSP, TOS, NOS, Buffered, Prefetched,
 	Native_Mode, Native_Count, DS_Limit, DS_Base, RS_Limit, RS_Base, IR_Address,
 	IE, IRQ, Fault_Address, Fault_Vector,
+	Bus_Profile, Fault_Count, Fault_First, Fault_Kind, Fault_Control, Fault_Reply, Fault_Cause,
+	Clock_High_Latch,
 }
 Event :: enum u32 {Idle, Advanced, Retired, Trapped}
 Fault :: enum u32 {
@@ -85,6 +107,9 @@ foreign cons32 {
 	cons32_cpu_save          :: proc "c" (state: rawptr, words: ^u64) ---
 	cons32_cpu_restore       :: proc "c" (state: rawptr, words: ^u64) -> u32 ---
 	cons32_cpu_load_program  :: proc "c" (state: rawptr, control: ^u64, dispatch: ^u16) -> u32 ---
+	cons32_cpu_load_program_profile :: proc "c" (
+		state: rawptr, control: ^u64, dispatch: ^u16, profile: u32,
+	) -> u32 ---
 	cons32_cpu_write_control :: proc "c" (state: rawptr, address: u32, word: u64) -> u32 ---
 	cons32_cpu_read_scratch  :: proc "c" (state: rawptr, bank: Bank, address: u32) -> u32 ---
 	cons32_cpu_observe       :: proc "c" (state: rawptr, signal: Signal) -> u64 ---
@@ -96,6 +121,12 @@ foreign cons32 {
 	cons32_devices_bus       :: proc "c" (state: ^u8, command: Bus_Command, address, data, lanes: u32) -> u64 ---
 	cons32_video_bus         :: proc "c" (state: ^u8, command: Bus_Command,
 	                                     address, data, lanes, waited: u32) -> u64 ---
+	cons32_devices_bus_profile :: proc "c" (
+		state: ^u8, command: Bus_Command, address, data, lanes, profile: u32,
+	) -> u64 ---
+	cons32_video_bus_profile :: proc "c" (
+		state: ^u8, command: Bus_Command, address, data, lanes, waited, profile: u32,
+	) -> u64 ---
 	cons32_video_peek        :: proc "c" (state: ^u8, offset: u32, value: ^u32) -> u32 ---
 	cons32_video_compose     :: proc "c" (state, rgb: ^u8, capacity: u32, width, height: ^u32) -> u32 ---
 	cons32_input_push        :: proc "c" (state: ^u8, event: u32) -> u32 ---

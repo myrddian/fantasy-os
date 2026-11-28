@@ -1,6 +1,7 @@
 #include "options.h"
 
 #include "diag.h"
+#include "isa.h"
 
 #include <string.h>
 
@@ -18,6 +19,7 @@ const char options_usage[] =
     "  --isa=4   write a native ISA v4 image, ISA v3 with the layout of the RAM size, or an object\n"
     "            for a v4 machine\n"
     "  --isa=5   write a native ISA v5 image or a v5 object with pair-context operations\n"
+    "  --isa=5.1 write a native ISA v5.1 image or object\n"
     "  -nostart  leave out the runtime's start.c: the program defines _start; in an object,\n"
     "            __cc_entry calls _start\n";
 
@@ -32,14 +34,18 @@ static int add_path(const char **list, int *count, int capacity, const char *pat
     return 1;
 }
 
-/* The selected native ISA version, from 2 through 5. */
+/* The selected native ISA version and profile. */
 static int parse_isa(Options *opt, const char *value)
 {
     if (value[0] >= '2' && value[0] <= '5' && value[1] == '\0') {
         opt->isa = value[0] - '0';
         return 1;
     }
-    diag_error(NULL, 0, 0, "--isa must be 2, 3, 4 or 5");
+    if (strcmp(value, "5.1") == 0) {
+        opt->isa = CONS32_ISA_V5_1;
+        return 1;
+    }
+    diag_error(NULL, 0, 0, "--isa must be 2, 3, 4, 5 or 5.1");
     return 0;
 }
 
@@ -114,7 +120,7 @@ static int check_combinations(Options *opt)
     /* Layout-aware kernels use v4 or later object code (spec/abi/elf-v1.md). */
     if (opt->object && opt->isa == 3) {
         diag_error(NULL, 0, 0, "--isa=3 needs --compile-all and no -c: ELF objects hold native ISA "
-                               "v2, v4 or v5 code");
+                               "v2, v4 or v5-family code");
         return 0;
     }
     return 1;

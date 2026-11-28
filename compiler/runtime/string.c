@@ -1,5 +1,11 @@
 #include <string.h>
 
+#ifdef CONS32_BLOCK_LIBC
+#define memcpy cons32_scalar_copy
+#define memmove cons32_scalar_move
+#define memset cons32_scalar_fill
+#endif
+
 /* The freestanding string.h. Byte loops, with a word loop when source and destination are both
  * word-aligned. */
 
@@ -69,6 +75,12 @@ void *memset(void *dst, int c, size_t n)
     }
     return dst;
 }
+
+#ifdef CONS32_BLOCK_LIBC
+#undef memcpy
+#undef memmove
+#undef memset
+#endif
 
 int memcmp(const void *a, const void *b, size_t n)
 {

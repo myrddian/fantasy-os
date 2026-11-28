@@ -138,3 +138,31 @@ clock 02  uPC 000  ADD A0 ONE -> A0  A0=00000001
 clock 03  uPC 001  ADD A0 ONE -> A0 FLAGS  A0=00000002  Z=0 N=0 C=0
 clock 04  uPC 002  HALT
 ```
+
+## Indexed context extension (native v5.1, ABI v12)
+
+With the v5.1 profile only, M value 30 and M-space destination value 29 encode `CTX`.
+Either form requires `PASS_M`, L = 0, MEM = 0, and neither RPOP nor RPUSH. A_ADDR is the
+context index. The source and destination forms cannot appear in one word. All other decode
+rules apply. Reads accept indices 11–19. Writes accept indices 11–14 and 17.
+For example, `PASS_M A18 CTX FLAGS` tests the latest explicit MEM reply and
+`PASS_M A14 TOS -> CTX POP NATIVE` stores TOS bit 0 in FAULT_CONTROL. The trace names
+the destination `CTX`.
+
+Indices 11–14 name FAULT_COUNT, FAULT_FIRST, FAULT_KIND and FAULT_CONTROL. Reads observe
+the start of the edge. A write to COUNT replaces it and clearing it also clears FIRST and
+KIND. FIRST and KIND take the entire u32 value. CONTROL takes bit 0.
+Index 15 (CLOCK_LO) reads the low word of the pre-edge clock count and
+captures the high word from the same sample only on retirement. A stall or a
+suppressed microword leaves the latch untouched. Indices 16 (CLOCK_HI) and 17
+read the captured high word. Writing index 17 replaces the entire latch.
+Index 18 reads the latest own refusal. Index 19 reads the exact current vector 7 cause
+and is only accessible to microcode. [Bus memory v6](../bus/memory-v6.md#cpu-handling)
+defines when the CPU updates these fields.
+
+To assemble with this extension, pass `--profile=5.1` before the source path. The
+`.redispatch INDEX TARGET` directive in that mode replaces a slot with a prior `.dispatch`
+entry. It renames no labels and uses the same index and target ranges as `.dispatch`.
+Ordinary assembly remains strict about duplicate entries and profile-reserved words.
+C32U keeps its byte layout and requires explicit profile selection from the importer
+to accept words using the extension.

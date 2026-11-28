@@ -1,6 +1,7 @@
 #include "execution.h"
 #include "transfer.h"
 #include "condition.h"
+#include "device_bridge.h"
 
 #include <kernel.h>
 #include <stdlib.h>
@@ -137,6 +138,10 @@ static void wake_waiters(LispWorld *world)
 {
     LispExecution *execution = world->execution;
     uint32_t now = TimeMs();
+#if __CONS32_PROFILE__ && defined(LISP_DEVICE_BRIDGE)
+    bool sampled = false;
+    uint32_t edge = 0;
+#endif
     for (uint32_t i = 0; i < LISP_PROCESS_LIMIT; i++) {
         LispProcess *process = &execution->processes[i];
         bool due = process->state == LISP_WAIT_TIME && (int32_t)(now - process->wake) >= 0;
@@ -146,6 +151,15 @@ static void wake_waiters(LispWorld *world)
         } else if (process->state == LISP_WAIT_CONSOLE) {
             due = KeyAvail();
         }
+#if __CONS32_PROFILE__ && defined(LISP_DEVICE_BRIDGE)
+        if (process->state == LISP_WAIT_EDGE) {
+            if (!sampled) {
+                edge = TimeEdges();
+                sampled = true;
+            }
+            due = (int32_t)(edge - process->wake) >= 0;
+        }
+#endif
         if (due) {
             process->state = LISP_READY;
             enqueue(execution, i);
@@ -159,6 +173,9 @@ bool lisp_run_ready(LispWorld *world)
     if (execution == NULL || execution->active != LISP_NO_PROCESS || world->root_count != 0) {
         return false;
     }
+#ifdef LISP_DEVICE_BRIDGE
+    lisp_device_service(world);
+#endif
     wake_waiters(world);
     if (execution->count == 0) {
         return false;
@@ -172,11 +189,21 @@ bool lisp_run_ready(LispWorld *world)
     if (process->state == LISP_READY) {
         enqueue(execution, index);
     }
+#ifdef LISP_DEVICE_BRIDGE
+    if (process->state == LISP_DONE) {
+        lisp_device_process_done(world, process);
+    }
+#endif
     return true;
 }
 
 bool lisp_workers_pending(const LispWorld *world)
 {
+#ifdef LISP_DEVICE_BRIDGE
+    if (lisp_device_pending(world)) {
+        return true;
+    }
+#endif
     const LispExecution *execution = world->execution;
     if (execution != NULL) {
         for (uint32_t i = 1; i < LISP_PROCESS_LIMIT; i++) {
@@ -240,7 +267,11 @@ LispValue lisp_wait_eval(LispWorld *world)
             if (process->state == LISP_WAIT_DEBUG) {
                 world->debugger(world, process);
             } else if (!lisp_run_ready(world)) {
+#if __CONS32_PROFILE__ && defined(LISP_DEVICE_BRIDGE)
+                lisp_device_idle(world);
+#else
                 TaskSleep(1);
+#endif
             }
         }
     }

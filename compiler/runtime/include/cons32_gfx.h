@@ -1,0 +1,184 @@
+#ifndef CONS32_GFX_H
+#define CONS32_GFX_H
+
+#include <cons32_device.h>
+
+#define CONS32_GFX_DEFAULT 0u
+#define CONS32_GFX_BUFFERED_1024 1u
+#define CONS32_GFX_BUFFERED_640 2u
+#define CONS32_GFX_DIRECT_1024 3u
+#define CONS32_GFX_DIRECT_640 4u
+#define CONS32_GFX_TEXT_OVERLAY 1u
+#define CONS32_GFX_HIDDEN 2u
+
+#define CONS32_GFX_RASTER 0u
+#define CONS32_GFX_TRANSPARENT 256u
+#define CONS32_GFX_DAMAGE_LIMIT 32u
+
+#define CONS32_GFX_COPPER_SCENE 0u
+#define CONS32_GFX_COPPER_DISPLAY 1u
+
+#define CONS32_GFX_SPRITE_ENABLE 1u
+#define CONS32_GFX_SPRITE_AFFINE 2u
+#define CONS32_GFX_SPRITE_HFLIP 4u
+#define CONS32_GFX_SPRITE_VFLIP 8u
+
+#define CONS32_GFX_WAIT_NONE 0u
+#define CONS32_GFX_WAIT_FRAME 1u
+#define CONS32_GFX_WAIT_BLIT 2u
+#define CONS32_GFX_WAIT_RENDER 3u
+
+typedef struct {
+    int32_t x;
+    int32_t y;
+    uint32_t width;
+    uint32_t height;
+} Cons32GfxRect;
+
+typedef struct {
+    int32_t left;
+    int32_t right;
+    int32_t left_step;
+    int32_t right_step;
+    int32_t y;
+    uint32_t height;
+    uint32_t color;
+} Cons32GfxBand;
+
+typedef struct {
+    uint32_t source;
+    uint32_t destination;
+    int32_t source_x;
+    int32_t source_y;
+    int32_t destination_x;
+    int32_t destination_y;
+    uint32_t width;
+    uint32_t height;
+    uint32_t key;
+} Cons32GfxBlit;
+
+typedef struct {
+    uint32_t wait;
+    uint32_t offset;
+    uint32_t length;
+} Cons32GfxProgress;
+
+typedef struct {
+    int32_t pa;
+    int32_t pb;
+    int32_t pc;
+    int32_t pd;
+} Cons32GfxMatrix;
+
+typedef struct {
+    uint32_t control;
+    uint32_t scroll_x;
+    uint32_t scroll_y;
+    Cons32GfxMatrix matrix;
+    int32_t ref_x;
+    int32_t ref_y;
+} Cons32GfxBackground;
+
+typedef struct {
+    int32_t x;
+    int32_t y;
+    int32_t pivot_x;
+    int32_t pivot_y;
+    uint32_t tile;
+    uint32_t width;
+    uint32_t height;
+    uint32_t flags;
+    uint32_t priority;
+    uint32_t bank;
+    Cons32GfxMatrix matrix;
+    Cons32GfxRect box;
+} Cons32GfxSprite;
+
+typedef struct {
+    uint32_t control;
+    int32_t x;
+    int32_t y;
+    Cons32GfxRect clip;
+    uint32_t key;
+} Cons32GfxComposition;
+
+Cons32DeviceStatus gfx_open(uint32_t mode, uint32_t flags);
+Cons32DeviceStatus gfx_close(void);
+Cons32DeviceStatus gfx_present(uint32_t *fence);
+Cons32DeviceStatus gfx_reveal(void);
+Cons32DeviceStatus gfx_wait_frame(uint32_t *frame);
+
+Cons32DeviceStatus gfx_clip(int32_t x, int32_t y, uint32_t width, uint32_t height);
+Cons32DeviceStatus gfx_pixel(int32_t x, int32_t y, uint32_t color);
+Cons32DeviceStatus gfx_hline(int32_t x, int32_t y, uint32_t width, uint32_t color);
+Cons32DeviceStatus gfx_vline(int32_t x, int32_t y, uint32_t height, uint32_t color);
+Cons32DeviceStatus gfx_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t color);
+Cons32DeviceStatus gfx_rect(int32_t x, int32_t y, uint32_t width, uint32_t height, uint32_t color);
+Cons32DeviceStatus gfx_fill(int32_t x, int32_t y, uint32_t width, uint32_t height, uint32_t color);
+Cons32DeviceStatus gfx_buffered_bands(const Cons32GfxBand *bands, uint32_t count);
+Cons32DeviceStatus gfx_palette_set(uint32_t index, uint32_t rgb);
+Cons32DeviceStatus gfx_palette_get(uint32_t index, uint32_t *rgb);
+
+Cons32DeviceStatus gfx_tile_upload(uint32_t first, const uint8_t *bytes, uint32_t length);
+Cons32DeviceStatus gfx_map_upload(uint32_t layer, uint32_t first,
+                                  const uint16_t *entries, uint32_t length);
+Cons32DeviceStatus gfx_scene_palette_set(uint32_t index, uint32_t rgb);
+Cons32DeviceStatus gfx_scene_palette_get(uint32_t index, uint32_t *rgb);
+Cons32DeviceStatus gfx_scene_size(uint32_t width, uint32_t height, uint32_t backdrop);
+Cons32DeviceStatus gfx_scene_background(uint32_t layer, const Cons32GfxBackground *background);
+Cons32DeviceStatus gfx_scene_sprite(uint32_t index, const Cons32GfxSprite *sprite);
+Cons32DeviceStatus gfx_sprites_disable(uint32_t first, uint32_t count);
+Cons32DeviceStatus gfx_scene_compose(const Cons32GfxComposition *composition);
+Cons32DeviceStatus gfx_scene_submit(uint32_t *fence);
+Cons32DeviceStatus gfx_scene_poll(uint32_t fence);
+Cons32DeviceStatus gfx_scene_wait(uint32_t fence);
+
+Cons32DeviceStatus gfx_copper_begin(uint32_t domain);
+Cons32DeviceStatus gfx_copper_move(uint32_t line, uint32_t target, uint32_t value);
+Cons32DeviceStatus gfx_copper_commit(uint32_t *display_frame);
+Cons32DeviceStatus gfx_copper_disable(uint32_t domain, uint32_t *display_frame);
+
+int32_t gfx_sin(int32_t turns);
+int32_t gfx_cos(int32_t turns);
+Cons32DeviceStatus gfx_fixed_mul(int32_t a, int32_t b, int32_t *result);
+Cons32DeviceStatus gfx_matrix_mul(const Cons32GfxMatrix *a, const Cons32GfxMatrix *b,
+                                  Cons32GfxMatrix *result);
+Cons32DeviceStatus gfx_sprite_box(const Cons32GfxMatrix *matrix, uint32_t width, uint32_t height,
+                                  int32_t pivot_x, int32_t pivot_y, Cons32GfxRect *result);
+
+Cons32DeviceStatus gfx_bitmap_alloc(uint32_t width, uint32_t height, uint32_t *handle);
+Cons32DeviceStatus gfx_bitmap_free(uint32_t handle);
+Cons32DeviceStatus gfx_bitmap_upload(uint32_t handle, const uint8_t *bytes,
+                                     uint32_t length, uint32_t stride);
+Cons32DeviceStatus gfx_blit(const Cons32GfxBlit *request);
+Cons32DeviceStatus gfx_blit_key(const Cons32GfxBlit *request);
+Cons32DeviceStatus gfx_text(int32_t x, int32_t y, const uint8_t *glyphs, uint32_t length,
+                            uint32_t color, uint32_t background);
+Cons32DeviceStatus gfx_font_reload(void);
+
+Cons32DeviceStatus gfx_damage_add(const Cons32GfxRect *area);
+Cons32DeviceStatus gfx_damage_read(Cons32GfxRect *areas, uint32_t capacity, uint32_t *count,
+                                   uint32_t *generation);
+Cons32DeviceStatus gfx_damage_ack(uint32_t generation);
+
+Cons32DeviceStatus gfx_open_begin(uint32_t mode, uint32_t flags);
+Cons32DeviceStatus gfx_close_begin(void);
+Cons32DeviceStatus gfx_present_begin(void);
+Cons32DeviceStatus gfx_wait_frame_begin(void);
+Cons32DeviceStatus gfx_copper_commit_begin(void);
+Cons32DeviceStatus gfx_copper_off_begin(uint32_t domain);
+Cons32DeviceStatus gfx_fill_begin(int32_t x, int32_t y, uint32_t width, uint32_t height,
+                                  uint32_t color);
+Cons32DeviceStatus gfx_rect_begin(int32_t x, int32_t y, uint32_t width, uint32_t height,
+                                  uint32_t color);
+Cons32DeviceStatus gfx_line_begin(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t color);
+Cons32DeviceStatus gfx_bitmap_upload_begin(uint32_t handle, uint32_t length, uint32_t stride);
+Cons32DeviceStatus gfx_blit_begin(const Cons32GfxBlit *request, uint32_t keyed);
+Cons32DeviceStatus gfx_text_begin(int32_t x, int32_t y, uint32_t length, uint32_t color,
+                                  uint32_t background);
+
+Cons32DeviceStatus gfx_progress(Cons32GfxProgress *progress);
+Cons32DeviceStatus gfx_step(const uint8_t *slice, uint32_t length, uint32_t *result);
+Cons32DeviceStatus gfx_cancel(void);
+
+#endif

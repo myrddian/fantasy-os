@@ -50,14 +50,21 @@ void free(void *ptr)
 }
 
 /* calloc and realloc hold the lock only while they change the heap: their clear and copy run
- * outside it (compiler/runtime/buddy_resize.c). */
+ * outside it (compiler/runtime/buddy_resize.c). The real unlock callback is installed last;
+ * before then or under a program's own start-up, these calls have no heap. */
 void *calloc(size_t count, size_t size)
 {
+    if (heap.unlock != &ProgramUnlock) {
+        return NULL;
+    }
     return cons32_buddy_calloc(&heap, count, size);
 }
 
 void *realloc(void *ptr, size_t size)
 {
+    if (heap.unlock != &ProgramUnlock) {
+        return NULL;
+    }
     return cons32_buddy_realloc(&heap, ptr, size);
 }
 

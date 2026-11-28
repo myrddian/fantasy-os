@@ -32,6 +32,7 @@ Source :: struct {
 // `.word` become available and only labels are checked (spec/isa/native-v2.md#native-image).
 // `.version 3` is the same with SETTVEC and a C32N v3 header (spec/isa/native-v3.md), and
 // `.version 4` switches to its RAM-dependent layout. V5 adds PAIRSET and RDCTX 8–10.
+// `.version 5.1` adds the block operations and selects their microprogram.
 assemble :: proc(source: string, output: []byte) -> (int, Diagnostic) {
 	context.allocator = context.temp_allocator
 	state := Source {
@@ -63,6 +64,8 @@ assemble :: proc(source: string, output: []byte) -> (int, Diagnostic) {
 		copy(output, native.HEADER_V4)
 	case 5:
 		copy(output, native.HEADER_V5)
+	case native.VERSION_V5_1:
+		copy(output, native.HEADER_V5_1)
 	case:
 		copy(output, native.HEADER)
 		return native.HEADER_BYTES + state.size, validate_v1(&state)
@@ -118,6 +121,9 @@ assemble_line :: proc(state: ^Source, raw_line: string, line: int) -> string {
 	if op > native.Opcode.SETTVEC && state.version < 5 {
 		return "Instruction requires .version 5"
 	}
+	if op > native.Opcode.PAIRSET && state.version != native.VERSION_V5_1 {
+		return "Instruction requires .version 5.1"
+	}
 	kind := native.operand_kind(op)
 	if has_operand != (kind != .None) {
 		return "Incorrect number of operands"
@@ -126,13 +132,19 @@ assemble_line :: proc(state: ^Source, raw_line: string, line: int) -> string {
 }
 
 directive_version :: proc(state: ^Source, operand: string, has_operand: bool) -> string {
-	if !has_operand || len(operand) != 1 || operand[0] < '1' || operand[0] > '5' {
-		return "Expected .version 1, 2, 3, 4 or 5"
+	version := 0
+	if has_operand && operand == "5.1" {
+		version = native.VERSION_V5_1
+	} else if has_operand && len(operand) == 1 && operand[0] >= '1' && operand[0] <= '5' {
+		version = int(operand[0] - '0')
+	}
+	if version == 0 {
+		return "Expected .version 1, 2, 3, 4, 5 or 5.1"
 	}
 	if state.size != 0 || len(state.labels) != 0 {
 		return ".version must precede the first instruction"
 	}
-	state.version = int(operand[0] - '0')
+	state.version = version
 	return ""
 }
 

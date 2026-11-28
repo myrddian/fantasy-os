@@ -20,7 +20,8 @@ void image_write_c32n(Image *im, Buffer *b, int version)
     char header[8] = { 'C', '3', '2', 'N', 0, 0, 0, 0 };
     int i;
 
-    header[4] = (char)version;
+    header[4] = (char)(version & 0xff);
+    header[5] = (char)(version >> 8);
     buf_put(b, header, sizeof header);
     for (i = 0; i < im->count; i++) {
         const Insn *in = &im->code[i];

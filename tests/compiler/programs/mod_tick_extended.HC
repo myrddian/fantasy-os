@@ -1,12 +1,14 @@
 // expect: 0x600D
-// with: ../../../system/sound/mod_parse.HC
-// with: ../../../system/sound/mod_period.HC
-// with: ../../../system/sound/mod_effects.HC
-// with: ../../../system/sound/mod_tick.HC
-#include "mod_fixture.h"
+// with: ../../../system/libsnd/mod_parse.c
+// with: ../../../system/libsnd/mod_period.c
+// with: ../../../system/libsnd/mod_effects.c
+// with: ../../../system/libsnd/mod_tick.c
+// with: ../../../system/libsnd/mod_channels.c
+// with: units/mod_device_fixture.c
+#include "mod_replay_fixture.h"
 
 static U8 Data[1084 + 1024 + 64];
-static class ModSong Song;
+static ModSong Song;
 
 static U0 Score()
 {
@@ -57,7 +59,7 @@ I32 main()
     if (!ModParse(&Song, Data, sizeof(Data))) {
         return 1;
     }
-    ModLayout(&Song, 64);
+    ModLoadSamples(&Song, Data);
     ModStart(&Song);
     if (!DelayedNoteAndCut()) {
         return 2;

@@ -1,0 +1,21 @@
+; Native stack ISA v5.1. The original v5 image is assembled separately.
+; A20 preserves the RAM size when WRCTX changes A17.
+.traps trap_
+.include "vectors.uasm"
+    PASS_L A13 ZERO FLAGS JMP interrupt
+    JMP fault_v5_1
+init:
+.include "init-read-ram.uasm"
+    PASS_L A17 ZERO -> A20
+.include "init-ram-layout.uasm"
+.include "core.uasm"
+.include "memory.uasm"
+.include "arithmetic.uasm"
+.include "divide.uasm"
+.include "frames.uasm"
+.include "context.uasm"
+.include "trap.uasm"
+.include "pair-context.uasm"
+.include "fault-context-v5.1.uasm"
+.include "block-entry.uasm"
+.include "block-transfer.uasm"

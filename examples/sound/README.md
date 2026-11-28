@@ -34,12 +34,13 @@ with `M.K.`, `M!K!` and `4CHN` for four channels, or `8CHN` for eight. It clamps
 of a sample and plays loops shorter than eight points as one-shots. Samples are read into the
 2 MiB sample RAM in chunks. Instruments that do not fit are silent and the player prints
 `modplay: sample RAM full; some instruments are silent`. Malformed headers and truncated files
-print `modplay: invalid or truncated MOD` before accessing the sound device. The order list wraps
+print `modplay: invalid or truncated MOD` before writing any samples. The order list wraps
 to the start and F00 ends playback.
 
-The player uses the kernel's 10 ms `TaskSleep` tick. It carries fractional intervals across
-tracker ticks and sleeps to cumulative deadlines, so tempo changes do not accumulate rounding
-drift. Scheduling can delay a deadline. The default is six ticks per row at 125 BPM, or 20 ms
+MODPLAY and Copper Steps use the same tracker in LIBSND. On version 5.0 they wake on the
+kernel's 10 ms scheduler tick. They preserve cumulative deadlines in guest edges with exact
+remainders at steady tempo and Q0.32 precision across tempo changes. Scheduling can delay
+playback. The default is six ticks per row at 125 BPM, or 20 ms
 per tracker tick. A sample number without a note stages a swap at the active sample's next end.
 Selecting an instrument immediately sets the finetune table for subsequent effects. A pattern
 delay adds whole rows' worth of ticks without reading new notes, and slides and vibrato continue
@@ -59,3 +60,19 @@ within the period table. Sample offsets past the playable sample range are silen
 `make test-sound-software` checks the generated MOD and drives both programs through the kernel
 with MCP. `make test-compiler` exercises the tracker core. `make test-desktop` also runs both
 programs through the SDL presentation and audio loop with dummy drivers.
+
+## Play an effect during music
+
+Build the HolyC32 [example](mod-effects.HC) with the same LIBSND object that ships on the guest disk.
+
+```sh
+make build/cons32-desktop build/kernel.c32n build/system.img
+build/cons32cc -c -I kernel/include examples/sound/mod-effects.HC -o build/mod-effects.o
+build/cons32-ld --libc build/libc.o -o build/MODEFFECT build/mod-effects.o build/libsnd.o
+cp build/system.img build/music-effects.img
+build/cons32-disk build/music-effects.img put build/MODEFFECT /BIN/MODEFFECT
+build/cons32-desktop --disk build/music-effects.img build/kernel.c32n
+```
+
+At the guest prompt, enter `run modeffect`. Press a key to play a short sample over Copper Steps,
+or Ctrl-C to return to the shell. [LIBSND ABI](../../spec/abi/libsnd-v1.md)

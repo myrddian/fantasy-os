@@ -1,7 +1,7 @@
 #!/bin/sh
 # Usage: tools_text.sh MCP KERNEL.c32n DISK-TOOL SYSTEM-IMG
 # The text tools in /BIN (system/tools, ADR 0015): HEXDUMP and GREP, run from the shell on the real
-# kernel through MCP, on a scratch copy of the system disk that holds small files in /D and a 2 MiB
+# kernel through MCP, on a scratch disk with the installed tools, small files in /D and a 2 MiB
 # file in /B. Each command's output is checked as the lines that follow the last echo of
 # "<prompt> <command>" on the screen. HEXDUMP's output on the big file is compared with a dump the
 # host makes from the same bytes, and GREP's with the host's grep.
@@ -60,7 +60,16 @@ printf 'no match here\nKERNEL two' >"$scratch/other.txt" # no newline after the 
 seq 1 400000 | head -c 2097152 >"$scratch/big.bin"
 [ "$(wc -c <"$scratch/big.bin")" -eq 2097152 ] || fail "big.bin is not 2 MiB"
 img=$scratch/tools.img
-cp "$system_img" "$img"
+# Keep the full 2 MiB fixture independent of unrelated programs and demos on the system disk.
+"$disk_tool" "$img" format
+"$disk_tool" "$img" mkdir /BIN
+"$disk_tool" "$img" mkdir /SYS
+"$disk_tool" "$system_img" get /SYS/BOOT.CFG "$scratch/BOOT.CFG"
+"$disk_tool" "$img" put "$scratch/BOOT.CFG" /SYS/BOOT.CFG
+for program in SHELL HEXDUMP GREP; do
+    "$disk_tool" "$system_img" get "/BIN/$program" "$scratch/$program"
+    "$disk_tool" "$img" put "$scratch/$program" "/BIN/$program"
+done
 "$disk_tool" "$img" mkdir /D
 "$disk_tool" "$img" put "$scratch/twenty.bin" /D/TWENTY.BIN
 "$disk_tool" "$img" put "$scratch/notes.txt" /D/NOTES.TXT

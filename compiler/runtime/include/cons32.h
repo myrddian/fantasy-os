@@ -1,7 +1,7 @@
 #ifndef CONS32_PLATFORM_H
 #define CONS32_PLATFORM_H
 
-/* The CONS-32 platform: device registers and windows (spec/devices/mmio-v7.md),
+/* The CONS-32 platform: device registers and windows (spec/devices/mmio-v8.md),
  * the text console and the Print helper. Plain C: every register is a volatile pointer. */
 
 #include <stdarg.h>

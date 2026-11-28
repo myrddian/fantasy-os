@@ -5,7 +5,7 @@
  * handler can enter a task-local recovery continuation on fresh stacks. Other traps are recorded,
  * kill the task and run the next one. A trap in the idle task is a panic. */
 
-/* Word indexes of the 76-byte trap frame (spec/isa/native-v3.md#trap-frame). */
+/* Word indexes of the trap frame (spec/isa/native-v3.md and spec/isa/native-v5.1.md). */
 enum {
     FRAME_STATUS,
     FRAME_REASON,
@@ -26,6 +26,9 @@ enum {
     FRAME_TRAP_RS_LIMIT,
     FRAME_TRAP_RS_BASE,
     FRAME_TRAP_RSP,
+#if __CONS32_PROFILE__
+    FRAME_REFUSAL_CAUSE,
+#endif
     FRAME_WORDS
 };
 
@@ -105,6 +108,10 @@ static void record_crash(const Task *task)
     }
     record[CRASH_BACKTRACE_COUNT] =
         backtrace(task->entry->id, trap_frame[FRAME_FP], &record[CRASH_BACKTRACE]);
+#if __CONS32_PROFILE__
+    record[CRASH_REFUSAL_CAUSE] = trap_frame[FRAME_REASON] == KTRAP_DEVICE_REFUSAL ?
+                                  trap_frame[FRAME_REFUSAL_CAUSE] : 0;
+#endif
     record[CRASH_SEQUENCE]++;
 }
 
@@ -132,7 +139,13 @@ static bool can_recover(const Task *task)
     return guard->recovery_entry != 0 && guard->pc == trap_frame[FRAME_PC] && reason < 32u &&
            ((1u << reason) & guard->reason_mask) != 0 && trap_frame[FRAME_STATUS] == 1 &&
            trap_frame[FRAME_IE] == 1 && sched_trap_recoverable() && !fs_call_active(task) &&
-           original_stacks(task->entry->id);
+           original_stacks(task->entry->id)
+#if __CONS32_PROFILE__
+           && (reason != KTRAP_DEVICE_REFUSAL ||
+               trap_guard_device_matches(task, trap_frame[FRAME_FAULT_ADDRESS],
+                                         trap_frame[FRAME_REFUSAL_CAUSE]))
+#endif
+           ;
 }
 
 /* Called on the trap stack with interrupts off and the scheduler unlocked. The context switch
@@ -146,6 +159,12 @@ static void recover(Task *task)
     KTrapResult *result = &task->trap_result;
 
     task->trap_guard.recovery_entry = 0;
+#if __CONS32_PROFILE__
+    task->trap_guard_address = 0;
+    task->trap_guard_opcode = 0;
+    task->trap_refusal_cause = trap_frame[FRAME_REASON] == KTRAP_DEVICE_REFUSAL ?
+                              trap_frame[FRAME_REFUSAL_CAUSE] : 0;
+#endif
     result->reason = trap_frame[FRAME_REASON];
     result->pc = trap_frame[FRAME_PC];
     result->npc = trap_frame[FRAME_NPC];
@@ -158,8 +177,15 @@ static void recover(Task *task)
     task->context[CONTEXT_PAIR_BASE] = pair_base;
     task->context[CONTEXT_PAIR_CURSOR] = pair_cursor;
     task->context[CONTEXT_PAIR_LIMIT] = pair_limit;
+#if __CONS32_PROFILE__
+    task->context[CONTEXT_FAULT_COUNT] = __builtin_rdctx(11);
+    task->context[CONTEXT_FAULT_FIRST] = __builtin_rdctx(12);
+    task->context[CONTEXT_FAULT_KIND] = __builtin_rdctx(13);
+    task->context[CONTEXT_FAULT_CONTROL] = __builtin_rdctx(14);
+    task->context[CONTEXT_CLOCK_HIGH_LATCH] = __builtin_rdctx(17);
+#endif
     trap_frame[FRAME_STATUS] = 0;
-    __builtin_switch_context_v5(0, task->context);
+    switch_task_context(0, task->context);
     Panic("KernelTrap: recovery returned");
 }
 

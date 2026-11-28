@@ -19,6 +19,14 @@ static bool in_bank(uint32_t offset, uint32_t base, uint32_t count, uint32_t las
            offset % BANK_STRIDE <= last_register;
 }
 
+bool sound_register_mapped(uint32_t offset)
+{
+    return !(offset & 3u) &&
+           (offset <= FILTER_MODE ||
+            in_bank(offset, CHANNEL, CONS32_SOUND_CHANNEL_COUNT, 0x20) ||
+            in_bank(offset, VOICE, CONS32_SOUND_VOICE_COUNT, 0x24));
+}
+
 static uint64_t sound_read_register(const uint8_t *state, uint32_t offset)
 {
     if (offset & 3u) {
@@ -115,9 +123,9 @@ uint64_t sound_register_access(uint8_t *state, uint32_t offset, bool write, uint
     } else if (in_bank(offset, VOICE, CONS32_SOUND_VOICE_COUNT, 0x1c)) {
         accepted = sound_voice_write(state, (offset - VOICE) / BANK_STRIDE, reg, data);
     } else {
-        accepted = false;
+        return sound_register_mapped(offset) ? BUS_REFUSAL(DIRECTION) : BUS_FAILURE;
     }
-    return accepted ? CONS32_BUS_READY : BUS_FAILURE;
+    return accepted ? CONS32_BUS_READY : BUS_REFUSAL(VALUE);
 }
 
 uint32_t cons32_sound_peek(const uint8_t *state, uint32_t offset, uint32_t *value)

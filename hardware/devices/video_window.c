@@ -31,13 +31,13 @@ static uint64_t copper_window(uint8_t *state, uint32_t offset, bool write, uint3
                               uint32_t lanes)
 {
     if (write && copper_bank_locked(state, offset / CONS32_COPPER_BANK_BYTES)) {
-        return BUS_FAILURE;
+        return BUS_REFUSAL(LOCKED);
     }
     return device_transfer_bytes(state + CONS32_COPPER_BANK_OFFSET + offset, write, data, lanes);
 }
 
-uint64_t cons32_video_bus(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
-                          uint32_t lanes, uint32_t waited)
+static uint64_t video_access(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
+                             uint32_t lanes, uint32_t waited)
 {
     if (command == CONS32_BUS_IDLE) {
         return 0;
@@ -72,4 +72,19 @@ uint64_t cons32_video_bus(uint8_t *state, uint32_t command, uint32_t address, ui
                                      lanes);
     }
     return BUS_FAILURE;
+}
+
+uint64_t cons32_video_bus_profile(uint8_t *state, uint32_t command, uint32_t address,
+                                  uint32_t data, uint32_t lanes, uint32_t waited,
+                                  uint32_t profile)
+{
+    uint64_t reply = video_access(state, command, address, data, lanes, waited);
+    return device_bus_reply(reply, profile, command == CONS32_BUS_WRITE, lanes);
+}
+
+uint64_t cons32_video_bus(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
+                          uint32_t lanes, uint32_t waited)
+{
+    return cons32_video_bus_profile(state, command, address, data, lanes, waited,
+                                    CONS32_BUS_PROFILE_LEGACY);
 }

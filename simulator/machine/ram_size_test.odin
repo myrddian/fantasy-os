@@ -4,7 +4,7 @@ import "core:strings"
 import "core:testing"
 import cpu "cons32:simulator/bindings"
 
-// RAM size at run time (bus memory v5, peripherals v7) and snapshot v10.
+// RAM size at run time (bus memory v5, peripherals v8) and snapshot v11.
 
 @(private = "file")
 MIB_32 :: 0x02000000
@@ -115,7 +115,7 @@ parse_ram_mib_bounds :: proc(t: ^testing.T) {
 }
 
 @(test)
-snapshot_v9_round_trips_at_32_mib :: proc(t: ^testing.T) {
+snapshot_v11_round_trips_at_32_mib :: proc(t: ^testing.T) {
 	system, fork, small: Machine
 	if !testing.expect(t, init(&system, ram_bytes = MIB_32)) {
 		return
@@ -135,7 +135,7 @@ snapshot_v9_round_trips_at_32_mib :: proc(t: ^testing.T) {
 	defer delete(snapshot)
 	testing.expect_value(t, len(snapshot), 40_384_780 + MIB_32)
 	testing.expect(t, save_snapshot(&system, snapshot))
-	testing.expect_value(t, string(snapshot[:12]), "C32S\x0a\x00\x00\x00\x00\x00\x00\x02")
+	testing.expect_value(t, string(snapshot[:12]), "C32S\x0b\x00\x00\x00\x00\x00\x00\x02")
 	testing.expect(t, restore_snapshot(&fork, snapshot))
 	testing.expect(t, inspect(&fork) == inspect(&system))
 	expect_ram(t, &fork, MIB_32 - 4, {0xA5A5A5A5})

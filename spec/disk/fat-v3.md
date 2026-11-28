@@ -1,6 +1,6 @@
 # FAT-simple disk format v3
 
-Version 3 of the file system, on the 32 MiB block medium of [peripherals v7](../devices/mmio-v7.md): 65,536 sectors of 512 bytes, LBA 0 to 65,535. It follows [ADR 0020](../../docs/adr/0020-32mib-disk.md). It is [FAT v2](fat-v2.md) with a larger table, so that one-sector clusters and 16-bit table entries fill the medium.
+Version 3 of the file system, on the 32 MiB block medium of [peripherals v8](../devices/mmio-v8.md): 65,536 sectors of 512 bytes, LBA 0 to 65,535. It follows [ADR 0023](../../docs/adr/0023-32mib-disk.md). It is [FAT v2](fat-v2.md) with a larger table, so that one-sector clusters and 16-bit table entries fill the medium.
 
 FAT v2, and [FAT v1](fat-v1.md) for the parts that v2 keeps, define everything that this document does not change: the 64-byte entries, the 40-byte names and their case rule, the change stamps and the counter, the allocation order, the cluster chain rules, the subdirectory growth rule, the path syntax and the order of effects of every operation. The host tool `cons32-disk` and the kernel implement v3 independently and must produce byte-identical images, stamps and counter included, for the same operations. All multi-byte fields are little-endian.
 

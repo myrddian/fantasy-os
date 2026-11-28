@@ -5,7 +5,7 @@ import "core:strings"
 import "core:testing"
 import cpu "cons32:simulator/bindings"
 
-// The disk window of peripherals v7: the sector buffer, then LBA, STATUS and COMMAND.
+// The disk window of peripherals v8: the sector buffer, then LBA, STATUS and COMMAND.
 @(private = "file")
 DISK_WINDOW :: 0xF0054000
 @(private = "file")
@@ -125,7 +125,7 @@ disk_export_is_32_mib :: proc(t: ^testing.T) {
 	testing.expect_value(t, string(sector[508:]), "\x55\x66\x77\x88")
 }
 
-// A v10 snapshot carries the whole 32 MiB medium.
+// A v11 snapshot carries the whole 32 MiB medium.
 @(test)
 snapshot_carries_32_mib_medium :: proc(t: ^testing.T) {
 	system, fork: Machine
@@ -144,7 +144,7 @@ snapshot_carries_32_mib_medium :: proc(t: ^testing.T) {
 	defer delete(snapshot)
 	testing.expect_value(t, len(snapshot), 57_161_996)
 	testing.expect(t, save_snapshot(&system, snapshot))
-	testing.expect_value(t, string(snapshot[:8]), "C32S\x0a\x00\x00\x00")
+	testing.expect_value(t, string(snapshot[:8]), "C32S\x0b\x00\x00\x00")
 	if !testing.expect(t, restore_snapshot(&fork, snapshot)) {
 		return
 	}

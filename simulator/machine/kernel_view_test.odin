@@ -88,7 +88,7 @@ kernel_records_decode :: proc(t: ^testing.T) {
 		return
 	}
 	testing.expect_value(t, view.info, Kernel_Info{1, TEST_CRASH, TEST_TASKS, 64, TEST_SYMBOLS, 4, 1024, 2, 77,
-		V1_POOL_START, V1_POOL_END, system.ram_bytes, V1_SHIM_BLOCK})
+		V1_POOL_START, V1_POOL_END, system.ram_bytes, V1_SHIM_BLOCK, 0})
 	if testing.expect_value(t, len(view.symbols), 4) {
 		testing.expect_value(t, view.symbols[1], Kernel_Symbol{"malloc", 0x00400008, 0x3000})
 		testing.expect_value(t, view.symbols[3], Kernel_Symbol{"Gone", 0x00400018, 0})

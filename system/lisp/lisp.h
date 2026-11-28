@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <lisp_device_config.h>
 
 typedef uint32_t LispValue;
 typedef struct LispFrame LispFrame;
@@ -11,6 +12,9 @@ typedef struct LispProcess LispProcess;
 typedef struct LispExecution LispExecution;
 typedef struct LispHeap LispHeap;
 typedef struct LispModule LispModule;
+#ifdef LISP_DEVICE_BRIDGE
+typedef struct LispDevices LispDevices;
+#endif
 
 #define LISP_NIL 3u
 #define LISP_TRUE 7u
@@ -39,7 +43,10 @@ enum LispKind {
     LISP_CONDITION = 12,
     LISP_INTERPRETED_BODY = 16,
     LISP_BUILTIN = 17,
-    LISP_METHOD_BODY = 18
+    LISP_METHOD_BODY = 18,
+#ifdef LISP_DEVICE_BRIDGE
+    LISP_DEVICE_HANDLE = 19
+#endif
 };
 
 enum LispSymbolField {
@@ -72,6 +79,9 @@ typedef struct LispWorld {
     void (*debugger)(struct LispWorld *, LispProcess *);
     void (*resume_trap)(struct LispWorld *);
     LispExecution *execution;
+#ifdef LISP_DEVICE_BRIDGE
+    LispDevices *devices;
+#endif
     LispRootSpan roots[LISP_ROOT_SPANS];
     uint32_t root_count, gensym;
     uint32_t band_generation, band_slot;
@@ -148,6 +158,7 @@ LispValue lisp_arithmetic(LispWorld *world, char operation, LispValue arguments)
 LispValue lisp_integer_op(LispWorld *world, const char *name, LispValue arguments);
 LispValue lisp_list_op(LispWorld *world, const char *name, LispValue arguments);
 LispValue lisp_sequence_op(LispWorld *world, const char *name, LispValue arguments);
+LispValue lisp_sequence_range(LispWorld *, const char *, LispValue);
 LispValue lisp_vector(LispWorld *world, LispValue elements);
 bool lisp_eql(LispWorld *, LispValue, LispValue);
 bool lisp_equal(LispWorld *, LispValue, LispValue);

@@ -22,7 +22,7 @@ uint64_t irq_register_access(uint8_t *state, uint32_t offset, bool write, uint32
 {
     switch (offset) {
     case 0:
-        return write ? BUS_FAILURE : (CONS32_BUS_READY | reg_read(state, IRQ_PENDING));
+        return write ? BUS_REFUSAL(DIRECTION) : (CONS32_BUS_READY | reg_read(state, IRQ_PENDING));
     case 4:
         if (!write) {
             return CONS32_BUS_READY | reg_read(state, IRQ_ENABLE);
@@ -31,7 +31,7 @@ uint64_t irq_register_access(uint8_t *state, uint32_t offset, bool write, uint32
         return CONS32_BUS_READY;
     case 8:
         if (!write) {
-            return BUS_FAILURE;
+            return BUS_REFUSAL(DIRECTION);
         }
         reg_write(state, IRQ_PENDING, reg_read(state, IRQ_PENDING) & ~(data & IRQ_MASK));
         return CONS32_BUS_READY;

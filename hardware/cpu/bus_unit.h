@@ -15,7 +15,7 @@ typedef struct {
 typedef struct {
     uint32_t purpose;
     bool error;
-    uint32_t data, address;
+    uint32_t data, address, refusal;
 } BusOutcome;
 
 /* True when no transaction is latched. */

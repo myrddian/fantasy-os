@@ -33,6 +33,7 @@ static void boot(void)
 {
     memory_heap_init();
     cons32_console_init();
+    console_palette_init();
     memory_pool_init();
     task_init();
     symbols_init();
@@ -68,7 +69,7 @@ int _start(void)
     fill_null_page();
     slots_init();
     slots_fresh_context(0, &boot, 0, boot_context);
-    __builtin_switch_context_v5(0, boot_context);
+    switch_task_context(0, boot_context);
     return 0;
 }
 

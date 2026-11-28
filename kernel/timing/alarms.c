@@ -1,0 +1,108 @@
+#include "../timing.h"
+
+/* The head controls Timer 1. A blocked task belongs to exactly one wait queue,
+ * so its scheduler link is also its alarm link. Hold the scheduler lock throughout. */
+static Task *alarms;
+
+/* Open deadlines lie less than half of the full counter range apart, including
+ * when the high word wraps. The low words use ordinary order within an epoch. */
+static bool before(const KEdge *a, const KEdge *b)
+{
+    if (a->hi != b->hi) {
+        return (int32_t)(a->hi - b->hi) < 0;
+    }
+    return a->lo < b->lo;
+}
+
+static void refresh_alarm(void)
+{
+    KEdge now;
+
+    *CONS32_TIMER_PERIOD(1) = 0;
+    *CONS32_IRQ_ACK = IRQ_TIMER_1;
+    if (alarms == NULL) {
+        return;
+    }
+
+    clock_read(&now);
+    while (alarms != NULL && !before(&now, &alarms->alarm)) {
+        Task *task = alarms;
+
+        alarms = task->next;
+        sched_ready(task);
+    }
+    if (alarms != NULL) {
+        timer_arm(alarms->alarm.lo);
+    }
+}
+
+static void queue_alarm(Task *task, const KEdge *now, uint32_t delay)
+{
+    Task **at = &alarms;
+
+    task->alarm.lo = now->lo + delay;
+    task->alarm.hi = now->hi + (task->alarm.lo < now->lo);
+    while (*at != NULL && !before(&task->alarm, &(*at)->alarm)) {
+        at = &(*at)->next;
+    }
+    task->next = *at;
+    *at = task;
+    task->entry->state = TASK_BLOCKED;
+
+    if (at == &alarms) {
+        refresh_alarm();
+    }
+}
+
+static int32_t sleep(uint32_t value, bool absolute)
+{
+    Task *task;
+    KEdge now;
+    uint32_t delay;
+    const uint32_t half = 0x80000000u;
+    int32_t result = 0;
+
+    kernel_lock();
+    task = sched_current();
+    clock_read(&now);
+    delay = absolute ? value - now.lo : value;
+    if (delay == half || (!absolute && delay > half)) {
+        result = KERR_INVALID;
+    } else if (delay != 0 && delay < half && task->entry->id != 0) {
+        queue_alarm(task, &now, delay);
+        Schedule();
+    }
+    kernel_unlock();
+    return result;
+}
+
+int32_t SleepEdges(uint32_t edges)
+{
+    return edges == 0 ? 0 : sleep(edges, false);
+}
+
+int32_t SleepUntil(uint32_t deadline)
+{
+    return sleep(deadline, true);
+}
+
+void alarm_interrupt(void)
+{
+    refresh_alarm();
+}
+
+void alarm_task_end(Task *task)
+{
+    Task **at = &alarms;
+
+    while (*at != NULL && *at != task) {
+        at = &(*at)->next;
+    }
+    if (*at == task) {
+        *at = task->next;
+        task->next = NULL;
+        if (at == &alarms) {
+            refresh_alarm();
+        }
+    }
+}

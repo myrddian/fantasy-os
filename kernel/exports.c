@@ -63,6 +63,9 @@ const KExport kernel_exports[] = {
     { "TrapTake", &TrapTake },
     { "ProgramLock", &ProgramLock },
     { "ProgramUnlock", &ProgramUnlock },
+#if __CONS32_PROFILE__
+#include "profile_exports.h"
+#endif
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

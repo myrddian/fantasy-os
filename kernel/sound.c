@@ -1,4 +1,4 @@
-#include "kernel.h"
+#include "timing.h"
 
 /* The owner holds a cooperative claim until task_release. MMIO remains available to standalone
  * programs. The kernel keeps no pointers to guest code and runs the cleanup with the lock held. */
@@ -21,6 +21,13 @@ int32_t SoundAcquire(void)
     kernel_unlock();
     return result;
 }
+
+#if __CONS32_PROFILE__
+bool sound_owned(const Task *task)
+{
+    return owner == task;
+}
+#endif
 
 void sound_task_end(Task *task)
 {

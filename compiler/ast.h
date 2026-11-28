@@ -57,7 +57,7 @@ typedef enum NodeKind {
     ND_COMPOUND_LIT, /* obj initialised by init, then used as an lvalue */
     ND_VA_START,     /* va_start(lhs, ...): lhs is the va_list lvalue */
     ND_VA_ARG,       /* va_arg(lhs, type) */
-    ND_NATIVE,       /* value is an Op applied to lhs and rhs when set, e.g. FIX or EI; for
+    ND_NATIVE,       /* value is an Op applied to lhs, rhs and args when set; for
                         RDCTX lhs is the ND_NUM operand word instead */
     ND_SWITCH_CONTEXT, /* context switch: obj stashes pointers and value selects the variant */
     /* statements */
@@ -166,7 +166,7 @@ struct Node {
     Member *member;   /* ND_MEMBER */
     NodeKind binop;   /* ND_ASSIGN_OP, ND_POST_OP: ND_ADD, ND_SUB, ... ND_SHR */
     Type *op_type;    /* ND_ASSIGN_OP, ND_POST_OP: the type the operation is done in */
-    Node *args;       /* ND_CALL: converted arguments linked by next */
+    Node *args;       /* ND_CALL: linked arguments; ND_NATIVE: third operand */
     int arg_count;
     Type *func_type;  /* ND_CALL: the callee's function type */
     Init *init;       /* ND_DECL (NULL without an initializer), ND_COMPOUND_LIT */
@@ -208,7 +208,7 @@ typedef struct Program {
     Unit *units;
     int unit_count;
     int next_id;
-    int isa; /* the native ISA version of the image, 2 to 5 (--isa=) */
+    int isa; /* --isa= C32N version and profile */
 } Program;
 
 /* ast.c */

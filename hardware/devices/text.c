@@ -32,7 +32,7 @@ uint64_t text_register_access(uint8_t *state, uint32_t offset, bool write, uint3
     }
     if (slot == MODE) {
         if (data >= TEXT_MODES) {
-            return BUS_FAILURE;
+            return BUS_REFUSAL(VALUE);
         }
         reg_write(state, slot, data);
     } else {

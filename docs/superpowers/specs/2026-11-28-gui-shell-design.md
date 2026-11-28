@@ -104,6 +104,19 @@ These would count as failures even if everything else worked:
   - History is kept per user. Tab completes names and paths.
   - Saved commands live in a plain-text file in the home directory, editable by hand. `save NAME` stores the last command, and `NAME` runs it.
   - Each command opens a new pane whose console the program inherits. The pane closes, or keeps its last output, when the program ends (*call*: it keeps its output until closed).
+- **The Friendly theme's colour roles,** from the PICO-8-style 16 colours. Every pane uses the same chrome, and palette colours appear only in content.
+
+  | Role | Colour |
+  | --- | --- |
+  | Desktop | dark grey `5f574f` |
+  | Top and bottom bars | red `ff004d`, with light text `fff1e8` |
+  | Frame icons | light on dark purple `7e2553`, the current one inverted |
+  | Pane title strips | light grey `c2c3c7`, with dark-blue text `1d2b53` |
+  | Pane bodies | dark blue `1d2b53` |
+  | Command line | black |
+  | Primary action, cursor and highlight | yellow `ffec27`, and red for the text cursor |
+  | Pixel font | uppercase labels, as in PICO-8 |
+
 - **Themes** are data files in `/SYS/THEMES/` (*call*). Each holds colours, a font choice, border style and icons, and is switched from the frame bar or with a command.
 - **The home directory** is `/HOME/NAME/`, with the user chosen in `/SYS/BOOT.CFG` (*call*: one user for now, no login).
 

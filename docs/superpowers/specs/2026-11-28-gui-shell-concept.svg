@@ -35,47 +35,65 @@
 <rect x="0" y="684" width="1000" height="36" fill="#000"/>
 <text x="8" y="708" fill="#fff">ENZO · Lisp mode · task 4 ROBOLISP · 60 fps · 31.2 MiB free</text>
 </g>
-<text x="20" y="824" font-family="Helvetica, Arial, sans-serif" font-size="22" fill="#222">CONS-32 GUI shell — Friendly theme</text>
-<g transform="translate(20,840)">
-<rect width="1000" height="740" rx="18" fill="#1d2b53"/>
-<g font-family="Helvetica, Arial, sans-serif" font-size="18">
-<rect x="14" y="12" width="96" height="34" rx="14" fill="#ff004d"/><text x="34" y="36" fill="#fff">Lisp</text>
-<rect x="120" y="12" width="110" height="34" rx="14" fill="#29adff"/><text x="142" y="36" fill="#1d2b53">HolyC</text>
-<rect x="240" y="12" width="118" height="34" rx="14" fill="#00e436"/><text x="260" y="36" fill="#1d2b53">Sprites</text>
-<rect x="368" y="12" width="104" height="34" rx="14" fill="#ffa300"/><text x="390" y="36" fill="#1d2b53">Synth</text>
-<rect x="482" y="12" width="96" height="34" rx="14" fill="#ff77a8"/><text x="504" y="36" fill="#1d2b53">Tiles</text>
-<rect x="588" y="12" width="96" height="34" rx="14" fill="#83769c"/><text x="610" y="36" fill="#fff1e8">Files</text>
+<text x="20" y="824" font-family="Helvetica, Arial, sans-serif" font-size="22" fill="#222">CONS-32 GUI shell — Friendly theme (PICO-8 / MicroOS style)</text>
+<g transform="translate(20,840)" font-family="Menlo, Consolas, monospace" font-size="16">
+<rect width="1000" height="740" fill="#5f574f"/>
+<rect width="1000" height="40" fill="#ff004d"/>
+<text x="14" y="27" fill="#fff1e8">CONS-32</text>
+<g>
+<rect x="150" y="7" width="26" height="26" fill="#fff1e8"/><text x="155" y="26" fill="#ff004d">()</text>
+<rect x="184" y="7" width="26" height="26" fill="#7e2553"/><text x="190" y="26" fill="#fff1e8">C</text>
+<rect x="218" y="7" width="26" height="26" fill="#7e2553"/><rect x="224" y="13" width="14" height="14" fill="#fff1e8"/>
+<rect x="252" y="7" width="26" height="26" fill="#7e2553"/><text x="256" y="26" fill="#fff1e8">~</text>
+<rect x="286" y="7" width="26" height="26" fill="#7e2553"/><rect x="291" y="12" width="7" height="7" fill="#fff1e8"/><rect x="300" y="21" width="7" height="7" fill="#fff1e8"/>
+<rect x="320" y="7" width="26" height="26" fill="#7e2553"/><text x="324" y="26" fill="#fff1e8">=</text>
 </g>
-<rect x="14" y="60" width="540" height="300" rx="12" fill="#000" stroke="#ff004d" stroke-width="4"/>
-<rect x="14" y="60" width="540" height="32" rx="10" fill="#ff004d"/><text x="28" y="82" fill="#fff">Lisp world</text>
-<text x="28" y="122" fill="#c2c3c7">&gt; (load "PLAY.LSP")</text>
-<text x="28" y="148" fill="#00e436">; loaded, 12 definitions</text>
-<text x="28" y="174" fill="#c2c3c7">&gt; (kick ball)</text>
-<text x="28" y="200" fill="#ffec27">GOAL!</text><text x="28" y="226" fill="#c2c3c7">&gt; _</text>
-<rect x="568" y="60" width="418" height="300" rx="12" fill="#000" stroke="#00e436" stroke-width="4"/>
-<rect x="568" y="60" width="418" height="32" rx="10" fill="#00e436"/><text x="582" y="82" fill="#1d2b53">Sprite editor · BALL</text>
-<circle cx="777" cy="228" r="100" fill="#fff1e8" stroke="#ff004d" stroke-width="16"/>
-<rect x="737" y="178" width="30" height="30" fill="#ff004d"/><rect x="797" y="238" width="30" height="30" fill="#ff004d"/>
-<rect x="14" y="374" width="540" height="230" rx="12" fill="#000" stroke="#83769c" stroke-width="4"/>
-<rect x="14" y="374" width="540" height="32" rx="10" fill="#83769c"/><text x="28" y="396" fill="#fff1e8">My files</text>
-<g font-family="Helvetica, Arial, sans-serif" font-size="16" fill="#fff1e8">
-<rect x="44" y="424" width="56" height="56" rx="10" fill="#ff004d"/><text x="48" y="500">PLAY</text>
-<rect x="144" y="424" width="56" height="56" rx="10" fill="#00e436"/><text x="152" y="500">BALL</text>
-<rect x="244" y="424" width="56" height="56" rx="10" fill="#ff77a8"/><text x="246" y="500">FIELD</text>
-<rect x="344" y="424" width="56" height="56" rx="10" fill="#ffa300"/><text x="352" y="500">KICK</text>
-<rect x="444" y="424" width="56" height="56" rx="10" fill="#29adff"/><text x="442" y="500">soccer</text>
+<text x="880" y="27" fill="#fff1e8">ENZO</text>
+<rect x="12" y="52" width="540" height="300" fill="#1d2b53"/>
+<rect x="12" y="52" width="540" height="24" fill="#c2c3c7"/><text x="20" y="70" fill="#1d2b53">LISP WORLD</text>
+<text x="24" y="104" fill="#fff1e8">&gt; (load "PLAY.LSP")</text>
+<text x="24" y="130" fill="#29adff">; loaded, 12 definitions</text>
+<text x="24" y="156" fill="#fff1e8">&gt; (kick ball)</text>
+<text x="24" y="182" fill="#ffec27">GOAL!</text>
+<text x="24" y="208" fill="#fff1e8">&gt; </text><rect x="50" y="194" width="10" height="18" fill="#ff004d"/>
+<rect x="564" y="52" width="424" height="300" fill="#1d2b53"/>
+<rect x="564" y="52" width="424" height="24" fill="#c2c3c7"/><text x="572" y="70" fill="#1d2b53">SPRITE · BALL</text>
+<g transform="translate(600,90)">
+<rect width="240" height="240" fill="#000"/>
+<circle cx="120" cy="120" r="100" fill="#fff1e8" stroke="#ff004d" stroke-width="16"/>
+<rect x="80" y="70" width="30" height="30" fill="#ff004d"/><rect x="140" y="130" width="30" height="30" fill="#ff004d"/>
 </g>
-<rect x="568" y="374" width="418" height="230" rx="12" fill="#000" stroke="#ffa300" stroke-width="4"/>
-<rect x="568" y="374" width="418" height="32" rx="10" fill="#ffa300"/><text x="582" y="396" fill="#1d2b53">Synth · KICK</text>
-<text x="584" y="436" fill="#ffa300">wave</text><text x="680" y="436" fill="#c2c3c7">pulse</text>
-<text x="584" y="464" fill="#ffa300">attack</text><text x="680" y="464" fill="#00e436">■■□□□□</text>
-<text x="584" y="492" fill="#ffa300">decay</text><text x="680" y="492" fill="#00e436">■■■■□□</text>
-<text x="584" y="520" fill="#ffa300">release</text><text x="680" y="520" fill="#00e436">■■□□□□</text>
-<rect x="584" y="540" width="86" height="30" rx="10" fill="#ffa300"/><text x="600" y="561" fill="#1d2b53">▶ play</text>
-<rect x="14" y="618" width="972" height="36" rx="10" fill="#000"/>
-<text x="28" y="642" fill="#fff1e8">$ soccer</text><text x="130" y="642" fill="#83769c">— runs your saved command</text>
-<text x="28" y="682" fill="#c2c3c7">Left: paint   Middle: pick colour   Right: menu</text>
-<rect x="14" y="696" width="972" height="32" rx="8" fill="#ffec27"/>
-<text x="28" y="718" fill="#1d2b53">ENZO · ROBOLISP running · 60 fps · 31.2 MiB free</text>
+<g transform="translate(856,90)">
+<rect width="24" height="24" fill="#000"/><rect y="24" width="24" height="24" fill="#1d2b53"/><rect y="48" width="24" height="24" fill="#7e2553"/><rect y="72" width="24" height="24" fill="#008751"/>
+<rect x="24" width="24" height="24" fill="#ab5236"/><rect x="24" y="24" width="24" height="24" fill="#5f574f"/><rect x="24" y="48" width="24" height="24" fill="#c2c3c7"/><rect x="24" y="72" width="24" height="24" fill="#fff1e8"/>
+<rect x="48" width="24" height="24" fill="#ff004d"/><rect x="48" y="24" width="24" height="24" fill="#ffa300"/><rect x="48" y="48" width="24" height="24" fill="#ffec27"/><rect x="48" y="72" width="24" height="24" fill="#00e436"/>
+<rect x="72" width="24" height="24" fill="#29adff"/><rect x="72" y="24" width="24" height="24" fill="#83769c"/><rect x="72" y="48" width="24" height="24" fill="#ff77a8"/><rect x="72" y="72" width="24" height="24" fill="#ffccaa"/>
+<rect x="48" width="24" height="24" fill="none" stroke="#fff1e8" stroke-width="3"/>
+</g>
+<rect x="12" y="364" width="540" height="230" fill="#1d2b53"/>
+<rect x="12" y="364" width="540" height="24" fill="#c2c3c7"/><text x="20" y="382" fill="#1d2b53">MY FILES</text>
+<g fill="#fff1e8">
+<rect x="40" y="408" width="56" height="56" fill="#ff004d"/><text x="44" y="486">PLAY</text>
+<rect x="140" y="408" width="56" height="56" fill="#ff004d"/><text x="144" y="486">BALL</text>
+<rect x="240" y="408" width="56" height="56" fill="#ff004d"/><text x="238" y="486">FIELD</text>
+<rect x="340" y="408" width="56" height="56" fill="#ff004d"/><text x="344" y="486">KICK</text>
+<rect x="440" y="408" width="56" height="56" fill="#ffec27"/><text x="434" y="486">soccer</text>
+</g>
+<text x="52" y="444" fill="#fff1e8" font-size="22">()</text><rect x="156" y="424" width="24" height="24" fill="#fff1e8"/>
+<rect x="250" y="418" width="14" height="14" fill="#fff1e8"/><rect x="270" y="438" width="14" height="14" fill="#fff1e8"/>
+<text x="358" y="444" fill="#fff1e8" font-size="22">~</text><text x="458" y="444" fill="#1d2b53" font-size="22">&gt;</text>
+<rect x="564" y="364" width="424" height="230" fill="#1d2b53"/>
+<rect x="564" y="364" width="424" height="24" fill="#c2c3c7"/><text x="572" y="382" fill="#1d2b53">SYNTH · KICK</text>
+<text x="580" y="420" fill="#c2c3c7">WAVE</text><rect x="660" y="406" width="64" height="20" fill="#ff004d"/><text x="666" y="421" fill="#fff1e8">PULSE</text><text x="736" y="421" fill="#83769c">TRI SAW NOISE</text>
+<text x="580" y="452" fill="#c2c3c7">ATK</text><rect x="660" y="438" width="40" height="16" fill="#ff004d"/><rect x="700" y="438" width="80" height="16" fill="#5f574f"/>
+<text x="580" y="480" fill="#c2c3c7">DEC</text><rect x="660" y="466" width="80" height="16" fill="#ff004d"/><rect x="740" y="466" width="40" height="16" fill="#5f574f"/>
+<text x="580" y="508" fill="#c2c3c7">SUS</text><rect x="660" y="494" width="60" height="16" fill="#ff004d"/><rect x="720" y="494" width="60" height="16" fill="#5f574f"/>
+<text x="580" y="536" fill="#c2c3c7">REL</text><rect x="660" y="522" width="40" height="16" fill="#ff004d"/><rect x="700" y="522" width="80" height="16" fill="#5f574f"/>
+<rect x="820" y="500" width="80" height="34" fill="#ffec27"/><text x="834" y="522" fill="#1d2b53">PLAY</text>
+<rect x="12" y="606" width="976" height="30" fill="#000"/>
+<text x="22" y="627" fill="#fff1e8">$ soccer</text><text x="124" y="627" fill="#83769c">runs your saved command</text>
+<text x="22" y="664" fill="#c2c3c7">LEFT PAINT   MIDDLE PICK COLOUR   RIGHT MENU</text>
+<rect y="700" width="1000" height="40" fill="#ff004d"/>
+<text x="14" y="726" fill="#fff1e8">ROBOLISP RUNNING · 60 FPS · 31.2 MIB FREE</text>
 </g>
 </svg>

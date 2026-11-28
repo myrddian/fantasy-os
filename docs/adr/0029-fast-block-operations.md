@@ -84,12 +84,16 @@ The descriptor is 8 words:
 - **Compiler.** It gains `__builtin_mover`, `__builtin_fillr` and `__builtin_movek`, each taking the descriptor's address.
 - **Callers.** Programs call these only through a small arch header, `system/include/cons32_block.h`, with plain C functions such as `cons32_copy_rect`. GUI code stays free of ISA details. libc's crossover points are measured again.
 
-### 4. Timing as tests
+### 4. Measuring while tuning
 
-Clock edges are deterministic, so each budget is an exact test rather than a benchmark:
+Timing is measured during development, not checked as validation (owner, 2026-11-29). Validation tests check only behaviour: results, faults, interrupts and snapshots.
 
-- **`make test-block-timing`** is part of `make test`. It asserts exact edge counts for every operation at fixed sizes and targets. Any microcode change that moves an edge count must update the spec table and the test together.
-- **`make bench-blocks`** reports guest edges per word or byte for each operation, both from RAM to RAM and from RAM to the 1024 × 768 draw page. It also reports host wall time per MiB moved, on the same headless machine loop that `test-emulator-performance` uses. Host time is reported, not asserted, because hosts vary. `CONS32_BLOCK_MIN_MBPS` can gate it on the reference host, as `CONS32_EMULATOR_MIN_MHZ` does.
+- **`make bench-blocks`** is a development tool, never part of `make test` or `make test-all`. For each operation it reports:
+  - guest edges for one unit, and per further unit, both from RAM to RAM and from RAM to the 1024 × 768 draw page;
+  - host wall time per MiB moved, on the same headless machine loop that `test-emulator-performance` uses;
+  - each number against its target below.
+- **The exact edge checks move out of validation.** Today they sit in `tests/integration/native-blocks.sh`, which `make test` runs; they move into the bench.
+- **The spec's edge tables** are refreshed from the bench whenever the microcode changes them.
 
 **Targets.** These guide the work. If one is out of reach, the measured numbers and the reason go into this ADR.
 

@@ -5,13 +5,13 @@
 **Goal:** Implement [ADR 0029](../../adr/0029-fast-block-operations.md):
 - make MOVEW, MOVEB, FILLW, FILLB and OUTW about three times faster;
 - add the MOVER, FILLR and MOVEK rectangle operations;
-- guard every edge budget with an exact timing test.
+- tune both against a measurement bench.
 
 **Architecture:**
-- **Microcode first, measured at every step.** Task 1 builds the timing test and the bench and records today's numbers.
-- **The faster loops** (Task 2) and **the rectangle operations** (Task 3) each change the microcode, the spec's edge tables and the exact timing test together.
+- **The bench comes first.** Task 1 builds `make bench-blocks` and records today's numbers.
+- **Tuning is measured as it goes.** Tasks 2 and 3 change the microcode, measure with the bench after each change, and refresh the spec's edge tables from it.
 - **Task 4** exposes the operations to C through compiler builtins and a small arch header, and retunes libc.
-- **Task 5** measures and records the results in the ADR.
+- **Task 5** records the results in the ADR.
 
 **Tech Stack:**
 - microcode (`.uasm`, assembled by `cons32-microasm`);
@@ -29,6 +29,10 @@
   - Run `LC_ALL=C make test` before each commit, and `make test-all` once at the end.
   - Never run `make test-selfhost`.
   - Each `make test` target stays under 60 s.
+- **Measurements are not validation (owner).**
+  - Timing is measured with `make bench-blocks` while tuning. No timing check goes into `make test`, `make test-all` or any test target.
+  - Validation tests check behaviour only: results, faults, interrupts and snapshots.
+  - Run `make bench-blocks` and `make test-emulator-performance` on their own, never in parallel with other work.
 - **Versioning:** amend native ISA v6 in place, with no new image version. Old v6 images with the old edge timing are not kept.
 - **Opcodes:**
   - The five block operations keep `3E–42`, their stack effects, results and 32-unit chunks.
@@ -36,12 +40,9 @@
 - **Fault report:**
   - A hard fault inside a chunk leaves the chunk-start operands on the stack, or the chunk-start descriptor, and the fault address latch names the access.
   - A flagged refusal returns the exact count outstanding.
-- **Timing is exact:**
-  - Every edge count in a spec table has a matching assertion in `make test-block-timing`.
-  - A change to one changes the other in the same commit.
-- **Budgets** (ADR 0029 §4). If one is out of reach, record the measured number and the reason in ADR 0029, and do not cram code to reach it.
+- **Targets** (ADR 0029 §4), checked by reading the bench. If one is out of reach, record the measured number and the reason in ADR 0029, and do not cram code to reach it.
 
-  | Measure | Budget |
+  | Measure | Target |
   | --- | ---: |
   | MOVEW, each further word, RAM to RAM | ≤ 9 |
   | MOVEW, each further word, RAM to draw page | ≤ 10 |
@@ -70,30 +71,29 @@
 
 ---
 
-### Task 1: The timing test and the bench, with today's numbers
+### Task 1: The bench, with today's numbers
 
 **Files:**
-- **New:**
-  - `tests/integration/block-timing.sh`, moving the exact `measure_block` checks out of `native-blocks.sh` and adding sizes 256 and 4,096 and a draw-page target;
-  - `tools/blockbench/main.odin`.
+- **New:** `tools/blockbench/main.odin`.
 - **Changed:**
-  - `tests/integration/native-blocks.sh`, which keeps the encoding and disassembly checks;
-  - `Makefile`, adding `test-block-timing` to `test` and `.PHONY`, plus `bench-blocks`;
+  - `tests/integration/native-blocks.sh`, removing `measure_block` and its exact edge checks; the encoding, disassembly and chunk-continuation checks stay;
+  - `Makefile`, adding `bench-blocks` to `.PHONY` and to no test target;
   - `docs/adr/0029-fast-block-operations.md`, for the baseline column.
 
 **Interfaces:**
-- **Produces:**
-  - **`make test-block-timing`**, which asserts exact edges per operation, size and target from a table at the top of the script. Each row is: operation, destination, source, count, edges.
-  - **`make bench-blocks`**, which prints one line per operation and target. Each line gives the operation, the target, the edges for one unit, the marginal edges per unit over 4,096 units, and the host ms per MiB. With `CONS32_BLOCK_MIN_MBPS` set, the bench fails below that host rate.
+- **Produces `make bench-blocks`.**
+  - It prints one line per operation and target. Each line gives the operation, the target, the edges for 1, 2, 32 and 33 units, the marginal edges per unit over 4,096 units, the host ms per MiB, and the ADR target.
+  - The targets are RAM to RAM, and RAM to the 1024 × 768 draw page at `F0100000` with buffered raster 1 enabled.
+  - It always exits 0.
 
-- [ ] **Step 1: Write the test.**
-  - The test asserts today's edges: 118, 144, 924 and 937+118 for MOVEW forward, and the rest of `native-blocks.sh`'s table.
-  - It adds rows for 256 and 4,096 units, measured once and pasted in.
-  - It adds MOVEW and FILLW into the 1024 × 768 draw page at `F0100000`, with the guest enabling buffered raster 1 first.
-- [ ] **Step 2: Run** `LC_ALL=C make test-block-timing`. Expect PASS on today's microcode.
-- [ ] **Step 3: Implement the bench.** Run the guest headless through the batched C interface, the same path as `tools/emulatorbench`. Time the host with Odin's `time`.
+- [ ] **Step 1: Implement the bench.**
+  - Assemble the same small fixtures `measure_block` used: LITs, the block and HALT, plus the draw-page setup.
+  - Run them headless through the batched C interface, as `tools/emulatorbench` does.
+  - Time the host with Odin's `time`.
+- [ ] **Step 2: Check it against the old checks.** Its 1-, 2-, 32- and 33-unit edges must equal the old `measure_block` table, for example MOVEW forward 118, 144, 924 and 937+118.
+- [ ] **Step 3: Remove the exact edge checks** from `native-blocks.sh`, and run `LC_ALL=C make test`. Expect PASS.
 - [ ] **Step 4: Record the baseline.** Run `make bench-blocks` and `make test-emulator-performance`, and add a "Baseline" column of the measured numbers to ADR 0029 §4.
-- [ ] **Step 5: Commit** `blocks: exact timing test and bench, baseline numbers`.
+- [ ] **Step 5: Commit** `blocks: measurement bench, baseline numbers, timing out of validation`.
 
 ### Task 2: Faster loops for the five operations
 
@@ -102,28 +102,28 @@
   - `microcode/native/block-entry.uasm`;
   - `block-transfer.uasm`, split into `block-word.uasm`, `block-byte.uasm`, `block-port.uasm` and `block-chunk.uasm` (chunk end, refusal, completion).
 - **Spec:** `spec/isa/native-v6.md`, a new "Block operation timing" section that replaces the v5.1 edge table, with the fault-report rule.
-- **Tests:**
-  - `simulator/machine/native_block_test.odin`;
-  - `tests/integration/block-timing.sh`, for the new exact numbers.
+- **Tests:** `simulator/machine/native_block_test.odin`.
 
 **Interfaces:**
-- **Consumes:** Task 1's test table.
+- **Consumes:** Task 1's bench.
 - **Produces:** the same instructions and stack effects. Only the edge counts change, along with the hard-fault operand rule (Global Constraints).
 
-- [ ] **Step 1: Write the failing tests** in `native_block_test.odin`:
+- [ ] **Step 1: Write the failing behaviour tests** in `native_block_test.odin`:
   - **Overlap.** MOVEW forward and backward across an overlap, for 1, 31, 32, 33 and 1,000 words, equals a reference `memmove` (Review Focus 3).
   - **MOVEB at every offset.** MOVEB at byte offsets 0 to 3 on each side equals the reference.
   - **Hard fault.** A MOVEW whose 40th destination word is unmapped faults. The stack then holds the operands of the chunk that started at word 32, and the fault address is the 40th word.
   - **Flagged refusal.** A refusal on OUTW returns the exact count left.
-  - **Snapshot.** A snapshot taken on edge 50 of a 33-unit MOVEW and of a FILLB restores and finishes with the same memory and edges (Review Focus 5).
-  - **Timing.** The test asserts the budgets: a marginal MOVEW word ≤ 9 edges from RAM to RAM, a FILLW word ≤ 5, and a 1-unit MOVEW ≤ 70.
-- [ ] **Step 2: Run** `LC_ALL=C make test-native`. Expect FAIL on the timing budgets.
-- [ ] **Step 3: Implement.**
+  - **Snapshot.** A snapshot taken on edge 50 of a 33-unit MOVEW and of a FILLB restores and finishes with the same memory (Review Focus 5).
+- [ ] **Step 2: Run** `LC_ALL=C make test-native`. Expect FAIL on the hard-fault test only.
+- [ ] **Step 3: Implement, measuring with `make bench-blocks` after each change.**
   - **The RAM-only path.** Entry checks whether both ranges are in RAM. That path issues back-to-back LOAD and STORE microwords, adds constant steps directly, and folds the count test into the step microword.
   - **The device path** keeps the refusal checks after each access.
   - **Progress** is written to the stack only in `block-chunk.uasm`.
-- [ ] **Step 4: Update the timing table and spec.** Paste the new exact edges into `block-timing.sh` and the spec table, and run `LC_ALL=C make test`. Expect PASS. `test-emulator-performance` must report no lower guest MHz than Task 1's baseline.
-- [ ] **Step 5: Commit** `microcode: fast block loops; progress written at chunk ends`.
+- [ ] **Step 4: Refresh the spec, then validate.**
+  - Copy the bench's new edges into the spec's timing table.
+  - Run `LC_ALL=C make test`. Expect PASS.
+  - Run `make test-emulator-performance` on its own and compare it with Task 1's baseline.
+- [ ] **Step 5: Commit** `microcode: fast block loops; progress written at chunk ends`. Put the bench's before and after lines in the commit message.
 
 ### Task 3: Rectangle operations MOVER, FILLR and MOVEK
 
@@ -134,9 +134,9 @@
   - the native assembler and disassembler;
   - `compiler/opcode.h` and `compiler/asm_out.c`.
 - **Spec:** `spec/isa/native-v6.md`, a "Rectangle operations" section with the descriptor table from ADR 0029 §2 and its edge table.
+- **Bench:** rectangle rows in `tools/blockbench`.
 - **Tests:**
   - `simulator/machine/native_rect_test.odin`;
-  - rows in `block-timing.sh`;
   - `native-blocks.sh` round-trips for the three mnemonics.
 
 **Interfaces:**
@@ -146,7 +146,7 @@
   - the 8-word descriptor, laid out exactly as in ADR 0029 §2;
   - result 0 when done, or a positive count of units outstanding after a flagged refusal.
 
-- [ ] **Step 1: Write the failing tests** in `native_rect_test.odin`:
+- [ ] **Step 1: Write the failing behaviour tests** in `native_rect_test.odin`:
   - **Copy, both paths.** MOVER of 320 × 240 from RAM to RAM equals a reference loop, on both the word path and the byte path (width 321).
   - **Fill.** FILLR of 17 × 5 at an odd address equals the reference.
   - **Keyed copy.** MOVEK with key `0` leaves destination bytes under source zeros untouched.
@@ -154,13 +154,12 @@
   - **Sealed page.** MOVER into the draw page while a flip is pending behaves as a plain store to that page does, and the descriptor's progress fields name the first unwritten unit's chunk (Review Focus 2).
   - **Degenerate rectangles.** Width 0 or rows 0 returns 0 with nothing written. A stride smaller than the width traps with reason 15, and so does a rectangle overlapping the data-stack homes (Review Focus 4).
   - **Snapshot.** A snapshot inside a MOVEK chunk restores and finishes identically (Review Focus 5).
-  - **Timing.** MOVER of 320 × 240 from RAM to the draw page takes ≤ 200,000 edges, and a marginal MOVEK byte takes ≤ 10.
 - [ ] **Step 2: Run** `LC_ALL=C make test-native`. Expect FAIL.
-- [ ] **Step 3: Implement.**
+- [ ] **Step 3: Implement, measuring the rectangle rows with `make bench-blocks`.**
   - **Validation** happens once, at entry, and checks the first and last row of each rectangle against RAM or one device window.
   - **Rows** use Task 2's word or byte loop. The row step adds the stride minus the width.
-- [ ] **Step 4: Add the exact rectangle edges** to `block-timing.sh` and the spec, and run `LC_ALL=C make test`. Expect PASS.
-- [ ] **Step 5: Commit** `microcode: MOVER, FILLR and MOVEK rectangle operations`.
+- [ ] **Step 4: Refresh the spec, then validate.** Copy the bench's rectangle edges into the spec table, and run `LC_ALL=C make test`. Expect PASS.
+- [ ] **Step 5: Commit** `microcode: MOVER, FILLR and MOVEK rectangle operations`, with the bench lines in the message.
 
 ### Task 4: C access, the arch header and the libc retune
 
@@ -168,9 +167,7 @@
 - **Compiler:** `compiler/builtins.c`, adding `__builtin_mover`, `__builtin_fillr` and `__builtin_movek`, each `unsigned (void *desc)`.
 - **Arch header:** `system/include/cons32_block.h` (new).
 - **libc:** `compiler/runtime/profile/memory.c`, for the crossover constants.
-- **Tests:**
-  - `tests/kernel/programs/blockrect.c` (new), run by a new `tests/integration/kernel/block_rect.sh` in `test-block-access`;
-  - `tests/integration/libc-profile-timing.sh`, for the new expected crossovers.
+- **Tests:** `tests/kernel/programs/blockrect.c` (new), run by a new `tests/integration/kernel/block_rect.sh` in `test-block-access`.
 
 **Interfaces:**
 - **Consumes:** Task 3's opcodes and descriptor.
@@ -181,21 +178,19 @@
 
   These are static inline functions in the header, so programs never name a builtin.
 
-- [ ] **Step 1: Write the failing tests:**
-  - **`blockrect.c`.** Run under the kernel, it copies a 64 × 48 RAM sprite onto a RAM surface with `cons32_copy_rect_key` and checks the bytes.
-  - **libc timing.** `libc-profile-timing.sh` expects the profiled `memcpy`, `memmove` and `memset` to beat scalar from the new crossover sizes.
-- [ ] **Step 2: Run** `LC_ALL=C make test-block-access bench-libc-profile`. Expect FAIL.
-- [ ] **Step 3: Implement.** Set `COPY_MIN`, `OVERLAP_MIN` and `FILL_MIN` from the measured crossover printed by `libc-profile-timing.sh`.
+- [ ] **Step 1: Write the failing test.** `blockrect.c`, run under the kernel, copies a 64 × 48 RAM sprite onto a RAM surface with `cons32_copy_rect_key` and checks the bytes.
+- [ ] **Step 2: Run** `LC_ALL=C make test-block-access`. Expect FAIL.
+- [ ] **Step 3: Implement.** Run `make bench-libc-profile`, a measurement and not a test, and set `COPY_MIN`, `OVERLAP_MIN` and `FILL_MIN` from the crossover it prints.
 - [ ] **Step 4: Run** `LC_ALL=C make test`. Expect PASS.
 - [ ] **Step 5: Commit** `c: rectangle builtins, cons32_block.h, libc crossovers retuned`.
 
-### Task 5: Measure and record
+### Task 5: Record the results
 
 **Files:**
 - `docs/adr/0029-fast-block-operations.md`, adding a "Measured" column and the host numbers;
 - `README.md`, if it lists ISA v6 operations.
 
-- [ ] **Step 1: Run the benches.** Run `make bench-blocks`, `make test-emulator-performance` and `make bench-console` on the owner's Mac, idle and not in parallel with other tests.
-- [ ] **Step 2: Record the results** in ADR 0029: the measured edges against each budget, the host ms per MiB before and after, and the guest MHz before and after. Record any budget that was missed, with its reason.
+- [ ] **Step 1: Run the benches.** Run `make bench-blocks`, `make test-emulator-performance` and `make bench-console` on the owner's Mac, idle and not in parallel with other work.
+- [ ] **Step 2: Record the results** in ADR 0029: the measured edges against each target, the host ms per MiB before and after, and the guest MHz before and after. Record any target that was missed, with its reason.
 - [ ] **Step 3: Run** `LC_ALL=C make test-all`. Expect PASS, apart from the known test-core jq 1.6 failure on main, which is recorded in the branch summary.
 - [ ] **Step 4: Commit** `blocks: measured results in ADR 0029`.

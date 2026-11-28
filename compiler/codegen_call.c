@@ -25,6 +25,9 @@ void gen_call(Gen *g, Node *n)
     Node *arg;
     int i = 0;
 
+    if (g->inline_static_leaves && callee != NULL && gen_inline_static_call(g, n, callee)) {
+        return;
+    }
     if (type_is_record(n->type)) {
         if (n->obj == NULL) {
             gen_internal_error(n, "a record result outside a function");
@@ -143,6 +146,9 @@ void gen_va_arg(Gen *g, Node *n)
     const Type *t = n->type;
     uint32_t step = type_is_record(t) ? ((uint32_t)t->size + 3u) & ~3u : 4u;
 
+    if (g->loop_stack != NULL) {
+        loop_stack_unsafe_memory(g->loop_stack);
+    }
     gen_addr(g, n->lhs);
     gen_op(g, OP_DUP);
     gen_op(g, OP_LOAD);

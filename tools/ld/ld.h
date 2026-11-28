@@ -7,6 +7,7 @@
 #define LD_HEAP_PAGES "__cc_heap_pages"
 
 #include "elf_file.h"
+#include "elf_text.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -34,6 +35,7 @@ typedef struct Object {
     size_t size;
     uint32_t off[SEC_COUNT];
     uint32_t len[SEC_COUNT]; /* sh_size, including that of .bss */
+    ElfText text;
     uint32_t first_global;
     uint32_t sym_count;
     Sym *syms;

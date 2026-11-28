@@ -2,7 +2,7 @@ package bindings
 
 foreign import cons32 "../../build/libcons32.a"
 
-ABI_VERSION :: 13
+ABI_VERSION :: 14
 SCRATCH_WORDS :: 16
 A_WORDS :: 256
 M_WORDS :: 16
@@ -86,7 +86,7 @@ Signal :: enum u32 {
 	Native_Mode, Native_Count, DS_Limit, DS_Base, RS_Limit, RS_Base, IR_Address,
 	IE, IRQ, Fault_Address, Fault_Vector,
 	Bus_Profile, Fault_Count, Fault_First, Fault_Kind, Fault_Control, Fault_Reply, Fault_Cause,
-	Clock_High_Latch,
+	Clock_High_Latch, Native_Length, Native_Operand, Native_Operand_Valid, Fault_PC,
 }
 Event :: enum u32 {Idle, Advanced, Retired, Trapped}
 Fault :: enum u32 {
@@ -104,6 +104,7 @@ foreign cons32 {
 	cons32_cpu_bus_request   :: proc "c" (state: rawptr, address, data, lanes, waited: ^u32) -> Bus_Command ---
 	cons32_memory_cycle      :: proc "c" (ram, rom: ^u8, ram_bytes: u32, command: Bus_Command,
 	                                     address, data, lanes, waited: u32) -> u64 ---
+	cons32_cpu_snoop_ram_write :: proc "c" (state: rawptr, address, length: u32) ---
 	cons32_cpu_save          :: proc "c" (state: rawptr, words: ^u64) ---
 	cons32_cpu_restore       :: proc "c" (state: rawptr, words: ^u64) -> u32 ---
 	cons32_cpu_load_program  :: proc "c" (state: rawptr, control: ^u64, dispatch: ^u16) -> u32 ---

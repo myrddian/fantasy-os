@@ -10,8 +10,13 @@
 //   second = Unfix(Car(Cdr(Cons(Fix(1), Cons(Fix(2), Fix(0))))))   2
 //   sum 0x14161002. Car(Cons(Fix(20), Fix(22))) itself is the fixnum word 20 << 2 = 0x50, else
 //   main returns 0xBAD.
+static U32 arena[17];
+
 I32 main()
 {
+    U32 start = ((U32)arena + 7) & ~7;
+    U32 region[3] = {start, start, start + 64};
+    __builtin_pairset(region);
     U32 p = Cons(Fix(20), Fix(22));
     I32 a = Unfix(Car(p));
     I32 b = Unfix(Cdr(p));

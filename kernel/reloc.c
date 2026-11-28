@@ -2,13 +2,32 @@
 
 #include <string.h>
 
-/* .text at the block's start, then .data, then .bss. */
+static uint32_t align_text(const ElfObject *object)
+{
+    return (object->length[ELF_TEXT] + 3u) & ~3u;
+}
+
+/* Size of the placed image with a word-aligned data section. Zero means overflow. */
+uint32_t reloc_image_size(const ElfObject *object)
+{
+    uint32_t end;
+    uint32_t data = object->length[ELF_DATA];
+    uint32_t bss = object->length[ELF_BSS];
+
+    if (object->length[ELF_TEXT] > UINT32_MAX - 3u || data > UINT32_MAX - align_text(object)) {
+        return 0;
+    }
+    end = align_text(object) + data;
+    return bss > UINT32_MAX - end ? 0 : end + bss;
+}
+
+/* Section addresses, after the caller has reserved reloc_image_size bytes. */
 uint32_t reloc_section_base(const ElfObject *object, uint32_t block, uint32_t section)
 {
     uint32_t base = block;
 
     if (section > ELF_TEXT) {
-        base += object->length[ELF_TEXT];
+        base += align_text(object);
     }
     if (section > ELF_DATA) {
         base += object->length[ELF_DATA];
@@ -21,8 +40,12 @@ void reloc_place(const ElfObject *object, uint32_t block)
 {
     uint32_t data = reloc_section_base(object, block, ELF_DATA);
     uint32_t bss = reloc_section_base(object, block, ELF_BSS);
+    uint32_t text_bytes = object->length[ELF_TEXT];
 
-    memcpy((void *)block, object->file + object->offset[ELF_TEXT], object->length[ELF_TEXT]);
+    memcpy((void *)block, object->file + object->offset[ELF_TEXT], text_bytes);
+    if ((text_bytes & 2u) != 0) {
+        memset((void *)(block + text_bytes), 0xff, 2u);
+    }
     memcpy((void *)data, object->file + object->offset[ELF_DATA], object->length[ELF_DATA]);
     memset((void *)bss, 0, object->length[ELF_BSS]);
 }
@@ -51,8 +74,20 @@ const char *reloc_resolve(const ElfObject *object, uint32_t block, RelocResolve 
     return NULL;
 }
 
-/* Adds S, the symbol's final address, to each relocated word of one section, whose addend A is
- * in place. */
+/* A text operand can cross an aligned bus word. The image is still private while it is patched. */
+static void relocate_operand(uint8_t *field, uint32_t symbol)
+{
+    uint32_t addend = (uint32_t)field[0] | ((uint32_t)field[1] << 8) |
+                      ((uint32_t)field[2] << 16) | ((uint32_t)field[3] << 24);
+    uint32_t value = symbol + addend;
+
+    field[0] = (uint8_t)value;
+    field[1] = (uint8_t)(value >> 8);
+    field[2] = (uint8_t)(value >> 16);
+    field[3] = (uint8_t)(value >> 24);
+}
+
+/* Adds S, the symbol's final address, to the in-place little-endian addend. */
 static void relocate(const ElfObject *object, uint32_t block, uint32_t rel, uint32_t section)
 {
     const uint32_t *r = elf_words(object, rel);
@@ -62,7 +97,14 @@ static void relocate(const ElfObject *object, uint32_t block, uint32_t rel, uint
     uint32_t i;
 
     for (i = 0; i < count; i++, r += ELF_REL_WORDS) {
-        *(uint32_t *)(base + r[0]) += symbols[(r[1] >> 8) * ELF_SYMBOL_WORDS + 1u];
+        uint32_t symbol = symbols[(r[1] >> 8) * ELF_SYMBOL_WORDS + 1u];
+        uint32_t address = base + r[0];
+
+        if (section == ELF_TEXT) {
+            relocate_operand((uint8_t *)address, symbol);
+        } else {
+            *(uint32_t *)address += symbol;
+        }
     }
 }
 

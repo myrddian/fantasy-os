@@ -1,11 +1,11 @@
 ; Debug view fixture: an indirect call to a routine that waits for console input, so stepping
 ; over it returns only once a key is pushed.
-.version 3
+.version 6
     LIT wait        ; 00000000
-    CALLI           ; 00000008, returns to 0000000C
-    HALT            ; 0000000C
+    CALLI           ; 00000006, returns to 00000008
+    HALT            ; 00000008
 wait:
-    LIT 0xf0051000  ; 00000010, the input FIFO count
-    LOAD            ; 00000018
-    JZ wait         ; 0000001C
-    RET             ; 00000024
+    LIT 0xf0051000  ; 0000000A, the input FIFO count
+    LOAD            ; 00000010
+    JZ wait         ; 00000012
+    RET             ; 00000014

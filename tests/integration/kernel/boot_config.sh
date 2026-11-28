@@ -46,7 +46,7 @@ expect_lines 1 'CONS-32 kernel 2' '/>' "$GREETING"
 
 # A session that ends at once is run five times, with the backoff, and then the shell runs.
 image hello 'SESSION=/BIN/TST/HELLO\n'
-start hello 10000000
+start hello
 clocks "$BOOT_CLOCKS"
 clocks "$BOOT_CLOCKS"
 screen
@@ -80,7 +80,7 @@ finish "$scratch/readme.img"
 expect_lines 1 'CONS-32 kernel 2' '/>' "session: /README.TXT did not start, error -9; running /BIN/SHELL" \
     "$GREETING"
 image huge 'SESSION=/BIN/TST/HUGE\n'
-start huge 10000000
+start huge
 clocks "$BOOT_CLOCKS"
 clocks "$BOOT_CLOCKS"
 screen

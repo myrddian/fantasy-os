@@ -12,15 +12,20 @@ shows both source trees and the latest action chosen by each robot.
 From the repository root, with Python 3 and the normal CONS-32 desktop toolchain:
 
 ```sh
-sh examples/lisp/robo-soccer/pack.sh build/robo-soccer.img
-build/cons32-desktop --disk build/robo-soccer.img --symbols build/kernel.o build/kernel.c32n
+sh examples/lisp/robo-soccer/pack.sh build/robo-soccer-native.img
+build/cons32-desktop --disk build/robo-soccer-native.img --symbols build/kernel.o build/kernel.c32n
 ```
 
 At the guest shell:
 
 ```text
-run robolisp --seed /SOCCER.LSP /PLAY.LSP
+run robolisp
 ```
+
+Packing a new disk takes several minutes. It runs the current Lisp compiler
+inside a headless CONS-32 and saves the compiled trainer on the disk. Each
+`run robolisp` loads that module and starts the game. Use the desktop command
+again to reopen the same image.
 
 The default run uses seed 103, eight programs per generation, and two breeding
 rounds. The counter updates after each candidate. The duel starts automatically

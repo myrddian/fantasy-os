@@ -1,0 +1,141 @@
+; Device refusal and extended context handling. A19 here indexes CTX, not the A19 scratchpad.
+fault_vector:
+    PASS_M A19 CTX FLAGS
+    IF Z JMP trap_12
+trap_14:
+    ADD A4 M13 -> A10
+    ADD A10 M2 -> M3
+    PASS_M A0 FAULT_ADDRESS -> M7
+    PASS_M A0 IR_ADDRESS -> M6
+    PASS_L A19 ZERO FLAGS
+    IF Z JMP trap_halt
+    PASS_M A0 ZERO -> FAULT_VECTOR
+    PASS_L A18 ZERO -> A10 LOAD
+    SUB A10 ONE FLAGS
+    IF Z JMP trap_double
+    PASS_L A18 ONE STORE
+    ; Copy the exact refusal into the v5.1 tail before entering the handler.
+    ADD A18 M12 -> A10
+    ADD A10 M12 -> A10
+    ADD A10 M12 -> A10
+    ADD A10 M12 -> A10
+    ADD A10 M13 -> A10
+    ADD A10 FOUR -> A10
+    PASS_M A19 CTX -> M4
+    PASS_L A10 M4 STORE JMP trap_fields
+
+trap_halt_14:
+    TRAP 14
+
+.traps trap_
+op_rdctx:
+    PASS_M A0 NEXT_WORD -> M5
+    EXTRACT A0 M5 3 29 FLAGS
+    IF Z JMP rdctx_dispatch
+    EXTRACT A0 M5 5 27 FLAGS
+    IF NZ TRAP 11
+    DISPATCH M5 0 5 0x130
+op_wrctx:
+    PASS_M A0 NEXT_WORD -> M5
+    EXTRACT A0 M5 3 29 FLAGS
+    IF Z JMP wrctx_basic
+    EXTRACT A0 M5 5 27 FLAGS
+    IF NZ TRAP 11
+    DISPATCH M5 0 5 0x150
+wrctx_basic:
+    DISPATCH M5 0 3 0x108
+
+rd_fault_count:
+    PASS_M A11 CTX -> TOS PUSH NATIVE
+rd_fault_first:
+    PASS_M A12 CTX -> TOS PUSH NATIVE
+rd_fault_kind:
+    PASS_M A13 CTX -> TOS PUSH NATIVE
+rd_fault_control:
+    PASS_M A14 CTX -> TOS PUSH NATIVE
+rd_clock_lo:
+    PASS_M A15 CTX -> TOS PUSH NATIVE
+rd_clock_hi:
+    PASS_M A16 CTX -> TOS PUSH NATIVE
+rd_clock_high_latch:
+    PASS_M A17 CTX -> TOS PUSH NATIVE
+rd_fault_reply:
+    PASS_M A18 CTX -> TOS PUSH NATIVE
+wr_fault_count:
+    PASS_M A11 TOS -> CTX POP NATIVE
+wr_fault_first:
+    PASS_M A12 TOS -> CTX POP NATIVE
+wr_fault_kind:
+    PASS_M A13 TOS -> CTX POP NATIVE
+wr_fault_control:
+    PASS_M A14 TOS -> CTX POP NATIVE
+
+wr_clock_high_latch:
+    PASS_M A17 TOS -> CTX POP NATIVE
+
+; Check the latest-own reply after the low byte. If accepted, keep the original
+; stack operands in place until the high byte retires or faults.
+op_storeh:
+    EXTRACT A0 TOS 0 1 FLAGS
+    IF NZ JMP half_misaligned_store
+    PASS_L TOS NOS STOREB
+    PASS_M A18 CTX FLAGS
+    IF NZ JMP storeh_refused
+    SHR NOS M13 -> M5
+    ADD TOS ONE -> A5
+    PASS_L A5 M5 POP2 STOREB NATIVE
+storeh_refused:
+    POP2 NATIVE
+
+.dispatch 0x1d op_storeh
+.dispatch 0x39 op_rdctx
+.dispatch 0x3a op_wrctx
+.dispatch 0x11e trap_halt_14
+.dispatch 0x138 rd_pair_base
+.dispatch 0x139 rd_pair_cursor
+.dispatch 0x13a rd_pair_limit
+.dispatch 0x13b rd_fault_count
+.dispatch 0x13c rd_fault_first
+.dispatch 0x13d rd_fault_kind
+.dispatch 0x13e rd_fault_control
+.dispatch 0x13f rd_clock_lo
+.dispatch 0x140 rd_clock_hi
+.dispatch 0x141 rd_clock_high_latch
+.dispatch 0x142 rd_fault_reply
+.dispatch 0x143 trap_11
+.dispatch 0x144 trap_11
+.dispatch 0x145 trap_11
+.dispatch 0x146 trap_11
+.dispatch 0x147 trap_11
+.dispatch 0x148 trap_11
+.dispatch 0x149 trap_11
+.dispatch 0x14a trap_11
+.dispatch 0x14b trap_11
+.dispatch 0x14c trap_11
+.dispatch 0x14d trap_11
+.dispatch 0x14e trap_11
+.dispatch 0x14f trap_11
+.dispatch 0x158 trap_11
+.dispatch 0x159 trap_11
+.dispatch 0x15a trap_11
+.dispatch 0x15b wr_fault_count
+.dispatch 0x15c wr_fault_first
+.dispatch 0x15d wr_fault_kind
+.dispatch 0x15e wr_fault_control
+.dispatch 0x15f trap_11
+.dispatch 0x160 trap_11
+.dispatch 0x161 wr_clock_high_latch
+.dispatch 0x162 trap_11
+.dispatch 0x163 trap_11
+.dispatch 0x164 trap_11
+.dispatch 0x165 trap_11
+.dispatch 0x166 trap_11
+.dispatch 0x167 trap_11
+.dispatch 0x168 trap_11
+.dispatch 0x169 trap_11
+.dispatch 0x16a trap_11
+.dispatch 0x16b trap_11
+.dispatch 0x16c trap_11
+.dispatch 0x16d trap_11
+.dispatch 0x16e trap_11
+.dispatch 0x16f trap_11

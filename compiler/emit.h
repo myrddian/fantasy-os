@@ -7,7 +7,7 @@
 #include <stdint.h>
 
 /*
- * The image under construction: a list of native ISA v2 instructions, data words and labels
+ * The image under construction: a list of native ISA v6 instructions, data words and labels
  * with symbolic operands. Both writers work from this one list, so the C32N image and the -S
  * text cannot disagree. Addresses are assigned by image_layout once code generation is done.
  *
@@ -29,6 +29,8 @@ typedef struct Insn {
     uint32_t imm;
     int ref;
     int fixed; /* written in a HolyC32 asm block: no peephole rule may touch it */
+    uint8_t form; /* NativeForm requested by source */
+    uint8_t size; /* encoded instruction length, assigned by image_layout */
 } Insn;
 
 typedef struct Symbol {
@@ -50,13 +52,13 @@ typedef struct Image {
     int sym_cap;
     /* Set by image_layout. */
     uint32_t size;       /* bytes of code and data, the image's payload */
-    uint32_t bss_start;  /* the image end */
+    uint32_t bss_start;  /* the image end rounded up to a data word */
     uint32_t bss_end;
     uint32_t heap_start; /* bss_end rounded up to 8 */
 } Image;
 
-/* The top of the region that code, data, BSS and the heap share (spec/isa/native-v2.md). */
-#define IMAGE_LIMIT 0x00C00000u
+/* Maximum RAM below the stacks (spec/isa/native-v6.md). */
+#define IMAGE_LIMIT 0x0FE00000u
 
 void image_init(Image *im);
 void image_free(Image *im);
@@ -74,19 +76,22 @@ int emit_imm(Image *im, Op op, uint32_t imm);
 int emit_ref(Image *im, Op op, int ref, uint32_t offset);
 void emit_label(Image *im, int ref);
 
-/* Assigns every address. Returns 0 when the program does not fit below IMAGE_LIMIT. */
-int image_layout(Image *im);
+typedef enum ImageLayout { IMAGE_TOO_LARGE, IMAGE_LAID_OUT, IMAGE_BAD_FORM } ImageLayout;
+
+/* Assigns byte offsets and instruction forms. Object text and data are laid out separately. */
+ImageLayout image_layout(Image *im, int object);
 /* Returns the resolved operand word of entry i. */
 uint32_t image_operand(const Image *im, int i);
-/* The bytes of entry i: 0, 4 or 8. */
+/* The bytes of entry i. Before layout, an as-yet-unsized operand is conservatively long. */
 int insn_size(const Insn *in);
 
 /* peephole.c: local rewrites of the finished list, run before image_layout. */
-void peephole(Image *im);
+/* An optional map records positions before original entries and at the end. Only labels and
+ * the end sentinel are stable anchors because later rewrites can remove other entries. */
+void peephole(Image *im, int *positions);
 
-/* image.c: the C32N image of native ISA version 2 or 3. */
-void image_write_c32n(Image *im, Buffer *b, int version);
-/* asm_out.c: its assembly, which starts with `.version` and the version. */
-void asm_write(Image *im, Buffer *b, int version);
+/* image.c: the C32N v6 image and asm_out.c: its portable assembly spelling. */
+void image_write_c32n(const Image *im, Buffer *b);
+void asm_write(const Image *im, Buffer *b);
 
 #endif

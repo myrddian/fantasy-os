@@ -4,13 +4,13 @@ import "core:testing"
 import "cons32:native"
 import cpu "cons32:simulator/bindings"
 
-@(private = "file")
+@(private)
 install_pair_descriptor :: proc(b: ^Builder, at: u32, tuple: [3]u32) {
 	for value, index in tuple {
 		poke(b, value, at + 4 * u32(index))
 	}
 	lit(b, at)
-	words(b, 0x3d) // Literal PAIRSET opcode, independent of the assembler.
+	op(b, Opcode_Name(0x3d)) // Literal PAIRSET opcode, independent of the assembler.
 }
 
 @(private = "file")
@@ -25,9 +25,9 @@ v5_pairset_and_pair_access :: proc(t: ^testing.T) {
 		return
 	}
 	defer destroy(&system)
-	b := Builder{version = 5}
+	b := Builder{}
 	for code: u32 = 8; code <= 10; code += 1 {
-		words(&b, 0x39, code)
+		with(&b, .RDCTX, code)
 		record(&b, 1, int(code - 8))
 	}
 
@@ -37,7 +37,7 @@ v5_pairset_and_pair_access :: proc(t: ^testing.T) {
 	poke(&b, 0x22, 0x10004)
 	install_pair_descriptor(&b, 0x2800, {0x10000, 0x10008, 0x10010})
 	for code: u32 = 8; code <= 10; code += 1 {
-		words(&b, 0x39, code)
+		with(&b, .RDCTX, code)
 		record(&b, 1, int(code - 5))
 	}
 	lit(&b, 0x10001)
@@ -68,7 +68,7 @@ v5_pairset_accepts_descriptor_at_ram_end :: proc(t: ^testing.T) {
 		return
 	}
 	defer destroy(&system)
-	b := Builder{version = 5}
+	b := Builder{}
 	// WRCTX 5 updates A17. PAIRSET must still use reset RAM_TOP in A20.
 	lit(&b, top - 16)
 	with(&b, .WRCTX, 5)
@@ -99,7 +99,7 @@ v5_invalid_pairset_preserves_tuple_and_operands :: proc(t: ^testing.T) {
 	}
 	bad_addresses := [?]u32{1, 0xffff_fffc, 0x0100_0000 - 8}
 	for index in 0 ..< len(bad_values) + len(bad_addresses) {
-		b := Builder{version = 5}
+		b := Builder{}
 		install_pair_descriptor(&b, 0x2800, valid)
 		lit(&b, 0xace)
 		at: u32 = 0x2820
@@ -108,7 +108,7 @@ v5_invalid_pairset_preserves_tuple_and_operands :: proc(t: ^testing.T) {
 		} else {
 			at = bad_addresses[index - len(bad_values)]
 			lit(&b, at)
-			words(&b, 0x3d)
+			op(&b, Opcode_Name(0x3d))
 		}
 		op(&b, .HALT)
 		state := run_native(t, &system, finish(&b))
@@ -129,13 +129,13 @@ v5_pairset_delivers_reason_13 :: proc(t: ^testing.T) {
 		return
 	}
 	defer destroy(&system)
-	b := Builder{version = 5}
+	b := Builder{}
 	install(&b)
 	install_pair_descriptor(&b, 0x2800, {0x11000, 0x11008, 0x11010})
 	lit(&b, 0xcafe)
 	lit(&b, 3)
-	pc := u32(len(b.words) * 4)
-	words(&b, 0x3d)
+	pc := builder_pc(&b)
+	op(&b, Opcode_Name(0x3d))
 	halting_handler(&b)
 	state := run_native(t, &system, finish(&b))
 	expected := initial_frame(13, pc)
@@ -152,10 +152,14 @@ v5_rejects_missing_operand_and_other_context_codes :: proc(t: ^testing.T) {
 		return
 	}
 	defer destroy(&system)
-	cases := [?][3]u32{{0x3d, 0, 1}, {0x39, 11, 11}, {0x39, 0xffff_ffff, 11}, {0x3a, 8, 11}}
+	cases := [?][3]u32{{0x3d, 0, 1}, {0x39, 19, 11}, {0x39, 0xffff_ffff, 11}, {0x3a, 8, 11}}
 	for entry in cases {
-		b := Builder{version = 5}
-		words(&b, entry[0], entry[1])
+		b := Builder{}
+		if entry[0] == 0x3d {
+			op(&b, .PAIRSET)
+		} else {
+			with(&b, Opcode_Name(entry[0]), entry[1])
+		}
 		state := run_native(t, &system, finish(&b))
 		testing.expect_value(t, state.phase, cpu.Phase.Faulted)
 		testing.expect_value(t, state.fault, cpu.Fault.Micro_Trap)
@@ -172,18 +176,18 @@ v5_invalid_images_leave_running_machine_unchanged :: proc(t: ^testing.T) {
 		return
 	}
 	defer destroy(&system)
-	b := Builder{version = 5}
+	b := Builder{}
 	lit(&b, 42)
 	op(&b, .HALT)
 	before := run_native(t, &system, finish(&b))
 	invalid := make([]byte, native.HEADER_BYTES + 14 * MIB + 4)
 	defer delete(invalid)
-	copy(invalid, native.HEADER_V5)
+	copy(invalid, native.HEADER_V6)
 	testing.expect(t, !load_native(&system, invalid))
 	testing.expect(t, !load_native(&system, invalid[:native.HEADER_BYTES + 3]))
-	invalid[4] = 6
+	invalid[4] = 5
 	testing.expect(t, !load_native(&system, invalid[:native.HEADER_BYTES + 4]))
-	testing.expect_value(t, system.version, 5)
+	testing.expect_value(t, system.version, 6)
 	testing.expect_value(t, inspect(&system).native.tos, before.native.tos)
-	expect_ram(t, &system, 0, {1, 42, 0})
+	expect_ram(t, &system, 0, {0x002a01fe, 0})
 }

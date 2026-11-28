@@ -1,7 +1,7 @@
 #ifndef CONS32_KERNEL_VCON_H
 #define CONS32_KERNEL_VCON_H
 
-/* Virtual consoles (docs/adr/0024-virtual-consoles.md, spec/abi/kernel-v5.md#virtual-consoles).
+/* Virtual consoles (docs/adr/0025-virtual-consoles.md, spec/abi/kernel-v5.md#virtual-consoles).
  * A console is a grid of text-mode cells, each a CP437 byte and an attribute byte, with its own
  * cursor and attribute. Every task has one, and the console exports write the caller's. The
  * text screen shows one console, the shown one: vcon_screen.c keeps text RAM and the CURSOR

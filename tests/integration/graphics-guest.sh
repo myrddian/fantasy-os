@@ -31,8 +31,11 @@ cp "$guest_disk" "$scratch/panel.img"
 printf 'SESSION=/DEMO/GFXPANEL\n' >"$scratch/panel.cfg"
 "$disk" "$scratch/panel.img" write "$scratch/panel.cfg" /SYS/BOOT.CFG
 panel="$scratch/panel.ppm"
-"$monitor" --native "$kernel" --disk "$scratch/panel.img" --vblanks 140 --frame "$panel" >"$scratch/panel.log"
-desktop_frame "$scratch/panel.img" 140 "$scratch/panel-desktop.ppm"
+# Wait for the packed kernel boot and the panel's first raster flip.
+panel_blank=220
+"$monitor" --native "$kernel" --disk "$scratch/panel.img" --vblanks "$panel_blank" \
+    --frame "$panel" >"$scratch/panel.log"
+desktop_frame "$scratch/panel.img" "$panel_blank" "$scratch/panel-desktop.ppm"
 cmp "$panel" "$scratch/panel-desktop.ppm"
 test "$(wc -c <"$panel" | tr -d '[:space:]')" = 2359312
 test "$(pixel "$panel" 0 0)" = 101820

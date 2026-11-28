@@ -13,6 +13,9 @@
 void diag_error(const char *file, int line, int col, const char *fmt, ...);
 void diag_verror(const char *file, int line, int col, const char *fmt, va_list args);
 
+/* Reports an informational diagnostic without incrementing the error count. */
+void diag_note(const char *file, int line, int col, const char *fmt, ...);
+
 /* The number of errors reported so far. */
 int diag_count(void);
 

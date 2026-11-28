@@ -9,7 +9,7 @@ import cpu "cons32:simulator/bindings"
 
 Options :: struct {
 	program, native_program, restore, save, rom: string,
-	frame, wav, disk, disk_out, text:           string,
+	frame, wav, disk, disk_out, text, profile:  string,
 	clocks, max_clocks, vblanks, ram_bytes:     u32,
 	explicit_clocks, trace_micro:               bool,
 }
@@ -72,7 +72,8 @@ parse_options :: proc(args: []string) -> (Options, string) {
 		case "--trace-micro":
 			options.trace_micro = true
 			continue
-		case "--rom", "--restore", "--save", "--native", "--frame", "--wav", "--disk", "--disk-out", "--text":
+		case "--rom", "--restore", "--save", "--native", "--frame", "--wav", "--disk", "--disk-out",
+		     "--text", "--profile":
 			if index == len(args) || args[index] == "" {
 				return {}, "Expected a non-empty file path"
 			}
@@ -104,6 +105,10 @@ parse_options :: proc(args: []string) -> (Options, string) {
 	if options.program != "" && options.native_program != "" {
 		return {}, "Specify one microprogram or native image"
 	}
+	if options.profile != "" && options.max_clocks == 0 && options.vblanks == 0 &&
+	   !options.explicit_clocks && !options.trace_micro {
+		options.max_clocks = max(u32)
+	}
 	return options, ""
 }
 
@@ -126,6 +131,8 @@ set_file_option :: proc(options: ^Options, arg, path: string) -> bool {
 		slot = &options.disk_out
 	case "--text":
 		slot = &options.text
+	case "--profile":
+		slot = &options.profile
 	}
 	if slot^ != "" {
 		return false

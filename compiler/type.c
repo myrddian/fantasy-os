@@ -231,3 +231,23 @@ void type_describe(const Type *t, char *out, int cap)
         append(out, cap, basic_name(t));
     }
 }
+
+int type_has_volatile_storage(const Type *type)
+{
+    const Member *member;
+
+    if (type->is_volatile) {
+        return 1;
+    }
+    if (type->kind == TY_ARRAY) {
+        return type_has_volatile_storage(type->base);
+    }
+    if (type_is_record(type)) {
+        for (member = type->fields; member != NULL; member = member->next) {
+            if (type_has_volatile_storage(member->type)) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}

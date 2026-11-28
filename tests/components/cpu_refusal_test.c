@@ -6,15 +6,15 @@
 #define RAM_SIZE_REG UINT32_C(0xf005d000)
 
 enum {
-    OP_LOAD_WORD = 0x30,
-    OP_VECTOR_ON = 0x31,
-    OP_CONTROL_OFF = 0x32,
-    OP_SET_DSP = 0x33,
-    OP_PEEK_TOS = 0x34,
-    OP_SET_RSP = 0x35,
-    OP_POP_RSP = 0x36,
-    OP_SET_DS_BASE = 0x37,
-    OP_SET_RS_BASE = 0x38,
+    OP_LOAD_WORD = 0x0c,
+    OP_VECTOR_ON = 0x44,
+    OP_CONTROL_OFF = 0x45,
+    OP_SET_DSP = 0x2d,
+    OP_PEEK_TOS = 0x46,
+    OP_SET_RSP = 0x32,
+    OP_POP_RSP = 0x47,
+    OP_SET_DS_BASE = 0x30,
+    OP_SET_RS_BASE = 0x33,
     CTX_READ_SELECTOR = 30,
     CTX_WRITE_DESTINATION = 29
 };
@@ -129,14 +129,14 @@ static void native_fixture(Program *program)
     emit(program, with_seq(word(ALU_PASS_L, L_A, 0, 0), SEQ_HALT));
 }
 
-static void run_native_case(const uint32_t *code, uint32_t count, uint32_t expected_address,
+static void run_native_case(const uint16_t *code, uint32_t count, uint32_t expected_address,
                             uint32_t expected_cause)
 {
     Program program;
     native_fixture(&program);
     Bench bench;
     bench_init_profile(&bench, &program, CONS32_BUS_PROFILE_V5_1);
-    poke_words(&bench, 0, code, count);
+    poke_slots(&bench, 0, code, count);
     assert(run_edges(&bench, 120) < 120);
     assert(bench_observe(&bench, CONS32_PHASE) == CONS32_HALTED);
     assert(bench_observe(&bench, CONS32_FAULT_ADDRESS) == expected_address);
@@ -152,16 +152,16 @@ static void run_native_case(const uint32_t *code, uint32_t count, uint32_t expec
 
 static void strict_vector_and_implicit_refusals(void)
 {
-    const uint32_t strict[] = {OP_VECTOR_ON, OP_LIT, IRQ_ACK, OP_LOAD_WORD, OP_HALT};
-    const uint32_t ordinary[] = {OP_VECTOR_ON, OP_LIT, 0x1000000, OP_LOAD_WORD, OP_HALT};
-    const uint32_t prefetch[] = {OP_CONTROL_OFF, OP_VECTOR_ON, OP_JMP, IRQ_ACK};
-    const uint32_t stack_fill[] = {
-        OP_CONTROL_OFF, OP_VECTOR_ON, OP_SET_DS_BASE, IRQ_ACK + 4,
-        OP_SET_DSP, IRQ_ACK, OP_PEEK_TOS, OP_HALT,
+    const uint16_t strict[] = {OP_VECTOR_ON, LONG_SLOTS(OP_LIT, IRQ_ACK), OP_LOAD_WORD, OP_HALT};
+    const uint16_t ordinary[] = {OP_VECTOR_ON, LONG_SLOTS(OP_LIT, 0x1000000), OP_LOAD_WORD, OP_HALT};
+    const uint16_t prefetch[] = {OP_CONTROL_OFF, OP_VECTOR_ON, LONG_SLOTS(OP_JMP, IRQ_ACK)};
+    const uint16_t stack_fill[] = {
+        OP_CONTROL_OFF, OP_VECTOR_ON, LONG_SLOTS(OP_SET_DS_BASE, IRQ_ACK + 4),
+        LONG_SLOTS(OP_SET_DSP, IRQ_ACK), OP_PEEK_TOS, OP_HALT,
     };
-    const uint32_t return_pop[] = {
-        OP_CONTROL_OFF, OP_VECTOR_ON, OP_SET_RS_BASE, IRQ_ACK + 4,
-        OP_SET_RSP, IRQ_ACK, OP_POP_RSP, OP_HALT,
+    const uint16_t return_pop[] = {
+        OP_CONTROL_OFF, OP_VECTOR_ON, LONG_SLOTS(OP_SET_RS_BASE, IRQ_ACK + 4),
+        LONG_SLOTS(OP_SET_RSP, IRQ_ACK), OP_POP_RSP, OP_HALT,
     };
     run_native_case(strict, sizeof strict / sizeof *strict, IRQ_ACK, CONS32_REFUSAL_DIRECTION);
     run_native_case(ordinary, sizeof ordinary / sizeof *ordinary, 0x1000000, 0);
@@ -177,15 +177,14 @@ static void profile_validation(void)
     uint64_t indexed = mw(read_context(18, 0));
     program.control[0] = indexed;
     Microinstruction decoded;
-    assert(!cons32_decode(indexed, &decoded));
-    assert(cons32_decode_profile(indexed, 1, &decoded));
-    assert(!cons32_decode_profile(mw(read_context(10, 0)), 1, &decoded));
-    assert(!cons32_decode_profile(mw(write_context(18, M_ZERO)), 1, &decoded));
+    assert(cons32_decode(indexed, &decoded));
+    assert(!cons32_decode(mw(read_context(10, 0)), &decoded));
+    assert(!cons32_decode(mw(write_context(18, M_ZERO)), &decoded));
     void *cpu = calloc(1, cons32_cpu_size());
     assert(cpu);
     cons32_cpu_init(cpu);
-    assert(!cons32_cpu_load_program(cpu, program.control, program.dispatch));
-    assert(!cons32_cpu_write_control(cpu, 0, indexed));
+    assert(cons32_cpu_load_program(cpu, program.control, program.dispatch));
+    assert(!cons32_cpu_load_program_profile(cpu, program.control, program.dispatch, 0));
     assert(!cons32_cpu_load_program_profile(cpu, program.control, program.dispatch, 2));
     assert(cons32_cpu_load_program_profile(cpu, program.control, program.dispatch, 1));
     assert(cons32_cpu_write_control(cpu, 0, indexed));

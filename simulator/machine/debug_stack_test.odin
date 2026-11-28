@@ -19,8 +19,8 @@ data_stack_spilled_and_on_chip :: proc(t: ^testing.T) {
 		lit(&b, value + 100)
 	}
 	op(&b, .HALT)
-	load_v2(t, &system, &b)
-	testing.expect(t, set_breakpoint(&system, 70 * 8))
+	load_packed(t, &system, &b)
+	testing.expect(t, set_breakpoint(&system, 70 * 6))
 	_, reason := run_until(&system, 100_000)
 	testing.expect_value(t, reason, Stop_Reason.Breakpoint)
 	testing.expect(t, inspect(&system).native.buffered < 70)
@@ -41,7 +41,7 @@ data_stack_spilled_and_on_chip :: proc(t: ^testing.T) {
 	lit(&small, 9)
 	lit(&small, 8)
 	op(&small, .HALT)
-	load_v2(t, &system, &small)
+	load_packed(t, &system, &small)
 	run_until(&system, 1000)
 	little := read_data_stack(&system, 256)
 	defer delete(little)
@@ -59,21 +59,21 @@ frame_chain_walks_saved_fp :: proc(t: ^testing.T) {
 	defer destroy(&system)
 
 	b: Builder
-	branch(&b, .CALL, "f") // 0, returns to 8
-	op(&b, .HALT) // 8
+	branch(&b, .CALL, "f")
+	op(&b, .HALT)
 	mark(&b, "f")
-	with(&b, .ENTER, 8) // 12
-	branch(&b, .CALL, "g") // 20, returns to 28
-	op(&b, .LEAVE, .RET) // 28, 32
+	with(&b, .ENTER, 8)
+	branch(&b, .CALL, "g")
+	op(&b, .LEAVE, .RET)
 	mark(&b, "g")
-	with(&b, .ENTER, 4) // 36
-	op(&b, .LEAVE, .RET) // 44, 48
-	load_v2(t, &system, &b)
+	with(&b, .ENTER, 4)
+	op(&b, .LEAVE, .RET)
+	load_packed(t, &system, &b)
 
 	initial := frame_chain(&system, 64) // FP starts at RS_BASE
 	defer delete(initial)
 	testing.expect_value(t, len(initial), 0)
-	testing.expect(t, set_breakpoint(&system, 44))
+	testing.expect(t, set_breakpoint(&system, 30))
 	_, reason := run_until(&system, 10_000)
 	testing.expect_value(t, reason, Stop_Reason.Breakpoint)
 
@@ -82,8 +82,8 @@ frame_chain_walks_saved_fp :: proc(t: ^testing.T) {
 	frames := frame_chain(&system, 64)
 	defer delete(frames)
 	if testing.expect_value(t, len(frames), 2) {
-		testing.expect_value(t, frames[0], Call_Frame{0x00FFFFE8, 28})
-		testing.expect_value(t, frames[1], Call_Frame{0x00FFFFF8, 8})
+		testing.expect_value(t, frames[0], Call_Frame{0x00FFFFE8, 20})
+		testing.expect_value(t, frames[1], Call_Frame{0x00FFFFF8, 6})
 	}
 	one := frame_chain(&system, 1)
 	defer delete(one)
@@ -102,7 +102,6 @@ trap_frame_decodes_while_delivered :: proc(t: ^testing.T) {
 	testing.expect(t, !before)
 
 	b: Builder
-	b.version = 3
 	install(&b)
 	mark(&b, "trap")
 	op(&b, .DROP) // empty stack: reason 1
@@ -113,7 +112,7 @@ trap_frame_decodes_while_delivered :: proc(t: ^testing.T) {
 
 	frame, ok := read_trap_frame(&system)
 	if testing.expect(t, ok) {
-		testing.expect_value(t, frame, Trap_Frame{1, 1, pc, pc + 4, 0x00F00000, 0x01000000, 0x01000000,
+		testing.expect_value(t, frame, Trap_Frame{1, 1, pc, pc + 2, 0x00F00000, 0x01000000, 0x01000000,
 			0x00E00000, 0x00F00000, 0x00F00000, 0x01000000, 0, 0, nil})
 	}
 

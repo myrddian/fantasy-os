@@ -22,7 +22,7 @@ status=0
 "$monitor" --ram-mib 32 --ram-mib 32 > /dev/null 2> "$scratch/err" || status=$?
 test "$status" -eq 2
 cat > "$scratch/ram-size.s32" <<'PROGRAM'
-.version 2
+.version 6
     LIT 0xf005d000
     LOAD
     HALT

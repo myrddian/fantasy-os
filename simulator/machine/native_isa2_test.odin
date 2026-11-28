@@ -6,10 +6,10 @@ import cpu "cons32:simulator/bindings"
 // Native ISA v2 groups on the v2 microcode image. Expected words are derived by hand from
 // spec/isa/native-v2.md. Programs record results at RESULTS, top of stack first.
 
-// Runs a v2 builder to HALT on system and expects an empty data stack.
+// Runs a packed builder to HALT on system and expects an empty data stack.
 @(private)
 run_v2 :: proc(t: ^testing.T, system: ^Machine, b: ^Builder, loc := #caller_location) -> State {
-	b.version = 2
+
 	state := run_native(t, system, finish(b))
 	testing.expect_value(t, state.phase, cpu.Phase.Halted, loc)
 	testing.expect_value(t, state.native.dsp, 0x00F00000, loc)
@@ -80,7 +80,7 @@ halfword_and_byte_faults :: proc(t: ^testing.T) {
 		system: Machine
 		testing.expect(t, init(&system))
 		defer destroy(&system)
-		store.version = 2
+
 		state := run_native(t, &system, finish(&store))
 		testing.expect_value(t, state.fault, cpu.Fault.Memory_Error)
 		testing.expect_value(t, state.native.dsp, 0x00EFFFF8)
@@ -93,7 +93,7 @@ halfword_and_byte_faults :: proc(t: ^testing.T) {
 		load: Builder
 		lit(&load, 0x2003)
 		op(&load, opcode)
-		state := expect_v2_fault(t, &load, .Memory_Error)
+		state := expect_native_fault(t, &load, .Memory_Error)
 		testing.expect_value(t, state.native.dsp, 0x00EFFFFC)
 		testing.expect_value(t, state.native.tos, 0x2003)
 	}
@@ -104,14 +104,14 @@ halfword_and_byte_faults :: proc(t: ^testing.T) {
 		lit(&register, 1)
 		lit(&register, 0xF005A004)
 		op(&register, opcode)
-		expect_v2_fault(t, &register, .Memory_Error)
+		expect_native_fault(t, &register, .Memory_Error)
 	}
 
 	// Stack checks come first: an odd address with one operand is an underflow.
 	underflow: Builder
 	lit(&underflow, 0x2005)
 	op(&underflow, .STOREH)
-	expect_v2_fault(t, &underflow, .Micro_Trap, 1)
+	expect_native_fault(t, &underflow, .Micro_Trap, 1)
 }
 
 @(test)
@@ -205,7 +205,7 @@ div_by_zero :: proc(t: ^testing.T) {
 		lit(&zero, 5)
 		lit(&zero, 0)
 		op(&zero, opcode)
-		state := expect_v2_fault(t, &zero, .Micro_Trap, 9)
+		state := expect_native_fault(t, &zero, .Micro_Trap, 9)
 		testing.expect_value(t, state.native.dsp, 0x00EFFFF8)
 		testing.expect_value(t, state.native.tos, 0)
 		testing.expect_value(t, state.native.nos, 5)
@@ -213,7 +213,7 @@ div_by_zero :: proc(t: ^testing.T) {
 		underflow: Builder
 		lit(&underflow, 0)
 		op(&underflow, opcode)
-		expect_v2_fault(t, &underflow, .Micro_Trap, 1)
+		expect_native_fault(t, &underflow, .Micro_Trap, 1)
 	}
 }
 
@@ -260,5 +260,5 @@ compare_signed :: proc(t: ^testing.T) {
 	underflow: Builder
 	lit(&underflow, 1)
 	op(&underflow, .LT)
-	expect_v2_fault(t, &underflow, .Micro_Trap, 1)
+	expect_native_fault(t, &underflow, .Micro_Trap, 1)
 }

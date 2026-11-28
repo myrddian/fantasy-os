@@ -4,7 +4,6 @@
 #include "execution.h"
 #include "heap.h"
 
-#define TIMER 1u
 #define MAX_SLICE_EDGES 16000u
 #define LIVE_VECTOR_SIZE 8192u
 
@@ -17,19 +16,15 @@ static volatile bool peer_stop;
 
 static void frame_peer(void)
 {
-    uint32_t previous = 0;
+    uint32_t previous = *CONS32_VIDEO_FRAME;
     while (!peer_stop) {
-        if ((*CONS32_IRQ_PENDING & CONS32_IRQ_VBLANK) != 0) {
-            uint32_t now = *CONS32_TIMER_REMAINING(TIMER);
-            *CONS32_IRQ_ACK = CONS32_IRQ_VBLANK;
-            if (previous != 0 && previous - now >= 2u * 266666u) {
-                missed_frames++;
-            }
+        uint32_t now = WaitFrame();
+        peer_steps++;
+        if (!peer_stop) {
+            missed_frames += now - previous - 1u;
             previous = now;
             frames++;
         }
-        peer_steps++;
-        TaskYield();
     }
 }
 
@@ -37,9 +32,9 @@ static bool measure_slice(void)
 {
     LispGCPhase phase = world.heap->gc.phase;
     __builtin_di();
-    uint32_t before = *CONS32_TIMER_REMAINING(TIMER);
+    uint32_t before = __builtin_rdctx(15);
     bool active = lisp_gc_slice(&world);
-    uint32_t edges = before - *CONS32_TIMER_REMAINING(TIMER);
+    uint32_t edges = __builtin_rdctx(15) - before;
     __builtin_ei();
     if (edges > max_slice) {
         max_slice = edges;
@@ -57,9 +52,9 @@ static bool measure_slice(void)
 static void measured_store(LispValue *slot, LispValue value)
 {
     __builtin_di();
-    uint32_t before = *CONS32_TIMER_REMAINING(TIMER);
+    uint32_t before = __builtin_rdctx(15);
     lisp_store(&world, slot, value);
-    uint32_t edges = before - *CONS32_TIMER_REMAINING(TIMER);
+    uint32_t edges = __builtin_rdctx(15) - before;
     __builtin_ei();
     if (edges > max_barrier) {
         max_barrier = edges;
@@ -240,8 +235,6 @@ int main(void)
     if (!lisp_root_push(&world, roots, 4)) {
         return 2;
     }
-    *CONS32_TIMER_PERIOD(TIMER) = 0x7fffffffu;
-    *CONS32_IRQ_ACK = CONS32_IRQ_VBLANK;
     int32_t peer = TaskSpawnFn(frame_peer, "Lisp GC frame", TASK_INTERACTIVE, 0);
     if (peer < 0) {
         return 3;
@@ -251,7 +244,6 @@ int main(void)
     bool slots = frame_slots();
     peer_stop = true;
     int32_t joined = TaskWait(peer);
-    *CONS32_TIMER_PERIOD(TIMER) = 0;
     Print("Lisp GC %u slice edges, %u barrier edges, %u slices.\n",
           max_slice, max_barrier, slices);
     Print("Lisp GC root/mark/sweep edges %u/%u/%u.\n",

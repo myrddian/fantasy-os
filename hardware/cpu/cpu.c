@@ -1,5 +1,6 @@
 #include "cpu_state.h"
 
+#include "fetch.h"
 #include "sequencer.h"
 
 uint32_t cons32_cpu_abi_version(void)
@@ -24,15 +25,13 @@ void cons32_cpu_init(void *state)
     for (uint32_t address = 0; address < CONS32_DISPATCH_WORDS; address++) {
         cpu->dispatch[address] = CONS32_DISPATCH_UNSET;
     }
-    cpu->exec.profile = CONS32_BUS_PROFILE_LEGACY;
     cons32_cpu_reset(cpu);
 }
 
 void cons32_cpu_reset(void *state)
 {
     Cpu *cpu = state;
-    uint32_t profile = cpu->exec.profile;
-    cpu->exec = (ExecutionState){.phase = CONS32_FETCH, .profile = profile, .fault_control = 1};
+    cpu->exec = (ExecutionState){.phase = CONS32_FETCH, .fault_control = 1};
     cpu->stack = (StackState){0};
     cpu->fetch = (FetchState){0};
     cpu->bus = (BusState){0};
@@ -43,11 +42,11 @@ uint32_t cons32_cpu_load_program_profile(void *state, const uint64_t *control,
 {
     Cpu *cpu = state;
     Microinstruction decoded;
-    if (profile > CONS32_BUS_PROFILE_V5_1) {
+    if (profile != CONS32_BUS_PROFILE_V5_1) {
         return 0;
     }
     for (uint32_t address = 0; address < CONS32_CONTROL_WORDS; address++) {
-        if (!cons32_decode_profile(control[address], profile, &decoded)) {
+        if (!cons32_decode(control[address], &decoded)) {
             return 0;
         }
     }
@@ -62,14 +61,13 @@ uint32_t cons32_cpu_load_program_profile(void *state, const uint64_t *control,
     for (uint32_t address = 0; address < CONS32_DISPATCH_WORDS; address++) {
         cpu->dispatch[address] = dispatch[address];
     }
-    cpu->exec.profile = profile;
     cons32_cpu_reset(cpu);
     return 1;
 }
 
 uint32_t cons32_cpu_load_program(void *state, const uint64_t *control, const uint16_t *dispatch)
 {
-    return cons32_cpu_load_program_profile(state, control, dispatch, CONS32_BUS_PROFILE_LEGACY);
+    return cons32_cpu_load_program_profile(state, control, dispatch, CONS32_BUS_PROFILE_V5_1);
 }
 
 /* Stores change only in Fetch with no NATIVE wait, Halted or Faulted. */
@@ -85,7 +83,7 @@ uint32_t cons32_cpu_write_control(void *state, uint32_t address, uint64_t word)
     Cpu *cpu = state;
     Microinstruction decoded;
     if (address >= CONS32_CONTROL_WORDS || !can_write_store(cpu) ||
-        !cons32_decode_profile(word, cpu->exec.profile, &decoded)) {
+        !cons32_decode(word, &decoded)) {
         return 0;
     }
     cpu->control[address] = word;
@@ -166,7 +164,7 @@ uint64_t cons32_cpu_observe(const void *state, uint32_t signal)
     case CONS32_IRQ: return exec->irq;
     case CONS32_FAULT_ADDRESS: return exec->fault_address;
     case CONS32_FAULT_VECTOR: return exec->fault_vector;
-    case CONS32_BUS_PROFILE: return exec->profile;
+    case CONS32_BUS_PROFILE: return CONS32_BUS_PROFILE_V5_1;
     case CONS32_FAULT_COUNT: return exec->fault_count;
     case CONS32_FAULT_FIRST: return exec->fault_first;
     case CONS32_FAULT_KIND: return exec->fault_kind;
@@ -174,6 +172,10 @@ uint64_t cons32_cpu_observe(const void *state, uint32_t signal)
     case CONS32_FAULT_REPLY: return exec->fault_reply;
     case CONS32_FAULT_CAUSE: return exec->fault_cause;
     case CONS32_CLOCK_HIGH_LATCH: return exec->clock_high_latch;
+    case CONS32_NATIVE_LENGTH: return cpu->fetch.length;
+    case CONS32_NATIVE_OPERAND: return cpu->fetch.operand;
+    case CONS32_NATIVE_OPERAND_VALID: return cpu->fetch.operand_valid;
+    case CONS32_FAULT_PC: return exec->fault_pc;
     default: return 0;
     }
 }
@@ -199,4 +201,13 @@ bool cons32_cpu_stack_buffer(const void *state, uint32_t index, uint32_t *value)
     const Cpu *cpu = state;
     *value = stack_entry(cpu, index);
     return index < cpu->stack.count;
+}
+
+void cons32_cpu_snoop_ram_write(void *state, uint32_t address, uint32_t length)
+{
+    Cpu *cpu = state;
+    fetch_snoop_write(cpu, address, length);
+    if (cpu->exec.phase == CONS32_BUS_WAIT && cpu->bus.command == CONS32_BUS_IDLE) {
+        cpu->exec.phase = CONS32_EXECUTE;
+    }
 }

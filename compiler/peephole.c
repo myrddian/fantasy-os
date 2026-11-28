@@ -13,6 +13,7 @@
  *   LIT a; ADD; LIT b; ADD        ->  LIT a+b; ADD    modulo 2^32, as ADD is
  *   LIT 0; ADD                    ->  (nothing)       x + 0 is x
  *   LIT 0; EQ; LIT 0; EQ; JZ L    ->  JZ L            !!x is 0 exactly when x is
+ *   paired array word addresses -> one address plus a stack copy and offset
  *   JMP L, then label L           ->  label L         also when other labels come between
  *   entries after JMP, JMPI, RET, IRET or HALT, up to the next label or data word: removed,
  *   since only a label can be the target of a jump or a table
@@ -56,7 +57,7 @@ static int is_lit(const Insn *in)
     return in->op == OP_LIT && in->kind == OPND_IMM;
 }
 
-/* The number of unpinned entries at the end of out[0..n), up to 5 (the longest rule). */
+/* The number of unpinned entries at the end of out[0..n), up to 5 for the short rewrites. */
 static int unpinned_tail(const Insn *out, int n)
 {
     int k = 0;
@@ -65,6 +66,63 @@ static int unpinned_tail(const Insn *out, int n)
         k++;
     }
     return k;
+}
+
+/* A word copy a[i] = a[i +/- k] can leave its destination address on the data stack.
+ * Match two addresses with the same named base and ordinary frame local. The old source
+ * address base + 4*(i +/- k) equals (base + 4*i) +/- 4*k modulo 2^32. Keep the original
+ * element read before the store, with no intervening writes or calls. Frame writes and
+ * expression stack bounds are preserved. */
+static int share_index_address(Insn *out, int *n)
+{
+    enum { SOURCE = 8, COPY = 14, WORD_SHIFT = 2, SHARED_COPY = 11 };
+    Insn *source;
+    const Insn *destination;
+    Insn delta;
+    Insn adjust;
+    int i;
+
+    if (*n < COPY || !is_op(&out[*n - 1], OP_STORE)) {
+        return 0;
+    }
+    source = out + *n - COPY;
+    destination = source + SOURCE;
+    for (i = 0; i < COPY; i++) {
+        if (source[i].fixed) {
+            return 0;
+        }
+    }
+    /* The address terms are `LIT base; LDL i`, then an optional source adjustment. */
+    if (source[0].op != OP_LIT || source[0].kind != OPND_REF ||
+        destination[0].op != OP_LIT || destination[0].kind != OPND_REF ||
+        source[0].ref != destination[0].ref || source[0].imm != destination[0].imm ||
+        !same_slot(&source[1], OP_LDL, &destination[1], OP_LDL) || !is_lit(&source[2]) ||
+        (!is_op(&source[3], OP_ADD) && !is_op(&source[3], OP_SUB))) {
+        return 0;
+    }
+    /* Both scale the element index by four and add it to the base. */
+    if (!is_imm(&source[4], OP_LIT, WORD_SHIFT) || !is_op(&source[5], OP_SHL) ||
+        !is_op(&source[6], OP_ADD) || !is_op(&source[7], OP_LOAD) ||
+        !is_imm(&destination[2], OP_LIT, WORD_SHIFT) || !is_op(&destination[3], OP_SHL) ||
+        !is_op(&destination[4], OP_ADD)) {
+        return 0;
+    }
+    delta = source[2];
+    adjust = source[3];
+    delta.imm <<= WORD_SHIFT;
+
+    /* Calculate the destination, read through its adjusted copy, then store. */
+    source[2] = destination[2];
+    set_op(&source[3], OP_SHL);
+    set_op(&source[4], OP_ADD);
+    set_op(&source[5], OP_DUP);
+    source[6] = delta;
+    source[7] = adjust;
+    set_op(&source[8], OP_LOAD);
+    set_op(&source[9], OP_SWAP);
+    set_op(&source[10], OP_STORE);
+    *n -= COPY - SHARED_COPY;
+    return 1;
 }
 
 /* Rewrites the tail of out[0..*n) once. Returns 1 when a rule applied. */
@@ -98,7 +156,7 @@ static int rewrite_tail(Insn *out, int *n)
         *n -= 4;
         return 1;
     }
-    return 0;
+    return share_index_address(out, n);
 }
 
 /* A jump to the label being appended, before any labels already there, becomes a fall-through. */
@@ -125,7 +183,7 @@ static int ends_flow(Op op)
     return op == OP_JMP || op == OP_JMPI || op == OP_RET || op == OP_IRET || op == OP_HALT;
 }
 
-void peephole(Image *im)
+void peephole(Image *im, int *positions)
 {
     int n = 0;
     int dead = 0;
@@ -134,6 +192,9 @@ void peephole(Image *im)
     for (i = 0; i < im->count; i++) {
         Insn in = im->code[i];
 
+        if (positions != NULL) {
+            positions[i] = n;
+        }
         if (in.op == OP_LABEL || in.op == OP_WORD || in.fixed) {
             dead = 0;
         } else if (dead) {
@@ -141,11 +202,17 @@ void peephole(Image *im)
         }
         if (in.op == OP_LABEL) {
             fall_through(im->code, &n, in.ref);
+            if (positions != NULL) {
+                positions[i] = n;
+            }
         }
         im->code[n++] = in;
         while (rewrite_tail(im->code, &n)) {
         }
         dead = n > 0 && ends_flow(im->code[n - 1].op) && !im->code[n - 1].fixed;
+    }
+    if (positions != NULL) {
+        positions[im->count] = n;
     }
     im->count = n;
 }

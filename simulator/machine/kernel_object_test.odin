@@ -4,7 +4,7 @@ import "core:encoding/endian"
 import "core:strings"
 import "core:testing"
 
-// The kernel object's symbols (kernel_object.odin): an ELF v1 object built by hand, decoded,
+// The kernel object's symbols (kernel_object.odin): an packed ELF v2 object built by hand, decoded,
 // placed at __kernel_start of a v2 kernel built by hand and resolved before the exports.
 
 @(private = "file")
@@ -45,9 +45,10 @@ TEST_SYMBOLS_TABLE := [?]Test_Symbol{
 	{"__S9_SCREEN", 0, 0xFFF1, 0x00F00000},
 }
 
-// An ELF v1 object with TEXT_BYTES of code, DATA_BYTES of data, BSS_BYTES of BSS and symbols.
+// An packed ELF v2 object with TEXT_BYTES of code, DATA_BYTES of data, BSS_BYTES of BSS and symbols.
 @(private = "file")
-build_object :: proc(symbols: []Test_Symbol, machine_type: u16 = 0xC032) -> []byte {
+build_object :: proc(symbols: []Test_Symbol, machine_type: u16 = 0xC032,
+                     text_bytes := TEXT_BYTES, leading_text: []byte = nil, text_relocs: []byte = nil) -> []byte {
 	strtab := strings.builder_make(context.temp_allocator)
 	strings.write_byte(&strtab, 0)
 	symtab := make([dynamic]byte, context.temp_allocator)
@@ -68,17 +69,19 @@ build_object :: proc(symbols: []Test_Symbol, machine_type: u16 = 0xC032) -> []by
 	names := [9]u32{0, 1, 7, 13, 18, 26, 34, 44, 54}
 	types := [9]u32{0, 1, 1, 8, 2, 3, 3, 9, 9}
 	sizes := [9]int{
-		0, TEXT_BYTES, DATA_BYTES, BSS_BYTES, len(symtab), strings.builder_len(strtab), len(shstrtab), 0, 0,
+		0, text_bytes, DATA_BYTES, BSS_BYTES, len(symtab), strings.builder_len(strtab), len(shstrtab),
+		len(text_relocs), 0,
 	}
 	offsets: [9]int
 	file := make([dynamic]byte, 52, context.temp_allocator)
 	contents := [9][]byte{
-		nil, nil, nil, nil, symtab[:], strtab.buf[:], transmute([]byte)shstrtab, nil, nil,
+		nil, leading_text, nil, nil, symtab[:], strtab.buf[:], transmute([]byte)shstrtab, text_relocs, nil,
 	}
 	for index in 1..<9 {
 		offsets[index] = len(file)
 		if index == 1 || index == 2 {
 			resize(&file, len(file) + sizes[index])
+			copy(file[offsets[index]:], contents[index])
 		} else if index != 3 {
 			append(&file, ..contents[index])
 		}
@@ -94,12 +97,16 @@ build_object :: proc(symbols: []Test_Symbol, machine_type: u16 = 0xC032) -> []by
 		endian.put_u32(header[4:8], .Little, types[index])
 		endian.put_u32(header[16:20], .Little, u32(offsets[index]))
 		endian.put_u32(header[20:24], .Little, u32(sizes[index]))
+		if 1 <= index && index <= 3 {
+			endian.put_u32(header[32:36], .Little, 2 if index == 1 else 4)
+		}
 	}
 	copy(file[0:7], []byte{0x7F, 'E', 'L', 'F', 1, 1, 1})
 	endian.put_u16(file[16:18], .Little, 1)
 	endian.put_u16(file[18:20], .Little, machine_type)
 	endian.put_u32(file[20:24], .Little, 1)
 	endian.put_u32(file[32:36], .Little, u32(table))
+	endian.put_u32(file[36:40], .Little, 6)
 	endian.put_u16(file[46:48], .Little, 40)
 	endian.put_u16(file[48:50], .Little, 9)
 	endian.put_u16(file[50:52], .Little, 6)
@@ -282,4 +289,51 @@ kernel_object_of_an_older_build_is_reported :: proc(t: ^testing.T) {
 		testing.expect(t, found && place == Symbol_Place{"Print", 8, .Function, 0x00002000, KERNEL_START + 0x400, 0})
 		destroy_kernel_view(&view)
 	}
+}
+
+@(test)
+kernel_object_places_data_after_an_odd_halfword_count :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	file := build_object(TEST_SYMBOLS_TABLE[:], text_bytes = TEXT_BYTES - 2)
+	object, ok := read_kernel_object(file)
+	defer destroy_kernel_object(&object)
+	if !testing.expect(t, ok) {
+		return
+	}
+	info := Kernel_Info{version = KERNEL_VERSION, pool_end = KERNEL_START, ram_size = 0x01000000}
+	symbols, end := place_kernel_object(object, info, nil)
+	defer delete(symbols)
+	if testing.expect_value(t, len(symbols), 6) {
+		testing.expect_value(t, symbols[4].name, "ready")
+		testing.expect_value(t, symbols[4].address, KERNEL_START + TEXT_BYTES + 0x20)
+		testing.expect_value(t, end, RECORDS)
+	}
+	old := build_object(TEST_SYMBOLS_TABLE[:])
+	endian.put_u32(old[36:40], .Little, 0)
+	bad, accepted := read_kernel_object(old)
+	defer destroy_kernel_object(&bad)
+	testing.expect(t, !accepted)
+}
+
+@(test)
+kernel_object_relocation_requires_a_complete_long_operand :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	prefix := [?]byte{0x43, 0, 0xFE, 1, 0, 0, 0, 0}
+	rel := [?]byte{4, 0, 0, 0, 2, 1, 0, 0}
+	file := build_object(TEST_SYMBOLS_TABLE[:], leading_text = prefix[:], text_relocs = rel[:])
+	object, ok := read_kernel_object(file)
+	defer destroy_kernel_object(&object)
+	testing.expect(t, ok)
+
+	rel[0] = 2 // in the header rather than its operand
+	bad_field := build_object(TEST_SYMBOLS_TABLE[:], leading_text = prefix[:], text_relocs = rel[:])
+	bad, accepted := read_kernel_object(bad_field)
+	defer destroy_kernel_object(&bad)
+	testing.expect(t, !accepted)
+
+	prefix[0], prefix[1], rel[0] = 0x0F, 1, 4 // short JZ goes to the long operand
+	bad_jump := build_object(TEST_SYMBOLS_TABLE[:], leading_text = prefix[:], text_relocs = rel[:])
+	bad2, accepted2 := read_kernel_object(bad_jump)
+	defer destroy_kernel_object(&bad2)
+	testing.expect(t, !accepted2)
 }

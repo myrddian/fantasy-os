@@ -2,6 +2,7 @@
 #define CONS32_COMPILER_GEN_H
 
 #include "codegen.h"
+#include "loop_stack.h"
 
 /*
  * Code generator internals, shared by the codegen*.c files. Conventions:
@@ -51,6 +52,9 @@ typedef struct Gen {
     int helpers[HELPER_COUNT]; /* image ids, or -1 until first used */
     int object; /* -c: __cc_entry replaces the startup and externals may stay undefined */
     int no_start; /* -nostart: the program must define _start */
+    int frameless_leaves;
+    int inline_static_leaves;
+    LoopStacks *loop_stack;
 } Gen;
 
 /* codegen.c */
@@ -64,6 +68,9 @@ int32_t gen_slot(Gen *g, const Obj *obj);
 void gen_internal_error(const Node *n, const char *what);
 void *gen_grow(void *data, int *cap, int need, size_t size);
 int gen_spine_push(Gen *g, Node *n);
+
+/* codegen_leaf.c */
+void gen_omit_leaf_frame(Gen *g, int enter);
 
 /* codegen_symbols.c */
 int gen_obj_ref(Gen *g, Obj *obj);
@@ -92,12 +99,17 @@ void gen_binop(Gen *g, NodeKind kind, const Type *type);
 void gen_rhs_op(Gen *g, Node *binary);
 void gen_add_const(Gen *g, uint32_t v);
 
+/* codegen_divide.c */
+int gen_fold_divide(Gen *g, Node *n);
+int gen_divide_rhs(Gen *g, NodeKind kind, const Type *type, Node *rhs);
+
 /* codegen_lvalue.c */
 void gen_addr(Gen *g, Node *n);
 void gen_load(Gen *g, const Type *t);
 void gen_store(Gen *g, const Type *t);
 int gen_is_word(const Type *t);
-int gen_is_frame_word(const Node *n);
+int gen_frame_offset(Gen *g, const Node *n, int32_t *slot);
+int gen_frame_word(Gen *g, const Node *n, int32_t *slot);
 void gen_assign(Gen *g, Node *n, int want);
 void gen_update(Gen *g, Node *n, int want);
 
@@ -107,8 +119,11 @@ void gen_va_start(Gen *g, Node *n);
 void gen_va_arg(Gen *g, Node *n);
 void gen_prologue_args(Gen *g, Obj *fn);
 
+/* codegen_inline.c */
+int gen_inline_static_call(Gen *g, Node *call, const Obj *callee);
+
 /* codegen_record.c */
-void gen_copy(Gen *g, const Type *t);
+void gen_copy_value(Gen *g, Node *source, const Type *t);
 void gen_zero_slot(Gen *g, int32_t slot, int size);
 int gen_push_record(Gen *g, Node *n);
 void gen_pop_record(Gen *g, int32_t slot, int size);

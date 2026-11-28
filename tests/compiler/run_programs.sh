@@ -12,7 +12,7 @@ check_screen() {
 # Compiles FILE with -S, assembles the text and compares it with out.c32n.
 check_assembly() {
     # shellcheck disable=SC2046
-    if ! "$cc" --compile-all $(cat "$scratch/opts") -S -I "$include" "$1" $(cat "$scratch/with") \
+    if ! "$cc" --compile-all $(cat "$scratch/opts") -S -I "$include" -I "$kernel_include" "$1" $(cat "$scratch/with") \
         -o "$scratch/out.s32" 2> "$scratch/err"; then
         fail "$name" "-S failed: $(head -n 1 "$scratch/err")"
         return 1
@@ -25,16 +25,18 @@ check_assembly() {
         fail "$name" "-S output assembles to a different image"
         return 1
     fi
+    # Shape checks ignore encoding width. The assembled bytes above still enforce it exactly.
+    sed -E 's/^([[:space:]]+[A-Z][A-Z0-9]*)\.(short|long) /\1 /' "$scratch/out.s32" > "$scratch/shape.s32"
     directives asm "$1" > "$scratch/want"
     while IFS= read -r text; do
-        if ! grep -Fq -- "$text" "$scratch/out.s32"; then
+        if ! grep -Fq -- "$text" "$scratch/shape.s32"; then
             fail "$name" "-S output lacks '$text'"
             return 1
         fi
     done < "$scratch/want"
     directives asm-not "$1" > "$scratch/want"
     while IFS= read -r text; do
-        if grep -Fq -- "$text" "$scratch/out.s32"; then
+        if grep -Fq -- "$text" "$scratch/shape.s32"; then
             fail "$name" "-S output unexpectedly contains '$text'"
             return 1
         fi
@@ -54,7 +56,7 @@ check_sequences() {
                      if (k > n) exit 0
                  }
                  exit 1
-             }' "$scratch/out.s32"; then
+             }' "$scratch/shape.s32"; then
             fail "$name" "-S output lacks the sequence '$seq'"
             return 1
         fi
@@ -112,7 +114,7 @@ run_program() {
     with_files "$1" > "$scratch/with"
     directives cc "$1" > "$scratch/opts"
     # shellcheck disable=SC2046
-    if ! "$cc" --compile-all $(cat "$scratch/opts") -I "$include" "$1" $(cat "$scratch/with") \
+    if ! "$cc" --compile-all $(cat "$scratch/opts") -I "$include" -I "$kernel_include" "$1" $(cat "$scratch/with") \
         -o "$scratch/out.c32n" 2> "$scratch/err"; then
         fail "$name" "compile failed: $(head -n 1 "$scratch/err")"
         return

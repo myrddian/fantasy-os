@@ -67,28 +67,7 @@ static bool emit_block(LispWorld *world, ModuleBuffer *out, ModuleBuffer *relocs
         data[0] != (2u + words + 3u * records) * 4u) {
         return false;
     }
-    uint32_t first = out->size / 4u - MODULE_HEADER_WORDS;
-    for (uint32_t i = 0; i < words; i++) {
-        if (!module_put(out, data[3u + i])) {
-            return false;
-        }
-    }
-    const uint32_t *fixup = data + 3u + words;
-    for (uint32_t i = 0; i < records; i++, fixup += 3) {
-        uint32_t local = fixup[0], kind = fixup[1], target = fixup[2];
-        if (local >= words || kind > MODULE_BRIDGE ||
-            (kind == MODULE_ADDRESS && target >= words)) {
-            return false;
-        }
-        if (kind == MODULE_ADDRESS) {
-            target = (target + first) * 4u;
-        }
-        if (!module_put(relocs, first + local) || !module_put(relocs, kind) ||
-            !module_put(relocs, target)) {
-            return false;
-        }
-    }
-    return true;
+    return module_emit_block(out, relocs, data + 3, words, records);
 }
 
 static bool records(LispWorld *world, const LispValue *blocks, uint32_t count, ModuleBuffer *out)
@@ -104,9 +83,12 @@ static bool records(LispWorld *world, const LispValue *blocks, uint32_t count, M
         }
     }
     if (ok) {
-        module_patch(out, 4u * MODULE_WORDS, out->size / 4u - MODULE_HEADER_WORDS);
+        uint32_t code_bytes = out->size - MODULE_HEADER_WORDS * 4u;
+        const uint8_t zero[2] = {0};
+        module_patch(out, 4u * MODULE_CODE_BYTES, code_bytes);
         module_patch(out, 4u * MODULE_RELOCS, relocs.size / 12u);
-        ok = module_bytes(out, entries.bytes, entries.size) &&
+        ok = module_bytes(out, zero, (0u - code_bytes) & 3u) &&
+             module_bytes(out, entries.bytes, entries.size) &&
              module_bytes(out, relocs.bytes, relocs.size);
     }
     free(entries.bytes);

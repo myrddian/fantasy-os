@@ -1,8 +1,8 @@
 # CONS-32 kernel ABI v5
 
-Kernel ABI v5 adds virtual consoles ([ADR 0024](../../docs/adr/0024-virtual-consoles.md)) to both
-kernel images: `build/kernel.c32n`, which otherwise keeps the [kernel v3 ABI](kernel-v3.md), and
-`build/kernel-v5.1.c32n`, which otherwise keeps the [kernel v4 ABI](kernel-v4.md). Existing export
+Kernel ABI v5 adds virtual consoles ([ADR 0025](../../docs/adr/0025-virtual-consoles.md)) to the
+[native v6 kernel](packed-native-v6.md), `build/kernel.c32n`, which otherwise keeps the
+[kernel v4 ABI](kernel-v4.md). Existing export
 shims, the info-block version and the task-table format remain stable. A program that runs on one
 console sees what earlier versions showed on the screen.
 [Kernel ABI v4](kernel-v4.md) · [Console output v1](kernel-v1.md#console-output) ·
@@ -177,7 +177,7 @@ the caller does not own the console. An id that names no console, 0 or out of 1�
 
 ## Exports
 
-`ConWhere` follows every earlier export, after `ProgramUnlock` in the v5.0 kernel and after
-`SoundWait` in the v5.1 kernel, so no earlier shim moves. The console calls follow it, in the order
+`ConWhere` follows every earlier export, after `SoundWait`, the last of the v4 exports, so no
+earlier shim moves. The console calls follow it, in the order
 `ConCreate`, `ConFree`, `ConChildren`, `ConCells`, `ConChanged`, `ConPush`, `ConShow` and
 `ConPointer`. Their prototypes are in `<kernel.h>`.

@@ -13,9 +13,9 @@ open_wait :: proc(t: ^testing.T, system: ^machine.Machine, loc := #caller_locati
 		return {}, false
 	}
 	v := make_view(system)
-	testing.expect_value(t, v.version, 3, loc = loc)
+	testing.expect_value(t, v.version, 6, loc = loc)
 	testing.expect_value(t, step(&v, 2), Stop.None, loc = loc)
-	testing.expect_value(t, pc(&v), 0x08, loc = loc) // CALLI
+	testing.expect_value(t, pc(&v), 0x06, loc = loc) // CALLI
 	return v, true
 }
 
@@ -33,7 +33,7 @@ step_over_a_waiting_call_does_not_block :: proc(t: ^testing.T) {
 	testing.expect_value(t, step_over(&v), Stop.Running)
 	testing.expect_value(t, cpu(&v).state.clocks, before)
 	testing.expect(t, pending(&v) && !v.paused)
-	testing.expect(t, !has_breakpoint(&v, 0x0C)) // the temporary breakpoint is not the user's
+	testing.expect(t, !has_breakpoint(&v, 0x08)) // the temporary breakpoint is not the user's
 	for _ in 0..<5 {
 		testing.expect_value(t, advance(&v, 10_000), Stop.Budget)
 		testing.expect(t, pending(&v))
@@ -43,7 +43,7 @@ step_over_a_waiting_call_does_not_block :: proc(t: ^testing.T) {
 	// Input lets the call return, at the instruction after the CALLI.
 	machine.push_key(&system, machine.SCANCODE_RETURN, true)
 	testing.expect_value(t, settle(&v, .Running), Stop.None)
-	testing.expect_value(t, pc(&v), 0x0C)
+	testing.expect_value(t, pc(&v), 0x08)
 	testing.expect(t, v.paused && !pending(&v))
 	testing.expect_value(t, system.breakpoints.count, 0)
 }
@@ -64,7 +64,7 @@ pause_cancels_a_pending_step_over :: proc(t: ^testing.T) {
 	testing.expect(t, v.paused && !pending(&v))
 	testing.expect_value(t, system.breakpoints.count, 0)
 	at := cpu(&v).state.native.ir_address
-	testing.expect(t, at >= 0x10 && at <= 0x1C)
+	testing.expect(t, at >= 0x0A && at <= 0x12)
 	testing.expect_value(t, advance(&v, 10_000), Stop.Paused)
 
 	// A resumed view without a target runs freely and does not stop at the old return address.
@@ -86,14 +86,14 @@ user_breakpoints_survive_a_target :: proc(t: ^testing.T) {
 
 	// A user breakpoint at the return address is neither added nor removed by the target, and
 	// one set on a temporary breakpoint while the target runs stays after it.
-	testing.expect(t, set_breakpoint(&v, 0x0C))
+	testing.expect(t, set_breakpoint(&v, 0x08))
 	testing.expect_value(t, step_over(&v), Stop.Running)
-	testing.expect(t, clear_breakpoint(&v, 0x0C))
-	testing.expect(t, !has_breakpoint(&v, 0x0C))
-	testing.expect(t, set_breakpoint(&v, 0x0C))
+	testing.expect(t, clear_breakpoint(&v, 0x08))
+	testing.expect(t, !has_breakpoint(&v, 0x08))
+	testing.expect(t, set_breakpoint(&v, 0x08))
 	machine.push_key(&system, machine.SCANCODE_RETURN, true)
 	testing.expect_value(t, settle(&v, .Running), Stop.None)
-	testing.expect(t, has_breakpoint(&v, 0x0C))
+	testing.expect(t, has_breakpoint(&v, 0x08))
 	testing.expect_value(t, system.breakpoints.count, 1)
 
 	// Cleared while the target runs, it still ends the target and then is gone.
@@ -104,11 +104,11 @@ user_breakpoints_survive_a_target :: proc(t: ^testing.T) {
 	if !fresh_ok {
 		return
 	}
-	testing.expect(t, set_breakpoint(&w, 0x0C))
+	testing.expect(t, set_breakpoint(&w, 0x08))
 	testing.expect_value(t, step_over(&w), Stop.Running)
-	testing.expect(t, clear_breakpoint(&w, 0x0C))
+	testing.expect(t, clear_breakpoint(&w, 0x08))
 	machine.push_key(&fresh, machine.SCANCODE_RETURN, true)
 	testing.expect_value(t, settle(&w, .Running), Stop.None)
-	testing.expect_value(t, pc(&w), 0x0C)
+	testing.expect_value(t, pc(&w), 0x08)
 	testing.expect_value(t, fresh.breakpoints.count, 0)
 }

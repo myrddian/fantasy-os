@@ -180,11 +180,20 @@ bool lisp_compile_source(LispWorld *world, const char *path)
     return compile_source(world, path, NULL);
 }
 
-static bool load_artifact(LispWorld *world, const char *path, const KFileStat *file)
+typedef enum ArtifactLoad { ARTIFACT_LOADED, ARTIFACT_STALE, ARTIFACT_FAILED } ArtifactLoad;
+
+static bool stale_artifact(const ModuleBuffer *image)
+{
+    return image->size >= 12 && module_word(image->bytes) == MODULE_MAGIC &&
+           (module_word(image->bytes + 4) != MODULE_VERSION ||
+            module_word(image->bytes + 8) != MODULE_ISA);
+}
+
+static ArtifactLoad load_artifact(LispWorld *world, const char *path, const KFileStat *file)
 {
     if (file->is_dir != 0 || file->size > MODULE_SIZE_LIMIT) {
         lisp_error(world, "file-error: invalid cached Lisp artifact");
-        return false;
+        return ARTIFACT_FAILED;
     }
     ModuleBuffer image = {0};
     image.bytes = malloc(file->size);
@@ -192,16 +201,19 @@ static bool load_artifact(LispWorld *world, const char *path, const KFileStat *f
     image.capacity = file->size;
     if (image.bytes == NULL) {
         lisp_error(world, "storage-condition: cannot allocate cached Lisp artifact");
-        return false;
+        return ARTIFACT_FAILED;
     }
-    bool ok = FileRead(path, image.bytes, image.size) == (int32_t)image.size;
-    if (ok) {
-        ok = lisp_module_install(world, &image) != NULL;
-    } else {
+    ArtifactLoad result = ARTIFACT_FAILED;
+    if (FileRead(path, image.bytes, image.size) != (int32_t)image.size) {
         lisp_error(world, "file-error: cannot read cached Lisp artifact");
+    } else if (stale_artifact(&image)) {
+        Print("Rebuilding Lisp cache for packed native code: %s\n", path);
+        result = ARTIFACT_STALE;
+    } else if (lisp_module_install(world, &image) != NULL) {
+        result = ARTIFACT_LOADED;
     }
     free(image.bytes);
-    return ok;
+    return result;
 }
 
 static int32_t artifact_stat(LispWorld *world, const char *path, KFileStat *file)
@@ -217,14 +229,27 @@ bool lisp_compiler_start(LispWorld *world)
 {
     KFileStat file;
     int32_t status = artifact_stat(world, COMPILER_B2, &file);
-    return status == KERR_NOT_FOUND ? lisp_compiler_bootstrap(world) :
-           status == 0 && load_artifact(world, COMPILER_B2, &file);
+    if (status == KERR_NOT_FOUND) {
+        return lisp_compiler_bootstrap(world);
+    }
+    if (status != 0) {
+        return false;
+    }
+    ArtifactLoad result = load_artifact(world, COMPILER_B2, &file);
+    return result == ARTIFACT_STALE ? lisp_compiler_bootstrap(world) : result == ARTIFACT_LOADED;
 }
 
 bool lisp_compiler_library(LispWorld *world, const char *source, const char *cache)
 {
     KFileStat file;
     int32_t status = artifact_stat(world, cache, &file);
-    return status == KERR_NOT_FOUND ? compile_source(world, source, cache) :
-           status == 0 && load_artifact(world, cache, &file);
+    if (status == KERR_NOT_FOUND) {
+        return compile_source(world, source, cache);
+    }
+    if (status != 0) {
+        return false;
+    }
+    ArtifactLoad result = load_artifact(world, cache, &file);
+    return result == ARTIFACT_STALE ? compile_source(world, source, cache)
+                                    : result == ARTIFACT_LOADED;
 }

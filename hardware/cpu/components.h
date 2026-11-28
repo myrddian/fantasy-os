@@ -38,7 +38,8 @@ enum m_source {
     M_IE,
     M_FAULT_ADDRESS,
     M_IR_ADDRESS,
-    M_CTX
+    M_CTX,
+    M_FAULT_PC
 };
 enum dest_kind { DEST_NONE, DEST_A, DEST_M_SPACE };
 enum m_dest {
@@ -76,7 +77,6 @@ typedef struct {
 DatapathResult cons32_alu(enum alu_operation operation, uint32_t l, uint32_t m, uint32_t position,
                           uint32_t width);
 bool cons32_decode(uint64_t word, Microinstruction *out);
-bool cons32_decode_profile(uint64_t word, uint32_t profile, Microinstruction *out);
 bool cons32_condition(enum cond condition, uint32_t flags);
 
 #endif

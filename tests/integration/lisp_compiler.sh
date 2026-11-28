@@ -154,7 +154,11 @@ test_iteration() {
 cp "$system_img" "$scratch/compiler.img"
 probe=$directory/lisp/native.lsp
 if [ "$mode" = seed ]; then
-    printf '%s\n' '(defun native-probe (x) (+ x 36))' >"$scratch/probe.lsp"
+    cat >"$scratch/probe.lsp" <<'EOF'
+(defun native-probe (x) (values (+ x 36) x))
+(defun native-forward (x) (multiple-value-list (native-probe x)))
+(defun native-pair-probe (x y) (list x y (setq x (+ x 1)) x nil t))
+EOF
     probe=$scratch/probe.lsp
 fi
 "$disk_tool" "$scratch/compiler.img" put "$probe" /LISP/PROBE.LSP
@@ -176,7 +180,7 @@ exec 3>"$scratch/in" 4<"$scratch/out"
 id=0
 request initialize '{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"lisp-compiler-test","version":"1"}}'
 printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}' >&3
-run 30000000
+run 45000000
 if [ "$mode" = seed ] || [ "$mode" = language-seed ]; then
     type_text 'run lisp --no-debugger /LISP/CONTROL.LSP /LISP/COMPILER.LSP'
     await_prompt 10 'LISP>'
@@ -224,6 +228,13 @@ printf '%s\n' "$transcript" | grep -qx 'Error: undefined-function' || fail "$scr
 if [ "$mode" != seed ]; then
     test_language
     test_iteration
+else
+    check_form '(native-forward 6)' '(42 6)'
+    check_form '(native-pair-probe 6 8)' '(6 8 7 7 NIL T)'
+    check_form '(defun native-probe (&optional (x 0)) (values (+ 37 x) x))' 'NATIVE-PROBE' 100
+    check_form '(native-forward 6)' '(43 6)'
+    check_form '(defun native-probe () 19)' 'NATIVE-PROBE' 100
+    check_form '(native-forward 6)' 'Error: program-error: wrong number of native Lisp arguments'
 fi
 if [ "$mode" = rebuild ]; then
     check_form '(handler-case (/ 1 0) (arithmetic-error (c) (condition-kind c)))' 'DIVISION-BY-ZERO'
@@ -236,6 +247,7 @@ printf '%s\n' "$transcript" | grep -qx 'exit 0' || fail "$screen"
 type_text 'run /BIN/TST/LISPMOD'
 await_prompt 5 '/>'
 printf '%s\n' "$transcript" | grep -qx 'C32M string scalar validation passed.' || fail "$screen"
+printf '%s\n' "$transcript" | grep -qx 'C32M tail entry validation passed.' || fail "$screen"
 printf '%s\n' "$transcript" | grep -qx 'exit 0' || fail "$screen"
 exec 3>&- 4<&-
 wait "$pid"

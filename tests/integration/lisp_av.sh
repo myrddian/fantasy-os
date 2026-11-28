@@ -1,5 +1,5 @@
 #!/bin/sh
-# Exercise the installed v5.1 Lisp image, or prepare a warm audiovisual capture disk.
+# Exercise the installed Lisp image, or prepare a warm audiovisual capture disk.
 set -eu
 
 mcp=$1
@@ -80,7 +80,7 @@ test_live() {
             {id, state: .result.structuredContent}' "$out" >&2
         fail "expected changing raster and mixed stereo, then silent cleanup"
     }
-    echo 'v5.1 Lisp shared world, responsive REPL, raster and concurrent MOD/effect passed'
+    echo 'Lisp shared world, responsive REPL, raster and concurrent MOD/effect passed'
 }
 
 capture_disk() {
@@ -131,7 +131,7 @@ capture_disk() {
             .peak_left > 0 and .peak_left < 32767 and .peak_right > 0 and .peak_right < 32767)
     ' "$out" >/dev/null || fail "warm Lisp did not reopen graphics and stereo output"
     mv "$scratch/warm.img" "$capture"
-    echo 'v5.1 Lisp native warm entry saved and restored on profile disk'
+    echo 'Lisp native warm entry saved and restored on the system disk'
 }
 
 if [ -n "$capture" ]; then

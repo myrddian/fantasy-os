@@ -16,22 +16,23 @@ panes_on_a_paused_bare_program :: proc(t: ^testing.T) {
 		return
 	}
 	debugview.step(&b.view, 2) // LIT 3 has run, and the CALL is dispatched
-	debugview.set_breakpoint(&b.view, 0x14)
+	debugview.set_breakpoint(&b.view, 0x06)
 	bench_frame(&b)
 
 	code := pane_text(&b, .Disassembly)
-	testing.expect_value(t, code[0], "  00000000  00000001 00000003  LIT 0x00000003")
-	testing.expect_value(t, code[1], "  00000008  00000010 00000014  CALL 0x00000014")
-	testing.expect_value(t, code[2], "  00000010  00000000           HALT")
-	testing.expect_value(t, code[3], "* 00000014  00000002           DUP")
-	testing.expect_value(t, code[9], "  00000038  DEADBEEF           .word 0xDEADBEEF")
+	testing.expect_value(t, code[0], "  00000000  0301               LIT.short 0x00000003")
+	testing.expect_value(t, code[1], "  00000002  0110               CALL.short 0x00000006")
+	testing.expect_value(t, code[2], "  00000004  0000               HALT")
+	testing.expect_value(t, code[3], "* 00000006  0002               DUP")
+	testing.expect_value(t, code[9], "  00000012  FFFF               .half 0xFFFF")
+	testing.expect_value(t, code[10], "  00000014  BEEF               .half 0xBEEF")
 	testing.expect(t, row_inverse(&b, .Disassembly, 1), "the current instruction is inverse")
 	testing.expect(t, !row_inverse(&b, .Disassembly, 0) && !row_inverse(&b, .Disassembly, 3))
 
 	cpu := pane_text(&b, .CPU)
 	expect_prefix(t, cpu[0], "PHASE ")
 	expect_contains(t, cpu[0], "  FAULT None  MODE native")
-	expect_row(t, cpu, "IR_ADDRESS 00000008")
+	expect_row(t, cpu, "IR_ADDRESS 00000002")
 	expect_row(t, cpu, "NPC ")
 	expect_row(t, cpu, "DSP ")
 	expect_row(t, cpu, "DS_LIMIT ")
@@ -41,8 +42,8 @@ panes_on_a_paused_bare_program :: proc(t: ^testing.T) {
 	expect_row(t, cpu, "TRAP FRAME  none")
 
 	memory := pane_text(&b, .Memory)
-	expect_prefix(t, memory[0], "00000000  00000001 00000003 00000010 00000014 00000000 00000002 0000000F 00000034")
-	expect_prefix(t, memory[1], "00000020  00000001 00000001 00000006 00000010 00000014 00000011 DEADBEEF 00000000")
+	expect_prefix(t, memory[0], "00000000  01100301 00020000 0101030F FB100006 FFFF0011 DEADBEEF 00000014 00000000")
+	expect_prefix(t, memory[1], "00000020  00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000")
 	expect_contains(t, memory[1], " ................................")
 	stacks := pane_text(&b, .Stacks)
 	expect_prefix(t, stacks[0], "DATA STACK  depth 1")
@@ -63,7 +64,7 @@ panes_on_a_halted_and_a_faulted_machine :: proc(t: ^testing.T) {
 	}
 	testing.expect_value(t, debugview.advance(&b.view, 100_000), debugview.Stop.Halted)
 	bench_frame(&b)
-	expect_prefix(t, pane_text(&b, .Disassembly)[0], "HALTED at 00000010")
+	expect_prefix(t, pane_text(&b, .Disassembly)[0], "HALTED at 00000004")
 	expect_prefix(t, pane_text(&b, .CPU)[0], "PHASE Halted")
 	bench_close(&b)
 
@@ -92,7 +93,7 @@ panes_with_the_pc_on_data_and_an_invalid_info_block :: proc(t: ^testing.T) {
 		return
 	}
 	debugview.step(&b.view, 2)
-	testing.expect_value(t, debugview.write_word(&b.view, 0x08, 0xDEADBEEF), machine.Debug_Error.None)
+	testing.expect_value(t, debugview.write_word(&b.view, 0, 0xDEADBEEF), machine.Debug_Error.None)
 	testing.expect_value(t, debugview.write_word(&b.view, machine.KERNEL_INFO_ADDRESS, machine.KERNEL_MAGIC),
 		machine.Debug_Error.None)
 	testing.expect_value(t, debugview.write_word(&b.view, machine.KERNEL_INFO_ADDRESS + 4, 3),
@@ -100,10 +101,10 @@ panes_with_the_pc_on_data_and_an_invalid_info_block :: proc(t: ^testing.T) {
 	bench_frame(&b)
 
 	code := pane_text(&b, .Disassembly)
-	testing.expect_value(t, code[0], "PC 00000008 holds data (.word 0xDEADBEEF), not an instruction")
-	row := expect_row(t, code, "  00000008  DEADBEEF           .word 0xDEADBEEF")
+	testing.expect_value(t, code[0], "PC 00000002 holds data (.half 0xDEAD), not an instruction")
+	row := expect_row(t, code, "  00000002  DEAD               .half 0xDEAD")
 	testing.expect(t, row_inverse(&b, .Disassembly, row), "the current word is inverse")
-	expect_row(t, pane_text(&b, .CPU), "IR_ADDRESS 00000008")
+	expect_row(t, pane_text(&b, .CPU), "IR_ADDRESS 00000002")
 	tasks := pane_text(&b, .Tasks)
 	expect_prefix(t, tasks[0], "no kernel view: unsupported kernel interface version")
 	expect_row(t, tasks, "task table and crash record cannot be shown")
@@ -155,7 +156,7 @@ panes_survive_tiny_and_huge_windows :: proc(t: ^testing.T) {
 		input := Input{mouse_x = s.x / 2, mouse_y = s.y / 4, buttons = {.Right}, wheel = -1}
 		ui_frame(b.ui, input, s.x, s.y, default_panes(&b.view), recorder_draw(&b.rec))
 	}
-	testing.expect_value(t, machine.inspect(&b.system).native.ir_address, 0x08)
+	testing.expect_value(t, machine.inspect(&b.system).native.ir_address, 0x02)
 }
 
 @(test)
@@ -165,15 +166,16 @@ cpu_pane_shows_the_trap_frame_while_a_trap_is_delivered :: proc(t: ^testing.T) {
 	if !bench_open(t, &b, fixture("handler")) {
 		return
 	}
-	debugview.step(&b.view, 4) // to the CALL at 00000014, with the handler installed
+	debugview.step(&b.view, 4) // to the CALL at 0000000E, with the handler installed
 	testing.expect_value(t, debugview.step_over(&b.view), debugview.Stop.Running)
 	testing.expect_value(t, debugview.advance(&b.view, 10_000), debugview.Stop.Trapped)
-	bench_frame(&b)
+	recorder_reset(&b.rec)
+	ui_frame(b.ui, {}, 1600, 1200, default_panes(&b.view), recorder_draw(&b.rec))
 	cpu := pane_text(&b, .CPU)
-	expect_row(t, cpu, "IR_ADDRESS 00000038")
+	expect_row(t, cpu, "IR_ADDRESS 0000001A")
 	frame := expect_row(t, cpu, "TRAP FRAME  STATUS 1  REASON ")
 	if frame >= 0 {
-		expect_prefix(t, cpu[frame + 1], "  PC 00000030")
+		expect_prefix(t, cpu[frame + 1], "  PC 00000016  NPC 00000018")
 	}
 	expect_row(t, cpu, "  DS_LIMIT ")
 	expect_row(t, cpu, "  IE ")

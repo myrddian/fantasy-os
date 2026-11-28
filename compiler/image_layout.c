@@ -1,0 +1,190 @@
+#include "native_pack.h"
+
+#include <stdlib.h>
+
+typedef struct LabelPlace {
+    int entry;
+    int text;
+} LabelPlace;
+
+static void seed_sizes(Image *im, LabelPlace *labels)
+{
+    int text = 0;
+    int i;
+
+    for (i = 0; i < im->sym_count; i++) {
+        labels[i].entry = -1;
+        labels[i].text = 0;
+    }
+    for (i = im->count - 1; i >= 0; i--) {
+        Insn *in = &im->code[i];
+        uint8_t extension;
+
+        if (in->op == OP_LABEL) {
+            labels[in->ref].entry = i;
+            labels[in->ref].text = text;
+        } else if (in->op == OP_WORD) {
+            text = 0;
+        } else {
+            text = 1;
+            if (in->kind == OPND_NONE || in->form == NATIVE_SHORT ||
+                (in->form == NATIVE_AUTO && in->kind == OPND_IMM && !packed_control(in->op) &&
+                 packed_short(in->op, in->imm, 0, &extension))) {
+                in->size = PACKED_SHORT_BYTES;
+            } else {
+                in->size = PACKED_LONG_BYTES;
+            }
+        }
+    }
+}
+
+static void bind_labels(Image *im, int start, int end, uint32_t address)
+{
+    int i;
+
+    for (i = start; i < end; i++) {
+        image_place(im, im->code[i].ref, address);
+    }
+}
+
+static uint32_t assign_offsets(Image *im, uint32_t *offsets, int object)
+{
+    uint32_t text = 0;
+    uint32_t data = 0;
+    int pending = 0;
+    int i;
+
+    for (i = 0; i < im->count; i++) {
+        const Insn *in = &im->code[i];
+        uint32_t *next = &text;
+
+        if (in->op == OP_LABEL) {
+            continue;
+        }
+        if (in->op == OP_WORD) {
+            if (object) {
+                next = &data;
+            } else {
+                text = (text + 3u) & ~3u;
+            }
+        }
+        bind_labels(im, pending, i, *next);
+        offsets[i] = *next;
+        *next += (uint32_t)insn_size(in);
+        pending = i + 1;
+    }
+    bind_labels(im, pending, im->count, text);
+    return object ? ((text + 3u) & ~3u) + data : text;
+}
+
+static int known_code_label(const Insn *in, const LabelPlace *labels)
+{
+    return in->kind == OPND_REF && in->imm == 0 && labels[in->ref].text;
+}
+
+static uint32_t relax(Image *im, uint32_t *offsets, const LabelPlace *labels, int object)
+{
+    uint32_t size;
+    int changed;
+    int i;
+
+    do {
+        size = assign_offsets(im, offsets, object);
+        changed = 0;
+        for (i = 0; i < im->count; i++) {
+            Insn *in = &im->code[i];
+            uint32_t target;
+            uint8_t extension;
+
+            if (in->size != PACKED_LONG_BYTES || in->form != NATIVE_AUTO ||
+                !packed_control(in->op) || !known_code_label(in, labels)) {
+                continue;
+            }
+            target = im->syms[in->ref].addr;
+            if (labels[in->ref].entry > i) {
+                target -= PACKED_LONG_BYTES - PACKED_SHORT_BYTES;
+            }
+            if (packed_short(in->op, target, offsets[i], &extension)) {
+                in->size = PACKED_SHORT_BYTES;
+                changed = 1;
+            }
+        }
+    } while (changed);
+    return size;
+}
+
+static int validate_forms(const Image *im, const uint32_t *offsets, const LabelPlace *labels,
+                          int object)
+{
+    int i;
+
+    for (i = 0; i < im->count; i++) {
+        const Insn *in = &im->code[i];
+        uint8_t extension;
+
+        if (in->op == OP_LABEL || in->op == OP_WORD || in->kind == OPND_NONE) {
+            continue;
+        }
+        if (packed_control(in->op) &&
+            ((in->kind == OPND_IMM && (in->imm & 1u) != 0) ||
+             (in->kind == OPND_REF && labels[in->ref].entry >= 0 && !known_code_label(in, labels)))) {
+            return 0;
+        }
+        if (in->size != PACKED_SHORT_BYTES) {
+            continue;
+        }
+        if ((in->kind == OPND_REF && (!packed_control(in->op) || !known_code_label(in, labels))) ||
+            (object && packed_control(in->op) && in->kind != OPND_REF)) {
+            return 0;
+        }
+        if (!packed_short(in->op, image_operand(im, i), offsets[i], &extension)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static ImageLayout reserve_bss(Image *im, uint32_t size, int object)
+{
+    uint32_t address;
+    int i;
+
+    if ((!object && size == 0) || size > IMAGE_LIMIT) {
+        return IMAGE_TOO_LARGE;
+    }
+    im->size = size;
+    im->bss_start = (size + 3u) & ~3u;
+    address = im->bss_start;
+    for (i = 0; i < im->sym_count; i++) {
+        if (im->syms[i].is_bss) {
+            if (im->syms[i].bss_size > IMAGE_LIMIT - address) {
+                return IMAGE_TOO_LARGE;
+            }
+            image_place(im, i, address);
+            address += im->syms[i].bss_size;
+        }
+    }
+    im->bss_end = address;
+    im->heap_start = (address + 7u) & ~7u;
+    return im->heap_start <= IMAGE_LIMIT ? IMAGE_LAID_OUT : IMAGE_TOO_LARGE;
+}
+
+ImageLayout image_layout(Image *im, int object)
+{
+    size_t n = (size_t)(im->count > 0 ? im->count : 1);
+    size_t syms = (size_t)(im->sym_count > 0 ? im->sym_count : 1);
+    uint32_t *offsets = malloc(n * sizeof *offsets);
+    LabelPlace *labels = malloc(syms * sizeof *labels);
+    ImageLayout result;
+    uint32_t size;
+
+    if (offsets == NULL || labels == NULL) {
+        abort();
+    }
+    seed_sizes(im, labels);
+    size = relax(im, offsets, labels, object);
+    result = validate_forms(im, offsets, labels, object) ? reserve_bss(im, size, object) : IMAGE_BAD_FORM;
+    free(offsets);
+    free(labels);
+    return result;
+}

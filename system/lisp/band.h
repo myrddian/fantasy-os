@@ -5,7 +5,7 @@
 
 #define BAND_MAGIC 0x4c323343u
 #define BAND_END 0x4c444e45u
-#define BAND_VERSION 1u
+#define BAND_VERSION 2u
 #define BAND_HEADER 32u
 #define BAND_FOOTER 8u
 #define BAND_LIMIT (8u * 1024u * 1024u)

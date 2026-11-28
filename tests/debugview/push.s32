@@ -1,9 +1,9 @@
 ; Debug view fixture: pushes 0, 1, 2 and so on without end, one value per DUP, LIT 1, ADD,
 ; so the data stack grows one entry deeper each loop with the largest value on top.
-.version 3
+.version 6
     LIT 0           ; 00000000
 loop:
-    DUP             ; 00000008
-    LIT 1           ; 0000000C
-    ADD             ; 00000014
-    JMP loop        ; 00000018
+    DUP             ; 00000002
+    LIT 1           ; 00000004
+    ADD             ; 00000006
+    JMP loop        ; 00000008

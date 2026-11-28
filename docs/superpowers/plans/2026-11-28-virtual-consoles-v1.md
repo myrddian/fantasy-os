@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Implement [ADR 0024](../../adr/0024-virtual-consoles.md). Every task reads and writes its own kernel virtual console. The text screen shows one of them. SHELL sessions behave exactly as today.
+**Goal:** Implement [ADR 0025](../../adr/0025-virtual-consoles.md). Every task reads and writes its own kernel virtual console. The text screen shows one of them. SHELL sessions behave exactly as today.
 
 **Architecture:**
 - **A kernel console module** holds the console objects: grid, cursor, attribute, input queue, foreground task and change counter. It is split into focused files: output, input, the screen presenter and the calls.
@@ -12,12 +12,12 @@
 
 **Tech Stack:** C (kernel, in the compiler subset), HolyC32 and C test programs, POSIX sh MCP tests.
 
-**Spec:** [ADR 0024](../../adr/0024-virtual-consoles.md) and the [GUI shell design](../specs/2026-11-28-gui-shell-design.md). Also read `spec/abi/kernel-v1.md` "Console input" and "Console output", kernel-v2, v3 and v4 (two kernel builds share the source: `build/kernel.c32n` and `build/kernel-v5.1.c32n`), and `spec/devices/mmio-v2.md` text mode.
+**Spec:** [ADR 0025](../../adr/0025-virtual-consoles.md) and the [GUI shell design](../specs/2026-11-28-gui-shell-design.md). Also read `spec/abi/kernel-v1.md` "Console input" and "Console output", kernel-v2, v3 and v4 (two kernel builds share the source: `build/kernel.c32n` and `build/kernel-v5.1.c32n`), and `spec/devices/mmio-v2.md` text mode.
 
 ## Global Constraints
 
 - **Process:**
-  - Read AGENTS.md, CLAUDE.md, `docs/coding-standard.md` and ADR 0024 before each task.
+  - Read AGENTS.md, CLAUDE.md, `docs/coding-standard.md` and ADR 0025 before each task.
   - `LC_ALL=C make test` before each commit, and `make test-all` once at the end.
   - Never run `make test-selfhost`.
   - Each `make test` target stays under 60 s.
@@ -28,7 +28,7 @@
   - Each queue holds 256 events.
 - **Spec:**
   - New semantics go in `spec/abi/kernel-v5.md`, which kernel-v4 points to as its successor.
-  - New calls are appended at the end of `kernel/exports.c`, in the order ADR 0024 lists them.
+  - New calls are appended at the end of `kernel/exports.c`, in the order ADR 0025 lists them.
 - **Bare-metal programs** without the kernel keep `compiler/runtime/console.c` unchanged. `Panic` keeps writing text RAM directly.
 - **High-level code only.** Plain C with no calling-convention, frame or ISA assumptions: no `__builtin_rdctx` frame reads, no hand-written native or microcode, no inline machine words. The CPU ABI and compiler optimisations will change soon.
 - Commit trailer: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
@@ -115,7 +115,7 @@
 
 **Interfaces:**
 - **Consumes:** Tasks 1–2.
-- **Produces:** `ConCreate`, `ConFree`, `ConChildren`, `ConCells`, `ConChanged`, `ConPush`, `ConShow` and `ConPointer`, with the signatures in ADR 0024. Errors use the usual kernel codes:
+- **Produces:** `ConCreate`, `ConFree`, `ConChildren`, `ConCells`, `ConChanged`, `ConPush`, `ConShow` and `ConPointer`, with the signatures in ADR 0025. Errors use the usual kernel codes:
 
   | Code | Meaning |
   | --- | --- |

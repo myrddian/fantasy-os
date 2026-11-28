@@ -5,12 +5,12 @@
 /* The symbol table and its shims (spec/abi/kernel-v1.md#symbol-table), with the shim block of
  * spec/abi/kernel-v2.md#memory-map.
  *
- * Entry i owns the shim at 00002000 + 8i, two words: JMP and the entry's target. Programs call a
+ * Entry i owns the shim at 00002000 + 8i: NOP, a long JMP header and an aligned target. Programs call a
  * symbol only through its shim, so re-pointing the shim moves the function for every caller.
  * Entries and shims are never freed. Withdrawing a symbol sets its target to 0 and points its
  * shim at WithdrawnSymbol, and exporting the name again reuses both. */
 
-#define JMP_OPCODE 0x0Eu
+#define SHIM_HEADER_WORD 0x0EFE0043u
 
 extern char __bss_start[]; /* the kernel image's end */
 
@@ -27,12 +27,9 @@ const KSymbol *symbols_table(void)
     return symbol_table;
 }
 
-static void write_shim(uint32_t shim, uint32_t target)
+static void write_shim_target(uint32_t shim, uint32_t target)
 {
-    volatile uint32_t *words = (volatile uint32_t *)shim;
-
-    words[0] = JMP_OPCODE;
-    words[1] = target;
+    *(volatile uint32_t *)(shim + 4u) = target;
 }
 
 /* The entry for name, withdrawn or not, or NULL. */
@@ -59,17 +56,18 @@ static bool valid_name(const char *name)
     return length > 0 && length < SYMBOL_NAME_SIZE;
 }
 
-static KSymbol *add_symbol(const char *name)
+static void add_symbol(const char *name, uint32_t target)
 {
     KSymbol *symbol = &symbol_table[symbol_count];
 
     memset(symbol->name, 0, SYMBOL_NAME_SIZE);
     strcpy(symbol->name, name);
     symbol->shim = SHIM_BLOCK_START + symbol_count * SHIM_SIZE;
-    symbol->target = 0;
+    *(volatile uint32_t *)symbol->shim = SHIM_HEADER_WORD;
+    write_shim_target(symbol->shim, target);
+    symbol->target = target;
     symbol_count++;
     info_set(INFO_SYMBOL_COUNT, symbol_count);
-    return symbol;
 }
 
 /* Gives name a shim that jumps to target. Returns 0, or -2 when name is exported, -3 when the
@@ -89,10 +87,11 @@ int32_t SymExport(const char *name, uint32_t target)
         if (symbol_count == SYMBOL_CAPACITY) {
             return KERR_NO_SPACE;
         }
-        symbol = add_symbol(name);
+        add_symbol(name, target);
+    } else {
+        write_shim_target(symbol->shim, target);
+        symbol->target = target;
     }
-    write_shim(symbol->shim, target);
-    symbol->target = target;
     return 0;
 }
 
@@ -107,7 +106,7 @@ void SymWithdraw(const char *name)
     symbol = find_symbol(name);
     if (symbol != NULL && symbol->target != 0) {
         symbol->target = 0;
-        write_shim(symbol->shim, (uint32_t)&WithdrawnSymbol);
+        write_shim_target(symbol->shim, (uint32_t)&WithdrawnSymbol);
     }
 }
 
@@ -138,7 +137,7 @@ void symbols_withdraw_range(uint32_t base, uint32_t end)
 
         if (symbol->target >= base && symbol->target < end) {
             symbol->target = 0;
-            write_shim(symbol->shim, (uint32_t)&WithdrawnSymbol);
+            write_shim_target(symbol->shim, (uint32_t)&WithdrawnSymbol);
         }
     }
 }

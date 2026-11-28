@@ -5,8 +5,11 @@
 #define REASON_DIVIDE 9u
 #define DIVIDE_MASK (1u << REASON_DIVIDE)
 #define DIVIDEND 0x6543210u
+#define NATIVE_LONG 0xfeu
 #define NATIVE_LIT 0x01u
 #define NATIVE_DIV 0x22u
+#define NATIVE_LEAVE 0x31u
+#define NATIVE_RET 0x11u
 #define PAGE_SIZE 4096u
 
 static KTrapGuard guard;
@@ -27,12 +30,18 @@ static void fault(void)
  * function prologue and the address the loader chose. */
 static uint32_t divide_pc(void)
 {
-    const uint32_t *code = (const uint32_t *)&fault;
+    const uint8_t *code = (const uint8_t *)&fault;
+    const uint8_t sequence[] = {
+        NATIVE_LONG, NATIVE_LIT, (uint8_t)DIVIDEND, (uint8_t)(DIVIDEND >> 8),
+        (uint8_t)(DIVIDEND >> 16), (uint8_t)(DIVIDEND >> 24), NATIVE_LIT, 0, NATIVE_DIV, 0,
+    };
 
-    for (uint32_t i = 0; i < 8u; i++) {
-        if (code[i] == NATIVE_LIT && code[i + 1u] == DIVIDEND &&
-            code[i + 2u] == NATIVE_LIT && code[i + 3u] == 0 && code[i + 4u] == NATIVE_DIV) {
-            return (uint32_t)(code + i + 4u);
+    for (uint32_t i = 0; i < 16u; i += code[i] == NATIVE_LONG ? 6u : 2u) {
+        if (code[i] == NATIVE_LEAVE || code[i] == NATIVE_RET) {
+            break;
+        }
+        if (code[i] == NATIVE_LONG && memcmp(code + i, sequence, sizeof sequence) == 0) {
+            return (uint32_t)(code + i + 8u);
         }
     }
     return 0;
@@ -72,7 +81,7 @@ static void recovered(void)
         result.reason != 0x12345678u || TrapTake(&result) != 0) {
         fail(12);
     }
-    if (result.reason != REASON_DIVIDE || result.pc != fault_pc || result.npc != fault_pc + 4u ||
+    if (result.reason != REASON_DIVIDE || result.pc != fault_pc || result.npc != fault_pc + 2u ||
         result.fault_address != 0 || result.dsp != memory.data_base - 8u ||
         result.rsp < memory.return_limit || result.rsp >= memory.return_base ||
         result.fp != result.rsp) {
@@ -171,7 +180,7 @@ int main(void)
         return 1;
     }
     if (strcmp(mode, "pc") == 0) {
-        guard.pc -= 8u;
+        guard.pc -= 2u;
     }
     if (strcmp(mode, "reason") == 0) {
         guard.reason_mask = 1u << 7;

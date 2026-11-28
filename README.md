@@ -2,7 +2,7 @@
 
 CONS-32 is a fictional 32-bit microprogrammable personal computer. Its long-term goal is a machine that boots into native HolyC32 and Lisp, lets people and agents change its microcode, and runs the same software in an emulator and on an FPGA.
 
-This checkout implements the CPU v1 microprocessor with an interrupt input, virtual machine with 16 MiB of RAM, native stack ISA v5, and the Phase 5a personal computer platform with later sound and graphics extensions. It provides an indexed display with text mode and a tile and sprite scene engine, stereo sound, an interrupt controller and console access for hosts and agents. The native instruction handlers run in microcode on the C17 CPU, which fetches and dispatches native instructions in hardware and keeps the top of the data stack on chip. A simple native instruction takes 2 clocks. Odin owns machine scheduling, the tools, the desktop and MCP. See the [coding standard](docs/coding-standard.md) for formatting and implementation rules.
+This checkout implements the CPU v1 microprocessor with interrupts, a virtual machine with 16 MiB of RAM by default, and the Phase 5a personal computer platform with later sound and graphics extensions. It provides an indexed display with text mode and a tile and sprite scene engine, stereo sound, an interrupt controller and console access for hosts and agents. The [native stack ISA v6](spec/isa/native-v6.md) packs two instruction slots into each fetch word. The C17 CPU dispatches instructions to microcode and caches the top of the data stack on chip. Simple cached operations such as alternating `DUP` and `DROP` sustain one instruction per clock. Odin owns machine scheduling, the tools, the desktop and MCP. See the [coding standard](docs/coding-standard.md) for formatting and implementation rules.
 
 ## Build and run
 
@@ -19,7 +19,7 @@ make demo-phase5a
 make test
 ```
 
-`make test` is the per-commit suite: `make check` and every make target that takes under 60 seconds, about 137 seconds in all on an Apple-silicon Mac. The kernel tests are split into `test-kernel`, `test-kernel-tools` and `test-kernel-make` for that reason. `make test-slow` runs `test-kernel-slow`, which takes 175 seconds: `kernel/shell.sh`, `kernel/boot_config.sh`, `kernel/pool.sh` and `kernel/cc_ld.sh`. `make test-all` runs `test`, then `test-slow`, then `make test-desktop`, about 319 seconds, and is run once before a branch is offered for merge. `make test-selfhost` is in neither and runs only when asked.
+`make test` runs the structure check and the per-commit suites. `make test-slow` runs the longer kernel shell, session boot, page pool and guest toolchain cases, plus the saved Lisp world tests. `make test-all` adds desktop and media checks to both suites and runs once before a branch is offered for merge. Run `make test-selfhost` only when asked.
 
 The built-in boot demo halts at `uPC=009` after 9 clocks with `A2=3`. The Phase 1 demo assembles [dispatch.uasm](examples/dispatch.uasm), selects table entry `0x21`, calls and returns from a micro-subroutine and halts at `uPC=006` after 8 clocks with `A2=1`.
 
@@ -50,9 +50,14 @@ run lisp --seed
 
 At `LISP>`, enter `(+ 20 22)` to get `42`. Type `:quit` to return to the guest shell.
 
-### Lisp graphics and sound on v5.1
+### Robo-Soccer with the native Lisp compiler
 
-Run `make demo-lisp-av` to open the desktop with the v5.1 kernel and its matching system disk.
+[Build the Robo-Soccer disk](examples/lisp/robo-soccer/README.md) from this checkout.
+At the guest shell, enter `run robolisp` to start the visual demo with the compiled trainer.
+
+### Lisp graphics and sound
+
+Run `make demo-lisp-av` to open the desktop with the packed v6 kernel and system disk.
 At the guest shell prompt, load the demo.
 
 ```text
@@ -66,17 +71,15 @@ exports the guest disk to `build/lisp-av-session.img`.
 
 The demo opens the 640 × 480 text-overlay mode so the prompt stays visible. A program can
 select the default buffered 1024 × 768 raster with `(device-call :gfx-open 0 0)`.
-The v5.1 disk installs matching LIBC, LIBGFX and LIBSND objects. Guest C and HolyC32 programs
-compile with `run CC --isa=5.1` and pass the device libraries they use to `run LD`.
+The system disk installs packed LIBC, LIBGFX and LIBSND objects. Guest C and HolyC32 programs
+compile with `run CC` and pass the device libraries they use to `run LD`.
 [Graphics ABI](spec/abi/libgfx-v1.md) · [Sound ABI](spec/abi/libsnd-v1.md)
 
-The v5.0 bridge is also available on the opt-in disk built by `make build/lisp-device.img`.
-Boot it with the v5.0 kernel and enter `run lispav --seed /LISP/AVDEMO.LSP`.
 [Typed Lisp device calls](spec/abi/lisp-devices-v1.md)
 
 ### Use the Lisp graphics and sound modules
 
-On the v5.1 disk opened by `make demo-lisp-av`, enter `run lisp --seed` at the guest shell.
+Enter `run lisp --seed` at the guest shell.
 Load the two source modules at the Lisp prompt.
 
 ```text
@@ -224,27 +227,28 @@ reports exact virtual edge counts and separate host timings for rendering, blitt
 [Copper and Blitter design](docs/superpowers/specs/2026-11-27-copper-blitter-design.md) ·
 [Delivery graph and reviews](docs/superpowers/plans/2026-11-27-copper-blitter-delivery.md)
 
-## Phase 5a platform and console
+## Packed native instructions and the console
 
-The native ISA v2 ([spec](spec/isa/native-v2.md)) adds byte and halfword access, shifts, multiply and divide, signed comparison, frames, calls through pointers and interrupt instructions (opcodes 18–3B). A C32N v2 image is selected by `.version 2` as the first directive of the source. It may hold up to 3,145,728 words, and version 1 images and programs run unchanged. RAM is 16 MiB ([bus memory v2](spec/bus/memory-v2.md)) and the block medium 8 MiB. Phase 5a added an 80 × 30 text plane (MODE, CURSOR, text RAM and a CP437 boot font RAM), the interrupt controller, and character input events of type 7. [Peripherals v3](spec/devices/mmio-v3.md) adds the sixth interrupt source for sound. The [decision record](docs/adr/0010-phase5a-platform-and-compiler.md) explains the platform.
+[Native ISA v6](spec/isa/native-v6.md) uses 16-bit instruction slots and even byte PCs. Common
+literals, frame slots and relative control transfers fit in one slot. A long instruction carries
+a full 32-bit operand. Native assembly uses `.version 6`. Rebuild the kernel and system disk with
+the current toolchain to run native code. The monitor reads C32N v6, C32U v3 and snapshot v12.
+The packed ISA retains tagged pairs, device refusals, clock reads and block transfers.
 
-Native ISA v3 ([spec](spec/isa/native-v3.md), [ADR 0011](docs/adr/0011-phase5c-kernel.md)) lets a kernel catch traps. `SETTVEC` (opcode 3C) installs a trap handler and a 76-byte trap frame, and every trap, including a bus error in native mode, then saves the trapped registers in the frame and continues at the handler on a trap stack the kernel supplied. Without a handler every trap halts as in v2. A C32N v3 image is selected by `.version 3` and has the v2 layout.
-
-Native ISA v4 ([spec](spec/isa/native-v4.md), [ADR 0016](docs/adr/0016-memory-layout.md)) is v3 with a reset layout taken from the RAM size `T`, which the reset microcode reads from `RAM_SIZE`: the data stack is `T − 2 MiB` to `T − 1 MiB`, the return stack the top MiB, and the pair heap starts empty, so `CONS` traps with reason 5. A C32N v4 image is selected by `.version 4` and must end at or below `T − 2 MiB`.
-
-Native ISA v5 ([spec](spec/isa/native-v5.md)) adds checked pair-tuple configuration and read-only
-pair context selectors. The kernel boots as C32N v5 and switches all eleven context words. Standalone
-C32N v1–v4 images keep their original microcode selection.
+The reset layout sets the data stack to the region from T − 2 MiB to T − 1 MiB and the return
+stack to the top MiB of RAM. The pair arena starts empty. A kernel or standalone program can
+configure one with `PAIRSET`. [Packed ABI and file formats](spec/abi/packed-native-v6.md) ·
+[ADR 0024](docs/adr/0024-packed-native-instructions.md)
 
 `make demo-phase5a` opens the desktop and runs [console.s32](examples/console.s32), an echo program. It polls the input FIFO, shows typed printable ASCII in the text plane, handles Enter and Backspace as LF, CR and BS characters (the desktop sends those keys as characters as well as key events), wraps at column 80 and scrolls at the bottom. To drive it headlessly, start `build/cons32-mcp build/console-echo.c32n` after `make build/console-echo.c32n`, call `console_type` with the text, advance with `run_clocks` (4,096 clocks cover a few characters, while a scroll takes more than 32,768, so the test allows 98,304 per line) and call `console_read` to get the screen as 30 lines of text. [tests/integration/console.sh](tests/integration/console.sh) does this.
 
 ## The C and HolyC32 compiler
 
-`cons32cc` compiles C and HolyC32 to C32N v2 images, or v3 and v4 images with `--isa=3` and `--isa=4` ([ADR 0010](docs/adr/0010-phase5a-platform-and-compiler.md)). `make` builds it as `build/cons32cc` with the host C compiler. Its own source is written in the subset it accepts, and `make compiler-selfcheck` (part of `make test`) proves it: `build/cons32cc` compiles every compiler source except `sys_host.c`, plus the stub portability layer `compiler/sys_stub.c`, into `build/cons32cc-self.c32n`. The monitor runs that image, which loads, starts and calls `main`. `main` reaches its first host request and the stub's `abort` halts with TOS `DEADBEEF`.
+`cons32cc` compiles C and HolyC32 to packed C32N v6 images and relocatable ELF objects. `make` builds it as `build/cons32cc` with the host C compiler. Its own source is written in the subset it accepts, and `make compiler-selfcheck` (part of `make test`) proves it: `build/cons32cc` compiles every compiler source except `sys_host.c`, plus the stub portability layer `compiler/sys_stub.c`, into `build/cons32cc-self.c32n`. The monitor runs that image, which loads, starts and calls `main`. `main` reaches its first host request and the stub's `abort` halts with TOS `DEADBEEF`.
 
 ```text
-cons32cc [-HC | -std=c] [-c] [-S | -E] [--check] [--isa=4] [-nostart] [-I dir]... [-o out] file
-cons32cc --compile-all [-HC | -std=c] [-c | -S | -E] [--check] [--isa=3|4] [-nostart] [-I dir]... [-o out] file...
+cons32cc [-HC | -std=c] [-c] [-S | -E] [--check] [--isa=6] [-nostart] [-I dir]... [-o out] file
+cons32cc --compile-all [-HC | -std=c] [-c | -S | -E] [--check] [--isa=6] [-nostart] [-I dir]... [-o out] file...
 ```
 
 | Option | Effect |
@@ -256,10 +260,13 @@ cons32cc --compile-all [-HC | -std=c] [-c | -S | -E] [--check] [--isa=3|4] [-nos
 | `-E` | Write the preprocessed text |
 | `-S` | Write native assembly, which `cons32-native asm` turns into the same image |
 | `--check` | Parse and check only, writing nothing |
-| `--isa=3` | Write a [native ISA v3](spec/isa/native-v3.md) image, which may use `SETTVEC` and `__builtin_settvec`. The default is `--isa=2`. Needs `--compile-all` and no `-c`, because objects hold v2 or v4 code |
-| `--isa=4` | Write a [native ISA v4](spec/isa/native-v4.md) image: v3 with the layout of the RAM size, whose heap runs up to DS_LIMIT. An object built with it may use the v3 opcodes and runs only on a v4 machine |
+| `--isa=6` | Select the default packed [native ISA v6](spec/isa/native-v6.md) target. |
 | `-nostart` | Leave the runtime's `start.c` out. The program defines `_start`, and may define `abort`, `exit` and `abs`. In an object, the file that defines `_start` is the program object, and its `__cc_entry` is `CALL _start; HALT` |
 | `-I dir` | Add an include directory, searched before the runtime headers |
+| `--frameless-leaves` | Allow eligible private leaves in `--compile-all` native images to omit their physical frames. [Frame rules](spec/abi/c-calling-v1.md#private-frameless-leaves) |
+| `--inline-static-leaves` | Inline eligible private integer calls in `--compile-all` native images. [Inlining rules](spec/abi/c-calling-v1.md#inlined-private-calls) |
+| `--verify-loop-stacks` | Report loop stack proofs and candidate locals to stderr for `--compile-all` native code generation. Adds diagnostics without changing output. |
+| `--cache-loop-locals` | Keep one initialized integer local on the stack in eligible private loops in `--compile-all` native images. [Loop cache rules](spec/abi/c-calling-v1.md#cached-loop-locals) |
 | `-o out` | Name the output. The default is the stem plus `.o` per file, `a.c32n` with `--compile-all`, `a.s32` with `-S` and `a.o` with `--compile-all -c` |
 
 With `--compile-all` the files given form one program, and one program may mix both dialects. Diagnostics are `file:line:col: error: message` on standard error, up to 20 before the compiler stops, and the exit status is 0 on success and 1 on any error.
@@ -336,7 +343,7 @@ The system disk carries both tools as CONS-32 programs, `/BIN/CC` and `/BIN/LD`.
 /SRC/T> run ./HELLO
 ```
 
-`make test-kernel` runs these steps in the shell through MCP. Since the MCP disk is read-only, it then runs them again in the monitor with `/BIN/TST/CCBUILD` as the session and checks that the objects and the program that session wrote are byte-identical to the host's.
+`make test-kernel-slow` runs these steps in the shell through MCP. Since the MCP disk is read-only, it then runs them again in the monitor with `/BIN/TST/CCBUILD` as the session and checks that the objects and the program that session wrote are byte-identical to the host's.
 
 ### make
 
@@ -360,7 +367,7 @@ The monitor takes at most 4,294,967,295 clocks in one run, so the test runs the 
 
 ## The kernel
 
-The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface v2](spec/abi/kernel-v2.md) with [v3 page and pair services](spec/abi/kernel-v3.md#page-and-pair-services), [memory layout](docs/adr/0016-memory-layout.md)) is C compiled by `cons32cc` into one relocatable ELF object: each source with `--isa=5 -nostart`, merged by `cons32-ld`. `build/kernel.c32n` is a C32N v5 boot stage (`boot/stage.c`) that carries the object, places it below the stack slots at the top of RAM, relocates it and jumps to it ([the kernel object](spec/abi/elf-v1.md#the-kernel-object)); on a failure it prints `boot: ` and the reason and halts with `TOS=424F4F54`. Every kernel image the Makefile builds is made the same way. The kernel boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table, fills the null page at 0, writes the info block at `00001000` that debuggers read, mounts the disk and runs tasks under preemptive priority scheduling. It then boots the session program that `/SYS/BOOT.CFG` names, falling back to `/BIN/SHELL` when the file names none, and supervises it: a session that ends within a second is run again only after a one-second sleep, and after 5 such quick ends supervision stops. A session other than the shell that cannot start for lack of a slot or space is tried 5 times, and then the shell runs instead. The shell is run again whenever it ends. The system disk keeps system programs in `/BIN`, test programs in `/BIN/TST` and demo programs in `/DEMO`; the shell runs a bare program name from `/BIN`, else `/DEMO`.
+The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface v2](spec/abi/kernel-v2.md) with [v3 page and pair services](spec/abi/kernel-v3.md#page-and-pair-services), [memory layout](docs/adr/0016-memory-layout.md)) is C compiled by `cons32cc` into one relocatable ELF object: each source with `--isa=6 -nostart`, merged by `cons32-ld`. `build/kernel.c32n` is a C32N v6 boot stage (`boot/stage.c`) that carries the object, places it below the stack slots at the top of RAM, relocates it and jumps to it ([the kernel object](spec/abi/elf-v1.md#the-kernel-object)); on a failure it prints `boot: ` and the reason and halts with `TOS=424F4F54`. Every kernel image the Makefile builds is made the same way. The kernel boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table, fills the null page at 0, writes the info block at `00001000` that debuggers read, mounts the disk and runs tasks under preemptive priority scheduling. It then boots the session program that `/SYS/BOOT.CFG` names, falling back to `/BIN/SHELL` when the file names none, and supervises it: a session that ends within a second is run again only after a one-second sleep, and after 5 such quick ends supervision stops. A session other than the shell that cannot start for lack of a slot or space is tried 5 times, and then the shell runs instead. The shell is run again whenever it ends. The system disk keeps system programs in `/BIN`, test programs in `/BIN/TST` and demo programs in `/DEMO`; the shell runs a bare program name from `/BIN`, else `/DEMO`.
 
 The [shell](spec/abi/kernel-v1.md#shell) is a HolyC32 program built from `system/shell`. Its prompt is the current directory, such as `/> `, and `help` lists its commands: `ls`, `cd`, `cat`, `mkdir`, `rm`, `run PROGRAM [args…] [&]` (the arguments go to the program through `TaskRunWith`, and `&` runs it in the background), `ps`, `kill`, `peek`, `poke` and `sym`. A program the shell runs without `&` gets the keyboard until it ends. To use it on the desktop:
 
@@ -385,7 +392,7 @@ The file tools ([ADR 0015](docs/adr/0015-system-utilities.md#utilities-in-build-
 
 `help [NAME]` prints `/SYS/HELP/NAME.TXT`, or `INDEX.TXT` without a NAME, and `error: no help for 'NAME'` for a missing page. `system/help` holds one page for each program in `/BIN`, `SHELL` for its built-in commands too, with the usage line first and lines of at most 78 columns, and the system disk carries them as `/SYS/HELP`. `make test-tools-help`, part of `make test`, lists `/BIN` and fails for a program without a page.
 
-**Virtual consoles.** Every task writes and reads a console, a grid of up to 128 × 64 text cells with its own cursor and a 256-event input queue ([ADR 0024](docs/adr/0024-virtual-consoles.md), [kernel ABI v5](spec/abi/kernel-v5.md)). The kernel, the shell and the programs it runs share the 80 × 30 system console, console 1, so the text screen looks as it always has. The screen shows one console, and keys go to it. `ConCreate` makes another console, whose grid takes up to 4 pages of the page pool, owned by the calling task and freed when that task ends. `ConChildren` starts later tasks on it, `ConCells` and `ConChanged` read it back, `ConPush` queues input on it, `ConShow` puts it on the screen and `ConPointer` lets it receive pointer events. Ctrl+Alt+F1 always brings back the system console. `make test-vcon`, part of `make test`, drives these calls from the shell through MCP.
+**Virtual consoles.** Every task writes and reads a console, a grid of up to 128 × 64 text cells with its own cursor and a 256-event input queue ([ADR 0025](docs/adr/0025-virtual-consoles.md), [kernel ABI v5](spec/abi/kernel-v5.md)). The kernel, the shell and the programs it runs share the 80 × 30 system console, console 1, so the text screen looks as it always has. The screen shows one console, and keys go to it. `ConCreate` makes another console, whose grid takes up to 4 pages of the page pool, owned by the calling task and freed when that task ends. `ConChildren` starts later tasks on it, `ConCells` and `ConChanged` read it back, `ConPush` queues input on it, `ConShow` puts it on the screen and `ConPointer` lets it receive pointer events. Ctrl+Alt+F1 always brings back the system console. `make test-vcon`, part of `make test`, drives these calls from the shell through MCP.
 
 The test kernel and the tests:
 
@@ -424,6 +431,34 @@ On a disassembly line the left button selects the line, marked `>`, and toggles 
 When a breakpoint is hit, a step over or run to arrives, a trap is delivered in a stepped-over call, or the machine halts or faults, the command row says so. On a high-DPI display the window is drawn at a whole number of device pixels per point, with the font sharp at 1:1 in points.
 
 While the debugger is paused, the machine advances no clocks, the sound stops and the game window keeps its last frame. A breakpoint, a finished step over or run to, a halt or a fault pauses it. Closing the window lets the machine run on without breakpoints, as it does without the debugger, and the breakpoints come back when it opens again. Opening, pausing, stepping and continuing never change what the program computes. The debugger is not available with `--once`, which rejects `--debug`, and F12 is then an ordinary key.
+
+## Profile native execution
+
+Use `--profile FILE` to export a JSON histogram of native instructions. A profile without an
+explicit budget runs untraced until halt, fault, or the default 4,294,967,295-edge budget.
+Use `--max-clocks N`, `--clocks N` or `--vblanks N` to choose a different endpoint.
+
+```sh
+make build/cons32-monitor build/profile-fib.c32n
+build/cons32-monitor --native build/profile-fib.c32n --profile build/fib-profile.json
+make bench-native-profile
+```
+
+The benchmark target writes four verified workload profiles under `build/native-profile/`.
+Headless and attached MCP sessions expose `profile_start`, `profile_read`, and `profile_stop`.
+Start at the current clock, advance the machine normally, then stop to freeze the counters.
+`profile_start` takes no arguments. For reads and stops, `from_opcode` is an optional inclusive
+cursor from 0 to 255. Continue reading with the returned `next_opcode` until it is 256. Stop
+before reading multiple pages to get totals from the same edge.
+
+The version 1 report counts successful dispatches and attributes each complete interval to the
+opcode dispatched at its beginning. This includes any intervening fetch, spill, fill, or
+interrupt work. Each opcode row has `dispatches`, `completed_intervals`, and `clocks`. The
+`leading_clocks` before the first observed dispatch and `trailing_clocks` after the last one
+remain separate from `attributed_clocks`. For the mean clocks per completed interval, divide
+`attributed_clocks` by the sum of `completed_intervals`. A reset, successful image replacement,
+or restore clears the host profile. Saving a machine snapshot leaves the profile active.
+[Native density benchmarks and implementation plan](docs/superpowers/plans/2026-11-28-native-density.md)
 
 ## Pause and resume
 
@@ -489,7 +524,7 @@ Configure the client to launch the absolute path to `build/cons32-mcp` as a stdi
 | `memory_read` | `{"address": 8192, "count": 4, "width": 4}` reads 1–256 words (width 4, the default) or bytes (width 1) of RAM, `00000000–00FFFFFF`. The device range is refused because reading it has side effects. A word access needs a 4-byte aligned address. A rejected request is a tool error. |
 | `memory_write` | `{"address": 8192, "values": [1, 2], "width": 4}` writes 1–256 words or bytes to RAM under the same rules. It validates the whole range first and changes nothing on rejection. |
 | `step_native` | No arguments. Run until the CPU consumes one more native opcode, halts or faults, at most 1,000,000 clocks. The instruction is dispatched and its microcode has not yet run. |
-| `breakpoint_set`, `breakpoint_clear` | `{"address": 16}` sets or clears a breakpoint at a word-aligned address and lists the breakpoints left. At most 16. A breakpoint hits when a native dispatch consumes an opcode at that address, never on an operand word. |
+| `breakpoint_set`, `breakpoint_clear` | `{"address": 16}` sets or clears a breakpoint at a even address and lists the breakpoints left. At most 16. A breakpoint hits when a native dispatch consumes an opcode at that address, never on an operand slot. |
 | `run_until` | `{"clocks": 1000000}` runs 1–50,000,000 clocks, or until a breakpoint, halt or fault. `stop` is `Breakpoint`, `Halted`, `Faulted` or `Budget`. |
 | `stack_read` | `{"kind": "data", "max": 16}` reads the data stack from the top, on-chip entries first and then RAM up to DS_BASE, at most 256. `{"kind": "frames"}` walks the frame chain from FP (`fp` and `return_address`), at most 64. |
 | `sound_inspect` | Reads sound globals and the eight channel and voice register sets without advancing clocks. |
@@ -540,7 +575,7 @@ build/cons32-disk old-v2.img upgrade
 | Research and provenance | [CADR analysis](docs/research/cadr.md), [source provenance](docs/provenance/sources.md) and [decision records](docs/adr/0001-0005.md) |
 | Processor | [CPU v1 datapath and timing](spec/microarchitecture/processor-v1.md), [microcode encoding v1](spec/microcode/format-v1.md), [C/Odin ABI v13](spec/abi/c-odin-v13.md) and decisions [0009](docs/adr/0009-cpu-v1.md), [0010](docs/adr/0010-phase5a-platform-and-compiler.md) and [0011](docs/adr/0011-phase5c-kernel.md). The [v0 design](spec/microarchitecture/processor.md) is retired |
 | VM | [Synchronous memory bus](spec/bus/memory-v5.md), trace monitor, [snapshots](spec/snapshots/format-v11.md), headless and desktop attach MCP and [architecture decision](docs/adr/0006-phase2-memory.md) |
-| Native programming | [Stack ISA v4](spec/isa/native-v4.md) layout from the RAM size, [v3](spec/isa/native-v3.md) trap delivery over [v2](spec/isa/native-v2.md) and [v1](spec/isa/native-v1.md), C32N v1 to v4 images, assembler, disassembler, tagged fixnums and cons cells. Simple operations take 2 clocks and a `LIT`/`ADD` pair 6. A 64-word display band takes about 31 clocks per word, against about 880 on v0 |
+| Native programming | [Packed native ISA v6](spec/isa/native-v6.md), 16-bit slots, full-width long operands, even byte PCs, tagged fixnums and cons cells. Sequential single-microword operations can dispatch one per clock. |
 | Peripherals | [MMIO map and protocol](spec/devices/mmio-v8.md), the [FAT-simple disk format](spec/disk/fat-v2.md), text mode, interrupt controller, SDL desktop, monitor exports and MCP input, mailbox and console |
 | Graphics | C17 reference model, SDL display and headless export implemented. [Plan G1](docs/superpowers/plans/2026-11-26-graphics-device.md), [host measurements](docs/superpowers/specs/2026-11-26-graphics-design.md#open-measurements) and [ADR 0013](docs/adr/0013-graphics-device.md) (Proposed) |
 | Copper and Blitter | Dual Copper lists, graphics-memory blits and explicit page flips implemented. [ADR 0017](docs/adr/0017-copper-blitter.md) (Proposed) and [delivery graph](docs/superpowers/plans/2026-11-27-copper-blitter-delivery.md) |

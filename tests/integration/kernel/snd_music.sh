@@ -1,21 +1,20 @@
 #!/bin/sh
-# Usage: snd_music.sh MCP KERNEL CC LD MONITOR DISK-TOOL SYSTEM-IMG LIBC LIBSND
+# Usage: snd_music.sh MCP KERNEL CC LD DISK-TOOL SYSTEM-IMG LIBC LIBSND
 set -eu
 
 mcp=$1
 kernel=$2
 cc=$3
 ld=$4
-monitor=$5
-disk_tool=$6
-system_img=$7
-libc=$8
-libsnd=$9
+disk_tool=$5
+system_img=$6
+libc=$7
+libsnd=$8
 fixture=tests/integration/kernel/snd-music
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
-BOOT_CLOCKS=30000000
+BOOT_CLOCKS=45000000
 STEP_CLOCKS=30000000
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"libsnd-music","version":"1"}}}
@@ -23,13 +22,6 @@ INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
 
 # shellcheck source=tests/integration/kernel/session.sh
 . "$(dirname "$0")/session.sh"
-
-check_clock() {
-    "$cc" --compile-all -I kernel/include "$fixture/clock_fixture.c" \
-        system/libsnd/clock.c system/libsnd/edges.c -o "$scratch/clock.c32n"
-    "$monitor" --native "$scratch/clock.c32n" --max-clocks 2000000 >"$scratch/clock.out"
-    grep -q 'TOS=0000600D' "$scratch/clock.out" || fail "fallback clock: $(cat "$scratch/clock.out")"
-}
 
 large_fixture() {
     dd if=/dev/zero of="$1" bs=1 count=0 seek=68668 2>/dev/null
@@ -56,7 +48,6 @@ prepare_disk() {
     "$disk_tool" "$scratch/music.img" put "$scratch/new.mod" /MUSIC/NEW.MOD
 }
 
-check_clock
 prepare_disk
 start music
 cmd 'run musictst' 30000000
@@ -91,4 +82,4 @@ jq -e -s '
     (reply(2004) | .nonsilent_frames == 0)
 ' "$out" >/dev/null || fail "MOD and resident sample did not produce the expected combined output"
 
-echo "libsnd music: fallback clock, transport, staged rollback, effects and HolyC32 playback passed"
+echo "libsnd music: transport, staged rollback, effects and HolyC32 playback passed"

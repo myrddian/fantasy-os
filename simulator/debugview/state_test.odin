@@ -61,7 +61,7 @@ cpu_and_stacks_on_a_bare_image :: proc(t: ^testing.T) {
 
 	// At the deepest RET the counter has reached 0 and the outer CALL plus three inner ones are
 	// on the return stack. No ENTER ran, so FP is still RS_BASE and there are no frames.
-	testing.expect_value(t, to(&v, 0x34), Stop.None)
+	testing.expect_value(t, to(&v, 0x10), Stop.None)
 	state := cpu(&v)
 	testing.expect(t, state.state.native.mode)
 	testing.expect_value(t, state.fp, state.state.native.rs_base)

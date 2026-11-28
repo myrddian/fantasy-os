@@ -7,32 +7,37 @@
 /*
  * elflink -o out.c32n -base ADDR obj... (spec/abi/elf-v1.md#elflink). Lays out every object's
  * .text and .data from ADDR in command-line order, then every .bss, resolves the globals across
- * the objects, applies R_CONS32_32 and writes a C32N v2 image with the stub of stub.c at 0. The
+ * the objects, applies both packed relocation types and writes a C32N v6 image with the stub of stub.c at 0. The
  * entry is the __cc_entry of the one program object among them.
  */
 
-#define IMAGE_LIMIT 0x00C00000u
+#define IMAGE_LIMIT 0x00E00000u
 
 static int place(Link *l, Section *s, uint32_t *addr, const char *path)
 {
     if (s->size > IMAGE_LIMIT - *addr) {
-        return link_error(l, "the image does not fit below 00C00000 at", path);
+        return link_error(l, "the image does not fit below 00E00000 at", path);
     }
     s->addr = *addr;
-    *addr = (*addr + s->size + 3u) & ~3u;
+    *addr += s->size;
     return 1;
 }
 
-/* Each object's .text then .data from base, then the .bss of every object, each aligned to 4,
- * so that BSS lies past the image end. The heap starts at the BSS end rounded up to 8. */
+/* Concatenate even text sections, align data at the next word, then reserve BSS. */
 static int lay_out(Link *l, uint32_t base)
 {
     uint32_t addr = base;
     int i;
 
     for (i = 0; i < l->count; i++) {
-        if (!place(l, &l->objs[i].sec[SEC_TEXT], &addr, l->objs[i].path) ||
-            !place(l, &l->objs[i].sec[SEC_DATA], &addr, l->objs[i].path)) {
+        if (!place(l, &l->objs[i].sec[SEC_TEXT], &addr, l->objs[i].path)) {
+            return 0;
+        }
+    }
+    l->text_end = addr;
+    addr = (addr + 3u) & ~3u;
+    for (i = 0; i < l->count; i++) {
+        if (!place(l, &l->objs[i].sec[SEC_DATA], &addr, l->objs[i].path)) {
             return 0;
         }
     }
@@ -46,14 +51,34 @@ static int lay_out(Link *l, uint32_t base)
     l->stub.bss_end = addr;
     l->stub.heap_start = (addr + 7u) & ~7u;
     if (l->stub.heap_start > IMAGE_LIMIT) {
-        return link_error(l, "the heap starts above 00C00000 after", l->objs[l->count - 1].path);
+        return link_error(l, "the heap starts above 00E00000 after", l->objs[l->count - 1].path);
     }
     return 1;
 }
 
-/* Copies one object's .text or .data into the image and adds S to each word that its
- * relocation section names, whose addend A is in place. */
-static void relocate(Link *l, uint8_t *image, const Object *o, int target, int rel)
+static int linked_target(const Link *l, uint32_t address, const uint32_t defined[STUB_DEFINED])
+{
+    int i;
+
+    for (i = 0; i < STUB_DEFINED; i++) {
+        if (defined[i] == address) {
+            return 1;
+        }
+    }
+    for (i = 0; i < l->count; i++) {
+        const Object *o = &l->objs[i];
+        uint32_t base = o->sec[SEC_TEXT].addr;
+
+        if (address >= base && elf_text_start(&o->text, address - base)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The reader proved all patch positions. Check resolved control targets before patching. */
+static void relocate(Link *l, uint8_t *image, const Object *o, int target, int rel,
+                     const uint32_t defined[STUB_DEFINED])
 {
     const Section *t = &o->sec[target];
     uint32_t r;
@@ -64,19 +89,21 @@ static void relocate(Link *l, uint8_t *image, const Object *o, int target, int r
         uint32_t offset = get_u32(entry);
         uint32_t info = get_u32(entry + 4);
         uint8_t *at = image + t->addr + offset;
+        uint32_t value = get_u32(at) + o->resolved[info >> 8];
+        Op op;
 
-        if ((info & 0xFFu) != R_CONS32_32 || (info >> 8) == 0 || (info >> 8) >= o->sym_count ||
-            offset > t->size || t->size - offset < 4u) {
-            link_error(l, "bad relocation in", o->path);
-            continue;
+        if (target == SEC_TEXT && elf_text_operand(&o->text, offset, &op) &&
+            elf_text_transfer(op) && !linked_target(l, value, defined)) {
+            link_error(l, "control relocation does not name an instruction start in", o->path);
+        } else {
+            put_u32(at, value);
         }
-        put_u32(at, get_u32(at) + o->resolved[info >> 8]);
     }
 }
 
 static int write_image(const char *path, const uint8_t *image, uint32_t size)
 {
-    static const uint8_t header[8] = { 'C', '3', '2', 'N', 2, 0, 0, 0 };
+    static const uint8_t header[8] = { 'C', '3', '2', 'N', 6, 0, 0, 0 };
     FILE *f = fopen(path, "wb");
     int ok;
 
@@ -114,9 +141,12 @@ static int link_objects(Link *l, uint32_t base, const char *out)
     if (image == NULL) {
         return link_error(l, "out of memory for", out);
     }
+    if (l->text_end % 4u != 0) {
+        put_u16(image + l->text_end, 0xffffu);
+    }
     for (i = 0; i < l->count; i++) {
-        relocate(l, image, &l->objs[i], SEC_TEXT, SEC_REL_TEXT);
-        relocate(l, image, &l->objs[i], SEC_DATA, SEC_REL_DATA);
+        relocate(l, image, &l->objs[i], SEC_TEXT, SEC_REL_TEXT, defined);
+        relocate(l, image, &l->objs[i], SEC_DATA, SEC_REL_DATA, defined);
     }
     stub_build(image, &l->stub, defined);
     ok = l->errors == 0 && write_image(out, image, l->image_end);

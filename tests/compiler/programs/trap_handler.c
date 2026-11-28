@@ -1,4 +1,3 @@
-// cc: --isa=3
 // expect: 0x7A900009
 // stacks: any
 // asm-seq: LIT trap_frame | LIT on_trap | SETTVEC

@@ -1,5 +1,8 @@
 # CONS-32 Lisp band v1
 
+This page records the word-encoded v1 format. Packed v6 uses
+[Lisp band and module v2](../abi/packed-native-v6.md#lisp-modules-and-disk).
+
 A band stores a quiescent Lisp world on the guest disk. A band restores Lisp values and
 compiled definitions at new addresses, then resolves and calls its session entry. The kernel
 stacks, live process state, open resources, console, peripherals and native machine state are
@@ -88,6 +91,9 @@ operand word within the module. The kinds are:
 - 0, a byte offset of an instruction in the same module. The patched word is that address.
 - 1, a zero-based literal-vector index. The patched word is the tagged value of that literal.
 - 2, an ordinal in the versioned runtime bridge table. The patched word is its native address.
+
+The [native compiler ABI](compiler-v1.md#entries-and-frame-slots) defines framed and tail entries.
+The loader accepts both shapes. Runtimes that predate tail entries reject modules that use them.
 
 The literal payload starts with `literal count` portable values, then a u32 local object count,
 then that many object records. Its references use its own object-ID space. Compile-time literal

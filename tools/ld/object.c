@@ -39,12 +39,15 @@ static int check_header(Link *l, const Object *o)
     if (ld_u16(h + 16) != 1u || ld_u16(h + 18) != E_MACHINE_CONS32 || ld_u32(h + 20) != 1u) {
         return bad(l, o, "not an ET_REL object for e_machine 0xC032");
     }
+    if (ld_u32(h + 36) != E_FLAGS_CONS32) {
+        return bad(l, o, "expected packed native ELF v2");
+    }
     if (ld_u16(h + 46) != SHDR_SIZE || ld_u16(h + 48) != SEC_COUNT ||
         ld_u16(h + 50) != SEC_SHSTRTAB) {
         return bad(l, o, "unexpected section header table");
     }
     shoff = ld_u32(h + 32);
-    if (shoff > o->size || o->size - shoff < SHDR_SIZE * SEC_COUNT) {
+    if (shoff % 4u != 0 || shoff > o->size || o->size - shoff < SHDR_SIZE * SEC_COUNT) {
         return bad(l, o, "section headers outside the file");
     }
     return 1;
@@ -55,10 +58,41 @@ static int inside(const Object *o, uint32_t offset, uint32_t size)
     return offset <= o->size && o->size - offset >= size;
 }
 
+static int overlap(uint32_t a, uint32_t n, uint32_t b, uint32_t m)
+{
+    return n != 0 && m != 0 && (a <= b ? b - a < n : a - b < m);
+}
+
+static int disjoint(const Object *o, uint32_t headers)
+{
+    int i;
+    int j;
+
+    if (overlap(0, EHDR_SIZE, headers, SHDR_SIZE * SEC_COUNT)) {
+        return 0;
+    }
+    for (i = 1; i < SEC_COUNT; i++) {
+        if (i == SEC_BSS) {
+            continue;
+        }
+        if (overlap(o->off[i], o->len[i], 0, EHDR_SIZE) ||
+            overlap(o->off[i], o->len[i], headers, SHDR_SIZE * SEC_COUNT)) {
+            return 0;
+        }
+        for (j = 1; j < i; j++) {
+            if (j != SEC_BSS && overlap(o->off[i], o->len[i], o->off[j], o->len[j])) {
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
 /* Each section's type, extent and name, and the sizes of its entries. */
 static int read_sections(Link *l, Object *o)
 {
-    const char *shdrs = o->file + ld_u32(o->file + 32);
+    uint32_t headers = ld_u32(o->file + 32);
+    const char *shdrs = o->file + headers;
     int k;
 
     for (k = 0; k < SEC_COUNT; k++) {
@@ -67,9 +101,16 @@ static int read_sections(Link *l, Object *o)
         if (ld_u32(shdrs + SHDR_SIZE * k + 4) != elf_sec_types[k]) {
             return bad(l, o, "unexpected section type");
         }
-        if (k != SEC_BSS && !inside(o, o->off[k], o->len[k])) {
-            return bad(l, o, "section outside the file");
+        if (k != SEC_BSS && (o->off[k] % 4u != 0 || !inside(o, o->off[k], o->len[k]))) {
+            return bad(l, o, "misaligned section or section outside the file");
         }
+        if (k >= SEC_TEXT && k <= SEC_BSS &&
+            ld_u32(shdrs + SHDR_SIZE * k + 32) != (k == SEC_TEXT ? 2u : 4u)) {
+            return bad(l, o, "invalid section alignment");
+        }
+    }
+    if (!disjoint(o, headers)) {
+        return bad(l, o, "overlapping sections or headers");
     }
     for (k = 1; k < SEC_COUNT; k++) {
         uint32_t name = ld_u32(shdrs + SHDR_SIZE * k);
@@ -80,7 +121,7 @@ static int read_sections(Link *l, Object *o)
             return bad(l, o, "unexpected section list");
         }
     }
-    if (o->len[SEC_TEXT] % 4u != 0 || o->len[SEC_DATA] % 4u != 0 || o->len[SEC_BSS] % 4u != 0 ||
+    if (o->len[SEC_TEXT] % 2u != 0 || o->len[SEC_DATA] % 4u != 0 || o->len[SEC_BSS] % 4u != 0 ||
         o->len[SEC_SYMTAB] % SYM_SIZE != 0 || o->len[SEC_REL_TEXT] % REL_SIZE != 0 ||
         o->len[SEC_REL_DATA] % REL_SIZE != 0) {
         return bad(l, o, "a section of a partial word or entry");
@@ -98,7 +139,13 @@ static int check_symbol(Link *l, const Object *o, uint32_t i, const Sym *sym)
         return bad(l, o, "a local symbol among the globals or a global among the locals");
     }
     if (sym->shndx >= SEC_TEXT && sym->shndx <= SEC_BSS) {
-        return sym->value <= o->len[sym->shndx] || bad(l, o, "symbol outside its section");
+        if (sym->value > o->len[sym->shndx]) {
+            return bad(l, o, "symbol outside its section");
+        }
+        if (sym->shndx == SEC_TEXT && sym->type == STT_FUNC && !elf_text_start(&o->text, sym->value)) {
+            return bad(l, o, "function symbol is not an instruction start");
+        }
+        return 1;
     }
     if (sym->shndx == SHN_UNDEF && sym->bind == STB_LOCAL) {
         return bad(l, o, "an undefined local symbol");
@@ -146,22 +193,66 @@ static int read_symbols(Link *l, Object *o)
     return 1;
 }
 
-/* Every relocation is R_CONS32_32 on a whole word of its section and names a symbol that is
- * not absolute: absolute words have no relocation. */
+static int read_text(Link *l, Object *o)
+{
+    uint8_t *targets;
+    uint32_t map = elf_text_map_bytes(o->len[SEC_TEXT]);
+    int valid;
+
+    o->text.bytes = (const uint8_t *)o->file + o->off[SEC_TEXT];
+    o->text.size = o->len[SEC_TEXT];
+    o->text.starts = ld_alloc((size_t)map + 1u, 1);
+    targets = ld_alloc((size_t)map + 1u, 1);
+    valid = elf_text_scan(&o->text, targets);
+    free(targets);
+    return valid || bad(l, o, "invalid packed text or short branch destination");
+}
+
+static int valid_relocation(const Object *o, int target, uint32_t offset, uint32_t info)
+{
+    uint32_t index = info >> 8;
+    uint32_t type = info & 0xffu;
+    const Sym *symbol;
+    Op op;
+
+    if (index == 0 || index >= o->sym_count || offset >= o->len[target] ||
+        o->len[target] - offset < 4u) {
+        return 0;
+    }
+    symbol = &o->syms[index];
+    if (symbol->shndx == SHN_ABS) {
+        return 0;
+    }
+    if (target == SEC_DATA) {
+        return type == R_CONS32_32 && offset % 4u == 0;
+    }
+    if (type != R_CONS32_N32 || !elf_text_operand(&o->text, offset, &op)) {
+        return 0;
+    }
+    if (elf_text_transfer(op)) {
+        uint32_t addend = ld_u32((const char *)o->text.bytes + offset);
+
+        return addend % 2u == 0 &&
+               (symbol->shndx == SHN_UNDEF ||
+                (symbol->shndx == SEC_TEXT && elf_text_start(&o->text, symbol->value + addend)));
+    }
+    return 1;
+}
+
 static int read_relocations(Link *l, const Object *o, int rel, int target)
 {
     uint32_t count = o->len[rel] / REL_SIZE;
+    uint32_t previous = 0;
     uint32_t r;
 
     for (r = 0; r < count; r++) {
         const char *entry = o->file + o->off[rel] + REL_SIZE * r;
         uint32_t offset = ld_u32(entry);
-        uint32_t info = ld_u32(entry + 4);
 
-        if ((info & 0xFFu) != R_CONS32_32 || (info >> 8) == 0 || (info >> 8) >= o->sym_count ||
-            offset % 4u != 0 || offset >= o->len[target] || o->syms[info >> 8].shndx == SHN_ABS) {
-            return bad(l, o, "bad relocation");
+        if ((r != 0 && offset <= previous) || !valid_relocation(o, target, offset, ld_u32(entry + 4))) {
+            return bad(l, o, "bad or unordered packed relocation");
         }
+        previous = offset;
     }
     return 1;
 }
@@ -180,13 +271,14 @@ int object_load(Link *l, Object *o, const char *path)
     if (o->file == NULL) {
         return bad(l, o, "cannot read");
     }
-    return check_header(l, o) && read_sections(l, o) && read_symbols(l, o) &&
+    return check_header(l, o) && read_sections(l, o) && read_text(l, o) && read_symbols(l, o) &&
            read_relocations(l, o, SEC_REL_TEXT, SEC_TEXT) &&
            read_relocations(l, o, SEC_REL_DATA, SEC_DATA);
 }
 
 void object_free(Object *o)
 {
+    free(o->text.starts);
     free(o->file);
     free(o->syms);
     free(o->import);

@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define CONS32_ABI_VERSION UINT32_C(13)
+#define CONS32_ABI_VERSION UINT32_C(14)
 #define CONS32_CONTROL_WORDS UINT32_C(4096)
 #define CONS32_A_WORDS UINT32_C(256)
 #define CONS32_M_WORDS UINT32_C(16)
@@ -37,7 +37,7 @@ enum cons32_refusal {
     CONS32_REFUSAL_LOCKED,
     CONS32_REFUSAL_SEALED
 };
-/* CPU block v4 of spec/snapshots/format-v10.md. */
+/* CPU block v5 of spec/abi/packed-native-v6.md. */
 #define CONS32_CPU_SNAPSHOT_WORDS UINT32_C(5552)
 
 enum cons32_bus_command { CONS32_BUS_IDLE, CONS32_BUS_READ, CONS32_BUS_WRITE };
@@ -88,7 +88,11 @@ enum cons32_signal {
     CONS32_FAULT_CONTROL,
     CONS32_FAULT_REPLY,
     CONS32_FAULT_CAUSE,
-    CONS32_CLOCK_HIGH_LATCH
+    CONS32_CLOCK_HIGH_LATCH,
+    CONS32_NATIVE_LENGTH,
+    CONS32_NATIVE_OPERAND,
+    CONS32_NATIVE_OPERAND_VALID,
+    CONS32_FAULT_PC
 };
 
 enum cons32_event { CONS32_IDLE, CONS32_ADVANCED, CONS32_RETIRED, CONS32_TRAPPED };
@@ -125,6 +129,8 @@ void cons32_cpu_set_irq(void *state, uint32_t level);
 /* Returns the command and fills the outputs, which are zero when idle. */
 uint32_t cons32_cpu_bus_request(const void *state, uint32_t *address, uint32_t *data,
                                 uint32_t *lanes, uint32_t *waited);
+/* Notify the CPU after a host write to a validated non-wrapping range of guest RAM. */
+void cons32_cpu_snoop_ram_write(void *state, uint32_t address, uint32_t length);
 /* Evaluate and commit the memory side of one edge. Buffers are caller-owned, and ram holds
  * ram_bytes bytes, a RAM size the bus accepts. */
 uint64_t cons32_memory_cycle(uint8_t *ram, const uint8_t *rom, uint32_t ram_bytes, uint32_t command,
@@ -138,6 +144,7 @@ uint32_t cons32_cpu_restore(void *state, const uint64_t *words);
  * entries.
  */
 uint32_t cons32_cpu_load_program(void *state, const uint64_t *control, const uint16_t *dispatch);
+/* Compatibility entry point for the sole CPU profile CONS32_BUS_PROFILE_V5_1. */
 uint32_t cons32_cpu_load_program_profile(void *state, const uint64_t *control,
                                         const uint16_t *dispatch, uint32_t profile);
 /* Returns one on success and zero on an invalid word, address or phase. */

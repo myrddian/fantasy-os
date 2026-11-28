@@ -7,7 +7,7 @@
  * INT_MIN / -1 make an expression non-constant.
  */
 
-static uint32_t fold(Node *n, int *ok);
+static uint32_t fold(Node *n, int *ok, int *budget);
 
 static long to_long(uint32_t v)
 {
@@ -85,10 +85,10 @@ static uint32_t compare(Node *n, uint32_t a, uint32_t b)
     }
 }
 
-static uint32_t binary(Node *n, int *ok)
+static uint32_t binary(Node *n, int *ok, int *budget)
 {
-    uint32_t a = fold(n->lhs, ok);
-    uint32_t b = fold(n->rhs, ok);
+    uint32_t a = fold(n->lhs, ok, budget);
+    uint32_t b = fold(n->rhs, ok, budget);
 
     switch (n->kind) {
     case ND_ADD: return a + b;
@@ -105,7 +105,7 @@ static uint32_t binary(Node *n, int *ok)
     }
 }
 
-static uint32_t eval_cast(Node *n, int *ok)
+static uint32_t eval_cast(Node *n, int *ok, int *budget)
 {
     Obj *sym = NULL;
     long offset = 0;
@@ -116,15 +116,15 @@ static uint32_t eval_cast(Node *n, int *ok)
     }
     if (n->lhs->type->kind == TY_PTR) {
         /* An address that is a plain number, as in the classic offsetof. */
-        if (!const_eval_reloc(n->lhs, &sym, &offset) || sym != NULL) {
+        if (budget != NULL || !const_eval_reloc(n->lhs, &sym, &offset) || sym != NULL) {
             *ok = 0;
         }
         return convert((uint32_t)offset, n->type);
     }
-    return convert(fold(n->lhs, ok), n->type);
+    return convert(fold(n->lhs, ok, budget), n->type);
 }
 
-static uint32_t fold(Node *n, int *ok)
+static uint32_t fold(Node *n, int *ok, int *budget)
 {
     if (!*ok) {
         return 0;
@@ -133,19 +133,24 @@ static uint32_t fold(Node *n, int *ok)
         *ok = 0;
         return 0;
     }
+    if (budget != NULL && (*budget)-- == 0) {
+        *ok = 0;
+        return 0;
+    }
     switch (n->kind) {
     case ND_NUM: return n->value;
-    case ND_CAST: return eval_cast(n, ok);
-    case ND_NEG: return 0u - fold(n->lhs, ok);
-    case ND_BITNOT: return ~fold(n->lhs, ok);
-    case ND_NOT: return fold(n->lhs, ok) == 0;
-    case ND_LOGAND: return fold(n->lhs, ok) != 0 && fold(n->rhs, ok) != 0;
-    case ND_LOGOR: return fold(n->lhs, ok) != 0 || fold(n->rhs, ok) != 0;
-    case ND_COND: return fold(n->cond, ok) != 0 ? fold(n->then, ok) : fold(n->els, ok);
+    case ND_CAST: return eval_cast(n, ok, budget);
+    case ND_NEG: return 0u - fold(n->lhs, ok, budget);
+    case ND_BITNOT: return ~fold(n->lhs, ok, budget);
+    case ND_NOT: return fold(n->lhs, ok, budget) == 0;
+    case ND_LOGAND: return fold(n->lhs, ok, budget) != 0 && fold(n->rhs, ok, budget) != 0;
+    case ND_LOGOR: return fold(n->lhs, ok, budget) != 0 || fold(n->rhs, ok, budget) != 0;
+    case ND_COND:
+        return fold(n->cond, ok, budget) != 0 ? fold(n->then, ok, budget) : fold(n->els, ok, budget);
     default: break;
     }
     if (n->kind >= ND_ADD && n->kind <= ND_GE) {
-        return binary(n, ok);
+        return binary(n, ok, budget);
     }
     *ok = 0;
     return 0;
@@ -154,7 +159,17 @@ static uint32_t fold(Node *n, int *ok)
 long const_eval(Node *n, int *ok)
 {
     *ok = 1;
-    return to_long(fold(n, ok));
+    return to_long(fold(n, ok, NULL));
+}
+
+/* Code generation tries repeatedly along left-deep chains. Bound these optional attempts
+ * so they do not cost linear recursion or quadratic work on an ordinary expression. */
+uint32_t const_eval_codegen(Node *n, int *ok)
+{
+    int budget = 32;
+
+    *ok = 1;
+    return fold(n, ok, &budget);
 }
 
 static int address_of(Node *n, Obj **sym, uint32_t *offset);
@@ -178,16 +193,16 @@ static int value_of(Node *n, Obj **sym, uint32_t *offset)
         if (n->type->kind != TY_PTR || !value_of(n->lhs, sym, offset)) {
             break;
         }
-        delta = fold(n->rhs, &ok);
+        delta = fold(n->rhs, &ok, NULL);
         *offset = n->kind == ND_ADD ? *offset + delta : *offset - delta;
         return ok;
     case ND_COND:
-        cond = fold(n->cond, &ok);
+        cond = fold(n->cond, &ok, NULL);
         return ok && value_of(cond != 0 ? n->then : n->els, sym, offset);
     default: break;
     }
     *sym = NULL;
-    *offset = fold(n, &ok);
+    *offset = fold(n, &ok, NULL);
     return ok;
 }
 

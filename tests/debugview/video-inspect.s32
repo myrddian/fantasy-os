@@ -1,5 +1,5 @@
 ; Leave a rejected scene Copper list, an active display list and a pending raster flip.
-.version 3
+.version 6
     LIT 0x80000000  ; Scene row 0, move to BACKDROP.
     LIT 0xf0254000
     STORE

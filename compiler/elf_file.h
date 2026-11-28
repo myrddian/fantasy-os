@@ -31,7 +31,9 @@ enum {
 #define SYM_SIZE 16u
 #define REL_SIZE 8u
 #define E_MACHINE_CONS32 0xC032u
-#define R_CONS32_32 1u /* S + A, the 32-bit word at the offset holding A */
+#define E_FLAGS_CONS32 6u
+#define R_CONS32_32 1u  /* S + A in an aligned .data word */
+#define R_CONS32_N32 2u /* S + A in a packed .text long operand */
 
 /* Per section index: the name and sh_type that spec/abi/elf-v1.md pins. */
 extern const char *const elf_sec_names[SEC_COUNT];

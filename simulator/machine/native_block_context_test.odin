@@ -16,7 +16,7 @@ v5_1_block_interrupt_can_switch_stacks :: proc(t: ^testing.T) {
 	}
 	defer destroy(&system)
 
-	b := Builder{version = native.VERSION_V5_1}
+	b := Builder{}
 	branch(&b, .LIT, "irq")
 	op(&b, .SETIVEC)
 	poke(&b, 200, TIMER0_PERIOD)
@@ -79,7 +79,7 @@ v5_1_block_breakpoints_steps_and_snapshot :: proc(t: ^testing.T) {
 	}
 	defer destroy(&fork)
 
-	b := Builder{version = native.VERSION_V5_1}
+	b := Builder{}
 	emit_block(&b, DESTINATION, BLOCK_BUFFER, 65, 0x3e)
 	op(&b, .HALT)
 	image := finish(&b)
@@ -91,7 +91,7 @@ v5_1_block_breakpoints_steps_and_snapshot :: proc(t: ^testing.T) {
 	for &value, index in source {
 		value = u8(index * 11)
 	}
-	testing.expect(t, set_breakpoint(&system, 24))
+	testing.expect(t, set_breakpoint(&system, 18))
 	first, hit := run_until(&system, 16_000)
 	testing.expect_value(t, hit, Stop_Reason.Breakpoint)
 	testing.expect_value(t, first.state.native.tos, u32(65))
@@ -100,7 +100,7 @@ v5_1_block_breakpoints_steps_and_snapshot :: proc(t: ^testing.T) {
 	testing.expect_value(t, second.state.native.tos, u32(33))
 	third := step_native(&system)
 	testing.expect_value(t, third.state.native.tos, u32(1))
-	testing.expect_value(t, third.state.native.ir_address, u32(24))
+	testing.expect_value(t, third.state.native.ir_address, u32(18))
 	testing.expect_value(t, second.clocks, u64(937))
 	testing.expect_value(t, third.clocks, u64(937))
 	testing.expect(t, bytes.equal(source[:256], system.ram[DESTINATION:DESTINATION + 256]))
@@ -123,7 +123,7 @@ v5_1_block_breakpoints_steps_and_snapshot :: proc(t: ^testing.T) {
 	if !testing.expect(t, save_snapshot(&system, snapshot) && restore_snapshot(&fork, snapshot)) {
 		return
 	}
-	testing.expect_value(t, fork.version, native.VERSION_V5_1)
+	testing.expect_value(t, fork.version, native.VERSION_V6)
 	testing.expect_value(t, inspect(&fork).native.bus_profile, cpu.BUS_PROFILE_V5_1)
 	final, original_end := run_until(&system, 16_000)
 	replay, replay_end := run_until(&fork, 16_000)

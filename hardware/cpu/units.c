@@ -38,6 +38,7 @@ uint32_t unit_read_m(const Cpu *cpu, const Microinstruction *ins)
     case M_DSP: return cpu->stack.dsp;
     case M_IE: return cpu->exec.ie;
     case M_FAULT_ADDRESS: return cpu->exec.fault_address;
+    case M_FAULT_PC: return cpu->exec.fault_pc;
     case M_CTX: return context_read(&cpu->exec, ins->a);
     default: return ins->m < CONS32_M_WORDS ? cpu->exec.m[ins->m] : fetch_read_m(cpu, ins);
     }
@@ -58,7 +59,7 @@ BusOutcome unit_sample(Cpu *cpu, uint64_t response)
     } else if (ended.purpose != BUS_NONE && ended.purpose != BUS_OWN && !ended.error) {
         stack_settle(cpu, ended.purpose, ended.data);
         if (latched.command == CONS32_BUS_WRITE) {
-            fetch_snoop_write(cpu, latched.address);
+            fetch_snoop_write(cpu, latched.address, 4);
         }
     }
     return ended;
@@ -101,9 +102,8 @@ UnitStatus unit_poll(Cpu *cpu, const Microinstruction *ins, BusOutcome ended)
     /* A fill or spill that ended on this edge is usable from the next one. */
     bool settling = ended.purpose == BUS_FILL || ended.purpose == BUS_SPILL;
     bool stack_ok = stack_ready(cpu, ins);
-    bool fetch_ok = fetch_ready(cpu, ins);
     bool own = needs_own(ins);
-    if (stack_ok && fetch_ok && !settling && !own) {
+    if (stack_ok && !settling && !own) {
         return (UnitStatus){UNIT_OK, 0};
     }
     if (bus_free(cpu)) {
@@ -111,20 +111,11 @@ UnitStatus unit_poll(Cpu *cpu, const Microinstruction *ins, BusOutcome ended)
             stack_continue_write_back(cpu);
         } else if (!stack_ok) {
             stack_request(cpu, ins);
-        } else if (own && fetch_ok && ended.purpose != BUS_FILL) {
+        } else if (own && ended.purpose != BUS_FILL) {
             latch_own(cpu, ins, !settling);
         }
-        /* A NEXT_WORD the microword waits for is prefetched in step 5. */
     }
     return (UnitStatus){UNIT_STALL, 0};
-}
-
-UnitStatus unit_retire_check(const Cpu *cpu, const Microinstruction *ins)
-{
-    if (fetch_poisoned_operand(cpu, ins)) {
-        return (UnitStatus){UNIT_FAULT, CONS32_MEMORY_ERROR};
-    }
-    return (UnitStatus){UNIT_OK, 0};
 }
 
 void unit_apply(Cpu *cpu, const Microinstruction *ins, uint32_t m, uint32_t loaded,
@@ -144,9 +135,9 @@ void unit_apply(Cpu *cpu, const Microinstruction *ins, uint32_t m, uint32_t load
     if ((ins->mem == MEM_STORE || ins->mem == MEM_STOREB) && !refused) {
         BusRequest store = bus_memory_request(ins, address, m);
         stack_snoop_write(cpu, store.address, store.data, store.lanes);
-        fetch_snoop_write(cpu, store.address);
+        fetch_snoop_write(cpu, store.address, 4);
     } else if (ins->dest_kind == DEST_M_SPACE && ins->dest == DEST_RPUSH) {
-        fetch_snoop_write(cpu, cpu->stack.rsp - 4u);
+        fetch_snoop_write(cpu, cpu->stack.rsp - 4u, 4);
     }
     fetch_apply(cpu, ins, result->value);
 }
@@ -170,6 +161,7 @@ bool unit_prefetch(Cpu *cpu)
 
 void unit_halt(Cpu *cpu)
 {
+    fetch_discard_operand(cpu);
     fetch_cancel(cpu);
 }
 

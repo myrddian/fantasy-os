@@ -14,11 +14,13 @@ static void gen_chain(Gen *g, Node *n)
     Node *cur = n;
     int i;
 
-    while (is_plain_binary(cur->kind)) {
+    while (is_plain_binary(cur->kind) && !gen_fold_divide(g, cur)) {
         gen_spine_push(g, cur);
         cur = cur->lhs;
     }
-    gen_expr(g, cur);
+    if (!is_plain_binary(cur->kind)) {
+        gen_expr(g, cur);
+    }
     for (i = g->spine_len - 1; i >= base; i--) {
         gen_rhs_op(g, g->spine[i]);
     }
@@ -95,12 +97,43 @@ static void gen_logical(Gen *g, Node *n)
     gen_label(g, end);
 }
 
+/* Keep the tested word on the stack for the matching negation or identity arm. */
+static int gen_absolute_cond(Gen *g, const Node *n)
+{
+    const Node *test = n->cond;
+    const Node *value = n->els;
+    int32_t slot;
+    int end;
+
+    if (test->kind != ND_LT || test->lhs->kind != ND_VAR || test->lhs->type->is_unsigned ||
+        test->rhs->kind != ND_NUM || test->rhs->value != 0 || value->kind != ND_VAR ||
+        n->then->kind != ND_NEG || n->then->lhs->kind != ND_VAR ||
+        test->lhs->obj != value->obj || n->then->lhs->obj != value->obj ||
+        !gen_frame_word(g, value, &slot)) {
+        return 0;
+    }
+    end = gen_new_label(g);
+    gen_imm(g, OP_LDL, (uint32_t)slot);
+    gen_op(g, OP_DUP);
+    gen_imm(g, OP_LIT, 0);
+    gen_op(g, OP_LT);
+    gen_jump(g, OP_JZ, end);
+    gen_op(g, OP_NEG);
+    gen_label(g, end);
+    return 1;
+}
+
 /* cond ? then : els, as a value (want) or for effect only. */
 static void gen_cond(Gen *g, Node *n, int want)
 {
-    int els = gen_new_label(g);
-    int end = gen_new_label(g);
+    int els;
+    int end;
 
+    if (want && gen_absolute_cond(g, n)) {
+        return;
+    }
+    els = gen_new_label(g);
+    end = gen_new_label(g);
     gen_branch_false(g, n->cond, els);
     if (want) {
         gen_expr(g, n->then);
@@ -136,10 +169,12 @@ static void gen_comma(Gen *g, Node *n, int want)
 
 static void gen_value_of_lvalue(Gen *g, Node *n)
 {
+    int32_t slot;
+
     if (type_is_record(n->type)) {
         gen_addr(g, n);
-    } else if (gen_is_frame_word(n)) {
-        gen_imm(g, OP_LDL, (uint32_t)gen_slot(g, n->obj));
+    } else if (gen_frame_word(g, n, &slot)) {
+        gen_imm(g, OP_LDL, (uint32_t)slot);
     } else {
         gen_addr(g, n);
         gen_load(g, n->type);

@@ -143,8 +143,8 @@ native_pairs :: proc(t: ^testing.T) {
 		result, ok = run_clocks(&system, MAX_CLOCKS)
 	}
 	state := result.state
-	testing.expect(t, state.native.npc == 0x3C && state.native.dsp == 0x3EFFFC)
-	testing.expect(t, state.native.rsp == 0x400000 && state.a[3] == 0x100008)
+	testing.expect(t, state.native.npc == 0x4A && state.native.dsp == 0x00EFFFFC)
+	testing.expect(t, state.native.rsp == 0x01000000 && state.a[3] == 0x100008)
 	tos, has_tos := native_tos(&system)
 	testing.expect(t, has_tos && tos == 0x2A)
 }

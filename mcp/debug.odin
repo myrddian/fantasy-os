@@ -52,7 +52,7 @@ debug_tools :: proc() -> [DEBUG_TOOL_COUNT]Tool {
 		{"memory_read", "Read 1 to 256 bytes (width 1) or words (width 4, default) of RAM, 0 to RAM_SIZE - 1.", read},
 		{"memory_write", "Write 1 to 256 bytes or words to RAM. It validates the whole range first.", write},
 		{"step_native", "Run until one more native opcode is consumed, a halt or a fault (1,000,000 clocks).", no_args},
-		{"breakpoint_set", "Set one of 16 breakpoints at a word-aligned opcode address. Reply lists all.", point},
+		{"breakpoint_set", "Set one of 16 breakpoints at an even opcode byte address. Reply lists all.", point},
 		{"breakpoint_clear", "Clear the breakpoint at an address. Reply lists those left.", point},
 		{"run_until", "Run to a breakpoint, halt, fault or the clock budget (1 to 50,000,000). Reply says which.", run},
 		{"stack_read", "Read the data stack (top first, up to 256) or call frames (up to 64). max defaults to 64.", stack},
@@ -171,7 +171,7 @@ breakpoint :: proc(
 		ok = machine.set_breakpoint(system, address) if set else machine.clear_breakpoint(system, address)
 	}
 	if set && !ok {
-		return tool_error(call, fmt.tprintf("The address must be word aligned and at most %d breakpoints may be set",
+		return tool_error(call, fmt.tprintf("The byte address must be even and at most %d breakpoints may be set",
 			machine.MAX_BREAKPOINTS))
 	}
 	if !ok {

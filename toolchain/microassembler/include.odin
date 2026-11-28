@@ -10,12 +10,12 @@ MAX_INCLUDE_DEPTH :: 16
 
 // Reads and assembles the file at path. Included files are read relative to the file that
 // names them.
-assemble_path :: proc(path: string, extended := false) -> (microcode.Program, Diagnostic) {
+assemble_path :: proc(path: string) -> (microcode.Program, Diagnostic) {
 	source, message := read_source(path)
 	if message != "" {
 		return {}, {path, 0, message}
 	}
-	return assemble(source, path, extended)
+	return assemble(source, path)
 }
 
 // Recognizes `.include "FILE"` alone on a line, optionally followed by a comment. It returns

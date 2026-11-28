@@ -170,8 +170,8 @@ measure_pool() {
 image_header() {
     od -An -tx1 -N 8 "$1" | tr -d '[:space:]'
 }
-[ "$(image_header "$kernel")" = 4333324e05000000 ] || fail 'the cold kernel image is not C32N v5'
-[ "$(image_header "$microcode")" = 4333325502000000 ] || fail 'the microstore image is not C32U v2'
+[ "$(image_header "$kernel")" = 4333324e06000000 ] || fail 'the cold kernel image is not C32N v6'
+[ "$(image_header "$microcode")" = 4333325503000000 ] || fail 'the microstore image is not C32U v3'
 microstore=$(od -An -v -tu1 -j 8 "$microcode" | awk '
     { for (i = 1; i <= NF; i++) {
         if (byte < 32768) {
@@ -185,10 +185,10 @@ microstore=$(od -An -v -tu1 -j 8 "$microcode" | awk '
         byte++
     } }
     END {
-        if (byte != 34816 || count != 417 || last != 419 || entries != 94) exit 1
-        printf "C32N v5 boot, C32U v2: %d non-HALT microwords through 0x%03X, %d dispatch entries\n",
+        if (byte != 34816 || count != 654 || last != 657 || entries != 147) exit 1
+        printf "C32N v6 boot, C32U v3: %d non-HALT microwords through 0x%03X, %d dispatch entries\n",
                count, last, entries
-    }') || fail 'the native microstore differs from the v5 specification'
+    }') || fail 'the native microstore differs from the packed v6 build'
 printf '%s\n' "$microstore"
 
 cp "$source_disk" "$scratch/session.img"

@@ -4,7 +4,7 @@
  * and an attribute byte, light gray on black by default. */
 
 #define CELL_BLANK_PAIR 0x07200720u /* two cells of space, attribute 7, as a little-endian word */
-#define ROW_WORDS (CONS32_TEXT_COLUMNS / 2)
+enum { ROW_WORDS = CONS32_TEXT_COLUMNS / 2 };
 
 static int cursor_x;
 static int cursor_y;

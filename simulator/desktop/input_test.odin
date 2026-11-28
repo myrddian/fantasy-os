@@ -195,15 +195,21 @@ f10_repeats_wait_for_a_pending_step_over :: proc(t: ^testing.T) {
 	d: Debugger
 	open_fake_debugger(&d, &system)
 	defer debugger_destroy(&d)
+	defer free_all(context.temp_allocator)
 	controllers: Controllers
 
 	step := key_event(DEBUG_WINDOW, .F11, true)
-	for index := 0; index < 10 && machine.inspect(&system).native.ir_address != 0x08; index += 1 {
-		handle_event(&system, &controllers, &d, &step) // to the CALL
+	for _ in 0..<2 {
+		handle_event(&system, &controllers, &d, &step) // dispatch LIT, then CALL
+	}
+	if !testing.expect_value(t, machine.inspect(&system).native.ir_address, 0x02) {
+		return
 	}
 	over := key_event(DEBUG_WINDOW, .F10, true)
 	handle_event(&system, &controllers, &d, &over)
-	testing.expect(t, debugview.pending(&d.view), "F10 steps over the CALL")
+	if !testing.expect(t, debugview.pending(&d.view), "F10 steps over the CALL") {
+		return
+	}
 	testing.expect_value(t, debugview.advance(&d.view, 1), debugview.Stop.Budget) // into the call
 	target := d.view.target
 	clock := machine.inspect(&system).clocks
@@ -211,5 +217,4 @@ f10_repeats_wait_for_a_pending_step_over :: proc(t: ^testing.T) {
 	handle_event(&system, &controllers, &d, &repeat)
 	testing.expect(t, debugview.pending(&d.view) && d.view.target == target, "the repeat is ignored")
 	testing.expect_value(t, machine.inspect(&system).clocks, clock)
-	free_all(context.temp_allocator)
 }

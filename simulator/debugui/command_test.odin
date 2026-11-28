@@ -11,7 +11,7 @@ import "cons32:simulator/machine"
 // the real kernel booted from the system disk. Paths are relative to the repository root.
 
 @(private)
-BOOT_CLOCKS :: 20_000_000
+BOOT_CLOCKS :: 45_000_000
 
 @(private)
 open_image :: proc(t: ^testing.T, system: ^machine.Machine, path: string, with_disk := false) -> bool {
@@ -57,18 +57,18 @@ every_command_with_hex_addresses :: proc(t: ^testing.T) {
 	defer free(ui)
 	ui_init(ui)
 
-	expect_prefix(t, execute(&v, ui, "break 14"), "breakpoint set at 00000014")
-	testing.expect(t, debugview.has_breakpoint(&v, 0x14))
-	expect_prefix(t, execute(&v, ui, "break 0x18"), "breakpoint set at 00000018")
-	expect_prefix(t, execute(&v, ui, "clear 18"), "breakpoint cleared at 00000018")
-	testing.expect(t, !debugview.has_breakpoint(&v, 0x18))
-	expect_prefix(t, execute(&v, ui, "clear 18"), "clear: no breakpoint")
+	expect_prefix(t, execute(&v, ui, "break 06"), "breakpoint set at 00000006")
+	testing.expect(t, debugview.has_breakpoint(&v, 0x06))
+	expect_prefix(t, execute(&v, ui, "break 0x08"), "breakpoint set at 00000008")
+	expect_prefix(t, execute(&v, ui, "clear 08"), "breakpoint cleared at 00000008")
+	testing.expect(t, !debugview.has_breakpoint(&v, 0x08))
+	expect_prefix(t, execute(&v, ui, "clear 08"), "clear: no breakpoint")
 	expect_prefix(t, execute(&v, ui, "break 15"), "break: cannot set")
 
 	expect_prefix(t, execute(&v, ui, "step"), "stepped 1, PC")
-	expect_prefix(t, execute(&v, ui, "step 2"), "stepped 2, PC 00000014") // the CALL, then the breakpoint
+	expect_prefix(t, execute(&v, ui, "step 2"), "stepped 2, PC 00000006") // the CALL, then the breakpoint
 	expect_prefix(t, execute(&v, ui, "over"), "stepped, PC")
-	expect_prefix(t, execute(&v, ui, "go 0x34"), "running to 00000034")
+	expect_prefix(t, execute(&v, ui, "go 0x10"), "running to 00000010")
 	testing.expect(t, debugview.pending(&v))
 	expect_prefix(t, execute(&v, ui, "pause"), "paused at")
 	testing.expect(t, v.paused && !debugview.pending(&v))
@@ -97,11 +97,11 @@ over_reports_a_pending_target_and_go_rejects_misaligned :: proc(t: ^testing.T) {
 	ui_init(ui)
 
 	execute(&v, ui, "step 2") // LIT 3, and the CALL is dispatched
-	testing.expect_value(t, machine.inspect(&system).native.ir_address, 8)
+	testing.expect_value(t, machine.inspect(&system).native.ir_address, 2)
 	testing.expect_value(t, execute(&v, ui, "over"), "stepping over")
 	testing.expect(t, debugview.pending(&v) && v.target.kind == .Over)
 	execute(&v, ui, "pause")
-	expect_prefix(t, execute(&v, ui, "go 2"), "invalid:")
+	expect_prefix(t, execute(&v, ui, "go 3"), "invalid:")
 	expect_prefix(t, execute(&v, ui, "go 0x7FFFFFFC"), "invalid:")
 	testing.expect(t, !debugview.pending(&v))
 }

@@ -14,7 +14,7 @@ write_sound :: proc(builder: ^Builder, offset, value: u32) {
 
 @(private = "file")
 sound_replay_program :: proc() -> []byte {
-	program := Builder{version = 2}
+	program := Builder{}
 	write_sound(&program, 0x000, 0)
 	for _ in 0 ..< 8 {
 		write_sound(&program, 0x004, 0x40404040)

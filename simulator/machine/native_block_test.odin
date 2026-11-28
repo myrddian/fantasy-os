@@ -2,7 +2,6 @@ package machine
 
 import "core:bytes"
 import "core:testing"
-import "cons32:native"
 import cpu "cons32:simulator/bindings"
 
 @(private)
@@ -14,7 +13,7 @@ emit_block :: proc(b: ^Builder, dst, source, count, opcode: u32) {
 	lit(b, dst)
 	lit(b, source)
 	lit(b, count)
-	words(b, opcode)
+	op(b, Opcode_Name(opcode))
 }
 
 @(test)
@@ -36,7 +35,7 @@ v5_1_moves_preserve_overlap_and_neighbours :: proc(t: ^testing.T) {
 			return
 		}
 		defer destroy(&system)
-		b := Builder{version = native.VERSION_V5_1}
+		b := Builder{}
 		emit_block(&b, BLOCK_BUFFER + moving.dst, BLOCK_BUFFER + moving.source, moving.count, moving.opcode)
 		op(&b, .HALT)
 		image := finish(&b)
@@ -69,7 +68,7 @@ v5_1_fill_and_fixed_port :: proc(t: ^testing.T) {
 		return
 	}
 	defer destroy(&system)
-	b := Builder{version = native.VERSION_V5_1}
+	b := Builder{}
 	emit_block(&b, BLOCK_BUFFER, 0x11223344, 35, 0x40)
 	record(&b, 1, 0)
 	emit_block(&b, BLOCK_BUFFER + 1, 0x12a5, 65, 0x41)
@@ -107,13 +106,13 @@ v5_1_fill_and_fixed_port :: proc(t: ^testing.T) {
 }
 
 @(test)
-v5_1_block_zero_and_v5_0_gate :: proc(t: ^testing.T) {
+block_zero_ignores_addresses :: proc(t: ^testing.T) {
 	system: Machine
 	if !testing.expect(t, init(&system)) {
 		return
 	}
 	defer destroy(&system)
-	b := Builder{version = native.VERSION_V5_1}
+	b := Builder{}
 	lit(&b, 0xdeadbeef)
 	for opcode in 0x3e..<u32(0x43) {
 		emit_block(&b, 0xffffffff, 0xffffffff, 0, opcode)
@@ -125,13 +124,6 @@ v5_1_block_zero_and_v5_0_gate :: proc(t: ^testing.T) {
 	expect_ram(t, &system, RESULTS, {0, 0, 0, 0, 0})
 	testing.expect_value(t, state.native.tos, u32(0xdeadbeef))
 
-	b = Builder{version = 5}
-	emit_block(&b, BLOCK_BUFFER, 0x11, 2, 0x40)
-	op(&b, .HALT)
-	state = run_native(t, &system, finish(&b))
-	testing.expect_value(t, state.phase, cpu.Phase.Faulted)
-	testing.expect_value(t, state.fault, cpu.Fault.Dispatch_Missing)
-	expect_ram(t, &system, BLOCK_BUFFER, {0, 0})
 }
 
 @(test)
@@ -158,14 +150,14 @@ v5_1_block_validation_is_before_transfer :: proc(t: ^testing.T) {
 			return
 		}
 		defer destroy(&system)
-		b := Builder{version = native.VERSION_V5_1}
+		b := Builder{}
 		install(&b)
 		poke(&b, 0xabcdef01, BLOCK_BUFFER)
 		lit(&b, entry.dst)
 		lit(&b, entry.source)
 		lit(&b, entry.count)
-		trap_pc := u32(len(b.words) * 4)
-		words(&b, entry.opcode)
+		trap_pc := builder_pc(&b)
+		op(&b, Opcode_Name(entry.opcode))
 		op(&b, .HALT)
 		halting_handler(&b)
 		state := run_native(t, &system, finish(&b))
@@ -185,12 +177,12 @@ v5_1_block_underflow_and_opcode_alias :: proc(t: ^testing.T) {
 		return
 	}
 	defer destroy(&system)
-	b := Builder{version = native.VERSION_V5_1}
+	b := Builder{}
 	install(&b)
 	lit(&b, 100)
 	lit(&b, 101)
-	trap_pc := u32(len(b.words) * 4)
-	words(&b, 0x3e)
+	trap_pc := builder_pc(&b)
+	op(&b, Opcode_Name(0x3e))
 	halting_handler(&b)
 	state := run_native(t, &system, finish(&b))
 	expected := initial_frame(1, trap_pc)
@@ -198,20 +190,21 @@ v5_1_block_underflow_and_opcode_alias :: proc(t: ^testing.T) {
 	expect_delivered(t, &system, state, expected)
 	expect_ram(t, &system, expected.dsp, {101, 100})
 
-	b = Builder{version = native.VERSION_V5_1}
+	b = Builder{}
 	install(&b)
 	branch(&b, .LIT, "block")
 	lit(&b, 0)
 	lit(&b, 1)
 	mark(&b, "block")
 	trap_pc = b.labels["block"]
-	words(&b, 0x40)
+	op(&b, Opcode_Name(0x40))
 	halting_handler(&b)
 	state = run_native(t, &system, finish(&b))
 	expected = initial_frame(15, trap_pc)
 	expected.dsp -= 12
 	expect_delivered(t, &system, state, expected)
-	expect_ram(t, &system, trap_pc, {0x40})
+	testing.expect_value(t, system.ram[trap_pc], 0x40)
+	testing.expect_value(t, system.ram[trap_pc + 1], 0)
 }
 
 @(test)
@@ -221,15 +214,15 @@ v5_1_block_reports_partial_bus_progress :: proc(t: ^testing.T) {
 		return
 	}
 	defer destroy(&system)
-	b := Builder{version = native.VERSION_V5_1}
+	b := Builder{}
 	install(&b)
 	poke(&b, 0x44332211, 0x00fffffc)
 	poke(&b, 0xdeadbeef, BLOCK_BUFFER)
 	lit(&b, BLOCK_BUFFER)
 	lit(&b, 0x00fffffe)
 	lit(&b, 4)
-	trap_pc := u32(len(b.words) * 4)
-	words(&b, 0x3f)
+	trap_pc := builder_pc(&b)
+	op(&b, Opcode_Name(0x3f))
 	op(&b, .HALT)
 	halting_handler(&b)
 	state := run_native(t, &system, finish(&b))

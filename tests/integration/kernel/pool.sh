@@ -21,7 +21,8 @@ INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
 BOOT_CLOCKS=50000000 # boot, the mount and loading /BIN/SHELL
 STEP_CLOCKS=5000000  # one shell command
-LD_START_CLOCKS=10000000 # loading LD, which links the C library, beside the background CC
+CC_LOAD_TAIL_CLOCKS=20000000 # the packed CC text audit continues beyond the first chunk
+LD_START_CLOCKS=20000000 # loading LD beside the background CC
 CHUNK_CLOCKS=50000000 # the most one run_until may take
 BIG_BYTES=5242880 # 5 MiB
 
@@ -89,6 +90,7 @@ run_for 3
 screen
 type_line 'run CC -o again.o hello.c &'
 run_for 1
+clocks "$CC_LOAD_TAIL_CLOCKS"
 screen
 type_line 'run LD -o HELLO hello.o util_with_long_name.o'
 clocks "$LD_START_CLOCKS"

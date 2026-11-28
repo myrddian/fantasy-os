@@ -56,7 +56,7 @@ for file in system/lisp/*.c; do
         *) set -- "$@" "$file" ;;
     esac
 done
-build/cons32cc --compile-all --isa=5 -c -I kernel/include -I system/lisp/device \
+build/cons32cc --compile-all --isa=6 -c -I kernel/include -I system/lisp/device \
     -I system/lisp -o "$scratch/maze-runtime.o" "$@" system/lisp/device/*.c \
     system/lisp/device/*.HC "$demo/maze-3d-input.c" \
     "$demo/maze-cute-play.c" "$demo/maze-cute-scene.c"

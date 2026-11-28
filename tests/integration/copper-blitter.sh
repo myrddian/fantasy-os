@@ -53,8 +53,9 @@ check_showcase() {
 }
 
 # The compiled demo publishes scene three at this blank in both RAM configurations.
-showcase_blank=155
-later_blank=$((showcase_blank + 30))
+showcase_blank=212
+replay_blanks=20
+later_blank=$((showcase_blank + replay_blanks))
 showcase_clock=$(((showcase_blank * 16000000 + 59) / 60))
 first="$scratch/first.ppm"
 if [ -n "$desktop" ]; then
@@ -77,7 +78,7 @@ check_showcase "$first"
 boot_frame "$later_blank" "$later"
 test "$(published_at "$later_blank" "$scratch/run")" -eq 13
 test "$(cksum <"$later")" = "4026297840 921615"
-"$monitor" --restore "$snapshot" --vblanks 30 --frame "$scratch/restored.ppm" > "$scratch/restored-run"
+"$monitor" --restore "$snapshot" --vblanks "$replay_blanks" --frame "$scratch/restored.ppm" > "$scratch/restored-run"
 grep -Eq "^Video: frames=$later_blank published=[1-9][0-9]* .* dropped=0$" "$scratch/restored-run"
 cmp "$later" "$scratch/restored.ppm"
 
@@ -85,8 +86,8 @@ cmp "$later" "$scratch/restored.ppm"
 # the same frames, and a 32 MiB snapshot replays them.
 boot_frame "$showcase_blank" "$scratch/large.ppm" --ram-mib 32 --save "$scratch/large.snap"
 cmp "$first" "$scratch/large.ppm"
-"$monitor" --ram-mib 32 --restore "$scratch/large.snap" --vblanks 30 --frame "$scratch/large-restored.ppm" \
-    > "$scratch/large-run"
+"$monitor" --ram-mib 32 --restore "$scratch/large.snap" --vblanks "$replay_blanks" \
+    --frame "$scratch/large-restored.ppm" > "$scratch/large-run"
 cmp "$later" "$scratch/large-restored.ppm"
 
 for row in 80 305; do
@@ -99,14 +100,14 @@ for row in 80 305; do
 done
 echo "Copper and Blitter showcase pixels, animation and snapshot replay at 16 and 32 MiB passed"
 
-# Measure the mature renderer over the same two windows as the raw demo.
-boot_frame 188 "$scratch/cadence.ppm" --save "$scratch/cadence.snap"
-base=$(published_at 188 "$scratch/run")
+# Measure the mature renderer over two 30-vblank windows.
+boot_frame 245 "$scratch/cadence.ppm" --save "$scratch/cadence.snap"
+base=$(published_at 245 "$scratch/run")
 "$monitor" --restore "$scratch/cadence.snap" --vblanks 30 \
     --save "$scratch/next.snap" >"$scratch/cadence-next"
-next=$(published_at 218 "$scratch/cadence-next")
+next=$(published_at 275 "$scratch/cadence-next")
 "$monitor" --restore "$scratch/next.snap" --vblanks 30 >"$scratch/cadence-last"
-last=$(published_at 248 "$scratch/cadence-last")
+last=$(published_at 305 "$scratch/cadence-last")
 test "$((next - base))" -ge 10
 test "$((last - next))" -ge 10
-echo "COPBLIT publications at blanks 188, 218 and 248: $base, $next, $last"
+echo "COPBLIT publications at blanks 245, 275 and 305: $base, $next, $last"

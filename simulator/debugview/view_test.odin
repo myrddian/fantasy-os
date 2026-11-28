@@ -21,10 +21,10 @@ step_and_step_over_a_call :: proc(t: ^testing.T) {
 	testing.expect_value(t, step(&v, 1), Stop.None)
 	testing.expect_value(t, pc(&v), 0x00)
 	testing.expect_value(t, step(&v, 1), Stop.None)
-	testing.expect_value(t, pc(&v), 0x08) // CALL count
+	testing.expect_value(t, pc(&v), 0x02) // CALL count
 	before := cpu(&v).state.native.rsp
 	testing.expect_value(t, over(&v), Stop.None)
-	testing.expect_value(t, pc(&v), 0x10) // the outer return, after the whole recursion
+	testing.expect_value(t, pc(&v), 0x04) // the outer return, after the whole recursion
 	testing.expect_value(t, cpu(&v).state.native.rsp, before)
 	testing.expect(t, v.paused)
 
@@ -39,9 +39,9 @@ step_and_step_over_a_call :: proc(t: ^testing.T) {
 	testing.expect_value(t, over(&w), Stop.None) // reaches the first dispatch edge
 	testing.expect_value(t, pc(&w), 0x00)
 	testing.expect_value(t, over(&w), Stop.None)
-	testing.expect_value(t, pc(&w), 0x08)
+	testing.expect_value(t, pc(&w), 0x02)
 	testing.expect_value(t, step(&w, 1), Stop.None)
-	testing.expect_value(t, pc(&w), 0x14)
+	testing.expect_value(t, pc(&w), 0x06)
 }
 
 @(test)
@@ -54,15 +54,15 @@ step_over_recursion_stops_at_its_own_return :: proc(t: ^testing.T) {
 	v := make_view(&system)
 	defer destroy(&v)
 
-	// The first inner CALL is at depth 1. Its return address 34 is dispatched three times at
+	// The first inner CALL is at depth 1. Its return address 0x10 is dispatched three times at
 	// deeper levels before this call returns, each with a lower RSP.
-	testing.expect_value(t, to(&v, 0x2C), Stop.None)
+	testing.expect_value(t, to(&v, 0x0E), Stop.None)
 	before := cpu(&v).state.native.rsp
 	testing.expect_value(t, over(&v), Stop.None)
-	testing.expect_value(t, pc(&v), 0x34)
+	testing.expect_value(t, pc(&v), 0x10)
 	testing.expect_value(t, cpu(&v).state.native.rsp, before)
 	testing.expect_value(t, step(&v, 1), Stop.None) // this frame's RET returns to the outer call
-	testing.expect_value(t, pc(&v), 0x10)
+	testing.expect_value(t, pc(&v), 0x04)
 }
 
 @(test)
@@ -75,13 +75,13 @@ step_over_stops_at_a_breakpoint_in_the_callee :: proc(t: ^testing.T) {
 	v := make_view(&system)
 	defer destroy(&v)
 
-	testing.expect(t, set_breakpoint(&v, 0x28))
+	testing.expect(t, set_breakpoint(&v, 0x0C))
 	testing.expect_value(t, step(&v, 2), Stop.None)
 	testing.expect_value(t, over(&v), Stop.Breakpoint)
-	testing.expect_value(t, pc(&v), 0x28)
-	testing.expect(t, has_breakpoint(&v, 0x28))
-	testing.expect(t, clear_breakpoint(&v, 0x28))
-	testing.expect(t, !has_breakpoint(&v, 0x28))
+	testing.expect_value(t, pc(&v), 0x0C)
+	testing.expect(t, has_breakpoint(&v, 0x0C))
+	testing.expect(t, clear_breakpoint(&v, 0x0C))
+	testing.expect(t, !has_breakpoint(&v, 0x0C))
 }
 
 @(test)
@@ -100,7 +100,7 @@ step_over_a_trapping_callee :: proc(t: ^testing.T) {
 	state := cpu(&v).state
 	testing.expect_value(t, state.phase, bindings.Phase.Faulted)
 	testing.expect_value(t, state.fault, bindings.Fault.Micro_Trap)
-	testing.expect_value(t, state.native.ir_address, 0x0C)
+	testing.expect_value(t, state.native.ir_address, 0x04)
 	testing.expect_value(t, step(&v, 1), Stop.Faulted)
 }
 
@@ -116,15 +116,15 @@ step_over_a_trap_delivered_to_a_handler :: proc(t: ^testing.T) {
 
 	// DIV by zero is delivered: step-over stops on the handler's first dispatch, where the CPU
 	// is, with the frame busy, instead of running the handler on.
-	testing.expect_value(t, to(&v, 0x14), Stop.None)
+	testing.expect_value(t, to(&v, 0x0E), Stop.None)
 	testing.expect(t, !cpu(&v).in_trap)
 	testing.expect_value(t, over(&v), Stop.Trapped)
 	state := cpu(&v)
-	testing.expect_value(t, state.state.native.ir_address, 0x38)
+	testing.expect_value(t, state.state.native.ir_address, 0x1A)
 	testing.expect_value(t, state.state.fault, bindings.Fault.None)
 	testing.expect(t, state.in_trap)
 	testing.expect_value(t, state.frame.reason, 9)
-	testing.expect_value(t, state.frame.pc, 0x30)
+	testing.expect_value(t, state.frame.pc, 0x16)
 	testing.expect_value(t, system.breakpoints.count, 0)
 	testing.expect_value(t, step(&v, 2), Stop.Halted)
 
@@ -139,9 +139,9 @@ step_over_a_trap_delivered_to_a_handler :: proc(t: ^testing.T) {
 	for index in u32(0)..<machine.MAX_BREAKPOINTS {
 		testing.expect(t, set_breakpoint(&w, 0x00100000 + 4 * index))
 	}
-	testing.expect_value(t, to(&w, 0x14), Stop.None)
+	testing.expect_value(t, to(&w, 0x0E), Stop.None)
 	testing.expect_value(t, over(&w), Stop.Trapped)
-	testing.expect_value(t, pc(&w), 0x38)
+	testing.expect_value(t, pc(&w), 0x1A)
 	testing.expect(t, cpu(&w).in_trap)
 }
 
@@ -156,30 +156,30 @@ run_to_an_address :: proc(t: ^testing.T) {
 	defer destroy(&v)
 
 	// A misaligned target, or one outside RAM, can never be dispatched, so nothing runs.
-	for address in ([?]u32{0x16, 0x01000000, 0xF0000000}) {
+	for address in ([?]u32{0x07, 0x01000000, 0xF0000000}) {
 		testing.expect_value(t, run_to(&v, address), Stop.Invalid)
 		testing.expect(t, v.paused && !pending(&v))
 		testing.expect_value(t, cpu(&v).state.clocks, 0)
 	}
 
 	// A breakpoint on the way stops the run, and the target leaves no breakpoint behind.
-	testing.expect(t, set_breakpoint(&v, 0x14))
-	testing.expect_value(t, to(&v, 0x34), Stop.Breakpoint)
-	testing.expect_value(t, pc(&v), 0x14)
-	testing.expect_value(t, to(&v, 0x34), Stop.Breakpoint) // the next level's DUP
-	testing.expect(t, clear_breakpoint(&v, 0x14))
-	testing.expect_value(t, to(&v, 0x34), Stop.None)
-	testing.expect_value(t, pc(&v), 0x34)
+	testing.expect(t, set_breakpoint(&v, 0x06))
+	testing.expect_value(t, to(&v, 0x10), Stop.Breakpoint)
+	testing.expect_value(t, pc(&v), 0x06)
+	testing.expect_value(t, to(&v, 0x10), Stop.Breakpoint) // the next level's DUP
+	testing.expect(t, clear_breakpoint(&v, 0x06))
+	testing.expect_value(t, to(&v, 0x10), Stop.None)
+	testing.expect_value(t, pc(&v), 0x10)
 	testing.expect_value(t, system.breakpoints.count, 0)
 
 	// With the breakpoint table full the target is still reached, by stepping.
 	for index in u32(0)..<machine.MAX_BREAKPOINTS {
 		testing.expect(t, set_breakpoint(&v, 0x00100000 + 4 * index))
 	}
-	testing.expect_value(t, to(&v, 0x10), Stop.None)
-	testing.expect_value(t, pc(&v), 0x10)
+	testing.expect_value(t, to(&v, 0x04), Stop.None)
+	testing.expect_value(t, pc(&v), 0x04)
 	testing.expect_value(t, system.breakpoints.count, machine.MAX_BREAKPOINTS)
-	testing.expect_value(t, to(&v, 0x34), Stop.Halted)
+	testing.expect_value(t, to(&v, 0x10), Stop.Halted)
 }
 
 @(test)
@@ -231,10 +231,10 @@ advance_stops_at_breakpoints :: proc(t: ^testing.T) {
 	v := make_view(&system)
 	defer destroy(&v)
 
-	testing.expect(t, set_breakpoint(&v, 0x28))
+	testing.expect(t, set_breakpoint(&v, 0x0C))
 	for _ in 0..<3 {
 		testing.expect_value(t, advance(&v, 100_000), Stop.Breakpoint)
-		testing.expect_value(t, pc(&v), 0x28)
+		testing.expect_value(t, pc(&v), 0x0C)
 		testing.expect(t, v.paused)
 		resume(&v)
 	}

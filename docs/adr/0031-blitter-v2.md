@@ -1,0 +1,143 @@
+# 0031 · Blitter v2: a parallel graphics accelerator, and Copper targets for the glyph plane
+
+**Status:** Proposed. The owner decided on 2026-11-29 that the Blitter should be a parallel accelerator, not a fallback for what the CPU can't do. It works on graphics memory through its own ports, so every job it takes is CPU time handed back to the program. Items marked *ruling* were decided by the writer and are open to the owner's correction.
+
+## Context
+
+The v5 Blitter copies, fills and colour-key copies rectangles of 8-bit pixels ([peripherals v5](../../spec/devices/mmio-v5.md#blitter)). [ADR 0030](0030-glyph-plane.md) adds a completion interrupt (source 7) and makes Blitter locks wait instead of failing. Two gaps keep it from being a real accelerator:
+
+- **The CPU still drives every blit.** It writes the registers and starts the blit, then must come back for the next one, so a frame of many small blits keeps the CPU busy.
+- **It can do only three things.** Lines, 1-bit images, masks and overlays still fall to the CPU. The Amiga's Blitter did those through minterm logic, line mode and template blits.
+
+Features that exist only because of bitplanes (bit shifts and first or last word masks) are not needed, because our pixels are bytes.
+
+The [Copper](../../spec/devices/mmio-v5.md#copper) has two lists:
+- the **scene list**, latched at SUBMIT, moves scene registers per scene row;
+- the **display list**, latched at vertical blank, moves presentation registers and palette entries per raster row.
+
+The glyph plane's registers are not yet Copper targets.
+
+**Hardware assumption.** Blitter parallelism depends on graphics memory being on its own memory device, separate from main RAM. On the MiSTer-class reference that means main RAM in the SDRAM module and graphics memory in the DDR3 next to it, as ADR 0017's "reserves external memory service for the Blitter" already implies. A board that shares one memory device must model the contention in its timing, not hide it.
+
+## Decision
+
+### 1. The register page
+
+The video block grows into `F005C100–F005C1FF` (*ruling*: `F005C000–F005C0FF` is full once ADR 0030 takes `0F0–0F8`). Access rules are those of the v4 video registers.
+
+| Offset | Name | Access | Meaning |
+| --- | --- | --- | --- |
+| `100` | BLIT_MODE | R/W | Bits 1:0 destination logic: 0 replace, 1 XOR, 2 AND, 3 OR. Bits 15:8 the expansion background colour. Bit 16 expansion background transparent |
+| `104` | BLIT_END_XY | R/W | Line end point, signed X bits 15:0 and Y bits 31:16 |
+| `108` | BLIT_QUEUE | R/W | Scratch address of the first queue descriptor. A write starts the queue |
+| `10C` | BLIT_QUEUE_CONTROL | R/W | Bit 0: start the next queue write at the next vertical blank instead of at once |
+| `110` | BLIT_QUEUE_STATUS | R | Bit 0 running, bits 7:4 the result of the entry that stopped it, bits 31:16 entries completed |
+
+### 2. Operations
+
+BLIT_START keeps 1 copy, 2 fill and 3 colour-key copy, and adds two operations:
+
+| START | Operation | Effect |
+| --- | --- | --- |
+| 4 | Expand | Reads a 1-bit source and writes BLIT_COLOR for set bits and the BLIT_MODE background for clear bits, or skips them when bit 16 is set. Bit 7 of each source byte is leftmost, as in Font RAM. The source stride is in bytes |
+| 5 | Line | Draws a one-pixel line from BLIT_DST_XY to BLIT_END_XY in BLIT_COLOR on the destination. The line is clipped to the destination's extent, with Bresenham steps that are fixed by the spec so every host draws the same pixels. The source is ignored |
+
+**Logic modes.**
+- Every written byte goes through the BLIT_MODE logic with the byte already there. This applies to copy, fill, the written bytes of key copy and expand, and line pixels.
+- A mode other than replace reads each destination transfer first.
+
+**Operands, clipping, overlap and admission results** keep the v5 rules. Expand's source must be a raw operand: scratch, tile RAM or a map.
+
+**Timing** keeps `BLIT_EDGES = 32 + 8 × H + 2 × T`, with these additions:
+- **Expand** counts the source by its byte width, `ceil(W / 8)`, under the v5 transfer rule.
+- **Line** uses H = 0 and counts one destination transfer per drawn pixel.
+- **A logic mode other than replace** counts every destination transfer twice, once to read and once to write.
+
+### 3. The queue
+
+A queue is a chain of 12-word descriptors in graphics scratch. Each descriptor holds:
+
+| Word | Field |
+| --- | --- |
+| 0 | SRC |
+| 1 | DST |
+| 2 | SRC_XY |
+| 3 | DST_XY |
+| 4 | SRC_STRIDE |
+| 5 | DST_STRIDE |
+| 6 | SIZE |
+| 7 | COLOR |
+| 8 | MODE |
+| 9 | END_XY |
+| 10 | START operation, 1–5 |
+| 11 | Address of the next descriptor, or 0 for the end |
+
+**Running a queue.**
+- A BLIT_QUEUE write starts it at once if the Blitter is idle. If the Blitter is busy, the write records result 1 in BLIT_QUEUE_STATUS and starts nothing.
+- With BLIT_QUEUE_CONTROL bit 0 set, the start instead waits for the next vertical blank. The flip is serviced first, so a queue can draw the next frame into the newly free draw page without the CPU.
+- The Blitter reads each descriptor on the edge after the previous entry retires. Each descriptor read costs 48 edges, 24 16-bit transfers, added to that entry's BLIT_EDGES.
+- Each entry is admitted under the START rules.
+
+**Ending a queue.**
+- A refused entry stops the queue with its result in BLIT_QUEUE_STATUS.
+- Interrupt source 7 is raised once, when the queue ends or stops, not after every entry.
+- GRAPHICS_RELEASE and task-end restore cancel a running or pending queue after the current entry retires.
+
+The CPU writes descriptors with MOVEW ([ADR 0029](0029-fast-block-operations.md)). A whole frame's chrome, icons and copies then costs the CPU tens of edges per entry and one interrupt.
+
+**The Copper doesn't start blits** (*ruling*, keeping ADR 0017). The vertical-blank start covers the case that mattered on the Amiga, starting graphics work in step with the beam, without letting the Copper reach the Blitter.
+
+### 4. Copper targets for the glyph plane
+
+The display Copper gains three targets, applied per raster row like the presentation targets:
+
+| Target | Register |
+| --- | --- |
+| `005` | GLYPH_CONTROL |
+| `006` | GLYPH_FONT |
+| `007` | GLYPH_ORIGIN |
+
+**What this enables:**
+- a different font, cell size or pixel offset per band of rows, for example a large Friendly title bar over 8 × 16 panes, or a status line in a 16 × 16 font;
+- the glyph plane turned off over a band, for a pixel area;
+- smooth vertical scrolling of a full-width band.
+
+Display palette targets (`100–1FF`) already give a different palette per row. The themes can use them for title-bar gradients and for more than 256 colours down the screen.
+
+### 5. FPGA cost
+
+| Part | Cost |
+| --- | --- |
+| Logic modes | A read before each write in the destination path, and a 2-bit function unit |
+| Expand | A bit-select multiplexer and two colour registers in front of the write path |
+| Line | A Bresenham stepper: two error adders and a comparator |
+| Queue | A small descriptor-fetch state machine reading scratch through the Blitter's existing port |
+| Copper targets | Three more register destinations in the display list's decoder |
+
+None of this adds a bus master or a new memory port.
+
+### 6. Software
+
+- **Versions:**
+  - peripherals v11 carries the register page, the operations, the queue and the Copper targets;
+  - snapshot format v15 adds the new registers and queue state.
+- **LIBGFX gains:**
+  - `gfx_blit_mode`, which sets the logic mode;
+  - `gfx_line`, which uses hardware lines in buffered 1024 sessions;
+  - `gfx_expand`, for 1-bit images at any pixel position;
+  - `gfx_queue_begin`, `gfx_queue_add` and `gfx_queue_submit(flags)`. Flag `CONS32_GFX_AT_VBLANK` is the vertical-blank start.
+
+  These are plain C over the registers. `BlitWait` from ADR 0030 waits for a queue's end.
+- **Measuring.** `make bench-video` adds Blitter v2 cases: a full-page expand, 1,000 lines, and a queue of 200 icon blits, each with its Blitter edges and the CPU edges spent issuing it. It is a measurement and never a test.
+
+## Consequences
+
+- **More work leaves the CPU.** The GUI can draw its chrome, icons and pixel-pane frames as one queued batch per frame, and lines and 1-bit art no longer cost CPU time.
+- **The register page doubles.** The snapshot grows by the new registers and the queue state.
+- **The board assumption is now explicit.** A board with one memory device for main RAM and graphics loses the parallelism.
+
+## Open items
+
+- Span fill for polygons, a list of `y, x0, x1` spans. It is planned as the last, optional task.
+- The bus arbiter, which would let devices read main RAM.
+- Copper commands that start blits, if the vertical-blank queue start proves too coarse.

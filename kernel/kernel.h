@@ -160,6 +160,7 @@ typedef struct Task {
     char **argv;            /* a program's, in its own run, or NULL for a task that is no program */
     int32_t argc;
     char *no_args;          /* the one-NULL argv TaskArgv gives a task that is no program */
+    int32_t console;        /* the id of the console it writes, its starter's (vcon.h) */
 } Task;
 
 /* What TaskRunWith gives a program task: its path, which becomes argv[0], and its arguments,
@@ -181,13 +182,10 @@ void info_invalidate(void);
 void info_init(void);
 void info_set(uint32_t field, uint32_t value);
 
-/* console.c: the console exports, each holding interrupts off. */
+/* console.c: the console exports, which write the caller's console (vcon.h). */
 void console_palette_init(void);
 int console_print(const char *fmt, ...);
 int console_vprint(const char *fmt, va_list ap);
-void console_putc(int c);
-void console_puts(const char *s);
-void console_set_attr(uint8_t attr);
 
 /* task.c: control blocks, spawn and exit. */
 extern KTaskEntry kernel_task_table[TASK_CAPACITY];

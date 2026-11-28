@@ -1,8 +1,13 @@
 #include "kernel.h"
 
-/* The console exports (spec/abi/kernel-v1.md#exports). The console's cursor and attribute are
- * shared by every task, so each export holds interrupts off around the runtime call. A task that
- * traps inside one leaves nothing behind: the lock depth is its own and ends with it. */
+#include "vcon.h"
+
+/* The console exports (spec/abi/kernel-v5.md#console-output). Each writes the calling task's
+ * console. The kernel links these in place of the runtime's compiler/runtime/console.c, so the
+ * runtime's Print, cons32_print and cons32_vprint format into them too. Interrupts are off only
+ * around each character's grid update, never across a whole Print: another task's output may
+ * come between two characters. A task that traps inside one leaves nothing behind: the lock
+ * depth is its own and ends with it. */
 
 /* The standard 16-colour text palette (CGA/VGA) as RGB words. The boot palette is RGB332, in which
  * index 7 is nearly pure blue, so the kernel loads these into palette entries 0-15 at boot. */
@@ -20,14 +25,10 @@ void console_palette_init(void)
     }
 }
 
+/* Formats into the caller's console through cons32_putc. */
 int console_vprint(const char *fmt, va_list ap)
 {
-    int count;
-
-    kernel_lock();
-    count = cons32_vprint(fmt, ap);
-    kernel_unlock();
-    return count;
+    return cons32_vprint(fmt, ap);
 }
 
 int console_print(const char *fmt, ...)
@@ -41,23 +42,42 @@ int console_print(const char *fmt, ...)
     return count;
 }
 
-void console_putc(int c)
+void cons32_putc(int c)
 {
+    VConsole *con;
+
     kernel_lock();
-    cons32_putc(c);
+    con = vcon_caller();
+    vcon_put(con, (uint8_t)c);
+    vcon_present(con);
     kernel_unlock();
 }
 
-void console_puts(const char *s)
+/* Reads each character with interrupts off, so a fault on a bad string is taken inside the
+ * export, as before. */
+void cons32_puts(const char *s)
 {
-    kernel_lock();
-    cons32_puts(s);
-    kernel_unlock();
+    for (;;) {
+        VConsole *con;
+        uint8_t c;
+
+        kernel_lock();
+        c = (uint8_t)*s;
+        if (c == '\0') {
+            kernel_unlock();
+            return;
+        }
+        con = vcon_caller();
+        vcon_put(con, c);
+        vcon_present(con);
+        kernel_unlock();
+        s++;
+    }
 }
 
-void console_set_attr(uint8_t attr)
+void cons32_set_attr(uint8_t attr)
 {
     kernel_lock();
-    cons32_set_attr(attr);
+    vcon_caller()->attr = attr;
     kernel_unlock();
 }

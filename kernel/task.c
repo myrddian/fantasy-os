@@ -1,5 +1,6 @@
 #include "kernel.h"
 #include "timing.h"
+#include "vcon.h"
 
 #include <string.h>
 
@@ -44,6 +45,7 @@ void task_init(void)
         tasks[i].waiting_for = NO_TASK;
         tasks[i].cwd[0] = '/';
         tasks[i].owner = &tasks[i];
+        tasks[i].console = VCON_SYSTEM;
     }
     kernel_task_table[IDLE_ID].state = TASK_RUNNING;
     kernel_task_table[IDLE_ID].priority = TASK_BACKGROUND;
@@ -118,6 +120,7 @@ int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int3
     task->text_bytes = 0;
     trap_task_release(task);
     memcpy(task->cwd, sched_current()->cwd, DIR_PATH_MAX);
+    task->console = sched_current()->console;
     slots_fresh_context((uint32_t)id, start, 1, task->context);
     last_id = (uint32_t)id;
     *out = task;

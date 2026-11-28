@@ -39,6 +39,9 @@ bool test_graphics_trap(void);
 
 bool test_input_calls(void);
 bool test_input_queue(void);
+bool test_vcon_output(void);
+bool test_vcon_where(void);
+bool test_vcon_scroll(void);
 bool test_mem_queries(void);
 
 bool test_pages_take(void);

@@ -113,6 +113,7 @@ void ConGoto(int32_t x, int32_t y);
 void ConClear(void);
 void ConPutAt(int32_t x, int32_t y, uint8_t ch, uint8_t attr);
 void ConSize(int32_t *w, int32_t *h);
+int32_t ConWhere(int32_t *x, int32_t *y);
 
 /* What MemInfo copies: the page pool in pages, its largest free run and the pages that hold code
  * blocks, and the system heap in bytes (spec/abi/kernel-v2.md#memory-queries). */

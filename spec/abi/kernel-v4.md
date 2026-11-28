@@ -7,6 +7,8 @@ The v5.0 kernel image remains available under `build/kernel.c32n` with the
 Existing export shims, the info-block version and the task-table format remain stable.
 [Kernel ABI v3](kernel-v3.md) · [Kernel info block](kernel-v2.md#info-block)
 
+Its successor, [kernel ABI v5](kernel-v5.md), adds virtual consoles to both kernel images.
+
 The v5.1 kernel saves and restores count, first address, kind, strict control and the saved clock
 high word alongside each task's stack and pair context. It restores count before first address
 and kind. New tasks, including reused slots, begin with empty fault and clock state and flagged

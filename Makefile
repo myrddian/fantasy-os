@@ -521,12 +521,14 @@ KERNEL_CORE_SOURCES = $(filter-out kernel/main.c,$(KERNEL_SOURCES))
 KERNEL_TEST_SOURCES = $(KERNEL_CORE_SOURCES) $(filter-out kernel/test/selfhost_main.c,$(wildcard kernel/test/*.c))
 
 # Every kernel image is the boot stage carrying one kernel object (spec/abi/elf-v1.md#the-kernel-object).
-# Each source, and the runtime but start.c and the C library's own libc_start.c and buddy heap, is
+# Each source, and the runtime but start.c, the C library's own libc_start.c and buddy heap, and
+# console.c, whose calls kernel/console.c replaces with the caller's virtual console, is
 # compiled on its own into build/kernel-objs; ld --nostdlib merges them into build/NAME.o;
 # scripts/words2c.sh turns that into build/NAME_object.c; and the boot stage is compiled with it
 # into build/NAME.c32n.
 KERNEL_OBJECT_CC = build/cons32cc -nostart -I kernel/include
 KERNEL_RUNTIME_SOURCES = $(filter-out compiler/runtime/start.c compiler/runtime/libc_start.c \
+                         compiler/runtime/console.c \
                          compiler/runtime/buddy.c compiler/runtime/buddy_blocks.c compiler/runtime/buddy_resize.c, \
                          $(wildcard compiler/runtime/*.c))
 KERNEL_OBJECT_HEADERS = $(KERNEL_HEADERS) $(wildcard kernel/test/*.h) examples/sound/demo_boot.h

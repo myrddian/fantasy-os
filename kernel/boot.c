@@ -4,6 +4,7 @@
 
 #include "cons32.h"
 #include "fs.h"
+#include "vcon.h"
 
 /* Kernel start (spec/abi/kernel-v2.md#boot). The boot stage places the kernel object with its BSS
  * cleared and calls its __cc_entry, which calls _start and halts with its result, but _start
@@ -36,7 +37,8 @@ static void mount(void)
 static void boot(void)
 {
     memory_heap_init();
-    cons32_console_init();
+    vcon_init();
+    vcon_screen_init();
     console_palette_init();
     memory_pool_init();
     task_init();

@@ -16,17 +16,19 @@ static LispWorld world;
 
 static void erase_echoed_char(void)
 {
-    uint32_t cursor = *CONS32_CURSOR;
-    int32_t x = (int32_t)(cursor & 255u);
-    int32_t y = (int32_t)((cursor >> 8) & 255u);
+    int32_t x = 0;
+    int32_t y = 0;
+    int32_t width = CONS32_TEXT_COLUMNS;
 
+    ConWhere(&x, &y);
+    ConSize(&width, NULL);
     if (x > 0) {
         cons32_puts("\b \b");
     } else if (y > 0) {
         /* After a wrap, the last character is on the previous visible row. */
-        ConGoto(CONS32_TEXT_COLUMNS - 1, y - 1);
+        ConGoto(width - 1, y - 1);
         cons32_putc(' ');
-        ConGoto(CONS32_TEXT_COLUMNS - 1, y - 1);
+        ConGoto(width - 1, y - 1);
     }
 }
 

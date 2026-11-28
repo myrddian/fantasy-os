@@ -4,16 +4,18 @@
  * shim, in this order, so entry i's shim is at 00002000 + 8i. One entry per line: the kernel
  * integration test counts the lines that open with `{ "`.
  *
- * The console calls hold interrupts off (console.c and console_api.c). The kernel exports kernel
+ * The console calls write the caller's console with interrupts off around each change (console.c
+ * and console_api.c). The virtual console calls follow every other entry, the profile's too, so
+ * no earlier shim moves (spec/abi/kernel-v5.md#exports). The kernel exports kernel
  * calls only: the string functions, malloc and its friends, abs, exit and abort are the C
  * library's, which ld links into each program (spec/abi/elf-v1.md#the-c-library). */
 const KExport kernel_exports[] = {
     { "Print", &console_print },
     { "cons32_print", &console_print },
     { "cons32_vprint", &console_vprint },
-    { "cons32_putc", &console_putc },
-    { "cons32_puts", &console_puts },
-    { "cons32_set_attr", &console_set_attr },
+    { "cons32_putc", &cons32_putc },
+    { "cons32_puts", &cons32_puts },
+    { "cons32_set_attr", &cons32_set_attr },
     { "TaskSpawnFn", &TaskSpawnFn },
     { "TaskExit", &TaskExit },
     { "TaskKill", &TaskKill },
@@ -66,6 +68,7 @@ const KExport kernel_exports[] = {
 #if __CONS32_PROFILE__
 #include "profile_exports.h"
 #endif
+    { "ConWhere", &ConWhere },
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

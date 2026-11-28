@@ -1,4 +1,4 @@
-# 0030 · A glyph plane for the 1024 × 768 raster
+# 0030 · A glyph plane and Blitter signalling for the 1024 × 768 raster
 
 **Status:** Proposed. The owner chose on 2026-11-29 to add text to graphics "like sprites": the hardware draws cells from glyphs at a location the program points it at. Items marked *ruling* were decided by the writer and are open to the owner's correction.
 
@@ -10,6 +10,8 @@ The text plane is shown only in raster 0, at 640 × 480 ([peripherals v4](../../
 - **By the CPU.** Even after [ADR 0029](0029-fast-block-operations.md), expanding a glyph's 128 bytes costs several hundred edges.
 
 At 16 MHz a frame is 266,666 edges, so a GUI shell built of text panes cannot keep up. Neither did the Amiga or the Lisp machines have to: their screens used 1 or a few bits per pixel and their blitters read main memory. The C64, the NES and arcade boards solved the same problem with character maps that the scanout draws. That is the shape chosen here.
+
+The Blitter has two further gaps. Software must poll BLIT_STATUS to learn when a blit ends, so the CPU can't do other work and be told when the blit is done. And a CPU access to a surface the Blitter holds returns ERROR, which in native mode is a memory-error trap that ends the task ([peripherals v5](../../spec/devices/mmio-v5.md#blitter)). The owner chose on 2026-11-29 to fix both in the same peripherals version, keeping the Blitter a slave device and the CPU the only bus master.
 
 The design must be buildable on the MiSTer-class FPGA reference (DE10-Nano, Cyclone V, [FPGA notes](../fpga-and-verification.md)), where today's text plane is two small block RAMs read by the scanout.
 
@@ -89,6 +91,31 @@ After step 2 of [peripherals v4 composition](../../spec/devices/mmio-v4.md#prese
   A full 128 × 48 repaint from a RAM copy of the map is about 6,144 words, about 60,000 edges after ADR 0029, under a quarter of a frame.
 - **MCP** gains `glyph_read`, which returns the cells of a rectangle of the map as text and colours, so tests can read a GUI screen.
 
+### 6. Blitter signalling
+
+**A completion interrupt.**
+- Interrupt source bit 7, BLIT, is set in the video tick of the edge on which an accepted blit retires: edge `start + BLIT_EDGES − 1`, or the START edge itself for an empty operation.
+- PENDING, ENABLE and ACK widen to 8 bits, so IRQ_MASK becomes `FF`. Every other source keeps its v4 rules.
+
+**Waits instead of errors** (owner).
+- A CPU access that today returns ERROR because of a Blitter operand lock now waits. The bus holds READY low until the edge after the blit retires, and the access then completes with the behaviour it would have had on an idle Blitter.
+- Locks that are not the Blitter's keep their v5 behaviour:
+  - a sealed draw page waiting for a flip;
+  - the scene renderer's tile and map locks;
+  - the Copper bank locks.
+- A START or SUBMIT while the Blitter is busy still returns its v5 result.
+
+**Interrupt latency** (*ruling*).
+- A waiting access is one stalled microword, and the CPU takes interrupts only at native boundaries. The worst interrupt delay therefore grows by the blit's remaining edges, up to 1,579,040 for a full-page copy.
+- LIBGFX therefore splits each blit into row bands of at most 32,768 edges, about 2 ms. This bounds the delay for programs that use LIBGFX.
+- Raw register users accept the delay as documented.
+
+**The kernel** gains `I32 BlitWait(void)`.
+- It returns 0 at once when the Blitter is idle. Otherwise it sleeps the caller until source 7 is raised.
+- The kernel enables source 7 at boot, and its interrupt handler acknowledges it and wakes the waiters, as it does for vertical blank.
+
+**FPGA cost.** One more sticky interrupt bit. The wait is the lock comparison the device already makes, now holding READY low instead of answering ERROR, so it adds no new path.
+
 ## Consequences
 
 - **The GUI's text panes become cheap.** The shell writes cells, the hardware draws them, and scrolling a pane is a `memmove` of its map rows.
@@ -96,7 +123,9 @@ After step 2 of [peripherals v4 composition](../../spec/devices/mmio-v4.md#prese
 - **Fonts are 1 bit per pixel** with one foreground and one background per cell. The Friendly theme's larger font is a 16 × 16 glyph set, and multicolour icons need the framebuffer, or a later 2-bit glyph format in the reserved bits.
 - **The two rasters use different text hardware:** the v2 text plane at 640 × 480 and the glyph plane at 1024 × 768. That keeps the v2 text plane, and every SHELL test, unchanged.
 
+- **No Blitter-related fault.** A program that touches a surface the Blitter holds now simply waits. LIBGFX can start a blit, do CPU work and sleep in `BlitWait` until it finishes.
+
 ## Open items
 
-- Whether the Blitter should read glyph RAM or main RAM, once ADR 0029's numbers are in.
+- A full bus arbiter with request and grant lines, so devices such as the Blitter and the disk could reach RAM. Deferred to its own ADR, to be written once GUI measurements show a need.
 - A 2-bit-per-pixel glyph format, in the reserved cell bits.

@@ -21,7 +21,7 @@ This extends the console sections of [ADR 0011](0011-phase5c-kernel.md) and of `
 - **Every task has a console.**
   - A task started with `TaskRun`, `TaskRunWith` or `TaskSpawnFn` gets its starter's console, unless the starter has named another with `ConChildren`.
   - The kernel and the session program use the system console, console 1.
-- **The console exports act on the calling task's console:** `Print`, the `cons32_*` console calls, `ConGoto`, `ConClear`, `ConPutAt`, `ConSize`, `GetEvent`, `GetChar`, `KeyAvail`, `EventAvail` and `TaskForeground`. Their behaviour on a console is today's behaviour on the screen, including scrolling and the queue emptying when the foreground task changes.
+- **The console exports act on the calling task's console:** `Print`, the `cons32_*` console calls, `ConGoto`, `ConClear`, `ConPutAt`, `ConSize`, `GetEvent`, `GetChar`, `KeyAvail`, `EventAvail` and `TaskForeground`. Their behaviour on a console is today's behaviour on the screen, including scrolling and the queue emptying when the foreground task changes. One thing differs: a `Print` is no longer atomic (*ruling*). Interrupts are off around each character, or each run of at most 32 characters of `cons32_puts`, never across a whole `Print`, so two tasks printing to one console can interleave between characters.
 - **The physical text screen shows one console, the shown console.**
   - The kernel keeps text RAM and the CURSOR register a copy of the shown console. MCP's `console_read` and the `--text` export stay correct.
   - Keys and characters from the input FIFO go into the shown console's queue.
@@ -43,6 +43,8 @@ This extends the console sections of [ADR 0011](0011-phase5c-kernel.md) and of `
   The exact semantics are in `spec/abi/kernel-v5.md` (*ruling*: the next kernel spec version).
 - **Pointer events** reach a console only if it has opted in with `ConPointer`. The default is off, so existing programs that read events never see one.
 - **Ownership.** A console belongs to the task that created it, and is freed when that task ends. The system console is never freed. Tasks still attached to a freed console move to the system console.
+- **A new console's first task reads it** (*ruling*). A task started on a console other than the system console, while that console has no foreground task, becomes its foreground task, and its home task too when it has none. So the first program run on a new console reads it without a call from the task that made the console. The system console's foreground still comes only from the session program and `TaskForeground`.
+- **The system console belongs to no task** (*ruling*). Any task may `ConPush` to it, `ConShow` it, opt it in with `ConPointer` and pick it with `ConChildren`, and `ConFree(1)` is -4. The cost, that any task can type into or show the session's console, is accepted until the MMU work gives the kernel a way to tell programs apart.
 - **The rescue key.** Ctrl+Alt+F1 shows the system console, whatever else is shown. The kernel handles it in input, before any queue.
 - **Bare-metal programs** without the kernel keep the runtime's direct console. `Panic` keeps writing text RAM directly.
 - **MCP** keeps reading text RAM, which mirrors the shown console. MCP tools for consoles that are not shown come with the GUI shell, as a new documented record under ADR 0011's rule.
@@ -52,6 +54,20 @@ This extends the console sections of [ADR 0011](0011-phase5c-kernel.md) and of `
 - The GUI shell is a client of these calls. It creates consoles, starts programs on them, draws their cells and pushes input. SHELL needs no change.
 - Every console write now also updates a grid in RAM. Writes to the shown console still update text RAM as well. Some clock budgets in tests may move.
 - `system/lisp/repl.c` stops reading the CURSOR register.
+- A `Print` is no longer atomic: the output of two tasks on one console can interleave between characters, where the old kernel held the lock across a whole `Print`.
+- Console output costs more than the single-screen console did. A scroll of the shown console moves the grid and then copies it to text RAM, about twice the old work, and each character pays for the console lookup and the presenter. `cons32_puts` takes the lock, the lookup and the presenter once per run of characters to win some of it back. Each console's input queue lives in the pool run of its grid, so a console that does not exist costs no memory.
+
+## Open items for the GUI shell
+
+None of these is a defect of this decision's first version, but each is a gap the GUI shell plan has to close or rule on.
+
+- **The rescue key under graphics.** The rescue key writes neither MODE nor graphics ownership: after `GraphicsAcquire` it changes text RAM that is not shown, so nothing visible happens. Under the GUI, which runs as the session program on console 1 in a graphics mode, console 1 is the GUI's own console, not SHELL's. The GUI plan decides the rescue key's target console and how it interacts with MODE and the graphics owner.
+- **No cursor for another console.** `ConCells` copies only cells and `ConWhere` reports only the caller's cursor, so the shell cannot draw a pane's text cursor. It needs a call such as `ConCursor(id, *x, *y)`, or a header in front of `ConCells`.
+- **A task cannot switch its own console.** A task's console is fixed when it starts. A single Lisp world in which one task owns several consoles, and the runtime picks the console per logical process, needs a call such as `ConUse(id)` for the caller.
+- **Ownership is per task, not per program.** A console belongs to the task id that made it, so a helper thread that the shell or the Lisp world starts with `TaskSpawnFn` gets -1 on the main task's consoles.
+- **No resize call.** Resizing a pane needs one, together with a resize event for the program in it.
+- **Orphans land on console 1.** Tasks moved off a freed console write over console 1's grid, which under the GUI is the GUI's console. They can call `TaskForeground` there and take the session's keyboard, for example a SHELL in a freed pane that waits on a child, and a blocked reader cannot be found by console. The GUI plan needs a rule: end a freed console's tasks, give them a discard console, or restrict `TaskForeground` on console 1.
+- **`ConCells` copies the whole grid with interrupts off,** up to 16 KB for 128 × 64. With several panes polled each frame, that adds to sound and FIFO interrupt latency. A row range, or a copy row by row with the lock dropped between rows, bounds it, and `ConChanged` already says when a copy is needed.
 
 ## Alternatives
 

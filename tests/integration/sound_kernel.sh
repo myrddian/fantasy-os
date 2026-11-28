@@ -103,7 +103,7 @@ task_id() {
 
 large_mod
 start
-clocks 20000000 # the boot stage, the kernel and the shell
+clocks 30000000 # FAT v3 boot through the shell prompt
 inspect
 cold=$reply
 prompt_mod

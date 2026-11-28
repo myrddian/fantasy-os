@@ -52,8 +52,8 @@ check_showcase() {
     test "$(pixel "$1" 320 429)" = 100d22
 }
 
-# Scene three reaches both RAM configurations by blank 170, 28 blanks later than on the 8 MiB disk.
-showcase_blank=170
+# The compiled demo publishes scene three at this blank in both RAM configurations.
+showcase_blank=155
 later_blank=$((showcase_blank + 30))
 showcase_clock=$(((showcase_blank * 16000000 + 59) / 60))
 first="$scratch/first.ppm"

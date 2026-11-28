@@ -108,3 +108,63 @@ void gen_binop(Gen *g, NodeKind kind, const Type *type)
     default: gen_compare(g, kind, u); return;
     }
 }
+
+static int power_of_two(const Node *n)
+{
+    int bits = 0;
+
+    if (n->kind != ND_NUM || n->value == 0 || (n->value & (n->value - 1u)) != 0) {
+        return -1;
+    }
+    while ((n->value >> bits) != 1u) {
+        bits++;
+    }
+    return bits;
+}
+
+static void gen_constant_quotient(Gen *g, int shift, int is_unsigned)
+{
+    if (shift == 0) {
+        return;
+    }
+    if (!is_unsigned) {
+        /* SAR rounds down. Bias only negative dividends to truncate toward zero. */
+        gen_op(g, OP_DUP);
+        gen_imm(g, OP_LIT, 31);
+        gen_op(g, OP_SAR);
+        gen_imm(g, OP_LIT, (1u << shift) - 1u);
+        gen_op(g, OP_AND);
+        gen_op(g, OP_ADD);
+    }
+    gen_imm(g, OP_LIT, (uint32_t)shift);
+    gen_op(g, is_unsigned ? OP_SHR : OP_SAR);
+}
+
+/* The right operand of b and b's operator, with the left operand already on the stack. */
+void gen_rhs_op(Gen *g, Node *b)
+{
+    int is_unsigned = b->type->is_unsigned;
+    int shift = -1;
+
+    if (b->kind == ND_MUL || b->kind == ND_DIV || (b->kind == ND_MOD && is_unsigned)) {
+        shift = power_of_two(b->rhs);
+    }
+    if (shift >= 0 && b->kind == ND_MUL) {
+        if (shift != 0) {
+            gen_imm(g, OP_LIT, (uint32_t)shift);
+            gen_op(g, OP_SHL);
+        }
+        return;
+    }
+    if (shift >= 0 && b->kind == ND_DIV && (is_unsigned || shift < 31)) {
+        gen_constant_quotient(g, shift, is_unsigned);
+        return;
+    }
+    if (shift >= 0 && b->kind == ND_MOD && is_unsigned) {
+        gen_imm(g, OP_LIT, (1u << shift) - 1u);
+        gen_op(g, OP_AND);
+        return;
+    }
+    gen_expr(g, b->rhs);
+    gen_binop(g, b->kind, b->kind >= ND_EQ ? b->lhs->type : b->type);
+}

@@ -37,6 +37,8 @@ static void mount(void)
 static void boot(void)
 {
     memory_heap_init();
+    /* No console output before task_init: the console calls read the running task's console
+     * (vcon_caller), and the scheduler has its idle task only from then on. */
     vcon_init();
     vcon_screen_init();
     console_palette_init();

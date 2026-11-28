@@ -67,7 +67,7 @@ This extends the console sections of [ADR 0011](0011-phase5c-kernel.md) and of `
   | Newline that scrolls | 70,570 | 159,221 | 64,400–67,200 |
   | `Print` of a line that scrolls | 88,316 | 198,541 | 85,800–88,400 |
   | `ConPutAt` | 805 | 1,175 | 935 |
-  | `ConClear` | 59,302 | 150,422 | 83,400 |
+  | `ConClear` | 59,302 | 150,422 | 66,451 |
   | Longest span with interrupts off | 88,910 (a `Print`) | 159,152 (a scroll) | 7,936 (a 32-character run) |
 
   The ranges come from where the timer interrupts fall. The idle phase's own longest span, an interrupt handler, is about 1,100 clocks.

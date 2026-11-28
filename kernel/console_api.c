@@ -18,24 +18,34 @@ void ConGoto(int32_t x, int32_t y)
     kernel_unlock();
 }
 
-/* Blanks the console with the current attribute and moves the cursor to 0, 0, a grid row at a
- * time with interrupts off for each. On the shown console it blanks the screen row that shows
- * each grid row with it, and when another task's output has scrolled the console in between, it
- * repaints the screen. Output from another task between two rows may survive the clear. */
+/* The cells ConClear blanks under one lock: three rows of 80 columns, about as long with
+ * interrupts off as a run of cons32_puts. */
+#define CLEAR_CELLS 240
+
+/* Blanks the console with the current attribute and moves the cursor to 0, 0, a few grid rows at
+ * a time with interrupts off for each step. On the shown console it blanks the screen rows that
+ * show them with them. The clear counts in ConChanged with its last step, so a ConCells copy taken
+ * in the middle of it is seen to be stale. Output from another task between two steps may
+ * survive the clear. */
 void ConClear(void)
 {
     VConsole *c;
+    int32_t height;
+    int32_t rows;
     int32_t row;
 
     kernel_lock();
     c = vcon_caller();
+    height = c->height;
+    rows = c->width < CLEAR_CELLS ? CLEAR_CELLS / c->width : 1;
     vcon_clear_start(c);
     vcon_present(c);
+    vcon_clear_rows(c, 0, rows);
     kernel_unlock();
-    for (row = 0; row < c->height; row++) {
+    for (row = rows; row < height; row += rows) {
         kernel_lock();
         if (vcon_caller() == c) {
-            vcon_clear_row(c, row);
+            vcon_clear_rows(c, row, rows);
         }
         kernel_unlock();
     }

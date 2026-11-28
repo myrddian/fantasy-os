@@ -68,7 +68,7 @@ void vcon_goto(VConsole *c, int32_t x, int32_t y);
 /* vcon_blank.c: blanking rows, and clears. */
 void vcon_blank_row(VConsole *c, int32_t row);
 void vcon_clear_start(VConsole *c);
-void vcon_clear_row(VConsole *c, int32_t row);
+void vcon_clear_rows(VConsole *c, int32_t row, int32_t count);
 void vcon_clear(VConsole *c);
 
 /* vcon_calls.c: the console calls, and the consoles' part in a task's start and end. */

@@ -29,15 +29,15 @@ static bool cell_is(const VConsole *c, int32_t x, int32_t y, uint8_t ch, uint8_t
 }
 
 /* The screen holds the cells and cursor of c, an 80 x 30 console, row by row through its ring,
- * once any pending repaint is done. */
-bool vcon_test_on_screen(const VConsole *c)
+ * now: no repaint is pending, as none may be when a console call has returned. */
+bool vcon_test_screen_now(const VConsole *c)
 {
     uint32_t cursor = (uint32_t)c->cursor_x | ((uint32_t)c->cursor_y << 8);
-    bool same = true;
+    bool same;
     int32_t y;
 
-    vcon_settle();
     kernel_lock();
+    same = !VCON_REPAINT_PENDING();
     for (y = 0; y < CONS32_TEXT_ROWS; y++) {
         same = same && memcmp((const uint8_t *)CONS32_TEXT_RAM + ROW_BYTES * y, vcon_row(c, y),
                               ROW_BYTES) == 0;
@@ -46,9 +46,17 @@ bool vcon_test_on_screen(const VConsole *c)
     return same && *CONS32_CURSOR == cursor;
 }
 
+/* The same once any pending repaint is done, for a test that shows a console with the kernel's
+ * own vcon_show, which leaves the repaint to its caller. */
+bool vcon_test_on_screen(const VConsole *c)
+{
+    vcon_settle();
+    return vcon_test_screen_now(c);
+}
+
 static bool screen_matches(const VConsole *c)
 {
-    return vcon_test_on_screen(c);
+    return vcon_test_screen_now(c);
 }
 
 static void write_child(void)

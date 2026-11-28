@@ -44,21 +44,20 @@ void vcon_blank_row(VConsole *c, int32_t row)
     blank_cells(c, c->cells + VCON_CELL_BYTES * row * c->width, c->width);
 }
 
-/* The first step of a clear: homes the cursor and counts the clear. Its caller then blanks every
- * grid row with vcon_clear_row. */
+/* The first step of a clear: homes the cursor. Its caller then blanks every grid row with
+ * vcon_clear_rows, which counts the clear with the last row. The ring keeps its top, so the grid
+ * and the screen agree after any step, however many rows are blanked by then. */
 void vcon_clear_start(VConsole *c)
 {
-    c->changes++;
-    c->top = 0;
     c->cursor_x = 0;
     c->cursor_y = 0;
     vcon_aim(c);
 }
 
-/* A step of a clear: blanks grid row row, and on the shown console the screen cells that show it,
- * which are those of the console row it holds. A row of the 80-column system console starts on a
- * word in both, and its 40 words are blanked in one loop. */
-void vcon_clear_row(VConsole *c, int32_t row)
+/* Blanks grid row row, and on the shown console the screen cells that show it, which are those
+ * of the console row it holds. A row of the 80-column system console starts on a word in both,
+ * and its 40 words are blanked in one loop. */
+static void clear_row(VConsole *c, int32_t row)
 {
     int32_t y = row - c->top;
     uint32_t *grid = (uint32_t *)(c->cells + VCON_CELL_BYTES * row * c->width);
@@ -77,13 +76,31 @@ void vcon_clear_row(VConsole *c, int32_t row)
     }
     screen += y * (CONS32_TEXT_COLUMNS / 2);
     pair |= pair << 16;
-    for (n = CONS32_TEXT_COLUMNS / 2; n > 0; n -= 2) {
+    for (n = CONS32_TEXT_COLUMNS / 2; n > 0; n -= 4) {
         grid[0] = pair;
         grid[1] = pair;
+        grid[2] = pair;
+        grid[3] = pair;
         screen[0] = pair;
         screen[1] = pair;
-        grid += 2;
-        screen += 2;
+        screen[2] = pair;
+        screen[3] = pair;
+        grid += 4;
+        screen += 4;
+    }
+}
+
+/* A step of a clear: blanks count grid rows from row, as many as there are, and counts the clear
+ * when they reach the last row. */
+void vcon_clear_rows(VConsole *c, int32_t row, int32_t count)
+{
+    int32_t end = row + count < c->height ? row + count : c->height;
+
+    for (; row < end; row++) {
+        clear_row(c, row);
+    }
+    if (end == c->height) {
+        c->changes++;
     }
 }
 
@@ -93,6 +110,8 @@ void vcon_clear(VConsole *c)
 {
     int32_t row;
 
+    c->changes++;
+    c->top = 0;
     vcon_clear_start(c);
     for (row = 0; row < c->height; row++) {
         vcon_blank_row(c, row);

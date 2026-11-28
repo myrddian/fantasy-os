@@ -57,6 +57,8 @@ static const KTest tests[] = {
     { "vcon_odd_scroll", &test_vcon_odd_scroll },
     { "vcon_fallback", &test_vcon_fallback },
     { "vcon_puts_runs", &test_vcon_puts_runs },
+    { "vcon_ring_shown", &test_vcon_ring_shown },
+    { "vcon_idle_repaint", &test_vcon_idle_repaint },
     { "vcon_calls_pointer", &test_vcon_calls_pointer },
     { "vcon_calls_creator_end", &test_vcon_calls_creator_end },
     { "vcon_calls_exhaust", &test_vcon_calls_exhaust },

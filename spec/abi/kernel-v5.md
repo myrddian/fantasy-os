@@ -78,11 +78,13 @@ there leaves no lock behind. `Print` reads its arguments as it formats, with int
 fault on a bad `%s` string loses the text formatted since the last buffer was written.
 
 A grid's rows form a ring, so a scroll blanks one row and costs the same on any console, whatever
-its height. `ConClear` blanks the grid, and the screen if the console is shown, a row at a time
-with interrupts off for each row; output from another task between two rows may survive it.
+its height. `ConClear` blanks the grid, and the screen if the console is shown, a few rows at a time
+with interrupts off for each step of at most 240 cells (three rows of 80), and counts once in
+`ConChanged`, with its last step, so a `ConCells` copy taken during a clear is seen to be stale.
+Output from another task between two steps may survive it.
 
 **Interrupt latency.** No console call keeps interrupts off for longer than one run of 32
-characters, one row of a grid or of the screen, plus a constant. `make bench-console` measures
+characters, one row of a grid or of the screen, or one step of a clear, plus a constant. `make bench-console` measures
 every console call's clocks and its longest span with interrupts off; at the time of writing the
 longest is a 32-character run of `cons32_puts`, about 8,000 clocks (0.5 ms at 16 MHz).
 
@@ -110,8 +112,8 @@ The kernel keeps text RAM and the CURSOR register a copy of it:
   last run, so a call that scrolls several times repaints once.
 - A repaint that no console call finishes, as after the rescue key or after a shown console is
   freed when its owner ends, is finished by the idle task before it waits for an interrupt, and
-  meanwhile by the timer tick, a row a tick. Every console call finishes a pending repaint before
-  it returns, and `ConCells` before it copies.
+  meanwhile by the timer tick, a row a tick. Every call that writes output, clears, frees or
+  shows a console finishes a pending repaint before it returns, and `ConCells` before it copies.
 - Writes to a console that is not shown change only its grid.
 
 So MCP's `console_read` and the `--text` export read the shown console. At boot the kernel selects

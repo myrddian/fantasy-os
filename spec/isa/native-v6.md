@@ -164,7 +164,7 @@ access. Inside a chunk each further unit costs:
 | FILLB | Draw page | 39 | 45 | 225 | 230 + 39 |
 
 The longest span without an interrupt point is a full checked MOVEW or MOVEB chunk with its
-continuation dispatch, 369 edges. A rectangle operation's longest span is longer, 915 edges, and
+continuation dispatch, 369 edges. A rectangle operation's longest span is longer, 820 edges, and
 is given under [rectangle timing](#rectangle-timing).
 
 ## Rectangle operations
@@ -208,30 +208,49 @@ descriptor and traps with reason 15, as the block operations do:
 - word 6 at or above the width;
 - a rectangle that does not lie in RAM, in `F0000000–F005FFFF` or in `F0100000–F02FFFFF`;
 - a rectangle that meets the live data-stack homes `[DSP, DS_BASE)`;
-- a destination that meets the opcode slot `[P, P + 1]`;
-- a source and destination that meet.
+- a destination that meets the descriptor `[D, D + 32)` or the opcode slot `[P, P + 1]`;
+- for MOVER and MOVEK, a source and destination that overlap, as below.
 
-Each check uses the rectangle's span: from its next unit to the end of its last row, which is
-`(rows − 1) × stride + width − word 6` bytes. A span that needs more than 32 bits traps. Bytes in
-the gaps between rows count, so a gap that holds the stack homes, the opcode or the other
-rectangle also traps.
+The region, stack-home, descriptor and opcode checks use each rectangle's span, from its next
+unit to the end of its last row, `(rows − 1) × stride + width − word 6` bytes long. Bytes in the
+gaps between rows count, so a gap that holds the stack homes, the descriptor or the opcode also
+traps. A span that needs more than 32 bits traps.
+
+Source and destination are refused only when their spans meet and then:
+
+- **with unequal strides,** always, as the Blitter refuses unequal strides (result 5);
+- **with one stride `S`,** only when a source row and a destination row share a byte. With
+  `r = |src − dst| mod S`, using words 0 and 1, that is when `r < width` or `r > S − width`.
+  Columns side by side on one surface therefore copy. The test treats the first row as whole,
+  so a resumed descriptor can also be refused for bytes of its first row that are already done.
 
 **Chunks and progress.** A chunk is 32 transfers. A MOVEK chunk is 64 bytes, or 8 rows when the
-width is below 8 bytes. When a chunk ends with work left, the operation writes words 0, 1, 5 and
-6 and reassigns NPC to `P`, as the block operations do. FILLR leaves word 1 as it is, and the
-operation never writes words 2–4 or 7. Completion pushes 0 and leaves the descriptor as the
-last chunk started. The descriptor and the operand on the stack are all a task switch needs.
+width is below 8 bytes. The first chunk of an instruction that validated its descriptor is a
+quarter of that, so the validation adds to a short span. When a chunk ends with work left, the
+operation writes words 0, 1, 5 and 6 and reassigns NPC to `P`, as the block operations do. FILLR
+leaves word 1 as it is, and the operation never writes words 2–4 or 7. Completion pushes 0 and
+leaves the descriptor as the last chunk started, so word 5 may still be nonzero: the result,
+not the descriptor, says that the rectangle is done. The descriptor and the operand on the stack
+are all a task switch needs.
 
-A dispatch that follows a chunk end directly continues from the CPU scratchpad and does not read
-or check the descriptor again. Entering vector 6 at that redispatch cancels the continuation, so
-after `IRET` the instruction starts again from its descriptor and validates it. Only a host can
-change the descriptor between a chunk end and its redispatch, and such a change is not seen.
+**Continuation.** A chunk end sets the scratchpad word A51 to `D + 24` as it redispatches. An
+entry continues from the CPU scratchpad, without reading or checking the descriptor again, only
+when A51 equals TOS + 24. An entry that finds A51 at 24 or more clears it, and so do vector 6
+and vector 7, so after `IRET` or a delivered fault the instruction starts again from its
+descriptor and validates it.
+Any other A51 value takes the full entry. A51 is reserved for this in the
+[scratchpad conventions](native-v2.md#scratchpad-conventions): custom microcode leaves it zero.
+Between a chunk end and its redispatch no instruction runs, so only a writer outside the
+instruction stream can change the descriptor there: the host through a debugger stop or memory
+API, or another bus master writing RAM. Such a change is not seen by the continuation, and the
+next chunk end overwrites words 0, 1, 5 and 6.
 
 **Faults and refusals.** A bus error or strict refusal inside a chunk leaves the descriptor as
 the chunk started, and the fault address latch names the failing access, as for the block
 operations. A flagged refusal ends the instruction with the exact count of units outstanding,
 the refused unit included. The descriptor keeps the chunk start, and the latest own reply still
-names the refusal.
+names the refusal. Counting units from the descriptor's next unit, the refused unit is the one
+at index `total − result`, where `total` is the units the descriptor describes.
 
 ### Rectangle timing
 
@@ -252,37 +271,44 @@ further unit costs:
 | MOVEK, RAM to graphics memory, byte stored or skipped | 10 or 6 |
 | MOVEK, from graphics memory, byte stored or skipped | 11 or 7 |
 
-One row of 1, 2, a chunk and a chunk plus one units. The last column is the first dispatch and
-then the continuation dispatch.
+One row of 1, 2, a chunk and a chunk plus one units. A full chunk is the quarter-size first
+chunk and then a continuation.
 
 | Operation | Target | 1 unit | 2 units | Chunk | Chunk + 1 |
-| --- | --- | ---: | ---: | ---: | --- |
-| MOVER words | RAM | 87 | 95 | 335 | 355 + 21 |
-| MOVER bytes | RAM | 88 | 96 | 336 | 356 + 21 |
-| FILLR words | RAM | 70 | 75 | 225 | 242 + 18 |
-| FILLR bytes | RAM | 71 | 76 | 226 | 243 + 18 |
-| MOVEK | RAM | 91 | 100 | 657 | 677 + 22 |
-| MOVER words | Draw page | 102 | 111 | 381 | 401 + 22 |
-| MOVER bytes | Draw page | 103 | 112 | 382 | 402 + 22 |
-| FILLR words | Draw page | 85 | 91 | 271 | 288 + 19 |
-| FILLR bytes | Draw page | 86 | 92 | 272 | 289 + 19 |
-| MOVEK | Draw page | 106 | 116 | 735 | 755 + 23 |
+| --- | --- | ---: | ---: | --- | --- |
+| MOVER words | RAM | 90 | 98 | 166 + 207 | 166 + 215 |
+| MOVER bytes | RAM | 91 | 99 | 167 + 207 | 167 + 215 |
+| FILLR words | RAM | 72 | 77 | 124 + 135 | 124 + 140 |
+| FILLR bytes | RAM | 73 | 78 | 125 + 135 | 125 + 140 |
+| MOVEK | RAM | 94 | 103 | 248 + 447 | 248 + 456 |
+| MOVER words | Draw page | 105 | 114 | 188 + 231 | 188 + 240 |
+| MOVER bytes | Draw page | 106 | 115 | 189 + 231 | 189 + 240 |
+| FILLR words | Draw page | 87 | 93 | 146 + 159 | 146 + 165 |
+| FILLR bytes | Draw page | 88 | 94 | 147 + 159 | 147 + 165 |
+| MOVEK | Draw page | 109 | 119 | 278 + 495 | 278 + 505 |
 
-Whole rectangles, from the first dispatch to HALT's:
+Whole rectangles, from the first dispatch to HALT's. Strides are 1024 unless shown. In the
+last rows the wide-product check (a stride of `0x10000`, or 65,537 rows) and the one-stride
+overlap test, marked "=", add to the first chunk.
 
 | Operation | Source and target | Edges | Longest span |
 | --- | --- | ---: | ---: |
-| MOVER 320 × 240 | RAM to draw page | 194,456 | 401 |
-| MOVER 320 × 240 | RAM to RAM | 175,242 | 355 |
-| FILLR 320 × 240 | Draw page | 134,926 | 288 |
-| MOVEK 320 × 240 | RAM to draw page | 808,618 | 755 |
-| MOVER 4 × 200 | RAM to draw page | 4,238 | 746 |
-| MOVER 1 × 200 | Draw page to draw page | 4,454 | 794 |
-| MOVEK 8 × 200 | Draw page to draw page | 20,523 | 915 |
+| MOVER 320 × 240 | RAM to draw page | 196,525 | 334 |
+| MOVER 320 × 240 | RAM to RAM | 177,311 | 302 |
+| FILLR 320 × 240 | Draw page | 137,110 | 235 |
+| MOVEK 320 × 240 | RAM to draw page | 812,727 | 686 |
+| MOVER 4 × 200 | RAM to draw page | 4,253 | 668 |
+| MOVER 1 × 200 | Draw page to draw page | 4,468 | 700 |
+| MOVEK 8 × 200 | Draw page to draw page | 20,601 | 820 |
+| MOVEK 8 × 12, destination stride `0x10000` | Draw page to draw page | 1,379 | 820 |
+| MOVER 1 × 65,537, destination stride 4 | Draw page to draw page | 1,433,755 | 700 |
+| MOVEK 8 × 200 = | Draw page to draw page | 20,871 | 820 |
+| MOVEK 64 × 8 =, strides `0x10000` | Draw page to draw page | 6,405 | 750 |
+| MOVER 128 × 8 =, strides `0x10000` | Draw page to draw page | 3,331 | 514 |
 
-The longest span without an interrupt point is a narrow rectangle's first chunk, which also
-validates the descriptor and steps a row after every few units. It is at most 915 edges, for a
-MOVEK 8 bytes wide whose source and destination are both graphics memory.
+The longest span without an interrupt point is 820 edges, a continuation chunk of a narrow
+MOVEK whose source and destination are both graphics memory. The longest first chunk is 750
+edges, a MOVEK whose validation runs both the wide-product check and the one-stride overlap test.
 
 ## Native image version
 

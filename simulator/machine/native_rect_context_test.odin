@@ -180,9 +180,11 @@ rect_into_sealed_draw_page :: proc(t: ^testing.T) {
 
 		next, _ := peek_ram_word(&system, RECT_DESC)
 		row := (next - DRAW_PAGE) / 1024
-		testing.expectf(t, (next - DRAW_PAGE) % 1024 == 0 && row > 0 && row < ROWS,
+		column := (next - DRAW_PAGE) % 1024
+		testing.expectf(t, column < 64 && column % 4 == 0 && next > DRAW_PAGE && row < ROWS,
 		                "strict %v: descriptor names %08X", strict, next)
-		expect_ram(t, &system, RECT_DESC, {next, RECT_SOURCE + row * 64, 1024, 64, 64, ROWS - row, 0, 0})
+		expect_ram(t, &system, RECT_DESC, {next, RECT_SOURCE + row * 64 + column, 1024, 64, 64, ROWS - row,
+			column, 0})
 		if strict {
 			expected := initial_frame(14, trap_pc)
 			expected.dsp -= 4
@@ -190,13 +192,13 @@ rect_into_sealed_draw_page :: proc(t: ^testing.T) {
 			expected.ie = 1
 			expect_delivered(t, &system, state.state, expected)
 		} else {
-			expect_ram(t, &system, RESULTS, {0x107, (ROWS - row) * WORDS_PER_ROW})
+			expect_ram(t, &system, RESULTS, {0x107, (ROWS - row) * WORDS_PER_ROW - column / 4})
 		}
-		// Every row before the refused one is in the page, and nothing after it.
+		// Every unit before the refused one is in the page, and nothing after it.
 		for y in u32(0)..<ROWS {
 			for x in u32(0)..<WORDS_PER_ROW {
 				source, _ := peek_ram_word(&system, RECT_SOURCE + 64 * y + 4 * x)
-				want := source if y < row else 0
+				want := source if y < row || (y == row && 4 * x < column) else 0
 				testing.expect_value(t, draw_page_word(&system, DRAW_PAGE + 1024 * y + 4 * x), want)
 			}
 		}

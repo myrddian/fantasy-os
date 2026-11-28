@@ -42,14 +42,6 @@ put_rect :: proc(memory: []u8, address: u32, rect: Rect) {
 	}
 }
 
-@(private)
-rect_words :: proc(rect: Rect) -> []u32 {
-	words := make([]u32, 8, context.temp_allocator)
-	copy(words, []u32{rect.dst, rect.src, rect.dst_stride, rect.src_stride, rect.width, rect.rows,
-		rect.done, rect.key})
-	return words
-}
-
 // Fills both rectangle areas with distinct patterns, including bytes equal to zero.
 @(private)
 rect_patterns :: proc(memory: []u8) {
@@ -84,7 +76,7 @@ reference_rect :: proc(memory: []u8, opcode: u32, rect: Rect) {
 }
 
 // Runs `LIT desc; op; record; HALT` on a fresh machine and compares all of RAM.
-@(private = "file")
+@(private)
 expect_rect_result :: proc(t: ^testing.T, opcode: u32, rect: Rect, loc := #caller_location) {
 	system: Machine
 	if !testing.expect(t, init(&system), loc = loc) {
@@ -218,39 +210,49 @@ VALIDATION_CASES :: [?]Validation_Case{
 @(test)
 rect_validation_traps_before_transfer :: proc(t: ^testing.T) {
 	for entry, index in VALIDATION_CASES {
-		system: Machine
-		if !testing.expect(t, init(&system)) {
-			return
-		}
-		defer destroy(&system)
-		b := Builder{}
-		install(&b)
-		lit(&b, entry.desc)
-		trap_pc := builder_pc(&b)
-		op(&b, Opcode_Name(entry.opcode))
-		op(&b, .HALT)
-		halting_handler(&b)
-		image := finish(&b)
-		defer delete(image)
-		if !testing.expect(t, load_native(&system, image)) {
-			return
-		}
-		rect_patterns(system.ram)
-		if entry.desc < 0x00ffffe0 {
-			put_rect(system.ram, entry.desc, entry.rect)
-		}
-		before := slice.clone(system.ram[RECT_SOURCE:0x300000])
-		defer delete(before)
-		state, _ := run_until(&system, 100_000)
-		expected := initial_frame(15, trap_pc)
-		expected.dsp -= 4
-		expect_delivered(t, &system, state.state, expected)
-		expect_ram(t, &system, expected.dsp, {entry.desc})
-		if entry.desc < 0x00ffffe0 && entry.desc % 4 == 0 {
-			expect_ram(t, &system, entry.desc, rect_words(entry.rect))
-		}
-		testing.expectf(t, bytes.equal(before, system.ram[RECT_SOURCE:0x300000]), "case %d wrote", index)
+		testing.expectf(t, expect_rect_trap(t, entry.opcode, entry.desc, entry.rect), "case %d", index)
 	}
+}
+
+// Runs the operation under a trap handler and expects reason 15 with nothing written: the
+// descriptor, the code-side RAM above the trap frame and both rectangle areas are unchanged.
+@(private)
+expect_rect_trap :: proc(t: ^testing.T, opcode, desc: u32, rect: Rect, loc := #caller_location) -> bool {
+	system: Machine
+	if !testing.expect(t, init(&system), loc = loc) {
+		return false
+	}
+	defer destroy(&system)
+	b := Builder{}
+	install(&b)
+	lit(&b, desc)
+	trap_pc := builder_pc(&b)
+	op(&b, Opcode_Name(opcode))
+	op(&b, .HALT)
+	halting_handler(&b)
+	image := finish(&b)
+	defer delete(image)
+	if !testing.expect(t, load_native(&system, image), loc = loc) {
+		return false
+	}
+	rect_patterns(system.ram)
+	if desc < 0x00ffffe0 {
+		put_rect(system.ram, desc, rect)
+	}
+	areas := [2][2]u32{{0x5000, 0x80000}, {RECT_SOURCE, 0x300000}}
+	before := [2][]u8{slice.clone(system.ram[0x5000:0x80000]), slice.clone(system.ram[RECT_SOURCE:0x300000])}
+	defer delete(before[0])
+	defer delete(before[1])
+	state, _ := run_until(&system, 100_000)
+	expected := initial_frame(15, trap_pc)
+	expected.dsp -= 4
+	expect_delivered(t, &system, state.state, expected, loc)
+	expect_ram(t, &system, expected.dsp, {desc}, loc)
+	unchanged := true
+	for area, index in areas {
+		unchanged &&= bytes.equal(before[index], system.ram[area[0]:area[1]])
+	}
+	return state.state.phase == .Halted && unchanged
 }
 
 // A one-row destination meeting the running opcode's slot [P, P + 1] traps, including one

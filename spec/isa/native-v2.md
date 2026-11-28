@@ -155,6 +155,7 @@ The frame pointer and the handler address are microcode conventions, not CPU sta
 | A12 | FP, initially RS_BASE |
 | A13 | Interrupt handler address, initially 0 |
 | A14, A15, A16, A17 | Copies of DS_LIMIT, DS_BASE, RS_LIMIT and RS_BASE, which the hardware has as destinations but not as M sources. Init and `WRCTX` write each register and its copy together |
+| A51 | Native v6 only: the rectangle continuation marker ([native v6](native-v6.md#rectangle-operations)). Zero, or `D + 24` from a rectangle chunk end to its redispatch. Custom microcode leaves it zero |
 | M2 | The constant 2 |
 | M9 | Pair heap end, equal to A9 |
 | M10, M11, M12, M13, M14, M15 | The constants `80000000`, 24, 16, 8, 31 and 3, for sign flips and shift counts |

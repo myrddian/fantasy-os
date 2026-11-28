@@ -54,11 +54,14 @@ rect_check_copy:
     SUB A15 M4 FLAGS                            ; C and NZ: it starts below the stack base
     IF NC JMP rect_check_destination
     IF NZ TRAP 15
-; The destination also may not meet the opcode slot [P, P + 1].
+; The destination also may not meet the descriptor [D, D + 32) or the opcode slot [P, P + 1].
 rect_check_destination:
     SUB A20 M5 FLAGS                            ; C: the destination ends in RAM
     IF NC CALL rect_window_destination
-    SUB A43 DSP FLAGS                           ; C: it reaches DSP
+    SUB A23 TOS -> M7 FLAGS                     ; C: dst at or above D
+    EXTRACT A0 M7 5 27 FLAGS IF NC JMP rect_destination_low   ; Z: dst inside the descriptor
+rect_destination_high:
+    SUB A43 DSP FLAGS IF Z TRAP 15              ; C: it reaches DSP
     SUB A23 IR_ADDRESS -> M7 FLAGS IF C JMP rect_destination_stack
 rect_destination_opcode:
     EXTRACT A0 M7 1 31 FLAGS IF NC JMP rect_destination_below   ; Z: it starts at P or P + 1
@@ -69,6 +72,11 @@ rect_destination_below:
     SUB A42 M5 FLAGS                            ; NC: it ends above P
     IF NC TRAP 15
     RET
+; dst lies below D: its end must not pass D.
+rect_destination_low:
+    SUB TOS M5 FLAGS                            ; NC: D below the end
+    PASS_M A0 ONE FLAGS IF NC TRAP 15
+    JMP rect_destination_high
 rect_destination_stack:
     SUB A43 DSP FLAGS                           ; Z: it ends at DSP
     PASS_L A23 ZERO -> M4 IF Z JMP rect_destination_clear
@@ -103,11 +111,26 @@ rect_window_devices:
     IF C RET
     TRAP 15
 
-; The two rectangles may not overlap. Called when dst lies below the source end.
+; The two rectangles may not overlap. Called when dst lies below the source end, so the spans
+; meet when src lies below the destination end. With unequal strides that is refused. With
+; one stride S, rows i and j meet when |d + (j − i)S| < width, d = src − dst. As the spans meet,
+; |d| < rows × S, so they do exactly when r = |d| mod S is below the width or above S − width.
 rect_overlap:
-    SUB A24 M5 FLAGS                            ; NC: src lies below the destination end
-    IF NC TRAP 15
-    RET
+    SUB A24 M5 FLAGS                            ; C: src at or above the destination end
+    PASS_L A34 ZERO -> M7 IF C RET
+    SUB A33 M7 FLAGS                            ; NZ: unequal strides
+    PASS_L A23 ZERO -> M7 IF NZ TRAP 15
+    SUB A24 M7 -> A5 FLAGS                      ; C: d ≥ 0
+    PASS_L A5 ZERO -> M7 IF C JMP rect_overlap_rows
+    SUB A0 M7 -> A5
+rect_overlap_rows:
+    PASS_L A33 ZERO -> M6 CALL udiv             ; A8 = |d| mod S
+    PASS_L A39 ZERO -> M7
+    SUB A8 M7 FLAGS                             ; NC: r below the width
+    SUB A8 M3 FLAGS IF NC TRAP 15               ; C and NZ: r above S − width
+    IF NC RET
+    IF Z RET
+    TRAP 15
 
 ; Called when rows − 1 or a stride reaches bit 16. Trap 15 unless (rows − 1) × stride fits in
 ; 32 bits, so the low word the caller multiplies is exact.

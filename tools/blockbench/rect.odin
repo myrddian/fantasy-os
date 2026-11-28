@@ -43,25 +43,36 @@ Rect_Case :: struct {
 	dst_stride:   u32,
 	key:          u32,
 	goal:         string,
+	src_stride:   u32, // 0: packed at the width
 }
 
 // Whole rectangles. The narrow ones give a chunk its most row steps and so the longest spans,
 // the most of all when the source is graphics memory too and every access is checked.
 rect_cases := [?]Rect_Case {
-	{"MOVER", "draw page", .MOVER, DRAW_PAGE, RECT_SOURCE, 320, 240, SCREEN, 0, "<=200000"},
-	{"MOVER", "RAM", .MOVER, RECT_RAM, RECT_SOURCE, 320, 240, SCREEN, 0, "-"},
-	{"FILLR", "draw page", .FILLR, DRAW_PAGE, 0x5a, 320, 240, SCREEN, 0, "-"},
-	{"MOVEK", "draw page", .MOVEK, DRAW_PAGE, RECT_SOURCE, 320, 240, SCREEN, 0xff, "-"},
-	{"MOVER 4x200", "draw page", .MOVER, DRAW_PAGE, RECT_SOURCE, 4, 200, SCREEN, 0, "span<=937"},
-	{"MOVER 1x200", "draw page", .MOVER, DRAW_PAGE + 1, RECT_SOURCE, 1, 200, SCREEN, 0, "span<=937"},
-	{"MOVER 1x200", "page>page", .MOVER, DRAW_PAGE + 1, GRAPHICS_SOURCE, 1, 200, SCREEN, 0, "span<=937"},
-	{"MOVEK 8x200", "draw page", .MOVEK, DRAW_PAGE + 1, RECT_SOURCE, 8, 200, SCREEN, 0xff, "span<=937"},
-	{"MOVEK 8x200", "page>page", .MOVEK, DRAW_PAGE + 1, GRAPHICS_SOURCE, 8, 200, SCREEN, 0xff, "span<=937"},
+	{"MOVER", "draw page", .MOVER, DRAW_PAGE, RECT_SOURCE, 320, 240, SCREEN, 0, "<=200000", 0},
+	{"MOVER", "RAM", .MOVER, RECT_RAM, RECT_SOURCE, 320, 240, SCREEN, 0, "-", 0},
+	{"FILLR", "draw page", .FILLR, DRAW_PAGE, 0x5a, 320, 240, SCREEN, 0, "-", 0},
+	{"MOVEK", "draw page", .MOVEK, DRAW_PAGE, RECT_SOURCE, 320, 240, SCREEN, 0xff, "-", 0},
+	{"MOVER 4x200", "draw page", .MOVER, DRAW_PAGE, RECT_SOURCE, 4, 200, SCREEN, 0, "span<=937", 0},
+	{"MOVER 1x200", "draw page", .MOVER, DRAW_PAGE + 1, RECT_SOURCE, 1, 200, SCREEN, 0, "span<=937", 0},
+	{"MOVER 1x200", "page>page", .MOVER, DRAW_PAGE + 1, GRAPHICS_SOURCE, 1, 200, SCREEN, 0, "span<=937", 0},
+	{"MOVEK 8x200", "draw page", .MOVEK, DRAW_PAGE + 1, RECT_SOURCE, 8, 200, SCREEN, 0xff, "span<=937", 0},
+	{"MOVEK 8x200", "page>page", .MOVEK, DRAW_PAGE + 1, GRAPHICS_SOURCE, 8, 200, SCREEN, 0xff, "span<=937", 0},
+	// Worst cases for the first chunk: the wide-product check, the exact overlap check and a
+	// chunk end inside the first chunk's rows.
+	{"MOVEK 8x12 w", "page>page", .MOVEK, DRAW_PAGE + 1, 0xf01b8000, 8, 12, 0x10000, 0xff, "span<=937", 0},
+	{"MOVEK 8x8 w", "page", .MOVEK, DRAW_PAGE + 1, RECT_SOURCE, 8, 8, 0x10000, 0xff, "span<=937", 0x10000},
+	{"MOVER 1x65537", "page>page", .MOVER, DRAW_PAGE + 1, GRAPHICS_SOURCE, 1, 65537, 4, 0, "span<=937", 0},
+	{"MOVER 8x200 =", "page>page", .MOVER, DRAW_PAGE + 8, DRAW_PAGE, 8, 200, SCREEN, 0, "span<=937", SCREEN},
+	{"MOVEK 8x200 =", "page>page", .MOVEK, DRAW_PAGE + 8, DRAW_PAGE, 8, 200, SCREEN, 0xff, "span<=937", SCREEN},
+	{"MOVEK 64x8 =w", "page>page", .MOVEK, DRAW_PAGE + 64, DRAW_PAGE, 64, 8, 0x10000, 0xff, "span<=937", 0x10000},
+	{"MOVER 128x8 =w", "page>page", .MOVER, DRAW_PAGE + 128, DRAW_PAGE, 128, 8, 0x10000, 0, "span<=937", 0x10000},
+	{"MOVER 320x8 =", "page>page", .MOVER, DRAW_PAGE + 640, DRAW_PAGE, 320, 8, SCREEN, 0, "span<=937", SCREEN},
 }
 
 // LIT desc, the operation and HALT, then the descriptor on the next aligned word. The source
 // rows are packed at the width. FILLR fills with 0x5A.
-rect_image :: proc(opcode: native.Opcode, dst, src, width, rows, dst_stride, key: u32) -> []byte {
+rect_image :: proc(opcode: native.Opcode, dst, src, width, rows, dst_stride, key: u32, src_stride: u32 = 0) -> []byte {
 	builder: Builder
 	lit(&builder, 0)
 	op(&builder, opcode)
@@ -71,7 +82,8 @@ rect_image :: proc(opcode: native.Opcode, dst, src, width, rows, dst_stride, key
 	}
 	desc := 2 * u32(len(builder.slots))
 	builder.slots[1], builder.slots[2] = u16(desc), u16(desc >> 16)
-	for word in ([8]u32{dst, src, dst_stride, width, width, rows, 0, key}) {
+	source_stride := src_stride if src_stride != 0 else width
+	for word in ([8]u32{dst, src, dst_stride, source_stride, width, rows, 0, key}) {
 		append(&builder.slots, u16(word), u16(word >> 16))
 	}
 	return finish(&builder)
@@ -119,7 +131,7 @@ report_rect_row :: proc(system: ^machine.Machine, row: Rect_Row) {
 
 report_rect_case :: proc(system: ^machine.Machine, entry: Rect_Case) {
 	image := rect_image(entry.opcode, entry.dst, entry.src, entry.width, entry.rows, entry.dst_stride,
-	                    entry.key)
+	                    entry.key, entry.src_stride)
 	defer delete(image)
 	spans, ok := guest_spans(system, image, entry.opcode)
 	defer delete(spans)

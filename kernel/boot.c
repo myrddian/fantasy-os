@@ -33,6 +33,7 @@ static void boot(void)
 {
     memory_heap_init();
     cons32_console_init();
+    console_palette_init();
     memory_pool_init();
     task_init();
     symbols_init();

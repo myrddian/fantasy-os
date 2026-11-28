@@ -182,6 +182,7 @@ void info_init(void);
 void info_set(uint32_t field, uint32_t value);
 
 /* console.c: the console exports, each holding interrupts off. */
+void console_palette_init(void);
 int console_print(const char *fmt, ...);
 int console_vprint(const char *fmt, va_list ap);
 void console_putc(int c);

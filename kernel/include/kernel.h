@@ -107,8 +107,9 @@ bool KeyAvail(void);
 int32_t GetEvent(void);
 bool EventAvail(void);
 
-/* Console output: the text screen's cells and cursor (spec/abi/kernel-v1.md#console-output).
- * Positions are a column x and a row y from 0, 0 at the top left. */
+/* Console output: the cells and cursor of the caller's console
+ * (spec/abi/kernel-v5.md#console-output). Positions are a column x and a row y from 0, 0 at the
+ * top left. */
 void ConGoto(int32_t x, int32_t y);
 void ConClear(void);
 void ConPutAt(int32_t x, int32_t y, uint8_t ch, uint8_t attr);

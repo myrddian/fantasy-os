@@ -23,28 +23,42 @@ static void store(VConsole *c, int32_t x, int32_t y, uint8_t ch, uint8_t attr)
     cell[0] = ch;
     cell[1] = attr;
     if (c->shown && x < CONS32_TEXT_COLUMNS && y < CONS32_TEXT_ROWS) {
-        uint8_t *screen = (uint8_t *)CONS32_TEXT_RAM + VCON_CELL_BYTES * (y * CONS32_TEXT_COLUMNS + x);
+        uint8_t *screen = (uint8_t *)CONS32_TEXT_RAM;
 
+        screen += VCON_CELL_BYTES * (y * CONS32_TEXT_COLUMNS + x);
         screen[0] = ch;
         screen[1] = attr;
     }
 }
 
-/* Blanks count cells from cell, a cell index, with the current attribute: a word holds two. */
+static void blank_cell(VConsole *c, uint8_t *cell)
+{
+    cell[0] = VCON_BLANK;
+    cell[1] = c->attr;
+}
+
+/* Blanks count cells from cell, a cell index, with the current attribute. The grid is word-
+ * aligned, so an even cell starts a word, which holds two cells: an odd first cell and an odd
+ * last one are written alone, and the rest a word at a time, for any width. */
 static void blank_cells(VConsole *c, int32_t cell, int32_t count)
 {
     uint8_t *bytes = c->cells + VCON_CELL_BYTES * cell;
     uint32_t pair = VCON_BLANK | ((uint32_t)c->attr << 8);
-    uint32_t *words = (uint32_t *)bytes;
+    uint32_t *words;
     int32_t i;
 
+    if (count > 0 && cell % 2 != 0) {
+        blank_cell(c, bytes);
+        bytes += VCON_CELL_BYTES;
+        count--;
+    }
+    words = (uint32_t *)bytes;
     pair |= pair << 16;
     for (i = 0; i < count / 2; i++) {
         words[i] = pair;
     }
     if (count % 2 != 0) {
-        bytes[VCON_CELL_BYTES * (count - 1)] = VCON_BLANK;
-        bytes[VCON_CELL_BYTES * (count - 1) + 1] = c->attr;
+        blank_cell(c, bytes + VCON_CELL_BYTES * (count - 1));
     }
 }
 
@@ -68,8 +82,7 @@ static void new_line(VConsole *c)
     }
 }
 
-/* The system console, 80 x 30 and blank, the only one at boot. Its width is even, so its rows
- * stay word-aligned for blank_cells. */
+/* The system console, 80 x 30 and blank, the only one at boot. */
 void vcon_init(void)
 {
     VConsole *c = &consoles[VCON_SYSTEM - 1];
@@ -103,10 +116,12 @@ VConsole *vcon_of_task(Task *t)
     return &consoles[id - 1];
 }
 
-/* The running task's console, as vcon_of_task gives it, without the extra call. */
+/* The running task's console, as vcon_of_task gives it, without the extra call. Before the
+ * scheduler has a task, it is the system console. */
 VConsole *vcon_caller(void)
 {
-    int32_t id = sched_current()->console;
+    Task *t = sched_current();
+    int32_t id = t != NULL ? t->console : VCON_SYSTEM;
 
     if (id < 1 || id > VCON_CAPACITY || consoles[id - 1].id == 0) {
         id = VCON_SYSTEM;

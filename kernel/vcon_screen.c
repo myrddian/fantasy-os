@@ -12,7 +12,7 @@
 #define SCREEN_BLANK_ATTR 0x07
 
 static int32_t shown_id;
-static uint32_t shown_cursor; /* the value last written to CURSOR, which is written only on change */
+static uint32_t shown_cursor; /* the value last written to CURSOR, written only on a change */
 
 static uint8_t *screen_at(int32_t x, int32_t y)
 {

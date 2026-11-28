@@ -125,3 +125,62 @@ bool test_vcon_scroll(void)
     ConGoto(0, last - 1);
     return screen_matches(c);
 }
+
+/* A console of odd width scrolls on its grid alone: 81 x 30, not shown, filled row by row, so the
+ * wrap after the last cell scrolls with the blanked row starting on an odd cell. The words after
+ * the grid stay as they were. */
+#define ODD_COLUMNS 81
+#define ODD_ROWS 30
+#define ODD_WORDS (ODD_COLUMNS * ODD_ROWS * VCON_CELL_BYTES / 4)
+#define GUARD 0x5A5A5A5Au
+
+static uint32_t odd_cells[ODD_WORDS + 1];
+
+bool test_vcon_odd_scroll(void)
+{
+    VConsole c;
+    int32_t x;
+    int32_t y;
+
+    memset(&c, 0, sizeof c);
+    c.width = ODD_COLUMNS;
+    c.height = ODD_ROWS;
+    c.attr = 0x2A;
+    c.cells = (uint8_t *)odd_cells;
+    odd_cells[ODD_WORDS] = GUARD;
+    kernel_lock();
+    vcon_clear(&c);
+    for (y = 0; y < ODD_ROWS; y++) {
+        for (x = 0; x < ODD_COLUMNS; x++) {
+            vcon_put(&c, (uint8_t)('A' + y));
+        }
+    }
+    kernel_unlock();
+    CHECK(c.cursor_x == 0 && c.cursor_y == ODD_ROWS - 1 && odd_cells[ODD_WORDS] == GUARD);
+    for (y = 0; y < ODD_ROWS; y++) {
+        for (x = 0; x < ODD_COLUMNS; x++) {
+            uint8_t want = y < ODD_ROWS - 1 ? (uint8_t)('B' + y) : ' ';
+
+            CHECK(cell_is(&c, x, y, want, 0x2A));
+        }
+    }
+    return true;
+}
+
+/* A task whose console id names no console writes the system console. */
+bool test_vcon_fallback(void)
+{
+    VConsole *c = vcon_get(VCON_SYSTEM);
+    Task *self = sched_current();
+    int32_t x = c->cursor_x;
+    int32_t y = c->cursor_y;
+
+    CHECK(vcon_get(VCON_CAPACITY) == NULL && vcon_of_task(NULL) == c);
+    self->console = VCON_CAPACITY;
+    cons32_puts("F");
+    self->console = VCON_SYSTEM;
+    CHECK(cell_is(c, x, y, 'F', ATTR) && c->cursor_x == x + 1);
+    ConPutAt(x, y, ' ', ATTR);
+    ConGoto(x, y);
+    return screen_matches(c);
+}

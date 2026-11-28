@@ -18,8 +18,10 @@
 #define VCON_DEFAULT_ATTR 0x07
 
 /* A console. id 0 marks a free slot. The cells are width x height, row by row, in a word-aligned
- * buffer. A cell write to the shown console goes through to text RAM at once. A write that moves
- * many cells, a scroll or a clear, sets repaint instead, and vcon_present copies the whole grid. */
+ * buffer; any width from 1 to VCON_MAX_COLUMNS works. A cell write to the shown console goes
+ * through to text RAM at once: vcon.c's store is the presenter's single-cell path, so a change to
+ * how the screen is kept touches it and vcon_screen.c together. A write that moves many cells, a
+ * scroll or a clear, sets repaint instead, and vcon_present copies the whole grid. */
 typedef struct VConsole {
     int32_t id;
     int32_t width;

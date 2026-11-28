@@ -82,6 +82,20 @@ static void creator(void)
     TaskSleep(100000);
 }
 
+/* Waits up to a second for the creator's reader to block in GetChar: how long the creator takes
+ * to get there depends on the code generator, so the test does not assume a fixed sleep. */
+static void wait_reader_blocked(void)
+{
+    uint32_t ms;
+
+    for (ms = 0; ms < 1000u; ms += MS_PER_TICK) {
+        if (reader > 0 && kernel_task_table[reader].state == TASK_BLOCKED) {
+            return;
+        }
+        TaskSleep(MS_PER_TICK);
+    }
+}
+
 /* A console goes when the task that made it ends, the system console is shown again, and a task
  * reading on it carries on on the system console. */
 bool test_vcon_calls_creator_end(void)
@@ -92,7 +106,7 @@ bool test_vcon_calls_creator_end(void)
     made = 0;
     reader = 0;
     maker = TaskSpawnFn(&creator, "creator", TASK_SYSTEM, 1);
-    TaskSleep(20);
+    wait_reader_blocked();
     CHECK(maker > 0 && made > VCON_SYSTEM && vcon_shown() == made && reader > 0);
     CHECK(kernel_task_table[reader].state == TASK_BLOCKED && ConFree(made) == KERR_NOT_FOUND);
     CHECK(TaskKill(maker) == 0 && TaskWait(maker) == -1);

@@ -4,31 +4,72 @@ import "core:encoding/endian"
 import "core:fmt"
 import "core:os"
 
-// The layout is pinned in spec/disk/fat-v1.md and fat-v2.md, which share it. A cluster is one sector.
+// The layout of FAT v3 (spec/disk/fat-v3.md), the format that every command but upgrade works on.
+// A cluster is one sector. FAT v1 and v2 share the 8 MiB layout of spec/disk/fat-v1.md, which
+// only upgrade reads.
 SECTOR_BYTES :: 512
-SECTOR_COUNT :: 16384
+SECTOR_COUNT :: 65536
 IMAGE_BYTES :: SECTOR_BYTES * SECTOR_COUNT
 TABLE_START :: 1
-TABLE_SECTORS :: 64
-ROOT_START :: 65
+TABLE_SECTORS :: 256
+ROOT_START :: 257
 ROOT_SECTORS :: 32
-DATA_START :: 97
-DATA_CLUSTERS :: SECTOR_COUNT - DATA_START
+DATA_START :: 289
+DATA_END :: 65534 // one past the last data cluster, FFFD: FFFE and FFFF are table values
+DATA_CLUSTERS :: DATA_END - DATA_START
+
+// The 8 MiB layout of FAT v1 and v2. Its data clusters run to the last sector.
+LEGACY_SECTOR_COUNT :: 16384
+LEGACY_IMAGE_BYTES :: SECTOR_BYTES * LEGACY_SECTOR_COUNT
+LEGACY_TABLE_SECTORS :: 64
+LEGACY_ROOT_START :: 65
+LEGACY_DATA_START :: 97
 
 BOOT_MAGIC :: [4]byte{0x43, 0x33, 0x32, 0x46}
 VERSION_1 :: 1
 VERSION_2 :: 2
+VERSION_3 :: 3
 
-// Disk owns the 8 MiB image bytes, allocated by the caller. The version is the format version
-// of the boot block: 1 for spec/disk/fat-v1.md, 2 for spec/disk/fat-v2.md.
+// Disk owns the image bytes, allocated by the caller: 32 MiB for v3, and at least 8 MiB for v1 and
+// v2. The version is the format version of the boot block, 1, 2 or 3 for spec/disk/fat-v1.md,
+// fat-v2.md and fat-v3.md.
 Disk :: struct {
 	data:    []byte,
 	version: int,
 }
 
-// The boot block words after the version, at byte offsets 8, 12, 16, 20, 24 and 28.
-BOOT_FIELDS :: [6]u32{SECTOR_COUNT, TABLE_START, TABLE_SECTORS, ROOT_START, ROOT_SECTORS, DATA_START}
+// Geometry is a format's sector map. The data clusters are data_start up to, not including, data_end.
+Geometry :: struct {
+	sectors:       int,
+	table_sectors: int,
+	root_start:    int,
+	data_start:    int,
+	data_end:      int,
+}
 
+geometry_of :: proc(version: int) -> Geometry {
+	if version == VERSION_3 {
+		return {SECTOR_COUNT, TABLE_SECTORS, ROOT_START, DATA_START, DATA_END}
+	}
+	return {LEGACY_SECTOR_COUNT, LEGACY_TABLE_SECTORS, LEGACY_ROOT_START, LEGACY_DATA_START, LEGACY_SECTOR_COUNT}
+}
+
+data_start :: proc(disk: Disk) -> int {
+	return geometry_of(disk.version).data_start
+}
+
+data_end :: proc(disk: Disk) -> int {
+	return geometry_of(disk.version).data_end
+}
+
+// The boot block words after the version, at byte offsets 8, 12, 16, 20, 24 and 28.
+boot_fields :: proc(version: int) -> [6]u32 {
+	g := geometry_of(version)
+	return {u32(g.sectors), TABLE_START, u32(g.table_sectors), u32(g.root_start), ROOT_SECTORS, u32(g.data_start)}
+}
+
+// format_image writes an empty image of the disk's version. Every table entry outside the data
+// clusters is reserved.
 format_image :: proc(disk: Disk) {
 	for &value in disk.data {
 		value = 0
@@ -36,10 +77,14 @@ format_image :: proc(disk: Disk) {
 	magic := BOOT_MAGIC
 	copy(disk.data[0:4], magic[:])
 	endian.put_u32(disk.data[4:8], .Little, u32(disk.version))
-	for field, index in BOOT_FIELDS {
+	for field, index in boot_fields(disk.version) {
 		endian.put_u32(disk.data[8 + 4 * index:][:4], .Little, field)
 	}
-	for cluster in 0 ..< DATA_START {
+	g := geometry_of(disk.version)
+	for cluster in 0 ..< g.data_start {
+		table_set(disk, cluster, RESERVED)
+	}
+	for cluster in g.data_end ..< g.sectors {
 		table_set(disk, cluster, RESERVED)
 	}
 }
@@ -53,10 +98,10 @@ boot_block_version :: proc(disk: Disk) -> (version: int, ok: bool) {
 		}
 	}
 	word, _ := endian.get_u32(disk.data[4:8], .Little)
-	if word != VERSION_1 && word != VERSION_2 {
+	if word != VERSION_1 && word != VERSION_2 && word != VERSION_3 {
 		return 0, false
 	}
-	for field, index in BOOT_FIELDS {
+	for field, index in boot_fields(int(word)) {
 		value, _ := endian.get_u32(disk.data[8 + 4 * index:][:4], .Little)
 		if value != field {
 			return 0, false
@@ -65,21 +110,38 @@ boot_block_version :: proc(disk: Disk) -> (version: int, ok: bool) {
 	return int(word), true
 }
 
-// load_image reads an image file of exactly 8 MiB with a valid v1 or v2 boot block. The caller deletes the bytes.
+// load_image reads an image file with a valid boot block: a v3 image of exactly 32 MiB, or a v1 or
+// v2 image, for upgrade, of 8 MiB or of 32 MiB as a host exports one, whose bytes past 8 MiB are
+// not read. The caller deletes the bytes.
 load_image :: proc(path: string) -> (disk: Disk, message: string) {
 	data, error := os.read_entire_file(path, context.allocator)
 	if error != nil {
 		return {}, fmt.tprintf("%s: %s", path, os.error_string(error))
 	}
-	if len(data) != IMAGE_BYTES {
+	if len(data) != IMAGE_BYTES && len(data) != LEGACY_IMAGE_BYTES {
 		delete(data)
-		return {}, fmt.tprintf("%s: not a disk image of exactly 8 MiB", path)
+		return {}, fmt.tprintf(
+			"%s: the disk image is %d bytes, but it must be %d bytes (32 MiB), or %d bytes (8 MiB) to upgrade",
+			path,
+			len(data),
+			IMAGE_BYTES,
+			LEGACY_IMAGE_BYTES,
+		)
 	}
 	disk = Disk{data, 0}
 	version, valid := boot_block_version(disk)
 	if !valid {
 		delete(data)
 		return {}, fmt.tprintf("%s: invalid boot block", path)
+	}
+	if version == VERSION_3 && len(data) != IMAGE_BYTES {
+		delete(data)
+		return {}, fmt.tprintf(
+			"%s: a FAT v3 image of %d bytes, but it must be %d bytes (32 MiB)",
+			path,
+			len(data),
+			IMAGE_BYTES,
+		)
 	}
 	disk.version = version
 	return disk, ""

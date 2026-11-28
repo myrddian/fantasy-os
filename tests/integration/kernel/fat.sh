@@ -7,7 +7,7 @@
 # but 200 of the free clusters, so the full-disk test is short. compare builds the same image
 # again, replays every change the fat tests make with cons32-disk, in the kernel's order, and
 # checks the image the monitor saved (KERNEL-OUT) is byte-identical, stamps and the change counter
-# included (spec/disk/fat-v2.md). The fill takes every free slot and cluster, which hides how
+# included (spec/disk/fat-v3.md). The fill takes every free slot and cluster, which hides how
 # earlier calls left them, so the checkpoint modes mark the boot block's reserved bytes after the
 # counter with CKPT, which makes the test kernel skip the fill, and compare the image as it was
 # before it. The fat tests and this replay change together.
@@ -51,10 +51,10 @@ append() {
     "$tool" "$image" append "$work/data" "$1"
 }
 
-# The free clusters: table entries 97-16,383 that are 0.
+# The free clusters: table entries 289-65,533 that are 0 (spec/disk/fat-v3.md).
 free_clusters() {
-    dd if="$image" bs=512 skip=1 count=64 2>/dev/null | od -An -v -tu2 |
-        awk '{ for (i = 1; i <= NF; i++) { if (n >= 97 && $i == 0) f++; n++ } } END { print f + 0 }'
+    dd if="$image" bs=512 skip=1 count=256 2>/dev/null | od -An -v -tu2 |
+        awk '{ for (i = 1; i <= NF; i++) { if (n >= 289 && n <= 65533 && $i == 0) f++; n++ } } END { print f + 0 }'
 }
 
 # test_fat_files, test_fat_dirs and test_fat_paths. Rejected calls change nothing, so they are

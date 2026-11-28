@@ -47,7 +47,7 @@ medium_is_32_mib :: proc(t: ^testing.T) {
 	testing.expect_value(t, cpu.DEVICE_BYTES, 40_209_280)
 }
 
-// A 32 MiB image loads whole. An 8 MiB image, until FAT v3 images replace it, loads zero-extended.
+// A 32 MiB image loads whole, and an 8 MiB image, the medium of peripherals v6, is refused.
 @(test)
 disk_file_sizes :: proc(t: ^testing.T) {
 	directory, ok := scratch_directory(t)
@@ -69,24 +69,24 @@ disk_file_sizes :: proc(t: ^testing.T) {
 	disk := system.devices[cpu.DISK_OFFSET:][:DISK_BYTES]
 	testing.expect(t, load_disk_file(&system, full))
 	testing.expect(t, disk[0] == 0x5A && disk[MIB_32 - 1] == 0xA5)
-	testing.expect(t, load_disk_file(&system, small))
-	testing.expect(t, disk[0] == 0x5A && disk[MIB_8 - 1] == 0xA5 && disk[MIB_32 - 1] == 0)
+	disk[0] = 0x11
+	testing.expect(t, !load_disk_file(&system, small))
+	testing.expect_value(t, disk[0], 0x11)
 
 	// load_disk_file prints this message and refuses the file before load_disk sees it. The
 	// integration tests check the printed message; this checks the refusal leaves the medium alone.
 	odd := make([]byte, MIB_10)
 	defer delete(odd)
-	disk[0] = 0x11
 	testing.expect(t, !load_disk(&system, odd))
 	testing.expect_value(t, disk[0], 0x11)
 	message := disk_size_message("odd.img", MIB_10)
-	testing.expectf(t, strings.contains(message, "33554432") && strings.contains(message, "8388608") &&
-	                strings.contains(message, "10485760"), "message %q", message)
+	testing.expectf(t, strings.contains(message, "is 10485760 bytes, but it must be 33554432 bytes (32 MiB)"),
+	                "message %q", message)
 	message = disk_size_message("big.img", MIB_32 + 1)
 	testing.expectf(t, strings.contains(message, "more than 33554432"), "message %q", message)
 }
 
-// A write to LBA 40,000, beyond the 8 MiB medium, reaches sector 40,000 of the exported file.
+// A write to LBA 40,000, beyond the old 8 MiB medium, reaches sector 40,000 of the exported file.
 @(test)
 disk_export_is_32_mib :: proc(t: ^testing.T) {
 	directory, ok := scratch_directory(t)

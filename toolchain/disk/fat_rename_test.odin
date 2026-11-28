@@ -21,7 +21,7 @@ rename_moves_a_file_across_directories_with_a_fresh_stamp :: proc(t: ^testing.T)
 	testing.expect_value(t, image[V2_ROOT], DELETED)
 	testing.expect_value(t, string(image[V2_ROOT + 1:][:6]), "ld.txt")
 	testing.expect_value(t, u32_at(image, V2_ROOT + 44), 1)
-	testing.expect_value(t, u32_at(image, V2_ROOT + 48), 97)
+	testing.expect_value(t, u32_at(image, V2_ROOT + 48), 289)
 }
 
 @(test)
@@ -45,13 +45,13 @@ renaming_a_directory_repoints_its_dot_dot :: proc(t: ^testing.T) {
 	expect_ok(t, path, "mkdir", "/Q")
 	expect_ok(t, path, "rename", "/P/Child", "/C2")
 	image := read_image(path)
-	child := SECTOR_BYTES * 98
-	testing.expect_value(t, u32_at(image, V2_ROOT + 128 + 48), 98)
+	child := SECTOR_BYTES * 290
+	testing.expect_value(t, u32_at(image, V2_ROOT + 128 + 48), 290)
 	testing.expect_value(t, u32_at(image, child + 64 + 48), 0)
 	testing.expect_value(t, u32_at(image, child + 64 + 44), 0)
 	testing.expect_value(t, listing(t, path, "/C2"), "F\t30\t3\n")
 	expect_ok(t, path, "rename", "/C2", "/Q/Deeper")
-	testing.expect_value(t, u32_at(read_image(path), child + 64 + 48), 100)
+	testing.expect_value(t, u32_at(read_image(path), child + 64 + 48), 292)
 	testing.expect_value(t, listing(t, path, "/Q"), "Deeper/\t<DIR>\t6\n")
 	testing.expect_value(t, listing(t, path, "/P"), "")
 }
@@ -67,8 +67,8 @@ rename_into_a_full_subdirectory_grows_it :: proc(t: ^testing.T) {
 	expect_ok(t, path, "put", empty, "/X")
 	expect_ok(t, path, "rename", "/X", "/D/X")
 	image := read_image(path)
-	testing.expect_value(t, table_entry(image, 97), 98)
-	testing.expect_value(t, string(image[SECTOR_BYTES * 98:][:2]), "X\x00")
+	testing.expect_value(t, table_entry(image, 289), 290)
+	testing.expect_value(t, string(image[SECTOR_BYTES * 290:][:2]), "X\x00")
 	testing.expect_value(t, counter_of(path), 9)
 }
 
@@ -147,7 +147,7 @@ a_case_only_rename_rewrites_the_entry_in_place :: proc(t: ^testing.T) {
 	table := SECTOR_BYTES * ROOT_START
 	testing.expect(t, slice.equal(image[512:table], before[512:table]))
 	testing.expect_value(t, image[V2_ROOT + 64], 'd')
-	testing.expect(t, slice.equal(image[SECTOR_BYTES * 100:][:512], before[SECTOR_BYTES * 100:][:512]))
+	testing.expect(t, slice.equal(image[SECTOR_BYTES * 292:][:512], before[SECTOR_BYTES * 292:][:512]))
 }
 
 // deep_path is base followed by /D1 ... /Dn-1, n names in all.

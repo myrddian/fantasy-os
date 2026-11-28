@@ -9,7 +9,6 @@ system_img=$4
 mode=${5:-rebuild}
 rebuild_disk=${6:-}
 directory=$(dirname "$0")
-. "$directory/disk_export.sh"
 scratch=$(mktemp -d)
 pid=
 profile=0
@@ -244,7 +243,6 @@ pid=
 echo 'Lisp compiler: native function completed with 42'
 
 if [ -n "$rebuild_disk" ]; then
-    shrink_export "$scratch/rebuilt.img"
     for artifact in COMP.B1 COMP.B2 PRE.B2 COND.B2; do
         "$disk_tool" "$scratch/rebuilt.img" get "/LISP/$artifact" "$scratch/$artifact"
         [ -s "$scratch/$artifact" ] || fail "$artifact is empty"

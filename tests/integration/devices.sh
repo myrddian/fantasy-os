@@ -8,8 +8,8 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
 
-# An 8 MiB image loads zero-extended to the 32 MiB medium until FAT v3 images replace it.
-dd if=/dev/zero of="$scratch/source.img" bs=1048576 count=8 2>/dev/null
+# A 32 MiB image loads as the medium, and --disk-out exports the whole medium.
+dd if=/dev/zero of="$scratch/source.img" bs=1048576 count=32 2>/dev/null
 printf '\245' | dd of="$scratch/source.img" bs=1 seek=510 conv=notrunc 2>/dev/null
 "$monitor" --native "$program" --disk "$scratch/source.img" --disk-out "$scratch/disk.img" \
     --frame "$scratch/frame.ppm" --wav "$scratch/audio.wav" > "$scratch/final"
@@ -33,16 +33,17 @@ test "$(wc -c < "$scratch/disk.img" | tr -d '[:space:]')" = 33554432
 test "$(hex_bytes "$scratch/disk.img" 510 1)" = a5
 test "$(hex_bytes "$scratch/disk.img" 1024 4)" = 44332211
 test "$(hex_bytes "$scratch/source.img" 510 1)" = a5
-test "$(wc -c < "$scratch/source.img" | tr -d '[:space:]')" = 8388608
+test "$(wc -c < "$scratch/source.img" | tr -d '[:space:]')" = 33554432
 
-# Any size but 32 MiB and 8 MiB is refused, naming the sizes.
-dd if=/dev/zero of="$scratch/odd.img" bs=1048576 count=10 2>/dev/null
-if "$monitor" --native "$program" --disk "$scratch/odd.img" > "$scratch/odd.log" 2>&1; then
-    echo "A 10 MiB disk image was accepted" >&2
-    exit 1
-fi
-grep -F 'is 10485760 bytes, but it must be 33554432 bytes (32 MiB) or 8388608 bytes (8 MiB)' \
-    "$scratch/odd.log" >/dev/null
+# Any size but 32 MiB is refused, naming both sizes: an 8 MiB image of peripherals v6 too.
+for mib in 8 10; do
+    dd if=/dev/zero of="$scratch/odd.img" bs=1048576 count=$mib 2>/dev/null
+    if "$monitor" --native "$program" --disk "$scratch/odd.img" > "$scratch/odd.log" 2>&1; then
+        echo "A $mib MiB disk image was accepted" >&2
+        exit 1
+    fi
+    grep -F "is $((mib * 1048576)) bytes, but it must be 33554432 bytes (32 MiB)" "$scratch/odd.log" >/dev/null
+done
 
 # Pause halfway through the run; the exact edge is derived from the full run's clock count.
 # Neither snapshot run consumes the queue, so both snapshots retain the same frames.

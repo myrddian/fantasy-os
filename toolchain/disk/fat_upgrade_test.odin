@@ -6,19 +6,25 @@ import "core:slice"
 import "core:strings"
 import "core:testing"
 
-// The tool accepts a v1 image only as the input of upgrade, so the tests build v1 images in memory
-// with the version-aware commands and save them. new_v1_disk's bytes use the temporary allocator.
-new_v1_disk :: proc() -> Disk {
-	disk := Disk{make([]byte, IMAGE_BYTES, context.temp_allocator), VERSION_1}
+// The tool accepts v1 and v2 images only as the input of upgrade, so the tests build them in memory
+// with the version-aware commands and save them as 8 MiB files. The bytes use the temporary allocator.
+new_old_disk :: proc(version: int) -> Disk {
+	disk := Disk{make([]byte, LEGACY_IMAGE_BYTES, context.temp_allocator), version}
 	format_image(disk)
 	return disk
 }
 
-v1_ok :: proc(t: ^testing.T, disk: ^Disk, args: ..string) {
+new_v1_disk :: proc() -> Disk {
+	return new_old_disk(VERSION_1)
+}
+
+// v1_ok runs a command on an in-memory v1 or v2 disk and returns its output.
+v1_ok :: proc(t: ^testing.T, disk: ^Disk, args: ..string) -> string {
 	out: strings.Builder
 	strings.builder_init(&out, context.temp_allocator)
 	failure, message := execute(disk, args, Options{}, &out)
-	testing.expectf(t, failure == .None, "v1 %v failed: %s", args, message)
+	testing.expectf(t, failure == .None, "v%d %v failed: %s", disk.version, args, message)
+	return strings.to_string(out)
 }
 
 save_v1 :: proc(disk: Disk, name: string) -> string {
@@ -63,7 +69,7 @@ build_v2_tree :: proc(t: ^testing.T, path: string) {
 upgrade_keeps_content_and_stamps_in_walk_order :: proc(t: ^testing.T) {
 	path := build_v1_tree(t, "upgrade.img")
 	expect_ok(t, path, "upgrade")
-	testing.expect_value(t, read_image(path)[4], 2)
+	testing.expect_value(t, read_image(path)[4], 3)
 	testing.expect_value(t, counter_of(path), 37)
 	testing.expect_value(t, listing(t, path, "/"), "SYS/\t<DIR>\t1\nZED.TXT\t1500\t36\nEMPTYDIR/\t<DIR>\t37\n")
 	sys := listing(t, path, "/SYS")
@@ -101,4 +107,66 @@ upgrade_failures_leave_the_v1_image_untouched :: proc(t: ^testing.T) {
 	broken.data[512 + 2 * 98] = 0xFF
 	broken.data[512 + 2 * 98 + 1] = 0xFF
 	expect_rejected(t, .Error, "corrupt", save_v1(broken, "upcorrupt.img"), "upgrade")
+}
+
+// build_full_v2 makes a full v2 image whose stamps are not in walk order: a rename, a rewrite and a
+// deleted entry, then a file taking every cluster left.
+build_full_v2 :: proc(t: ^testing.T) -> Disk {
+	disk := new_old_disk(VERSION_2)
+	v1_ok(t, &disk, "mkdir", "/Sys")
+	v1_ok(t, &disk, "put", host_file("a.bin", pattern(1500)), "/Sys/Long name with spaces.txt")
+	v1_ok(t, &disk, "put", host_file("b.bin", pattern(10)), "/gone")
+	v1_ok(t, &disk, "put", host_file("c.bin", pattern(0)), "/Empty")
+	v1_ok(t, &disk, "write", host_file("d.bin", pattern(700)), "/Sys/Long name with spaces.txt")
+	v1_ok(t, &disk, "rm", "/gone")
+	v1_ok(t, &disk, "mkdir", "/Sys/Inner")
+	v1_ok(t, &disk, "rename", "/Empty", "/Sys/Inner/Moved")
+	free := free_cluster_count(disk)
+	v1_ok(t, &disk, "put", host_file("fill.bin", pattern(free * SECTOR_BYTES)), "/FILL")
+	testing.expect_value(t, free_cluster_count(disk), 0)
+	return disk
+}
+
+// old_listing is ls -l of a directory of an in-memory v2 disk.
+old_listing :: proc(t: ^testing.T, disk: Disk, dir: string) -> string {
+	out: strings.Builder
+	strings.builder_init(&out, context.temp_allocator)
+	message := command_ls(disk, dir, true, &out)
+	testing.expectf(t, message == "", "ls -l %s failed: %s", dir, message)
+	return strings.to_string(out)
+}
+
+@(test)
+upgrade_of_a_full_v2_image_keeps_files_and_stamps :: proc(t: ^testing.T) {
+	old := build_full_v2(t)
+	path := save_v1(old, "upfull2.img")
+	expect_ok(t, path, "upgrade")
+	image := read_image(path)
+	testing.expect_value(t, len(image), IMAGE_BYTES)
+	testing.expect_value(t, image[4], 3)
+	testing.expect_value(t, counter_of(path), int(change_counter(old)))
+	for dir in ([]string{"/", "/Sys", "/Sys/Inner"}) {
+		testing.expect_value(t, listing(t, path, dir), old_listing(t, old, dir))
+	}
+	for file in ([]string{"/FILL", "/Sys/Long name with spaces.txt", "/Sys/Inner/Moved"}) {
+		target := scratch_path("old.bin")
+		v1_ok(t, &old, "get", file, target)
+		testing.expect(t, slice.equal(get_file(t, path, file), read_image(target)), file)
+	}
+	// The v3 disk has room for the rest of its clusters.
+	free := DATA_CLUSTERS - (LEGACY_SECTOR_COUNT - LEGACY_DATA_START)
+	expect_ok(t, path, "put", host_file("more.bin", pattern(free * SECTOR_BYTES)), "/MORE")
+}
+
+// A host exports a v2 disk as 32 MiB, its 8 MiB followed by zeros, and upgrade takes that too.
+@(test)
+upgrade_takes_a_v2_image_exported_at_32_mib :: proc(t: ^testing.T) {
+	old := new_old_disk(VERSION_2)
+	v1_ok(t, &old, "put", host_file("a.bin", pattern(900)), "/A")
+	padded := make([]byte, IMAGE_BYTES, context.temp_allocator)
+	copy(padded, old.data)
+	path := host_file("uppad.img", padded)
+	expect_ok(t, path, "upgrade")
+	testing.expect_value(t, listing(t, path, "/"), "A\t900\t1\n")
+	testing.expect(t, slice.equal(get_file(t, path, "/A"), pattern(900)))
 }

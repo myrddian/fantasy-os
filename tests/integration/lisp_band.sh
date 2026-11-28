@@ -17,7 +17,6 @@ INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
 BOOT_CLOCKS=50000000
 STEP_CLOCKS=2000000
 . "$(dirname "$0")/kernel/session.sh"
-. "$(dirname "$0")/disk_export.sh"
 
 boot_program() {
     "$disk" "$1" rm /SYS/BOOT.CFG
@@ -35,7 +34,6 @@ monitor_boot() {
     "$monitor" --native "$kernel" --disk "$1" --disk-out "$2.img" --max-clocks "$budget" \
         --text "$2.txt" >"$2.log" 2>&1 ||
         grep -qx "Clock budget exhausted after $budget clocks" "$2.log"
-    shrink_export "$2.img"
     if ! grep -q '^BAND fixture passed\.$' "$2.txt"; then
         cat "$2.txt" >&2
         fail "guest band fixture did not pass for ${2##*/}"
@@ -115,8 +113,9 @@ check_envelope interrupted
 # Fill the FAT completely after saving A. The guest save must fail without creating B or changing A.
 cp "$scratch/previous.img" "$scratch/full.img"
 mode_file "$scratch/full.img" W
-free=$(dd if="$scratch/full.img" bs=512 skip=1 count=64 2>/dev/null | od -An -v -tu2 |
-    awk '{ for (i = 1; i <= NF; i++) { if (n >= 97 && $i == 0) f++; n++ } } END { print f + 0 }')
+# The free clusters are the table entries 289-65,533 that are 0 (spec/disk/fat-v3.md).
+free=$(dd if="$scratch/full.img" bs=512 skip=1 count=256 2>/dev/null | od -An -v -tu2 |
+    awk '{ for (i = 1; i <= NF; i++) { if (n >= 289 && n <= 65533 && $i == 0) f++; n++ } } END { print f + 0 }')
 head -c "$((free * 512))" /dev/zero >"$scratch/filler"
 "$disk" "$scratch/full.img" put "$scratch/filler" /BAND-FILL.DAT
 monitor_boot "$scratch/full.img" "$scratch/failed-save" 120000000

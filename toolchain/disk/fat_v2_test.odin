@@ -25,12 +25,12 @@ u32_at :: proc(image: []byte, offset: int) -> int {
 }
 
 @(test)
-format_v2_writes_version_2_and_a_zero_counter :: proc(t: ^testing.T) {
+format_writes_version_3_and_a_zero_counter :: proc(t: ^testing.T) {
 	path := new_image("v2fmt.img")
 	image := read_image(path)
 	testing.expect_value(t, len(image), IMAGE_BYTES)
-	testing.expect(t, slice.equal(image[0:8], []byte{0x43, 0x33, 0x32, 0x46, 2, 0, 0, 0}))
-	testing.expect_value(t, u32_at(image, 28), 97)
+	testing.expect(t, slice.equal(image[0:8], []byte{0x43, 0x33, 0x32, 0x46, 3, 0, 0, 0}))
+	testing.expect_value(t, u32_at(image, 28), 289)
 	testing.expect_value(t, counter_of(path), 0)
 	testing.expect(t, slice.equal(image[36:512], make([]byte, 476, context.temp_allocator)))
 	testing.expect_value(t, expect_ok(t, path, "ls", "/"), "")
@@ -47,7 +47,7 @@ entries_use_the_64_byte_layout :: proc(t: ^testing.T) {
 	testing.expect_value(t, entry[40], 0)
 	testing.expect(t, slice.equal(entry[41:44], []byte{0, 0, 0}))
 	testing.expect_value(t, u32_at(image, V2_ROOT + 44), 1)
-	testing.expect_value(t, u32_at(image, V2_ROOT + 48), 97)
+	testing.expect_value(t, u32_at(image, V2_ROOT + 48), 289)
 	testing.expect_value(t, u32_at(image, V2_ROOT + 52), 700)
 	testing.expect(t, slice.equal(entry[56:64], make([]byte, 8, context.temp_allocator)))
 	expect_ok(t, path, "mkdir", "/Dir")
@@ -212,7 +212,7 @@ a_v2_subdirectory_grows_after_eight_entries_per_cluster :: proc(t: ^testing.T) {
 	testing.expect_value(t, strings.count(expect_ok(t, path, "ls", "/D"), "\n"), 15)
 }
 
-// expect_v1_refused runs a command on a v1 image and wants the upgrade hint with the image unchanged.
+// expect_v1_refused runs a command on a v1 or v2 image and wants the upgrade hint with the image unchanged.
 expect_v1_refused :: proc(t: ^testing.T, path: string, command: ..string) {
 	before := slice.clone(read_image(path), context.temp_allocator)
 	args := slice.concatenate([][]string{{path}, command}, context.temp_allocator)
@@ -222,23 +222,25 @@ expect_v1_refused :: proc(t: ^testing.T, path: string, command: ..string) {
 }
 
 @(test)
-a_v1_image_is_refused_by_every_command_but_upgrade :: proc(t: ^testing.T) {
-	disk := new_v1_disk()
-	v1_ok(t, &disk, "put", host_file("in.bin", pattern(10)), "/A.TXT")
-	path := save_v1(disk, "v1refused.img")
-	expect_v1_refused(t, path, "ls", "/")
-	expect_v1_refused(t, path, "ls", "-l", "/")
-	expect_v1_refused(t, path, "mkdir", "/D")
-	expect_v1_refused(t, path, "put", host_file("in.bin", pattern(10)), "/B.TXT")
-	expect_v1_refused(t, path, "get", "/A.TXT", scratch_path("x.bin"))
-	expect_v1_refused(t, path, "rm", "/A.TXT")
-	expect_v1_refused(t, path, "rename", "/A.TXT", "/B.TXT")
-	expect_ok(t, path, "upgrade")
-	testing.expect_value(t, listing(t, path, "/"), "A.TXT\t10\t1\n")
+v1_and_v2_images_are_refused_by_every_command_but_upgrade :: proc(t: ^testing.T) {
+	for version in ([]int{VERSION_1, VERSION_2}) {
+		disk := new_old_disk(version)
+		v1_ok(t, &disk, "put", host_file("in.bin", pattern(10)), "/A.TXT")
+		path := save_v1(disk, "v1refused.img")
+		expect_v1_refused(t, path, "ls", "/")
+		expect_v1_refused(t, path, "ls", "-l", "/")
+		expect_v1_refused(t, path, "mkdir", "/D")
+		expect_v1_refused(t, path, "put", host_file("in.bin", pattern(10)), "/B.TXT")
+		expect_v1_refused(t, path, "get", "/A.TXT", scratch_path("x.bin"))
+		expect_v1_refused(t, path, "rm", "/A.TXT")
+		expect_v1_refused(t, path, "rename", "/A.TXT", "/B.TXT")
+		expect_ok(t, path, "upgrade")
+		testing.expect_value(t, listing(t, path, "/"), "A.TXT\t10\t1\n")
+	}
 }
 
 @(test)
-upgrade_is_refused_on_a_v2_image :: proc(t: ^testing.T) {
+upgrade_is_refused_on_a_v3_image :: proc(t: ^testing.T) {
 	path := new_image("v2up.img")
 	expect_rejected(t, .Error, "already", path, "upgrade")
 }
@@ -248,19 +250,26 @@ v2_chain_corruption_is_reported :: proc(t: ^testing.T) {
 	path := new_image("v2corrupt.img")
 	expect_ok(t, path, "put", host_file("in.bin", pattern(1500)), "/F")
 	image := slice.clone(read_image(path), context.temp_allocator)
-	image[512 + 2 * 98] = 97
-	image[512 + 2 * 98 + 1] = 0
+	set_table(image, DATA_START + 1, DATA_START)
 	loop := host_file("v2loop.img", image)
 	expect_rejected(t, .Error, "corrupt", loop, "get", "/F", scratch_path("x.bin"))
 	expect_rejected(t, .Error, "corrupt", loop, "append", host_file("one.bin", pattern(1)), "/F")
 }
 
 @(test)
-v3_boot_blocks_and_bad_option_use_are_refused :: proc(t: ^testing.T) {
+unknown_boot_blocks_and_bad_option_use_are_refused :: proc(t: ^testing.T) {
 	path := new_image("v3.img")
 	image := slice.clone(read_image(path), context.temp_allocator)
-	image[4] = 3
-	expect_rejected(t, .Error, "boot block", host_file("v3bad.img", image), "ls", "/")
+	image[4] = 4
+	expect_rejected(t, .Error, "boot block", host_file("v4bad.img", image), "ls", "/")
+	// Every geometry word is checked, and a v3 boot block needs a 32 MiB image.
+	for offset in ([]int{8, 12, 16, 20, 24, 28}) {
+		image = slice.clone(read_image(path), context.temp_allocator)
+		image[offset] += 1
+		expect_rejected(t, .Error, "boot block", host_file("geometry.img", image), "ls", "/")
+	}
+	short := host_file("v3short.img", read_image(path)[:LEGACY_IMAGE_BYTES])
+	expect_rejected(t, .Error, "must be 33554432 bytes", short, "ls", "/")
 	// The transitional --v2 option is gone: it now reads as an image name.
 	failure, _, _ := cli("--v2", path, "format")
 	testing.expect_value(t, failure, Failure.Usage)

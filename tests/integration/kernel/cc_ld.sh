@@ -36,7 +36,6 @@ BUILD_CLOCKS=300000000
 
 # shellcheck source=tests/integration/kernel/session.sh
 . "$here/session.sh"
-. "$here/../disk_export.sh"
 
 fail() {
     echo "cc_ld: $*" >&2
@@ -116,7 +115,6 @@ printf 'SESSION=/BIN/TST/CCBUILD\n' >"$scratch/ccbuild.cfg"
 grep -q '^Clock budget exhausted after ' "$scratch/ccbuild.err" ||
     fail "the CCBUILD run did not end at its clock budget: $(cat "$scratch/ccbuild.err")"
 grep -q '^CCBUILD done *$' "$scratch/ccbuild.txt" || fail "CCBUILD did not finish: $(cat "$scratch/ccbuild.txt")"
-shrink_export "$scratch/ccbuild-out.img"
 for name in hello.o util_with_long_name.o HELLO; do
     "$disk_tool" "$scratch/ccbuild-out.img" get "/SRC/T/$name" "$scratch/machine-$name" ||
         fail "the machine wrote no /SRC/T/$name"

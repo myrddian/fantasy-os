@@ -41,27 +41,27 @@ write_replaces_a_file_in_its_slot_and_frees_the_old_chain_last :: proc(t: ^testi
 	expect_ok(t, path, "put", host_file("a.bin", pattern(1000)), "/A.BIN")
 	expect_ok(t, path, "put", host_file("b.bin", pattern(10)), "/B.BIN")
 	before := read_image(path)
-	testing.expect_value(t, table_entry(before, 99), CHAIN_END)
+	testing.expect_value(t, table_entry(before, 291), CHAIN_END)
 	data := pattern(1500)
 	expect_ok(t, path, "write", host_file("c.bin", data), "/a.bin")
 	image := read_image(path)
-	// A held clusters 97-98 and B held 99, so the new chain is the lowest three free: 100-102.
+	// A held clusters 289-290 and B held 291, so the new chain is the lowest three free: 292-294.
 	cluster, size := entry_of(image, 0)
-	testing.expect_value(t, cluster, 100)
+	testing.expect_value(t, cluster, 292)
 	testing.expect_value(t, size, 1500)
-	testing.expect_value(t, table_entry(image, 97), FREE)
-	testing.expect_value(t, table_entry(image, 98), FREE)
-	testing.expect_value(t, table_entry(image, 100), 101)
-	testing.expect_value(t, table_entry(image, 102), CHAIN_END)
+	testing.expect_value(t, table_entry(image, 289), FREE)
+	testing.expect_value(t, table_entry(image, 290), FREE)
+	testing.expect_value(t, table_entry(image, 292), 293)
+	testing.expect_value(t, table_entry(image, 294), CHAIN_END)
 	cluster, size = entry_of(image, 1)
-	testing.expect_value(t, cluster, 99)
+	testing.expect_value(t, cluster, 291)
 	testing.expect_value(t, size, 10)
 	testing.expect(t, slice.equal(get_file(t, path, "/A.BIN"), data))
-	// The freed clusters come back first, so a second write alternates: 97, 98 and then 103.
+	// The freed clusters come back first, so a second write alternates: 289, 290 and then 295.
 	expect_ok(t, path, "write", host_file("d.bin", data), "/A.BIN")
 	cluster, _ = entry_of(read_image(path), 0)
-	testing.expect_value(t, cluster, 97)
-	testing.expect_value(t, table_entry(read_image(path), 98), 103)
+	testing.expect_value(t, cluster, 289)
+	testing.expect_value(t, table_entry(read_image(path), 290), 295)
 }
 
 @(test)
@@ -72,7 +72,7 @@ write_can_empty_and_refill_a_file :: proc(t: ^testing.T) {
 	cluster, size := entry_of(read_image(path), 0)
 	testing.expect_value(t, cluster, 0)
 	testing.expect_value(t, size, 0)
-	testing.expect_value(t, table_entry(read_image(path), 97), FREE)
+	testing.expect_value(t, table_entry(read_image(path), 289), FREE)
 	expect_ok(t, path, "write", host_file("b.bin", pattern(5)), "/A.BIN")
 	testing.expect(t, slice.equal(get_file(t, path, "/A.BIN"), pattern(5)))
 }
@@ -101,13 +101,13 @@ append_fills_the_last_cluster_before_taking_a_new_one :: proc(t: ^testing.T) {
 	expect_ok(t, path, "put", host_file("head.bin", data[:500]), "/F.BIN")
 	expect_ok(t, path, "append", host_file("tail.bin", data[500:510]), "/F.BIN")
 	image := read_image(path)
-	testing.expect_value(t, table_entry(image, 97), CHAIN_END)
+	testing.expect_value(t, table_entry(image, 289), CHAIN_END)
 	_, size := entry_of(image, 0)
 	testing.expect_value(t, size, 510)
 	expect_ok(t, path, "append", host_file("rest.bin", data[510:]), "/F.BIN")
 	image = read_image(path)
-	testing.expect_value(t, table_entry(image, 97), 98)
-	testing.expect_value(t, table_entry(image, 98), CHAIN_END)
+	testing.expect_value(t, table_entry(image, 289), 290)
+	testing.expect_value(t, table_entry(image, 290), CHAIN_END)
 	testing.expect(t, slice.equal(get_file(t, path, "/F.BIN"), data))
 }
 
@@ -135,7 +135,7 @@ appending_nothing_changes_nothing :: proc(t: ^testing.T) {
 @(test)
 write_and_append_on_a_full_disk_change_nothing :: proc(t: ^testing.T) {
 	path := new_image("wfull.img")
-	free_bytes := 16287 * 512
+	free_bytes := DATA_CLUSTERS * 512
 	expect_ok(t, path, "put", host_file("exact.bin", pattern(free_bytes)), "/EXACT.BIN")
 	one := host_file("one.bin", pattern(1))
 	expect_rejected(t, .Error, "space", path, "write", one, "/NEW.BIN")
@@ -149,7 +149,7 @@ write_and_append_on_a_full_disk_change_nothing :: proc(t: ^testing.T) {
 @(test)
 append_stays_in_the_last_cluster_on_a_full_disk :: proc(t: ^testing.T) {
 	path := new_image("afull.img")
-	free_bytes := 16287 * 512 - 10
+	free_bytes := DATA_CLUSTERS * 512 - 10
 	expect_ok(t, path, "put", host_file("exact.bin", pattern(free_bytes)), "/EXACT.BIN")
 	expect_ok(t, path, "append", host_file("ten.bin", pattern(10)), "/EXACT.BIN")
 	expect_rejected(t, .Error, "space", path, "append", host_file("one.bin", pattern(1)), "/EXACT.BIN")
@@ -176,8 +176,7 @@ write_reports_a_corrupt_old_chain_without_changing_the_image :: proc(t: ^testing
 	path := new_image("wcorrupt.img")
 	expect_ok(t, path, "put", host_file("in.bin", pattern(1500)), "/F.BIN")
 	image := slice.clone(read_image(path), context.temp_allocator)
-	image[512 + 2 * 98] = 97
-	image[512 + 2 * 98 + 1] = 0
+	set_table(image, DATA_START + 1, DATA_START)
 	loop := host_file("loop.img", image)
 	source := host_file("one.bin", pattern(1))
 	expect_rejected(t, .Error, "corrupt", loop, "write", source, "/F.BIN")

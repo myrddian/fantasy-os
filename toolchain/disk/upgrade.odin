@@ -4,17 +4,22 @@ import "core:fmt"
 
 MAX_NESTING :: 64
 
-// upgrade_image rebuilds a v1 image as a v2 image in a new disk. The result equals a freshly formatted
-// v2 image into which every file and directory is created in depth-first walk order, each directory
-// entry before its contents and the entries of a directory in slot order. The counter therefore
-// ends at the number of entries. Deleted slots are dropped, and clusters are allocated afresh.
+// upgrade_image rebuilds a v1 or v2 image as a v3 image in a new disk (spec/disk/fat-v3.md). The
+// result equals a freshly formatted v3 image into which every file and directory is created in
+// depth-first walk order, each directory entry before its contents and the entries of a directory
+// in slot order. Deleted slots are dropped, and clusters are allocated afresh. From v1 the counter
+// ends at the number of entries, so the stamps are 1, 2, ... in walk order. From v2 each entry then
+// gets its old stamp back and the counter its old value.
 upgrade_image :: proc(old: Disk) -> (upgraded: Disk, message: string) {
-	upgraded = Disk{make([]byte, IMAGE_BYTES), VERSION_2}
+	upgraded = Disk{make([]byte, IMAGE_BYTES), VERSION_3}
 	format_image(upgraded)
 	message = copy_directory(old, 0, upgraded, 0, 0)
 	if message != "" {
 		delete(upgraded.data)
 		return {}, message
+	}
+	if old.version == VERSION_2 {
+		copy(upgraded.data[COUNTER_OFFSET:][:4], old.data[COUNTER_OFFSET:][:4])
 	}
 	return upgraded, ""
 }
@@ -27,28 +32,46 @@ copy_directory :: proc(old: Disk, from: Directory, upgraded: Disk, into: Directo
 	if message != "" {
 		return message
 	}
+	// A new directory holds its copies in creation order, after the dot entries of a subdirectory.
+	index := 0 if into == 0 else 2
 	for slot in live {
 		entry := decode_entry(old, slot)
 		if is_dot_entry(entry.name) {
 			continue
 		}
-		if _, valid := parse_name(VERSION_2, name_string(entry.name)); !valid {
-			return fmt.tprintf("%s: name is not valid in FAT v2", name_string(entry.name))
+		if _, valid := parse_name(VERSION_3, name_string(entry.name)); !valid {
+			return fmt.tprintf("%s: name is not valid in FAT v3", name_string(entry.name))
 		}
 		if entry.is_dir {
 			message = copy_subdirectory(old, entry, upgraded, into, depth)
 		} else {
 			message = copy_file(old, entry, upgraded, into)
 		}
+		if message == "" && old.version == VERSION_2 {
+			message = restore_stamp(upgraded, into, index, entry.stamp)
+		}
 		if message != "" {
 			return message
 		}
+		index += 1
 	}
 	return ""
 }
 
+// restore_stamp gives the entry at a slot index of a directory the stamp of the entry it copies.
+restore_stamp :: proc(upgraded: Disk, dir: Directory, index, stamp: int) -> string {
+	slots, message := slots_of(upgraded, dir)
+	if message != "" {
+		return message
+	}
+	entry := decode_entry(upgraded, slots[index])
+	entry.stamp = stamp
+	encode_entry(upgraded, slots[index], entry)
+	return ""
+}
+
 copy_subdirectory :: proc(old: Disk, entry: Entry, upgraded: Disk, into: Directory, depth: int) -> string {
-	if entry.cluster < DATA_START {
+	if entry.cluster < data_start(old) {
 		return fmt.tprintf("%s: corrupt directory entry with first cluster %d", format_name(entry), entry.cluster)
 	}
 	cluster, message := create_directory(upgraded, into, entry.name)

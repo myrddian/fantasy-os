@@ -90,11 +90,11 @@ run :: proc(arguments: []string, out: ^strings.Builder) -> (Failure, string) {
 	return .None, ""
 }
 
-// prepare builds the in-memory disk that a command starts from. A v1 image is accepted only by
-// upgrade. The caller deletes its bytes.
+// prepare builds the in-memory disk that a command starts from. A v1 or v2 image is accepted only
+// by upgrade. The caller deletes its bytes.
 prepare :: proc(image, word: string) -> (work: Disk, failure: Failure, message: string) {
 	if word == "format" {
-		work = Disk{make([]byte, IMAGE_BYTES), VERSION_2}
+		work = Disk{make([]byte, IMAGE_BYTES), VERSION_3}
 		format_image(work)
 		return work, .None, ""
 	}
@@ -104,14 +104,19 @@ prepare :: proc(image, word: string) -> (work: Disk, failure: Failure, message: 
 	}
 	defer delete(original.data)
 	if word == "upgrade" {
-		if original.version != VERSION_1 {
-			return {}, .Error, fmt.tprintf("%s: already a FAT v2 image", image)
+		if original.version == VERSION_3 {
+			return {}, .Error, fmt.tprintf("%s: already a FAT v3 image", image)
 		}
 		upgraded, upgrade_message := upgrade_image(original)
 		return upgraded, .Error if upgrade_message != "" else .None, upgrade_message
 	}
-	if original.version == VERSION_1 {
-		return {}, .Error, fmt.tprintf("%s: a FAT v1 image: run cons32-disk %s upgrade to convert it to v2", image, image)
+	if original.version != VERSION_3 {
+		return {}, .Error, fmt.tprintf(
+			"%s: a FAT v%d image: run cons32-disk %s upgrade to convert it to v3",
+			image,
+			original.version,
+			image,
+		)
 	}
 	work = Disk{make([]byte, IMAGE_BYTES), original.version}
 	copy(work.data, original.data)
@@ -119,8 +124,9 @@ prepare :: proc(image, word: string) -> (work: Disk, failure: Failure, message: 
 }
 
 // execute applies a command other than format and upgrade to a disk in memory. Errors may leave it half changed.
-// prepare never hands it a v1 disk, but the commands stay version-aware, VERSION_1 write paths included:
-// upgrade reads v1 through the same procedures, and the tests build their v1 input images with them.
+// prepare hands it only a v3 disk, but the commands stay version-aware, the v1 and v2 write paths
+// included: upgrade reads v1 and v2 through the same procedures, and the tests build their v1 and v2
+// input images with them.
 execute :: proc(disk: ^Disk, args: []string, options: Options, out: ^strings.Builder) -> (Failure, string) {
 	command, known := command_table(args[0])
 	if !known || args[0] == "format" || args[0] == "upgrade" || len(args) != 1 + command.arguments {

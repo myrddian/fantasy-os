@@ -17,4 +17,4 @@ Reset preserves the medium, as in v6. The device payload holds the whole medium 
 
 ## Image files
 
-A host loads the medium from an image file of exactly 33,554,432 bytes and refuses a file of any other size with a message that names the sizes. Until [FAT v3](../../docs/adr/0020-32mib-disk.md) images replace them, a host also loads an image of 8,388,608 bytes, the v6 medium, followed by zeros. `--disk-out` writes all 33,554,432 bytes.
+A host loads the medium from an image file of exactly 33,554,432 bytes and refuses a file of any other size, the 8,388,608 bytes of the v6 medium included, with a message that names both sizes. `--disk-out` writes all 33,554,432 bytes. The file system on the medium is [FAT v3](../disk/fat-v3.md).

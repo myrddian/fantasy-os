@@ -50,7 +50,7 @@ The Phase 3 demo halts after 85 clocks. The monitor shows native instruction dis
 
 `make demo-phase4` runs the terminating peripheral demo in the monitor and writes `build/devices.ppm`, `build/devices.wav` and `build/devices.img`. The [MMIO specification](spec/devices/mmio-v7.md) covers the current device map, including eight sample channels, eight SID-style synth voices, 2 MiB of private sample RAM, and interrupt source 5 for sample end events.
 
-The monitor accepts `--disk FILE` to load a 32 MiB image and `--disk-out FILE` to export the full 32 MiB medium. Until FAT v3 images replace them, an 8 MiB image also loads, followed by zeros, and any other size is refused. Use `--frame FILE` for a PPM at the selected RASTER size (it includes the text plane when visible under MODE), `--text FILE` for the 80 × 30 text grid as 30 UTF-8 lines and `--wav FILE` for the entire run as signed 16-bit stereo PCM at 44,100 Hz, up to 60 seconds. All paths are supplied on the host command line. The guest operates on the emulated devices.
+The monitor accepts `--disk FILE` to load a 32 MiB image and `--disk-out FILE` to export the full 32 MiB medium. An image of any other size is refused. Use `--frame FILE` for a PPM at the selected RASTER size (it includes the text plane when visible under MODE), `--text FILE` for the 80 × 30 text grid as 30 UTF-8 lines and `--wav FILE` for the entire run as signed 16-bit stereo PCM at 44,100 Hz, up to 60 seconds. All paths are supplied on the host command line. The guest operates on the emulated devices.
 
 WAV recording drains the audio queue as the machine runs. A recording started with `--restore` begins with any queued frames in the snapshot. A snapshot saved during a WAV recording has an empty audio queue.
 
@@ -427,7 +427,7 @@ EOF
 
 ## Disk images
 
-The 8 MiB block medium holds a FAT-simple file system with nested directories. The kernel and the tool use version 2, which has 40-byte case-insensitive names and a change stamp on every entry ([spec](spec/disk/fat-v2.md)). Version 1, with 8.3 names ([spec](spec/disk/fat-v1.md)), is read only by `upgrade`. `cons32-disk` builds and edits image files that the monitor and desktop load as the medium:
+The 32 MiB block medium holds a FAT-simple file system with nested directories. The kernel and the tool use version 3 ([spec](spec/disk/fat-v3.md)), the 32 MiB geometry of version 2, which has 40-byte case-insensitive names and a change stamp on every entry ([spec](spec/disk/fat-v2.md)). Versions 1, with 8.3 names ([spec](spec/disk/fat-v1.md)), and 2 are 8 MiB images, read only by `upgrade`. `cons32-disk` builds and edits image files that the monitor and desktop load as the medium:
 
 ```sh
 build/cons32-disk disk.img format
@@ -440,7 +440,7 @@ build/cons32-disk disk.img get /SYS/PRINT.C32N out.c32n
 build/cons32-disk disk.img rename /SYS/LOG.TXT /Old-log.txt
 build/cons32-disk disk.img rm /SYS/PRINT.C32N
 build/cons32-disk disk.img ls -l /
-build/cons32-disk old-v1.img upgrade
+build/cons32-disk old-v2.img upgrade
 ```
 
 `put` creates a file, `write` creates or replaces one, `append` extends one and `rename` moves one (the spec fixes which clusters and slots each uses). Every change is written to a copy that replaces the image only on success, so a failed command leaves the image unchanged.

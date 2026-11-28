@@ -30,6 +30,7 @@
   - New semantics go in `spec/abi/kernel-v5.md`, which kernel-v4 points to as its successor.
   - New calls are appended at the end of `kernel/exports.c`, in the order ADR 0024 lists them.
 - **Bare-metal programs** without the kernel keep `compiler/runtime/console.c` unchanged. `Panic` keeps writing text RAM directly.
+- **High-level code only.** Plain C with no calling-convention, frame or ISA assumptions: no `__builtin_rdctx` frame reads, no hand-written native or microcode, no inline machine words. The CPU ABI and compiler optimisations will change soon.
 - Commit trailer: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ## Review Focus

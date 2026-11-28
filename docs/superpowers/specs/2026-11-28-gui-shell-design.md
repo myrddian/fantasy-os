@@ -48,6 +48,7 @@ These would count as failures even if everything else worked:
 - **Hardware and runtime:** the 1024 × 768 display (ADR 0013), the Blitter and Copper (ADR 0017), and the guest graphics and sound libraries LIBGFX and LIBSND (ADR 0020). The Lisp world (ADR 0018) already reaches them through `GFX.LSP` and `SND.LSP` (`device-call`).
 - **Current memory model:** the ADR 0016 layout, the C library linked into each program, and `ProgramLock` (Plans M2 and U4).
 - **Languages:** C or HolyC32 for software, Odin for hosts.
+- **High-level code only.** The shell, the consoles, interop and the utilities are plain C, HolyC32 and Lisp, with no dependence on the CPU calling convention, frame layout or encoding. That rules out reading frames or return addresses, hand-written native code or microcode, and inline machine words. The CPU ABI changes in a few PRs, and the compilers, Lisp included, will optimise more aggressively. Code that has to be machine-specific lives only in a small, named kernel arch layer.
 - **Compatibility** with old formats is not required yet.
 - **Process:**
   - Every change needs its spec and an ADR where it reverses or extends an architecture decision.

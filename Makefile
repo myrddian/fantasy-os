@@ -39,7 +39,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
         test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-native-cache test-lisp-demos test-lisp-conditions test-lisp-band \
         test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
-        test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-console clean \
+        test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-console bench-blocks clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
         demo-synth demo-copper-blitter test-robo-soccer test-emulator-performance
 
@@ -136,6 +136,14 @@ build/cons32-consolebench: $(MACHINE_SOURCES) $(wildcard tools/consolebench/*.od
 
 bench-console: build/cons32-consolebench build/kernel-console-bench.c32n
 	build/cons32-consolebench build/kernel-console-bench.c32n
+
+# The block-operation bench: edges and host time against the ADR 0029 targets. A measurement for
+# tuning the microcode, in no test target, and it always exits 0.
+build/cons32-blockbench: $(MACHINE_SOURCES) $(wildcard tools/blockbench/*.odin) build/libcons32.a
+	$(ODIN) build tools/blockbench $(ODIN_FLAGS) $(ODIN_STYLE) -vet -o:speed -out:$@
+
+bench-blocks: build/cons32-blockbench
+	build/cons32-blockbench
 
 demo: build/cons32-monitor
 	build/cons32-monitor

@@ -97,16 +97,23 @@ Timing is measured during development, not checked as validation (owner, 2026-11
 
 **Targets.** These guide the work. If one is out of reach, the measured numbers and the reason go into this ADR.
 
-| Measure | Today | Target |
-| --- | ---: | ---: |
-| MOVEW, each further word, RAM to RAM | about 26 | ≤ 9 |
-| MOVEW, each further word, RAM to draw page | about 27 | ≤ 10 |
-| FILLW, each further word | about 21 | ≤ 5 |
-| MOVEW, 1 unit, including dispatch | 118 | ≤ 70 |
-| MOVER, 320 × 240 bytes, RAM to draw page | about 520,000 as row MOVEWs | ≤ 200,000 |
-| MOVEK, each further byte, RAM to draw page | none | ≤ 10 |
-| Longest span without an interrupt point | 937 | ≤ 937 |
-| `test-emulator-performance` guest MHz | 23.42 duel, 24.21 panel | no lower |
+| Measure | Today | Baseline | Target |
+| --- | ---: | ---: | ---: |
+| MOVEW, each further word, RAM to RAM | about 26 | 26.00 | ≤ 9 |
+| MOVEW, each further word, RAM to draw page | about 27 | 26.00 | ≤ 10 |
+| FILLW, each further word | about 21 | 21.00 | ≤ 5 |
+| MOVEW, 1 unit, including dispatch | 118 | 118 | ≤ 70 |
+| MOVER, 320 × 240 bytes, RAM to draw page | about 520,000 as row MOVEWs | no MOVER yet | ≤ 200,000 |
+| MOVEK, each further byte, RAM to draw page | none | no MOVEK yet | ≤ 10 |
+| Longest span without an interrupt point | 937 | 937 | ≤ 937 |
+| `test-emulator-performance` guest MHz | 23.42 duel, 24.21 panel | 38.85 duel, 39.92 panel | no lower |
+
+**Baseline** (Task 1, `make bench-blocks` and `make test-emulator-performance` run alone on the owner's Mac, 2026-11-29, before any microcode change).
+
+- The per-word figures are the edges inside a 32-unit chunk, `(edges for 32 units − edges for 2) / 30`. Over a 4,096-unit block, which adds one chunk re-dispatch every 32 units, the averages are 29.26 (MOVEW RAM to RAM), 29.13 (to the draw page) and 23.54 (FILLW).
+- MOVEW 1, 2, 32 and 33 units, RAM to RAM, are 118, 144, 924 and 937 + 118 edges. The bench reproduces the exact table the old `measure_block` checked for MOVEW, MOVEB, FILLW, FILLB and OUTW.
+- Host time per MiB moved, 4,096 units, the headless batched loop (these depend on the machine; compare runs on the same one): MOVEW RAM to RAM 176 ms, to the draw page 172 ms; MOVEB RAM 650 ms, draw page 676 ms; FILLW RAM 140 ms, draw page 141 ms; FILLB RAM 554 ms, draw page 559 ms; OUTW 169 ms.
+- The guest MHz rose from the "Today" column because it was measured at an earlier, slower host load; treat the Baseline column as the reference for later tasks.
 
 ## Consequences
 

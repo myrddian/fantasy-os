@@ -22,6 +22,8 @@ const char options_usage[] =
     "  --isa=5.1 write a native ISA v5.1 image or object\n"
     "  --frameless-leaves  omit eligible private leaf frames in a --compile-all native image\n"
     "  --inline-static-leaves  inline eligible private calls in a --compile-all native image\n"
+    "  --verify-loop-stacks  report pre-layout loop proofs in a --compile-all native image\n"
+    "  --cache-loop-locals  carry one eligible local in a --compile-all native loop\n"
     "  -nostart  leave out the runtime's start.c: the program defines _start; in an object,\n"
     "            __cc_entry calls _start\n";
 
@@ -94,6 +96,10 @@ static int parse_option(Options *opt, int argc, char **argv, int i)
         opt->frameless_leaves = 1;
     } else if (strcmp(arg, "--inline-static-leaves") == 0) {
         opt->inline_static_leaves = 1;
+    } else if (strcmp(arg, "--verify-loop-stacks") == 0) {
+        opt->verify_loop_stacks = 1;
+    } else if (strcmp(arg, "--cache-loop-locals") == 0) {
+        opt->cache_loop_locals = 1;
     } else if (strncmp(arg, "--isa=", 6) == 0) {
         return parse_isa(opt, arg + 6);
     } else if (strcmp(arg, "-I") == 0 || strcmp(arg, "-o") == 0) {
@@ -127,6 +133,13 @@ static int check_combinations(Options *opt)
         const char *mode = opt->frameless_leaves ? "--frameless-leaves" : "--inline-static-leaves";
 
         diag_error(NULL, 0, 0, "%s needs --compile-all and no -c", mode);
+        return 0;
+    }
+    if ((opt->verify_loop_stacks || opt->cache_loop_locals) &&
+        (!opt->compile_all || opt->object || opt->check_only || opt->preprocess_only)) {
+        const char *mode = opt->verify_loop_stacks ? "--verify-loop-stacks" : "--cache-loop-locals";
+
+        diag_error(NULL, 0, 0, "%s needs --compile-all native code generation", mode);
         return 0;
     }
     /* Layout-aware kernels use v4 or later object code (spec/abi/elf-v1.md). */

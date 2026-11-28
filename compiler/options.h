@@ -27,6 +27,8 @@ typedef struct Options {
     int no_start; /* -nostart: leave compiler/runtime/start.c out, the program defines _start */
     int frameless_leaves; /* --frameless-leaves: omit eligible private C32N leaf frames */
     int inline_static_leaves; /* --inline-static-leaves: inline eligible private C32N calls */
+    int verify_loop_stacks; /* --verify-loop-stacks: report pre-layout proof and keep the output */
+    int cache_loop_locals; /* --cache-loop-locals: opt-in private structured loop cache */
     const char *output;
     const char *includes[MAX_INCLUDES + 2]; /* then the runtime or system directory and NULL */
     int include_count;

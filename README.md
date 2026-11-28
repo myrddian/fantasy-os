@@ -262,6 +262,8 @@ cons32cc --compile-all [-HC | -std=c] [-c | -S | -E] [--check] [--isa=3|4] [-nos
 | `-I dir` | Add an include directory, searched before the runtime headers |
 | `--frameless-leaves` | Allow eligible private leaves in `--compile-all` native images to omit their physical frames. [Frame rules](spec/abi/c-calling-v1.md#private-frameless-leaves) |
 | `--inline-static-leaves` | Inline eligible private integer calls in `--compile-all` native images. [Inlining rules](spec/abi/c-calling-v1.md#inlined-private-calls) |
+| `--verify-loop-stacks` | Report loop stack proofs and candidate locals to stderr for `--compile-all` native code generation. Adds diagnostics without changing output. |
+| `--cache-loop-locals` | Keep one initialized integer local on the stack in eligible private loops in `--compile-all` native images. [Loop cache rules](spec/abi/c-calling-v1.md#cached-loop-locals) |
 | `-o out` | Name the output. The default is the stem plus `.o` per file, `a.c32n` with `--compile-all`, `a.s32` with `-S` and `a.o` with `--compile-all -c` |
 
 With `--compile-all` the files given form one program, and one program may mix both dialects. Diagnostics are `file:line:col: error: message` on standard error, up to 20 before the compiler stops, and the exit status is 0 on success and 1 on any error.

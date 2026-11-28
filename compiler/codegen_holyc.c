@@ -7,6 +7,9 @@
  * then the opcode. */
 void gen_native(Gen *g, Node *n)
 {
+    if (g->loop_stack != NULL) {
+        g->loop_stack->raw_native = 1;
+    }
     if ((Op)n->value == OP_RDCTX) {
         gen_imm(g, OP_RDCTX, n->lhs->value); /* the operand word, a constant code */
         return;

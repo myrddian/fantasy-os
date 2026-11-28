@@ -41,13 +41,13 @@ an independent observable check as well as a source review.
 | ND02 | Deterministic workloads, bench target and recorded baseline | Coordinator | `native_profile_reviewer` | Finished |
 | ND02R | Reconcile division lowering with GitHub main and refresh benchmarks | `native_profile_implementer` | `native_profile_reviewer` | Finished |
 | ND03 | Fold the console row width at compilation | `native_facts_auditor` | `native_profile_reviewer` | Finished |
-| ND04 | Stack allocation and block/loop stack scheduling | `native_facts_auditor` | `native_profile_implementer` | Straight-line slice reviewed |
-| ND04V | Verify pre-layout loop edges, stack effects and cache safety | `loop_verifier_implementer` | `native_profile_reviewer` | In implementation |
-| ND04C | Carry one frame-coherent local in an opt-in C32N loop | Pending | `native_profile_reviewer` | Planned |
+| ND04 | Reuse stack values in straight-line code before carrying locals across loops | `native_facts_auditor` | `native_profile_implementer` | Finished |
+| ND04V | Verify pre-layout loop edges, stack effects and cache safety | `loop_verifier_implementer` | `native_profile_reviewer` | Finished |
+| ND04C | Carry one frame-coherent local in an opt-in C32N loop | `loop_verifier_implementer` with runtime fixtures by `native_profile_implementer` | `native_profile_reviewer` | Finished |
 | ND05 | Constant division and remainder | `native_profile_implementer` | `native_profile_reviewer` | Finished |
 | ND06 | Frameless eligible leaf functions and small static inlining | `native_profile_reviewer` | `native_profile_implementer` | Finished |
-| ND07 | Measured peephole rules | `native_facts_auditor` | `native_profile_implementer` | Measured rule delivered |
-| ND08 | Reviewed native ISA design and ADR 0024 | Pending | Pending | Planned |
+| ND07 | Measured peephole rules | `native_facts_auditor` | `native_profile_implementer` | Finished |
+| ND08 | Reviewed native ISA design and ADR 0024 | `native_profile_implementer` | `native_profile_reviewer` | In design |
 | ND09 | Narrow fetch change, packed dispatch, traps, control flow, snapshots and hardware ABI | Pending | Pending | Planned |
 | ND10 | Packed assembly and disassembly, C/HolyC32 emission, linking and host debugging | Pending | Pending | Planned |
 | ND11 | Kernel, guest Lisp compiler and native modules, new system disk | Pending | Pending | Planned |
@@ -145,3 +145,26 @@ The same host profiler and workload windows measured guest artifacts rebuilt fro
 | `fib(20)` | 1,707,196 | 1,680,136 | 1.59% |
 | Sound channel | 132,534 | 105,678 | 20.26% |
 | Lisp seed list | 5,123,497 | 5,121,658 | 0.04% |
+
+ND04V was independently approved as joined tree
+`590667fc7a98c4e3abc25908cd90a7d2b7fe5582`, with patch SHA-256
+`f7da279c073fec0575baa3e6ed834226b4657d47a63ad79061494ddab000ac2d`.
+`--verify-loop-stacks` reports its proof and eligibility separately and preserves every
+output byte. The reviewer exercised malformed joins, a zero-net shuffle with too few
+operands, outside branches and static data references, code addends, unreachable preheaders,
+and unknown calls. C cases checked initialization, escape, pointer provenance and
+break/continue. The verifier selected the mixed workload's inner sort index `j` and declined
+the enclosing nested loop and unproven pointer loops. The joined candidate passed the
+structure check, focused verifier suite and compiler self-check.
+
+ND04C was independently approved as joined tree
+`61cb080970f6d3035b5d4a761fe0bb1d990557a4`. On native v5.1, `--cache-loop-locals` reduced
+the mixed workload from 2,146,959 to 1,871,803 edges (12.82%) and `LDL` from 99,618 to 30,573.
+Both builds used 16,600 image bytes and executed 22,042 `STL` operations. The result and
+final data and return stacks matched. The independent review checked the additional word
+at each live cache, unchanged ineligible output, reassembled output, image-capacity fallback,
+completed frame stores, and exact snapshot continuation. A separate guest exercised a
+timer interrupt, an actual switch to a second stack, return to the precise loop header,
+and reason-2 boundaries that match the one-word budget. Its ordered writes, four exit
+patterns and frame observations passed, and it saved 256 edges on a 2,302-edge baseline.
+The full `make test` suite passed with both loop-stack deliverables and the runtime fixture.

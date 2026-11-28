@@ -53,7 +53,7 @@ By default, every compiled function begins with `ENTER m` and leaves through `LE
 - **Parameters.** Right after `ENTER`, and after the variadic copy below, the callee pops its arguments into frame slots with `STL`, last word first, then the result pointer, if any, into its own slot. A record parameter's word k lands at slot + 4k, which makes the slot a copy of the record.
 - **Locals.** Every automatic object lives in the frame: parameters, block-scope variables, compound literals, the hidden buffers for record results, and compiler temporaries. Each gets a slot of ⌈size / 4⌉ words at a 4-byte-aligned address below FP. `LEAL` gives its real RAM address, so taking the address of any local is valid for the object's lifetime. A narrow scalar occupies the low bytes of its slot and is always accessed through `LEAL` and a narrow load or store.
 - **Slot order** is private to the function: callers, debuggers and the runtime may rely only on the saved FP chain at FP and the return address at FP + 4. Code generator v1 assigns slots downward from FP − 4 in the order of the function's locals list, parameters first.
-- **The data stack** holds only expression temporaries. Between two statements a function's own part of the data stack is empty, so `break`, `continue`, `goto` and `return` never leave words behind.
+- **The data stack** normally holds expression temporaries only. Between statements its part owned by a function is empty, except for the opt-in [cached loop local](#cached-loop-locals).
 
 ### Private frameless leaves
 
@@ -83,6 +83,27 @@ The compiler still emits the function for indirect callers and address uses. The
 step over calls that remain. It reports inlined instructions at the caller's addresses, without
 a call frame for the inlined expression. This option and private frameless leaves can be selected
 independently. The default compiler output and ELF object calling convention use ordinary calls.
+
+### Cached loop locals
+
+`--compile-all --cache-loop-locals` can carry one initialized, word-sized integer local or
+parameter beneath a private loop's expression temporaries. The compiler verifies direct control
+flow, frame-slot ownership and the temporary depths at joins before using the cache. Loads at
+depths zero and one can use `DUP` and `OVER`. Deeper loads still use `LDL`. Each supported
+update keeps its original `STL` to the frame slot, so the frame value is coherent after the
+write. The loop's false condition and its `break` statements go through a `DROP` cleanup.
+A `continue` leaves the cache live.
+
+The mode uses at most one extra data-stack word above the ordinary compiled depth in an active
+region. Trap reason 2 can occur earlier where that word exhausts the data stack. Interrupt
+and task-switch code that preserves the logical data stack preserves the cache with it. A
+debugger can read the frame slot after the source write completes. Programs in this mode
+require that the debugger leave DSP and the live cache's frame slot alone until cleanup.
+
+Pointers without declared-object provenance, escaping candidate addresses, volatile accesses,
+unmodelled control transfers, native intrinsics, context observers and calls inside a candidate
+region prevent caching. Generated code uses the normal convention for declined loops, default
+builds, public functions, runtime functions, interrupt handlers and ELF objects.
 
 ### Records in memory
 

@@ -89,6 +89,11 @@ static void gen_function(Gen *g, Obj *fn)
 
     g->fn = fn;
     g->frame = 0;
+    if (g->loop_stack != NULL) {
+        g->loop_stack->function_begin = g->im->count;
+        g->loop_stack->function_first = g->loop_stack->count;
+        g->loop_stack->raw_native = 0;
+    }
     for (local = fn->locals; local != NULL; local = local->next) {
         g->slots[local->id] = gen_frame_alloc(g, local->type->size);
     }
@@ -110,6 +115,9 @@ static void gen_function(Gen *g, Obj *fn)
     g->im->code[enter].imm = g->frame;
     if (g->frameless_leaves) {
         gen_omit_leaf_frame(g, enter);
+    }
+    if (g->loop_stack != NULL) {
+        loop_stack_end_function(g->loop_stack, g->im->count);
     }
     g->fn = NULL;
 }
@@ -196,9 +204,10 @@ static void gen_program(Gen *g)
 }
 
 int codegen(Program *p, Image *out, int object, int no_start, int frameless_leaves,
-            int inline_static_leaves)
+            int inline_static_leaves, int verify_loop_stacks, int cache_loop_locals)
 {
     Gen g;
+    LoopStacks loops;
     int i;
 
     memset(&g, 0, sizeof g);
@@ -208,6 +217,11 @@ int codegen(Program *p, Image *out, int object, int no_start, int frameless_leav
     g.no_start = no_start;
     g.frameless_leaves = frameless_leaves;
     g.inline_static_leaves = inline_static_leaves;
+    if (verify_loop_stacks || cache_loop_locals) {
+        memset(&loops, 0, sizeof loops);
+        loops.active = -1;
+        g.loop_stack = &loops;
+    }
     g.ids = malloc(sizeof *g.ids * (size_t)(p->next_id + 1));
     g.slots = malloc(sizeof *g.slots * (size_t)(p->next_id + 1));
     if (g.ids == NULL || g.slots == NULL) {
@@ -223,7 +237,17 @@ int codegen(Program *p, Image *out, int object, int no_start, int frameless_leav
     check_links(&g);
     if (diag_count() == 0) {
         gen_program(&g);
-        peephole(out);
+        if (verify_loop_stacks) {
+            gen_loop_stack_report(&g);
+        }
+        if (cache_loop_locals && loops.count > 0) {
+            gen_loop_stack_cache(&g);
+        } else {
+            peephole(out, NULL);
+        }
+        if (g.loop_stack != NULL) {
+            free(loops.regions);
+        }
     }
     if (diag_count() == 0 && !image_layout(out)) {
         diag_error(NULL, 0, 0, "program does not fit below address 0x00C00000");

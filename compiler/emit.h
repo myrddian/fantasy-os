@@ -82,7 +82,9 @@ uint32_t image_operand(const Image *im, int i);
 int insn_size(const Insn *in);
 
 /* peephole.c: local rewrites of the finished list, run before image_layout. */
-void peephole(Image *im);
+/* An optional map records positions before original entries and at the end. Only labels and
+ * the end sentinel are stable anchors because later rewrites can remove other entries. */
+void peephole(Image *im, int *positions);
 
 /* image.c: the C32N image of native ISA version 2 or 3. */
 void image_write_c32n(Image *im, Buffer *b, int version);

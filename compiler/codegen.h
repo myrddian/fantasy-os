@@ -17,8 +17,10 @@
  * With no_start set (-nostart) the program must define _start, which the startup code calls.
  * With frameless_leaves set, private native-image leaves may omit their physical frame.
  * With inline_static_leaves set, eligible direct private calls emit their scalar return value.
+ * With verify_loop_stacks set, report loop proofs without changing the generated instructions.
+ * With cache_loop_locals set, rewrite supported private native-image loops with one cache word.
  */
 int codegen(Program *p, Image *out, int object, int no_start, int frameless_leaves,
-            int inline_static_leaves);
+            int inline_static_leaves, int verify_loop_stacks, int cache_loop_locals);
 
 #endif

@@ -183,7 +183,7 @@ static int ends_flow(Op op)
     return op == OP_JMP || op == OP_JMPI || op == OP_RET || op == OP_IRET || op == OP_HALT;
 }
 
-void peephole(Image *im)
+void peephole(Image *im, int *positions)
 {
     int n = 0;
     int dead = 0;
@@ -192,6 +192,9 @@ void peephole(Image *im)
     for (i = 0; i < im->count; i++) {
         Insn in = im->code[i];
 
+        if (positions != NULL) {
+            positions[i] = n;
+        }
         if (in.op == OP_LABEL || in.op == OP_WORD || in.fixed) {
             dead = 0;
         } else if (dead) {
@@ -199,11 +202,17 @@ void peephole(Image *im)
         }
         if (in.op == OP_LABEL) {
             fall_through(im->code, &n, in.ref);
+            if (positions != NULL) {
+                positions[i] = n;
+            }
         }
         im->code[n++] = in;
         while (rewrite_tail(im->code, &n)) {
         }
         dead = n > 0 && ends_flow(im->code[n - 1].op) && !im->code[n - 1].fixed;
+    }
+    if (positions != NULL) {
+        positions[im->count] = n;
     }
     im->count = n;
 }

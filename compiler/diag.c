@@ -118,6 +118,21 @@ void diag_verror(const char *file, int line, int col, const char *fmt, va_list a
     }
 }
 
+void diag_note(const char *file, int line, int col, const char *fmt, ...)
+{
+    Line out;
+    va_list args;
+
+    out.length = 0;
+    put_position(&out, file, line, col);
+    va_start(args, fmt);
+    put_formatted(&out, fmt, args);
+    va_end(args);
+    put_char(&out, '\n');
+    out.text[out.length] = '\0';
+    sys_diag(out.text);
+}
+
 int diag_count(void)
 {
     return error_count;

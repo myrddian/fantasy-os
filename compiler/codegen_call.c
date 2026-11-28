@@ -146,6 +146,9 @@ void gen_va_arg(Gen *g, Node *n)
     const Type *t = n->type;
     uint32_t step = type_is_record(t) ? ((uint32_t)t->size + 3u) & ~3u : 4u;
 
+    if (g->loop_stack != NULL) {
+        loop_stack_unsafe_memory(g->loop_stack);
+    }
     gen_addr(g, n->lhs);
     gen_op(g, OP_DUP);
     gen_op(g, OP_LOAD);

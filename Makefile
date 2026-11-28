@@ -31,8 +31,9 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
 
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
-        test-console test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime \
-        test-kernel test-kernel-checkpoint test-kernel-v5.1 test-kernel-timing test-ld ld-selfcheck \
+        test-console test-compiler test-compiler-loop-cache test-compiler-loop-cache-runtime \
+        test-compiler-loop-stack test-sound test-graphics test-copper-blitter \
+        compiler-selfcheck test-runtime test-kernel test-kernel-checkpoint test-kernel-v5.1 test-kernel-timing test-ld ld-selfcheck \
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
         test-tools test-tools-text test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
         test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-video test-gfx-demos \
@@ -245,7 +246,29 @@ test-console: build/cons32-monitor build/cons32-mcp $(CONSOLE_PROGRAMS)
 build/elflink: $(wildcard tests/compiler/elflink/*.c tests/compiler/elflink/*.h) | build
 	$(CC) $(CFLAGS) $(C17_FLAGS) $(wildcard tests/compiler/elflink/*.c) -o $@
 
-test-compiler: build/cons32cc build/cons32-monitor build/cons32-native build/elflink
+LOOP_STACK_TEST_SOURCES = tests/compiler/loop_stack/flow_test.c compiler/emit.c \
+                          compiler/loop_stack_index.c compiler/loop_stack_entries.c \
+                          compiler/loop_stack_flow.c compiler/loop_stack_rewrite.c
+
+build/compiler-loop-stack-test: $(LOOP_STACK_TEST_SOURCES) $(COMPILER_HEADERS) | build
+	$(CC) $(CFLAGS) $(C99_FLAGS) -Icompiler $(LOOP_STACK_TEST_SOURCES) -o $@
+
+test-compiler-loop-stack: build/cons32cc build/compiler-loop-stack-test
+	build/compiler-loop-stack-test
+	sh tests/compiler/run_loop_stack.sh build/cons32cc
+
+test-compiler-loop-cache: build/cons32cc build/cons32-monitor build/cons32-native
+	sh tests/compiler/run_loop_cache.sh build/cons32cc build/cons32-monitor build/cons32-native
+
+build/compiler-loop-cache-test: $(MACHINE_SOURCES) build/libcons32.a \
+                                $(wildcard tests/integration/loop-cache/*.odin)
+	$(ODIN) build tests/integration/loop-cache $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:$@
+
+test-compiler-loop-cache-runtime: build/cons32cc build/cons32-native build/compiler-loop-cache-test
+	sh tests/integration/loop-cache.sh build/cons32cc build/cons32-native build/compiler-loop-cache-test
+
+test-compiler: build/cons32cc build/cons32-monitor build/cons32-native build/elflink \
+               test-compiler-loop-stack test-compiler-loop-cache test-compiler-loop-cache-runtime
 	sh tests/compiler/run.sh build/cons32cc build/cons32-monitor build/cons32-native build/elflink
 
 # The compiler compiles itself in C mode. The image must load, start and reach its first host request.

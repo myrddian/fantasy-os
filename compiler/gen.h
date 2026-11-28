@@ -2,6 +2,7 @@
 #define CONS32_COMPILER_GEN_H
 
 #include "codegen.h"
+#include "loop_stack.h"
 
 /*
  * Code generator internals, shared by the codegen*.c files. Conventions:
@@ -53,6 +54,7 @@ typedef struct Gen {
     int no_start; /* -nostart: the program must define _start */
     int frameless_leaves;
     int inline_static_leaves;
+    LoopStacks *loop_stack;
 } Gen;
 
 /* codegen.c */

@@ -159,6 +159,9 @@ static void gen_loop(Gen *g, Node *n)
     if (n->kind == ND_FOR && n->for_init != NULL) {
         gen_stmt(g, n->for_init);
     }
+    if (g->loop_stack != NULL) {
+        loop_stack_open(g->loop_stack, g->fn, n, top, next, end);
+    }
     gen_push_jump(g, n, end, next);
     gen_label(g, top);
     if (n->kind != ND_DO && n->cond != NULL) {
@@ -175,6 +178,9 @@ static void gen_loop(Gen *g, Node *n)
     gen_jump(g, OP_JMP, top);
     gen_label(g, end);
     g->jump_count--;
+    if (g->loop_stack != NULL) {
+        loop_stack_close(g->loop_stack);
+    }
 }
 
 static void gen_labeled(Gen *g, Node *n)

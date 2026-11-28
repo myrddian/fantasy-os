@@ -9,6 +9,9 @@ int gen_is_word(const Type *t)
 
 void gen_load(Gen *g, const Type *t)
 {
+    if (g->loop_stack != NULL && t->is_volatile) {
+        loop_stack_unsafe_memory(g->loop_stack);
+    }
     if (t->kind == TY_BOOL || (t->kind == TY_CHAR && t->is_unsigned)) {
         gen_op(g, OP_LOADB);
     } else if (t->kind == TY_CHAR) {
@@ -23,6 +26,9 @@ void gen_load(Gen *g, const Type *t)
 /* value addr -> (nothing) */
 void gen_store(Gen *g, const Type *t)
 {
+    if (g->loop_stack != NULL && t->is_volatile) {
+        loop_stack_unsafe_memory(g->loop_stack);
+    }
     if (t->size == 1) {
         gen_op(g, OP_STOREB);
     } else if (t->size == 2) {
@@ -66,6 +72,9 @@ void gen_addr(Gen *g, Node *n)
 {
     switch (n->kind) {
     case ND_VAR:
+        if (g->loop_stack != NULL && n->obj->is_device) {
+            loop_stack_unsafe_memory(g->loop_stack);
+        }
         if (n->obj->is_local) {
             gen_imm(g, OP_LEAL, (uint32_t)gen_slot(g, n->obj));
         } else {
@@ -73,6 +82,10 @@ void gen_addr(Gen *g, Node *n)
         }
         return;
     case ND_DEREF:
+        if (g->loop_stack != NULL && g->loop_stack->active >= 0 &&
+            !loop_stack_declared_pointer(n->lhs)) {
+            loop_stack_unsafe_memory(g->loop_stack);
+        }
         gen_expr(g, n->lhs);
         return;
     case ND_MEMBER:

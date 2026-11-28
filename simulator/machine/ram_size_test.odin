@@ -12,7 +12,7 @@ MIB_32 :: 0x02000000
 @(private = "file")
 RAM_SIZE_REGISTER :: 0xF005D000
 
-// Runs a v2 builder on a fresh machine of ram_bytes and returns the final state.
+// Runs a packed builder on a fresh machine of ram_bytes and returns the final state.
 @(private = "file")
 run_sized :: proc(t: ^testing.T, builder: ^Builder, ram_bytes: u32, loc := #caller_location) -> State {
 	system: Machine
@@ -20,7 +20,7 @@ run_sized :: proc(t: ^testing.T, builder: ^Builder, ram_bytes: u32, loc := #call
 		return {}
 	}
 	defer destroy(&system)
-	builder.version = 2
+
 	return run_native(t, &system, finish(builder))
 }
 
@@ -115,7 +115,7 @@ parse_ram_mib_bounds :: proc(t: ^testing.T) {
 }
 
 @(test)
-snapshot_v11_round_trips_at_32_mib :: proc(t: ^testing.T) {
+snapshot_v12_round_trips_at_32_mib :: proc(t: ^testing.T) {
 	system, fork, small: Machine
 	if !testing.expect(t, init(&system, ram_bytes = MIB_32)) {
 		return
@@ -135,7 +135,7 @@ snapshot_v11_round_trips_at_32_mib :: proc(t: ^testing.T) {
 	defer delete(snapshot)
 	testing.expect_value(t, len(snapshot), 40_384_780 + MIB_32)
 	testing.expect(t, save_snapshot(&system, snapshot))
-	testing.expect_value(t, string(snapshot[:12]), "C32S\x0b\x00\x00\x00\x00\x00\x00\x02")
+	testing.expect_value(t, string(snapshot[:12]), "C32S\x0c\x00\x00\x00\x00\x00\x00\x02")
 	testing.expect(t, restore_snapshot(&fork, snapshot))
 	testing.expect(t, inspect(&fork) == inspect(&system))
 	expect_ram(t, &fork, MIB_32 - 4, {0xA5A5A5A5})

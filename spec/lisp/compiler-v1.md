@@ -2,9 +2,10 @@
 
 The Lisp compiler's input is an ordered list of source forms. The compiler expands forms,
 assigns lexical slots, lowers calls and branches to continuation entries, and chooses the native
-instructions and typed relocations. Guest C packs the supplied words, validates and installs the
+instructions and typed relocations. Word indexes are internal to this compiler representation.
+Guest C assigns packed byte offsets, shortens in-range branches, validates and installs the
 result, and provides the runtime entry bridges below. The module format is
-[C32M v1](band-v1.md#native-modules-and-the-compiler-rebuild-artifact).
+[C32M v2](../abi/packed-native-v6.md#lisp-modules-and-disk).
 
 ## Entries and frame slots
 
@@ -33,10 +34,11 @@ extended lambda lists and arity errors follow the normal apply path.
 
 For a kind 2 relocation, the operand is the address of the ordinal's bridge. An entry calls the
 bridge with `LIT address` and `CALLI`, or transfers to it with a tail entry's `JMP`. Bridges use
-the C calling ABI and consume all their inputs. Only ordinals 2, 3, 4, and 20 through 23 are valid
-`JMP` destinations. Ordinals 20 through 23 are exclusive to tail entries. An entry must supply
-the exact number of literal arguments for its bridge. Framed branches cannot target tail entry
-words.
+the C calling ABI and consume all their inputs. Both bridge address forms use a long instruction
+with a kind 2 relocation at its operand byte offset. Only ordinals 2, 3, 4, and 20 through 23 are
+valid `JMP` destinations. Ordinals 20 through 23 are exclusive to tail entries. A tail entry
+must supply the exact number of `LIT` arguments for its bridge using short or long encodings.
+Neither short nor long framed branches can target a tail entry's instructions.
 
 | Ordinal | Bridge | Inputs after world | Result |
 | --- | --- | --- | --- |

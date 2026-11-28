@@ -98,6 +98,13 @@ bool module_scalar(uint32_t scalar)
     return scalar <= 0x10ffffu && (scalar < 0xd800u || scalar > 0xdfffu);
 }
 
+static bool code_padding(ModuleReader *reader, uint32_t size)
+{
+    const uint8_t *bytes;
+    return (size & 3u) == 0 ||
+           (module_chunk(reader, &bytes, 2u) && bytes[0] == 0 && bytes[1] == 0);
+}
+
 bool module_view(const ModuleBuffer *buffer, ModuleView *out)
 {
     uint32_t header[MODULE_HEADER_WORDS];
@@ -107,7 +114,7 @@ bool module_view(const ModuleBuffer *buffer, ModuleView *out)
             return false;
         }
     }
-    out->words = header[MODULE_WORDS];
+    out->code_bytes = header[MODULE_CODE_BYTES];
     out->entry_count = header[MODULE_ENTRIES];
     out->reloc_count = header[MODULE_RELOCS];
     out->literal_count = header[MODULE_LITERALS];
@@ -115,11 +122,12 @@ bool module_view(const ModuleBuffer *buffer, ModuleView *out)
     return header[MODULE_HEADER_MAGIC] == MODULE_MAGIC &&
            header[MODULE_HEADER_VERSION] == MODULE_VERSION &&
            header[MODULE_HEADER_ISA] == MODULE_ISA &&
-           out->words != 0 && out->words <= MODULE_SIZE_LIMIT / 4u &&
+           out->code_bytes != 0 && (out->code_bytes & 1u) == 0 &&
+           out->code_bytes <= MODULE_SIZE_LIMIT &&
            out->entry_count != 0 && out->entry_count <= MODULE_ENTRIES_LIMIT &&
-           out->reloc_count <= out->words &&
+           out->reloc_count <= out->code_bytes / MODULE_LONG &&
            out->literal_count != 0 && out->literal_count <= MODULE_LITERALS_LIMIT &&
-           module_chunk(&in, &out->code, out->words * 4u) &&
+           module_chunk(&in, &out->code, out->code_bytes) && code_padding(&in, out->code_bytes) &&
            module_chunk(&in, &out->entries, out->entry_count * 4u) &&
            module_chunk(&in, &out->relocs, out->reloc_count * 12u) &&
            module_chunk(&in, &out->payload, out->payload_size) && in.offset == in.size;

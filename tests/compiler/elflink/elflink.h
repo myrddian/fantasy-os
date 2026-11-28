@@ -1,6 +1,8 @@
 #ifndef CONS32_ELFLINK_H
 #define CONS32_ELFLINK_H
 
+#include "elf_text.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
@@ -18,7 +20,9 @@ enum {
 #define SHN_UNDEF 0u
 #define SHN_ABS 0xFFF1u
 #define STB_LOCAL 0u
+#define STT_FUNC 2u
 #define R_CONS32_32 1u
+#define R_CONS32_N32 2u
 
 typedef struct Section {
     uint32_t offset; /* in the file */
@@ -31,6 +35,7 @@ typedef struct ElfSym {
     uint32_t value;
     uint32_t shndx;
     unsigned bind;
+    unsigned type;
 } ElfSym;
 
 typedef struct Object {
@@ -38,6 +43,7 @@ typedef struct Object {
     uint8_t *file;
     size_t file_size;
     Section sec[SEC_COUNT];
+    ElfText text;
     ElfSym *syms;
     uint32_t sym_count;
     uint32_t *resolved; /* per symbol: its final address */
@@ -45,6 +51,7 @@ typedef struct Object {
 
 uint32_t get_u16(const uint8_t *p);
 uint32_t get_u32(const uint8_t *p);
+void put_u16(uint8_t *p, uint32_t v);
 void put_u32(uint8_t *p, uint32_t v);
 
 /* elf_read.c: reads and validates path. Returns 0 after reporting an error on stderr. */
@@ -84,6 +91,7 @@ typedef struct Link {
     Global globals[MAX_GLOBALS];
     int global_count;
     StubLayout stub;
+    uint32_t text_end;
     uint32_t image_end;
     int errors;
 } Link;

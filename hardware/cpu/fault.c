@@ -16,15 +16,14 @@ void fault_bus_reply(Cpu *cpu, uint64_t response, BusOutcome *ended)
 {
     ExecutionState *exec = &cpu->exec;
     bool explicit = ended->purpose == BUS_OWN && exec->decoded.mem != MEM_NONE;
-    if (explicit && exec->profile == CONS32_BUS_PROFILE_V5_1) {
+    if (explicit) {
         exec->fault_reply = 0;
     }
     if (!(response & CONS32_BUS_REFUSED) || ended->error) {
         return;
     }
     uint32_t reason = (response >> CONS32_BUS_REFUSAL_SHIFT) & CONS32_BUS_REFUSAL_MASK;
-    if (!explicit || exec->profile != CONS32_BUS_PROFILE_V5_1 ||
-        reason < CONS32_REFUSAL_DIRECTION || reason > CONS32_REFUSAL_SEALED) {
+    if (!explicit || reason < CONS32_REFUSAL_DIRECTION || reason > CONS32_REFUSAL_SEALED) {
         ended->error = true;
         return;
     }

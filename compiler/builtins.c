@@ -19,28 +19,28 @@ static const Intrinsic c_builtins[] = {
     {"__builtin_settvec", ND_NATIVE, OP_SETTVEC, 2, ty_void, {ARG_WORD_PTR, ARG_FUNCTION}, 3},
     {"__builtin_rdctx", ND_NATIVE, OP_RDCTX, 1, ty_uint, {ARG_CONTEXT, ARG_INT}, 2},
     {"__builtin_wrctx", ND_NATIVE, OP_WRCTX, 2, ty_void,
-     {ARG_CONTEXT_WRITE, ARG_UINT}, CONS32_ISA_V5_1},
+     {ARG_CONTEXT_WRITE, ARG_UINT}, CONS32_ISA_V6},
     {"__builtin_switch_context", ND_SWITCH_CONTEXT, 8, 2, ty_void,
      {ARG_WORD_PTR, ARG_WORD_PTR}, 2},
     {"__builtin_switch_context_v5", ND_SWITCH_CONTEXT, 11, 2, ty_void,
      {ARG_WORD_PTR, ARG_WORD_PTR}, 5},
     {"__builtin_switch_context_v5_1", ND_SWITCH_CONTEXT, 16, 2, ty_void,
-     {ARG_WORD_PTR, ARG_WORD_PTR}, CONS32_ISA_V5_1},
+     {ARG_WORD_PTR, ARG_WORD_PTR}, CONS32_ISA_V6},
     {"__builtin_pairset", ND_NATIVE, OP_PAIRSET, 1, ty_void, {ARG_WORD_PTR, ARG_INT}, 5},
     {"__builtin_movew", ND_NATIVE, OP_MOVEW, 3, ty_uint,
-     {ARG_WORD_DST, ARG_WORD_SRC, ARG_UINT}, CONS32_ISA_V5_1},
+     {ARG_WORD_DST, ARG_WORD_SRC, ARG_UINT}, CONS32_ISA_V6},
     {"__builtin_moveb", ND_NATIVE, OP_MOVEB, 3, ty_uint,
-     {ARG_BYTE_DST, ARG_BYTE_SRC, ARG_UINT}, CONS32_ISA_V5_1},
+     {ARG_BYTE_DST, ARG_BYTE_SRC, ARG_UINT}, CONS32_ISA_V6},
     {"__builtin_fillw", ND_NATIVE, OP_FILLW, 3, ty_uint,
-     {ARG_WORD_DST, ARG_UINT, ARG_UINT}, CONS32_ISA_V5_1},
+     {ARG_WORD_DST, ARG_UINT, ARG_UINT}, CONS32_ISA_V6},
     {"__builtin_fillb", ND_NATIVE, OP_FILLB, 3, ty_uint,
-     {ARG_BYTE_DST, ARG_UINT, ARG_UINT}, CONS32_ISA_V5_1},
+     {ARG_BYTE_DST, ARG_UINT, ARG_UINT}, CONS32_ISA_V6},
     {"__builtin_outw", ND_NATIVE, OP_OUTW, 3, ty_uint,
-     {ARG_WORD_DST, ARG_RAM_WORDS, ARG_UINT}, CONS32_ISA_V5_1},
+     {ARG_WORD_DST, ARG_RAM_WORDS, ARG_UINT}, CONS32_ISA_V6},
     {"__builtin_mmio_read32", ND_NATIVE, OP_LOAD, 2, ty_uint,
-     {ARG_WORD_SRC, ARG_WORD_PTR}, CONS32_ISA_V5_1},
+     {ARG_WORD_SRC, ARG_WORD_PTR}, CONS32_ISA_V6},
     {"__builtin_mmio_write32", ND_NATIVE, OP_STORE, 2, ty_uint,
-     {ARG_WORD_DST, ARG_UINT}, CONS32_ISA_V5_1},
+     {ARG_WORD_DST, ARG_UINT}, CONS32_ISA_V6},
     {NULL, ND_NATIVE, OP_HALT, 0, NULL, {ARG_INT, ARG_INT}, 2}};
 
 static Type *pointer_arg(Parser *ps, Type *base, int is_const, int is_volatile)
@@ -158,12 +158,7 @@ Node *native_call(Parser *ps, const Intrinsic *in, const Token *tok)
         return sema_error_node(ps, tok);
     }
     if (ps->prog->isa < in->isa) {
-        if (in->isa == CONS32_ISA_V5_1) {
-            ps_error(ps, tok, "'%s' needs native ISA v5.1; compile with --isa=5.1", in->name);
-        } else {
-            ps_error(ps, tok, "'%s' needs native ISA v%d; compile with --isa=%d", in->name, in->isa,
-                     in->isa);
-        }
+        ps_error(ps, tok, "'%s' needs native ISA v%d", in->name, in->isa);
         return sema_error_node(ps, tok);
     }
     for (i = 0; i < count; i++) {

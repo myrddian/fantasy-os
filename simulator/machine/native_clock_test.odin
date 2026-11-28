@@ -2,7 +2,6 @@ package machine
 
 import "core:encoding/endian"
 import "core:testing"
-import "cons32:native"
 import cpu "cons32:simulator/bindings"
 
 CLOCK_ORIGINAL_STACK :: 0x00f00000
@@ -10,7 +9,7 @@ CLOCK_ALTERNATE_STACK :: 0x00f10000
 
 @(private = "file")
 clock_irq_program :: proc() -> []byte {
-	b := Builder{version = native.VERSION_V5_1}
+	b := Builder{}
 	branch(&b, .LIT, "interrupt")
 	op(&b, .SETIVEC, .EI)
 	with(&b, .RDCTX, 16)
@@ -128,7 +127,7 @@ v5_1_clock_read_only_selectors_trap_on_raw_write :: proc(t: ^testing.T) {
 	}
 	defer destroy(&system)
 	for selector in ([?]u32{15, 16, 18, 31, 32}) {
-		b := Builder{version = native.VERSION_V5_1}
+		b := Builder{}
 		lit(&b, 0xeeddaa55)
 		with(&b, .WRCTX, 17)
 		lit(&b, 0x12345678)

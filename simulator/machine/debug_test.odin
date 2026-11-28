@@ -3,13 +3,11 @@ package machine
 import "core:testing"
 import cpu "cons32:simulator/bindings"
 
-// Machine-level debugging (debug.odin). Programs are v2 builders loaded but not run, so every
-// test drives execution through the debug procedures. Expected addresses follow from the 4-byte
-// opcode and operand words.
+// Machine debugging with independent byte positions of the hand-packed fixtures.
 
 @(private)
-load_v2 :: proc(t: ^testing.T, system: ^Machine, b: ^Builder, loc := #caller_location) {
-	b.version = 2
+load_packed :: proc(t: ^testing.T, system: ^Machine, b: ^Builder, loc := #caller_location) {
+
 	image := finish(b)
 	defer delete(image)
 	testing.expect(t, load_native(system, image), loc = loc)
@@ -24,16 +22,16 @@ step_native_advances_one_instruction :: proc(t: ^testing.T) {
 	defer destroy(&system)
 
 	b: Builder
-	lit(&b, 7) // 0
-	lit(&b, 2) // 8
-	op(&b, .ADD) // 16
-	lit(&b, 3) // 20
-	lit(&b, 1) // 28
-	op(&b, .DIV) // 36
-	op(&b, .HALT) // 40
-	load_v2(t, &system, &b)
+	lit(&b, 7)
+	lit(&b, 2)
+	op(&b, .ADD)
+	lit(&b, 3)
+	lit(&b, 1)
+	op(&b, .DIV)
+	op(&b, .HALT)
+	load_packed(t, &system, &b)
 
-	expected := [?]u32{0, 8, 16, 20, 28, 36, 40}
+	expected := [?]u32{0, 6, 12, 14, 20, 26, 28}
 	previous := inspect(&system).native.dispatches
 	for address in expected {
 		result := step_native(&system)
@@ -56,11 +54,11 @@ step_native_stops_at_fault :: proc(t: ^testing.T) {
 	defer destroy(&system)
 
 	b: Builder
-	lit(&b, 1) // 0
-	lit(&b, 0) // 8
-	op(&b, .DIV) // 16
-	op(&b, .HALT) // 20
-	load_v2(t, &system, &b)
+	lit(&b, 1)
+	lit(&b, 0)
+	op(&b, .DIV)
+	op(&b, .HALT)
+	load_packed(t, &system, &b)
 	for _ in 0..<3 {
 		step_native(&system)
 	}
@@ -81,7 +79,7 @@ step_native_stops_at_halt :: proc(t: ^testing.T) {
 
 	b: Builder
 	op(&b, .HALT)
-	load_v2(t, &system, &b)
+	load_packed(t, &system, &b)
 	result := step_native(&system)
 	testing.expect_value(t, result.state.native.dispatches, 1)
 	result = step_native(&system)
@@ -99,10 +97,10 @@ breakpoint_table :: proc(t: ^testing.T) {
 	}
 	defer destroy(&system)
 
-	testing.expect(t, !set_breakpoint(&system, 2))
+	testing.expect(t, !set_breakpoint(&system, 1))
 	testing.expect(t, !clear_breakpoint(&system, 4))
 	for index in 0..<u32(MAX_BREAKPOINTS) {
-		testing.expect(t, set_breakpoint(&system, 4 * index))
+		testing.expect(t, set_breakpoint(&system, 2 * index))
 	}
 	testing.expect(t, !set_breakpoint(&system, 0x1000))
 	testing.expect(t, set_breakpoint(&system, 8)) // already set: accepted, not duplicated
@@ -121,15 +119,15 @@ breakpoint_on_operand_never_hits :: proc(t: ^testing.T) {
 	defer destroy(&system)
 
 	b: Builder
-	lit(&b, 0x20) // opcode at 0, operand at 4
-	op(&b, .DROP) // 8
-	lit(&b, 0x28) // 12
-	op(&b, .DROP, .HALT) // 20, 24
-	load_v2(t, &system, &b)
-	// The operand of the first LIT is the word 0x20, and the operand of the second LIT holds an
+	lit(&b, 0x20) // opcode at 0, operand at 2
+	op(&b, .DROP)
+	lit(&b, 0x28)
+	op(&b, .DROP, .HALT)
+	load_packed(t, &system, &b)
+	// The operand of the first LIT is 0x20, and the operand of the second LIT holds an
 	// address that matches a real opcode, so neither operand address may stop the run.
-	testing.expect(t, set_breakpoint(&system, 4))
-	testing.expect(t, set_breakpoint(&system, 16))
+	testing.expect(t, set_breakpoint(&system, 2))
+	testing.expect(t, set_breakpoint(&system, 10))
 	result, reason := run_until(&system, 10_000)
 	testing.expect_value(t, reason, Stop_Reason.Halted)
 	testing.expect_value(t, result.state.phase, cpu.Phase.Halted)
@@ -144,15 +142,15 @@ run_until_stops_at_opcode_breakpoint :: proc(t: ^testing.T) {
 	defer destroy(&system)
 
 	b: Builder
-	lit(&b, 5) // 0
-	lit(&b, 6) // 8
-	op(&b, .ADD) // 16
-	op(&b, .DROP, .HALT) // 20, 24
-	load_v2(t, &system, &b)
-	testing.expect(t, set_breakpoint(&system, 16))
+	lit(&b, 5)
+	lit(&b, 6)
+	op(&b, .ADD)
+	op(&b, .DROP, .HALT)
+	load_packed(t, &system, &b)
+	testing.expect(t, set_breakpoint(&system, 12))
 	result, reason := run_until(&system, 10_000)
 	testing.expect_value(t, reason, Stop_Reason.Breakpoint)
-	testing.expect_value(t, result.state.native.ir_address, 16)
+	testing.expect_value(t, result.state.native.ir_address, 12)
 	// ADD is dispatched and not yet executed.
 	testing.expect_value(t, result.state.native.tos, 6)
 	testing.expect_value(t, result.state.native.nos, 5)
@@ -171,17 +169,17 @@ run_until_loop_iteration :: proc(t: ^testing.T) {
 	defer destroy(&system)
 
 	b: Builder
-	lit(&b, 3) // 0
+	lit(&b, 3)
 	mark(&b, "loop")
-	lit(&b, 1) // 8
-	op(&b, .SUB) // 16
-	op(&b, .DUP) // 20
-	branch(&b, .JZ, "done") // 24
-	branch(&b, .JMP, "loop") // 32
+	lit(&b, 1)
+	op(&b, .SUB)
+	op(&b, .DUP)
+	branch(&b, .JZ, "done")
+	branch(&b, .JMP, "loop")
 	mark(&b, "done")
-	op(&b, .HALT) // 40
-	load_v2(t, &system, &b)
-	testing.expect(t, set_breakpoint(&system, 16)) // SUB
+	op(&b, .HALT)
+	load_packed(t, &system, &b)
+	testing.expect(t, set_breakpoint(&system, 12)) // SUB
 
 	// At the n-th hit the counter is still 4 - n: SUB is dispatched with (counter, 1) on the stack.
 	for counter in ([?]u32{3, 2, 1}) {
@@ -206,7 +204,7 @@ run_until_budget_and_fault :: proc(t: ^testing.T) {
 	branch(&b, .JMP, "spin")
 	mark(&b, "spin")
 	branch(&b, .JMP, "spin")
-	load_v2(t, &system, &b)
+	load_packed(t, &system, &b)
 	result, reason := run_until(&system, 100)
 	testing.expect_value(t, reason, Stop_Reason.Budget)
 	testing.expect_value(t, result.clocks, 100)
@@ -221,7 +219,7 @@ run_until_budget_and_fault :: proc(t: ^testing.T) {
 
 	trap: Builder
 	op(&trap, .DROP)
-	load_v2(t, &system, &trap)
+	load_packed(t, &system, &trap)
 	result, reason = run_until(&system, 1000)
 	testing.expect_value(t, reason, Stop_Reason.Faulted)
 	testing.expect_value(t, result.state.fault, cpu.Fault.Micro_Trap)

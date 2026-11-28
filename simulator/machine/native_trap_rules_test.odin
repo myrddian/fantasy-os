@@ -7,8 +7,8 @@ import cpu "cons32:simulator/bindings"
 // stacks, interrupts and the busy frame (spec/isa/native-v3.md).
 
 @(private = "file")
-run_v3 :: proc(t: ^testing.T, system: ^Machine, b: ^Builder) -> State {
-	b.version = 3
+run_with_trap :: proc(t: ^testing.T, system: ^Machine, b: ^Builder) -> State {
+
 	return run_native(t, system, finish(b))
 }
 
@@ -25,7 +25,7 @@ settvec_sets_vector :: proc(t: ^testing.T) {
 	lit(&set, FRAME)
 	lit(&set, 0x1234)
 	op(&set, .SETTVEC, .HALT)
-	state := run_v3(t, &system, &set)
+	state := run_with_trap(t, &system, &set)
 	testing.expect_value(t, trap_vector(&system), [2]u32{FRAME, 0x1234})
 	testing.expect_value(t, state.native.dsp, 0x00F00000)
 	testing.expect(t, state.native.fault_vector)
@@ -37,7 +37,7 @@ settvec_sets_vector :: proc(t: ^testing.T) {
 	lit(&cleared, 0x5678)
 	lit(&cleared, 0)
 	op(&cleared, .SETTVEC, .HALT)
-	state = run_v3(t, &system, &cleared)
+	state = run_with_trap(t, &system, &cleared)
 	testing.expect_value(t, trap_vector(&system), [2]u32{0x5678, 0})
 	testing.expect(t, !state.native.fault_vector)
 
@@ -45,16 +45,11 @@ settvec_sets_vector :: proc(t: ^testing.T) {
 	short: Builder
 	lit(&short, 0x1234)
 	op(&short, .SETTVEC)
-	state = run_v3(t, &system, &short)
+	state = run_with_trap(t, &system, &short)
 	testing.expect_value(t, state.fault, cpu.Fault.Micro_Trap)
 	testing.expect_value(t, state.instruction >> 45 & 255, 1)
 	testing.expect_value(t, trap_vector(&system), [2]u32{0, 0})
 
-	// The v2 image has no opcode 3C.
-	v2: Builder
-	v2.version = 2
-	op(&v2, .SETTVEC)
-	testing.expect_value(t, run_native(t, &system, finish(&v2)).fault, cpu.Fault.Dispatch_Missing)
 }
 
 // A push at DS_LIMIT delivers, and the handler pushes on the trap stack, not the full one. The
@@ -71,7 +66,7 @@ trap_stack_overflow_delivers :: proc(t: ^testing.T) {
 	install(&b)
 	body_overflow(&b)
 	halting_handler(&b)
-	state := run_v3(t, &system, &b)
+	state := run_with_trap(t, &system, &b)
 	testing.expect_value(t, state.phase, cpu.Phase.Halted)
 	expect_ram(t, &system, FRAME + 16, {0x00EFFFF8})
 	expect_ram(t, &system, FRAME + 28, {0x00EFFFF8})
@@ -94,7 +89,7 @@ trap_spills_buffer :: proc(t: ^testing.T) {
 	}
 	op(&b, .DIV)
 	halting_handler(&b)
-	state := run_v3(t, &system, &b)
+	state := run_with_trap(t, &system, &b)
 	testing.expect_value(t, state.phase, cpu.Phase.Halted)
 	expect_ram(t, &system, FRAME + 4, {9})
 	expect_ram(t, &system, FRAME + 16, {0x00EFFFF0})
@@ -122,12 +117,12 @@ trap_in_interrupt_handler :: proc(t: ^testing.T) {
 	branch(&b, .JMP, "spin")
 	mark(&b, "interrupt")
 	mark(&b, "trap")
-	with(&b, .RDCTX, 8)
+	with(&b, .RDCTX, 19)
 	halting_handler(&b)
 	pc := b.labels["trap"]
-	state := run_v3(t, &system, &b)
+	state := run_with_trap(t, &system, &b)
 	expected := initial_frame(11, pc)
-	expected.npc = pc + 8
+	expected.npc = pc + 6
 	expected.rsp = 0x00FFFFFC
 	expect_delivered(t, &system, state, expected)
 }
@@ -148,10 +143,10 @@ double_fault_halts :: proc(t: ^testing.T) {
 	mark(&busy, "handler")
 	op(&busy, .DROP)
 	pc := busy.labels["trap"]
-	state := run_v3(t, &system, &busy)
+	state := run_with_trap(t, &system, &busy)
 	testing.expect_value(t, state.fault, cpu.Fault.Micro_Trap)
 	testing.expect_value(t, state.instruction >> 45 & 255, 1)
-	expect_ram(t, &system, FRAME, {1, 9, pc, pc + 4, 0x00EFFFF8})
+	expect_ram(t, &system, FRAME, {1, 9, pc, pc + 2, 0x00EFFFF8})
 	testing.expect(t, state.native.fault_vector)
 
 	// The handler counts its runs at COUNTER: the first frees the frame and traps again.
@@ -169,9 +164,9 @@ double_fault_halts :: proc(t: ^testing.T) {
 	mark(&freed, "second")
 	op(&freed, .DROP)
 	second := freed.labels["second"]
-	state = run_v3(t, &system, &freed)
+	state = run_with_trap(t, &system, &freed)
 	testing.expect_value(t, state.phase, cpu.Phase.Halted)
-	expect_ram(t, &system, FRAME, {1, 1, second, second + 4, TRAP_DS_BASE, TRAP_RS_BASE})
+	expect_ram(t, &system, FRAME, {1, 1, second, second + 2, TRAP_DS_BASE, TRAP_RS_BASE})
 }
 
 // A bus error on the frame stops the machine with Memory_Error instead of entering vector 7
@@ -189,7 +184,7 @@ trap_bad_frame_faults :: proc(t: ^testing.T) {
 	lit(&b, 0x100)
 	op(&b, .SETTVEC)
 	body_divide(&b)
-	state := run_v3(t, &system, &b)
+	state := run_with_trap(t, &system, &b)
 	testing.expect_value(t, state.fault, cpu.Fault.Memory_Error)
 	testing.expect_value(t, state.native.fault_address, 0)
 	testing.expect(t, !state.native.fault_vector)
@@ -233,7 +228,7 @@ repeated_divide_traps :: proc(t: ^testing.T) {
 	lit(&b, 5)
 	lit(&b, 0)
 	op(&b, .DIV)
-	state := run_v3(t, &system, &b)
+	state := run_with_trap(t, &system, &b)
 	testing.expect_value(t, state.phase, cpu.Phase.Halted)
 	expect_ram(t, &system, COUNTER, {200})
 	expect_ram(t, &system, FRAME + 4, {9})
@@ -256,7 +251,7 @@ rot_operands_stay :: proc(t: ^testing.T) {
 		}
 		op(&b, .ROT)
 		halting_handler(&b)
-		state := run_v3(t, &system, &b)
+		state := run_with_trap(t, &system, &b)
 		dsp := 0x00F00000 - 4 * u32(depth)
 		testing.expect_value(t, state.phase, cpu.Phase.Halted)
 		expect_ram(t, &system, FRAME + 4, {1})
@@ -264,7 +259,6 @@ rot_operands_stay :: proc(t: ^testing.T) {
 		expect_ram(t, &system, dsp, {0x22, 0x11} if depth == 2 else {0x11})
 
 		halted: Builder
-		halted.version = 3
 		for value in 1..=depth {
 			lit(&halted, u32(value) * 0x11)
 		}

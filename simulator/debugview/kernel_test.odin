@@ -11,7 +11,7 @@ import "cons32:simulator/machine"
 
 // FAT v3 boot publishes the kernel info block before the first observation.
 @(private)
-KERNEL_INFO_CLOCKS :: 16_000_000
+KERNEL_INFO_CLOCKS :: 38_000_000
 
 // A full boot reaches the shell.
 @(private)

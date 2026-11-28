@@ -68,8 +68,8 @@ run_malformed_tests() {
     fi
 
     bad=$(fresh main)
-    patch "$bad" $(($(shdr "$bad" 7 16) + 4)) 2 1
-    expect_exact "bad relocation" "ld: $bad: bad relocation" -o "$out" "$bad"
+    patch "$bad" $(($(shdr "$bad" 7 16) + 4)) 255 1
+    expect_exact "bad text relocation" "ld: $bad: bad or unordered packed relocation" -o "$out" "$bad"
 
     bad=$(fresh main)
     patch "$bad" $(($(sym_at "$bad" "$local_sym") + 4)) 2147483644 4

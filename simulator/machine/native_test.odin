@@ -13,9 +13,9 @@ expect_result :: proc(
 	loc := #caller_location,
 ) {
 	testing.expect_value(t, state.phase, cpu.Phase.Halted, loc)
-	testing.expect_value(t, state.native.dsp, 0x3EFFFC, loc)
-	testing.expect_value(t, state.native.rsp, 0x400000, loc)
-	testing.expect_value(t, state.a[3], 0x100000, loc)
+	testing.expect_value(t, state.native.dsp, 0x00EFFFFC, loc)
+	testing.expect_value(t, state.native.rsp, 0x01000000, loc)
+	testing.expect_value(t, state.a[3], 0x00E00000, loc)
 	value, has_tos := native_tos(system)
 	testing.expect(t, has_tos, loc = loc)
 	testing.expect_value(t, value, tos, loc)
@@ -184,7 +184,7 @@ native_stack_traps :: proc(t: ^testing.T) {
 	mark(&overflow, "push")
 	lit(&overflow, 1)
 	branch(&overflow, .JMP, "push")
-	testing.expect_value(t, expect_trap(t, &overflow, 2).native.dsp, 0x300000)
+	testing.expect_value(t, expect_trap(t, &overflow, 2).native.dsp, 0x00E00000)
 
 	return_underflow: Builder
 	op(&return_underflow, .RET)
@@ -193,17 +193,18 @@ native_stack_traps :: proc(t: ^testing.T) {
 	return_overflow: Builder
 	mark(&return_overflow, "recurse")
 	branch(&return_overflow, .CALL, "recurse")
-	testing.expect_value(t, expect_trap(t, &return_overflow, 4).native.rsp, 0x3F0000)
+	testing.expect_value(t, expect_trap(t, &return_overflow, 4).native.rsp, 0x00F00000)
 }
 
 @(test)
 native_heap_and_tag_traps :: proc(t: ^testing.T) {
 	heap: Builder
+	install_pair_descriptor(&heap, 0x2800, {0x100000, 0x100000, 0x100008})
 	mark(&heap, "allocate")
 	lit(&heap, 0)
 	op(&heap, .DUP, .CONS, .DROP)
 	branch(&heap, .JMP, "allocate")
-	testing.expect_value(t, expect_trap(t, &heap, 5).a[3], 0x300000)
+	testing.expect_value(t, expect_trap(t, &heap, 5).a[3], 0x100008)
 
 	fixnum_car: Builder
 	lit(&fixnum_car, 5)
@@ -216,16 +217,17 @@ native_heap_and_tag_traps :: proc(t: ^testing.T) {
 	expect_trap(t, &unallocated_cdr, 6)
 
 	pair_unfix: Builder
+	install_pair_descriptor(&pair_unfix, 0x2800, {0x100000, 0x100000, 0x100008})
 	lit(&pair_unfix, 1)
 	lit(&pair_unfix, 2)
 	op(&pair_unfix, .CONS, .UNFIX)
 	expect_trap(t, &pair_unfix, 7)
 
-	// The loader rejects high opcode bits, so the program stores 0x105 over its own HALT.
+	// Patch HALT to an ADD header with a nonzero extension.
 	high_bits: Builder
 	lit(&high_bits, 0x105)
-	lit(&high_bits, 28)
-	op(&high_bits, .STORE)
+	branch(&high_bits, .LIT, "patched")
+	op(&high_bits, .STOREH)
 	branch(&high_bits, .JMP, "patched")
 	mark(&high_bits, "patched")
 	op(&high_bits, .HALT)

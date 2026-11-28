@@ -1,62 +1,6 @@
 package native_tool
 
-import "core:encoding/endian"
-import "core:fmt"
 import "core:strings"
-import "cons32:native"
-
-// Writes every operand word, in source order. A label gives its byte address to a branch
-// target and, in v2 and later, to any operand except a context code.
-resolve :: proc(state: ^Source) -> Diagnostic {
-	for fixup in state.fixups {
-		value: u32
-		valid: bool
-		label, found := state.labels[fixup.text]
-		switch fixup.kind {
-		case .Literal, .None:
-			// v1 sources keep their v1 meaning: a literal is a number.
-			found = found && state.version >= 2
-			value, valid = u32(label), found
-			if !found {
-				value, valid = parse_word(fixup.text, allow_negative = true)
-			}
-			if !valid {
-				return {fixup.line, "Invalid 32-bit literal or undefined label"}
-			}
-		case .Address:
-			value, valid = u32(label), found
-			if !found {
-				value, valid = parse_word(fixup.text)
-			}
-			if !valid {
-				return {fixup.line, "Invalid address or undefined label"}
-			}
-		case .Context:
-			value, valid = parse_word(fixup.text)
-			if !valid || !native.context_code_valid(fixup.op, state.version, value) {
-				range := native.context_code_range(fixup.op, state.version)
-				message := fmt.tprintf("Context register code must be %s", range)
-				return {fixup.line, message}
-			}
-		}
-		endian.put_u32(state.code[fixup.offset:fixup.offset + 4], .Little, value)
-	}
-	return {}
-}
-
-// The v1 loader's checks: encodings, extent and branch targets at instruction boundaries.
-validate_v1 :: proc(state: ^Source) -> Diagnostic {
-	offset, error := native.validate(state.code[:state.size])
-	if error == .Valid {
-		return {}
-	}
-	for fixup in state.fixups {
-		if fixup.offset == offset + 4 && fixup.kind == .Address {
-			return {fixup.line, "Branch target must point to an opcode in this image"}
-		}
-	}
-	return {1, fmt.tprintf("Invalid native code at byte %08X", offset)}
-}
 
 valid_label :: proc(label: string) -> bool {
 	if len(label) == 0 {

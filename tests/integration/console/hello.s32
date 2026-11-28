@@ -1,6 +1,6 @@
 ; Write "Hi ☺" to the first text row and put the cursor after it, as the echo program does for
 ; the same typed text.
-.version 2
+.version 6
     LIT 1
     LIT 0xf0056000
     STORE

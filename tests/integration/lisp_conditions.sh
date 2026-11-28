@@ -11,8 +11,10 @@ trap 'exit 1' HUP INT TERM
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"lisp-conditions","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=40000000
+BOOT_CLOCKS=45000000
 STEP_CLOCKS=14000000
+# The native guard decodes the loaded Lisp text up to the fault and recovery entries.
+NATIVE_DIVIDE_CLOCKS=32000000
 . "$(dirname "$0")/kernel/session.sh"
 
 type_form() {
@@ -23,28 +25,30 @@ type_form() {
         keys "${encoded%\"}"
         clocks 1000000
     done < "$scratch/form.txt"
-    cmd '' 25000000
+    cmd '' "${2:-25000000}"
 }
 
 start debugger
 keys 'run lisp --seed\n'
 clocks 50000000
 clocks 40000000
+clocks 30000000
 screen
 call task_list
 cmd '(car 5)'
 cmd 'USE-VALUE (42)'
 cmd '(/ 84 0)'
 cmd 'USE-VALUE 2'
-cmd '(%native-divide 84 0)'
+cmd '(%native-divide 84 0)' "$NATIVE_DIVIDE_CLOCKS"
 call task_list
 call crash_report
-cmd 'USE-VALUE 2'
+cmd 'USE-VALUE 2' "$NATIVE_DIVIDE_CLOCKS"
 cmd '(/ 1 0)'
 cmd 'ABORT'
 cmd '(+ 19 23)'
 cmd '(defparameter *restored* 7)'
-type_form '(let ((*restored* 9)) (%control-protect (lambda () (%native-divide 84 0)) (lambda () (format t "cleanup saw ~d~%" *restored*))))'
+type_form '(let ((*restored* 9)) (%control-protect (lambda () (%native-divide 84 0)) (lambda () (format t "cleanup saw ~d~%" *restored*))))' \
+    "$NATIVE_DIVIDE_CLOCKS"
 cmd 'ABORT'
 cmd '*restored*'
 cmd ':quit'
@@ -94,6 +98,7 @@ start conditions
 keys 'run lisp --seed\n'
 clocks 50000000
 clocks 40000000
+clocks 30000000
 type_form '(handler-case (/ 1 0) (arithmetic-error (c) (condition-kind c)))'
 type_form '(restart-case (error "retry") (pick (x) x))'
 cmd 'PICK (42)'
@@ -121,6 +126,7 @@ cmd ':quit'
 keys 'run /BIN/TST/LISPFIX\n'
 clocks 50000000
 clocks 40000000
+clocks 30000000
 screen
 finish
 

@@ -14,7 +14,7 @@ main :: proc() {
 		if err != "Image path must be non-empty" {
 			fmt.eprintln("Usage: cons32-monitor [--clocks N | --max-clocks N | --vblanks N] [--trace-micro] [--ram-mib N]")
 			fmt.eprintln("       [PROGRAM.c32u | --native PROGRAM.c32n | --restore FILE] [--rom FILE] [--save FILE]")
-			fmt.eprintln("       [--disk FILE] [--disk-out FILE] [--frame FILE] [--wav FILE] [--text FILE]")
+			fmt.eprintln("       [--disk FILE] [--disk-out FILE] [--frame FILE] [--wav FILE] [--text FILE] [--profile FILE]")
 		}
 		os.exit(2)
 	}
@@ -33,6 +33,9 @@ run_program :: proc(options: Options) -> bool {
 
 	if !load_run(&system, options) {
 		return false
+	}
+	if options.profile != "" {
+		machine.profile_start(&system)
 	}
 	audio: [dynamic]byte
 	defer delete(audio)
@@ -59,6 +62,9 @@ run_program :: proc(options: Options) -> bool {
 		ok = capture_audio(&system, &audio)
 	}
 	if !ok {
+		return false
+	}
+	if options.profile != "" && !write_profile(&system, options.profile) {
 		return false
 	}
 	print_state(&system, state, options.native_program != "")

@@ -37,7 +37,8 @@ trap_11:
     ADD A10 FOUR -> M3 JMP trap_at_ir
 trap_12:
     ADD A4 M13 -> M3
-    PASS_M A0 FAULT_ADDRESS -> M7 JMP trap_ir_pc
+    PASS_M A0 FAULT_ADDRESS -> M7
+    PASS_M A0 FAULT_PC -> M6 JMP trap_check
 ; Vector 5 and vector 6 do not consume the opcode, so NPC addresses the instruction.
 trap_8:
     PASS_M A0 M13 -> M3 JMP trap_at_npc
@@ -49,7 +50,6 @@ trap_at_npc:
     PASS_M A0 NPC -> M6 JMP trap_check
 trap_at_ir:
     PASS_M A0 ZERO -> M7
-trap_ir_pc:
     PASS_M A0 IR_ADDRESS -> M6
 
 ; FAULT_VECTOR is clear from the first frame access until the handler starts, so a bus error on

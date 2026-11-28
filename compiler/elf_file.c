@@ -44,7 +44,7 @@ static void put_ehdr(Buffer *b, uint32_t shoff)
     elf_put_u32(b, 0); /* e_entry */
     elf_put_u32(b, 0); /* e_phoff */
     elf_put_u32(b, shoff);
-    elf_put_u32(b, 0); /* e_flags */
+    elf_put_u32(b, E_FLAGS_CONS32); /* e_flags */
     elf_put_u16(b, EHDR_SIZE);
     elf_put_u16(b, 0); /* e_phentsize */
     elf_put_u16(b, 0); /* e_phnum */
@@ -84,7 +84,11 @@ static void put_shdr(Buffer *b, uint32_t size, uint32_t info, int k, uint32_t na
     elf_put_u32(b, size);
     elf_put_u32(b, sec_links[k]);
     elf_put_u32(b, info);
-    elf_put_u32(b, k == SEC_UNDEF ? 0 : (k == SEC_STRTAB || k == SEC_SHSTRTAB ? 1u : 4u));
+    if (k == SEC_TEXT) {
+        elf_put_u32(b, 2);
+    } else {
+        elf_put_u32(b, k == SEC_UNDEF ? 0 : (k == SEC_STRTAB || k == SEC_SHSTRTAB ? 1u : 4u));
+    }
     elf_put_u32(b, sec_entsize[k]);
 }
 

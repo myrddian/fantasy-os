@@ -12,7 +12,8 @@ int main(void)
     test_bus();
     test_stack();
     test_coherence();
-    test_native();
+    test_packed_native();
+    test_packed_boundaries();
     test_return_stack();
     test_snapshot();
     test_irq();

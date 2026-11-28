@@ -91,7 +91,7 @@ block_check_destination:
     SUB A27 IR_ADDRESS FLAGS
     IF NC JMP block_source_range
     PASS_M A0 IR_ADDRESS -> A35
-    ADD A35 M15 -> A35
+    ADD A35 ONE -> A35                 ; this block opcode occupies two bytes
     PASS_L A23 ZERO -> M5
     SUB A35 M5 FLAGS
     IF C TRAP 15

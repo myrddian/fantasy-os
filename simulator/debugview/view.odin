@@ -95,9 +95,9 @@ step_over :: proc(v: ^Debug_View) -> Stop {
 	size: u32
 	#partial switch native.Opcode(state.ir) {
 	case .CALL:
-		size = 8
+		size = state.length
 	case .CALLI:
-		size = 4
+		size = native.SLOT_BYTES
 	}
 	if size == 0 || !at_edge(v) || !state.mode {
 		return step(v, 1)
@@ -119,7 +119,7 @@ run_to :: proc(v: ^Debug_View, address: u32) -> Stop {
 	cancel_target(v)
 	state := machine.inspect(v.machine)
 	switch {
-	case address % 4 != 0 || u64(address) >= u64(len(v.machine.ram)):
+	case address % native.SLOT_BYTES != 0 || u64(address) >= u64(len(v.machine.ram)):
 		v.paused = true
 		return .Invalid
 	case state.fault != .None:

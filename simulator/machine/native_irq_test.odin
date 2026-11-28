@@ -68,7 +68,7 @@ interrupt_round_trip :: proc(t: ^testing.T) {
 	write_word(&b, 0, TIMER0_PERIOD)
 	op(&b, .HALT)
 	counting_handler(&b)
-	b.version = 2
+
 	state := run_native(t, &system, finish(&b))
 	testing.expect_value(t, state.phase, cpu.Phase.Halted)
 	testing.expect(t, state.clocks > N * PERIOD && state.clocks < (N + 1) * PERIOD)
@@ -106,7 +106,7 @@ interrupt_at_halt :: proc(t: ^testing.T) {
 	lit(&b, COUNTER)
 	op(&b, .STORE)
 	op(&b, .IRET)
-	b.version = 2
+
 	state := run_native(t, &system, finish(&b))
 	testing.expect_value(t, state.phase, cpu.Phase.Halted)
 	expect_ram(t, &system, COUNTER, {1})
@@ -122,8 +122,8 @@ no_handler_traps_10 :: proc(t: ^testing.T) {
 	op(&b, .EI)
 	mark(&b, "spin")
 	branch(&b, .JMP, "spin")
-	state := expect_v2_fault(t, &b, .Micro_Trap, 10)
-	testing.expect_value(t, state.native.npc, 2 * 20 + 4) // the interrupted JMP
+	state := expect_native_fault(t, &b, .Micro_Trap, 10)
+	testing.expect_value(t, state.native.npc, 30) // the interrupted JMP
 	testing.expect_value(t, state.native.rsp, 0x01000000)
 }
 
@@ -210,48 +210,33 @@ ctx_stack_switch :: proc(t: ^testing.T) {
 @(test)
 ctx_invalid_code :: proc(t: ^testing.T) {
 	read: Builder
-	with(&read, .RDCTX, 8)
-	testing.expect_value(t, expect_v2_fault(t, &read, .Micro_Trap, 11).native.dsp, 0x00F00000)
+	with(&read, .RDCTX, 19)
+	testing.expect_value(t, expect_native_fault(t, &read, .Micro_Trap, 11).native.dsp, 0x00F00000)
 
 	// Reason 11 comes before the stack check that an empty WRCTX would fail.
 	for code in ([?]u32{8, 0x100, 0xFFFFFFFF}) {
 		write: Builder
 		with(&write, .WRCTX, code)
-		expect_v2_fault(t, &write, .Micro_Trap, 11)
+		expect_native_fault(t, &write, .Micro_Trap, 11)
 	}
 }
 
-// v1 images keep the v1 microprogram: higher opcodes are rejected by the loader, and one written
-// at run time faults through its unset dispatch entry. v2 images are checked only for size.
 @(test)
-v1_images_unchanged :: proc(t: ^testing.T) {
+packed_image_extent_and_illegal_header :: proc(t: ^testing.T) {
 	system: Machine
 	if !testing.expect(t, init(&system)) {
 		return
 	}
 	defer destroy(&system)
 
-	rejected: Builder
-	op(&rejected, .LOADB, .HALT)
-	image := finish(&rejected)
-	testing.expect(t, !load_native(&system, image))
-	delete(image)
-
-	patched: Builder
-	lit(&patched, 0x18)
-	lit(&patched, 28)
-	op(&patched, .STORE)
-	branch(&patched, .JMP, "patched")
-	mark(&patched, "patched")
-	op(&patched, .HALT)
-	state := run_native(t, &system, finish(&patched))
-	testing.expect_value(t, state.fault, cpu.Fault.Dispatch_Missing)
-
 	data: Builder
-	data.version = 2
-	words(&data, 0xFFFFFFFF, u32(Opcode_Name.HALT))
-	image = finish(&data)
-	testing.expect(t, load_native(&system, image))
+	raw_slots(&data, 0xffff, 0)
+	image := finish(&data)
+	if testing.expect(t, load_native(&system, image)) {
+		result, _ := run_clocks(&system, 200)
+		testing.expect_value(t, result.state.fault, cpu.Fault.Micro_Trap)
+		testing.expect_value(t, result.state.instruction >> 45 & 255, 8)
+	}
 	testing.expect(t, !load_native(&system, image[:len(image) - 1]))
 	testing.expect(t, !load_native(&system, image[:8]))
 	delete(image)

@@ -1,6 +1,6 @@
 package native_tool
 
-import "core:encoding/endian"
+import "base:runtime"
 import "core:reflect"
 import "core:strings"
 import "cons32:native"
@@ -10,67 +10,51 @@ Diagnostic :: struct {
 	message: string,
 }
 
-// An operand word filled in once every label is known. kind .None marks a .word directive.
-Fixup :: struct {
-	text:   string,
-	kind:   native.Operand,
+Entry_Kind :: enum { Instruction, Half, Word }
+Form :: enum { Automatic, Short, Long }
+
+Entry :: struct {
+	kind: Entry_Kind,
+	op: native.Opcode,
+	form: Form,
+	operand: string,
+	value: u32,
+	target: int, // input entry index or -1 for a numeric operand
+	line: int,
+	size: int,
 	offset: int,
-	line:   int,
-	op:     native.Opcode,
 }
 
 Source :: struct {
-	version: int,
-	labels:  map[string]int,
-	fixups:  [dynamic]Fixup,
-	code:    []byte,
-	size:    int,
+	labels: map[string]int,
+	entries: [dynamic]Entry,
+	explicit_version: bool,
+	size: int,
 }
 
-// Assembles native source into output and returns the image size. Without `.version 2` the
-// image is C32N v1 and is validated as before. With it, the image is v2: the v2 opcodes and
-// `.word` become available and only labels are checked (spec/isa/native-v2.md#native-image).
-// `.version 3` is the same with SETTVEC and a C32N v3 header (spec/isa/native-v3.md), and
-// `.version 4` switches to its RAM-dependent layout. V5 adds PAIRSET and RDCTX 8–10.
-// `.version 5.1` adds the block operations and selects their microprogram.
-assemble :: proc(source: string, output: []byte) -> (int, Diagnostic) {
+// Returns the packed image in allocator. Labels and relaxation scratch use the temporary arena.
+assemble :: proc(source: string, allocator: runtime.Allocator) -> ([]byte, Diagnostic) {
 	context.allocator = context.temp_allocator
-	state := Source {
-		version = 1,
-		labels  = make(map[string]int),
-		fixups  = make([dynamic]Fixup),
-		code    = output[native.HEADER_BYTES:],
-	}
+	state := Source{labels = make(map[string]int)}
 	line := 0
 	remaining := strings.trim_prefix(source, "\uFEFF")
 	for raw_line in strings.split_iterator(&remaining, "\n") {
 		line += 1
 		if message := assemble_line(&state, raw_line, line); message != "" {
-			return 0, {line, message}
+			return nil, {line, message}
 		}
 	}
-	if state.size == 0 {
-		return 0, {1, "Expected at least one native instruction"}
+	if len(state.entries) == 0 {
+		return nil, {1, "Expected at least one native slot"}
 	}
-	if diagnostic := resolve(&state); diagnostic.message != "" {
-		return 0, diagnostic
+	if diagnostic := prepare(&state); diagnostic.message != "" {
+		return nil, diagnostic
 	}
-	switch state.version {
-	case 2:
-		copy(output, native.HEADER_V2)
-	case 3:
-		copy(output, native.HEADER_V3)
-	case 4:
-		copy(output, native.HEADER_V4)
-	case 5:
-		copy(output, native.HEADER_V5)
-	case native.VERSION_V5_1:
-		copy(output, native.HEADER_V5_1)
-	case:
-		copy(output, native.HEADER)
-		return native.HEADER_BYTES + state.size, validate_v1(&state)
+	relax(&state)
+	if state.size > native.MAX_CODE_BYTES_V6 {
+		return nil, {1, "Native image exceeds maximum RAM below the stacks"}
 	}
-	return native.HEADER_BYTES + state.size, {}
+	return serialize(&state, allocator)
 }
 
 assemble_line :: proc(state: ^Source, raw_line: string, line: int) -> string {
@@ -87,7 +71,7 @@ assemble_line :: proc(state: ^Source, raw_line: string, line: int) -> string {
 		if _, exists := state.labels[label]; exists {
 			return "Duplicate label"
 		}
-		state.labels[label] = state.size
+		state.labels[label] = len(state.entries)
 		text = text[colon + 1:]
 	}
 
@@ -102,69 +86,51 @@ assemble_line :: proc(state: ^Source, raw_line: string, line: int) -> string {
 	switch name {
 	case ".version":
 		return directive_version(state, operand, has_operand)
-	case ".word":
-		if state.version < 2 || !has_operand {
-			return ".word requires .version 2 and one value"
+	case ".word", ".half":
+		if !has_operand {
+			return "Data directive requires one operand"
 		}
-		return emit(state, 0, false, {text = operand, line = line})
+		kind := Entry_Kind.Word if name == ".word" else Entry_Kind.Half
+		append(&state.entries, Entry{kind = kind, operand = operand, line = line})
+		return ""
 	}
-	op, recognized := reflect.enum_from_name(native.Opcode, name)
+	return append_instruction(state, name, operand, has_operand, line)
+}
+
+@(private = "file")
+directive_version :: proc(state: ^Source, operand: string, has_operand: bool) -> string {
+	if !has_operand || operand != "6" {
+		return "Expected .version 6"
+	}
+	if state.explicit_version || len(state.entries) != 0 || len(state.labels) != 0 {
+		return ".version must occur once before code, data or labels"
+	}
+	state.explicit_version = true
+	return ""
+}
+
+@(private = "file")
+append_instruction :: proc(state: ^Source, name, operand: string, has_operand: bool, line: int) -> string {
+	mnemonic := name
+	form: Form
+	if strings.has_suffix(name, ".short") {
+		mnemonic = strings.trim_suffix(name, ".short")
+		form = .Short
+	} else if strings.has_suffix(name, ".long") {
+		mnemonic = strings.trim_suffix(name, ".long")
+		form = .Long
+	}
+	op, recognized := reflect.enum_from_name(native.Opcode, mnemonic)
 	if !recognized {
 		return "Unknown native instruction"
-	}
-	if op > native.LAST_V1_OPCODE && state.version < 2 {
-		return "Instruction requires .version 2"
-	}
-	if op > native.LAST_V2_OPCODE && state.version < 3 {
-		return "Instruction requires .version 3"
-	}
-	if op > native.Opcode.SETTVEC && state.version < 5 {
-		return "Instruction requires .version 5"
-	}
-	if op > native.Opcode.PAIRSET && state.version != native.VERSION_V5_1 {
-		return "Instruction requires .version 5.1"
 	}
 	kind := native.operand_kind(op)
 	if has_operand != (kind != .None) {
 		return "Incorrect number of operands"
 	}
-	return emit(state, u32(op), true, {text = operand, kind = kind, line = line, op = op})
-}
-
-directive_version :: proc(state: ^Source, operand: string, has_operand: bool) -> string {
-	version := 0
-	if has_operand && operand == "5.1" {
-		version = native.VERSION_V5_1
-	} else if has_operand && len(operand) == 1 && operand[0] >= '1' && operand[0] <= '5' {
-		version = int(operand[0] - '0')
+	if kind == .None && form != .Automatic {
+		return "A native instruction without an operand has no optional form"
 	}
-	if version == 0 {
-		return "Expected .version 1, 2, 3, 4, 5 or 5.1"
-	}
-	if state.size != 0 || len(state.labels) != 0 {
-		return ".version must precede the first instruction"
-	}
-	state.version = version
+	append(&state.entries, Entry{op = op, form = form, operand = operand, line = line})
 	return ""
 }
-
-// Appends an opcode word (when has_opcode) and, for an operand or .word, a word to resolve.
-emit :: proc(state: ^Source, opcode: u32, has_opcode: bool, fixup: Fixup) -> string {
-	limit := native.MAX_CODE_BYTES_V2 if state.version >= 2 else native.MAX_CODE_BYTES
-	words := int(has_opcode) + int(fixup.kind != .None || !has_opcode)
-	if state.size + 4 * words > limit {
-		return "Native code exceeds 12 MiB" if state.version >= 2 else "Native code exceeds 1 MiB"
-	}
-	if has_opcode {
-		endian.put_u32(state.code[state.size:state.size + 4], .Little, opcode)
-		state.size += 4
-	}
-	if fixup.kind != .None || !has_opcode {
-		entry := fixup
-		entry.offset = state.size
-		append(&state.fixups, entry)
-		state.size += 4
-	}
-	return ""
-}
-

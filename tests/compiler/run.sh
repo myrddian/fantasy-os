@@ -17,7 +17,7 @@
 #                        removed, must equal A, B, ... exactly, for tests that pin an instruction
 #                        sequence (an asm block the peephole pass must leave alone).
 #   // with: PATH        optional, repeatable. As in diagnostics/: a further input file.
-#   // cc: OPTIONS       optional, repeatable. Compiler options such as --isa=3 or -nostart,
+#   // cc: OPTIONS       optional, repeatable. Compiler options such as -nostart or --isa=6,
 #                        passed before FILE to the compile and to the -S compile. Such a program
 #                        is not repeated as an ELF object, whose code is native ISA v2.
 # The run is `MONITOR --native out.c32n --max-clocks 50000000 --text screen.txt` and must halt
@@ -66,6 +66,7 @@ esac
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 include="$root/compiler/runtime/include"
+kernel_include="$root/kernel/include"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -89,6 +90,8 @@ directives() {
 . "$here/run_elf.sh"
 # shellcheck source=tests/compiler/run_options.sh
 . "$here/run_options.sh"
+# shellcheck source=tests/compiler/run_leaf_optimizations.sh
+. "$here/run_leaf_optimizations.sh"
 
 # Checks that a compile of FILE (named NAME) exited with STATUS 1 and printed every `// error:` text.
 check_errors() {
@@ -259,6 +262,8 @@ for file in "$here"/preproc/*.c "$here"/preproc/*.HC; do
 done
 run_elf_tests
 run_option_tests
+run_leaf_test --frameless-leaves frameless_leaf
+run_leaf_test --inline-static-leaves inline_static_leaf
 
 echo "compiler tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

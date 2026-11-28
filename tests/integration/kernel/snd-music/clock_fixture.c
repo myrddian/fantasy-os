@@ -61,5 +61,5 @@ int main(void)
     if (snd_wait(&deadline) != CONS32_DEVICE_PENDING || slept_ms != 1000) {
         return 6;
     }
-    return 0x600D;
+    return 0;
 }

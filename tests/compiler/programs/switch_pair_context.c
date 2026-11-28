@@ -1,4 +1,3 @@
-// cc: --isa=5
 // expect: 0x600D
 // asm: RDCTX 10
 // asm: PAIRSET

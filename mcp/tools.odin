@@ -35,7 +35,7 @@ Item :: struct {
 	maximum: u32,
 }
 
-TOOL_COUNT :: 11 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT + KERNEL_TOOL_COUNT
+TOOL_COUNT :: 11 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT + KERNEL_TOOL_COUNT + PROFILE_TOOL_COUNT
 
 list_tools :: proc(call: Reply, desktop: bool) -> bool {
 	empty := Schema{type = "object", properties = make(map[string]Property)}
@@ -86,6 +86,8 @@ list_tools :: proc(call: Reply, desktop: bool) -> bool {
 	copy(tools[len(base) + len(extra):], sound[:])
 	kernel := kernel_tools()
 	copy(tools[len(base) + len(extra) + len(sound):], kernel[:])
+	profile := profile_tools(empty)
+	copy(tools[TOOL_COUNT - len(profile):], profile[:])
 	if desktop {
 		return list_desktop_tools(call, tools[:], empty)
 	}
@@ -129,6 +131,8 @@ call_tool :: proc(server: ^Server, call: Reply, params: json.Object) -> bool {
 		return sound_inspect(system, call, arguments)
 	case "sound_measure":
 		return sound_measure(system, call, arguments)
+	case "profile_start", "profile_read", "profile_stop":
+		return call_profile_tool(system, call, name, arguments)
 	case "input_push", "mailbox_send":
 		word, valid := unsigned_argument(arguments["word"], 0, 0xffffffff)
 		if len(arguments) != 1 || !valid {

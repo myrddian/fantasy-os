@@ -32,6 +32,7 @@ command_pieces() {
     keys '\n'
     clocks 50000000
     clocks 50000000
+    clocks 50000000
     screen
 }
 

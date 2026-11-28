@@ -15,11 +15,11 @@ const char options_usage[] =
     "  --compile-all  compile all the files as one program and write a C32N image\n"
     "  -c        accepted and ignored; with --compile-all, write an ELF object of all the files\n"
     "  --check   parse and check only, writing nothing\n"
-    "  --isa=3   with --compile-all, write a native ISA v3 image, which allows SETTVEC and __builtin_settvec\n"
-    "  --isa=4   write a native ISA v4 image, ISA v3 with the layout of the RAM size, or an object\n"
-    "            for a v4 machine\n"
-    "  --isa=5   write a native ISA v5 image or a v5 object with pair-context operations\n"
-    "  --isa=5.1 write a native ISA v5.1 image or object\n"
+    "  --isa=6  write packed native ISA v6 code (the sole target)\n"
+    "  --frameless-leaves  omit eligible private leaf frames in a --compile-all native image\n"
+    "  --inline-static-leaves  inline eligible private calls in a --compile-all native image\n"
+    "  --verify-loop-stacks  report pre-layout loop proofs in a --compile-all native image\n"
+    "  --cache-loop-locals  carry one eligible local in a --compile-all native loop\n"
     "  -nostart  leave out the runtime's start.c: the program defines _start; in an object,\n"
     "            __cc_entry calls _start\n";
 
@@ -37,15 +37,11 @@ static int add_path(const char **list, int *count, int capacity, const char *pat
 /* The selected native ISA version and profile. */
 static int parse_isa(Options *opt, const char *value)
 {
-    if (value[0] >= '2' && value[0] <= '5' && value[1] == '\0') {
-        opt->isa = value[0] - '0';
+    if (strcmp(value, "6") == 0) {
+        opt->isa = CONS32_ISA_V6;
         return 1;
     }
-    if (strcmp(value, "5.1") == 0) {
-        opt->isa = CONS32_ISA_V5_1;
-        return 1;
-    }
-    diag_error(NULL, 0, 0, "--isa must be 2, 3, 4, 5 or 5.1");
+    diag_error(NULL, 0, 0, "--isa must be 6");
     return 0;
 }
 
@@ -88,6 +84,14 @@ static int parse_option(Options *opt, int argc, char **argv, int i)
         opt->check_only = 1;
     } else if (strcmp(arg, "-nostart") == 0) {
         opt->no_start = 1;
+    } else if (strcmp(arg, "--frameless-leaves") == 0) {
+        opt->frameless_leaves = 1;
+    } else if (strcmp(arg, "--inline-static-leaves") == 0) {
+        opt->inline_static_leaves = 1;
+    } else if (strcmp(arg, "--verify-loop-stacks") == 0) {
+        opt->verify_loop_stacks = 1;
+    } else if (strcmp(arg, "--cache-loop-locals") == 0) {
+        opt->cache_loop_locals = 1;
     } else if (strncmp(arg, "--isa=", 6) == 0) {
         return parse_isa(opt, arg + 6);
     } else if (strcmp(arg, "-I") == 0 || strcmp(arg, "-o") == 0) {
@@ -117,10 +121,17 @@ static int check_combinations(Options *opt)
     /* Per file the result is an object, except for the outputs that are not one. */
     opt->object = opt->compile_all ? opt->object_flag
                                    : !(opt->assembly_only || opt->preprocess_only || opt->check_only);
-    /* Layout-aware kernels use v4 or later object code (spec/abi/elf-v1.md). */
-    if (opt->object && opt->isa == 3) {
-        diag_error(NULL, 0, 0, "--isa=3 needs --compile-all and no -c: ELF objects hold native ISA "
-                               "v2, v4 or v5-family code");
+    if ((opt->frameless_leaves || opt->inline_static_leaves) && (!opt->compile_all || opt->object)) {
+        const char *mode = opt->frameless_leaves ? "--frameless-leaves" : "--inline-static-leaves";
+
+        diag_error(NULL, 0, 0, "%s needs --compile-all and no -c", mode);
+        return 0;
+    }
+    if ((opt->verify_loop_stacks || opt->cache_loop_locals) &&
+        (!opt->compile_all || opt->object || opt->check_only || opt->preprocess_only)) {
+        const char *mode = opt->verify_loop_stacks ? "--verify-loop-stacks" : "--cache-loop-locals";
+
+        diag_error(NULL, 0, 0, "%s needs --compile-all native code generation", mode);
         return 0;
     }
     return 1;
@@ -130,7 +141,7 @@ int options_parse(Options *opt, int argc, char **argv)
 {
     int i = 1;
 
-    opt->isa = 2;
+    opt->isa = CONS32_ISA_V6;
     while (i < argc) {
         int used;
 

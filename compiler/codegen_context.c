@@ -128,6 +128,9 @@ void gen_switch_context(Gen *g, Node *n)
     int with_ret = gen_new_label(g);
     int words = (int)n->value;
 
+    if (g->loop_stack != NULL) {
+        g->loop_stack->raw_native = 1;
+    }
     gen_expr(g, n->lhs);
     gen_expr(g, n->rhs);
     ref(g, OP_CALL, body, 0);

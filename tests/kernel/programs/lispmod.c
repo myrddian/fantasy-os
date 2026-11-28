@@ -31,16 +31,17 @@ static bool read_scalar(uint32_t scalar, bool valid)
 
 static bool check_tail_entries(void)
 {
-    uint32_t code[] = {
-        48, 12, 51, -12, 51, -8, 51, -4,
-        1, 0, 15, 0, 49, 17,  /* A framed entry has a local branch to LEAVE. */
-        4, 3, 1, 0, 14, 0    /* SWAP; DROP; LIT 0; JMP continue. */
+    uint8_t code[] = {
+        MODULE_ENTER, 3, MODULE_STL, 2, MODULE_STL, 1, MODULE_STL, 0,
+        MODULE_LIT, 0, MODULE_PREFIX, MODULE_JZ, 0, 0, 0, 0,
+        MODULE_LEAVE, 0, MODULE_RET, 0, /* The framed entry can branch to LEAVE. */
+        MODULE_SWAP, 0, MODULE_DROP, 0, MODULE_LIT, 0, MODULE_PREFIX, MODULE_JMP, 0, 0, 0, 0,
     };
-    const uint32_t entries[] = {0, 14u * 4u};
-    uint32_t relocs[] = {11, MODULE_ADDRESS, 12u * 4u, 19, MODULE_BRIDGE, MODULE_BRIDGE_NEXT};
+    const uint32_t entries[] = {0, 20};
+    uint32_t relocs[] = {12, MODULE_ADDRESS, 16, 28, MODULE_BRIDGE, MODULE_BRIDGE_NEXT};
     ModuleView view = {0};
-    view.code = (const uint8_t *)code;
-    view.words = sizeof(code) / sizeof(code[0]);
+    view.code = code;
+    view.code_bytes = sizeof code;
     view.entries = (const uint8_t *)entries;
     view.entry_count = 2;
     view.relocs = (const uint8_t *)relocs;
@@ -49,11 +50,11 @@ static bool check_tail_entries(void)
     if (!module_code_check(&view)) {
         return false;
     }
-    relocs[2] = 14u * 4u;
+    relocs[2] = 20;
     if (module_code_check(&view)) {
         return false;
     }
-    relocs[2] = 12u * 4u;
+    relocs[2] = 16;
     relocs[5] = MODULE_BRIDGE_CALL;
     if (module_code_check(&view)) {
         return false;
@@ -63,7 +64,22 @@ static bool check_tail_entries(void)
         return false;
     }
     relocs[5] = MODULE_BRIDGE_NEXT;
-    code[15] = 4;
+    code[22] = MODULE_SWAP;
+    if (module_code_check(&view)) {
+        return false;
+    }
+    code[22] = MODULE_DROP;
+    /* The short branch must obey the same entry boundary rule. */
+    code[10] = MODULE_JZ;
+    code[11] = 2;
+    code[12] = MODULE_LIT;
+    code[14] = MODULE_LIT;
+    view.relocs += 12;
+    view.reloc_count = 1;
+    if (!module_code_check(&view)) {
+        return false;
+    }
+    code[11] = 4;
     return !module_code_check(&view);
 }
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Exercise actual CC, LD and Lisp on the v5.1 kernel and compare linked guest objects with host.
+# Exercise actual CC, LD and Lisp on the packed kernel and compare linked guest objects with host.
 set -eu
 
 mcp=$1
@@ -38,22 +38,22 @@ build_command() {
 }
 
 fixtures=tests/integration/kernel/block-access
-"$cc" --isa=5.1 -I kernel/include -o "$scratch/client.o" "$fixtures/client.c"
-"$cc" --isa=5.1 -o "$scratch/peer.o" "$fixtures/peer.c"
-"$cc" --isa=5.1 -o "$scratch/client_hc.o" "$fixtures/client_hc.HC"
+"$cc" --isa=6 -I kernel/include -o "$scratch/client.o" "$fixtures/client.c"
+"$cc" --isa=6 -o "$scratch/peer.o" "$fixtures/peer.c"
+"$cc" --isa=6 -o "$scratch/client_hc.o" "$fixtures/client_hc.HC"
 "$ld" --libc "$libc" -o "$scratch/CHECK" "$scratch/client.o"
 "$ld" --libc "$libc" -o "$scratch/PEER" "$scratch/peer.o"
 "$ld" --libc "$libc" -o "$scratch/HCHECK" "$scratch/client_hc.o"
-"$cc" --compile-all --isa=5.1 -S -I kernel/include -o "$scratch/block.s32" "$fixtures/client_hc.HC"
-"$cc" --compile-all --isa=5.1 -I kernel/include -o "$scratch/block.c32n" "$fixtures/client_hc.HC"
+"$cc" --compile-all --isa=6 -S -I kernel/include -o "$scratch/block.s32" "$fixtures/client_hc.HC"
+"$cc" --compile-all --isa=6 -I kernel/include -o "$scratch/block.c32n" "$fixtures/client_hc.HC"
 "$native" asm "$scratch/block.s32" >"$scratch/block-asm.c32n"
 cmp "$scratch/block.c32n" "$scratch/block-asm.c32n"
 if "$cc" --isa=5 --check "$fixtures/client_hc.HC" 2>"$scratch/legacy-diag"; then
-    fail "legacy target accepted a v5.1 builtin"
+    fail "compiler accepted a retired native target"
 fi
-grep -F 'needs native ISA v5.1; compile with --isa=5.1' "$scratch/legacy-diag" >/dev/null
+grep -F -- '--isa must be 6' "$scratch/legacy-diag" >/dev/null
 printf '%s\n' 'int main(void) { return __builtin_movew(0, 0, 0, 0, 0); }' > "$scratch/arity.c"
-if "$cc" --isa=5.1 --check "$scratch/arity.c" 2>"$scratch/arity-diag"; then
+if "$cc" --isa=6 --check "$scratch/arity.c" 2>"$scratch/arity-diag"; then
     fail "builtin accepted extra operands"
 fi
 grep -F "'__builtin_movew' takes 3 arguments" "$scratch/arity-diag" >/dev/null
@@ -69,8 +69,8 @@ done
 
 start blocks
 cmd 'cd /BLOCK'
-build_command 'run CC --isa=5.1 -c peer.c' 5
-build_command 'run CC --isa=5.1 -c client_hc.HC' 5
+build_command 'run CC --isa=6 -c peer.c' 5
+build_command 'run CC --isa=6 -c client_hc.HC' 5
 build_command 'run LD --libc PROFILE.O -o PEER peer.o'
 build_command 'run LD --libc PROFILE.O -o HCHECK client_hc.o'
 cmd 'run ./CHECK' 30000000
@@ -78,8 +78,8 @@ cmd 'run ./HCHECK' 30000000
 cmd 'run ./PEER' 30000000
 finish "$scratch/blocks.img" "$scratch/blocks-out.img"
 
-expect_lines 2 '/BLOCK> run CC --isa=5.1 -c peer.c' '/BLOCK>' 'exit 0'
-expect_lines 3 '/BLOCK> run CC --isa=5.1 -c client_hc.HC' '/BLOCK>' 'exit 0'
+expect_lines 2 '/BLOCK> run CC --isa=6 -c peer.c' '/BLOCK>' 'exit 0'
+expect_lines 3 '/BLOCK> run CC --isa=6 -c client_hc.HC' '/BLOCK>' 'exit 0'
 expect_lines 4 '/BLOCK> run LD --libc PROFILE.O -o PEER peer.o' '/BLOCK>' 'exit 0'
 expect_lines 5 '/BLOCK> run LD --libc PROFILE.O -o HCHECK client_hc.o' '/BLOCK>' 'exit 0'
 expect_lines 6 '/BLOCK> run ./CHECK' '/BLOCK>' 'exit 83'

@@ -179,8 +179,10 @@ static int32_t link_program(Task *self, uint32_t size, LoadRequest *request)
     ElfObject object;
     uint32_t block;
     uint32_t asked;
+    uint32_t image;
     const char *missing;
-    int32_t result = elf_parse(self->load_file, size, &object);
+    int32_t result = elf_parse(self->load_file, size, &object, self->load_file + size,
+                               elf_scratch_bytes(size));
 
     if (result != 0) {
         return result;
@@ -189,11 +191,11 @@ static int32_t link_program(Task *self, uint32_t size, LoadRequest *request)
     if (asked > request->heap_pages) {
         request->heap_pages = asked;
     }
-    if (object.length[ELF_BSS] > pool_pages() * PAGE_SIZE) {
+    image = reloc_image_size(&object);
+    if (image == 0 || image > pool_pages() * PAGE_SIZE) {
         return KERR_NO_SPACE;
     }
-    block = take_block(self, object.length[ELF_TEXT] + object.length[ELF_DATA] +
-                                 object.length[ELF_BSS]);
+    block = take_block(self, image);
     if (block == 0) {
         return KERR_NO_SPACE;
     }
@@ -216,13 +218,18 @@ static int32_t link_program(Task *self, uint32_t size, LoadRequest *request)
     return result;
 }
 
-/* Reads the file at path, size bytes, into the lowest run of pool pages that holds it, held in
+/* Reads the file at path, size bytes, into the lowest run of pool pages holding it and the ELF scratch, held in
  * self->load_file until TaskRunWith frees it. Returns the bytes read, -3 when no run fits or the
  * file call's error. */
 static int32_t read_file(Task *self, const char *path, uint32_t size)
 {
-    uint32_t pages = pages_for(size);
+    uint32_t scratch = elf_scratch_bytes(size);
+    uint32_t pages;
 
+    if (scratch > UINT32_MAX - size) {
+        return KERR_NO_SPACE;
+    }
+    pages = pages_for(size + scratch);
     kernel_lock();
     self->load_file = (uint8_t *)pool_take_low(pages);
     self->load_file_pages = self->load_file != NULL ? pages : 0;

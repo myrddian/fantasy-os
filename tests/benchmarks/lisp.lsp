@@ -1,0 +1,6 @@
+(defun profile-lisp (n)
+  (let ((items nil) (sum 0))
+    (dotimes (i n)
+      (setq items (cons i items)))
+    (dolist (item items sum)
+      (setq sum (+ sum item)))))

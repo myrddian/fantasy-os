@@ -223,8 +223,9 @@ investigating audible stalls.
 
 Live MCP used to read the instruction dispatch counter on each guest clock,
 including runs with no breakpoints. Those runs now advance without watching
-dispatch edges. A desktop build compiled with Odin's speed optimizations
-averaged 15.99 MHz over a 24-second snapshot interval during native training.
+dispatch edges. The word-encoded desktop build from `b6a778e`, compiled with
+Odin's speed optimizations, averaged 15.99 MHz over a 24-second snapshot
+interval during native training.
 Frame-boundary samples showed about 14 ms per 266,667 clocks of CPU and device
 work and about 0.6 ms for SDL presentation. Over 2,160 frames the fixed-rate SDL
 queue, tested with the dummy audio driver, never emptied after preroll. The
@@ -445,7 +446,76 @@ microcode image with the original and modified workload modules.
    referee event sequence, and run the native, interrupt, and profile suites
    for any changed instruction path.
 
-## Reproduce
+## Packed v6 with the main compiler changes
+
+The joined build combines GitHub `main` at `9dd9de6` with packed v6 at
+`342a575`. The main build uses simulator ABI 13 and the word-encoded ISA for
+Robo-Soccer. Both packed builds use ABI 14 and ISA v6. Each build used the same
+champion, match seeds, and evaluation forms.
+
+| Workload | Main guest clocks | Prior packed guest clocks | Joined guest clocks | Reduction from prior packed |
+| --- | ---: | ---: | ---: | ---: |
+| Standalone C solver, six matches | 71,398,148 | 54,716,732 | 50,613,792 | 7.50% |
+| Lisp Chaser pair | 23,357,228 | 17,537,801 | 16,439,682 | 6.26% |
+| Six-match fitness, headless | 80,416,250 | 60,606,764 | 56,939,263 | 6.05% |
+| Six-match fitness with graphics and music | 86,658,794 | 64,452,472 | 60,547,812 | 6.06% |
+| Interpreted two-breed probe | 74,051,619 | 46,179,894 | 46,214,342 | −0.07% |
+| Direct guest-compiled comparator | 510,586 | 400,276 | 374,828 | 6.36% |
+
+All three builds reproduced the match results, the breeding RNG state and
+mutations, and the comparator's `T` result. The joined audiovisual run
+published 24 scenes and produced 4,382 non-silent frames in a separate
+4,410-frame audio sample. The standalone solver image went from 13,648 bytes
+on prior packed v6 to 12,908 bytes on the join. Its dispatch count went from
+14,010,500 to 12,412,275. More frame accesses used `LDL`, while generic
+`LOAD` fell from 1,095,910 to 539,793 dispatches and `LEAL` from 614,307 to
+196,554. `DIV` still used 9,201,184 clocks on both packed builds.
+
+The Lisp clocks start when the form is submitted at a warm prompt and end at
+the first dispatch of the result printer. The compiled row calls the production
+`rs-better` function on two fixed candidate vectors and verifies that it enters
+the native dispatcher. Compilation is outside the timed window. The prior
+full trainer compilation reached a 2-billion-clock cap on both reference
+builds. The direct comparator is the native Lisp measurement here.
+
+### Reproduce the packed comparator measurement
+
+Build the demo disk with its normal pack script. Extract the comparator and the
+installed ELF so the same code supplies both the workload and the symbol addresses.
+
+```sh
+make build/cons32-mcp build/ld-symbols
+sh examples/lisp/robo-soccer/pack.sh build/robo-soccer-profile-v6.img
+awk '/^\(defun / { emit = ($2 == "rs-better") } /^$/ { emit = 0 } emit' \
+    examples/lisp/robo-soccer/training.lsp > build/COMPARE.LSP
+build/cons32-disk build/robo-soccer-profile-v6.img put build/COMPARE.LSP /COMPARE.LSP
+build/cons32-disk build/robo-soccer-profile-v6.img get /BIN/ROBOLISP build/ROBOLISP.elf
+build/ld-symbols build/ROBOLISP.elf
+build/cons32-mcp build/kernel.c32n --disk build/robo-soccer-profile-v6.img
+```
+
+Send each line through the guest console and wait for the prompt before
+sending the next.
+
+```text
+run robolisp --no-debugger /SOCCER.LSP
+(rs-better #(0 14 4 3) #(0 8 -2 7))
+:load /LISP/CONTROL.LSP
+:load /LISP/COMPILER.LSP
+:compile /COMPARE.LSP
+(rs-better #(0 14 4 3) #(0 8 -2 7))
+```
+
+For the timed form, use `task_list` to get the loaded ROBOLISP entry. Add the ELF
+offset of `lisp_print` minus the offset of `__cc_entry`, and set a breakpoint
+at that address. Queue the form without its newline, record `cpu_inspect` clocks,
+then submit the newline and advance to the breakpoint. Set and clear another
+breakpoint at the similarly resolved `lisp_native_step` entry to witness native
+dispatch without advancing additional guest clocks. Clear the result breakpoint
+and verify the printed `T`. Use `--isa=6` when explicitly building any flat v6
+solver or assembly listing.
+
+## Reproduce the earlier word-encoded measurements
 
 Build a fresh image and start the headless MCP server from the repository root.
 
@@ -473,9 +543,10 @@ build/cons32cc --compile-all --isa=5 -S -o build/robo-soccer-profile.s32 \
     "$demo/physics.c" "$demo/referee.c" "$demo/policy.c"
 ```
 
-For the native Lisp compiler run, use a fresh packed demo image. Stage the seed
-sources as a single file to fit the guest shell's input limit. Extract the eleven
-hot definitions from the same game sources that the image uses.
+For the earlier native Lisp compiler run, build a fresh word-encoded demo image
+at the revision for that measurement. Stage the seed sources as a single file
+to fit the guest shell's input limit. Extract the eleven hot definitions from
+the same game sources that the image uses.
 
 ```sh
 demo=examples/lisp/robo-soccer

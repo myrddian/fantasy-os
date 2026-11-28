@@ -99,6 +99,18 @@ static inline void poke(Bench *bench, uint32_t address, uint32_t value)
     }
 }
 
+/* Literal slots in fixtures, independent of the production decoder and assembler. */
+#define SHORT_SLOT(op, byte) ((uint16_t)(((uint16_t)(uint8_t)(byte) << 8) | (op)))
+#define LONG_SLOTS(op, value) SHORT_SLOT(0xfe, (op)), (uint16_t)(value), (uint16_t)((value) >> 16)
+
+static inline void poke_slots(Bench *bench, uint32_t address, const uint16_t *slots, size_t count)
+{
+    for (size_t i = 0; i < count; i++) {
+        bench->ram[address + 2 * i] = (uint8_t)slots[i];
+        bench->ram[address + 2 * i + 1] = (uint8_t)(slots[i] >> 8);
+    }
+}
+
 static inline uint32_t peek(const Bench *bench, uint32_t address)
 {
     uint32_t value = 0;

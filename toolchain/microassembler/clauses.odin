@@ -27,7 +27,6 @@ parse_microword :: proc(
 	source: Source_Instruction,
 	labels: map[string]int,
 	words: int,
-	extended := false,
 ) -> (microcode.Micro, string) {
 	parse := Parse {
 		tokens      = source.tokens,
@@ -40,10 +39,10 @@ parse_microword :: proc(
 			return {}, message
 		}
 	}
-	return finish_microword(&parse, extended)
+	return finish_microword(&parse)
 }
 
-finish_microword :: proc(parse: ^Parse, extended: bool) -> (microcode.Micro, string) {
+finish_microword :: proc(parse: ^Parse) -> (microcode.Micro, string) {
 	micro := parse.micro
 	switch {
 	case parse.datapath && parse.sequencing && micro.seq == .DISPATCH && parse.datapath_m != parse.dispatch_m:
@@ -57,7 +56,7 @@ finish_microword :: proc(parse: ^Parse, extended: bool) -> (microcode.Micro, str
 	case:
 		micro.m = .ZERO
 	}
-	if message := microcode.validate(micro, extended); message != "" {
+	if message := microcode.validate(micro); message != "" {
 		return {}, message
 	}
 	return micro, ""

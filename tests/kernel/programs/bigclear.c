@@ -2,13 +2,13 @@
 #include <stdlib.h>
 
 /* calloc's clear and realloc's copy run outside the program lock (spec/abi/kernel-v2.md#program-
- * lock), which holds interrupts off. Each here works on a block of BIG bytes, which takes about 8
- * ticks, so TimeMs must advance by MIN_MS across the call: with interrupts off it would advance by
- * at most one tick, the tick taken at the unlock. Exits 0, 1 when calloc fails or leaves a byte
- * set, 2 when TimeMs stood still across calloc, 3 when realloc fails or loses a byte and 4 when
- * TimeMs stood still across realloc. */
+ * lock), which holds interrupts off. BIG makes either operation span several timer ticks even
+ * with a packed block transfer. TimeMs must advance by MIN_MS across the call: with interrupts
+ * off it would advance by at most one tick, the tick taken at the unlock. Exits 0, 1 when calloc
+ * fails or leaves a byte set, 2 when calloc sees too few ticks, 3 when realloc fails or loses a
+ * byte and 4 when realloc sees too few ticks. */
 
-#define BIG 0x10000u /* 64 KiB, from an arena that the heap grows for it */
+#define BIG 0x100000u /* 1 MiB */
 #define MIN_MS 30u   /* three ticks */
 
 static int check_calloc(void)

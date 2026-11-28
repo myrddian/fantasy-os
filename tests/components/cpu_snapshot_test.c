@@ -2,7 +2,7 @@
 #include <string.h>
 
 /*
- * Word indices of the CPU block, written from spec/snapshots/format-v3.md and not from the
+ * Word indices of the CPU block, written from spec/abi/packed-native-v6.md and not from the
  * implementation.
  */
 enum {
@@ -10,6 +10,8 @@ enum {
     W_FAULT = 3,
     W_MIR = 7,
     W_MIR_VALID = 8,
+    W_IR = 12,
+    W_IR_ADDRESS = 13,
     W_QUEUED = 15,
     W_WAITING = 16,
     W_WORD0 = 18,
@@ -20,7 +22,12 @@ enum {
     W_BUS_COMMAND = 31,
     W_BUS_ADDRESS = 32,
     W_BUS_PURPOSE = 36,
-    W_RESERVED = 48, /* The first reserved word of CPU block v4. */
+    W_PROFILE = 41,
+    W_OPERAND = 49,
+    W_OPERAND_VALID = 50,
+    W_NATIVE_LENGTH = 51,
+    W_FAULT_PC = 52,
+    W_RESERVED = 53,
     W_STACK = 64,
     W_RETURNS = 400,
     W_DISPATCH = 432,
@@ -39,7 +46,7 @@ static void save_words(const Bench *bench, uint64_t *words)
 
 static void expect_same_observation(const Bench *a, const Bench *b)
 {
-    for (uint32_t signal = CONS32_MICRO_PC; signal <= CONS32_IR_ADDRESS; signal++) {
+    for (uint32_t signal = CONS32_MICRO_PC; signal <= CONS32_FAULT_PC; signal++) {
         assert(bench_observe(a, signal) == bench_observe(b, signal));
     }
     for (uint32_t i = 0; i < CONS32_A_WORDS; i++) {
@@ -181,8 +188,9 @@ static void native_round_trip_every_edge(void)
     lit_handler(&program);
     add_handler(&program);
     halt_handler(&program);
-    const Poke code[] = {{0, OP_LIT}, {4, 2}, {8, OP_LIT}, {12, 3}, {16, OP_ADD}, {20, OP_HALT}};
-    round_trip_every_edge(&program, code, 6);
+    /* Short 2, upper-slot long 3 (the operand at 4), then ADD and HALT. */
+    const Poke code[] = {{0, 0x01fe0201}, {4, 3}, {8, OP_ADD}};
+    round_trip_every_edge(&program, code, 3);
 
     /* Queue entries that the bus rejected, and a refetch of the words behind NPC. */
     Program edge;
@@ -190,7 +198,7 @@ static void native_round_trip_every_edge(void)
     jmp_handler(&edge);
     handler(&edge, OP_DUP, native(word(ALU_PASS_L, L_A, 0, M_ZERO)));
     halt_handler(&edge);
-    const Poke far[] = {{0, OP_JMP}, {4, 0xFFFFF8}, {0xFFFFF8, OP_DUP}, {0xFFFFFC, OP_HALT}};
+    const Poke far[] = {{0, 0xFFF80EFE}, {4, 0x000000FF}, {0xFFFFF8, 0x00020002}, {0xFFFFFC, 0x00000002}};
     round_trip_every_edge(&edge, far, 4);
 }
 
@@ -291,11 +299,59 @@ static void restore_rejects_invalid(void)
     bench_free(&target);
 }
 
+static void debugger_flush_wait_replays(void)
+{
+    Program program;
+    native_init(&program, true, false);
+    handler(&program, 0x43, native(word(ALU_PASS_L, L_A, 0, M_ZERO)));
+    handler(&program, OP_LIT, to(word(ALU_PASS_M, L_A, 0, M_ONE), DEST_M_SPACE, DEST_RPUSH));
+    emit(&program, native(push_m(M_NEXT_WORD)));
+    halt_handler(&program);
+    static uint64_t words[WORDS];
+    Bench bench, other, reference;
+    bench_init(&bench, &program);
+    bench_init(&other, &program);
+    bench_init(&reference, &program);
+    poke(&bench, 0, 0x01fe0043); /* NOP, long LIT */
+    poke(&bench, 4, 0x12345678);
+    assert(run_edges(&bench, 15) == 15);
+    assert(bench_observe(&bench, CONS32_PHASE) == CONS32_BUS_WAIT);
+    assert(bench_observe(&bench, CONS32_NATIVE_OPERAND) == 0x12345678);
+
+    bench.ram[8] = 0x43;
+    cons32_cpu_snoop_ram_write(bench.cpu, 8, 1);
+    assert(bench_observe(&bench, CONS32_PHASE) == CONS32_EXECUTE);
+    assert(bench_observe(&bench, CONS32_CLOCKS) == 15);
+    assert(bench_observe(&bench, CONS32_NATIVE_OPERAND_VALID) == 1);
+    save_words(&bench, words);
+    assert(words[W_BUS_COMMAND] == 0);
+    assert(words[W_OPERAND] == 0x12345678 && words[W_OPERAND_VALID] == 1);
+    assert(words[W_NATIVE_LENGTH] == 6 && words[W_FAULT_PC] == 0);
+
+    reject_with(&other, words, W_PROFILE, 0);
+    reject_with(&other, words, W_OPERAND_VALID, 0);
+    reject_with(&other, words, W_OPERAND_VALID, 2);
+    reject_with(&other, words, W_NATIVE_LENGTH, 4);
+    reject_with(&other, words, W_IR, 0x43);
+    reject_with(&other, words, W_IR_ADDRESS, 3);
+
+    memcpy(reference.ram, bench.ram, CONS32_RAM_BYTES);
+    assert(cons32_cpu_restore(reference.cpu, words) == 1);
+    run_edges(&reference, 100);
+    assert(bench_observe(&reference, CONS32_PHASE) == CONS32_HALTED);
+    assert(bench_observe(&reference, CONS32_TOS) == 0x12345678);
+    restore_and_finish(&bench, &other, words, &reference);
+    bench_free(&reference);
+    bench_free(&other);
+    bench_free(&bench);
+}
+
 void test_snapshot(void)
 {
     assert(CONS32_CPU_SNAPSHOT_WORDS == WORDS);
     snapshot_round_trip_every_edge();
     native_round_trip_every_edge();
+    debugger_flush_wait_replays();
     restore_mid_fill_replays();
     restore_rejects_invalid();
 }

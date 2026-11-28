@@ -1,6 +1,7 @@
 #include "elf_out.h"
 
 #include "elf_internal.h"
+#include "native_pack.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -137,7 +138,8 @@ static void put_operand(ElfOut *e, int i)
         addend += e->sym_off[in->ref];
     }
     elf_put_u32(&e->sec[sec == SEC_TEXT ? SEC_REL_TEXT : SEC_REL_DATA], (uint32_t)e->sec[sec].len);
-    elf_put_u32(&e->sec[sec == SEC_TEXT ? SEC_REL_TEXT : SEC_REL_DATA], (sym << 8) | R_CONS32_32);
+    elf_put_u32(&e->sec[sec == SEC_TEXT ? SEC_REL_TEXT : SEC_REL_DATA],
+                (sym << 8) | (sec == SEC_TEXT ? R_CONS32_N32 : R_CONS32_32));
     elf_put_u32(&e->sec[sec], addend);
 }
 
@@ -152,8 +154,11 @@ static void build_contents(ElfOut *e)
             continue;
         }
         if (in->op != OP_WORD) {
-            elf_put_u32(&e->sec[SEC_TEXT], (uint32_t)in->op);
-            if (in->kind == OPND_NONE) {
+            uint32_t pc = (uint32_t)e->sec[SEC_TEXT].len;
+            uint32_t operand = in->kind == OPND_REF ? e->sym_off[in->ref] + in->imm : in->imm;
+
+            elf_put_u16(&e->sec[SEC_TEXT], packed_header(in, operand, pc));
+            if (in->size != PACKED_LONG_BYTES) {
                 continue;
             }
         }

@@ -1,5 +1,8 @@
 #include "snapshot.h"
 
+#include "fetch.h"
+#include "native_decode.h"
+
 #define WORD_BYTES UINT32_C(4)
 #define FULL_LANES UINT32_C(0xf)
 #define LAST_DISPATCH UINT32_C(1023)
@@ -64,7 +67,7 @@ static bool stack_consistent(const StackState *stack)
 static bool queue_consistent(const FetchState *fetch)
 {
     if (fetch->queued > CONS32_PREFETCH_WORDS || fetch->native_mode > 1 || fetch->waiting > 1 ||
-        fetch->ir > 0xff || !zero_tail(fetch->words, fetch->queued, CONS32_PREFETCH_WORDS) ||
+        !zero_tail(fetch->words, fetch->queued, CONS32_PREFETCH_WORDS) ||
         !zero_tail(fetch->poisoned, fetch->queued, CONS32_PREFETCH_WORDS)) {
         return false;
     }
@@ -73,7 +76,26 @@ static bool queue_consistent(const FetchState *fetch)
             return false;
         }
     }
-    return fetch->native_mode || fetch->queued == 0;
+    return (fetch->native_mode && (fetch->npc & 1u) == 0) || fetch->queued == 0;
+}
+
+static bool admission_consistent(const Cpu *cpu)
+{
+    const FetchState *fetch = &cpu->fetch;
+    bool operand_opcode = native_operand_opcode(fetch->ir);
+    bool live_handler = cpu->exec.phase == CONS32_EXECUTE || cpu->exec.phase == CONS32_BUS_WAIT;
+
+    if (fetch->operand_valid > 1 || (!fetch->operand_valid && fetch->operand != 0) ||
+        (fetch->operand_valid && (!operand_opcode || !live_handler))) {
+        return false;
+    }
+    if (fetch->length == 0) {
+        return fetch->native_count == 0 && fetch->ir == 0 && fetch->ir_address == 0 &&
+               !fetch->operand_valid;
+    }
+    return fetch->native_mode && fetch->ir <= NATIVE_LAST_OPCODE && (fetch->ir_address & 1u) == 0 &&
+           (fetch->length == NATIVE_SLOT_BYTES ||
+            (fetch->length == NATIVE_LONG_BYTES && operand_opcode));
 }
 
 static bool lanes_match(const Microinstruction *ins, const BusState *bus)
@@ -132,9 +154,9 @@ static bool stack_transfer_consistent(const Cpu *cpu)
 static bool prefetch_consistent(const Cpu *cpu)
 {
     const FetchState *fetch = &cpu->fetch;
-    return fetch->native_mode && fetch->queued < CONS32_PREFETCH_WORDS &&
+    return fetch->native_mode && (fetch->npc & 1u) == 0 && fetch->queued < CONS32_PREFETCH_WORDS &&
            cpu->bus.command == CONS32_BUS_READ &&
-           cpu->bus.address == fetch->npc + WORD_BYTES * fetch->queued;
+           cpu->bus.address == fetch_word_address(fetch, fetch->queued);
 }
 
 static bool bus_consistent(const Cpu *cpu)
@@ -166,8 +188,9 @@ bool snapshot_consistent(const Cpu *cpu)
         cpu->fetch.native_mode && cpu->exec.fault_vector) {
         return false;
     }
-    /* A wait for an opcode is a Fetch state that needs native mode, and holds no other phase. */
-    if (cpu->fetch.waiting && (cpu->exec.phase != CONS32_FETCH || !cpu->fetch.native_mode)) {
+    /* NATIVE only waits in Fetch, at an even NPC. */
+    if (cpu->fetch.waiting && (cpu->exec.phase != CONS32_FETCH || !cpu->fetch.native_mode ||
+                              (cpu->fetch.npc & 1u) != 0)) {
         return false;
     }
     /* Fetch has no stack transaction in flight, and only a prefetch can be latched there. */
@@ -176,5 +199,5 @@ bool snapshot_consistent(const Cpu *cpu)
         return false;
     }
     return execution_consistent(cpu) && stack_consistent(&cpu->stack) &&
-           queue_consistent(&cpu->fetch) && bus_consistent(cpu);
+           queue_consistent(&cpu->fetch) && admission_consistent(cpu) && bus_consistent(cpu);
 }

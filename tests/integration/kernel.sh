@@ -36,10 +36,11 @@ fail() {
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"kernel-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT='{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":15000000}}}'
+BOOT_CLOCKS=45000000
+BOOT=$(printf '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":%d}}}' "$BOOT_CLOCKS")
 INFO_BLOCK=4096 # 00001000
 SHIM_BLOCK=8192 # 00002000
-JMP=14
+SHIM_HEADER=$((0x0efe0043)) # NOP, then a long JMP
 
 # Boots the real kernel, then sends the requests given as arguments, one per line.
 boot_session() {
@@ -65,14 +66,14 @@ jq -e -s '
         "session: cannot read /SYS/BOOT.CFG, error -8; running /BIN/SHELL",
         "error: /BIN/SHELL did not start, error -8"]) and
     ($r["4"].result.structuredContent.values | .[0] == 1261581123 and .[1] == 2 and
-        .[4] == 64 and .[8] == 0 and .[9] >= 1 and .[9] <= 93 and .[10] == 16384 and
+        .[4] == 64 and .[8] == 0 and .[9] >= 1 and .[9] <= $max_ticks and .[10] == 16384 and
         .[11] % 4096 == 0 and .[11] > 16384 and .[11] < 14680064 and .[12] == 16777216 and
         .[13] == $shim)
-' --argjson shim "$SHIM_BLOCK" "$scratch/boot.json" >/dev/null || fail "banner or info block wrong: $(cat "$scratch/boot.json")"
+' --argjson shim "$SHIM_BLOCK" --argjson max_ticks "$((BOOT_CLOCKS / 160000))" \
+    "$scratch/boot.json" >/dev/null || fail "banner or info block wrong: $(cat "$scratch/boot.json")"
 
-# These sessions have no disk, so the kernel task finds no shell to run and ends. After 15,000,000
-# clocks, the boot stage's copy of the kernel included, the timer has ticked at most 93 times
-# (every 160,000 edges), and the idle task (id 0) runs. It left the default stacks at boot and
+# These sessions have no disk, so the kernel task finds no shell to run and ends. The timer
+# ticks every 160,000 edges and the idle task (id 0) runs. It left the default stacks at boot and
 # idles on slot 0: data stack 00E00000-00E04000, return stack 00F00000-00F04000.
 jq -e -s '
     .[] | select(.id == 5) | .result.structuredContent.native |
@@ -87,8 +88,8 @@ symbols=$(printf '%s' "$info" | jq '.[5]')
 count=$(printf '%s' "$info" | jq '.[6]')
 capacity=$(printf '%s' "$info" | jq '.[7]')
 
-# The table length and first name come from the export table's source, independently of the kernel.
-want_count=$(grep -c '^    { "' "$exports")
+# The packed kernel also includes the timing and device exports in profile_exports.h.
+want_count=$(grep -h '^    { "' "$exports" "$(dirname "$exports")/profile_exports.h" | wc -l | tr -d ' ')
 want_first=$(grep -m 1 '^    { "' "$exports" | sed 's/^    { "\([^"]*\)".*/\1/')
 [ "$count" -eq "$want_count" ] || fail "symbol count $count, export table has $want_count"
 [ "$capacity" -ge "$count" ] || fail "symbol capacity $capacity below count $count"
@@ -101,7 +102,7 @@ boot_session \
     "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"memory_read\",\"arguments\":{\"address\":$tasks,\"count\":32}}}" \
     "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\",\"params\":{\"name\":\"memory_read\",\"arguments\":{\"address\":$crash,\"count\":1}}}" \
     >"$scratch/symbols.json"
-jq -e -s --arg first "$want_first" --argjson shim "$SHIM_BLOCK" --argjson jmp "$JMP" '
+jq -e -s --arg first "$want_first" --argjson shim "$SHIM_BLOCK" --argjson header "$SHIM_HEADER" '
     (map(select(.id != null)) | map({key: (.id|tostring), value: .}) | from_entries) as $r |
     ($r["3"].result.structuredContent.values) as $entry |
     ($r["4"].result.structuredContent.values) as $code |
@@ -109,7 +110,7 @@ jq -e -s --arg first "$want_first" --argjson shim "$SHIM_BLOCK" --argjson jmp "$
         ((. / 16777216 | floor) % 256)] | map(select(. != 0)) | implode) == $first and
     $entry[6] == $shim and
     $entry[7] != 0 and
-    $code == [$jmp, $entry[7]]
+    $code == [$header, $entry[7]]
 ' "$scratch/symbols.json" >/dev/null || fail "first symbol or its shim wrong: $(cat "$scratch/symbols.json")"
 
 # Task 0 is "idle" and running (state 2). Task 1 was "kernel", at system priority on the system
@@ -173,7 +174,7 @@ for name in load_hello load_args load_export load_missing load_badptr load_error
 done
 
 # Panic: a second PagesFree of the same page prints the message and halts with TOS 50414E43.
-"$monitor" --native "$panic_kernel" --max-clocks 20000000 --text "$scratch/panic.txt" \
+"$monitor" --native "$panic_kernel" --max-clocks "$BOOT_CLOCKS" --text "$scratch/panic.txt" \
     >"$scratch/panic.out" 2>&1 || fail "panic kernel run failed: $(cat "$scratch/panic.out")"
 grep -q ' TOS=50414E43$' "$scratch/panic.out" || fail "panic did not halt with 50414E43: $(cat "$scratch/panic.out")"
 grep -q '^PANIC: PagesFree: page not allocated *$' "$scratch/panic.txt" ||

@@ -3,6 +3,7 @@ package machine
 import "base:runtime"
 import "core:mem"
 import "cons32:microcode"
+import "cons32:native"
 import cpu "cons32:simulator/bindings"
 
 MAX_CLOCKS :: 4096
@@ -18,8 +19,9 @@ Machine :: struct {
 	ram_bytes: u32,
 	// Debugger state (debug.odin). Not part of the machine: reset and snapshots leave it alone.
 	breakpoints: Breakpoints,
-	// The C32N version used by the debugger. Native loads set it and snapshots restore
-	// v5.1 from the persisted CPU profile. CPU warm reset keeps it.
+	// Native dispatch observations for the current CPU run, outside saved machine state.
+	profile: Native_Profile,
+	// The native decoder version for the debugger. Both native and raw control loads use v6.
 	version:     int,
 	// The kernel object's symbols loaded with --symbols (kernel_object.odin), empty without one.
 	// Reset and snapshots leave them alone.
@@ -53,6 +55,8 @@ Native_State :: struct {
 	ds_limit, ds_base:           u32,
 	rs_limit, rs_base:           u32,
 	fault_address, ir_address:   u32,
+	fault_pc, length, operand:   u32,
+	operand_valid:               bool,
 	fault_vector:                bool,
 	fault_count, fault_first:   u32,
 	fault_kind, fault_control:  u32,
@@ -150,27 +154,13 @@ load_rom :: proc(machine: ^Machine, image: []byte) -> bool {
 	return true
 }
 
-load_program :: proc(machine: ^Machine, program: ^microcode.Program, profile: u32 = cpu.BUS_PROFILE_LEGACY) -> bool {
-	if cpu.cons32_cpu_load_program_profile(
-		machine.cpu_state,
-		&program.control[0],
-		&program.dispatch[0],
-		profile,
-	) == 0 {
+load_program :: proc(machine: ^Machine, program: ^microcode.Program) -> bool {
+	if cpu.cons32_cpu_load_program(machine.cpu_state, &program.control[0], &program.dispatch[0]) == 0 {
 		return false
 	}
-	update_bus_profile_version(machine, profile)
+	machine.profile = {}
+	machine.version = native.VERSION_V6
 	return true
-}
-
-// The profile is also available for a raw control image or a restored snapshot.
-@(private)
-update_bus_profile_version :: proc(machine: ^Machine, profile: u32) {
-	if profile == cpu.BUS_PROFILE_V5_1 {
-		machine.version = NATIVE_VERSION_PROFILE_V5_1
-	} else if machine.version == NATIVE_VERSION_PROFILE_V5_1 {
-		machine.version = 0
-	}
 }
 
 inspect :: proc(machine: ^Machine) -> State {
@@ -212,6 +202,10 @@ inspect :: proc(machine: ^Machine) -> State {
 			clock_high_latch = observe(state, .Clock_High_Latch),
 			bus_profile = observe(state, .Bus_Profile),
 			ir_address = observe(state, .IR_Address),
+			fault_pc = observe(state, .Fault_PC),
+			length = observe(state, .Native_Length),
+			operand = observe(state, .Native_Operand),
+			operand_valid = observe(state, .Native_Operand_Valid) != 0,
 			fault_vector = cpu.cons32_cpu_observe(state, .Fault_Vector) != 0,
 			ie = cpu.cons32_cpu_observe(state, .IE) != 0,
 		},

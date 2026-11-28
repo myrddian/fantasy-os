@@ -32,6 +32,7 @@ libc=$(absolute "$libc")
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 include="$root/compiler/runtime/include"
+kernel_include="$root/kernel/include"
 fixtures="$here/fixtures"
 elf_readelf=$(command -v readelf || command -v greadelf || true)
 scratch=$(mktemp -d)
@@ -57,7 +58,7 @@ directives() {
 
 # Compiles one file on its own: compile SOURCE OBJECT.
 compile() {
-    "$cc" -I "$include" "$1" -o "$2" 2> "$scratch/err"
+    "$cc" -I "$include" -I "$kernel_include" "$1" -o "$2" 2> "$scratch/err"
 }
 
 # Runs IMAGE on the monitor into $scratch/PREFIX.{out,err,txt}.

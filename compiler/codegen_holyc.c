@@ -7,6 +7,9 @@
  * then the opcode. */
 void gen_native(Gen *g, Node *n)
 {
+    if (g->loop_stack != NULL) {
+        g->loop_stack->raw_native = 1;
+    }
     if ((Op)n->value == OP_RDCTX) {
         gen_imm(g, OP_RDCTX, n->lhs->value); /* the operand word, a constant code */
         return;
@@ -47,6 +50,7 @@ void gen_asm(Gen *g, Node *n)
             i = emit_op(g->im, (Op)a->op);
         }
         g->im->code[i].fixed = 1;
+        g->im->code[i].form = (uint8_t)a->native_form;
     }
 }
 

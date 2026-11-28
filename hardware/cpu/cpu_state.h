@@ -6,7 +6,7 @@
 /* Private CPU layout shared by the files in hardware/cpu. Hosts see it as opaque storage. */
 /*
  * ie and irq (the IRQ sample) are 0 or 1 (ABI v6). fault_vector is 0 or 1 and fault_address
- * holds the bus address of the last Memory_Error that entered vector 7 (ABI v7).
+ * and fault_pc hold the access address and native PC of the last reported Memory_Error.
  */
 typedef struct {
     uint32_t a[CONS32_A_WORDS];
@@ -15,7 +15,7 @@ typedef struct {
     uint32_t return_depth, pc, phase, flags, fault;
     uint32_t a_operand, m_operand, dispatch_index;
     uint32_t ie, irq;
-    uint32_t fault_address, fault_vector, profile;
+    uint32_t fault_address, fault_pc, fault_vector;
     uint32_t fault_count, fault_first, fault_kind, fault_control;
     uint32_t fault_reply, fault_cause, clock_high_latch;
     uint64_t mir, clocks;
@@ -38,14 +38,15 @@ typedef struct {
 } StackState;
 
 /*
- * The prefetch queue holds queued words, words[0] at NPC and words[1] at NPC + 4. Entries at and
+ * The prefetch queue holds queued words, words[0] at NPC & ~3 and words[1] in the next aligned word. Entries at and
  * beyond queued are zero. A poisoned entry got bus ERROR and its word is zero. waiting is set
- * while the MIR is empty in Fetch because a NATIVE dispatch waits for its opcode. arrived is 1
+ * while the MIR is empty in Fetch because a NATIVE dispatch waits for a complete instruction. arrived is 1
  * when the last queued word arrived on the current edge. It is cleared at the start of every
  * sampled edge, before first use, so it is not snapshotted. native_count counts NATIVE dispatches.
  */
 typedef struct {
     uint32_t npc, ir, ir_address, native_mode;
+    uint32_t length, operand, operand_valid;
     uint32_t queued, waiting, arrived;
     uint32_t words[CONS32_PREFETCH_WORDS];
     uint32_t poisoned[CONS32_PREFETCH_WORDS];

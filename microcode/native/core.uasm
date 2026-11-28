@@ -1,4 +1,4 @@
-; Native ISA v1 handlers, opcodes 00-17, shared by both native images. They use only the
+; Core native handlers, opcodes 00–17 and NOP. They use only the
 ; scratchpad words both inits set: A3 HP, A4 = 4, A7 heap start, A9 and M9 heap end, M2 = 2.
 
 ; Single-microword handlers. TOS and NOS name the stack after the stack operation, so
@@ -6,6 +6,8 @@
 ; push at the limit enters vector 2.
 op_halt:
     HALT
+op_nop:
+    NATIVE
 op_lit:
     PASS_M A0 NEXT_WORD -> TOS PUSH NATIVE
 op_dup:
@@ -55,10 +57,9 @@ op_jz:
     PASS_M A0 NEXT_WORD -> M5 IF NZ NATIVE
     PASS_M A0 M5 -> NPC NATIVE
 
-; CALL pushes the address after its operand. NPC is the operand address here, so the
-; return address is NPC + 4. A full return stack enters vector 4 before the operand is used.
+; Admission already advanced NPC past the complete CALL.
 op_call:
-    ADD A4 NPC -> RPUSH
+    PASS_M A0 NPC -> RPUSH
     PASS_M A0 NEXT_WORD -> NPC NATIVE
 
 ; CONS checks the heap first, then stores car and cdr and returns HP + 1.
@@ -116,3 +117,4 @@ op_unfix:
 .dispatch 0x15 op_tag
 .dispatch 0x16 op_fix
 .dispatch 0x17 op_unfix
+.dispatch 0x43 op_nop

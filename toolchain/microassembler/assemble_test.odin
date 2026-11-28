@@ -196,13 +196,13 @@ image_round_trip :: proc(t: ^testing.T) {
 	program, _ := assemble(assemble_file_text("examples/dispatch.uasm"))
 	data := microcode.image_bytes(&program)
 	testing.expect_value(t, len(data), 34824)
-	testing.expect_value(t, string(data[:8]), "C32U\x02\x00\x00\x00")
+	testing.expect_value(t, string(data[:8]), "C32U\x03\x00\x00\x00")
 	loaded, ok := microcode.read_image(data[:])
 	testing.expect(t, ok)
 	testing.expect(t, loaded == program)
 
 	bad := data
-	bad[4] = 1
+	bad[4] = 2
 	_, ok = microcode.read_image(bad[:])
 	testing.expect(t, !ok)
 	bad = data

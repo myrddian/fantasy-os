@@ -78,14 +78,15 @@ write_memory :: proc(machine: ^Machine, address: u32, values: []u32, width: int)
 			machine.ram[offset + lane] = byte(value >> (8 * u32(lane)))
 		}
 	}
+	cpu.cons32_cpu_snoop_ram_write(machine.cpu_state, address, u32(len(values) * width))
 	return .None
 }
 
-// Adds a breakpoint at a word-aligned address. Setting one twice keeps one entry. It fails for a
+// Adds a breakpoint at an even byte address. Setting one twice keeps one entry. It fails for a
 // misaligned address and when 16 are set.
 set_breakpoint :: proc(machine: ^Machine, address: u32) -> bool {
 	points := &machine.breakpoints
-	if address % 4 != 0 {
+	if address % 2 != 0 {
 		return false
 	}
 	if has_breakpoint(points, address) {

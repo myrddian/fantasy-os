@@ -18,26 +18,26 @@ disassembly_line_buttons_and_menu :: proc(t: ^testing.T) {
 	debugview.step(&b.view, 2)
 	bench_frame(&b)
 
-	x, y := cell_point(&b, .Disassembly, 3, 4) // the DUP at 00000014
+	x, y := cell_point(&b, .Disassembly, 3, 4) // the DUP at 00000006
 	bench_frame(&b, {mouse_x = x, mouse_y = y})
 	bench_frame(&b, {mouse_x = x, mouse_y = y})
-	testing.expect_value(t, b.ui.hover, Hover{.Disassembly_Line, 0x14})
-	expect_prefix(t, b.ui.doc_line, "00000014  L toggle breakpoint")
+	testing.expect_value(t, b.ui.hover, Hover{.Disassembly_Line, 0x06})
+	expect_prefix(t, b.ui.doc_line, "00000006  L toggle breakpoint")
 	bench_click(&b, x, y, .Left)
-	testing.expect(t, debugview.has_breakpoint(&b.view, 0x14), "left sets a breakpoint")
-	testing.expect_value(t, b.ui.cmd_line, "breakpoint set at 00000014")
-	expect_prefix(t, pane_text(&b, .Disassembly)[3], "*>00000014") // a breakpoint, and selected
+	testing.expect(t, debugview.has_breakpoint(&b.view, 0x06), "left sets a breakpoint")
+	testing.expect_value(t, b.ui.cmd_line, "breakpoint set at 00000006")
+	expect_prefix(t, pane_text(&b, .Disassembly)[3], "*>00000006") // a breakpoint, and selected
 	bench_click(&b, x, y, .Left)
-	testing.expect(t, !debugview.has_breakpoint(&b.view, 0x14), "left again clears it")
+	testing.expect(t, !debugview.has_breakpoint(&b.view, 0x06), "left again clears it")
 
-	x, y = cell_point(&b, .Disassembly, 8, 4) // the RET at 00000034
+	x, y = cell_point(&b, .Disassembly, 8, 4) // the RET at 00000010
 	bench_click(&b, x, y, .Middle)
 	testing.expect(t, debugview.pending(&b.view), "middle runs to the line")
-	testing.expect_value(t, b.ui.cmd_line, "running to 00000034")
+	testing.expect_value(t, b.ui.cmd_line, "running to 00000010")
 	debugview.pause(&b.view)
 
 	// Right opens the menu at the pointer. Show in memory opens the line in the Memory pane.
-	x, y = cell_point(&b, .Disassembly, 2, 4) // the HALT at 00000010
+	x, y = cell_point(&b, .Disassembly, 2, 4) // the HALT at 00000004
 	bench_click(&b, x, y, .Right)
 	bench_frame(&b, {mouse_x = x, mouse_y = y})
 	labels := [?]string{"Run to here", "Toggle breakpoint", "Show in memory"}
@@ -52,14 +52,14 @@ disassembly_line_buttons_and_menu :: proc(t: ^testing.T) {
 		testing.expectf(t, found, "the menu shows %q", label)
 	}
 	bench_click(&b, points[1].x, points[1].y, .Left)
-	testing.expect(t, debugview.has_breakpoint(&b.view, 0x10), "Toggle breakpoint")
+	testing.expect(t, debugview.has_breakpoint(&b.view, 0x04), "Toggle breakpoint")
 	bench_click(&b, x, y, .Right)
 	bench_frame(&b, {mouse_x = x, mouse_y = y})
 	bench_click(&b, points[2].x, points[2].y, .Left)
 	bench_frame(&b)
-	expect_prefix(t, pane_text(&b, .Memory)[0], "00000010  00000000 00000002")
+	expect_prefix(t, pane_text(&b, .Memory)[0], "00000004  00020000 0101030F")
 	testing.expect(t, !b.ui.show_memory.pending, "the Memory pane took the request")
-	testing.expect_value(t, machine.inspect(&b.system).native.ir_address, 0x08)
+	testing.expect_value(t, machine.inspect(&b.system).native.ir_address, 0x02)
 }
 
 @(test)
@@ -77,28 +77,28 @@ disassembly_follows_the_pc_unless_scrolled :: proc(t: ^testing.T) {
 	x, y := cell_point(&b, .Disassembly, 5, 4)
 	bench_frame(&b, {mouse_x = x, mouse_y = y})
 	bench_frame(&b, {mouse_x = x, mouse_y = y, wheel = -3})
-	expect_prefix(t, pane_text(&b, .Disassembly)[0], "  00000014")
+	expect_prefix(t, pane_text(&b, .Disassembly)[0], "  00000006")
 	bench_frame(&b, {mouse_x = x, mouse_y = y, wheel = 1})
-	expect_prefix(t, pane_text(&b, .Disassembly)[0], "  00000010")
+	expect_prefix(t, pane_text(&b, .Disassembly)[0], "  00000004")
 	bench_frame(&b)
-	expect_prefix(t, pane_text(&b, .Disassembly)[0], "  00000010")
+	expect_prefix(t, pane_text(&b, .Disassembly)[0], "  00000004")
 
-	// A step is a new stop. The PC at 00000014 is visible, so the pane stays.
+	// A step is a new stop. The PC at 00000006 is visible, so the pane stays.
 	execute(&b.view, b.ui, "step")
 	bench_frame(&b)
-	expect_prefix(t, pane_text(&b, .Disassembly)[0], "  00000010")
+	expect_prefix(t, pane_text(&b, .Disassembly)[0], "  00000004")
 	testing.expect(t, row_inverse(&b, .Disassembly, 1), "the PC's line")
 
 	// dis holds the pane at its address. The next stop shows the PC again.
-	execute(&b.view, b.ui, "dis 38")
+	execute(&b.view, b.ui, "dis 14")
 	bench_frame(&b)
 	testing.expect(t, !b.ui.show_code.pending)
-	expect_prefix(t, pane_text(&b, .Disassembly)[0], "  00000038")
+	expect_prefix(t, pane_text(&b, .Disassembly)[0], "  00000014")
 	bench_frame(&b)
-	expect_prefix(t, pane_text(&b, .Disassembly)[0], "  00000038")
+	expect_prefix(t, pane_text(&b, .Disassembly)[0], "  00000014")
 	execute(&b.view, b.ui, "step")
 	bench_frame(&b)
-	expect_prefix(t, pane_text(&b, .Disassembly)[0], "  00000018")
+	expect_prefix(t, pane_text(&b, .Disassembly)[0], "  00000008")
 }
 
 @(test)
@@ -163,13 +163,13 @@ middle_on_a_memory_or_stack_word_opens_it_in_memory :: proc(t: ^testing.T) {
 	debugview.step(&b.view, 3) // the CALL has pushed its return address, and DUP runs next
 	bench_frame(&b)
 
-	x, y := cell_point(&b, .Memory, 0, 10 + 9 * 3) // the word 00000014 at 0000000C
+	x, y := cell_point(&b, .Memory, 0, 10 + 9 * 6) // the table pointer 00000014 at 00000018
 	bench_frame(&b, {mouse_x = x, mouse_y = y})
 	bench_frame(&b, {mouse_x = x, mouse_y = y})
 	testing.expect_value(t, b.ui.hover, Hover{.Memory_Word, 0x14})
 	bench_click(&b, x, y, .Middle)
 	bench_frame(&b)
-	expect_prefix(t, pane_text(&b, .Memory)[0], "00000014  00000002")
+	expect_prefix(t, pane_text(&b, .Memory)[0], "00000014  DEADBEEF")
 	bench_frame(&b, {mouse_x = x, mouse_y = y})
 	bench_frame(&b, {mouse_x = x, mouse_y = y, wheel = -2}) // two rows down
 	expect_prefix(t, pane_text(&b, .Memory)[0], "00000054  ")
@@ -183,6 +183,6 @@ middle_on_a_memory_or_stack_word_opens_it_in_memory :: proc(t: ^testing.T) {
 	testing.expect_value(t, b.ui.doc_line, "00000003  M open this address in Memory")
 	bench_click(&b, x, y, .Middle)
 	bench_frame(&b)
-	expect_prefix(t, pane_text(&b, .Memory)[0], "00000000  00000001")
+	expect_prefix(t, pane_text(&b, .Memory)[0], "00000000  01100301")
 	expect_row(t, pane_text(&b, .Stacks), "  no frames: the chain from FP ends at once") // CALL sets no FP
 }

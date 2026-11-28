@@ -1,5 +1,5 @@
 #!/bin/sh
-# Exercise the public Lisp modules installed on the standard v5.1 disk.
+# Exercise the public Lisp modules installed on the system disk.
 set -eu
 
 mcp=$1

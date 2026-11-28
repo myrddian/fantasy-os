@@ -36,4 +36,4 @@ od -An -v -j 44 -tx1 "$scratch/monitor.wav" | awk '
     } }
     END { exit !(left_active > 4000 && right_active > 4000 && different > 4000) }
 '
-echo 'v5.1 warm Lisp published identical monitor and SDL frames and emitted stereo PCM'
+echo 'Warm Lisp published identical monitor and SDL frames and emitted stereo PCM'

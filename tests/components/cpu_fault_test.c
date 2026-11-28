@@ -8,11 +8,11 @@
  * latch into A2 and jumps to a HALT.
  */
 enum {
-    OP_LOAD = 0x30,
-    OP_SETDSP = 0x31,
-    OP_PEEK = 0x32,
-    OP_READIR = 0x33,
-    OP_TRAPOP = 0x34,
+    OP_LOAD = 0x0c,
+    OP_SETDSP = 0x39,
+    OP_PEEK = 0x44,
+    OP_READIR = 0x45,
+    OP_TRAPOP = 0x46,
     OP_FV = 0x36,
     OP_UNSET = 0x3F,
     FAULT_VECTOR_ADDRESS = 7,
@@ -47,12 +47,12 @@ static void fault_program(Program *program)
     program->control[FAULT_VECTOR_ADDRESS] = mw(vector);
 }
 
-static void start(Bench *bench, const uint32_t *code, uint32_t n)
+static void start(Bench *bench, const uint16_t *code, size_t n)
 {
     Program program;
     fault_program(&program);
     bench_init(bench, &program);
-    poke_words(bench, 0, code, n);
+    poke_slots(bench, 0, code, n);
 }
 
 /* Steps until the micro-PC is 7, which is the edge vector 7 is entered on. */
@@ -90,8 +90,8 @@ static void expect_halt_at_vector(Bench *bench, uint32_t address)
 static void fault_own_load_enters_vector7(void)
 {
     Bench bench;
-    const uint32_t code[] = {OP_FV, OP_LIT, UNMAPPED, OP_LOAD, OP_HALT};
-    start(&bench, code, 5);
+    const uint16_t code[] = {OP_FV, LONG_SLOTS(OP_LIT, UNMAPPED), OP_LOAD, OP_HALT};
+    start(&bench, code, sizeof code / sizeof *code);
     run_to_vector(&bench);
     expect_error_edge(&bench, UNMAPPED);
     assert(bench_observe(&bench, CONS32_FAULT_ADDRESS) == UNMAPPED);
@@ -100,8 +100,8 @@ static void fault_own_load_enters_vector7(void)
     assert(bench_observe(&bench, CONS32_DSP) == 0x3EFFFC);
     assert(bench_observe(&bench, CONS32_NATIVE_COUNT) == 3);
     assert(bench_observe(&bench, CONS32_IR) == OP_LOAD);
-    assert(bench_observe(&bench, CONS32_IR_ADDRESS) == 0xC);
-    assert(bench_observe(&bench, CONS32_NPC) == 0x10);
+    assert(bench_observe(&bench, CONS32_IR_ADDRESS) == 8);
+    assert(bench_observe(&bench, CONS32_NPC) == 10);
     uint32_t value = 1;
     assert(cons32_cpu_stack_buffer(bench.cpu, 0, &value) && value == UNMAPPED);
     assert(!cons32_cpu_stack_buffer(bench.cpu, 1, &value) && value == 0);
@@ -114,8 +114,8 @@ static void fault_own_load_enters_vector7(void)
 static void fault_after_write_back_resets_coherence(void)
 {
     Bench bench;
-    const uint32_t code[] = {OP_FV, OP_LIT, 5, OP_LIT, 0x3EFFFD, OP_LOAD, OP_HALT};
-    start(&bench, code, 7);
+    const uint16_t code[] = {OP_FV, SHORT_SLOT(OP_LIT, 5), LONG_SLOTS(OP_LIT, 0x3EFFFD), OP_LOAD, OP_HALT};
+    start(&bench, code, sizeof code / sizeof *code);
     run_to_vector(&bench);
     expect_error_edge(&bench, 0x3EFFFD);
     assert(peek(&bench, 0x3EFFFC) == 5);
@@ -132,8 +132,8 @@ static void fault_after_write_back_resets_coherence(void)
 static void fault_poisoned_prefetch_enters_vector7(void)
 {
     Bench bench;
-    const uint32_t code[] = {OP_FV, OP_JMP, UNMAPPED};
-    start(&bench, code, 3);
+    const uint16_t code[] = {OP_FV, LONG_SLOTS(OP_JMP, UNMAPPED)};
+    start(&bench, code, sizeof code / sizeof *code);
     run_to_vector(&bench);
     assert(bench_observe(&bench, CONS32_FAULT_ADDRESS) == UNMAPPED);
     assert(bench_observe(&bench, CONS32_NPC) == UNMAPPED);
@@ -142,26 +142,26 @@ static void fault_poisoned_prefetch_enters_vector7(void)
     expect_halt_at_vector(&bench, UNMAPPED);
     bench_free(&bench);
 
-    /* LIT at FFFFFC: its poisoned NEXT_WORD suppresses the LIT microword. */
-    const uint32_t edge[] = {OP_FV, OP_JMP, 0xFFFFFC};
-    start(&bench, edge, 3);
-    poke(&bench, 0xFFFFFC, OP_LIT);
+    /* A long LIT at FFFFFC faults before admission and retains the previous IR. */
+    const uint16_t edge[] = {OP_FV, LONG_SLOTS(OP_JMP, 0xFFFFFC)};
+    start(&bench, edge, sizeof edge / sizeof *edge);
+    poke(&bench, 0xFFFFFC, 0x01fe);
     run_to_vector(&bench);
     assert(bench_observe(&bench, CONS32_FAULT_ADDRESS) == UNMAPPED);
-    assert(bench_observe(&bench, CONS32_NPC) == UNMAPPED);
+    assert(bench_observe(&bench, CONS32_NPC) == 0xFFFFFC);
     assert(bench_observe(&bench, CONS32_DSP) == 0x3F0000);
     assert(bench_observe(&bench, CONS32_BUFFERED) == 0);
-    assert(bench_observe(&bench, CONS32_NATIVE_COUNT) == 3);
+    assert(bench_observe(&bench, CONS32_NATIVE_COUNT) == 2);
     bench_free(&bench);
 }
 
 /* DSP 3EFFFA has depth 1 with its TOS home misaligned, so PEEK's fill errors. */
-static const uint32_t fill_code[] = {OP_FV, OP_SETDSP, 0x3EFFFA, OP_PEEK, OP_HALT};
+static const uint16_t fill_code[] = {OP_FV, LONG_SLOTS(OP_SETDSP, 0x3EFFFA), OP_PEEK, OP_HALT};
 
 static void fault_stack_fill_enters_vector7(void)
 {
     Bench bench;
-    start(&bench, fill_code, 5);
+    start(&bench, fill_code, sizeof fill_code / sizeof *fill_code);
     run_to_vector(&bench);
     expect_error_edge(&bench, 0x3EFFFA);
     assert(bench_observe(&bench, CONS32_FAULT_ADDRESS) == 0x3EFFFA);
@@ -174,7 +174,7 @@ static void fault_stack_fill_enters_vector7(void)
 static void m_source_28_reads_latch(void)
 {
     Bench bench;
-    start(&bench, fill_code, 5);
+    start(&bench, fill_code, sizeof fill_code / sizeof *fill_code);
     expect_halt_at_vector(&bench, 0x3EFFFA);
     assert(bench_observe(&bench, CONS32_FAULT_ADDRESS) == 0x3EFFFA);
     bench_free(&bench);
@@ -183,11 +183,11 @@ static void m_source_28_reads_latch(void)
 static void m_source_29_reads_ir_address(void)
 {
     Bench bench;
-    const uint32_t code[] = {OP_LIT, 7, OP_READIR, OP_HALT};
-    start(&bench, code, 4);
+    const uint16_t code[] = {SHORT_SLOT(OP_LIT, 7), OP_READIR, OP_HALT};
+    start(&bench, code, sizeof code / sizeof *code);
     run_edges(&bench, 100);
     assert(bench_observe(&bench, CONS32_PHASE) == CONS32_HALTED);
-    assert(bench_a(&bench, 1) == 8);
+    assert(bench_a(&bench, 1) == 2);
     bench_free(&bench);
 }
 
@@ -203,8 +203,8 @@ static void expect_stopped(Bench *bench, uint32_t fault)
 static void fault_vector_clear_still_faults(void)
 {
     Bench bench;
-    const uint32_t code[] = {OP_LIT, UNMAPPED, OP_LOAD, OP_HALT};
-    start(&bench, code, 4);
+    const uint16_t code[] = {LONG_SLOTS(OP_LIT, UNMAPPED), OP_LOAD, OP_HALT};
+    start(&bench, code, sizeof code / sizeof *code);
     expect_stopped(&bench, CONS32_MEMORY_ERROR);
     assert(bench_observe(&bench, CONS32_FAULT_VECTOR) == 0);
     assert(bench_observe(&bench, CONS32_TOS) == UNMAPPED);
@@ -242,13 +242,13 @@ static void fault_outside_native_mode_still_faults(void)
 static void fault_other_faults_unchanged(void)
 {
     Bench bench;
-    const uint32_t missing[] = {OP_FV, OP_UNSET};
-    start(&bench, missing, 2);
+    const uint16_t missing[] = {OP_FV, OP_UNSET};
+    start(&bench, missing, sizeof missing / sizeof *missing);
     expect_stopped(&bench, CONS32_DISPATCH_MISSING);
     bench_free(&bench);
 
-    const uint32_t trap[] = {OP_FV, OP_TRAPOP};
-    start(&bench, trap, 2);
+    const uint16_t trap[] = {OP_FV, OP_TRAPOP};
+    start(&bench, trap, sizeof trap / sizeof *trap);
     expect_stopped(&bench, CONS32_MICRO_TRAP);
     assert(bench_observe(&bench, CONS32_FAULT_VECTOR) == 1);
     bench_free(&bench);
@@ -257,7 +257,7 @@ static void fault_other_faults_unchanged(void)
 static void fault_decode_and_signals(void)
 {
     Microinstruction out;
-    assert(cons32_cpu_abi_version() == 13);
+    assert(cons32_cpu_abi_version() == 14);
     assert(cons32_decode(mw((Microinstruction){.m = 28, .width = 1}), &out));
     assert(out.m == M_FAULT_ADDRESS);
     assert(cons32_decode(mw((Microinstruction){.m = 29, .width = 1}), &out));
@@ -279,7 +279,7 @@ static void fault_decode_and_signals(void)
     assert(run_edges(&bench, 1) == 1);
     assert(bench_observe(&bench, CONS32_FAULT_VECTOR) == 0);
     assert(run_edges(&bench, 2) == 1);
-    assert(bench_observe(&bench, CONS32_FAULT_VECTOR + 1) == 0);
+    assert(bench_observe(&bench, CONS32_BUS_PROFILE) == 1);
     bench_free(&bench);
 }
 
@@ -287,7 +287,7 @@ static void fault_decode_and_signals(void)
 static void snapshot_v5_round_trip_keeps_latch(void)
 {
     Bench bench;
-    start(&bench, fill_code, 5);
+    start(&bench, fill_code, sizeof fill_code / sizeof *fill_code);
     run_to_vector(&bench);
     uint64_t *words = calloc(CONS32_CPU_SNAPSHOT_WORDS, sizeof *words);
     void *copy = calloc(1, cons32_cpu_size());
@@ -306,7 +306,7 @@ static void snapshot_v5_round_trip_keeps_latch(void)
     words[39] = UINT64_C(1) << 32;
     assert(cons32_cpu_restore(copy, words) == 0);
     words[39] = 0x3EFFFA;
-    words[48] = 1;
+    words[53] = 1;
     assert(cons32_cpu_restore(copy, words) == 0);
 
     /* A reset CPU holds neither. */

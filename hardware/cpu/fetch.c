@@ -1,9 +1,10 @@
 #include "fetch.h"
 #include "bus_unit.h"
+#include "native_decode.h"
 
 #define WORD_BYTES UINT32_C(4)
 #define FULL_LANES UINT32_C(0xf)
-#define OPCODE_MASK UINT32_C(0xff)
+#define HALF_MASK UINT32_C(0xffff)
 #define BAD_OPCODE_VECTOR UINT32_C(5)
 #define INTERRUPT_VECTOR UINT32_C(6)
 
@@ -30,11 +31,11 @@ static bool prefetch_latched(const Cpu *cpu)
 
 bool fetch_bad_instruction(const Cpu *cpu, const Microinstruction *ins)
 {
-    if (cpu->fetch.native_mode) {
-        return false;
+    if (ins->m == M_NEXT_WORD) {
+        return !cpu->fetch.operand_valid;
     }
-    /* NATIVE consumes after an NPC write in the same microword, which enables native mode. */
-    return ins->m == M_NEXT_WORD || (native_taken(cpu, ins) && !writes(ins, DEST_NPC));
+    /* NATIVE sees an NPC write in the same microword, which enables native mode. */
+    return !cpu->fetch.native_mode && native_taken(cpu, ins) && !writes(ins, DEST_NPC);
 }
 
 uint32_t fetch_vector(const Cpu *cpu, const Microinstruction *ins)
@@ -49,20 +50,10 @@ uint32_t fetch_vector(const Cpu *cpu, const Microinstruction *ins)
     return 0;
 }
 
-bool fetch_ready(const Cpu *cpu, const Microinstruction *ins)
-{
-    return ins->m != M_NEXT_WORD || usable(&cpu->fetch) > 0;
-}
-
-bool fetch_poisoned_operand(const Cpu *cpu, const Microinstruction *ins)
-{
-    return ins->m == M_NEXT_WORD && cpu->fetch.poisoned[0];
-}
-
 uint32_t fetch_read_m(const Cpu *cpu, const Microinstruction *ins)
 {
     switch (ins->m) {
-    case M_NEXT_WORD: return cpu->fetch.words[0];
+    case M_NEXT_WORD: return cpu->fetch.operand;
     case M_NPC: return cpu->fetch.npc;
     case M_IR: return cpu->fetch.ir;
     case M_IR_ADDRESS: return cpu->fetch.ir_address;
@@ -112,21 +103,30 @@ static void flush(Cpu *cpu)
     fetch->arrived = 0;
 }
 
-/* Removes the word at NPC and advances NPC. */
-static void consume_word(FetchState *fetch)
+/* Keep every fetched word at or after the next aligned head, including a fresh arrival. */
+static void advance(FetchState *fetch, uint32_t length)
 {
-    fetch->words[0] = fetch->words[1];
-    fetch->poisoned[0] = fetch->poisoned[1];
-    fetch->words[1] = 0;
-    fetch->poisoned[1] = 0;
-    fetch->queued--;
-    fetch->npc += WORD_BYTES;
+    uint32_t consumed = ((fetch->npc & (WORD_BYTES - 1u)) + length) / WORD_BYTES;
+    for (uint32_t i = 0; i < consumed; i++) {
+        fetch->words[0] = fetch->words[1];
+        fetch->poisoned[0] = fetch->poisoned[1];
+        fetch->words[1] = 0;
+        fetch->poisoned[1] = 0;
+        fetch->queued--;
+    }
+    fetch->npc += length;
+}
+
+void fetch_discard_operand(Cpu *cpu)
+{
+    cpu->fetch.operand = 0;
+    cpu->fetch.operand_valid = 0;
 }
 
 void fetch_consume(Cpu *cpu, const Microinstruction *ins)
 {
     if (ins->m == M_NEXT_WORD) {
-        consume_word(&cpu->fetch);
+        fetch_discard_operand(cpu);
     } else if (ins->m == M_RPOP) {
         cpu->stack.rsp += WORD_BYTES;
     }
@@ -140,7 +140,6 @@ void fetch_apply(Cpu *cpu, const Microinstruction *ins, uint32_t result)
     }
     switch (ins->dest) {
     case DEST_NPC:
-        /* Replaces any NEXT_WORD advance of NPC in this microword. */
         flush(cpu);
         cpu->fetch.npc = result;
         cpu->fetch.native_mode = 1;
@@ -153,63 +152,109 @@ void fetch_apply(Cpu *cpu, const Microinstruction *ins, uint32_t result)
     }
 }
 
-void fetch_snoop_write(Cpu *cpu, uint32_t address)
+uint32_t fetch_word_address(const FetchState *fetch, uint32_t index)
+{
+    return (fetch->npc & ~(WORD_BYTES - 1u)) + WORD_BYTES * index;
+}
+
+void fetch_snoop_write(Cpu *cpu, uint32_t address, uint32_t length)
 {
     const FetchState *fetch = &cpu->fetch;
-    uint32_t word = address & ~UINT32_C(3);
-    for (uint32_t index = 0; index < fetch->queued; index++) {
-        if (((fetch->npc + WORD_BYTES * index) & ~UINT32_C(3)) == word) {
-            /* Also discards a later in-flight prefetch, though a write leaves none latched. */
+    uint32_t words = fetch->queued + (prefetch_latched(cpu) ? 1u : 0u);
+    for (uint32_t i = 0; length != 0 && i < words; i++) {
+        uint64_t start = fetch_word_address(fetch, i);
+        if ((uint64_t)address < start + WORD_BYTES && start < (uint64_t)address + length) {
             flush(cpu);
             return;
         }
     }
 }
 
+static FetchKind fetch_error(Cpu *cpu, uint32_t address, uint32_t *result)
+{
+    cpu->exec.fault_pc = cpu->fetch.npc;
+    cpu->exec.fault_address = address;
+    cpu->exec.fault_cause = 0;
+    *result = CONS32_MEMORY_ERROR;
+    return FETCH_FAULT;
+}
+
+static bool upper_slot(const FetchState *fetch)
+{
+    return (fetch->npc & NATIVE_SLOT_BYTES) != 0;
+}
+
+static uint32_t long_operand(const FetchState *fetch)
+{
+    if (upper_slot(fetch)) {
+        return fetch->words[1];
+    }
+    return (fetch->words[0] >> 16) | (fetch->words[1] << 16);
+}
+
+static FetchKind admit(Cpu *cpu, NativeInstruction instruction, uint32_t *result)
+{
+    FetchState *fetch = &cpu->fetch;
+    uint32_t target = cpu->dispatch[instruction.opcode];
+    if (target == CONS32_DISPATCH_UNSET) {
+        *result = CONS32_DISPATCH_MISSING;
+        return FETCH_FAULT;
+    }
+    fetch->ir = instruction.opcode;
+    fetch->ir_address = fetch->npc;
+    fetch->length = instruction.length;
+    fetch->operand = instruction.operand;
+    fetch->operand_valid = instruction.has_operand;
+    fetch->native_count++;
+    advance(fetch, instruction.length);
+    *result = target;
+    return FETCH_DISPATCHED;
+}
+
 FetchKind fetch_dispatch(Cpu *cpu, uint32_t *next_or_fault)
 {
     FetchState *fetch = &cpu->fetch;
-    if (usable(fetch) == 0) {
+    fetch_discard_operand(cpu);
+    bool odd = (fetch->npc & 1u) != 0;
+    if (!odd && usable(fetch) == 0) {
         return FETCH_WAIT;
     }
-    /*
-     * ABI v6: with the opcode usable, after the NATIVE microword's own effects (an IE write
-     * included), IE and the IRQ sample take vector 6 before any opcode check. Nothing is consumed.
-     */
     if (cpu->exec.ie && cpu->exec.irq) {
         cpu->exec.ie = 0;
         *next_or_fault = INTERRUPT_VECTOR;
         return FETCH_VECTOR;
     }
-    if (fetch->poisoned[0]) {
-        *next_or_fault = CONS32_MEMORY_ERROR;
-        return FETCH_FAULT;
+    if (odd || fetch->poisoned[0]) {
+        return fetch_error(cpu, fetch->npc, next_or_fault);
     }
-    uint32_t opcode = fetch->words[0];
-    if (opcode > OPCODE_MASK) {
+
+    uint32_t head = fetch->words[0];
+    uint32_t slot = upper_slot(fetch) ? head >> 16 : head & HALF_MASK;
+    NativeInstruction instruction;
+    if (!native_decode_header(slot, fetch->npc, &instruction)) {
         *next_or_fault = BAD_OPCODE_VECTOR;
         return FETCH_VECTOR;
     }
-    uint32_t target = cpu->dispatch[opcode];
-    if (target == CONS32_DISPATCH_UNSET) {
-        *next_or_fault = CONS32_DISPATCH_MISSING;
-        return FETCH_FAULT;
+    if (instruction.length == NATIVE_LONG_BYTES) {
+        if (usable(fetch) < 2) {
+            return FETCH_WAIT;
+        }
+        if (fetch->poisoned[1]) {
+            return fetch_error(cpu, fetch_word_address(fetch, 1), next_or_fault);
+        }
+        instruction.operand = long_operand(fetch);
     }
-    fetch->ir = opcode;
-    fetch->ir_address = fetch->npc;
-    fetch->native_count++;
-    consume_word(fetch);
-    *next_or_fault = target;
-    return FETCH_DISPATCHED;
+    return admit(cpu, instruction, next_or_fault);
 }
 
 void fetch_prefetch(Cpu *cpu)
 {
     const FetchState *fetch = &cpu->fetch;
-    if (!fetch->native_mode || !bus_free(cpu) || fetch->queued >= CONS32_PREFETCH_WORDS) {
+    if (!fetch->native_mode || (fetch->npc & 1u) != 0 || !bus_free(cpu) ||
+        fetch->queued >= CONS32_PREFETCH_WORDS) {
         return;
     }
-    bus_latch(cpu, BUS_PREFETCH, CONS32_BUS_READ, fetch->npc + WORD_BYTES * fetch->queued, 0,
+    bus_latch(cpu, BUS_PREFETCH, CONS32_BUS_READ, fetch_word_address(fetch, fetch->queued), 0,
               FULL_LANES);
 }
 

@@ -1,0 +1,25 @@
+#if __CONS32_ISA__ != 6 || __CONS32_PROFILE__ != 1
+#error packed native code must have the extended instruction profile
+#endif
+
+U32 Data = 7;
+U32 *Pointer = &Data;
+
+U0 Probe() {
+    asm {
+        LIT.long &Data
+        DROP
+        NOP
+        LIT.long 1
+        DROP
+        LIT.short 127
+        DROP
+        RDCTX.short 18
+        DROP
+    }
+}
+
+I32 main() {
+    Probe();
+    return *Pointer + 35;
+}

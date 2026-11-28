@@ -1,41 +1,34 @@
-#include "emit.h"
+#include "native_pack.h"
 
-/* The C32N image writer (spec/isa/native-v2.md#native-image, native-v3.md#native-image): the
- * header of the given version, then every word of the instruction list, little-endian, loaded at
- * address 0. This is the only place that writes the header. */
+#include "elf_file.h"
 
-static void put_word(Buffer *b, uint32_t w)
+/* Packed flat image. The linker and flat writer share instruction headers and the little-endian
+ * scalar writers. A data word is still naturally aligned after preceding text. */
+void image_write_c32n(const Image *im, Buffer *b)
 {
-    char bytes[4];
-
-    bytes[0] = (char)(w & 0xFFu);
-    bytes[1] = (char)((w >> 8) & 0xFFu);
-    bytes[2] = (char)((w >> 16) & 0xFFu);
-    bytes[3] = (char)((w >> 24) & 0xFFu);
-    buf_put(b, bytes, sizeof bytes);
-}
-
-void image_write_c32n(Image *im, Buffer *b, int version)
-{
-    char header[8] = { 'C', '3', '2', 'N', 0, 0, 0, 0 };
+    static const char header[8] = { 'C', '3', '2', 'N', 6, 0, 0, 0 };
     int i;
 
-    header[4] = (char)(version & 0xff);
-    header[5] = (char)(version >> 8);
     buf_put(b, header, sizeof header);
     for (i = 0; i < im->count; i++) {
         const Insn *in = &im->code[i];
+        uint32_t operand;
+        uint32_t pc = (uint32_t)(b->len - sizeof header);
 
         if (in->op == OP_LABEL) {
             continue;
         }
+        operand = image_operand(im, i);
         if (in->op == OP_WORD) {
-            put_word(b, image_operand(im, i));
+            if (pc % 4u != 0) {
+                elf_put_u16(b, PACKED_ILLEGAL_SLOT);
+            }
+            elf_put_u32(b, operand);
             continue;
         }
-        put_word(b, (uint32_t)in->op);
-        if (in->kind != OPND_NONE) {
-            put_word(b, image_operand(im, i));
+        elf_put_u16(b, packed_header(in, operand, pc));
+        if (in->size == PACKED_LONG_BYTES) {
+            elf_put_u32(b, operand);
         }
     }
 }

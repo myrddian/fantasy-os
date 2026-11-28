@@ -42,4 +42,4 @@ clocks 50000000
 screen
 finish "$image"
 expect_lines 1 '/> run AVPROBE' '/>' 'profile devices and precise waits passed' 'exit 0'
-echo "v5.1 packaged devices, transfers, task-local refusals and precise waits passed"
+echo "Packaged devices, transfers, task-local refusals and precise waits passed"

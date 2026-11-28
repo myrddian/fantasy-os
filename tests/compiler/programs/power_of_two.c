@@ -44,8 +44,9 @@ int main(void)
         high_divisor(UINT_MAX) != 0x80000000u) {
         return 1;
     }
-    if (signed_half(-3) != -1 || signed_half(INT_MIN) != -1073741824 || signed_quotient(-1) != 0 || signed_quotient(-8) != -1 ||
-        signed_quotient(-9) != -1 || signed_quotient(INT_MIN) != -268435456 ||
+    if (signed_half(-3) != -1 || signed_half(INT_MIN) != -1073741824 ||
+        signed_quotient(-1) != 0 || signed_quotient(-8) != -1 || signed_quotient(-9) != -1 ||
+        signed_quotient(INT_MIN) != -268435456 ||
         signed_quotient(INT_MAX) != 268435455 || signed_min_divisor(-1) != 0 ||
         signed_min_divisor(INT_MIN) != 1) {
         return 2;

@@ -28,15 +28,11 @@
 static uint32_t held;    /* the Ctrl and Alt keys held down, from the FIFO's key events */
 static bool rescue_down; /* F1 is down as the rescue key, so its release is taken too */
 
-/* Enables the FIFO's interrupt and gives every console an empty queue with no foreground task.
- * Boot calls it before interrupts are on. */
+/* Enables the FIFO's interrupt and gives the system console an empty queue with no foreground
+ * task. Boot calls it before interrupts are on. */
 void input_init(void)
 {
-    int32_t console;
-
-    for (console = 1; console <= VCON_CAPACITY; console++) {
-        input_console_reset(console);
-    }
+    input_queues_init();
     *CONS32_IRQ_ENABLE |= IRQ_INPUT;
 }
 

@@ -1,7 +1,5 @@
 #include "vcon.h"
 
-#include "input.h"
-
 #include <string.h>
 
 /* The consoles (spec/abi/kernel-v5.md#virtual-consoles): their table, grid writes, the cursor
@@ -74,14 +72,18 @@ static void scroll(VConsole *c)
     c->repaint = true;
 }
 
-static void new_line(VConsole *c)
+/* Moves the cursor to the next line's start, scrolling past the last row. Returns whether it
+ * scrolled. */
+static bool new_line(VConsole *c)
 {
     c->cursor_x = 0;
     c->cursor_y++;
-    if (c->cursor_y >= c->height) {
-        scroll(c);
-        c->cursor_y = c->height - 1;
+    if (c->cursor_y < c->height) {
+        return false;
     }
+    scroll(c);
+    c->cursor_y = c->height - 1;
+    return true;
 }
 
 /* Makes slot c console id, blank, with its cursor at 0, 0 and the default attribute. */
@@ -107,8 +109,8 @@ void vcon_init(void)
 
 /* A new blank console of width x height on cells, word-aligned storage of width x height cells
  * that the caller keeps until vcon_close, in the lowest free slot: NULL when every slot is used or
- * the size is out of range. Not shown, owned by no task, and its queue empty with no foreground
- * task. */
+ * the size is out of range. Not shown and owned by no task. Its caller gives it its input
+ * (input_console_open). */
 VConsole *vcon_open(int32_t width, int32_t height, uint8_t *cells)
 {
     int32_t i;
@@ -119,7 +121,6 @@ VConsole *vcon_open(int32_t width, int32_t height, uint8_t *cells)
     for (i = VCON_SYSTEM; i < VCON_CAPACITY; i++) {
         if (consoles[i].id == 0) {
             setup(&consoles[i], i + 1, width, height, cells);
-            input_console_reset(i + 1);
             return &consoles[i];
         }
     }
@@ -127,7 +128,7 @@ VConsole *vcon_open(int32_t width, int32_t height, uint8_t *cells)
 }
 
 /* Frees console c, which is never the system console. If c is shown, the system console is shown
- * in its place. Its queue is emptied, and its tasks write the system console from now on. */
+ * in its place. Its caller takes its input away (input_console_close) and moves its tasks. */
 void vcon_close(VConsole *c)
 {
     if (c->id == VCON_SYSTEM) {
@@ -136,7 +137,6 @@ void vcon_close(VConsole *c)
     if (c->shown) {
         vcon_show(&consoles[VCON_SYSTEM - 1]);
     }
-    input_console_reset(c->id);
     c->id = 0;
 }
 
@@ -149,15 +149,11 @@ VConsole *vcon_get(int32_t id)
     return &consoles[id - 1];
 }
 
-/* Task t's console. A task whose console is gone, or no task at all, writes the system one. */
+/* Task t's console, kept in the task: vcon_task_start sets it, and freeing a console moves its
+ * tasks to the system console. No task at all writes the system console. */
 VConsole *vcon_of_task(Task *t)
 {
-    int32_t id = t != NULL ? t->console : VCON_SYSTEM;
-
-    if (id < 1 || id > VCON_CAPACITY || consoles[id - 1].id == 0) {
-        id = VCON_SYSTEM;
-    }
-    return &consoles[id - 1];
+    return t != NULL ? t->vcon : &consoles[VCON_SYSTEM - 1];
 }
 
 /* The running task's console, as vcon_of_task gives it, without the extra call. Before the
@@ -165,39 +161,37 @@ VConsole *vcon_of_task(Task *t)
 VConsole *vcon_caller(void)
 {
     Task *t = sched_current();
-    int32_t id = t != NULL ? t->console : VCON_SYSTEM;
 
-    if (id < 1 || id > VCON_CAPACITY || consoles[id - 1].id == 0) {
-        id = VCON_SYSTEM;
-    }
-    return &consoles[id - 1];
+    return t != NULL ? t->vcon : &consoles[VCON_SYSTEM - 1];
 }
 
 /* Writes ch at the cursor as the runtime's cons32_putc writes the screen: newline, carriage
  * return, tab to the next multiple of eight and backspace move the cursor, and any other byte
  * is stored with the current attribute. Output past the last column wraps, and past the last row
- * scrolls. */
-void vcon_put(VConsole *c, uint8_t ch)
+ * scrolls. Returns whether it scrolled. */
+bool vcon_put(VConsole *c, uint8_t ch)
 {
     c->changes++;
-    if (ch == '\n') {
-        new_line(c);
-    } else if (ch == '\r') {
-        c->cursor_x = 0;
-    } else if (ch == '\t') {
-        c->cursor_x = (c->cursor_x + TAB_WIDTH) & ~(TAB_WIDTH - 1);
-        if (c->cursor_x >= c->width) {
-            new_line(c);
+    if (ch < ' ') {
+        if (ch == '\n') {
+            return new_line(c);
         }
-    } else if (ch == '\b') {
-        c->cursor_x = c->cursor_x > 0 ? c->cursor_x - 1 : 0;
-    } else {
-        store(c, c->cursor_x, c->cursor_y, ch, c->attr);
-        c->cursor_x++;
-        if (c->cursor_x >= c->width) {
-            new_line(c);
+        if (ch == '\r') {
+            c->cursor_x = 0;
+            return false;
+        }
+        if (ch == '\t') {
+            c->cursor_x = (c->cursor_x + TAB_WIDTH) & ~(TAB_WIDTH - 1);
+            return c->cursor_x >= c->width && new_line(c);
+        }
+        if (ch == '\b') {
+            c->cursor_x = c->cursor_x > 0 ? c->cursor_x - 1 : 0;
+            return false;
         }
     }
+    store(c, c->cursor_x, c->cursor_y, ch, c->attr);
+    c->cursor_x++;
+    return c->cursor_x >= c->width && new_line(c);
 }
 
 /* Writes one cell and leaves the cursor. A position off the grid changes nothing. */

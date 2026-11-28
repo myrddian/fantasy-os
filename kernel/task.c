@@ -45,7 +45,7 @@ void task_init(void)
         tasks[i].waiting_for = NO_TASK;
         tasks[i].cwd[0] = '/';
         tasks[i].owner = &tasks[i];
-        tasks[i].console = VCON_SYSTEM;
+        tasks[i].vcon = vcon_get(VCON_SYSTEM);
     }
     kernel_task_table[IDLE_ID].state = TASK_RUNNING;
     kernel_task_table[IDLE_ID].priority = TASK_BACKGROUND;

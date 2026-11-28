@@ -41,10 +41,12 @@ task. When a console is freed:
 - a `ConChildren` choice of it falls back to the chooser's own console;
 - its id is free for a later `ConCreate`.
 
-**Grids.** The kernel takes a console's grid from the page pool, as the high run of
-`width × height × 2` bytes rounded up to whole 4 KiB pages, 4 pages for 128 × 64, and gives the
-pages back when the console is freed. They are the kernel's: no task's run table counts them,
-and `MemInfo`'s `pool_pages_used` includes them.
+**Grids.** The kernel takes a console's grid and its input queue from the page pool, as one
+high run of `width × height × 2` bytes, rounded up to a word, plus 1,044 bytes for the queue,
+rounded up to whole 4 KiB pages: 2 pages for 80 × 30 and 5 for 128 × 64. It gives the pages back
+when the console is freed. They are the kernel's: no task's run table counts them, and
+`MemInfo`'s `pool_pages_used` includes them. The system console's grid and queue are the
+kernel's own and take no pool pages.
 
 ## Console output
 
@@ -62,10 +64,13 @@ calling task's console. Their effect on it is what
   changes nothing.
 - `ConSize` stores the console's width and height, 80 and 30 for the system console.
 
-Interrupts are off only around each change to a grid, never across a whole call: a `Print` of
-several characters can be interleaved with another task's output to the same console between
-two characters. `cons32_puts` reads each character of its string with interrupts off, so a fault
-on a bad string is taken inside the export, and a task that traps there leaves no lock behind.
+Interrupts are off only around each change to a grid, or around each run of at most 32
+characters of a `cons32_puts` string, never across a whole call. A run ends after a character
+that scrolls the grid, so it scrolls at most once. A `Print` of several characters can be
+interleaved with another task's output to the same console between two characters, and a
+`cons32_puts` string between two runs. `cons32_puts` reads each character of its string with
+interrupts off, so a fault on a bad string is taken inside the export, and a task that traps
+there leaves no lock behind.
 
 ### ConWhere
 
@@ -113,8 +118,8 @@ the caller's console. A task whose console no longer exists reads the system con
   never opts in never sees one. Other event types are discarded. An event that finds the queue
   full, or the console without a foreground task, is dropped. `ConPush` queues an event as the
   FIFO's delivery would, on the console it names. `GetChar` and `KeyAvail` skip pointer events as
-  they skip key events. A task that waits in `GetChar` or `GetEvent` is woken by an event for the console whose
-  foreground task it is, and by no other.
+  they skip key events. A task that waits in `GetChar` or `GetEvent` is woken by an event for the
+  console whose foreground task it is, and by no other.
 - **The home task.** The session program that `KernelMain` starts is the home task of its
   console, the system console, and gets that console's foreground. When a task ends, every
   console whose foreground task it was gives its foreground to its own home task, or to no task
@@ -129,6 +134,9 @@ the caller's console. A task whose console no longer exists reads the system con
   scancode 224), Right Ctrl (228), Left Alt (226) and Right Alt (230). A press of F1 (58) while a
   Ctrl key and an Alt key are down is the rescue key: it and the release of that F1 reach no
   queue. The Ctrl and Alt events themselves, and F1 without both modifiers, are queued as usual.
+  The rescue key changes neither the display mode nor graphics ownership: it does not write MODE
+  and neither ends nor suspends a task that holds the graphics with `GraphicsAcquire`, so in a
+  graphics mode it changes text RAM, which is not on the screen, and nothing visible happens.
 
 ## The console calls
 
@@ -154,7 +162,8 @@ the caller does not own the console. An id that names no console, 0 or out of 1�
 - **`ConCreate`.** w is 1 to 128 and h 1 to 64, and 0 for either takes the default, 80 or 30.
   The new console has the lowest free id, a blank grid of spaces with attribute `07`, its cursor
   at 0, 0 and attribute `07`, an empty queue with no foreground or home task, no pointer events,
-  and is not shown. It is -3 when 64 consoles exist or the page pool has no run for its grid.
+  and is not shown. It is -3 when 64 consoles exist or the page pool has no run for its grid and
+  queue.
 - **`ConChildren`** holds until the caller picks again, and starts nothing itself: each task the
   caller starts with `TaskRun`, `TaskRunWith` or `TaskSpawnFn` gets that console. A task starts
   with no pick, and its own console is used.
@@ -164,9 +173,11 @@ the caller does not own the console. An id that names no console, 0 or out of 1�
   not in RAM (`00000000–00FFFFFF`).
 - **`ConChanged`** counts the writes to the console: each output character, and each `ConGoto`,
   `ConClear` and `ConPutAt` on the grid. `cons32_set_attr` and a position off the grid count
-  nothing. A new console's counter is 1 after its first clear. It wraps modulo
-  2^32. A program that draws the console polls it and copies the cells when it moves. It is 0
-  for an id that names no console.
+  nothing. A new console's counter is 1 after its first clear. It wraps modulo 2^32. A program
+  that draws the console polls it and copies the cells when it moves. It is 0 for an id that
+  names no console, and a live counter can also be 0 after it wraps, so a caller compares
+  counters for inequality only and does not take 0 to mean the console is gone: `ConCells`
+  answers that, with -4 for a console that is gone.
 - **`ConPush`** takes a key (type 1), pointer (2, 3) or character (7) event word, and is -4 for
   another type. The event is queued as the FIFO's delivery would queue it: a pointer event only
   on a console that has opted in, and only while the console has a foreground task and room in

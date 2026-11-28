@@ -160,7 +160,7 @@ typedef struct Task {
     char **argv;            /* a program's, in its own run, or NULL for a task that is no program */
     int32_t argc;
     char *no_args;          /* the one-NULL argv TaskArgv gives a task that is no program */
-    int32_t console;        /* the id of the console it writes, its starter's (vcon.h) */
+    struct VConsole *vcon;  /* the console it writes, its starter's (vcon.h), never NULL */
     int32_t children;       /* the console ConChildren picked for the tasks it starts, 0 for its own */
 } Task;
 

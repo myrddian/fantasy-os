@@ -15,13 +15,27 @@
 #define INPUT_EVENT_POINTER_MOVE 2u
 #define INPUT_EVENT_POINTER_BUTTON 3u
 #define INPUT_EVENT_CHARACTER 7u
+#define INPUT_QUEUE_SIZE 256u /* a desktop keystroke is 3 events, a shifted one 5 */
+
+/* A console's input. The system console's is the kernel's own; a console that ConCreate makes
+ * keeps its input in the pool run of its grid, so a console that does not exist costs none. */
+typedef struct ConsoleInput {
+    uint32_t events[INPUT_QUEUE_SIZE];
+    uint32_t head;
+    uint32_t count;
+    int32_t foreground;
+    int32_t home;
+    bool pointer; /* pointer events are queued too */
+} ConsoleInput;
 
 /* input_queue.c: the queues. */
 bool input_console_put(int32_t console, uint32_t event);
 void input_set_foreground(int32_t console, int32_t task);
 void input_adopt(int32_t console, int32_t task);
 void input_set_pointer(int32_t console, bool on);
-void input_console_reset(int32_t console);
+void input_console_open(int32_t console, ConsoleInput *in);
+void input_console_close(int32_t console);
+void input_queues_init(void);
 uint32_t input_pending(int32_t console);
 bool input_ready(int32_t console, int32_t task, bool characters);
 uint32_t input_take(int32_t console);

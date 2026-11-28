@@ -5,9 +5,9 @@
  * integration test counts the lines that open with `{ "`.
  *
  * The console calls write the caller's console with interrupts off around each change (console.c
- * and console_api.c). ConWhere and the console calls (vcon_calls.c) follow every other entry, the profile's too, so
- * no earlier shim moves (spec/abi/kernel-v5.md#exports). The kernel exports kernel
- * calls only: the string functions, malloc and its friends, abs, exit and abort are the C
+ * and console_api.c). ConWhere and the console calls (vcon_calls.c) follow every other entry,
+ * the profile's too, so no earlier shim moves (spec/abi/kernel-v5.md#exports). The kernel exports
+ * kernel calls only: the string functions, malloc and its friends, abs, exit and abort are the C
  * library's, which ld links into each program (spec/abi/elf-v1.md#the-c-library). */
 const KExport kernel_exports[] = {
     { "Print", &console_print },

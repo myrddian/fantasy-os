@@ -43,7 +43,7 @@ void vcon_init(void);
 VConsole *vcon_get(int32_t id);
 VConsole *vcon_of_task(Task *t);
 VConsole *vcon_caller(void);
-void vcon_put(VConsole *c, uint8_t ch);
+bool vcon_put(VConsole *c, uint8_t ch);
 void vcon_put_at(VConsole *c, int32_t x, int32_t y, uint8_t ch, uint8_t attr);
 void vcon_clear(VConsole *c);
 void vcon_goto(VConsole *c, int32_t x, int32_t y);

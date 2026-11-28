@@ -58,7 +58,7 @@ bool test_vcon_calls_pointer(void)
     CHECK(id > VCON_SYSTEM && vcon_get(id)->width == 80 && vcon_get(id)->height == 30);
     CHECK(ConChildren(id) == 0);
     sleeper = TaskSpawnFn(&sleep_long, "sleeper", TASK_SYSTEM, 1);
-    CHECK(sleeper > 0 && ConChildren(0) == 0 && task_get((uint32_t)sleeper)->console == id);
+    CHECK(sleeper > 0 && ConChildren(0) == 0 && task_get((uint32_t)sleeper)->vcon->id == id);
     CHECK(ConShow(id) == 0 && vcon_shown() == id);
     put(POINTER_MOVE);
     CHECK(pending(id) == 0u && ConPointer(id, 1) == 0);
@@ -112,13 +112,14 @@ bool test_vcon_calls_creator_end(void)
     CHECK(TaskKill(maker) == 0 && TaskWait(maker) == -1);
     CHECK(vcon_get(made) == NULL && vcon_shown() == VCON_SYSTEM);
     TaskSleep(20);
-    CHECK(task_get((uint32_t)reader)->console == VCON_SYSTEM);
+    CHECK(task_get((uint32_t)reader)->vcon == vcon_get(VCON_SYSTEM));
     CHECK(kernel_task_table[reader].state == TASK_BLOCKED);
     CHECK(TaskKill(reader) == 0 && TaskWait(reader) == -1);
     return pool_used() == used;
 }
 
-/* ConCreate gives -3 once all 64 consoles exist, and the largest console takes 4 pages. */
+/* ConCreate gives -3 once all 64 consoles exist. An 80 x 30 console's input fits in its grid's
+ * second page, and the largest console takes 5 pages, its grid's 4 and one for its input. */
 bool test_vcon_calls_exhaust(void)
 {
     uint32_t used = pool_used();
@@ -126,11 +127,13 @@ bool test_vcon_calls_exhaust(void)
     int32_t n = 0;
     int32_t i;
 
+    ids[0] = ConCreate(0, 0);
+    CHECK(ids[0] > VCON_SYSTEM && pool_used() == used + 2u && ConFree(ids[0]) == 0);
     while (n < VCON_CAPACITY && (ids[n] = ConCreate(128, 64)) > 0) {
         n++;
     }
     CHECK(n == VCON_CAPACITY - 1 && ids[n] == KERR_NO_SPACE);
-    CHECK(pool_used() == used + 4u * (uint32_t)n);
+    CHECK(pool_used() == used + 5u * (uint32_t)n);
     for (i = 0; i < n; i++) {
         CHECK(ConFree(ids[i]) == 0);
     }

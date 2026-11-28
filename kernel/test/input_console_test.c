@@ -18,6 +18,7 @@
 #define SCANCODE_LALT 226u
 
 static uint32_t second_cells[GRID_WORDS];
+static ConsoleInput second_input;
 static volatile int32_t first_got;
 static volatile int32_t second_got;
 
@@ -27,6 +28,9 @@ static VConsole *open_second(void)
 
     kernel_lock();
     c = vcon_open(CONS32_TEXT_COLUMNS, CONS32_TEXT_ROWS, (uint8_t *)second_cells);
+    if (c != NULL) {
+        input_console_open(c->id, &second_input);
+    }
     kernel_unlock();
     return c;
 }
@@ -34,6 +38,7 @@ static VConsole *open_second(void)
 static void close_second(VConsole *c)
 {
     kernel_lock();
+    input_console_close(c->id);
     vcon_close(c);
     kernel_unlock();
 }
@@ -72,12 +77,12 @@ static uint32_t pending(int32_t console)
 static int32_t spawn_on(int32_t console, void (*fn)(void), const char *name)
 {
     Task *self = sched_current();
-    int32_t saved = self->console;
+    VConsole *saved = self->vcon;
     int32_t id;
 
-    self->console = console;
+    self->vcon = vcon_get(console);
     id = TaskSpawnFn(fn, name, TASK_SYSTEM, 1);
-    self->console = saved;
+    self->vcon = saved;
     return id;
 }
 

@@ -8,13 +8,21 @@
  * start and end. A console made by ConCreate belongs to the task that made it, which alone may
  * free, push to, show or opt in that console, or start tasks on it, and it is freed when that
  * task ends. The system console belongs to no task: any task may push to, show or opt in that
- * one, and it is never freed. A console's grid is a run of pool pages that the kernel takes for
- * it and returns when it is freed. A freed console's tasks write and read the system console. */
+ * one, and it is never freed. A console's grid and its input are one run of pool pages that the
+ * kernel takes for it and returns when it is freed: the grid first, then its ConsoleInput at the
+ * next word. A freed console's tasks write and read the system console. */
 
-/* The pool pages of a grid of width x height cells, at most 4 for 128 x 64. */
-static uint32_t grid_pages(int32_t width, int32_t height)
+/* The offset of a width x height console's input in its run: the grid's bytes, word-aligned. */
+static uint32_t input_offset(int32_t width, int32_t height)
 {
-    uint32_t bytes = (uint32_t)(width * height * VCON_CELL_BYTES);
+    return ((uint32_t)(width * height * VCON_CELL_BYTES) + 3u) & ~3u;
+}
+
+/* The pool pages of a width x height console, its grid and its input: 2 for 80 x 30, whose grid
+ * leaves room for the input in its last page, and at most 5 for 128 x 64. */
+static uint32_t console_pages(int32_t width, int32_t height)
+{
+    uint32_t bytes = input_offset(width, height) + (uint32_t)sizeof(ConsoleInput);
 
     return (bytes + PAGE_SIZE - 1u) / PAGE_SIZE;
 }
@@ -37,23 +45,24 @@ static int32_t changeable(int32_t id, VConsole **out)
 
 /* Frees console c, made by ConCreate: it stops being shown, its queue goes, every task on it moves
  * to the system console and is woken if it waits for input there, so it looks again, and its
- * grid's pages return to the pool. Called with the lock held. */
+ * run's pages return to the pool. Called with the lock held. */
 static void vcon_free(VConsole *c)
 {
     int32_t id = c->id;
-    uint32_t pages = grid_pages(c->width, c->height);
+    uint32_t pages = console_pages(c->width, c->height);
     uint32_t cells = (uint32_t)c->cells;
     uint32_t i;
 
     vcon_close(c);
+    input_console_close(id);
     for (i = 0; i < TASK_CAPACITY; i++) {
         Task *t = task_get(i);
 
         if (t->children == id) {
             t->children = 0;
         }
-        if (t->console == id) {
-            t->console = VCON_SYSTEM;
+        if (t->vcon == c) {
+            t->vcon = vcon_get(VCON_SYSTEM);
             input_wake((int32_t)i);
         }
     }
@@ -65,15 +74,15 @@ static void vcon_free(VConsole *c)
  * stays as KernelMain gives it. Called with the lock held. */
 void vcon_task_start(Task *task, Task *starter)
 {
-    int32_t id = starter->children != 0 ? starter->children : starter->console;
+    VConsole *c = starter->children != 0 ? vcon_get(starter->children) : starter->vcon;
 
-    if (vcon_get(id) == NULL) {
-        id = VCON_SYSTEM;
+    if (c == NULL) {
+        c = vcon_get(VCON_SYSTEM);
     }
-    task->console = id;
+    task->vcon = c;
     task->children = 0;
-    if (id != VCON_SYSTEM) {
-        input_adopt(id, (int32_t)task->entry->id);
+    if (c->id != VCON_SYSTEM) {
+        input_adopt(c->id, (int32_t)task->entry->id);
     }
 }
 
@@ -94,19 +103,20 @@ void vcon_task_end(Task *task)
 
 /* A new blank console of w x h cells, owned by the caller, with 0 for either taking the default,
  * 80 or 30. Returns its id, -4 for a size out of range, or -3 when all 64 consoles exist or the
- * pool has no run for its grid. */
+ * pool has no run for its grid and input. */
 int32_t ConCreate(int32_t w, int32_t h)
 {
     uint32_t pages;
     uint32_t base;
     VConsole *c = NULL;
+    int32_t id;
 
     w = w == 0 ? CONS32_TEXT_COLUMNS : w;
     h = h == 0 ? CONS32_TEXT_ROWS : h;
     if (w < 1 || w > VCON_MAX_COLUMNS || h < 1 || h > VCON_MAX_ROWS) {
         return KERR_INVALID;
     }
-    pages = grid_pages(w, h);
+    pages = console_pages(w, h);
     kernel_lock();
     base = PagesAlloc(pages);
     c = base != 0 ? vcon_open(w, h, (uint8_t *)base) : NULL;
@@ -118,8 +128,10 @@ int32_t ConCreate(int32_t w, int32_t h)
         return KERR_NO_SPACE;
     }
     c->owner = (int32_t)sched_current()->entry->id;
+    id = c->id;
+    input_console_open(id, (ConsoleInput *)(base + input_offset(w, h)));
     kernel_unlock();
-    return c->id;
+    return id;
 }
 
 /* Frees a console the caller made. Returns 0, -4 for the system console or an id that names no

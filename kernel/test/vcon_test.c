@@ -39,7 +39,7 @@ static bool screen_matches(const VConsole *c)
 
 static void write_child(void)
 {
-    child_console = sched_current()->console;
+    child_console = sched_current()->vcon->id;
     cons32_puts("CD");
 }
 
@@ -49,7 +49,7 @@ static void write_parent(void)
     int32_t x = -1;
     int32_t y = -1;
 
-    writer_console = sched_current()->console;
+    writer_console = sched_current()->vcon->id;
     ((WhereFn)SymLookup("ConWhere"))(&x, &y);
     start_x = x;
     start_y = y;
@@ -167,20 +167,65 @@ bool test_vcon_odd_scroll(void)
     return true;
 }
 
-/* A task whose console id names no console writes the system console. */
+/* No task at all writes the system console, and so does a task whose console is freed: freeing
+ * a console moves its tasks to the system console. */
 bool test_vcon_fallback(void)
 {
     VConsole *c = vcon_get(VCON_SYSTEM);
     Task *self = sched_current();
     int32_t x = c->cursor_x;
     int32_t y = c->cursor_y;
+    int32_t id = ConCreate(0, 0);
 
-    CHECK(vcon_get(VCON_CAPACITY) == NULL && vcon_of_task(NULL) == c);
-    self->console = VCON_CAPACITY;
+    CHECK(vcon_get(VCON_CAPACITY) == NULL && vcon_of_task(NULL) == c && id > VCON_SYSTEM);
+    self->vcon = vcon_get(id);
+    CHECK(ConFree(id) == 0 && self->vcon == c);
     cons32_puts("F");
-    self->console = VCON_SYSTEM;
     CHECK(cell_is(c, x, y, 'F', ATTR) && c->cursor_x == x + 1);
     ConPutAt(x, y, ' ', ATTR);
     ConGoto(x, y);
     return screen_matches(c);
+}
+
+/* cons32_puts writes its string in runs of at most 32 characters, each ending early after a
+ * scroll, and leaves the same cells and cursor as cons32_putc a character at a time: on two 7 x 3
+ * consoles, 85 characters with tabs, newlines, wraps, a backspace and a carriage return, which
+ * scroll 13 times and leave "?abcdef" and "ghijklm" above a blank row. */
+#define RUN_TEXT "ab\tcdefghij\n\n\nklmnopqrstuvwxyz0123456789\tABCDEFGHIJ\nKLMNOPQRSTUVWXYZ\b!\r?abcdefghijklm"
+#define RUN_GRID_BYTES (7 * 3 * VCON_CELL_BYTES)
+
+static int32_t written_on(int32_t id, bool by_puts, uint8_t *cells)
+{
+    Task *self = sched_current();
+    VConsole *saved = self->vcon;
+    const char *s;
+    int32_t x = -1;
+    int32_t y = -1;
+
+    self->vcon = vcon_get(id);
+    if (by_puts) {
+        cons32_puts(RUN_TEXT);
+    } else {
+        for (s = RUN_TEXT; *s != '\0'; s++) {
+            cons32_putc(*s);
+        }
+    }
+    ConWhere(&x, &y);
+    self->vcon = saved;
+    ConCells(id, cells, RUN_GRID_BYTES);
+    return x | (y << 8);
+}
+
+bool test_vcon_puts_runs(void)
+{
+    uint8_t by_puts[RUN_GRID_BYTES];
+    uint8_t by_putc[RUN_GRID_BYTES];
+    int32_t a = ConCreate(7, 3);
+    int32_t b = ConCreate(7, 3);
+
+    CHECK(a > VCON_SYSTEM && b > VCON_SYSTEM);
+    CHECK(written_on(a, true, by_puts) == (2 << 8) && written_on(b, false, by_putc) == (2 << 8));
+    CHECK(memcmp(by_puts, by_putc, RUN_GRID_BYTES) == 0);
+    CHECK(by_puts[0] == '?' && by_puts[7 * VCON_CELL_BYTES] == 'g' && by_puts[13 * 2] == 'm');
+    return ConFree(a) == 0 && ConFree(b) == 0;
 }

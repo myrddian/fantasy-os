@@ -1,5 +1,7 @@
 #include "input.h"
 
+#include <string.h>
+
 /* The consoles' input queues (spec/abi/kernel-v5.md#console-input). Each console has one queue of
  * event words, in the order they came, read only by the console's foreground task, and a home
  * task, which gets the foreground back when the foreground task ends. An event that finds the
@@ -10,25 +12,16 @@
  * with ConPointer. A task started on a console with no foreground task takes it (input_adopt).
  * Called with the lock held. */
 
-#define QUEUE_SIZE 256u /* a desktop keystroke is 3 events, a shifted one 5 */
-
-typedef struct ConsoleInput {
-    uint32_t events[QUEUE_SIZE];
-    uint32_t head;
-    uint32_t count;
-    int32_t foreground;
-    int32_t home;
-    bool pointer; /* pointer events are queued too */
-} ConsoleInput;
-
-/* Indexed by console id - 1. input_init resets every entry at boot, and vcon_open a console's
- * entry when it opens the console. */
-static ConsoleInput inputs[VCON_CAPACITY];
+/* Indexed by console id - 1: each open console's input, NULL for a console that does not exist.
+ * input_init gives the system console system_input at boot, and ConCreate gives each console it
+ * makes the input it keeps beside its grid. */
+static ConsoleInput system_input;
+static ConsoleInput *inputs[VCON_CAPACITY];
 static bool reading[TASK_CAPACITY]; /* blocked in GetChar or GetEvent */
 
 static ConsoleInput *input_of(int32_t console)
 {
-    return &inputs[console - 1];
+    return inputs[console - 1];
 }
 
 static uint32_t type_of(uint32_t event)
@@ -62,11 +55,11 @@ bool input_console_put(int32_t console, uint32_t event)
 {
     ConsoleInput *in = input_of(console);
 
-    if (!takes(in, type_of(event)) || in->foreground == INPUT_NO_TASK ||
-        in->count >= QUEUE_SIZE) {
+    if (in == NULL || !takes(in, type_of(event)) || in->foreground == INPUT_NO_TASK ||
+        in->count >= INPUT_QUEUE_SIZE) {
         return false;
     }
-    in->events[(in->head + in->count) % QUEUE_SIZE] = event;
+    in->events[(in->head + in->count) % INPUT_QUEUE_SIZE] = event;
     in->count++;
     input_wake(in->foreground);
     return true;
@@ -105,17 +98,30 @@ void input_set_pointer(int32_t console, bool on)
     input_of(console)->pointer = on;
 }
 
-/* Empties console's queue and leaves it no foreground or home task and no pointer events, as a
- * new console has. */
-void input_console_reset(int32_t console)
+/* Gives console in as its input, with an empty queue, no foreground or home task and no pointer
+ * events, as a new console has. */
+void input_console_open(int32_t console, ConsoleInput *in)
 {
-    ConsoleInput *in = input_of(console);
-
+    inputs[console - 1] = in;
     in->head = 0;
     in->count = 0;
     in->foreground = INPUT_NO_TASK;
     in->home = INPUT_NO_TASK;
     in->pointer = false;
+}
+
+/* Takes console's input away as the console is freed: events for it are dropped from now on. */
+void input_console_close(int32_t console)
+{
+    inputs[console - 1] = NULL;
+}
+
+/* Gives the system console its input and leaves every other console none. Boot calls it before
+ * interrupts are on. */
+void input_queues_init(void)
+{
+    memset(inputs, 0, sizeof inputs);
+    input_console_open(VCON_SYSTEM, &system_input);
 }
 
 /* The number of events in console's queue. */
@@ -147,7 +153,7 @@ uint32_t input_take(int32_t console)
     ConsoleInput *in = input_of(console);
     uint32_t event = in->events[in->head];
 
-    in->head = (in->head + 1) % QUEUE_SIZE;
+    in->head = (in->head + 1) % INPUT_QUEUE_SIZE;
     in->count--;
     return event;
 }
@@ -180,11 +186,16 @@ void input_task_end(Task *task)
 
     reading[id] = false;
     for (i = 0; i < VCON_CAPACITY; i++) {
-        if (inputs[i].home == id) {
-            inputs[i].home = INPUT_NO_TASK;
+        ConsoleInput *in = inputs[i];
+
+        if (in == NULL) {
+            continue;
         }
-        if (inputs[i].foreground == id) {
-            input_set_foreground(i + 1, inputs[i].home);
+        if (in->home == id) {
+            in->home = INPUT_NO_TASK;
+        }
+        if (in->foreground == id) {
+            input_set_foreground(i + 1, in->home);
         }
     }
 }

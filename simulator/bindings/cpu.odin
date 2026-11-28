@@ -2,7 +2,7 @@ package bindings
 
 foreign import cons32 "../../build/libcons32.a"
 
-ABI_VERSION :: 14
+ABI_VERSION :: 16
 SCRATCH_WORDS :: 16
 A_WORDS :: 256
 M_WORDS :: 16
@@ -79,7 +79,7 @@ refusal_name :: proc(kind: u32) -> string {
 
 Bus_Command :: enum u32 {Idle, Read, Write}
 // Phases 1 and 5 are retired and never reported.
-Phase :: enum u32 {Fetch, Read, Execute, Halted, Faulted, Lookup, Bus_Wait}
+Phase :: enum u32 {Fetch, Read, Execute, Halted, Faulted, Lookup, Bus_Wait, Interrupt_Wait}
 Signal :: enum u32 {
 	Micro_PC, Phase, Flags, Clocks, Fault, Instruction, A_Operand, M_Operand,
 	Dispatch_Index, Return_Depth, NPC, IR, DSP, RSP, TOS, NOS, Buffered, Prefetched,
@@ -101,6 +101,11 @@ foreign cons32 {
 	cons32_cpu_alignment     :: proc "c" () -> u32 ---
 	cons32_cpu_tick_bus      :: proc "c" (state: rawptr, response: u64) -> Event ---
 	cons32_cpu_set_irq       :: proc "c" (state: rawptr, level: u32) ---
+	cons32_machine_run      :: proc "c" (
+		state: rawptr, ram, rom: ^u8, ram_bytes: u32, devices: ^u8, budget, stop_at_terminal: u32,
+		clocks, retired: ^u32,
+	) -> Event ---
+	cons32_machine_vblank_clocks :: proc "c" (devices: ^u8, count: u32) -> u64 ---
 	cons32_cpu_bus_request   :: proc "c" (state: rawptr, address, data, lanes, waited: ^u32) -> Bus_Command ---
 	cons32_memory_cycle      :: proc "c" (ram, rom: ^u8, ram_bytes: u32, command: Bus_Command,
 	                                     address, data, lanes, waited: u32) -> u64 ---

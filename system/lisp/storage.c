@@ -1,4 +1,5 @@
 #include "heap.h"
+#include "arena_address.h"
 #include "hash.h"
 
 #include <cons32.h>
@@ -27,8 +28,8 @@ static bool init_arenas(LispWorld *world, uint32_t pages, bool pin)
         PagesGive(base);
         return false;
     }
-    memset((void *)metadata, 0, metadata_pages * LISP_PAGE_BYTES);
-    LispHeap *heap = (LispHeap *)metadata;
+    memset(LISP_ARENA_ADDRESS(metadata), 0, metadata_pages * LISP_PAGE_BYTES);
+    LispHeap *heap = LISP_ARENA_ADDRESS(metadata);
     world->pair_base = base;
     world->heap = heap;
     heap->pages = pages;
@@ -136,7 +137,7 @@ LispValue lisp_cons(LispWorld *world, LispValue car, LispValue cdr)
         slot = world->pairs_used++;
     }
     uint32_t address = world->pair_base + 8u * slot;
-    LispValue *cell = (LispValue *)address;
+    LispValue *cell = LISP_ARENA_ADDRESS(address);
     if (heap->pair_free != LISP_NO_INDEX) {
         heap->pair_free = cell[0];
     }
@@ -154,7 +155,7 @@ LispValue *lisp_pair(LispWorld *world, LispValue value)
         return NULL;
     }
     uint32_t slot = (value - world->pair_base) / 8u;
-    return lisp_bitmap_has(world->heap->pairs.live, slot) ? (LispValue *)(value - 1u) : NULL;
+    return lisp_bitmap_has(world->heap->pairs.live, slot) ? LISP_ARENA_ADDRESS(value - 1u) : NULL;
 }
 
 bool lisp_take(LispWorld *world, LispValue *list, LispValue *value)
@@ -205,7 +206,7 @@ LispValue lisp_alloc(LispWorld *world, uint32_t kind, uint32_t payload_words)
         lisp_gc_start(world);
         return lisp_error(world, "storage-condition: object arenas need collection");
     }
-    uint32_t *record = (uint32_t *)address;
+    uint32_t *record = LISP_ARENA_ADDRESS(address);
     memset(record, 0, words * 4u);
     record[0] = words << 8 | kind;
     world->words_used += words;
@@ -261,7 +262,7 @@ LispValue *lisp_object_record(LispWorld *world, LispValue value)
     if (!lisp_bitmap_has(arena->marks.live, slot)) {
         return NULL;
     }
-    LispValue *record = (LispValue *)address;
+    LispValue *record = LISP_ARENA_ADDRESS(address);
     uint32_t words = record[0] >> 8;
     uint32_t max_words = 2u << arena->orders[slot];
     if (words < 2u || (words & 1u) != 0 || words > max_words ||

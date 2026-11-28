@@ -3,6 +3,9 @@
 
 #include "cpu_state.h"
 
+/* Compute the logical and buffered stack depth requirements of a decoded microword. */
+void stack_decode(Microinstruction *ins);
+
 /* Fault point 1 for the data stack, registers only: 1 for underflow, 2 for overflow, else 0. */
 uint32_t stack_vector(const Cpu *cpu, const Microinstruction *ins);
 

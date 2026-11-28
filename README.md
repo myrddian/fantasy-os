@@ -6,7 +6,7 @@ This checkout implements the CPU v1 microprocessor with interrupts, a virtual ma
 
 ## Build and run
 
-The reference configuration is macOS arm64 with Xcode 27.2 (27B52), Apple Clang 21.0.0 (clang-2100.4.1.1), Odin `dev-2026-06:285f6d87b` and GNU Make 3.81. Protocol tests use jq 1.7.1. Compatible toolchains can be selected with `CC`, `AR` and `ODIN`. The desktop target also needs `sdl2-config` and a system SDL2-compatible library. The core builds without SDL2.
+The reference configuration is macOS arm64 with Xcode 27.2 (27B52), Apple Clang 21.0.0 (clang-2100.4.1.1), Odin `dev-2026-06:285f6d87b` and GNU Make 3.81. Protocol tests use jq 1.7.1. Compatible toolchains can be selected with `CC`, `AR` and `ODIN`. The desktop target also needs `sdl2-config` and a system SDL2-compatible library. The core builds without SDL2. The system disk build also uses Python 3 to generate demo art and music.
 
 ```sh
 make
@@ -20,6 +20,11 @@ make test
 ```
 
 `make test` runs the structure check and the per-commit suites. `make test-slow` runs the longer kernel shell, session boot, page pool and guest toolchain cases, plus the saved Lisp world tests. `make test-all` adds desktop and media checks to both suites and runs once before a branch is offered for merge. Run `make test-selfhost` only when asked.
+
+`make test-emulator-performance` measures 120 warm vblanks each of a fixed Robo-Soccer duel and the
+1024 × 768 panel. It reports guest MHz and p99 host time per vblank. Run it on its own for comparable
+timings. Set `CONS32_EMULATOR_MIN_MHZ=16` to enforce the real-time throughput floor on a dedicated host.
+[Proposed reference host and desktop criteria](docs/adr/0025-emulator-realtime.md)
 
 The built-in boot demo halts at `uPC=009` after 9 clocks with `A2=3`. The Phase 1 demo assembles [dispatch.uasm](examples/dispatch.uasm), selects table entry `0x21`, calls and returns from a micro-subroutine and halts at `uPC=006` after 8 clocks with `A2=1`.
 
@@ -42,32 +47,28 @@ build/cons32-desktop --disk build/system.img --disk-out build/lisp-session.img \
   --symbols build/kernel.o build/kernel.c32n
 ```
 
-In the desktop window, type this at the guest `/>` prompt for a quick interpreted session.
+In the desktop window, type this at the guest `/>` prompt to open the native REPL.
 
 ```text
-run lisp --seed
+run lisp
 ```
 
+The system image includes the compiler, prelude, and conditions caches built from this checkout.
 At `LISP>`, enter `(+ 20 22)` to get `42`. Type `:quit` to return to the guest shell.
+Use `run lisp --seed` for compiler bootstrap and maintenance.
 
-### Robo-Soccer with the native Lisp compiler
+### Lisp demos on the system disk
 
-[Build the Robo-Soccer disk](examples/lisp/robo-soccer/README.md) from this checkout.
-At the guest shell, enter `run robolisp` to start the visual demo with the compiled trainer.
+At the guest shell, use `run robolisp` for [Robo-Soccer](examples/lisp/robo-soccer/README.md),
+or `run maze` for the [native Lisp demo menu](examples/lisp/README.md). The menu includes
+text maze evolution, first-person 3D, Star Seeker sprites and music, and a concurrent
+graphics and sound demo. `run more /DEMO/README.TXT` lists the bundled demos.
 
 ### Lisp graphics and sound
 
-Run `make demo-lisp-av` to open the desktop with the packed v6 kernel and system disk.
-At the guest shell prompt, load the demo.
-
-```text
-run lisp --seed /LISP/AVDEMO.LSP
-```
-
-At `LISP>`, enter `(av-start)`. A Lisp worker animates the raster while another plays the
-included MOD with a resident sample effect. The REPL remains available while they run.
-Enter `(av-stop)` to close both sessions, then `:quit` to return to the shell. Closing the desktop
-exports the guest disk to `build/lisp-av-session.img`.
+Choose option 4 in the `run maze` menu. One native Lisp worker animates the raster while
+another plays the included MOD with a resident sample effect. The REPL remains available
+while they run. Enter `(av-stop)` to close both sessions, then `:quit` to return to the shell.
 
 The demo opens the 640 × 480 text-overlay mode so the prompt stays visible. A program can
 select the default buffered 1024 × 768 raster with `(device-call :gfx-open 0 0)`.
@@ -79,16 +80,14 @@ compile with `run CC` and pass the device libraries they use to `run LD`.
 
 ### Use the Lisp graphics and sound modules
 
-Enter `run lisp --seed` at the guest shell.
-Load the two source modules at the Lisp prompt.
+Enter `run lisp` at the guest shell. Load the two source modules at the native Lisp prompt.
 
 ```text
 :load /LISP/GFX.LSP
 :load /LISP/SND.LSP
 ```
 
-The guest shell also accepts `run lisp --seed /LISP/GFX.LSP /LISP/SND.LSP`. Loading installs
-functions. Open a session when the program is ready to use its device.
+Loading compiles and installs the definitions. Open a session when the program is ready to use its device.
 
 ```lisp
 (gfx-open :buffered-640 :text-overlay)
@@ -232,7 +231,7 @@ reports exact virtual edge counts and separate host timings for rendering, blitt
 [Native ISA v6](spec/isa/native-v6.md) uses 16-bit instruction slots and even byte PCs. Common
 literals, frame slots and relative control transfers fit in one slot. A long instruction carries
 a full 32-bit operand. Native assembly uses `.version 6`. Rebuild the kernel and system disk with
-the current toolchain to run native code. The monitor reads C32N v6, C32U v3 and snapshot v12.
+the current toolchain to run native code. The monitor reads C32N v6, C32U v3, and snapshots v12 and v13.
 The packed ISA retains tagged pairs, device refusals, clock reads and block transfers.
 
 The reset layout sets the data stack to the region from T − 2 MiB to T − 1 MiB and the return
@@ -392,7 +391,7 @@ The file tools ([ADR 0015](docs/adr/0015-system-utilities.md#utilities-in-build-
 
 `help [NAME]` prints `/SYS/HELP/NAME.TXT`, or `INDEX.TXT` without a NAME, and `error: no help for 'NAME'` for a missing page. `system/help` holds one page for each program in `/BIN`, `SHELL` for its built-in commands too, with the usage line first and lines of at most 78 columns, and the system disk carries them as `/SYS/HELP`. `make test-tools-help`, part of `make test`, lists `/BIN` and fails for a program without a page.
 
-**Virtual consoles.** Every task writes and reads a console, a grid of up to 128 × 64 text cells with its own cursor and a 256-event input queue ([ADR 0025](docs/adr/0025-virtual-consoles.md), [kernel ABI v5](spec/abi/kernel-v5.md)). The kernel, the shell and the programs it runs share the 80 × 30 system console, console 1, so the text screen looks as it always has. The screen shows one console, and keys go to it. `ConCreate` makes another console, whose grid takes up to 4 pages of the page pool, owned by the calling task and freed when that task ends. `ConChildren` starts later tasks on it, `ConCells` and `ConChanged` read it back, `ConPush` queues input on it, `ConShow` puts it on the screen and `ConPointer` lets it receive pointer events. Ctrl+Alt+F1 always brings back the system console. `make test-vcon`, part of `make test`, drives these calls from the shell through MCP.
+**Virtual consoles.** Every task writes and reads a console, a grid of up to 128 × 64 text cells with its own cursor and a 256-event input queue ([ADR 0027](docs/adr/0027-virtual-consoles.md), [kernel ABI v5](spec/abi/kernel-v5.md)). The kernel, the shell and the programs it runs share the 80 × 30 system console, console 1, so the text screen looks as it always has. The screen shows one console, and keys go to it. `ConCreate` makes another console, whose grid takes up to 4 pages of the page pool, owned by the calling task and freed when that task ends. `ConChildren` starts later tasks on it, `ConCells` and `ConChanged` read it back, `ConPush` queues input on it, `ConShow` puts it on the screen and `ConPointer` lets it receive pointer events. Ctrl+Alt+F1 always brings back the system console. `make test-vcon`, part of `make test`, drives these calls from the shell through MCP.
 
 The test kernel and the tests:
 

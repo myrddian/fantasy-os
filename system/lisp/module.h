@@ -70,6 +70,10 @@ bool module_literals_write(LispWorld *, ModuleBuffer *, const LispValue *, uint3
 bool module_literals_check(const ModuleView *);
 bool module_literals_read(LispWorld *, const ModuleView *, LispValue *);
 bool module_encode(LispWorld *, LispValue, ModuleBuffer *);
+#ifdef LISP_HOST_COMPILER
+bool lisp_host_wrap_application(LispWorld *, LispValue *forms);
+bool lisp_host_compile_module(LispWorld *, const char *path, bool application, ModuleBuffer *);
+#endif
 LispValue lisp_pack_block(LispWorld *, const char *, LispValue);
 LispValue lisp_compiler_error(LispWorld *, const char *, LispValue);
 LispValue lisp_compiler_arity(LispWorld *, const char *, LispValue);
@@ -113,6 +117,7 @@ LispModule *lisp_module_install(LispWorld *, const ModuleBuffer *);
 char *lisp_source_bytes(LispWorld *, const char *);
 bool lisp_compiler_bootstrap(LispWorld *);
 bool lisp_compiler_start(LispWorld *);
+bool lisp_load_compiled(LispWorld *, const char *path);
 bool lisp_compiler_library(LispWorld *, const char *, const char *);
 LispValue lisp_publish_native(LispWorld *, const char *, LispValue);
 bool lisp_compile_source(LispWorld *, const char *);

@@ -77,7 +77,7 @@ parse_clause :: proc(parse: ^Parse) -> string {
 		return parse_stack(parse, token)
 	case "LOAD", "STORE", "LOADB", "STOREB":
 		return parse_memory(parse, token)
-	case "IF", "JMP", "CALL", "RET", "NATIVE", "DISPATCH", "HALT", "TRAP":
+	case "IF", "JMP", "CALL", "RET", "NATIVE", "DISPATCH", "HALT", "TRAP", "WAITIRQ":
 		return parse_sequencing(parse)
 	}
 	return "Unknown clause"

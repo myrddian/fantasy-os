@@ -4,7 +4,7 @@ package microcode
 // destination and the ABI v7 FAULT_ADDRESS and IR_ADDRESS sources and FAULT_VECTOR and
 // MRET_CLEAR destinations.
 // Enum member names are the assembler tokens.
-Seq :: enum u8 {NEXT, JMP, CALL, RET, NATIVE, DISPATCH, HALT, TRAP}
+Seq :: enum u8 {NEXT, JMP, CALL, RET, NATIVE, DISPATCH, HALT, TRAP, WAITIRQ}
 Cond :: enum u8 {ALWAYS, Z, NZ, N, NN, C, NC}
 Alu_Op :: enum u8 {
 	PASS_L, PASS_M, ADD, SUB, AND, OR, XOR, NOT, SHL, SHR, SAR, MUL, EXTRACT, DEPOSIT,
@@ -96,7 +96,7 @@ validate :: proc(m: Micro) -> string {
 
 validate_sequencing :: proc(m: Micro) -> string {
 	switch {
-	case m.seq > .TRAP || m.cond > .NC:
+	case m.seq > .WAITIRQ || m.cond > .NC:
 		return "Reserved sequencing or condition value"
 	case m.cond != .ALWAYS && m.seq == .NEXT:
 		return "A condition requires a sequencing clause"
@@ -107,6 +107,10 @@ validate_sequencing :: proc(m: Micro) -> string {
 	case .HALT:
 		if encode(m) != HALT_WORD {
 			return "HALT cannot combine with other clauses"
+		}
+	case .WAITIRQ:
+		if encode(m) != WAIT_IRQ_WORD {
+			return "WAITIRQ cannot combine with other clauses"
 		}
 	case .RET, .NATIVE:
 		if m.target != 0 {

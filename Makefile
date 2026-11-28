@@ -37,11 +37,11 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-video test-gfx-demos \
         test-libsnd test-block-access test-device-profile bench-libc-profile bench-native-profile \
         test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
-        test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-conditions test-lisp-band \
+        test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-native-cache test-lisp-demos test-lisp-conditions test-lisp-band \
         test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
         test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
-        demo-synth demo-copper-blitter test-robo-soccer
+        demo-synth demo-copper-blitter test-robo-soccer test-emulator-performance
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc \
      build/cons32-ld build/cons32-make
@@ -604,10 +604,22 @@ LISP_SOURCES = $(wildcard system/lisp/*.c)
 LISP_HEADERS = $(wildcard system/lisp/*.h)
 LISP_CORE = $(filter-out system/lisp/repl.c,$(LISP_SOURCES))
 LISP_COMPILER = $(wildcard system/lisp/compiler/*.LSP)
+LISP_CACHE = build/COMP.B2 build/PRE.B2 build/COND.B2
+LISP_HOST_SOURCES = $(filter-out system/lisp/band_%.c,$(LISP_CORE)) $(wildcard tools/lispcache/*.c)
 LISP_SEED = system/lisp/seed/seed.lsp
 LISP_MEDIA = system/lisp/media/GFX.LSP system/lisp/media/SND.LSP
 LISP_DEVICE_SOURCES = $(wildcard system/lisp/device/*.c system/lisp/device/*.HC)
 LISP_DEVICE_HEADERS = $(wildcard system/lisp/device/*.h)
+LISP_EXAMPLES = examples/lisp
+LISP_DEMO_BUILD = build/lisp-demos
+LISP_ROBO = $(LISP_EXAMPLES)/robo-soccer
+LISP_DEMO_OBJECTS = build/programs/MAZE build/programs/ROBOLISP
+LISP_DEMO_MODULES = $(addprefix $(LISP_DEMO_BUILD)/,MAZE.C32M VIEWS.C32M ROBO.C32M AV.C32M)
+LISP_DEMO_SOURCE = $(addprefix $(LISP_DEMO_BUILD)/,MAZE.LSP VIEWS.LSP ROBO.LSP AV.LSP)
+LISP_DEMO_COMMON = $(LISP_SOURCES) $(LISP_HEADERS) $(LISP_DEVICE_SOURCES) $(LISP_DEVICE_HEADERS) \
+                   $(LISP_EXAMPLES)/build-demo-runtime.sh $(LISP_EXAMPLES)/demo-start.c \
+                   $(LISP_EXAMPLES)/demo-start.h $(KERNEL_HEADERS) build/cons32cc build/cons32-ld \
+                   build/libc.o build/libgfx.o build/libsnd.o
 
 # Every program on the disk is compiled by cons32cc into build/system-objs or build/tst-objs, then
 # linked by cons32-ld with the C library into build/programs or build/tst. Each test program
@@ -763,15 +775,70 @@ build/test.mod: build/cons32-modgen
 	$< > $@.tmp
 	mv $@.tmp $@
 
+build/cons32-lispcache: $(LISP_HOST_SOURCES) $(LISP_HEADERS) tools/lispcache/cons32.h $(KERNEL_HEADERS) Makefile | build
+	$(CC) $(CFLAGS) $(C17_FLAGS) -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast \
+	    -DLISP_HOST_COMPILER -Itools/lispcache -Isystem/lisp -Ikernel/include $(LISP_HOST_SOURCES) -o $@
+
+build/COMP.B2: build/cons32-lispcache $(LISP_COMPILER)
+	$< compiler $@.tmp && mv $@.tmp $@
+
+build/PRE.B2: build/cons32-lispcache $(LISP_COMPILER)
+	$< /LISP/PRELUDE.LSP $@.tmp && mv $@.tmp $@
+
+build/COND.B2: build/cons32-lispcache $(LISP_COMPILER)
+	$< /LISP/CONDITIONS.LSP $@.tmp && mv $@.tmp $@
+
+$(LISP_DEMO_BUILD): | build
+	mkdir -p $@
+
+$(LISP_DEMO_BUILD)/SCENE.LSP: $(LISP_EXAMPLES)/maze-3d-assets.py $(LISP_EXAMPLES)/maze-cute-assets.py | $(LISP_DEMO_BUILD)
+	python3 $(LISP_EXAMPLES)/maze-3d-assets.py $@.tmp
+	python3 $(LISP_EXAMPLES)/maze-cute-assets.py >> $@.tmp
+	mv $@.tmp $@
+
+$(LISP_DEMO_BUILD)/VIEWS.LSP: $(LISP_EXAMPLES)/maze-3d.lsp $(LISP_EXAMPLES)/maze-cute.lsp \
+                           $(LISP_DEMO_BUILD)/SCENE.LSP | $(LISP_DEMO_BUILD)
+	cat $^ > $@.tmp && mv $@.tmp $@
+
+$(LISP_DEMO_BUILD)/ROBO.LSP: $(LISP_EXAMPLES)/maze-gp.lsp $(LISP_ROBO)/training.lsp | $(LISP_DEMO_BUILD)
+	cat $^ > $@.tmp && mv $@.tmp $@
+
+$(LISP_DEMO_BUILD)/MAZE.LSP: $(LISP_EXAMPLES)/maze-gp.lsp | $(LISP_DEMO_BUILD)
+	cp $< $@.tmp && mv $@.tmp $@
+
+$(LISP_DEMO_BUILD)/AV.LSP: $(LISP_EXAMPLES)/avdemo.lsp | $(LISP_DEMO_BUILD)
+	cp $< $@.tmp && mv $@.tmp $@
+
+$(LISP_DEMO_MODULES): $(LISP_DEMO_BUILD)/%.C32M: $(LISP_DEMO_BUILD)/%.LSP \
+                     build/cons32-lispcache $(LISP_COMPILER)
+	build/cons32-lispcache --demo $< $@.tmp && mv $@.tmp $@
+
+build/programs/MAZE: $(LISP_DEMO_COMMON) $(wildcard $(LISP_EXAMPLES)/maze-*.c $(LISP_EXAMPLES)/maze-*.h)
+	mkdir -p $(@D)
+	sh $(LISP_EXAMPLES)/build-demo-runtime.sh maze $@.tmp && mv $@.tmp $@
+
+build/programs/ROBOLISP: $(LISP_DEMO_COMMON) $(wildcard $(LISP_ROBO)/*.c $(LISP_ROBO)/*.h $(LISP_ROBO)/*.py)
+	mkdir -p $(@D)
+	sh $(LISP_EXAMPLES)/build-demo-runtime.sh robo $@.tmp && mv $@.tmp $@
+
 build/system.img: $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_PROGRAMS) system/README.TXT system/BOOT.CFG build/cons32-disk \
                   build/libc.o build/libgfx.o build/libsnd.o build/test.mod build/programs/CC build/programs/LD build/programs/MAKE \
                   $(SYS_INCLUDE_FILES) $(SYS_HELP_FILES) $(SRC_T_FILES) $(SRC_T_INC_FILES) $(LISP_SEED) $(LISP_COMPILER) \
-                  build/lisp-av-demo.lsp $(LISP_MEDIA)
+                  build/lisp-av-demo.lsp $(LISP_MEDIA) $(LISP_CACHE) $(LISP_DEMO_OBJECTS) \
+                  $(LISP_DEMO_MODULES) $(LISP_DEMO_SOURCE) $(LISP_EXAMPLES)/demo-index.txt
 	rm -f $@.tmp
 	build/cons32-disk $@.tmp format
 	build/cons32-disk $@.tmp mkdir /BIN
 	build/cons32-disk $@.tmp mkdir /BIN/TST
 	build/cons32-disk $@.tmp mkdir /DEMO
+	build/cons32-disk $@.tmp mkdir /DEMO/LISP
+	build/cons32-disk $@.tmp put $(LISP_EXAMPLES)/demo-index.txt /DEMO/README.TXT
+	for f in $(LISP_DEMO_OBJECTS); do \
+		build/cons32-disk $@.tmp put "$$f" "/DEMO/$$(basename "$$f")" || exit 1; \
+	done
+	for f in $(LISP_DEMO_MODULES) $(LISP_DEMO_SOURCE); do \
+		build/cons32-disk $@.tmp put "$$f" "/DEMO/LISP/$$(basename "$$f")" || exit 1; \
+	done
 	build/cons32-disk $@.tmp mkdir /MUSIC
 	build/cons32-disk $@.tmp mkdir /LISP
 	build/cons32-disk $@.tmp put $(LISP_SEED) /LISP/SEED.LSP
@@ -780,7 +847,7 @@ build/system.img: $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_PROGRAMS) 
 	build/cons32-disk $@.tmp put system/lisp/compiler/CONTROL.LSP /LISP/CONTROL.LSP
 	build/cons32-disk $@.tmp put system/lisp/compiler/CONDITIONS.LSP /LISP/CONDITIONS.LSP
 	build/cons32-disk $@.tmp put build/lisp-av-demo.lsp /LISP/AVDEMO.LSP
-	for module in $(LISP_MEDIA); do \
+	for module in $(LISP_MEDIA) $(LISP_CACHE); do \
 		build/cons32-disk $@.tmp put "$$module" "/LISP/$$(basename "$$module")" || exit 1; \
 	done
 	for f in $(TST_PROGRAMS); do \
@@ -827,7 +894,7 @@ build/system.img: $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_PROGRAMS) 
 	done
 	mv $@.tmp $@
 
-build/lisp-av-demo.lsp: examples/lisp/avdemo.lsp examples/lisp/avprofile.lsp | build
+build/lisp-av-demo.lsp: examples/lisp/avdemo.lsp | build
 	cat $^ > $@.tmp
 	mv $@.tmp $@
 
@@ -1079,12 +1146,51 @@ test-selfhost: build/cons32-monitor build/kernel-selfhost.c32n build/selfhost.im
 
 ROBO_SOCCER_DIR = examples/lisp/robo-soccer
 ROBO_SOCCER_CORE = $(addprefix $(ROBO_SOCCER_DIR)/,physics.c referee.c policy.c)
+ROBO_SOCCER_REPLAY = $(addprefix $(ROBO_SOCCER_DIR)/,music.c pitch.c primitive-view.c replay.c view.c)
 
 build/robo-soccer-rules: tests/integration/robo-soccer.c $(ROBO_SOCCER_CORE) $(ROBO_SOCCER_DIR)/soccer.h | build
 	$(CC) $(CFLAGS) $(C99_FLAGS) -I$(ROBO_SOCCER_DIR) -o $@ $< $(ROBO_SOCCER_CORE)
 
 test-robo-soccer: build/robo-soccer-rules
 	build/robo-soccer-rules
+
+build/bench-soccer/pitch-art.h: $(ROBO_SOCCER_DIR)/pitch-art.py | build
+	mkdir -p $(@D)
+	python3 $< > $@.tmp && mv $@.tmp $@
+
+build/bench-soccer/music-score.h: $(ROBO_SOCCER_DIR)/music-score.py | build
+	mkdir -p $(@D)
+	python3 $< > $@.tmp && mv $@.tmp $@
+
+build/bench-soccer/replay.o: tests/benchmarks/soccer_replay.c $(ROBO_SOCCER_CORE) $(ROBO_SOCCER_REPLAY) \
+                           $(wildcard $(ROBO_SOCCER_DIR)/*.h) $(KERNEL_HEADERS) $(COMPILER_RUNTIME) \
+                           build/bench-soccer/pitch-art.h build/bench-soccer/music-score.h build/cons32cc
+	build/cons32cc --compile-all -c -I kernel/include -I $(ROBO_SOCCER_DIR) -I build/bench-soccer \
+	    -o $@ $< $(ROBO_SOCCER_CORE) $(ROBO_SOCCER_REPLAY)
+
+build/bench-soccer/DUEL: build/bench-soccer/replay.o build/cons32-ld build/libc.o build/libgfx.o build/libsnd.o
+	build/cons32-ld --libc build/libc.o -o $@ $< build/libgfx.o build/libsnd.o
+
+build/bench-soccer.img: build/system.img build/cons32-disk build/bench-soccer/DUEL
+	cp $< $@.tmp
+	build/cons32-disk $@.tmp put build/bench-soccer/DUEL /DEMO/DUEL
+	printf 'SESSION=/DEMO/DUEL\n' > $@.cfg
+	build/cons32-disk $@.tmp write $@.cfg /SYS/BOOT.CFG
+	rm -f $@.cfg
+	mv $@.tmp $@
+
+build/bench-panel.img: build/system.img build/cons32-disk
+	cp $< $@.tmp
+	printf 'SESSION=/DEMO/GFXPANEL\n' > $@.cfg
+	build/cons32-disk $@.tmp write $@.cfg /SYS/BOOT.CFG
+	rm -f $@.cfg
+	mv $@.tmp $@
+
+build/cons32-emulatorbench: $(MACHINE_SOURCES) $(wildcard tools/emulatorbench/*.odin) build/libcons32.a
+	$(ODIN) build tools/emulatorbench $(ODIN_FLAGS) $(ODIN_STYLE) -vet -o:speed -out:$@
+
+test-emulator-performance: build/cons32-emulatorbench build/kernel.c32n build/bench-soccer.img build/bench-panel.img
+	build/cons32-emulatorbench build/kernel.c32n build/bench-soccer.img build/bench-panel.img
 
 check:
 	sh scripts/check-structure.sh
@@ -1098,13 +1204,14 @@ test: check test-core test-mcp test-microcode test-memory test-native test-disk 
       test-kernel-tools test-kernel-make test-vcon test-tools test-tools-text test-tools-more test-tools-vi \
       test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \
       test-libgfx test-libsnd \
-      test-sound-software test-debugview test-debugui test-robo-soccer \
-      test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-conditions test-lisp-media test-lisp-packed-module
+      test-sound-software test-debugview test-debugui test-robo-soccer test-emulator-performance \
+      test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions \
+      test-lisp-media test-lisp-packed-module
 
 
-test-slow: test-kernel-slow test-lisp-band
+test-slow: test-kernel-slow test-lisp-band test-lisp-demos
 
-test-lisp: test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-conditions
+test-lisp: test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions
 
 test-lisp-bootstrap: build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/lisp.sh build/cons32-mcp build/kernel.c32n build/system.img bootstrap
@@ -1121,6 +1228,12 @@ test-lisp-compiler: build/cons32-mcp build/kernel.c32n build/cons32-disk build/s
 
 test-lisp-compiler-seed: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/lisp_compiler.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img seed
+
+test-lisp-native-cache: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+	sh tests/integration/lisp_compiler.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img cache
+
+test-lisp-demos: build/cons32-mcp build/kernel.c32n build/system.img
+	python3 tests/integration/lisp_demos.py build/cons32-mcp build/kernel.c32n build/system.img
 
 test-lisp-devices: build/cons32-mcp build/kernel.c32n build/cons32-disk build/lisp-device.img
 	sh tests/integration/lisp_devices.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \

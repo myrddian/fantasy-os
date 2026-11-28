@@ -39,8 +39,8 @@ static LispValue *checked_range(LispWorld *world, LispValue value, uint32_t kind
  * Direction is computed from byte addresses to avoid unrelated pointer ordering. */
 static void copy_values(LispWorld *world, LispValue *dst, const LispValue *src, uint32_t count)
 {
-    uint32_t d = (uint32_t)dst;
-    uint32_t s = (uint32_t)src;
+    uintptr_t d = (uintptr_t)dst;
+    uintptr_t s = (uintptr_t)src;
     if (d > s && d - s < count * sizeof(*src)) {
         while (count > 0) {
             count--;

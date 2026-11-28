@@ -34,7 +34,8 @@
 (defun mz3-wait-for-play ()
   (when *mz3-controls*
     (mz3-handle-key (%maze-key nil))
-    (%maze-while (or (eq *mz3-state* :ready) (eq *mz3-state* :paused))
+    (loop
+      (unless (or (eq *mz3-state* :ready) (eq *mz3-state* :paused)) (return nil))
       (mz3-handle-key (%maze-key t))))
   (mz3-draw-p))
 
@@ -163,7 +164,7 @@
   (mz3-background)
   (mz3-walls (aref (aref *mz3-views* cell) heading))
   (when (mz3-draw-p)
-    (if (= cell *mz3-goal*) (mz3-portal) (mz3-reticle))))
+    (if (= cell *mz-goal*) (mz3-portal) (mz3-reticle))))
 
 (defun mz3-trail (path old step)
   (dotimes (i (- step old))
@@ -221,12 +222,14 @@
 (defun mz3-player (first stride)
   (let ((*mz3-controls* t) (*mz3-state* :ready))
     (mz3-open)
-    (%maze-while (not (eq *mz3-state* :quit))
+    (loop
+      (when (eq *mz3-state* :quit) (return nil))
       (when (eq *mz3-state* :restart) (setq *mz3-state* :playing))
       (mz3-play-records first (if (> stride 0) stride 1))
       (when (mz3-draw-p)
         (setq *mz3-state* :done)
-        (%maze-while (eq *mz3-state* :done)
+        (loop
+          (unless (eq *mz3-state* :done) (return nil))
           (mz3-handle-key (%maze-key t)))))
     (mz3-close)))
 

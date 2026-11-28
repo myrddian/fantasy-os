@@ -52,8 +52,9 @@ static void boot(void)
     if (task_spawn(&KernelMain, "kernel", TASK_SYSTEM, 0) < 0) {
         Panic("no kernel task");
     }
+    TaskYield();
     for (;;) {
-        TaskYield();
+        __builtin_waitirq();
     }
 }
 

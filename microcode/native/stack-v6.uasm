@@ -19,3 +19,7 @@ init:
 .include "fault-context.uasm"
 .include "block-entry.uasm"
 .include "block-transfer.uasm"
+
+op_waitirq:
+    WAITIRQ
+.dispatch 0x45 op_waitirq

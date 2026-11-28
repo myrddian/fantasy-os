@@ -9,23 +9,12 @@ shows both source trees and the latest action chosen by each robot.
 
 ## Build and play
 
-From the repository root, with Python 3 and the normal CONS-32 desktop toolchain:
+Build and boot the [standard system disk](../../../README.md#start-the-lisp-repl).
+At the guest shell, enter `run robolisp`.
 
-```sh
-sh examples/lisp/robo-soccer/pack.sh build/robo-soccer-native.img
-build/cons32-desktop --disk build/robo-soccer-native.img --symbols build/kernel.o build/kernel.c32n
-```
-
-At the guest shell:
-
-```text
-run robolisp
-```
-
-Packing a new disk takes several minutes. It runs the current Lisp compiler
-inside a headless CONS-32 and saves the compiled trainer on the disk. Each
-`run robolisp` loads that module and starts the game. Use the desktop command
-again to reopen the same image.
+The image build compiles the trainer, demo orchestration and their initializers into
+`/DEMO/LISP/ROBO.C32M`. The launcher validates and installs that module, then calls
+its native Lisp entry point.
 
 The default run uses seed 103, eight programs per generation, and two breeding
 rounds. The counter updates after each candidate. The duel starts automatically

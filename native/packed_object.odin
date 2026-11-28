@@ -9,7 +9,7 @@ packed_text_starts :: proc(code: []byte) -> ([]bool, bool) {
 	targets := make([]bool, len(starts), context.temp_allocator)
 	for pc := 0; pc < len(code); {
 		instruction, error := decode_v6(code, pc)
-		if error != .Valid || instruction.op > .NOP {
+		if error != .Valid || !stock_opcode(instruction.op) {
 			return nil, false
 		}
 		starts[pc / SLOT_BYTES] = true

@@ -14,7 +14,7 @@ Instruction_Text :: struct {
 
 @(private = "file")
 renderable :: proc(instruction: Instruction, address: u32) -> bool {
-	if instruction.op > .NOP {
+	if !stock_opcode(instruction.op) {
 		return false
 	}
 	kind := operand_kind(instruction.op)

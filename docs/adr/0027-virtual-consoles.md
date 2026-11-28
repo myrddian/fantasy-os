@@ -1,4 +1,4 @@
-# 0025 · Virtual consoles
+# 0027 · Virtual consoles
 
 **Status:** Accepted. The owner decided on 2026-11-28 that virtual consoles are the only console model, used everywhere, as part of the [GUI shell design](../superpowers/specs/2026-11-28-gui-shell-design.md). Items marked *ruling* were decided by the writer.
 

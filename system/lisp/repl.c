@@ -200,6 +200,9 @@ static bool start_source_world(int32_t argc, char **argv, int32_t first)
         return false;
     }
     bool native_boot = !seed && first == argc;
+    if (native_boot) {
+        cons32_puts("Starting native Lisp...\n");
+    }
     bool ready = native_boot ? lisp_compiler_start(&world)
                              : lisp_load_source(&world, "/LISP/CONDITIONS.LSP");
     if (!ready) {
@@ -266,6 +269,10 @@ int main(void)
         if (prepare_only) {
             return 0;
         }
+        if (!lisp_load_compiled(&world, "/LISP/COMP.B2")) {
+            Print("Error: %s\n", world.error);
+            return 1;
+        }
     }
 #endif
     if (interactive_debugger) {
@@ -278,8 +285,6 @@ int main(void)
             return 1;
         }
         cons32_puts("CONS-32 Lisp warm REPL. Type :quit to leave.\n");
-    } else if (application) {
-        cons32_puts("CONS-32 Lisp REPL. Type :quit to leave.\n");
     } else {
         cons32_puts(lisp_native_definitions(&world) ? "CONS-32 Lisp native REPL. Type :quit to leave.\n"
                                                      : "CONS-32 Lisp bootstrap REPL. Type :quit to leave.\n");

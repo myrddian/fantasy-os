@@ -70,7 +70,7 @@ write_sequencing :: proc(b: ^strings.Builder, m: Micro) {
 	case .NEXT, .HALT:
 	case .JMP, .CALL:
 		write_clause(b, "%s 0x%03X", reflect.enum_string(m.seq), int(m.target))
-	case .RET, .NATIVE:
+	case .RET, .NATIVE, .WAITIRQ:
 		write_clause(b, "%s", reflect.enum_string(m.seq))
 	case .TRAP:
 		write_clause(b, "TRAP %d", int(m.target))

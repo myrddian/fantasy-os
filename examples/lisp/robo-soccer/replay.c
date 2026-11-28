@@ -247,8 +247,7 @@ static bool play(Replay *r)
             if (!soccer_pitch_draw(&r->match)) {
                 return false;
             }
-        }
-        if (gfx_wait_frame(NULL) != CONS32_DEVICE_OK) {
+        } else if (gfx_wait_frame(NULL) != CONS32_DEVICE_OK) {
             return false;
         }
     }

@@ -2,6 +2,16 @@ package machine
 
 import cpu "cons32:simulator/bindings"
 
+@(private)
+batch_edges :: proc(machine: ^Machine, limit: u32, stop_at_terminal := false) -> (u32, u32, cpu.Event) {
+	clocks, retired: u32
+	event := cpu.cons32_machine_run(
+		machine.cpu_state, &machine.ram[0], &machine.rom[0], machine.ram_bytes, &machine.devices[0],
+		limit, u32(stop_at_terminal), &clocks, &retired,
+	)
+	return clocks, retired, event
+}
+
 // One clock edge: the interrupt level, the bus access, the CPU tick and the device tick. An Idle
 // event means the CPU did not advance, and the devices did not tick either.
 @(private)

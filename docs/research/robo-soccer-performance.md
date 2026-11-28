@@ -498,7 +498,7 @@ Send each line through the guest console and wait for the prompt before
 sending the next.
 
 ```text
-run robolisp --no-debugger /SOCCER.LSP
+run robolisp --no-debugger /DEMO/LISP/ROBO.LSP
 (rs-better #(0 14 4 3) #(0 8 -2 7))
 :load /LISP/CONTROL.LSP
 :load /LISP/COMPILER.LSP
@@ -526,7 +526,7 @@ build/cons32-mcp build/kernel.c32n --disk build/robo-soccer-profile.img
 ```
 
 Through MCP, wait for the guest shell, then enter
-`run robolisp --no-debugger --seed /SOCCER.LSP`. Queue a benchmark form
+`run robolisp --no-debugger --seed /DEMO/LISP/ROBO.LSP`. Queue a benchmark form
 and its newline with `console_type`. Read `cpu_inspect` before advancing
 the queued newline. Advance with `run_until` in 1-million-clock slices
 and use `console_read` to find the next complete `LISP>` prompt. Subtract

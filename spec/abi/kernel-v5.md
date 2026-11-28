@@ -1,10 +1,12 @@
 # CONS-32 kernel ABI v5
 
-Kernel ABI v5 adds virtual consoles ([ADR 0025](../../docs/adr/0025-virtual-consoles.md)) to the
+Kernel ABI v5 adds virtual consoles ([ADR 0027](../../docs/adr/0027-virtual-consoles.md)) to the
 [native v6 kernel](packed-native-v6.md), `build/kernel.c32n`, which otherwise keeps the
 [kernel v4 ABI](kernel-v4.md). Existing export
 shims, the info-block version and the task-table format remain stable. A program that runs on one
 console sees what earlier versions showed on the screen.
+Its idle task is the [kernel v4 idle task](kernel-v4.md#idle-task): after one yield it loops on
+WAITIRQ. Boot output from the idle task goes to the system console.
 [Kernel ABI v4](kernel-v4.md) · [Console output v1](kernel-v1.md#console-output) ·
 [Console input v1](kernel-v1.md#console-input) ·
 [Text mode](../devices/mmio-v2.md#text-mode)

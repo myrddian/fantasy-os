@@ -80,6 +80,9 @@ static void test_decode_rules(void)
     reject((Microinstruction){.seq = SEQ_HALT, .cond = COND_Z});
     reject((Microinstruction){.seq = SEQ_HALT, .target = 1});
     reject((Microinstruction){.seq = SEQ_HALT, .alu = ALU_ADD});
+    accept((Microinstruction){.seq = SEQ_WAIT_IRQ, .m = M_ZERO});
+    reject((Microinstruction){.seq = SEQ_WAIT_IRQ, .m = M_ZERO, .cond = COND_Z});
+    reject((Microinstruction){.seq = SEQ_WAIT_IRQ, .m = M_ZERO, .stack = STACK_POP});
     /* 3: RET and NATIVE have no target, TRAP has a byte. */
     reject((Microinstruction){.seq = SEQ_RET, .target = 1});
     reject((Microinstruction){.seq = SEQ_NATIVE, .target = 1});

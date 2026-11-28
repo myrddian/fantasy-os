@@ -28,6 +28,7 @@ Trace :: struct {
 	samples:                           [3]u64,
 	expiry:                            u64,
 	frame_ack, sound_ack, sound_read:  bool,
+	idle_parked:                       bool,
 	frame_sequences, sound_sequences: int,
 }
 
@@ -77,6 +78,9 @@ observe_bus :: proc(edge: machine.Bus_Edge) {
 step :: proc(system: ^machine.Machine) -> machine.State {
 	before := cpu.cons32_cpu_observe(system.cpu_state, .Instruction)
 	edge := machine.step_micro(system, 1, observe_bus)
+	if edge.state.phase == .Interrupt_Wait {
+		trace.idle_parked = true
+	}
 	if before == CLOCK_SAMPLE && edge.retired != 0 {
 		trace.samples[2], trace.samples[1], trace.samples[0] =
 			trace.samples[1], trace.samples[0], edge.state.clocks - 1
@@ -175,6 +179,7 @@ verify_edges :: proc(t: ^testing.T, system: ^machine.Machine) {
 	near_deadline := near.request_sample + 720
 	testing.expect(t, near.commit >= near_deadline && near.commit - near_deadline < 100)
 	testing.expect(t, trace.frame_sequences > 0 && trace.sound_sequences >= 2)
+	testing.expect(t, trace.idle_parked, "the real kernel parked its idle task")
 }
 
 @(test)

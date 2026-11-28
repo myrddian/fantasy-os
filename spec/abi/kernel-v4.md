@@ -60,6 +60,12 @@ MCP `crash_report` includes the extended record version and numeric cause in a k
 and decodes the name for a refusal. It reports the saved record, which survives later device
 activity and unrelated changes to the CPU's context registers.
 
+## Idle task
+
+The packed kernel yields once to dispatch the initial runnable task. When its idle task
+resumes, it loops on [WAITIRQ](../microarchitecture/interrupt-wait.md). Its normal interrupt
+handler wakes tasks and schedules any ready task that outranks idle.
+
 ## Clock and device wait exports
 
 The following calls are appended after `TrapTakeV2`. The clock runs at 16 MHz on the reference

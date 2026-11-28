@@ -169,19 +169,21 @@ static bool profile_fields_valid(const uint64_t *words)
            valid_cause(words[SW_FAULT_REPLY]) && valid_cause(words[SW_FAULT_CAUSE]);
 }
 
-/* Stores that are valid on their own. A returned address is checked by the consistency pass. */
-static bool stores_valid(const uint64_t *words)
+/* Validate each store entry while rebuilding the decoded control store. */
+static bool assemble_stores(Cpu *cpu, const uint64_t *words)
 {
-    Microinstruction decoded;
     for (uint32_t i = 0; i < CONS32_CONTROL_WORDS; i++) {
-        if (!cons32_decode(words[SW_CONTROL + i], &decoded)) {
+        uint64_t word = words[SW_CONTROL + i];
+        if (!cons32_decode(word, &cpu->decoded_control[i])) {
             return false;
         }
+        cpu->control[i] = word;
     }
     for (uint32_t i = 0; i < CONS32_DISPATCH_WORDS; i++) {
         if (words[SW_DISPATCH + i] > CONS32_DISPATCH_UNSET) {
             return false;
         }
+        cpu->dispatch[i] = (uint16_t)words[SW_DISPATCH + i];
     }
     return true;
 }
@@ -211,12 +213,6 @@ static void assemble(Cpu *cpu, const uint64_t *words)
     for (uint32_t i = 0; i < CONS32_RETURN_WORDS; i++) {
         cpu->exec.returns[i] = (uint16_t)words[SW_RETURNS + i];
     }
-    for (uint32_t i = 0; i < CONS32_DISPATCH_WORDS; i++) {
-        cpu->dispatch[i] = (uint16_t)words[SW_DISPATCH + i];
-    }
-    for (uint32_t i = 0; i < CONS32_CONTROL_WORDS; i++) {
-        cpu->control[i] = words[SW_CONTROL + i];
-    }
 }
 
 /*
@@ -227,13 +223,13 @@ static void assemble(Cpu *cpu, const uint64_t *words)
 uint32_t cons32_cpu_restore(void *state, const uint64_t *words)
 {
     Cpu candidate;
-    if (!fields_fit(words) || !profile_fields_valid(words) ||
-        !reserved_zero(words) || !stores_valid(words)) {
+    if (!fields_fit(words) || !profile_fields_valid(words) || !reserved_zero(words)) {
         return 0;
     }
     bool reset = words[SW_PHASE] == CONS32_FETCH && words[SW_WAITING] == 0;
     assemble(&candidate, words);
-    if (reset ? !reset_state(words) : !snapshot_consistent(&candidate)) {
+    if (!assemble_stores(&candidate, words) ||
+        (reset ? !reset_state(words) : !snapshot_consistent(&candidate))) {
         return 0;
     }
     *(Cpu *)state = candidate;

@@ -19,8 +19,11 @@ uint32_t cons32_cpu_alignment(void)
 void cons32_cpu_init(void *state)
 {
     Cpu *cpu = state;
+    Microinstruction halt = {0};
+    (void)cons32_decode(MICRO_HALT_WORD, &halt);
     for (uint32_t address = 0; address < CONS32_CONTROL_WORDS; address++) {
         cpu->control[address] = MICRO_HALT_WORD;
+        cpu->decoded_control[address] = halt;
     }
     for (uint32_t address = 0; address < CONS32_DISPATCH_WORDS; address++) {
         cpu->dispatch[address] = CONS32_DISPATCH_UNSET;
@@ -57,6 +60,7 @@ uint32_t cons32_cpu_load_program_profile(void *state, const uint64_t *control,
     }
     for (uint32_t address = 0; address < CONS32_CONTROL_WORDS; address++) {
         cpu->control[address] = control[address];
+        (void)cons32_decode(control[address], &cpu->decoded_control[address]);
     }
     for (uint32_t address = 0; address < CONS32_DISPATCH_WORDS; address++) {
         cpu->dispatch[address] = dispatch[address];
@@ -87,6 +91,7 @@ uint32_t cons32_cpu_write_control(void *state, uint32_t address, uint64_t word)
         return 0;
     }
     cpu->control[address] = word;
+    cpu->decoded_control[address] = decoded;
     return 1;
 }
 

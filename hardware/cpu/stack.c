@@ -1,6 +1,8 @@
 #include "stack.h"
 #include "bus_unit.h"
 
+#include <string.h>
+
 #define WORD_BYTES UINT32_C(4)
 #define FULL_LANES UINT32_C(0xf)
 
@@ -47,20 +49,21 @@ static uint32_t written(const Microinstruction *ins)
 }
 
 /*
- * Entries that must be on chip before the edge. Reads and pops need theirs. A written entry
- * joins the buffer, so the entries above it after step 3 must be on chip: a NOS write without
- * PUSH needs the entry that becomes TOS.
+ * Reads and pops require existing entries. A destination also needs room after the stack
+ * operation. A NOS write without PUSH needs the entry that becomes TOS on chip.
  */
-static uint32_t on_chip_need(const Microinstruction *ins)
+void stack_decode(Microinstruction *ins)
 {
-    uint32_t need = read_need(ins);
-    if (popped(ins) > need) {
-        need = popped(ins);
-    }
-    if (written(ins) == 2 && !pushed(ins) && popped(ins) + 1 > need) {
-        need = popped(ins) + 1;
-    }
-    return need;
+    uint32_t read = read_need(ins);
+    uint32_t pop = popped(ins);
+    uint32_t push = pushed(ins);
+    uint32_t write = written(ins);
+    uint32_t used = read > pop ? read : pop;
+    uint32_t write_depth = write + pop - (write > 0 ? push : 0);
+    ins->stack_depth = (uint8_t)(used > write_depth ? used : write_depth);
+
+    uint32_t above_write = write == 2 && !push ? pop + 1 : 0;
+    ins->stack_buffer_depth = (uint8_t)(used > above_write ? used : above_write);
 }
 
 static bool needs_spill(const StackState *stack, const Microinstruction *ins)
@@ -71,9 +74,7 @@ static bool needs_spill(const StackState *stack, const Microinstruction *ins)
 uint32_t stack_vector(const Cpu *cpu, const Microinstruction *ins)
 {
     const StackState *stack = &cpu->stack;
-    uint32_t available = depth(stack);
-    if (read_need(ins) > available || popped(ins) > available ||
-        written(ins) > available - popped(ins) + pushed(ins)) {
+    if (depth(stack) < ins->stack_depth) {
         return 1;
     }
     if (pushed(ins) && stack->dsp == stack->ds_limit) {
@@ -84,7 +85,7 @@ uint32_t stack_vector(const Cpu *cpu, const Microinstruction *ins)
 
 bool stack_ready(const Cpu *cpu, const Microinstruction *ins)
 {
-    return cpu->stack.count >= on_chip_need(ins) && !needs_spill(&cpu->stack, ins);
+    return cpu->stack.count >= ins->stack_buffer_depth && !needs_spill(&cpu->stack, ins);
 }
 
 static void spill_deepest(Cpu *cpu)
@@ -98,7 +99,7 @@ static void spill_deepest(Cpu *cpu)
 void stack_request(Cpu *cpu, const Microinstruction *ins)
 {
     const StackState *stack = &cpu->stack;
-    if (stack->count < on_chip_need(ins)) {
+    if (stack->count < ins->stack_buffer_depth) {
         bus_latch(cpu, BUS_FILL, CONS32_BUS_READ, home(stack, stack->count), 0, FULL_LANES);
     } else if (needs_spill(stack, ins)) {
         spill_deepest(cpu);
@@ -168,11 +169,10 @@ uint32_t stack_read(const Cpu *cpu, uint32_t depth_of_entry)
 
 static void drop(StackState *stack, uint32_t entries)
 {
-    for (uint32_t index = 0; index < CONS32_STACK_BUFFER_WORDS; index++) {
-        uint32_t from = index + entries;
-        stack->entries[index] = from < stack->count ? stack->entries[from] : 0;
-    }
-    stack->count -= entries;
+    uint32_t remaining = stack->count - entries;
+    memmove(stack->entries, stack->entries + entries, remaining * sizeof(stack->entries[0]));
+    memset(stack->entries + remaining, 0, entries * sizeof(stack->entries[0]));
+    stack->count = remaining;
 }
 
 static void discard(StackState *stack)

@@ -185,7 +185,7 @@ microstore=$(od -An -v -tu1 -j 8 "$microcode" | awk '
         byte++
     } }
     END {
-        if (byte != 34816 || count != 654 || last != 657 || entries != 147) exit 1
+        if (byte != 34816 || count != 655 || last != 658 || entries != 148) exit 1
         printf "C32N v6 boot, C32U v3: %d non-HALT microwords through 0x%03X, %d dispatch entries\n",
                count, last, entries
     }') || fail 'the native microstore differs from the packed v6 build'

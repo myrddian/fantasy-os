@@ -154,6 +154,35 @@ bool lisp_compiler_bootstrap(LispWorld *world)
     return ok;
 }
 
+#ifdef LISP_HOST_COMPILER
+bool lisp_host_compile_module(LispWorld *world, const char *path, bool app, ModuleBuffer *out)
+{
+    if (!lisp_load_source(world, "/LISP/PRELUDE.LSP") ||
+        (app && !lisp_load_source(world, "/LISP/CONDITIONS.LSP"))) {
+        return false;
+    }
+    if (path != NULL &&
+        (!lisp_load_source(world, CONTROL_PATH) || !lisp_load_source(world, COMPILER_PATH))) {
+        return false;
+    }
+    char *source = path == NULL ? compiler_sources(world) : lisp_source_bytes(world, path);
+    if (source == NULL) {
+        return false;
+    }
+    uint32_t mark = lisp_root_mark(world);
+    LispValue forms = LISP_NIL;
+    world->cold_compiling = true;
+    world->loading_seed = app;
+    bool ok = lisp_root_push(world, &forms, 1) && parse_forms(world, source, &forms, path == NULL) &&
+              (!app || lisp_host_wrap_application(world, &forms)) && compile(world, forms, out);
+    world->loading_seed = false;
+    world->cold_compiling = false;
+    lisp_root_restore(world, mark);
+    free(source);
+    return ok;
+}
+#endif
+
 static bool compile_source(LispWorld *world, const char *path, const char *cache)
 {
     char *source = lisp_source_bytes(world, path);
@@ -207,7 +236,6 @@ static ArtifactLoad load_artifact(LispWorld *world, const char *path, const KFil
     if (FileRead(path, image.bytes, image.size) != (int32_t)image.size) {
         lisp_error(world, "file-error: cannot read cached Lisp artifact");
     } else if (stale_artifact(&image)) {
-        Print("Rebuilding Lisp cache for packed native code: %s\n", path);
         result = ARTIFACT_STALE;
     } else if (lisp_module_install(world, &image) != NULL) {
         result = ARTIFACT_LOADED;
@@ -225,6 +253,23 @@ static int32_t artifact_stat(LispWorld *world, const char *path, KFileStat *file
     return status;
 }
 
+bool lisp_load_compiled(LispWorld *world, const char *path)
+{
+    KFileStat file;
+    int32_t status = artifact_stat(world, path, &file);
+    if (status == KERR_NOT_FOUND) {
+        lisp_error(world, "file-error: expected a packaged Lisp module");
+    }
+    if (status != 0) {
+        return false;
+    }
+    ArtifactLoad result = load_artifact(world, path, &file);
+    if (result == ARTIFACT_STALE) {
+        lisp_error(world, "program-error: packaged Lisp module uses an older format");
+    }
+    return result == ARTIFACT_LOADED;
+}
+
 bool lisp_compiler_start(LispWorld *world)
 {
     KFileStat file;
@@ -236,7 +281,11 @@ bool lisp_compiler_start(LispWorld *world)
         return false;
     }
     ArtifactLoad result = load_artifact(world, COMPILER_B2, &file);
-    return result == ARTIFACT_STALE ? lisp_compiler_bootstrap(world) : result == ARTIFACT_LOADED;
+    if (result == ARTIFACT_STALE) {
+        Print("Rebuilding Lisp cache for packed native code: %s\n", COMPILER_B2);
+        return lisp_compiler_bootstrap(world);
+    }
+    return result == ARTIFACT_LOADED;
 }
 
 bool lisp_compiler_library(LispWorld *world, const char *source, const char *cache)
@@ -250,6 +299,9 @@ bool lisp_compiler_library(LispWorld *world, const char *source, const char *cac
         return false;
     }
     ArtifactLoad result = load_artifact(world, cache, &file);
-    return result == ARTIFACT_STALE ? compile_source(world, source, cache)
-                                    : result == ARTIFACT_LOADED;
+    if (result == ARTIFACT_STALE) {
+        Print("Rebuilding Lisp cache for packed native code: %s\n", cache);
+        return compile_source(world, source, cache);
+    }
+    return result == ARTIFACT_LOADED;
 }

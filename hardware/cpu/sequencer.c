@@ -13,7 +13,8 @@ static void load_mir(Cpu *cpu, uint32_t address)
     ExecutionState *exec = &cpu->exec;
     exec->pc = address;
     exec->mir = cpu->control[address];
-    exec->mir_valid = cons32_decode(exec->mir, &exec->decoded);
+    exec->decoded = cpu->decoded_control[address];
+    exec->mir_valid = true;
 }
 
 static uint32_t fault_edge(Cpu *cpu, uint32_t fault)
@@ -61,14 +62,13 @@ static uint32_t microword_fault(Cpu *cpu, uint32_t fault, uint32_t address, uint
 
 static bool sequencing_taken(const Microinstruction *ins, uint32_t flags)
 {
-    return ins->seq != SEQ_NEXT && cons32_condition(ins->cond, flags);
+    return ins->seq != SEQ_NEXT && (ins->cond == COND_ALWAYS || cons32_condition(ins->cond, flags));
 }
 
 /* Fault point 1 for the faults the sequencer owns, evaluated on the taken path. */
-static uint32_t sequencing_fault(const Cpu *cpu, const Microinstruction *ins)
+static uint32_t sequencing_fault(const ExecutionState *exec, const Microinstruction *ins,
+                                 bool taken)
 {
-    const ExecutionState *exec = &cpu->exec;
-    bool taken = sequencing_taken(ins, exec->flags);
     bool needs_next = !taken || ins->seq == SEQ_CALL;
 
     if (needs_next && exec->pc == LAST_MICRO_ADDRESS) {
@@ -89,9 +89,8 @@ static uint32_t dispatch_index(const Microinstruction *ins, uint32_t m)
 }
 
 /* Fault point 2, except the NATIVE dispatch step. Returns the fault, or None. */
-static uint32_t retire_fault(const Cpu *cpu, const Microinstruction *ins, uint32_t m)
+static uint32_t retire_fault(const Cpu *cpu, const Microinstruction *ins, uint32_t m, bool taken)
 {
-    bool taken = sequencing_taken(ins, cpu->exec.flags);
     if (taken && ins->seq == SEQ_DISPATCH) {
         uint32_t index = dispatch_index(ins, m);
         if (index > LAST_DISPATCH_INDEX) {
@@ -178,10 +177,9 @@ static void native_step(Cpu *cpu)
 
 /* Retires the MIR. All requirements are met and no fault applies. */
 static uint32_t retire(Cpu *cpu, const Microinstruction *ins, uint32_t l, uint32_t m,
-                       uint32_t loaded, bool refused, DatapathResult result)
+                       uint32_t loaded, bool refused, DatapathResult result, bool taken)
 {
     ExecutionState *exec = &cpu->exec;
-    bool taken = sequencing_taken(ins, exec->flags);
 
     exec->a_operand = l;
     exec->m_operand = m;
@@ -198,12 +196,18 @@ static uint32_t retire(Cpu *cpu, const Microinstruction *ins, uint32_t l, uint32
         unit_halt(cpu);
         return CONS32_RETIRED;
     }
+    if (ins->seq == SEQ_WAIT_IRQ && exec->ie) {
+        exec->phase = CONS32_INTERRUPT_WAIT;
+        fetch_discard_operand(cpu);
+        fetch_flush(cpu);
+        return CONS32_RETIRED;
+    }
     /*
      * ABI v7: DEST MRET_CLEAR empties the micro-return stack at the end of the microword. ins is
      * the MIR, which loading the next microword replaces, so the test comes first.
      */
     bool clears = ins->dest_kind == DEST_M_SPACE && ins->dest == DEST_MRET_CLEAR;
-    if (ins->seq == SEQ_NATIVE && taken) {
+    if ((ins->seq == SEQ_NATIVE || ins->seq == SEQ_WAIT_IRQ) && taken) {
         native_step(cpu);
     } else {
         load_mir(cpu, next_address(cpu, ins, m, taken));
@@ -230,7 +234,8 @@ static uint32_t execute_edge(Cpu *cpu, uint64_t response)
     if (entry.kind == UNIT_FAULT) {
         return fault_edge(cpu, entry.code);
     }
-    uint32_t fault = sequencing_fault(cpu, ins);
+    bool taken = sequencing_taken(ins, exec->flags);
+    uint32_t fault = sequencing_fault(exec, ins, taken);
     if (fault != CONS32_NO_FAULT) {
         return fault_edge(cpu, fault);
     }
@@ -249,16 +254,16 @@ static uint32_t execute_edge(Cpu *cpu, uint64_t response)
 
     uint32_t l = unit_read_l(cpu, ins);
     uint32_t m = unit_operand_m(cpu, ins, poll.code);
-    fault = retire_fault(cpu, ins, m);
+    fault = retire_fault(cpu, ins, m, taken);
     if (fault != CONS32_NO_FAULT) {
         return fault_edge(cpu, fault);
     }
     DatapathResult result = cons32_alu(ins->alu, l, m, ins->position, ins->width);
-    return retire(cpu, ins, l, m, poll.code, ended.refusal != 0, result);
+    return retire(cpu, ins, l, m, poll.code, ended.refusal != 0, result, taken);
 }
 
 /* The MIR is empty while a NATIVE dispatch waits for its instruction. */
-static uint32_t wait_edge(Cpu *cpu, uint64_t response)
+static uint32_t fetch_wait_edge(Cpu *cpu, uint64_t response)
 {
     (void)unit_sample(cpu, response);
     native_step(cpu);
@@ -270,6 +275,16 @@ static uint32_t wait_edge(Cpu *cpu, uint64_t response)
     return CONS32_ADVANCED;
 }
 
+static uint32_t interrupt_wait_edge(Cpu *cpu)
+{
+    if (cpu->exec.irq) {
+        cpu->exec.ie = 0;
+        return vector_edge(cpu, NATIVE_INTERRUPT_VECTOR);
+    }
+    cpu->exec.clocks++;
+    return CONS32_ADVANCED;
+}
+
 uint32_t cons32_sequencer_edge(Cpu *cpu, uint64_t response)
 {
     ExecutionState *exec = &cpu->exec;
@@ -278,13 +293,16 @@ uint32_t cons32_sequencer_edge(Cpu *cpu, uint64_t response)
     }
     if (exec->phase == CONS32_FETCH) {
         if (cpu->fetch.waiting) {
-            return wait_edge(cpu, response);
+            return fetch_wait_edge(cpu, response);
         }
         /* Reset fill. */
         load_mir(cpu, exec->pc);
         exec->phase = CONS32_EXECUTE;
         exec->clocks++;
         return CONS32_ADVANCED;
+    }
+    if (exec->phase == CONS32_INTERRUPT_WAIT) {
+        return interrupt_wait_edge(cpu);
     }
     return execute_edge(cpu, response);
 }

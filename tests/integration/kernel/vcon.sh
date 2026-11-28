@@ -1,6 +1,6 @@
 #!/bin/sh
 # Usage: vcon.sh MCP KERNEL.c32n SYSTEM-IMG
-# Virtual consoles (docs/adr/0025-virtual-consoles.md, spec/abi/kernel-v5.md#virtual-consoles) on
+# Virtual consoles (docs/adr/0027-virtual-consoles.md, spec/abi/kernel-v5.md#virtual-consoles) on
 # the real kernel through MCP, from SHELL on the system console. The rescue key, Ctrl+Alt+F1 sent
 # as key events with input_push, shows the system console: with it already shown the screen is
 # repainted from its grid, unchanged, and the keys reach SHELL's line as nothing, so a command

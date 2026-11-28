@@ -84,10 +84,14 @@ uint32_t lisp_native_return(LispWorld *world, LispFrame *frame, uint32_t index)
 
 static bool native_stack_room(void)
 {
+#ifdef LISP_HOST_COMPILER
+    return false;
+#else
     uint32_t dsp = __builtin_rdctx(0), rsp = __builtin_rdctx(1);
     uint32_t data_limit = __builtin_rdctx(2), return_limit = __builtin_rdctx(4);
     return dsp >= data_limit && dsp - data_limit >= STACK_RESERVE &&
            rsp >= return_limit && rsp - return_limit >= STACK_RESERVE;
+#endif
 }
 
 static void transfer_call(LispWorld *world, LispProcess *process, LispFrame *frame)

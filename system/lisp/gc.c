@@ -1,4 +1,5 @@
 #include "heap.h"
+#include "arena_address.h"
 #include "module.h"
 
 #define PAIR_REGION 0u
@@ -106,7 +107,7 @@ static bool mark_step(LispWorld *world)
 static void free_pair(LispWorld *world, uint32_t slot)
 {
     LispHeap *heap = world->heap;
-    uint32_t *cell = (uint32_t *)(world->pair_base + 8u * slot);
+    uint32_t *cell = LISP_ARENA_ADDRESS(world->pair_base + 8u * slot);
     cell[0] = heap->pair_free;
     cell[1] = 0;
     heap->pair_free = slot;

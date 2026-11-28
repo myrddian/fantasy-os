@@ -1,8 +1,9 @@
 usage: lisp [--no-debugger] [--pair-pages N] [--seed] [SOURCE...]
 
 Start the CONS-32 Lisp REPL. A saved world takes precedence when no
-source argument is given. The first clean cold start builds the compiler
-and writes its cache to the guest disk. That cold build can take a long time.
+source argument is given. The standard system disk includes the native
+compiler and library caches. A disk without them builds the compiler
+from source and saves its cache. That cold build can take a long time.
 
 Use :quit to return to the shell. :save NAME writes a quiescent world
 with the named native session function. Use --seed for the interpreter.

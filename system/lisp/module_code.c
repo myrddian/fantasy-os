@@ -4,7 +4,32 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { CODE_START = 1, CODE_TARGET = 2 };
+enum CodeFlag {
+    CODE_START = 1, CODE_TARGET = 2, CODE_BRIDGE_LITERAL = 4, CODE_TAIL_ONLY = 8,
+    CODE_SIGNATURE_SHIFT = 4
+};
+enum TailSignature { TAIL_PROCESS = 8, TAIL_ARGUMENTS = 7 };
+
+/* A tail jump's bridge determines the number of literals and incoming pointers. */
+static uint8_t tail_signature(uint32_t target)
+{
+    switch (target) {
+    case MODULE_BRIDGE_NEXT:
+    case MODULE_BRIDGE_RETURN:
+        return 1;
+    case MODULE_BRIDGE_STORE_NEXT:
+    case MODULE_BRIDGE_COPY_LEXICAL_NEXT:
+        return 3;
+    case MODULE_BRIDGE_CALL:
+        return TAIL_PROCESS | 5u;
+    case MODULE_BRIDGE_ARGUMENT_PAIR:
+        return 5;
+    case MODULE_BRIDGE_CALL_NAMED:
+        return TAIL_PROCESS | 6u;
+    default:
+        return 0;
+    }
+}
 
 static bool mark_target(const ModuleView *module, uint8_t *flags, uint32_t offset)
 {
@@ -16,7 +41,7 @@ static bool mark_target(const ModuleView *module, uint8_t *flags, uint32_t offse
 }
 
 static bool valid_reloc(const ModuleView *module, uint8_t *flags, const ModuleInstruction *inst,
-                        const uint8_t *reloc, bool *bridge)
+                        const uint8_t *reloc, uint8_t *instruction)
 {
     if (inst->size != MODULE_LONG || inst->operand != 0) {
         return false;
@@ -26,9 +51,22 @@ static bool valid_reloc(const ModuleView *module, uint8_t *flags, const ModuleIn
     if (inst->opcode == MODULE_JZ) {
         return kind == MODULE_ADDRESS && mark_target(module, flags, target);
     }
-    *bridge = inst->opcode == MODULE_LIT && kind == MODULE_BRIDGE && module_bridge(target) != 0;
-    return *bridge || (inst->opcode == MODULE_LIT && kind == MODULE_LITERAL &&
-                       target < module->literal_count - 1u);
+    if (inst->opcode == MODULE_JMP) {
+        uint8_t signature = tail_signature(target);
+        if (kind != MODULE_BRIDGE || signature == 0 || module_bridge(target) == 0) {
+            return false;
+        }
+        *instruction |= signature << CODE_SIGNATURE_SHIFT;
+        return true;
+    }
+    if (inst->opcode != MODULE_LIT) {
+        return false;
+    }
+    if (kind == MODULE_BRIDGE && target < MODULE_BRIDGE_STORE_NEXT && module_bridge(target) != 0) {
+        *instruction |= CODE_BRIDGE_LITERAL;
+        return true;
+    }
+    return kind == MODULE_LITERAL && target < module->literal_count - 1u;
 }
 
 static bool plain_operand(const ModuleView *module, uint8_t *flags, const ModuleInstruction *inst)
@@ -37,6 +75,8 @@ static bool plain_operand(const ModuleView *module, uint8_t *flags, const Module
     switch (inst->opcode) {
     case MODULE_JZ:
         return inst->size == MODULE_SLOT && mark_target(module, flags, word);
+    case MODULE_JMP:
+        return false;
     case MODULE_ENTER:
         return word == 12;
     case MODULE_LDL:
@@ -57,30 +97,34 @@ static bool validate_code(const ModuleView *module, uint8_t *flags)
         if (!module_decode(module, pc, &inst) || (inst.opcode == MODULE_CALLI && !bridge)) {
             return false;
         }
-        bridge = false;
-        flags[pc / MODULE_SLOT] |= CODE_START;
+        uint8_t *instruction = &flags[pc / MODULE_SLOT];
+        *instruction |= CODE_START;
+        if (inst.opcode == MODULE_SWAP || inst.opcode == MODULE_DROP || inst.opcode == MODULE_JMP) {
+            *instruction |= CODE_TAIL_ONLY;
+        }
         const uint8_t *reloc = module->relocs + 12u * r;
         uint32_t where = r < module->reloc_count ? module_word(reloc) : module->code_bytes;
         if (where < pc + inst.size) {
-            if (where != pc + MODULE_SLOT || !valid_reloc(module, flags, &inst, reloc, &bridge)) {
+            if (where != pc + MODULE_SLOT || !valid_reloc(module, flags, &inst, reloc, instruction)) {
                 return false;
             }
             r++;
         } else if (!plain_operand(module, flags, &inst)) {
             return false;
         }
+        bridge = (*instruction & CODE_BRIDGE_LITERAL) != 0;
         pc += inst.size;
     }
     return r == module->reloc_count;
 }
 
-static bool block_prologue(const ModuleView *module, uint32_t pc)
+static bool block_prologue(const ModuleView *module, uint32_t pc, uint32_t end)
 {
     const uint32_t operand[] = {12, 0xfffffff4u, 0xfffffff8u, 0xfffffffcu};
     for (uint32_t i = 0; i < 4; i++) {
         ModuleInstruction inst;
-        if (!module_decode(module, pc, &inst) || inst.opcode != (i == 0 ? MODULE_ENTER : MODULE_STL) ||
-            inst.operand != operand[i]) {
+        if (pc >= end || !module_decode(module, pc, &inst) ||
+            inst.opcode != (i == 0 ? MODULE_ENTER : MODULE_STL) || inst.operand != operand[i]) {
             return false;
         }
         pc += inst.size;
@@ -88,20 +132,85 @@ static bool block_prologue(const ModuleView *module, uint32_t pc)
     return true;
 }
 
-static bool validate_targets(const ModuleView *module, const uint8_t *flags)
+static bool ends_with(const ModuleView *module, const uint8_t *flags, uint32_t end, uint32_t opcode)
 {
-    uint32_t previous = 0;
-    for (uint32_t i = 0; i < module->entry_count; i++) {
-        uint32_t entry = module_word(module->entries + i * 4u);
-        if ((entry & 1u) != 0 || entry >= module->code_bytes ||
-            (flags[entry / MODULE_SLOT] & CODE_START) == 0 ||
-            (i == 0 ? entry != 0 : entry <= previous) || !block_prologue(module, entry)) {
+    uint32_t pc = end - MODULE_SLOT;
+    return (flags[pc / MODULE_SLOT] & CODE_START) != 0 && module->code[pc] == opcode;
+}
+
+static bool framed_block(const ModuleView *module, const uint8_t *flags, uint32_t first, uint32_t end)
+{
+    if (end - first < 6u * MODULE_SLOT || !block_prologue(module, first, end) ||
+        !ends_with(module, flags, end - MODULE_SLOT, MODULE_LEAVE) ||
+        !ends_with(module, flags, end, MODULE_RET)) {
+        return false;
+    }
+    for (uint32_t i = first / MODULE_SLOT; i < end / MODULE_SLOT; i++) {
+        if ((flags[i] & CODE_TAIL_ONLY) != 0) {
             return false;
         }
-        previous = entry;
+    }
+    return true;
+}
+
+static bool tail_block(const ModuleView *module, uint8_t *flags, uint32_t first, uint32_t end)
+{
+    if (end - first < MODULE_LONG) {
+        return false;
+    }
+    uint32_t jump = end - MODULE_LONG;
+    uint32_t signature = flags[jump / MODULE_SLOT] >> CODE_SIGNATURE_SHIFT;
+    if (signature == 0) {
+        return false;
+    }
+    uint32_t pc = first;
+    if ((signature & TAIL_PROCESS) == 0) {
+        if (jump - pc < 2u * MODULE_SLOT || module->code[pc] != MODULE_SWAP ||
+            module->code[pc + MODULE_SLOT] != MODULE_DROP) {
+            return false;
+        }
+        pc += 2u * MODULE_SLOT;
+    }
+    for (uint32_t i = 0; i < (signature & TAIL_ARGUMENTS); i++) {
+        ModuleInstruction inst;
+        if (pc >= jump || !module_decode(module, pc, &inst) || inst.opcode != MODULE_LIT ||
+            (flags[pc / MODULE_SLOT] & CODE_BRIDGE_LITERAL) != 0) {
+            return false;
+        }
+        pc += inst.size;
+    }
+    if (pc != jump) {
+        return false;
+    }
+    /* A branch cannot enter a tail block, which consumes the dispatcher arguments. */
+    for (uint32_t i = first / MODULE_SLOT; i < end / MODULE_SLOT; i++) {
+        flags[i] &= ~CODE_START;
+    }
+    return true;
+}
+
+static bool validate_blocks(const ModuleView *module, uint8_t *flags)
+{
+    uint32_t first = 0;
+    if (module_word(module->entries) != 0) {
+        return false;
+    }
+    for (uint32_t i = 0; i < module->entry_count; i++) {
+        uint32_t end = i + 1u == module->entry_count ? module->code_bytes
+                        : module_word(module->entries + (i + 1u) * 4u);
+        if ((end & 1u) != 0 || end <= first || end > module->code_bytes ||
+            (end < module->code_bytes && (flags[end / MODULE_SLOT] & CODE_START) == 0)) {
+            return false;
+        }
+        bool framed = module->code[first] == MODULE_ENTER ||
+                      (module->code[first] == MODULE_PREFIX && module->code[first + 1u] == MODULE_ENTER);
+        if (framed ? !framed_block(module, flags, first, end) : !tail_block(module, flags, first, end)) {
+            return false;
+        }
+        first = end;
     }
     for (uint32_t i = 0; i < module->code_bytes / MODULE_SLOT; i++) {
-        if (flags[i] == CODE_TARGET) {
+        if ((flags[i] & (CODE_START | CODE_TARGET)) == CODE_TARGET) {
             return false;
         }
     }
@@ -111,7 +220,7 @@ static bool validate_targets(const ModuleView *module, const uint8_t *flags)
 bool module_code_check(const ModuleView *module)
 {
     uint8_t *flags = calloc(module->code_bytes / MODULE_SLOT, 1);
-    bool ok = flags != NULL && validate_code(module, flags) && validate_targets(module, flags);
+    bool ok = flags != NULL && validate_code(module, flags) && validate_blocks(module, flags);
     free(flags);
     return ok;
 }

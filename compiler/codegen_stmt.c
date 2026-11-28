@@ -71,8 +71,7 @@ static void gen_init_item(Gen *g, int32_t base, const InitItem *item, int zero_f
         gen_init_bytes(g, base, item, zero_filled);
     } else if (type_is_record(item->type)) {
         gen_imm(g, OP_LEAL, (uint32_t)at);
-        gen_addr(g, item->expr);
-        gen_copy(g, item->type);
+        gen_copy_value(g, item->expr, item->type);
         gen_op(g, OP_DROP);
     } else {
         gen_expr(g, item->expr);
@@ -85,6 +84,47 @@ static void gen_init_item(Gen *g, int32_t base, const InitItem *item, int zero_f
     }
 }
 
+/* These expressions can read only constants and distinct automatic storage. */
+static int independent_init_value(const Node *value, const Obj *target)
+{
+    if (value->kind == ND_NUM) {
+        return 1;
+    }
+    if (value->type->is_volatile) {
+        return 0;
+    }
+    while (value->kind == ND_MEMBER) {
+        value = value->lhs;
+    }
+    return value->kind == ND_VAR && value->obj->is_local && value->obj != target;
+}
+
+static int independent_init_word(const Node *value, const Obj *target)
+{
+    if (value->kind == ND_ADD || value->kind == ND_SUB || value->kind == ND_MUL) {
+        return independent_init_value(value->lhs, target) && independent_init_value(value->rhs, target);
+    }
+    return independent_init_value(value, target);
+}
+
+static int full_word_initializer(const Obj *obj, const Init *init)
+{
+    const InitItem *item;
+    int offset = 0;
+
+    if (obj->type->is_volatile) {
+        return 0;
+    }
+    for (item = init->items; item != NULL; item = item->next) {
+        if (item->offset != offset || !gen_is_word(item->type) || item->type->is_volatile ||
+            item->expr == NULL || !independent_init_word(item->expr, obj)) {
+            return 0;
+        }
+        offset += 4;
+    }
+    return offset == obj->type->size && !type_has_volatile_storage(obj->type);
+}
+
 void gen_local_init(Gen *g, Obj *obj, Init *init)
 {
     int32_t base = gen_slot(g, obj);
@@ -93,7 +133,7 @@ void gen_local_init(Gen *g, Obj *obj, Init *init)
     if (init == NULL) {
         return;
     }
-    if (init->zero_fill) {
+    if (init->zero_fill && !full_word_initializer(obj, init)) {
         gen_zero_slot(g, base, obj->type->size);
     }
     for (item = init->items; item != NULL; item = item->next) {
@@ -110,8 +150,7 @@ void gen_return(Gen *g, Node *value)
     if (type_is_record(ret)) {
         gen_imm(g, OP_LDL, (uint32_t)g->ret_slot);
         if (value != NULL) {
-            gen_addr(g, value);
-            gen_copy(g, ret);
+            gen_copy_value(g, value, ret);
         }
     } else if (value != NULL && value->type->kind != TY_VOID) {
         gen_expr(g, value);

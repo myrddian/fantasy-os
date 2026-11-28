@@ -96,6 +96,10 @@ static void transfer_call(LispWorld *world, LispProcess *process, LispFrame *fra
         lisp_error(world, "program-error: native call without a request");
         return;
     }
+    if (lisp_native_enter_slots(world, process, frame)) {
+        frame->call_pending = false;
+        return;
+    }
     if (!lisp_reserve(world, frame->argument_count, 0)) {
         return;
     }

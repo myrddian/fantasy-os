@@ -18,10 +18,10 @@ rename_moves_a_file_across_directories_with_a_fresh_stamp :: proc(t: ^testing.T)
 	testing.expect(t, slice.equal(get_file(t, path, "/D/MOVED.TXT"), data))
 	// The old slot is marked deleted and keeps its other bytes, stamp included.
 	image := read_image(path)
-	testing.expect_value(t, image[V2_ROOT], DELETED)
-	testing.expect_value(t, string(image[V2_ROOT + 1:][:6]), "ld.txt")
-	testing.expect_value(t, u32_at(image, V2_ROOT + 44), 1)
-	testing.expect_value(t, u32_at(image, V2_ROOT + 48), 289)
+	testing.expect_value(t, image[root_byte()], DELETED)
+	testing.expect_value(t, string(image[root_byte() + 1:][:6]), "ld.txt")
+	testing.expect_value(t, u32_at(image, root_byte() + 44), 1)
+	testing.expect_value(t, u32_at(image, root_byte() + 48), v3().data_start)
 }
 
 @(test)
@@ -32,8 +32,8 @@ rename_within_a_directory_adds_the_new_entry_before_deleting_the_old :: proc(t: 
 	expect_ok(t, path, "rename", "/A", "/C")
 	testing.expect_value(t, listing(t, path, "/"), "B\t10\t2\nC\t10\t3\n")
 	image := read_image(path)
-	testing.expect_value(t, image[V2_ROOT], DELETED)
-	testing.expect_value(t, string(image[V2_ROOT + 128:][:2]), "C\x00")
+	testing.expect_value(t, image[root_byte()], DELETED)
+	testing.expect_value(t, string(image[root_byte() + 128:][:2]), "C\x00")
 }
 
 @(test)
@@ -45,13 +45,13 @@ renaming_a_directory_repoints_its_dot_dot :: proc(t: ^testing.T) {
 	expect_ok(t, path, "mkdir", "/Q")
 	expect_ok(t, path, "rename", "/P/Child", "/C2")
 	image := read_image(path)
-	child := SECTOR_BYTES * 290
-	testing.expect_value(t, u32_at(image, V2_ROOT + 128 + 48), 290)
+	child := SECTOR_BYTES * (first_data() + 1)
+	testing.expect_value(t, u32_at(image, root_byte() + 128 + 48), v3().data_start + 1)
 	testing.expect_value(t, u32_at(image, child + 64 + 48), 0)
 	testing.expect_value(t, u32_at(image, child + 64 + 44), 0)
 	testing.expect_value(t, listing(t, path, "/C2"), "F\t30\t3\n")
 	expect_ok(t, path, "rename", "/C2", "/Q/Deeper")
-	testing.expect_value(t, u32_at(read_image(path), child + 64 + 48), 292)
+	testing.expect_value(t, u32_at(read_image(path), child + 64 + 48), first_data() + 3)
 	testing.expect_value(t, listing(t, path, "/Q"), "Deeper/\t<DIR>\t6\n")
 	testing.expect_value(t, listing(t, path, "/P"), "")
 }
@@ -67,8 +67,8 @@ rename_into_a_full_subdirectory_grows_it :: proc(t: ^testing.T) {
 	expect_ok(t, path, "put", empty, "/X")
 	expect_ok(t, path, "rename", "/X", "/D/X")
 	image := read_image(path)
-	testing.expect_value(t, table_entry(image, 289), 290)
-	testing.expect_value(t, string(image[SECTOR_BYTES * 290:][:2]), "X\x00")
+	testing.expect_value(t, table_entry(image, first_data()), first_data() + 1)
+	testing.expect_value(t, string(image[SECTOR_BYTES * (first_data() + 1):][:2]), "X\x00")
 	testing.expect_value(t, counter_of(path), 9)
 }
 
@@ -123,9 +123,9 @@ renaming_a_directory_with_a_corrupt_chain_is_refused :: proc(t: ^testing.T) {
 	path := new_image("rncorrupt.img")
 	expect_ok(t, path, "mkdir", "/D")
 	image := slice.clone(read_image(path), context.temp_allocator)
-	image[V2_ROOT + 48] = 5
+	image[root_byte() + 48] = 5
 	expect_rejected(t, .Error, "corrupt", host_file("rncorrupt2.img", image), "rename", "/D", "/E")
-	image[V2_ROOT + 48], image[V2_ROOT + 49] = 0x00, 0x80
+	image[root_byte() + 48], image[root_byte() + 49] = 0x00, 0x80
 	expect_rejected(t, .Error, "corrupt", host_file("rncorrupt3.img", image), "rename", "/D", "/E")
 }
 
@@ -139,15 +139,16 @@ a_case_only_rename_rewrites_the_entry_in_place :: proc(t: ^testing.T) {
 	expect_ok(t, path, "rename", "/readme", "/README")
 	expect_ok(t, path, "rename", "/DIR/SUB", "/dir/Sub")
 	image := read_image(path)
-	testing.expect_value(t, string(image[V2_ROOT:][:7]), "README\x00")
-	testing.expect_value(t, u32_at(image, V2_ROOT + 44), 4)
+	testing.expect_value(t, string(image[root_byte():][:7]), "README\x00")
+	testing.expect_value(t, u32_at(image, root_byte() + 44), 4)
 	testing.expect_value(t, counter_of(path), 5)
 	testing.expect_value(t, listing(t, path, "/dir"), "Sub/\t<DIR>\t5\n")
 	// Nothing is allocated, no slot moves and no .. changes: only the names, stamps and counter.
-	table := SECTOR_BYTES * ROOT_START
+	table := root_byte()
 	testing.expect(t, slice.equal(image[512:table], before[512:table]))
-	testing.expect_value(t, image[V2_ROOT + 64], 'd')
-	testing.expect(t, slice.equal(image[SECTOR_BYTES * 292:][:512], before[SECTOR_BYTES * 292:][:512]))
+	testing.expect_value(t, image[root_byte() + 64], 'd')
+	moved := SECTOR_BYTES * (first_data() + 3)
+	testing.expect(t, slice.equal(image[moved:][:512], before[moved:][:512]))
 }
 
 // deep_path is base followed by /D1 ... /Dn-1, n names in all.

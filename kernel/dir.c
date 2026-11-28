@@ -15,7 +15,7 @@ static uint32_t nth_sector(uint32_t dir, uint32_t n)
     uint32_t cluster = dir;
 
     if (dir == ROOT_DIR) {
-        return n < FAT_ROOT_SECTORS ? FAT_ROOT_START + n : 0;
+        return n < FAT_ROOT_SECTORS ? fat_geometry.root_start + n : 0;
     }
     while (n-- > 0) {
         cluster = fat_next(cluster);
@@ -117,7 +117,7 @@ int32_t dir_open(KPath *path, uint32_t count, uint32_t *dir)
         if (!entry.is_dir) {
             return KERR_INVALID;
         }
-        if (entry.cluster < FAT_DATA_START) {
+        if (entry.cluster < fat_geometry.data_start) {
             return KERR_CORRUPT;
         }
         memcpy(path->names[i], entry.name, NAME_BYTES);

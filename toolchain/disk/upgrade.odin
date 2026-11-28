@@ -11,7 +11,7 @@ MAX_NESTING :: 64
 // ends at the number of entries, so the stamps are 1, 2, ... in walk order. From v2 each entry then
 // gets its old stamp back and the counter its old value.
 upgrade_image :: proc(old: Disk) -> (upgraded: Disk, message: string) {
-	upgraded = Disk{make([]byte, IMAGE_BYTES), VERSION_3}
+	upgraded = new_disk(IMAGE_BYTES, VERSION_3)
 	format_image(upgraded)
 	message = copy_directory(old, 0, upgraded, 0, 0)
 	if message != "" {

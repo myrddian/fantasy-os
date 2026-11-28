@@ -10,8 +10,13 @@ typedef struct ModuleSlot {
 static bool relocation_matches(uint32_t op, const uint32_t *reloc, uint32_t words)
 {
     uint32_t kind = reloc[1];
-    return op == MODULE_JZ ? kind == MODULE_ADDRESS && reloc[2] < words
-                           : op == MODULE_LIT && (kind == MODULE_LITERAL || kind == MODULE_BRIDGE);
+    if (op == MODULE_JZ) {
+        return kind == MODULE_ADDRESS && reloc[2] < words;
+    }
+    if (op == MODULE_JMP) {
+        return kind == MODULE_BRIDGE;
+    }
+    return op == MODULE_LIT && (kind == MODULE_LITERAL || kind == MODULE_BRIDGE);
 }
 
 static bool read_slots(ModuleSlot *slots, const uint32_t *code, uint32_t words, uint32_t records)
@@ -43,7 +48,7 @@ static bool read_slots(ModuleSlot *slots, const uint32_t *code, uint32_t words, 
             done++;
         } else {
             uint32_t field;
-            if (op == MODULE_JZ) {
+            if (op == MODULE_JZ || op == MODULE_JMP) {
                 return false;
             }
             slot->size = module_short(op, code[at], &field) ? MODULE_SLOT : MODULE_LONG;

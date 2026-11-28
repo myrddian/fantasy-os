@@ -26,7 +26,7 @@ entries_per_sector :: proc(disk: Disk) -> int {
 }
 
 root_entries :: proc(disk: Disk) -> int {
-	return ROOT_SECTORS * entries_per_sector(disk)
+	return disk.geometry.root_sectors * entries_per_sector(disk)
 }
 
 format_name :: proc(entry: Entry) -> string {

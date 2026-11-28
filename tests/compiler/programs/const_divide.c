@@ -30,6 +30,14 @@ static int signed_results(int x)
     if (x / -26 != x / sd || x % -26 != x % sd) {
         return 0;
     }
+    sd = 2;
+    if (x / 2 != x / sd || x % 2 != x % sd) {
+        return 0;
+    }
+    sd = -2;
+    if (x / -2 != x / sd || x % -2 != x % sd) {
+        return 0;
+    }
     sd = 8;
     if (x / 8 != x / sd || x % 8 != x % sd) {
         return 0;

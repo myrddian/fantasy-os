@@ -7,7 +7,6 @@ import "core:strings"
 import "core:testing"
 
 NAME_40 :: "abcdefghij0123456789ABCDEFGHIJ.txt.longx"
-V2_ROOT :: SECTOR_BYTES * ROOT_START
 
 counter_of :: proc(path: string) -> int {
 	value, _ := endian.get_u32(read_image(path)[32:36], .Little)
@@ -30,7 +29,7 @@ format_writes_version_3_and_a_zero_counter :: proc(t: ^testing.T) {
 	image := read_image(path)
 	testing.expect_value(t, len(image), IMAGE_BYTES)
 	testing.expect(t, slice.equal(image[0:8], []byte{0x43, 0x33, 0x32, 0x46, 3, 0, 0, 0}))
-	testing.expect_value(t, u32_at(image, 28), 289)
+	testing.expect_value(t, u32_at(image, 28), first_data())
 	testing.expect_value(t, counter_of(path), 0)
 	testing.expect(t, slice.equal(image[36:512], make([]byte, 476, context.temp_allocator)))
 	testing.expect_value(t, expect_ok(t, path, "ls", "/"), "")
@@ -41,20 +40,20 @@ entries_use_the_64_byte_layout :: proc(t: ^testing.T) {
 	path := new_image("v2raw.img")
 	expect_ok(t, path, "put", host_file("in.bin", pattern(700)), "/Mixed.Case_name")
 	image := read_image(path)
-	entry := image[V2_ROOT:][:64]
+	entry := image[root_byte():][:64]
 	testing.expect(t, strings.has_prefix(string(entry[:40]), "Mixed.Case_name"))
 	testing.expect(t, slice.equal(entry[15:40], make([]byte, 25, context.temp_allocator)))
 	testing.expect_value(t, entry[40], 0)
 	testing.expect(t, slice.equal(entry[41:44], []byte{0, 0, 0}))
-	testing.expect_value(t, u32_at(image, V2_ROOT + 44), 1)
-	testing.expect_value(t, u32_at(image, V2_ROOT + 48), 289)
-	testing.expect_value(t, u32_at(image, V2_ROOT + 52), 700)
+	testing.expect_value(t, u32_at(image, root_byte() + 44), 1)
+	testing.expect_value(t, u32_at(image, root_byte() + 48), v3().data_start)
+	testing.expect_value(t, u32_at(image, root_byte() + 52), 700)
 	testing.expect(t, slice.equal(entry[56:64], make([]byte, 8, context.temp_allocator)))
 	expect_ok(t, path, "mkdir", "/Dir")
 	image = read_image(path)
-	testing.expect_value(t, image[V2_ROOT + 64 + 40], ATTRIBUTE_DIRECTORY)
+	testing.expect_value(t, image[root_byte() + 64 + 40], ATTRIBUTE_DIRECTORY)
 	// The dot entries sit in the new directory's cluster and carry no stamp.
-	dir := SECTOR_BYTES * u32_at(image, V2_ROOT + 64 + 48)
+	dir := SECTOR_BYTES * u32_at(image, root_byte() + 64 + 48)
 	testing.expect_value(t, string(image[dir:][:2]), ".\x00")
 	testing.expect_value(t, string(image[dir + 64:][:3]), "..\x00")
 	testing.expect_value(t, u32_at(image, dir + 44), 0)
@@ -112,7 +111,7 @@ names_of_40_bytes_are_accepted_and_41_rejected :: proc(t: ^testing.T) {
 	expect_ok(t, path, "put", source, fmt.tprintf("/%s", NAME_40))
 	expect_ok(t, path, "mkdir", fmt.tprintf("/%s2", NAME_40[1:]))
 	testing.expect_value(t, listing(t, path, "/"), fmt.tprintf("%s\t10\t1\n%s2/\t<DIR>\t2\n", NAME_40, NAME_40[1:]))
-	testing.expect(t, slice.equal(read_image(path)[V2_ROOT:][:40], transmute([]byte)string(NAME_40)))
+	testing.expect(t, slice.equal(read_image(path)[root_byte():][:40], transmute([]byte)string(NAME_40)))
 	too_long := fmt.tprintf("/%sx", NAME_40)
 	expect_rejected(t, .Error, "name", path, "put", source, too_long)
 	expect_rejected(t, .Error, "name", path, "mkdir", too_long)
@@ -166,7 +165,7 @@ failed_commands_leave_the_image_and_counter_untouched :: proc(t: ^testing.T) {
 	expect_rejected(t, .Error, "is a directory", path, "append", source, "/dir")
 	testing.expect_value(t, counter_of(path), 2)
 	// A full disk refuses every command that allocates.
-	free_bytes := (DATA_CLUSTERS - 5) * SECTOR_BYTES
+	free_bytes := (data_clusters() - 5) * SECTOR_BYTES
 	expect_ok(t, path, "put", host_file("fill.bin", pattern(free_bytes)), "/FILL")
 	filled := counter_of(path)
 	one := host_file("one.bin", pattern(1))
@@ -204,7 +203,7 @@ a_v2_subdirectory_grows_after_eight_entries_per_cluster :: proc(t: ^testing.T) {
 		expect_ok(t, path, "put", empty, fmt.tprintf("/D/file-%d", i))
 	}
 	image := read_image(path)
-	first := u32_at(image, V2_ROOT + 48)
+	first := u32_at(image, root_byte() + 48)
 	testing.expect_value(t, table_entry(image, first), first + 1)
 	testing.expect_value(t, table_entry(image, first + 1), CHAIN_END)
 	expect_ok(t, path, "put", empty, "/D/file-14")
@@ -250,7 +249,7 @@ v2_chain_corruption_is_reported :: proc(t: ^testing.T) {
 	path := new_image("v2corrupt.img")
 	expect_ok(t, path, "put", host_file("in.bin", pattern(1500)), "/F")
 	image := slice.clone(read_image(path), context.temp_allocator)
-	set_table(image, DATA_START + 1, DATA_START)
+	set_table(image, v3().data_start + 1, u16(v3().data_start))
 	loop := host_file("v2loop.img", image)
 	expect_rejected(t, .Error, "corrupt", loop, "get", "/F", scratch_path("x.bin"))
 	expect_rejected(t, .Error, "corrupt", loop, "append", host_file("one.bin", pattern(1)), "/F")
@@ -262,14 +261,16 @@ unknown_boot_blocks_and_bad_option_use_are_refused :: proc(t: ^testing.T) {
 	image := slice.clone(read_image(path), context.temp_allocator)
 	image[4] = 4
 	expect_rejected(t, .Error, "boot block", host_file("v4bad.img", image), "ls", "/")
-	// Every geometry word is checked, and a v3 boot block needs a 32 MiB image.
-	for offset in ([]int{8, 12, 16, 20, 24, 28}) {
+	// Every geometry word is checked against the medium, the failure naming the field, and a v3 boot
+	// block needs a 32 MiB image.
+	fields := []string{"total sectors", "table start", "root start", "root start", "root sectors", "data start"}
+	for field, index in fields {
 		image = slice.clone(read_image(path), context.temp_allocator)
-		image[offset] += 1
-		expect_rejected(t, .Error, "boot block", host_file("geometry.img", image), "ls", "/")
+		image[8 + 4 * index] -= 1
+		expect_rejected(t, .Error, field, host_file("geometry.img", image), "ls", "/")
 	}
 	short := host_file("v3short.img", read_image(path)[:LEGACY_IMAGE_BYTES])
-	expect_rejected(t, .Error, "must be 33554432 bytes", short, "ls", "/")
+	expect_rejected(t, .Error, fmt.tprintf("must be %d bytes", IMAGE_BYTES), short, "ls", "/")
 	// The transitional --v2 option is gone: it now reads as an image name.
 	failure, _, _ := cli("--v2", path, "format")
 	testing.expect_value(t, failure, Failure.Usage)

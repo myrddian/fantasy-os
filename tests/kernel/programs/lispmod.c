@@ -29,6 +29,60 @@ static bool read_scalar(uint32_t scalar, bool valid)
     return text != NULL && text[0] == 1u && text[1] == scalar;
 }
 
+static bool check_tail_entries(void)
+{
+    uint8_t code[] = {
+        MODULE_ENTER, 3, MODULE_STL, 2, MODULE_STL, 1, MODULE_STL, 0,
+        MODULE_LIT, 0, MODULE_PREFIX, MODULE_JZ, 0, 0, 0, 0,
+        MODULE_LEAVE, 0, MODULE_RET, 0, /* The framed entry can branch to LEAVE. */
+        MODULE_SWAP, 0, MODULE_DROP, 0, MODULE_LIT, 0, MODULE_PREFIX, MODULE_JMP, 0, 0, 0, 0,
+    };
+    const uint32_t entries[] = {0, 20};
+    uint32_t relocs[] = {12, MODULE_ADDRESS, 16, 28, MODULE_BRIDGE, MODULE_BRIDGE_NEXT};
+    ModuleView view = {0};
+    view.code = code;
+    view.code_bytes = sizeof code;
+    view.entries = (const uint8_t *)entries;
+    view.entry_count = 2;
+    view.relocs = (const uint8_t *)relocs;
+    view.reloc_count = 2;
+    view.literal_count = 1;
+    if (!module_code_check(&view)) {
+        return false;
+    }
+    relocs[2] = 20;
+    if (module_code_check(&view)) {
+        return false;
+    }
+    relocs[2] = 16;
+    relocs[5] = MODULE_BRIDGE_CALL;
+    if (module_code_check(&view)) {
+        return false;
+    }
+    relocs[5] = 0u;
+    if (module_code_check(&view)) {
+        return false;
+    }
+    relocs[5] = MODULE_BRIDGE_NEXT;
+    code[22] = MODULE_SWAP;
+    if (module_code_check(&view)) {
+        return false;
+    }
+    code[22] = MODULE_DROP;
+    /* The short branch must obey the same entry boundary rule. */
+    code[10] = MODULE_JZ;
+    code[11] = 2;
+    code[12] = MODULE_LIT;
+    code[14] = MODULE_LIT;
+    view.relocs += 12;
+    view.reloc_count = 1;
+    if (!module_code_check(&view)) {
+        return false;
+    }
+    code[11] = 4;
+    return !module_code_check(&view);
+}
+
 int main(void)
 {
     if (!lisp_init_with_pages(&world, 4u)) {
@@ -43,5 +97,9 @@ int main(void)
         return 3;
     }
     cons32_puts("C32M string scalar validation passed.\n");
+    if (!check_tail_entries()) {
+        return 4;
+    }
+    cons32_puts("C32M tail entry validation passed.\n");
     return 0;
 }

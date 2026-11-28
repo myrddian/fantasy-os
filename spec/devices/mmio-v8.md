@@ -18,3 +18,5 @@ Reset preserves the medium, as in v7. The device payload holds the whole medium 
 ## Image files
 
 A host loads the medium from an image file of exactly 33,554,432 bytes and refuses a file of any other size, the 8,388,608 bytes of the v7 medium included, with a message that names both sizes. `--disk-out` writes all 33,554,432 bytes. The file system on the medium is [FAT v3](../disk/fat-v3.md).
+
+Superseded by [peripherals v9](mmio-v9.md), which adds the read-only SECTORS register at `F005420C`.

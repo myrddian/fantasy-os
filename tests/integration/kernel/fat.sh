@@ -51,10 +51,15 @@ append() {
     "$tool" "$image" append "$work/data" "$1"
 }
 
-# The free clusters: table entries 289-65,533 that are 0 (spec/disk/fat-v3.md).
+# The free clusters: the data clusters whose table entries are 0 (spec/disk/fat-v3.md), with the
+# layout from the image's boot block.
 free_clusters() {
-    dd if="$image" bs=512 skip=1 count=256 2>/dev/null | od -An -v -tu2 |
-        awk '{ for (i = 1; i <= NF; i++) { if (n >= 289 && n <= 65533 && $i == 0) f++; n++ } } END { print f + 0 }'
+    # shellcheck disable=SC2046
+    set -- $(sh "$(dirname "$0")/../disk_geometry.sh" "$image")
+    dd if="$image" bs=512 skip="$1" count=$((($4 + 255) / 256)) 2>/dev/null | od -An -v -tu2 |
+        awk -v first="$3" -v last="$5" '
+            { for (i = 1; i <= NF; i++) { if (n >= first && n <= last && $i == 0) f++; n++ } }
+            END { print f + 0 }'
 }
 
 # test_fat_files, test_fat_dirs and test_fat_paths. Rejected calls change nothing, so they are

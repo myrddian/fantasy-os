@@ -2,6 +2,7 @@
 // asm-seq: LIT 4 | SHR
 // asm-seq: LIT 15 | AND
 // asm-seq: LIT 31 | SHR
+// asm-seq: DUP | LIT 31 | SHR | ADD | LIT 1 | SAR
 // asm-seq: DUP | LIT 31 | SAR | LIT 7 | AND | ADD | LIT 3 | SAR
 #include <limits.h>
 
@@ -18,6 +19,11 @@ static unsigned remainder(unsigned n)
 static unsigned high_divisor(unsigned n)
 {
     return n / 0x80000000u + n % 0x80000000u;
+}
+
+static int signed_half(int n)
+{
+    return n / 2;
 }
 
 static int signed_quotient(int n)
@@ -38,8 +44,9 @@ int main(void)
         high_divisor(UINT_MAX) != 0x80000000u) {
         return 1;
     }
-    if (signed_quotient(-1) != 0 || signed_quotient(-8) != -1 ||
-        signed_quotient(-9) != -1 || signed_quotient(INT_MIN) != -268435456 ||
+    if (signed_half(-3) != -1 || signed_half(INT_MIN) != -1073741824 ||
+        signed_quotient(-1) != 0 || signed_quotient(-8) != -1 || signed_quotient(-9) != -1 ||
+        signed_quotient(INT_MIN) != -268435456 ||
         signed_quotient(INT_MAX) != 268435455 || signed_min_divisor(-1) != 0 ||
         signed_min_divisor(INT_MIN) != 1) {
         return 2;

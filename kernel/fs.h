@@ -11,18 +11,15 @@
 
 #include "kernel.h"
 
-/* The layout (spec/disk/fat-v3.md). A cluster is one sector, and cluster n is sector n. The data
- * clusters end at FFFD, below the table values FFFE and FFFF, so the medium's last two sectors are
- * not used. */
+/* The layout is data (spec/disk/fat-v3.md#boot-block): a mount takes it from the boot block and
+ * checks it against the medium's SECTORS register (geometry.c). A cluster is one sector, and
+ * cluster n is sector n. The data clusters end at FFFD at most, below the table values FFFE and
+ * FFFF. The root is always 32 sectors, and 16-bit entries name at most FAT_ENTRY_LIMIT clusters,
+ * which bounds the medium the table cache in fat.c holds. */
 #define SECTOR_BYTES 512u
-#define DISK_SECTORS 65536u
-#define FAT_TABLE_START 1u
-#define FAT_TABLE_SECTORS 256u
-#define FAT_ROOT_START 257u
 #define FAT_ROOT_SECTORS 32u
-#define FAT_DATA_START 289u
-#define FAT_DATA_END 65534u /* one past the last data cluster */
-#define FAT_DATA_CLUSTERS (FAT_DATA_END - FAT_DATA_START)
+#define FAT_ENTRY_LIMIT 0x10000u
+#define FAT_LAST_CLUSTER 0xFFFDu
 
 #define FAT_FREE 0x0000u
 #define FAT_RESERVED 0xFFFEu
@@ -70,9 +67,29 @@ typedef struct KPath {
     uint8_t names[PATH_DEPTH][NAME_BYTES];
 } KPath;
 
-/* disk.c: one sector command each, polled to completion with interrupts held off. */
+/* The mounted medium's layout. The data clusters are data_start up to, not including, data_end. */
+typedef struct Geometry {
+    uint32_t sectors;
+    uint32_t table_start;
+    uint32_t table_sectors;
+    uint32_t root_start;
+    uint32_t data_start;
+    uint32_t data_end;
+    uint32_t data_clusters;
+} Geometry;
+
+/* disk.c: one sector command each, polled to completion with interrupts held off, and the
+ * medium's size from its SECTORS register. */
 int32_t disk_read(uint32_t lba, Sector *sector);
 int32_t disk_write(uint32_t lba, const Sector *sector);
+uint32_t disk_sectors(void);
+
+/* geometry.c: the layout of the last mount that succeeded. geometry_is_fat3 checks a boot block's
+ * magic and version. geometry_read checks its layout against the medium and returns NULL, keeping
+ * the layout, or the name of the field that failed. */
+extern Geometry fat_geometry;
+bool geometry_is_fat3(const Sector *boot);
+const char *geometry_read(const Sector *boot);
 
 /* stamp.c: the change counter, from the boot block that a mount read. */
 void stamp_mount(const Sector *boot);
@@ -82,6 +99,7 @@ int32_t stamp_take(uint32_t *stamp);
 /* fat.c: the allocation table, cached in memory and written through. */
 int32_t fat_mount(void);
 int32_t fat_status(void);
+const char *fat_problem(void);
 uint32_t fat_free_count(void);
 uint32_t fat_next(uint32_t cluster);
 bool fat_is_data(uint32_t cluster);

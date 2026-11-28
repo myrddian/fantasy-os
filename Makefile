@@ -97,8 +97,10 @@ CPU_TEST_SOURCES = $(wildcard tests/components/cpu_*.c)
 build/component-tests: $(CPU_TEST_SOURCES) $(wildcard tests/components/*.h) build/libcons32.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) $(CPU_TEST_SOURCES) build/libcons32.a -o $@
 
-build/device-tests: tests/components/test_devices.c build/libcons32.a
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) $< build/libcons32.a -o $@
+DEVICE_TEST_SOURCES = $(wildcard tests/components/test_devices*.c)
+
+build/device-tests: $(DEVICE_TEST_SOURCES) tests/components/device_test.h build/libcons32.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) $(DEVICE_TEST_SOURCES) build/libcons32.a -o $@
 
 SOUND_TEST_SOURCES = $(wildcard tests/components/sound_*.c)
 
@@ -700,7 +702,7 @@ build/system-objs/$(shell echo $(1) | tr a-z A-Z).o: system/tools/$(1).HC $(TOOL
 endef
 $(foreach name,$(TOOL_NAMES),$(eval $(call TOOL_OBJECT,$(name))))
 build/system-objs/MORE.o: system/tools/more_page.HC
-build/system-objs/FSCK.o: system/tools/fsck_walk.HC
+build/system-objs/FSCK.o: system/tools/fsck_walk.HC system/tools/fsck_geometry.HC
 
 build/system-objs/VI.o: $(VI_SOURCES) $(TOOL_HELPERS) $(SYSTEM_INCLUDES) $(KERNEL_HEADERS) build/cons32cc \
                         $(COMPILER_RUNTIME)

@@ -38,6 +38,12 @@ flowchart TD
     ND10 --> ND11
     ND11 --> ND12[ND12 Packed system measurements and release checks]
     ND09S --> ND13[ND13 Measure one-edge SWAP separately]
+    ND12 --> ND14C[ND14C Integrate main's C compiler changes]
+    ND12 --> ND14L[ND14L Port main's Lisp continuations to packed v6]
+    ND12 --> ND14D[ND14D Integrate disk geometry]
+    ND14C --> ND14[ND14 Verify the join and profile Robo-Soccer]
+    ND14L --> ND14
+    ND14D --> ND14
 ```
 
 The coordinator integrates reviewed candidates and records their source identity and measured
@@ -71,6 +77,10 @@ an independent observable check as well as a source review.
 | ND11 | Kernel, guest Lisp compiler and native modules, new system disk | Coordinator | `native_profile_reviewer` | Finished |
 | ND12 | Benchmarks, packed system integration and bounded release checks | Coordinator | `native_profile_reviewer` | Finished |
 | ND13 | Isolated one-edge SWAP experiment and A/B benchmark | `loop_verifier_implementer` | `native_profile_reviewer` | Finished |
+| ND14C | C frame-member lowering and packed compiler integration | `loop_verifier_implementer` | `native_profile_reviewer` | Finished |
+| ND14L | Fused Lisp continuations, guest compiler and packed modules | `native_profile_implementer` | `native_profile_reviewer` | Finished |
+| ND14D | Disk geometry and the packed kernel and device contracts | Coordinator | `native_profile_reviewer` | Finished |
+| ND14 | Joined suite and three-way Robo-Soccer profile | Coordinator | `native_profile_reviewer` | Finished |
 
 The base is the 28 November 2026 GitHub `main` commit `f7dc68c`. ND00 independently
 reproduced the historical static counts, the current `fib(20)` result and elapsed clocks,
@@ -306,3 +316,18 @@ experiment used 34,393 edges for those exchanges and brought the total from
 1,373,261 to 1,304,475 edges (5.01%). The stock v6 build uses the three-edge handler.
 The experimental destination is a new control word that the stock reader rejects.
 Selecting it later requires a decision on the control image and snapshot markers.
+
+ND14 joins GitHub main `9dd9de6` with packed v6 `342a575`. The independent reviewer
+approved the C frame-member changes and constant-division reconciliation at patch
+`7584cfe8`, and the fused Lisp continuations, bridge validation and byte relocations
+at `38f7ccc1`. The joined kernel restored the previous packed AV world and resumed
+graphics and sound. The disk work passed the device checks, FSCK and byte-exact FAT
+replay. Formatting the 32 MiB image still produced the same bytes.
+
+The normal run passed 307 compiler cases and 83 linker cases, its self-checks, packed
+media and the warm saved-world suite. The BIGCLEAR fixture needed a larger working
+set for its original three-tick bound. The independent review confirmed its old
+64 KiB clear fell below the threshold and approved patch `9501bdfd`. Both kernel
+targets passed after the 1 MiB fixture was installed, including all 88 checkpoint cases.
+The independently reviewed [Robo-Soccer comparison](../../research/robo-soccer-performance.md#packed-v6-with-the-main-compiler-changes)
+reports the three builds side by side.

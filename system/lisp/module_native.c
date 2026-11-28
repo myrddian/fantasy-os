@@ -2,14 +2,15 @@
 
 bool module_operand(uint32_t opcode)
 {
-    return opcode == MODULE_LIT || opcode == MODULE_JZ || opcode == MODULE_ENTER ||
+    return opcode == MODULE_LIT || opcode == MODULE_JMP || opcode == MODULE_JZ || opcode == MODULE_ENTER ||
            opcode == MODULE_LDL || opcode == MODULE_STL;
 }
 
 bool module_opcode(uint32_t opcode)
 {
     return module_operand(opcode) || opcode == MODULE_RET || opcode == MODULE_EQ ||
-           opcode == MODULE_CALLI || opcode == MODULE_LEAVE;
+           opcode == MODULE_CALLI || opcode == MODULE_LEAVE || opcode == MODULE_SWAP ||
+           opcode == MODULE_DROP;
 }
 
 /* The JZ operand passed here is its byte displacement from the prospective short end. */
@@ -75,7 +76,7 @@ bool module_decode(const ModuleView *module, uint32_t pc, ModuleInstruction *ins
         *inst = (ModuleInstruction){field, MODULE_LONG, module_word(code + MODULE_SLOT)};
         return true;
     }
-    if (!module_opcode(op) || (!module_operand(op) && field != 0)) {
+    if (!module_opcode(op) || op == MODULE_JMP || (!module_operand(op) && field != 0)) {
         return false;
     }
     *inst = (ModuleInstruction){op, MODULE_SLOT, short_operand(op, field, pc)};

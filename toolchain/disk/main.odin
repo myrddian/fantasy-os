@@ -94,7 +94,7 @@ run :: proc(arguments: []string, out: ^strings.Builder) -> (Failure, string) {
 // by upgrade. The caller deletes its bytes.
 prepare :: proc(image, word: string) -> (work: Disk, failure: Failure, message: string) {
 	if word == "format" {
-		work = Disk{make([]byte, IMAGE_BYTES), VERSION_3}
+		work = new_disk(IMAGE_BYTES, VERSION_3)
 		format_image(work)
 		return work, .None, ""
 	}
@@ -118,7 +118,7 @@ prepare :: proc(image, word: string) -> (work: Disk, failure: Failure, message: 
 			image,
 		)
 	}
-	work = Disk{make([]byte, IMAGE_BYTES), original.version}
+	work = Disk{make([]byte, IMAGE_BYTES), original.version, original.geometry}
 	copy(work.data, original.data)
 	return work, .None, ""
 }

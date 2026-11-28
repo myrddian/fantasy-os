@@ -33,8 +33,10 @@ static void signed_pow2(Gen *g, uint32_t magnitude, uint32_t shift, int remainde
         gen_op(g, OP_DUP);
     }
     gen_op(g, OP_DUP);
-    lit_op(g, 31u, OP_SAR);
-    lit_op(g, magnitude - 1u, OP_AND);
+    lit_op(g, 31u, shift == 1u ? OP_SHR : OP_SAR);
+    if (shift != 1u) {
+        lit_op(g, magnitude - 1u, OP_AND);
+    }
     gen_op(g, OP_ADD);
     lit_op(g, shift, OP_SAR);
     if (remainder) {

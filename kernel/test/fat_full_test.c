@@ -23,7 +23,7 @@ static bool root_entry(const char *name, uint32_t *sector, uint32_t *index, uint
     uint32_t s;
     uint32_t i;
 
-    for (s = FAT_ROOT_START; s < FAT_ROOT_START + FAT_ROOT_SECTORS; s++) {
+    for (s = fat_geometry.root_start; s < fat_geometry.root_start + FAT_ROOT_SECTORS; s++) {
         if (disk_read(s, &saved) != 0) {
             return false;
         }
@@ -65,7 +65,7 @@ static bool damage_table(uint32_t cluster, uint32_t value)
 
     bytes[0] = (uint8_t)value;
     bytes[1] = (uint8_t)(value >> 8);
-    return damage(FAT_TABLE_START + cluster / 256u, 2u * (cluster % 256u), bytes, 2) &&
+    return damage(fat_geometry.table_start + cluster / 256u, 2u * (cluster % 256u), bytes, 2) &&
            fat_mount() == 0;
 }
 
@@ -102,15 +102,30 @@ static bool disk_read_mounted(void)
 
     CHECK(DiskRead(0, buf) == 0 && memcmp(buf, "C32F", 4) == 0 && buf[4] == 3 && buf[5] == 0);
     CHECK(disk_read(0, &saved) == 0 && memcmp(buf, saved.bytes, SECTOR_BYTES) == 0);
-    CHECK(DiskRead(65535u, buf) == 0);
-    CHECK(DiskRead(65536u, buf) == KERR_INVALID);
+    CHECK(DiskRead(disk_sectors() - 1u, buf) == 0);
+    CHECK(DiskRead(disk_sectors(), buf) == KERR_INVALID);
     CHECK(DiskRead(0xFFFFFFFFu, buf) == KERR_INVALID);
     CHECK(DiskRead(0, NULL) == KERR_INVALID);
     return fat_check(DiskRead(0, (uint8_t *)(RAM_END - SECTOR_BYTES + 1)) == KERR_INVALID, __FILE__,
                      __LINE__);
 }
 
-/* A bad boot block, a directory entry that aliases the reserved sectors, a chain that reaches a
+/* A boot block word set to value fails the mount with -8, naming the field, before the table
+ * is read, so the mount is short. The boot block is put back without a mount. */
+static bool layout_refused(uint32_t offset, uint32_t value, const char *field)
+{
+    uint8_t bytes[4];
+
+    bytes[0] = (uint8_t)value;
+    bytes[1] = (uint8_t)(value >> 8);
+    bytes[2] = (uint8_t)(value >> 16);
+    bytes[3] = (uint8_t)(value >> 24);
+    CHECK(damage(0, offset, bytes, 4) && fat_mount() == KERR_CORRUPT);
+    CHECK(fat_problem() != NULL && strcmp(fat_problem(), field) == 0);
+    return fat_check(disk_write(0, &saved) == 0, __FILE__, __LINE__);
+}
+
+/* A bad boot block or layout, a directory entry that aliases the reserved sectors, a chain that reaches a
  * free entry and a chain shorter than its file's size are corrupt, and DiskRead fails with -8
  * while no disk is mounted. A mount costs millions of clocks, so the test mounts only twice with a
  * valid boot block. */
@@ -143,10 +158,12 @@ bool test_fat_corrupt(void)
     /* The boot block is restored without a mount, and the next mount sees the damaged table. */
     CHECK(damage(0, 0, &magic, 1) && fat_mount() == KERR_CORRUPT && fat_status() == KERR_CORRUPT);
     CHECK(FileSize("/A.TXT") == KERR_CORRUPT && DirMake("/D") == KERR_CORRUPT);
-    CHECK(DiskRead(0, data) == KERR_CORRUPT && DiskRead(DISK_SECTORS, data) == KERR_INVALID);
-    CHECK(disk_write(0, &saved) == 0);
+    CHECK(DiskRead(0, data) == KERR_CORRUPT && DiskRead(disk_sectors(), data) == KERR_INVALID);
+    CHECK(fat_problem() == NULL && disk_write(0, &saved) == 0);
+    CHECK(layout_refused(8, disk_sectors() - 1u, "total sectors"));
+    CHECK(layout_refused(20, fat_geometry.root_start - 1u, "root start"));
     CHECK(damage_table(cluster, FAT_FREE) && chain_rejected());
-    CHECK(repair(FAT_TABLE_START + cluster / 256u));
+    CHECK(repair(fat_geometry.table_start + cluster / 256u));
     CHECK(FileRead("/C.TXT", data, BUF_BYTES) == 1000 && FileDelete("/C.TXT") == 0);
     return true;
 }
@@ -166,7 +183,7 @@ static uint32_t counter(void)
     return value;
 }
 
-/* The fill ends on the last data cluster, FFFD: the write one cluster longer would need 65,534. */
+/* The fill ends on the last data cluster, the smaller of total - 1 and FFFD. */
 static bool ends_at_top(void)
 {
     uint32_t sector;
@@ -175,7 +192,7 @@ static bool ends_at_top(void)
     uint32_t length;
 
     CHECK(root_entry("FILL.DAT", &sector, &index, &first) && fat_chain_length(first, &length) == 0);
-    return fat_check(fat_cluster_at(first, length - 1) == 65533u, __FILE__, __LINE__);
+    return fat_check(fat_cluster_at(first, length - 1) == fat_geometry.data_end - 1u, __FILE__, __LINE__);
 }
 
 /* Filling the disk: a write that does not fit changes nothing, the counter included, and a write

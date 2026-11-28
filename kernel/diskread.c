@@ -12,7 +12,7 @@ static Sector sector;
 
 int32_t DiskRead(uint32_t lba, uint8_t *buf)
 {
-    int32_t result = lba >= DISK_SECTORS ? KERR_INVALID : fs_check_buffer(buf, SECTOR_BYTES);
+    int32_t result = lba >= disk_sectors() ? KERR_INVALID : fs_check_buffer(buf, SECTOR_BYTES);
 
     if (result != 0) {
         return result;

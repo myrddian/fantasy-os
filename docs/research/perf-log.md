@@ -50,3 +50,22 @@ The owner asked on 2026-11-29 for benches to be run after each task while the bl
 | --- | ---: | ---: |
 | Robo-Soccer duel | 39.30 | 7.07 ms |
 | 1024 × 768 panel | 40.12 | 6.86 ms |
+
+## 2026-11-29: block operations, final fix wave (branch block-ops)
+
+**Rectangle entry.** MOVER and MOVEK now also refuse a source that meets the descriptor (ruling R12). That adds 2 edges to every full entry of those two operations, and nothing to a continuation or to FILLR. The bench now also prints each whole rectangle's first chunk.
+
+| Case | Edges | First chunk | Longest span |
+| --- | ---: | ---: | ---: |
+| MOVER 320 × 240, RAM to draw page | 196,527 | 190 | 334 |
+| MOVEK 64 × 8 =, strides `0x10000` | 6,407 | 614 | 750 |
+| MOVEK 8 × 200, draw page to draw page | 20,603 | 325 | 820 |
+
+The longest measured first chunk is 614 edges, and the longest measured span is still 820, under the limit of 937. MOVER of one unit in RAM went from 90 to 92 edges.
+
+**Lisp primitives.** The byte-vector copy and fill now call the profiled libc `memmove` and `memset`, so aligned ranges take MOVEW and FILLW.
+
+| Primitive | Before | Now (edges per unit) |
+| --- | ---: | ---: |
+| `copy-byte-vector-range` | 9.96 | 3.09 |
+| `fill-byte-vector-range` | 6.12 | 1.56 |

@@ -35,7 +35,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
         test-vcon test-tools test-tools-text test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
         test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-video test-gfx-demos \
-        test-libsnd test-block-access test-device-profile bench-libc-profile bench-native-profile \
+        test-libsnd test-block-access test-block-lisp-ranges test-device-profile bench-libc-profile bench-native-profile \
         test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
         test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-native-cache test-lisp-demos test-lisp-conditions test-lisp-band \
         test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
@@ -1034,6 +1034,12 @@ test-block-access: build/cons32-mcp build/kernel.c32n build/cons32cc build/cons3
 	sh tests/integration/kernel/block_rect.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
 	    build/cons32-ld build/cons32-disk build/system.img build/libc.o build/cons32-native
 
+# Every Lisp byte-vector range case against its byte loop; over a billion guest clocks.
+test-block-lisp-ranges: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img \
+                        build/programs/LISP
+	sh tests/integration/kernel/block_lisp_ranges.sh build/cons32-mcp build/kernel.c32n \
+	    build/cons32-disk build/system.img build/programs/LISP
+
 test-kernel-tools: $(KERNEL_DEPS) build/kernel.o build/kernel-panic.o $(BOOT_SOURCES)
 	sh tests/integration/kernel_tools.sh build/cons32-mcp build/cons32-monitor build/cons32cc \
 		build/kernel.c32n kernel/exports.c build/cons32-disk build/system.img build/cons32-ld build/kernel.o \
@@ -1240,7 +1246,7 @@ test: check test-core test-mcp test-microcode test-memory test-native test-disk 
       test-lisp-media test-lisp-packed-module
 
 
-test-slow: test-kernel-slow test-lisp-band test-lisp-demos
+test-slow: test-kernel-slow test-lisp-band test-lisp-demos test-block-lisp-ranges
 
 test-lisp: test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions
 

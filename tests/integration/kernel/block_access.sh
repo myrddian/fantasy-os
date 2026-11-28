@@ -102,6 +102,11 @@ cmd '(rect-probe)' 50000000
 cmd '(rect-stride-error)'
 cmd '(rect-bounds-error)'
 cmd '(rect-overlap-error)'
+keys '(range-smoke)\n'
+clocks 50000000
+clocks 50000000
+clocks 50000000
+screen
 cmd ':quit'
 finish "$scratch/blocks.img"
 
@@ -117,6 +122,7 @@ expect_lines 7 'LISP> (rect-stride-error)' 'LISP>' \
 expect_lines 8 'LISP> (rect-bounds-error)' 'LISP>' 'Error: index-error: rectangle is out of bounds'
 expect_lines 9 'LISP> (rect-overlap-error)' 'LISP>' \
     'Error: index-error: overlapping rectangles need equal strides'
-expect_lines 10 'LISP> :quit' '/>' 'exit 0'
+expect_lines 10 'LISP> (range-smoke)' 'LISP>' '(T T T T T T)'
+expect_lines 11 'LISP> :quit' '/>' 'exit 0'
 
 echo 'block access: guest C/HolyC32 ELF parity, residuals, exact replies, libc, Lisp ranges and rectangles passed'

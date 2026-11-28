@@ -40,3 +40,74 @@
 (defun rect-overlap-error ()
   (let ((v (make-byte-vector 64)))
     (copy-byte-rect v 1 8 v 0 9 4 4)))
+
+; Byte-vector copies and fills against a byte loop, around the libc crossovers (16 bytes for an
+; overlapping copy, 24 for a fill, 40 for a copy). The start pairs cover offsets 0-3 on both
+; sides, aligned and misaligned. Layout 0 copies between two vectors, 1 within one vector to a
+; lower start and 2 to a higher one. The bootstrap interpreter takes some 250,000 clocks a loop
+; step, so only each copied window and the bytes either side of it are compared.
+(defun pattern-bytes ()
+  (let ((v (make-byte-vector 64)))
+    (dotimes (j 64 v)
+      (%byte-set v j (mod (+ (* j 29) 7) 251)))))
+
+; Whether bytes [d, d + n) of v equal bytes [s, s + n) of want, and the bytes either side of
+; them are still before and after.
+(defun window-ok (v d n want s before after)
+  (let ((ok (and (= (byte-ref v (+ d n)) after)
+                 (or (= d 0) (= (byte-ref v (- d 1)) before)))))
+    (dotimes (i n ok)
+      (unless (= (byte-ref v (+ d i)) (byte-ref want (+ s i)))
+        (setq ok nil)))))
+
+(defun copy-case (pattern layout n d s)
+  (let ((v (make-byte-vector 64)))
+    (if (= layout 0)
+        (progn
+          (copy-byte-vector-range v d pattern s n)
+          (window-ok v d n pattern s 0 0))
+        (progn
+          (copy-byte-vector-range v 0 pattern 0 64)
+          (if (= layout 1)
+              (setq s (+ s 4))
+              (setq d (+ d 4)))
+          (copy-byte-vector-range v d v s n)
+          (window-ok v d n pattern s (if (= d 0) 0 (byte-ref pattern (- d 1)))
+                     (byte-ref pattern (+ d n)))))))
+
+(defun fill-case (fill n d)
+  (let ((v (make-byte-vector 64)))
+    (%byte-set v (+ d n) 9)
+    (fill-byte-vector-range v d 165 n)
+    (window-ok v d n fill 0 0 9)))
+
+(defun fill-bytes ()
+  (let ((v (make-byte-vector 64)))
+    (dotimes (j 64 v)
+      (%byte-set v j 165))))
+
+; A few cases for make test: the word path between two vectors and backward within one, and the
+; byte path for misaligned ends.
+(defun range-smoke ()
+  (let ((pattern (pattern-bytes)) (fill (fill-bytes)))
+    (list (copy-case pattern 0 40 0 0) (copy-case pattern 0 41 1 2)
+          (copy-case pattern 1 41 3 3) (copy-case pattern 2 16 0 0)
+          (fill-case fill 24 1) (fill-case fill 41 3))))
+
+; Every case, for make test-slow: each one takes the interpreter over 10 million clocks.
+(defun copy-check ()
+  (let ((pattern (pattern-bytes)) (cases 0) (failures nil))
+    (dolist (n '(15 16 39 40 41) (list cases failures))
+      (dotimes (layout 3)
+        (dolist (starts '((0 0) (3 3) (1 2) (2 1)))
+          (setq cases (1+ cases))
+          (unless (copy-case pattern layout n (car starts) (car (cdr starts)))
+            (setq failures (cons (list layout n starts) failures))))))))
+
+(defun fill-check ()
+  (let ((fill (fill-bytes)) (cases 0) (failures nil))
+    (dolist (n '(15 16 23 24 25 39 40 41) (list cases failures))
+      (dotimes (d 4)
+        (setq cases (1+ cases))
+        (unless (fill-case fill n d)
+          (setq failures (cons (list n d) failures)))))))

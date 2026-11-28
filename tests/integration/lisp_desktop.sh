@@ -10,6 +10,7 @@ microcode=$5
 disk_tool=$6
 source_disk=$7
 band_disk=${8:-}
+. "$(dirname "$0")/disk_export.sh"
 scratch=$(mktemp -d /tmp/cons32-lisp.XXXXXX)
 socket="$scratch/live.sock"
 desktop_pid=
@@ -87,7 +88,7 @@ stop_desktop() {
     desktop_pid=
     [ ! -e "$socket" ] || fail 'the desktop left its socket behind'
     [ "$(wc -c < "$scratch/screen.ppm" | tr -d '[:space:]')" = 921615 ] || fail 'missing desktop frame'
-    [ "$(wc -c < "$1" | tr -d '[:space:]')" = 8388608 ] || fail 'incomplete desktop disk export'
+    shrink_export "$1" || fail 'incomplete desktop disk export'
 }
 
 # Wait for the response to this input. A prompt left on screen by the previous command is stale.

@@ -23,3 +23,5 @@ Device payload v6 is [payload v5](format-v8.md#device-payload-v5), the Copper, B
 - A snapshot restores only into a machine with R bytes of RAM. Otherwise restore fails and changes nothing, and the monitor reports both sizes in bytes.
 - A [v8](format-v8.md) file restores into a 16 MiB machine. It has no RAM-size word, its RAM is 16 MiB and word 24 of its device payload must be 0. Restore sets word 24 to `01000000`.
 - Restore rejects every other container version, v7 and older included as in v8, and every v8 rule above still applies.
+
+Superseded by [format v10](format-v10.md), which carries the 32 MiB block medium.

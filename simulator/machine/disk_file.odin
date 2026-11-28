@@ -26,8 +26,8 @@ read_host_file :: proc(path: string, data: []byte) -> (int, bool) {
 	return count, true
 }
 
-// Loads a sector-aligned image of at most DISK_BYTES, the way the monitor's --disk does. The medium is
-// loaded before a program so that the clock is still zero.
+// Loads an image of DISK_BYTES, or of LEGACY_DISK_BYTES zero-extended, the way the monitor's --disk
+// does. The medium is loaded before a program so that the clock is still zero.
 load_disk_file :: proc(system: ^Machine, path: string) -> bool {
 	data, err := make([]byte, DISK_BYTES + 1)
 	if err != nil {
@@ -39,11 +39,29 @@ load_disk_file :: proc(system: ^Machine, path: string) -> bool {
 	if !ok {
 		return false
 	}
+	if count != DISK_BYTES && count != LEGACY_DISK_BYTES {
+		fmt.eprintln(disk_size_message(path, count))
+		return false
+	}
 	if !load_disk(system, data[:count]) {
-		fmt.eprintfln("%s: expected a sector-aligned disk image of at most %d bytes", path, DISK_BYTES)
+		fmt.eprintfln("%s: a disk image loads only before the machine runs", path)
 		return false
 	}
 	return true
+}
+
+// The refusal of an image of size bytes, naming its size, the medium's and the accepted 8 MiB. The
+// reader stops one byte past DISK_BYTES, so a larger size is reported as more than DISK_BYTES. The
+// message is allocated with context.temp_allocator.
+disk_size_message :: proc(path: string, size: int) -> string {
+	actual := fmt.tprintf("%s%d", size > DISK_BYTES ? "more than " : "", min(size, DISK_BYTES))
+	return fmt.tprintf(
+		"%s: the disk image is %s bytes, but it must be %d bytes (32 MiB) or %d bytes (8 MiB)",
+		path,
+		actual,
+		DISK_BYTES,
+		LEGACY_DISK_BYTES,
+	)
 }
 
 // Writes the whole medium to a host file.

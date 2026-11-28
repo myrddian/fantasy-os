@@ -7,6 +7,7 @@
 # Usage: sh tests/integration/desktop.sh build/cons32-desktop build/cons32-disk build/disk-read.c32n \
 #            build/devices-demo.c32n build/kernel.o
 set -eu
+. "$(dirname "$0")/disk_export.sh"
 
 desktop=$1
 disk_tool=$2
@@ -38,13 +39,14 @@ expect_exit() {
 grep -F "Presented 640 x 480" "$scratch/stdout" > /dev/null || fail "the program did not finish"
 [ ! -e "$scratch/out.img" ] || fail "an image was written without --disk-out"
 
-# The program only reads, so the exported medium equals the loaded one.
+# The program only reads, so the exported medium equals the loaded 8 MiB one, zero-extended.
 "$desktop" --once --disk "$scratch/source.img" --disk-out "$scratch/out.img" "$program" > /dev/null
+shrink_export "$scratch/out.img" || fail "exported size"
 cmp "$scratch/source.img" "$scratch/out.img" || fail "exported medium differs"
 
 # The devices demo writes sector 2, and --disk-out exports it on exit.
 "$desktop" --once --disk "$scratch/source.img" --disk-out "$scratch/written.img" "$writer" > /dev/null
-[ "$(wc -c < "$scratch/written.img" | tr -d ' ')" = 8388608 ] || fail "exported size"
+shrink_export "$scratch/written.img" || fail "exported size"
 [ "$(od -An -tx1 -j 1024 -N 4 "$scratch/written.img" | tr -d ' \n')" = 44332211 ] || fail "sector 2 not exported"
 cmp "$scratch/source.img" "$scratch/written.img" > /dev/null && fail "the write left no trace"
 
@@ -64,7 +66,8 @@ done
 
 head -c 100 /dev/zero > "$scratch/unaligned.img"
 expect_exit 1 "absent.img" --once --disk "$scratch/absent.img" "$program"
-expect_exit 1 "sector-aligned" --once --disk "$scratch/unaligned.img" "$program"
+expect_exit 1 "is 100 bytes, but it must be 33554432 bytes (32 MiB) or 8388608 bytes (8 MiB)" \
+    --once --disk "$scratch/unaligned.img" "$program"
 expect_exit 2 "Usage" --once --disk-out "$scratch/out.img" "$program"
 expect_exit 2 "Usage" --once --disk "$scratch/source.img"
 expect_exit 2 "Usage" --once --disk "$scratch/source.img" --disk "$scratch/source.img" "$program"

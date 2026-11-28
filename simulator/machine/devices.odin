@@ -5,6 +5,9 @@ import "core:mem"
 import cpu "cons32:simulator/bindings"
 
 DISK_BYTES :: cpu.DISK_BYTES
+// The 8 MiB medium of peripherals v6. Until FAT v3 images replace them, such images load
+// zero-extended to the 32 MiB medium.
+LEGACY_DISK_BYTES :: 16384 * 512
 SAMPLE_RATE :: cpu.SAMPLE_RATE
 SAMPLE_CAPACITY :: cpu.SAMPLE_CAPACITY
 SAMPLE_CHANNELS :: cpu.SAMPLE_CHANNELS
@@ -55,8 +58,9 @@ sound_peek :: proc(machine: ^Machine, offset: u32) -> (value: u32, ok: bool) {
 	return
 }
 
+// Loads a whole medium, or an 8 MiB image followed by zeros, into a machine that has not run.
 load_disk :: proc(machine: ^Machine, image: []byte) -> bool {
-	if len(image) > DISK_BYTES || len(image) % 512 != 0 || inspect(machine).clocks != 0 {
+	if (len(image) != DISK_BYTES && len(image) != LEGACY_DISK_BYTES) || inspect(machine).clocks != 0 {
 		return false
 	}
 	disk := machine.devices[cpu.DISK_OFFSET:][:DISK_BYTES]

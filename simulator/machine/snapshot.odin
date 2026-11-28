@@ -4,14 +4,12 @@ import "core:encoding/endian"
 import "core:fmt"
 import cpu "cons32:simulator/bindings"
 
-// Snapshot v9 (spec/snapshots/format-v9.md): the header, the RAM size word, the CPU block, then
-// RAM of that size, ROM and the device payload. Restore also accepts v8, which has no RAM size
-// word and always holds 16 MiB of RAM.
-SNAPSHOT_HEADER :: "C32S\x09\x00\x00\x00"
-SNAPSHOT_V8_HEADER :: "C32S\x08\x00\x00\x00"
+// Snapshot v10 (spec/snapshots/format-v10.md): the header, the RAM size word, the CPU block, then
+// RAM of that size, ROM and the device payload with its 32 MiB medium. Restore accepts only v10.
+SNAPSHOT_HEADER :: "C32S\x0a\x00\x00\x00"
 SNAPSHOT_CPU_START :: len(SNAPSHOT_HEADER) + 4
 SNAPSHOT_CPU_END :: SNAPSHOT_CPU_START + 8 * cpu.CPU_SNAPSHOT_WORDS
-// The end of RAM, the end of ROM and the size of a v9 snapshot of a machine with the default
+// The end of RAM, the end of ROM and the size of a v10 snapshot of a machine with the default
 // 16 MiB of RAM. snapshot_size gives the size for any machine.
 SNAPSHOT_RAM_END :: SNAPSHOT_CPU_END + cpu.RAM_BYTES
 SNAPSHOT_ROM_END :: SNAPSHOT_RAM_END + cpu.ROM_BYTES
@@ -25,10 +23,9 @@ DEVICE_RAM_SIZE :: cpu.REGISTER_OFFSET + 4 * 24
 Snapshot_Layout :: struct {
 	ram_bytes:                  u32,
 	cpu_start, ram_start, size: int,
-	legacy:                     bool,
 }
 
-// The v9 snapshot size for this machine's RAM.
+// The v10 snapshot size for this machine's RAM.
 snapshot_size :: proc(machine: ^Machine) -> int {
 	return SNAPSHOT_CPU_END + int(machine.ram_bytes) + cpu.ROM_BYTES + cpu.DEVICE_BYTES
 }
@@ -53,8 +50,8 @@ save_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	return true
 }
 
-// Restores a v9 snapshot of the machine's RAM size, or a v8 snapshot into a 16 MiB machine. A
-// rejected snapshot leaves the machine unchanged.
+// Restores a v10 snapshot of the machine's RAM size. A rejected snapshot leaves the machine
+// unchanged.
 restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	layout, ok := snapshot_layout(data)
 	if !ok || layout.ram_bytes != machine.ram_bytes || len(data) != layout.size {
@@ -62,7 +59,7 @@ restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	}
 	ram_end := layout.ram_start + int(layout.ram_bytes)
 	devices := data[ram_end + cpu.ROM_BYTES:]
-	if !payload_valid(machine, devices, layout) {
+	if !payload_valid(devices, layout) {
 		return false
 	}
 
@@ -77,9 +74,6 @@ restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	copy(machine.ram, data[layout.ram_start:ram_end])
 	copy(machine.rom, data[ram_end:ram_end + cpu.ROM_BYTES])
 	copy(machine.devices, devices)
-	if layout.legacy {
-		endian.put_u32(machine.devices[DEVICE_RAM_SIZE:][:4], .Little, cpu.RAM_BYTES)
-	}
 	return true
 }
 
@@ -100,53 +94,24 @@ snapshot_ram_mismatch :: proc(machine: ^Machine, data: []byte) -> string {
 // Reads the version and RAM size from the start of a snapshot.
 @(private = "file")
 snapshot_layout :: proc(data: []byte) -> (Snapshot_Layout, bool) {
-	if len(data) < SNAPSHOT_CPU_START {
+	if len(data) < SNAPSHOT_CPU_START || string(data[:len(SNAPSHOT_HEADER)]) != SNAPSHOT_HEADER {
 		return {}, false
 	}
-	switch string(data[:len(SNAPSHOT_HEADER)]) {
-	case SNAPSHOT_HEADER:
-		ram_bytes, _ := endian.get_u32(data[len(SNAPSHOT_HEADER):SNAPSHOT_CPU_START], .Little)
-		if !ram_size_valid(ram_bytes) {
-			return {}, false
-		}
-		return {
-			ram_bytes = ram_bytes,
-			cpu_start = SNAPSHOT_CPU_START,
-			ram_start = SNAPSHOT_CPU_END,
-			size = SNAPSHOT_CPU_END + int(ram_bytes) + cpu.ROM_BYTES + cpu.DEVICE_BYTES,
-		}, true
-	case SNAPSHOT_V8_HEADER:
-		cpu_start := len(SNAPSHOT_V8_HEADER)
-		ram_start := cpu_start + 8 * cpu.CPU_SNAPSHOT_WORDS
-		return {
-			ram_bytes = cpu.RAM_BYTES,
-			cpu_start = cpu_start,
-			ram_start = ram_start,
-			size = ram_start + cpu.RAM_BYTES + cpu.ROM_BYTES + cpu.DEVICE_BYTES,
-			legacy = true,
-		}, true
+	ram_bytes, _ := endian.get_u32(data[len(SNAPSHOT_HEADER):SNAPSHOT_CPU_START], .Little)
+	if !ram_size_valid(ram_bytes) {
+		return {}, false
 	}
-	return {}, false
+	return {
+		ram_bytes = ram_bytes,
+		cpu_start = SNAPSHOT_CPU_START,
+		ram_start = SNAPSHOT_CPU_END,
+		size = SNAPSHOT_CPU_END + int(ram_bytes) + cpu.ROM_BYTES + cpu.DEVICE_BYTES,
+	}, true
 }
 
-// Validates a device payload. A v9 payload's RAM size word must equal the header's size. A v8
-// payload holds zero there, so it is checked as a copy that holds 16 MiB there, and the caller's
-// data is not modified.
+// Validates a device payload, whose RAM size word must equal the header's size.
 @(private = "file")
-payload_valid :: proc(machine: ^Machine, devices: []byte, layout: Snapshot_Layout) -> bool {
-	if !layout.legacy {
-		word, _ := endian.get_u32(devices[DEVICE_RAM_SIZE:][:4], .Little)
-		return word == layout.ram_bytes && cpu.cons32_devices_valid(&devices[0]) != 0
-	}
-	if string(devices[DEVICE_RAM_SIZE:][:4]) != "\x00\x00\x00\x00" {
-		return false
-	}
-	upgraded, error := make([]byte, len(devices), machine.allocator)
-	if error != nil {
-		return false
-	}
-	defer delete(upgraded, machine.allocator)
-	copy(upgraded, devices)
-	endian.put_u32(upgraded[DEVICE_RAM_SIZE:][:4], .Little, cpu.RAM_BYTES)
-	return cpu.cons32_devices_valid(&upgraded[0]) != 0
+payload_valid :: proc(devices: []byte, layout: Snapshot_Layout) -> bool {
+	word, _ := endian.get_u32(devices[DEVICE_RAM_SIZE:][:4], .Little)
+	return word == layout.ram_bytes && cpu.cons32_devices_valid(&devices[0]) != 0
 }

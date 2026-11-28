@@ -25,6 +25,7 @@ host_make=${10}
 panic_kernel=${11}
 kernel_object=${12}
 here=$(dirname "$0")
+. "$here/disk_export.sh"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -147,6 +148,7 @@ grep -q ' TOS=0000600D$' "$scratch/run.out" || fail "test kernel did not halt wi
 for name in trap_divide trap_console; do
     grep -q "^PASS $name *\$" "$scratch/screen.txt" || fail "test $name did not pass"
 done
+shrink_export "$scratch/disk-out.img"
 sh "$here/kernel/fat.sh" compare "$disk_tool" "$system_img" "$scratch/expected.img" "$scratch/disk-out.img"
 # The two trap tests print the kernel's trap lines, and the task after the console trap prints.
 grep -q '^TRAP task [0-9]* divider: reason 9 at [0-9a-f]\{8\} *$' "$scratch/screen.txt" ||

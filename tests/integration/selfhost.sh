@@ -25,6 +25,7 @@ libc=$(cd "$(dirname "$9")" && pwd)/$(basename "$9")
 cc_program=${10}
 shift 10
 here=$(cd "$(dirname "$0")" && pwd)
+. "$here/disk_export.sh"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -89,6 +90,7 @@ grep -q '^SELFHOST make: exit 0 ' "$scratch/make.txt" ||
     fail "make in /SRC/CC did not exit 0: $(cat "$scratch/make.txt")"
 clocks=$(sed -n 's/^Halted at .* after \([0-9]*\) clocks.*/\1/p' "$scratch/make.out")
 echo "selfhost: make in /SRC/CC ran $clocks clocks in $chunk chunks and $seconds s"
+shrink_export "$out_img"
 
 # Step 2: every object and the linked compiler equal the host's.
 for object in "$@"; do

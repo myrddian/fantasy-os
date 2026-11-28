@@ -8,7 +8,8 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
 
-dd if=/dev/zero of="$scratch/source.img" bs=512 count=1 2>/dev/null
+# An 8 MiB image loads zero-extended to the 32 MiB medium until FAT v3 images replace it.
+dd if=/dev/zero of="$scratch/source.img" bs=1048576 count=8 2>/dev/null
 printf '\245' | dd of="$scratch/source.img" bs=1 seek=510 conv=notrunc 2>/dev/null
 "$monitor" --native "$program" --disk "$scratch/source.img" --disk-out "$scratch/disk.img" \
     --frame "$scratch/frame.ppm" --wav "$scratch/audio.wav" > "$scratch/final"
@@ -28,11 +29,20 @@ test "$(hex_bytes "$scratch/audio.wav" 22 6)" = 020044ac0000
 # is -32 times the frame number. Centre pan and master volume yield -16 times the frame number
 # on both sides. On frame six the high pulse yields 191 before pan, then 93 left and 94 right.
 test "$(hex_bytes "$scratch/audio.wav" 44 24)" = f0fff0ffe0ffe0ffd0ffd0ffc0ffc0ffb0ffb0ff5d005e00
-test "$(wc -c < "$scratch/disk.img" | tr -d '[:space:]')" = 8388608
+test "$(wc -c < "$scratch/disk.img" | tr -d '[:space:]')" = 33554432
 test "$(hex_bytes "$scratch/disk.img" 510 1)" = a5
 test "$(hex_bytes "$scratch/disk.img" 1024 4)" = 44332211
 test "$(hex_bytes "$scratch/source.img" 510 1)" = a5
-test "$(wc -c < "$scratch/source.img" | tr -d '[:space:]')" = 512
+test "$(wc -c < "$scratch/source.img" | tr -d '[:space:]')" = 8388608
+
+# Any size but 32 MiB and 8 MiB is refused, naming the sizes.
+dd if=/dev/zero of="$scratch/odd.img" bs=1048576 count=10 2>/dev/null
+if "$monitor" --native "$program" --disk "$scratch/odd.img" > "$scratch/odd.log" 2>&1; then
+    echo "A 10 MiB disk image was accepted" >&2
+    exit 1
+fi
+grep -F 'is 10485760 bytes, but it must be 33554432 bytes (32 MiB) or 8388608 bytes (8 MiB)' \
+    "$scratch/odd.log" >/dev/null
 
 # Pause halfway through the run; the exact edge is derived from the full run's clock count.
 # Neither snapshot run consumes the queue, so both snapshots retain the same frames.
@@ -46,10 +56,10 @@ cmp "$scratch/full.c32s" "$scratch/resumed.c32s"
 # A corrupt FIFO count is rejected before replacing the machine. A snapshot is the 8-byte header,
 # the 4-byte RAM size, 44,416 CPU bytes, 16 MiB RAM (16,777,216), 128 KiB ROM (131,072), then the device payload. The
 # count sat 439,836 bytes into the payload when the disk was 128 KiB (after the disk and 28 more
-# bytes); the 8 MiB (8,388,608) disk shifts it by 8,388,608 - 131,072 = 8,257,536 bytes. The
+# bytes); the 32 MiB (33,554,432) disk shifts it by 33,554,432 - 131,072 = 33,423,360 bytes. The
 # text RAM (4,800) and font RAM (4,096) sit between the disk and the registers: 8,896 more.
 payload=$((8 + 4 + 44416 + 16777216 + 131072))
-fifo_count=$((payload + 439836 + 8388608 - 131072 + 4800 + 4096))
+fifo_count=$((payload + 439836 + 33554432 - 131072 + 4800 + 4096))
 cp "$scratch/pending.c32s" "$scratch/corrupt.c32s"
 printf '\377' | dd of="$scratch/corrupt.c32s" bs=1 seek="$fifo_count" conv=notrunc 2>/dev/null
 if "$monitor" --restore "$scratch/corrupt.c32s" > "$scratch/corrupt.log" 2>&1; then
@@ -84,10 +94,13 @@ if "$monitor" --restore "$scratch/v4.c32s" > "$scratch/v4.log" 2>&1; then
     exit 1
 fi
 grep -F 'invalid CONS-32 snapshot' "$scratch/v4.log" >/dev/null
-test "$(od -An -tx1 -N 12 "$scratch/full.c32s" | tr -d '[:space:]')" = 433332530900000000000001
-test "$(wc -c < "$scratch/full.c32s" | tr -d '[:space:]')" = 31996172
+test "$(od -An -tx1 -N 12 "$scratch/full.c32s" | tr -d '[:space:]')" = 433332530a00000000000001
+test "$(wc -c < "$scratch/full.c32s" | tr -d '[:space:]')" = 57161996
 
-"$mcp" "$program" --disk "$scratch/source.img" --disk-out "$scratch/mcp.img" \
+# MCP loads a whole 32 MiB medium: the monitor's export with a mark in its last byte.
+cp "$scratch/disk.img" "$scratch/full.img"
+printf '\132' | dd of="$scratch/full.img" bs=1 seek=33554431 conv=notrunc 2>/dev/null
+"$mcp" "$program" --disk "$scratch/full.img" --disk-out "$scratch/mcp.img" \
     <<'REQUESTS' > "$scratch/mcp.json"
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"device-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
@@ -109,6 +122,6 @@ jq -e -s '
     (.[6].result.structuredContent == {present: false, word: 0})
 ' "$scratch/mcp.json" >/dev/null
 
-# The same guest sector write survives a clean MCP EOF. The input image retains its original size.
-cmp "$scratch/disk.img" "$scratch/mcp.img"
-test "$(wc -c < "$scratch/source.img" | tr -d '[:space:]')" = 512
+# The same guest sector write survives a clean MCP EOF, and so does the last sector.
+cmp "$scratch/full.img" "$scratch/mcp.img"
+test "$(hex_bytes "$scratch/mcp.img" 33554431 1)" = 5a

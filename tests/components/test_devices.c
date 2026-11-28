@@ -124,11 +124,12 @@ static void test_disk(uint8_t *state)
 static void test_disk_last_sector(uint8_t *state)
 {
     cons32_devices_reset(state, CONS32_RAM_BYTES);
-    assert(write_word(state, DISK + 512, 16383) == CONS32_BUS_READY);
+    assert(CONS32_SECTOR_COUNT == 65536);
+    assert(write_word(state, DISK + 512, 65535) == CONS32_BUS_READY);
     assert(write_word(state, DISK + 520, 1) == CONS32_BUS_READY);
     tick(state, 32);
     assert(read_word(state, DISK + 516) == (CONS32_BUS_READY | 2));
-    assert(write_word(state, DISK + 512, 16384) == CONS32_BUS_READY);
+    assert(write_word(state, DISK + 512, 65536) == CONS32_BUS_READY);
     assert(write_word(state, DISK + 520, 1) == CONS32_BUS_READY);
     assert(read_word(state, DISK + 516) == (CONS32_BUS_READY | 3));
 }

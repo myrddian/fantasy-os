@@ -77,7 +77,7 @@ expect_video_store :: proc(t: ^testing.T, address: u32, offset: int, edges: u64)
 
 @(test)
 graphics_window_wait_edges :: proc(t: ^testing.T) {
-	expect_video_store(t, 0xf0100000, 10821376, 3)
+	expect_video_store(t, 0xf0100000, 35987200, 3)
 	expect_video_store(t, 0xf0000000, 0, 2)
 }
 

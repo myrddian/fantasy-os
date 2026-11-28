@@ -10,6 +10,7 @@ test_kernel=$2
 disk_tool=$3
 system_img=$4
 here=$(dirname "$0")
+. "$here/disk_export.sh"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -24,6 +25,7 @@ sh "$here/kernel/fat.sh" checkpoint "$disk_tool" "$system_img" "$scratch/disk.im
     --disk "$scratch/disk.img" --disk-out "$scratch/disk-out.img" >"$scratch/run.out" 2>&1 ||
     fail "checkpoint run failed: $(cat "$scratch/run.out")"
 grep -q ' TOS=0000600D$' "$scratch/run.out" || fail "checkpoint run did not pass: $(cat "$scratch/screen.txt")"
+shrink_export "$scratch/disk-out.img"
 sh "$here/kernel/fat.sh" compare-checkpoint "$disk_tool" "$system_img" "$scratch/expected.img" \
     "$scratch/disk-out.img"
 echo "kernel checkpoint: all tests passed"

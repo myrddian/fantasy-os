@@ -17,6 +17,7 @@ INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
 BOOT_CLOCKS=50000000
 STEP_CLOCKS=2000000
 . "$(dirname "$0")/kernel/session.sh"
+. "$(dirname "$0")/disk_export.sh"
 
 boot_program() {
     "$disk" "$1" rm /SYS/BOOT.CFG
@@ -34,6 +35,7 @@ monitor_boot() {
     "$monitor" --native "$kernel" --disk "$1" --disk-out "$2.img" --max-clocks "$budget" \
         --text "$2.txt" >"$2.log" 2>&1 ||
         grep -qx "Clock budget exhausted after $budget clocks" "$2.log"
+    shrink_export "$2.img"
     if ! grep -q '^BAND fixture passed\.$' "$2.txt"; then
         cat "$2.txt" >&2
         fail "guest band fixture did not pass for ${2##*/}"

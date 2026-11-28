@@ -4,7 +4,7 @@ import "core:strings"
 import "core:testing"
 import cpu "cons32:simulator/bindings"
 
-// RAM size at run time (bus memory v5, peripherals v6) and snapshot v9.
+// RAM size at run time (bus memory v5, peripherals v7) and snapshot v10.
 
 @(private = "file")
 MIB_32 :: 0x02000000
@@ -133,9 +133,9 @@ snapshot_v9_round_trips_at_32_mib :: proc(t: ^testing.T) {
 
 	snapshot := make([]byte, snapshot_size(&system))
 	defer delete(snapshot)
-	testing.expect_value(t, len(snapshot), 15_218_956 + MIB_32)
+	testing.expect_value(t, len(snapshot), 40_384_780 + MIB_32)
 	testing.expect(t, save_snapshot(&system, snapshot))
-	testing.expect_value(t, string(snapshot[:12]), "C32S\x09\x00\x00\x00\x00\x00\x00\x02")
+	testing.expect_value(t, string(snapshot[:12]), "C32S\x0a\x00\x00\x00\x00\x00\x00\x02")
 	testing.expect(t, restore_snapshot(&fork, snapshot))
 	testing.expect(t, inspect(&fork) == inspect(&system))
 	expect_ram(t, &fork, MIB_32 - 4, {0xA5A5A5A5})
@@ -156,48 +156,4 @@ snapshot_v9_round_trips_at_32_mib :: proc(t: ^testing.T) {
 	testing.expect(t, inspect(&fork) == before)
 	copy(snapshot[ram_word:], "\x00\x00\x00\x02")
 	testing.expect(t, restore_snapshot(&fork, snapshot))
-}
-
-// A v8 file, the v9 layout without the RAM-size word, restores at 16 MiB and only there.
-@(test)
-snapshot_v8_restores_at_16_mib :: proc(t: ^testing.T) {
-	system, fork, large: Machine
-	if !testing.expect(t, init(&system)) {
-		return
-	}
-	defer destroy(&system)
-	if !testing.expect(t, init(&fork)) {
-		return
-	}
-	defer destroy(&fork)
-	if !testing.expect(t, init(&large, ram_bytes = MIB_32)) {
-		return
-	}
-	defer destroy(&large)
-	testing.expect_value(t, write_memory(&system, 0x00FFFFFC, {0x5A5A5A5A}, 4), Debug_Error.None)
-	_, _ = run_clocks(&system, 5)
-
-	current := make([]byte, snapshot_size(&system))
-	defer delete(current)
-	testing.expect_value(t, len(current), 31_996_172)
-	testing.expect(t, save_snapshot(&system, current))
-	legacy := make([]byte, len(current) - 4)
-	defer delete(legacy)
-	copy(legacy, "C32S\x08\x00\x00\x00")
-	copy(legacy[8:], current[12:])
-	// The v8 device payload holds zero where v9 holds the RAM size.
-	ram_word := len(legacy) - cpu.DEVICE_BYTES + cpu.REGISTER_OFFSET + 4 * 24
-	copy(legacy[ram_word:], "\x00\x00\x00\x00")
-	testing.expect_value(t, len(legacy), 31_996_168)
-
-	testing.expect(t, restore_snapshot(&fork, legacy))
-	testing.expect(t, inspect(&fork) == inspect(&system))
-	expect_ram(t, &fork, 0x00FFFFFC, {0x5A5A5A5A})
-	testing.expect_value(t, string(fork.devices[cpu.REGISTER_OFFSET + 4 * 24:][:4]), "\x00\x00\x00\x01")
-	testing.expect_value(t, string(legacy[ram_word:][:4]), "\x00\x00\x00\x00")
-
-	testing.expect(t, !restore_snapshot(&large, legacy))
-	message := snapshot_ram_mismatch(&large, legacy[:12])
-	testing.expectf(t, strings.contains(message, "16777216") && strings.contains(message, "33554432"),
-	                "message %q", message)
 }

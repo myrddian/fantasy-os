@@ -27,13 +27,24 @@
     (%vector-set s 1 (+ i 1))
     (- i (aref s 6))))
 
-(defun %cc-set-block (s block words)
+(defun %cc-save-block (s block words)
   (%vector-set (aref s 0) (+ (aref s 6) block)
-    (%cc-pack-block (append (%cc-prologue) words '(49 17))))
+    (%cc-pack-block words))
   block)
+
+(defun %cc-set-block (s block words)
+  (%cc-save-block s block (append (%cc-prologue) words '(49 17))))
 
 (defun %cc-block (s words)
   (%cc-set-block s (%cc-reserve-block s) words))
+
+; Forward the incoming world, process, and frame to a bridge. Only the call
+; bridge needs process. SWAP/DROP discards it while keeping world and frame.
+(defun %cc-tail (id operands)
+  (append (if (or (= id 3) (= id 22)) nil '(4 3)) operands (list 14 (list 2 id))))
+
+(defun %cc-tail-block (s id operands)
+  (%cc-save-block s (%cc-reserve-block s) (%cc-tail id operands)))
 
 (defun %cc-advance (next)
   (append (%cc-args) (%cc-lit next) (%cc-bridge 2)))
@@ -64,11 +75,10 @@
     slot))
 
 (defun %cc-value (s value dst next)
-  (%cc-block s (%cc-store dst (%cc-constant s value) next)))
+  (%cc-tail-block s 20 (append (%cc-lit dst) (%cc-constant s value) (%cc-lit next))))
 
 (defun %cc-lexical-copy (s slot dst next)
-  (%cc-block s
-    (%cc-store dst (append (%cc-args) (%cc-lit slot) (%cc-bridge 9)) next)))
+  (%cc-tail-block s 21 (append (%cc-lit slot) (%cc-lit dst) (%cc-lit next))))
 
 (defun %cc-write-local (s slot temp dst next)
   (%cc-block s
@@ -171,24 +181,56 @@
             (setq slot (cdr binding)))))
     slot))
 
-(defun %cc-call-target (s name env slot next)
-  (let ((local (if (symbolp name) (%cc-local-function env name) nil)))
-    (cond (local (%cc-lexical-copy s local slot next))
-          ((symbolp name) (%cc-value s name slot next))
-          ((and (consp name) (eq (car name) 'lambda))
-           (%cc-lambda-expression s (cdr name) env slot next))
-          (t (%cc-error)))))
+; A source is a literal (0) or a lexical read (1). Calls, macro forms and
+; global/special variable lookup keep their own evaluation entries.
+(defun %cc-argument-source (form env)
+  (cond ((consp form) nil)
+        ((and (symbolp form) (not (eq form nil)) (not (eq form t)))
+         (let ((slot (%cc-local env form)))
+           (if (and slot (>= slot 0)) (cons 1 slot) nil)))
+        (t (cons 0 form))))
+
+(defun %cc-argument-operand (s source)
+  (if (= (car source) 0)
+      (%cc-constant s (cdr source))
+      (%cc-lit (cdr source))))
+
+(defun %cc-argument-pair (s left right dst next)
+  (%cc-tail-block s 23
+    (append (%cc-lit dst) (%cc-lit (+ (car left) (* 2 (car right))))
+            (%cc-argument-operand s left) (%cc-argument-operand s right) (%cc-lit next))))
+
+; Walk the reversed source list while emitting entries that run left to right.
+(defun %cc-call-arguments (s remaining env end next)
+  (let ((tail remaining) (paired nil))
+    (%dolist (arg remaining next)
+      (setq tail (cdr tail))
+      (if paired
+          (setq paired nil)
+          (let* ((right (if tail (%cc-argument-source arg env) nil))
+                 (left (if right (%cc-argument-source (car tail) env) nil)))
+            (setq end (- end 1))
+            (if left
+                (progn
+                  (setq end (- end 1))
+                  (setq paired t)
+                  (setq next (%cc-argument-pair s left right end next)))
+                (setq next (%cc-expr s arg env end next))))))))
 
 (defun %cc-call (s name args env dst next)
-  (let* ((count (%cc-arity args 0 nil)) (target (%cc-slot s)) (start (%cc-slots s count))
-         (call (%cc-block s
-                 (append '(50 -4 50 -8 50 -12)
-                         (%cc-lit target) (%cc-lit start) (%cc-lit count)
-                         (%cc-lit dst) (%cc-lit next) (%cc-bridge 3)))))
-    (%dolist (arg (reverse args))
-      (setq count (- count 1))
-      (setq call (%cc-expr s arg env (+ start count) call)))
-    (%cc-call-target s name env target call)))
+  (let* ((local (if (symbolp name) (%cc-local-function env name) nil))
+         (named (and (symbolp name) (null local)))
+         (count (%cc-arity args 0 nil)) (target (%cc-slot s)) (start (%cc-slots s count))
+         (call (%cc-tail-block s (if named 22 3)
+                 (append (%cc-lit target) (if named (%cc-constant s name) nil)
+                         (%cc-lit start) (%cc-lit count)
+                         (%cc-lit dst) (%cc-lit next)))))
+    (setq call (%cc-call-arguments s (reverse args) env (+ start count) call))
+    (cond (named call)
+          (local (%cc-lexical-copy s local target call))
+          ((and (consp name) (eq (car name) 'lambda))
+           (%cc-lambda-expression s (cdr name) env target call))
+          (t (%cc-error)))))
 
 (defun %cc-cond (s clauses env dst next)
   (if clauses
@@ -207,7 +249,6 @@
           (%cc-expr s (car args) env dst next))
       (%cc-value s t dst next)))
 
-; Lower each form here. Every resulting block starts with the same structural ABI.
 (defun %cc-or (s args env dst next)
   (if args
       (if (cdr args)
@@ -426,13 +467,13 @@
     (setq arguments (- (aref s 4) capture-count))
     (%cc-reserve-block s)
     (let* ((value (%cc-slot s))
-           (end (%cc-block s (append (%cc-args) (%cc-lit value) (%cc-bridge 4))))
+           (end (%cc-tail-block s 4 (%cc-lit value)))
            (scope (if block-name
                       (cons (cons (list :block block-name :owner) (%cc-slot s)) (car plan))
                       (car plan)))
            (body-entry (%cc-body s (cdr body) scope value end))
            (start (%cc-parameter-entries s (nth 1 plan) body-entry)))
-      (%cc-set-block s 0 (%cc-advance start)))
+      (%cc-save-block s 0 (%cc-tail 2 (%cc-lit start))))
     (let ((signature (list name first (- (aref s 1) first) arguments (aref s 4))))
       (cond ((= kind 3) (append signature (list kind (if (nth 2 plan) params t) capture-count)))
             ((nth 2 plan) (append signature (list kind params)))

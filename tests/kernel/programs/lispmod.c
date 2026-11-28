@@ -29,6 +29,44 @@ static bool read_scalar(uint32_t scalar, bool valid)
     return text != NULL && text[0] == 1u && text[1] == scalar;
 }
 
+static bool check_tail_entries(void)
+{
+    uint32_t code[] = {
+        48, 12, 51, -12, 51, -8, 51, -4,
+        1, 0, 15, 0, 49, 17,  /* A framed entry has a local branch to LEAVE. */
+        4, 3, 1, 0, 14, 0    /* SWAP; DROP; LIT 0; JMP continue. */
+    };
+    const uint32_t entries[] = {0, 14u * 4u};
+    uint32_t relocs[] = {11, MODULE_ADDRESS, 12u * 4u, 19, MODULE_BRIDGE, MODULE_BRIDGE_NEXT};
+    ModuleView view = {0};
+    view.code = (const uint8_t *)code;
+    view.words = sizeof(code) / sizeof(code[0]);
+    view.entries = (const uint8_t *)entries;
+    view.entry_count = 2;
+    view.relocs = (const uint8_t *)relocs;
+    view.reloc_count = 2;
+    view.literal_count = 1;
+    if (!module_code_check(&view)) {
+        return false;
+    }
+    relocs[2] = 14u * 4u;
+    if (module_code_check(&view)) {
+        return false;
+    }
+    relocs[2] = 12u * 4u;
+    relocs[5] = MODULE_BRIDGE_CALL;
+    if (module_code_check(&view)) {
+        return false;
+    }
+    relocs[5] = 0u;
+    if (module_code_check(&view)) {
+        return false;
+    }
+    relocs[5] = MODULE_BRIDGE_NEXT;
+    code[15] = 4;
+    return !module_code_check(&view);
+}
+
 int main(void)
 {
     if (!lisp_init_with_pages(&world, 4u)) {
@@ -43,5 +81,9 @@ int main(void)
         return 3;
     }
     cons32_puts("C32M string scalar validation passed.\n");
+    if (!check_tail_entries()) {
+        return 4;
+    }
+    cons32_puts("C32M tail entry validation passed.\n");
     return 0;
 }

@@ -100,6 +100,7 @@ void type_complete_record(Record *r, Member *fields, int size, int align);
 
 int type_is_integer(const Type *t);
 int type_is_scalar(const Type *t);
+int type_has_volatile_storage(const Type *t);
 int type_is_record(const Type *t);
 int type_is_complete(const Type *t);
 int type_is_char_array(const Type *t);

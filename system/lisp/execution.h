@@ -130,6 +130,7 @@ bool lisp_native_definitions(LispWorld *);
 void lisp_native_lambda(LispWorld *, LispFrame *, LispValue);
 void lisp_native_form(LispWorld *, LispFrame *, LispValue);
 void lisp_native_step(LispWorld *, LispProcess *, LispFrame *);
+bool lisp_native_enter_slots(LispWorld *, LispProcess *, LispFrame *);
 void lisp_process_call(LispWorld *, LispProcess *, LispFrame *);
 bool lisp_is_process_call(LispWorld *, LispValue);
 bool lisp_spawn_owned(LispWorld *, LispFrameKind, LispValue, LispValue, uint32_t *);

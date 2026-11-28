@@ -131,9 +131,13 @@ static void gen_constant_quotient(Gen *g, int shift, int is_unsigned)
         /* SAR rounds down. Bias only negative dividends to truncate toward zero. */
         gen_op(g, OP_DUP);
         gen_imm(g, OP_LIT, 31);
-        gen_op(g, OP_SAR);
-        gen_imm(g, OP_LIT, (1u << shift) - 1u);
-        gen_op(g, OP_AND);
+        if (shift == 1) {
+            gen_op(g, OP_SHR);
+        } else {
+            gen_op(g, OP_SAR);
+            gen_imm(g, OP_LIT, (1u << shift) - 1u);
+            gen_op(g, OP_AND);
+        }
         gen_op(g, OP_ADD);
     }
     gen_imm(g, OP_LIT, (uint32_t)shift);

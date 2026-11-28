@@ -89,6 +89,9 @@ operand word within the module. The kinds are:
 - 1, a zero-based literal-vector index. The patched word is the tagged value of that literal.
 - 2, an ordinal in the versioned runtime bridge table. The patched word is its native address.
 
+The [native compiler ABI](compiler-v1.md#entries-and-frame-slots) defines framed and tail entries.
+The loader accepts both shapes. Runtimes that predate tail entries reject modules that use them.
+
 The literal payload starts with `literal count` portable values, then a u32 local object count,
 then that many object records. Its references use its own object-ID space. Compile-time literal
 graphs use cons, string, simple vector, byte vector and fixed point records. Kind 16 is a symbol

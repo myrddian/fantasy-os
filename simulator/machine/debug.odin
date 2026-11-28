@@ -145,7 +145,9 @@ debug_run :: proc(machine: ^Machine, limit: u32, use_breakpoints: bool) -> (Run_
 	result: Run_Result
 	reason := Stop_Reason.Budget
 	state := machine.cpu_state
-	last_count := cpu.cons32_cpu_observe(state, .Native_Count)
+	// With no breakpoints, a running MCP session can inspect counters at frame boundaries.
+	watch_dispatch := !use_breakpoints || machine.breakpoints.count != 0
+	last_count := cpu.cons32_cpu_observe(state, .Native_Count) if watch_dispatch else 0
 	for result.clocks < u64(limit) && reason == .Budget {
 		event := clock_edge(machine, nil)
 		if event == .Idle {
@@ -156,11 +158,13 @@ debug_run :: proc(machine: ^Machine, limit: u32, use_breakpoints: bool) -> (Run_
 		if event == .Retired {
 			result.retired += 1
 		}
-		count := cpu.cons32_cpu_observe(state, .Native_Count)
-		if count != last_count {
-			last_count = count
-			if !use_breakpoints || has_breakpoint(&machine.breakpoints, observe(state, .IR_Address)) {
-				reason = .Breakpoint
+		if watch_dispatch {
+			count := cpu.cons32_cpu_observe(state, .Native_Count)
+			if count != last_count {
+				last_count = count
+				if !use_breakpoints || has_breakpoint(&machine.breakpoints, observe(state, .IR_Address)) {
+					reason = .Breakpoint
+				}
 			}
 		}
 		if event == .Trapped {

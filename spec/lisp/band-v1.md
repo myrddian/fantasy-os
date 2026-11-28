@@ -1,5 +1,8 @@
 # CONS-32 Lisp band v1
 
+This page records the word-encoded v1 format. Packed v6 uses
+[Lisp band and module v2](../abi/packed-native-v6.md#lisp-modules-and-disk).
+
 A band stores a quiescent Lisp world on the guest disk. A band restores Lisp values and
 compiled definitions at new addresses, then resolves and calls its session entry. The kernel
 stacks, live process state, open resources, console, peripherals and native machine state are

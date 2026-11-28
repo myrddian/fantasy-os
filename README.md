@@ -50,6 +50,11 @@ run lisp --seed
 
 At `LISP>`, enter `(+ 20 22)` to get `42`. Type `:quit` to return to the guest shell.
 
+### Robo-Soccer with the native Lisp compiler
+
+[Build the Robo-Soccer disk](examples/lisp/robo-soccer/README.md) from this checkout.
+At the guest shell, enter `run robolisp` to start the visual demo with the compiled trainer.
+
 ### Lisp graphics and sound
 
 Run `make demo-lisp-av` to open the desktop with the packed v6 kernel and system disk.

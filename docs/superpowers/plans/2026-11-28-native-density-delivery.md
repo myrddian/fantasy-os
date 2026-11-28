@@ -44,6 +44,7 @@ flowchart TD
     ND14C --> ND14[ND14 Verify the join and profile Robo-Soccer]
     ND14L --> ND14
     ND14D --> ND14
+    ND14 --> ND15[ND15 Integrate and verify the native trainer launcher]
 ```
 
 The coordinator integrates reviewed candidates and records their source identity and measured
@@ -81,6 +82,7 @@ an independent observable check as well as a source review.
 | ND14L | Fused Lisp continuations, guest compiler and packed modules | `native_profile_implementer` | `native_profile_reviewer` | Finished |
 | ND14D | Disk geometry and the packed kernel and device contracts | Coordinator | `native_profile_reviewer` | Finished |
 | ND14 | Joined suite and three-way Robo-Soccer profile | Coordinator | `native_profile_reviewer` | Finished |
+| ND15 | GitHub main launcher and packed release validation | Coordinator | `native_profile_reviewer` | Finished |
 
 The base is the 28 November 2026 GitHub `main` commit `f7dc68c`. ND00 independently
 reproduced the historical static counts, the current `fib(20)` result and elapsed clocks,
@@ -331,3 +333,10 @@ set for its original three-tick bound. The independent review confirmed its old
 targets passed after the 1 MiB fixture was installed, including all 88 checkpoint cases.
 The independently reviewed [Robo-Soccer comparison](../../research/robo-soccer-performance.md#packed-v6-with-the-main-compiler-changes)
 reports the three builds side by side.
+
+ND15 joins `b6a778e` (PR #25). Independent review approved patch `7948ae80`,
+including the debugger fast path and native launcher. The ordinary pack command
+produced a 20,648-byte C32M v2 trainer for ISA v6 with all eleven definitions.
+The default game loaded it, reached the native dispatcher, published seven
+training scenes, and produced stereo audio. Quitting returned to the shell with
+exit zero. The full `make test-all` suite passed on the integrated build.

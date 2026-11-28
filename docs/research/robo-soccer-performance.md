@@ -221,9 +221,23 @@ the device stream. SDL playback also depends on the desktop pacing and the
 host's 50 ms audio preroll. Measure host queue underruns separately when
 investigating audible stalls.
 
+Live MCP used to read the instruction dispatch counter on each guest clock,
+including runs with no breakpoints. Those runs now advance without watching
+dispatch edges. The word-encoded desktop build from `b6a778e`, compiled with
+Odin's speed optimizations, averaged 15.99 MHz over a 24-second snapshot
+interval during native training.
+Frame-boundary samples showed about 14 ms per 266,667 clocks of CPU and device
+work and about 0.6 ms for SDL presentation. Over 2,160 frames the fixed-rate SDL
+queue, tested with the dummy audio driver, never emptied after preroll. The
+guest sound clock and the host playback rate were unchanged. With real
+audio and parallel test emulators running on the same M5 Max, the desktop
+dropped to 12.88 MHz. Pausing the test jobs brought the same training session
+back to 16.00 MHz over ten seconds. Keep test emulators off the critical path
+when measuring real-time playback.
+
 ## Native Lisp compiler
 
-The native Lisp compiler compiled ten unmodified definitions from the trainer
+The native Lisp compiler compiled eleven unmodified definitions from the trainer
 and its shared GP tree code. The module included `rs-breed`, `rs-tournament`,
 `rs-better`, and the subtree traversal and grafting functions. The emulator
 trace counted dispatches by opcode and charged clocks from each dispatch to the
@@ -235,7 +249,7 @@ The baseline compiler and runtime came from `3fb2d04`.
 The fixture breeds twice from the published eight-member population at RNG
 seed 103 with synthetic fitness and an initially empty structural fitness cache.
 The compiler seed runs in the interpreter while producing the C32M module.
-The ten compiled definitions execute natively in the timed probe. The driver
+The eleven compiled definitions execute natively in the timed probe. The driver
 and the remaining definitions use the seed evaluator. Match simulation,
 graphics, and music are outside the measurement.
 
@@ -247,7 +261,7 @@ The store and copy bridges write the destination and set the continuation in
 one call from generated code. Capture-cell dereferencing, GC write barriers,
 multiple values and logical safe points still use the existing runtime.
 
-The ten-function module contains 449 continuations in both builds. Its native
+The eleven-function module contains 449 continuations in both builds. Its native
 code shrank from 56,464 to 24,128 bytes, a reduction of 57%.
 
 The timing run installed the compiled modules into fresh trainer sessions
@@ -318,14 +332,14 @@ dispatcher resolves its binding after argument evaluation.
 | Whole-probe native dispatches | 8,621,139 | 8,039,894 | 7,332,201 |
 | Compiled continuation entries executed | 1,804 | 1,804 | 1,415 |
 | Compiled `LIT` dispatches | 6,534 | 6,534 | 5,756 |
-| Native size of the ten-function module | 24,128 bytes | 24,128 bytes | 20,512 bytes |
+| Native size of the eleven-function module | 24,128 bytes | 24,128 bytes | 20,512 bytes |
 
 The fused compiler removes 113 static continuations, including one setup entry
 per named call site. The workloads produce identical offspring and RNG state.
 The full probe saves about 15% over the previous native build. The C32M module
 was compiled by each Lisp compiler in the guest and loaded before timing.
 
-A headless `(rs-demo 103 8 2)` used real match fitness with the same ten
+A headless `(rs-demo 103 8 2)` used real match fitness with the same eleven
 compiled trainer functions. It fell from 1.955B to 1.901B guest clocks, a
 2.8% reduction. Both runs produced scores of 6, 8, and 14 and identical
 champions for every generation. The final program was
@@ -531,8 +545,8 @@ build/cons32cc --compile-all --isa=5 -S -o build/robo-soccer-profile.s32 \
 
 For the earlier native Lisp compiler run, build a fresh word-encoded demo image
 at the revision for that measurement. Stage the seed sources as a single file
-to fit the guest shell's input limit. Extract the
-hot definitions from the same game sources that the image uses.
+to fit the guest shell's input limit. Extract the eleven hot definitions from
+the same game sources that the image uses.
 
 ```sh
 demo=examples/lisp/robo-soccer

@@ -14,6 +14,10 @@ typedef enum LineResult { LINE_OK, LINE_INVALID, LINE_QUIT } LineResult;
 
 static LispWorld world;
 
+#ifdef LISP_APPLICATION
+bool lisp_application_start(LispWorld *world, bool prepare_only);
+#endif
+
 static void erase_echoed_char(void)
 {
     uint32_t cursor = *CONS32_CURSOR;
@@ -237,15 +241,31 @@ int main(void)
         }
         first += 2;
     }
+    bool application = false;
+#ifdef LISP_APPLICATION
+    bool prepare_only = first + 1 == argc && strcmp(argv[first], "--prepare") == 0;
+    application = first == argc || prepare_only;
+#endif
     LispValue entry;
-    bool warm = first == argc && lisp_band_resume(&world, pages, &entry) == BAND_WARM;
+    bool warm = !application && first == argc && lisp_band_resume(&world, pages, &entry) == BAND_WARM;
     if (!warm && !lisp_init_with_pages(&world, pages)) {
         cons32_puts("LISP: cannot allocate its arenas\n");
         return 1;
     }
-    if (!warm && !start_source_world(argc, argv, first)) {
+    if (!warm && !application && !start_source_world(argc, argv, first)) {
         return 1;
     }
+#ifdef LISP_APPLICATION
+    if (application) {
+        if (!lisp_application_start(&world, prepare_only)) {
+            Print("Error: %s\n", world.error);
+            return 1;
+        }
+        if (prepare_only) {
+            return 0;
+        }
+    }
+#endif
     if (interactive_debugger) {
         lisp_condition_start(&world);
         world.debugger = debug_world;
@@ -256,6 +276,8 @@ int main(void)
             return 1;
         }
         cons32_puts("CONS-32 Lisp warm REPL. Type :quit to leave.\n");
+    } else if (application) {
+        cons32_puts("CONS-32 Lisp REPL. Type :quit to leave.\n");
     } else {
         cons32_puts(lisp_native_definitions(&world) ? "CONS-32 Lisp native REPL. Type :quit to leave.\n"
                                                      : "CONS-32 Lisp bootstrap REPL. Type :quit to leave.\n");

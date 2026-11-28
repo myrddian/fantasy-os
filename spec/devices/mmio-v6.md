@@ -14,3 +14,5 @@ Devices are versioned by the peripherals spec, not the ISA, so native v1 to v3 i
 - The value never changes while the machine runs. Reset sets it from the board, and a snapshot restores it.
 - Native `LOADB` and `LOADH` read the whole aligned word ([native ISA v2](../isa/native-v2.md#memory-access)), so they read a byte or halfword of RAM_SIZE. `STOREB` and `STOREH` write partial lanes and return ERROR.
 - The device payload keeps the size in general register word 24 ([snapshot v9](../snapshots/format-v9.md#device-payload-v6)).
+
+Superseded by [peripherals v7](mmio-v7.md), which adds the native v5.1 refusal codes.

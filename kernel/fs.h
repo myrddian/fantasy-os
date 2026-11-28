@@ -1,7 +1,7 @@
 #ifndef CONS32_KERNEL_FS_H
 #define CONS32_KERNEL_FS_H
 
-/* The file system's internal declarations (spec/disk/fat-v2.md). disk.c moves sectors, fat.c
+/* The file system's internal declarations (spec/disk/fat-v3.md). disk.c moves sectors, fat.c
  * owns the allocation table, stamp.c the change counter, chain.c a file's data, entry.c the
  * entry layout, dir.c the directory entries and path.c names and paths. fs.c holds the file
  * system lock and the lookup that the calls in file.c, rename.c and directories.c share, and
@@ -11,22 +11,24 @@
 
 #include "kernel.h"
 
-/* The layout (spec/disk/fat-v1.md#layout, unchanged in v2). A cluster is one sector, and
- * cluster n is sector n. */
+/* The layout (spec/disk/fat-v3.md). A cluster is one sector, and cluster n is sector n. The data
+ * clusters end at FFFD, below the table values FFFE and FFFF, so the medium's last two sectors are
+ * not used. */
 #define SECTOR_BYTES 512u
-#define DISK_SECTORS 16384u
+#define DISK_SECTORS 65536u
 #define FAT_TABLE_START 1u
-#define FAT_TABLE_SECTORS 64u
-#define FAT_ROOT_START 65u
+#define FAT_TABLE_SECTORS 256u
+#define FAT_ROOT_START 257u
 #define FAT_ROOT_SECTORS 32u
-#define FAT_DATA_START 97u
-#define FAT_DATA_CLUSTERS (DISK_SECTORS - FAT_DATA_START)
+#define FAT_DATA_START 289u
+#define FAT_DATA_END 65534u /* one past the last data cluster */
+#define FAT_DATA_CLUSTERS (FAT_DATA_END - FAT_DATA_START)
 
 #define FAT_FREE 0x0000u
 #define FAT_RESERVED 0xFFFEu
 #define FAT_END 0xFFFFu
 
-/* Directory entries (spec/disk/fat-v2.md#directory-entries). */
+/* Directory entries (spec/disk/fat-v2.md#directory-entries, unchanged in v3). */
 #define NAME_BYTES 40u
 #define ENTRY_BYTES 64u
 #define ENTRIES_PER_SECTOR (SECTOR_BYTES / ENTRY_BYTES)

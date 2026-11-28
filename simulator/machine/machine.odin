@@ -18,7 +18,7 @@ Machine :: struct {
 	ram_bytes: u32,
 	// Debugger state (debug.odin). Not part of the machine: reset and snapshots leave it alone.
 	breakpoints: Breakpoints,
-	// The C32N version used by the debugger. Native loads set it and v10 snapshots restore
+	// The C32N version used by the debugger. Native loads set it and snapshots restore
 	// v5.1 from the persisted CPU profile. CPU warm reset keeps it.
 	version:     int,
 	// The kernel object's symbols loaded with --symbols (kernel_object.odin), empty without one.

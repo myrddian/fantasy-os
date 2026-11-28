@@ -52,8 +52,8 @@ check_showcase() {
     test "$(pixel "$1" 320 429)" = 100d22
 }
 
-# Scene three reaches both RAM configurations by blank 142.
-showcase_blank=142
+# Scene three reaches both RAM configurations by blank 170, 28 blanks later than on the 8 MiB disk.
+showcase_blank=170
 later_blank=$((showcase_blank + 30))
 showcase_clock=$(((showcase_blank * 16000000 + 59) / 60))
 first="$scratch/first.ppm"
@@ -100,13 +100,13 @@ done
 echo "Copper and Blitter showcase pixels, animation and snapshot replay at 16 and 32 MiB passed"
 
 # Measure the mature renderer over the same two windows as the raw demo.
-boot_frame 160 "$scratch/cadence.ppm" --save "$scratch/cadence.snap"
-base=$(published_at 160 "$scratch/run")
+boot_frame 188 "$scratch/cadence.ppm" --save "$scratch/cadence.snap"
+base=$(published_at 188 "$scratch/run")
 "$monitor" --restore "$scratch/cadence.snap" --vblanks 30 \
     --save "$scratch/next.snap" >"$scratch/cadence-next"
-next=$(published_at 190 "$scratch/cadence-next")
+next=$(published_at 218 "$scratch/cadence-next")
 "$monitor" --restore "$scratch/next.snap" --vblanks 30 >"$scratch/cadence-last"
-last=$(published_at 220 "$scratch/cadence-last")
+last=$(published_at 248 "$scratch/cadence-last")
 test "$((next - base))" -ge 10
 test "$((last - next))" -ge 10
-echo "COPBLIT publications at blanks 160, 190 and 220: $base, $next, $last"
+echo "COPBLIT publications at blanks 188, 218 and 248: $base, $next, $last"

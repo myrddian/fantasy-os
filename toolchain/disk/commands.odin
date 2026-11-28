@@ -179,7 +179,7 @@ command_rm :: proc(disk: Disk, path: string) -> string {
 	}
 	entry := decode_entry(disk, slot)
 	if entry.is_dir {
-		if entry.cluster < DATA_START {
+		if entry.cluster < data_start(disk) {
 			return fmt.tprintf("%s: corrupt directory entry with first cluster %d", path, entry.cluster)
 		}
 		empty: bool

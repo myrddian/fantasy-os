@@ -23,9 +23,10 @@ sector :: proc(disk: Disk, number: int) -> []byte {
 // chain_of lists the clusters of a chain from its first cluster. The result uses the temporary allocator.
 chain_of :: proc(disk: Disk, first: int) -> (chain: [dynamic]int, message: string) {
 	chain = make([dynamic]int, context.temp_allocator)
+	start, end := data_start(disk), data_end(disk)
 	cluster := first
 	for {
-		if cluster < DATA_START || cluster >= SECTOR_COUNT || len(chain) == DATA_CLUSTERS {
+		if cluster < start || cluster >= end || len(chain) == end - start {
 			return nil, fmt.tprintf("corrupt cluster chain at cluster %d", cluster)
 		}
 		append(&chain, cluster)
@@ -39,7 +40,7 @@ chain_of :: proc(disk: Disk, first: int) -> (chain: [dynamic]int, message: strin
 
 free_cluster_count :: proc(disk: Disk) -> int {
 	count := 0
-	for cluster in DATA_START ..< SECTOR_COUNT {
+	for cluster in data_start(disk) ..< data_end(disk) {
 		if table_get(disk, cluster) == FREE {
 			count += 1
 		}
@@ -51,7 +52,7 @@ free_cluster_count :: proc(disk: Disk) -> int {
 // changes nothing when too few are free.
 allocate_chain :: proc(disk: Disk, count: int) -> (chain: [dynamic]int, ok: bool) {
 	chain = make([dynamic]int, context.temp_allocator)
-	for cluster in DATA_START ..< SECTOR_COUNT {
+	for cluster in data_start(disk) ..< data_end(disk) {
 		if len(chain) == count {
 			break
 		}

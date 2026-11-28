@@ -3,7 +3,7 @@
 # FSCK (system/tools/fsck.HC, ADR 0015) and the DiskRead call it reads the disk with, run from the
 # shell on the real kernel through MCP. The system disk has no problem. A scratch copy gets files
 # in /F from cons32-disk, then the host damages it with byte edits at offsets it finds by walking
-# the image itself (spec/disk/fat-v2.md), one damage of each kind FSCK checks for, chosen so that
+# the image itself (spec/disk/fat-v3.md), one damage of each kind FSCK checks for, chosen so that
 # no damage causes another: FSCK must report each one once, in its walk order, and exit 1.
 set -eu
 
@@ -26,7 +26,7 @@ FSCK_CLOCKS=50000000 # loading FSCK and checking the disk, which takes about 25,
 
 img=$scratch/damaged.img
 TABLE=512      # byte offset of the table, sector 1
-ROOT_START=65
+ROOT_START=257
 ROOT_SECTORS=32
 
 # u16 OFFSET and u32 OFFSET: the little-endian number at a byte offset of the image.
@@ -94,7 +94,7 @@ printf 'ten bytes\n' >"$scratch/ten"
 head -c 600 /dev/zero | tr '\000' 'x' >"$scratch/six"
 cp "$system_img" "$img"
 "$disk_tool" "$img" mkdir /F
-for name in ONE.TXT A.TXT B.TXT NEW.TXT DUP DUQ BADNAME; do
+for name in ONE.TXT A.TXT B.TXT NEW.TXT DUP DUQ BADNAME TOP.TXT; do
     "$disk_tool" "$img" put "$scratch/ten" "/F/$name"
 done
 "$disk_tool" "$img" put "$scratch/six" /F/LONG.TXT
@@ -103,6 +103,9 @@ f=$(u32 $(($(entry_in 0 F) + 48)))
 # A bad chain: ONE.TXT's one cluster leads to cluster 5, in the reserved sectors.
 one=$(u32 $(($(entry_in "$f" ONE.TXT) + 48)))
 put_u16 $((TABLE + 2 * one)) 5
+# A bad chain at the top of the disk: TOP.TXT's one cluster leads to 65,534, just past the last
+# data cluster.
+put_u16 $((TABLE + 2 * $(u32 $(($(entry_in "$f" TOP.TXT) + 48))))) 65534
 # A size mismatch: LONG.TXT keeps its two clusters but says 10 bytes, which need one.
 put_u32 $(($(entry_in "$f" LONG.TXT) + 52)) 10
 # A cross-link: B.TXT starts at A.TXT's cluster, and its own cluster is freed, so nothing is lost.
@@ -111,8 +114,8 @@ b_entry=$(entry_in "$f" B.TXT)
 put_u16 $((TABLE + 2 * $(u32 $((b_entry + 48))))) 0
 put_u32 $((b_entry + 48)) "$a"
 # A lost cluster: the disk's last cluster, free on the system disk, is marked as a chain's end.
-[ "$(u16 $((TABLE + 2 * 16383)))" -eq 0 ] || fail "cluster 16383 is in use on the system disk"
-put_u16 $((TABLE + 2 * 16383)) 65535
+[ "$(u16 $((TABLE + 2 * 65533)))" -eq 0 ] || fail "cluster 65533 is in use on the system disk"
+put_u16 $((TABLE + 2 * 65533)) 65535
 # A stamp ahead: NEW.TXT's stamp is 5 above the counter.
 put_u32 $(($(entry_in "$f" NEW.TXT) + 44)) $(($(u32 32) + 5))
 # A duplicate name: DUQ becomes DUp, which equals DUP under case folding.
@@ -142,9 +145,10 @@ expect_lines 1 '/> run FSCK' '/>' \
     "/F/NEW.TXT: stamp ahead" \
     "/F/DUp: duplicate name" \
     "/F/BAD?AME: bad name" \
+    "/F/TOP.TXT: bad chain" \
     "/F/LONG.TXT: size mismatch" \
-    "lost cluster 16383" \
-    "fsck: 7 problems" \
+    "lost cluster 65533" \
+    "fsck: 8 problems" \
     "exit 1"
 
 echo "tools_fsck: all tests passed"

@@ -41,3 +41,5 @@ A refusal kind uses the reason code in bits 7:0 and uses bit 8 for a write. Zero
 absence of a refusal. The legacy profile always observes strict as 1 and reports zeros for the
 other new registers. The CPU snapshots contain 5,552 u64 words as before, with the
 [CPU block v4 fields](../snapshots/format-v10.md#cpu-block-v4) in former reserved slots.
+
+Superseded by [ABI v13](c-odin-v13.md), which grows the block medium to 32 MiB.

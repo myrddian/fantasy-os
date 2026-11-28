@@ -1,9 +1,9 @@
-// fsck: checks the mounted disk and changes nothing (spec/disk/fat-v2.md). It reads the boot
+// fsck: checks the mounted disk and changes nothing (spec/disk/fat-v3.md). It reads the boot
 // block, the allocation table and the directory tree with DiskRead, and marks in a bitmap of the
-// disk's 16,384 clusters each one that a chain from the root reaches. It prints one line for each
+// disk's 65,536 clusters each one that a chain from the root reaches. It prints one line for each
 // problem, then fsck: N problems, and exits 0 when N is 0 and 1 otherwise. fsck_walk.HC walks the
 // directories; the problems are:
-//   PATH: bad chain       a chain that leaves the data clusters 97-16,383, or loops
+//   PATH: bad chain       a chain that leaves the data clusters 289-65,533, or loops
 //   PATH: size mismatch   a file whose chain is not the clusters its size needs
 //   PATH: cross-linked    a chain that reaches a cluster an earlier chain reached
 //   PATH: stamp ahead     a stamp above the disk's change counter
@@ -16,13 +16,14 @@
 
 #define FSCK_USAGE "fsck"
 #define FSCK_SECTOR 512
-#define FSCK_CLUSTERS 16384     // a cluster is one sector, and cluster n is sector n
+#define FSCK_CLUSTERS 65536     // a cluster is one sector, and cluster n is sector n
 #define FSCK_TABLE_START 1
-#define FSCK_TABLE_SECTORS 64
+#define FSCK_TABLE_SECTORS 256
 #define FSCK_TABLE_PER_SECTOR 256 // FSCK_SECTOR / 2
-#define FSCK_ROOT_START 65
+#define FSCK_ROOT_START 257
 #define FSCK_ROOT_SECTORS 32
-#define FSCK_DATA_START 97
+#define FSCK_DATA_START 289
+#define FSCK_DATA_END 65534 // one past the last data cluster, FFFD; sectors 65,534-65,535 are unused
 #define FSCK_END 0xFFFF
 #define FSCK_FREE 0
 #define FSCK_BOOT_WORDS 8
@@ -34,9 +35,9 @@ static U8 fsck_path[TOOL_PATH_MAX]; // the entry being checked, a byte outside 2
 static U32 fsck_counter;
 static U32 fsck_problems;
 
-// The boot block's words at offsets 0-28: "C32F", version 2, then the layout.
+// The boot block's words at offsets 0-28: "C32F", version 3, then the layout.
 static U32 fsck_boot[FSCK_BOOT_WORDS] = {
-    0x46323343, 2, FSCK_CLUSTERS, FSCK_TABLE_START, FSCK_TABLE_SECTORS, FSCK_ROOT_START,
+    0x46323343, 3, FSCK_CLUSTERS, FSCK_TABLE_START, FSCK_TABLE_SECTORS, FSCK_ROOT_START,
     FSCK_ROOT_SECTORS, FSCK_DATA_START,
 };
 
@@ -102,7 +103,7 @@ static I32 FsckChain(U32 first)
     I32 count = 0;
 
     for (;;) {
-        if (cluster < FSCK_DATA_START || cluster >= FSCK_CLUSTERS) {
+        if (cluster < FSCK_DATA_START || cluster >= FSCK_DATA_END) {
             FsckProblem("bad chain");
             return -1;
         }
@@ -122,7 +123,7 @@ static I32 FsckChain(U32 first)
 #include "fsck_walk.HC"
 
 // Checks the boot block and takes the change counter. Returns false for a boot block that is not
-// FAT v2's, after which nothing else is checked.
+// FAT v3's, after which nothing else is checked.
 static Bool FsckBoot()
 {
     U8 *sector = FsckAlloc(FSCK_SECTOR);
@@ -141,7 +142,7 @@ static Bool FsckBoot()
     return ok;
 }
 
-// Reads the table's 64 sectors into fsck_table, whose entries are little-endian as on the disk.
+// Reads the table's 256 sectors into fsck_table, whose entries are little-endian as on the disk.
 static U0 FsckTable()
 {
     U32 s;
@@ -154,7 +155,7 @@ static U0 FsckTable()
 // Whether cluster is in use, by the table, but no chain reached it.
 static Bool FsckLostAt(U32 cluster)
 {
-    return cluster < FSCK_CLUSTERS && fsck_table[cluster] != FSCK_FREE && !FsckReached(cluster);
+    return cluster < FSCK_DATA_END && fsck_table[cluster] != FSCK_FREE && !FsckReached(cluster);
 }
 
 // One line for each run of lost data clusters.
@@ -162,7 +163,7 @@ static U0 FsckLost()
 {
     U32 cluster = FSCK_DATA_START;
 
-    while (cluster < FSCK_CLUSTERS) {
+    while (cluster < FSCK_DATA_END) {
         U32 last = cluster;
 
         if (!FsckLostAt(cluster)) {

@@ -38,11 +38,11 @@ static void window_regions(uint8_t *state)
     const struct {
         uint32_t address, offset;
     } regions[] = {
-        {0xf0100000, 10821376}, {0xf01bffff, 11607807}, {0xf0200000, 11607808},
-        {0xf0240000, 11869952}, {0xf0248000, 11902720}, {0xf0250000, 11935488},
-        {0xf0252000, 11943680}, {0xf0254000, 12561280}, {0xf0256000, 12569472},
-        {0xf0258000, 12577664}, {0xf025bfff, 12594047}, {0xf0260000, 12594048},
-        {0xf029ffff, 12856191},
+        {0xf0100000, 35987200}, {0xf01bffff, 36773631}, {0xf0200000, 36773632},
+        {0xf0240000, 37035776}, {0xf0248000, 37068544}, {0xf0250000, 37101312},
+        {0xf0252000, 37109504}, {0xf0254000, 37727104}, {0xf0256000, 37735296},
+        {0xf0258000, 37743488}, {0xf025bfff, 37759871}, {0xf0260000, 37759872},
+        {0xf029ffff, 38022015},
     };
     for (size_t i = 0; i < sizeof(regions) / sizeof(regions[0]); i++) {
         uint32_t address = regions[i].address;
@@ -63,7 +63,7 @@ static void window_regions(uint8_t *state)
     assert(vaccess(state, CONS32_BUS_READ, 0xf0100000, 0, 0) == BUS_FAILURE);
     assert(cons32_video_bus(state, CONS32_BUS_READ, 0xf0100000, 0, 15, 0) == 0);
     assert(cons32_video_bus(state, CONS32_BUS_WRITE, 0xf0100000, 0xff, 1, 0) == 0);
-    assert(state[10821376] == 7);
+    assert(state[35987200] == 7);
     assert(cons32_video_bus(state, CONS32_BUS_READ, 0xf0100000, 0, 8, 1) == CONS32_BUS_READY);
 }
 
@@ -93,8 +93,8 @@ static void framebuffer_access_uses_physical_surface(uint8_t *state)
     video_extension_write(state, VIDEO_BUFFER_FRONT, 2);
     assert(vwrite(state, legacy, 17) == CONS32_BUS_READY);
     assert(vwrite(state, hires, 18) == CONS32_BUS_READY);
-    assert(state[13163392] == 17);
-    assert(state[13470592] == 18);
+    assert(state[38329216] == 17);
+    assert(state[38636416] == 18);
     assert(state[0] == 0);
     assert(vread(state, 0xf005c0a8) == (CONS32_BUS_READY | 0x23));
 

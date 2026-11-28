@@ -56,7 +56,7 @@ open_directory :: proc(disk: Disk, names: []Name) -> (dir: Directory, message: s
 		if !entry.is_dir {
 			return 0, fmt.tprintf("%s: not a directory", format_name(entry))
 		}
-		if entry.cluster < DATA_START {
+		if entry.cluster < data_start(disk) {
 			return 0, fmt.tprintf("%s: corrupt directory entry with first cluster %d", format_name(entry), entry.cluster)
 		}
 		dir = Directory(entry.cluster)

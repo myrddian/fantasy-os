@@ -1,7 +1,6 @@
 package machine
 
 import "core:encoding/endian"
-import "core:mem"
 import cpu "cons32:simulator/bindings"
 
 DISK_BYTES :: cpu.DISK_BYTES
@@ -55,13 +54,12 @@ sound_peek :: proc(machine: ^Machine, offset: u32) -> (value: u32, ok: bool) {
 	return
 }
 
+// Loads a whole medium into a machine that has not run.
 load_disk :: proc(machine: ^Machine, image: []byte) -> bool {
-	if len(image) > DISK_BYTES || len(image) % 512 != 0 || inspect(machine).clocks != 0 {
+	if len(image) != DISK_BYTES || inspect(machine).clocks != 0 {
 		return false
 	}
-	disk := machine.devices[cpu.DISK_OFFSET:][:DISK_BYTES]
-	copy(disk, image)
-	mem.zero_slice(disk[len(image):])
+	copy(machine.devices[cpu.DISK_OFFSET:][:DISK_BYTES], image)
 	return true
 }
 

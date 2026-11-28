@@ -41,8 +41,8 @@ make_file() {
 }
 
 "$tool" "$image" format
-[ "$(wc -c < "$image" | tr -d ' ')" = 8388608 ] || fail "image is not 8 MiB"
-[ "$(head -c 8 "$image" | od -An -tx1 | tr -d ' \n')" = 4333324602000000 ] || fail "boot block header"
+[ "$(wc -c < "$image" | tr -d ' ')" = 33554432 ] || fail "image is not 32 MiB"
+[ "$(head -c 8 "$image" | od -An -tx1 | tr -d ' \n')" = 4333324603000000 ] || fail "boot block header"
 [ -z "$("$tool" "$image" ls /)" ] || fail "root is not empty"
 
 for size in 0 1 512 513 100000; do
@@ -68,7 +68,7 @@ expect_unchanged "not empty" "$tool" "$image" rm /SYS
 expect_unchanged "exists" "$tool" "$image" mkdir /SYS
 expect_unchanged "exists" "$tool" "$image" put "$scratch/in1" /F1.TXT
 expect_unchanged "not found" "$tool" "$image" rm /NOPE
-head -c 8400000 /dev/zero > "$scratch/huge"
+head -c 33500000 /dev/zero > "$scratch/huge"
 expect_unchanged "space" "$tool" "$image" put "$scratch/huge" /HUGE.BIN
 
 before_rm=$(cksum < "$image")
@@ -111,10 +111,10 @@ expect_status 2 "Usage" "$tool" "$image" append "$scratch/mid"
 expect_status 2 "Usage" "$tool"
 expect_status 2 "Usage" "$tool" "$image" frobnicate
 expect_status 2 "Usage" "$tool" "$image" ls
-expect_status 1 "8 MiB" "$tool" "$scratch/in513" ls /
+expect_status 1 "must be 33554432 bytes (32 MiB)" "$tool" "$scratch/in513" ls /
 expect_status 1 "absent.img" "$tool" "$scratch/absent.img" ls /
 
-# FAT v2: a 40-byte name, stamps in order, rename, a failure that leaves the counter alone.
+# The FAT v2 features that v3 keeps: a 40-byte name, stamps in order, rename, a failure that leaves the counter alone.
 v2="$scratch/v2.img"
 "$tool" "$v2" format
 counter() {
@@ -143,11 +143,16 @@ expect_unchanged "exists" "$tool" "$v2" rename /Include/Third "/include/$name40"
 expect_unchanged "into itself" "$tool" "$v2" rename /Include /Include/Inner
 expect_status 2 "Usage" "$tool" "$v2" rename /Include
 
-# upgrade: a v1 image, made by hand since the tool no longer writes v1. It is an empty v2 image
-# with version 1 and one root entry, TOP.TXT, whose one byte lies in cluster 97.
+# upgrade: an 8 MiB v1 image, made by hand since the tool no longer writes v1, with the 8 MiB
+# geometry (spec/disk/fat-v1.md) and one root entry, TOP.TXT, whose one byte lies in cluster 97.
 v1="$scratch/v1.img"
-"$tool" "$v1" format
-printf '\001' | dd of="$v1" bs=1 seek=4 conv=notrunc 2>/dev/null
+head -c 8388608 /dev/zero > "$v1"
+# "C32F", version 1, 16,384 sectors, table 1 and 64, root 65 and 32, data 97, little-endian.
+printf 'C32F\001\000\000\000\000\100\000\000\001\000\000\000\100\000\000\000' |
+    dd of="$v1" bs=1 conv=notrunc 2>/dev/null
+printf '\101\000\000\000\040\000\000\000\141\000\000\000' | dd of="$v1" bs=1 seek=20 conv=notrunc 2>/dev/null
+# Table entries 0-96 are reserved, FFFE.
+awk 'BEGIN { for (i = 0; i < 97; i++) printf "\376\377" }' | dd of="$v1" bs=1 seek=512 conv=notrunc 2>/dev/null
 printf 'TOP     TXT' | dd of="$v1" bs=1 seek=$((65 * 512)) conv=notrunc 2>/dev/null
 printf 'a\000\001' | dd of="$v1" bs=1 seek=$((65 * 512 + 26)) conv=notrunc 2>/dev/null
 printf '\377\377' | dd of="$v1" bs=1 seek=$((512 + 2 * 97)) conv=notrunc 2>/dev/null
@@ -156,11 +161,13 @@ image="$v1"
 expect_unchanged "upgrade" "$tool" "$v1" ls /
 expect_unchanged "upgrade" "$tool" "$v1" put "$scratch/in1" /NEW.TXT
 "$tool" "$v1" upgrade
+[ "$(wc -c < "$v1" | tr -d ' ')" = 33554432 ] || fail "the upgraded image is not 32 MiB"
 "$tool" "$v1" ls -l / > "$scratch/listing"
 printf 'TOP.TXT\t1\t1\n' > "$scratch/expected"
 cmp "$scratch/listing" "$scratch/expected" || fail "upgrade listing"
 "$tool" "$v1" get /top.txt "$scratch/again"
 [ "$(cat "$scratch/again")" = Z ] || fail "upgrade content"
 expect_unchanged "already" "$tool" "$v1" upgrade
+[ "$(wc -c < "$v1" | tr -d ' ')" = 33554432 ] || fail "the upgraded image is not 32 MiB"
 
 echo "disk: ok"

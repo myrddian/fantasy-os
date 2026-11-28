@@ -1,5 +1,6 @@
 package disk
 
+import "core:encoding/endian"
 import "core:fmt"
 import "core:os"
 import "core:slice"
@@ -50,6 +51,11 @@ read_image :: proc(path: string) -> []byte {
 	return data
 }
 
+// set_table writes the table entry of a cluster in an image's bytes.
+set_table :: proc(image: []byte, cluster: int, value: u16) {
+	endian.put_u16(image[SECTOR_BYTES * TABLE_START + 2 * cluster:][:2], .Little, value)
+}
+
 expect_ok :: proc(t: ^testing.T, args: ..string) -> string {
 	failure, message, out := cli(..args)
 	testing.expectf(t, failure == .None, "%v failed: %s", args, message)
@@ -57,17 +63,19 @@ expect_ok :: proc(t: ^testing.T, args: ..string) -> string {
 }
 
 @(test)
-format_makes_an_empty_8_mib_image :: proc(t: ^testing.T) {
+format_makes_an_empty_32_mib_v3_image :: proc(t: ^testing.T) {
 	path := new_image("format.img")
 	image := read_image(path)
-	testing.expect_value(t, len(image), 8 * 1024 * 1024)
-	testing.expect(t, slice.equal(image[0:8], []byte{0x43, 0x33, 0x32, 0x46, 2, 0, 0, 0}))
-	testing.expect_value(t, image[8], 0)
-	testing.expect_value(t, image[9], 0x40)
-	testing.expect_value(t, image[28], 97)
-	testing.expect_value(t, image[512 + 2 * 96], 0xFE)
-	testing.expect_value(t, image[512 + 2 * 96 + 1], 0xFF)
-	testing.expect_value(t, image[512 + 2 * 97], 0)
+	testing.expect_value(t, len(image), 32 * 1024 * 1024)
+	testing.expect(t, slice.equal(image[0:8], []byte{0x43, 0x33, 0x32, 0x46, 3, 0, 0, 0}))
+	// Total sectors, the table's start and size, the root's start and size and the data start.
+	for want, index in ([]int{65536, 1, 256, 257, 32, 289}) {
+		testing.expect_value(t, u32_at(image, 8 + 4 * index), want)
+	}
+	for cluster in 0 ..< 65536 {
+		reserved := cluster < 289 || cluster >= 65534
+		testing.expectf(t, table_entry(image, cluster) == (RESERVED if reserved else FREE), "entry %d", cluster)
+	}
 	testing.expect(t, expect_ok(t, path, "ls", "/") == "")
 }
 
@@ -120,8 +128,8 @@ subdirectories_have_dot_entries :: proc(t: ^testing.T) {
 	expect_ok(t, path, "mkdir", "/A")
 	expect_ok(t, path, "mkdir", "/A/B")
 	image := read_image(path)
-	a := u32_at(image, 512 * 65 + 48)
-	testing.expect_value(t, a, 97)
+	a := u32_at(image, V2_ROOT + 48)
+	testing.expect_value(t, a, DATA_START)
 	dir := image[512 * a:][:192]
 	testing.expect(t, slice.equal(dir[0:2], transmute([]byte)string(".\x00")))
 	testing.expect_value(t, dir[40], ATTRIBUTE_DIRECTORY)
@@ -130,8 +138,8 @@ subdirectories_have_dot_entries :: proc(t: ^testing.T) {
 	testing.expect_value(t, dir[64 + 40], ATTRIBUTE_DIRECTORY)
 	testing.expect_value(t, u32_at(dir, 64 + 48), 0)
 	b := u32_at(dir, 128 + 48)
-	testing.expect_value(t, b, 98)
-	testing.expect_value(t, u32_at(image, 512 * 98 + 64 + 48), a)
+	testing.expect_value(t, b, DATA_START + 1)
+	testing.expect_value(t, u32_at(image, 512 * b + 64 + 48), a)
 }
 
 @(test)
@@ -143,15 +151,15 @@ rm_frees_the_chain_and_refilling_reuses_it :: proc(t: ^testing.T) {
 	with_file := slice.clone(read_image(path), context.temp_allocator)
 	expect_ok(t, path, "rm", "/BIG.BIN")
 	after := read_image(path)
-	table := after[512:512 + 2 * 16384]
-	testing.expect(t, slice.equal(table, fresh[512:512 + 2 * 16384]))
+	table := after[512:512 + 2 * SECTOR_COUNT]
+	testing.expect(t, slice.equal(table, fresh[512:512 + 2 * SECTOR_COUNT]))
 	testing.expect_value(t, expect_ok(t, path, "ls", "/"), "")
 	expect_ok(t, path, "put", source, "/BIG.BIN")
 	// The refill differs only in the counter and the entry's stamp, which are 2 instead of 1.
 	refilled := slice.clone(read_image(path), context.temp_allocator)
 	testing.expect_value(t, u32_at(refilled, 32), 2)
-	testing.expect_value(t, u32_at(refilled, 512 * 65 + 44), 2)
-	refilled[32], refilled[512 * 65 + 44] = 1, 1
+	testing.expect_value(t, u32_at(refilled, V2_ROOT + 44), 2)
+	refilled[32], refilled[V2_ROOT + 44] = 1, 1
 	testing.expect(t, slice.equal(refilled, with_file))
 }
 
@@ -204,11 +212,16 @@ errors_leave_the_image_byte_identical :: proc(t: ^testing.T) {
 @(test)
 a_full_disk_and_oversize_files_are_rejected :: proc(t: ^testing.T) {
 	path := new_image("full.img")
-	free_bytes := 16287 * 512
+	free_bytes := DATA_CLUSTERS * 512
 	too_big := host_file("big.bin", pattern(free_bytes + 1))
 	expect_rejected(t, .Error, "space", path, "put", too_big, "/BIG.BIN")
 	exact := host_file("exact.bin", pattern(free_bytes))
 	expect_ok(t, path, "put", exact, "/EXACT.BIN")
+	// The file ends on the last data cluster, FFFD, and the two sectors above it stay reserved.
+	image := read_image(path)
+	testing.expect_value(t, table_entry(image, 65533), CHAIN_END)
+	testing.expect_value(t, table_entry(image, 65534), RESERVED)
+	testing.expect_value(t, table_entry(image, 65535), RESERVED)
 	one := host_file("one.bin", pattern(1))
 	expect_rejected(t, .Error, "space", path, "put", one, "/ONE.BIN")
 	expect_rejected(t, .Error, "space", path, "mkdir", "/D")
@@ -248,7 +261,7 @@ bad_images_and_command_lines_are_refused :: proc(t: ^testing.T) {
 	testing.expect_value(t, failure, Failure.Usage)
 
 	short := host_file("short.img", pattern(4096))
-	expect_rejected(t, .Error, "8 MiB", short, "ls", "/")
+	expect_rejected(t, .Error, "must be 33554432 bytes (32 MiB)", short, "ls", "/")
 	broken := slice.clone(read_image(path), context.temp_allocator)
 	broken[0] = 0
 	bad_magic := host_file("magic.img", broken)
@@ -265,8 +278,7 @@ a_corrupt_chain_is_reported :: proc(t: ^testing.T) {
 	expect_ok(t, path, "put", host_file("in.bin", pattern(1500)), "/F.BIN")
 	image := slice.clone(read_image(path), context.temp_allocator)
 	// Point the chain of the file back at its first cluster.
-	image[512 + 2 * 98] = 97
-	image[512 + 2 * 98 + 1] = 0
+	set_table(image, DATA_START + 1, DATA_START)
 	loop := host_file("loop.img", image)
 	expect_rejected(t, .Error, "corrupt", loop, "get", "/F.BIN", scratch_path("x.bin"))
 }

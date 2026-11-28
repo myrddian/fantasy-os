@@ -30,3 +30,5 @@ The v1 to v3 images and their selection are those of [v7](c-odin-v7.md#native-im
 
 - `load_native` rejects a v4 image that ends above `ram_bytes − 200000h` and leaves the machine unchanged. `native_load_error` gives a host the reason, which names both sizes for such an image.
 - `NATIVE_IMAGE_CAPACITY` is the largest image any machine can load, a v4 image for 256 MiB. A host reads one byte more, so that it reads every loadable file whole.
+
+Superseded by [ABI v12](c-odin-v12.md), which adds the native v5.1 bus profile.

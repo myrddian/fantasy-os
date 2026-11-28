@@ -87,3 +87,7 @@ uses the same calling-program check as `TrapGuard`. It returns 0 and consumes th
 on a successful copy, -1 when no record is pending or -4 for an invalid caller or output range.
 A failed call writes nothing and consumes nothing. Recovery is visible through Lisp debugger
 output, while the last fatal crash record remains available through `crash_report`.
+
+## Disk
+
+[`DiskRead`](kernel-v2.md#disk) is as in v2, on a [FAT v3](../disk/fat-v3.md) disk of 65,536 sectors: it reads sectors 0–65,535, the two unused sectors at the top included, and returns -4 (`KERR_INVALID`) for a sector of 65,536 or more. The kernel mounts only a FAT v3 disk, and every file call keeps its v2 contract on it.

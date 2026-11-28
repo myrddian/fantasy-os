@@ -1,6 +1,6 @@
 #include "fs.h"
 
-/* The block medium driver (spec/devices/mmio-v2.md#block-medium). Each call is one sector
+/* The block medium driver (spec/devices/mmio-v8.md#block-medium). Each call is one sector
  * command, polled to completion with interrupts held off, so a task switch never splits a
  * command. Before the command it waits out a transfer that is still busy and acknowledges a
  * complete or invalid status that an earlier command left, for example one whose task trapped

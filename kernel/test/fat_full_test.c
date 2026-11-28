@@ -5,7 +5,7 @@
 
 #include "../fs.h"
 
-/* Corruption, an exhausted change counter and a full disk (spec/disk/fat-v2.md). They continue
+/* Corruption, an exhausted change counter and a full disk (spec/disk/fat-v3.md). They continue
  * the sequence of fat_test.c, fat_v2_test.c and fat_task_test.c, which
  * tests/integration/kernel/fat.sh replays. The corruption test damages the image through the
  * driver, checks the calls report -8 and change nothing, and restores every byte it changed. */
@@ -100,10 +100,10 @@ static bool disk_read_mounted(void)
 {
     uint8_t *buf = data + 1;
 
-    CHECK(DiskRead(0, buf) == 0 && memcmp(buf, "C32F", 4) == 0 && buf[4] == 2 && buf[5] == 0);
+    CHECK(DiskRead(0, buf) == 0 && memcmp(buf, "C32F", 4) == 0 && buf[4] == 3 && buf[5] == 0);
     CHECK(disk_read(0, &saved) == 0 && memcmp(buf, saved.bytes, SECTOR_BYTES) == 0);
-    CHECK(DiskRead(DISK_SECTORS - 1, buf) == 0);
-    CHECK(DiskRead(DISK_SECTORS, buf) == KERR_INVALID);
+    CHECK(DiskRead(65535u, buf) == 0);
+    CHECK(DiskRead(65536u, buf) == KERR_INVALID);
     CHECK(DiskRead(0xFFFFFFFFu, buf) == KERR_INVALID);
     CHECK(DiskRead(0, NULL) == KERR_INVALID);
     return fat_check(DiskRead(0, (uint8_t *)(RAM_END - SECTOR_BYTES + 1)) == KERR_INVALID, __FILE__,
@@ -151,16 +151,44 @@ bool test_fat_corrupt(void)
     return true;
 }
 
-/* Filling the disk: a write that does not fit changes nothing, and a write over a file needs
- * room for its new chain beside the old one. */
+/* The change counter, from the boot block on the medium. */
+static uint32_t counter(void)
+{
+    uint32_t value = 0;
+    uint32_t i;
+
+    if (disk_read(0, &saved) != 0) {
+        return 0;
+    }
+    for (i = 4; i > 0; i--) {
+        value = value << 8 | saved.bytes[31 + i];
+    }
+    return value;
+}
+
+/* The fill ends on the last data cluster, FFFD: the write one cluster longer would need 65,534. */
+static bool ends_at_top(void)
+{
+    uint32_t sector;
+    uint32_t index;
+    uint32_t first;
+    uint32_t length;
+
+    CHECK(root_entry("FILL.DAT", &sector, &index, &first) && fat_chain_length(first, &length) == 0);
+    return fat_check(fat_cluster_at(first, length - 1) == 65533u, __FILE__, __LINE__);
+}
+
+/* Filling the disk: a write that does not fit changes nothing, the counter included, and a write
+ * over a file needs room for its new chain beside the old one. */
 static bool fill(uint8_t *buf, uint32_t clusters)
 {
     uint32_t size = clusters * SECTOR_BYTES - 100;
+    uint32_t stamps = counter();
 
     fat_pattern(buf, 10, size + 101);
     CHECK(FileWrite("/FILL.DAT", buf, size + 101) == KERR_NO_SPACE && fat_free_count() == clusters);
-    CHECK(FileSize("/FILL.DAT") == KERR_NOT_FOUND);
-    CHECK(FileWrite("/FILL.DAT", buf, size) == 0 && fat_free_count() == 0);
+    CHECK(FileSize("/FILL.DAT") == KERR_NOT_FOUND && counter() == stamps);
+    CHECK(FileWrite("/FILL.DAT", buf, size) == 0 && fat_free_count() == 0 && ends_at_top());
     fat_pattern(data, 11, BUF_BYTES);
     CHECK(FileWrite("/ONE.TXT", data, 1) == KERR_NO_SPACE);
     CHECK(FileSize("/ONE.TXT") == KERR_NOT_FOUND);

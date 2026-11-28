@@ -1,7 +1,7 @@
 #include "fs.h"
 
-/* The boot block and the allocation table (spec/disk/fat-v1.md#allocation-table, unchanged in
- * fat-v2.md). Mounting checks the boot block, hands it to stamp.c for the change counter and
+/* The boot block and the allocation table (spec/disk/fat-v1.md#allocation-table, with the
+ * geometry of fat-v3.md). Mounting checks the boot block, hands it to stamp.c for the change counter and
  * reads the whole table into memory. Every change is made in memory and then
  * written through, one table sector at a time, before the call that made it returns, so the
  * medium always holds the table the kernel uses. Clusters are taken lowest first.
@@ -17,14 +17,15 @@
  * ends only when the call completes (fs.c). */
 
 #define ENTRIES_PER_TABLE_SECTOR (SECTOR_BYTES / 2u)
-#define TABLE_WORDS 8192u    /* DISK_SECTORS / 2, written out: cons32cc folds no constants */
-#define FIRST_PAIR_WORD 49u  /* the word of clusters 98 and 99, the first pair of data clusters */
+#define TABLE_WORDS 32768u   /* DISK_SECTORS / 2, written out: cons32cc folds no constants */
+#define FIRST_PAIR_WORD 145u /* the word of clusters 290 and 291, the first pair of data clusters */
+#define END_PAIR_WORD 32767u /* the word of clusters 65534 and 65535, after the data clusters */
 #define TABLE_SECTOR_WORDS 128u /* SECTOR_BYTES / 4 */
 #define BOOT_WORDS 8u
 
 /* "C32F" as a little-endian word, the version, then the layout's fields. */
 static const uint32_t boot_block[BOOT_WORDS] = {
-    0x46323343u,       2u,
+    0x46323343u,       3u,
     DISK_SECTORS,      FAT_TABLE_START,
     FAT_TABLE_SECTORS, FAT_ROOT_START,
     FAT_ROOT_SECTORS,  FAT_DATA_START,
@@ -47,19 +48,20 @@ static Sector *table_sector(uint32_t s)
 }
 
 /* Counts the free data clusters and finds the lowest, a word (two entries) at a time from
- * clusters 98 and 99, after cluster 97 alone. The usual has-zero test is nonzero whenever a half
- * of the word is 0, so a word that fails it, the common case on a full disk, costs one test. */
+ * clusters 290 and 291, after cluster 289 alone, up to cluster 65533. The usual has-zero test is
+ * nonzero whenever a half of the word is 0, so a word that fails it, the common case on a full
+ * disk, costs one test. */
 static void count_free(void)
 {
     uint32_t w;
 
     free_clusters = 0;
-    lowest_free = DISK_SECTORS;
+    lowest_free = FAT_DATA_END;
     if (table.entries[FAT_DATA_START] == FAT_FREE) {
         free_clusters = 1;
         lowest_free = FAT_DATA_START;
     }
-    for (w = FIRST_PAIR_WORD; w < TABLE_WORDS; w++) {
+    for (w = FIRST_PAIR_WORD; w < END_PAIR_WORD; w++) {
         uint32_t pair = table.words[w];
 
         if (pair == 0) {
@@ -69,7 +71,7 @@ static void count_free(void)
         } else {
             continue;
         }
-        if (lowest_free == DISK_SECTORS) {
+        if (lowest_free == FAT_DATA_END) {
             lowest_free = (pair & 0xFFFFu) == FAT_FREE ? w + w : w + w + 1u;
         }
     }
@@ -101,7 +103,7 @@ static int32_t load(void)
     return 0;
 }
 
-/* Mounts the medium: 0, -8 for a boot block that is not FAT-simple v2, or -5. Until a mount
+/* Mounts the medium: 0, -8 for a boot block that is not FAT-simple v3, or -5. Until a mount
  * succeeds, every file call fails with its result. */
 int32_t fat_mount(void)
 {
@@ -128,7 +130,7 @@ uint32_t fat_next(uint32_t cluster)
 /* Whether cluster lies in the data area. */
 bool fat_is_data(uint32_t cluster)
 {
-    return cluster >= FAT_DATA_START && cluster < DISK_SECTORS;
+    return cluster >= FAT_DATA_START && cluster < FAT_DATA_END;
 }
 
 static void set(uint32_t cluster, uint32_t value)
@@ -164,7 +166,7 @@ int32_t fat_chain_length(uint32_t first, uint32_t *length)
     uint32_t count = 0;
 
     for (;;) {
-        if (cluster < FAT_DATA_START || cluster >= DISK_SECTORS || count == FAT_DATA_CLUSTERS) {
+        if (cluster < FAT_DATA_START || cluster >= FAT_DATA_END || count == FAT_DATA_CLUSTERS) {
             return KERR_CORRUPT;
         }
         count++;
@@ -220,7 +222,7 @@ int32_t fat_allocate(uint32_t count, uint32_t *first)
     if (count > free_clusters) {
         return KERR_NO_SPACE;
     }
-    for (cluster = lowest_free; cluster < DISK_SECTORS && taken < count; cluster++) {
+    for (cluster = lowest_free; cluster < FAT_DATA_END && taken < count; cluster++) {
         if (table.entries[cluster] != FAT_FREE) {
             continue;
         }

@@ -125,3 +125,5 @@ Everything in the [v1 tool section](fat-v1.md#tool) applies, with these addition
 - Invalid names report the rule: 1 to 40 printable ASCII characters (20–7E) other than `/`.
 
 The kernel implements v2 only.
+
+Superseded by [FAT v3](fat-v3.md), which keeps this format on the 32 MiB medium.

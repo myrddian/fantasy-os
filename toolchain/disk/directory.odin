@@ -7,8 +7,9 @@ Directory :: distinct int
 slots_of :: proc(disk: Disk, dir: Directory) -> (slots: [dynamic]Slot, message: string) {
 	slots = make([dynamic]Slot, context.temp_allocator)
 	if dir == 0 {
+		root := SECTOR_BYTES * geometry_of(disk.version).root_start
 		for index in 0 ..< root_entries(disk) {
-			append(&slots, Slot(SECTOR_BYTES * ROOT_START + entry_bytes(disk) * index))
+			append(&slots, Slot(root + entry_bytes(disk) * index))
 		}
 		return slots, ""
 	}

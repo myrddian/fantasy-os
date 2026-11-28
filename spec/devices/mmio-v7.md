@@ -48,3 +48,5 @@ an unaligned word, even if other parts of the request resemble a refusal.
 Empty input DATA and empty inbound mailbox DATA reads still succeed with zero. Disk invalid
 LBA status remains a device status on a legal COMMAND write. A legal BLIT_START still returns
 READY when it publishes a device-specific rejection through BLIT_STATUS.
+
+Superseded by [peripherals v8](mmio-v8.md), which grows the block medium to 32 MiB.

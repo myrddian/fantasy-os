@@ -282,10 +282,13 @@ expect_exit() {
 }
 mcp_binary=$1
 head -c 100 /dev/zero > "$dir/unaligned.img"
-head -c 8389120 /dev/zero > "$dir/oversize.img"
+head -c 10485760 /dev/zero > "$dir/odd.img"
+head -c 33554944 /dev/zero > "$dir/oversize.img"
+sizes="but it must be 33554432 bytes (32 MiB)"
 expect_exit 1 "absent.img" --disk "$dir/absent.img"
-expect_exit 1 "sector-aligned" --disk "$dir/unaligned.img"
-expect_exit 1 "sector-aligned" "$disk_program" --disk "$dir/oversize.img"
+expect_exit 1 "is 100 bytes, $sizes" --disk "$dir/unaligned.img"
+expect_exit 1 "is 10485760 bytes, $sizes" --disk "$dir/odd.img"
+expect_exit 1 "is more than 33554432 bytes, $sizes" "$disk_program" --disk "$dir/oversize.img"
 expect_exit 2 "Usage" --disk
 expect_exit 2 "Usage" "$disk_program" --disk "$dir/formatted.img" --disk "$dir/formatted.img"
 expect_exit 2 "Usage" "$disk_program" "$disk_program"
@@ -297,4 +300,5 @@ expect_exit 1 "absent.img" --disk "$dir/absent.img" --disk-out "$dir/unwritten.i
 expect_exit 1 "missing-dir" --disk "$dir/formatted.img" --disk-out "$dir/missing-dir/out.img"
 [ ! -e "$dir/unwritten.img" ]
 "$1" --disk-out "$dir/exported.img" --disk "$dir/formatted.img" </dev/null
+# The export is the whole 32 MiB medium.
 cmp "$dir/formatted.img" "$dir/exported.img"

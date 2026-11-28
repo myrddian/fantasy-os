@@ -93,7 +93,7 @@ A task may hold up to 64 runs of the pool's pages: its heap's [first run](#task-
 
 `I32 DiskRead(U32 sector, U8 *buf)` copies sector `sector` of the mounted disk, 512 bytes, into buf, for a checker such as `fsck`. It is the one raw view of the medium, and it is read-only: there is no `DiskWrite`, and every change goes through the [file calls](kernel-v1.md#files-and-directories).
 
-- It returns 0, -4 (`KERR_INVALID`) for a sector at or past the disk's end, 16,384 for [FAT v2](../disk/fat-v2.md), or for a buf that is NULL or whose 512 bytes do not lie inside RAM, `00000000` to `T − 1`, and -8 (`KERR_CORRUPT`) when no disk is mounted, because the last mount failed. A failed transfer is -5 (`KERR_IO`), as for the file calls. The checks of the sector and of buf come first, so -4 wins over -8. buf needs no alignment.
+- It returns 0, -4 (`KERR_INVALID`) for a sector at or past the disk's end, 16,384 for [FAT v2](../disk/fat-v2.md) (65,536 for FAT v3, [kernel v3](kernel-v3.md#disk)), or for a buf that is NULL or whose 512 bytes do not lie inside RAM, `00000000` to `T − 1`, and -8 (`KERR_CORRUPT`) when no disk is mounted, because the last mount failed. A failed transfer is -5 (`KERR_IO`), as for the file calls. The checks of the sector and of buf come first, so -4 wins over -8. buf needs no alignment.
 - It holds the file system lock that serialises the file calls, so it never runs during one, and it sees the medium as the last file call left it: the kernel writes each change, the allocation table included, through to the medium before the call that made it returns.
 - On any error nothing is written to buf.
 

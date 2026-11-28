@@ -35,3 +35,5 @@ enabled and a zero clock latch. Older container versions still fail to restore. 
 before replacing machine state. RAM, disk, device state, and video and audio state follow
 their prior rules. A CONS-32 machine snapshot contains the CPU, RAM, ROM and devices. A Lisp
 band stores Lisp state under its own format.
+
+Superseded by [format v11](format-v11.md), which carries the 32 MiB block medium.

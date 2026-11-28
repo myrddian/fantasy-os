@@ -6,7 +6,7 @@ Bus memory v5 extends [v4](memory-v4.md) with a RAM size that the board sets, as
 | --- | --- | --- | --- |
 | `00000000` to `RAM_SIZE − 1` | RAM | Read and write | 1 |
 | `RAM_SIZE` to `EFFFFFFF` | Unmapped | None | 0, returns ERROR |
-| `F0000000–F005FFFF` | [Memory-mapped devices](../devices/mmio-v6.md) | Per device | 0 |
+| `F0000000–F005FFFF` | [Memory-mapped devices](../devices/mmio-v8.md) | Per device | 0 |
 | `F0100000–F02FFFFF` | [Graphics memory window](memory-v4.md), with its Copper banks and scratch | Per region | 1 |
 | `FFFE0000–FFFFFFFF` | 128 KiB ROM | Read | 2 |
 | All other addresses | Unmapped | None | 0, returns ERROR |

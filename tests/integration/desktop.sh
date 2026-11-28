@@ -44,7 +44,7 @@ cmp "$scratch/source.img" "$scratch/out.img" || fail "exported medium differs"
 
 # The devices demo writes sector 2, and --disk-out exports it on exit.
 "$desktop" --once --disk "$scratch/source.img" --disk-out "$scratch/written.img" "$writer" > /dev/null
-[ "$(wc -c < "$scratch/written.img" | tr -d ' ')" = 8388608 ] || fail "exported size"
+[ "$(wc -c < "$scratch/written.img" | tr -d ' ')" = 33554432 ] || fail "exported size"
 [ "$(od -An -tx1 -j 1024 -N 4 "$scratch/written.img" | tr -d ' \n')" = 44332211 ] || fail "sector 2 not exported"
 cmp "$scratch/source.img" "$scratch/written.img" > /dev/null && fail "the write left no trace"
 
@@ -64,7 +64,8 @@ done
 
 head -c 100 /dev/zero > "$scratch/unaligned.img"
 expect_exit 1 "absent.img" --once --disk "$scratch/absent.img" "$program"
-expect_exit 1 "sector-aligned" --once --disk "$scratch/unaligned.img" "$program"
+expect_exit 1 "is 100 bytes, but it must be 33554432 bytes (32 MiB)" \
+    --once --disk "$scratch/unaligned.img" "$program"
 expect_exit 2 "Usage" --once --disk-out "$scratch/out.img" "$program"
 expect_exit 2 "Usage" --once --disk "$scratch/source.img"
 expect_exit 2 "Usage" --once --disk "$scratch/source.img" --disk "$scratch/source.img" "$program"

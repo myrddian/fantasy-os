@@ -87,7 +87,7 @@ stop_desktop() {
     desktop_pid=
     [ ! -e "$socket" ] || fail 'the desktop left its socket behind'
     [ "$(wc -c < "$scratch/screen.ppm" | tr -d '[:space:]')" = 921615 ] || fail 'missing desktop frame'
-    [ "$(wc -c < "$1" | tr -d '[:space:]')" = 8388608 ] || fail 'incomplete desktop disk export'
+    [ "$(wc -c < "$1" | tr -d '[:space:]')" = 33554432 ] || fail 'incomplete desktop disk export'
 }
 
 # Wait for the response to this input. A prompt left on screen by the previous command is stale.

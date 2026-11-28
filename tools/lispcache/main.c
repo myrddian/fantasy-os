@@ -23,17 +23,23 @@ static bool write_cache(const char *path, const ModuleBuffer *module)
 
 int main(int argc, char **argv)
 {
-    if (argc != 3) {
-        fputs("Usage: cons32-lispcache compiler|/LISP/SOURCE.LSP OUTPUT\n", stderr);
+    bool application = argc == 4 && strcmp(argv[1], "--demo") == 0;
+    if (argc != 3 && !application) {
+        fputs("Usage: cons32-lispcache compiler|/LISP/SOURCE.LSP OUTPUT\n"
+              "       cons32-lispcache --demo SOURCE OUTPUT\n", stderr);
         return 2;
     }
     lisp_host_arena = calloc(1, HOST_RAM_BYTES);
     LispWorld world;
     ModuleBuffer module = {0};
-    const char *input = strcmp(argv[1], "compiler") == 0 ? NULL : argv[1];
+    const char *input = application ? argv[2] : argv[1];
+    const char *output = argv[application ? 3 : 2];
+    if (!application && strcmp(input, "compiler") == 0) {
+        input = NULL;
+    }
     bool ready = lisp_host_arena != NULL && lisp_init_unpinned(&world, LISP_PAIR_PAGES);
-    bool built = ready && lisp_host_compile_module(&world, input, &module);
-    bool written = built && write_cache(argv[2], &module);
+    bool built = ready && lisp_host_compile_module(&world, input, application, &module);
+    bool written = built && write_cache(output, &module);
     if (!written) {
         fprintf(stderr, "cons32-lispcache: %s\n", !ready ? "cannot allocate seed arenas" :
                 !built && world.error != NULL ? world.error : "cannot write compiler module");

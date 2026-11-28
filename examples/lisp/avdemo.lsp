@@ -3,7 +3,7 @@
 (setq *av-drawing* nil)
 (setq *av-playing* nil)
 
-; End the seed runtime loops through their surrounding condition handlers.
+; End the worker loops through their surrounding condition handlers.
 (defun av-check-stop ()
   (when *av-stop*
     (error (make-condition 'control-error :report "Demo stopped"))))
@@ -23,7 +23,8 @@
   :graphics-closed)
 
 (defun av-sound-wait ()
-  (%sleep 10))
+  (unless (device-call :snd-await)
+    (%sleep 10)))
 
 (defun av-sound ()
   (device-call :snd-init)

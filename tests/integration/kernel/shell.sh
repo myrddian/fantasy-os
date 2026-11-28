@@ -90,6 +90,9 @@ expect_lines 6 '/> cat /README.TXT' '/>' "CONS-32 system disk" "" \
     "CC finds the system headers in /SYS/INCLUDE. /SRC/T is a project to try:" \
     "cd /SRC/T, then run MAKE, then run ./HELLO." \
     "File tools: run LS -l, run CP SRC DST, run MV SRC DST, run RM -r, run MKDIR -p." "" \
+    "run lisp     Open the native Lisp REPL" "run robolisp Play native Lisp Robo-Soccer" \
+    "run maze     Text maze, first-person 3D, Star Seeker, or graphics and sound" \
+    "run more /DEMO/README.TXT lists the demos." "" \
     "run copper  Play Copper Steps" "run synth   Play the synth demo" "run modplay Choose a MOD file" \
     "run copblit Rainbow Copper, wobbling logo and a Blitter-filled vector demo" \
     "            Press Q or Ctrl-C to return to the shell."

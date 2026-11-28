@@ -1,0 +1,16 @@
+CONS-32 demos
+
+run robolisp  Native Lisp Robo-Soccer with a live genetic tournament and music.
+run maze      Native Lisp menu for text maze evolution, first-person 3D,
+              Star Seeker sprites and music, and graphics/sound workers.
+run lisp      Native Lisp REPL.
+
+For the graphical maze, Space starts or pauses, R restarts, and Q exits.
+For the graphics and sound workers, enter (av-stop) at the Lisp prompt.
+Demo sources and compiled modules are in /DEMO/LISP.
+
+run copper    Copper Steps MOD
+run synth     Synth and envelopes
+run copblit   Copper and Blitter showcase
+run gfxdesk   Graphics desktop showcase
+run gfxpanel  Graphics panel showcase

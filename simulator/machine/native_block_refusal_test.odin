@@ -184,3 +184,45 @@ v5_1_nested_refusal_keeps_the_first_frame_cause :: proc(t: ^testing.T) {
 	testing.expect(t, found && frame.reason == 14 && frame.fault_address == TIMER0_VALUE &&
 		present && cause == 0x101)
 }
+
+// Flagged refusals on the last unit of a chunk, and in the byte loops: each consumes the three
+// operands and returns the exact count outstanding, the refused unit included. TIMER0_VALUE,
+// the word after TIMER0_PERIOD, refuses stores, and so does IRQ PENDING, the word after font
+// RAM, to the byte loops. IRQ_ACK refuses loads.
+@(test)
+v6_flagged_refusal_counts_at_chunk_end_and_in_byte_loops :: proc(t: ^testing.T) {
+	Refusal :: struct {
+		dst, source, count, opcode, result: u32,
+	}
+	FONT_END :: u32(0xf005a000)
+	cases := [?]Refusal{
+		{TIMER0_PERIOD, 56, 2, 0x40, 1},               // FILLW, the chunk's last unit
+		{TIMER0_PERIOD, BLOCK_BUFFER, 2, 0x3e, 1},     // MOVEW, the chunk's last unit
+		{FONT_END - 2, BLOCK_BUFFER, 3, 0x3f, 1},      // MOVEB, the chunk's last unit
+		{FONT_END - 3, BLOCK_BUFFER, 5, 0x3f, 2},      // MOVEB, mid-chunk
+		{BLOCK_BUFFER, IRQ_ACK, 3, 0x3f, 3},           // MOVEB, a refused load
+		{FONT_END - 2, 0x5a, 3, 0x41, 1},              // FILLB, the chunk's last unit
+		{FONT_END - 3, 0x5a, 5, 0x41, 2},              // FILLB, mid-chunk
+	}
+	for entry, index in cases {
+		system: Machine
+		if !testing.expect(t, init(&system)) {
+			return
+		}
+		defer destroy(&system)
+		b := Builder{}
+		poke(&b, 0x12345678, BLOCK_BUFFER)
+		poke(&b, 0x9abcdef0, BLOCK_BUFFER + 4)
+		lit(&b, 0)
+		with(&b, .WRCTX, 14)
+		emit_block(&b, entry.dst, entry.source, entry.count, entry.opcode)
+		op(&b, .HALT)
+		state := run_native(t, &system, finish(&b))
+		testing.expectf(t, state.phase == .Halted && state.native.tos == entry.result,
+		                "case %d: phase %v result %d", index, state.phase, state.native.tos)
+		testing.expectf(t, state.native.dsp == 0x00f00000 - 4, "case %d: dsp %08X", index,
+		                state.native.dsp)
+		testing.expectf(t, state.native.fault_count == 1, "case %d: %d refusals", index,
+		                state.native.fault_count)
+	}
+}

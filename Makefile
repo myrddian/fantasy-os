@@ -37,7 +37,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-video test-gfx-demos \
         test-libsnd test-block-access test-device-profile bench-libc-profile bench-native-profile \
         test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
-        test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions test-lisp-band \
+        test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-native-cache test-lisp-demos test-lisp-conditions test-lisp-band \
         test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
         test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
@@ -608,6 +608,16 @@ LISP_SEED = system/lisp/seed/seed.lsp
 LISP_MEDIA = system/lisp/media/GFX.LSP system/lisp/media/SND.LSP
 LISP_DEVICE_SOURCES = $(wildcard system/lisp/device/*.c system/lisp/device/*.HC)
 LISP_DEVICE_HEADERS = $(wildcard system/lisp/device/*.h)
+LISP_EXAMPLES = examples/lisp
+LISP_DEMO_BUILD = build/lisp-demos
+LISP_ROBO = $(LISP_EXAMPLES)/robo-soccer
+LISP_DEMO_OBJECTS = build/programs/MAZE build/programs/ROBOLISP
+LISP_DEMO_MODULES = $(addprefix $(LISP_DEMO_BUILD)/,MAZE.C32M VIEWS.C32M ROBO.C32M AV.C32M)
+LISP_DEMO_SOURCE = $(addprefix $(LISP_DEMO_BUILD)/,MAZE.LSP VIEWS.LSP ROBO.LSP AV.LSP)
+LISP_DEMO_COMMON = $(LISP_SOURCES) $(LISP_HEADERS) $(LISP_DEVICE_SOURCES) $(LISP_DEVICE_HEADERS) \
+                   $(LISP_EXAMPLES)/build-demo-runtime.sh $(LISP_EXAMPLES)/demo-start.c \
+                   $(LISP_EXAMPLES)/demo-start.h $(KERNEL_HEADERS) build/cons32cc build/cons32-ld \
+                   build/libc.o build/libgfx.o build/libsnd.o
 
 # Every program on the disk is compiled by cons32cc into build/system-objs or build/tst-objs, then
 # linked by cons32-ld with the C library into build/programs or build/tst. Each test program
@@ -776,15 +786,57 @@ build/PRE.B2: build/cons32-lispcache $(LISP_COMPILER)
 build/COND.B2: build/cons32-lispcache $(LISP_COMPILER)
 	$< /LISP/CONDITIONS.LSP $@.tmp && mv $@.tmp $@
 
+$(LISP_DEMO_BUILD): | build
+	mkdir -p $@
+
+$(LISP_DEMO_BUILD)/SCENE.LSP: $(LISP_EXAMPLES)/maze-3d-assets.py $(LISP_EXAMPLES)/maze-cute-assets.py | $(LISP_DEMO_BUILD)
+	python3 $(LISP_EXAMPLES)/maze-3d-assets.py $@.tmp
+	python3 $(LISP_EXAMPLES)/maze-cute-assets.py >> $@.tmp
+	mv $@.tmp $@
+
+$(LISP_DEMO_BUILD)/VIEWS.LSP: $(LISP_EXAMPLES)/maze-3d.lsp $(LISP_EXAMPLES)/maze-cute.lsp \
+                           $(LISP_DEMO_BUILD)/SCENE.LSP | $(LISP_DEMO_BUILD)
+	cat $^ > $@.tmp && mv $@.tmp $@
+
+$(LISP_DEMO_BUILD)/ROBO.LSP: $(LISP_EXAMPLES)/maze-gp.lsp $(LISP_ROBO)/training.lsp | $(LISP_DEMO_BUILD)
+	cat $^ > $@.tmp && mv $@.tmp $@
+
+$(LISP_DEMO_BUILD)/MAZE.LSP: $(LISP_EXAMPLES)/maze-gp.lsp | $(LISP_DEMO_BUILD)
+	cp $< $@.tmp && mv $@.tmp $@
+
+$(LISP_DEMO_BUILD)/AV.LSP: $(LISP_EXAMPLES)/avdemo.lsp | $(LISP_DEMO_BUILD)
+	cp $< $@.tmp && mv $@.tmp $@
+
+$(LISP_DEMO_MODULES): $(LISP_DEMO_BUILD)/%.C32M: $(LISP_DEMO_BUILD)/%.LSP \
+                     build/cons32-lispcache $(LISP_COMPILER)
+	build/cons32-lispcache --demo $< $@.tmp && mv $@.tmp $@
+
+build/programs/MAZE: $(LISP_DEMO_COMMON) $(wildcard $(LISP_EXAMPLES)/maze-*.c $(LISP_EXAMPLES)/maze-*.h)
+	mkdir -p $(@D)
+	sh $(LISP_EXAMPLES)/build-demo-runtime.sh maze $@.tmp && mv $@.tmp $@
+
+build/programs/ROBOLISP: $(LISP_DEMO_COMMON) $(wildcard $(LISP_ROBO)/*.c $(LISP_ROBO)/*.h $(LISP_ROBO)/*.py)
+	mkdir -p $(@D)
+	sh $(LISP_EXAMPLES)/build-demo-runtime.sh robo $@.tmp && mv $@.tmp $@
+
 build/system.img: $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_PROGRAMS) system/README.TXT system/BOOT.CFG build/cons32-disk \
                   build/libc.o build/libgfx.o build/libsnd.o build/test.mod build/programs/CC build/programs/LD build/programs/MAKE \
                   $(SYS_INCLUDE_FILES) $(SYS_HELP_FILES) $(SRC_T_FILES) $(SRC_T_INC_FILES) $(LISP_SEED) $(LISP_COMPILER) \
-                  build/lisp-av-demo.lsp $(LISP_MEDIA) $(LISP_CACHE)
+                  build/lisp-av-demo.lsp $(LISP_MEDIA) $(LISP_CACHE) $(LISP_DEMO_OBJECTS) \
+                  $(LISP_DEMO_MODULES) $(LISP_DEMO_SOURCE) $(LISP_EXAMPLES)/demo-index.txt
 	rm -f $@.tmp
 	build/cons32-disk $@.tmp format
 	build/cons32-disk $@.tmp mkdir /BIN
 	build/cons32-disk $@.tmp mkdir /BIN/TST
 	build/cons32-disk $@.tmp mkdir /DEMO
+	build/cons32-disk $@.tmp mkdir /DEMO/LISP
+	build/cons32-disk $@.tmp put $(LISP_EXAMPLES)/demo-index.txt /DEMO/README.TXT
+	for f in $(LISP_DEMO_OBJECTS); do \
+		build/cons32-disk $@.tmp put "$$f" "/DEMO/$$(basename "$$f")" || exit 1; \
+	done
+	for f in $(LISP_DEMO_MODULES) $(LISP_DEMO_SOURCE); do \
+		build/cons32-disk $@.tmp put "$$f" "/DEMO/LISP/$$(basename "$$f")" || exit 1; \
+	done
 	build/cons32-disk $@.tmp mkdir /MUSIC
 	build/cons32-disk $@.tmp mkdir /LISP
 	build/cons32-disk $@.tmp put $(LISP_SEED) /LISP/SEED.LSP
@@ -840,7 +892,7 @@ build/system.img: $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_PROGRAMS) 
 	done
 	mv $@.tmp $@
 
-build/lisp-av-demo.lsp: examples/lisp/avdemo.lsp examples/lisp/avprofile.lsp | build
+build/lisp-av-demo.lsp: examples/lisp/avdemo.lsp | build
 	cat $^ > $@.tmp
 	mv $@.tmp $@
 
@@ -1110,7 +1162,7 @@ test: check test-core test-mcp test-microcode test-memory test-native test-disk 
       test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions test-lisp-media test-lisp-packed-module
 
 
-test-slow: test-kernel-slow test-lisp-band
+test-slow: test-kernel-slow test-lisp-band test-lisp-demos
 
 test-lisp: test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions
 
@@ -1132,6 +1184,9 @@ test-lisp-compiler-seed: build/cons32-mcp build/kernel.c32n build/cons32-disk bu
 
 test-lisp-native-cache: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/lisp_compiler.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img cache
+
+test-lisp-demos: build/cons32-mcp build/kernel.c32n build/system.img
+	python3 tests/integration/lisp_demos.py build/cons32-mcp build/kernel.c32n build/system.img
 
 test-lisp-devices: build/cons32-mcp build/kernel.c32n build/cons32-disk build/lisp-device.img
 	sh tests/integration/lisp_devices.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \

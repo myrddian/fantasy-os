@@ -48,7 +48,7 @@ static FILE *open_source(const char *path)
 {
     static const char prefix[] = "/LISP/";
     if (strncmp(path, prefix, sizeof(prefix) - 1) != 0) {
-        return NULL;
+        return fopen(path, "rb");
     }
     const char *name = path + sizeof(prefix) - 1;
     if (strchr(name, '/') != NULL) {

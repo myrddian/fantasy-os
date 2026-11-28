@@ -6,7 +6,7 @@ This checkout implements the CPU v1 microprocessor with interrupts, a virtual ma
 
 ## Build and run
 
-The reference configuration is macOS arm64 with Xcode 27.2 (27B52), Apple Clang 21.0.0 (clang-2100.4.1.1), Odin `dev-2026-06:285f6d87b` and GNU Make 3.81. Protocol tests use jq 1.7.1. Compatible toolchains can be selected with `CC`, `AR` and `ODIN`. The desktop target also needs `sdl2-config` and a system SDL2-compatible library. The core builds without SDL2.
+The reference configuration is macOS arm64 with Xcode 27.2 (27B52), Apple Clang 21.0.0 (clang-2100.4.1.1), Odin `dev-2026-06:285f6d87b` and GNU Make 3.81. Protocol tests use jq 1.7.1. Compatible toolchains can be selected with `CC`, `AR` and `ODIN`. The desktop target also needs `sdl2-config` and a system SDL2-compatible library. The core builds without SDL2. The system disk build also uses Python 3 to generate demo art and music.
 
 ```sh
 make
@@ -50,26 +50,20 @@ run lisp
 
 The system image includes the compiler, prelude, and conditions caches built from this checkout.
 At `LISP>`, enter `(+ 20 22)` to get `42`. Type `:quit` to return to the guest shell.
-Use `run lisp --seed` for an interpreted session.
+Use `run lisp --seed` for compiler bootstrap and maintenance.
 
-### Robo-Soccer with the native Lisp compiler
+### Lisp demos on the system disk
 
-[Build the Robo-Soccer disk](examples/lisp/robo-soccer/README.md) from this checkout.
-At the guest shell, enter `run robolisp` to start the visual demo with the compiled trainer.
+At the guest shell, use `run robolisp` for [Robo-Soccer](examples/lisp/robo-soccer/README.md),
+or `run maze` for the [native Lisp demo menu](examples/lisp/README.md). The menu includes
+text maze evolution, first-person 3D, Star Seeker sprites and music, and a concurrent
+graphics and sound demo. `run more /DEMO/README.TXT` lists the bundled demos.
 
 ### Lisp graphics and sound
 
-Run `make demo-lisp-av` to open the desktop with the packed v6 kernel and system disk.
-At the guest shell prompt, load the demo.
-
-```text
-run lisp --seed /LISP/AVDEMO.LSP
-```
-
-At `LISP>`, enter `(av-start)`. A Lisp worker animates the raster while another plays the
-included MOD with a resident sample effect. The REPL remains available while they run.
-Enter `(av-stop)` to close both sessions, then `:quit` to return to the shell. Closing the desktop
-exports the guest disk to `build/lisp-av-session.img`.
+Choose option 4 in the `run maze` menu. One native Lisp worker animates the raster while
+another plays the included MOD with a resident sample effect. The REPL remains available
+while they run. Enter `(av-stop)` to close both sessions, then `:quit` to return to the shell.
 
 The demo opens the 640 × 480 text-overlay mode so the prompt stays visible. A program can
 select the default buffered 1024 × 768 raster with `(device-call :gfx-open 0 0)`.
@@ -81,16 +75,14 @@ compile with `run CC` and pass the device libraries they use to `run LD`.
 
 ### Use the Lisp graphics and sound modules
 
-Enter `run lisp --seed` at the guest shell.
-Load the two source modules at the Lisp prompt.
+Enter `run lisp` at the guest shell. Load the two source modules at the native Lisp prompt.
 
 ```text
 :load /LISP/GFX.LSP
 :load /LISP/SND.LSP
 ```
 
-The guest shell also accepts `run lisp --seed /LISP/GFX.LSP /LISP/SND.LSP`. Loading installs
-functions. Open a session when the program is ready to use its device.
+Loading compiles and installs the definitions. Open a session when the program is ready to use its device.
 
 ```lisp
 (gfx-open :buffered-640 :text-overlay)

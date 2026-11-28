@@ -1,0 +1,18 @@
+; Fixed population and deterministic synthetic fitness isolate the trainer's Lisp work.
+(defparameter *rs-probe-pop*
+  (vector (vector 'chase 6 0 1 'initial)
+          (vector '(aligned kick guard) 4 -2 3 'initial)
+          (vector '(near-sidewall kick intercept) 14 4 3 'mutation)
+          (vector '(ball-up (crowded wait (ball-up chase line-up)) chase) 8 -2 7 'immigrant)
+          (vector 'line-up 6 0 1 'initial)
+          (vector '(ball-near chase kick) 10 2 3 'initial)
+          (vector '(behind-ball wing-up wing-down) 4 -2 3 'initial)
+          (vector 'intercept 8 2 1 'initial)))
+(defun rs-evaluate (tree) (vector (mz-nodes tree) 0))
+(defun rs-cache-probe ()
+  (setq *rs-rng* 103)
+  (let ((result nil))
+    (dotimes (i 2) (setq result (cons (rs-breed *rs-probe-pop*) result)))
+    (list *rs-rng* (reverse result))))
+(setq *rs-cache* (make-hash-table :test 'equal))
+(rs-cache-probe)

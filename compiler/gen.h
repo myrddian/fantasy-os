@@ -89,6 +89,7 @@ void gen_branch_false(Gen *g, Node *n, int label);
 /* codegen_ops.c */
 void gen_convert(Gen *g, const Type *from, const Type *to);
 void gen_binop(Gen *g, NodeKind kind, const Type *type);
+void gen_rhs_op(Gen *g, Node *binary);
 void gen_add_const(Gen *g, uint32_t v);
 
 /* codegen_lvalue.c */

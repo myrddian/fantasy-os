@@ -1,24 +1,82 @@
 #include "execution.h"
 
+/* Symbol flags above bit 15 are reserved for the builtin cache. Bands save only LISP_SPECIAL. */
+#define SYNTAX_SHIFT 8u
+#define SYNTAX_MASK 255u
+
+enum LispSyntax {
+    SYNTAX_CALL = 1,
+    SYNTAX_QUOTE,
+    SYNTAX_QUASIQUOTE,
+    SYNTAX_LAMBDA,
+    SYNTAX_FUNCTION,
+    SYNTAX_DEFUN,
+    SYNTAX_DEFMACRO,
+    SYNTAX_NATIVE_ONLY,
+    SYNTAX_FIRST_FRAME
+};
+
 typedef struct LispForm {
     const char *name;
     LispFrameKind kind;
     uint32_t mode;
+    bool native;
 } LispForm;
 
 static const LispForm forms[] = {
-    {"IF", FRAME_IF, 0}, {"PROGN", FRAME_SEQUENCE, 0},
-    {"LET", FRAME_LET, 0}, {"LET*", FRAME_LET, 1},
-    {"MULTIPLE-VALUE-LIST", FRAME_MULTIPLE_LIST, 0},
-    {"SETQ", FRAME_SETQ, 0}, {"DEFVAR", FRAME_SPECIAL, 0}, {"DEFPARAMETER", FRAME_SPECIAL, 1},
-    {"DOTIMES", FRAME_LOOP, 1}, {"DOLIST", FRAME_LOOP, 0},
-    {"%DOTIMES", FRAME_LOOP, 1}, {"%DOLIST", FRAME_LOOP, 0},
-    {"%DOTIMES-BLOCK", FRAME_LOOP, 1}, {"%DOLIST-BLOCK", FRAME_LOOP, 0},
-    {"OR", FRAME_BOOLEAN, 0}, {"AND", FRAME_BOOLEAN, 1},
-    {"%OR", FRAME_BOOLEAN, 0}, {"%AND", FRAME_BOOLEAN, 1},
-    {"WHEN", FRAME_WHEN, 0}, {"UNLESS", FRAME_WHEN, 1},
-    {"COND", FRAME_COND, 0}, {"%COND", FRAME_COND, 0},
+    {"IF", FRAME_IF, 0, false}, {"PROGN", FRAME_SEQUENCE, 0, false},
+    {"LET", FRAME_LET, 0, false}, {"LET*", FRAME_LET, 1, false},
+    {"MULTIPLE-VALUE-LIST", FRAME_MULTIPLE_LIST, 0, false},
+    {"SETQ", FRAME_SETQ, 0, false}, {"DEFVAR", FRAME_SPECIAL, 0, false},
+    {"DEFPARAMETER", FRAME_SPECIAL, 1, false},
+    {"DOTIMES", FRAME_LOOP, 1, true}, {"DOLIST", FRAME_LOOP, 0, true},
+    {"%DOTIMES", FRAME_LOOP, 1, false}, {"%DOLIST", FRAME_LOOP, 0, false},
+    {"%DOTIMES-BLOCK", FRAME_LOOP, 1, true}, {"%DOLIST-BLOCK", FRAME_LOOP, 0, true},
+    {"OR", FRAME_BOOLEAN, 0, false}, {"AND", FRAME_BOOLEAN, 1, false},
+    {"%OR", FRAME_BOOLEAN, 0, false}, {"%AND", FRAME_BOOLEAN, 1, false},
+    {"WHEN", FRAME_WHEN, 0, false}, {"UNLESS", FRAME_WHEN, 1, false},
+    {"COND", FRAME_COND, 0, false}, {"%COND", FRAME_COND, 0, false},
 };
+
+static uint32_t classify(LispWorld *world, LispValue op)
+{
+    static const char *names[] = {"QUOTE", "QUASIQUOTE", "LAMBDA", "FUNCTION", "DEFUN", "DEFMACRO"};
+    static const char *native_only[] = {
+        "FLET", "LABELS", "BLOCK", "RETURN", "RETURN-FROM", "TAGBODY", "GO",
+        "CATCH", "THROW", "UNWIND-PROTECT", "LOOP", "%LOOP-BLOCK"
+    };
+
+    for (uint32_t i = 0; i < sizeof(forms) / sizeof(forms[0]); i++) {
+        if (lisp_named(world, op, forms[i].name)) {
+            return SYNTAX_FIRST_FRAME + i;
+        }
+    }
+    for (uint32_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        if (lisp_named(world, op, names[i])) {
+            return SYNTAX_QUOTE + i;
+        }
+    }
+    for (uint32_t i = 0; i < sizeof(native_only) / sizeof(native_only[0]); i++) {
+        if (lisp_named(world, op, native_only[i])) {
+            return SYNTAX_NATIVE_ONLY;
+        }
+    }
+    return SYNTAX_CALL;
+}
+
+static uint32_t syntax_of(LispWorld *world, LispValue op)
+{
+    LispValue *symbol = lisp_object(world, op, LISP_SYMBOL);
+    if (symbol == NULL || symbol[LISP_SYM_PACKAGE] != LISP_USER_PACKAGE) {
+        return SYNTAX_CALL;
+    }
+    uint32_t syntax = (symbol[LISP_SYM_FLAGS] >> SYNTAX_SHIFT) & SYNTAX_MASK;
+    if (syntax == 0) {
+        syntax = classify(world, op);
+        symbol[LISP_SYM_FLAGS] |= syntax << SYNTAX_SHIFT;
+    }
+    return syntax;
+}
 
 static LispValue eval_function(LispWorld *world, LispValue args, LispValue environment)
 {
@@ -36,71 +94,58 @@ static LispValue eval_function(LispWorld *world, LispValue args, LispValue envir
     return lisp_function(world, target);
 }
 
-static bool declared_binding(LispWorld *world, LispValue op, LispValue operands)
+static bool declared_binding(LispWorld *world, LispValue operands)
 {
-    if (!(lisp_named(world, op, "LET") || lisp_named(world, op, "LET*"))) {
-        return false;
-    }
     LispValue discarded, form, declaration;
     return lisp_take(world, &operands, &discarded) &&
            lisp_take(world, &operands, &form) &&
            lisp_take(world, &form, &declaration) && lisp_named(world, declaration, "DECLARE");
 }
 
-static bool native_scope(LispWorld *world, LispValue op, LispValue operands)
+static void eval_frame(LispWorld *world, LispFrame *frame, const LispForm *form, LispValue operands)
 {
-    static const char *names[] = {
-        "FLET", "LABELS", "BLOCK", "RETURN", "RETURN-FROM", "TAGBODY", "GO",
-        "CATCH", "THROW", "UNWIND-PROTECT", "LOOP", "DOTIMES", "DOLIST",
-        "%LOOP-BLOCK", "%DOTIMES-BLOCK", "%DOLIST-BLOCK"
-    };
-    if (world->loading_seed) {
-        return false;
+    if (!world->loading_seed &&
+        (form->native || (form->kind == FRAME_LET && declared_binding(world, operands))) &&
+        lisp_native_definitions(world)) {
+        lisp_native_form(world, frame, frame->slots[0]);
+        return;
     }
-    if (declared_binding(world, op, operands)) {
-        return lisp_native_definitions(world);
-    }
-    for (uint32_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
-        if (lisp_named(world, op, names[i])) {
-            return lisp_native_definitions(world);
-        }
-    }
-    return false;
+    lisp_frame_begin(world, frame, form->kind, operands, frame->slots[1]);
+    frame->mode = form->mode;
 }
 
 static void eval_list(LispWorld *world, LispProcess *process, LispFrame *frame,
                       LispValue op, LispValue operands)
 {
     LispValue env = frame->slots[1];
-    if (native_scope(world, op, operands)) {
+    uint32_t syntax = syntax_of(world, op);
+    if (syntax >= SYNTAX_FIRST_FRAME) {
+        eval_frame(world, frame, &forms[syntax - SYNTAX_FIRST_FRAME], operands);
+        return;
+    }
+    if (syntax == SYNTAX_NATIVE_ONLY && !world->loading_seed && lisp_native_definitions(world)) {
         lisp_native_form(world, frame, frame->slots[0]);
         return;
     }
-    for (uint32_t i = 0; i < sizeof(forms) / sizeof(forms[0]); i++) {
-        if (lisp_named(world, op, forms[i].name)) {
-            lisp_frame_begin(world, frame, forms[i].kind, operands, env);
-            frame->mode = forms[i].mode;
-            return;
-        }
-    }
+
     LispValue value;
-    if (lisp_named(world, op, "QUOTE") || lisp_named(world, op, "QUASIQUOTE")) {
+    if (syntax == SYNTAX_QUOTE || syntax == SYNTAX_QUASIQUOTE) {
         if (!lisp_take(world, &operands, &value) || operands != LISP_NIL) {
             lisp_error(world, "program-error: quotation takes one form");
             return;
         }
-        if (lisp_named(world, op, "QUASIQUOTE")) {
+        if (syntax == SYNTAX_QUASIQUOTE) {
             lisp_frame_begin(world, frame, FRAME_QUOTE, value, env);
             frame->mode = 1;
             return;
         }
-    } else if (lisp_named(world, op, "LAMBDA")) {
+    } else if (syntax == SYNTAX_LAMBDA) {
         if (!world->loading_seed && lisp_native_definitions(world)) {
             lisp_native_lambda(world, frame, operands);
             return;
         }
         value = lisp_lambda(world, operands, env);
-    } else if (lisp_named(world, op, "FUNCTION")) {
+    } else if (syntax == SYNTAX_FUNCTION) {
         LispValue target, lambda, rest = operands;
         if (!world->loading_seed && lisp_take(world, &rest, &target) &&
             rest == LISP_NIL && lisp_take(world, &target, &lambda) &&
@@ -109,12 +154,12 @@ static void eval_list(LispWorld *world, LispProcess *process, LispFrame *frame,
             return;
         }
         value = eval_function(world, operands, env);
-    } else if (lisp_named(world, op, "DEFUN") || lisp_named(world, op, "DEFMACRO")) {
+    } else if (syntax == SYNTAX_DEFUN || syntax == SYNTAX_DEFMACRO) {
         if (!world->loading_seed) {
             lisp_frame_begin(world, frame, FRAME_DEFINE, frame->slots[0], env);
             return;
         }
-        value = lisp_define(world, operands, env, lisp_named(world, op, "DEFMACRO"));
+        value = lisp_define(world, operands, env, syntax == SYNTAX_DEFMACRO);
     } else {
         lisp_frame_begin(world, frame, FRAME_CALL, operands, env);
         lisp_store(world, &frame->slots[2], op);

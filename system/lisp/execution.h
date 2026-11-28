@@ -121,7 +121,7 @@ void lisp_begin_splice(LispWorld *, LispFrame *);
 void lisp_splice_step(LispWorld *, LispFrame *);
 void lisp_call_step(LispWorld *, LispProcess *, LispFrame *);
 void lisp_quote_step(LispWorld *, LispProcess *, LispFrame *);
-LispValue lisp_call_builtin(LispWorld *, LispValue, LispValue);
+bool lisp_apply_builtin(LispWorld *, LispProcess *, LispFrame *);
 void lisp_begin_arguments(LispWorld *, LispFrame *, LispValue, LispValue);
 void lisp_argument_plan_step(LispWorld *, LispFrame *);
 void lisp_native_bind_step(LispWorld *, LispProcess *, LispFrame *);

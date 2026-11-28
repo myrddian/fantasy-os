@@ -172,3 +172,11 @@ The sound regression target also had inherited FAT v3 boot waits. The reviewer c
 shell prompt was present at 30M edges and both autoplay demos were active at 50M. Their existing
 PCM, quit and cleanup assertions pass with those observation points. All other `make test`
 targets passed in the normal run, and the corrected `test-sound-software` passed separately.
+
+The GitHub release integrated `3fb2d04`, which optimises Lisp evaluator dispatch and
+power-of-two division. `lisp_media_reviewer` approved exact source tree
+`2d2b211148190b6ee7ae330455b5973061d182fe` before this ledger entry. The reviewer confirmed the
+bridge still dispatches graphics and sound through their dedicated paths, with ownership,
+cleanup, and portable band rules preserved. The desktop sound fixture now allows 240 vblanks
+for FAT v3 boot and guest playback. It completed at 51,942,303 guest edges and retained the
+byte-for-byte `/SOUND.OK` assertion.

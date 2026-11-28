@@ -31,9 +31,10 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack.c32u
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
         test-console test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime \
-        test-kernel test-ld ld-selfcheck test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
-        test-tools test-tools-text test-tools-more test-tools-help test-tools-fsck \
-        test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
+        test-kernel test-kernel-checkpoint test-ld ld-selfcheck test-make make-selfcheck test-selfhost \
+        test-kernel-tools test-kernel-make \
+        test-tools test-tools-text test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo test-tools-help \
+        test-tools-fsck test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
         test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-conditions test-lisp-band \
         test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
@@ -298,7 +299,7 @@ build/cons32-ld: $(LD_SOURCES) $(LD_HEADERS) compiler/sys_host.c | build
 # The C library (spec/abi/elf-v1.md#the-c-library): each source compiled on its own, merged by ld
 # into one library object whose globals are the library's names.
 LIBC_SOURCES = compiler/runtime/string.c compiler/runtime/buddy.c compiler/runtime/buddy_blocks.c \
-               compiler/runtime/libc_start.c
+               compiler/runtime/buddy_resize.c compiler/runtime/libc_start.c
 LIBC_OBJECTS = $(patsubst compiler/runtime/%.c,build/libc-objs/%.o,$(LIBC_SOURCES))
 LIBC_NAMES = memcpy memmove memset memcmp memchr strlen strcmp strncmp strchr strrchr strcpy strncpy strcat \
              malloc free realloc calloc abs exit abort __cc_libc_init
@@ -386,7 +387,8 @@ KERNEL_TEST_SOURCES = $(KERNEL_CORE_SOURCES) $(filter-out kernel/test/selfhost_m
 # into build/NAME.c32n.
 KERNEL_OBJECT_CC = build/cons32cc --isa=5 -nostart -I kernel/include
 KERNEL_RUNTIME_SOURCES = $(filter-out compiler/runtime/start.c compiler/runtime/libc_start.c \
-                         compiler/runtime/buddy.c compiler/runtime/buddy_blocks.c, $(wildcard compiler/runtime/*.c))
+                         compiler/runtime/buddy.c compiler/runtime/buddy_blocks.c compiler/runtime/buddy_resize.c, \
+                         $(wildcard compiler/runtime/*.c))
 KERNEL_OBJECT_HEADERS = $(KERNEL_HEADERS) $(wildcard kernel/test/*.h) examples/sound/demo_boot.h
 BOOT_CC = build/cons32cc --compile-all --isa=5 -I kernel/include -I kernel
 BOOT_SOURCES = boot/stage.c kernel/elf.c kernel/reloc.c
@@ -476,9 +478,11 @@ TST_LD_FLAGS_pairlib = --libc build/libc.o --export PairForeign
 TST_LD_FLAGS_trapguard = --libc build/libc.o --export GuardFault --export GuardForeign
 TST_LD_FLAGS_nolibc = --nostdlib
 # The tools (ADR 0015) are one HolyC32 program each, system/tools/NAME.HC including tool.HC, built
-# as build/programs/NAME in uppercase and put on the disk as /BIN/NAME in the order listed.
+# as build/programs/NAME in uppercase and put on the disk as /BIN/NAME in the order listed. VI,
+# the editor, is several files in system/tools/vi that vi.HC includes, and is installed last.
 TOOL_NAMES = ls cp mv rm mkdir hexdump grep more help fsck
-TOOL_PROGRAMS = $(addprefix build/programs/,$(shell echo $(TOOL_NAMES) | tr a-z A-Z))
+TOOL_PROGRAMS = $(addprefix build/programs/,$(shell echo $(TOOL_NAMES) | tr a-z A-Z)) build/programs/VI
+VI_SOURCES = $(wildcard system/tools/vi/*.HC)
 SYSTEM_PROGRAMS = build/programs/SHELL build/programs/MODPLAY build/programs/COPPER build/programs/SYNTH \
                   build/programs/COPBLIT build/programs/LISP $(TOOL_PROGRAMS)
 
@@ -555,6 +559,11 @@ endef
 $(foreach name,$(TOOL_NAMES),$(eval $(call TOOL_OBJECT,$(name))))
 build/system-objs/MORE.o: system/tools/more_page.HC
 build/system-objs/FSCK.o: system/tools/fsck_walk.HC
+
+build/system-objs/VI.o: $(VI_SOURCES) $(TOOL_HELPERS) $(SYSTEM_INCLUDES) $(KERNEL_HEADERS) build/cons32cc \
+                        $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc -I kernel/include -I system/include -o $@ system/tools/vi/vi.HC
 
 build/system-objs/LISP.o: $(LISP_SOURCES) $(LISP_HEADERS) $(KERNEL_HEADERS) build/cons32cc \
                          $(COMPILER_RUNTIME)
@@ -650,6 +659,11 @@ test-kernel: build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c
 		build/kernel-test.c32n kernel/exports.c build/cons32-disk build/system.img build/cons32-ld \
 		build/cons32-make build/kernel-panic.c32n build/kernel.o
 
+# The test kernel's checkpoint run, split from test-kernel to keep each under 60 seconds.
+test-kernel-checkpoint: build/cons32-monitor build/kernel-test.c32n build/cons32-disk build/system.img
+	sh tests/integration/kernel_checkpoint.sh build/cons32-monitor build/kernel-test.c32n build/cons32-disk \
+		build/system.img
+
 # The kernel scripts that drive the real kernel through MCP, each target under 60 seconds.
 KERNEL_DEPS = build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c32n build/cons32-disk \
               build/system.img build/cons32-ld
@@ -674,6 +688,18 @@ test-tools-more: build/cons32-mcp build/kernel.c32n build/cons32-disk build/syst
 # FSCK on the system disk and on a disk with crafted damage, run from the shell.
 test-tools-fsck: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/kernel/tools_fsck.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+
+# The editor in /BIN, run from the shell.
+test-tools-vi: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+	sh tests/integration/kernel/tools_vi.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+
+# The editor's insert mode and edits, run from the shell.
+test-tools-vi-edit: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+	sh tests/integration/kernel/tools_vi_edit.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+
+# The editor's undo and search, run from the shell.
+test-tools-vi-undo: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+	sh tests/integration/kernel/tools_vi_undo.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 
 # HELP and the pages in /SYS/HELP, run from the shell.
 test-tools-help: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
@@ -765,8 +791,9 @@ check:
 # branch is offered for merge. Every suite is in exactly one of test and test-slow.
 test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
       test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime test-ld \
-      ld-selfcheck test-make make-selfcheck test-kernel test-kernel-tools test-kernel-make test-tools test-tools-text \
-      test-tools-more test-tools-help test-tools-fsck test-sound-software test-debugview test-debugui \
+      ld-selfcheck test-make make-selfcheck test-kernel test-kernel-checkpoint test-kernel-tools \
+      test-kernel-make test-tools test-tools-text test-tools-more test-tools-vi test-tools-vi-edit \
+      test-tools-vi-undo test-tools-help test-tools-fsck test-sound-software test-debugview test-debugui \
       test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-conditions
 
 

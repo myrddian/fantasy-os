@@ -2,7 +2,8 @@
 
 Use the kernel v2 page layout and M2 program ownership delivered by ADR 0016. Preserve
 existing shims and their call semantics. Append the exports below in table order to the delivered
-kernel's existing exports. This interface revision leaves the binary info-block, task-table and
+kernel's existing exports, after `DiskRead`. The [program lock](kernel-v2.md#program-lock)'s
+`ProgramLock` and `ProgramUnlock` follow them. This interface revision leaves the binary info-block, task-table and
 crash-record layouts unchanged. Host tools continue to identify the info-block schema by its
 own version. This proposal relies on the v5 native context semantics.
 [Kernel interface v2](kernel-v2.md) · [Native ISA v5](../isa/native-v5.md) · [ADR 0018](../../docs/adr/0018-lisp-world.md)

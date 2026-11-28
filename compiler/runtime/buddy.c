@@ -4,7 +4,8 @@
 #include <string.h>
 
 /* A binary buddy heap over runs of pages (spec/abi/kernel-v2.md#task-heaps, ADR 0016): its arenas
- * and the cons32_buddy_ calls. buddy_blocks.c owns the blocks, roots and free lists.
+ * and the cons32_buddy_ calls. buddy_blocks.c owns the blocks, roots and free lists, and
+ * buddy_resize.c calloc and realloc.
  *
  * An allocation takes the smallest free block that fits its size, split in halves down to the
  * order it needs; blocks have no header, as their orders are in the arena's side table. A freed
@@ -31,6 +32,11 @@ void buddy_misuse(Cons32Buddy *heap)
     }
 }
 
+/* A heap's lock and unlock until its owner sets them. */
+static void no_lock(void)
+{
+}
+
 void cons32_buddy_create(Cons32Buddy *heap, void *base, uint32_t pages, Cons32BuddyGrow grow,
                          Cons32BuddyGive give)
 {
@@ -42,6 +48,8 @@ void cons32_buddy_create(Cons32Buddy *heap, void *base, uint32_t pages, Cons32Bu
     heap->grow = grow;
     heap->give = give;
     heap->bad = NULL;
+    heap->lock = &no_lock;
+    heap->unlock = &no_lock;
     if (pages != 0) {
         heap->arenas[0].base = (uint32_t)base;
         heap->arenas[0].pages = pages;
@@ -232,54 +240,21 @@ void cons32_buddy_free(Cons32Buddy *heap, void *ptr)
     }
 }
 
-void *cons32_buddy_calloc(Cons32Buddy *heap, size_t count, size_t size)
+/* The bytes the live block or large run at ptr holds. Misuse returns 0 after heap->bad. */
+size_t cons32_buddy_size(Cons32Buddy *heap, const void *ptr)
 {
-    void *p;
-
-    if (size != 0 && count > 0xFFFFFFFFu / size) {
-        return NULL;
-    }
-    p = cons32_buddy_alloc(heap, count * size);
-    if (p != NULL) {
-        memset(p, 0, count * size);
-    }
-    return p;
-}
-
-void *cons32_buddy_realloc(Cons32Buddy *heap, void *ptr, size_t size)
-{
-    uint32_t slot;
+    uint32_t slot = large_slot(heap, ptr);
     uint32_t order;
-    uint32_t have;
-    void *fresh;
 
-    if (ptr == NULL) {
-        return cons32_buddy_alloc(heap, size);
-    }
-    if (size == 0) {
-        cons32_buddy_free(heap, ptr);
-        return NULL;
-    }
-    slot = large_slot(heap, ptr);
     if (slot != 0) {
-        have = heap->arenas[slot].pages * PAGE_BYTES;
-    } else {
-        order = live_order(heap, ptr, &slot);
-        if (order == 0) {
-            buddy_misuse(heap);
-            return NULL;
-        }
-        have = 1u << order;
+        return heap->arenas[slot].pages * PAGE_BYTES;
     }
-    if (size <= have) {
-        return ptr;
+    order = live_order(heap, ptr, &slot);
+    if (order == 0) {
+        buddy_misuse(heap);
+        return 0;
     }
-    fresh = cons32_buddy_alloc(heap, size);
-    if (fresh != NULL) {
-        memcpy(fresh, ptr, have);
-        cons32_buddy_free(heap, ptr);
-    }
-    return fresh;
+    return 1u << order;
 }
 
 void cons32_buddy_usage(const Cons32Buddy *heap, uint32_t *total, uint32_t *used)

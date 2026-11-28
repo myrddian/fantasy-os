@@ -46,6 +46,9 @@ for tool in ls cp mv rm mkdir hexdump grep more help fsck; do
     [ -n "$want" ] || fail "no usage line in system/tools/$tool.HC"
     [ "$(head -n 1 "$root/system/help/$upper.TXT")" = "$want" ] || fail "$upper.TXT: first line is not '$want'"
 done
+want=$(sed -n 's/^#define VI_USAGE "\(.*\)"$/usage: \1/p' "$root/system/tools/vi/vi.HC")
+[ -n "$want" ] || fail "no usage line in system/tools/vi/vi.HC"
+[ "$(head -n 1 "$root/system/help/VI.TXT")" = "$want" ] || fail "VI.TXT: first line is not '$want'"
 
 # CC, LD and MAKE pages name the options of the real usage text.
 for option in --check -nostart --compile-all; do grep -q -e "$option" "$root/system/help/CC.TXT" || fail "CC.TXT lacks $option"; done

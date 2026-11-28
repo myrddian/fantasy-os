@@ -125,4 +125,11 @@ bool test_grow_export(void);
 bool test_grow_file_call(void);
 bool test_pair_file_call(void);
 
+bool test_lock_nesting(void);
+bool test_lock_unheld(void);
+bool test_lock_heap_threads(void);
+bool test_lock_overflow(void);
+bool test_lock_kernel_level(void);
+bool test_lock_clear_outside(void);
+
 #endif

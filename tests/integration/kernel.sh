@@ -4,9 +4,10 @@
 # The real kernel boots in cons32-mcp and its records are read back from RAM (spec/abi/kernel-v2.md).
 # The test kernel runs its unit tests in the monitor on a disk image and halts with TOS 600D when
 # all pass, and kernel/fat.sh checks the image it leaves. The image is the system disk, whose /BIN/TST
-# programs the load tests run, filled up for the fat tests. fat.sh checks it once on a checkpoint
-# run that skips the full-disk fill, then on the full run. A third kernel, KERNEL-PANIC.c32n, with
-# tests/integration/kernel/panic_main.c as its KernelMain, checks Panic on a double free.
+# programs the load tests run, filled up for the fat tests. kernel_checkpoint.sh, under its own make
+# target, checks it on a run that skips the full-disk fill, and this script on the full run. A
+# third kernel, KERNEL-PANIC.c32n, with tests/integration/kernel/panic_main.c as its KernelMain,
+# checks Panic on a double free.
 # The scripts that drive the real kernel through MCP run under their own make targets:
 # kernel_tools.sh, kernel/make.sh and, together over 60 seconds, kernel_slow.sh.
 set -eu
@@ -130,18 +131,9 @@ jq -e -s '
 # tests run last, so their lines are on the final screen.
 want_tests=$(grep -c '^    { "' "$(dirname "$exports")/test/main_test.c")
 
-# A first run on a checkpoint image skips the fill and checks the image before it.
-sh "$here/kernel/fat.sh" checkpoint "$disk_tool" "$system_img" "$scratch/disk.img"
-"$monitor" --native "$test_kernel" --max-clocks 700000000 --text "$scratch/screen.txt" \
-    --disk "$scratch/disk.img" --disk-out "$scratch/disk-out.img" >"$scratch/run.out" 2>&1 ||
-    fail "checkpoint run failed: $(cat "$scratch/run.out")"
-grep -q ' TOS=0000600D$' "$scratch/run.out" || fail "checkpoint run did not pass: $(cat "$scratch/screen.txt")"
-sh "$here/kernel/fat.sh" compare-checkpoint "$disk_tool" "$system_img" "$scratch/expected.img" \
-    "$scratch/disk-out.img"
-
 sh "$here/kernel/fat.sh" prepare "$disk_tool" "$system_img" "$scratch/disk.img"
 status=0
-"$monitor" --native "$test_kernel" --max-clocks 700000000 --text "$scratch/screen.txt" \
+"$monitor" --native "$test_kernel" --max-clocks 900000000 --text "$scratch/screen.txt" \
     --disk "$scratch/disk.img" --disk-out "$scratch/disk-out.img" \
     >"$scratch/run.out" 2>"$scratch/run.err" || status=$?
 [ "$status" -eq 0 ] || fail "test kernel run failed: $(cat "$scratch/run.err")"

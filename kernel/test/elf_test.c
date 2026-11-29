@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "../elf.h"
+#include "../../compiler/elf_text.h"
 
 /* elf_parse (kernel/elf.c) on NOLIBC's object from the system disk, read into a word-aligned
  * buffer, and on copies with one or two words damaged. NOLIBC links no C library, so it is small,
@@ -90,6 +91,45 @@ static bool rejects_bad_transfers(uint32_t bytes, const ElfObject *parsed)
     return false;
 }
 
+/* elf_parse of the object with the two bytes at text offset at set to first and second. */
+static int32_t parse_halfword(uint32_t size, const ElfObject *parsed, uint32_t at, uint8_t first,
+                              uint8_t second)
+{
+    ElfObject reparsed;
+    uint8_t *text = (uint8_t *)damaged + parsed->offset[ELF_TEXT];
+
+    memcpy(damaged, object, size);
+    text[at] = first;
+    text[at + 1u] = second;
+    return elf_parse((uint8_t *)damaged, size, &reparsed, scratch, sizeof scratch);
+}
+
+/* Damage to .text itself, refused by the scan as cons32cc compiles it (compiler/elf_text.c): an
+ * illegal opcode, FE FE, a short branch into the operand of a long instruction that follows a
+ * short one, and the last instruction, a short one, made the prefix of a truncated long one. */
+static bool rejects_bad_text(uint32_t size, const ElfObject *parsed)
+{
+    ElfText text = {(const uint8_t *)object + parsed->offset[ELF_TEXT], parsed->length[ELF_TEXT],
+                    NULL};
+    ElfInstruction ins;
+    uint32_t pc = 0;
+    uint32_t last = 0;
+    uint32_t short_before_long = 0;
+
+    while (pc < text.size && elf_text_decode(&text, pc, &ins)) {
+        if (ins.size == 6u && short_before_long == 0 && pc >= 2u && last == pc - 2u) {
+            short_before_long = pc;
+        }
+        last = pc;
+        pc += ins.size;
+    }
+    return pc == text.size && short_before_long != 0 && text.size - last == 2u &&
+           parse_halfword(size, parsed, 0, 0x44u, 0) == KERR_CORRUPT &&
+           parse_halfword(size, parsed, 0, 0xFEu, 0xFEu) == KERR_CORRUPT &&
+           parse_halfword(size, parsed, short_before_long - 2u, OP_JMP, 1) == KERR_CORRUPT &&
+           parse_halfword(size, parsed, last, 0xFEu, OP_LIT) == KERR_CORRUPT;
+}
+
 /* elf_parse refuses what breaks elf-v1.md: -9 for no CONS-32 object, -8 for a corrupt one. */
 bool test_elf_parse_checks(void)
 {
@@ -105,6 +145,7 @@ bool test_elf_parse_checks(void)
     CHECK(parsed.length[ELF_REL_TEXT] > 0);
     CHECK(rejects_non_function_entry((uint32_t)size, &parsed));
     CHECK(rejects_bad_transfers((uint32_t)size, &parsed));
+    CHECK(rejects_bad_text((uint32_t)size, &parsed));
     CHECK(parse_damaged((uint32_t)size, 16, 0xC0330001u) == KERR_NOT_PROGRAM);
     CHECK(parse_damaged((uint32_t)size, 36, 0) == KERR_NOT_PROGRAM);
     CHECK(parse_damaged((uint32_t)size, 48, 0x0006000Au) == KERR_CORRUPT);

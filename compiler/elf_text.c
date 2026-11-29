@@ -11,7 +11,9 @@
 /* Each opcode byte's form. Opcodes left out, 44 and 49 to FD and FF, are no stock instruction.
  * The values let one signed compare pass an ordinary short instruction, one that is legal with
  * no further check and is no transfer: its extension is below its form. A plain opcode admits
- * only extension 0 and one with a non-transfer operand any byte, and the rest admit none. */
+ * only extension 0 and one with a non-transfer operand any byte, and the rest admit none. The
+ * values are thresholds the fast path in walk relies on: keep PLAIN at 1, OPERAND above 255 and
+ * every form that needs a further check, TRANSFER, BAD and LONG, at 0 or below. */
 enum { FORM_LONG = -2, FORM_TRANSFER = -1, FORM_BAD = 0, FORM_PLAIN = 1, FORM_OPERAND = 256 };
 
 static const int16_t forms[256] = {
@@ -185,12 +187,12 @@ static int walk(const ElfText *text, uint8_t *targets)
         form = forms[p[0]];
         pc = (uint32_t)(p - text->bytes);
         if (form == FORM_TRANSFER) {
-            /* Sign extension of the byte, modulo 2^32. */
-            pc += 2u + 2u * (((uint32_t)p[1] ^ 0x80u) - 0x80u);
-            if (pc >= text->size) {
+            uint32_t target = pc + 2u + 2u * signed_byte(p[1]);
+
+            if (target >= text->size) {
                 return 0;
             }
-            targets[pc / 16u] |= MAP_BIT(pc);
+            targets[target / 16u] |= MAP_BIT(target);
             p += 2;
             continue;
         }

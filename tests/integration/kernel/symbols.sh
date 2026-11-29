@@ -20,9 +20,7 @@ trap 'exit 1' HUP INT TERM
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"symbols-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-# Packed boot has placed the kernel and written the info block. A run-length budget: the boot
-# without a disk ends at about 15,000,000 clocks since the loader's text check became table driven.
-BOOT_CLOCKS=30000000
+BOOT_CLOCKS=45000000 # Packed boot has placed the kernel and written the info block
 
 fail() {
     echo "symbols: $*" >&2

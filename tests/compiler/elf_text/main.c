@@ -195,7 +195,9 @@ static void check_object(const char *path)
         uint8_t keep = text[at];
 
         text[at] = (uint8_t)next_random();
-        compare(text, size, 0);
+        if (compare(text, size, 0)) {
+            compare(text, size, 1); /* an accepted mutant gets the full compare */
+        }
         text[at] = keep;
     }
 }

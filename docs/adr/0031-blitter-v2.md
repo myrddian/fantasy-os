@@ -193,6 +193,16 @@ None of this adds a bus master or a new memory port.
 - **LIBGFX also gains** `gfx_region_set(index, const Cons32GfxRegion *r)` and display-list helpers for the new targets.
 - **Measuring.** `make bench-video` adds Blitter v2 cases: a full-page expand, 1,000 lines, and a queue of 200 icon blits, each with its Blitter edges and the CPU edges spent issuing it. It is a measurement and never a test.
 
+  **Measured** on 2026-11-29 ([perf-log](../research/perf-log.md)), with a hand-packed native program issuing the work:
+
+  | Case | Blitter edges | CPU edges issuing |
+  | --- | ---: | ---: |
+  | Full-page expand | 890,912 | 132 |
+  | 1,000 lines, one queue | 149,334 | 138,425 |
+  | 200 icon copies, 32 × 32, one queue | 476,800 | 27,725 |
+
+  A queue entry costs the CPU about 138 edges, one MOVEW of 12 descriptor words at about 11.5 edges a word, rather than the tens estimated above. That is still small beside an icon copy's 2,384 Blitter edges, but for short lines the issuing cost is close to the drawing cost, so lines pay off only when they are long or when the CPU has other work. A compose with four remapped regions took 767 µs against 735 µs for the identity table, about 4 % more.
+
 ## Consequences
 
 - **More work leaves the CPU.** The GUI can draw its chrome, icons and pixel-pane frames as one queued batch per frame, and lines and 1-bit art no longer cost CPU time.

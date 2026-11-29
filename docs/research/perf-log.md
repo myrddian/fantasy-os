@@ -184,3 +184,20 @@ Raster regions and the display Copper targets for the glyph plane and the region
 | After 2 | 39.32 MHz (7.27 ms) | 39.84 MHz (7.04 ms) |
 
 **Video** (`make bench-video`), host nanoseconds, before then after: `compose_ns` 750,687–752,145 and 754,646–754,688, `copper_compose_ns` 771,812–773,791 and 772,979–773,542, `glyph_off_compose_ns` 752,833–753,916 and 755,458–757,146, `glyph_on_compose_ns` 1,281,896–1,289,270 and 1,287,708–1,289,812. `render_ns` and `blit_ns` are unchanged. The identity path costs about 0.4 % of a compose, within host spread. The bench has no remapped-region case yet; Task 6 owns the bench cases.
+
+## 2026-11-29: Blitter v2, after Task 6 (branch blitter-v2)
+
+Snapshot v15 with ABI 18, the LIBGFX Blitter v2 calls, the kernel's task-end region reset, and the bench cases of ADR 0031 §7. The emulator's hot paths are unchanged, so no change is expected. Each bench was run on its own.
+
+**Emulator** (`make test-emulator-performance`), two runs: duel 39.35 and 39.30 MHz (p99 7.26 and 7.14 ms), panel 40.15 and 39.54 MHz (6.94 and 7.35 ms). Both are within the spread of the Task 5 entry.
+
+**Video** (`make bench-video`), host nanoseconds: `compose_ns` 731,896, `copper_compose_ns` 760,437, `render_ns` 2,975,812, `blit_ns` 210,145 for 1,579,040 edges, `glyph_off_compose_ns` 740,417 and `glyph_on_compose_ns` 1,272,833, all within spread. The new cases:
+
+| Case | Blitter edges | CPU edges issuing | Host ns |
+| --- | ---: | ---: | ---: |
+| Full-page expand, 1024 × 768 from a 128-byte-stride 1-bit page | 890,912 | 132 | 5,739,250 |
+| 1,000 lines up to 50 pixels each way, one queue | 149,334 | 138,425 | 845,250 |
+| 200 icon copies, 32 × 32, one queue | 476,800 | 27,725 | 2,385,584 |
+| Compose with four remapped regions (identity 735,145) | — | — | 767,333 |
+
+The CPU edges are a hand-packed native program from load to HALT: ten register stores for the expand, and for a queue one MOVEW of the descriptors from RAM into scratch plus the BLIT_QUEUE store, about 11.5 edges per descriptor word, so 138 per entry. LIBGFX's `gfx_queue_add` costs more per entry, because it clips and stores each word; this bench does not measure it. The host column ticks the devices once per edge with nothing sampled in between, so it is mostly the per-edge tick cost, about 5 ns, not the Blitter's own work, and the machine's quiet-edge window skips most of these edges in a real run. Four remapped panes cost about 32 µs, 4 %, over the identity compose.

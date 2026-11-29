@@ -12,3 +12,5 @@ sample on the next machine edge. No host batching state enters the snapshot.
 Readers also accept v12 snapshots. A v12 CPU block cannot contain the new phase or
 microword in its MIR or control store. Restore rejects invalid data before replacing
 the machine.
+
+[Format v14](format-v14.md) adds the glyph plane. Its readers still accept v13.

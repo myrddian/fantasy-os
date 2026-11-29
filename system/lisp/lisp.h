@@ -96,6 +96,7 @@ void lisp_gc_shade(LispWorld *, LispValue);
 void lisp_gc_start(LispWorld *);
 bool lisp_gc_slice(LispWorld *);
 void lisp_gc_poll(LispWorld *);
+void lisp_gc_safe_point(LispWorld *);
 bool lisp_gc_pending(const LispWorld *);
 LispValue lisp_error(LispWorld *world, const char *message);
 uint32_t lisp_root_mark(const LispWorld *world);

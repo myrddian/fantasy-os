@@ -39,7 +39,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-libsnd test-block-access test-block-lisp-ranges test-device-profile bench-libc-profile bench-native-profile \
         test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
         test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-native-cache test-lisp-demos test-lisp-conditions test-lisp-band \
-        test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
+        test-lisp-repl-loops test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
         test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-console bench-blocks clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
         demo-synth demo-copper-blitter test-robo-soccer test-emulator-performance bench-bus-idle
@@ -1302,12 +1302,13 @@ test: check test-core test-mcp test-workspace test-microcode test-memory test-na
       test-libgfx test-libsnd \
       test-sound-software test-debugview test-debugui test-robo-soccer test-emulator-performance \
       test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions \
-      test-lisp-media test-lisp-packed-module
+      test-lisp-media test-lisp-packed-module test-lisp-repl-loops
 
 
 test-slow: test-kernel-slow test-lisp-band test-lisp-demos test-block-lisp-ranges
 
-test-lisp: test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions
+test-lisp: test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions \
+          test-lisp-repl-loops
 
 test-lisp-bootstrap: build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/lisp.sh build/cons32-mcp build/kernel.c32n build/system.img bootstrap
@@ -1317,6 +1318,9 @@ test-lisp-runtime: build/cons32-mcp build/kernel.c32n build/system.img
 
 test-lisp-conditions: build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/lisp_conditions.sh build/cons32-mcp build/kernel.c32n build/system.img
+
+test-lisp-repl-loops: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/lisp_repl_loops.sh build/cons32-mcp build/kernel.c32n build/system.img
 
 test-lisp-compiler: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/lisp_compiler.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img \

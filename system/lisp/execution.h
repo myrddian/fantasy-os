@@ -84,6 +84,8 @@ struct LispExecution {
     LispFrame *free_frames, *gc_frames;
     uint32_t ready[LISP_PROCESS_LIMIT];
     uint32_t first, count, next_id, active;
+    /* Set when a quantum leaves a process waiting; lisp_wake_waiters clears it. */
+    bool waiting;
 };
 
 LispFrame *lisp_push_frame(LispWorld *, LispProcess *, LispFrameKind, uint32_t);
@@ -101,6 +103,8 @@ bool lisp_run_ready(LispWorld *);
 bool lisp_workers_pending(const LispWorld *);
 LispValue lisp_wait_eval(LispWorld *);
 void lisp_queue_top(LispWorld *);
+void lisp_enqueue(LispExecution *, uint32_t);
+void lisp_wake_waiters(LispWorld *);
 void lisp_dispatch_frame(LispWorld *, LispProcess *, LispFrame *);
 void lisp_eval_step(LispWorld *, LispProcess *, LispFrame *);
 bool lisp_next_form(LispWorld *, LispFrame *, LispValue *, const char *);
@@ -116,6 +120,10 @@ bool lisp_probe_binding_name(LispWorld *, LispFrame *, LispValue);
 void lisp_release_binding_names(LispFrame *);
 void lisp_binding_step(LispWorld *, LispProcess *, LispFrame *);
 void lisp_loop_step(LispWorld *, LispProcess *, LispFrame *);
+/* FRAME_LOOP mode bits. A stand-in runs a REPL loop in place of its compiled form (eval.c) and
+ * reports what the compiled loop reports: its count error and every value of its result form. */
+#define LISP_LOOP_COUNTED 1u
+#define LISP_LOOP_STAND_IN 2u
 LispValue lisp_native_dolist_next(LispWorld *, LispFrame *, uint32_t, uint32_t, uint32_t);
 void lisp_begin_splice(LispWorld *, LispFrame *);
 void lisp_splice_step(LispWorld *, LispFrame *);

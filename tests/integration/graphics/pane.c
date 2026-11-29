@@ -1,24 +1,15 @@
-#include <cons32.h>
-#include <cons32_gfx.h>
-#include <kernel.h>
+#include "pane.h"
 
 /* The LIBGFX pane backend (spec/abi/libgfx-v2.md), for libgfx_pane.sh. Run from SHELL on the
  * system console, the program makes a 64 x 32 pixel console and starts a thread on it. The
  * thread opens a pane session and draws, and it checks the surface bytes through the pointer
- * that the parent, the console's owner, got from ConSurface. After each of its two presents the
- * parent takes the console's damage. The program prints a line for each part, then exits. */
+ * that the parent, the console's owner, got from ConSurface. After each of its three presents
+ * the parent takes the console's damage. The program prints a line for each part, then exits. */
 
-#define W 64
-#define H 32
-#define CHECK(value) do { if (!(value)) return __LINE__; } while (0)
-#define OK(call) CHECK((call) == CONS32_DEVICE_OK)
-#define REFUSED(call) CHECK((call) == CONS32_GFX_REFUSED)
-#define AT(x, y) surface[(y) * W + (x)]
-
-static uint8_t *surface;
+uint8_t *surface;
 static volatile int32_t child_result = -1;
 static volatile int32_t phase;
-static volatile uint32_t fences[2];
+static volatile uint32_t fences[3];
 
 static const uint8_t picture[32] = {
     11, 0, 12, 13, 14, 15, 16, 17,
@@ -45,7 +36,6 @@ static int32_t refusals(void)
     REFUSED(gfx_queue_begin());
     REFUSED(gfx_region_set(0, &region));
     REFUSED(gfx_reveal());
-    REFUSED(gfx_text_begin(0, 0, 1, 1, 2));
     return 0;
 }
 
@@ -113,7 +103,7 @@ static int32_t bitmaps(void)
     }
     CHECK(AT(20, 20) == 13 && AT(21, 20) == 5 && AT(27, 21) == 13 && AT(26, 21) == 5);
     OK(gfx_bitmap_free(bits));
-    return 0;
+    return pane_scrolls();
 }
 
 /* Presents, then waits until the parent has taken the damage. */
@@ -152,6 +142,12 @@ static int32_t pane(void)
     }
     if (result == 0) {
         result = present(1);
+    }
+    if (result == 0) {
+        result = pane_clipped();
+    }
+    if (result == 0) {
+        result = present(2);
     }
     if (result != 0) {
         return result;
@@ -204,6 +200,7 @@ int32_t main(void)
     ConChildren(0);
     take(console, 1);
     take(console, 2);
+    take(console, 3);
     TaskWait(task);
     if (child_result != 0) {
         Print("PANE check %d\n", child_result);

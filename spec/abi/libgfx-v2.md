@@ -40,12 +40,12 @@ their bytes directly.
 | Call | In a pane session |
 | --- | --- |
 | `gfx_clip` | Intersects the clip with the surface |
-| `gfx_fill`, `gfx_pixel`, `gfx_hline`, `gfx_vline` | One `FILLR` of the clipped box through `cons32_block.h` in replace; otherwise a read-modify-write of each row |
+| `gfx_fill`, `gfx_pixel`, `gfx_hline`, `gfx_vline` | One `FILLR` of the clipped box through `cons32_block.h` in replace; otherwise a read-modify-write of each row, a word at a time with the mode chosen once per row |
 | `gfx_rect` | The original perimeter, each pixel once |
 | `gfx_line` | The v1 CPU stepper, so the pixels follow the [v11 tie rule](../devices/mmio-v11.md#line) as on every path |
-| `gfx_text` | Glyph rows read from Font RAM. An opaque background is one fill of the clipped text box, then the set bits are written in the foreground, as the hardware paths do. Call `gfx_font_reload` after changing the font, as in v1; a pane reads Font RAM on every call |
+| `gfx_text`, `gfx_text_begin` | The hardware paths' result: the background where a glyph is clear, unless it is `CONS32_GFX_TRANSPARENT`, then the foreground on its set bits, each through the logic mode. See [pane text](#pane-text) |
 | `gfx_expand` | The v1 CPU expand, since a pane has no Blitter |
-| `gfx_blit`, `gfx_blit_key` | One `MOVER` or `MOVEK` of the clipped box through `cons32_block.h` in replace. A copy within one surface whose source and destination boxes overlap, which `MOVER` refuses, and a copy in another logic mode go pixel by pixel; within one surface the order keeps pre-copy values |
+| `gfx_blit`, `gfx_blit_key` | One `MOVER` or `MOVEK` of the clipped box through `cons32_block.h` in replace. A copy within one surface whose boxes overlap, such as a scroll, is split into operations whose rectangles do not meet, which `MOVER` requires: bands of `|dy|` rows, from the bottom when it moves down, or when only x moves, columns of `|dx|`, from the right when it moves right. The result keeps pre-copy values. A copy in another logic mode goes pixel by pixel in the same order rule |
 | `gfx_blit_mode` | Sets the logic mode for every drawing call above |
 
 **Bitmaps.** `gfx_bitmap_alloc` takes each bitmap from the program's C library heap with `malloc`,
@@ -58,8 +58,21 @@ bitmap the session still holds. `gfx_bitmap_upload` and its step form work as in
 `gfx_open_begin`, `gfx_close_begin`, `gfx_present_begin` and `gfx_wait_frame_begin` finish their
 work before they return, and return `CONS32_DEVICE_OK` instead of PENDING, so a caller that runs
 the steps only after PENDING needs no change. `gfx_bitmap_upload_begin` admits an upload whose
-steps run as in v1. `gfx_text_begin` returns `CONS32_GFX_REFUSED`, since its glyphs arrive only
-in steps; use `gfx_text`.
+steps run as in v1. `gfx_text_begin` returns PENDING and asks for one glyph a step, at offset
+`index` with length 1, as v1 does; each `gfx_step` draws that glyph. `gfx_text` draws every glyph
+in one call.
+
+## Pane text
+
+Text needs no graphics scratch. A pane keeps two glyph atlases in the program's heap, 32 KiB each,
+for the two colour pairs it used last, as v1's two scratch atlases do. A glyph is expanded from
+Font RAM into the atlas of its pair on its first use, 8 × 16 bytes. In replace each glyph is then
+one `MOVER` of its clipped part from the atlas, or for transparent text one `MOVEK` whose key is
+a byte the atlas holds in the clear pixels, `(fg + 1) & FF`. In a logic mode, or when the heap
+has no room for an atlas, each Font RAM row is spread into word masks through a 256-entry table
+and written into the words it meets, a read-modify-write under the mask. `gfx_font_reload` and
+`gfx_close` free the atlases, so call `gfx_font_reload` after changing the font, as in v1. The
+box a text call may draw is marked for the next present when the call begins.
 
 ## Presenting, waiting and the palette
 
@@ -93,7 +106,6 @@ that belongs to the graphics owner or to full-screen programs.
 | Raster hardware | `gfx_buffered_bands`, `gfx_reveal`, `gfx_region_set` |
 | Glyph plane | `gfx_glyphs`, `gfx_glyph_cells`, `gfx_glyph_load` |
 | Blitter queue | `gfx_queue_begin`, `gfx_queue_add`, `gfx_queue_submit` |
-| Steps | `gfx_text_begin` |
 
 `gfx_glyph_cell` packs a word and needs no session. The fixed-point helpers need none either.
 
@@ -112,9 +124,14 @@ a thread on it, which:
 - fills, plots, draws a line and the glyph A, then XOR fills and draws an XOR outline twice, and
   checks the surface bytes against Font RAM and the line's tie rule;
 - copies a heap bitmap, copies the result one pixel right within the surface, keyed-blits the
-  bitmap at (60, 30), where the surface clips it, and expands a 1-bit bitmap on the CPU;
+  bitmap at (60, 30), where the surface clips it, expands a 1-bit bitmap on the CPU, and scrolls
+  a box within the surface down by 2 rows and up by 1;
+- fills at negative coordinates, draws a line through a narrow clip, and draws text on each
+  path: opaque from the atlas, through the step form at an odd column, XOR transparent over it,
+  and XOR opaque cut by a clip at an odd column, checking every pixel against Font RAM;
 - checks the palette calls and `gfx_wait_frame`, and closes and reopens the session.
 
-After each of the thread's two presents the program takes the damage as the console's owner:
-the whole surface, then the union of the bitmap draws. The v1 fixtures run unchanged on the
+After each of the thread's three presents the program takes the damage as the console's owner:
+the whole surface, the union of the bitmap draws, then the union of the clipped draws and the
+text. The v1 fixtures run unchanged on the
 system console, a text console.

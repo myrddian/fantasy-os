@@ -2,15 +2,13 @@
 
 #include <string.h>
 
-#define GLYPH_WIDTH 8u
-#define GLYPH_HEIGHT 16u
-#define GLYPH_BYTES (GLYPH_WIDTH * GLYPH_HEIGHT)
-#define GLYPH_LIMIT 128u
+#define GLYPH_BYTES (GFX_GLYPH_WIDTH * GFX_GLYPH_HEIGHT)
 
 void gfx_atlas_reset(void)
 {
     memset(gfx_state.atlases, 0, sizeof(gfx_state.atlases));
     gfx_state.recent_atlas = 0;
+    gfx_pane_atlas_drop();
 }
 
 Cons32DeviceStatus gfx_font_reload(void)
@@ -25,20 +23,22 @@ Cons32DeviceStatus gfx_font_reload(void)
 Cons32DeviceStatus gfx_text_begin(int32_t x, int32_t y, uint32_t length, uint32_t color,
                                   uint32_t background)
 {
-    if (!gfx_coordinates(x, y) || length > GLYPH_LIMIT || color > 255u ||
+    if (!gfx_coordinates(x, y) || length > GFX_GLYPH_LIMIT || color > 255u ||
         background > CONS32_GFX_TRANSPARENT) {
         return CONS32_DEVICE_INVALID;
     }
-    /* A pane session draws text only through gfx_text, which has the glyphs at once. */
-    Cons32DeviceStatus status = gfx_hardware_idle();
+    Cons32DeviceStatus status = gfx_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
 
-    GfxBox text = gfx_box(x, y, length * GLYPH_WIDTH, GLYPH_HEIGHT);
+    GfxBox text = gfx_box(x, y, length * GFX_GLYPH_WIDTH, GFX_GLYPH_HEIGHT);
     GfxBox clipped = gfx_intersect(&text, &gfx_state.clip);
     if (gfx_empty(&clipped)) {
         return CONS32_DEVICE_OK;
+    }
+    if (gfx_state.pane) {
+        return gfx_pane_text_begin(&text, &clipped, length, color, background);
     }
 
     gfx_job_begin(GFX_TEXT);
@@ -88,8 +88,8 @@ static uint32_t atlas_key(uint32_t color)
 
 static GfxBox glyph_box(const GfxJob *job)
 {
-    int32_t left = job->original.left + (int32_t)(job->index * GLYPH_WIDTH);
-    return gfx_box(left, job->original.top, GLYPH_WIDTH, GLYPH_HEIGHT);
+    int32_t left = job->original.left + (int32_t)(job->index * GFX_GLYPH_WIDTH);
+    return gfx_box(left, job->original.top, GFX_GLYPH_WIDTH, GFX_GLYPH_HEIGHT);
 }
 
 static Cons32DeviceStatus next_glyph(GfxJob *job)
@@ -139,11 +139,11 @@ static Cons32DeviceStatus glyph_expand(GfxJob *job)
     volatile uint32_t *pixels = (volatile uint32_t *)atlas_address(job);
     for (uint32_t i = 0; i < 4; ++i) {
         uint32_t row = job->row++;
-        uint32_t bits = CONS32_FONT_RAM[job->glyph * GLYPH_HEIGHT + row];
+        uint32_t bits = CONS32_FONT_RAM[job->glyph * GFX_GLYPH_HEIGHT + row];
         pixels[row * 2u] = atlas_word(bits, job->color, key, 7u);
         pixels[row * 2u + 1u] = atlas_word(bits, job->color, key, 3u);
     }
-    if (job->row == GLYPH_HEIGHT) {
+    if (job->row == GFX_GLYPH_HEIGHT) {
         gfx_state.atlases[job->atlas].glyphs[job->glyph / 32u] |= 1u << (job->glyph & 31u);
         job->row = 0;
         job->phase = 3;
@@ -160,7 +160,7 @@ static Cons32DeviceStatus glyph_scalar(GfxJob *job, const GfxBox *area)
 
     int32_t y = job->bounds.top + (int32_t)job->row;
     uint32_t key = atlas_key(job->color);
-    uint32_t source = atlas_address(job) + (uint32_t)(y - area->top) * GLYPH_WIDTH;
+    uint32_t source = atlas_address(job) + (uint32_t)(y - area->top) * GFX_GLYPH_WIDTH;
     uint32_t destination = gfx_state.raster_base + (uint32_t)y * gfx_state.width;
     for (int32_t x = job->bounds.left; x < job->bounds.right; ++x) {
         uint8_t pixel = *(const volatile uint8_t *)(source + (uint32_t)(x - area->left));
@@ -186,7 +186,9 @@ static Cons32DeviceStatus glyph_draw(GfxJob *job)
     if (gfx_state.route == 0) {
         return glyph_scalar(job, &area);
     }
-    GfxSurface stencil = {atlas_address(job), GLYPH_WIDTH, GLYPH_WIDTH, GLYPH_HEIGHT, false};
+    GfxSurface stencil = {
+        atlas_address(job), GFX_GLYPH_WIDTH, GFX_GLYPH_WIDTH, GFX_GLYPH_HEIGHT, false
+    };
     GfxSurface raster = gfx_raster_surface();
     GfxOperand source = gfx_operand(&stencil, job->bounds.left - area.left,
                                     job->bounds.top - area.top);
@@ -232,9 +234,10 @@ Cons32DeviceStatus gfx_text(int32_t x, int32_t y, const uint8_t *glyphs, uint32_
     if (!gfx_input_pointer(glyphs, length)) {
         return CONS32_DEVICE_INVALID;
     }
-    if (gfx_state.pane) {
-        return gfx_pane_text(x, y, glyphs, length, color, background);
-    }
     Cons32DeviceStatus status = gfx_text_begin(x, y, length, color, background);
-    return status == CONS32_DEVICE_PENDING ? gfx_run(glyphs, NULL) : status;
+    if (status != CONS32_DEVICE_PENDING) {
+        return status;
+    }
+    /* A pane has every glyph at hand, so it draws them without the step loop's overhead. */
+    return gfx_state.pane ? gfx_pane_text_finish(glyphs) : gfx_run(glyphs, NULL);
 }

@@ -21,7 +21,7 @@ static void fill_box(const GfxBox *box, uint32_t color)
     cons32_rect_set(&rect, (void *)gfx_pixel_address(box->left, box->top), NULL, gfx_state.width, 0,
                     width, rows);
     rect.src = color;
-    cons32_fill_rect(&rect);
+    cons32_fill_rect(&rect); /* the surface is RAM, which never refuses: the result is 0 */
 }
 
 Cons32DeviceStatus gfx_pane_fill(const GfxBox *clipped, uint32_t color)

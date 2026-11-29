@@ -34,6 +34,7 @@ finish "$scratch/pane.img"
 expect_lines 1 '/> run /BIN/TST/PANE' '/>' \
     'PANE damage 1 fence 1: 1 0 0 64 32' \
     'PANE damage 2 fence 2: 1 10 8 54 24' \
+    'PANE damage 3 fence 3: 1 0 0 64 30' \
     'PANE checks passed' \
     'exit 0'
 echo "libgfx pane: the pane backend on a pixel console passed"

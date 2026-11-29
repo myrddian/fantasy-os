@@ -405,3 +405,29 @@ The LIBGFX pane backend ([libgfx v2](../../spec/abi/libgfx-v2.md)). It adds CPU 
 **Video** (`make bench-video`), host nanoseconds, two runs: `compose_ns` 753,959 and 754,375, `copper_compose_ns` 777,083 and 772,729, `render_ns` 3,041,208 and 3,039,875, `blit_ns` 215,437 and 214,750 for 1,579,040 edges, `glyph_off_compose_ns` 754,062, `glyph_on_compose_ns` 1,290,770, regions 755,521 identity and 800,166 remapped. The expand, line and icon cases are unchanged in edges. All within spread of Task 3; no video code changed.
 
 **Emulator** (`make test-emulator-performance`), two runs on a host with a load average near 3.5: duel 39.34 and 39.35 MHz, panel 38.67 and 39.01 MHz.
+
+## 2026-11-29: GUI G1, Task 4 fix round 1 (branch gui-g1)
+
+Pane text, scrolls and CPU logic modes after the Task 4 review. The same scratch program as above, on a 320 × 240 pane, `TimeEdges` around each call, one run; an empty `gfx_text` call costs 1,745 edges, which the per-glyph figures leave out.
+
+| Case | Before (5fe2560) | Now |
+| --- | ---: | ---: |
+| 40 opaque glyphs, colours already in an atlas | 458,355 (11,459 a glyph) | 60,639 (1,472 a glyph) |
+| 1 and 8 opaque glyphs | — | 5,103 and 16,244 (1,592 a glyph between them) |
+| 40 opaque glyphs, first use of the colours (atlas expansion included) | — | 150,724 |
+| 40 transparent glyphs, atlas warm (`MOVEK`) | — | 88,203 (2,161 a glyph) |
+| 39 opaque glyphs at an odd column (`MOVER` on its byte path) | — | 91,991 (2,314 a glyph) |
+| 40 opaque glyphs in XOR (word masks) | — | 326,570 (8,120 a glyph) |
+| Scroll up 16 rows, 320 × 224 | pixel loop | 185,513 |
+| Scroll down 16 rows, 320 × 224 | pixel loop | 183,787 |
+| Scroll right 8 columns, 312 × 240 | pixel loop | 320,872 |
+| `gfx_fill` 320 × 240 in XOR | 2,774,407 (36 a pixel) | 674,664 (8.8 a pixel) |
+| Plain `MOVER` copy of 320 × 240, for scale | 184,766 | 184,408 |
+
+- **Text.** The review's design was a 16-entry nibble table writing two masked words a row. Measured, it gave 3,272 edges a glyph with a Font RAM copy in the heap and 3,330 with a 512-entry table and a pointer loop: the compiled loop costs about 45 edges for each simple statement, about 200 a glyph row. A replace glyph is now one `MOVER` (opaque) or `MOVEK` (transparent) of its clipped part from a heap atlas of 32 KiB per colour pair, two pairs kept as v1's scratch atlases are, which meets the 1,500-edge target. The nibble path remains for logic modes and for a heap without room for an atlas.
+- **Scrolls** are now bands of `|dy|` rows, one `MOVER` each, and cost what a plain copy does. A horizontal scroll is columns of `|dx|`, one `MOVER` each over all rows: 39 operations of 8 bytes a row here.
+- **CPU logic modes** choose the mode once per span and unroll the word loop eight times: 8.8 edges a pixel, from 36. The review's target of 4 is not met; each `pixels[i] ^= word` is about 35 edges in compiled code, and no native operation combines a word with memory. Direct sessions share this code.
+
+**Video** (`make bench-video`), host nanoseconds: `compose_ns` 744,875, `copper_compose_ns` 777,938, `render_ns` about 3.04 M, `blit_ns` 215,708 for 1,579,040 edges, `glyph_off_compose_ns` 753,896, `glyph_on_compose_ns` 1,287,708, regions 753,229 identity and 785,937 remapped; expand, line and icon edges unchanged. All within spread; no video code changed.
+
+**Emulator** (`make test-emulator-performance`): panel 37.94 and 39.57 MHz. The duel workload's check fails: it published 57 scenes in 120 vblanks, and the check wants more than 60 (61 at 5fe2560). A hardware-session text call is within 0.5 % of 5fe2560 (435,886 against 433,973 edges for 40 transparent glyphs on a buffered 640 page, and the fills are equal), and 5fe2560 with only this round's `logic.c`, which the duel never runs, already publishes 59. The count sits on a cliff that code layout moves; see the fix report.

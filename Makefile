@@ -439,8 +439,11 @@ build/gfx-glyphs.o: $(GLYPHS_TEST_SOURCES) tests/integration/graphics/glyphs.h \
 build/gfx-glyphs: build/gfx-glyphs.o build/libgfx.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ build/gfx-glyphs.o build/libgfx.o
 
-build/gfx-pane.o: tests/integration/graphics/pane.c $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
-	build/cons32cc --isa=6 -I kernel/include -o $@ $<
+PANE_TEST_SOURCES = tests/integration/graphics/pane.c tests/integration/graphics/pane_clipped.c
+
+build/gfx-pane.o: $(PANE_TEST_SOURCES) tests/integration/graphics/pane.h $(KERNEL_HEADERS) \
+                 $(COMPILER_RUNTIME) build/cons32cc
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -o $@ $(PANE_TEST_SOURCES)
 
 build/gfx-pane: build/gfx-pane.o build/libgfx.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ build/gfx-pane.o build/libgfx.o

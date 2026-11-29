@@ -37,7 +37,7 @@ A microword is valid only if every rule holds. The CPU checks them when the micr
 9. A DEST of DSP or DS_BASE requires STACK 0.
 10. A microword with its own bus transaction (MEM ≠ 0, M = RPOP or DEST = RPUSH) may not use SEQ TRAP, SEQ DISPATCH or M = NEXT_WORD. The transaction would complete before `Micro_Trap`, `Dispatch_Missing`, `Dispatch_Overflow` or a poisoned-word `Memory_Error` faults on the retire edge, so a fault would no longer suppress every effect of the microword.
 
-11. A microword that names a depth (L DEEP, DEST DEEP or DEST XCHG) has A_ADDR 0–62 or 255. It may not use L A, M CTX, or with A_ADDR 255 M NEXT_WORD. DEST XCHG requires STACK 0.
+11. A microword that names a depth (L DEEP, DEST DEEP or DEST XCHG) has A_ADDR 0–62 or 255. It may not use L A, M CTX, or with A_ADDR 255 M NEXT_WORD. DEST XCHG requires STACK 0, and DEST DEEP may not use PUSH: with TOS in a register, the PUSH writes the old TOS to the buffer, and the buffer has one write port.
 
 Rules that follow from the field layout are not repeated. NEXT, JUMP and CALL place no extra constraint on TARGET, other fields are unconstrained where no rule names them, and A_ADDR is any value. A microword has one M field, so it cannot consume NEXT_WORD twice. Register-dependent conditions, such as NEXT_WORD outside native mode, fault at execution.
 

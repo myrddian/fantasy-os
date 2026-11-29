@@ -85,6 +85,8 @@ it reachable from the existing fields ([format v1](../../spec/microcode/format-v
   fixed depth, and 255 names the decoded operand latch of the current instruction, read without
   consuming it. A_ADDR already selects the CTX register in the same way.
 - **Order.** d is counted before the STACK operation, and DEEP and XCHG write before it.
+- **One buffer write per edge.** DEST DEEP may not combine with PUSH, which would write the old
+  TOS to the buffer as well (see §5). XCHG takes no stack operation.
 
 The stock handlers are then one microword each:
 
@@ -138,10 +140,27 @@ LUT RAM needs no such care, and it is what ADR 0009 and the FPGA plan already us
 
 ### 5. FPGA cost
 
+**Assumption: TOS is a register.** The FPGA buffer keeps TOS in a register and depths 1–63 in
+LUT RAM, which has one write port and one read port per copy. Under that assumption every stock
+handler does at most one LUT RAM write per edge:
+
+- `PICK` writes the old TOS to the RAM as the push moves it to depth 1, and loads the register
+  from the DEEP read.
+- `XCH` writes the old TOS to slot d and loads the register from the DEEP read.
+- `PUT` writes TOS to slot d, and the pop loads the register from depth 1. For `PUT 1` that
+  slot is the one just written, so the register takes the written value through a
+  write-to-read bypass, a 32-bit mux selected when d is 1.
+- `SWAP` is `XCH 1`.
+
+A microword that wrote DEST DEEP and pushed would need two RAM writes on one edge, so the
+decoders reject it. The C model keeps the buffer as one array, so this is a decode rule rather
+than a model limit.
+
 | Part | Cost |
 | --- | --- |
-| Buffer read port | One more copy of the 64 × 32 LUT RAM for the DEEP read address, about 2 Kbit (4 MLABs), or a mux on NOS's port, since no stock microword reads NOS and DEEP together |
-| Buffer write | The DEEP or XCHG slot address on the existing write port. XCHG's second write is the TOS register |
+| Buffer read | One more read replica of the 64 × 32 LUT RAM for the DEEP address, about 2 Kbit (4 MLABs). The NOS replica stays for NOS and the pop refill |
+| Buffer write | The existing single write port, with a mux for the DEEP or XCHG slot address. The second value of XCHG goes to the TOS register |
+| Bypass | A 32-bit mux from the write data to the TOS register for `PUT 1` |
 | Depth address | A 6-bit adder, top plus d, and a mux between A_ADDR and the operand latch |
 | Requirement check | Compare the on-chip count and the logical depth with d + 1, beside the TOS and NOS checks |
 | Far dispatch | One comparator on the decoded operand and dispatch-address bit 9 |

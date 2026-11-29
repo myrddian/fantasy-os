@@ -33,6 +33,7 @@ deep_rejections :: proc(t: ^testing.T) {
 		{"PASS_L A1 ZERO -> DEEP", "A depth cannot combine"},
 		{"PASS_L DEEP NEXT_WORD -> TOS", "A depth cannot combine"},
 		{"PASS_L DEEP ZERO -> XCHG POP", "XCHG cannot combine"},
+		{"PASS_L TOS ZERO -> DEEP.3 PUSH", "DEEP cannot combine with PUSH"},
 	}
 	for entry in cases {
 		_, diagnostic := assemble(entry[0])

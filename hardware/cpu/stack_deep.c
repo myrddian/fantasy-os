@@ -20,7 +20,8 @@ static bool writes_deep(const Microinstruction *ins)
 /*
  * A_ADDR names the depth, so the L operand cannot be an A register and the context selector
  * is unavailable. NEXT_WORD would consume the operand that an operand depth names. XCHG writes
- * TOS and the deep entry, so it takes no stack operation.
+ * TOS and the deep entry, so it takes no stack operation. With TOS in a register, a PUSH writes
+ * the old TOS to the buffer, so DEEP with PUSH would need two buffer writes on one edge.
  */
 bool stack_deep_fields_valid(const Microinstruction *ins)
 {
@@ -32,6 +33,9 @@ bool stack_deep_fields_valid(const Microinstruction *ins)
         return false;
     }
     if (ins->l == L_A || ins->m == M_CTX || (operand_depth && ins->m == M_NEXT_WORD)) {
+        return false;
+    }
+    if (writes_deep(ins) && ins->stack == STACK_PUSH) {
         return false;
     }
     return !exchanges(ins) || ins->stack == STACK_NONE;

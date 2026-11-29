@@ -206,5 +206,8 @@ validate_deep :: proc(m: Micro) -> string {
 	if m.dest_kind == .M_SPACE && Dest_M(m.dest) == .XCHG && m.stack != .NONE {
 		return "XCHG cannot combine with a stack operation"
 	}
+	if m.dest_kind == .M_SPACE && Dest_M(m.dest) == .DEEP && m.stack == .PUSH {
+		return "DEEP cannot combine with PUSH"
+	}
 	return ""
 }

@@ -80,6 +80,9 @@ exchange_semantics :: proc(t: ^testing.T) {
 	} {
 		{0, 3, 0},
 		{1, 3, 0},
+		{2, 3, 0}, // n = depth - 1, the deepest valid entry
+		{9, 70, 60},
+		{62, 63, 0},
 		{15, 20, 0},
 		{7, 70, 60},
 		{62, 64, 0},
@@ -248,3 +251,4 @@ exchange_interrupted :: proc(t: ^testing.T) {
 	}
 	expect_ram(t, &system, RESULTS, expected[:])
 }
+

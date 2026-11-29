@@ -165,6 +165,11 @@ static void test_decode_deep_rules(void)
     reject((Microinstruction){.l = L_TOS, .dest_kind = DEST_M_SPACE, .dest = DEST_XCHG,
                               .stack = STACK_POP});
     reject((Microinstruction){.dest_kind = DEST_M_SPACE, .dest = DEST_XCHG + 1});
+    /* With TOS in a register, PUSH and DEST DEEP would be two buffer writes on one edge. */
+    reject((Microinstruction){.l = L_TOS, .a = 3, .dest_kind = DEST_M_SPACE, .dest = DEST_DEEP,
+                              .stack = STACK_PUSH});
+    accept((Microinstruction){.l = L_TOS, .a = 3, .dest_kind = DEST_M_SPACE, .dest = DEST_DEEP,
+                              .stack = STACK_POP2});
 
     Microinstruction out;
     Microinstruction fixed = {.l = L_DEEP, .a = 9, .dest_kind = DEST_M_SPACE, .dest = DEST_TOS};

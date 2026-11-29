@@ -44,10 +44,19 @@ Profile_Report :: struct {
 }
 
 // Starts measuring at the current edge. An instruction dispatched before this call is outside
-// the sample. A stopped report can be replaced, while an active session is left intact.
-profile_start :: proc(machine: ^Machine) -> bool {
-	if machine.profile.active {
+// the sample. A stopped report of either mode can be replaced, while an active session is left
+// intact. The default samples IR_ADDRESS every PROFILE_DEFAULT_PERIOD edges in the batch loop
+// (profile_sample.odin). The exact mode counts every dispatch and its clocks, but it runs every
+// edge through the host and costs about a third of emulator speed. False for an active session
+// or a period past PROFILE_MAX_PERIOD.
+profile_start :: proc(machine: ^Machine, options := Profile_Options{}) -> bool {
+	if machine.profile.active || machine.samples.active || options.period > PROFILE_MAX_PERIOD {
 		return false
+	}
+	profile_clear(machine)
+	if options.mode == .Sampled {
+		start_samples(machine, options.period if options.period != 0 else PROFILE_DEFAULT_PERIOD)
+		return true
 	}
 	machine.profile = {
 		present = true,
@@ -60,15 +69,39 @@ profile_start :: proc(machine: ^Machine) -> bool {
 
 // Freezes at the current edge without advancing the CPU. Repeated stops keep the same report.
 profile_stop :: proc(machine: ^Machine) -> bool {
+	clock := cpu.cons32_cpu_observe(machine.cpu_state, .Clocks)
 	profile := &machine.profile
 	if profile.active {
-		profile.end_clock = cpu.cons32_cpu_observe(machine.cpu_state, .Clocks)
+		profile.end_clock = clock
 		profile.active = false
 	}
-	return profile.present
+	sampler := &machine.samples
+	if sampler.active {
+		sampler.end_clock = clock
+		sampler.active = false
+	}
+	return profile.present || sampler.present
 }
 
-// The caller owns rows, the buffer for this page. Resume at next_opcode, or 256 for the end.
+// The mode of the profile that started last, and false when none has started since the last
+// load, restore or clear.
+profile_mode :: proc(machine: ^Machine) -> (Profile_Mode, bool) {
+	if machine.samples.present {
+		return .Sampled, true
+	}
+	return .Exact, machine.profile.present
+}
+
+// Drops both profiles. A load or restore of the CPU does this, since the counts no longer apply.
+profile_clear :: proc(machine: ^Machine) {
+	machine.profile = {}
+	machine.samples.present = false
+	machine.samples.active = false
+	machine.samples.sampled = 0
+	machine.samples.slots = {}
+}
+
+// The exact report. The caller owns rows, the buffer for this page. Resume at next_opcode, or 256 for the end.
 // The prefix and the still-open interval are kept separate from exact inter-dispatch clocks.
 profile_read :: proc(machine: ^Machine, from_opcode: u32, rows: []Profile_Row) -> (Profile_Report, bool) {
 	profile := &machine.profile

@@ -21,6 +21,8 @@ Machine :: struct {
 	breakpoints: Breakpoints,
 	// Native dispatch observations for the current CPU run, outside saved machine state.
 	profile: Native_Profile,
+	// The sampled profile (profile_sample.odin), outside saved machine state like profile.
+	samples: Sample_Profile,
 	// The native decoder version for the debugger. Both native and raw control loads use v6.
 	version:     int,
 	// The kernel object's symbols loaded with --symbols (kernel_object.odin), empty without one.
@@ -158,7 +160,7 @@ load_program :: proc(machine: ^Machine, program: ^microcode.Program) -> bool {
 	if cpu.cons32_cpu_load_program(machine.cpu_state, &program.control[0], &program.dispatch[0]) == 0 {
 		return false
 	}
-	machine.profile = {}
+	profile_clear(machine)
 	machine.version = native.VERSION_V6
 	return true
 }

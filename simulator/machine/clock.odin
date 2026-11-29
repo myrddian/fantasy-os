@@ -4,6 +4,10 @@ import cpu "cons32:simulator/bindings"
 
 @(private)
 batch_edges :: proc(machine: ^Machine, limit: u32, stop_at_terminal := false) -> (u32, u32, cpu.Event) {
+	if machine.samples.active {
+		clocks, retired, event, _ := watched_edges(machine, limit, stop_at_terminal, false)
+		return clocks, retired, event
+	}
 	clocks, retired: u32
 	event := cpu.cons32_machine_run(
 		machine.cpu_state, &machine.ram[0], &machine.rom[0], machine.ram_bytes, &machine.devices[0],
@@ -43,6 +47,9 @@ clock_edge :: proc(machine: ^Machine, trace_bus: Bus_Trace) -> cpu.Event {
 	}
 	if machine.profile.active {
 		profile_edge(machine)
+	}
+	if machine.samples.active {
+		sample_edge(machine)
 	}
 	cpu.cons32_devices_tick(&machine.devices[0])
 	if request.command != .Idle && trace_bus != nil {

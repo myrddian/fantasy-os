@@ -130,7 +130,7 @@ expect '.result.structuredContent | .width == 640 and .height == 480 and .frame 
     (.raster_640.active | not) and (.blitter.busy | not)'
 tool machine_status
 expect ".result.structuredContent | .paused and .clocks == $paused_clock"
-tool profile_start
+tool profile_start '{"mode":"exact"}'
 expect ".result.structuredContent | .active and .start_clock == $paused_clock and .dispatches == 0"
 tool step_native
 expect ".result.structuredContent | .paused and .clocks > $paused_clock"

@@ -230,3 +230,25 @@ Host-only counters of the edges the CPU leaves the main bus free (ABI v18, rulin
 | MOVER 320 × 240, draw page | `bench-blocks` | 34.97 % | 0.31 % | 34.66 % | 5.60 % |
 
 The run column for the duel and panel comes from `make bench-bus-idle`, which traces 30 more frames of each edge by edge. The other block-bench rows are unchanged by this branch.
+
+## 2026-11-29: breakpoints and the sampled profile in the batch loop (branch claude/sleepy-tharp-0d75a9)
+
+Breakpoints and a new default sampled profile run inside the C batch loop
+(`cons32_machine_run_watched`, ABI v18); the exact opcode profile stays as `{"mode": "exact"}`.
+`make test-emulator-performance` gains `CONS32_EMULATOR_DEBUG`: `breakpoint` runs each sample as
+`run_until` of one 16 MHz frame (266,667 clocks) with one breakpoint that never hits, as the
+desktop debugger does; `profile` runs the default sampled profile (every 1,000 edges) and
+`exact-profile` the exact one. Each run was on its own. Before is main at 33ac20f, where
+breakpoints and any profile ran edge by edge in Odin.
+
+| Mode | Duel before | Duel after | Panel before | Panel after |
+| --- | ---: | ---: | ---: | ---: |
+| No debugger | 36.15, 35.65 | 36.04 | 35.59, 36.68 | 36.65 |
+| One breakpoint | 26.97, 27.18 | 34.97 | 27.96, 28.19 | 35.93 |
+| Profile (before exact, after sampled) | 25.28, 25.58 | 34.79 | 25.57, 25.99 | 34.47 |
+| Exact profile | — | 25.13 | — | 25.78 |
+
+MHz; the after column is the first of three alternating rounds, the later two ran 5–10 % slower
+across every mode as the host warmed, with the same order between modes. A breakpoint now costs
+about 2–3 % and the sampled profile 3–6 %, against 24–30 % for the single-edge paths before. The
+unwatched loop is unchanged within spread.

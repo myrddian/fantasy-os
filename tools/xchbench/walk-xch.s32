@@ -1,0 +1,39 @@
+; The loader's walk with stack exchange (ADR 0033), the study's hand version: the stack holds
+; forms end p for the whole loop. Fixture as walk-today.s32.
+.version 6
+    LIT.long 10
+    LIT 0x100
+    LIT.long 0x200000
+    STORE
+    LIT 1
+    SHL
+    LIT.long 0x100000
+    ADD                         ; end
+    LIT.long 0x200000           ; forms
+    SWAP
+    LIT.long 0x100000           ; forms end p
+    NOP
+loop:
+    DUP
+    PICK 2
+    ULT
+    JZ done                     ; p < end
+    DUP
+    LOADB
+    LIT 1
+    SHL
+    PICK 3
+    ADD
+    LOADHS                      ; forms[p[0]]
+    OVER
+    LIT 1
+    ADD
+    LOADB
+    GT
+    JZ done                     ; p[1] < forms[p[0]]
+    LIT 2
+    ADD
+    JMP loop
+done:
+    NOP
+    HALT

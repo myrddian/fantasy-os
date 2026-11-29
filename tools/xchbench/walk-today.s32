@@ -1,0 +1,48 @@
+; The loader's walk (compiler/elf_text.c) as cons32cc emits it today, from the 2026-11-30
+; codegen study: p and end in the frame. N short instructions of zero text at 00100000, and the
+; int16 form table at 00200000 with forms[0] = 0x100. The bench patches N and times the code
+; between the two NOPs.
+.version 6
+    LIT.long 10
+    LIT 0x100
+    LIT.long 0x200000
+    STORE
+    LIT 1
+    SHL
+    LIT.long 0x100000
+    ADD                         ; end
+    LIT.long 0x100000           ; p
+    NOP
+    CALL walk
+    NOP
+    HALT
+walk:
+    ENTER 8
+    STL -4                      ; p
+    STL -8                      ; end
+loop:
+    LDL -4
+    LDL -8
+    ULT
+    JZ done
+    LDL -4
+    LIT 1
+    ADD
+    LOADB
+    LIT.long 0x200000
+    LDL -4
+    LOADB
+    LIT 1
+    SHL
+    ADD
+    LOADHS
+    LT
+    JZ done
+    LDL -4
+    LIT 2
+    ADD
+    STL -4
+    JMP loop
+done:
+    LEAVE
+    RET

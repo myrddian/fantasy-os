@@ -1,0 +1,48 @@
+; The word loop of libc memcpy (compiler/runtime/string.c) as cons32cc emits it today, from the
+; codegen study: n, sw and dw in the frame. N words from 00100000 to 00180000.
+.version 6
+    LIT.long 10
+    LIT 2
+    SHL                         ; n = 4N
+    LIT.long 0x100000           ; sw
+    LIT.long 0x180000           ; dw
+    NOP
+    CALL copy
+    NOP
+    HALT
+copy:
+    ENTER 12
+    STL -12                     ; dw
+    STL -8                      ; sw
+    STL -4                      ; n
+loop:
+    LDL -4
+    LIT 4
+    ULT
+    LIT 1
+    XOR
+    JZ done                     ; n >= 4
+    LDL -8
+    DUP
+    LIT 1
+    LIT 2
+    SHL
+    ADD
+    STL -8
+    LOAD                        ; *sw++
+    LDL -12
+    DUP
+    LIT 1
+    LIT 2
+    SHL
+    ADD
+    STL -12
+    STORE                       ; *dw++ =
+    LDL -4
+    LIT 4
+    SUB
+    STL -4
+    JMP loop
+done:
+    LEAVE
+    RET

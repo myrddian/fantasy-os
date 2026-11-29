@@ -9,7 +9,7 @@ enum {
     OP_LOAD_WORD = 0x0c,
     OP_VECTOR_ON = 0x44,
     OP_CONTROL_OFF = 0x45,
-    OP_SET_DSP = 0x2d,
+    OP_SET_DSP = 0x34, /* LEAL: 2D is PICK, whose depths above 62 dispatch 0x22D (ADR 0033) */
     OP_PEEK_TOS = 0x46,
     OP_SET_RSP = 0x32,
     OP_POP_RSP = 0x47,

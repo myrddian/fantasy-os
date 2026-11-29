@@ -67,6 +67,7 @@ The native data stack keeps v0's memory layout and bounds. DSP is the logical st
 | Rule | Behavior |
 | --- | --- |
 | Fill | A microword that reads TOS or NOS, or pops, needs the corresponding entries on chip. Missing entries are read from their home addresses, shallowest first, one bus read each, before the microword executes. A read of NOS or POP2 needs depths 1 and 2 |
+| Deep access | A microword that names a depth d with L DEEP, DEST DEEP or DEST XCHG ([format v1](../microcode/format-v1.md#stack-depths-adr-0033)) needs depths 1 through d + 1 on chip and in the logical stack, filled and checked as for TOS and NOS. d is counted before step 3, and DEST DEEP and DEST XCHG write before it. With A_ADDR 255, d is the decoded operand of the current instruction |
 | Spill | A PUSH with 64 entries on chip first writes the deepest on-chip entry, depth 64, to its home address. The address uses DSP before the push. The entry leaves the chip |
 | Overflow | A PUSH when DSP equals DS_LIMIT enters vector 2 |
 | Underflow | Reading, popping or writing more entries than the depth enters vector 1. TOS needs depth 1 and NOS needs 2. A write of TOS or NOS is checked against the depth after step 3 of the microword |

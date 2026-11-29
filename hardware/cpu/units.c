@@ -5,7 +5,7 @@
 
 UnitStatus unit_entry_check(const Cpu *cpu, const Microinstruction *ins)
 {
-    if (fetch_bad_instruction(cpu, ins)) {
+    if (fetch_bad_instruction(cpu, ins) || stack_deep_bad(cpu, ins)) {
         return (UnitStatus){UNIT_FAULT, CONS32_BAD_INSTRUCTION};
     }
     uint32_t vector = stack_vector(cpu, ins);
@@ -23,6 +23,7 @@ uint32_t unit_read_l(const Cpu *cpu, const Microinstruction *ins)
     switch (ins->l) {
     case L_TOS: return stack_read(cpu, 1);
     case L_NOS: return stack_read(cpu, 2);
+    case L_DEEP: return stack_deep_read(cpu, ins);
     default: return cpu->exec.a[ins->a];
     }
 }

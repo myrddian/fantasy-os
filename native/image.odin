@@ -29,14 +29,17 @@ Opcode :: enum u32 {
 	WAITIRQ = 0x45,
 	// The rectangle operations of ADR 0029, opcodes 46–48.
 	MOVER, FILLR, MOVEK,
+	// The stack exchanges of ADR 0033, opcodes 49 and 4A.
+	XCH, PUT,
 }
 
 #assert(u32(Opcode.LOADB) == 0x18 && u32(Opcode.SPILL) == 0x3B && u32(Opcode.SETTVEC) == 0x3C)
 #assert(u32(Opcode.PAIRSET) == 0x3D && u32(Opcode.MOVEW) == 0x3E && u32(Opcode.OUTW) == 0x42)
 #assert(u32(Opcode.MOVER) == 0x46 && u32(Opcode.MOVEK) == 0x48)
+#assert(u32(Opcode.XCH) == 0x49 && u32(Opcode.PUT) == 0x4A)
 
 stock_opcode :: proc(op: Opcode) -> bool {
-	return op <= .NOP || (op >= .WAITIRQ && op <= .MOVEK)
+	return op <= .NOP || (op >= .WAITIRQ && op <= .PUT)
 }
 
 // Literal operands take any 32-bit word, Address operands a branch target and Context
@@ -53,7 +56,7 @@ Validation :: enum {Valid, Image_Size, Opcode, Missing_Operand}
 
 operand_kind :: proc(op: Opcode) -> Operand {
 	#partial switch op {
-	case .LIT, .PICK, .ENTER, .LDL, .STL, .LEAL:
+	case .LIT, .PICK, .XCH, .PUT, .ENTER, .LDL, .STL, .LEAL:
 		return .Literal
 	case .JMP, .JZ, .CALL:
 		return .Address

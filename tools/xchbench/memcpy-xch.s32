@@ -1,0 +1,34 @@
+; The memcpy word loop with stack exchange (ADR 0033), the study's hand version: the stack
+; holds dw sw n. Fixture as memcpy-today.s32.
+.version 6
+    LIT.long 10
+    LIT.long 0x180000           ; dw
+    SWAP
+    LIT.long 0x100000           ; sw
+    SWAP
+    LIT 2
+    SHL                         ; dw sw n, n = 4N
+    NOP
+loop:
+    LIT 3
+    OVER
+    ULT
+    JZ done                     ; n >= 4
+    PICK 1
+    LOAD
+    PICK 3
+    STORE                       ; *dw = *sw
+    LIT 4
+    SUB
+    XCH 1
+    LIT 4
+    ADD
+    XCH 1                       ; sw += 4
+    XCH 2
+    LIT 4
+    ADD
+    XCH 2                       ; dw += 4
+    JMP loop
+done:
+    NOP
+    HALT

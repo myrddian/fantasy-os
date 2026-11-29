@@ -48,7 +48,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-native-cache test-lisp-demos \
         test-lisp-conditions test-lisp-workbench test-lisp-repl-loops test-lisp-band \
         test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
-        test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-console bench-loader bench-blocks test-elf-text clean \
+        test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-console bench-loader bench-blocks bench-xch test-elf-text clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
         demo-synth demo-copper-blitter test-robo-soccer test-emulator-performance bench-bus-idle
 
@@ -167,6 +167,19 @@ bench-loader: build/cons32-loaderbench build/kernel-loader-bench.c32n
 # tuning the microcode, in no test target, and it always exits 0.
 build/cons32-blockbench: $(MACHINE_SOURCES) $(wildcard tools/blockbench/*.odin) build/libcons32.a
 	$(ODIN) build tools/blockbench $(ODIN_FLAGS) $(ODIN_STYLE) -vet -o:speed -out:$@
+
+# The stack-exchange bench (ADR 0033): the codegen study's loops as today's code and with XCH,
+# PICK and PUT, and per-instruction clocks. A measurement, in no test target; it always exits 0.
+XCH_BENCH_IMAGES = $(patsubst tools/xchbench/%.s32,build/xchbench/%.c32n,$(wildcard tools/xchbench/*.s32))
+build/cons32-xchbench: $(MACHINE_SOURCES) $(wildcard tools/xchbench/*.odin) build/libcons32.a
+	$(ODIN) build tools/xchbench $(ODIN_FLAGS) $(ODIN_STYLE) -vet -o:speed -out:$@
+
+build/xchbench/%.c32n: tools/xchbench/%.s32 build/cons32-native
+	mkdir -p build/xchbench
+	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
+
+bench-xch: build/cons32-xchbench $(XCH_BENCH_IMAGES)
+	build/cons32-xchbench build/xchbench
 
 # The Lisp rows boot the kernel on a disk whose session is /BIN/TST/LISPBLOCK.
 bench-blocks: build/cons32-blockbench build/kernel.c32n build/bench-lisp-blocks.img build/bench-lisp-repl.img
@@ -722,6 +735,11 @@ $(eval $(call kernel_image,kernel-timing-test,$(KERNEL_CORE_SOURCES) \
                             $(wildcard tests/kernel/timing/*.c)))
 
 $(patsubst %.c,build/kernel-objs/%.o,$(wildcard tests/kernel/timing/*.c)): tests/kernel/timing/fixture.h
+# The same kernel with timer_arm in the other fetch slot, for the Timer 1 edge counts.
+$(eval $(call kernel_image,kernel-timing-upper-test,$(patsubst kernel/timing/timer.c, \
+                            tests/kernel/timing_upper/timer.c,$(KERNEL_CORE_SOURCES)) \
+                            $(wildcard tests/kernel/timing/*.c)))
+build/kernel-objs/tests/kernel/timing_upper/timer.o: kernel/timing/timer.c
 $(eval $(call kernel_image,kernel-console-bench,$(KERNEL_CORE_SOURCES) tests/kernel/console_bench.c))
 $(eval $(call kernel_image,kernel-selfhost,$(KERNEL_CORE_SOURCES) kernel/test/selfhost_main.c))
 $(eval $(call kernel_image,kernel-panic,$(KERNEL_CORE_SOURCES) tests/integration/kernel/panic_main.c))
@@ -1201,7 +1219,8 @@ build/kernel-profile-task.o: tests/integration/kernel/profile-task.HC $(KERNEL_H
 build/kernel-profile-task: build/kernel-profile-task.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ build/kernel-profile-task.o
 
-test-kernel-timing: build/kernel-timing-test.c32n build/libcons32.a $(MACHINE_SOURCES) \
+test-kernel-timing: build/kernel-timing-test.c32n build/kernel-timing-upper-test.c32n \
+                    build/libcons32.a $(MACHINE_SOURCES) \
                     build/memory-demo.c32u build/pairs-demo.c32n
 	$(ODIN) test tests/timing $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/timing-test
 

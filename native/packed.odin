@@ -50,7 +50,7 @@ short_value :: proc(op: Opcode, extension: u8, address: u32) -> u32 {
 		return 4 * u32(extension)
 	case .LDL, .STL, .LEAL:
 		return u32(-4 * (i32(extension) + 1))
-	case .PICK, .RDCTX, .WRCTX:
+	case .PICK, .XCH, .PUT, .RDCTX, .WRCTX:
 		return u32(extension)
 	}
 	return 0
@@ -69,7 +69,7 @@ short_extension :: proc(op: Opcode, operand, address: u32) -> (u8, bool) {
 		return u8(operand / 4), operand <= 1020 && operand % 4 == 0
 	case .LDL, .STL, .LEAL:
 		return u8((-i64(signed) / 4) - 1), -1024 <= signed && signed <= -4 && signed % 4 == 0
-	case .PICK, .RDCTX, .WRCTX:
+	case .PICK, .XCH, .PUT, .RDCTX, .WRCTX:
 		return u8(operand), operand <= 255
 	}
 	return 0, false

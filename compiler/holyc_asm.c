@@ -41,6 +41,8 @@ static int takes_operand(int op)
     case OP_JZ:
     case OP_CALL:
     case OP_PICK:
+    case OP_XCH:
+    case OP_PUT:
     case OP_ENTER:
     case OP_LDL:
     case OP_STL:

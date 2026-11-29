@@ -46,6 +46,8 @@ int packed_short(Op op, uint32_t operand, uint32_t pc, uint8_t *extension)
         operand = (0u - operand) / 4u - 1u;
         break;
     case OP_PICK:
+    case OP_XCH:
+    case OP_PUT:
     case OP_RDCTX:
     case OP_WRCTX:
         if (operand > 255u) {

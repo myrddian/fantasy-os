@@ -24,7 +24,8 @@ enum alu_operation {
     ALU_EXTRACT,
     ALU_DEPOSIT
 };
-enum l_source { L_A, L_TOS, L_NOS };
+/* L_DEEP and the DEEP and XCHG destinations take their depth from A_ADDR (ADR 0033). */
+enum l_source { L_A, L_TOS, L_NOS, L_DEEP };
 enum m_source {
     M_ZERO = 16,
     M_ONE,
@@ -58,7 +59,9 @@ enum m_dest {
     DEST_IE,
     DEST_FAULT_VECTOR,
     DEST_MRET_CLEAR,
-    DEST_CTX
+    DEST_CTX,
+    DEST_DEEP,
+    DEST_XCHG
 };
 enum stack_operation { STACK_NONE, STACK_PUSH, STACK_POP, STACK_POP2 };
 enum memory_operation { MEM_NONE, MEM_LOAD, MEM_STORE, MEM_LOADB, MEM_STOREB };
@@ -75,7 +78,7 @@ typedef struct {
 typedef struct {
     uint16_t target;
     uint8_t seq, cond, alu, l, a, m, dest_kind, dest, stack, mem, flags, position, width;
-    uint8_t stack_depth, stack_buffer_depth;
+    uint8_t stack_depth, stack_buffer_depth, deep;
 } Microinstruction;
 
 /* EXTRACT and DEPOSIT need position + width <= 32. Other operations ignore both. */

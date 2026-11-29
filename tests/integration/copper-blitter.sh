@@ -43,7 +43,7 @@ check_showcase() {
 # published scene three, at whatever blank that is, and again at scene thirteen. Each step runs one
 # blank from the previous step's snapshot, so the search costs one boot. A frame's content depends
 # only on how many scenes have been published, not on the blank.
-SEARCH_FROM=120
+SEARCH_FROM=100
 SEARCH_LIMIT=600
 
 # wait_published SCENES SNAPSHOT FRAME [OPTION...]: boots, or resumes from SNAPSHOT when it exists,

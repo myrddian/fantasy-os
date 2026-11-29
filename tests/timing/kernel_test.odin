@@ -8,6 +8,8 @@ import cpu "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
 IMAGE :: #load("../../build/kernel-timing-test.c32n", []byte)
+// The same kernel with timer_arm entered from the other fetch slot (tests/kernel/timing_upper).
+UPPER_IMAGE :: #load("../../build/kernel-timing-upper-test.c32n", []byte)
 TIMER1_PERIOD :: 0xf0052010
 IRQ_ACK :: 0xf005a008
 SOUND_STATUS :: 0xf005b00c
@@ -92,8 +94,8 @@ step :: proc(system: ^machine.Machine) -> machine.State {
 	return edge.state
 }
 
-boot :: proc(system: ^machine.Machine) -> bool {
-	if !machine.load_native(system, IMAGE) {
+boot :: proc(system: ^machine.Machine, image := IMAGE) -> bool {
+	if !machine.load_native(system, image) {
 		return false
 	}
 	// The mailbox becomes ready after the embedded kernel is validated and relocated.
@@ -164,7 +166,7 @@ verify_edges :: proc(t: ^testing.T, system: ^machine.Machine) {
 	          near.commit - (near.request_sample + 720),
 	          word(system, 8) - word(system, 6), word(system, 8) - word(system, 7))
 	far_edges := first.commit - first.sample
-	testing.expect(t, far_edges == 35 || far_edges == 37)
+	testing.expect(t, far_edges == 33)
 	for arm in trace.arms[:trace.count] {
 		if arm.period > 1 {
 			testing.expect_value(t, arm.commit - arm.sample, far_edges)
@@ -183,8 +185,14 @@ verify_edges :: proc(t: ^testing.T, system: ^machine.Machine) {
 	testing.expect(t, trace.idle_parked, "the real kernel parked its idle task")
 }
 
+// Timer 1's far store is accepted 33 edges after the sample from either fetch slot.
 @(test)
 kernel_alarms_wrap_waits_and_replay :: proc(t: ^testing.T) {
+	alarms_wrap_waits_and_replay(t, IMAGE)
+	alarms_wrap_waits_and_replay(t, UPPER_IMAGE)
+}
+
+alarms_wrap_waits_and_replay :: proc(t: ^testing.T, image: []byte) {
 	system, fork: machine.Machine
 	if !testing.expect(t, machine.init(&system)) {
 		return
@@ -198,7 +206,7 @@ kernel_alarms_wrap_waits_and_replay :: proc(t: ^testing.T) {
 	trace = {}
 	snap := make([]byte, machine.SNAPSHOT_SIZE)
 	defer delete(snap)
-	if !testing.expect(t, boot(&system) && machine.save_snapshot(&system, snap)) {
+	if !testing.expect(t, boot(&system, image) && machine.save_snapshot(&system, snap)) {
 		return
 	}
 	clock_offset :: machine.SNAPSHOT_CPU_START + 8 * 9

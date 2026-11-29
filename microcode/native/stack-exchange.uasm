@@ -1,0 +1,41 @@
+; Stack exchange, ADR 0033 (spec/isa/native-v6.md#stack-exchange): PICK n, XCH n and PUT n
+; with n counted from TOS = 0. Admission sends n <= 62 to the near handlers, which read or
+; write the buffer slot for depth n in one microword; DEEP takes n from the operand latch and
+; fills missing entries from their homes. A depth beyond 62 dispatches the far entry 0x200 +
+; opcode, which works on the home address in RAM as PICK always has. Both check n against the
+; depth before any change, so n >= depth enters vector 1 (reason 1).
+
+op_pick:
+    PASS_L DEEP ZERO -> TOS PUSH NATIVE     ; a full stack then enters vector 2
+op_xch:
+    PASS_L DEEP ZERO -> XCHG NATIVE         ; TOS = x_n, x_n's slot = the old TOS
+op_put:
+    PASS_L TOS ZERO -> DEEP POP NATIVE      ; x_n's slot = TOS, then pop
+
+; Far XCH and PUT: A6 = n, then the depth check of op_pick_far, then A6 = DSP + 4n.
+op_xch_far:
+    PASS_M A0 NEXT_WORD -> A6
+    SUB A15 DSP -> A5
+    SHR A5 M2 -> M6                         ; depth
+    SUB A6 M6 FLAGS                         ; C set when n >= depth
+    SHL A6 M2 -> M5 IF C TRAP 1
+    PASS_M A0 DSP -> A5
+    ADD A5 M5 -> A6
+    PASS_L A6 ZERO -> M5 LOAD               ; M5 = x_n, written back first if on chip
+    PASS_L A6 TOS STORE                     ; home of x_n = TOS
+    PASS_M A0 M5 -> TOS NATIVE
+op_put_far:
+    PASS_M A0 NEXT_WORD -> A6
+    SUB A15 DSP -> A5
+    SHR A5 M2 -> M6
+    SUB A6 M6 FLAGS
+    SHL A6 M2 -> M5 IF C TRAP 1
+    PASS_M A0 DSP -> A5
+    ADD A5 M5 -> A6
+    PASS_L A6 TOS POP STORE NATIVE
+
+.dispatch 0x2d op_pick
+.dispatch 0x49 op_xch
+.dispatch 0x4a op_put
+.dispatch 0x249 op_xch_far
+.dispatch 0x24a op_put_far

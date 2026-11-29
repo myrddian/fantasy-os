@@ -63,6 +63,20 @@ void stack_decode(Microinstruction *ins)
 
     uint32_t above_write = write == 2 && !push ? pop + 1 : 0;
     ins->stack_buffer_depth = (uint8_t)(used > above_write ? used : above_write);
+    stack_deep_decode(ins);
+}
+
+/* The static requirements, raised by an operand depth (ADR 0033). */
+static uint32_t logical_need(const Cpu *cpu, const Microinstruction *ins)
+{
+    uint32_t deep = stack_deep_need(cpu, ins);
+    return deep > ins->stack_depth ? deep : ins->stack_depth;
+}
+
+static uint32_t buffer_need(const Cpu *cpu, const Microinstruction *ins)
+{
+    uint32_t deep = stack_deep_need(cpu, ins);
+    return deep > ins->stack_buffer_depth ? deep : ins->stack_buffer_depth;
 }
 
 static bool needs_spill(const StackState *stack, const Microinstruction *ins)
@@ -73,7 +87,7 @@ static bool needs_spill(const StackState *stack, const Microinstruction *ins)
 uint32_t stack_vector(const Cpu *cpu, const Microinstruction *ins)
 {
     const StackState *stack = &cpu->stack;
-    if (depth(stack) < ins->stack_depth) {
+    if (depth(stack) < logical_need(cpu, ins)) {
         return 1;
     }
     if (pushed(ins) && stack->dsp == stack->ds_limit) {
@@ -84,7 +98,7 @@ uint32_t stack_vector(const Cpu *cpu, const Microinstruction *ins)
 
 bool stack_ready(const Cpu *cpu, const Microinstruction *ins)
 {
-    return cpu->stack.count >= ins->stack_buffer_depth && !needs_spill(&cpu->stack, ins);
+    return cpu->stack.count >= buffer_need(cpu, ins) && !needs_spill(&cpu->stack, ins);
 }
 
 static void spill_deepest(Cpu *cpu)
@@ -98,7 +112,7 @@ static void spill_deepest(Cpu *cpu)
 void stack_request(Cpu *cpu, const Microinstruction *ins)
 {
     const StackState *stack = &cpu->stack;
-    if (stack->count < ins->stack_buffer_depth) {
+    if (stack->count < buffer_need(cpu, ins)) {
         bus_latch(cpu, BUS_FILL, CONS32_BUS_READ, home(stack, stack->count), 0, FULL_LANES);
     } else if (needs_spill(stack, ins)) {
         spill_deepest(cpu);
@@ -210,6 +224,9 @@ void stack_apply(Cpu *cpu, const Microinstruction *ins, uint32_t value)
 {
     StackState *stack = &cpu->stack;
     stack_reset_write_back(cpu);
+    if (ins->deep & (DEEP_WRITES | DEEP_EXCHANGES)) {
+        stack_deep_apply(cpu, ins, value);
+    }
     apply_operation(stack, ins);
     if (ins->dest_kind != DEST_M_SPACE) {
         return;

@@ -115,6 +115,17 @@ static void free_pair(LispWorld *world, uint32_t slot)
     lisp_bitmap_set(heap->pairs.live, slot, 0);
 }
 
+/* Frees every white pair in one bitmap word: at most 32 short frees, so a sweep step stays
+ * within the slice bound and reclaims a word of garbage pairs at once. */
+static void free_white_pairs(LispWorld *world, uint32_t word, uint32_t white)
+{
+    while (white != 0) {
+        uint32_t bit = lisp_first_bit(white);
+        free_pair(world, word * 32u + bit);
+        white &= white - 1u;
+    }
+}
+
 static bool sweep_step(LispWorld *world)
 {
     LispHeap *heap = world->heap;
@@ -146,12 +157,12 @@ static bool sweep_step(LispWorld *world)
         gc->sweep_word++;
         return true;
     }
-    uint32_t slot = word * 32u + lisp_first_bit(white);
     if (arena == NULL) {
-        free_pair(world, slot);
-    } else {
-        lisp_header_free(world, arena, slot);
+        free_white_pairs(world, word, white);
+        gc->sweep_word++;
+        return true;
     }
+    lisp_header_free(world, arena, word * 32u + lisp_first_bit(white));
     return true;
 }
 
@@ -197,19 +208,25 @@ static void release_arena(LispHeap *heap)
     }
 }
 
-void lisp_gc_poll(LispWorld *world)
+/* Collector work at a dispatcher safe point between frame steps: starts a due cycle and runs
+ * one slice. Cold compiler boot has no Lisp peers, so it finishes a started cycle instead. */
+void lisp_gc_safe_point(LispWorld *world)
 {
     LispCollector *gc = &world->heap->gc;
     if (gc->phase == GC_IDLE && gc->debt >= world->heap->debt_limit) {
         lisp_gc_start(world);
     }
     if (world->cold_compiling) {
-        /* Cold compiler boot has no Lisp peers. Finish a started cycle at this safe point. */
         while (lisp_gc_slice(world)) {
         }
     } else {
         lisp_gc_slice(world);
     }
+}
+
+void lisp_gc_poll(LispWorld *world)
+{
+    lisp_gc_safe_point(world);
     release_arena(world->heap);
     lisp_module_reap(world);
 }

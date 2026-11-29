@@ -1,77 +1,9 @@
-#include "video_copper_test.h"
-
-#include "../../hardware/devices/video_internal.h"
+#include "video_regions_test.h"
 
 #include <stdlib.h>
 #include <string.h>
 
 /* Raster regions at F005C200-F005C2FF and display Copper targets 040-07F (peripherals v11). */
-
-#define REGION_REG(i, j) (UINT32_C(0xf005c200) + 16 * (i) + 4 * (j))
-#define REGION_TARGET(i, j) (UINT32_C(0x40) + 4 * (i) + (j))
-#define PACK(low, high) ((uint32_t)(low) | (uint32_t)(high) << 16)
-
-typedef struct {
-    uint32_t x, y, w, h, source_x, source_y, scroll_x, scroll_y;
-} TestRegion;
-
-static void region_set(uint8_t *state, uint32_t index, TestRegion r)
-{
-    copper_write(state, REGION_REG(index, 0), PACK(r.x, r.y));
-    copper_write(state, REGION_REG(index, 1), PACK(r.w, r.h));
-    copper_write(state, REGION_REG(index, 2), PACK(r.source_x, r.source_y));
-    copper_write(state, REGION_REG(index, 3), PACK(r.scroll_x, r.scroll_y));
-}
-
-static bool region_valid(const TestRegion *r, uint32_t width, uint32_t height)
-{
-    return r->w != 0 && r->h != 0 && r->scroll_x < r->w && r->scroll_y < r->h &&
-           r->source_x + r->w <= width && r->source_y + r->h <= height;
-}
-
-/* An independent per-pixel model: the lowest valid region containing the pixel wins. */
-static uint8_t expected_index(const TestRegion regions[16], const uint8_t *raster, uint32_t width,
-                              uint32_t height, uint32_t x, uint32_t y)
-{
-    for (uint32_t i = 0; i < 16; i++) {
-        const TestRegion *r = &regions[i];
-        if (!region_valid(r, width, height) || x < r->x || x >= r->x + r->w || y < r->y ||
-            y >= r->y + r->h) {
-            continue;
-        }
-        uint32_t u = x - r->x + r->scroll_x;
-        uint32_t v = y - r->y + r->scroll_y;
-        u -= u >= r->w ? r->w : 0;
-        v -= v >= r->h ? r->h : 0;
-        return raster[width * (r->source_y + v) + r->source_x + u];
-    }
-    return raster[width * y + x];
-}
-
-static void expect_row(const uint8_t *pixels, const TestRegion regions[16], const uint8_t *raster,
-                       uint32_t width, uint32_t height, uint32_t y)
-{
-    for (uint32_t x = 0; x < width; x++) {
-        copper_grey(pixels, width, x, y, expected_index(regions, raster, width, height, x, y));
-    }
-}
-
-static void expect_frame(const uint8_t *pixels, const TestRegion regions[16], const uint8_t *raster,
-                         uint32_t width, uint32_t height)
-{
-    for (uint32_t y = 0; y < height; y++) {
-        expect_row(pixels, regions, raster, width, height, y);
-    }
-}
-
-static uint8_t *hires_fixture(uint8_t *state)
-{
-    cons32_devices_reset(state, CONS32_RAM_BYTES);
-    copper_write(state, 0xf005c010, 1);
-    copper_grey_palette(state);
-    copper_fill_pattern(state + CONS32_HIRES_OFFSET, 1024, 768);
-    return state + CONS32_HIRES_OFFSET;
-}
 
 static void regions_registers(uint8_t *state)
 {
@@ -121,8 +53,8 @@ static void regions_identity(uint8_t *state, uint8_t *pixels)
     expect_frame(pixels, none, state, 640, 480);
 }
 
-/* The lowest index wins, so while region 0 covers the raster, as at reset, it hides the others.
- * With region 0 reduced to the strip between the panes, each pane shows its source rotated. */
+/* Region 0 at reset is the background, so panes in regions 1 and 2 show over it, each rotating
+ * its own source in place, and the pixels between them come from region 0. */
 static void regions_side_by_side(uint8_t *state, uint8_t *pixels)
 {
     uint8_t *raster = hires_fixture(state);
@@ -133,13 +65,6 @@ static void regions_side_by_side(uint8_t *state, uint8_t *pixels)
     };
     region_set(state, 1, regions[1]);
     region_set(state, 2, regions[2]);
-    copper_vblank(state);
-    copper_compose(state, pixels, 1024, 768);
-    expect_frame(pixels, regions, raster, 1024, 768);
-    copper_grey(pixels, 1024, 100, 100, copper_pattern(100, 100));
-
-    regions[0] = (TestRegion){300, 100, 100, 300, 300, 100, 0, 50};
-    region_set(state, 0, regions[0]);
     /* The words are latched at vertical blank. */
     copper_compose(state, pixels, 1024, 768);
     copper_grey(pixels, 1024, 100, 100, copper_pattern(100, 100));
@@ -149,10 +74,32 @@ static void regions_side_by_side(uint8_t *state, uint8_t *pixels)
     copper_grey(pixels, 1024, 100, 100, copper_pattern(100, 110));
     copper_grey(pixels, 1024, 299, 389, copper_pattern(299, 399));
     copper_grey(pixels, 1024, 299, 390, copper_pattern(299, 100));
-    copper_grey(pixels, 1024, 350, 200, copper_pattern(350, 250));
+    copper_grey(pixels, 1024, 350, 200, copper_pattern(350, 200));
     copper_grey(pixels, 1024, 400, 362, copper_pattern(400, 399));
     copper_grey(pixels, 1024, 400, 363, copper_pattern(400, 100));
     copper_grey(pixels, 1024, 700, 200, copper_pattern(700, 200));
+}
+
+/* Region 1 wins over region 0 and over region 2 where they overlap, with region 0 scrolled so
+ * that every source is visible. */
+static void regions_priority_over_background(uint8_t *state, uint8_t *pixels)
+{
+    uint8_t *raster = hires_fixture(state);
+    TestRegion regions[16] = {
+        {0, 0, 1024, 768, 0, 0, 5, 7},
+        {100, 100, 100, 100, 500, 500, 0, 0},
+        {150, 150, 100, 100, 0, 600, 0, 0},
+    };
+    for (uint32_t i = 0; i < 3; i++) {
+        region_set(state, i, regions[i]);
+    }
+    copper_vblank(state);
+    copper_compose(state, pixels, 1024, 768);
+    expect_frame(pixels, regions, raster, 1024, 768);
+    copper_grey(pixels, 1024, 50, 50, copper_pattern(55, 57));
+    copper_grey(pixels, 1024, 100, 100, copper_pattern(500, 500));
+    copper_grey(pixels, 1024, 160, 160, copper_pattern(560, 560));
+    copper_grey(pixels, 1024, 210, 210, copper_pattern(60, 660));
 }
 
 static void regions_priority_and_invalid(uint8_t *state, uint8_t *pixels)
@@ -188,7 +135,7 @@ static void regions_per_band(uint8_t *state, uint8_t *pixels)
 {
     uint8_t *raster = hires_fixture(state);
     TestRegion regions[16] = {
-        {0, 0, 0, 0, 0, 0, 0, 0},
+        {0, 0, 1024, 768, 0, 0, 0, 0},
         {100, 100, 200, 400, 100, 100, 0, 0},
         {400, 0, 64, 64, 400, 200, 0, 70},
         {600, 0, 64, 64, 600, 100, 0, 0},
@@ -227,7 +174,7 @@ static void regions_leave_scene_and_glyphs(uint8_t *state, uint8_t *pixels)
         memset(raster + 1024 * y + 150, 255, 20);
     }
     TestRegion regions[16] = {
-        {0},
+        {0, 0, 1024, 768, 0, 0, 0, 0},
         {100, 100, 200, 400, 100, 100, 0, 0},
     };
     region_set(state, 0, regions[0]);
@@ -289,6 +236,7 @@ void test_video_regions(void)
     regions_registers(state);
     regions_identity(state, pixels);
     regions_side_by_side(state, pixels);
+    regions_priority_over_background(state, pixels);
     regions_priority_and_invalid(state, pixels);
     regions_per_band(state, pixels);
     regions_leave_scene_and_glyphs(state, pixels);

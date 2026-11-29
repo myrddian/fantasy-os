@@ -117,7 +117,7 @@ The display Copper gains three targets, applied per raster row like the presenta
 | 3 | REGION_SCROLL | X and Y offsets, each smaller than the region's width and height |
 
 **Mapping a pixel.**
-- For raster pixel (rx, ry), the lowest-numbered enabled region that contains it wins.
+- For raster pixel (rx, ry), the lowest-numbered enabled region of 1 to 15 that contains it wins. Region 0 is the background: it applies only where none of regions 1 to 15 does (ruling B-R12).
 - With `u = rx − X + scroll_x`, reduced by one width if it is at least the width, and v the same way down, the pixel comes from framebuffer pixel `(source_x + u, source_y + v)` of the page being shown.
 - A pixel in no region shows the framebuffer as today.
 
@@ -127,7 +127,7 @@ The display Copper gains three targets, applied per raster row like the presenta
 
 **Invalid regions.** A region whose scroll is not smaller than its size, or whose source rectangle passes the raster's edge, is disabled. So the hardware never needs a general modulo, only one compare and subtract per axis. The region is checked against its latched words at the start of the frame and again on any row where Copper moves change its words, after that row's moves. An invalid region stays disabled from that row until a later move makes it valid, or until the next frame (ruling B-R4). Every word value is accepted by the registers and the Copper, and the check depends on the raster size: region 0's reset source is invalid in the 640 × 480 raster, which then shows the framebuffer in place.
 
-**Priority in practice.** Because the lowest index wins, region 0 at its reset size hides regions 1 to 15. Software that places panes shrinks or disables region 0 first, or uses it for a pane. The scene window's key test reads the raster as the regions show it, so key holes move with the region's image.
+**Priority in practice.** Because region 0 is the background, panes go in regions 1 to 15 over the reset identity, and software never has to shrink region 0. The scene window's key test reads the raster as the regions show it, so key holes move with the region's image.
 
 **Reset.** Region 0 covers 1024 × 768 with source and scroll 0, which is the identity, and regions 1 to 15 are disabled. Nothing changes until software uses them.
 

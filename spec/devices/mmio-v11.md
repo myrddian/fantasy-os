@@ -241,7 +241,7 @@ An invalid region shows nothing, as if disabled. The screen rectangle may pass t
 
 ### Mapping a pixel
 
-For raster pixel `(rx, ry)`, the region that shows it is the lowest-numbered region that is neither disabled nor invalid on row `ry` and whose screen rectangle `[X, X + W) × [Y, Y + H)` contains the pixel. With that region:
+For raster pixel `(rx, ry)`, a region *contains* the pixel when it is neither disabled nor invalid on row `ry` and its screen rectangle `[X, X + W) × [Y, Y + H)` holds the pixel. The region that shows the pixel is the lowest-numbered of regions 1–15 that contains it. If none of them does, it is region 0 when region 0 contains it (ruling B-R12). With that region:
 
 ```text
 u = rx − X + scroll X,  minus W if the result is at least W
@@ -251,15 +251,15 @@ index = framebuffer[source Y + v][source X + u]
 
 The framebuffer is the page being shown, the same one composition reads without regions. A pixel that no region shows takes `framebuffer[ry][rx]`, as in v10.
 
-The lowest index wins wherever regions overlap. Region 0 is therefore the strongest: while it covers the whole raster, as it does at reset, it hides regions 1–15, and software that places panes first shrinks or disables region 0, or uses region 0 for a pane.
+Among regions 1–15 the lowest index wins wherever they overlap. Region 0 is the background: it shows only where none of regions 1–15 does, so panes placed in regions 1–15 show over the reset identity without touching region 0.
 
-For example, with region 0 disabled, region 1 at origin (100, 100), size 200 × 300, source (100, 100) and scroll (0, 10) shows framebuffer row 110 on screen row 100, row 399 on screen row 389 and row 100 on screen row 390: its own rectangle rotated up by 10 rows. Region 2 beside it at (400, 100) with scroll (0, 37) rotates its own rectangle by 37 rows, and the pixels between and around them show the framebuffer in place.
+For example, with region 0 at its reset identity, region 1 at origin (100, 100), size 200 × 300, source (100, 100) and scroll (0, 10) shows framebuffer row 110 on screen row 100, row 399 on screen row 389 and row 100 on screen row 390: its own rectangle rotated up by 10 rows. Region 2 beside it at (400, 100) with scroll (0, 37) rotates its own rectangle by 37 rows, and the pixels between and around them come from region 0, which shows the framebuffer in place.
 
 ### Composition
 
 Regions change only step 1 of [v4 composition](mmio-v4.md#presentation-and-composition): the index `i` of raster pixel `(rx, ry)` is the region-mapped index above, then coloured through the raster palette in force for that row. Step 2 compares that mapped index with PRESENT_KEY, so key holes move with the raster image that a region shows. The scene window keeps its own origin and clip, the glyph plane its own origin, and the text plane of raster 0 is unchanged: regions move only the raster.
 
-**Hardware.** Per pixel, 16 rectangle comparisons and a priority encoder pick the region, and one add and one subtract-on-overflow per axis form the scanout address. The checks above are a few comparators per region, evaluated when a region's words change. No general modulo is needed, and nothing here adds a bus master or a memory port.
+**Hardware.** Per pixel, 16 rectangle comparisons and a priority encoder over regions 1–15, with region 0 as the fallback, pick the region, and one add and one subtract-on-overflow per axis form the scanout address. The checks above are a few comparators per region, evaluated when a region's words change. No general modulo is needed, and nothing here adds a bus master or a memory port.
 
 ### Reset
 

@@ -141,9 +141,13 @@ const uint8_t *video_region_row(const VideoRegionTable *table, const uint8_t *ra
         return row;
     }
 
-    /* Painting from region 15 down to region 0 leaves each pixel to the lowest region over it. */
+    /* Region 0 is the background (ruling B-R12), so it is painted first. Painting regions 15 down
+     * to 1 over it then leaves each pixel to the lowest of regions 1-15 over it. */
     memcpy(buffer, row, width);
-    for (uint32_t i = VIDEO_REGION_COUNT; i-- > 0;) {
+    if ((covering & 1) != 0) {
+        region_paint(&table->regions[0], raster, width, y, buffer);
+    }
+    for (uint32_t i = VIDEO_REGION_COUNT - 1; i > 0; i--) {
         if ((covering >> i & 1) != 0) {
             region_paint(&table->regions[i], raster, width, y, buffer);
         }

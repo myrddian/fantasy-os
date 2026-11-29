@@ -2,8 +2,6 @@
 
 #include "con_record.h"
 
-#include <string.h>
-
 /* The presenter (spec/abi/kernel-v5.md#the-shown-console): the text screen shows one console,
  * and text RAM and the CURSOR register are kept a copy of it. A console's top left 80 x 30 cells
  * fill the screen, or its bottom left 80 x 30 when a console key showed it (vcon_show_bottom),
@@ -18,10 +16,9 @@
  * covered. Writes in the middle of one stay right, since they reach the grid and text RAM both,
  * and every row is copied from the grid after the request. The console calls finish the repaint
  * before they return (vcon_settle). So do the idle task, before it waits for an interrupt, and the
- * timer tick a row at a time, for a repaint that no call made, such as the rescue key's. Text RAM
- * takes ordinary word stores. */
+ * timer tick a row at a time, for a repaint that no call made, such as the rescue key's. The rows
+ * and runs of cells reach text RAM by the console's block path (vcon_block.c). */
 
-#define SCREEN_BLANK_PAIR 0x07200720u /* two blank cells, attribute 07, as a little-endian word */
 #define ROW_WORDS (CONS32_TEXT_COLUMNS * VCON_CELL_BYTES / 4)
 
 int32_t vcon_repaint_row = CONS32_TEXT_ROWS;
@@ -34,48 +31,6 @@ static uint32_t *screen_row(int32_t y)
     return (uint32_t *)CONS32_TEXT_RAM + ROW_WORDS * y;
 }
 
-/* Copies n words, four to a step: the repaint's loop, which a scroll of the shown console runs
- * for every word of the screen. */
-static void copy_words(uint32_t *to, const uint32_t *from, int32_t n)
-{
-#if __CONS32_PROFILE__
-    if (n > 0) {
-        int32_t left = (int32_t)__builtin_movew(to, from, (uint32_t)n);
-        to += n - left;
-        from += n - left;
-        n = left;
-    }
-#endif
-    for (; n >= 4; n -= 4) {
-        to[0] = from[0];
-        to[1] = from[1];
-        to[2] = from[2];
-        to[3] = from[3];
-        to += 4;
-        from += 4;
-    }
-    for (; n > 0; n--) {
-        *to++ = *from++;
-    }
-}
-
-/* Blanks the screen cells of row y from column x to the row's end. */
-static void blank_screen_span(int32_t x, int32_t y)
-{
-    uint8_t *cell = (uint8_t *)screen_row(y) + VCON_CELL_BYTES * x;
-    uint32_t *words;
-
-    if (x % 2 != 0) {
-        cell[0] = VCON_BLANK;
-        cell[1] = VCON_DEFAULT_ATTR;
-        cell += VCON_CELL_BYTES;
-        x++;
-    }
-    for (words = (uint32_t *)cell; x < CONS32_TEXT_COLUMNS; x += 2) {
-        *words++ = SCREEN_BLANK_PAIR;
-    }
-}
-
 /* Adopt the boot stage's text screen without discarding its progress messages. */
 void vcon_screen_init(void)
 {
@@ -84,7 +39,7 @@ void vcon_screen_init(void)
     int32_t x = (int32_t)(cursor & 0xFFu);
     int32_t y = (int32_t)((cursor >> 8) & 0xFFu);
 
-    copy_words((uint32_t *)c->cells, screen_row(0), ROW_WORDS * CONS32_TEXT_ROWS);
+    vcon_move_words((uint32_t *)c->cells, screen_row(0), ROW_WORDS * CONS32_TEXT_ROWS);
     vcon_goto(c, x, y);
     *CONS32_MODE = 1;
     vcon_show(c);
@@ -106,8 +61,8 @@ void vcon_repaint(void)
 }
 
 /* Copies the next row of a pending repaint: the shown console's row, as much of it as is on the
- * screen, and blanks for the rest. A grid row of an even width starts on a word, and is copied a
- * word at a time. Does nothing when no repaint is pending. */
+ * screen, with one MOVEW (vcon_copy_cells), and blanks the rest with one FILLW. Does nothing when
+ * no repaint is pending. */
 void vcon_repaint_step(void)
 {
     VConsole *c = shown;
@@ -123,21 +78,12 @@ void vcon_repaint_step(void)
     }
     vcon_repaint_row = y + 1;
     if (y + vcon_view_top < c->height) {
-        const uint8_t *row = vcon_row(c, y + vcon_view_top);
-
         columns = c->width < CONS32_TEXT_COLUMNS ? c->width : CONS32_TEXT_COLUMNS;
-        if (((uint32_t)row & 3u) == 0) {
-            copy_words(screen_row(y), (const uint32_t *)row, columns / 2);
-            if (columns % 2 != 0) {
-                memcpy((uint8_t *)screen_row(y) + VCON_CELL_BYTES * (columns - 1),
-                       row + VCON_CELL_BYTES * (columns - 1), VCON_CELL_BYTES);
-            }
-        } else {
-            memcpy(screen_row(y), row, (size_t)(VCON_CELL_BYTES * columns));
-        }
+        vcon_copy_cells((uint8_t *)screen_row(y), vcon_row(c, y + vcon_view_top), columns);
     }
     if (columns < CONS32_TEXT_COLUMNS) {
-        blank_screen_span(columns, y);
+        vcon_blank_cells((uint8_t *)screen_row(y) + VCON_CELL_BYTES * columns, VCON_DEFAULT_ATTR,
+                         CONS32_TEXT_COLUMNS - columns);
     }
 }
 

@@ -615,6 +615,31 @@ The other phases, before then now: idle 831,415 and 831,440; `cons32_putc` 773 a
 
 **Run-length budgets.** `make test-scene-lease` runs SCENEPANE three times within a 150 M-clock budget; the test kernel gains three tests, within its 1,200 M cap.
 
+## 2026-11-30: GUI G1, Task 8a (branch gui-g1)
+
+The console's block path (ADR 0028 Amendment 1 §A5) and the kernel's memory calls on it (ruling G1-R8). The presenter copies each repainted row into text RAM with one MOVEW and blanks with FILLW, through `kernel/block.h` and `kernel/vcon_block.c`, and finishes any words a refusal leaves with its loop. `vcon_write` writes a run of characters to the grid only and copies the run to text RAM with one MOVEW before the cursor moves, instead of two device stores a character. A clear and a scroll blank rows with FILLW. The kernel links the C library's profile build of `string.h`, so its `memcpy`, `memmove` and `memset` take MOVEW, MOVEB and FILLW for long RAM ranges, and a pixel surface is zeroed in steps of 1,024 bytes instead of 256. Each bench was run on its own. Before is d8cd36a on the same host.
+
+**`make bench-console`**, before then now:
+
+| Phase | Clocks/op | Masked max |
+| --- | ---: | ---: |
+| `cons32_puts` of 40 characters | 9,646 and 8,820 | 8,686 and 7,707 |
+| Print line, scrolls | 63,133 and 62,231 | 8,643 and 7,664 |
+| `ConClear` | 71,085 and 48,556 | 8,705 and 6,483 |
+| scroll (newline at bottom) | 41,980 and 41,629 | 5,777 and 5,285 |
+| `ConResize`, quiet console | 225,915 and 116,034 | 13,925 and 13,777 |
+| `ConResize`, printer running | 479,998 and 160,072 | 11,973 and 12,489 |
+| `ConResize` 128x64/63, printer | 1,767,486 and 479,914 | 18,130 and 11,933 |
+| `ConCreatePixels` 1024x768 + free | 11,869,010 and 2,030,285 | 15,045 and 17,251 |
+
+The puts, Print and `ConClear` spans (ruling G1-R16) are back under the 8,295-clock limit. Taking the 64 text RAM stores out of a 32-character run saved about 1,700 clocks of the puts span (measured with the stores removed); the run's one MOVEW costs back about 700. A first build that went through `static inline` wrappers and a call per word operation made a scroll 52,312 clocks: the kernel's objects are compiled one at a time, so nothing was inlined. The arch layer's operations are macros now, and each console routine does its own block operation. The scroll row is 41,629, against the 64,305 the brief started from and 41,980 at d8cd36a, which already had a MOVEW per row; what is left is about 950 clocks a row of lock, presenter and call overhead around the row's MOVEW of about 450.
+
+The pixel surface's zero step was measured at 16 KiB (27,983 clocks masked) and 32 KiB (53,071): about 1.53 clocks a byte and about 2,900 of call, lock and tick. A step of 1,024 bytes is so about 4,470 clocks with a tick, within the 5,000 its comment allows. Making and freeing a 1,024 x 768 console now takes 0.13 s instead of 0.74 s. The phase's masked maximum is `vcon_free`'s span (Task 8b), which moves between 15,045 and 17,251 with where the tick falls; it is not the zeroing.
+
+The other phases, before then now: idle 831,440 and 851,441 (handlers only, untouched; the layout moved); `cons32_putc` 767 and 773; `ConPutAt` 998 and 997; the hold key 5,519 and 5,533; the hold saves 5,433,549 and 5,593,529, 5,523,931 and 5,381,262; `GraphicsLend(1)` 19,943 and 17,463; `GraphicsResume` 5,316,738 and 5,076,642, 5,317,957 and 5,135,245 (masked 5,060 both); `TaskKill` held 65,351 and 63,628, not held 37,008 and 36,795, a lessee 37,423 and 37,208; the switching keys masked 5,382/5,372, 5,421/5,411, 6,110/6,100, 6,371/6,361, 4,510/4,500 and 6,932/6,903. Boot to the first phase is 46,803,845 clocks against 47,020,057.
+
+**`make test-emulator-performance`**, after only: duel 44.08 MHz, panel 44.01 MHz (Task 7 measured 41.09–43.28 and 41.64–42.43 on a slower host session). The duel publishes 49 scenes in its window against 28 after Task 7. That is load time, most likely: loading copies sectors and sections with `memcpy`, which now takes MOVEW; it was not profiled.
+
 ## 2026-11-29: breakpoints and the sampled profile in the batch loop (branch claude/sleepy-tharp-0d75a9)
 
 Breakpoints and a new default sampled profile run inside the C batch loop

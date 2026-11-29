@@ -194,9 +194,10 @@ The kernel queues two event types of its own on a console, beside the
   width and height ([the console record](#the-console-record)); its width and height in cells
   there are the grid's.
 - **Interrupts.** Each of the two pool runs is taken in a span of its own, which is
-  [`PagesAlloc`](kernel-v2.md#page-pool)'s scan, as for `ConCreate`. Making a 1,024 × 768
-  console takes about 11.8 million clocks, 0.74 s, nearly all of it zeroing, with interrupts on
-  between the steps ([perf log](../../docs/research/perf-log.md)).
+  [`PagesAlloc`](kernel-v2.md#page-pool)'s scan, as for `ConCreate`. The surface is zeroed in
+  steps of 1,024 bytes, each a FILLW with interrupts off, and making and freeing a 1,024 × 768
+  console takes about 2.0 million clocks, 0.13 s, with interrupts on between the steps
+  ([perf log](../../docs/research/perf-log.md)).
 
 ## PaletteSet
 

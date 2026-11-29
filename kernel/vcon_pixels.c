@@ -13,8 +13,10 @@
  * surface is an orphan here, with those tasks as its holders. A task is on one console, so it
  * holds at most one orphan, and every orphan has a holder: TASK_CAPACITY orphans always do. */
 
-/* The surface bytes zeroed in one span with interrupts off: under 5,000 clocks, a tick included. */
-#define ZERO_STEP 256u
+/* The surface bytes zeroed in one span with interrupts off: under 5,000 clocks, a tick included.
+ * memset takes FILLW (ruling G1-R8), about 1.5 clocks a byte with about 2,900 of call, lock and
+ * tick (make bench-console), so a step of 1,024 bytes is about 4,500. */
+#define ZERO_STEP 1024u
 #define HOLDER_WORDS (TASK_CAPACITY / 32u)
 
 typedef struct Orphan {

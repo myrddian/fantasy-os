@@ -621,7 +621,9 @@ KERNEL_TEST_SOURCES = $(filter-out kernel/main.c,$(KERNEL_SEQ_SOURCES)) \
 # console.c, whose calls kernel/console.c replaces with the caller's virtual console, is
 # compiled on its own into build/kernel-objs; ld --nostdlib merges them into build/NAME.o;
 # scripts/words2c.sh turns that into build/NAME_object.c; and the boot stage is compiled with it
-# into build/NAME.c32n.
+# into build/NAME.c32n. The runtime's string.c gives way to the C library's profile build of it
+# (compiler/runtime/profile), so the kernel's memcpy, memmove and memset take the block path for
+# long RAM ranges as programs' do (ruling G1-R8).
 KERNEL_OBJECT_CC = build/cons32cc -nostart -I kernel/include
 
 BUILD_NUMBER ?= $(shell git rev-list --count --first-parent HEAD 2>/dev/null || printf 0)
@@ -637,9 +639,10 @@ build/kernel-version.h: force-kernel-build-number | build
 build/kernel-objs/kernel/version.o: build/kernel-version.h
 build/kernel-objs/kernel/version.o: KERNEL_OBJECT_CC += -I build
 KERNEL_RUNTIME_SOURCES = $(filter-out compiler/runtime/start.c compiler/runtime/libc_start.c \
-                         compiler/runtime/console.c \
+                         compiler/runtime/console.c compiler/runtime/string.c \
                          compiler/runtime/buddy.c compiler/runtime/buddy_blocks.c compiler/runtime/buddy_resize.c, \
-                         $(wildcard compiler/runtime/*.c))
+                         $(wildcard compiler/runtime/*.c)) \
+                         compiler/runtime/profile/string.c compiler/runtime/profile/memory.c
 KERNEL_OBJECT_HEADERS = $(KERNEL_HEADERS) $(wildcard kernel/test/*.h) examples/sound/demo_boot.h
 BOOT_CC = build/cons32cc --compile-all -I kernel/include -I kernel
 BOOT_SOURCES = boot/stage.c kernel/elf.c kernel/reloc.c compiler/elf_text.c

@@ -89,6 +89,8 @@ static const KTest tests[] = {
     { "vcon_puts_runs", &test_vcon_puts_runs },
     { "vcon_ring_shown", &test_vcon_ring_shown },
     { "vcon_idle_repaint", &test_vcon_idle_repaint },
+    { "vcon_block_refused", &test_vcon_block_refused },
+    { "kernel_memory_block", &test_kernel_memory_block },
     { "vcon_calls_pointer", &test_vcon_calls_pointer },
     { "vcon_calls_creator_end", &test_vcon_calls_creator_end },
     { "vcon_calls_exhaust", &test_vcon_calls_exhaust },

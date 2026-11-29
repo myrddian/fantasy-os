@@ -21,7 +21,8 @@ INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
 STEP_CLOCKS=5000000  # one shell command
 CC_LOAD_TAIL_CLOCKS=20000000 # the packed CC text audit continues beyond the first chunk
-LD_START_CLOCKS=20000000 # loading LD beside the background CC
+LD_SAMPLES=12 # task_list samples while LD loads and links beside the background CC
+LD_SAMPLE_CLOCKS=2000000 # between two samples: LD's run is shorter than the old single 20 M wait
 CHUNK_CLOCKS=50000000 # the most one run_until may take
 BIG_BYTES=5242880 # 5 MiB
 
@@ -78,7 +79,8 @@ finish
 tasks=$(jq -s 'map(select(.id == 2001))[0].result.structuredContent.values[3]' "$out")
 
 # Session 2: ids go in turn, so after kernel 1, SHELL 2 and the two compiles 3 and 4, the
-# background CC is task 5 and LD task 6. task_list sees both at once while LD links.
+# background CC is task 5 and LD task 6. task_list, sampled while LD loads and links, sees both at
+# once in some sample: how long LD takes is measured elsewhere, not here.
 start both
 cmd 'cd /SRC/T'
 type_line 'run CC hello.c'
@@ -92,8 +94,12 @@ run_for 1
 clocks "$CC_LOAD_TAIL_CLOCKS"
 screen
 type_line 'run LD -o HELLO hello.o util_with_long_name.o'
-clocks "$LD_START_CLOCKS"
-call task_list
+sample=0
+while [ "$sample" -lt "$LD_SAMPLES" ]; do
+    clocks "$LD_SAMPLE_CLOCKS"
+    call task_list
+    sample=$((sample + 1))
+done
 run_for 2
 screen
 run_for 6
@@ -108,16 +114,17 @@ expect_lines 4 '/SRC/T> run CC -o again.o hello.c &' '/SRC/T>' "task 5 started"
 expect_lines 5 '/SRC/T> run LD -o HELLO hello.o util_with_long_name.o' '/SRC/T>' "exit 0"
 expect_lines 6 '/SRC/T> run ./HELLO' '/SRC/T>' "Hello from ./HELLO, linked on CONS-32" \
     "twice 6, argc 1" "exit 7"
-jq -e -s 'map(select(.id == 2001))[0].result.structuredContent.tasks |
-    any(.[]; .name == "CC" and .pages == 64) and any(.[]; .name == "LD" and .pages == 64)' "$out" \
-    >/dev/null || fail "CC and LD do not run together: $(jq -s -c 'map(select(.id == 2001))' "$out")"
+jq -e -s --argjson last "$((2000 + LD_SAMPLES))" 'map(select(.id > 2000 and .id <= $last)) |
+    any(.[]; .result.structuredContent.tasks |
+        any(.[]; .name == "CC" and .pages == 64) and any(.[]; .name == "LD" and .pages == 64))' "$out" \
+    >/dev/null || fail "CC and LD do not run together: $(jq -s -c 'map(select(.id > 2000))' "$out")"
 # An ended task's entry is free (state 0) and keeps its name and exit code (words 1, 3-6 and 9).
-for call_id in 2002 2003; do
+for call_id in $((2001 + LD_SAMPLES)) $((2002 + LD_SAMPLES)); do
     jq -e -s --argjson id "$call_id" '
         def name: [.[] | (. % 256), ((. / 256 | floor) % 256), ((. / 65536 | floor) % 256),
             ((. / 16777216 | floor) % 256)] | map(select(. != 0)) | implode;
         map(select(.id == $id))[0].result.structuredContent.values |
-        .[1] == 0 and (.[3:7] | name) == (if $id == 2002 then "CC" else "LD" end) and .[9] == 0
+        .[1] == 0 and (.[3:7] | name) == (if $id == '"$((2001 + LD_SAMPLES))"' then "CC" else "LD" end) and .[9] == 0
     ' "$out" >/dev/null ||
         fail "a task did not end with exit 0: $(jq -s -c --argjson id "$call_id" 'map(select(.id == $id))' "$out")"
 done

@@ -81,6 +81,8 @@ bool test_vcon_fallback(void);
 bool test_vcon_puts_runs(void);
 bool test_vcon_ring_shown(void);
 bool test_vcon_idle_repaint(void);
+bool test_vcon_block_refused(void);
+bool test_kernel_memory_block(void);
 bool vcon_test_screen_now(const struct VConsole *c);
 bool vcon_test_on_screen(const struct VConsole *c);
 bool test_vcon_calls_pointer(void);

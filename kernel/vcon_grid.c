@@ -111,21 +111,37 @@ static bool moves(uint8_t ch)
     return ch == '\n' || ch == '\r' || ch == '\t' || ch == '\b';
 }
 
+/* Copies the cells a run of characters wrote on one row, from column from to column to, to the
+ * screen, as many of them as are on it, at once: one MOVEW for the run instead of two stores to
+ * text RAM a character. screen is the screen cell of column from and cells its grid cell, and
+ * on_screen the row's cells on the screen. Returns the screen cell after the last one copied. */
+static uint8_t *show_run(uint8_t *screen, const uint8_t *cells, int32_t from, int32_t to,
+                         int32_t on_screen)
+{
+    int32_t end = to < on_screen ? to : on_screen;
+
+    if (end <= from) {
+        return screen;
+    }
+    vcon_copy_cells(screen, cells, end - from);
+    return screen + VCON_CELL_BYTES * (end - from);
+}
+
 /* Writes up to n bytes of s at the cursor as the runtime's cons32_putc writes the screen:
  * newline, carriage return, tab to the next multiple of eight and backspace move the cursor, and
  * any other byte is stored with the current attribute. Output past the last column wraps, and
  * past the last row scrolls. It stops after a byte that scrolls, so it scrolls at most once, and
  * when string is true, at a NUL, which it does not write and for which it sets *ended. Writes the
  * CURSOR register if c is shown. Returns the bytes it wrote. Between two moves of the cursor, the
- * loop every printed character takes, the cursor and its addresses are kept in locals. */
+ * loop every printed character takes, the cursor and its address are kept in locals, and the
+ * characters reach the grid alone; show_run copies them to the screen before the cursor moves. */
 uint32_t vcon_write(VConsole *c, const uint8_t *s, uint32_t n, bool string, bool *ended)
 {
     uint8_t attr = c->attr;
     int32_t width = c->width;
     uint8_t *at = c->at;
-    uint8_t *screen = c->screen_at;
     int32_t x = c->cursor_x;
-    int32_t on_screen = c->screen_end;
+    int32_t from = x; /* the column the run of characters on this row started at */
     bool scrolled = false;
     uint32_t i = 0;
 
@@ -144,30 +160,26 @@ uint32_t vcon_write(VConsole *c, const uint8_t *s, uint32_t n, bool string, bool
                 break;
             }
             i++;
+            show_run(c->screen_at, c->at, from, x, c->screen_end);
             c->cursor_x = x;
             scrolled = move(c, ch);
         } else {
             at[0] = ch;
             at[1] = attr;
             at += VCON_CELL_BYTES;
-            if (x < on_screen) {
-                screen[0] = ch;
-                screen[1] = attr;
-                screen += VCON_CELL_BYTES;
-            }
             i++;
             if (++x < width) {
                 continue;
             }
+            show_run(c->screen_at, c->at, from, x, c->screen_end);
             scrolled = vcon_new_line(c);
         }
         at = c->at;
-        screen = c->screen_at;
         x = c->cursor_x;
-        on_screen = c->screen_end;
+        from = x;
     }
+    c->screen_at = show_run(c->screen_at, c->at, from, x, c->screen_end);
     c->at = at;
-    c->screen_at = screen;
     c->cursor_x = x;
     c->changes += i;
     if (c->capture != NULL) {

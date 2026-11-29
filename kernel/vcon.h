@@ -133,6 +133,13 @@ void vcon_surface_release(VConsole *c);
 void vcon_surface_task_end(Task *task);
 int32_t vcon_drawable(int32_t id, bool owner_only, VConsole **out);
 
+/* vcon_block.c: the console's block path, MOVEW and FILLW with the loop for the words a refusal
+ * leaves, and vcon_refusal_hook, a test's stand-in for refusals, NULL outside a test. */
+extern uint32_t (*vcon_refusal_hook)(uint32_t n);
+void vcon_move_words(volatile uint32_t *to, const volatile uint32_t *from, int32_t n);
+void vcon_copy_cells(uint8_t *to, const uint8_t *from, int32_t count);
+void vcon_blank_cells(uint8_t *bytes, uint8_t attr, int32_t count);
+
 /* vcon_screen.c: the presenter. vcon_settle is called without the lock. */
 void vcon_screen_init(void);
 int32_t vcon_shown(void);

@@ -169,7 +169,9 @@ bool test_vcon_resize_race(void)
 }
 
 /* Reads console reshaped's cells in a loop until it is killed, and counts the copies whose
- * result was not 256 bytes or which hold a byte that no grid of the console held. */
+ * result was not 256 bytes or which hold a byte that no grid of the console held. A resize stops
+ * a copy and leaves the rest of the buffer as it was (ConCells), so the buffer starts as blank
+ * cells, which the console holds too: the first copy may be one that a resize stops. */
 static volatile int32_t reshaped;
 static volatile int32_t bad_reads;
 static uint8_t reshape_cells[VCON_MAX_COLUMNS * VCON_CELL_BYTES];
@@ -229,6 +231,10 @@ bool test_vcon_resize_reshape(void)
 
     reshaped = ConCreate(2, 64);
     bad_reads = 0;
+    for (i = 0; i < (int32_t)sizeof reshape_cells; i += VCON_CELL_BYTES) {
+        reshape_cells[i] = ' ';
+        reshape_cells[i + 1] = VCON_DEFAULT_ATTR;
+    }
     CHECK(reshaped > VCON_SYSTEM && rows_in_grid());
     sched_current()->vcon = vcon_get(reshaped);
     fill_a(2, 64);

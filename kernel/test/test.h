@@ -59,6 +59,13 @@ bool vcon_test_on_screen(const struct VConsole *c);
 bool test_vcon_calls_pointer(void);
 bool test_vcon_calls_creator_end(void);
 bool test_vcon_calls_exhaust(void);
+bool test_vcon_resize_shrink(void);
+bool test_vcon_resize_grow(void);
+bool test_vcon_resize_wrapped(void);
+bool test_vcon_resize_errors(void);
+bool test_vcon_resize_events(void);
+bool test_vcon_resize_race(void);
+bool test_vcon_cursor(void);
 bool test_mem_queries(void);
 
 bool test_pages_take(void);
@@ -82,6 +89,7 @@ bool test_fat_limits(void);
 bool test_fat_corrupt(void);
 bool test_fat_trap(void);
 bool test_fat_kill(void);
+bool test_disk_free(void);
 bool test_fat_full(void);
 
 /* fat_test.c: pattern(seed, n), the calls that store and check it, and the check that prints

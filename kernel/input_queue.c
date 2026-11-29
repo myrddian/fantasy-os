@@ -55,14 +55,30 @@ bool input_console_put(int32_t console, uint32_t event)
 {
     ConsoleInput *in = input_of(console);
 
-    if (in == NULL || !takes(in, type_of(event)) || in->foreground == INPUT_NO_TASK ||
-        in->count >= INPUT_QUEUE_SIZE) {
+    return in != NULL && takes(in, type_of(event)) && input_console_post(console, event);
+}
+
+/* Queues event, which the kernel itself makes, such as a resize event, on console whatever its
+ * type, and wakes the console's foreground task if it waits. It is dropped when the queue is full
+ * or the console has no foreground task. Returns whether it was queued. */
+bool input_console_post(int32_t console, uint32_t event)
+{
+    ConsoleInput *in = input_of(console);
+
+    if (in == NULL || in->foreground == INPUT_NO_TASK || in->count >= INPUT_QUEUE_SIZE) {
         return false;
     }
     in->events[(in->head + in->count) % INPUT_QUEUE_SIZE] = event;
     in->count++;
     input_wake(in->foreground);
     return true;
+}
+
+/* Moves console's input, its queue and tasks, to to, as a resize moves it to the new run. */
+void input_console_move(int32_t console, ConsoleInput *to)
+{
+    memcpy(to, input_of(console), sizeof *to);
+    inputs[console - 1] = to;
 }
 
 /* Gives console's input to task, or to no task for INPUT_NO_TASK, emptying the queue on a
@@ -132,7 +148,8 @@ uint32_t input_pending(int32_t console)
 
 /* Whether task is console's foreground task and its queue holds an event, or a character when
  * characters is set. With characters set it drops the other events in front of the next
- * character, so the queue is then empty or starts with one. */
+ * character, the kernel's resize and graphics events too, so the queue is then empty or starts
+ * with one. */
 bool input_ready(int32_t console, int32_t task, bool characters)
 {
     ConsoleInput *in = input_of(console);

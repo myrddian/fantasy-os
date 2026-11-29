@@ -6,8 +6,8 @@
  *
  * The console calls write the caller's console with interrupts off around each change (console.c
  * and console_api.c). ConWhere and the console calls (vcon_calls.c) follow every other entry,
- * the profile's too, so no earlier shim moves (spec/abi/kernel-v5.md#exports), and BlitWait follows
- * them (spec/abi/kernel-v6.md#exports). The kernel exports
+ * the profile's too, so no earlier shim moves (spec/abi/kernel-v5.md#exports), and BlitWait, then
+ * the GUI session's calls, follow them (spec/abi/kernel-v6.md#exports). The kernel exports
  * kernel calls only: the string functions, malloc and its friends, abs, exit and abort are the C
  * library's, which ld links into each program (spec/abi/elf-v1.md#the-c-library). */
 const KExport kernel_exports[] = {
@@ -79,6 +79,9 @@ const KExport kernel_exports[] = {
     { "ConShow", &ConShow },
     { "ConPointer", &ConPointer },
     { "BlitWait", &BlitWait },
+    { "DiskFree", &DiskFree },
+    { "ConResize", &ConResize },
+    { "ConCursor", &ConCursor },
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

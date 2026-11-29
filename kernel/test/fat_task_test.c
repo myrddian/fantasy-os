@@ -94,3 +94,15 @@ bool test_fat_kill(void)
     free(kill_data);
     return ok;
 }
+
+/* DiskFree counts the free 512-byte data clusters: a 1,500-byte file takes 3, and deleting it
+ * gives them back (spec/abi/kernel-v6.md#diskfree). */
+bool test_disk_free(void)
+{
+    uint32_t before = DiskFree();
+
+    CHECK(before == fat_free_count() && before >= 3u);
+    CHECK(fat_write_pattern("/D.DAT", 21u, 1500u) == 0 && DiskFree() == before - 3u);
+    CHECK(FileDelete("/D.DAT") == 0);
+    return DiskFree() == before;
+}

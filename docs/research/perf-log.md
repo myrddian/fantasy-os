@@ -230,3 +230,22 @@ Host-only counters of the edges the CPU leaves the main bus free (ABI v18, rulin
 | MOVER 320 × 240, draw page | `bench-blocks` | 34.97 % | 0.31 % | 34.66 % | 5.60 % |
 
 The run column for the duel and panel comes from `make bench-bus-idle`, which traces 30 more frames of each edge by edge. The other block-bench rows are unchanged by this branch.
+
+## 2026-11-29: GUI G1, after Task 1 (branch gui-g1)
+
+`ConResize`, `ConCursor`, `DiskFree` and the console events of kernel ABI v6. The console's write paths are unchanged. `ConPush` and the FIFO's delivery share a new enqueue routine. Each bench was run on its own.
+
+**Console** (`make bench-console`), clocks per operation, before (a8cf7af) then after. Two runs after gave identical figures.
+
+| Operation | Before | After | Masked max before | Masked max after |
+| --- | ---: | ---: | ---: | ---: |
+| `cons32_putc`, no scroll | 653 | 659 | 1,545 | 2,278 |
+| `cons32_puts` of 40 chars | 9,433 | 9,642 | 7,797 | 7,964 |
+| Scroll (newline at bottom) | 64,375 | 64,420 | 5,619 | 5,636 |
+| `Print` line, scrolls | 85,623 | 85,858 | 7,760 | 7,927 |
+| `ConPutAt` | 934 | 933 | 1,554 | 1,553 |
+| `ConClear` | 66,481 | 66,646 | 7,600 | 7,600 |
+
+Everything is within 2.3 %. No source on these paths changed, so the drift is most likely code layout in the larger kernel image. The `cons32_putc` masked maximum rose by 733 clocks, which is still short of the 7,964-clock masked span of `cons32_puts`. Its cause was not investigated. No bench resizes a console yet. A resize's longest masked span is its swap, which recopies at most 64 rows of 128 cells when the console was written during the copy.
+
+**Emulator** (`make test-emulator-performance`), two runs each on the same host session: before (a8cf7af) duel 36.53 and 36.14 MHz, panel 37.30 and 36.97 MHz; after duel 36.70 and 36.19 MHz, panel 37.30 and 37.26 MHz. These are the same within spread. The host ran about 7 % slower than in the bus-idle entry for both builds.

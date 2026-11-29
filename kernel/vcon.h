@@ -45,6 +45,8 @@ typedef struct VConsole {
     uint32_t serial;  /* which console made in this slot, so a call can see it was replaced */
     int32_t owner;    /* the task that made it with ConCreate, or VCON_NO_OWNER */
     uint8_t *cells;
+    uint32_t spare;       /* the run a ConResize took for the new grid, 0 outside one */
+    uint32_t spare_pages; /* its pages, freed with the console if the resizer ends first */
 } VConsole;
 
 #define VCON_NO_OWNER (-1)
@@ -71,7 +73,11 @@ void vcon_clear_start(VConsole *c);
 void vcon_clear_rows(VConsole *c, int32_t row, int32_t count);
 void vcon_clear(VConsole *c);
 
-/* vcon_calls.c: the console calls, and the consoles' part in a task's start and end. */
+/* vcon_calls.c: the console calls, a console's run, and the consoles' part in a task's start and
+ * end. vcon_resize.c has ConResize. */
+uint32_t vcon_input_offset(int32_t width, int32_t height);
+uint32_t vcon_pages(int32_t width, int32_t height);
+int32_t vcon_changeable(int32_t id, VConsole **out);
 void vcon_task_start(Task *task, Task *starter);
 void vcon_task_end(Task *task);
 

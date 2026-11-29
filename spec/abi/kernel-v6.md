@@ -2,9 +2,10 @@
 
 Kernel ABI v6 adds the kernel side of the glyph plane and Blitter signalling of
 [ADR 0030](../../docs/adr/0030-glyph-plane.md) and [peripherals v10](../devices/mmio-v10.md) to
-the [native v6 kernel](packed-native-v6.md), `build/kernel.c32n`. It otherwise keeps the
-[kernel v5 ABI](kernel-v5.md): its export shims, the info-block version, the task-table format
-and the virtual consoles are unchanged.
+the [native v6 kernel](packed-native-v6.md), `build/kernel.c32n`, and the kernel support of the
+GUI session ([ADR 0028](../../docs/adr/0028-gui-session-support.md), with its Amendment 1). It
+otherwise keeps the [kernel v5 ABI](kernel-v5.md): its export shims, the info-block version, the
+task-table format and the virtual consoles are unchanged, and the calls below only add to them.
 [Kernel ABI v5](kernel-v5.md) · [Graphics device ownership](kernel-v1.md#graphics-device-ownership) ·
 [Interrupt and wait ordering](kernel-v4.md#interrupt-and-wait-ordering) ·
 [Blitter signalling](../devices/mmio-v10.md#blitter-signalling)
@@ -68,7 +69,73 @@ With [peripherals v11](../devices/mmio-v11.md) the release also ends Blitter v2 
 The screen lending of [ADR 0028](../../docs/adr/0028-gui-session-support.md) is not part of this
 kernel. When it is added, its save of the lender's screen includes the glyph map and glyph RAM.
 
+## Console size and cursor
+
+| Call | Result |
+| --- | --- |
+| `I32 ConResize(I32 id, I32 w, I32 h)` | Resizes console id, which the caller made, to w × h cells; 0, -4, -3 or -1 |
+| `I32 ConCursor(I32 id, I32 *x, I32 *y)` | Stores any console's cursor column at x and row at y; 0 or -4 |
+
+- **What `ConResize` keeps.** The bottom rows that fit, left-aligned: console row y becomes row
+  y + h − height, for the rows that land on the new grid, and each keeps its first min(width, w)
+  cells. Every other cell is blank with the console's current attribute. The ring of the
+  [v5 grid](kernel-v5.md#virtual-consoles) is read in console-row order, so a console whose ring
+  has wrapped resizes as `ConCells` reads it. The attribute and the console's id, owner, tasks,
+  input and pointer opt-in are unchanged.
+- **The cursor** moves with its row, to y + h − height, and is then clamped into the grid: its
+  column to at most w − 1 and its row to 0 … h − 1. Shrinking 80 × 30 to 40 × 10 takes (70, 29)
+  to (39, 9), and growing to 128 × 64 takes it to (70, 63).
+- **Afterwards** `ConChanged` has moved, a resize event is queued on the console
+  ([console events](#console-events)), and a shown console's screen is repainted from the new grid
+  before the call returns, as [the shown console](kernel-v5.md#the-shown-console) gives.
+- **Results.** -4 for w outside 1 … 128, h outside 1 … 64 (0 is not a default here, unlike
+  `ConCreate`), an id that names no console, and the system console, which has no pool run to
+  move. -1 when the caller did not make the console. -3 when the pool has no run for the new grid
+  and its input: the console is then unchanged, its cells, cursor, counter and queue included.
+- **Memory.** The console's run of pool pages is replaced by one for the new size, as
+  [`ConCreate`](kernel-v5.md#the-console-calls) sizes it. The new run is taken before the old one
+  is freed, so a resize needs both for a moment. If the caller ends during the call, the console
+  is freed with both runs.
+- **Interrupts and concurrent output.** The new grid is blanked with interrupts on, and the kept
+  rows are copied a row at a time with interrupts off for each. If the console is written during
+  that copy, the swap copies the kept rows again, with interrupts off, so the grid installed always
+  matches the old grid at the swap: a task printing on the console while it is resized loses no
+  line and writes no cell outside the new grid. That second copy is at most 64 rows of 128 cells.
+- **`ConCells` during a resize.** A `ConCells` copy that a resize interrupts stops at the resize
+  and returns the new size in bytes, so a caller that sees a size it did not expect copies again.
+- **`ConCursor`** reads any console, as `ConCells` does. A NULL pointer gets nothing. It is -4,
+  writing nothing, for an id that names no console or a pointer whose word is not in RAM.
+
+## Console events
+
+The kernel queues two event types of its own on a console, beside the
+[FIFO's](kernel-v5.md#console-input):
+
+| Type | Bits | `<cons32.h>` |
+| --- | --- | --- |
+| 8, resize | width in bits 7:0, height in bits 15:8 | `CONS32_EVENT_RESIZE` |
+| 9, graphics | subtype in bits 7:0 (1 lent, 2 held, 3 returned), task id in bits 15:8, bit 16 when it ended because the save did not fit | `CONS32_EVENT_GRAPHICS` |
+
+- `ConResize` queues one type-8 event, for the new size, on the console it resized: 40 × 10 is
+  `08000A28`. Type 9 belongs to the screen lending of ADR 0028 §3 and is reserved until then.
+- They are queued for the console's foreground task as the FIFO's events are, and dropped in the
+  same cases: a full queue, or no foreground task.
+- `GetEvent` returns them. `GetChar` and `KeyAvail` skip them, as they skip key and pointer
+  events, so a program that never reads events keeps working, clipped to its pane.
+- `ConPush` refuses both types with -4: only the kernel sends them.
+
+## DiskFree
+
+| Call | Result |
+| --- | --- |
+| `U32 DiskFree(void)` | The free data clusters of 512 bytes each, 0 with no mounted disk |
+
+It reads the count the [allocation table](../disk/fat-v1.md#allocation-table) keeps, without the
+file system lock, so a call during another task's file call sees the count before or after that
+call's change. A 1,500-byte `FileWrite` takes 3 clusters, and `FileDelete` gives them back.
+
 ## Exports
 
 `BlitWait` follows `ConPointer`, the last of the [v5 exports](kernel-v5.md#exports), so no earlier
-shim moves. Its prototype is in `<kernel.h>`.
+shim moves. `DiskFree`, `ConResize` and `ConCursor` follow it, in that order. Their prototypes are
+in `<kernel.h>`.

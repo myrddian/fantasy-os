@@ -15,6 +15,8 @@
 #define INPUT_EVENT_POINTER_MOVE 2u
 #define INPUT_EVENT_POINTER_BUTTON 3u
 #define INPUT_EVENT_CHARACTER 7u
+#define INPUT_EVENT_RESIZE 8u   /* queued by the kernel only (spec/abi/kernel-v6.md) */
+#define INPUT_EVENT_GRAPHICS 9u /* likewise */
 #define INPUT_QUEUE_SIZE 256u /* a desktop keystroke is 3 events, a shifted one 5 */
 
 /* A console's input. The system console's is the kernel's own; a console that ConCreate makes
@@ -30,6 +32,8 @@ typedef struct ConsoleInput {
 
 /* input_queue.c: the queues. */
 bool input_console_put(int32_t console, uint32_t event);
+bool input_console_post(int32_t console, uint32_t event);
+void input_console_move(int32_t console, ConsoleInput *to);
 void input_set_foreground(int32_t console, int32_t task);
 void input_adopt(int32_t console, int32_t task);
 void input_set_pointer(int32_t console, bool on);

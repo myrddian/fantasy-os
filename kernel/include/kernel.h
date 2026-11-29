@@ -238,6 +238,13 @@ int32_t SoundWait(uint32_t mask);
  * idle, sleeping the caller until its completion interrupt meanwhile. */
 int32_t BlitWait(void);
 
+/* The GUI session's kernel calls on kernel ABI v6 (spec/abi/kernel-v6.md). DiskFree counts the
+ * free 512-byte data clusters. ConResize resizes a console the caller made, keeping its bottom
+ * rows, and queues a resize event (type 8) on it; ConCursor reads any console's cursor. */
+uint32_t DiskFree(void);
+int32_t ConResize(int32_t id, int32_t w, int32_t h);
+int32_t ConCursor(int32_t id, int32_t *x, int32_t *y);
+
 /* The session program that /SYS/BOOT.CFG names (spec/abi/kernel-v1.md#session). */
 const char *SessionPath(void);
 

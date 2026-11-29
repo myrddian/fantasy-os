@@ -11,23 +11,23 @@
  * next word. A freed console's tasks write and read the system console. */
 
 /* The offset of a width x height console's input in its run: the grid's bytes, word-aligned. */
-static uint32_t input_offset(int32_t width, int32_t height)
+uint32_t vcon_input_offset(int32_t width, int32_t height)
 {
     return ((uint32_t)(width * height * VCON_CELL_BYTES) + 3u) & ~3u;
 }
 
 /* The pool pages of a width x height console, its grid and its input: 2 for 80 x 30, whose grid
  * leaves room for the input in its last page, and at most 5 for 128 x 64. */
-static uint32_t console_pages(int32_t width, int32_t height)
+uint32_t vcon_pages(int32_t width, int32_t height)
 {
-    uint32_t bytes = input_offset(width, height) + (uint32_t)sizeof(ConsoleInput);
+    uint32_t bytes = vcon_input_offset(width, height) + (uint32_t)sizeof(ConsoleInput);
 
     return (bytes + PAGE_SIZE - 1u) / PAGE_SIZE;
 }
 
 /* Console id, for a call that changes it, in *out: 0, -4 for an id that names no console, or -1
  * when it is another task's. Called with the lock held. */
-static int32_t changeable(int32_t id, VConsole **out)
+int32_t vcon_changeable(int32_t id, VConsole **out)
 {
     VConsole *c = vcon_get(id);
 
@@ -43,11 +43,12 @@ static int32_t changeable(int32_t id, VConsole **out)
 
 /* Frees console c, made by ConCreate: it stops being shown, its queue goes, every task on it moves
  * to the system console and is woken if it waits for input there, so it looks again, and its
- * run's pages return to the pool. Called with the lock held. */
+ * run's pages return to the pool, with the spare run of a resize its owner ended in. Called with
+ * the lock held. */
 static void vcon_free(VConsole *c)
 {
     int32_t id = c->id;
-    uint32_t pages = console_pages(c->width, c->height);
+    uint32_t pages = vcon_pages(c->width, c->height);
     uint32_t cells = (uint32_t)c->cells;
     uint32_t i;
 
@@ -63,6 +64,10 @@ static void vcon_free(VConsole *c)
             t->vcon = vcon_get(VCON_SYSTEM);
             input_wake((int32_t)i);
         }
+    }
+    if (c->spare != 0) {
+        PagesFree(c->spare, c->spare_pages);
+        c->spare = 0;
     }
     PagesFree(cells, pages);
 }
@@ -139,7 +144,7 @@ int32_t ConCreate(int32_t w, int32_t h)
     if (w < 1 || w > VCON_MAX_COLUMNS || h < 1 || h > VCON_MAX_ROWS) {
         return KERR_INVALID;
     }
-    pages = console_pages(w, h);
+    pages = vcon_pages(w, h);
     kernel_lock();
     base = PagesAlloc(pages);
     c = base != 0 ? vcon_open(w, h, (uint8_t *)base, true) : NULL;
@@ -152,7 +157,7 @@ int32_t ConCreate(int32_t w, int32_t h)
     }
     c->owner = (int32_t)sched_current()->entry->id;
     id = c->id;
-    input_console_open(id, (ConsoleInput *)(base + input_offset(w, h)));
+    input_console_open(id, (ConsoleInput *)(base + vcon_input_offset(w, h)));
     kernel_unlock();
     return blank_new(c) ? id : KERR_NO_SPACE;
 }
@@ -166,7 +171,7 @@ int32_t ConFree(int32_t id)
 
     kernel_lock();
     if (id != VCON_SYSTEM) {
-        result = changeable(id, &c);
+        result = vcon_changeable(id, &c);
     }
     if (result == 0) {
         vcon_free(c);
@@ -188,7 +193,7 @@ int32_t ConChildren(int32_t id)
     kernel_lock();
     self = sched_current();
     if (id != 0 && id != vcon_caller()->id) {
-        result = changeable(id, &c);
+        result = vcon_changeable(id, &c);
     }
     if (result == 0) {
         self->children = id;
@@ -198,8 +203,8 @@ int32_t ConChildren(int32_t id)
 }
 
 /* Queues event, an input FIFO word of a key, character or pointer type, on console id as the
- * FIFO would. Returns 0, -3 when it was dropped, -4 for another type or an id that names no
- * console, or -1 for another task's console. */
+ * FIFO would. Returns 0, -3 when it was dropped, -4 for another type, the kernel's own resize and
+ * graphics types among them, or an id that names no console, or -1 for another task's console. */
 int32_t ConPush(int32_t id, uint32_t event)
 {
     uint32_t type = event >> INPUT_EVENT_TYPE_SHIFT;
@@ -211,7 +216,7 @@ int32_t ConPush(int32_t id, uint32_t event)
         return result;
     }
     kernel_lock();
-    result = changeable(id, &c);
+    result = vcon_changeable(id, &c);
     if (result == 0 && !input_console_put(id, event)) {
         result = KERR_NO_SPACE;
     }
@@ -227,7 +232,7 @@ int32_t ConShow(int32_t id)
     int32_t result;
 
     kernel_lock();
-    result = changeable(id, &c);
+    result = vcon_changeable(id, &c);
     if (result == 0) {
         vcon_show(c);
     }
@@ -244,7 +249,7 @@ int32_t ConPointer(int32_t id, int32_t on)
     int32_t result;
 
     kernel_lock();
-    result = changeable(id, &c);
+    result = vcon_changeable(id, &c);
     if (result == 0) {
         input_set_pointer(id, on != 0);
     }

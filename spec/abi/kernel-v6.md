@@ -165,9 +165,9 @@ nothing to the snapshot or the C ABI. All fields are little-endian 32-bit words.
 | --- | --- |
 | 0 | version, 1 |
 | 4 | entry count, 64 |
-| 8 | entry size in bytes, 52 |
-| 12 | 64 entries, one per console id, the entry of id n at 12 + 52 × (n − 1) |
-| 3,340 | the request slot, 80 bytes |
+| 8 | entry size in bytes, 44 |
+| 12 | 64 entries, one per console id, the entry of id n at 12 + 44 × (n − 1) |
+| 2,828 | the request slot, 80 bytes |
 
 Each entry, by byte offset within it:
 
@@ -176,27 +176,29 @@ Each entry, by byte offset within it:
 | 0 | kind: 0 free, 1 text, 2 pixel (reserved for pixel consoles) |
 | 4 | owner: the task that made it with `ConCreate`, FFFFFFFF for none (the system console) |
 | 8, 12 | width and height in cells |
-| 16 | ring top, the grid row that holds console row 0 ([v5 grid](kernel-v5.md#virtual-consoles)) |
-| 20 | grid address: width × height cells of a CP437 byte and an attribute byte, rows in ring order |
-| 24, 28 | cursor column and row |
-| 32 | change counter, as `ConChanged` gives it |
-| 36 | shown: 1 for the console on the screen, else 0 |
-| 40, 44 | surface address and size in bytes, 0 for a text console |
-| 48 | sequence |
+| 16 | grid address: width × height cells of a CP437 byte and an attribute byte, rows in ring order |
+| 20 | live address: three consecutive words in the kernel's console object, the ring top (the grid row that holds console row 0, [v5 grid](kernel-v5.md#virtual-consoles)), the cursor column and the cursor row |
+| 24 | change counter address: one word in the console object, the counter `ConChanged` gives |
+| 28 | shown: 1 for the console on the screen, else 0 |
+| 32, 36 | surface address and size in bytes, 0 for a text console |
+| 40 | sequence |
 
-- **Free entries** are all zero but for the sequence. A console that `ConCreate` is still blanking
-  is free here until it is ready.
+- **Free entries** are all zero but for the sequence, their two addresses included. A console that
+  `ConCreate` is still blanking is free here until it is ready.
 - **Writing an entry.** The kernel adds 1 to the sequence, writes the fields and adds 1 again, so
   the sequence is odd only while the entry is being written, and moves on every update. A host
   that finds it odd stopped the machine inside the update, and runs a few clocks before reading
   again.
-- **When it is written.** At once when a console is made ready or freed, when the shown console
-  changes and when `ConResize` swaps. The cursor, the ring top and the change counter move with
-  every printed character, so they are not copied as they move. Each timer tick compares up to 8
-  live consoles' change counters with their entries, taking turns, and copies these three fields
-  for the first of them that moved. With one console written they are at most one tick (10 ms)
-  old; with n written at once, at most n ticks. Every write that moves the cursor or the ring
-  top also moves the change counter.
+- **When it is written.** When a console is made ready or freed, when the shown console changes
+  and when `ConResize` swaps: the fields that change rarely. Nothing is written as a console is
+  printed on.
+- **The live fields.** The ring top, the cursor and the change counter move with every printed
+  character, so the entry gives their addresses instead of their values. The console object does
+  not move while the console exists, so the addresses hold until the entry is freed. The host
+  reads them only while the machine is stopped between run calls, so the words it reads belong to
+  one instant, and the top it reads matches the grid it reads.
+- **Version 1** fixes this layout: the live address names the top, column and row words in that
+  order, and the change counter address its one word. A kernel that moves them changes the version.
 
 ### The request slot
 
@@ -212,7 +214,7 @@ Each entry, by byte offset within it:
   sequence: the id, the count and the events first, then the sequence, as done + 1. It then runs
   the machine until done equals the sequence again. This makes the record writable by the host,
   the one exception to ADR 0011's read-only records (ADR 0028 §5).
-- **The kernel**, on each timer tick, takes a request whose sequence differs from done. It pushes
+- **The kernel**, on each timer tick, compares the sequence with done, and takes a request whose sequence differs from done. It pushes
   the first count events, at most 16, in order with `ConPush`'s rules: only key, character and
   pointer types, and each queued for the console's foreground task, or dropped with a full queue
   or no foreground task. It stops at the first event refused. It does not check the owner, as the

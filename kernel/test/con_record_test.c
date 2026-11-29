@@ -43,22 +43,36 @@ static void writer(void)
     TaskSleep(100000);
 }
 
+/* Whether entry e's live addresses give console c's top, cursor and change counter, as the host
+ * reads them. */
+static bool live_matches(volatile ConRecordEntry *e, const VConsole *c)
+{
+    const volatile uint32_t *live = (const volatile uint32_t *)e->live;
+    const volatile uint32_t *changes = (const volatile uint32_t *)e->changes;
+
+    return live != NULL && changes != NULL && live[0] == (uint32_t)c->top &&
+           live[1] == (uint32_t)c->cursor_x && live[2] == (uint32_t)c->cursor_y &&
+           *changes == c->changes;
+}
+
 static bool system_entry(volatile ConRecord *r)
 {
     volatile ConRecordEntry *e = &r->entries[VCON_SYSTEM - 1];
 
-    return r->version == 1u && r->entries_count == 64u && r->entry_bytes == 52u &&
+    return r->version == 1u && r->entries_count == 64u && r->entry_bytes == 44u &&
            e->kind == CON_KIND_TEXT && e->shown == 1u && e->width == 80u && e->height == 30u &&
-           e->owner == NO_OWNER && e->grid != 0 && e->sequence % 2u == 0 && e->sequence != 0;
+           e->owner == NO_OWNER && e->grid != 0 && e->sequence % 2u == 0 && e->sequence != 0 &&
+           live_matches(e, vcon_get(VCON_SYSTEM));
 }
 
 /* Console 1 is kind 1, shown, 80 x 30. ConCreate adds an entry, owned by its creator, whose
- * writes reach the entry by the next tick. ConShow and ConFree move the sequences. */
+ * live addresses show its writes at once. ConShow and ConFree move the sequences. */
 bool test_con_record_entries(void)
 {
     volatile ConRecord *r = record_of_info();
     volatile ConRecordEntry *e;
     volatile ConRecordEntry *first = &r->entries[VCON_SYSTEM - 1];
+    const volatile uint32_t *live;
     uint32_t used = pool_used();
     uint32_t sequence;
     uint32_t shown;
@@ -84,9 +98,11 @@ bool test_con_record_entries(void)
     }
     ticks(3);
     e = &r->entries[made - 1];
-    CHECK(e->kind == CON_KIND_TEXT && e->owner == (uint32_t)task && e->cursor_x == 5u);
-    CHECK(e->cursor_y == 3u && e->changes == ConChanged(made) && e->sequence % 2u == 0);
-    CHECK(TaskKill(task) == 0 && TaskWait(task) == -1 && e->kind == CON_KIND_FREE);
+    CHECK(e->kind == CON_KIND_TEXT && e->owner == (uint32_t)task && e->sequence % 2u == 0);
+    live = (const volatile uint32_t *)e->live;
+    CHECK(live_matches(e, vcon_get(made)) && live[1] == 5u && live[2] == 3u);
+    CHECK(*(const volatile uint32_t *)e->changes == ConChanged(made));
+    CHECK(TaskKill(task) == 0 && TaskWait(task) == -1 && e->kind == CON_KIND_FREE && e->live == 0);
     return pool_used() == used;
 }
 

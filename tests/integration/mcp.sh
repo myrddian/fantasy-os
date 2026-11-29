@@ -40,7 +40,7 @@ REQUESTS
 
 printf '%s\n' "$responses" | jq -e -s '
     length == 29 and
-    all(.[]; tojson | length <= 8192) and
+    all(.[]; tojson | length <= 65536) and
     all(.[]; .jsonrpc == "2.0") and
     (map(select(.id != null)) | map({key: (.id|tostring), value: .}) | from_entries) as $r |
     ($r["1"].error.code == -32002) and
@@ -133,7 +133,7 @@ PROGRAM
 
 "$1" "$dir/debug.c32n" <<'REQUESTS' | jq -e -s '
     length == 21 and
-    all(.[]; tojson | length <= 8192) and
+    all(.[]; tojson | length <= 65536) and
     (map(select(.id != null)) | map({key: (.id|tostring), value: .}) | from_entries) as $r |
     ($r["2"].result.structuredContent == {address: 0, width: 4, values: [100730113, 327747, 0]}) and
     ($r["3"].result.structuredContent == {written: 2}) and
@@ -198,7 +198,7 @@ poke() {
 
 "$1" "$dir/trap.c32n" <<'REQUESTS' | jq -e -s '
     length == 3 and
-    all(.[]; tojson | length <= 8192) and
+    all(.[]; tojson | length <= 65536) and
     (.[1].result.structuredContent | .stop == "Halted" and .state.phase == "Halted") and
     (.[2].result.structuredContent | .trap_frame == 16384 and .trap_handler == 100 and
         .trap == {status: 1, reason: 1, pc: 98, npc: 100, dsp: 15728640, rsp: 16777216,

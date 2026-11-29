@@ -318,3 +318,24 @@ The console record of kernel ABI v6 and the MCP console tools. The write paths a
 
 - **The tick's cost.** The handler alone (the idle phase) rose from 1,140 to 1,674 masked clocks, about 530 a tick with nothing to copy. With a copy it is about 1,150, which shows in the masked spans that a tick ends: `cons32_puts`, `Print` and `ConClear` are now 8,326–8,378, just past the 8,295 of the block-operations baseline. The first form, which copied every field of each entry and scanned a bitmap, cost about 1,500. The scroll and `Print` clocks per operation moved by 2–5 % in both directions across the builds of this task, which is the image-layout drift seen in Task 1.
 - **Emulator** (`make test-emulator-performance`), two runs: duel 37.42 and 36.36 MHz, panel 35.19 and 37.87 MHz. These are within the host's spread of the Task 1 figures (36.1–37.3 MHz).
+
+## 2026-11-29: GUI G1, Task 2 fix round 1 (branch gui-g1)
+
+Ruling G1-R5: the timer tick no longer copies record entries. An entry gives the addresses of its console's top, cursor and change counter, and the tick only compares the request slot's sequence with done. The bench was run on its own.
+
+| Operation | Clocks/op | Masked max, no tick work | Masked max, first form | Masked max, now |
+| --- | ---: | ---: | ---: | ---: |
+| Idle (handlers only) | 849,431 | 1,140 | 1,674 | 1,219 |
+| `cons32_putc`, no scroll | 675 | 1,561 | 2,094 | 1,639 |
+| `cons32_puts` of 40 chars | 9,457 | 7,181 | 8,346 | 7,891 |
+| Scroll (newline at bottom) | 67,464 | 5,715 | 6,321 | 5,793 |
+| `Print` line, scrolls | 88,462 | 7,776 | 8,378 | 7,850 |
+| `ConPutAt` | 961 | 1,569 | 2,102 | 1,647 |
+| `ConClear` | 69,718 | 7,786 | 8,326 | 7,871 |
+| `ConResize`, quiet console | 222,354 | 11,339 | 12,992 | 12,564 |
+| `ConResize`, printer running | 480,011 | 11,339 | 11,345 | 11,879 |
+| `ConResize` 128 × 64 ↔ 128 × 63, printer | 1,767,439 | 13,857 | 17,079 | 13,937 |
+
+The tick's part is now about 80 clocks. The spans that end in a tick are back under 8,295: 7,850–7,891. The resize spans over that are `PagesAlloc`'s pool scan (ruling G1-R3, Task 8).
+
+**Emulator** (`make test-emulator-performance`), two runs: duel 37.29 and 36.71 MHz, panel 38.02 and 37.40 MHz, within the host's spread.

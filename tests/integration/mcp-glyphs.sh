@@ -1,10 +1,11 @@
 #!/bin/sh
-# MCP glyph_read on a reset machine: its schema, a zero map, the rectangle checks and the cap.
+# MCP glyph_read on a reset machine: its schema, a zero map, the rectangle checks, and the whole
+# map in one reply under the 64 KiB cap.
 set -eu
 
 "$1" <<'REQUESTS' | jq -e -s '
     length == 12 and
-    all(.[]; tojson | length <= 8192) and
+    all(.[]; tojson | length <= 65536) and
     (map({key: (.id | tostring), value: .result}) | from_entries) as $r |
     ($r["2"].tools[] | select(.name == "glyph_read") | .inputSchema ==
         {type: "object", required: ["x", "y", "w", "h"], additionalProperties: false,
@@ -19,7 +20,7 @@ set -eu
         (.structuredContent.cells[0] | length) == 128) and
     ([$r["5","6","7","8","9","10"] | .isError] == [true, true, true, true, true, true]) and
     ($r["6"].content[0].text | test("x \\+ w")) and
-    ($r["11"] | .isError and (.content[0].text | test("response cap")))
+    ($r["11"] | .isError == false and (.structuredContent.cells | length) == 96)
 ' >/dev/null
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"glyph-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
@@ -32,6 +33,6 @@ set -eu
 {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"glyph_read","arguments":{"x":0,"y":0,"w":1}}}
 {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"glyph_read","arguments":{"x":0,"y":0,"w":1,"h":1,"z":1}}}
 {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"glyph_read","arguments":{"x":0.5,"y":0,"w":1,"h":1}}}
-{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"glyph_read","arguments":{"x":0,"y":0,"w":128,"h":48}}}
+{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"glyph_read","arguments":{"x":0,"y":0,"w":128,"h":96}}}
 {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"cpu_inspect"}}
 REQUESTS

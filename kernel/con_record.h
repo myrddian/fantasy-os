@@ -14,17 +14,19 @@
 #define CON_KIND_TEXT 1u
 #define CON_KIND_PIXEL 2u
 
-/* One console. sequence is odd while the kernel writes the entry and even once it is whole. */
+/* One console. The fields that change rarely are copied here as they change. The cursor, the
+ * ring's top and the change counter move with every character, so the entry holds their
+ * addresses in the console object instead, for the host to read while the machine is stopped:
+ * live points at three words, top, cursor x and cursor y, and changes at the change counter.
+ * sequence is odd while the kernel writes the entry and even once it is whole. */
 typedef struct ConRecordEntry {
     uint32_t kind;
     uint32_t owner; /* the task that made it, or FFFFFFFF for none */
     uint32_t width;
     uint32_t height;
-    uint32_t top;
     uint32_t grid;
-    uint32_t cursor_x;
-    uint32_t cursor_y;
-    uint32_t changes;
+    uint32_t live;    /* the address of VConsole.top, followed by cursor_x and cursor_y */
+    uint32_t changes; /* the address of VConsole.changes */
     uint32_t shown;
     uint32_t surface;
     uint32_t surface_bytes;
@@ -49,7 +51,7 @@ typedef struct ConRecord {
     ConRequest request;
 } ConRecord;
 
-/* Called with the lock held, or from the timer tick. */
+/* Called with the lock held, but con_record_tick, which the timer tick calls. */
 void con_record_init(void);
 void con_record_update(int32_t id);
 volatile ConRecord *con_record(void);

@@ -19,14 +19,14 @@ FRAME_LAYERS := [?]string{"composed", "raster"}
 
 frame_tools :: proc() -> [FRAME_TOOL_COUNT]Tool {
 	rectangle := object_schema("x", "y", "w", "h")
-	// x and y are checked against the frame's size by the call.
-	rectangle.properties["x"] = {type = "integer"}
-	rectangle.properties["y"] = {type = "integer"}
+	rectangle.properties["x"] = {type = "integer", minimum = 0, maximum = cpu.HIRES_WIDTH - 1}
+	rectangle.properties["y"] = {type = "integer", minimum = 0, maximum = cpu.HIRES_HEIGHT - 1}
 	rectangle.properties["w"] = {type = "integer", minimum = 1, maximum = MAX_FRAME_SIDE}
 	rectangle.properties["h"] = {type = "integer", minimum = 1, maximum = MAX_FRAME_SIDE}
 	rectangle.properties["layer"] = {type = "string", enum_values = FRAME_LAYERS[:]}
 	return {
-		{"frame_read", "Read up to 64x64 shown pixels: RGB, or raster indices.", rectangle},
+		{"frame_read", "Read up to 64x64 pixels of the shown frame as hex rows: composed RGB, or with " +
+			"layer raster the displayed raster page's palette indices.", rectangle},
 	}
 }
 
@@ -59,7 +59,7 @@ frame_rectangle :: proc(
 }
 
 // {w, h, layer, rows}: one lowercase hex string per row, 6 digits a pixel for RGB and 2 for an
-// index. The reply is written by hand, and one too large for the 8 KiB cap is a tool error.
+// index. The reply is written by hand. A 64 x 64 read of RGB, about 25 KiB, fits the 64 KiB cap.
 frame_read :: proc(system: ^machine.Machine, call: Reply, arguments: json.Object) -> bool {
 	rectangle, message := frame_rectangle(system, arguments)
 	if message != "" {

@@ -4,7 +4,9 @@ import "core:strings"
 
 // The kernel's console record (spec/abi/kernel-v6.md#the-console-record, ADR 0028 §5), found
 // through info-block word 15. It is read and its request slot written through RAM only, while
-// the machine is stopped, so it needs no change to the snapshot or the C ABI.
+// the machine is stopped, so it needs no change to the snapshot or the C ABI. An entry gives the
+// addresses of its console's top, cursor and change counter in the kernel's console object, and
+// those are read from there: the machine is stopped, so the read cannot tear (ruling G1-R5).
 
 CONSOLE_RECORD_VERSION :: 1
 CONSOLE_ENTRIES :: 64
@@ -15,7 +17,7 @@ CONSOLE_KIND_PIXEL :: 2
 @(private = "file")
 HEADER_WORDS :: 3
 @(private = "file")
-ENTRY_WORDS :: 13
+ENTRY_WORDS :: 11
 @(private = "file")
 REQUEST_WORDS :: 4 + CONSOLE_EVENTS
 @(private = "file")
@@ -33,17 +35,18 @@ Console_Error :: enum {
 	Updating, // an entry's sequence is odd: the machine stopped while the kernel wrote it
 }
 
-// One console. owner is -1 for none.
+// One console. owner is -1 for none. top, cursor_x, cursor_y and changes are read through the
+// entry's live and changes addresses, and are 0 for a console that is not text.
 Console_Entry :: struct {
-	id, kind:          u32,
-	owner:             i32,
-	width, height:     u32,
-	top, grid:         u32,
-	cursor_x, cursor_y: u32,
-	changes:           u32,
-	shown:             bool,
-	surface, surface_bytes: u32,
-	sequence:          u32,
+	id, kind:                   u32,
+	owner:                      i32,
+	width, height, grid:        u32,
+	live_address, changes_address: u32,
+	shown:                      bool,
+	surface, surface_bytes:     u32,
+	sequence:                   u32,
+	top, cursor_x, cursor_y:    u32,
+	changes:                    u32,
 }
 
 Console_Record :: struct {
@@ -75,7 +78,7 @@ read_console_record :: proc(machine: ^Machine) -> (record: Console_Record, error
 		if entry.sequence % 2 != 0 {
 			return {}, .Updating, .None
 		}
-		if !entry_valid(machine, entry) {
+		if !read_live(machine, &entry) || !entry_valid(machine, entry) {
 			return {}, .Bad_Record, .None
 		}
 		record.entries[index] = entry
@@ -85,7 +88,25 @@ read_console_record :: proc(machine: ^Machine) -> (record: Console_Record, error
 
 @(private = "file")
 entry_of :: proc(w: []u32, id: u32) -> Console_Entry {
-	return {id, w[0], i32(w[1]), w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9] != 0, w[10], w[11], w[12]}
+	return {id, w[0], i32(w[1]), w[2], w[3], w[4], w[5], w[6], w[7] != 0, w[8], w[9], w[10], 0, 0, 0, 0}
+}
+
+// Reads a text entry's top, cursor and change counter from the console object. False when the
+// addresses leave RAM.
+@(private = "file")
+read_live :: proc(machine: ^Machine, e: ^Console_Entry) -> bool {
+	if e.kind != CONSOLE_KIND_TEXT {
+		return true
+	}
+	if !fits(machine, e.live_address, 3) || !fits(machine, e.changes_address, 1) {
+		return false
+	}
+	live, _ := read_words(machine, e.live_address, 3)
+	defer delete(live)
+	changes, _ := read_words(machine, e.changes_address, 1)
+	defer delete(changes)
+	e.top, e.cursor_x, e.cursor_y, e.changes = live[0], live[1], live[2], changes[0]
+	return true
 }
 
 @(private = "file")

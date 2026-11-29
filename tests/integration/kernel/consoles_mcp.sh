@@ -64,7 +64,8 @@ expect 1 '/> run /BIN/TST/VCON mcp' 'all(.[]; . != "SHELL")'
 result 1 | jq -e '
     (.consoles | map(.id)) == [1, 2, 3] and
     (.consoles[0] | .kind == "text" and .shown and .w == 80 and .h == 30 and .owner == -1) and
-    (.consoles[1] | .kind == "text" and (.shown | not) and .w == 80 and .h == 30 and .owner > 1) and
+    (.consoles[1] | .kind == "text" and (.shown | not) and .w == 80 and .h == 30 and .owner > 1 and
+        .cursor_y > 0 and .changes > 1) and
     (.consoles[2] | .w == 40 and .h == 10 and .owner == $owner)
 ' --argjson owner "$(result 1 | jq '.consoles[1].owner')" >/dev/null || fail "console_list: $(result 1)"
 result 2 | jq -e '.w == 80 and .h == 30 and (.lines | length) == 30 and (.lines | index("SHELL") != null)' \
@@ -73,18 +74,21 @@ result 3 | jq -e '.pushed < 300' >/dev/null || fail "console_send to a console w
 result 5 | jq -e '.pushed == 1' >/dev/null || fail "console_send q: $(result 5)"
 expect 2 'VCON A 2 size 4800 listing 1 changed 1' '.[0] == "VCON B 3 push 0 more 0"'
 
-# The panel: (320, 300) lies inside its fill of colour 1, 3282b8.
+# The panel: (320, 300) to (383, 363) lies inside its fill of colour 1, 3282b8.
 start panel
 cmd 'run /DEMO/GFXPANEL' "$PANEL_CLOCKS"
 call frame_read '{"x":320,"y":300,"w":4,"h":4}'
 call frame_read '{"x":320,"y":300,"w":4,"h":4,"layer":"raster"}'
 call frame_read '{"x":1022,"y":0,"w":4,"h":1}'
 call frame_read '{"x":0,"y":0,"w":65,"h":1}'
+call frame_read '{"x":320,"y":300,"w":64,"h":64}'
 run_session '[3, 4]'
 result 1 | jq -e '.w == 4 and .h == 4 and .layer == "composed" and .rows == [range(4) | "3282b8" * 4]' \
     >/dev/null || fail "frame_read RGB: $(result 1)"
 result 2 | jq -e '.layer == "raster" and .rows == [range(4) | "01010101"]' >/dev/null ||
     fail "frame_read raster: $(result 2)"
+result 5 | jq -e '.w == 64 and .h == 64 and .rows == [range(64) | "3282b8" * 64]' >/dev/null ||
+    fail "frame_read of 64 x 64: $(result 5 | cut -c1-300)"
 
 # GLYPHS leaves HELLO at map cell (2, 3) in colours 15 on 1, ffffff on 0000aa. Font 0's cells are
 # 8 x 16, so the H covers the pixels from (16, 48), and its bar is row 7.

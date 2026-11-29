@@ -23,13 +23,18 @@ console_tools :: proc() -> [CONSOLE_TOOL_COUNT]Tool {
 	send := object_schema("id")
 	send.properties["id"] = {type = "integer", minimum = 1, maximum = machine.CONSOLE_ENTRIES}
 	send.properties["text"] = {type = "string"}
-	send.properties["events"] = {type = "array", items = Item{"integer", 0, 0xffffffff}}
-	send.properties["clocks"] = {type = "integer"} // 1 to MAX_RUN_CLOCKS, checked by the call
-	// Short descriptions: the whole tool list must fit the 8 KiB reply cap.
+	send.properties["events"] = {
+		type = "array",
+		items = Item{"integer", 0, 0xffffffff},
+		min_items = 1,
+		max_items = MAX_SEND_EVENTS,
+	}
+	send.properties["clocks"] = {type = "integer", minimum = 1, maximum = machine.MAX_RUN_CLOCKS}
 	return {
-		{"console_list", "List the kernel's consoles.", object_schema()},
-		{"console_cells", "Read a text console's lines.", one},
-		{"console_send", "Push text or events into a console, running clocks.", send},
+		{"console_list", "The kernel's console table: id, kind, owner, size, cursor, changes and shown.", object_schema()},
+		{"console_cells", "Read one text console's grid as UTF-8 lines, ring unwrapped, trailing blanks trimmed.", one},
+		{"console_send", "Push text or event words into one console through the kernel's request slot, " +
+			"running clocks (default 2,000,000 per 16 events) until it takes them. Reply gives pushed.", send},
 	}
 }
 
@@ -127,7 +132,7 @@ named_console :: proc(
 }
 
 // {w, h, lines}: the grid in console-row order. The reply is written by hand, as console_read's
-// is, and a grid too large for the 8 KiB cap is the oversize tool error.
+// is. A full 128 x 64 grid fits the 64 KiB reply cap.
 console_cells :: proc(system: ^machine.Machine, call: Reply, arguments: json.Object) -> bool {
 	_, entry, message := named_console(system, arguments, 0)
 	if message != "" {

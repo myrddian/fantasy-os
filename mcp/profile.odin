@@ -4,7 +4,7 @@ import "core:encoding/json"
 import "cons32:simulator/machine"
 
 PROFILE_TOOL_COUNT :: 3
-// Both JSON forms of a reply and its escaped request ID need to fit the 8 KiB frame.
+// Both JSON forms of a reply and its escaped request ID need to fit the response cap.
 PROFILE_PAGE_ROWS :: 20
 
 profile_tools :: proc(empty: Schema) -> [PROFILE_TOOL_COUNT]Tool {

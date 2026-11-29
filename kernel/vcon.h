@@ -32,6 +32,8 @@ typedef struct VConsole {
     int32_t id;
     int32_t width;
     int32_t height;
+    /* top, cursor_x and cursor_y stay three consecutive words, and changes a word: the console
+     * record gives the host their addresses (spec/abi/kernel-v6.md#the-console-record). */
     int32_t top; /* the grid row that holds the console's row 0 */
     int32_t cursor_x;
     int32_t cursor_y;

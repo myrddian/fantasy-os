@@ -4,6 +4,7 @@
 #define CLIP_ORIGIN CONS32_PACK_XY(8, 6)
 #define CLIP_SIZE CONS32_PACK_XY(613, 409)
 #define HIRES_FILL_EDGES 792608u
+#define GLYPH_CELL 0x1F041u /* 'A' in colour 241 on 1 */
 
 static volatile bool owner_started;
 static volatile uint32_t trapped;
@@ -17,6 +18,8 @@ static void prepare_console(void)
     *CONS32_PRESENT_CLIP_ORIGIN = CLIP_ORIGIN;
     *CONS32_PRESENT_CLIP_SIZE = CLIP_SIZE;
     *CONS32_PRESENT_KEY = 15;
+    *CONS32_GLYPH_CONTROL = 0;
+    CONS32_GLYPH_MAP[5] = 0;
 }
 
 static bool console_restored(void)
@@ -25,7 +28,7 @@ static bool console_restored(void)
            *CONS32_PRESENT_ORIGIN == ORIGIN && *CONS32_PRESENT_CLIP_ORIGIN == CLIP_ORIGIN &&
            *CONS32_PRESENT_CLIP_SIZE == CLIP_SIZE && *CONS32_PRESENT_KEY == 15 &&
            *CONS32_SCENE_COPPER == 0 && *CONS32_DISPLAY_COPPER == 0 &&
-           *CONS32_RASTER_BUFFER_CONTROL == 0;
+           *CONS32_RASTER_BUFFER_CONTROL == 0 && *CONS32_GLYPH_CONTROL == 0;
 }
 
 static void use_graphics(void)
@@ -43,6 +46,8 @@ static void use_graphics(void)
     *CONS32_SCENE_COPPER = CONS32_COPPER_ENABLE;
     *CONS32_DISPLAY_COPPER = CONS32_COPPER_ENABLE;
     *CONS32_RASTER_BUFFER_CONTROL = CONS32_BUFFER_1024;
+    *CONS32_GLYPH_CONTROL = 1;
+    CONS32_GLYPH_MAP[5] = GLYPH_CELL;
 }
 
 static void exit_graphics(void)
@@ -56,7 +61,8 @@ bool test_graphics_exit(void)
 {
     prepare_console();
     int32_t id = TaskSpawnFn(&exit_graphics, "gfxexit", TASK_BACKGROUND, 1);
-    return id > 0 && TaskWait(id) == 23 && console_restored();
+    /* The plane is disabled for the next owner, and the map keeps its bytes (ADR 0030 §5). */
+    return id > 0 && TaskWait(id) == 23 && console_restored() && CONS32_GLYPH_MAP[5] == GLYPH_CELL;
 }
 
 static void fill_and_sleep(void)

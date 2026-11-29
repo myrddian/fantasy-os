@@ -83,7 +83,8 @@ void sched_start(void)
     __builtin_setivec(sched_interrupt);
     sched_set_period(TIMER_PERIOD_EDGES);
 #if __CONS32_PROFILE__
-    *CONS32_IRQ_ENABLE |= IRQ_TIMER_0 | IRQ_TIMER_1 | CONS32_IRQ_SOUND | CONS32_IRQ_VBLANK;
+    *CONS32_IRQ_ENABLE |=
+        IRQ_TIMER_0 | IRQ_TIMER_1 | CONS32_IRQ_SOUND | CONS32_IRQ_VBLANK | CONS32_IRQ_BLIT;
 #else
     *CONS32_IRQ_ENABLE |= IRQ_TIMER_0;
 #endif
@@ -240,6 +241,9 @@ __interrupt void sched_interrupt(void)
     }
     if ((pending & CONS32_IRQ_VBLANK) != 0) {
         frame_interrupt();
+    }
+    if ((pending & CONS32_IRQ_BLIT) != 0) {
+        blit_interrupt();
     }
     if ((pending & CONS32_IRQ_SOUND) != 0) {
         sound_interrupt();

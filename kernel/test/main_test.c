@@ -45,6 +45,8 @@ static const KTest tests[] = {
     { "graphics_exit", &test_graphics_exit },
     { "graphics_kill", &test_graphics_kill },
     { "graphics_trap", &test_graphics_trap },
+    { "blit_wait", &test_blit_wait },
+    { "blit_wait_kill", &test_blit_wait_kill },
     { "input_calls", &test_input_calls },
     { "input_queue", &test_input_queue },
     { "input_console_wake", &test_input_console_wake },

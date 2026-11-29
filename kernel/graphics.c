@@ -55,6 +55,7 @@ void graphics_task_end(Task *task)
     *CONS32_PRESENT_CLIP_ORIGIN = saved.clip_origin;
     *CONS32_PRESENT_CLIP_SIZE = saved.clip_size;
     *CONS32_PRESENT_KEY = saved.key;
+    *CONS32_GLYPH_CONTROL = 0; /* the next owner finds the plane off; the map keeps its bytes */
     *CONS32_MODE = saved.mode;
     *CONS32_VIDEO_RASTER = saved.raster;
     owner = NULL;

@@ -19,8 +19,14 @@ ODIN_FLAGS = -collection:cons32=. -warnings-as-errors
 ODIN_STYLE = -strict-style -vet-tabs -disallow-do
 
 C_SOURCES = $(wildcard hardware/cpu/*.c hardware/memory/*.c hardware/devices/*.c)
-C_HEADERS = $(wildcard hardware/include/*.h hardware/cpu/*.h hardware/devices/*.h)
-C_OBJECTS = $(patsubst hardware/%.c,build/%.o,$(C_SOURCES))
+C_HEADERS = $(wildcard hardware/include/*.h hardware/cpu/*.h hardware/memory/*.h hardware/devices/*.h)
+# The CPU and its run loop are archived as one translation unit, build/cpu-unit.o, so the compiler
+# can inline the many small per-edge routines across files (docs/research/emulator-perf-2026-11-29.md).
+# Each file is still compiled on its own, so it keeps standing alone. File-local names and
+# differing macros must not clash across hardware/cpu and hardware/memory.
+CPU_UNIT_SOURCES = $(sort $(wildcard hardware/cpu/*.c hardware/memory/*.c))
+C_UNIT_CHECKS = $(patsubst hardware/%.c,build/%.o,$(CPU_UNIT_SOURCES))
+C_OBJECTS = build/cpu-unit.o $(patsubst hardware/%.c,build/%.o,$(filter-out $(CPU_UNIT_SOURCES),$(C_SOURCES)))
 MICROCODE_SOURCES = $(wildcard microcode/*.odin)
 NATIVE_SOURCES = $(wildcard native/*.odin)
 HOSTFILE_SOURCES = $(wildcard simulator/hostfile/*.odin)
@@ -65,8 +71,14 @@ build/font8x16.h: assets/font8x16.txt build/cons32-fontgen
 build/font8x16.bin: assets/font8x16.txt build/cons32-fontgen
 	build/cons32-fontgen --bin $< > $@.tmp && mv $@.tmp $@
 
-build/libcons32.a: $(C_OBJECTS)
-	$(AR) rcs $@.tmp $(C_OBJECTS) && mv $@.tmp $@
+build/cpu-unit.c: Makefile | build
+	printf '#include "../%s"\n' $(CPU_UNIT_SOURCES) > $@.tmp && mv $@.tmp $@
+
+build/cpu-unit.o: build/cpu-unit.c $(CPU_UNIT_SOURCES) $(C_HEADERS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) -c $< -o $@
+
+build/libcons32.a: $(C_OBJECTS) $(C_UNIT_CHECKS)
+	rm -f $@.tmp && $(AR) rcs $@.tmp $(C_OBJECTS) && mv $@.tmp $@
 
 build/cons32-monitor: $(MACHINE_SOURCES) $(wildcard simulator/monitor/*.odin) build/libcons32.a
 	$(ODIN) build simulator/monitor $(ODIN_FLAGS) $(ODIN_STYLE) -out:$@

@@ -164,7 +164,7 @@ device access. Inside a chunk each further unit costs:
 | FILLB | Draw page | 39 | 45 | 225 | 230 + 39 |
 
 The longest span without an interrupt point is a full checked MOVEW or MOVEB chunk with its
-continuation dispatch, 369 edges. A rectangle operation's longest measured span is longer, 820
+continuation dispatch, 369 edges. This excludes the wait of an access that meets a Blitter operand lock, which adds the blit's remaining edges and follows the rule of [Blitter signalling](../devices/mmio-v10.md#blitter-signalling). A rectangle operation's longest measured span is longer, 820
 edges, and is given under [rectangle timing](#rectangle-timing).
 
 ## Rectangle operations
@@ -311,7 +311,7 @@ overlap test, marked "=", add to the first chunk.
 
 These are measured maxima over the bench rows, not bounds proved for every descriptor. The
 longest measured span without an interrupt point is 820 edges, a continuation chunk of a narrow
-MOVEK whose source and destination are both graphics memory. The longest measured first chunk is
+MOVEK whose source and destination are both graphics memory. Like the 369 edges above, this excludes Blitter-lock waits, which follow [Blitter signalling](../devices/mmio-v10.md#blitter-signalling). The longest measured first chunk is
 614 edges, a MOVEK whose validation runs both the wide-product check and the one-stride overlap
 test.
 

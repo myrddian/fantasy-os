@@ -188,6 +188,7 @@ a Blitter lock can cause ([ADR 0030 §6](../../docs/adr/0030-glyph-plane.md#6-bl
 The band height assumes `ceil((1 + W) / 2)` transfers per operand and row, so a full-width copy
 band is 15 rows and a full-width fill band 31 rows. A copy within one surface whose destination
 lies below its source runs its bands from the bottom up, so the result keeps pre-copy values.
+After a banded LIBGFX operation, BLIT_EDGES shows only the last band that was admitted.
 In the step interface each band is one step that admits one command, and a cancelled operation
 ends after its admitted band. The synchronous calls sleep in `BlitWait` between bands and while
 the Blitter is busy, instead of yielding in a loop.

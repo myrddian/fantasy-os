@@ -29,6 +29,8 @@ A blit admitted through raw registers retires on its own schedule, up to 1,579,0
 full page, and `BlitWait` sleeps for all of it. LIBGFX issues bands of at most 32,768 edges
 ([LIBGFX glyph plane and bands](libgfx-v1.md#blitter-bands-and-blitwait)).
 
+A raw-register wait on a Blitter lock longer than 160,000 edges merges timer interrupts, because PENDING is sticky and the tick handler counts interrupts, not edges. `TimeMs` then falls behind, by about 90 ms for a full page. LIBGFX bands never reach this.
+
 ## The Blitter interrupt
 
 The kernel enables source 7, BLIT, at boot together with input, Timer 0, Timer 1, sound and

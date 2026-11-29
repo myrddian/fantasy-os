@@ -23,7 +23,7 @@ main :: proc() {
 		fmt.eprintln("Usage: cons32-videobench [--iterations N]")
 		os.exit(2)
 	}
-	if !benchmark(iterations, false) || !benchmark(iterations, true) {
+	if !benchmark(iterations, false) || !benchmark(iterations, true) || !bench_glyph(iterations) {
 		os.exit(1)
 	}
 }

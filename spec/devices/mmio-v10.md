@@ -51,7 +51,7 @@ All three registers are read and write, so no Direction refusal applies to them.
 
 ## Composition
 
-This adds a step to [v4 composition](mmio-v4.md#presentation-and-composition), after step 2, using the display copies throughout:
+This adds a step to [v4 composition](mmio-v4.md#presentation-and-composition), as a step 4. In raster 1 it follows step 2, and step 3 applies only to raster 0. It uses the display copies throughout:
 
 4. In raster 1, when the latched GLYPH_CONTROL has the enable bit set, draw the glyph plane on top. For raster pixel (rx, ry), let `px = rx − OX` and `py = ry − OY`. If either is negative, or the pixel lies outside the grid, the pixel keeps the raster and scene result. Otherwise cell `(cx, cy) = (px / W, py / H)` and glyph position `(gx, gy) = (px mod W, py mod H)` for cell width W and height H. Glyph bit gx of row gy, counted from the most significant bit of the row's 8 or 16 bits:
    - a set bit takes the cell's foreground entry of the raster palette;

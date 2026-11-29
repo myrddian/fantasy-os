@@ -1,6 +1,6 @@
 # 0030 · A glyph plane and Blitter signalling for the 1024 × 768 raster
 
-**Status:** Proposed. The owner chose on 2026-11-29 to add text to graphics "like sprites": the hardware draws cells from glyphs at a location the program points it at. Items marked *ruling* were decided by the writer and are open to the owner's correction.
+**Status:** Accepted (implemented on branch glyph-plane). The owner chose on 2026-11-29 to add text to graphics "like sprites": the hardware draws cells from glyphs at a location the program points it at. Items marked *ruling* were decided by the writer and are open to the owner's correction.
 
 ## Context
 
@@ -124,6 +124,13 @@ After step 2 of [peripherals v4 composition](../../spec/devices/mmio-v4.md#prese
 - **The two rasters use different text hardware:** the v2 text plane at 640 × 480 and the glyph plane at 1024 × 768. That keeps the v2 text plane, and every SHELL test, unchanged.
 
 - **No Blitter-related fault.** A program that touches a surface the Blitter holds now simply waits. LIBGFX can start a blit, do CPU work and sleep in `BlitWait` until it finishes.
+
+## Implementation notes
+
+- **Glyph copies.** `gfx_glyph_cells` and the glyph upload copy through `gfx_copy_bytes`, a checked MOVEW, not libc `memcpy` as §5 says. The profiled `memcpy`'s block path needs both ranges to be RAM, and the glyph map and glyph RAM are device memory.
+- **Cell packing.** LIBGFX gained one call beyond §5, `gfx_glyph_cell`, which packs glyph number, colours and the transparency bit into a cell word.
+- **Refusals.** Ruling G-R1 put the glyph registers in the v7 refusal table: a GLYPH_CONTROL write with cell size 3 or a reserved bit, and a GLYPH_FONT write with a reserved bit, answer Value, and a partial lane mask on any of the three registers answers Width ([peripherals v10](../../spec/devices/mmio-v10.md#refusals)).
+- **Screen lending.** The save and restore of the glyph plane when the graphics claim is lent ([ADR 0028](0028-gui-session-support.md)) is deferred to Plan G1. Task end already disables the plane ([kernel v6](../../spec/abi/kernel-v6.md#graphics-task-end)).
 
 ## Open items
 

@@ -116,3 +116,15 @@ The software side of ADR 0030: LIBGFX glyph calls, LIBGFX blits and fills banded
 | 1024 × 768 panel | 40.22 MHz | 6.88 ms |
 
 **Video** (`make bench-video`), host nanoseconds: `compose_ns` 736,312, `copper_compose_ns` 760,416, `render_ns` 2,997,353, `blit_ns` 210,666 for 1,579,040 edges. All are within the spread of the Task 1 and Task 2 runs. The video bench drives the Blitter through raw registers, so banding does not apply to it.
+
+## 2026-11-29: glyph plane enabled, final review (branch glyph-plane)
+
+`make bench-video` gained a case that composes 1024 × 768 frames with the glyph plane off and then on, 128 × 48 opaque cells at 8 × 16, over the same scene. It reports host time only. Each run was the whole bench on its own, median of 60 frames.
+
+| Run | `glyph_off_compose_ns` | `glyph_on_compose_ns` |
+| ---: | ---: | ---: |
+| 1 | 715,958 | 1,227,646 |
+| 2 | 712,437 | 1,212,770 |
+| 3 | 708,625 | 1,226,354 |
+
+The enabled plane adds about 0.5 ms (0.51 to 0.52 ms) to each composed frame on this host, roughly 1.7 times the plane-off time with the scene included. The final review's standalone measurement, without the scene, was 0.82 ms on against 0.30–0.44 ms off.

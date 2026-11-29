@@ -34,7 +34,8 @@ This extends ADR 0011 (MCP records), ADR 0013 and ADR 0017 (graphics ownership),
 - **Errors** are the ADR 0027 codes:
   - -4 for a bad id or size;
   - -3 when no pool run is free (the old grid is then kept);
-  - -1 when the caller isn't the owner.
+  - -1 when the caller isn't the owner;
+  - -6 (busy) when writes the resize cannot pause, such as a program printing inside `ProgramLock`, kept it from swapping in a bounded number of passes (the old grid is then kept; *addition*, GUI G1 Task 1; `spec/abi/kernel-v6.md`).
 
 ### 2. Pixel consoles
 

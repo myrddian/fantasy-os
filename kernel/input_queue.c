@@ -15,8 +15,6 @@
 /* Indexed by console id - 1: each open console's input, NULL for a console that does not exist.
  * input_init gives the system console system_input at boot, and ConCreate gives each console it
  * makes the input it keeps beside its grid. */
-#define MOVE_CHUNK 32u /* the event words a resize copies under one lock */
-
 static ConsoleInput system_input;
 static ConsoleInput *inputs[VCON_CAPACITY];
 static bool reading[TASK_CAPACITY]; /* blocked in GetChar or GetEvent */
@@ -77,51 +75,18 @@ bool input_console_post(int32_t console, uint32_t event)
     return true;
 }
 
-/* The first step of a resize's move of console's input to to, called without the lock: copies
- * the queue's words a chunk under the lock at a time, and returns the events posted so far. An
- * event posted after that lands where the copy may have passed already, so input_move_finish
- * copies those again. */
-uint32_t input_move_prepare(int32_t console, ConsoleInput *to)
+/* Console's input, for input_move.c. */
+ConsoleInput *input_console(int32_t console)
 {
-    uint32_t since;
-    uint32_t i;
-
-    kernel_lock();
-    since = input_of(console)->posted;
-    kernel_unlock();
-    for (i = 0; i < INPUT_QUEUE_SIZE; i += MOVE_CHUNK) {
-        kernel_lock();
-        memcpy(&to->events[i], &input_of(console)->events[i], MOVE_CHUNK * sizeof(uint32_t));
-        kernel_unlock();
-    }
-    return since;
+    return input_of(console);
 }
 
-/* The move's last step, in the resize's swap: copies the words of the events posted since since,
- * which end at the queue's end, at most a queue of them, and the rest of the input, and gives the
- * console to as its input. A take only moves head, and a change of foreground empties the queue,
- * so every event still queued is either one the first step copied or one copied here. */
-void input_move_finish(int32_t console, ConsoleInput *to, uint32_t since)
+/* Gives console in as its input, as it is, once a resize has moved it there. */
+void input_console_replace(int32_t console, ConsoleInput *in)
 {
-    ConsoleInput *in = input_of(console);
-    uint32_t end = in->head + in->count;
-    uint32_t fresh = in->posted - since;
-    uint32_t i;
-
-    fresh = fresh < INPUT_QUEUE_SIZE ? fresh : INPUT_QUEUE_SIZE;
-    for (i = 1; i <= fresh; i++) {
-        uint32_t at = (end - i) % INPUT_QUEUE_SIZE; /* 2^32 is a multiple of the queue's size */
-
-        to->events[at] = in->events[at];
-    }
-    to->head = in->head;
-    to->count = in->count;
-    to->foreground = in->foreground;
-    to->home = in->home;
-    to->pointer = in->pointer;
-    to->posted = in->posted;
-    inputs[console - 1] = to;
+    inputs[console - 1] = in;
 }
+
 
 /* Gives console's input to task, or to no task for INPUT_NO_TASK, emptying the queue on a
  * change. */

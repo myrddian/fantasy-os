@@ -73,7 +73,7 @@ kernel. When it is added, its save of the lender's screen includes the glyph map
 
 | Call | Result |
 | --- | --- |
-| `I32 ConResize(I32 id, I32 w, I32 h)` | Resizes console id, which the caller made, to w × h cells; 0, -4, -3 or -1 |
+| `I32 ConResize(I32 id, I32 w, I32 h)` | Resizes console id, which the caller made, to w × h cells; 0, -4, -3, -6 or -1 |
 | `I32 ConCursor(I32 id, I32 *x, I32 *y)` | Stores any console's cursor column at x and row at y; 0 or -4 |
 
 - **What `ConResize` keeps.** The bottom rows that fit, left-aligned: console row y becomes row
@@ -92,6 +92,9 @@ kernel. When it is added, its save of the lender's screen includes the glyph map
   `ConCreate`), an id that names no console, and the system console, which has no pool run to
   move. -1 when the caller did not make the console. -3 when the pool has no run for the new grid
   and its input: the console is then unchanged, its cells, cursor, counter and queue included.
+  -6 (busy) when writes the resize cannot pause failed all 8 of its passes (below): the console
+  is then unchanged in the same way, its spare run freed, no resize event queued and its writers
+  let go, and the caller may try again.
 - **Memory.** The console's run of pool pages is replaced by one for the new size, as
   [`ConCreate`](kernel-v5.md#the-console-calls) sizes it. The new run is taken before the old one
   is freed, so a resize needs both for a moment. If the caller ends during the call, the console
@@ -106,8 +109,12 @@ kernel. When it is added, its save of the lender's screen includes the glyph map
     has swapped or the console is gone, and then writes. A write made deeper inside the kernel
     lock, a trap's message or a program's write inside `ProgramLock`, cannot sleep: it is written
     at once, and the resize copies its rows again.
-  - The swap only sets the console's fields, frees the old run and copies the words of the events
-    queued since the queue's copy started, at most a full queue of 256.
+  - After 4 more passes that fail, 8 in all, the resize gives up with -6.
+  - Before each try at the swap, the events queued since the queue's copy started are copied 32
+    words at a time. The swap takes the new run only when at most 32 are left; otherwise the
+    resize goes round again, and that pass counts toward the 8.
+  - The swap only sets the console's fields, frees the old run and copies those last 32 or fewer
+    events' words.
   - So the grid installed always matches the old grid at the swap: a task printing on the console
     while it is resized loses no line, sees each resize event in order and writes no cell outside
     the new grid.

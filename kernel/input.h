@@ -6,7 +6,7 @@
  * which gets the foreground back when the foreground task ends. input_queue.c keeps them;
  * input.c routes the input FIFO to the shown console and has the reading calls. A console is
  * named by its id, 1 to VCON_CAPACITY. Every routine here is called with the kernel lock held,
- * but input_move_prepare, which takes it a chunk at a time. */
+ * but input_move_prepare and input_move_catch_up, which take it a chunk at a time. */
 
 #include "vcon.h"
 
@@ -35,7 +35,13 @@ typedef struct ConsoleInput {
 /* input_queue.c: the queues. */
 bool input_console_put(int32_t console, uint32_t event);
 bool input_console_post(int32_t console, uint32_t event);
+ConsoleInput *input_console(int32_t console);
+void input_console_replace(int32_t console, ConsoleInput *in);
+
+/* input_move.c: a resize's move of a console's input. */
 uint32_t input_move_prepare(int32_t console, ConsoleInput *to);
+uint32_t input_move_catch_up(int32_t console, ConsoleInput *to, uint32_t since);
+bool input_move_ready(int32_t console, uint32_t since);
 void input_move_finish(int32_t console, ConsoleInput *to, uint32_t since);
 void input_set_foreground(int32_t console, int32_t task);
 void input_adopt(int32_t console, int32_t task);

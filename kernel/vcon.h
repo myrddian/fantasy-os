@@ -76,6 +76,16 @@ void vcon_clear_start(VConsole *c);
 void vcon_clear_rows(VConsole *c, int32_t row, int32_t count);
 void vcon_clear(VConsole *c);
 
+/* console_api.c: a step of ConClear, which a test may take on its own. */
+typedef struct VConClear {
+    VConsole *first;  /* the console being cleared, NULL before the first step */
+    uint32_t resizes; /* its resize count when the clear last started */
+    int32_t rows;     /* the rows a step blanks */
+    int32_t row;      /* the next row to blank */
+} VConClear;
+
+bool vcon_clear_step(VConClear *s);
+
 /* vcon_resize.c: ConResize, and the writers' wait while a resize has paused them. */
 #define VCON_RESIZE_TRIES 4 /* passes of the kept rows before a resize pauses the writers */
 VConsole *vcon_writer(void);

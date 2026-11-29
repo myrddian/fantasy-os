@@ -68,6 +68,9 @@ bool test_vcon_resize_race(void);
 bool test_vcon_resize_reshape(void);
 bool test_vcon_resize_retry(void);
 bool test_vcon_resize_pause(void);
+bool test_vcon_resize_busy(void);
+bool test_vcon_resize_input_burst(void);
+bool test_vcon_clear_resized(void);
 bool test_vcon_cursor(void);
 bool test_mem_queries(void);
 

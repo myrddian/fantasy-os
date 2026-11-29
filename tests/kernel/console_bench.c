@@ -10,7 +10,8 @@
  * every kernel since v1 exports, so the same file benchmarks older kernels. The resize phases run
  * only on a kernel that exports ConResize (kernel-v6.md): 128 x 64 to 80 x 30 and back on a quiet
  * console, then the same while a task prints on it a character per call, whose own spans with
- * interrupts off are short, so the phase's longest span is the resize's. */
+ * interrupts off are short, so the phase's longest span is the resize's, then 128 x 64 to
+ * 128 x 63 and back with the printer, the longest pass of the widest rows. */
 
 #define PHASE ((volatile uint32_t *)0x1100u)
 #define PASSED 0x600Du
@@ -144,30 +145,33 @@ static void printer(void)
     }
 }
 
-static void bench_resizes(ResizeFn resize_fn, int32_t id, uint32_t id_phase)
+/* RESIZE_COUNT resizes of console id, alternating between w x h and 128 x 64. */
+static void bench_resizes(ResizeFn resize_fn, int32_t id, uint32_t id_phase, int32_t w, int32_t h)
 {
     uint32_t i;
 
     phase(id_phase);
     for (i = 0; i < RESIZE_COUNT; i++) {
-        resize_fn(id, i % 2u == 0 ? 80 : 128, i % 2u == 0 ? 30 : 64);
+        resize_fn(id, i % 2u == 0 ? w : 128, i % 2u == 0 ? h : 64);
         TaskYield();
     }
 }
 
-/* The resize phases, on a console of its own, the second with the printer on it. */
+/* The resize phases, on a console of its own, the second and third with the printer on it. */
 static void bench_resize(ResizeFn resize_fn)
 {
     int32_t id = ConCreate(128, 64);
     int32_t task;
 
-    bench_resizes(resize_fn, id, 8);
+    bench_resizes(resize_fn, id, 8, 80, 30);
     phase(0);
     ConChildren(id);
     task = TaskSpawnFn(&printer, "printer", TASK_SYSTEM, 1);
     ConChildren(0);
     TaskYield();
-    bench_resizes(resize_fn, id, 9);
+    bench_resizes(resize_fn, id, 9, 80, 30);
+    phase(0);
+    bench_resizes(resize_fn, id, 10, 128, 63);
     phase(0);
     TaskKill(task);
     TaskWait(task);

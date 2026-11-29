@@ -271,3 +271,30 @@ The resize no longer copies in bulk with interrupts off. Its passes over the row
   - Scroll and `Print` are 3–5 % slower. The safe `vcon_row` measured about 730 clocks a scroll in its first form. The committed form keeps the in-range path to its one test.
   - The idle phase is a spin loop whose code did not change, yet it is 2.5 % slower: 848,450 clocks against 827,363. Layout of the larger image accounts for at least that much.
 - **The `ConClear` span is back under the limit:** 7,817 clocks, where the first form of the restart had 8,523.
+
+## 2026-11-29: GUI G1, Task 1 fix round 2 (branch gui-g1)
+
+The resize gives up with -6 after 8 failed passes. The input events posted during a resize are copied 32 words per lock before each try at the swap, and the swap takes at most 32 of them. The ConClear loop is split into a step function. `bench-console` gains a third resize phase: 128 × 64 to 128 × 63 and back with the printer running, the longest pass over the widest rows. The bench was run on its own.
+
+| Operation | Clocks/op | Masked max | Longest span is in |
+| --- | ---: | ---: | --- |
+| `cons32_putc`, no scroll | 678 | 1,561 | — |
+| `cons32_puts` of 40 chars | 9,433 | 7,888 | `vcon_write` |
+| Scroll (newline at bottom) | 64,604 | 5,639 | the repaint |
+| `Print` line, scrolls | 85,863 | 7,849 | `vcon_write` |
+| `ConPutAt` | 959 | 1,569 | — |
+| `ConClear` | 69,823 | 7,824 | `clear_row` |
+| `ConResize`, quiet console | 224,277 | 12,524 | `next_page`, `PagesAlloc`'s pool scan |
+| `ConResize`, printer running | 480,134 | 11,383 | `next_page`, `PagesAlloc`'s pool scan |
+| `ConResize` 128 × 64 ↔ 128 × 63, printer | 1,767,487 | 16,754 | `next_page`, `PagesAlloc`'s pool scan |
+
+- **The resize's own spans.** A one-off run excluded spans sampled in the pool routines (`pool_take_high` through `take`). The resize's own longest span was then:
+  - 4,365 clocks quiet;
+  - 5,160 with the printer;
+  - 6,721 for the 128-column rows.
+
+  All three are in `memcpy`, and the last is one 256-byte row under one lock. The pool scan belongs to Task 8 under ruling G1-R3.
+- **The write paths.**
+  - Scroll and `Print` are back within 0.4 % of a8cf7af: 64,604 against 64,375, and 85,863 against 85,623. The idle spin is back at 827,314 clocks.
+  - This confirms that the earlier 3–5 % was image layout.
+  - `cons32_putc` is 678 clocks against 653, for the writers' pause check.

@@ -1,10 +1,13 @@
 #include "test.h"
 
-#include "../vcon.h"
+#include "../input.h"
 
-/* A resize's retries and its pause of the writers (spec/abi/kernel-v6.md#console-size-and-cursor),
- * driven by the test kernel's hook between a quiet pass of the kept rows and its swap, so each
- * path runs on every run, whatever the timing. */
+#include <string.h>
+
+/* A resize's retries, its pause of the writers, its giving up and its move of a burst of input
+ * (spec/abi/kernel-v6.md#console-size-and-cursor), driven by the test kernel's hook between a
+ * quiet pass of the kept rows and its swap, so each path runs on every run, whatever the timing.
+ * Last, a ConClear step by step across a resize. */
 
 static volatile int32_t hook_pass;
 static volatile bool paused_quiet;
@@ -99,5 +102,111 @@ bool test_vcon_resize_pause(void)
     ok = ok && !vcon_get(id)->resizing && ConChanged(id) != after;
     ok = TaskKill(task) == 0 && TaskWait(task) == -1 && ok;
     CHECK(ConFree(id) == 0 && ok);
+    return pool_used() == used;
+}
+
+/* Writes after every pass, as a writer the pause cannot stop would. */
+static void write_always(VConsole *c, int32_t pass)
+{
+    hook_pass = pass;
+    write_cell(c, 1, 29, 'A');
+}
+
+/* A resize kept from every swap gives up after twice VCON_RESIZE_TRIES passes with -6, the
+ * console as it was, its writers let go, no event queued and no pages kept. */
+bool test_vcon_resize_busy(void)
+{
+    uint32_t used = pool_used();
+    int32_t id = ConCreate(0, 0);
+    VConsole *c = vcon_get(id);
+    int32_t result;
+
+    CHECK(id > VCON_SYSTEM);
+    kernel_lock();
+    input_set_foreground(id, TaskId());
+    kernel_unlock();
+    hook_pass = -1;
+    vcon_resize_hook = &write_always;
+    result = ConResize(id, 40, 10);
+    vcon_resize_hook = NULL;
+    CHECK(result == KERR_BUSY && hook_pass == 2 * VCON_RESIZE_TRIES - 1);
+    CHECK(c->width == 80 && c->height == 30 && !c->resizing && c->spare == 0);
+    CHECK(vcon_row(c, 29)[VCON_CELL_BYTES] == 'A' && input_pending(id) == 0u);
+    CHECK(ConFree(id) == 0);
+    return pool_used() == used;
+}
+
+#define BURST 250u
+
+/* Posts BURST character events on the console after the first pass, once, so the swap has more
+ * than a chunk of them left to move and must wait for the next pass's catch-up. */
+static void post_burst(VConsole *c, int32_t pass)
+{
+    uint32_t i;
+
+    hook_pass = pass;
+    vcon_resize_hook = NULL;
+    kernel_lock();
+    for (i = 0; i < BURST; i++) {
+        input_console_post(c->id, 0x07000000u | (i & 0xFFFFu));
+    }
+    kernel_unlock();
+}
+
+/* A burst of input during a resize reaches the new run whole and in order, before the resize
+ * event. */
+bool test_vcon_resize_input_burst(void)
+{
+    uint32_t used = pool_used();
+    int32_t id = ConCreate(0, 0);
+    bool ok = true;
+    uint32_t i;
+
+    CHECK(id > VCON_SYSTEM);
+    kernel_lock();
+    input_set_foreground(id, TaskId());
+    input_console_post(id, 0x07000041u);
+    kernel_unlock();
+    hook_pass = -1;
+    vcon_resize_hook = &post_burst;
+    CHECK(ConResize(id, 128, 63) == 0 && hook_pass == 0);
+    kernel_lock();
+    ok = input_pending(id) == BURST + 2u && input_take(id) == 0x07000041u;
+    for (i = 0; ok && i < BURST; i++) {
+        ok = input_take(id) == (0x07000000u | i);
+    }
+    ok = ok && input_take(id) == 0x08003F80u;
+    kernel_unlock();
+    CHECK(ok && ConFree(id) == 0);
+    return pool_used() == used;
+}
+
+/* A clear whose console shrinks between two of its steps starts again on the new grid: rows the
+ * resize moved up past the clear's place are blanked too. */
+bool test_vcon_clear_resized(void)
+{
+    uint32_t used = pool_used();
+    VConsole *saved = sched_current()->vcon;
+    int32_t id = ConCreate(0, 0);
+    VConClear step;
+    VConsole *c;
+    int32_t y;
+
+    CHECK(id > VCON_SYSTEM);
+    c = vcon_get(id);
+    for (y = 0; y < 30; y++) {
+        write_cell(c, 0, y, 'T');
+    }
+    sched_current()->vcon = c;
+    memset(&step, 0, sizeof step);
+    CHECK(vcon_clear_step(&step) && vcon_clear_step(&step) && step.row == 3);
+    CHECK(ConResize(id, 80, 10) == 0 && vcon_row(c, 3)[0] == 'T');
+    while (vcon_clear_step(&step)) {
+    }
+    sched_current()->vcon = saved;
+    for (y = 0; y < 10; y++) {
+        CHECK(vcon_row(c, y)[0] == ' ');
+    }
+    CHECK(c->cursor_x == 0 && c->cursor_y == 0 && ConFree(id) == 0);
     return pool_used() == used;
 }

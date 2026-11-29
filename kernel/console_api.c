@@ -2,6 +2,8 @@
 
 #include "vcon.h"
 
+#include <string.h>
+
 /* The full-screen console calls (spec/abi/kernel-v5.md#console-output). Each acts on the calling
  * task's console, whose cursor and attribute the console exports of console.c share, and holds
  * interrupts off around its change, as those do. A position off the console changes nothing. */
@@ -22,40 +24,44 @@ void ConGoto(int32_t x, int32_t y)
  * interrupts off as a run of cons32_puts. */
 #define CLEAR_CELLS 240
 
-/* Blanks the console with the current attribute and moves the cursor to 0, 0, a few grid rows at
- * a time with interrupts off for each step. On the shown console it blanks the screen rows that
- * show them with them. The clear counts in ConChanged with its last step, so a ConCells copy taken
- * in the middle of it is seen to be stale. Output from another task between two steps may
- * survive the clear. Homing the cursor is a step of its own, so no step is longer than its rows.
- * A step that finds the console resized since the last one starts the clear again from that
- * step, so no row of the old grid survives, and one that finds the caller on another console,
- * its own freed, ends it. */
+/* ConClear blanks the console with the current attribute and moves the cursor to 0, 0, a few
+ * grid rows at a time with interrupts off for each step. On the shown console it blanks the
+ * screen rows that show them with them. The clear counts in ConChanged with its last step, so a
+ * ConCells copy taken in the middle of it is seen to be stale. Output from another task between
+ * two steps may survive the clear. Homing the cursor is a step of its own, so no step is longer
+ * than its rows. A step that finds the console resized since the last one starts the clear again
+ * from that step, so no row of the old grid survives, and one that finds the caller on another
+ * console, its own freed, ends it. vcon_clear_step takes one step of the clear that s, zeroed
+ * before the first, describes, and returns whether another is due. */
+bool vcon_clear_step(VConClear *s)
+{
+    VConsole *c;
+    bool more;
+
+    kernel_lock();
+    c = vcon_write_target();
+    if (s->first == NULL || (c == s->first && c->resizes != s->resizes)) {
+        s->first = c;
+        s->resizes = c->resizes;
+        s->rows = c->width < CLEAR_CELLS ? CLEAR_CELLS / c->width : 1;
+        s->row = 0;
+        vcon_clear_start(c);
+        vcon_present(c);
+    } else if (c == s->first) {
+        vcon_clear_rows(c, s->row, s->rows);
+        s->row += s->rows;
+    }
+    more = c == s->first && s->row < c->height;
+    kernel_unlock();
+    return more;
+}
+
 void ConClear(void)
 {
-    VConsole *first = NULL;
-    uint32_t resizes = 0;
-    int32_t rows = 1;
-    int32_t row = 0;
-    bool more = true;
+    VConClear step;
 
-    while (more) {
-        VConsole *c;
-
-        kernel_lock();
-        c = vcon_write_target();
-        if (first == NULL || (c == first && c->resizes != resizes)) {
-            first = c;
-            resizes = c->resizes;
-            rows = c->width < CLEAR_CELLS ? CLEAR_CELLS / c->width : 1;
-            row = 0;
-            vcon_clear_start(c);
-            vcon_present(c);
-        } else if (c == first) {
-            vcon_clear_rows(c, row, rows);
-            row += rows;
-        }
-        more = c == first && row < c->height;
-        kernel_unlock();
+    memset(&step, 0, sizeof step);
+    while (vcon_clear_step(&step)) {
     }
     if (VCON_REPAINT_PENDING()) {
         vcon_settle();

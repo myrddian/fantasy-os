@@ -231,7 +231,7 @@ reports exact virtual edge counts and separate host timings for rendering, blitt
 [Native ISA v6](spec/isa/native-v6.md) uses 16-bit instruction slots and even byte PCs. Common
 literals, frame slots and relative control transfers fit in one slot. A long instruction carries
 a full 32-bit operand. Native assembly uses `.version 6`. Rebuild the kernel and system disk with
-the current toolchain to run native code. The monitor reads C32N v6, C32U v3, and snapshots v12, v13, v14 and v15.
+the current toolchain to run native code. The monitor reads C32N v6, C32U v3, and snapshots v12 through v16.
 The packed ISA retains tagged pairs, device refusals, clock reads and block transfers, and adds the rectangle operations MOVER, FILLR and MOVEK.
 
 The reset layout sets the data stack to the region from T − 2 MiB to T − 1 MiB and the return
@@ -419,9 +419,14 @@ The window shows six panes (Disassembly, CPU, Memory, Stacks, Tasks and I/O) abo
 The I/O pane shows the interrupt controller, both timers, the input FIFO, the disk controller,
 both mailbox slots, video and sound. The video rows include Copper list selections and faults,
 buffering, front pages, pending flips and the Blitter countdown. Sound masks are hexadecimal with one bit
-per sample channel or synth voice, starting with bit 0. The pane samples the current device state
-without advancing clocks or consuming queued input or mail. Use the mouse wheel over the pane
-to see any rows hidden by its height.
+per sample channel or synth voice, starting with bit 0. The sequencer rows show each channel's state, list position, fetched command words and wait
+condition. The pane samples the current device state without advancing clocks or consuming
+queued input or mail. Use the mouse wheel over the pane to see hidden rows.
+
+Native breakpoints follow CPU opcode dispatch. The sequencer has passive list and physical-latch
+inspection through the I/O pane, `--sequencer-state` in the monitor and `sequencer_state` in MCP.
+Legacy bus traces report CPU presentations only. Host RAM edits overlapping the list, descriptor
+or data range of an active channel are rejected in full.
 
 With the debug window focused, F5 runs or continues, Shift+F5 pauses, F10 steps over and F11 steps one native instruction. Holding F10 does not start a new step over while one is still running. Other typing goes to the command line, whose commands are `run`, `pause`, `step [n]`, `over`, `go ADDR`, `break ADDR`, `clear ADDR`, `mem ADDR`, `dis ADDR` and `help [2]`. ADDR is hex when it is valid hex, with an optional `0x`, so `ADD` is a number. Any other ADDR is a kernel symbol name, and `@name` always means a symbol, so `@ADD` finds a function called `ADD`. Each button runs the command of the same name. `To` runs to the selected disassembly line, or says `select a line first`.
 
@@ -483,7 +488,7 @@ build/cons32-monitor --clocks 5 --save build/pending.c32s build/memory-demo.c32u
 build/cons32-monitor --restore build/pending.c32s
 ```
 
-Use `--rom FILE` when starting a new machine to load up to 128 KiB of raw ROM bytes. The monitor, the desktop and MCP take `--ram-mib N` for a RAM of N MiB, from 16 (the default) to 256, which the guest reads from `RAM_SIZE` at `F005D000`. The [memory map](spec/bus/memory-v5.md) defines addresses and wait states. The [snapshot specification](spec/snapshots/format-v11.md) covers the CPU block, validation and the devices. A snapshot restores only into a machine with the same RAM size. Earlier versions are rejected.
+Use `--rom FILE` when starting a new machine to load up to 128 KiB of raw ROM bytes. The monitor, the desktop and MCP take `--ram-mib N` for a RAM of N MiB, from 16 (the default) to 256, which the guest reads from `RAM_SIZE` at `F005D000`. The [memory map](spec/bus/memory-v5.md) defines addresses and wait states. The [snapshot specification](spec/snapshots/format-v16.md) covers the CPU block, validation and the devices. A snapshot restores only into a machine with the same RAM size. Earlier versions are rejected.
 
 ## Connect an MCP client
 
@@ -543,6 +548,7 @@ Configure the client to launch the absolute path to `build/cons32-mcp` as a stdi
 | `stack_read` | `{"kind": "data", "max": 16}` reads the data stack from the top, on-chip entries first and then RAM up to DS_BASE, at most 256. `{"kind": "frames"}` walks the frame chain from FP (`fp` and `return_address`), at most 64. |
 | `sound_inspect` | Reads sound globals and the eight channel and voice register sets without advancing clocks. |
 | `video_inspect` | No arguments. Reads raster dimensions, scene counters, Copper list selections and faults, buffer pages and flip counts, and Blitter status and timing without advancing clocks. |
+| `sequencer_state` | No arguments. Reads the four channels at one machine boundary and returns their command, wait, progress and physical-latch state. Available over headless MCP and live desktop attach. |
 | `glyph_read` | `{"x": 2, "y": 3, "w": 5, "h": 1}` reads a rectangle inside the 128 × 96 glyph map of [peripherals v10](spec/devices/mmio-v10.md) without advancing clocks. `lines` holds one UTF-8 string per row: glyph numbers 0–255 map through code page 437 as in `console_read`, higher numbers show as U+FFFD, and trailing glyphs 0 and 32 are trimmed. `cells` holds the raw 32-bit cell words, one array per row. `control`, `font` and `origin` are the working glyph registers, and `display` the copies latched at the last vertical blank. A rectangle whose reply exceeds the 8 KiB cap is a tool error; a full 128-cell row fits. |
 | `sound_measure` | `{"clocks": 441000}` advances 1–100,000,000 clocks, stopping early on halt or fault. Returns generated frame count, peak and integer RMS per side, and non-silent frame count. Discards audio queued before the call. |
 | `crash_report` | No arguments. `cpu` gives the phase, fault, clocks, native PC, next PC and fault-address latch, and `stopped` is true after a halt or fault. `delivery_in_progress` is true, with the frame in `trap`, while the trap frame's STATUS is 1: inside the kernel's handler, or after a halt during delivery such as a double fault or a bus error on the spill. With a kernel info block at `00001000` ([kernel interface v2](spec/abi/kernel-v2.md)), or at `003FFF00` for a v1 kernel in an older snapshot, `crash` is the kernel's last crash record, if any: the task, reason, PC, fault address, stack registers and backtrace, the PC and each return address resolved to `name+offset` as it was at the crash. Shims and kernel functions resolve as in `symbol_lookup`. An address where programs' code lies, the page pool (the code area of v1), is named only after the crashed program, measured from its entry, while its task entry is still free with the record's name and no other export or live task starts between that entry and the address. A program loaded since into the freed block does not take the name. Otherwise the symbol is `""`, never a guess. Without one, `kernel` is false and `kernel_error` says why. |

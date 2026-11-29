@@ -1,6 +1,8 @@
 #ifndef CONS32_SND_INTERNAL_H
 #define CONS32_SND_INTERNAL_H
 
+#include "seq_policy.h"
+
 #include <stdbool.h>
 #include <cons32_snd.h>
 
@@ -45,6 +47,10 @@ typedef struct SndChannelSetup {
 typedef struct SndSession {
     int32_t owner;
     uint32_t music_count;
+#if SND_SEQ_RESIDENT_TRIAL
+    uint32_t pcm_job;
+    uint32_t pcm_lane;
+#endif
     SndSample samples[SND_SAMPLE_SLOTS];
     SndLane channels[SND_CHANNELS];
     SndLane voices[SND_CHANNELS];
@@ -69,7 +75,12 @@ void snd_reap_channels(void);
 void snd_clear_pins(uint32_t channel);
 void snd_pin_sample(uint32_t channel, uint32_t slot);
 bool snd_sample_pinned(uint32_t slot);
+#if SND_SEQ_RESIDENT_TRIAL
+bool snd_pcm_playing(void);
+void snd_pcm_stop(void);
+#endif
 bool snd_valid_voice(const SndVoiceSpec *spec);
+void snd_effect_voice_reassign(uint32_t voice);
 bool snd_channel_settings(uint32_t rate, uint32_t volume, uint32_t pan);
 Cons32DeviceStatus snd_prepare_channel(const SndSamplePlay *play, SndChannelSetup *setup);
 void snd_start_channel(uint32_t channel, const SndSamplePlay *play, const SndChannelSetup *setup);

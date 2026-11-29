@@ -234,7 +234,8 @@ The run column for the duel and panel comes from `make bench-bus-idle`, which tr
 ## 2026-11-29: breakpoints and the sampled profile in the batch loop (branch claude/sleepy-tharp-0d75a9)
 
 Breakpoints and a new default sampled profile run inside the C batch loop
-(`cons32_machine_run_watched`, ABI v18); the exact opcode profile stays as `{"mode": "exact"}`.
+(`cons32_machine_run_watched`, ABI v18, folded into v19 when merged with the sequencer); the
+exact opcode profile stays as `{"mode": "exact"}`.
 `make test-emulator-performance` gains `CONS32_EMULATOR_DEBUG`: `breakpoint` runs each sample as
 `run_until` of one 16 MHz frame (266,667 clocks) with one breakpoint that never hits, as the
 desktop debugger does; `profile` runs the default sampled profile (every 1,000 edges) and
@@ -262,3 +263,25 @@ Three host-only changes, each its own commit, with 600-vblank runs of the duel, 
 **Lisp REPL** (`cons32-monitor --native build/kernel.c32n --disk build/bench-lisp-repl.img --vblanks 600`), wall time, three alternating runs: 4.60, 4.58, 4.45 s before, 3.36, 3.26, 3.27 s after.
 
 **Video** (`make bench-video`): unchanged within spread, as its code is (compose 0.77–0.80 ms, glyph on 1.34–1.37 ms, render 3.1–3.3 ms), with identical edge counts.
+
+## 2026-11-29: the batched debugger and CPU unit merged with the sequencer (branch merge-pr34)
+
+PR #34 merged with main at a28ee4d, which adds the sequencer (ADR 0032, ABI 19, snapshot v16).
+The watched run is main's run loop with the sequencer's list edges, and the CPU unit now holds the
+list engine. 600-vblank monitor runs of the duel, panel and Lisp REPL images, each with the
+shipped kernel and with `kernel-seq-bench.c32n`, whose disk and console paths use the sequencer,
+are byte-identical to main in snapshot, frame, WAV, text, disk and output. Each bench was run on
+its own, three rounds alternating main and the merge.
+
+| Build, mode | Duel MHz | Panel MHz |
+| --- | ---: | ---: |
+| main a28ee4d, no debugger | 36.46, 36.38, 36.47 | 37.00, 36.71, 36.89 |
+| merge, no debugger | 47.34, 47.27, 47.60 | 49.44, 48.32, 48.92 |
+| merge, one breakpoint | 46.41, 46.08, 45.88 | 47.49, 48.14, 46.92 |
+| merge, sampled profile | 46.56, 47.12, 47.38 | 46.32, 48.16, 48.19 |
+
+About +30 % (duel) and +33 % (panel) over main with no debugger; a breakpoint costs 2–3 % and the
+sampled profile 0–5 %. p99 frame work is 5.6–6.1 ms against 7.5–7.8 ms. The Lisp REPL boot and
+600 vblanks take 3.31, 3.31, 3.36 s against 4.30, 4.34, 4.29 s on main. The merge runs a little
+below PR #34's own 49–50.7 MHz; the sequencer's per-edge checks in main's loop are the likely
+cause, not profiled.

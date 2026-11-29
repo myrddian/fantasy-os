@@ -31,7 +31,7 @@ run_long :: proc(system: ^Machine, clocks: u32) -> Run_Result {
 	return result
 }
 
-@(private = "file")
+@(private)
 two_machines :: proc(t: ^testing.T, system, fork: ^Machine) -> bool {
 	if !testing.expect(t, init(system)) {
 		return false
@@ -87,8 +87,8 @@ snapshot_v15_mid_queue_replays :: proc(t: ^testing.T) {
 	snapshot := make([]byte, SNAPSHOT_SIZE)
 	defer delete(snapshot)
 	testing.expect(t, save_snapshot(&system, snapshot))
-	testing.expect_value(t, string(snapshot[:8]), "C32S\x0f\x00\x00\x00")
-	testing.expect_value(t, len(snapshot) - SNAPSHOT_ROM_END, V15_DEVICE_BYTES)
+	testing.expect_value(t, string(snapshot[:8]), "C32S\x10\x00\x00\x00")
+	testing.expect_value(t, len(snapshot) - SNAPSHOT_ROM_END, V15_DEVICE_BYTES + 2560)
 	if !testing.expect(t, restore_snapshot(&fork, snapshot)) {
 		return
 	}
@@ -106,10 +106,7 @@ snapshot_v15_mid_queue_replays :: proc(t: ^testing.T) {
 // A v14 file of the same machine: header 14 and the device payload without the region table.
 @(private = "file")
 make_v14 :: proc(snapshot: []byte) -> []byte {
-	v14 := make([]byte, len(snapshot) - (V15_DEVICE_BYTES - V14_DEVICE_BYTES))
-	copy(v14, snapshot)
-	v14[4] = 14
-	return v14
+	return legacy_snapshot_fixture(snapshot, 14, V14_DEVICE_BYTES)
 }
 
 @(test)
@@ -125,7 +122,7 @@ v14_snapshot_loads_with_the_reset_region_table :: proc(t: ^testing.T) {
 	testing.expect(t, save_snapshot(&system, snapshot))
 	v14 := make_v14(snapshot)
 	defer delete(v14)
-	testing.expect_value(t, len(v14) - SNAPSHOT_ROM_END, V14_DEVICE_BYTES)
+	testing.expect_value(t, len(v14) - LEGACY_ROM_END, V14_DEVICE_BYTES)
 
 	// The fork's region table and Blitter v2 registers differ from reset until the file loads.
 	fork_state := &fork.devices[0]
@@ -140,7 +137,7 @@ v14_snapshot_loads_with_the_reset_region_table :: proc(t: ^testing.T) {
 	testing.expect_value(t, signal_peek(fork_state, 0x210), u32(0))
 
 	// v14 reserved video words 41-63, so a file that sets them was never valid.
-	devices := v14[SNAPSHOT_ROM_END:]
+	devices := v14[LEGACY_ROM_END:]
 	for word in 0 ..< 23 {
 		devices[BLIT_V2_WORDS + 4 * word] = 1
 		testing.expectf(t, !restore_snapshot(&fork, v14), "v14 video word %d accepted", 41 + word)
@@ -184,7 +181,7 @@ v14_snapshot_refuses_an_active_logic_mode :: proc(t: ^testing.T) {
 	save_mid_fill(t, &system, 0, snapshot)
 	replace := make_v14(snapshot)
 	defer delete(replace)
-	command, _ := endian.get_u32(replace[SNAPSHOT_ROM_END + ACTIVE_COMMAND:][:4], .Little)
+	command, _ := endian.get_u32(replace[LEGACY_ROM_END + ACTIVE_COMMAND:][:4], .Little)
 	testing.expect_value(t, command & 7, u32(2))
 	testing.expect(t, restore_snapshot(&fork, replace))
 }

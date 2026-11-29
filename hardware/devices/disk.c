@@ -1,0 +1,82 @@
+#include "disk.h"
+
+#include "internal.h"
+
+enum disk_command { DISK_ACKNOWLEDGE, DISK_READ, DISK_WRITE };
+
+static void start_command(uint8_t *state, uint32_t command)
+{
+    reg_write(state, DISK_STATUS, DISK_BUSY);
+    reg_write(state, DISK_COMMAND, command);
+    reg_write(state, DISK_WAIT, DISK_CLOCKS);
+}
+
+uint64_t disk_start_read(uint8_t *state, uint32_t lba)
+{
+    if (lba >= CONS32_SECTOR_COUNT) {
+        return BUS_REFUSAL(VALUE);
+    }
+    if (reg_read(state, DISK_STATUS) != DISK_IDLE) {
+        return BUS_REFUSAL(BUSY);
+    }
+    reg_write(state, DISK_LBA, lba);
+    start_command(state, DISK_READ);
+    return CONS32_BUS_READY;
+}
+
+bool disk_read_matches(const uint8_t *state, uint32_t lba, enum disk_status status)
+{
+    return reg_read(state, DISK_LBA) == lba && reg_read(state, DISK_COMMAND) == DISK_READ &&
+           reg_read(state, DISK_STATUS) == (uint32_t)status;
+}
+
+static uint64_t read_register(const uint8_t *state, uint32_t address)
+{
+    switch (address) {
+    case DISK_LBA_ADDRESS:
+        return CONS32_BUS_READY | reg_read(state, DISK_LBA);
+    case DISK_STATUS_ADDRESS:
+        return CONS32_BUS_READY | reg_read(state, DISK_STATUS);
+    case DISK_SECTORS_ADDRESS:
+        return CONS32_BUS_READY | CONS32_SECTOR_COUNT;
+    default:
+        return BUS_REFUSAL(DIRECTION);
+    }
+}
+
+uint64_t disk_register_access(uint8_t *state, uint32_t address, bool write, uint32_t data)
+{
+    if (!write) {
+        return read_register(state, address);
+    }
+    if (address == DISK_STATUS_ADDRESS || address == DISK_SECTORS_ADDRESS) {
+        return BUS_REFUSAL(DIRECTION);
+    }
+    if (address == DISK_COMMAND_ADDRESS && data > DISK_WRITE) {
+        return BUS_REFUSAL(VALUE);
+    }
+    if (reg_read(state, DISK_STATUS) == DISK_BUSY) {
+        return BUS_REFUSAL(BUSY);
+    }
+    if (address == DISK_LBA_ADDRESS) {
+        reg_write(state, DISK_LBA, data);
+    } else if (data == DISK_ACKNOWLEDGE) {
+        reg_write(state, DISK_STATUS, DISK_IDLE);
+    } else if (reg_read(state, DISK_LBA) >= CONS32_SECTOR_COUNT) {
+        reg_write(state, DISK_STATUS, DISK_INVALID);
+        irq_raise(state, IRQ_DISK);
+    } else {
+        start_command(state, data);
+    }
+    return CONS32_BUS_READY;
+}
+
+uint64_t disk_buffer_access(uint8_t *state, uint32_t address, bool write, uint32_t data,
+                            uint32_t lanes)
+{
+    if (reg_read(state, DISK_STATUS) == DISK_BUSY) {
+        return BUS_REFUSAL(BUSY);
+    }
+    return device_transfer_bytes(state + SECTOR_OFFSET + (address - DISK_BASE), write, data,
+                                 lanes);
+}

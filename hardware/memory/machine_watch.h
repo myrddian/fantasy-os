@@ -8,7 +8,7 @@
 #include "cpu_state.h"
 
 /*
- * Host observation for cons32_machine_run_watched (ABI v18): a breakpoint table checked on each
+ * Host observation for cons32_machine_run_watched (ABI v19): a breakpoint table checked on each
  * NATIVE dispatch and an IR_ADDRESS sample every period edges. It reads CPU state after an edge
  * and changes nothing the guest or a snapshot can see.
  */

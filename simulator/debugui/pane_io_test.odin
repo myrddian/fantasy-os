@@ -96,7 +96,7 @@ io_pane_scrolls_when_resized :: proc(t: ^testing.T) {
 	testing.expect_value(t, b.ui.doc_line, "Mouse: wheel scrolls I/O state")
 	hover.wheel = -100
 	run_frame(b.ui, &b.rec, hover, 640, 400, panes)
-	expect_row(t, pane_text(&b, .IO), "BLITTER idle")
+	expect_row(t, pane_text(&b, .IO), "SEQ 3  Idle  PC 0  - -  wait")
 	run_frame(b.ui, &b.rec, {}, 1600, 1500, panes)
 	testing.expect_value(t, b.ui.io_top, 0)
 	expect_row(t, pane_text(&b, .IO), "IRQ   line 0")
@@ -129,6 +129,9 @@ io_pane_preserves_copper_and_blitter_run :: proc(t: ^testing.T) {
 	expect_row(t, rows, "RASTER 640x480  req buffered  active buffered  front 1  pending 1  flips 1")
 	expect_row(t, rows, "RASTER 1024x768  req direct  active buffered  front 0  pending 0  flips 0")
 	expect_row(t, rows, "BLITTER busy  result 1")
+	for label in ([4]string{"SEQ 0", "SEQ 1", "SEQ 2", "SEQ 3"}) {
+		expect_row(t, rows, label)
+	}
 	run_frame(b.ui, &b.rec, {}, 1600, 1500, panes)
 	testing.expect(t, slice.equal(rows, pane_text(&b, .IO)))
 	testing.expect(t, slice.equal(paused_device, b.system.devices))

@@ -118,7 +118,8 @@ static int32_t append_file(const Target *target, const uint8_t *buf, uint32_t si
 }
 
 /* Copies up to max bytes from offset into buf and returns the whole file's size. */
-int32_t FileReadAt(const char *path, uint8_t *buf, uint32_t max, uint32_t offset)
+static int32_t read_file_at(const char *path, uint8_t *buf, uint32_t max, uint32_t offset,
+                            uint32_t frame)
 {
     KPath resolved;
     Target target;
@@ -138,14 +139,31 @@ int32_t FileReadAt(const char *path, uint8_t *buf, uint32_t max, uint32_t offset
     }
     if (result == 0) {
         available = offset < target.entry.size ? target.entry.size - offset : 0;
-        result = chain_read(target.entry.cluster, buf, max < available ? max : available, offset);
+        uint32_t bytes = max < available ? max : available;
+        bool direct = false;
+#if __CONS32_PROFILE__
+        direct = disk_file_pin(frame, buf, bytes);
+#else
+        (void)frame;
+#endif
+        result = chain_read(target.entry.cluster, buf, bytes, offset, direct);
+#if __CONS32_PROFILE__
+        if (direct) {
+            disk_file_unpin();
+        }
+#endif
     }
     return fs_end(result == 0 ? (int32_t)target.entry.size : result);
 }
 
+int32_t FileReadAt(const char *path, uint8_t *buf, uint32_t max, uint32_t offset)
+{
+    return read_file_at(path, buf, max, offset, __builtin_rdctx(6));
+}
+
 int32_t FileRead(const char *path, uint8_t *buf, uint32_t max)
 {
-    return FileReadAt(path, buf, max, 0);
+    return read_file_at(path, buf, max, 0, __builtin_rdctx(6));
 }
 
 int32_t FileWrite(const char *path, uint8_t *buf, uint32_t size)

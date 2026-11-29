@@ -1,26 +1,42 @@
 #include "cons32_machine.h"
 
+#include "../devices/internal.h"
+#include "../devices/sound_pcm.h"
 #include "../devices/tick_window.h"
 #include "bus_idle.h"
+#include "machine_list.h"
 #include "machine_watch.h"
 
-/* The caller-owned storage of one run. */
+#include <stddef.h>
+
 typedef struct {
-    Cpu *cpu;
     uint8_t *ram;
     const uint8_t *rom;
-    uint32_t ram_bytes;
     uint8_t *devices;
-} Parts;
+    uint32_t ram_bytes, irq, quiet, pending;
+} MachineClock;
 
-static bool device_address(uint32_t address)
+typedef struct {
+    uint64_t reply;
+    uint32_t event, clocks, retired;
+} MachineRun;
+
+static bool list_control_address(uint32_t address)
 {
-    return (CONS32_MMIO_BASE <= address && address < CONS32_MMIO_END) ||
-           (CONS32_GFX_BASE <= address && address < CONS32_GFX_END);
+    return (address >= LIST_CONTROL_BASE && address - LIST_CONTROL_BASE < LIST_CONTROL_SIZE) ||
+           (address >= CONS32_IRQ_BASE && address - CONS32_IRQ_BASE <= 8);
 }
 
-static uint64_t device_cycle(uint8_t *devices, BusState bus)
+static uint64_t device_cycle(uint8_t *devices, BusState bus, bool enabled)
 {
+    if (enabled) {
+        if (bus.address < CONS32_MMIO_END) {
+            return cons32_devices_bus_v8(devices, bus.command, bus.address, bus.data, bus.lanes,
+                                         false);
+        }
+        return cons32_video_bus_v8(devices, bus.command, bus.address, bus.data, bus.lanes,
+                                   bus.waited, false);
+    }
     if (bus.address < CONS32_MMIO_END) {
         return cons32_devices_bus_profile(devices, bus.command, bus.address, bus.data, bus.lanes,
                                           CONS32_BUS_PROFILE_V5_1);
@@ -29,17 +45,47 @@ static uint64_t device_cycle(uint8_t *devices, BusState bus)
                                     bus.waited, CONS32_BUS_PROFILE_V5_1);
 }
 
-static void flush_devices(uint8_t *devices, uint32_t *pending)
+static void flush_devices(MachineClock *clock)
 {
-    if (*pending != 0) {
-        device_advance_quiet(devices, *pending);
-        *pending = 0;
+    if (clock->pending != 0) {
+        device_advance_quiet(clock->devices, clock->pending);
+        clock->pending = 0;
     }
 }
 
 static bool terminal(const Cpu *cpu)
 {
     return cpu->exec.phase == CONS32_HALTED || cpu->exec.phase == CONS32_FAULTED;
+}
+
+static uint64_t present_bus(MachineClock *clock, BusState bus, bool enabled)
+{
+    if (bus.command == CONS32_BUS_IDLE) {
+        return 0;
+    }
+    if (machine_device_address(bus.address)) {
+        flush_devices(clock);
+        clock->quiet = 0;
+        return device_cycle(clock->devices, bus, enabled);
+    }
+    return cons32_memory_cycle(clock->ram, clock->rom, clock->ram_bytes, bus.command,
+                               bus.address, bus.data, bus.lanes, bus.waited);
+}
+
+static void report_bus(uint32_t *words, MachinePort port, uint64_t reply)
+{
+    if (words == NULL) {
+        return;
+    }
+    BusState bus = port.bus;
+    words[0] = bus.command;
+    words[1] = bus.address;
+    words[2] = bus.data;
+    words[3] = bus.lanes;
+    words[4] = bus.waited;
+    words[5] = port.source;
+    words[6] = (uint32_t)reply;
+    words[7] = (uint32_t)(reply >> 32);
 }
 
 /* Skips up to left quiet edges of a parked CPU. It presents and latches nothing: each is empty. */
@@ -51,43 +97,74 @@ static uint32_t skip_parked(Cpu *cpu, uint32_t quiet, uint32_t left)
     return skip;
 }
 
-/* Services the bus request the CPU presents on this edge. A device access ends the quiet window. */
-static inline uint64_t bus_response(Parts parts, BusState bus, uint32_t *pending, uint32_t *quiet)
+/* One edge that arbitrates the port with the sequencer. Returns whether the list still ticks. */
+static inline bool list_edge(Cpu *cpu, MachineClock *clock, MachineRun *run, bool list, bool batched)
 {
-    if (bus.command == CONS32_BUS_IDLE) {
-        return 0;
+    flush_devices(clock);
+    if (!list) {
+        machine_list_idle_cooldown(cpu);
     }
-    if (device_address(bus.address)) {
-        flush_devices(parts.devices, pending);
-        *quiet = 0;
-        return device_cycle(parts.devices, bus);
+    run->event = machine_list_edge(cpu, clock->ram, clock->rom, clock->ram_bytes, clock->devices,
+                                   &run->reply);
+    clock->irq = cons32_devices_irq(clock->devices);
+    list = machine_list_needs_tick(cpu, clock->devices);
+    clock->quiet = !batched ? 0 : list ? machine_list_quiet_edges(cpu, clock->devices) :
+                   device_quiet_edges(clock->devices);
+    return list;
+}
+
+/* One edge on which the CPU owns the port. The device tick is deferred while the window is quiet. */
+static inline void cpu_edge(Cpu *cpu, MachineClock *clock, MachineRun *run, bool enabled,
+                            bool batched)
+{
+    BusState bus = cpu->bus;
+    run->reply = present_bus(clock, bus, enabled);
+    run->event = cons32_sequencer_edge(cpu, run->reply);
+    bus_idle_count(cpu, bus.command != CONS32_BUS_IDLE);
+    if (clock->quiet != 0) {
+        clock->quiet--;
+        clock->pending++;
+        return;
     }
-    return cons32_memory_cycle(parts.ram, parts.rom, parts.ram_bytes, bus.command, bus.address,
-                               bus.data, bus.lanes, bus.waited);
+    flush_devices(clock);
+    if (enabled) {
+        sound_pcm_advance(clock->devices);
+    }
+    cons32_devices_tick(clock->devices);
+    if (batched) {
+        clock->irq = cons32_devices_irq(clock->devices);
+        clock->quiet = device_quiet_edges(clock->devices);
+    }
 }
 
 /*
- * The batched edge loop. A null watch observes nothing; both callers pass a constant, so each
- * gets its own copy of the loop and the unwatched one carries no observation.
+ * All entries advance the same edge. Batching defers only known eventless device ticks. A null
+ * watch observes nothing; every caller passes a constant, so the unwatched copies carry no
+ * observation. A watch only ends the run early, after an edge.
  */
-static inline uint32_t run_edges(Parts parts, uint32_t budget, bool stop_at_terminal,
-                                 Watch *watch, uint32_t *clocks, uint32_t *retired)
+static inline MachineRun run_machine(Cpu *cpu, MachineClock clock, uint32_t budget, bool batched,
+                                     bool stop_at_terminal, Watch *watch)
 {
-    Cpu *cpu = parts.cpu;
-    uint32_t irq = cons32_devices_irq(parts.devices);
-    uint32_t quiet = device_quiet_edges(parts.devices);
-    uint32_t pending = 0;
-    uint32_t event = CONS32_IDLE;
-    uint32_t elapsed = 0;
-    uint32_t retired_count = 0;
-    while (elapsed < budget) {
-        cpu->exec.irq = irq;
-        if (quiet != 0 && irq == 0 && cpu->exec.phase == CONS32_INTERRUPT_WAIT) {
-            uint32_t skip = skip_parked(cpu, watch_skip_limit(watch, quiet), budget - elapsed);
-            elapsed += skip;
-            pending += skip;
-            quiet -= skip;
-            event = CONS32_ADVANCED;
+    MachineRun run = {0};
+    if (budget == 0 || terminal(cpu)) {
+        return run;
+    }
+    clock.irq = cons32_devices_irq(clock.devices);
+    bool enabled = cpu->list_bus.enabled;
+    bool list = enabled && machine_list_needs_tick(cpu, clock.devices);
+    if (batched) {
+        clock.quiet = list ? machine_list_quiet_edges(cpu, clock.devices) :
+                      device_quiet_edges(clock.devices);
+    }
+    while (run.clocks < budget) {
+        cpu->exec.irq = clock.irq;
+        if (clock.quiet != 0 && !list && clock.irq == 0 && cpu->exec.phase == CONS32_INTERRUPT_WAIT) {
+            uint32_t limit = watch_skip_limit(watch, clock.quiet);
+            uint32_t skip = skip_parked(cpu, limit, budget - run.clocks);
+            run.clocks += skip;
+            clock.pending += skip;
+            clock.quiet -= skip;
+            run.event = CONS32_ADVANCED;
             if (watch != NULL) {
                 watch_sample(watch, cpu, skip);
                 if (watch_full(watch)) {
@@ -96,48 +173,63 @@ static inline uint32_t run_edges(Parts parts, uint32_t budget, bool stop_at_term
             }
             continue;
         }
-        BusState bus = cpu->bus;
-        uint64_t response = bus_response(parts, bus, &pending, &quiet);
-        event = cons32_sequencer_edge(cpu, response);
-        if (event == CONS32_IDLE) {
+        bool device = cpu->bus.command != CONS32_BUS_IDLE && machine_device_address(cpu->bus.address);
+        if ((list && (clock.quiet == 0 || device)) ||
+            (enabled && device && list_control_address(cpu->bus.address))) {
+            list = list_edge(cpu, &clock, &run, list, batched);
+        } else {
+            cpu_edge(cpu, &clock, &run, enabled, batched);
+        }
+        run.clocks++;
+        run.retired += run.event == CONS32_RETIRED;
+        bool watched_stop = watch != NULL && watch_edge(watch, cpu);
+        if (run.event == CONS32_TRAPPED) {
             break;
         }
-        /* The sequence of bus_idle_edge (hardware/cpu/bus_idle.h), with bus sampled above. */
-        bus_idle_count(cpu, bus.command != CONS32_BUS_IDLE);
-        elapsed++;
-        retired_count += event == CONS32_RETIRED;
-        if (quiet != 0) {
-            quiet--;
-            pending++;
-        } else {
-            flush_devices(parts.devices, &pending);
-            cons32_devices_tick(parts.devices);
-            irq = cons32_devices_irq(parts.devices);
-            quiet = device_quiet_edges(parts.devices);
+        if (run.event == CONS32_RETIRED && terminal(cpu)) {
+            if (!stop_at_terminal && run.clocks < budget) {
+                run.event = CONS32_IDLE;
+            }
+            break;
         }
-        bool watched_stop = watch != NULL && watch_edge(watch, cpu);
-        if (event == CONS32_TRAPPED || (stop_at_terminal && terminal(cpu)) || watched_stop) {
+        if (watched_stop) {
             break;
         }
     }
-    flush_devices(parts.devices, &pending);
-    *clocks = elapsed;
-    *retired = retired_count;
-    return event;
+    flush_devices(&clock);
+    if (enabled && !list) {
+        machine_list_idle_cooldown(cpu);
+    }
+    return run;
 }
 
 uint32_t cons32_machine_run(void *state, uint8_t *ram, const uint8_t *rom, uint32_t ram_bytes,
                             uint8_t *devices, uint32_t budget, uint32_t stop_at_terminal,
                             uint32_t *clocks, uint32_t *retired)
 {
+    MachineClock clock = {.ram = ram, .rom = rom, .devices = devices, .ram_bytes = ram_bytes};
+    MachineRun run = run_machine(state, clock, budget, true, stop_at_terminal != 0, NULL);
+    *clocks = run.clocks;
+    *retired = run.retired;
+    return run.event;
+}
+
+uint32_t cons32_machine_step(void *state, uint8_t *ram, const uint8_t *rom, uint32_t ram_bytes,
+                             uint8_t *devices, uint32_t *bus_words)
+{
     Cpu *cpu = state;
-    *clocks = 0;
-    *retired = 0;
-    if (budget == 0 || (stop_at_terminal && terminal(cpu))) {
-        return CONS32_IDLE;
-    }
-    Parts parts = {cpu, ram, rom, ram_bytes, devices};
-    return run_edges(parts, budget, stop_at_terminal != 0, NULL, clocks, retired);
+    MachinePort port = machine_port(cpu);
+    MachineClock clock = {.ram = ram, .rom = rom, .devices = devices, .ram_bytes = ram_bytes};
+    MachineRun run = run_machine(cpu, clock, 1, false, true, NULL);
+    report_bus(bus_words, run.clocks != 0 ? port : (MachinePort){0}, run.reply);
+    return run.event;
+}
+
+uint32_t cons32_machine_bus_request(const void *state, uint32_t *bus_words)
+{
+    MachinePort port = machine_port(state);
+    report_bus(bus_words, port, 0);
+    return port.bus.command;
 }
 
 static bool watch_valid(uint32_t breakpoint_count, const uint32_t *breakpoints, uint32_t period,
@@ -163,8 +255,7 @@ uint32_t cons32_machine_run_watched(void *state, uint8_t *ram, const uint8_t *ro
     for (uint32_t index = 0; index < CONS32_WATCH_RESULT_WORDS; index++) {
         results[index] = 0;
     }
-    if (budget == 0 || (stop_at_terminal && terminal(cpu)) ||
-        !watch_valid(breakpoint_count, breakpoints, sample_period, sample_countdown, samples,
+    if (!watch_valid(breakpoint_count, breakpoints, sample_period, sample_countdown, samples,
                      sample_capacity)) {
         return CONS32_IDLE;
     }
@@ -177,13 +268,14 @@ uint32_t cons32_machine_run_watched(void *state, uint8_t *ram, const uint8_t *ro
         .capacity = sample_capacity,
         .native_count = cpu->fetch.native_count,
     };
-    Parts parts = {cpu, ram, rom, ram_bytes, devices};
-    uint32_t event = run_edges(parts, budget, stop_at_terminal != 0, &watch,
-                               &results[CONS32_WATCH_CLOCKS], &results[CONS32_WATCH_RETIRED]);
+    MachineClock clock = {.ram = ram, .rom = rom, .devices = devices, .ram_bytes = ram_bytes};
+    MachineRun run = run_machine(cpu, clock, budget, true, stop_at_terminal != 0, &watch);
     if (sample_period != 0) {
         *sample_countdown = watch.countdown;
     }
+    results[CONS32_WATCH_CLOCKS] = run.clocks;
+    results[CONS32_WATCH_RETIRED] = run.retired;
     results[CONS32_WATCH_SAMPLES] = watch.count;
     results[CONS32_WATCH_HIT] = watch.hit;
-    return event;
+    return run.event;
 }

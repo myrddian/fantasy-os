@@ -2,7 +2,7 @@ package bindings
 
 foreign import cons32 "../../build/libcons32.a"
 
-ABI_VERSION :: 18
+ABI_VERSION :: 19
 SCRATCH_WORDS :: 16
 A_WORDS :: 256
 M_WORDS :: 16
@@ -11,7 +11,7 @@ RAM_BYTES :: 0x01000000
 RAM_MAX_BYTES :: 0x10000000
 RAM_UNIT_BYTES :: 0x00100000
 ROM_BYTES :: 0x00020000
-CPU_SNAPSHOT_WORDS :: 5552
+CPU_SNAPSHOT_WORDS :: 5760
 MMIO_BASE :: 0xf0000000
 MMIO_END :: 0xf0060000
 GFX_BASE :: 0xf0100000
@@ -61,7 +61,8 @@ GLYPH_RAM_BYTES :: 32768
 GLYPH_RAM_BASE :: 0xf02b0000
 REGION_OFFSET :: GLYPH_RAM_OFFSET + GLYPH_RAM_BYTES
 REGION_BYTES :: 512
-DEVICE_BYTES :: REGION_OFFSET + REGION_BYTES
+SEQ_DEVICE_OFFSET :: REGION_OFFSET + REGION_BYTES
+DEVICE_BYTES :: SEQ_DEVICE_OFFSET + 640 * 4
 BUS_READY :: u64(1) << 32
 BUS_ERROR :: u64(1) << 33
 BUS_REFUSED :: u64(1) << 34
@@ -99,10 +100,17 @@ Signal :: enum u32 {
 	Idle_Edges, Idle_Prefetch_Edges, Idle_Empty_Edges,
 }
 Event :: enum u32 {Idle, Advanced, Retired, Trapped}
-// cons32_machine_run_watched (ABI v18): host observation only.
+// Eight u32 words in the order specified by cons32_machine_step.
+Machine_Bus_Report :: struct {
+	command:                                                   Bus_Command,
+	address, data, lanes, waited, source, reply_low, reply_high: u32,
+}
+
+// cons32_machine_run_watched (ABI v19): host observation only.
 WATCH_MAX_BREAKPOINTS :: 64
 Watch_Result :: enum u32 {Clocks, Retired, Samples, Hit}
 WATCH_RESULT_WORDS :: len(Watch_Result)
+
 Fault :: enum u32 {
 	None, Bad_Instruction, PC_Overflow, Dispatch_Overflow, Dispatch_Missing,
 	Return_Overflow, Return_Underflow, Memory_Error, Micro_Trap,
@@ -119,6 +127,15 @@ foreign cons32 {
 		state: rawptr, ram, rom: ^u8, ram_bytes: u32, devices: ^u8, budget, stop_at_terminal: u32,
 		clocks, retired: ^u32,
 	) -> Event ---
+	cons32_machine_step :: proc "c" (
+		state: rawptr, ram, rom: ^u8, ram_bytes: u32, devices: ^u8, bus: ^Machine_Bus_Report,
+	) -> Event ---
+	cons32_machine_bus_request :: proc "c" (state: rawptr, bus: ^Machine_Bus_Report) -> Bus_Command ---
+	cons32_machine_seq_peek :: proc "c" (state: rawptr, devices: ^u8, address: u32, value: ^u32) -> u32 ---
+	cons32_machine_seq_channel :: proc "c" (state: rawptr, devices: ^u8, channel: u32, words: ^u32) -> u32 ---
+	cons32_machine_seq_overlap :: proc "c" (state: rawptr, address, bytes: u32) -> u32 ---
+	cons32_machine_state_valid :: proc "c" (state: rawptr, devices: ^u8, ram_bytes: u32) -> u32 ---
+	cons32_machine_seq_reset :: proc "c" (state: rawptr, devices: ^u8) ---
 	cons32_machine_run_watched :: proc "c" (
 		state: rawptr, ram, rom: ^u8, ram_bytes: u32, devices: ^u8, budget, stop_at_terminal: u32,
 		breakpoints: ^u32, breakpoint_count, sample_period: u32, sample_countdown, samples: ^u32,

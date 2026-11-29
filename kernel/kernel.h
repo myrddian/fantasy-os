@@ -277,6 +277,11 @@ void heap_task_destroy(Task *task);
 void heap_task_hand_over(Task *ending, Task *holder);
 uint32_t heap_task_pages(const Task *task);
 uint32_t heap_pair_pages(const Task *program, uint32_t base);
+#if __CONS32_PROFILE__
+uint32_t heap_file_run(const Task *program, uint32_t address, uint32_t bytes);
+bool disk_file_run_pinned(uint32_t base);
+void disk_file_task_end(const Task *task);
+#endif
 uint32_t heap_code_pages(void);
 
 /* pairs.c: task-local pair bindings (spec/abi/kernel-v3.md#page-and-pair-services). */

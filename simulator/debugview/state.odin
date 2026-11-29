@@ -9,6 +9,10 @@ io_state :: proc(v: ^Debug_View) -> machine.IO_State {
 	return machine.inspect_io(v.machine)
 }
 
+sequencer_state :: proc(v: ^Debug_View) -> ([machine.SEQUENCER_CHANNELS]machine.Sequencer_Channel, bool) {
+	return machine.inspect_sequencer(v.machine)
+}
+
 // The CPU as the CPU pane shows it; IE is state.native.ie. FP is A12, and the trap frame is
 // decoded while a trap is being delivered (in_trap).
 Cpu_State :: struct {

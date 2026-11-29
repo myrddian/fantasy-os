@@ -3,8 +3,8 @@
 ABI v18 extends [ABI v17](c-odin-v17.md) with Blitter v2, the descriptor queue, the raster regions
 and the display Copper targets of [peripherals v11](../devices/mmio-v11.md)
 ([ADR 0031](../../docs/adr/0031-blitter-v2.md)). `cons32_cpu_abi_version()` reports 18, and Odin
-checks for 18 before allocating CPU storage. Every v17 entry point keeps its signature. One host
-observation entry point, `cons32_machine_run_watched`, is added, and none is removed.
+checks for 18 before allocating CPU storage. Every v17 entry point keeps its signature, and no
+entry point is added or removed.
 
 - **Device size.** `CONS32_DEVICE_BYTES` grows by 512 bytes to 40,291,712. The new tail is the
   raster region table at `CONS32_REGION_OFFSET` (40,291,200, `CONS32_REGION_BYTES` = 512): 64
@@ -38,25 +38,6 @@ observation entry point, `cons32_machine_run_watched`, is added, and none is rem
   `cons32_cpu_reset`, a program load and `cons32_cpu_restore` zero them. Odin's `Signal` adds
   `Idle_Edges`, `Idle_Prefetch_Edges` and `Idle_Empty_Edges`. `cons32_cpu_size()` grows by 16
   bytes. They fold into this unreleased version (ruling I-R1).
-- **Watched runs.** `cons32_machine_run_watched` in `cons32_machine.h` runs exactly the edges
-  `cons32_machine_run` would, with the same arguments, and watches them from the host. It stops
-  after the edge on which a NATIVE dispatch consumes an opcode whose IR_ADDRESS is one of
-  `breakpoint_count` (at most `CONS32_WATCH_MAX_BREAKPOINTS`, 64) table entries, which is the edge
-  a single-edge loop comparing `CONS32_NATIVE_COUNT` before and after each tick stops at. With
-  `sample_period` nonzero it counts each advancing edge, quiet skips included, down from
-  `*sample_countdown` (1 to `sample_period`). On the edge that reaches zero it stores
-  `CONS32_IR_ADDRESS` into the next of `sample_capacity` sample words and reloads the countdown.
-  A quiet skip never passes a sample edge, and the run stops after the edge that fills the buffer,
-  so no sample is lost. The countdown is written back for the next call. The four result words,
-  indexed by `enum cons32_watch_result`, are the clocks, the retired microwords, the samples
-  stored and whether a breakpoint hit. An oversized table, a null table with entries, or a
-  sampler with no buffer, no capacity or a countdown outside 1 to the period runs nothing and
-  returns Idle. The watch reads CPU state after each edge and writes nothing a guest, a snapshot
-  or the edge count can see, so splitting a run into watched calls leaves no trace. It folds into
-  this unreleased version (ruling I-R1). Odin's bindings add `cons32_machine_run_watched`,
-  `WATCH_MAX_BREAKPOINTS`, `Watch_Result` and `WATCH_RESULT_WORDS`. Breakpoints and the sampled
-  profile now run batched; single steps, bus traces and the exact profile keep single-edge
-  observation ([ABI v15](c-odin-v15.md)).
 - **Reset.** `cons32_devices_reset` clears the Blitter v2 words and sets the region table to its
   reset: region 0 the 1024 × 768 identity in both copies, regions 1–15 zero.
 

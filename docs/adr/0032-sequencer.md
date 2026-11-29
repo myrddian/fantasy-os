@@ -1,6 +1,8 @@
 # 0032 · The sequencer: command lists that run in the CPU's free bus clocks
 
-**Status:** Proposed. The owner asked on 2026-11-29 for a side-band DMA in the CPU's free clocks. It should serve more than audio: something like a Copper list for the whole system, which prepares and fires work so the CPU gets free time. Items marked *ruling* were decided by the writer and are open to the owner's correction.
+**Status.** V1 decisions are recorded in the amendment below. Sections before the amendment
+preserve the original proposal for context. The amendment and its linked specifications
+take precedence.
 
 ## Context
 
@@ -139,3 +141,31 @@ These are the ways to use the free time the owner asked about:
 - Disk read streams in version 2.
 - Whether MOVE should also target the CPU's interrupt controller, for software interrupts. This version uses SIGNAL instead.
 - A cap per channel on COPY bursts, so a long COPY can't hold back a lower-priority stream.
+
+## Amendment 1 · V1 implementation contract
+
+The owner chose to put the four-channel list engine inside the CPU bus unit. Its
+requests share the physical latch that serves own access, stack fill and spill, and
+prefetch. The CPU remains the sole external bus master under [ADR 0017](0017-copper-blitter.md).
+The bus unit arbitrates without lookahead. Graphics operand locking retains CPU logical
+wait behavior while a certified no-effect attempt can yield the one physical latch.
+
+- [Bus memory v8](../../spec/bus/memory-v8.md) defines ownership, the lock retry and the
+  12-edge service bound. Timed writes reserve one peripheral access. Their eligible
+  issue edges must be at least 16 edges apart. CPU use of the latch and all transactions
+  already presented are accounted for. The proof applies only after the relevant action
+  is armed or the stream is bound with committed data.
+- [Peripherals v12](../../spec/devices/mmio-v12.md) defines the list encodings, authority,
+  PCM ingress, IRQ and vertical-blank publication. A completed 328-word bank of presentation
+  and glyph control, regions and scene palette can publish at a requested blank. The full
+  bank must be armed at least one edge before that blank. Uploads to live glyph and legacy
+  palette memory have no atomic update guarantee. Existing Copper and Blitter publication
+  rules still apply. Raster-row waits, raw sample SRAM cursor writes and disk access are
+  deferred. Coherent declared RAM sinks are supported in v1.
+- [Kernel ABI v7](../../spec/abi/kernel-v7.md) appends the guest interfaces and records
+  buffer and resource lifetimes. [C/Odin ABI 19](../../spec/abi/c-odin-v19.md) and
+  [snapshot v16](../../spec/snapshots/format-v16.md) publish together with the feature.
+- Deadline edges, latches and no-effect rejection are behavior to test. Idle-bus capacity,
+  stalls across a workload and desktop real-time rate are measurements to report.
+
+V2 disk transfers remain a separate deliverable.

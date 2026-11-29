@@ -1,0 +1,4 @@
+workload	ABI	policy	prep_edges	update_edges	print_edges	read_edges	pcm_frames	pcm_fnv	pcm_bus_words	retired	active_edges	disk_fnv	onset_samples_from_schedule	pcm_words_during_print	pcm_words_during_read	disk_done
+snd	18	baseline	4282	7478	81789	1082127	2047	b5cd5442	0	747348	1223569	27db45c5	22	0	0	0
+snd	19	native	4309	7507	58000	211044	2047	b5cd5442	0	224651	358099	27db45c5	22	0	0	0
+snd	19	trial	1269444	10277	427544	774541	2047	b5cd5442	2047	1617186	2533312	27db45c5	24	1179	601	64

@@ -43,11 +43,11 @@ static void scroll(VConsole *c)
 {
     int32_t old_top = c->top;
 
-    c->top = old_top + 1 < c->height ? old_top + 1 : 0;
-    vcon_blank_row(c, old_top);
     if (c->shown) {
         vcon_repaint();
     }
+    c->top = old_top + 1 < c->height ? old_top + 1 : 0;
+    vcon_blank_row(c, old_top);
 }
 
 /* Moves the cursor to the next line's start, scrolling past the last row. Returns whether it
@@ -110,6 +110,12 @@ uint32_t vcon_write(VConsole *c, const uint8_t *s, uint32_t n, bool string, bool
     bool scrolled = false;
     uint32_t i = 0;
 
+#if __CONS32_PROFILE__
+    /* A run can wrap into another row before returning. */
+    if (c->shown && vcon_seq_row >= 0) {
+        vcon_seq_cancel();
+    }
+#endif
     while (i < n && !scrolled) {
         uint8_t ch = s[i];
 
@@ -179,6 +185,11 @@ void cons32_putc(int c)
         con->cursor_x = x + 1;
         con->changes++;
         if (x < con->screen_end) {
+#if __CONS32_PROFILE__
+            if (vcon_seq_row == con->cursor_y) {
+                vcon_seq_cancel();
+            }
+#endif
             con->screen_at[0] = ch;
             con->screen_at[1] = con->attr;
             con->screen_at += VCON_CELL_BYTES;
@@ -215,6 +226,11 @@ void ConPutAt(int32_t x, int32_t y, uint8_t ch, uint8_t attr)
     cell[0] = ch;
     cell[1] = attr;
     if (c->shown && x < CONS32_TEXT_COLUMNS && y < CONS32_TEXT_ROWS) {
+#if __CONS32_PROFILE__
+        if (vcon_seq_row == y) {
+            vcon_seq_cancel();
+        }
+#endif
         cell = (uint8_t *)CONS32_TEXT_RAM + VCON_CELL_BYTES * (y * CONS32_TEXT_COLUMNS + x);
         cell[0] = ch;
         cell[1] = attr;

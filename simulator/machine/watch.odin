@@ -4,7 +4,7 @@ import cpu "cons32:simulator/bindings"
 
 #assert(MAX_BREAKPOINTS <= cpu.WATCH_MAX_BREAKPOINTS)
 
-// Runs up to limit edges in the C batch loop with the host watching (spec/abi/c-odin-v18.md):
+// Runs up to limit edges in the C batch loop with the host watching (spec/abi/c-odin-v19.md):
 // the breakpoints when use_breakpoints is set, and the sampled profile when one is active. It is
 // the same run edge for edge as batch_edges and stops after the edge a breakpoint hits, which is
 // the edge the single-edge loop of debug_run stops at. A full sample buffer splits the run into

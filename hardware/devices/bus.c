@@ -1,3 +1,4 @@
+#include "disk.h"
 #include "sound_internal.h"
 #include "video_extension_internal.h"
 #include "video_internal.h"
@@ -7,7 +8,6 @@
 #define PALETTE_BASE UINT32_C(0xf0050000)
 #define INPUT_BASE UINT32_C(0xf0051000)
 #define TIMER_BASE UINT32_C(0xf0052000)
-#define DISK_BASE UINT32_C(0xf0054000)
 #define MAIL_BASE UINT32_C(0xf0055000)
 #define TEXT_BASE UINT32_C(0xf0056000)
 #define TEXT_RAM_BASE UINT32_C(0xf0057000)
@@ -31,6 +31,14 @@ uint64_t device_bus_reply(uint64_t reply, uint32_t profile, bool write, uint32_t
         }
     }
     return reply;
+}
+
+uint64_t device_bus_v8_reply(uint64_t reply, bool list, bool write, uint32_t lanes)
+{
+    if (list && reply == CONS32_BUS_LOCK_WAIT) {
+        reply = BUS_REFUSAL(LOCKED);
+    }
+    return device_bus_reply(reply, CONS32_BUS_PROFILE_V5_1, write, lanes);
 }
 
 uint64_t device_transfer_bytes(uint8_t *bytes, bool write, uint32_t data, uint32_t lanes)
@@ -97,48 +105,6 @@ static uint64_t timer_access(uint8_t *state, uint32_t offset, bool write, uint32
     return CONS32_BUS_READY;
 }
 
-static uint64_t disk_access(uint8_t *state, uint32_t offset, bool write, uint32_t data)
-{
-    uint32_t status = reg_read(state, DISK_STATUS);
-    if (!write) {
-        switch (offset) {
-        case 512:
-            return CONS32_BUS_READY | reg_read(state, DISK_LBA);
-        case 516:
-            return CONS32_BUS_READY | status;
-        case 524:
-            return CONS32_BUS_READY | CONS32_SECTOR_COUNT;
-        default:
-            return BUS_REFUSAL(DIRECTION);
-        }
-    }
-
-    if (offset == 516 || offset == 524) {
-        return BUS_REFUSAL(DIRECTION);
-    }
-    if (offset == 520 && data > 2) {
-        return BUS_REFUSAL(VALUE);
-    }
-    if (status == 1) {
-        return BUS_REFUSAL(BUSY);
-    }
-    if (offset == 512) {
-        reg_write(state, DISK_LBA, data);
-    } else {
-        if (data == 0) {
-            reg_write(state, DISK_STATUS, 0);
-        } else if (reg_read(state, DISK_LBA) >= CONS32_SECTOR_COUNT) {
-            reg_write(state, DISK_STATUS, 3);
-            irq_raise(state, IRQ_DISK);
-        } else {
-            reg_write(state, DISK_STATUS, 1);
-            reg_write(state, DISK_COMMAND, data);
-            reg_write(state, DISK_WAIT, DISK_CLOCKS);
-        }
-    }
-    return CONS32_BUS_READY;
-}
-
 static uint64_t mail_access(uint8_t *state, uint32_t offset, bool write, uint32_t data)
 {
     uint32_t flags = reg_read(state, MAIL_FLAGS);
@@ -185,7 +151,7 @@ static bool word_register_mapped(const uint8_t *state, uint32_t address)
         (address >= IRQ_BASE && address <= IRQ_BASE + 8) ||
         (address >= INPUT_BASE && address <= INPUT_BASE + 8) ||
         (address >= TIMER_BASE && address < TIMER_BASE + 32 && address % 16 != 12) ||
-        (address >= DISK_BASE + 512 && address <= DISK_BASE + 524) ||
+        (address >= DISK_LBA_ADDRESS && address <= DISK_SECTORS_ADDRESS) ||
         (address >= MAIL_BASE && address <= MAIL_BASE + 8)) {
         return true;
     }
@@ -220,11 +186,7 @@ static uint64_t device_access(uint8_t *state, uint32_t command, uint32_t address
         return device_transfer_bytes(window, write, data, lanes);
     }
     if (address >= DISK_BASE && address < DISK_BASE + CONS32_SECTOR_BYTES) {
-        if (reg_read(state, DISK_STATUS) == 1) {
-            return BUS_REFUSAL(BUSY);
-        }
-        return device_transfer_bytes(state + SECTOR_OFFSET + (address - DISK_BASE), write, data,
-                                     lanes);
+        return disk_buffer_access(state, address, write, data, lanes);
     }
     if (lanes != 15) {
         return word_register_mapped(state, address) ? BUS_REFUSAL(WIDTH) : BUS_FAILURE;
@@ -250,8 +212,8 @@ static uint64_t device_access(uint8_t *state, uint32_t command, uint32_t address
     if (address >= CONS32_VIDEO_BASE && address < CONS32_VIDEO_BASE + 0x300) {
         return video_register_access(state, address - CONS32_VIDEO_BASE, write, data);
     }
-    if (address >= DISK_BASE + 512 && address <= DISK_BASE + 524) {
-        return disk_access(state, address - DISK_BASE, write, data);
+    if (address >= DISK_LBA_ADDRESS && address <= DISK_SECTORS_ADDRESS) {
+        return disk_register_access(state, address, write, data);
     }
     if (address >= MAIL_BASE && address <= MAIL_BASE + 8) {
         return mail_access(state, address - MAIL_BASE, write, data);
@@ -263,7 +225,15 @@ uint64_t cons32_devices_bus_profile(uint8_t *state, uint32_t command, uint32_t a
                                     uint32_t data, uint32_t lanes, uint32_t profile)
 {
     uint64_t reply = device_access(state, command, address, data, lanes);
-    return device_bus_reply(reply, profile, command == CONS32_BUS_WRITE, lanes);
+    return device_bus_reply(reply == CONS32_BUS_LOCK_WAIT ? 0 : reply, profile,
+                            command == CONS32_BUS_WRITE, lanes);
+}
+
+uint64_t cons32_devices_bus_v8(uint8_t *state, uint32_t command, uint32_t address,
+                              uint32_t data, uint32_t lanes, bool list)
+{
+    uint64_t reply = device_access(state, command, address, data, lanes);
+    return device_bus_v8_reply(reply, list, command == CONS32_BUS_WRITE, lanes);
 }
 
 uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,

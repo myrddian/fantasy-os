@@ -73,6 +73,9 @@ static void admit(uint8_t *state, const VideoBlit *blit)
     video_extension_write(state, VIDEO_BLIT_EDGES, edges);
     video_extension_write(state, VIDEO_BLIT_REMAINING, edges);
     if (edges == 0) {
+        /* An empty operation retires on its START edge. Nothing reads PENDING between this bus
+         * transaction and the edge's video tick, so raising it here is the same as in the tick. */
+        irq_raise(state, IRQ_BLIT);
         return;
     }
 
@@ -123,6 +126,7 @@ void video_blit_tick(uint8_t *state)
     }
     video_extension_write(state, VIDEO_BLIT_REMAINING, remaining - 1);
     if (remaining == 1) {
+        irq_raise(state, IRQ_BLIT);
         for (uint32_t word = VIDEO_BLIT_ACTIVE_SRC; word <= VIDEO_BLIT_ACTIVE_COMMAND; word++) {
             video_extension_write(state, (enum video_extension_word)word, 0);
         }

@@ -1,6 +1,6 @@
 # CONS-32 peripherals v10
 
-Peripherals v10 extends [v9](mmio-v9.md) with a glyph plane, a hardware text layer over the 1024 × 768 raster ([ADR 0030](../../docs/adr/0030-glyph-plane.md)). The scanout draws cells from a cell map and glyph RAM, so the CPU never draws glyphs. [Bus memory v7](../bus/memory-v7.md) maps the two memories. Every other device, raster 0 and the [v2 text plane](mmio-v2.md#text-mode) keep their v9 contract.
+Peripherals v10 extends [v9](mmio-v9.md) with a glyph plane, a hardware text layer over the 1024 × 768 raster ([ADR 0030](../../docs/adr/0030-glyph-plane.md)). The scanout draws cells from a cell map and glyph RAM, so the CPU never draws glyphs. [Bus memory v7](../bus/memory-v7.md) maps the two memories. It also adds a Blitter completion interrupt and turns the Blitter's operand locks into waits ([Blitter signalling](#blitter-signalling)). Every other device, raster 0 and the [v2 text plane](mmio-v2.md#text-mode) keep their v9 contract.
 
 ## Memory
 
@@ -60,6 +60,33 @@ This adds a step to [v4 composition](mmio-v4.md#presentation-and-composition), a
 The palette entries are those in force for that row, after any display Copper palette moves. The glyph plane has no cursor: software draws one by changing a cell's colours. In raster 0 the glyph plane is never drawn, whatever GLYPH_CONTROL holds, and step 3 keeps the v2 text plane.
 
 **The scanout.** The model describes a block-RAM scanout. On each raster row, for each cell of the grid that row crosses, it makes one map read and one glyph-row read, then shifts out W pixels. While the latched enable bit is clear it makes no reads at all.
+
+## Blitter signalling
+
+This section changes the [v5 Blitter](mmio-v5.md#admission-and-timing) and the [v4 interrupt controller](mmio-v4.md) as [ADR 0030 §6](../../docs/adr/0030-glyph-plane.md#6-blitter-signalling) decides.
+
+**A completion interrupt.**
+- Interrupt source bit 7, BLIT, is set in the video tick of the edge on which an accepted blit retires: edge `start + BLIT_EDGES − 1`, or the START edge itself for an empty operation. A START that BLIT_STATUS reports as rejected sets nothing.
+- PENDING, ENABLE and ACK widen to 8 bits, so IRQ_MASK becomes `FF`. Bits 31:8 of PENDING and ENABLE read zero, and ENABLE and ACK ignore bits 31:8 of a write. Every other source keeps its v4 rules, and the IRQ level is still the nonzero test of PENDING & ENABLE after the device tick.
+- Guest headers name the bit `CONS32_IRQ_BLIT` (`0x80`).
+
+For example, a 64 × 64 copy from scratch with stride 64 into a draw page has BLIT_EDGES 8,736. With START on edge s, PENDING bit 7 is clear after the tick of edge s + 8,734 and set after the tick of edge s + 8,735, which is also the tick that makes BLIT_REMAINING zero.
+
+**Waits instead of errors.**
+- While a blit is active, an access that v5 answers with ERROR because of a Blitter operand lock instead waits. These are CPU writes to the blit's physical source surface, and CPU reads and writes to its physical destination, in every CPU window that resolves to that surface.
+- The device holds READY low for that access on every edge before the edge after the blit retires. On that edge the lock is gone (the locks remain in effect for the bus transaction of the completion edge, as in [v5 ordering](mmio-v5.md#same-edge-ordering-and-reset)), and the access completes with the behaviour it would have had on an idle Blitter: it reads or writes, or it meets another rule below.
+- The wait is the lock comparison the device already makes, answering not ready instead of ERROR. The CPU keeps the access latched with its wait count rising, as for any other not-ready reply.
+
+**A Blitter wait is not a refusal.** The v7 refusal row "Blitter source write or destination read/write during a blit, Locked" no longer applies, in either profile. A STORE, a LOAD, or a block or rectangle operation such as MOVEW or MOVER whose access meets a Blitter lock simply stalls on that access: no refusal is flagged, no fault is latched and no trap is taken. The [native v6](../isa/native-v6.md) block and rectangle refusal rules therefore never see a Blitter lock.
+
+**Locks that keep their v5 behaviour.** These are not the Blitter's, and they still answer at once with the v7 refusal, or ERROR under the legacy profile:
+- a draw page sealed by an accepted flip (Sealed);
+- tile and map RAM while the scene renderer is busy (Locked);
+- the active scene and display Copper banks (Locked).
+
+A write to a sealed draw page that is also the active blit's destination therefore waits for the blit and then meets the seal, unless a vertical blank on the completion edge has serviced the flip. A START or SUBMIT while the Blitter is busy still returns its v5 and v7 result: START reports result 1 in BLIT_STATUS, and SUBMIT is refused with Busy.
+
+**Interrupt latency.** A waiting access is one stalled microword, and the CPU takes interrupts only at native boundaries, so the worst interrupt delay grows by the blit's remaining edges, up to 1,579,040 for a full-page copy. Software that must bound it splits a blit into bands, as LIBGFX does ([ADR 0030 §6](../../docs/adr/0030-glyph-plane.md#6-blitter-signalling)).
 
 ## Reset
 

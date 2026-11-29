@@ -76,11 +76,11 @@ static void video_reset_clears_vram(uint8_t *state)
     assert(state[sample] == 0xa5);
 }
 
-static void irq_enable_seven_bits(uint8_t *state)
+static void irq_enable_eight_bits(uint8_t *state)
 {
     uint32_t enable = 0xf005a004;
     assert(cons32_devices_bus(state, CONS32_BUS_WRITE, enable, 0xffffffe5, 15) == CONS32_BUS_READY);
-    assert(cons32_devices_bus(state, CONS32_BUS_READ, enable, 0, 15) == (CONS32_BUS_READY | 0x65));
+    assert(cons32_devices_bus(state, CONS32_BUS_READ, enable, 0, 15) == (CONS32_BUS_READY | 0xe5));
 }
 
 static void video_word_validation(uint8_t *state)
@@ -111,7 +111,7 @@ void test_video_layout(void)
     assert(state != NULL);
     video_reset_values(state);
     video_reset_clears_vram(state);
-    irq_enable_seven_bits(state);
+    irq_enable_eight_bits(state);
     video_word_validation(state);
     free(state);
 }

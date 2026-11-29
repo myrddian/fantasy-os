@@ -107,10 +107,11 @@ static void framebuffer_access_uses_physical_surface(uint8_t *state)
     video_extension_write(state, VIDEO_BLIT_REMAINING, 1);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_SRC, VIDEO_SURFACE_1024_PAGE0);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_DST, VIDEO_SURFACE_SCRATCH);
-    assert(vwrite(state, hires, 19) == BUS_FAILURE);
+    /* Blitter operand locks wait, not ready (peripherals v10). */
+    assert(vwrite(state, hires, 19) == 0);
     assert(vread(state, hires) == (CONS32_BUS_READY | 18));
-    assert(vread(state, scratch) == BUS_FAILURE);
-    assert(vwrite(state, scratch, 19) == BUS_FAILURE);
+    assert(vread(state, scratch) == 0);
+    assert(vwrite(state, scratch, 19) == 0);
 }
 
 static void peek_no_side_effects(uint8_t *state)

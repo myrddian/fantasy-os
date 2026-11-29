@@ -21,9 +21,10 @@ static void copy_and_locks(uint8_t *state)
     expect_word(state, REG_BLIT_REMAINING, 72);
     expect_word(state, REG_BLIT_STATUS, 1);
     expect_word(state, SCRATCH, 0x000c0b00);
-    assert(vwrite(state, SCRATCH + 128, 0) == BUS_FAILURE);
-    assert(vwrite(state, MAP0 + 128, 0) == BUS_FAILURE);
-    assert(vread(state, MAP0 + 128) == BUS_FAILURE);
+    /* Operand locks wait, not ready, until the blit retires (peripherals v10). */
+    assert(vwrite(state, SCRATCH + 128, 0) == 0);
+    assert(vwrite(state, MAP0 + 128, 0) == 0);
+    assert(vread(state, MAP0 + 128) == 0);
     write_word(state, MAP1, 42);
     assert(vwrite(state, REG_SUBMIT, 1) == BUS_FAILURE);
     write_word(state, REG_BLIT_DST, MAP1);
@@ -33,7 +34,7 @@ static void copy_and_locks(uint8_t *state)
 
     tick(state, 71);
     expect_word(state, REG_BLIT_REMAINING, 1);
-    assert(vread(state, MAP0) == BUS_FAILURE);
+    assert(vread(state, MAP0) == 0);
     tick(state, 1);
     expect_word(state, REG_BLIT_REMAINING, 0);
     expect_word(state, REG_BLIT_STATUS, 0x10);

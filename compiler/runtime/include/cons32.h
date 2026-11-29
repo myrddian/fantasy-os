@@ -48,6 +48,7 @@
 #define CONS32_IRQ_ACK ((volatile uint32_t *)0xF005A008)
 #define CONS32_IRQ_SOUND (1u << 5)
 #define CONS32_IRQ_VBLANK (1u << 6)
+#define CONS32_IRQ_BLIT (1u << 7)
 
 /* Sound (v3): 2 MiB private sample RAM and 44,100 stereo frames per second. */
 #define CONS32_SOUND_SRAM_ADDR ((volatile uint32_t *)0xF005B000)

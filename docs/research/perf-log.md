@@ -90,3 +90,16 @@ The glyph plane's memories, registers and composition (ADR 0030 §1–§3). The 
 | `render_ns`, code not changed | 2,915,833 | 3,026,000 | 3,014,624 |
 
 Compose rose by about 3–4 %, but render, whose code this task did not touch, rose by as much, so most of that is host variance. Guest MHz stays inside the spread of the earlier entries.
+
+## 2026-11-29: glyph plane, after Task 2 (branch glyph-plane)
+
+The Blitter completion interrupt (source 7) and Blitter operand locks that wait instead of refusing (ADR 0030 §6). The lock comparison is the same one as before, now answering not ready, and retirement sets one more PENDING bit, so no change is expected. Each bench was run once on its own.
+
+**Emulator** (`make test-emulator-performance`). Last entry: duel 39.22 and panel 40.33.
+
+| Workload | Now | p99 frame work |
+| --- | ---: | ---: |
+| Robo-Soccer duel | 39.34 MHz | 7.16 ms |
+| 1024 × 768 panel | 40.21 MHz | 6.85 ms |
+
+**Video** (`make bench-video`), host nanoseconds: `compose_ns` 740,687, `copper_compose_ns` 769,000, `render_ns` 3,016,291, `blit_ns` 212,667 for 1,579,040 edges. All are within the spread of the Task 1 runs.

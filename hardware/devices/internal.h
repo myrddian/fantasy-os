@@ -40,9 +40,18 @@ uint64_t device_bus_reply(uint64_t reply, uint32_t profile, bool write, uint32_t
 
 #define TEXT_MODES UINT32_C(3)
 #define CURSOR_STYLE_RESET UINT32_C(0xfe03)
-#define IRQ_MASK UINT32_C(0x7f)
+#define IRQ_MASK UINT32_C(0xff)
 
-enum irq_source { IRQ_TIMER0, IRQ_TIMER1, IRQ_INPUT, IRQ_DISK, IRQ_MAIL, IRQ_SOUND, IRQ_VBLANK };
+enum irq_source {
+    IRQ_TIMER0,
+    IRQ_TIMER1,
+    IRQ_INPUT,
+    IRQ_DISK,
+    IRQ_MAIL,
+    IRQ_SOUND,
+    IRQ_VBLANK,
+    IRQ_BLIT
+};
 
 static inline uint32_t le_read(const uint8_t *data)
 {

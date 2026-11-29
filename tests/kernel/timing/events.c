@@ -22,12 +22,28 @@ static void doomed_frame(void)
     killed_frame_woke = true;
 }
 
+/* A timer tick may preempt a new task before it enters the event wait. */
+static void wait_until_blocked(int32_t id)
+{
+    KTaskInfo info;
+    uint32_t attempt;
+
+    for (attempt = 0; attempt < 4u; attempt++) {
+        TaskYield();
+        CHECK(TaskInfo(id, &info) == 0);
+        if (info.state == TASK_BLOCKED) {
+            return;
+        }
+    }
+    CHECK(false);
+}
+
 static void frame_waits(void)
 {
     int32_t dead = TaskSpawnFn(doomed_frame, "doomed-frame", TASK_SYSTEM, 1);
 
     CHECK(dead > 1);
-    TaskYield();
+    wait_until_blocked(dead);
     CHECK(TaskKill(dead) == 0);
     int32_t left = TaskSpawnFn(frame_one, "first-frame", TASK_SYSTEM, 1);
     int32_t right = TaskSpawnFn(frame_two, "second-frame", TASK_SYSTEM, 1);
@@ -71,7 +87,7 @@ static void sound_waits(void)
     int32_t doomed = TaskSpawnFn(doomed_sound_wait, "doomed-snd", TASK_SYSTEM, 1);
 
     CHECK(SoundWait(1) == KERR_BUSY && SoundWait(0) == KERR_INVALID && doomed > 1);
-    TaskYield();
+    wait_until_blocked(doomed);
     CHECK(sound_waiting && TaskKill(doomed) == 0);
     int32_t trapped = TaskSpawnFn(trapped_sound, "trapped-snd", TASK_SYSTEM, 1);
 

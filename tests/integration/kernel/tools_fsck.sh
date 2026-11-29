@@ -17,7 +17,6 @@ trap 'exit 1' HUP INT TERM
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"tools-fsck-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=50000000 # boot, the mount and loading /BIN/SHELL
 STEP_CLOCKS=10000000 # a usage error
 FSCK_CLOCKS=50000000 # loading FSCK and checking the disk, which takes about 25,000,000
 

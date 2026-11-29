@@ -1,0 +1,7 @@
+usage: cat [FILE...]
+
+Writes each file's bytes in order. With no file in a pipeline, copies
+its input to its output. The shell's standalone cat PATH also adds a
+newline if the file has none.
+
+Example: cat NOTES.TXT | grep -in todo

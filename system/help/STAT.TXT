@@ -1,0 +1,6 @@
+usage: stat PATH...
+
+Show each path's type, byte size, and FAT change stamp. The stamp is the
+version returned by MCP fs.stat and fs.read. Directories have size zero.
+
+Exits 0 when every path can be read or 1 if any path fails.

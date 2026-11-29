@@ -87,8 +87,7 @@ LispValue lisp_method_publish(LispWorld *world, const char *ignored, LispValue a
     if (closure != NULL) {
         lisp_store(world, &closure[0], body_value);
         closure[1] = 0;
-        lisp_store(world, &symbol[LISP_SYM_FUNCTION], value);
-        symbol[LISP_SYM_MACRO] = LISP_UNBOUND;
+        lisp_publish_function(world, name, value, false);
     }
     return name;
 }

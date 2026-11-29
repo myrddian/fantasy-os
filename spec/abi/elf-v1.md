@@ -162,7 +162,8 @@ The kernel is one program object ([ADR 0016](../../docs/adr/0016-memory-layout.m
 
 The **boot stage**, `boot/stage.c`, is a C32N v5 image, compiled with `--compile-all --isa=5` together with `kernel/elf.c`, `kernel/reloc.c` and the object's bytes as a C array (`scripts/words2c.sh`). The host loads it at 0. Let `T` be the RAM size. It runs these steps in order:
 
-1. Read `RAM_SIZE` ([peripherals v6](../devices/mmio-v6.md)).
+1. Read `RAM_SIZE` ([peripherals v6](../devices/mmio-v6.md)) and initialize the console.
+   Show progress before validation and relocation. The kernel continues at the resulting cursor.
 2. Parse the object as the kernel's loader does, and check that every undefined symbol is a layout name.
 3. Place the kernel below the [stack slots](../isa/native-v4.md#memory-layout), copy `.text` and `.data`, clear `.bss`, give every symbol its address and apply the relocations, by the same source as the program loader, `kernel/reloc.c`.
 4. Call `__cc_entry` at `__kernel_start` on the default stacks from the v4 memory layout. The kernel never returns.

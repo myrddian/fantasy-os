@@ -6,9 +6,10 @@
 #include <string.h>
 
 #if __CONS32_PROFILE__
-enum { FILE_BYTES = 1100 };
+enum { FILE_BYTES = 1100, READER_PAGES = 16, READER_BYTES = READER_PAGES * PAGE_SIZE };
 
 static const char filename[] = "/B.TXT"; /* Created by test_fat_files. */
+static const char reader_file[] = "/BIN/CC";
 static uint8_t file_data[FILE_BYTES];
 static const uint32_t parked_list[] = {0x20000003u, 0, 0, 0};
 static volatile uint32_t reader_base;
@@ -72,11 +73,34 @@ static bool busy_fallback(uint8_t *out)
 
 static void read_in_child(void)
 {
-    reader_base = PagesTake(1);
+    reader_base = PagesTake(READER_PAGES);
     if (reader_base != 0) {
-        FileRead(filename, (uint8_t *)reader_base, FILE_BYTES);
+        FileRead(reader_file, (uint8_t *)reader_base, READER_BYTES);
     }
     reader_returned = true;
+}
+
+/* The large read keeps its pin across a time slice, even if a sector finishes before
+ * SeqWait blocks. The child can yield earlier while its file chain is still validated. */
+static bool defer_reader_kill(int32_t task)
+{
+    for (uint32_t attempt = 0; attempt < 32u; attempt++) {
+        TaskYield();
+        kernel_lock();
+        uint32_t state = kernel_task_table[task].state;
+        bool pinned = disk_file_run_pinned(reader_base);
+        if (pinned && (state == TASK_BLOCKED || state == TASK_READY)) {
+            bool deferred = TaskKill(task) == 0 && kernel_task_table[task].state != TASK_FREE;
+            kernel_unlock();
+            return deferred;
+        }
+        kernel_unlock();
+        if (state == TASK_FREE || reader_returned) {
+            break;
+        }
+    }
+    TaskKill(task);
+    return false;
 }
 
 static bool kill_waiting_reader(void)
@@ -84,20 +108,12 @@ static bool kill_waiting_reader(void)
     if (!seq_system_available(SEQ_AUTH_DISK)) {
         return true;
     }
+    CHECK(FileSize(reader_file) >= (int32_t)READER_BYTES);
     reader_base = 0;
     reader_returned = false;
     int32_t task = TaskSpawnFn(&read_in_child, "disk reader", TASK_SYSTEM, 1);
     CHECK(task > 0);
-    TaskYield();
-    kernel_lock();
-    uint32_t state = kernel_task_table[task].state;
-    bool waiting = reader_base != 0 && disk_file_run_pinned(reader_base) &&
-                   (state == TASK_BLOCKED || state == TASK_READY);
-    /* A completion IRQ may already have made the reader ready, but it still holds the file
-     * lock and pin until its synchronous FileRead resumes and completes. */
-    bool deferred = waiting && TaskKill(task) == 0 && kernel_task_table[task].state != TASK_FREE;
-    kernel_unlock();
-    CHECK(deferred);
+    CHECK(defer_reader_kill(task));
     CHECK(TaskWait(task) == -1 && !reader_returned && !disk_file_run_pinned(reader_base));
     CHECK(*CONS32_DISK_STATUS == 0);
     return true;

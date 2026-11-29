@@ -149,4 +149,40 @@ static Bool ToolIsDir(const U8 *path)
     return FileStat(path, &stat) == 0 && stat.is_dir;
 }
 
+// Parses a decimal or 0x hex number into *value. Returns false for no digits, a stray byte or a
+// number past 32 bits.
+static Bool ToolNumber(const U8 *text, U32 *value)
+{
+    U32 base = 10;
+    U32 result = 0;
+
+    if (text[0] == '0' && (text[1] == 'x' || text[1] == 'X')) {
+        base = 16;
+        text += 2;
+    }
+    if (*text == 0) {
+        return false;
+    }
+    for (; *text != 0; text++) {
+        U32 digit;
+        U32 c = *text;
+
+        if (c >= '0' && c <= '9') {
+            digit = c - '0';
+        } else if (base == 16 && c >= 'a' && c <= 'f') {
+            digit = c - 'a' + 10;
+        } else if (base == 16 && c >= 'A' && c <= 'F') {
+            digit = c - 'A' + 10;
+        } else {
+            return false;
+        }
+        if (result > (0xFFFFFFFFu - digit) / base) {
+            return false;
+        }
+        result = result * base + digit;
+    }
+    *value = result;
+    return true;
+}
+
 #endif

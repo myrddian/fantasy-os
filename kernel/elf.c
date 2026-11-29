@@ -262,8 +262,9 @@ static int32_t check_text_and_links(const ElfObject *object, uint8_t *scratch, u
     return result;
 }
 
-/* Checks the size bytes at file. The temporary maps do not survive the parse. */
-int32_t elf_parse(uint8_t *file, uint32_t size, ElfObject *object, uint8_t *scratch,
+/* Validates an inspectable object, including library objects. The temporary maps do not
+ * survive the parse. The loader also requires an executable entry. */
+int32_t elf_inspect(uint8_t *file, uint32_t size, ElfObject *object, uint8_t *scratch,
                   uint32_t scratch_size)
 {
     uint32_t shoff;
@@ -280,10 +281,15 @@ int32_t elf_parse(uint8_t *file, uint32_t size, ElfObject *object, uint8_t *scra
     if (result == 0) {
         result = check_text_and_links(object, scratch, scratch_size);
     }
-    if (result == 0 && !is_program(object)) {
-        result = KERR_NOT_PROGRAM;
-    }
     return result;
+}
+
+int32_t elf_parse(uint8_t *file, uint32_t size, ElfObject *object, uint8_t *scratch,
+                  uint32_t scratch_size)
+{
+    int32_t result = elf_inspect(file, size, object, scratch, scratch_size);
+
+    return result == 0 && !is_program(object) ? KERR_NOT_PROGRAM : result;
 }
 
 /* The words of a section that elf_parse accepted. */

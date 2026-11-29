@@ -106,9 +106,19 @@ static void say_stopped(int32_t result)
 
 void kernel_run_session(void)
 {
+    bool workspace_available = workspace_init();
+
+    console_print("boot: starting session\n");
     read_config();
+    if (workspace_available) {
+        console_print("boot: guest workspace interface ready\n");
+    }
+    console_print("boot: launching %s\n", SessionPath());
     if (strcmp(SessionPath(), SHELL_PATH) != 0) {
         say_fallback(SessionPath(), kernel_supervise(SessionPath(), SUPERVISE_QUICK_ENDS));
     }
     say_stopped(kernel_supervise(SHELL_PATH, 0));
+    if (workspace_available) {
+        task_serve_workspace();
+    }
 }

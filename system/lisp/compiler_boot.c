@@ -44,38 +44,11 @@ static bool parse_forms(LispWorld *world, const char *source, LispValue *forms, 
     return world->error == NULL;
 }
 
-static LispValue compiler_call(LispWorld *world, LispValue forms)
-{
-    LispValue compiler = lisp_intern(world, "%CC-COMPILE", 11);
-    LispValue quote = lisp_intern(world, "QUOTE", 5);
-    if (world->error != NULL || !lisp_reserve(world, 4, 0)) {
-        return LISP_NIL;
-    }
-    LispValue values = lisp_cons(world, forms, LISP_NIL);
-    LispValue argument = lisp_cons(world, quote, values);
-    LispValue arguments = lisp_cons(world, argument, LISP_NIL);
-    LispValue call = lisp_cons(world, compiler, arguments);
-    return lisp_eval(world, call, LISP_NIL, 0);
-}
-
-static bool compile(LispWorld *world, LispValue forms, ModuleBuffer *out)
-{
-    LispValue emission = compiler_call(world, forms);
-    if (world->error != NULL) {
-        return false;
-    }
-    if (!module_encode(world, emission, out)) {
-        lisp_error(world, "program-error: bad or oversized native compiler output");
-        return false;
-    }
-    return true;
-}
-
 static bool rebuild(LispWorld *world, LispValue forms, ModuleBuffer *b1, ModuleBuffer *b2)
 {
     cons32_puts("Lisp compiler: interpreting the source seed\n");
     uint32_t start = TimeMs();
-    if (!compile(world, forms, b1)) {
+    if (!lisp_compile_forms(world, forms, b1)) {
         return false;
     }
     LispModule *first = lisp_module_install(world, b1);
@@ -84,7 +57,7 @@ static bool rebuild(LispWorld *world, LispValue forms, ModuleBuffer *b1, ModuleB
     }
     Print("Lisp compiler B1: %u bytes, %u ms guest\n", b1->size, TimeMs() - start);
     start = TimeMs();
-    if (!compile(world, forms, b2)) {
+    if (!lisp_compile_forms(world, forms, b2)) {
         return false;
     }
     if (first->native_entries == 0 || b1->size != b2->size ||
@@ -174,7 +147,7 @@ bool lisp_host_compile_module(LispWorld *world, const char *path, bool app, Modu
     world->cold_compiling = true;
     world->loading_seed = app;
     bool ok = lisp_root_push(world, &forms, 1) && parse_forms(world, source, &forms, path == NULL) &&
-              (!app || lisp_host_wrap_application(world, &forms)) && compile(world, forms, out);
+              (!app || lisp_host_wrap_application(world, &forms)) && lisp_compile_forms(world, forms, out);
     world->loading_seed = false;
     world->cold_compiling = false;
     lisp_root_restore(world, mark);
@@ -193,7 +166,7 @@ static bool compile_source(LispWorld *world, const char *path, const char *cache
     LispValue forms = LISP_NIL;
     ModuleBuffer output = {0};
     bool ok = lisp_root_push(world, &forms, 1) && parse_forms(world, source, &forms, false) &&
-              compile(world, forms, &output) && lisp_module_install(world, &output) != NULL;
+              lisp_compile_forms(world, forms, &output) && lisp_module_install(world, &output) != NULL;
     if (ok && cache != NULL && FileWrite(cache, output.bytes, output.size) != 0) {
         lisp_error(world, "file-error: cannot save compiled Lisp library");
         ok = false;

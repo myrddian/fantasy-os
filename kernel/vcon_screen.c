@@ -70,14 +70,19 @@ static void blank_screen_span(int32_t x, int32_t y)
     }
 }
 
-/* The system console is shown at boot, in text mode, and painted at once. */
+/* Adopt the boot stage's text screen without discarding its progress messages. */
 void vcon_screen_init(void)
 {
+    VConsole *c = vcon_get(VCON_SYSTEM);
+    uint32_t cursor = *CONS32_CURSOR;
+    int32_t x = (int32_t)(cursor & 0xFFu);
+    int32_t y = (int32_t)((cursor >> 8) & 0xFFu);
+
+    copy_words((uint32_t *)c->cells, screen_row(0), ROW_WORDS * CONS32_TEXT_ROWS);
+    vcon_goto(c, x, y);
     *CONS32_MODE = 1;
-    vcon_show(vcon_get(VCON_SYSTEM));
-    while (VCON_REPAINT_PENDING()) {
-        vcon_repaint_step();
-    }
+    vcon_show(c);
+    vcon_repaint_row = CONS32_TEXT_ROWS; /* the grid already matches the screen */
 }
 
 int32_t vcon_shown(void)

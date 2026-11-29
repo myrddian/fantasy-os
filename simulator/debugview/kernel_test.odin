@@ -16,7 +16,7 @@ KERNEL_INFO_CLOCKS :: 38_000_000
 
 // A full boot reaches the shell.
 @(private)
-BOOT_CLOCKS :: 48_000_000
+BOOT_CLOCKS :: 60_000_000
 
 @(test)
 kernel_view_of_the_booted_kernel :: proc(t: ^testing.T) {
@@ -110,10 +110,19 @@ debugging_does_not_change_the_run :: proc(t: ^testing.T) {
 		machine.run_clocks(&straight, u32(min(remaining, machine.MAX_CLOCKS)))
 	}
 	parked := machine.inspect(&straight)
+	// A timer interrupt can wake the idle task at the end of the boot budget.
+	for _ in 0..<256 {
+		if parked.phase == .Interrupt_Wait {
+			break
+		}
+		machine.run_clocks(&straight, machine.MAX_CLOCKS)
+		parked = machine.inspect(&straight)
+	}
 	if !testing.expect_value(t, parked.phase, bindings.Phase.Interrupt_Wait) {
 		return
 	}
 	target := parked.native.ir_address
+	final_clock := parked.clocks
 
 	system: machine.Machine
 	if !open_image(t, &system, KERNEL_IMAGE, with_disk = true) {
@@ -152,11 +161,13 @@ debugging_does_not_change_the_run :: proc(t: ^testing.T) {
 	testing.expect_value(t, system.breakpoints.count, 0)
 	resume(&v)
 	clocks := machine.inspect(&system).clocks
-	testing.expect(t, clocks < BOOT_CLOCKS)
-	testing.expect_value(t, advance(&v, u32(BOOT_CLOCKS - clocks)), Stop.Budget)
+	if !testing.expect(t, clocks < final_clock) {
+		return
+	}
+	testing.expect_value(t, advance(&v, u32(final_clock - clocks)), Stop.Budget)
 
 	testing.expect(t, machine.inspect(&system) == machine.inspect(&straight))
-	testing.expect_value(t, machine.inspect(&system).clocks, BOOT_CLOCKS)
+	testing.expect_value(t, machine.inspect(&system).clocks, final_clock)
 	testing.expect(t, slice.equal(system.ram, straight.ram))
 }
 

@@ -11,9 +11,9 @@ profile_tools :: proc(empty: Schema) -> [PROFILE_TOOL_COUNT]Tool {
 	page := object_schema()
 	page.properties["from_opcode"] = {type = "integer", minimum = 0, maximum = machine.PROFILE_OPCODE_COUNT - 1}
 	return {
-		{"profile_start", "Start counting native dispatches and the clocks between them.", empty},
-		{"profile_read", "Read a page of native profile counters without advancing the CPU.", page},
-		{"profile_stop", "Freeze the native profile and return a page of its counters.", page},
+		{"profile_start", "Start a native dispatch and clock profile.", empty},
+		{"profile_read", "Read native profile counters.", page},
+		{"profile_stop", "Stop and read the native profile.", page},
 	}
 }
 

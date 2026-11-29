@@ -89,6 +89,16 @@ const KExport kernel_exports[] = {
     { "SeqPublish", &SeqPublish },
     { "SeqFinish", &SeqFinish },
 #endif
+    { "KernelRelease", &KernelRelease },
+    { "PipeCreate", &PipeCreate },
+    { "PipeClose", &PipeClose },
+    { "TaskRunPipe", &TaskRunPipe },
+    { "PipeStart", &PipeStart },
+    { "PipeWait", &PipeWait },
+    { "PipeInput", &PipeInput },
+    { "TaskRunArgs", &TaskRunArgs },
+    { "PipeToFile", &PipeToFile },
+    { "PipeOutput", &PipeOutput },
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

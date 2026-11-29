@@ -7,6 +7,9 @@ import "cons32:simulator/machine"
 
 @(private)
 desktop_shared_tool :: proc(name: string) -> bool {
+	if fs_tool(name) || disk_tool(name) || name == GUEST_RUN_TOOL || workbench_tool(name) {
+		return true
+	}
 	switch name {
 	case "console_read", "console_type", "cpu_inspect", "video_inspect", "sequencer_state", "glyph_read",
 	     "task_list", "symbol_lookup", "crash_report", "breakpoint_set", "breakpoint_clear", "memory_read", "stack_read",
@@ -16,7 +19,7 @@ desktop_shared_tool :: proc(name: string) -> bool {
 	return false
 }
 
-list_desktop_tools :: proc(call: Reply, shared: []Tool, empty: Schema) -> bool {
+list_desktop_tools :: proc(call: Reply, shared: []Tool, empty: Schema, cursor: string) -> bool {
 	tools: [TOOL_COUNT + 4]Tool
 	count := 0
 	for tool in shared {
@@ -32,16 +35,29 @@ list_desktop_tools :: proc(call: Reply, shared: []Tool, empty: Schema) -> bool {
 		{"step_native", "Advance to the next native dispatch edge and leave the desktop paused.", empty},
 	}
 	copy(tools[count:], controls[:])
-	return reply(call, struct { tools: []Tool }{tools[:count + len(controls)]})
+	return tools_page(call, tools[:count + len(controls)], cursor)
 }
 
 call_desktop_tool :: proc(
 	view: ^debugview.Debug_View,
+	pending: ^Pending_FS,
 	call: Reply,
 	name: string,
 	arguments: json.Object,
 ) -> bool {
 	system := view.machine
+	if fs_tool(name) {
+		return call_fs_tool(system, pending, view.paused, call, name, arguments)
+	}
+	if disk_tool(name) {
+		return call_disk_tool(system, call, name, arguments)
+	}
+	if name == GUEST_RUN_TOOL {
+		return call_guest_run(system, pending, view.paused, call, arguments)
+	}
+	if workbench_tool(name) {
+		return call_workbench(system, pending, view.paused, call, name, arguments)
+	}
 	switch name {
 	case "machine_status", "machine_pause", "machine_resume", "step_native":
 		return desktop_control(view, call, name, arguments)

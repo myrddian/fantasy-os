@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define LINE_MAX 72 // the longest command line, so the prompt and the line fit on one row
+#define LINE_MAX 512
 #define ARGS_MAX (LINE_MAX / 2 + 1) // every word a line can hold
 
 class Command {
@@ -20,6 +20,7 @@ class Command {
     I32 min_args;
     I32 max_args;
     U0 (*run)(I32 argc, U8 **argv);
+    Bool native_form; // Options and operands beyond the built-in form use the packaged program.
 };
 
 // shell.HC: errors and arguments.
@@ -36,7 +37,6 @@ static U0 CmdMkdir(I32 argc, U8 **argv);
 static U0 CmdRm(I32 argc, U8 **argv);
 
 // tasks.HC
-static U0 CmdRun(I32 argc, U8 **argv);
 static U0 CmdPs(I32 argc, U8 **argv);
 static U0 CmdKill(I32 argc, U8 **argv);
 

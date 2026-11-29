@@ -1,4 +1,5 @@
 #include "reader.h"
+#include "source.h"
 
 static LispValue read_form(Reader *reader, uint32_t depth);
 
@@ -164,12 +165,15 @@ static LispValue read_form(Reader *reader, uint32_t depth)
     }
 }
 
-bool lisp_read_next(LispWorld *world, const char **source, LispValue *value)
+bool lisp_read_located(LispWorld *world, const char **source, LispValue *value, const char **start)
 {
     Reader reader;
     reader.world = world;
     reader.cursor = *source;
     skip_space(&reader);
+    if (start != NULL) {
+        *start = reader.cursor;
+    }
     if (*reader.cursor == 0 || world->error != NULL) {
         *source = reader.cursor;
         *value = LISP_EOF;
@@ -178,6 +182,11 @@ bool lisp_read_next(LispWorld *world, const char **source, LispValue *value)
     *value = read_form(&reader, 0);
     *source = reader.cursor;
     return world->error == NULL;
+}
+
+bool lisp_read_next(LispWorld *world, const char **source, LispValue *value)
+{
+    return lisp_read_located(world, source, value, NULL);
 }
 
 bool lisp_read(LispWorld *world, const char *source, LispValue *value)

@@ -35,6 +35,8 @@ responses=$(
 {"jsonrpc":"2.0","id":28,"method":"tools/call","params":{"name":"sequencer_state","arguments":{}}}
 {"jsonrpc":"2.0","id":29,"method":"tools/call","params":{"name":"sequencer_state","arguments":{"channel":0}}}
 {"jsonrpc":"2.0","id":30,"method":"tools/call","params":{"name":"cpu_inspect"}}
+{"jsonrpc":"2.0","id":31,"method":"tools/list","params":{"cursor":"30"}}
+{"jsonrpc":"2.0","id":32,"method":"tools/list","params":{"cursor":"29"}}
 REQUESTS
         awk 'BEGIN { for (i=0;i<40;i++) printf "["; for (i=0;i<40;i++) printf "]"; print "" }'
         awk 'BEGIN { for (i=0;i<17000;i++) printf "x"; print "" }'
@@ -43,7 +45,7 @@ REQUESTS
 )
 
 printf '%s\n' "$responses" | jq -e -s '
-    length == 33 and
+    length == 35 and
     all(.[]; tojson | length <= 8192) and
     all(.[]; .jsonrpc == "2.0") and
     (map(select(.id != null)) | map({key: (.id|tostring), value: .}) | from_entries) as $r |
@@ -58,7 +60,12 @@ printf '%s\n' "$responses" | jq -e -s '
          "console_type", "console_read", "sequencer_state", "video_inspect", "memory_read", "memory_write", "step_native",
          "breakpoint_set", "breakpoint_clear", "run_until", "stack_read", "sound_inspect", "sound_measure",
          "crash_report", "task_list", "symbol_lookup", "profile_start", "profile_read", "profile_stop",
-         "glyph_read"]) and
+         "glyph_read", "fs.list", "fs.read"]) and
+    ($r["4"].result.nextCursor == "30") and
+    ($r["31"].result.tools | map(.name) ==
+        ["fs.write", "fs.stat", "fs.mkdir", "disk.status", "disk.checkpoint", "guest.run", "fs.search", "elf.inspect"]) and
+    ($r["31"].result.nextCursor == null) and
+    ($r["32"].error.code == -32602) and
     ($r["4"].result.tools[8].inputSchema ==
         {type: "object", required: ["text"], additionalProperties: false,
          properties: {text: {type: "string"}}}) and

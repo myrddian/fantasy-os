@@ -1,4 +1,16 @@
 #include "vcon.h"
+#include "pipe.h"
+
+#include <string.h>
+
+static void capture_output(VConsole *c, const uint8_t *bytes, uint32_t length)
+{
+    uint32_t left = c->capture_capacity - c->capture_length;
+    uint32_t count = length < left ? length : left;
+    memcpy(c->capture + c->capture_length, bytes, count);
+    c->capture_length += count;
+    c->capture_truncated = c->capture_truncated || count < length;
+}
 
 /* Writes to a console's grid (spec/abi/kernel-v5.md#console-output), which behave on any console
  * as the runtime's console behaves on the screen. The rows form a ring from row top, so a scroll
@@ -151,6 +163,9 @@ uint32_t vcon_write(VConsole *c, const uint8_t *s, uint32_t n, bool string, bool
     c->screen_at = screen;
     c->cursor_x = x;
     c->changes += i;
+    if (c->capture != NULL) {
+        capture_output(c, s, i);
+    }
     if (c->shown) {
         *CONS32_CURSOR = (uint32_t)x | ((uint32_t)c->cursor_y << 8);
     }
@@ -170,11 +185,16 @@ void vcon_put(VConsole *c, uint8_t ch)
 void cons32_putc(int c)
 {
     uint8_t ch = (uint8_t)c;
+    Task *task = sched_running;
     VConsole *con;
     int32_t x;
 
+    if (task->pipe_output != NULL) {
+        pipe_write(&ch, 1, false);
+        return;
+    }
     kernel_lock();
-    con = vcon_caller();
+    con = task->vcon;
     x = con->cursor_x;
     if (ch < ' ' || x + 1 >= con->width) {
         vcon_write(con, &ch, 1, false, NULL);
@@ -184,6 +204,9 @@ void cons32_putc(int c)
         con->at += VCON_CELL_BYTES;
         con->cursor_x = x + 1;
         con->changes++;
+        if (con->capture != NULL) {
+            capture_output(con, &ch, 1);
+        }
         if (x < con->screen_end) {
 #if __CONS32_PROFILE__
             if (vcon_seq_row == con->cursor_y) {

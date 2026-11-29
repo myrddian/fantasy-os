@@ -135,11 +135,15 @@ static bool active_blit_valid(const uint8_t *state, uint32_t edges, uint32_t fro
     uint32_t source = video_extension_read(state, VIDEO_BLIT_ACTIVE_SRC);
     uint32_t destination = video_extension_read(state, VIDEO_BLIT_ACTIVE_DST);
     uint32_t command = video_extension_read(state, VIDEO_BLIT_ACTIVE_COMMAND);
-    uint32_t operation = command & 3;
+    uint32_t operation = command & 7;
     if (source > VIDEO_SURFACE_SCRATCH || destination > VIDEO_SURFACE_SCRATCH ||
         destination == VIDEO_SURFACE_NONE || destination == VIDEO_SURFACE_640_DIRECT ||
         destination == VIDEO_SURFACE_1024_DIRECT || operation == 0 ||
-        (command & ~UINT32_C(0xff33))) {
+        operation > VIDEO_BLIT_EXPAND || (command & ~UINT32_C(0x7ff37))) {
+        return false;
+    }
+
+    if (operation != VIDEO_BLIT_EXPAND && (command >> 16) != 0) {
         return false;
     }
 
@@ -155,6 +159,7 @@ static bool active_blit_valid(const uint8_t *state, uint32_t edges, uint32_t fro
         .height = size >> 16,
         .operation = (enum video_blit_operation)operation,
         .mode = (command >> 4) & 3,
+        .source_shift = (command >> 16) & 7,
     };
     if (!private_surface_is_draw_page(blit.source.surface, front) ||
         !private_surface_is_draw_page(blit.destination.surface, front) ||
@@ -165,8 +170,8 @@ static bool active_blit_valid(const uint8_t *state, uint32_t edges, uint32_t fro
         if (source != VIDEO_SURFACE_NONE || blit.source.offset != 0 || blit.source.stride != 0) {
             return false;
         }
-    } else if (!video_blit_operand_fits(blit.source, blit.width, blit.height) ||
-               (blit.source.stride != blit.destination.stride && video_blit_overlap(&blit))) {
+    } else if (!video_blit_operand_fits(blit.source, video_blit_source_width(&blit), blit.height) ||
+               video_blit_overlap_refused(&blit)) {
         return false;
     }
     return video_blit_cost(&blit) == edges;

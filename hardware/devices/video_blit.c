@@ -28,7 +28,7 @@ uint32_t video_blit_cost(const VideoBlit *blit)
         transfers *= 2;
     }
     if (blit->operation != VIDEO_BLIT_FILL) {
-        transfers += operand_transfers(blit->source, blit->width, blit->height);
+        transfers += operand_transfers(blit->source, video_blit_source_width(blit), blit->height);
     }
     return 32 + 8 * blit->height + 2 * transfers;
 }
@@ -45,6 +45,24 @@ static void copy_keyed_row(const uint8_t *source, uint8_t *destination, uint32_t
     }
 }
 
+static void replace_row(const VideoBlit *blit, uint8_t *destination, const uint8_t *source,
+                        bool reverse)
+{
+    switch (blit->operation) {
+    case VIDEO_BLIT_COPY:
+        memmove(destination, source, blit->width);
+        break;
+    case VIDEO_BLIT_FILL:
+        memset(destination, blit->color, blit->width);
+        break;
+    case VIDEO_BLIT_COLOR_KEY:
+        copy_keyed_row(source, destination, blit->width, blit->color, reverse);
+        break;
+    default:
+        break;
+    }
+}
+
 static void transfer(uint8_t *state, const VideoBlit *blit)
 {
     const uint8_t *source =
@@ -57,20 +75,12 @@ static void transfer(uint8_t *state, const VideoBlit *blit)
         uint32_t index = reverse ? blit->height - 1 - row : row;
         const uint8_t *source_row = source + index * blit->source.stride;
         uint8_t *destination_row = destination + index * blit->destination.stride;
-        if (blit->mode != VIDEO_BLIT_LOGIC_REPLACE) {
+        if (blit->operation == VIDEO_BLIT_EXPAND) {
+            video_blit_expand_row(blit, destination_row, source_row);
+        } else if (blit->mode != VIDEO_BLIT_LOGIC_REPLACE) {
             video_blit_logic_row(blit, destination_row, source_row, reverse);
-            continue;
-        }
-        switch (blit->operation) {
-        case VIDEO_BLIT_COPY:
-            memmove(destination_row, source_row, blit->width);
-            break;
-        case VIDEO_BLIT_FILL:
-            memset(destination_row, blit->color, blit->width);
-            break;
-        case VIDEO_BLIT_COLOR_KEY:
-            copy_keyed_row(source_row, destination_row, blit->width, blit->color, reverse);
-            break;
+        } else {
+            replace_row(blit, destination_row, source_row, reverse);
         }
     }
 }
@@ -95,8 +105,8 @@ static void admit(uint8_t *state, const VideoBlit *blit)
     video_extension_write(state, VIDEO_BLIT_ACTIVE_DST_STRIDE, blit->destination.stride);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_SIZE, (blit->height << 16) | blit->width);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_COMMAND,
-                          ((uint32_t)blit->color << 8) | ((uint32_t)blit->mode << 4) |
-                              (uint32_t)blit->operation);
+                          ((uint32_t)blit->source_shift << 16) | ((uint32_t)blit->color << 8) |
+                              ((uint32_t)blit->mode << 4) | (uint32_t)blit->operation);
 
     /* Operand locks and page selection hide the full reference-model result until retirement. */
     transfer(state, blit);
@@ -104,14 +114,17 @@ static void admit(uint8_t *state, const VideoBlit *blit)
 
 uint64_t video_blit_start(uint8_t *state, uint32_t value)
 {
-    if (value < VIDEO_BLIT_COPY || value > VIDEO_BLIT_COLOR_KEY) {
+    if (value < VIDEO_BLIT_COPY || value > VIDEO_BLIT_EXPAND) {
         return BUS_REFUSAL(VALUE);
     }
 
+    uint32_t mode = video_read(state, VIDEO_BLIT_MODE);
     VideoBlit blit = {
         .operation = (enum video_blit_operation)value,
         .color = (uint8_t)video_extension_read(state, VIDEO_BLIT_COLOR),
-        .mode = (uint8_t)(video_read(state, VIDEO_BLIT_MODE) & 3),
+        .mode = (uint8_t)(mode & 3),
+        .background = (uint8_t)(mode >> 8),
+        .transparent = (mode >> 16 & 1) != 0,
     };
     enum video_blit_result result;
     if (video_blit_busy(state)) {

@@ -7,6 +7,7 @@ enum video_blit_operation {
     VIDEO_BLIT_COPY = 1,
     VIDEO_BLIT_FILL,
     VIDEO_BLIT_COLOR_KEY,
+    VIDEO_BLIT_EXPAND,
 };
 
 enum video_blit_result {
@@ -33,6 +34,10 @@ typedef struct {
     enum video_blit_operation operation;
     uint8_t color;
     uint8_t mode;
+    /* Expand only: the source bit shift of a left-clipped row and BLIT_MODE's background. */
+    uint8_t source_shift;
+    uint8_t background;
+    bool transparent;
 } VideoBlit;
 
 #define VIDEO_BLIT_MIN_EDGES UINT32_C(42)
@@ -46,6 +51,15 @@ typedef struct {
 #define VIDEO_BLIT_LOGIC_AND 2
 #define VIDEO_BLIT_LOGIC_OR 3
 
+/* The width in bytes of the source rectangle: ceil((shift + W) / 8) for expand, W otherwise. */
+static inline uint32_t video_blit_source_width(const VideoBlit *blit)
+{
+    if (blit->operation == VIDEO_BLIT_EXPAND) {
+        return (blit->source_shift + blit->width + 7) / 8;
+    }
+    return blit->width;
+}
+
 static inline bool video_blit_busy(const uint8_t *state)
 {
     return video_extension_read(state, VIDEO_BLIT_REMAINING) != 0;
@@ -53,6 +67,8 @@ static inline bool video_blit_busy(const uint8_t *state)
 
 bool video_blit_operand_fits(VideoBlitOperand operand, uint32_t width, uint32_t height);
 bool video_blit_overlap(const VideoBlit *blit);
+/* Intersecting intervals that v5 refuses: unequal strides, or any stride for expand. */
+bool video_blit_overlap_refused(const VideoBlit *blit);
 enum video_blit_result video_blit_resolve(const uint8_t *state, VideoBlit *blit);
 uint32_t video_blit_cost(const VideoBlit *blit);
 /* The logic stage: the byte to write, from the byte already there and the incoming one. */
@@ -60,6 +76,8 @@ uint8_t video_blit_logic(uint32_t mode, uint8_t old, uint8_t incoming);
 /* Writes one row through the logic stage, in the order that keeps an overlapping move exact. */
 void video_blit_logic_row(const VideoBlit *blit, uint8_t *destination, const uint8_t *source,
                           bool reverse);
+/* Expands one row of 1-bit source into destination bytes through the logic stage. */
+void video_blit_expand_row(const VideoBlit *blit, uint8_t *destination, const uint8_t *source);
 uint64_t video_blit_start(uint8_t *state, uint32_t value);
 void video_blit_tick(uint8_t *state);
 

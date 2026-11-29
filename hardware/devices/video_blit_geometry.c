@@ -45,7 +45,15 @@ bool video_blit_overlap(const VideoBlit *blit)
         return false;
     }
     return blit->source.offset < rectangle_end(blit->destination, blit->width, blit->height) &&
-           blit->destination.offset < rectangle_end(blit->source, blit->width, blit->height);
+           blit->destination.offset <
+               rectangle_end(blit->source, video_blit_source_width(blit), blit->height);
+}
+
+bool video_blit_overlap_refused(const VideoBlit *blit)
+{
+    bool ordered = blit->operation != VIDEO_BLIT_EXPAND &&
+                   blit->source.stride == blit->destination.stride;
+    return !ordered && video_blit_overlap(blit);
 }
 
 static BlitInput read_input(const uint8_t *state, bool destination)
@@ -111,6 +119,20 @@ static bool destination_sealed(const uint8_t *state, enum video_surface surface)
     return (pending & (1u << (width == CONS32_HIRES_WIDTH))) != 0;
 }
 
+/* Expand's retained source starts at the byte holding the first retained column. The bits that
+ * precede it in that byte are the shift, and the width in bytes covers them. */
+static bool resolve_source(BlitInput input, Video_Box box, VideoBlit *blit)
+{
+    if (blit->operation != VIDEO_BLIT_EXPAND) {
+        return resolve_operand(input, box, &blit->source);
+    }
+
+    blit->source_shift = (uint8_t)(box.left & 7);
+    int32_t first = box.left >> 3;
+    Video_Box bytes = {first, box.top, first + (int32_t)video_blit_source_width(blit), box.bottom};
+    return resolve_operand(input, bytes, &blit->source);
+}
+
 enum video_blit_result video_blit_resolve(const uint8_t *state, VideoBlit *blit)
 {
     bool copy = blit->operation != VIDEO_BLIT_FILL;
@@ -120,7 +142,9 @@ enum video_blit_result video_blit_resolve(const uint8_t *state, VideoBlit *blit)
     }
     BlitInput destination = read_input(state, true);
     enum video_surface surface = destination.operand.surface;
-    if ((copy && source.operand.surface == VIDEO_SURFACE_NONE) || surface == VIDEO_SURFACE_NONE ||
+    bool expand = blit->operation == VIDEO_BLIT_EXPAND;
+    if ((copy && source.operand.surface == VIDEO_SURFACE_NONE) ||
+        (expand && raster_width(source.operand.surface)) || surface == VIDEO_SURFACE_NONE ||
         surface == VIDEO_SURFACE_640_DIRECT || surface == VIDEO_SURFACE_1024_DIRECT) {
         return VIDEO_BLIT_INVALID_SURFACE;
     }
@@ -128,8 +152,10 @@ enum video_blit_result video_blit_resolve(const uint8_t *state, VideoBlit *blit)
     uint32_t size = video_extension_read(state, VIDEO_BLIT_SIZE);
     uint32_t width = size & 0xffff;
     uint32_t height = size >> 16;
+    uint32_t source_width = expand ? (width + 7) / 8 : width;
     if (!width || width > CONS32_HIRES_WIDTH || !height || height > CONS32_HIRES_HEIGHT ||
-        (copy && !input_format_valid(source, width)) || !input_format_valid(destination, width)) {
+        (copy && !input_format_valid(source, source_width)) ||
+        !input_format_valid(destination, width)) {
         return VIDEO_BLIT_INVALID_GEOMETRY;
     }
 
@@ -138,11 +164,11 @@ enum video_blit_result video_blit_resolve(const uint8_t *state, VideoBlit *blit)
     if (box.left < box.right && box.top < box.bottom) {
         blit->width = (uint32_t)(box.right - box.left);
         blit->height = (uint32_t)(box.bottom - box.top);
-        if ((copy && !resolve_operand(source, box, &blit->source)) ||
+        if ((copy && !resolve_source(source, box, blit)) ||
             !resolve_operand(destination, box, &blit->destination)) {
             return VIDEO_BLIT_INVALID_GEOMETRY;
         }
-        if (blit->source.stride != blit->destination.stride && video_blit_overlap(blit)) {
+        if (video_blit_overlap_refused(blit)) {
             return VIDEO_BLIT_INVALID_OVERLAP;
         }
     }

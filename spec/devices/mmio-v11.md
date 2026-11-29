@@ -1,6 +1,6 @@
 # CONS-32 peripherals v11
 
-Peripherals v11 extends [v10](mmio-v10.md) with Blitter v2 ([ADR 0031](../../docs/adr/0031-blitter-v2.md)): a second video register page and destination logic modes. Later tasks of the ADR add expand, line, the queue, the Copper targets and raster regions to this document. This revision defines the register page, BLIT_MODE and the logic modes, and everything else keeps its v10 contract, including every v5 Blitter rule that this document does not change.
+Peripherals v11 extends [v10](mmio-v10.md) with Blitter v2 ([ADR 0031](../../docs/adr/0031-blitter-v2.md)): a second video register page and destination logic modes. The expand operation (START 4) is defined below. Later tasks of the ADR add line, the queue, the Copper targets and raster regions to this document. This revision defines the register page, BLIT_MODE, the logic modes and expand, and everything else keeps its v10 contract, including every v5 Blitter rule that this document does not change.
 
 ## The register page
 
@@ -18,8 +18,8 @@ A read returns the value last written. The [Blitter](mmio-v5.md#blitter) reads B
 | --- | --- |
 | 1:0 | Destination logic: 0 replace, 1 XOR, 2 AND, 3 OR |
 | 7:2 | Reserved, written as zero |
-| 15:8 | Expansion background colour. Used by the expand operation of a later task. Stored and otherwise ignored here |
-| 16 | Expansion background transparent. Stored and otherwise ignored here |
+| 15:8 | Expansion background colour, used by [expand](#expand) |
+| 16 | Expansion background transparent, used by [expand](#expand) |
 | 31:17 | Reserved, written as zero |
 
 A write with any reserved bit set changes nothing and is refused as shown under [Refusals](#refusals).
@@ -51,6 +51,36 @@ For example, a 64 × 64 copy from scratch with stride 64 into a draw page has 2,
 
 The longest blit is now a full 1024 × 768 copy or fill in a logic mode, at most 2,365,472 edges (32 + 8 × 768 + 2 × 3 × 393,216). The v10 interrupt latency bound grows with it, and software that must bound the latency splits a blit into bands.
 
+## Expand
+
+START 4 turns a 1-bit source into 8-bit pixels. The Blitter accepts START values 1–4 here, and a write of 5 or more is refused as before.
+
+**Operands.** The source must be a raw operand: tile RAM, either map or scratch. A framebuffer source, a direct framebuffer, or any surface outside the Blitter's operand set gives result 3. The destination follows the v5 rules, including clipping to a framebuffer destination. BLIT_SIZE gives the width `W` in pixels and the height `H` in rows. BLIT_SRC_XY must be zero and BLIT_SRC_STRIDE is in bytes and must be at least `ceil(W / 8)`, else result 4. The requested source is `ceil(W / 8)` bytes wide.
+
+**Pixels.** Source bit 7 of each byte is the leftmost pixel, as in [Font RAM](mmio-v2.md#text-mode), and bit 0 the rightmost. Pixel `(u, v)` of the clipped rectangle reads bit `7 - ((s + u) & 7)` of source byte `v × stride + ((s + u) >> 3)` from the retained source start, where `s` is defined under Clipping. For each pixel:
+
+| Source bit | BLIT_MODE bit 16 | Result |
+| --- | --- | --- |
+| 1 | either | Incoming byte BLIT_COLOR |
+| 0 | 0 | Incoming byte BLIT_MODE bits 15:8 |
+| 0 | 1 | No write: the destination byte is unchanged |
+
+Each incoming byte passes through the [logic stage](#logic-modes) with the destination byte, so XOR, AND and OR apply to expanded pixels. A skipped pixel never reaches the stage. The Blitter reads BLIT_MODE and BLIT_COLOR at START.
+
+**Clipping.** The destination clips as in v5. If `c` columns are clipped from the left, `s = c & 7`, the retained source starts at byte `c >> 3` of the row, and pixel columns continue from bit `7 - s`. If `r` rows are clipped from the top, the source advances by `r × stride` bytes. The retained width `W'` and height `H'` are the clipped size, and the retained source is `B = ceil((s + W') / 8)` bytes wide. With `c` a multiple of 8, including the unclipped case, `B` is `ceil(W' / 8)`. Each retained source row must fit its region, and an entirely clipped operation is a zero-edge no-op as in v5.
+
+**Overlap.** When source and destination are the same surface and the byte intervals, with the source `B` bytes wide, intersect, the operation is refused with result 5 whatever the strides. Expand has no ordering rule for intervals that intersect.
+
+**Timing.** The source counts as an operand of width `B` bytes and height `H'`, and the destination as an operand of width `W'`, both under the v5 transfer rule: a row at byte offset `o` needs `ceil(((o & 1) + width) / 2)` transfers. With `T` the total of both operands, every destination transfer counted twice when the mode is not replace:
+
+```text
+BLIT_EDGES = 32 + 8 × H' + 2 × T
+```
+
+For example, a 64 × 64 expand from scratch with stride 8 into the draw page at an even offset has 256 source and 2,048 destination transfers. In replace mode `T` is 2,304 and BLIT_EDGES is 5,152. In XOR mode `T` is 4,352 and BLIT_EDGES is 9,248. A 13 × 8 expand with an even source offset and stride 8, onto an odd destination offset in a 1,024-byte-stride page, has 8 source transfers and 56 destination transfers (7 per row), so `T` is 64 and BLIT_EDGES is 224. Skipped pixels count: every destination transfer is counted, as for colour-key copy.
+
+**Hardware.** Expand needs a 3-bit select over the fetched source byte and two colour registers in front of the write path. It adds no bus master and no memory port.
+
 ## Refusals
 
 Under the native v5.1 profile these rows extend the [v7 refusal table](mmio-v7.md), as ruling G-R1 of the glyph plan and [ADR 0031](../../docs/adr/0031-blitter-v2.md) require. The legacy profile observes ERROR on each.
@@ -64,4 +94,4 @@ BLIT_MODE is read and write, so no Direction refusal applies to it. Offsets in t
 
 ## Reset and device state
 
-Reset clears BLIT_MODE. The device state array does not grow: BLIT_MODE occupies video word 41, which was previously reserved and zero. The admitted operation's logic mode travels in bits 5:4 of the internal active-command word, beside the operation in bits 2:0 and the colour in bits 15:8, so that a snapshot taken during a blit can check BLIT_EDGES. State validation refuses a stored BLIT_MODE that a bus write would refuse, and an active blit whose stored BLIT_EDGES does not equal the cost of its operation and mode. Snapshots and the C and Odin ABI keep their v14 and ABI 17 contracts in this revision, and the format that carries BLIT_MODE is defined with the rest of Blitter v2.
+Reset clears BLIT_MODE. The device state array does not grow: BLIT_MODE occupies video word 41, which was previously reserved and zero. The admitted operation's logic mode travels in bits 5:4 of the internal active-command word, beside the operation in bits 2:0, the colour in bits 15:8 and, for expand, the source bit shift `s` in bits 18:16, so that a snapshot taken during a blit can check BLIT_EDGES. State validation refuses a stored BLIT_MODE that a bus write would refuse, and an active blit whose stored BLIT_EDGES does not equal the cost of its operation and mode. Snapshots and the C and Odin ABI keep their v14 and ABI 17 contracts in this revision, and the format that carries BLIT_MODE is defined with the rest of Blitter v2.

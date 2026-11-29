@@ -141,3 +141,11 @@ The register page and the destination logic stage (ADR 0031 §1–2). Each write
 | 1024 × 768 panel | 40.10 MHz | 7.01 ms |
 
 **Video** (`make bench-video`), host nanoseconds: `compose_ns` 747,333, `copper_compose_ns` 775,208, `render_ns` 3,024,291, `blit_ns` 214,125 for 1,579,040 edges, `glyph_off_compose_ns` 751,208 and `glyph_on_compose_ns` 1,352,312. All are within the spread of the earlier entries. The bench's blit is a replace-mode fill, so it does not exercise the logic modes yet.
+
+## 2026-11-29: Blitter v2, after Task 2 (branch blitter-v2)
+
+The expand operation (START 4, ADR 0031 §2). It adds a bit-select row loop in its own file and a case in the transfer loop. Copy, fill and key copy in replace mode keep their v5 path, so no change is expected. Each bench was run on its own.
+
+**Emulator** (`make test-emulator-performance`), one run: duel 39.43 MHz with p99 frame work 7.25 ms, panel 40.10 MHz with 6.91 ms. Both equal the Task 1 entry.
+
+**Video** (`make bench-video`), host nanoseconds: `compose_ns` 745,417, `copper_compose_ns` 771,187, `render_ns` 3,024,896, `blit_ns` 214,875 for 1,579,040 edges, `glyph_off_compose_ns` 745,125 and `glyph_on_compose_ns` 1,361,854. All are within the spread of the Task 1 entry. The bench's blit is a replace-mode key copy, so it does not exercise expand. A full-page expand case is left to Task 6, which owns the bench cases.

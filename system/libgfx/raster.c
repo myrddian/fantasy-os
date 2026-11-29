@@ -58,6 +58,10 @@ uint32_t gfx_pixel_address(int32_t x, int32_t y)
 
 void gfx_span(uint32_t address, uint32_t width, uint32_t color)
 {
+    if (gfx_state.logic != CONS32_GFX_REPLACE) {
+        gfx_span_logic(address, width, color);
+        return;
+    }
     while (width && (address & 3u)) {
         *(volatile uint8_t *)address++ = (uint8_t)color;
         --width;
@@ -131,10 +135,10 @@ static Cons32DeviceStatus rectangle_step(GfxJob *job)
         int32_t left = job->original.left;
         int32_t right = job->original.right - 1;
         if (left >= job->bounds.left && left < job->bounds.right) {
-            *(volatile uint8_t *)gfx_pixel_address(left, y) = (uint8_t)job->color;
+            gfx_plot(gfx_pixel_address(left, y), job->color);
         }
         if (right != left && right >= job->bounds.left && right < job->bounds.right) {
-            *(volatile uint8_t *)gfx_pixel_address(right, y) = (uint8_t)job->color;
+            gfx_plot(gfx_pixel_address(right, y), job->color);
         }
     }
     ++job->row;

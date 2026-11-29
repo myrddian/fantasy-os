@@ -213,12 +213,15 @@ ranges below, writing nothing.
 | `gfx_queue_submit(flags)` | Starts the queue, at once or with `CONS32_GFX_AT_VBLANK` at the next vertical blank |
 | `gfx_region_set(index, const Cons32GfxRegion *r)` | Writes raster region `index`, 0–15 |
 
-**Logic modes.** Open sets replace. The mode applies to every command LIBGFX gives the Blitter:
-copies, keyed copies, fills, text's keyed copies, hardware lines, expands and queued entries.
-In a buffered session every fill, `gfx_pixel`, `gfx_hline` and `gfx_vline` goes to the Blitter
-while the mode is not replace, whatever its size. The CPU paths always replace: direct sessions,
-outline rectangles, software lines, scalar copies, atlas expansion and expand's CPU path, which
-applies the mode as the Blitter would.
+**Logic modes.** Open sets replace. The mode applies to every pixel a drawing call writes, on
+every path, so a call's result never depends on which path draws it. The Blitter applies it to
+copies, keyed copies, fills, text, lines, expands and queued entries. Where the CPU draws instead,
+in direct sessions, for outline rectangles and for lines and expands the Blitter cannot take, it
+reads each destination byte and writes it back through the same function. Uploads, and the
+library's own glyph atlas, always store their bytes. In a buffered session every fill,
+`gfx_pixel`, `gfx_hline` and `gfx_vline` goes to the Blitter while the mode is not replace,
+whatever its size. XOR therefore rubber-bands on any path: a line or rectangle drawn twice in XOR
+leaves the raster as it was.
 
 **Bands in a logic mode.** A mode other than replace reads each destination transfer before it
 writes it, so the [band rule](#blitter-bands-and-blitwait) counts the destination twice: a
@@ -228,8 +231,8 @@ stays within 32,768 edges.
 **Lines.** `gfx_line` uses START 5 in a `CONS32_GFX_BUFFERED_1024` session whose clip is the
 whole page, when the longer axis spans at most 29,663 pixels, so that the line's BLIT_EDGES,
 at most `32 + 29,664 + 3 × 1,024`, stays within a band. It is then one admitted command in the
-step interface. Otherwise the CPU steps the same rule in batches of 16 points, so every path
-draws the same pixels.
+step interface. Otherwise the CPU steps the same rule in batches of 16 points, in the session's
+logic mode, so every path writes the same bytes.
 
 **Expand.** The bitmap holds 1-bit rows: bit 7 of each byte is the leftmost pixel, and a row of
 `w` pixels takes `ceil(w / 8)` bytes, which must fit the bitmap's width, with `h` at most its
@@ -266,10 +269,12 @@ the Blitter and renderer are idle, writes BLIT_QUEUE_CONTROL and BLIT_QUEUE. It 
 queue is accepted and does not wait for it. The queue holds BLIT_STATUS BUSY until its end, so
 `BlitWait` returns at the end of the whole queue, and every LIBGFX call that would touch the
 raster or the Blitter waits for it first. A queue started with `CONS32_GFX_AT_VBLANK` runs after
-that blank's flip, so it draws into the page the flip has freed. Do not submit a scene while such
-a queue waits: if the renderer is busy when it starts, its first entry is refused and the queue
-stops, which BLIT_QUEUE_STATUS shows. An empty queue submits nothing. `gfx_close`, and the
-kernel's task-end restore, cancel a queue that waits or runs.
+that blank's flip, so it draws into the page the flip has freed. LIBGFX starts no scene while such
+a queue waits: `gfx_scene_submit` returns `CONS32_DEVICE_BUSY` while BLIT_STATUS BUSY is set,
+which includes a waiting queue. A program that drives the renderer's registers itself must not
+start it while a queue waits: if the renderer is busy when the queue admits its first entry, that
+entry is refused and the queue stops, which BLIT_QUEUE_STATUS shows. An empty queue submits
+nothing. `gfx_close`, and the kernel's task-end restore, cancel a queue that waits or runs.
 
 **Regions.** `Cons32GfxRegion` is an aligned record of eight words, `x`, `y`, `w`, `h`,
 `source_x`, `source_y`, `scroll_x` and `scroll_y`, each 0–65,535. The call writes ORIGIN, SIZE,

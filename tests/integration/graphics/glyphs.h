@@ -13,5 +13,6 @@
 
 int32_t blit_wait_checks(void);
 int32_t queue_checks(void);
+int32_t rubber_band_checks(void);
 
 #endif

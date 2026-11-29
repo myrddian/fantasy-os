@@ -83,7 +83,7 @@ static void copy_pixels(uint32_t source, uint32_t destination, uint32_t count, c
         uint32_t offset = job->reverse ? count - 1u - i : i;
         uint8_t value = *(const volatile uint8_t *)(source + offset);
         if (!job->keyed || value != job->color) {
-            *(volatile uint8_t *)(destination + offset) = value;
+            gfx_plot(destination + offset, value);
         }
     }
 }

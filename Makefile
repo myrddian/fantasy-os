@@ -430,7 +430,7 @@ build/libgfx-probe: build/libgfx-probe.o build/libgfx.o build/libc.o build/cons3
 	build/cons32-ld --libc build/libc.o -o $@ build/libgfx-probe.o build/libgfx.o
 
 GLYPHS_TEST_SOURCES = tests/integration/graphics/glyphs.c tests/integration/graphics/blit_wait.c \
-                      tests/integration/graphics/queue.c
+                      tests/integration/graphics/queue.c tests/integration/graphics/rubber_band.c
 
 build/gfx-glyphs.o: $(GLYPHS_TEST_SOURCES) tests/integration/graphics/glyphs.h \
                    $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc

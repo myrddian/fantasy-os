@@ -56,19 +56,6 @@ Cons32DeviceStatus gfx_drain(void)
     return status;
 }
 
-static uint8_t logic(uint32_t mode, uint8_t old, uint8_t incoming)
-{
-    switch (mode) {
-    case CONS32_GFX_XOR:
-        return (uint8_t)(old ^ incoming);
-    case CONS32_GFX_AND:
-        return (uint8_t)(old & incoming);
-    case CONS32_GFX_OR:
-        return (uint8_t)(old | incoming);
-    }
-    return incoming;
-}
-
 /* Up to GFX_BATCH pixels of one row from column `u` of the clipped box, with the CPU. */
 static void expand_pixels(const GfxExpand *e, int32_t y, uint32_t u, uint32_t count)
 {
@@ -79,9 +66,7 @@ static void expand_pixels(const GfxExpand *e, int32_t y, uint32_t u, uint32_t co
         if (set == 0 && e->bg == CONS32_GFX_TRANSPARENT) {
             continue;
         }
-        volatile uint8_t *pixel =
-            (volatile uint8_t *)gfx_pixel_address(e->box.left + (int32_t)(u + i), y);
-        *pixel = logic(gfx_state.logic, *pixel, (uint8_t)(set ? e->fg : e->bg));
+        gfx_plot(gfx_pixel_address(e->box.left + (int32_t)(u + i), y), set ? e->fg : e->bg);
     }
 }
 

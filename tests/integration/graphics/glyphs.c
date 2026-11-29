@@ -134,6 +134,9 @@ static int32_t run(void)
         result = queue_checks();
     }
     if (result == 0) {
+        result = rubber_band_checks();
+    }
+    if (result == 0) {
         OK(gfx_present(0));
     }
     return result;

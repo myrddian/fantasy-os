@@ -103,7 +103,7 @@ static Cons32DeviceStatus line_cpu(GfxJob *job)
         int32_t x = job->x;
         int32_t y = job->y;
         if (x >= clip->left && x < clip->right && y >= clip->top && y < clip->bottom) {
-            *(volatile uint8_t *)gfx_pixel_address(x, y) = (uint8_t)job->color;
+            gfx_plot(gfx_pixel_address(x, y), job->color);
         }
         if (--job->length == 0) {
             return CONS32_DEVICE_OK;

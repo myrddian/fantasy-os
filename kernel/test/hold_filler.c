@@ -165,7 +165,7 @@ void hold_fx_scribble(void)
     write_page(0x22000000u);
 }
 
-int32_t hold_fx_start_filler(void)
+int32_t hold_fx_start(void (*borrower)(void), volatile int32_t *ready)
 {
     int32_t child;
 
@@ -175,10 +175,15 @@ int32_t hold_fx_start_filler(void)
     *CONS32_VIDEO_RASTER = 1;
     *CONS32_PRESENT_KEY = LENDER_KEY;
     GraphicsLend(1);
-    child = lend_fx_spawn_on_console(&filler, "filler", TASK_BACKGROUND);
-    lend_fx_wait(&started, 3000);
+    child = lend_fx_spawn_on_console(borrower, "filler", TASK_BACKGROUND);
+    lend_fx_wait(ready, 3000);
     lend_fx_event(500); /* the lent event */
     return child;
+}
+
+int32_t hold_fx_start_filler(void)
+{
+    return hold_fx_start(&filler, &started);
 }
 
 void hold_fx_reset(bool job)

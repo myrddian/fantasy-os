@@ -138,3 +138,46 @@ bool test_window_trap(void)
     ok = ok && next > 0 && TaskWait(next) == 0 && later_ran;
     return ok && memory_pages_used() == used;
 }
+
+static volatile uint32_t trap_at, windows_seen;
+
+/* Traps in the trap_at'th window of a spawn, once. */
+static void counting_trap(void)
+{
+    if (++windows_seen == trap_at) {
+        kernel_window_hook = NULL;
+        ((void (*)(void))0)();
+    }
+}
+
+static void trap_in_later_window(void)
+{
+    kernel_window_hook = &counting_trap;
+    TaskSpawnFn(&later, "never", TASK_BACKGROUND, 2);
+    TaskExit(0); /* not reached */
+}
+
+/* Final review M2: a trap in a spawn's second or third window, after the new task's heap run was
+ * taken, ends the caller and gives that run back: the pool's use is as before, and the entry can
+ * be made again. */
+bool test_window_trap_later(void)
+{
+    uint32_t used = memory_pages_used();
+    bool ok = true;
+
+    for (trap_at = 2; trap_at <= 3 && ok; trap_at++) {
+        int32_t id;
+
+        windows_seen = 0;
+        id = TaskSpawnFn(&trap_in_later_window, "trapper", TASK_INTERACTIVE, 1);
+        ok = id > 0 && TaskWait(id) == -1 && kernel_window_hook == NULL &&
+             windows_seen == trap_at && memory_pages_used() == used;
+    }
+    later_ran = 0;
+    for (uint32_t i = 0; i < 2 && ok; i++) {
+        int32_t next = TaskSpawnFn(&later, "later", TASK_INTERACTIVE, 2);
+
+        ok = next > 0 && TaskWait(next) == 0 && later_ran;
+    }
+    return ok && memory_pages_used() == used;
+}

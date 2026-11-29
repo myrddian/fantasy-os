@@ -12,7 +12,10 @@
  * screen a row at a time after the run (vcon_settle), once for the whole call. A task that traps
  * inside one leaves nothing behind: the lock depth is its own and ends with it. */
 
-#define RUN 32u /* the characters written under one lock */
+/* The characters written under one lock. A character on the shown console costs about 170 clocks
+ * under it, so a run of 16 and the timer tick that may be served as it ends, the longest of which
+ * shows a console (about 3,800), stay within the 8,295-clock span limit (ruling G1-R23). */
+#define RUN 16u
 
 /* The standard 16-colour text palette (CGA/VGA) as RGB words. The boot palette is RGB332, in which
  * index 7 is nearly pure blue, so the kernel loads these into palette entries 0-15 at boot. */

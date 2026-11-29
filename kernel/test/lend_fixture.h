@@ -41,6 +41,8 @@ extern volatile int32_t hold_fx_go, hold_fx_pages_ok, hold_fx_direct, hold_fx_bl
 extern volatile uint32_t hold_fx_progress, hold_fx_job_pages;
 void hold_fx_reset(bool job);
 int32_t hold_fx_start_filler(void);
+/* As hold_fx_start_filler, with borrower, which sets *ready once it borrows and is set to go. */
+int32_t hold_fx_start(void (*borrower)(void), volatile int32_t *ready);
 void hold_fx_scribble(void);
 bool hold_fx_marks_hold(void);
 

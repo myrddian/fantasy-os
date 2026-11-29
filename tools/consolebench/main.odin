@@ -3,26 +3,31 @@ package consolebench
 // The console benchmark (make bench-console). It runs build/kernel-console-bench.c32n, whose
 // KernelMain (tests/kernel/console_bench.c, with the lending phases of console_bench_hold.c, the
 // console switching phases of console_bench_switch.c and the scene lease phases of
-// console_bench_scene.c) runs
+// console_bench_scene.c, and the chained-span phases of console_bench_chain.c) runs
 // each console operation a fixed number of times and writes the phase's number to a RAM word
 // first. The machine runs one clock edge at a time, so each phase's clocks are exact, and so is
 // the longest span in it with interrupts off, with the NPC MASKED_SAMPLE clocks into it (0 for a
 // shorter one), to find its code in the kernel's symbols. Times are given in clocks and in
-// milliseconds at the nominal 16 MHz.
+// milliseconds at the nominal 16 MHz. An optional second argument, a clock count, also prints every
+// masked span at least that long, with its phase and its NPC every TRACE_STEP clocks, to attribute
+// a chained span to the code that ran in it.
 
 import "core:encoding/endian"
 import "core:fmt"
 import "core:os"
+import "core:strconv"
 
 import cpu "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
 PHASE_WORD :: 0x1100
 PASSED :: 0x600d
-PHASES :: 30
+PHASES :: 35
 CLOCKS_PER_MS :: 16_000
 EDGE_LIMIT :: u64(4_000_000_000)
 MASKED_SAMPLE :: 3000 // clocks into a masked span at which its NPC is sampled, past kernel_lock
+TRACE_STEP :: 250
+TRACE_SAMPLES :: 80
 
 Phase :: struct {
 	name:      string,
@@ -33,6 +38,9 @@ Phase :: struct {
 }
 
 booted: u64 // the clock at which the first phase starts, after boot and a clear
+trace_from: u64 // 0, or the shortest masked span that is printed
+trace: [TRACE_SAMPLES]u32
+traced: int
 
 phases := [PHASES]Phase {
 	{"setup", 0, 0, 0, 0},
@@ -65,12 +73,25 @@ phases := [PHASES]Phase {
 	{"TaskKill, a lessee", 1, 0, 0, 0},
 	{"TaskKill, frees orphan surface", 1, 0, 0, 0},
 	{"a task traps, its end", 1, 0, 0, 0},
+	{"puts, tick landed (G1-R23)", 40, 0, 0, 0},
+	{"Print, tick landed", 64, 0, 0, 0},
+	{"puts, console-show tick", 40, 0, 0, 0},
+	{"Print, console-show tick", 64, 0, 0, 0},
+	{"borrow, tick landed", 32, 0, 0, 0},
 }
 
 main :: proc() {
-	if len(os.args) != 2 {
-		fmt.eprintln("Usage: cons32-consolebench KERNEL-CONSOLE-BENCH.c32n")
+	if len(os.args) != 2 && len(os.args) != 3 {
+		fmt.eprintln("Usage: cons32-consolebench KERNEL-CONSOLE-BENCH.c32n [TRACE-CLOCKS]")
 		os.exit(2)
+	}
+	if len(os.args) == 3 {
+		value, ok := strconv.parse_u64(os.args[2])
+		if !ok || value == 0 {
+			fmt.eprintln("TRACE-CLOCKS must be a positive clock count")
+			os.exit(2)
+		}
+		trace_from = value
 	}
 	image, err := os.read_entire_file(os.args[1], context.allocator)
 	if err != nil {
@@ -113,11 +134,20 @@ run :: proc(system: ^machine.Machine) -> bool {
 		now := cpu.cons32_cpu_observe(state, .Clocks)
 		ie := cpu.cons32_cpu_observe(state, .IE) != 0
 		if !ie && !masked {
-			masked, masked_from, masked_pc = true, now, 0
+			masked, masked_from, masked_pc, traced = true, now, 0, 0
 		} else if !ie && masked_pc == 0 && now - masked_from >= MASKED_SAMPLE {
 			masked_pc = u32(cpu.cons32_cpu_observe(state, .NPC))
-		} else if ie && masked {
+		}
+		if !ie && trace_from != 0 && traced < TRACE_SAMPLES &&
+		   now - masked_from >= u64(traced) * TRACE_STEP {
+			trace[traced] = u32(cpu.cons32_cpu_observe(state, .NPC))
+			traced += 1
+		}
+		if ie && masked {
 			masked = false
+			if trace_from != 0 && now - masked_from >= trace_from {
+				print_trace(current, now - masked_from)
+			}
 			if now - masked_from > phases[current].masked {
 				phases[current].masked = now - masked_from
 				phases[current].masked_at = masked_pc
@@ -140,6 +170,14 @@ run :: proc(system: ^machine.Machine) -> bool {
 	}
 	fmt.eprintln("The benchmark did not halt")
 	return false
+}
+
+print_trace :: proc(phase: int, span: u64) {
+	fmt.printf("span phase %d clocks %d:", phase, span)
+	for i in 0 ..< traced {
+		fmt.printf(" %08x", trace[i])
+	}
+	fmt.println()
 }
 
 report :: proc() {

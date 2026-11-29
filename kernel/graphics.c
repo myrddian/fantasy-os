@@ -1,5 +1,6 @@
 #include "graphics_lend.h"
 
+#include "block.h"
 #include "console_switch.h"
 #include "seq_internal.h"
 #include "vcon.h"
@@ -101,15 +102,19 @@ bool graphics_claimed(void)
 }
 #endif
 
-/* The reset region table (peripherals v11): region 0 the 1024 × 768 identity, the rest off. */
+/* The reset region table (peripherals v11): region 0 the 1024 × 768 identity, the rest off. The
+ * table's 64 words are on the device path, where a loop of single stores costs several times as
+ * much as one FILLW with interrupts off (the steps of a borrow, a hold and a resume reset it). */
 void graphics_reset_regions(void)
 {
-    for (uint32_t i = 0; i < CONS32_REGION_COUNT; i++) {
-        *CONS32_REGION(i, 0) = 0;
-        *CONS32_REGION(i, 1) = i == 0 ? CONS32_PACK_XY(1024, 768) : 0u;
-        *CONS32_REGION(i, 2) = 0;
-        *CONS32_REGION(i, 3) = 0;
+    volatile uint32_t *table = CONS32_REGION(0, 0);
+    uint32_t words = 4u * CONS32_REGION_COUNT;
+    uint32_t left = kernel_fill_words(table, 0, words);
+
+    for (uint32_t i = words - left; i < words; i++) {
+        table[i] = 0;
     }
+    *CONS32_REGION(0, 1) = CONS32_PACK_XY(1024, 768);
 }
 
 /* The release toward display d: GRAPHICS_RELEASE also cancels a Blitter queue that waits or

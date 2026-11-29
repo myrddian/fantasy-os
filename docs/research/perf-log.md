@@ -841,3 +841,57 @@ vblanks before and 92 now (Task 7 measured 28 under the old loader): the kernel 
 30 M clocks sooner and DUEL loads about 4.9 times faster, so the window sits later in the duel.
 Duel 41.62 and 43.87 MHz, p99 7.28 and 6.48 ms; panel 41.36 and 41.03 MHz, p99 6.89 and 9.63 ms
 (host spread).
+
+## 2026-11-30: GUI G1, final fix wave (branch gui-g1)
+
+Ruling G1-R23 counts a timer tick served as a step ends as part of the step's span. Until now the
+benches met such chains only by luck, so `make bench-console` gains five phases that land the tick
+on purpose (`tests/kernel/console_bench_chain.c`): before each call the bench waits until timer 0
+has a chosen number of clocks left, and the number grows by 250 a call (1,000 for `Print`), so the
+tick lands at every point of the call. Phases 32 and 33 push Ctrl+Alt+F1 before each call while
+text is shown over the bench task's graphics, so the tick that lands is one that shows a console,
+the longest a tick does. Phase 34 borrows the screen over text shown, the longest borrow. The bench
+host also takes an optional clock count and prints every masked span that long with its NPC every
+250 clocks, which found the code in each chain below.
+
+Before is bec232c with the SoundWait fix and the new phases; now is the wave. Each bench was run
+on its own.
+
+| Phase | Masked max, before | Now |
+| --- | ---: | ---: |
+| `cons32_puts` of 40 chars | 5,775 | 5,404 |
+| Print line, scrolls | 7,809 | 6,449 |
+| puts, tick landed (30) | 7,852 | 5,404 |
+| Print, tick landed (31) | 7,809 | 6,152 |
+| puts, console-show tick (32) | 9,576 | 7,128 |
+| Print, console-show tick (33) | 9,542 | 7,885 |
+| borrow over text, tick landed (34) | 12,086 | 5,662 |
+| hold save, 1 page | 8,290 | 6,585 |
+| hold save, 8-thread program | 6,975 | 6,906 |
+| `GraphicsResume`, 1 page (a step with a tick, layout) | 5,210 | 5,974 |
+| a task traps, its end | 4,855 | 4,319 |
+
+- **The console writes.** A run of 32 characters on the shown console is about 5,700 clocks
+  under the lock, about 170 a character, and a console-show tick about 3,800 more. The run is now
+  16 characters (`kernel/console.c`), about 2,900 clocks with a scroll, so the longest chain,
+  a `Print` run that scrolls with a show tick, a repaint row and a frame interrupt, is 7,885.
+  `cons32_puts` of 40 characters costs 9,942 clocks a call against 8,853, and a Print line 63,738
+  against 62,657, for the extra runs.
+- **The borrow.** Over text shown, `lend_borrow` was one span of about 9,000 clocks: the display
+  written back, the lender's jobs reaped twice, the release, a 64-store reset of the region table
+  (about 1,750) and the borrower's console shown. It now opens a window after the lender's jobs
+  are ended, after the owner changes and after the borrower's start, and the region table is reset
+  with one FILLW (`graphics_reset_regions`, which every release toward a display, the hold's finish
+  among them, also calls). A borrow
+  cannot be followed by a console-show tick, since it forgets the console keys' later steps; its
+  tick repaints a row of the borrower's console. Its longest chain is 5,662.
+- **The hold save.** Its 8,290, the hold's finish (the region reset and the lender's console
+  shown) with a tick and a switch, falls to 6,585 with the FILLW reset.
+
+A run with every span over 7,500 sampled finds only phase 33's 7,885, four times, besides boot.
+No span passes the 8,295-clock limit. An earlier build of this wave measured 9,968 in phase 25,
+Ctrl+Alt+F1 with no graphics owner, once: the bench pushes the key's six events under one lock,
+as an input interrupt drains a FIFO holding them all, and the console shown in the key, with a
+tick that landed there by chance. The final build's layout puts no tick there (6,938); the chain
+is Task 6's key path, outside this wave, and is noted for later. Boot to the first phase is
+18,790,323 clocks against 18,503,317 at the merge, for the bench's new file.

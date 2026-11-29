@@ -95,6 +95,7 @@ void scene_lease_follow(const Task *owner);
 int32_t hold_worker_start(void);
 Task *hold_worker_task(void);
 void hold_worker_wake(void);
+void hold_worker_end(const Task *task);
 void hold_drop(GraphicsHold *h);
 void hold_end(GraphicsHold *h);
 void hold_task_end(Task *task);

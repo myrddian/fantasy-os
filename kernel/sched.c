@@ -84,12 +84,12 @@ void kernel_window(void)
     windowed = false;
 }
 
-/* Starts task, which has trapped, afresh at entry on its own stack slot, with interrupts off and
+/* Starts task, which has trapped, afresh at entry on its own stack slot, with interrupts on and
  * no lock level, as trap.c's recovery starts a task: so its end runs off the trap stack and may
  * open windows. Called on the trap stack; it does not return. */
 void sched_restart(Task *task, void (*entry)(void))
 {
-    slots_fresh_context(task->entry->id, entry, 0, task->context);
+    slots_fresh_context(task->entry->id, entry, 1, task->context);
     depth = 0;
     windowed = false;
     in_interrupt = false;

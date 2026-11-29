@@ -184,3 +184,68 @@ bool test_hold_no_space(void)
     lend_fx_tidy();
     return no_space_event && ended && owner_again && graphics_owner() == NULL;
 }
+
+static volatile int32_t sound_ready, first_wait, second_wait;
+
+/* A borrower whose audio thread is the borrower itself: it waits on a channel that never ends. */
+static void sound_borrower(void)
+{
+    if (GraphicsAcquire() != 0 || SoundAcquire() != 0) {
+        TaskExit(90);
+    }
+    *CONS32_CHANNEL_CONTROL(7) = CONS32_CHANNEL_IRQ;
+    sound_ready = 1;
+    first_wait = SoundWait(128u);
+    *CONS32_CHANNEL_START(7) = 0;
+    *CONS32_CHANNEL_LENGTH(7) = 8;
+    *CONS32_CHANNEL_LOOP_LENGTH(7) = 0;
+    *CONS32_CHANNEL_RATE(7) = 0x10000u;
+    *CONS32_CHANNEL_CONTROL(7) = CONS32_CHANNEL_IRQ | CONS32_CHANNEL_PLAY;
+    second_wait = SoundWait(128u);
+    TaskExit(7);
+}
+
+static volatile int32_t sound_blocked, sound_held, sound_kept, sound_back, sound_code;
+
+static void sound_lender(void)
+{
+    int32_t child = hold_fx_start(&sound_borrower, &sound_ready);
+
+    for (uint32_t polls = 0; polls < 100 && kernel_task_table[child].state != TASK_BLOCKED;
+         polls++) {
+        TaskSleep(10);
+    }
+    sound_blocked = kernel_task_table[child].state == TASK_BLOCKED;
+    lend_fx_hold_key();
+    sound_held = lend_fx_event(3000) == LEND_EVENT(LEND_HELD, child);
+    TaskSleep(30);
+    sound_kept = first_wait == 0; /* the wake waits for the resume */
+    sound_back = GraphicsResume(child) == 0 && lend_fx_event(500) == LEND_EVENT(LEND_LENT, child);
+    for (uint32_t polls = 0; polls < 100 && second_wait == 0; polls++) {
+        TaskSleep(10);
+    }
+    if (second_wait == 0) {
+        TaskKill(child); /* a lost wake fails the test rather than hanging it */
+    }
+    sound_code = TaskWait(child);
+    TaskExit(0);
+}
+
+/* Final review I1: a borrower blocked in SoundWait when the hold key holds it gets -6 once
+ * resumed, and a new SoundWait after GraphicsResume, with the claim given back, waits as before. */
+bool test_hold_sound_wait(void)
+{
+    int32_t id;
+
+    sound_ready = 0;
+    first_wait = 0;
+    second_wait = 0;
+    lend_fx_console_display();
+    id = TaskSpawnFn(&sound_lender, "lender", TASK_INTERACTIVE, 1);
+    if (id <= 0 || TaskWait(id) != 0) {
+        return false;
+    }
+    lend_fx_tidy();
+    return sound_blocked && sound_held && sound_kept && sound_back && sound_code == 7 &&
+           first_wait == KERR_BUSY && second_wait == 128 && graphics_owner() == NULL;
+}

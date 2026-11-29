@@ -189,37 +189,71 @@ static void recover(Task *task)
     Panic("KernelTrap: recovery returned");
 }
 
-/* A trapped task's end, started afresh on its own stack slot (sched_restart), so neither its
- * TRAP line nor its end keeps interrupts off throughout, as they did on the trap stack: the line
- * is printed as any Print is, and the end opens interrupt windows (kernel_window). */
-static void end_trapped(void)
+/* trap_line_hook is a test kernel's stand-in for a fault in a trapped task's TRAP line. printing
+ * marks the tasks restarted in end_trapped, before their end begins: a second trap there, in the
+ * line, restarts the task in end_quietly, so a fault that repeats cannot loop. */
+void (*trap_line_hook)(void);
+static bool printing[TASK_CAPACITY];
+
+/* The trapped task's end, with no line, which may open windows. Called without the lock. */
+static void end_quietly(void)
 {
     Task *self = sched_current();
 
-    Print("TRAP task %u %s: reason %u at %08x\n", self->entry->id, self->entry->name,
-          self->trap_result.reason, self->trap_result.pc);
     kernel_lock();
+    task_prepare_reap();
+    printing[self->entry->id] = false; /* from here on its end is marked ending (task_end.c) */
     task_end(self, -1);
     Panic("KernelTrap: the trapped task did not end");
 }
 
-/* Entered by trap delivery on the trap stack with interrupts off. It never returns. */
+/* A trapped task's end, started afresh on its own stack slot (sched_restart), so neither its
+ * TRAP line nor its end keeps interrupts off throughout, as they did on the trap stack: the line
+ * is printed as any Print is, and the end opens interrupt windows (kernel_window). A task the
+ * trap left half made in task_prepare gives its runs back before the line, which may block. */
+static void end_trapped(void)
+{
+    Task *self = sched_current();
+
+    if (trap_line_hook != NULL) {
+        trap_line_hook();
+    }
+    kernel_lock();
+    task_prepare_reap();
+    kernel_unlock();
+    Print("TRAP task %u %s: reason %u at %08x\n", self->entry->id, self->entry->name,
+          self->trap_result.reason, self->trap_result.pc);
+    end_quietly();
+}
+
+/* Entered by trap delivery on the trap stack with interrupts off. It never returns. A trap in a
+ * task's own end, once it is marked ending, has left the release half done, which a second
+ * release cannot finish: the kernel panics rather than lose the task or free its runs twice. */
 void KernelTrap(void)
 {
     Task *task = sched_current();
+    uint32_t id = task->entry->id;
 
+    task_prepare_trapped();
     if (can_recover(task)) {
         recover(task);
     }
     kernel_lock();
     record_crash(task);
-    if (task->entry->id == 0) {
+    if (id == 0) {
         Panic("trap in the idle task");
+    }
+    if (task->ending) {
+        Panic("KernelTrap: a trap in a task's end");
     }
     sched_trap_reset();
     task->trap_result.reason = trap_frame[FRAME_REASON]; /* for the TRAP line (end_trapped) */
     task->trap_result.pc = trap_frame[FRAME_PC];
     trap_frame[FRAME_STATUS] = 0;
+    if (printing[id]) {
+        sched_restart(task, &end_quietly); /* the TRAP line trapped */
+    }
+    printing[id] = true;
     sched_restart(task, &end_trapped);
     Panic("KernelTrap: the trapped task did not end");
 }

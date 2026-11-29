@@ -19,6 +19,7 @@ void event_task_end(Task *task);
 uint32_t event_waiting(const Task *task);
 bool event_lists_sound(void);
 bool sound_owned(const Task *task);
+void sound_wait_end(Task *task);
 #endif
 
 #endif

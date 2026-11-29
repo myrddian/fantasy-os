@@ -40,6 +40,10 @@ bool test_window_spawn(void);
 bool test_window_con_free(void);
 bool test_window_hold_drop(void);
 bool test_window_trap(void);
+bool test_window_trap_later(void);
+bool test_hold_worker_trap(void);
+bool test_trap_line_trap(void);
+bool test_trap_end_interrupts(void);
 /* task_end_window_test.c: runs op with kernel_window_hook checking each window. */
 bool window_fx_run(bool (*op)(void), Task *task, uint32_t min);
 bool test_graphics_exit(void);
@@ -65,6 +69,7 @@ bool test_hold_kill_frame_wait(void);
 bool test_hold_kill_blit_wait(void);
 bool test_hold_after_lend_off(void);
 bool test_hold_group(void);
+bool test_hold_sound_wait(void);
 bool test_lend_lender_ends_reserved(void);
 bool test_console_switch_text(void);
 bool test_console_switch_consoles(void);

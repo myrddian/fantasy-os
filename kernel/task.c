@@ -17,6 +17,8 @@ KTaskEntry kernel_task_table[TASK_CAPACITY];
 static Task tasks[TASK_CAPACITY];
 static uint32_t last_id;
 uint32_t task_made; /* tasks made since boot, which tells a walk in steps that one joined */
+static Task *preparing; /* the task task_prepare has given runs, until it returns */
+static Task *abandoned; /* one a trap left half made (task_prepare_trapped), until reaped */
 
 static void set_name(KTaskEntry *entry, const char *name)
 {
@@ -90,7 +92,8 @@ static void fill_entry(KTaskEntry *entry, const char *name, int32_t priority, ui
  * its own owner. Returns the id, -4 for a bad argument, -7 when 64 tasks exist or -3 when the
  * pool has no run of heap_pages pages or none for the arguments, and changes nothing on failure.
  * Called with the lock held, which the caller keeps until task_start; the owner walk, the pool
- * scan and the entry's fill each end in a window (kernel_window), as the entry is still free. */
+ * scan and the entry's fill each end in a window (kernel_window), as the entry is still free. A
+ * trap in a window after the pool scan leaves runs that task_prepare_reap frees. */
 int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int32_t priority,
                      uint32_t heap_pages, const TaskArgs *args, Task **out)
 {
@@ -100,6 +103,7 @@ int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int3
     if (start == NULL || name == NULL || priority < 0 || priority >= (int32_t)TASK_PRIORITIES) {
         return KERR_INVALID;
     }
+    task_prepare_reap();
     id = free_id();
     if (id == TASK_WAIT_NONE) {
         return KERR_TOO_MANY;
@@ -110,6 +114,7 @@ int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int3
     if (heap_task_create(task, heap_pages, args) != 0) {
         return KERR_NO_SPACE;
     }
+    preparing = task;
     kernel_window();
     fill_entry(task->entry, name, priority, heap_pages, entry);
     task->depth = 0;
@@ -126,10 +131,32 @@ int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int3
     kernel_window();
     vcon_task_start(task, sched_current());
     slots_fresh_context((uint32_t)id, start, 1, task->context);
+    preparing = NULL;
     last_id = (uint32_t)id;
     task_made++;
     *out = task;
     return id;
+}
+
+/* A trap in task_prepare's second or third window ends its caller (trap.c) with the new task half
+ * made: its entry is free, so no task end frees the runs heap_task_create took. KernelTrap hands
+ * them on, on the trap stack, and the trapped task's end frees them first thing, as does the next
+ * task_prepare, before it can pick that entry again. */
+void task_prepare_trapped(void)
+{
+    if (preparing != NULL) {
+        abandoned = preparing;
+        preparing = NULL;
+    }
+}
+
+/* Frees the runs of a task a trap left half made, if any. Called with the lock held. */
+void task_prepare_reap(void)
+{
+    if (abandoned != NULL) {
+        heap_task_destroy(abandoned);
+        abandoned = NULL;
+    }
 }
 
 /* Makes a prepared task ready. One that outranks the caller runs at once. */

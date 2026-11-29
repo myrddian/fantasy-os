@@ -24,6 +24,16 @@ bool graphics_hold_worker(int32_t id)
     return worker != NULL && id == (int32_t)worker->entry->id;
 }
 
+/* HOLD's end other than its own, which only a trap can bring, since TaskKill refuses it: the
+ * next GraphicsLend makes another. hold_task_end drops the holds it was at work on. */
+void hold_worker_end(const Task *task)
+{
+    if (task == worker) {
+        worker = NULL;
+        parked = false;
+    }
+}
+
 void hold_worker_wake(void)
 {
     if (parked) {

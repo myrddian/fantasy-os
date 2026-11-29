@@ -158,7 +158,7 @@ typedef struct Task {
     uint32_t trap_guard_opcode;
     uint32_t trap_refusal_cause;
     KEdge alarm;
-    uint32_t frame_stamp;
+    uint32_t wake_value; /* while blocked in WaitFrame or SoundWait: what its wake returns */
 #endif
     uint8_t *load_file;     /* while the task is in TaskRun: the object, read into a pool run */
     uint32_t load_file_pages;
@@ -227,6 +227,8 @@ int32_t task_create(void (*start)(void), uint32_t entry, const char *name, int32
 int32_t task_spawn(void (*fn)(void), const char *name, int32_t priority, uint32_t heap_pages);
 Task *task_get(uint32_t id);
 void task_release(Task *task, int32_t code);
+void task_prepare_trapped(void);
+void task_prepare_reap(void);
 void task_end(Task *task, int32_t code);
 
 /* owner.c: the program that owns a task's page runs and ends it. */
@@ -251,6 +253,7 @@ void sched_preempt(void);
 void kernel_window(void);
 void sched_restart(Task *task, void (*entry)(void));
 extern void (*kernel_window_hook)(void);
+extern void (*trap_line_hook)(void); /* trap.c: a test kernel's fault in the TRAP line */
 void Schedule(void);
 void sched_leave(void);
 bool sched_trap_recoverable(void);
@@ -277,7 +280,7 @@ void input_interrupt(void);
 void input_set_home(int32_t id);
 void input_queue_put(uint32_t event);
 void sound_task_end(Task *task);
-bool sound_hold(const Task *task);
+bool sound_hold(Task *task);
 void sound_resume(Task *task);
 void graphics_task_end(Task *task);
 bool graphics_hold_worker(int32_t id); /* graphics_worker.c: the save task, which no kill ends */

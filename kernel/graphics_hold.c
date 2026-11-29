@@ -193,13 +193,21 @@ bool graphics_hold_key(void)
 /* An ending task's holds: a held borrower's save is freed and the rest of its program runs on,
  * or, while a copy runs or the hold ends, the task at work on it lets it go. A lender's end ends
  * the borrowers it holds, which nobody could resume; a save in progress finds the lender gone;
- * and a hold the lender's own GraphicsResume was ending is let go here in its place. */
+ * and a hold the lender's own GraphicsResume was ending is let go here in its place. A trapped
+ * HOLD's holds, to be saved or being saved or ended, are dropped: their tasks run on, and the
+ * borrower keeps the screen, so no hold is left that nobody serves. */
 void hold_task_end(Task *task)
 {
     task->hold = NULL; /* so no drop below puts the ending task back on a queue */
+    hold_worker_end(task);
     for (uint32_t i = 0; i < HOLD_CAPACITY; i++) {
         GraphicsHold *h = &graphics_holds[i];
 
+        if (h->state != HOLD_FREE && h->worker == task) {
+            h->worker = NULL;
+            hold_drop(h);
+            continue;
+        }
         if (h->sound == task) {
             h->sound = NULL; /* a held thread that ended gets no sound claim back */
         }

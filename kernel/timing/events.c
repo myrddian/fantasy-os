@@ -8,7 +8,6 @@ static Task *blits;
 static Task **blit_tail = &blits;
 static Task *sound_waiter;
 static uint32_t sound_mask;
-static uint32_t sound_result;
 
 uint32_t WaitFrame(void)
 {
@@ -19,13 +18,13 @@ uint32_t WaitFrame(void)
     task = sched_current();
     frame = *CONS32_VIDEO_FRAME;
     if (task->entry->id != 0) {
-        task->frame_stamp = frame;
+        task->wake_value = frame;
         task->entry->state = TASK_BLOCKED;
         task->next = NULL;
         *frame_tail = task;
         frame_tail = &task->next;
         Schedule();
-        frame = task->frame_stamp;
+        frame = task->wake_value;
     }
     kernel_unlock();
     return frame;
@@ -54,11 +53,11 @@ void frame_interrupt(void)
     while (*at != NULL) {
         Task *task = *at;
 
-        if (task->frame_stamp == frame) {
+        if (task->wake_value == frame) {
             at = &task->next;
         } else {
             unlink_frame(at);
-            task->frame_stamp = frame;
+            task->wake_value = frame;
             sched_ready(task);
         }
     }
@@ -169,7 +168,7 @@ int32_t SoundWait(uint32_t mask)
             sound_mask = mask;
             task->entry->state = TASK_BLOCKED;
             Schedule();
-            result = (int32_t)sound_result;
+            result = (int32_t)task->wake_value;
         }
     }
     kernel_unlock();
@@ -189,7 +188,18 @@ void sound_interrupt(void)
         Task *task = sound_waiter;
 
         sound_waiter = NULL;
-        sound_result = ready;
+        task->wake_value = ready;
+        sched_ready(task);
+    }
+}
+
+/* A hold that takes task's sound claim (sound.c) ends its SoundWait with KERR_BUSY, what a new
+ * SoundWait without the claim returns, so no wake is lost: the task sees it once resumed. */
+void sound_wait_end(Task *task)
+{
+    if (sound_waiter == task) {
+        sound_waiter = NULL;
+        task->wake_value = (uint32_t)KERR_BUSY;
         sched_ready(task);
     }
 }

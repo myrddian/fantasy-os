@@ -79,7 +79,8 @@ static void start_borrower(void)
  * it, since by then another task may own the screen: -6, and the caller's next GraphicsAcquire
  * finds what is true then. GRAPHICS_RELEASE then cancels the lender's Blitter queue,
  * Copper lists, buffered modes and flips, and the borrow sleeps until the Blitter is idle before
- * it gives the borrower its start. Until then the hold key leaves the borrow alone. */
+ * it gives the borrower its start. Until then the hold key leaves the borrow alone, so the borrow
+ * opens an interrupt window (kernel_window) between its steps, each under 4,000 clocks. */
 int32_t lend_borrow(Task *task)
 {
     Task *from = graphics_owner();
@@ -96,6 +97,7 @@ int32_t lend_borrow(Task *task)
     settling = true;
     scene_lease_drop(from); /* the borrower gets the whole device, the scene engine too */
     seq_task_hold(from, SEQ_AUTH_GRAPHICS);
+    kernel_window(); /* settling: the keys and the hold key leave the borrow alone */
     save_wait_drained(); /* sleeps with the lock held, as any kernel wait */
     if (graphics_owner() != from) {
         borrower = NULL; /* the lender ended meanwhile, and its end released the screen */
@@ -109,8 +111,10 @@ int32_t lend_borrow(Task *task)
     *CONS32_GRAPHICS_RELEASE = 1;
     *CONS32_BLIT_QUEUE_CONTROL = 0;
     graphics_set_owner(task);
+    kernel_window();
     BlitWait();
     start_borrower();
+    kernel_window();
     settling = false;
     vcon_show(task->vcon);
     if (borrow_lender != NULL) {

@@ -21,4 +21,8 @@ void bench_switch_text_only(int32_t from);
 /* console_bench_scene.c: the scene lease phases, while the bench task owns graphics. */
 void bench_scene(void);
 
+/* console_bench_chain.c: steps with a tick landed on purpose (ruling G1-R23). */
+void bench_chain_plain(void);
+void bench_chain_show(void);
+
 #endif

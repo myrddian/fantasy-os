@@ -93,9 +93,10 @@ lender, and the hold's [save list](#the-save-list) includes the glyph map and gl
   `ConCreate`), an id that names no console, and the system console, which has no pool run to
   move. -1 when the caller did not make the console. -3 when the pool has no run for the new grid
   and its input: the console is then unchanged, its cells, cursor, counter and queue included.
-  -6 (busy) when writes the resize cannot pause failed all 8 of its passes (below): the console
-  is then unchanged in the same way, its spare run freed, no resize event queued and its writers
-  let go, and the caller may try again.
+  -6 (busy) when all 8 of its passes (below) failed, either because writes the resize cannot
+  pause kept coming or because input kept arriving faster than its move, so more than 32 events
+  were left at every try at the swap: the console is then unchanged in the same way, its spare
+  run freed, no resize event queued and its writers let go, and the caller may try again.
 - **Memory.** The console's run of pool pages is replaced by one for the new size, as
   [`ConCreate`](kernel-v5.md#the-console-calls) sizes it. The new run is taken before the old one
   is freed, so a resize needs both for a moment. If the caller ends during the call, the console
@@ -285,8 +286,9 @@ any queue, holds the borrower and gives the screen back to the lender. With no b
 the graphics console ([console switching](#console-switching)), and with no graphics owner at all
 it reaches the shown console as any key does. A text console shown over the borrower is left
 first, so what HOLD saves is the borrower's own display. The input routing cannot copy the
-save, and making a task there would keep interrupts off for its whole set-up, so `GraphicsLend(1)` makes a kernel task named `HOLD`, at
-system priority, and the key only readies it: about 5,400 clocks with interrupts off, measured
+save, and making a task there would keep interrupts off for its whole set-up, so
+`GraphicsLend(1)` makes a kernel task named `HOLD`, at system priority, and the key only readies
+it: about 5,400 clocks with interrupts off, measured
 by `make bench-console`. HOLD sleeps until a hold waits for it and ends once nothing is lent or
 borrowed and no borrower is held: a held borrower keeps it, so that after `GraphicsLend(0)` and
 a `GraphicsResume` the key still holds that borrower again. `TaskKill` refuses it with -4. It
@@ -301,7 +303,8 @@ foreground task. For each hold, HOLD:
    never keeps the file system lock, and walks the table again if any task was made during the
    walk, so a thread started meanwhile is held too;
 3. ends their graphics and sound sequencer jobs, and silences sound as task end does, freeing
-   the sound claim;
+   the sound claim. A `SoundWait` of the task that held the claim returns -6 once that task is
+   resumed, since a silenced channel raises no sound interrupt;
 4. keeps the [register words](#the-save-list), then writes GRAPHICS_RELEASE, which cancels the
    borrower's Blitter queue, and 0 to BLIT_QUEUE_CONTROL;
 5. waits for the Blitter to go idle, for any graphics sequencer job to drain, for a vertical blank
@@ -325,7 +328,10 @@ when the lender has ended, or when four borrowers are already held.
   ends the borrower the same way, with `0901xx03`.
 - **A borrower that ends during the save** returns the screen at its end, as above, and HOLD
   drops the save. Killing a held borrower frees its save at once, and the other tasks of its hold
-  run on. A lender that ends during the save leaves HOLD to end the borrower once it is done.
+  run on. A lender that ends during the save leaves HOLD to end the borrower once it is done,
+  if HOLD has begun the save. A lender that ends while HOLD still holds the group's tasks, before
+  step 4, ends the hold with no save: the tasks held so far run on, and the borrower keeps the
+  screen, as after any lender's end.
 - **A slow drain.** If the wait of step 5 lasts a second, the kernel prints one line,
   `graphics: a sequencer job has not drained in 1000 ms; still waiting`, on the console of the
   task that waits (HOLD's, or the caller's in a borrow or a `GraphicsResume`), and waits on.
@@ -348,7 +354,9 @@ A held task is in task-table state 5, `held`, which `TaskInfo` copies, SHELL's `
 MCP `task_list` names. It is on no ready queue and no sleep list, so it does not run. It keeps
 the state it is to resume in: ready, sleeping until its wake tick, or blocked. A wake that comes
 while it is held, from input, a frame, the Blitter, a pipe, a sequencer job or a task it waits
-for, only makes it ready to resume, so no wake is lost. A sleep that ended during the hold ends at
+for, only makes it ready to resume, so no wake is lost. A `SoundWait` of the hold's claimant
+returns -6 when it resumes (step 3 of [the hold key](#the-hold-key)), and a new `SoundWait`
+after `GraphicsResume` waits as before. A sleep that ended during the hold ends at
 the next tick after it. `TaskKill` ends a held task as any other.
 
 ### GraphicsResume
@@ -425,7 +433,8 @@ lending stops them where the claim changes hands (G1 rulings R13 and R16):
   again `SeqWait`, `SeqStatus` and the other calls on its handle return -4; the program opens
   new jobs. This -4 from a handle that worked before is how a program learns that it was held:
   the kernel sends a held program no event. LIBGFX's admission job reports a conflict if a hold
-  ends it during admission. A job that `SeqOpen` is still preparing has written nothing and is left to finish.
+  ends it during admission. A job that `SeqOpen` is still preparing has written nothing and is
+  left to finish.
   Jobs with neither authority run on.
 - **At `GraphicsResume`** the caller's jobs with graphics authority end, as at a borrow, unless
   the call returns -6 first.
@@ -477,8 +486,9 @@ queued as usual.
   is no longer the graphics owner by then is dropped. So each piece keeps interrupts off on its
   own, in the key or in a tick, and the switch takes one to a few ticks of 10 ms.
 - **Ctrl+Alt+F12** writes MODE, RASTER and the 16 entries back, holds a borrower if one has the
-  screen, and lets the owner start graphics jobs again; its console is shown at the next tick. MODE and RASTER are written back only while they
-  still hold text mode, so an owner that wrote them itself meanwhile keeps its own values.
+  screen, and lets the owner start graphics jobs again; its console is shown at the next tick.
+  MODE and RASTER are written back only while they still hold text mode, so an owner that wrote them
+  itself meanwhile keeps its own values.
 - **What the owner sees.** Nothing tells it: the switch is the user's, and the owner's register
   reads show raster 0 and MODE 1 meanwhile. LIBGFX's routing checks then report a conflict for
   flips and presents until the display is back. `PaletteSet` of entries 0 to 15 by the owner
@@ -646,18 +656,18 @@ Each entry, by byte offset within it:
 | 20 | events, 16 words |
 
 - **The host** writes the slot only while the machine is stopped, and only when done equals the
-  sequence: the id, the count, the serial and the events first, then the sequence, as done + 1. It then runs
-  the machine until done equals the sequence again. This makes the record writable by the host,
-  the one exception to ADR 0011's read-only records (ADR 0028 §5).
+  sequence: the id, the count, the serial and the events first, then the sequence, as done + 1.
+  It then runs the machine until done equals the sequence again. This makes the record writable by
+  the host, the one exception to ADR 0011's read-only records (ADR 0028 §5).
 - **The kernel**, on each timer tick, compares the sequence with done, and works on a request
   whose sequence differs from done. It pushes the first count events, at most 16, in order with
   `ConPush`'s rules: only key, character and pointer types, and each queued for the console's
   foreground task, or dropped with a full queue or no foreground task. It pushes at most 4 a
-  tick, so a request of 16 takes 4 ticks. It stops at the first event refused. It does not check the owner, as the host is not
-  a task. It then stores the number pushed in count, or FFFFFFFC (-4) for an id that names no
-  console or a console whose serial is not the request's, one made at that id since the host
-  read the record. Last it sets done to the sequence. A console freed during the request ends it
-  with the number pushed until then.
+  tick, so a request of 16 takes 4 ticks. It stops at the first event refused. It does not check
+  the owner, as the host is not a task. It then stores the number pushed in count, or FFFFFFFC (-4)
+  for an id that names no console or a console whose serial is not the request's, one made at that
+  id since the host read the record. Last it sets done to the sequence. A console freed during the
+  request ends it with the number pushed until then.
 - A request of up to 4 events costs one tick, and one of 16 four. MCP `console_send` splits
   longer text into requests of 16 and stops at the first that pushed fewer than it asked.
 - **Interrupts.** A tick that services a request pushes up to 4 events with interrupts off, and
@@ -693,17 +703,33 @@ handlers see between steps is consistent, as between two lock spans. In particul
   each window, then close it and free its runs, a window after each.
 - **A trapped task.** The trap handler writes the crash record, then starts the task afresh on
   its own stack slot, as a trap guard's recovery does. There the task prints its `TRAP` line as
-  any `Print` does and ends as `TaskKill` ends it, with windows. Since the line is printed with
-  interrupts on, a task of higher priority may run between the trap and the end, and the
-  trapped task runs no code of its own in between.
+  any `Print` does and ends as `TaskKill` ends it, with windows. The task restarts with
+  interrupts on, and the line is printed as any `Print` is, so tasks of higher priority, and of
+  the same priority once its slice ends, may run between the trap and the end; the trapped task
+  runs no code of its own in between. A line written to a pipe that is full blocks until the pipe
+  is read, without bound, and until the end the task keeps its graphics, its sound claim, a lend
+  or a lease. A trapped borrower holding the screen this way is still rescued by Ctrl+Alt+F12,
+  whose hold holds it. A fault in the line restarts the end once more, with no line, and a trap
+  inside the end itself, once the task is marked ending, panics the kernel: the release is half
+  done, and a second one would free what it freed twice. A trap in the second or third window of
+  a task's making ends the caller as any trap does, and the half-made task's pool runs go back at
+  the caller's end. If the trapped task is HOLD, its holds are dropped: their tasks run on, the
+  borrower keeps the screen, and the next `GraphicsLend(1)` makes HOLD again.
 - **No window** is opened in boot or inside the interrupt handler. A trap inside a window's
   interrupt leaves no window open.
 
 `make bench-console` measures the longest span of each: a task end about 4,300 clocks, a held
 borrower of eight threads about 4,400, a task end that frees an orphan surface about 4,300,
 `GraphicsLend(1)`, which makes HOLD, about 4,500, a trapped task's end about 4,800 and a page
-run's take about 4,500. A tick that is served as such a step ends adds about 2,000, and up to
-about 3,500 when it shows a console.
+run's take about 4,500. A tick that is served as such a step ends counts as part of its span
+(ruling G1-R23). It adds about 2,000, and up to about 4,500 when it shows a console, which the
+tick after a console key does. The bench lands ticks on purpose straight after the console write
+steps and a borrow's steps (phases 30 to 34), whose runs and steps are sized for it. `Print`,
+`cons32_print`, `cons32_vprint` and `cons32_puts` write runs of at most 16 characters with
+interrupts off, not the 32 of [kernel v5](kernel-v5.md#console-output), so another task's output
+may come between any 16; a borrow takes four steps with a window between them. The
+longest chained spans it measures are about 8,000 clocks: a `Print` run that scrolls with a
+console-show tick.
 
 ## Exports
 

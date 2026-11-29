@@ -66,7 +66,6 @@ static inline uint32_t video_blit_source_width(const VideoBlit *blit)
     return blit->width;
 }
 
-
 /* The row width of a framebuffer surface, or 0 for a raw one. */
 uint32_t video_blit_raster_width(enum video_surface surface);
 bool video_blit_operand_fits(VideoBlitOperand operand, uint32_t width, uint32_t height);

@@ -63,7 +63,8 @@ machine finishes the queue with the same pixels, counts and interrupt edge.
   1,579,040, since v14 refused all of them. It then appends the reset region table: region 0 at
   origin (0, 0), size 1024 × 768, source (0, 0) and scroll (0, 0), working and display, and
   regions 1–15 zero. The file thus loads with every new register, the queue and the regions at
-  their reset state.
+  their reset state. The reader does not scan a stored display list for the Copper targets
+  `005–007` and `040–07F`, which v14 refused; a list that names them is honoured after the load.
 - **v13 and v12 files** keep loading as in [v14](format-v14.md#restore): their 40,209,280-byte
   payload must leave video words 35–63 zero and PENDING and ENABLE within bits 6:0, and must pass
   the v14 active-command and BLIT_EDGES checks above. The reader appends the reset glyph plane and

@@ -79,8 +79,8 @@ VideoLineCount video_blit_line_walk(const VideoBlit *blit, uint8_t *extent)
         if (minor_step) {
             error -= 2 * s.major;
         }
-        s.x += s.x_major || minor_step ? s.sx : 0;
-        s.y += !s.x_major || minor_step ? s.sy : 0;
+        s.x += (s.x_major || minor_step) ? s.sx : 0;
+        s.y += (!s.x_major || minor_step) ? s.sy : 0;
     }
     return count;
 }

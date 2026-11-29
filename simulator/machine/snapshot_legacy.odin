@@ -73,8 +73,11 @@ legacy_device_bytes :: proc(version: u8) -> int {
 }
 
 // Returns a v15 payload, allocated with context.allocator, for a v12, v13 or v14 payload: the same
-// bytes followed by the reset glyph plane, for v12 and v13, and the reset region table. State that
-// the older version refused must be absent, so the reset state stands for everything new.
+// bytes followed by the reset glyph plane, for v12 and v13, and the reset region table. It refuses
+// the device words an older version kept clear: v14 video words 41-63, an active command or
+// BLIT_EDGES that v14 could not hold, and for v12 and v13 video words 35-63 and the PENDING and
+// ENABLE bits above 6. It does not scan a stored display list for the Copper targets v14 refused
+// (005-007 and 040-07F); such a list is honoured after the load.
 @(private)
 legacy_device_payload :: proc(devices: []byte, version: u8) -> ([]byte, bool) {
 	if version < 14 && !v13_words_clear(devices) {

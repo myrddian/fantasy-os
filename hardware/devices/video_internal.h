@@ -156,8 +156,10 @@ bool video_glyph_control_valid(uint32_t value);
 uint32_t video_glyph_peek(const uint8_t *state, uint32_t offset);
 uint64_t video_glyph_write(uint8_t *state, uint32_t offset, uint32_t value);
 void video_glyph_vblank(uint8_t *state);
-/* Returns false, and leaves the frame unset, while the latched plane is disabled. */
-bool video_glyph_frame(const uint8_t *state, VideoGlyphFrame *frame);
+/* The display copies of GLYPH_CONTROL, GLYPH_FONT and GLYPH_ORIGIN, in that order. */
+void video_glyph_display_words(const uint8_t *state, uint32_t words[3]);
+/* Returns false, and leaves the frame unset, while words[0] disables the plane. */
+bool video_glyph_frame_from(const uint8_t *state, const uint32_t words[3], VideoGlyphFrame *frame);
 void video_glyph_compose_row(const VideoGlyphFrame *frame, const uint8_t *palette, uint8_t *rgb,
                              int32_t y, uint32_t width);
 

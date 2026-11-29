@@ -256,8 +256,9 @@ interrupt_wait_snapshot_version_and_validation :: proc(t: ^testing.T) {
 	snapshot := make([]byte, SNAPSHOT_SIZE)
 	defer delete(snapshot)
 	testing.expect(t, save_snapshot(&system, snapshot))
-	// A v12 file has the device payload without the 81,920-byte glyph plane of v14.
-	v12 := snapshot[:len(snapshot) - 81_920]
+	// A v12 file has the device payload without the 81,920-byte glyph plane and the 512-byte
+	// region table.
+	v12 := snapshot[:len(snapshot) - 81_920 - 512]
 	snapshot[4] = 12
 	testing.expect(t, restore_snapshot(&system, v12), "v12 boot snapshots are still valid")
 

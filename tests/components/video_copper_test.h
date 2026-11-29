@@ -53,4 +53,42 @@ static inline void copper_rgb(const uint8_t *pixels, uint32_t width, uint32_t x,
     assert(rgb == expected);
 }
 
+/* Ticks until the frame counter advances, so the edge that ends the loop was a vertical blank. */
+static inline void copper_vblank(uint8_t *state)
+{
+    uint64_t frame = vread(state, 0xf005c008);
+    while (vread(state, 0xf005c008) == frame) {
+        cons32_devices_tick(state);
+    }
+}
+
+/* Raster palette entry i becomes grey i, so every index composes to its own colour. */
+static inline void copper_grey_palette(uint8_t *state)
+{
+    for (uint32_t i = 0; i < 256; i++) {
+        copper_write(state, 0xf0050000 + 4 * i, i * UINT32_C(0x010101));
+    }
+}
+
+/* The raster test pattern. Indices 251 to 255 never occur, so they are free for keys. */
+static inline uint8_t copper_pattern(uint32_t x, uint32_t y)
+{
+    return (uint8_t)((x + 5 * y) % 251);
+}
+
+static inline void copper_fill_pattern(uint8_t *raster, uint32_t width, uint32_t height)
+{
+    for (uint32_t y = 0; y < height; y++) {
+        for (uint32_t x = 0; x < width; x++) {
+            raster[width * y + x] = copper_pattern(x, y);
+        }
+    }
+}
+
+static inline void copper_grey(const uint8_t *pixels, uint32_t width, uint32_t x, uint32_t y,
+                               uint32_t index)
+{
+    copper_rgb(pixels, width, x, y, index * UINT32_C(0x010101));
+}
+
 #endif

@@ -169,3 +169,18 @@ The descriptor queue and its vertical-blank start (ADR 0031 §3). Each video tic
 **Video** (`make bench-video`), host nanoseconds: `compose_ns` 762,812, `copper_compose_ns` 778,187, `render_ns` 3,075,458, `blit_ns` 215,417 for 1,579,040 edges, `glyph_off_compose_ns` 752,583 and `glyph_on_compose_ns` 1,281,917. All are within the spread of the earlier entries. The bench has no queue case yet. The 200-icon queue case is left to Task 6, which owns the bench cases.
 
 After the Task 4 fix round (ruling B-R2': the descriptor is fetched half by half over 48 edges, and the machine's quiet-edge window now stops at every fetch edge of a running queue), each bench was run on its own. **Video:** `compose_ns` 775,479, `copper_compose_ns` 785,645, `render_ns` 3,121,124, `blit_ns` 217,854 for 1,579,040 edges, `glyph_off_compose_ns` 759,313 and `glyph_on_compose_ns` 1,306,104. **Emulator:** the duel ran at 36.3–37.2 MHz (p99 7.57–8.51 ms) and the panel at 37.2–38.4 MHz (7.32–7.43 ms) over four runs. The host was slower during this session. The previous commit, 378142a, measured back to back gave a duel of 37.22 MHz and a panel of 38.16 MHz, the same within spread, so the change costs nothing measurable when no queue runs.
+
+## 2026-11-29: Blitter v2, after Task 5 (branch blitter-v2)
+
+Raster regions and the display Copper targets for the glyph plane and the regions (ADR 0031 §4). Each composed row now makes two flag tests for Copper moves and one call that returns the framebuffer row unchanged while every enabled region shows its pixels in place, as region 0 does at reset. A remapped row is built with two copies per covering region. Each run was on its own, with the 362258e binaries ("before") and this commit's ("after") run back to back, alternating.
+
+**Emulator** (`make test-emulator-performance`):
+
+| Run | Duel | Panel |
+| --- | ---: | ---: |
+| Before 1 | 36.85 MHz (p99 8.26 ms) | 38.56 MHz (8.24 ms) |
+| After 1 | 37.70 MHz (7.55 ms) | 39.51 MHz (7.06 ms) |
+| Before 2 | 38.58 MHz (7.51 ms) | 39.42 MHz (7.06 ms) |
+| After 2 | 39.32 MHz (7.27 ms) | 39.84 MHz (7.04 ms) |
+
+**Video** (`make bench-video`), host nanoseconds, before then after: `compose_ns` 750,687–752,145 and 754,646–754,688, `copper_compose_ns` 771,812–773,791 and 772,979–773,542, `glyph_off_compose_ns` 752,833–753,916 and 755,458–757,146, `glyph_on_compose_ns` 1,281,896–1,289,270 and 1,287,708–1,289,812. `render_ns` and `blit_ns` are unchanged. The identity path costs about 0.4 % of a compose, within host spread. The bench has no remapped-region case yet; Task 6 owns the bench cases.

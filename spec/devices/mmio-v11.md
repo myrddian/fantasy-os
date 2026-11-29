@@ -1,10 +1,10 @@
 # CONS-32 peripherals v11
 
-Peripherals v11 extends [v10](mmio-v10.md) with Blitter v2 ([ADR 0031](../../docs/adr/0031-blitter-v2.md)): a second video register page and destination logic modes. The expand operation (START 4), the line operation (START 5) and the descriptor queue are defined below. Later tasks of the ADR add the Copper targets and raster regions to this document. This revision defines the register page, BLIT_MODE, BLIT_END_XY, the logic modes, expand, line and the queue, and everything else keeps its v10 contract, including every v5 Blitter rule that this document does not change.
+Peripherals v11 extends [v10](mmio-v10.md) with Blitter v2 ([ADR 0031](../../docs/adr/0031-blitter-v2.md)): a second video register page and destination logic modes. The expand operation (START 4), the line operation (START 5), the descriptor queue, the [raster regions](#raster-regions) and the [display Copper targets](#display-copper-targets) for the glyph plane and the regions are defined below. Everything else keeps its v10 contract, including every v5 Blitter rule that this document does not change.
 
 ## The register page
 
-The video registers grow into `F005C100–F005C1FF`, because `F005C000–F005C0FF` is full. The page takes aligned full-word accesses and follows the access rules of the [v4 video registers](mmio-v4.md). The page at `F005C200–F005C2FF` is reserved for raster regions. Every offset in `100–1FF` without an entry below is unmapped and returns ERROR in both profiles, as do offsets from `200` up until a later task maps them.
+The video registers grow into `F005C100–F005C1FF`, because `F005C000–F005C0FF` is full. The page takes aligned full-word accesses and follows the access rules of the [v4 video registers](mmio-v4.md). The page at `F005C200–F005C2FF` holds the [raster regions](#raster-regions). Every offset in `100–1FF` without an entry below is unmapped and returns ERROR in both profiles, as is `F005C300` and everything above it.
 
 | Offset | Name | Access | Reset | Meaning |
 | --- | --- | --- | --- | --- |
@@ -211,6 +211,77 @@ BLIT_QUEUE_STATUS is read-only.
 
 **Hardware.** The queue is a small descriptor-fetch state machine in front of the register file: a 6-bit fetch-edge counter, a 12-word descriptor buffer and an address register. It reads the 24 halves of a descriptor through the Blitter's existing scratch port and adds no bus master and no memory port.
 
+## Raster regions
+
+Sixteen raster regions generalise the Amiga's per-row display pointers to rectangles ([ADR 0031 §4](../../docs/adr/0031-blitter-v2.md#4-copper-display-targets-and-raster-regions)). Each one shows a rectangle of the framebuffer at a place on the screen, rotated in place by a scroll offset, so a pane scrolls by changing one word and drawing only the rows or columns it exposes.
+
+### Registers
+
+Region `i`, for `i` from 0 to 15, is four words at `F005C200 + 16 × i`. Every field is unsigned.
+
+| Offset | Name | Bits 15:0 | Bits 31:16 |
+| --- | --- | --- | --- |
+| `200 + 16i` | REGION_ORIGIN | Screen X | Screen Y |
+| `204 + 16i` | REGION_SIZE | Width W | Height H |
+| `208 + 16i` | REGION_SOURCE | Framebuffer X of the region's top-left pixel | Framebuffer Y |
+| `20C + 16i` | REGION_SCROLL | Scroll X | Scroll Y |
+
+The words are read and write, take aligned full-word accesses, and accept every value: no write is refused for its value. A read returns the value last written. Each vertical blank copies all 64 working words to display copies, in step 3 of the [v5 same-edge ordering](mmio-v5.md#same-edge-ordering-and-reset) beside the presentation and glyph registers, and composition reads only the display copies and the Copper's moves of them. A write therefore takes effect from the next frame.
+
+### Which regions show
+
+A region with W or H zero is *disabled*. Otherwise it is *invalid* when any of these holds, for a raster of width R and height R' (640 × 480 or 1024 × 768):
+
+- scroll X is not smaller than W, or scroll Y is not smaller than H;
+- `source X + W > R` or `source Y + H > R'`, so the source rectangle passes the raster's edge.
+
+An invalid region shows nothing, as if disabled. The screen rectangle may pass the raster's edge: only the part on the raster shows. Because the scroll is smaller than the size and the source lies inside the raster, the hardware never needs a general modulo, only one compare and one subtract per axis.
+
+**When the check is made** (ruling B-R4). A region is checked against its words as they stand on each raster row: the display copies at the start of the frame, and after that row's Copper moves on any row whose moves change one of the region's words. All of a row's moves are applied before that row's check, so moves to the size and the scroll on the same row may pass through an invalid pair without effect. A region found invalid on a row is disabled from that row until a later move makes it valid, or until the next frame, which starts again from the display copies. The check depends on the raster size, so the same words can be valid in raster 1 and invalid in raster 0.
+
+### Mapping a pixel
+
+For raster pixel `(rx, ry)`, the region that shows it is the lowest-numbered region that is neither disabled nor invalid on row `ry` and whose screen rectangle `[X, X + W) × [Y, Y + H)` contains the pixel. With that region:
+
+```text
+u = rx − X + scroll X,  minus W if the result is at least W
+v = ry − Y + scroll Y,  minus H if the result is at least H
+index = framebuffer[source Y + v][source X + u]
+```
+
+The framebuffer is the page being shown, the same one composition reads without regions. A pixel that no region shows takes `framebuffer[ry][rx]`, as in v10.
+
+The lowest index wins wherever regions overlap. Region 0 is therefore the strongest: while it covers the whole raster, as it does at reset, it hides regions 1–15, and software that places panes first shrinks or disables region 0, or uses region 0 for a pane.
+
+For example, with region 0 disabled, region 1 at origin (100, 100), size 200 × 300, source (100, 100) and scroll (0, 10) shows framebuffer row 110 on screen row 100, row 399 on screen row 389 and row 100 on screen row 390: its own rectangle rotated up by 10 rows. Region 2 beside it at (400, 100) with scroll (0, 37) rotates its own rectangle by 37 rows, and the pixels between and around them show the framebuffer in place.
+
+### Composition
+
+Regions change only step 1 of [v4 composition](mmio-v4.md#presentation-and-composition): the index `i` of raster pixel `(rx, ry)` is the region-mapped index above, then coloured through the raster palette in force for that row. Step 2 compares that mapped index with PRESENT_KEY, so key holes move with the raster image that a region shows. The scene window keeps its own origin and clip, the glyph plane its own origin, and the text plane of raster 0 is unchanged: regions move only the raster.
+
+**Hardware.** Per pixel, 16 rectangle comparisons and a priority encoder pick the region, and one add and one subtract-on-overflow per axis form the scanout address. The checks above are a few comparators per region, evaluated when a region's words change. No general modulo is needed, and nothing here adds a bus master or a memory port.
+
+### Reset
+
+Reset sets region 0, working and display, to origin (0, 0), size 1024 × 768, source (0, 0) and scroll (0, 0), which shows every pixel of raster 1 in place, and clears regions 1–15, which disables them. In raster 0 region 0's source passes the 640 × 480 edge, so it is invalid there and raster 0 shows the framebuffer in place too. Neither GRAPHICS_RELEASE nor task end changes the table. The kernel's save and reset of the table when a program borrows the screen belong to ADR 0028.
+
+## Display Copper targets
+
+The [v5 display Copper](mmio-v5.md#display-targets) gains these targets:
+
+| Target | Effect |
+| --- | --- |
+| `005` | GLYPH_CONTROL, obeying its [v10 value rule](mmio-v10.md#registers) |
+| `006` | GLYPH_FONT, obeying its v10 value rule |
+| `007` | GLYPH_ORIGIN. Every value is valid |
+| `040`–`07F` | Region `i`, word `j`, as target `040 + 4i + j`: ORIGIN, SIZE, SOURCE or SCROLL. Every value is valid |
+
+Targets `008`–`03F` and `080`–`0FF` remain invalid. Each move follows the v5 rules: it is applied before the first pixel of its row and stays in force for the rest of the frame until another move to the same target, the rows are nondecreasing with at most eight moves per row, and a bad target or a value that a bus write of the register would refuse invalidates the whole list, which then uses the base settings for the whole frame. The base settings are the display copies latched at vertical blank. A move changes no register, and the registers keep reading their working values.
+
+**The glyph plane per band.** A move to `005`–`007` takes effect from its own raster row. The glyph plane computes each row's cell row and glyph row from the origin, cell size and font in force on that row, so a move in the middle of a cell row splits the cell: rows above the move keep the old font, origin or cell size, and rows from the move on use the new ones. For example, with 8 × 16 cells and origin 0, cell row 25 covers raster rows 400–415, and a GLYPH_FONT move at row 408 draws rows 400–407 of each cell in that row from the old font and rows 408–415 from the new one. GLYPH_CONTROL with the enable bit clear over a band shows the raster and the scene there. In raster 0 these moves are validated and have no visible effect, as GLYPH_CONTROL has none.
+
+**Regions per band.** A move to `040`–`07F` changes that region's word from its own row, and the region is checked on that row as described under [Which regions show](#which-regions-show). A list can thus scroll a band of a region, change a source part-way down, or reuse a region further down the screen by moving its origin.
+
 ## Refusals
 
 Under the native v5.1 profile these rows extend the [v7 refusal table](mmio-v7.md), as ruling G-R1 of the glyph plan and [ADR 0031](../../docs/adr/0031-blitter-v2.md) require. The legacy profile observes ERROR on each.
@@ -224,8 +295,9 @@ Under the native v5.1 profile these rows extend the [v7 refusal table](mmio-v7.m
 | BLIT_QUEUE write of a value that is not a descriptor address | Value |
 | BLIT_QUEUE_CONTROL write with any of bits 31:1 set | Value |
 | BLIT_QUEUE_STATUS write | Direction |
+| REGION_ORIGIN, REGION_SIZE, REGION_SOURCE or REGION_SCROLL access with a proper partial lane mask | Width |
 
-BLIT_MODE, BLIT_END_XY, BLIT_QUEUE and BLIT_QUEUE_CONTROL are read and write, so no Direction refusal applies to them. A BLIT_QUEUE write that finds the Blitter busy is not a refusal: it returns READY and reports result 1 in BLIT_QUEUE_STATUS. Offsets in the page that have no entry are unmapped and return ERROR in both profiles.
+BLIT_MODE, BLIT_END_XY, BLIT_QUEUE, BLIT_QUEUE_CONTROL and the region words are read and write, so no Direction refusal applies to them, and no region word write is refused for its value. A BLIT_QUEUE write that finds the Blitter busy is not a refusal: it returns READY and reports result 1 in BLIT_QUEUE_STATUS. Offsets in the page that have no entry are unmapped and return ERROR in both profiles.
 
 ## Reset and device state
 
@@ -240,4 +312,6 @@ Reset clears BLIT_MODE, BLIT_END_XY and the queue registers, and ends no queue b
 - while one runs with no entry in flight, which is between entries or during a fetch, a nonzero next address and no cancel;
 - while one runs with an entry in flight, BLIT_EDGES equal to 48 plus the cost of the active operation, and BLIT_REMAINING at most that cost.
 
-A snapshot taken during a fetch therefore restores the partly filled buffer and continues on the same edge. BLIT_EDGES may be at most 2,365,520, the longest operation plus a descriptor read. Snapshots and the C and Odin ABI keep their v14 and ABI 17 contracts in this revision, and the format that carries BLIT_MODE is defined with the rest of Blitter v2.
+A snapshot taken during a fetch therefore restores the partly filled buffer and continues on the same edge.
+
+**Regions.** The device state array grows by 512 bytes, from 40,291,200 to 40,291,712. The region table starts at `CONS32_REGION_OFFSET` (40,291,200): the 64 working words, region `i` word `j` at word `4i + j`, then the 64 display copies in the same order. Every value of every word is valid state, because whether a region shows is computed from its words on each row and is not stored. The display Copper's state stays where v5 keeps it, and state validation scans an effective display list with the targets above, so a stored list that moves a glyph register to a refused value or names target `008`–`03F` or `080`–`0FF` is refused. BLIT_EDGES may be at most 2,365,520, the longest operation plus a descriptor read. Snapshots and the C and Odin ABI keep their v14 and ABI 17 version numbers in this revision (ruling B-R1): the format that carries BLIT_MODE and the larger device array, snapshot v15 with ABI 18, is defined with the rest of Blitter v2. Until then a snapshot or device buffer is the new size under the old version numbers.

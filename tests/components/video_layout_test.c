@@ -25,7 +25,8 @@ static void layout_constants(void)
     assert(CONS32_RASTER_1024_PAGE1_OFFSET == 39422848);
     assert(CONS32_GLYPH_MAP_OFFSET == 40209280);
     assert(CONS32_GLYPH_RAM_OFFSET == 40258432);
-    assert(CONS32_DEVICE_BYTES == 40291200);
+    assert(CONS32_REGION_OFFSET == 40291200);
+    assert(CONS32_DEVICE_BYTES == 40291712);
     assert(cons32_cpu_abi_version() == 17);
 }
 
@@ -69,8 +70,13 @@ static void video_reset_clears_vram(uint8_t *state)
     /* Glyph RAM resets to the boot font, which Font RAM also holds, and zero above it. */
     assert(memcmp(state + CONS32_GLYPH_RAM_OFFSET, state + CONS32_FONT_OFFSET,
                   CONS32_FONT_BYTES) == 0);
-    for (uint32_t i = CONS32_GLYPH_RAM_OFFSET + CONS32_FONT_BYTES; i < CONS32_DEVICE_BYTES; i++) {
+    for (uint32_t i = CONS32_GLYPH_RAM_OFFSET + CONS32_FONT_BYTES; i < CONS32_REGION_OFFSET; i++) {
         assert(state[i] == 0);
+    }
+    /* Region 0's size word, working and latched, is 1024 x 768, and the rest of the table 0. */
+    for (uint32_t i = 0; i < CONS32_REGION_BYTES; i += 4) {
+        uint32_t expected = i == 4 || i == 260 ? 0x03000400 : 0;
+        assert(le_read(state + CONS32_REGION_OFFSET + i) == expected);
     }
     assert(state[disk] == 0x5a);
     assert(state[sample] == 0xa5);

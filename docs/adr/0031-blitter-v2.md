@@ -125,7 +125,9 @@ The display Copper gains three targets, applied per raster row like the presenta
 - **Each region is a ring buffer.** A pane scrolls by changing its scroll word and drawing only the newly exposed rows or columns, side by side with other panes.
 - **Split screens** and the Workbench drag, by giving regions different sources.
 
-**Invalid regions.** A region whose latched scroll is not smaller than its size, or whose source rectangle passes the raster's edge, is disabled for that frame. So the hardware never needs a general modulo, only one compare and subtract per axis.
+**Invalid regions.** A region whose scroll is not smaller than its size, or whose source rectangle passes the raster's edge, is disabled. So the hardware never needs a general modulo, only one compare and subtract per axis. The region is checked against its latched words at the start of the frame and again on any row where Copper moves change its words, after that row's moves. An invalid region stays disabled from that row until a later move makes it valid, or until the next frame (ruling B-R4). Every word value is accepted by the registers and the Copper, and the check depends on the raster size: region 0's reset source is invalid in the 640 × 480 raster, which then shows the framebuffer in place.
+
+**Priority in practice.** Because the lowest index wins, region 0 at its reset size hides regions 1 to 15. Software that places panes shrinks or disables region 0 first, or uses it for a pane. The scene window's key test reads the raster as the regions show it, so key holes move with the region's image.
 
 **Reset.** Region 0 covers 1024 × 768 with source and scroll 0, which is the identity, and regions 1 to 15 are disabled. Nothing changes until software uses them.
 

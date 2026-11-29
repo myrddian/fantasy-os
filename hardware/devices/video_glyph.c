@@ -60,19 +60,19 @@ void cons32_video_glyph_reset(uint8_t *state)
     memcpy(state + CONS32_GLYPH_RAM_OFFSET, text_boot_font(), CONS32_FONT_BYTES);
 }
 
-bool video_glyph_frame(const uint8_t *state, VideoGlyphFrame *frame)
+bool video_glyph_frame_from(const uint8_t *state, const uint32_t words[3], VideoGlyphFrame *frame)
 {
-    uint32_t control = video_read(state, VIDEO_DISPLAY_GLYPH_CONTROL);
+    uint32_t control = words[0];
     if ((control & 1) == 0) {
         return false;
     }
 
     /* Size 0 is 8 x 16, 1 is 8 x 8 and 2 is 16 x 16. A 16-pixel row is two bytes. */
     uint32_t size = control >> 1;
-    uint32_t origin = video_read(state, VIDEO_DISPLAY_GLYPH_ORIGIN);
+    uint32_t origin = words[2];
     frame->map = state + CONS32_GLYPH_MAP_OFFSET;
     frame->glyphs = state + CONS32_GLYPH_RAM_OFFSET;
-    frame->font = video_read(state, VIDEO_DISPLAY_GLYPH_FONT);
+    frame->font = words[1];
     frame->cell_width = size == 2 ? 16 : 8;
     frame->cell_height = size == 1 ? 8 : 16;
     frame->glyph_bytes = frame->cell_height * (frame->cell_width / 8);
@@ -81,4 +81,11 @@ bool video_glyph_frame(const uint8_t *state, VideoGlyphFrame *frame)
     frame->origin_x = video_signed_halfword(origin);
     frame->origin_y = video_signed_halfword(origin >> 16);
     return true;
+}
+
+void video_glyph_display_words(const uint8_t *state, uint32_t words[3])
+{
+    for (uint32_t i = 0; i < 3; i++) {
+        words[i] = video_read(state, (enum video_word)(VIDEO_DISPLAY_GLYPH_CONTROL + i));
+    }
 }

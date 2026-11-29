@@ -8,6 +8,11 @@ import cpu "cons32:simulator/bindings"
 
 // The v12 and v13 device payload: every part before the glyph map.
 LEGACY_DEVICE_BYTES :: cpu.GLYPH_MAP_OFFSET
+// Region 0's working and display size words, 1024 x 768 at reset (peripherals v11).
+@(private = "file")
+LEGACY_REGION_SIZES :: [2]int{cpu.REGION_OFFSET + 4, cpu.REGION_OFFSET + 260}
+@(private = "file")
+LEGACY_REGION_IDENTITY :: u32(0x03000400)
 // Video words 35-40 hold the glyph registers and their display copies. They are reserved in v13.
 @(private = "file")
 LEGACY_GLYPH_WORDS :: cpu.VIDEO_OFFSET + 4 * 35
@@ -35,7 +40,7 @@ legacy_cpu_block :: proc(words: []u64) -> bool {
 }
 
 // Returns a v14 payload, allocated with context.allocator, for a v12 or v13 payload: the same
-// bytes followed by the reset glyph plane. Words that v13 reserved must be zero.
+// bytes followed by the reset glyph plane and region table. Words that v13 reserved must be zero.
 @(private)
 legacy_device_payload :: proc(devices: []byte) -> ([]byte, bool) {
 	for value in devices[LEGACY_GLYPH_WORDS:LEGACY_GLYPH_WORDS_END] {
@@ -57,5 +62,8 @@ legacy_device_payload :: proc(devices: []byte) -> ([]byte, bool) {
 	}
 	copy(payload, devices)
 	cpu.cons32_video_glyph_reset(&payload[0])
+	for offset in LEGACY_REGION_SIZES {
+		endian.put_u32(payload[offset:][:4], .Little, LEGACY_REGION_IDENTITY)
+	}
 	return payload, true
 }

@@ -8,6 +8,8 @@ void test_video_affine_bg(void);
 void test_video_compose(void);
 void test_video_copper_scene(void);
 void test_video_copper_display(void);
+void test_video_copper_glyph(void);
+void test_video_regions(void);
 void test_video_sprite(void);
 void test_video_rotate(void);
 void test_video_priority(void);
@@ -27,6 +29,8 @@ int main(void)
     test_video_compose();
     test_video_copper_scene();
     test_video_copper_display();
+    test_video_copper_glyph();
+    test_video_regions();
     test_video_sprite();
     test_video_rotate();
     test_video_priority();

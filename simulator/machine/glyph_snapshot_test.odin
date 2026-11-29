@@ -10,6 +10,9 @@ import cpu "cons32:simulator/bindings"
 V13_DEVICE_BYTES :: 40_209_280
 @(private = "file")
 GLYPH_BYTES :: 81_920
+// The raster region table after the glyph plane, which v13 and the first v14 files lack.
+@(private = "file")
+REGION_BYTES :: 512
 // Video words 35-40, reserved in v13, hold the glyph registers and their display copies.
 @(private = "file")
 GLYPH_WORDS_OFFSET :: cpu.VIDEO_OFFSET + 4 * 35
@@ -75,7 +78,7 @@ snapshot_restores_the_composed_glyph_plane :: proc(t: ^testing.T) {
 	defer delete(snapshot)
 	testing.expect(t, save_snapshot(&system, snapshot))
 	testing.expect_value(t, string(snapshot[:8]), "C32S\x0e\x00\x00\x00")
-	testing.expect_value(t, SNAPSHOT_SIZE, 57_243_916)
+	testing.expect_value(t, SNAPSHOT_SIZE, 57_244_428)
 	if !testing.expect(t, restore_snapshot(&fork, snapshot)) {
 		return
 	}
@@ -100,7 +103,7 @@ snapshot_restores_the_composed_glyph_plane :: proc(t: ^testing.T) {
 // A v13 file of the same machine: header 13 and the device payload without the glyph memory.
 @(private = "file")
 make_v13 :: proc(snapshot: []byte) -> []byte {
-	v13 := make([]byte, len(snapshot) - GLYPH_BYTES)
+	v13 := make([]byte, len(snapshot) - GLYPH_BYTES - REGION_BYTES)
 	copy(v13, snapshot)
 	v13[4] = 13
 	return v13

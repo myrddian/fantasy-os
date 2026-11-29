@@ -1,6 +1,7 @@
 #include "video_internal.h"
 
 #include "video_extension_internal.h"
+#include "video_regions.h"
 
 enum video_access { UNMAPPED, READ_ONLY, READ_WRITE };
 
@@ -46,6 +47,10 @@ static VideoRegister decode(uint32_t offset)
 
 uint32_t cons32_video_peek(const uint8_t *state, uint32_t offset, uint32_t *value)
 {
+    if (video_region_register(offset)) {
+        *value = video_region_peek(state, offset);
+        return 1;
+    }
     if (offset >= VIDEO_PAGE2_BASE) {
         return video_page2_peek(state, offset, value);
     }
@@ -69,6 +74,9 @@ uint32_t cons32_video_peek(const uint8_t *state, uint32_t offset, uint32_t *valu
 
 bool video_register_mapped(const uint8_t *state, uint32_t offset)
 {
+    if (video_region_register(offset)) {
+        return true;
+    }
     if (offset >= VIDEO_PAGE2_BASE) {
         return video_page2_mapped(offset);
     }
@@ -93,6 +101,9 @@ uint64_t video_register_access(uint8_t *state, uint32_t offset, bool write, uint
     }
     if (offset == 4) {
         return data == 1 ? video_submit(state) : BUS_REFUSAL(VALUE);
+    }
+    if (video_region_register(offset)) {
+        return video_region_write(state, offset, data);
     }
     if (offset >= VIDEO_PAGE2_BASE) {
         return video_page2_write(state, offset, data);

@@ -107,6 +107,8 @@ const KExport kernel_exports[] = {
     { "ConDamage", &ConDamage },
     { "ConDamageTake", &ConDamageTake },
     { "PaletteSet", &PaletteSet },
+    { "GraphicsLend", &GraphicsLend },
+    { "GraphicsResume", &GraphicsResume },
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

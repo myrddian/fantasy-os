@@ -459,6 +459,39 @@ The duel's count fell from 61 scenes to 57 in `test-emulator-performance`'s wind
   - An XOR fill of 320 × 240 is now 783,206 edges (10.2 a pixel; 8.8 with the eight-way unroll of fix round 1).
 - **The check.** `tools/emulatorbench` now checks only that the duel keeps publishing, at least 10 scenes in the window, and still prints the count.
 
+## 2026-11-30: GUI G1, after Task 5 (branch gui-g1)
+
+Screen lending, the hold key and `GraphicsResume` (ADR 0028 §3 and A3). Every bench was run on its own, after (this task) and before (abd5288, the merge of main, in a worktree). The console and emulator figures are emulated clocks, except MHz.
+
+**Lending** (`make bench-lend`, new), emulated edges, measured and never checked:
+
+| Case | Save (key to held event) | `GraphicsResume` |
+| --- | ---: | ---: |
+| Buffered borrower, both private 1024 × 768 pages, 2.2 MiB | 7,311,946 and 7,311,453 (0.46 s) | 7,328,831 and 7,328,872 (0.46 s) |
+| Direct-mode borrower, one page, 1.4 MiB | 4,779,836 (0.30 s) | 4,672,064 (0.29 s) |
+
+Against ADR 0028 A3's estimate of about 6.3 M edges for 2.4 MiB, the buffered save is about 15 % slower: it also waits for the Blitter, a vertical blank, the buffered mode's activation and two flips, about 4 frames.
+
+**Console** (`make bench-console`), clocks per operation, before then after:
+
+| Operation | Before | After | Masked max before | after |
+| --- | ---: | ---: | ---: | ---: |
+| idle (handlers only) | 831,544 | 853,003 | 1,878 | 1,887 |
+| `cons32_putc`, no scroll | 749 | 749 | 2,336 | 2,354 |
+| `cons32_puts` of 40 chars | 9,613 | 9,823 | 8,604 | 8,774 |
+| scroll (newline at bottom) | 41,530 | 41,498 | 5,654 | 5,658 |
+| Print line, scrolls | 62,672 | 63,098 | 8,561 | 8,731 |
+| `ConPutAt` | 985 | 984 | 2,327 | 2,334 |
+| `ConClear` | 70,919 | 71,111 | 8,623 | 8,662 |
+| `ConResize`, quiet console | 225,718 | 226,613 | 13,950 | 13,900 |
+| `ConResize`, printer running | 479,997 | 480,007 | 12,072 | 12,013 |
+| `ConResize` 128x64/63, printer | 1,767,550 | 1,863,838 | 17,875 | 15,319 |
+| `ConCreatePixels` 1024x768+free | 11,866,044 | 12,243,761 | 16,864 | 16,019 |
+
+Boot to the first phase is 44,314,200 clocks against 41,858,008: the kernel ELF grew by 9,684 bytes (137,440 to 147,124), about 254 boot edges a byte. No console write path changed; the only scheduler change on these paths is one compare in `sched_ready`. The phases differ by −0.1 % to +5.4 % and the masked spans by −2,556 to +170 clocks, in both directions, which points to code layout and phase alignment rather than work; it was not profiled. The 8,561–8,623-clock `puts`, `Print` and `ConClear` spans are G1-R16's, for Task 8.
+
+**Emulator** (`make test-emulator-performance`): duel 52.52 MHz (50.74 before), panel 49.84 MHz (49.13). The duel publishes 38 scenes in its window against 47: the larger kernel boots about 2.46 M clocks, 9.2 vblanks, later, so the window starts earlier in the duel's start ramp (as G1-R12 found for program size). The check is behavioural since G1-R12 and passes.
+
 ## 2026-11-29: breakpoints and the sampled profile in the batch loop (branch claude/sleepy-tharp-0d75a9)
 
 Breakpoints and a new default sampled profile run inside the C batch loop

@@ -33,6 +33,7 @@
 #define TASK_RUNNING 2
 #define TASK_BLOCKED 3
 #define TASK_SLEEPING 4
+#define TASK_HELD 5 /* a borrower held by the hold key (spec/abi/kernel-v6.md#the-held-state) */
 #define TASK_NAME_SIZE 16u
 
 typedef struct KTaskInfo {
@@ -271,6 +272,13 @@ int32_t ConSurface(int32_t id, uint8_t **pixels, int32_t *w, int32_t *h);
 int32_t ConDamage(int32_t id, int32_t x, int32_t y, int32_t w, int32_t h);
 int32_t ConDamageTake(int32_t id, int32_t *rect);
 int32_t PaletteSet(int32_t index, uint32_t rgb);
+
+/* Screen lending on kernel ABI v6 (spec/abi/kernel-v6.md#lending-the-screen). GraphicsLend(1),
+ * from the graphics owner, lets another task's GraphicsAcquire borrow the screen; Ctrl+Alt+F12
+ * then holds that borrower and gives the screen back. GraphicsResume restores a borrower the
+ * caller lent to and lends it the screen again. Each queues a type-9 event for the lender. */
+int32_t GraphicsLend(int32_t on);
+int32_t GraphicsResume(int32_t task);
 
 /* The session program that /SYS/BOOT.CFG names (spec/abi/kernel-v1.md#session). */
 const char *SessionPath(void);

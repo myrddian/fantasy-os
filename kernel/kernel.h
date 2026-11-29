@@ -169,6 +169,8 @@ typedef struct Task {
     int32_t children;       /* the console ConChildren picked for the tasks it starts, 0 for its own */
     struct TaskPipe *pipe_input, *pipe_output;
     bool pipe_suspended;
+    struct GraphicsHold *hold; /* the screen-lending hold that holds it (task_hold.c), or NULL */
+    uint32_t held_state;       /* while held: the state it resumes in, ready, sleeping or blocked */
 } Task;
 
 /* What TaskRunWith gives a program task: its path, which becomes argv[0], and its arguments,
@@ -247,13 +249,19 @@ void sched_leave(void);
 bool sched_trap_recoverable(void);
 void sched_trap_reset(void);
 
-/* queue.c: the ready queues and the sleep list. */
+/* queue.c: the ready queues and the sleep list. A held task (task_hold.c) is on neither, and
+ * sched_ready only records that it would be ready. */
 void sched_ready(Task *task);
 void sched_remove(Task *task);
 Task *queue_first(void);
 Task *queue_take(void);
 void queue_sleep(Task *task, uint32_t wake_tick);
 void queue_wake(uint32_t ticks);
+
+/* task_hold.c: the held state of a lent screen's borrower (spec/abi/kernel-v6.md#the-held-state). */
+void task_hold(Task *task, struct GraphicsHold *hold);
+void task_unhold(Task *task);
+bool task_blocked(const Task *task);
 
 /* input.c and input_queue.c: console input, a queue per console for its foreground task
  * (input.h). */
@@ -262,7 +270,10 @@ void input_interrupt(void);
 void input_set_home(int32_t id);
 void input_queue_put(uint32_t event);
 void sound_task_end(Task *task);
+bool sound_hold(const Task *task);
+void sound_resume(Task *task);
 void graphics_task_end(Task *task);
+bool graphics_hold_worker(int32_t id); /* graphics_hold.c: a hold's save task, which no kill ends */
 void input_task_end(Task *task);
 
 /* fs.c: the file system lock. An ending task gives it up, and a kill of its owner waits. It also

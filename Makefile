@@ -1168,6 +1168,15 @@ test-vcon: build/cons32-mcp build/kernel.c32n build/system.img
 test-pixels: build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/kernel/pixels.sh build/cons32-mcp build/kernel.c32n build/system.img
 
+# Screen lending, the hold key and GraphicsResume on the real kernel, from the shell. Its last line
+# reports the measured save and restore edges; bench-lend measures both page cases (ADR 0028 A3).
+test-lend: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/kernel/lend.sh build/cons32-mcp build/kernel.c32n build/system.img
+
+bench-lend: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/kernel/lend.sh build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/kernel/lend.sh build/cons32-mcp build/kernel.c32n build/system.img direct
+
 test-consoles-mcp: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img build/gfx-glyphs
 	sh tests/integration/kernel/consoles_mcp.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
 	    build/system.img build/gfx-glyphs
@@ -1379,7 +1388,7 @@ test: check test-core test-mcp test-workspace test-guest-run test-developer-work
       test-devices test-console \
       test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime test-ld \
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing \
-      test-kernel-tools test-kernel-make test-vcon test-pixels test-consoles-mcp test-tools test-tools-text \
+      test-kernel-tools test-kernel-make test-vcon test-pixels test-lend test-consoles-mcp test-tools test-tools-text \
       test-project-workbench test-tools-more test-tools-vi \
       test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \
       test-libgfx test-libsnd \

@@ -147,6 +147,25 @@ void seq_task_end(const Task *task)
     }
 }
 
+/* A lent screen's hold and borrow (spec/abi/kernel-v6.md#the-sequencer-while-lent) end task's
+ * started jobs that hold any of authority, as SeqClose does, and wake a SeqWait on one, which then
+ * returns -4. A job that SeqOpen is still preparing has written nothing and is left to finish. */
+void seq_task_hold(Task *task, uint32_t authority)
+{
+    for (uint32_t i = 0; i < SEQ_CHANNELS; i++) {
+        SeqJob *job = &seq_jobs[i];
+
+        if (job->owner == task && job->generation != 0 && (job->authority & authority) != 0) {
+            bool waiting = job->wait_mask != 0;
+
+            revoke(job);
+            if (waiting) {
+                sched_ready(task);
+            }
+        }
+    }
+}
+
 int32_t SeqClose(uint32_t handle)
 {
     kernel_lock();

@@ -6,6 +6,7 @@ the [native v6 kernel](packed-native-v6.md), `build/kernel.c32n`, and the kernel
 GUI session ([ADR 0028](../../docs/adr/0028-gui-session-support.md), with its Amendment 1). It
 otherwise keeps the [kernel v5 ABI](kernel-v5.md): its export shims, the info-block version, the
 task-table format and the virtual consoles are unchanged, and the calls below only add to them.
+The task table gains one state value, 5 held ([the held state](#the-held-state)).
 [Kernel ABI v5](kernel-v5.md) · [Graphics device ownership](kernel-v1.md#graphics-device-ownership) ·
 [Interrupt and wait ordering](kernel-v4.md#interrupt-and-wait-ordering) ·
 [Blitter signalling](../devices/mmio-v10.md#blitter-signalling)
@@ -59,15 +60,15 @@ With [peripherals v11](../devices/mmio-v11.md) the release also ends Blitter v2 
   `gfx_queue_submit(CONS32_GFX_AT_VBLANK)` therefore leaves no work behind.
 - **The region table.** The kernel writes the reset table, region 0 the 1024 × 768 identity and
   regions 1–15 zero, so the next owner starts with a plain raster. `GraphicsAcquire` does not save
-  the table. The lend save of ADR 0028 will add it.
+  the table; the hold's [save list](#the-save-list) does.
 - **The vertical-blank bit.** The kernel writes 0 to BLIT_QUEUE_CONTROL, so the next owner's
   first queue starts at once unless it sets the one-shot bit itself.
 - BLIT_MODE and the other queue registers keep their values. LIBGFX writes BLIT_MODE before each
   START, and a queue's descriptors carry their own, so the next owner is not affected by a stale
   mode. A program that drives the registers itself sets BLIT_MODE before its first START.
 
-The screen lending of [ADR 0028](../../docs/adr/0028-gui-session-support.md) is not part of this
-kernel. When it is added, its save of the lender's screen includes the glyph map and glyph RAM.
+[Lending the screen](#lending-the-screen) uses this release whenever the screen goes back to a
+lender, and the hold's [save list](#the-save-list) includes the glyph map and glyph RAM.
 
 ## Console size and cursor
 
@@ -137,7 +138,9 @@ The kernel queues two event types of its own on a console, beside the
 | 9, graphics | subtype in bits 7:0 (1 lent, 2 held, 3 returned), task id in bits 15:8, bit 16 when it ended because the save did not fit | `CONS32_EVENT_GRAPHICS` |
 
 - `ConResize` queues one type-8 event, for the new size, on the console it resized: 40 × 10 is
-  `08000A28`. Type 9 belongs to the screen lending of ADR 0028 §3 and is reserved until then.
+  `08000A28`. [Lending the screen](#lending-the-screen) queues type 9 on the lender's console:
+  `0900xx01` lent, `0900xx02` held and `0900xx03` returned, with the borrower's id in xx, and
+  `0901xx03` for a borrower the hold ended because the save did not fit.
 - They are queued for the console's foreground task as the FIFO's events are, and dropped in the
   same cases: a full queue, or no foreground task.
 - `GetEvent` returns them. `GetChar` and `KeyAvail` skip them, as they skip key and pointer
@@ -207,6 +210,164 @@ The kernel queues two event types of its own on a console, beside the
 - An index outside 0 … 255 or an rgb above `FFFFFF` gives -4.
 - The write takes effect at once, as any raster palette write
   ([peripherals v4](../devices/mmio-v4.md)). The graphics release does not restore the palette.
+
+## Lending the screen
+
+| Call | Result |
+| --- | --- |
+| `I32 GraphicsLend(I32 on)` | 1 lets another task's `GraphicsAcquire` borrow the caller's screen, 0 stops that; 0, -4 or -1 |
+| `I32 GraphicsResume(I32 task)` | Gives a borrower the caller lent to, and the [hold key](#the-hold-key) held, everything back and lends it the screen again; 0, -4 or -6 |
+
+This is ADR 0028 §3 with its Amendment 1. Ownership stays cooperative, as
+[graphics device ownership](kernel-v1.md#graphics-device-ownership) is.
+
+- **`GraphicsLend`.** Only the graphics owner may call it, and a borrower may not lend: -1. An
+  `on` other than 0 or 1 gives -4. The setting lasts until the lender clears it or ends; a hold or
+  a borrower's end leaves it set.
+- **Borrowing.** While the owner lends and no borrower has the screen, another task's
+  `GraphicsAcquire` returns 0 instead of -6. Without lending it still returns -6. The borrow:
+  1. ends the lender's graphics sequencer jobs ([the sequencer while lent](#the-sequencer-while-lent));
+     while any graphics job drains, the call returns -6 and the borrower tries again;
+  2. keeps the lender's seven display registers, as any first claim keeps the console's;
+  3. writes GRAPHICS_RELEASE, which cancels the lender's Blitter queue, Copper lists, buffered
+     modes and pending flips, and writes 0 to BLIT_QUEUE_CONTROL;
+  4. makes the borrower the owner, and sleeps until the Blitter is idle;
+  5. gives the borrower its start (ADR 0028 A3): the reset region table, the glyph plane off,
+     BLIT_MODE 0 (replace) and BLIT_QUEUE_CONTROL clear;
+  6. shows the borrower's console, so its keys reach it, and queues `0900xx01`, lent, with the
+     borrower's id in xx, on the lender's console.
+
+  The lender stops touching the graphics hardware until it gets the screen back.
+- **The borrower's end.** When the borrower exits, is killed or traps, the release of
+  [graphics task end](#graphics-task-end) restores the lender's seven registers, the lender owns
+  graphics again, its console is shown and `0900xx03`, returned, is queued for it.
+- **The lender's end.** A lender that ends while lent leaves the borrower the owner until it
+  ends; the release then restores the console's display, as at any owner's end, and nobody owns.
+  A lender's end also ends every borrower it holds, with exit code -1, since nobody could resume
+  it, and frees their saves.
+- **`PaletteSet`.** Entries 0 to 15 stay the owner's: while the screen is lent the borrower may
+  set them and the lender gets -1, and after a hold or the borrower's end the lender may again.
+  A thread of the owner's program is no owner and gets -1, lent or not. The release does not
+  restore the palette, so a lender sets its theme again after a held or returned event.
+- **What the lender redraws.** The screen comes back with the lender's seven registers only. Its
+  pixels, palettes, glyph cells, Copper lists and buffered modes are what the borrower left, so a
+  lender redraws after `0900xx02` and `0900xx03`.
+
+### The hold key
+
+Ctrl+Alt+F12 is SDL scancode 69 pressed while a Ctrl key (224 or 228) and an Alt key (226 or
+230) are down. While a borrower has the screen, the kernel takes the key and its release before
+any queue, holds the borrower and gives the screen back to the lender. With no borrower the key
+reaches the shown console as any key does (console switching, ADR 0028 A1, will give it a
+meaning there). The input routing cannot copy the save, so the key starts a kernel task named
+`HOLD`, at system priority, which `TaskKill` refuses with -4. HOLD:
+
+1. waits, 10 ms at a time, until no task of the hold is inside a file call, so a held task never
+   keeps the file system lock;
+2. holds the borrower ([the held state](#the-held-state)) and, unless the borrower is a thread of
+   the lender's own program, the other threads of its program;
+3. ends their graphics and sound sequencer jobs, and silences sound as task end does, freeing
+   the sound claim;
+4. keeps the [register words](#the-save-list), then writes GRAPHICS_RELEASE, which cancels the
+   borrower's Blitter queue, and 0 to BLIT_QUEUE_CONTROL;
+5. waits for the Blitter to go idle, for any graphics sequencer job to drain, for a vertical blank
+   and for any scene render;
+6. takes a pool run for each memory of the save list and copies it;
+7. restores the lender's seven display registers with the release, makes the lender the owner,
+   shows its console and queues `0900xx02`, held.
+
+The key does nothing more while HOLD saves that borrower, when the lender has ended, when four
+borrowers are already held, or when no task slot is free for HOLD.
+
+- **If the save does not fit.** When the pool has no run for one of the memories, HOLD frees the
+  runs it took, ends the borrower with exit code -1, and its end gives the lender the screen
+  with `0901xx03`: returned, with bit 16 set. The user asked to leave, and without the save
+  ending is the only safe way out.
+- **A borrower that ends during the save** returns the screen at its end, as above, and HOLD
+  drops the save. Killing a held borrower frees its save at once, and the other tasks of its hold
+  run on.
+- **Timing.** A save of both pages is about 2.2 MiB; ADR 0028 records the measured save and
+  restore times. The copies run in MOVEW steps of 512 words, about 5,100 clocks on the device
+  path, without the lock, and MOVEW takes interrupts every 32 words besides, so no step keeps
+  interrupts off.
+
+### The held state
+
+A held task is in task-table state 5, `held`, which `TaskInfo` copies, SHELL's `ps` shows and
+MCP `task_list` names. It is on no ready queue and no sleep list, so it does not run. It keeps
+the state it is to resume in: ready, sleeping until its wake tick, or blocked. A wake that comes
+while it is held, from input, a frame, the Blitter, a pipe, a sequencer job or a task it waits
+for, only makes it ready to resume, so no wake is lost. A sleep that ended during the hold ends at
+the next tick after it. `TaskKill` ends a held task as any other.
+
+### GraphicsResume
+
+`GraphicsResume(task)` returns -4 unless task is held by a hold whose lender is the caller, and -6
+while the caller is not the owner, because a borrower has the screen, or while a graphics
+sequencer job drains. Otherwise, in the caller's own time:
+
+1. it ends the caller's graphics sequencer jobs, keeps the caller's seven display registers for
+   the borrower's later return, and writes GRAPHICS_RELEASE and BLIT_QUEUE_CONTROL 0;
+2. it waits as HOLD does in step 5, and copies every memory back, with device refusals flagged
+   for the call, so a refused step, such as a Copper bank before the vertical blank that frees
+   it, is tried again a frame later instead of trapping the caller;
+3. it writes the register words back, and asks again for a flip that was pending at the hold;
+4. the borrower owns graphics, runs again and is shown, the sound claim goes back to the task of
+   its program that held it unless another task has taken it, and `0900xx01`, lent, is queued for
+   the caller.
+
+A borrower that is killed during the copy leaves the caller its display back, and the call -4.
+
+### The save list
+
+ADR 0028 §3 with Amendment 1 §A3, all that a borrower can write:
+
+| Memory | Address | Bytes |
+| --- | --- | --- |
+| Tile RAM | `F0200000` | 262,144 |
+| Both maps | `F0240000` | 65,536 |
+| Sprite RAM and the scene palette | `F0250000` | 9,216 |
+| The scene and display Copper banks | `F0254000` | 32,768 |
+| Graphics scratch | `F0260000` | 262,144 |
+| Glyph map | `F02A0000` | 49,152 |
+| Glyph RAM | `F02B0000` | 32,768 |
+| Raster palette | `F0050000` | 1,024 |
+| Region table | `F005C200` | 256 |
+| 1024 × 768 pages | `F0100000` | 786,432 each |
+
+- **The pages.** A borrower in direct mode has written the direct store, and one page is saved.
+  One that asked for 1024 × 768 buffering owns both private pages, of which the CPU window maps
+  only the draw page ([buffered rasters](../devices/mmio-v5.md#buffered-rasters)): HOLD turns
+  buffering on, copies the draw page, flips and copies the page that was in front. The restore
+  writes the front page's bytes, flips, and writes the draw page's, so the program finds both as
+  it left them, whichever physical page each now is.
+- **The register words**, kept before the release: SCENE_SIZE, BACKDROP, the background control,
+  scroll, matrix and reference registers, the five presentation registers, GLYPH_CONTROL,
+  GLYPH_FONT and GLYPH_ORIGIN, the Blitter's argument registers, BLIT_MODE, BLIT_END_XY and
+  BLIT_QUEUE_CONTROL, both Copper selects, MODE, RASTER, RASTER_BUFFER_CONTROL and the pending
+  flips of RASTER_BUFFER_STATUS. BLIT_QUEUE is not written back: the hold cancelled the queue.
+- **Not saved.** The 640 × 480 raster's stores, which the GUI does not use; a borrower that draws
+  there finds the lender's pixels on resume. Text RAM and Font RAM, which the kernel keeps as a
+  copy of the shown console. The direct 1024 × 768 store of a buffered borrower, which it cannot
+  see while buffered. Sound registers: the hold silences sound as task end does.
+
+### The sequencer while lent
+
+[Kernel v7](kernel-v7.md) sequencer jobs with graphics authority write device registers, so
+lending stops them where the claim changes hands (G1 rulings R13 and R16):
+
+- **At a borrow** the lender's jobs with graphics authority end, as `SeqClose` ends them.
+- **At a hold** the jobs of every held task with graphics or sound authority end the same way,
+  and HOLD waits until they have drained before it saves. They are ended, not held: a running
+  list cannot be paused and later continued. A `SeqWait` on one wakes, and once the task runs
+  again `SeqWait`, `SeqStatus` and the other calls on its handle return -4; the program opens
+  new jobs. A job that `SeqOpen` is still preparing has written nothing and is left to finish.
+  Jobs with neither authority run on.
+- **At `GraphicsResume`** the caller's jobs with graphics authority end, as at a borrow.
+- **What a job could leave behind** is in the save list or ends with it: a graphics job reaches
+  the memories and registers above through COPY and MOVE, the staging alias holds only
+  presentation, glyph, region and scene palette words, which the hold reads as working words, and
+  a job's stage reservation and scratch claim end with the job and the release.
 
 ## DiskFree
 
@@ -309,5 +470,5 @@ shim moves. The sequencer exports of [kernel v7](kernel-v7.md) follow it in the 
 then `KernelRelease` and the pipe exports that [kernel v5](kernel-v5.md#exports) lists as later
 exports, up to `PipeOutput`. The GUI calls of this interface come after `PipeOutput`, so none of
 those shims moves either: `DiskFree`, `ConResize` and `ConCursor`, then `ConCreatePixels`,
-`ConSurface`, `ConDamage`, `ConDamageTake` and `PaletteSet`, in that order. Their prototypes are
-in `<kernel.h>`.
+`ConSurface`, `ConDamage`, `ConDamageTake`, `PaletteSet`, `GraphicsLend` and `GraphicsResume`,
+in that order. Their prototypes are in `<kernel.h>`.

@@ -40,6 +40,12 @@ bool test_blit_wait(void);
 bool test_blit_wait_kill(void);
 bool test_blit_queue_task_end(void);
 bool test_seq_private_abi(void);
+bool test_lend_borrow(void);
+bool test_lend_lender_ends(void);
+bool test_hold_resume(void);
+bool test_hold_kill(void);
+bool test_hold_lender_ends(void);
+bool test_hold_no_space(void);
 
 bool test_input_calls(void);
 bool test_input_queue(void);

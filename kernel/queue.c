@@ -12,6 +12,10 @@ void sched_ready(Task *task)
 {
     uint32_t level = task->entry->priority;
 
+    if (task->hold != NULL) {
+        task->held_state = TASK_READY; /* task_hold.c: it runs once it is no longer held */
+        return;
+    }
     task->entry->state = TASK_READY;
     task->next = NULL;
     if (ready_tail[level] == NULL) {

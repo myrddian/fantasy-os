@@ -140,7 +140,7 @@ kernel_view_rejects_bad_records :: proc(t: ^testing.T) {
 		{KERNEL_INFO_ADDRESS_V1 + 20, 0x00FFFFC0, .Truncated_Symbols},
 		{KERNEL_INFO_ADDRESS_V1 + 24, 1025, .Truncated_Symbols},
 		{TEST_TASKS + 64 * 9, 8, .Corrupt_Record},
-		{TEST_TASKS + 64 * 2 + 4, 5, .Corrupt_Record},
+		{TEST_TASKS + 64 * 2 + 4, 6, .Corrupt_Record}, // states run 0 (free) to 5 (held)
 		{TEST_TASKS + 64 * 2 + 8, 3, .Corrupt_Record},
 		{TEST_TASKS + 64 * 2 + 28, 1025, .Corrupt_Record},
 		{TEST_TASKS + 64 * 2 + 32, 0x01000000, .Corrupt_Record},

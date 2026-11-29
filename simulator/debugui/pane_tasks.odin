@@ -11,7 +11,7 @@ import "cons32:simulator/debugview"
 // program loaded into the crashed program's freed block does not take its name. Without a valid
 // info block the pane gives the reason and says what it cannot show.
 
-TASK_STATES :: [?]string{"free", "ready", "running", "blocked", "sleeping"}
+TASK_STATES :: [?]string{"free", "ready", "running", "blocked", "sleeping", "held"}
 TASK_PRIORITIES :: [?]string{"system", "interactive", "background"}
 CRASH_ROWS :: 4
 

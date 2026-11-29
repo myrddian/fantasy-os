@@ -9,7 +9,7 @@ import "core:strings"
 // is read but these records.
 
 @(private = "file")
-TASK_STATES :: 5
+TASK_STATES :: 6 // free to held (spec/abi/kernel-v6.md#the-held-state)
 @(private = "file")
 TASK_PRIORITIES :: 3
 

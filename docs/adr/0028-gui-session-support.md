@@ -196,6 +196,18 @@ Before the save, the kernel cancels any running queue and waits for the Blitter 
 
 The save uses MOVEW. At about 10 edges a word on the device path, 2.4 MiB is about 6.3 M edges, 0.4 s. It must run in steps that keep interrupts on between them, as §3 said.
 
+**As built** (*clarifications and rulings*, GUI G1 Task 5; `spec/abi/kernel-v6.md#lending-the-screen` has the details):
+
+- **Measured times.** With both private 1024 × 768 pages saved, 2.2 MiB in all, the save takes 7,311,946 edges (0.46 s at 16 MHz), from the borrower's last instruction to the lender's held event, and `GraphicsResume` takes 7,328,831 edges (0.46 s). A borrower in direct mode saves one page, 1.4 MiB: 4,779,836 edges (0.30 s) and 4,672,064 (0.29 s). They come from `make bench-lend` (`tests/integration/kernel/lend.sh`), which prints them and checks nothing; emulated edges do not depend on the host (`docs/research/perf-log.md`). The buffered save is about 15 % over A3's estimate because it also waits for the Blitter, a vertical blank, the buffered mode and two flips.
+- **Who copies.** The input interrupt cannot copy 2.2 MiB, so the hold key starts a kernel task, `HOLD`, at system priority, which `TaskKill` refuses. `GraphicsResume` copies in the caller's time. The copies run without the lock, in MOVEW steps of 512 words, about 5,100 clocks, and MOVEW takes interrupts every 32 words besides (*ruling*).
+- **What is held.** The borrower and the other threads of its program, so a game's music thread does not race the shell; when the borrower is a thread of the lender's own program, only the borrower. `HOLD` first waits until none of them is in a file call, so a held task never keeps the file system lock (*ruling*).
+- **The pages.** The CPU window maps only the draw page of a buffered raster, so a buffered borrower's two private pages are read and written through a flip. A borrower in direct mode saves the direct store alone. The 640 × 480 raster, which the GUI does not use, and the direct store of a buffered borrower are not saved (*ruling*).
+- **Registers beyond the list.** The hold also keeps the scene, background and Blitter argument registers, 35 words in all, since they are as cheap to keep and a program would otherwise find the lender's values (*ruling*).
+- **The sequencer** (rulings G1-R13 and G1-R16). A borrow ends the lender's graphics sequencer jobs, a hold ends the held tasks' graphics and sound jobs, and `GraphicsResume` ends the caller's graphics jobs, as `SeqClose` does; their handles then give -4. A running list cannot be paused and continued, so the jobs are ended rather than held. While such a job drains, the borrow and `GraphicsResume` give -6, and `HOLD` waits before it saves.
+- **Limits.** At most four borrowers are held at once. The key does nothing more while a save of that borrower runs, after its lender has ended, or when no task slot is free for `HOLD`. A lender's end also ends the borrowers it holds, which nobody could resume (*ruling*).
+- **`PaletteSet`** keeps its per-task rule: the borrower may set entries 0–15 while it owns the screen and the lender gets -1, and a thread of the owner's program gets -1 either way (*ruling*, the Task 3 review's question).
+- **`GraphicsResume`** gives -6 while a borrower has the screen, and queues the lent event again when it lends the screen back (*addition*).
+
 ### A4. A scene lease for windowed games
 
 The scene engine renders a scene of up to 640 × 480, and composition places it anywhere on the 1024 × 768 raster (ADR 0031 §5). So a game can run in a pane while the GUI keeps the screen.

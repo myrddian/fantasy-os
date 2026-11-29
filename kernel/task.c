@@ -116,6 +116,7 @@ int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int3
     task->program_depth = 0;
     task->pair_base = 0;
     task->waiting_for = TASK_WAIT_NONE;
+    task->hold = NULL;
     task->code_block = 0;
     task->code_pages = 0;
     task->text_bytes = 0;
@@ -192,7 +193,7 @@ static void wake_waiters(int32_t id, int32_t code)
         if (task->waiting_for == id) {
             task->waiting_for = TASK_WAIT_NONE;
             task->wait_result = code;
-            if (task->entry->state == TASK_BLOCKED) {
+            if (task_blocked(task)) {
                 sched_ready(task);
             }
         }
@@ -266,9 +267,9 @@ static bool is_kernel_task(int32_t id)
     return id == KERNEL_ID && kernel_task_table[id].entry == (uint32_t)&KernelMain;
 }
 
-/* Ends task id with exit code -1. Returns 0, -4 for the idle task or the kernel task, or -1 for
- * an id that is out of range or free. Killing the caller does not return. A task inside a file
- * call ends when the call completes (fs.c). */
+/* Ends task id with exit code -1. Returns 0, -4 for the idle task, the kernel task or a hold's
+ * save task (graphics_hold.c), or -1 for an id that is out of range or free. Killing the caller
+ * does not return. A task inside a file call ends when the call completes (fs.c). */
 int32_t TaskKill(int32_t id)
 {
     if (id == IDLE_ID) {
@@ -282,7 +283,7 @@ int32_t TaskKill(int32_t id)
         kernel_unlock();
         return KERR_NOT_FOUND;
     }
-    if (is_kernel_task(id) || workspace_run_worker(id)) {
+    if (is_kernel_task(id) || workspace_run_worker(id) || graphics_hold_worker(id)) {
         kernel_unlock();
         return KERR_INVALID;
     }

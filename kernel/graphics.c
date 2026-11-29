@@ -1,29 +1,38 @@
-#include "kernel.h"
+#include "graphics_lend.h"
 #include "seq_internal.h"
 #include "vcon.h"
 
-typedef struct GraphicsDisplay {
-    uint32_t mode;
-    uint32_t raster;
-    uint32_t present_control;
-    uint32_t present_origin;
-    uint32_t clip_origin;
-    uint32_t clip_size;
-    uint32_t key;
-} GraphicsDisplay;
+/* Graphics ownership (spec/abi/kernel-v1.md#graphics-device-ownership): one owner task, the
+ * display it found, and the release of task end. A lent screen's borrower (graphics_lend.c) is
+ * the owner while it borrows. */
 
 static Task *owner;
-static GraphicsDisplay saved;
+static GraphicsDisplay saved; /* the display before the first owner took it: the console's */
 
-static void save_display(void)
+Task *graphics_owner(void)
 {
-    saved.mode = *CONS32_MODE;
-    saved.raster = *CONS32_VIDEO_RASTER;
-    saved.present_control = *CONS32_PRESENT_CONTROL;
-    saved.present_origin = *CONS32_PRESENT_ORIGIN;
-    saved.clip_origin = *CONS32_PRESENT_CLIP_ORIGIN;
-    saved.clip_size = *CONS32_PRESENT_CLIP_SIZE;
-    saved.key = *CONS32_PRESENT_KEY;
+    return owner;
+}
+
+void graphics_set_owner(Task *task)
+{
+    owner = task;
+}
+
+const GraphicsDisplay *graphics_console_display(void)
+{
+    return &saved;
+}
+
+void graphics_capture(GraphicsDisplay *d)
+{
+    d->mode = *CONS32_MODE;
+    d->raster = *CONS32_VIDEO_RASTER;
+    d->present_control = *CONS32_PRESENT_CONTROL;
+    d->present_origin = *CONS32_PRESENT_ORIGIN;
+    d->clip_origin = *CONS32_PRESENT_CLIP_ORIGIN;
+    d->clip_size = *CONS32_PRESENT_CLIP_SIZE;
+    d->key = *CONS32_PRESENT_KEY;
 }
 
 int32_t GraphicsAcquire(void)
@@ -46,10 +55,10 @@ int32_t GraphicsAcquire(void)
 #if __CONS32_PROFILE__
         vcon_seq_cancel();
 #endif
-        save_display();
+        graphics_capture(&saved);
         owner = current;
     } else if (owner != current) {
-        result = KERR_BUSY;
+        result = lend_borrow(current);
     }
     kernel_unlock();
     return result;
@@ -89,7 +98,7 @@ bool graphics_claimed(void)
 #endif
 
 /* The reset region table (peripherals v11): region 0 the 1024 × 768 identity, the rest off. */
-static void reset_regions(void)
+void graphics_reset_regions(void)
 {
     for (uint32_t i = 0; i < CONS32_REGION_COUNT; i++) {
         *CONS32_REGION(i, 0) = 0;
@@ -99,27 +108,41 @@ static void reset_regions(void)
     }
 }
 
-/* Task release holds the kernel lock and uses no guest-owned data. GRAPHICS_RELEASE also
- * cancels a Blitter queue that waits or runs, and the one-shot vertical-blank bit is cleared so
- * the next owner's first queue starts at once. */
-void graphics_task_end(Task *task)
+/* The release toward display d: GRAPHICS_RELEASE also cancels a Blitter queue that waits or
+ * runs, and the one-shot vertical-blank bit is cleared so the next owner's first queue starts at
+ * once. Uses no guest-owned data. */
+void graphics_release(const GraphicsDisplay *d)
 {
-    if (owner != task) {
-        return;
-    }
 #if __CONS32_PROFILE__
     vcon_seq_cancel();
 #endif
     *CONS32_GRAPHICS_RELEASE = 1;
     *CONS32_BLIT_QUEUE_CONTROL = 0;
-    *CONS32_PRESENT_CONTROL = saved.present_control;
-    *CONS32_PRESENT_ORIGIN = saved.present_origin;
-    *CONS32_PRESENT_CLIP_ORIGIN = saved.clip_origin;
-    *CONS32_PRESENT_CLIP_SIZE = saved.clip_size;
-    *CONS32_PRESENT_KEY = saved.key;
+    *CONS32_PRESENT_CONTROL = d->present_control;
+    *CONS32_PRESENT_ORIGIN = d->present_origin;
+    *CONS32_PRESENT_CLIP_ORIGIN = d->clip_origin;
+    *CONS32_PRESENT_CLIP_SIZE = d->clip_size;
+    *CONS32_PRESENT_KEY = d->key;
     *CONS32_GLYPH_CONTROL = 0; /* the next owner finds the plane off; the map keeps its bytes */
-    reset_regions();
-    *CONS32_MODE = saved.mode;
-    *CONS32_VIDEO_RASTER = saved.raster;
+    graphics_reset_regions();
+    *CONS32_MODE = d->mode;
+    *CONS32_VIDEO_RASTER = d->raster;
+}
+
+/* Task release holds the kernel lock. A borrower's end gives the screen back to its lender
+ * (graphics_lend.c); any other owner's restores the console's display. */
+void graphics_task_end(Task *task)
+{
+    lend_task_end(task);
+    if (owner != task) {
+        return;
+    }
+    if (lend_borrowing(task)) {
+        GraphicsHold *h = hold_of(task);
+
+        lend_return(task, LEND_RETURNED | (h != NULL && h->no_space ? LEND_NO_SPACE : 0u));
+        return;
+    }
+    graphics_release(&saved);
     owner = NULL;
 }

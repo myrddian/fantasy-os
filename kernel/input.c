@@ -1,11 +1,13 @@
 #include "input.h"
+#include "graphics_lend.h"
 #include "pipe.h"
 
 /* Console input (spec/abi/kernel-v5.md#console-input): the input FIFO's routing and the reading
  * calls. The interrupt handler drains the FIFO into the queue of the shown console
  * (input_queue.c), which takes pointer events only once it has opted in with ConPointer, and
  * which wakes the console's foreground task if it waits in GetChar or GetEvent. The rescue key,
- * Ctrl+Alt+F1, is taken before any queue: it shows the system console. The reading calls and
+ * Ctrl+Alt+F1, is taken before any queue: it shows the system console. So is the hold key,
+ * Ctrl+Alt+F12, while a borrower has a lent screen (graphics_hold.c). The reading calls and
  * TaskForeground act on the caller's console. GetEvent takes the next event of any kind, and
  * GetChar and KeyAvail drop the other events in front of the next character. Every operation
  * runs with interrupts off. */
@@ -15,6 +17,7 @@
 #define KEY_SCANCODE_MASK 0xFFFFu
 #define KEY_PRESSED 0x10000u
 #define SCANCODE_F1 58u /* the SDL scancodes */
+#define SCANCODE_F12 69u
 #define SCANCODE_LCTRL 224u
 #define SCANCODE_LALT 226u
 #define SCANCODE_RCTRL 228u
@@ -26,8 +29,11 @@
 #define HELD_CTRL (HELD_LCTRL | HELD_RCTRL)
 #define HELD_ALT (HELD_LALT | HELD_RALT)
 
-static uint32_t held;    /* the Ctrl and Alt keys held down, from the FIFO's key events */
-static bool rescue_down; /* F1 is down as the rescue key, so its release is taken too */
+#define TAKEN_F1 1u
+#define TAKEN_F12 2u
+
+static uint32_t held;  /* the Ctrl and Alt keys held down, from the FIFO's key events */
+static uint32_t taken; /* F1 or F12 is down as a key the kernel took, so its release is taken too */
 
 /* Enables the FIFO's interrupt and gives the system console an empty queue with no foreground
  * task. Boot calls it before interrupts are on. */
@@ -53,9 +59,21 @@ static uint32_t held_bit(uint32_t scancode)
     }
 }
 
-/* Whether event belongs to the rescue key, and so reaches no queue: a press of F1 while a Ctrl
- * key and an Alt key are down, which shows the system console, and the release of that F1. Keeps
- * track of the Ctrl and Alt keys, whose own events are queued as usual. */
+/* Acts on a press of the key bit names with a Ctrl key and an Alt key down, and returns whether
+ * the kernel takes it: the rescue key always, which shows the system console, and the hold key
+ * while a borrower has a lent screen. */
+static bool system_key(uint32_t bit)
+{
+    if (bit == TAKEN_F1) {
+        vcon_show(vcon_get(VCON_SYSTEM));
+        return true;
+    }
+    return graphics_hold_key();
+}
+
+/* Whether event belongs to a key the kernel takes, and so reaches no queue: such a press of F1 or
+ * F12, and the release of that key. Keeps track of the Ctrl and Alt keys, whose own events are
+ * queued as usual. */
 static bool rescue(uint32_t event)
 {
     uint32_t scancode = event & KEY_SCANCODE_MASK;
@@ -70,22 +88,22 @@ static bool rescue(uint32_t event)
         held = pressed ? held | bit : held & ~bit;
         return false;
     }
-    if (scancode != SCANCODE_F1) {
+    bit = scancode == SCANCODE_F1 ? TAKEN_F1 : scancode == SCANCODE_F12 ? TAKEN_F12 : 0u;
+    if (bit == 0) {
         return false;
     }
-    if (pressed && (held & HELD_CTRL) != 0 && (held & HELD_ALT) != 0) {
-        rescue_down = true;
-        vcon_show(vcon_get(VCON_SYSTEM));
+    if (pressed && (held & HELD_CTRL) != 0 && (held & HELD_ALT) != 0 && system_key(bit)) {
+        taken |= bit;
         return true;
     }
-    if (!pressed && rescue_down) {
-        rescue_down = false;
+    if (!pressed && (taken & bit) != 0) {
+        taken &= ~bit;
         return true;
     }
     return false;
 }
 
-/* Routes one FIFO event: the rescue key's events are taken, and any other goes to the shown
+/* Routes one FIFO event: the kernel's keys' events are taken, and any other goes to the shown
  * console's queue. drain's step, which the tests also call. Called with the lock held. */
 void input_queue_put(uint32_t event)
 {

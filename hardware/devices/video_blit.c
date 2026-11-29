@@ -1,6 +1,7 @@
 #include "video_blit.h"
 
 #include "video_internal.h"
+#include "video_list_queue.h"
 
 #include <string.h>
 
@@ -146,7 +147,8 @@ static void admit(uint8_t *state, const VideoBlit *blit, uint32_t fetch_edges)
     }
 }
 
-enum video_blit_result video_blit_issue(uint8_t *state, uint32_t operation, uint32_t fetch_edges)
+enum video_blit_result video_blit_issue(uint8_t *state, uint32_t operation, uint32_t fetch_edges,
+                                      bool guarded, uint32_t draw_pins)
 {
     uint32_t mode = video_read(state, VIDEO_BLIT_MODE);
     VideoBlit blit = {
@@ -157,10 +159,19 @@ enum video_blit_result video_blit_issue(uint8_t *state, uint32_t operation, uint
         .transparent = (mode >> 16 & 1) != 0,
     };
     enum video_blit_result result;
-    if (video_read(state, VIDEO_STATE) == VIDEO_BUSY) {
+    if (video_list_blit_pinned(state, operation, draw_pins)) {
+        result = VIDEO_BLIT_ENGINE_BUSY;
+    } else if (video_read(state, VIDEO_STATE) == VIDEO_BUSY) {
         result = VIDEO_BLIT_RENDER_BUSY;
     } else {
         result = video_blit_resolve(state, &blit);
+    }
+    if (guarded && result == VIDEO_BLIT_ACCEPTED) {
+        if (!video_list_queue_operands(state, &blit)) {
+            return VIDEO_BLIT_QUEUE_INVALID;
+        }
+        uint32_t admitted = video_list_read(state, VIDEO_LIST_QUEUE_ADMITTED);
+        video_list_write(state, VIDEO_LIST_QUEUE_ADMITTED, admitted + 1);
     }
     video_extension_write(state, VIDEO_BLIT_RESULT, result);
     if (result == VIDEO_BLIT_ACCEPTED) {
@@ -177,15 +188,15 @@ uint64_t video_blit_start(uint8_t *state, uint32_t value)
     if (video_blit_status_busy(state)) {
         video_extension_write(state, VIDEO_BLIT_RESULT, VIDEO_BLIT_ENGINE_BUSY);
     } else {
-        video_blit_issue(state, value, 0);
+        video_blit_issue(state, value, 0, false, 0);
     }
     return CONS32_BUS_READY;
 }
 
 /* A descriptor fetch edge of a queue does no other Blitter work. */
-void video_blit_tick(uint8_t *state)
+void video_blit_tick(uint8_t *state, bool list_enabled, uint32_t draw_pins)
 {
-    if (video_blit_queue_step(state)) {
+    if (video_blit_queue_step(state, list_enabled, draw_pins)) {
         return;
     }
     uint32_t remaining = video_extension_read(state, VIDEO_BLIT_REMAINING);

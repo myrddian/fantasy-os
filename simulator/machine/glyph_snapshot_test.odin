@@ -8,11 +8,6 @@ import cpu "cons32:simulator/bindings"
 // reset glyph state. Offsets are spelled out so that the tests state the format independently.
 @(private = "file")
 V13_DEVICE_BYTES :: 40_209_280
-@(private = "file")
-GLYPH_BYTES :: 81_920
-// The raster region table after the glyph plane, which v13 and the first v14 files lack.
-@(private = "file")
-REGION_BYTES :: 512
 // Video words 35-40, reserved in v13, hold the glyph registers and their display copies.
 @(private = "file")
 GLYPH_WORDS_OFFSET :: cpu.VIDEO_OFFSET + 4 * 35
@@ -77,8 +72,8 @@ snapshot_restores_the_composed_glyph_plane :: proc(t: ^testing.T) {
 	snapshot := make([]byte, SNAPSHOT_SIZE)
 	defer delete(snapshot)
 	testing.expect(t, save_snapshot(&system, snapshot))
-	testing.expect_value(t, string(snapshot[:8]), "C32S\x0f\x00\x00\x00")
-	testing.expect_value(t, SNAPSHOT_SIZE, 57_244_428)
+	testing.expect_value(t, string(snapshot[:8]), "C32S\x10\x00\x00\x00")
+	testing.expect_value(t, SNAPSHOT_SIZE, 57_248_652)
 	if !testing.expect(t, restore_snapshot(&fork, snapshot)) {
 		return
 	}
@@ -103,10 +98,7 @@ snapshot_restores_the_composed_glyph_plane :: proc(t: ^testing.T) {
 // A v13 file of the same machine: header 13 and the device payload without the glyph memory.
 @(private = "file")
 make_v13 :: proc(snapshot: []byte) -> []byte {
-	v13 := make([]byte, len(snapshot) - GLYPH_BYTES - REGION_BYTES)
-	copy(v13, snapshot)
-	v13[4] = 13
-	return v13
+	return legacy_snapshot_fixture(snapshot, 13, V13_DEVICE_BYTES)
 }
 
 @(test)
@@ -130,7 +122,7 @@ v13_snapshot_loads_with_the_reset_glyph_plane :: proc(t: ^testing.T) {
 	testing.expect(t, save_snapshot(&system, snapshot))
 	v13 := make_v13(snapshot)
 	defer delete(v13)
-	testing.expect_value(t, len(v13) - SNAPSHOT_ROM_END, V13_DEVICE_BYTES)
+	testing.expect_value(t, len(v13) - LEGACY_ROM_END, V13_DEVICE_BYTES)
 
 	// The fork's glyph state differs from reset until the v13 file replaces it.
 	show_glyph_plane(t, &fork)
@@ -163,7 +155,7 @@ v13_snapshot_keeps_its_reserved_words :: proc(t: ^testing.T) {
 	v13 := make_v13(snapshot)
 	defer delete(v13)
 	expected := string(fork.devices)
-	devices := v13[SNAPSHOT_ROM_END:]
+	devices := v13[LEGACY_ROM_END:]
 
 	// v13 reserved video words 35-40 and IRQ bit 7; a file that sets them was never valid.
 	for word in 0..<6 {

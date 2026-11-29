@@ -58,7 +58,7 @@ match_edges :: proc(t: ^testing.T, scalar, batch: ^Machine, clocks: u32) -> Run_
 	return actual
 }
 
-@(private = "file")
+@(private)
 expect_same_snapshot :: proc(t: ^testing.T, scalar, batch: ^Machine, a: []byte) {
 	b := make([]byte, len(a))
 	defer delete(b)
@@ -258,8 +258,8 @@ interrupt_wait_snapshot_version_and_validation :: proc(t: ^testing.T) {
 	testing.expect(t, save_snapshot(&system, snapshot))
 	// A v12 file has the device payload without the 81,920-byte glyph plane and the 512-byte
 	// region table.
-	v12 := snapshot[:len(snapshot) - 81_920 - 512]
-	snapshot[4] = 12
+	v12 := legacy_snapshot_fixture(snapshot, 12, 40_209_280)
+	defer delete(v12)
 	testing.expect(t, restore_snapshot(&system, v12), "v12 boot snapshots are still valid")
 
 	image, _ := wait_program(false)
@@ -269,9 +269,9 @@ interrupt_wait_snapshot_version_and_validation :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, save_snapshot(&system, snapshot))
 	before := inspect(&system)
-	snapshot[4] = 12
+	copy(v12[:LEGACY_CPU_END], snapshot[:LEGACY_CPU_END])
+	v12[4] = 12
 	testing.expect(t, !restore_snapshot(&system, v12), "v12 cannot encode an interrupt wait")
-	snapshot[4] = 14
 	ie := SNAPSHOT_CPU_START + 8 * 37
 	endian.put_u64(snapshot[ie:][:8], .Little, 0)
 	testing.expect(t, !restore_snapshot(&system, snapshot), "a parked CPU must have IE set")

@@ -218,3 +218,22 @@ The two effect kinds share eight queue slots. They compete for physical lanes un
 same priority rules as direct playback. Allocation or playback conflicts report busy at
 the corresponding queue or dispatch operation. `snd_effect_cancel` cancels a pending
 effect or stops its active lane. A cancellation, steal or natural end retires its handle.
+
+On a sequencer-enabled machine the profiled LIBSND can delegate the next synth transition
+after starting its voice. The transition must change exactly one voice register and have a
+future deadline in the sequencer's forward half range. The library submits a private timed
+list for that register and retains the scheduled event for normal service and lifetime
+tracking. If admission fails or the write is still outstanding at service, the library
+cancels the list before applying the normal writes. Voice steal, cancellation and shutdown
+cancel any delegated transition before reusing or stopping its voice. The timed write can
+take effect at the intended deadline while the application task is asleep. Callers continue
+to service later events through the existing functions. The hardware window is documented
+in [peripherals v12](../devices/mmio-v12.md#wait-and-timing).
+
+Resident sample playback keeps its existing hardware backend. The private `SND_SEQ_RESIDENT_TRIAL`
+setting in `system/libsnd/seq_policy.h` enables comparison with eligible scheduled, dry, finite
+unity-rate clips. The library prepares the private ring before dispatch and publishes the
+tail when the original effect is due. If the stream has not bound by then or a free sample
+lane is unavailable, normal dispatch handles the effect. The trial is disabled in the
+packaged build pending measurement against the resident sample channel. Both builds expose
+the same application ABI.

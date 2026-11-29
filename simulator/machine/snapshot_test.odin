@@ -6,7 +6,7 @@ import cpu "cons32:simulator/bindings"
 
 // The snapshot keeps the interrupt-line replay behavior introduced by v4.
 
-@(private = "file")
+@(private)
 store_word :: proc(b: ^Builder, value, address: u32) {
 	lit(b, value)
 	lit(b, address)
@@ -107,13 +107,13 @@ restore_rejects_old_snapshot_versions :: proc(t: ^testing.T) {
 	snapshot := make([]byte, SNAPSHOT_SIZE)
 	defer delete(snapshot)
 	testing.expect(t, save_snapshot(&system, snapshot))
-	testing.expect_value(t, string(snapshot[:12]), "C32S\x0f\x00\x00\x00\x00\x00\x00\x01")
-	testing.expect_value(t, SNAPSHOT_SIZE, 57_244_428)
+	testing.expect_value(t, string(snapshot[:12]), "C32S\x10\x00\x00\x00\x00\x00\x00\x01")
+	testing.expect_value(t, SNAPSHOT_SIZE, 57_248_652)
 	// The working SCENE_SIZE is the second video word in the appended block.
-	SCENE_SIZE_OFFSET :: 52_939_664
+	SCENE_SIZE_OFFSET :: 52_941_328
 	testing.expect_value(t, string(snapshot[SCENE_SIZE_OFFSET:][:4]), "\x80\x02\xe0\x01")
 	expected := inspect(&fork)
-	for version in ([?]byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 255}) {
+	for version in ([?]byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 255}) {
 		snapshot[4] = version
 		testing.expectf(t, !restore_snapshot(&fork, snapshot), "version %d accepted", version)
 	}
@@ -147,4 +147,16 @@ snapshot_restores_packed_control_image :: proc(t: ^testing.T) {
 	snapshot[SNAPSHOT_CPU_START + 8 * SNAPSHOT_CPU_PROFILE_WORD] = 0
 	testing.expect(t, !restore_snapshot(&fork, snapshot))
 	testing.expect_value(t, inspect(&fork).native.bus_profile, u32(cpu.BUS_PROFILE_V5_1))
+}
+
+@(private)
+LEGACY_ROM_END :: 12 + 8 * 5552 + cpu.RAM_BYTES + cpu.ROM_BYTES
+
+@(private)
+legacy_snapshot_fixture :: proc(snapshot: []byte, version: u8, device_bytes: int) -> []byte {
+	legacy := make([]byte, LEGACY_ROM_END + device_bytes)
+	copy(legacy[:LEGACY_CPU_END], snapshot[:LEGACY_CPU_END])
+	copy(legacy[LEGACY_CPU_END:], snapshot[SNAPSHOT_CPU_END:][:cpu.RAM_BYTES + cpu.ROM_BYTES + device_bytes])
+	legacy[4] = version
+	return legacy
 }

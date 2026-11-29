@@ -118,8 +118,8 @@ static int32_t append_file(const Target *target, const uint8_t *buf, uint32_t si
 }
 
 /* With the lock held, read one version of a file and return its full size. */
-int32_t fs_read_file(KPath *path, uint8_t *buf, uint32_t max, uint32_t offset,
-                     bool check_stamp, uint32_t *stamp)
+static int32_t read_version(KPath *path, uint8_t *buf, uint32_t max, uint32_t offset,
+                            bool check_stamp, uint32_t *stamp, uint32_t frame)
 {
     Target target;
     uint32_t length;
@@ -134,7 +134,19 @@ int32_t fs_read_file(KPath *path, uint8_t *buf, uint32_t max, uint32_t offset,
     }
     if (result == 0) {
         available = offset < target.entry.size ? target.entry.size - offset : 0;
-        result = chain_read(target.entry.cluster, buf, max < available ? max : available, offset);
+        uint32_t bytes = max < available ? max : available;
+        bool direct = false;
+#if __CONS32_PROFILE__
+        direct = frame != 0 && disk_file_pin(frame, buf, bytes);
+#else
+        (void)frame;
+#endif
+        result = chain_read(target.entry.cluster, buf, bytes, offset, direct);
+#if __CONS32_PROFILE__
+        if (direct) {
+            disk_file_unpin();
+        }
+#endif
     }
     if (result == 0 && stamp != NULL) {
         *stamp = target.entry.stamp;
@@ -142,8 +154,15 @@ int32_t fs_read_file(KPath *path, uint8_t *buf, uint32_t max, uint32_t offset,
     return result == 0 ? (int32_t)target.entry.size : result;
 }
 
+int32_t fs_read_file(KPath *path, uint8_t *buf, uint32_t max, uint32_t offset,
+                     bool check_stamp, uint32_t *stamp)
+{
+    return read_version(path, buf, max, offset, check_stamp, stamp, 0);
+}
+
 /* Copies up to max bytes from offset into buf and returns the whole file's size. */
-int32_t FileReadAt(const char *path, uint8_t *buf, uint32_t max, uint32_t offset)
+static int32_t read_file_at(const char *path, uint8_t *buf, uint32_t max, uint32_t offset,
+                            uint32_t frame)
 {
     KPath resolved;
     int32_t result = fs_check_buffer(buf, max);
@@ -154,12 +173,17 @@ int32_t FileReadAt(const char *path, uint8_t *buf, uint32_t max, uint32_t offset
     if (result != 0) {
         return result;
     }
-    return fs_end(fs_read_file(&resolved, buf, max, offset, false, NULL));
+    return fs_end(read_version(&resolved, buf, max, offset, false, NULL, frame));
+}
+
+int32_t FileReadAt(const char *path, uint8_t *buf, uint32_t max, uint32_t offset)
+{
+    return read_file_at(path, buf, max, offset, __builtin_rdctx(6));
 }
 
 int32_t FileRead(const char *path, uint8_t *buf, uint32_t max)
 {
-    return FileReadAt(path, buf, max, 0);
+    return read_file_at(path, buf, max, 0, __builtin_rdctx(6));
 }
 
 /* With the lock held, compare the expected stamp before changing the target. Zero

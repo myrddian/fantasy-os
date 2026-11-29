@@ -35,7 +35,7 @@ Item :: struct {
 	maximum: u32,
 }
 
-TOOL_COUNT :: 11 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT + KERNEL_TOOL_COUNT +
+TOOL_COUNT :: 12 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT + KERNEL_TOOL_COUNT +
 	PROFILE_TOOL_COUNT + GLYPH_TOOL_COUNT + FS_TOOL_COUNT
 
 list_tools :: proc(call: Reply, desktop: bool) -> bool {
@@ -77,6 +77,7 @@ list_tools :: proc(call: Reply, desktop: bool) -> bool {
 		{"scratch_read", "Read words from scratchpad A or M.", scratch},
 		{"console_type", "Queue text as Unicode input events.", text},
 		{"console_read", "Read the text screen and cursor.", empty},
+		{"sequencer_state", "Read all four sequencer channels.", empty},
 		{"video_inspect", "Inspect scene, Copper, raster and Blitter state.", empty},
 	}
 	tools: [TOOL_COUNT]Tool
@@ -133,6 +134,8 @@ call_tool :: proc(server: ^Server, call: Reply, params: json.Object) -> bool {
 		return scratch_read(system, call, arguments)
 	case "console_type":
 		return console_type(system, call, arguments)
+	case "sequencer_state":
+		return sequencer_state(system, call, arguments)
 	case "video_inspect":
 		return video_inspect(system, call, arguments)
 	case "glyph_read":

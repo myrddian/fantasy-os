@@ -32,6 +32,14 @@ static uint32_t *screen_row(int32_t y)
  * for every word of the screen. */
 static void copy_words(uint32_t *to, const uint32_t *from, int32_t n)
 {
+#if __CONS32_PROFILE__
+    if (n > 0) {
+        int32_t left = (int32_t)__builtin_movew(to, from, (uint32_t)n);
+        to += n - left;
+        from += n - left;
+        n = left;
+    }
+#endif
     for (; n >= 4; n -= 4) {
         to[0] = from[0];
         to[1] = from[1];
@@ -85,6 +93,9 @@ int32_t vcon_shown(void)
 /* Asks for a repaint of the whole screen from the shown console. */
 void vcon_repaint(void)
 {
+#if __CONS32_PROFILE__
+    vcon_seq_cancel();
+#endif
     vcon_repaint_row = 0;
 }
 
@@ -97,7 +108,11 @@ void vcon_repaint_step(void)
     int32_t y = vcon_repaint_row;
     int32_t columns = 0;
 
-    if (y >= CONS32_TEXT_ROWS) {
+    if (y >= CONS32_TEXT_ROWS
+#if __CONS32_PROFILE__
+        || vcon_seq_row >= 0
+#endif
+    ) {
         return;
     }
     vcon_repaint_row = y + 1;
@@ -123,9 +138,28 @@ void vcon_repaint_step(void)
 /* Finishes a pending repaint, a row under the lock at a time. Called without the lock. */
 void vcon_settle(void)
 {
+#if __CONS32_PROFILE__
+    bool use_seq = vcon_seq_available();
+#endif
     while (VCON_REPAINT_PENDING()) {
         kernel_lock();
+#if __CONS32_PROFILE__
+        /* A second synchronous presenter must not spin behind a scheduled row. */
+        if (vcon_seq_row >= 0) {
+            if (sched_current()->entry->id == 0) {
+                kernel_unlock();
+                return; /* Let the row's waiter sleep while the idle bus presents its work. */
+            }
+            vcon_seq_cancel();
+            vcon_repaint_step();
+        } else if (use_seq && vcon_seq_start(shown, vcon_repaint_row)) {
+            vcon_seq_wait();
+        } else {
+            vcon_repaint_step();
+        }
+#else
         vcon_repaint_step();
+#endif
         kernel_unlock();
     }
 }
@@ -143,6 +177,7 @@ void vcon_show(VConsole *c)
 {
     VConsole *old = shown;
 
+    vcon_repaint();
     if (old != NULL) {
         old->shown = false;
         vcon_aim(old);
@@ -150,6 +185,5 @@ void vcon_show(VConsole *c)
     shown = c;
     c->shown = true;
     vcon_aim(c);
-    vcon_repaint();
     vcon_present(c);
 }

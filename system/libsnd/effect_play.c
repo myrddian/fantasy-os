@@ -1,10 +1,13 @@
 #include "effect_queue.h"
+#include "seq_backend.h"
 
-Cons32DeviceStatus snd_effect_stop_playback(const SndEffect *effect)
+Cons32DeviceStatus snd_effect_stop_playback(SndEffect *effect)
 {
     if (effect->kind == EFFECT_SAMPLE) {
         return snd_sample_stop(effect->lane);
     }
+    snd_seq_close(effect->seq_job);
+    effect->seq_job = 0;
     return snd_voice_stop(effect->lane);
 }
 
@@ -20,7 +23,10 @@ static Cons32DeviceStatus synth_step(SndEffect *effect, uint32_t priority)
         effect->voice.volume = step->volume;
         status = snd_voice_start(&effect->voice, priority, &effect->lane);
         if (status == CONS32_DEVICE_OK) {
-            snd_session.voice_holds[effect->lane & 63u] = effect->lane;
+            uint32_t voice = effect->lane & 63u;
+
+            snd_session.voice_holds[voice] = effect->lane;
+            snd_timed_voice_next(effect, voice);
         }
         return status;
     }
@@ -29,7 +35,10 @@ static Cons32DeviceStatus synth_step(SndEffect *effect, uint32_t priority)
     if (index < 0) {
         return CONS32_DEVICE_INVALID;
     }
-    snd_backend_voice_modulate(index, step);
+    if (!snd_timed_voice_complete(effect)) {
+        snd_backend_voice_modulate(index, step);
+    }
+    snd_timed_voice_next(effect, (uint32_t)index);
     if (effect->cursor + 1 == effect->count) {
         snd_session.voice_holds[index] = 0;
     }
@@ -43,7 +52,12 @@ Cons32DeviceStatus snd_effect_service(uint32_t index)
     Cons32DeviceStatus status;
 
     if (effect->kind == EFFECT_SAMPLE) {
+#if SND_SEQ_RESIDENT_TRIAL
+        status = snd_pcm_start(effect, priority) ? CONS32_DEVICE_OK :
+                 snd_sample_play(&effect->sample, priority, &effect->lane);
+#else
         status = snd_sample_play(&effect->sample, priority, &effect->lane);
+#endif
         if (status == CONS32_DEVICE_OK) {
             snd_session.pending_sample_refs[effect->sample.sample & 63u]--;
         }

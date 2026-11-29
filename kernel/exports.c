@@ -1,4 +1,5 @@
 #include "kernel.h"
+#include "seq_abi.h"
 
 /* Every function a program may call (spec/abi/kernel-v2.md#exports). At boot each entry gets a
  * shim, in this order, so entry i's shim is at 00002000 + 8i. One entry per line: the kernel
@@ -79,6 +80,15 @@ const KExport kernel_exports[] = {
     { "ConShow", &ConShow },
     { "ConPointer", &ConPointer },
     { "BlitWait", &BlitWait },
+#if __CONS32_PROFILE__
+    { "SeqOpen", &SeqOpen },
+    { "SeqClose", &SeqClose },
+    { "SeqStatus", &SeqStatus },
+    { "SeqWait", &SeqWait },
+    { "SeqData", &SeqData },
+    { "SeqPublish", &SeqPublish },
+    { "SeqFinish", &SeqFinish },
+#endif
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

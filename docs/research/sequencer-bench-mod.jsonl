@@ -1,0 +1,2 @@
+{"path": "baseline", "playback": {"frames": 44100, "nonsilent_frames": 44094, "peak_left": 25461, "peak_right": 23549, "rms_left": 10248, "rms_right": 9279}, "playback_dispatches": 286126, "preparation_dispatches": 377408, "preparation_edges": 1200000}
+{"path": "packaged", "playback": {"frames": 44100, "nonsilent_frames": 44097, "peak_left": 25461, "peak_right": 23549, "rms_left": 10226, "rms_right": 9269}, "playback_dispatches": 309392, "preparation_dispatches": 238378, "preparation_edges": 880000, "sequencer_generations": [0, 0, 0, 0]}

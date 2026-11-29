@@ -1,6 +1,7 @@
 package machine
 
 import "core:testing"
+import "cons32:microcode"
 import cpu "cons32:simulator/bindings"
 
 @(private)
@@ -91,8 +92,16 @@ batched_terminal_stop_preserves_the_last_irq_sample :: proc(t: ^testing.T) {
 		return
 	}
 	defer destroy(&system)
-	halt := run(&system, 9, false)
-	testing.expect_value(t, halt.state.phase, cpu.Phase.Halted)
+	for halt in ([?]struct {budget: u32, stop: bool, event: cpu.Event}{
+		{9, false, .Retired},
+		{10, true, .Retired},
+		{10, false, .Idle},
+	}) {
+		testing.expect(t, reset(&system))
+		clocks, _, event := batch_edges(&system, halt.budget, halt.stop)
+		testing.expect(t, event == halt.event && clocks == 9)
+		testing.expect_value(t, inspect(&system).phase, cpu.Phase.Halted)
+	}
 	devices := &system.devices[0]
 	reply := cpu.cons32_devices_bus(devices, .Write, IRQ_ENABLE, 0x10, 15)
 	testing.expect_value(t, reply, cpu.BUS_READY)
@@ -106,5 +115,123 @@ batched_terminal_stop_preserves_the_last_irq_sample :: proc(t: ^testing.T) {
 	testing.expect_value(t, observe(system.cpu_state, .IRQ), 0)
 	clocks, retired, stopped = batch_edges(&system, 1)
 	testing.expect(t, clocks == 0 && retired == 0 && stopped == .Idle)
-	testing.expect_value(t, observe(system.cpu_state, .IRQ), 1)
+	testing.expect_value(t, observe(system.cpu_state, .IRQ), 0)
+
+	vblank := cpu.cons32_machine_vblank_clocks(devices, 1)
+	report := cpu.Machine_Bus_Report{command = .Write, address = 0xff}
+	stepped := cpu.cons32_machine_step(
+		system.cpu_state, &system.ram[0], &system.rom[0], system.ram_bytes, devices, &report,
+	)
+	testing.expect(t, stepped == .Idle && report == cpu.Machine_Bus_Report{})
+	testing.expect_value(t, observe(system.cpu_state, .IRQ), 0)
+	testing.expect_value(t, cpu.cons32_machine_vblank_clocks(devices, 1), vblank)
+}
+
+@(test)
+machine_step_reports_only_bus_presentations :: proc(t: ^testing.T) {
+	system: Machine
+	if !testing.expect(t, init(&system)) {
+		return
+	}
+	defer destroy(&system)
+	program, parsed := microcode.read_image(MEMORY_IMAGE)
+	if !testing.expect(t, parsed && load_program(&system, &program)) {
+		return
+	}
+	// Edge 4 issues a RAM write. Edges 5 and 6 present it to memory.
+	run(&system, 3, false)
+	for expected in ([?]cpu.Machine_Bus_Report{
+		{},
+		{.Write, 4, 0xffff_ffff, 15, 0, 1, 0, 0},
+		{.Write, 4, 0xffff_ffff, 15, 1, 1, 0, u32(cpu.BUS_READY >> 32)},
+	}) {
+		report: cpu.Machine_Bus_Report
+		stepped := cpu.cons32_machine_step(
+			system.cpu_state, &system.ram[0], &system.rom[0], system.ram_bytes, &system.devices[0], &report,
+		)
+		testing.expect_value(t, report, expected)
+		if expected.reply_high == 0 {
+			testing.expect_value(t, stepped, cpu.Event.Advanced)
+			testing.expect_value(t, system.ram[4], 0)
+		} else {
+			testing.expect_value(t, stepped, cpu.Event.Retired)
+			testing.expect_value(t, system.ram[4], 0xff)
+		}
+	}
+}
+
+@(test)
+terminal_fault_retires_the_device_edge :: proc(t: ^testing.T) {
+	system: Machine
+	if !testing.expect(t, init(&system)) {
+		return
+	}
+	defer destroy(&system)
+	// The reset fill is edge 1. Both TRAP and timer expiry occur on edge 2.
+	program := microcode.empty_program()
+	program.control[0] = microcode.encode({seq = .TRAP, target = 1})
+	for batched in ([?]bool{false, true}) {
+		if !testing.expect(t, reset(&system) && load_program(&system, &program)) {
+			return
+		}
+		devices := &system.devices[0]
+		testing.expect_value(t, cpu.cons32_devices_bus(devices, .Write, TIMER0_PERIOD, 2, 15), cpu.BUS_READY)
+		testing.expect_value(t, cpu.cons32_devices_bus(devices, .Write, IRQ_ENABLE, 1, 15), cpu.BUS_READY)
+		if batched {
+			clocks, retired, event := batch_edges(&system, 4)
+			testing.expect(t, event == .Trapped && clocks == 2 && retired == 0)
+		} else {
+			testing.expect_value(t, clock_edge(&system, nil), cpu.Event.Advanced)
+			testing.expect_value(t, clock_edge(&system, nil), cpu.Event.Trapped)
+		}
+		state := inspect(&system)
+		testing.expect(t, state.phase == .Faulted && state.fault == .Micro_Trap && state.clocks == 2)
+		testing.expect_value(t, cpu.cons32_devices_irq(devices), 1)
+		testing.expect_value(t, observe(system.cpu_state, .IRQ), 0)
+		vblank := cpu.cons32_machine_vblank_clocks(devices, 1)
+		clocks, retired, event := batch_edges(&system, 4)
+		testing.expect(t, event == .Idle && clocks == 0 && retired == 0)
+		testing.expect_value(t, clock_edge(&system, nil), cpu.Event.Idle)
+		testing.expect_value(t, cpu.cons32_machine_vblank_clocks(devices, 1), vblank)
+		testing.expect_value(t, observe(system.cpu_state, .IRQ), 0)
+	}
+}
+
+@(test)
+machine_step_reports_profiled_device_refusal :: proc(t: ^testing.T) {
+	system: Machine
+	if !testing.expect(t, init(&system)) {
+		return
+	}
+	defer destroy(&system)
+	devices := &system.devices[0]
+	// A read from the write-only ACK is ERROR in the legacy device-only API.
+	legacy := cpu.cons32_devices_bus(devices, .Read, IRQ_ACK, 0, 15)
+	testing.expect_value(t, legacy, cpu.BUS_READY | cpu.BUS_ERROR)
+
+	builder: Builder
+	lit(&builder, IRQ_ACK)
+	op(&builder, .LOAD, .HALT)
+	image := finish(&builder)
+	defer delete(image)
+	if !testing.expect(t, load_native(&system, image)) {
+		return
+	}
+	for _ in 0..<MAX_CLOCKS_PER_MICROINSTRUCTION {
+		report: cpu.Machine_Bus_Report
+		event := cpu.cons32_machine_step(
+			system.cpu_state, &system.ram[0], &system.rom[0], system.ram_bytes, devices, &report,
+		)
+		if report.address == IRQ_ACK && report.command == .Read {
+			testing.expect_value(t, report.source, 1)
+			reply := u64(report.reply_high) << 32 | u64(report.reply_low)
+			direction_refusal := u64(1) << cpu.BUS_REFUSAL_SHIFT
+			testing.expect_value(t, reply, cpu.BUS_READY | cpu.BUS_REFUSED | direction_refusal | 0xffff_ffff)
+			return
+		}
+		if event == .Idle || event == .Trapped {
+			break
+		}
+	}
+	testing.expect(t, false, "the machine did not present the ACK read")
 }

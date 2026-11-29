@@ -19,7 +19,7 @@ ODIN_FLAGS = -collection:cons32=. -warnings-as-errors
 ODIN_STYLE = -strict-style -vet-tabs -disallow-do
 
 C_SOURCES = $(wildcard hardware/cpu/*.c hardware/memory/*.c hardware/devices/*.c)
-C_HEADERS = $(wildcard hardware/include/*.h hardware/cpu/*.h hardware/devices/*.h)
+C_HEADERS = $(wildcard hardware/include/*.h hardware/cpu/*.h hardware/memory/*.h hardware/devices/*.h)
 C_OBJECTS = $(patsubst hardware/%.c,build/%.o,$(C_SOURCES))
 MICROCODE_SOURCES = $(wildcard microcode/*.odin)
 NATIVE_SOURCES = $(wildcard native/*.odin)
@@ -397,7 +397,7 @@ build/libc-objs/string.o build/libc-objs/memory.o: build/libc-objs/%.o: compiler
 bench-libc-profile: build/cons32cc build/cons32-monitor
 	sh tests/integration/libc-profile-timing.sh build/cons32cc build/cons32-monitor compiler/runtime
 
-# LIBGFX exposes only the guest functions declared in cons32_gfx.h.
+# LIBGFX exposes only the guest functions declared in cons32_gfx.h. Queue dispatch stays private.
 LIBGFX_SOURCES = $(sort $(wildcard system/libgfx/*.c))
 LIBGFX_OBJECTS = $(patsubst system/libgfx/%.c,build/libgfx-objs/%.o,$(LIBGFX_SOURCES))
 LIBGFX_NAMES = gfx_open gfx_close gfx_present gfx_reveal gfx_wait_frame gfx_clip gfx_pixel gfx_hline \
@@ -421,6 +421,7 @@ build/libgfx-objs/%.o: system/libgfx/%.c $(wildcard system/libgfx/*.h) $(KERNEL_
 	build/cons32cc --isa=6 -I kernel/include -o $@ $<
 
 build/libgfx-objs/fixed.o: system/lisp/fixed_sine.h
+build/libgfx-objs/queue_seq.o: kernel/seq_abi.h
 
 build/libgfx.o: $(LIBGFX_OBJECTS) build/cons32-ld
 	build/cons32-ld --library $(addprefix --export ,$(LIBGFX_NAMES)) -o $@ $(LIBGFX_OBJECTS)
@@ -450,6 +451,8 @@ test-libgfx: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.i
 	    build/system.img build/libgfx.o build/libgfx-probe
 	sh tests/integration/kernel/libgfx_glyphs.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
 	    build/system.img build/gfx-glyphs
+	sh tests/integration/kernel/gfx_seq.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
+	    build/cons32-ld build/cons32-disk build/system.img build/libc.o build/libgfx.o
 
 build/libgfx-view.o: tests/integration/kernel/libgfx-view.HC $(KERNEL_HEADERS) \
                     $(COMPILER_RUNTIME) build/cons32cc
@@ -465,7 +468,7 @@ test-libgfx-video: build/cons32-monitor build/cons32-desktop build/kernel.c32n \
 
 # The guest sound library uses the ordinary explicit library-object convention.
 LIBSND_SOURCES = $(wildcard system/libsnd/*.c)
-LIBSND_HEADERS = $(wildcard system/libsnd/*.h)
+LIBSND_HEADERS = $(wildcard system/libsnd/*.h) kernel/seq_abi.h
 LIBSND_OBJECTS = $(patsubst system/libsnd/%.c,build/libsnd-objs/%.o,$(LIBSND_SOURCES))
 LIBSND_EXPORTS = snd_init snd_shutdown snd_set_master snd_set_filter \
                  snd_sample_begin snd_sample_write snd_sample_commit snd_sample_free snd_sample_upload \
@@ -484,6 +487,23 @@ build/libsnd-objs/%.o: system/libsnd/%.c $(LIBSND_HEADERS) $(COMPILER_RUNTIME) $
 
 build/libsnd.o: $(LIBSND_OBJECTS) build/cons32-ld
 	build/cons32-ld --library $(addprefix --export ,$(LIBSND_EXPORTS)) -o $@ $(LIBSND_OBJECTS)
+
+# Isolated opt-in ordinary API playback trial. Its library ABI is the packaged one.
+LIBSND_TRIAL_DIR = build/libsnd-seq-bench
+LIBSND_TRIAL_OBJECTS = $(patsubst system/libsnd/%.c,$(LIBSND_TRIAL_DIR)/%.o,$(LIBSND_SOURCES))
+
+$(LIBSND_TRIAL_DIR)/sources.stamp: $(LIBSND_SOURCES) $(LIBSND_HEADERS)
+	mkdir -p $(@D)
+	cp system/libsnd/*.c system/libsnd/*.h $(@D)/
+	sed 's/^#define SND_SEQ_RESIDENT_TRIAL 0$$/#define SND_SEQ_RESIDENT_TRIAL 1/' \
+	    system/libsnd/seq_policy.h > $(@D)/seq_policy.h
+	touch $@
+
+$(LIBSND_TRIAL_DIR)/%.o: $(LIBSND_TRIAL_DIR)/sources.stamp $(COMPILER_RUNTIME) $(KERNEL_HEADERS) build/cons32cc
+	build/cons32cc -I kernel/include -o $@ $(@D)/$*.c
+
+build/libsnd-seq-bench.o: $(LIBSND_TRIAL_OBJECTS) build/cons32-ld
+	build/cons32-ld --library $(addprefix --export ,$(LIBSND_EXPORTS)) -o $@ $(LIBSND_TRIAL_OBJECTS)
 
 # ld-symbols prints an object's symbol table for tests/ld; it is test tooling.
 build/ld-symbols: tests/ld/symbols.c | build
@@ -551,8 +571,11 @@ build/programs/MAKE: $(CONS32_MAKE_OBJECTS) build/libc.o build/cons32-ld
 KERNEL_SOURCES = $(wildcard kernel/*.c kernel/timing/*.c) compiler/elf_text.c
 KERNEL_HEADERS = $(wildcard kernel/*.h kernel/include/*.h kernel/timing/*.h) compiler/elf_text.h
 KERNEL_CORE_SOURCES = $(filter-out kernel/main.c,$(KERNEL_SOURCES))
+KERNEL_SEQ_POLICY = tests/kernel/seq_trial_policy.c
+KERNEL_SEQ_SOURCES = $(filter-out kernel/seq_policy.c,$(KERNEL_SOURCES)) $(KERNEL_SEQ_POLICY)
 # kernel/test/selfhost_main.c is the self-host kernel's KernelMain (test-selfhost), not a unit test.
-KERNEL_TEST_SOURCES = $(KERNEL_CORE_SOURCES) $(filter-out kernel/test/selfhost_main.c,$(wildcard kernel/test/*.c))
+KERNEL_TEST_SOURCES = $(filter-out kernel/main.c,$(KERNEL_SEQ_SOURCES)) \
+                      $(filter-out kernel/test/selfhost_main.c,$(wildcard kernel/test/*.c))
 
 # Every kernel image is the boot stage carrying one kernel object (spec/abi/elf-v1.md#the-kernel-object).
 # Each source, and the runtime but start.c, the C library's own libc_start.c and buddy heap, and
@@ -610,6 +633,7 @@ SOUND_DEMOS = copper-steps synth
 SOUND_DEMO_IMAGES = $(patsubst %,build/demo-%.c32n,$(SOUND_DEMOS))
 
 $(eval $(call kernel_image,kernel,$(KERNEL_SOURCES)))
+$(eval $(call kernel_image,kernel-seq-bench,$(KERNEL_SEQ_SOURCES)))
 $(eval $(call kernel_image,kernel-test,$(KERNEL_TEST_SOURCES)))
 $(eval $(call kernel_image,kernel-timing-test,$(KERNEL_CORE_SOURCES) \
                             $(wildcard tests/kernel/timing/*.c)))
@@ -1156,6 +1180,8 @@ test-libsnd: $(KERNEL_DEPS) build/libc.o build/libsnd.o build/snd-clock-fixture
 	sh tests/integration/kernel/snd_core.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
 		build/cons32-ld build/cons32-disk build/system.img build/libc.o build/libsnd.o
 	sh tests/integration/kernel/snd_music.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
+		build/cons32-ld build/cons32-disk build/system.img build/libc.o build/libsnd.o
+	sh tests/integration/kernel/snd_seq.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
 		build/cons32-ld build/cons32-disk build/system.img build/libc.o build/libsnd.o
 
 # The debug view's tests run the fixtures in tests/debugview and boot the kernel from the system disk.

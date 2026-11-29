@@ -78,6 +78,94 @@ START and composition calls. Device ticking and publication checks fall outside 
 The extended render takes 11.104 ms of virtual time at 16 MHz. The full blit takes 98.690 ms of
 virtual time across about six frame intervals. The host measurements exercise the C reference model.
 
+## Sequencer and shared bus
+
+The CPU remains the sole external master. CPU own, stack and prefetch requests share one
+physical transaction latch with the four list channels. Keep a logical CPU retry record
+when an eligible timed or critical transfer borrows the port. A qualified Blitter operand
+lock returns `READY=0, ERROR=1` with zero payload and no endpoint side effect. The CPU retains
+the request, lanes and wait count. On the borrowed transfer's completion edge, a surviving
+CPU request reclaims the latch and presents on the next edge. Decode its address and lock
+again without repeating the normal preamble. Ordinary waits keep the latch. The fast 640
+raster can certify on its first response edge. The large graphics window first presents one
+ordinary preamble edge. [Bus v8](../spec/bus/memory-v8.md)
+
+| Resource | RTL allocation and check |
+| --- | --- |
+| List control and retry | Four channel state records and one suspended CPU record. Use one physical owner tag and charge each presentation to that owner. Lists, descriptors and source data remain in main RAM. Each channel holds a current pair, lookahead pair, four descriptor words and one COPY word, or 288 bits of working data per channel before control and counters. |
+| PCM ingress | A 256 × 32 FIFO adds 8,192 payload bits (1 KiB), plus pointers, occupancy and flags. The producer ring remains in main RAM. Allow one accepted RAM word and one sample consumption on the same guest edge. Forward the accepted word when necessary to preserve enqueue-before-mix, including a sealed short clip's first sample. |
+| Stage and publication | The 328-word staging bank adds 10,496 payload bits (1,312 bytes) and 328 logical coverage bits. Stage, working and displayed views occupy 31,488 bits (3,936 bytes) if all three use 32 bits per word, including the two views already present. Use parallel register enables, or bank selection with separate semantics for later working writes. A serial single-port RAM copy cannot publish 328 words on one edge. |
+| Text and glyph rows | Reuse the scanout and write ports of text RAM (4,800 bytes) and glyph map RAM (49,152 bytes). Keep the read pipelines and read-during-write behavior independent of whether the producer is the CPU or a list. Glyph font RAM (32,768 bytes) is outside the system row destination. |
+| Disk and Blitter scratch | Reuse the 512-byte disk sector buffer and legacy disk controller. Keep the protected Blitter descriptor prefix inside the existing 256 KiB scratch allocation. The guarded fetch consumes 24 halfwords on edges `2h+1`, `h=0…23`, through the Blitter's existing graphics-memory port. The CPU and list accesses use the shared bus. |
+
+Publish the staging bank after ordinary Blitter and render advancement and before display
+and Copper capture at the target blank. Arm before that blank and resolve any same-edge stop
+or owned-queue failure before publication. The displayed view must survive a later CPU write
+to the working view until the next blank. Check stage fan-out and the synchronisation between
+guest edges and the scanout clock before selecting a register or banked layout. Live text and
+glyph rows remain word transfers and use the existing scanout ordering. [Peripherals v12](../spec/devices/mmio-v12.md#vertical-blank-publication) · [System copies](../spec/devices/mmio-v12-system.md)
+
+### Memory service and qualification
+
+At 16 MHz, a shared RAM or large graphics request has one wait edge and one response edge
+after issue. A subsequent request issued on that response can start presenting on the next
+edge. This caps the shared 32-bit stream at 32 MB/s for that access pattern, including list
+traffic. PCM consumes 176,400 main-RAM bytes per second at 44.1 kHz, with no smoothing
+assumption for refill bursts. A 64-frame watermark represents about 1.45 ms of samples.
+The legacy sound engine still needs up to 16 bytes of sample data every 362 or 363 guest
+edges on its own path. Guarantee timely response to a critical refill during scanout, graphics
+transfer and those legacy audio reads.
+
+Let R be the first eligible issue edge. An outstanding ROM read can finish on R+2, allowing
+a timed MMIO write to issue on R+2 and return READY on R+3. The critical-refill fixture includes
+an older RAM read ending on R+1, a certified CPU retry at R+2, a timed write returning READY
+at R+3 and a forced CPU retry on R+4. The next PCM read presents at R+5 and returns READY at
+R+6. These paths fit the public 12-edge window, inclusive of R. The guarantee applies once
+the job is eligible, with committed data available for PCM and an advancing machine. A
+normal disk or row beat cannot extend either response window beyond the existing bound for
+an outstanding access. [Bus service proof](../spec/bus/memory-v8.md#service-proof)
+
+The earlier short-window graphics estimate combined 80.47 MB/s scanout, 16 MB/s for the
+Blitter, up to 32 MB/s from the CPU's bus and about 0.71 MB/s of legacy audio. Sequencer
+traffic consumes part of the shared 32 MB/s term. Descriptor fetches use the existing
+16-bit graphics path at one halfword per two edges, a 16 MB/s local rate that also needs
+its scheduled edges even if the average bandwidth fits. The disk controller's existing
+32-edge countdown is 2 µs at 16 MHz. A backing path that fetches 512 bytes entirely in that
+window needs 256 MB/s during the read, or a resident buffer with an equivalent availability
+bound. If disk shares graphics or main RAM service, include its bursts in the board budget.
+The sequencer reads the filled sector buffer through ordinary bus responses. [System disk service](../spec/devices/mmio-v12-system.md#sector-buffer-to-ram)
+
+Without competing traffic, the recorded normal-grant transfer segments take 640 edges for
+a 128-word disk sector, 200 for a 40-word text row and 768 for a 128-word glyph row. Each
+word needs two grants. Those counts exclude the disk countdown and driver work. A normal
+grant requires an empty shared-bus edge, so these rates do not bound saturated latency.
+Check normal queue service and measure useful CPU work separately from elapsed service time.
+
+Before board qualification, measure the worst response window with refresh, row misses,
+turnaround, legacy sound, scanout, Blitter and disk active. A separated main SDRAM and
+graphics DDR3 layout is a candidate. Demonstrate the required ROM, RAM, graphics and
+peripheral preambles, same-edge completion and issue, and exact descriptor-half availability.
+Size outstanding buffers for that window and check FIFO mixed-port behavior, stage fan-out
+and display clock crossing after synthesis and place and route. C component checks establish
+the edge behavior. Port mapping, available media service and board clock closure still
+need hardware evidence. [Sequencer design](superpowers/specs/2026-11-29-sequencer-design.md)
+
+### Edge vectors and list conventions
+
+The [sequencer vector guide](research/sequencer-edge-vectors.md) gives the bus projections,
+initial fixture state, phase boundaries and expected audio, display and system-copy results.
+Use it for C-to-RTL comparison on the same guest-edge count. Export both the presented
+request and the newly latched owner when diagnosing divergence. Compare the channel event
+and IRQ 8 on the completing edge, then the CPU's sampled IRQ on the following advancing edge.
+
+Copper, Blitter and sequencer all use aligned little-endian records, ownership and validation.
+The Copper uses row/target words and END in graphics banks. The linked Blitter descriptors
+live in scratch and report queue completion through IRQ 7. The sequencer uses RAM pairs and
+lookahead, explicit WAIT modes and IRQ 8. Inspection can share vocabulary for position,
+wait, refusal and completion. Share authoring and inspection tools before considering a
+common encoding, which would require a separate compatibility and timing decision.
+[Common list conventions](../spec/devices/mmio-v12-system.md#common-list-conventions-and-acceptance)
+
 ## Other hardware models
 
 Use SystemC for a clocked reference integration model if it adds value during bus or peripheral work. Compare transitions at edges and keep combinational settle separate from retirement. Try HLS on a bounded component such as BYTE before considering control logic. Evaluate generated latency, area, reset behavior and I/O timing against the handwritten design. C remains the portable reference. [Accellera SystemC synthesis](https://www.accellera.org/activities/working-groups/systemc-synthesis)
@@ -89,6 +177,7 @@ Use SystemC for a clocked reference integration model if it adds value during bu
 | Independent fixtures → C components | Boundary arithmetic, carry/borrow, full-width BYTE, class validation, old-state writeback, return to fetch |
 | C CPU → Odin host | Scripted reset, tick boundaries, retire, halt, state inspection and deterministic reset/replay |
 | C reference → SystemC and Verilator | Micro-PC, phase, latched control word and operands, flags, NPC, IR, DSP, RSP, TOS, NOS, stack-buffer and prefetch depth, bus request, fault and retire each edge |
+| Sequencer C vectors → RTL | Presented and next latch owner, reply, CPU retry record, channel phase and progress, FIFO/mix, stage publication, system-copy writes and IRQ sample |
 | RTL → board | Same microcode image and vectors, register observations at matching edges and retire boundaries, bus handshakes when available |
 
 Use expected vectors derived from the specification. Add seeded random streams and preserve failing seeds and stimulus. Export VCD from RTL for first-divergence diagnosis. A generic waveform dump is a later monitor feature. Version any image shared with an FPGA and compare its digest on both backends before starting. [Verilator tracing](https://verilator.org/guide/latest/exe_verilator.html)
@@ -102,7 +191,7 @@ The order of comparisons below follows the build order. Steps 1 to 7 were first 
 3. Add the host-side MCP proof of concept, with protocol initialization, discovery, reset, bounded edge execution, microinstruction step, inspection and errors.
 4. Verify DISPATCH, micro-call/return and the standalone microassembler against independent edge fixtures and a portable assembled image. Use these fixtures for the first RTL comparison.
 5. Compare the [Phase 2 memory bus](../spec/bus/memory-v1.md) against RTL, including wait edges, byte lanes, faults, and reset cancellation. Use snapshot replay to reproduce a transaction from the edge where execution diverges.
-6. Run the [native instruction handlers](../microcode/native/stack.uasm) as the same control-store image on both implementations. Compare the native PC, data and return stack pointers, pair heap writes and the microclock trace. The Phase 3 pair demo provides a checked-in fixture, which halts after 85 clocks on v1.
+6. Run the [native instruction handlers](../microcode/native/stack-v6.uasm) as the same control-store image on both implementations. Compare the native PC, data and return stack pointers, pair heap writes and the microclock trace. The Phase 3 pair demo provides a checked-in fixture, which halts after 85 clocks on v1.
 7. Replay the [peripheral registers](../spec/devices/mmio-v5.md) at the bus boundary. Compare framebuffer, text-plane and glyph-plane scanout, FIFO ordering, timer expiry edges, the block transfer commit edge, stereo PCM frames and the edge that sets sound IRQ bit 5 and the edge that sets Blitter IRQ bit 7. For graphics, compare scene-buffer contents at publication, Copper latching and RGB, Blitter retirement and operand locks, page flips and the edge that sets vertical blank IRQ bit 6 before adding board-specific scanout and audio interfaces.
 8. Compare the v1 pipeline, now with the interrupt input, vector 6 entry and the ABI v7 vector 7 entry: dispatch and retirement timing against the [bus timing table](../spec/microarchitecture/processor-v1.md#bus-unit-and-timing), stack buffer spill, fill and coherence write-back order, prefetch flush and poison, and the [snapshot v6](../spec/snapshots/format-v6.md) CPU block at every edge of a native program. The native performance checks (2 clocks per simple operation, 6 per `LIT`/`ADD` pair) give end-to-end bounds.
 

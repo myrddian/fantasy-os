@@ -31,6 +31,10 @@ responses=$(
 {"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"scratch_read","arguments":{"bank":"X","start":0,"count":1}}}
 {"jsonrpc":"2.0","id":25,"method":"tools/call","params":{"name":"machine_reset"}}
 {"jsonrpc":"2.0","id":26,"method":"tools/call","params":{"name":"step_microinstruction"}}
+{"jsonrpc":"2.0","id":27,"method":"tools/call","params":{"name":"sequencer_state"}}
+{"jsonrpc":"2.0","id":28,"method":"tools/call","params":{"name":"sequencer_state","arguments":{}}}
+{"jsonrpc":"2.0","id":29,"method":"tools/call","params":{"name":"sequencer_state","arguments":{"channel":0}}}
+{"jsonrpc":"2.0","id":30,"method":"tools/call","params":{"name":"cpu_inspect"}}
 REQUESTS
         awk 'BEGIN { for (i=0;i<40;i++) printf "["; for (i=0;i<40;i++) printf "]"; print "" }'
         awk 'BEGIN { for (i=0;i<17000;i++) printf "x"; print "" }'
@@ -39,7 +43,7 @@ REQUESTS
 )
 
 printf '%s\n' "$responses" | jq -e -s '
-    length == 29 and
+    length == 33 and
     all(.[]; tojson | length <= 8192) and
     all(.[]; .jsonrpc == "2.0") and
     (map(select(.id != null)) | map({key: (.id|tostring), value: .}) | from_entries) as $r |
@@ -51,7 +55,7 @@ printf '%s\n' "$responses" | jq -e -s '
     ($r["4"].result.tools | map(.name) ==
         ["machine_reset", "cpu_inspect", "run_clocks", "step_microinstruction",
          "input_push", "mailbox_send", "mailbox_receive", "scratch_read",
-         "console_type", "console_read", "video_inspect", "memory_read", "memory_write", "step_native",
+         "console_type", "console_read", "sequencer_state", "video_inspect", "memory_read", "memory_write", "step_native",
          "breakpoint_set", "breakpoint_clear", "run_until", "stack_read", "sound_inspect", "sound_measure",
          "crash_report", "task_list", "symbol_lookup", "profile_start", "profile_read", "profile_stop",
          "glyph_read", "fs.list", "fs.read", "fs.write"]) and
@@ -91,6 +95,13 @@ printf '%s\n' "$responses" | jq -e -s '
     ($r["20"].result | .isError == false and (.structuredContent.words | length) == 64) and
     ([$r["21","22","23","24"].result.isError] == [true, true, true, true]) and
     ($r["26"].result.structuredContent | .clocks == 2 and .retired == 1 and .state.clocks == 2) and
+    ($r["27"].result.structuredContent == $r["28"].result.structuredContent) and
+    ($r["27"].result.structuredContent | .available == true and
+        (.channels | map(.channel)) == [0, 1, 2, 3] and
+        all(.channels[]; length == 21 and .owns_latch == false and
+            (del(.channel, .owns_latch) | all(.[]; . == 0)))) and
+    ($r["29"].result.isError == true) and
+    (($r["30"].result.structuredContent | del(.refusal_names, .trap_frame, .trap_handler)) == $r["26"].result.structuredContent.state) and
     ($r["15"].error.code == -32601) and
     ([.[] | select(.id == null)] | length == 4 and all(.[]; .error.code == -32700)) and
     ($r["18"].result == {})

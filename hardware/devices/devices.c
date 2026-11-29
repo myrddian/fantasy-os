@@ -1,5 +1,7 @@
 #include "sound_internal.h"
+#include "sound_pcm.h"
 #include "video_internal.h"
+#include "video_list_tick.h"
 
 _Static_assert(SOUND_RAM_OFFSET + CONS32_SOUND_RAM_BYTES == CONS32_VIDEO_OFFSET,
                "Graphics follows sample RAM");
@@ -40,8 +42,8 @@ uint32_t cons32_devices_valid(const uint8_t *state)
     if (reg_read(state, INPUT_HEAD) >= INPUT_CAPACITY ||
         reg_read(state, INPUT_COUNT) > INPUT_CAPACITY || reg_read(state, MAIL_FLAGS) > 3 ||
         status > 3 || reg_read(state, MODE) >= TEXT_MODES || reg_read(state, CURSOR) > 0xffff ||
-        reg_read(state, CURSOR_STYLE) > 0xffff || reg_read(state, IRQ_PENDING) > IRQ_MASK ||
-        reg_read(state, IRQ_ENABLE) > IRQ_MASK || !ram_size_valid(reg_read(state, RAM_SIZE)) ||
+        reg_read(state, CURSOR_STYLE) > 0xffff || reg_read(state, IRQ_PENDING) > IRQ_MACHINE_MASK ||
+        reg_read(state, IRQ_ENABLE) > IRQ_MACHINE_MASK || !ram_size_valid(reg_read(state, RAM_SIZE)) ||
         remaining > DISK_CLOCKS || command > 2 ||
         ((status == 1) != (remaining != 0)) ||
         (status == 1 && (command == 0 || reg_read(state, DISK_LBA) >= CONS32_SECTOR_COUNT))) {
@@ -145,11 +147,30 @@ static void tick_disk(uint8_t *state)
     irq_raise(state, IRQ_DISK);
 }
 
-void cons32_devices_tick(uint8_t *state)
+static VideoListOwner tick_devices(uint8_t *state, bool ingress, uint32_t packed, uint32_t draw_pins)
 {
     tick_timers(state);
     tick_disk(state);
-    sound_tick(state);
-    video_tick(state);
+    if (ingress) {
+        sound_pcm_advance(state);
+    }
+    sound_tick_ingress(state, packed);
+    VideoListOwner published = {0};
+    if (ingress) {
+        published = video_tick_lists(state, draw_pins);
+    } else {
+        video_tick(state);
+    }
     irq_tick_levels(state);
+    return published;
+}
+
+void cons32_devices_tick(uint8_t *state)
+{
+    (void)tick_devices(state, false, 0, 0);
+}
+
+VideoListOwner devices_tick_lists(uint8_t *state, uint32_t packed, uint32_t draw_pins)
+{
+    return tick_devices(state, true, packed, draw_pins);
 }

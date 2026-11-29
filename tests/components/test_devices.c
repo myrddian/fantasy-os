@@ -257,12 +257,13 @@ static void test_irq_state_validation(uint8_t *state)
     assert(cons32_devices_valid(state));
     uint8_t *words = state + CONS32_FONT_OFFSET + CONS32_FONT_BYTES;
     for (uint32_t index = 22; index <= 23; index++) {
-        words[4 * index + 1] = 1; /* 0x100 is above 0xff. */
+        words[4 * index + 1] = 2; /* Bit 9 is reserved. */
         assert(!cons32_devices_valid(state));
-        words[4 * index + 1] = 0;
+        words[4 * index + 1] = 1;
         words[4 * index] = 0xff;
         assert(cons32_devices_valid(state));
         words[4 * index] = 0;
+        words[4 * index + 1] = 0;
     }
     for (uint32_t index = 25; index < 32; index++) {
         words[4 * index] = 1;

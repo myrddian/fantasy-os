@@ -32,7 +32,7 @@ enum {
     W_RETURNS = 400,
     W_DISPATCH = 432,
     W_CONTROL = 1456,
-    WORDS = 5552
+    WORDS = CONS32_CPU_SNAPSHOT_WORDS
 };
 
 typedef struct {

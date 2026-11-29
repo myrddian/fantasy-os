@@ -21,8 +21,12 @@ cp "$system_img" "$scratch/view.img"
 printf 'SESSION=/BIN/TST/GFXVIEW\n' >"$scratch/boot.cfg"
 "$disk_tool" "$scratch/view.img" write "$scratch/boot.cfg" /SYS/BOOT.CFG
 
-"$monitor" --native "$kernel" --disk "$scratch/view.img" --vblanks 110     --frame "$scratch/monitor.ppm" >"$scratch/monitor.log"
-SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$desktop" --once --disk "$scratch/view.img"     --vblanks 110 --frame "$scratch/desktop.ppm" "$kernel" >"$scratch/desktop.log"
+# Sample the static drawing after the boot session has linked its libraries.
+blank=240
+"$monitor" --native "$kernel" --disk "$scratch/view.img" --vblanks "$blank" \
+    --frame "$scratch/monitor.ppm" >"$scratch/monitor.log"
+SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$desktop" --once --disk "$scratch/view.img" \
+    --vblanks "$blank" --frame "$scratch/desktop.ppm" "$kernel" >"$scratch/desktop.log"
 cmp "$scratch/monitor.ppm" "$scratch/desktop.ppm"
 test "$(wc -c <"$scratch/monitor.ppm" | tr -d '[:space:]')" = 2359312
 test "$(pixel "$scratch/monitor.ppm" 0 0)" = 101820
@@ -30,4 +34,4 @@ test "$(pixel "$scratch/monitor.ppm" 4 5)" = f9e79f
 test "$(pixel "$scratch/monitor.ppm" 5 6)" = 3282b8
 test "$(pixel "$scratch/monitor.ppm" 32 20)" = e16055
 test "$(pixel "$scratch/monitor.ppm" 33 20)" = 101820
-echo "libgfx: HolyC32 monitor and SDL frames match at blank 110 with the expected RGB values"
+echo "libgfx: HolyC32 monitor and SDL frames match at blank $blank with the expected RGB values"

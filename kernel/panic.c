@@ -1,6 +1,7 @@
 #include "kernel.h"
 
 #include "cons32.h"
+#include "vcon.h"
 
 #include <string.h>
 
@@ -64,6 +65,9 @@ static void panic_puts(const char *s)
 void Panic(const char *message)
 {
     __builtin_di();
+#if __CONS32_PROFILE__
+    vcon_seq_panic_stop();
+#endif
     panic_puts("PANIC: ");
     panic_puts(message);
     panic_puts("\n");

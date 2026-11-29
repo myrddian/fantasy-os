@@ -110,6 +110,8 @@ debug_error_message :: proc(system: ^machine.Machine, error: machine.Debug_Error
 		return "A word access needs a 4-byte aligned address"
 	case .Out_Of_Range:
 		return fmt.tprintf("The access leaves RAM, which is 00000000 to %08X", system.ram_bytes - 1)
+	case .Sequencer_Overlap:
+		return "The write overlaps an active sequencer list, descriptor or data range"
 	case .None:
 	}
 	return ""

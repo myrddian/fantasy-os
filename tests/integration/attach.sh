@@ -114,7 +114,7 @@ printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}' >&3
 
 request tools/list '{}'
 expect '[.result.tools[].name] | (index("console_read") != null) and (index("machine_pause") != null) and
-    (index("video_inspect") != null) and (index("profile_start") != null) and
+    (index("video_inspect") != null) and (index("sequencer_state") != null) and (index("profile_start") != null) and
     (index("machine_reset") == null) and (index("sound_measure") == null)'
 wait_console '.result.structuredContent.lines | any(.[]; startswith("CONS-32 kernel 0.1.0+")) and any(. == "/>")'
 tool task_list
@@ -128,6 +128,12 @@ tool video_inspect
 expect '.result.structuredContent | .width == 640 and .height == 480 and .frame > 0 and
     (.scene_copper.working.enabled | not) and (.display_copper.effective.enabled | not) and
     (.raster_640.active | not) and (.blitter.busy | not)'
+tool sequencer_state
+expect '.result.structuredContent | .available == true and (.channels | map(.channel)) == [0, 1, 2, 3] and
+    all(.channels[]; length == 21 and (.owns_latch | type) == "boolean")'
+seq_state_before=$(jq -cS '.result.structuredContent' "$scratch/reply")
+tool sequencer_state '{}'
+test "$seq_state_before" = "$(jq -cS '.result.structuredContent' "$scratch/reply")"
 tool machine_status
 expect ".result.structuredContent | .paused and .clocks == $paused_clock"
 tool profile_start

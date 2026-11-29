@@ -1,5 +1,6 @@
 #include "timing.h"
 
+#include "seq_internal.h"
 #include "vcon.h"
 
 /* The scheduler (spec/abi/kernel-v1.md#scheduling): the lock, the running task, task switches,
@@ -85,6 +86,7 @@ void sched_start(void)
 #if __CONS32_PROFILE__
     *CONS32_IRQ_ENABLE |=
         IRQ_TIMER_0 | IRQ_TIMER_1 | CONS32_IRQ_SOUND | CONS32_IRQ_VBLANK | CONS32_IRQ_BLIT;
+    seq_init();
 #else
     *CONS32_IRQ_ENABLE |= IRQ_TIMER_0;
 #endif
@@ -213,6 +215,11 @@ static void tick(void)
     if (workspace_pending()) {
         task_wake_session();
     }
+#if __CONS32_PROFILE__
+    if (seq_available()) {
+        seq_tick(ticks * MS_PER_TICK);
+    }
+#endif
     vcon_repaint_step(); /* a row of a repaint that no running call finishes */
     slice_left--;
 #if !__CONS32_PROFILE__
@@ -250,6 +257,9 @@ __interrupt void sched_interrupt(void)
     }
     if ((pending & CONS32_IRQ_SOUND) != 0) {
         sound_interrupt();
+    }
+    if ((pending & IRQ_SEQ) != 0) {
+        seq_interrupt();
     }
     if (slice_left == 0) {
         Schedule();

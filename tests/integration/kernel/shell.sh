@@ -272,7 +272,7 @@ expect 3 '/> help' '.[0] == "Commands:"'
 cp "$system_img" "$scratch/quick.img"
 "$disk_tool" "$scratch/quick.img" rm /BIN/SHELL
 "$disk_tool" "$scratch/quick.img" put "$scratch/hello.o" /BIN/SHELL
-start quick 40000000 # packed boot and HELLO once, before the one-second restart
+start quick # Packed boot and HELLO once, before the one-second restart.
 screen
 clocks "$BOOT_CLOCKS"
 clocks "$BOOT_CLOCKS"

@@ -1,4 +1,5 @@
 #include "kernel.h"
+#include "seq_internal.h"
 #include "timing.h"
 #include "vcon.h"
 
@@ -219,6 +220,8 @@ void task_release(Task *task, int32_t code)
 #if __CONS32_PROFILE__
     alarm_task_end(task);
     event_task_end(task);
+    seq_task_end(task);
+    disk_file_task_end(task);
 #endif
     trap_task_release(task);
     pair_task_release(task);

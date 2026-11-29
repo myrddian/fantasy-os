@@ -11,7 +11,7 @@ Options :: struct {
 	program, native_program, restore, save, rom: string,
 	frame, wav, disk, disk_out, text, profile:  string,
 	clocks, max_clocks, vblanks, ram_bytes:     u32,
-	explicit_clocks, trace_micro, volatile_disk: bool,
+	explicit_clocks, trace_micro, volatile_disk, sequencer_state: bool,
 }
 
 parse_options :: proc(args: []string) -> (Options, string) {
@@ -74,6 +74,9 @@ parse_options :: proc(args: []string) -> (Options, string) {
 				return {}, "Duplicate --disk-volatile"
 			}
 			options.volatile_disk = true
+			continue
+		case "--sequencer-state":
+			options.sequencer_state = true
 			continue
 		case "--trace-micro":
 			options.trace_micro = true

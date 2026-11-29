@@ -3,9 +3,7 @@ package machine
 import "core:encoding/endian"
 import cpu "cons32:simulator/bindings"
 
-// Reading snapshots older than v15 (spec/snapshots/format-v15.md): the v12 CPU block, the v12 and
-// v13 device payload, which ends before the glyph plane, and the v14 payload, which ends before
-// the raster region table.
+// Reading legacy snapshots with shorter CPU and device payloads.
 
 // The v12 and v13 device payload: every part before the glyph map.
 @(private = "file")
@@ -60,7 +58,7 @@ legacy_cpu_block :: proc(words: []u64) -> bool {
 	return true
 }
 
-// The device payload size of a snapshot version from 12 to 15.
+// The device payload size for each supported snapshot format.
 @(private)
 legacy_device_bytes :: proc(version: u8) -> int {
 	switch version {
@@ -68,22 +66,23 @@ legacy_device_bytes :: proc(version: u8) -> int {
 		return V13_DEVICE_BYTES
 	case 14:
 		return V14_DEVICE_BYTES
+	case 15:
+		return cpu.SEQ_DEVICE_OFFSET
 	}
 	return cpu.DEVICE_BYTES
 }
 
-// Returns a v15 payload, allocated with context.allocator, for a v12, v13 or v14 payload: the same
-// bytes followed by the reset glyph plane, for v12 and v13, and the reset region table. It refuses
-// the device words an older version kept clear: v14 video words 41-63, an active command or
-// BLIT_EDGES that v14 could not hold, and for v12 and v13 video words 35-63 and the PENDING and
-// ENABLE bits above 6. It does not scan a stored display list for the Copper targets v14 refused
-// (005-007 and 040-07F); such a list is honoured after the load.
+// Validates the reserved bits of the source version, then extends it with reset state.
 @(private)
 legacy_device_payload :: proc(devices: []byte, version: u8) -> ([]byte, bool) {
 	if version < 14 && !v13_words_clear(devices) {
 		return nil, false
 	}
-	if !v14_words_clear(devices) {
+	if version < 15 && !v14_words_clear(devices) {
+		return nil, false
+	}
+
+	if version >= 14 && !legacy_irq_clear(devices, 0xff) {
 		return nil, false
 	}
 
@@ -95,8 +94,10 @@ legacy_device_payload :: proc(devices: []byte, version: u8) -> ([]byte, bool) {
 	if version < 14 {
 		cpu.cons32_video_glyph_reset(&payload[0])
 	}
-	for offset in LEGACY_REGION_SIZES {
-		endian.put_u32(payload[offset:][:4], .Little, LEGACY_REGION_IDENTITY)
+	if version < 15 {
+		for offset in LEGACY_REGION_SIZES {
+			endian.put_u32(payload[offset:][:4], .Little, LEGACY_REGION_IDENTITY)
+		}
 	}
 	return payload, true
 }
@@ -109,9 +110,14 @@ v13_words_clear :: proc(devices: []byte) -> bool {
 			return false
 		}
 	}
+	return legacy_irq_clear(devices, LEGACY_IRQ_MASK)
+}
+
+@(private = "file")
+legacy_irq_clear :: proc(devices: []byte, mask: u32) -> bool {
 	for word in 0 ..< 2 {
 		value := legacy_word(devices, LEGACY_IRQ_PENDING + 4 * word)
-		if value & ~LEGACY_IRQ_MASK != 0 {
+		if value & ~mask != 0 {
 			return false
 		}
 	}

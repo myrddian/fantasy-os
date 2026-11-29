@@ -1,0 +1,20 @@
+package mcp
+
+import "core:encoding/json"
+import "cons32:simulator/machine"
+
+@(private)
+sequencer_state :: proc(system: ^machine.Machine, call: Reply, arguments: json.Object) -> bool {
+	if len(arguments) != 0 {
+		return tool_error(call, "This tool accepts no arguments")
+	}
+	channels, available := machine.inspect_sequencer(system)
+	result := channels[:0]
+	if available {
+		result = channels[:]
+	}
+	return tool_result(call, struct {
+		available: bool,
+		channels:  []machine.Sequencer_Channel,
+	}{available, result})
+}

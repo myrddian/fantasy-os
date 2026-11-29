@@ -15,9 +15,11 @@ static Task *lending;        /* the owner that has GraphicsLend(1) set, or NULL 
 static Task *borrower;       /* the task borrowing the screen now, or NULL */
 static Task *borrow_lender;  /* whom it borrows from, NULL once that task has ended */
 static GraphicsDisplay lent; /* the lender's display registers when it lent */
+static bool settling;        /* the borrow has not yet given the borrower its start */
 
-/* Lets the caller's screen be borrowed while on is 1, and stops that for 0. Returns 0, -4 for
- * another on, or -1 unless the caller owns graphics and is no borrower. */
+/* Lets the caller's screen be borrowed while on is 1, and stops that for 0. Lending starts the
+ * save task (graphics_worker.c). Returns 0, -4 for another on, -1 unless the caller owns graphics
+ * and is no borrower, or -7 when no task slot is free for the save task. */
 int32_t GraphicsLend(int32_t on)
 {
     Task *current;
@@ -30,11 +32,24 @@ int32_t GraphicsLend(int32_t on)
     current = sched_current();
     if (graphics_owner() != current || current == borrower) {
         result = KERR_NOT_FOUND;
+    } else if (on != 0) {
+        Task *before = lending;
+
+        lending = current; /* first, so the save task finds a lent screen when it starts */
+        result = hold_worker_start();
+        lending = result == 0 ? current : before;
     } else {
-        lending = on != 0 ? current : NULL;
+        lending = NULL;
+        hold_worker_wake(); /* so it ends if nothing else needs it */
     }
     kernel_unlock();
     return result;
+}
+
+/* Whether the save task is still needed: a screen is lent or borrowed. */
+bool lend_active(void)
+{
+    return lending != NULL || borrower != NULL;
 }
 
 /* Queues the type-9 event, subtype and flags in event, with task's id, for the lender. */
@@ -55,35 +70,43 @@ static void start_borrower(void)
 }
 
 /* GraphicsAcquire by task while another task owns graphics: 0 when the owner lends, or -6.
- * The lender's graphics sequencer jobs end, as its claim does, and while any such job drains the
- * borrow waits, so the caller gets -6 and tries again. GRAPHICS_RELEASE cancels the lender's
- * Blitter queue, Copper lists, buffered modes and flips, and the borrow sleeps until the Blitter
- * is idle before it gives the borrower its start. */
+ * It is -6, changing nothing, while a graphics sequencer job drains, while a GraphicsResume
+ * restores a held borrower, or while another borrow is under way. Otherwise the borrow is
+ * reserved for task, the lender's graphics sequencer jobs end, as its claim does, and the borrow
+ * sleeps until they have drained. GRAPHICS_RELEASE then cancels the lender's Blitter queue,
+ * Copper lists, buffered modes and flips, and the borrow sleeps until the Blitter is idle before
+ * it gives the borrower its start. Until then the hold key leaves the borrow alone. */
 int32_t lend_borrow(Task *task)
 {
     Task *from = graphics_owner();
 
-    if (from == NULL || from != lending || borrower != NULL) {
+    if (from == NULL || from != lending || borrower != NULL || hold_restoring() ||
+        seq_graphics_draining()) {
         return KERR_BUSY;
     }
+    borrower = task;
+    borrow_lender = from;
+    settling = true;
     seq_task_hold(from, SEQ_AUTH_GRAPHICS);
-    if (seq_graphics_draining()) {
-        return KERR_BUSY;
-    }
+    save_wait_drained(); /* sleeps with the lock held, as any kernel wait */
     graphics_capture(&lent);
     vcon_seq_cancel();
     *CONS32_GRAPHICS_RELEASE = 1;
     *CONS32_BLIT_QUEUE_CONTROL = 0;
-    borrower = task;
-    borrow_lender = from;
     graphics_set_owner(task);
-    BlitWait(); /* sleeps with the lock held, as any kernel wait */
+    BlitWait();
     start_borrower();
+    settling = false;
     vcon_show(task->vcon);
     if (borrow_lender != NULL) {
         post(borrow_lender, LEND_LENT, task);
     }
     return 0;
+}
+
+bool lend_settling(void)
+{
+    return settling;
 }
 
 bool lend_borrowing(const Task *task)
@@ -111,7 +134,9 @@ void lend_return(Task *task, uint32_t event)
     graphics_release(to != NULL ? &lent : graphics_console_display());
     borrower = NULL;
     borrow_lender = NULL;
+    settling = false;
     graphics_set_owner(to);
+    hold_worker_wake();
     if (to == NULL) {
         vcon_repaint();
         return;
@@ -151,5 +176,11 @@ void lend_task_end(Task *task)
     if (borrow_lender == task) {
         borrow_lender = NULL;
     }
+    if (borrower == task && graphics_owner() != task) {
+        borrower = NULL; /* it ended while its borrow waited for the lender's jobs to drain */
+        borrow_lender = NULL;
+        settling = false;
+    }
     hold_task_end(task);
+    hold_worker_wake();
 }

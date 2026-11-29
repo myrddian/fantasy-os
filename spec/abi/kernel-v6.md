@@ -215,19 +215,24 @@ The kernel queues two event types of its own on a console, beside the
 
 | Call | Result |
 | --- | --- |
-| `I32 GraphicsLend(I32 on)` | 1 lets another task's `GraphicsAcquire` borrow the caller's screen, 0 stops that; 0, -4 or -1 |
-| `I32 GraphicsResume(I32 task)` | Gives a borrower the caller lent to, and the [hold key](#the-hold-key) held, everything back and lends it the screen again; 0, -4 or -6 |
+| `I32 GraphicsLend(I32 on)` | 1 lets another task's `GraphicsAcquire` borrow the caller's screen, 0 stops that; 0, -4, -1 or -7 |
+| `I32 GraphicsResume(I32 task)` | Gives a borrower the caller lent to, and the [hold key](#the-hold-key) held, everything back and lends it the screen again; 0, -4, -5 or -6 |
 
 This is ADR 0028 §3 with its Amendment 1. Ownership stays cooperative, as
 [graphics device ownership](kernel-v1.md#graphics-device-ownership) is.
 
 - **`GraphicsLend`.** Only the graphics owner may call it, and a borrower may not lend: -1. An
   `on` other than 0 or 1 gives -4. The setting lasts until the lender clears it or ends; a hold or
-  a borrower's end leaves it set.
+  a borrower's end leaves it set. `GraphicsLend(1)` also makes the kernel's save task, `HOLD`
+  ([the hold key](#the-hold-key)), unless it runs already, and gives -7, lending nothing, when no
+  task slot is free for it. HOLD therefore shows in `ps` and `task_list` while a screen is lent.
 - **Borrowing.** While the owner lends and no borrower has the screen, another task's
-  `GraphicsAcquire` returns 0 instead of -6. Without lending it still returns -6. The borrow:
-  1. ends the lender's graphics sequencer jobs ([the sequencer while lent](#the-sequencer-while-lent));
-     while any graphics job drains, the call returns -6 and the borrower tries again;
+  `GraphicsAcquire` returns 0 instead of -6. Without lending it still returns -6. It also returns
+  -6, changing nothing, while a graphics sequencer job drains, while a `GraphicsResume` restores
+  a held borrower, and while another borrow is under way; the borrower tries again. The borrow:
+  1. is reserved for the caller, so no other borrow, resume or hold can start, and ends the
+     lender's graphics sequencer jobs ([the sequencer while lent](#the-sequencer-while-lent)),
+     sleeping until they have drained;
   2. keeps the lender's seven display registers, as any first claim keeps the console's;
   3. writes GRAPHICS_RELEASE, which cancels the lender's Blitter queue, Copper lists, buffered
      modes and pending flips, and writes 0 to BLIT_QUEUE_CONTROL;
@@ -236,6 +241,8 @@ This is ADR 0028 §3 with its Amendment 1. Ownership stays cooperative, as
      BLIT_MODE 0 (replace) and BLIT_QUEUE_CONTROL clear;
   6. shows the borrower's console, so its keys reach it, and queues `0900xx01`, lent, with the
      borrower's id in xx, on the lender's console.
+
+  Until step 5 is done the hold key leaves the borrow alone.
 
   The lender stops touching the graphics hardware until it gets the screen back.
 - **The borrower's end.** When the borrower exits, is killed or traps, the release of
@@ -251,7 +258,13 @@ This is ADR 0028 §3 with its Amendment 1. Ownership stays cooperative, as
   restore the palette, so a lender sets its theme again after a held or returned event.
 - **What the lender redraws.** The screen comes back with the lender's seven registers only. Its
   pixels, palettes, glyph cells, Copper lists and buffered modes are what the borrower left, so a
-  lender redraws after `0900xx02` and `0900xx03`.
+  lender redraws after `0900xx02` and `0900xx03`. A `GraphicsResume` writes the borrower's
+  memories while the lender's mode and raster are still shown, for as long as the copy takes.
+- **A lost event.** Type-9 events go to the foreground task of the lender's console and are
+  dropped, as any posted event, when its queue is full or it has no foreground task. A lender
+  that may miss one keeps the borrower's id from the lent event and asks `TaskInfo`: state 5
+  means held (the screen is the lender's again), a free entry means the borrower ended, and
+  `GraphicsAcquire` returning 0 means the lender owns graphics.
 
 ### The hold key
 
@@ -259,8 +272,12 @@ Ctrl+Alt+F12 is SDL scancode 69 pressed while a Ctrl key (224 or 228) and an Alt
 230) are down. While a borrower has the screen, the kernel takes the key and its release before
 any queue, holds the borrower and gives the screen back to the lender. With no borrower the key
 reaches the shown console as any key does (console switching, ADR 0028 A1, will give it a
-meaning there). The input routing cannot copy the save, so the key starts a kernel task named
-`HOLD`, at system priority, which `TaskKill` refuses with -4. HOLD:
+meaning there). The input routing cannot copy the save, and making a task there would keep
+interrupts off for its whole set-up, so `GraphicsLend(1)` makes a kernel task named `HOLD`, at
+system priority, and the key only readies it: about 7,700 clocks with interrupts off, measured
+by `make bench-console`. HOLD sleeps until a hold waits for it and ends once nothing is lent or
+borrowed. `TaskKill` refuses it with -4. It starts on the lender's console, and takes that
+console's input only if the console has no foreground task. For each hold, HOLD:
 
 1. waits, 10 ms at a time, until no task of the hold is inside a file call, so a held task never
    keeps the file system lock;
@@ -271,25 +288,33 @@ meaning there). The input routing cannot copy the save, so the key starts a kern
 4. keeps the [register words](#the-save-list), then writes GRAPHICS_RELEASE, which cancels the
    borrower's Blitter queue, and 0 to BLIT_QUEUE_CONTROL;
 5. waits for the Blitter to go idle, for any graphics sequencer job to drain, for a vertical blank
-   and for any scene render;
-6. takes a pool run for each memory of the save list and copies it;
+   and for any scene render. The drain wait has no bound: an ended job drains once its STOP and
+   any Blitter entry it started have retired, which the Blitter's own bound limits, and no copy
+   may start while a job can still write;
+6. takes a pool run for each memory of the save list, each under the lock on its own, and copies
+   it;
 7. restores the lender's seven display registers with the release, makes the lender the owner,
    shows its console and queues `0900xx02`, held.
 
-The key does nothing more while HOLD saves that borrower, when the lender has ended, when four
-borrowers are already held, or when no task slot is free for HOLD.
+The key does nothing more while the borrow is still under way, while HOLD saves that borrower,
+when the lender has ended, or when four borrowers are already held.
 
 - **If the save does not fit.** When the pool has no run for one of the memories, HOLD frees the
   runs it took, ends the borrower with exit code -1, and its end gives the lender the screen
   with `0901xx03`: returned, with bit 16 set. The user asked to leave, and without the save
   ending is the only safe way out.
+- **If a device refuses words.** A step a device still refuses after 8 frames, a buffered mode
+  that never becomes active or a flip that is never published loses words. A save that lost any
+  ends the borrower the same way, with `0901xx03`.
 - **A borrower that ends during the save** returns the screen at its end, as above, and HOLD
   drops the save. Killing a held borrower frees its save at once, and the other tasks of its hold
-  run on.
+  run on. A lender that ends during the save leaves HOLD to end the borrower once it is done.
 - **Timing.** A save of both pages is about 2.2 MiB; ADR 0028 records the measured save and
-  restore times. The copies run in MOVEW steps of 512 words, about 5,100 clocks on the device
-  path, without the lock, and MOVEW takes interrupts every 32 words besides, so no step keeps
-  interrupts off.
+  restore times. The copies run in MOVEW steps of 512 words, each under the lock, about 5,100
+  clocks on the device path, with interrupts on between steps. A borrower's end checks the same
+  lock, so no step writes after the screen has gone back to the lender. The longest span with
+  interrupts off in a save is a pool scan of `PagesAlloc`, about 13,600 to 15,900 clocks (ruling G1-R3,
+  for Task 8).
 
 ### The held state
 
@@ -302,9 +327,11 @@ the next tick after it. `TaskKill` ends a held task as any other.
 
 ### GraphicsResume
 
-`GraphicsResume(task)` returns -4 unless task is held by a hold whose lender is the caller, and -6
-while the caller is not the owner, because a borrower has the screen, or while a graphics
-sequencer job drains. Otherwise, in the caller's own time:
+`GraphicsResume(task)` returns -4 unless task has a hold whose lender is the caller, and -6,
+changing nothing, while HOLD still saves it, while the caller is not the owner because a borrower
+has the screen, while a borrow is under way, or while a graphics sequencer job drains. A lender
+that sees state 5 before the held event can therefore try again. Otherwise, in the caller's own
+time:
 
 1. it ends the caller's graphics sequencer jobs, keeps the caller's seven display registers for
    the borrower's later return, and writes GRAPHICS_RELEASE and BLIT_QUEUE_CONTROL 0;
@@ -316,7 +343,10 @@ sequencer job drains. Otherwise, in the caller's own time:
    its program that held it unless another task has taken it, and `0900xx01`, lent, is queued for
    the caller.
 
-A borrower that is killed during the copy leaves the caller its display back, and the call -4.
+A borrower that is killed during the copy leaves the caller its display back, and the call -4;
+the step that sees the kill writes nothing. A copy that lost words, as for the save, gives -5:
+the caller gets its display back, the borrower stays held with its save, and the caller may try
+again or kill it.
 
 ### The save list
 
@@ -350,20 +380,27 @@ ADR 0028 §3 with Amendment 1 §A3, all that a borrower can write:
   there finds the lender's pixels on resume. Text RAM and Font RAM, which the kernel keeps as a
   copy of the shown console. The direct 1024 × 768 store of a buffered borrower, which it cannot
   see while buffered. Sound registers: the hold silences sound as task end does.
+- **Work in flight.** A Blitter queue that waits or runs at the hold is cancelled, and nothing
+  re-arms it on resume: a program finds its frame as far as the queue had drawn it, and redraws.
+  A pending flip is asked for again.
 
 ### The sequencer while lent
 
 [Kernel v7](kernel-v7.md) sequencer jobs with graphics authority write device registers, so
 lending stops them where the claim changes hands (G1 rulings R13 and R16):
 
-- **At a borrow** the lender's jobs with graphics authority end, as `SeqClose` ends them.
+- **At a borrow** the lender's jobs with graphics authority end, as `SeqClose` ends them, unless
+  the borrow returns -6 first.
 - **At a hold** the jobs of every held task with graphics or sound authority end the same way,
   and HOLD waits until they have drained before it saves. They are ended, not held: a running
   list cannot be paused and later continued. A `SeqWait` on one wakes, and once the task runs
   again `SeqWait`, `SeqStatus` and the other calls on its handle return -4; the program opens
-  new jobs. A job that `SeqOpen` is still preparing has written nothing and is left to finish.
+  new jobs. This -4 from a handle that worked before is how a program learns that it was held:
+  the kernel sends a held program no event. LIBGFX's admission job reports a conflict if a hold
+  ends it during admission. A job that `SeqOpen` is still preparing has written nothing and is left to finish.
   Jobs with neither authority run on.
-- **At `GraphicsResume`** the caller's jobs with graphics authority end, as at a borrow.
+- **At `GraphicsResume`** the caller's jobs with graphics authority end, as at a borrow, unless
+  the call returns -6 first.
 - **What a job could leave behind** is in the save list or ends with it: a graphics job reaches
   the memories and registers above through COPY and MOVE, the staging alias holds only
   presentation, glyph, region and scene palette words, which the hold reads as working words, and

@@ -282,6 +282,7 @@ void input_task_end(Task *task);
 void fs_task_end(Task *task);
 bool fs_defer_kill(Task *task);
 bool fs_call_active(const Task *task);
+Task *fs_call_task(void);
 int32_t fs_check_buffer(const void *buf, uint32_t size);
 
 /* args.c: a program task's arguments, in a run of their own. */

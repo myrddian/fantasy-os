@@ -15,8 +15,6 @@
  * screen again. A hold holds the borrower and the other threads of its program, but only the
  * borrower when it is a thread of the lender's own program. */
 
-#define HOLD_NAME "HOLD"
-
 GraphicsHold graphics_holds[HOLD_CAPACITY];
 
 GraphicsHold *hold_of(const Task *borrower)
@@ -29,22 +27,29 @@ GraphicsHold *hold_of(const Task *borrower)
     return NULL;
 }
 
-static GraphicsHold *hold_of_worker(const Task *worker)
+bool hold_restoring(void)
 {
     for (uint32_t i = 0; i < HOLD_CAPACITY; i++) {
-        if (graphics_holds[i].state == HOLD_SAVING && graphics_holds[i].worker == worker) {
+        if (graphics_holds[i].state == HOLD_RESTORING) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The hold the save task is to make next, or NULL. */
+GraphicsHold *hold_pending(void)
+{
+    for (uint32_t i = 0; i < HOLD_CAPACITY; i++) {
+        if (graphics_holds[i].state == HOLD_SAVING) {
             return &graphics_holds[i];
         }
     }
     return NULL;
 }
 
-bool graphics_hold_worker(int32_t id)
-{
-    return id > 0 && id < (int32_t)TASK_CAPACITY && hold_of_worker(task_get((uint32_t)id)) != NULL;
-}
-
-/* Whether t, a live task, belongs to hold h, which has not held anything yet. */
+/* Whether t, a live task or NULL, belongs to hold h, which has not held anything yet: the
+ * borrower, and the other threads of its program unless that program is the lender's. */
 static bool in_group(const GraphicsHold *h, const Task *t)
 {
     const Task *b = h->borrower;
@@ -52,33 +57,39 @@ static bool in_group(const GraphicsHold *h, const Task *t)
     if (t == b) {
         return true;
     }
-    return t->entry->id != 0 && t->entry->state != TASK_FREE && t != h->worker &&
-           b->owner != h->lender->owner && t->owner == b->owner;
+    return t != NULL && t->owner == b->owner && b->owner != h->lender->owner &&
+           t->entry->state != TASK_FREE && t != h->worker;
 }
 
+/* One task holds the file system lock at a time, so the check looks at that task alone. */
 static bool group_in_file_call(const GraphicsHold *h)
 {
-    for (uint32_t i = 0; i < TASK_CAPACITY; i++) {
-        Task *t = task_get(i);
-
-        if (in_group(h, t) && fs_call_active(t)) {
-            return true;
-        }
-    }
-    return false;
+    return in_group(h, fs_call_task());
 }
 
+static void hold_one(GraphicsHold *h, Task *t)
+{
+    task_hold(t, h);
+    seq_task_hold(t, SEQ_AUTH_GRAPHICS | SEQ_AUTH_SOUND);
+    if (sound_hold(t)) {
+        h->sound = t;
+    }
+}
+
+/* The borrower alone needs no walk of the task table, which keeps the span with the lock short. */
 static void hold_group(GraphicsHold *h)
 {
+    Task *b = h->borrower;
+
+    if (b->owner == h->lender->owner) {
+        hold_one(h, b);
+        return;
+    }
     for (uint32_t i = 0; i < TASK_CAPACITY; i++) {
         Task *t = task_get(i);
 
-        if (in_group(h, t)) {
-            task_hold(t, h);
-            seq_task_hold(t, SEQ_AUTH_GRAPHICS | SEQ_AUTH_SOUND);
-            if (sound_hold(t)) {
-                h->sound = t;
-            }
+        if (t->owner == b->owner && t->entry->state != TASK_FREE && t != h->worker) {
+            hold_one(h, t);
         }
     }
 }
@@ -154,7 +165,7 @@ static void hold_finish(GraphicsHold *h)
     lend_return(h->borrower, LEND_HELD);
 }
 
-static void hold_save(GraphicsHold *h)
+void hold_save(GraphicsHold *h)
 {
     bool taken;
 
@@ -162,8 +173,8 @@ static void hold_save(GraphicsHold *h)
         return;
     }
     save_settle();
+    taken = save_take_runs(h);
     kernel_lock();
-    taken = !h->abandoned && save_take_runs(h);
     if (!taken && !h->abandoned) {
         hold_end_borrower(h, true);
         kernel_unlock();
@@ -174,21 +185,12 @@ static void hold_save(GraphicsHold *h)
         save_pages(h);
     }
     kernel_lock();
-    hold_finish(h);
-    kernel_unlock();
-}
-
-static void hold_worker(void)
-{
-    GraphicsHold *h;
-
-    kernel_lock();
-    h = hold_of_worker(sched_current());
-    kernel_unlock();
-    if (h != NULL) {
-        hold_save(h);
+    if (!h->abandoned && h->refused != 0) {
+        hold_end_borrower(h, true); /* words were lost: as a save that does not fit */
+    } else {
+        hold_finish(h);
     }
-    TaskExit(0);
+    kernel_unlock();
 }
 
 static GraphicsHold *free_hold(void)
@@ -202,24 +204,23 @@ static GraphicsHold *free_hold(void)
 }
 
 /* Ctrl+Alt+F12 from the input routing: false, so the key goes on as any other, when no borrower
- * has the screen. Otherwise the key is taken, and a hold starts unless one already saves this
- * borrower, its lender has ended, four borrowers are held or no task slot is free. */
+ * has the screen. Otherwise the key is taken, and a hold starts unless the borrow is still under
+ * way, one already saves this borrower, its lender has ended or four borrowers are held. It only
+ * readies the save task, which GraphicsLend made, so the interrupt does no more than that. */
 bool graphics_hold_key(void)
 {
     Task *b = lend_borrower();
+    Task *w = hold_worker_task();
     GraphicsHold *h;
-    Task *w;
-    int32_t made;
 
     if (b == NULL) {
         return false;
     }
-    h = free_hold();
-    if (hold_of(b) != NULL || lend_lender() == NULL || h == NULL) {
-        return true;
+    if (lend_settling()) {
+        return true; /* the borrow has not finished: nothing to hold yet */
     }
-    made = task_prepare(&hold_worker, (uint32_t)&hold_worker, HOLD_NAME, TASK_SYSTEM, 0, NULL, &w);
-    if (made < 0) {
+    h = free_hold();
+    if (hold_of(b) != NULL || lend_lender() == NULL || h == NULL || w == NULL) {
         return true;
     }
     memset(h, 0, sizeof *h);
@@ -227,7 +228,7 @@ bool graphics_hold_key(void)
     h->borrower = b;
     h->lender = lend_lender();
     h->worker = w;
-    sched_ready(w); /* the interrupt's end, or the next tick, switches to it */
+    hold_worker_wake(); /* the interrupt's end, or the next tick, switches to it */
     return true;
 }
 

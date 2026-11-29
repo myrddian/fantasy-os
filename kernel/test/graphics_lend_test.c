@@ -165,3 +165,64 @@ bool test_lend_lender_ends(void)
     lend_fx_tidy();
     return kept && graphics_owner() == NULL && *CONS32_MODE == 1 && *CONS32_VIDEO_RASTER == 0;
 }
+
+static volatile int32_t settled_hold, settle_events, settle_returned;
+
+/* A full-page fill of the 1024 x 768 draw page, about 50 ms, so a borrow waits in BlitWait. */
+static void start_long_fill(void)
+{
+    *CONS32_RASTER_BUFFER_CONTROL = CONS32_BUFFER_1024;
+    for (uint32_t frames = 0; frames < 10 && !(*CONS32_RASTER_BUFFER_STATUS & 2u); frames++) {
+        WaitFrame();
+    }
+    *CONS32_BLIT_DST = (uint32_t)CONS32_HIRES_FRAMEBUFFER;
+    *CONS32_BLIT_DST_XY = 0;
+    *CONS32_BLIT_DST_STRIDE = 0;
+    *CONS32_BLIT_SIZE = CONS32_PACK_XY(1024, 768);
+    *CONS32_BLIT_COLOR = 0x21;
+    *CONS32_BLIT_START = CONS32_BLIT_FILL;
+}
+
+/* Review fix round 1, Important 2: the hold key during a borrow that still waits for the Blitter
+ * holds nothing, so the lender hears lent once and never held. */
+static void settling_lender(void)
+{
+    KTaskInfo info;
+    int32_t child;
+    bool waiting = false;
+
+    lend_fx_own_console();
+    GraphicsAcquire();
+    take_screen();
+    GraphicsLend(1);
+    start_long_fill();
+    child = lend_fx_spawn_on_console(&borrower, "borrower", TASK_BACKGROUND);
+    for (uint32_t polls = 0; polls < 5 && !waiting; polls++) {
+        TaskSleep(10);
+        waiting = lend_settling() && (*CONS32_BLIT_STATUS & CONS32_BLIT_BUSY) != 0;
+    }
+    if (waiting) {
+        lend_fx_hold_key();
+    }
+    settle_events = lend_fx_event(500) == LEND_EVENT(LEND_LENT, child) && lend_fx_event(300) == 0;
+    settled_hold = waiting && borrowed == 1 && hold_of(task_get((uint32_t)child)) == NULL &&
+                   TaskInfo(child, &info) == 0 && info.state != TASK_HELD;
+    go = 1;
+    TaskWait(child);
+    settle_returned = lend_fx_event(1000) == LEND_EVENT(LEND_RETURNED, child);
+    TaskExit(0);
+}
+
+bool test_lend_settling(void)
+{
+    int32_t id;
+
+    reset();
+    lend_fx_console_display();
+    id = TaskSpawnFn(&settling_lender, "lender", TASK_INTERACTIVE, 1);
+    if (id <= 0 || TaskWait(id) != 0) {
+        return false;
+    }
+    lend_fx_tidy();
+    return settled_hold && settle_events && settle_returned && graphics_owner() == NULL;
+}

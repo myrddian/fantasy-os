@@ -22,7 +22,7 @@ static Mark marks[MARKS];
 static const uint32_t page_words[3] = {0, 1000, PAGE_LAST};
 static volatile uint32_t *const window = (volatile uint32_t *)CONS32_HIRES_FRAMEBUFFER;
 static volatile int32_t started, handle, with_job;
-volatile int32_t hold_fx_go, hold_fx_pages_ok;
+volatile int32_t hold_fx_go, hold_fx_pages_ok, hold_fx_direct;
 volatile uint32_t hold_fx_progress, hold_fx_job_pages;
 
 static void set_mark(uint32_t i, volatile uint32_t *at, uint32_t value)
@@ -115,8 +115,9 @@ static bool page_holds(uint32_t base)
 /* A long wait on a graphics sequencer job, which the hold must end. */
 static const uint32_t wait_list[] = {0x20000001u, 100000000u, 0x50000004u, 0, 0, 0};
 
-/* The borrower: buffered pages, front 0xF... and draw 0xD..., every mark, a graphics job, then
- * it fills its draw page until told to check its pages. */
+/* The borrower: buffered pages, front 0xF... and draw 0xD..., or with hold_fx_direct the direct
+ * store 0xD..., every mark, a graphics job, then it fills its draw page until told to check its
+ * pages. */
 static void filler(void)
 {
     const SeqConfig config = {wait_list, 3, NULL, 0, 0, SEQ_AUTH_GRAPHICS, 0, 0};
@@ -125,9 +126,11 @@ static void filler(void)
     if (GraphicsAcquire() != 0) {
         TaskExit(90);
     }
-    buffer_on();
-    write_page(0xF0000000u);
-    wait_flip();
+    if (!hold_fx_direct) {
+        buffer_on();
+        write_page(0xF0000000u);
+        wait_flip();
+    }
     write_page(0xD0000000u);
     for (uint32_t i = 0; i < MARKS; i++) {
         *marks[i].at = marks[i].value;
@@ -139,8 +142,10 @@ static void filler(void)
         window[PROGRESS_WORD] = hold_fx_progress++;
     }
     hold_fx_pages_ok = page_holds(0xD0000000u);
-    wait_flip();
-    hold_fx_pages_ok = hold_fx_pages_ok && page_holds(0xF0000000u);
+    if (!hold_fx_direct) {
+        wait_flip();
+        hold_fx_pages_ok = hold_fx_pages_ok && page_holds(0xF0000000u);
+    }
     TaskExit(handle <= 0 || SeqStatus((uint32_t)handle, &status) == KERR_INVALID ? 7 : 8);
 }
 
@@ -175,6 +180,7 @@ int32_t hold_fx_start_filler(void)
 void hold_fx_reset(bool job)
 {
     with_job = job;
+    hold_fx_direct = 0;
     hold_fx_job_pages = 0;
     started = 0;
     hold_fx_go = 0;

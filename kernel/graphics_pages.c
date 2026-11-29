@@ -34,7 +34,8 @@ static bool write_live(GraphicsHold *h, volatile uint32_t *reg, uint32_t value)
     return live;
 }
 
-/* Turns 1024 x 768 buffering on and waits, a frame at a time, until it is active. */
+/* Turns 1024 x 768 buffering on and waits, a frame at a time, until it is active. One that
+ * never becomes active would leave the window on the direct store, so its page counts as lost. */
 static bool buffer_on(GraphicsHold *h)
 {
     if (!write_live(h, CONS32_RASTER_BUFFER_CONTROL, CONS32_BUFFER_1024)) {
@@ -42,6 +43,9 @@ static bool buffer_on(GraphicsHold *h)
     }
     for (uint32_t frames = 0; frames < PAGE_FRAMES && !buffering_active(); frames++) {
         WaitFrame();
+    }
+    if (!buffering_active()) {
+        h->refused += PAGE_WORDS;
     }
     return true;
 }
@@ -56,9 +60,12 @@ static bool flip(GraphicsHold *h)
     }
     for (uint32_t frames = 0; frames < PAGE_FRAMES; frames++) {
         if (*CONS32_RASTER_FLIPS_1024 != flips) {
-            break;
+            return true;
         }
         WaitFrame();
+    }
+    if (*CONS32_RASTER_FLIPS_1024 == flips) {
+        h->refused += PAGE_WORDS; /* the other page was never reached */
     }
     return true;
 }

@@ -4,9 +4,10 @@
 
 /* The save of a held borrower (ADR 0028 §3 and A3, spec/abi/kernel-v6.md#the-save-list): every
  * graphics memory and register it could write, copied into a pool run per memory and back. The
- * copies run without the lock, in MOVEW steps of SAVE_STEP_WORDS, about 5,100 clocks on the
- * device path, and MOVEW takes interrupts every 32 words besides. A word that a device refuses,
- * as a Copper bank before the vertical blank that frees it, is tried again after a frame. */
+ * copies run in MOVEW steps of SAVE_STEP_WORDS under the lock, about 5,100 clocks on the device
+ * path, with interrupts on between steps. A word that a device refuses, as a Copper bank before
+ * the vertical blank that frees it, is tried again after a frame, and one still refused after
+ * SAVE_TRIES frames is counted: the save then ends the borrower, and a restore leaves it held. */
 
 #define SAVE_STEP_WORDS 512u
 #define SAVE_TRIES 8u  /* frames a refused step is retried for */
@@ -87,18 +88,30 @@ static uint32_t run_pages(const GraphicsHold *h, uint32_t i)
     return i == HOLD_MEMORIES || h->buffered ? pages_of(PAGE_BYTES) : 0u;
 }
 
-/* Takes a pool run for each memory and page, all or none. Called with the lock held. */
+/* Takes a pool run for each memory and page, all or none, each under the lock on its own, since
+ * a pool scan is long (G1-R3). False when one does not fit, having freed the rest, or when h is
+ * abandoned, whose drop frees what was taken. Called without the lock. */
 bool save_take_runs(GraphicsHold *h)
 {
     for (uint32_t i = 0; i < HOLD_RUNS; i++) {
         uint32_t pages = run_pages(h, i);
+        bool live;
 
-        if (pages != 0) {
+        if (pages == 0) {
+            continue;
+        }
+        kernel_lock();
+        live = !h->abandoned;
+        if (live) {
             h->runs[i] = PagesAlloc(pages);
             if (h->runs[i] == 0) {
                 save_free_runs(h);
-                return false;
+                live = false;
             }
+        }
+        kernel_unlock();
+        if (!live) {
+            return false;
         }
     }
     return true;
@@ -143,23 +156,41 @@ void save_restore_registers(const GraphicsHold *h)
     }
 }
 
-/* Copies words in steps, retrying a refused step a frame later. False once h is abandoned. */
+/* One step: n words under the lock, unless h is abandoned, so a borrower's end, which gives the
+ * lender its display back, never meets a step half done. Returns the words a device refused, and
+ * n with live false when h is abandoned. */
+static uint32_t step(volatile uint32_t *to, const volatile uint32_t *from, uint32_t n,
+                     GraphicsHold *h, bool *live)
+{
+    uint32_t left = n;
+
+    kernel_lock();
+    *live = !h->abandoned;
+    if (*live) {
+        left = __builtin_movew(to, from, n);
+    }
+    kernel_unlock();
+    return left;
+}
+
+/* Copies words in steps, retrying a refused step a frame later, and counts in h->refused what a
+ * device still refuses. False once h is abandoned. */
 bool save_copy(volatile uint32_t *to, const volatile uint32_t *from, uint32_t words,
                GraphicsHold *h)
 {
     uint32_t done = 0;
+    bool live;
 
     while (done < words) {
         uint32_t n = words - done < SAVE_STEP_WORDS ? words - done : SAVE_STEP_WORDS;
-        uint32_t left;
+        uint32_t left = step(to + done, from + done, n, h, &live);
 
-        if (h->abandoned) {
-            return false;
-        }
-        left = __builtin_movew(to + done, from + done, n);
-        for (uint32_t tries = 0; left != 0 && tries < SAVE_TRIES; tries++) {
+        for (uint32_t tries = 0; live && left != 0 && tries < SAVE_TRIES; tries++) {
             WaitFrame();
-            left = __builtin_movew(to + done + n - left, from + done + n - left, left);
+            left = step(to + done + n - left, from + done + n - left, left, h, &live);
+        }
+        if (!live) {
+            return false;
         }
         h->refused += left;
         done += n;
@@ -172,9 +203,13 @@ volatile uint32_t *save_run(const GraphicsHold *h, uint32_t i)
     return (volatile uint32_t *)h->runs[i];
 }
 
+uint32_t save_test_lose;
+
 /* Copies the memories into the runs, or back for restore. */
 bool save_memories(GraphicsHold *h, bool restore)
 {
+    h->refused += save_test_lose;
+    save_test_lose = 0;
     for (uint32_t i = 0; i < HOLD_MEMORIES; i++) {
         uint32_t words = memories[i].bytes / 4u;
         bool copied = restore ? save_copy(memories[i].at, save_run(h, i), words, h)
@@ -187,22 +222,31 @@ bool save_memories(GraphicsHold *h, bool restore)
     return true;
 }
 
+/* Sleeps until no ended graphics sequencer job drains. A job ended with STOP drains once its
+ * STOP and any Blitter entry it started have retired, which the Blitter's own bound limits, so
+ * the wait is not bounded here: a copy must not start while a job can still write. */
+void save_wait_drained(void)
+{
+    for (;;) {
+        bool draining;
+
+        kernel_lock();
+        draining = seq_graphics_draining();
+        kernel_unlock();
+        if (!draining) {
+            return;
+        }
+        TaskSleep(10);
+    }
+}
+
 /* The Blitter idle, no graphics sequencer job draining, a vertical blank past, which ends the
  * buffered modes and Copper lists a release cleared, and no scene render, which would refuse
  * writes to tile RAM and the maps. Called without the lock. */
 void save_settle(void)
 {
-    bool draining = true;
-
     BlitWait();
-    for (uint32_t polls = 0; draining && polls < 100u; polls++) {
-        kernel_lock();
-        draining = seq_graphics_draining();
-        kernel_unlock();
-        if (draining) {
-            TaskSleep(10);
-        }
-    }
+    save_wait_drained();
     WaitFrame();
     for (uint32_t frames = 0; frames < SAVE_FRAMES; frames++) {
         if ((*CONS32_VIDEO_STATUS & 3u) != VIDEO_RENDER_BUSY) {

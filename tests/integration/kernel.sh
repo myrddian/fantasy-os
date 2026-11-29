@@ -141,12 +141,13 @@ jq -e -s '
 # The test kernel: every unit test passes and the kernel halts with 600D. The PASS lines of the
 # first tests scroll off the 30-line screen, so the verdict is the TOS and the summary line, whose
 # count must match the test table (kernel/test/main_test.c, one entry per line). The trap and load
-# tests run last, so their lines are on the final screen.
+# tests run last, so their lines are on the final screen. The clock cap is a run-length budget,
+# widened to 1,200,000,000 when the screen-lending tests (GUI G1 Task 5) took it near 900,000,000.
 want_tests=$(grep -c '^    { "' "$(dirname "$exports")/test/main_test.c")
 
 sh "$here/kernel/fat.sh" prepare "$disk_tool" "$system_img" "$scratch/disk.img"
 status=0
-"$monitor" --native "$test_kernel" --max-clocks 900000000 --text "$scratch/screen.txt" \
+"$monitor" --native "$test_kernel" --max-clocks 1200000000 --text "$scratch/screen.txt" \
     --disk "$scratch/disk.img" --disk-out "$scratch/disk-out.img" \
     >"$scratch/run.out" 2>"$scratch/run.err" || status=$?
 [ "$status" -eq 0 ] || fail "test kernel run failed: $(cat "$scratch/run.err")"

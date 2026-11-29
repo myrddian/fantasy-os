@@ -65,10 +65,12 @@ void lend_fx_hold_key(void)
 
 uint32_t lend_fx_pool_used(void)
 {
-    KMemInfo info;
+    uint32_t used;
 
-    MemInfo(&info);
-    return info.pool_pages_used;
+    kernel_lock();
+    used = memory_pages_used();
+    kernel_unlock();
+    return used;
 }
 
 bool lend_fx_wait(volatile int32_t *flag, uint32_t ms)

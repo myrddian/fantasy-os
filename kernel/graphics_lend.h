@@ -64,6 +64,8 @@ const GraphicsDisplay *graphics_console_display(void);
 #define LEND_NO_SPACE 0x10000u
 
 int32_t lend_borrow(Task *task);
+bool lend_active(void);
+bool lend_settling(void);
 bool lend_borrowing(const Task *task);
 Task *lend_borrower(void);
 Task *lend_lender(void);
@@ -76,10 +78,19 @@ void lend_task_end(Task *task);
 /* graphics_hold.c */
 bool graphics_hold_key(void);
 GraphicsHold *hold_of(const Task *borrower);
+bool hold_restoring(void);
+GraphicsHold *hold_pending(void);
+void hold_save(GraphicsHold *h);
+
+/* graphics_worker.c: the save task, HOLD, which GraphicsLend starts and which ends once nothing
+ * is lent or borrowed. */
+int32_t hold_worker_start(void);
+Task *hold_worker_task(void);
+void hold_worker_wake(void);
 void hold_drop(GraphicsHold *h);
 void hold_task_end(Task *task);
 
-/* graphics_save.c, whose copies run without the lock, in steps with interrupts on, and
+/* graphics_save.c, whose copies run in steps under the lock with interrupts on between, and
  * graphics_pages.c, the 1024 x 768 pages. */
 bool save_take_runs(GraphicsHold *h);
 void save_free_runs(GraphicsHold *h);
@@ -92,5 +103,10 @@ bool save_memories(GraphicsHold *h, bool restore);
 bool save_pages(GraphicsHold *h);
 bool restore_pages(GraphicsHold *h);
 void save_settle(void);
+void save_wait_drained(void);
+
+/* A test kernel's stand-in for words a device refused: the next save or restore counts this many
+ * as lost and clears it. Always 0 outside the tests. */
+extern uint32_t save_test_lose;
 
 #endif

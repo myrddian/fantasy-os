@@ -492,6 +492,26 @@ Boot to the first phase is 44,314,200 clocks against 41,858,008: the kernel ELF 
 
 **Emulator** (`make test-emulator-performance`): duel 52.52 MHz (50.74 before), panel 49.84 MHz (49.13). The duel publishes 38 scenes in its window against 47: the larger kernel boots about 2.46 M clocks, 9.2 vblanks, later, so the window starts earlier in the duel's start ramp (as G1-R12 found for program size). The check is behavioural since G1-R12 and passes.
 
+## 2026-11-30: GUI G1, Task 5 fix round 1 (branch gui-g1)
+
+The review's fixes: guards on the borrow and the resume, the hold key readying a `HOLD` task that `GraphicsLend` made, each copy step and each pool take under its own lock, and lost words reported. Each bench was run on its own.
+
+**`make bench-console`** gains two phases: the hold key pushed through the input routing, as the interrupt does, and the save of a one-page borrower that follows.
+
+| Phase | Clocks | Masked max | Masked in |
+| --- | ---: | ---: | --- |
+| hold key, making HOLD in the key (first version) | 26,774 | 26,686 | `task_owner_of`, in `task_prepare` |
+| hold key, readying HOLD (now) | 7,809 | 7,717 | `memset` of the hold record |
+| hold save, all pool takes in one lock (first version) | 5,092,362 | 127,107 | `next_page`, 11 pool scans |
+| hold save, a lock per take, the group walk in two task-table passes | — | 31,608 | `in_group` |
+| hold save (now: one fs-owner check, the borrower alone without a walk) | 4,953,534 | 15,888 | `next_page`, one pool scan (G1-R3) |
+
+The other phases move by −2.6 % (idle, 853,005 to 831,116) to +0.4 % against the Task 5 run, in both directions, with no change to their paths; `puts`, `Print` and `ConClear` spans are 8,621, 8,651 and 8,677 (G1-R16, for Task 8).
+
+**`make bench-lend`**, emulated edges, measured and never checked: buffered save 7,654,873 and restore 7,705,514 (0.48 s each); direct save 4,955,598 and restore 4,880,134 (0.31 s each). The lock per 512-word step adds about 5 % against the first version.
+
+**`make test-emulator-performance`**: duel 52.06 MHz, panel 49.79 MHz; the duel publishes 36 scenes in its window (38 after Task 5, 47 before it), as the kernel grew again and boots later (44,822,727 clocks to the first console phase).
+
 ## 2026-11-29: breakpoints and the sampled profile in the batch loop (branch claude/sleepy-tharp-0d75a9)
 
 Breakpoints and a new default sampled profile run inside the C batch loop

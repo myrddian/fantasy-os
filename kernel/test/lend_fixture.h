@@ -30,7 +30,7 @@ void lend_fx_console_display(void);
 void lend_fx_tidy(void);
 
 /* hold_filler.c: the hold tests' borrower and the lender's scribble over its state. */
-extern volatile int32_t hold_fx_go, hold_fx_pages_ok;
+extern volatile int32_t hold_fx_go, hold_fx_pages_ok, hold_fx_direct;
 extern volatile uint32_t hold_fx_progress, hold_fx_job_pages;
 void hold_fx_reset(bool job);
 int32_t hold_fx_start_filler(void);

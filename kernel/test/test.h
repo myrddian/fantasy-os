@@ -46,6 +46,12 @@ bool test_hold_resume(void);
 bool test_hold_kill(void);
 bool test_hold_lender_ends(void);
 bool test_hold_no_space(void);
+bool test_lend_settling(void);
+bool test_hold_resume_race(void);
+bool test_hold_lossy(void);
+bool test_hold_kill_saving(void);
+bool test_hold_kill_restoring(void);
+bool test_hold_lender_ends_saving(void);
 
 bool test_input_calls(void);
 bool test_input_queue(void);

@@ -8,24 +8,23 @@
  * without the lock, in steps with interrupts on, and with device refusals flagged rather than
  * strict, so a refused word is retried instead of trapping the caller. */
 
-/* Checks the call and readies the hardware: the caller's graphics sequencer jobs end, as a borrow
- * ends them, its display is kept for the borrower's later return, and the release cancels its
- * Blitter queue, Copper lists and buffered modes. Called with the lock held. */
+/* Checks the call and readies the hardware. Every refusal changes nothing. Then the caller's
+ * graphics sequencer jobs end, as a borrow ends them, and save_settle waits for them to drain;
+ * its display is kept for the borrower's later return, and the release cancels its Blitter
+ * queue, Copper lists and buffered modes. Called with the lock held. */
 static int32_t resume_begin(Task *task, GraphicsHold **out)
 {
     Task *self = sched_current();
     GraphicsHold *h = hold_of(task);
 
-    if (h == NULL || h->state != HOLD_HELD || h->lender != self) {
+    if (h == NULL || h->lender != self || h->state == HOLD_RESTORING) {
         return KERR_INVALID;
     }
-    if (graphics_owner() != self) {
+    if (h->state == HOLD_SAVING || graphics_owner() != self || lend_borrower() != NULL ||
+        seq_graphics_draining()) {
         return KERR_BUSY;
     }
     seq_task_hold(self, SEQ_AUTH_GRAPHICS);
-    if (seq_graphics_draining()) {
-        return KERR_BUSY;
-    }
     h->state = HOLD_RESTORING;
     lend_capture();
     vcon_seq_cancel();
@@ -36,8 +35,9 @@ static int32_t resume_begin(Task *task, GraphicsHold **out)
 }
 
 /* The registers last, then the borrower owns graphics, runs again and is shown. A borrower that
- * ended during the copy leaves the lender its display back and the call -4. Called with the lock
- * held. */
+ * ended during the copy leaves the lender its display back and the call -4. A copy that lost
+ * words leaves the borrower held with its save, the lender its display back and the call -5.
+ * Called with the lock held. */
 static int32_t resume_finish(GraphicsHold *h)
 {
     Task *b = h->borrower;
@@ -46,6 +46,12 @@ static int32_t resume_finish(GraphicsHold *h)
         lend_restore_lender();
         hold_drop(h);
         return KERR_INVALID;
+    }
+    if (h->refused != 0) {
+        lend_restore_lender();
+        h->refused = 0;
+        h->state = HOLD_HELD;
+        return KERR_IO;
     }
     save_restore_registers(h);
     if (h->sound != NULL) {
@@ -57,8 +63,9 @@ static int32_t resume_finish(GraphicsHold *h)
     return 0;
 }
 
-/* Returns 0, -4 for a task the caller holds no lent screen for, or -6 while a borrower has the
- * screen or a graphics sequencer job drains. */
+/* Returns 0, -5 when a device refused words of the copy, -4 for a task the caller holds no lent
+ * screen for, or -6 while its save still runs, a borrower has the screen or a graphics sequencer
+ * job drains. */
 int32_t GraphicsResume(int32_t task)
 {
     GraphicsHold *h = NULL;

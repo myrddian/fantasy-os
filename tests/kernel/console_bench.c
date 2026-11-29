@@ -12,7 +12,10 @@
  * console, then the same while a task prints on it a character per call, whose own spans with
  * interrupts off are short, so the phase's longest span is the resize's, then 128 x 64 to
  * 128 x 63 and back with the printer, the longest pass of the widest rows. A kernel that exports
- * ConCreatePixels also makes and frees the largest pixel console. */
+ * ConCreatePixels also makes and frees the largest pixel console. One that exports GraphicsLend
+ * lends the screen to a spinning borrower and pushes the hold key through the input routing, as
+ * the input interrupt does: phase 12 is the key's own span, which starts the HOLD task, and
+ * phase 13 the save HOLD then makes, a step of the copy at a time (kernel-v6.md#the-hold-key). */
 
 #define PHASE ((volatile uint32_t *)0x1100u)
 #define PASSED 0x600Du
@@ -35,6 +38,14 @@ typedef void (*ClearFn)(void);
 typedef void (*PutAtFn)(int32_t x, int32_t y, uint8_t ch, uint8_t attr);
 typedef int32_t (*ResizeFn)(int32_t id, int32_t w, int32_t h);
 typedef int32_t (*CreatePixelsFn)(int32_t w, int32_t h);
+typedef int32_t (*AcquireFn)(void);
+typedef int32_t (*LendFn)(int32_t on);
+
+#define KEY_PRESS 0x01010000u
+#define KEY_RELEASE 0x01000000u
+#define KEY_LCTRL 224u
+#define KEY_LALT 226u
+#define KEY_F12 69u
 
 static const char LINE40[] = "The quick brown fox jumps over a lazy do";
 
@@ -193,6 +204,47 @@ static void bench_pixels(CreatePixelsFn create_fn)
     }
 }
 
+static volatile uint32_t spun;
+
+static void spinning_borrower(void)
+{
+    if (((AcquireFn)export_named("GraphicsAcquire"))() != 0) {
+        return;
+    }
+    for (;;) {
+        spun++;
+    }
+}
+
+/* Lends the screen, lets a borrower take it, and holds the borrower with Ctrl+Alt+F12. */
+static void bench_hold(AcquireFn acquire_fn, LendFn lend_fn)
+{
+    int32_t borrower;
+
+    acquire_fn();
+    lend_fn(1);
+    borrower = TaskSpawnFn(&spinning_borrower, "borrower", TASK_BACKGROUND, 1);
+    while (spun == 0) {
+        TaskSleep(10);
+    }
+    phase(12);
+    kernel_lock();
+    input_queue_put(KEY_PRESS | KEY_LCTRL);
+    input_queue_put(KEY_PRESS | KEY_LALT);
+    input_queue_put(KEY_PRESS | KEY_F12);
+    input_queue_put(KEY_RELEASE | KEY_F12);
+    input_queue_put(KEY_RELEASE | KEY_LALT);
+    input_queue_put(KEY_RELEASE | KEY_LCTRL);
+    kernel_unlock();
+    phase(13);
+    while (acquire_fn() != 0) {
+        TaskSleep(10); /* -6 until HOLD gives the screen back */
+    }
+    phase(0);
+    TaskKill(borrower);
+    TaskWait(borrower);
+}
+
 void KernelMain(void)
 {
     PutcFn putc_fn = (PutcFn)export_named("cons32_putc");
@@ -226,6 +278,10 @@ void KernelMain(void)
     if (export_if_any("ConCreatePixels") != NULL) {
         bench_pixels((CreatePixelsFn)export_if_any("ConCreatePixels"));
         phase(0);
+    }
+    if (export_if_any("GraphicsLend") != NULL) {
+        bench_hold((AcquireFn)export_named("GraphicsAcquire"),
+                   (LendFn)export_if_any("GraphicsLend"));
     }
     kernel_halt(PASSED);
 }

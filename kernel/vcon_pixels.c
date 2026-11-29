@@ -27,6 +27,7 @@ typedef struct Orphan {
 
 static Orphan orphans[TASK_CAPACITY];
 static Orphan *building; /* the orphan vcon_surface_hold fills as vcon_free moves the tasks */
+static uint32_t orphan_count; /* the orphans kept, so a task end with none walks no slots */
 
 static uint32_t surface_bytes(const VConsole *c)
 {
@@ -109,6 +110,7 @@ void vcon_surface_release(VConsole *c)
         building->base = (uint32_t)c->surface;
         building->pages = c->surface_pages;
         building = NULL;
+        orphan_count++;
     }
     c->surface = NULL;
 }
@@ -125,14 +127,15 @@ static bool held(const Orphan *o)
     return false;
 }
 
-/* Task, ending, lets go of the orphan it holds, if any, which is freed if it was the last. */
+/* Task, ending, lets go of the orphan it holds, if any, which is freed if it was the last, with a
+ * window after the free. Called with the lock held. */
 void vcon_surface_task_end(Task *task)
 {
     uint32_t id = task->entry->id;
     uint32_t bit = 1u << (id % 32u);
     uint32_t i;
 
-    for (i = 0; i < TASK_CAPACITY; i++) {
+    for (i = 0; i < TASK_CAPACITY && orphan_count != 0; i++) {
         Orphan *o = &orphans[i];
 
         if (o->base != 0 && (o->holders[id / 32u] & bit) != 0) {
@@ -140,7 +143,10 @@ void vcon_surface_task_end(Task *task)
             if (!held(o)) {
                 PagesFree(o->base, o->pages);
                 o->base = 0;
+                orphan_count--;
+                kernel_window();
             }
+            return; /* a task holds at most one orphan */
         }
     }
 }

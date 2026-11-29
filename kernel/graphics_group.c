@@ -112,14 +112,19 @@ bool group_hold(GraphicsHold *h)
     return true;
 }
 
-/* Puts every task h holds back where it was. Called with the lock held. */
+/* Puts every task h holds back where it was, with a window (kernel_window) after every 16
+ * entries: a task let go is ready, sleeping or blocked again, as any other. Called with the lock
+ * held, for a task's end. */
 void group_release(GraphicsHold *h)
 {
-    for (uint32_t i = 0; i < TASK_CAPACITY; i++) {
-        Task *t = task_get(i);
+    Task *t = task_get(0); /* the control blocks are one array, walked without a call each */
 
+    for (uint32_t i = 0; i < TASK_CAPACITY; i++, t++) {
         if (t->hold == h) {
             task_unhold(t);
+        }
+        if (i % 16u == 15u) {
+            kernel_window();
         }
     }
 }

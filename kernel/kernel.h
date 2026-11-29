@@ -171,6 +171,7 @@ typedef struct Task {
     bool pipe_suspended;
     struct GraphicsHold *hold; /* the screen-lending hold that holds it (task_hold.c), or NULL */
     uint32_t held_state;       /* while held: the state it resumes in, ready, sleeping or blocked */
+    bool ending; /* set from the start of its end: a wake in a window of the end is dropped */
 } Task;
 
 /* What TaskRunWith gives a program task: its path, which becomes argv[0], and its arguments,
@@ -245,6 +246,9 @@ void sched_set_period(uint32_t edges);
 Task *sched_current(void);
 extern Task *sched_running; /* sched_current without the call, set from boot on */
 void sched_preempt(void);
+void kernel_window(void);
+void sched_windows_off(void);
+extern void (*kernel_window_hook)(void);
 void Schedule(void);
 void sched_leave(void);
 bool sched_trap_recoverable(void);

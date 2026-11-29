@@ -108,6 +108,7 @@ void group_release_in_steps(GraphicsHold *h);
  * graphics_pages.c, the 1024 x 768 pages. */
 bool save_take_runs(GraphicsHold *h);
 void save_free_runs(GraphicsHold *h);
+void save_free_runs_windowed(GraphicsHold *h);
 void save_free_runs_in_steps(GraphicsHold *h);
 void save_capture_registers(GraphicsHold *h);
 void save_restore_registers(const GraphicsHold *h);

@@ -206,6 +206,7 @@ void KernelTrap(void)
     Print("TRAP task %u %s: reason %u at %08x\n", task->entry->id, task->entry->name,
           trap_frame[FRAME_REASON], trap_frame[FRAME_PC]);
     trap_frame[FRAME_STATUS] = 0;
+    sched_windows_off(); /* on the trap stack: its end serves no interrupt */
     task_end(task, -1);
     Panic("KernelTrap: the trapped task did not end");
 }

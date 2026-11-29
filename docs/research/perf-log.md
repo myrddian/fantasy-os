@@ -640,6 +640,32 @@ The other phases, before then now: idle 831,440 and 851,441 (handlers only, unto
 
 **`make test-emulator-performance`**, after only: duel 44.08 MHz, panel 44.01 MHz (Task 7 measured 41.09–43.28 and 41.64–42.43 on a slower host session). The duel publishes 49 scenes in its window against 28 after Task 7. That is load time, most likely: loading copies sectors and sections with `memcpy`, which now takes MOVEW; it was not profiled.
 
+## 2026-11-30: GUI G1, Task 8b (branch gui-g1)
+
+The remaining spans with interrupts off (ruling G1-R22). The page pool keeps two summary bitmaps, a bit per map word that is all used or all free, so a scan skips 32 words at a time and finds a word's lowest bit in five tests. A task's end, a task's making, `vcon_free` and a hold's drop keep the lock throughout but open a window between their steps (`kernel_window`, spec/abi/kernel-v6.md#interrupt-windows): interrupts are on for one instruction and no task switch happens, and an ending task is marked so a wake in a window is dropped. The walks of the task table, the consoles and a task's runs no longer make a call each, a task's run row is walked only up to its highest slot used, and a task end looks at the orphan slots only while one is kept. Phase 28, a kill that frees an orphan 1,024 x 768 surface, is new; its before was measured at b9c8fe3 with the new bench files. Each bench was run on its own. Before is b9c8fe3 on the same host.
+
+**`make bench-console`**, before then now:
+
+| Phase | Clocks/op | Masked max |
+| --- | ---: | ---: |
+| `ConResize`, quiet console | 116,034 and 107,948 | 13,777 and 6,123 |
+| `ConResize`, printer running | 160,072 and 160,006 | 12,489 and 5,085 |
+| `ConResize` 128x64/63, printer | 479,914 and 480,005 | 11,933 and 5,085 |
+| `ConCreatePixels` 1024x768 + free | 2,030,285 and 2,026,916 | 17,251 and 7,424 |
+| hold save, 1 page | 5,593,529 and 5,433,505 | 14,748 and 6,150 |
+| hold save, 8-thread program | 5,381,262 and 5,326,794 | 13,060 and 7,166 |
+| `GraphicsLend(1)`, makes HOLD | 17,463 and 11,608 | 17,295 and 4,796 |
+| `GraphicsResume`, 1 page | 5,076,642 and 5,197,343 | 5,060 and 5,154 |
+| `GraphicsResume`, 8 threads | 5,135,245 and 5,146,905 | 5,060 and 5,154 |
+| `TaskKill`, held 8 threads | 63,628 and 57,936 | 63,436 and 5,230 |
+| `TaskKill`, a task not held | 36,795 and 25,843 | 36,599 and 4,327 |
+| `TaskKill`, a lessee | 37,208 and 26,250 | 37,017 and 4,327 |
+| `TaskKill`, frees orphan surface | 40,982 and 30,991 | 40,790 and 5,372 |
+
+Every phase's longest span is now under the 8,295-clock limit; the longest are `cons32_puts` at 7,716 and Print at 7,673, both untouched. The other phases moved by layout only: idle 851,441 and 851,801 (masked 1,952 and 2,014), `cons32_putc` 773 and 771, `ConPutAt` 997 and 1,003, `ConClear` 48,556 and 48,591, the hold key 5,533 and 5,545, the switching keys masked 5,372/5,393, 5,411/5,425, 6,100/6,121, 6,361/6,397, 4,500/4,509 and 6,903/6,929, the scene lease 5,152 and 5,412. Boot to the first phase is 47,491,018 clocks against 46,803,845; boot spawns its tasks with the windows' extra steps.
+
+The `GraphicsResume` carry of Task 6 (8,787, a copy step with a tick's repaint row) measured 5,060 at b9c8fe3 and 5,154 now; it was not changed. The spans that remain over the limit are in the bench's setup, between phases, and are chains: a step that ends with `kernel_unlock`, a tick served at once, and a switch into a task that resumes inside its own lock span, so the measured span runs to that task's unlock. A profiled run of this build (every span over 8,295 sampled every 50 clocks) found one: 8,471, a hold save's pool take in the bench's setup, then a tick and a switch. An earlier build of this task also showed 8,767, a hold's copy step, a tick that showed a console, and a switch: the tick's console show is the same chain as Task 6's 8,787. A trapped task's end opens no window, since it runs on the trap stack, and stays one span, as before; no phase measures it.
+
 ## 2026-11-29: breakpoints and the sampled profile in the batch loop (branch claude/sleepy-tharp-0d75a9)
 
 Breakpoints and a new default sampled profile run inside the C batch loop

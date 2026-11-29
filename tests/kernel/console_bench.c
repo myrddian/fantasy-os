@@ -12,7 +12,8 @@
  * console, then the same while a task prints on it a character per call, whose own spans with
  * interrupts off are short, so the phase's longest span is the resize's, then 128 x 64 to
  * 128 x 63 and back with the printer, the longest pass of the widest rows. A kernel that exports
- * ConCreatePixels also makes and frees the largest pixel console. One that exports GraphicsLend
+ * ConCreatePixels also makes and frees the largest pixel console, then (phase 28) kills a task
+ * that holds a freed one's surface. One that exports GraphicsLend
  * runs the lending phases of console_bench_hold.c, then the console switching phases of
  * console_bench_switch.c. */
 
@@ -194,6 +195,32 @@ static void bench_pixels(CreatePixelsFn create_fn)
     }
 }
 
+/* Waits on its console until it is killed. */
+static void sitter(void)
+{
+    for (;;) {
+        TaskSleep(10);
+    }
+}
+
+/* A task end that frees an orphan surface: a task on the largest pixel console holds its surface
+ * once the console is freed (spec/abi/kernel-v6.md#pixel-consoles), and its kill frees it. */
+static void bench_orphan(CreatePixelsFn create_fn)
+{
+    int32_t id = create_fn(1024, 768);
+    int32_t task;
+
+    ConChildren(id);
+    task = TaskSpawnFn(&sitter, "sitter", TASK_SYSTEM, 1);
+    ConChildren(0);
+    TaskYield();
+    ConFree(id);
+    bench_phase(28);
+    TaskKill(task);
+    bench_phase(0);
+    TaskWait(task);
+}
+
 void KernelMain(void)
 {
     PutcFn putc_fn = (PutcFn)export_named("cons32_putc");
@@ -227,6 +254,7 @@ void KernelMain(void)
     if (bench_export("ConCreatePixels") != NULL) {
         bench_pixels((CreatePixelsFn)bench_export("ConCreatePixels"));
         bench_phase(0);
+        bench_orphan((CreatePixelsFn)bench_export("ConCreatePixels"));
     }
     if (bench_export("GraphicsLend") != NULL) {
         bench_switch_text_only(ConCreate(0, 0));

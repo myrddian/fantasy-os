@@ -12,6 +12,7 @@ bool test_pages_free_realloc(void);
 bool test_pages_free_middle(void);
 bool test_pages_highest_run(void);
 bool test_pages_largest_run(void);
+bool test_pages_summary_words(void);
 
 bool test_sym_shim_jumps(void);
 bool test_sym_export_duplicate(void);
@@ -33,6 +34,8 @@ bool test_task_wait(void);
 bool test_task_kill(void);
 bool test_task_heap(void);
 bool test_task_limits(void);
+bool test_task_end_windows(void);
+bool test_task_end_orphan_window(void);
 bool test_graphics_exit(void);
 bool test_graphics_kill(void);
 bool test_graphics_trap(void);

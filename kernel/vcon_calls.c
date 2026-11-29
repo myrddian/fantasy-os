@@ -46,19 +46,18 @@ int32_t vcon_changeable(int32_t id, VConsole **out)
  * to the system console and is woken if it waits for input there, so it looks again, and its
  * run's pages return to the pool, with the spare run of a resize its owner ended in. A pixel
  * console's surface goes too, or once the last task that was on it ends. Called with the lock
- * held. */
+ * held, with a window (kernel_window) after the tasks have moved and after each free. */
 void vcon_free(VConsole *c)
 {
     int32_t id = c->id;
     uint32_t pages = vcon_pages(c->width, c->height);
     uint32_t cells = (uint32_t)c->cells;
+    Task *t = task_get(0); /* the control blocks are one array, walked without a call each */
     uint32_t i;
 
     vcon_close(c);
     input_console_close(id);
-    for (i = 0; i < TASK_CAPACITY; i++) {
-        Task *t = task_get(i);
-
+    for (i = 0; i < TASK_CAPACITY; i++, t++) {
         if (t->children == id) {
             t->children = 0;
         }
@@ -68,10 +67,13 @@ void vcon_free(VConsole *c)
             input_wake((int32_t)i);
         }
     }
+    kernel_window();
     vcon_surface_release(c);
+    kernel_window();
     if (c->spare != 0) {
         PagesFree(c->spare, c->spare_pages);
         c->spare = 0;
+        kernel_window();
     }
     PagesFree(cells, pages);
 }
@@ -94,22 +96,24 @@ void vcon_task_start(Task *task, Task *starter)
 }
 
 /* Frees the consoles that task made, those it is still making too, and a freed console's surface
- * that waited for task. Called with the lock held as the task ends. */
+ * that waited for task. Called with the lock held as the task ends, with a window after each. */
 void vcon_task_end(Task *task)
 {
 #if __CONS32_PROFILE__
     vcon_seq_task_end(task);
 #endif
     int32_t self = (int32_t)task->entry->id;
+    VConsole *c = vcon_slot(VCON_SYSTEM); /* the slots are one array, walked without a call each */
     int32_t id;
 
-    for (id = VCON_SYSTEM + 1; id <= VCON_CAPACITY; id++) {
-        VConsole *c = vcon_slot(id);
-
-        if (c != NULL && c->owner == self) {
+    for (id = VCON_SYSTEM; id < VCON_CAPACITY; id++) {
+        c++;
+        if (c->id != 0 && c->owner == self) {
             vcon_free(c);
+            kernel_window();
         }
     }
+    kernel_window();
     vcon_surface_task_end(task);
 }
 

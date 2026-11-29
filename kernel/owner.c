@@ -11,14 +11,14 @@
  * thread until it ends, which it does once the call completes. Called with the lock held. */
 Task *task_owner_of(uint32_t entry, Task *task)
 {
+    Task *other = task_get(1); /* the control blocks are one array, walked without a call each */
     uint32_t i;
 
-    for (i = 1; i < TASK_CAPACITY; i++) {
-        Task *other = task_get(i);
+    for (i = 1; i < TASK_CAPACITY; i++, other++) {
         uint32_t start = other->code_block;
 
-        if (other->entry->state != TASK_FREE && other->owner == other && start != 0 &&
-            entry >= start && entry - start < other->code_pages * PAGE_SIZE) {
+        if (start != 0 && entry >= start && entry - start < other->code_pages * PAGE_SIZE &&
+            other->owner == other && other->entry->state != TASK_FREE) {
             return other;
         }
     }
@@ -37,11 +37,10 @@ Task *calling_program(uint32_t frame)
  * program still in a file call (unload.c) ends on its own soon after. */
 void task_disown(Task *task)
 {
+    Task *other = task_get(0);
     uint32_t i;
 
-    for (i = 0; i < TASK_CAPACITY; i++) {
-        Task *other = task_get(i);
-
+    for (i = 0; i < TASK_CAPACITY; i++, other++) {
         if (other->owner == task) {
             other->owner = other;
         }

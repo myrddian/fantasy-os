@@ -59,12 +59,14 @@ bool hold_live(void)
     return false;
 }
 
-/* Puts every task h still holds back where it was, and frees h and its runs, in one go: for a
- * task's end, which cannot be done in steps. Called with the lock held. */
+/* Puts every task h still holds back where it was, and frees h and its runs, under the lock
+ * throughout: for a task's end, which opens a window (kernel_window) after the tasks go back and
+ * after each run's free. Called with the lock held. */
 void hold_drop(GraphicsHold *h)
 {
     group_release(h);
-    save_free_runs(h);
+    kernel_window();
+    save_free_runs_windowed(h);
     memset(h, 0, sizeof *h);
     hold_worker_wake(); /* so it ends if this was the last thing that needed it */
 }

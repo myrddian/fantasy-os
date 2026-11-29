@@ -197,7 +197,10 @@ The kernel queues two event types of its own on a console, beside the
   [`PagesAlloc`](kernel-v2.md#page-pool)'s scan, as for `ConCreate`. The surface is zeroed in
   steps of 1,024 bytes, each a FILLW with interrupts off, and making and freeing a 1,024 × 768
   console takes about 2.0 million clocks, 0.13 s, with interrupts on between the steps
-  ([perf log](../../docs/research/perf-log.md)).
+  ([perf log](../../docs/research/perf-log.md)). A free serves interrupts after its tasks have
+  moved and after each run's free ([interrupt windows](#interrupt-windows)), so no span of
+  `ConFree`, or of the task end that frees an orphan surface, keeps them off for more than about
+  7,500 clocks.
 
 ## PaletteSet
 
@@ -227,8 +230,9 @@ This is ADR 0028 §3 with its Amendment 1. Ownership stays cooperative, as
   a borrower's end leaves it set. `GraphicsLend(1)` also makes the kernel's save task, `HOLD`
   ([the hold key](#the-hold-key)), unless it runs already, and gives -7, lending nothing, when no
   task slot is free for it. HOLD therefore shows in `ps` and `task_list` while a screen is lent,
-  borrowed or held. Making it keeps interrupts off as long as `TaskSpawn` does, about 20,000
-  clocks (`make bench-console`; with the other task-making spans, for Task 8 of GUI G1).
+  borrowed or held. Making it is a `TaskSpawn`, whose steps end in
+  [interrupt windows](#interrupt-windows): about 4,800 clocks with interrupts off at most
+  (`make bench-console`).
 - **Borrowing.** While the owner lends and no borrower has the screen, another task's
   `GraphicsAcquire` returns 0 instead of -6. Without lending it still returns -6. It also returns
   -6, changing nothing, while a graphics sequencer job drains, while a `GraphicsResume` restores
@@ -332,8 +336,10 @@ when the lender has ended, or when four borrowers are already held.
   lock, so no step writes after the screen has gone back to the lender. The steps that hold the
   hold's tasks, and those that let them go and free the save when a hold ends, stay under
   5,100 clocks with a program of eight threads. The longest span with interrupts off in a save
-  is a pool scan of `PagesAlloc`, about 11,700 to 16,400 clocks (ruling G1-R3, for Task 8). All
-  are measured by `make bench-console`.
+  is a pool run's take, about 6,200 to 7,200 clocks, since the pool scan skips whole words of
+  the page map. Killing a held borrower of eight threads frees its save with
+  [interrupt windows](#interrupt-windows) between the steps, about 5,200 clocks at most. All are
+  measured by `make bench-console`.
 
 ### The held state
 
@@ -659,6 +665,34 @@ Each entry, by byte offset within it:
   sending, when the host runs the machine in steps and no real-time guarantee holds. It is the
   one exception to the 8,295-clock limit on spans with interrupts off; a tick with no request
   waiting adds one compare and stays inside the limit.
+
+## Interrupt windows
+
+ADR 0028 Amendment 1 bounds every span with interrupts off at 8,295 clocks. A task's end walks
+the task table, the consoles and the task's page runs several times, about 36,000 clocks, and
+making a task, freeing a console and dropping a hold walk them too, so these keep the kernel lock
+throughout but open a window between their steps: interrupts are turned on for one instruction,
+the pending ones are served, and the step goes on. No task switch happens in a window, so no
+other task sees the work half done: a switch that an interrupt asks for waits until the
+operation ends, or for the next tick. What the handlers see between steps is consistent, as
+between two lock spans. In particular:
+
+- **A task's end.** The task leaves the scheduler, every wait list and its sound and graphics
+  first, and is marked ending, so a wake that an interrupt brings it in a later window is
+  dropped. Then come its program's unload, its page runs, its consoles and surfaces, its input,
+  its entry and its waiters, each followed by a window. Its waiters wake, and its id is free, at
+  the end as before; results, exit codes and the order of events do not change.
+- **Making a task.** `TaskSpawn`, a program's start and HOLD's making open a window after the
+  owner walk, after the heap's pool scan and after the entry is filled, while the entry is still
+  free. A program's exports, its task's making and its start, which
+  [kernel v1](kernel-v1.md#programs) puts together with interrupts off, stay together
+  under the lock with no other task between them.
+- **No window** is opened in boot, inside the interrupt handler or for a task that trapped,
+  which ends on the trap stack: those ends keep interrupts off throughout, as before.
+
+`make bench-console` measures the longest span of each: a task end about 4,300 clocks, a held
+borrower of eight threads about 5,200, a task end that frees an orphan surface about 5,400, and
+`GraphicsLend(1)`, which makes HOLD, about 4,800. A span that a tick adjoins is about 2,000 longer.
 
 ## Exports
 

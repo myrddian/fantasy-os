@@ -131,6 +131,19 @@ void save_free_runs(GraphicsHold *h)
     }
 }
 
+/* The same with a window (kernel_window) after each run's free, for a task's end. Called with the
+ * lock held. */
+void save_free_runs_windowed(GraphicsHold *h)
+{
+    for (uint32_t i = 0; i < HOLD_RUNS; i++) {
+        if (h->runs[i] != 0) {
+            PagesFree(h->runs[i], run_pages(h, i));
+            h->runs[i] = 0;
+            kernel_window();
+        }
+    }
+}
+
 /* The same with each run freed under the lock on its own, for a hold that is ending. Called
  * without the lock. */
 void save_free_runs_in_steps(GraphicsHold *h)

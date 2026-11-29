@@ -142,7 +142,8 @@ jq -e -s '
 # first tests scroll off the 30-line screen, so the verdict is the TOS and the summary line, whose
 # count must match the test table (kernel/test/main_test.c, one entry per line). The trap and load
 # tests run last, so their lines are on the final screen. The clock cap is a run-length budget,
-# widened to 1,200,000,000 when the screen-lending tests (GUI G1 Task 5) took it near 900,000,000.
+# widened to 1,200,000,000 when the screen-lending tests (GUI G1 Task 5) took it near 900,000,000;
+# with that task's second fix round the run takes about 945,000,000.
 want_tests=$(grep -c '^    { "' "$(dirname "$exports")/test/main_test.c")
 
 sh "$here/kernel/fat.sh" prepare "$disk_tool" "$system_img" "$scratch/disk.img"

@@ -3,10 +3,16 @@
 /* The save task, HOLD (spec/abi/kernel-v6.md#the-hold-key). The input interrupt cannot copy
  * 2.2 MiB, and making a task there would keep interrupts off for its whole set-up, so GraphicsLend
  * makes HOLD in the lender's call, at system priority, and the hold key only readies it. HOLD
- * sleeps until a hold waits for it, makes the save, and sleeps again; once nothing is lent or
- * borrowed and no save waits, it ends. TaskKill refuses it. Called with the lock held. */
+ * parks until a hold waits for it, makes the save, and parks again; once nothing is lent,
+ * borrowed or held and no save waits, it ends. TaskKill refuses it. Called with the lock held.
+ *
+ * A wake readies HOLD only while it is parked. During a save HOLD also blocks for a frame or the
+ * Blitter, on wait lists that use the ready-queue link (timing/events.c), and sleeps a tick at a
+ * time: a wake there would put it on the ready queue while a list still holds it. It needs none
+ * then, since it looks for the next save, under the lock, before it parks. */
 
 static Task *worker; /* the save task, or NULL */
+static bool parked;  /* it sleeps in next_save, on no list, until a wake */
 
 Task *hold_worker_task(void)
 {
@@ -20,12 +26,13 @@ bool graphics_hold_worker(int32_t id)
 
 void hold_worker_wake(void)
 {
-    if (worker != NULL && worker->entry->state == TASK_BLOCKED) {
+    if (parked) {
+        parked = false;
         sched_ready(worker);
     }
 }
 
-/* Sleeps until a save waits, which it returns, or until nothing needs the task, for NULL. */
+/* Parks until a save waits, which it returns, or until nothing needs the task, for NULL. */
 static GraphicsHold *next_save(Task *self)
 {
     GraphicsHold *h;
@@ -35,6 +42,7 @@ static GraphicsHold *next_save(Task *self)
         if (h != NULL || !lend_active()) {
             return h;
         }
+        parked = true;
         self->entry->state = TASK_BLOCKED;
         Schedule();
     }

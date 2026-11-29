@@ -1,4 +1,4 @@
-#include "../../kernel/kernel.h"
+#include "console_bench.h"
 
 #include <string.h>
 
@@ -13,9 +13,7 @@
  * interrupts off are short, so the phase's longest span is the resize's, then 128 x 64 to
  * 128 x 63 and back with the printer, the longest pass of the widest rows. A kernel that exports
  * ConCreatePixels also makes and frees the largest pixel console. One that exports GraphicsLend
- * lends the screen to a spinning borrower and pushes the hold key through the input routing, as
- * the input interrupt does: phase 12 is the key's own span, which starts the HOLD task, and
- * phase 13 the save HOLD then makes, a step of the copy at a time (kernel-v6.md#the-hold-key). */
+ * runs the lending phases of console_bench_hold.c. */
 
 #define PHASE ((volatile uint32_t *)0x1100u)
 #define PASSED 0x600Du
@@ -38,19 +36,10 @@ typedef void (*ClearFn)(void);
 typedef void (*PutAtFn)(int32_t x, int32_t y, uint8_t ch, uint8_t attr);
 typedef int32_t (*ResizeFn)(int32_t id, int32_t w, int32_t h);
 typedef int32_t (*CreatePixelsFn)(int32_t w, int32_t h);
-typedef int32_t (*AcquireFn)(void);
-typedef int32_t (*LendFn)(int32_t on);
-
-#define KEY_PRESS 0x01010000u
-#define KEY_RELEASE 0x01000000u
-#define KEY_LCTRL 224u
-#define KEY_LALT 226u
-#define KEY_F12 69u
-
 static const char LINE40[] = "The quick brown fox jumps over a lazy do";
 
 /* The export named name, or NULL for one this kernel does not have. */
-static const void *export_if_any(const char *name)
+const void *bench_export(const char *name)
 {
     uint32_t i;
 
@@ -64,7 +53,7 @@ static const void *export_if_any(const char *name)
 
 static const void *export_named(const char *name)
 {
-    const void *target = export_if_any(name);
+    const void *target = bench_export(name);
 
     if (target == NULL) {
         kernel_halt(0xBAD0u);
@@ -72,7 +61,7 @@ static const void *export_named(const char *name)
     return target;
 }
 
-static void phase(uint32_t id)
+void bench_phase(uint32_t id)
 {
     *PHASE = id;
 }
@@ -83,7 +72,7 @@ static void bench_idle(void)
     volatile uint32_t spin = 0;
     uint32_t i;
 
-    phase(1);
+    bench_phase(1);
     for (i = 0; i < IDLE_SPINS; i++) {
         spin++;
     }
@@ -93,7 +82,7 @@ static void bench_putc(PutcFn putc_fn)
 {
     uint32_t i;
 
-    phase(2);
+    bench_phase(2);
     for (i = 0; i < PUTC_COUNT; i++) {
         putc_fn('a' + (int)(i % 26u));
     }
@@ -103,7 +92,7 @@ static void bench_puts(PutsFn puts_fn)
 {
     uint32_t i;
 
-    phase(3);
+    bench_phase(3);
     for (i = 0; i < PUTS_COUNT; i++) {
         puts_fn(LINE40);
     }
@@ -113,7 +102,7 @@ static void bench_scroll(PutcFn putc_fn)
 {
     uint32_t i;
 
-    phase(4);
+    bench_phase(4);
     for (i = 0; i < SCROLL_COUNT; i++) {
         putc_fn('\n');
     }
@@ -123,7 +112,7 @@ static void bench_print(PrintFn print_fn)
 {
     uint32_t i;
 
-    phase(5);
+    bench_phase(5);
     for (i = 0; i < PRINT_COUNT; i++) {
         print_fn("Line %d of the bench, %x: %s\n", (int)i, i * 7u, "some text");
     }
@@ -133,7 +122,7 @@ static void bench_put_at(PutAtFn put_at_fn)
 {
     uint32_t i;
 
-    phase(6);
+    bench_phase(6);
     for (i = 0; i < PUTAT_COUNT; i++) {
         put_at_fn((int32_t)(i % 80u), (int32_t)((i / 80u) % 30u), (uint8_t)('A' + i % 26u), 0x1F);
     }
@@ -143,7 +132,7 @@ static void bench_clear(ClearFn clear_fn)
 {
     uint32_t i;
 
-    phase(7);
+    bench_phase(7);
     for (i = 0; i < CLEAR_COUNT; i++) {
         clear_fn();
     }
@@ -164,7 +153,7 @@ static void bench_resizes(ResizeFn resize_fn, int32_t id, uint32_t id_phase, int
 {
     uint32_t i;
 
-    phase(id_phase);
+    bench_phase(id_phase);
     for (i = 0; i < RESIZE_COUNT; i++) {
         resize_fn(id, i % 2u == 0 ? w : 128, i % 2u == 0 ? h : 64);
         TaskYield();
@@ -178,15 +167,15 @@ static void bench_resize(ResizeFn resize_fn)
     int32_t task;
 
     bench_resizes(resize_fn, id, 8, 80, 30);
-    phase(0);
+    bench_phase(0);
     ConChildren(id);
     task = TaskSpawnFn(&printer, "printer", TASK_SYSTEM, 1);
     ConChildren(0);
     TaskYield();
     bench_resizes(resize_fn, id, 9, 80, 30);
-    phase(0);
+    bench_phase(0);
     bench_resizes(resize_fn, id, 10, 128, 63);
-    phase(0);
+    bench_phase(0);
     TaskKill(task);
     TaskWait(task);
     ConFree(id);
@@ -198,51 +187,10 @@ static void bench_pixels(CreatePixelsFn create_fn)
 {
     uint32_t i;
 
-    phase(11);
+    bench_phase(11);
     for (i = 0; i < PIXELS_COUNT; i++) {
         ConFree(create_fn(1024, 768));
     }
-}
-
-static volatile uint32_t spun;
-
-static void spinning_borrower(void)
-{
-    if (((AcquireFn)export_named("GraphicsAcquire"))() != 0) {
-        return;
-    }
-    for (;;) {
-        spun++;
-    }
-}
-
-/* Lends the screen, lets a borrower take it, and holds the borrower with Ctrl+Alt+F12. */
-static void bench_hold(AcquireFn acquire_fn, LendFn lend_fn)
-{
-    int32_t borrower;
-
-    acquire_fn();
-    lend_fn(1);
-    borrower = TaskSpawnFn(&spinning_borrower, "borrower", TASK_BACKGROUND, 1);
-    while (spun == 0) {
-        TaskSleep(10);
-    }
-    phase(12);
-    kernel_lock();
-    input_queue_put(KEY_PRESS | KEY_LCTRL);
-    input_queue_put(KEY_PRESS | KEY_LALT);
-    input_queue_put(KEY_PRESS | KEY_F12);
-    input_queue_put(KEY_RELEASE | KEY_F12);
-    input_queue_put(KEY_RELEASE | KEY_LALT);
-    input_queue_put(KEY_RELEASE | KEY_LCTRL);
-    kernel_unlock();
-    phase(13);
-    while (acquire_fn() != 0) {
-        TaskSleep(10); /* -6 until HOLD gives the screen back */
-    }
-    phase(0);
-    TaskKill(borrower);
-    TaskWait(borrower);
 }
 
 void KernelMain(void)
@@ -254,34 +202,33 @@ void KernelMain(void)
     ClearFn clear_fn = (ClearFn)export_named("ConClear");
     PutAtFn put_at_fn = (PutAtFn)export_named("ConPutAt");
 
-    phase(0);
+    bench_phase(0);
     clear_fn();
     bench_idle();
-    phase(0);
+    bench_phase(0);
     clear_fn();
     bench_putc(putc_fn);
-    phase(0);
+    bench_phase(0);
     clear_fn();
     bench_puts(puts_fn);
-    phase(0);
+    bench_phase(0);
     goto_fn(0, 29);
     bench_scroll(putc_fn);
-    phase(0);
+    bench_phase(0);
     bench_print(print_fn);
-    phase(0);
+    bench_phase(0);
     bench_put_at(put_at_fn);
     bench_clear(clear_fn);
-    phase(0);
-    if (export_if_any("ConResize") != NULL) {
-        bench_resize((ResizeFn)export_if_any("ConResize"));
+    bench_phase(0);
+    if (bench_export("ConResize") != NULL) {
+        bench_resize((ResizeFn)bench_export("ConResize"));
     }
-    if (export_if_any("ConCreatePixels") != NULL) {
-        bench_pixels((CreatePixelsFn)export_if_any("ConCreatePixels"));
-        phase(0);
+    if (bench_export("ConCreatePixels") != NULL) {
+        bench_pixels((CreatePixelsFn)bench_export("ConCreatePixels"));
+        bench_phase(0);
     }
-    if (export_if_any("GraphicsLend") != NULL) {
-        bench_hold((AcquireFn)export_named("GraphicsAcquire"),
-                   (LendFn)export_if_any("GraphicsLend"));
+    if (bench_export("GraphicsLend") != NULL) {
+        bench_hold();
     }
     kernel_halt(PASSED);
 }

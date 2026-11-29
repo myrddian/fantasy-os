@@ -1,5 +1,6 @@
 #include "lend_fixture.h"
 
+#include "../graphics_lend.h"
 #include "../input.h"
 
 #define KEY_PRESS 0x01010000u /* a key event, pressed, scancode in bits 15:0 */
@@ -97,4 +98,56 @@ void lend_fx_tidy(void)
     *CONS32_BLIT_END_XY = 0;
     *CONS32_BLIT_QUEUE_CONTROL = 0;
     ConShow(VCON_SYSTEM);
+}
+
+/* Starts a fill of the whole 1024 x 768 window, about 50 ms of Blitter work. */
+void lend_fx_long_fill(void)
+{
+    *CONS32_BLIT_DST = (uint32_t)CONS32_HIRES_FRAMEBUFFER;
+    *CONS32_BLIT_DST_XY = 0;
+    *CONS32_BLIT_DST_STRIDE = 0;
+    *CONS32_BLIT_SIZE = CONS32_PACK_XY(1024, 768);
+    *CONS32_BLIT_COLOR = 0x21;
+    *CONS32_BLIT_START = CONS32_BLIT_FILL;
+}
+
+/* Runs fn as a lender task, at interactive priority, from the console's display to its end. */
+void lend_fx_run(void (*fn)(void))
+{
+    int32_t id;
+
+    lend_fx_console_display();
+    id = TaskSpawnFn(fn, "lender", TASK_INTERACTIVE, 1);
+    if (id > 0) {
+        TaskWait(id);
+    }
+    lend_fx_tidy();
+}
+
+/* Whether the caller owns graphics with the display hold_fx_start_filler gave it. */
+bool lend_fx_lender_display(void)
+{
+    return graphics_owner() == sched_current() && *CONS32_PRESENT_KEY == LEND_FX_KEY &&
+           *CONS32_VIDEO_RASTER == 1;
+}
+
+/* Waits, for at most 2 s, until child has no hold. Returns whether it has none. */
+bool lend_fx_no_hold(int32_t child)
+{
+    for (uint32_t polls = 0; polls < 200; polls++) {
+        if (hold_of(task_get((uint32_t)child)) == NULL) {
+            return true;
+        }
+        TaskSleep(10);
+    }
+    return false;
+}
+
+/* Waits, for at most 500 ms, until the save task has ended. Returns whether it has. */
+bool lend_fx_no_worker(void)
+{
+    for (uint32_t polls = 0; polls < 50 && hold_worker_task() != NULL; polls++) {
+        TaskSleep(10);
+    }
+    return hold_worker_task() == NULL;
 }

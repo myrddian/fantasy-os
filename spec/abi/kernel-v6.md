@@ -225,14 +225,18 @@ This is ADR 0028 §3 with its Amendment 1. Ownership stays cooperative, as
   `on` other than 0 or 1 gives -4. The setting lasts until the lender clears it or ends; a hold or
   a borrower's end leaves it set. `GraphicsLend(1)` also makes the kernel's save task, `HOLD`
   ([the hold key](#the-hold-key)), unless it runs already, and gives -7, lending nothing, when no
-  task slot is free for it. HOLD therefore shows in `ps` and `task_list` while a screen is lent.
+  task slot is free for it. HOLD therefore shows in `ps` and `task_list` while a screen is lent,
+  borrowed or held. Making it keeps interrupts off as long as `TaskSpawn` does, about 20,000
+  clocks (`make bench-console`; with the other task-making spans, for Task 8 of GUI G1).
 - **Borrowing.** While the owner lends and no borrower has the screen, another task's
   `GraphicsAcquire` returns 0 instead of -6. Without lending it still returns -6. It also returns
   -6, changing nothing, while a graphics sequencer job drains, while a `GraphicsResume` restores
   a held borrower, and while another borrow is under way; the borrower tries again. The borrow:
   1. is reserved for the caller, so no other borrow, resume or hold can start, and ends the
      lender's graphics sequencer jobs ([the sequencer while lent](#the-sequencer-while-lent)),
-     sleeping until they have drained;
+     sleeping until they have drained. A lender that ends during that sleep takes the
+     reservation with it: the call returns -6, and the caller's next `GraphicsAcquire` finds
+     whoever owns the screen then, or nobody;
   2. keeps the lender's seven display registers, as any first claim keeps the console's;
   3. writes GRAPHICS_RELEASE, which cancels the lender's Blitter queue, Copper lists, buffered
      modes and pending flips, and writes 0 to BLIT_QUEUE_CONTROL;
@@ -274,15 +278,20 @@ any queue, holds the borrower and gives the screen back to the lender. With no b
 reaches the shown console as any key does (console switching, ADR 0028 A1, will give it a
 meaning there). The input routing cannot copy the save, and making a task there would keep
 interrupts off for its whole set-up, so `GraphicsLend(1)` makes a kernel task named `HOLD`, at
-system priority, and the key only readies it: about 7,700 clocks with interrupts off, measured
+system priority, and the key only readies it: about 4,800 clocks with interrupts off, measured
 by `make bench-console`. HOLD sleeps until a hold waits for it and ends once nothing is lent or
-borrowed. `TaskKill` refuses it with -4. It starts on the lender's console, and takes that
-console's input only if the console has no foreground task. For each hold, HOLD:
+borrowed and no borrower is held: a held borrower keeps it, so that after `GraphicsLend(0)` and
+a `GraphicsResume` the key still holds that borrower again. `TaskKill` refuses it with -4. It
+starts on the lender's console, and takes that console's input only if the console has no
+foreground task. For each hold, HOLD:
 
-1. waits, 10 ms at a time, until no task of the hold is inside a file call, so a held task never
-   keeps the file system lock;
-2. holds the borrower ([the held state](#the-held-state)) and, unless the borrower is a thread of
-   the lender's own program, the other threads of its program;
+1. holds the borrower ([the held state](#the-held-state)) and, unless the borrower is a thread of
+   the lender's own program, the other threads of its program. It walks the task table four
+   entries at a step, each step with interrupts off on its own, so tasks it has not reached yet
+   may still run between steps;
+2. waits, 10 ms at a time, before it holds a task that is inside a file call, so a held task
+   never keeps the file system lock, and walks the table again if any task was made during the
+   walk, so a thread started meanwhile is held too;
 3. ends their graphics and sound sequencer jobs, and silences sound as task end does, freeing
    the sound claim;
 4. keeps the [register words](#the-save-list), then writes GRAPHICS_RELEASE, which cancels the
@@ -309,12 +318,18 @@ when the lender has ended, or when four borrowers are already held.
 - **A borrower that ends during the save** returns the screen at its end, as above, and HOLD
   drops the save. Killing a held borrower frees its save at once, and the other tasks of its hold
   run on. A lender that ends during the save leaves HOLD to end the borrower once it is done.
+- **A slow drain.** If the wait of step 5 lasts a second, the kernel prints one line,
+  `graphics: a sequencer job has not drained in 1000 ms; still waiting`, on the console of the
+  task that waits (HOLD's, or the caller's in a borrow or a `GraphicsResume`), and waits on.
 - **Timing.** A save of both pages is about 2.2 MiB; ADR 0028 records the measured save and
-  restore times. The copies run in MOVEW steps of 512 words, each under the lock, about 5,100
-  clocks on the device path, with interrupts on between steps. A borrower's end checks the same
-  lock, so no step writes after the screen has gone back to the lender. The longest span with
-  interrupts off in a save is a pool scan of `PagesAlloc`, about 13,600 to 15,900 clocks (ruling G1-R3,
-  for Task 8).
+  restore times. The copies run in MOVEW steps of 256 words, each under the lock, with
+  interrupts on between steps: about 3,100 clocks a step, and up to about 6,000 when an
+  interrupt that came during the step is served as it ends. A borrower's end checks the same
+  lock, so no step writes after the screen has gone back to the lender. The steps that hold the
+  hold's tasks, and those that let them go and free the save when a hold ends, stay under
+  5,100 clocks with a program of eight threads. The longest span with interrupts off in a save
+  is a pool scan of `PagesAlloc`, about 11,700 to 16,400 clocks (ruling G1-R3, for Task 8). All
+  are measured by `make bench-console`.
 
 ### The held state
 
@@ -339,9 +354,11 @@ time:
    for the call, so a refused step, such as a Copper bank before the vertical blank that frees
    it, is tried again a frame later instead of trapping the caller;
 3. it writes the register words back, and asks again for a flip that was pending at the hold;
-4. the borrower owns graphics, runs again and is shown, the sound claim goes back to the task of
-   its program that held it unless another task has taken it, and `0900xx01`, lent, is queued for
-   the caller.
+4. the borrower owns graphics and is shown, the sound claim goes back to the task of its
+   program that held it, unless that task has ended or another task has taken the claim, and
+   `0900xx01`, lent, is queued for the caller;
+5. the hold's tasks run again, let go four task-table entries at a step, and the save's runs go
+   back to the pool, before the call returns.
 
 A borrower that is killed during the copy leaves the caller its display back, and the call -4;
 the step that sees the kill writes nothing. A copy that lost words, as for the save, gives -5:

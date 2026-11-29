@@ -19,6 +19,7 @@ KTaskEntry kernel_task_table[TASK_CAPACITY];
 
 static Task tasks[TASK_CAPACITY];
 static uint32_t last_id;
+uint32_t task_made; /* tasks made since boot, which tells a walk in steps that one joined */
 
 static void set_name(KTaskEntry *entry, const char *name)
 {
@@ -89,10 +90,9 @@ static void fill_entry(KTaskEntry *entry, const char *name, int32_t priority, ui
  * kernel's own tasks do. args, NULL for none, go into a run of their own (args.c). A task whose
  * entry lies in a program's code block is a thread of that program, which owns its page runs
  * (heap.c) and ends it (unload.c); any other task owns its own, and load.c makes a new program
- * its own owner. Returns the
- * id, -4 for a bad argument, -7 when 64 tasks exist or -3 when the pool has no run of heap_pages
- * pages or none for the arguments, and changes nothing on failure. Called with the lock held,
- * which the caller keeps until task_start. */
+ * its own owner. Returns the id, -4 for a bad argument, -7 when 64 tasks exist or -3 when the
+ * pool has no run of heap_pages pages or none for the arguments, and changes nothing on failure.
+ * Called with the lock held, which the caller keeps until task_start. */
 int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int32_t priority,
                      uint32_t heap_pages, const TaskArgs *args, Task **out)
 {
@@ -125,6 +125,7 @@ int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int3
     vcon_task_start(task, sched_current());
     slots_fresh_context((uint32_t)id, start, 1, task->context);
     last_id = (uint32_t)id;
+    task_made++;
     *out = task;
     return id;
 }
@@ -268,7 +269,7 @@ static bool is_kernel_task(int32_t id)
 }
 
 /* Ends task id with exit code -1. Returns 0, -4 for the idle task, the kernel task or a hold's
- * save task (graphics_hold.c), or -1 for an id that is out of range or free. Killing the caller
+ * save task (graphics_worker.c), or -1 for an id that is out of range or free. Killing the caller
  * does not return. A task inside a file call ends when the call completes (fs.c). */
 int32_t TaskKill(int32_t id)
 {

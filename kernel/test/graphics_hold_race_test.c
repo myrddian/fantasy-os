@@ -7,8 +7,6 @@
  * lender's end in the middle of a save or a restore leaves the screen and the pool right. The
  * borrower draws on the direct store here, which keeps each save short. */
 
-#define LENDER_KEY 77u
-
 static volatile int32_t child_id, stop, attempts, stolen, ok_a, ok_b, ok_c, ok_d;
 
 static void reset_flags(void)
@@ -32,24 +30,6 @@ static int32_t held_child(void)
     child_id = child;
     lend_fx_hold_key();
     return lend_fx_event(3000) == LEND_EVENT(LEND_HELD, child) ? child : 0;
-}
-
-static bool lender_display(void)
-{
-    return graphics_owner() == sched_current() && *CONS32_PRESENT_KEY == LENDER_KEY &&
-           *CONS32_VIDEO_RASTER == 1;
-}
-
-static void run_lender(void (*fn)(void))
-{
-    int32_t id;
-
-    lend_fx_console_display();
-    id = TaskSpawnFn(fn, "lender", TASK_INTERACTIVE, 1);
-    if (id > 0) {
-        TaskWait(id);
-    }
-    lend_fx_tidy();
 }
 
 /* Tries GraphicsAcquire whenever a resume restores, until stopped. */
@@ -84,7 +64,7 @@ static void race_lender(void)
 bool test_hold_resume_race(void)
 {
     reset_flags();
-    run_lender(&race_lender);
+    lend_fx_run(&race_lender);
     return ok_a && ok_b && ok_c && attempts > 0 && !stolen && graphics_owner() == NULL;
 }
 
@@ -96,13 +76,13 @@ static void lossy_lender(void)
     save_test_lose = 1;
     lend_fx_hold_key();
     ok_a = lend_fx_event(3000) == (LEND_EVENT(LEND_RETURNED, child) | LEND_NO_SPACE) &&
-           TaskWait(child) == -1 && lender_display();
+           TaskWait(child) == -1 && lend_fx_lender_display();
     hold_fx_reset(false); /* a second borrower; reset_flags would clear ok_a */
     hold_fx_direct = 1;
     child = held_child();
     save_test_lose = 1;
     ok_b = child > 0 && GraphicsResume(child) == KERR_IO && TaskInfo(child, &info) == 0 &&
-           info.state == TASK_HELD && lender_display();
+           info.state == TASK_HELD && lend_fx_lender_display();
     ok_c = GraphicsResume(child) == 0 && hold_fx_marks_hold();
     hold_fx_go = 1;
     ok_d = TaskWait(child) == 7 && hold_fx_pages_ok;
@@ -114,19 +94,8 @@ static void lossy_lender(void)
 bool test_hold_lossy(void)
 {
     reset_flags();
-    run_lender(&lossy_lender);
+    lend_fx_run(&lossy_lender);
     return ok_a && ok_b && ok_c && ok_d && save_test_lose == 0;
-}
-
-static bool wait_no_hold(int32_t child)
-{
-    for (uint32_t polls = 0; polls < 200; polls++) {
-        if (hold_of(task_get((uint32_t)child)) == NULL) {
-            return true;
-        }
-        TaskSleep(10);
-    }
-    return false;
 }
 
 static volatile int32_t victim, seen_saving;
@@ -158,7 +127,7 @@ static void kill_saving_lender(void)
     lend_fx_hold_key();
     ok_a = GraphicsResume(child) == KERR_BUSY; /* HOLD has not run yet: the save is pending */
     ok_b = TaskWait(child) == -1 && lend_fx_event(3000) == LEND_EVENT(LEND_RETURNED, child);
-    ok_c = wait_no_hold(child) && lend_fx_pool_used() == before - 1u && lender_display();
+    ok_c = lend_fx_no_hold(child) && lend_fx_pool_used() == before - 1u && lend_fx_lender_display();
     TaskExit(0);
 }
 
@@ -168,7 +137,7 @@ bool test_hold_kill_saving(void)
 {
     reset_flags();
     seen_saving = 0;
-    run_lender(&kill_saving_lender);
+    lend_fx_run(&kill_saving_lender);
     return seen_saving && ok_a && ok_b && ok_c && graphics_owner() == NULL;
 }
 
@@ -190,7 +159,8 @@ static void kill_restoring_lender(void)
     ok_a = child > 0 && GraphicsResume(child) == KERR_INVALID;
     TaskWait(other);
     ok_b = TaskWait(child) == -1 && hold_of(task_get((uint32_t)child)) == NULL;
-    ok_c = lender_display() && lend_fx_pool_used() < before; /* the save and the child's heap */
+    ok_c = lend_fx_lender_display() &&
+           lend_fx_pool_used() < before; /* the save and the child's heap */
     TaskExit(0);
 }
 
@@ -198,7 +168,7 @@ static void kill_restoring_lender(void)
 bool test_hold_kill_restoring(void)
 {
     reset_flags();
-    run_lender(&kill_restoring_lender);
+    lend_fx_run(&kill_restoring_lender);
     return ok_a && ok_b && ok_c && ok_d && graphics_owner() == NULL;
 }
 
@@ -229,6 +199,6 @@ bool test_hold_lender_ends_saving(void)
         return false;
     }
     lend_fx_tidy();
-    return seen_saving && TaskWait(child_id) == -1 && wait_no_hold(child_id) &&
+    return seen_saving && TaskWait(child_id) == -1 && lend_fx_no_hold(child_id) &&
            lend_fx_pool_used() == before && graphics_owner() == NULL && *CONS32_MODE == 1;
 }

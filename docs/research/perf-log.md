@@ -512,6 +512,45 @@ The other phases move by −2.6 % (idle, 853,005 to 831,116) to +0.4 % against t
 
 **`make test-emulator-performance`**: duel 52.06 MHz, panel 49.79 MHz; the duel publishes 36 scenes in its window (38 after Task 5, 47 before it), as the kernel grew again and boots later (44,822,727 clocks to the first console phase).
 
+## 2026-11-30: GUI G1, Task 5 fix round 2 (branch gui-g1)
+
+The re-review's fixes: `HOLD` is readied only while it is parked, the hold's tasks are held and let go four task-table entries at a step, a hold that ends frees its runs a step at a time, the copy step is 256 words, and the hold key no longer clears the hold record. Each bench was run on its own. Before is fix round 1 (feb4c2b).
+
+**`make bench-console`** gains six lending phases (`tests/kernel/console_bench_hold.c`). The bench kernel loads no programs, and each of its tasks owns itself, so the borrower of the one-page phases already is a program apart from the lender's and its hold walks the whole task table; the 8-thread phases add a borrower with seven threads, half of them sleeping.
+
+| Phase | Clocks | Masked max | Masked in |
+| --- | ---: | ---: | --- |
+| hold key, before | 7,809 | 7,717 | `memset` of the hold record |
+| hold key, now | 4,906 | 4,813 | the input routing |
+| `GraphicsLend(1)`, which makes HOLD (new phase) | 20,394 | 20,220 | `task_owner_of`, in `task_prepare` |
+| hold save, 1 page, before | 4,953,534 | 15,888 | a `PagesAlloc` scan (G1-R3) |
+| hold save, 1 page, now | 5,435,869 | 13,460 to 16,377 | a `PagesAlloc` scan (G1-R3) |
+| hold save, 8-thread program (new) | 5,521,456 | 14,890 to 15,879 | a `PagesAlloc` scan (G1-R3) |
+| `GraphicsResume`, 1 page (new) | 5,145,778 | 5,006 | a copy step |
+| `GraphicsResume`, 8 threads (new) | 5,309,205 | 5,006 | a copy step |
+| `TaskKill` of the held 8-thread borrower (new) | 65,716 | 65,522 | task end, with the hold's drop |
+| `TaskKill` of a task that is not held (new) | 36,784 | 36,588 | task end |
+
+The spans under the pool scan, from a run of the bench tool that printed every span over 2,500 clocks in the lending phases (not kept in the tool):
+
+| Span | Before | Now |
+| --- | ---: | ---: |
+| The hold's walk of the task table, one lock | 10,518 | — |
+| A step of that walk, four entries, with up to four tasks to hold | — | 2,750 to 5,037 |
+| A copy step of the save | 5,1xx as a rule, 6,509 to 9,986 with an interrupt served at its end (512 words) | 3,077 as a rule, 3,591 to 5,996 (256 words) |
+| A copy step of the restore | not measured | 3,109 as a rule, 3,623 to 5,006 |
+| The end of `GraphicsResume`: registers, owner, the hold's drop | 32,015 (one lock; round 1's code under the new phase) | 3,495; then steps of at most 4,796 |
+
+A copy step that ends with an interrupt pending is measured together with that interrupt's handler, since interrupts never read as on in between: that adds about 2,900 clocks and once added 3,915. With 512 words such steps reached 9,986 clocks, over the 8,295-clock limit, and with 384 words 8,452; 256 words keeps the worst measured at 5,996.
+
+What is left over the limit in lending is not this task's code alone: the pool scan of `PagesAlloc` (G1-R3), `task_prepare` under the lock in `GraphicsLend(1)`, as in `TaskSpawn`, and task end, which is 36,588 clocks for any task and 65,522 for a held borrower of eight threads, whose hold is dropped inside it (a 64-entry walk and eleven `PagesFree`). All three are with Task 8.
+
+The other phases, before then now: idle 831,116 and 831,117; `cons32_putc` 750 and 755; `cons32_puts` 9,614 and 9,826 (masked 8,621 and 8,783); scroll 41,535 and 41,556; Print line 62,944 and 62,890 (masked 8,651 and 8,740); `ConPutAt` 986 and 984; `ConClear` 70,755 and 71,069 (masked 8,677 and 8,671); `ConResize` quiet 227,546 and 225,031, with the printer 479,981 and 480,072, 128x64/63 1,799,689 and 1,767,549; `ConCreatePixels` 12,269,373 and 11,845,089. No console path changed; the differences go both ways, as in the rounds before, and were not profiled. Boot to the first phase is 45,494,396 clocks against 44,822,727: the kernel grew again.
+
+**`make bench-lend`**, emulated edges, measured and never checked: buffered save 8,088,235 and restore 8,149,879 (0.51 s each); direct save 5,277,470 and restore 5,214,232 (0.33 s each). That is 5.7 % to 6.8 % more than fix round 1 (7,654,873, 7,705,514, 4,955,598 and 4,880,134): twice as many copy steps, each with its lock.
+
+**`make test-emulator-performance`**: duel 51.87 MHz, panel 49.18 MHz; the duel publishes 34 scenes in its window (36 after fix round 1), as the kernel grew again and boots later.
+
 ## 2026-11-29: breakpoints and the sampled profile in the batch loop (branch claude/sleepy-tharp-0d75a9)
 
 Breakpoints and a new default sampled profile run inside the C batch loop

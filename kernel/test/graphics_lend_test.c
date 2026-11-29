@@ -175,12 +175,7 @@ static void start_long_fill(void)
     for (uint32_t frames = 0; frames < 10 && !(*CONS32_RASTER_BUFFER_STATUS & 2u); frames++) {
         WaitFrame();
     }
-    *CONS32_BLIT_DST = (uint32_t)CONS32_HIRES_FRAMEBUFFER;
-    *CONS32_BLIT_DST_XY = 0;
-    *CONS32_BLIT_DST_STRIDE = 0;
-    *CONS32_BLIT_SIZE = CONS32_PACK_XY(1024, 768);
-    *CONS32_BLIT_COLOR = 0x21;
-    *CONS32_BLIT_START = CONS32_BLIT_FILL;
+    lend_fx_long_fill();
 }
 
 /* Review fix round 1, Important 2: the hold key during a borrow that still waits for the Blitter
@@ -208,6 +203,9 @@ static void settling_lender(void)
     settled_hold = waiting && borrowed == 1 && hold_of(task_get((uint32_t)child)) == NULL &&
                    TaskInfo(child, &info) == 0 && info.state != TASK_HELD;
     go = 1;
+    if (hold_of(task_get((uint32_t)child)) != NULL) {
+        TaskKill(child); /* a hold the gate should have refused: no wait for a held task */
+    }
     TaskWait(child);
     settle_returned = lend_fx_event(1000) == LEND_EVENT(LEND_RETURNED, child);
     TaskExit(0);

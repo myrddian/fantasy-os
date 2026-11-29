@@ -26,11 +26,13 @@ typedef struct GraphicsDisplay {
 #define HOLD_RUNS (HOLD_MEMORIES + 2u) /* and up to two 1024 x 768 pages */
 #define HOLD_REGISTERS 35u
 
-enum { HOLD_FREE, HOLD_SAVING, HOLD_HELD, HOLD_RESTORING };
+/* A hold's states. HOLD_ENDING is one that is over, whose tasks and runs the task that ended it
+ * still lets go in steps: no other path may resume, drop or reuse it. */
+enum { HOLD_FREE, HOLD_SAVING, HOLD_HELD, HOLD_RESTORING, HOLD_ENDING };
 
 /* One held borrower: the save of everything it could write (the save list of ADR 0028 A3), in a
  * pool run per memory, and the register words. abandoned is set when the borrower ends while a
- * save or a restore copies, and the copier then drops the hold. */
+ * save or a restore copies, and the copier then ends the hold. */
 typedef struct GraphicsHold {
     uint32_t state;
     volatile bool abandoned; /* read by the copier between steps, without the lock */
@@ -79,21 +81,29 @@ void lend_task_end(Task *task);
 bool graphics_hold_key(void);
 GraphicsHold *hold_of(const Task *borrower);
 bool hold_restoring(void);
+bool hold_live(void);
 GraphicsHold *hold_pending(void);
 void hold_save(GraphicsHold *h);
 
 /* graphics_worker.c: the save task, HOLD, which GraphicsLend starts and which ends once nothing
- * is lent or borrowed. */
+ * is lent, borrowed or held. */
 int32_t hold_worker_start(void);
 Task *hold_worker_task(void);
 void hold_worker_wake(void);
 void hold_drop(GraphicsHold *h);
+void hold_end(GraphicsHold *h);
 void hold_task_end(Task *task);
+
+/* graphics_group.c: the tasks a hold holds. */
+bool group_hold(GraphicsHold *h);
+void group_release(GraphicsHold *h);
+void group_release_in_steps(GraphicsHold *h);
 
 /* graphics_save.c, whose copies run in steps under the lock with interrupts on between, and
  * graphics_pages.c, the 1024 x 768 pages. */
 bool save_take_runs(GraphicsHold *h);
 void save_free_runs(GraphicsHold *h);
+void save_free_runs_in_steps(GraphicsHold *h);
 void save_capture_registers(GraphicsHold *h);
 void save_restore_registers(const GraphicsHold *h);
 bool save_copy(volatile uint32_t *to, const volatile uint32_t *from, uint32_t words,

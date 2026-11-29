@@ -678,7 +678,10 @@ $(eval $(call kernel_image,kernel-timing-test,$(KERNEL_CORE_SOURCES) \
                             $(wildcard tests/kernel/timing/*.c)))
 
 $(patsubst %.c,build/kernel-objs/%.o,$(wildcard tests/kernel/timing/*.c)): tests/kernel/timing/fixture.h
-$(eval $(call kernel_image,kernel-console-bench,$(KERNEL_CORE_SOURCES) tests/kernel/console_bench.c))
+$(eval $(call kernel_image,kernel-console-bench,$(KERNEL_CORE_SOURCES) tests/kernel/console_bench.c \
+                            tests/kernel/console_bench_hold.c))
+
+$(patsubst %.c,build/kernel-objs/%.o,$(wildcard tests/kernel/console_bench*.c)): tests/kernel/console_bench.h
 $(eval $(call kernel_image,kernel-selfhost,$(KERNEL_CORE_SOURCES) kernel/test/selfhost_main.c))
 $(eval $(call kernel_image,kernel-panic,$(KERNEL_CORE_SOURCES) tests/integration/kernel/panic_main.c))
 $(eval $(call kernel_image,kernel-sound-desktop,$(KERNEL_CORE_SOURCES) tests/integration/sound/desktop.HC))

@@ -22,7 +22,7 @@ static Mark marks[MARKS];
 static const uint32_t page_words[3] = {0, 1000, PAGE_LAST};
 static volatile uint32_t *const window = (volatile uint32_t *)CONS32_HIRES_FRAMEBUFFER;
 static volatile int32_t started, handle, with_job;
-volatile int32_t hold_fx_go, hold_fx_pages_ok, hold_fx_direct;
+volatile int32_t hold_fx_go, hold_fx_pages_ok, hold_fx_direct, hold_fx_blits;
 volatile uint32_t hold_fx_progress, hold_fx_job_pages;
 
 static void set_mark(uint32_t i, volatile uint32_t *at, uint32_t value)
@@ -117,7 +117,7 @@ static const uint32_t wait_list[] = {0x20000001u, 100000000u, 0x50000004u, 0, 0,
 
 /* The borrower: buffered pages, front 0xF... and draw 0xD..., or with hold_fx_direct the direct
  * store 0xD..., every mark, a graphics job, then it fills its draw page until told to check its
- * pages. */
+ * pages. With hold_fx_blits it writes no marks and keeps the Blitter filling the page instead. */
 static void filler(void)
 {
     const SeqConfig config = {wait_list, 3, NULL, 0, 0, SEQ_AUTH_GRAPHICS, 0, 0};
@@ -132,14 +132,18 @@ static void filler(void)
         wait_flip();
     }
     write_page(0xD0000000u);
-    for (uint32_t i = 0; i < MARKS; i++) {
+    for (uint32_t i = 0; i < MARKS && !hold_fx_blits; i++) {
         *marks[i].at = marks[i].value;
     }
     handle = with_job && seq_available() ? SeqOpen(&config) : 0;
     hold_fx_job_pages = handle > 0 ? seq_jobs[handle & 3].pages : 0u;
     started = 1;
     while (!hold_fx_go) {
-        window[PROGRESS_WORD] = hold_fx_progress++;
+        if (!hold_fx_blits) {
+            window[PROGRESS_WORD] = hold_fx_progress++;
+        } else if ((*CONS32_BLIT_STATUS & CONS32_BLIT_BUSY) == 0) {
+            lend_fx_long_fill(); /* so a hold finds the Blitter at work */
+        }
     }
     hold_fx_pages_ok = page_holds(0xD0000000u);
     if (!hold_fx_direct) {
@@ -181,6 +185,7 @@ void hold_fx_reset(bool job)
 {
     with_job = job;
     hold_fx_direct = 0;
+    hold_fx_blits = 0;
     hold_fx_job_pages = 0;
     started = 0;
     hold_fx_go = 0;

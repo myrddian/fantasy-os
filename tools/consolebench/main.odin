@@ -1,12 +1,12 @@
 package consolebench
 
 // The console benchmark (make bench-console). It runs build/kernel-console-bench.c32n, whose
-// KernelMain (tests/kernel/console_bench.c) runs each console operation a fixed number of times
-// and writes the phase's number to a RAM word first. The machine runs one clock edge at a time,
-// so each phase's clocks are exact, and so is the longest span in it with interrupts off, with the
-// NPC MASKED_SAMPLE clocks into it (0 for a shorter one), to find its code in the kernel's
-// symbols. Times
-// are given in clocks and in milliseconds at the nominal 16 MHz.
+// KernelMain (tests/kernel/console_bench.c, with the lending phases of console_bench_hold.c) runs
+// each console operation a fixed number of times and writes the phase's number to a RAM word
+// first. The machine runs one clock edge at a time, so each phase's clocks are exact, and so is
+// the longest span in it with interrupts off, with the NPC MASKED_SAMPLE clocks into it (0 for a
+// shorter one), to find its code in the kernel's symbols. Times are given in clocks and in
+// milliseconds at the nominal 16 MHz.
 
 import "core:encoding/endian"
 import "core:fmt"
@@ -17,7 +17,7 @@ import "cons32:simulator/machine"
 
 PHASE_WORD :: 0x1100
 PASSED :: 0x600d
-PHASES :: 14
+PHASES :: 20
 CLOCKS_PER_MS :: 16_000
 EDGE_LIMIT :: u64(4_000_000_000)
 MASKED_SAMPLE :: 3000 // clocks into a masked span at which its NPC is sampled, past kernel_lock
@@ -45,8 +45,14 @@ phases := [PHASES]Phase {
 	{"ConResize, printer running", 20, 0, 0, 0},
 	{"ConResize 128x64/63, printer", 20, 0, 0, 0},
 	{"ConCreatePixels 1024x768+free", 4, 0, 0, 0},
-	{"hold key (starts HOLD)", 1, 0, 0, 0},
+	{"hold key (readies HOLD)", 1, 0, 0, 0},
 	{"hold save, 1 page", 1, 0, 0, 0},
+	{"GraphicsLend(1), makes HOLD", 1, 0, 0, 0},
+	{"GraphicsResume, 1 page", 1, 0, 0, 0},
+	{"hold save, 8-thread program", 1, 0, 0, 0},
+	{"GraphicsResume, 8 threads", 1, 0, 0, 0},
+	{"TaskKill, held 8 threads", 1, 0, 0, 0},
+	{"TaskKill, a task not held", 1, 0, 0, 0},
 }
 
 main :: proc() {

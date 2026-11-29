@@ -17,7 +17,7 @@ static int32_t resume_begin(Task *task, GraphicsHold **out)
     Task *self = sched_current();
     GraphicsHold *h = hold_of(task);
 
-    if (h == NULL || h->lender != self || h->state == HOLD_RESTORING) {
+    if (h == NULL || h->lender != self || h->state == HOLD_RESTORING || h->state == HOLD_ENDING) {
         return KERR_INVALID;
     }
     if (h->state == HOLD_SAVING || graphics_owner() != self || lend_borrower() != NULL ||
@@ -34,17 +34,16 @@ static int32_t resume_begin(Task *task, GraphicsHold **out)
     return 0;
 }
 
-/* The registers last, then the borrower owns graphics, runs again and is shown. A borrower that
- * ended during the copy leaves the lender its display back and the call -4. A copy that lost
- * words leaves the borrower held with its save, the lender its display back and the call -5.
- * Called with the lock held. */
+/* The registers last, then the borrower owns graphics and is shown, and the hold ends: the
+ * caller lets its tasks run again (hold_end). A borrower that ended during the copy leaves the
+ * lender its display back, the hold ending and the call -4. A copy that lost words leaves the
+ * borrower held with its save, the lender its display back and the call -5. Called with the lock
+ * held. */
 static int32_t resume_finish(GraphicsHold *h)
 {
-    Task *b = h->borrower;
-
     if (h->abandoned) {
         lend_restore_lender();
-        hold_drop(h);
+        h->state = HOLD_ENDING;
         return KERR_INVALID;
     }
     if (h->refused != 0) {
@@ -57,9 +56,8 @@ static int32_t resume_finish(GraphicsHold *h)
     if (h->sound != NULL) {
         sound_resume(h->sound);
     }
-    lend_again(b, sched_current());
-    hold_drop(h);
-    sched_preempt();
+    lend_again(h->borrower, sched_current());
+    h->state = HOLD_ENDING;
     return 0;
 }
 
@@ -89,6 +87,9 @@ int32_t GraphicsResume(int32_t task)
     kernel_lock();
     result = resume_finish(h);
     kernel_unlock();
+    if (result != KERR_IO) {
+        hold_end(h);
+    }
     DeviceFaultStrict((uint32_t)strict);
     return result;
 }

@@ -52,6 +52,11 @@ bool test_hold_lossy(void);
 bool test_hold_kill_saving(void);
 bool test_hold_kill_restoring(void);
 bool test_hold_lender_ends_saving(void);
+bool test_hold_kill_frame_wait(void);
+bool test_hold_kill_blit_wait(void);
+bool test_hold_after_lend_off(void);
+bool test_hold_group(void);
+bool test_lend_lender_ends_reserved(void);
 
 bool test_input_calls(void);
 bool test_input_queue(void);

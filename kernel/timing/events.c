@@ -202,3 +202,42 @@ void event_task_end(Task *task)
         sound_waiter = NULL;
     }
 }
+
+static bool listed(const Task *list, const Task *task)
+{
+    while (list != NULL && list != task) {
+        list = list->next;
+    }
+    return list != NULL;
+}
+
+/* The list task waits on: EVENT_WAIT_FRAME, EVENT_WAIT_BLIT, or 0 for neither. A waiter must be
+ * made ready by its list's interrupt alone, since the lists use the ready-queue link. */
+uint32_t event_waiting(const Task *task)
+{
+    if (listed(frames, task)) {
+        return EVENT_WAIT_FRAME;
+    }
+    return listed(blits, task) ? EVENT_WAIT_BLIT : 0u;
+}
+
+/* Whether list is whole: at most every task once, each blocked (or held while blocked), and
+ * the tail at its end. */
+static bool list_sound(Task *const *list, Task *const *tail)
+{
+    Task *const *at = list;
+
+    for (uint32_t n = 0; *at != NULL; n++) {
+        if (n == TASK_CAPACITY || !task_blocked(*at)) {
+            return false;
+        }
+        at = &(*at)->next;
+    }
+    return at == tail;
+}
+
+/* A check for the tests: both wait lists are whole. */
+bool event_lists_sound(void)
+{
+    return list_sound(&frames, frame_tail) && list_sound(&blits, blit_tail);
+}

@@ -4,16 +4,20 @@
 
 /* The save of a held borrower (ADR 0028 §3 and A3, spec/abi/kernel-v6.md#the-save-list): every
  * graphics memory and register it could write, copied into a pool run per memory and back. The
- * copies run in MOVEW steps of SAVE_STEP_WORDS under the lock, about 5,100 clocks on the device
- * path, with interrupts on between steps. A word that a device refuses, as a Copper bank before
- * the vertical blank that frees it, is tried again after a frame, and one still refused after
- * SAVE_TRIES frames is counted: the save then ends the borrower, and a restore leaves it held. */
+ * copies run in MOVEW steps of SAVE_STEP_WORDS under the lock, with interrupts on between steps.
+ * A step is about 3,100 clocks, at 12 a word on the device path. An interrupt that came during a
+ * step is served the moment the step ends, before interrupts read as on again, which makes the
+ * longest measured span about 6,000 clocks (make bench-console); a step of 384 words measured up
+ * to 8,452 that way. A word that a device refuses, as a Copper bank before the vertical blank
+ * that frees it, is tried again after a frame, and one still refused after SAVE_TRIES frames is
+ * counted: the save then ends the borrower, and a restore leaves it held. */
 
-#define SAVE_STEP_WORDS 512u
+#define SAVE_STEP_WORDS 256u
 #define SAVE_TRIES 8u  /* frames a refused step is retried for */
 #define SAVE_FRAMES 8u /* frames a buffered mode or a flip is waited for */
 #define PAGE_BYTES (1024u * 768u)
 #define VIDEO_RENDER_BUSY 1u
+#define DRAIN_LOG_MS 1000u /* a drain this long is logged */
 
 typedef struct SaveMemory {
     volatile uint32_t *at;
@@ -127,6 +131,20 @@ void save_free_runs(GraphicsHold *h)
     }
 }
 
+/* The same with each run freed under the lock on its own, for a hold that is ending. Called
+ * without the lock. */
+void save_free_runs_in_steps(GraphicsHold *h)
+{
+    for (uint32_t i = 0; i < HOLD_RUNS; i++) {
+        kernel_lock();
+        if (h->runs[i] != 0) {
+            PagesFree(h->runs[i], run_pages(h, i));
+            h->runs[i] = 0;
+        }
+        kernel_unlock();
+    }
+}
+
 /* Called with the lock held, before the release clears the Copper selects and buffered modes. */
 void save_capture_registers(GraphicsHold *h)
 {
@@ -224,10 +242,12 @@ bool save_memories(GraphicsHold *h, bool restore)
 
 /* Sleeps until no ended graphics sequencer job drains. A job ended with STOP drains once its
  * STOP and any Blitter entry it started have retired, which the Blitter's own bound limits, so
- * the wait is not bounded here: a copy must not start while a job can still write. */
+ * the wait is not bounded here: a copy must not start while a job can still write. A drain that
+ * lasts DRAIN_LOG_MS is a sequencer fault, so it is named once on the caller's console instead of
+ * being a silent wait. */
 void save_wait_drained(void)
 {
-    for (;;) {
+    for (uint32_t waited = 0;; waited += MS_PER_TICK) {
         bool draining;
 
         kernel_lock();
@@ -236,7 +256,10 @@ void save_wait_drained(void)
         if (!draining) {
             return;
         }
-        TaskSleep(10);
+        if (waited == DRAIN_LOG_MS) {
+            Print("graphics: a sequencer job has not drained in %u ms; still waiting\n", waited);
+        }
+        TaskSleep(MS_PER_TICK);
     }
 }
 

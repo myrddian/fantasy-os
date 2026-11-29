@@ -46,10 +46,11 @@ int32_t GraphicsLend(int32_t on)
     return result;
 }
 
-/* Whether the save task is still needed: a screen is lent or borrowed. */
+/* Whether the save task is still needed: a screen is lent or borrowed, or a borrower is held,
+ * whose resume lends the screen again whatever GraphicsLend has said since. */
 bool lend_active(void)
 {
-    return lending != NULL || borrower != NULL;
+    return lending != NULL || borrower != NULL || hold_live();
 }
 
 /* Queues the type-9 event, subtype and flags in event, with task's id, for the lender. */
@@ -73,7 +74,9 @@ static void start_borrower(void)
  * It is -6, changing nothing, while a graphics sequencer job drains, while a GraphicsResume
  * restores a held borrower, or while another borrow is under way. Otherwise the borrow is
  * reserved for task, the lender's graphics sequencer jobs end, as its claim does, and the borrow
- * sleeps until they have drained. GRAPHICS_RELEASE then cancels the lender's Blitter queue,
+ * sleeps until they have drained. A lender that ends during that sleep takes the reservation with
+ * it, since by then another task may own the screen: -6, and the caller's next GraphicsAcquire
+ * finds what is true then. GRAPHICS_RELEASE then cancels the lender's Blitter queue,
  * Copper lists, buffered modes and flips, and the borrow sleeps until the Blitter is idle before
  * it gives the borrower its start. Until then the hold key leaves the borrow alone. */
 int32_t lend_borrow(Task *task)
@@ -89,6 +92,13 @@ int32_t lend_borrow(Task *task)
     settling = true;
     seq_task_hold(from, SEQ_AUTH_GRAPHICS);
     save_wait_drained(); /* sleeps with the lock held, as any kernel wait */
+    if (graphics_owner() != from) {
+        borrower = NULL; /* the lender ended meanwhile, and its end released the screen */
+        borrow_lender = NULL;
+        settling = false;
+        hold_worker_wake();
+        return KERR_BUSY;
+    }
     graphics_capture(&lent);
     vcon_seq_cancel();
     *CONS32_GRAPHICS_RELEASE = 1;

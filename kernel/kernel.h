@@ -214,6 +214,7 @@ int console_vprint(const char *fmt, va_list ap);
 
 /* task.c: control blocks, spawn and exit. */
 extern KTaskEntry kernel_task_table[TASK_CAPACITY];
+extern uint32_t task_made; /* the count of tasks task_prepare has made, read under the lock */
 void task_init(void);
 int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int32_t priority,
                      uint32_t heap_pages, const TaskArgs *args, Task **out);
@@ -273,7 +274,7 @@ void sound_task_end(Task *task);
 bool sound_hold(const Task *task);
 void sound_resume(Task *task);
 void graphics_task_end(Task *task);
-bool graphics_hold_worker(int32_t id); /* graphics_hold.c: a hold's save task, which no kill ends */
+bool graphics_hold_worker(int32_t id); /* graphics_worker.c: the save task, which no kill ends */
 void input_task_end(Task *task);
 
 /* fs.c: the file system lock. An ending task gives it up, and a kill of its owner waits. It also

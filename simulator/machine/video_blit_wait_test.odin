@@ -152,3 +152,40 @@ blitter_destination_waits_for_store_movew_and_mover :: proc(t: ^testing.T) {
 		wait_expect_data(t, state, kind)
 	}
 }
+
+// The MCP step_microinstruction contract (README): each step completes one microinstruction,
+// even the one whose STORE waits 4,000-odd edges on the Blitter's destination lock.
+@(test)
+step_microinstruction_completes_a_blitter_wait :: proc(t: ^testing.T) {
+	system: Machine
+	if !testing.expect(t, init(&system)) {
+		return
+	}
+	defer destroy(&system)
+	b := Builder{}
+	wait_program(&b, 0)
+	image := finish(&b)
+	defer delete(image)
+	if !testing.expect(t, load_native(&system, image)) {
+		return
+	}
+	state := &system.devices[0]
+	signal_buffered(t, state)
+	signal_start(t, state, 2)
+
+	longest: u64
+	for _ in 0..<1000 {
+		step := step_microinstruction(&system)
+		if step.state.phase == .Halted {
+			break
+		}
+		testing.expect_value(t, step.retired, u64(1))
+		testing.expect_value(t, step.state.fault, cpu.Fault.None)
+		longest = max(longest, step.clocks)
+	}
+	testing.expect_value(t, inspect(&system).phase, cpu.Phase.Halted)
+	// One step held the whole wait, past the 256-clock cap that applies to other steps.
+	testing.expectf(t, longest > MAX_CLOCKS_PER_MICROINSTRUCTION, "longest step %d clocks", longest)
+	testing.expect_value(t, signal_peek(state, 0x0cc), u32(0))
+	wait_expect_data(t, state, 0)
+}

@@ -69,7 +69,7 @@ list_tools :: proc(call: Reply, desktop: bool) -> bool {
 		{"machine_reset", "Restore the boot microprogram and reset the CPU and volatile devices.", empty},
 		{"cpu_inspect", "Read CPU state, flags, 16 words of each scratchpad and native stack state.", empty},
 		{"run_clocks", "Run up to the requested number of clock edges, stopping at halt or fault.", clocks},
-		{"step_microinstruction", "Run through one microinstruction retirement, halt or fault.", empty},
+		{"step_microinstruction", "Run through one microinstruction retirement, halt or fault, waits included.", empty},
 		{"input_push", "Queue one guest input event word at the current edge.", word},
 		{"mailbox_send", "Place one word in the guest's inbound mailbox.", word},
 		{"mailbox_receive", "Consume one word from the guest's outbound mailbox.", empty},
@@ -159,7 +159,7 @@ call_tool :: proc(server: ^Server, call: Reply, params: json.Object) -> bool {
 		case "cpu_inspect":
 			return cpu_inspect(system, call)
 		case "step_microinstruction":
-			return run_result(call, machine.step_micro(system))
+			return run_result(call, machine.step_microinstruction(system))
 		case "console_read":
 			return console_read(system, call)
 		case "mailbox_receive":

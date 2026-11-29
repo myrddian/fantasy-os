@@ -120,6 +120,10 @@ bool lisp_probe_binding_name(LispWorld *, LispFrame *, LispValue);
 void lisp_release_binding_names(LispFrame *);
 void lisp_binding_step(LispWorld *, LispProcess *, LispFrame *);
 void lisp_loop_step(LispWorld *, LispProcess *, LispFrame *);
+/* FRAME_LOOP mode bits. A stand-in runs a REPL loop in place of its compiled form (eval.c) and
+ * reports what the compiled loop reports: its count error and every value of its result form. */
+#define LISP_LOOP_COUNTED 1u
+#define LISP_LOOP_STAND_IN 2u
 LispValue lisp_native_dolist_next(LispWorld *, LispFrame *, uint32_t, uint32_t, uint32_t);
 void lisp_begin_splice(LispWorld *, LispFrame *);
 void lisp_splice_step(LispWorld *, LispFrame *);

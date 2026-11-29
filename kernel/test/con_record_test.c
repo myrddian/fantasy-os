@@ -119,9 +119,9 @@ static uint32_t serial_of(int32_t id)
     return id >= 1 && id <= VCON_CAPACITY ? record_of_info()->entries[id - 1].serial : 0;
 }
 
-/* Asks for count events on console id of serial through the request slot, as the host does, waits
- * a tick and returns what the kernel left in count, or -100 when done did not follow. */
-static int32_t request_of(int32_t id, uint32_t serial, const uint32_t *events, uint32_t count)
+/* Asks for count events on console id of serial through the request slot, as the host does, the
+ * sequence last, and returns that sequence. */
+static uint32_t ask(int32_t id, uint32_t serial, const uint32_t *events, uint32_t count)
 {
     volatile ConRequest *q = &record_of_info()->request;
     uint32_t sequence = q->done + 1u;
@@ -134,6 +134,16 @@ static int32_t request_of(int32_t id, uint32_t serial, const uint32_t *events, u
         q->events[i] = events[i];
     }
     q->sequence = sequence;
+    return sequence;
+}
+
+/* ask, then waits a tick and returns what the kernel left in count, or -100 when done did not
+ * follow. */
+static int32_t request_of(int32_t id, uint32_t serial, const uint32_t *events, uint32_t count)
+{
+    volatile ConRequest *q = &record_of_info()->request;
+    uint32_t sequence = ask(id, serial, events, count);
+
     ticks(1);
     return q->done == sequence ? (int32_t)q->count : -100;
 }
@@ -171,41 +181,70 @@ bool test_con_record_request(void)
     return pool_used() == used;
 }
 
+static const uint32_t six[6] = {
+    CHAR('1'), CHAR('2'), CHAR('3'), CHAR('4'), CHAR('5'), CHAR('6'),
+};
+
 static void waiter(void)
 {
     TaskSleep(100000);
 }
 
+/* A new console whose foreground task, stored at task, sleeps without reading, so its queue keeps
+ * what is pushed. Returns its id just after a tick, or 0. */
+static int32_t waiting_console(int32_t *task)
+{
+    int32_t id = ConCreate(20, 4);
+
+    if (id <= VCON_SYSTEM || ConChildren(id) != 0) {
+        return 0;
+    }
+    *task = TaskSpawnFn(&waiter, "waiter", TASK_INTERACTIVE, 0);
+    if (*task <= 0 || ConChildren(0) != 0) {
+        return 0;
+    }
+    ticks(2);
+    return id;
+}
+
 /* A request of 6 events is pushed 4 a tick: it is not done after one tick, and is after two. */
 bool test_con_record_request_ticks(void)
 {
-    static const uint32_t six[6] = {
-        CHAR('1'), CHAR('2'), CHAR('3'), CHAR('4'), CHAR('5'), CHAR('6'),
-    };
     volatile ConRequest *q = &record_of_info()->request;
     uint32_t used = pool_used();
-    int32_t id = ConCreate(20, 4);
-    uint32_t sequence = q->done + 1u;
+    int32_t task = 0;
+    int32_t id = waiting_console(&task);
+    uint32_t sequence;
     bool after_one;
-    int32_t task;
-    uint32_t i;
 
-    CHECK(id > VCON_SYSTEM && ConChildren(id) == 0);
-    task = TaskSpawnFn(&waiter, "waiter", TASK_INTERACTIVE, 0);
-    CHECK(task > 0 && ConChildren(0) == 0);
-    ticks(2);
-    q->id = (uint32_t)id;
-    q->serial = serial_of(id);
-    q->count = 6;
-    for (i = 0; i < 6; i++) {
-        q->events[i] = six[i];
-    }
-    q->sequence = sequence;
+    CHECK(id != 0);
+    sequence = ask(id, serial_of(id), six, 6);
     ticks(1);
     after_one = q->done != sequence;
     ticks(2);
     CHECK(TaskKill(task) == 0 && TaskWait(task) == -1 && ConFree(id) == 0);
     CHECK(after_one && q->done == sequence && q->count == 6u);
+    return pool_used() == used;
+}
+
+/* A console freed after the first tick of a request of 6 ends the request at the next tick, with
+ * the 4 events pushed until then in count, and the 2 left pushed nowhere. */
+bool test_con_record_request_freed(void)
+{
+    volatile ConRequest *q = &record_of_info()->request;
+    uint32_t used = pool_used();
+    int32_t task = 0;
+    int32_t id = waiting_console(&task);
+    uint32_t sequence;
+    bool after_one;
+
+    CHECK(id != 0);
+    sequence = ask(id, serial_of(id), six, 6);
+    ticks(1);
+    after_one = q->done != sequence;
+    CHECK(TaskKill(task) == 0 && TaskWait(task) == -1 && ConFree(id) == 0);
+    ticks(2);
+    CHECK(after_one && q->done == sequence && q->count == 4u);
     return pool_used() == used;
 }
 

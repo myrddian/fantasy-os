@@ -82,6 +82,7 @@ static const KTest tests[] = {
     { "con_record_request", &test_con_record_request },
     { "con_record_swap", &test_con_record_swap },
     { "con_record_request_ticks", &test_con_record_request_ticks },
+    { "con_record_request_freed", &test_con_record_request_freed },
     { "mem_queries", &test_mem_queries },
     { "pages_take", &test_pages_take },
     { "pages_run_limit", &test_pages_run_limit },

@@ -108,7 +108,14 @@ void con_record_update(int32_t id)
 /* Pushes up to EVENTS_PER_TICK more of the request's events in order, as ConPush would, from
  * the taken-th on. Returns false once the request is over: all its events pushed, one refused, or
  * its console gone, which leaves the result in count. A request costs a tick for every 4 of its
- * events, so a tick that carries one adds only a few pushes to its span with interrupts off. */
+ * events, which bounds what a tick that carries one adds to its span with interrupts off: up to
+ * about 13,042 clocks, the one exception to the 8,295-clock limit (ruling G1-R7).
+ *
+ * A request of more than 4 events is read again from the slot on each of its ticks: its id,
+ * count, serial and events are the host's words, not copies. That is safe because the host
+ * writes the slot only while the sequence equals done, so the words are frozen from the tick
+ * that first sees the request to the one that sets done, and only then does the kernel write
+ * its result over count. */
 static bool push_request(volatile ConRequest *r)
 {
     int32_t id = (int32_t)r->id;

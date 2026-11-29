@@ -76,6 +76,7 @@ bool test_con_record_entries(void);
 bool test_con_record_request(void);
 bool test_con_record_swap(void);
 bool test_con_record_request_ticks(void);
+bool test_con_record_request_freed(void);
 bool test_mem_queries(void);
 
 bool test_pages_take(void);

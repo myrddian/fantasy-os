@@ -65,3 +65,33 @@ console_record_refuses_an_entry_being_written :: proc(t: ^testing.T) {
 	_, error, _ := read_console_record(&system)
 	testing.expect_value(t, error, Console_Error.Updating)
 }
+
+// A record lives in guest RAM, so any word of it may be wrong: an entry whose kind, size, ring
+// top, grid or live addresses are out of range, misaligned or outside RAM is refused before
+// anything is read through it.
+@(test)
+console_record_refuses_an_entry_out_of_range :: proc(t: ^testing.T) {
+	system: Machine
+	if !testing.expect(t, init(&system)) {
+		return
+	}
+	defer destroy(&system)
+	entry :: RECORD + 12 + 48
+	end := u32(system.ram_bytes)
+	cases := [?][2]u32 {
+		{entry, 3}, // no such kind
+		{entry + 8, 129}, // wider than a console can be
+		{entry + 12, 0}, // no rows
+		{entry + 16, end - 12}, // a grid of 16 bytes that ends past RAM
+		{entry + 20, end - 8}, // live words that end past RAM
+		{entry + 20, CONSOLE + 2}, // live words off a word boundary
+		{entry + 24, end}, // a change counter outside RAM
+		{CONSOLE, 2}, // a ring top that is not a row
+	}
+	for c in cases {
+		put_record(t, &system, 4)
+		put(t, &system, c[0], c[1])
+		_, error, _ := read_console_record(&system)
+		testing.expectf(t, error == .Bad_Record, "word %08x = %08x gave %v", c[0], c[1], error)
+	}
+}

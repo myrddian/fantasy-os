@@ -118,6 +118,10 @@ This extends ADR 0011 (MCP records), ADR 0013 and ADR 0017 (graphics ownership),
   - shown flag;
   - surface address and surface size.
 - **Updating it.** The kernel updates an entry with its sequence word written last, as for the crash record, so the host never reads a half-written entry.
+- **As built** (*clarifications*, GUI G1 Task 2; `spec/abi/kernel-v6.md#the-console-record` has the layout):
+  - The ring top, the cursor and the change counter move with every character, so an entry holds the addresses of those words in the kernel's console object, not copies. The host reads them while the machine is stopped, and nothing is copied as a console is printed on (ruling G1-R5).
+  - Each entry and the request slot also carry the console's serial, so a request never reaches a console made at the same id after the host read the record.
+  - The tick pushes at most 4 of a request's events, so a request of 16 takes 4 ticks. Such a tick may keep interrupts off for about 13,042 clocks, the one exception to the 8,295-clock limit, and only while an MCP host is sending (ruling G1-R7).
 - **The request slot.** The record ends with one slot for host requests: a sequence word, a done word, a console id, a count and up to 16 events. The kernel's timer tick pushes a pending request with `ConPush`'s rules and then sets done to the sequence. This makes the record writable by the host, an extension of ADR 0011, which so far allowed only reads (*ruling*).
 - **New MCP tools:**
 

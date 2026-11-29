@@ -216,7 +216,7 @@ console_send :: proc(system: ^machine.Machine, call: Reply, arguments: json.Obje
 		chunk := events[start:min(start + machine.CONSOLE_EVENTS, len(events))]
 		taken, failure := send_chunk(system, record, entry, chunk, clocks)
 		if failure != "" {
-			return tool_error(call, fmt.tprintf("%s, after %d events were pushed", failure, pushed))
+			return tool_error(call, fmt.tprintf("%s; the requests before it pushed %d events", failure, pushed))
 		}
 		pushed += taken
 		if taken < len(chunk) {
@@ -226,7 +226,11 @@ console_send :: proc(system: ^machine.Machine, call: Reply, arguments: json.Obje
 	return tool_result(call, struct { pushed: int }{pushed})
 }
 
-// Writes one request and runs clocks in steps until the kernel's tick takes it, at most clocks.
+// Writes one request and runs clocks in steps until the kernel's ticks have taken it, at most
+// clocks. The kernel takes 4 events a tick, so a request that runs out of clocks, or that a halt,
+// fault or breakpoint cuts short, may be partly pushed: it stays pending in the slot, the kernel
+// finishes it when the machine next runs, and taken is 0 because the slot gives no count until
+// then.
 send_chunk :: proc(
 	system: ^machine.Machine,
 	record: machine.Console_Record,
@@ -248,12 +252,13 @@ send_chunk :: proc(
 			return int(count), ""
 		}
 		if ran >= clocks {
-			return 0, fmt.tprintf("The kernel did not take the request within %d clocks", clocks)
+			return 0, fmt.tprintf("The kernel did not finish the request within %d clocks: it stays pending, " +
+				"and the kernel pushes the rest of its events as the machine runs", clocks)
 		}
 		result, reason := machine.run_until(system, min(SEND_STEP_CLOCKS, clocks - ran))
 		ran += u32(result.clocks)
 		if reason != .Budget {
-			return 0, "The machine halted, faulted or hit a breakpoint before the kernel took the request"
+			return 0, "The machine halted, faulted or hit a breakpoint before the kernel finished the request"
 		}
 	}
 }

@@ -4,7 +4,8 @@
 # real kernel. From SHELL, `VCON mcp` (tests/kernel/programs/vcon.c) makes console A with an LS
 # listing and console B with a MORE that waits: console_list lists them, console_cells reads A's
 # listing while console_read still shows SHELL, and console_send ends the MORE with a q. Sends to
-# a console with no foreground and to a free id end without hanging. frame_read reads the
+# a console with no foreground and to a free id end without hanging, and a send that runs out of
+# clocks leaves its request pending until the kernel's ticks finish it. frame_read reads the
 # composed RGB and the raster indices of /DEMO/GFXPANEL's panel, and the composed glyph over
 # the glyph plane that GLYPHS (tests/integration/graphics/glyphs.c) leaves shown.
 set -eu
@@ -44,6 +45,11 @@ result() {
     jq -c -s "map(select(.id == 2000 + $1))[0].result.structuredContent" "$out"
 }
 
+# message N: tool call 2000 + N's text, which for a tool error says why.
+message() {
+    jq -r -s "map(select(.id == 2000 + $1))[0].result.content[0].text" "$out"
+}
+
 # Three hundred character events, as one JSON array.
 many=$(jq -c -n '[range(300) | 117440512 + 97]')
 
@@ -58,7 +64,11 @@ call console_send '{"id":3,"text":"q"}'
 call console_cells '{"id":10}'
 clocks "$STEP_CLOCKS"
 screen
-run_session '[4, 6]'
+call console_send '{"id":1,"text":"aaaaa","clocks":1}'
+call console_send '{"id":1,"text":"a"}'
+clocks "$STEP_CLOCKS"
+call console_send '{"id":1,"text":"a"}'
+run_session '[4, 6, 7, 8]'
 
 expect 1 '/> run /BIN/TST/VCON mcp' 'all(.[]; . != "SHELL")'
 result 1 | jq -e '
@@ -73,6 +83,11 @@ result 2 | jq -e '.w == 80 and .h == 30 and (.lines | length) == 30 and (.lines 
 result 3 | jq -e '.pushed == 0' >/dev/null || fail "console_send to a console without a reader: $(result 3)"
 result 5 | jq -e '.pushed == 1' >/dev/null || fail "console_send q: $(result 5)"
 expect 2 'VCON A 2 size 4800 listing 1 changed 1' '.[0] == "VCON B 3 push 0 more 0"'
+# One clock is not a tick, so the 5-event request stays pending and the next send is refused.
+# Once clocks have run, the kernel has finished it and the slot takes a request again.
+message 7 | grep -q 'did not finish the request within 1 clocks' || fail "console_send out of clocks: $(message 7)"
+message 8 | grep -q 'earlier request still waits' || fail "console_send on a pending request: $(message 8)"
+result 9 | jq -e '.pushed == 1' >/dev/null || fail "console_send after the pending request: $(result 9)"
 
 # The panel: (320, 300) to (383, 363) lies inside its fill of colour 1, 3282b8.
 start panel

@@ -223,14 +223,19 @@ Each entry, by byte offset within it:
   whose sequence differs from done. It pushes the first count events, at most 16, in order with
   `ConPush`'s rules: only key, character and pointer types, and each queued for the console's
   foreground task, or dropped with a full queue or no foreground task. It pushes at most 4 a
-  tick, so the tick's span with interrupts off grows by a few pushes, and a request of 16 takes
-  4 ticks. It stops at the first event refused. It does not check the owner, as the host is not
+  tick, so a request of 16 takes 4 ticks. It stops at the first event refused. It does not check the owner, as the host is not
   a task. It then stores the number pushed in count, or FFFFFFFC (-4) for an id that names no
   console or a console whose serial is not the request's, one made at that id since the host
   read the record. Last it sets done to the sequence. A console freed during the request ends it
   with the number pushed until then.
 - A request of up to 4 events costs one tick, and one of 16 four. MCP `console_send` splits
   longer text into requests of 16 and stops at the first that pushed fewer than it asked.
+- **Interrupts.** A tick that services a request pushes up to 4 events with interrupts off, and
+  may keep them off for up to about 13,042 clocks (measured with 4 pushes that each wake a
+  reader, [perf log](../../docs/research/perf-log.md)). This happens only while an MCP host is
+  sending, when the host runs the machine in steps and no real-time guarantee holds. It is the
+  one exception to the 8,295-clock limit on spans with interrupts off; a tick with no request
+  waiting adds one compare and stays inside the limit.
 
 ## Exports
 

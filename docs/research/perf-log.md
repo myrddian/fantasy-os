@@ -574,6 +574,25 @@ The other phases, before then now: idle 831,117 and 853,001; `cons32_putc` 755 a
 
 **Run-length budgets.** The test kernel's run grows from about 945 M to about 990 M clocks of its 1,200 M cap. The no-disk boot of `tests/integration/kernel.sh` now ends at about 45.2 M clocks, so its 45 M budget became 50 M.
 
+## 2026-11-30: GUI G1, Task 6 fix round 1 (branch gui-g1)
+
+The review found that the bench measured only the cheap case (the owner's console was console 1 and already shown), and ruling G1-R20 asks the rescue key to end the owner's graphics sequencer jobs first. The key now only ends the jobs; the timer tick enters text mode once they have drained, and the tick after shows the console. Ctrl+Alt+F12 writes the display back in the key, and the next tick shows the owner's console. The bench's switching phases (`tests/kernel/console_bench_switch.c`) now put the owner on a console of its own, as a GUI's is, and add a borrower on a third console. Each phase but the last lasts 40 ms, so its clocks are mostly sleep and its masked maximum covers the ticks that follow the key. Each bench was run on its own; before is 29b8a0d.
+
+| Phase | Masked max, all in the key (first build of this round) | Masked max, in steps (now) |
+| --- | ---: | ---: |
+| Ctrl+Alt+F1, owner on its own console, shown | 10,563 | 5,386 |
+| Ctrl+Alt+F12 back to that console | 7,443 | 5,412 |
+| Ctrl+Alt+F1 while a borrower has the screen | 10,945 | 6,114 |
+| Ctrl+Alt+F12 over that borrower, which readies HOLD (the key alone; the save is phase 13) | 8,778 | 6,359 |
+
+So 29b8a0d's 7,697 held only for a console shown again. With a different console shown, the two record updates and the old console's aim took the key over the 8,295-clock limit.
+
+The other phases, against 29b8a0d: idle 853,001 and 853,393; `cons32_putc` 763 and 763; `cons32_puts` 9,630 and 9,647; Print line 63,380 and 63,130; `ConPutAt` 1,000 and 1,000; `ConClear` 70,875 and 71,086; `ConResize` 128x64/63 1,863,871 and 1,767,378 (the layout-dependent value again); `ConCreatePixels` 12,269,120 and 11,869,010; the hold key 5,347 and 5,531 (masked 5,257 and 5,441); `GraphicsResume, 1 page` masked 8,787 and 5,060, the step-and-tick coincidence of the last entry gone with this layout. The idle phase's +2.6 % in the last entry (831,117 to 853,001) is the same kind of build-to-build move: it runs the handlers only, none of which this task changed, and was not profiled.
+
+`make bench-lend`, measured: a buffered save of 8,085,141 edges and a restore of 7,876,625 (`make test-lend`'s line).
+
+**Run-length budgets.** The test kernel's run is now about 1,028 M of its 1,200 M clock cap (one more test). The boot budget of `tests/integration/kernel/symbols.sh` went from 45 M to 50 M clocks, as `kernel.sh`'s did: the kernel image grew past it.
+
 ## 2026-11-29: breakpoints and the sampled profile in the batch loop (branch claude/sleepy-tharp-0d75a9)
 
 Breakpoints and a new default sampled profile run inside the C batch loop

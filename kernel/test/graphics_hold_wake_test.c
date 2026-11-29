@@ -116,8 +116,10 @@ static bool hold_until_struck(int32_t child)
         lend_fx_hold_key();
         for (uint32_t waited = 0; waited < 3000 && !struck && !held; waited += 10) {
             TaskSleep(10);
-            held = !struck && TaskInfo(child, &info) == 0 && info.state == TASK_HELD &&
-                   hold_of(task_get((uint32_t)child))->state == HOLD_HELD;
+            const GraphicsHold *h = hold_of(task_get((uint32_t)child));
+
+            held = !struck && TaskInfo(child, &info) == 0 && info.state == TASK_HELD && h != NULL &&
+                   h->state == HOLD_HELD;
         }
         if (struck) {
             return true;

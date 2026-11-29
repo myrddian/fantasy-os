@@ -71,6 +71,7 @@ static const KTest tests[] = {
     { "console_switch_tall", &test_console_switch_tall },
     { "console_switch_borrower", &test_console_switch_borrower },
     { "console_switch_borrow", &test_console_switch_borrow },
+    { "console_switch_pinned", &test_console_switch_pinned },
     { "input_calls", &test_input_calls },
     { "input_queue", &test_input_queue },
     { "input_console_wake", &test_input_console_wake },

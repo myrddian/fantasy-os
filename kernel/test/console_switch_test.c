@@ -32,6 +32,7 @@ void switch_fx_key(uint32_t scancode)
     input_queue_put(KEY_RELEASE | SCANCODE_LALT);
     input_queue_put(KEY_RELEASE | SCANCODE_LCTRL);
     kernel_unlock();
+    TaskSleep(30); /* the timer ticks that take a key's later steps over a graphics owner */
 }
 
 void switch_fx_function(int32_t n)

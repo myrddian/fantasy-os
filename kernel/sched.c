@@ -1,5 +1,6 @@
 #include "timing.h"
 
+#include "console_switch.h"
 #include "seq_internal.h"
 #include "vcon.h"
 
@@ -228,6 +229,7 @@ static void tick(void)
 #endif
     vcon_repaint_step(); /* a row of a repaint that no running call finishes */
     con_record_tick();
+    console_switch_tick();
     slice_left--;
 #if !__CONS32_PROFILE__
     if (slice_left == 0) {

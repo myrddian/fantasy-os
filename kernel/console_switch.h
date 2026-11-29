@@ -13,8 +13,16 @@
 bool console_switch_key(uint32_t scancode);
 
 /* Gives the owner its display back before the screen changes hands (a borrow or a resume), so
- * what the lending code keeps is the owner's own display. Does nothing unless switched. */
-void console_switch_leave(void);
+ * what the lending code keeps is the owner's own display, and drops a pending key. True unless
+ * RASTER was refused, which leaves the text console shown; true at once when not switched. */
+bool console_switch_leave(void);
+
+/* Whether the owner may not start graphics sequencer jobs: a text console is shown over its
+ * display, or a key waits for its ended jobs to drain (ruling G1-R20). */
+bool console_switch_holds_jobs(void);
+
+/* From the timer tick: finishes a key that waited for the owner's ended jobs to drain. */
+void console_switch_tick(void);
 
 /* Forgets the kept display when its owner ends: the release then writes the next display, and
  * the text palette stays. */

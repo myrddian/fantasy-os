@@ -1,6 +1,7 @@
 #include "console_switch.h"
 
 #include "graphics_lend.h"
+#include "seq_internal.h"
 #include "vcon.h"
 
 /* Console switching (ADR 0028 Amendment 1 §A1, spec/abi/kernel-v6.md#console-switching), from
@@ -98,16 +99,38 @@ static bool leave_text(void)
     return true;
 }
 
-void console_switch_leave(void)
+/* The steps the timer tick takes after a key over graphics, a tick each, so no interrupt does all
+ * of a key's work (spec/abi/kernel-v6.md#console-switching): pending is the text console a key
+ * asked for, whose entry waits for the owner's ended jobs to drain, and show_id a console to show
+ * next, its bottom rows when show_bottom is set. Each belongs to the owner that was the graphics
+ * owner at the key, and is dropped if another task owns the screen by then. */
+static int32_t pending;
+static Task *pending_owner;
+static int32_t show_id;
+static bool show_bottom;
+static Task *show_owner;
+
+static void forget_steps(void)
 {
-    if (kept.kept) {
-        leave_text();
-    }
+    pending = 0;
+    show_id = 0;
+}
+
+bool console_switch_leave(void)
+{
+    forget_steps();
+    return !kept.kept || leave_text();
 }
 
 void console_switch_end(void)
 {
     kept.kept = false;
+    forget_steps();
+}
+
+bool console_switch_holds_jobs(void)
+{
+    return kept.kept || pending != 0;
 }
 
 bool console_switch_palette(int32_t index, uint32_t rgb)
@@ -119,40 +142,106 @@ bool console_switch_palette(int32_t index, uint32_t rgb)
     return true;
 }
 
-/* Ctrl+Alt+F1 to F9: shows console id, keeping a graphics owner's display first. A console that
- * does not exist, or a display that is changing hands, leaves everything as it is. */
-static void show_text(int32_t id)
+static void show_later(int32_t id, bool bottom, Task *owner)
+{
+    show_id = id;
+    show_bottom = bottom;
+    show_owner = owner;
+}
+
+/* Shows console id, if it still exists, its bottom rows when bottom is set; a console shown
+ * already is left as it is unless its view changes. */
+static void show_console(int32_t id, bool bottom)
 {
     VConsole *c = vcon_get(id);
 
-    if (c == NULL) {
-        return;
+    if (c != NULL && bottom) {
+        vcon_show_bottom(c);
+    } else if (c != NULL && !c->shown) {
+        vcon_show(c);
     }
-    if (graphics_owner() != NULL && !kept.kept && (display_busy() || !enter_text())) {
-        return;
-    }
-    vcon_show_bottom(c);
 }
 
-/* Ctrl+Alt+F12: false, so the key goes on as any other, with no graphics owner. Otherwise the
- * owner gets its display back if a text console was shown, its console is shown, and a borrower
- * is held (graphics_hold_key), which gives the lender the screen once the save is made. When a
- * sequencer job refuses RASTER, nothing changes and the key may be pressed again. */
+/* Enters text mode for the pending key once nothing the owner started can still refuse RASTER:
+ * its graphics jobs, which the key ended, have drained, and the display is not changing hands.
+ * The console is shown at the next tick. */
+static void enter_pending(void)
+{
+    if (graphics_owner() != pending_owner) {
+        pending = 0;
+        return;
+    }
+#if __CONS32_PROFILE__
+    if (seq_graphics_draining()) {
+        return;
+    }
+#endif
+    if (!display_busy() && enter_text()) {
+        show_later(pending, true, pending_owner);
+        pending = 0;
+    }
+}
+
+/* From the timer tick: one step of a key over graphics. */
+void console_switch_tick(void)
+{
+    if (pending != 0) {
+        enter_pending();
+    } else if (show_id != 0) {
+        int32_t id = show_id;
+
+        show_id = 0;
+        if (graphics_owner() == show_owner && (!show_bottom || kept.kept)) {
+            show_console(id, show_bottom);
+        }
+    }
+}
+
+/* Ctrl+Alt+F1 to F9: shows console id. Without a graphics owner, or with text already shown over
+ * it, that is all, at once. Over a graphics owner's display the key ends the owner's graphics
+ * sequencer jobs, as a borrow does, so none can refuse RASTER, and refuses it new ones until
+ * Ctrl+Alt+F12 (ruling G1-R20); the timer tick then enters text mode, as soon as the ended jobs
+ * have drained, and the tick after shows the console. A console that does not exist, or a display
+ * that is changing hands, leaves everything as it is. */
+static void show_text(int32_t id)
+{
+    Task *owner = graphics_owner();
+
+    if (vcon_get(id) == NULL) {
+        return;
+    }
+    if (owner == NULL || kept.kept) {
+        show_id = 0;
+        show_console(id, true);
+        return;
+    }
+    if (pending == 0 && display_busy()) {
+        return;
+    }
+#if __CONS32_PROFILE__
+    seq_task_hold(owner, SEQ_AUTH_GRAPHICS);
+#endif
+    pending = id;
+    pending_owner = owner;
+}
+
+/* Ctrl+Alt+F12: false, so the key goes on as any other, with no graphics owner. Otherwise a
+ * pending key is dropped, the owner gets its display back if a text console was shown and may
+ * start graphics jobs again, a borrower is held (graphics_hold_key), which gives the lender the
+ * screen once the save is made, and the owner's console is shown at the next tick. While text is
+ * shown the owner has no graphics job that could refuse RASTER; were it refused, nothing changes
+ * and the key may be pressed again. */
 static bool show_graphics(void)
 {
     Task *owner = graphics_owner();
-    VConsole *console;
 
     if (owner == NULL) {
         return false;
     }
-    if (kept.kept && !leave_text()) {
+    if (!console_switch_leave()) {
         return true;
     }
-    console = vcon_of_task(owner);
-    if (!console->shown) {
-        vcon_show(console);
-    }
+    show_later(vcon_of_task(owner)->id, false, owner);
     if (lend_borrower() != NULL) {
         graphics_hold_key();
     }

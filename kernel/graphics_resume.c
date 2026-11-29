@@ -25,7 +25,9 @@ static int32_t resume_begin(Task *task, GraphicsHold **out)
         seq_graphics_draining()) {
         return KERR_BUSY;
     }
-    console_switch_leave(); /* the caller's own display is what it gets back */
+    if (!console_switch_leave()) {
+        return KERR_BUSY; /* the caller's display would not come back: nothing has changed */
+    }
     seq_task_hold(self, SEQ_AUTH_GRAPHICS);
     h->state = HOLD_RESTORING;
     lend_capture();

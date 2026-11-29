@@ -9,7 +9,8 @@
 #define SCANCODE_F12 69u
 #define TEXT_GREY 0x00AAAAAAu /* text palette entry 7 */
 
-/* Ctrl+Alt+F1 to F12 for scancode, pressed and released, as the input interrupt routes them. */
+/* Ctrl+Alt+F1 to F12 for scancode, pressed and released, as the input interrupt routes them,
+ * then 30 ms for the timer ticks that finish a key over a graphics owner. */
 void switch_fx_key(uint32_t scancode);
 
 /* Ctrl+Alt+F<n>, for n from 1 to 9. */

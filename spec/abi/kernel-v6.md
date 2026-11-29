@@ -279,9 +279,9 @@ Ctrl+Alt+F12 is SDL scancode 69 pressed while a Ctrl key (224 or 228) and an Alt
 any queue, holds the borrower and gives the screen back to the lender. With no borrower it shows
 the graphics console ([console switching](#console-switching)), and with no graphics owner at all
 it reaches the shown console as any key does. A text console shown over the borrower is left
-first, so what HOLD saves is the borrower's own display. The input routing cannot copy the save, and making a task there would keep
-interrupts off for its whole set-up, so `GraphicsLend(1)` makes a kernel task named `HOLD`, at
-system priority, and the key only readies it: about 5,300 clocks with interrupts off, measured
+first, so what HOLD saves is the borrower's own display. The input routing cannot copy the
+save, and making a task there would keep interrupts off for its whole set-up, so `GraphicsLend(1)` makes a kernel task named `HOLD`, at
+system priority, and the key only readies it: about 5,400 clocks with interrupts off, measured
 by `make bench-console`. HOLD sleeps until a hold waits for it and ends once nothing is lent or
 borrowed and no borrower is held: a held borrower keeps it, so that after `GraphicsLend(0)` and
 a `GraphicsResume` the key still holds that borrower again. `TaskKill` refuses it with -4. It
@@ -454,17 +454,31 @@ queued as usual.
   glyph plane, region table, Copper selects, presentation registers and every graphics memory
   stay as they are, and the owner keeps running and drawing, unseen. The later keys F1 to F9 only
   show another console.
-- **Ctrl+Alt+F12** writes MODE, RASTER and the 16 entries back, shows the owner's console, and
-  then holds a borrower if one has the screen. MODE and RASTER are written back only while they
+- **The owner's sequencer jobs (ruling G1-R20).** A graphics sequencer job that draws on a raster
+  page, or holds the glyph plane, refuses any change of RASTER, and the rescue key must always
+  work. So the first key over graphics ends the owner's jobs with graphics authority, as a borrow
+  does ([the sequencer while lent](#the-sequencer-while-lent)): their handles give -4. Until
+  Ctrl+Alt+F12, `SeqOpen` refuses the owner any new job with graphics authority with -6, so
+  nothing can refuse the RASTER write that gives the display back. Ended jobs do not continue:
+  after Ctrl+Alt+F12 the owner opens new ones, as after a hold.
+- **In steps.** The key itself only ends the jobs. The timer tick then keeps the display and
+  enters text mode, once the ended jobs have drained (a STOPped job retires within its Blitter
+  entry's bound), and the next tick shows the console. Ctrl+Alt+F12 writes the display back and
+  holds a borrower in the key, and the next tick shows the owner's console. A step whose owner
+  is no longer the graphics owner by then is dropped. So each piece keeps interrupts off on its
+  own, in the key or in a tick, and the switch takes one to a few ticks of 10 ms.
+- **Ctrl+Alt+F12** writes MODE, RASTER and the 16 entries back, holds a borrower if one has the
+  screen, and lets the owner start graphics jobs again; its console is shown at the next tick. MODE and RASTER are written back only while they
   still hold text mode, so an owner that wrote them itself meanwhile keeps its own values.
 - **What the owner sees.** Nothing tells it: the switch is the user's, and the owner's register
   reads show raster 0 and MODE 1 meanwhile. LIBGFX's routing checks then report a conflict for
   flips and presents until the display is back. `PaletteSet` of entries 0 to 15 by the owner
   goes to the kept entries, which Ctrl+Alt+F12 writes, and returns 0; the owner's own stores to
   those entries, MODE or RASTER do reach the screen.
-- **A refused RASTER.** A graphics sequencer job that draws on a raster page refuses a change of
-  RASTER. The keys write it with refusals flagged for the write, and a refused write leaves the
-  display as it was, still graphics or still text: the key may be pressed again.
+- **A refused RASTER.** The writes are made with refusals flagged, never trapping. Entering text
+  waits, a tick at a time, until RASTER is taken. While text is shown no job of the owner can
+  refuse it; should the write back still be refused, Ctrl+Alt+F12 changes nothing and may be
+  pressed again, and a borrow or a `GraphicsResume` returns -6, changing nothing.
 - **While the screen changes hands** — a borrow before it gives the borrower its start, a hold
   that saves and a `GraphicsResume` that restores — the keys F1 to F9 change nothing over
   graphics. A borrow and a `GraphicsResume` first give the owner its display back, and an
@@ -475,10 +489,11 @@ queued as usual.
   cursor, scrolls and resizes follow that view while it is shown, and a cursor above it is not
   displayed. `ConShow`, and every other show, keeps the top-left view of kernel v5. A pixel
   console shows its text grid.
-- **Timing.** The keys are a few register writes and a console show, in the input interrupt, so
-  nothing is done in steps: `make bench-console` measures at most about 7,700 clocks with
-  interrupts off for the key that shows text over graphics, and about 5,200 for the one that
-  gives the display back, each with Ctrl, Alt and the key drained in the same interrupt.
+- **Timing.** `make bench-console` measures each key over graphics, with Ctrl, Alt and the key
+  drained in one interrupt and the ticks that follow, for the owner on a console of its own, as a
+  GUI is: at most about 5,400 clocks with interrupts off for Ctrl+Alt+F1 and for Ctrl+Alt+F12,
+  about 6,100 for Ctrl+Alt+F1 over a borrower and about 6,400 for Ctrl+Alt+F12 over it. Doing the
+  whole switch in the key measured up to 10,945 (GUI G1 Task 6 fix round 1, perf-log).
 
 ## DiskFree
 

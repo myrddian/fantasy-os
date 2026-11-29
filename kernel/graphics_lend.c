@@ -88,10 +88,12 @@ int32_t lend_borrow(Task *task)
         seq_graphics_draining()) {
         return KERR_BUSY;
     }
+    if (!console_switch_leave()) {
+        return KERR_BUSY; /* the lender's display would not come back: nothing has changed */
+    }
     borrower = task;
     borrow_lender = from;
     settling = true;
-    console_switch_leave(); /* so the lender's own display is what step 2 keeps */
     seq_task_hold(from, SEQ_AUTH_GRAPHICS);
     save_wait_drained(); /* sleeps with the lock held, as any kernel wait */
     if (graphics_owner() != from) {

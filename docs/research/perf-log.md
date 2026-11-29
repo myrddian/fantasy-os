@@ -201,3 +201,11 @@ Snapshot v15 with ABI 18, the LIBGFX Blitter v2 calls, the kernel's task-end reg
 | Compose with four remapped regions (identity 735,145) | — | — | 767,333 |
 
 The CPU edges are a hand-packed native program from load to HALT: ten register stores for the expand, and for a queue one MOVEW of the descriptors from RAM into scratch plus the BLIT_QUEUE store, about 11.5 edges per descriptor word, so 138 per entry. LIBGFX's `gfx_queue_add` costs more per entry, because it clips and stores each word; this bench does not measure it. The host column ticks the devices once per edge with nothing sampled in between, so it is mostly the per-edge tick cost, about 5 ns, not the Blitter's own work, and the machine's quiet-edge window skips most of these edges in a real run. Four remapped panes cost about 32 µs, 4 %, over the identity compose.
+
+## 2026-11-29: Blitter v2, after the final fix wave (branch blitter-v2)
+
+The final review's fixes: LIBGFX applies its logic mode on the CPU paths too (ruling B-R18), BLIT_QUEUE_CONTROL bit 0 is one-shot (ruling B-R19), and the tests and texts the review asked for. The emulator gains one register write when a queue starts waiting. LIBGFX's replace-mode spans keep their path behind one mode test. No change is expected. Each bench was run on its own.
+
+**Emulator** (`make test-emulator-performance`), one run: duel 39.50 MHz with p99 frame work 7.55 ms, panel 40.28 MHz with 6.89 ms. Both are within the spread of the Task 6 entry.
+
+**Video** (`make bench-video`), host nanoseconds: `compose_ns` 743,833, `copper_compose_ns` 779,604, `render_ns` 3,019,250, `blit_ns` 214,062 for 1,579,040 edges, `glyph_off_compose_ns` 754,541 and `glyph_on_compose_ns` 1,285,979, all within spread. The Blitter v2 cases are unchanged in edges: the expand 890,912 Blitter edges and 132 CPU edges (5,728,292 ns), 1,000 lines 149,334 and 138,425 (831,625 ns), 200 icons 476,800 and 27,725 (2,462,000 ns). Four remapped regions composed in 787,374 ns against 754,021 for the identity table, about 4 % more, as before.

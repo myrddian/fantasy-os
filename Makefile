@@ -1171,7 +1171,8 @@ build/kernel-profile-task.o: tests/integration/kernel/profile-task.HC $(KERNEL_H
 build/kernel-profile-task: build/kernel-profile-task.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ build/kernel-profile-task.o
 
-test-kernel-timing: build/kernel-timing-test.c32n build/kernel-timing-upper-test.c32n build/libcons32.a $(MACHINE_SOURCES) \
+test-kernel-timing: build/kernel-timing-test.c32n build/kernel-timing-upper-test.c32n \
+                    build/libcons32.a $(MACHINE_SOURCES) \
                     build/memory-demo.c32u build/pairs-demo.c32n
 	$(ODIN) test tests/timing $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/timing-test
 

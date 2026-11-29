@@ -31,7 +31,7 @@ The video block grows into `F005C100–F005C1FF` (*ruling*: `F005C000–F005C0FF
 | `104` | BLIT_END_XY | R/W | Line end point, signed X bits 15:0 and Y bits 31:16 |
 | `108` | BLIT_QUEUE | R/W | Scratch address of the first queue descriptor. A write starts the queue |
 | `10C` | BLIT_QUEUE_CONTROL | R/W | Bit 0: start the next queue write at the next vertical blank instead of at once |
-| `110` | BLIT_QUEUE_STATUS | R | Bit 0 running, bits 7:4 the result of the entry that stopped it, bits 31:16 entries completed |
+| `110` | BLIT_QUEUE_STATUS | R | Bit 0 running (also while waiting), bit 1 waiting for vertical blank, bit 2 cancelling, bits 7:4 the result of the entry that stopped it, bits 31:16 entries completed |
 
 ### 2. Operations
 
@@ -73,15 +73,19 @@ A queue is a chain of 12-word descriptors in graphics scratch. Each descriptor h
 | 11 | Address of the next descriptor, or 0 for the end |
 
 **Running a queue.**
-- A BLIT_QUEUE write starts it at once if the Blitter is idle. If the Blitter is busy, the write records result 1 in BLIT_QUEUE_STATUS and starts nothing.
+- A BLIT_QUEUE write starts it at once if the Blitter is idle. If the Blitter is busy, the write records result 1 in BLIT_QUEUE_STATUS and starts nothing. An address that is not a word-aligned scratch address with room for the whole descriptor is refused as a bad value.
 - With BLIT_QUEUE_CONTROL bit 0 set, the start instead waits for the next vertical blank. The flip is serviced first, so a queue can draw the next frame into the newly free draw page without the CPU.
-- The Blitter reads each descriptor on the edge after the previous entry retires. Each descriptor read costs 48 edges, 24 16-bit transfers, added to that entry's BLIT_EDGES.
-- Each entry is admitted under the START rules.
+- **The fetch** (*ruling* B-R2', replacing B-R2). The Blitter reads the 12 descriptor words in order as 24 16-bit halves at 2 edges each, half `h` in the tick of fetch edge `2h + 1`. Fetch edge 0 is the write's edge, the vertical-blank edge, or the edge after the previous entry retires. A CPU write to a half takes effect only if it lands no later than that half's read edge, bus before tick. There is no descriptor lock, and only the running entry's locks apply.
+- On the last fetch edge, each entry is admitted under the START rules, and its BLIT_EDGES is 48 plus the operation's edges. The operation then counts down, so the fetch's 48 edges are added to that entry's BLIT_EDGES.
+- **Descriptors load the argument registers** (*ruling* B-R11). Words 0–9 are written into BLIT_SRC through BLIT_END_XY when the entry is admitted, and the CPU can read them back. They stay loaded after the queue ends.
 
 **Ending a queue.**
-- A refused entry stops the queue with its result in BLIT_QUEUE_STATUS.
+- A refused entry stops the queue with its result in BLIT_QUEUE_STATUS. It costs no edges beyond its fetch.
+- A descriptor that a register write would refuse is invalid: COLOR above 255, a reserved MODE bit, a START outside 1–5, or a next address that is neither 0 nor a descriptor address. It stops the queue with result 7 and loads nothing (*ruling* B-R11).
 - Interrupt source 7 is raised once, when the queue ends or stops, not after every entry.
-- GRAPHICS_RELEASE and task-end restore cancel a running or pending queue after the current entry retires.
+- GRAPHICS_RELEASE and task-end restore cancel a running or pending queue after the current entry retires. A waiting queue, or one between entries or in a fetch, ends at once.
+
+**BUSY** (*rulings* B-R3 and B-R11). BLIT_STATUS BUSY and status bit 0 stay set from the accepted write to the queue's end, including while it waits for vertical blank and through every fetch, so `BlitWait` returns only at the queue's end. While a queue only waits, SUBMIT and flips are still allowed. The exact edges are in [peripherals v11](../../spec/devices/mmio-v11.md#queue).
 
 The CPU writes descriptors with MOVEW ([ADR 0029](0029-fast-block-operations.md)). A whole frame's chrome, icons and copies then costs the CPU tens of edges per entry and one interrupt.
 

@@ -161,19 +161,26 @@ A descriptor is *invalid* when word 7 is above 255, word 8 has a reserved BLIT_M
 **Starting.** A BLIT_QUEUE write of a value that is not a descriptor address changes nothing and is refused as shown under [Refusals](#refusals). Otherwise:
 
 - **While the Blitter is busy**, which is while BLIT_STATUS BUSY is set, including while another queue runs or waits, the write sets the result field of BLIT_QUEUE_STATUS to 1 and changes nothing else. It starts nothing and raises nothing.
-- **Otherwise the write is accepted.** BLIT_QUEUE takes the address, and BLIT_QUEUE_STATUS becomes running, with result 0 and count 0. With BLIT_QUEUE_CONTROL bit 0 clear, the first entry is admitted in the bus transaction of the write, as a START is. With bit 0 set, the queue *waits*: status bit 1 is set and the first entry is admitted in the video tick of the next vertical-blank edge, after that edge has published a ready scene and serviced eligible flips ([v5 ordering](mmio-v5.md#same-edge-ordering-and-reset), step 3). So a queue can draw into the draw page that the flip has just freed, and a descriptor that names the draw-page window reaches the new draw page. The vertical-blank edge counts as the first entry's first edge.
+- **Otherwise the write is accepted.** BLIT_QUEUE takes the address, and BLIT_QUEUE_STATUS becomes running, with result 0 and count 0. With BLIT_QUEUE_CONTROL bit 0 clear, the first descriptor's fetch starts in the video tick of the write's own edge. With bit 0 set, the queue *waits*: status bit 1 is set, and the fetch starts in the video tick of the next vertical-blank edge, after that edge has published a ready scene and serviced eligible flips ([v5 ordering](mmio-v5.md#same-edge-ordering-and-reset), step 3). So a queue can draw into the draw page that the flip has just freed, and a descriptor that names the draw-page window reaches the new draw page.
 
-**Admitting an entry.** On its admission edge the Blitter reads the whole descriptor at the next descriptor address (ruling B-R2):
+**The fetch** (ruling B-R2'). A descriptor is read through the Blitter's scratch port as 24 16-bit halves in address order, two edges each, over 48 *fetch edges* numbered `k = 0 … 47`. Fetch edge 0 is the edge on which the fetch starts: the write's edge, the vertical-blank edge, or the edge after the previous entry retires.
+
+- Half `h`, the 16 bits at byte `2h` of the descriptor, is read in the video tick of fetch edge `k = 2h + 1`. So word `i` has its low half read on fetch edge `4i + 1` and its high half on fetch edge `4i + 3`.
+- The bus transaction of an edge comes before its video tick. A CPU write to a half therefore takes effect for this fetch if it is committed in the bus transaction of that half's read edge or earlier, and has no effect on this fetch if it comes later. A word written whole between its two read edges gives the old low half and the new high half.
+- The descriptor area is not locked, and no Blitter lock applies during a fetch: only the running entry's locks ever apply.
+- During a fetch BLIT_REMAINING is 0 and BLIT_EDGES keeps its previous value. BUSY stays set.
+
+**Admitting an entry.** In the video tick of fetch edge 47, after its last half, the fetched descriptor is admitted:
 
 1. An invalid descriptor stops the queue with result 7. It changes no register.
-2. Otherwise words 0–9 are loaded into the registers in the table, which the CPU then reads back, and the entry is admitted under the [v5 START rules](mmio-v5.md#admission-and-timing) and the rules of this document with operation word 10, except that the queue's own busy state never gives result 1. BLIT_STATUS records the entry's result as for a START.
-3. A refused entry, results 2–6, stops the queue with that result. It takes no edges.
-4. An accepted entry takes `BLIT_EDGES = 48 + C` edges, where `C` is the edge count of its operation alone: the 48 edges are the descriptor read of 24 16-bit transfers. BLIT_EDGES and BLIT_REMAINING report the entry's total. An entry whose operation is empty (`C = 0`) still takes 48 edges and holds no locks. Every other entry holds the locks of its operation from its admission edge until the bus transaction of its completion edge, as a START does, and only the running entry's locks apply.
+2. Otherwise words 0–9 are loaded into the registers in the table, where the CPU then reads them back, and the entry is admitted under the [v5 START rules](mmio-v5.md#admission-and-timing) and the rules of this document with operation word 10, except that the queue's own busy state never gives result 1. BLIT_STATUS records the entry's result as for a START. The registers keep the loaded values after the queue ends.
+3. A refused entry, results 2–6, stops the queue with that result. It costs no edges beyond its fetch.
+4. An accepted entry sets `BLIT_EDGES = 48 + C`, where `C` is the edge count of its operation alone, and `BLIT_REMAINING = C`. Its operation counts down on the `C` edges after fetch edge 47, holding its locks from fetch edge 47 until the bus transaction of its completion edge, as a START's do. An entry whose operation is empty (`C = 0`) retires on fetch edge 47 and holds no locks.
 5. The next descriptor address becomes word 11.
 
-The descriptor area is not locked. A CPU write to a later descriptor takes effect if it lands before that descriptor's admission edge, and a running entry whose destination is scratch can also rewrite later descriptors.
+A running entry whose destination is scratch can rewrite later descriptors, which are read only when their own fetch comes.
 
-**Retiring.** An entry retires in the video tick of edge `admission + BLIT_EDGES − 1`, as a blit does, and the count in BLIT_QUEUE_STATUS grows by one, modulo 2^16. If the next descriptor address is 0, or the queue is cancelling, the queue ends on that edge with result 0. Otherwise the next entry is admitted in the video tick of the following edge, so the entries follow each other with no idle edge, and a queue of entries `E1 … En` that all retire takes exactly `E1 + … + En` edges from its first admission edge. A chain may loop back to an earlier descriptor, and then the queue runs until it is cancelled or an entry is refused.
+**Retiring.** An entry retires in the video tick of fetch edge `47 + C`, and the count in BLIT_QUEUE_STATUS grows by one, modulo 2^16. If the next descriptor address is 0, or the queue is cancelling, the queue ends on that edge with result 0. Otherwise the next descriptor's fetch edge 0 is the following edge, so the entries follow each other with no idle edge, and a queue of entries `E1 … En` that all retire takes exactly `E1 + … + En` edges from the first fetch edge. A chain may loop back to an earlier descriptor, and then the queue runs until it is cancelled or an entry is refused.
 
 **Ending.** A queue ends when its last entry retires, when an entry is refused or invalid, or when it is cancelled. Interrupt source 7 rises once, in the tick or bus transaction in which the queue ends, and not when an entry retires inside a queue. A single START outside a queue still raises source 7 per blit as in [v10](mmio-v10.md#blitter-signalling).
 
@@ -181,12 +188,12 @@ The descriptor area is not locked. A CPU write to a later descriptor takes effec
 
 **Cancelling.** GRAPHICS_RELEASE, which the kernel writes at [task end](../abi/kernel-v6.md#graphics-task-end), cancels the queue:
 
-- A waiting queue, or a running one with no entry in flight, ends in the bus transaction of the release, with result 0.
+- A waiting queue, or a running one with no entry in flight, ends in the bus transaction of the release, with result 0. A fetch in progress is abandoned and nothing of it is loaded.
 - A running queue with an entry in flight sets status bit 2. The entry keeps its work, its locks and its schedule and retires as usual, and then the queue ends with result 0. No later entry is admitted.
 
 Either way source 7 rises once, when the queue ends.
 
-For example, a queue of two 64 × 64 fills of the draw page, written on edge `q` with BLIT_QUEUE_CONTROL clear, admits its first entry on edge `q` with BLIT_EDGES 4,688 (4,640 + 48). That entry retires in the tick of edge `q + 4,687`, the second is admitted in the tick of edge `q + 4,688` and retires in the tick of edge `q + 9,375`, which ends the queue with count 2 and sets PENDING bit 7. BUSY is clear after that tick.
+For example, take a queue of two 64 × 64 fills of the draw page, written on edge `q` with BLIT_QUEUE_CONTROL clear. The first fetch runs on edges `q … q + 47`. Its last tick admits the first fill with BLIT_EDGES 4,688 (4,640 + 48) and BLIT_REMAINING 4,640. That fill retires in the tick of edge `q + 4,687`. The second fetch runs on edges `q + 4,688 … q + 4,735`, and the second fill retires in the tick of edge `q + 9,375`, which ends the queue with count 2 and sets PENDING bit 7. BUSY is clear after that tick. A CPU write to the second descriptor's DST_XY, word 3, on edge `q + 4,701` changes both of its halves, one on edge `q + 4,702` changes only Y, its high half, and one on edge `q + 4,704` or later changes neither.
 
 ### Queue status
 
@@ -202,7 +209,7 @@ BLIT_QUEUE_STATUS is read-only.
 | 15:8 | Reserved, reads 0 |
 | 31:16 | Entries completed by the current or last queue, modulo 2^16 |
 
-**Hardware.** The queue is a small descriptor-fetch state machine in front of the register file. It reads the 24 halfwords of a descriptor through the Blitter's existing scratch port and adds no bus master and no memory port.
+**Hardware.** The queue is a small descriptor-fetch state machine in front of the register file: a 6-bit fetch-edge counter, a 12-word descriptor buffer and an address register. It reads the 24 halves of a descriptor through the Blitter's existing scratch port and adds no bus master and no memory port.
 
 ## Refusals
 
@@ -222,4 +229,15 @@ BLIT_MODE, BLIT_END_XY, BLIT_QUEUE and BLIT_QUEUE_CONTROL are read and write, so
 
 ## Reset and device state
 
-Reset clears BLIT_MODE, BLIT_END_XY and the queue registers, and ends no queue because none can run. The device state array does not grow: BLIT_MODE occupies video word 41, BLIT_END_XY video word 42, BLIT_QUEUE video word 43, BLIT_QUEUE_CONTROL video word 44, BLIT_QUEUE_STATUS video word 45, exactly as it reads, and the next descriptor address video word 46, all previously reserved and zero. The admitted operation's logic mode travels in bits 5:4 of the internal active-command word, beside the operation in bits 2:0, the colour in bits 15:8 and, for expand, the source bit shift `s` in bits 18:16, so that a snapshot taken during a blit can check BLIT_EDGES. An active line has no source, so its active source word is zero and its active source offset and stride words hold the admitted start and end points. Its active destination offset, stride and size are the extent: offset zero, the page width and the page size for a draw page, or the resolved raw rectangle, which must fit its region. Validation walks the stepper over those end points to recompute `U`, `P` and BLIT_EDGES. State validation refuses a stored BLIT_MODE that a bus write would refuse, and an active blit whose stored BLIT_EDGES does not equal the cost of its operation and mode. Queue state validation requires: BLIT_QUEUE_CONTROL at most 1; BLIT_QUEUE zero or a descriptor address; a status with its reserved bits clear and result at most 7, waiting only while running, and cancelling only while running and not waiting; a next address of zero when no queue runs, a descriptor address while one waits, and zero or a descriptor address while one runs; while a queue waits, no blit in flight; while one runs with no entry in flight, a nonzero next address and no cancel; and while one runs with an entry in flight, BLIT_EDGES equal to 48 plus the cost of the active operation, or exactly 48 with every active word zero for an empty entry. BLIT_EDGES may be at most 2,365,520, the longest operation plus a descriptor read. Snapshots and the C and Odin ABI keep their v14 and ABI 17 contracts in this revision, and the format that carries BLIT_MODE is defined with the rest of Blitter v2.
+Reset clears BLIT_MODE, BLIT_END_XY and the queue registers, and ends no queue because none can run. The device state array does not grow: BLIT_MODE occupies video word 41, BLIT_END_XY video word 42, BLIT_QUEUE video word 43, BLIT_QUEUE_CONTROL video word 44, BLIT_QUEUE_STATUS video word 45, exactly as it reads, the address of the descriptor being fetched or fetched next video word 46, the number of fetch edges completed (0–47) video word 47, and the descriptor buffer video words 48–59, word `i` of the descriptor in word `48 + i`, all previously reserved and zero. The admitted operation's logic mode travels in bits 5:4 of the internal active-command word, beside the operation in bits 2:0, the colour in bits 15:8 and, for expand, the source bit shift `s` in bits 18:16, so that a snapshot taken during a blit can check BLIT_EDGES. An active line has no source, so its active source word is zero and its active source offset and stride words hold the admitted start and end points. Its active destination offset, stride and size are the extent: offset zero, the page width and the page size for a draw page, or the resolved raw rectangle, which must fit its region. Validation walks the stepper over those end points to recompute `U`, `P` and BLIT_EDGES. State validation refuses a stored BLIT_MODE that a bus write would refuse, and an active blit whose stored BLIT_EDGES does not equal the cost of its operation and mode. Queue state validation requires:
+
+- BLIT_QUEUE_CONTROL at most 1, and BLIT_QUEUE zero or a descriptor address;
+- a status with its reserved bits clear and result at most 7, waiting only while running, and cancelling only while running and not waiting;
+- a next address of zero when no queue runs, a descriptor address while one waits, and zero or a descriptor address while one runs;
+- fetch progress below 48, and with `p` edges completed, every buffer half `h ≥ p / 2`, rounded down, zero;
+- no fetch progress unless a queue runs, does not wait and has no entry in flight;
+- while a queue waits, no blit in flight;
+- while one runs with no entry in flight, which is between entries or during a fetch, a nonzero next address and no cancel;
+- while one runs with an entry in flight, BLIT_EDGES equal to 48 plus the cost of the active operation, and BLIT_REMAINING at most that cost.
+
+A snapshot taken during a fetch therefore restores the partly filled buffer and continues on the same edge. BLIT_EDGES may be at most 2,365,520, the longest operation plus a descriptor read. Snapshots and the C and Odin ABI keep their v14 and ABI 17 contracts in this revision, and the format that carries BLIT_MODE is defined with the rest of Blitter v2.

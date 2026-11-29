@@ -100,16 +100,48 @@ static void queue_valid_checks_entry_edges(uint8_t *state)
     video_write(state, VIDEO_BLIT_QUEUE_STATUS, 0x20001);
     assert(cons32_devices_valid(state) == 0);
 
-    /* An empty entry is the descriptor read alone and has no active operation. */
-    video_extension_write(state, VIDEO_BLIT_EDGES, 48);
-    video_extension_write(state, VIDEO_BLIT_REMAINING, 48);
+    /* The fetch is over before the operation counts down: at most its 160 edges remain. */
+    video_extension_write(state, VIDEO_BLIT_EDGES, 208);
+    video_extension_write(state, VIDEO_BLIT_REMAINING, 161);
     assert(cons32_devices_valid(state) == 0);
-    for (uint32_t word = VIDEO_BLIT_ACTIVE_SRC; word <= VIDEO_BLIT_ACTIVE_COMMAND; word++) {
-        video_extension_write(state, (enum video_extension_word)word, 0);
-    }
+    video_extension_write(state, VIDEO_BLIT_REMAINING, 160);
     assert(cons32_devices_valid(state) == 1);
-    video_extension_write(state, VIDEO_BLIT_EDGES, 47);
+    video_write(state, VIDEO_BLIT_QUEUE_FETCH, 3); /* No fetch while an entry is in flight. */
     assert(cons32_devices_valid(state) == 0);
+    video_write(state, VIDEO_BLIT_QUEUE_FETCH, 0);
+}
+
+static void buffer_put(uint8_t *state, uint32_t index, uint32_t value)
+{
+    video_write(state, (enum video_word)(VIDEO_BLIT_QUEUE_BUFFER + index), value);
+}
+
+/* After 5 fetch edges, halves 0 and 1 (word 0) have been read and every other half is zero. */
+static void queue_valid_checks_fetch_progress(uint8_t *state)
+{
+    static const BadQueueWord invalid[] = {
+        {VIDEO_BLIT_QUEUE_FETCH, 48},
+        {(enum video_word)(VIDEO_BLIT_QUEUE_BUFFER + 1), 1},       /* Half 2, unread. */
+        {(enum video_word)(VIDEO_BLIT_QUEUE_BUFFER + 11), 1 << 16}, /* Half 23, unread. */
+        {VIDEO_BLIT_QUEUE_STATUS, 5},  /* A release during a fetch ends the queue at once. */
+        {VIDEO_BLIT_QUEUE_STATUS, 3},  /* A waiting queue has not started its fetch. */
+        {VIDEO_BLIT_QUEUE_NEXT, 0},
+    };
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
+    video_write(state, VIDEO_BLIT_QUEUE_STATUS, 1);
+    video_write(state, VIDEO_BLIT_QUEUE_NEXT, DESCRIPTOR);
+    video_write(state, VIDEO_BLIT_QUEUE_FETCH, 5);
+    buffer_put(state, 0, UINT32_MAX);
+    reject_queue_words(state, invalid, sizeof(invalid) / sizeof(invalid[0]));
+
+    /* With no queue running, the progress and buffer are zero. */
+    video_write(state, VIDEO_BLIT_QUEUE_STATUS, 0);
+    video_write(state, VIDEO_BLIT_QUEUE_NEXT, 0);
+    assert(cons32_devices_valid(state) == 0);
+    video_write(state, VIDEO_BLIT_QUEUE_FETCH, 0);
+    assert(cons32_devices_valid(state) == 0);
+    buffer_put(state, 0, 0);
+    assert(cons32_devices_valid(state) == 1);
 }
 
 void test_video_queue_valid(void)
@@ -119,5 +151,6 @@ void test_video_queue_valid(void)
     queue_valid_checks_idle_words(state);
     queue_valid_checks_waiting_and_between_entries(state);
     queue_valid_checks_entry_edges(state);
+    queue_valid_checks_fetch_progress(state);
     free(state);
 }

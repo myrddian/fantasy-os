@@ -56,12 +56,16 @@ queue_of_200_copies_equals_200_starts :: proc(t: ^testing.T) {
 	testing.expect_value(t, signal_peek(q, QUEUE_REG), queue_descriptor_at(0))
 	testing.expect_value(t, queue_status(q), u32(1))
 	testing.expect_value(t, signal_peek(q, 0x0c0) & 1, u32(1))
+	testing.expect_value(t, signal_peek(q, 0x0cc), u32(0))
+	// The first entry is admitted on the 48th fetch edge, and its operation counts down after it.
 	_, x0, _ := long_entry(0)
+	queue_ticks(t, q, QUEUE_FETCH_EDGES)
 	testing.expect_value(t, signal_peek(q, 0x0c8), queue_copy_edges(x0) + QUEUE_FETCH_EDGES)
+	testing.expect_value(t, signal_peek(q, 0x0cc), queue_copy_edges(x0))
 	testing.expect_value(t, cpu.cons32_devices_valid(q), u32(1))
 
 	// BUSY stays set through every descriptor read, and the interrupt rises once, at the end.
-	rises, last := queue_ticks(t, q, total - 1)
+	rises, last := queue_ticks(t, q, total - QUEUE_FETCH_EDGES - 1)
 	testing.expect_value(t, rises, u32(0))
 	testing.expect_value(t, signal_peek(q, 0x0c0) & 1, u32(1))
 	testing.expect_value(t, queue_status(q), u32(LONG - 1) << 16 | 1)
@@ -85,8 +89,8 @@ queue_of_200_copies_equals_200_starts :: proc(t: ^testing.T) {
 	testing.expect_value(t, queue_draw_byte(q, x + 3, y + 2), queue_tile_byte((LONG - 1) % TILES, 3, 2))
 }
 
-// Entry 5, the sixth, is refused with result 5: the queue stops on its admission edge with count
-// 5, raises the interrupt once, and entries 6 and 7 never run (Review Focus 1).
+// Entry 5, the sixth, is refused with result 5: after its fetch the queue stops with count 5,
+// raises the interrupt once, and entries 6 and 7 never run (Review Focus 1).
 @(test)
 queue_stops_at_a_refused_entry :: proc(t: ^testing.T) {
 	devices := queue_rig(t)
@@ -105,7 +109,7 @@ queue_stops_at_a_refused_entry :: proc(t: ^testing.T) {
 	queue_chain(t, state, entries[:])
 	signal_reg(t, state, QUEUE_REG, queue_descriptor_at(0))
 
-	rises, _ := queue_ticks(t, state, completed)
+	rises, _ := queue_ticks(t, state, completed + QUEUE_FETCH_EDGES - 1)
 	testing.expect_value(t, rises, u32(0))
 	testing.expect_value(t, queue_status(state), u32(5) << 16 | 1)
 	testing.expect_value(t, signal_peek(state, 0x0cc), u32(0))
@@ -115,7 +119,7 @@ queue_stops_at_a_refused_entry :: proc(t: ^testing.T) {
 	testing.expect_value(t, rises, u32(1))
 	testing.expect_value(t, queue_status(state), u32(5) << 16 | 5 << 4)
 	testing.expect_value(t, signal_peek(state, 0x0c0), u32(5) << 4)
-	// The refused entry's words were loaded; it took no edges.
+	// The refused entry's words were loaded; it took only its fetch.
 	testing.expect_value(t, signal_peek(state, 0x0d4), SIGNAL_SCRATCH + 0x104)
 	testing.expect_value(t, signal_peek(state, 0x0cc), u32(0))
 	rises, _ = queue_ticks(t, state, 2000)
@@ -140,7 +144,7 @@ queue_invalid_and_empty_entries :: proc(t: ^testing.T) {
 	queue_chain(t, state, bad[:])
 	signal_reg(t, state, QUEUE_REG, queue_descriptor_at(0))
 	testing.expect_value(t, queue_status(state), u32(1))
-	queue_ticks(t, state, queue_fill_edges(0) + QUEUE_FETCH_EDGES + 1)
+	queue_ticks(t, state, queue_fill_edges(0) + 2 * QUEUE_FETCH_EDGES)
 	testing.expect_value(t, queue_status(state), u32(1) << 16 | 7 << 4)
 	testing.expect_value(t, signal_peek(state, 0x0dc), u32(100) << 16)
 	testing.expect_value(t, signal_peek(state, 0x0c0), u32(0))
@@ -151,10 +155,14 @@ queue_invalid_and_empty_entries :: proc(t: ^testing.T) {
 	empty := [2]Descriptor{queue_fill(2000, 0, 3), queue_fill(0, 200, 3)}
 	queue_chain(t, state, empty[:])
 	signal_reg(t, state, QUEUE_REG, queue_descriptor_at(0))
+	rises, _ := queue_ticks(t, state, QUEUE_FETCH_EDGES)
+	testing.expect_value(t, rises, u32(0))
+	// The empty entry retired on its admission edge, the fetch's last.
 	testing.expect_value(t, signal_peek(state, 0x0c8), QUEUE_FETCH_EDGES)
-	testing.expect_value(t, queue_draw_byte(state, 5, 5), u8(0))
+	testing.expect_value(t, signal_peek(state, 0x0cc), u32(0))
+	testing.expect_value(t, queue_status(state), u32(1) << 16 | 1)
 	testing.expect_value(t, cpu.cons32_devices_valid(state), u32(1))
-	rises, _ := queue_ticks(t, state, QUEUE_FETCH_EDGES + queue_fill_edges(0) + QUEUE_FETCH_EDGES)
+	rises, _ = queue_ticks(t, state, queue_fill_edges(0) + QUEUE_FETCH_EDGES)
 	testing.expect_value(t, rises, u32(1))
 	testing.expect_value(t, queue_status(state), u32(2) << 16)
 	testing.expect_value(t, queue_draw_byte(state, 0, 200), u8(3))
@@ -192,16 +200,18 @@ queue_starts_at_the_vertical_blank_after_the_flip :: proc(t: ^testing.T) {
 		}
 		testing.expect_value(t, signal_peek(state, 0x008), frame)
 	}
-	// The vertical-blank edge serviced the flip and counted as the entry's first edge.
+	// The vertical-blank edge serviced the flip and was the first fetch edge.
 	testing.expect_value(t, signal_peek(state, 0x008), frame + 1)
 	testing.expect_value(t, signal_peek(state, 0x0a8) >> 4 & 3, front ~ 2)
 	testing.expect_value(t, queue_status(state), u32(1))
-	testing.expect_value(t, signal_peek(state, 0x0c8), edges)
-	testing.expect_value(t, signal_peek(state, 0x0cc), edges - 1)
+	testing.expect_value(t, signal_peek(state, 0x0cc), u32(0))
 	testing.expect_value(t, cpu.cons32_devices_valid(state), u32(1))
-	rises, last := queue_ticks(t, state, edges)
+	queue_ticks(t, state, QUEUE_FETCH_EDGES - 1)
+	testing.expect_value(t, signal_peek(state, 0x0c8), edges)
+	testing.expect_value(t, signal_peek(state, 0x0cc), edges - QUEUE_FETCH_EDGES)
+	rises, last := queue_ticks(t, state, edges - QUEUE_FETCH_EDGES + 1)
 	testing.expect_value(t, rises, u32(1))
-	testing.expect_value(t, last, edges - 1)
+	testing.expect_value(t, last, edges - QUEUE_FETCH_EDGES)
 	testing.expect_value(t, queue_draw_byte(state, 40, 40), u8(0x77))
 
 	// The page drawn before the flip is now the front page and kept its pixels.

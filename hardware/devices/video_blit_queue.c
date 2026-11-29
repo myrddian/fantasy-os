@@ -52,12 +52,31 @@ bool video_blit_queue_address_valid(uint32_t address)
                CONS32_BLIT_SCRATCH_BYTES - VIDEO_BLIT_DESCRIPTOR_BYTES;
 }
 
+static uint32_t buffer_read(const uint8_t *state, uint32_t index)
+{
+    return video_read(state, (enum video_word)(VIDEO_BLIT_QUEUE_BUFFER + index));
+}
+
+static void buffer_write(uint8_t *state, uint32_t index, uint32_t value)
+{
+    video_write(state, (enum video_word)(VIDEO_BLIT_QUEUE_BUFFER + index), value);
+}
+
+static void fetch_clear(uint8_t *state)
+{
+    video_write(state, VIDEO_BLIT_QUEUE_FETCH, 0);
+    for (uint32_t i = 0; i < DESCRIPTOR_WORDS; i++) {
+        buffer_write(state, i, 0);
+    }
+}
+
 /* Ends the queue with a result, keeping the count, and raises source 7 once for the queue. */
 static void end_queue(uint8_t *state, uint32_t result)
 {
     uint32_t count = queue_status(state) & QUEUE_COUNT_MASK;
     video_write(state, VIDEO_BLIT_QUEUE_STATUS, count | result << QUEUE_RESULT_SHIFT);
     video_write(state, VIDEO_BLIT_QUEUE_NEXT, 0);
+    fetch_clear(state);
     irq_raise(state, IRQ_BLIT);
 }
 
@@ -72,17 +91,14 @@ static bool descriptor_valid(const uint32_t *words)
            (next == 0 || video_blit_queue_address_valid(next));
 }
 
-/* The admission edge of an entry (ruling B-R2): the whole descriptor is read now, so CPU writes
- * that landed before this edge take effect. */
-static void admit_next(uint8_t *state)
+/* The last fetch edge: the buffered descriptor is checked, loaded and admitted. */
+static void admit_buffered(uint8_t *state)
 {
-    uint32_t address = video_read(state, VIDEO_BLIT_QUEUE_NEXT);
-    const uint8_t *bytes =
-        state + CONS32_BLIT_SCRATCH_OFFSET + (address - CONS32_BLIT_SCRATCH_BASE);
     uint32_t words[DESCRIPTOR_WORDS];
     for (uint32_t i = 0; i < DESCRIPTOR_WORDS; i++) {
-        words[i] = le_read(bytes + 4 * i);
+        words[i] = buffer_read(state, i);
     }
+    fetch_clear(state);
     if (!descriptor_valid(words)) {
         end_queue(state, VIDEO_BLIT_QUEUE_INVALID);
         return;
@@ -98,6 +114,29 @@ static void admit_next(uint8_t *state)
         video_blit_issue(state, words[DESCRIPTOR_START], VIDEO_BLIT_DESCRIPTOR_EDGES);
     if (result != VIDEO_BLIT_ACCEPTED) {
         end_queue(state, result);
+    } else if (remaining(state) == 0) {
+        video_blit_queue_retire(state);
+    }
+}
+
+/* Fetch edge k (0-47) of a descriptor (ruling B-R2'). Half h, the 16 bits at byte 2h, is read in
+ * the tick of odd edge k = 2h + 1, after that edge's bus transaction, so a CPU write to it commits
+ * in time only on that edge or earlier. The descriptor area is not locked. */
+static void fetch_edge(uint8_t *state, uint32_t edge)
+{
+    if (edge & 1) {
+        uint32_t half = edge / 2;
+        uint32_t address = video_read(state, VIDEO_BLIT_QUEUE_NEXT) + 2 * half;
+        const uint8_t *bytes =
+            state + CONS32_BLIT_SCRATCH_OFFSET + (address - CONS32_BLIT_SCRATCH_BASE);
+        uint32_t value = (uint32_t)bytes[0] | (uint32_t)bytes[1] << 8;
+        uint32_t word = buffer_read(state, half / 2);
+        buffer_write(state, half / 2, word | value << (16 * (half & 1)));
+    }
+    if (edge + 1 == VIDEO_BLIT_DESCRIPTOR_EDGES) {
+        admit_buffered(state);
+    } else {
+        video_write(state, VIDEO_BLIT_QUEUE_FETCH, edge + 1);
     }
 }
 
@@ -112,23 +151,27 @@ uint64_t video_blit_queue_write(uint8_t *state, uint32_t address)
         return CONS32_BUS_READY;
     }
 
+    /* The first fetch edge is the tick of this edge, or of the next vertical blank. */
     bool wait = (video_read(state, VIDEO_BLIT_QUEUE_CONTROL) & 1) != 0;
     video_write(state, VIDEO_BLIT_QUEUE, address);
     video_write(state, VIDEO_BLIT_QUEUE_NEXT, address);
     video_write(state, VIDEO_BLIT_QUEUE_STATUS, QUEUE_RUNNING | (wait ? QUEUE_WAITING : 0));
-    if (!wait) {
-        /* The first entry is admitted in the write's bus transaction, as a START is. */
-        admit_next(state);
-    }
     return CONS32_BUS_READY;
 }
 
-void video_blit_queue_fetch(uint8_t *state)
+bool video_blit_queue_edge_due(const uint8_t *state)
 {
     uint32_t flags = queue_status(state) & (QUEUE_RUNNING | QUEUE_WAITING);
-    if (flags == QUEUE_RUNNING && remaining(state) == 0) {
-        admit_next(state);
+    return flags == QUEUE_RUNNING && remaining(state) == 0;
+}
+
+bool video_blit_queue_step(uint8_t *state)
+{
+    if (!video_blit_queue_edge_due(state)) {
+        return false;
     }
+    fetch_edge(state, video_read(state, VIDEO_BLIT_QUEUE_FETCH));
+    return true;
 }
 
 bool video_blit_queue_retire(uint8_t *state)
@@ -146,7 +189,7 @@ bool video_blit_queue_retire(uint8_t *state)
 }
 
 /* Called after the vertical blank has published and serviced flips. The vertical-blank edge is the
- * first entry's admission edge and counts toward its duration. */
+ * first fetch edge of the first descriptor. */
 void video_blit_queue_vblank(uint8_t *state)
 {
     uint32_t current = queue_status(state);
@@ -157,7 +200,8 @@ void video_blit_queue_vblank(uint8_t *state)
     video_blit_tick(state);
 }
 
-/* GRAPHICS_RELEASE: an entry in flight keeps its schedule and the queue ends when it retires. */
+/* GRAPHICS_RELEASE: an entry in flight keeps its schedule and the queue ends when it retires. A
+ * fetch in progress is abandoned. */
 void video_blit_queue_release(uint8_t *state)
 {
     uint32_t current = queue_status(state);
@@ -182,17 +226,41 @@ bool video_blit_queue_status_valid(uint32_t value)
            result <= VIDEO_BLIT_QUEUE_INVALID && flags_valid;
 }
 
+/* A fetch that has completed `edges` edges has read the halves below edges / 2; the rest of the
+ * buffer is zero. */
+static bool buffer_valid(const uint8_t *state, uint32_t edges)
+{
+    uint32_t halves = edges / 2;
+    for (uint32_t i = 0; i < DESCRIPTOR_WORDS; i++) {
+        uint32_t word = buffer_read(state, i);
+        if (2 * i + 1 >= halves && (word >> 16) != 0) {
+            return false;
+        }
+        if (2 * i >= halves && (word & 0xffff) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /* The words agree with each other and with the countdown. BLIT_EDGES is checked with the blit. */
 bool video_blit_queue_valid(const uint8_t *state)
 {
     uint32_t flags = queue_status(state) & QUEUE_FLAGS;
     uint32_t next = video_read(state, VIDEO_BLIT_QUEUE_NEXT);
+    uint32_t fetch = video_read(state, VIDEO_BLIT_QUEUE_FETCH);
     bool in_flight = remaining(state) != 0;
+    if (fetch >= VIDEO_BLIT_DESCRIPTOR_EDGES || !buffer_valid(state, fetch)) {
+        return false;
+    }
     if ((flags & QUEUE_RUNNING) == 0) {
-        return next == 0;
+        return next == 0 && fetch == 0;
     }
     if (flags & QUEUE_WAITING) {
-        return next != 0 && !in_flight;
+        return next != 0 && !in_flight && fetch == 0;
     }
-    return in_flight || (next != 0 && (flags & QUEUE_CANCELLING) == 0);
+    if (in_flight) {
+        return fetch == 0;
+    }
+    return next != 0 && (flags & QUEUE_CANCELLING) == 0;
 }

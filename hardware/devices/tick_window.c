@@ -2,6 +2,7 @@
 
 #include "cons32_machine.h"
 #include "sound_internal.h"
+#include "video_blit.h"
 #include "video_extension_internal.h"
 #include "video_internal.h"
 
@@ -28,7 +29,8 @@ static bool level_will_raise(const uint8_t *state)
 
 uint32_t device_quiet_edges(const uint8_t *state)
 {
-    if (level_will_raise(state)) {
+    /* Every edge of a descriptor fetch, and the edge that starts one, is a queue event. */
+    if (level_will_raise(state) || video_blit_queue_edge_due(state)) {
         return 0;
     }
     uint32_t audio = SOUND_CLOCK_RATE - sound_read(state, SOUND_ACCUMULATOR);

@@ -103,12 +103,13 @@ static void transfer(uint8_t *state, const VideoBlit *blit)
     }
 }
 
-/* A queue entry adds its descriptor read to the operation's edges (peripherals v11). */
+/* A queue entry's BLIT_EDGES includes its descriptor fetch, which has already run, so only the
+ * operation remains (peripherals v11). */
 static void admit(uint8_t *state, const VideoBlit *blit, uint32_t fetch_edges)
 {
     uint32_t edges = video_blit_cost(blit);
     video_extension_write(state, VIDEO_BLIT_EDGES, edges + fetch_edges);
-    video_extension_write(state, VIDEO_BLIT_REMAINING, edges + fetch_edges);
+    video_extension_write(state, VIDEO_BLIT_REMAINING, edges);
     if (edges + fetch_edges == 0) {
         /* An empty operation retires on its START edge. Nothing reads PENDING between this bus
          * transaction and the edge's video tick, so raising it here is the same as in the tick. */
@@ -116,7 +117,7 @@ static void admit(uint8_t *state, const VideoBlit *blit, uint32_t fetch_edges)
         return;
     }
     if (edges == 0) {
-        /* An empty queue entry only reads its descriptor and holds no locks. */
+        /* An empty queue entry retires on its admission edge and holds no locks. */
         return;
     }
 
@@ -181,10 +182,12 @@ uint64_t video_blit_start(uint8_t *state, uint32_t value)
     return CONS32_BUS_READY;
 }
 
-/* A queue entry due on this edge is admitted first, so its admission edge counts toward it. */
+/* A descriptor fetch edge of a queue does no other Blitter work. */
 void video_blit_tick(uint8_t *state)
 {
-    video_blit_queue_fetch(state);
+    if (video_blit_queue_step(state)) {
+        return;
+    }
     uint32_t remaining = video_extension_read(state, VIDEO_BLIT_REMAINING);
     if (remaining == 0) {
         return;

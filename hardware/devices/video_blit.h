@@ -92,8 +92,9 @@ typedef struct {
  * extent pointer, it also writes the drawn pixels through the logic stage. */
 VideoLineCount video_blit_line_walk(const VideoBlit *blit, uint8_t *extent);
 uint64_t video_blit_start(uint8_t *state, uint32_t value);
-/* Admits an operation from the argument registers under the START rules, except the busy test,
- * adding fetch_edges to its duration. Records and returns the result. */
+/* Admits an operation from the argument registers under the START rules, except the busy test.
+ * BLIT_EDGES reports fetch_edges plus the operation, and BLIT_REMAINING the operation alone.
+ * Records and returns the result. */
 enum video_blit_result video_blit_issue(uint8_t *state, uint32_t operation, uint32_t fetch_edges);
 void video_blit_tick(uint8_t *state);
 
@@ -108,8 +109,11 @@ bool video_blit_busy(const uint8_t *state);
 bool video_blit_status_busy(const uint8_t *state);
 bool video_blit_queue_address_valid(uint32_t address);
 uint64_t video_blit_queue_write(uint8_t *state, uint32_t address);
-/* Admits the next entry when a running queue has none in flight; called first in each tick. */
-void video_blit_queue_fetch(uint8_t *state);
+/* One edge of a running queue with no entry in flight: a descriptor fetch edge, the last of
+ * which admits the entry. Called first in each tick; true when it used the edge. */
+bool video_blit_queue_step(uint8_t *state);
+/* True when the next tick is a queue fetch edge, so it must not be skipped. */
+bool video_blit_queue_edge_due(const uint8_t *state);
 /* Counts a retired entry and ends the queue if it was the last. False outside a queue. */
 bool video_blit_queue_retire(uint8_t *state);
 void video_blit_queue_vblank(uint8_t *state);

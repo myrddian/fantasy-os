@@ -74,9 +74,15 @@ enum video_word {
     VIDEO_BLIT_QUEUE,
     VIDEO_BLIT_QUEUE_CONTROL,
     VIDEO_BLIT_QUEUE_STATUS,
-    /* The address of the next descriptor the queue reads, or 0. */
+    /* The address of the descriptor the queue reads next, or is reading, or 0. */
     VIDEO_BLIT_QUEUE_NEXT,
+    /* Edges of the descriptor fetch completed, 0-47, and the 12-word descriptor buffer. */
+    VIDEO_BLIT_QUEUE_FETCH,
+    VIDEO_BLIT_QUEUE_BUFFER,
 };
+
+/* The buffer occupies VIDEO_BLIT_QUEUE_BUFFER and the 11 words after it. */
+#define VIDEO_BLIT_QUEUE_BUFFER_WORDS UINT32_C(12)
 
 /* The glyph plane as the scanout sees it for one frame, from the display copies. */
 typedef struct {

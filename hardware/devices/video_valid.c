@@ -39,6 +39,10 @@ static bool sprite_result_valid(uint32_t value)
 
 bool video_word_valid(enum video_word word, uint32_t value)
 {
+    if (word >= VIDEO_BLIT_QUEUE_BUFFER &&
+        word < VIDEO_BLIT_QUEUE_BUFFER + VIDEO_BLIT_QUEUE_BUFFER_WORDS) {
+        return true; /* Descriptor halves, checked against the fetch progress. */
+    }
     switch (word) {
     case VIDEO_RASTER:
     case VIDEO_FRONT:
@@ -83,6 +87,8 @@ bool video_word_valid(enum video_word word, uint32_t value)
         return value == 0 || video_blit_queue_address_valid(value);
     case VIDEO_BLIT_QUEUE_CONTROL:
         return value <= 1;
+    case VIDEO_BLIT_QUEUE_FETCH:
+        return value < VIDEO_BLIT_DESCRIPTOR_EDGES;
     case VIDEO_BLIT_QUEUE_STATUS:
         return video_blit_queue_status_valid(value);
     case VIDEO_BG0_SCROLL:
@@ -104,6 +110,7 @@ bool video_word_valid(enum video_word word, uint32_t value)
     case VIDEO_GLYPH_ORIGIN:
     case VIDEO_DISPLAY_GLYPH_ORIGIN:
     case VIDEO_BLIT_END_XY:
+    case VIDEO_BLIT_QUEUE_BUFFER:
         return true;
     }
     return value == 0;
@@ -217,8 +224,8 @@ static bool active_words_zero(const uint8_t *state)
     return true;
 }
 
-/* A queue entry's BLIT_EDGES includes its descriptor read, and an empty entry is that read alone,
- * with no active operation (peripherals v11). */
+/* A queue entry's BLIT_EDGES includes its descriptor fetch, which is over before the operation
+ * counts down, and an empty entry retires on its admission edge (peripherals v11). */
 static bool blit_state_valid(const uint8_t *state, bool render_busy, uint32_t front)
 {
     const uint32_t fetch = VIDEO_BLIT_DESCRIPTOR_EDGES;
@@ -238,10 +245,8 @@ static bool blit_state_valid(const uint8_t *state, bool render_busy, uint32_t fr
     if (!queued) {
         return active_blit_valid(state, edges, front);
     }
-    if (edges == fetch) {
-        return active_words_zero(state);
-    }
-    return edges > fetch && active_blit_valid(state, edges - fetch, front);
+    return edges > fetch && remaining <= edges - fetch &&
+           active_blit_valid(state, edges - fetch, front);
 }
 
 static bool extension_valid(const uint8_t *state, bool render_busy)

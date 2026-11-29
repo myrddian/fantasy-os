@@ -37,8 +37,10 @@ costs below, not measured with a changed compiler. They overlap and do not simpl
 | 4 | Cheaper frames: `ENTER` and `LEAVE` in fewer microwords, about 13 + 9 clocks to 6 + 5, and `STL` in 2 microwords | Microcode | Yes: flag to the ISA owner | −3.6 % | −4.7 % | −10 % | −11 % | ISA owner's call |
 | 5 | Branches: `JNZ`, then a fused compare and branch | New opcodes, compiler support small | Yes: flag | −2.9 %, then −3.8 % | −1.7 %, then −1.9 % | −2.8 %, then −2.2 % | −1.9 %, then −1.4 % | ISA owner's call |
 | 6 | Load and store with a displacement, `LOAD n` meaning `[TOS + n]` | New opcodes | Yes: flag | −2.4 % | −1.1 % | −2.4 % | −2.4 % (console −4.5 %) | ISA owner's call |
+| 7 | Stack-exchange access: `XCH n`, `PUT n` and a buffer-read `PICK n`, so a one-pass compiler keeps a function's locals in the top 4–12 entries ([below](#stack-exchange-instructions)) | New opcodes, plus a medium compiler change: static depth tracking per function | Yes: flag | −18 to −26 % | −19 to −28 % | −18 to −28 % | −20 to −32 % | ISA owner's call; compiler medium |
 
-Fixes 1 to 3 need no ISA change. Together they would take the loader's walk from 66 to about 48
+Fix 7 overlaps fixes 1, 2 and 4: it takes the same frame and call clocks by another route, so
+its figures do not add to theirs. Fixes 1 to 3 need no ISA change. Together they would take the loader's walk from 66 to about 48
 clocks an instruction, the Lisp write barrier from about 370 to about 190 clocks a store, and the
 REPL bench form by roughly a fifth. Of the existing opt-in modes, `--frameless-leaves`,
 `--inline-static-leaves` and `--cache-loop-locals` work only for `--compile-all` native images
@@ -148,10 +150,11 @@ callee plus the call, for a body that is a compare and a select. An inliner remo
 
 ## Loop 2: a relocation check (`check_relocations` in `kernel/elf.c`)
 
-DUEL has 2,584 `.rel.text` entries. Measured per entry: the loop body 225 clocks, and the calls it
-makes, `text_relocation` 73, `elf_text_long` 165, `elf_text_transfer` 71 and `elf_text_start` 112
-(for 2,073 of them), so about 630 clocks. About 190 of them are call overhead alone: four calls at
-about 37, and nine argument `STL`s. The body's condition is one `||` chain of eleven terms:
+DUEL has 2,584 `.rel.text` entries. Measured per entry, with every instruction counted: the loop
+body 321 clocks, and the calls it makes, `text_relocation` about 110, `elf_text_long` 363,
+`elf_text_transfer` 68 and `elf_text_start` 112 (for 2,073 of them), so about 920 clocks. `LDL`
+is 229 of them, `JZ` 153 and `STL` 94. About 190 are call overhead alone: four calls at about 37,
+and nine argument `STL`s. The body's condition is one `||` chain of eleven terms:
 
 ```
 LDL 12   LIT.long ff  AND   LDL 9   EQ   LIT 0   EQ   JZ +1   JMP fail     (info & 0xff) != type
@@ -169,8 +172,8 @@ not folded (`index * 4 * 4`, `3 << 2`). `a != b` is built as `EQ; LIT 0; EQ`. `x
 
 Hand version, same ISA. Fold the constants (5 places, 10 clocks). Test `index == 0` with
 `LDL index; JZ fail` and `a != b` with `SUB; JZ`, about 15. Load `length` before `offset` instead of
-the `SWAP`, 3. Inline the four small calls, about 190. That gives roughly 630 to about 400 clocks
-an entry, and the 2,584 entries take about 0.6 M clocks off `elf_parse`. `elf_text_long` and
+the `SWAP`, 3. Inline the four small calls, about 190. That gives roughly 920 to about 700 clocks
+an entry, and the 2,584 entries take about 0.56 M clocks off `elf_parse`. `elf_text_long` and
 `elf_text_start` are in `compiler/elf_text.c`, a different object from `kernel/elf.c`, so the
 inliner only reaches them if the kernel is compiled as one unit or the helpers move to a header.
 Inside `elf_text_start` the map bit `(uint8_t)(1u << ((offset >> 1) & 7u))` is masked with
@@ -276,6 +279,82 @@ SWAP 3  OVER 1  LIT 3  SHR  LIT -4  AND  ADD  LOAD 3.4  SWAP 3  LIT 31  AND  SHR
 the one LISP unit, so an inliner sees them. Inlining `lisp_bitmap_has`, `lisp_store` and the
 shade call and emitting the condition as jumps would cut the barrier from about 370 to about 190
 clocks a store, about 8.4 M clocks, 15 % of the REPL form.
+
+## Stack-exchange instructions
+
+The owner's proposal, flagged for the ISA rework: make deep stack access cheap, as `FXCH` does
+on the x87, so a one-pass compiler can keep locals in the 64-entry buffer without whole-program
+analysis or profile-guided layout. The operations: `XCH n` swaps TOS with depth n, `PICK n`
+reads depth n from the buffer, `PUT n` stores TOS into depth n and pops it, and the 1-microword
+`SWAP` that native-v6 already allows.
+
+**Today's `PICK` is the wrong tool.** It forms `DSP + 4n` and does a `LOAD`, so the coherence rule
+of ADR 0009 first writes back every on-chip entry at or below that home. It costs 10.9 clocks
+in the DUEL frame and empties the buffer below it, so fix 2 can use only `DUP` and `OVER`.
+
+**FPGA cost.** The buffer is asynchronous LUT RAM read on the execute edge (ADR 0009 and the FPGA
+plan), already read at TOS and NOS. Depth n is entry `top − n`, one more read address. A third
+read port is one more 64 × 32 copy of the LUT RAM, about 2 Kbit, or a mux on the NOS port's
+address. With one write port, `PUT n` is one write and a pop, and `XCH n` is two writes. Assumed
+costs: `PICK n` and `PUT n` 1–2 clocks, `XCH n` 1–3 (1 with a second write port), `SWAP` 1. An
+entry deeper than the k on-chip entries takes the existing fill path, 3 edges per entry.
+
+**Hand versions** keep the hot locals in the top entries, with assumed `PICK` = `PUT` = `XCH` =
+c clocks, c from 1 to 2 (to 3 for `XCH`):
+
+| Loop | Today | Fix 2 (depths 0–1 only) | Stack exchange |
+| --- | ---: | ---: | ---: |
+| Walk, clocks per instruction | 66 | 48 | 43–45 |
+| `memcpy` word loop, clocks per word | 62 | about 50 | 30–40 |
+| Relocation check, clocks per entry | 920 | about 890 | about 710 (about 550 with fixes 1 and 3) |
+| Lisp write barrier, clocks per `lisp_store` | about 370 | about 350 | about 185 (about 120 with fix 1) |
+
+- **Walk.** The stack holds `forms end p`. The loop is `DUP PICK 2 ULT JZ`, `DUP LOADB LIT 1 SHL
+  PICK 3 ADD LOADHS`, `OVER LIT 1 ADD LOADB GT JZ`, `LIT 2 ADD JMP`: 20 instructions, 41 clocks
+  plus two `PICK`s. It beats fix 2 by only 2–4 clocks, since fix 2 already holds `p`. The gain is
+  `end` and the table base, which fix 2 must reload with an `LDL` and a `LIT.long`.
+- **`memcpy`.** The stack holds `dw sw n`. `LIT 3 OVER ULT JZ`, `PICK 1 LOAD PICK 3 STORE`,
+  `LIT 4 SUB`, `XCH 1 LIT 4 ADD XCH 1`, the same for `dw` with `XCH 2`, `JMP`: 23.5 clocks plus
+  two `PICK`s and four `XCH`es. Three live induction variables are where fix 2 cannot follow.
+- **Relocation check.** Per entry, `LDL` is 229 clocks (about 56 loads), `STL` 94 (19 stores)
+  and `ENTER` plus `LEAVE` 71. The loop carries 7 hot values (`r`, `i`, `count`, `previous`,
+  `length`, `type`, `symbols`). With those and the callees' arguments in the top 8, and
+  `object` and `in_text` left in the frame, about three quarters of the loads and stores become
+  `PICK` and `PUT` (−160), and the callees need no `ENTER` or `LEAVE` (−50).
+- **Lisp barrier.** Per store, 3.9 calls lose `ENTER` and `LEAVE` (−86), about 10 argument
+  `STL`s go because the arguments stay where the caller pushed them (−49), and about 20 `LDL`s
+  become `PICK`s (−52).
+
+**How much of the 21–39 % is reachable.** Of the `LDL` and `STL` clocks at hot addresses, the
+functions with frames of at most 4 slots carry 47–76 %, those of 5–8 slots 24–53 % (loader, DUEL
+and console), and those above 8 slots only about a quarter of the REPL's. With 2–4 temporaries
+on top, depth 12 covers nearly all of it. At c = 1–2 an `LDL` saves 2.1–3.1 clocks and an `STL`
+3–4, so 45–65 % of the `LDL`/`STL` clocks are reachable. Add half to four fifths of `ENTER` and
+`LEAVE` for frames that live on the stack, less a `LIT 0` per slot to open the frame and a drop
+per slot to close it. That gives fix 7's row: about 16–23 % plus 2–3 % on the loader, and about
+9–14 % plus 9–14 % on the DUEL frame. Address-taken locals (`&ch` in `cons32_putc`) and structs
+stay in the frame. Spills limit it: at 6–12 entries a frame, the 64 entries hold 5–10 frames. A
+deeper chain, such as the REPL's interpreter, spills and refills at 3 edges an entry, about what
+the `STL` and `LDL` cost. So the REPL's range is the lower one, and nothing becomes slower than
+today.
+
+**What the one-pass compiler still needs.**
+
+- Static stack-depth tracking per function. Each local's depth is its slot plus the temporaries
+  above it, at every instruction and every join. The loop-cache verifier
+  (`compiler/loop_stack_*.c`) already checks depths at joins, for one local. Calls, `switch`
+  tables, `break` and early returns must leave equal depths, and each return clears the
+  locals under the result (`XCH` and drops).
+- An ABI amendment. [c-calling-v1](../../spec/abi/c-calling-v1.md) says a function's part of the
+  data stack is empty between statements. The cached loop local is already an exception.
+- Interrupts and task switches preserve the logical data stack already, so they preserve the
+  locals. Trap reason 2 comes earlier, because the stack is deeper.
+- The debugger reads locals from frame slots. It would need a per-PC depth table to find a
+  local, and to keep DSP alone while stopped. This is open, as for `--cache-loop-locals`.
+
+So the instructions do what the owner says: with them, a one-pass compiler with local depth
+bookkeeping reaches most of what a register allocator would, without whole-program passes.
+Without them (fix 2), it reaches only the one or two locals nearest the top.
 
 ## What each fix needs
 

@@ -171,6 +171,9 @@ static Cons32DeviceStatus start_clip(void)
     clip.lane = (uint32_t)lane + 1u;
 #if SND_SEQ_SAMPLE_CLIP && __CONS32_PROFILE__
     clip.job = snd_sample_clip_seq_open(&clip);
+    clip.wait_reported[0] = 0;
+    clip.wait_reported[1] = 0;
+    clip.wait_reported[2] = 0;
 #endif
     return CONS32_DEVICE_OK;
 }
@@ -232,17 +235,22 @@ Cons32DeviceStatus snd_sample_clip_service(void)
     return CONS32_DEVICE_OK;
 }
 
-#if SND_SEQ_SAMPLE_CLIP && __CONS32_PROFILE__
-bool snd_sample_clip_wait(const SndEdge *deadline, const SndEdge *distance)
+uint32_t snd_sample_clip_ended(void)
 {
-    if (clip.job == 0 || snd_edge_compare(&clip.finish, deadline) != 0 || distance->low < 320000u) {
+#if SND_SEQ_SAMPLE_CLIP && __CONS32_PROFILE__
+    return clip.job != 0 && snd_owner() == CONS32_DEVICE_OK && snd_seq_terminal(clip.job);
+#else
+    return 0;
+#endif
+}
+
+#if SND_SEQ_SAMPLE_CLIP && __CONS32_PROFILE__
+bool snd_sample_clip_wait(const SndEdge *deadline, const SndEdge *now, Cons32DeviceStatus *status)
+{
+    if (clip.job == 0 || clip.wait_reported[0] == clip.job) {
         return false;
     }
-    SndEdge first;
-    if (snd_next_deadline(&first) != CONS32_DEVICE_OK || snd_edge_compare(deadline, &first) != 0) {
-        return false;
-    }
-    /* Leave one scheduler tick for the exact edge wait after a SeqWait timeout. */
-    return snd_seq_wait_terminal(clip.job, (distance->low / 160000u - 1u) * 10u);
+    *status = snd_sample_clip_wait_jobs(&clip, deadline, now);
+    return true;
 }
 #endif

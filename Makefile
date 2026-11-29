@@ -526,7 +526,7 @@ LIBSND_EXPORTS = snd_init snd_shutdown snd_set_master snd_set_filter \
                  snd_mod_stop snd_mod_unload snd_mod_jump snd_mod_position snd_time snd_next_deadline snd_wait \
                  snd_update snd_effect_sample snd_effect_sample_at snd_effect_synth snd_effect_synth_at \
                  snd_effect_cancel snd_sample_wait snd_synth_clip_at snd_synth_clip_cancel \
-                 snd_sample_clip_at snd_sample_clip_cancel \
+                 snd_sample_clip_at snd_sample_clip_cancel snd_sample_clip_ended \
                  snd_clip_arpeggio snd_clip_vibrato snd_clip_portamento snd_clip_pulse_sweep \
                  snd_clip_tremolo snd_clip_tone_noise
 
@@ -1127,13 +1127,20 @@ build/lisp-packed-module.c32n: tests/lisp/packed_module.c $(LISP_PACKED_MODULE_S
 test-lisp-packed-module: build/lisp-packed-module.c32n build/cons32-monitor
 	build/cons32-monitor --native $< --max-clocks 2000000 | grep -q ' TOS=0000002A$$'
 
-test-lisp-media: build/cons32-mcp build/kernel.c32n build/system.img
-	sh tests/integration/lisp_media.sh build/cons32-mcp build/kernel.c32n \
-	    build/cons32-disk build/system.img
+build/lisp-media-sample-fault.o: tests/integration/lisp/media-sample-fault.c \
+                                 $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
+	build/cons32cc --isa=6 -I kernel/include -o $@ $<
 
-test-lisp-media-native: build/cons32-mcp build/kernel.c32n build/system.img
+build/lisp-media-sample-fault: build/lisp-media-sample-fault.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ $<
+
+test-lisp-media: build/cons32-mcp build/kernel.c32n build/system.img build/lisp-media-sample-fault
 	sh tests/integration/lisp_media.sh build/cons32-mcp build/kernel.c32n \
-	    build/cons32-disk build/system.img native
+	    build/cons32-disk build/system.img seed sequencer build/lisp-media-sample-fault
+
+test-lisp-media-native: build/cons32-mcp build/kernel.c32n build/system.img build/lisp-media-sample-fault
+	sh tests/integration/lisp_media.sh build/cons32-mcp build/kernel.c32n \
+	    build/cons32-disk build/system.img native sequencer build/lisp-media-sample-fault
 
 test-lisp-av: test-device-profile build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/lisp_av.sh build/cons32-mcp build/kernel.c32n \

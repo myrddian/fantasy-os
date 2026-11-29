@@ -211,6 +211,8 @@ Cons32DeviceStatus snd_synth_clip_cancel(uint32_t handle);
 Cons32DeviceStatus snd_sample_clip_at(const SndSampleClip *clip, uint32_t priority,
                                      const SndEdge *origin, uint32_t *out);
 Cons32DeviceStatus snd_sample_clip_cancel(uint32_t handle);
+/* The session owner can poll an ended timed job before regular sound service. */
+uint32_t snd_sample_clip_ended(void);
 
 /* Initialize events and capacity before building. On success the builder sets voice and
  * count and writes count events. Errors leave the output intact. Arpeggio notes are MIDI

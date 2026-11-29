@@ -96,14 +96,20 @@ bool snd_seq_terminal(uint32_t handle)
     return (*SEQ_STATE(handle) & 0xffu) >= SEQ_TERMINAL_STATE;
 }
 
-bool snd_seq_wait_terminal(uint32_t handle, uint32_t timeout_ms)
+int32_t snd_seq_wait_result(uint32_t handle, uint32_t timeout_ms)
 {
     if (wait_job == 0) {
         wait_job = (WaitFn)SymLookup("SeqWait");
     }
     SeqStatusInfo status;
     uint32_t terminal = SEQ_EVENT_DONE | SEQ_EVENT_ERROR | SEQ_EVENT_CANCELLED;
-    return wait_job != 0 && wait_job(handle, terminal, timeout_ms, &status) == 0;
+    return wait_job != 0 ? wait_job(handle, terminal, timeout_ms, &status)
+                         : CONS32_DEVICE_FAULT_UNAVAILABLE;
+}
+
+bool snd_seq_wait_terminal(uint32_t handle, uint32_t timeout_ms)
+{
+    return snd_seq_wait_result(handle, timeout_ms) == 0;
 }
 #endif
 

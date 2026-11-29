@@ -175,7 +175,7 @@ static void start_call(LispWorld *world, LispProcess *process, LispFrame *frame,
     if (signature->action == DEVICE_SOUND_AWAIT && status >= 0) {
         if (status == CONS32_DEVICE_PENDING) {
             lisp_return_frame(world, process, LISP_NIL);
-        } else if (lisp_device_wait_deadline(process, call->output[0], call->output[1])) {
+        } else if (lisp_device_wait_sound(process, call->output[0], call->output[1])) {
             frame->index = call->output[0];
             frame->limit = call->output[1];
             frame->phase = DEVICE_PROGRESS;
@@ -263,7 +263,7 @@ void lisp_device_step(LispWorld *world, LispProcess *process, LispFrame *frame)
     DeviceCall call;
 #if __CONS32_PROFILE__
     if (frame->phase == DEVICE_PROGRESS && signature->action == DEVICE_SOUND_AWAIT) {
-        if (!lisp_device_wait_deadline(process, frame->index, frame->limit)) {
+        if (!lisp_device_wait_sound(process, frame->index, frame->limit)) {
             lisp_return_frame(world, process, LISP_TRUE);
         }
         return;

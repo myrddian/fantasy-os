@@ -11,21 +11,21 @@ groups. [LIBSND ABI](../../spec/abi/libsnd-v1.md) ·
 
 | Clip | Automation writes | CPU retired microwords | Sequencer retired microwords | CPU work change | CPU service calls | Exact sequencer batches |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Short | 5 | 821,725 | 901,536 | +9.7% | 3 → 2 | 2 / 2 |
-| Sustained | 209 | 1,379,430 | 1,009,993 | −26.8% | 66 → 2 | 65 / 65 |
+| Short | 5 | 821,431 | 958,441 | +16.7% | 3 → 2 | 2 / 2 |
+| Sustained | 209 | 1,379,233 | 1,067,093 | −22.6% | 66 → 2 | 65 / 65 |
 
 The CPU control builds LIBSND with sample clip offload disabled and keeps its
 other policies. Each pair boots the same kernel and uses the same six-second
 guest-edge window. Sample generation, upload, and construction of the input
 events happen before the capture. The counts include submitting the clip,
 starting the voice, building and admitting the device list when applicable,
-servicing deadlines, and releasing the sample. Both guests sleep between
-service calls.
+servicing deadlines, checking for early terminal events while waiting, and
+releasing the sample. Both guests sleep between service calls.
 
 The trace checks the ordered CPU stores and their values. For each timed
 batch, it checks the expected payload in RAM and verifies that PROGRESS and PC
 advance on the specified edge. All 67 batches committed at their exact target
-with zero faults. CPU automation writes landed 5,332–5,906 edges after their
+with zero faults. CPU automation writes landed 5,329–5,895 edges after their
 targets across the two clips, about 333–369 µs. That difference can change
 individual frame values. For each of the four runs, all 264,600 stereo frames
 matched the independent mixer replay from that run's observed writes.

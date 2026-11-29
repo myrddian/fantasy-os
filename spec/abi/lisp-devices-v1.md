@@ -101,6 +101,11 @@ Sound updates and scheduling operate on the calling process's lease. On v5.1,
 deadline. It returns T when due or NIL when no event is scheduled. Pair comparison
 uses both edge words before parking. The dispatcher uses kernel edge alarms only
 when no logical process is runnable, and checks input and GC between waits.
+A delegated sample clip that ends early also wakes its sound owner at the next
+logical scheduler check. In the idle dispatcher these checks use one millisecond
+edge intervals. The returned T lets `snd-service` call `snd_update` and recover
+the uncommitted suffix if needed.
+
 A v5.0 worker can yield or use `%sleep` between its deadline updates.
 
 The installed Lisp media modules call the same library services on every backend.

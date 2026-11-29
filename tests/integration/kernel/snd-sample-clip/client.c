@@ -196,14 +196,17 @@ static bool refuse_list(uint32_t sample)
 static bool recover_after_prefix(uint32_t sample)
 {
     const uint32_t second = FIRST_EVENT + 320000u;
+    const uint32_t rate = second + 640000u;
+    const uint32_t stop = second + 12000000u;
     const SndSampleEvent events[] = {{FIRST_EVENT, SND_SAMPLE_CLIP_VOLUME, 201},
                                     {second, SND_SAMPLE_CLIP_PAN, 231},
                                     {second, SND_SAMPLE_CLIP_RETRIGGER, 0},
-                                    {second + 320000u, SND_SAMPLE_CLIP_RATE, 0x10000u},
-                                    {second + 640000u, SND_SAMPLE_CLIP_STOP, 0}};
+                                    {rate, SND_SAMPLE_CLIP_RATE, 0x10000u},
+                                    {stop, SND_SAMPLE_CLIP_STOP, 0}};
     SndSampleClip clip = {segment(sample, 0), events, 5, 5};
-    SndEdge origin;
-    uint32_t handle;
+    SndSamplePlay effect = segment(sample, 0);
+    SndEdge origin, deadline, woke;
+    uint32_t handle, pending;
     clip.play.rate = 0;
     CHECK(snd_time(&origin) == OK);
     origin = after(origin, START_LEAD);
@@ -216,15 +219,26 @@ static bool recover_after_prefix(uint32_t sample)
     uint32_t address = *CONS32_CHANNEL_START(0);
     *CONS32_CHANNEL_START(0) = SND_SAMPLE_BYTES - 1u;
     *CONS32_CHANNEL_VOLUME(0) = 143u;
-    CHECK(wait_until(after(origin, second + 8000u)));
+
+    /* Waiting for another sound deadline must still observe this clip's earlier fault. */
+    SndEdge other = after(origin, second + 8000000u);
+    CHECK(snd_effect_sample_at(&effect, 0, &other, &pending) == OK);
+    CHECK(snd_next_deadline(&deadline) == OK && deadline.low == other.low && deadline.high == other.high);
+    CHECK(snd_wait(&deadline) == CONS32_DEVICE_PENDING && snd_time(&woke) == OK);
+    CHECK(woke.low - after(origin, second).low < 320000u);
     CHECK(*CONS32_CHANNEL_PAN(0) == 128u && *CONS32_CHANNEL_POSITION(0) == 0);
     *CONS32_CHANNEL_START(0) = address;
 
+    /* A caller that keeps waiting without service consumes this notification only once. */
+    deadline = after(woke, 32000u);
+    CHECK(snd_wait(&deadline) == OK && snd_time(&woke) == OK);
+    CHECK((int32_t)(woke.low - deadline.low) >= 0);
+    CHECK(snd_effect_cancel(pending) == OK);
     CHECK(snd_update() == OK && *CONS32_CHANNEL_PAN(0) == 231u);
     CHECK(*CONS32_CHANNEL_VOLUME(0) == 143u);
-    CHECK(wait_until(after(origin, second + 340000u)) && snd_update() == OK);
+    CHECK(wait_until(after(origin, rate + 20000u)) && snd_update() == OK);
     CHECK(*CONS32_CHANNEL_RATE(0) == 0x10000u);
-    CHECK(wait_until(after(origin, second + 660000u)) && snd_update() == OK);
+    CHECK(wait_until(after(origin, stop + 20000u)) && snd_update() == OK);
     CHECK(!playing(0) && snd_sample_clip_cancel(handle) == CONS32_DEVICE_INVALID);
     return true;
 }

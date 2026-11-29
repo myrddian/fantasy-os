@@ -2,6 +2,9 @@
 #include "device_bridge.h"
 
 #include <kernel.h>
+#if __CONS32_PROFILE__ && defined(LISP_DEVICE_BRIDGE)
+#include <cons32_snd.h>
+#endif
 
 /* The clocks one scan reads: each at most once, and only when a process waits on it. */
 typedef struct WakeClock {
@@ -26,7 +29,11 @@ static bool due(LispWorld *world, const LispProcess *process, WakeClock *clock)
     case LISP_WAIT_CONSOLE:
         return KeyAvail();
 #if __CONS32_PROFILE__ && defined(LISP_DEVICE_BRIDGE)
+    case LISP_WAIT_SOUND:
     case LISP_WAIT_EDGE:
+        if (process->state == LISP_WAIT_SOUND && snd_sample_clip_ended()) {
+            return true;
+        }
         if (!clock->has_edge) {
             clock->edge = TimeEdges();
             clock->has_edge = true;

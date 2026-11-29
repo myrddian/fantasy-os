@@ -340,6 +340,12 @@ the target edge before the mixer runs. Scalar service uses the same write order 
 may span a mixed frame. Admission refusal or unavailable timed batches uses scalar
 service. If an admitted job ends early, LIBSND stops it and resumes scalar service
 after its last committed group. If committed progress cannot be recovered, LIBSND
-stops the clip and reports `CONS32_DEVICE_REFUSED`. The wait API may return pending
-on a terminal interrupt before the requested edge. Call `snd_update` and query the
-next deadline again. [Sample clip example](../../examples/sound/README.md#automate-a-sample-voice)
+stops the clip and reports `CONS32_DEVICE_REFUSED`. On v5.1, `snd_wait` can return
+pending when the delegated sample job ends early, including while waiting for
+another sound event. It reports each terminal notification once and uses one
+millisecond edge checks when an interrupt wait would leave another job or deadline
+unobserved. Call `snd_update` and query the next deadline again. Cooperative
+dispatchers can instead use `snd_sample_clip_ended`. It returns one while the
+session owner's sample list has reached a terminal state awaiting reconciliation,
+and zero otherwise. This query leaves playback state untouched.
+[Sample clip example](../../examples/sound/README.md#automate-a-sample-voice)

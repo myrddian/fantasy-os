@@ -275,7 +275,7 @@ cp "$system_img" "$scratch/quick.img"
 "$disk_tool" "$scratch/quick.img" rm /BIN/SHELL
 "$disk_tool" "$scratch/quick.img" put "$scratch/hello.o" /BIN/SHELL
 start quick 62000000 # Packed boot and HELLO once, before the one-second restart (a run-length
-# budget: boot reached HELLO after about 57 M clocks at d8cd36a already, past the 50 M it had).
+# budget: boot reached HELLO after about 57 M clocks before GUI G1 Task 8a, past the 50 M it had).
 screen
 clocks "$BOOT_CLOCKS"
 clocks "$BOOT_CLOCKS"

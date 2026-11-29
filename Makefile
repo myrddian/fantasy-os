@@ -623,7 +623,8 @@ KERNEL_TEST_SOURCES = $(filter-out kernel/main.c,$(KERNEL_SEQ_SOURCES)) \
 # scripts/words2c.sh turns that into build/NAME_object.c; and the boot stage is compiled with it
 # into build/NAME.c32n. The runtime's string.c gives way to the C library's profile build of it
 # (compiler/runtime/profile), so the kernel's memcpy, memmove and memset take the block path for
-# long RAM ranges as programs' do (ruling G1-R8).
+# long RAM ranges as programs' do (ruling G1-R8). That file is the C library's arch layer for
+# string.h; kernel/block.h is the kernel console's, and neither includes the other.
 KERNEL_OBJECT_CC = build/cons32cc -nostart -I kernel/include
 
 BUILD_NUMBER ?= $(shell git rev-list --count --first-parent HEAD 2>/dev/null || printf 0)

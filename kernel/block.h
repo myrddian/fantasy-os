@@ -2,8 +2,10 @@
 #define CONS32_KERNEL_BLOCK_H
 
 /* The kernel's arch layer for the word block operations, MOVEW and FILLW (ADR 0029,
- * spec/isa/native-v6.md#block-progress-and-faults): the kernel's console code reaches them only
- * through these, as programs reach the rectangle operations through cons32_block.h. Each takes a
+ * spec/isa/native-v6.md#block-progress-and-faults): the console code (vcon_block.c) reaches them
+ * through these, as programs reach the rectangle operations through cons32_block.h. The kernel's
+ * memcpy, memmove and memset are the C library's profile build (compiler/runtime/profile), which
+ * is the library's own arch layer under ruling R9 of ADR 0029 and names the builtins itself. Each takes a
  * count of words and returns the words still outstanding after a flagged device refusal, 0 when
  * it is done, so the caller finishes what is left with its own loop. A profile without the block
  * operations does none of the work and returns n. A block operation takes interrupts at the end of

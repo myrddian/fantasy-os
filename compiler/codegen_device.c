@@ -7,6 +7,7 @@ void gen_block_transfer(Gen *g, Node *n)
     gen_expr(g, n->args);
     if (n->args->kind == ND_NUM && n->args->value <= 0x7fffffffu) {
         gen_op(g, (Op)n->value);
+        gen_set_effect(g, g->im->count - 1, 3, 1);
         return;
     }
     int invalid = gen_new_label(g);
@@ -17,6 +18,7 @@ void gen_block_transfer(Gen *g, Node *n)
     gen_op(g, OP_ULT);
     gen_jump(g, OP_JZ, invalid);
     gen_op(g, (Op)n->value);
+    gen_set_effect(g, g->im->count - 1, 3, 1);
     gen_jump(g, OP_JMP, done);
     gen_label(g, invalid);
     gen_op(g, OP_ROT);

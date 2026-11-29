@@ -43,7 +43,7 @@ check_showcase() {
 # published scene three, at whatever blank that is, and again at scene thirteen. Each step runs one
 # blank from the previous step's snapshot, so the search costs one boot. A frame's content depends
 # only on how many scenes have been published, not on the blank.
-SEARCH_FROM=100
+SEARCH_FROM=60 # scene three: after blank 100 before ADR 0034, blank 77 with it
 SEARCH_LIMIT=600
 
 # wait_published SCENES SNAPSHOT FRAME [OPTION...]: boots, or resumes from SNAPSHOT when it exists,
@@ -102,12 +102,11 @@ grep -Eq "^Video: frames=$later_blank published=13 .* dropped=0$" "$scratch/rest
 cmp "$later" "$scratch/restored.ppm"
 
 # Graphics memory is in the F01xxxxx window, so 32 MiB of RAM, with the kernel at its top, presents
-# the same frames, and a 32 MiB snapshot replays them.
+# the same frames, and a 32 MiB snapshot replays them. The blank of each scene is measured there
+# too, since boot and render timing need not match 16 MiB edge for edge.
 wait_published 3 "$scratch/large.snap" "$scratch/large.ppm" --ram-mib 32
 cmp "$first" "$scratch/large.ppm"
-"$monitor" --ram-mib 32 --restore "$scratch/large.snap" --vblanks "$replay_blanks" \
-    --frame "$scratch/large-restored.ppm" > "$scratch/large-run"
-grep -Eq "^Video: .* published=13 .* dropped=0$" "$scratch/large-run"
+wait_published 13 "$scratch/large.snap" "$scratch/large-restored.ppm" --ram-mib 32
 cmp "$later" "$scratch/large-restored.ppm"
 
 for row in 80 305; do

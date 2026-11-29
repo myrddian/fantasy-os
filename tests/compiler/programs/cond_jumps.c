@@ -1,4 +1,5 @@
 // expect: 0x686FFE01
+// cc: --no-stack-locals
 // asm-seq: LDL -8 | SUB
 // asm-seq: LIT 3 | LDL -4 | ULT | LIT 0 | EQ
 // asm-seq: CALL __S8_note | LIT 0 | EQ

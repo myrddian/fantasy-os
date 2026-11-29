@@ -54,6 +54,9 @@ typedef struct Gen {
     int no_start; /* -nostart: the program must define _start */
     int frameless_leaves;
     int inline_static_leaves;
+    int stack_locals; /* move word locals onto the data stack (codegen_stack_locals.c) */
+    int *stack_labels; /* scratch: label positions in the function being rewritten */
+    int stack_label_cap;
     LoopStacks *loop_stack;
 } Gen;
 
@@ -68,6 +71,10 @@ int32_t gen_slot(Gen *g, const Obj *obj);
 void gen_internal_error(const Node *n, const char *what);
 void *gen_grow(void *data, int *cap, int need, size_t size);
 int gen_spine_push(Gen *g, Node *n);
+
+/* codegen_stack_locals.c */
+void gen_set_effect(Gen *g, int index, int pop, int push);
+int gen_stack_locals(Gen *g, int enter, int marker);
 
 /* codegen_leaf.c */
 void gen_omit_leaf_frame(Gen *g, int enter);

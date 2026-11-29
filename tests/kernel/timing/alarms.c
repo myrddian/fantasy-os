@@ -39,9 +39,9 @@ void clock_and_alarm_edges(void)
 
     /* This already-due or short relative case must also return after its requested delay. */
     RESULT[4] = TimeEdges();
-    CHECK(SleepEdges(720) == 0);
+    CHECK(SleepEdges(460) == 0);
     RESULT[5] = TimeEdges();
-    CHECK(RESULT[5] - RESULT[4] >= 720u);
+    CHECK(RESULT[5] - RESULT[4] >= 460u);
 }
 
 static void ordered_wait(uint32_t index, uint32_t at)

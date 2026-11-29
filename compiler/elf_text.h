@@ -24,6 +24,8 @@ int elf_text_decode(const ElfText *text, uint32_t offset, ElfInstruction *out);
 uint32_t elf_text_map_bytes(uint32_t size);
 int elf_text_scan(const ElfText *text, uint8_t *targets);
 int elf_text_start(const ElfText *text, uint32_t offset);
+/* A complete long instruction, at a start the scan found, whose operand begins at offset. */
+int elf_text_long(const ElfText *text, uint32_t offset, ElfInstruction *out);
 /* A complete long operand beginning at offset, returning the owning opcode. */
 int elf_text_operand(const ElfText *text, uint32_t offset, Op *op);
 int elf_text_transfer(Op op);

@@ -305,3 +305,31 @@ output. One round, each bench run on its own:
 About +27 % (duel) and +29 % (panel) over main in this round, which ran a few percent slower
 across the board than the rounds above. The Lisp REPL boot and 600 vblanks take 3.40 s against
 4.47 s on main.
+
+## 2026-11-30: the loader's text check, table driven (branch fast-elf-check)
+
+Every program load, and the boot stage for the kernel object, checks the object's packed `.text`
+(`elf_text_scan` in `compiler/elf_text.c`, called from `kernel/elf.c`). It used to decode every
+instruction through `elf_text_decode` with a switch per opcode, set one starts bit per
+instruction and decode again for each relocation. It now looks each opcode byte up in one table
+whose value both classes it and, by a signed compare with the extension byte, passes an ordinary
+short instruction. The starts map is preset to every halfword, so only a long instruction touches
+it, clearing its operand's two halfwords. Short transfers and long instructions leave the inner
+loop. A relocation's long instruction is found by `elf_text_long`, which tests the start bit inline.
+The new `make bench-loader` (`tools/loaderbench`, guest `tests/kernel/loader_bench.c`) times
+`elf_parse` of two embedded objects in exact guest clocks.
+
+| Measure | Before (8551235) | After | Speedup |
+| --- | ---: | ---: | ---: |
+| DUEL, 93,758 bytes of `.text`, clocks per byte | 387.6 | 79.2 | 4.9 × |
+| DUEL `elf_parse`, clocks (ms at 16 MHz) | 36,339,407 (2,271) | 7,426,284 (464) | |
+| HELLO, 6,946 bytes of `.text`, clocks per byte | 405.9 | 76.8 | 5.3 × |
+| Boot to the console bench's first phase, clocks | 38,074,180 | 14,995,291 | 2.5 × |
+| Panic kernel, boot to its halt, clocks | 37,527,988 | 14,759,578 | |
+| Test kernel (`make test-kernel`), clocks to its halt | 671,257,302 | 488,200,019 | |
+
+Of DUEL's 7.4 M clocks after, the walk is about 4.9 M, the `.rel.text` checks of 2,078 relocations
+about 2.1 M and the symbols about 0.35 M, from a disposable split of the bench. The walk's inner
+loop is 21 native instructions per ordinary instruction, near the floor for this compiler's code:
+unrolling it, a byte-wide table and checking branch targets during the walk instead of after it
+each gained under 1 %, so none was kept.

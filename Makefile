@@ -48,7 +48,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-native-cache test-lisp-demos \
         test-lisp-conditions test-lisp-workbench test-lisp-repl-loops test-lisp-band \
         test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
-        test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-console bench-blocks clean \
+        test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-console bench-loader bench-blocks test-elf-text clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
         demo-synth demo-copper-blitter test-robo-soccer test-emulator-performance bench-bus-idle
 
@@ -154,6 +154,14 @@ build/cons32-consolebench: $(MACHINE_SOURCES) $(wildcard tools/consolebench/*.od
 
 bench-console: build/cons32-consolebench build/kernel-console-bench.c32n
 	build/cons32-consolebench build/kernel-console-bench.c32n
+
+# The loader bench: the clocks per .text byte of elf_parse's check of two embedded program
+# objects, DUEL and HELLO. A measurement, not a test.
+build/cons32-loaderbench: $(MACHINE_SOURCES) $(wildcard tools/loaderbench/*.odin) build/libcons32.a
+	$(ODIN) build tools/loaderbench $(ODIN_FLAGS) $(ODIN_STYLE) -vet -o:speed -out:$@
+
+bench-loader: build/cons32-loaderbench build/kernel-loader-bench.c32n
+	build/cons32-loaderbench build/kernel-loader-bench.c32n
 
 # The block-operation bench: edges and host time against the ADR 0029 targets. A measurement for
 # tuning the microcode, in no test target, and it always exits 0.
@@ -675,6 +683,17 @@ $(eval $(call kernel_image,demo-copper-blitter,$(KERNEL_CORE_SOURCES) examples/g
 $(foreach demo,$(SOUND_DEMOS),$(eval $(call kernel_image,demo-$(demo),$(KERNEL_CORE_SOURCES) \
     examples/sound/demo_boot.c examples/sound/demo-$(demo).c)))
 
+# The loader bench's guest embeds each object it checks as NAME_object_words and NAME_object_bytes.
+LOADER_BENCH_OBJECTS = build/loader-bench/duel_object.c build/loader-bench/hello_object.c
+build/loader-bench/duel_object.c: build/bench-soccer/DUEL scripts/words2c.sh
+build/loader-bench/hello_object.c: build/tst/hello scripts/words2c.sh
+$(LOADER_BENCH_OBJECTS):
+	mkdir -p $(@D)
+	sh scripts/words2c.sh $< | sed 's/kernel_object_/$(basename $(notdir $@))_/g' >$@.tmp
+	mv $@.tmp $@
+$(eval $(call kernel_image,kernel-loader-bench,$(KERNEL_CORE_SOURCES) tests/kernel/loader_bench.c \
+                            $(LOADER_BENCH_OBJECTS)))
+
 demo-copper-steps demo-synth: demo-%: build/demo-%.c32n build/demo-%.o build/cons32-desktop build/system.img
 	build/cons32-desktop --disk build/system.img --symbols build/demo-$*.o $<
 
@@ -792,6 +811,18 @@ build/tst/%: build/tst-objs/%.o build/libc.o build/cons32-ld
 build/tst/library: build/tst-objs/library.o
 	mkdir -p $(@D)
 	cp $< $@
+
+# elf-text-check tests the packed text decoder that the loader, the boot stage and ld share,
+# against independent expectations and against the decoder it replaced, on real objects too.
+ELF_TEXT_CHECK_SOURCES = $(wildcard tests/compiler/elf_text/*.c) compiler/elf_text.c
+ELF_TEXT_CHECK_OBJECTS = build/libc.o build/kernel.o build/bench-soccer/DUEL build/programs/SHELL \
+                         build/programs/LISP $(TST_PROGRAMS)
+build/elf-text-check: $(ELF_TEXT_CHECK_SOURCES) $(wildcard tests/compiler/elf_text/*.h) compiler/elf_text.h \
+                      compiler/opcode.h | build
+	$(CC) $(CFLAGS) $(C17_FLAGS) -Icompiler $(ELF_TEXT_CHECK_SOURCES) -o $@
+
+test-elf-text: build/elf-text-check $(ELF_TEXT_CHECK_OBJECTS)
+	build/elf-text-check $(ELF_TEXT_CHECK_OBJECTS)
 
 build/system-objs/SHELL.o: $(SHELL_SOURCES) system/shell/shell.h $(SYSTEM_INCLUDES) $(KERNEL_HEADERS) \
                            build/cons32cc $(COMPILER_RUNTIME) build/kernel-version.h
@@ -1357,7 +1388,7 @@ check:
 # branch is offered for merge. Every suite is in exactly one of test and test-slow.
 test: check test-core test-mcp test-workspace test-guest-run test-developer-workbench test-shell-workbench \
       test-microcode test-memory test-native test-disk \
-      test-devices test-console \
+      test-devices test-console test-elf-text \
       test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime test-ld \
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing \
       test-kernel-tools test-kernel-make test-vcon test-tools test-tools-text test-project-workbench \

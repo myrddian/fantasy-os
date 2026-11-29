@@ -231,7 +231,7 @@ reports exact virtual edge counts and separate host timings for rendering, blitt
 [Native ISA v6](spec/isa/native-v6.md) uses 16-bit instruction slots and even byte PCs. Common
 literals, frame slots and relative control transfers fit in one slot. A long instruction carries
 a full 32-bit operand. Native assembly uses `.version 6`. Rebuild the kernel and system disk with
-the current toolchain to run native code. The monitor reads C32N v6, C32U v3, and snapshots v12, v13 and v14.
+the current toolchain to run native code. The monitor reads C32N v6, C32U v3, and snapshots v12, v13, v14 and v15.
 The packed ISA retains tagged pairs, device refusals, clock reads and block transfers, and adds the rectangle operations MOVER, FILLR and MOVEK.
 
 The reset layout sets the data stack to the region from T − 2 MiB to T − 1 MiB and the return

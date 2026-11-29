@@ -2,7 +2,7 @@ package bindings
 
 foreign import cons32 "../../build/libcons32.a"
 
-ABI_VERSION :: 17
+ABI_VERSION :: 18
 SCRATCH_WORDS :: 16
 A_WORDS :: 256
 M_WORDS :: 16

@@ -15,7 +15,10 @@ size in bytes.
 | 44,428 + R | 131,072 | ROM bytes |
 | 175,500 + R | 40,291,200 | Device payload v8 |
 
-The total is 40,466,700 + R bytes, 57,243,916 at 16 MiB.
+The total is 40,466,700 + R bytes, 57,243,916 at 16 MiB. These are the sizes of every v14 file.
+Interim Blitter v2 builds wrote a v14 header over the 40,291,712-byte payload that
+[format v15](format-v15.md) defines; those files are not v14 and do not load. Format v15 adds the
+raster regions and Blitter v2, and its readers still accept v14.
 
 ## Device payload v8
 

@@ -77,7 +77,7 @@ snapshot_restores_the_composed_glyph_plane :: proc(t: ^testing.T) {
 	snapshot := make([]byte, SNAPSHOT_SIZE)
 	defer delete(snapshot)
 	testing.expect(t, save_snapshot(&system, snapshot))
-	testing.expect_value(t, string(snapshot[:8]), "C32S\x0e\x00\x00\x00")
+	testing.expect_value(t, string(snapshot[:8]), "C32S\x0f\x00\x00\x00")
 	testing.expect_value(t, SNAPSHOT_SIZE, 57_244_428)
 	if !testing.expect(t, restore_snapshot(&fork, snapshot)) {
 		return

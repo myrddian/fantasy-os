@@ -74,8 +74,11 @@ build/font8x16.bin: assets/font8x16.txt build/cons32-fontgen
 build/cpu-unit.c: Makefile | build
 	printf '#include "../%s"\n' $(CPU_UNIT_SOURCES) > $@.tmp && mv $@.tmp $@
 
+# -O3 after CFLAGS, for the CPU unit only: it is the emulator's hot path, worth about 7 %.
+CPU_UNIT_CFLAGS ?= -O3
+
 build/cpu-unit.o: build/cpu-unit.c $(CPU_UNIT_SOURCES) $(C_HEADERS)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) -c $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(CPU_UNIT_CFLAGS) $(C17_FLAGS) -c $< -o $@
 
 build/libcons32.a: $(C_OBJECTS) $(C_UNIT_CHECKS)
 	rm -f $@.tmp && $(AR) rcs $@.tmp $(C_OBJECTS) && mv $@.tmp $@

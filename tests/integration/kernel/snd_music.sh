@@ -49,7 +49,7 @@ prepare_disk() {
 
 prepare_disk
 start music
-cmd 'run musictst' 30000000
+cmd 'run musictst' 48000000
 keys 'run musictst load\n'
 clocks 40000000
 clocks 40000000

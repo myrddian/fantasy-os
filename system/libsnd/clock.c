@@ -1,4 +1,4 @@
-#include "schedule.h"
+#include "mod_sequence.h"
 
 #include <kernel.h>
 
@@ -91,6 +91,15 @@ Cons32DeviceStatus snd_wait(const SndEdge *deadline)
     if (delta.high != 0 || delta.low > WAIT_CHECKPOINT_EDGES) {
         SleepEdges(WAIT_CHECKPOINT_EDGES);
         return CONS32_DEVICE_PENDING;
+    }
+#if SND_SEQ_MOD
+    if (snd_mod_seq_wait(deadline, &delta)) {
+        return CONS32_DEVICE_OK;
+    }
+#endif
+    if (snd_clip_wait_terminal(deadline, &delta)) {
+        snd_clock_sample(&now);
+        return snd_edge_compare(deadline, &now) <= 0 ? CONS32_DEVICE_OK : CONS32_DEVICE_PENDING;
     }
     return SleepUntil(deadline->low);
 #else

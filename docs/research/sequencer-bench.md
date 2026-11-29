@@ -313,3 +313,42 @@ The pre/post tests cover ordinary file reads, ordinary mixed audio and
 console repaint, and packaged visual programs plus the controlled developer
 stream. Reference M1 Max timing remains open. Device edge guarantees have
 separate correctness evidence.
+
+## Optimization follow-up
+
+The synth clip API lets an application prepare and reuse timestamped events,
+start playback, and receive an effect handle for cancellation. LIBSND validates
+the clip, owns its lanes, and builds private sequencer lists for eligible changes.
+Timed sample batches now let LIBSND offload live MOD effects while retaining
+tracker state and resource ownership. [Live tracker benchmark](tracker-live-playback.md) ·
+[Tracker effects and PCM benchmark](libsnd-tracker-effects.md)
+
+### Synth clips
+
+A synth clip supplies a voice patch and timed notes, rests, or control changes.
+The patch sets waveform, ADSR, and other voice settings. Events schedule gate,
+pitch, and volume changes. For example, a laser effect can open the gate on a
+sawtooth, step its pitch downward, then close the gate. The voice generates its
+waveform and advances the envelope every sample. Hard sync and ring modulation
+also run in hardware.
+
+Start with single-voice clips. LIBSND starts the voice and batches eligible
+changes into a prepared list. V1 supports one timed voice-register write per
+target sample and one timed reservation globally. Simultaneous changes and
+failed admissions keep the existing software service path. Validate timing,
+CPU cost, gate release, cancellation, and voice stealing on short effects and
+long phrases. The new catalog and clip API exercise the batched backend. [SID-style LIBSND catalog](libsnd-sid-effects.md) ·
+[Existing synth effect API](../../spec/abi/libsnd-v1.md#deadlines-and-effects) ·
+[Voice behavior](../../spec/devices/mmio-v3.md#synth-voices) ·
+[Long synth benchmark](sequencer-long-synth.md) ·
+[Timed write contract](../../spec/devices/mmio-v12.md#wait-and-timing)
+
+### Sample playback and WAV streaming
+
+Standalone resident sample effects start through the software service path.
+Native sample channels play and loop autonomously. For MOD playback, LIBSND
+can commit ordered changes to those channels through [timed sample batches](../../spec/devices/mmio-v12-sample.md).
+
+For disk-backed WAV playback, use native read-ahead to feed sequencer PCM.
+Benchmark startup, refill margin, and exact output. The WAV read-ahead path
+is experimental. [WAV read-ahead benchmark](sequencer-wav-buffer-and-load.md)

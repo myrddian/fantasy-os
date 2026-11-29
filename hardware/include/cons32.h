@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define CONS32_ABI_VERSION UINT32_C(19)
+#define CONS32_ABI_VERSION UINT32_C(20)
 #define CONS32_CONTROL_WORDS UINT32_C(4096)
 #define CONS32_A_WORDS UINT32_C(256)
 #define CONS32_M_WORDS UINT32_C(16)
@@ -39,8 +39,8 @@ enum cons32_refusal {
     CONS32_REFUSAL_LOCKED,
     CONS32_REFUSAL_SEALED
 };
-/* CPU block v5 of spec/abi/packed-native-v6.md. */
-#define CONS32_CPU_SNAPSHOT_WORDS UINT32_C(5760)
+/* CPU block v7 of spec/snapshots/format-v17.md. */
+#define CONS32_CPU_SNAPSHOT_WORDS UINT32_C(6016)
 
 enum cons32_bus_command { CONS32_BUS_IDLE, CONS32_BUS_READ, CONS32_BUS_WRITE };
 

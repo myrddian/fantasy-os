@@ -4,6 +4,7 @@
 #include "../devices/sound_pcm.h"
 #include "../devices/video_extension_internal.h"
 #include "list_internal.h"
+#include "list_sample.h"
 
 static bool cooldown_valid(const ListEngine *engine, uint64_t now)
 {
@@ -21,11 +22,25 @@ static bool cooldown_valid(const ListEngine *engine, uint64_t now)
     return now - engine->last_timed_edge < 16;
 }
 
+static bool sample_deadlines_valid(const ListEngine *engine, uint32_t mode, uint32_t now)
+{
+    for (uint32_t i = 0; i < LIST_CHANNEL_COUNT; i++) {
+        const ListChannel *job = &engine->channels[i];
+        if (list_sample_waiting(job) && job->wait_mode == mode) {
+            uint32_t distance = job->wait_operand - now;
+            if (distance == 0 || distance > UINT32_MAX / 2) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 bool snapshot_list_timing_valid(const Cpu *cpu)
 {
     const ListEngine *engine = &cpu->list;
     uint64_t now = cpu->exec.clocks;
-    if (!cooldown_valid(engine, now)) {
+    if (!cooldown_valid(engine, now) || !sample_deadlines_valid(engine, 5, (uint32_t)now)) {
         return false;
     }
     if (engine->timed_channel == 0) {
@@ -84,5 +99,6 @@ static bool timed_sample_valid(const Cpu *cpu, const uint8_t *devices)
 
 bool snapshot_list_timing_devices_valid(const Cpu *cpu, const uint8_t *devices)
 {
-    return parked_valid(cpu, devices) && timed_sample_valid(cpu, devices);
+    return parked_valid(cpu, devices) && timed_sample_valid(cpu, devices) &&
+           sample_deadlines_valid(&cpu->list, 6, sound_pcm_sample(devices));
 }

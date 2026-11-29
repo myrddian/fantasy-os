@@ -1,24 +1,35 @@
-#include "schedule.h"
+#include "mod_sequence.h"
 
 #define UPDATE_EVENTS 32u
-#define EVENT_NONE (-2)
+#define EVENT_NONE (-3)
+#define EVENT_CLIP (-2)
 #define EVENT_MOD (-1)
 
 static int32_t next_event(SndEdge *out)
 {
-    SndEdge effect;
-    int32_t index = snd_effect_due(&effect);
-
-    if (snd_mod_due(out)) {
-        if (index < 0 || snd_edge_compare(out, &effect) <= 0) {
-            return EVENT_MOD;
-        }
-    }
+    SndEdge candidate;
+    int32_t index = snd_effect_due(out);
     if (index < 0) {
-        return EVENT_NONE;
+        index = EVENT_NONE;
     }
-    *out = effect;
+
+    if (snd_mod_due(&candidate) && (index == EVENT_NONE || snd_edge_compare(&candidate, out) <= 0)) {
+        *out = candidate;
+        index = EVENT_MOD;
+    }
+    if (snd_clip_due(&candidate) && (index == EVENT_NONE || snd_edge_compare(&candidate, out) < 0)) {
+        *out = candidate;
+        index = EVENT_CLIP;
+    }
     return index;
+}
+
+static Cons32DeviceStatus service_event(int32_t event)
+{
+    if (event == EVENT_MOD) {
+        return snd_mod_service();
+    }
+    return event == EVENT_CLIP ? snd_clip_service() : snd_effect_service(event);
 }
 
 Cons32DeviceStatus snd_next_deadline(SndEdge *out)
@@ -49,13 +60,16 @@ Cons32DeviceStatus snd_update(void)
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+    status = snd_clip_refresh(false);
     snd_clock_sample(&now);
+#if SND_SEQ_MOD
+    snd_mod_seq_refresh(&now);
+#endif
     event = next_event(&deadline);
     for (uint32_t count = 0;
          count < UPDATE_EVENTS && event != EVENT_NONE && snd_edge_compare(&deadline, &now) <= 0;
          count++) {
-        Cons32DeviceStatus result =
-            event == EVENT_MOD ? snd_mod_service() : snd_effect_service(event);
+        Cons32DeviceStatus result = service_event(event);
 
         if (status == CONS32_DEVICE_OK) {
             status = result;

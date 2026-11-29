@@ -92,6 +92,10 @@ The system disk installs packed LIBC, LIBGFX and LIBSND objects. Guest C and Hol
 compile with `run CC` and pass the device libraries they use to `run LD`.
 [Graphics ABI](spec/abi/libgfx-v1.md) · [Sound ABI](spec/abi/libsnd-v1.md)
 
+LIBSND's synth clip catalog builds reusable arpeggios, vibrato, pitch and pulse
+sweeps, tremolo, and tone-to-noise effects for one voice. The library schedules
+the clip and delegates eligible writes to the sequencer. [Synth clip guide](docs/research/libsnd-sid-effects.md)
+
 [Typed Lisp device calls](spec/abi/lisp-devices-v1.md)
 
 ### Use the Lisp graphics and sound modules

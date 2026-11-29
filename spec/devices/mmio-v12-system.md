@@ -63,7 +63,7 @@ rules carry forward.
 
 | Register | Offset | Extension |
 | --- | --- | --- |
-| SYSTEM_FEATURES | Global `018` | Read-only. Bit 0 is disk copy, bit 1 is console row copy, other bits zero. |
+| SYSTEM_FEATURES | Global `018` | Read-only. Bit 0 is disk copy, bit 1 is console row copy, bit 2 is [timed sample batches](mmio-v12-sample.md). Other bits are zero. |
 | AUTHORITY | Channel `18` | System disk is exactly `00000004`. System console is exactly `00000008`. Either excludes the other authority and voice bits. |
 | SYSTEM_TARGET | Channel `50` | Read/write while the channel is inactive. Expected disk LBA or exact console row address. Reset value zero. |
 | CONTROL | Channel `24` | Write 4 to start a system copy. Existing STOP write 2 cancels it. |

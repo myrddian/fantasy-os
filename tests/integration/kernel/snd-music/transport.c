@@ -83,6 +83,80 @@ static bool check_pause(const SndEdge *origin, SndSamplePlay *play)
     return true;
 }
 
+static bool timed_available(void)
+{
+    const volatile uint32_t *features = (const volatile uint32_t *)0xf005e018u;
+
+    return (*CONS32_IRQ_ENABLE & (1u << 8)) != 0 && (*features & 4u) != 0;
+}
+
+static bool cancel_timed_job(void)
+{
+    for (uint32_t channel = 0; channel < 4; channel++) {
+        volatile uint32_t *bank = (volatile uint32_t *)(0xf005e100u + channel * 0x80u);
+        uint32_t state = bank[0x28 / 4] & 0xffu;
+
+        if ((bank[0x18 / 4] & 0xff0000u) != 0 && state > 0 && state < 9) {
+            bank[0x24 / 4] = 2;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool check_timed_fallback(void)
+{
+    SndEdge origin;
+    SndEdge service;
+    SndModPosition at;
+
+    CHECK(snd_mod_play() == OK && snd_next_deadline(&origin) == OK);
+    CHECK(snd_update() == OK && snd_next_deadline(&service) == OK);
+    CHECK(SleepUntil(origin.low + 2u * 320000u + 4096u) == 0);
+    CHECK(snd_mod_position(&at) == OK && at.tick == 3 && cancel_timed_job());
+    CHECK(snd_wait(&service) == OK && TimeEdges() - origin.low < 3u * 320000u);
+    CHECK(snd_update() == OK && edge_is(&origin, 3u * 320000u));
+    CHECK(snd_mod_position(&at) == OK && at.tick == 3 && *CONS32_CHANNEL_RATE(0) == 5270959u / 285u);
+    CHECK(snd_next_deadline(&service) == OK && snd_wait(&service) == OK && snd_update() == OK);
+    CHECK(snd_mod_position(&at) == OK && at.tick == 4 && *CONS32_CHANNEL_RATE(0) == 5270959u / 428u);
+    return snd_mod_stop() == OK;
+}
+
+static bool check_timed_transport(void)
+{
+    SndEdge origin;
+    SndEdge service;
+    SndModPosition at;
+    SndModPosition paused;
+
+    if (!timed_available()) {
+        return true;
+    }
+    CHECK(load_score(SCORE) && snd_mod_play() == OK && snd_next_deadline(&origin) == OK);
+    CHECK(snd_update() == OK && snd_next_deadline(&service) == OK &&
+          service.low - origin.low > 2u * 320000u);
+
+    /* Two effects run at their tracker deadlines without an intervening guest service. */
+    CHECK(SleepUntil(origin.low + 2u * 320000u + 4096u) == 0);
+    CHECK(snd_mod_position(&at) == OK && at.state == SND_MOD_PLAYING && at.row == 0 && at.tick == 3);
+    CHECK(*CONS32_CHANNEL_RATE(0) == 5270959u / 285u);
+    CHECK(snd_mod_pause() == OK && *CONS32_CHANNEL_CONTROL(0) == 0);
+    CHECK(snd_mod_position(&paused) == OK && paused.state == SND_MOD_PAUSED && paused.tick == at.tick);
+    TaskSleep(80);
+    CHECK(*CONS32_CHANNEL_CONTROL(0) == 0 && snd_next_deadline(&service) == PENDING);
+
+    CHECK(snd_mod_resume() == OK && *CONS32_CHANNEL_CONTROL(0) == 1);
+    CHECK(snd_next_deadline(&service) == OK && snd_wait(&service) == OK && snd_update() == OK);
+    CHECK(snd_mod_jump(1) == OK && *CONS32_CHANNEL_CONTROL(0) == 0);
+    CHECK(snd_mod_position(&at) == OK && at.order == 1 && at.row == 0 && at.tick == 0);
+    CHECK(snd_next_deadline(&service) == OK && snd_wait(&service) == OK && snd_update() == OK);
+    CHECK(snd_mod_position(&at) == OK && at.order == 1 && at.row == 0 && at.tick == 1);
+    CHECK(snd_mod_stop() == OK);
+    TaskSleep(80);
+    CHECK(*CONS32_CHANNEL_CONTROL(0) == 0 && snd_next_deadline(&service) == PENDING);
+    return check_timed_fallback() && snd_mod_unload() == OK;
+}
+
 bool check_transport(void)
 {
     const uint8_t pcm[8] = {100, 100, 100, 100, 156, 156, 156, 156};
@@ -94,5 +168,5 @@ bool check_transport(void)
     CHECK(load_score(SCORE));
     CHECK(check_backlog(&origin) && check_pause(&origin, &play));
     CHECK(snd_mod_unload() == OK && snd_sample_free(play.sample) == OK);
-    return true;
+    return check_timed_transport();
 }

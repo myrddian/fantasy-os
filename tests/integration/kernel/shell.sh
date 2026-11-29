@@ -274,16 +274,24 @@ expect 3 '/> help' '.[0] == "Commands:"'
 cp "$system_img" "$scratch/quick.img"
 "$disk_tool" "$scratch/quick.img" rm /BIN/SHELL
 "$disk_tool" "$scratch/quick.img" put "$scratch/hello.o" /BIN/SHELL
-start quick 50000000 # Packed boot and HELLO once, before the one-second restart.
-screen
+start quick 24000000
+for probe in 1 2 3 4 5 6 7 8 9 10; do
+    screen
+    clocks 4000000
+done
 clocks "$BOOT_CLOCKS"
 clocks "$BOOT_CLOCKS"
 screen
 finish "$scratch/quick.img"
 
 hello='HELLO from HolyC32'
-expect_lines 1 'boot: launching /BIN/SHELL' '' "$hello"
-expect_lines 2 'boot: launching /BIN/SHELL' '' "$hello" "$hello" "$hello" "$hello" "$hello" \
+# A sub-second sample interval catches the first run before the one-second restart,
+# even when the packed loader's boot time changes.
+jq -e -s --arg hello "$hello" 'any(.[] | select(.id >= 1001 and .id <= 1010);
+    .result.structuredContent.lines as $l | ($l | index("boot: launching /BIN/SHELL")) as $i |
+    $i != null and ($l[$i + 1:] | map(select(length != 0))) == [$hello])' "$out" >/dev/null ||
+    fail 'did not observe a single shell start before the one-second restart'
+expect_lines 11 'boot: launching /BIN/SHELL' '' "$hello" "$hello" "$hello" "$hello" "$hello" \
     "error: /BIN/SHELL ended 5 times in a row within a second; not restarting it"
 
 # Session 7: run the disk's graphics demo and return to the foreground shell.

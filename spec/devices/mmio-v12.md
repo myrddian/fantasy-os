@@ -5,6 +5,9 @@ CPU bus unit. [Peripherals v11](mmio-v11.md) and [bus v8](../bus/memory-v8.md) s
 the existing devices and the ordering of external bus transactions. All numbers that
 follow are unsigned 32-bit little-endian words unless specified otherwise.
 
+[Timed sample batches](mmio-v12-sample.md) extend SOUND lists with a separate sample-lane
+authority and exact-edge commits. The existing single-register synth timing remains as below.
+
 ## CPU control aperture
 
 The machine maps aligned, full-lane words at `F005E000 + offset`. Existing rules for
@@ -45,7 +48,7 @@ in inactive states. Reads of configuration return the values last written.
 | 30 | R | EVENTS (sticky bits) |
 | 34 | W | EVENT_ACK, ones clear those bits |
 | 38 | R | PC, zero-based pair index |
-| 3C | R | PROGRESS, count of successful COPY words in current or last COPY |
+| 3C | R | PROGRESS, successful COPY words in current or last COPY, or committed timed sample batches |
 | 40 | R | ERROR_ADDRESS, byte address of failing access, zero without one |
 | 44 | R | PCM_HEAD, committed words fetched |
 | 48 | R/W | PCM_TAIL, accepted published words |
@@ -140,8 +143,8 @@ immutable eligible list and descriptor copies, and pins its dedicated data buffe
 Kernel and CPU stack, executable, allocator and unrelated data memory are never
 legitimate DMA extents. DMA writes snoop both CPU caches under the bus contract.
 
-Authority low two bits can be 0, SOUND or GRAPHICS. A SOUND channel can use PCM
-and voice offsets `000–01C` inclusive at `F005B400 + 40h × voice` only for set
+Authority low two bits can be 0, SOUND or GRAPHICS. A SOUND channel without a sample
+mask can use PCM and voice offsets `000–01C` inclusive at `F005B400 + 40h × voice` only for set
 voice bits. All values must follow existing voice limits. PCM needs no voice bit.
 SOUND jobs can coexist only with nonoverlapping voice masks and at most one stream
 bound globally. A GRAPHICS channel uses a subset of the following decoded surfaces.
@@ -205,8 +208,8 @@ an absolute target count, compute `target - now` modulo 2³². Distances 1 throu
 An absolute count reached before arming reports a miss and suppresses the adjacent
 action. The clock phase is the post-tick counter value for an event on E.
 
-Modes 5 and 6 require the next prepared pair to be a validated SOUND MOVE to an
-owned voice word, with a safe value. The reserved operation uses one peripheral
+For jobs without a sample lane mask, modes 5 and 6 require the next prepared pair to be
+a validated SOUND MOVE to an owned voice word with a safe value. The reserved operation uses one peripheral
 access. Only one timed reservation is globally active. Admit it only when its
 eligible edge R lies in the valid forward half-range, after the arm edge, and at
 least 16 edges after the last admitted R if that cooldown still applies. Retain

@@ -1,5 +1,6 @@
 package machine
 
+import "core:encoding/endian"
 import "core:testing"
 import "cons32:microcode"
 import cpu "cons32:simulator/bindings"
@@ -107,17 +108,52 @@ restore_rejects_old_snapshot_versions :: proc(t: ^testing.T) {
 	snapshot := make([]byte, SNAPSHOT_SIZE)
 	defer delete(snapshot)
 	testing.expect(t, save_snapshot(&system, snapshot))
-	testing.expect_value(t, string(snapshot[:12]), "C32S\x10\x00\x00\x00\x00\x00\x00\x01")
-	testing.expect_value(t, SNAPSHOT_SIZE, 57_248_652)
+	testing.expect_value(t, string(snapshot[:12]), "C32S\x11\x00\x00\x00\x00\x00\x00\x01")
+	testing.expect_value(t, SNAPSHOT_SIZE, 57_250_700)
 	// The working SCENE_SIZE is the second video word in the appended block.
-	SCENE_SIZE_OFFSET :: 52_941_328
+	SCENE_SIZE_OFFSET :: 52_943_376
 	testing.expect_value(t, string(snapshot[SCENE_SIZE_OFFSET:][:4]), "\x80\x02\xe0\x01")
 	expected := inspect(&fork)
-	for version in ([?]byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 255}) {
+	for version in ([?]byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 255}) {
 		snapshot[4] = version
 		testing.expectf(t, !restore_snapshot(&fork, snapshot), "version %d accepted", version)
 	}
 	testing.expect(t, inspect(&fork) == expected)
+}
+
+@(test)
+restore_v16_sequencer_irq_and_reserved_sample_slot :: proc(t: ^testing.T) {
+	system, fork: Machine
+	if !testing.expect(t, init(&system)) {
+		return
+	}
+	defer destroy(&system)
+	if !testing.expect(t, init(&fork)) {
+		return
+	}
+	defer destroy(&fork)
+
+	snapshot := make([]byte, SNAPSHOT_SIZE)
+	defer delete(snapshot)
+	irq_offset := cpu.REGISTER_OFFSET + 4 * 22
+	endian.put_u32(system.devices[irq_offset:][:4], .Little, 0x100)
+	testing.expect(t, save_snapshot(&system, snapshot))
+	legacy := make([]byte, SNAPSHOT_SIZE - (SNAPSHOT_CPU_END - V16_CPU_END))
+	defer delete(legacy)
+	copy(legacy[:V16_CPU_END], snapshot[:V16_CPU_END])
+	copy(legacy[V16_CPU_END:], snapshot[SNAPSHOT_CPU_END:])
+	legacy[4] = 16
+	testing.expect(t, restore_snapshot(&fork, legacy))
+	irq, _ := endian.get_u32(fork.devices[irq_offset:][:4], .Little)
+	testing.expect_value(t, irq, 0x100)
+	channel_start := SNAPSHOT_CPU_START + 8 * (V15_CPU_WORDS + 16)
+	endian.put_u64(legacy[channel_start + 6 * 8:][:8], .Little, 0x00010001)
+	testing.expect(t, restore_snapshot(&fork, legacy))
+	channels, ok := inspect_sequencer(&fork)
+	testing.expect(t, ok)
+	testing.expect_value(t, channels[0].authority, 0x00010001)
+	legacy[channel_start + 43 * 8] = 1
+	testing.expect(t, !restore_snapshot(&fork, legacy))
 }
 
 @(test)

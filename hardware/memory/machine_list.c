@@ -12,6 +12,7 @@
 #include "bus_idle.h"
 #include "list_bus.h"
 #include "list_internal.h"
+#include "list_sample.h"
 #include "list_system_console.h"
 #include "list_system_disk.h"
 #include "list_video.h"
@@ -74,6 +75,7 @@ uint32_t machine_list_quiet_edges(const Cpu *cpu, const uint8_t *devices)
         return 0;
     }
     VideoListOwner stage = video_stage_owner(devices);
+    uint32_t quiet = UINT32_MAX;
     for (uint32_t i = 0; i < LIST_CHANNEL_COUNT; i++) {
         const ListChannel *channel = &engine->channels[i];
         if (i + 1 == stage.channel &&
@@ -85,11 +87,17 @@ uint32_t machine_list_quiet_edges(const Cpu *cpu, const uint8_t *devices)
             if (!pcm_waits_for_device(channel, sound_pcm_occupancy(devices))) {
                 return 0;
             }
+        } else if (channel->phase == LIST_PHASE_SAMPLE_ARMED) {
+            quiet = list_sample_quiet(channel, cpu->exec.clocks, quiet);
         } else if (list_channel_active(channel)) {
             return 0;
         }
     }
-    return stage.channel == 0 ? device_quiet_edges(devices) : 0;
+    if (stage.channel != 0) {
+        return 0;
+    }
+    uint32_t device_quiet = device_quiet_edges(devices);
+    return device_quiet < quiet ? device_quiet : quiet;
 }
 
 void machine_list_idle_cooldown(Cpu *cpu)
@@ -148,6 +156,7 @@ static uint64_t port_device_cycle(Cpu *cpu, uint8_t *devices, uint32_t ram_bytes
 static void tick_and_events(Cpu *cpu, uint8_t *devices, const ListDeviceView *at_arm, uint32_t armed,
                              uint32_t prior_owner)
 {
+    list_sample_commit(&cpu->list, devices, cpu->exec.clocks);
     uint32_t packed = list_pcm_mix(&cpu->list, devices, prior_owner);
     list_video_before_tick(&cpu->list, devices);
     VideoListOwner published = devices_tick_lists(devices, packed, list_video_draw_pins(&cpu->list));
@@ -156,6 +165,7 @@ static void tick_and_events(Cpu *cpu, uint8_t *devices, const ListDeviceView *at
     ListDeviceView after_tick = machine_list_device_view(cpu, devices, at_arm->ram_bytes);
     after_tick.vblank = after_tick.frame != at_arm->frame;
     list_events(&cpu->list, at_arm, &after_tick, armed);
+    list_sample_events(&cpu->list, &after_tick);
     if (list_irq_pending(&cpu->list)) {
         cons32_devices_seq_irq(devices);
     }

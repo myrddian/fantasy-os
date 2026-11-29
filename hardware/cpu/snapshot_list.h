@@ -3,7 +3,7 @@
 
 #include "cpu_state.h"
 
-enum { SNAPSHOT_LIST_WORDS = 208 };
+enum { SNAPSHOT_LIST_WORDS = 208 + LIST_CHANNEL_COUNT * (LIST_SAMPLE_WORDS / 2) };
 
 void snapshot_list_save(const Cpu *cpu, uint64_t *words);
 bool snapshot_list_load(Cpu *cpu, const uint64_t *words);

@@ -1,0 +1,18 @@
+#ifndef CONS32_WAV_BENCH_FIXTURE_H
+#define CONS32_WAV_BENCH_FIXTURE_H
+
+#include <stdint.h>
+
+#define RESULT ((volatile uint32_t *)0x1100u)
+enum {
+    PHASE, ERROR_LINE, RING_BASE, RING_WORDS, PCM_CHANNEL, CHUNK_BYTES,
+    DATA_OFFSET, DATA_BYTES, READ_ACTIVE, TRACE_BASE, TRACE_COUNT, PREFILL_WORDS,
+    PUBLISHED_WORDS, FIRST_PUBLISH_EDGES, ELAPSED_EDGES, STAGING_BYTES,
+    WORK_JOBS, WORK_MISSES, WORK_WORST_EDGES, WORK_HASH, RESULT_WORDS
+};
+
+int32_t wav_load_spawn(void);
+void wav_load_release(void);
+int32_t wav_load_join(int32_t worker);
+
+#endif

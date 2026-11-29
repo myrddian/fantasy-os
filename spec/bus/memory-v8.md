@@ -28,7 +28,8 @@ For every advancing edge E, execute these phases in order.
    If CPU execution on E entered HALT or unvectored FAULT, issue no new
    sequencer request. Preserve any prior READY-side effects and freeze any
    unfinished sequencer transfer after the normal device tick.
-5. Tick the peripherals, including audio mix and the existing video order. Resolve
+5. Commit any fully prepared [local sample batch](../devices/mmio-v12-sample.md), then
+   tick the peripherals, including audio mix and the existing video order. Resolve
    edge and newly true device wait events and local/central IRQ state. These events
    can make work eligible to issue from E+1. An armed exact SIGNAL can set local
    and central status on E. STOP, HALT and IRQ phase rules appear in

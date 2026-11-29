@@ -24,6 +24,7 @@ void test_cpu_list_quiet(void);
 void test_cpu_list_pcm(void);
 void test_cpu_list_disk(void);
 void test_cpu_list_timing(void);
+void test_cpu_list_sample(void);
 void test_cpu_list_stage(void);
 void test_cpu_list_queue(void);
 void test_cpu_list_video_guards(void);

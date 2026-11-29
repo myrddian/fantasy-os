@@ -1,4 +1,4 @@
-#include "schedule.h"
+#include "mod_sequence.h"
 
 #include <stdlib.h>
 
@@ -38,6 +38,15 @@ static Cons32DeviceStatus own_song(void)
     return snd_loaded_mod == NULL ? CONS32_DEVICE_INVALID : CONS32_DEVICE_OK;
 }
 
+#if SND_SEQ_MOD
+void snd_mod_quiesce(void)
+{
+    if (snd_loaded_mod != NULL) {
+        snd_mod_seq_reconcile(snd_loaded_mod, &tracker, &next_tick);
+    }
+}
+#endif
+
 Cons32DeviceStatus snd_mod_play(void)
 {
     Cons32DeviceStatus status = snd_owner();
@@ -56,6 +65,9 @@ Cons32DeviceStatus snd_mod_play(void)
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+#if SND_SEQ_MOD
+    snd_mod_seq_reset();
+#endif
     mod_reset(snd_loaded_mod, 0);
     snd_clock_sample(&next_tick);
     snd_tracker_start(&tracker, &next_tick);
@@ -74,6 +86,9 @@ Cons32DeviceStatus snd_mod_pause(void)
         return CONS32_DEVICE_INVALID;
     }
 
+#if SND_SEQ_MOD
+    snd_mod_quiesce();
+#endif
     snd_clock_sample(&paused_at);
     if (snd_edge_compare(&paused_at, &next_tick) > 0) {
         paused_at = next_tick;
@@ -100,6 +115,9 @@ Cons32DeviceStatus snd_mod_resume(void)
     snd_edge_add(&tracker.origin, &shift, &tracker.origin);
     snd_edge_add(&next_tick, &shift, &next_tick);
     mod_resume_channels(snd_loaded_mod);
+#if SND_SEQ_MOD
+    snd_mod_seq_rearm();
+#endif
     snd_mod_state = SND_MOD_PLAYING;
     return snd_loaded_mod->status;
 }
@@ -115,6 +133,9 @@ Cons32DeviceStatus snd_mod_stop(void)
         status = snd_music_release();
         if (status == CONS32_DEVICE_OK) {
             snd_mod_state = SND_MOD_STOPPED;
+#if SND_SEQ_MOD
+            snd_mod_seq_reset();
+#endif
         }
     }
     return status;
@@ -147,6 +168,9 @@ Cons32DeviceStatus snd_mod_jump(uint32_t order)
         return CONS32_DEVICE_INVALID;
     }
 
+#if SND_SEQ_MOD
+    snd_mod_quiesce();
+#endif
     for (uint32_t channel = 0; channel < snd_loaded_mod->channels; channel++) {
         status = snd_music_stop(channel);
         if (status != CONS32_DEVICE_OK) {
@@ -158,6 +182,9 @@ Cons32DeviceStatus snd_mod_jump(uint32_t order)
     mod_reset(snd_loaded_mod, order);
     snd_loaded_mod->speed = speed;
     snd_loaded_mod->tempo = tempo;
+#if SND_SEQ_MOD
+    snd_mod_seq_rearm();
+#endif
     return CONS32_DEVICE_OK;
 }
 
@@ -179,6 +206,9 @@ Cons32DeviceStatus snd_mod_position(SndModPosition *out)
     out->state = snd_mod_state;
     out->channels = snd_loaded_mod->channels;
     out->orders = snd_loaded_mod->order_count;
+#if SND_SEQ_MOD
+    snd_mod_seq_position(out);
+#endif
     return CONS32_DEVICE_OK;
 }
 
@@ -187,12 +217,43 @@ bool snd_mod_due(SndEdge *out)
     if (snd_mod_state != SND_MOD_PLAYING) {
         return false;
     }
+#if SND_SEQ_MOD
+    if (snd_mod_seq_due(out)) {
+        return true;
+    }
+#endif
     *out = next_tick;
     return true;
 }
 
+#if SND_SEQ_MOD
+static bool peer_service_due(void)
+{
+    SndEdge other;
+
+    return (snd_effect_due(&other) >= 0 && snd_edge_compare(&other, &next_tick) <= 0) ||
+           (snd_clip_due(&other) && snd_edge_compare(&other, &next_tick) <= 0);
+}
+#endif
+
 Cons32DeviceStatus snd_mod_service(void)
 {
+#if SND_SEQ_MOD
+    SndEdge active;
+    if (snd_mod_seq_due(&active)) {
+        bool complete = snd_mod_seq_reconcile(snd_loaded_mod, &tracker, &next_tick);
+        Cons32DeviceStatus status = snd_loaded_mod->status;
+        if (status != CONS32_DEVICE_OK) {
+            snd_mod_stop();
+            return status;
+        }
+        if (complete) {
+            snd_mod_seq_queue(snd_loaded_mod, &tracker, &next_tick);
+        }
+        return CONS32_DEVICE_OK;
+    }
+    bool prepare = !peer_service_due();
+#endif
     uint32_t duration = mod_tick(snd_loaded_mod);
     Cons32DeviceStatus status = snd_loaded_mod->status;
 
@@ -202,5 +263,10 @@ Cons32DeviceStatus snd_mod_service(void)
     }
     snd_tracker_advance(&tracker, snd_loaded_mod->tempo);
     snd_tracker_deadline(&tracker, &next_tick);
+#if SND_SEQ_MOD
+    if (prepare) {
+        snd_mod_seq_queue(snd_loaded_mod, &tracker, &next_tick);
+    }
+#endif
     return CONS32_DEVICE_OK;
 }

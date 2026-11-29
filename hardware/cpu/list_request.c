@@ -1,4 +1,5 @@
 #include "list_internal.h"
+#include "list_sample.h"
 #include "list_system_console.h"
 #include "list_system_disk.h"
 
@@ -110,6 +111,7 @@ bool list_request(const ListEngine *engine, uint32_t index, ListRequest *request
         .command = CONS32_BUS_READ, .lanes = 15,
     };
     if (!command_request(channel, &candidate) && !transfer_request(channel, &candidate) &&
+        !list_sample_request(channel, &candidate) &&
         !timed_request(engine, channel, &candidate)) {
         return false;
     }
@@ -209,6 +211,9 @@ void list_complete(ListEngine *engine, const ListRequest *request, uint64_t repl
     }
     ListChannel *channel = &engine->channels[index];
     switch (request->phase) {
+    case LIST_PHASE_SAMPLE_READ:
+        list_sample_complete(engine, index, (uint32_t)reply);
+        break;
     case LIST_PHASE_DESCRIPTOR:
         channel->desc[channel->desc_read++] = (uint32_t)reply;
         if (channel->desc_read == 4) {

@@ -3,5 +3,6 @@
 
 /* Benchmark candidate for an isolated build. The packaged resident path stays on its voice. */
 #define SND_SEQ_RESIDENT_TRIAL 0
+#define SND_SEQ_MOD 1
 
 #endif

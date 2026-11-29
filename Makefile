@@ -515,7 +515,9 @@ LIBSND_EXPORTS = snd_init snd_shutdown snd_set_master snd_set_filter \
                  snd_mod_load_begin snd_mod_load_step snd_mod_load_cancel snd_mod_play snd_mod_pause snd_mod_resume \
                  snd_mod_stop snd_mod_unload snd_mod_jump snd_mod_position snd_time snd_next_deadline snd_wait \
                  snd_update snd_effect_sample snd_effect_sample_at snd_effect_synth snd_effect_synth_at \
-                 snd_effect_cancel snd_sample_wait
+                 snd_effect_cancel snd_sample_wait snd_synth_clip_at snd_synth_clip_cancel \
+                 snd_clip_arpeggio snd_clip_vibrato snd_clip_portamento snd_clip_pulse_sweep \
+                 snd_clip_tremolo snd_clip_tone_noise
 
 build/libsnd-objs/%.o: system/libsnd/%.c $(LIBSND_HEADERS) $(COMPILER_RUNTIME) $(KERNEL_HEADERS) build/cons32cc
 	mkdir -p $(@D)
@@ -540,6 +542,23 @@ $(LIBSND_TRIAL_DIR)/%.o: $(LIBSND_TRIAL_DIR)/sources.stamp $(COMPILER_RUNTIME) $
 
 build/libsnd-seq-bench.o: $(LIBSND_TRIAL_OBJECTS) build/cons32-ld
 	build/cons32-ld --library $(addprefix --export ,$(LIBSND_EXPORTS)) -o $@ $(LIBSND_TRIAL_OBJECTS)
+
+# Matched native tracker control for the live sample-list benchmark.
+LIBSND_MOD_CPU_DIR = build/libsnd-mod-cpu
+LIBSND_MOD_CPU_OBJECTS = $(patsubst system/libsnd/%.c,$(LIBSND_MOD_CPU_DIR)/%.o,$(LIBSND_SOURCES))
+
+$(LIBSND_MOD_CPU_DIR)/sources.stamp: $(LIBSND_SOURCES) $(LIBSND_HEADERS)
+	mkdir -p $(@D)
+	cp system/libsnd/*.c system/libsnd/*.h $(@D)/
+	sed 's/^#define SND_SEQ_MOD 1$$/#define SND_SEQ_MOD 0/' \
+	    system/libsnd/seq_policy.h > $(@D)/seq_policy.h
+	touch $@
+
+$(LIBSND_MOD_CPU_DIR)/%.o: $(LIBSND_MOD_CPU_DIR)/sources.stamp $(COMPILER_RUNTIME) $(KERNEL_HEADERS) build/cons32cc
+	build/cons32cc -I kernel/include -o $@ $(@D)/$*.c
+
+build/libsnd-mod-cpu.o: $(LIBSND_MOD_CPU_OBJECTS) build/cons32-ld
+	build/cons32-ld --library $(addprefix --export ,$(LIBSND_EXPORTS)) -o $@ $(LIBSND_MOD_CPU_OBJECTS)
 
 # ld-symbols prints an object's symbol table for tests/ld; it is test tooling.
 build/ld-symbols: tests/ld/symbols.c | build
@@ -723,7 +742,7 @@ SYSTEM_INCLUDES = $(wildcard system/include/*.HC)
 SYSTEM_HEADERS = $(wildcard system/include/*.h)
 TOOL_HELPERS = system/tools/tool.HC system/tools/path.HC system/tools/match.HC
 TOOL_TREE_HELPER = system/tools/tree.HC
-MOD_SOURCES = system/sound/mod_playback.HC
+MOD_SOURCES = system/sound/mod_playback.HC system/sound/mod_input.h
 COPBLIT_SOURCES = $(wildcard system/graphics/*.c)
 LISP_SOURCES = $(wildcard system/lisp/*.c)
 LISP_HEADERS = $(wildcard system/lisp/*.h) system/include/cons32_block.h
@@ -1248,6 +1267,8 @@ test-libsnd: $(KERNEL_DEPS) build/libc.o build/libsnd.o build/snd-clock-fixture
 	sh tests/integration/kernel/snd_music.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
 		build/cons32-ld build/cons32-disk build/system.img build/libc.o build/libsnd.o
 	sh tests/integration/kernel/snd_seq.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
+		build/cons32-ld build/cons32-disk build/system.img build/libc.o build/libsnd.o
+	sh tests/integration/kernel/snd_clip.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
 		build/cons32-ld build/cons32-disk build/system.img build/libc.o build/libsnd.o
 
 # The debug view's tests run the fixtures in tests/debugview and boot the kernel from the system disk.

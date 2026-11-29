@@ -99,6 +99,9 @@ const KExport kernel_exports[] = {
     { "TaskRunArgs", &TaskRunArgs },
     { "PipeToFile", &PipeToFile },
     { "PipeOutput", &PipeOutput },
+#if __CONS32_PROFILE__
+    { "SeqStopStatus", &SeqStopStatus },
+#endif
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

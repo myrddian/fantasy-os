@@ -5,12 +5,12 @@ import "core:fmt"
 import "core:mem"
 import cpu "cons32:simulator/bindings"
 
-// Snapshot v16 (spec/snapshots/format-v16.md): the header, RAM size, CPU block v6, RAM, ROM and
+// Snapshot v17 (spec/snapshots/format-v17.md): the header, RAM size, CPU block v7, RAM, ROM and
 // the device payload with the sequencer suffix.
-SNAPSHOT_HEADER :: "C32S\x10\x00\x00\x00"
-// Byte 4 of the header is the version. Readers accept v12 to v16.
+SNAPSHOT_HEADER :: "C32S\x11\x00\x00\x00"
+// Byte 4 of the header is the version. Readers accept v12 to v17.
 @(private = "file")
-SNAPSHOT_VERSION :: 16
+SNAPSHOT_VERSION :: 17
 @(private = "file")
 SNAPSHOT_OLDEST :: 12
 SNAPSHOT_CPU_PROFILE_WORD :: 41
@@ -23,13 +23,14 @@ SNAPSHOT_ROM_END :: SNAPSHOT_RAM_END + cpu.ROM_BYTES
 SNAPSHOT_SIZE :: SNAPSHOT_ROM_END + cpu.DEVICE_BYTES
 V15_CPU_WORDS :: 5552
 LEGACY_CPU_END :: SNAPSHOT_CPU_START + 8 * V15_CPU_WORDS
+V16_CPU_END :: SNAPSHOT_CPU_START + 8 * 5760
 
 // Where the parts of one snapshot lie in its file.
 @(private = "file")
 Snapshot_Layout :: struct {
 	ram_bytes:                  u32,
 	cpu_start, ram_start, size: int,
-	// v12 has the v12 CPU block. Versions before v16 use shorter blocks.
+	// v12 has stricter validation. Versions before v17 use shorter blocks.
 	version:                    u8,
 	legacy_cpu:                 bool,
 }
@@ -59,7 +60,7 @@ save_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	return true
 }
 
-// Restores a v12 through v16 snapshot of the machine's RAM size. A rejected snapshot leaves the
+// Restores a v12 through v17 snapshot of the machine's RAM size. A rejected snapshot leaves the
 // machine unchanged.
 restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	layout, ok := snapshot_layout(data)
@@ -70,7 +71,7 @@ restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	devices := data[ram_end + cpu.ROM_BYTES:]
 	converted: []byte
 	defer delete(converted)
-	if layout.version < SNAPSHOT_VERSION {
+	if layout.version < 16 {
 		converted, ok = legacy_device_payload(devices, layout.version)
 		if !ok {
 			return false
@@ -84,6 +85,9 @@ restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 		word, _ = endian.get_u64(data[offset:offset + 8], .Little)
 	}
 	if layout.legacy_cpu && !legacy_cpu_block(words[:word_count]) {
+		return false
+	}
+	if layout.version == 16 && !legacy_v16_list_block(words[:word_count]) {
 		return false
 	}
 	state_bytes := int(cpu.cons32_cpu_size())
@@ -134,7 +138,12 @@ snapshot_layout :: proc(data: []byte) -> (Snapshot_Layout, bool) {
 		return {}, false
 	}
 	device_bytes := legacy_device_bytes(version)
-	ram_start := SNAPSHOT_CPU_END if version == SNAPSHOT_VERSION else LEGACY_CPU_END
+	ram_start := LEGACY_CPU_END
+	if version == 16 {
+		ram_start = V16_CPU_END
+	} else if version == SNAPSHOT_VERSION {
+		ram_start = SNAPSHOT_CPU_END
+	}
 	return {
 		ram_bytes = ram_bytes,
 		cpu_start = SNAPSHOT_CPU_START,

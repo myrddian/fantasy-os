@@ -1,0 +1,5 @@
+path	launch_lead	writes_by_blank	ready_after_launch	published	error	pixel_fnv
+stage	1667	328	1666	1	0	8f25b2c2
+stage	1666	328	0	0	4	36137dc5
+cpu	6	1	6	1	0	8f25b2c2
+cpu	5	0	0	0	0	36137dc5

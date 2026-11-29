@@ -189,6 +189,20 @@ static void recover(Task *task)
     Panic("KernelTrap: recovery returned");
 }
 
+/* A trapped task's end, started afresh on its own stack slot (sched_restart), so neither its
+ * TRAP line nor its end keeps interrupts off throughout, as they did on the trap stack: the line
+ * is printed as any Print is, and the end opens interrupt windows (kernel_window). */
+static void end_trapped(void)
+{
+    Task *self = sched_current();
+
+    Print("TRAP task %u %s: reason %u at %08x\n", self->entry->id, self->entry->name,
+          self->trap_result.reason, self->trap_result.pc);
+    kernel_lock();
+    task_end(self, -1);
+    Panic("KernelTrap: the trapped task did not end");
+}
+
 /* Entered by trap delivery on the trap stack with interrupts off. It never returns. */
 void KernelTrap(void)
 {
@@ -203,10 +217,9 @@ void KernelTrap(void)
         Panic("trap in the idle task");
     }
     sched_trap_reset();
-    Print("TRAP task %u %s: reason %u at %08x\n", task->entry->id, task->entry->name,
-          trap_frame[FRAME_REASON], trap_frame[FRAME_PC]);
+    task->trap_result.reason = trap_frame[FRAME_REASON]; /* for the TRAP line (end_trapped) */
+    task->trap_result.pc = trap_frame[FRAME_PC];
     trap_frame[FRAME_STATUS] = 0;
-    sched_windows_off(); /* on the trap stack: its end serves no interrupt */
-    task_end(task, -1);
+    sched_restart(task, &end_trapped);
     Panic("KernelTrap: the trapped task did not end");
 }

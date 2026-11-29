@@ -36,6 +36,12 @@ bool test_task_heap(void);
 bool test_task_limits(void);
 bool test_task_end_windows(void);
 bool test_task_end_orphan_window(void);
+bool test_window_spawn(void);
+bool test_window_con_free(void);
+bool test_window_hold_drop(void);
+bool test_window_trap(void);
+/* task_end_window_test.c: runs op with kernel_window_hook checking each window. */
+bool window_fx_run(bool (*op)(void), Task *task, uint32_t min);
 bool test_graphics_exit(void);
 bool test_graphics_kill(void);
 bool test_graphics_trap(void);

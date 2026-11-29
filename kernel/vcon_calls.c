@@ -46,7 +46,8 @@ int32_t vcon_changeable(int32_t id, VConsole **out)
  * to the system console and is woken if it waits for input there, so it looks again, and its
  * run's pages return to the pool, with the spare run of a resize its owner ended in. A pixel
  * console's surface goes too, or once the last task that was on it ends. Called with the lock
- * held, with a window (kernel_window) after the tasks have moved and after each free. */
+ * held, with a window (kernel_window) every 16 tasks moved, the console still open, and after
+ * its close and each free. */
 void vcon_free(VConsole *c)
 {
     int32_t id = c->id;
@@ -55,8 +56,6 @@ void vcon_free(VConsole *c)
     Task *t = task_get(0); /* the control blocks are one array, walked without a call each */
     uint32_t i;
 
-    vcon_close(c);
-    input_console_close(id);
     for (i = 0; i < TASK_CAPACITY; i++, t++) {
         if (t->children == id) {
             t->children = 0;
@@ -66,7 +65,12 @@ void vcon_free(VConsole *c)
             t->vcon = vcon_get(VCON_SYSTEM);
             input_wake((int32_t)i);
         }
+        if (i % 16u == 15u) {
+            kernel_window(); /* c is still open, and each task's console is a live one */
+        }
     }
+    vcon_close(c);
+    input_console_close(id);
     kernel_window();
     vcon_surface_release(c);
     kernel_window();

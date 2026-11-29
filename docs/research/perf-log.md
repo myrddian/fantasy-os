@@ -666,6 +666,22 @@ Every phase's longest span is now under the 8,295-clock limit; the longest are `
 
 The `GraphicsResume` carry of Task 6 (8,787, a copy step with a tick's repaint row) measured 5,060 at b9c8fe3 and 5,154 now; it was not changed. The spans that remain over the limit are in the bench's setup, between phases, and are chains: a step that ends with `kernel_unlock`, a tick served at once, and a switch into a task that resumes inside its own lock span, so the measured span runs to that task's unlock. A profiled run of this build (every span over 8,295 sampled every 50 clocks) found one: 8,471, a hold save's pool take in the bench's setup, then a tick and a switch. An earlier build of this task also showed 8,767, a hold's copy step, a tick that showed a console, and a switch: the tick's console show is the same chain as Task 6's 8,787. A trapped task's end opens no window, since it runs on the trap stack, and stays one span, as before; no phase measures it.
 
+### GUI G1, Task 8b fix round 1
+
+A trapped task now ends on its own stack slot (`sched_restart`): the trap handler writes the crash record and restarts it, and it prints its TRAP line and ends with windows. A switch that an interrupt asks for in a window is made at the operation's last `kernel_unlock`. `vcon_free` moves its tasks 16 entries a window, the console still open; the owner walk opens a window halfway; whole words of a run are marked in one loop. Phase 29, a task that traps, is new. Before is 5ef6472.
+
+| Phase | Masked max, before and now |
+| --- | ---: |
+| `ConCreatePixels` 1024x768 + free | 7,424 and 4,500 |
+| hold save, 1 page | 6,150 and 6,605 |
+| hold save, 8-thread program | 7,166 and 7,004 |
+| `GraphicsLend(1)`, makes HOLD | 4,796 and 4,467 |
+| `TaskKill`, held 8 threads | 5,230 and 4,376 |
+| `TaskKill`, frees orphan surface | 5,372 and 4,320 |
+| a task traps, its end (new) | 54,525 at the round's first build, before the TRAP line moved off the trap stack, and 4,787 |
+
+A run with every span over 4,700 sampled shows the steps of this task alone at about 4,500 at most (a page run's take, `task_owner_of`'s half walk at about 4,100, the trap's crash record and restart at 4,787); the hold saves' 6,605 and 7,004 are a take or a copy step with a tick and a switch. The longest span of the whole run, setup included, is 8,131, a borrow's `lend_borrow` step (Task 5) with a tick; no span passes 8,295. The tick alone is about 2,000 (idle 2,022), and about 3,500 when it shows a console, so a step of 4,500 with the largest tick stays under the limit; the console write steps of Task 8a (`cons32_puts` 7,753, Print 7,710) do not have that margin. Boot to the first phase is 48,016,458 clocks against 47,491,018.
+
 ## 2026-11-29: breakpoints and the sampled profile in the batch loop (branch claude/sleepy-tharp-0d75a9)
 
 Breakpoints and a new default sampled profile run inside the C batch loop

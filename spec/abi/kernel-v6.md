@@ -200,7 +200,7 @@ The kernel queues two event types of its own on a console, beside the
   ([perf log](../../docs/research/perf-log.md)). A free serves interrupts after its tasks have
   moved and after each run's free ([interrupt windows](#interrupt-windows)), so no span of
   `ConFree`, or of the task end that frees an orphan surface, keeps them off for more than about
-  7,500 clocks.
+  4,500 clocks.
 
 ## PaletteSet
 
@@ -336,8 +336,9 @@ when the lender has ended, or when four borrowers are already held.
   lock, so no step writes after the screen has gone back to the lender. The steps that hold the
   hold's tasks, and those that let them go and free the save when a hold ends, stay under
   5,100 clocks with a program of eight threads. The longest span with interrupts off in a save
-  is a pool run's take, about 6,200 to 7,200 clocks, since the pool scan skips whole words of
-  the page map. Killing a held borrower of eight threads frees its save with
+  is a pool run's take, about 4,500 clocks, and up to about 7,000 with a tick served as it
+  ends, since the pool scan skips whole words of the page map: its cost grows with the number of
+  free runs, not with the pool's size. Killing a held borrower of eight threads frees its save with
   [interrupt windows](#interrupt-windows) between the steps, about 5,200 clocks at most. All are
   measured by `make bench-console`.
 
@@ -673,9 +674,9 @@ the task table, the consoles and the task's page runs several times, about 36,00
 making a task, freeing a console and dropping a hold walk them too, so these keep the kernel lock
 throughout but open a window between their steps: interrupts are turned on for one instruction,
 the pending ones are served, and the step goes on. No task switch happens in a window, so no
-other task sees the work half done: a switch that an interrupt asks for waits until the
-operation ends, or for the next tick. What the handlers see between steps is consistent, as
-between two lock spans. In particular:
+other task sees the work half done: a switch that an interrupt asks for, or a slice that ends,
+is made when the operation lets the lock go, or earlier at its own preemption check. What the
+handlers see between steps is consistent, as between two lock spans. In particular:
 
 - **A task's end.** The task leaves the scheduler, every wait list and its sound and graphics
   first, and is marked ending, so a wake that an interrupt brings it in a later window is
@@ -687,12 +688,22 @@ between two lock spans. In particular:
   free. A program's exports, its task's making and its start, which
   [kernel v1](kernel-v1.md#programs) puts together with interrupts off, stay together
   under the lock with no other task between them.
-- **No window** is opened in boot, inside the interrupt handler or for a task that trapped,
-  which ends on the trap stack: those ends keep interrupts off throughout, as before.
+- **Freeing a console.** `ConFree` and a task end's console frees move the console's tasks 16
+  table entries a step while the console is still open, so every task is on a live console in
+  each window, then close it and free its runs, a window after each.
+- **A trapped task.** The trap handler writes the crash record, then starts the task afresh on
+  its own stack slot, as a trap guard's recovery does. There the task prints its `TRAP` line as
+  any `Print` does and ends as `TaskKill` ends it, with windows. Since the line is printed with
+  interrupts on, a task of higher priority may run between the trap and the end, and the
+  trapped task runs no code of its own in between.
+- **No window** is opened in boot or inside the interrupt handler. A trap inside a window's
+  interrupt leaves no window open.
 
 `make bench-console` measures the longest span of each: a task end about 4,300 clocks, a held
-borrower of eight threads about 5,200, a task end that frees an orphan surface about 5,400, and
-`GraphicsLend(1)`, which makes HOLD, about 4,800. A span that a tick adjoins is about 2,000 longer.
+borrower of eight threads about 4,400, a task end that frees an orphan surface about 4,300,
+`GraphicsLend(1)`, which makes HOLD, about 4,500, a trapped task's end about 4,800 and a page
+run's take about 4,500. A tick that is served as such a step ends adds about 2,000, and up to
+about 3,500 when it shows a console.
 
 ## Exports
 

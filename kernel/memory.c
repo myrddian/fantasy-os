@@ -24,7 +24,7 @@ static uint32_t page_count;
 
 /* Two summaries of page_map, a bit per map word: bit w of full_words is set while word w's 32
  * pages are all allocated, and of empty_words while they are all free. A scan skips 32 such words
- * at a time, so a page operation's scan stays short with interrupts off however large the pool
+ * at a time, so a scan with interrupts off costs about a word per free run, not per 32 pages
  * (ADR 0028 Amendment 1's span limit; make bench-console measures it). */
 static uint32_t full_words[SUMMARY_WORDS];
 static uint32_t empty_words[SUMMARY_WORDS];
@@ -150,13 +150,38 @@ static uint32_t run_mask(uint32_t first, uint32_t n, uint32_t *k)
     return word_mask(first, *k);
 }
 
+/* Marks the whole words from word w on, count of them, all used or all free, with their summary
+ * bits, in one loop: the common case of a long run, without a call a word. */
+static void mark_words(uint32_t w, uint32_t count, bool used)
+{
+    for (uint32_t end = w + count; w < end; w++) {
+        uint32_t bit = 1u << (w & 31u);
+
+        page_map[w] = used ? ALL_PAGES : 0;
+        if (used) {
+            full_words[w >> 5] |= bit;
+            empty_words[w >> 5] &= ~bit;
+        } else {
+            empty_words[w >> 5] |= bit;
+            full_words[w >> 5] &= ~bit;
+        }
+    }
+}
+
 static void mark_pages(uint32_t first, uint32_t n, bool used)
 {
     while (n > 0) {
         uint32_t k;
-        uint32_t mask = run_mask(first, n, &k);
+        uint32_t mask;
         uint32_t w = first >> 5;
 
+        if ((first & 31u) == 0 && n >= 32u) {
+            mark_words(w, n >> 5, used);
+            first += n & ~31u;
+            n &= 31u;
+            continue;
+        }
+        mask = run_mask(first, n, &k);
         set_word(w, used ? page_map[w] | mask : page_map[w] & ~mask);
         first += k;
         n -= k;
@@ -168,8 +193,17 @@ static bool all_used(uint32_t first, uint32_t n)
 {
     while (n > 0) {
         uint32_t k;
-        uint32_t mask = run_mask(first, n, &k);
+        uint32_t mask;
 
+        if ((first & 31u) == 0 && n >= 32u) {
+            for (; n >= 32u; n -= 32u, first += 32u) {
+                if (page_map[first >> 5] != ALL_PAGES) {
+                    return false;
+                }
+            }
+            continue;
+        }
+        mask = run_mask(first, n, &k);
         if ((page_map[first >> 5] & mask) != mask) {
             return false;
         }

@@ -11,9 +11,6 @@
  * the task half ended. The task is marked ending first, so a wake that an interrupt brings it in
  * a window is dropped (queue.c). make bench-console measures the steps. */
 
-#define IDLE_ID 0
-#define KERNEL_ID 1 /* the task boot spawns to run KernelMain */
-
 static void wake_waiters(int32_t id, int32_t code)
 {
     Task *task = task_get(0); /* the control blocks are one array */

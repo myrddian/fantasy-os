@@ -15,7 +15,6 @@
  * task, and every task outranks it. */
 
 #define IRQ_TIMER_0 1u
-#define PROGRAM_LOCK_MAX 16u /* the ProgramLock levels a task may hold */
 
 static Task *idle_task;
 Task *sched_running; /* the running task, which kernel.h shares so the console reads it */
@@ -25,9 +24,9 @@ static uint32_t slice_left;
 static bool scheduling; /* set while Schedule runs, to catch a reentry */
 static Task *taken;     /* the task Schedule took off a queue and has not yet entered */
 static bool windows_ready;     /* set by sched_start: a window may serve interrupts */
-static bool windows_off;       /* set for a trapped task's end, on the trap stack, until a switch */
 static bool in_interrupt;      /* set while the interrupt handler runs */
 static volatile bool windowed; /* set during a window: no task switch until it closes */
+static bool switch_owed;       /* a switch asked for in a window, made at the lock's release */
 void (*kernel_window_hook)(void); /* a test kernel's stand-in for an interrupt in a window */
 
 __interrupt void sched_interrupt(void);
@@ -49,47 +48,29 @@ void kernel_unlock(void)
     if (depth == 0) {
         Panic("kernel_unlock without kernel_lock");
     }
+    if (depth == 1 && switch_owed) {
+        switch_owed = false; /* a window's switch, made as the operation lets the lock go */
+        if (slice_left == 0) {
+            Schedule();
+        } else {
+            sched_preempt();
+        }
+    }
     depth--;
     if (depth == 0) {
         __builtin_ei();
     }
 }
 
-/* The C library's heap lock (spec/abi/kernel-v2.md#program-lock). Today it is the kernel lock,
- * which on one CPU with timer preemption keeps every other task out. The task counts its own
- * levels apart from the kernel's, so an unlock it does not hold, or a 17th level, is caught and
- * ends it with -4: task_end ends the running task for good and never returns here. */
-void ProgramLock(void)
-{
-    kernel_lock();
-    if (sched_running->program_depth == PROGRAM_LOCK_MAX) {
-        task_end(sched_running, KERR_INVALID);
-        return;
-    }
-    sched_running->program_depth++;
-}
-
-void ProgramUnlock(void)
-{
-    kernel_lock();
-    if (sched_running->program_depth == 0) {
-        task_end(sched_running, KERR_INVALID);
-        return;
-    }
-    sched_running->program_depth--;
-    kernel_unlock();
-    kernel_unlock();
-}
-
 /* With the lock held, serves the interrupts pending now and goes on holding it (ADR 0028
  * Amendment 1: no span with interrupts off over 8,295 clocks). No task switch happens in a
  * window, so no other task sees the caller's work half done: only the interrupt handlers run, and
  * a long operation opens one only between steps that leave what they read as consistent as
- * between two lock spans. A switch they ask for waits for the next tick or the caller's own
- * sched_preempt. Nothing is served in boot, inside the interrupt handler or on the trap stack. */
+ * between two lock spans. A switch they ask for is made when the operation lets the lock go, or
+ * earlier at its own sched_preempt. Nothing is served in boot or inside the interrupt handler. */
 void kernel_window(void)
 {
-    if (!windows_ready || windows_off || in_interrupt || depth == 0) {
+    if (!windows_ready || in_interrupt || depth == 0) {
         return;
     }
     windowed = true;
@@ -103,10 +84,16 @@ void kernel_window(void)
     windowed = false;
 }
 
-/* No window until the next task switch: a trapped task ends on the trap stack. */
-void sched_windows_off(void)
+/* Starts task, which has trapped, afresh at entry on its own stack slot, with interrupts off and
+ * no lock level, as trap.c's recovery starts a task: so its end runs off the trap stack and may
+ * open windows. Called on the trap stack; it does not return. */
+void sched_restart(Task *task, void (*entry)(void))
 {
-    windows_off = true;
+    slots_fresh_context(task->entry->id, entry, 0, task->context);
+    depth = 0;
+    windowed = false;
+    in_interrupt = false;
+    switch_task_context(0, task->context);
 }
 
 /* Boot runs as the idle task, with interrupts off: one lock level until sched_start. */
@@ -165,7 +152,8 @@ static void enter(Task *next)
     info_set(INFO_CURRENT_TASK, next->entry->id);
     sched_running = next;
     depth = next->depth;
-    windows_off = false;
+    windowed = false; /* a switch, as a trap's, made inside a window leaves none open */
+    switch_owed = false;
     in_interrupt = false; /* a switch from inside the handler leaves it for the next task */
     slice_left = SLICE_TICKS;
     next->entry->state = TASK_RUNNING;
@@ -180,7 +168,8 @@ void Schedule(void)
     Task *next;
 
     if (windowed) {
-        return; /* an interrupt in a window: the switch waits (kernel_window) */
+        switch_owed = true; /* an interrupt in a window: the switch waits (kernel_window) */
+        return;
     }
     if (scheduling || depth == 0) {
         Panic("Schedule reentered or called without the lock");
@@ -228,6 +217,8 @@ void sched_trap_reset(void)
     }
     taken = NULL;
     scheduling = false;
+    windowed = false; /* a trap inside a window's interrupt leaves no window open */
+    in_interrupt = false;
 }
 
 /* Switches away from the running task, which has ended, for good. */

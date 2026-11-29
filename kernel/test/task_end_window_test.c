@@ -40,10 +40,31 @@ static void sitter(void)
     }
 }
 
-/* A task of the killer's priority, ready during the kill: a switch in a window would run it. */
+/* A task of the caller's priority, ready during the operation: a switch in a window would run
+ * it. It then sleeps, so it opens no window of its own, until it is killed. */
 static void rival(void)
 {
     rival_ran = true;
+    for (;;) {
+        TaskSleep(1000);
+    }
+}
+
+/* Whether every live task is on a live console and every held task is off the queues: what the
+ * windowed paths keep true between their steps. */
+static bool consistent(void)
+{
+    for (uint32_t i = 0; i < TASK_CAPACITY; i++) {
+        const Task *t = task_get(i);
+
+        if (t->entry->state != TASK_FREE && t->vcon->id == 0) {
+            return false;
+        }
+        if (t->hold != NULL && t->entry->state != TASK_HELD) {
+            return false;
+        }
+    }
+    return true;
 }
 
 static void in_window(void)
@@ -52,11 +73,13 @@ static void in_window(void)
     uint32_t page;
 
     windows++;
-    sched_ready(ending);
+    if (ending != NULL) {
+        sched_ready(ending);
+        window_ok = window_ok && ending->entry->state != TASK_READY && used <= last_used;
+    }
     Schedule();
     page = PagesAlloc(1);
-    window_ok = window_ok && sched_current() == killer && !rival_ran;
-    window_ok = window_ok && ending->entry->state != TASK_READY && used <= last_used;
+    window_ok = window_ok && sched_current() == killer && !rival_ran && consistent();
     window_ok = window_ok && page != 0;
     if (page != 0) {
         PagesFree(page, 1);
@@ -64,23 +87,42 @@ static void in_window(void)
     last_used = used;
 }
 
-/* Kills task id with the hook in place, a rival ready, and returns whether every window found
- * what it should, with at least min windows. */
-static bool kill_in_windows(int32_t id, uint32_t min)
+/* Runs op with the hook in each window and a rival of the caller's priority ready, and returns
+ * whether op and every window found what they should, with at least min windows. A window wakes
+ * ending, when not NULL, and checks that the pool's use only shrinks. */
+bool window_fx_run(bool (*op)(void), Task *task, uint32_t min)
 {
-    int32_t other = TaskSpawnFn(&rival, "rival", TASK_SYSTEM, 0);
+    int32_t other = TaskSpawnFn(&rival, "rival", (int32_t)sched_current()->entry->priority, 0);
+    bool ok;
 
-    ending = task_get((uint32_t)id);
+    ending = task;
     killer = sched_current();
     rival_ran = false;
     windows = 0;
     last_used = memory_pages_used();
     window_ok = other > 0;
     kernel_window_hook = &in_window;
-    window_ok = TaskKill(id) == 0 && window_ok;
+    ok = op();
     kernel_window_hook = NULL;
-    TaskWait(other);
-    return window_ok && windows >= min && rival_ran &&
+    while (!rival_ran) {
+        TaskYield();
+    }
+    ok = ok && TaskKill(other) == 0 && TaskWait(other) == -1;
+    return ok && window_ok && windows >= min;
+}
+
+static int32_t victim;
+
+static bool kill_victim(void)
+{
+    return TaskKill(victim) == 0;
+}
+
+/* Kills task id with the hook in place, as window_fx_run. */
+static bool kill_in_windows(int32_t id, uint32_t min)
+{
+    victim = id;
+    return window_fx_run(&kill_victim, task_get((uint32_t)id), min) &&
            kernel_task_table[id].state == TASK_FREE;
 }
 

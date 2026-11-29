@@ -11,7 +11,8 @@ import "cons32:simulator/machine"
 FS_TOOL_COUNT :: 3
 FS_METADATA_TOOL_COUNT :: 2
 FS_WRITE_CHUNK :: 8192
-FS_BOOT_BUDGET :: 50_000_000
+// A run-length budget: the kernel reaches its workspace after about 51 M clocks (G1 Task 8b).
+FS_BOOT_BUDGET :: 64_000_000
 FS_BUDGET :: 40_000_000
 FS_CLOCK_CHUNK :: 32_768
 

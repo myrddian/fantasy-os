@@ -62,6 +62,8 @@ enum {
 /* The records MCP reads (spec/abi/kernel-v2.md#records). */
 #define INFO_MAGIC_WORD 0x4B323343u /* "C32K" as little-endian bytes */
 #define TASK_CAPACITY 64u
+#define IDLE_ID 0   /* the idle task, which boot becomes */
+#define KERNEL_ID 1 /* the task boot spawns to run KernelMain */
 #define TASK_WAIT_NONE (-1)
 #if __CONS32_PROFILE__
 #define CRASH_RECORD_VERSION 2u
@@ -247,7 +249,7 @@ Task *sched_current(void);
 extern Task *sched_running; /* sched_current without the call, set from boot on */
 void sched_preempt(void);
 void kernel_window(void);
-void sched_windows_off(void);
+void sched_restart(Task *task, void (*entry)(void));
 extern void (*kernel_window_hook)(void);
 void Schedule(void);
 void sched_leave(void);

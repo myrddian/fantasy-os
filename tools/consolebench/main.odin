@@ -19,7 +19,7 @@ import "cons32:simulator/machine"
 
 PHASE_WORD :: 0x1100
 PASSED :: 0x600d
-PHASES :: 29
+PHASES :: 30
 CLOCKS_PER_MS :: 16_000
 EDGE_LIMIT :: u64(4_000_000_000)
 MASKED_SAMPLE :: 3000 // clocks into a masked span at which its NPC is sampled, past kernel_lock
@@ -64,6 +64,7 @@ phases := [PHASES]Phase {
 	{"SceneLease + SceneReturn", 50, 0, 0, 0},
 	{"TaskKill, a lessee", 1, 0, 0, 0},
 	{"TaskKill, frees orphan surface", 1, 0, 0, 0},
+	{"a task traps, its end", 1, 0, 0, 0},
 }
 
 main :: proc() {

@@ -12,9 +12,6 @@
  * its entry. An ended task's entry is free but keeps its name and exit code until its id is
  * used again, and ids are handed out in turn, so a waiter that comes late still finds the code. */
 
-#define IDLE_ID 0
-#define KERNEL_ID 1 /* the task boot spawns to run KernelMain */
-
 KTaskEntry kernel_task_table[TASK_CAPACITY];
 
 static Task tasks[TASK_CAPACITY];

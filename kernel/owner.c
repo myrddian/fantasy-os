@@ -8,7 +8,8 @@
 /* The program task whose code block holds entry, or task itself when none does. A program task
  * owns itself. A thread that outlived its program in a file call (unload.c) holds the block and,
  * after task_disown, owns itself too, so a task spawned into that block meanwhile would be its
- * thread until it ends, which it does once the call completes. Called with the lock held. */
+ * thread until it ends, which it does once the call completes. Called with the lock held, with a
+ * window (kernel_window) halfway through the walk. */
 Task *task_owner_of(uint32_t entry, Task *task)
 {
     Task *other = task_get(1); /* the control blocks are one array, walked without a call each */
@@ -20,6 +21,9 @@ Task *task_owner_of(uint32_t entry, Task *task)
         if (start != 0 && entry >= start && entry - start < other->code_pages * PAGE_SIZE &&
             other->owner == other && other->entry->state != TASK_FREE) {
             return other;
+        }
+        if (i == TASK_CAPACITY / 2u) {
+            kernel_window(); /* the walk only reads, and no interrupt changes what it reads */
         }
     }
     return task;

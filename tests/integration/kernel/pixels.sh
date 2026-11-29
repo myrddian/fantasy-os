@@ -38,7 +38,9 @@ finish
 
 result 1 | jq -e '
     (.consoles | map(.id)) == [1, 2] and
-    (.consoles[1] | .kind == "pixel" and .w == 80 and .h == 30 and .owner > 1 and (.shown | not))
+    (.consoles[1] | .kind == "pixel" and .w == 80 and .h == 30 and .owner > 1 and (.shown | not) and
+        .surface_w == 256 and .surface_h == 192) and
+    (.consoles[0] | .surface_w == 0 and .surface_h == 0)
 ' >/dev/null || fail "console_list: $(result 1)"
 expect_lines 2 '/> run /BIN/TST/PIXELS' '/>' \
     'PIXELS create 2 errors 3 surface 0 256x192 zero 1 resize -4' \

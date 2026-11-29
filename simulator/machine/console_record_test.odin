@@ -17,9 +17,9 @@ GRID :: 0x00D30000
 put_record :: proc(t: ^testing.T, system: ^Machine, sequence: u32) {
 	put(t, system, KERNEL_INFO_ADDRESS, KERNEL_MAGIC, 2, 0x00D00000, 0x00D01000, 64, 0x00D02000, 0, 1024, 0, 0,
 		0x00004000, 0x00C00000, 0x01000000, 0x00002000, 0, RECORD)
-	put(t, system, RECORD, 1, 64, 48)
+	put(t, system, RECORD, 1, 64, 56)
 	// Console 2: 4 x 2 at GRID, owned by task 3, its ring top 1, cursor (2, 1), 9 changes.
-	put(t, system, RECORD + 12 + 48, 1, 3, 4, 2, GRID, CONSOLE, CONSOLE + 12, 0, 0, 0, 7, sequence)
+	put(t, system, RECORD + 12 + 56, 1, 3, 4, 2, GRID, CONSOLE, CONSOLE + 12, 0, 0, 0, 0, 0, 7, sequence)
 	put(t, system, CONSOLE, 1, 2, 1, 9)
 	put(t, system, GRID, 0x07420741, 0, 0x07440743, 0) // row 0 "AB", row 1 "CD"
 }
@@ -76,7 +76,7 @@ console_record_refuses_an_entry_out_of_range :: proc(t: ^testing.T) {
 		return
 	}
 	defer destroy(&system)
-	entry :: RECORD + 12 + 48
+	entry :: RECORD + 12 + 56
 	end := u32(system.ram_bytes)
 	cases := [?][2]u32 {
 		{entry, 3}, // no such kind

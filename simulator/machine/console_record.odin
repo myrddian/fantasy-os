@@ -17,7 +17,7 @@ CONSOLE_KIND_PIXEL :: 2
 @(private = "file")
 HEADER_WORDS :: 3
 @(private = "file")
-ENTRY_WORDS :: 12
+ENTRY_WORDS :: 14
 @(private = "file")
 REQUEST_WORDS :: 5 + CONSOLE_EVENTS
 @(private = "file")
@@ -44,6 +44,7 @@ Console_Entry :: struct {
 	live_address, changes_address: u32,
 	shown:                      bool,
 	surface, surface_bytes:     u32,
+	surface_w, surface_h:       u32, // a pixel console's surface in pixels, 0 for text
 	serial, sequence:           u32,
 	top, cursor_x, cursor_y:    u32,
 	changes:                    u32,
@@ -88,7 +89,10 @@ read_console_record :: proc(machine: ^Machine) -> (record: Console_Record, error
 
 @(private = "file")
 entry_of :: proc(w: []u32, id: u32) -> Console_Entry {
-	return {id, w[0], i32(w[1]), w[2], w[3], w[4], w[5], w[6], w[7] != 0, w[8], w[9], w[10], w[11], 0, 0, 0, 0}
+	return {
+		id, w[0], i32(w[1]), w[2], w[3], w[4], w[5], w[6], w[7] != 0, w[8], w[9], w[10], w[11], w[12], w[13],
+		0, 0, 0, 0,
+	}
 }
 
 // Reads a text entry's top, cursor and change counter from the console object. False when the
@@ -112,8 +116,11 @@ read_live :: proc(machine: ^Machine, e: ^Console_Entry) -> bool {
 @(private = "file")
 entry_valid :: proc(machine: ^Machine, e: Console_Entry) -> bool {
 	switch e.kind {
-	case CONSOLE_KIND_FREE, CONSOLE_KIND_PIXEL:
+	case CONSOLE_KIND_FREE:
 		return true
+	case CONSOLE_KIND_PIXEL:
+		return u64(e.surface_bytes) == u64(e.surface_w) * u64(e.surface_h) &&
+			u64(e.surface) + u64(e.surface_bytes) <= u64(machine.ram_bytes)
 	case CONSOLE_KIND_TEXT:
 		return e.width >= 1 && e.width <= MAX_COLUMNS && e.height >= 1 && e.height <= MAX_ROWS &&
 			e.top < e.height &&

@@ -30,6 +30,8 @@ typedef struct ConRecordEntry {
     uint32_t shown;
     uint32_t surface;
     uint32_t surface_bytes;
+    uint32_t surface_w; /* a pixel console's surface in pixels, 0 for a text console */
+    uint32_t surface_h;
     uint32_t serial; /* which console made in this slot, as VConsole.serial */
     uint32_t sequence;
 } ConRecordEntry;

@@ -177,12 +177,14 @@ The kernel queues two event types of its own on a console, beside the
   four words are not in RAM gives -4.
 - **Freeing a surface in use.** `ConFree`, or the owner's end, frees a pixel console as a text
   console: its tasks move to the system console. Its surface, though, is given back only when
-  the last task that was on the console ends, so a task holding the surface pointer may keep
-  writing it and never writes into reused memory. `ConSurface` on the freed id gives -4, and
-  `MemInfo` counts the surface as used until then. A surface no task was on is given back at
-  once.
-- **The console record** gives a pixel console kind 2 and its surface's address and size in bytes
-  ([the console record](#the-console-record)); its width and height there are the grid's.
+  the last task that was on the console when it was freed ends. Those tasks may keep writing
+  the surface through the pointer `ConSurface` gave them and never write into reused memory.
+  Only they are tracked: a task that got the pointer another way, and was not on the console at
+  the free, has no such guarantee. `ConSurface` on the freed id gives -4, and `MemInfo` counts
+  the surface as used until then. A surface no task was on is given back at once.
+- **The console record** gives a pixel console kind 2 and its surface's address, size in bytes,
+  width and height ([the console record](#the-console-record)); its width and height in cells
+  there are the grid's.
 - **Interrupts.** Each of the two pool runs is taken in a span of its own, which is
   [`PagesAlloc`](kernel-v2.md#page-pool)'s scan, as for `ConCreate`. Making a 1,024 × 768
   console takes about 11.8 million clocks, 0.74 s, nearly all of it zeroing, with interrupts on
@@ -222,9 +224,9 @@ nothing to the snapshot or the C ABI. All fields are little-endian 32-bit words.
 | --- | --- |
 | 0 | version, 1 |
 | 4 | entry count, 64 |
-| 8 | entry size in bytes, 48 |
-| 12 | 64 entries, one per console id, the entry of id n at 12 + 48 × (n − 1) |
-| 3,084 | the request slot, 84 bytes |
+| 8 | entry size in bytes, 56 |
+| 12 | 64 entries, one per console id, the entry of id n at 12 + 56 × (n − 1) |
+| 3,596 | the request slot, 84 bytes |
 
 Each entry, by byte offset within it:
 
@@ -238,8 +240,9 @@ Each entry, by byte offset within it:
 | 24 | change counter address: one word in the console object, the counter `ConChanged` gives |
 | 28 | shown: 1 for the console on the screen, else 0 |
 | 32, 36 | a pixel console's surface address and its size in bytes, w × h; 0 for a text console |
-| 40 | serial: which console made in this slot since boot, so a console freed and made again at the same id has another |
-| 44 | sequence |
+| 40, 44 | a pixel console's surface width and height in pixels; 0 for a text console |
+| 48 | serial: which console made in this slot since boot, so a console freed and made again at the same id has another |
+| 52 | sequence |
 
 - **Free entries** are all zero but for the sequence, their two addresses included. A console that
   `ConCreate` is still blanking is free here until it is ready.

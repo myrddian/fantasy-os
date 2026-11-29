@@ -68,9 +68,13 @@ static void fill(volatile ConRecordEntry *e, VConsole *c)
     }
     e->surface = 0;
     e->surface_bytes = 0;
+    e->surface_w = 0;
+    e->surface_h = 0;
     if (c != NULL && c->ready && vcon_is_pixels(c)) {
         e->surface = (uint32_t)c->surface;
         e->surface_bytes = (uint32_t)(c->surface_w * c->surface_h);
+        e->surface_w = (uint32_t)c->surface_w;
+        e->surface_h = (uint32_t)c->surface_h;
     }
 }
 

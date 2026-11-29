@@ -59,7 +59,7 @@ static bool system_entry(volatile ConRecord *r)
 {
     volatile ConRecordEntry *e = &r->entries[VCON_SYSTEM - 1];
 
-    return r->version == 1u && r->entries_count == 64u && r->entry_bytes == 48u &&
+    return r->version == 1u && r->entries_count == 64u && r->entry_bytes == 56u &&
            e->kind == CON_KIND_TEXT && e->shown == 1u && e->width == 80u && e->height == 30u &&
            e->owner == NO_OWNER && e->grid != 0 && e->sequence % 2u == 0 && e->sequence != 0 &&
            live_matches(e, vcon_get(VCON_SYSTEM));

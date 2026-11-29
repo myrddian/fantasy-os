@@ -31,7 +31,8 @@ console_tools :: proc() -> [CONSOLE_TOOL_COUNT]Tool {
 	}
 	send.properties["clocks"] = {type = "integer", minimum = 1, maximum = machine.MAX_RUN_CLOCKS}
 	return {
-		{"console_list", "The kernel's console table: id, kind, owner, size, cursor, changes and shown.", object_schema()},
+		{"console_list", "The kernel's console table: id, kind, owner, size, cursor, changes, shown and " +
+			"a pixel console's surface size.", object_schema()},
 		{"console_cells", "Read one text console's grid as UTF-8 lines, ring unwrapped, trailing blanks trimmed.", one},
 		{"console_send", "Push text or event words into one console through the kernel's request slot, " +
 			"running clocks (default 2,000,000 per 16 events) until it takes them. Reply gives pushed.", send},
@@ -81,6 +82,8 @@ Console_Summary :: struct {
 	cursor_x, cursor_y: u32,
 	changes:            u32,
 	shown:              bool,
+	surface_w:          u32, // a pixel console's surface in pixels, 0 for a text console
+	surface_h:          u32,
 }
 
 // The consoles that exist, in id order. 64 of these fit under the reply cap.
@@ -95,6 +98,7 @@ console_list :: proc(system: ^machine.Machine, call: Reply) -> bool {
 		if e.kind != machine.CONSOLE_KIND_FREE {
 			append(&consoles, Console_Summary{
 				e.id, CONSOLE_KINDS[e.kind], e.owner, e.width, e.height, e.cursor_x, e.cursor_y, e.changes, e.shown,
+				e.surface_w, e.surface_h,
 			})
 		}
 	}

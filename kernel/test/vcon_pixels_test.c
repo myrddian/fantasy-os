@@ -73,6 +73,7 @@ bool test_vcon_pixels_create(void)
     e = &con_record()->entries[id - 1];
     CHECK(e->kind == CON_KIND_PIXEL && e->surface == (uint32_t)p && e->surface_bytes == SURFACE_BYTES);
     CHECK(e->width == 80u && e->height == 30u && e->sequence % 2u == 0);
+    CHECK(e->surface_w == SURFACE_W && e->surface_h == SURFACE_H);
     CHECK(pool_used() == used + 2u + SURFACE_PAGES);
     CHECK(ConResize(id, 40, 10) == KERR_INVALID && ConSurface(id, NULL, NULL, NULL) == 0);
     CHECK(ConSurface(id, (uint8_t **)0xF0000000u, NULL, NULL) == KERR_INVALID);

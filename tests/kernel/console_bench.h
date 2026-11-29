@@ -14,4 +14,7 @@ void bench_phase(uint32_t id);
 /* console_bench_hold.c: the lending phases, for a kernel that exports GraphicsLend. */
 void bench_hold(void);
 
+/* console_bench_switch.c: the console switching phases, while the bench task owns graphics. */
+void bench_switch(void);
+
 #endif

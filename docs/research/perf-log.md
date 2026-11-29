@@ -551,6 +551,29 @@ The other phases, before then now: idle 831,116 and 831,117; `cons32_putc` 750 a
 
 **`make test-emulator-performance`**: duel 51.87 MHz, panel 49.18 MHz; the duel publishes 34 scenes in its window (36 after fix round 1), as the kernel grew again and boots later.
 
+## 2026-11-30: GUI G1, after Task 6 (branch gui-g1)
+
+Text consoles and the graphics console: Ctrl+Alt+F1 to F9 keep a graphics owner's MODE, RASTER and theme entries, set raster 0 text mode and show a console, and Ctrl+Alt+F12 writes them back. Each bench was run on its own. Before is Task 5's last commit (26d0da8), on the same host.
+
+**`make bench-console`** gains two phases (`tests/kernel/console_bench_switch.c`), run while the bench task owns graphics in raster 1. Like the hold key phase, each pushes Ctrl, Alt, the key and their releases through the input routing under one lock, as one input interrupt that drains them all does.
+
+| Phase | Clocks | Masked max |
+| --- | ---: | ---: |
+| Ctrl+Alt+F1 over graphics (new) | 7,785 | 7,697 |
+| Ctrl+Alt+F12, display back (new) | 5,328 | 5,240 |
+| hold key, before | 4,906 | 4,813 |
+| hold key, now | 5,347 | 5,257 |
+
+A first build of the F1 key measured 9,803 clocks masked. Two changes brought it under the 8,295-clock limit: the 16 theme entries are copied with one MOVEW each way instead of a loop of device-path stores (and so is the text palette's load), about 1,250 clocks, and a console shown again, as F1 over its own owner shows console 1, updates its record entry once instead of twice, about 860. The flagged write of RASTER (`DeviceFaultStrict` around it) costs about 450 of what is left; the six events themselves about 4,700, as in the hold key phase. The hold key phase is 441 clocks longer because Ctrl+Alt+F12 now goes through the graphics console's checks before it holds.
+
+The other phases, before then now: idle 831,117 and 853,001; `cons32_putc` 755 and 763; `cons32_puts` 9,826 and 9,630 (masked 8,783 and 8,621); scroll 41,556 and 41,963; Print line 62,890 and 63,380 (masked 8,740 and 8,650); `ConPutAt` 984 and 1,000; `ConClear` 71,069 and 70,875; `ConResize` quiet 225,031 and 227,592, with the printer 480,072 and 480,093, 128x64/63 1,767,549 and 1,863,871 (masked 15,274 and 18,173, the `PagesAlloc` scan of G1-R3); `ConCreatePixels` 11,845,089 and 12,269,120; the hold saves 5,435,869 and 5,433,715, 5,521,456 and 5,364,066; `GraphicsResume` 5,145,778 and 5,283,984, 5,309,205 and 5,174,597. The print paths gained a subtraction for the bottom-left view in `vcon_aim` and the CURSOR word (`cons32_putc` +1 %, Print line +0.8 %). The 128x64/63 resize moves between about 1.77 M and 1.86 M with the kernel's layout from build to build (Task 5 measured 1,863,838 once); it and `ConCreatePixels` were not profiled. Boot to the first phase is 46,147,964 clocks against 45,494,396: the kernel grew again.
+
+`GraphicsResume, 1 page` now shows a masked span of 8,787 clocks against 5,006 before, at the end of a copy step. With a `vcon_settle()` added before the phase it is 4,995 again, so it is a step that ended as the timer tick painted a row of the repaint that the hold's console show had asked for: a coincidence of where the step falls, which moves with the layout, and a hazard of Task 5's steps that was already there. For Task 8.
+
+**`make test-emulator-performance`**: duel 51.49 MHz, panel 49.37 MHz (51.87 and 49.18 before, host spread); the duel publishes 33 scenes in its window (34 before), as the kernel boots later.
+
+**Run-length budgets.** The test kernel's run grows from about 945 M to about 990 M clocks of its 1,200 M cap. The no-disk boot of `tests/integration/kernel.sh` now ends at about 45.2 M clocks, so its 45 M budget became 50 M.
+
 ## 2026-11-29: breakpoints and the sampled profile in the batch loop (branch claude/sleepy-tharp-0d75a9)
 
 Breakpoints and a new default sampled profile run inside the C batch loop

@@ -48,7 +48,8 @@ void vcon_aim(VConsole *c)
     row = row < c->height ? row : row - c->height;
     c->at = c->cells + VCON_CELL_BYTES * (row * c->width + c->cursor_x);
     c->screen_end = 0;
-    if (c->shown && y < CONS32_TEXT_ROWS) {
+    y = VCON_SCREEN_ROW(y);
+    if (c->shown && (uint32_t)y < CONS32_TEXT_ROWS) {
         c->screen_end = c->width < CONS32_TEXT_COLUMNS ? c->width : CONS32_TEXT_COLUMNS;
         c->screen_at = (uint8_t *)CONS32_TEXT_RAM +
                        VCON_CELL_BYTES * (y * CONS32_TEXT_COLUMNS + c->cursor_x);
@@ -173,7 +174,7 @@ uint32_t vcon_write(VConsole *c, const uint8_t *s, uint32_t n, bool string, bool
         capture_output(c, s, i);
     }
     if (c->shown) {
-        *CONS32_CURSOR = (uint32_t)x | ((uint32_t)c->cursor_y << 8);
+        *CONS32_CURSOR = VCON_CURSOR_WORD(x, c->cursor_y);
     }
     return i;
 }
@@ -215,7 +216,7 @@ void cons32_putc(int c)
         }
         if (x < con->screen_end) {
 #if __CONS32_PROFILE__
-            if (vcon_seq_row == con->cursor_y) {
+            if (vcon_seq_row == VCON_SCREEN_ROW(con->cursor_y)) {
                 vcon_seq_cancel();
             }
 #endif
@@ -224,7 +225,7 @@ void cons32_putc(int c)
             con->screen_at += VCON_CELL_BYTES;
         }
         if (con->shown) {
-            *CONS32_CURSOR = (uint32_t)(x + 1) | ((uint32_t)con->cursor_y << 8);
+            *CONS32_CURSOR = VCON_CURSOR_WORD(x + 1, con->cursor_y);
         }
     }
     kernel_unlock();
@@ -254,7 +255,8 @@ void ConPutAt(int32_t x, int32_t y, uint8_t ch, uint8_t attr)
     cell = c->cells + VCON_CELL_BYTES * (row * c->width + x);
     cell[0] = ch;
     cell[1] = attr;
-    if (c->shown && x < CONS32_TEXT_COLUMNS && y < CONS32_TEXT_ROWS) {
+    y = VCON_SCREEN_ROW(y);
+    if (c->shown && x < CONS32_TEXT_COLUMNS && (uint32_t)y < CONS32_TEXT_ROWS) {
 #if __CONS32_PROFILE__
         if (vcon_seq_row == y) {
             vcon_seq_cancel();

@@ -1,0 +1,27 @@
+#ifndef CONS32_KERNEL_CONSOLE_SWITCH_H
+#define CONS32_KERNEL_CONSOLE_SWITCH_H
+
+/* Console switching (docs/adr/0028-gui-session-support.md Amendment 1 §A1,
+ * spec/abi/kernel-v6.md#console-switching): Ctrl+Alt+F1 to F9 show consoles 1 to 9 in text mode
+ * over a graphics owner's display, which the kernel keeps, and Ctrl+Alt+F12 gives that display
+ * back and shows the graphics console. Called with the kernel lock held. */
+
+#include "kernel.h"
+
+/* A press of the function key scancode with a Ctrl and an Alt key down, from the input routing.
+ * Returns whether the kernel takes it, so it and its release reach no queue. */
+bool console_switch_key(uint32_t scancode);
+
+/* Gives the owner its display back before the screen changes hands (a borrow or a resume), so
+ * what the lending code keeps is the owner's own display. Does nothing unless switched. */
+void console_switch_leave(void);
+
+/* Forgets the kept display when its owner ends: the release then writes the next display, and
+ * the text palette stays. */
+void console_switch_end(void);
+
+/* PaletteSet of a theme entry by the owner while switched: it goes to the kept palette, which the
+ * return writes, instead of the text palette on the screen. Returns whether it did. */
+bool console_switch_palette(int32_t index, uint32_t rgb);
+
+#endif

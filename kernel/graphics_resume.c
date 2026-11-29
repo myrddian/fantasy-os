@@ -1,5 +1,6 @@
 #include "graphics_lend.h"
 
+#include "console_switch.h"
 #include "seq_internal.h"
 #include "vcon.h"
 
@@ -24,6 +25,7 @@ static int32_t resume_begin(Task *task, GraphicsHold **out)
         seq_graphics_draining()) {
         return KERR_BUSY;
     }
+    console_switch_leave(); /* the caller's own display is what it gets back */
     seq_task_hold(self, SEQ_AUTH_GRAPHICS);
     h->state = HOLD_RESTORING;
     lend_capture();

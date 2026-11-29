@@ -84,11 +84,11 @@ void vcon_seq_panic_stop(void)
  * console grid to DMA. The waiter completes or recopies exactly the same current row. */
 bool vcon_seq_start(const VConsole *console, int32_t row)
 {
-    if (row >= CONS32_TEXT_ROWS || row >= console->height ||
+    if (row >= CONS32_TEXT_ROWS || row + vcon_view_top >= console->height ||
         console->width < CONS32_TEXT_COLUMNS || graphics_claimed() || *CONS32_MODE == 0) {
         return false;
     }
-    memcpy(row_source, vcon_row(console, row), ROW_BYTES);
+    memcpy(row_source, vcon_row(console, row + vcon_view_top), ROW_BYTES);
     uint32_t target = (uint32_t)CONS32_TEXT_RAM + ROW_BYTES * (uint32_t)row;
     int32_t handle = seq_system_open(SEQ_AUTH_CONSOLE, target, (uint32_t)row_source, ROW_BYTES);
     if (handle <= 0) {

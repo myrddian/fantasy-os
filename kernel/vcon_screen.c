@@ -6,7 +6,9 @@
 
 /* The presenter (spec/abi/kernel-v5.md#the-shown-console): the text screen shows one console,
  * and text RAM and the CURSOR register are kept a copy of it. A console's top left 80 x 30 cells
- * fill the screen, and screen cells beyond a smaller console are blank. A cell write goes through
+ * fill the screen, or its bottom left 80 x 30 when a console key showed it (vcon_show_bottom),
+ * and screen cells beyond a smaller console are blank. vcon_view_top is the console row on
+ * screen row 0, and every writer of the screen maps rows through it. A cell write goes through
  * to text RAM at once (vcon_grid.c). A scroll, a clear or vcon_show asks for a repaint instead,
  * which copies the screen a row at a time, each row with interrupts off on its own: text RAM has
  * no ring, so a scroll of the shown console still moves the whole screen, but never in one span.
@@ -23,7 +25,9 @@
 #define ROW_WORDS (CONS32_TEXT_COLUMNS * VCON_CELL_BYTES / 4)
 
 int32_t vcon_repaint_row = CONS32_TEXT_ROWS;
-static VConsole *shown; /* NULL only before the first vcon_show */
+int32_t vcon_view_top;
+static VConsole *shown;  /* NULL only before the first vcon_show */
+static bool view_bottom; /* shown by a console key, so its bottom rows are on the screen */
 
 static uint32_t *screen_row(int32_t y)
 {
@@ -118,8 +122,8 @@ void vcon_repaint_step(void)
         return;
     }
     vcon_repaint_row = y + 1;
-    if (y < c->height) {
-        const uint8_t *row = vcon_row(c, y);
+    if (y + vcon_view_top < c->height) {
+        const uint8_t *row = vcon_row(c, y + vcon_view_top);
 
         columns = c->width < CONS32_TEXT_COLUMNS ? c->width : CONS32_TEXT_COLUMNS;
         if (((uint32_t)row & 3u) == 0) {
@@ -170,24 +174,49 @@ void vcon_settle(void)
 void vcon_present(VConsole *c)
 {
     if (c->shown) {
-        *CONS32_CURSOR = (uint32_t)c->cursor_x | ((uint32_t)c->cursor_y << 8);
+        *CONS32_CURSOR = VCON_CURSOR_WORD(c->cursor_x, c->cursor_y);
     }
 }
 
-/* Makes console c the shown one and asks for a repaint of the whole screen from it. */
-void vcon_show(VConsole *c)
+/* Sets vcon_view_top for the shown console's height: its last 30 rows after a console key, and
+ * its first 30 otherwise. A resize of the shown console calls it again. */
+void vcon_view_fit(void)
+{
+    int32_t below = shown->height - CONS32_TEXT_ROWS;
+
+    vcon_view_top = view_bottom && below > 0 ? below : 0;
+}
+
+/* Makes console c the shown one, its bottom rows on the screen when bottom is set, and asks for a
+ * repaint of the whole screen from it. A console shown again, as a console key over its own
+ * graphics owner shows it, updates its record entry once. */
+static void show(VConsole *c, bool bottom)
 {
     VConsole *old = shown;
 
     vcon_repaint();
-    if (old != NULL) {
+    if (old != NULL && old != c) {
         old->shown = false;
         vcon_aim(old);
         con_record_update(old->id);
     }
     shown = c;
+    view_bottom = bottom;
+    vcon_view_fit();
     c->shown = true;
     vcon_aim(c);
     con_record_update(c->id);
     vcon_present(c);
+}
+
+void vcon_show(VConsole *c)
+{
+    show(c, false);
+}
+
+/* A console key's show (console_switch.c): a console larger than 80 x 30 shows its bottom-left
+ * 80 x 30, where its newest output is. */
+void vcon_show_bottom(VConsole *c)
+{
+    show(c, true);
 }

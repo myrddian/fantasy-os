@@ -1,5 +1,6 @@
 #include "graphics_lend.h"
 
+#include "console_switch.h"
 #include "input.h"
 #include "seq_internal.h"
 #include "vcon.h"
@@ -90,6 +91,7 @@ int32_t lend_borrow(Task *task)
     borrower = task;
     borrow_lender = from;
     settling = true;
+    console_switch_leave(); /* so the lender's own display is what step 2 keeps */
     seq_task_hold(from, SEQ_AUTH_GRAPHICS);
     save_wait_drained(); /* sleeps with the lock held, as any kernel wait */
     if (graphics_owner() != from) {

@@ -8,9 +8,11 @@
  * calls for HOLD's attention just then. The borrower is killed while HOLD sits on a list, the
  * Blitter's in one test and, once its flip is pending, the frame's in the other; other tasks wait
  * on both lists throughout. Afterwards the lists must be whole, every waiter still woken, the
- * screen the lender's, the pool back and HOLD parked. */
+ * screen the lender's, the pool back and HOLD parked. A hold the striker missed is resumed and
+ * made again (hold_until_struck). */
 
 #define PACERS 2u
+#define HOLD_TRIES 4u /* holds until the striker finds its moment */
 
 static volatile int32_t child_id, want, struck, quit, stop, started, ok_a, ok_b, ok_c, ok_d;
 static volatile uint32_t beats[PACERS];
@@ -100,6 +102,34 @@ static bool ended(int32_t task)
     return false;
 }
 
+/* Holds the borrower until the striker has struck, at most HOLD_TRIES times. Whether HOLD ever
+ * waits for a frame with its flip pending depends on where in a frame the flip lands, which moves
+ * with the kernel's code layout: a flip asked for just before a vertical blank is published before
+ * HOLD looks, and HOLD never waits. A save the striker missed ends with the borrower held, and the
+ * lender resumes it and holds it again, at another point of the frame. */
+static bool hold_until_struck(int32_t child)
+{
+    for (uint32_t tries = 0; tries < HOLD_TRIES; tries++) {
+        KTaskInfo info;
+        bool held = false;
+
+        lend_fx_hold_key();
+        for (uint32_t waited = 0; waited < 3000 && !struck && !held; waited += 10) {
+            TaskSleep(10);
+            held = !struck && TaskInfo(child, &info) == 0 && info.state == TASK_HELD &&
+                   hold_of(task_get((uint32_t)child))->state == HOLD_HELD;
+        }
+        if (struck) {
+            return true;
+        }
+        if (!held || lend_fx_event(500) != LEND_EVENT(LEND_HELD, child) ||
+            GraphicsResume(child) != 0 || lend_fx_event(500) != LEND_EVENT(LEND_LENT, child)) {
+            return false;
+        }
+    }
+    return false;
+}
+
 static void wake_lender(void)
 {
     int32_t child = hold_fx_start_filler();
@@ -113,8 +143,7 @@ static void wake_lender(void)
     }
     hit = TaskSpawnFn(&striker, "striker", TASK_BACKGROUND, 1);
     before = lend_fx_pool_used();
-    lend_fx_hold_key();
-    ok_a = lend_fx_wait(&struck, 3000) && TaskWait(child) == -1 &&
+    ok_a = hold_until_struck(child) && TaskWait(child) == -1 &&
            lend_fx_event(3000) == LEND_EVENT(LEND_RETURNED, child);
     quit = 1;
     ok_b = ended(hit) && lend_fx_no_hold(child) && lend_fx_lender_display() && lists_whole();

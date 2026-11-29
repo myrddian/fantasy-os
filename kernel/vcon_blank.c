@@ -56,8 +56,8 @@ void vcon_clear_start(VConsole *c)
 }
 
 /* Blanks grid row row, and on the shown console the screen cells that show it, which are those
- * of the console row it holds. A row of the 80-column system console starts on a word in both,
- * and its 40 words are blanked in one loop. */
+ * of the console row it holds, if that row is on the screen. A row of the 80-column system
+ * console starts on a word in both, and its 40 words are blanked in one loop. */
 static void clear_row(VConsole *c, int32_t row)
 {
     int32_t y = row - c->top;
@@ -66,15 +66,15 @@ static void clear_row(VConsole *c, int32_t row)
     uint32_t pair = VCON_BLANK | ((uint32_t)c->attr << 8);
     int32_t n;
 
-    y = y < 0 ? y + c->height : y;
+    y = VCON_SCREEN_ROW(y < 0 ? y + c->height : y);
 #if __CONS32_PROFILE__
     if (c->shown && vcon_seq_row == y) {
         vcon_seq_cancel();
     }
 #endif
-    if (!c->shown || y >= CONS32_TEXT_ROWS || c->width != CONS32_TEXT_COLUMNS) {
+    if (!c->shown || (uint32_t)y >= CONS32_TEXT_ROWS || c->width != CONS32_TEXT_COLUMNS) {
         vcon_blank_row(c, row);
-        if (c->shown && y < CONS32_TEXT_ROWS) {
+        if (c->shown && (uint32_t)y < CONS32_TEXT_ROWS) {
             blank_cells(c, (uint8_t *)screen + VCON_CELL_BYTES * y * CONS32_TEXT_COLUMNS,
                         c->width < CONS32_TEXT_COLUMNS ? c->width : CONS32_TEXT_COLUMNS);
         }

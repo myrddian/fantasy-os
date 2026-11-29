@@ -138,10 +138,20 @@ void vcon_screen_init(void);
 int32_t vcon_shown(void);
 void vcon_present(VConsole *c);
 void vcon_show(VConsole *c);
+void vcon_show_bottom(VConsole *c);
+void vcon_view_fit(void);
 void vcon_repaint(void);
 void vcon_repaint_step(void);
 void vcon_settle(void);
 extern int32_t vcon_repaint_row;
+extern int32_t vcon_view_top;
+
+/* The screen row of the shown console's row y, which is on the screen when it is 0 to 29. */
+#define VCON_SCREEN_ROW(y) ((y) - vcon_view_top)
+
+/* The CURSOR word for cell x, y of the shown console. A row off the screen gives a Y of 30 or
+ * more, which the text plane does not display (peripherals v2). */
+#define VCON_CURSOR_WORD(x, y) ((uint32_t)(x) | (((uint32_t)VCON_SCREEN_ROW(y) & 0xFFu) << 8))
 
 #if __CONS32_PROFILE__
 extern int32_t vcon_seq_row;

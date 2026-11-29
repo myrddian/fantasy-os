@@ -679,7 +679,7 @@ $(eval $(call kernel_image,kernel-timing-test,$(KERNEL_CORE_SOURCES) \
 
 $(patsubst %.c,build/kernel-objs/%.o,$(wildcard tests/kernel/timing/*.c)): tests/kernel/timing/fixture.h
 $(eval $(call kernel_image,kernel-console-bench,$(KERNEL_CORE_SOURCES) tests/kernel/console_bench.c \
-                            tests/kernel/console_bench_hold.c))
+                            tests/kernel/console_bench_hold.c tests/kernel/console_bench_switch.c))
 
 $(patsubst %.c,build/kernel-objs/%.o,$(wildcard tests/kernel/console_bench*.c)): tests/kernel/console_bench.h
 $(eval $(call kernel_image,kernel-selfhost,$(KERNEL_CORE_SOURCES) kernel/test/selfhost_main.c))
@@ -1176,6 +1176,11 @@ test-pixels: build/cons32-mcp build/kernel.c32n build/system.img
 test-lend: build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/kernel/lend.sh build/cons32-mcp build/kernel.c32n build/system.img
 
+# Text consoles and the graphics console (Ctrl+Alt+F1 to F9 and F12) on the real kernel, from the
+# shell, over a graphics program that keeps running.
+test-console-switch: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/kernel/console_switch.sh build/cons32-mcp build/kernel.c32n build/system.img
+
 bench-lend: build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/kernel/lend.sh build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/kernel/lend.sh build/cons32-mcp build/kernel.c32n build/system.img direct
@@ -1391,7 +1396,8 @@ test: check test-core test-mcp test-workspace test-guest-run test-developer-work
       test-devices test-console \
       test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime test-ld \
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing \
-      test-kernel-tools test-kernel-make test-vcon test-pixels test-lend test-consoles-mcp test-tools test-tools-text \
+      test-kernel-tools test-kernel-make test-vcon test-pixels test-lend test-console-switch test-consoles-mcp \
+      test-tools test-tools-text \
       test-project-workbench test-tools-more test-tools-vi \
       test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \
       test-libgfx test-libsnd \

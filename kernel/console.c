@@ -21,11 +21,17 @@ static const uint32_t TEXT_PALETTE[16] = {
     0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF,
 };
 
+/* One MOVEW where the profile has it: the console keys load the palette with interrupts off
+ * (console_switch.c), and a loop of single stores to the device path costs several times as
+ * much. */
 void console_palette_init(void)
 {
-    int i;
+    uint32_t left = 16;
 
-    for (i = 0; i < 16; i++) {
+#if __CONS32_PROFILE__
+    left = __builtin_movew(CONS32_PALETTE, TEXT_PALETTE, 16);
+#endif
+    for (uint32_t i = 16 - left; i < 16; i++) {
         CONS32_PALETTE[i] = TEXT_PALETTE[i];
     }
 }

@@ -1,7 +1,8 @@
 package consolebench
 
 // The console benchmark (make bench-console). It runs build/kernel-console-bench.c32n, whose
-// KernelMain (tests/kernel/console_bench.c, with the lending phases of console_bench_hold.c) runs
+// KernelMain (tests/kernel/console_bench.c, with the lending phases of console_bench_hold.c and the
+// console switching phases of console_bench_switch.c) runs
 // each console operation a fixed number of times and writes the phase's number to a RAM word
 // first. The machine runs one clock edge at a time, so each phase's clocks are exact, and so is
 // the longest span in it with interrupts off, with the NPC MASKED_SAMPLE clocks into it (0 for a
@@ -17,7 +18,7 @@ import "cons32:simulator/machine"
 
 PHASE_WORD :: 0x1100
 PASSED :: 0x600d
-PHASES :: 20
+PHASES :: 22
 CLOCKS_PER_MS :: 16_000
 EDGE_LIMIT :: u64(4_000_000_000)
 MASKED_SAMPLE :: 3000 // clocks into a masked span at which its NPC is sampled, past kernel_lock
@@ -53,6 +54,8 @@ phases := [PHASES]Phase {
 	{"GraphicsResume, 8 threads", 1, 0, 0, 0},
 	{"TaskKill, held 8 threads", 1, 0, 0, 0},
 	{"TaskKill, a task not held", 1, 0, 0, 0},
+	{"Ctrl+Alt+F1 over graphics", 1, 0, 0, 0},
+	{"Ctrl+Alt+F12, display back", 1, 0, 0, 0},
 }
 
 main :: proc() {

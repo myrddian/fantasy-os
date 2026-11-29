@@ -13,7 +13,8 @@
  * interrupts off are short, so the phase's longest span is the resize's, then 128 x 64 to
  * 128 x 63 and back with the printer, the longest pass of the widest rows. A kernel that exports
  * ConCreatePixels also makes and frees the largest pixel console. One that exports GraphicsLend
- * runs the lending phases of console_bench_hold.c. */
+ * runs the lending phases of console_bench_hold.c, then the console switching phases of
+ * console_bench_switch.c. */
 
 #define PHASE ((volatile uint32_t *)0x1100u)
 #define PASSED 0x600Du
@@ -229,6 +230,7 @@ void KernelMain(void)
     }
     if (bench_export("GraphicsLend") != NULL) {
         bench_hold();
+        bench_switch();
     }
     kernel_halt(PASSED);
 }

@@ -57,6 +57,11 @@ bool test_hold_kill_blit_wait(void);
 bool test_hold_after_lend_off(void);
 bool test_hold_group(void);
 bool test_lend_lender_ends_reserved(void);
+bool test_console_switch_text(void);
+bool test_console_switch_consoles(void);
+bool test_console_switch_tall(void);
+bool test_console_switch_borrower(void);
+bool test_console_switch_borrow(void);
 
 bool test_input_calls(void);
 bool test_input_queue(void);

@@ -1,4 +1,6 @@
 #include "graphics_lend.h"
+
+#include "console_switch.h"
 #include "seq_internal.h"
 #include "vcon.h"
 
@@ -66,8 +68,9 @@ int32_t GraphicsAcquire(void)
 
 /* Writes raster palette entry index, 0 to 255, with rgb, at most FFFFFF
  * (spec/abi/kernel-v6.md#paletteset). Entries 16 to 255 are shared by every pane and any task
- * may set them; 0 to 15 are the theme's, which only the graphics owner may set. Returns 0, -4 for
- * an index or rgb out of range, or -1. */
+ * may set them; 0 to 15 are the theme's, which only the graphics owner may set. While a text
+ * console is shown over the owner's display, the owner's theme entries go to the kept display
+ * (console_switch.c). Returns 0, -4 for an index or rgb out of range, or -1. */
 int32_t PaletteSet(int32_t index, uint32_t rgb)
 {
     int32_t result = 0;
@@ -78,7 +81,7 @@ int32_t PaletteSet(int32_t index, uint32_t rgb)
     kernel_lock();
     if (index < 16 && owner != sched_current()) {
         result = KERR_NOT_FOUND;
-    } else {
+    } else if (!console_switch_palette(index, rgb)) {
         CONS32_PALETTE[index] = rgb;
     }
     kernel_unlock();
@@ -137,6 +140,7 @@ void graphics_task_end(Task *task)
     if (owner != task) {
         return;
     }
+    console_switch_end();
     if (lend_borrowing(task)) {
         GraphicsHold *h = hold_of(task);
 

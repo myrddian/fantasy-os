@@ -196,6 +196,9 @@ static bool swap(Resize *r)
         c->width = r->width;
         c->height = r->height;
         c->top = 0;
+        if (c->shown) {
+            vcon_view_fit();
+        }
         c->spare = 0;
         c->resizing = false;
         c->resizes++;

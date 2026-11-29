@@ -256,6 +256,8 @@ This is ADR 0028 §3 with its Amendment 1. Ownership stays cooperative, as
   ends; the release then restores the console's display, as at any owner's end, and nobody owns.
   A lender's end also ends every borrower it holds, with exit code -1, since nobody could resume
   it, and frees their saves.
+- **A text console over the lender.** A borrow and a `GraphicsResume` first give the lender its
+  display back ([console switching](#console-switching)), so what they keep is the lender's own.
 - **`PaletteSet`.** Entries 0 to 15 stay the owner's: while the screen is lent the borrower may
   set them and the lender gets -1, and after a hold or the borrower's end the lender may again.
   A thread of the owner's program is no owner and gets -1, lent or not. The release does not
@@ -274,11 +276,12 @@ This is ADR 0028 §3 with its Amendment 1. Ownership stays cooperative, as
 
 Ctrl+Alt+F12 is SDL scancode 69 pressed while a Ctrl key (224 or 228) and an Alt key (226 or
 230) are down. While a borrower has the screen, the kernel takes the key and its release before
-any queue, holds the borrower and gives the screen back to the lender. With no borrower the key
-reaches the shown console as any key does (console switching, ADR 0028 A1, will give it a
-meaning there). The input routing cannot copy the save, and making a task there would keep
+any queue, holds the borrower and gives the screen back to the lender. With no borrower it shows
+the graphics console ([console switching](#console-switching)), and with no graphics owner at all
+it reaches the shown console as any key does. A text console shown over the borrower is left
+first, so what HOLD saves is the borrower's own display. The input routing cannot copy the save, and making a task there would keep
 interrupts off for its whole set-up, so `GraphicsLend(1)` makes a kernel task named `HOLD`, at
-system priority, and the key only readies it: about 4,800 clocks with interrupts off, measured
+system priority, and the key only readies it: about 5,300 clocks with interrupts off, measured
 by `make bench-console`. HOLD sleeps until a hold waits for it and ends once nothing is lent or
 borrowed and no borrower is held: a held borrower keeps it, so that after `GraphicsLend(0)` and
 a `GraphicsResume` the key still holds that borrower again. `TaskKill` refuses it with -4. It
@@ -422,6 +425,60 @@ lending stops them where the claim changes hands (G1 rulings R13 and R16):
   the memories and registers above through COPY and MOVE, the staging alias holds only
   presentation, glyph, region and scene palette words, which the hold reads as working words, and
   a job's stage reservation and scratch claim end with the job and the release.
+
+## Console switching
+
+ADR 0028 Amendment 1 §A1. It replaces [kernel v5's rescue key](kernel-v5.md#console-input), whose
+"changes neither the display mode nor graphics ownership" no longer holds over a graphics owner.
+The keys are SDL scancodes pressed while a Ctrl key (224 or 228) and an Alt key (226 or 230) are
+down. The kernel takes the key and its release before any queue; the Ctrl and Alt events are
+queued as usual.
+
+| Key | Scancode | Effect |
+| --- | --- | --- |
+| Ctrl+Alt+F1 to F9 | 58 to 66 | Shows console 1 to 9 in text mode. A console that does not exist changes nothing |
+| Ctrl+Alt+F10, F11 | 67, 68 | Reserved: they reach the shown console as any key does |
+| Ctrl+Alt+F12 | 69 | Shows the graphics console, and holds a borrower ([the hold key](#the-hold-key)) |
+
+- **Without a graphics owner,** as in a text-only session, Ctrl+Alt+F1 to F9 only show the
+  console, as the rescue key showed console 1, and Ctrl+Alt+F12 is not taken. SHELL sees no
+  difference.
+- **A text console over graphics.** While a task holds the
+  [graphics claim](kernel-v1.md#graphics-device-ownership), the first of the keys F1 to F9 keeps
+  the owner's MODE, RASTER and raster palette entries 0 to 15, sets RASTER 0 and MODE 1 and loads
+  entries 0 to 15 with the [text palette](kernel-v1.md#boot). In raster 0 the opaque text plane
+  hides the raster, the scene window and the glyph plane, and text takes its colours from the
+  working palette, which the display Copper does not override
+  ([peripherals v4](../devices/mmio-v4.md#presentation-and-composition),
+  [v5](../devices/mmio-v5.md#display-targets), [v10](../devices/mmio-v10.md)). So the owner's
+  glyph plane, region table, Copper selects, presentation registers and every graphics memory
+  stay as they are, and the owner keeps running and drawing, unseen. The later keys F1 to F9 only
+  show another console.
+- **Ctrl+Alt+F12** writes MODE, RASTER and the 16 entries back, shows the owner's console, and
+  then holds a borrower if one has the screen. MODE and RASTER are written back only while they
+  still hold text mode, so an owner that wrote them itself meanwhile keeps its own values.
+- **What the owner sees.** Nothing tells it: the switch is the user's, and the owner's register
+  reads show raster 0 and MODE 1 meanwhile. LIBGFX's routing checks then report a conflict for
+  flips and presents until the display is back. `PaletteSet` of entries 0 to 15 by the owner
+  goes to the kept entries, which Ctrl+Alt+F12 writes, and returns 0; the owner's own stores to
+  those entries, MODE or RASTER do reach the screen.
+- **A refused RASTER.** A graphics sequencer job that draws on a raster page refuses a change of
+  RASTER. The keys write it with refusals flagged for the write, and a refused write leaves the
+  display as it was, still graphics or still text: the key may be pressed again.
+- **While the screen changes hands** — a borrow before it gives the borrower its start, a hold
+  that saves and a `GraphicsResume` that restores — the keys F1 to F9 change nothing over
+  graphics. A borrow and a `GraphicsResume` first give the owner its display back, and an
+  owner's end forgets the kept display, so the release writes the next one and entries 0 to 15
+  keep the text palette.
+- **The view.** A console shown by one of these keys that is larger than 80 × 30 shows its
+  bottom-left 80 × 30, rows `h − 30` to `h − 1`, where its newest output is. Cell writes, the
+  cursor, scrolls and resizes follow that view while it is shown, and a cursor above it is not
+  displayed. `ConShow`, and every other show, keeps the top-left view of kernel v5. A pixel
+  console shows its text grid.
+- **Timing.** The keys are a few register writes and a console show, in the input interrupt, so
+  nothing is done in steps: `make bench-console` measures at most about 7,700 clocks with
+  interrupts off for the key that shows text over graphics, and about 5,200 for the one that
+  gives the display back, each with Ctrl, Alt and the key drained in the same interrupt.
 
 ## DiskFree
 

@@ -1,0 +1,30 @@
+; lisp_bitmap_has inlined, the study's 14 instructions, with the one-microword SWAP.
+.version 6
+    LIT.long 10
+    NOP
+loop:
+    DUP
+    JZ done
+    LIT.long 0x100000           ; words
+    PICK 1                      ; i
+    SWAP
+    OVER
+    LIT 3
+    SHR
+    LIT -4
+    AND
+    ADD
+    LOAD
+    SWAP
+    LIT 31
+    AND
+    SHR
+    LIT 1
+    AND
+    DROP
+    LIT 1
+    SUB
+    JMP loop
+done:
+    NOP
+    HALT

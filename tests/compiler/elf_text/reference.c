@@ -19,6 +19,8 @@ static int has_operand(Op op)
     case OP_JZ:
     case OP_CALL:
     case OP_PICK:
+    case OP_XCH:
+    case OP_PUT:
     case OP_ENTER:
     case OP_LDL:
     case OP_STL:
@@ -63,6 +65,8 @@ static uint32_t short_operand(Op op, uint32_t pc, uint8_t extension)
     case OP_LEAL:
         return 0u - 4u * ((uint32_t)extension + 1u);
     case OP_PICK:
+    case OP_XCH:
+    case OP_PUT:
     case OP_RDCTX:
     case OP_WRCTX:
         return extension;

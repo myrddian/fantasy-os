@@ -1,0 +1,278 @@
+; check_relocations (kernel/elf.c) reduced to its own loop, as cons32cc -S emits it on
+; main 473148d, with a stub text_relocation. N valid entries; the bench times the call.
+.version 6
+    LIT.long 10
+    DUP                         ; N entries at 00100000: offset 4k, info 0x109 (index 1, type 9)
+gen:
+    DUP
+    JZ gen_done
+    DUP
+    LIT 2
+    SHL
+    OVER
+    LIT 3
+    SHL
+    LIT.long 0xFFFF8
+    ADD
+    STORE
+    LIT.long 0x109
+    OVER
+    LIT 3
+    SHL
+    LIT.long 0xFFFFC
+    ADD
+    STORE
+    LIT 1
+    SUB
+    JMP gen
+gen_done:
+    DROP
+    LIT.long 0x100000
+    LIT.long 0x200004
+    STORE                       ; object->length[1]
+    LIT 2
+    LIT.long 0x200020
+    STORE                       ; object->symbol_count
+    LIT.long 0x200000           ; object
+    LIT.long 0x100000           ; r
+    LIT.long 0x300000           ; symbols, all zero
+    PICK 3                      ; count = N
+    LIT 4                       ; rel: .rel.text
+    NOP
+    CALL check
+    NOP
+    DROP
+    DROP
+    HALT
+__S0_text_relocation:
+    ENTER.short 8
+    STL.short -8
+    DUP
+    STL.short -4
+    LIT.short -1
+    EQ
+    LIT.short 0
+    EQ
+    JZ.short __L2
+    LDL.short -8
+    JZ.short __L2
+__L3:
+    LIT.short 1
+    JMP.short __L4
+__L2:
+    LIT.short 0
+__L4:
+    LIT.short 0
+    EQ
+    LIT.short 0
+    EQ
+    LEAVE
+    RET
+check:
+    ENTER.short 56
+    STL.short -20
+    STL.short -16
+    STL.short -12
+    STL.short -8
+    STL.short -4
+    LIT.short 0
+    STL.short -24
+    LDL.short -20
+    LIT.short 4
+    EQ
+    LIT.short 0
+    EQ
+    LIT.short 0
+    EQ
+    LEAL.short -32
+    STOREB
+    LEAL.short -32
+    LOADB
+    JZ.short __L6
+    LIT.short 9
+    JMP.short __L7
+__L6:
+    LIT.short 1
+__L7:
+    STL.short -36
+    LDL.short -4
+    LEAL.short -32
+    LOADB
+    JZ.short __L8
+    LIT.short 1
+    JMP.short __L9
+__L8:
+    LIT.short 2
+__L9:
+    LIT.short 2
+    SHL
+    ADD
+    LOAD
+    STL.short -40
+    LIT.short 0
+    STL.short -28
+__L10:
+    LDL.short -28
+    LDL.short -16
+    ULT
+    JZ.long __L12
+    LDL.short -8
+    LIT.short 0
+    LIT.short 2
+    SHL
+    ADD
+    LOAD
+    STL.short -44
+    LDL.short -8
+    LIT.short 1
+    LIT.short 2
+    SHL
+    ADD
+    LOAD
+    DUP
+    STL.short -48
+    LIT.short 8
+    SHR
+    STL.short -52
+    LDL.short -48
+    LIT.long 255
+    AND
+    LDL.short -36
+    EQ
+    LIT.short 0
+    EQ
+    JZ.short __L18
+    JMP.short __L16
+__L18:
+    LDL.short -52
+    LIT.short 0
+    EQ
+    JZ.short __L19
+    JMP.short __L16
+__L19:
+    LDL.short -52
+    LDL.short -4
+    LIT.short 32
+    ADD
+    LOAD
+    ULT
+    LIT.short 1
+    XOR
+    JZ.short __L20
+    JMP.short __L16
+__L20:
+    LDL.short -44
+    LDL.short -40
+    SWAP
+    ULT
+    JZ.short __L21
+    JMP.short __L16
+__L21:
+    LDL.short -40
+    LDL.short -44
+    SUB
+    LIT.short 4
+    ULT
+    JZ.short __L22
+    JMP.short __L16
+__L22:
+    LDL.short -28
+    JZ.short __L23
+    LDL.short -44
+    LDL.short -24
+    SWAP
+    ULT
+    LIT.short 1
+    XOR
+    JZ.short __L23
+__L24:
+    LIT.short 1
+    JMP.short __L25
+__L23:
+    LIT.short 0
+__L25:
+    JZ.short __L15
+__L16:
+    LIT.short 1
+    JMP.short __L17
+__L15:
+    LIT.short 0
+__L17:
+    JZ.short __L14
+    LIT.short 1
+    NEG
+    LEAVE
+    RET
+__L14:
+__L13:
+    LDL.short -12
+    LDL.short -52
+    LIT.short 2
+    SHL
+    LIT.short 2
+    SHL
+    ADD
+    DUP
+    STL.short -56
+    LIT.short 3
+    LIT.short 2
+    SHL
+    ADD
+    LOAD
+    LIT.short 16
+    SHR
+    LIT.long 65521
+    EQ
+    JZ.short __L31
+    JMP.short __L29
+__L31:
+    LEAL.short -32
+    LOADB
+    JZ.short __L32
+    LDL.short -44
+    LDL.short -56
+    CALL.long __S0_text_relocation
+    LIT.short 0
+    EQ
+    JMP.short __L33
+__L32:
+    LDL.short -44
+    LIT.short 3
+    AND
+    LIT.short 0
+    EQ
+    LIT.short 0
+    EQ
+__L33:
+    JZ.short __L28
+__L29:
+    LIT.short 1
+    JMP.short __L30
+__L28:
+    LIT.short 0
+__L30:
+    JZ.short __L27
+    LIT.short 1
+    NEG
+    LEAVE
+    RET
+__L27:
+__L26:
+    LDL.short -44
+    STL.short -24
+__L11:
+    LDL.short -28
+    LIT.short 1
+    ADD
+    STL.short -28
+    LDL.short -8
+    LIT.short 2
+    LIT.short 2
+    SHL
+    ADD
+    STL.short -8
+    JMP.long __L10
+__L12:
+    LIT.short 0
+    LEAVE
+    RET

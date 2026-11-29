@@ -22,8 +22,10 @@ static OperandKind operand_kind(uint32_t opcode)
     case 0x0f:              /* JZ */
     case 0x10:
         return BRANCH_DELTA; /* CALL */
-    case 0x2d:
-        return STACK_DEPTH; /* PICK */
+    case 0x2d: /* PICK */
+    case 0x49: /* XCH */
+    case 0x4a:
+        return STACK_DEPTH; /* PUT */
     case 0x30:
         return FRAME_BYTES; /* ENTER */
     case 0x32:              /* LDL */
@@ -41,6 +43,13 @@ static OperandKind operand_kind(uint32_t opcode)
 bool native_operand_opcode(uint32_t opcode)
 {
     return operand_kind(opcode) != NO_OPERAND;
+}
+
+uint32_t native_dispatch_index(const NativeInstruction *instruction)
+{
+    bool far = operand_kind(instruction->opcode) == STACK_DEPTH &&
+               instruction->operand > NATIVE_NEAR_DEPTH;
+    return instruction->opcode + (far ? NATIVE_FAR_DISPATCH : 0u);
 }
 
 static uint32_t decode_short(OperandKind kind, uint32_t byte, uint32_t pc)

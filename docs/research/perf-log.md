@@ -364,3 +364,36 @@ The loader figure falls for two reasons: the walk costs fewer clocks a byte and 
 `.text` to walk. The DUEL frame is paced by the scene wait, so its scene count does not move; the
 host MHz figure measures the emulator, whose speed varies with the guest's instruction mix. The
 REPL row is a copy of the `bench-blocks` REPL trace with 10,000-edge chunks instead of 1,000,000.
+
+## 2026-11-30: stack exchange, phase 1 (branch stack-exchange)
+
+[ADR 0033](../adr/0033-stack-exchange.md) adds `XCH n` and `PUT n`, makes `PICK n` read the
+buffer for n ≤ 62 and makes `SWAP` one microword. The compiler is unchanged. The new
+`make bench-xch` (`tools/xchbench`) runs the codegen study's hand loops as today's code and with
+the new instructions, from the dispatch of a NOP before the code to one after it, and takes the
+difference of 20 and 220 iterations.
+
+| Loop, per unit | Today | Stack exchange | Change | Study's estimate |
+| --- | ---: | ---: | ---: | --- |
+| Loader walk, per instruction | 65 | 43 | −34 % | 43–45 |
+| `memcpy` word loop, per word | 61 | 31 | −49 % | 30–40 |
+| `check_relocations` loop with a stub callee, per entry | 385 | 256 | −34 % | about −160 with the real callees |
+| `lisp_bitmap_has` and its call, less the 15-clock loop | 83 | 31 (no frame), 16 (inlined) | −63 %, −81 % | 84 to about 20 inlined |
+
+Per instruction, straight-line from RAM with the entries on chip: `SWAP`, `XCH 1`, `XCH 5` and
+`XCH 62` 1 clock; `PICK 5` with `PUT 6` or `DROP` 2 for the pair, against 9 for `LDL` with
+`STL`. Far forms: `PICK 70` with `DROP` 10, `XCH 70` 14. `XCH 7` with depths 4 to 7 in RAM is 11,
+one clock and four 3-edge fills.
+
+The existing benches gain from `SWAP` and `PICK` alone, main 473148d against this branch:
+
+| Measure | Main | Stack exchange |
+| --- | ---: | ---: |
+| `make bench-console`, `cons32_putc` no scroll, clocks per call | 721 | 666 |
+| `make bench-console`, `ConPutAt`, clocks per call | 954 | 798 |
+| `make bench-console`, boot to the first phase, clocks | 15,266,365 | 15,229,332 |
+| `make bench-loader`, DUEL `elf_parse`, clocks | 8,695,230 | 8,658,961 |
+| `make bench-loader`, boot to the first check, clocks | 19,363,649 | 19,326,814 |
+| `test-emulator-performance`, duel and panel guest MHz, mean of two runs | 44.4, 45.9 | 44.0, 45.7 |
+
+The host speed difference is within the run-to-run spread of about 1 MHz.

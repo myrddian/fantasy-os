@@ -18,9 +18,10 @@ op_rot:
     PASS_M A0 M5 -> TOS                 ; b c
     PASS_M A0 M6 -> TOS PUSH NATIVE     ; b c a
 
-; PICK n compares n with the depth before forming DSP + 4n, then loads that home. The load
-; writes back any on-chip entries at or below it first (stack coherence).
-op_pick:
+; PICK n for n <= 62 reads the buffer (stack-exchange.uasm). A deeper PICK dispatches here, the
+; far entry 0x22D: it compares n with the depth before forming DSP + 4n, then loads that home.
+; The load writes back any on-chip entries at or below it first (stack coherence).
+op_pick_far:
     PASS_M A0 NEXT_WORD -> A6           ; n
     SUB A15 DSP -> A5
     SHR A5 M2 -> M6                     ; depth
@@ -77,7 +78,7 @@ op_leal:
 
 .dispatch 0x2b op_over
 .dispatch 0x2c op_rot
-.dispatch 0x2d op_pick
+.dispatch 0x22d op_pick_far
 .dispatch 0x2e op_calli
 .dispatch 0x2f op_jmpi
 .dispatch 0x30 op_enter

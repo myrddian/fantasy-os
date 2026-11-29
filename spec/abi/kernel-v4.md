@@ -95,10 +95,12 @@ and programs the remaining head. An empty list leaves the timer disabled. Task r
 unlinks its wait and reprograms Timer 1 if the task was the head.
 
 The call into the RAM arming routine establishes the packed fetch phase before
-the sample. On the far path the period store is accepted 35 edges after the
-sample for a lower-slot entry and 37 for an upper-slot entry. The routine
-subtracts 34 or 36, respectively, from `deadline - sample`, because the
-accepting edge also decrements the counter. The near path writes period one.
+the sample. On the far path the period store is accepted 33 edges after the
+sample for a lower-slot entry and 35 for an upper-slot entry. The routine
+subtracts 32 or 34, respectively, from `deadline - sample`, because the
+accepting edge also decrements the counter. These counts were remeasured when the
+compiler's peephole bundle folded the store address into one `LIT` (they were 35
+and 37). The near path writes period one.
 In either path the IRQ handler checks the two-word time under the lock before
 marking a task ready. If the trigger falls before the deadline, the handler
 re-arms the alarm. An alarm already due at the locked queue check becomes

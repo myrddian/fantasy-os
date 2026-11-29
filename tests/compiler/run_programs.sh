@@ -44,20 +44,33 @@ check_assembly() {
     check_sequences "$1"
 }
 
-# Every `// asm-seq:` of FILE must appear as consecutive lines of out.s32.
+# Exits 0 when the lines of SEQ (A | B | ...) appear as consecutive lines of out.s32.
+has_sequence() {
+    awk -v seq="$1" 'BEGIN { n = split(seq, want, / *\| */) }
+         { sub(/^[ \t]+/, ""); line[NR] = $0 }
+         END {
+             for (i = 1; i + n - 1 <= NR; i++) {
+                 for (k = 1; k <= n && line[i + k - 1] == want[k]; k++) { }
+                 if (k > n) exit 0
+             }
+             exit 1
+         }' "$scratch/shape.s32"
+}
+
+# Every `// asm-seq:` of FILE must appear as consecutive lines of out.s32, and no
+# `// asm-seq-not:` may.
 check_sequences() {
     directives asm-seq "$1" > "$scratch/want"
     while IFS= read -r seq; do
-        if ! awk -v seq="$seq" 'BEGIN { n = split(seq, want, / *\| */) }
-             { sub(/^[ \t]+/, ""); line[NR] = $0 }
-             END {
-                 for (i = 1; i + n - 1 <= NR; i++) {
-                     for (k = 1; k <= n && line[i + k - 1] == want[k]; k++) { }
-                     if (k > n) exit 0
-                 }
-                 exit 1
-             }' "$scratch/shape.s32"; then
+        if ! has_sequence "$seq"; then
             fail "$name" "-S output lacks the sequence '$seq'"
+            return 1
+        fi
+    done < "$scratch/want"
+    directives asm-seq-not "$1" > "$scratch/want"
+    while IFS= read -r seq; do
+        if has_sequence "$seq"; then
+            fail "$name" "-S output unexpectedly contains the sequence '$seq'"
             return 1
         fi
     done < "$scratch/want"

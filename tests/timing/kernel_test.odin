@@ -164,7 +164,7 @@ verify_edges :: proc(t: ^testing.T, system: ^machine.Machine) {
 	          near.commit - (near.request_sample + 720),
 	          word(system, 8) - word(system, 6), word(system, 8) - word(system, 7))
 	far_edges := first.commit - first.sample
-	testing.expect(t, far_edges == 35 || far_edges == 37)
+	testing.expect(t, far_edges == 33 || far_edges == 35)
 	for arm in trace.arms[:trace.count] {
 		if arm.period > 1 {
 			testing.expect_value(t, arm.commit - arm.sample, far_edges)

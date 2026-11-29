@@ -66,8 +66,7 @@ static void gen_addr_cond(Gen *g, Node *n)
     int els = gen_new_label(g);
     int end = gen_new_label(g);
 
-    gen_expr(g, n->cond);
-    gen_jump(g, OP_JZ, els);
+    gen_branch_false(g, n->cond, els);
     gen_addr(g, n->then);
     gen_jump(g, OP_JMP, end);
     gen_label(g, els);
@@ -122,6 +121,30 @@ void gen_addr(Gen *g, Node *n)
     }
 }
 
+/* A store of fewer than four bytes keeps only the low bytes of its value, so integer
+ * conversions to a type at least that wide, and a mask that keeps those bytes, need no code
+ * before it. */
+static Node *stored_value(Node *value, const Type *target)
+{
+    uint32_t low = target->size == 1 ? 0xFFu : 0xFFFFu;
+
+    if (target->size >= 4 || target->kind == TY_BOOL) {
+        return value;
+    }
+    for (;;) {
+        if (value->kind == ND_CAST && type_is_integer(value->type) &&
+            value->type->kind != TY_BOOL && value->type->size >= target->size &&
+            type_is_scalar(value->lhs->type)) {
+            value = value->lhs;
+        } else if (value->kind == ND_BITAND && value->rhs->kind == ND_NUM &&
+                   (value->rhs->value & low) == low) {
+            value = value->lhs;
+        } else {
+            return value;
+        }
+    }
+}
+
 void gen_assign(Gen *g, Node *n, int want)
 {
     int32_t slot;
@@ -134,7 +157,7 @@ void gen_assign(Gen *g, Node *n, int want)
         }
         return;
     }
-    gen_expr(g, n->rhs);
+    gen_expr(g, want ? n->rhs : stored_value(n->rhs, n->lhs->type));
     if (want) {
         gen_op(g, OP_DUP);
     }
@@ -146,15 +169,53 @@ void gen_assign(Gen *g, Node *n, int want)
     gen_store(g, n->lhs->type);
 }
 
-/* The operation itself: old value on top, converted to the computation type and back. */
-static void gen_operate(Gen *g, Node *n)
+/* The operation itself: old value on top, converted to the computation type and back. When
+ * the new value is only stored (stored_only), a narrow integer store drops the high bits. */
+static void gen_operate(Gen *g, Node *n, int stored_only)
 {
-    gen_convert(g, n->lhs->type, n->op_type);
+    const Type *lt = n->lhs->type;
+
+    gen_convert(g, lt, n->op_type);
     if (!gen_divide_rhs(g, n->binop, n->op_type, n->rhs)) {
         gen_expr(g, n->rhs);
         gen_binop(g, n->binop, n->op_type);
     }
-    gen_convert(g, n->op_type, n->lhs->type);
+    if (!stored_only || lt->size >= 4 || lt->kind == TY_BOOL || !type_is_integer(n->op_type)) {
+        gen_convert(g, n->op_type, lt);
+    }
+}
+
+/* An address that is a single LIT or LEAL: a static object or an automatic one, or a member of
+ * one. Computing it again is cheaper than keeping it under the value with DUP and SWAP. */
+static int gen_simple_address(Gen *g, const Node *n)
+{
+    int32_t slot;
+
+    if (gen_frame_offset(g, n, &slot)) {
+        return 1;
+    }
+    while (n->kind == ND_MEMBER) {
+        n = n->lhs;
+    }
+    return n->kind == ND_VAR && !n->obj->is_local;
+}
+
+/* gen_update for an lvalue with a simple address: the value before the address. */
+static void gen_update_simple(Gen *g, Node *n, int want)
+{
+    int post = n->kind == ND_POST_OP;
+
+    gen_addr(g, n->lhs);
+    gen_load(g, n->lhs->type);
+    if (post && want) {
+        gen_op(g, OP_DUP);
+    }
+    gen_operate(g, n, post || !want);
+    if (!post && want) {
+        gen_op(g, OP_DUP);
+    }
+    gen_addr(g, n->lhs);
+    gen_store(g, n->lhs->type);
 }
 
 /* x op= y, ++x and --x yield the new value; x++ and x-- (ND_POST_OP) the old one. */
@@ -169,11 +230,15 @@ void gen_update(Gen *g, Node *n, int want)
         if (post && want) {
             gen_op(g, OP_DUP);
         }
-        gen_operate(g, n);
+        gen_operate(g, n, 0);
         if (!post && want) {
             gen_op(g, OP_DUP);
         }
         gen_imm(g, OP_STL, (uint32_t)slot);
+        return;
+    }
+    if (gen_simple_address(g, n->lhs)) {
+        gen_update_simple(g, n, want);
         return;
     }
     gen_addr(g, n->lhs);
@@ -183,7 +248,7 @@ void gen_update(Gen *g, Node *n, int want)
         gen_op(g, OP_SWAP);
         gen_op(g, OP_OVER);
     }
-    gen_operate(g, n);
+    gen_operate(g, n, post || !want);
     if (!post && want) {
         gen_op(g, OP_DUP);
         gen_op(g, OP_ROT);

@@ -163,14 +163,42 @@ void gen_return(Gen *g, Node *value)
     gen_op(g, g->fn->is_interrupt ? OP_IRET : OP_RET); /* a handler returns with IRET */
 }
 
-/* An else-if chain is walked in a loop, so its length costs no host recursion. */
+/* The label of a statement that is only a break, continue or goto, or -1. */
+static int jump_only(Gen *g, Node *n)
+{
+    const Jump *j;
+
+    while (n->kind == ND_BLOCK && n->body != NULL && n->body->next == NULL) {
+        n = n->body;
+    }
+    if (n->kind == ND_GOTO) {
+        return gen_label_ref(g, n->label->id);
+    }
+    if (n->kind != ND_BREAK && n->kind != ND_CONTINUE) {
+        return -1;
+    }
+    j = find_jump(g, n->target);
+    if (j == NULL) {
+        return -1;
+    }
+    return n->kind == ND_BREAK ? j->break_id : j->continue_id;
+}
+
+/* An else-if chain is walked in a loop, so its length costs no host recursion. An if whose
+ * only statement jumps, with no else, jumps there when its condition holds. */
 static void gen_if(Gen *g, Node *n)
 {
     int end = gen_new_label(g);
 
     for (;;) {
-        int els = gen_new_label(g);
+        int els;
+        int target = n->els == NULL ? jump_only(g, n->then) : -1;
 
+        if (target >= 0) {
+            gen_branch_true(g, n->cond, target);
+            break;
+        }
+        els = gen_new_label(g);
         gen_branch_false(g, n->cond, els);
         gen_stmt(g, n->then);
         if (n->els == NULL) {

@@ -333,3 +333,34 @@ about 2.1 M and the symbols about 0.35 M, from a disposable split of the bench. 
 loop is 21 native instructions per ordinary instruction, near the floor for this compiler's code:
 unrolling it, a byte-wide table and checking branch targets during the walk instead of after it
 each gained under 1 %, so none was kept.
+
+## 2026-11-30: Compiler peephole bundle (branch codegen-peephole)
+
+Fix 3 of the [codegen study](codegen-study-2026-11-30.md): conditions as jumps (`&&`, `||`, `!`,
+and an `if` that only breaks, continues or jumps branches straight to the target), `a != b` as
+`SUB; JZ`, constant `JZ`, folded constants, shifts and narrowing, no mask before a narrow store,
+a field update of a static or automatic object without `DUP`/`SWAP`, pure operands pushed in the
+other order instead of swapped, `>=`/`<=` with a constant as one `ULT`, symbol plus offset as one
+addend, `LOADB` for a zero test and no second bool normalisation. No ISA change.
+
+| Measure | Before (473148d) | After | Change |
+| --- | ---: | ---: | ---: |
+| `make bench-loader`: DUEL `elf_parse`, clocks | 8,695,226 | 7,340,043 | −15.6 % |
+| DUEL, clocks per `.text` byte | 82.2 | 78.1 | −5.0 % |
+| HELLO `elf_parse`, clocks | 554,576 | 488,093 | −12.0 % |
+| Boot to the loader bench's first check, clocks | 19,364,623 | 17,329,367 | −10.5 % |
+| Boot to the console bench's first phase, clocks | 15,267,337 | 13,650,085 | −10.6 % |
+| `cons32_putc`, no scroll, clocks | 721 | 711 | −1.4 % |
+| Scroll, clocks | 41,206 | 40,153 | −2.6 % |
+| ConClear, clocks | 67,588 | 58,991 | −12.7 % |
+| Lisp REPL bench form, Return to `300`, edges (10,000-edge chunks) | 53,850,000 | 50,050,000 | −7.1 % |
+| DUEL scenes in 120 vblanks (`test-emulator-performance`) | 93 | 92 | frame-paced |
+| DUEL host MHz | 47.55 | 45.07 | host, noise and mix |
+| `kernel.o` `.text`, bytes | 76,438 | 69,532 | −9.0 % |
+| DUEL `.text`, bytes | 105,822 | 94,042 | −11.1 % |
+| `LISP.o` `.text`, bytes | 147,192 | 126,668 | −13.9 % |
+
+The loader figure falls for two reasons: the walk costs fewer clocks a byte and DUEL has 11 % less
+`.text` to walk. The DUEL frame is paced by the scene wait, so its scene count does not move; the
+host MHz figure measures the emulator, whose speed varies with the guest's instruction mix. The
+REPL row is a copy of the `bench-blocks` REPL trace with 10,000-edge chunks instead of 1,000,000.

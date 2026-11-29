@@ -96,6 +96,7 @@ extern void (*vcon_resize_hook)(VConsole *c, int32_t pass);
 uint32_t vcon_input_offset(int32_t width, int32_t height);
 uint32_t vcon_pages(int32_t width, int32_t height);
 int32_t vcon_changeable(int32_t id, VConsole **out);
+bool vcon_pushable(uint32_t event);
 void vcon_task_start(Task *task, Task *starter);
 void vcon_task_end(Task *task);
 

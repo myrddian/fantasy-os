@@ -72,6 +72,8 @@ bool test_vcon_resize_busy(void);
 bool test_vcon_resize_input_burst(void);
 bool test_vcon_clear_resized(void);
 bool test_vcon_cursor(void);
+bool test_con_record_entries(void);
+bool test_con_record_request(void);
 bool test_mem_queries(void);
 
 bool test_pages_take(void);

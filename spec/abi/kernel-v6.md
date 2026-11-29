@@ -154,6 +154,73 @@ It reads the count the [allocation table](../disk/fat-v1.md#allocation-table) ke
 file system lock, so a call during another task's file call sees the count before or after that
 call's change. A 1,500-byte `FileWrite` takes 3 clusters, and `FileDelete` gives them back.
 
+## The console record
+
+Info-block word 15, at byte offset 60 of the [info block](kernel-v2.md#info-block), holds the
+address of the console record, for the MCP host (ADR 0028 §5). A kernel before this one leaves the
+word 0. The record lives in kernel RAM, so a host reads and writes it through RAM alone; it adds
+nothing to the snapshot or the C ABI. All fields are little-endian 32-bit words.
+
+| Byte offset | Field |
+| --- | --- |
+| 0 | version, 1 |
+| 4 | entry count, 64 |
+| 8 | entry size in bytes, 52 |
+| 12 | 64 entries, one per console id, the entry of id n at 12 + 52 × (n − 1) |
+| 3,340 | the request slot, 80 bytes |
+
+Each entry, by byte offset within it:
+
+| Offset | Field |
+| --- | --- |
+| 0 | kind: 0 free, 1 text, 2 pixel (reserved for pixel consoles) |
+| 4 | owner: the task that made it with `ConCreate`, FFFFFFFF for none (the system console) |
+| 8, 12 | width and height in cells |
+| 16 | ring top, the grid row that holds console row 0 ([v5 grid](kernel-v5.md#virtual-consoles)) |
+| 20 | grid address: width × height cells of a CP437 byte and an attribute byte, rows in ring order |
+| 24, 28 | cursor column and row |
+| 32 | change counter, as `ConChanged` gives it |
+| 36 | shown: 1 for the console on the screen, else 0 |
+| 40, 44 | surface address and size in bytes, 0 for a text console |
+| 48 | sequence |
+
+- **Free entries** are all zero but for the sequence. A console that `ConCreate` is still blanking
+  is free here until it is ready.
+- **Writing an entry.** The kernel adds 1 to the sequence, writes the fields and adds 1 again, so
+  the sequence is odd only while the entry is being written, and moves on every update. A host
+  that finds it odd stopped the machine inside the update, and runs a few clocks before reading
+  again.
+- **When it is written.** At once when a console is made ready or freed, when the shown console
+  changes and when `ConResize` swaps. The cursor, the ring top and the change counter move with
+  every printed character, so they are not copied as they move. Each timer tick compares up to 8
+  live consoles' change counters with their entries, taking turns, and copies these three fields
+  for the first of them that moved. With one console written they are at most one tick (10 ms)
+  old; with n written at once, at most n ticks. Every write that moves the cursor or the ring
+  top also moves the change counter.
+
+### The request slot
+
+| Offset | Field |
+| --- | --- |
+| 0 | sequence |
+| 4 | done |
+| 8 | console id |
+| 12 | count: the host's events, 1 to 16; the kernel's result once done |
+| 16 | events, 16 words |
+
+- **The host** writes the slot only while the machine is stopped, and only when done equals the
+  sequence: the id, the count and the events first, then the sequence, as done + 1. It then runs
+  the machine until done equals the sequence again. This makes the record writable by the host,
+  the one exception to ADR 0011's read-only records (ADR 0028 §5).
+- **The kernel**, on each timer tick, takes a request whose sequence differs from done. It pushes
+  the first count events, at most 16, in order with `ConPush`'s rules: only key, character and
+  pointer types, and each queued for the console's foreground task, or dropped with a full queue
+  or no foreground task. It stops at the first event refused. It does not check the owner, as the
+  host is not a task. It then stores the number pushed in count, or FFFFFFFC (-4) for an id that
+  names no console, and last sets done to the sequence.
+- A request costs one tick at most. MCP `console_send` splits longer text into requests of 16 and
+  stops at the first that pushed fewer than it asked.
+
 ## Exports
 
 `BlitWait` follows `ConPointer`, the last of the [v5 exports](kernel-v5.md#exports), so no earlier

@@ -298,3 +298,23 @@ The resize gives up with -6 after 8 failed passes. The input events posted durin
   - Scroll and `Print` are back within 0.4 % of a8cf7af: 64,604 against 64,375, and 85,863 against 85,623. The idle spin is back at 827,314 clocks.
   - This confirms that the earlier 3–5 % was image layout.
   - `cons32_putc` is 678 clocks against 653, for the writers' pause check.
+
+## 2026-11-29: GUI G1, after Task 2 (branch gui-g1)
+
+The console record of kernel ABI v6 and the MCP console tools. The write paths are unchanged. The timer tick gains `con_record_tick`: a check of the host's request slot, and a compare of up to 8 live consoles' change counters with their record entries, copying the cursor, ring top and counter of at most one that moved. Each bench was run on its own. "No tick work" is the same tree with the `con_record_tick` call removed, which keeps the image layout close.
+
+| Operation | Clocks/op, c84e592 | Clocks/op, now | Masked max, c84e592 | Masked max, no tick work | Masked max, now |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Idle (handlers only) | 827,314 | 850,748 | — | 1,140 | 1,674 |
+| `cons32_putc`, no scroll | 678 | 676 | 1,561 | 1,561 | 2,094 |
+| `cons32_puts` of 40 chars | 9,433 | 9,480 | 7,888 | 7,181 | 8,346 |
+| Scroll (newline at bottom) | 64,604 | 67,655 | 5,639 | 5,715 | 6,321 |
+| `Print` line, scrolls | 85,863 | 88,707 | 7,849 | 7,776 | 8,378 |
+| `ConPutAt` | 959 | 964 | 1,569 | 1,569 | 2,102 |
+| `ConClear` | 69,823 | 69,727 | 7,824 | 7,786 | 8,326 |
+| `ConResize`, quiet console | 224,277 | 223,090 | 12,524 | 11,339 | 12,992 |
+| `ConResize`, printer running | 480,134 | 479,944 | 11,383 | 11,339 | 11,345 |
+| `ConResize` 128 × 64 ↔ 128 × 63, printer | 1,767,487 | 1,767,488 | 16,754 | 13,857 | 17,079 |
+
+- **The tick's cost.** The handler alone (the idle phase) rose from 1,140 to 1,674 masked clocks, about 530 a tick with nothing to copy. With a copy it is about 1,150, which shows in the masked spans that a tick ends: `cons32_puts`, `Print` and `ConClear` are now 8,326–8,378, just past the 8,295 of the block-operations baseline. The first form, which copied every field of each entry and scanned a bitmap, cost about 1,500. The scroll and `Print` clocks per operation moved by 2–5 % in both directions across the builds of this task, which is the image-layout drift seen in Task 1.
+- **Emulator** (`make test-emulator-performance`), two runs: duel 37.42 and 36.36 MHz, panel 35.19 and 37.87 MHz. These are within the host's spread of the Task 1 figures (36.1–37.3 MHz).

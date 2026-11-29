@@ -35,7 +35,8 @@ Item :: struct {
 	maximum: u32,
 }
 
-TOOL_COUNT :: 11 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT + KERNEL_TOOL_COUNT + PROFILE_TOOL_COUNT + GLYPH_TOOL_COUNT
+TOOL_COUNT :: 11 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT + KERNEL_TOOL_COUNT + PROFILE_TOOL_COUNT + GLYPH_TOOL_COUNT +
+	CONSOLE_TOOL_COUNT + FRAME_TOOL_COUNT
 
 list_tools :: proc(call: Reply, desktop: bool) -> bool {
 	empty := Schema{type = "object", properties = make(map[string]Property)}
@@ -79,17 +80,21 @@ list_tools :: proc(call: Reply, desktop: bool) -> bool {
 		{"video_inspect", "Inspect scene, Copper, raster page and Blitter state without advancing clocks.", empty},
 	}
 	tools: [TOOL_COUNT]Tool
-	copy(tools[:len(base)], base[:])
+	at := copy(tools[:], base[:])
 	extra := debug_tools()
-	copy(tools[len(base):], extra[:])
+	at += copy(tools[at:], extra[:])
 	sound := sound_tools(empty)
-	copy(tools[len(base) + len(extra):], sound[:])
+	at += copy(tools[at:], sound[:])
 	kernel := kernel_tools()
-	copy(tools[len(base) + len(extra) + len(sound):], kernel[:])
+	at += copy(tools[at:], kernel[:])
 	profile := profile_tools(empty)
+	at += copy(tools[at:], profile[:])
 	glyph := glyph_tools()
-	copy(tools[TOOL_COUNT - len(glyph) - len(profile):], profile[:])
-	copy(tools[TOOL_COUNT - len(glyph):], glyph[:])
+	at += copy(tools[at:], glyph[:])
+	consoles := console_tools()
+	at += copy(tools[at:], consoles[:])
+	frame := frame_tools()
+	copy(tools[at:], frame[:])
 	if desktop {
 		return list_desktop_tools(call, tools[:], empty)
 	}
@@ -112,6 +117,9 @@ call_tool :: proc(server: ^Server, call: Reply, params: json.Object) -> bool {
 	}
 
 	system := server.system
+	if handled, known := call_console_tool(system, call, name, arguments); known {
+		return handled
+	}
 	switch name {
 	case "run_clocks":
 		clocks, valid := clock_budget(arguments["clocks"])

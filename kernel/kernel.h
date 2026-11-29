@@ -101,7 +101,8 @@ enum {
     INFO_POOL_END,
     INFO_RAM_SIZE,
     INFO_SHIM_BLOCK,
-    INFO_CRASH_VERSION
+    INFO_CRASH_VERSION,
+    INFO_CON_RECORD /* the console record (spec/abi/kernel-v6.md#the-console-record) */
 };
 
 /* One export: a name and the function its shim jumps to. */
@@ -182,6 +183,10 @@ extern const uint32_t kernel_export_count;
 void info_invalidate(void);
 void info_init(void);
 void info_set(uint32_t field, uint32_t value);
+
+/* con_record.c: the console record's address, and its part in the timer tick. */
+uint32_t con_record_address(void);
+void con_record_tick(void);
 
 /* console.c: the console exports, which write the caller's console (vcon.h). */
 void console_palette_init(void);

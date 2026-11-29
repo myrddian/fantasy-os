@@ -217,6 +217,7 @@ static void tick(void)
     info_set(INFO_TICKS, ticks);
     queue_wake(ticks);
     vcon_repaint_step(); /* a row of a repaint that no running call finishes */
+    con_record_tick();
     slice_left--;
 #if !__CONS32_PROFILE__
     if (slice_left == 0) {

@@ -102,3 +102,24 @@ batch_vblanks :: proc(machine: ^Machine, count: u32) -> (Run_Result, bool) {
 	frame, _ := video_peek(machine, VIDEO_FRAME_OFFSET)
 	return result, frame == start + count || phase == .Halted || phase == .Faulted
 }
+
+// The palette indices of the displayed raster page, the one cons32_video_compose reads: the
+// direct page, or the front page while page flipping is active (spec/devices/mmio-v5.md). The
+// slice aliases device state and is row-major, width bytes a row.
+front_raster :: proc(machine: ^Machine) -> (pixels: []byte, width: int) {
+	height: int
+	width, height = frame_size(machine)
+	hires := width == cpu.HIRES_WIDTH
+	bit := u32(1) << (1 if hires else 0)
+	status, _ := video_peek(machine, 0x0a8)
+	offset := cpu.HIRES_OFFSET if hires else 0
+	if status & bit != 0 {
+		front := status >> 4 & bit != 0
+		if hires {
+			offset = cpu.RASTER_1024_PAGE1_OFFSET if front else cpu.RASTER_1024_PAGE0_OFFSET
+		} else {
+			offset = cpu.RASTER_640_PAGE1_OFFSET if front else cpu.RASTER_640_PAGE0_OFFSET
+		}
+	}
+	return machine.devices[offset:][:width * height], width
+}

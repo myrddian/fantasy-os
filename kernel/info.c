@@ -39,6 +39,7 @@ void info_init(void)
     info[INFO_POOL_END] = POOL_END;
     info[INFO_RAM_SIZE] = RAM_END;
     info[INFO_SHIM_BLOCK] = SHIM_BLOCK_START;
+    info[INFO_CON_RECORD] = con_record_address();
 #if __CONS32_PROFILE__
     info[INFO_CRASH_VERSION] = CRASH_RECORD_VERSION;
 #endif

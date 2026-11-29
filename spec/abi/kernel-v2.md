@@ -48,7 +48,7 @@ The info block is 256 bytes at `00001000`, the one fixed address a debugger need
 | 48 | RAM size, `T` |
 | 52 | Shim block start, `00002000` |
 
-Offsets 56–255 are 0. The kernel writes the block at boot, the magic last, as in v1.
+Offsets 56–255 are 0. The kernel writes the block at boot, the magic last, as in v1. Later interfaces give two of them a meaning: offset 56 the crash record version ([v4](kernel-v4.md)) and offset 60 the console record ([v6](kernel-v6.md#the-console-record)).
 
 Host tools find the layout through the info block, never through other constants. They read `00001000` first. When it does not hold the magic, they read the v1 block at `003FFF00` of an older kernel, whose layout is the fixed map of v1. A block with the magic and another version is refused, as is a v2 block whose RAM size is not the machine's, whose pool is not page-aligned, empty or past RAM, or whose shim block is not word-aligned or leaves RAM.
 

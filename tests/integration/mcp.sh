@@ -54,7 +54,7 @@ printf '%s\n' "$responses" | jq -e -s '
          "console_type", "console_read", "video_inspect", "memory_read", "memory_write", "step_native",
          "breakpoint_set", "breakpoint_clear", "run_until", "stack_read", "sound_inspect", "sound_measure",
          "crash_report", "task_list", "symbol_lookup", "profile_start", "profile_read", "profile_stop",
-         "glyph_read"]) and
+         "glyph_read", "console_list", "console_cells", "console_send", "frame_read"]) and
     ($r["4"].result.tools[8].inputSchema ==
         {type: "object", required: ["text"], additionalProperties: false,
          properties: {text: {type: "string"}}}) and

@@ -1,5 +1,6 @@
 #include "vcon.h"
 
+#include "con_record.h"
 #include "input.h"
 
 /* The console calls (spec/abi/kernel-v5.md#the-console-calls) and the consoles' part in a task's
@@ -121,6 +122,7 @@ static bool blank_new(VConsole *c)
             vcon_blank_row(c, row);
         } else if (live) {
             c->ready = true;
+            con_record_update(id);
         }
         kernel_unlock();
     }
@@ -202,17 +204,25 @@ int32_t ConChildren(int32_t id)
     return result;
 }
 
-/* Queues event, an input FIFO word of a key, character or pointer type, on console id as the
- * FIFO would. Returns 0, -3 when it was dropped, -4 for another type, the kernel's own resize and
- * graphics types among them, or an id that names no console, or -1 for another task's console. */
-int32_t ConPush(int32_t id, uint32_t event)
+/* Whether ConPush takes event: an input FIFO word of a key, character or pointer type, and not
+ * the kernel's own resize and graphics types. The console record's request takes the same. */
+bool vcon_pushable(uint32_t event)
 {
     uint32_t type = event >> INPUT_EVENT_TYPE_SHIFT;
+
+    return type == INPUT_EVENT_KEY || type == INPUT_EVENT_CHARACTER ||
+           type == INPUT_EVENT_POINTER_MOVE || type == INPUT_EVENT_POINTER_BUTTON;
+}
+
+/* Queues event, which vcon_pushable takes, on console id as the FIFO would. Returns 0, -3 when it
+ * was dropped, -4 for another type or an id that names no console, or -1 for another task's
+ * console. */
+int32_t ConPush(int32_t id, uint32_t event)
+{
     VConsole *c = NULL;
     int32_t result = KERR_INVALID;
 
-    if (type != INPUT_EVENT_KEY && type != INPUT_EVENT_CHARACTER &&
-        type != INPUT_EVENT_POINTER_MOVE && type != INPUT_EVENT_POINTER_BUTTON) {
+    if (!vcon_pushable(event)) {
         return result;
     }
     kernel_lock();

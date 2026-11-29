@@ -1,5 +1,7 @@
 #include "vcon.h"
 
+#include "con_record.h"
+
 #include <string.h>
 
 /* The presenter (spec/abi/kernel-v5.md#the-shown-console): the text screen shows one console,
@@ -141,10 +143,12 @@ void vcon_show(VConsole *c)
     if (old != NULL) {
         old->shown = false;
         vcon_aim(old);
+        con_record_update(old->id);
     }
     shown = c;
     c->shown = true;
     vcon_aim(c);
+    con_record_update(c->id);
     vcon_repaint();
     vcon_present(c);
 }

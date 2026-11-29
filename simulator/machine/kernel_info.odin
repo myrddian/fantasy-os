@@ -19,7 +19,7 @@ V1_POOL_START :: 0x00800000
 V1_POOL_END :: 0x00C00000
 
 @(private = "file")
-INFO_WORDS :: 15
+INFO_WORDS :: 16
 @(private = "file")
 V1_INFO_WORDS :: 10
 @(private)
@@ -52,6 +52,7 @@ Kernel_Info :: struct {
 	current_task, ticks:                              u32,
 	pool_start, pool_end, ram_size, shim_block:       u32,
 	crash_version:                                    u32,
+	console_record:                                   u32, // word 15, 0 before kernel-v6
 }
 
 // The info block v2 at 00001000, or when that holds no magic the v1 block at 003FFF00.
@@ -87,10 +88,10 @@ read_info_words :: proc(
 		return {}, .Bad_Version
 	}
 	info = Kernel_Info{words[1], words[2], words[3], words[4], words[5], words[6], words[7], words[8], words[9],
-		0, 0, 0, 0, 0}
+		0, 0, 0, 0, 0, 0}
 	if count == INFO_WORDS {
 		info.pool_start, info.pool_end, info.ram_size, info.shim_block = words[10], words[11], words[12], words[13]
-		info.crash_version = words[14]
+		info.crash_version, info.console_record = words[14], words[15]
 	}
 	return info, .None
 }

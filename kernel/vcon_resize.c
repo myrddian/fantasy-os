@@ -1,5 +1,7 @@
 #include "vcon.h"
 
+#include "con_record.h"
+
 #include "input.h"
 
 #include <string.h>
@@ -194,6 +196,7 @@ static bool swap(Resize *r)
             vcon_repaint();
             vcon_present(c);
         }
+        con_record_update(c->id);
         PagesFree(old, old_pages);
     }
     kernel_unlock();

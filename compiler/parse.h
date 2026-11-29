@@ -215,17 +215,18 @@ Node *holyc_builtin(Parser *ps, const Token *tok);
 /* builtins.c: calls of native operations, the HolyC32 intrinsics and the C builtins of
  * spec/lang/c-builtins-v1.md. An argument is converted as by assignment to its kind's type. */
 typedef enum ArgKind {
-    ARG_INT,       /* int */
-    ARG_UINT,      /* unsigned */
-    ARG_WORD_PTR,  /* uint32_t * */
-    ARG_WORD_SRC,  /* const volatile uint32_t * */
-    ARG_WORD_DST,  /* volatile uint32_t * */
-    ARG_RAM_WORDS, /* const uint32_t * */
-    ARG_BYTE_SRC,  /* const volatile uint8_t * */
-    ARG_BYTE_DST,  /* volatile uint8_t * */
-    ARG_FUNCTION,  /* void (*)(void) */
-    ARG_INTERRUPT, /* the name of an interrupt handler, or & of one */
-    ARG_CONTEXT,   /* a readable context register code, an integer constant */
+    ARG_INT,          /* int */
+    ARG_UINT,         /* unsigned */
+    ARG_WORD_PTR,     /* uint32_t * */
+    ARG_WORD_SRC,     /* const volatile uint32_t * */
+    ARG_WORD_DST,     /* volatile uint32_t * */
+    ARG_RAM_WORDS,    /* const uint32_t * */
+    ARG_BYTE_SRC,     /* const volatile uint8_t * */
+    ARG_BYTE_DST,     /* volatile uint8_t * */
+    ARG_DESCRIPTOR,   /* void *, a rectangle descriptor */
+    ARG_FUNCTION,     /* void (*)(void) */
+    ARG_INTERRUPT,    /* the name of an interrupt handler, or & of one */
+    ARG_CONTEXT,      /* a readable context register code, an integer constant */
     ARG_CONTEXT_WRITE /* a writable context register code, an integer constant */
 } ArgKind;
 

@@ -22,6 +22,9 @@ A builtin name is recognized when it is followed by `(` and no declaration of th
 | `uint32_t __builtin_fillw(volatile uint32_t *dst, uint32_t value, uint32_t n)` | `--isa=5.1` | `FILLW` |
 | `uint32_t __builtin_fillb(volatile uint8_t *dst, uint32_t value, uint32_t n)` | `--isa=5.1` | `FILLB` |
 | `uint32_t __builtin_outw(volatile uint32_t *port, const uint32_t *src, uint32_t n)` | `--isa=5.1` | `OUTW` |
+| `uint32_t __builtin_mover(void *desc)` | v6 | [`MOVER`](#rectangles) |
+| `uint32_t __builtin_fillr(void *desc)` | v6 | [`FILLR`](#rectangles) |
+| `uint32_t __builtin_movek(void *desc)` | v6 | [`MOVEK`](#rectangles) |
 | `uint32_t __builtin_mmio_read32(const volatile uint32_t *reg, uint32_t *out)` | `--isa=5.1` | [one checked read](#blocks-and-checked-mmio) |
 | `uint32_t __builtin_mmio_write32(volatile uint32_t *reg, uint32_t value)` | `--isa=5.1` | [one checked write](#blocks-and-checked-mmio) |
 
@@ -59,6 +62,29 @@ caller's aligned writable RAM output. The output store follows the capture. Ordi
 transactions and interrupts can change the CPU's transient reply afterward. The result remains
 exact at a saturated sticky count. Strict refusal and ordinary bus errors take their architectural
 trap paths. [Device refusal context](../isa/native-v5.1.md#device-refusal-context)
+
+## Rectangles
+
+The three rectangle builtins push their one operand, the address of an 8-word rectangle
+descriptor, and execute `MOVER`, `FILLR` or `MOVEK` ([native v6 rectangle
+operations](../isa/native-v6.md#rectangle-operations), [ADR 0029](../../docs/adr/0029-fast-block-operations.md)).
+The result is 0 when the rectangle is done, or the units outstanding after a flagged refusal.
+The descriptor's validation traps with reason 15, exactly as the instruction does.
+
+Programs do not name these builtins. They include the arch header `system/include/cons32_block.h`,
+installed as `/SYS/INCLUDE/cons32_block.h` for the guest `CC`, which defines `Cons32Rect`, whose
+eight `uint32_t` fields `dst`, `src`, `dst_stride`, `src_stride`, `width`, `rows`, `done` and `key`
+are the descriptor words in order, and four static inline functions that work in C and HolyC32:
+
+| Function | Effect |
+| --- | --- |
+| `void cons32_rect_set(Cons32Rect *r, void *dst, const void *src, uint32_t dst_stride, uint32_t src_stride, uint32_t width, uint32_t rows)` | Sets words 0–5 and zeroes word 6 (`done`); leaves `key` |
+| `int32_t cons32_copy_rect(Cons32Rect *r)` | `MOVER` |
+| `int32_t cons32_fill_rect(Cons32Rect *r)` | `FILLR`, storing bits 7:0 of `src` |
+| `int32_t cons32_copy_rect_key(Cons32Rect *r)` | `MOVEK`, skipping source bytes equal to bits 7:0 of `key` |
+
+A HolyC32 `asm` block may also write the mnemonics directly, after pushing the descriptor's
+address, for example `LIT &desc; MOVER; DROP`.
 
 ## Interrupt handlers
 

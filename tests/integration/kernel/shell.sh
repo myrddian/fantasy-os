@@ -286,7 +286,7 @@ expect_lines 2 'boot: starting session' '' "$hello" "$hello" "$hello" "$hello" "
 
 # Session 7: run the disk's graphics demo and return to the foreground shell.
 start graphics
-cmd 'run copblit' 28000000 # Wait for a visible flip after loading COPBLIT.
+cmd 'run copblit' 40000000 # Wait for a visible flip after loading COPBLIT, which links LIBGFX.
 call video_inspect
 keys 'q'
 clocks 8000000 # Consume Q and return to the shell.

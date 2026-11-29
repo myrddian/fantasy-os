@@ -1,7 +1,7 @@
 ; Device refusal and extended context handling. A19 here indexes CTX, not the A19 scratchpad.
 fault_vector:
     PASS_M A19 CTX FLAGS
-    IF Z JMP trap_12
+    PASS_M A0 ZERO -> A51 IF Z JMP trap_12   ; a rectangle resumes from its descriptor
 trap_14:
     ADD A4 M13 -> A10
     ADD A10 M2 -> M3

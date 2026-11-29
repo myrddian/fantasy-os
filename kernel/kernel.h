@@ -163,6 +163,8 @@ typedef struct Task {
     char **argv;            /* a program's, in its own run, or NULL for a task that is no program */
     int32_t argc;
     char *no_args;          /* the one-NULL argv TaskArgv gives a task that is no program */
+    struct VConsole *vcon;  /* the console it writes, its starter's (vcon.h), never NULL */
+    int32_t children;       /* the console ConChildren picked for the tasks it starts, 0 for its own */
 } Task;
 
 /* What TaskRunWith gives a program task: its path, which becomes argv[0], and its arguments,
@@ -190,13 +192,10 @@ void task_wait_session(int32_t id);
 void task_serve_workspace(void);
 void task_wake_session(void);
 
-/* console.c: the console exports, each holding interrupts off. */
+/* console.c: the console exports, which write the caller's console (vcon.h). */
 void console_palette_init(void);
 int console_print(const char *fmt, ...);
 int console_vprint(const char *fmt, va_list ap);
-void console_putc(int c);
-void console_puts(const char *s);
-void console_set_attr(uint8_t attr);
 
 /* task.c: control blocks, spawn and exit. */
 extern KTaskEntry kernel_task_table[TASK_CAPACITY];
@@ -227,6 +226,7 @@ void sched_init(Task *idle);
 void sched_start(void);
 void sched_set_period(uint32_t edges);
 Task *sched_current(void);
+extern Task *sched_running; /* sched_current without the call, set from boot on */
 void sched_preempt(void);
 void Schedule(void);
 void sched_leave(void);
@@ -241,7 +241,8 @@ Task *queue_take(void);
 void queue_sleep(Task *task, uint32_t wake_tick);
 void queue_wake(uint32_t ticks);
 
-/* input.c: console input for the foreground task. */
+/* input.c and input_queue.c: console input, a queue per console for its foreground task
+ * (input.h). */
 void input_init(void);
 void input_interrupt(void);
 void input_set_home(int32_t id);

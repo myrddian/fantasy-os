@@ -1,0 +1,116 @@
+; MOVER and FILLR, `desc → result`, with the registers of block-rect-entry.uasm. A chunk end sets
+; A51 = D + 24, and every entry, interrupt entry and vector 7 clear it, so a redispatch that
+; follows a chunk end directly, with the same D on TOS, resumes from the scratchpad without
+; reading or checking the descriptor. Any other A51 takes the full entry, whose first chunk is a
+; quarter of the budget, which bounds the span the validation adds to.
+; The first segment then dispatches on the selector to a transfer loop.
+.traps trap_
+
+op_mover:
+    SUB A51 M11 -> M7 FLAGS                     ; C: a marker A51 = D + 24 is set
+    SUB TOS M7 FLAGS IF NC JMP rect_mover_full  ; Z: it marks this descriptor's chunk end
+    PASS_M A0 ZERO -> A51 IF Z JMP rect_mover_chunk
+rect_mover_full:
+    EXTRACT A0 TOS 0 2 FLAGS CALL rect_descriptor
+    PASS_L A32 ZERO -> A24 LOAD                 ; 1 source
+    ADD A32 M13 -> A34 LOAD                     ; 3 source stride
+    SUB A34 M5 -> A46 FLAGS                     ; NC: the stride is below the width
+    OR A24 M7 -> M7 IF NC TRAP 15
+    SUB A46 M3 -> A46                           ; A46 = source − destination stride
+    OR A46 M7 -> M7
+    EXTRACT A0 M7 0 2 FLAGS                     ; Z: the word path
+    OR A33 M4 -> M7 CALL rect_path
+    OR A34 M7 -> M7
+    EXTRACT A0 M7 16 16 FLAGS CALL rect_copy_bounds   ; NZ: a product may need 33 bits
+    SHR A52 M2 -> A41 JMP rect_mover_first                ; the first chunk is a quarter of one
+rect_mover_chunk:
+    PASS_L A52 ZERO -> A41
+rect_mover_first:
+    PASS_L A49 ZERO -> M4 CALL rect_segment
+    DISPATCH M4 0 5 0x180
+
+; Called with NZ when a product may need 33 bits. Computes both ends, checks the rectangles and
+; returns M6 = src − dst.
+rect_copy_bounds:
+    MUL A33 M4 -> M7 IF NZ CALL rect_wide_copy  ; (rows − 1) × destination stride
+    ADD A23 M7 -> A43 FLAGS                     ; C: the end wraps
+    ADD A43 M8 -> A43 FLAGS IF C TRAP 15
+    MUL A34 M4 -> M7 IF C TRAP 15
+    ADD A24 M7 -> A44 FLAGS
+    ADD A44 M8 -> A44 FLAGS IF C TRAP 15
+    PASS_L A43 ZERO -> M5 IF C TRAP 15
+    PASS_L A44 ZERO -> M6 CALL rect_check_copy
+    SUB A23 M6 FLAGS                            ; NC: dst lies below the source end
+    IF NC CALL rect_overlap
+    PASS_L A23 ZERO -> M7
+    SUB A24 M7 -> M6 RET
+
+; FILLR stores bits 7:0 of word 1 in every lane of M6.
+op_fillr:
+    SUB A51 M11 -> M7 FLAGS                     ; C: a marker A51 = D + 24 is set
+    SUB TOS M7 FLAGS IF NC JMP rect_fillr_full   ; Z: it marks this descriptor's chunk end
+    PASS_M A0 ZERO -> A51 IF Z JMP rect_fillr_chunk
+rect_fillr_full:
+    EXTRACT A0 TOS 0 2 FLAGS CALL rect_descriptor
+    PASS_L A32 ZERO -> A24 LOAD                 ; 1 fill value
+    EXTRACT A0 M7 0 2 FLAGS                     ; Z: the word path
+    OR A33 M4 -> M7 CALL rect_path
+    EXTRACT A0 M7 16 16 FLAGS                   ; NZ: the product may need 33 bits
+    MUL A33 M4 -> M7 IF NZ CALL rect_wide_fill
+    ADD A23 M7 -> A43 FLAGS
+    ADD A43 M8 -> A43 FLAGS IF C TRAP 15
+    PASS_L A43 ZERO -> M5 IF C TRAP 15
+    PASS_L A24 ZERO -> M6 CALL rect_check_destination
+    EXTRACT A0 M6 0 8 -> A42
+    DEPOSIT A42 M6 8 8 -> A42
+    DEPOSIT A42 M6 16 8 -> A42
+    DEPOSIT A42 M6 24 8 -> M6
+    SHR A52 M2 -> A41 JMP rect_fillr_first                ; the first chunk is a quarter of one
+rect_fillr_chunk:
+    PASS_L A52 ZERO -> A41
+rect_fillr_first:
+    PASS_L A49 ZERO -> M4 CALL rect_segment
+    DISPATCH M4 0 5 0x1c0
+
+; Fill loops. A30 counts the segment's bytes down and A23 steps past each unit. The device loop
+; tests the reply of every store.
+rect_fill_words_next:
+    ADD A23 FOUR -> A23 CALL rect_fill_next
+rect_fill_words:
+    SUB A30 FOUR -> A30 FLAGS
+    PASS_L A23 M6 STORE IF Z JMP rect_fill_words_next
+    ADD A23 FOUR -> A23 JMP rect_fill_words
+
+rect_fill_words_out_end:
+    PASS_M A18 CTX FLAGS
+    ADD A23 FOUR -> A23 CALL rect_fill_next
+rect_fill_words_out:
+    SUB A30 FOUR -> A30 FLAGS
+    PASS_L A23 M6 STORE IF Z JMP rect_fill_words_out_end
+    PASS_M A18 CTX FLAGS
+    ADD A23 FOUR -> A23 IF Z JMP rect_fill_words_out
+    JMP rect_refused
+
+rect_fill_bytes_next:
+    ADD A23 ONE -> A23 CALL rect_fill_next
+rect_fill_bytes:
+    SUB A30 ONE -> A30 FLAGS
+    PASS_L A23 M6 STOREB IF Z JMP rect_fill_bytes_next
+    ADD A23 ONE -> A23 JMP rect_fill_bytes
+
+rect_fill_bytes_out_end:
+    PASS_M A18 CTX FLAGS
+    ADD A23 ONE -> A23 CALL rect_fill_next
+rect_fill_bytes_out:
+    SUB A30 ONE -> A30 FLAGS
+    PASS_L A23 M6 STOREB IF Z JMP rect_fill_bytes_out_end
+    PASS_M A18 CTX FLAGS
+    ADD A23 ONE -> A23 IF Z JMP rect_fill_bytes_out
+    JMP rect_refused
+
+.dispatch 0x46 op_mover
+.dispatch 0x47 op_fillr
+.dispatch 0x1c4 rect_fill_words
+.dispatch 0x1cc rect_fill_words_out
+.dispatch 0x1c1 rect_fill_bytes
+.dispatch 0x1c9 rect_fill_bytes_out

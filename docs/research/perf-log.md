@@ -1,0 +1,232 @@
+# Performance log
+
+The owner asked on 2026-11-29 for benches to be run after each task while the block operations, glyph plane, Blitter v2 and Plan G1 are built. They are measurements, not tests: each was run on its own on the M1 Max reference host, with no other build or test running. Guest numbers are clock edges at 16 MHz, where a frame is 266,666 edges.
+
+## 2026-11-29: block operations, after Task 4 (branch block-ops, 2dafb89)
+
+**Line operations.** These are edges for each further unit inside a 32-unit chunk.
+
+| Operation | Target | Before (Task 1) | Now | ADR target |
+| --- | --- | ---: | ---: | ---: |
+| MOVEW | RAM to RAM | 26 | 8 | ≤ 9 |
+| MOVEW | draw page | 26 | 10 | ≤ 10 |
+| FILLW | RAM | 21 | 5 | ≤ 5 |
+| MOVEW, 1 unit | RAM | 118 | 46 | ≤ 70 |
+
+**Rectangle operations.**
+
+| Case | Edges | Edges per byte | Note |
+| --- | ---: | ---: | --- |
+| MOVER 320 × 240, RAM to draw page | 196,525 | 2.56 | Target ≤ 200,000. About 0.74 frame |
+| MOVER 320 × 240, RAM to RAM | 177,311 | 2.31 | |
+| FILLR 320 × 240, draw page | 137,110 | 1.79 | |
+| MOVEK 320 × 240, draw page | 812,727 | 10.58 | Keyed, byte by byte, 10 per further byte |
+| Longest span without an interrupt point | 820 | | Limit ≤ 937 |
+
+**Lisp primitives.**
+
+| Primitive | Edges per unit |
+| --- | ---: |
+| `copy-byte-vector-range` | 9.96, using MOVEB; the word path would be about 3, a follow-up |
+| `fill-byte-vector-range` | 6.12 |
+| `copy-byte-rect`, 64 × 48 | 2.95 |
+| `copy-byte-rect-key` | 10.23 |
+| `fill-byte-rect`, 64 × 48 | 1.93 |
+| `copy-vector-range`, per element of a general vector | 224 |
+
+**Console** (`make bench-console`). Unchanged from PR #30. The kernel still links the scalar `string.c`, and giving it the block path is a follow-up.
+
+| Operation | Clocks |
+| --- | ---: |
+| `cons32_putc`, no scroll | 647 |
+| Scroll, a newline at the bottom | 64,305 |
+| `Print` of a line that scrolls | 85,274 |
+| `ConClear` | 66,452 |
+| Longest interrupts-off span | 8,295 |
+
+**Emulator** (`make test-emulator-performance`). Baseline from Task 1: duel 38.85 and panel 39.92.
+
+| Workload | Guest MHz | p99 frame work |
+| --- | ---: | ---: |
+| Robo-Soccer duel | 39.30 | 7.07 ms |
+| 1024 × 768 panel | 40.12 | 6.86 ms |
+
+## 2026-11-29: block operations, final fix wave (branch block-ops)
+
+**Rectangle entry.** MOVER and MOVEK now also refuse a source that meets the descriptor (ruling R12). That adds 2 edges to every full entry of those two operations, and nothing to a continuation or to FILLR. The bench now also prints each whole rectangle's first chunk.
+
+| Case | Edges | First chunk | Longest span |
+| --- | ---: | ---: | ---: |
+| MOVER 320 × 240, RAM to draw page | 196,527 | 190 | 334 |
+| MOVEK 64 × 8 =, strides `0x10000` | 6,407 | 614 | 750 |
+| MOVEK 8 × 200, draw page to draw page | 20,603 | 325 | 820 |
+
+The longest measured first chunk is 614 edges, and the longest measured span is still 820, under the limit of 937. MOVER of one unit in RAM went from 90 to 92 edges.
+
+**Lisp primitives.** The byte-vector copy and fill now call the profiled libc `memmove` and `memset`, so aligned ranges take MOVEW and FILLW.
+
+| Primitive | Before | Now (edges per unit) |
+| --- | ---: | ---: |
+| `copy-byte-vector-range` | 9.96 | 3.09 |
+| `fill-byte-vector-range` | 6.12 | 1.56 |
+
+## 2026-11-29: glyph plane, after Task 1 (branch glyph-plane)
+
+The glyph plane's memories, registers and composition (ADR 0030 §1–§3). The benches draw no glyphs, so the plane stays disabled and composition skips it. Each bench was run twice on its own. The "before" column was measured on this branch at 0449d36, just before the change.
+
+**Emulator** (`make test-emulator-performance`). Last entry: duel 39.30 and panel 40.12.
+
+| Workload | Before | Run 1 | Run 2 | p99 frame work, run 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Robo-Soccer duel | 39.50 MHz | 38.89 MHz | 39.22 MHz | 7.12 ms |
+| 1024 × 768 panel | 40.44 MHz | 39.96 MHz | 40.33 MHz | 6.82 ms |
+
+**Video** (`make bench-video`), host nanoseconds.
+
+| Case | Before | Run 1 | Run 2 |
+| --- | ---: | ---: | ---: |
+| `compose_ns` | 716,791 | 745,187 | 741,083 |
+| `copper_compose_ns` | 742,271 | 771,000 | 770,813 |
+| `render_ns`, code not changed | 2,915,833 | 3,026,000 | 3,014,624 |
+
+Compose rose by about 3–4 %, but render, whose code this task did not touch, rose by as much, so most of that is host variance. Guest MHz stays inside the spread of the earlier entries.
+
+## 2026-11-29: glyph plane, after Task 2 (branch glyph-plane)
+
+The Blitter completion interrupt (source 7) and Blitter operand locks that wait instead of refusing (ADR 0030 §6). The lock comparison is the same one as before, now answering not ready, and retirement sets one more PENDING bit, so no change is expected. Each bench was run once on its own.
+
+**Emulator** (`make test-emulator-performance`). Last entry: duel 39.22 and panel 40.33.
+
+| Workload | Now | p99 frame work |
+| --- | ---: | ---: |
+| Robo-Soccer duel | 39.34 MHz | 7.16 ms |
+| 1024 × 768 panel | 40.21 MHz | 6.85 ms |
+
+**Video** (`make bench-video`), host nanoseconds: `compose_ns` 740,687, `copper_compose_ns` 769,000, `render_ns` 3,016,291, `blit_ns` 212,667 for 1,579,040 edges. All are within the spread of the Task 1 runs.
+
+## 2026-11-29: glyph plane, after Task 4 (branch glyph-plane)
+
+The software side of ADR 0030: LIBGFX glyph calls, LIBGFX blits and fills banded to at most 32,768 edges that sleep in the kernel's new `BlitWait`, the kernel's source 7 handler and MCP `glyph_read`. The emulator and video code did not change, so no change is expected. Each bench was run once on its own.
+
+**Emulator** (`make test-emulator-performance`). Last entry: duel 39.34 and panel 40.21.
+
+| Workload | Now | p99 frame work |
+| --- | ---: | ---: |
+| Robo-Soccer duel | 39.43 MHz | 7.54 ms |
+| 1024 × 768 panel | 40.22 MHz | 6.88 ms |
+
+**Video** (`make bench-video`), host nanoseconds: `compose_ns` 736,312, `copper_compose_ns` 760,416, `render_ns` 2,997,353, `blit_ns` 210,666 for 1,579,040 edges. All are within the spread of the Task 1 and Task 2 runs. The video bench drives the Blitter through raw registers, so banding does not apply to it.
+
+## 2026-11-29: glyph plane enabled, final review (branch glyph-plane)
+
+`make bench-video` gained a case that composes 1024 × 768 frames with the glyph plane off and then on, 128 × 48 opaque cells at 8 × 16, over the same scene. It reports host time only. Each run was the whole bench on its own, median of 60 frames.
+
+| Run | `glyph_off_compose_ns` | `glyph_on_compose_ns` |
+| ---: | ---: | ---: |
+| 1 | 715,958 | 1,227,646 |
+| 2 | 712,437 | 1,212,770 |
+| 3 | 708,625 | 1,226,354 |
+
+The enabled plane adds about 0.5 ms (0.51 to 0.52 ms) to each composed frame on this host, roughly 1.7 times the plane-off time with the scene included. The final review's standalone measurement, without the scene, was 0.82 ms on against 0.30–0.44 ms off.
+
+## 2026-11-29: Blitter v2, after Task 1 (branch blitter-v2)
+
+The register page and the destination logic stage (ADR 0031 §1–2). Each write now passes a 2-bit function in the blit's transfer loop, and a mode other than replace takes a separate row loop, so replace mode runs the v5 path. No change is expected. Each bench was run on its own.
+
+**Emulator** (`make test-emulator-performance`). Last entry: duel 39.43 and panel 40.22. The first run gave a duel of 36.37 MHz and a panel of 40.02, which is host variance; a rerun gave the figures below.
+
+| Workload | Now | p99 frame work |
+| --- | ---: | ---: |
+| Robo-Soccer duel | 39.42 MHz | 7.38 ms |
+| 1024 × 768 panel | 40.10 MHz | 7.01 ms |
+
+**Video** (`make bench-video`), host nanoseconds: `compose_ns` 747,333, `copper_compose_ns` 775,208, `render_ns` 3,024,291, `blit_ns` 214,125 for 1,579,040 edges, `glyph_off_compose_ns` 751,208 and `glyph_on_compose_ns` 1,352,312. All are within the spread of the earlier entries. The bench's blit is a replace-mode fill, so it does not exercise the logic modes yet.
+
+## 2026-11-29: Blitter v2, after Task 2 (branch blitter-v2)
+
+The expand operation (START 4, ADR 0031 §2). It adds a bit-select row loop in its own file and a case in the transfer loop. Copy, fill and key copy in replace mode keep their v5 path, so no change is expected. Each bench was run on its own.
+
+**Emulator** (`make test-emulator-performance`), one run: duel 39.43 MHz with p99 frame work 7.25 ms, panel 40.10 MHz with 6.91 ms. Both equal the Task 1 entry.
+
+**Video** (`make bench-video`), host nanoseconds: `compose_ns` 745,417, `copper_compose_ns` 771,187, `render_ns` 3,024,896, `blit_ns` 214,875 for 1,579,040 edges, `glyph_off_compose_ns` 745,125 and `glyph_on_compose_ns` 1,361,854. All are within the spread of the Task 1 entry. The bench's blit is a replace-mode key copy, so it does not exercise expand. A full-page expand case is left to Task 6, which owns the bench cases.
+
+## 2026-11-29: Blitter v2, after Task 3 (branch blitter-v2)
+
+The line operation (START 5, ADR 0031 §2). It adds a Bresenham stepper in its own file and a branch at admission and in the cost. Copy, fill, key copy and expand keep their paths, so no change is expected. Each bench was run on its own.
+
+**Emulator** (`make test-emulator-performance`), one run: duel 39.80 MHz with p99 frame work 7.10 ms, panel 40.32 MHz with 7.11 ms. Both are within the spread of the Task 2 entry.
+
+**Video** (`make bench-video`), host nanoseconds: `compose_ns` 747,875, `copper_compose_ns` 765,208, `render_ns` 3,024,312, `blit_ns` 214,083 for 1,579,040 edges, `glyph_off_compose_ns` 749,437 and `glyph_on_compose_ns` 1,282,750. All are within the spread of the earlier entries. The bench has no line case yet. The 1,000-line case is left to Task 6, which owns the bench cases.
+
+After the Task 3 fix round (rulings B-R8 and B-R9: every Bresenham step walked, and raw line destinations), each bench was run on its own. **Emulator:** duel 39.63 MHz with p99 7.30 ms, panel 40.63 MHz with 6.78 ms. **Video:** `compose_ns` 770,083, `copper_compose_ns` 775,395, `render_ns` 3,109,354, `blit_ns` 215,250 for 1,579,040 edges, `glyph_off_compose_ns` 736,270 and `glyph_on_compose_ns` 1,276,291. All are within host spread. The bench still has no line case.
+
+## 2026-11-29: Blitter v2, after Task 4 (branch blitter-v2)
+
+The descriptor queue and its vertical-blank start (ADR 0031 §3). Each video tick now makes one status-word test before the Blitter countdown, and the vertical blank one more. Single STARTs keep their path, so no change is expected. Each bench was run on its own.
+
+**Emulator** (`make test-emulator-performance`). The first run gave a duel of 37.84 MHz (p99 7.54 ms) and a panel of 38.96 MHz (7.17 ms). A rerun gave a duel of 39.05 MHz with p99 frame work 7.29 ms and a panel of 39.54 MHz with 7.27 ms. Both runs are within host spread of the Task 3 entries (39.4–39.8 and 40.1–40.6), at the low end.
+
+**Video** (`make bench-video`), host nanoseconds: `compose_ns` 762,812, `copper_compose_ns` 778,187, `render_ns` 3,075,458, `blit_ns` 215,417 for 1,579,040 edges, `glyph_off_compose_ns` 752,583 and `glyph_on_compose_ns` 1,281,917. All are within the spread of the earlier entries. The bench has no queue case yet. The 200-icon queue case is left to Task 6, which owns the bench cases.
+
+After the Task 4 fix round (ruling B-R2': the descriptor is fetched half by half over 48 edges, and the machine's quiet-edge window now stops at every fetch edge of a running queue), each bench was run on its own. **Video:** `compose_ns` 775,479, `copper_compose_ns` 785,645, `render_ns` 3,121,124, `blit_ns` 217,854 for 1,579,040 edges, `glyph_off_compose_ns` 759,313 and `glyph_on_compose_ns` 1,306,104. **Emulator:** the duel ran at 36.3–37.2 MHz (p99 7.57–8.51 ms) and the panel at 37.2–38.4 MHz (7.32–7.43 ms) over four runs. The host was slower during this session. The previous commit, 378142a, measured back to back gave a duel of 37.22 MHz and a panel of 38.16 MHz, the same within spread, so the change costs nothing measurable when no queue runs.
+
+## 2026-11-29: Blitter v2, after Task 5 (branch blitter-v2)
+
+Raster regions and the display Copper targets for the glyph plane and the regions (ADR 0031 §4). Each composed row now makes two flag tests for Copper moves and one call that returns the framebuffer row unchanged while every enabled region shows its pixels in place, as region 0 does at reset. A remapped row is built with two copies per covering region. Each run was on its own, with the 362258e binaries ("before") and this commit's ("after") run back to back, alternating.
+
+**Emulator** (`make test-emulator-performance`):
+
+| Run | Duel | Panel |
+| --- | ---: | ---: |
+| Before 1 | 36.85 MHz (p99 8.26 ms) | 38.56 MHz (8.24 ms) |
+| After 1 | 37.70 MHz (7.55 ms) | 39.51 MHz (7.06 ms) |
+| Before 2 | 38.58 MHz (7.51 ms) | 39.42 MHz (7.06 ms) |
+| After 2 | 39.32 MHz (7.27 ms) | 39.84 MHz (7.04 ms) |
+
+**Video** (`make bench-video`), host nanoseconds, before then after: `compose_ns` 750,687–752,145 and 754,646–754,688, `copper_compose_ns` 771,812–773,791 and 772,979–773,542, `glyph_off_compose_ns` 752,833–753,916 and 755,458–757,146, `glyph_on_compose_ns` 1,281,896–1,289,270 and 1,287,708–1,289,812. `render_ns` and `blit_ns` are unchanged. The identity path costs about 0.4 % of a compose, within host spread. The bench has no remapped-region case yet; Task 6 owns the bench cases.
+
+## 2026-11-29: Blitter v2, after Task 6 (branch blitter-v2)
+
+Snapshot v15 with ABI 18, the LIBGFX Blitter v2 calls, the kernel's task-end region reset, and the bench cases of ADR 0031 §7. The emulator's hot paths are unchanged, so no change is expected. Each bench was run on its own.
+
+**Emulator** (`make test-emulator-performance`), two runs: duel 39.35 and 39.30 MHz (p99 7.26 and 7.14 ms), panel 40.15 and 39.54 MHz (6.94 and 7.35 ms). Both are within the spread of the Task 5 entry.
+
+**Video** (`make bench-video`), host nanoseconds: `compose_ns` 731,896, `copper_compose_ns` 760,437, `render_ns` 2,975,812, `blit_ns` 210,145 for 1,579,040 edges, `glyph_off_compose_ns` 740,417 and `glyph_on_compose_ns` 1,272,833, all within spread. The new cases:
+
+| Case | Blitter edges | CPU edges issuing | Host ns |
+| --- | ---: | ---: | ---: |
+| Full-page expand, 1024 × 768 from a 128-byte-stride 1-bit page | 890,912 | 132 | 5,739,250 |
+| 1,000 lines up to 50 pixels each way, one queue | 149,334 | 138,425 | 845,250 |
+| 200 icon copies, 32 × 32, one queue | 476,800 | 27,725 | 2,385,584 |
+| Compose with four remapped regions (identity 735,145) | — | — | 767,333 |
+
+The CPU edges are a hand-packed native program from load to HALT: ten register stores for the expand, and for a queue one MOVEW of the descriptors from RAM into scratch plus the BLIT_QUEUE store, about 11.5 edges per descriptor word, so 138 per entry. LIBGFX's `gfx_queue_add` costs more per entry, because it clips and stores each word; this bench does not measure it. The host column ticks the devices once per edge with nothing sampled in between, so it is mostly the per-edge tick cost, about 5 ns, not the Blitter's own work, and the machine's quiet-edge window skips most of these edges in a real run. Four remapped panes cost about 32 µs, 4 %, over the identity compose.
+
+## 2026-11-29: Blitter v2, after the final fix wave (branch blitter-v2)
+
+The final review's fixes: LIBGFX applies its logic mode on the CPU paths too (ruling B-R18), BLIT_QUEUE_CONTROL bit 0 is one-shot (ruling B-R19), and the tests and texts the review asked for. The emulator gains one register write when a queue starts waiting. LIBGFX's replace-mode spans keep their path behind one mode test. No change is expected. Each bench was run on its own.
+
+**Emulator** (`make test-emulator-performance`), one run: duel 39.50 MHz with p99 frame work 7.55 ms, panel 40.28 MHz with 6.89 ms. Both are within the spread of the Task 6 entry.
+
+**Video** (`make bench-video`), host nanoseconds: `compose_ns` 743,833, `copper_compose_ns` 779,604, `render_ns` 3,019,250, `blit_ns` 214,062 for 1,579,040 edges, `glyph_off_compose_ns` 754,541 and `glyph_on_compose_ns` 1,285,979, all within spread. The Blitter v2 cases are unchanged in edges: the expand 890,912 Blitter edges and 132 CPU edges (5,728,292 ns), 1,000 lines 149,334 and 138,425 (831,625 ns), 200 icons 476,800 and 27,725 (2,462,000 ns). Four remapped regions composed in 787,374 ns against 754,021 for the identity table, about 4 % more, as before.
+
+## 2026-11-29: bus-idle counters (branch bus-idle)
+
+Host-only counters of the edges the CPU leaves the main bus free (ABI v18, ruling I-R1), and their report from the benches. Findings are in [bus-idle-2026-11-29.md](bus-idle-2026-11-29.md). Each bench was run on its own.
+
+**Emulator cost** (`make test-emulator-performance`), four runs each, alternating a build of 1640765 with this branch: duel 39.16, 38.67, 39.07 and 38.88 MHz before, 38.87, 38.48, 38.98 and 39.02 after; panel 39.68, 39.48, 39.58 and 39.73 before, 39.48, 39.39, 39.76 and 39.20 after. The means differ by 0.3 % and 0.4 %, within host spread. A first, branching version of the count cost about 2 %; the committed one is two branch-free adds on every edge.
+
+**Free edges.** Idle edges present no transaction and latch none for the MIR. The prefetch share latches a prefetch on them, and the empty share nothing.
+
+| Workload | Bench | Idle | Prefetch | Empty | Edges in idle runs ≥ 3 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Robo-Soccer duel | `test-emulator-performance` | 25.07 % | 7.78 % | 17.30 % | 13.28 % |
+| 1024 × 768 panel | `test-emulator-performance` | 24.39 % | 8.00 % | 16.39 % | 11.63 % |
+| Lisp REPL path, one `dotimes` form (mostly fixed REPL cost) | `bench-blocks` | 21.56 % | 7.25 % | 14.30 % | 9.57 % |
+| Native ALU loop, cached stack | `bench-blocks` | 15.63 % | 15.62 % | 0.00 % | 0.00 % |
+| MOVEW 4,096, RAM | `bench-blocks` | 34.26 % | 0.34 % | 33.93 % | 13.35 % |
+| MOVEW 4,096, draw page | `bench-blocks` | 46.37 % | 0.28 % | 46.09 % | 12.25 % |
+| MOVER 320 × 240, RAM | `bench-blocks` | 27.92 % | 0.34 % | 27.58 % | 5.73 % |
+| MOVER 320 × 240, draw page | `bench-blocks` | 34.97 % | 0.31 % | 34.66 % | 5.60 % |
+
+The run column for the duel and panel comes from `make bench-bus-idle`, which traces 30 more frames of each edge by edge. The other block-bench rows are unchanged by this branch.

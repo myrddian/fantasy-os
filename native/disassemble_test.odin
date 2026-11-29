@@ -5,7 +5,7 @@ import "core:testing"
 
 @(test)
 every_stock_opcode_disassembles :: proc(t: ^testing.T) {
-	for op in Opcode.HALT..=Opcode.NOP {
+	for op in Opcode {
 		code: [6]byte
 		buffer: [96]byte
 		kind := operand_kind(op)

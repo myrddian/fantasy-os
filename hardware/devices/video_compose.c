@@ -1,6 +1,7 @@
 #include "video_internal.h"
 
 #include "video_extension_internal.h"
+#include "video_regions.h"
 
 #include <string.h>
 
@@ -81,30 +82,73 @@ static VideoPresentation presentation_base(const uint8_t *state)
     return presentation;
 }
 
-static void display_moves(VideoCopperCursor *cursor, uint32_t row, VideoPresentation *presentation,
-                          uint8_t *raster_palette, uint8_t *scene_palette)
+/* Everything the display Copper can move, as it stands on the current raster row. */
+typedef struct {
+    VideoPresentation presentation;
+    uint32_t glyph_words[VIDEO_COPPER_GLYPH_TARGETS];
+    VideoGlyphFrame glyphs;
+    /* The glyph plane exists in raster 1 only. */
+    bool glyph_plane, glyphs_shown, glyphs_moved;
+    VideoRegionTable regions;
+} VideoDisplayRow;
+
+static void display_begin(const uint8_t *state, VideoDisplayRow *display, uint32_t width,
+                          uint32_t height)
+{
+    display->presentation = presentation_base(state);
+    display->glyph_plane = width == CONS32_HIRES_WIDTH;
+    video_glyph_display_words(state, display->glyph_words);
+    display->glyphs_shown = display->glyph_plane &&
+                            video_glyph_frame_from(state, display->glyph_words, &display->glyphs);
+    display->glyphs_moved = false;
+    video_region_begin(state, &display->regions, width, height);
+}
+
+static void display_moves(const uint8_t *state, VideoCopperCursor *cursor, uint32_t row,
+                          VideoDisplayRow *display, uint8_t *raster_palette, uint8_t *scene_palette)
 {
     uint32_t target, value;
     while (video_copper_next(cursor, row, &target, &value)) {
         if (target < COPPER_PRESENT_TARGETS) {
-            presentation->words[target] = value;
+            display->presentation.words[target] = value;
+        } else if (target < VIDEO_COPPER_GLYPH + VIDEO_COPPER_GLYPH_TARGETS) {
+            display->glyph_words[target - VIDEO_COPPER_GLYPH] = value;
+            display->glyphs_moved = true;
+        } else if (target < VIDEO_COPPER_REGION) {
+            /* Targets 008-03F are invalid: the scan refuses any list that names them, so a
+             * valid cursor never yields one. Skipping keeps the glyph index in bounds anyway. */
+            continue;
+        } else if (target < VIDEO_COPPER_RASTER_PALETTE) {
+            video_region_move(&display->regions, target - VIDEO_COPPER_REGION, value);
         } else if (target < VIDEO_COPPER_SCENE_PALETTE) {
             le_write(raster_palette + 4 * (target - VIDEO_COPPER_RASTER_PALETTE), value);
         } else {
             le_write(scene_palette + 4 * (target - VIDEO_COPPER_SCENE_PALETTE), value);
         }
     }
+
+    /* A move takes effect from its own row, so a glyph move can split a cell row. */
+    if (display->glyphs_moved) {
+        bool enabled = video_glyph_frame_from(state, display->glyph_words, &display->glyphs);
+        display->glyphs_shown = display->glyph_plane && enabled;
+        display->glyphs_moved = false;
+    }
+    if (display->regions.moved) {
+        video_region_settle(&display->regions);
+    }
 }
 
 static void compose_planes(const uint8_t *state, const uint8_t *raster, uint8_t *rgb,
                            uint32_t width, uint32_t height)
 {
-    VideoPresentation presentation = presentation_base(state);
+    VideoDisplayRow display;
+    display_begin(state, &display, width, height);
     VideoCopperCursor cursor = video_copper_begin(state, true);
     const uint8_t *raster_palette = state + CONS32_PALETTE_OFFSET;
     const uint8_t *scene_palette = state + CONS32_SCENE_PALETTE_OFFSET + VIDEO_PALETTE_BYTES;
     uint8_t raster_overrides[VIDEO_PALETTE_BYTES];
     uint8_t scene_overrides[VIDEO_PALETTE_BYTES];
+    uint8_t region_row[CONS32_HIRES_WIDTH];
     if (cursor.bank != NULL) {
         memcpy(raster_overrides, state + CONS32_COPPER_PALETTE_OFFSET, VIDEO_PALETTE_BYTES);
         memcpy(scene_overrides, scene_palette, VIDEO_PALETTE_BYTES);
@@ -113,12 +157,16 @@ static void compose_planes(const uint8_t *state, const uint8_t *raster, uint8_t 
     }
 
     for (uint32_t y = 0; y < height; y++) {
-        const uint8_t *raster_row = raster + width * y;
         uint8_t *rgb_row = rgb + 3 * width * y;
-        display_moves(&cursor, y, &presentation, raster_overrides, scene_overrides);
+        display_moves(state, &cursor, y, &display, raster_overrides, scene_overrides);
+        /* The scene's key test sees the raster as the regions show it. */
+        const uint8_t *raster_row = video_region_row(&display.regions, raster, y, region_row);
         compose_raster_row(raster_palette, raster_row, rgb_row, width);
-        compose_scene_row(&presentation, scene_palette, raster_row, rgb_row, (int32_t)y,
+        compose_scene_row(&display.presentation, scene_palette, raster_row, rgb_row, (int32_t)y,
                           (int32_t)width);
+        if (display.glyphs_shown) {
+            video_glyph_compose_row(&display.glyphs, raster_palette, rgb_row, (int32_t)y, width);
+        }
     }
 }
 

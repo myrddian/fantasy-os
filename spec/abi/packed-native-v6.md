@@ -37,7 +37,8 @@ refusals and the clock builtins have the same availability on v6.
 
 ## Snapshot v12
 
-The current loader also supports [snapshot v13](../snapshots/format-v13.md).
+The current loader also supports [snapshot v13](../snapshots/format-v13.md),
+[snapshot v14](../snapshots/format-v14.md) and [snapshot v15](../snapshots/format-v15.md).
 
 The header is `43 33 32 53 0C 00 00 00`. RAM, ROM, the device payload and all file extents
 remain those of [snapshot v11](../snapshots/format-v11.md). The total remains

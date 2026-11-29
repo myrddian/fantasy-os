@@ -5,10 +5,11 @@ void *cons32_scalar_copy(void *dst, const void *src, size_t length);
 void *cons32_scalar_move(void *dst, const void *src, size_t length);
 void *cons32_scalar_fill(void *dst, int value, size_t length);
 
-/* Aligned crossover points from the guest cycle fixture. */
-#define COPY_MIN 52u
+/* Aligned crossover points, the shortest lengths from which the block path costs fewer guest
+ * edges than the scalar one, as make bench-libc-profile prints them (ADR 0029). */
+#define COPY_MIN 40u
 #define OVERLAP_MIN 16u
-#define FILL_MIN 44u
+#define FILL_MIN 24u
 
 /* Block operations exclude live data-stack homes. Keep the entire reserved
  * data-stack interval on the scalar path, including homes pushed by the call.

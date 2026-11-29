@@ -14,6 +14,7 @@ trap 'exit 1' HUP INT TERM
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"profile-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
+# Long enough for SHELL to boot and wait, so the first inspect sees the idle task.
 BOOT_CLOCKS=50000000
 STEP_CLOCKS=18000000
 

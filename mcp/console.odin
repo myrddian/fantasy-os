@@ -41,7 +41,13 @@ console_read :: proc(system: ^machine.Machine, call: Reply) -> bool {
 	}
 	x, y := machine.cursor_position(system)
 	fmt.sbprintf(&screen, `,"cursor":{{"x":%d,"y":%d}}}`, x, y)
+	return structured_reply(call, strings.to_string(screen))
+}
 
+// Sends a tool result whose structured content is the JSON object structured, written by hand.
+// The text copy is dropped for a short note when both would not fit the response cap, and a
+// result that does not fit alone becomes the oversize tool error.
+structured_reply :: proc(call: Reply, structured: string) -> bool {
 	id_json, error := json.marshal(call.id, JSON_OPTIONS)
 	if error != nil {
 		return false
@@ -49,14 +55,13 @@ console_read :: proc(system: ^machine.Machine, call: Reply) -> bool {
 	defer delete(id_json)
 	reply: strings.Builder
 	defer strings.builder_destroy(&reply)
-	structured := strings.to_string(screen)
 	for copy_text in ([?]bool{true, false}) {
 		strings.builder_reset(&reply)
 		fmt.sbprintf(&reply, `{{"jsonrpc":"2.0","id":%s,"result":{{"content":[{{"type":"text","text":`, id_json)
 		if copy_text {
 			write_json_string(&reply, structured)
 		} else {
-			strings.write_string(&reply, `"The screen is in structuredContent"`)
+			strings.write_string(&reply, `"The result is in structuredContent"`)
 		}
 		fmt.sbprintf(&reply, `}}],"structuredContent":%s,"isError":false}}}}`, structured)
 		if len(reply.buf) + 1 <= MAX_RESPONSE_BYTES {

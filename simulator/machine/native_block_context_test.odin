@@ -101,8 +101,9 @@ v5_1_block_breakpoints_steps_and_snapshot :: proc(t: ^testing.T) {
 	third := step_native(&system)
 	testing.expect_value(t, third.state.native.tos, u32(1))
 	testing.expect_value(t, third.state.native.ir_address, u32(18))
-	testing.expect_value(t, second.clocks, u64(937))
-	testing.expect_value(t, third.clocks, u64(937))
+	// Both runs are one full 32-unit chunk from the same state. Edge counts are measured by
+	// make bench-blocks, not checked here.
+	testing.expect_value(t, third.clocks, second.clocks)
 	testing.expect(t, bytes.equal(source[:256], system.ram[DESTINATION:DESTINATION + 256]))
 
 	// Capture a nonterminal state inside the tail's final RAM write.

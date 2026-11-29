@@ -16,15 +16,37 @@ static uint32_t operand_transfers(VideoBlitOperand operand, uint32_t width, uint
     return transfers;
 }
 
+/* A line has no rows: one edge per undrawn step and one destination transfer per drawn pixel. A line
+ * whose bounding box misses the extent takes no steps at all (ruling B-R8). */
+static uint32_t line_cost(const VideoBlit *blit)
+{
+    VideoLineCount count = video_blit_line_walk(blit, NULL);
+    if (count.drawn == 0 && count.undrawn == 0) {
+        return 0;
+    }
+    uint32_t transfers = count.drawn;
+    if (blit->mode != VIDEO_BLIT_LOGIC_REPLACE) {
+        transfers *= 2;
+    }
+    return 32 + count.undrawn + 2 * transfers;
+}
+
 uint32_t video_blit_cost(const VideoBlit *blit)
 {
+    if (blit->operation == VIDEO_BLIT_LINE) {
+        return line_cost(blit);
+    }
     if (blit->width == 0 || blit->height == 0) {
         return 0;
     }
 
+    /* A logic mode reads each destination transfer before it writes it. */
     uint32_t transfers = operand_transfers(blit->destination, blit->width, blit->height);
+    if (blit->mode != VIDEO_BLIT_LOGIC_REPLACE) {
+        transfers *= 2;
+    }
     if (blit->operation != VIDEO_BLIT_FILL) {
-        transfers += operand_transfers(blit->source, blit->width, blit->height);
+        transfers += operand_transfers(blit->source, video_blit_source_width(blit), blit->height);
     }
     return 32 + 8 * blit->height + 2 * transfers;
 }
@@ -41,6 +63,24 @@ static void copy_keyed_row(const uint8_t *source, uint8_t *destination, uint32_t
     }
 }
 
+static void replace_row(const VideoBlit *blit, uint8_t *destination, const uint8_t *source,
+                        bool reverse)
+{
+    switch (blit->operation) {
+    case VIDEO_BLIT_COPY:
+        memmove(destination, source, blit->width);
+        break;
+    case VIDEO_BLIT_FILL:
+        memset(destination, blit->color, blit->width);
+        break;
+    case VIDEO_BLIT_COLOR_KEY:
+        copy_keyed_row(source, destination, blit->width, blit->color, reverse);
+        break;
+    default:
+        break;
+    }
+}
+
 static void transfer(uint8_t *state, const VideoBlit *blit)
 {
     const uint8_t *source =
@@ -53,70 +93,101 @@ static void transfer(uint8_t *state, const VideoBlit *blit)
         uint32_t index = reverse ? blit->height - 1 - row : row;
         const uint8_t *source_row = source + index * blit->source.stride;
         uint8_t *destination_row = destination + index * blit->destination.stride;
-        switch (blit->operation) {
-        case VIDEO_BLIT_COPY:
-            memmove(destination_row, source_row, blit->width);
-            break;
-        case VIDEO_BLIT_FILL:
-            memset(destination_row, blit->color, blit->width);
-            break;
-        case VIDEO_BLIT_COLOR_KEY:
-            copy_keyed_row(source_row, destination_row, blit->width, blit->color, reverse);
-            break;
+        if (blit->operation == VIDEO_BLIT_EXPAND) {
+            video_blit_expand_row(blit, destination_row, source_row);
+        } else if (blit->mode != VIDEO_BLIT_LOGIC_REPLACE) {
+            video_blit_logic_row(blit, destination_row, source_row, reverse);
+        } else {
+            replace_row(blit, destination_row, source_row, reverse);
         }
     }
 }
 
-static void admit(uint8_t *state, const VideoBlit *blit)
+/* A queue entry's BLIT_EDGES includes its descriptor fetch, which has already run, so only the
+ * operation remains (peripherals v11). */
+static void admit(uint8_t *state, const VideoBlit *blit, uint32_t fetch_edges)
 {
     uint32_t edges = video_blit_cost(blit);
-    video_extension_write(state, VIDEO_BLIT_EDGES, edges);
+    video_extension_write(state, VIDEO_BLIT_EDGES, edges + fetch_edges);
     video_extension_write(state, VIDEO_BLIT_REMAINING, edges);
+    if (edges + fetch_edges == 0) {
+        /* An empty operation retires on its START edge. Nothing reads PENDING between this bus
+         * transaction and the edge's video tick, so raising it here is the same as in the tick. */
+        irq_raise(state, IRQ_BLIT);
+        return;
+    }
     if (edges == 0) {
+        /* An empty queue entry retires on its admission edge and holds no locks. */
         return;
     }
 
+    /* A line has no source, so its source offset and stride words keep its end points. */
+    bool line = blit->operation == VIDEO_BLIT_LINE;
     video_extension_write(state, VIDEO_BLIT_ACTIVE_SRC, blit->source.surface);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_DST, blit->destination.surface);
-    video_extension_write(state, VIDEO_BLIT_ACTIVE_SRC_OFFSET, blit->source.offset);
+    video_extension_write(state, VIDEO_BLIT_ACTIVE_SRC_OFFSET,
+                          line ? blit->line_start : blit->source.offset);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_DST_OFFSET, blit->destination.offset);
-    video_extension_write(state, VIDEO_BLIT_ACTIVE_SRC_STRIDE, blit->source.stride);
+    video_extension_write(state, VIDEO_BLIT_ACTIVE_SRC_STRIDE,
+                          line ? blit->line_end : blit->source.stride);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_DST_STRIDE, blit->destination.stride);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_SIZE, (blit->height << 16) | blit->width);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_COMMAND,
-                          ((uint32_t)blit->color << 8) | (uint32_t)blit->operation);
+                          ((uint32_t)blit->source_shift << 16) | ((uint32_t)blit->color << 8) |
+                              ((uint32_t)blit->mode << 4) | (uint32_t)blit->operation);
 
     /* Operand locks and page selection hide the full reference-model result until retirement. */
-    transfer(state, blit);
+    if (line) {
+        uint8_t *extent = state + video_surface_region(blit->destination.surface).offset +
+                          blit->destination.offset;
+        video_blit_line_walk(blit, extent);
+    } else {
+        transfer(state, blit);
+    }
 }
 
-uint64_t video_blit_start(uint8_t *state, uint32_t value)
+enum video_blit_result video_blit_issue(uint8_t *state, uint32_t operation, uint32_t fetch_edges)
 {
-    if (value < VIDEO_BLIT_COPY || value > VIDEO_BLIT_COLOR_KEY) {
-        return BUS_REFUSAL(VALUE);
-    }
-
+    uint32_t mode = video_read(state, VIDEO_BLIT_MODE);
     VideoBlit blit = {
-        .operation = (enum video_blit_operation)value,
+        .operation = (enum video_blit_operation)operation,
         .color = (uint8_t)video_extension_read(state, VIDEO_BLIT_COLOR),
+        .mode = (uint8_t)(mode & 3),
+        .background = (uint8_t)(mode >> 8),
+        .transparent = (mode >> 16 & 1) != 0,
     };
     enum video_blit_result result;
-    if (video_blit_busy(state)) {
-        result = VIDEO_BLIT_ENGINE_BUSY;
-    } else if (video_read(state, VIDEO_STATE) == VIDEO_BUSY) {
+    if (video_read(state, VIDEO_STATE) == VIDEO_BUSY) {
         result = VIDEO_BLIT_RENDER_BUSY;
     } else {
         result = video_blit_resolve(state, &blit);
     }
     video_extension_write(state, VIDEO_BLIT_RESULT, result);
     if (result == VIDEO_BLIT_ACCEPTED) {
-        admit(state, &blit);
+        admit(state, &blit, fetch_edges);
+    }
+    return result;
+}
+
+uint64_t video_blit_start(uint8_t *state, uint32_t value)
+{
+    if (value < VIDEO_BLIT_COPY || value > VIDEO_BLIT_LINE) {
+        return BUS_REFUSAL(VALUE);
+    }
+    if (video_blit_status_busy(state)) {
+        video_extension_write(state, VIDEO_BLIT_RESULT, VIDEO_BLIT_ENGINE_BUSY);
+    } else {
+        video_blit_issue(state, value, 0);
     }
     return CONS32_BUS_READY;
 }
 
+/* A descriptor fetch edge of a queue does no other Blitter work. */
 void video_blit_tick(uint8_t *state)
 {
+    if (video_blit_queue_step(state)) {
+        return;
+    }
     uint32_t remaining = video_extension_read(state, VIDEO_BLIT_REMAINING);
     if (remaining == 0) {
         return;
@@ -125,6 +196,10 @@ void video_blit_tick(uint8_t *state)
     if (remaining == 1) {
         for (uint32_t word = VIDEO_BLIT_ACTIVE_SRC; word <= VIDEO_BLIT_ACTIVE_COMMAND; word++) {
             video_extension_write(state, (enum video_extension_word)word, 0);
+        }
+        /* Inside a queue, source 7 rises once, when the queue ends (ruling B-R3). */
+        if (!video_blit_queue_retire(state)) {
+            irq_raise(state, IRQ_BLIT);
         }
     }
 }

@@ -5,6 +5,7 @@
 #include "cons32.h"
 #include "fs.h"
 #include "kernel-version.h"
+#include "vcon.h"
 
 #define KERNEL_RELEASE "0.1.0"
 
@@ -38,17 +39,14 @@ static void mount(void)
  * and ends with exit code 0 if it returns. */
 static void boot(void)
 {
-    uint32_t cursor = *CONS32_CURSOR;
-
-    /* Continue on the boot stage's console, using the kernel's own cursor state. */
-    cons32_set_attr(0x07);
-    cons32_goto((int)(cursor & 0xFFu), (int)((cursor >> 8) & 0xFFu));
-    console_palette_init();
-    Print("CONS-32 kernel %s+%s\n", KERNEL_RELEASE, KERNEL_BUILD_NUMBER);
-    Print("boot: initializing memory and tasks (%u MiB RAM)\n", RAM_END >> 20);
     memory_heap_init();
     memory_pool_init();
+    vcon_init();
+    vcon_screen_init();
+    console_palette_init();
     task_init();
+    Print("CONS-32 kernel %s+%s\n", KERNEL_RELEASE, KERNEL_BUILD_NUMBER);
+    Print("boot: memory and tasks ready (%u MiB RAM)\n", RAM_END >> 20);
     symbols_init();
     info_init();
     trap_init();
@@ -62,6 +60,7 @@ static void boot(void)
     }
     TaskYield();
     for (;;) {
+        vcon_settle(); /* a repaint that no console call finished, as after the rescue key */
         __builtin_waitirq();
     }
 }

@@ -152,12 +152,19 @@ static void graphics_locks_and_seals(uint8_t *state)
     write_word(state, REG_BLIT_SIZE, 0x00010001);
     write_word(state, REG_BLIT_START, 1);
     static const Refusal_Case blitting[] = {
-        WRITE_REFUSAL(TILE, 0x12345678, 15, LOCKED),
-        WRITE_REFUSAL(MAP0, 0x12345678, 15, LOCKED),
-        READ_REFUSAL(MAP0, 15, LOCKED, UINT32_MAX),
         WRITE_REFUSAL(REG_SUBMIT, 1, 15, BUSY),
     };
     expect_cases(state, blitting, sizeof blitting / sizeof *blitting);
+    /* Blitter operand locks are not refusals (peripherals v10): the access waits, not ready. */
+    static const Refusal_Case waiting[] = {
+        WRITE_REFUSAL(TILE, 0x12345678, 15, LOCKED),
+        WRITE_REFUSAL(MAP0, 0x12345678, 15, LOCKED),
+        READ_REFUSAL(MAP0, 15, LOCKED, UINT32_MAX),
+    };
+    for (uint32_t i = 0; i < sizeof waiting / sizeof *waiting; i++) {
+        assert(access_bus(state, waiting[i], 0, 1) == 0);
+        assert(access_bus(state, waiting[i], 1, 1) == 0);
+    }
     expect_word(state, TILE, 0);
     write_word(state, REG_BLIT_START, 1);
     expect_word(state, REG_BLIT_STATUS, 0x11);

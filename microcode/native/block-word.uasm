@@ -1,0 +1,75 @@
+; MOVEW and FILLW. In a chunk A23 is the address of the next unit, M4 the step, M5 the data,
+; M6 = src − dst, A30 the units left in the chunk and A36 one more than the units after it.
+; Nothing is written to the stack until block-chunk.uasm. Only the device windows refuse, so
+; when both ranges end below 80000000 (bit 31 clear) a RAM loop skips the reply tests. RAM ends
+; below 10000000 and nothing answers from there to F0000000, so the choice never changes a
+; result. The device loops test the reply of every access.
+.traps trap_
+
+op_movew:
+    SUB A15 DSP -> A35 FLAGS CALL block_operands
+    PASS_L A23 ZERO -> M3 IF Z JMP block_zero
+    PASS_M A0 M6 FLAGS
+    OR A24 M3 -> M4 IF NZ JMP block_movew_explicit
+    EXTRACT A0 M4 0 2 FLAGS CALL block_movew_ranges
+    ; Copy backwards only when dst lies inside the source range and above src.
+    SUB A25 M14 -> A36 IF C JMP block_movew_forward
+    SUB A28 M3 FLAGS                            ; C: dst is inside the source range
+    SUB A0 FOUR -> M4 IF NC JMP block_movew_forward
+block_movew_backward:
+    SUB A27 M15 -> A23 CALL block_chunk         ; the last word
+    PASS_L A27 ZERO FLAGS JMP block_movew_select
+block_movew_forward:
+    PASS_M A0 FOUR -> M4 CALL block_chunk
+    PASS_L A27 ZERO FLAGS                       ; N: the destination may reach a device
+block_movew_select:
+    PASS_L A28 ZERO FLAGS IF N JMP block_movew_device
+    ADD A23 M6 -> M5 LOAD IF N JMP block_movew_device_loaded
+block_movew_ram:
+    SUB A30 ONE -> A30 FLAGS
+    PASS_L A23 M5 STORE IF Z JMP block_move_end
+    ADD A23 M4 -> A23
+    ADD A23 M6 -> M5 LOAD JMP block_movew_ram
+
+block_movew_device:
+    ADD A23 M6 -> M5 LOAD
+block_movew_device_loaded:
+    PASS_M A18 CTX FLAGS
+    SUB A30 ONE -> A30 FLAGS IF NZ JMP block_refused_unit
+    PASS_L A23 M5 STORE IF Z JMP block_move_checked_end
+    PASS_M A18 CTX FLAGS
+    ADD A23 M4 -> A23 IF Z JMP block_movew_device
+    PASS_L A36 ZERO -> M4 JMP block_refused_tail
+
+; An explicit reverse request needs dst above src.
+block_movew_explicit:
+    SUB A24 M3 FLAGS
+    OR A24 M3 -> M4 IF C TRAP 15
+    EXTRACT A0 M4 0 2 FLAGS CALL block_movew_ranges
+    SUB A25 M14 -> A36
+    SUB A0 FOUR -> M4 JMP block_movew_backward
+
+op_fillw:
+    SUB A15 DSP -> A35 FLAGS CALL block_operands
+    PASS_L A23 ZERO -> M3 IF Z JMP block_zero
+    PASS_M A0 M6 FLAGS
+    EXTRACT A0 M3 0 2 FLAGS IF NZ TRAP 15
+    EXTRACT A0 TOS 30 1 FLAGS IF NZ JMP block_word_address_error
+    DEPOSIT A0 TOS 2 30 -> A29 IF NZ TRAP 15
+    SUB A29 ONE -> A29 CALL block_fill_range
+    PASS_M A0 FOUR -> M4 IF C TRAP 15
+    SUB A25 M14 -> A36 CALL block_chunk
+    PASS_L A27 ZERO FLAGS                       ; N: the destination may reach a device
+    SUB A30 ONE -> A30 FLAGS IF N JMP block_fillw_device_counted
+block_fillw_ram:
+    PASS_L A23 NOS STORE IF Z JMP block_fill_end
+    ADD A23 FOUR -> A23
+    SUB A30 ONE -> A30 FLAGS JMP block_fillw_ram
+
+block_fillw_device:
+    SUB A30 ONE -> A30 FLAGS
+block_fillw_device_counted:
+    PASS_L A23 NOS STORE IF Z JMP block_fill_checked_end
+    PASS_M A18 CTX FLAGS
+    ADD A23 FOUR -> A23 IF Z JMP block_fillw_device
+    PASS_L A36 ZERO -> M4 JMP block_refused_tail

@@ -4,7 +4,7 @@ import "core:encoding/endian"
 import "core:testing"
 import cpu "cons32:simulator/bindings"
 
-@(private = "file")
+@(private)
 wait_program :: proc(upper_resume: bool) -> (image: []byte, resume_pc: u32) {
 	b: Builder
 	branch(&b, .LIT, "handler")
@@ -26,7 +26,7 @@ wait_program :: proc(upper_resume: bool) -> (image: []byte, resume_pc: u32) {
 	return finish(&b), resume_pc
 }
 
-@(private = "file")
+@(private)
 enter_interrupt_wait :: proc(t: ^testing.T, system: ^Machine, image: []byte) -> bool {
 	if !testing.expect(t, load_native(system, image)) {
 		return false
@@ -256,8 +256,11 @@ interrupt_wait_snapshot_version_and_validation :: proc(t: ^testing.T) {
 	snapshot := make([]byte, SNAPSHOT_SIZE)
 	defer delete(snapshot)
 	testing.expect(t, save_snapshot(&system, snapshot))
+	// A v12 file has the device payload without the 81,920-byte glyph plane and the 512-byte
+	// region table.
+	v12 := snapshot[:len(snapshot) - 81_920 - 512]
 	snapshot[4] = 12
-	testing.expect(t, restore_snapshot(&system, snapshot), "v12 boot snapshots are still valid")
+	testing.expect(t, restore_snapshot(&system, v12), "v12 boot snapshots are still valid")
 
 	image, _ := wait_program(false)
 	defer delete(image)
@@ -267,8 +270,8 @@ interrupt_wait_snapshot_version_and_validation :: proc(t: ^testing.T) {
 	testing.expect(t, save_snapshot(&system, snapshot))
 	before := inspect(&system)
 	snapshot[4] = 12
-	testing.expect(t, !restore_snapshot(&system, snapshot), "v12 cannot encode an interrupt wait")
-	snapshot[4] = 13
+	testing.expect(t, !restore_snapshot(&system, v12), "v12 cannot encode an interrupt wait")
+	snapshot[4] = 14
 	ie := SNAPSHOT_CPU_START + 8 * 37
 	endian.put_u64(snapshot[ie:][:8], .Little, 0)
 	testing.expect(t, !restore_snapshot(&system, snapshot), "a parked CPU must have IE set")

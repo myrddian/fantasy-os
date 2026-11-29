@@ -1,5 +1,7 @@
 #include "timing.h"
 
+#include "vcon.h"
+
 /* The scheduler (spec/abi/kernel-v1.md#scheduling): the lock, the running task, task switches,
  * the interrupt handler, yield and sleep. The ready queues and the sleep list are in queue.c.
  *
@@ -14,7 +16,7 @@
 #define PROGRAM_LOCK_MAX 16u /* the ProgramLock levels a task may hold */
 
 static Task *idle_task;
-static Task *current;
+Task *sched_running; /* the running task, which kernel.h shares so the console reads it */
 static uint32_t depth;
 static uint32_t ticks;
 static uint32_t slice_left;
@@ -47,21 +49,21 @@ void kernel_unlock(void)
 void ProgramLock(void)
 {
     kernel_lock();
-    if (current->program_depth == PROGRAM_LOCK_MAX) {
-        task_end(current, KERR_INVALID);
+    if (sched_running->program_depth == PROGRAM_LOCK_MAX) {
+        task_end(sched_running, KERR_INVALID);
         return;
     }
-    current->program_depth++;
+    sched_running->program_depth++;
 }
 
 void ProgramUnlock(void)
 {
     kernel_lock();
-    if (current->program_depth == 0) {
-        task_end(current, KERR_INVALID);
+    if (sched_running->program_depth == 0) {
+        task_end(sched_running, KERR_INVALID);
         return;
     }
-    current->program_depth--;
+    sched_running->program_depth--;
     kernel_unlock();
     kernel_unlock();
 }
@@ -70,7 +72,7 @@ void ProgramUnlock(void)
 void sched_init(Task *idle)
 {
     idle_task = idle;
-    current = idle;
+    sched_running = idle;
     depth = 1;
     slice_left = SLICE_TICKS;
 }
@@ -81,7 +83,8 @@ void sched_start(void)
     __builtin_setivec(sched_interrupt);
     sched_set_period(TIMER_PERIOD_EDGES);
 #if __CONS32_PROFILE__
-    *CONS32_IRQ_ENABLE |= IRQ_TIMER_0 | IRQ_TIMER_1 | CONS32_IRQ_SOUND | CONS32_IRQ_VBLANK;
+    *CONS32_IRQ_ENABLE |=
+        IRQ_TIMER_0 | IRQ_TIMER_1 | CONS32_IRQ_SOUND | CONS32_IRQ_VBLANK | CONS32_IRQ_BLIT;
 #else
     *CONS32_IRQ_ENABLE |= IRQ_TIMER_0;
 #endif
@@ -96,7 +99,7 @@ void sched_set_period(uint32_t edges)
 
 Task *sched_current(void)
 {
-    return current;
+    return sched_running;
 }
 
 static bool outranks(const Task *a, const Task *b)
@@ -117,7 +120,7 @@ static Task *take_highest(void)
 static void enter(Task *next)
 {
     info_set(INFO_CURRENT_TASK, next->entry->id);
-    current = next;
+    sched_running = next;
     depth = next->depth;
     slice_left = SLICE_TICKS;
     next->entry->state = TASK_RUNNING;
@@ -128,7 +131,7 @@ static void enter(Task *next)
  * with the lock held; the caller resumes here when it next runs. */
 void Schedule(void)
 {
-    Task *prev = current;
+    Task *prev = sched_running;
     Task *next;
 
     if (scheduling || depth == 0) {
@@ -161,8 +164,8 @@ void Schedule(void)
  * handler acquires a lock. Recovery leaves the current task and its scheduling state in place. */
 bool sched_trap_recoverable(void)
 {
-    return depth == 0 && !scheduling && taken == NULL && current != idle_task &&
-           current->entry->state == TASK_RUNNING;
+    return depth == 0 && !scheduling && taken == NULL && sched_running != idle_task &&
+           sched_running->entry->state == TASK_RUNNING;
 }
 
 /* Called by KernelTrap, with the lock held, before it ends the trapped task. A task that runs
@@ -172,7 +175,7 @@ bool sched_trap_recoverable(void)
  * Schedule finds nothing to undo. */
 void sched_trap_reset(void)
 {
-    if (taken != NULL && taken != idle_task && taken != current) {
+    if (taken != NULL && taken != idle_task && taken != sched_running) {
         sched_ready(taken);
     }
     taken = NULL;
@@ -194,7 +197,7 @@ void sched_preempt(void)
 {
     Task *first = queue_first();
 
-    if (first != NULL && outranks(first, current)) {
+    if (first != NULL && outranks(first, sched_running)) {
         Schedule();
     }
 }
@@ -210,6 +213,7 @@ static void tick(void)
     if (workspace_pending()) {
         task_wake_session();
     }
+    vcon_repaint_step(); /* a row of a repaint that no running call finishes */
     slice_left--;
 #if !__CONS32_PROFILE__
     if (slice_left == 0) {
@@ -241,6 +245,9 @@ __interrupt void sched_interrupt(void)
     if ((pending & CONS32_IRQ_VBLANK) != 0) {
         frame_interrupt();
     }
+    if ((pending & CONS32_IRQ_BLIT) != 0) {
+        blit_interrupt();
+    }
     if ((pending & CONS32_IRQ_SOUND) != 0) {
         sound_interrupt();
     }
@@ -268,8 +275,8 @@ void TaskSleep(uint32_t ms)
     uint32_t wait = ms / MS_PER_TICK + (ms % MS_PER_TICK != 0);
 
     kernel_lock();
-    if (wait != 0 && current != idle_task) {
-        queue_sleep(current, ticks + wait);
+    if (wait != 0 && sched_running != idle_task) {
+        queue_sleep(sched_running, ticks + wait);
     }
     Schedule();
     kernel_unlock();

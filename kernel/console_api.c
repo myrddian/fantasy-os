@@ -1,55 +1,104 @@
 #include "kernel.h"
 
-/* The full-screen console calls (spec/abi/kernel-v1.md#console-output). They share the console's
- * cursor and attribute with the console exports of console.c, so each holds interrupts off
- * around its change, as those do. A position off the 80 x 30 screen changes nothing. */
+#include "vcon.h"
 
-#define CELL_BYTES 2
-
-static bool on_screen(int32_t x, int32_t y)
-{
-    return x >= 0 && x < CONS32_TEXT_COLUMNS && y >= 0 && y < CONS32_TEXT_ROWS;
-}
+/* The full-screen console calls (spec/abi/kernel-v5.md#console-output). Each acts on the calling
+ * task's console, whose cursor and attribute the console exports of console.c share, and holds
+ * interrupts off around its change, as those do. A position off the console changes nothing. */
 
 /* Moves the cursor, where the next console output goes. */
 void ConGoto(int32_t x, int32_t y)
 {
+    VConsole *c;
+
     kernel_lock();
-    cons32_goto((int)x, (int)y);
+    c = vcon_caller();
+    vcon_goto(c, x, y);
+    vcon_present(c);
     kernel_unlock();
 }
 
-/* Blanks the screen with the current attribute and moves the cursor to 0, 0. */
+/* The cells ConClear blanks under one lock: three rows of 80 columns, about as long with
+ * interrupts off as a run of cons32_puts. */
+#define CLEAR_CELLS 240
+
+/* Blanks the console with the current attribute and moves the cursor to 0, 0, a few grid rows at
+ * a time with interrupts off for each step. On the shown console it blanks the screen rows that
+ * show them with them. The clear counts in ConChanged with its last step, so a ConCells copy taken
+ * in the middle of it is seen to be stale. Output from another task between two steps may
+ * survive the clear. */
 void ConClear(void)
 {
+    VConsole *c;
+    int32_t height;
+    int32_t rows;
+    int32_t row;
+
     kernel_lock();
-    cons32_clear();
+    c = vcon_caller();
+    height = c->height;
+    rows = c->width < CLEAR_CELLS ? CLEAR_CELLS / c->width : 1;
+    vcon_clear_start(c);
+    vcon_present(c);
+    vcon_clear_rows(c, 0, rows);
     kernel_unlock();
-}
-
-/* Writes one cell, the CP437 byte ch with attribute attr, and leaves the cursor where it is. */
-void ConPutAt(int32_t x, int32_t y, uint8_t ch, uint8_t attr)
-{
-    uint32_t offset;
-
-    if (!on_screen(x, y)) {
-        return;
+    for (row = rows; row < height; row += rows) {
+        kernel_lock();
+        if (vcon_caller() == c) {
+            vcon_clear_rows(c, row, rows);
+        }
+        kernel_unlock();
     }
-    offset = CELL_BYTES * ((uint32_t)y * CONS32_TEXT_COLUMNS + (uint32_t)x);
-    kernel_lock();
-    CONS32_TEXT_RAM[offset] = ch;
-    CONS32_TEXT_RAM[offset + 1] = attr;
-    kernel_unlock();
+    if (VCON_REPAINT_PENDING()) {
+        vcon_settle();
+    }
 }
 
-/* Stores the screen's width and height in columns and rows. A NULL pointer, or one whose word
+/* ConPutAt, which programs call for every cell they draw, is in vcon_grid.c with the grid writes. */
+
+/* Stores the console's width and height in columns and rows. A NULL pointer, or one whose word
  * is not in RAM, gets nothing. */
 void ConSize(int32_t *w, int32_t *h)
 {
+    VConsole *c;
+    int32_t width;
+    int32_t height;
+
+    kernel_lock();
+    c = vcon_caller();
+    width = c->width;
+    height = c->height;
+    kernel_unlock();
     if (w != NULL && fs_check_buffer(w, sizeof *w) == 0) {
-        *w = CONS32_TEXT_COLUMNS;
+        *w = width;
     }
     if (h != NULL && fs_check_buffer(h, sizeof *h) == 0) {
-        *h = CONS32_TEXT_ROWS;
+        *h = height;
     }
+}
+
+/* Stores the caller's cursor column at x and row at y. A NULL pointer gets nothing. Returns 0,
+ * or -4, writing nothing, when a pointer's word is not in RAM. */
+int32_t ConWhere(int32_t *x, int32_t *y)
+{
+    VConsole *c;
+    int32_t cursor_x;
+    int32_t cursor_y;
+
+    if ((x != NULL && fs_check_buffer(x, sizeof *x) != 0) ||
+        (y != NULL && fs_check_buffer(y, sizeof *y) != 0)) {
+        return KERR_INVALID;
+    }
+    kernel_lock();
+    c = vcon_caller();
+    cursor_x = c->cursor_x;
+    cursor_y = c->cursor_y;
+    kernel_unlock();
+    if (x != NULL) {
+        *x = cursor_x;
+    }
+    if (y != NULL) {
+        *y = cursor_y;
+    }
+    return 0;
 }

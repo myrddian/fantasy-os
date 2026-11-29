@@ -29,8 +29,10 @@ pending when GRAPHICS_RELEASE reaches the device.
 
 Use signed coordinates from −32768 to 32767, widths at most 1024 and heights at most 768.
 `gfx_clip` intersects the half-open clip rectangle with the selected raster. A wholly
-clipped draw succeeds with no writes. Lines include both endpoints and use lexicographically
-normalized endpoints and integer Bresenham ties. Outline rectangles draw their original
+clipped draw succeeds with no writes. Lines include both endpoints and draw the pixels of the
+[peripherals v11 line](../devices/mmio-v11.md#line): on each step of the major axis the pixel
+nearest the ideal line, with exact halves toward +x and +y, so the endpoint order never changes
+the pixels. See [Blitter v2](#blitter-v2) for when the Blitter draws them. Outline rectangles draw their original
 perimeter with a single visit to shared corners. CPU spans write precisely their clipped
 lanes with aligned words where possible. Buffered fills of at least 128 pixels use the
 Blitter. Palette calls use indices 0–255 and RGB24 working values.
@@ -39,7 +41,9 @@ Blitter. Palette calls use indices 0–255 and RGB24 working values.
 
 Bitmap dimensions are positive and obey the raster size limits. The allocator rounds stride
 to a four-byte boundary and finds the first available extent in 192 KiB of scratch. It
-reserves the first 64 KiB for two lazy font atlases. Each positive handle fits a Lisp fixnum
+reserves the first 64 KiB for two lazy font atlases. The session's first
+[queue](#blitter-v2) takes a 12 KiB extent and one handle slot from the same allocator and keeps
+them until close. Each positive handle fits a Lisp fixnum
 and carries a generation that advances across reopen. The reserved handle zero names the
 current raster. Free reports BUSY while the Blitter holds scratch potentially in use.
 Upload borrows an input RAM byte buffer with explicitly supplied length and stride and
@@ -139,6 +143,150 @@ records only during the call and admits one Blitter command at a time.
 Synchronous scalar fills guard each batch of at most 32 aligned words or 32 byte
 stores, while `gfx_step` keeps its smaller progress quantum.
 
+## Glyph plane
+
+The glyph plane of [peripherals v10](../devices/mmio-v10.md) draws a grid of cells over the
+1024 × 768 raster ([ADR 0030](../../docs/adr/0030-glyph-plane.md)). The calls are plain C over
+its registers, its 128 × 96 map and its 32 KiB of glyph RAM. Each requires an open session in
+`CONS32_GFX_BUFFERED_1024` or `CONS32_GFX_DIRECT_1024` and returns `CONS32_DEVICE_INVALID`
+without a session, in a 640 mode, while the session closes and for any argument outside the
+ranges below. A rejected call writes nothing. Neither memory is a Blitter operand, so the calls
+also work while a LIBGFX operation is admitted.
+
+| Call | Effect |
+| --- | --- |
+| `gfx_glyphs(const Cons32GfxGlyphs *config)` | Writes GLYPH_FONT, GLYPH_ORIGIN and GLYPH_CONTROL from an aligned five-word record |
+| `gfx_glyph_cells(x, y, const uint32_t *cells, count)` | Copies `count` cells into map row `y` from column `x` |
+| `gfx_glyph_load(first, const uint8_t *bits, bytes)` | Copies `bytes` bytes of glyph rows into glyph RAM from glyph `first` |
+| `gfx_glyph_cell(glyph, fg, bg, transparent)` | Returns a packed cell word |
+
+**`Cons32GfxGlyphs`** holds `enabled` (0 or 1), `cell` (0 for 8 × 16, 1 for 8 × 8, 2 for 16 × 16,
+also named `CONS32_GFX_GLYPH_8X16`, `_8X8` and `_16X16`), `font` (0 to 4,095 glyphs) and signed
+`origin_x` and `origin_y` (−32768 to 32767). Like every glyph register, the values take effect at
+the next vertical blank.
+
+**Cells.** `x` is 0 to 127, `y` is 0 to 95 and `x + count` is at most 128, so a run never leaves
+its row. `cells` is an aligned RAM buffer of `count` words; a count of 0 writes nothing. The copy
+uses checked 32-word native moves, the block path of
+[ADR 0029](../../docs/adr/0029-fast-block-operations.md). The library does not inspect the words:
+callers keep reserved bits 31:29 zero, as `gfx_glyph_cell` does.
+
+**`gfx_glyph_cell`** packs `glyph & FFF`, `fg & FF` in bits 19:12, `bg & FF` in bits 27:20 and bit
+28 when `transparent` is nonzero.
+
+**Glyph RAM.** `first` counts glyphs of the cell size that GLYPH_CONTROL holds, 16, 8 or 32 bytes
+each, as GLYPH_FONT does. `first × size + bytes` is at most 32,768, so a load never wraps, and
+`bits` is a RAM buffer of `bytes` bytes at any alignment. Set the cell size with `gfx_glyphs`
+before loading glyphs for it.
+
+**Sessions.** `gfx_open` and `gfx_close` write 0 to GLYPH_CONTROL, so a session starts and ends
+with the plane disabled. The map and glyph RAM keep their contents. When a graphics owner ends
+without closing, the [kernel v6](kernel-v6.md#graphics-task-end) disables the plane.
+
+## Blitter bands and BlitWait
+
+LIBGFX splits every Blitter copy, keyed copy and fill it issues into bands of whole rows. Each
+band's BLIT_EDGES, `32 + 8 × H + 2 × T` by [peripherals v5](../devices/mmio-v5.md#admission-and-timing),
+is at most 32,768 edges, about 2 ms, which bounds the interrupt delay that a CPU access waiting on
+a Blitter lock can cause ([ADR 0030 §6](../../docs/adr/0030-glyph-plane.md#6-blitter-signalling)).
+The band height assumes `ceil((1 + W) / 2)` transfers per operand and row, so a full-width copy
+band is 15 rows and a full-width fill band 31 rows. A copy within one surface whose destination
+lies below its source runs its bands from the bottom up, so the result keeps pre-copy values.
+After a banded LIBGFX operation, BLIT_EDGES shows only the last band that was admitted.
+In the step interface each band is one step that admits one command, and a cancelled operation
+ends after its admitted band. The synchronous calls sleep in `BlitWait` between bands and while
+the Blitter is busy, instead of yielding in a loop.
+
+## Blitter v2
+
+The Blitter v2 calls of [ADR 0031 §7](../../docs/adr/0031-blitter-v2.md#7-software) are plain C
+over the [peripherals v11](../devices/mmio-v11.md) registers. Each needs an open session that is
+idle, as the drawing calls do, and returns `CONS32_DEVICE_INVALID` for an argument outside the
+ranges below, writing nothing.
+
+| Call | Effect |
+| --- | --- |
+| `gfx_blit_mode(logic)` | Sets the session's logic mode: `CONS32_GFX_REPLACE`, `_XOR`, `_AND` or `_OR` (0–3) |
+| `gfx_expand(x, y, handle, w, h, fg, bg)` | Draws `w × h` pixels of the 1-bit bitmap `handle` at `(x, y)` on the raster |
+| `gfx_queue_begin()` | Starts an empty queue |
+| `gfx_queue_add(const Cons32GfxBlit *blit, op)` | Adds an entry to it |
+| `gfx_queue_submit(flags)` | Starts the queue, at once or with `CONS32_GFX_AT_VBLANK` at the next vertical blank |
+| `gfx_region_set(index, const Cons32GfxRegion *r)` | Writes raster region `index`, 0–15 |
+
+**Logic modes.** Open sets replace. The mode applies to every pixel a drawing call writes, on
+every path, so a call's result never depends on which path draws it. The Blitter applies it to
+copies, keyed copies, fills, text, lines, expands and queued entries. Where the CPU draws instead,
+in direct sessions, for outline rectangles and for lines and expands the Blitter cannot take, it
+reads each destination byte and writes it back through the same function. Uploads, and the
+library's own glyph atlas, always store their bytes. In a buffered session every fill,
+`gfx_pixel`, `gfx_hline` and `gfx_vline` goes to the Blitter while the mode is not replace,
+whatever its size. XOR therefore rubber-bands on any path: a line or rectangle drawn twice in XOR
+leaves the raster as it was.
+
+**Bands in a logic mode.** A mode other than replace reads each destination transfer before it
+writes it, so the [band rule](#blitter-bands-and-blitwait) counts the destination twice: a
+full-width copy band is 10 rows and a full-width fill band 15. Every command, queued or not,
+stays within 32,768 edges.
+
+**Lines.** `gfx_line` uses START 5 in a `CONS32_GFX_BUFFERED_1024` session whose clip is the
+whole page, when the longer axis spans at most 29,663 pixels, so that the line's BLIT_EDGES,
+at most `32 + 29,664 + 3 × 1,024`, stays within a band. It is then one admitted command in the
+step interface. Otherwise the CPU steps the same rule in batches of 16 points, in the session's
+logic mode, so every path writes the same bytes.
+
+**Expand.** The bitmap holds 1-bit rows: bit 7 of each byte is the leftmost pixel, and a row of
+`w` pixels takes `ceil(w / 8)` bytes, which must fit the bitmap's width, with `h` at most its
+height. Upload it with `gfx_bitmap_upload` like any bitmap. Set bits draw `fg`, clear bits draw
+`bg`, and `bg = CONS32_GFX_TRANSPARENT` leaves them unchanged. The pixels are clipped to the
+session clip. A buffered session uses START 4 in bands, unless the clip cuts the left edge at a
+column that is not a multiple of 8 from `x` and is not the page's own left edge, which the
+Blitter cannot express; the CPU then draws, as it does in direct sessions.
+
+**The queue.** `gfx_queue_begin` reserves the descriptor area on the session's first call,
+returning `CONS32_DEVICE_NO_SPACE` when bitmaps fill scratch, waits for any queue still running,
+because the descriptor area is shared, and opens a queue of at most `CONS32_GFX_QUEUE_LIMIT` (256) descriptors. Each
+`gfx_queue_add` clips its entry and splits it into bands as the synchronous calls do, so one call
+may take several descriptors; it returns `CONS32_DEVICE_NO_SPACE`, adding nothing, when they do
+not all fit. The entry's logic mode is the session's mode when it is added. `op` is the START
+value, and the `Cons32GfxBlit` words mean:
+
+| `op` | Entry |
+| --- | --- |
+| `CONS32_GFX_QUEUE_COPY` (1) | A copy, as `gfx_blit` |
+| `CONS32_GFX_QUEUE_FILL` (2) | A fill of the destination rectangle in colour `key`; the source words are ignored |
+| `CONS32_GFX_QUEUE_KEY` (3) | A keyed copy, as `gfx_blit_key` |
+| `CONS32_GFX_QUEUE_EXPAND` (4) | An expand of bitmap `source` onto the raster at the destination point, with `fg` in `key` bits 7:0, `bg` in bits 15:8 and bit 16 for a transparent background. The source point must be (0, 0) |
+| `CONS32_GFX_QUEUE_LINE` (5) | A line on the raster from the destination point to the source point in colour `key` |
+
+Each queued command's BLIT_EDGES includes the 48 edges of its descriptor fetch, during which it
+holds no lock, so a queued line or band shows 48 more than the same START would; the 32,768-edge
+bound applies to the operation alone.
+
+An entry that names the raster needs a buffered session. A queued line needs the conditions
+under which `gfx_line` uses the Blitter, and a queued expand one the Blitter can express;
+otherwise the call returns `CONS32_DEVICE_INVALID`. `gfx_queue_submit` ends the chain and, once
+the Blitter and renderer are idle, writes BLIT_QUEUE_CONTROL and BLIT_QUEUE. It returns when the
+queue is accepted and does not wait for it. The queue holds BLIT_STATUS BUSY until its end, so
+`BlitWait` returns at the end of the whole queue, and every LIBGFX call that would touch the
+raster or the Blitter waits for it first. A queue started with `CONS32_GFX_AT_VBLANK` runs after
+that blank's flip, so it draws into the page the flip has freed. LIBGFX starts no scene while such
+a queue waits: `gfx_scene_submit` returns `CONS32_DEVICE_BUSY` while BLIT_STATUS BUSY is set,
+which includes a waiting queue. A program that drives the renderer's registers itself must not
+start it while a queue waits: if the renderer is busy when the queue admits its first entry, that
+entry is refused and the queue stops, which BLIT_QUEUE_STATUS shows. An empty queue submits
+nothing. `gfx_close`, and the kernel's task-end restore, cancel a queue that waits or runs.
+
+**Regions.** `Cons32GfxRegion` is an aligned record of eight words, `x`, `y`, `w`, `h`,
+`source_x`, `source_y`, `scroll_x` and `scroll_y`, each 0–65,535. The call writes ORIGIN, SIZE,
+SOURCE and SCROLL of region `index`, which take effect at the next vertical blank. A width or
+height of 0 disables the region. The region table is no Blitter operand, so the call also works
+while an operation is admitted. `gfx_open` and `gfx_close` reset the table: region 0 the
+1024 × 768 identity, regions 1–15 disabled.
+
+**Display-list helpers.** `cons32_copper_blitter.h` names the display Copper targets
+`CONS32_COPPER_GLYPH_CONTROL`, `_GLYPH_FONT`, `_GLYPH_ORIGIN` and `CONS32_COPPER_REGION(i, j)`,
+which `gfx_copper_move` accepts in the display domain under their v11 value rules.
+
 ## Progress and damage
 
 Long operations have synchronous calls and corresponding `*_begin` calls. A begin
@@ -159,7 +307,8 @@ progress between calls. It borrows input only within the current step. Each step
 touches at most 32 CPU pixels or input bytes per transfer batch, or submits a single
 Blitter command. A line batch advances at most 16 Bresenham points. Hardware completions and frame waits leave the task free to yield.
 The v5.0 synchronous wrapper yields between waits when interrupts are enabled.
-On the v5.1 profile it uses the kernel's `WaitFrame()` for frame hints. The step interface
+On the v5.1 profile it uses the kernel's `WaitFrame()` for frame hints and, from
+[kernel v6](kernel-v6.md), `BlitWait()` for Blitter hints. The step interface
 still returns hints to its caller, so a logical Lisp worker can wait without blocking the world.
 Cancel can
 discard unissued work immediately. An admitted blit or flip completes under its adopted
@@ -184,6 +333,13 @@ scene publication and Copper latch boundaries, malformed drafts and affine arith
 and masked-batch edge measurements. In the v5.0 kernel fixture, sampled scalar fill,
 line, copy, upload and atlas expansion calls take 3559, 8969, 9905, 4123 and 8334
 guest edges respectively. These samples include guest call overhead.
+The same target runs `tests/integration/graphics/glyphs.c`, which checks the glyph calls and their
+rejections, banded fills and overlapping full-page copies, `BlitWait` after an admitted band and
+the timer advancing during a full-page copy, then reads the cells through MCP `glyph_read` before
+and after the kernel's task-end restore. Its `tests/integration/graphics/queue.c` checks the
+Blitter v2 calls: logic modes over a full-page XOR fill, expand on both paths, lines that tie,
+regions, a full queue, and a vertical-blank queue of 50 icon copies and 20 lines that it waits
+for with `BlitWait`, then leaves samples of those pixels in glyph map row 10 for MCP `glyph_read`.
 `make test-libgfx-video` links a HolyC32 caller to the same library, compares the full
 monitor and SDL frames and checks five literal pixels after publication at blank 100.
 `make test-gfx-demos` compares the direct kernel guest to the raw indexed desktop

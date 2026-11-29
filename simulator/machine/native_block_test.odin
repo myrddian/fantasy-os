@@ -207,8 +207,10 @@ v5_1_block_underflow_and_opcode_alias :: proc(t: ^testing.T) {
 	testing.expect_value(t, system.ram[trap_pc + 1], 0)
 }
 
+// A bus error inside a chunk keeps the chunk-start operands. The fault address names the access
+// and the stores before it stand (ADR 0029).
 @(test)
-v5_1_block_reports_partial_bus_progress :: proc(t: ^testing.T) {
+v5_1_block_bus_error_keeps_chunk_operands :: proc(t: ^testing.T) {
 	system: Machine
 	if !testing.expect(t, init(&system)) {
 		return
@@ -230,6 +232,65 @@ v5_1_block_reports_partial_bus_progress :: proc(t: ^testing.T) {
 	expected.dsp -= 12
 	expected.fault_address = 0x01000000
 	expect_delivered(t, &system, state, expected)
-	expect_ram(t, &system, expected.dsp, {2, 0x01000000, BLOCK_BUFFER + 2})
+	expect_ram(t, &system, expected.dsp, {4, 0x00fffffe, BLOCK_BUFFER})
 	expect_ram(t, &system, BLOCK_BUFFER, {0xdead4433})
+}
+
+@(private = "file")
+Beside_Case :: struct {
+	opcode, offset, count: u32,
+	traps:                 bool,
+}
+
+// pad NOPs move the opcode to the other half of its word. A FILLW destination is offset from
+// the opcode's word.
+@(private = "file")
+expect_beside_opcode :: proc(t: ^testing.T, entry: Beside_Case, pad: int) {
+	system: Machine
+	if !testing.expect(t, init(&system)) {
+		return
+	}
+	defer destroy(&system)
+	b := Builder{}
+	install(&b)
+	for _ in 0..<pad {
+		op(&b, Opcode_Name(0x43))
+	}
+	block_pc := builder_pc(&b) + 18 // after three long LITs
+	dst := block_pc + entry.offset
+	if entry.opcode == 0x40 {
+		dst = (block_pc &~ 3) + entry.offset
+	}
+	emit_block(&b, dst, 0, entry.count, entry.opcode)
+	op(&b, .HALT)
+	halting_handler(&b)
+	state := run_native(t, &system, finish(&b))
+	if entry.traps {
+		expected := initial_frame(15, block_pc)
+		expected.dsp -= 12
+		expect_delivered(t, &system, state, expected)
+	} else {
+		testing.expect_value(t, state.phase, cpu.Phase.Halted)
+		testing.expect_value(t, state.native.tos, u32(0))
+	}
+}
+
+// The opcode's two bytes [P, P + 1] are protected exactly: a range that ends just before P, or
+// starts at P + 2, runs, and one that covers either byte is trap 15.
+@(test)
+block_destination_beside_the_opcode :: proc(t: ^testing.T) {
+	cases := [?]Beside_Case{
+		{0x3f, 1, 1, true},
+		{0x41, 1, 1, true},
+		{0x3f, neg(-3), 3, false},
+		{0x3f, neg(-3), 4, true},
+		{0x41, 2, 1, false},
+		{0x40, 0, 1, true},
+		{0x40, neg(-4), 1, false},
+	}
+	for entry in cases {
+		for pad in 0..<2 {
+			expect_beside_opcode(t, entry, pad)
+		}
+	}
 }

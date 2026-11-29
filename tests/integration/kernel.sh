@@ -66,7 +66,7 @@ jq -e -s '
         $l[0] == "boot: validating kernel image" and
         ($l[1] | test("^boot: relocating kernel to [0-9a-f]{8}$")) and
         ($l[2] | test("^CONS-32 kernel [0-9]+[.][0-9]+[.][0-9]+[+][0-9]+$")) and
-        $l[3:10] == ["boot: initializing memory and tasks (16 MiB RAM)",
+        $l[3:10] == ["boot: memory and tasks ready (16 MiB RAM)",
         "boot: mounting FAT-simple disk", "disk: not mounted, error -8",
         "boot: starting scheduler and console input", "boot: starting session",
         "session: cannot read /SYS/BOOT.CFG, error -8; running /BIN/SHELL",

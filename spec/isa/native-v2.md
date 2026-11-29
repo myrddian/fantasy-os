@@ -115,7 +115,7 @@ The CPU takes an interrupt only between native instructions ([processor v1](../m
 - **IRET.** It pops the saved NPC from the return stack (an empty return stack traps with reason 3 and changes nothing), sets IE to 1 and continues at that address. IE is set before the next boundary check, so a still-pending enabled source interrupts again before the interrupted instruction runs. A handler that does not acknowledge its source therefore never lets the task progress.
 - **EI and DI.** IE changes before the next boundary check. After `EI`, an interrupt can be taken before the next instruction, and after `DI` none can. An interrupt entered while the instruction at NPC is a `HALT` is taken, and `IRET` returns to the `HALT`.
 - **SETIVEC.** It stores the popped address in A13 with no check. A handler address of 0 is the same as no handler, so a handler cannot sit at address 0. The address is not readable by RDCTX.
-- **Transparency.** Between two native instructions the only live microcode state is the set of persistent scratchpad words in the [conventions](#scratchpad-conventions) below. Flags, the micro-return stack and every other scratchpad word are temporaries within one instruction. Interrupt entry changes none of the persistent words except through its return-stack push, so an interrupted program resumes exactly where it was.
+- **Transparency.** Between two native instructions the only live microcode state is the set of persistent scratchpad words in the [conventions](#scratchpad-conventions) below. Flags, the micro-return stack and every other scratchpad word are temporaries within one instruction. Interrupt entry changes none of the persistent words except through its return-stack push and, from native v6, by clearing A51, so an interrupted rectangle operation restarts from its descriptor ([native v6](native-v6.md#rectangle-operations)). An interrupted program therefore resumes exactly where it was.
 
 ## Context registers
 
@@ -155,6 +155,7 @@ The frame pointer and the handler address are microcode conventions, not CPU sta
 | A12 | FP, initially RS_BASE |
 | A13 | Interrupt handler address, initially 0 |
 | A14, A15, A16, A17 | Copies of DS_LIMIT, DS_BASE, RS_LIMIT and RS_BASE, which the hardware has as destinations but not as M sources. Init and `WRCTX` write each register and its copy together |
+| A51 | Native v6 only: the rectangle continuation marker ([native v6](native-v6.md#rectangle-operations)). Zero, or `D + 24` from a rectangle chunk end to its redispatch. Custom microcode leaves it zero |
 | M2 | The constant 2 |
 | M9 | Pair heap end, equal to A9 |
 | M10, M11, M12, M13, M14, M15 | The constants `80000000`, 24, 16, 8, 31 and 3, for sign flips and shift counts |

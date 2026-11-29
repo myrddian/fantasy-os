@@ -107,12 +107,27 @@ bool KeyAvail(void);
 int32_t GetEvent(void);
 bool EventAvail(void);
 
-/* Console output: the text screen's cells and cursor (spec/abi/kernel-v1.md#console-output).
- * Positions are a column x and a row y from 0, 0 at the top left. */
+/* Console output: the cells and cursor of the caller's console
+ * (spec/abi/kernel-v5.md#console-output). Positions are a column x and a row y from 0, 0 at the
+ * top left. */
 void ConGoto(int32_t x, int32_t y);
 void ConClear(void);
 void ConPutAt(int32_t x, int32_t y, uint8_t ch, uint8_t attr);
 void ConSize(int32_t *w, int32_t *h);
+int32_t ConWhere(int32_t *x, int32_t *y);
+
+/* The console calls (spec/abi/kernel-v5.md#the-console-calls). A console made by ConCreate
+ * belongs to the task that made it and is freed when that task ends. ConFree, ConPush, ConShow,
+ * ConPointer and ConChildren return -1 to a task that does not own the console; the system
+ * console, 1, belongs to no task, and any task may push to, show or opt in that one. */
+int32_t ConCreate(int32_t w, int32_t h);
+int32_t ConFree(int32_t id);
+int32_t ConChildren(int32_t id);
+int32_t ConCells(int32_t id, uint8_t *buf, uint32_t len);
+uint32_t ConChanged(int32_t id);
+int32_t ConPush(int32_t id, uint32_t event);
+int32_t ConShow(int32_t id);
+int32_t ConPointer(int32_t id, int32_t on);
 
 /* What MemInfo copies: the page pool in pages, its largest free run and the pages that hold code
  * blocks, and the system heap in bytes (spec/abi/kernel-v2.md#memory-queries). */
@@ -218,6 +233,10 @@ int32_t SleepUntil(uint32_t deadline);
 uint32_t WaitFrame(void);
 int32_t SoundWait(uint32_t mask);
 #endif
+
+/* Exports on kernel ABI v6 (spec/abi/kernel-v6.md). BlitWait returns 0 once the Blitter is
+ * idle, sleeping the caller until its completion interrupt meanwhile. */
+int32_t BlitWait(void);
 
 /* The session program that /SYS/BOOT.CFG names (spec/abi/kernel-v1.md#session). */
 const char *SessionPath(void);

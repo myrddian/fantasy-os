@@ -37,6 +37,13 @@ static bool move_value_valid(bool display, uint32_t target, uint32_t value)
     if (target <= VIDEO_DISPLAY_KEY - VIDEO_DISPLAY_CONTROL) {
         return video_word_valid((enum video_word)(VIDEO_DISPLAY_CONTROL + target), value);
     }
+    if (target - VIDEO_COPPER_GLYPH < VIDEO_COPPER_GLYPH_TARGETS) {
+        uint32_t index = VIDEO_DISPLAY_GLYPH_CONTROL + target - VIDEO_COPPER_GLYPH;
+        return video_word_valid((enum video_word)index, value);
+    }
+    if (target - VIDEO_COPPER_REGION < VIDEO_COPPER_REGION_TARGETS) {
+        return true; /* Every region word is a valid value, as for the registers. */
+    }
     return target >= VIDEO_COPPER_RASTER_PALETTE && target < VIDEO_COPPER_SCENE_PALETTE + 256 &&
            value <= UINT32_C(0xffffff);
 }

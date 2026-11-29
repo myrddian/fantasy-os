@@ -20,6 +20,18 @@ static bool move_valid(uint32_t line, uint32_t target, uint32_t value)
         return (target != CONS32_COPPER_PRESENT_CONTROL || value <= 3u) &&
                (target != CONS32_COPPER_PRESENT_KEY || value <= 255u);
     }
+    /* Peripherals v11: the glyph registers obey their bus value rules, and region words take
+     * every value. */
+    if (target == CONS32_COPPER_GLYPH_CONTROL) {
+        return value <= 5u;
+    }
+    if (target == CONS32_COPPER_GLYPH_FONT) {
+        return value <= 0xfffu;
+    }
+    if (target == CONS32_COPPER_GLYPH_ORIGIN ||
+        (target >= CONS32_COPPER_REGION(0, 0) && target <= CONS32_COPPER_REGION(15, 3))) {
+        return true;
+    }
     return target >= CONS32_COPPER_RASTER_RGB(0) && target <= CONS32_COPPER_SCENE_RGB(255) &&
            value <= 0xffffffu;
 }

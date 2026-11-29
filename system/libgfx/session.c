@@ -20,6 +20,8 @@ static void restore_controls(void)
     *CONS32_PRESENT_CLIP_ORIGIN = gfx_state.saved.clip_origin;
     *CONS32_PRESENT_CLIP_SIZE = gfx_state.saved.clip_size;
     *CONS32_PRESENT_KEY = gfx_state.saved.key;
+    *CONS32_GLYPH_CONTROL = 0;
+    gfx_regions_reset();
     *CONS32_VIDEO_RASTER = gfx_state.saved.raster;
     *CONS32_MODE = gfx_state.saved.mode;
 }
@@ -94,6 +96,8 @@ static Cons32DeviceStatus open_step(void)
         *CONS32_VIDEO_RASTER = gfx_state.raster;
         *CONS32_MODE = gfx_state.mode;
         *CONS32_PRESENT_CONTROL = 0;
+        *CONS32_GLYPH_CONTROL = 0;
+        gfx_regions_reset();
         *CONS32_RASTER_BUFFER_CONTROL = gfx_state.route;
         job->epoch = *CONS32_VIDEO_FRAME;
         job->phase = 1;
@@ -112,6 +116,9 @@ static Cons32DeviceStatus open_step(void)
     gfx_damage_reset();
     gfx_copper_reset();
     gfx_scene_reset();
+    gfx_state.logic = CONS32_GFX_REPLACE;
+    gfx_state.queue_open = false;
+    gfx_state.queue_handle = 0;
     gfx_state.opened = true;
     return CONS32_DEVICE_OK;
 }

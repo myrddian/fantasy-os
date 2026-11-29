@@ -40,6 +40,11 @@
 #define CONS32_COPPER_PRESENT_CLIP_ORIGIN 0x002u
 #define CONS32_COPPER_PRESENT_CLIP_SIZE 0x003u
 #define CONS32_COPPER_PRESENT_KEY 0x004u
+/* Display targets of peripherals v11: the glyph registers and region i, word j. */
+#define CONS32_COPPER_GLYPH_CONTROL 0x005u
+#define CONS32_COPPER_GLYPH_FONT 0x006u
+#define CONS32_COPPER_GLYPH_ORIGIN 0x007u
+#define CONS32_COPPER_REGION(i, j) (0x040u + 4u * (uint32_t)(i) + (uint32_t)(j))
 #define CONS32_COPPER_RASTER_RGB(index) (0x100u + (uint32_t)(index))
 #define CONS32_COPPER_SCENE_RGB(index) (0x200u + (uint32_t)(index))
 
@@ -63,5 +68,24 @@
 #define CONS32_BLIT_COPY 1u
 #define CONS32_BLIT_FILL 2u
 #define CONS32_BLIT_COLOR_KEY 3u
+#define CONS32_BLIT_EXPAND 4u
+#define CONS32_BLIT_LINE 5u
+
+/* Blitter v2 and the raster regions (peripherals v11). */
+#define CONS32_BLIT_MODE ((volatile uint32_t *)0xF005C100)
+#define CONS32_BLIT_END_XY ((volatile uint32_t *)0xF005C104)
+#define CONS32_BLIT_QUEUE ((volatile uint32_t *)0xF005C108)
+#define CONS32_BLIT_QUEUE_CONTROL ((volatile uint32_t *)0xF005C10C)
+#define CONS32_BLIT_QUEUE_STATUS ((const volatile uint32_t *)0xF005C110)
+#define CONS32_REGION(i, j)                                                                        \
+    ((volatile uint32_t *)(0xF005C200u + 16u * (uint32_t)(i) + 4u * (uint32_t)(j)))
+
+#define CONS32_BLIT_TRANSPARENT 0x10000u
+#define CONS32_BLIT_BACKGROUND(index) ((uint32_t)(index) << 8)
+#define CONS32_QUEUE_AT_VBLANK 1u
+#define CONS32_QUEUE_RUNNING 1u
+#define CONS32_QUEUE_RESULT(status) (((uint32_t)(status) >> 4) & 15u)
+#define CONS32_QUEUE_COUNT(status) ((uint32_t)(status) >> 16)
+#define CONS32_REGION_COUNT 16u
 
 #endif

@@ -10,6 +10,7 @@ import "cons32:simulator/machine"
 WARMUP :: 360
 SAMPLES :: 120
 PANEL_FLIPS :: 0x0b8
+TRACE_EDGES :: 8_000_000 // 30 frames, traced edge by edge when CONS32_BUS_IDLE_RUNS is set
 
 main :: proc() {
 	if len(os.args) != 4 {
@@ -32,14 +33,15 @@ main :: proc() {
 		os.exit(2)
 	}
 	defer delete(image)
-	soccer := benchmark("Robo-Soccer duel", image, os.args[2], false, minimum)
-	panel := benchmark("1024 x 768 panel", image, os.args[3], true, minimum)
+	trace := os.get_env("CONS32_BUS_IDLE_RUNS", context.temp_allocator) != ""
+	soccer := benchmark("Robo-Soccer duel", image, os.args[2], false, minimum, trace)
+	panel := benchmark("1024 x 768 panel", image, os.args[3], true, minimum, trace)
 	if !soccer || !panel {
 		os.exit(1)
 	}
 }
 
-benchmark :: proc(label: string, image: []byte, disk: string, panel: bool, minimum: int) -> bool {
+benchmark :: proc(label: string, image: []byte, disk: string, panel: bool, minimum: int, trace: bool) -> bool {
 	system: machine.Machine
 	if !machine.init(&system) {
 		fmt.eprintln("Could not initialize the benchmark machine")
@@ -57,6 +59,7 @@ benchmark :: proc(label: string, image: []byte, disk: string, panel: bool, minim
 	}
 	before, _ := machine.video_peek(&system, machine.VIDEO_PUBLISHED_OFFSET)
 	samples: [SAMPLES]time.Duration
+	idle_before := machine.bus_idle(&system)
 	clocks: u64
 	total: time.Duration
 	for &sample in samples {
@@ -70,6 +73,7 @@ benchmark :: proc(label: string, image: []byte, disk: string, panel: bool, minim
 		clocks += result.clocks
 		total += sample
 	}
+	idle := machine.bus_idle_since(machine.bus_idle(&system), idle_before)
 	if !verify_workload(&system, panel, before) {
 		fmt.eprintfln("%s did not publish the expected output", label)
 		return false
@@ -78,6 +82,13 @@ benchmark :: proc(label: string, image: []byte, disk: string, panel: bool, minim
 	mhz := f64(clocks) / time.duration_seconds(total) / 1_000_000
 	p99 := time.duration_seconds(samples[(99 * SAMPLES + 99) / 100 - 1]) * 1_000
 	fmt.printfln("%s | %d edges | %.2f MHz | %.2f ms p99", label, clocks, mhz, p99)
+	fmt.printfln("%s bus | %s", label, machine.bus_idle_text(idle))
+	if trace {
+		runs: machine.Idle_Trace
+		machine.trace_bus_idle(&system, &runs, TRACE_EDGES)
+		machine.close_idle_trace(&runs)
+		machine.print_idle_trace(label, runs)
+	}
 	if mhz < f64(minimum) {
 		fmt.eprintfln("%s fell below %d MHz", label, minimum)
 		return false

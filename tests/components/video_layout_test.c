@@ -23,8 +23,11 @@ static void layout_constants(void)
     assert(CONS32_RASTER_640_PAGE1_OFFSET == 38329216);
     assert(CONS32_RASTER_1024_PAGE0_OFFSET == 38636416);
     assert(CONS32_RASTER_1024_PAGE1_OFFSET == 39422848);
-    assert(CONS32_DEVICE_BYTES == 40209280);
-    assert(cons32_cpu_abi_version() == 16);
+    assert(CONS32_GLYPH_MAP_OFFSET == 40209280);
+    assert(CONS32_GLYPH_RAM_OFFSET == 40258432);
+    assert(CONS32_REGION_OFFSET == 40291200);
+    assert(CONS32_DEVICE_BYTES == 40291712);
+    assert(cons32_cpu_abi_version() == 18);
 }
 
 static void video_reset_values(uint8_t *state)
@@ -61,18 +64,29 @@ static void video_reset_clears_vram(uint8_t *state)
     for (uint32_t i = CONS32_HIRES_OFFSET; i < CONS32_SCENE_PALETTE_OFFSET; i++) {
         assert(state[i] == 0);
     }
-    for (uint32_t i = CONS32_SCENE_OFFSET; i < CONS32_DEVICE_BYTES; i++) {
+    for (uint32_t i = CONS32_SCENE_OFFSET; i < CONS32_GLYPH_RAM_OFFSET; i++) {
         assert(state[i] == 0);
+    }
+    /* Glyph RAM resets to the boot font, which Font RAM also holds, and zero above it. */
+    assert(memcmp(state + CONS32_GLYPH_RAM_OFFSET, state + CONS32_FONT_OFFSET,
+                  CONS32_FONT_BYTES) == 0);
+    for (uint32_t i = CONS32_GLYPH_RAM_OFFSET + CONS32_FONT_BYTES; i < CONS32_REGION_OFFSET; i++) {
+        assert(state[i] == 0);
+    }
+    /* Region 0's size word, working and latched, is 1024 x 768, and the rest of the table 0. */
+    for (uint32_t i = 0; i < CONS32_REGION_BYTES; i += 4) {
+        uint32_t expected = i == 4 || i == 260 ? 0x03000400 : 0;
+        assert(le_read(state + CONS32_REGION_OFFSET + i) == expected);
     }
     assert(state[disk] == 0x5a);
     assert(state[sample] == 0xa5);
 }
 
-static void irq_enable_seven_bits(uint8_t *state)
+static void irq_enable_eight_bits(uint8_t *state)
 {
     uint32_t enable = 0xf005a004;
     assert(cons32_devices_bus(state, CONS32_BUS_WRITE, enable, 0xffffffe5, 15) == CONS32_BUS_READY);
-    assert(cons32_devices_bus(state, CONS32_BUS_READ, enable, 0, 15) == (CONS32_BUS_READY | 0x65));
+    assert(cons32_devices_bus(state, CONS32_BUS_READ, enable, 0, 15) == (CONS32_BUS_READY | 0xe5));
 }
 
 static void video_word_validation(uint8_t *state)
@@ -83,6 +97,8 @@ static void video_word_validation(uint8_t *state)
     } invalid[] = {
         {VIDEO_SCENE_SIZE, 0x01e00281},    {VIDEO_BG1_CONTROL, 0x30},     {VIDEO_DISPLAY_KEY, 256},
         {VIDEO_SPRITE_RESULT, 0x00100071}, {VIDEO_ACCUMULATOR, 16000000}, {(enum video_word)63, 1},
+        {VIDEO_GLYPH_CONTROL, 7},          {VIDEO_DISPLAY_GLYPH_CONTROL, 8},
+        {VIDEO_GLYPH_FONT, 0x1000},        {VIDEO_DISPLAY_GLYPH_FONT, 0x1000},
     };
     for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++) {
         enum video_word word = invalid[i].word;
@@ -101,7 +117,7 @@ void test_video_layout(void)
     assert(state != NULL);
     video_reset_values(state);
     video_reset_clears_vram(state);
-    irq_enable_seven_bits(state);
+    irq_enable_eight_bits(state);
     video_word_validation(state);
     free(state);
 }

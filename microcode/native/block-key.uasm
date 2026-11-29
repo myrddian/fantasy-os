@@ -1,0 +1,89 @@
+; MOVEK, `desc → result`: a byte rectangle copy that skips source bytes equal to the key in
+; bits 7:0 of word 7. The registers are those of block-rect-entry.uasm, with A45 the key. A chunk
+; is 64 bytes, or 8 rows of a rectangle narrower than 8 bytes. The loops follow
+; block-rect-copy.uasm. A skipped byte stores nothing, so it needs no reply test.
+.traps trap_
+
+op_movek:
+    SUB A51 M11 -> M7 FLAGS                     ; C: a marker A51 = D + 24 is set
+    SUB TOS M7 FLAGS IF NC JMP rect_movek_full   ; Z: it marks this descriptor's chunk end
+    PASS_M A0 ZERO -> A51 IF Z JMP rect_movek_chunk
+rect_movek_full:
+    EXTRACT A0 TOS 0 2 FLAGS CALL rect_descriptor
+    PASS_L A32 ZERO -> A24 LOAD                 ; 1 source
+    ADD A32 M13 -> A34 LOAD                     ; 3 source stride
+    SUB A34 M5 -> A46 FLAGS                     ; NC: the stride is below the width
+    ADD A32 M11 -> M7 LOAD IF NC TRAP 15        ; 7 key
+    EXTRACT A0 M7 0 8 -> A45
+    SUB A46 M3 -> A46                           ; A46 = source − destination stride
+    EXTRACT A0 M5 3 29 FLAGS                    ; Z: narrower than 8 bytes
+    DEPOSIT A0 ONE 6 1 -> A52 IF Z CALL rect_key_narrow   ; 64 bytes a chunk
+    PASS_M A0 ONE -> A49                        ; bytes
+    OR A33 M4 -> M7
+    OR A34 M7 -> M7
+    EXTRACT A0 M7 16 16 FLAGS CALL rect_copy_bounds   ; NZ: a product may need 33 bits
+    SHR A52 M2 -> A41 JMP rect_movek_first                ; the first chunk is a quarter of one
+rect_movek_chunk:
+    PASS_L A52 ZERO -> A41
+rect_movek_first:
+    PASS_L A49 ZERO -> M4 CALL rect_segment
+    DISPATCH M4 0 5 0x1a0
+
+; A narrow chunk ends after 8 rows, so its row steps keep the span between interrupt points
+; within that of the line operations.
+rect_key_narrow:
+    SHL A39 M15 -> A52 RET
+
+rect_key_next:
+    ADD A23 ONE -> A23 CALL rect_copy_next
+rect_key:
+    ADD A23 M6 -> M5 LOADB
+rect_key_loaded:
+    XOR A45 M5 FLAGS                            ; Z: the key
+    SUB A30 ONE -> A30 FLAGS IF Z JMP rect_key_skip
+    PASS_L A23 M5 STOREB IF Z JMP rect_key_next
+    ADD A23 ONE -> A23
+    ADD A23 M6 -> M5 LOADB JMP rect_key_loaded
+rect_key_skip:
+    ADD A23 ONE -> A23 IF Z CALL rect_copy_next
+    ADD A23 M6 -> M5 LOADB JMP rect_key_loaded
+
+rect_key_out_end:
+    PASS_M A18 CTX FLAGS
+    ADD A23 ONE -> A23 CALL rect_copy_next
+rect_key_out:
+    ADD A23 M6 -> M5 LOADB
+rect_key_out_loaded:
+    XOR A45 M5 FLAGS
+    SUB A30 ONE -> A30 FLAGS IF Z JMP rect_key_out_skip
+    PASS_L A23 M5 STOREB IF Z JMP rect_key_out_end
+    PASS_M A18 CTX FLAGS
+    ADD A23 ONE -> A23 IF NZ JMP rect_refused
+    ADD A23 M6 -> M5 LOADB JMP rect_key_out_loaded
+rect_key_out_skip:
+    ADD A23 ONE -> A23 IF Z CALL rect_copy_next
+    ADD A23 M6 -> M5 LOADB JMP rect_key_out_loaded
+
+; A refused load is counted as the unit it was for.
+rect_key_in_end:
+    PASS_M A18 CTX FLAGS
+    ADD A23 ONE -> A23 CALL rect_copy_next
+rect_key_in:
+    ADD A23 M6 -> M5 LOADB
+rect_key_in_loaded:
+    PASS_M A18 CTX FLAGS
+    XOR A45 M5 FLAGS IF NZ JMP rect_refused_load
+    SUB A30 ONE -> A30 FLAGS IF Z JMP rect_key_in_skip
+    PASS_L A23 M5 STOREB IF Z JMP rect_key_in_end
+    PASS_M A18 CTX FLAGS
+    ADD A23 ONE -> A23 IF NZ JMP rect_refused
+    ADD A23 M6 -> M5 LOADB JMP rect_key_in_loaded
+rect_key_in_skip:
+    ADD A23 ONE -> A23 IF Z CALL rect_copy_next
+    ADD A23 M6 -> M5 LOADB JMP rect_key_in_loaded
+
+.dispatch 0x48 op_movek
+.dispatch 0x1a1 rect_key
+.dispatch 0x1a9 rect_key_out
+.dispatch 0x1b1 rect_key_in
+.dispatch 0x1b9 rect_key_in

@@ -159,6 +159,7 @@ LispValue lisp_integer_op(LispWorld *world, const char *name, LispValue argument
 LispValue lisp_list_op(LispWorld *world, const char *name, LispValue arguments);
 LispValue lisp_sequence_op(LispWorld *world, const char *name, LispValue arguments);
 LispValue lisp_sequence_range(LispWorld *, const char *, LispValue);
+LispValue lisp_byte_rect(LispWorld *, const char *, LispValue);
 LispValue lisp_vector(LispWorld *world, LispValue elements);
 bool lisp_eql(LispWorld *, LispValue, LispValue);
 bool lisp_equal(LispWorld *, LispValue, LispValue);

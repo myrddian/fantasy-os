@@ -80,30 +80,41 @@ GfxOperand gfx_operand(const GfxSurface *surface, int32_t x, int32_t y)
     return operand;
 }
 
-Cons32DeviceStatus gfx_start_blit(uint32_t operation, const GfxOperand *source,
-                                  const GfxOperand *destination, uint32_t size, uint32_t color)
+Cons32DeviceStatus gfx_start_command(const GfxCommand *command)
 {
     Cons32DeviceStatus status = gfx_guard(true);
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
 
-    if (source) {
-        *CONS32_BLIT_SRC = source->base;
-        *CONS32_BLIT_SRC_XY = source->xy;
-        *CONS32_BLIT_SRC_STRIDE = source->stride;
+    if (command->operation != CONS32_BLIT_FILL && command->operation != CONS32_BLIT_LINE) {
+        *CONS32_BLIT_SRC = command->source.base;
+        *CONS32_BLIT_SRC_XY = command->source.xy;
+        *CONS32_BLIT_SRC_STRIDE = command->source.stride;
     }
-    *CONS32_BLIT_DST = destination->base;
-    *CONS32_BLIT_DST_XY = destination->xy;
-    *CONS32_BLIT_DST_STRIDE = destination->stride;
-    *CONS32_BLIT_SIZE = size;
-    *CONS32_BLIT_COLOR = color;
-    *CONS32_BLIT_START = operation;
+    *CONS32_BLIT_DST = command->destination.base;
+    *CONS32_BLIT_DST_XY = command->destination.xy;
+    *CONS32_BLIT_DST_STRIDE = command->destination.stride;
+    *CONS32_BLIT_SIZE = command->size;
+    *CONS32_BLIT_COLOR = command->color;
+    *CONS32_BLIT_MODE = command->mode;
+    *CONS32_BLIT_END_XY = command->end;
+    *CONS32_BLIT_START = command->operation;
     if (CONS32_BLIT_RESULT(*CONS32_BLIT_STATUS) != 0) {
         return CONS32_DEVICE_CONFLICT;
     }
-
     return CONS32_DEVICE_OK;
+}
+
+/* Copy, fill and key copy in the session's logic mode. */
+Cons32DeviceStatus gfx_start_blit(uint32_t operation, const GfxOperand *source,
+                                  const GfxOperand *destination, uint32_t size, uint32_t color)
+{
+    GfxCommand command = {{0, 0, 0}, *destination, size, color, gfx_state.logic, 0, operation};
+    if (source) {
+        command.source = *source;
+    }
+    return gfx_start_command(&command);
 }
 
 Cons32DeviceStatus gfx_issue_blit(uint32_t operation, const GfxOperand *source,

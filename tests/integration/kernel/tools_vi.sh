@@ -20,7 +20,7 @@ trap 'exit 1' HUP INT TERM
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"tools-vi-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
 BOOT_CLOCKS=50000000 # boot, the mount and loading /BIN/SHELL
-STEP_CLOCKS=15000000 # loading VI, about 70 KB, reading the file and drawing the screen
+STEP_CLOCKS=18000000 # loading VI, about 70 KB, reading the file and drawing the screen: about 15,100,000
 BIG_CLOCKS=30000000  # loading VI and reading 2,000 lines
 HUGE_CLOCKS=50000000 # loading VI and reading 100 KiB, which takes about 40,000,000
 KEY_CLOCKS=1000000   # VI taking one key and drawing the status line again

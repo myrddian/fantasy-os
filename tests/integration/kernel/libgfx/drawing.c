@@ -64,6 +64,41 @@ static int32_t overlap(void)
     return 0;
 }
 
+/* A direct session's CPU paths apply the logic mode (ruling B-R18): XOR fills, copies, keyed
+ * copies, lines and outlines change the pixels once and restore them when drawn again. */
+static int32_t direct_logic(void)
+{
+    Cons32GfxBlit copy = {0, 0, 0, 100, 20, 110, 8, 1, 0};
+    OK(gfx_fill(0, 100, 40, 20, 0x30));
+    PIXEL_640(3, 100) = 0x0C;
+    OK(gfx_blit_mode(CONS32_GFX_XOR));
+    for (uint32_t pass = 0; pass < 2u; ++pass) {
+        OK(gfx_fill(4, 104, 9, 3, 0x0F));
+        OK(gfx_blit(&copy));
+        copy.key = 0x30;
+        OK(gfx_blit_key(&copy));
+        copy.key = 0;
+        OK(gfx_line(0, 115, 20, 119, 0x03));
+        OK(gfx_rect(25, 101, 10, 8, 0xC0));
+        if (pass == 0) {
+            CHECK(PIXEL_640(4, 104) == 0x3F && PIXEL_640(12, 106) == 0x3F);
+            CHECK(PIXEL_640(13, 106) == 0x30);
+            /* The copy XORs 0x30 to 0; the keyed copy then XORs back only the unkeyed 0x0C. */
+            CHECK(PIXEL_640(20, 110) == 0 && PIXEL_640(23, 110) == 0x30);
+            CHECK(PIXEL_640(0, 115) == 0x33 && PIXEL_640(20, 119) == 0x33);
+            CHECK(PIXEL_640(25, 101) == 0xF0 && PIXEL_640(34, 108) == 0xF0);
+            CHECK(PIXEL_640(30, 104) == 0x30);
+        }
+    }
+    OK(gfx_blit_mode(CONS32_GFX_REPLACE));
+    for (uint32_t y = 100; y < 120; ++y) {
+        for (uint32_t x = 0; x < 40; ++x) {
+            CHECK(PIXEL_640(x, y) == (x == 3 && y == 100 ? 0x0C : 0x30));
+        }
+    }
+    return 0;
+}
+
 int32_t probe_drawing(void)
 {
     OK(gfx_open(CONS32_GFX_DIRECT_640, 0));
@@ -87,6 +122,10 @@ int32_t probe_drawing(void)
         return result;
     }
     result = overlap();
+    if (result) {
+        return result;
+    }
+    result = direct_logic();
     if (result) {
         return result;
     }

@@ -38,6 +38,9 @@ static const Intrinsic c_builtins[] = {
      {ARG_BYTE_DST, ARG_UINT, ARG_UINT}, CONS32_ISA_V6},
     {"__builtin_outw", ND_NATIVE, OP_OUTW, 3, ty_uint,
      {ARG_WORD_DST, ARG_RAM_WORDS, ARG_UINT}, CONS32_ISA_V6},
+    {"__builtin_mover", ND_NATIVE, OP_MOVER, 1, ty_uint, {ARG_DESCRIPTOR, ARG_INT}, CONS32_ISA_V6},
+    {"__builtin_fillr", ND_NATIVE, OP_FILLR, 1, ty_uint, {ARG_DESCRIPTOR, ARG_INT}, CONS32_ISA_V6},
+    {"__builtin_movek", ND_NATIVE, OP_MOVEK, 1, ty_uint, {ARG_DESCRIPTOR, ARG_INT}, CONS32_ISA_V6},
     {"__builtin_mmio_read32", ND_NATIVE, OP_LOAD, 2, ty_uint,
      {ARG_WORD_SRC, ARG_WORD_PTR}, CONS32_ISA_V6},
     {"__builtin_mmio_write32", ND_NATIVE, OP_STORE, 2, ty_uint,
@@ -64,6 +67,7 @@ static Type *arg_type(Parser *ps, ArgKind kind)
     case ARG_RAM_WORDS: return pointer_arg(ps, ty_uint, 1, 0);
     case ARG_BYTE_SRC: return pointer_arg(ps, ty_uchar, 1, 1);
     case ARG_BYTE_DST: return pointer_arg(ps, ty_uchar, 0, 1);
+    case ARG_DESCRIPTOR: return type_pointer(ps->arena, ty_void);
     default: break;
     }
     ft = type_function(ps->arena, ty_void);

@@ -2,6 +2,7 @@
 
 #include "video_blit.h"
 #include "video_raster.h"
+#include "video_regions.h"
 
 #include <string.h>
 
@@ -20,6 +21,8 @@ void video_reset(uint8_t *state)
     video_write(state, VIDEO_FRONT_SIZE, scene_size);
     palette_reset(state + CONS32_SCENE_PALETTE_OFFSET);
     palette_reset(state + CONS32_SCENE_PALETTE_OFFSET + VIDEO_PALETTE_BYTES);
+    cons32_video_glyph_reset(state);
+    video_region_reset(state);
 }
 
 uint32_t video_render_edges(uint32_t background_samples, uint32_t sprite_samples)
@@ -75,6 +78,8 @@ static void vertical_blank(uint8_t *state)
     video_write(state, VIDEO_DISPLAY_CLIP_ORIGIN, video_read(state, VIDEO_CLIP_ORIGIN));
     video_write(state, VIDEO_DISPLAY_CLIP_SIZE, video_read(state, VIDEO_CLIP_SIZE));
     video_write(state, VIDEO_DISPLAY_KEY, video_read(state, VIDEO_PRESENT_KEY));
+    video_glyph_vblank(state);
+    video_region_vblank(state);
 
     uint8_t *palette = state + CONS32_SCENE_PALETTE_OFFSET;
     memcpy(palette + VIDEO_PALETTE_BYTES, palette, VIDEO_PALETTE_BYTES);
@@ -88,6 +93,8 @@ static void vertical_blank(uint8_t *state)
     }
 
     video_raster_vblank(state);
+    /* A queue waiting for this vertical blank starts after the flips (peripherals v11). */
+    video_blit_queue_vblank(state);
     video_write(state, VIDEO_FRAME, video_read(state, VIDEO_FRAME) + 1);
     irq_raise(state, IRQ_VBLANK);
 }

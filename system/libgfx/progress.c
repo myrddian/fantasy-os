@@ -51,8 +51,7 @@ static Cons32GfxProgress progress(void)
         next.offset = gfx_upload_offset();
         next.length = gfx_upload_length();
     }
-    if (!job->cancel && (job->kind == GFX_TEXT || job->kind == GFX_PANE_TEXT) && job->phase == 1u &&
-        job->index < job->length) {
+    if (!job->cancel && job->kind == GFX_TEXT && job->phase == 1u && job->index < job->length) {
         next.offset = job->index;
         next.length = 1;
     }
@@ -86,9 +85,8 @@ static Cons32DeviceStatus advance(const uint8_t *slice)
     case GFX_BLIT:
         return gfx_blit_step();
     case GFX_TEXT:
-        return gfx_text_step(slice);
-    case GFX_PANE_TEXT:
-        return gfx_pane_text_step(slice);
+        /* gfx_text_step, or a pane session's own step, set at open: no per-step check. */
+        return gfx_state.text_step(slice);
     case GFX_COPPER:
         return gfx_copper_step();
     }

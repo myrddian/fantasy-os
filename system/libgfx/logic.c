@@ -28,41 +28,29 @@ void gfx_plot(uint32_t address, uint32_t value)
     *pixel = (uint8_t)gfx_logic(*pixel, value);
 }
 
-/* Applies `op` (^=, &= or |=) with word to the words from pixels to end, eight a pass: a loop
- * pass costs about as much as several stores, so unrolling it is most of the speed. */
-#define WORDS_LOGIC(op)                                                                          \
-    do {                                                                                         \
-        for (; end - pixels >= 8; pixels += 8) {                                                 \
-            pixels[0] op word;                                                                   \
-            pixels[1] op word;                                                                   \
-            pixels[2] op word;                                                                   \
-            pixels[3] op word;                                                                   \
-            pixels[4] op word;                                                                   \
-            pixels[5] op word;                                                                   \
-            pixels[6] op word;                                                                   \
-            pixels[7] op word;                                                                   \
-        }                                                                                        \
-        for (; pixels != end; ++pixels) {                                                        \
-            *pixels op word;                                                                     \
-        }                                                                                        \
-    } while (0)
-
-/* Whole words of a span in a logic mode, with the mode chosen once for the run. */
+/* Whole words of a span in a logic mode, with the mode chosen once for the run. XOR, the mode
+ * that rubber-banding uses, is unrolled four words a pass, since a loop pass costs about as much
+ * as several stores; AND and OR keep a plain loop, which keeps the library small (every byte of
+ * it costs a program's load). The caller never passes replace. */
 static void words_logic(volatile uint32_t *pixels, uint32_t count, uint32_t word)
 {
     volatile uint32_t *end = pixels + count;
-    switch (gfx_state.logic) {
-    case CONS32_GFX_XOR:
-        WORDS_LOGIC(^=);
-        return;
-    case CONS32_GFX_AND:
-        WORDS_LOGIC(&=);
-        return;
-    case CONS32_GFX_OR:
-        WORDS_LOGIC(|=);
+    if (gfx_state.logic == CONS32_GFX_XOR) {
+        for (; end - pixels >= 4; pixels += 4) {
+            pixels[0] ^= word;
+            pixels[1] ^= word;
+            pixels[2] ^= word;
+            pixels[3] ^= word;
+        }
+        for (; pixels != end; ++pixels) {
+            *pixels ^= word;
+        }
         return;
     }
-    WORDS_LOGIC(=);
+    bool masking = gfx_state.logic == CONS32_GFX_AND;
+    for (; pixels != end; ++pixels) {
+        *pixels = masking ? *pixels & word : *pixels | word;
+    }
 }
 
 /* A span in a logic mode: bytes to a word boundary, then whole words, then the tail. */

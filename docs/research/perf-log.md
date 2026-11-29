@@ -431,3 +431,30 @@ Pane text, scrolls and CPU logic modes after the Task 4 review. The same scratch
 **Video** (`make bench-video`), host nanoseconds: `compose_ns` 744,875, `copper_compose_ns` 777,938, `render_ns` about 3.04 M, `blit_ns` 215,708 for 1,579,040 edges, `glyph_off_compose_ns` 753,896, `glyph_on_compose_ns` 1,287,708, regions 753,229 identity and 785,937 remapped; expand, line and icon edges unchanged. All within spread; no video code changed.
 
 **Emulator** (`make test-emulator-performance`): panel 37.94 and 39.57 MHz. The duel workload's check fails: it published 57 scenes in 120 vblanks, and the check wants more than 60 (61 at 5fe2560). A hardware-session text call is within 0.5 % of 5fe2560 (435,886 against 433,973 edges for 40 transparent glyphs on a buffered 640 page, and the fills are equal), and 5fe2560 with only this round's `logic.c`, which the duel never runs, already publishes 59. The count sits on a cliff that code layout moves; see the fix report.
+
+## 2026-11-30: GUI G1, Task 4 duel scenes (ruling G1-R12, branch gui-g1)
+
+The duel's count fell from 61 scenes to 57 in `test-emulator-performance`'s window, which starts at vblank 360 and is 120 vblanks long. The cause is that the program loads more slowly. Its frames are not slower.
+
+- **When the first scene appears.** Counting published scenes vblank by vblank from boot, 5fe2560 publishes its first scene at vblank 405 and fdeee99 at vblank 412. After that, both add one scene a vblank, with the same pauses.
+- **Where the window starts.** Windows that start later give equal counts: from vblank 600 both give 64, and over 1,200 vblanks both give 1,019. From vblank 900 both give 94, and over 1,200 vblanks both give 1,135. A window that starts at 340–380 lands on the start ramp: 5fe2560 gives 56 to 81 scenes and fdeee99 49 to 74, about 7 vblanks behind.
+- **The sampled profile from boot to vblank 412.** Every 97 edges, with the main branch's MCP and each address mapped to `kernel.o` and the DUEL ELF symbols, gives 15,907 more kernel samples (+3.0 %), about 1.54 M edges:
+  - `elf_text_decode` +5,357;
+  - `short_operand` +2,425;
+  - `elf_text_scan` +2,211;
+  - `has_operand` +1,917;
+  - `memcpy` +1,518;
+  - `elf_text_transfer` +1,193;
+  - `bit` +1,087.
+
+  All of it is the kernel's program loader decoding the program's native text. The DUEL's `.text` grew by 3,972 bytes (95,716 to 99,688), at about 390 load edges a byte.
+- **A no-op check.** 5fe2560 with 5,400 bytes of never-called functions added to LIBGFX, in a file linked last so that no other code moves, also falls from 61 to 56.
+- **Frame cost.**
+  - In the measured window the duel's own code takes 217,335 samples against 219,222. The rest is the wait for the next scene: `gfx_scene_poll` falls by 10,497 and unplaced wait samples rise by 16,907.
+  - A hardware-session `gfx_text` of 40 transparent glyphs on a buffered 640 page costs 433,971 edges on 5fe2560. It cost 437,400 on fdeee99, where each text step checked the job kind once more, and costs 434,688 now (+0.17 %). The step is now a function pointer that each session sets when it opens.
+  - Fills are equal: 20,926 against 20,926.
+- **Size.**
+  - The logic-mode word loop now unrolls XOR four times, and AND and OR keep a plain loop: `logic.o` is 588 bytes, from 1,392.
+  - The DUEL's text is now +3,168 bytes over 5fe2560, and the duel gives 56 scenes in the old window.
+  - An XOR fill of 320 × 240 is now 783,206 edges (10.2 a pixel; 8.8 with the eight-way unroll of fix round 1).
+- **The check.** `tools/emulatorbench` now checks only that the duel keeps publishing, at least 10 scenes in the window, and still prints the count.

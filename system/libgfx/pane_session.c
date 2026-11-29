@@ -41,6 +41,7 @@ Cons32DeviceStatus gfx_pane_open(uint32_t mode)
     gfx_job_begin(GFX_NONE);
     gfx_state.owner = TaskId();
     gfx_state.pane = true;
+    gfx_state.text_step = gfx_pane_text_step;
     gfx_state.raster = 0;
     gfx_state.route = 0;
     gfx_state.mode = 0;

@@ -72,6 +72,7 @@ Cons32DeviceStatus gfx_open_begin(uint32_t mode, uint32_t flags)
     }
 
     gfx_state.owner = TaskId();
+    gfx_state.text_step = gfx_text_step;
     set_raster(mode, flags);
     gfx_job_begin(GFX_OPEN);
     uint32_t enabled = gfx_irq_save();

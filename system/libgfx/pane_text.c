@@ -117,7 +117,7 @@ static void draw_glyph(const GfxJob *job, uint32_t glyph)
 Cons32DeviceStatus gfx_pane_text_begin(const GfxBox *text, const GfxBox *clipped, uint32_t length,
                                        uint32_t color, uint32_t background)
 {
-    gfx_job_begin(GFX_PANE_TEXT);
+    gfx_job_begin(GFX_TEXT);
     GfxJob *job = &gfx_state.job;
     job->phase = 1; /* each step takes one glyph, as gfx_progress asks */
     job->color = color;

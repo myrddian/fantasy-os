@@ -108,7 +108,6 @@ enum GfxOperation {
     GFX_UPLOAD,
     GFX_BLIT,
     GFX_TEXT,
-    GFX_PANE_TEXT, /* a pane session's text, one glyph a step (pane_text.c) */
     GFX_COPPER
 };
 
@@ -180,6 +179,7 @@ typedef struct {
     GfxJob job;
     /* Last, so the fields that hardware sessions use keep their offsets and short encodings. */
     uint8_t *pane_atlas[2]; /* a pane session's glyph atlases, in the heap */
+    Cons32DeviceStatus (*text_step)(const uint8_t *slice); /* the open session's text step */
 } GfxState;
 
 extern GfxState gfx_state;

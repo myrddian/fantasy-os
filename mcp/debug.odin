@@ -49,13 +49,13 @@ debug_tools :: proc() -> [DEBUG_TOOL_COUNT]Tool {
 
 	no_args := object_schema()
 	return {
-		{"memory_read", "Read 1 to 256 bytes (width 1) or words (width 4, default) of RAM, 0 to RAM_SIZE - 1.", read},
-		{"memory_write", "Write 1 to 256 bytes or words to RAM. It validates the whole range first.", write},
-		{"step_native", "Run until one more native opcode is consumed, a halt or a fault (1,000,000 clocks).", no_args},
-		{"breakpoint_set", "Set one of 16 breakpoints at an even opcode byte address. Reply lists all.", point},
-		{"breakpoint_clear", "Clear the breakpoint at an address. Reply lists those left.", point},
-		{"run_until", "Run to a breakpoint, halt, fault or the clock budget (1 to 50,000,000). Reply says which.", run},
-		{"stack_read", "Read the data stack (top first, up to 256) or call frames (up to 64). max defaults to 64.", stack},
+		{"memory_read", "Read RAM bytes (width 1) or words (width 4 by default).", read},
+		{"memory_write", "Write bytes or words to guest RAM.", write},
+		{"step_native", "Step to the next native opcode, halt or fault.", no_args},
+		{"breakpoint_set", "Set a breakpoint at an opcode byte address.", point},
+		{"breakpoint_clear", "Clear a breakpoint by address.", point},
+		{"run_until", "Run to a breakpoint, halt, fault or the clock budget.", run},
+		{"stack_read", "Read data stack entries or call frames, top first.", stack},
 	}
 }
 
@@ -110,6 +110,8 @@ debug_error_message :: proc(system: ^machine.Machine, error: machine.Debug_Error
 		return "A word access needs a 4-byte aligned address"
 	case .Out_Of_Range:
 		return fmt.tprintf("The access leaves RAM, which is 00000000 to %08X", system.ram_bytes - 1)
+	case .Sequencer_Overlap:
+		return "The write overlaps an active sequencer list, descriptor or data range"
 	case .None:
 	}
 	return ""

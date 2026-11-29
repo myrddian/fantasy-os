@@ -91,7 +91,7 @@ exercise_loop :: proc(image: []byte, points: Loop_Points, cached: bool) -> Count
 	system: machine.Machine
 	load_system(&system, image, 0)
 	defer machine.destroy(&system)
-	check(machine.profile_start(&system), "start measurement")
+	check(machine.profile_start(&system, {mode = .Exact}), "start measurement")
 	first := run_to(&system, points.backedge)
 	observe_frame(&system, first, LOOP_STEP, cached)
 	if cached {

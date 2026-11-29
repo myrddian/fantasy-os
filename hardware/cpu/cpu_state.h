@@ -2,6 +2,7 @@
 #define CONS32_CPU_STATE_H
 
 #include "components.h"
+#include "list_engine.h"
 
 /* Private CPU layout shared by the files in hardware/cpu. Hosts see it as opaque storage. */
 /*
@@ -61,6 +62,14 @@ typedef struct {
     uint32_t command, address, data, lanes, waited, purpose;
 } BusState;
 
+/* The list request owns the one physical port when occupied. In that case an occupied
+ * Cpu.bus is a CPU request parked after a certified lock response, not a second port. */
+typedef struct {
+    ListRequest request;
+    uint32_t waited, deny;
+    bool enabled;
+} ListBus;
+
 /*
  * Host-only bus-idle counters (ABI v18). An idle edge presents no transaction and latches none
  * for the MIR. prefetch counts the idle edges that latch a prefetch and empty the rest. They are
@@ -80,6 +89,8 @@ typedef struct {
     FetchState fetch;
     BusState bus;
     BusIdleCounters idle;
+    ListEngine list;
+    ListBus list_bus;
 } Cpu;
 
 #endif

@@ -1,4 +1,6 @@
 #include "kernel.h"
+#include "seq_internal.h"
+#include "vcon.h"
 
 typedef struct GraphicsDisplay {
     uint32_t mode;
@@ -34,6 +36,16 @@ int32_t GraphicsAcquire(void)
     if (current->entry->id == 0) {
         result = KERR_INVALID;
     } else if (owner == NULL) {
+#if __CONS32_PROFILE__
+        if (seq_graphics_draining()) {
+            kernel_unlock();
+            return KERR_BUSY;
+        }
+#endif
+        /* Text rendering relinquishes the current row before graphics can change mode. */
+#if __CONS32_PROFILE__
+        vcon_seq_cancel();
+#endif
         save_display();
         owner = current;
     } else if (owner != current) {
@@ -64,6 +76,18 @@ int32_t PaletteSet(int32_t index, uint32_t rgb)
     return result;
 }
 
+#if __CONS32_PROFILE__
+bool graphics_owned(const Task *task)
+{
+    return owner == task;
+}
+
+bool graphics_claimed(void)
+{
+    return owner != NULL;
+}
+#endif
+
 /* The reset region table (peripherals v11): region 0 the 1024 × 768 identity, the rest off. */
 static void reset_regions(void)
 {
@@ -83,6 +107,9 @@ void graphics_task_end(Task *task)
     if (owner != task) {
         return;
     }
+#if __CONS32_PROFILE__
+    vcon_seq_cancel();
+#endif
     *CONS32_GRAPHICS_RELEASE = 1;
     *CONS32_BLIT_QUEUE_CONTROL = 0;
     *CONS32_PRESENT_CONTROL = saved.present_control;

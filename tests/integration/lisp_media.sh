@@ -7,6 +7,7 @@ kernel=$2
 disk=$3
 system_img=$4
 mode=${5:-seed}
+schedule_backend=${6:-sequencer}
 here=$(dirname "$0")
 scratch=$(mktemp -d)
 pid=
@@ -81,10 +82,16 @@ expect_text() {
     printf '%s\n' "$transcript" | grep -Fqx -- "$1" || fail "$typed: expected $1, got $transcript"
 }
 
+expect_device() {
+    printf '%s\n' "$response" | jq -e ".result.structuredContent | $1" >/dev/null ||
+        fail "after $typed: expected $1, got $response"
+}
+
 run_lisp() {
     advance 50000000
+    advance 10000000
     if [ "$mode" = native ]; then
-        form 'run lisp /LISP/GFX.LSP /LISP/SND.LSP /LISP/CONTROL.LSP /LISP/C.LSP' 'LISP>' 65
+        form 'run lisp --repl /LISP/GFX.LSP /LISP/SND.LSP /LISP/CONTROL.LSP /LISP/C.LSP' 'LISP>' 65
         expect_text 'CONS-32 Lisp native REPL. Type :quit to leave.'
     else
         form 'run lisp --seed' 'LISP>'
@@ -157,7 +164,65 @@ test_seed() {
     echo 'Lisp media: packaged modules, default raster, peer ownership, concurrent stereo and cleanup passed'
 }
 
+test_schedule() {
+    if [ "$mode" = native ]; then
+        form ':compile /LISP/MEDIAOPS.LSP' 'LISP>' 150
+        form '(gfx-open :buffered-640 :text-overlay)' 'LISP>'
+        form '(gfx-palette-set 40 65280)' 'LISP>'
+        form '(gfx-fill 24 176 64 32 40)' 'LISP>'
+        form '(media-schedule-flip)' 'LISP>'
+        form '(snd-open)' 'LISP>'
+        form '(media-schedule-start-effect 35000)' 'LISP>'
+        expect_text '#<DEVICE-HANDLE>'
+        form '(snd-update)' 'LISP>'
+    else
+        form ':load /LISP/MEDIAOPS.LSP' 'LISP>'
+        form ':load /LISP/SCHEDULE.LSP' 'LISP>'
+        form '(media-schedule-present)' 'LISP>'
+        expect_text '65280'
+        form '(media-schedule-open)' 'LISP>'
+        expect_text ':ARMED'
+        form "(%join (%spawn #'media-schedule-reject-peer))" 'LISP>'
+        expect_text '-6'
+    fi
+    tool video_inspect
+    expect_device '.raster_640.active and .raster_640.flips > 0'
+    tool sound_inspect
+    expect_device '.voices[0].freq == 12000 and (.voices[0].control % 2) == 1'
+    advance 50000000
+    advance 50000000
+    tool sound_inspect
+    if [ "$schedule_backend" = sequencer ]; then
+        expect_device '.voices[0].freq == 35000'
+    else
+        expect_device '.voices[0].freq == 12000'
+    fi
+    tool sound_measure '{"clocks":1600000}'
+    expect_device '.frames == 4410 and .nonsilent_frames > 4000 and .peak_left > 0 and .peak_right > 0'
+    form '(snd-update)' 'LISP>'
+    tool sound_inspect
+    expect_device '.voices[0].freq == 35000'
+    if [ "$mode" = native ]; then
+        form '(snd-close)' 'LISP>'
+    else
+        form '(media-schedule-close)' 'LISP>'
+        expect_text ':CLOSED'
+        form '(media-schedule-unwind)' 'LISP>'
+        expect_text ':CANCELLED'
+    fi
+    advance 50000000
+    advance 50000000
+    tool sound_inspect
+    expect_device '.voices[0].freq != 42000 and .voices[0].control == 0'
+    tool sound_measure '{"clocks":1600000}'
+    expect_device '.frames == 4410 and .nonsilent_frames == 0'
+    form '(gfx-close)' 'LISP>'
+    echo "Lisp media: $mode timed sound, presentation and cleanup with $schedule_backend backend passed"
+}
+
 cp "$system_img" "$scratch/media.img"
+"$disk" "$scratch/media.img" put "$here/lisp/media-schedule-calls.lsp" /LISP/MEDIAOPS.LSP
+"$disk" "$scratch/media.img" put "$here/lisp/media-schedule.lsp" /LISP/SCHEDULE.LSP
 if [ "$mode" = native ]; then
     # Use the installed compiler bytes under a shorter path to fit the guest shell input limit.
     "$disk" "$scratch/media.img" get /LISP/COMPILER.LSP "$scratch/compiler.lsp"
@@ -182,6 +247,7 @@ if [ "$mode" = native ]; then
 else
     test_seed
 fi
+test_schedule
 form ':quit' '/>'
 expect_text 'exit 0'
 exec 3>&- 4<&-

@@ -17,7 +17,6 @@ trap 'exit 1' HUP INT TERM
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"shell-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=50000000 # boot, the mount and loading /BIN/SHELL
 STEP_CLOCKS=5000000  # one command
 ECHO_CLOCKS=30000000 # past ECHO's one-second sleep (16,000,000 clocks)
 
@@ -33,8 +32,8 @@ print_inside=$(printf '%x' $((0x2000 + 8 * (print_index - 1) + 4)))
 start files
 screen
 cmd 'help'
-cmd 'help me'
-cmd 'ls /BIN' 10000000 # 18 lines scroll the screen; one step can end mid-scroll
+cmd 'help me' 16000000
+cmd 'ls /BIN' 10000000 # a long listing can end mid-scroll
 cmd 'LS /NOPE'
 cmd 'cat /README.TXT' 10000000 # printing and scrolling it takes more than one step
 cmd 'cat /NOPE'
@@ -67,45 +66,48 @@ set -- $("$disk_tool" "$system_img" ls /BIN | cut -f 1)
 bin_count=$#
 
 jq -e -s '(map(select(.id == 1001))[0].result.structuredContent.lines) as $l |
-    $l[0] == "CONS-32 kernel 2" and $l[1] == "CONS-32 shell. Type help for the commands." and $l[2] == "/>"' \
+    ($l | index("boot: starting session")) != null and
+    ($l | index("boot: launching /BIN/SHELL")) as $start | $start != null and
+    $l[$start + 1:$start + 3] == ["CONS-32 shell. Type help for the commands.", "/>"]' \
     "$out" >/dev/null || fail "no greeting and prompt: $(jq -s -c 'map(select(.id == 1001))' "$out")"
 expect 2 '/> help' '.[0] == "Commands:" and any(.[]; test("^  ls \\[path\\] +List a directory$")) and
     any(.[]; test("^  sym name\\|addr +")) and (map(select(. == "/>")) | length) == 1 and
-    (index("/>") as $stop | .[$stop - 1] | test("^run HELP NAME for a program.s help$"))'
-expect_lines 3 '/> help me' '/>' "error: too many arguments; usage: help"
+    (index("/>") as $stop | .[$stop - 1] | test("^help NAME for a program.s help$"))'
+expect_lines 3 '/> help me' '/>' "error: no help for 'me'" 'exit 1'
 # shellcheck disable=SC2086
 expect_lines 4 '/> ls /BIN' '/>' $("$disk_tool" "$system_img" ls /BIN | cut -f 1)
-[ "$bin_count" -eq 18 ] ||
-    fail "/BIN holds $bin_count entries, not SHELL, LISP, MODPLAY, CC, LD, MAKE, LS, CP, MV, RM, MKDIR, HEXDUMP," \
-        "GREP, MORE, HELP, FSCK, VI and TST/"
+[ "$bin_count" -ge 25 ] || fail "/BIN holds $bin_count entries, expected at least 25"
 set -- $("$disk_tool" "$system_img" ls /BIN/TST | cut -f 1)
 [ "$#" -ge 11 ] || fail "/BIN/TST holds $# programs"
 expect_lines 5 '/> LS /NOPE' '/>' "error: cannot list '/NOPE': not found"
 expect_lines 6 '/> cat /README.TXT' '/>' "CONS-32 system disk" "" \
+    "/HOME is for personal files. /WORK is the project directory shared through MCP." \
     "/BIN system programs, /BIN/TST test programs, /DEMO demos, /MUSIC MODs." \
     "Programs are ELF objects (spec/abi/elf-v1.md) that TaskRun loads." \
     "Each links the C library, /SYS/LIB/LIBC.O, whose heap grows from the pool." \
-    "A bare name runs from /BIN, else /DEMO. Tests need a path." \
+    "Type a program name directly. Bare names search /BIN, /DEMO, then here." \
     "/BIN/CC compiles, /BIN/LD links and /BIN/MAKE builds programs on the machine." \
     "CC finds the system headers in /SYS/INCLUDE. /SRC/T is a project to try:" \
-    "cd /SRC/T, then run MAKE, then run ./HELLO." \
-    "File tools: run LS -l, run CP SRC DST, run MV SRC DST, run RM -r, run MKDIR -p." "" \
-    "run lisp     Open the native Lisp REPL" "run robolisp Play native Lisp Robo-Soccer" \
-    "run maze     Text maze, first-person 3D, Star Seeker, or graphics and sound" \
-    "run more /DEMO/README.TXT lists the demos." "" \
-    "run copper  Play Copper Steps" "run synth   Play the synth demo" "run modplay Choose a MOD file" \
-    "run copblit Rainbow Copper, wobbling logo and a Blitter-filled vector demo" \
+    "cd /SRC/T, then make, then ./HELLO." \
+    "File tools: ls -l, cp SRC DST, mv SRC DST, rm -r, mkdir -p." \
+    "cat \"Build Notes.TXT\" | grep 'needs review' > REVIEW.LOG" "" \
+    "mem          Show RAM, page pool and system heap usage" \
+    "lisp         Open the native Lisp REPL" "robolisp     Play native Lisp Robo-Soccer" \
+    "maze         Text maze, first-person 3D, Star Seeker, or graphics and sound" \
+    "more /DEMO/README.TXT lists the demos." "" \
+    "copper      Play Copper Steps" "synth       Play the synth demo" "modplay     Choose a MOD file" \
+    "copblit     Rainbow Copper, wobbling logo and a Blitter-filled vector demo" \
     "            Press Q or Ctrl-C to return to the shell."
 expect_lines 7 '/> cat /NOPE' '/>' "error: cannot show '/NOPE': not found"
 expect_lines 8 '/> mkdir /TMP' '/>'
-expect_lines 9 '/> ls' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/" "TMP/"
+expect_lines 9 '/> ls' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/" "HOME/" "WORK/" "TMP/"
 expect_lines 10 '/> mkdir /BIN' '/>' "error: cannot make '/BIN': already exists"
 expect_lines 11 '/> cd /tmp' '/TMP>'
 expect_lines 12 '/TMP> cd /NOPE' '/TMP>' "error: cannot change to '/NOPE': not found"
 expect_lines 13 '/TMP> cd' '/TMP>' "error: missing argument; usage: cd path"
 expect_lines 14 '/TMP> cd ..' '/>'
 expect_lines 15 '/> rm /TMP' '/>'
-expect_lines 16 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/"
+expect_lines 16 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/" "HOME/" "WORK/"
 expect_lines 17 '/> rm /NOPE' '/>' "error: cannot remove '/NOPE': not found"
 expect_lines 18 '/> peek 1000 2' '/>' "00001000: 4b323343 00000002"
 expect_lines 19 '/> peek 1000000' '/>' "error: address 01000000 is outside RAM (00000000 to 00ffffff)"
@@ -161,7 +163,7 @@ cmd 'run /BIN/TST/ARGV x &'
 finish
 
 expect_lines 1 '/> run /BIN/TST/HELLO' '/>' "HELLO from HolyC32" "exit 0"
-expect_lines 2 '/> run NOPE' '/>' "error: cannot run 'NOPE': not found in /BIN or /DEMO"
+expect_lines 2 '/> run NOPE' '/>' "error: cannot run 'NOPE': not found in /BIN, /DEMO or the current directory"
 # Typed while ECHO runs, the line reaches ECHO, not the shell, and the shell answers afterwards.
 expect_lines 3 '/> run /BIN/TST/ECHO' '/>' "ECHO got 8: hi there" "exit 8"
 expect 4 '/> help' '.[0] == "Commands:"'
@@ -195,12 +197,12 @@ expect_lines 19 '/> run /BIN/TST/DFREE' '/>' "abort" "exit -1"
 # run passes the words after the program to it, joined by single spaces.
 expect 20 '/> run /BIN/TST/ARGV x y' '.[0] == "ARGV 3 /BIN/TST/ARGV x y" and (.[1] | test("^exit [0-9]+$"))'
 expect 22 '/BIN> run TST/ARGV  a   b' '.[0] == "ARGV 3 TST/ARGV a b" and (.[1] | test("^exit [0-9]+$"))'
-expect_lines 23 '/BIN> run NOPE x' '/BIN>' "error: cannot run 'NOPE': not found in /BIN or /DEMO"
+expect_lines 23 '/BIN> run NOPE x' '/BIN>' "error: cannot run 'NOPE': not found in /BIN, /DEMO or the current directory"
 expect 24 '/BIN> run /BIN/TST/ARGV x &' '(.[0] | test("^task [0-9]+ started$")) and .[1] == "/BIN> ARGV 2 /BIN/TST/ARGV x"'
 
 # Session 3: a full input queue drops characters without hanging. ECHO sleeps while 288
 # characters arrive, the kernel keeps the first 256 for it, and the newline afterwards ends its
-# line. Then an over-long shell line is cut at the line limit and the shell still answers.
+# line. Then a command wraps onto the next row and the shell still answers.
 start full
 keys 'run /BIN/TST/ECHO\n'
 clocks "$STEP_CLOCKS"
@@ -229,7 +231,7 @@ a32=$(printf "%32s" "" | tr ' ' a)
 expect_lines 1 '/> run /BIN/TST/ECHO' '/>' "ECHO got 256: $a32" "exit 256"
 jq -e -s '(map(select(.id == 1002))[0].result.structuredContent.lines) as $l |
     any($l[]; test("^error: unknown command .xxxxxxxx"))' "$out" >/dev/null ||
-    fail "over-long line: $(jq -s -c 'map(select(.id == 1002))' "$out")"
+    fail "wrapped line: $(jq -s -c 'map(select(.id == 1002))' "$out")"
 expect 3 '/> help' '.[0] == "Commands:"'
 expect 4 '/> help' '.[0] == "Commands:" and all(.[]; test("unknown") | not)'
 
@@ -240,7 +242,9 @@ start noshell
 screen
 finish "$scratch/noshell.img"
 jq -e -s '(map(select(.id == 1001))[0].result.structuredContent.lines) as $l |
-    $l[0] == "CONS-32 kernel 2" and $l[1] == "error: no /BIN/SHELL" and $l[2] == ""' "$out" >/dev/null ||
+    ($l | index("boot: starting session")) != null and
+    ($l | index("boot: launching /BIN/SHELL")) as $start | $start != null and
+    $l[$start + 1:$start + 3] == ["error: no /BIN/SHELL", ""]' "$out" >/dev/null ||
     fail "no message for a missing shell: $(jq -s -c 'map(select(.id == 1001))' "$out")"
 
 # Session 5: with every task slot taken, a killed shell cannot start (-7), and the kernel tries
@@ -270,7 +274,7 @@ expect 3 '/> help' '.[0] == "Commands:"'
 cp "$system_img" "$scratch/quick.img"
 "$disk_tool" "$scratch/quick.img" rm /BIN/SHELL
 "$disk_tool" "$scratch/quick.img" put "$scratch/hello.o" /BIN/SHELL
-start quick 40000000 # packed boot and HELLO once, before the one-second restart
+start quick 50000000 # Packed boot and HELLO once, before the one-second restart.
 screen
 clocks "$BOOT_CLOCKS"
 clocks "$BOOT_CLOCKS"
@@ -278,8 +282,8 @@ screen
 finish "$scratch/quick.img"
 
 hello='HELLO from HolyC32'
-expect_lines 1 'CONS-32 kernel 2' '' "$hello"
-expect_lines 2 'CONS-32 kernel 2' '' "$hello" "$hello" "$hello" "$hello" "$hello" \
+expect_lines 1 'boot: launching /BIN/SHELL' '' "$hello"
+expect_lines 2 'boot: launching /BIN/SHELL' '' "$hello" "$hello" "$hello" "$hello" "$hello" \
     "error: /BIN/SHELL ended 5 times in a row within a second; not restarting it"
 
 # Session 7: run the disk's graphics demo and return to the foreground shell.

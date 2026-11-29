@@ -53,6 +53,7 @@ int32_t args_measure(TaskArgs *out, const char *path, const char *args)
     out->path = path;
     out->args = args;
     out->args_length = 0;
+    out->packed = false;
     if (measure(path, &out->path_length) != 0) {
         return KERR_INVALID;
     }
@@ -60,6 +61,26 @@ int32_t args_measure(TaskArgs *out, const char *path, const char *args)
         return KERR_INVALID;
     }
     out->argc = 1u + count_words(args, out->args_length);
+    return 0;
+}
+
+/* Packed launcher arguments hold one terminated string per argument, including empty ones. */
+int32_t args_measure_packed(TaskArgs *out, const char *path, const char *args, uint32_t length)
+{
+    if (measure(path, &out->path_length) != 0 || fs_check_buffer(args, length) != 0 ||
+        (length != 0 && args[length - 1u] != 0)) {
+        return KERR_INVALID;
+    }
+    out->path = path;
+    out->args = args;
+    out->args_length = length;
+    out->packed = true;
+    out->argc = 1;
+    for (uint32_t i = 0; i < length; i++) {
+        if (args[i] == 0) {
+            out->argc++;
+        }
+    }
     return 0;
 }
 
@@ -95,6 +116,24 @@ uint32_t args_bytes(const TaskArgs *args)
            args->args_length + 1u;
 }
 
+static uint32_t place_packed(const TaskArgs *args, char *text, char **argv)
+{
+    uint32_t count = 0;
+    char *word = text;
+
+    if (args->args_length == 0) {
+        return 0;
+    }
+    memcpy(text, args->args, args->args_length);
+    for (uint32_t i = 0; i < args->args_length && count < args->argc - 1u; i++) {
+        if (text[i] == 0) {
+            argv[count++] = word;
+            word = &text[i + 1u];
+        }
+    }
+    return count;
+}
+
 /* Places measured args at at, which holds args_bytes of them, or records none for NULL. Called
  * with the lock held, before the task runs. */
 void args_place(Task *task, const TaskArgs *args, void *at)
@@ -110,8 +149,9 @@ void args_place(Task *task, const TaskArgs *args, void *at)
     argv[0] = (char *)(argv + args->argc + 1u);
     memcpy(argv[0], args->path, args->path_length);
     argv[0][args->path_length] = 0;
-    argc = 1u + split(args->args, args->args_length, argv[0] + args->path_length + 1u, argv + 1,
-                      args->argc - 1u);
+    char *text = argv[0] + args->path_length + 1u;
+    argc = 1u + (args->packed ? place_packed(args, text, argv + 1) :
+                 split(args->args, args->args_length, text, argv + 1, args->argc - 1u));
     argv[argc] = NULL;
     task->argv = argv;
     task->argc = (int32_t)argc;

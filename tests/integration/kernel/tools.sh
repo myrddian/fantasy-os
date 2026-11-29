@@ -16,7 +16,6 @@ trap 'exit 1' HUP INT TERM
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"tools-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=50000000 # boot, the mount and loading /BIN/SHELL
 STEP_CLOCKS=10000000 # one shell built-in, or loading and running one tool
 PIECE_CLOCKS=500000  # the shell taking one piece of a long line
 
@@ -172,7 +171,7 @@ expect_lines 23 '/L> run RM /T/A' '/L>' "error: cannot remove '/T/A': directory 
 expect_lines 24 '/L> run RM /T/NOPE /T/A/BOOT.CFG' '/L>' "error: cannot remove '/T/NOPE': not found" "exit 1"
 expect_lines 25 '/L> run LS /T/A' '/L>' "B/" "exit 0"
 expect_lines 27 '/> run RM -r /T' '/>' "exit 0"
-expect_lines 28 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/" "L/" "B/"
+expect_lines 28 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/" "HOME/" "WORK/" "L/" "B/"
 
 expect_lines 29 '/> run CP /X' '/>' "usage: cp SRC DST" "exit 1"
 expect_lines 30 '/> run MV' '/>' "usage: mv SRC DST" "exit 1"
@@ -206,7 +205,7 @@ expect_lines 45 '/> run MV /E/A/BOOT.CFG /E/' '/>' "exit 0"
 expect_lines 46 '/> run MV /E/A/ /E/Z/' '/>' "exit 0"
 expect_lines 47 '/> run LS /E/' '/>' "BOOT.CFG" "Z/" "exit 0"
 expect_lines 48 '/> run RM -r /E/' '/>' "exit 0"
-expect_lines 49 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/" "L/" "B/"
+expect_lines 49 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/" "HOME/" "WORK/" "L/" "B/"
 # mv A A in the same case is refused and leaves the file as it was.
 expect_lines 50 '/> run MKDIR /T' '/>' "exit 0" # /T was removed above
 expect_lines 51 '/> run CP /SYS/BOOT.CFG /T' '/>' "exit 0"

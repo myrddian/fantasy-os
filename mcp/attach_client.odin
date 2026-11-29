@@ -6,7 +6,7 @@ import "core:c"
 import "core:sys/posix"
 import "core:time"
 
-forward_call :: proc(path: string, call: Reply, frame: []byte) -> bool {
+forward_call :: proc(path: string, call: Reply, frame: []byte, long_run: bool) -> bool {
 	address, length, error := socket_address(path)
 	if error != "" {
 		return tool_error(call, error)
@@ -24,7 +24,8 @@ forward_call :: proc(path: string, call: Reply, frame: []byte) -> bool {
 		return tool_error(call, "Could not send the complete request to the CONS-32 desktop")
 	}
 	buffer: [MAX_RESPONSE_BYTES]byte
-	response, ok := receive_response(fd, buffer[:], start)
+	timeout := GUEST_RUN_WALL if long_run else ATTACH_TIMEOUT
+	response, ok := receive_response(fd, buffer[:], start, timeout)
 	if !ok {
 		return tool_error(call, "CONS-32 desktop did not reply. The request may have run")
 	}
@@ -53,10 +54,10 @@ connect_desktop :: proc(
 }
 
 @(private)
-socket_ready :: proc(fd: posix.FD, events: posix.Poll_Event, start: time.Tick) -> bool {
+socket_ready :: proc(fd: posix.FD, events: posix.Poll_Event, start: time.Tick, timeout := ATTACH_TIMEOUT) -> bool {
 	poll := posix.pollfd{fd = fd, events = events}
 	for {
-		left := ATTACH_TIMEOUT - time.tick_since(start)
+		left := timeout - time.tick_since(start)
 		if left <= 0 {
 			return false
 		}
@@ -87,9 +88,9 @@ send_request :: proc(fd: posix.FD, frame: []byte, start: time.Tick) -> bool {
 }
 
 @(private)
-receive_response :: proc(fd: posix.FD, buffer: []byte, start: time.Tick) -> ([]byte, bool) {
+receive_response :: proc(fd: posix.FD, buffer: []byte, start: time.Tick, timeout: time.Duration) -> ([]byte, bool) {
 	count := 0
-	for count < len(buffer) && socket_ready(fd, {.IN}, start) {
+	for count < len(buffer) && socket_ready(fd, {.IN}, start, timeout) {
 		data := buffer[count:]
 		size := socket_recv(fd, data)
 		if size > 0 {

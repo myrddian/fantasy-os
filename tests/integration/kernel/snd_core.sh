@@ -17,7 +17,6 @@ trap 'exit 1' HUP INT TERM
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"libsnd-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=50000000
 STEP_CLOCKS=10000000
 
 # shellcheck source=tests/integration/kernel/session.sh
@@ -58,7 +57,8 @@ cmd 'run ./HSOUND' 25000000
 cmd 'run ./CSOUND' 50000000
 keys 'run ./CSOUND lifecycle\n'
 clocks 50000000
-clocks 40000000
+# The fixture loads a second copy of LIBSND for each of three child tasks.
+clocks 50000000
 screen
 cmd 'run ./CSOUND hold &' 35000000
 call sound_inspect

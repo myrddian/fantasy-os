@@ -39,6 +39,7 @@ bool test_graphics_trap(void);
 bool test_blit_wait(void);
 bool test_blit_wait_kill(void);
 bool test_blit_queue_task_end(void);
+bool test_seq_private_abi(void);
 
 bool test_input_calls(void);
 bool test_input_queue(void);
@@ -107,6 +108,7 @@ bool test_fat_corrupt(void);
 bool test_fat_trap(void);
 bool test_fat_kill(void);
 bool test_disk_free(void);
+bool test_fat_disk_sequencer(void);
 bool test_fat_full(void);
 
 /* fat_test.c: pattern(seed, n), the calls that store and check it, and the check that prints

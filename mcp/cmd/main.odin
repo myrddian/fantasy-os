@@ -26,8 +26,11 @@ run_machine :: proc(options: Options) -> bool {
 		return false
 	}
 	defer machine.destroy(&system)
-	return load_options(&system, options) && mcp.run_stdio(&system, "") &&
-	       (options.disk_out == "" || machine.save_disk_file(&system, options.disk_out))
+	if !load_options(&system, options) {
+		return false
+	}
+	ok := mcp.run_stdio(&system, "")
+	return machine.close_disk_session(&system) && ok
 }
 
 load_program_file :: proc(system: ^machine.Machine, path: string) -> bool {

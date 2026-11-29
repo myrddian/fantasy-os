@@ -7,7 +7,7 @@ import "core:unicode/utf8"
 import "cons32:simulator/machine"
 
 // The console tools (ADR 0028 §5): console_list, console_cells and console_send read the kernel's
-// console record (spec/abi/kernel-v6.md#the-console-record) through info-block word 15, and
+// console record (spec/abi/kernel-v6.md#the-console-record) through info-block word 18, and
 // console_send writes its request slot. frame_read is in frame.odin.
 
 CONSOLE_TOOL_COUNT :: 3
@@ -61,7 +61,7 @@ console_error_message :: proc(error: machine.Console_Error, kernel: machine.Kern
 	case .Kernel:
 		return kernel_error_message(kernel)
 	case .No_Record:
-		return "The kernel has no console record: info-block word 15 is 0 (a kernel before kernel-v6)"
+		return "The kernel has no console record: info-block word 18 is 0 (a kernel before kernel-v6)"
 	case .Bad_Record:
 		return "The console record has a header or entry field out of range, or leaves RAM"
 	case .Updating:

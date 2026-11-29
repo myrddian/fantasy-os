@@ -53,6 +53,9 @@ static void unhandled(LispWorld *world, LispProcess *process, LispFrame *frame)
     } else if (process->id == 0 && world->debugger != NULL && world->root_count == 0) {
         process->state = LISP_WAIT_DEBUG;
     } else {
+        if (process->id == 0 && world->unhandled_condition != NULL) {
+            world->unhandled_condition(world, frame->slots[SIGNAL_CONDITION]);
+        }
         lisp_condition_abort(world, process,
                              frame->signal_message != NULL ? frame->signal_message : "error: Lisp condition");
     }

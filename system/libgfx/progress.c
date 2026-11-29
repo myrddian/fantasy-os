@@ -34,6 +34,9 @@ Cons32DeviceStatus gfx_idle(void)
     if (gfx_access() != CONS32_DEVICE_OK || !gfx_state.opened) {
         return CONS32_DEVICE_INVALID;
     }
+    if (gfx_state.queue_job != 0 && !gfx_blitter_busy()) {
+        gfx_queue_close_seq();
+    }
     return gfx_state.job.kind == GFX_NONE ? CONS32_DEVICE_OK : CONS32_DEVICE_BUSY;
 }
 

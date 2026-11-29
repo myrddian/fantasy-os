@@ -18,7 +18,6 @@ root=$(dirname "$0")/../../..
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"tools-help-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=50000000 # boot, the mount and loading /BIN/SHELL
 STEP_CLOCKS=10000000 # one shell built-in, or loading and running one tool
 
 # shellcheck source=tests/integration/kernel/session.sh
@@ -40,7 +39,7 @@ done <"$scratch/programs"
 [ "$(awk 'length > 78' "$root"/system/help/*.TXT | wc -l)" -eq 0 ] || fail "a help line is over 78 columns"
 
 # A tool's page starts with the usage line its source prints.
-for tool in ls cp mv rm mkdir hexdump grep more help fsck; do
+for tool in ls cp mv rm mkdir hexdump grep more help fsck mem find cmp stat lines search cat; do
     upper=$(echo "$tool" | tr a-z A-Z)
     want=$(sed -n "s/^#define ${upper}_USAGE \"\\(.*\\)\"\$/usage: \\1/p" "$root/system/tools/$tool.HC")
     [ -n "$want" ] || fail "no usage line in system/tools/$tool.HC"
@@ -82,7 +81,6 @@ finish
 
 expect_page 1 '/> run HELP' "$root/system/help/INDEX.TXT"
 expect_page 2 '/> run HELP grep' "$root/system/help/GREP.TXT"
-[ "$(head -n 1 "$root/system/help/GREP.TXT")" = 'usage: grep [-i] [-n] [-v] PATTERN FILE...' ] || fail "GREP.TXT first line"
 expect_page 3 '/> run HELP Shell' "$root/system/help/SHELL.TXT"
 expect_lines 4 '/> run HELP nope' '/>' "error: no help for 'nope'" "exit 1"
 expect_lines 5 '/> run HELP ../BIN/SHELL' '/>' "error: no help for '../BIN/SHELL'" "exit 1"

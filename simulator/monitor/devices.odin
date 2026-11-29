@@ -17,7 +17,7 @@ export_devices :: proc(system: ^machine.Machine, options: Options, audio: []byte
 	if options.wav != "" && !export_audio(options.wav, audio) {
 		return false
 	}
-	if options.disk_out != "" {
+	if options.disk == "" && options.disk_out != "" {
 		return machine.save_disk_file(system, options.disk_out)
 	}
 	return true

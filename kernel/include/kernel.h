@@ -96,7 +96,21 @@ int32_t FileRename(const char *from, const char *to);
  * pages, 16 for 0 (spec/abi/kernel-v1.md#programs). TaskArgv gives the caller its own. */
 int32_t TaskRun(const char *path, int32_t priority);
 int32_t TaskRunWith(const char *path, const char *args, int32_t priority, uint32_t heap_pages);
+/* Packed arguments are consecutive NUL-terminated strings. Zero endpoints select the console. */
+int32_t TaskRunArgs(const char *path, const char *args, uint32_t length,
+                    int32_t priority, int32_t input, int32_t output);
 char **TaskArgv(int32_t *argc);
+const char *KernelRelease(void);
+
+/* Text pipelines. Zero as a TaskRunPipe endpoint selects the console. */
+int32_t PipeCreate(void);
+int32_t PipeClose(int32_t id);
+int32_t TaskRunPipe(const char *path, const char *args, int32_t input, int32_t output);
+void PipeStart(void);
+int32_t PipeWait(int32_t id, bool reader);
+bool PipeInput(void);
+int32_t PipeToFile(int32_t input, const char *path, bool append, bool report_errors);
+int32_t PipeOutput(int32_t id);
 
 /* Console input: key and character events go to the foreground task, in one queue
  * (spec/abi/kernel-v1.md#console-input). GetChar takes the next character and skips key events,

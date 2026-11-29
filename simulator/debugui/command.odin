@@ -17,7 +17,7 @@ import "cons32:simulator/debugview"
 // The pages of help, help and help 2. Each is at most HELP_COLUMNS wide, so it shows whole in an
 // 80-column command row.
 HELP_PAGES :: [?]string {
-	"run pause step [n] over; go break clear mem dis ADDR; help 2: ADDR",
+	"run pause step [n] over; go break clear mem dis ADDR; sym [ADDR|off]; help 2",
 	"ADDR: hex if valid hex (ADD is a number), else a symbol; @name: a symbol",
 }
 HELP_COLUMNS :: 80
@@ -52,6 +52,8 @@ execute :: proc(v: ^debugview.Debug_View, ui: ^Ui, line: string) -> string {
 		return over_command(v, args)
 	case "help":
 		return help_command(args)
+	case "sym":
+		return code_symbol_command(v, ui, args)
 	case "go", "break", "clear", "mem", "dis":
 		return address_command(v, ui, fields[0], args)
 	}
@@ -151,7 +153,7 @@ address_command :: proc(v: ^debugview.Debug_View, ui: ^Ui, name: string, args: [
 }
 
 // A hex number or a kernel symbol. The second result is an error message, "" when it parsed.
-@(private = "file")
+@(private)
 parse_address :: proc(v: ^debugview.Debug_View, text: string) -> (u32, string) {
 	if strings.has_prefix(text, "@") {
 		return symbol_address(v, text[1:])

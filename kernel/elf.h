@@ -46,6 +46,8 @@ typedef struct ElfSymbol {
 
 /* elf.c. Scratch is separate from the file and only used during validation. */
 uint32_t elf_scratch_bytes(uint32_t file_size);
+int32_t elf_inspect(uint8_t *file, uint32_t size, ElfObject *object, uint8_t *scratch,
+                     uint32_t scratch_size);
 int32_t elf_parse(uint8_t *file, uint32_t size, ElfObject *object, uint8_t *scratch,
                   uint32_t scratch_size);
 void elf_symbol(const ElfObject *object, uint32_t index, ElfSymbol *out);

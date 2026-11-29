@@ -1,4 +1,6 @@
 #include "kernel.h"
+#include "seq_internal.h"
+#include "pipe.h"
 #include "timing.h"
 #include "vcon.h"
 
@@ -12,7 +14,6 @@
 
 #define IDLE_ID 0
 #define KERNEL_ID 1 /* the task boot spawns to run KernelMain */
-#define NO_TASK (-1)
 
 KTaskEntry kernel_task_table[TASK_CAPACITY];
 
@@ -42,7 +43,7 @@ void task_init(void)
         kernel_task_table[i].id = i;
         kernel_task_table[i].exit_code = KERR_NOT_FOUND;
         tasks[i].entry = &kernel_task_table[i];
-        tasks[i].waiting_for = NO_TASK;
+        tasks[i].waiting_for = TASK_WAIT_NONE;
         tasks[i].cwd[0] = '/';
         tasks[i].owner = &tasks[i];
         tasks[i].vcon = vcon_get(VCON_SYSTEM);
@@ -66,7 +67,7 @@ static int32_t free_id(void)
             return (int32_t)id;
         }
     }
-    return NO_TASK;
+    return TASK_WAIT_NONE;
 }
 
 static void fill_entry(KTaskEntry *entry, const char *name, int32_t priority, uint32_t heap_pages,
@@ -102,7 +103,7 @@ int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int3
         return KERR_INVALID;
     }
     id = free_id();
-    if (id == NO_TASK) {
+    if (id == TASK_WAIT_NONE) {
         return KERR_TOO_MANY;
     }
     task = &tasks[id];
@@ -114,7 +115,7 @@ int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int3
     task->depth = 0;
     task->program_depth = 0;
     task->pair_base = 0;
-    task->waiting_for = NO_TASK;
+    task->waiting_for = TASK_WAIT_NONE;
     task->code_block = 0;
     task->code_pages = 0;
     task->text_bytes = 0;
@@ -188,10 +189,12 @@ static void wake_waiters(int32_t id, int32_t code)
     for (i = 0; i < TASK_CAPACITY; i++) {
         Task *task = &tasks[i];
 
-        if (task->entry->state == TASK_BLOCKED && task->waiting_for == id) {
-            task->waiting_for = NO_TASK;
+        if (task->waiting_for == id) {
+            task->waiting_for = TASK_WAIT_NONE;
             task->wait_result = code;
-            sched_ready(task);
+            if (task->entry->state == TASK_BLOCKED) {
+                sched_ready(task);
+            }
         }
     }
 }
@@ -218,11 +221,14 @@ void task_release(Task *task, int32_t code)
 #if __CONS32_PROFILE__
     alarm_task_end(task);
     event_task_end(task);
+    seq_task_end(task);
+    disk_file_task_end(task);
 #endif
     trap_task_release(task);
     pair_task_release(task);
     sound_task_end(task);
     graphics_task_end(task);
+    pipe_task_end(task, code);
     load_task_end(task);
     heap_task_destroy(task);
     fs_task_end(task);
@@ -232,7 +238,7 @@ void task_release(Task *task, int32_t code)
     entry->heap_pages = 0;
     task_disown(task);
     entry->exit_code = code;
-    task->waiting_for = NO_TASK;
+    task->waiting_for = TASK_WAIT_NONE;
     wake_waiters((int32_t)entry->id, code);
 }
 
@@ -276,7 +282,7 @@ int32_t TaskKill(int32_t id)
         kernel_unlock();
         return KERR_NOT_FOUND;
     }
-    if (is_kernel_task(id)) {
+    if (is_kernel_task(id) || workspace_run_worker(id)) {
         kernel_unlock();
         return KERR_INVALID;
     }
@@ -285,33 +291,6 @@ int32_t TaskKill(int32_t id)
     }
     kernel_unlock();
     return 0;
-}
-
-/* Blocks until task id ends and returns its exit code. A free id gives the exit code its last
- * task left, -1 if none. Waiting for the idle task, for the caller or for an id out of range
- * returns -4, and so does a wait by the idle task, which must never block. */
-int32_t TaskWait(int32_t id)
-{
-    Task *self;
-    int32_t code;
-
-    kernel_lock();
-    self = sched_current();
-    if (id <= IDLE_ID || id >= (int32_t)TASK_CAPACITY || id == (int32_t)self->entry->id ||
-        self->entry->id == IDLE_ID) {
-        kernel_unlock();
-        return KERR_INVALID;
-    }
-    if (kernel_task_table[id].state == TASK_FREE) {
-        code = kernel_task_table[id].exit_code;
-    } else {
-        self->waiting_for = id;
-        self->entry->state = TASK_BLOCKED;
-        Schedule();
-        code = self->wait_result;
-    }
-    kernel_unlock();
-    return code;
 }
 
 int32_t TaskId(void)

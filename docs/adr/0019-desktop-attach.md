@@ -32,7 +32,12 @@ or stepped. The existing desktop display freeze applies while paused.
 
 The tool list covers console input and reads, inspection, native stepping and breakpoints.
 Continuous clocks and audio remain under desktop control. Headless sessions retain their
-existing tool list, private machine and virtual clock operations.
+private machine and virtual clock operations. Both transports expose the guest workspace tools.
+An attached workspace request waits across frames for the guest supervisor to reply. The desktop
+continues advancing the machine at its regular frame rate. A paused desktop declines new workspace
+operations. [Workspace bridge ABI](../../spec/abi/workspace-v1.md)
+Program runs keep the pending request across frames until the isolated guest task exits or the
+bounded attach wait expires. Other tools retain the short attach timeout.
 
 ## Verification
 

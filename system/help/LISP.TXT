@@ -1,4 +1,6 @@
-usage: lisp [--no-debugger] [--pair-pages N] [--seed] [SOURCE...]
+usage: lisp [--no-debugger] [--pair-pages N]
+       lisp [--pair-pages N] [--] SOURCE [ARG...]
+       lisp [--pair-pages N] --batch SOURCE [REPORT]
 
 Start the CONS-32 Lisp REPL. A saved world takes precedence when no
 source argument is given. The standard system disk includes the native
@@ -6,4 +8,20 @@ compiler and library caches. A disk without them builds the compiler
 from source and saves its cache. That cold build can take a long time.
 
 Use :quit to return to the shell. :save NAME writes a quiescent world
-with the named native session function. Use --seed for the interpreter.
+with the named native session function. Use --seed for the interpreter,
+or --repl SOURCE... to load startup files into the bootstrap REPL.
+
+Passing SOURCE compiles and runs a program in a fresh Lisp world and exits.
+Later runs reuse the native module until the source or toolchain changes.
+*ARGV* holds SOURCE and the following arguments as strings. From the shell,
+FILE.LSP ARG... also starts the program.
+
+:load FILE evaluates a source file in the current world.
+:describe NAME shows the symbol kind and available arguments and docs.
+:find-definition NAME shows the source location and loaded file version
+for a top-level DEFUN or DEFMACRO loaded from source in this REPL.
+
+--batch evaluates SOURCE in a fresh native world without a debugger.
+It exits 0 on success and 1 on failure. REPORT receives UTF-8 JSON with
+the source version, form count, and last result or first error. Use a
+report file under /WORK to retrieve the result with MCP fs.read.

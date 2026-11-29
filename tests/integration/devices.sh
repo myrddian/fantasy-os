@@ -48,18 +48,18 @@ done
 # Pause halfway through the run; the exact edge is derived from the full run's clock count.
 # Neither snapshot run consumes the queue, so both snapshots retain the same frames.
 half=$((total / 2))
-"$monitor" --native "$program" --disk "$scratch/source.img" --save "$scratch/full.c32s" >/dev/null
-"$monitor" --native "$program" --disk "$scratch/source.img" --clocks "$half" \
+"$monitor" --native "$program" --disk "$scratch/source.img" --disk-volatile --save "$scratch/full.c32s" >/dev/null
+"$monitor" --native "$program" --disk "$scratch/source.img" --disk-volatile --clocks "$half" \
     --save "$scratch/pending.c32s" >/dev/null
 "$monitor" --restore "$scratch/pending.c32s" --save "$scratch/resumed.c32s" >/dev/null
 cmp "$scratch/full.c32s" "$scratch/resumed.c32s"
 
 # A corrupt FIFO count is rejected before replacing the machine. A snapshot is the 8-byte header,
-# the 4-byte RAM size, 44,416 CPU bytes, 16 MiB RAM (16,777,216), 128 KiB ROM (131,072), then the device payload. The
+# the 4-byte RAM size, 46,080 CPU bytes, 16 MiB RAM (16,777,216), 128 KiB ROM (131,072), then the device payload. The
 # count sat 439,836 bytes into the payload when the disk was 128 KiB (after the disk and 28 more
 # bytes); the 32 MiB (33,554,432) disk shifts it by 33,554,432 - 131,072 = 33,423,360 bytes. The
 # text RAM (4,800) and font RAM (4,096) sit between the disk and the registers: 8,896 more.
-payload=$((8 + 4 + 44416 + 16777216 + 131072))
+payload=$((8 + 4 + 46080 + 16777216 + 131072))
 fifo_count=$((payload + 439836 + 33554432 - 131072 + 4800 + 4096))
 cp "$scratch/pending.c32s" "$scratch/corrupt.c32s"
 printf '\377' | dd of="$scratch/corrupt.c32s" bs=1 seek="$fifo_count" conv=notrunc 2>/dev/null
@@ -95,8 +95,8 @@ if "$monitor" --restore "$scratch/v4.c32s" > "$scratch/v4.log" 2>&1; then
     exit 1
 fi
 grep -F 'invalid CONS-32 snapshot' "$scratch/v4.log" >/dev/null
-test "$(od -An -tx1 -N 12 "$scratch/full.c32s" | tr -d '[:space:]')" = 433332530f00000000000001
-test "$(wc -c < "$scratch/full.c32s" | tr -d '[:space:]')" = 57244428
+test "$(od -An -tx1 -N 12 "$scratch/full.c32s" | tr -d '[:space:]')" = 433332531000000000000001
+test "$(wc -c < "$scratch/full.c32s" | tr -d '[:space:]')" = 57248652
 
 # MCP loads a whole 32 MiB medium: the monitor's export with a mark in its last byte.
 cp "$scratch/disk.img" "$scratch/full.img"

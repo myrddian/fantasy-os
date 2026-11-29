@@ -166,11 +166,13 @@ typedef struct {
     uint32_t queue_count;
     uint32_t queue_handle;
     uint32_t queue_base;
+    uint32_t queue_job;
     bool queue_open;
     /* A pane session (spec/abi/libgfx-v2.md): the raster is the console's surface in RAM. */
     bool pane;
     uint32_t presents;
     GfxBox drawn;
+    bool queue_raster_only;
     GfxDisplay saved;
     GfxBox clip;
     GfxBitmap bitmaps[GFX_BITMAP_LIMIT];
@@ -225,6 +227,8 @@ Cons32DeviceStatus gfx_start_command(const GfxCommand *command);
 Cons32DeviceStatus gfx_issue_command(const GfxCommand *command);
 /* Sleeps until the Blitter is idle. */
 Cons32DeviceStatus gfx_drain(void);
+bool gfx_queue_try_seq(uint32_t flags, Cons32DeviceStatus *status);
+void gfx_queue_close_seq(void);
 
 #define GFX_RENDER_IDLE 0u
 #define GFX_RENDER_BUSY 1u

@@ -13,7 +13,6 @@ trap 'exit 1' HUP INT TERM
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"lisp-device-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=50000000
 STEP_CLOCKS=3000000
 . "$(dirname "$0")/kernel/session.sh"
 
@@ -143,8 +142,15 @@ test_band() {
     start band
     launch 'run lispav --no-debugger'
     form '(band-answer)'
-    form '(device-call :gfx-open 0 0)'
+    form '(device-call :snd-init)'
+    form '(setq voice (vector 12000 0 32 0 225 120 100 0))'
+    form '(setq steps (vector (vector 0 12000 120 1) (vector 70000000 12000 120 0)))'
+    form '(setq effect (device-call :snd-effect-synth voice steps 0))'
+    form '(device-call :snd-update)'
     form ':save BAND-ENTRY'
+    form '(device-call :snd-shutdown)'
+    form '(setq effect nil)'
+    form '(device-call :gfx-open 0 0)'
     form '(setq bitmap (device-call :gfx-bitmap-alloc 8 8))'
     form '(device-call :gfx-bitmap-free bitmap)'
     form '(device-call :gfx-close)'
@@ -160,14 +166,17 @@ test_band() {
     expect_lines 2 'Lisp band restored: /SYS/LISP/WORLD.B generation 2' 'LISP>' \
         'CONS-32 Lisp warm REPL. Type :quit to leave.'
     expect_value 3 'LISP> (band-answer)' '73'
-    expect_value 5 'LISP> :save BAND-ENTRY' \
-        'Error: storage-condition: close the device sessions before saving'
+    expect_value 7 'LISP> (setq effect (device-call :snd-effect-synth voice steps 0))' '#<DEVICE-HANDLE>'
+    expect_value 8 'LISP> (device-call :snd-update)' 'T'
     expect_value 9 'LISP> :save BAND-ENTRY' \
+        'Error: storage-condition: close the device sessions before saving'
+    expect_value 10 'LISP> (device-call :snd-shutdown)' 'T'
+    expect_value 16 'LISP> :save BAND-ENTRY' \
         'Error: storage-condition: world reaches an unsaveable device handle'
-    expect_value 12 'LISP> :save BAND-ENTRY' 'Lisp band saved: /SYS/LISP/WORLD.A generation 3'
-    expect_lines 15 'Lisp band restored: /SYS/LISP/WORLD.A generation 3' 'LISP>' \
+    expect_value 19 'LISP> :save BAND-ENTRY' 'Lisp band saved: /SYS/LISP/WORLD.A generation 3'
+    expect_lines 22 'Lisp band restored: /SYS/LISP/WORLD.A generation 3' 'LISP>' \
         'CONS-32 Lisp warm REPL. Type :quit to leave.'
-    expect_value 16 'LISP> (band-answer)' '73'
+    expect_value 23 'LISP> (band-answer)' '73'
 }
 
 if [ -n "$legacy_band" ]; then

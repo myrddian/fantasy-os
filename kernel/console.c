@@ -1,5 +1,6 @@
 #include "kernel.h"
 
+#include "pipe.h"
 #include "vcon.h"
 
 /* The console exports (spec/abi/kernel-v5.md#console-output). Each writes the calling task's
@@ -34,6 +35,10 @@ static void write_text(const char *text, int len)
 {
     uint32_t left = (uint32_t)len;
 
+    if (sched_running != NULL && sched_running->pipe_output != NULL) {
+        pipe_write((const uint8_t *)text, left, false);
+        return;
+    }
     while (left > 0) {
         VConsole *con;
         uint32_t n;
@@ -79,6 +84,10 @@ void cons32_puts(const char *s)
 {
     bool ended = false;
 
+    if (sched_running != NULL && sched_running->pipe_output != NULL) {
+        pipe_write((const uint8_t *)s, UINT32_MAX, true);
+        return;
+    }
     while (!ended) {
         VConsole *con;
 

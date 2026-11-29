@@ -29,7 +29,7 @@ static void queue_frame(uint8_t *state, int16_t left, int16_t right)
     }
 }
 
-void sound_tick(uint8_t *state)
+void sound_tick_ingress(uint8_t *state, uint32_t packed)
 {
     uint32_t accumulator = sound_read(state, SOUND_ACCUMULATOR) + CONS32_SAMPLE_RATE;
     if (accumulator < SOUND_CLOCK_RATE) {
@@ -46,6 +46,8 @@ void sound_tick(uint8_t *state)
     }
     sound_voice_frame(state, &mix);
     int32_t filtered = sound_filter_frame(state, mix.filter_in);
+    mix.left += sound_signed_i16(packed & UINT32_C(0xffff));
+    mix.right += sound_signed_i16(packed >> 16);
     uint32_t master = sound_read(state, SOUND_MASTER);
     queue_frame(state, sound_mix_side(mix.left + filtered, master & 255),
                 sound_mix_side(mix.right + filtered, master >> 8));

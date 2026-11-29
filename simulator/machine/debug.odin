@@ -20,6 +20,7 @@ Debug_Error :: enum {
 	Bad_Count,
 	Misaligned,
 	Out_Of_Range,
+	Sequencer_Overlap,
 }
 
 Stop_Reason :: enum {
@@ -72,13 +73,17 @@ write_memory :: proc(machine: ^Machine, address: u32, values: []u32, width: int)
 	if error := check_access(machine, address, len(values), width); error != .None {
 		return error
 	}
+	bytes := u32(len(values) * width)
+	if cpu.cons32_machine_seq_overlap(machine.cpu_state, address, bytes) != 0 {
+		return .Sequencer_Overlap
+	}
 	for value, index in values {
 		offset := int(address) + index * width
 		for lane in 0..<width {
 			machine.ram[offset + lane] = byte(value >> (8 * u32(lane)))
 		}
 	}
-	cpu.cons32_cpu_snoop_ram_write(machine.cpu_state, address, u32(len(values) * width))
+	cpu.cons32_cpu_snoop_ram_write(machine.cpu_state, address, bytes)
 	return .None
 }
 
@@ -149,22 +154,39 @@ run_until :: proc(machine: ^Machine, clocks: u32) -> (Run_Result, Stop_Reason) {
 	return debug_run(machine, clocks, true)
 }
 
+// Breakpoints run in the C batch loop (watch.odin). Single steps, and every run while an exact
+// profile is active, take the single-edge loop, which stops at the same edges.
 @(private)
 debug_run :: proc(machine: ^Machine, limit: u32, use_breakpoints: bool) -> (Run_Result, Stop_Reason) {
+	if !use_breakpoints || machine.profile.active {
+		return single_edge_run(machine, limit, use_breakpoints)
+	}
+	clocks, retired: u32
+	event: cpu.Event
+	hit: bool
+	if machine.breakpoints.count != 0 {
+		clocks, retired, event, hit = watched_edges(machine, limit, false, true)
+	} else {
+		clocks, retired, event = batch_edges(machine, limit)
+	}
+	result := Run_Result{u64(clocks), u64(retired), inspect(machine)}
+	reason := Stop_Reason.Budget
+	if event == .Idle || event == .Trapped {
+		reason = .Faulted if result.state.fault != .None else .Halted
+	} else if hit {
+		reason = .Breakpoint
+	}
+	return result, reason
+}
+
+// The run edge by edge. Without use_breakpoints it stops on any dispatch, as step_native does.
+@(private)
+single_edge_run :: proc(machine: ^Machine, limit: u32, use_breakpoints: bool) -> (Run_Result, Stop_Reason) {
 	result: Run_Result
 	reason := Stop_Reason.Budget
 	state := machine.cpu_state
-	// With no breakpoints, a running MCP session can inspect counters at frame boundaries.
 	watch_dispatch := !use_breakpoints || machine.breakpoints.count != 0
-	if !watch_dispatch && !machine.profile.active {
-		clocks, retired, event := batch_edges(machine, limit)
-		result = {u64(clocks), u64(retired), inspect(machine)}
-		if event == .Idle || event == .Trapped {
-			reason = .Faulted if result.state.fault != .None else .Halted
-		}
-		return result, reason
-	}
-	last_count := cpu.cons32_cpu_observe(state, .Native_Count) if watch_dispatch else 0
+	last_count := cpu.cons32_cpu_observe(state, .Native_Count)
 	for result.clocks < u64(limit) && reason == .Budget {
 		event := clock_edge(machine, nil)
 		if event == .Idle {

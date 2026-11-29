@@ -67,6 +67,11 @@ static void clear_row(VConsole *c, int32_t row)
     int32_t n;
 
     y = y < 0 ? y + c->height : y;
+#if __CONS32_PROFILE__
+    if (c->shown && vcon_seq_row == y) {
+        vcon_seq_cancel();
+    }
+#endif
     if (!c->shown || y >= CONS32_TEXT_ROWS || c->width != CONS32_TEXT_COLUMNS) {
         vcon_blank_row(c, row);
         if (c->shown && y < CONS32_TEXT_ROWS) {
@@ -112,13 +117,13 @@ void vcon_clear(VConsole *c)
 {
     int32_t row;
 
+    if (c->shown) {
+        vcon_repaint();
+    }
     c->changes++;
     c->top = 0;
     vcon_clear_start(c);
     for (row = 0; row < c->height; row++) {
         vcon_blank_row(c, row);
-    }
-    if (c->shown) {
-        vcon_repaint();
     }
 }

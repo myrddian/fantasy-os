@@ -21,7 +21,7 @@ trap 'exit 1' HUP INT TERM
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"consoles-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=50000000 # boot, the mount and loading /BIN/SHELL
+BOOT_CLOCKS=60000000 # boot, the mount, the session and loading /BIN/SHELL
 STEP_CLOCKS=5000000  # one command
 VCON_CLOCKS=30000000 # VCON up to the MORE on B, which waits for the test's q
 PANEL_CLOCKS=40000000  # loading LIBGFX with the panel and its first present

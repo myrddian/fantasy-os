@@ -103,7 +103,8 @@ task_id() {
 
 large_mod
 start
-clocks 45000000 # Packed boot through the shell prompt
+clocks 50000000 # Packed boot through the shell prompt
+clocks 10000000
 inspect
 cold=$reply
 prompt_mod

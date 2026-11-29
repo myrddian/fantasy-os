@@ -90,8 +90,8 @@ bool test_info_layout(void)
     CHECK(info[INFO_RAM_SIZE] == *CONS32_RAM_SIZE && info[INFO_SHIM_BLOCK] == FIRST_SHIM);
     CHECK(info[INFO_CRASH_VERSION] == CRASH_RECORD_VERSION);
     CHECK(info[INFO_CON_RECORD] == con_record_address());
-    for (i = INFO_CON_RECORD + 1u; i < INFO_WORDS; i++) {
-        CHECK(info[i] == 0);
+    for (i = INFO_CRASH_VERSION + 1u; i < INFO_WORDS; i++) {
+        CHECK(i == INFO_CON_RECORD || info[i] == 0);
     }
     CHECK(symbols_table()[0].shim == FIRST_SHIM && SymLookup(kernel_exports[0].name) == FIRST_SHIM);
     return true;

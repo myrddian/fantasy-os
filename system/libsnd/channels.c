@@ -38,17 +38,34 @@ void snd_reap_channels(void)
     for (uint32_t channel = 0; channel < SND_CHANNELS; channel++) {
         SndLane *lane = &snd_session.channels[channel];
 
+#if SND_SEQ_RESIDENT_TRIAL
+        if (lane->role == SND_LANE_FREE ||
+            (snd_session.pcm_lane == channel + 1 ? snd_pcm_playing() :
+             snd_backend_channel_playing(channel))) {
+            continue;
+        }
+        snd_clear_pins(channel);
+        if (lane->role == SND_LANE_EFFECT) {
+            snd_lane_retire(snd_session.channels, channel);
+        }
+#else
         if (lane->role != SND_LANE_FREE && !snd_backend_channel_playing(channel)) {
             snd_clear_pins(channel);
             if (lane->role == SND_LANE_EFFECT) {
                 snd_lane_retire(snd_session.channels, channel);
             }
         }
+#endif
     }
 }
 
 void snd_start_channel(uint32_t channel, const SndSamplePlay *play, const SndChannelSetup *setup)
 {
+#if SND_SEQ_RESIDENT_TRIAL
+    if (snd_session.pcm_lane == channel + 1) {
+        snd_pcm_stop();
+    }
+#endif
     snd_backend_channel_stop(channel);
 #if __CONS32_PROFILE__
     *CONS32_SOUND_STATUS = 1u << channel;
@@ -112,7 +129,15 @@ Cons32DeviceStatus snd_sample_stop(uint32_t handle)
     if (channel < 0) {
         return CONS32_DEVICE_INVALID;
     }
+#if SND_SEQ_RESIDENT_TRIAL
+    if (snd_session.pcm_lane == (uint32_t)channel + 1) {
+        snd_pcm_stop();
+    } else {
+        snd_backend_channel_stop((uint32_t)channel);
+    }
+#else
     snd_backend_channel_stop((uint32_t)channel);
+#endif
     snd_clear_pins((uint32_t)channel);
     snd_lane_retire(snd_session.channels, (uint32_t)channel);
     return CONS32_DEVICE_OK;

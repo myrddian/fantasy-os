@@ -1,0 +1,18 @@
+#ifndef CONS32_LISP_REPL_START_H
+#define CONS32_LISP_REPL_START_H
+
+#include "lisp.h"
+
+typedef enum LispLaunchMode { LISP_REPL, LISP_SCRIPT, LISP_BATCH } LispLaunchMode;
+
+typedef struct LispReplOptions {
+    int32_t first;
+    uint32_t pages;
+    bool debugger;
+    LispLaunchMode mode;
+} LispReplOptions;
+
+bool lisp_repl_options(int32_t, char **, LispReplOptions *);
+bool lisp_repl_source_world(LispWorld *, int32_t count, char **sources, bool announce);
+
+#endif

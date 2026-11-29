@@ -2,14 +2,15 @@ package machine
 
 import "core:encoding/endian"
 import "core:fmt"
+import "core:mem"
 import cpu "cons32:simulator/bindings"
 
-// Snapshot v15 (spec/snapshots/format-v15.md): the header, RAM size, CPU block v5, RAM, ROM and
-// the device payload with its 32 MiB medium, the glyph plane, Blitter v2 and the raster regions.
-SNAPSHOT_HEADER :: "C32S\x0f\x00\x00\x00"
-// Byte 4 of the header is the version. Readers accept v12 to v15.
+// Snapshot v16 (spec/snapshots/format-v16.md): the header, RAM size, CPU block v6, RAM, ROM and
+// the device payload with the sequencer suffix.
+SNAPSHOT_HEADER :: "C32S\x10\x00\x00\x00"
+// Byte 4 of the header is the version. Readers accept v12 to v16.
 @(private = "file")
-SNAPSHOT_VERSION :: 15
+SNAPSHOT_VERSION :: 16
 @(private = "file")
 SNAPSHOT_OLDEST :: 12
 SNAPSHOT_CPU_PROFILE_WORD :: 41
@@ -20,16 +21,15 @@ SNAPSHOT_CPU_END :: SNAPSHOT_CPU_START + 8 * cpu.CPU_SNAPSHOT_WORDS
 SNAPSHOT_RAM_END :: SNAPSHOT_CPU_END + cpu.RAM_BYTES
 SNAPSHOT_ROM_END :: SNAPSHOT_RAM_END + cpu.ROM_BYTES
 SNAPSHOT_SIZE :: SNAPSHOT_ROM_END + cpu.DEVICE_BYTES
-// The offset of the RAM size word in the device payload: general register word 24.
-@(private = "file")
-DEVICE_RAM_SIZE :: cpu.REGISTER_OFFSET + 4 * 24
+V15_CPU_WORDS :: 5552
+LEGACY_CPU_END :: SNAPSHOT_CPU_START + 8 * V15_CPU_WORDS
 
 // Where the parts of one snapshot lie in its file.
 @(private = "file")
 Snapshot_Layout :: struct {
 	ram_bytes:                  u32,
 	cpu_start, ram_start, size: int,
-	// v12 has the v12 CPU block. Versions before v15 have a shorter device payload.
+	// v12 has the v12 CPU block. Versions before v16 use shorter blocks.
 	version:                    u8,
 	legacy_cpu:                 bool,
 }
@@ -59,7 +59,7 @@ save_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	return true
 }
 
-// Restores a v12, v13, v14 or v15 snapshot of the machine's RAM size. A rejected snapshot leaves the
+// Restores a v12 through v16 snapshot of the machine's RAM size. A rejected snapshot leaves the
 // machine unchanged.
 restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	layout, ok := snapshot_layout(data)
@@ -77,25 +77,30 @@ restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 		}
 		devices = converted
 	}
-	if !payload_valid(devices, layout) {
-		return false
-	}
-
 	words: [cpu.CPU_SNAPSHOT_WORDS]u64
-	for &word, index in words {
+	word_count := (layout.ram_start - layout.cpu_start) / 8
+	for &word, index in words[:word_count] {
 		offset := layout.cpu_start + index * 8
 		word, _ = endian.get_u64(data[offset:offset + 8], .Little)
 	}
-	if layout.legacy_cpu && !legacy_cpu_block(words[:]) {
+	if layout.legacy_cpu && !legacy_cpu_block(words[:word_count]) {
 		return false
 	}
-	if cpu.cons32_cpu_restore(machine.cpu_state, &words[0]) == 0 {
+	state_bytes := int(cpu.cons32_cpu_size())
+	staged, err := mem.alloc(state_bytes, int(cpu.cons32_cpu_alignment()), machine.allocator)
+	if err != nil {
 		return false
 	}
+	defer mem.free(staged, machine.allocator)
+	if cpu.cons32_cpu_restore(staged, &words[0]) == 0 ||
+	   cpu.cons32_machine_state_valid(staged, &devices[0], layout.ram_bytes) == 0 {
+		return false
+	}
+	mem.copy(machine.cpu_state, staged, state_bytes)
 	copy(machine.ram, data[layout.ram_start:ram_end])
 	copy(machine.rom, data[ram_end:ram_end + cpu.ROM_BYTES])
 	copy(machine.devices, devices)
-	machine.profile = {}
+	profile_clear(machine)
 	return true
 }
 
@@ -129,19 +134,13 @@ snapshot_layout :: proc(data: []byte) -> (Snapshot_Layout, bool) {
 		return {}, false
 	}
 	device_bytes := legacy_device_bytes(version)
+	ram_start := SNAPSHOT_CPU_END if version == SNAPSHOT_VERSION else LEGACY_CPU_END
 	return {
 		ram_bytes = ram_bytes,
 		cpu_start = SNAPSHOT_CPU_START,
-		ram_start = SNAPSHOT_CPU_END,
-		size = SNAPSHOT_CPU_END + int(ram_bytes) + cpu.ROM_BYTES + device_bytes,
+		ram_start = ram_start,
+		size = ram_start + int(ram_bytes) + cpu.ROM_BYTES + device_bytes,
 		version = version,
 		legacy_cpu = version == SNAPSHOT_OLDEST,
 	}, true
-}
-
-// Validates a device payload, whose RAM size word must equal the header's size.
-@(private = "file")
-payload_valid :: proc(devices: []byte, layout: Snapshot_Layout) -> bool {
-	word, _ := endian.get_u32(devices[DEVICE_RAM_SIZE:][:4], .Little)
-	return word == layout.ram_bytes && cpu.cons32_devices_valid(&devices[0]) != 0
 }

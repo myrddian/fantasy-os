@@ -29,7 +29,7 @@ static uint32_t settle(void)
 
 /* Brings the disk to the idle status, acknowledging what an earlier command left. Each command
  * also ends with it, so a status is left behind only by a command that never finished. */
-static int32_t make_idle(void)
+int32_t disk_idle_locked(void)
 {
     uint32_t status = settle();
 
@@ -52,11 +52,17 @@ static int32_t transfer(uint32_t lba, uint32_t command)
 
 int32_t disk_read(uint32_t lba, Sector *sector)
 {
+#if __CONS32_PROFILE__
+    /* Keep the scalar access and fault behavior for destinations outside an aligned RAM span. */
+    if (((uint32_t)sector & 3u) == 0 && fs_check_buffer(sector, SECTOR_BYTES) == 0) {
+        return disk_read_words(lba, sector->words);
+    }
+#endif
     int32_t result;
     uint32_t i;
 
     kernel_lock();
-    result = make_idle();
+    result = disk_idle_locked();
     if (result == 0) {
         result = transfer(lba, COMMAND_READ);
     }
@@ -65,10 +71,32 @@ int32_t disk_read(uint32_t lba, Sector *sector)
             sector->words[i] = buffer[i];
         }
     }
-    make_idle();
+    disk_idle_locked();
     kernel_unlock();
     return result;
 }
+
+#if __CONS32_PROFILE__
+/* Kernel sectors and pinned file destinations use the CPU's checked block transfer. A short
+ * transfer leaves the same remaining words for the scalar path to finish. */
+int32_t disk_read_words(uint32_t lba, uint32_t *out)
+{
+    kernel_lock();
+    int32_t result = disk_idle_locked();
+    if (result == 0) {
+        result = transfer(lba, COMMAND_READ);
+    }
+    if (result == 0) {
+        uint32_t left = __builtin_movew(out, buffer, SECTOR_WORDS);
+        for (uint32_t i = SECTOR_WORDS - left; i < SECTOR_WORDS; i++) {
+            out[i] = buffer[i];
+        }
+    }
+    disk_idle_locked();
+    kernel_unlock();
+    return result;
+}
+#endif
 
 int32_t disk_write(uint32_t lba, const Sector *sector)
 {
@@ -76,14 +104,14 @@ int32_t disk_write(uint32_t lba, const Sector *sector)
     uint32_t i;
 
     kernel_lock();
-    result = make_idle();
+    result = disk_idle_locked();
     if (result == 0) {
         for (i = 0; i < SECTOR_WORDS; i++) {
             buffer[i] = sector->words[i];
         }
         result = transfer(lba, COMMAND_WRITE);
     }
-    make_idle();
+    disk_idle_locked();
     kernel_unlock();
     return result;
 }

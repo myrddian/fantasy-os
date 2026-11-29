@@ -1,4 +1,5 @@
 #include "input.h"
+#include "pipe.h"
 
 /* Console input (spec/abi/kernel-v5.md#console-input): the input FIFO's routing and the reading
  * calls. The interrupt handler drains the FIFO into the queue of the shown console
@@ -163,6 +164,9 @@ static int32_t next_event(bool characters)
 /* The next character's code point. */
 int32_t GetChar(void)
 {
+    if (PipeInput()) {
+        return pipe_read();
+    }
     int32_t event = next_event(true);
 
     return event < 0 ? event : (int32_t)((uint32_t)event & CODE_POINT_MASK);
@@ -172,6 +176,10 @@ int32_t GetChar(void)
  * word. */
 int32_t GetEvent(void)
 {
+    if (PipeInput()) {
+        int32_t byte = pipe_read();
+        return byte < 0 ? byte : (INPUT_EVENT_CHARACTER << INPUT_EVENT_TYPE_SHIFT) | byte;
+    }
     return next_event(false);
 }
 
@@ -181,6 +189,9 @@ bool KeyAvail(void)
 {
     bool available;
 
+    if (PipeInput()) {
+        return pipe_ready();
+    }
     kernel_lock();
     drain();
     available = input_ready(vcon_caller()->id, TaskId(), true);
@@ -194,6 +205,9 @@ bool EventAvail(void)
 {
     bool available;
 
+    if (PipeInput()) {
+        return pipe_ready();
+    }
     kernel_lock();
     drain();
     available = input_ready(vcon_caller()->id, TaskId(), false);

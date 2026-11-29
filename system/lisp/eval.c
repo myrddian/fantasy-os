@@ -3,6 +3,9 @@
 /* Symbol flags above bit 15 are reserved for the builtin cache. Bands save only LISP_SPECIAL. */
 #define SYNTAX_SHIFT 8u
 #define SYNTAX_MASK 255u
+/* Bounds on the walk that decides whether a loop can be interpreted (stand_in_loop). */
+#define LOOP_STAND_IN_NODES 512u
+#define LOOP_STAND_IN_DEPTH 32u
 
 enum LispSyntax {
     SYNTAX_CALL = 1,
@@ -78,6 +81,11 @@ static uint32_t syntax_of(LispWorld *world, LispValue op)
     return syntax;
 }
 
+bool lisp_syntax_named(LispWorld *world, LispValue name)
+{
+    return syntax_of(world, name) != SYNTAX_CALL;
+}
+
 static LispValue eval_function(LispWorld *world, LispValue args, LispValue environment)
 {
     LispValue target;
@@ -102,16 +110,71 @@ static bool declared_binding(LispWorld *world, LispValue operands)
            lisp_take(world, &form, &declaration) && lisp_named(world, declaration, "DECLARE");
 }
 
+/* Whether a symbol in a loop form needs the native compiler: syntax without an interpreter
+ * frame (BLOCK, RETURN, GO, FLET, LAMBDA, FUNCTION, backquote and the rest), DECLARE, or a macro
+ * that the interpreter would expand, whose expansion might contain any of them. The interpreter
+ * runs its own frame forms, such as WHEN, without expanding their macro definitions. */
+static bool needs_compiler(LispWorld *world, LispValue value, LispValue declare)
+{
+    const LispValue *symbol = lisp_object(world, value, LISP_SYMBOL);
+    if (symbol == NULL) {
+        return false;
+    }
+    uint32_t syntax = syntax_of(world, value);
+    if (syntax >= SYNTAX_FIRST_FRAME) {
+        return false;
+    }
+    return value == declare || symbol[LISP_SYM_MACRO] != LISP_UNBOUND ||
+           (syntax >= SYNTAX_QUASIQUOTE && syntax <= SYNTAX_NATIVE_ONLY);
+}
+
+/* Walks every cons of a form, data included, within a node and depth budget. */
+static bool plain_tree(LispWorld *world, LispValue value, LispValue declare, uint32_t depth,
+                       uint32_t *nodes)
+{
+    for (;;) {
+        const LispValue *pair = lisp_pair(world, value);
+        if (pair == NULL) {
+            return !needs_compiler(world, value, declare);
+        }
+        if (*nodes == 0 || depth == 0) {
+            return false;
+        }
+        (*nodes)--;
+        if (!plain_tree(world, pair[0], declare, depth - 1u, nodes)) {
+            return false;
+        }
+        value = pair[1];
+    }
+}
+
+/* The REPL policy (docs/research/lisp-repl-latency-2026-11-29.md): a DOTIMES or DOLIST that the
+ * evaluator meets is interpreted when nothing in it needs the compiler, so a typed loop does not
+ * pay for a compile. Anything else, and every DEFUN, LAMBDA and named function, is compiled. */
+static bool stand_in_loop(LispWorld *world, const LispForm *form, LispValue whole)
+{
+    if (form->kind != FRAME_LOOP) {
+        return false;
+    }
+    LispValue declare = lisp_intern(world, "DECLARE", 7);
+    uint32_t nodes = LOOP_STAND_IN_NODES;
+    return world->error == NULL && plain_tree(world, whole, declare, LOOP_STAND_IN_DEPTH, &nodes);
+}
+
 static void eval_frame(LispWorld *world, LispFrame *frame, const LispForm *form, LispValue operands)
 {
+    uint32_t mode = form->mode;
     if (!world->loading_seed &&
         (form->native || (form->kind == FRAME_LET && declared_binding(world, operands))) &&
         lisp_native_definitions(world)) {
-        lisp_native_form(world, frame, frame->slots[0]);
-        return;
+        if (!stand_in_loop(world, form, frame->slots[0])) {
+            lisp_native_form(world, frame, frame->slots[0]);
+            return;
+        }
+        mode |= LISP_LOOP_STAND_IN;
     }
     lisp_frame_begin(world, frame, form->kind, operands, frame->slots[1]);
-    frame->mode = form->mode;
+    frame->mode = mode;
 }
 
 static void eval_list(LispWorld *world, LispProcess *process, LispFrame *frame,

@@ -18,6 +18,8 @@ typedef struct {
     uint32_t data, address, refusal;
 } BusOutcome;
 
+enum bus_issue_gate { BUS_DENY_OWN = 1, BUS_DENY_PREFETCH = 2 };
+
 /* True when no transaction is latched. */
 bool bus_free(const Cpu *cpu);
 

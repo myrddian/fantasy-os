@@ -21,9 +21,12 @@ static void parse(LispWorld *world, LispProcess *process, LispFrame *frame)
 static void bind(LispWorld *world, LispFrame *frame)
 {
     LispValue value = frame->value;
-    if (frame->mode != 0) {
+    if ((frame->mode & LISP_LOOP_COUNTED) != 0) {
         if ((value & 3u) != 0) {
-            lisp_error(world, "type-error: DOTIMES requires a fixnum");
+            /* The compiled loop meets a bad count in its first (< index count) test. */
+            bool stand_in = (frame->mode & LISP_LOOP_STAND_IN) != 0;
+            lisp_error(world, stand_in ? "type-error: expected a fixnum"
+                                       : "type-error: DOTIMES requires a fixnum");
             return;
         }
         int32_t count = lisp_number(value);
@@ -43,7 +46,7 @@ static void iterate(LispWorld *world, LispProcess *process, LispFrame *frame)
     LispValue *slots = frame->slots;
     LispValue value = LISP_NIL;
     bool another = frame->index < frame->limit;
-    if (frame->mode != 0) {
+    if ((frame->mode & LISP_LOOP_COUNTED) != 0) {
         value = lisp_fixnum((int32_t)frame->index);
     } else if ((another && !lisp_take(world, &slots[4], &value)) ||
                (!another && slots[4] != LISP_NIL)) {
@@ -82,7 +85,11 @@ void lisp_loop_step(LispWorld *world, LispProcess *process, LispFrame *frame)
         iterate(world, process, frame);
         break;
     default:
-        lisp_return_frame(world, process, frame->value);
+        if ((frame->mode & LISP_LOOP_STAND_IN) != 0) {
+            lisp_return_values(world, process, frame->value, frame->values);
+        } else {
+            lisp_return_frame(world, process, frame->value);
+        }
         break;
     }
 }

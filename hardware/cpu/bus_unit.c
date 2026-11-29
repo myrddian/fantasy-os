@@ -30,7 +30,7 @@ BusOutcome bus_sample(Cpu *cpu, uint64_t response)
         return outcome;
     }
     if (!(response & CONS32_BUS_READY)) {
-        cpu->bus.waited++;
+        cpu->bus.waited += !cpu->list_bus.enabled || cpu->bus.waited != UINT32_MAX;
         return outcome;
     }
     outcome.purpose = cpu->bus.purpose;

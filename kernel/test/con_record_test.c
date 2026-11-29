@@ -4,7 +4,7 @@
 #include "../input.h"
 
 /* The console record (spec/abi/kernel-v6.md#the-console-record), read as the host reads it,
- * through info-block word 15, and its request slot, written as the host writes it. */
+ * through info-block word 18, and its request slot, written as the host writes it. */
 
 #define CHAR(c) (0x07000000u | (uint32_t)(c))
 #define NO_OWNER 0xFFFFFFFFu

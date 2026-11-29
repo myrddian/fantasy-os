@@ -103,8 +103,15 @@ int main(void)
     const char *name;
     int32_t result;
     uint32_t scratch_size = elf_scratch_bytes(kernel_object_bytes);
-    uint8_t *scratch = malloc(scratch_size);
+    uint8_t *scratch;
 
+    cons32_console_init();
+    CONS32_PALETTE[0] = 0x000000u;
+    CONS32_PALETTE[7] = 0xAAAAAAu;
+    Print("boot: validating kernel image\n");
+    Print("boot: native ISA 6, %u MiB RAM, kernel ELF %u bytes\n", ram >> 20,
+          kernel_object_bytes);
+    scratch = malloc(scratch_size);
     if (scratch == NULL) {
         Print("boot: not enough memory to validate the kernel object\n");
         return (int)BOOT_TOS;
@@ -126,6 +133,7 @@ int main(void)
         Print("boot: the kernel does not fit in %u bytes of RAM\n", ram);
         return (int)BOOT_TOS;
     }
+    Print("boot: relocating kernel to %08x\n", start);
     reloc_place(&object, start);
     name = reloc_resolve(&object, start, &layout_value, NULL);
     if (name != NULL) {
@@ -133,5 +141,6 @@ int main(void)
         return (int)BOOT_TOS;
     }
     reloc_apply(&object, start);
+    Print("boot: transferring control to kernel\n");
     return ((int (*)(void))start)();
 }

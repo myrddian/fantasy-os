@@ -43,8 +43,9 @@ From the repository root, build the kernel and open the CONS-32 desktop.
 
 ```sh
 make build/cons32-desktop build/kernel.c32n build/kernel.o build/system.img
-build/cons32-desktop --disk build/system.img --disk-out build/lisp-session.img \
-  --symbols build/kernel.o build/kernel.c32n
+mkdir -p "$HOME/.cons32"
+test -e "$HOME/.cons32/work.img" || cp build/system.img "$HOME/.cons32/work.img"
+build/cons32-desktop --disk "$HOME/.cons32/work.img" --symbols build/kernel.o build/kernel.c32n
 ```
 
 In the desktop window, type this at the guest `/>` prompt to open the native REPL.
@@ -56,6 +57,21 @@ run lisp
 The system image includes the compiler, prelude, and conditions caches built from this checkout.
 At `LISP>`, enter `(+ 20 22)` to get `42`. Type `:quit` to return to the guest shell.
 Use `run lisp --seed` for compiler bootstrap and maintenance.
+
+Run a Lisp program with `/WORK/APP.LSP ARG` or `lisp /WORK/APP.LSP ARG`.
+Lisp compiles the source to native code before running it in a fresh world. Later runs reuse
+the compiled module while the source and toolchain versions match. The program receives its
+path and arguments in `*ARGV*` and exits back to the shell. Use `--repl SOURCE...` to load
+startup files and stay at a bootstrap REPL.
+
+Load a project with `:load /WORK/CHECK.LSP`. Use `:describe NAME` to inspect a symbol
+and `:find-definition NAME` to locate the definition installed in this REPL. An edited
+source file is marked stale until you reload the definition.
+
+From the guest shell, `run lisp --batch /WORK/CHECK.LSP /WORK/CHECK.JSON` evaluates the
+file in a fresh native Lisp world and writes a JSON result. MCP clients can upload the
+source with `fs.write` and retrieve the report with `fs.read`. The report includes the
+source version so the client can check that it ran the intended revision.
 
 ### Lisp demos on the system disk
 
@@ -121,13 +137,8 @@ for effects. Join media workers and clear resource handles before saving a Lisp 
 ### Native Lisp and saved worlds
 
 At the guest `/>` prompt, type `run lisp` for the native Lisp world. The first run on a fresh
-disk builds the compiler and libraries inside CONS-32 and can take a long time. Close the desktop
-to export the disk. Open that disk on later runs to reuse the compiler or resume a saved world.
-
-```sh
-build/cons32-desktop --disk build/lisp-session.img --disk-out build/lisp-session.img \
-  --symbols build/kernel.o build/kernel.c32n
-```
+disk can rebuild the compiler and libraries inside CONS-32. Reopen the same work image to reuse
+the compiler or resume a saved world.
 
 Try `(car 5)` to see the logical frames and available restarts. At `DEBUG>`, type
 `USE-VALUE (42)` to supply a cons or `ABORT` to return to the top-level prompt.
@@ -157,11 +168,13 @@ The Phase 3 demo halts after 85 clocks. The monitor shows native instruction dis
 
 ## Phase 4 desktop and devices
 
-`make play-phase4` opens the 640 × 480 indexed display and runs a native program that paints a band. Press a key in the window to change its colour and play a tone. Release the key to restore the colour and mute the tone. You can build the desktop separately with `make desktop` and launch `build/cons32-desktop [--once] [--debug] [--ram-mib N] [--disk FILE [--disk-out FILE]] [--symbols KERNEL.o] PROGRAM.c32n`. With `--disk-out` the desktop writes the medium to FILE on exit. `make test-desktop` exercises the SDL presentation and audio paths using dummy host drivers.
+`make play-phase4` opens the 640 × 480 indexed display and runs a native program that paints a band. Press a key in the window to change its colour and play a tone. Release the key to restore the colour and mute the tone. You can build the desktop separately with `make desktop` and launch `build/cons32-desktop [--once] [--debug] [--ram-mib N] [--disk FILE [--disk-out FILE]] [--symbols KERNEL.o] PROGRAM.c32n`. Mounted images save in place by default. Use `--disk-out FILE` for a separate destination or
+`--disk-volatile` for a disposable session. `make test-desktop` exercises the SDL presentation and audio paths using dummy host drivers.
 
 `make demo-phase4` runs the terminating peripheral demo in the monitor and writes `build/devices.ppm`, `build/devices.wav` and `build/devices.img`. The [MMIO specification](spec/devices/mmio-v8.md) covers the current device map, including eight sample channels, eight SID-style synth voices, 2 MiB of private sample RAM, and interrupt source 5 for sample end events.
 
-The monitor accepts `--disk FILE` to load a 32 MiB image and `--disk-out FILE` to export the full 32 MiB medium. An image of any other size is refused. Use `--frame FILE` for a PPM at the selected RASTER size (it includes the text plane when visible under MODE), `--text FILE` for the 80 × 30 text grid as 30 UTF-8 lines and `--wav FILE` for the entire run as signed 16-bit stereo PCM at 44,100 Hz, up to 60 seconds. All paths are supplied on the host command line. The guest operates on the emulated devices.
+The monitor accepts `--disk FILE` to load and save a 32 MiB image. It also accepts
+`--disk-out FILE` for a separate destination or `--disk-volatile` for a disposable run. An image of any other size is refused. Use `--frame FILE` for a PPM at the selected RASTER size (it includes the text plane when visible under MODE), `--text FILE` for the 80 × 30 text grid as 30 UTF-8 lines and `--wav FILE` for the entire run as signed 16-bit stereo PCM at 44,100 Hz, up to 60 seconds. All paths are supplied on the host command line. The guest operates on the emulated devices.
 
 WAV recording drains the audio queue as the machine runs. A recording started with `--restore` begins with any queued frames in the snapshot. A snapshot saved during a WAV recording has an empty audio queue.
 
@@ -231,7 +244,7 @@ reports exact virtual edge counts and separate host timings for rendering, blitt
 [Native ISA v6](spec/isa/native-v6.md) uses 16-bit instruction slots and even byte PCs. Common
 literals, frame slots and relative control transfers fit in one slot. A long instruction carries
 a full 32-bit operand. Native assembly uses `.version 6`. Rebuild the kernel and system disk with
-the current toolchain to run native code. The monitor reads C32N v6, C32U v3, and snapshots v12, v13, v14 and v15.
+the current toolchain to run native code. The monitor reads C32N v6, C32U v3, and snapshots v12 through v16.
 The packed ISA retains tagged pairs, device refusals, clock reads and block transfers, and adds the rectangle operations MOVER, FILLR and MOVEK.
 
 The reset layout sets the data stack to the region from T − 2 MiB to T − 1 MiB and the return
@@ -366,7 +379,7 @@ The monitor takes at most 4,294,967,295 clocks in one run, so the test runs the 
 
 ## The kernel
 
-The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface v2](spec/abi/kernel-v2.md) with [v3 page and pair services](spec/abi/kernel-v3.md#page-and-pair-services), [memory layout](docs/adr/0016-memory-layout.md)) is C compiled by `cons32cc` into one relocatable ELF object: each source with `--isa=6 -nostart`, merged by `cons32-ld`. `build/kernel.c32n` is a C32N v6 boot stage (`boot/stage.c`) that carries the object, places it below the stack slots at the top of RAM, relocates it and jumps to it ([the kernel object](spec/abi/elf-v1.md#the-kernel-object)); on a failure it prints `boot: ` and the reason and halts with `TOS=424F4F54`. Every kernel image the Makefile builds is made the same way. The kernel boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table, fills the null page at 0, writes the info block at `00001000` that debuggers read, mounts the disk and runs tasks under preemptive priority scheduling. It then boots the session program that `/SYS/BOOT.CFG` names, falling back to `/BIN/SHELL` when the file names none, and supervises it: a session that ends within a second is run again only after a one-second sleep, and after 5 such quick ends supervision stops. A session other than the shell that cannot start for lack of a slot or space is tried 5 times, and then the shell runs instead. The shell is run again whenever it ends. The system disk keeps system programs in `/BIN`, test programs in `/BIN/TST` and demo programs in `/DEMO`; the shell runs a bare program name from `/BIN`, else `/DEMO`.
+The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface v2](spec/abi/kernel-v2.md) with [v3 page and pair services](spec/abi/kernel-v3.md#page-and-pair-services), [memory layout](docs/adr/0016-memory-layout.md)) is C compiled by `cons32cc` into one relocatable ELF object: each source with `--isa=6 -nostart`, merged by `cons32-ld`. `build/kernel.c32n` is a C32N v6 boot stage (`boot/stage.c`) that carries the object, places it below the stack slots at the top of RAM, relocates it and jumps to it ([the kernel object](spec/abi/elf-v1.md#the-kernel-object)); on a failure it prints `boot: ` and the reason and halts with `TOS=424F4F54`. Every kernel image the Makefile builds is made the same way. The kernel boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table, fills the null page at 0, writes the info block at `00001000` that debuggers read, mounts the disk and runs tasks under preemptive priority scheduling. It then boots the session program that `/SYS/BOOT.CFG` names, falling back to `/BIN/SHELL` when the file names none, and supervises it: a session that ends within a second is run again only after a one-second sleep, and after 5 such quick ends supervision stops. A session other than the shell that cannot start for lack of a slot or space is tried 5 times, and then the shell runs instead. The shell is run again whenever it ends. The system disk keeps system programs in `/BIN`, test programs in `/BIN/TST` and demo programs in `/DEMO`; the shell searches `/BIN`, `/DEMO`, and the current directory for bare program names.
 
 The [shell](spec/abi/kernel-v1.md#shell) is a HolyC32 program built from `system/shell`. Its prompt is the current directory, such as `/> `, and `help` lists its commands: `ls`, `cd`, `cat`, `mkdir`, `rm`, `run PROGRAM [args…] [&]` (the arguments go to the program through `TaskRunWith`, and `&` runs it in the background), `ps`, `kill`, `peek`, `poke` and `sym`. A program the shell runs without `&` gets the keyboard until it ends. To use it on the desktop:
 
@@ -376,6 +389,27 @@ build/cons32-desktop --disk build/system.img --symbols build/kernel.o build/kern
 ```
 
 See [Start the Lisp REPL](#start-the-lisp-repl) to launch Lisp from this shell.
+
+### Guest project workbench
+
+```text
+run find -fl /WORK *.HC
+run grep -rn RenderScene /WORK
+run lines /WORK/VIDEO.HC 15 22
+run stat /WORK/VIDEO.HC
+run cmp /WORK/BEFORE.O /WORK/AFTER.O
+```
+
+`find` walks a directory tree and matches names with `*` and `?`. Its `-l` output includes
+file sizes and FAT change stamps, which match the versions returned by MCP `fs.read`.
+`grep -rn` searches source trees for literal text and reports absolute paths and line numbers.
+`lines` prints a numbered source range, and `stat` shows a path's type, size and version.
+`cmp` checks whether two files have identical bytes and reports the first difference.
+`run search /WORK RenderScene` adds a file version to each source match. Pass its next offset
+to get the following page.
+These commands work with any project on the guest disk. [Command reference](spec/tools/workbench-v1.md)
+
+### File tools
 
 The file tools ([ADR 0015](docs/adr/0015-system-utilities.md#utilities-in-build-order)) are programs in `/BIN`, one HolyC32 source each in `system/tools` that includes the shared helpers of `system/tools/tool.HC` and `path.HC`. The tools and the shell share their error texts in `system/include/error_text.HC`. Run them with `run NAME args`, or from any session with `TaskRunWith`. Each exits 0 on success and 1 on any error, prints a failed call as the shell does, `error: cannot VERB 'PATH': TEXT`, and prints `usage: NAME ARGS` for wrong arguments. Options come before operands, and `--` ends them.
 
@@ -401,7 +435,37 @@ build/cons32-monitor --native build/kernel-test.c32n --max-clocks 50000000 --tex
 make test-kernel
 ```
 
-The first line of the console is `CONS-32 kernel 2`. Boot loads palette entries 0–15 with the standard 16-colour text palette, so text is light gray (`AAAAAA`) on black rather than the RGB332 boot palette's blue. The test kernel, built with `kernel/test` in place of `kernel/main.c`, prints `PASS` or `FAIL` and a name for each unit test and halts with `TOS=0000600D` when all of them pass, or `BAD` otherwise. A kernel panic prints `PANIC:` and a message and halts with `TOS=50414E43`. `make test-kernel`, part of `make test`, also boots the real kernel in `cons32-mcp` and checks the banner, the info block and the first shim, and then drives the shell with `console_type` and `console_read`: every command, its errors, typing to a program the shell runs, a full input buffer and a restart of the shell. Last, it debugs through MCP as an agent would: it runs `BADPTR`, reads the crash with `crash_report`, resolves its backtrace with `symbol_lookup`, checks `task_list` against `ps` and patches `PATCHME`'s data with `memory_write` while it waits for a key. `task_list`, `symbol_lookup` and the crash part of `crash_report` read only the info block and the records it points to, and refuse a block with the wrong magic or version or records that leave RAM.
+The console reports the native ISA, installed RAM and kernel ELF size before handing control to
+the kernel. It then reports allocator sizes, kernel exports and debugger setup, disk mount,
+scheduler startup, workspace availability and the selected session. The banner shows the kernel
+release and build number, for example `CONS-32 kernel 0.1.0+42`. At the shell, `ver` reports both
+the running kernel and the shell as `major.minor.patch+build`. The build number defaults to the
+first-parent Git commit count, or zero in a source archive. Override both builds with
+`make BUILD_NUMBER=42 build/kernel.c32n build/system.img`.
+The kernel info block still reports ABI version 2. Boot loads palette entries 0–15 with the standard 16-colour text palette, so text is light gray (`AAAAAA`) on black rather than the RGB332 boot palette's blue. The test kernel, built with `kernel/test` in place of `kernel/main.c`, prints `PASS` or `FAIL` and a name for each unit test and halts with `TOS=0000600D` when all of them pass, or `BAD` otherwise. A kernel panic prints `PANIC:` and a message and halts with `TOS=50414E43`. `make test-kernel`, part of `make test`, also boots the real kernel in `cons32-mcp` and checks the banner, the info block and the first shim, and then drives the shell with `console_type` and `console_read`: every command, its errors, typing to a program the shell runs, a full input buffer and a restart of the shell. Last, it debugs through MCP as an agent would: it runs `BADPTR`, reads the crash with `crash_report`, resolves its backtrace with `symbol_lookup`, checks `task_list` against `ps` and patches `PATCHME`'s data with `memory_write` while it waits for a key. `task_list`, `symbol_lookup` and the crash part of `crash_report` read only the info block and the records it points to, and refuse a block with the wrong magic or version or records that leave RAM.
+
+Type a program name or path directly at the guest shell. A bare name searches `/BIN`, `/DEMO`,
+then the current directory. Commands such as `ls -l`, `mkdir -p` and `help hexdump` select the
+packaged utilities directly. Use `|` to stream text through up to eight foreground commands, for
+example `cat "Build Notes.TXT" | grep 'needs review'`. Single and double quotes keep spaces and
+operators in the same argument. Use `""` for an empty argument, or `\|` and `\&` for literal
+operators outside quotes. Direct commands and pipelines print nonzero exit codes. `run` also
+prints the exit code on success.
+
+Command lines wrap and hold up to 512 characters. Use Left and Right to move, Home and End
+to jump, and Backspace or Delete to erase. Up and Down browse the last 32 commands from this
+shell session. Moving down past the newest entry restores the draft and its cursor position.
+
+Use `> FILE` to replace a file with command or pipeline output, or `>> FILE` to append.
+For example, `cat NOTES.TXT | grep todo > /WORK/TODO.LOG` saves the matches, and
+`ver >> /WORK/TODO.LOG` adds the version lines. Quote a destination name that contains spaces.
+
+At the guest shell, `mem` shows installed RAM, page-pool usage, the largest free run, code pages
+and the system heap. `hexdump /WORK/MAIN.O` recognizes the CONS-32 ELF object and prompts for
+sections, symbols, relocations, or all three. Press Space or Enter to continue through the report.
+Use `hexdump symbols /WORK/MAIN.O` for a noninteractive page. `sections` and `relocations`
+also work as operations, and `--from INDEX` continues a table. Use `-r`, `-s OFFSET` or `-n COUNT`
+to inspect raw bytes.
 
 ## The debugger
 
@@ -412,6 +476,10 @@ make build/kernel.c32n build/kernel.o build/system.img build/cons32-desktop
 build/cons32-desktop --debug --disk build/system.img --symbols build/kernel.o build/kernel.c32n
 ```
 
+Right-click a disassembly row and choose **Symbol details**. The details show the symbol and
+offset, target and shim addresses, and the original ELF symbol and section offset when the matching
+kernel object is loaded. `sym` follows the PC, `sym ADDR` pins an address, and `sym off` hides the details.
+
 `--symbols build/kernel.o` gives the debugger the kernel object's symbol table, so it names every kernel function and static object, not only the exports. Without it, code the kernel does not export is shown as the nearest export below it, such as `TaskArgv+84`, or as no symbol when none lies below it. The object's statics, named `__S<id>_name` in it, are shown as `name`, and either form finds them. Functions and objects of `.text`, `.data` and `.bss` count, local or global; section symbols and the compiler's unnamed literals (`__D<id>`) do not. They are placed as the boot stage placed the kernel, from `__kernel_start` in info block v2, and are used only when the object is the running kernel's: its size must match the kernel's region, and every export the kernel gives in that region must start one of the object's functions. An object from another build, such as a `build/kernel.o` newer than a restored snapshot, places nothing, and the host says so once on stderr, so names come from the exports alone rather than being wrong. A file that is not an ELF v1 object is a usage error.
 
 The window shows six panes (Disassembly, CPU, Memory, Stacks, Tasks and I/O) above three lines. The command row holds the command line, or the last result, and the `Run`, `Pause`, `Step`, `Over` and `To` buttons at its right end. Below it, a line says what the mouse does, and the who line shows the run state, clock, task, PC and frame rate. The rate shows `-` until it has been measured.
@@ -419,9 +487,14 @@ The window shows six panes (Disassembly, CPU, Memory, Stacks, Tasks and I/O) abo
 The I/O pane shows the interrupt controller, both timers, the input FIFO, the disk controller,
 both mailbox slots, video and sound. The video rows include Copper list selections and faults,
 buffering, front pages, pending flips and the Blitter countdown. Sound masks are hexadecimal with one bit
-per sample channel or synth voice, starting with bit 0. The pane samples the current device state
-without advancing clocks or consuming queued input or mail. Use the mouse wheel over the pane
-to see any rows hidden by its height.
+per sample channel or synth voice, starting with bit 0. The sequencer rows show each channel's state, list position, fetched command words and wait
+condition. The pane samples the current device state without advancing clocks or consuming
+queued input or mail. Use the mouse wheel over the pane to see hidden rows.
+
+Native breakpoints follow CPU opcode dispatch. The sequencer has passive list and physical-latch
+inspection through the I/O pane, `--sequencer-state` in the monitor and `sequencer_state` in MCP.
+Legacy bus traces report CPU presentations only. Host RAM edits overlapping the list, descriptor
+or data range of an active channel are rejected in full.
 
 With the debug window focused, F5 runs or continues, Shift+F5 pauses, F10 steps over and F11 steps one native instruction. Holding F10 does not start a new step over while one is still running. Other typing goes to the command line, whose commands are `run`, `pause`, `step [n]`, `over`, `go ADDR`, `break ADDR`, `clear ADDR`, `mem ADDR`, `dis ADDR` and `help [2]`. ADDR is hex when it is valid hex, with an optional `0x`, so `ADD` is a number. Any other ADDR is a kernel symbol name, and `@name` always means a symbol, so `@ADD` finds a function called `ADD`. Each button runs the command of the same name. `To` runs to the selected disassembly line, or says `select a line first`.
 
@@ -444,19 +517,34 @@ make bench-native-profile
 ```
 
 The benchmark target writes four verified workload profiles under `build/native-profile/`.
-Headless and attached MCP sessions expose `profile_start`, `profile_read`, and `profile_stop`.
-Start at the current clock, advance the machine normally, then stop to freeze the counters.
-`profile_start` takes no arguments. For reads and stops, `from_opcode` is an optional inclusive
-cursor from 0 to 255. Continue reading with the returned `next_opcode` until it is 256. Stop
-before reading multiple pages to get totals from the same edge.
+`--profile` and the benchmark use the exact profile described below.
 
-The version 1 report counts successful dispatches and attributes each complete interval to the
+Headless and attached MCP sessions expose `profile_start`, `profile_read`, and `profile_stop`.
+Start at the current clock, advance the machine normally, then stop to freeze the profile.
+Stop before reading multiple pages to get totals from the same edge. A reset, successful image
+replacement, or restore clears the host profile. Saving a machine snapshot leaves the profile
+active.
+
+By default `profile_start` takes a sampled profile: every 1,000 edges it records the native IR
+address. `{"period": N}` samples every N edges, 1 to 1,000,000. The samples are taken inside the
+batched run loop, so the machine keeps nearly its full speed, and every edge counts toward the
+next sample, whether the machine runs, waits for an interrupt or single-steps. The version 2
+report has `mode` `"sampled"`, `period`, `samples`, and `functions`, most samples first. Where
+the kernel view names an address (with `--symbols` for the kernel's own functions, as
+`symbol_lookup` does), its samples are grouped under the function's `symbol` and start `address`,
+with the count of distinct sampled `addresses`. Other addresses have a null `symbol` and a row
+each. Reads and stops take an optional `from` row cursor and return 20 rows; continue with `next`
+until it is null.
+
+`{"mode": "exact"}` starts the exact version 1 profile. It runs every edge through the host and
+costs about a third of emulator speed. For its reads and stops, `from_opcode` is an optional
+inclusive cursor from 0 to 255. Continue reading with the returned `next_opcode` until it is 256.
+The report counts successful dispatches and attributes each complete interval to the
 opcode dispatched at its beginning. This includes any intervening fetch, spill, fill, or
 interrupt work. Each opcode row has `dispatches`, `completed_intervals`, and `clocks`. The
 `leading_clocks` before the first observed dispatch and `trailing_clocks` after the last one
 remain separate from `attributed_clocks`. For the mean clocks per completed interval, divide
-`attributed_clocks` by the sum of `completed_intervals`. A reset, successful image replacement,
-or restore clears the host profile. Saving a machine snapshot leaves the profile active.
+`attributed_clocks` by the sum of `completed_intervals`.
 [Native density benchmarks and implementation plan](docs/superpowers/plans/2026-11-28-native-density.md)
 
 ## Pause and resume
@@ -468,9 +556,68 @@ build/cons32-monitor --clocks 5 --save build/pending.c32s build/memory-demo.c32u
 build/cons32-monitor --restore build/pending.c32s
 ```
 
-Use `--rom FILE` when starting a new machine to load up to 128 KiB of raw ROM bytes. The monitor, the desktop and MCP take `--ram-mib N` for a RAM of N MiB, from 16 (the default) to 256, which the guest reads from `RAM_SIZE` at `F005D000`. The [memory map](spec/bus/memory-v5.md) defines addresses and wait states. The [snapshot specification](spec/snapshots/format-v11.md) covers the CPU block, validation and the devices. A snapshot restores only into a machine with the same RAM size. Earlier versions are rejected.
+Use `--rom FILE` when starting a new machine to load up to 128 KiB of raw ROM bytes. The monitor, the desktop and MCP take `--ram-mib N` for a RAM of N MiB, from 16 (the default) to 256, which the guest reads from `RAM_SIZE` at `F005D000`. The [memory map](spec/bus/memory-v5.md) defines addresses and wait states. The [snapshot specification](spec/snapshots/format-v16.md) covers the CPU block, validation and the devices. A snapshot restores only into a machine with the same RAM size. Earlier versions are rejected.
 
 ## Connect an MCP client
+
+### Work with guest files
+
+Use `cd /HOME` in the guest shell for personal files. Use `/WORK` for files you want to exchange
+with an MCP client. The system image includes both directories and the kernel creates either
+directory if it is missing on an older mounted image.
+
+| Tool | Arguments and effect |
+| --- | --- |
+| `fs.list` | `{"path":"/WORK"}` returns names, sizes, versions and directory flags. Pass a nonzero `nextOffset` as `offset` to get the next page. |
+| `fs.stat` | `{"path":"/WORK/MAIN.HC"}` returns the type, byte size, and version without downloading the file. |
+| `fs.mkdir` | `{"path":"/WORK/SRC"}` creates one directory whose parent exists. It reports `created`, the directory's version and checkpoint status. Repeating the call keeps the existing version. |
+| `fs.read` | `{"path":"/WORK/MAIN.HC"}` returns up to 2,048 decoded bytes as `contentBase64`, plus the file's `version`, `size`, `nextOffset` and `eof`. Pass that version as `ifVersion` with later chunks to detect changes during a download. |
+| `fs.write` | `{"path":"/WORK/MAIN.HC","contentBase64":"Cg==","ifVersion":0}` creates a new file. To replace an existing file, use its current `version` as `ifVersion`. An omitted version also means create. |
+
+Send at most 8 KiB of decoded data per write call and 256 KiB per file upload. To send several
+chunks, start with `final:false`, then use the returned `uploadId` and `nextOffset` in each
+subsequent call with the same path and version. Set `final:true` on the last chunk. A new upload
+replaces the current staged upload. The guest publishes the file only after the final call
+succeeds. A write returns its new version and checkpoint status. `Saved` means the image was
+checkpointed, and `Volatile` identifies a disposable session. With `Busy` or `Failed`, the
+guest wrote the file and the host checkpoint remains pending or failed.
+
+Both headless and attached MCP use the running guest filesystem. Resume a paused desktop
+before using these tools. [Guest workspace ABI](spec/abi/workspace-v1.md)
+
+### Check writable disk persistence
+
+The guest disk is writable. `--disk FILE` saves to that image by default. `--disk-out FILE`
+saves to a separate image, and `--disk-volatile` keeps changes only for the running session.
+MCP `disk.status` reports `persistent`, `pending`, `outputPublished`, `filesystemBusy`, and
+`workspaceVersion` (zero until the workspace is ready). `disk.checkpoint` requests an immediate
+save to the configured image and returns `Saved`, `Volatile`, `Busy`, or `Failed`. Both disk
+tools also work with a paused desktop. A checkpoint publishes complete guest filesystem changes
+and refuses to overwrite an image changed outside the session.
+
+### Run guest programs from MCP
+
+`guest.run` launches a guest task and waits for its exit. `path` is an absolute guest file path.
+Use `args` for a list of arguments and `cwd` to set the guest working directory, which defaults
+to `/WORK`. For example, `{"path":"/BIN/LINES","args":["MAIN.HC","10","20"]}` shows a source
+range, and `{"path":"/WORK/APP.LSP","args":["two words"]}` runs a Lisp program through the
+native compiler and cache.
+
+The result includes `output`, `exitCode`, `truncated`, `timedOut`, and `checkpoint`. Output is
+the first 2,048 console bytes converted to UTF-8. The task gets a private console without
+interactive input. `timeoutMs` defaults to 30,000 guest milliseconds and accepts 1 to 60,000.
+A nonzero exit code is a program result. A launch failure is an MCP tool error. The tool works
+headless and with a running desktop attachment. [Guest workspace ABI](spec/abi/workspace-v1.md#run-a-guest-program)
+
+Set `logPath` to save up to 256 KiB of console output to a guest file under `/WORK`. The result
+still includes the short inline preview and a `log` receipt with the file version, captured size,
+truncation and write status. The log keeps raw CP437 console bytes. Pass `ifLogVersion` to replace
+the exact version you read. The default creates a new file.
+
+`fs.search` returns matching paths, line numbers, text previews and file versions. Send the
+returned `nextOffset` as `offset` to continue. `elf.inspect` returns a page of `sections`,
+`symbols`, or `relocations`. Send its `version` as `ifVersion` on subsequent pages to detect a
+changed object. Both tools run the same guest utilities available from the shell.
 
 ### Control the open desktop
 
@@ -486,7 +633,9 @@ codex mcp add cons32-live -- "$PWD/build/cons32-mcp" --attach "$HOME/.cons32-liv
 To open a desktop that Codex can control, run:
 
 ```sh
-build/cons32-desktop --listen "$HOME/.cons32-live/desktop.sock" --disk build/system.img build/kernel.c32n
+mkdir -p "$HOME/.cons32"
+test -e "$HOME/.cons32/work.img" || cp build/system.img "$HOME/.cons32/work.img"
+build/cons32-desktop --listen "$HOME/.cons32-live/desktop.sock" --disk "$HOME/.cons32/work.img" build/kernel.c32n
 ```
 
 After registering the server, reload MCP servers in Codex or restart the Codex app. With the
@@ -506,7 +655,8 @@ See [the attach decision record](docs/adr/0019-desktop-attach.md).
 
 ### Start a headless machine
 
-Configure the client to launch the absolute path to `build/cons32-mcp` as a stdio server. Each process owns a fresh machine. Optionally pass a `PROGRAM.c32u` or `PROGRAM.c32n` path at launch, and `--disk FILE` to load a disk image as the monitor does, and `--ram-mib N` to set the RAM size. With `--symbols build/kernel.o`, the kernel-aware tools also know the kernel's functions and objects that it does not export, as the [debugger](#the-debugger) does. Add `--disk-out FILE` to export the full guest medium when the local stdio session closes cleanly. It implements the MCP `2025-11-25` handshake, `ping`, `tools/list` and `tools/call`. Clocks and retirement counts refer to the microarchitecture. With a native image, `state.native` reports the next PC, data SP, return SP and the on-chip TOS (see `buffered`; 0 when nothing is on chip, whereas the monitor summary falls back to RAM), and A3 holds the heap cursor.
+Configure the client to launch the absolute path to `build/cons32-mcp` as a stdio server. Each process owns a fresh machine. Optionally pass a `PROGRAM.c32u` or `PROGRAM.c32n` path at launch, and `--disk FILE` to load a disk image as the monitor does, and `--ram-mib N` to set the RAM size. With `--symbols build/kernel.o`, the kernel-aware tools also know the kernel's functions and objects that it does not export, as the [debugger](#the-debugger) does. A mounted disk saves in place by default. `--disk-out FILE` chooses a separate destination
+and `--disk-volatile` makes the session disposable. It implements the MCP `2025-11-25` handshake, `ping`, `tools/list` and `tools/call`. Clocks and retirement counts refer to the microarchitecture. With a native image, `state.native` reports the next PC, data SP, return SP and the on-chip TOS (see `buffered`; 0 when nothing is on chip, whereas the monitor summary falls back to RAM), and A3 holds the heap cursor.
 
 | Tool | Arguments and effect |
 | --- | --- |
@@ -523,22 +673,23 @@ Configure the client to launch the absolute path to `build/cons32-mcp` as a stdi
 | `memory_read` | `{"address": 8192, "count": 4, "width": 4}` reads 1–256 words (width 4, the default) or bytes (width 1) of RAM, `00000000–00FFFFFF`. The device range is refused because reading it has side effects. A word access needs a 4-byte aligned address. A rejected request is a tool error. |
 | `memory_write` | `{"address": 8192, "values": [1, 2], "width": 4}` writes 1–256 words or bytes to RAM under the same rules. It validates the whole range first and changes nothing on rejection. |
 | `step_native` | No arguments. Run until the CPU consumes one more native opcode, halts or faults, at most 1,000,000 clocks. The instruction is dispatched and its microcode has not yet run. A Blitter lock wait longer than the cap ends the step early, still waiting. |
-| `breakpoint_set`, `breakpoint_clear` | `{"address": 16}` sets or clears a breakpoint at a even address and lists the breakpoints left. At most 16. A breakpoint hits when a native dispatch consumes an opcode at that address, never on an operand slot. |
+| `breakpoint_set`, `breakpoint_clear` | `{"address": 16}` sets or clears a breakpoint at a even address and lists the breakpoints left. At most 16. A breakpoint hits when a native dispatch consumes an opcode at that address, never on an operand slot. Breakpoints are checked inside the batched run loop, so they cost little speed. |
 | `run_until` | `{"clocks": 1000000}` runs 1–50,000,000 clocks, or until a breakpoint, halt or fault. `stop` is `Breakpoint`, `Halted`, `Faulted` or `Budget`. |
 | `stack_read` | `{"kind": "data", "max": 16}` reads the data stack from the top, on-chip entries first and then RAM up to DS_BASE, at most 256. `{"kind": "frames"}` walks the frame chain from FP (`fp` and `return_address`), at most 64. |
 | `sound_inspect` | Reads sound globals and the eight channel and voice register sets without advancing clocks. |
 | `video_inspect` | No arguments. Reads raster dimensions, scene counters, Copper list selections and faults, buffer pages and flip counts, and Blitter status and timing without advancing clocks. |
+| `sequencer_state` | No arguments. Reads the four channels at one machine boundary and returns their command, wait, progress and physical-latch state. Available over headless MCP and live desktop attach. |
 | `glyph_read` | `{"x": 2, "y": 3, "w": 5, "h": 1}` reads a rectangle inside the 128 × 96 glyph map of [peripherals v10](spec/devices/mmio-v10.md) without advancing clocks. `lines` holds one UTF-8 string per row: glyph numbers 0–255 map through code page 437 as in `console_read`, higher numbers show as U+FFFD, and trailing glyphs 0 and 32 are trimmed. `cells` holds the raw 32-bit cell words, one array per row. `control`, `font` and `origin` are the working glyph registers, and `display` the copies latched at the last vertical blank. A rectangle whose reply exceeds the 64 KiB cap is a tool error. The whole map fits only while it is mostly empty: real cell words take up to 10 digits each, so a full map of them is over the cap. |
 | `sound_measure` | `{"clocks": 441000}` advances 1–100,000,000 clocks, stopping early on halt or fault. Returns generated frame count, peak and integer RMS per side, and non-silent frame count. Discards audio queued before the call. |
 | `crash_report` | No arguments. `cpu` gives the phase, fault, clocks, native PC, next PC and fault-address latch, and `stopped` is true after a halt or fault. `delivery_in_progress` is true, with the frame in `trap`, while the trap frame's STATUS is 1: inside the kernel's handler, or after a halt during delivery such as a double fault or a bus error on the spill. With a kernel info block at `00001000` ([kernel interface v2](spec/abi/kernel-v2.md)), or at `003FFF00` for a v1 kernel in an older snapshot, `crash` is the kernel's last crash record, if any: the task, reason, PC, fault address, stack registers and backtrace, the PC and each return address resolved to `name+offset` as it was at the crash. Shims and kernel functions resolve as in `symbol_lookup`. An address where programs' code lies, the page pool (the code area of v1), is named only after the crashed program, measured from its entry, while its task entry is still free with the record's name and no other export or live task starts between that entry and the address. A program loaded since into the freed block does not take the name. Otherwise the symbol is `""`, never a guess. Without one, `kernel` is false and `kernel_error` says why. |
 | `task_list` | No arguments. The live tasks of the kernel's task table in id order: `id`, `state`, `priority` and `name` as the shell's `ps` shows them, heap `pages` and `entry` address, with the `current` task id and the tick count. |
 | `symbol_lookup` | `{"name": "Print"}` returns the symbol's `shim` and `target`, and `withdrawn`, which is true, with target 0, for a withdrawn symbol. A name that only the `--symbols` object has gives shim 0 and its address as `target`. `{"address": 8260}` returns where the address belongs as `symbol` (`name+offset`, decimal offset) and its `kind`: `Shim` for a used shim, `Function` for an exported function at or below it in the kernel image or the page pool, `Kernel` for a function or object of the `--symbols` object at or below it in the kernel's text, data or BSS, which wins over a lower export but not over one at the same address, or `Program` for the code of a live task or of the crashed program, named by the task and measured from its entry address, so a crashed program's code still resolves after its exports were withdrawn. A tie goes to the export, then the live task, so a lookup shows what a block holds now. The crashed program counts only while its task entry is free and keeps the crash record's name. |
-| `console_list` | No arguments. The consoles of the kernel's [console record](spec/abi/kernel-v6.md#the-console-record), found through info-block word 15, in id order: `id`, `kind` (`text` or `pixel`), `owner` (-1 for none), `w`, `h`, `cursor_x`, `cursor_y`, `changes`, `shown`, and `surface_w` and `surface_h`, a pixel console's surface in pixels (0 for text). The cursor and `changes` are read from the kernel's console object through the addresses the entry gives, so they are current. It is a tool error without a kernel-v6 record, or when the machine stopped while the kernel wrote an entry: run a few clocks and retry. |
+| `console_list` | No arguments. The consoles of the kernel's [console record](spec/abi/kernel-v6.md#the-console-record), found through info-block word 18, in id order: `id`, `kind` (`text` or `pixel`), `owner` (-1 for none), `w`, `h`, `cursor_x`, `cursor_y`, `changes`, `shown`, and `surface_w` and `surface_h`, a pixel console's surface in pixels (0 for text). The cursor and `changes` are read from the kernel's console object through the addresses the entry gives, so they are current. It is a tool error without a kernel-v6 record, or when the machine stopped while the kernel wrote an entry: run a few clocks and retry. |
 | `console_cells` | `{"id": 2}` reads text console 2's grid as `{"w", "h", "lines"}`, its rows in console order from the ring's top, CP437 mapped and trailing blanks trimmed as in `console_read`. `console_read` still reads text RAM, the shown console. A full 128 × 64 grid fits the 64 KiB reply cap. |
 | `console_send` | `{"id": 3, "text": "q"}` or `{"id": 3, "events": [117440625]}` pushes one type 7 character event per character, or the event words given, into console 3 through the record's request slot, 16 to a request, with `ConPush`'s rules. For each request it runs clocks in steps until the kernel's timer tick takes it, at most `clocks` (1–50,000,000, default 2,000,000). Returns `{"pushed": n}`: it stops at the first request the console took only part of, as with a full queue or no foreground task. A free id, a request the kernel did not finish in time, or a halt, fault or breakpoint first is a tool error. A request cut short that way stays pending and may be partly pushed: the kernel finishes it as the machine runs, 4 events a timer tick, and `console_send` refuses another until then. |
 | `frame_read` | `{"x": 320, "y": 300, "w": 4, "h": 4}` reads up to 64 × 64 pixels of what the screen shows, the RGB that `cons32_video_compose` makes of the raster, regions, scene and glyph plane, as frame export does, as `rows` of lowercase hex, 6 digits a pixel. `"layer": "raster"` reads the displayed raster page's palette indices instead, 2 digits a pixel. It never advances clocks. The rectangle must lie inside the current frame. A full 64 × 64 of RGB, about 25 KiB, fits the reply cap. |
 
-Run and step report the clocks and microinstructions retired by that call, alongside the resulting CPU state. Frames are newline-delimited JSON-RPC. The server accepts up to 16 KiB per frame, 32 nested JSON containers and 128 UTF-8 bytes per string request ID. Protocol replies are capped at 64 KiB. Clients can inspect the machine after a rejected request or a stopped run without advancing it. [MCP stdio specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
+Run and step report the clocks and microinstructions retired by that call, alongside the resulting CPU state. Frames are newline-delimited JSON-RPC. The server accepts up to 16 KiB per frame, 32 nested JSON containers and 128 UTF-8 bytes per string request ID. Protocol replies are capped at 64 KiB. When `tools/list` returns a `nextCursor`, pass it back as `params.cursor` for more tools. Clients can inspect the machine after a rejected request or a stopped run without advancing it. [MCP stdio specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
 
 To try the exchange directly after building, run:
 
@@ -553,6 +704,12 @@ EOF
 ```
 
 ## Disk images
+
+The desktop checkpoints changes about once a second and again when it closes. Headless MCP
+checkpoints when a tool returns, and the monitor checkpoints at the end of a run. Each checkpoint
+replaces the complete image atomically at a filesystem boundary. Use a persistent copy of
+`build/system.img` for your own work so rebuilding the system image leaves your files available.
+Run `cons32-disk` against a closed image.
 
 The 32 MiB block medium holds a FAT-simple file system with nested directories. The kernel and the tool use version 3 ([spec](spec/disk/fat-v3.md)), the 32 MiB geometry of version 2, which has 40-byte case-insensitive names and a change stamp on every entry ([spec](spec/disk/fat-v2.md)). Versions 1, with 8.3 names ([spec](spec/disk/fat-v1.md)), and 2 are 8 MiB images, read only by `upgrade`. `cons32-disk` builds and edits image files that the monitor and desktop load as the medium:
 

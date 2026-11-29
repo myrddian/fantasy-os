@@ -1,6 +1,9 @@
 # Sourced by shell.sh: MCP sessions on the real kernel. A session is a list of requests that the
 # helpers build up, sent to cons32-mcp at once by finish, and its screens are checked afterwards.
-# The caller sets mcp, kernel, system_img, scratch, INIT, BOOT_CLOCKS and STEP_CLOCKS.
+# The caller sets mcp, kernel, system_img, scratch, INIT and STEP_CLOCKS.
+
+# Allow the packed kernel to relocate, mount the disk and launch the shell.
+BOOT_CLOCKS=${BOOT_CLOCKS:-60000000}
 
 fail() {
     echo "shell: $*" >&2
@@ -21,6 +24,15 @@ start() {
 }
 
 clocks() {
+    remaining=$1
+    while [ "$remaining" -gt 50000000 ]; do
+        clock_request 50000000
+        remaining=$((remaining - 50000000))
+    done
+    clock_request "$remaining"
+}
+
+clock_request() {
     printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":%d}}}\n' \
         "$id" "$1" >>"$requests"
     id=$((id + 1))
@@ -66,6 +78,8 @@ finish() {
     set -- "$kernel" --disk "${1:-$system_img}"
     if [ -n "$disk_export" ]; then
         set -- "$@" --disk-out "$disk_export"
+    else
+        set -- "$@" --disk-volatile
     fi
     "$mcp" "$@" <"$requests" >"$out" || fail "cons32-mcp failed"
     jq -e -s 'all(.[]; .error == null and (.result.isError // false) == false)' "$out" >/dev/null ||

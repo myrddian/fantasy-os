@@ -15,7 +15,7 @@ trap 'exit 1' HUP INT TERM
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"pixels-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=50000000   # boot, the mount and loading /BIN/SHELL
+BOOT_CLOCKS=60000000   # boot, the mount, the session and loading /BIN/SHELL
 STEP_CLOCKS=5000000    # one command
 PIXELS_CLOCKS=30000000 # PIXELS up to its wait for a key
 ORPHAN_CLOCKS=30000000 # the drawer's run past ConFree, and the end

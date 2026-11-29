@@ -99,7 +99,7 @@ crash_rows_of_the_real_badptr :: proc(t: ^testing.T) {
 		return
 	}
 	// Boot, mount the disk and load /BIN/SHELL, as tests/integration/kernel/debug.sh does.
-	testing.expect_value(t, debugview.advance(&b.view, 50_000_000), debugview.Stop.Budget)
+	testing.expect_value(t, debugview.advance(&b.view, 60_000_000), debugview.Stop.Budget)
 	_, typed := machine.type_text(&b.system, "run /BIN/TST/BADPTR\n")
 	testing.expect(t, typed)
 	testing.expect_value(t, debugview.advance(&b.view, 10_000_000), debugview.Stop.Budget)

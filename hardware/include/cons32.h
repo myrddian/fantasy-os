@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define CONS32_ABI_VERSION UINT32_C(18)
+#define CONS32_ABI_VERSION UINT32_C(19)
 #define CONS32_CONTROL_WORDS UINT32_C(4096)
 #define CONS32_A_WORDS UINT32_C(256)
 #define CONS32_M_WORDS UINT32_C(16)
@@ -22,6 +22,8 @@
 #define CONS32_ROM_BASE UINT32_C(0xfffe0000)
 #define CONS32_BUS_READY (UINT64_C(1) << 32)
 #define CONS32_BUS_ERROR (UINT64_C(1) << 33)
+/* Bus v8 lock certificate is the exact reply ERROR without READY or payload. */
+#define CONS32_BUS_LOCK_WAIT CONS32_BUS_ERROR
 #define CONS32_BUS_REFUSED (UINT64_C(1) << 34)
 #define CONS32_BUS_REFUSAL_SHIFT UINT32_C(40)
 #define CONS32_BUS_REFUSAL_MASK UINT32_C(0xff)
@@ -38,7 +40,7 @@ enum cons32_refusal {
     CONS32_REFUSAL_SEALED
 };
 /* CPU block v5 of spec/abi/packed-native-v6.md. */
-#define CONS32_CPU_SNAPSHOT_WORDS UINT32_C(5552)
+#define CONS32_CPU_SNAPSHOT_WORDS UINT32_C(5760)
 
 enum cons32_bus_command { CONS32_BUS_IDLE, CONS32_BUS_READ, CONS32_BUS_WRITE };
 

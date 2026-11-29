@@ -3,7 +3,7 @@ package machine
 import "core:strings"
 
 // The kernel's console record (spec/abi/kernel-v6.md#the-console-record, ADR 0028 §5), found
-// through info-block word 15. It is read and its request slot written through RAM only, while
+// through info-block word 18. It is read and its request slot written through RAM only, while
 // the machine is stopped, so it needs no change to the snapshot or the C ABI. An entry gives the
 // addresses of its console's top, cursor and change counter in the kernel's console object, and
 // those are read from there: the machine is stopped, so the read cannot tear (ruling G1-R5).
@@ -30,7 +30,7 @@ MAX_ROWS :: 64
 Console_Error :: enum {
 	None,
 	Kernel, // no valid info block: the kernel error says why
-	No_Record, // word 15 is 0, a kernel before kernel-v6
+	No_Record, // word 18 is 0, a kernel before kernel-v6
 	Bad_Record, // a header or entry field out of range, or a record or grid that leaves RAM
 	Updating, // an entry's sequence is odd: the machine stopped while the kernel wrote it
 }

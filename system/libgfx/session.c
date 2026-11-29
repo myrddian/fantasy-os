@@ -140,6 +140,7 @@ Cons32DeviceStatus gfx_close_begin(void)
         return CONS32_DEVICE_BUSY;
     }
 
+    gfx_queue_close_seq();
     gfx_job_begin(GFX_CLOSE);
     uint32_t enabled = gfx_irq_save();
     *CONS32_GRAPHICS_RELEASE = 1;

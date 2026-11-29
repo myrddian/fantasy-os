@@ -279,6 +279,17 @@ start it while a queue waits: if the renderer is busy when the queue admits its 
 entry is refused and the queue stops, which BLIT_QUEUE_STATUS shows. An empty queue submits
 nothing. `gfx_close`, and the kernel's task-end restore, cancel a queue that waits or runs.
 
+LIBGFX starts queues with a direct CPU write. A private build can benchmark guarded sequencer
+admission for an immediate buffered-raster-only queue on a sequencer-aware kernel. Both paths
+return after admission and leave completion visible through Blitter status. The trial holds the scratch
+claim while the queue runs and closes the private channel when the library next observes idle,
+before reusing the descriptors, or on close. Older kernels, vblank starts and queues using other
+surfaces take the direct path. If the guarded kick cannot start, LIBGFX checks that STOP left
+the kick unissued before making a direct attempt. A possibly accepted kick is never repeated.
+`gfx_present` requests the hardware raster flip directly and waits for its existing fence. The atomic
+display bank can be exercised through the developer sequencer fixture. Its publication differs
+from the immediate working setters, so normal LIBGFX leaves those setters on their existing path.
+
 **Regions.** `Cons32GfxRegion` is an aligned record of eight words, `x`, `y`, `w`, `h`,
 `source_x`, `source_y`, `scroll_x` and `scroll_y`, each 0–65,535. The call writes ORIGIN, SIZE,
 SOURCE and SCROLL of region `index`, which take effect at the next vertical blank. A width or

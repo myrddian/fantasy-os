@@ -8,17 +8,11 @@
 
 /* mkdir: one zero-filled cluster with . and .. is taken first, then the entry is added, which
  * may grow the parent, and takes the stamp. */
-int32_t DirMake(const char *path)
+int32_t fs_make_directory(KPath *path)
 {
-    KPath resolved;
     Target target;
     DirEntry entry;
-    int32_t result = fs_begin(path, &resolved);
-
-    if (result != 0) {
-        return result;
-    }
-    result = resolved.creatable ? fs_find(&resolved, &target) : KERR_INVALID;
+    int32_t result = path->creatable ? fs_find(path, &target) : KERR_INVALID;
     if (result == 0 && target.exists) {
         result = KERR_EXISTS;
     }
@@ -37,7 +31,15 @@ int32_t DirMake(const char *path)
         entry.size = 0;
         result = dir_add(target.parent, &entry);
     }
-    return fs_end(result);
+    return result;
+}
+
+int32_t DirMake(const char *path)
+{
+    KPath resolved;
+    int32_t result = fs_begin(path, &resolved);
+
+    return result == 0 ? fs_end(fs_make_directory(&resolved)) : result;
 }
 
 /* Writes the directory's entries but . and .., one line each with the name as stored and a / for

@@ -106,7 +106,7 @@ This extends ADR 0011 (MCP records), ADR 0013 and ADR 0017 (graphics ownership),
 
 ### 5. The MCP console record
 
-- **Where it lives.** Info-block word 15 holds the console record's address, and the record's first word is its version, 1.
+- **Where it lives.** Info-block word 18 holds the console record's address (word 15 until the merge with main, where the guest workspace bridge already held words 15 to 17), and the record's first word is its version, 1.
 - **What it holds.** For each of the 64 console ids:
   - kind (0 free, 1 text, 2 pixel);
   - owner task;

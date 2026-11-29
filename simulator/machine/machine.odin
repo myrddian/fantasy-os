@@ -21,11 +21,15 @@ Machine :: struct {
 	breakpoints: Breakpoints,
 	// Native dispatch observations for the current CPU run, outside saved machine state.
 	profile: Native_Profile,
+	// The sampled profile (profile_sample.odin), outside saved machine state like profile.
+	samples: Sample_Profile,
 	// The native decoder version for the debugger. Both native and raw control loads use v6.
 	version:     int,
 	// The kernel object's symbols loaded with --symbols (kernel_object.odin), empty without one.
 	// Reset and snapshots leave them alone.
 	kernel_object: Kernel_Object,
+	disk_session: Disk_Session,
+	workspace_upload: Workspace_Upload,
 }
 
 Bus_Request :: struct {
@@ -128,6 +132,7 @@ init :: proc(machine: ^Machine, allocator := context.allocator, ram_bytes: u32 =
 }
 
 destroy :: proc(machine: ^Machine) {
+	unmount_disk_file(machine)
 	destroy_kernel_object(&machine.kernel_object, machine.allocator)
 	delete(machine.devices, machine.allocator)
 	delete(machine.rom, machine.allocator)
@@ -137,6 +142,7 @@ destroy :: proc(machine: ^Machine) {
 }
 
 reset :: proc(machine: ^Machine) -> bool {
+	machine.workspace_upload.active = false
 	program := boot_program()
 	if !load_program(machine, &program) {
 		return false
@@ -146,7 +152,8 @@ reset :: proc(machine: ^Machine) -> bool {
 }
 
 load_rom :: proc(machine: ^Machine, image: []byte) -> bool {
-	if len(image) > len(machine.rom) || bus_request(machine).command != .Idle {
+	if len(image) > len(machine.rom) || bus_request(machine).command != .Idle ||
+	   cpu.cons32_machine_bus_request(machine.cpu_state, nil) != .Idle {
 		return false
 	}
 	copy(machine.rom, image)
@@ -158,7 +165,8 @@ load_program :: proc(machine: ^Machine, program: ^microcode.Program) -> bool {
 	if cpu.cons32_cpu_load_program(machine.cpu_state, &program.control[0], &program.dispatch[0]) == 0 {
 		return false
 	}
-	machine.profile = {}
+	cpu.cons32_machine_seq_reset(machine.cpu_state, &machine.devices[0])
+	profile_clear(machine)
 	machine.version = native.VERSION_V6
 	return true
 }

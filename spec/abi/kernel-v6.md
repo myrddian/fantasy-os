@@ -220,7 +220,7 @@ call's change. A 1,500-byte `FileWrite` takes 3 clusters, and `FileDelete` gives
 
 ## The console record
 
-Info-block word 15, at byte offset 60 of the [info block](kernel-v2.md#info-block), holds the
+Info-block word 18, at byte offset 72 of the [info block](kernel-v2.md#info-block), holds the
 address of the console record, for the MCP host (ADR 0028 §5). A kernel before this one leaves the
 word 0. The record lives in kernel RAM, so a host reads and writes it through RAM alone; it adds
 nothing to the snapshot or the C ABI. All fields are little-endian 32-bit words.
@@ -305,6 +305,9 @@ Each entry, by byte offset within it:
 ## Exports
 
 `BlitWait` follows `ConPointer`, the last of the [v5 exports](kernel-v5.md#exports), so no earlier
-shim moves. `DiskFree`, `ConResize` and `ConCursor` follow it, then `ConCreatePixels`,
+shim moves. The sequencer exports of [kernel v7](kernel-v7.md) follow it in the native v6 kernel,
+then `KernelRelease` and the pipe exports that [kernel v5](kernel-v5.md#exports) lists as later
+exports, up to `PipeOutput`. The GUI calls of this interface come after `PipeOutput`, so none of
+those shims moves either: `DiskFree`, `ConResize` and `ConCursor`, then `ConCreatePixels`,
 `ConSurface`, `ConDamage`, `ConDamageTake` and `PaletteSet`, in that order. Their prototypes are
 in `<kernel.h>`.

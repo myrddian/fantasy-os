@@ -6,12 +6,12 @@ import cpu "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
 USAGE :: "Usage: cons32-desktop [--once] [--vblanks N] [--frame FILE] [--debug] [--ram-mib N] " +
-	"[--listen SOCKET] [--disk FILE [--disk-out FILE]] [--symbols KERNEL.o] PROGRAM.c32n"
+	"[--listen SOCKET] [--disk FILE [--disk-out FILE | --disk-volatile]] [--symbols KERNEL.o] PROGRAM.c32n"
 
 Options :: struct {
 	program, frame, disk, disk_out, symbols, listen: string,
 	vblanks, ram_bytes:                              u32,
-	once:                                            bool,
+	once, volatile_disk:                             bool,
 	// Open the debugger at start, paused before the first instruction.
 	debug:                                           bool,
 }
@@ -29,6 +29,11 @@ parse_options :: proc(args: []string) -> (Options, bool) {
 				return {}, false
 			}
 			options.once = true
+		case "--disk-volatile":
+			if options.volatile_disk {
+				return {}, false
+			}
+			options.volatile_disk = true
 		case "--debug":
 			if options.debug {
 				return {}, false
@@ -69,7 +74,8 @@ parse_options :: proc(args: []string) -> (Options, bool) {
 	}
 	// --once is a batch run and cannot offer interactive debugging or attach.
 	return options, options.program != "" && (options.once || options.vblanks == 0) &&
-	                (options.disk_out == "" || options.disk != "") &&
+	                (options.disk != "" || options.disk_out == "" && !options.volatile_disk) &&
+	                !(options.volatile_disk && options.disk_out != "") &&
 	                !(options.once && (options.debug || options.listen != ""))
 }
 
@@ -122,7 +128,7 @@ load_options :: proc(system: ^machine.Machine, options: Options) -> bool {
 			os.exit(2)
 		}
 	}
-	if options.disk != "" && !machine.load_disk_file(system, options.disk) {
+	if options.disk != "" && !machine.mount_disk_file(system, options.disk, options.disk_out, options.volatile_disk) {
 		return false
 	}
 	return load_image(system, options.program)

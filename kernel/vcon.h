@@ -60,6 +60,9 @@ typedef struct VConsole {
     int32_t surface_h;
     uint32_t surface_pages;
     int32_t damage[4];
+    uint8_t *capture;
+    uint32_t capture_capacity, capture_length;
+    bool capture_truncated;
 } VConsole;
 
 #define vcon_is_pixels(c) ((c)->surface != NULL)
@@ -139,6 +142,16 @@ void vcon_repaint(void);
 void vcon_repaint_step(void);
 void vcon_settle(void);
 extern int32_t vcon_repaint_row;
+
+#if __CONS32_PROFILE__
+extern int32_t vcon_seq_row;
+bool vcon_seq_available(void);
+void vcon_seq_cancel(void);
+void vcon_seq_task_end(const Task *task);
+void vcon_seq_panic_stop(void);
+bool vcon_seq_start(const VConsole *console, int32_t row);
+void vcon_seq_wait(void);
+#endif
 
 /* The running task's console, read on every console call. The scheduler has the idle task from
  * boot on, before any console call. */

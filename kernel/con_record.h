@@ -2,7 +2,7 @@
 #define CONS32_KERNEL_CON_RECORD_H
 
 /* The console record (spec/abi/kernel-v6.md#the-console-record, ADR 0028 section 5): a copy of the
- * console table in RAM, which info-block word 15 points at, for the MCP host to read, and one
+ * console table in RAM, which info-block word 18 points at, for the MCP host to read, and one
  * request slot the host writes while the machine is stopped. con_record.c keeps it. */
 
 #include "vcon.h"

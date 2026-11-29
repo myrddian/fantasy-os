@@ -33,6 +33,7 @@ static void store(uint32_t index, const GfxCommand *command)
 typedef struct {
     uint32_t count;
     bool full;
+    bool raster_only;
 } GfxQueueDraft;
 
 static void append(GfxQueueDraft *draft, const GfxCommand *command)
@@ -40,6 +41,12 @@ static void append(GfxQueueDraft *draft, const GfxCommand *command)
     if (draft->count == CONS32_GFX_QUEUE_LIMIT) {
         draft->full = true;
         return;
+    }
+    bool needs_source = command->operation != CONS32_BLIT_FILL &&
+                        command->operation != CONS32_BLIT_LINE;
+    if (command->destination.base != gfx_state.raster_base ||
+        (needs_source && command->source.base != gfx_state.raster_base)) {
+        draft->raster_only = false;
     }
     store(draft->count++, command);
 }
@@ -170,8 +177,10 @@ Cons32DeviceStatus gfx_queue_begin(void)
     /* A queue still running reads the descriptor area, so the new one waits for its end. */
     status = gfx_drain();
     if (status == CONS32_DEVICE_OK) {
+        gfx_queue_close_seq();
         gfx_state.queue_count = 0;
         gfx_state.queue_open = true;
+        gfx_state.queue_raster_only = true;
     }
     return status;
 }
@@ -186,7 +195,7 @@ Cons32DeviceStatus gfx_queue_add(const Cons32GfxBlit *blit, uint32_t op)
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
-    GfxQueueDraft draft = {gfx_state.queue_count, false};
+    GfxQueueDraft draft = {gfx_state.queue_count, false, gfx_state.queue_raster_only};
     bool valid = gfx_state.queue_open;
     if (valid && op == CONS32_GFX_QUEUE_EXPAND) {
         valid = add_expand(&draft, blit);
@@ -205,6 +214,7 @@ Cons32DeviceStatus gfx_queue_add(const Cons32GfxBlit *blit, uint32_t op)
         return CONS32_DEVICE_NO_SPACE;
     }
     gfx_state.queue_count = draft.count;
+    gfx_state.queue_raster_only = draft.raster_only;
     return CONS32_DEVICE_OK;
 }
 
@@ -224,6 +234,9 @@ Cons32DeviceStatus gfx_queue_submit(uint32_t flags)
         return CONS32_DEVICE_OK;
     }
     descriptor(gfx_state.queue_count - 1u)[11] = 0;
+    if (gfx_queue_try_seq(flags, &status)) {
+        return status;
+    }
     do {
         uint32_t enabled = gfx_irq_save();
         status = gfx_guard(true);

@@ -4,7 +4,8 @@
 # kernel/console_api.sh checks programs' console calls, kernel/debug.sh runs the kernel-aware MCP
 # tools (crash_report, task_list and symbol_lookup) end to end, kernel/symbols.sh checks the kernel
 # object's symbols in the MCP tools and that OTHER.o, another kernel's object, places none, and
-# kernel/palette.sh checks the console colours, and kernel/boot_stage.sh checks where the boot stage
+# kernel/palette.sh checks the console colours, kernel/sampled_profile.sh that a sampled profile names
+# kernel functions, and kernel/boot_stage.sh checks where the boot stage
 # places the kernel object, KERNEL.o, and that it refuses one with a foreign import.
 set -eu
 
@@ -31,6 +32,9 @@ sh "$here/kernel/debug.sh" "$mcp" "$kernel" "$exports" "$disk_tool" "$system_img
 
 # The kernel object's symbols in the MCP tools (--symbols).
 sh "$here/kernel/symbols.sh" "$mcp" "$kernel" "$kernel_object" "$system_img" "$other_object"
+
+# The sampled profile names the kernel's hot functions.
+sh "$here/kernel/sampled_profile.sh" "$mcp" "$kernel" "$kernel_object" "$system_img"
 
 # The boot stage on 16, 32 and 64 MiB, and its refusal of a foreign import.
 sh "$here/kernel/boot_stage.sh" "$mcp" "$monitor" "$cc" "$ld" "$kernel" "$kernel_object" "$exports" \

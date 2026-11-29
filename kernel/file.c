@@ -117,13 +117,54 @@ static int32_t append_file(const Target *target, const uint8_t *buf, uint32_t si
     return dir_store(&target->slot, &entry);
 }
 
-/* Copies up to max bytes from offset into buf and returns the whole file's size. */
-int32_t FileReadAt(const char *path, uint8_t *buf, uint32_t max, uint32_t offset)
+/* With the lock held, read one version of a file and return its full size. */
+static int32_t read_version(KPath *path, uint8_t *buf, uint32_t max, uint32_t offset,
+                            bool check_stamp, uint32_t *stamp, uint32_t frame)
 {
-    KPath resolved;
     Target target;
     uint32_t length;
     uint32_t available;
+    int32_t result = find_file(path, &target);
+
+    if (result == 0 && check_stamp && *stamp != target.entry.stamp) {
+        return KERR_BUSY;
+    }
+    if (result == 0) {
+        result = fat_file_chain(&target.entry, &length);
+    }
+    if (result == 0) {
+        available = offset < target.entry.size ? target.entry.size - offset : 0;
+        uint32_t bytes = max < available ? max : available;
+        bool direct = false;
+#if __CONS32_PROFILE__
+        direct = frame != 0 && disk_file_pin(frame, buf, bytes);
+#else
+        (void)frame;
+#endif
+        result = chain_read(target.entry.cluster, buf, bytes, offset, direct);
+#if __CONS32_PROFILE__
+        if (direct) {
+            disk_file_unpin();
+        }
+#endif
+    }
+    if (result == 0 && stamp != NULL) {
+        *stamp = target.entry.stamp;
+    }
+    return result == 0 ? (int32_t)target.entry.size : result;
+}
+
+int32_t fs_read_file(KPath *path, uint8_t *buf, uint32_t max, uint32_t offset,
+                     bool check_stamp, uint32_t *stamp)
+{
+    return read_version(path, buf, max, offset, check_stamp, stamp, 0);
+}
+
+/* Copies up to max bytes from offset into buf and returns the whole file's size. */
+static int32_t read_file_at(const char *path, uint8_t *buf, uint32_t max, uint32_t offset,
+                            uint32_t frame)
+{
+    KPath resolved;
     int32_t result = fs_check_buffer(buf, max);
 
     if (result == 0) {
@@ -132,26 +173,41 @@ int32_t FileReadAt(const char *path, uint8_t *buf, uint32_t max, uint32_t offset
     if (result != 0) {
         return result;
     }
-    result = find_file(&resolved, &target);
-    if (result == 0) {
-        result = fat_file_chain(&target.entry, &length);
-    }
-    if (result == 0) {
-        available = offset < target.entry.size ? target.entry.size - offset : 0;
-        result = chain_read(target.entry.cluster, buf, max < available ? max : available, offset);
-    }
-    return fs_end(result == 0 ? (int32_t)target.entry.size : result);
+    return fs_end(read_version(&resolved, buf, max, offset, false, NULL, frame));
+}
+
+int32_t FileReadAt(const char *path, uint8_t *buf, uint32_t max, uint32_t offset)
+{
+    return read_file_at(path, buf, max, offset, __builtin_rdctx(6));
 }
 
 int32_t FileRead(const char *path, uint8_t *buf, uint32_t max)
 {
-    return FileReadAt(path, buf, max, 0);
+    return read_file_at(path, buf, max, 0, __builtin_rdctx(6));
+}
+
+/* With the lock held, compare the expected stamp before changing the target. Zero
+ * requires a missing file. The ordinary file API passes NULL for an unconditional write. */
+int32_t fs_write_file(KPath *path, const uint8_t *buf, uint32_t size, uint32_t *stamp)
+{
+    Target target;
+    int32_t result = find_creatable(path, &target);
+
+    if (result == 0 && stamp != NULL && *stamp != (target.exists ? target.entry.stamp : 0)) {
+        return KERR_BUSY;
+    }
+    if (result == 0) {
+        result = write_file(&target, buf, size);
+    }
+    if (result == 0 && stamp != NULL) {
+        *stamp = stamp_current();
+    }
+    return result;
 }
 
 int32_t FileWrite(const char *path, uint8_t *buf, uint32_t size)
 {
     KPath resolved;
-    Target target;
     int32_t result = fs_check_buffer(buf, size);
 
     if (result == 0) {
@@ -160,28 +216,36 @@ int32_t FileWrite(const char *path, uint8_t *buf, uint32_t size)
     if (result != 0) {
         return result;
     }
-    result = find_creatable(&resolved, &target);
-    return fs_end(result == 0 ? write_file(&target, buf, size) : result);
+    return fs_end(fs_write_file(&resolved, buf, size, NULL));
 }
 
-/* Appending to a missing name writes it, even with 0 bytes. */
-int32_t FileAppend(const char *path, uint8_t *buf, uint32_t size)
+/* With the lock held, optionally append to a specific version. A missing name is created. */
+int32_t fs_append_file(KPath *path, const uint8_t *buf, uint32_t size, uint32_t *stamp)
 {
-    KPath resolved;
     Target target;
-    int32_t result = fs_check_buffer(buf, size);
+    int32_t result = find_creatable(path, &target);
 
-    if (result == 0) {
-        result = fs_begin(path, &resolved);
+    if (result == 0 && stamp != NULL && *stamp != (target.exists ? target.entry.stamp : 0)) {
+        return KERR_BUSY;
     }
-    if (result != 0) {
-        return result;
-    }
-    result = find_creatable(&resolved, &target);
     if (result == 0) {
         result = target.exists ? append_file(&target, buf, size) : write_file(&target, buf, size);
     }
-    return fs_end(result);
+    if (result == 0 && stamp != NULL) {
+        *stamp = target.exists && size == 0 ? target.entry.stamp : stamp_current();
+    }
+    return result;
+}
+
+int32_t FileAppend(const char *path, uint8_t *buf, uint32_t size)
+{
+    KPath resolved;
+    int32_t result = fs_check_buffer(buf, size);
+
+    if (result == 0) {
+        result = fs_begin(path, &resolved);
+    }
+    return result == 0 ? fs_end(fs_append_file(&resolved, buf, size, NULL)) : result;
 }
 
 /* The size of a file. */
@@ -200,24 +264,16 @@ int32_t FileSize(const char *path)
 
 /* The size, stamp and kind of the file or directory at path. The root, which has no entry, is a
  * directory with size and stamp 0. */
-int32_t FileStat(const char *path, KFileStat *out)
+int32_t fs_stat(KPath *path, KFileStat *out)
 {
-    KPath resolved;
     Target target;
-    int32_t result = out == NULL ? KERR_INVALID : fs_check_buffer(out, sizeof(KFileStat));
-
-    if (result == 0) {
-        result = fs_begin(path, &resolved);
-    }
-    if (result != 0) {
-        return result;
-    }
+    int32_t result = 0;
     target.exists = true;
     target.entry.is_dir = true;
     target.entry.size = 0;
     target.entry.stamp = 0;
-    if (resolved.count > 0) {
-        result = fs_find(&resolved, &target);
+    if (path->count > 0) {
+        result = fs_find(path, &target);
     }
     if (result == 0 && !target.exists) {
         result = KERR_NOT_FOUND;
@@ -227,7 +283,18 @@ int32_t FileStat(const char *path, KFileStat *out)
         out->stamp = target.entry.stamp;
         out->is_dir = target.entry.is_dir ? 1 : 0;
     }
-    return fs_end(result);
+    return result;
+}
+
+int32_t FileStat(const char *path, KFileStat *out)
+{
+    KPath resolved;
+    int32_t result = out == NULL ? KERR_INVALID : fs_check_buffer(out, sizeof(KFileStat));
+
+    if (result == 0) {
+        result = fs_begin(path, &resolved);
+    }
+    return result == 0 ? fs_end(fs_stat(&resolved, out)) : result;
 }
 
 /* Deletes a file, freeing its chain, or an empty directory. */

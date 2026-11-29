@@ -3,8 +3,9 @@
 #include "video_internal.h"
 
 /* The descriptor queue, peripherals v11 (ADR 0031 §3). A small fetch machine in front of the
- * register file: on each admission edge it reads one descriptor from scratch through the Blitter's
- * own port, loads the argument registers and admits the entry under the START rules. */
+ * register file: over the 48 fetch edges of each entry it reads the descriptor's 24 halves from
+ * scratch through the Blitter's own port, one on each odd edge, and on fetch edge 47 it loads the
+ * argument registers and admits the entry under the START rules (ruling B-R2'). */
 
 #define QUEUE_RUNNING UINT32_C(1)
 #define QUEUE_WAITING UINT32_C(2)
@@ -151,8 +152,12 @@ uint64_t video_blit_queue_write(uint8_t *state, uint32_t address)
         return CONS32_BUS_READY;
     }
 
-    /* The first fetch edge is the tick of this edge, or of the next vertical blank. */
+    /* The first fetch edge is the tick of this edge, or of the next vertical blank. Control bit 0
+     * is one-shot: the queue that waits clears it (ruling B-R19). */
     bool wait = (video_read(state, VIDEO_BLIT_QUEUE_CONTROL) & 1) != 0;
+    if (wait) {
+        video_write(state, VIDEO_BLIT_QUEUE_CONTROL, 0);
+    }
     video_write(state, VIDEO_BLIT_QUEUE, address);
     video_write(state, VIDEO_BLIT_QUEUE_NEXT, address);
     video_write(state, VIDEO_BLIT_QUEUE_STATUS, QUEUE_RUNNING | (wait ? QUEUE_WAITING : 0));

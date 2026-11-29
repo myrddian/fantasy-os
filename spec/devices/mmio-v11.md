@@ -11,10 +11,10 @@ The video registers grow into `F005C100–F005C1FF`, because `F005C000–F005C0F
 | `100` | BLIT_MODE | R/W | 0 | See below |
 | `104` | BLIT_END_XY | R/W | 0 | Line end point: signed X in bits 15:0 and signed Y in bits 31:16. Every value is accepted |
 | `108` | BLIT_QUEUE | R/W | 0 | Scratch address of the first [queue](#queue) descriptor. A write starts the queue |
-| `10C` | BLIT_QUEUE_CONTROL | R/W | 0 | Bit 0: the next accepted BLIT_QUEUE write waits for the next vertical blank. Bits 31:1 are reserved, written as zero |
+| `10C` | BLIT_QUEUE_CONTROL | R/W | 0 | Bit 0: the next accepted BLIT_QUEUE write waits for the next vertical blank. The bit is one-shot: it clears when that queue starts waiting (ruling B-R19). Bits 31:1 are reserved, written as zero |
 | `110` | BLIT_QUEUE_STATUS | R | 0 | See [Queue status](#queue-status) |
 
-A read of BLIT_MODE, BLIT_END_XY or BLIT_QUEUE_CONTROL returns the value last written, and a read of BLIT_QUEUE returns the address of the last queue that was accepted. The [Blitter](mmio-v5.md#blitter) reads BLIT_MODE and BLIT_END_XY at START and keeps what it needs with the admitted operation, so a write while a blit runs affects only the next START.
+A read of BLIT_MODE or BLIT_END_XY returns the value last written, a read of BLIT_QUEUE_CONTROL the value last written unless a queue has since cleared bit 0, and a read of BLIT_QUEUE returns the address of the last queue that was accepted. The [Blitter](mmio-v5.md#blitter) reads BLIT_MODE and BLIT_END_XY at START and keeps what it needs with the admitted operation, so a write while a blit runs affects only the next START.
 
 ## BLIT_MODE
 
@@ -53,7 +53,7 @@ BLIT_EDGES = 32 + 8 × H + 2 × T
 
 For example, a 64 × 64 copy from scratch with stride 64 into a draw page has 2,048 transfers per operand. In replace mode `T` is 4,096 and BLIT_EDGES is 8,736. In XOR mode `T` is 6,144 and BLIT_EDGES is 12,832. A 64 × 64 fill has 2,048 destination transfers, so BLIT_EDGES is 4,640 in replace mode and 8,736 in XOR mode. Colour-key copy counts every destination transfer, skipped bytes included, as in v5.
 
-The longest blit is now a full 1024 × 768 copy or fill in a logic mode, at most 2,365,472 edges (32 + 8 × 768 + 2 × 3 × 393,216). The v10 interrupt latency bound grows with it, and software that must bound the latency splits a blit into bands.
+The longest blit is now a full 1024 × 768 copy or colour-key copy in a logic mode, at most 2,365,472 edges (32 + 8 × 768 + 2 × 3 × 393,216). A full-page fill in a logic mode is at most 1,579,040 edges (32 + 8 × 768 + 2 × 2 × 393,216). The v10 interrupt latency bound grows with it, and software that must bound the latency splits a blit into bands.
 
 ## Expand
 
@@ -161,7 +161,7 @@ A descriptor is *invalid* when word 7 is above 255, word 8 has a reserved BLIT_M
 **Starting.** A BLIT_QUEUE write of a value that is not a descriptor address changes nothing and is refused as shown under [Refusals](#refusals). Otherwise:
 
 - **While the Blitter is busy**, which is while BLIT_STATUS BUSY is set, including while another queue runs or waits, the write sets the result field of BLIT_QUEUE_STATUS to 1 and changes nothing else. It starts nothing and raises nothing.
-- **Otherwise the write is accepted.** BLIT_QUEUE takes the address, and BLIT_QUEUE_STATUS becomes running, with result 0 and count 0. With BLIT_QUEUE_CONTROL bit 0 clear, the first descriptor's fetch starts in the video tick of the write's own edge. With bit 0 set, the queue *waits*: status bit 1 is set, and the fetch starts in the video tick of the next vertical-blank edge, after that edge has published a ready scene and serviced eligible flips ([v5 ordering](mmio-v5.md#same-edge-ordering-and-reset), step 3). So a queue can draw into the draw page that the flip has just freed, and a descriptor that names the draw-page window reaches the new draw page.
+- **Otherwise the write is accepted.** BLIT_QUEUE takes the address, and BLIT_QUEUE_STATUS becomes running, with result 0 and count 0. With BLIT_QUEUE_CONTROL bit 0 clear, the first descriptor's fetch starts in the video tick of the write's own edge. With bit 0 set, the queue *waits*: status bit 1 is set, BLIT_QUEUE_CONTROL bit 0 clears in the same bus transaction, so a later accepted write starts at once unless software sets the bit again, and the fetch starts in the video tick of the next vertical-blank edge, after that edge has published a ready scene and serviced eligible flips ([v5 ordering](mmio-v5.md#same-edge-ordering-and-reset), step 3). So a queue can draw into the draw page that the flip has just freed, and a descriptor that names the draw-page window reaches the new draw page.
 
 **The fetch** (ruling B-R2'). A descriptor is read through the Blitter's scratch port as 24 16-bit halves in address order, two edges each, over 48 *fetch edges* numbered `k = 0 … 47`. Fetch edge 0 is the edge on which the fetch starts: the write's edge, the vertical-blank edge, or the edge after the previous entry retires.
 
@@ -184,7 +184,7 @@ A running entry whose destination is scratch can rewrite later descriptors, whic
 
 **Ending.** A queue ends when its last entry retires, when an entry is refused or invalid, or when it is cancelled. Interrupt source 7 rises once, in the tick or bus transaction in which the queue ends, and not when an entry retires inside a queue. A single START outside a queue still raises source 7 per blit as in [v10](mmio-v10.md#blitter-signalling).
 
-**BUSY** (ruling B-R3). BLIT_STATUS BUSY is set while BLIT_REMAINING is nonzero or a queue runs or waits, so it stays set from the accepted BLIT_QUEUE write to the queue's end, through every descriptor read, and `BlitWait` returns only at the queue's end. While BUSY is set a START reports result 1, as in v5. While a queue runs, as for an active blit, SUBMIT is refused and flips are not serviced. While a queue only waits for its vertical blank, the Blitter engine is idle: SUBMIT is accepted and the vertical blank services flips before the queue starts. If the renderer is still busy when the waiting queue starts, its first entry is refused with result 2.
+**BUSY** (ruling B-R3). BLIT_STATUS BUSY is set while BLIT_REMAINING is nonzero or a queue runs or waits, so it stays set from the accepted BLIT_QUEUE write to the queue's end, through every descriptor read, and `BlitWait` returns only at the queue's end. While BUSY is set a START reports result 1, as in v5. While a queue runs, as for an active blit, SUBMIT is refused and flips are not serviced. While a queue only waits for its vertical blank, the Blitter engine is idle: SUBMIT is accepted and the vertical blank services flips before the queue starts. The renderer check is a START rule, so it is made when the entry is admitted, in the tick of its fetch edge 47: if the renderer is still busy then, the first entry of a queue that waited is refused with result 2.
 
 **Cancelling.** GRAPHICS_RELEASE, which the kernel writes at [task end](../abi/kernel-v6.md#graphics-task-end), cancels the queue:
 
@@ -205,7 +205,7 @@ BLIT_QUEUE_STATUS is read-only.
 | 1 | Waiting for the vertical blank |
 | 2 | Cancelling: GRAPHICS_RELEASE arrived while an entry was in flight |
 | 3 | Reserved, reads 0 |
-| 7:4 | Result: 0 while running and when the queue ran to its end or was cancelled, 1 when the last BLIT_QUEUE write found the Blitter busy, 2–6 the START result of the entry that stopped it, and 7 an invalid descriptor |
+| 7:4 | Result: 0 from an accepted write, and when the queue ran to its end or was cancelled; 1 when the last BLIT_QUEUE write found the Blitter busy, which a busy write sets even while a queue runs or waits; 2–6 the START result of the entry that stopped it, and 7 an invalid descriptor |
 | 15:8 | Reserved, reads 0 |
 | 31:16 | Entries completed by the current or last queue, modulo 2^16 |
 

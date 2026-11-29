@@ -55,13 +55,15 @@ static void reset_regions(void)
 }
 
 /* Task release holds the kernel lock and uses no guest-owned data. GRAPHICS_RELEASE also
- * cancels a Blitter queue that waits or runs. */
+ * cancels a Blitter queue that waits or runs, and the one-shot vertical-blank bit is cleared so
+ * the next owner's first queue starts at once. */
 void graphics_task_end(Task *task)
 {
     if (owner != task) {
         return;
     }
     *CONS32_GRAPHICS_RELEASE = 1;
+    *CONS32_BLIT_QUEUE_CONTROL = 0;
     *CONS32_PRESENT_CONTROL = saved.present_control;
     *CONS32_PRESENT_ORIGIN = saved.present_origin;
     *CONS32_PRESENT_CLIP_ORIGIN = saved.clip_origin;

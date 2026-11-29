@@ -183,6 +183,7 @@ queue_starts_at_the_vertical_blank_after_the_flip :: proc(t: ^testing.T) {
 	testing.expect_value(t, signal_peek(state, QUEUE_CONTROL_REG), u32(1))
 	signal_reg(t, state, QUEUE_REG, queue_descriptor_at(0))
 	testing.expect_value(t, queue_status(state), u32(3))
+	testing.expect_value(t, signal_peek(state, QUEUE_CONTROL_REG), u32(0))
 	testing.expect_value(t, signal_peek(state, 0x0c0) & 1, u32(1))
 	testing.expect_value(t, signal_peek(state, 0x0cc), u32(0))
 	testing.expect_value(t, cpu.cons32_devices_valid(state), u32(1))
@@ -215,9 +216,43 @@ queue_starts_at_the_vertical_blank_after_the_flip :: proc(t: ^testing.T) {
 	testing.expect_value(t, queue_draw_byte(state, 40, 40), u8(0x77))
 
 	// The page drawn before the flip is now the front page and kept its pixels.
-	signal_reg(t, state, QUEUE_CONTROL_REG, 0)
 	signal_reg(t, state, 0x0ac, 2)
 	signal_ticks(state, SIGNAL_FIRST_VBLANK)
 	testing.expect_value(t, queue_draw_byte(state, 40, 40), u8(0x11))
 	testing.expect_value(t, queue_draw_byte(state, 44, 44), u8(0))
+}
+
+// BLIT_QUEUE_CONTROL bit 0 is one-shot (ruling B-R19): the queue that waits clears it, so a second
+// queue write that does not set it again starts at once, on its own edge.
+@(test)
+queue_control_bit_is_one_shot :: proc(t: ^testing.T) {
+	devices := queue_rig(t)
+	defer delete(devices)
+	state := &devices[0]
+	edges := queue_fill_edges(40) + QUEUE_FETCH_EDGES
+	first := [1]Descriptor{queue_fill(40, 40, 0x77)}
+	queue_chain(t, state, first[:])
+	signal_reg(t, state, QUEUE_CONTROL_REG, 1)
+	signal_reg(t, state, QUEUE_REG, queue_descriptor_at(0))
+	testing.expect_value(t, queue_status(state), u32(3))
+	testing.expect_value(t, signal_peek(state, QUEUE_CONTROL_REG), u32(0))
+	for _ in 0 ..< 300_000 {
+		cpu.cons32_devices_tick(state)
+		if queue_status(state) & 2 == 0 {
+			break
+		}
+	}
+	rises, last := queue_ticks(t, state, edges)
+	testing.expect_value(t, rises, u32(1))
+	testing.expect_value(t, queue_status(state), u32(1) << 16)
+
+	second := [1]Descriptor{queue_fill(48, 40, 0x55)}
+	queue_chain(t, state, second[:])
+	signal_reg(t, state, QUEUE_REG, queue_descriptor_at(0))
+	testing.expect_value(t, queue_status(state), u32(1))
+	rises, last = queue_ticks(t, state, edges)
+	testing.expect_value(t, rises, u32(1))
+	testing.expect_value(t, last, edges)
+	testing.expect_value(t, queue_draw_byte(state, 48, 40), u8(0x55))
+	testing.expect_value(t, cpu.cons32_devices_valid(state), u32(1))
 }

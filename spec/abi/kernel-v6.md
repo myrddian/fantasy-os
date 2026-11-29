@@ -59,9 +59,11 @@ With [peripherals v11](../devices/mmio-v11.md) the release also ends Blitter v2 
 - **The region table.** The kernel writes the reset table, region 0 the 1024 × 768 identity and
   regions 1–15 zero, so the next owner starts with a plain raster. `GraphicsAcquire` does not save
   the table. The lend save of ADR 0028 will add it.
-- BLIT_MODE and the queue registers keep their values. LIBGFX writes BLIT_MODE before each START,
-  and a queue's descriptors carry their own, so the next owner is not affected by a stale mode.
-  A program that drives the registers itself sets BLIT_MODE before its first START.
+- **The vertical-blank bit.** The kernel writes 0 to BLIT_QUEUE_CONTROL, so the next owner's
+  first queue starts at once unless it sets the one-shot bit itself.
+- BLIT_MODE and the other queue registers keep their values. LIBGFX writes BLIT_MODE before each
+  START, and a queue's descriptors carry their own, so the next owner is not affected by a stale
+  mode. A program that drives the registers itself sets BLIT_MODE before its first START.
 
 The screen lending of [ADR 0028](../../docs/adr/0028-gui-session-support.md) is not part of this
 kernel. When it is added, its save of the lender's screen includes the glyph map and glyph RAM.

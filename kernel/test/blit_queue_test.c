@@ -2,7 +2,8 @@
 
 /* Graphics task end cancels a Blitter queue (spec/abi/kernel-v6.md#graphics-task-end): an owner
  * that exits while its queue waits for the vertical blank leaves no queue, no BUSY and no drawn
- * pixel, and its raster region table is back at reset. */
+ * pixel, its raster region table is back at reset, and the one-shot vertical-blank bit it set
+ * again for a later queue is clear. */
 #define QUEUE_COLOR 0x77u
 #define QUEUE_DESCRIPTOR 0x30000u
 
@@ -20,7 +21,9 @@ static bool queue_fill(void)
     }
     *CONS32_BLIT_QUEUE_CONTROL = CONS32_QUEUE_AT_VBLANK;
     *CONS32_BLIT_QUEUE = (uint32_t)d;
-    return (*CONS32_BLIT_QUEUE_STATUS & 3u) == 3u;
+    bool waiting = (*CONS32_BLIT_QUEUE_STATUS & 3u) == 3u && *CONS32_BLIT_QUEUE_CONTROL == 0;
+    *CONS32_BLIT_QUEUE_CONTROL = CONS32_QUEUE_AT_VBLANK;
+    return waiting;
 }
 
 static void queue_and_exit(void)
@@ -58,7 +61,7 @@ bool test_blit_queue_task_end(void)
     int32_t id = TaskSpawnFn(&queue_and_exit, "gfxqueue", TASK_BACKGROUND, 1);
     bool ok = id > 0 && TaskWait(id) == 24 && queue_waiting;
     ok = ok && (*CONS32_BLIT_QUEUE_STATUS & 7u) == 0 && (*CONS32_BLIT_STATUS & CONS32_BLIT_BUSY) == 0;
-    ok = ok && regions_reset() && BlitWait() == 0;
+    ok = ok && regions_reset() && *CONS32_BLIT_QUEUE_CONTROL == 0 && BlitWait() == 0;
     WaitFrame();
     WaitFrame();
     return ok && CONS32_BLIT_SCRATCH[0] == 0x11 && CONS32_BLIT_SCRATCH[63] == 0x11 &&

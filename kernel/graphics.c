@@ -43,7 +43,19 @@ int32_t GraphicsAcquire(void)
     return result;
 }
 
-/* Task release holds the kernel lock and uses no guest-owned data. */
+/* The reset region table (peripherals v11): region 0 the 1024 × 768 identity, the rest off. */
+static void reset_regions(void)
+{
+    for (uint32_t i = 0; i < CONS32_REGION_COUNT; i++) {
+        *CONS32_REGION(i, 0) = 0;
+        *CONS32_REGION(i, 1) = i == 0 ? CONS32_PACK_XY(1024, 768) : 0u;
+        *CONS32_REGION(i, 2) = 0;
+        *CONS32_REGION(i, 3) = 0;
+    }
+}
+
+/* Task release holds the kernel lock and uses no guest-owned data. GRAPHICS_RELEASE also
+ * cancels a Blitter queue that waits or runs. */
 void graphics_task_end(Task *task)
 {
     if (owner != task) {
@@ -56,6 +68,7 @@ void graphics_task_end(Task *task)
     *CONS32_PRESENT_CLIP_SIZE = saved.clip_size;
     *CONS32_PRESENT_KEY = saved.key;
     *CONS32_GLYPH_CONTROL = 0; /* the next owner finds the plane off; the map keeps its bytes */
+    reset_regions();
     *CONS32_MODE = saved.mode;
     *CONS32_VIDEO_RASTER = saved.raster;
     owner = NULL;

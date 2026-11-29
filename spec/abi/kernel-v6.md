@@ -48,6 +48,21 @@ blank and the next owner reads GLYPH_CONTROL as 0. The glyph map, glyph RAM, GLY
 GLYPH_ORIGIN keep their values, as the framebuffer keeps its pixels. `GraphicsAcquire` does not
 save the glyph registers.
 
+With [peripherals v11](../devices/mmio-v11.md) the release also ends Blitter v2 work:
+
+- **The queue.** The GRAPHICS_RELEASE write cancels a descriptor queue that waits for the
+  vertical blank or runs, under the [v11 cancelling rule](../devices/mmio-v11.md#queue): a waiting
+  queue, or one between entries or in a fetch, ends in that write and draws nothing more; one with
+  an entry in flight lets that entry retire and starts no later entry. Either way interrupt source
+  7 rises once, and `BlitWait` sleepers wake as for any queue end. A program that exits right after
+  `gfx_queue_submit(CONS32_GFX_AT_VBLANK)` therefore leaves no work behind.
+- **The region table.** The kernel writes the reset table, region 0 the 1024 × 768 identity and
+  regions 1–15 zero, so the next owner starts with a plain raster. `GraphicsAcquire` does not save
+  the table. The lend save of ADR 0028 will add it.
+- BLIT_MODE and the queue registers keep their values. LIBGFX writes BLIT_MODE before each START,
+  and a queue's descriptors carry their own, so the next owner is not affected by a stale mode.
+  A program that drives the registers itself sets BLIT_MODE before its first START.
+
 The screen lending of [ADR 0028](../../docs/adr/0028-gui-session-support.md) is not part of this
 kernel. When it is added, its save of the lender's screen includes the glyph map and glyph RAM.
 

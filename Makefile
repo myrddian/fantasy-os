@@ -41,7 +41,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
         test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-console bench-blocks clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
-        demo-synth demo-copper-blitter test-robo-soccer test-emulator-performance
+        demo-synth demo-copper-blitter test-robo-soccer test-emulator-performance bench-bus-idle
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc \
      build/cons32-ld build/cons32-make
@@ -143,8 +143,8 @@ build/cons32-blockbench: $(MACHINE_SOURCES) $(wildcard tools/blockbench/*.odin) 
 	$(ODIN) build tools/blockbench $(ODIN_FLAGS) $(ODIN_STYLE) -vet -o:speed -out:$@
 
 # The Lisp rows boot the kernel on a disk whose session is /BIN/TST/LISPBLOCK.
-bench-blocks: build/cons32-blockbench build/kernel.c32n build/bench-lisp-blocks.img
-	build/cons32-blockbench build/kernel.c32n build/bench-lisp-blocks.img
+bench-blocks: build/cons32-blockbench build/kernel.c32n build/bench-lisp-blocks.img build/bench-lisp-repl.img
+	build/cons32-blockbench build/kernel.c32n build/bench-lisp-blocks.img build/bench-lisp-repl.img
 
 demo: build/cons32-monitor
 	build/cons32-monitor
@@ -1231,6 +1231,13 @@ build/bench-lisp-blocks.img: build/system.img build/cons32-disk
 	rm -f $@.cfg
 	mv $@.tmp $@
 
+build/bench-lisp-repl.img: build/system.img build/cons32-disk
+	cp $< $@.tmp
+	printf 'SESSION=/BIN/LISP\n' > $@.cfg
+	build/cons32-disk $@.tmp write $@.cfg /SYS/BOOT.CFG
+	rm -f $@.cfg
+	mv $@.tmp $@
+
 build/bench-panel.img: build/system.img build/cons32-disk
 	cp $< $@.tmp
 	printf 'SESSION=/DEMO/GFXPANEL\n' > $@.cfg
@@ -1243,6 +1250,10 @@ build/cons32-emulatorbench: $(MACHINE_SOURCES) $(wildcard tools/emulatorbench/*.
 
 test-emulator-performance: build/cons32-emulatorbench build/kernel.c32n build/bench-soccer.img build/bench-panel.img
 	build/cons32-emulatorbench build/kernel.c32n build/bench-soccer.img build/bench-panel.img
+
+# The same workloads with 30 frames each traced edge by edge for the free-edge run lengths.
+bench-bus-idle: build/cons32-emulatorbench build/kernel.c32n build/bench-soccer.img build/bench-panel.img
+	CONS32_BUS_IDLE_RUNS=1 build/cons32-emulatorbench build/kernel.c32n build/bench-soccer.img build/bench-panel.img
 
 check:
 	sh scripts/check-structure.sh

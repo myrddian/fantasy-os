@@ -22,5 +22,6 @@ int main(void)
     test_cpu_refusal();
     test_clock_context();
     test_device_refusal();
+    test_bus_idle();
     puts("C components and clock transitions passed");
 }

@@ -95,6 +95,8 @@ Signal :: enum u32 {
 	IE, IRQ, Fault_Address, Fault_Vector,
 	Bus_Profile, Fault_Count, Fault_First, Fault_Kind, Fault_Control, Fault_Reply, Fault_Cause,
 	Clock_High_Latch, Native_Length, Native_Operand, Native_Operand_Valid, Fault_PC,
+	// Host observation only (ABI v18): not architectural, not in snapshots, zeroed by reset.
+	Idle_Edges, Idle_Prefetch_Edges, Idle_Empty_Edges,
 }
 Event :: enum u32 {Idle, Advanced, Retired, Trapped}
 Fault :: enum u32 {

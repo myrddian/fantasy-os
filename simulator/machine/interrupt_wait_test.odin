@@ -4,7 +4,7 @@ import "core:encoding/endian"
 import "core:testing"
 import cpu "cons32:simulator/bindings"
 
-@(private = "file")
+@(private)
 wait_program :: proc(upper_resume: bool) -> (image: []byte, resume_pc: u32) {
 	b: Builder
 	branch(&b, .LIT, "handler")
@@ -26,7 +26,7 @@ wait_program :: proc(upper_resume: bool) -> (image: []byte, resume_pc: u32) {
 	return finish(&b), resume_pc
 }
 
-@(private = "file")
+@(private)
 enter_interrupt_wait :: proc(t: ^testing.T, system: ^Machine, image: []byte) -> bool {
 	if !testing.expect(t, load_native(system, image)) {
 		return false

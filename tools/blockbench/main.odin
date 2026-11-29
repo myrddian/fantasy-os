@@ -1,8 +1,9 @@
 package blockbench
 
 // The block-operation bench (make bench-blocks). It is a measurement tool for tuning the
-// microcode, not validation: it prints measured against target and always exits 0. Given a kernel
-// image and the Lisp bench disk, it also prints the Lisp primitives' rows (lisp.odin).
+// microcode, not validation: it prints measured against target and always exits 0. It prints the
+// bus-idle rows (idle.odin). Given a kernel image and the Lisp bench disk, it also prints the Lisp
+// primitives' rows (lisp.odin), and given the Lisp REPL disk after them, the REPL's bus-idle row.
 
 import "core:fmt"
 import "core:os"
@@ -57,8 +58,12 @@ main :: proc() {
 		report_row(&system, row)
 	}
 	report_rects(&system)
-	if len(os.args) == 3 {
+	report_idle(&system)
+	if len(os.args) >= 3 {
 		report_lisp(os.args[1], os.args[2])
+	}
+	if len(os.args) >= 4 {
+		report_repl_idle(os.args[1], os.args[3])
 	}
 }
 

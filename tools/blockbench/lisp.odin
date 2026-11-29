@@ -17,21 +17,10 @@ LISP_PREFIX :: "lisp-bench "
 
 report_lisp :: proc(kernel_path, disk_path: string) {
 	system: machine.Machine
-	if !machine.init(&system) {
-		fmt.eprintln("Could not initialize the Lisp bench machine")
+	if !boot_disk(&system, kernel_path, disk_path) {
 		return
 	}
 	defer machine.destroy(&system)
-	image, err := os.read_entire_file(kernel_path, context.allocator)
-	if err != nil {
-		fmt.eprintfln("Could not read %s", kernel_path)
-		return
-	}
-	defer delete(image)
-	if !machine.load_disk_file(&system, disk_path) || !machine.load_native(&system, image) {
-		fmt.eprintfln("Could not boot %s on %s", kernel_path, disk_path)
-		return
-	}
 	for blanks := 0; blanks < LISP_BLANK_LIMIT; blanks += LISP_STEP_BLANKS {
 		result, ran := machine.run_vblanks(&system, LISP_STEP_BLANKS)
 		if !ran || result.state.phase == .Halted || result.state.fault != .None {
@@ -43,6 +32,22 @@ report_lisp :: proc(kernel_path, disk_path: string) {
 		}
 	}
 	fmt.eprintln("The Lisp bench session did not finish")
+}
+
+// Initializes system and boots the kernel on the disk. On success the caller destroys system.
+boot_disk :: proc(system: ^machine.Machine, kernel_path, disk_path: string) -> bool {
+	if !machine.init(system) {
+		fmt.eprintln("Could not initialize the Lisp bench machine")
+		return false
+	}
+	image, err := os.read_entire_file(kernel_path, context.allocator)
+	defer delete(image)
+	if err != nil || !machine.load_disk_file(system, disk_path) || !machine.load_native(system, image) {
+		fmt.eprintfln("Could not boot %s on %s", kernel_path, disk_path)
+		machine.destroy(system)
+		return false
+	}
+	return true
 }
 
 lisp_screen_has :: proc(system: ^machine.Machine, line: string) -> bool {

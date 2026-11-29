@@ -30,6 +30,7 @@ void test_mret(void);
 void test_cpu_refusal(void);
 void test_clock_context(void);
 void test_device_refusal(void);
+void test_bus_idle(void);
 
 /* A microprogram under construction. emit() appends at next and returns the word's address. */
 typedef struct {

@@ -209,3 +209,24 @@ The final review's fixes: LIBGFX applies its logic mode on the CPU paths too (ru
 **Emulator** (`make test-emulator-performance`), one run: duel 39.50 MHz with p99 frame work 7.55 ms, panel 40.28 MHz with 6.89 ms. Both are within the spread of the Task 6 entry.
 
 **Video** (`make bench-video`), host nanoseconds: `compose_ns` 743,833, `copper_compose_ns` 779,604, `render_ns` 3,019,250, `blit_ns` 214,062 for 1,579,040 edges, `glyph_off_compose_ns` 754,541 and `glyph_on_compose_ns` 1,285,979, all within spread. The Blitter v2 cases are unchanged in edges: the expand 890,912 Blitter edges and 132 CPU edges (5,728,292 ns), 1,000 lines 149,334 and 138,425 (831,625 ns), 200 icons 476,800 and 27,725 (2,462,000 ns). Four remapped regions composed in 787,374 ns against 754,021 for the identity table, about 4 % more, as before.
+
+## 2026-11-29: bus-idle counters (branch bus-idle)
+
+Host-only counters of the edges the CPU leaves the main bus free (ABI v18, ruling I-R1), and their report from the benches. Findings are in [bus-idle-2026-11-29.md](bus-idle-2026-11-29.md). Each bench was run on its own.
+
+**Emulator cost** (`make test-emulator-performance`), four runs each, alternating a build of 1640765 with this branch: duel 39.16, 38.67, 39.07 and 38.88 MHz before, 38.87, 38.48, 38.98 and 39.02 after; panel 39.68, 39.48, 39.58 and 39.73 before, 39.48, 39.39, 39.76 and 39.20 after. The means differ by 0.3 % and 0.4 %, within host spread. A first, branching version of the count cost about 2 %; the committed one is two branch-free adds on every edge.
+
+**Free edges.** Idle edges present no transaction and latch none for the MIR. The prefetch share latches a prefetch on them, and the empty share nothing.
+
+| Workload | Bench | Idle | Prefetch | Empty | Edges in idle runs ≥ 3 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Robo-Soccer duel | `test-emulator-performance` | 25.07 % | 7.78 % | 17.30 % | 13.28 % |
+| 1024 × 768 panel | `test-emulator-performance` | 24.39 % | 8.00 % | 16.39 % | 11.63 % |
+| Lisp REPL, `dotimes` 300 building a list | `bench-blocks` | 21.56 % | 7.25 % | 14.30 % | 9.57 % |
+| Native ALU loop, cached stack | `bench-blocks` | 15.63 % | 15.62 % | 0.00 % | 0.00 % |
+| MOVEW 4,096, RAM | `bench-blocks` | 34.26 % | 0.34 % | 33.93 % | 13.35 % |
+| MOVEW 4,096, draw page | `bench-blocks` | 46.37 % | 0.28 % | 46.09 % | 12.25 % |
+| MOVER 320 × 240, RAM | `bench-blocks` | 27.92 % | 0.34 % | 27.58 % | 5.73 % |
+| MOVER 320 × 240, draw page | `bench-blocks` | 34.97 % | 0.31 % | 34.66 % | 5.60 % |
+
+The run column for the duel and panel comes from `make bench-bus-idle`, which traces 30 more frames of each edge by edge. The other block-bench rows are unchanged by this branch.

@@ -26,6 +26,18 @@ entry point is added or removed.
   interrupt source 7 once per queue. The machine's quiet-edge skipping never skips a fetch edge.
 - **Composition.** `cons32_video_compose` applies the raster regions and the display Copper targets
   `005`–`007` and `040`–`07F`. The scene's key test reads the region-mapped raster index.
+- **Bus-idle counters.** `cons32_cpu_observe` gains three host-only signals after
+  `CONS32_FAULT_PC`: `CONS32_IDLE_EDGES` (41), `CONS32_IDLE_PREFETCH_EDGES` (42) and
+  `CONS32_IDLE_EMPTY_EDGES` (43), each a 64-bit count of advancing edges. An edge is idle when it
+  presents no bus transaction and the CPU latches none for the MIR (an own transaction, fill or
+  spill). The prefetch count is the idle edges on which a prefetch latches, and the empty count
+  the idle edges on which nothing latches, so idle equals prefetch plus empty. Halted and faulted
+  ticks are not edges and are not counted. The machine loop's quiet-edge skip, which runs only
+  in `Interrupt_Wait` with nothing latched, adds each skipped edge to the empty count. The
+  counters are not architectural: guests cannot read them, snapshots do not store them, and
+  `cons32_cpu_reset`, a program load and `cons32_cpu_restore` zero them. Odin's `Signal` adds
+  `Idle_Edges`, `Idle_Prefetch_Edges` and `Idle_Empty_Edges`. `cons32_cpu_size()` grows by 16
+  bytes. They fold into this unreleased version (ruling I-R1).
 - **Reset.** `cons32_devices_reset` clears the Blitter v2 words and sets the region table to its
   reset: region 0 the 1024 × 768 identity in both copies, regions 1–15 zero.
 

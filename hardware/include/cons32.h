@@ -93,7 +93,11 @@ enum cons32_signal {
     CONS32_NATIVE_LENGTH,
     CONS32_NATIVE_OPERAND,
     CONS32_NATIVE_OPERAND_VALID,
-    CONS32_FAULT_PC
+    CONS32_FAULT_PC,
+    /* Host observation only (ABI v18): not architectural, not in snapshots, zeroed by reset. */
+    CONS32_IDLE_EDGES,
+    CONS32_IDLE_PREFETCH_EDGES,
+    CONS32_IDLE_EMPTY_EDGES
 };
 
 enum cons32_event { CONS32_IDLE, CONS32_ADVANCED, CONS32_RETIRED, CONS32_TRAPPED };

@@ -230,7 +230,7 @@ decode_matches_validity_rules :: proc(t: ^testing.T) {
 		u64(4) << 60 | u64(1) << 45,
 		u64(7) << 57 | u64(1) << 60,
 		u64(14) << 41,
-		u64(3) << 39,
+		u64(3) << 39 | u64(63) << 31, // DEEP beyond the near reach (ADR 0033)
 		u64(30) << 26,
 		u64(3) << 24,
 		u64(1) << 16,
@@ -268,6 +268,7 @@ decode_matches_validity_rules :: proc(t: ^testing.T) {
 		u64(1) << 11 | u64(2) << 24 | u64(19) << 16,
 		u64(5) << 60 | 9 | u64(1023) << 45,
 		u64(12) << 41 | u64(24) << 5 | 7,
+		u64(3) << 39,
 	}
 	for word in valid {
 		micro, ok := microcode.decode(word)

@@ -78,6 +78,12 @@ destination_value :: proc(
 		case .MRET_CLEAR:
 			// The value is ignored, so the trace prints the ALU result.
 			return microcode.alu_value(micro, after.a_operand, after.m_operand), true
+		case .XCHG:
+			// The value goes to TOS; the old TOS went to the named depth (ADR 0033).
+			return native_state.tos, true
+		case .DEEP:
+			// A deep entry is not observable after the edge, so the trace prints the ALU result.
+			return microcode.alu_value(micro, after.a_operand, after.m_operand), true
 		}
 	}
 	return 0, false

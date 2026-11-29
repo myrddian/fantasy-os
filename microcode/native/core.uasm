@@ -37,10 +37,10 @@ op_tag:
 op_fix:
     DEPOSIT A0 TOS 2 30 -> TOS NATIVE
 
+; SWAP is XCH 1 (ADR 0033): NOS goes to TOS and the old TOS to depth 1. Fewer than two
+; entries enter vector 1.
 op_swap:
-    PASS_L NOS ZERO -> M5               ; M5 = x; fewer than two entries enter vector 1
-    PASS_L TOS ZERO -> NOS
-    PASS_M A0 M5 -> TOS NATIVE
+    PASS_L NOS ZERO -> XCHG.1 NATIVE
 
 ; EQ and ULT compute x - y, then replace it with 0 or 1.
 op_eq:

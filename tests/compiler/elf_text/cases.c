@@ -16,7 +16,8 @@ void expect(const uint8_t *bytes, uint32_t size, int accepted, const char *what)
 /* The stock opcodes with an operand (spec/isa/native-v6.md), listed apart from the decoder. */
 static int takes_operand(uint32_t op)
 {
-    static const uint8_t operands[] = {0x01, 0x0e, 0x0f, 0x10, 0x2d, 0x30, 0x32, 0x33, 0x34, 0x39, 0x3a};
+    static const uint8_t operands[] = {0x01, 0x0e, 0x0f, 0x10, 0x2d, 0x30, 0x32, 0x33, 0x34, 0x39, 0x3a,
+                                       0x49, 0x4a};
     uint32_t i;
 
     for (i = 0; i < sizeof operands; i++) {
@@ -35,7 +36,7 @@ void check_every_opcode(void)
     uint32_t extension;
 
     for (op = 0; op < 256u; op++) {
-        int stock = op <= 0x48u && op != 0x44u;
+        int stock = op <= 0x4au && op != 0x44u;
         int transfer = op == 0x0eu || op == 0x0fu || op == 0x10u;
 
         for (extension = 0; extension < 256u; extension++) {

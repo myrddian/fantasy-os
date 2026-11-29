@@ -9,7 +9,11 @@ Cond :: enum u8 {ALWAYS, Z, NZ, N, NN, C, NC}
 Alu_Op :: enum u8 {
 	PASS_L, PASS_M, ADD, SUB, AND, OR, XOR, NOT, SHL, SHR, SAR, MUL, EXTRACT, DEPOSIT,
 }
-L_Source :: enum u8 {A, TOS, NOS}
+// DEEP and the DEEP and XCHG destinations take their depth from the A field (ADR 0033):
+// 0 to NEAR_DEPTH, or OPERAND_DEPTH for the decoded operand of the instruction.
+L_Source :: enum u8 {A, TOS, NOS, DEEP}
+NEAR_DEPTH :: 62
+OPERAND_DEPTH :: 255
 M_Source :: enum u8 {
 	M0, M1, M2, M3, M4, M5, M6, M7, M8, M9, M10, M11, M12, M13, M14, M15,
 	ZERO, ONE, FOUR, TOS, NOS, NEXT_WORD, NPC, IR, DSP, RSP, RPOP, IE,
@@ -20,7 +24,7 @@ Dest_Kind :: enum u8 {NONE, A, M_SPACE}
 Dest_M :: enum u8 {
 	M0, M1, M2, M3, M4, M5, M6, M7, M8, M9, M10, M11, M12, M13, M14, M15,
 	TOS, NOS, NPC, DSP, RSP, RPUSH, DS_LIMIT, DS_BASE, RS_LIMIT, RS_BASE, IE, FAULT_VECTOR,
-	MRET_CLEAR, CTX,
+	MRET_CLEAR, CTX, DEEP, XCHG,
 }
 Stack_Op :: enum u8 {NONE, PUSH, POP, POP2}
 Mem_Op :: enum u8 {NONE, LOAD, STORE, LOADB, STOREB}
@@ -146,15 +150,18 @@ indexed_context_valid :: proc(m: Micro, writes: bool) -> bool {
 
 validate_fields :: proc(m: Micro) -> string {
 	reserved_m := m.m > .FAULT_PC
-	if m.alu > .DEPOSIT || m.l > .NOS || reserved_m || m.dest_kind > .M_SPACE || m.mem > .STOREB {
+	if m.alu > .DEPOSIT || m.l > .DEEP || reserved_m || m.dest_kind > .M_SPACE || m.mem > .STOREB {
 		return "Reserved field value"
 	}
 	if m.stack > .POP2 {
 		return "Reserved stack value"
 	}
-	reserved_dest := m.dest_kind == .M_SPACE && Dest_M(m.dest) > .CTX
+	reserved_dest := m.dest_kind == .M_SPACE && Dest_M(m.dest) > .XCHG
 	if (m.dest_kind == .NONE && m.dest != 0) || reserved_dest {
 		return "Invalid destination"
+	}
+	if message := validate_deep(m); message != "" {
+		return message
 	}
 	writes_context := m.dest_kind == .M_SPACE && Dest_M(m.dest) == .CTX
 	if (m.m == .CTX || writes_context) && !indexed_context_valid(m, writes_context) {
@@ -176,6 +183,28 @@ validate_fields :: proc(m: Micro) -> string {
 	dsp_dest := m.dest_kind == .M_SPACE && (Dest_M(m.dest) == .DSP || Dest_M(m.dest) == .DS_BASE)
 	if dsp_dest && m.stack != .NONE {
 		return "A DSP or DS_BASE destination cannot combine with a stack operation"
+	}
+	return ""
+}
+
+// Whether the microword names a depth: a DEEP operand or a DEEP or XCHG destination.
+names_depth :: proc(m: Micro) -> bool {
+	deep_dest := m.dest_kind == .M_SPACE && (Dest_M(m.dest) == .DEEP || Dest_M(m.dest) == .XCHG)
+	return m.l == .DEEP || deep_dest
+}
+
+validate_deep :: proc(m: Micro) -> string {
+	if !names_depth(m) {
+		return ""
+	}
+	if m.a > NEAR_DEPTH && m.a != OPERAND_DEPTH {
+		return "Depth exceeds the near reach"
+	}
+	if m.l == .A || m.m == .CTX || (m.a == OPERAND_DEPTH && m.m == .NEXT_WORD) {
+		return "A depth cannot combine with an A operand, CTX or an operand NEXT_WORD"
+	}
+	if m.dest_kind == .M_SPACE && Dest_M(m.dest) == .XCHG && m.stack != .NONE {
+		return "XCHG cannot combine with a stack operation"
 	}
 	return ""
 }

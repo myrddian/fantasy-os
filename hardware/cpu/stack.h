@@ -44,6 +44,33 @@ void stack_apply(Cpu *cpu, const Microinstruction *ins, uint32_t value);
 /* Resets the coherence write-back for the next microword. */
 void stack_reset_write_back(Cpu *cpu);
 
+/*
+ * Deep access (ADR 0033), in stack_deep.c. L_DEEP reads, and the DEEP and XCHG destinations
+ * write, the entry at depth d counted from TOS = 0 before the stack operation. A_ADDR names d:
+ * 0 to STACK_NEAR_DEPTH, or STACK_DEEP_OPERAND for the decoded operand of the instruction.
+ */
+#define STACK_NEAR_DEPTH UINT32_C(62)
+#define STACK_DEEP_OPERAND UINT32_C(255)
+enum { DEEP_READS = 1, DEEP_WRITES = 2, DEEP_EXCHANGES = 4, DEEP_FROM_OPERAND = 8 };
+
+/* The decode rules for a microword that names a depth. True when it names none. */
+bool stack_deep_fields_valid(const Microinstruction *ins);
+
+/* Sets ins->deep and adds a fixed depth to the static requirements. */
+void stack_deep_decode(Microinstruction *ins);
+
+/* Bad_Instruction: an operand depth with no valid operand latch or beyond STACK_NEAR_DEPTH. */
+bool stack_deep_bad(const Cpu *cpu, const Microinstruction *ins);
+
+/* The entries a deep access needs on chip and in the logical stack, or 0. */
+uint32_t stack_deep_need(const Cpu *cpu, const Microinstruction *ins);
+
+/* The L_DEEP operand, read before the edge. */
+uint32_t stack_deep_read(const Cpu *cpu, const Microinstruction *ins);
+
+/* Step 4 for DEEP and XCHG, applied before the stack operation. */
+void stack_deep_apply(Cpu *cpu, const Microinstruction *ins, uint32_t value);
+
 /* Merges the MIR's own store into any on-chip entry whose home is the written word. */
 void stack_snoop_write(Cpu *cpu, uint32_t address, uint32_t data, uint32_t lanes);
 

@@ -20,6 +20,7 @@ Parse :: struct {
 	datapath_m:  microcode.M_Source,
 	dispatch_m:  microcode.M_Source,
 	trap_prefix: string,
+	depth_named: bool,
 }
 
 // Parses the clauses of one microword and applies the decode validity rules.
@@ -116,7 +117,12 @@ parse_datapath :: proc(parse: ^Parse, operation: microcode.Alu_Op) -> string {
 	}
 	micro := &parse.micro
 	micro.alu = operation
-	if message := parse_l(micro, args[0]); message != "" {
+	if name, depth_text, deep := split_depth(args[0]); deep && name == "DEEP" {
+		micro.l = .DEEP
+		if message := name_depth(parse, depth_text); message != "" {
+			return message
+		}
+	} else if message := parse_l(micro, args[0]); message != "" {
 		return message
 	}
 	parse.datapath_m, ok = m_source(args[1])
@@ -164,6 +170,11 @@ parse_destination :: proc(parse: ^Parse) -> string {
 		return "Expected -> DEST"
 	}
 	micro := &parse.micro
+	if name, depth_text, deep := split_depth(args[0]); deep {
+		micro.dest_kind = .M_SPACE
+		micro.dest = u8(microcode.Dest_M.DEEP if name == "DEEP" else microcode.Dest_M.XCHG)
+		return name_depth(parse, depth_text)
+	}
 	if index, is_a := register(args[0], 'A', 255); is_a {
 		micro.dest_kind, micro.dest = .A, u8(index)
 		return ""
@@ -212,4 +223,34 @@ register :: proc(text: string, bank: byte, limit: u64) -> (u64, bool) {
 
 m_source :: proc(text: string) -> (microcode.M_Source, bool) {
 	return reflect.enum_from_name(microcode.M_Source, text)
+}
+
+// Splits DEEP, DEEP.n, XCHG or XCHG.n (ADR 0033) into its name and depth text.
+split_depth :: proc(text: string) -> (name: string, depth: string, deep: bool) {
+	name, depth = text, ""
+	for index in 0 ..< len(text) {
+		if text[index] == '.' {
+			name, depth = text[:index], text[index + 1:]
+			break
+		}
+	}
+	return name, depth, name == "DEEP" || name == "XCHG"
+}
+
+// Records the depth in the A field. A datapath and a destination that both name one agree.
+name_depth :: proc(parse: ^Parse, text: string) -> string {
+	depth := u64(microcode.OPERAND_DEPTH)
+	if text != "" {
+		value, ok := number(text, microcode.NEAR_DEPTH, false)
+		if !ok {
+			return "Invalid depth"
+		}
+		depth = value
+	}
+	if parse.depth_named && u64(parse.micro.a) != depth {
+		return "Conflicting depths"
+	}
+	parse.depth_named = true
+	parse.micro.a = u8(depth)
+	return ""
 }

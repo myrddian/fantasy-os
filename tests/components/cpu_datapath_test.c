@@ -1,5 +1,6 @@
 #include "cpu_test.h"
 #include "microword.h"
+#include "stack.h"
 
 void test_alu_v1(void)
 {
@@ -98,7 +99,7 @@ static void test_decode_rules(void)
     /* 5: field ranges and destination kinds. */
     reject((Microinstruction){.alu = 14});
     reject((Microinstruction){.alu = 15});
-    reject((Microinstruction){.l = 3});
+    reject((Microinstruction){.l = L_DEEP, .a = 63});
     reject((Microinstruction){.m = 30});
     accept((Microinstruction){.m = M_FAULT_PC});
     reject((Microinstruction){.dest_kind = 3});
@@ -145,6 +146,35 @@ static void test_decode_transaction_rules(void)
     accept((Microinstruction){.seq = SEQ_DISPATCH, .m = M_NEXT_WORD});
 }
 
+/* 11 (ADR 0033): a depth in A_ADDR, 0 to 62 or 255 for the operand latch. */
+static void test_decode_deep_rules(void)
+{
+    enum { OPERAND = 255 };
+    accept((Microinstruction){.l = L_DEEP, .a = 62, .dest_kind = DEST_M_SPACE, .dest = DEST_TOS,
+                              .stack = STACK_PUSH});
+    accept((Microinstruction){.l = L_DEEP, .a = OPERAND, .dest_kind = DEST_M_SPACE,
+                              .dest = DEST_XCHG});
+    accept((Microinstruction){.l = L_TOS, .a = OPERAND, .dest_kind = DEST_M_SPACE,
+                              .dest = DEST_DEEP, .stack = STACK_POP});
+    accept((Microinstruction){.l = L_NOS, .a = 1, .dest_kind = DEST_M_SPACE, .dest = DEST_XCHG});
+    reject((Microinstruction){.l = L_DEEP, .a = 100});
+    reject((Microinstruction){.l = L_A, .a = 1, .dest_kind = DEST_M_SPACE, .dest = DEST_DEEP});
+    reject((Microinstruction){.l = L_DEEP, .a = OPERAND, .m = M_NEXT_WORD});
+    accept((Microinstruction){.l = L_DEEP, .a = 2, .m = M_NEXT_WORD});
+    reject((Microinstruction){.l = L_DEEP, .a = 0, .m = M_CTX});
+    reject((Microinstruction){.l = L_TOS, .dest_kind = DEST_M_SPACE, .dest = DEST_XCHG,
+                              .stack = STACK_POP});
+    reject((Microinstruction){.dest_kind = DEST_M_SPACE, .dest = DEST_XCHG + 1});
+
+    Microinstruction out;
+    Microinstruction fixed = {.l = L_DEEP, .a = 9, .dest_kind = DEST_M_SPACE, .dest = DEST_TOS};
+    assert(cons32_decode(mw(fixed), &out));
+    assert(out.stack_depth == 10 && out.stack_buffer_depth == 10 && out.deep == DEEP_READS);
+    fixed.a = OPERAND;
+    assert(cons32_decode(mw(fixed), &out));
+    assert(out.stack_depth == 1 && out.deep == (DEEP_READS | DEEP_FROM_OPERAND));
+}
+
 void test_decode_v1(void)
 {
     Microinstruction out;
@@ -163,6 +193,7 @@ void test_decode_v1(void)
 
     test_decode_rules();
     test_decode_transaction_rules();
+    test_decode_deep_rules();
 
     assert(cons32_condition(COND_ALWAYS, 0));
     assert(cons32_condition(COND_Z, CONS32_ZERO) && !cons32_condition(COND_Z, 0));

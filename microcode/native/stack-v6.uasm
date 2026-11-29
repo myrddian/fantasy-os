@@ -13,6 +13,7 @@ init:
 .include "arithmetic.uasm"
 .include "divide.uasm"
 .include "frames.uasm"
+.include "stack-exchange.uasm"
 .include "context.uasm"
 .include "trap.uasm"
 .include "pair-context.uasm"

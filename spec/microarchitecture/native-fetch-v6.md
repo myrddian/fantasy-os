@@ -47,6 +47,9 @@ instruction is at most two aligned words for either value of bit 1 of NPC.
    retested on every waiting edge. No instruction state has been consumed while waiting.
 5. Look up the canonical opcode in the dispatch table. An unset entry is `Dispatch_Missing` and
    faults the CPU as before. The long operand's fetch errors take precedence over this lookup.
+   For a stack-depth operand (`PICK` `2D`, `XCH` `49`, `PUT` `4A`) above 62, the far entry
+   `0x200 + opcode` is looked up instead ([ADR 0033](../../docs/adr/0033-stack-exchange.md)),
+   for the short and long forms alike. It is one comparator on the decoded operand.
 6. Admit on this edge. Set canonical IR, IR_ADDRESS, full length and decoded operand together,
    increase NATIVE_COUNT once modulo 2⁶⁴, update NPC and install the dispatch target in the MIR.
    The first handler microword may execute on the next edge.

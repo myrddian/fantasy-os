@@ -112,7 +112,8 @@ int compare(const uint8_t *bytes, uint32_t size, int full)
  * are legal, and short branches stay near, so many texts are accepted or refused late. */
 static uint32_t random_instruction(uint8_t *text, uint32_t at, uint32_t room)
 {
-    static const uint8_t ops[] = {0x05, 0x01, 0x32, 0x0e, 0x02, 0x10, 0x2d, 0x48, 0x00, 0x43, 0x0f, 0x33};
+    static const uint8_t ops[] = {0x05, 0x01, 0x32, 0x0e, 0x02, 0x10, 0x2d, 0x48,
+                                 0x00, 0x43, 0x0f, 0x33, 0x49, 0x4a};
     uint32_t r = next_random();
     uint32_t i;
 

@@ -11,7 +11,7 @@ import "cons32:simulator/machine"
 // the real kernel booted from the system disk. Paths are relative to the repository root.
 
 @(private)
-BOOT_CLOCKS :: 36_000_000 // a run-length budget, about twice the boot to the info block
+BOOT_CLOCKS :: 32_000_000 // a run-length budget, about twice the boot to the info block
 
 @(private)
 open_image :: proc(t: ^testing.T, system: ^machine.Machine, path: string, with_disk := false) -> bool {

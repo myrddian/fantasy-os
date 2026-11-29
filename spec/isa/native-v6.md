@@ -29,7 +29,9 @@ its extension. Let `P` be the address of the first slot.
   slots have no independent interpretation during admission.
 - `46` is `MOVER`, `47` is `FILLR` and `48` is `MOVEK`, the [rectangle operations](#rectangle-operations).
   Each takes no operand and has the stack effect `desc → result`.
-- `44` and `49–FD` with zero extension are available for custom no-operand instructions through the
+- `49` is `XCH n` and `4A` is `PUT n`, the [stack exchanges](#stack-exchange), and `PICK n` (`2D`)
+  joins them. Each takes a stack-depth operand.
+- `44` and `4B–FD` with zero extension are available for custom no-operand instructions through the
   writable dispatch table. The stock table leaves these slots unset, which gives
   `Dispatch_Missing`. Nonzero extensions for those opcodes are illegal. `FF` is an illegal low
   byte with any extension. A long prefix with any extension other than an operand opcode is
@@ -43,7 +45,7 @@ all decoded values are 32-bit words. Short control transfers have even targets b
 | --- | --- | --- |
 | `01 LIT` | `s`, −128 through 127 | Full bit pattern |
 | `0E JMP`, `0F JZ`, `10 CALL` | `P + 2 + 2*s` modulo 2³² | Absolute byte address |
-| `2D PICK` | `u`, stack depth 0 through 255 | Unsigned stack depth |
+| `2D PICK`, `49 XCH`, `4A PUT` | `u`, stack depth 0 through 255 | Unsigned stack depth |
 | `30 ENTER` | `4*u`, 0 through 1,020 frame bytes | Unsigned frame byte count |
 | `32 LDL`, `33 STL`, `34 LEAL` | `−4*(u+1)`, offsets −4 through −1,024 | Signed byte offset |
 | `39 RDCTX`, `3A WRCTX` | `u`, context selector | Unsigned context selector |
@@ -58,6 +60,7 @@ requirements. Code addresses stored in word locations may have bit 1 set.
 | `ADD` | `05 00` |
 | `NOP` | `43 00` |
 | `WAITIRQ` | `45 00` |
+| `XCH 1`, `PUT 62`, `PICK 300` | `49 01`, `4A 3E`, `FE 2D 2C 01 00 00` |
 | `LIT -1` | `01 FF` |
 | `LIT 128` | `FE 01 80 00 00 00` |
 | `LIT.long 0x12345678` | `FE 01 78 56 34 12` |
@@ -104,9 +107,50 @@ and the operands given by [block progress](#block-progress-and-faults).
 
 `RDCTX`/`WRCTX` keep their respective v5.1 selector sets, including the pair arena, fault and
 clock behavior. All Lisp tagging, return-stack, task switch, interrupt, trap and accelerated
-media capabilities of v5.1 carry forward. Baseline `SWAP` retains its three-microword handler.
-A separately measured control-store optimization may shorten it with identical successful
-results and trap inputs.
+media capabilities of v5.1 carry forward. `SWAP` is `XCH 1` in one microword
+([ADR 0033](../../docs/adr/0033-stack-exchange.md)), with identical successful results and trap
+inputs.
+
+## Stack exchange
+
+[ADR 0033](../../docs/adr/0033-stack-exchange.md) makes access below the top of the data stack
+as cheap as access to TOS. Depth n counts from TOS, which is depth 0, so `x_n` is the entry n
+below the top before the instruction.
+
+| Opcode | Name | Stack effect | Effect |
+| --- | --- | --- | --- |
+| `2D` | `PICK n` | `x_n … x_0 → x_n … x_0 x_n` | Copies `x_n` to a new top. `PICK 0` is `DUP` |
+| `49` | `XCH n` | `x_n … x_0 → x_0 … x_n` | Swaps TOS and `x_n`. `XCH 0` changes nothing, `XCH 1` is `SWAP` |
+| `4A` | `PUT n` | `x_n … x_0 → x_0 … x_1` | Stores TOS over `x_n`, then pops. `PUT 0` is `DROP`, `PUT 1` drops NOS |
+
+Every depth is valid, in the short form (0 through 255) and the long form (any unsigned word).
+The stack must hold an entry at depth n, n + 1 entries, otherwise the instruction traps with
+reason 1 and changes nothing. `PICK` then needs room to push, otherwise reason 2. Both checks
+precede any change, so an n of 2³⁰ or more traps with reason 1, as `PICK` always has.
+
+**Near and far.** For n up to 62 the instruction works on the stack buffer: one microword, one
+clock when its entries are on chip, plus a fill of 3 edges for each entry between the on-chip
+entries and depth n. For n above 62 admission dispatches the far entry `0x200 + opcode`
+([native fetch](../microarchitecture/native-fetch-v6.md)), whose handler works on the home
+address in RAM with a load or a store, as v2's `PICK` did: about 9 clocks for `PICK`, 14 for
+`XCH`. Both give the same results and traps, so the boundary is a timing property only.
+
+**Interrupts, task switches and hosts.** Each instruction is atomic: the near forms are one
+microword and the far forms reach no admission point before they end. They add no
+architectural state. `SPILL`, task switches, snapshots, the debugger and the MCP observe API
+see the logical data stack as before, and an entry an exchange moved is in the buffer or at its
+home like any other.
+
+Measured clocks (`make bench-xch`), straight-line from RAM with the entries on chip:
+
+| Instruction | Clocks |
+| --- | ---: |
+| `SWAP`, `XCH 1`, `XCH 5`, `XCH 62` | 1 |
+| `PICK 5` with `PUT 6`, or with `DROP` | 2 for the pair |
+| `LDL` with `STL`, for comparison | 9 for the pair |
+| `PICK 70` with `DROP`, far | 10 for the pair |
+| `XCH 70`, far | 14 |
+| `XCH 7` with depths 4 to 7 in RAM | 11 |
 
 ## Block progress and faults
 

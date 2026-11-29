@@ -36,9 +36,9 @@ fail() {
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"kernel-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-# A run-length budget, not a speed check: the boot without a disk ends at about 18,000,000 clocks
-# with the table-driven loader text check, so the budget is about twice that.
-BOOT_CLOCKS=36000000
+# A run-length budget, not a speed check: the boot without a disk ends at about 16,250,000 clocks
+# with main's peephole code (204468f), so the budget is about twice that.
+BOOT_CLOCKS=33000000
 BOOT=$(printf '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":%d}}}' "$BOOT_CLOCKS")
 INFO_BLOCK=4096 # 00001000
 SHIM_BLOCK=8192 # 00002000

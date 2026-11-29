@@ -20,8 +20,8 @@ trap 'exit 1' HUP INT TERM
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"symbols-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=36000000 # Packed boot has placed the kernel and written the info block; a run-length
-# budget, about twice the 17,750,000 clocks the boot takes with the table-driven loader check
+BOOT_CLOCKS=32000000 # Packed boot has placed the kernel and written the info block; a run-length
+# budget, about twice the 16,000,000 clocks the boot takes with main's peephole code (204468f)
 
 fail() {
     echo "symbols: $*" >&2

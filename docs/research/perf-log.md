@@ -930,3 +930,137 @@ lock. Each phase lands a tick on purpose, as phases 30 to 34 do.
 
 No phase passes the 8,295-clock limit; the longest is phase 35's 8,102. Boot to the first phase
 is 19,046,670 clocks against 18,790,323, for the bench's new file.
+
+## 2026-11-30: Compiler peephole bundle (branch codegen-peephole)
+
+Fix 3 of the [codegen study](codegen-study-2026-11-30.md): conditions as jumps (`&&`, `||`, `!`,
+and an `if` that only breaks, continues or jumps branches straight to the target), `a != b` as
+`SUB; JZ`, constant `JZ`, folded constants, shifts and narrowing, no mask before a narrow store,
+a field update of a static or automatic object without `DUP`/`SWAP`, pure operands pushed in the
+other order instead of swapped, `>=`/`<=` with a constant as one `ULT`, symbol plus offset as one
+addend, `LOADB` for a zero test and no second bool normalisation. No ISA change.
+
+| Measure | Before (473148d) | After | Change |
+| --- | ---: | ---: | ---: |
+| `make bench-loader`: DUEL `elf_parse`, clocks | 8,695,226 | 7,340,043 | −15.6 % |
+| DUEL, clocks per `.text` byte | 82.2 | 78.1 | −5.0 % |
+| HELLO `elf_parse`, clocks | 554,576 | 488,093 | −12.0 % |
+| Boot to the loader bench's first check, clocks | 19,364,623 | 17,329,367 | −10.5 % |
+| Boot to the console bench's first phase, clocks | 15,267,337 | 13,650,085 | −10.6 % |
+| `cons32_putc`, no scroll, clocks | 721 | 711 | −1.4 % |
+| Scroll, clocks | 41,206 | 40,153 | −2.6 % |
+| ConClear, clocks | 67,588 | 58,991 | −12.7 % |
+| Lisp REPL bench form, Return to `300`, edges (10,000-edge chunks) | 53,850,000 | 50,050,000 | −7.1 % |
+| DUEL scenes in 120 vblanks (`test-emulator-performance`) | 93 | 92 | frame-paced |
+| DUEL host MHz | 47.55 | 45.07 | host, noise and mix |
+| `kernel.o` `.text`, bytes | 76,438 | 69,532 | −9.0 % |
+| DUEL `.text`, bytes | 105,822 | 94,042 | −11.1 % |
+| `LISP.o` `.text`, bytes | 147,192 | 126,668 | −13.9 % |
+
+The loader figure falls for two reasons: the walk costs fewer clocks a byte and DUEL has 11 % less
+`.text` to walk. The DUEL frame is paced by the scene wait, so its scene count does not move; the
+host MHz figure measures the emulator, whose speed varies with the guest's instruction mix. The
+REPL row is a copy of the `bench-blocks` REPL trace with 10,000-edge chunks instead of 1,000,000.
+
+## 2026-11-30: stack exchange, phase 1 (branch stack-exchange)
+
+[ADR 0033](../adr/0033-stack-exchange.md) adds `XCH n` and `PUT n`, makes `PICK n` read the
+buffer for n ≤ 62 and makes `SWAP` one microword. The compiler is unchanged. The new
+`make bench-xch` (`tools/xchbench`) runs the codegen study's hand loops as today's code and with
+the new instructions, from the dispatch of a NOP before the code to one after it, and takes the
+difference of 20 and 220 iterations.
+
+| Loop, per unit | Today | Stack exchange | Change | Study's estimate |
+| --- | ---: | ---: | ---: | --- |
+| Loader walk, per instruction | 65 | 43 | −34 % | 43–45 |
+| `memcpy` word loop, per word | 61 | 31 | −49 % | 30–40 |
+| `check_relocations` loop with a stub callee, per entry | 385 | 256 | −34 % | about −160 with the real callees |
+| `lisp_bitmap_has` and its call, less the 15-clock loop | 83 | 31 (no frame), 16 (inlined) | −63 %, −81 % | 84 to about 20 inlined |
+
+Per instruction, straight-line from RAM with the entries on chip: `SWAP`, `XCH 1`, `XCH 5` and
+`XCH 62` 1 clock; `PICK 5` with `PUT 6` or `DROP` 2 for the pair, against 9 for `LDL` with
+`STL`. Far forms: `PICK 70` with `DROP` 10, `XCH 70` 14. `XCH 7` with depths 4 to 7 in RAM is 11,
+one clock and four 3-edge fills.
+
+The existing benches gain from `SWAP` and `PICK` alone, main 473148d against this branch:
+
+| Measure | Main | Stack exchange |
+| --- | ---: | ---: |
+| `make bench-console`, `cons32_putc` no scroll, clocks per call | 721 | 666 |
+| `make bench-console`, `ConPutAt`, clocks per call | 954 | 798 |
+| `make bench-console`, boot to the first phase, clocks | 15,266,365 | 15,229,332 |
+| `make bench-loader`, DUEL `elf_parse`, clocks | 8,695,230 | 8,658,961 |
+| `make bench-loader`, boot to the first check, clocks | 19,363,649 | 19,326,814 |
+| `test-emulator-performance`, duel and panel guest MHz, mean of two runs | 44.4, 45.9 | 44.0, 45.7 |
+
+The host speed difference is within the run-to-run spread of about 1 MHz.
+
+## 2026-11-30: gui-g1 after merging main at 204468f (branch gui-g1)
+
+The merge brings main's compiler peephole bundle and the ADR 0033 stack exchanges (XCH, PICK,
+PUT and a one-microword SWAP, PR #41) into the GUI G1 kernel, so every kernel and LIBGFX routine
+is compiled anew. Before is gui-g1 at f6723e2 (the G1-R28 span fix), after is the merge, on the
+same host; each bench was run on its own. G1 does not change `kernel/timing/timer.c` or the
+compiler, so the Timer 1 path is main's, and `test-kernel-timing` checks both of its entry slots
+(packed-native-v6's remeasure rule).
+
+**`make bench-console`**, before and after. Boot to the first phase is 19,046,670 clocks against
+16,939,800.
+
+| Phase | Clocks/op | Masked max |
+| --- | ---: | ---: |
+| `cons32_putc`, no scroll | 800 and 735 | 2,639 and 3,791 |
+| `cons32_puts` of 40 chars | 9,870 and 10,096 | 5,505 and 5,539 |
+| scroll | 42,668 and 41,703 | 4,423 and 4,324 |
+| Print line, scrolls | 64,319 and 62,876 | 6,574 and 6,494 |
+| `ConPutAt` | 1,027 and 856 | 2,622 and 2,549 |
+| `ConClear` | 48,948 and 48,036 | 6,690 and 6,552 |
+| hold save, 1 page | 5,432,561 and 5,433,058 | 6,338 and 6,787 |
+| Ctrl+Alt+F12 over a borrower, holds it | 40,297 and 38,251 | 7,393 and 6,847 |
+| Ctrl+Alt+F1, no graphics owner | 627,449 and 542,000 | 5,022 and 4,550 |
+| a task traps, its end | 81,651 and 77,437 | 4,319 and 4,094 |
+| Print, console-show tick (33) | 201,229 and 199,006 | 8,064 and 7,874 |
+| Print, tick that shows another console (35) | 183,136 and 181,997 | 8,102 and 7,905 |
+| Print, the tick after that show (36) | 188,779 and 187,415 | 7,495 and 7,465 |
+| input FIFO full, 32 events (37) | 159,714 and 159,670 | 6,945 and 6,499 |
+| six-key burst, no owner (38) | 717,927 and 707,991 | 7,560 and 7,083 |
+| six-key burst over graphics (39) | 717,959 and 708,611 | 5,901 and 6,782 |
+
+No phase passes the 8,295-clock limit. The longest chained span is phase 35's 7,905; the longest
+span that is one step alone is Ctrl+Alt+F12 over a borrower at 6,847. A run with every span over
+7,500 sampled finds phase 33's 7,874 three times, phase 35's 7,905, one span of 7,952 in the
+bench's setup between phases, and boot. The 2–4 % fewer clocks a call in the write paths are the
+peephole code; `cons32_putc`'s masked maximum, 3,791, is a tick that landed in it.
+
+**`make bench-loader`**: boot to the first check 20,010,372 clocks; DUEL 101,878 bytes of `.text`
+in 7,847,132 clocks, 77.0 a byte; HELLO 6,430 bytes in 480,038, 74.7 a byte. At the 473148d merge
+DUEL was 114,816 bytes at 81.1 a byte: the peephole code is smaller, and each byte checks faster.
+
+**`make test-emulator-performance`**: the duel publishes 83 scenes in its 120 vblanks (92 at the
+473148d merge); duel 48.86 MHz, p99 5.80 ms; panel 50.19 MHz, p99 5.53 ms. The scene count
+depends on where the window falls in the duel.
+
+**`make bench-xch`** gives main's figures unchanged, as G1 changes no microcode: walk 65 and 43
+clocks an instruction, memcpy 61 and 31 a word, relocation 385 and 256 an entry, `bitmap_has` 98,
+46, 31 (inline) and 15 (loop) a call; SWAP, XCH and PICK + DROP 1, 1 and 2 clocks.
+
+The run lengths were measured by stepping cons32-mcp 250,000 clocks at a time (1,600,000 for the
+music), and every budget is a run-length budget, set to about twice the measured length where that
+is lower than the budget it had.
+
+| Run length, clocks | At 473148d | Now | Budget before | Budget now |
+| --- | ---: | ---: | ---: | ---: |
+| No-disk boot to "/BIN/SHELL did not start" (`kernel.sh`) | 18,000,000 | 16,250,000 | 36,000,000 | 33,000,000 |
+| Boot to the exports line, system disk (`symbols.sh`) | 17,750,000 | 16,000,000 | 36,000,000 | 32,000,000 |
+| Boot to the guest workspace (`FS_BOOT_BUDGET`) | 21,750,000 | 19,750,000 | 44,000,000 | 40,000,000 |
+| Blank-disk boot to "error: no /BIN/SHELL" (`workspace.py`) | 22,000,000 | 20,000,000 | 44,000,000 | 40,000,000 |
+| Boot to the info block (debugview `KERNEL_INFO_CLOCKS`) | 17,750,000 | 16,000,000 | 36,000,000 | 32,000,000 |
+| Boot to the info block (debugui `BOOT_CLOCKS`) | 17,750,000 | 16,000,000 | 36,000,000 | 32,000,000 |
+| HELLO as /BIN/SHELL, first run (`shell.sh` quick restart) | 22,750,000 | 20,750,000 | 24 M + ten 4 M probes | unchanged |
+| Sound demo playing (`demos.sh`), copper-steps and synth | 30,400,000 and 28,800,000 | 25,600,000 both | 50 M + 7 windows | 40 M + 7 windows (51.2 M) |
+| System disk to the shell prompt | 24,750,000 | 22,500,000 | | |
+| Test kernel to its halt (`kernel.sh`, cap) | 787,690,700 | 780,286,137 | 1,200,000,000 | 1,200,000,000 |
+| Panic kernel to its halt (`kernel.sh`, the boot budget) | 17,762,926 | 15,982,092 | | |
+
+The test kernel's cap, and the checkpoint run's, stay at 1,200,000,000: twice the run is more.
+The test kernel's run at 473148d is before the final fix wave's and G1-R28's tests (174 now).

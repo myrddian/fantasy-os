@@ -1,0 +1,18 @@
+; The bitmap loop with nothing between pushing the arguments and dropping a result, so the
+; bench can subtract it from the bitmap rows.
+.version 6
+    LIT.long 10
+    NOP
+loop:
+    DUP
+    JZ done
+    LIT.long 0x100000           ; words
+    PICK 1                      ; i
+    DROP
+    DROP
+    LIT 1
+    SUB
+    JMP loop
+done:
+    NOP
+    HALT

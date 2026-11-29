@@ -10,11 +10,11 @@ import "cons32:simulator/machine"
 // Kernel records and symbols (kernel.odin) on the real kernel booted from the system disk, and
 // the determinism of debugging a run.
 
-// FAT v3 boot publishes the kernel info block before the first observation, about 18,000,000
+// FAT v3 boot publishes the kernel info block before the first observation, about 16,000,000
 // clocks in, a time that grows with the kernel image the boot decodes. A run-length budget,
 // about twice that.
 @(private)
-KERNEL_INFO_CLOCKS :: 36_000_000
+KERNEL_INFO_CLOCKS :: 32_000_000
 
 // A full boot reaches the shell.
 @(private)

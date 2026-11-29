@@ -1,0 +1,35 @@
+; lisp_bitmap_has called with no frame (ADR 0033): the arguments stay where the caller pushed
+; them, the callee reads them with PICK and XCH and clears them under the result with PUT.
+.version 6
+    LIT.long 10
+    NOP
+loop:
+    DUP
+    JZ done
+    LIT.long 0x100000           ; words
+    PICK 1                      ; i
+    CALL has
+    DROP
+    LIT 1
+    SUB
+    JMP loop
+done:
+    NOP
+    HALT
+has:
+    DUP
+    LIT 5
+    SHR
+    LIT 2
+    SHL
+    PICK 2
+    ADD
+    LOAD                        ; w = words[i / 32]
+    XCH 1
+    LIT 31
+    AND
+    SHR
+    LIT 1
+    AND                         ; (w >> i % 32) & 1
+    PUT 1                       ; replaces words
+    RET

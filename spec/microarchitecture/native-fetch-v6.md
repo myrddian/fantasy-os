@@ -47,6 +47,9 @@ instruction is at most two aligned words for either value of bit 1 of NPC.
    retested on every waiting edge. No instruction state has been consumed while waiting.
 5. Look up the canonical opcode in the dispatch table. An unset entry is `Dispatch_Missing` and
    faults the CPU as before. The long operand's fetch errors take precedence over this lookup.
+   For a stack-depth operand (`PICK` `2D`, `XCH` `49`, `PUT` `4A`) above 62, the far entry
+   `0x200 + opcode` is looked up instead ([ADR 0033](../../docs/adr/0033-stack-exchange.md)),
+   for the short and long forms alike. It is one comparator on the decoded operand.
 6. Admit on this edge. Set canonical IR, IR_ADDRESS, full length and decoded operand together,
    increase NATIVE_COUNT once modulo 2⁶⁴, update NPC and install the dispatch target in the MIR.
    The first handler microword may execute on the next edge.
@@ -93,17 +96,13 @@ the v6 rules and adds `NOP` as one `NATIVE` microword. A custom control image ca
 handler for a reserved no-operand byte without changing the CPU decoder. Legacy containers
 need reassembly with v6-compatible source.
 
-Packing uses the original three-microword `SWAP` during its first performance comparison.
-A follow-on candidate uses M-space destination value 30 as `SWAP_TOP` on the exact
-`PASS_L A0 ZERO -> SWAP_TOP NATIVE` microword with default fields, including no flags, stack or
-memory action and unconditional sequencing. Other encodings of that reserved destination
-remain invalid. This is a proposed microcode-visible stack datapath addition by separate
-review. It checks depth two before any mutation (vector 1 on underflow), uses the existing fill
-arbitration and next-edge availability until both entries are cached, then atomically swaps
-TOS/NOS on one retire edge. Stack depth, home addresses, RSP and flags stay the same. Stack
-fill errors precede retirement. NATIVE and IRQ see the committed exchange. No other instruction
-depends on the primitive. Select it only after its edges and workload profiles are compared
-with the three-microword packed implementation.
+`SWAP` is one microword, `PASS_L NOS ZERO -> XCHG.1 NATIVE`, the depth-1 exchange of
+[ADR 0033](../../docs/adr/0033-stack-exchange.md). It supersedes the earlier `SWAP_TOP`
+proposal for M-space destination value 30, which [format v1](../microcode/format-v1.md#stack-depths-adr-0033)
+now assigns to `DEEP` (31 is `XCHG`). It checks depth two before any mutation (vector 1 on
+underflow), uses the existing fill arbitration and next-edge availability until both entries
+are on chip, then swaps TOS and NOS on one retire edge. Stack depth, home addresses, RSP and
+flags stay the same.
 
 ## Edge and fault fixtures
 
@@ -128,4 +127,4 @@ the dedicated NOP handler.
 | Fresh and admitted bytes | A CPU byte store and a debugger byte write to either half of a queued word force a refetch, even if the byte lies before NPC. After long admission, patch an extension byte before its handler reads the latch. The first handler sees the old value, the next admission sees the new one. |
 | Replay | Save after the head settles, during extension wait, after long admission before `NEXT_WORD`, and with upper slot awaiting IRQ. Restore each snapshot and compare exact subsequent bus, dispatch and trap observations. |
 | Block continuation | Execute a multi-chunk block at `A+2`, preempt the continuation and restore it with `IRET`. Check the 32-unit progress invariant, saved PC and that a byte destination at `A` is permitted while `A+2` is protected. |
-| Optional SWAP | Depth below two selects vector 1. Cached pair takes one edge with NATIVE admission or interrupt arbitration afterward. A pair needing fill cannot swap on the fill return edge. Compare order, count, stack homes and error inputs against the three-microword sequence. |
+| SWAP (`XCHG.1`) | Depth below two selects vector 1. Cached pair takes one edge with NATIVE admission or interrupt arbitration afterward. A pair needing fill cannot swap on the fill return edge. Results, stack homes and error inputs match the former three-microword sequence. |

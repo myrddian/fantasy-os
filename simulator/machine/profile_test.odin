@@ -14,7 +14,7 @@ profile_mid_instruction_window_and_freeze :: proc(t: ^testing.T) {
 	b: Builder
 	lit(&b, 5)
 	lit(&b, 6)
-	op(&b, .SWAP, .HALT)
+	op(&b, .ULT, .HALT) // 5 < 6 takes all three microwords
 	load_packed(t, &system, &b)
 	first := step_native(&system)
 	testing.expect_value(t, first.state.clocks, 39)
@@ -25,7 +25,7 @@ profile_mid_instruction_window_and_freeze :: proc(t: ^testing.T) {
 	testing.expect(t, moved)
 	testing.expect(t, profile_stop(&system))
 
-	// Freeze one edge into the three-microword SWAP. HALT is admitted on edge 48.
+	// Freeze one edge into the three-microword ULT. HALT is admitted on edge 48.
 	finish, reason := run_until(&system, 1000)
 	testing.expect_value(t, reason, Stop_Reason.Halted)
 	testing.expect_value(t, finish.state.clocks, 49)
@@ -41,9 +41,9 @@ profile_mid_instruction_window_and_freeze :: proc(t: ^testing.T) {
 	testing.expect_value(t, report.attributed_clocks, 3)
 	testing.expect_value(t, report.trailing_clocks, 1)
 	opcode, present := report.trailing_opcode.(u32)
-	testing.expect(t, present && opcode == 4)
+	testing.expect(t, present && opcode == 0x0b)
 	testing.expect_value(t, report.opcodes[0], Profile_Row{1, "LIT", 1, 1, 3})
-	testing.expect_value(t, report.opcodes[1], Profile_Row{4, "SWAP", 1, 0, 0})
+	testing.expect_value(t, report.opcodes[1], Profile_Row{0x0b, "ULT", 1, 0, 0})
 }
 
 @(test)

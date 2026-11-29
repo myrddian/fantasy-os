@@ -517,7 +517,7 @@ queued as usual.
   4,500 for a key from one text console to another. Doing the whole switch in the key measured up
   to 10,945 (GUI G1 Task 6 fix round 1, perf-log). Without a graphics owner a key shows its
   console at the next tick too (ruling G1-R28), and the FIFO's events after the key go to the
-  console it is to show, as when the key showed it at once: the key about 5,000.
+  console it is to show, as when the key showed it at once: the key about 4,600.
 - **A show in two ticks (ruling G1-R28).** The tick that shows a console different from the shown
   one takes the old console off the screen at once, but leaves its record entry and cursor
   addresses to the next tick, which takes no other step of a key. A host that stops the machine
@@ -747,8 +747,9 @@ sized for it. `Print`,
 `cons32_print`, `cons32_vprint` and `cons32_puts` write runs of at most 16 characters with
 interrupts off, not the 32 of [kernel v5](kernel-v5.md#console-output), so another task's output
 may come between any 16; a borrow takes four steps with a window between them. The
-longest chained span it measures is 8,102 clocks, a `Print` run that scrolls with a tick that
-shows another console (GUI G1 pre-PR, perf-log), under the 8,295-clock limit.
+longest chained span it measures is 7,905 clocks, a `Print` run that scrolls with a tick that
+shows another console (gui-g1 after merging main at 204468f, perf-log), under the 8,295-clock
+limit.
 
 ## Exports
 

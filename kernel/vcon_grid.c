@@ -10,15 +10,21 @@
 
 #define TAB_WIDTH 8
 
-/* The grid row that holds console row y, 0 <= y < height. */
+/* The grid row that holds console row y, 0 <= y < height. A y out of that range, which no caller
+ * should pass, still gives a row of the grid: after the ring's one wrap, a row still past the grid
+ * is reduced modulo the height. An in-range y costs the one test it always did. */
 uint8_t *vcon_row(const VConsole *c, int32_t y)
 {
-    int32_t row = y + c->top;
+    uint32_t height = (uint32_t)c->height;
+    uint32_t row = (uint32_t)y + (uint32_t)c->top;
 
-    if (row >= c->height) {
-        row -= c->height;
+    if (row >= height) {
+        row -= height;
+        if (row >= height) {
+            row %= height;
+        }
     }
-    return c->cells + VCON_CELL_BYTES * row * c->width;
+    return c->cells + VCON_CELL_BYTES * (int32_t)row * c->width;
 }
 
 /* Points the cursor's cell addresses at the cursor, which lies on the grid. */
@@ -168,7 +174,7 @@ void cons32_putc(int c)
     int32_t x;
 
     kernel_lock();
-    con = vcon_caller();
+    con = vcon_write_target();
     x = con->cursor_x;
     if (ch < ' ' || x + 1 >= con->width) {
         vcon_write(con, &ch, 1, false, NULL);
@@ -203,7 +209,7 @@ void ConPutAt(int32_t x, int32_t y, uint8_t ch, uint8_t attr)
     int32_t row;
 
     kernel_lock();
-    c = vcon_caller();
+    c = vcon_write_target();
     if ((uint32_t)x >= (uint32_t)c->width || (uint32_t)y >= (uint32_t)c->height) { /* or negative */
         kernel_unlock();
         return;

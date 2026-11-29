@@ -39,7 +39,7 @@ static void write_text(const char *text, int len)
         uint32_t n;
 
         kernel_lock();
-        con = vcon_caller();
+        con = vcon_write_target();
         n = vcon_write(con, (const uint8_t *)text, left < RUN ? left : RUN, false, NULL);
         kernel_unlock();
         text += n;
@@ -83,7 +83,7 @@ void cons32_puts(const char *s)
         VConsole *con;
 
         kernel_lock();
-        con = vcon_caller();
+        con = vcon_write_target();
         s += vcon_write(con, (const uint8_t *)s, RUN, true, &ended);
         ended = ended || *s == '\0';
         kernel_unlock();

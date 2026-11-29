@@ -12,7 +12,7 @@ void ConGoto(int32_t x, int32_t y)
     VConsole *c;
 
     kernel_lock();
-    c = vcon_caller();
+    c = vcon_write_target();
     vcon_goto(c, x, y);
     vcon_present(c);
     kernel_unlock();
@@ -26,27 +26,35 @@ void ConGoto(int32_t x, int32_t y)
  * a time with interrupts off for each step. On the shown console it blanks the screen rows that
  * show them with them. The clear counts in ConChanged with its last step, so a ConCells copy taken
  * in the middle of it is seen to be stale. Output from another task between two steps may
- * survive the clear. */
+ * survive the clear. Homing the cursor is a step of its own, so no step is longer than its rows.
+ * A step that finds the console resized since the last one starts the clear again from that
+ * step, so no row of the old grid survives, and one that finds the caller on another console,
+ * its own freed, ends it. */
 void ConClear(void)
 {
-    VConsole *c;
-    int32_t height;
-    int32_t rows;
-    int32_t row;
+    VConsole *first = NULL;
+    uint32_t resizes = 0;
+    int32_t rows = 1;
+    int32_t row = 0;
+    bool more = true;
 
-    kernel_lock();
-    c = vcon_caller();
-    height = c->height;
-    rows = c->width < CLEAR_CELLS ? CLEAR_CELLS / c->width : 1;
-    vcon_clear_start(c);
-    vcon_present(c);
-    vcon_clear_rows(c, 0, rows);
-    kernel_unlock();
-    for (row = rows; row < height; row += rows) {
+    while (more) {
+        VConsole *c;
+
         kernel_lock();
-        if (vcon_caller() == c) {
+        c = vcon_write_target();
+        if (first == NULL || (c == first && c->resizes != resizes)) {
+            first = c;
+            resizes = c->resizes;
+            rows = c->width < CLEAR_CELLS ? CLEAR_CELLS / c->width : 1;
+            row = 0;
+            vcon_clear_start(c);
+            vcon_present(c);
+        } else if (c == first) {
             vcon_clear_rows(c, row, rows);
+            row += rows;
         }
+        more = c == first && row < c->height;
         kernel_unlock();
     }
     if (VCON_REPAINT_PENDING()) {

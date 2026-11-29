@@ -96,13 +96,26 @@ kernel. When it is added, its save of the lender's screen includes the glyph map
   [`ConCreate`](kernel-v5.md#the-console-calls) sizes it. The new run is taken before the old one
   is freed, so a resize needs both for a moment. If the caller ends during the call, the console
   is freed with both runs.
-- **Interrupts and concurrent output.** The new grid is blanked with interrupts on, and the kept
-  rows are copied a row at a time with interrupts off for each. If the console is written during
-  that copy, the swap copies the kept rows again, with interrupts off, so the grid installed always
-  matches the old grid at the swap: a task printing on the console while it is resized loses no
-  line and writes no cell outside the new grid. That second copy is at most 64 rows of 128 cells.
-- **`ConCells` during a resize.** A `ConCells` copy that a resize interrupts stops at the resize
-  and returns the new size in bytes, so a caller that sees a size it did not expect copies again.
+- **Interrupts and concurrent output.** No bulk copy runs with interrupts off.
+  - The new grid is blanked with interrupts on. The input's queue is copied 32 words at a time,
+    and the kept rows a row at a time, each with interrupts off on its own.
+  - A pass of the rows that sees the console written, by a character, a cursor move or a step of
+    a clear, starts again. So does a pass whose swap finds a write since the pass began.
+  - After 4 such passes the resize pauses the console's writers until its swap. A task that writes
+    the console in that time, through any console export, sleeps a tick at a time until the resize
+    has swapped or the console is gone, and then writes. A write made deeper inside the kernel
+    lock, a trap's message or a program's write inside `ProgramLock`, cannot sleep: it is written
+    at once, and the resize copies its rows again.
+  - The swap only sets the console's fields, frees the old run and copies the words of the events
+    queued since the queue's copy started, at most a full queue of 256.
+  - So the grid installed always matches the old grid at the swap: a task printing on the console
+    while it is resized loses no line, sees each resize event in order and writes no cell outside
+    the new grid.
+- **`ConCells` during a resize.** A `ConCells` copy that a resize interrupts, to any size, the
+  same size or one with the same number of cells included, stops at the resize and returns the
+  new size in bytes, so a caller that sees a size it did not expect copies again.
+- **`ConClear` during a resize.** A clear whose console is resized between two of its steps starts
+  again from that step on the new grid, so no row of the old grid survives it.
 - **`ConCursor`** reads any console, as `ConCells` does. A NULL pointer gets nothing. It is -4,
   writing nothing, for an id that names no console or a pointer whose word is not in RAM.
 

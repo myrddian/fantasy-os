@@ -31,6 +31,12 @@ void kernel_lock(void)
     depth++;
 }
 
+/* How many kernel_lock levels the running code holds. */
+uint32_t kernel_lock_depth(void)
+{
+    return depth;
+}
+
 void kernel_unlock(void)
 {
     if (depth == 0) {

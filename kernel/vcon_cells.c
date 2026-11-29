@@ -15,8 +15,8 @@ static uint32_t grid_bytes(const VConsole *c)
  * len bytes. Returns the grid's size in bytes, width x height x 2, or -4 for an id that names no
  * console or a buf whose bytes are not in RAM. Interrupts are off for each row on its own, so a
  * write between two rows can tear the copy; ConChanged has then moved. It is -4, too, when the
- * console is freed during the copy. A ConResize during the copy stops it, and the result is the
- * new size. A pending repaint is finished first, so the screen of a shown console matches the
+ * console is freed during the copy. A ConResize during the copy, to any size, stops it, and the
+ * result is the new size. A pending repaint is finished first, so the screen of a shown console matches the
  * copy when nothing writes it. */
 int32_t ConCells(int32_t id, uint8_t *buf, uint32_t len)
 {
@@ -24,6 +24,7 @@ int32_t ConCells(int32_t id, uint8_t *buf, uint32_t len)
     uint32_t serial = 0;
     uint32_t size = 0;
     uint32_t row_bytes = 0;
+    uint32_t resizes = 0;
     uint32_t done;
     int32_t y;
 
@@ -32,6 +33,7 @@ int32_t ConCells(int32_t id, uint8_t *buf, uint32_t len)
     c = vcon_get(id);
     if (c != NULL) {
         serial = c->serial;
+        resizes = c->resizes;
         row_bytes = (uint32_t)(c->width * VCON_CELL_BYTES);
         size = grid_bytes(c);
     }
@@ -47,7 +49,7 @@ int32_t ConCells(int32_t id, uint8_t *buf, uint32_t len)
 
         kernel_lock();
         live = vcon_get(id) == c && c->serial == serial;
-        resized = live && grid_bytes(c) != size;
+        resized = live && c->resizes != resizes;
         if (live && !resized) {
             memcpy(buf + done, vcon_row(c, y), n);
         }

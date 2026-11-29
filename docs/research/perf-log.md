@@ -249,3 +249,25 @@ The run column for the duel and panel comes from `make bench-bus-idle`, which tr
 Everything is within 2.3 %. No source on these paths changed, so the drift is most likely code layout in the larger kernel image. The `cons32_putc` masked maximum rose by 733 clocks, which is still short of the 7,964-clock masked span of `cons32_puts`. Its cause was not investigated. No bench resizes a console yet. A resize's longest masked span is its swap, which recopies at most 64 rows of 128 cells when the console was written during the copy.
 
 **Emulator** (`make test-emulator-performance`), two runs each on the same host session: before (a8cf7af) duel 36.53 and 36.14 MHz, panel 37.30 and 36.97 MHz; after duel 36.70 and 36.19 MHz, panel 37.30 and 37.26 MHz. These are the same within spread. The host ran about 7 % slower than in the bus-idle entry for both builds.
+
+## 2026-11-29: GUI G1, Task 1 fix round 1 (branch gui-g1)
+
+The resize no longer copies in bulk with interrupts off. Its passes over the rows retry, its writers pause after 4 of them, and the input's queue moves 32 words at a time. `ConCells` detects a resize by a resize counter, and `vcon_row` stays inside the grid for any row. `ConClear` restarts after a resize and homes the cursor in a step of its own. `bench-console` gains two resize phases, 20 resizes each between 128 × 64 and 80 × 30. It also gains a `masked at` column: the NPC 3,000 clocks into the phase's longest masked span, or 0 for a shorter one. These are measurements only, and nothing asserts them. The bench was run on its own.
+
+| Operation | Clocks/op, a8cf7af | Clocks/op, now | Masked max | Longest span is in |
+| --- | ---: | ---: | ---: | --- |
+| `cons32_putc`, no scroll | 653 | 674 | 1,560 | — |
+| `cons32_puts` of 40 chars | 9,433 | 9,434 | 7,887 | `vcon_write` |
+| Scroll (newline at bottom) | 64,375 | 67,447 | 5,802 | the repaint |
+| `Print` line, scrolls | 85,623 | 88,427 | 7,848 | `vcon_write` |
+| `ConPutAt` | 934 | 961 | 1,568 | — |
+| `ConClear` | 66,481 | 68,553 | 7,817 | `clear_row` |
+| `ConResize`, quiet console | — | 220,847 | 12,401 | `next_page`, the pool scan of `PagesAlloc` |
+| `ConResize`, printer running | — | 480,151 | 11,383 | `next_page`, the pool scan of `PagesAlloc` |
+
+- **The resize's own spans.** The longest span in both resize phases is the pool allocator's scan for the new run. `ConCreate` makes the same `PagesAlloc` call with interrupts off. A one-off run excluded spans sampled inside the pool routines. The resize's own longest span was then 4,320 clocks quiet and 5,163 with the printer, both in `memcpy` of a row or a queue chunk. The printer phase's clocks per operation include the printer's own time.
+- **The write paths.**
+  - `cons32_putc` and `ConPutAt` gain about 21–27 clocks a call for the writers' pause check (`vcon_write_target`).
+  - Scroll and `Print` are 3–5 % slower. The safe `vcon_row` measured about 730 clocks a scroll in its first form. The committed form keeps the in-range path to its one test.
+  - The idle phase is a spin loop whose code did not change, yet it is 2.5 % slower: 848,450 clocks against 827,363. Layout of the larger image accounts for at least that much.
+- **The `ConClear` span is back under the limit:** 7,817 clocks, where the first form of the restart had 8,523.

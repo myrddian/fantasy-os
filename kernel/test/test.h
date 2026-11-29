@@ -65,6 +65,9 @@ bool test_vcon_resize_wrapped(void);
 bool test_vcon_resize_errors(void);
 bool test_vcon_resize_events(void);
 bool test_vcon_resize_race(void);
+bool test_vcon_resize_reshape(void);
+bool test_vcon_resize_retry(void);
+bool test_vcon_resize_pause(void);
 bool test_vcon_cursor(void);
 bool test_mem_queries(void);
 

@@ -212,6 +212,7 @@ uint32_t task_entry_of(uint32_t address);
 
 /* sched.c: the lock, task switches, the interrupt handler, yield and sleep. */
 void kernel_lock(void);
+uint32_t kernel_lock_depth(void);
 void kernel_unlock(void);
 void sched_init(Task *idle);
 void sched_start(void);

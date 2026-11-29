@@ -47,6 +47,9 @@ typedef struct VConsole {
     uint8_t *cells;
     uint32_t spare;       /* the run a ConResize took for the new grid, 0 outside one */
     uint32_t spare_pages; /* its pages, freed with the console if the resizer ends first */
+    bool resizing;        /* a ConResize has paused the console's writers until its swap */
+    uint32_t resizes;     /* the ConResize swaps it has seen, modulo 2^32 */
+    uint32_t clear_steps; /* the steps of clears, which change cells before a clear counts */
 } VConsole;
 
 #define VCON_NO_OWNER (-1)
@@ -73,8 +76,13 @@ void vcon_clear_start(VConsole *c);
 void vcon_clear_rows(VConsole *c, int32_t row, int32_t count);
 void vcon_clear(VConsole *c);
 
+/* vcon_resize.c: ConResize, and the writers' wait while a resize has paused them. */
+#define VCON_RESIZE_TRIES 4 /* passes of the kept rows before a resize pauses the writers */
+VConsole *vcon_writer(void);
+extern void (*vcon_resize_hook)(VConsole *c, int32_t pass);
+
 /* vcon_calls.c: the console calls, a console's run, and the consoles' part in a task's start and
- * end. vcon_resize.c has ConResize. */
+ * end. */
 uint32_t vcon_input_offset(int32_t width, int32_t height);
 uint32_t vcon_pages(int32_t width, int32_t height);
 int32_t vcon_changeable(int32_t id, VConsole **out);
@@ -94,6 +102,10 @@ extern int32_t vcon_repaint_row;
 /* The running task's console, read on every console call. The scheduler has the idle task from
  * boot on, before any console call. */
 #define vcon_caller() (sched_running->vcon)
+
+/* The console a write by the running task goes to, waiting while a resize has paused it. Every
+ * write to the caller's console looks it up this way, under the lock. */
+#define vcon_write_target() (vcon_caller()->resizing ? vcon_writer() : vcon_caller())
 
 /* Whether the screen waits for a repaint row, so a caller can skip vcon_settle's call. */
 #define VCON_REPAINT_PENDING() (vcon_repaint_row < CONS32_TEXT_ROWS)

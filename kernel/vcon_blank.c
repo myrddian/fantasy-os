@@ -49,6 +49,7 @@ void vcon_blank_row(VConsole *c, int32_t row)
  * and the screen agree after any step, however many rows are blanked by then. */
 void vcon_clear_start(VConsole *c)
 {
+    c->clear_steps++;
     c->cursor_x = 0;
     c->cursor_y = 0;
     vcon_aim(c);
@@ -96,6 +97,7 @@ void vcon_clear_rows(VConsole *c, int32_t row, int32_t count)
 {
     int32_t end = row + count < c->height ? row + count : c->height;
 
+    c->clear_steps++;
     for (; row < end; row++) {
         clear_row(c, row);
     }

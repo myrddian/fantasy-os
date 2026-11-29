@@ -7,8 +7,10 @@
  * while it scrolled would show a gap or a repeat. Each resize is checked as it returns: the
  * grid's complete lines are consecutive, its cursor and cell address lie on it, and the input
  * beside it is intact. Each resize starts a little later after a tick than the one before, so
- * over all of them the printing task runs inside some, and the swap must copy those again. At the end the queue holds
- * one resize event for each resize, in order, and ConCells gives the last size. */
+ * over all of them the printing task runs inside some, and those copy their rows again. At the
+ * end the queue holds one resize event for each resize, in order, and ConCells gives the last
+ * size. vcon_resize_pause_test.c drives the copy's retries and the writers' pause
+ * deterministically. */
 
 #define RESIZES 24
 #define WIDE 101
@@ -164,4 +166,82 @@ bool test_vcon_resize_race(void)
     CHECK(ConFree(id) == 0 && ok);
     MemInfo(&info);
     return info.pool_pages_used == used;
+}
+
+/* Reads console reshaped's cells in a loop until it is killed, and counts the copies whose
+ * result was not 256 bytes or which hold a byte that no grid of the console held. */
+static volatile int32_t reshaped;
+static volatile int32_t bad_reads;
+static uint8_t reshape_cells[VCON_MAX_COLUMNS * VCON_CELL_BYTES];
+
+static void reshape_reader(void)
+{
+    int32_t i;
+
+    for (;;) {
+        int32_t size = ConCells(reshaped, reshape_cells, sizeof reshape_cells);
+
+        for (i = 0; i < (int32_t)sizeof reshape_cells; i += VCON_CELL_BYTES) {
+            if ((reshape_cells[i] != ' ' && reshape_cells[i] != 'a') ||
+                reshape_cells[i + 1] != VCON_DEFAULT_ATTR) {
+                size = -1;
+            }
+        }
+        if (size != (int32_t)sizeof reshape_cells) {
+            bad_reads++;
+        }
+    }
+}
+
+/* Fills the caller's console with a. */
+static void fill_a(int32_t w, int32_t h)
+{
+    int32_t x;
+    int32_t y;
+
+    for (y = 0; y < h; y++) {
+        for (x = 0; x < w; x++) {
+            ConPutAt(x, y, 'a', VCON_DEFAULT_ATTR);
+        }
+    }
+}
+
+/* A row number past the grid wraps into it: vcon_row never leaves the grid. */
+static bool rows_in_grid(void)
+{
+    VConsole c;
+
+    c.width = VCON_MAX_COLUMNS;
+    c.height = 1;
+    c.top = 0;
+    c.cells = reshape_cells;
+    return vcon_row(&c, 63) == reshape_cells && vcon_row(&c, -1) == reshape_cells;
+}
+
+/* A console reshaped between 2 x 64 and 128 x 1, the same 256 bytes, while another task copies
+ * it: every copy is 256 bytes of the console's own cells, never memory past its grid. */
+bool test_vcon_resize_reshape(void)
+{
+    VConsole *saved = sched_current()->vcon;
+    int32_t task;
+    int32_t i;
+    bool ok = true;
+
+    reshaped = ConCreate(2, 64);
+    bad_reads = 0;
+    CHECK(reshaped > VCON_SYSTEM && rows_in_grid());
+    sched_current()->vcon = vcon_get(reshaped);
+    fill_a(2, 64);
+    task = TaskSpawnFn(&reshape_reader, "reshape", TASK_SYSTEM, 1);
+    for (i = 0; ok && i < RESIZES; i++) {
+        TaskSleep(MS_PER_TICK);
+        for (spun = 0; spun < i * SPIN_STEP; spun++) {
+        }
+        ok = ConResize(reshaped, i % 2 == 0 ? 128 : 2, i % 2 == 0 ? 1 : 64) == 0;
+        fill_a(i % 2 == 0 ? 128 : 2, i % 2 == 0 ? 1 : 64);
+    }
+    ok = task > 0 && TaskKill(task) == 0 && TaskWait(task) == -1 && ok;
+    sched_current()->vcon = saved;
+    CHECK(ConFree(reshaped) == 0 && ok);
+    return bad_reads == 0;
 }

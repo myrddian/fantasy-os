@@ -6,8 +6,11 @@
  * console operation a fixed number of times on the system console, which is shown, through the
  * functions the export table names, so it measures what a program's call costs past its shim.
  * Before each phase it writes the phase's number to PHASE, and the host times the phase in clocks
- * and records the longest span with interrupts off. It uses only calls that every kernel since
- * v1 exports, so the same file benchmarks older kernels. */
+ * and records the longest span with interrupts off. Its first seven phases use only calls that
+ * every kernel since v1 exports, so the same file benchmarks older kernels. The resize phases run
+ * only on a kernel that exports ConResize (kernel-v6.md): 128 x 64 to 80 x 30 and back on a quiet
+ * console, then the same while a task prints on it a character per call, whose own spans with
+ * interrupts off are short, so the phase's longest span is the resize's. */
 
 #define PHASE ((volatile uint32_t *)0x1100u)
 #define PASSED 0x600Du
@@ -19,6 +22,7 @@
 #define PUTAT_COUNT 4800 /* two screens of ConPutAt */
 #define CLEAR_COUNT 10
 #define IDLE_SPINS 20000
+#define RESIZE_COUNT 20 /* resizes in each resize phase */
 
 typedef void (*PutcFn)(int c);
 typedef void (*PutsFn)(const char *s);
@@ -26,10 +30,12 @@ typedef int (*PrintFn)(const char *fmt, ...);
 typedef void (*GotoFn)(int32_t x, int32_t y);
 typedef void (*ClearFn)(void);
 typedef void (*PutAtFn)(int32_t x, int32_t y, uint8_t ch, uint8_t attr);
+typedef int32_t (*ResizeFn)(int32_t id, int32_t w, int32_t h);
 
 static const char LINE40[] = "The quick brown fox jumps over a lazy do";
 
-static const void *export_named(const char *name)
+/* The export named name, or NULL for one this kernel does not have. */
+static const void *export_if_any(const char *name)
 {
     uint32_t i;
 
@@ -38,8 +44,17 @@ static const void *export_named(const char *name)
             return kernel_exports[i].target;
         }
     }
-    kernel_halt(0xBAD0u);
     return NULL;
+}
+
+static const void *export_named(const char *name)
+{
+    const void *target = export_if_any(name);
+
+    if (target == NULL) {
+        kernel_halt(0xBAD0u);
+    }
+    return target;
 }
 
 static void phase(uint32_t id)
@@ -119,6 +134,46 @@ static void bench_clear(ClearFn clear_fn)
     }
 }
 
+/* Prints on its console a character per call until it is killed. */
+static void printer(void)
+{
+    uint32_t i;
+
+    for (i = 0;; i++) {
+        cons32_putc(i % 16u == 15u ? '\n' : 'p');
+    }
+}
+
+static void bench_resizes(ResizeFn resize_fn, int32_t id, uint32_t id_phase)
+{
+    uint32_t i;
+
+    phase(id_phase);
+    for (i = 0; i < RESIZE_COUNT; i++) {
+        resize_fn(id, i % 2u == 0 ? 80 : 128, i % 2u == 0 ? 30 : 64);
+        TaskYield();
+    }
+}
+
+/* The resize phases, on a console of its own, the second with the printer on it. */
+static void bench_resize(ResizeFn resize_fn)
+{
+    int32_t id = ConCreate(128, 64);
+    int32_t task;
+
+    bench_resizes(resize_fn, id, 8);
+    phase(0);
+    ConChildren(id);
+    task = TaskSpawnFn(&printer, "printer", TASK_SYSTEM, 1);
+    ConChildren(0);
+    TaskYield();
+    bench_resizes(resize_fn, id, 9);
+    phase(0);
+    TaskKill(task);
+    TaskWait(task);
+    ConFree(id);
+}
+
 void KernelMain(void)
 {
     PutcFn putc_fn = (PutcFn)export_named("cons32_putc");
@@ -146,5 +201,8 @@ void KernelMain(void)
     bench_put_at(put_at_fn);
     bench_clear(clear_fn);
     phase(0);
+    if (export_if_any("ConResize") != NULL) {
+        bench_resize((ResizeFn)export_if_any("ConResize"));
+    }
     kernel_halt(PASSED);
 }

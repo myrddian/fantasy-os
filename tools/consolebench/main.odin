@@ -3,7 +3,9 @@ package consolebench
 // The console benchmark (make bench-console). It runs build/kernel-console-bench.c32n, whose
 // KernelMain (tests/kernel/console_bench.c) runs each console operation a fixed number of times
 // and writes the phase's number to a RAM word first. The machine runs one clock edge at a time,
-// so each phase's clocks are exact, and so is the longest span in it with interrupts off. Times
+// so each phase's clocks are exact, and so is the longest span in it with interrupts off, with the
+// NPC MASKED_SAMPLE clocks into it (0 for a shorter one), to find its code in the kernel's
+// symbols. Times
 // are given in clocks and in milliseconds at the nominal 16 MHz.
 
 import "core:encoding/endian"
@@ -15,28 +17,32 @@ import "cons32:simulator/machine"
 
 PHASE_WORD :: 0x1100
 PASSED :: 0x600d
-PHASES :: 8
+PHASES :: 10
 CLOCKS_PER_MS :: 16_000
 EDGE_LIMIT :: u64(4_000_000_000)
+MASKED_SAMPLE :: 3000 // clocks into a masked span at which its NPC is sampled, past kernel_lock
 
 Phase :: struct {
 	name:      string,
 	count:     u64,
 	clocks:    u64,
 	masked:    u64, // the longest span with interrupts off
+	masked_at: u32, // an NPC inside that span, MASKED_SAMPLE clocks in, to find its code
 }
 
 booted: u64 // the clock at which the first phase starts, after boot and a clear
 
 phases := [PHASES]Phase {
-	{"setup", 0, 0, 0},
-	{"idle (handlers only)", 1, 0, 0},
-	{"cons32_putc, no scroll", 2000, 0, 0},
-	{"cons32_puts of 40 chars", 40, 0, 0},
-	{"scroll (newline at bottom)", 200, 0, 0},
-	{"Print line, scrolls", 300, 0, 0},
-	{"ConPutAt", 4800, 0, 0},
-	{"ConClear", 10, 0, 0},
+	{"setup", 0, 0, 0, 0},
+	{"idle (handlers only)", 1, 0, 0, 0},
+	{"cons32_putc, no scroll", 2000, 0, 0, 0},
+	{"cons32_puts of 40 chars", 40, 0, 0, 0},
+	{"scroll (newline at bottom)", 200, 0, 0, 0},
+	{"Print line, scrolls", 300, 0, 0, 0},
+	{"ConPutAt", 4800, 0, 0, 0},
+	{"ConClear", 10, 0, 0, 0},
+	{"ConResize, quiet console", 20, 0, 0, 0},
+	{"ConResize, printer running", 20, 0, 0, 0},
 }
 
 main :: proc() {
@@ -72,6 +78,7 @@ run :: proc(system: ^machine.Machine) -> bool {
 	state := system.cpu_state
 	current := phase_of(system)
 	masked_from: u64
+	masked_pc: u32
 	masked := false
 	edges: u64
 	for edges < EDGE_LIMIT {
@@ -84,10 +91,15 @@ run :: proc(system: ^machine.Machine) -> bool {
 		now := cpu.cons32_cpu_observe(state, .Clocks)
 		ie := cpu.cons32_cpu_observe(state, .IE) != 0
 		if !ie && !masked {
-			masked, masked_from = true, now
+			masked, masked_from, masked_pc = true, now, 0
+		} else if !ie && masked_pc == 0 && now - masked_from >= MASKED_SAMPLE {
+			masked_pc = u32(cpu.cons32_cpu_observe(state, .NPC))
 		} else if ie && masked {
 			masked = false
-			phases[current].masked = max(phases[current].masked, now - masked_from)
+			if now - masked_from > phases[current].masked {
+				phases[current].masked = now - masked_from
+				phases[current].masked_at = masked_pc
+			}
 		}
 		next := phase_of(system)
 		phases[current].clocks += u64(clocks)
@@ -110,16 +122,16 @@ run :: proc(system: ^machine.Machine) -> bool {
 
 report :: proc() {
 	fmt.printfln("boot to the first phase: %v clocks", booted)
-	fmt.printfln("%-28s %8s %12s %10s %12s %10s", "operation", "count", "clocks/op", "total ms",
-	             "masked max", "masked ms")
+	fmt.printfln("%-28s %8s %12s %10s %12s %10s %10s", "operation", "count", "clocks/op", "total ms",
+	             "masked max", "masked ms", "masked at")
 	// Odin pads a %Nd with zeros, so numbers are formatted first and padded as strings.
 	for p, i in phases {
-		if i == 0 {
+		if i == 0 || p.clocks == 0 {
 			continue
 		}
 		per := p.clocks / p.count
-		fmt.printfln("%-28s %8s %12s %10s %12s %10s", p.name, fmt.tprint(p.count), fmt.tprint(per),
+		fmt.printfln("%-28s %8s %12s %10s %12s %10s %10s", p.name, fmt.tprint(p.count), fmt.tprint(per),
 		             fmt.tprintf("%.1f", f64(p.clocks) / CLOCKS_PER_MS), fmt.tprint(p.masked),
-		             fmt.tprintf("%.2f", f64(p.masked) / CLOCKS_PER_MS))
+		             fmt.tprintf("%.2f", f64(p.masked) / CLOCKS_PER_MS), fmt.tprintf("%08x", p.masked_at))
 	}
 }

@@ -26,7 +26,7 @@ This extends ADR 0011 (MCP records), ADR 0013 and ADR 0017 (graphics ownership),
 
 - **What `ConResize` keeps.**
   - The grid is reallocated, and the bottom rows that fit are kept, left-aligned (*ruling*).
-  - The cursor is clamped into the new grid, and the change counter is bumped.
+  - The cursor is clamped into the new grid, and the change counter is bumped. The cursor first moves with its row, to y + h − height, and is then clamped, so a grown console keeps it on its text (*clarification*, GUI G1 Task 1; `spec/abi/kernel-v6.md`).
 - **The resize event.** `ConResize` queues a new event type 8 on that console: width in bits 7:0, height in bits 15:8.
   - `GetChar` skips it.
   - `ConPush` refuses type 8, because only the kernel sends it.

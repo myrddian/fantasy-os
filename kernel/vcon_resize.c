@@ -10,11 +10,16 @@
  *
  * It takes the new run before it lets go of the old one, so a pool with no run for it leaves the
  * console as it was. The console holds the run as its spare while the resize lasts, and freeing
- * the console frees the spare too, so a resizer that is killed halfway leaks nothing. Only the
- * swap of the two runs has interrupts off for long: the new grid is blanked with interrupts on,
- * since nothing else can see it yet, and its kept rows are copied a row under the lock at a time.
- * A task printing on the console meanwhile moves its change counter, and then the swap copies the
- * kept rows again under its lock, so the grid it installs always matches the old one at the swap.
+ * the console frees the spare too, so a resizer that is killed halfway leaks nothing.
+ *
+ * Nothing is copied in bulk with interrupts off. The new grid is blanked with interrupts on, since
+ * nothing else can see it yet, the input's queue is copied a chunk under the lock at a time, and
+ * the kept rows a row under the lock at a time. A pass of the rows that sees the console written
+ * starts again, and so does one whose swap finds the change counter moved since the pass began.
+ * After VCON_RESIZE_TRIES such passes the resize pauses the console's writers (vcon_writer) until
+ * its swap, so a program printing without pause cannot hold a resize off. The swap itself only
+ * finishes the input's move and sets fields.
+ *
  * After the swap the console's change counter moves, its cursor follows its row and is clamped
  * into the grid, and a resize event, type 8 with the width in bits 7:0 and the height in bits
  * 15:8, is queued for its foreground task. */
@@ -25,8 +30,35 @@ typedef struct Resize {
     int32_t height;
     uint8_t *cells; /* the new grid, at the start of the spare run */
     uint8_t attr;   /* the attribute its blanks take */
-    uint32_t seen;  /* the console's change counter when the copy started */
+    uint32_t seen;  /* writes() when the last pass started */
+    uint32_t since; /* the input's posted count when its copy started */
 } Resize;
+
+/* A test kernel's hook, called after each pass of the rows that saw no write, before its swap. */
+void (*vcon_resize_hook)(VConsole *c, int32_t pass);
+
+/* The caller's console, for a write, called with the lock held through vcon_write_target. While a
+ * resize has paused the console's writers, a caller that holds only its call's own lock sleeps a
+ * tick at a time, as fs_enter waits, and looks again: the console may be another by then. A
+ * caller deeper in the lock, a trap's message or a program inside ProgramLock, cannot sleep and
+ * writes at once, which only makes the resize copy its rows again. */
+VConsole *vcon_writer(void)
+{
+    VConsole *c = vcon_caller();
+
+    while (c->resizing && kernel_lock_depth() == 1u) {
+        TaskSleep(MS_PER_TICK);
+        c = vcon_caller();
+    }
+    return c;
+}
+
+/* What a resize watches for a write to console c: its change counter and the steps of a clear,
+ * which change cells before the clear counts in the counter. */
+static uint32_t writes(const VConsole *c)
+{
+    return c->changes + c->clear_steps;
+}
 
 /* The first row of the new grid that holds a row of the old one. */
 static int32_t first_kept(const Resize *r)
@@ -84,19 +116,25 @@ static void blank_spare(const Resize *r)
     }
 }
 
-/* Copies the kept rows a row under the lock at a time, and stops at a write to the console.
- * Returns whether every row was copied with no write in between. */
-static bool copy_kept(Resize *r)
+/* The new run's input, at the next word after the new grid. */
+static ConsoleInput *spare_input(const Resize *r)
+{
+    return (ConsoleInput *)(r->cells + vcon_input_offset(r->width, r->height));
+}
+
+/* One pass of the kept rows, a row under the lock at a time, which stops at a write to the
+ * console. Returns whether every row was copied with no write in between. */
+static bool copy_pass(Resize *r)
 {
     bool quiet = true;
     int32_t y;
 
     kernel_lock();
-    r->seen = r->c->changes;
+    r->seen = writes(r->c);
     kernel_unlock();
     for (y = first_kept(r); quiet && y < r->height; y++) {
         kernel_lock();
-        quiet = r->c->changes == r->seen;
+        quiet = writes(r->c) == r->seen;
         if (quiet) {
             copy_row(r, y);
         }
@@ -120,41 +158,65 @@ static void place_cursor(VConsole *c, int32_t old_height)
     vcon_aim(c);
 }
 
-/* Installs the new run, copying the kept rows again if the console was written since the copy,
- * moves the input, frees the old run and queues the resize event. */
-static void swap(Resize *r, bool copied)
+/* Installs the new run, if the console is as the last pass left it: finishes the input's move,
+ * sets the size, frees the old run, queues the resize event and lets the writers go. Returns
+ * whether it did. */
+static bool swap(Resize *r)
 {
     VConsole *c = r->c;
     uint32_t old;
     uint32_t old_pages;
     int32_t old_height;
-    int32_t y;
+    bool ready;
 
     kernel_lock();
-    old = (uint32_t)c->cells;
-    old_pages = vcon_pages(c->width, c->height);
-    old_height = c->height;
-    if (!copied || c->changes != r->seen) {
-        for (y = first_kept(r); y < r->height; y++) {
-            copy_row(r, y);
+    ready = writes(c) == r->seen;
+    if (ready) {
+        old = (uint32_t)c->cells;
+        old_pages = vcon_pages(c->width, c->height);
+        old_height = c->height;
+        input_move_finish(c->id, spare_input(r), r->since);
+        c->cells = r->cells;
+        c->width = r->width;
+        c->height = r->height;
+        c->top = 0;
+        c->spare = 0;
+        c->resizing = false;
+        c->resizes++;
+        c->changes++;
+        place_cursor(c, old_height);
+        input_console_post(c->id, (INPUT_EVENT_RESIZE << INPUT_EVENT_TYPE_SHIFT) |
+                                      ((uint32_t)r->height << 8) | (uint32_t)r->width);
+        if (c->shown) {
+            vcon_repaint();
+            vcon_present(c);
+        }
+        PagesFree(old, old_pages);
+    }
+    kernel_unlock();
+    return ready;
+}
+
+/* Copies the kept rows until a pass and its swap see no write between them, pausing the writers
+ * once VCON_RESIZE_TRIES passes have not. */
+static void copy_and_swap(Resize *r)
+{
+    int32_t pass;
+    bool done = false;
+
+    for (pass = 0; !done; pass++) {
+        if (pass == VCON_RESIZE_TRIES) {
+            kernel_lock();
+            r->c->resizing = true;
+            kernel_unlock();
+        }
+        if (copy_pass(r)) {
+            if (vcon_resize_hook != NULL) {
+                vcon_resize_hook(r->c, pass);
+            }
+            done = swap(r);
         }
     }
-    input_console_move(c->id, (ConsoleInput *)(c->spare + vcon_input_offset(r->width, r->height)));
-    c->cells = r->cells;
-    c->width = r->width;
-    c->height = r->height;
-    c->top = 0;
-    c->spare = 0;
-    c->changes++;
-    place_cursor(c, old_height);
-    input_console_post(c->id, (INPUT_EVENT_RESIZE << INPUT_EVENT_TYPE_SHIFT) |
-                                  ((uint32_t)r->height << 8) | (uint32_t)r->width);
-    if (c->shown) {
-        vcon_repaint();
-        vcon_present(c);
-    }
-    PagesFree(old, old_pages);
-    kernel_unlock();
 }
 
 /* Resizes console id, which the caller made, to w x h cells. Returns 0, -4 for the system
@@ -175,7 +237,8 @@ int32_t ConResize(int32_t id, int32_t w, int32_t h)
         return result;
     }
     blank_spare(&r);
-    swap(&r, copy_kept(&r));
+    r.since = input_move_prepare(id, spare_input(&r));
+    copy_and_swap(&r);
     vcon_settle();
     return 0;
 }

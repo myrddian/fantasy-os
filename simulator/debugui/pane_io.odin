@@ -13,8 +13,17 @@ pane_io :: proc(ui: ^Ui, v: ^debugview.Debug_View, body: Rect) {
 	if visible == 0 || cols == 0 {
 		return
 	}
-	lines := io_lines(debugview.io_state(v))
-	wrapped := wrap_io_lines(lines, cols)
+	lines: [IO_ROWS + machine.SEQUENCER_CHANNELS]string
+	io := io_lines(debugview.io_state(v))
+	copy(lines[:IO_ROWS], io[:])
+	count := IO_ROWS
+	if channels, available := debugview.sequencer_state(v); available {
+		for channel in channels {
+			lines[count] = sequencer_line(channel)
+			count += 1
+		}
+	}
+	wrapped := wrap_io_lines(lines[:count], cols)
 	last_top := max(len(wrapped) - visible, 0)
 	ui.io_top = clamp(ui.io_top + wheel_rows(ui, body), 0, last_top)
 	if _, _, over := pointer_cell(ui, body); over && last_top > 0 {
@@ -27,7 +36,7 @@ pane_io :: proc(ui: ^Ui, v: ^debugview.Debug_View, body: Rect) {
 }
 
 @(private = "file")
-wrap_io_lines :: proc(lines: [IO_ROWS]string, cols: int) -> []string {
+wrap_io_lines :: proc(lines: []string, cols: int) -> []string {
 	wrapped := make([dynamic]string, 0, len(lines), context.temp_allocator)
 	for original in lines {
 		line := original
@@ -57,7 +66,7 @@ io_lines :: proc(s: machine.IO_State) -> [IO_ROWS]string {
 	video := s.video
 	return {
 		fmt.tprintf("IRQ   line %d  pending %02X  enable %02X", int(s.irq_line), s.irq_pending, s.irq_enable),
-		"      bits 0-6: timer0 timer1 input disk mail sound vblank",
+		"      bits 0-8: timer0 timer1 input disk mail sound vblank signal sequencer",
 		timer_line(0, s.timers[0]),
 		timer_line(1, s.timers[1]),
 		fmt.tprintf("INPUT %d/%d  dropped %d  next %s", s.input_count, machine.INPUT_CAPACITY, s.input_dropped, input_next),
@@ -123,4 +132,26 @@ disk_line :: proc(s: machine.IO_State) -> string {
 @(private = "file")
 word_or_empty :: proc(word: u32, present: bool) -> string {
 	return fmt.tprintf("%08X", word) if present else "-"
+}
+
+@(private = "file")
+sequencer_line :: proc(s: machine.Sequencer_Channel) -> string {
+	wait := machine.Sequencer_Wait(s.wait)
+	target := ""
+	switch wait {
+	case .Programmed:
+		target = fmt.tprintf(" mode %d target %08X", s.wait_mode, s.target_low)
+	case .Timed:
+		target = fmt.tprintf(" edge %d", u64(s.target_high) << 32 | u64(s.target_low))
+	case .Publication:
+		target = fmt.tprintf(" frame %d", s.target_low)
+	case .Disk:
+		target = fmt.tprintf(" LBA %d", s.target_low)
+	case .Latch:
+		target = fmt.tprintf(" at %08X", s.request_address)
+	case .None, .Bus, .Producer_Data, .PCM, .Blitter:
+	}
+	return fmt.tprintf("SEQ %d  %v  PC %d  %s %s  wait %s%s",
+		s.channel, machine.Sequencer_State(s.state), s.pc, word_or_empty(s.word0, s.pair_valid & 1 != 0),
+		word_or_empty(s.word1, s.pair_valid & 2 != 0), machine.sequencer_wait_name(wait), target)
 }

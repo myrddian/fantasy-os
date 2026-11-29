@@ -37,10 +37,16 @@ enum register_index {
                            ((uint64_t)CONS32_REFUSAL_ ## kind << CONS32_BUS_REFUSAL_SHIFT))
 
 uint64_t device_bus_reply(uint64_t reply, uint32_t profile, bool write, uint32_t lanes);
+uint64_t device_bus_v8_reply(uint64_t reply, bool list, bool write, uint32_t lanes);
+uint64_t cons32_devices_bus_v8(uint8_t *state, uint32_t command, uint32_t address,
+                              uint32_t data, uint32_t lanes, bool list);
+uint64_t cons32_video_bus_v8(uint8_t *state, uint32_t command, uint32_t address,
+                            uint32_t data, uint32_t lanes, uint32_t waited, bool list);
 
 #define TEXT_MODES UINT32_C(3)
 #define CURSOR_STYLE_RESET UINT32_C(0xfe03)
 #define IRQ_MASK UINT32_C(0xff)
+#define IRQ_MACHINE_MASK UINT32_C(0x1ff)
 
 enum irq_source {
     IRQ_TIMER0,
@@ -50,7 +56,8 @@ enum irq_source {
     IRQ_MAIL,
     IRQ_SOUND,
     IRQ_VBLANK,
-    IRQ_BLIT
+    IRQ_BLIT,
+    IRQ_SEQUENCER
 };
 
 static inline uint32_t le_read(const uint8_t *data)

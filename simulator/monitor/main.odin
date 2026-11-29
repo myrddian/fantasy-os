@@ -13,8 +13,9 @@ main :: proc() {
 		fmt.eprintln(err)
 		if err != "Image path must be non-empty" {
 			fmt.eprintln("Usage: cons32-monitor [--clocks N | --max-clocks N | --vblanks N] [--trace-micro] [--ram-mib N]")
-			fmt.eprintln("       [PROGRAM.c32u | --native PROGRAM.c32n | --restore FILE] [--rom FILE] [--save FILE]")
-			fmt.eprintln("       [--disk FILE] [--disk-out FILE] [--frame FILE] [--wav FILE] [--text FILE] [--profile FILE]")
+			fmt.eprintln("       [--sequencer-state] [PROGRAM.c32u | --native PROGRAM.c32n | --restore FILE]")
+			fmt.eprintln("       [--rom FILE] [--save FILE] [--disk FILE] [--disk-out FILE] [--frame FILE]")
+			fmt.eprintln("       [--wav FILE] [--text FILE] [--profile FILE]")
 		}
 		os.exit(2)
 	}
@@ -68,6 +69,9 @@ run_program :: proc(options: Options) -> bool {
 		return false
 	}
 	print_state(&system, state, options.native_program != "")
+	if options.sequencer_state {
+		print_sequencer(&system)
+	}
 	if options.vblanks != 0 {
 		print_video(&system)
 	}

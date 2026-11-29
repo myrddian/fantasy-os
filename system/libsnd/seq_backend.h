@@ -1,0 +1,16 @@
+#ifndef CONS32_SND_SEQ_BACKEND_H
+#define CONS32_SND_SEQ_BACKEND_H
+
+#include "../../kernel/seq_abi.h"
+#include "internal.h"
+
+bool snd_seq_available(void);
+uint32_t snd_seq_open(const SeqConfig *config);
+void snd_seq_close(uint32_t handle);
+bool snd_seq_status(uint32_t handle, SeqStatusInfo *out);
+#if SND_SEQ_RESIDENT_TRIAL
+bool snd_seq_data(uint32_t handle, uint32_t **data, uint32_t bytes);
+bool snd_seq_publish(uint32_t handle, uint32_t tail);
+#endif
+
+#endif

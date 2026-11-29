@@ -8,9 +8,9 @@ import "cons32:simulator/machine"
 @(private)
 desktop_shared_tool :: proc(name: string) -> bool {
 	switch name {
-	case "console_read", "console_type", "cpu_inspect", "video_inspect", "glyph_read", "task_list", "symbol_lookup",
-	     "crash_report", "breakpoint_set", "breakpoint_clear", "memory_read", "stack_read", "profile_start",
-	     "profile_read", "profile_stop":
+	case "console_read", "console_type", "cpu_inspect", "video_inspect", "sequencer_state", "glyph_read",
+	     "task_list", "symbol_lookup", "crash_report", "breakpoint_set", "breakpoint_clear", "memory_read", "stack_read",
+	     "profile_start", "profile_read", "profile_stop":
 		return true
 	}
 	return false
@@ -47,6 +47,8 @@ call_desktop_tool :: proc(
 		return desktop_control(view, call, name, arguments)
 	case "console_type":
 		return console_type(system, call, arguments)
+	case "sequencer_state":
+		return sequencer_state(system, call, arguments)
 	case "video_inspect":
 		return video_inspect(system, call, arguments)
 	case "glyph_read":

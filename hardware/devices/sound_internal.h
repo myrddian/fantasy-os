@@ -106,7 +106,7 @@ void sound_reset(uint8_t *state);
 uint32_t sound_valid(const uint8_t *state);
 bool sound_register_mapped(uint32_t offset);
 uint64_t sound_register_access(uint8_t *state, uint32_t offset, bool write, uint32_t data);
-void sound_tick(uint8_t *state);
+void sound_tick_ingress(uint8_t *state, uint32_t packed);
 void sound_mix_add(SoundMix *mix, int32_t value, uint32_t pan, bool filtered);
 int16_t sound_mix_side(int32_t sum, uint32_t master);
 
@@ -115,6 +115,7 @@ bool sound_channel_write(uint8_t *state, uint32_t channel, uint32_t reg, uint32_
 uint32_t sound_channel_frame(uint8_t *state, SoundMix *mix);
 uint32_t sound_channel_valid(const uint8_t *state);
 uint32_t sound_voice_read(const uint8_t *state, uint32_t voice, uint32_t reg);
+bool sound_voice_value_valid(uint32_t reg, uint32_t value);
 bool sound_voice_write(uint8_t *state, uint32_t voice, uint32_t reg, uint32_t value);
 void sound_voice_frame(uint8_t *state, SoundMix *mix);
 uint32_t sound_voice_valid(const uint8_t *state);

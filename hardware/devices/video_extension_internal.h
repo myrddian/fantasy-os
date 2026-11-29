@@ -96,6 +96,7 @@ static inline void video_extension_write(uint8_t *state, enum video_extension_wo
 VideoSurfaceRegion video_surface_region(enum video_surface surface);
 enum video_surface video_raster_surface(const uint8_t *state, bool hires, bool front);
 enum video_surface video_surface_resolve(const uint8_t *state, uint32_t address, uint32_t *offset);
+bool video_surface_blit_claimed(const uint8_t *state, enum video_surface surface);
 uint64_t video_surface_transfer(uint8_t *state, enum video_surface surface, uint32_t offset,
                                 bool write, uint32_t data, uint32_t lanes);
 bool video_extension_register_peek(const uint8_t *state, uint32_t offset, uint32_t *value);

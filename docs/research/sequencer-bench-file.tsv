@@ -1,0 +1,23 @@
+workload	ABI	case	mode	bytes	elapsed_edges	worker_count	fnv32	active_edges	retired	disk_words	ram_words	done	host_ms	policy
+file	18	file	trace	32768	1082119	0	27db45c5	1082335	660010	0	0	0	0.000	baseline
+file	19	file	trace	32768	211009	0	27db45c5	211227	135595	0	0	0	0.000	native
+file	19	file	trace	32768	768863	0	27db45c5	769081	517789	8192	8192	64	0.000	trial
+file	18	file busy	trace	32768	1082605	0	27db45c5	1082821	660310	0	0	0	0.000	baseline
+file	19	file busy	trace	32768	211130	0	27db45c5	211348	135670	0	0	0	0.000	native
+file	19	file busy	trace	32768	776973	0	27db45c5	777191	522814	8192	8192	64	0.000	trial
+file	18	unaligned	trace	32768	2394120	0	27db45c5	2394336	1525235	0	0	0	0.000	baseline
+file	19	unaligned	trace	32768	2148003	0	27db45c5	2148221	1336082	0	0	0	0.000	native
+file	19	unaligned	trace	32768	2148003	0	27db45c5	2148221	1336082	0	0	0	0.000	trial
+file	18	small	trace	73	50695	0	9918a432	50911	30488	0	0	0	0.000	baseline
+file	19	small	trace	73	40622	0	9918a432	40840	24965	0	0	0	0.000	native
+file	19	small	trace	73	40622	0	9918a432	40840	24965	0	0	0	0.000	trial
+file	18	row	trace	160	51981	0	a9efea85	52197	31310	0	0	0	0.000	baseline
+file	19	row	trace	160	41927	0	a9efea85	42145	25787	0	0	0	0.000	native
+file	19	row	trace	160	41927	0	a9efea85	42145	25787	0	0	0	0.000	trial
+file	18	sector	trace	512	57349	0	e9c7be05	57565	34742	0	0	0	0.000	baseline
+file	19	sector	trace	512	47627	0	e9c7be05	47845	29014	0	0	0	0.000	native
+file	19	sector	trace	512	56214	0	e9c7be05	56432	34904	128	128	1	0.000	trial
+file	18	page	trace	4096	170827	0	96506ac5	171043	103998	0	0	0	0.000	baseline
+file	19	page	trace	4096	65722	0	96506ac5	65940	40823	0	0	0	0.000	native
+file	19	page	trace	4096	135159	0	96506ac5	135377	88412	1024	1024	8	0.000	trial
+file	19	native	trace	32768	339892	0	27db45c5	340110	212923	0	0	0	0.000	unavailable

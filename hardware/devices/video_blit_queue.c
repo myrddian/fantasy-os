@@ -1,6 +1,7 @@
 #include "video_blit.h"
 
 #include "video_internal.h"
+#include "video_list_queue.h"
 
 /* The descriptor queue, peripherals v11 (ADR 0031 §3). A small fetch machine in front of the
  * register file: over the 48 fetch edges of each entry it reads the descriptor's 24 halves from
@@ -92,28 +93,53 @@ static bool descriptor_valid(const uint32_t *words)
            (next == 0 || video_blit_queue_address_valid(next));
 }
 
+static void save_arguments(const uint8_t *state, uint32_t words[10])
+{
+    for (uint32_t i = 0; i < DESCRIPTOR_LOADED; i++) {
+        words[i] = video_extension_read(state, VIDEO_BLIT_SRC + i);
+    }
+    words[DESCRIPTOR_MODE] = video_read(state, VIDEO_BLIT_MODE);
+    words[DESCRIPTOR_END_XY] = video_read(state, VIDEO_BLIT_END_XY);
+}
+
+static void load_arguments(uint8_t *state, const uint32_t *words)
+{
+    for (uint32_t i = 0; i < DESCRIPTOR_LOADED; i++) {
+        video_extension_write(state, VIDEO_BLIT_SRC + i, words[i]);
+    }
+    video_write(state, VIDEO_BLIT_MODE, words[DESCRIPTOR_MODE]);
+    video_write(state, VIDEO_BLIT_END_XY, words[DESCRIPTOR_END_XY]);
+}
+
 /* The last fetch edge: the buffered descriptor is checked, loaded and admitted. */
-static void admit_buffered(uint8_t *state)
+static void admit_buffered(uint8_t *state, bool guarded, uint32_t draw_pins)
 {
     uint32_t words[DESCRIPTOR_WORDS];
     for (uint32_t i = 0; i < DESCRIPTOR_WORDS; i++) {
         words[i] = buffer_read(state, i);
     }
     fetch_clear(state);
-    if (!descriptor_valid(words)) {
+    uint32_t address = video_read(state, VIDEO_BLIT_QUEUE_NEXT);
+    if (!descriptor_valid(words) ||
+        (guarded && !video_list_queue_descriptor(state, address, words[DESCRIPTOR_NEXT]))) {
         end_queue(state, VIDEO_BLIT_QUEUE_INVALID);
         return;
     }
 
-    for (uint32_t i = 0; i < DESCRIPTOR_LOADED; i++) {
-        video_extension_write(state, (enum video_extension_word)(VIDEO_BLIT_SRC + i), words[i]);
+    uint32_t previous[10];
+    if (guarded) {
+        save_arguments(state, previous);
     }
-    video_write(state, VIDEO_BLIT_MODE, words[DESCRIPTOR_MODE]);
-    video_write(state, VIDEO_BLIT_END_XY, words[DESCRIPTOR_END_XY]);
+    load_arguments(state, words);
     video_write(state, VIDEO_BLIT_QUEUE_NEXT, words[DESCRIPTOR_NEXT]);
     enum video_blit_result result =
-        video_blit_issue(state, words[DESCRIPTOR_START], VIDEO_BLIT_DESCRIPTOR_EDGES);
+        video_blit_issue(state, words[DESCRIPTOR_START], VIDEO_BLIT_DESCRIPTOR_EDGES, guarded,
+                         draw_pins);
     if (result != VIDEO_BLIT_ACCEPTED) {
+        /* A guarded pointer or footprint failure rejects the descriptor itself. */
+        if (guarded && result == VIDEO_BLIT_QUEUE_INVALID) {
+            load_arguments(state, previous);
+        }
         end_queue(state, result);
     } else if (remaining(state) == 0) {
         video_blit_queue_retire(state);
@@ -123,7 +149,7 @@ static void admit_buffered(uint8_t *state)
 /* Fetch edge k (0-47) of a descriptor (ruling B-R2'). Half h, the 16 bits at byte 2h, is read in
  * the tick of odd edge k = 2h + 1, after that edge's bus transaction, so a CPU write to it commits
  * in time only on that edge or earlier. The descriptor area is not locked. */
-static void fetch_edge(uint8_t *state, uint32_t edge)
+static void fetch_edge(uint8_t *state, uint32_t edge, bool guarded, uint32_t draw_pins)
 {
     if (edge & 1) {
         uint32_t half = edge / 2;
@@ -135,7 +161,7 @@ static void fetch_edge(uint8_t *state, uint32_t edge)
         buffer_write(state, half / 2, word | value << (16 * (half & 1)));
     }
     if (edge + 1 == VIDEO_BLIT_DESCRIPTOR_EDGES) {
-        admit_buffered(state);
+        admit_buffered(state, guarded, draw_pins);
     } else {
         video_write(state, VIDEO_BLIT_QUEUE_FETCH, edge + 1);
     }
@@ -170,12 +196,13 @@ bool video_blit_queue_edge_due(const uint8_t *state)
     return flags == QUEUE_RUNNING && remaining(state) == 0;
 }
 
-bool video_blit_queue_step(uint8_t *state)
+bool video_blit_queue_step(uint8_t *state, bool list_enabled, uint32_t draw_pins)
 {
     if (!video_blit_queue_edge_due(state)) {
         return false;
     }
-    fetch_edge(state, video_read(state, VIDEO_BLIT_QUEUE_FETCH));
+    bool guarded = list_enabled && video_list_queue_claimed(state);
+    fetch_edge(state, video_read(state, VIDEO_BLIT_QUEUE_FETCH), guarded, draw_pins);
     return true;
 }
 
@@ -195,14 +222,14 @@ bool video_blit_queue_retire(uint8_t *state)
 
 /* Called after the vertical blank has published and serviced flips. The vertical-blank edge is the
  * first fetch edge of the first descriptor. */
-void video_blit_queue_vblank(uint8_t *state)
+void video_blit_queue_vblank(uint8_t *state, bool list_enabled, uint32_t draw_pins)
 {
     uint32_t current = queue_status(state);
     if ((current & QUEUE_WAITING) == 0) {
         return;
     }
     video_write(state, VIDEO_BLIT_QUEUE_STATUS, current & ~QUEUE_WAITING);
-    video_blit_tick(state);
+    video_blit_tick(state, list_enabled, draw_pins);
 }
 
 /* GRAPHICS_RELEASE: an entry in flight keeps its schedule and the queue ends when it retires. A

@@ -5,6 +5,7 @@
 
 #define CONS32_MMIO_BASE UINT32_C(0xf0000000)
 #define CONS32_MMIO_END UINT32_C(0xf0060000)
+#define CONS32_IRQ_BASE UINT32_C(0xf005a000)
 #define CONS32_SCREEN_WIDTH UINT32_C(640)
 #define CONS32_SCREEN_HEIGHT UINT32_C(480)
 #define CONS32_FRAME_BYTES (CONS32_SCREEN_WIDTH * CONS32_SCREEN_HEIGHT)
@@ -59,7 +60,9 @@
 /* The raster region table: 64 working words, then the 64 words latched at vertical blank. */
 #define CONS32_REGION_OFFSET (CONS32_GLYPH_RAM_OFFSET + CONS32_GLYPH_RAM_BYTES)
 #define CONS32_REGION_BYTES UINT32_C(512)
-#define CONS32_DEVICE_BYTES (CONS32_REGION_OFFSET + CONS32_REGION_BYTES)
+#define CONS32_SEQ_DEVICE_OFFSET (CONS32_REGION_OFFSET + CONS32_REGION_BYTES)
+#define CONS32_SEQ_DEVICE_WORDS UINT32_C(640)
+#define CONS32_DEVICE_BYTES (CONS32_SEQ_DEVICE_OFFSET + 4 * CONS32_SEQ_DEVICE_WORDS)
 #define CONS32_GFX_BASE UINT32_C(0xf0100000)
 #define CONS32_GFX_END UINT32_C(0xf0300000)
 #define CONS32_VIDEO_BASE UINT32_C(0xf005c000)
@@ -78,6 +81,10 @@ uint32_t cons32_devices_valid(const uint8_t *state);
 void cons32_devices_tick(uint8_t *state);
 /* The CPU IRQ level: 1 when PENDING & ENABLE is non-zero. Call after a device tick. */
 uint32_t cons32_devices_irq(const uint8_t *state);
+/* Full-machine list controller only. Isolated device access keeps the eight-source register. */
+uint64_t cons32_devices_seq_irq_access(uint8_t *state, uint32_t command, uint32_t address,
+                                       uint32_t data, uint32_t lanes, uint32_t profile);
+void cons32_devices_seq_irq(uint8_t *state);
 uint64_t cons32_devices_bus(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
                             uint32_t lanes);
 uint64_t cons32_devices_bus_profile(uint8_t *state, uint32_t command, uint32_t address,

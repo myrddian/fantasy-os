@@ -84,6 +84,11 @@ static bool blit_locked(const uint8_t *state, enum video_surface surface, bool w
            (write && surface == video_extension_read(state, VIDEO_BLIT_ACTIVE_SRC));
 }
 
+bool video_surface_blit_claimed(const uint8_t *state, enum video_surface surface)
+{
+    return blit_locked(state, surface, true);
+}
+
 static uint64_t surface_refusal(const uint8_t *state, enum video_surface surface, bool write)
 {
     if (!write) {
@@ -107,8 +112,8 @@ uint64_t video_surface_transfer(uint8_t *state, enum video_surface surface, uint
         return BUS_FAILURE;
     }
     if (blit_locked(state, surface, write)) {
-        /* Not ready: the access stays latched and completes after the blit retires. */
-        return 0;
+        /* This access has no effects. Legacy entry points report an ordinary wait. */
+        return CONS32_BUS_LOCK_WAIT;
     }
     uint64_t refusal = surface_refusal(state, surface, write);
     if (refusal != 0) {

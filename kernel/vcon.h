@@ -85,6 +85,16 @@ void vcon_repaint_step(void);
 void vcon_settle(void);
 extern int32_t vcon_repaint_row;
 
+#if __CONS32_PROFILE__
+extern int32_t vcon_seq_row;
+bool vcon_seq_available(void);
+void vcon_seq_cancel(void);
+void vcon_seq_task_end(const Task *task);
+void vcon_seq_panic_stop(void);
+bool vcon_seq_start(const VConsole *console, int32_t row);
+void vcon_seq_wait(void);
+#endif
+
 /* The running task's console, read on every console call. The scheduler has the idle task from
  * boot on, before any console call. */
 #define vcon_caller() (sched_running->vcon)

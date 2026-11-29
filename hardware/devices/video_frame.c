@@ -1,8 +1,10 @@
 #include "video_internal.h"
 
 #include "video_blit.h"
+#include "video_list_tick.h"
 #include "video_raster.h"
 #include "video_regions.h"
+#include "video_stage.h"
 
 #include <string.h>
 
@@ -71,7 +73,7 @@ static void tick_render(uint8_t *state)
     }
 }
 
-static void vertical_blank(uint8_t *state)
+static void vertical_blank(uint8_t *state, bool list_enabled, uint32_t draw_pins)
 {
     video_write(state, VIDEO_DISPLAY_CONTROL, video_read(state, VIDEO_PRESENT_CONTROL));
     video_write(state, VIDEO_DISPLAY_ORIGIN, video_read(state, VIDEO_PRESENT_ORIGIN));
@@ -94,23 +96,38 @@ static void vertical_blank(uint8_t *state)
 
     video_raster_vblank(state);
     /* A queue waiting for this vertical blank starts after the flips (peripherals v11). */
-    video_blit_queue_vblank(state);
+    video_blit_queue_vblank(state, list_enabled, draw_pins);
     video_write(state, VIDEO_FRAME, video_read(state, VIDEO_FRAME) + 1);
     irq_raise(state, IRQ_VBLANK);
 }
 
-void video_tick(uint8_t *state)
+static VideoListOwner tick_video(uint8_t *state, bool list_enabled, uint32_t draw_pins)
 {
     uint32_t accumulator = video_read(state, VIDEO_ACCUMULATOR) + VIDEO_REFRESH_HZ;
 
     /* Each starting edge counts toward retirement. Either completion can publish at this VB. */
     tick_render(state);
-    video_blit_tick(state);
+    video_blit_tick(state, list_enabled, draw_pins);
     if (accumulator < VIDEO_CLOCK_HZ) {
         video_write(state, VIDEO_ACCUMULATOR, accumulator);
-        return;
+        return (VideoListOwner){0};
     }
 
     video_write(state, VIDEO_ACCUMULATOR, accumulator - VIDEO_CLOCK_HZ);
-    vertical_blank(state);
+    VideoListOwner published = {0};
+    if (list_enabled) {
+        published = video_stage_latch(state, video_read(state, VIDEO_FRAME) + 1);
+    }
+    vertical_blank(state, list_enabled, draw_pins);
+    return published;
+}
+
+void video_tick(uint8_t *state)
+{
+    (void)tick_video(state, false, 0);
+}
+
+VideoListOwner video_tick_lists(uint8_t *state, uint32_t draw_pins)
+{
+    return tick_video(state, true, draw_pins);
 }

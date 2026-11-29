@@ -39,6 +39,8 @@ void cons32_cpu_reset(void *state)
     cpu->fetch = (FetchState){0};
     cpu->bus = (BusState){0};
     cpu->idle = (BusIdleCounters){0};
+    cpu->list = (ListEngine){0};
+    cpu->list_bus = (ListBus){0};
 }
 
 uint32_t cons32_cpu_load_program_profile(void *state, const uint64_t *control,

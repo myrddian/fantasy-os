@@ -95,6 +95,16 @@ uses both edge words before parking. The dispatcher uses kernel edge alarms only
 when no logical process is runnable, and checks input and GC between waits.
 A v5.0 worker can yield or use `%sleep` between its deadline updates.
 
+The installed Lisp media modules call the same library services on every backend.
+LIBSND can arm eligible single-register synth transitions on the sequencer and
+uses its existing CPU service for other transitions or on older machines. The
+existing effect handle names the library effect. Closing the owning sound session
+or unwinding its cleanup cancels pending library work before its voice is reused.
+The Lisp bridge keeps the existing graphics presentation fences and exposes no
+sequencer commands or channel handles. Band saving still requires closed sessions
+and no reachable device handles. A portable band contains neither a pending
+hardware transfer nor a library's private sequencer state.
+
 ## Guest entry point
 
 Run `make demo-lisp-av` to launch the v5.1 desktop. At its guest shell enter

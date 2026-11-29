@@ -81,7 +81,15 @@ uint64_t cons32_video_bus_profile(uint8_t *state, uint32_t command, uint32_t add
                                   uint32_t profile)
 {
     uint64_t reply = video_access(state, command, address, data, lanes, waited);
-    return device_bus_reply(reply, profile, command == CONS32_BUS_WRITE, lanes);
+    return device_bus_reply(reply == CONS32_BUS_LOCK_WAIT ? 0 : reply, profile,
+                            command == CONS32_BUS_WRITE, lanes);
+}
+
+uint64_t cons32_video_bus_v8(uint8_t *state, uint32_t command, uint32_t address,
+                            uint32_t data, uint32_t lanes, uint32_t waited, bool list)
+{
+    uint64_t reply = video_access(state, command, address, data, lanes, waited);
+    return device_bus_v8_reply(reply, list, command == CONS32_BUS_WRITE, lanes);
 }
 
 uint64_t cons32_video_bus(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,

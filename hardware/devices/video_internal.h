@@ -69,6 +69,7 @@ enum video_word {
     VIDEO_DISPLAY_GLYPH_CONTROL,
     VIDEO_DISPLAY_GLYPH_FONT,
     VIDEO_DISPLAY_GLYPH_ORIGIN,
+    VIDEO_BLIT_MODE,
 };
 
 /* The glyph plane as the scanout sees it for one frame, from the display copies. */
@@ -129,6 +130,14 @@ uint64_t video_submit(uint8_t *state);
 void video_plan_sprites(const uint8_t *state, uint32_t scene_size, Sprite_Plan *plan);
 void video_render(uint8_t *state, const Sprite_Plan *plan);
 uint32_t video_valid(const uint8_t *state);
+
+/* The register page F005C100-F005C1FF, peripherals v11. */
+#define VIDEO_PAGE2_BASE UINT32_C(0x100)
+#define VIDEO_PAGE2_END UINT32_C(0x200)
+bool video_page2_register(uint32_t offset);
+bool video_page2_mapped(uint32_t offset);
+bool video_page2_peek(const uint8_t *state, uint32_t offset, uint32_t *value);
+uint64_t video_page2_write(uint8_t *state, uint32_t offset, uint32_t value);
 
 bool video_glyph_register(uint32_t offset);
 bool video_glyph_control_valid(uint32_t value);

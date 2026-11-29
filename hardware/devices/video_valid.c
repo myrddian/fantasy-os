@@ -73,6 +73,8 @@ bool video_word_valid(enum video_word word, uint32_t value)
     case VIDEO_GLYPH_CONTROL:
     case VIDEO_DISPLAY_GLYPH_CONTROL:
         return video_glyph_control_valid(value);
+    case VIDEO_BLIT_MODE:
+        return (value & ~VIDEO_BLIT_MODE_MASK) == 0;
     case VIDEO_GLYPH_FONT:
     case VIDEO_DISPLAY_GLYPH_FONT:
         return value <= 0xfff;
@@ -137,7 +139,7 @@ static bool active_blit_valid(const uint8_t *state, uint32_t edges, uint32_t fro
     if (source > VIDEO_SURFACE_SCRATCH || destination > VIDEO_SURFACE_SCRATCH ||
         destination == VIDEO_SURFACE_NONE || destination == VIDEO_SURFACE_640_DIRECT ||
         destination == VIDEO_SURFACE_1024_DIRECT || operation == 0 ||
-        (command & ~UINT32_C(0xff03))) {
+        (command & ~UINT32_C(0xff33))) {
         return false;
     }
 
@@ -152,6 +154,7 @@ static bool active_blit_valid(const uint8_t *state, uint32_t edges, uint32_t fro
         .width = size & 0xffff,
         .height = size >> 16,
         .operation = (enum video_blit_operation)operation,
+        .mode = (command >> 4) & 3,
     };
     if (!private_surface_is_draw_page(blit.source.surface, front) ||
         !private_surface_is_draw_page(blit.destination.surface, front) ||

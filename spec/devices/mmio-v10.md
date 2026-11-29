@@ -1,6 +1,6 @@
 # CONS-32 peripherals v10
 
-Peripherals v10 extends [v9](mmio-v9.md) with a glyph plane, a hardware text layer over the 1024 × 768 raster ([ADR 0030](../../docs/adr/0030-glyph-plane.md)). The scanout draws cells from a cell map and glyph RAM, so the CPU never draws glyphs. [Bus memory v7](../bus/memory-v7.md) maps the two memories. It also adds a Blitter completion interrupt and turns the Blitter's operand locks into waits ([Blitter signalling](#blitter-signalling)). Every other device, raster 0 and the [v2 text plane](mmio-v2.md#text-mode) keep their v9 contract.
+Peripherals v10 extends [v9](mmio-v9.md) with a glyph plane, a hardware text layer over the 1024 × 768 raster ([ADR 0030](../../docs/adr/0030-glyph-plane.md)). The scanout draws cells from a cell map and glyph RAM, so the CPU never draws glyphs. [Bus memory v7](../bus/memory-v7.md) maps the two memories. It also adds a Blitter completion interrupt and turns the Blitter's operand locks into waits ([Blitter signalling](#blitter-signalling)). Every other device, raster 0 and the [v2 text plane](mmio-v2.md#text-mode) keep their v9 contract. [Peripherals v11](mmio-v11.md) adds the Blitter v2 register page and destination logic modes, which change the Blitter's timing for modes other than replace.
 
 ## Memory
 

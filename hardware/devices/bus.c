@@ -192,7 +192,7 @@ static bool word_register_mapped(const uint8_t *state, uint32_t address)
     if (address >= CONS32_SOUND_BASE && address < CONS32_SOUND_BASE + 0x1000) {
         return sound_register_mapped(address - CONS32_SOUND_BASE);
     }
-    if (address >= CONS32_VIDEO_BASE && address < CONS32_VIDEO_BASE + 0x100) {
+    if (address >= CONS32_VIDEO_BASE && address < CONS32_VIDEO_BASE + 0x200) {
         return video_register_mapped(state, address - CONS32_VIDEO_BASE);
     }
     return false;
@@ -247,7 +247,7 @@ static uint64_t device_access(uint8_t *state, uint32_t command, uint32_t address
     if (address >= CONS32_SOUND_BASE && address < CONS32_SOUND_BASE + 0x1000) {
         return sound_register_access(state, address - CONS32_SOUND_BASE, write, data);
     }
-    if (address >= CONS32_VIDEO_BASE && address < CONS32_VIDEO_BASE + 0x100) {
+    if (address >= CONS32_VIDEO_BASE && address < CONS32_VIDEO_BASE + 0x200) {
         return video_register_access(state, address - CONS32_VIDEO_BASE, write, data);
     }
     if (address >= DISK_BASE + 512 && address <= DISK_BASE + 524) {

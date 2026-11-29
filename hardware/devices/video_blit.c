@@ -22,7 +22,11 @@ uint32_t video_blit_cost(const VideoBlit *blit)
         return 0;
     }
 
+    /* A logic mode reads each destination transfer before it writes it. */
     uint32_t transfers = operand_transfers(blit->destination, blit->width, blit->height);
+    if (blit->mode != VIDEO_BLIT_LOGIC_REPLACE) {
+        transfers *= 2;
+    }
     if (blit->operation != VIDEO_BLIT_FILL) {
         transfers += operand_transfers(blit->source, blit->width, blit->height);
     }
@@ -53,6 +57,10 @@ static void transfer(uint8_t *state, const VideoBlit *blit)
         uint32_t index = reverse ? blit->height - 1 - row : row;
         const uint8_t *source_row = source + index * blit->source.stride;
         uint8_t *destination_row = destination + index * blit->destination.stride;
+        if (blit->mode != VIDEO_BLIT_LOGIC_REPLACE) {
+            video_blit_logic_row(blit, destination_row, source_row, reverse);
+            continue;
+        }
         switch (blit->operation) {
         case VIDEO_BLIT_COPY:
             memmove(destination_row, source_row, blit->width);
@@ -87,7 +95,8 @@ static void admit(uint8_t *state, const VideoBlit *blit)
     video_extension_write(state, VIDEO_BLIT_ACTIVE_DST_STRIDE, blit->destination.stride);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_SIZE, (blit->height << 16) | blit->width);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_COMMAND,
-                          ((uint32_t)blit->color << 8) | (uint32_t)blit->operation);
+                          ((uint32_t)blit->color << 8) | ((uint32_t)blit->mode << 4) |
+                              (uint32_t)blit->operation);
 
     /* Operand locks and page selection hide the full reference-model result until retirement. */
     transfer(state, blit);
@@ -102,6 +111,7 @@ uint64_t video_blit_start(uint8_t *state, uint32_t value)
     VideoBlit blit = {
         .operation = (enum video_blit_operation)value,
         .color = (uint8_t)video_extension_read(state, VIDEO_BLIT_COLOR),
+        .mode = (uint8_t)(video_read(state, VIDEO_BLIT_MODE) & 3),
     };
     enum video_blit_result result;
     if (video_blit_busy(state)) {

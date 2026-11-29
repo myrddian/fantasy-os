@@ -23,7 +23,9 @@ static void video_valid_rejects_render_state(uint8_t *state)
         {VIDEO_BACK_SIZE, 0},
         {VIDEO_DISPLAY_KEY, 256},
         {VIDEO_BG0_CONTROL, 1 << 12},
-        {(enum video_word)41, 1}, /* The first reserved word after the glyph registers. */
+        {VIDEO_BLIT_MODE, 4}, /* A reserved BLIT_MODE bit. */
+        {VIDEO_BLIT_MODE, 1 << 17},
+        {(enum video_word)42, 1}, /* The first reserved word after BLIT_MODE. */
         {VIDEO_DROPPED, 2},
     };
 
@@ -94,7 +96,7 @@ static void video_valid_checks_idle_extension(uint8_t *state)
         {VIDEO_BLIT_COLOR, 0x100},
         {VIDEO_BLIT_RESULT, 7},
         {VIDEO_BLIT_EDGES, 41},
-        {VIDEO_BLIT_EDGES, 1579041},
+        {VIDEO_BLIT_EDGES, 4724769},
         {VIDEO_BLIT_REMAINING, 1},
         {VIDEO_BLIT_ACTIVE_SRC, 1},
         {VIDEO_EXTENSION_RESERVED, 1},

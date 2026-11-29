@@ -128,3 +128,16 @@ The software side of ADR 0030: LIBGFX glyph calls, LIBGFX blits and fills banded
 | 3 | 708,625 | 1,226,354 |
 
 The enabled plane adds about 0.5 ms (0.51 to 0.52 ms) to each composed frame on this host, roughly 1.7 times the plane-off time with the scene included. The final review's standalone measurement, without the scene, was 0.82 ms on against 0.30–0.44 ms off.
+
+## 2026-11-29: Blitter v2, after Task 1 (branch blitter-v2)
+
+The register page and the destination logic stage (ADR 0031 §1–2). Each write now passes a 2-bit function in the blit's transfer loop, and a mode other than replace takes a separate row loop, so replace mode runs the v5 path. No change is expected. Each bench was run on its own.
+
+**Emulator** (`make test-emulator-performance`). Last entry: duel 39.43 and panel 40.22. The first run gave a duel of 36.37 MHz and a panel of 40.02, which is host variance; a rerun gave the figures below.
+
+| Workload | Now | p99 frame work |
+| --- | ---: | ---: |
+| Robo-Soccer duel | 39.42 MHz | 7.38 ms |
+| 1024 × 768 panel | 40.10 MHz | 7.01 ms |
+
+**Video** (`make bench-video`), host nanoseconds: `compose_ns` 747,333, `copper_compose_ns` 775,208, `render_ns` 3,024,291, `blit_ns` 214,125 for 1,579,040 edges, `glyph_off_compose_ns` 751,208 and `glyph_on_compose_ns` 1,352,312. All are within the spread of the earlier entries. The bench's blit is a replace-mode fill, so it does not exercise the logic modes yet.

@@ -244,3 +244,24 @@ expand_refuses_bad_operands :: proc(t: ^testing.T) {
 	reply := cpu.cons32_devices_bus_profile(state, .Write, address, 6, 15, cpu.BUS_PROFILE_V5_1)
 	testing.expect(t, reply & cpu.BUS_REFUSED != 0)
 }
+
+// Ruling B-R6 where the source byte count grows: seven columns clip off the left of a 9-pixel
+// row, so s = 7 and W' = 2, and the retained source is B = ceil((7 + 2) / 8) = 2 bytes, bit 0 of
+// the first and bit 7 of the second. At odd offset 1 those take 2 transfers, where ceil(W' / 8)
+// = 1 byte would take 1. The destination row is 1 transfer, so edges = 32 + 8 + 2 × (2 + 1).
+@(test)
+expand_left_clip_of_seven_reads_two_source_bytes :: proc(t: ^testing.T) {
+	devices := rig(t)
+	defer delete(devices)
+	state := &devices[0]
+	put_byte(t, state, SIGNAL_SCRATCH + 1, 0x01)
+	put_byte(t, state, SIGNAL_SCRATCH + 2, 0x7f)
+	signal_reg(t, state, MODE_REG, 0x20 << 8)
+	xy := u32(0xfff9) // X = -7
+	result, edges := start_expand(t, state, Expand{SIGNAL_SCRATCH + 1, 2, SIGNAL_DRAW, xy, 0, 9, 1, 3})
+	testing.expect_value(t, result, u32(0))
+	testing.expect_value(t, edges, u32(46))
+	testing.expect_value(t, page_byte(state, 0, 0), u8(3))
+	testing.expect_value(t, page_byte(state, 1, 0), u8(0x20))
+	testing.expect_value(t, page_byte(state, 2, 0), u8(0))
+}

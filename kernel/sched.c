@@ -257,6 +257,7 @@ static void tick(void)
         seq_tick(ticks * MS_PER_TICK);
     }
 #endif
+    input_resume();      /* the FIFO's next drain, if one paused it, as this handler ends */
     vcon_repaint_step(); /* a row of a repaint that no running call finishes */
     con_record_tick();
     console_switch_tick();

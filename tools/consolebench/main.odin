@@ -10,7 +10,10 @@ package consolebench
 // shorter one), to find its code in the kernel's symbols. Times are given in clocks and in
 // milliseconds at the nominal 16 MHz. An optional second argument, a clock count, also prints every
 // masked span at least that long, with its phase and its NPC every TRACE_STEP clocks, to attribute
-// a chained span to the code that ran in it.
+// a chained span to the code that ran in it. The input phases ask the host for real FIFO events:
+// INPUT_TAG plus a count at INPUT_COUNT_WORD and their address at INPUT_LIST_WORD, which it pushes
+// to the input FIFO before the next edge and answers by clearing the count. The tag keeps boot's
+// use of the word from reading as a request.
 
 import "core:encoding/endian"
 import "core:fmt"
@@ -21,8 +24,13 @@ import cpu "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
 PHASE_WORD :: 0x1100
+INPUT_COUNT_WORD :: 0x1104
+INPUT_LIST_WORD :: 0x1108
+INPUT_MOST :: 32 // the FIFO's capacity
+INPUT_TAG :: 0x1a5e_0000
+INPUT_TAG_MASK :: 0xffff_0000
 PASSED :: 0x600d
-PHASES :: 35
+PHASES :: 40
 CLOCKS_PER_MS :: 16_000
 EDGE_LIMIT :: u64(4_000_000_000)
 MASKED_SAMPLE :: 3000 // clocks into a masked span at which its NPC is sampled, past kernel_lock
@@ -78,6 +86,11 @@ phases := [PHASES]Phase {
 	{"puts, console-show tick", 40, 0, 0, 0},
 	{"Print, console-show tick", 64, 0, 0, 0},
 	{"borrow, tick landed", 32, 0, 0, 0},
+	{"Print, show other console tick", 64, 0, 0, 0},
+	{"Print, tick after a show", 64, 0, 0, 0},
+	{"input FIFO full, 32 events", 40, 0, 0, 0},
+	{"6-key burst, no owner, tick", 32, 0, 0, 0},
+	{"6-key burst over graphics", 32, 0, 0, 0},
 }
 
 main :: proc() {
@@ -109,6 +122,24 @@ main :: proc() {
 		os.exit(1)
 	}
 	report()
+}
+
+// Pushes the events the guest asks for, if it asks, and clears its count.
+serve_input :: proc(system: ^machine.Machine) {
+	word, _ := endian.get_u32(system.ram[INPUT_COUNT_WORD:][:4], .Little)
+	if word & INPUT_TAG_MASK != INPUT_TAG {
+		return
+	}
+	count := word & ~u32(INPUT_TAG_MASK)
+	list, _ := endian.get_u32(system.ram[INPUT_LIST_WORD:][:4], .Little)
+	for i in 0 ..< min(count, INPUT_MOST) {
+		at := int(list) + 4 * int(i)
+		if at + 4 <= len(system.ram) {
+			event, _ := endian.get_u32(system.ram[at:][:4], .Little)
+			machine.push_input(system, event)
+		}
+	}
+	endian.put_u32(system.ram[INPUT_COUNT_WORD:][:4], .Little, 0)
 }
 
 phase_of :: proc(system: ^machine.Machine) -> int {
@@ -153,6 +184,7 @@ run :: proc(system: ^machine.Machine) -> bool {
 				phases[current].masked_at = masked_pc
 			}
 		}
+		serve_input(system)
 		next := phase_of(system)
 		phases[current].clocks += u64(clocks)
 		if current == 0 && next == 1 && booted == 0 {

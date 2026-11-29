@@ -145,7 +145,8 @@ void vcon_screen_init(void);
 int32_t vcon_shown(void);
 void vcon_present(VConsole *c);
 void vcon_show(VConsole *c);
-void vcon_show_bottom(VConsole *c);
+void vcon_show_key(VConsole *c, bool bottom);
+bool vcon_show_finish(void); /* the old console's part of a key's show; false when none waits */
 void vcon_view_fit(void);
 void vcon_repaint(void);
 void vcon_repaint_step(void);

@@ -25,4 +25,8 @@ void bench_scene(void);
 void bench_chain_plain(void);
 void bench_chain_show(void);
 
+/* console_bench_input.c: real FIFO events, drained a step at a time (ruling G1-R28). */
+void bench_input_text_only(void);
+void bench_input_graphics(void);
+
 #endif

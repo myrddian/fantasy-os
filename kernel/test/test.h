@@ -44,6 +44,7 @@ bool test_window_trap_later(void);
 bool test_hold_worker_trap(void);
 bool test_trap_line_trap(void);
 bool test_trap_end_interrupts(void);
+bool test_trap_line_killed(void);
 /* task_end_window_test.c: runs op with kernel_window_hook checking each window. */
 bool window_fx_run(bool (*op)(void), Task *task, uint32_t min);
 bool test_graphics_exit(void);

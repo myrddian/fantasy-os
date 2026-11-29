@@ -65,8 +65,15 @@ static void boot(void)
     }
     TaskYield();
     for (;;) {
+        bool resumed;
+
         vcon_settle(); /* a repaint that no console call finished, as after the rescue key */
-        __builtin_waitirq();
+        kernel_lock();
+        resumed = input_resume(); /* the FIFO's next drain, if one paused it, as the lock ends */
+        kernel_unlock();
+        if (!resumed) {
+            __builtin_waitirq(); /* else that drain may have paused the FIFO again: look again */
+        }
     }
 }
 

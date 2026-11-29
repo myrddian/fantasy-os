@@ -355,8 +355,10 @@ MCP `task_list` names. It is on no ready queue and no sleep list, so it does not
 the state it is to resume in: ready, sleeping until its wake tick, or blocked. A wake that comes
 while it is held, from input, a frame, the Blitter, a pipe, a sequencer job or a task it waits
 for, only makes it ready to resume, so no wake is lost. A `SoundWait` of the hold's claimant
-returns -6 when it resumes (step 3 of [the hold key](#the-hold-key)), and a new `SoundWait`
-after `GraphicsResume` waits as before. A sleep that ended during the hold ends at
+returns -6 when it resumes (step 3 of [the hold key](#the-hold-key)). A new `SoundWait` after
+`GraphicsResume` waits as before only if the claim was given back, which `GraphicsResume` does
+when no other task has taken the sound claim meanwhile; otherwise it returns -6 until the
+program calls `SoundAcquire`. A sleep that ended during the hold ends at
 the next tick after it. `TaskKill` ends a held task as any other.
 
 ### GraphicsResume
@@ -514,7 +516,12 @@ queued as usual.
   about 6,100 for Ctrl+Alt+F1 over a borrower, about 6,400 for Ctrl+Alt+F12 over it and about
   4,500 for a key from one text console to another. Doing the whole switch in the key measured up
   to 10,945 (GUI G1 Task 6 fix round 1, perf-log). Without a graphics owner a key shows its
-  console in the key, as the rescue key always did: about 6,900.
+  console at the next tick too (ruling G1-R28), and the FIFO's events after the key go to the
+  console it is to show, as when the key showed it at once: the key about 5,000.
+- **A show in two ticks (ruling G1-R28).** The tick that shows a console different from the shown
+  one takes the old console off the screen at once, but leaves its record entry and cursor
+  addresses to the next tick, which takes no other step of a key. A host that stops the machine
+  between the two ticks reads both entries as shown.
 
 ## The scene lease
 
@@ -717,19 +724,31 @@ handlers see between steps is consistent, as between two lock spans. In particul
   borrower keeps the screen, and the next `GraphicsLend(1)` makes HOLD again.
 - **No window** is opened in boot or inside the interrupt handler. A trap inside a window's
   interrupt leaves no window open.
+- **Input (ruling G1-R28).** The input interrupt moves at most 4 of the FIFO's events into the
+  queues, about 750 clocks each. The FIFO is a level source and `IRET` sets IE before its
+  boundary check, so a handler that left events behind would be entered again before any
+  instruction ran with interrupts on, and its drains would be one span. So while events remain
+  the kernel masks the FIFO's interrupt; the next timer tick, the idle task and any drain that
+  empties the FIFO unmask it, so the next 4 are moved once interrupts have been on. `GetChar`,
+  `GetEvent`, `KeyAvail` and `EventAvail` drain 4 at a time too, with a window between, until
+  their console has what they ask for or the FIFO is empty. The order of events and the console
+  each reaches are as before, and none is lost; while a task computes without calling the
+  kernel, a burst of more than 4 events reaches the queues 4 a tick.
 
 `make bench-console` measures the longest span of each: a task end about 4,300 clocks, a held
 borrower of eight threads about 4,400, a task end that frees an orphan surface about 4,300,
 `GraphicsLend(1)`, which makes HOLD, about 4,500, a trapped task's end about 4,800 and a page
 run's take about 4,500. A tick that is served as such a step ends counts as part of its span
-(ruling G1-R23). It adds about 2,000, and up to about 4,500 when it shows a console, which the
+(ruling G1-R23). It adds about 2,000, and up to about 4,000 when it shows a console, which the
 tick after a console key does. The bench lands ticks on purpose straight after the console write
-steps and a borrow's steps (phases 30 to 34), whose runs and steps are sized for it. `Print`,
+steps and a borrow's steps (phases 30 to 36, with a tick that shows another console in 35 and the
+tick after it in 36), and in the input FIFO's drains (phases 37 to 39), whose runs and steps are
+sized for it. `Print`,
 `cons32_print`, `cons32_vprint` and `cons32_puts` write runs of at most 16 characters with
 interrupts off, not the 32 of [kernel v5](kernel-v5.md#console-output), so another task's output
 may come between any 16; a borrow takes four steps with a window between them. The
-longest chained spans it measures are about 8,000 clocks: a `Print` run that scrolls with a
-console-show tick.
+longest chained span it measures is 8,102 clocks, a `Print` run that scrolls with a tick that
+shows another console (GUI G1 pre-PR, perf-log), under the 8,295-clock limit.
 
 ## Exports
 

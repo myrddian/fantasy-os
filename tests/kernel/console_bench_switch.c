@@ -14,7 +14,7 @@
  * - 22: Ctrl+Alt+F1 while a borrower on a third console has the screen.
  * - 24: Ctrl+Alt+F2 while text is shown over the owner, from console 1 to another console.
  * - 25: Ctrl+Alt+F1 with no graphics owner, from another console to console 1: the rescue key of
- *   a text-only session, which shows at once.
+ *   a text-only session, which shows at the next tick (ruling G1-R28).
  * - 23: Ctrl+Alt+F12 over that borrower: the display back and the hold key, which readies HOLD.
  *   This phase holds the key alone: HOLD, at system priority, runs as the interrupt ends, and its
  *   save is phase 13's. The tick that shows the console is as phase 21's. */
@@ -109,7 +109,7 @@ void bench_switch(void)
     kernel_unlock();
 }
 
-/* Phase 25, before the bench task takes graphics: no owner, so the key shows at once. */
+/* Phase 25, before the bench task takes graphics: no owner, so the next tick shows. */
 void bench_switch_text_only(int32_t from)
 {
     ConShow(from);

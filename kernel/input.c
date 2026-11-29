@@ -13,6 +13,7 @@
  * runs with interrupts off. */
 
 #define FIFO_CAPACITY 32u
+#define DRAIN_STEP 4u /* events a drain moves at most: about 750 clocks each, under the lock */
 #define CODE_POINT_MASK 0x1FFFFFu
 #define KEY_SCANCODE_MASK 0xFFFFu
 #define KEY_PRESSED 0x10000u
@@ -30,6 +31,7 @@
 #define HELD_ALT (HELD_LALT | HELD_RALT)
 
 static uint32_t held;  /* the Ctrl and Alt keys held down, from the FIFO's key events */
+static bool paused;    /* a drain left events in the FIFO, so its interrupt is masked */
 static uint32_t taken; /* bit n: F1 + n is down as a key the kernel took, so its release is too */
 
 /* Enables the FIFO's interrupt and gives the system console an empty queue with no foreground
@@ -103,26 +105,69 @@ static bool kernel_key(uint32_t event)
 void input_queue_put(uint32_t event)
 {
     if (!kernel_key(event)) {
-        input_console_put(vcon_shown(), event);
+        input_console_put(console_switch_input(), event);
     }
 }
 
-/* Moves the FIFO's events into the queues, at most one FIFO's worth, so the loop is bounded. */
+/* Moves up to DRAIN_STEP of the FIFO's events into the queues, in order. The FIFO is a level
+ * source, and IRET sets IE before its boundary check, so a handler that left events behind would
+ * be entered again before one instruction ran with interrupts on (native-v2): its drains would be
+ * one span. So while events remain the source is masked (paused), which lets interrupts be on
+ * between two drains, and a drain that empties the FIFO unmasks it. Called with the lock held. */
 static void drain(void)
 {
     uint32_t n;
 
-    for (n = 0; n < FIFO_CAPACITY && *CONS32_INPUT_COUNT != 0; n++) {
+    for (n = 0; n < DRAIN_STEP && *CONS32_INPUT_COUNT != 0; n++) {
         input_queue_put(*CONS32_INPUT_POP);
+    }
+    if (*CONS32_INPUT_COUNT != 0) {
+        *CONS32_IRQ_ENABLE &= ~IRQ_INPUT;
+        paused = true;
+    } else if (paused) {
+        *CONS32_IRQ_ENABLE |= IRQ_INPUT;
+        paused = false;
     }
 }
 
-/* The FIFO interrupt, from the interrupt handler. A level source: acknowledging it while events
- * remain leaves it pending, so the handler runs again for the rest. */
+/* The FIFO interrupt, from the interrupt handler. */
 void input_interrupt(void)
 {
     drain();
     *CONS32_IRQ_ACK = IRQ_INPUT;
+}
+
+/* Unmasks the FIFO's interrupt after a drain paused it, from the timer tick and the idle task,
+ * both of which run after interrupts were on: the next drain is served as the handler or the
+ * lock ends. Returns whether it did. Called with the lock held. */
+bool input_resume(void)
+{
+    if (!paused) {
+        return false;
+    }
+    *CONS32_IRQ_ENABLE |= IRQ_INPUT;
+    paused = false;
+    return true;
+}
+
+/* Drains the FIFO for a reading call until the caller's console has what it asks for or the FIFO
+ * is empty, a drain at a time with an interrupt window between (kernel_window). A FIFO's worth of
+ * drains bounds the loop. Returns whether the console is ready. */
+static bool drain_ready(int32_t task, bool characters)
+{
+    uint32_t step;
+
+    for (step = 0; step <= FIFO_CAPACITY / DRAIN_STEP; step++) {
+        drain();
+        if (input_ready(vcon_caller()->id, task, characters)) {
+            return true;
+        }
+        if (*CONS32_INPUT_COUNT == 0) {
+            return false;
+        }
+        kernel_window();
+    }
+    return false;
 }
 
 /* Routes the input of the caller's console to task id, a live task other than the idle task.
@@ -159,7 +204,7 @@ static int32_t next_event(bool characters)
         kernel_unlock();
         return KERR_INVALID;
     }
-    drain();
+    drain_ready(id, characters);
     for (;;) {
         console = vcon_caller()->id;
         if (input_ready(console, id, characters)) {
@@ -206,8 +251,7 @@ bool KeyAvail(void)
         return pipe_ready();
     }
     kernel_lock();
-    drain();
-    available = input_ready(vcon_caller()->id, TaskId(), true);
+    available = drain_ready(TaskId(), true);
     kernel_unlock();
     return available;
 }
@@ -222,8 +266,7 @@ bool EventAvail(void)
         return pipe_ready();
     }
     kernel_lock();
-    drain();
-    available = input_ready(vcon_caller()->id, TaskId(), false);
+    available = drain_ready(TaskId(), false);
     kernel_unlock();
     return available;
 }

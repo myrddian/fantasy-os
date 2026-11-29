@@ -15,7 +15,8 @@
  * ConCreatePixels also makes and frees the largest pixel console, then (phase 28) kills a task
  * that holds a freed one's surface, then (phase 29) lets a task trap. One that exports GraphicsLend
  * runs the lending phases of console_bench_hold.c, then the console switching phases of
- * console_bench_switch.c. The chained-span phases 30 to 34 are console_bench_chain.c's. */
+ * console_bench_switch.c. The chained-span phases 30 to 36 are console_bench_chain.c's, and the
+ * input FIFO phases 37 to 39 console_bench_input.c's. */
 
 #define PHASE ((volatile uint32_t *)0x1100u)
 #define PASSED 0x600Du
@@ -276,6 +277,7 @@ void KernelMain(void)
     }
     if (bench_export("GraphicsLend") != NULL) {
         bench_switch_text_only(ConCreate(0, 0));
+        bench_input_text_only();
         bench_hold();
         bench_switch();
         bench_scene();

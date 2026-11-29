@@ -25,6 +25,7 @@ int32_t vcon_repaint_row = CONS32_TEXT_ROWS;
 int32_t vcon_view_top;
 static VConsole *shown;  /* NULL only before the first vcon_show */
 static bool view_bottom; /* shown by a console key, so its bottom rows are on the screen */
+static int32_t unshown_id; /* a console a key's show stopped showing, whose entry waits, or 0 */
 
 static uint32_t *screen_row(int32_t y)
 {
@@ -135,16 +136,23 @@ void vcon_view_fit(void)
 
 /* Makes console c the shown one, its bottom rows on the screen when bottom is set, and asks for a
  * repaint of the whole screen from it. A console shown again, as a console key over its own
- * graphics owner shows it, updates its record entry once. */
-static void show(VConsole *c, bool bottom)
+ * graphics owner shows it, updates its record entry once. The old console stops writing through
+ * to the screen at once; its aim and record entry follow at once too, or, when later is set, at
+ * vcon_show_finish, a tick later. */
+static void show(VConsole *c, bool bottom, bool later)
 {
     VConsole *old = shown;
 
     vcon_repaint();
     if (old != NULL && old != c) {
         old->shown = false;
-        vcon_aim(old);
-        con_record_update(old->id);
+        old->screen_end = 0; /* what vcon_aim would set for a console not shown */
+        if (later) {
+            unshown_id = old->id;
+        } else {
+            vcon_aim(old);
+            con_record_update(old->id);
+        }
     }
     shown = c;
     view_bottom = bottom;
@@ -157,12 +165,31 @@ static void show(VConsole *c, bool bottom)
 
 void vcon_show(VConsole *c)
 {
-    show(c, false);
+    show(c, false, false);
 }
 
-/* A console key's show (console_switch.c): a console larger than 80 x 30 shows its bottom-left
- * 80 x 30, where its newest output is. */
-void vcon_show_bottom(VConsole *c)
+/* A console key's show (console_switch.c), from the timer tick: a console larger than 80 x 30
+ * shows its bottom-left 80 x 30, where its newest output is, when bottom is set. The old console's
+ * aim and record entry wait for the next tick (vcon_show_finish), so no tick does both consoles'
+ * (ruling G1-R28): until then the old console's entry still reads as shown. */
+void vcon_show_key(VConsole *c, bool bottom)
 {
-    show(c, true);
+    show(c, bottom, true);
+}
+
+bool vcon_show_finish(void)
+{
+    int32_t id = unshown_id;
+    VConsole *c;
+
+    if (id == 0) {
+        return false;
+    }
+    unshown_id = 0;
+    c = vcon_get(id);
+    if (c != NULL) {
+        vcon_aim(c);
+    }
+    con_record_update(id); /* the console's state now, whatever happened to it since */
+    return true;
 }

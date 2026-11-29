@@ -6,7 +6,9 @@
 # go in as raw events with input_push. Ctrl+Alt+F1 shows SHELL in raster 0 text mode, where ps
 # lists the thread. Ctrl+Alt+F2 shows the thread's console, on which it says that it saw text
 # mode while it ran. Ctrl+Alt+F12 gives it its display back, which it checks, and shows its
-# console. Back on console 1, kill ends it and the console's display comes back.
+# console. Back on console 1, kill ends it and the console's display comes back. Last, a line of
+# 32 characters, Enter included, fills the input FIFO at once: the kernel drains it 4 events at a
+# time (ruling G1-R28), and SHELL gets every character in order.
 set -eu
 
 mcp=$1
@@ -62,6 +64,7 @@ call video_inspect
 console_key "$F1"
 cmd 'kill 4'
 call video_inspect
+cmd 'abcdefghijklmnopqrstuvwxyz01234'
 finish
 
 expect 1 '/> run /BIN/TST/GFXCON &' 'any(.[]; endswith("GFXCON console 2 task 4"))'
@@ -74,4 +77,5 @@ expect 5 'GFXCON text shown' '.[0] == "GFXCON back, display 1 ran 1"'
 [ "$(width 3)" = 1024 ] || fail "Ctrl+Alt+F12 did not give raster 1 back: width $(width 3)"
 expect 6 '/> kill 4' '.[0] == "killed task 4" and any(.[]; endswith("GFXCON ended"))'
 [ "$(width 4)" = 640 ] || fail "the console's display did not come back: width $(width 4)"
+expect 7 '/> abcdefghijklmnopqrstuvwxyz01234' 'any(.[]; startswith("/>"))'
 echo "console switch: text consoles and the graphics console passed"

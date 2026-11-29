@@ -124,6 +124,7 @@ static const KTest tests[] = {
     { "hold_worker_trap", &test_hold_worker_trap },
     { "trap_line_trap", &test_trap_line_trap },
     { "trap_end_interrupts", &test_trap_end_interrupts },
+    { "trap_line_killed", &test_trap_line_killed },
     { "palette_set", &test_palette_set },
     { "con_record_entries", &test_con_record_entries },
     { "con_record_request", &test_con_record_request },

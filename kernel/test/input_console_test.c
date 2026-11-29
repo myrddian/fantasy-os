@@ -187,9 +187,9 @@ bool test_input_shown_console(void)
     return shows_system();
 }
 
-/* Ctrl+Alt+F1 shows the system console and repaints the screen from it. The F1 press and its
- * release reach no queue; the modifier keys reach the shown console's queue, as an F1 alone
- * does. */
+/* Ctrl+Alt+F1 shows the system console at the next tick and repaints the screen from it. The F1
+ * press and its release reach no queue; the modifier keys reach the shown console's queue, as an
+ * F1 alone does, and those after the press the system console's, before the tick shows it. */
 bool test_input_rescue_key(void)
 {
     VConsole *second = open_second();
@@ -208,9 +208,11 @@ bool test_input_rescue_key(void)
     put(KEY(SCANCODE_LALT, true));
     CHECK(vcon_shown() == second->id && pending(second->id) == 4u);
     put(KEY(SCANCODE_F1, true));
-    CHECK(shows_system() && !second->shown && pending(second->id) == 4u);
     put(KEY(SCANCODE_F1, false));
     put(KEY(SCANCODE_LALT, false));
+    CHECK(vcon_shown() == second->id && pending(second->id) == 4u);
+    TaskSleep(30); /* the tick that shows, and the one that finishes the second console */
+    CHECK(shows_system() && !second->shown && pending(second->id) == 4u);
     put(KEY(SCANCODE_LCTRL, false));
     CHECK((uint32_t)GetEvent() == KEY(SCANCODE_LALT, false));
     CHECK((uint32_t)GetEvent() == KEY(SCANCODE_LCTRL, false) && !EventAvail());

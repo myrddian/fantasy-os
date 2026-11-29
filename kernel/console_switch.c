@@ -150,16 +150,23 @@ static void show_later(int32_t id, bool bottom, Task *owner)
 }
 
 /* Shows console id, if it still exists, its bottom rows when bottom is set; a console shown
- * already is left as it is unless its view changes. */
+ * already is left as it is unless its view changes. The console it replaces is finished at the
+ * next tick (vcon_show_key). */
 static void show_console(int32_t id, bool bottom)
 {
     VConsole *c = vcon_get(id);
 
-    if (c != NULL && bottom) {
-        vcon_show_bottom(c);
-    } else if (c != NULL && !c->shown) {
-        vcon_show(c);
+    if (c != NULL && (bottom || !c->shown)) {
+        vcon_show_key(c, bottom);
     }
+}
+
+int32_t console_switch_input(void)
+{
+    if (show_id != 0 && show_owner == NULL && vcon_get(show_id) != NULL) {
+        return show_id;
+    }
+    return vcon_shown();
 }
 
 /* Enters text mode for the pending key once nothing the owner started can still refuse RASTER:
@@ -182,28 +189,33 @@ static void enter_pending(void)
     }
 }
 
-/* From the timer tick: one step of a key over graphics. */
+/* From the timer tick: one step of a key, the last show's old console first. A bottom view over a
+ * graphics owner needs text mode entered; with no owner the screen is in text mode already. */
 void console_switch_tick(void)
 {
+    if (vcon_show_finish()) {
+        return;
+    }
     if (pending != 0) {
         enter_pending();
     } else if (show_id != 0) {
         int32_t id = show_id;
 
         show_id = 0;
-        if (graphics_owner() == show_owner && (!show_bottom || kept.kept)) {
+        if (graphics_owner() == show_owner && (!show_bottom || kept.kept || show_owner == NULL)) {
             show_console(id, show_bottom);
         }
     }
 }
 
-/* Ctrl+Alt+F1 to F9: shows console id. Without a graphics owner that is all, at once, as the
- * rescue key always did. With text already shown over the owner the next tick shows it. Over a
- * graphics owner's display the key ends the owner's graphics sequencer jobs, as a borrow does, so
- * none can refuse RASTER, and refuses it new ones until Ctrl+Alt+F12 (ruling G1-R20); the timer
- * tick then enters text mode, as soon as the ended jobs have drained, and the tick after shows
- * the console. A console that does not exist, or a display that is changing hands, leaves
- * everything as it is. */
+/* Ctrl+Alt+F1 to F9: shows console id. Without a graphics owner that is all, at the next tick, as
+ * over graphics, so no input interrupt does a show (ruling G1-R28); meanwhile the FIFO's events
+ * go to that console (console_switch_input), as when the key showed it at once. With text already
+ * shown over the owner the next tick shows it. Over a graphics owner's display the key ends the
+ * owner's graphics sequencer jobs, as a borrow does, so none can refuse RASTER, and refuses it
+ * new ones until Ctrl+Alt+F12 (ruling G1-R20); the timer tick then enters text mode, as soon as
+ * the ended jobs have drained, and the tick after shows the console. A console that does not
+ * exist, or a display that is changing hands, leaves everything as it is. */
 static void show_text(int32_t id)
 {
     Task *owner = graphics_owner();
@@ -212,8 +224,7 @@ static void show_text(int32_t id)
         return;
     }
     if (owner == NULL) {
-        show_id = 0;
-        show_console(id, true);
+        show_later(id, true, NULL);
         return;
     }
     if (kept.kept) {

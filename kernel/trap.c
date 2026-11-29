@@ -195,6 +195,14 @@ static void recover(Task *task)
 void (*trap_line_hook)(void);
 static bool printing[TASK_CAPACITY];
 
+/* Forgets that task prints its TRAP line, from trap_task_release: a task killed in its line, or
+ * held by F12 there and killed, ends by task_end and not end_quietly, and the next task in its
+ * slot must not skip its own line. */
+void trap_line_release(const Task *task)
+{
+    printing[task->entry->id] = false;
+}
+
 /* The trapped task's end, with no line, which may open windows. Called without the lock. */
 static void end_quietly(void)
 {

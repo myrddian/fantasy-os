@@ -277,6 +277,7 @@ bool task_blocked(const Task *task);
  * (input.h). */
 void input_init(void);
 void input_interrupt(void);
+bool input_resume(void);
 void input_set_home(int32_t id);
 void input_queue_put(uint32_t event);
 void sound_task_end(Task *task);
@@ -310,6 +311,7 @@ extern uint32_t kernel_crash_record[CRASH_RECORD_WORDS];
 void trap_init(void);
 void KernelTrap(void);
 void trap_task_release(Task *task);
+void trap_line_release(const Task *task);
 #if __CONS32_PROFILE__
 bool trap_guard_device_matches(const Task *task, uint32_t address, uint32_t kind);
 #endif

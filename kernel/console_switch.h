@@ -21,8 +21,14 @@ bool console_switch_leave(void);
  * display, or a key waits for its ended jobs to drain (ruling G1-R20). */
 bool console_switch_holds_jobs(void);
 
-/* From the timer tick: finishes a key that waited for the owner's ended jobs to drain. */
+/* From the timer tick: a key's next step, one a tick: the old console of the last show, text
+ * mode once the owner's ended jobs have drained, or the show. */
 void console_switch_tick(void);
+
+/* The console the input FIFO's events go to: the one a key with no graphics owner shows at the
+ * next tick, so the events after the key reach it as they did when the key showed it at once, or
+ * else the shown one. */
+int32_t console_switch_input(void);
 
 /* Forgets the kept display when its owner ends: the release then writes the next display, and
  * the text palette stays. */

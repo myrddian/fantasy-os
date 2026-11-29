@@ -61,6 +61,77 @@ bool test_trap_end_interrupts(void)
     return id > 0 && TaskWait(id) == -1 && ticked && trap_line_hook == NULL;
 }
 
+static volatile int32_t in_line, line_ran;
+
+/* Sleeps in the TRAP line, as a line to a full pipe blocks, until the task is killed. */
+static void blocking_line(void)
+{
+    in_line = (int32_t)sched_current()->entry->id;
+    TaskSleep(100000);
+}
+
+static void recording_line(void)
+{
+    line_ran = (int32_t)sched_current()->entry->id;
+}
+
+static void quick(void)
+{
+}
+
+/* Whether the next spawn takes slot target, as free_id picks it after slot last. */
+static bool next_slot_is(uint32_t last, uint32_t target)
+{
+    for (uint32_t step = 1; step <= TASK_CAPACITY; step++) {
+        uint32_t id = (last + step) % TASK_CAPACITY;
+
+        if (id != 0 && kernel_task_table[id].state == TASK_FREE) {
+            return id == target;
+        }
+    }
+    return false;
+}
+
+/* Kills a trapper in its TRAP line, then spawns tasks until a trapper lands in its slot. */
+static bool kill_in_line_then_reuse(void)
+{
+    int32_t first;
+    int32_t last;
+    int32_t second = 0;
+
+    trap_line_hook = &blocking_line;
+    first = TaskSpawnFn(&trapper, "trapper", TASK_INTERACTIVE, 1);
+    for (uint32_t i = 0; i < 100 && in_line == 0; i++) {
+        TaskSleep(10);
+    }
+    trap_line_hook = &recording_line;
+    CHECK(first > 0 && in_line == first && TaskKill(first) == 0 && TaskWait(first) == -1);
+    last = first;
+    for (uint32_t i = 0; i < 2 * TASK_CAPACITY && second == 0; i++) {
+        if (next_slot_is((uint32_t)last, (uint32_t)first)) {
+            second = TaskSpawnFn(&trapper, "trapper", TASK_INTERACTIVE, 1);
+        } else {
+            last = TaskSpawnFn(&quick, "quick", TASK_INTERACTIVE, 1);
+            CHECK(last > 0 && TaskWait(last) == 0);
+        }
+    }
+    CHECK(second == first && TaskWait(second) == -1);
+    return line_ran == first;
+}
+
+/* N1: a task killed while it prints its TRAP line leaves no mark on its slot, so the next task
+ * there that traps prints its own line rather than ending quietly. */
+bool test_trap_line_killed(void)
+{
+    bool ok;
+
+    in_line = 0;
+    line_ran = 0;
+    ok = kill_in_line_then_reuse();
+    trap_line_hook = NULL;
+    return ok;
+}
+
 static volatile int32_t worker_gone, slot_free, hold_dropped, key_inert, child_code, remade;
 
 /* Ends HOLD as its trap would, inside the lock that pressed the hold key, so its hold is still to

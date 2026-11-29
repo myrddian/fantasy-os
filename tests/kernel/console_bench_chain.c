@@ -18,7 +18,12 @@
  *   that follows it. Each borrow comes while text is shown over the lender, the longest step, which
  *   writes the lender's display back. A borrow forgets any console key's later step (console_switch_leave), so no
  *   tick after it can show a console; the tick repaints the first row of the borrower's console,
- *   which the borrow showed. */
+ *   which the borrow showed.
+ * - 35: the Print line with a tick that shows a different console (ruling G1-R28): the key
+ *   alternates Ctrl+Alt+F1 and Ctrl+Alt+F(n), n a second console, so every tick that lands shows
+ *   the console the line writes, or takes it off the screen.
+ * - 36: the same, with the tick after the show landed instead, which finishes the console the
+ *   show replaced (vcon_show_finish). */
 
 #define SWEEP_STEP 250u    /* clocks between two calls' tick points */
 #define PUTS_SPAN 10000u   /* a 40-character cons32_puts takes about 8,900 clocks */
@@ -55,17 +60,33 @@ static void tick_in(uint32_t clocks)
     }
 }
 
-/* Ctrl+Alt+F1 through the input routing, as the input interrupt pushes it. */
-static void key_f1(void)
+/* Ctrl+Alt+F(id) through the input routing, as the input interrupt pushes it. */
+static void key_console(int32_t id)
 {
+    uint32_t f = KEY_F1 + (uint32_t)id - 1u;
+
     kernel_lock();
     input_queue_put(KEY_PRESS | KEY_LCTRL);
     input_queue_put(KEY_PRESS | KEY_LALT);
-    input_queue_put(KEY_PRESS | KEY_F1);
-    input_queue_put(KEY_RELEASE | KEY_F1);
+    input_queue_put(KEY_PRESS | f);
+    input_queue_put(KEY_RELEASE | f);
     input_queue_put(KEY_RELEASE | KEY_LALT);
     input_queue_put(KEY_RELEASE | KEY_LCTRL);
     kernel_unlock();
+}
+
+static void key_f1(void)
+{
+    key_console(1);
+}
+
+/* Waits, interrupts on, until a tick has come. */
+static void next_tick(void)
+{
+    uint32_t now = TimeMs();
+
+    while (TimeMs() == now) {
+    }
 }
 
 static void call(bool print, uint32_t i)
@@ -78,8 +99,9 @@ static void call(bool print, uint32_t i)
 }
 
 /* One phase: a call for each tick point from 0 to span, a step apart, after a console key when
- * show is set. A repaint the call left is finished between calls. */
-static void sweep(uint32_t phase, bool print, bool show)
+ * keys[0] is set, Ctrl+Alt+F(keys[i % 2]) for call i, and with that key's first tick let by
+ * first when after is set. A repaint the call left is finished between calls. */
+static void sweep(uint32_t phase, bool print, const int32_t keys[2], bool after)
 {
     uint32_t step = print ? PRINT_STEP : SWEEP_STEP;
     uint32_t span = print ? PRINT_SPAN : PUTS_SPAN;
@@ -88,8 +110,12 @@ static void sweep(uint32_t phase, bool print, bool show)
         if (!print) {
             ConGoto(0, 0); /* no puts scrolls */
         }
-        if (show) {
-            key_f1();
+        if (keys[0] != 0) {
+            next_tick(); /* the last show's second tick (vcon_show_finish) is not the one landed */
+            key_console(keys[i % 2u]);
+        }
+        if (after) {
+            next_tick(); /* the show; the tick that lands is the one after it */
         }
         bench_phase(phase);
         tick_in(at);
@@ -143,16 +169,39 @@ static void find_exports(void)
 /* Phases 30 and 31, on the system console, shown, with no graphics owner. */
 void bench_chain_plain(void)
 {
+    static const int32_t none[2] = {0, 0};
+
     find_exports();
     ConClear();
-    sweep(30, false, false);
+    sweep(30, false, none, false);
     ConGoto(0, 29);
-    sweep(31, true, false);
+    sweep(31, true, none, false);
 }
 
-/* Phases 32 to 34, while the bench task owns graphics in raster 1, on the system console. */
+/* Phases 35 and 36: the Print line while the key shows the system console and another in
+ * turn. */
+static void bench_other_console(void)
+{
+    int32_t other = ConCreate(0, 0);
+    int32_t keys[2] = {other, 1};
+
+    if (other <= 0 || other > 9) {
+        return;
+    }
+    ConGoto(0, 29);
+    sweep(35, true, keys, false);
+    sweep(36, true, keys, true);
+    key_f1();
+    TaskSleep(40);
+    vcon_settle();
+    ConFree(other);
+}
+
+/* Phases 32 to 36, while the bench task owns graphics in raster 1, on the system console. */
 void bench_chain_show(void)
 {
+    static const int32_t f1[2] = {1, 1};
+
     find_exports();
     if (acquire_fn == NULL || graphics_owner() != sched_current()) {
         return;
@@ -161,8 +210,10 @@ void bench_chain_show(void)
     TaskSleep(40);
     vcon_settle();
     ConClear();
-    sweep(32, false, true);
+    sweep(32, false, f1, false);
     ConGoto(0, 29);
-    sweep(33, true, true);
+    sweep(33, true, f1, false);
+    bench_other_console();
+    bench_input_graphics();
     bench_borrows();
 }

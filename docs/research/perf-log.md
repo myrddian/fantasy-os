@@ -895,3 +895,38 @@ as an input interrupt drains a FIFO holding them all, and the console shown in t
 tick that landed there by chance. The final build's layout puts no tick there (6,938); the chain
 is Task 6's key path, outside this wave, and is noted for later. Boot to the first phase is
 18,790,323 clocks against 18,503,317 at the merge, for the bench's new file.
+
+## 2026-11-30: GUI G1, the span fix of ruling G1-R28 (branch gui-g1)
+
+`make bench-console` on the fix, against 2bfb439 and the re-review's scratch phase 35. The bench
+host now also pushes real events into the input FIFO when the guest asks (a tagged count and an
+address in RAM), so phases 37 to 39 drain through the input interrupt, not a stand-in under one
+lock. Each phase lands a tick on purpose, as phases 30 to 34 do.
+
+| Phase | Masked max, before | Now |
+| --- | ---: | ---: |
+| Ctrl+Alt+F1, no graphics owner (25) | 6,938 (9,968 once) | 5,022 |
+| Print, console-show tick (33) | 7,885 | 8,064 |
+| Print, tick that shows another console (35, new) | 8,848 | 8,102 |
+| Print, the tick after that show (36, new) | — | 7,495 |
+| input FIFO full, 32 events (37, new) | about 22,000 | 6,945 |
+| six-key burst, no owner, tick landed (38, new) | 9,130 | 7,560 |
+| six-key burst over graphics, tick landed (39, new) | — | 5,901 |
+
+- **The show in two ticks.** A tick that shows a different console no longer aims the old one
+  and rewrites its record entry, about 860 clocks: it only takes it off the screen
+  (`screen_end` 0), and the next tick finishes it (`vcon_show_finish`), taking no other key step.
+  Phase 35 falls from 8,848 to 8,102, within 40 clocks of a show of the console already shown.
+  Phase 33 rose from 7,885 to 8,064: the tick now also checks for a paused FIFO and a show to
+  finish, and the layout moved.
+- **The input drain.** `IRET` sets IE before its boundary check, so a level source still pending
+  is entered again before any instruction runs with interrupts on (native-v2): splitting the
+  drain by count alone would not have broken the span. The drain now moves at most 4 events and,
+  if events remain, masks the FIFO's interrupt; the timer tick, the idle task and a drain that
+  empties the FIFO unmask it. A full FIFO is now 8 drains of about 3,000 clocks with interrupts on
+  between them; its longest span, 6,945, is a drain with a tick served as it ends.
+- **The rescue key with no owner** shows at the next tick, as over graphics, and the FIFO's events
+  after it are routed to the console it shows, so the key alone is 5,022.
+
+No phase passes the 8,295-clock limit; the longest is phase 35's 8,102. Boot to the first phase
+is 19,046,670 clocks against 18,790,323, for the bench's new file.

@@ -90,6 +90,8 @@ static void vertical_blank(uint8_t *state)
     }
 
     video_raster_vblank(state);
+    /* A queue waiting for this vertical blank starts after the flips (peripherals v11). */
+    video_blit_queue_vblank(state);
     video_write(state, VIDEO_FRAME, video_read(state, VIDEO_FRAME) + 1);
     irq_raise(state, IRQ_VBLANK);
 }

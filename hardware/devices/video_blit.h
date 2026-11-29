@@ -66,10 +66,6 @@ static inline uint32_t video_blit_source_width(const VideoBlit *blit)
     return blit->width;
 }
 
-static inline bool video_blit_busy(const uint8_t *state)
-{
-    return video_extension_read(state, VIDEO_BLIT_REMAINING) != 0;
-}
 
 /* The row width of a framebuffer surface, or 0 for a raw one. */
 uint32_t video_blit_raster_width(enum video_surface surface);
@@ -96,6 +92,29 @@ typedef struct {
  * extent pointer, it also writes the drawn pixels through the logic stage. */
 VideoLineCount video_blit_line_walk(const VideoBlit *blit, uint8_t *extent);
 uint64_t video_blit_start(uint8_t *state, uint32_t value);
+/* Admits an operation from the argument registers under the START rules, except the busy test,
+ * adding fetch_edges to its duration. Records and returns the result. */
+enum video_blit_result video_blit_issue(uint8_t *state, uint32_t operation, uint32_t fetch_edges);
 void video_blit_tick(uint8_t *state);
+
+/* The descriptor queue, peripherals v11. A descriptor is 12 words read in 48 edges. */
+#define VIDEO_BLIT_DESCRIPTOR_BYTES UINT32_C(48)
+#define VIDEO_BLIT_DESCRIPTOR_EDGES UINT32_C(48)
+/* The queue result for a descriptor that a register write would refuse. */
+#define VIDEO_BLIT_QUEUE_INVALID UINT32_C(7)
+/* The engine is in use: a blit counts down or a queue runs. SUBMIT and flips wait for it. */
+bool video_blit_busy(const uint8_t *state);
+/* BLIT_STATUS BUSY: the engine is in use or a queue waits for the vertical blank. */
+bool video_blit_status_busy(const uint8_t *state);
+bool video_blit_queue_address_valid(uint32_t address);
+uint64_t video_blit_queue_write(uint8_t *state, uint32_t address);
+/* Admits the next entry when a running queue has none in flight; called first in each tick. */
+void video_blit_queue_fetch(uint8_t *state);
+/* Counts a retired entry and ends the queue if it was the last. False outside a queue. */
+bool video_blit_queue_retire(uint8_t *state);
+void video_blit_queue_vblank(uint8_t *state);
+void video_blit_queue_release(uint8_t *state);
+bool video_blit_queue_status_valid(uint32_t value);
+bool video_blit_queue_valid(const uint8_t *state);
 
 #endif

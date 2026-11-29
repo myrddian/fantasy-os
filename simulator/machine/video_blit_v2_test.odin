@@ -260,7 +260,7 @@ blit_mode_register_values_and_refusals :: proc(t: ^testing.T) {
 
 	// The rest of the page is unmapped until its own task adds it.
 	unmapped := cpu.BUS_READY | cpu.BUS_ERROR
-	for offset in ([?]u32{0x108, 0x1fc, 0x200}) {
+	for offset in ([?]u32{0x114, 0x1fc, 0x200}) {
 		reply := cpu.cons32_devices_bus_profile(r.state, .Read, cpu.VIDEO_BASE + offset, 0, 15, cpu.BUS_PROFILE_V5_1)
 		testing.expect_value(t, reply, unmapped)
 	}

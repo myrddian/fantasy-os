@@ -159,3 +159,11 @@ The line operation (START 5, ADR 0031 §2). It adds a Bresenham stepper in its o
 **Video** (`make bench-video`), host nanoseconds: `compose_ns` 747,875, `copper_compose_ns` 765,208, `render_ns` 3,024,312, `blit_ns` 214,083 for 1,579,040 edges, `glyph_off_compose_ns` 749,437 and `glyph_on_compose_ns` 1,282,750. All are within the spread of the earlier entries. The bench has no line case yet. The 1,000-line case is left to Task 6, which owns the bench cases.
 
 After the Task 3 fix round (rulings B-R8 and B-R9: every Bresenham step walked, and raw line destinations), each bench was run on its own. **Emulator:** duel 39.63 MHz with p99 7.30 ms, panel 40.63 MHz with 6.78 ms. **Video:** `compose_ns` 770,083, `copper_compose_ns` 775,395, `render_ns` 3,109,354, `blit_ns` 215,250 for 1,579,040 edges, `glyph_off_compose_ns` 736,270 and `glyph_on_compose_ns` 1,276,291. All are within host spread. The bench still has no line case.
+
+## 2026-11-29: Blitter v2, after Task 4 (branch blitter-v2)
+
+The descriptor queue and its vertical-blank start (ADR 0031 §3). Each video tick now makes one status-word test before the Blitter countdown, and the vertical blank one more. Single STARTs keep their path, so no change is expected. Each bench was run on its own.
+
+**Emulator** (`make test-emulator-performance`). The first run gave a duel of 37.84 MHz (p99 7.54 ms) and a panel of 38.96 MHz (7.17 ms). A rerun gave a duel of 39.05 MHz with p99 frame work 7.29 ms and a panel of 39.54 MHz with 7.27 ms. Both runs are within host spread of the Task 3 entries (39.4–39.8 and 40.1–40.6), at the low end.
+
+**Video** (`make bench-video`), host nanoseconds: `compose_ns` 762,812, `copper_compose_ns` 778,187, `render_ns` 3,075,458, `blit_ns` 215,417 for 1,579,040 edges, `glyph_off_compose_ns` 752,583 and `glyph_on_compose_ns` 1,281,917. All are within the spread of the earlier entries. The bench has no queue case yet. The 200-icon queue case is left to Task 6, which owns the bench cases.

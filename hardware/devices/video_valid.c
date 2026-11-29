@@ -78,6 +78,13 @@ bool video_word_valid(enum video_word word, uint32_t value)
     case VIDEO_GLYPH_FONT:
     case VIDEO_DISPLAY_GLYPH_FONT:
         return value <= 0xfff;
+    case VIDEO_BLIT_QUEUE:
+    case VIDEO_BLIT_QUEUE_NEXT:
+        return value == 0 || video_blit_queue_address_valid(value);
+    case VIDEO_BLIT_QUEUE_CONTROL:
+        return value <= 1;
+    case VIDEO_BLIT_QUEUE_STATUS:
+        return video_blit_queue_status_valid(value);
     case VIDEO_BG0_SCROLL:
     case VIDEO_BG1_SCROLL:
     case VIDEO_BG1_PA:
@@ -200,23 +207,41 @@ static bool active_blit_valid(const uint8_t *state, uint32_t edges, uint32_t fro
     return video_blit_cost(&blit) == edges;
 }
 
-static bool blit_state_valid(const uint8_t *state, bool render_busy, uint32_t front)
+static bool active_words_zero(const uint8_t *state)
 {
-    uint32_t edges = video_extension_read(state, VIDEO_BLIT_EDGES);
-    uint32_t remaining = video_extension_read(state, VIDEO_BLIT_REMAINING);
-    if (video_extension_read(state, VIDEO_BLIT_RESULT) > VIDEO_BLIT_DESTINATION_SEALED ||
-        (edges != 0 && (edges < VIDEO_BLIT_MIN_EDGES || edges > VIDEO_BLIT_MAX_EDGES))) {
-        return false;
-    }
-    if (remaining != 0) {
-        return !render_busy && remaining <= edges && active_blit_valid(state, edges, front);
-    }
     for (uint32_t word = VIDEO_BLIT_ACTIVE_SRC; word <= VIDEO_BLIT_ACTIVE_COMMAND; word++) {
         if (video_extension_read(state, (enum video_extension_word)word) != 0) {
             return false;
         }
     }
     return true;
+}
+
+/* A queue entry's BLIT_EDGES includes its descriptor read, and an empty entry is that read alone,
+ * with no active operation (peripherals v11). */
+static bool blit_state_valid(const uint8_t *state, bool render_busy, uint32_t front)
+{
+    const uint32_t fetch = VIDEO_BLIT_DESCRIPTOR_EDGES;
+    uint32_t edges = video_extension_read(state, VIDEO_BLIT_EDGES);
+    uint32_t remaining = video_extension_read(state, VIDEO_BLIT_REMAINING);
+    bool queued = (video_read(state, VIDEO_BLIT_QUEUE_STATUS) & 1) != 0;
+    if (video_extension_read(state, VIDEO_BLIT_RESULT) > VIDEO_BLIT_DESTINATION_SEALED ||
+        (edges != 0 && (edges < VIDEO_BLIT_MIN_EDGES || edges > VIDEO_BLIT_MAX_EDGES + fetch))) {
+        return false;
+    }
+    if (remaining == 0) {
+        return active_words_zero(state);
+    }
+    if (render_busy || remaining > edges) {
+        return false;
+    }
+    if (!queued) {
+        return active_blit_valid(state, edges, front);
+    }
+    if (edges == fetch) {
+        return active_words_zero(state);
+    }
+    return edges > fetch && active_blit_valid(state, edges - fetch, front);
 }
 
 static bool extension_valid(const uint8_t *state, bool render_busy)
@@ -247,5 +272,5 @@ uint32_t video_valid(const uint8_t *state)
     bool countdown_valid =
         busy ? remaining != 0 && remaining <= video_read(state, VIDEO_RENDER_EDGES)
              : remaining == 0;
-    return countdown_valid && extension_valid(state, busy);
+    return countdown_valid && extension_valid(state, busy) && video_blit_queue_valid(state);
 }

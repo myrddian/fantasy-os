@@ -71,6 +71,11 @@ enum video_word {
     VIDEO_DISPLAY_GLYPH_ORIGIN,
     VIDEO_BLIT_MODE,
     VIDEO_BLIT_END_XY,
+    VIDEO_BLIT_QUEUE,
+    VIDEO_BLIT_QUEUE_CONTROL,
+    VIDEO_BLIT_QUEUE_STATUS,
+    /* The address of the next descriptor the queue reads, or 0. */
+    VIDEO_BLIT_QUEUE_NEXT,
 };
 
 /* The glyph plane as the scanout sees it for one frame, from the display copies. */

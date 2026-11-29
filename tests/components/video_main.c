@@ -13,6 +13,7 @@ void test_video_rotate(void);
 void test_video_priority(void);
 void test_video_budget(void);
 void test_video_valid(void);
+void test_video_queue_valid(void);
 void test_video_blit(void);
 void test_video_raster(void);
 
@@ -31,6 +32,7 @@ int main(void)
     test_video_priority();
     test_video_budget();
     test_video_valid();
+    test_video_queue_valid();
     test_video_blit();
     test_video_raster();
     puts("video tests passed");

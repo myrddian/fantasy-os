@@ -103,15 +103,20 @@ static void transfer(uint8_t *state, const VideoBlit *blit)
     }
 }
 
-static void admit(uint8_t *state, const VideoBlit *blit)
+/* A queue entry adds its descriptor read to the operation's edges (peripherals v11). */
+static void admit(uint8_t *state, const VideoBlit *blit, uint32_t fetch_edges)
 {
     uint32_t edges = video_blit_cost(blit);
-    video_extension_write(state, VIDEO_BLIT_EDGES, edges);
-    video_extension_write(state, VIDEO_BLIT_REMAINING, edges);
-    if (edges == 0) {
+    video_extension_write(state, VIDEO_BLIT_EDGES, edges + fetch_edges);
+    video_extension_write(state, VIDEO_BLIT_REMAINING, edges + fetch_edges);
+    if (edges + fetch_edges == 0) {
         /* An empty operation retires on its START edge. Nothing reads PENDING between this bus
          * transaction and the edge's video tick, so raising it here is the same as in the tick. */
         irq_raise(state, IRQ_BLIT);
+        return;
+    }
+    if (edges == 0) {
+        /* An empty queue entry only reads its descriptor and holds no locks. */
         return;
     }
 
@@ -140,46 +145,58 @@ static void admit(uint8_t *state, const VideoBlit *blit)
     }
 }
 
-uint64_t video_blit_start(uint8_t *state, uint32_t value)
+enum video_blit_result video_blit_issue(uint8_t *state, uint32_t operation, uint32_t fetch_edges)
 {
-    if (value < VIDEO_BLIT_COPY || value > VIDEO_BLIT_LINE) {
-        return BUS_REFUSAL(VALUE);
-    }
-
     uint32_t mode = video_read(state, VIDEO_BLIT_MODE);
     VideoBlit blit = {
-        .operation = (enum video_blit_operation)value,
+        .operation = (enum video_blit_operation)operation,
         .color = (uint8_t)video_extension_read(state, VIDEO_BLIT_COLOR),
         .mode = (uint8_t)(mode & 3),
         .background = (uint8_t)(mode >> 8),
         .transparent = (mode >> 16 & 1) != 0,
     };
     enum video_blit_result result;
-    if (video_blit_busy(state)) {
-        result = VIDEO_BLIT_ENGINE_BUSY;
-    } else if (video_read(state, VIDEO_STATE) == VIDEO_BUSY) {
+    if (video_read(state, VIDEO_STATE) == VIDEO_BUSY) {
         result = VIDEO_BLIT_RENDER_BUSY;
     } else {
         result = video_blit_resolve(state, &blit);
     }
     video_extension_write(state, VIDEO_BLIT_RESULT, result);
     if (result == VIDEO_BLIT_ACCEPTED) {
-        admit(state, &blit);
+        admit(state, &blit, fetch_edges);
+    }
+    return result;
+}
+
+uint64_t video_blit_start(uint8_t *state, uint32_t value)
+{
+    if (value < VIDEO_BLIT_COPY || value > VIDEO_BLIT_LINE) {
+        return BUS_REFUSAL(VALUE);
+    }
+    if (video_blit_status_busy(state)) {
+        video_extension_write(state, VIDEO_BLIT_RESULT, VIDEO_BLIT_ENGINE_BUSY);
+    } else {
+        video_blit_issue(state, value, 0);
     }
     return CONS32_BUS_READY;
 }
 
+/* A queue entry due on this edge is admitted first, so its admission edge counts toward it. */
 void video_blit_tick(uint8_t *state)
 {
+    video_blit_queue_fetch(state);
     uint32_t remaining = video_extension_read(state, VIDEO_BLIT_REMAINING);
     if (remaining == 0) {
         return;
     }
     video_extension_write(state, VIDEO_BLIT_REMAINING, remaining - 1);
     if (remaining == 1) {
-        irq_raise(state, IRQ_BLIT);
         for (uint32_t word = VIDEO_BLIT_ACTIVE_SRC; word <= VIDEO_BLIT_ACTIVE_COMMAND; word++) {
             video_extension_write(state, (enum video_extension_word)word, 0);
+        }
+        /* Inside a queue, source 7 rises once, when the queue ends (ruling B-R3). */
+        if (!video_blit_queue_retire(state)) {
+            irq_raise(state, IRQ_BLIT);
         }
     }
 }

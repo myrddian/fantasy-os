@@ -25,7 +25,7 @@ static void video_valid_rejects_render_state(uint8_t *state)
         {VIDEO_BG0_CONTROL, 1 << 12},
         {VIDEO_BLIT_MODE, 4}, /* A reserved BLIT_MODE bit. */
         {VIDEO_BLIT_MODE, 1 << 17},
-        {(enum video_word)43, 1}, /* The first reserved word after BLIT_END_XY. */
+        {(enum video_word)47, 1}, /* The first reserved word after the queue words. */
         {VIDEO_DROPPED, 2},
     };
 
@@ -96,7 +96,7 @@ static void video_valid_checks_idle_extension(uint8_t *state)
         {VIDEO_BLIT_COLOR, 0x100},
         {VIDEO_BLIT_RESULT, 7},
         {VIDEO_BLIT_EDGES, 33},
-        {VIDEO_BLIT_EDGES, 2365473},
+        {VIDEO_BLIT_EDGES, 2365521}, /* The longest operation plus a descriptor read, plus 1. */
         {VIDEO_BLIT_REMAINING, 1},
         {VIDEO_BLIT_ACTIVE_SRC, 1},
         {VIDEO_EXTENSION_RESERVED, 1},

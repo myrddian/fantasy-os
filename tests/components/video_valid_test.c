@@ -25,7 +25,7 @@ static void video_valid_rejects_render_state(uint8_t *state)
         {VIDEO_BG0_CONTROL, 1 << 12},
         {VIDEO_BLIT_MODE, 4}, /* A reserved BLIT_MODE bit. */
         {VIDEO_BLIT_MODE, 1 << 17},
-        {(enum video_word)42, 1}, /* The first reserved word after BLIT_MODE. */
+        {(enum video_word)43, 1}, /* The first reserved word after BLIT_END_XY. */
         {VIDEO_DROPPED, 2},
     };
 
@@ -95,7 +95,7 @@ static void video_valid_checks_idle_extension(uint8_t *state)
         {VIDEO_BUFFER_PENDING, 2},
         {VIDEO_BLIT_COLOR, 0x100},
         {VIDEO_BLIT_RESULT, 7},
-        {VIDEO_BLIT_EDGES, 41},
+        {VIDEO_BLIT_EDGES, 33},
         {VIDEO_BLIT_EDGES, 2365473},
         {VIDEO_BLIT_REMAINING, 1},
         {VIDEO_BLIT_ACTIVE_SRC, 1},
@@ -174,6 +174,36 @@ static void video_valid_checks_active_blitter(uint8_t *state)
     assert(cons32_devices_valid(state) == 0);
 }
 
+/* A line from (0, 0) to (3, 0) on the 640 draw page: 4 pixels, 40 edges in replace mode. */
+static void video_valid_checks_active_line(uint8_t *state)
+{
+    static const BadExtensionWord invalid[] = {
+        {VIDEO_BLIT_ACTIVE_SRC, VIDEO_SURFACE_SCRATCH},
+        {VIDEO_BLIT_ACTIVE_SRC_STRIDE, 4},          /* 5 pixels. */
+        {VIDEO_BLIT_ACTIVE_SRC_STRIDE, 0xffff0003}, /* To (3, -1): 2 pixels inside. */
+        {VIDEO_BLIT_ACTIVE_DST, VIDEO_SURFACE_SCRATCH},
+        {VIDEO_BLIT_ACTIVE_DST, VIDEO_SURFACE_640_PAGE1},
+        {VIDEO_BLIT_ACTIVE_DST_OFFSET, 1},
+        {VIDEO_BLIT_ACTIVE_DST_STRIDE, 1024},
+        {VIDEO_BLIT_ACTIVE_SIZE, 1},
+        {VIDEO_BLIT_ACTIVE_COMMAND, 0xaa15}, /* XOR costs 48. */
+        {VIDEO_BLIT_ACTIVE_COMMAND, 0x10aa05},
+    };
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
+    video_extension_write(state, VIDEO_BUFFER_FRONT, 1);
+    video_extension_write(state, VIDEO_BLIT_ACTIVE_DST, VIDEO_SURFACE_640_PAGE0);
+    video_extension_write(state, VIDEO_BLIT_ACTIVE_SRC_STRIDE, 3);
+    video_extension_write(state, VIDEO_BLIT_ACTIVE_DST_STRIDE, 640);
+    video_extension_write(state, VIDEO_BLIT_ACTIVE_COMMAND, 0xaa05);
+    video_extension_write(state, VIDEO_BLIT_EDGES, 40);
+    video_extension_write(state, VIDEO_BLIT_REMAINING, 39);
+    reject_extension_words(state, invalid, sizeof(invalid) / sizeof(invalid[0]));
+
+    video_extension_write(state, VIDEO_BLIT_ACTIVE_COMMAND, 0xaa15);
+    video_extension_write(state, VIDEO_BLIT_EDGES, 48);
+    assert(cons32_devices_valid(state) == 1);
+}
+
 static void video_valid_checks_blitter_overlap(uint8_t *state)
 {
     cons32_devices_reset(state, CONS32_RAM_BYTES);
@@ -201,6 +231,7 @@ void test_video_valid(void)
     video_valid_checks_idle_extension(state);
     video_valid_checks_effective_lists(state);
     video_valid_checks_active_blitter(state);
+    video_valid_checks_active_line(state);
     video_valid_checks_blitter_overlap(state);
     free(state);
 }

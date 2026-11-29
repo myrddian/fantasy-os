@@ -70,6 +70,7 @@ enum video_word {
     VIDEO_DISPLAY_GLYPH_FONT,
     VIDEO_DISPLAY_GLYPH_ORIGIN,
     VIDEO_BLIT_MODE,
+    VIDEO_BLIT_END_XY,
 };
 
 /* The glyph plane as the scanout sees it for one frame, from the display copies. */

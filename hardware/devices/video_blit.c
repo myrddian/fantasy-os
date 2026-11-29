@@ -16,8 +16,24 @@ static uint32_t operand_transfers(VideoBlitOperand operand, uint32_t width, uint
     return transfers;
 }
 
+/* A line has no rows and one destination transfer per drawn pixel. */
+static uint32_t line_cost(const VideoBlit *blit)
+{
+    uint32_t transfers = video_blit_line_walk(blit, NULL);
+    if (transfers == 0) {
+        return 0;
+    }
+    if (blit->mode != VIDEO_BLIT_LOGIC_REPLACE) {
+        transfers *= 2;
+    }
+    return 32 + 2 * transfers;
+}
+
 uint32_t video_blit_cost(const VideoBlit *blit)
 {
+    if (blit->operation == VIDEO_BLIT_LINE) {
+        return line_cost(blit);
+    }
     if (blit->width == 0 || blit->height == 0) {
         return 0;
     }
@@ -97,11 +113,15 @@ static void admit(uint8_t *state, const VideoBlit *blit)
         return;
     }
 
+    /* A line has no source, so its source offset and stride words keep its end points. */
+    bool line = blit->operation == VIDEO_BLIT_LINE;
     video_extension_write(state, VIDEO_BLIT_ACTIVE_SRC, blit->source.surface);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_DST, blit->destination.surface);
-    video_extension_write(state, VIDEO_BLIT_ACTIVE_SRC_OFFSET, blit->source.offset);
+    video_extension_write(state, VIDEO_BLIT_ACTIVE_SRC_OFFSET,
+                          line ? blit->line_start : blit->source.offset);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_DST_OFFSET, blit->destination.offset);
-    video_extension_write(state, VIDEO_BLIT_ACTIVE_SRC_STRIDE, blit->source.stride);
+    video_extension_write(state, VIDEO_BLIT_ACTIVE_SRC_STRIDE,
+                          line ? blit->line_end : blit->source.stride);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_DST_STRIDE, blit->destination.stride);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_SIZE, (blit->height << 16) | blit->width);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_COMMAND,
@@ -109,12 +129,17 @@ static void admit(uint8_t *state, const VideoBlit *blit)
                               ((uint32_t)blit->mode << 4) | (uint32_t)blit->operation);
 
     /* Operand locks and page selection hide the full reference-model result until retirement. */
-    transfer(state, blit);
+    if (line) {
+        uint8_t *page = state + video_surface_region(blit->destination.surface).offset;
+        video_blit_line_walk(blit, page);
+    } else {
+        transfer(state, blit);
+    }
 }
 
 uint64_t video_blit_start(uint8_t *state, uint32_t value)
 {
-    if (value < VIDEO_BLIT_COPY || value > VIDEO_BLIT_EXPAND) {
+    if (value < VIDEO_BLIT_COPY || value > VIDEO_BLIT_LINE) {
         return BUS_REFUSAL(VALUE);
     }
 

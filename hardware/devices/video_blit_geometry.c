@@ -7,7 +7,7 @@ typedef struct {
     uint32_t xy;
 } BlitInput;
 
-static uint32_t raster_width(enum video_surface surface)
+uint32_t video_blit_raster_width(enum video_surface surface)
 {
     if (surface >= VIDEO_SURFACE_640_DIRECT && surface <= VIDEO_SURFACE_640_PAGE1) {
         return CONS32_SCREEN_WIDTH;
@@ -31,7 +31,7 @@ bool video_blit_operand_fits(VideoBlitOperand operand, uint32_t width, uint32_t 
         return false;
     }
 
-    uint32_t row_width = raster_width(operand.surface);
+    uint32_t row_width = video_blit_raster_width(operand.surface);
     if (row_width &&
         (operand.stride != row_width || operand.offset % row_width + width > row_width)) {
         return false;
@@ -69,7 +69,7 @@ static BlitInput read_input(const uint8_t *state, bool destination)
 
 static bool input_format_valid(BlitInput input, uint32_t width)
 {
-    if (raster_width(input.operand.surface)) {
+    if (video_blit_raster_width(input.operand.surface)) {
         return input.operand.offset == 0 && input.operand.stride == 0;
     }
     return input.xy == 0 && input.operand.stride >= width;
@@ -77,7 +77,7 @@ static bool input_format_valid(BlitInput input, uint32_t width)
 
 static Video_Box clip_operand(Video_Box box, BlitInput input)
 {
-    uint32_t width = raster_width(input.operand.surface);
+    uint32_t width = video_blit_raster_width(input.operand.surface);
     if (width == 0) {
         return box;
     }
@@ -90,7 +90,7 @@ static Video_Box clip_operand(Video_Box box, BlitInput input)
 
 static bool resolve_operand(BlitInput input, Video_Box box, VideoBlitOperand *resolved)
 {
-    uint32_t stride = raster_width(input.operand.surface);
+    uint32_t stride = video_blit_raster_width(input.operand.surface);
     int32_t x = box.left;
     int32_t y = box.top;
     if (stride == 0) {
@@ -112,7 +112,7 @@ static bool resolve_operand(BlitInput input, Video_Box box, VideoBlitOperand *re
 static bool destination_sealed(const uint8_t *state, enum video_surface surface)
 {
     uint32_t pending = video_extension_read(state, VIDEO_BUFFER_PENDING);
-    uint32_t width = raster_width(surface);
+    uint32_t width = video_blit_raster_width(surface);
     if (width == 0) {
         return false;
     }
@@ -133,8 +133,34 @@ static bool resolve_source(BlitInput input, Video_Box box, VideoBlit *blit)
     return resolve_operand(input, bytes, &blit->source);
 }
 
+/* A line's destination is a draw page addressed as a framebuffer operand. The source registers and
+ * BLIT_SIZE are ignored, and a line cannot overlap anything. */
+static enum video_blit_result resolve_line(const uint8_t *state, VideoBlit *blit)
+{
+    BlitInput destination = read_input(state, true);
+    enum video_surface surface = destination.operand.surface;
+    uint32_t width = video_blit_raster_width(surface);
+    if (width == 0 || surface == VIDEO_SURFACE_640_DIRECT || surface == VIDEO_SURFACE_1024_DIRECT) {
+        return VIDEO_BLIT_INVALID_SURFACE;
+    }
+    if (destination.operand.offset != 0 || destination.operand.stride != 0) {
+        return VIDEO_BLIT_INVALID_GEOMETRY;
+    }
+
+    blit->destination = (VideoBlitOperand){surface, 0, width};
+    blit->line_start = destination.xy;
+    blit->line_end = video_read(state, VIDEO_BLIT_END_XY);
+    if (destination_sealed(state, surface)) {
+        return VIDEO_BLIT_DESTINATION_SEALED;
+    }
+    return VIDEO_BLIT_ACCEPTED;
+}
+
 enum video_blit_result video_blit_resolve(const uint8_t *state, VideoBlit *blit)
 {
+    if (blit->operation == VIDEO_BLIT_LINE) {
+        return resolve_line(state, blit);
+    }
     bool copy = blit->operation != VIDEO_BLIT_FILL;
     BlitInput source = {0};
     if (copy) {
@@ -144,7 +170,7 @@ enum video_blit_result video_blit_resolve(const uint8_t *state, VideoBlit *blit)
     enum video_surface surface = destination.operand.surface;
     bool expand = blit->operation == VIDEO_BLIT_EXPAND;
     if ((copy && source.operand.surface == VIDEO_SURFACE_NONE) ||
-        (expand && raster_width(source.operand.surface)) || surface == VIDEO_SURFACE_NONE ||
+        (expand && video_blit_raster_width(source.operand.surface)) || surface == VIDEO_SURFACE_NONE ||
         surface == VIDEO_SURFACE_640_DIRECT || surface == VIDEO_SURFACE_1024_DIRECT) {
         return VIDEO_BLIT_INVALID_SURFACE;
     }

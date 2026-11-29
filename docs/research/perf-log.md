@@ -149,3 +149,11 @@ The expand operation (START 4, ADR 0031 §2). It adds a bit-select row loop in i
 **Emulator** (`make test-emulator-performance`), one run: duel 39.43 MHz with p99 frame work 7.25 ms, panel 40.10 MHz with 6.91 ms. Both equal the Task 1 entry.
 
 **Video** (`make bench-video`), host nanoseconds: `compose_ns` 745,417, `copper_compose_ns` 771,187, `render_ns` 3,024,896, `blit_ns` 214,875 for 1,579,040 edges, `glyph_off_compose_ns` 745,125 and `glyph_on_compose_ns` 1,361,854. All are within the spread of the Task 1 entry. The bench's blit is a replace-mode key copy, so it does not exercise expand. A full-page expand case is left to Task 6, which owns the bench cases.
+
+## 2026-11-29: Blitter v2, after Task 3 (branch blitter-v2)
+
+The line operation (START 5, ADR 0031 §2). It adds a Bresenham stepper in its own file and a branch at admission and in the cost. Copy, fill, key copy and expand keep their paths, so no change is expected. Each bench was run on its own.
+
+**Emulator** (`make test-emulator-performance`), one run: duel 39.80 MHz with p99 frame work 7.10 ms, panel 40.32 MHz with 7.11 ms. Both are within the spread of the Task 2 entry.
+
+**Video** (`make bench-video`), host nanoseconds: `compose_ns` 747,875, `copper_compose_ns` 765,208, `render_ns` 3,024,312, `blit_ns` 214,083 for 1,579,040 edges, `glyph_off_compose_ns` 749,437 and `glyph_on_compose_ns` 1,282,750. All are within the spread of the earlier entries. The bench has no line case yet. The 1,000-line case is left to Task 6, which owns the bench cases.

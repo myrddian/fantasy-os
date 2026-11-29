@@ -58,7 +58,7 @@ static void rejected_geometry_and_noop(uint8_t *state)
     expect_word(state, TILE, 0xfe);
 
     assert(vwrite(state, REG_BLIT_START, 0) == BUS_FAILURE);
-    assert(vwrite(state, REG_BLIT_START, 5) == BUS_FAILURE); /* 4 is expand since v11 */
+    assert(vwrite(state, REG_BLIT_START, 6) == BUS_FAILURE); /* 4 expand and 5 line since v11 */
     assert(vread(state, REG_BLIT_START) == BUS_FAILURE);
     expect_word(state, REG_BLIT_STATUS, 0);
     set_blit_destination(state, FB_640, 0, 0);

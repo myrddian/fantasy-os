@@ -239,8 +239,8 @@ expand_refuses_bad_operands :: proc(t: ^testing.T) {
 	// Disjoint intervals on one surface are accepted.
 	result, _ = start_expand(t, state, Expand{SIGNAL_SCRATCH, 1, SIGNAL_SCRATCH + 4096, 0, 8, 8, 1, 1})
 	testing.expect_value(t, result, u32(0))
-	// START 5 remains refused until the line operation exists.
+	// START 6 is refused: 5 is the line operation.
 	address := u32(cpu.VIDEO_BASE + 0x0c4)
-	reply := cpu.cons32_devices_bus_profile(state, .Write, address, 5, 15, cpu.BUS_PROFILE_V5_1)
+	reply := cpu.cons32_devices_bus_profile(state, .Write, address, 6, 15, cpu.BUS_PROFILE_V5_1)
 	testing.expect(t, reply & cpu.BUS_REFUSED != 0)
 }

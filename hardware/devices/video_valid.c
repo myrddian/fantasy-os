@@ -96,6 +96,7 @@ bool video_word_valid(enum video_word word, uint32_t value)
     case VIDEO_PUBLISHED:
     case VIDEO_GLYPH_ORIGIN:
     case VIDEO_DISPLAY_GLYPH_ORIGIN:
+    case VIDEO_BLIT_END_XY:
         return true;
     }
     return value == 0;
@@ -130,6 +131,15 @@ static bool private_surface_is_draw_page(enum video_surface surface, uint32_t fr
     }
 }
 
+/* An active line keeps its end points in the source offset and stride words and has no size. */
+static bool active_line_valid(const VideoBlit *blit, uint32_t size, uint32_t front)
+{
+    uint32_t width = video_blit_raster_width(blit->destination.surface);
+    return blit->source.surface == VIDEO_SURFACE_NONE && width != 0 &&
+           private_surface_is_draw_page(blit->destination.surface, front) &&
+           blit->destination.offset == 0 && blit->destination.stride == width && size == 0;
+}
+
 static bool active_blit_valid(const uint8_t *state, uint32_t edges, uint32_t front)
 {
     uint32_t source = video_extension_read(state, VIDEO_BLIT_ACTIVE_SRC);
@@ -139,7 +149,7 @@ static bool active_blit_valid(const uint8_t *state, uint32_t edges, uint32_t fro
     if (source > VIDEO_SURFACE_SCRATCH || destination > VIDEO_SURFACE_SCRATCH ||
         destination == VIDEO_SURFACE_NONE || destination == VIDEO_SURFACE_640_DIRECT ||
         destination == VIDEO_SURFACE_1024_DIRECT || operation == 0 ||
-        operation > VIDEO_BLIT_EXPAND || (command & ~UINT32_C(0x7ff37))) {
+        operation > VIDEO_BLIT_LINE || (command & ~UINT32_C(0x7ff37))) {
         return false;
     }
 
@@ -161,6 +171,11 @@ static bool active_blit_valid(const uint8_t *state, uint32_t edges, uint32_t fro
         .mode = (command >> 4) & 3,
         .source_shift = (command >> 16) & 7,
     };
+    if (operation == VIDEO_BLIT_LINE) {
+        blit.line_start = blit.source.offset;
+        blit.line_end = blit.source.stride;
+        return active_line_valid(&blit, size, front) && video_blit_cost(&blit) == edges;
+    }
     if (!private_surface_is_draw_page(blit.source.surface, front) ||
         !private_surface_is_draw_page(blit.destination.surface, front) ||
         !video_blit_operand_fits(blit.destination, blit.width, blit.height)) {

@@ -5,29 +5,47 @@
  * accesses. Offsets with no entry are unmapped and answer ERROR in both profiles. */
 
 #define VIDEO_BLIT_MODE_REG UINT32_C(0x100)
+#define VIDEO_BLIT_END_XY_REG UINT32_C(0x104)
+
+static bool page2_word(uint32_t offset, enum video_word *word)
+{
+    switch (offset) {
+    case VIDEO_BLIT_MODE_REG:
+        *word = VIDEO_BLIT_MODE;
+        return true;
+    case VIDEO_BLIT_END_XY_REG:
+        *word = VIDEO_BLIT_END_XY;
+        return true;
+    default:
+        return false;
+    }
+}
 
 bool video_page2_mapped(uint32_t offset)
 {
-    return offset == VIDEO_BLIT_MODE_REG;
+    enum video_word word;
+    return page2_word(offset, &word);
 }
 
 bool video_page2_peek(const uint8_t *state, uint32_t offset, uint32_t *value)
 {
-    if (offset != VIDEO_BLIT_MODE_REG) {
+    enum video_word word;
+    if (!page2_word(offset, &word)) {
         return false;
     }
-    *value = video_read(state, VIDEO_BLIT_MODE);
+    *value = video_read(state, word);
     return true;
 }
 
 uint64_t video_page2_write(uint8_t *state, uint32_t offset, uint32_t value)
 {
-    if (offset != VIDEO_BLIT_MODE_REG) {
+    enum video_word word;
+    if (!page2_word(offset, &word)) {
         return BUS_FAILURE;
     }
-    if (!video_word_valid(VIDEO_BLIT_MODE, value)) {
+    if (!video_word_valid(word, value)) {
         return BUS_REFUSAL(VALUE);
     }
-    video_write(state, VIDEO_BLIT_MODE, value);
+    video_write(state, word, value);
     return CONS32_BUS_READY;
 }

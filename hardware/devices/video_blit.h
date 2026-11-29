@@ -8,6 +8,7 @@ enum video_blit_operation {
     VIDEO_BLIT_FILL,
     VIDEO_BLIT_COLOR_KEY,
     VIDEO_BLIT_EXPAND,
+    VIDEO_BLIT_LINE,
 };
 
 enum video_blit_result {
@@ -38,9 +39,13 @@ typedef struct {
     uint8_t source_shift;
     uint8_t background;
     bool transparent;
+    /* Line only: BLIT_DST_XY and BLIT_END_XY as admitted. */
+    uint32_t line_start;
+    uint32_t line_end;
 } VideoBlit;
 
-#define VIDEO_BLIT_MIN_EDGES UINT32_C(42)
+/* A one-pixel line in replace mode: 32 + 2 x 1. */
+#define VIDEO_BLIT_MIN_EDGES UINT32_C(34)
 /* A full 1024 x 768 copy in a logic mode: T = 3 x 393,216 half-word transfers, so
  * 32 + 8 x 768 + 2 x T edges. */
 #define VIDEO_BLIT_MAX_EDGES UINT32_C(2365472)
@@ -65,6 +70,8 @@ static inline bool video_blit_busy(const uint8_t *state)
     return video_extension_read(state, VIDEO_BLIT_REMAINING) != 0;
 }
 
+/* The row width of a framebuffer surface, or 0 for a raw one. */
+uint32_t video_blit_raster_width(enum video_surface surface);
 bool video_blit_operand_fits(VideoBlitOperand operand, uint32_t width, uint32_t height);
 bool video_blit_overlap(const VideoBlit *blit);
 /* Intersecting intervals that v5 refuses: unequal strides, or any stride for expand. */
@@ -78,6 +85,9 @@ void video_blit_logic_row(const VideoBlit *blit, uint8_t *destination, const uin
                           bool reverse);
 /* Expands one row of 1-bit source into destination bytes through the logic stage. */
 void video_blit_expand_row(const VideoBlit *blit, uint8_t *destination, const uint8_t *source);
+/* Steps the line and returns the number of pixels inside the page. With a page, it also writes
+ * them through the logic stage. */
+uint32_t video_blit_line_walk(const VideoBlit *blit, uint8_t *page);
 uint64_t video_blit_start(uint8_t *state, uint32_t value);
 void video_blit_tick(uint8_t *state);
 

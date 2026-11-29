@@ -46,11 +46,11 @@ BLIT_START keeps 1 copy, 2 fill and 3 colour-key copy, and adds two operations:
 - Every written byte goes through the BLIT_MODE logic with the byte already there. This applies to copy, fill, the written bytes of key copy and expand, and line pixels.
 - A mode other than replace reads each destination transfer first.
 
-**Operands, clipping, overlap and admission results** keep the v5 rules. Expand's source must be a raw operand: scratch, tile RAM or a map.
+**Operands, clipping, overlap and admission results** keep the v5 rules, with one exception (*ruling* B-R7): expand refuses any intersection of its source and destination on the same surface with result 5, whatever the strides, because one source byte writes eight destination bytes and no ordering rule can keep that exact. Expand's source must be a raw operand: scratch, tile RAM or a map. A line's destination must be a buffered draw page ([peripherals v11](../../spec/devices/mmio-v11.md#line)).
 
 **Timing** keeps `BLIT_EDGES = 32 + 8 × H + 2 × T`, with these additions:
-- **Expand** counts the source by its byte width, `ceil(W / 8)`, under the v5 transfer rule.
-- **Line** uses H = 0 and counts one destination transfer per drawn pixel.
+- **Expand** counts the source by its byte width under the v5 transfer rule. That width is exactly `ceil((s + W') / 8)`, where `W'` is the clipped width and `s` is the number of columns clipped from the left, modulo 8 (*ruling* B-R6). Unclipped it is `ceil(W / 8)`. See [peripherals v11](../../spec/devices/mmio-v11.md#expand).
+- **Line** uses H = 0 and counts one destination transfer per drawn pixel, so a line of P drawn pixels takes 32 + 2 × P edges in replace mode, and a fully clipped line is a zero-edge no-op. The exact steps are in [peripherals v11](../../spec/devices/mmio-v11.md#line).
 - **A logic mode other than replace** counts every destination transfer twice, once to read and once to write.
 
 ### 3. The queue

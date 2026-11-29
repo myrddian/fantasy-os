@@ -1,6 +1,6 @@
 # CONS-32 peripherals v11
 
-Peripherals v11 extends [v10](mmio-v10.md) with Blitter v2 ([ADR 0031](../../docs/adr/0031-blitter-v2.md)): a second video register page and destination logic modes. The expand operation (START 4) is defined below. Later tasks of the ADR add line, the queue, the Copper targets and raster regions to this document. This revision defines the register page, BLIT_MODE, the logic modes and expand, and everything else keeps its v10 contract, including every v5 Blitter rule that this document does not change.
+Peripherals v11 extends [v10](mmio-v10.md) with Blitter v2 ([ADR 0031](../../docs/adr/0031-blitter-v2.md)): a second video register page and destination logic modes. The expand operation (START 4) and the line operation (START 5) are defined below. Later tasks of the ADR add the queue, the Copper targets and raster regions to this document. This revision defines the register page, BLIT_MODE, BLIT_END_XY, the logic modes, expand and line, and everything else keeps its v10 contract, including every v5 Blitter rule that this document does not change.
 
 ## The register page
 
@@ -9,8 +9,9 @@ The video registers grow into `F005C100–F005C1FF`, because `F005C000–F005C0F
 | Offset | Name | Access | Reset | Meaning |
 | --- | --- | --- | --- | --- |
 | `100` | BLIT_MODE | R/W | 0 | See below |
+| `104` | BLIT_END_XY | R/W | 0 | Line end point: signed X in bits 15:0 and signed Y in bits 31:16. Every value is accepted |
 
-A read returns the value last written. The [Blitter](mmio-v5.md#blitter) reads BLIT_MODE at START and keeps the logic mode with the admitted operation, so a write while a blit runs affects only the next START.
+A read returns the value last written. The [Blitter](mmio-v5.md#blitter) reads BLIT_MODE and BLIT_END_XY at START and keeps what it needs with the admitted operation, so a write while a blit runs affects only the next START.
 
 ## BLIT_MODE
 
@@ -53,7 +54,7 @@ The longest blit is now a full 1024 × 768 copy or fill in a logic mode, at most
 
 ## Expand
 
-START 4 turns a 1-bit source into 8-bit pixels. The Blitter accepts START values 1–4 here, and a write of 5 or more is refused as before.
+START 4 turns a 1-bit source into 8-bit pixels. The Blitter accepts START values 1–5, and a write of 0 or of 6 or more is refused as before.
 
 **Operands.** The source must be a raw operand: tile RAM, either map or scratch. A framebuffer source, a direct framebuffer, or any surface outside the Blitter's operand set gives result 3. The destination follows the v5 rules, including clipping to a framebuffer destination. BLIT_SIZE gives the width `W` in pixels and the height `H` in rows. BLIT_SRC_XY must be zero and BLIT_SRC_STRIDE is in bytes and must be at least `ceil(W / 8)`, else result 4. The requested source is `ceil(W / 8)` bytes wide.
 
@@ -81,6 +82,46 @@ For example, a 64 × 64 expand from scratch with stride 8 into the draw page at 
 
 **Hardware.** Expand needs a 3-bit select over the fetched source byte and two colour registers in front of the write path. It adds no bus master and no memory port.
 
+## Line
+
+START 5 draws a one-pixel line from BLIT_DST_XY to BLIT_END_XY in BLIT_COLOR on the destination. Both end points are included.
+
+**Operands.** The destination must be a buffered draw page of either raster, addressed as a v5 framebuffer operand: BLIT_DST is the exact mapped framebuffer base and BLIT_DST_STRIDE is zero, else result 4. A direct framebuffer, a raw surface (tile RAM, a map or scratch) or any surface outside the operand set gives result 3. BLIT_DST_XY is the start point, signed X in bits 15:0 and signed Y in bits 31:16, as for any framebuffer operand. The source registers and BLIT_SIZE are ignored and never refuse a line. A sealed draw page gives result 6, and results 1 and 2 keep their v5 meaning and order. Overlap cannot arise, so result 5 never applies.
+
+**Steps.** With `(x0, y0)` = BLIT_DST_XY and `(x1, y1)` = BLIT_END_XY:
+
+- `dx = x1 − x0`, `dy = y1 − y0`, `ax = |dx|`, `ay = |dy|`, `sx = +1` if `dx ≥ 0` else `−1`, and `sy = +1` if `dy ≥ 0` else `−1`.
+- **The major axis** is X when `ax ≥ ay` and Y otherwise. With `ax = ay` the line is an exact diagonal and both readings give the same pixels.
+- **The unclipped line** has `N = max(ax, ay) + 1` pixels, numbered `i = 0 … N − 1`. Pixel 0 is `(x0, y0)` and pixel `N − 1` is `(x1, y1)`. A line whose end points are equal is the single pixel `(x0, y0)`.
+
+**The X-major stepper** (`ax ≥ ay`). The error term starts at `e = −ax` with the current pixel `(x0, y0)`. For each later pixel:
+
+1. `x = x + sx` and `e = e + 2 × ay`.
+2. If `e > 0`, or `e = 0` and `sy = +1`, then `y = y + sy` and `e = e − 2 × ax`.
+
+**The Y-major stepper** (`ay > ax`) is the same with the axes exchanged: `e` starts at `−ay`, each pixel steps `y` by `sy` and adds `2 × ax`, and `x` steps by `sx`, subtracting `2 × ay`, when `e > 0`, or `e = 0` and `sx = +1`.
+
+**What this draws.** Pixel `i` of an X-major line is `(x0 + sx × i, y0 + sy × k)`, where `k` is the integer nearest to `i × ay / ax`, and an exact half rounds toward +y: up when `sy = +1` and down when `sy = −1`. In other words, each column from `x0` to `x1` gets the pixel nearest to the ideal line through the two end points, with ties toward +y. A Y-major line takes the nearest column in each row, with ties toward +x. So the set of pixels depends only on the two end points and not on their order: exchanging BLIT_DST_XY and BLIT_END_XY draws the same pixels. The stepper visits them from BLIT_DST_XY toward BLIT_END_XY. No pixel is visited twice and every write is hidden by the destination lock until the line retires, so the order is not observable.
+
+For example, (0, 0) to (4, 1) draws (0, 0), (1, 0), (2, 1), (3, 1) and (4, 1): at x = 2 the ideal y is exactly 0.5, which rounds toward +y. From (4, 1) to (0, 0) the same five pixels are drawn.
+
+**Clipping.** The line is clipped to the destination's extent, the page's width by its height (640 × 480 or 1024 × 768). A pixel of the unclipped line is drawn when `0 ≤ x < width` and `0 ≤ y < height`, and is otherwise skipped. Clipping never moves a pixel or changes the steps: the drawn pixels are exactly the unclipped line's pixels that fall inside the page. A line with no pixel inside the page is accepted as a zero-edge no-op, as an entirely clipped rectangle is in v5.
+
+**Pixels.** Each drawn pixel's incoming byte is BLIT_COLOR, read at START, and it passes through the [logic stage](#logic-modes) with the byte already there. Because no pixel is visited twice, an XOR line drawn twice restores the page.
+
+**Range.** End points are signed 16-bit, so `ax` and `ay` are at most 65,535 and `N` at most 65,536. The error term stays within `−2 × 65,535 … 2 × 65,535` and fits a signed 18-bit adder.
+
+**Timing.** With `P` the number of drawn pixels, a line has `H = 0` and one destination transfer per drawn pixel, counted twice when the mode is not replace:
+
+```text
+BLIT_EDGES = 32 + 2 × P          (replace)
+BLIT_EDGES = 32 + 2 × 2 × P      (XOR, AND or OR)
+```
+
+and zero when `P` is zero. Skipped pixels cost nothing. For example, a horizontal line of 100 pixels inside the page takes 232 edges in replace mode and 432 in XOR mode. The longest line draws 1,024 pixels across the 1024-wide page, at most 4,128 edges, and the shortest nonempty line is a single pixel at 34 edges.
+
+**Hardware.** The stepper is two error adders and a comparator, beside the X and Y counters and the bounds test on each pixel. It adds no bus master and no memory port.
+
 ## Refusals
 
 Under the native v5.1 profile these rows extend the [v7 refusal table](mmio-v7.md), as ruling G-R1 of the glyph plan and [ADR 0031](../../docs/adr/0031-blitter-v2.md) require. The legacy profile observes ERROR on each.
@@ -89,9 +130,10 @@ Under the native v5.1 profile these rows extend the [v7 refusal table](mmio-v7.m
 | --- | --- |
 | BLIT_MODE access with a proper partial lane mask | Width |
 | BLIT_MODE write with any of bits 7:2 or 31:17 set | Value |
+| BLIT_END_XY access with a proper partial lane mask | Width |
 
-BLIT_MODE is read and write, so no Direction refusal applies to it. Offsets in the page that have no entry are unmapped and return ERROR in both profiles.
+BLIT_MODE and BLIT_END_XY are read and write, so no Direction refusal applies to them. Offsets in the page that have no entry are unmapped and return ERROR in both profiles.
 
 ## Reset and device state
 
-Reset clears BLIT_MODE. The device state array does not grow: BLIT_MODE occupies video word 41, which was previously reserved and zero. The admitted operation's logic mode travels in bits 5:4 of the internal active-command word, beside the operation in bits 2:0, the colour in bits 15:8 and, for expand, the source bit shift `s` in bits 18:16, so that a snapshot taken during a blit can check BLIT_EDGES. State validation refuses a stored BLIT_MODE that a bus write would refuse, and an active blit whose stored BLIT_EDGES does not equal the cost of its operation and mode. Snapshots and the C and Odin ABI keep their v14 and ABI 17 contracts in this revision, and the format that carries BLIT_MODE is defined with the rest of Blitter v2.
+Reset clears BLIT_MODE and BLIT_END_XY. The device state array does not grow: BLIT_MODE occupies video word 41 and BLIT_END_XY video word 42, both previously reserved and zero. The admitted operation's logic mode travels in bits 5:4 of the internal active-command word, beside the operation in bits 2:0, the colour in bits 15:8 and, for expand, the source bit shift `s` in bits 18:16, so that a snapshot taken during a blit can check BLIT_EDGES. An active line has no source, so its active source word is zero and its active source offset and stride words hold the admitted start and end points. Its active destination offset is zero, its active destination stride is the page width and its active size is zero. Validation walks the stepper over those end points to recompute `P` and BLIT_EDGES. State validation refuses a stored BLIT_MODE that a bus write would refuse, and an active blit whose stored BLIT_EDGES does not equal the cost of its operation and mode. Snapshots and the C and Odin ABI keep their v14 and ABI 17 contracts in this revision, and the format that carries BLIT_MODE is defined with the rest of Blitter v2.

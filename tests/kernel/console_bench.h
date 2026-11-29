@@ -16,5 +16,6 @@ void bench_hold(void);
 
 /* console_bench_switch.c: the console switching phases, while the bench task owns graphics. */
 void bench_switch(void);
+void bench_switch_text_only(int32_t from);
 
 #endif

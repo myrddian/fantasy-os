@@ -197,12 +197,13 @@ void console_switch_tick(void)
     }
 }
 
-/* Ctrl+Alt+F1 to F9: shows console id. Without a graphics owner, or with text already shown over
- * it, that is all, at once. Over a graphics owner's display the key ends the owner's graphics
- * sequencer jobs, as a borrow does, so none can refuse RASTER, and refuses it new ones until
- * Ctrl+Alt+F12 (ruling G1-R20); the timer tick then enters text mode, as soon as the ended jobs
- * have drained, and the tick after shows the console. A console that does not exist, or a display
- * that is changing hands, leaves everything as it is. */
+/* Ctrl+Alt+F1 to F9: shows console id. Without a graphics owner that is all, at once, as the
+ * rescue key always did. With text already shown over the owner the next tick shows it. Over a
+ * graphics owner's display the key ends the owner's graphics sequencer jobs, as a borrow does, so
+ * none can refuse RASTER, and refuses it new ones until Ctrl+Alt+F12 (ruling G1-R20); the timer
+ * tick then enters text mode, as soon as the ended jobs have drained, and the tick after shows
+ * the console. A console that does not exist, or a display that is changing hands, leaves
+ * everything as it is. */
 static void show_text(int32_t id)
 {
     Task *owner = graphics_owner();
@@ -210,9 +211,13 @@ static void show_text(int32_t id)
     if (vcon_get(id) == NULL) {
         return;
     }
-    if (owner == NULL || kept.kept) {
+    if (owner == NULL) {
         show_id = 0;
         show_console(id, true);
+        return;
+    }
+    if (kept.kept) {
+        show_later(id, true, owner); /* another text console: the tick shows it */
         return;
     }
     if (pending == 0 && display_busy()) {

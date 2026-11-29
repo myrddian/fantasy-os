@@ -591,6 +591,8 @@ The other phases, against 29b8a0d: idle 853,001 and 853,393; `cons32_putc` 763 a
 
 `make bench-lend`, measured: a buffered save of 8,085,141 edges and a restore of 7,876,625 (`make test-lend`'s line).
 
+
+**Fix round 2.** Two more phases: Ctrl+Alt+F2 from one text console to another while text is shown over the owner, and Ctrl+Alt+F1 with no graphics owner (the rescue key of a text-only session, run before the bench takes graphics). The text-to-text key showed its console in the key: 6,849 clocks masked. It now asks the next tick, as the other keys over graphics do: 4,438. The key without an owner still shows at once, as it always did: 6,839. The other switching phases: 5,316, 5,353, 6,080 and 6,306.
 **Run-length budgets.** The test kernel's run is now about 1,028 M of its 1,200 M clock cap (one more test). The boot budget of `tests/integration/kernel/symbols.sh` went from 45 M to 50 M clocks, as `kernel.sh`'s did: the kernel image grew past it.
 
 ## 2026-11-29: breakpoints and the sampled profile in the batch loop (branch claude/sleepy-tharp-0d75a9)

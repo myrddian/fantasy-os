@@ -463,7 +463,8 @@ queued as usual.
   after Ctrl+Alt+F12 the owner opens new ones, as after a hold.
 - **In steps.** The key itself only ends the jobs. The timer tick then keeps the display and
   enters text mode, once the ended jobs have drained (a STOPped job retires within its Blitter
-  entry's bound), and the next tick shows the console. Ctrl+Alt+F12 writes the display back and
+  entry's bound), and the next tick shows the console. A key for another text console while text
+  is shown only asks the next tick to show it. Ctrl+Alt+F12 writes the display back and
   holds a borrower in the key, and the next tick shows the owner's console. A step whose owner
   is no longer the graphics owner by then is dropped. So each piece keeps interrupts off on its
   own, in the key or in a tick, and the switch takes one to a few ticks of 10 ms.
@@ -492,8 +493,10 @@ queued as usual.
 - **Timing.** `make bench-console` measures each key over graphics, with Ctrl, Alt and the key
   drained in one interrupt and the ticks that follow, for the owner on a console of its own, as a
   GUI is: at most about 5,400 clocks with interrupts off for Ctrl+Alt+F1 and for Ctrl+Alt+F12,
-  about 6,100 for Ctrl+Alt+F1 over a borrower and about 6,400 for Ctrl+Alt+F12 over it. Doing the
-  whole switch in the key measured up to 10,945 (GUI G1 Task 6 fix round 1, perf-log).
+  about 6,100 for Ctrl+Alt+F1 over a borrower, about 6,400 for Ctrl+Alt+F12 over it and about
+  4,500 for a key from one text console to another. Doing the whole switch in the key measured up
+  to 10,945 (GUI G1 Task 6 fix round 1, perf-log). Without a graphics owner a key shows its
+  console in the key, as the rescue key always did: about 6,900.
 
 ## DiskFree
 

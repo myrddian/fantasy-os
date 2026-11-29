@@ -229,6 +229,7 @@ void KernelMain(void)
         bench_phase(0);
     }
     if (bench_export("GraphicsLend") != NULL) {
+        bench_switch_text_only(ConCreate(0, 0));
         bench_hold();
         bench_switch();
     }

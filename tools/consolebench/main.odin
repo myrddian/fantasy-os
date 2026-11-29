@@ -18,7 +18,7 @@ import "cons32:simulator/machine"
 
 PHASE_WORD :: 0x1100
 PASSED :: 0x600d
-PHASES :: 24
+PHASES :: 26
 CLOCKS_PER_MS :: 16_000
 EDGE_LIMIT :: u64(4_000_000_000)
 MASKED_SAMPLE :: 3000 // clocks into a masked span at which its NPC is sampled, past kernel_lock
@@ -58,6 +58,8 @@ phases := [PHASES]Phase {
 	{"Ctrl+Alt+F12 to owner's console", 1, 0, 0, 0},
 	{"Ctrl+Alt+F1 over a borrower", 1, 0, 0, 0},
 	{"Ctrl+Alt+F12 over it, holds it", 1, 0, 0, 0},
+	{"Ctrl+Alt+F2, text to text", 1, 0, 0, 0},
+	{"Ctrl+Alt+F1, no graphics owner", 1, 0, 0, 0},
 }
 
 main :: proc() {

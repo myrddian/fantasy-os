@@ -411,9 +411,9 @@ LIBGFX_NAMES = gfx_open gfx_close gfx_present gfx_reveal gfx_wait_frame gfx_clip
                gfx_queue_submit gfx_region_set
 
 build/libgfx-objs/%.o: system/libgfx/%.c $(wildcard system/libgfx/*.h) $(KERNEL_HEADERS) \
-                      $(COMPILER_RUNTIME) build/cons32cc
+                      $(wildcard system/include/*.h) $(COMPILER_RUNTIME) build/cons32cc
 	mkdir -p $(@D)
-	build/cons32cc --isa=6 -I kernel/include -o $@ $<
+	build/cons32cc --isa=6 -I kernel/include -I system/include -o $@ $<
 
 build/libgfx-objs/fixed.o: system/lisp/fixed_sine.h
 
@@ -439,12 +439,20 @@ build/gfx-glyphs.o: $(GLYPHS_TEST_SOURCES) tests/integration/graphics/glyphs.h \
 build/gfx-glyphs: build/gfx-glyphs.o build/libgfx.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ build/gfx-glyphs.o build/libgfx.o
 
+build/gfx-pane.o: tests/integration/graphics/pane.c $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
+	build/cons32cc --isa=6 -I kernel/include -o $@ $<
+
+build/gfx-pane: build/gfx-pane.o build/libgfx.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/gfx-pane.o build/libgfx.o
+
 test-libgfx: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img build/libgfx-probe \
-             build/gfx-glyphs
+             build/gfx-glyphs build/gfx-pane
 	sh tests/integration/kernel/libgfx.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
 	    build/system.img build/libgfx.o build/libgfx-probe
 	sh tests/integration/kernel/libgfx_glyphs.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
 	    build/system.img build/gfx-glyphs
+	sh tests/integration/kernel/libgfx_pane.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
+	    build/system.img build/gfx-pane
 
 build/libgfx-view.o: tests/integration/kernel/libgfx-view.HC $(KERNEL_HEADERS) \
                     $(COMPILER_RUNTIME) build/cons32cc

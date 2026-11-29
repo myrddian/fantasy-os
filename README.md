@@ -74,7 +74,7 @@ The demo opens the 640 × 480 text-overlay mode so the prompt stays visible. A p
 select the default buffered 1024 × 768 raster with `(device-call :gfx-open 0 0)`.
 The system disk installs packed LIBC, LIBGFX and LIBSND objects. Guest C and HolyC32 programs
 compile with `run CC` and pass the device libraries they use to `run LD`.
-[Graphics ABI](spec/abi/libgfx-v1.md) · [Sound ABI](spec/abi/libsnd-v1.md)
+[Graphics ABI](spec/abi/libgfx-v1.md) · [Graphics panes](spec/abi/libgfx-v2.md) · [Sound ABI](spec/abi/libsnd-v1.md)
 
 [Typed Lisp device calls](spec/abi/lisp-devices-v1.md)
 

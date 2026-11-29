@@ -164,6 +164,10 @@ typedef struct {
     uint32_t queue_handle;
     uint32_t queue_base;
     bool queue_open;
+    /* A pane session (spec/abi/libgfx-v2.md): the raster is the console's surface in RAM. */
+    bool pane;
+    uint32_t presents;
+    GfxBox drawn;
     GfxDisplay saved;
     GfxBox clip;
     GfxBitmap bitmaps[GFX_BITMAP_LIMIT];
@@ -265,5 +269,30 @@ uint32_t gfx_upload_length(void);
 uint32_t gfx_upload_offset(void);
 Cons32DeviceStatus gfx_text_step(const uint8_t *slice);
 Cons32DeviceStatus gfx_copper_step(void);
+/* One stepper batch of a line on the CPU, in the session's clip and logic mode. */
+Cons32DeviceStatus gfx_line_cpu(GfxJob *job);
+void gfx_line_setup(GfxJob *job, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t color);
+
+/* The pane backend (spec/abi/libgfx-v2.md). gfx_hardware_idle is gfx_idle for the calls that
+ * need the graphics hardware, and refuses them in a pane session. */
+Cons32DeviceStatus gfx_hardware_idle(void);
+bool gfx_pane_console(void);
+Cons32DeviceStatus gfx_pane_open(uint32_t mode);
+Cons32DeviceStatus gfx_pane_close(void);
+Cons32DeviceStatus gfx_pane_present(uint32_t *fence);
+Cons32DeviceStatus gfx_pane_wait_frame(uint32_t *frame);
+Cons32DeviceStatus gfx_pane_palette_set(uint32_t index, uint32_t rgb);
+void gfx_pane_mark(const GfxBox *box);
+Cons32DeviceStatus gfx_pane_fill(const GfxBox *clipped, uint32_t color);
+Cons32DeviceStatus gfx_pane_rect(const GfxBox *original, const GfxBox *clipped, uint32_t color);
+Cons32DeviceStatus gfx_pane_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t color);
+Cons32DeviceStatus gfx_pane_text(int32_t x, int32_t y, const uint8_t *glyphs, uint32_t length,
+                                 uint32_t color, uint32_t background);
+uint32_t gfx_pane_memory(uint32_t size);
+void gfx_pane_release(GfxBitmap *entry);
+void gfx_pane_release_all(void);
+Cons32DeviceStatus gfx_pane_blit(const GfxSurface *source, const GfxSurface *destination,
+                                 const GfxBox *box, int32_t source_x, int32_t source_y,
+                                 bool keyed, uint32_t key);
 
 #endif

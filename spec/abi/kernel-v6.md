@@ -167,6 +167,11 @@ The kernel queues two event types of its own on a console, beside the
   any task whose console it is, a task started on it after `ConChildren(id)` for one. Another
   task gets -1. An id that names no console, a text console and the system console give -4, and
   so does a pointer whose word is not in RAM. A NULL pointer gets nothing.
+- **Id 0** names the caller's own console in `ConSurface`, `ConDamage` and `ConDamageTake`, as it
+  does for `ConChildren`. `ConSurface(0, …)` therefore tells a program whether its console is a
+  pixel console: 0 when it is, -4 for a text console. `ConDamageTake(0, …)` gives -1 or -4, since
+  a task is never the owner of its own console. LIBGFX's
+  [pane backend](libgfx-v2.md) finds its surface this way.
 - **Damage.** Each console has one damage box, the union of the rectangles `ConDamage` marked
   since the last take. A rectangle is clipped to the surface first: it may start at a negative x
   or y, and one that misses the surface marks nothing. A negative w or h gives -4. Each call that

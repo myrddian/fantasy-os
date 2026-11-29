@@ -7,6 +7,9 @@ The library has its own static session per linked program instance. The owner ta
 and uses the session while its code and storage remain loaded. The graphics claim stays with
 the kernel task until it exits. Calls through exported shims or from sibling tasks fall
 outside the owner instance contract.
+On a [pixel console](kernel-v6.md#pixel-consoles), `gfx_open` opens a pane session on the
+console's surface instead, which [LIBGFX v2](libgfx-v2.md) specifies; the sections below cover
+every other session.
 
 ## Session and drawing
 

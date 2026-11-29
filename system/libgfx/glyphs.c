@@ -7,14 +7,16 @@
 #define GLYPH_COPY_BATCH (4u * GFX_BATCH)
 #define GLYPH_FONT_LIMIT 0xFFFu
 
-/* An open session in a 1024 mode that is not closing. */
+/* An open session in a 1024 mode that is not closing. A pane session refuses the plane. */
 static Cons32DeviceStatus glyph_session(void)
 {
-    if (gfx_access() != CONS32_DEVICE_OK || !gfx_state.opened || gfx_state.raster != 1u ||
-        gfx_state.job.kind == GFX_CLOSE) {
+    if (gfx_access() != CONS32_DEVICE_OK || !gfx_state.opened || gfx_state.job.kind == GFX_CLOSE) {
         return CONS32_DEVICE_INVALID;
     }
-    return CONS32_DEVICE_OK;
+    if (gfx_state.pane) {
+        return CONS32_GFX_REFUSED;
+    }
+    return gfx_state.raster == 1u ? CONS32_DEVICE_OK : CONS32_DEVICE_INVALID;
 }
 
 /* Native block moves in batches that gfx_copy_bytes can stage from data-stack homes. */
@@ -41,9 +43,13 @@ uint32_t gfx_glyph_cell(uint32_t glyph, uint32_t fg, uint32_t bg, uint32_t trans
 
 Cons32DeviceStatus gfx_glyphs(const Cons32GfxGlyphs *config)
 {
-    if (glyph_session() != CONS32_DEVICE_OK || !gfx_word_buffer(config, sizeof(*config)) ||
-        config->enabled > 1u || config->cell > CONS32_GFX_GLYPH_16X16 ||
-        config->font > GLYPH_FONT_LIMIT || !gfx_coordinates(config->origin_x, config->origin_y)) {
+    Cons32DeviceStatus session = glyph_session();
+    if (session != CONS32_DEVICE_OK) {
+        return session;
+    }
+    if (!gfx_word_buffer(config, sizeof(*config)) || config->enabled > 1u ||
+        config->cell > CONS32_GFX_GLYPH_16X16 || config->font > GLYPH_FONT_LIMIT ||
+        !gfx_coordinates(config->origin_x, config->origin_y)) {
         return CONS32_DEVICE_INVALID;
     }
     *CONS32_GLYPH_FONT = config->font;
@@ -54,8 +60,11 @@ Cons32DeviceStatus gfx_glyphs(const Cons32GfxGlyphs *config)
 
 Cons32DeviceStatus gfx_glyph_cells(uint32_t x, uint32_t y, const uint32_t *cells, uint32_t count)
 {
-    if (glyph_session() != CONS32_DEVICE_OK || x >= CONS32_GLYPH_COLUMNS ||
-        y >= CONS32_GLYPH_ROWS || count > CONS32_GLYPH_COLUMNS - x ||
+    Cons32DeviceStatus session = glyph_session();
+    if (session != CONS32_DEVICE_OK) {
+        return session;
+    }
+    if (x >= CONS32_GLYPH_COLUMNS || y >= CONS32_GLYPH_ROWS || count > CONS32_GLYPH_COLUMNS - x ||
         !gfx_word_buffer(cells, count * 4u)) {
         return CONS32_DEVICE_INVALID;
     }
@@ -68,8 +77,9 @@ Cons32DeviceStatus gfx_glyph_load(uint32_t first, const uint8_t *bits, uint32_t 
 {
     static const uint32_t glyph_bytes[4] = {16u, 8u, 32u, 16u}; /* 3 is refused by the device */
 
-    if (glyph_session() != CONS32_DEVICE_OK) {
-        return CONS32_DEVICE_INVALID;
+    Cons32DeviceStatus session = glyph_session();
+    if (session != CONS32_DEVICE_OK) {
+        return session;
     }
     uint32_t size = glyph_bytes[(*CONS32_GLYPH_CONTROL >> 1) & 3u];
     if (first >= CONS32_GLYPH_RAM_BYTES / size || bytes > CONS32_GLYPH_RAM_BYTES - first * size ||

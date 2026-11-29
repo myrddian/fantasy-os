@@ -144,12 +144,12 @@ void vcon_surface_task_end(Task *task)
 }
 
 /* Console id in *out, a pixel console the caller may draw on, its owner or a task on it, or only
- * its owner when owner_only is true: 0, -4 for an id that names no pixel console, or -1. Called
- * with the lock held. */
+ * its owner when owner_only is true: 0, -4 for an id that names no pixel console, or -1. Id 0
+ * names the caller's own console, as for ConChildren. Called with the lock held. */
 int32_t vcon_drawable(int32_t id, bool owner_only, VConsole **out)
 {
-    VConsole *c = vcon_get(id);
     Task *self = sched_current();
+    VConsole *c = id == 0 ? self->vcon : vcon_get(id);
 
     if (c == NULL || !vcon_is_pixels(c)) {
         return KERR_INVALID;

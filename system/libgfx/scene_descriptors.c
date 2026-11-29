@@ -18,7 +18,7 @@ Cons32DeviceStatus gfx_scene_background(uint32_t layer, const Cons32GfxBackgroun
     if (!background_valid(layer, &value)) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status = gfx_idle();
+    Cons32DeviceStatus status = gfx_hardware_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
@@ -80,7 +80,7 @@ Cons32DeviceStatus gfx_scene_sprite(uint32_t index, const Cons32GfxSprite *sprit
     if (!sprite_valid(&value)) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status = gfx_idle();
+    Cons32DeviceStatus status = gfx_hardware_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
@@ -103,7 +103,7 @@ Cons32DeviceStatus gfx_sprites_disable(uint32_t first, uint32_t count)
     if (first > 128u || count > 128u - first) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status = gfx_idle();
+    Cons32DeviceStatus status = gfx_hardware_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
     }

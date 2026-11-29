@@ -1,0 +1,120 @@
+# LIBGFX guest ABI v2
+
+LIBGFX v2 adds the pane backend of [ADR 0028 §2](../../docs/adr/0028-gui-session-support.md#2-pixel-consoles)
+to [LIBGFX v1](libgfx-v1.md). A program whose console is a
+[pixel console](kernel-v6.md#pixel-consoles) draws into that console's surface through the
+ordinary LIBGFX calls, and the GUI shows the surface in a pane. Everything v1 says still holds for
+a session on any other console, and for the calls this page does not name. The library, its
+header `<cons32_gfx.h>` and its exports are unchanged; only `CONS32_GFX_REFUSED` is new.
+[LIBGFX v1](libgfx-v1.md) · [Kernel v6 pixel consoles](kernel-v6.md#pixel-consoles) ·
+[Rectangle operations](../isa/native-v6.md#rectangle-operations)
+
+## Opening a pane session
+
+`gfx_open` and `gfx_open_begin` first validate their arguments as v1 does and give
+`CONS32_DEVICE_INVALID` or `CONS32_DEVICE_BUSY` in the same cases: a bad mode or flags, a session
+already open, or interrupts off. They then ask the kernel whether the caller's console is a pixel
+console, with `ConSurface(0, …)` ([id 0](kernel-v6.md#pixel-consoles)).
+
+- **On a pixel console**, `CONS32_GFX_DEFAULT` with no flags opens a **pane session** and returns
+  `CONS32_DEVICE_OK` at once; `gfx_open_begin` returns OK too, not PENDING. Every other mode
+  returns `CONS32_GFX_REFUSED` and opens nothing: the hardware modes belong to full-screen
+  programs. `CONS32_GFX_DEFAULT` with a flag stays `CONS32_DEVICE_INVALID`, as in v1.
+- **On a text console**, every mode opens the v1 hardware session, unchanged.
+
+A pane session takes no graphics claim and writes no graphics register, raster page, scratch or
+Blitter register, so it runs beside the graphics owner, the GUI. Its raster, the surface handle
+`CONS32_GFX_RASTER`, is the surface: `w × h` bytes, one palette index each, row-major with a
+stride of `w`. Open sets the clip to the whole surface, the logic mode to replace and the damage
+list to the whole surface, as for a direct session. The session belongs to the task that opened
+it, as v1's does.
+
+## Drawing
+
+The drawing calls keep v1's arguments, validation and clipping, and draw on the CPU into the
+surface before they return. Every one applies the session's [logic mode](libgfx-v1.md#blitter-v2)
+to every byte it writes, reading the old byte and writing back the function of the two, so a
+call writes the same bytes as on the hardware paths. In replace, the block paths below store
+their bytes directly.
+
+| Call | In a pane session |
+| --- | --- |
+| `gfx_clip` | Intersects the clip with the surface |
+| `gfx_fill`, `gfx_pixel`, `gfx_hline`, `gfx_vline` | One `FILLR` of the clipped box through `cons32_block.h` in replace; otherwise a read-modify-write of each row |
+| `gfx_rect` | The original perimeter, each pixel once |
+| `gfx_line` | The v1 CPU stepper, so the pixels follow the [v11 tie rule](../devices/mmio-v11.md#line) as on every path |
+| `gfx_text` | Glyph rows read from Font RAM. An opaque background is one fill of the clipped text box, then the set bits are written in the foreground, as the hardware paths do. Call `gfx_font_reload` after changing the font, as in v1; a pane reads Font RAM on every call |
+| `gfx_expand` | The v1 CPU expand, since a pane has no Blitter |
+| `gfx_blit`, `gfx_blit_key` | One `MOVER` or `MOVEK` of the clipped box through `cons32_block.h` in replace. A copy within one surface whose source and destination boxes overlap, which `MOVER` refuses, and a copy in another logic mode go pixel by pixel; within one surface the order keeps pre-copy values |
+| `gfx_blit_mode` | Sets the logic mode for every drawing call above |
+
+**Bitmaps.** `gfx_bitmap_alloc` takes each bitmap from the program's C library heap with `malloc`,
+never from graphics scratch, which belongs to the graphics owner. The handles, their 32 slots,
+their generations, the four-byte stride rule and the size limits are v1's. A full heap gives
+`CONS32_DEVICE_NO_SPACE`. `gfx_bitmap_free` frees the block at once, and `gfx_close` frees every
+bitmap the session still holds. `gfx_bitmap_upload` and its step form work as in v1.
+
+**The step interface.** `gfx_fill_begin`, `gfx_rect_begin`, `gfx_line_begin`, `gfx_blit_begin`,
+`gfx_open_begin`, `gfx_close_begin`, `gfx_present_begin` and `gfx_wait_frame_begin` finish their
+work before they return, and return `CONS32_DEVICE_OK` instead of PENDING, so a caller that runs
+the steps only after PENDING needs no change. `gfx_bitmap_upload_begin` admits an upload whose
+steps run as in v1. `gfx_text_begin` returns `CONS32_GFX_REFUSED`, since its glyphs arrive only
+in steps; use `gfx_text`.
+
+## Presenting, waiting and the palette
+
+- **`gfx_present(&fence)`** marks the union of every box the session drew, from the drawing calls
+  above and from `gfx_damage_add`, since the last present, with `ConDamage(0, x, y, w, h)`. It
+  marks nothing when the session drew nothing. The fence counts the session's presents from 1.
+  The GUI takes the damage with `ConDamageTake` and copies that part of the surface to the
+  screen. When the console has been freed, the caller is on the system console and present
+  returns `CONS32_DEVICE_INVALID`; the drawing still lands in the surface, which the kernel keeps
+  until the caller ends.
+- **`gfx_wait_frame(&frame)`** sleeps for one frame, `TaskSleep(16)` (*ruling*), and gives the
+  hardware's FRAME count after the sleep.
+- **`gfx_palette_set`** calls `PaletteSet`. Entries 16 to 255 are shared by every pane. Entries 0 to
+  15 are the theme's, and a task without the graphics claim gets `CONS32_GFX_REFUSED` for them.
+  `gfx_palette_get` reads the raster palette as in v1.
+- **Damage.** `gfx_damage_add`, `gfx_damage_read` and `gfx_damage_ack` keep one list, as in a direct
+  session.
+- **`gfx_close`** frees the session's bitmaps and ends the session. Drawing since the last present
+  is not marked.
+
+## Refused calls
+
+In a pane session these calls return `CONS32_GFX_REFUSED` and touch nothing. Some check their
+arguments first, as v1 does, and give `CONS32_DEVICE_INVALID` for a bad one. They drive hardware
+that belongs to the graphics owner or to full-screen programs.
+
+| Group | Calls |
+| --- | --- |
+| Scene engine | `gfx_tile_upload`, `gfx_map_upload`, `gfx_scene_palette_set`, `gfx_scene_palette_get`, `gfx_scene_size`, `gfx_scene_background`, `gfx_scene_sprite`, `gfx_sprites_disable`, `gfx_scene_compose`, `gfx_scene_submit`, `gfx_scene_poll`, `gfx_scene_wait` |
+| Copper | `gfx_copper_begin`, `gfx_copper_move`, `gfx_copper_commit`, `gfx_copper_disable`, `gfx_copper_commit_begin`, `gfx_copper_off_begin` |
+| Raster hardware | `gfx_buffered_bands`, `gfx_reveal`, `gfx_region_set` |
+| Glyph plane | `gfx_glyphs`, `gfx_glyph_cells`, `gfx_glyph_load` |
+| Blitter queue | `gfx_queue_begin`, `gfx_queue_add`, `gfx_queue_submit` |
+| Steps | `gfx_text_begin` |
+
+`gfx_glyph_cell` packs a word and needs no session. The fixed-point helpers need none either.
+
+`CONS32_GFX_REFUSED` is `CONS32_DEVICE_REFUSED`, -33, of the
+[guest device ABI](guest-device-v1.md). A pane session reports nothing else under that value.
+
+## Verification
+
+`make test-libgfx` runs `tests/integration/graphics/pane.c` through
+`tests/integration/kernel/libgfx_pane.sh`. From SHELL it makes a 64 × 32 pixel console and starts
+a thread on it, which:
+
+- checks that `CONS32_GFX_BUFFERED_1024` and `CONS32_GFX_DIRECT_640` are refused, that DEFAULT
+  opens a pane and that a second open is BUSY;
+- checks the refused calls above;
+- fills, plots, draws a line and the glyph A, then XOR fills and draws an XOR outline twice, and
+  checks the surface bytes against Font RAM and the line's tie rule;
+- copies a heap bitmap, copies the result one pixel right within the surface, keyed-blits the
+  bitmap at (60, 30), where the surface clips it, and expands a 1-bit bitmap on the CPU;
+- checks the palette calls and `gfx_wait_frame`, and closes and reopens the session.
+
+After each of the thread's two presents the program takes the damage as the console's owner:
+the whole surface, then the union of the bitmap draws. The v1 fixtures run unchanged on the
+system console, a text console.

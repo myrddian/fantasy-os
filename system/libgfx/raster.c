@@ -32,6 +32,10 @@ static Cons32DeviceStatus rectangle(uint32_t kind, int32_t x, int32_t y,
     if (gfx_empty(&clipped)) {
         return CONS32_DEVICE_OK;
     }
+    if (gfx_state.pane) {
+        return kind == GFX_FILL ? gfx_pane_fill(&clipped, color)
+                                : gfx_pane_rect(&original, &clipped, color);
+    }
     gfx_job_begin(kind);
     gfx_state.job.bounds = clipped;
     gfx_state.job.original = original;
@@ -191,6 +195,9 @@ Cons32DeviceStatus gfx_palette_set(uint32_t index, uint32_t rgb)
         return CONS32_DEVICE_INVALID;
     }
     Cons32DeviceStatus status = gfx_idle();
+    if (status == CONS32_DEVICE_OK && gfx_state.pane) {
+        return gfx_pane_palette_set(index, rgb);
+    }
     if (status == CONS32_DEVICE_OK) {
         uint32_t enabled = gfx_irq_save();
 #if __CONS32_PROFILE__

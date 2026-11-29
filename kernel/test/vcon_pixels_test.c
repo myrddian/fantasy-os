@@ -15,7 +15,8 @@
 #define SURFACE_PAGES ((SURFACE_BYTES + PAGE_SIZE - 1) / PAGE_SIZE)
 
 static volatile int32_t console;
-static volatile int32_t results[3];
+static volatile int32_t results[5];
+static uint8_t *volatile surfaces[2];
 static volatile uint32_t drawn;
 static volatile bool stop;
 
@@ -85,11 +86,16 @@ bool test_vcon_pixels_create(void)
 static void ask_surface(void)
 {
     uint8_t *p = NULL;
+    uint8_t *own = NULL;
     int32_t rect[4];
 
     results[0] = ConSurface(console, &p, NULL, NULL);
     results[1] = ConDamage(console, 0, 0, 1, 1);
     results[2] = ConDamageTake(console, rect);
+    results[3] = ConSurface(0, &own, NULL, NULL);
+    results[4] = ConDamage(0, 2, 2, 1, 1);
+    surfaces[0] = p;
+    surfaces[1] = own;
 }
 
 /* Runs ask_surface on console id when on is true, else on the caller's console. */
@@ -105,8 +111,8 @@ static void ask_from(int32_t id, bool on)
     TaskWait(task);
 }
 
-/* The owner and a task on the console reach its surface, and another task gets -1. A text
- * console has no surface. */
+/* The owner and a task on the console reach its surface, and another task gets -1. Id 0 names
+ * the caller's own console. A text console has no surface. */
 bool test_vcon_pixels_surface(void)
 {
     uint32_t used = pool_used();
@@ -117,11 +123,13 @@ bool test_vcon_pixels_surface(void)
     CHECK(id > VCON_SYSTEM && text > VCON_SYSTEM);
     ask_from(id, true);
     CHECK(results[0] == 0 && results[1] == 0 && results[2] == KERR_NOT_FOUND);
+    CHECK(results[3] == 0 && results[4] == 0 && surfaces[1] == surfaces[0] && surfaces[0] != NULL);
     ask_from(id, false);
     CHECK(results[0] == KERR_NOT_FOUND && results[1] == KERR_NOT_FOUND && results[2] == KERR_NOT_FOUND);
+    CHECK(results[3] == KERR_INVALID && results[4] == KERR_INVALID);
     CHECK(ConSurface(text, NULL, NULL, NULL) == KERR_INVALID && ConDamage(text, 0, 0, 1, 1) == KERR_INVALID);
     CHECK(ConDamageTake(text, rect) == KERR_INVALID && ConSurface(VCON_SYSTEM, NULL, NULL, NULL) == KERR_INVALID);
-    CHECK(ConDamageTake(id, rect) == 1 && rect[0] == 0 && rect[1] == 0 && rect[2] == 1 && rect[3] == 1);
+    CHECK(ConDamageTake(id, rect) == 1 && rect[0] == 0 && rect[1] == 0 && rect[2] == 3 && rect[3] == 3);
     CHECK(ConFree(id) == 0 && ConFree(text) == 0);
     return pool_used() == used;
 }

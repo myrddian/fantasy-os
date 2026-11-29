@@ -19,7 +19,8 @@ bool gfx_surface(uint32_t handle, GfxSurface *surface)
     if (!entry) {
         return false;
     }
-    surface->base = (uint32_t)CONS32_BLIT_SCRATCH + entry->offset;
+    /* A pane session's bitmap is a heap block, whose address the entry keeps as its offset. */
+    surface->base = (gfx_state.pane ? 0u : (uint32_t)CONS32_BLIT_SCRATCH) + entry->offset;
     surface->stride = entry->stride;
     surface->width = entry->width;
     surface->height = entry->height;
@@ -67,7 +68,7 @@ Cons32DeviceStatus gfx_bitmap_alloc(uint32_t width, uint32_t height, uint32_t *h
     }
     uint32_t stride = (width + 3u) & ~3u;
     uint32_t size = stride * height;
-    uint32_t start = first_fit(size);
+    uint32_t start = gfx_state.pane ? gfx_pane_memory(size) : first_fit(size);
     if (start == 0) {
         return CONS32_DEVICE_NO_SPACE;
     }
@@ -93,6 +94,10 @@ Cons32DeviceStatus gfx_bitmap_free(uint32_t handle)
     GfxBitmap *entry = bitmap(handle);
     if (!entry) {
         return CONS32_DEVICE_INVALID;
+    }
+    if (gfx_state.pane) {
+        gfx_pane_release(entry);
+        return CONS32_DEVICE_OK;
     }
     uint32_t enabled = gfx_irq_save();
     bool busy = gfx_blitter_busy();

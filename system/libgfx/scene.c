@@ -29,7 +29,7 @@ Cons32DeviceStatus gfx_scene_submit(uint32_t *fence)
     if (!gfx_word_pointer(fence)) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status = gfx_idle();
+    Cons32DeviceStatus status = gfx_hardware_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
@@ -47,7 +47,7 @@ Cons32DeviceStatus gfx_scene_submit(uint32_t *fence)
 
 Cons32DeviceStatus gfx_scene_poll(uint32_t fence)
 {
-    Cons32DeviceStatus status = gfx_idle();
+    Cons32DeviceStatus status = gfx_hardware_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
@@ -87,7 +87,7 @@ Cons32DeviceStatus gfx_scene_size(uint32_t width, uint32_t height, uint32_t back
     if (width == 0 || width > 640u || height == 0 || height > 480u || backdrop > 255u) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status = gfx_idle();
+    Cons32DeviceStatus status = gfx_hardware_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
@@ -112,7 +112,7 @@ Cons32DeviceStatus gfx_scene_compose(const Cons32GfxComposition *composition)
         !gfx_signed_half(value.clip.y) || value.clip.width > 65535u || value.clip.height > 65535u) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status = gfx_idle();
+    Cons32DeviceStatus status = gfx_hardware_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
     }

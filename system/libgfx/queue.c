@@ -153,7 +153,7 @@ static bool rectangles_valid(const Cons32GfxBlit *blit, uint32_t op)
 
 Cons32DeviceStatus gfx_queue_begin(void)
 {
-    Cons32DeviceStatus status = gfx_idle();
+    Cons32DeviceStatus status = gfx_hardware_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
@@ -182,7 +182,7 @@ Cons32DeviceStatus gfx_queue_add(const Cons32GfxBlit *blit, uint32_t op)
         op > CONS32_GFX_QUEUE_LINE) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status = gfx_idle();
+    Cons32DeviceStatus status = gfx_hardware_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
@@ -215,7 +215,7 @@ Cons32DeviceStatus gfx_queue_submit(uint32_t flags)
     if (flags > CONS32_GFX_AT_VBLANK) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status = gfx_idle();
+    Cons32DeviceStatus status = gfx_hardware_idle();
     if (status != CONS32_DEVICE_OK || !gfx_state.queue_open) {
         return status != CONS32_DEVICE_OK ? status : CONS32_DEVICE_INVALID;
     }

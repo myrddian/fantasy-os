@@ -29,7 +29,8 @@ Cons32DeviceStatus gfx_text_begin(int32_t x, int32_t y, uint32_t length, uint32_
         background > CONS32_GFX_TRANSPARENT) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status = gfx_idle();
+    /* A pane session draws text only through gfx_text, which has the glyphs at once. */
+    Cons32DeviceStatus status = gfx_hardware_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
@@ -230,6 +231,9 @@ Cons32DeviceStatus gfx_text(int32_t x, int32_t y, const uint8_t *glyphs, uint32_
 {
     if (!gfx_input_pointer(glyphs, length)) {
         return CONS32_DEVICE_INVALID;
+    }
+    if (gfx_state.pane) {
+        return gfx_pane_text(x, y, glyphs, length, color, background);
     }
     Cons32DeviceStatus status = gfx_text_begin(x, y, length, color, background);
     return status == CONS32_DEVICE_PENDING ? gfx_run(glyphs, NULL) : status;

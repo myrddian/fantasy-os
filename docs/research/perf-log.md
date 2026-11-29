@@ -379,3 +379,29 @@ Pixel consoles, damage and `PaletteSet`. The console write paths are unchanged. 
   - `ConFree` of the pixel console is 16,654. `ConFree` of an 80 × 30 text console, measured the same way, is 12,562 in the same loop: the free's pass over the 64 tasks, which predates this task. The pixel free adds about 4,000, not isolated further; the likely part is `PagesFree` of the 192-page surface, which checks and marks it a word at a time with two helper calls a word. A first form that marked the surface's holders in a second pass over the tasks cost 22,438. Both spans belong with Task 8's console-path spans.
 - **Boot.** Boot to the bench's first phase went from 32,154,895 to 33,624,042 clocks, 4.6 % more. The kernel object grew by about 6 KB, to 108,380 bytes for `kernel.o`, and the boot stage costs about 300 clocks per byte of object over the whole boot. The timing tests' boot bound of 8,192 runs of 4,096 clocks, 33.5 million, no longer covered the timing kernel's boot. `tests/timing/kernel_test.odin` now allows 16,384 runs. It is a bound for a hung boot, not a timing check.
 - **Emulator** (`make test-emulator-performance`), two runs: duel 34.03 and 32.19 MHz, panel 34.60 and 34.10 MHz. These are below the Task 2 figures (36.4–38.0 MHz), but the host was not quiet. Other sessions' `cons32-mcp` processes held five cores at 100 %, with a load average near 8. The emulator's code did not change in this task.
+
+## 2026-11-29: GUI G1, after Task 4 (branch gui-g1)
+
+The LIBGFX pane backend ([libgfx v2](../../spec/abi/libgfx-v2.md)). It adds CPU drawing into a pixel console's surface. No host or emulator code changed, and the kernel's only change is that `ConSurface`, `ConDamage` and `ConDamageTake` take id 0 for the caller's own console, one compare.
+
+**Pane drawing, guest edges** (`TimeEdges` around each call, from a thread on a 320 × 240 pixel console, one run with a scratch program that is not committed; interrupts on, so ticks are included):
+
+| Call | Edges | Per pixel |
+| --- | ---: | ---: |
+| `gfx_fill` 320 × 240, replace (one `FILLR`) | 121,753 | 1.6 |
+| `gfx_fill` 320 × 240, XOR (read-modify-write, `gfx_span_logic`) | 2,774,407 | 36 |
+| `gfx_blit` of a 320 × 240 heap bitmap (one `MOVER`) | 184,766 | 2.4 |
+| `gfx_blit_key` of the same (one `MOVEK`) | 748,600 | 9.7 |
+| `gfx_line` (0, 0) to (319, 239) | 181,299 | 567 a point |
+| `gfx_rect` outline 320 × 240 | 129,948 | — |
+| `gfx_text` of 40 glyphs, opaque | 458,355 | 11,459 a glyph |
+| `gfx_pixel` | 2,773 | — |
+| `gfx_present` (one `ConDamage`) | 2,554 | — |
+
+- A full replace fill or copy of a 320 × 240 pane takes 122,000 to 185,000 edges, under 0.7 of a frame of 266,666. The GUI's own copy of the presented pane to the screen (ADR 0028 A7) is not in this task.
+- **Text is the slow path.** A glyph costs about 11,500 edges, written a pixel at a time with `gfx_plot` from Font RAM rows, so an 80-glyph line is about 3.4 frames. A version that stored bytes directly in replace was slower (499,598 for the 40 glyphs), so the per-pixel loop's compiled code, not the logic check, is the cost. A faster form would expand each glyph row once into a word pair and store it with masks.
+- **Logic modes on the CPU** are about 22 times the replace fill. `gfx_span_logic`, shared with direct sessions, calls `gfx_logic` for every word.
+
+**Video** (`make bench-video`), host nanoseconds, two runs: `compose_ns` 753,959 and 754,375, `copper_compose_ns` 777,083 and 772,729, `render_ns` 3,041,208 and 3,039,875, `blit_ns` 215,437 and 214,750 for 1,579,040 edges, `glyph_off_compose_ns` 754,062, `glyph_on_compose_ns` 1,290,770, regions 755,521 identity and 800,166 remapped. The expand, line and icon cases are unchanged in edges. All within spread of Task 3; no video code changed.
+
+**Emulator** (`make test-emulator-performance`), two runs on a host with a load average near 3.5: duel 39.34 and 39.35 MHz, panel 38.67 and 39.01 MHz.

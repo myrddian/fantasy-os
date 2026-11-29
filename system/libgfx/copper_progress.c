@@ -8,7 +8,7 @@ static CopperWork work;
 
 static Cons32DeviceStatus begin(uint32_t domain, bool commit)
 {
-    Cons32DeviceStatus status = gfx_idle();
+    Cons32DeviceStatus status = gfx_hardware_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
     }

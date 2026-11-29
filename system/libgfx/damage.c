@@ -72,6 +72,9 @@ Cons32DeviceStatus gfx_damage_add(const Cons32GfxRect *area)
     GfxBox whole = gfx_box(0, 0, gfx_state.width, gfx_state.height);
     GfxBox box = gfx_box(area->x, area->y, area->width, area->height);
     box = gfx_intersect(&whole, &box);
+    if (gfx_state.pane) {
+        gfx_pane_mark(&box);
+    }
     if (!gfx_empty(&box)) {
         record(&gfx_state.damage[0], box);
         if (gfx_state.route != 0) {

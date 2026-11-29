@@ -52,6 +52,7 @@ static void set_raster(uint32_t mode, uint32_t flags)
 
 Cons32DeviceStatus gfx_open_begin(uint32_t mode, uint32_t flags)
 {
+    uint32_t requested = mode;
     if (mode == CONS32_GFX_DEFAULT) {
         mode = CONS32_GFX_BUFFERED_1024;
     }
@@ -61,6 +62,9 @@ Cons32DeviceStatus gfx_open_begin(uint32_t mode, uint32_t flags)
     }
     if (gfx_state.owner != 0 || __builtin_rdctx(7) == 0) {
         return CONS32_DEVICE_BUSY;
+    }
+    if (gfx_pane_console()) {
+        return gfx_pane_open(requested);
     }
     Cons32DeviceStatus claim = GraphicsAcquire();
     if (claim != CONS32_DEVICE_OK) {
@@ -125,6 +129,9 @@ static Cons32DeviceStatus open_step(void)
 
 Cons32DeviceStatus gfx_close_begin(void)
 {
+    if (gfx_state.pane) {
+        return gfx_pane_close();
+    }
     if (gfx_access() != CONS32_DEVICE_OK) {
         return CONS32_DEVICE_INVALID;
     }
@@ -159,6 +166,9 @@ static Cons32DeviceStatus close_step(void)
 
 Cons32DeviceStatus gfx_wait_frame_begin(void)
 {
+    if (gfx_state.pane) {
+        return gfx_pane_wait_frame(NULL);
+    }
     Cons32DeviceStatus status = gfx_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
@@ -170,6 +180,9 @@ Cons32DeviceStatus gfx_wait_frame_begin(void)
 
 Cons32DeviceStatus gfx_present_begin(void)
 {
+    if (gfx_state.pane) {
+        return gfx_pane_present(NULL);
+    }
     Cons32DeviceStatus status = gfx_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
@@ -281,6 +294,9 @@ Cons32DeviceStatus gfx_present(uint32_t *fence)
     if (fence && !gfx_word_pointer(fence)) {
         return CONS32_DEVICE_INVALID;
     }
+    if (gfx_state.pane) {
+        return gfx_pane_present(fence);
+    }
     Cons32DeviceStatus status = gfx_present_begin();
     return status == CONS32_DEVICE_PENDING ? gfx_run(NULL, fence) : status;
 }
@@ -290,13 +306,16 @@ Cons32DeviceStatus gfx_wait_frame(uint32_t *frame)
     if (frame && !gfx_word_pointer(frame)) {
         return CONS32_DEVICE_INVALID;
     }
+    if (gfx_state.pane) {
+        return gfx_pane_wait_frame(frame);
+    }
     Cons32DeviceStatus status = gfx_wait_frame_begin();
     return status == CONS32_DEVICE_PENDING ? gfx_run(NULL, frame) : status;
 }
 
 Cons32DeviceStatus gfx_reveal(void)
 {
-    Cons32DeviceStatus status = gfx_idle();
+    Cons32DeviceStatus status = gfx_hardware_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
     }

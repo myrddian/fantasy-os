@@ -1,4 +1,5 @@
 #include <cons32_block.h>
+#include <cons32_copper_blitter.h>
 #include <cons32_gfx.h>
 #include <kernel.h>
 #include <stddef.h>
@@ -23,6 +24,8 @@
 #define KEY 41u      /* the key colour, painted over more than the pane */
 #define BACKDROP 5u  /* scene palette entries */
 #define SPRITE 1u
+#define LOWER 6u      /* the backdrop the scene Copper selects from scene line COPPER_LINE */
+#define COPPER_LINE 100u
 #define SPRITE_TILE 1u
 #define SPRITE_AT 16
 
@@ -87,13 +90,49 @@ static int32_t draw_scene(void)
            gfx_scene_wait(fence) == CONS32_DEVICE_OK;
 }
 
+/* Waits up to 3 s for RASTER to read raster. */
+static int32_t raster_reads(uint32_t raster)
+{
+    for (int32_t polls = 0; polls < 300; polls++) {
+        if (*CONS32_VIDEO_RASTER == raster) {
+            return 1;
+        }
+        TaskSleep(10);
+    }
+    return 0;
+}
+
+/* The scene Copper, the lessee's: from COPPER_LINE down the backdrop is LOWER. The owner closes
+ * and reopens its session meanwhile, whose GRAPHICS_RELEASE clears both Copper selects; the
+ * scene select must still be the lessee's afterwards (fix round 1), and a second SUBMIT shows
+ * the lower backdrop. Returns whether the select was kept and the scene published. */
+static int32_t copper_kept(void)
+{
+    uint32_t fence = 0;
+    uint32_t select;
+
+    if (gfx_scene_palette_set(LOWER, 0x0000FFu) != CONS32_DEVICE_OK ||
+        gfx_copper_begin(CONS32_GFX_COPPER_SCENE) != CONS32_DEVICE_OK ||
+        gfx_copper_move(COPPER_LINE, CONS32_COPPER_BACKDROP, LOWER) != CONS32_DEVICE_OK ||
+        gfx_copper_commit(NULL) != CONS32_DEVICE_OK) {
+        return 0;
+    }
+    select = *CONS32_SCENE_COPPER;
+    if (select == 0 || !raster_reads(0) || !raster_reads(1)) {
+        return 0;
+    }
+    TaskSleep(50); /* the owner's open and composition */
+    return *CONS32_SCENE_COPPER == select && gfx_scene_submit(&fence) == CONS32_DEVICE_OK &&
+           gfx_scene_wait(fence) == CONS32_DEVICE_OK;
+}
+
 /* The lessee: the owner's calls are not its own, the Blitter stays with the owner, and the
  * scene is its. It ends by trapping, Review Focus 7. */
 static int32_t game(void)
 {
     Cons32GfxBlit blit = {CONS32_GFX_RASTER, CONS32_GFX_RASTER, 0, 0, 8, 8, 4, 4, 0};
     Cons32GfxComposition place = {1, 0, 0, {0, 0, 16, 16}, 0};
-    int32_t not_owner, opened, blitted, placed, moved, drawn;
+    int32_t not_owner, opened, blitted, placed, moved, drawn, kept;
 
     if (!leased()) {
         cons32_print("SCENEPANE game no lease\n");
@@ -105,9 +144,10 @@ static int32_t game(void)
     placed = gfx_scene_compose(&place);
     moved = mover_tile();
     drawn = draw_scene();
-    cons32_print("SCENEPANE game lease %d open %d blit %d compose %d mover %d scene %d\n",
+    kept = copper_kept();
+    cons32_print("SCENEPANE game lease %d open %d blit %d compose %d mover %d scene %d copper %d\n",
                  not_owner, opened, blitted == CONS32_GFX_REFUSED,
-                 placed == CONS32_GFX_REFUSED, moved, drawn);
+                 placed == CONS32_GFX_REFUSED, moved, drawn, kept);
     return *(volatile int32_t *)0x01000000;
 }
 
@@ -142,14 +182,29 @@ static int32_t place_pane(void)
            gfx_scene_compose(&place) == CONS32_DEVICE_OK;
 }
 
-/* Runs SCENEPANE mode, leases it the scene and waits for its end. While it is leased the
- * owner's own scene calls are refused: refused is whether they were. */
+/* Once the game has selected its scene Copper, the owner closes its own session and opens it
+ * again, as a GUI may, with the lease held throughout. */
+static void reopen(void)
+{
+    for (int32_t polls = 0; polls < 300 && *CONS32_SCENE_COPPER == 0; polls++) {
+        TaskSleep(10);
+    }
+    gfx_close();
+    place_pane();
+}
+
+/* Runs SCENEPANE mode, leases it the scene and waits for its end, reopening the owner's session
+ * meanwhile for the game. While it is leased the owner's own scene calls are refused: refused is
+ * whether they were. */
 static int32_t lease_to(const char *mode, int32_t *lease, int32_t *refused)
 {
     int32_t child = TaskRunWith(self, mode, TASK_INTERACTIVE, 0);
 
     *lease = SceneLease(child);
     *refused = gfx_scene_size(16, 16, 0) == CONS32_GFX_REFUSED;
+    if (mode[0] == 'g') {
+        reopen();
+    }
     return TaskWait(child);
 }
 

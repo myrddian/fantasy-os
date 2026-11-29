@@ -155,7 +155,10 @@ the writes.
 scene calls listed under *what works* return `CONS32_GFX_REFUSED` and write nothing while
 another task holds the lease. `gfx_scene_compose` stays the owner's and works throughout; while
 a lease is held it does not wait for the lessee's render to finish, since the presentation
-registers are latched at each vertical blank. The other calls are unchanged.
+registers are latched at each vertical blank. `gfx_open` and `gfx_close` of the owner's session
+write GRAPHICS_RELEASE, which clears both working Copper selects; while a lease is held they
+write the scene select back at once, in the same span with interrupts off, so the lessee's scene
+Copper stays selected. The other calls are unchanged.
 
 ## Verification
 

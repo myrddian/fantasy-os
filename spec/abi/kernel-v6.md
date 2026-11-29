@@ -530,7 +530,8 @@ most one lease is held at a time.
   gets -1. A second call by the former lessee gets -1.
 - **`SceneLessee`.** Reads one word without the lock, so it may be called with interrupts off:
   LIBGFX checks the lease and writes the scene in one span with interrupts off, which no return
-  can split.
+  can split. That holds on one CPU; a kernel with more than one would need the check under a
+  lock the return takes too.
 - **A return writes no register.** The owner gets the scene engine as the lessee left it: the
   scene it last published stays presented in the pane, through the owner's presentation
   registers, until the owner changes them or submits another scene (Review Focus 7). A render
@@ -552,6 +553,7 @@ and the owner's scene calls work again.
 | A text console shown over the owner ([console switching](#console-switching)) | Is kept: the owner keeps its authority and runs on unseen (ruling G1-R19), and so does the lessee. The switch keeps only MODE, RASTER and palette entries 0 to 15, none of them the lessee's |
 | `GraphicsLend(1)` or `GraphicsLend(0)` alone | Is kept: lending changes no authority until a borrow |
 | The lessee's `gfx_close` | Is kept: the session ends and the lease stays until `SceneReturn` or the lessee's end |
+| The owner's own LIBGFX `gfx_open` or `gfx_close` | Is kept: the owner keeps the claim. Its GRAPHICS_RELEASE write clears both working Copper selects ([peripherals v5](../devices/mmio-v5.md)), so while a lease is held LIBGFX writes the scene select back in the same span with interrupts off, and the lessee's scene Copper stays selected for its next SUBMIT. Nothing else that write clears is the lessee's. A program that writes GRAPHICS_RELEASE itself keeps the select the same way |
 
 **The sequencer.** A [kernel v7](kernel-v7.md) job with graphics authority needs the graphics
 claim, so `SeqOpen` gives a lessee that is not the owner -1 for one, as for any other task:

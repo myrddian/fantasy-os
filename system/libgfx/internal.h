@@ -246,6 +246,7 @@ Cons32DeviceStatus gfx_scene_open(uint32_t mode);
 Cons32DeviceStatus gfx_scene_close(void);
 Cons32DeviceStatus gfx_scene_wait_frame(uint32_t *frame);
 Cons32DeviceStatus gfx_copper_idle(uint32_t domain);
+void gfx_release_keeping_scene(void);
 
 bool gfx_coordinates(int32_t x, int32_t y);
 bool gfx_area_valid(int32_t x, int32_t y, uint32_t width, uint32_t height);
@@ -259,6 +260,11 @@ void gfx_damage_advance(void);
 void gfx_atlas_reset(void);
 
 Cons32DeviceStatus gfx_session_step(void);
+/* session.c and present.c: a pending result that waits for wait, and the frame and present
+ * steps. */
+Cons32DeviceStatus gfx_waiting(uint32_t wait);
+Cons32DeviceStatus gfx_frame_step(GfxJob *job);
+Cons32DeviceStatus gfx_present_step(void);
 Cons32DeviceStatus gfx_raster_step(void);
 uint32_t gfx_pixel_address(int32_t x, int32_t y);
 void gfx_span(uint32_t address, uint32_t width, uint32_t color);

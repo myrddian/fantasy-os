@@ -141,20 +141,24 @@ bool test_scene_lease_trap(void)
     return trap_code == -1 && trap_back && trap_kept && trap_second && SceneLessee() == 0;
 }
 
-static volatile int32_t borrower_in;
+static volatile int32_t borrower_in, borrow_cleared, borrower_lease, moving_child;
 
+/* A borrower owns graphics, so it may lease in turn: it finds the lender's lease gone and leases
+ * the same lessee, which its end returns. */
 static void scene_borrower(void)
 {
     if (GraphicsAcquire() == 0) {
+        borrow_cleared = SceneLessee() == 0;
+        borrower_lease = SceneLease(moving_child) == 0 && SceneLessee() == moving_child;
         borrower_in = 1;
     }
     lend_fx_wait(&lessee_done, 2000);
 }
 
-static volatile int32_t text_kept, lend_back, lend_relet, end_lease, end_back, moving_child;
+static volatile int32_t text_kept, lend_back, lend_relet, borrower_back, end_lease, end_back;
 
 /* The owner's authority: a text console over it keeps the lease, a borrow of its screen returns
- * it and the borrower may lease in turn; the owner's end returns it. */
+ * it, the borrower leases in turn and its end returns that lease; the owner's end returns it. */
 static void moving_owner(void)
 {
     int32_t child, borrower;
@@ -171,10 +175,11 @@ static void moving_owner(void)
     GraphicsLend(1);
     borrower = lend_fx_spawn_on_console(&scene_borrower, "borrower", TASK_BACKGROUND);
     lend_fx_wait(&borrower_in, 2000);
-    lend_back = borrower_in && SceneLessee() == 0;
+    lend_back = borrower_in && borrow_cleared && borrower_lease;
     lend_relet = SceneLease(child) == KERR_NOT_FOUND;
     lessee_done = 1;
     TaskWait(borrower);
+    borrower_back = SceneLessee() == 0;
     lend_fx_event(500);
     lend_fx_event(500);
     GraphicsLend(0);
@@ -187,10 +192,12 @@ bool test_scene_lease_owner_moves(void)
     reset();
     lessee_trap = 0;
     borrower_in = 0;
+    borrow_cleared = 0;
+    borrower_lease = 0;
     lend_fx_run(&moving_owner);
     end_back = SceneLessee() == 0;
     lessee_go = 2;
     TaskWait(moving_child);
     lend_fx_no_worker();
-    return text_kept && lend_back && lend_relet && end_lease == 0 && end_back;
+    return text_kept && lend_back && lend_relet && borrower_back && end_lease == 0 && end_back;
 }

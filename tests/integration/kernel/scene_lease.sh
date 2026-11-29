@@ -4,7 +4,8 @@
 # kernel through MCP: a game in a pane. /BIN/TST/SCENEPANE (tests/kernel/programs/scenepane.c),
 # run from SHELL, owns raster 1 and leases the scene engine to a second SCENEPANE, which draws a
 # backdrop and a sprite in a scene twice the pane's size, finds the Blitter and the composition
-# refused and MOVER into tile RAM working, and traps (Review Focus 7). The lease comes back and a
+# refused and MOVER into tile RAM working, selects a scene Copper list that the owner's close and
+# reopen of its own session must leave selected, and traps (Review Focus 7). The lease comes back and a
 # third SCENEPANE leases it again, returns it and finds its session's scene calls refused. While
 # the owner waits for a key, frame_read shows the game's scene inside the pane only: the key
 # colour is painted past the pane, so only the clip stops it.
@@ -46,11 +47,13 @@ result 1 | jq -e '. == ["102030" * 4 + "00ff00" * 16 + "ff0000" * 8 + "00ff00" *
 # The scene and the key both go on past x 360 and y 220, where the clip ends the pane.
 result 2 | jq -e '. == ["00ff00" * 20 + "405060" * 20]' >/dev/null ||
     fail "frame_read across the pane's right edge: $(result 2)"
-result 3 | jq -e '. == ["00ff00" * 2, "00ff00" * 2, "405060" * 2, "405060" * 2]' >/dev/null ||
+# The game's scene Copper makes the backdrop blue from scene line 100, raster row 200: it stays
+# selected across the owner's close and reopen, whose GRAPHICS_RELEASE clears the selects.
+result 3 | jq -e '. == ["0000ff" * 2, "0000ff" * 2, "405060" * 2, "405060" * 2]' >/dev/null ||
     fail "frame_read across the pane's bottom edge: $(result 3)"
 expect 1 '/> run /BIN/TST/SCENEPANE' '
     index("SCENEPANE owner 1") != null and
-    index("SCENEPANE game lease -1 open 0 blit 1 compose 1 mover 1 scene 1") != null and
+    index("SCENEPANE game lease -1 open 0 blit 1 compose 1 mover 1 scene 1 copper 1") != null and
     index("SCENEPANE trapped -1 lease 0 refused 1 lessee 0") != null and
     index("SCENEPANE again open 0 return 0 lessee 0 lost 1") != null and
     index("SCENEPANE again 0 lease 0") != null and

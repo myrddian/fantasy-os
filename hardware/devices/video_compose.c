@@ -96,8 +96,9 @@ static void display_moves(VideoCopperCursor *cursor, uint32_t row, VideoPresenta
     }
 }
 
+/* glyphs is NULL unless raster 1 shows an enabled glyph plane this frame. */
 static void compose_planes(const uint8_t *state, const uint8_t *raster, uint8_t *rgb,
-                           uint32_t width, uint32_t height)
+                           uint32_t width, uint32_t height, const VideoGlyphFrame *glyphs)
 {
     VideoPresentation presentation = presentation_base(state);
     VideoCopperCursor cursor = video_copper_begin(state, true);
@@ -119,6 +120,9 @@ static void compose_planes(const uint8_t *state, const uint8_t *raster, uint8_t 
         compose_raster_row(raster_palette, raster_row, rgb_row, width);
         compose_scene_row(&presentation, scene_palette, raster_row, rgb_row, (int32_t)y,
                           (int32_t)width);
+        if (glyphs != NULL) {
+            video_glyph_compose_row(glyphs, raster_palette, rgb_row, (int32_t)y, width);
+        }
     }
 }
 
@@ -136,7 +140,9 @@ uint32_t cons32_video_compose(const uint8_t *state, uint8_t *rgb, uint32_t capac
     if (hires || mode != 1) {
         enum video_surface surface = video_raster_surface(state, hires, true);
         const uint8_t *raster = state + video_surface_region(surface).offset;
-        compose_planes(state, raster, rgb, w, h);
+        VideoGlyphFrame glyphs;
+        bool shown = hires && video_glyph_frame(state, &glyphs);
+        compose_planes(state, raster, rgb, w, h, shown ? &glyphs : NULL);
     }
     if (!hires && (mode == 1 || mode == 2)) {
         video_draw_text(state, rgb, mode == 1);

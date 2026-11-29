@@ -70,6 +70,12 @@ bool video_word_valid(enum video_word word, uint32_t value)
         return sprite_result_valid(value);
     case VIDEO_SPRITE_SAMPLES:
         return value <= CONS32_SPRITE_BUDGET;
+    case VIDEO_GLYPH_CONTROL:
+    case VIDEO_DISPLAY_GLYPH_CONTROL:
+        return video_glyph_control_valid(value);
+    case VIDEO_GLYPH_FONT:
+    case VIDEO_DISPLAY_GLYPH_FONT:
+        return value <= 0xfff;
     case VIDEO_BG0_SCROLL:
     case VIDEO_BG1_SCROLL:
     case VIDEO_BG1_PA:
@@ -86,6 +92,8 @@ bool video_word_valid(enum video_word word, uint32_t value)
     case VIDEO_DISPLAY_CLIP_SIZE:
     case VIDEO_FRAME:
     case VIDEO_PUBLISHED:
+    case VIDEO_GLYPH_ORIGIN:
+    case VIDEO_DISPLAY_GLYPH_ORIGIN:
         return true;
     }
     return value == 0;

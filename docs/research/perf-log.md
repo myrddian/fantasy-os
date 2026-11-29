@@ -69,3 +69,24 @@ The longest measured first chunk is 614 edges, and the longest measured span is 
 | --- | ---: | ---: |
 | `copy-byte-vector-range` | 9.96 | 3.09 |
 | `fill-byte-vector-range` | 6.12 | 1.56 |
+
+## 2026-11-29: glyph plane, after Task 1 (branch glyph-plane)
+
+The glyph plane's memories, registers and composition (ADR 0030 §1–§3). The benches draw no glyphs, so the plane stays disabled and composition skips it. Each bench was run twice on its own. The "before" column was measured on this branch at 0449d36, just before the change.
+
+**Emulator** (`make test-emulator-performance`). Last entry: duel 39.30 and panel 40.12.
+
+| Workload | Before | Run 1 | Run 2 | p99 frame work, run 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Robo-Soccer duel | 39.50 MHz | 38.89 MHz | 39.22 MHz | 7.12 ms |
+| 1024 × 768 panel | 40.44 MHz | 39.96 MHz | 40.33 MHz | 6.82 ms |
+
+**Video** (`make bench-video`), host nanoseconds.
+
+| Case | Before | Run 1 | Run 2 |
+| --- | ---: | ---: | ---: |
+| `compose_ns` | 716,791 | 745,187 | 741,083 |
+| `copper_compose_ns` | 742,271 | 771,000 | 770,813 |
+| `render_ns`, code not changed | 2,915,833 | 3,026,000 | 3,014,624 |
+
+Compose rose by about 3–4 %, but render, whose code this task did not touch, rose by as much, so most of that is host variance. Guest MHz stays inside the spread of the earlier entries.

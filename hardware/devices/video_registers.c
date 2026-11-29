@@ -46,6 +46,10 @@ static VideoRegister decode(uint32_t offset)
 
 uint32_t cons32_video_peek(const uint8_t *state, uint32_t offset, uint32_t *value)
 {
+    if (video_glyph_register(offset)) {
+        *value = video_glyph_peek(state, offset);
+        return 1;
+    }
     if (offset >= VIDEO_SCENE_COPPER_REG) {
         return video_extension_register_peek(state, offset, value);
     }
@@ -62,6 +66,9 @@ uint32_t cons32_video_peek(const uint8_t *state, uint32_t offset, uint32_t *valu
 
 bool video_register_mapped(const uint8_t *state, uint32_t offset)
 {
+    if (video_glyph_register(offset)) {
+        return true;
+    }
     if (offset >= VIDEO_SCENE_COPPER_REG) {
         return video_extension_register_mapped(state, offset);
     }
@@ -80,6 +87,9 @@ uint64_t video_register_access(uint8_t *state, uint32_t offset, bool write, uint
     }
     if (offset == 4) {
         return data == 1 ? video_submit(state) : BUS_REFUSAL(VALUE);
+    }
+    if (video_glyph_register(offset)) {
+        return video_glyph_write(state, offset, data);
     }
     if (offset >= VIDEO_SCENE_COPPER_REG) {
         return video_extension_register_write(state, offset, data);

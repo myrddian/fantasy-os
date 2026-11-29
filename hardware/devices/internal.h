@@ -72,6 +72,7 @@ uint64_t device_transfer_bytes(uint8_t *bytes, bool write, uint32_t data, uint32
 
 /* Text plane and boot font (text.c). */
 void text_reset(uint8_t *state);
+const uint8_t *text_boot_font(void);
 uint64_t text_register_access(uint8_t *state, uint32_t offset, bool write, uint32_t data);
 
 /* Interrupt controller (irq.c). */

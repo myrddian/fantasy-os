@@ -52,12 +52,18 @@
 #define CONS32_RASTER_640_PAGE1_OFFSET (CONS32_RASTER_640_PAGE0_OFFSET + CONS32_FRAME_BYTES)
 #define CONS32_RASTER_1024_PAGE0_OFFSET (CONS32_RASTER_640_PAGE1_OFFSET + CONS32_FRAME_BYTES)
 #define CONS32_RASTER_1024_PAGE1_OFFSET (CONS32_RASTER_1024_PAGE0_OFFSET + CONS32_HIRES_BYTES)
-#define CONS32_DEVICE_BYTES (CONS32_RASTER_1024_PAGE1_OFFSET + CONS32_HIRES_BYTES)
+#define CONS32_GLYPH_MAP_OFFSET (CONS32_RASTER_1024_PAGE1_OFFSET + CONS32_HIRES_BYTES)
+#define CONS32_GLYPH_MAP_BYTES UINT32_C(49152)
+#define CONS32_GLYPH_RAM_OFFSET (CONS32_GLYPH_MAP_OFFSET + CONS32_GLYPH_MAP_BYTES)
+#define CONS32_GLYPH_RAM_BYTES UINT32_C(32768)
+#define CONS32_DEVICE_BYTES (CONS32_GLYPH_RAM_OFFSET + CONS32_GLYPH_RAM_BYTES)
 #define CONS32_GFX_BASE UINT32_C(0xf0100000)
 #define CONS32_GFX_END UINT32_C(0xf0300000)
 #define CONS32_VIDEO_BASE UINT32_C(0xf005c000)
 #define CONS32_COPPER_BANK_BASE UINT32_C(0xf0254000)
 #define CONS32_BLIT_SCRATCH_BASE UINT32_C(0xf0260000)
+#define CONS32_GLYPH_MAP_BASE UINT32_C(0xf02a0000)
+#define CONS32_GLYPH_RAM_BASE UINT32_C(0xf02b0000)
 #define CONS32_COMPOSE_MAX_BYTES (UINT32_C(3) * CONS32_HIRES_BYTES)
 #define CONS32_SPRITE_BUDGET UINT32_C(393216)
 
@@ -80,6 +86,8 @@ uint64_t cons32_video_bus(uint8_t *state, uint32_t command, uint32_t address, ui
                           uint32_t lanes, uint32_t waited);
 /* Reads a video register without modifying state. Returns 0 for an unreadable offset. */
 uint32_t cons32_video_peek(const uint8_t *state, uint32_t offset, uint32_t *value);
+/* Resets the glyph plane: zero registers and map, and the boot font in glyphs 0-255. */
+void cons32_video_glyph_reset(uint8_t *state);
 /* Writes row-major RGB and dimensions. On insufficient capacity, writes nothing. */
 uint32_t cons32_video_compose(const uint8_t *state, uint8_t *rgb, uint32_t capacity,
                               uint32_t *width, uint32_t *height);

@@ -42,7 +42,8 @@ static void window_regions(uint8_t *state)
         {0xf0240000, 37035776}, {0xf0248000, 37068544}, {0xf0250000, 37101312},
         {0xf0252000, 37109504}, {0xf0254000, 37727104}, {0xf0256000, 37735296},
         {0xf0258000, 37743488}, {0xf025bfff, 37759871}, {0xf0260000, 37759872},
-        {0xf029ffff, 38022015},
+        {0xf029ffff, 38022015}, {0xf02a0000, 40209280}, {0xf02abfff, 40258431},
+        {0xf02b0000, 40258432}, {0xf02b7fff, 40291199},
     };
     for (size_t i = 0; i < sizeof(regions) / sizeof(regions[0]); i++) {
         uint32_t address = regions[i].address;
@@ -55,7 +56,8 @@ static void window_regions(uint8_t *state)
     assert(vread(state, 0xf01c0000) == BUS_FAILURE);
     assert(vread(state, 0xf0252400) == BUS_FAILURE);
     assert(vread(state, 0xf025c000) == BUS_FAILURE);
-    assert(vread(state, 0xf02a0000) == BUS_FAILURE);
+    assert(vread(state, 0xf02ac000) == BUS_FAILURE);
+    assert(vread(state, 0xf02b8000) == BUS_FAILURE);
     assert(vread(state, 0xf02ffffc) == BUS_FAILURE);
     assert(cons32_video_bus(state, CONS32_BUS_READ, 0xf02ffffc, 0, 15, 0) == 0);
     assert(vread(state, 0xf0300000) == BUS_FAILURE);

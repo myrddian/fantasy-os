@@ -133,7 +133,7 @@ snapshot_v12_round_trips_at_32_mib :: proc(t: ^testing.T) {
 
 	snapshot := make([]byte, snapshot_size(&system))
 	defer delete(snapshot)
-	testing.expect_value(t, len(snapshot), 40_384_780 + MIB_32)
+	testing.expect_value(t, len(snapshot), 40_466_700 + MIB_32)
 	testing.expect(t, save_snapshot(&system, snapshot))
 	testing.expect_value(t, string(snapshot[:12]), "C32S\x0d\x00\x00\x00\x00\x00\x00\x02")
 	testing.expect(t, restore_snapshot(&fork, snapshot))

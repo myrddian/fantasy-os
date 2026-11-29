@@ -44,7 +44,7 @@ disk_write :: proc(t: ^testing.T, devices: ^u8, offset, value: u32) {
 @(test)
 medium_is_32_mib :: proc(t: ^testing.T) {
 	testing.expect_value(t, DISK_BYTES, MIB_32)
-	testing.expect_value(t, cpu.DEVICE_BYTES, 40_209_280)
+	testing.expect_value(t, cpu.DEVICE_BYTES, 40_291_200)
 }
 
 // A 32 MiB image loads whole, and an 8 MiB image, the medium of peripherals v6, is refused.
@@ -142,7 +142,7 @@ snapshot_carries_32_mib_medium :: proc(t: ^testing.T) {
 
 	snapshot := make([]byte, snapshot_size(&system))
 	defer delete(snapshot)
-	testing.expect_value(t, len(snapshot), 57_161_996)
+	testing.expect_value(t, len(snapshot), 57_243_916)
 	testing.expect(t, save_snapshot(&system, snapshot))
 	testing.expect_value(t, string(snapshot[:8]), "C32S\x0d\x00\x00\x00")
 	if !testing.expect(t, restore_snapshot(&fork, snapshot)) {

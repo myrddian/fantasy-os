@@ -4,6 +4,11 @@
 
 _Static_assert(sizeof cons32_boot_font == CONS32_FONT_BYTES, "Boot font fills font RAM");
 
+const uint8_t *text_boot_font(void)
+{
+    return cons32_boot_font;
+}
+
 void text_reset(uint8_t *state)
 {
     /* The text plane starts as blank light gray on black. The boot font fills font RAM. */

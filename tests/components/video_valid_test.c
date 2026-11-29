@@ -23,7 +23,7 @@ static void video_valid_rejects_render_state(uint8_t *state)
         {VIDEO_BACK_SIZE, 0},
         {VIDEO_DISPLAY_KEY, 256},
         {VIDEO_BG0_CONTROL, 1 << 12},
-        {(enum video_word)40, 1},
+        {(enum video_word)41, 1}, /* The first reserved word after the glyph registers. */
         {VIDEO_DROPPED, 2},
     };
 

@@ -33,7 +33,9 @@ The boot stage clears the kernel's BSS and calls its `__cc_entry`, which calls `
 2. The fresh context of slot 0 is DS_LIMIT `T − 200000h`, DS_BASE and DSP `T − 1FC000h`, RS_LIMIT `T − 100000h`, RS_BASE and FP `T − FC000h`, and RSP 4 below RS_BASE. On the reference board these are v1's values.
 3. Give the allocator the system heap, from `__heap_start` to `__heap_end`.
 4. As in v1.
-5. Empty the page pool, then as in v1. The banner is `CONS-32 kernel 2`. There is no check of the system heap's size.
+5. Empty the page pool, then follow v1. The console banner shows the kernel release and build
+   as `CONS-32 kernel MAJOR.MINOR.PATCH+BUILD`. The kernel reports memory initialization, disk
+   mount and scheduler startup. The system heap is sized by the boot stage.
 
 Steps 6 to 8 are those of v1.
 
@@ -48,7 +50,9 @@ The info block is 256 bytes at `00001000`, the one fixed address a debugger need
 | 48 | RAM size, `T` |
 | 52 | Shim block start, `00002000` |
 
-Offsets 56–255 are 0. The kernel writes the block at boot, the magic last, as in v1.
+The crash record version uses offset 56 in [kernel v4](kernel-v4.md#crash-record-version-2).
+Offsets 60 and 64 carry [guest workspace discovery](workspace-v1.md#discovery).
+Offsets 68–255 are zero. The kernel writes the block at boot, the magic last, as in v1.
 
 Host tools find the layout through the info block, never through other constants. They read `00001000` first. When it does not hold the magic, they read the v1 block at `003FFF00` of an older kernel, whose layout is the fixed map of v1. A block with the magic and another version is refused, as is a v2 block whose RAM size is not the machine's, whose pool is not page-aligned, empty or past RAM, or whose shim block is not word-aligned or leaves RAM.
 

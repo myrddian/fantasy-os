@@ -207,6 +207,9 @@ static void tick(void)
     ticks++;
     info_set(INFO_TICKS, ticks);
     queue_wake(ticks);
+    if (workspace_pending()) {
+        task_wake_session();
+    }
     slice_left--;
 #if !__CONS32_PROFILE__
     if (slice_left == 0) {

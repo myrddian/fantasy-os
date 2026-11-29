@@ -66,6 +66,8 @@ finish() {
     set -- "$kernel" --disk "${1:-$system_img}"
     if [ -n "$disk_export" ]; then
         set -- "$@" --disk-out "$disk_export"
+    else
+        set -- "$@" --disk-volatile
     fi
     "$mcp" "$@" <"$requests" >"$out" || fail "cons32-mcp failed"
     jq -e -s 'all(.[]; .error == null and (.result.isError // false) == false)' "$out" >/dev/null ||

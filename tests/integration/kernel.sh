@@ -62,7 +62,13 @@ boot_session \
 jq -e -s '
     (map(select(.id != null)) | map({key: (.id|tostring), value: .}) | from_entries) as $r |
     ($r["2"].result.isError == false) and
-    ($r["3"].result.structuredContent.lines[0:4] == ["CONS-32 kernel 2", "disk: not mounted, error -8",
+    ($r["3"].result.structuredContent.lines as $l |
+        $l[0] == "boot: validating kernel image" and
+        ($l[1] | test("^boot: relocating kernel to [0-9a-f]{8}$")) and
+        ($l[2] | test("^CONS-32 kernel [0-9]+[.][0-9]+[.][0-9]+[+][0-9]+$")) and
+        $l[3:10] == ["boot: initializing memory and tasks (16 MiB RAM)",
+        "boot: mounting FAT-simple disk", "disk: not mounted, error -8",
+        "boot: starting scheduler and console input", "boot: starting session",
         "session: cannot read /SYS/BOOT.CFG, error -8; running /BIN/SHELL",
         "error: /BIN/SHELL did not start, error -8"]) and
     ($r["4"].result.structuredContent.values | .[0] == 1261581123 and .[1] == 2 and

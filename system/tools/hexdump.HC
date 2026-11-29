@@ -1,13 +1,16 @@
-// hexdump [-s OFFSET] [-n COUNT] FILE: dumps a file 16 bytes to a line: the 8-digit hex offset,
+// hexdump [-r] [-s OFFSET] [-n COUNT] FILE inspects ELF objects or prints raw bytes.
+// The raw view shows 16 bytes to a line: the 8-digit hex offset,
 // the bytes in hex with an extra space after the eighth, then the printable ASCII between bars.
 // A short last line is padded so the bars line up. OFFSET and COUNT are decimal or 0x hex. It
 // reads the file in pieces of HEXDUMP_PIECE bytes, so a large file needs no large buffer.
 #include "tool.HC"
 #include "path.HC"
 
-#define HEXDUMP_USAGE "hexdump [-s OFFSET] [-n COUNT] FILE"
+#define HEXDUMP_USAGE "hexdump [-r] [-s OFFSET] [-n COUNT] FILE"
 #define HEXDUMP_PIECE 4096 // a multiple of 16, so only the last line of a dump can be short
 #define HEXDUMP_LINE 80
+
+I32 HexdumpElf(const U8 *path, U32 size);
 
 static U32 HexDigit(U32 value)
 {
@@ -86,7 +89,7 @@ static U0 HexdumpLine(U32 offset, const U8 *bytes, U32 count)
 }
 
 // Dumps count bytes of path from offset on, fewer when the file ends first. Returns 0 or 1.
-static I32 Hexdump(const U8 *path, U32 offset, U32 count)
+static I32 Hexdump(const U8 *path, U32 offset, U32 count, Bool raw)
 {
     U8 piece[HEXDUMP_PIECE];
     I32 size = FileSize(path);
@@ -94,6 +97,17 @@ static I32 Hexdump(const U8 *path, U32 offset, U32 count)
     if (size < 0) {
         ToolFail("read", path, size);
         return 1;
+    }
+    if (!raw && size >= 4) {
+        I32 got = FileReadAt(path, piece, 4, 0);
+
+        if (got < 4) {
+            ToolFail("read", path, got < 0 ? got : KERR_BUSY);
+            return 1;
+        }
+        if (memcmp(piece, "\x7f" "ELF", 4) == 0) {
+            return HexdumpElf(path, size);
+        }
     }
     if (offset >= size) {
         return 0;
@@ -123,6 +137,7 @@ I32 main(I32 argc, U8 **argv)
 {
     U32 offset = 0;
     U32 count = 0xFFFFFFFFu;
+    Bool raw = false;
     I32 i = 1;
 
     for (; i < argc && argv[i][0] == '-' && argv[i][1] != 0; i++) {
@@ -130,15 +145,20 @@ I32 main(I32 argc, U8 **argv)
             i++;
             break;
         }
+        if (strcmp(argv[i], "-r") == 0) {
+            raw = true;
+            continue;
+        }
         if (i + 1 >= argc || (strcmp(argv[i], "-s") != 0 && strcmp(argv[i], "-n") != 0) ||
             !HexdumpNumber(argv[i + 1], argv[i][1] == 's' ? &offset : &count)) {
             return ToolUsage(HEXDUMP_USAGE);
         }
+        raw = true;
         i++;
     }
     if (argc - i != 1) {
         return ToolUsage(HEXDUMP_USAGE);
     }
     ToolTrim(argv[i]);
-    return Hexdump(argv[i], offset, count);
+    return Hexdump(argv[i], offset, count, raw);
 }

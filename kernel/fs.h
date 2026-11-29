@@ -164,6 +164,10 @@ void fs_leave(void);
 int32_t fs_begin(const char *path, KPath *resolved);
 int32_t fs_end(int32_t result);
 int32_t fs_find(KPath *path, Target *target);
+int32_t fs_read_file(KPath *path, uint8_t *buf, uint32_t max, uint32_t offset,
+                     bool check_stamp, uint32_t *stamp);
+int32_t fs_write_file(KPath *path, const uint8_t *buf, uint32_t size, uint32_t *stamp);
+uint32_t stamp_current(void);
 int32_t fs_room(uint32_t parent, bool adds_entry, uint32_t clusters);
 
 #endif

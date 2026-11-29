@@ -62,6 +62,7 @@ enum {
 /* The records MCP reads (spec/abi/kernel-v2.md#records). */
 #define INFO_MAGIC_WORD 0x4B323343u /* "C32K" as little-endian bytes */
 #define TASK_CAPACITY 64u
+#define TASK_WAIT_NONE (-1)
 #if __CONS32_PROFILE__
 #define CRASH_RECORD_VERSION 2u
 #define CRASH_REFUSAL_CAUSE 32u
@@ -101,7 +102,9 @@ enum {
     INFO_POOL_END,
     INFO_RAM_SIZE,
     INFO_SHIM_BLOCK,
-    INFO_CRASH_VERSION
+    INFO_CRASH_VERSION,
+    INFO_WORKSPACE,
+    INFO_FS_ACTIVE
 };
 
 /* One export: a name and the function its shim jumps to. */
@@ -180,6 +183,12 @@ extern const uint32_t kernel_export_count;
 void info_invalidate(void);
 void info_init(void);
 void info_set(uint32_t field, uint32_t value);
+bool workspace_init(void);
+bool workspace_pending(void);
+void workspace_service(void);
+void task_wait_session(int32_t id);
+void task_serve_workspace(void);
+void task_wake_session(void);
 
 /* console.c: the console exports, each holding interrupts off. */
 void console_palette_init(void);

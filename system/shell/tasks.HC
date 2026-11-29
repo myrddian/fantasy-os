@@ -100,6 +100,13 @@ static U0 CmdRun(I32 argc, U8 **argv)
     "exit %d\n", code;
 }
 
+static U0 CmdMem(I32 argc, U8 **argv)
+{
+    U8 *args[2] = {"run", "/BIN/MEM"};
+
+    CmdRun(2, args);
+}
+
 // One line per live task: id, state, priority, name and heap pages.
 static U0 CmdPs(I32 argc, U8 **argv)
 {

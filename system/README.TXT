@@ -1,5 +1,6 @@
 CONS-32 system disk
 
+/HOME is for personal files. /WORK is the project directory shared through MCP.
 /BIN system programs, /BIN/TST test programs, /DEMO demos, /MUSIC MODs.
 Programs are ELF objects (spec/abi/elf-v1.md) that TaskRun loads.
 Each links the C library, /SYS/LIB/LIBC.O, whose heap grows from the pool.
@@ -9,6 +10,7 @@ CC finds the system headers in /SYS/INCLUDE. /SRC/T is a project to try:
 cd /SRC/T, then run MAKE, then run ./HELLO.
 File tools: run LS -l, run CP SRC DST, run MV SRC DST, run RM -r, run MKDIR -p.
 
+mem          Show RAM, page pool and system heap usage
 run lisp     Open the native Lisp REPL
 run robolisp Play native Lisp Robo-Soccer
 run maze     Text maze, first-person 3D, Star Seeker, or graphics and sound

@@ -35,7 +35,7 @@ Item :: struct {
 	maximum: u32,
 }
 
-TOOL_COUNT :: 11 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT + KERNEL_TOOL_COUNT + PROFILE_TOOL_COUNT
+TOOL_COUNT :: 11 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT + KERNEL_TOOL_COUNT + PROFILE_TOOL_COUNT + FS_TOOL_COUNT
 
 list_tools :: proc(call: Reply, desktop: bool) -> bool {
 	empty := Schema{type = "object", properties = make(map[string]Property)}
@@ -87,7 +87,9 @@ list_tools :: proc(call: Reply, desktop: bool) -> bool {
 	kernel := kernel_tools()
 	copy(tools[len(base) + len(extra) + len(sound):], kernel[:])
 	profile := profile_tools(empty)
-	copy(tools[TOOL_COUNT - len(profile):], profile[:])
+	copy(tools[TOOL_COUNT - FS_TOOL_COUNT - len(profile):], profile[:])
+	fs := fs_tools()
+	copy(tools[TOOL_COUNT - FS_TOOL_COUNT:], fs[:])
 	if desktop {
 		return list_desktop_tools(call, tools[:], empty)
 	}
@@ -106,10 +108,13 @@ call_tool :: proc(server: ^Server, call: Reply, params: json.Object) -> bool {
 		return rpc_error(call, -32602, "Tool arguments must be an object")
 	}
 	if server.view != nil {
-		return call_desktop_tool(server.view, call, name, arguments)
+		return call_desktop_tool(server.view, server.fs_pending, call, name, arguments)
 	}
 
 	system := server.system
+	if fs_tool(name) {
+		return call_fs_tool(system, nil, false, call, name, arguments)
+	}
 	switch name {
 	case "run_clocks":
 		clocks, valid := clock_budget(arguments["clocks"])

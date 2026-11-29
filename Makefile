@@ -29,6 +29,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
 
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
+        test-workspace test-workspace-desktop \
         test-console test-compiler test-compiler-loop-cache test-compiler-loop-cache-runtime \
         test-compiler-loop-stack test-compiler-packed test-sound test-graphics test-copper-blitter \
         compiler-selfcheck test-runtime test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing test-ld ld-selfcheck \
@@ -195,6 +196,10 @@ test-mcp: build/cons32-mcp build/cons32-disk build/memory-demo.c32u build/displa
 	$(ODIN) test mcp $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/mcp-test
 	sh tests/integration/mcp.sh build/cons32-mcp build/memory-demo.c32u build/display-demo.c32n \
 		build/disk-read.c32n build/cons32-disk build/cons32-native
+
+test-workspace: build/cons32-mcp build/kernel.c32n build/system.img build/cons32-disk build/cons32cc
+	python3 tests/integration/workspace.py headless build/cons32-mcp build/kernel.c32n \
+	    build/system.img build/cons32-disk build/cons32cc
 
 test-microcode: build/cons32-monitor build/cons32-microasm build/dispatch-demo.c32u
 	$(ODIN) test toolchain/microassembler $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/microassembler-test
@@ -524,6 +529,19 @@ KERNEL_TEST_SOURCES = $(KERNEL_CORE_SOURCES) $(filter-out kernel/test/selfhost_m
 # scripts/words2c.sh turns that into build/NAME_object.c; and the boot stage is compiled with it
 # into build/NAME.c32n.
 KERNEL_OBJECT_CC = build/cons32cc -nostart -I kernel/include
+
+BUILD_NUMBER ?= $(shell git rev-list --count --first-parent HEAD 2>/dev/null || printf 0)
+.PHONY: force-kernel-build-number
+force-kernel-build-number:
+
+build/kernel-version.h: force-kernel-build-number | build
+	@number='$(subst ','"'"',$(BUILD_NUMBER))'; \
+	case "$$number" in ''|*[!0-9]*) echo "BUILD_NUMBER must contain only digits" >&2; exit 2;; esac; \
+	printf '#define KERNEL_BUILD_NUMBER "%s"\n' "$$number" > $@.tmp; \
+	if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
+
+build/kernel-objs/kernel/boot.o: build/kernel-version.h
+build/kernel-objs/kernel/boot.o: KERNEL_OBJECT_CC += -I build
 KERNEL_RUNTIME_SOURCES = $(filter-out compiler/runtime/start.c compiler/runtime/libc_start.c \
                          compiler/runtime/buddy.c compiler/runtime/buddy_blocks.c compiler/runtime/buddy_resize.c, \
                          $(wildcard compiler/runtime/*.c))
@@ -637,7 +655,7 @@ TST_LD_FLAGS_nolibc = --nostdlib
 # The tools (ADR 0015) are one HolyC32 program each, system/tools/NAME.HC including tool.HC, built
 # as build/programs/NAME in uppercase and put on the disk as /BIN/NAME in the order listed. VI,
 # the editor, is several files in system/tools/vi that vi.HC includes, and is installed last.
-TOOL_NAMES = ls cp mv rm mkdir hexdump grep more help fsck
+TOOL_NAMES = ls cp mv rm mkdir hexdump grep more help fsck mem
 TOOL_PROGRAMS = $(addprefix build/programs/,$(shell echo $(TOOL_NAMES) | tr a-z A-Z)) build/programs/VI
 VI_SOURCES = $(wildcard system/tools/vi/*.HC)
 SYSTEM_PROGRAMS = build/programs/SHELL build/programs/MODPLAY build/programs/COPPER build/programs/SYNTH \
@@ -714,6 +732,15 @@ build/system-objs/$(shell echo $(1) | tr a-z A-Z).o: system/tools/$(1).HC $(TOOL
 	build/cons32cc -I kernel/include -I system/include -o $$@ $$<
 endef
 $(foreach name,$(TOOL_NAMES),$(eval $(call TOOL_OBJECT,$(name))))
+build/system-objs/hexdump_elf.o: system/tools/hexdump_elf.c kernel/elf.h $(KERNEL_HEADERS) \
+                                 build/cons32cc $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc -I kernel/include -o $@ $<
+
+HEXDUMP_ELF_OBJECTS = build/system-objs/hexdump_elf.o build/kernel-objs/kernel/elf.o \
+                      build/kernel-objs/compiler/elf_text.o
+build/programs/HEXDUMP: $(HEXDUMP_ELF_OBJECTS)
+
 build/system-objs/MORE.o: system/tools/more_page.HC
 build/system-objs/FSCK.o: system/tools/fsck_walk.HC system/tools/fsck_geometry.HC
 
@@ -741,7 +768,7 @@ build/lisp-device.img: build/system.img build/programs/LISP
 $(filter-out build/programs/COPBLIT build/programs/LISP,$(SYSTEM_PROGRAMS)): build/programs/%: \
         build/system-objs/%.o build/libc.o build/cons32-ld
 	mkdir -p $(@D)
-	build/cons32-ld --libc build/libc.o -o $@ $< $(SOUND_LIBRARY)
+	build/cons32-ld --libc build/libc.o -o $@ $< $(filter $(HEXDUMP_ELF_OBJECTS),$^) $(SOUND_LIBRARY)
 
 SOUND_PROGRAMS = $(addprefix build/programs/,MODPLAY COPPER SYNTH)
 $(SOUND_PROGRAMS): SOUND_LIBRARY = build/libsnd.o
@@ -819,8 +846,8 @@ build/programs/ROBOLISP: $(LISP_DEMO_COMMON) $(wildcard $(LISP_ROBO)/*.c $(LISP_
 	mkdir -p $(@D)
 	sh $(LISP_EXAMPLES)/build-demo-runtime.sh robo $@.tmp && mv $@.tmp $@
 
-build/system.img: $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_PROGRAMS) system/README.TXT system/BOOT.CFG build/cons32-disk \
-                  build/libc.o build/libgfx.o build/libsnd.o build/test.mod build/programs/CC build/programs/LD build/programs/MAKE \
+build/system.img: Makefile $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_PROGRAMS) \
+                  system/README.TXT system/BOOT.CFG build/cons32-disk build/libc.o build/libgfx.o build/libsnd.o build/test.mod build/programs/CC build/programs/LD build/programs/MAKE \
                   $(SYS_INCLUDE_FILES) $(SYS_HELP_FILES) $(SRC_T_FILES) $(SRC_T_INC_FILES) $(LISP_SEED) $(LISP_COMPILER) \
                   build/lisp-av-demo.lsp $(LISP_MEDIA) $(LISP_CACHE) $(LISP_DEMO_OBJECTS) \
                   $(LISP_DEMO_MODULES) $(LISP_DEMO_SOURCE) $(LISP_EXAMPLES)/demo-index.txt
@@ -890,6 +917,8 @@ build/system.img: $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_PROGRAMS) 
 	for f in $(SRC_T_INC_FILES); do \
 		build/cons32-disk $@.tmp put "$$f" "/SRC/T/INC/$$(basename "$$f")" || exit 1; \
 	done
+	build/cons32-disk $@.tmp mkdir /HOME
+	build/cons32-disk $@.tmp mkdir /WORK
 	mv $@.tmp $@
 
 build/lisp-av-demo.lsp: examples/lisp/avdemo.lsp | build
@@ -1095,7 +1124,11 @@ test-debugui: $(MACHINE_SOURCES) build/libcons32.a $(DEBUGVIEW_FIXTURES) build/k
 	$(ODIN) test simulator/debugui $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/debugui-test
 
 ifneq ($(filter Darwin Linux,$(shell uname -s)),)
-test-desktop: test-attach
+test-desktop: test-attach test-workspace-desktop
+
+test-workspace-desktop: build/cons32-desktop build/cons32-mcp build/kernel.c32n build/system.img build/cons32-disk
+	python3 tests/integration/workspace.py desktop build/cons32-mcp build/kernel.c32n \
+	    build/system.img build/cons32-disk build/cons32-desktop
 
 test-attach: build/cons32-desktop build/cons32-mcp build/kernel.c32n build/kernel.o build/system.img \
              build/font8x16.bin
@@ -1192,7 +1225,7 @@ check:
 # make test is the per-commit suite: check and every suite under 60 seconds on the owner's Mac.
 # make test-slow holds the rest, and make test-all runs test, test-slow and test-desktop before a
 # branch is offered for merge. Every suite is in exactly one of test and test-slow.
-test: check test-core test-mcp test-microcode test-memory test-native test-disk test-devices test-console \
+test: check test-core test-mcp test-workspace test-microcode test-memory test-native test-disk test-devices test-console \
       test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime test-ld \
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing \
       test-kernel-tools test-kernel-make test-tools test-tools-text test-tools-more test-tools-vi test-tools-vi-edit \

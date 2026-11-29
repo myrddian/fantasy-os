@@ -117,13 +117,35 @@ static int32_t append_file(const Target *target, const uint8_t *buf, uint32_t si
     return dir_store(&target->slot, &entry);
 }
 
+/* With the lock held, read one version of a file and return its full size. */
+int32_t fs_read_file(KPath *path, uint8_t *buf, uint32_t max, uint32_t offset,
+                     bool check_stamp, uint32_t *stamp)
+{
+    Target target;
+    uint32_t length;
+    uint32_t available;
+    int32_t result = find_file(path, &target);
+
+    if (result == 0 && check_stamp && *stamp != target.entry.stamp) {
+        return KERR_BUSY;
+    }
+    if (result == 0) {
+        result = fat_file_chain(&target.entry, &length);
+    }
+    if (result == 0) {
+        available = offset < target.entry.size ? target.entry.size - offset : 0;
+        result = chain_read(target.entry.cluster, buf, max < available ? max : available, offset);
+    }
+    if (result == 0 && stamp != NULL) {
+        *stamp = target.entry.stamp;
+    }
+    return result == 0 ? (int32_t)target.entry.size : result;
+}
+
 /* Copies up to max bytes from offset into buf and returns the whole file's size. */
 int32_t FileReadAt(const char *path, uint8_t *buf, uint32_t max, uint32_t offset)
 {
     KPath resolved;
-    Target target;
-    uint32_t length;
-    uint32_t available;
     int32_t result = fs_check_buffer(buf, max);
 
     if (result == 0) {
@@ -132,15 +154,7 @@ int32_t FileReadAt(const char *path, uint8_t *buf, uint32_t max, uint32_t offset
     if (result != 0) {
         return result;
     }
-    result = find_file(&resolved, &target);
-    if (result == 0) {
-        result = fat_file_chain(&target.entry, &length);
-    }
-    if (result == 0) {
-        available = offset < target.entry.size ? target.entry.size - offset : 0;
-        result = chain_read(target.entry.cluster, buf, max < available ? max : available, offset);
-    }
-    return fs_end(result == 0 ? (int32_t)target.entry.size : result);
+    return fs_end(fs_read_file(&resolved, buf, max, offset, false, NULL));
 }
 
 int32_t FileRead(const char *path, uint8_t *buf, uint32_t max)
@@ -148,10 +162,28 @@ int32_t FileRead(const char *path, uint8_t *buf, uint32_t max)
     return FileReadAt(path, buf, max, 0);
 }
 
+/* With the lock held, compare the expected stamp before changing the target. Zero
+ * requires a missing file. The ordinary file API passes NULL for an unconditional write. */
+int32_t fs_write_file(KPath *path, const uint8_t *buf, uint32_t size, uint32_t *stamp)
+{
+    Target target;
+    int32_t result = find_creatable(path, &target);
+
+    if (result == 0 && stamp != NULL && *stamp != (target.exists ? target.entry.stamp : 0)) {
+        return KERR_BUSY;
+    }
+    if (result == 0) {
+        result = write_file(&target, buf, size);
+    }
+    if (result == 0 && stamp != NULL) {
+        *stamp = stamp_current();
+    }
+    return result;
+}
+
 int32_t FileWrite(const char *path, uint8_t *buf, uint32_t size)
 {
     KPath resolved;
-    Target target;
     int32_t result = fs_check_buffer(buf, size);
 
     if (result == 0) {
@@ -160,8 +192,7 @@ int32_t FileWrite(const char *path, uint8_t *buf, uint32_t size)
     if (result != 0) {
         return result;
     }
-    result = find_creatable(&resolved, &target);
-    return fs_end(result == 0 ? write_file(&target, buf, size) : result);
+    return fs_end(fs_write_file(&resolved, buf, size, NULL));
 }
 
 /* Appending to a missing name writes it, even with 0 bytes. */

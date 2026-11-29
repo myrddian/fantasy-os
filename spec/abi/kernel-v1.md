@@ -426,6 +426,7 @@ The shell is the HolyC32 program `/BIN/SHELL`, built with `cons32cc` from `syste
 | `mkdir path` | Make a directory |
 | `rm path` | Remove a file or empty directory |
 | `run path [args] [&]` | Run a program, found by the program lookup rule below, with `TaskRunWith` and the default heap. The words after path, but a last `&`, are its arguments, joined by single spaces, so the program's `argv[0]` is the path it ran and `argv[1]` on are those words. Without `&` it runs at interactive priority as the foreground task, the shell waits for it, takes the foreground back and prints `exit <code>`. With a last word `&` it runs at background priority and the shell prints `task <id> started` |
+| `mem` | Run `/BIN/MEM` in the foreground to show memory usage. |
 | `ps` | The header `ID STATE    PRIORITY    NAME            PAGES`, then one line per live task in id order, printed as `%2d %-8s %-11s %-15s %u`: id, state (`ready`, `running`, `blocked` or `sleeping`), priority (`system`, `interactive` or `background`), name and heap pages |
 | `kill id` | Kill a task and print `killed task <id>`. The idle task and the kernel task cannot be killed: `error: task <id> is the idle task; it cannot be killed`, or `the kernel task` for id 1 |
 | `peek addr [count]` | Show count words (1 to 256, default 1) from addr, four per line, as `aaaaaaaa: wwwwwwww ...` in lowercase hex |

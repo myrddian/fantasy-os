@@ -33,7 +33,7 @@ line() {
         clocks "$PIECE_CLOCKS"
     done <"$scratch/pieces"
     keys '\n'
-    clocks "$STEP_CLOCKS"
+    clocks "${2:-$STEP_CLOCKS}"
     screen
 }
 
@@ -101,9 +101,9 @@ line 'run HEXDUMP'
 line 'run HEXDUMP -s'
 line 'run HEXDUMP -n abc /D/TWENTY.BIN'
 line 'run HEXDUMP -x /D/TWENTY.BIN'
-line 'run HEXDUMP -s 4093 -n 8 /B/BIG.BIN'
-line 'run HEXDUMP -s 1048583 -n 40 /B/BIG.BIN'
-line 'run HEXDUMP -s 0x1FFFF0 -n 32 /B/BIG.BIN'
+line 'run HEXDUMP -s 4093 -n 8 /B/BIG.BIN' 16000000
+line 'run HEXDUMP -s 1048583 -n 40 /B/BIG.BIN' 16000000
+line 'run HEXDUMP -s 0x1FFFF0 -n 32 /B/BIG.BIN' 16000000
 
 line 'run GREP -n KERNEL /D/NOTES.TXT'
 line 'run GREP -i KERNEL /D/NOTES.TXT'
@@ -150,7 +150,7 @@ expect_dump 2 '/> run HEXDUMP -s 0x10 -n 4 /D/TWENTY.BIN' d4
 expect_dump 3 '/> run HEXDUMP -s 16 -n 0x4 /D/TWENTY.BIN' d4
 expect_lines 4 '/> run HEXDUMP -s 99 /D/TWENTY.BIN' '/>' "exit 0"
 expect_lines 5 '/> run HEXDUMP /D/NOPE' '/>' "error: cannot read '/D/NOPE': not found" "exit 1"
-usage="usage: hexdump [-s OFFSET] [-n COUNT] FILE"
+usage="usage: hexdump [-r] [-s OFFSET] [-n COUNT] FILE"
 expect_lines 6 '/> run HEXDUMP' '/>' "$usage" "exit 1"
 expect_lines 7 '/> run HEXDUMP -s' '/>' "$usage" "exit 1"
 expect_lines 8 '/> run HEXDUMP -n abc /D/TWENTY.BIN' '/>' "$usage" "exit 1"

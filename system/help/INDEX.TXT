@@ -14,6 +14,7 @@ Programs in /BIN:
   VI       edit a file
   HELP     show these pages
   FSCK     check the disk for damage
+  MEM      show memory usage
   CC       compile C or HolyC32
   LD       link objects into a program
   MAKE     rebuild programs from a MAKEFILE

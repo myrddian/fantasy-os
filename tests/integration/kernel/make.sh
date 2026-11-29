@@ -43,7 +43,7 @@ fail() {
 }
 
 mkfifo "$scratch/to-mcp" "$scratch/from-mcp"
-"$mcp" "$kernel" --disk "$system_img" <"$scratch/to-mcp" >"$scratch/from-mcp" 2>"$scratch/mcp.err" &
+"$mcp" "$kernel" --disk "$system_img" --disk-volatile <"$scratch/to-mcp" >"$scratch/from-mcp" 2>"$scratch/mcp.err" &
 mcp_pid=$!
 exec 3>"$scratch/to-mcp" 4<"$scratch/from-mcp"
 id=1

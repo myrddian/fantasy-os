@@ -20,6 +20,7 @@ class Command commands[] = {
     { "rm", "rm path", "Remove a file or empty directory", 1, 1, &CmdRm },
     { "run", "run path [args] [&]", "Run a program, in the background with &", 1, ARGS_MAX - 1,
       &CmdRun },
+    { "mem", "mem", "Show memory usage", 0, 0, &CmdMem },
     { "ps", "ps", "List the tasks", 0, 0, &CmdPs },
     { "kill", "kill id", "Kill a task", 1, 1, &CmdKill },
     { "peek", "peek addr [count]", "Show words of RAM", 1, 2, &CmdPeek },

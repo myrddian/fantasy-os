@@ -43,8 +43,9 @@ From the repository root, build the kernel and open the CONS-32 desktop.
 
 ```sh
 make build/cons32-desktop build/kernel.c32n build/kernel.o build/system.img
-build/cons32-desktop --disk build/system.img --disk-out build/lisp-session.img \
-  --symbols build/kernel.o build/kernel.c32n
+mkdir -p "$HOME/.cons32"
+test -e "$HOME/.cons32/work.img" || cp build/system.img "$HOME/.cons32/work.img"
+build/cons32-desktop --disk "$HOME/.cons32/work.img" --symbols build/kernel.o build/kernel.c32n
 ```
 
 In the desktop window, type this at the guest `/>` prompt to open the native REPL.
@@ -121,13 +122,8 @@ for effects. Join media workers and clear resource handles before saving a Lisp 
 ### Native Lisp and saved worlds
 
 At the guest `/>` prompt, type `run lisp` for the native Lisp world. The first run on a fresh
-disk builds the compiler and libraries inside CONS-32 and can take a long time. Close the desktop
-to export the disk. Open that disk on later runs to reuse the compiler or resume a saved world.
-
-```sh
-build/cons32-desktop --disk build/lisp-session.img --disk-out build/lisp-session.img \
-  --symbols build/kernel.o build/kernel.c32n
-```
+disk can rebuild the compiler and libraries inside CONS-32. Reopen the same work image to reuse
+the compiler or resume a saved world.
 
 Try `(car 5)` to see the logical frames and available restarts. At `DEBUG>`, type
 `USE-VALUE (42)` to supply a cons or `ABORT` to return to the top-level prompt.
@@ -157,11 +153,13 @@ The Phase 3 demo halts after 85 clocks. The monitor shows native instruction dis
 
 ## Phase 4 desktop and devices
 
-`make play-phase4` opens the 640 × 480 indexed display and runs a native program that paints a band. Press a key in the window to change its colour and play a tone. Release the key to restore the colour and mute the tone. You can build the desktop separately with `make desktop` and launch `build/cons32-desktop [--once] [--debug] [--ram-mib N] [--disk FILE [--disk-out FILE]] [--symbols KERNEL.o] PROGRAM.c32n`. With `--disk-out` the desktop writes the medium to FILE on exit. `make test-desktop` exercises the SDL presentation and audio paths using dummy host drivers.
+`make play-phase4` opens the 640 × 480 indexed display and runs a native program that paints a band. Press a key in the window to change its colour and play a tone. Release the key to restore the colour and mute the tone. You can build the desktop separately with `make desktop` and launch `build/cons32-desktop [--once] [--debug] [--ram-mib N] [--disk FILE [--disk-out FILE]] [--symbols KERNEL.o] PROGRAM.c32n`. Mounted images save in place by default. Use `--disk-out FILE` for a separate destination or
+`--disk-volatile` for a disposable session. `make test-desktop` exercises the SDL presentation and audio paths using dummy host drivers.
 
 `make demo-phase4` runs the terminating peripheral demo in the monitor and writes `build/devices.ppm`, `build/devices.wav` and `build/devices.img`. The [MMIO specification](spec/devices/mmio-v8.md) covers the current device map, including eight sample channels, eight SID-style synth voices, 2 MiB of private sample RAM, and interrupt source 5 for sample end events.
 
-The monitor accepts `--disk FILE` to load a 32 MiB image and `--disk-out FILE` to export the full 32 MiB medium. An image of any other size is refused. Use `--frame FILE` for a PPM at the selected RASTER size (it includes the text plane when visible under MODE), `--text FILE` for the 80 × 30 text grid as 30 UTF-8 lines and `--wav FILE` for the entire run as signed 16-bit stereo PCM at 44,100 Hz, up to 60 seconds. All paths are supplied on the host command line. The guest operates on the emulated devices.
+The monitor accepts `--disk FILE` to load and save a 32 MiB image. It also accepts
+`--disk-out FILE` for a separate destination or `--disk-volatile` for a disposable run. An image of any other size is refused. Use `--frame FILE` for a PPM at the selected RASTER size (it includes the text plane when visible under MODE), `--text FILE` for the 80 × 30 text grid as 30 UTF-8 lines and `--wav FILE` for the entire run as signed 16-bit stereo PCM at 44,100 Hz, up to 60 seconds. All paths are supplied on the host command line. The guest operates on the emulated devices.
 
 WAV recording drains the audio queue as the machine runs. A recording started with `--restore` begins with any queued frames in the snapshot. A snapshot saved during a WAV recording has an empty audio queue.
 
@@ -399,7 +397,16 @@ build/cons32-monitor --native build/kernel-test.c32n --max-clocks 50000000 --tex
 make test-kernel
 ```
 
-The first line of the console is `CONS-32 kernel 2`. Boot loads palette entries 0–15 with the standard 16-colour text palette, so text is light gray (`AAAAAA`) on black rather than the RGB332 boot palette's blue. The test kernel, built with `kernel/test` in place of `kernel/main.c`, prints `PASS` or `FAIL` and a name for each unit test and halts with `TOS=0000600D` when all of them pass, or `BAD` otherwise. A kernel panic prints `PANIC:` and a message and halts with `TOS=50414E43`. `make test-kernel`, part of `make test`, also boots the real kernel in `cons32-mcp` and checks the banner, the info block and the first shim, and then drives the shell with `console_type` and `console_read`: every command, its errors, typing to a program the shell runs, a full input buffer and a restart of the shell. Last, it debugs through MCP as an agent would: it runs `BADPTR`, reads the crash with `crash_report`, resolves its backtrace with `symbol_lookup`, checks `task_list` against `ps` and patches `PATCHME`'s data with `memory_write` while it waits for a key. `task_list`, `symbol_lookup` and the crash part of `crash_report` read only the info block and the records it points to, and refuse a block with the wrong magic or version or records that leave RAM.
+The console reports kernel image validation and relocation, memory and task initialization,
+disk mount, scheduler startup and session launch. The banner shows the kernel release and build
+number, for example `CONS-32 kernel 0.1.0+42`. The build number defaults to the first-parent Git
+commit count, or zero in a source archive. Override it with `make BUILD_NUMBER=42 build/kernel.c32n`.
+The kernel info block still reports ABI version 2. Boot loads palette entries 0–15 with the standard 16-colour text palette, so text is light gray (`AAAAAA`) on black rather than the RGB332 boot palette's blue. The test kernel, built with `kernel/test` in place of `kernel/main.c`, prints `PASS` or `FAIL` and a name for each unit test and halts with `TOS=0000600D` when all of them pass, or `BAD` otherwise. A kernel panic prints `PANIC:` and a message and halts with `TOS=50414E43`. `make test-kernel`, part of `make test`, also boots the real kernel in `cons32-mcp` and checks the banner, the info block and the first shim, and then drives the shell with `console_type` and `console_read`: every command, its errors, typing to a program the shell runs, a full input buffer and a restart of the shell. Last, it debugs through MCP as an agent would: it runs `BADPTR`, reads the crash with `crash_report`, resolves its backtrace with `symbol_lookup`, checks `task_list` against `ps` and patches `PATCHME`'s data with `memory_write` while it waits for a key. `task_list`, `symbol_lookup` and the crash part of `crash_report` read only the info block and the records it points to, and refuse a block with the wrong magic or version or records that leave RAM.
+
+At the guest shell, `mem` shows installed RAM, page-pool usage, the largest free run, code pages
+and the system heap. `run HEXDUMP FILE` shows the sections, symbols and relocations of a CONS-32
+ELF object. Press Space or Enter to continue through the report. Use `-r`, `-s OFFSET` or
+`-n COUNT` to inspect its raw bytes.
 
 ## The debugger
 
@@ -470,6 +477,29 @@ Use `--rom FILE` when starting a new machine to load up to 128 KiB of raw ROM by
 
 ## Connect an MCP client
 
+### Work with guest files
+
+Use `cd /HOME` in the guest shell for personal files. Use `/WORK` for files you want to exchange
+with an MCP client. The system image includes both directories and the kernel creates either
+directory if it is missing on an older mounted image.
+
+| Tool | Arguments and effect |
+| --- | --- |
+| `fs.list` | `{"path":"/WORK"}` returns names, sizes, versions and directory flags. Pass a nonzero `nextOffset` as `offset` to get the next page. |
+| `fs.read` | `{"path":"/WORK/MAIN.HC"}` returns up to 2,048 decoded bytes as `contentBase64`, plus the file's `version`, `size`, `nextOffset` and `eof`. Pass that version as `ifVersion` with later chunks to detect changes during a download. |
+| `fs.write` | `{"path":"/WORK/MAIN.HC","contentBase64":"Cg==","ifVersion":0}` creates a new file. To replace an existing file, use its current `version` as `ifVersion`. An omitted version also means create. |
+
+Send at most 8 KiB of decoded data per write call and 256 KiB per file upload. To send several
+chunks, start with `final:false`, then use the returned `uploadId` and `nextOffset` in each
+subsequent call with the same path and version. Set `final:true` on the last chunk. A new upload
+replaces the current staged upload. The guest publishes the file only after the final call
+succeeds. A write returns its new version and checkpoint status. `Saved` means the image was
+checkpointed, and `Volatile` identifies a disposable session. With `Busy` or `Failed`, the
+guest wrote the file and the host checkpoint remains pending or failed.
+
+Both headless and attached MCP use the running guest filesystem. Resume a paused desktop
+before using these tools. [Guest workspace ABI](spec/abi/workspace-v1.md)
+
 ### Control the open desktop
 
 On macOS and Linux, start the desktop with a private Unix socket and give Codex the same absolute
@@ -484,7 +514,9 @@ codex mcp add cons32-live -- "$PWD/build/cons32-mcp" --attach "$HOME/.cons32-liv
 To open a desktop that Codex can control, run:
 
 ```sh
-build/cons32-desktop --listen "$HOME/.cons32-live/desktop.sock" --disk build/system.img build/kernel.c32n
+mkdir -p "$HOME/.cons32"
+test -e "$HOME/.cons32/work.img" || cp build/system.img "$HOME/.cons32/work.img"
+build/cons32-desktop --listen "$HOME/.cons32-live/desktop.sock" --disk "$HOME/.cons32/work.img" build/kernel.c32n
 ```
 
 After registering the server, reload MCP servers in Codex or restart the Codex app. With the
@@ -504,7 +536,8 @@ See [the attach decision record](docs/adr/0019-desktop-attach.md).
 
 ### Start a headless machine
 
-Configure the client to launch the absolute path to `build/cons32-mcp` as a stdio server. Each process owns a fresh machine. Optionally pass a `PROGRAM.c32u` or `PROGRAM.c32n` path at launch, and `--disk FILE` to load a disk image as the monitor does, and `--ram-mib N` to set the RAM size. With `--symbols build/kernel.o`, the kernel-aware tools also know the kernel's functions and objects that it does not export, as the [debugger](#the-debugger) does. Add `--disk-out FILE` to export the full guest medium when the local stdio session closes cleanly. It implements the MCP `2025-11-25` handshake, `ping`, `tools/list` and `tools/call`. Clocks and retirement counts refer to the microarchitecture. With a native image, `state.native` reports the next PC, data SP, return SP and the on-chip TOS (see `buffered`; 0 when nothing is on chip, whereas the monitor summary falls back to RAM), and A3 holds the heap cursor.
+Configure the client to launch the absolute path to `build/cons32-mcp` as a stdio server. Each process owns a fresh machine. Optionally pass a `PROGRAM.c32u` or `PROGRAM.c32n` path at launch, and `--disk FILE` to load a disk image as the monitor does, and `--ram-mib N` to set the RAM size. With `--symbols build/kernel.o`, the kernel-aware tools also know the kernel's functions and objects that it does not export, as the [debugger](#the-debugger) does. A mounted disk saves in place by default. `--disk-out FILE` chooses a separate destination
+and `--disk-volatile` makes the session disposable. It implements the MCP `2025-11-25` handshake, `ping`, `tools/list` and `tools/call`. Clocks and retirement counts refer to the microarchitecture. With a native image, `state.native` reports the next PC, data SP, return SP and the on-chip TOS (see `buffered`; 0 when nothing is on chip, whereas the monitor summary falls back to RAM), and A3 holds the heap cursor.
 
 | Tool | Arguments and effect |
 | --- | --- |
@@ -546,6 +579,12 @@ EOF
 ```
 
 ## Disk images
+
+The desktop checkpoints changes about once a second and again when it closes. Headless MCP
+checkpoints when a tool returns, and the monitor checkpoints at the end of a run. Each checkpoint
+replaces the complete image atomically at a filesystem boundary. Use a persistent copy of
+`build/system.img` for your own work so rebuilding the system image leaves your files available.
+Run `cons32-disk` against a closed image.
 
 The 32 MiB block medium holds a FAT-simple file system with nested directories. The kernel and the tool use version 3 ([spec](spec/disk/fat-v3.md)), the 32 MiB geometry of version 2, which has 40-byte case-insensitive names and a change stamp on every entry ([spec](spec/disk/fat-v2.md)). Versions 1, with 8.3 names ([spec](spec/disk/fat-v1.md)), and 2 are 8 MiB images, read only by `upgrade`. `cons32-disk` builds and edits image files that the monitor and desktop load as the medium:
 

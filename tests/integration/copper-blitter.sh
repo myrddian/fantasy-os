@@ -52,8 +52,8 @@ check_showcase() {
     test "$(pixel "$1" 320 429)" = 100d22
 }
 
-# The compiled demo publishes scene three at this blank in both RAM configurations.
-showcase_blank=212
+# After the boot progress, this blank holds scene three in both RAM configurations.
+showcase_blank=215
 replay_blanks=20
 later_blank=$((showcase_blank + replay_blanks))
 showcase_clock=$(((showcase_blank * 16000000 + 59) / 60))

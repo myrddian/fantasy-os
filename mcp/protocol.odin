@@ -20,6 +20,7 @@ Lifecycle :: enum { Await_Initialize, Await_Initialized, Ready }
 Server :: struct {
 	system: ^machine.Machine,
 	view: ^debugview.Debug_View,
+	fs_pending: ^Pending_FS,
 	attach: string,
 	sink: Reply_Sink,
 	lifecycle: Lifecycle,

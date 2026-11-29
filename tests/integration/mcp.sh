@@ -53,7 +53,7 @@ printf '%s\n' "$responses" | jq -e -s '
          "input_push", "mailbox_send", "mailbox_receive", "scratch_read",
          "console_type", "console_read", "video_inspect", "memory_read", "memory_write", "step_native",
          "breakpoint_set", "breakpoint_clear", "run_until", "stack_read", "sound_inspect", "sound_measure",
-         "crash_report", "task_list", "symbol_lookup", "profile_start", "profile_read", "profile_stop"]) and
+         "crash_report", "task_list", "symbol_lookup", "profile_start", "profile_read", "profile_stop", "fs.list", "fs.read", "fs.write"]) and
     ($r["4"].result.tools[8].inputSchema ==
         {type: "object", required: ["text"], additionalProperties: false,
          properties: {text: {type: "string"}}}) and

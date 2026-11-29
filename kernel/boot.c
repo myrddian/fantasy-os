@@ -4,6 +4,9 @@
 
 #include "cons32.h"
 #include "fs.h"
+#include "kernel-version.h"
+
+#define KERNEL_RELEASE "0.1.0"
 
 /* Kernel start (spec/abi/kernel-v2.md#boot). The boot stage places the kernel object with its BSS
  * cleared and calls its __cc_entry, which calls _start and halts with its result, but _start
@@ -35,16 +38,23 @@ static void mount(void)
  * and ends with exit code 0 if it returns. */
 static void boot(void)
 {
-    memory_heap_init();
-    cons32_console_init();
+    uint32_t cursor = *CONS32_CURSOR;
+
+    /* Continue on the boot stage's console, using the kernel's own cursor state. */
+    cons32_set_attr(0x07);
+    cons32_goto((int)(cursor & 0xFFu), (int)((cursor >> 8) & 0xFFu));
     console_palette_init();
+    Print("CONS-32 kernel %s+%s\n", KERNEL_RELEASE, KERNEL_BUILD_NUMBER);
+    Print("boot: initializing memory and tasks (%u MiB RAM)\n", RAM_END >> 20);
+    memory_heap_init();
     memory_pool_init();
     task_init();
     symbols_init();
     info_init();
     trap_init();
-    Print("CONS-32 kernel %u\n", KERNEL_VERSION);
+    Print("boot: mounting FAT-simple disk\n");
     mount();
+    Print("boot: starting scheduler and console input\n");
     input_init();
     sched_start();
     if (task_spawn(&KernelMain, "kernel", TASK_SYSTEM, 0) < 0) {

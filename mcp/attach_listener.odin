@@ -12,6 +12,7 @@ Attach_Listener :: struct {
 	address: posix.sockaddr_un,
 	created: posix.stat_t,
 	accepted: time.Tick,
+	fs_pending: Pending_FS,
 	request: [len(ATTACH_PREFIX) + MAX_FRAME_BYTES + 1]byte,
 	response: [MAX_RESPONSE_BYTES]byte,
 	received, sent, response_size: int,
@@ -64,7 +65,13 @@ attach_service :: proc(listener: ^Attach_Listener, view: ^debugview.Debug_View) 
 		return
 	}
 	if listener.response_size == 0 {
-		read_request(listener, view)
+		if listener.fs_pending.address != 0 {
+			if !fs_poll(&listener.fs_pending, view.paused) {
+				close_peer(listener)
+			}
+		} else {
+			read_request(listener, view)
+		}
 	}
 	if listener.response_size != 0 {
 		write_response(listener)
@@ -110,10 +117,11 @@ read_request :: proc(listener: ^Attach_Listener, view: ^debugview.Debug_View) {
 		return
 	}
 	server := Server{
-		system = view.machine, view = view, lifecycle = .Ready,
+		system = view.machine, view = view, fs_pending = &listener.fs_pending, lifecycle = .Ready,
 		sink = {listener, capture_response},
 	}
-	if !finish_frame(&server, frame[len(ATTACH_PREFIX):], false) || listener.response_size == 0 {
+	if !finish_frame(&server, frame[len(ATTACH_PREFIX):], false) ||
+	   listener.response_size == 0 && listener.fs_pending.address == 0 {
 		close_peer(listener)
 	}
 }
@@ -141,6 +149,7 @@ write_response :: proc(listener: ^Attach_Listener) {
 
 @(private)
 close_peer :: proc(listener: ^Attach_Listener) {
+	listener.fs_pending = {}
 	if listener.peer != INVALID_SOCKET {
 		posix.close(listener.peer)
 	}

@@ -42,7 +42,7 @@ image() {
 start shell
 screen
 finish
-expect_lines 1 'CONS-32 kernel 2' '/>' "$GREETING"
+expect_lines 1 'boot: starting session' '/>' "$GREETING"
 
 # A session that ends at once is run five times, with the backoff, and then the shell runs.
 image hello 'SESSION=/BIN/TST/HELLO\n'
@@ -53,7 +53,7 @@ screen
 cmd 'help'
 finish "$scratch/hello.img"
 hello='HELLO from HolyC32'
-expect_lines 1 'CONS-32 kernel 2' '/>' "$hello" "$hello" "$hello" "$hello" "$hello" \
+expect_lines 1 'boot: starting session' '/>' "$hello" "$hello" "$hello" "$hello" "$hello" \
     "session: /BIN/TST/HELLO quit within a second 5 times; running /BIN/SHELL" "$GREETING"
 expect 2 '/> help' '.[0] == "Commands:"'
 
@@ -62,14 +62,14 @@ image missing -
 start missing
 screen
 finish "$scratch/missing.img"
-expect_lines 1 'CONS-32 kernel 2' '/>' "session: no /SYS/BOOT.CFG; running /BIN/SHELL" "$GREETING"
+expect_lines 1 'boot: starting session' '/>' "session: no /SYS/BOOT.CFG; running /BIN/SHELL" "$GREETING"
 
 # A session that is not on the disk.
 image nope 'SESSION=/BIN/NOPE\n'
 start nope
 screen
 finish "$scratch/nope.img"
-expect_lines 1 'CONS-32 kernel 2' '/>' "session: no /BIN/NOPE; running /BIN/SHELL" "$GREETING"
+expect_lines 1 'boot: starting session' '/>' "session: no /BIN/NOPE; running /BIN/SHELL" "$GREETING"
 
 # A session that is no program, and one that keeps finding no space (HUGE's heap request does not
 # fit the pool), which is tried five times, a second apart, before the shell runs.
@@ -77,7 +77,7 @@ image readme 'SESSION=/README.TXT\n'
 start readme
 screen
 finish "$scratch/readme.img"
-expect_lines 1 'CONS-32 kernel 2' '/>' "session: /README.TXT did not start, error -9; running /BIN/SHELL" \
+expect_lines 1 'boot: starting session' '/>' "session: /README.TXT did not start, error -9; running /BIN/SHELL" \
     "$GREETING"
 image huge 'SESSION=/BIN/TST/HUGE\n'
 start huge
@@ -85,7 +85,7 @@ clocks "$BOOT_CLOCKS"
 clocks "$BOOT_CLOCKS"
 screen
 finish "$scratch/huge.img"
-expect_lines 1 'CONS-32 kernel 2' '/>' "session: /BIN/TST/HUGE did not start, error -3; running /BIN/SHELL" \
+expect_lines 1 'boot: starting session' '/>' "session: /BIN/TST/HUGE did not start, error -3; running /BIN/SHELL" \
     "$GREETING"
 
 # A last line with no newline names the session.
@@ -93,26 +93,26 @@ image last 'OTHER=1\nSESSION=/BIN/NOPE'
 start last
 screen
 finish "$scratch/last.img"
-expect_lines 1 'CONS-32 kernel 2' '/>' "session: no /BIN/NOPE; running /BIN/SHELL" "$GREETING"
+expect_lines 1 'boot: starting session' '/>' "session: no /BIN/NOPE; running /BIN/SHELL" "$GREETING"
 
 # A path of 256 bytes is too long and names no session.
 image long "SESSION=/$(printf '%255s' '' | tr ' ' A)\n"
 start long
 screen
 finish "$scratch/long.img"
-expect_lines 1 'CONS-32 kernel 2' '/>' "session: /SYS/BOOT.CFG names no session; running /BIN/SHELL" "$GREETING"
+expect_lines 1 'boot: starting session' '/>' "session: /SYS/BOOT.CFG names no session; running /BIN/SHELL" "$GREETING"
 
 # A file without a SESSION line, and one whose SESSION is empty.
 image none '# no session here\nSHELL=/BIN/SHELL\n'
 start none
 screen
 finish "$scratch/none.img"
-expect_lines 1 'CONS-32 kernel 2' '/>' "session: /SYS/BOOT.CFG names no session; running /BIN/SHELL" "$GREETING"
+expect_lines 1 'boot: starting session' '/>' "session: /SYS/BOOT.CFG names no session; running /BIN/SHELL" "$GREETING"
 image empty 'SESSION=\n'
 start empty
 screen
 finish "$scratch/empty.img"
-expect_lines 1 'CONS-32 kernel 2' '/>' "session: /SYS/BOOT.CFG names no session; running /BIN/SHELL" "$GREETING"
+expect_lines 1 'boot: starting session' '/>' "session: /SYS/BOOT.CFG names no session; running /BIN/SHELL" "$GREETING"
 
 # CRLF lines and other lines around SESSION. The session is the home task and gets the input.
 image echo '# the session\r\nSESSION=/BIN/TST/ECHO  \r\nOTHER=1\r\n'
@@ -121,6 +121,6 @@ keys 'hi\n'
 clocks "$ECHO_CLOCKS"
 screen
 finish "$scratch/echo.img"
-expect_lines 1 'CONS-32 kernel 2' '' "ECHO got 2: hi"
+expect_lines 1 'boot: starting session' '' "ECHO got 2: hi"
 
 echo "boot config: all tests passed"

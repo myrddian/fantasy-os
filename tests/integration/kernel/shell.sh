@@ -34,7 +34,7 @@ start files
 screen
 cmd 'help'
 cmd 'help me'
-cmd 'ls /BIN' 10000000 # 18 lines scroll the screen; one step can end mid-scroll
+cmd 'ls /BIN' 10000000 # a long listing can end mid-scroll
 cmd 'LS /NOPE'
 cmd 'cat /README.TXT' 10000000 # printing and scrolling it takes more than one step
 cmd 'cat /NOPE'
@@ -67,7 +67,7 @@ set -- $("$disk_tool" "$system_img" ls /BIN | cut -f 1)
 bin_count=$#
 
 jq -e -s '(map(select(.id == 1001))[0].result.structuredContent.lines) as $l |
-    $l[0] == "CONS-32 kernel 2" and $l[1] == "CONS-32 shell. Type help for the commands." and $l[2] == "/>"' \
+    $l[6:9] == ["boot: starting session", "CONS-32 shell. Type help for the commands.", "/>"]' \
     "$out" >/dev/null || fail "no greeting and prompt: $(jq -s -c 'map(select(.id == 1001))' "$out")"
 expect 2 '/> help' '.[0] == "Commands:" and any(.[]; test("^  ls \\[path\\] +List a directory$")) and
     any(.[]; test("^  sym name\\|addr +")) and (map(select(. == "/>")) | length) == 1 and
@@ -75,13 +75,14 @@ expect 2 '/> help' '.[0] == "Commands:" and any(.[]; test("^  ls \\[path\\] +Lis
 expect_lines 3 '/> help me' '/>' "error: too many arguments; usage: help"
 # shellcheck disable=SC2086
 expect_lines 4 '/> ls /BIN' '/>' $("$disk_tool" "$system_img" ls /BIN | cut -f 1)
-[ "$bin_count" -eq 18 ] ||
+[ "$bin_count" -eq 19 ] ||
     fail "/BIN holds $bin_count entries, not SHELL, LISP, MODPLAY, CC, LD, MAKE, LS, CP, MV, RM, MKDIR, HEXDUMP," \
-        "GREP, MORE, HELP, FSCK, VI and TST/"
+        "GREP, MORE, HELP, FSCK, MEM, VI and TST/"
 set -- $("$disk_tool" "$system_img" ls /BIN/TST | cut -f 1)
 [ "$#" -ge 11 ] || fail "/BIN/TST holds $# programs"
 expect_lines 5 '/> LS /NOPE' '/>' "error: cannot list '/NOPE': not found"
 expect_lines 6 '/> cat /README.TXT' '/>' "CONS-32 system disk" "" \
+    "/HOME is for personal files. /WORK is the project directory shared through MCP." \
     "/BIN system programs, /BIN/TST test programs, /DEMO demos, /MUSIC MODs." \
     "Programs are ELF objects (spec/abi/elf-v1.md) that TaskRun loads." \
     "Each links the C library, /SYS/LIB/LIBC.O, whose heap grows from the pool." \
@@ -90,6 +91,7 @@ expect_lines 6 '/> cat /README.TXT' '/>' "CONS-32 system disk" "" \
     "CC finds the system headers in /SYS/INCLUDE. /SRC/T is a project to try:" \
     "cd /SRC/T, then run MAKE, then run ./HELLO." \
     "File tools: run LS -l, run CP SRC DST, run MV SRC DST, run RM -r, run MKDIR -p." "" \
+    "mem          Show RAM, page pool and system heap usage" \
     "run lisp     Open the native Lisp REPL" "run robolisp Play native Lisp Robo-Soccer" \
     "run maze     Text maze, first-person 3D, Star Seeker, or graphics and sound" \
     "run more /DEMO/README.TXT lists the demos." "" \
@@ -98,14 +100,14 @@ expect_lines 6 '/> cat /README.TXT' '/>' "CONS-32 system disk" "" \
     "            Press Q or Ctrl-C to return to the shell."
 expect_lines 7 '/> cat /NOPE' '/>' "error: cannot show '/NOPE': not found"
 expect_lines 8 '/> mkdir /TMP' '/>'
-expect_lines 9 '/> ls' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/" "TMP/"
+expect_lines 9 '/> ls' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/" "HOME/" "WORK/" "TMP/"
 expect_lines 10 '/> mkdir /BIN' '/>' "error: cannot make '/BIN': already exists"
 expect_lines 11 '/> cd /tmp' '/TMP>'
 expect_lines 12 '/TMP> cd /NOPE' '/TMP>' "error: cannot change to '/NOPE': not found"
 expect_lines 13 '/TMP> cd' '/TMP>' "error: missing argument; usage: cd path"
 expect_lines 14 '/TMP> cd ..' '/>'
 expect_lines 15 '/> rm /TMP' '/>'
-expect_lines 16 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/"
+expect_lines 16 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/" "HOME/" "WORK/"
 expect_lines 17 '/> rm /NOPE' '/>' "error: cannot remove '/NOPE': not found"
 expect_lines 18 '/> peek 1000 2' '/>' "00001000: 4b323343 00000002"
 expect_lines 19 '/> peek 1000000' '/>' "error: address 01000000 is outside RAM (00000000 to 00ffffff)"
@@ -240,7 +242,7 @@ start noshell
 screen
 finish "$scratch/noshell.img"
 jq -e -s '(map(select(.id == 1001))[0].result.structuredContent.lines) as $l |
-    $l[0] == "CONS-32 kernel 2" and $l[1] == "error: no /BIN/SHELL" and $l[2] == ""' "$out" >/dev/null ||
+    $l[6:9] == ["boot: starting session", "error: no /BIN/SHELL", ""]' "$out" >/dev/null ||
     fail "no message for a missing shell: $(jq -s -c 'map(select(.id == 1001))' "$out")"
 
 # Session 5: with every task slot taken, a killed shell cannot start (-7), and the kernel tries
@@ -278,8 +280,8 @@ screen
 finish "$scratch/quick.img"
 
 hello='HELLO from HolyC32'
-expect_lines 1 'CONS-32 kernel 2' '' "$hello"
-expect_lines 2 'CONS-32 kernel 2' '' "$hello" "$hello" "$hello" "$hello" "$hello" \
+expect_lines 1 'boot: starting session' '' "$hello"
+expect_lines 2 'boot: starting session' '' "$hello" "$hello" "$hello" "$hello" "$hello" \
     "error: /BIN/SHELL ended 5 times in a row within a second; not restarting it"
 
 # Session 7: run the disk's graphics demo and return to the foreground shell.

@@ -14,7 +14,8 @@ main :: proc() {
 		if err != "Image path must be non-empty" {
 			fmt.eprintln("Usage: cons32-monitor [--clocks N | --max-clocks N | --vblanks N] [--trace-micro] [--ram-mib N]")
 			fmt.eprintln("       [PROGRAM.c32u | --native PROGRAM.c32n | --restore FILE] [--rom FILE] [--save FILE]")
-			fmt.eprintln("       [--disk FILE] [--disk-out FILE] [--frame FILE] [--wav FILE] [--text FILE] [--profile FILE]")
+			fmt.eprintln("       [--disk FILE] [--disk-out FILE | --disk-volatile] [--frame FILE]")
+			fmt.eprintln("       [--wav FILE] [--text FILE] [--profile FILE]")
 		}
 		os.exit(2)
 	}
@@ -74,14 +75,15 @@ run_program :: proc(options: Options) -> bool {
 	if options.save != "" && !save_file(&system, options.save) {
 		return false
 	}
-	return export_devices(&system, options, audio[:]) && run_succeeded(options, state)
+	disk_ok := machine.close_disk_session(&system)
+	return export_devices(&system, options, audio[:]) && disk_ok && run_succeeded(options, state)
 }
 
 load_run :: proc(system: ^machine.Machine, options: Options) -> bool {
 	if options.rom != "" && !load_rom_file(system, options.rom) {
 		return false
 	}
-	if options.disk != "" && !machine.load_disk_file(system, options.disk) {
+	if options.disk != "" && !machine.mount_disk_file(system, options.disk, options.disk_out, options.volatile_disk) {
 		return false
 	}
 	switch {

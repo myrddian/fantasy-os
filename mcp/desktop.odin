@@ -7,6 +7,9 @@ import "cons32:simulator/machine"
 
 @(private)
 desktop_shared_tool :: proc(name: string) -> bool {
+	if fs_tool(name) {
+		return true
+	}
 	switch name {
 	case "console_read", "console_type", "cpu_inspect", "video_inspect", "task_list", "symbol_lookup", "crash_report",
 	     "breakpoint_set", "breakpoint_clear", "memory_read", "stack_read", "profile_start", "profile_read",
@@ -37,11 +40,15 @@ list_desktop_tools :: proc(call: Reply, shared: []Tool, empty: Schema) -> bool {
 
 call_desktop_tool :: proc(
 	view: ^debugview.Debug_View,
+	pending: ^Pending_FS,
 	call: Reply,
 	name: string,
 	arguments: json.Object,
 ) -> bool {
 	system := view.machine
+	if fs_tool(name) {
+		return call_fs_tool(system, pending, view.paused, call, name, arguments)
+	}
 	switch name {
 	case "machine_status", "machine_pause", "machine_resume", "step_native":
 		return desktop_control(view, call, name, arguments)

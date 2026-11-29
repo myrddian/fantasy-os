@@ -1,0 +1,5 @@
+usage: lines FILE FIRST [LAST]
+
+Print selected lines of FILE with line numbers. FIRST and LAST are
+inclusive, numbered from 1, in decimal or 0x hex. Omit LAST for one line.
+The output stops at the end of the file. Exits 0 on success or 1 on error.

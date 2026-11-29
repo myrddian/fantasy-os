@@ -1,11 +1,15 @@
-usage: hexdump [-s OFFSET] [-n COUNT] FILE
+usage: hexdump [-r] [-s OFFSET] [-n COUNT] FILE
+       hexdump sections|symbols|relocations [--from INDEX] FILE
 
-Prints the bytes of FILE, 16 to a line: an 8-digit hex offset, the 16 bytes
-in hex, and the bytes as text between | marks, with . for a byte outside
-20 to 7E.
+An operation selects one ELF table without the pager. Each page holds
+up to seven entries. Continue at the next printed index with --from.
+The header includes the guest file version. --records emits tool records.
 
-  -s OFFSET   start at byte OFFSET
-  -n COUNT    print at most COUNT bytes
+With only an ELF file, choose Sections, Symbols, Relocations or All at
+the Operation prompt. Press Space or Enter for the next page, or Q to
+quit. Both CONS-32 program and library objects work.
 
-OFFSET and COUNT are decimal, or hex with a 0x prefix. An OFFSET past the end
-of the file prints nothing.
+For other files, shows 16 bytes per line in hex and as printable text.
+Use -r to show raw bytes for an ELF object. -s OFFSET starts at an offset,
+and -n COUNT limits the byte count. These options select the raw view.
+Numbers are decimal or 0x hex. An offset past the end prints nothing.

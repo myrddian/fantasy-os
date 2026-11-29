@@ -18,7 +18,6 @@ trap 'exit 1' HUP INT TERM
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"vcon-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=50000000 # boot, the mount and loading /BIN/SHELL
 STEP_CLOCKS=5000000  # one command
 KEY_CLOCKS=1000000   # SHELL taking a few events
 VCON_CLOCKS=40000000 # VCON up to its wait for z: it runs LS and MORE and waits for tasks

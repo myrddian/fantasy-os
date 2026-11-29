@@ -37,6 +37,9 @@ Code_Pane :: struct {
 	menu:          u32, // the line the menu was opened on
 	selected:      u32, // the line a left or right click last marked, while has_selection
 	has_selection: bool,
+	symbol_details: bool,
+	symbol_pinned:  bool,
+	symbol_address: u32,
 }
 
 CODE_MENU :: "Disassembly menu"
@@ -46,6 +49,10 @@ pane_code :: proc(ui: ^Ui, v: ^debugview.Debug_View, body: Rect) {
 	state := debugview.cpu(v).state
 	notice := code_notice(v, state)
 	first := 1 if notice != "" else 0
+	pane_row(ui, body, 0, notice)
+	if ui.code.symbol_details {
+		first += pane_symbol_details(ui, v, body, first, state.native.ir_address)
+	}
 	rows := pane_rows(body) - first
 	code_place(ui, v, body, state)
 	if !ui.code.held && (is_stopped(v, state) || !ui.code.started) {
@@ -53,7 +60,6 @@ pane_code :: proc(ui: ^Ui, v: ^debugview.Debug_View, body: Rect) {
 	}
 	ui.code.started = true
 
-	pane_row(ui, body, 0, notice)
 	lines := debugview.code(v, ui.code.top, rows)
 	if len(lines) == 0 {
 		pane_row(ui, body, first, fmt.tprintf("%08X is outside RAM: no code is read there", ui.code.top))
@@ -217,6 +223,9 @@ code_menu :: proc(ui: ^Ui, v: ^debugview.Debug_View) {
 	}
 	if .SUBMIT in mu.button(ctx, "Show in memory") {
 		name = "mem"
+	}
+	if .SUBMIT in mu.button(ctx, "Symbol details") {
+		name = "sym"
 	}
 	if name != "" {
 		code_command(ui, v, name, ui.code.menu)

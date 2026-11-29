@@ -17,8 +17,7 @@ trap 'exit 1' HUP INT TERM
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"tools-text-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=50000000 # boot, the mount and loading /BIN/SHELL
-STEP_CLOCKS=10000000 # one shell built-in, or loading and running one tool
+STEP_CLOCKS=24000000 # load the ELF inspector and finish one short tool command
 PIECE_CLOCKS=500000  # the shell taking one piece of a long line
 
 # shellcheck source=tests/integration/kernel/session.sh
@@ -33,7 +32,7 @@ line() {
         clocks "$PIECE_CLOCKS"
     done <"$scratch/pieces"
     keys '\n'
-    clocks "$STEP_CLOCKS"
+    clocks "${2:-$STEP_CLOCKS}"
     screen
 }
 
@@ -150,7 +149,7 @@ expect_dump 2 '/> run HEXDUMP -s 0x10 -n 4 /D/TWENTY.BIN' d4
 expect_dump 3 '/> run HEXDUMP -s 16 -n 0x4 /D/TWENTY.BIN' d4
 expect_lines 4 '/> run HEXDUMP -s 99 /D/TWENTY.BIN' '/>' "exit 0"
 expect_lines 5 '/> run HEXDUMP /D/NOPE' '/>' "error: cannot read '/D/NOPE': not found" "exit 1"
-usage="usage: hexdump [-s OFFSET] [-n COUNT] FILE"
+usage="usage: hexdump [-r] [-s OFFSET] [-n COUNT] FILE"
 expect_lines 6 '/> run HEXDUMP' '/>' "$usage" "exit 1"
 expect_lines 7 '/> run HEXDUMP -s' '/>' "$usage" "exit 1"
 expect_lines 8 '/> run HEXDUMP -n abc /D/TWENTY.BIN' '/>' "$usage" "exit 1"
@@ -176,7 +175,7 @@ expect_lines 21 '/> run GREP KERNEL /D/NOPE' '/>' "error: cannot read '/D/NOPE':
 expect_lines 22 '/> run GREP KERNEL /D/NOPE /D/NOTES.TXT' '/>' "error: cannot read '/D/NOPE': not found" \
     "/D/NOTES.TXT:The KERNEL boots" "exit 2"
 expect_lines 23 '/> run GREP ZZZ /D/NOTES.TXT /D/NOPE' '/>' "error: cannot read '/D/NOPE': not found" "exit 2"
-usage="usage: grep [-i] [-n] [-v] PATTERN FILE..."
+usage="usage: grep [-i] [-n] [-v] [-r] PATTERN PATH..."
 expect_lines 24 '/> run GREP KERNEL' '/>' "$usage" "exit 2"
 expect_lines 25 '/> run GREP -x KERNEL /D/NOTES.TXT' '/>' "$usage" "exit 2"
 expect_lines 26 '/> run GREP -- -x /D/NOTES.TXT' '/>' "exit 1"

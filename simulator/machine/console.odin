@@ -71,3 +71,17 @@ cursor_position :: proc(machine: ^Machine) -> (x, y: int) {
 	position := read_register(machine, CURSOR_INDEX)
 	return int(position & 0xFF), int(position >> 8 & 0xFF)
 }
+
+// Captured console output keeps control characters that move the text cursor.
+console_output_text :: proc(bytes: []byte) -> string {
+	builder: strings.Builder
+	for cell in bytes {
+		switch cell {
+		case '\n', '\r', '\t', '\b':
+			strings.write_rune(&builder, rune(cell))
+		case:
+			strings.write_rune(&builder, cp437_rune(cell))
+		}
+	}
+	return strings.to_string(builder)
+}

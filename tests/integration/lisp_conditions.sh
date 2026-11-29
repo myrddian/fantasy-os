@@ -11,7 +11,6 @@ trap 'exit 1' HUP INT TERM
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"lisp-conditions","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=45000000
 STEP_CLOCKS=14000000
 # The native guard decodes the loaded Lisp text up to the fault and recovery entries.
 NATIVE_DIVIDE_CLOCKS=32000000

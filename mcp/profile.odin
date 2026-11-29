@@ -18,9 +18,9 @@ profile_tools :: proc(empty: Schema) -> [PROFILE_TOOL_COUNT]Tool {
 	page.properties["from_opcode"] = {type = "integer", minimum = 0, maximum = machine.PROFILE_OPCODE_COUNT - 1}
 	page.properties["from"] = {type = "integer", minimum = 0}
 	return {
-		{"profile_start", "Start a native profile: IR address samples every period edges, or exact counts.", start},
-		{"profile_read", "Read a page of the native profile without advancing the CPU.", page},
-		{"profile_stop", "Freeze the native profile and return a page of it.", page},
+		{"profile_start", "Start a sampled (default) or exact native profile.", start},
+		{"profile_read", "Read native profile counters.", page},
+		{"profile_stop", "Stop and read the native profile.", page},
 	}
 }
 

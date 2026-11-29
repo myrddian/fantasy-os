@@ -45,6 +45,9 @@ typedef struct VConsole {
     uint32_t serial;  /* which console made in this slot, so a call can see it was replaced */
     int32_t owner;    /* the task that made it with ConCreate, or VCON_NO_OWNER */
     uint8_t *cells;
+    uint8_t *capture;
+    uint32_t capture_capacity, capture_length;
+    bool capture_truncated;
 } VConsole;
 
 #define VCON_NO_OWNER (-1)

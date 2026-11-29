@@ -128,8 +128,8 @@ bool test_fat_dirs(void)
                     15));
     CHECK(fat_lists("/",
                     "BIN/\nDEMO/\nMUSIC/\nLISP/\nREADME.TXT\nSYS/\nSRC/\n"
-                    "BIG.DAT\nA.TXT\nZ.TXT\nB.TXT\nUSR/\nMANY/\n",
-                    13));
+                    "HOME/\nWORK/\nBIG.DAT\nA.TXT\nZ.TXT\nB.TXT\nUSR/\nMANY/\n",
+                    15));
     CHECK(fat_lists("/USR/BIN", "DEEP/\n", 1));
     CHECK(DirList("/", out, 10) == KERR_NO_SPACE);
 

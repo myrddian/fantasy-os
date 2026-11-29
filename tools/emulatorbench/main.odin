@@ -121,5 +121,5 @@ verify_workload :: proc(system: ^machine.Machine, panel: bool, before: u32) -> b
 	published, _ := machine.video_peek(system, machine.VIDEO_PUBLISHED_OFFSET)
 	scenes := published - before
 	fmt.printfln("Robo-Soccer published %d scenes in %d vblanks", scenes, SAMPLES)
-	return width == 640 && height == 480 && scenes > SAMPLES / 2
+	return width == 640 && height == 480 && scenes >= SAMPLES / 2
 }

@@ -17,8 +17,7 @@ glyph_tools :: proc() -> [GLYPH_TOOL_COUNT]Tool {
 	rectangle.properties["w"] = {type = "integer", minimum = 1, maximum = machine.GLYPH_COLUMNS}
 	rectangle.properties["h"] = {type = "integer", minimum = 1, maximum = machine.GLYPH_ROWS}
 	return {
-		{"glyph_read", "Read a rectangle of the 128x96 glyph map as CP437 text lines and raw cell words, " +
-			"with the glyph registers.", rectangle},
+		{"glyph_read", "Read glyph text, cell words and registers.", rectangle},
 	}
 }
 

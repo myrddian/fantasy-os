@@ -185,7 +185,7 @@ expect '.result.serverInfo.name == "cons32-live"'
 printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}' >&3
 
 wait_console '' '/>'
-line_in_console 'CONS-32 kernel 2'
+line_in_console 'boot: starting session'
 measure_pool shell
 shell_pages=$pool_used
 if [ -n "$band_disk" ]; then

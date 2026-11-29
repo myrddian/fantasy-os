@@ -5,6 +5,8 @@
 
 #include "tool.HC"
 
+#define TOOL_PATH_SCRATCH (16 * 41 + 1) // up to 16 FAT names before resolving ..
+
 // Joins dir and name with one / between them into out. Returns false when it does not fit cap.
 static Bool ToolJoin(const U8 *dir, const U8 *name, U8 *out, U32 cap)
 {
@@ -78,7 +80,7 @@ static Bool ToolCanonName(U8 *out, const U8 *name, U32 length)
         }
         return true;
     }
-    if (used + 1 + length >= TOOL_PATH_MAX) {
+    if (used + (used > 1) + length >= TOOL_PATH_SCRATCH) {
         return false;
     }
     if (used > 1) {
@@ -93,12 +95,13 @@ static Bool ToolCanonName(U8 *out, const U8 *name, U32 length)
 // of TOOL_PATH_MAX bytes. Returns false when it does not fit.
 static Bool ToolCanon(const U8 *path, U8 *out)
 {
+    U8 resolved[TOOL_PATH_SCRATCH];
     const U8 *names[2];
     I32 part;
 
     names[0] = path[0] == '/' ? "/" : DirCurrent();
     names[1] = path;
-    strcpy(out, "/");
+    strcpy(resolved, "/");
     for (part = 0; part < 2; part++) {
         const U8 *at = names[part];
 
@@ -106,12 +109,16 @@ static Bool ToolCanon(const U8 *path, U8 *out)
             const U8 *end = strchr(at, '/');
             U32 length = end == NULL ? strlen(at) : end - at;
 
-            if (!ToolCanonName(out, at, length)) {
+            if (!ToolCanonName(resolved, at, length)) {
                 return false;
             }
             at += end == NULL ? length : length + 1;
         }
     }
+    if (strlen(resolved) >= TOOL_PATH_MAX) {
+        return false;
+    }
+    strcpy(out, resolved);
     return true;
 }
 

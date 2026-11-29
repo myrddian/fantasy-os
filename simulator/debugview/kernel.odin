@@ -47,6 +47,32 @@ resolve :: proc(v: ^Debug_View, address: u32) -> string {
 	return fmt.tprintf("%s+%d", place.name, place.offset) if found else ""
 }
 
+Symbol_Details :: struct {
+	place: machine.Symbol_Place,
+	object: Maybe(machine.Placed_Symbol),
+}
+
+symbol_details :: proc(v: ^Debug_View, address: u32) -> (Symbol_Details, bool) {
+	cache := cached(v)
+	if cache.error != .None {
+		return {}, false
+	}
+	place, found := machine.resolve_address(cache.view, address)
+	if !found {
+		return {}, false
+	}
+	details := Symbol_Details{place = place}
+	for symbol in cache.view.kernel {
+		if symbol.address == place.target {
+			details.object = symbol
+			if symbol.name == place.name {
+				break
+			}
+		}
+	}
+	return details, true
+}
+
 // The name+offset of a crash record address (its PC or a backtrace entry) as it was when the
 // task crashed, through resolve_crash_address as MCP's crash_report uses it: a program loaded
 // into the crashed program's freed block since does not take the name. "" when it belongs to

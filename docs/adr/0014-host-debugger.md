@@ -82,6 +82,10 @@ Whenever the per-frame run stops a running machine for any reason other than `Pa
   | Tasks | The kernel task table and the last crash record, when the kernel info block is valid. Otherwise it says the machine runs no CONS-32 kernel |
   | I/O | Interrupt masks and line level, timer countdowns, input FIFO, disk transfer status, mailbox slots, video state and sound activity |
 
+  The Disassembly pane also offers **Symbol details** in its context menu. `sym` follows the PC,
+  `sym ADDR` pins an address, and `sym off` hides the extra rows. When the running kernel matches
+  the supplied ELF object, the detail rows show the object symbol name and its section offset.
+
 - **Bottom lines.** There are three. The last two follow the Lisp machine:
   - a command row, which holds the one-line command area after the prompt `> `, or the last result, and the word buttons at its right end;
   - a mouse documentation line, which says what each button does over the item under the pointer and shows only mouse help;

@@ -1,0 +1,7 @@
+usage: cmp [-s] LEFT RIGHT
+
+Compare two guest files byte for byte. Report the first differing byte
+(numbered from 1) or the end of the shorter file. Use -s to suppress the
+difference message. File and usage errors are still printed.
+
+Exits 0 for equal files, 1 for a difference and 2 for an error.

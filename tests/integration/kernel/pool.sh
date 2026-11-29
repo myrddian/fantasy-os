@@ -19,7 +19,6 @@ trap 'exit 1' HUP INT TERM
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"pool-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=50000000 # boot, the mount and loading /BIN/SHELL
 STEP_CLOCKS=5000000  # one shell command
 CC_LOAD_TAIL_CLOCKS=20000000 # the packed CC text audit continues beyond the first chunk
 LD_START_CLOCKS=20000000 # loading LD beside the background CC

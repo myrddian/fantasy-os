@@ -28,6 +28,8 @@ Machine :: struct {
 	// The kernel object's symbols loaded with --symbols (kernel_object.odin), empty without one.
 	// Reset and snapshots leave them alone.
 	kernel_object: Kernel_Object,
+	disk_session: Disk_Session,
+	workspace_upload: Workspace_Upload,
 }
 
 Bus_Request :: struct {
@@ -130,6 +132,7 @@ init :: proc(machine: ^Machine, allocator := context.allocator, ram_bytes: u32 =
 }
 
 destroy :: proc(machine: ^Machine) {
+	unmount_disk_file(machine)
 	destroy_kernel_object(&machine.kernel_object, machine.allocator)
 	delete(machine.devices, machine.allocator)
 	delete(machine.rom, machine.allocator)
@@ -139,6 +142,7 @@ destroy :: proc(machine: ^Machine) {
 }
 
 reset :: proc(machine: ^Machine) -> bool {
+	machine.workspace_upload.active = false
 	program := boot_program()
 	if !load_program(machine, &program) {
 		return false

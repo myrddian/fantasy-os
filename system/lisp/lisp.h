@@ -12,6 +12,7 @@ typedef struct LispProcess LispProcess;
 typedef struct LispExecution LispExecution;
 typedef struct LispHeap LispHeap;
 typedef struct LispModule LispModule;
+typedef struct LispSourceLocation LispSourceLocation;
 #ifdef LISP_DEVICE_BRIDGE
 typedef struct LispDevices LispDevices;
 #endif
@@ -78,6 +79,9 @@ typedef struct LispWorld {
     LispValue specials, dispatch_specials, emergency_condition;
     void (*debugger)(struct LispWorld *, LispProcess *);
     void (*resume_trap)(struct LispWorld *);
+    void (*definition_published)(struct LispWorld *, LispValue);
+    void (*unhandled_condition)(struct LispWorld *, LispValue);
+    const LispSourceLocation *source_location;
     LispExecution *execution;
 #ifdef LISP_DEVICE_BRIDGE
     LispDevices *devices;
@@ -138,6 +142,7 @@ LispValue lisp_lambda(LispWorld *world, LispValue forms, LispValue environment);
 LispValue lisp_intrinsic_macro(LispWorld *, LispValue);
 LispValue lisp_function(LispWorld *world, LispValue name);
 bool lisp_builtin_named(LispWorld *world, LispValue name);
+bool lisp_syntax_named(LispWorld *world, LispValue name);
 LispValue lisp_define(LispWorld *world, LispValue forms, LispValue environment, bool macro);
 LispValue lisp_lookup(LispWorld *world, LispValue symbol, LispValue environment);
 void lisp_assign(LispWorld *world, LispValue name, LispValue environment, LispValue value);

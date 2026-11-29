@@ -1,4 +1,5 @@
 #include "reloc.h"
+#include "pipe.h"
 
 #include <string.h>
 
@@ -17,6 +18,8 @@ typedef struct LoadRequest {
     TaskArgs args;
     int32_t priority;
     uint32_t heap_pages;
+    bool wait_on_exit;
+    int32_t pipe_input, pipe_output;
 } LoadRequest;
 
 /* Every program task starts here. */
@@ -94,7 +97,8 @@ static int32_t start_program(Task *self, const ElfObject *object, const LoadRequ
     int32_t id;
 
     kernel_lock();
-    id = export_all(object, true);
+    id = pipe_bindable(self, request->pipe_input, request->pipe_output) ?
+        export_all(object, true) : KERR_INVALID;
     if (id == 0) {
         id = task_prepare(&program_start, self->load_block, request->name, request->priority,
                           request->heap_pages, &request->args, &task);
@@ -107,7 +111,15 @@ static int32_t start_program(Task *self, const ElfObject *object, const LoadRequ
         task->text_bytes = object->length[ELF_TEXT];
         self->load_block = 0;
         self->load_pages = 0;
-        task_start(task);
+        if (request->wait_on_exit) {
+            self->waiting_for = id;
+        }
+        pipe_bind(task, request->pipe_input, request->pipe_output);
+        if (task->pipe_suspended) {
+            task->entry->state = TASK_BLOCKED;
+        } else {
+            task_start(task);
+        }
     }
     kernel_unlock();
     return id;
@@ -259,31 +271,83 @@ static void free_file(Task *self)
  * the symbol table no room or the pool no heap or no run for the arguments, -9 for a file that is
  * not a program object, -8 for a corrupt one, -10 for a symbol nobody exports, -2 for an exported
  * function whose name is exported already or -7 when 64 tasks exist. A failed run changes nothing. */
-int32_t TaskRunWith(const char *path, const char *args, int32_t priority, uint32_t heap_pages)
+static int32_t run_measured(LoadRequest *request)
 {
     Task *self = sched_current();
-    LoadRequest request;
+    const char *path = request->args.path;
     int32_t size;
     int32_t result;
 
-    if (args_measure(&request.args, path, args) != 0 || priority < 0 ||
-        priority >= (int32_t)TASK_PRIORITIES) {
-        return KERR_INVALID;
-    }
     size = FileSize(path);
     if (size < 0) {
         return size;
     }
     result = read_file(self, path, (uint32_t)size);
     if (result >= 0) {
-        stem(path, request.name);
-        request.priority = priority;
-        request.heap_pages = heap_pages == 0 ? DEFAULT_HEAP_PAGES : heap_pages;
+        stem(path, request->name);
         size = result < size ? result : size;
-        result = link_program(self, (uint32_t)size, &request);
+        result = link_program(self, (uint32_t)size, request);
     }
     free_file(self);
     return result;
+}
+
+static int32_t run_text(const char *path, const char *args, LoadRequest *request)
+{
+    if (args_measure(&request->args, path, args) != 0 || request->priority < 0 ||
+        request->priority >= (int32_t)TASK_PRIORITIES) {
+        return KERR_INVALID;
+    }
+    return run_measured(request);
+}
+
+int32_t TaskRunWith(const char *path, const char *args, int32_t priority, uint32_t heap_pages)
+{
+    LoadRequest request = {0};
+    request.priority = priority;
+    request.heap_pages = heap_pages == 0 ? DEFAULT_HEAP_PAGES : heap_pages;
+    return run_text(path, args, &request);
+}
+
+int32_t TaskRunPipe(const char *path, const char *args, int32_t input, int32_t output)
+{
+    if (input == 0 && output == 0) {
+        return KERR_INVALID;
+    }
+    LoadRequest request = {0};
+    request.priority = TASK_INTERACTIVE;
+    request.heap_pages = DEFAULT_HEAP_PAGES;
+    request.pipe_input = input;
+    request.pipe_output = output;
+    return run_text(path, args, &request);
+}
+
+static int32_t run_packed(const char *path, const char *args, uint32_t length, LoadRequest *request)
+{
+    if (args_measure_packed(&request->args, path, args, length) != 0 || request->priority < 0 ||
+        request->priority >= (int32_t)TASK_PRIORITIES) {
+        return KERR_INVALID;
+    }
+    request->heap_pages = DEFAULT_HEAP_PAGES;
+    return run_measured(request);
+}
+
+int32_t TaskRunArgs(const char *path, const char *args, uint32_t length,
+                    int32_t priority, int32_t input, int32_t output)
+{
+    LoadRequest request = {0};
+    request.priority = priority;
+    request.pipe_input = input;
+    request.pipe_output = output;
+    return run_packed(path, args, length, &request);
+}
+
+int32_t task_run_packed(const char *path, const char *args, uint32_t length)
+{
+    LoadRequest request = {0};
+    request.priority = TASK_INTERACTIVE;
+    request.wait_on_exit = true;
+    return run_packed(path, args, length, &request);
 }
 
 int32_t TaskRun(const char *path, int32_t priority)

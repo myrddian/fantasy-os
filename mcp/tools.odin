@@ -2,6 +2,7 @@ package mcp
 
 import "core:encoding/json"
 import "core:fmt"
+import "core:strconv"
 import cpu "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
@@ -31,53 +32,41 @@ Property :: struct {
 // The element schema of an array property.
 Item :: struct {
 	type: string,
-	minimum: u32,
-	maximum: u32,
+	minimum: Maybe(u32) `json:"minimum,omitempty"`,
+	maximum: Maybe(u32) `json:"maximum,omitempty"`,
 }
 
-TOOL_COUNT :: 12 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT + KERNEL_TOOL_COUNT + PROFILE_TOOL_COUNT + GLYPH_TOOL_COUNT
+TOOL_COUNT :: 12 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT + KERNEL_TOOL_COUNT +
+	PROFILE_TOOL_COUNT + GLYPH_TOOL_COUNT + FS_TOOL_COUNT + FS_METADATA_TOOL_COUNT + DISK_TOOL_COUNT + 1 +
+	WORKBENCH_TOOL_COUNT
+TOOL_PAGE_SIZE :: 30
 
-list_tools :: proc(call: Reply, desktop: bool) -> bool {
-	empty := Schema{type = "object", properties = make(map[string]Property)}
-	clocks := Schema{
-		type = "object",
-		properties = make(map[string]Property),
-		required = {"clocks"},
-	}
+list_tools :: proc(call: Reply, desktop: bool, cursor: string) -> bool {
+	empty := object_schema()
+	clocks := object_schema("clocks")
 	clocks.properties["clocks"] = {type = "integer", minimum = 1, maximum = machine.MAX_CLOCKS}
-	word := Schema{
-		type = "object",
-		properties = make(map[string]Property),
-		required = {"word"},
-	}
+	word := object_schema("word")
 	word.properties["word"] = {type = "integer", minimum = 0, maximum = 0xffffffff}
-	scratch := Schema{
-		type = "object",
-		properties = make(map[string]Property),
-		required = {"bank", "start", "count"},
-	}
-	scratch.properties["bank"] = {type = "string", enum_values = {"A", "M"}}
+	scratch := object_schema("bank", "start", "count")
+	bank_names := [2]string{"A", "M"}
+	scratch.properties["bank"] = {type = "string", enum_values = bank_names[:]}
 	scratch.properties["start"] = {type = "integer", minimum = 0, maximum = 255}
 	scratch.properties["count"] = {type = "integer", minimum = 1, maximum = 64}
-	text := Schema{
-		type = "object",
-		properties = make(map[string]Property),
-		required = {"text"},
-	}
+	text := object_schema("text")
 	text.properties["text"] = {type = "string"}
 	base := [?]Tool{
-		{"machine_reset", "Restore the boot microprogram and reset the CPU and volatile devices.", empty},
-		{"cpu_inspect", "Read CPU state, flags, 16 words of each scratchpad and native stack state.", empty},
-		{"run_clocks", "Run up to the requested number of clock edges, stopping at halt or fault.", clocks},
-		{"step_microinstruction", "Run through one microinstruction retirement, halt or fault, waits included.", empty},
-		{"input_push", "Queue one guest input event word at the current edge.", word},
-		{"mailbox_send", "Place one word in the guest's inbound mailbox.", word},
-		{"mailbox_receive", "Consume one word from the guest's outbound mailbox.", empty},
-		{"scratch_read", "Read 1 to 64 words of scratchpad A (256 words) or M (16 words).", scratch},
-		{"console_type", "Queue text as Unicode character events. It fails if the input FIFO lacks room.", text},
-		{"console_read", "Read the 80x30 text screen as 30 UTF-8 lines, trailing blanks trimmed, and the cursor.", empty},
-		{"sequencer_state", "Read the four sequencer channels at the current machine boundary.", empty},
-		{"video_inspect", "Inspect scene, Copper, raster page and Blitter state without advancing clocks.", empty},
+		{"machine_reset", "Reset CPU and volatile devices to boot.", empty},
+		{"cpu_inspect", "Read CPU, scratchpad and native stack state.", empty},
+		{"run_clocks", "Run up to the clock budget, halt or fault.", clocks},
+		{"step_microinstruction", "Run one microinstruction, including waits.", empty},
+		{"input_push", "Queue a guest input event word.", word},
+		{"mailbox_send", "Send one word to the guest mailbox.", word},
+		{"mailbox_receive", "Take one word from the guest mailbox.", empty},
+		{"scratch_read", "Read words from scratchpad A or M.", scratch},
+		{"console_type", "Queue text as Unicode input events.", text},
+		{"console_read", "Read the text screen and cursor.", empty},
+		{"sequencer_state", "Read all four sequencer channels.", empty},
+		{"video_inspect", "Inspect scene, Copper, raster and Blitter state.", empty},
 	}
 	tools: [TOOL_COUNT]Tool
 	copy(tools[:len(base)], base[:])
@@ -89,12 +78,40 @@ list_tools :: proc(call: Reply, desktop: bool) -> bool {
 	copy(tools[len(base) + len(extra) + len(sound):], kernel[:])
 	profile := profile_tools(empty)
 	glyph := glyph_tools()
-	copy(tools[TOOL_COUNT - len(glyph) - len(profile):], profile[:])
-	copy(tools[TOOL_COUNT - len(glyph):], glyph[:])
+	fs := fs_tools()
+	metadata := fs_metadata_tools()
+	disk := disk_tools(empty)
+	workbench := workbench_tools()
+	legacy_end := TOOL_COUNT - len(metadata) - len(disk) - 1 - len(workbench)
+	copy(tools[legacy_end - len(fs) - len(glyph) - len(profile):], profile[:])
+	copy(tools[legacy_end - len(fs) - len(glyph):], glyph[:])
+	copy(tools[legacy_end - len(fs):], fs[:])
+	copy(tools[legacy_end:], metadata[:])
+	copy(tools[legacy_end + len(metadata):], disk[:])
+	tools[TOOL_COUNT - len(workbench) - 1] = guest_run_tool()
+	copy(tools[TOOL_COUNT - len(workbench):], workbench[:])
 	if desktop {
-		return list_desktop_tools(call, tools[:], empty)
+		return list_desktop_tools(call, tools[:], empty, cursor)
 	}
-	return reply(call, struct { tools: [TOOL_COUNT]Tool }{tools})
+	return tools_page(call, tools[:], cursor)
+}
+
+@(private)
+tools_page :: proc(call: Reply, tools: []Tool, cursor: string) -> bool {
+	start := 0
+	if cursor != "" {
+		parsed, ok := strconv.parse_int(cursor, 10)
+		if !ok || parsed <= 0 || parsed >= len(tools) || parsed % TOOL_PAGE_SIZE != 0 {
+			return rpc_error(call, -32602, "Invalid tool list cursor")
+		}
+		start = parsed
+	}
+	end := min(start + TOOL_PAGE_SIZE, len(tools))
+	next := fmt.tprintf("%d", end) if end < len(tools) else ""
+	return reply(call, struct {
+		tools: []Tool,
+		nextCursor: string `json:"nextCursor,omitempty"`,
+	}{tools[start:end], next})
 }
 
 call_tool :: proc(server: ^Server, call: Reply, params: json.Object) -> bool {
@@ -109,10 +126,22 @@ call_tool :: proc(server: ^Server, call: Reply, params: json.Object) -> bool {
 		return rpc_error(call, -32602, "Tool arguments must be an object")
 	}
 	if server.view != nil {
-		return call_desktop_tool(server.view, call, name, arguments)
+		return call_desktop_tool(server.view, server.fs_pending, call, name, arguments)
 	}
 
 	system := server.system
+	if fs_tool(name) {
+		return call_fs_tool(system, nil, false, call, name, arguments)
+	}
+	if disk_tool(name) {
+		return call_disk_tool(system, call, name, arguments)
+	}
+	if name == GUEST_RUN_TOOL {
+		return call_guest_run(system, nil, false, call, arguments)
+	}
+	if workbench_tool(name) {
+		return call_workbench(system, nil, false, call, name, arguments)
+	}
 	switch name {
 	case "run_clocks":
 		clocks, valid := clock_budget(arguments["clocks"])

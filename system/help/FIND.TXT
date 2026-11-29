@@ -1,0 +1,11 @@
+usage: find [-d|-f] [-l] ROOT [GLOB]
+
+Walk ROOT and print matching absolute paths, one per line. The optional
+glob matches each entry's name without regard to ASCII case. * matches any
+number of characters, and ? matches one character. The default is *.
+
+  -d   show only directories
+  -f   show only files
+  -l   show entry type, byte size and FAT change stamp before the path
+
+Exits 0 when the walk succeeds, including an empty result, and 1 on error.

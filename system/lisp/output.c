@@ -4,6 +4,9 @@
 
 void lisp_put_scalar(LispOutput *out, uint32_t scalar)
 {
+    if (out->truncated) {
+        return;
+    }
     if (out->bytes == NULL) {
         int32_t cell = scalar == '\n' ? '\n' : lisp_console_cell(scalar);
         if (cell < 0) {
@@ -16,7 +19,11 @@ void lisp_put_scalar(LispOutput *out, uint32_t scalar)
     char encoded[4];
     uint32_t count = lisp_utf8_encode(scalar, encoded);
     if (count == 0 || count > out->capacity - out->length) {
-        lisp_error(out->world, "storage-condition: formatted string too large");
+        if (out->preview) {
+            out->truncated = true;
+        } else {
+            lisp_error(out->world, "storage-condition: formatted string too large");
+        }
         return;
     }
     for (uint32_t i = 0; i < count; i++) {
@@ -26,24 +33,28 @@ void lisp_put_scalar(LispOutput *out, uint32_t scalar)
 
 void lisp_put_text(LispOutput *out, const char *text)
 {
-    for (; *text != 0; text++) {
+    for (; *text != 0 && !out->truncated; text++) {
         lisp_put_scalar(out, (uint8_t)*text);
+    }
+}
+
+void lisp_put_unsigned(LispOutput *out, uint32_t value, uint32_t base)
+{
+    char digits[12];
+    uint32_t count = 0;
+    do {
+        digits[count++] = "0123456789ABCDEF"[value % base];
+        value /= base;
+    } while (value != 0);
+    while (count != 0) {
+        lisp_put_scalar(out, (uint8_t)digits[--count]);
     }
 }
 
 void lisp_put_number(LispOutput *out, int32_t value, uint32_t base)
 {
-    char digits[12];
-    uint32_t absolute = value < 0 ? 0u - (uint32_t)value : (uint32_t)value;
-    uint32_t count = 0;
-    do {
-        digits[count++] = "0123456789ABCDEF"[absolute % base];
-        absolute /= base;
-    } while (absolute != 0);
     if (value < 0) {
         lisp_put_scalar(out, '-');
     }
-    while (count != 0) {
-        lisp_put_scalar(out, (uint8_t)digits[--count]);
-    }
+    lisp_put_unsigned(out, value < 0 ? 0u - (uint32_t)value : (uint32_t)value, base);
 }

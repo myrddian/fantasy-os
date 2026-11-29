@@ -7,7 +7,7 @@ U8 *state_names[] = { "free", "ready", "running", "blocked", "sleeping" };
 U8 *priority_names[] = { "system", "interactive", "background" };
 
 // Where a bare name is looked up, in order.
-U8 *program_dirs[] = { "/BIN/", "/DEMO/" };
+U8 *program_dirs[] = { "/BIN/", "/DEMO/", "" };
 
 #define PROGRAM_DIR_COUNT (sizeof(program_dirs) / sizeof(program_dirs[0]))
 
@@ -25,9 +25,7 @@ static Bool JoinPath(U8 *dir, U8 *name, U8 *path, U32 size)
     return true;
 }
 
-// A path with a '/' is used as it is. A bare name runs from the first of /BIN and /DEMO that
-// holds it. Returns KERR_INVALID when the full path does not fit, KERR_NOT_FOUND when no
-// directory holds a bare name, and 0 with path set otherwise.
+// Explicit paths are used as given. Bare names try the system, demo, then current directory.
 static I32 ProgramPath(U8 *name, U8 *path, U32 size)
 {
     U32 i;
@@ -46,48 +44,51 @@ static I32 ProgramPath(U8 *name, U8 *path, U32 size)
     return KERR_NOT_FOUND;
 }
 
-// Joins the words argv[first] to argv[last - 1] with single spaces into args, which holds a line.
-static U0 JoinArgs(I32 first, I32 last, U8 **argv, U8 *args)
+static Bool LispSource(const U8 *path)
 {
-    U32 length = 0;
-    I32 i;
-
-    args[0] = 0;
-    for (i = first; i < last; i++) {
-        U32 word = strlen(argv[i]);
-
-        if (i > first) {
-            args[length++] = ' ';
-        }
-        memcpy(args + length, argv[i], word + 1);
-        length += word;
-    }
+    const U8 *ext = strrchr(path, '.');
+    return ext != NULL && strlen(ext) == 4 && (ext[1] | 0x20) == 'l' &&
+           (ext[2] | 0x20) == 's' && (ext[3] | 0x20) == 'p';
 }
 
-// Runs a program with the words after its name as its arguments. With a last word & it runs in
-// the background and the shell goes on. Otherwise it gets the console input while the shell
-// waits for it, and the shell takes the input back afterwards.
-static U0 CmdRun(I32 argc, U8 **argv)
+static I32 LaunchProgram(I32 argc, U8 **argv, Bool background, Bool explicit,
+                         I32 input, I32 output)
 {
     U8 path[LINE_MAX + 8];
-    U8 args[LINE_MAX + 1];
-    Bool background = argc > 2 && strcmp(argv[argc - 1], "&") == 0;
-    I32 id;
-    I32 code;
+    Bool lisp = LispSource(argv[0]);
+    I32 id = lisp ? ProgramPath("/BIN/LISP", path, sizeof(path)) :
+        ProgramPath(argv[0], path, sizeof(path));
 
-    id = ProgramPath(argv[1], path, sizeof(path));
     if (id == KERR_NOT_FOUND) {
-        "error: cannot run '%s': not found in /BIN or /DEMO\n", argv[1];
-        return;
+        if (explicit) {
+            "error: cannot run '%s': not found in /BIN, /DEMO or the current directory\n", argv[0];
+        } else {
+            "error: unknown command '%s'; type help for the list\n", argv[0];
+        }
+        return id;
     }
     if (id < 0) {
-        Fail("run", argv[1], id);
-        return;
+        Fail("run", argv[0], id);
+        return id;
     }
-    JoinArgs(2, background ? argc - 1 : argc, argv, args);
-    id = TaskRunWith(path, args, background ? TASK_BACKGROUND : TASK_INTERACTIVE, 0);
+    I32 first = lisp ? 0 : 1;
+    const U8 *args = NULL;
+    U32 length = 0;
+    if (first < argc) {
+        args = argv[first];
+        length = argv[argc - 1] - args + strlen(argv[argc - 1]) + 1;
+    }
+    id = TaskRunArgs(path, args, length, background ? TASK_BACKGROUND : TASK_INTERACTIVE, input, output);
     if (id < 0) {
         Fail("run", path, id);
+    }
+    return id;
+}
+
+static U0 RunCommand(I32 argc, U8 **argv, Bool explicit, Bool background)
+{
+    I32 id = LaunchProgram(background ? argc - 1 : argc, argv, background, explicit, 0, 0);
+    if (id < 0) {
         return;
     }
     if (background) {
@@ -95,9 +96,18 @@ static U0 CmdRun(I32 argc, U8 **argv)
         return;
     }
     TaskForeground(id);
-    code = TaskWait(id);
+    I32 code = TaskWait(id);
     TaskForeground(TaskId);
-    "exit %d\n", code;
+    if (explicit || code != 0) {
+        "exit %d\n", code;
+    }
+}
+
+static U0 CmdMem(I32 argc, U8 **argv)
+{
+    U8 *args[1] = {"/BIN/MEM"};
+
+    RunCommand(1, args, true, false);
 }
 
 // One line per live task: id, state, priority, name and heap pages.

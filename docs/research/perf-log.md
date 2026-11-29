@@ -285,3 +285,23 @@ sampled profile 0–5 %. p99 frame work is 5.6–6.1 ms against 7.5–7.8 ms. Th
 600 vblanks take 3.31, 3.31, 3.36 s against 4.30, 4.34, 4.29 s on main. The merge runs a little
 below PR #34's own 49–50.7 MHz; the sequencer's per-edge checks in main's loop are the likely
 cause, not profiled.
+
+## 2026-11-29: the same merge brought up to main at ca8f9bc (branch merge-pr34)
+
+Main at ca8f9bc adds the durable guest workbench (PR #36). PR #36 changes no hardware, binding,
+ABI or snapshot code, so the run loop and the watch are as above. With the same build number, the
+merged tree builds the same kernel, system and bench images as main. 600-vblank monitor runs of
+the duel, panel and Lisp REPL images, each with the shipped kernel and with
+`kernel-seq-bench.c32n`, are byte-identical to main in snapshot, frame, WAV, text, disk and
+output. One round, each bench run on its own:
+
+| Build, mode | Duel MHz | Panel MHz |
+| --- | ---: | ---: |
+| main ca8f9bc, no debugger | 36.35 | 35.77 |
+| merge, no debugger | 46.22 | 46.18 |
+| merge, one breakpoint | 44.38 | 44.41 |
+| merge, sampled profile | 45.12 | 45.36 |
+
+About +27 % (duel) and +29 % (panel) over main in this round, which ran a few percent slower
+across the board than the rounds above. The Lisp REPL boot and 600 vblanks take 3.40 s against
+4.47 s on main.

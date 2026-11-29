@@ -1,5 +1,6 @@
 package machine
 
+import "core:slice"
 import "core:testing"
 import cpu "cons32:simulator/bindings"
 
@@ -266,4 +267,43 @@ blit_mode_register_values_and_refusals :: proc(t: ^testing.T) {
 	testing.expect_value(t, cpu.cons32_devices_valid(r.state), u32(1))
 	cpu.cons32_devices_reset(r.state, cpu.RAM_BYTES)
 	testing.expect_value(t, signal_peek(r.state, BLIT_MODE_REG), u32(0))
+}
+
+@(test)
+xor_blits_with_overlapping_destinations_commute :: proc(t: ^testing.T) {
+	r := rig_make(t)
+	defer delete(r.devices)
+	put_pattern(t, r, SIGNAL_SCRATCH, SIDE, SIDE, 13)
+	put_pattern(t, r, SIGNAL_DRAW, 1024, SIDE + 16, 14)
+	set_mode(t, r, 1)
+	snapshot :: proc(r: Rig) -> [dynamic]u8 {
+		bytes := make([dynamic]u8)
+		for y in 0 ..< u32(SIDE + 16) {
+			for x in 0 ..< u32(SIDE + 16) {
+				append(&bytes, byte_at(r, dst_at(x, y)))
+			}
+		}
+		return bytes
+	}
+	original := snapshot(r)
+	defer delete(original)
+	// Two copies of the same scratch pattern at destinations that overlap each other.
+	run(t, r, 1, SIGNAL_SCRATCH, 0, SIDE, 0)
+	run(t, r, 1, SIGNAL_SCRATCH, 0, SIDE, 16 << 16 | 16)
+	both := snapshot(r)
+	defer delete(both)
+	testing.expect(t, both[0] != original[0] || both[5] != original[5])
+	// Undo in the same order, then do it all again and undo in the other order.
+	run(t, r, 1, SIGNAL_SCRATCH, 0, SIDE, 0)
+	run(t, r, 1, SIGNAL_SCRATCH, 0, SIDE, 16 << 16 | 16)
+	first := snapshot(r)
+	defer delete(first)
+	testing.expect(t, slice.equal(original[:], first[:]))
+	run(t, r, 1, SIGNAL_SCRATCH, 0, SIDE, 0)
+	run(t, r, 1, SIGNAL_SCRATCH, 0, SIDE, 16 << 16 | 16)
+	run(t, r, 1, SIGNAL_SCRATCH, 0, SIDE, 16 << 16 | 16)
+	run(t, r, 1, SIGNAL_SCRATCH, 0, SIDE, 0)
+	second := snapshot(r)
+	defer delete(second)
+	testing.expect(t, slice.equal(original[:], second[:]))
 }

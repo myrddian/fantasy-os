@@ -86,7 +86,7 @@ For example, a 64 × 64 copy from scratch with stride 64 into a draw page has BL
 
 A write to a sealed draw page that is also the active blit's destination therefore waits for the blit and then meets the seal, unless a vertical blank on the completion edge has serviced the flip. A START or SUBMIT while the Blitter is busy still returns its v5 and v7 result: START reports result 1 in BLIT_STATUS, and SUBMIT is refused with Busy.
 
-**Interrupt latency.** A waiting access is one stalled microword, and the CPU takes interrupts only at native boundaries, so the worst interrupt delay grows by the blit's remaining edges, up to 1,579,040 for a full-page copy. Software that must bound it splits a blit into bands, as LIBGFX does ([ADR 0030 §6](../../docs/adr/0030-glyph-plane.md#6-blitter-signalling)).
+**Interrupt latency.** A waiting access is one stalled microword, and the CPU takes interrupts only at native boundaries, so the worst interrupt delay grows by the blit's remaining edges, up to 1,579,040 for a full-page copy, or 2,365,472 in a [v11 logic mode](mmio-v11.md#logic-modes). Software that must bound it splits a blit into bands, as LIBGFX does ([ADR 0030 §6](../../docs/adr/0030-glyph-plane.md#6-blitter-signalling)).
 
 ## Reset
 

@@ -36,8 +36,9 @@ typedef struct {
 } VideoBlit;
 
 #define VIDEO_BLIT_MIN_EDGES UINT32_C(42)
-/* A full 1024 x 768 copy in a logic mode: 32 + 8 x 768 + 2 x (2 + 1) x 786,432 edges. */
-#define VIDEO_BLIT_MAX_EDGES UINT32_C(4724768)
+/* A full 1024 x 768 copy in a logic mode: T = 3 x 393,216 half-word transfers, so
+ * 32 + 8 x 768 + 2 x T edges. */
+#define VIDEO_BLIT_MAX_EDGES UINT32_C(2365472)
 /* BLIT_MODE bits: logic 1:0, expansion background 15:8, background transparent 16. */
 #define VIDEO_BLIT_MODE_MASK UINT32_C(0x1ff03)
 #define VIDEO_BLIT_LOGIC_REPLACE 0

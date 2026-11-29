@@ -96,7 +96,7 @@ static void video_valid_checks_idle_extension(uint8_t *state)
         {VIDEO_BLIT_COLOR, 0x100},
         {VIDEO_BLIT_RESULT, 7},
         {VIDEO_BLIT_EDGES, 41},
-        {VIDEO_BLIT_EDGES, 4724769},
+        {VIDEO_BLIT_EDGES, 2365473},
         {VIDEO_BLIT_REMAINING, 1},
         {VIDEO_BLIT_ACTIVE_SRC, 1},
         {VIDEO_EXTENSION_RESERVED, 1},

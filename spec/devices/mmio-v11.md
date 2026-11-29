@@ -49,7 +49,7 @@ BLIT_EDGES = 32 + 8 × H + 2 × T
 
 For example, a 64 × 64 copy from scratch with stride 64 into a draw page has 2,048 transfers per operand. In replace mode `T` is 4,096 and BLIT_EDGES is 8,736. In XOR mode `T` is 6,144 and BLIT_EDGES is 12,832. A 64 × 64 fill has 2,048 destination transfers, so BLIT_EDGES is 4,640 in replace mode and 8,736 in XOR mode. Colour-key copy counts every destination transfer, skipped bytes included, as in v5.
 
-The longest blit is now a full 1024 × 768 copy or fill in a logic mode, at most 4,724,768 edges. The v10 interrupt latency bound grows with it, and software that must bound the latency splits a blit into bands.
+The longest blit is now a full 1024 × 768 copy or fill in a logic mode, at most 2,365,472 edges (32 + 8 × 768 + 2 × 3 × 393,216). The v10 interrupt latency bound grows with it, and software that must bound the latency splits a blit into bands.
 
 ## Refusals
 

@@ -25,7 +25,7 @@ and the virtual consoles are unchanged.
 - **Ending a waiter.** A task that is killed or traps while it sleeps in `BlitWait` leaves the
   wait list before its slot is released, as for `WaitFrame`.
 
-A blit admitted through raw registers retires on its own schedule, up to 1,579,040 edges for a
+A blit admitted through raw registers retires on its own schedule, up to 1,579,040 edges (2,365,472 in a [v11 logic mode](../devices/mmio-v11.md#logic-modes)) for a
 full page, and `BlitWait` sleeps for all of it. LIBGFX issues bands of at most 32,768 edges
 ([LIBGFX glyph plane and bands](libgfx-v1.md#blitter-bands-and-blitwait)).
 

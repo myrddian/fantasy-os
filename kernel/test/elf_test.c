@@ -111,6 +111,7 @@ bool test_elf_parse_checks(void)
     CHECK(parse_damaged((uint32_t)size, rel, parsed.length[ELF_TEXT]) == KERR_CORRUPT);
     CHECK(parse_damaged((uint32_t)size, rel + 4u, (object[rel / 4u + 1u] & ~0xffu) | 1u) == KERR_CORRUPT);
     CHECK(parse_damaged((uint32_t)size, rel, object[rel / 4u] - 2u) == KERR_CORRUPT);
+    CHECK(parse_damaged((uint32_t)size, rel, object[rel / 4u] + 2u) == KERR_CORRUPT); /* mid-operand */
     CHECK(parse_damaged((uint32_t)size, symtab + 16u, parsed.length[ELF_STRTAB]) == KERR_CORRUPT);
     CHECK(parsed.length[ELF_SHSTRTAB] > parsed.length[ELF_STRTAB]);
     CHECK(parse_overlapped((uint32_t)size, &parsed) == KERR_CORRUPT);

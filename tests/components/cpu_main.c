@@ -16,6 +16,7 @@ int main(void)
     test_cpu_list_pcm();
     test_cpu_list_disk();
     test_cpu_list_timing();
+    test_cpu_list_sample();
     test_cpu_list_stage();
     test_cpu_list_queue();
     test_cpu_list_video_guards();

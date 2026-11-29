@@ -185,6 +185,19 @@ event. A pending result from that query leaves its output untouched and means th
 schedule is empty. `snd_wait` blocks for a future deadline or a bounded checkpoint
 and returns pending for a checkpoint. A due deadline returns immediately.
 
+On a machine with [timed sample batches](../devices/mmio-v12-sample.md), LIBSND can
+prepare bounded lists of native sample-channel updates while playing a MOD. The
+source file, sample arena, effect interpretation and transport remain the ordinary
+MOD implementation. `snd_next_deadline` reports the next CPU service event, which
+can be the end of a window of device-serviced tracker ticks. `snd_mod_position`
+reports the next logical tracker tick from committed list progress. Pause, jump,
+stop and shutdown stop the pending generation before changing or releasing the music
+lanes. On unavailable hardware, refused admission or a list error, LIBSND services
+the remaining uncommitted ticks with its scalar backend. A timed tick applies its
+ordered sample changes together at the guest-edge deadline before the mixer runs.
+`snd_wait` can return success early for a delegated MOD service deadline if the list
+terminates. Call `snd_update` and query the next deadline as usual.
+
 The v5.1 build, `build/libsnd-v5.1.o`, samples the kernel's absolute two-word edge epoch.
 `snd_wait` uses `SleepUntil` once the deadline is within the upcoming half range and uses a
 bounded `SleepEdges` checkpoint for more distant targets. A logical Lisp caller uses the
@@ -237,3 +250,55 @@ tail when the original effect is due. If the stream has not bound by then or a f
 lane is unavailable, normal dispatch handles the effect. The trial is disabled in the
 packaged build pending measurement against the resident sample channel. Both builds expose
 the same application ABI.
+
+## Prepared synth clips
+
+A `SndSynthClip` has an initial `SndVoiceSpec`, a pointer to caller-owned event
+storage, its capacity in events, and the populated count. A `SndSynthEvent`
+has three u32 words in order, `offset`, `kind`, and `value`. Offsets are guest
+edges relative to the absolute `SndEdge` supplied to `snd_synth_clip_at`. Each
+clip starts gated on, accepts between 1 and `SND_SYNTH_CLIP_MAX_EVENTS` (255)
+events, and ends with a gate-off event. Offsets are positive, strictly
+increasing, and at most `0x7FFFFFFF`.
+
+| Event kind | Value and effect |
+| --- | --- |
+| `SND_SYNTH_FREQUENCY` | 24-bit phase increment |
+| `SND_SYNTH_PULSE_WIDTH` | Pulse width from 0 through `0xFFF` |
+| `SND_SYNTH_WAVE` | Zero or one of the four waveform bits. Keeps gate, sync, ring, and test. |
+| `SND_SYNTH_VOLUME` | Volume from 0 through 255 |
+| `SND_SYNTH_GATE` | Zero releases the note. One enters attack. |
+
+`snd_synth_clip_at(clip, priority, origin, out)` copies the clip on admission
+and returns an opaque clip handle through `out`. A session can have one clip
+pending or playing. The normal sound service loop starts it with `snd_update`
+at the origin and uses `snd_next_deadline` and `snd_wait` for any later service.
+The sequencer backend prepares eligible events as a private list for the owned
+voice. It checks at least 160,000 edges of first-event lead immediately before
+admission and at least 2,048 edges between events. The list's ordinary waits
+leave the timed reservation free until shortly before each planned change.
+The library retains a CPU path for devices or event timing that cannot admit
+the list. If an admitted job fails, service resumes after its committed prefix.
+`snd_synth_clip_cancel(handle)` cancels a pending clip or stops its active
+voice, including any delegated changes. A higher-priority voice steal or
+session shutdown cancels its job before reusing the voice.
+On the profiled backend, waiting for the earliest library deadline can return
+`CONS32_DEVICE_PENDING` on a clip completion or error IRQ before the requested
+edge. Call `snd_update` and query the next deadline after that checkpoint.
+
+The six catalog builders populate caller storage. Each takes a voice patch
+and a destination `SndSynthClip` with `events` and `capacity` initialized.
+Times are guest edges and the generated gate-off is included in the count.
+Pitch, pulse width and volume use the units of `SndVoiceSpec`.
+
+| Builder | Effect |
+| --- | --- |
+| `snd_clip_arpeggio` | Cycle through a caller's MIDI notes for the requested repeats. |
+| `snd_clip_vibrato` | Alternate pitch around the initial frequency. |
+| `snd_clip_portamento` | Move pitch from the initial frequency to a target. |
+| `snd_clip_pulse_sweep` | Move pulse width from the initial width to a target. |
+| `snd_clip_tremolo` | Repeatedly reduce volume and return to the initial peak. |
+| `snd_clip_tone_noise` | Change a tonal waveform to noise and then release the gate. |
+
+Applications can also write typed events directly for their own score or effect.
+[SID-style examples and comparison](../../docs/research/libsnd-sid-effects.md)

@@ -75,6 +75,7 @@ Cons32DeviceStatus snd_voice_start(const SndVoiceSpec *spec, uint32_t priority, 
     if (index < 0) {
         return CONS32_DEVICE_BUSY;
     }
+    snd_clip_voice_reassign((uint32_t)index);
     snd_effect_voice_reassign((uint32_t)index);
     snd_backend_voice_stop((uint32_t)index);
     snd_backend_voice_configure((uint32_t)index, spec);

@@ -46,20 +46,30 @@ static uint32_t channel_register(uint32_t index, uint32_t reg)
     return index + reg + CHANNEL_STAGED;
 }
 
-static bool field_valid(uint32_t reg, uint32_t value)
+bool sound_channel_word_valid(uint32_t reg, uint32_t value)
 {
-    return value <= CHANNEL_LIMITS[reg] && (reg != CHANNEL_LOOP_LENGTH || value == 0 || value >= 8);
+    return reg <= CHANNEL_CONTROL_REG && value <= CHANNEL_LIMITS[reg] &&
+           (reg != CHANNEL_LOOP_LENGTH || value == 0 || value >= 8);
+}
+
+bool sound_channel_segment_valid(const uint32_t fields[4], uint32_t control)
+{
+    uint32_t start = fields[CHANNEL_START];
+    uint32_t length = fields[CHANNEL_LENGTH];
+    uint32_t loop_start = fields[CHANNEL_LOOP_START];
+    uint32_t loop_length = fields[CHANNEL_LOOP_LENGTH];
+    uint32_t width = (control & CHANNEL_FORMAT_16) ? 2 : 1;
+    return start % width == 0 && start + width * length <= CONS32_SOUND_RAM_BYTES &&
+           (loop_length == 0 || loop_start + loop_length <= length);
 }
 
 static bool set_valid(const uint8_t *state, uint32_t index, uint32_t control)
 {
-    uint32_t start = sound_read(state, index + CHANNEL_START);
-    uint32_t length = sound_read(state, index + CHANNEL_LENGTH);
-    uint32_t loop_start = sound_read(state, index + CHANNEL_LOOP_START);
-    uint32_t loop_length = sound_read(state, index + CHANNEL_LOOP_LENGTH);
-    uint32_t width = (control & CHANNEL_FORMAT_16) ? 2 : 1;
-    return start % width == 0 && start + width * length <= CONS32_SOUND_RAM_BYTES &&
-           (loop_length == 0 || loop_start + loop_length <= length);
+    uint32_t fields[4];
+    for (uint32_t i = 0; i < 4; i++) {
+        fields[i] = sound_read(state, index + i);
+    }
+    return sound_channel_segment_valid(fields, control);
 }
 
 static void copy_set(uint8_t *state, uint32_t destination, uint32_t source)
@@ -95,7 +105,7 @@ static bool write_control(uint8_t *state, uint32_t index, uint32_t value)
 
 bool sound_channel_write(uint8_t *state, uint32_t channel, uint32_t reg, uint32_t value)
 {
-    if (!field_valid(reg, value)) {
+    if (!sound_channel_word_valid(reg, value)) {
         return false;
     }
     uint32_t index = channel_index(channel);
@@ -209,12 +219,12 @@ uint32_t sound_channel_frame(uint8_t *state, SoundMix *mix)
 static bool channel_valid(const uint8_t *state, uint32_t index)
 {
     for (uint32_t reg = CHANNEL_START; reg <= CHANNEL_LOOP_LENGTH; reg++) {
-        if (!field_valid(reg, sound_read(state, index + reg))) {
+        if (!sound_channel_word_valid(reg, sound_read(state, index + reg))) {
             return false;
         }
     }
     for (uint32_t reg = CHANNEL_START; reg <= CHANNEL_CONTROL_REG; reg++) {
-        if (!field_valid(reg, sound_read(state, channel_register(index, reg)))) {
+        if (!sound_channel_word_valid(reg, sound_read(state, channel_register(index, reg)))) {
             return false;
         }
     }

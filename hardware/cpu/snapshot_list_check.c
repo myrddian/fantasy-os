@@ -2,6 +2,7 @@
 
 #include "../devices/sound_pcm.h"
 #include "list_internal.h"
+#include "list_sample.h"
 #include "list_system_console.h"
 #include "list_system_disk.h"
 #include "list_video.h"
@@ -40,6 +41,12 @@ static bool ordinary_active_valid(const ListChannel *job, uint32_t ram_bytes)
         return false;
     }
     uint32_t op = list_opcode(job->pair[0]);
+    if ((job->config.authority & LIST_SAMPLE_MASK) &&
+        (job->progress > job->pc / 2 ||
+         (job->phase != LIST_PHASE_PAIR0 && job->phase != LIST_PHASE_PAIR1 &&
+          op != LIST_END && (op != LIST_WAIT || list_argument(job->pair[0]) < 5)))) {
+        return false;
+    }
     switch (job->phase) {
     case LIST_PHASE_PAIR0:
         return job->state == LIST_RUNNING || (job->state == LIST_ACCEPTED && job->pc == 0);
@@ -54,6 +61,10 @@ static bool ordinary_active_valid(const ListChannel *job, uint32_t ram_bytes)
                op == LIST_WAIT && job->wait_mode <= 4;
     case LIST_PHASE_TIMED_MOVE:
         return job->state == LIST_ARMED && op == LIST_WAIT && job->wait_mode >= 5;
+    case LIST_PHASE_SAMPLE_READ:
+    case LIST_PHASE_SAMPLE_ARMED:
+        return op == LIST_WAIT && job->wait_mode >= 5 &&
+               job->state == (job->phase == LIST_PHASE_SAMPLE_READ ? LIST_WAITING : LIST_ARMED);
     case LIST_PHASE_DESCRIPTOR:
         return job->state == LIST_RUNNING && job->desc_read < 4 &&
                (op == LIST_COPY || op == LIST_STREAM);
@@ -85,7 +96,8 @@ static uint32_t pair_flags(uint32_t phase)
     if (phase == LIST_PHASE_ADJACENT1) {
         return pair | LIST_ADJACENT0;
     }
-    if (phase == LIST_PHASE_WAIT || phase == LIST_PHASE_TIMED_MOVE) {
+    if (phase == LIST_PHASE_WAIT || phase == LIST_PHASE_TIMED_MOVE ||
+        phase == LIST_PHASE_SAMPLE_READ || phase == LIST_PHASE_SAMPLE_ARMED) {
         return pair | LIST_ADJACENT0 | LIST_ADJACENT1;
     }
     return pair;
@@ -95,7 +107,7 @@ static bool wait_fields_valid(const ListChannel *job)
 {
     uint32_t phase = job->phase;
     if (phase == LIST_PHASE_ADJACENT0 || phase == LIST_PHASE_ADJACENT1 ||
-        phase == LIST_PHASE_WAIT || phase == LIST_PHASE_TIMED_MOVE) {
+        phase == LIST_PHASE_WAIT || phase == LIST_PHASE_TIMED_MOVE || list_sample_waiting(job)) {
         return job->wait_mode == list_argument(job->pair[0]) && job->wait_operand == job->pair[1];
     }
     return !job->wait_mode && !job->wait_operand;
@@ -103,7 +115,7 @@ static bool wait_fields_valid(const ListChannel *job)
 
 static bool channel_fields_valid(const ListChannel *job)
 {
-    if (job->state > LIST_ERROR || job->phase > LIST_PHASE_DISK_WAIT ||
+    if (job->state > LIST_ERROR || job->phase > LIST_PHASE_SAMPLE_ARMED ||
         job->system_kind > LIST_SYSTEM_CONSOLE || job->events > LIST_EVENT_MASK ||
         job->flags > (LIST_GLYPH_CLAIM * 2 - 1) || job->error > LIST_QUEUE ||
         job->desc_read > 4 || job->pc > LIST_MAX_PAIRS || job->progress > LIST_MAX_COPY_WORDS ||
@@ -120,7 +132,8 @@ static bool channel_fields_valid(const ListChannel *job)
         (job->loop_remaining == 0 && job->loop_pc != 0) ||
         (job->loop_remaining != 0 && (job->loop_pc >= job->config.list_count ||
                                      job->loop_remaining >= UINT16_MAX)) ||
-        (job->phase != LIST_PHASE_COPY_WRITE && job->copy_word != 0)) {
+        (job->phase != LIST_PHASE_COPY_WRITE && job->copy_word != 0) ||
+        !list_sample_snapshot_valid(job)) {
         return false;
     }
     for (uint32_t i = job->desc_read; i < 4; i++) {

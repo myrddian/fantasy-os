@@ -3,7 +3,7 @@
 # The test kernel's checkpoint run, split from kernel.sh so that each stays under 60 seconds. The
 # image is the system disk marked by kernel/fat.sh so that the test kernel skips the full-disk fill,
 # and fat.sh checks the image the run leaves against the replay of the fat tests before the fill.
-# The clock cap is a run-length budget, the same as kernel.sh's: the run takes about 940,000,000.
+# The clock cap is a run-length budget, the same as kernel.sh's: the run takes about 785,000,000.
 set -eu
 
 monitor=$1

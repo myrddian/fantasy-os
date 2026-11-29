@@ -1,4 +1,4 @@
-#include "internal.h"
+#include "mod_sequence.h"
 
 static Cons32DeviceStatus music_channel(uint32_t channel)
 {
@@ -44,6 +44,9 @@ Cons32DeviceStatus snd_music_release(void)
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+#if SND_SEQ_MOD
+    snd_mod_quiesce();
+#endif
     for (uint32_t index = 0; index < snd_session.music_count; index++) {
         snd_backend_channel_stop(index);
         snd_clear_pins(index);

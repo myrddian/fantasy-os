@@ -111,7 +111,12 @@ void sound_mix_add(SoundMix *mix, int32_t value, uint32_t pan, bool filtered);
 int16_t sound_mix_side(int32_t sum, uint32_t master);
 
 uint32_t sound_channel_read(const uint8_t *state, uint32_t channel, uint32_t reg);
+bool sound_channel_word_valid(uint32_t reg, uint32_t value);
+bool sound_channel_segment_valid(const uint32_t fields[4], uint32_t control);
 bool sound_channel_write(uint8_t *state, uint32_t channel, uint32_t reg, uint32_t value);
+bool sound_channel_batch_word_valid(uint32_t word, uint32_t lanes);
+bool sound_channel_batch(uint8_t *state, const uint32_t *words, uint32_t count,
+                         uint32_t *invalid);
 uint32_t sound_channel_frame(uint8_t *state, SoundMix *mix);
 uint32_t sound_channel_valid(const uint8_t *state);
 uint32_t sound_voice_read(const uint8_t *state, uint32_t voice, uint32_t reg);

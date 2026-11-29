@@ -8,6 +8,7 @@ import "core:time"
 import "cons32:simulator/machine"
 
 WARMUP :: 360
+READY_LIMIT :: 120
 SAMPLES :: 120
 MIN_SCENES :: 10
 PANEL_FLIPS :: 0x0b8
@@ -46,6 +47,31 @@ main :: proc() {
 	}
 }
 
+warm_workload :: proc(system: ^machine.Machine, panel: bool) -> bool {
+	warm, ok := machine.run_vblanks(system, WARMUP)
+	if !ok || warm.state.phase == .Halted || warm.state.fault != .None {
+		return false
+	}
+	if panel {
+		return true
+	}
+	for attempts in 0 ..= READY_LIMIT {
+		published, _ := machine.video_peek(system, machine.VIDEO_PUBLISHED_OFFSET)
+		if published != 0 {
+			return true
+		}
+		if attempts == READY_LIMIT {
+			break
+		}
+		// Time the live workload once its loader has reached the first visible output.
+		warm, ok = machine.run_vblanks(system, 1)
+		if !ok || warm.state.phase == .Halted || warm.state.fault != .None {
+			break
+		}
+	}
+	return false
+}
+
 benchmark :: proc(
 	label: string,
 	image: []byte,
@@ -65,9 +91,8 @@ benchmark :: proc(
 		fmt.eprintfln("Could not load benchmark %s", label)
 		return false
 	}
-	warm, ok := machine.run_vblanks(&system, WARMUP)
-	if !ok || warm.state.phase == .Halted || warm.state.fault != .None {
-		fmt.eprintfln("%s stopped during warmup", label)
+	if !warm_workload(&system, panel) {
+		fmt.eprintfln("%s did not produce output during warmup", label)
 		return false
 	}
 	if !start_debug(&system, mode) {

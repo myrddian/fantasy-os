@@ -69,7 +69,7 @@ snapshot_sound_replay :: proc(t: ^testing.T) {
 	defer delete(snapshot)
 	testing.expect(t, save_snapshot(&system, snapshot))
 	// The graphics block is appended after the inherited sample RAM, and v8 adds the RAM size word.
-	sample_ram_base := 50_844_172
+	sample_ram_base := 50_846_220
 	testing.expect_value(t, snapshot[sample_ram_base], 0x40)
 	testing.expect_value(t, snapshot[sample_ram_base + 32], 0x80)
 	if !testing.expect(t, restore_snapshot(&fork, snapshot)) {

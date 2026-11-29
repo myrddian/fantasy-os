@@ -13,13 +13,19 @@
 static bool config_valid(const SeqConfig *config)
 {
     uint32_t authority = config->authority & 3u;
+    uint32_t sound_masks = config->authority & (SEQ_VOICE_MASK | SEQ_AUTH_SAMPLE_MASK);
 
     if (config->list_count == 0 || config->list_count > SEQ_MAX_PAIRS ||
         !seq_ram(config->list, config->list_count * 8u) ||
         config->descriptor_count > SEQ_MAX_DESCRIPTORS ||
         config->data_bytes > SEQ_MAX_DATA || (config->data_bytes & 3u) != 0 ||
-        (config->authority & ~(SEQ_VOICE_MASK | 3u)) != 0 || authority == 3u ||
-        (authority != SEQ_AUTH_SOUND && (config->authority & SEQ_VOICE_MASK))) {
+        (config->authority & ~(SEQ_VOICE_MASK | SEQ_AUTH_SAMPLE_MASK | 3u)) != 0 ||
+        authority == 3u || (authority != SEQ_AUTH_SOUND && sound_masks != 0)) {
+        return false;
+    }
+    if ((sound_masks & SEQ_AUTH_SAMPLE_MASK) != 0 &&
+        (!seq_sample_available() || (sound_masks & SEQ_VOICE_MASK) != 0 ||
+         config->descriptor_count != 0 || config->data_bytes != 0)) {
         return false;
     }
     if (config->descriptor_count != 0) {
@@ -67,7 +73,7 @@ static bool claims_conflict(const SeqConfig *config, const SeqJob *job)
     if (job->pages == 0) {
         return false;
     }
-    if ((job->authority & config->authority & SEQ_VOICE_MASK) != 0) {
+    if ((job->authority & config->authority & (SEQ_VOICE_MASK | SEQ_AUTH_SAMPLE_MASK)) != 0) {
         return true;
     }
     return config->scratch_bytes != 0 && job->scratch_bytes != 0 &&

@@ -756,3 +756,88 @@ output. One round, each bench run on its own:
 About +27 % (duel) and +29 % (panel) over main in this round, which ran a few percent slower
 across the board than the rounds above. The Lisp REPL boot and 600 vblanks take 3.40 s against
 4.47 s on main.
+
+## 2026-11-30: the loader's text check, table driven (branch fast-elf-check)
+
+Every program load, and the boot stage for the kernel object, checks the object's packed `.text`
+(`elf_text_scan` in `compiler/elf_text.c`, called from `kernel/elf.c`). It used to decode every
+instruction through `elf_text_decode` with a switch per opcode, set one starts bit per
+instruction and decode again for each relocation. It now looks each opcode byte up in one table
+whose value both classes it and, by a signed compare with the extension byte, passes an ordinary
+short instruction. The starts map is preset to every halfword, so only a long instruction touches
+it, clearing its operand's two halfwords. Short transfers and long instructions leave the inner
+loop. A relocation's long instruction is found by `elf_text_long`, which tests the start bit inline.
+The new `make bench-loader` (`tools/loaderbench`, guest `tests/kernel/loader_bench.c`) times
+`elf_parse` of two embedded objects in exact guest clocks.
+
+| Measure | Before (8551235) | After | Speedup |
+| --- | ---: | ---: | ---: |
+| DUEL, 93,758 bytes of `.text`, clocks per byte | 387.6 | 79.2 | 4.9 × |
+| DUEL `elf_parse`, clocks (ms at 16 MHz) | 36,339,407 (2,271) | 7,426,284 (464) | |
+| HELLO, 6,946 bytes of `.text`, clocks per byte | 405.9 | 76.8 | 5.3 × |
+| Boot to the console bench's first phase, clocks | 38,074,180 | 14,995,291 | 2.5 × |
+| Panic kernel, boot to its halt, clocks | 37,527,988 | 14,759,578 | |
+| Test kernel (`make test-kernel`), clocks to its halt | 671,257,302 | 488,200,019 | |
+
+Of DUEL's 7.4 M clocks after, the walk is about 4.9 M, the `.rel.text` checks of 2,078 relocations
+about 2.1 M and the symbols about 0.35 M, from a disposable split of the bench. The walk's inner
+loop is 21 native instructions per ordinary instruction, near the floor for this compiler's code:
+unrolling it, a byte-wide table and checking branch targets during the walk instead of after it
+each gained under 1 %, so none was kept.
+
+## 2026-11-30: gui-g1 after merging main at 473148d (branch gui-g1)
+
+The merge brings main's table-driven loader text check (PR #37) and live MOD sequencing (PR #38)
+into the GUI G1 kernel. Before is gui-g1 at 42aed8a, after is the merge, on the same host. Each
+bench was run on its own. The run lengths were measured by stepping cons32-mcp 250,000 clocks at a
+time (1,600,000 for the music), and every budget below is a run-length budget, set to about twice
+the measured length unless the merged value was already lower.
+
+| Run length, clocks | Before | After | Budget before | Budget after |
+| --- | ---: | ---: | ---: | ---: |
+| No-disk boot to "/BIN/SHELL did not start" (`kernel.sh`) | 46,500,000 | 18,000,000 | 50,000,000 | 36,000,000 |
+| Boot to the exports line, system disk (`symbols.sh`) | 46,500,000 | 17,750,000 | 50,000,000 | 36,000,000 |
+| Boot to the guest workspace (`FS_BOOT_BUDGET`) | 50,500,000 | 21,750,000 | 64,000,000 | 44,000,000 |
+| Blank-disk boot to "error: no /BIN/SHELL" (`workspace.py`) | 50,750,000 | 22,000,000 | 50 M + 10 M | 44,000,000 |
+| Boot to the info block (debugview `KERNEL_INFO_CLOCKS`) | 46,500,000 | 17,750,000 | 48,000,000 | 36,000,000 |
+| Boot to the info block (debugui `BOOT_CLOCKS`) | 46,500,000 | 17,750,000 | 50,000,000 | 36,000,000 |
+| HELLO as /BIN/SHELL, first run (`shell.sh` quick restart) | 53,750,000 | 22,750,000 | 62,000,000 | main's 24 M + ten 4 M probes |
+| Sound demo playing (`demos.sh`), copper-steps and synth | 67,200,000 | 30,400,000 and 28,800,000 | 50 M + 12 windows | 50 M + 7 windows (61.2 M) |
+| System disk to the shell prompt | 58,500,000 | 24,750,000 | | |
+| Test kernel to its halt (`kernel.sh`, cap) | 985,757,871 | 787,690,700 | 1,200,000,000 | 1,200,000,000 |
+| Test kernel, checkpoint run (`kernel_checkpoint.sh`, cap) | 982,227,706 | 784,490,700 | 1,200,000,000 | 1,200,000,000 |
+| Panic kernel to its halt (`kernel.sh`, the boot budget) | 46,440,878 | 17,762,926 | | |
+
+The test kernel's cap stays at 1,200,000,000: twice its run is more than that. `pool.sh` keeps
+main's task-table sampling, every 500,000 clocks over 20,000,000, which covers gui-g1's twelve
+samples 2,000,000 apart. `demos.sh` keeps the 50,000,000-clock boot, which already covers twice
+the music's start.
+
+**`make bench-console`**, before then now. Boot to the first phase is 48,016,458 clocks against
+18,503,317. The phases are the same within layout noise; masked spans, before then now:
+
+| Phase | Clocks/op | Masked max |
+| --- | ---: | ---: |
+| `cons32_puts` of 40 chars | 8,785 and 8,865 | 7,753 and 5,775 |
+| Print line, scrolls | 62,940 and 62,659 | 7,710 and 7,737 |
+| scroll | 42,646 and 42,304 | 4,311 and 5,359 |
+| `ConResize`, quiet console | 109,019 and 108,954 | 6,194 and 4,161 |
+| hold save, 1 page | 5,275,357 and 5,275,436 | 6,605 and 7,575 |
+| hold save, 8-thread program | 5,478,672 and 5,480,872 | 7,004 and 6,975 |
+| `GraphicsResume`, 8 threads | 5,136,308 and 5,259,375 | 5,550 and 5,138 |
+| Ctrl+Alt+F1, no graphics owner | 615,502 and 491,264 | 6,957 and 6,938 |
+| SceneLease + SceneReturn | 5,539 and 5,587 | 4,493 and 5,465 |
+| a task traps, its end | 78,545 and 81,655 | 4,787 and 4,855 |
+
+No masked span passes the 8,295-clock limit; the longest is the hold save's 7,575, a take or copy
+step with a tick and a switch, as in Task 8b fix round 1. The other phases moved by under 1 %.
+
+**`make bench-loader`** (new with the merge): boot to the first check 22,308,950 clocks; DUEL
+114,816 bytes of `.text` in 9,314,471 clocks, 81.1 a byte (79.2 on main for its 93,758-byte DUEL);
+HELLO 6,946 bytes in 545,957, 78.6 a byte (76.8 on main).
+
+**`make test-emulator-performance`**, before then now: the duel publishes 44 scenes in its 120
+vblanks before and 92 now (Task 7 measured 28 under the old loader): the kernel boots about
+30 M clocks sooner and DUEL loads about 4.9 times faster, so the window sits later in the duel.
+Duel 41.62 and 43.87 MHz, p99 7.28 and 6.48 ms; panel 41.36 and 41.03 MHz, p99 6.89 and 9.63 ms
+(host spread).

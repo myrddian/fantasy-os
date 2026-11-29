@@ -710,8 +710,9 @@ about 3,500 when it shows a console.
 `BlitWait` follows `ConPointer`, the last of the [v5 exports](kernel-v5.md#exports), so no earlier
 shim moves. The sequencer exports of [kernel v7](kernel-v7.md) follow it in the native v6 kernel,
 then `KernelRelease` and the pipe exports that [kernel v5](kernel-v5.md#exports) lists as later
-exports, up to `PipeOutput`. The GUI calls of this interface come after `PipeOutput`, so none of
-those shims moves either: `DiskFree`, `ConResize` and `ConCursor`, then `ConCreatePixels`,
-`ConSurface`, `ConDamage`, `ConDamageTake`, `PaletteSet`, `GraphicsLend`, `GraphicsResume`,
+exports, up to `PipeOutput`, and then v7's `SeqStopStatus`. The GUI calls of this interface come
+after `SeqStopStatus`, so none of those shims moves either: `DiskFree`, `ConResize` and
+`ConCursor`, then `ConCreatePixels`, `ConSurface`, `ConDamage`, `ConDamageTake`, `PaletteSet`,
+`GraphicsLend`, `GraphicsResume`,
 `SceneLease`, `SceneReturn` and `SceneLessee`, in that order. Their prototypes are in
 `<kernel.h>`.

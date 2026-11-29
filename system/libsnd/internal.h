@@ -81,6 +81,7 @@ void snd_pcm_stop(void);
 #endif
 bool snd_valid_voice(const SndVoiceSpec *spec);
 void snd_effect_voice_reassign(uint32_t voice);
+void snd_clip_voice_reassign(uint32_t voice);
 bool snd_channel_settings(uint32_t rate, uint32_t volume, uint32_t pan);
 Cons32DeviceStatus snd_prepare_channel(const SndSamplePlay *play, SndChannelSetup *setup);
 void snd_start_channel(uint32_t channel, const SndSamplePlay *play, const SndChannelSetup *setup);

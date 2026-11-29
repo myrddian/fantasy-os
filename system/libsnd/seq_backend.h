@@ -8,6 +8,9 @@ bool snd_seq_available(void);
 uint32_t snd_seq_open(const SeqConfig *config);
 void snd_seq_close(uint32_t handle);
 bool snd_seq_status(uint32_t handle, SeqStatusInfo *out);
+#if __CONS32_PROFILE__
+bool snd_seq_wait_terminal(uint32_t handle, uint32_t timeout_ms);
+#endif
 #if SND_SEQ_RESIDENT_TRIAL
 bool snd_seq_data(uint32_t handle, uint32_t **data, uint32_t bytes);
 bool snd_seq_publish(uint32_t handle, uint32_t tail);

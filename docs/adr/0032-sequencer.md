@@ -169,3 +169,13 @@ wait behavior while a certified no-effect attempt can yield the one physical lat
   stalls across a workload and desktop real-time rate are measurements to report.
 
 V2 disk transfers remain a separate deliverable.
+
+## Amendment 2 · Timed native sample updates
+
+[Timed sample batches](../../spec/devices/mmio-v12-sample.md) extend SOUND lists with
+an independent sample-lane claim. The CPU bus unit fetches each ordered packet through
+the ordinary latch. A packet prepared ahead of its deadline commits locally at the
+exact edge before the mixer. This operation uses neither a second bus access on the
+commit edge nor a synth reservation. LIBSND uses it for live MOD tick effects under
+the kernel sound claim. The public MOD transport selects the scalar backend when the
+operation is unavailable or unsuitable. [Design and delivery graph](../superpowers/specs/2026-11-30-timed-sample-tracker.md)

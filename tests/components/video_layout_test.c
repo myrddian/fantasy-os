@@ -27,7 +27,7 @@ static void layout_constants(void)
     assert(CONS32_GLYPH_RAM_OFFSET == 40258432);
     assert(CONS32_REGION_OFFSET == 40291200);
     assert(CONS32_DEVICE_BYTES == 40294272);
-    assert(cons32_cpu_abi_version() == 19);
+    assert(cons32_cpu_abi_version() == 20);
 }
 
 static void video_reset_values(uint8_t *state)

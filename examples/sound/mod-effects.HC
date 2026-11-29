@@ -2,6 +2,8 @@
 #include <cons32_snd.h>
 #include <kernel.h>
 
+#include "../../system/sound/mod_input.h"
+
 #define CTRL_C 3
 #define SCORE "/MUSIC/TEST.MOD"
 
@@ -63,7 +65,7 @@ I32 main()
             }
             status = snd_update();
             if (snd_next_deadline(&deadline) == 0) {
-                snd_wait(&deadline);
+                mod_wait_with_input(&deadline);
             }
         } while (status >= 0);
     }

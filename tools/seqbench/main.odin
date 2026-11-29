@@ -248,9 +248,21 @@ main :: proc() {
 		if os.args[1] == "duel" && duel_main() {
 			return
 		}
+		if os.args[1] == "stream" && stream_main() {
+			return
+		}
+		if os.args[1] == "wav" && wav_main() {
+			return
+		}
+		if os.args[1] == "tracker-pcm" && tracker_pcm_main() {
+			return
+		}
 	}
 	fmt.eprintln("Usage: cons32-seqbench file KERNEL DISK MODE trace|batch POLICY")
 	fmt.eprintln("       cons32-seqbench snd KERNEL DISK POLICY")
 	fmt.eprintln("       cons32-seqbench duel KERNEL DISK")
+	fmt.eprintln("       cons32-seqbench stream KERNEL DISK MODE CHUNK POLICY TIMER_PHASE")
+	fmt.eprintln("       cons32-seqbench wav KERNEL DISK CHUNK POLICY INPUT CAPTURE REFILLS LAYOUT")
+	fmt.eprintln("       cons32-seqbench tracker-pcm KERNEL DISK ram|disk|direct REFERENCE CAPTURE")
 	os.exit(1)
 }

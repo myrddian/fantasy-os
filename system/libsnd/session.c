@@ -1,4 +1,4 @@
-#include "schedule.h"
+#include "mod_sequence.h"
 
 #include <kernel.h>
 
@@ -49,8 +49,12 @@ Cons32DeviceStatus snd_shutdown(void)
 
     snd_mod_reset_load();
     snd_effect_reset();
+    snd_clip_reset();
 #if SND_SEQ_RESIDENT_TRIAL
     snd_pcm_stop();
+#endif
+#if SND_SEQ_MOD
+    snd_mod_seq_reset();
 #endif
     snd_backend_quiet();
     snd_mod_clear();

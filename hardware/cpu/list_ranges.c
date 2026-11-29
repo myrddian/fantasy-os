@@ -23,9 +23,13 @@ bool list_config_valid(const ListConfig *config, uint32_t ram_bytes)
     if (config->list_count == 0 || config->list_count > LIST_MAX_PAIRS ||
         config->system_target != 0 || config->desc_count > LIST_MAX_DESCRIPTORS ||
         config->data_bytes > LIST_MAX_DATA_BYTES ||
-        (config->data_bytes & 3u) || (config->authority & ~UINT32_C(0xff03)) ||
+        (config->data_bytes & 3u) || (config->authority & ~UINT32_C(0x00ffff03)) ||
         (config->authority & 3u) == 3u ||
-        (!(config->authority & LIST_SOUND) && (config->authority & 0xff00u))) {
+        (!(config->authority & LIST_SOUND) && (config->authority & 0x00ffff00u))) {
+        return false;
+    }
+    if ((config->authority & LIST_SAMPLE_MASK) &&
+        ((config->authority & 0xff00u) || config->desc_count || config->data_bytes)) {
         return false;
     }
     uint32_t list_bytes = 8 * config->list_count;
@@ -56,7 +60,7 @@ static bool data_overlaps_commands(const ListConfig *data, const ListConfig *com
 
 bool list_config_conflicts(const ListConfig *config, const ListConfig *other)
 {
-    return (config->authority & other->authority & 0xff00u) != 0 ||
+    return (config->authority & other->authority & 0x00ffff00u) != 0 ||
            data_overlaps_commands(config, other) || data_overlaps_commands(other, config);
 }
 

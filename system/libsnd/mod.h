@@ -46,11 +46,19 @@ typedef struct ModTrack {
     bool paused;
 } ModTrack;
 
+typedef struct ModOutput {
+    Cons32DeviceStatus (*start)(uint32_t, const SndSamplePlay *);
+    Cons32DeviceStatus (*stage)(uint32_t, const SndSamplePlay *);
+    Cons32DeviceStatus (*tune)(uint32_t, uint32_t, uint32_t, uint32_t);
+    Cons32DeviceStatus (*stop)(uint32_t);
+} ModOutput;
+
 typedef struct ModSong {
     ModInstrument instrument[MOD_INSTRUMENTS + 1];
     ModTrack track[MOD_CHANNELS];
     uint8_t orders[MOD_ORDERS];
     uint8_t *patterns;
+    const ModOutput *output;
     uint32_t pattern_bytes;
     uint32_t channels;
     uint32_t order_count;

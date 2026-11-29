@@ -58,6 +58,20 @@ legacy_cpu_block :: proc(words: []u64) -> bool {
 	return true
 }
 
+@(private)
+legacy_v16_list_block :: proc(words: []u64) -> bool {
+	// Reserved sample authority/microphases and the sample-read slot gained meaning in v17.
+	for channel in 0 ..< 4 {
+		record := words[V15_CPU_WORDS + 16 + channel * 48:][:48]
+		// Inactive configuration read back bits that START would refuse in v16.
+		active := record[10] >= 1 && record[10] <= 8
+		if (active && record[6] & 0x00ff0000 != 0) || record[20] > 14 || record[43] != 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // The device payload size for each supported snapshot format.
 @(private)
 legacy_device_bytes :: proc(version: u8) -> int {

@@ -1,0 +1,4 @@
+disk_policy	layout	chunk_bytes	ring_bytes	first_bad_frame	pcm_underruns	guest_phase	published_tail	read_in_flight	logged_chunks	last_read_offset_bytes	last_read_edges	last_service_edges
+native	aligned	8192	32768	12288	1	2	12288	1	6	40960	894366	916853
+trial	aligned	8192	32768	8192	5	2	8192	1	4	24576	1032125	1056411
+trial	aligned	16384	65536	393216	9	2	393216	1	96	1556480	1542354	1583958

@@ -118,6 +118,14 @@ panes_on_a_running_kernel :: proc(t: ^testing.T) {
 		return
 	}
 	testing.expect_value(t, debugview.advance(&b.view, BOOT_CLOCKS), debugview.Stop.Budget)
+	// The booted kernel idles in WAITIRQ but wakes for each timer tick, so a fixed clock can land
+	// inside a tick. Run on in short steps until it is parked again.
+	for _ in 0 ..< 100 {
+		if machine.inspect(&b.system).phase == .Interrupt_Wait {
+			break
+		}
+		debugview.advance(&b.view, 10_000)
+	}
 	bench_frame(&b)
 
 	tasks := pane_text(&b, .Tasks)

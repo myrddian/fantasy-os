@@ -24,7 +24,7 @@ bool lisp_execution_init(LispWorld *world)
     return true;
 }
 
-static void enqueue(LispExecution *execution, uint32_t id)
+void lisp_enqueue(LispExecution *execution, uint32_t id)
 {
     execution->ready[(execution->first + execution->count) % LISP_PROCESS_LIMIT] = id;
     execution->count++;
@@ -65,7 +65,7 @@ static bool start(LispWorld *world, uint32_t index, uint32_t id,
     process->max_frames = 1;
     process->join_id = 0;
     process->state = LISP_READY;
-    enqueue(execution, index);
+    lisp_enqueue(execution, index);
     return true;
 }
 
@@ -113,10 +113,16 @@ static void quantum(LispWorld *world, LispProcess *process, uint32_t index)
     world->execution->active = index;
     process->state = LISP_RUNNING;
     process->yield = false;
+    /* While a collection is pending, the collector takes one slice after every frame step, as
+     * it always has, but inside the quantum: the dispatcher round around each step is not
+     * repeated. The poll after the quantum takes the slice for its last step. */
     for (uint32_t i = 0; i < PROCESS_QUANTUM && process->state == LISP_RUNNING; i++) {
         step(world, process);
-        if (process->yield || lisp_gc_pending(world)) {
+        if (process->yield) {
             break;
+        }
+        if (i + 1u < PROCESS_QUANTUM && process->state == LISP_RUNNING && lisp_gc_pending(world)) {
+            lisp_gc_safe_point(world);
         }
     }
     if (lisp_root_mark(world) != roots) {
@@ -131,39 +137,8 @@ static void quantum(LispWorld *world, LispProcess *process, uint32_t index)
     world->error = outer_error;
     if (process->state == LISP_RUNNING) {
         process->state = LISP_READY;
-    }
-}
-
-static void wake_waiters(LispWorld *world)
-{
-    LispExecution *execution = world->execution;
-    uint32_t now = TimeMs();
-#if __CONS32_PROFILE__ && defined(LISP_DEVICE_BRIDGE)
-    bool sampled = false;
-    uint32_t edge = 0;
-#endif
-    for (uint32_t i = 0; i < LISP_PROCESS_LIMIT; i++) {
-        LispProcess *process = &execution->processes[i];
-        bool due = process->state == LISP_WAIT_TIME && (int32_t)(now - process->wake) >= 0;
-        if (process->state == LISP_WAIT_JOIN) {
-            LispProcess *worker = lisp_find_process(world, process->join_id);
-            due = worker != NULL && worker->state == LISP_DONE;
-        } else if (process->state == LISP_WAIT_CONSOLE) {
-            due = KeyAvail();
-        }
-#if __CONS32_PROFILE__ && defined(LISP_DEVICE_BRIDGE)
-        if (process->state == LISP_WAIT_EDGE) {
-            if (!sampled) {
-                edge = TimeEdges();
-                sampled = true;
-            }
-            due = (int32_t)(edge - process->wake) >= 0;
-        }
-#endif
-        if (due) {
-            process->state = LISP_READY;
-            enqueue(execution, i);
-        }
+    } else if (process->state != LISP_READY && process->state != LISP_DONE) {
+        world->execution->waiting = true;
     }
 }
 
@@ -176,7 +151,7 @@ bool lisp_run_ready(LispWorld *world)
 #ifdef LISP_DEVICE_BRIDGE
     lisp_device_service(world);
 #endif
-    wake_waiters(world);
+    lisp_wake_waiters(world);
     if (execution->count == 0) {
         return false;
     }
@@ -187,7 +162,7 @@ bool lisp_run_ready(LispWorld *world)
     quantum(world, process, index);
     lisp_gc_poll(world);
     if (process->state == LISP_READY) {
-        enqueue(execution, index);
+        lisp_enqueue(execution, index);
     }
 #ifdef LISP_DEVICE_BRIDGE
     if (process->state == LISP_DONE) {
@@ -254,7 +229,7 @@ LispValue lisp_eval(LispWorld *world, LispValue form, LispValue environment, uin
 void lisp_queue_top(LispWorld *world)
 {
     world->execution->processes[0].state = LISP_READY;
-    enqueue(world->execution, 0);
+    lisp_enqueue(world->execution, 0);
 }
 
 LispValue lisp_wait_eval(LispWorld *world)

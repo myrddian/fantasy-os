@@ -84,6 +84,8 @@ struct LispExecution {
     LispFrame *free_frames, *gc_frames;
     uint32_t ready[LISP_PROCESS_LIMIT];
     uint32_t first, count, next_id, active;
+    /* Set when a quantum leaves a process waiting; lisp_wake_waiters clears it. */
+    bool waiting;
 };
 
 LispFrame *lisp_push_frame(LispWorld *, LispProcess *, LispFrameKind, uint32_t);
@@ -101,6 +103,8 @@ bool lisp_run_ready(LispWorld *);
 bool lisp_workers_pending(const LispWorld *);
 LispValue lisp_wait_eval(LispWorld *);
 void lisp_queue_top(LispWorld *);
+void lisp_enqueue(LispExecution *, uint32_t);
+void lisp_wake_waiters(LispWorld *);
 void lisp_dispatch_frame(LispWorld *, LispProcess *, LispFrame *);
 void lisp_eval_step(LispWorld *, LispProcess *, LispFrame *);
 bool lisp_next_form(LispWorld *, LispFrame *, LispValue *, const char *);

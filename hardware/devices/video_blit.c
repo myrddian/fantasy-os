@@ -16,17 +16,19 @@ static uint32_t operand_transfers(VideoBlitOperand operand, uint32_t width, uint
     return transfers;
 }
 
-/* A line has no rows and one destination transfer per drawn pixel. */
+/* A line has no rows: one edge per undrawn step and one destination transfer per drawn pixel. A line
+ * whose bounding box misses the extent takes no steps at all (ruling B-R8). */
 static uint32_t line_cost(const VideoBlit *blit)
 {
-    uint32_t transfers = video_blit_line_walk(blit, NULL);
-    if (transfers == 0) {
+    VideoLineCount count = video_blit_line_walk(blit, NULL);
+    if (count.drawn == 0 && count.undrawn == 0) {
         return 0;
     }
+    uint32_t transfers = count.drawn;
     if (blit->mode != VIDEO_BLIT_LOGIC_REPLACE) {
         transfers *= 2;
     }
-    return 32 + 2 * transfers;
+    return 32 + count.undrawn + 2 * transfers;
 }
 
 uint32_t video_blit_cost(const VideoBlit *blit)
@@ -130,8 +132,9 @@ static void admit(uint8_t *state, const VideoBlit *blit)
 
     /* Operand locks and page selection hide the full reference-model result until retirement. */
     if (line) {
-        uint8_t *page = state + video_surface_region(blit->destination.surface).offset;
-        video_blit_line_walk(blit, page);
+        uint8_t *extent = state + video_surface_region(blit->destination.surface).offset +
+                          blit->destination.offset;
+        video_blit_line_walk(blit, extent);
     } else {
         transfer(state, blit);
     }

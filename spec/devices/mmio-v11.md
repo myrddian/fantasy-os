@@ -86,7 +86,13 @@ For example, a 64 × 64 expand from scratch with stride 8 into the draw page at 
 
 START 5 draws a one-pixel line from BLIT_DST_XY to BLIT_END_XY in BLIT_COLOR on the destination. Both end points are included.
 
-**Operands.** The destination must be a buffered draw page of either raster, addressed as a v5 framebuffer operand: BLIT_DST is the exact mapped framebuffer base and BLIT_DST_STRIDE is zero, else result 4. A direct framebuffer, a raw surface (tile RAM, a map or scratch) or any surface outside the operand set gives result 3. BLIT_DST_XY is the start point, signed X in bits 15:0 and signed Y in bits 31:16, as for any framebuffer operand. The source registers and BLIT_SIZE are ignored and never refuse a line. A sealed draw page gives result 6, and results 1 and 2 keep their v5 meaning and order. Overlap cannot arise, so result 5 never applies.
+**Operands.** The destination is a buffered draw page or a raw surface (tile RAM, either map or scratch), and its *extent* is the rectangle the line is clipped to (ruling B-R9):
+
+- **A draw page** is addressed as a v5 framebuffer operand: BLIT_DST is the exact mapped framebuffer base and BLIT_DST_STRIDE is zero, else result 4. The extent is the whole page, 640 × 480 or 1024 × 768, and BLIT_SIZE is ignored.
+- **A raw destination** follows the v5 raw-operand rules: BLIT_DST addresses a byte of the region, BLIT_SIZE gives the extent's width `W` (1–1024) and height `H` (1–768), BLIT_DST_STRIDE is the row stride and at least `W`, and every row of the extent lies inside the region, else result 4. The extent is that rectangle, and pixel `(x, y)` is the byte at `BLIT_DST + y × stride + x`.
+- **A direct framebuffer**, or any surface outside the operand set, gives result 3, as for every v5 destination.
+
+BLIT_DST_XY is the start point in extent coordinates, signed X in bits 15:0 and signed Y in bits 31:16, for both kinds of destination. The v5 rule that a raw operand's XY is zero does not apply to a line, whose XY is a point and not an offset. The source registers are ignored and never refuse a line. A sealed draw page gives result 6, and results 1 and 2 keep their v5 meaning and order. Overlap cannot arise, so result 5 never applies.
 
 **Steps.** With `(x0, y0)` = BLIT_DST_XY and `(x1, y1)` = BLIT_END_XY:
 
@@ -105,22 +111,26 @@ START 5 draws a one-pixel line from BLIT_DST_XY to BLIT_END_XY in BLIT_COLOR on 
 
 For example, (0, 0) to (4, 1) draws (0, 0), (1, 0), (2, 1), (3, 1) and (4, 1): at x = 2 the ideal y is exactly 0.5, which rounds toward +y. From (4, 1) to (0, 0) the same five pixels are drawn.
 
-**Clipping.** The line is clipped to the destination's extent, the page's width by its height (640 × 480 or 1024 × 768). A pixel of the unclipped line is drawn when `0 ≤ x < width` and `0 ≤ y < height`, and is otherwise skipped. Clipping never moves a pixel or changes the steps: the drawn pixels are exactly the unclipped line's pixels that fall inside the page. A line with no pixel inside the page is accepted as a zero-edge no-op, as an entirely clipped rectangle is in v5.
+**Clipping.** The line is clipped to the destination's extent of `width × height`. A pixel of the unclipped line is drawn when `0 ≤ x < width` and `0 ≤ y < height`, and is otherwise skipped. Clipping never moves a pixel or changes the steps: the drawn pixels are exactly the unclipped line's pixels that fall inside the extent.
 
-**Pixels.** Each drawn pixel's incoming byte is BLIT_COLOR, read at START, and it passes through the [logic stage](#logic-modes) with the byte already there. Because no pixel is visited twice, an XOR line drawn twice restores the page.
+**The bounding-box test.** Before stepping, four comparisons reject a line whose bounding box misses the extent: both X values below 0, both at least `width`, both Y values below 0, or both at least `height`. Such a line is accepted as a zero-edge no-op, as an entirely clipped rectangle is in v5. Every other line walks all `N` steps from start to end, even when none of its pixels is inside. The stepper never computes where a line enters the extent (ruling B-R8).
+
+**Pixels.** Each drawn pixel's incoming byte is BLIT_COLOR, read at START, and it passes through the [logic stage](#logic-modes) with the byte already there. Because no pixel is visited twice, an XOR line drawn twice restores the destination.
 
 **Range.** End points are signed 16-bit, so `ax` and `ay` are at most 65,535 and `N` at most 65,536. The error term stays within `−2 × 65,535 … 2 × 65,535` and fits a signed 18-bit adder.
 
-**Timing.** With `P` the number of drawn pixels, a line has `H = 0` and one destination transfer per drawn pixel, counted twice when the mode is not replace:
+**Timing** (ruling B-R8). A line whose bounding box misses the extent takes zero edges. Otherwise, with `P` the drawn pixels and `U = N − P` the undrawn steps, each undrawn step costs one edge, and each drawn pixel is one destination transfer of two edges, counted twice when the mode is not replace. The line has `H = 0`:
 
 ```text
-BLIT_EDGES = 32 + 2 × P          (replace)
-BLIT_EDGES = 32 + 2 × 2 × P      (XOR, AND or OR)
+BLIT_EDGES = 32 + U + 2 × P      (replace)
+BLIT_EDGES = 32 + U + 4 × P      (XOR, AND or OR)
 ```
 
-and zero when `P` is zero. Skipped pixels cost nothing. For example, a horizontal line of 100 pixels inside the page takes 232 edges in replace mode and 432 in XOR mode. The longest line draws 1,024 pixels across the 1024-wide page, at most 4,128 edges, and the shortest nonempty line is a single pixel at 34 edges.
+For example, a horizontal line of 100 pixels inside the page takes 232 edges in replace mode and 432 in XOR mode. The line (−2, 0) to (2, 0) walks two undrawn steps and draws three pixels: 40 edges in replace mode and 46 in XOR. The line (−1, 0) to (0, −1) has a bounding box that touches the page at (0, 0) but draws nothing, and takes 34 edges.
 
-**Hardware.** The stepper is two error adders and a comparator, beside the X and Y counters and the bounds test on each pixel. It adds no bus master and no memory port.
+**Bounds.** `N` is at most 65,536 and `P` at most 1,024, because an X-major line draws at most one pixel per column of an extent at most 1,024 wide, and a Y-major line one per row of at most 768. The longest line therefore takes at most 32 + 65,536 + 3 × 1,024 = 68,640 edges in a logic mode, well inside the 2,365,472-edge maximum, so no line is refused for its length. The shortest nonempty line takes 34 edges: one drawn pixel, or two undrawn steps.
+
+**Hardware.** The stepper is two error adders and a comparator, beside the X and Y counters, the four bounding-box comparisons and the bounds test on each pixel. It adds no bus master and no memory port.
 
 ## Refusals
 
@@ -136,4 +146,4 @@ BLIT_MODE and BLIT_END_XY are read and write, so no Direction refusal applies to
 
 ## Reset and device state
 
-Reset clears BLIT_MODE and BLIT_END_XY. The device state array does not grow: BLIT_MODE occupies video word 41 and BLIT_END_XY video word 42, both previously reserved and zero. The admitted operation's logic mode travels in bits 5:4 of the internal active-command word, beside the operation in bits 2:0, the colour in bits 15:8 and, for expand, the source bit shift `s` in bits 18:16, so that a snapshot taken during a blit can check BLIT_EDGES. An active line has no source, so its active source word is zero and its active source offset and stride words hold the admitted start and end points. Its active destination offset is zero, its active destination stride is the page width and its active size is zero. Validation walks the stepper over those end points to recompute `P` and BLIT_EDGES. State validation refuses a stored BLIT_MODE that a bus write would refuse, and an active blit whose stored BLIT_EDGES does not equal the cost of its operation and mode. Snapshots and the C and Odin ABI keep their v14 and ABI 17 contracts in this revision, and the format that carries BLIT_MODE is defined with the rest of Blitter v2.
+Reset clears BLIT_MODE and BLIT_END_XY. The device state array does not grow: BLIT_MODE occupies video word 41 and BLIT_END_XY video word 42, both previously reserved and zero. The admitted operation's logic mode travels in bits 5:4 of the internal active-command word, beside the operation in bits 2:0, the colour in bits 15:8 and, for expand, the source bit shift `s` in bits 18:16, so that a snapshot taken during a blit can check BLIT_EDGES. An active line has no source, so its active source word is zero and its active source offset and stride words hold the admitted start and end points. Its active destination offset, stride and size are the extent: offset zero, the page width and the page size for a draw page, or the resolved raw rectangle, which must fit its region. Validation walks the stepper over those end points to recompute `U`, `P` and BLIT_EDGES. State validation refuses a stored BLIT_MODE that a bus write would refuse, and an active blit whose stored BLIT_EDGES does not equal the cost of its operation and mode. Snapshots and the C and Odin ABI keep their v14 and ABI 17 contracts in this revision, and the format that carries BLIT_MODE is defined with the rest of Blitter v2.

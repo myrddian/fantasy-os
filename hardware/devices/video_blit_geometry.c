@@ -133,21 +133,38 @@ static bool resolve_source(BlitInput input, Video_Box box, VideoBlit *blit)
     return resolve_operand(input, bytes, &blit->source);
 }
 
-/* A line's destination is a draw page addressed as a framebuffer operand. The source registers and
- * BLIT_SIZE are ignored, and a line cannot overlap anything. */
+/* A line's extent is the whole draw page, or for a raw destination the BLIT_SIZE rectangle at
+ * BLIT_DST with BLIT_DST_STRIDE (ruling B-R9). BLIT_DST_XY is the start point in that extent either
+ * way. The source registers are ignored, and a line cannot overlap anything. */
+static bool resolve_line_extent(const uint8_t *state, BlitInput input, VideoBlit *blit)
+{
+    uint32_t width = video_blit_raster_width(input.operand.surface);
+    if (width != 0) {
+        blit->destination = (VideoBlitOperand){input.operand.surface, 0, width};
+        blit->width = width;
+        blit->height = video_surface_region(input.operand.surface).bytes / width;
+        return input.operand.offset == 0 && input.operand.stride == 0;
+    }
+
+    uint32_t size = video_extension_read(state, VIDEO_BLIT_SIZE);
+    blit->destination = input.operand;
+    blit->width = size & 0xffff;
+    blit->height = size >> 16;
+    return video_blit_operand_fits(blit->destination, blit->width, blit->height);
+}
+
 static enum video_blit_result resolve_line(const uint8_t *state, VideoBlit *blit)
 {
     BlitInput destination = read_input(state, true);
     enum video_surface surface = destination.operand.surface;
-    uint32_t width = video_blit_raster_width(surface);
-    if (width == 0 || surface == VIDEO_SURFACE_640_DIRECT || surface == VIDEO_SURFACE_1024_DIRECT) {
+    if (surface == VIDEO_SURFACE_NONE || surface == VIDEO_SURFACE_640_DIRECT ||
+        surface == VIDEO_SURFACE_1024_DIRECT) {
         return VIDEO_BLIT_INVALID_SURFACE;
     }
-    if (destination.operand.offset != 0 || destination.operand.stride != 0) {
+    if (!resolve_line_extent(state, destination, blit)) {
         return VIDEO_BLIT_INVALID_GEOMETRY;
     }
 
-    blit->destination = (VideoBlitOperand){surface, 0, width};
     blit->line_start = destination.xy;
     blit->line_end = video_read(state, VIDEO_BLIT_END_XY);
     if (destination_sealed(state, surface)) {

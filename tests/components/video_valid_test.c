@@ -180,12 +180,12 @@ static void video_valid_checks_active_line(uint8_t *state)
     static const BadExtensionWord invalid[] = {
         {VIDEO_BLIT_ACTIVE_SRC, VIDEO_SURFACE_SCRATCH},
         {VIDEO_BLIT_ACTIVE_SRC_STRIDE, 4},          /* 5 pixels. */
-        {VIDEO_BLIT_ACTIVE_SRC_STRIDE, 0xffff0003}, /* To (3, -1): 2 pixels inside. */
+        {VIDEO_BLIT_ACTIVE_SRC_STRIDE, 0xffff0003}, /* To (3, -1): 2 drawn and 2 undrawn, 38. */
         {VIDEO_BLIT_ACTIVE_DST, VIDEO_SURFACE_SCRATCH},
         {VIDEO_BLIT_ACTIVE_DST, VIDEO_SURFACE_640_PAGE1},
         {VIDEO_BLIT_ACTIVE_DST_OFFSET, 1},
         {VIDEO_BLIT_ACTIVE_DST_STRIDE, 1024},
-        {VIDEO_BLIT_ACTIVE_SIZE, 1},
+        {VIDEO_BLIT_ACTIVE_SIZE, 0x1e0027f}, /* The extent of a page is the whole page. */
         {VIDEO_BLIT_ACTIVE_COMMAND, 0xaa15}, /* XOR costs 48. */
         {VIDEO_BLIT_ACTIVE_COMMAND, 0x10aa05},
     };
@@ -194,6 +194,7 @@ static void video_valid_checks_active_line(uint8_t *state)
     video_extension_write(state, VIDEO_BLIT_ACTIVE_DST, VIDEO_SURFACE_640_PAGE0);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_SRC_STRIDE, 3);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_DST_STRIDE, 640);
+    video_extension_write(state, VIDEO_BLIT_ACTIVE_SIZE, 0x1e00280);
     video_extension_write(state, VIDEO_BLIT_ACTIVE_COMMAND, 0xaa05);
     video_extension_write(state, VIDEO_BLIT_EDGES, 40);
     video_extension_write(state, VIDEO_BLIT_REMAINING, 39);
@@ -202,6 +203,14 @@ static void video_valid_checks_active_line(uint8_t *state)
     video_extension_write(state, VIDEO_BLIT_ACTIVE_COMMAND, 0xaa15);
     video_extension_write(state, VIDEO_BLIT_EDGES, 48);
     assert(cons32_devices_valid(state) == 1);
+
+    /* A raw extent of 4 x 2 in scratch with stride 8; it must fit its region. */
+    video_extension_write(state, VIDEO_BLIT_ACTIVE_DST, VIDEO_SURFACE_SCRATCH);
+    video_extension_write(state, VIDEO_BLIT_ACTIVE_DST_STRIDE, 8);
+    video_extension_write(state, VIDEO_BLIT_ACTIVE_SIZE, 0x20004);
+    assert(cons32_devices_valid(state) == 1);
+    video_extension_write(state, VIDEO_BLIT_ACTIVE_DST_OFFSET, CONS32_BLIT_SCRATCH_BYTES - 8);
+    assert(cons32_devices_valid(state) == 0);
 }
 
 static void video_valid_checks_blitter_overlap(uint8_t *state)

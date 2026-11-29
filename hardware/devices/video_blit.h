@@ -39,7 +39,8 @@ typedef struct {
     uint8_t source_shift;
     uint8_t background;
     bool transparent;
-    /* Line only: BLIT_DST_XY and BLIT_END_XY as admitted. */
+    /* Line only: BLIT_DST_XY and BLIT_END_XY as admitted. A line's width and height are its
+     * destination extent. */
     uint32_t line_start;
     uint32_t line_end;
 } VideoBlit;
@@ -85,9 +86,15 @@ void video_blit_logic_row(const VideoBlit *blit, uint8_t *destination, const uin
                           bool reverse);
 /* Expands one row of 1-bit source into destination bytes through the logic stage. */
 void video_blit_expand_row(const VideoBlit *blit, uint8_t *destination, const uint8_t *source);
-/* Steps the line and returns the number of pixels inside the page. With a page, it also writes
- * them through the logic stage. */
-uint32_t video_blit_line_walk(const VideoBlit *blit, uint8_t *page);
+/* The steps of a line whose pixel falls inside the extent, and those outside it. */
+typedef struct {
+    uint32_t drawn;
+    uint32_t undrawn;
+} VideoLineCount;
+
+/* Steps the line over the extent of width x height at the destination offset and stride. With an
+ * extent pointer, it also writes the drawn pixels through the logic stage. */
+VideoLineCount video_blit_line_walk(const VideoBlit *blit, uint8_t *extent);
 uint64_t video_blit_start(uint8_t *state, uint32_t value);
 void video_blit_tick(uint8_t *state);
 

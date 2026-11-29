@@ -83,14 +83,16 @@ put_byte :: proc(t: ^testing.T, state: ^u8, p: Point, value: u8) {
 	signal_write(t, state, address &~ 3, word &~ (0xff << shift) | u32(value) << shift)
 }
 
-// Writes the registers and START 5 onto the draw page. Returns the START result and BLIT_EDGES,
-// checks that the active state validates, and retires the line.
+// Writes the registers and START 5, onto the draw page unless `dst` names a raw extent of `size`.
+// Returns the START result and BLIT_EDGES, checks that the active state validates, and retires the
+// line.
 @(private = "file")
 start_line :: proc(
 	t: ^testing.T, state: ^u8, a, b: Point, color: u32, dst := SIGNAL_DRAW, stride := u32(0),
-	loc := #caller_location,
+	size := u32(0), loc := #caller_location,
 ) -> (u32, u32) {
 	signal_reg(t, state, 0x0d4, dst, loc)
+	signal_reg(t, state, 0x0e8, size, loc)
 	signal_reg(t, state, 0x0dc, xy(a), loc)
 	signal_reg(t, state, 0x0e4, stride, loc)
 	signal_reg(t, state, END_REG, xy(b), loc)
@@ -184,13 +186,25 @@ line_clipping_keeps_the_unclipped_pixels :: proc(t: ^testing.T) {
 	defer delete(devices)
 	state := &devices[0]
 
-	// Fully outside: an accepted zero-edge no-op that writes nothing.
+	// A bounding box that misses the page: an accepted zero-edge no-op that writes nothing.
 	result, edges := start_line(t, state, {-100, -50}, {-10, -5}, 7)
 	testing.expect_value(t, result, u32(0))
 	testing.expect_value(t, edges, u32(0))
 	testing.expect_value(t, page_byte(state, {0, 0}), u8(0))
 	_, edges = start_line(t, state, {1024, 0}, {1030, 767}, 7)
 	testing.expect_value(t, edges, u32(0))
+	// The box (-1..0, -1..0) touches the page, so both steps are walked; neither pixel is inside.
+	_, edges = start_line(t, state, {-1, 0}, {0, -1}, 7)
+	testing.expect_value(t, edges, u32(32 + 2))
+	testing.expect_value(t, page_byte(state, {0, 0}), u8(0))
+	// Exactly: (-2, 0)-(2, 0) walks 2 undrawn steps and draws 3 pixels, in replace and in XOR.
+	_, edges = start_line(t, state, {-2, 0}, {2, 0}, 7)
+	testing.expect_value(t, edges, u32(32 + 2 + 2 * 3))
+	signal_reg(t, state, MODE_REG, 1)
+	_, edges = start_line(t, state, {-2, 0}, {2, 0}, 7)
+	testing.expect_value(t, edges, u32(32 + 2 + 4 * 3))
+	signal_reg(t, state, MODE_REG, 0)
+	testing.expect_value(t, page_byte(state, {0, 0}), u8(0))
 
 	cases := [?][2]Point {
 		{{-20, -7}, {30, 12}},          // Crosses the top-left corner.
@@ -205,7 +219,8 @@ line_clipping_keeps_the_unclipped_pixels :: proc(t: ^testing.T) {
 		testing.expect_value(t, result, u32(0))
 		drawn := expect_line(t, state, line[:], 0x33, 0)
 		testing.expect(t, drawn > 0 && int(drawn) < len(line))
-		testing.expect_value(t, edges, 32 + 2 * drawn)
+		// Ruling B-R8: one edge per undrawn step and two per drawn pixel.
+		testing.expect_value(t, edges, 32 + (u32(len(line)) - drawn) + 2 * drawn)
 		start_line(t, state, ends[0], ends[1], 0)
 	}
 
@@ -258,13 +273,20 @@ line_operands_and_admission :: proc(t: ^testing.T) {
 	testing.expect(t, reply != cpu.BUS_READY)
 	testing.expect_value(t, signal_peek(state, END_REG), u32(0x8001_7fff))
 
-	// Raw and direct destinations are outside a line's operand set; a stride is a bad format.
-	result, _ := start_line(t, state, {0, 0}, {3, 3}, 1, SIGNAL_SCRATCH)
-	testing.expect_value(t, result, u32(3))
-	result, _ = start_line(t, state, {0, 0}, {3, 3}, 1, SIGNAL_DIRECT_640)
+	// A direct framebuffer is outside the operand set. A page stride, or a raw extent that is empty,
+	// narrower than its stride allows, or past its region, is a bad format.
+	result, _ := start_line(t, state, {0, 0}, {3, 3}, 1, SIGNAL_DIRECT_640)
 	testing.expect_value(t, result, u32(3))
 	result, _ = start_line(t, state, {0, 0}, {3, 3}, 1, SIGNAL_DRAW, 1024)
 	testing.expect_value(t, result, u32(4))
+	result, _ = start_line(t, state, {0, 0}, {3, 3}, 1, SIGNAL_SCRATCH, 8, 0)
+	testing.expect_value(t, result, u32(4))
+	result, _ = start_line(t, state, {0, 0}, {3, 3}, 1, SIGNAL_SCRATCH, 8, 4 << 16 | 9)
+	testing.expect_value(t, result, u32(4))
+	result, _ = start_line(t, state, {0, 0}, {3, 3}, 1, SIGNAL_TILE + 0x3fff0, 32, 4 << 16 | 16)
+	testing.expect_value(t, result, u32(4))
+	signal_reg(t, state, 0x0d4, SIGNAL_DRAW)
+	signal_reg(t, state, 0x0dc, 0)
 
 	// While a line runs, its page is locked and a second START reports a busy Blitter.
 	signal_reg(t, state, 0x0e4, 0)
@@ -278,4 +300,36 @@ line_operands_and_admission :: proc(t: ^testing.T) {
 	signal_ticks(state, 40)
 	testing.expect_value(t, page_byte(state, {3, 3}), u8(1))
 	testing.expect(t, cpu.cons32_video_bus(state, .Write, cpu.VIDEO_BASE + 0x0c4, 6, 15, 1) != cpu.BUS_READY)
+}
+
+// Ruling B-R9: a raw destination's extent is BLIT_SIZE at BLIT_DST with BLIT_DST_STRIDE, and the
+// line's coordinates are relative to it. Nothing outside the rectangle changes.
+@(test)
+line_into_a_scratch_rectangle :: proc(t: ^testing.T) {
+	devices := rig(t)
+	defer delete(devices)
+	state := &devices[0]
+	base, stride, w, h := SIGNAL_SCRATCH + 64, u32(32), i32(20), i32(10)
+	a, b := Point{-3, -1}, Point{25, 12}
+	line := reference(a, b)
+	defer delete(line)
+	on := make(map[Point]bool)
+	defer delete(on)
+	for p in line {
+		if p.x >= 0 && p.x < w && p.y >= 0 && p.y < h {
+			on[p] = true
+		}
+	}
+	testing.expect(t, len(on) > 0 && len(on) < len(line))
+	result, edges := start_line(t, state, a, b, 0x6c, base, stride, u32(h) << 16 | u32(w))
+	testing.expect_value(t, result, u32(0))
+	testing.expect_value(t, edges, 32 + u32(len(line) - len(on)) + 2 * u32(len(on)))
+	// Rows -1 through h of the stride, all 32 columns: only the line's pixels are set.
+	for y in i32(-1) ..= h {
+		for x in i32(0) ..< i32(stride) {
+			address := u32(i32(base) + y * i32(stride) + x)
+			byte := u8(u32(signal_read(state, address &~ 3)) >> (8 * (address & 3)))
+			testing.expect_value(t, byte, Point{x, y} in on ? u8(0x6c) : u8(0))
+		}
+	}
 }

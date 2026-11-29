@@ -131,13 +131,21 @@ static bool private_surface_is_draw_page(enum video_surface surface, uint32_t fr
     }
 }
 
-/* An active line keeps its end points in the source offset and stride words and has no size. */
-static bool active_line_valid(const VideoBlit *blit, uint32_t size, uint32_t front)
+/* An active line keeps its end points in the source offset and stride words, and its size is its
+ * extent: the whole draw page, or a raw rectangle that fits its region. */
+static bool active_line_valid(const VideoBlit *blit, uint32_t front)
 {
     uint32_t width = video_blit_raster_width(blit->destination.surface);
-    return blit->source.surface == VIDEO_SURFACE_NONE && width != 0 &&
-           private_surface_is_draw_page(blit->destination.surface, front) &&
-           blit->destination.offset == 0 && blit->destination.stride == width && size == 0;
+    if (blit->source.surface != VIDEO_SURFACE_NONE) {
+        return false;
+    }
+    if (width == 0) {
+        return video_blit_operand_fits(blit->destination, blit->width, blit->height);
+    }
+    return private_surface_is_draw_page(blit->destination.surface, front) &&
+           blit->destination.offset == 0 && blit->destination.stride == width &&
+           blit->width == width &&
+           blit->height == video_surface_region(blit->destination.surface).bytes / width;
 }
 
 static bool active_blit_valid(const uint8_t *state, uint32_t edges, uint32_t front)
@@ -174,7 +182,7 @@ static bool active_blit_valid(const uint8_t *state, uint32_t edges, uint32_t fro
     if (operation == VIDEO_BLIT_LINE) {
         blit.line_start = blit.source.offset;
         blit.line_end = blit.source.stride;
-        return active_line_valid(&blit, size, front) && video_blit_cost(&blit) == edges;
+        return active_line_valid(&blit, front) && video_blit_cost(&blit) == edges;
     }
     if (!private_surface_is_draw_page(blit.source.surface, front) ||
         !private_surface_is_draw_page(blit.destination.surface, front) ||

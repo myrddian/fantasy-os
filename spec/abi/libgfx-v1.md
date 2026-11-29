@@ -255,6 +255,10 @@ value, and the `Cons32GfxBlit` words mean:
 | `CONS32_GFX_QUEUE_EXPAND` (4) | An expand of bitmap `source` onto the raster at the destination point, with `fg` in `key` bits 7:0, `bg` in bits 15:8 and bit 16 for a transparent background. The source point must be (0, 0) |
 | `CONS32_GFX_QUEUE_LINE` (5) | A line on the raster from the destination point to the source point in colour `key` |
 
+Each queued command's BLIT_EDGES includes the 48 edges of its descriptor fetch, during which it
+holds no lock, so a queued line or band shows 48 more than the same START would; the 32,768-edge
+bound applies to the operation alone.
+
 An entry that names the raster needs a buffered session. A queued line needs the conditions
 under which `gfx_line` uses the Blitter, and a queued expand one the Blitter can express;
 otherwise the call returns `CONS32_DEVICE_INVALID`. `gfx_queue_submit` ends the chain and, once

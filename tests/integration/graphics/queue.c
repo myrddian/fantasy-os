@@ -135,6 +135,27 @@ static int32_t queue_limits(void)
     return 0;
 }
 
+/* An XOR queue leaves BLIT_MODE at XOR, and gfx_buffered_bands must still fill in the
+ * session's replace mode, as gfx_fill does. */
+static int32_t bands_after_xor_queue(void)
+{
+    Cons32GfxBlit fill = {0, CONS32_GFX_RASTER, 0, 0, 900, 700, 32, 4, 0x0F};
+    Cons32GfxBand band = {900 << 8, 932 << 8, 0, 0, 704, 4, 0x21};
+
+    OK(gfx_fill(900, 700, 32, 8, 0x30));
+    OK(gfx_blit_mode(CONS32_GFX_XOR));
+    OK(gfx_queue_begin());
+    OK(gfx_queue_add(&fill, CONS32_GFX_QUEUE_FILL));
+    OK(gfx_queue_submit(0));
+    CHECK(BlitWait() == 0 && *CONS32_BLIT_MODE == CONS32_GFX_XOR);
+    OK(gfx_blit_mode(CONS32_GFX_REPLACE));
+    OK(gfx_buffered_bands(&band, 1));
+    OK(gfx_fill(940, 704, 32, 4, 0x21));
+    CHECK(PIXEL_1024(900, 700) == 0x3F && PIXEL_1024(931, 703) == 0x3F);
+    CHECK(PIXEL_1024(900, 704) == PIXEL_1024(940, 704) && PIXEL_1024(931, 707) == 0x21);
+    return 0;
+}
+
 static Cons32GfxBlit icon_at(uint32_t icon, uint32_t i)
 {
     Cons32GfxBlit blit = {icon, CONS32_GFX_RASTER, 0, 0, 0, 0, 16, 16, 0};
@@ -216,6 +237,9 @@ int32_t queue_checks(void)
     }
     if (result == 0) {
         result = queue_limits();
+    }
+    if (result == 0) {
+        result = bands_after_xor_queue();
     }
     if (result == 0) {
         result = queued_frame(icon);

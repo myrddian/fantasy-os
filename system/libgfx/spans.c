@@ -102,6 +102,8 @@ static Cons32DeviceStatus draw_band(const Cons32GfxBand *band, const BandRoute *
             *CONS32_BLIT_DST_STRIDE = 0;
             *CONS32_BLIT_SIZE = 0x10000u | (uint32_t)(x2 - x1);
             *CONS32_BLIT_COLOR = color;
+            /* BLIT_MODE keeps the last command's mode, a queue entry's or another owner's. */
+            *CONS32_BLIT_MODE = gfx_state.logic;
             *CONS32_BLIT_START = CONS32_BLIT_FILL;
             uint32_t result = *CONS32_BLIT_STATUS;
             if (enabled != 0) {

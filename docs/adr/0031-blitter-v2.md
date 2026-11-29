@@ -87,7 +87,7 @@ A queue is a chain of 12-word descriptors in graphics scratch. Each descriptor h
 
 **BUSY** (*rulings* B-R3 and B-R11). BLIT_STATUS BUSY and status bit 0 stay set from the accepted write to the queue's end, including while it waits for vertical blank and through every fetch, so `BlitWait` returns only at the queue's end. While a queue only waits, SUBMIT and flips are still allowed. The exact edges are in [peripherals v11](../../spec/devices/mmio-v11.md#queue).
 
-The CPU writes descriptors with MOVEW ([ADR 0029](0029-fast-block-operations.md)). A whole frame's chrome, icons and copies then costs the CPU tens of edges per entry and one interrupt.
+The CPU writes descriptors with MOVEW ([ADR 0029](0029-fast-block-operations.md)). A whole frame's chrome, icons and copies then costs the CPU about 138 edges per entry, 12 words at about 11.5 edges each (measured in §7), and one interrupt.
 
 **The Copper doesn't start blits** (*ruling*, keeping ADR 0017). The vertical-blank start covers the case that mattered on the Amiga, starting graphics work in step with the beam, without letting the Copper reach the Blitter.
 

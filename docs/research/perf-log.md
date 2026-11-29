@@ -252,3 +252,13 @@ MHz; the after column is the first of three alternating rounds, the later two ra
 across every mode as the host warmed, with the same order between modes. A breakpoint now costs
 about 2–3 % and the sampled profile 3–6 %, against 24–30 % for the single-edge paths before. The
 unwatched loop is unchanged within spread.
+
+## 2026-11-29: CPU unit build, stack pops, -O3 (branch claude/sleepy-tharp-0d75a9)
+
+Three host-only changes, each its own commit, with 600-vblank runs of the duel, panel and Lisp REPL images byte-identical to the base in snapshot, frame, audio, text and output. Findings and the ideas not taken are in [emulator-perf-2026-11-29.md](emulator-perf-2026-11-29.md). Each bench was run on its own.
+
+**Emulator** (`make test-emulator-performance`), three rounds alternating the base (a585b15) and this branch: duel 33.54, 35.82, 34.87 MHz before and 48.49, 49.51, 49.07 after; panel 34.26, 36.76, 36.12 before and 50.24, 50.63, 51.08 after, about +41 % and +42 %. p99 frame work drops from 7.5–9.0 ms to 5.4–5.9 ms. With `CONS32_EMULATOR_DEBUG=breakpoint` the branch runs 45.0–49.0 and 46.8–50.9 MHz, and with `profile` 46.3–47.5 and 49.1–49.5.
+
+**Lisp REPL** (`cons32-monitor --native build/kernel.c32n --disk build/bench-lisp-repl.img --vblanks 600`), wall time, three alternating runs: 4.60, 4.58, 4.45 s before, 3.36, 3.26, 3.27 s after.
+
+**Video** (`make bench-video`): unchanged within spread, as its code is (compose 0.77–0.80 ms, glyph on 1.34–1.37 ms, render 3.1–3.3 ms), with identical edge counts.

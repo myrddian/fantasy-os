@@ -85,6 +85,11 @@ bool hold_live(void);
 GraphicsHold *hold_pending(void);
 void hold_save(GraphicsHold *h);
 
+/* scene_lease.c: the lease that a task holds or gave ends; and any lease whose lessor is no longer
+ * the graphics owner ends. */
+void scene_lease_drop(const Task *task);
+void scene_lease_follow(const Task *owner);
+
 /* graphics_worker.c: the save task, HOLD, which GraphicsLend starts and which ends once nothing
  * is lent, borrowed or held. */
 int32_t hold_worker_start(void);

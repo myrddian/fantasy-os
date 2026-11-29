@@ -94,6 +94,7 @@ int32_t lend_borrow(Task *task)
     borrower = task;
     borrow_lender = from;
     settling = true;
+    scene_lease_drop(from); /* the borrower gets the whole device, the scene engine too */
     seq_task_hold(from, SEQ_AUTH_GRAPHICS);
     save_wait_drained(); /* sleeps with the lock held, as any kernel wait */
     if (graphics_owner() != from) {

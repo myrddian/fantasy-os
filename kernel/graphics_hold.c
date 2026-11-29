@@ -97,6 +97,7 @@ static bool hold_begin(GraphicsHold *h)
         kernel_unlock();
         return false;
     }
+    scene_lease_drop(h->borrower); /* the save copies the scene its lessee would write */
     save_capture_registers(h);
     vcon_seq_cancel();
     *CONS32_GRAPHICS_RELEASE = 1;

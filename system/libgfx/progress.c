@@ -29,10 +29,15 @@ Cons32DeviceStatus gfx_access(void)
     return CONS32_DEVICE_OK;
 }
 
+/* An open session of the caller's with no operation admitted. A scene session has no raster,
+ * bitmaps or Blitter, so every call that asks this is refused there. */
 Cons32DeviceStatus gfx_idle(void)
 {
     if (gfx_access() != CONS32_DEVICE_OK || !gfx_state.opened) {
         return CONS32_DEVICE_INVALID;
+    }
+    if (gfx_state.scene) {
+        return CONS32_GFX_REFUSED;
     }
     if (gfx_state.queue_job != 0 && !gfx_blitter_busy()) {
         gfx_queue_close_seq();

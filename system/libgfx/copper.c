@@ -41,7 +41,7 @@ Cons32DeviceStatus gfx_copper_begin(uint32_t domain)
     if (domain > CONS32_GFX_COPPER_DISPLAY) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status = gfx_hardware_idle();
+    Cons32DeviceStatus status = gfx_copper_idle(domain);
     if (status == CONS32_DEVICE_OK) {
         gfx_copper_draft.domain = domain;
         gfx_copper_draft.count = 0;
@@ -54,7 +54,7 @@ Cons32DeviceStatus gfx_copper_begin(uint32_t domain)
 
 Cons32DeviceStatus gfx_copper_move(uint32_t line, uint32_t target, uint32_t value)
 {
-    Cons32DeviceStatus status = gfx_hardware_idle();
+    Cons32DeviceStatus status = gfx_copper_idle(gfx_copper_draft.domain);
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
@@ -189,7 +189,7 @@ static Cons32DeviceStatus select_copper(uint32_t domain, uint32_t selection, uin
 
 Cons32DeviceStatus gfx_copper_commit(uint32_t *display_frame)
 {
-    Cons32DeviceStatus status = gfx_hardware_idle();
+    Cons32DeviceStatus status = gfx_copper_idle(gfx_copper_draft.domain);
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
@@ -231,6 +231,6 @@ Cons32DeviceStatus gfx_copper_disable(uint32_t domain, uint32_t *display_frame)
         (display_frame && (domain == CONS32_GFX_COPPER_SCENE || !gfx_word_pointer(display_frame)))) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status = gfx_hardware_idle();
+    Cons32DeviceStatus status = gfx_copper_idle(domain);
     return status == CONS32_DEVICE_OK ? select_copper(domain, 0, display_frame) : status;
 }

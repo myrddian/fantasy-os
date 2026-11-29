@@ -13,8 +13,10 @@ header `<cons32_gfx.h>` and its exports are unchanged; only `CONS32_GFX_REFUSED`
 
 `gfx_open` and `gfx_open_begin` first validate their arguments as v1 does and give
 `CONS32_DEVICE_INVALID` or `CONS32_DEVICE_BUSY` in the same cases: a bad mode or flags, a session
-already open, or interrupts off. They then ask the kernel whether the caller's console is a pixel
-console, with `ConSurface(0, …)` ([id 0](kernel-v6.md#pixel-consoles)).
+already open, or interrupts off. A caller that holds the [scene lease](kernel-v6.md#the-scene-lease)
+opens a [scene session](#scene-sessions) instead, whatever its console. Otherwise they ask the
+kernel whether the caller's console is a pixel console, with `ConSurface(0, …)`
+([id 0](kernel-v6.md#pixel-consoles)).
 
 - **On a pixel console**, `CONS32_GFX_DEFAULT` with no flags opens a **pane session** and returns
   `CONS32_DEVICE_OK` at once; `gfx_open_begin` returns OK too, not PENDING. Every other mode
@@ -112,6 +114,49 @@ that belongs to the graphics owner or to full-screen programs.
 `CONS32_GFX_REFUSED` is `CONS32_DEVICE_REFUSED`, -33, of the
 [guest device ABI](guest-device-v1.md). A pane session reports nothing else under that value.
 
+## Scene sessions
+
+A game in a pane draws with the scene engine, which the graphics owner lends it with
+[`SceneLease`](kernel-v6.md#the-scene-lease) (ADR 0028 Amendment 1 §A4). The lease is cooperative:
+the library checks it on every scene call, with `SceneLessee`, inside the same span with
+interrupts off as the call's writes, so a return of the lease cannot fall between the check and
+the writes.
+
+- **Opening.** When `SceneLessee()` is the caller's own task id, `gfx_open(CONS32_GFX_DEFAULT, 0)`
+  opens a **scene session** and returns `CONS32_DEVICE_OK` at once; `gfx_open_begin` returns OK
+  too. Every other mode returns `CONS32_GFX_REFUSED` and opens nothing: the raster modes belong
+  to the owner. A scene session has no raster and writes no register as it opens. It belongs to
+  the task that opened it, as v1's session does, and a program has one session at a time, so a
+  thread of the owner's program cannot open one while the owner's session is open.
+- **What works.** The scene calls of v1 with their arguments, validation and results:
+  `gfx_tile_upload`, `gfx_map_upload`, `gfx_scene_palette_set`, `gfx_scene_palette_get`,
+  `gfx_scene_size`, `gfx_scene_background`, `gfx_scene_sprite`, `gfx_sprites_disable`,
+  `gfx_scene_submit`, `gfx_scene_poll` and `gfx_scene_wait`; the Copper calls for
+  `CONS32_GFX_COPPER_SCENE`; and `gfx_wait_frame`, which sleeps with the kernel's `WaitFrame`
+  until the next vertical blank and gives the FRAME count after it (`gfx_wait_frame_begin`
+  returns OK). The scene calls wait for an idle renderer as in v1, but never for the Blitter,
+  which is the owner's, and check no raster route, since the session has none. Tiles may also be
+  written with `MOVER` and `MOVEK` through `cons32_block.h`, which reach tile RAM through the CPU.
+- **What is refused.** Everything the owner keeps returns `CONS32_GFX_REFUSED` and touches
+  nothing, after any argument check v1 makes: every drawing, bitmap, Blitter, Blitter queue, damage
+  and present call (`gfx_blit` and `gfx_blit_key` among them, *ruling*: the Blitter stays with the
+  owner), `gfx_palette_set` and `gfx_palette_get`, `gfx_scene_compose` (the presentation
+  registers place the scene in the owner's pane), the Copper calls for
+  `CONS32_GFX_COPPER_DISPLAY`, `gfx_buffered_bands`, `gfx_reveal`, `gfx_region_set` and the
+  glyph-plane calls.
+- **A returned lease.** Once the lease has returned, by `SceneReturn`, by a borrow, hold or
+  resume of the owner's screen, or by the owner's end, each scene call of the session returns
+  `CONS32_DEVICE_CONFLICT` and writes nothing, as a hardware session's calls do when its route
+  changes. `gfx_close` still ends the session.
+- **`gfx_close`** ends the session at once, writes nothing and keeps the lease, which
+  `SceneReturn` or the task's end gives back.
+
+**The owner's session while a lease is held.** In the graphics owner's hardware session, the
+scene calls listed under *what works* return `CONS32_GFX_REFUSED` and write nothing while
+another task holds the lease. `gfx_scene_compose` stays the owner's and works throughout; while
+a lease is held it does not wait for the lessee's render to finish, since the presentation
+registers are latched at each vertical blank. The other calls are unchanged.
+
 ## Verification
 
 `make test-libgfx` runs `tests/integration/graphics/pane.c` through
@@ -135,3 +180,10 @@ After each of the thread's three presents the program takes the damage as the co
 the whole surface, the union of the bitmap draws, then the union of the clipped draws and the
 text. The v1 fixtures run unchanged on the
 system console, a text console.
+
+`make test-scene-lease` runs `tests/kernel/programs/scenepane.c` through
+`tests/integration/kernel/scene_lease.sh`: the owner in raster 1 leases the scene to a game,
+which finds the Blitter and `gfx_scene_compose` refused, writes a tile with `MOVER`, draws a
+backdrop and a sprite in a scene twice the pane's size and traps; `frame_read` then shows the
+scene inside the pane rectangle only, and a second lessee opens a session, returns the lease and
+gets `CONS32_DEVICE_CONFLICT`.

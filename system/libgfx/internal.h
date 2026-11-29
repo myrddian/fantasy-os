@@ -182,6 +182,7 @@ typedef struct {
     /* Last, so the fields that hardware sessions use keep their offsets and short encodings. */
     uint8_t *pane_atlas[2]; /* a pane session's glyph atlases, in the heap */
     Cons32DeviceStatus (*text_step)(const uint8_t *slice); /* the open session's text step */
+    bool scene; /* a scene session (spec/abi/libgfx-v2.md#scene-sessions): the scene lease's */
 } GfxState;
 
 extern GfxState gfx_state;
@@ -238,6 +239,13 @@ bool gfx_signed_half(int32_t value);
 Cons32DeviceStatus gfx_scene_guard(void);
 void gfx_copper_reset(void);
 void gfx_scene_reset(void);
+/* scene_session.c: the scene lease's session, and the checks of whose the scene engine is. */
+Cons32DeviceStatus gfx_scene_owned(void);
+Cons32DeviceStatus gfx_scene_idle(void);
+Cons32DeviceStatus gfx_scene_open(uint32_t mode);
+Cons32DeviceStatus gfx_scene_close(void);
+Cons32DeviceStatus gfx_scene_wait_frame(uint32_t *frame);
+Cons32DeviceStatus gfx_copper_idle(uint32_t domain);
 
 bool gfx_coordinates(int32_t x, int32_t y);
 bool gfx_area_valid(int32_t x, int32_t y, uint32_t width, uint32_t height);

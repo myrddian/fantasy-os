@@ -29,6 +29,7 @@ static int32_t resume_begin(Task *task, GraphicsHold **out)
         return KERR_BUSY; /* the caller's display would not come back: nothing has changed */
     }
     seq_task_hold(self, SEQ_AUTH_GRAPHICS);
+    scene_lease_drop(self); /* the restore rewrites the scene its lessee would write */
     h->state = HOLD_RESTORING;
     lend_capture();
     vcon_seq_cancel();

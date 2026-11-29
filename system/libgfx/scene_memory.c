@@ -23,7 +23,7 @@ static void copy_scene_bytes(volatile uint8_t *target, const uint8_t *source, ui
 static Cons32DeviceStatus scene_upload(volatile uint8_t *target, const uint8_t *source,
                                        uint32_t length)
 {
-    Cons32DeviceStatus status = gfx_hardware_idle();
+    Cons32DeviceStatus status = gfx_scene_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
@@ -78,7 +78,7 @@ Cons32DeviceStatus gfx_scene_palette_set(uint32_t index, uint32_t rgb)
     if (index > 255u || rgb > 0xffffffu) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status = gfx_hardware_idle();
+    Cons32DeviceStatus status = gfx_scene_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
@@ -100,7 +100,7 @@ Cons32DeviceStatus gfx_scene_palette_get(uint32_t index, uint32_t *rgb)
     if (index > 255u || !gfx_word_pointer(rgb)) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status = gfx_hardware_idle();
+    Cons32DeviceStatus status = gfx_scene_idle();
     if (status == CONS32_DEVICE_OK) {
 #if __CONS32_PROFILE__
         status = gfx_read_word(&CONS32_SCENE_PALETTE[index], rgb);

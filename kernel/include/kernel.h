@@ -280,6 +280,14 @@ int32_t PaletteSet(int32_t index, uint32_t rgb);
 int32_t GraphicsLend(int32_t on);
 int32_t GraphicsResume(int32_t task);
 
+/* The scene lease on kernel ABI v6 (spec/abi/kernel-v6.md#the-scene-lease). SceneLease, from the
+ * graphics owner, lends the scene engine to task, so a game can run in a pane; SceneReturn gives
+ * it back from the lessee, and the lessee's end and any move of the owner's authority return it
+ * too. SceneLessee is the lessee's id, or 0. The lease is cooperative: LIBGFX checks it. */
+int32_t SceneLease(int32_t task);
+int32_t SceneReturn(void);
+int32_t SceneLessee(void);
+
 /* The session program that /SYS/BOOT.CFG names (spec/abi/kernel-v1.md#session). */
 const char *SessionPath(void);
 

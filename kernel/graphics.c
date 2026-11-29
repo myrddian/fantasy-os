@@ -19,6 +19,7 @@ Task *graphics_owner(void)
 void graphics_set_owner(Task *task)
 {
     owner = task;
+    scene_lease_follow(task);
 }
 
 const GraphicsDisplay *graphics_console_display(void)
@@ -132,10 +133,12 @@ void graphics_release(const GraphicsDisplay *d)
     *CONS32_VIDEO_RASTER = d->raster;
 }
 
-/* Task release holds the kernel lock. A borrower's end gives the screen back to its lender
- * (graphics_lend.c); any other owner's restores the console's display. */
+/* Task release holds the kernel lock. A scene lease the task holds or gave returns
+ * (scene_lease.c). A borrower's end gives the screen back to its lender (graphics_lend.c); any
+ * other owner's restores the console's display. */
 void graphics_task_end(Task *task)
 {
+    scene_lease_drop(task);
     lend_task_end(task);
     if (owner != task) {
         return;

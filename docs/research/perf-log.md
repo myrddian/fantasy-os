@@ -595,6 +595,26 @@ The other phases, against 29b8a0d: idle 853,001 and 853,393; `cons32_putc` 763 a
 **Fix round 2.** Two more phases: Ctrl+Alt+F2 from one text console to another while text is shown over the owner, and Ctrl+Alt+F1 with no graphics owner (the rescue key of a text-only session, run before the bench takes graphics). The text-to-text key showed its console in the key: 6,849 clocks masked. It now asks the next tick, as the other keys over graphics do: 4,438. The key without an owner still shows at once, as it always did: 6,839. The other switching phases: 5,316, 5,353, 6,080 and 6,306.
 **Run-length budgets.** The test kernel's run is now about 1,028 M of its 1,200 M clock cap (one more test). The boot budget of `tests/integration/kernel/symbols.sh` went from 45 M to 50 M clocks, as `kernel.sh`'s did: the kernel image grew past it.
 
+## 2026-11-30: GUI G1, after Task 7 (branch gui-g1)
+
+The scene lease: `SceneLease`, `SceneReturn` and `SceneLessee`, and LIBGFX's scene session, whose scene calls check the lease with `SceneLessee` inside their spans with interrupts off. Each bench was run on its own. Before is Task 6's last commit (3740f07), built in a worktree on the same host.
+
+**`make bench-console`** gains two phases (`tests/kernel/console_bench_scene.c`), run while the bench task owns graphics:
+
+| Phase | Clocks/op | Masked max |
+| --- | ---: | ---: |
+| SceneLease + SceneReturn, 50 each, with the yields that hand over the turn (new) | 5,159 | 5,254 |
+| TaskKill, a lessee whose end returns the lease (new) | 37,423 | 37,232 |
+| TaskKill, a task not held, before then now | 36,825 and 37,008 | 36,629 and 36,812 |
+
+The lease calls themselves are a few compares and stores under the lock; the 5,254-clock span in their phase was not attributed and is no longer than the idle handlers' worst with a tick (it is under the 8,295-clock limit either way). A lessee's end costs about the same as any task end, whose 36,800-clock span is Task 8's (G1-R3 and the Task 5 carry).
+
+The other phases, before then now: idle 831,415 and 831,440; `cons32_putc` 773 and 767; `cons32_puts` 9,905 and 9,646 (masked 8,856 and 8,686); scroll 42,017 and 41,980; Print line 63,636 and 63,133 (masked 8,813 and 8,643); `ConPutAt` 997 and 998; `ConClear` 71,563 and 71,085; `ConResize` quiet 226,632 and 225,915 (masked 11,960 and 13,925), with the printer 480,011 and 479,998, 128x64/63 1,767,756 and 1,767,486; `ConCreatePixels` 12,251,476 and 11,869,010; the hold key 5,455 and 5,519; the hold saves 5,593,622 and 5,433,549, 5,519,596 and 5,523,931; `GraphicsLend(1)` 20,512 and 19,943; `GraphicsResume` 5,315,321 and 5,316,738 (masked 7,052 and 5,060), 5,316,518 and 5,317,957; the switching keys masked 5,316/5,382, 5,353/5,421, 6,080/6,110, 6,306/6,371, 4,438/4,510 and 6,839/6,932. The quiet resize's masked span moves with the layout, as the 128x64/63 resize's did before (the `PagesAlloc` scan, G1-R3). Boot to the first phase is 47,020,057 clocks against 46,554,607: the kernel grew.
+
+**`make test-emulator-performance`**, two rounds alternating before and now: duel 42.15 and 43.28 MHz before, 41.09 and 42.17 now; panel 40.32 and 42.03 before, 42.43 and 41.64 now (host spread; this session's host ran about 15 % slower than Task 6's). The duel publishes 28 scenes in its window against 32 before. It is load time, not the lease checks: the old DUEL program on the new kernel publishes 30, so the kernel's growth (boot 466 K clocks later) costs about two; and a DUEL built with the hardware session's `SceneLessee` call stubbed out still publishes 28, so the other two come from the LIBGFX code the scene session adds to every program (DUEL grew by about 1 KiB, at about 390 edges a byte of ELF text decode, the G1-R12 finding).
+
+**Run-length budgets.** `make test-scene-lease` runs SCENEPANE three times within a 150 M-clock budget; the test kernel gains three tests, within its 1,200 M cap.
+
 ## 2026-11-29: breakpoints and the sampled profile in the batch loop (branch claude/sleepy-tharp-0d75a9)
 
 Breakpoints and a new default sampled profile run inside the C batch loop

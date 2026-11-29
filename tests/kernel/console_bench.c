@@ -232,6 +232,7 @@ void KernelMain(void)
         bench_switch_text_only(ConCreate(0, 0));
         bench_hold();
         bench_switch();
+        bench_scene();
     }
     kernel_halt(PASSED);
 }

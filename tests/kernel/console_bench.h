@@ -18,4 +18,7 @@ void bench_hold(void);
 void bench_switch(void);
 void bench_switch_text_only(int32_t from);
 
+/* console_bench_scene.c: the scene lease phases, while the bench task owns graphics. */
+void bench_scene(void);
+
 #endif

@@ -63,6 +63,9 @@ bool test_console_switch_tall(void);
 bool test_console_switch_borrower(void);
 bool test_console_switch_borrow(void);
 bool test_console_switch_pinned(void);
+bool test_scene_lease_calls(void);
+bool test_scene_lease_trap(void);
+bool test_scene_lease_owner_moves(void);
 
 bool test_input_calls(void);
 bool test_input_queue(void);

@@ -498,6 +498,71 @@ queued as usual.
   to 10,945 (GUI G1 Task 6 fix round 1, perf-log). Without a graphics owner a key shows its
   console in the key, as the rescue key always did: about 6,900.
 
+## The scene lease
+
+| Call | Result |
+| --- | --- |
+| `I32 SceneLease(I32 task)` | Lends the scene engine to `task`; 0, -1, -4 or -6 |
+| `I32 SceneReturn(void)` | Gives it back from the lessee; 0 or -1 |
+| `I32 SceneLessee(void)` | The lessee's task id, or 0 while no lease is held |
+
+ADR 0028 Amendment 1 §A4: the scene engine renders a scene of up to 640 × 480 and composition
+places it anywhere on the raster, so a game can run in a pane while the graphics owner, the GUI,
+keeps the screen. The lease is cooperative, as [graphics device
+ownership](kernel-v1.md#graphics-device-ownership) is: [LIBGFX](libgfx-v2.md#scene-sessions)
+checks it, and the kernel records it so that task end and changes of ownership return it. At
+most one lease is held at a time.
+
+- **What the lessee owns:** the scene registers (SCENE_SIZE, BACKDROP, the background registers),
+  tile RAM, both maps, the sprite table, the scene palette, the scene Copper banks and its
+  select, and SUBMIT.
+- **What the owner keeps:** the raster and its palette, the presentation registers
+  (PRESENT_CONTROL, PRESENT_ORIGIN, the clip and PRESENT_KEY, which place the scene in its pane),
+  the display Copper, the glyph plane, the region table and the Blitter (*ruling*: the lessee
+  gets no Blitter in version 1, and moves tiles with MOVER and MOVEK through the CPU).
+- **`SceneLease`.** Only the graphics owner may call it, a borrower while it borrows included:
+  -1 otherwise. A `task` that is out of range or free, the caller itself, or the save task
+  `HOLD` gives -4. While a lease is held, and while the screen changes hands (a borrow before it
+  gives the borrower its start, a hold that saves, a `GraphicsResume` that restores), it gives
+  -6, changing nothing. A thread of the owner's own program may hold the lease, but LIBGFX keeps
+  one session per program, so only a task of another program can open a scene session on it.
+- **`SceneReturn`.** The lessee gives the lease back: 0. Any other caller, the owner included,
+  gets -1. A second call by the former lessee gets -1.
+- **`SceneLessee`.** Reads one word without the lock, so it may be called with interrupts off:
+  LIBGFX checks the lease and writes the scene in one span with interrupts off, which no return
+  can split.
+- **A return writes no register.** The owner gets the scene engine as the lessee left it: the
+  scene it last published stays presented in the pane, through the owner's presentation
+  registers, until the owner changes them or submits another scene (Review Focus 7). A render
+  that is still busy publishes as usual.
+
+**When the lease returns.** The kernel ends the lease, without an event, in each of these cases.
+After a return, the lessee's LIBGFX session reports `CONS32_DEVICE_CONFLICT` for its scene calls,
+and the owner's scene calls work again.
+
+| Case | The lease |
+| --- | --- |
+| The lessee calls `SceneReturn` | Returns |
+| The lessee ends: exit, `TaskKill` or a trap | Returns at its [task end](#graphics-task-end) |
+| The owner ends while it leases, a borrower that leased included | Returns at its task end, before the release of graphics task end |
+| A borrow of the owner's screen ([lending the screen](#lending-the-screen)) | Returns when the borrow is reserved, before the lender's jobs end: the borrower gets the whole device, the scene engine too |
+| A borrower that leased is held by the hold key | Returns when `HOLD` begins the hold, before the save copies the scene |
+| The owner's `GraphicsResume` of a held borrower | Returns as the restore starts, unless the call gives -4 or -6 first, since the restore rewrites the scene |
+| Any other change of the graphics owner | Returns: the lessor is always the graphics owner |
+| A text console shown over the owner ([console switching](#console-switching)) | Is kept: the owner keeps its authority and runs on unseen (ruling G1-R19), and so does the lessee. The switch keeps only MODE, RASTER and palette entries 0 to 15, none of them the lessee's |
+| `GraphicsLend(1)` or `GraphicsLend(0)` alone | Is kept: lending changes no authority until a borrow |
+| The lessee's `gfx_close` | Is kept: the session ends and the lease stays until `SceneReturn` or the lessee's end |
+
+**The sequencer.** A [kernel v7](kernel-v7.md) job with graphics authority needs the graphics
+claim, so `SeqOpen` gives a lessee that is not the owner -1 for one, as for any other task:
+mmio-v12 has no authority for the scene alone. A lessee therefore has no graphics jobs, and a
+return has none to end. The owner's own graphics jobs run on through a lease; it is the owner's
+to keep them off the lessee's scene targets, as enforcement is cooperative. The keys F1 to F9
+end the owner's graphics jobs as they always do (ruling G1-R20) and leave the lease alone.
+
+**Timing.** `SceneLease`, `SceneReturn` and each return keep interrupts off for a few compares
+and stores, well under the 8,295-clock limit; `SceneLessee` does not turn them off.
+
 ## DiskFree
 
 | Call | Result |
@@ -599,5 +664,6 @@ shim moves. The sequencer exports of [kernel v7](kernel-v7.md) follow it in the 
 then `KernelRelease` and the pipe exports that [kernel v5](kernel-v5.md#exports) lists as later
 exports, up to `PipeOutput`. The GUI calls of this interface come after `PipeOutput`, so none of
 those shims moves either: `DiskFree`, `ConResize` and `ConCursor`, then `ConCreatePixels`,
-`ConSurface`, `ConDamage`, `ConDamageTake`, `PaletteSet`, `GraphicsLend` and `GraphicsResume`,
-in that order. Their prototypes are in `<kernel.h>`.
+`ConSurface`, `ConDamage`, `ConDamageTake`, `PaletteSet`, `GraphicsLend`, `GraphicsResume`,
+`SceneLease`, `SceneReturn` and `SceneLessee`, in that order. Their prototypes are in
+`<kernel.h>`.

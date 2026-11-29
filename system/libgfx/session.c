@@ -63,6 +63,9 @@ Cons32DeviceStatus gfx_open_begin(uint32_t mode, uint32_t flags)
     if (gfx_state.owner != 0 || __builtin_rdctx(7) == 0) {
         return CONS32_DEVICE_BUSY;
     }
+    if (SceneLessee() == TaskId()) {
+        return gfx_scene_open(requested);
+    }
     if (gfx_pane_console()) {
         return gfx_pane_open(requested);
     }
@@ -133,6 +136,9 @@ Cons32DeviceStatus gfx_close_begin(void)
     if (gfx_state.pane) {
         return gfx_pane_close();
     }
+    if (gfx_state.scene) {
+        return gfx_scene_close();
+    }
     if (gfx_access() != CONS32_DEVICE_OK) {
         return CONS32_DEVICE_INVALID;
     }
@@ -170,6 +176,9 @@ Cons32DeviceStatus gfx_wait_frame_begin(void)
 {
     if (gfx_state.pane) {
         return gfx_pane_wait_frame(NULL);
+    }
+    if (gfx_state.scene) {
+        return gfx_scene_wait_frame(NULL);
     }
     Cons32DeviceStatus status = gfx_idle();
     if (status != CONS32_DEVICE_OK) {
@@ -310,6 +319,9 @@ Cons32DeviceStatus gfx_wait_frame(uint32_t *frame)
     }
     if (gfx_state.pane) {
         return gfx_pane_wait_frame(frame);
+    }
+    if (gfx_state.scene) {
+        return gfx_scene_wait_frame(frame);
     }
     Cons32DeviceStatus status = gfx_wait_frame_begin();
     return status == CONS32_DEVICE_PENDING ? gfx_run(NULL, frame) : status;

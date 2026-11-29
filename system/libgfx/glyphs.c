@@ -7,13 +7,14 @@
 #define GLYPH_COPY_BATCH (4u * GFX_BATCH)
 #define GLYPH_FONT_LIMIT 0xFFFu
 
-/* An open session in a 1024 mode that is not closing. A pane session refuses the plane. */
+/* An open session in a 1024 mode that is not closing. A pane or scene session refuses the
+ * plane. */
 static Cons32DeviceStatus glyph_session(void)
 {
     if (gfx_access() != CONS32_DEVICE_OK || !gfx_state.opened || gfx_state.job.kind == GFX_CLOSE) {
         return CONS32_DEVICE_INVALID;
     }
-    if (gfx_state.pane) {
+    if (gfx_state.pane || gfx_state.scene) {
         return CONS32_GFX_REFUSED;
     }
     return gfx_state.raster == 1u ? CONS32_DEVICE_OK : CONS32_DEVICE_INVALID;

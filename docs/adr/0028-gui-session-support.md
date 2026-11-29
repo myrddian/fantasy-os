@@ -250,6 +250,14 @@ Sharing the Blitter queue between two owners waits for a later ADR.
 
 **Enforcement is cooperative,** like graphics ownership today. The lessee's LIBGFX checks the lease, and the kernel records it so task end can return it.
 
+**As built** (GUI G1 Task 7; `spec/abi/kernel-v6.md#the-scene-lease` and `spec/abi/libgfx-v2.md#scene-sessions` have the details):
+
+- **One rule for authority.** The lessor is always the graphics owner. The lease returns when the lessee calls `SceneReturn` or ends, and whenever the owner's authority moves or ends: its end, a borrow of its screen, the hold of a borrower that leased, its `GraphicsResume` (the restore rewrites the scene) and any other change of owner. `SceneLease` gives -6 while the screen changes hands. A text console over the owner keeps the lease, as the owner keeps running unseen (G1-R19); `GraphicsLend` alone changes no authority and keeps it too.
+- **A return writes nothing.** The owner gets the scene engine as the lessee left it, so the last published scene stays in the pane after the lessee traps (Review Focus 7).
+- **The sequencer.** A graphics sequencer job needs the graphics claim, so a lessee gets -1 from `SeqOpen` for one and has none to end; mmio-v12 has no scene-only authority.
+- **`SceneLessee`** (*addition*). LIBGFX checks the lease on every scene call. A third export, `SceneLessee`, appended after `SceneReturn`, reads the lessee's id without the lock, so the check and the call's writes share one span with interrupts off and no return can fall between them.
+- **The lessee's session.** `gfx_open(CONS32_GFX_DEFAULT, 0)` by the lessee opens a scene session: the scene calls, the scene Copper and `gfx_wait_frame` work, everything the owner keeps is refused with `CONS32_GFX_REFUSED`, and after a return the scene calls give `CONS32_DEVICE_CONFLICT`. While a lease is held the owner's own scene calls are refused, but `gfx_scene_compose` stays the owner's.
+
 ### A5. Faster console scrolling in the kernel (ruling R14 of the block-operations plan)
 
 The kernel's presenter and grid code gain the block path, so console scrolling stops costing 64,305 clocks:

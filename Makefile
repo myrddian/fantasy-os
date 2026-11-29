@@ -40,7 +40,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-compiler-loop-stack test-compiler-packed test-sound test-graphics test-copper-blitter \
         compiler-selfcheck test-runtime test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing test-ld ld-selfcheck \
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
-        test-vcon test-pixels test-consoles-mcp test-tools test-tools-text test-project-workbench \
+        test-vcon test-pixels test-scene-lease test-consoles-mcp test-tools test-tools-text test-project-workbench \
         test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
         test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-video test-gfx-demos \
         test-libsnd test-block-access test-block-lisp-ranges test-device-profile bench-libc-profile bench-native-profile \
@@ -679,7 +679,8 @@ $(eval $(call kernel_image,kernel-timing-test,$(KERNEL_CORE_SOURCES) \
 
 $(patsubst %.c,build/kernel-objs/%.o,$(wildcard tests/kernel/timing/*.c)): tests/kernel/timing/fixture.h
 $(eval $(call kernel_image,kernel-console-bench,$(KERNEL_CORE_SOURCES) tests/kernel/console_bench.c \
-                            tests/kernel/console_bench_hold.c tests/kernel/console_bench_switch.c))
+                            tests/kernel/console_bench_hold.c tests/kernel/console_bench_switch.c \
+                            tests/kernel/console_bench_scene.c))
 
 $(patsubst %.c,build/kernel-objs/%.o,$(wildcard tests/kernel/console_bench*.c)): tests/kernel/console_bench.h
 $(eval $(call kernel_image,kernel-selfhost,$(KERNEL_CORE_SOURCES) kernel/test/selfhost_main.c))
@@ -757,6 +758,7 @@ TST_LD_FLAGS_xlib = --libc build/libc.o --export XGrow --export XDrop
 TST_LD_FLAGS_pairlib = --libc build/libc.o --export PairForeign
 TST_LD_FLAGS_trapguard = --libc build/libc.o --export GuardFault --export GuardForeign
 TST_LD_FLAGS_nolibc = --nostdlib
+TST_LD_FLAGS_scenepane = --libc build/libc.o build/libgfx.o
 # The tools (ADR 0015) are one HolyC32 program each, system/tools/NAME.HC including tool.HC, built
 # as build/programs/NAME in uppercase and put on the disk as /BIN/NAME in the order listed. VI,
 # the editor, is several files in system/tools/vi that vi.HC includes, and is installed last.
@@ -802,6 +804,8 @@ build/tst-objs/trapguard.o: tests/kernel/programs/trapguard.HC $(KERNEL_HEADERS)
 build/tst/%: build/tst-objs/%.o build/libc.o build/cons32-ld
 	mkdir -p $(@D)
 	build/cons32-ld $(or $(TST_LD_FLAGS_$*),--libc build/libc.o) -o $@ $<
+
+build/tst/scenepane: build/libgfx.o
 
 build/tst/library: build/tst-objs/library.o
 	mkdir -p $(@D)
@@ -1181,6 +1185,10 @@ test-lend: build/cons32-mcp build/kernel.c32n build/system.img
 test-console-switch: build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/kernel/console_switch.sh build/cons32-mcp build/kernel.c32n build/system.img
 
+# The scene lease, a game in a pane, on the real kernel, from the shell (ADR 0028 A4).
+test-scene-lease: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/kernel/scene_lease.sh build/cons32-mcp build/kernel.c32n build/system.img
+
 bench-lend: build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/kernel/lend.sh build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/kernel/lend.sh build/cons32-mcp build/kernel.c32n build/system.img direct
@@ -1396,7 +1404,7 @@ test: check test-core test-mcp test-workspace test-guest-run test-developer-work
       test-devices test-console \
       test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime test-ld \
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing \
-      test-kernel-tools test-kernel-make test-vcon test-pixels test-lend test-console-switch test-consoles-mcp \
+      test-kernel-tools test-kernel-make test-vcon test-pixels test-lend test-console-switch test-scene-lease test-consoles-mcp \
       test-tools test-tools-text \
       test-project-workbench test-tools-more test-tools-vi \
       test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \

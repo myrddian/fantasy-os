@@ -1,4 +1,4 @@
-#include "emit.h"
+#include "peephole_internal.h"
 
 /*
  * Peephole rewrites over the finished instruction list, before layout. The list is compacted
@@ -18,6 +18,10 @@
  *   entries after JMP, JMPI, RET, IRET or HALT, up to the next label or data word: removed,
  *   since only a label can be the target of a jump or a table
  *
+ * peephole_fold.c folds constants and redundant masks, peephole_branch.c rewrites compares,
+ * conditional jumps and the order of pure operands, and peephole_store.c drops narrowing before
+ * a narrow store and joins constant offsets into a symbol's addend.
+ *
  * Entries written in a HolyC32 asm block are pinned (Insn.fixed): no rule matches a pinned
  * entry, so none applies across, into or out of a block; dead-code removal keeps them; and a
  * pinned JMP or RET starts no dead code, so the code after a block is kept too.
@@ -28,12 +32,12 @@
  * entry more for a moment). A rule is kept only while some test program exercises it.
  */
 
-static int is_imm(const Insn *in, Op op, uint32_t v)
+int peep_is_imm(const Insn *in, Op op, uint32_t v)
 {
     return in->op == op && in->kind == OPND_IMM && in->imm == v;
 }
 
-static int is_op(const Insn *in, Op op)
+int peep_is_op(const Insn *in, Op op)
 {
     return in->op == op && in->kind == OPND_NONE;
 }
@@ -44,7 +48,7 @@ static int same_slot(const Insn *a, Op op_a, const Insn *b, Op op_b)
            a->imm == b->imm;
 }
 
-static void set_op(Insn *in, Op op)
+void peep_set_op(Insn *in, Op op)
 {
     in->op = op;
     in->kind = OPND_NONE;
@@ -52,17 +56,29 @@ static void set_op(Insn *in, Op op)
     in->ref = -1;
 }
 
-static int is_lit(const Insn *in)
+int peep_is_lit(const Insn *in)
 {
     return in->op == OP_LIT && in->kind == OPND_IMM;
 }
 
-/* The number of unpinned entries at the end of out[0..n), up to 5 for the short rewrites. */
+int peep_is_pure_push(const Insn *in)
+{
+    return (in->op == OP_LIT && in->kind != OPND_NONE) ||
+           ((in->op == OP_LDL || in->op == OP_LEAL) && in->kind == OPND_IMM);
+}
+
+int peep_is_compare(const Insn *in)
+{
+    return in->kind == OPND_NONE && (in->op == OP_EQ || in->op == OP_ULT || in->op == OP_LT ||
+                                     in->op == OP_GT || in->op == OP_LE);
+}
+
+/* The number of unpinned entries at the end of out[0..n), up to 6 for the short rewrites. */
 static int unpinned_tail(const Insn *out, int n)
 {
     int k = 0;
 
-    while (k < 5 && k < n && !out[n - 1 - k].fixed) {
+    while (k < 6 && k < n && !out[n - 1 - k].fixed) {
         k++;
     }
     return k;
@@ -82,7 +98,7 @@ static int share_index_address(Insn *out, int *n)
     Insn adjust;
     int i;
 
-    if (*n < COPY || !is_op(&out[*n - 1], OP_STORE)) {
+    if (*n < COPY || !peep_is_op(&out[*n - 1], OP_STORE)) {
         return 0;
     }
     source = out + *n - COPY;
@@ -96,15 +112,15 @@ static int share_index_address(Insn *out, int *n)
     if (source[0].op != OP_LIT || source[0].kind != OPND_REF ||
         destination[0].op != OP_LIT || destination[0].kind != OPND_REF ||
         source[0].ref != destination[0].ref || source[0].imm != destination[0].imm ||
-        !same_slot(&source[1], OP_LDL, &destination[1], OP_LDL) || !is_lit(&source[2]) ||
-        (!is_op(&source[3], OP_ADD) && !is_op(&source[3], OP_SUB))) {
+        !same_slot(&source[1], OP_LDL, &destination[1], OP_LDL) || !peep_is_lit(&source[2]) ||
+        (!peep_is_op(&source[3], OP_ADD) && !peep_is_op(&source[3], OP_SUB))) {
         return 0;
     }
     /* Both scale the element index by four and add it to the base. */
-    if (!is_imm(&source[4], OP_LIT, WORD_SHIFT) || !is_op(&source[5], OP_SHL) ||
-        !is_op(&source[6], OP_ADD) || !is_op(&source[7], OP_LOAD) ||
-        !is_imm(&destination[2], OP_LIT, WORD_SHIFT) || !is_op(&destination[3], OP_SHL) ||
-        !is_op(&destination[4], OP_ADD)) {
+    if (!peep_is_imm(&source[4], OP_LIT, WORD_SHIFT) || !peep_is_op(&source[5], OP_SHL) ||
+        !peep_is_op(&source[6], OP_ADD) || !peep_is_op(&source[7], OP_LOAD) ||
+        !peep_is_imm(&destination[2], OP_LIT, WORD_SHIFT) || !peep_is_op(&destination[3], OP_SHL) ||
+        !peep_is_op(&destination[4], OP_ADD)) {
         return 0;
     }
     delta = source[2];
@@ -113,14 +129,14 @@ static int share_index_address(Insn *out, int *n)
 
     /* Calculate the destination, read through its adjusted copy, then store. */
     source[2] = destination[2];
-    set_op(&source[3], OP_SHL);
-    set_op(&source[4], OP_ADD);
-    set_op(&source[5], OP_DUP);
+    peep_set_op(&source[3], OP_SHL);
+    peep_set_op(&source[4], OP_ADD);
+    peep_set_op(&source[5], OP_DUP);
     source[6] = delta;
     source[7] = adjust;
-    set_op(&source[8], OP_LOAD);
-    set_op(&source[9], OP_SWAP);
-    set_op(&source[10], OP_STORE);
+    peep_set_op(&source[8], OP_LOAD);
+    peep_set_op(&source[9], OP_SWAP);
+    peep_set_op(&source[10], OP_STORE);
     *n -= COPY - SHARED_COPY;
     return 1;
 }
@@ -133,27 +149,30 @@ static int rewrite_tail(Insn *out, int *n)
 
     if (free >= 2 && same_slot(&t[-2], OP_STL, &t[-1], OP_LDL)) {
         t[-1] = t[-2];
-        set_op(&t[-2], OP_DUP);
+        peep_set_op(&t[-2], OP_DUP);
         return 1;
     }
     if (free >= 2 && same_slot(&t[-2], OP_LDL, &t[-1], OP_LDL)) {
-        set_op(&t[-1], OP_DUP);
+        peep_set_op(&t[-1], OP_DUP);
         return 1;
     }
-    if (free >= 4 && is_lit(&t[-4]) && is_op(&t[-3], OP_ADD) && is_lit(&t[-2]) &&
-        is_op(&t[-1], OP_ADD)) {
+    if (free >= 4 && peep_is_lit(&t[-4]) && peep_is_op(&t[-3], OP_ADD) && peep_is_lit(&t[-2]) &&
+        peep_is_op(&t[-1], OP_ADD)) {
         t[-4].imm += t[-2].imm;
         *n -= 2;
         return 1;
     }
-    if (free >= 2 && is_imm(&t[-2], OP_LIT, 0) && is_op(&t[-1], OP_ADD)) {
+    if (free >= 2 && peep_is_imm(&t[-2], OP_LIT, 0) && peep_is_op(&t[-1], OP_ADD)) {
         *n -= 2;
         return 1;
     }
-    if (free >= 5 && is_imm(&t[-5], OP_LIT, 0) && is_op(&t[-4], OP_EQ) &&
-        is_imm(&t[-3], OP_LIT, 0) && is_op(&t[-2], OP_EQ) && t[-1].op == OP_JZ) {
+    if (free >= 5 && peep_is_imm(&t[-5], OP_LIT, 0) && peep_is_op(&t[-4], OP_EQ) &&
+        peep_is_imm(&t[-3], OP_LIT, 0) && peep_is_op(&t[-2], OP_EQ) && t[-1].op == OP_JZ) {
         t[-5] = t[-1];
         *n -= 4;
+        return 1;
+    }
+    if (peep_fold(t, n, free) || peep_branch(t, n, free) || peep_store(t, n, free)) {
         return 1;
     }
     return share_index_address(out, n);

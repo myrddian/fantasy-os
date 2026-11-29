@@ -91,7 +91,15 @@ int gen_is_hook(const char *name);
 /* codegen_expr.c */
 void gen_expr(Gen *g, Node *n);
 void gen_discard(Gen *g, Node *n);
+/* Pushes the operands of a left-deep chain of kind onto the spine, leftmost first, and returns
+ * the index of the first. */
+int gen_flatten(Gen *g, Node *n, NodeKind kind);
+
+/* codegen_cond.c: conditions as jumps. Each jumps to label when n is zero (false) or nonzero
+ * (true), evaluating the operands of &&, || and ! left to right with short circuits. */
 void gen_branch_false(Gen *g, Node *n, int label);
+void gen_branch_true(Gen *g, Node *n, int label);
+void gen_logical(Gen *g, Node *n);
 
 /* codegen_ops.c */
 void gen_convert(Gen *g, const Type *from, const Type *to);

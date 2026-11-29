@@ -1,0 +1,290 @@
+; check_relocations translated mechanically to stack exchange (ADR 0033): each frame slot
+; lives on the data stack, LDL becomes PICK and STL becomes PUT at the slot's depth, the
+; frame opens with a LIT 0 per local and closes with PUT and drops. The stub is frame-less.
+.version 6
+    LIT.long 10
+    DUP                         ; N entries at 00100000: offset 4k, info 0x109 (index 1, type 9)
+gen:
+    DUP
+    JZ gen_done
+    DUP
+    LIT 2
+    SHL
+    OVER
+    LIT 3
+    SHL
+    LIT.long 0xFFFF8
+    ADD
+    STORE
+    LIT.long 0x109
+    OVER
+    LIT 3
+    SHL
+    LIT.long 0xFFFFC
+    ADD
+    STORE
+    LIT 1
+    SUB
+    JMP gen
+gen_done:
+    DROP
+    LIT.long 0x100000
+    LIT.long 0x200004
+    STORE                       ; object->length[1]
+    LIT 2
+    LIT.long 0x200020
+    STORE                       ; object->symbol_count
+    LIT.long 0x200000           ; object
+    LIT.long 0x100000           ; r
+    LIT.long 0x300000           ; symbols, all zero
+    PICK 3                      ; count = N
+    LIT 4                       ; rel: .rel.text
+    NOP
+    CALL check
+    NOP
+    DROP
+    DROP
+    HALT
+trx:                            ; symbol offset -> symbol != 0 && offset != -1
+    PICK 1
+    LIT -1
+    EQ
+    LIT 0
+    EQ
+    JZ trx_no
+    PICK 0
+    JZ trx_no
+    LIT 1
+    JMP trx_done
+trx_no:
+    LIT 0
+trx_done:
+    LIT 0
+    EQ
+    LIT 0
+    EQ
+    PUT 2
+    DROP
+    RET
+check:
+    ; frame opened: object r symbols count rel are the arguments
+    LIT 0
+    LIT 0
+    LIT 0
+    LIT 0
+    LIT 0
+    LIT 0
+    LIT 0
+    LIT 0
+    LIT 0
+    LIT 0
+    PUT 9
+    PICK 9
+    LIT 4
+    EQ
+    LIT 0
+    EQ
+    LIT 0
+    EQ
+    PUT 7
+    PICK 6
+    JZ __L6
+    LIT 9
+    JMP __L7
+__L6:
+    LIT 1
+__L7:
+    PUT 6
+    PICK 13
+    PICK 7
+    JZ __L8
+    LIT 1
+    JMP __L9
+__L8:
+    LIT 2
+__L9:
+    LIT 2
+    SHL
+    ADD
+    LOAD
+    PUT 5
+    LIT 0
+    PUT 8
+__L10:
+    PICK 7
+    PICK 11
+    ULT
+    JZ __L12
+    PICK 12
+    LIT 0
+    LIT 2
+    SHL
+    ADD
+    LOAD
+    PUT 4
+    PICK 12
+    LIT 1
+    LIT 2
+    SHL
+    ADD
+    LOAD
+    DUP
+    PUT 4
+    LIT 8
+    SHR
+    PUT 2
+    PICK 2
+    LIT 255
+    AND
+    PICK 6
+    EQ
+    LIT 0
+    EQ
+    JZ __L18
+    JMP __L16
+__L18:
+    PICK 1
+    LIT 0
+    EQ
+    JZ __L19
+    JMP __L16
+__L19:
+    PICK 1
+    PICK 14
+    LIT 32
+    ADD
+    LOAD
+    ULT
+    LIT 1
+    XOR
+    JZ __L20
+    JMP __L16
+__L20:
+    PICK 3
+    PICK 5
+    SWAP
+    ULT
+    JZ __L21
+    JMP __L16
+__L21:
+    PICK 4
+    PICK 4
+    SUB
+    LIT 4
+    ULT
+    JZ __L22
+    JMP __L16
+__L22:
+    PICK 7
+    JZ __L23
+    PICK 3
+    PICK 9
+    SWAP
+    ULT
+    LIT 1
+    XOR
+    JZ __L23
+__L24:
+    LIT 1
+    JMP __L25
+__L23:
+    LIT 0
+__L25:
+    JZ __L15
+__L16:
+    LIT 1
+    JMP __L17
+__L15:
+    LIT 0
+__L17:
+    JZ __L14
+    LIT 1
+    NEG
+    JMP check_leave
+__L14:
+__L13:
+    PICK 11
+    PICK 2
+    LIT 2
+    SHL
+    LIT 2
+    SHL
+    ADD
+    DUP
+    PUT 2
+    LIT 3
+    LIT 2
+    SHL
+    ADD
+    LOAD
+    LIT 16
+    SHR
+    LIT 65521
+    EQ
+    JZ __L31
+    JMP __L29
+__L31:
+    PICK 6
+    JZ __L32
+    PICK 3
+    PICK 1
+    CALL trx
+    LIT 0
+    EQ
+    JMP __L33
+__L32:
+    PICK 3
+    LIT 3
+    AND
+    LIT 0
+    EQ
+    LIT 0
+    EQ
+__L33:
+    JZ __L28
+__L29:
+    LIT 1
+    JMP __L30
+__L28:
+    LIT 0
+__L30:
+    JZ __L27
+    LIT 1
+    NEG
+    JMP check_leave
+__L27:
+__L26:
+    PICK 3
+    PUT 9
+__L11:
+    PICK 7
+    LIT 1
+    ADD
+    PUT 8
+    PICK 12
+    LIT 2
+    LIT 2
+    SHL
+    ADD
+    PUT 13
+    JMP __L10
+__L12:
+    LIT 0
+    JMP check_leave
+check_leave:
+    PUT 14
+    DROP
+    DROP
+    DROP
+    DROP
+    DROP
+    DROP
+    DROP
+    DROP
+    DROP
+    DROP
+    DROP
+    DROP
+    DROP
+    RET
+

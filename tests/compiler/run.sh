@@ -16,6 +16,8 @@
 #   // asm-seq: A | B    optional, repeatable. Consecutive lines of the -S output, leading blanks
 #                        removed, must equal A, B, ... exactly, for tests that pin an instruction
 #                        sequence (an asm block the peephole pass must leave alone).
+#   // asm-seq-not: A | B  optional, repeatable. No consecutive lines may equal A, B, ..., for
+#                        tests that pin a rewrite away.
 #   // with: PATH        optional, repeatable. As in diagnostics/: a further input file.
 #   // cc: OPTIONS       optional, repeatable. Compiler options such as -nostart or --isa=6,
 #                        passed before FILE to the compile and to the -S compile. Such a program

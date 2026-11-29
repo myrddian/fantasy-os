@@ -1,7 +1,8 @@
 #include "gen.h"
 
-/* Expression values. Left-deep chains of binary operators, &&, || and commas are walked with
- * an explicit spine, so a chain of any length costs no host recursion. */
+/* Expression values. Left-deep chains of binary operators and commas are walked with an
+ * explicit spine, so a chain of any length costs no host recursion; codegen_cond.c does the
+ * same for && and ||. */
 
 static int is_plain_binary(NodeKind k)
 {
@@ -27,9 +28,7 @@ static void gen_chain(Gen *g, Node *n)
     g->spine_len = base;
 }
 
-/* Pushes the operands of a left-deep chain of kind onto the spine, leftmost first, and returns
- * the index of the first. */
-static int flatten(Gen *g, Node *n, NodeKind kind)
+int gen_flatten(Gen *g, Node *n, NodeKind kind)
 {
     int base = g->spine_len;
     Node *cur = n;
@@ -48,53 +47,6 @@ static int flatten(Gen *g, Node *n, NodeKind kind)
         g->spine[hi] = t;
     }
     return base;
-}
-
-/* Jumps to label when n is zero. An && chain jumps at its first zero operand. */
-void gen_branch_false(Gen *g, Node *n, int label)
-{
-    int base;
-    int i;
-
-    if (n->kind != ND_LOGAND) {
-        gen_expr(g, n);
-        gen_jump(g, OP_JZ, label);
-        return;
-    }
-    base = flatten(g, n, ND_LOGAND);
-    for (i = base; i < g->spine_len; i++) {
-        gen_branch_false(g, g->spine[i], label);
-    }
-    g->spine_len = base;
-}
-
-static void gen_logical(Gen *g, Node *n)
-{
-    int no = gen_new_label(g);
-    int yes = gen_new_label(g);
-    int end = gen_new_label(g);
-    int base = flatten(g, n, n->kind);
-    int i;
-
-    for (i = base; i < g->spine_len; i++) {
-        gen_expr(g, g->spine[i]);
-        if (n->kind == ND_LOGAND || i == g->spine_len - 1) {
-            gen_jump(g, OP_JZ, no);
-        } else {
-            int next = gen_new_label(g);
-
-            gen_jump(g, OP_JZ, next);
-            gen_jump(g, OP_JMP, yes);
-            gen_label(g, next);
-        }
-    }
-    g->spine_len = base;
-    gen_label(g, yes);
-    gen_imm(g, OP_LIT, 1);
-    gen_jump(g, OP_JMP, end);
-    gen_label(g, no);
-    gen_imm(g, OP_LIT, 0);
-    gen_label(g, end);
 }
 
 /* Keep the tested word on the stack for the matching negation or identity arm. */
@@ -152,7 +104,7 @@ static void gen_cond(Gen *g, Node *n, int want)
 
 static void gen_comma(Gen *g, Node *n, int want)
 {
-    int base = flatten(g, n, ND_COMMA);
+    int base = gen_flatten(g, n, ND_COMMA);
     int last = g->spine_len - 1;
     int i;
 

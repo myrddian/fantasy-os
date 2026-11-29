@@ -35,6 +35,7 @@ write_clauses :: proc(b: ^strings.Builder, m: Micro) {
 		write_clause(b, "-> A%d", int(m.dest))
 	case .M_SPACE:
 		write_clause(b, "-> %s", reflect.enum_string(Dest_M(m.dest)))
+		write_depth(b, m, Dest_M(m.dest) == .DEEP || Dest_M(m.dest) == .XCHG)
 	case .NONE:
 	}
 	if m.flags {
@@ -58,10 +59,18 @@ write_datapath :: proc(b: ^strings.Builder, m: Micro) {
 		fmt.sbprintf(b, " A%d", int(m.a))
 	} else {
 		fmt.sbprintf(b, " %s", reflect.enum_string(m.l))
+		write_depth(b, m, m.l == .DEEP)
 	}
 	fmt.sbprintf(b, " %s", reflect.enum_string(m.m))
 	if m.alu == .EXTRACT || m.alu == .DEPOSIT {
 		fmt.sbprintf(b, " %d %d", int(m.position), effective_width(m))
+	}
+}
+
+// A fixed depth is written as a suffix, DEEP.2 or XCHG.1. The operand depth has none.
+write_depth :: proc(b: ^strings.Builder, m: Micro, names: bool) {
+	if names && m.a != OPERAND_DEPTH {
+		fmt.sbprintf(b, ".%d", int(m.a))
 	}
 }
 

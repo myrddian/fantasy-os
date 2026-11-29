@@ -122,6 +122,15 @@ has_breakpoint :: proc(points: ^Breakpoints, address: u32) -> bool {
 	return false
 }
 
+// Completes the current microinstruction through retirement, halt or fault. A microword whose
+// access meets a Blitter operand lock waits until the edge after the blit retires (peripherals
+// v10), so the bound is the usual per-microinstruction cap plus the active blit's remaining
+// edges: the step always ends, and a Blitter wait never cuts it short.
+step_microinstruction :: proc(machine: ^Machine) -> Run_Result {
+	remaining, _ := video_peek(machine, 0x0cc)
+	return run(machine, MAX_CLOCKS_PER_MICROINSTRUCTION + remaining, true)
+}
+
 // Runs until NATIVE_COUNT increases, which is the edge that consumes the next opcode, or until a
 // halt, a fault or 1,000,000 clocks. Breakpoints do not apply. The instruction has been
 // dispatched but its microcode has not run, so its effects show on the next step.

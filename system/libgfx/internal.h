@@ -14,6 +14,11 @@
 #define GFX_ATLAS_BYTES 32768u
 #define GFX_ATLAS_AREA (GFX_ATLAS_BYTES * 2u)
 #define GFX_SCRATCH_BYTES 262144u
+#define GFX_BAND_EDGES 32768u /* the longest Blitter command LIBGFX issues (ADR 0030 §6) */
+/* The queue's descriptors take a 12 KiB bitmap extent, 1024 bytes by 12 rows, allocated by the
+ * session's first gfx_queue_begin and kept until close. */
+#define GFX_DESCRIPTOR_BYTES 48u
+#define GFX_QUEUE_ROWS (CONS32_GFX_QUEUE_LIMIT * GFX_DESCRIPTOR_BYTES / 1024u)
 
 typedef struct {
     int32_t left;
@@ -35,6 +40,28 @@ typedef struct {
     uint32_t xy;
     uint32_t stride;
 } GfxOperand;
+
+/* One Blitter command: the argument registers and START, or one queue descriptor. */
+typedef struct {
+    GfxOperand source;
+    GfxOperand destination;
+    uint32_t size;
+    uint32_t color;
+    uint32_t mode;
+    uint32_t end;
+    uint32_t operation;
+} GfxCommand;
+
+/* An expand clipped to the session clip: the kept box, its first column and row in the 1-bit
+ * source, and the colours, with CONS32_GFX_TRANSPARENT for a skipped background. */
+typedef struct {
+    GfxSurface source;
+    GfxBox box;
+    int32_t column;
+    int32_t row;
+    uint32_t fg;
+    uint32_t bg;
+} GfxExpand;
 
 typedef struct {
     uint32_t offset;
@@ -101,6 +128,9 @@ typedef struct {
     int32_t dy;
     int32_t direction;
     int32_t error;
+    int32_t step_x;
+    int32_t step_y;
+    bool y_major;
     uint32_t color;
     uint32_t column;
     uint32_t row;
@@ -129,6 +159,11 @@ typedef struct {
     uint32_t damage_generation;
     bool damage_enumerated;
     uint32_t recent_atlas;
+    uint32_t logic;
+    uint32_t queue_count;
+    uint32_t queue_handle;
+    uint32_t queue_base;
+    bool queue_open;
     GfxDisplay saved;
     GfxBox clip;
     GfxBitmap bitmaps[GFX_BITMAP_LIMIT];
@@ -146,6 +181,7 @@ Cons32DeviceStatus gfx_access(void);
 Cons32DeviceStatus gfx_idle(void);
 void gfx_job_begin(uint32_t kind);
 Cons32DeviceStatus gfx_run(const uint8_t *bytes, uint32_t *result);
+void gfx_wait(uint32_t wait);
 #if __CONS32_PROFILE__
 Cons32DeviceStatus gfx_copy_bytes(volatile uint8_t *target, const uint8_t *source, uint32_t length);
 Cons32DeviceStatus gfx_write_word(volatile uint32_t *target, uint32_t value);
@@ -172,6 +208,13 @@ Cons32DeviceStatus gfx_start_blit(uint32_t operation, const GfxOperand *source,
                                   const GfxOperand *destination, uint32_t size, uint32_t color);
 Cons32DeviceStatus gfx_issue_blit(uint32_t operation, const GfxOperand *source,
                                   const GfxOperand *destination, uint32_t size, uint32_t color);
+/* Writes the argument registers, BLIT_MODE and BLIT_END_XY, then START, once the Blitter and the
+ * renderer are idle. Leaves the source registers alone when the operation has no source. */
+Cons32DeviceStatus gfx_start_command(const GfxCommand *command);
+/* Starts a command from the synchronous calls, sleeping while the Blitter is busy. */
+Cons32DeviceStatus gfx_issue_command(const GfxCommand *command);
+/* Sleeps until the Blitter is idle. */
+Cons32DeviceStatus gfx_drain(void);
 
 #define GFX_RENDER_IDLE 0u
 #define GFX_RENDER_BUSY 1u
@@ -197,8 +240,26 @@ Cons32DeviceStatus gfx_session_step(void);
 Cons32DeviceStatus gfx_raster_step(void);
 uint32_t gfx_pixel_address(int32_t x, int32_t y);
 void gfx_span(uint32_t address, uint32_t width, uint32_t color);
+uint32_t gfx_logic(uint32_t old, uint32_t incoming);
+void gfx_plot(uint32_t address, uint32_t value);
+void gfx_span_logic(uint32_t address, uint32_t width, uint32_t color);
 Cons32DeviceStatus gfx_fill_batch(void);
 Cons32DeviceStatus gfx_blit_step(void);
+uint32_t gfx_band_rows(uint32_t width, uint32_t remaining, uint32_t operands);
+uint32_t gfx_band_rows_of(uint32_t row_edges, uint32_t remaining);
+uint32_t gfx_row_transfers(uint32_t bytes);
+bool gfx_blit_clip(const Cons32GfxBlit *request, GfxSurface *source, GfxSurface *destination,
+                   GfxBox *box, int32_t *source_x, int32_t *source_y);
+Cons32DeviceStatus gfx_line_step(void);
+/* Whether a line from (x0, y0) to (x1, y1) runs as one Blitter command, and that command. */
+bool gfx_line_hardware(int32_t x0, int32_t y0, int32_t x1, int32_t y1);
+GfxCommand gfx_line_command(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t color);
+void gfx_regions_reset(void);
+bool gfx_expand_resolve(int32_t x, int32_t y, uint32_t handle, uint32_t w, uint32_t h,
+                        uint32_t fg, uint32_t bg, GfxExpand *e);
+bool gfx_expand_hardware(const GfxExpand *e);
+uint32_t gfx_expand_band(const GfxExpand *e, uint32_t row, GfxCommand *command);
+Cons32DeviceStatus gfx_band_done(uint32_t width, uint32_t height, uint32_t operands);
 Cons32DeviceStatus gfx_upload_step(const uint8_t *slice);
 uint32_t gfx_upload_length(void);
 uint32_t gfx_upload_offset(void);

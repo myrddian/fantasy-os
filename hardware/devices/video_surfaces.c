@@ -73,14 +73,19 @@ enum video_surface video_surface_resolve(const uint8_t *state, uint32_t address,
     return VIDEO_SURFACE_NONE;
 }
 
+/* The Blitter's operand locks: every CPU access to its physical destination, and CPU writes to
+ * its physical source, until the bus transaction of its completion edge (peripherals v10). */
+static bool blit_locked(const uint8_t *state, enum video_surface surface, bool write)
+{
+    if (video_extension_read(state, VIDEO_BLIT_REMAINING) == 0) {
+        return false;
+    }
+    return surface == video_extension_read(state, VIDEO_BLIT_ACTIVE_DST) ||
+           (write && surface == video_extension_read(state, VIDEO_BLIT_ACTIVE_SRC));
+}
+
 static uint64_t surface_refusal(const uint8_t *state, enum video_surface surface, bool write)
 {
-    if (video_extension_read(state, VIDEO_BLIT_REMAINING) != 0) {
-        if (surface == video_extension_read(state, VIDEO_BLIT_ACTIVE_DST) ||
-            (write && surface == video_extension_read(state, VIDEO_BLIT_ACTIVE_SRC))) {
-            return BUS_REFUSAL(LOCKED);
-        }
-    }
     if (!write) {
         return 0;
     }
@@ -100,6 +105,10 @@ uint64_t video_surface_transfer(uint8_t *state, enum video_surface surface, uint
     VideoSurfaceRegion region = video_surface_region(surface);
     if (offset >= region.bytes) {
         return BUS_FAILURE;
+    }
+    if (blit_locked(state, surface, write)) {
+        /* Not ready: the access stays latched and completes after the blit retires. */
+        return 0;
     }
     uint64_t refusal = surface_refusal(state, surface, write);
     if (refusal != 0) {

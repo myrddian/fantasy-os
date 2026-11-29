@@ -41,8 +41,8 @@ static void retire_at_vblank(uint8_t *state, uint8_t *rgb, bool release)
     expect_word(state, REG_FRAME, 1);
     expect_word(state, REG_BLIT_REMAINING, 1);
     expect_word(state, REG_BUFFER_STATUS, 0x101);
-    assert(vread(state, FB_640) == BUS_FAILURE);
-    assert(vwrite(state, FB_640, 0) == BUS_FAILURE);
+    assert(vread(state, FB_640) == 0);
+    assert(vwrite(state, FB_640, 0) == 0);
     expect_first_pixel(state, rgb, 640, 480, 0);
 
     if (release) {
@@ -55,7 +55,7 @@ static void retire_at_vblank(uint8_t *state, uint8_t *rgb, bool release)
         expect_word(state, REG_BUFFER_CONTROL, 0);
         expect_word(state, REG_BUFFER_STATUS, 1);
         expect_word(state, REG_BLIT_REMAINING, 1);
-        assert(vread(state, FB_640) == BUS_FAILURE);
+        assert(vread(state, FB_640) == 0);
     }
     tick(state, 1);
     expect_word(state, REG_FRAME, 2);
@@ -104,7 +104,7 @@ static void toggle_during_long_blit(uint8_t *state, uint8_t *rgb)
     tick(state, FIRST_VBLANK);
     expect_word(state, REG_BUFFER_STATUS, 0x22);
     expect_word(state, REG_BLIT_REMAINING, 259273);
-    assert(vread(state, FB_1024) == BUS_FAILURE);
+    assert(vread(state, FB_1024) == 0);
     expect_first_pixel(state, rgb, 1024, 768, 0x223344);
 
     tick(state, 259273);
@@ -133,7 +133,7 @@ static void source_lock_follows_physical_store(uint8_t *state)
     tick(state, FIRST_VBLANK - 1);
     write_word(state, REG_BLIT_START, 1);
     expect_word(state, REG_BLIT_EDGES, 531488);
-    assert(vwrite(state, FB_1024, 0) == BUS_FAILURE);
+    assert(vwrite(state, FB_1024, 0) == 0);
     expect_word(state, FB_1024, 0x11223344);
 
     write_word(state, REG_BUFFER_CONTROL, 2);
@@ -142,7 +142,7 @@ static void source_lock_follows_physical_store(uint8_t *state)
     write_word(state, REG_BUFFER_CONTROL, 0);
     tick(state, FIRST_VBLANK);
     expect_word(state, REG_BLIT_REMAINING, 264820);
-    assert(vwrite(state, FB_1024, 0) == BUS_FAILURE);
+    assert(vwrite(state, FB_1024, 0) == 0);
     expect_word(state, FB_1024, 0x11223344);
     tick(state, 264820);
     expect_word(state, SCRATCH, 0x11223344);

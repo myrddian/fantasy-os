@@ -272,7 +272,8 @@ asm {
 asm { LIT 5; CALL &Double; DROP }
 ```
 
-- Mnemonics match the case-sensitive stock native assembler names through `NOP`. Add
+- Mnemonics match the case-sensitive stock native assembler names through `NOP`, and `WAITIRQ`,
+  `MOVER`, `FILLR` and `MOVEK`. Add
   `.short` or `.long` to an operand instruction to force its width. A short symbolic
   transfer in an ELF object requires a known text target in the same output section.
   A short immediate must fit its opcode's encoding.

@@ -27,13 +27,16 @@ Opcode :: enum u32 {
 	MOVEW, MOVEB, FILLW, FILLB, OUTW,
 	NOP,
 	WAITIRQ = 0x45,
+	// The rectangle operations of ADR 0029, opcodes 46–48.
+	MOVER, FILLR, MOVEK,
 }
 
 #assert(u32(Opcode.LOADB) == 0x18 && u32(Opcode.SPILL) == 0x3B && u32(Opcode.SETTVEC) == 0x3C)
 #assert(u32(Opcode.PAIRSET) == 0x3D && u32(Opcode.MOVEW) == 0x3E && u32(Opcode.OUTW) == 0x42)
+#assert(u32(Opcode.MOVER) == 0x46 && u32(Opcode.MOVEK) == 0x48)
 
 stock_opcode :: proc(op: Opcode) -> bool {
-	return op <= .NOP || op == .WAITIRQ
+	return op <= .NOP || (op >= .WAITIRQ && op <= .MOVEK)
 }
 
 // Literal operands take any 32-bit word, Address operands a branch target and Context

@@ -37,6 +37,9 @@ The failure preserves the operands. Initial depth below three is trap 1.
 
 ## Chunks and progress
 
+[Native ISA v6](native-v6.md#block-progress-and-faults) amends this section: progress reaches
+the data stack only at chunk ends, and a fault inside a chunk leaves that chunk's start operands.
+
 At most 32 units retire in a native dispatch. A completed store commits one unit. Before
 issuing the next access, record the reduced count and pointers on the data stack. Forward
 transfers advance the addresses that vary per unit. Fills retain the literal and OUTW
@@ -100,23 +103,6 @@ save and restore the latch around a context switch or a kernel clock sample.
 
 ## Edges
 
-Count edges from dispatch of the block to the next native dispatch. The fixtures use three
-LITs followed by the block and HALT, with operands outside the live data-stack homes.
-Explicit backward cases set bit 31 and have dst above src. The table includes validation,
-stack writes, bus waits and boundary prefetch in that state. The transaction component is
-six edges per copied RAM word or byte, three per filled RAM word or byte, and five per
-accepted OUTW word to the sound SRAM port (three for RAM and two for the port). The
-remaining edges retire microinstructions or wait for stack operands and prefetch.
-Continuation adds a fetch after NPC is reset to the block address. The tests measure both
-the first chunk and redispatch. Starting cache residency and prefetch can change the
-prerequisite waits.
-
-| Operation | 1 unit | 2 units | 32 units | 33 units by chunk |
-| --- | ---: | ---: | ---: | --- |
-| MOVEW forward | 118 | 144 | 924 | 937 + 118 |
-| MOVEW explicit backwards | 124 | 147 | 837 | 847 + 124 |
-| MOVEB forward | 106 | 132 | 912 | 925 + 106 |
-| MOVEB explicit backwards | 112 | 135 | 825 | 835 + 112 |
-| FILLW | 90 | 111 | 741 | 754 + 90 |
-| FILLB | 81 | 102 | 732 | 745 + 81 |
-| OUTW to sound SRAM | 121 | 146 | 896 | 909 + 121 |
+The v5.1 edge table is retired with its microprogram. [Native ISA v6](native-v6.md#block-operation-timing)
+gives the block operation timing, and its [block progress](native-v6.md#block-progress-and-faults)
+rule replaces the per-unit progress and fault rules above.

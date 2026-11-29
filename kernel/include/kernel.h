@@ -234,6 +234,10 @@ uint32_t WaitFrame(void);
 int32_t SoundWait(uint32_t mask);
 #endif
 
+/* Exports on kernel ABI v6 (spec/abi/kernel-v6.md). BlitWait returns 0 once the Blitter is
+ * idle, sleeping the caller until its completion interrupt meanwhile. */
+int32_t BlitWait(void);
+
 /* The session program that /SYS/BOOT.CFG names (spec/abi/kernel-v1.md#session). */
 const char *SessionPath(void);
 

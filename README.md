@@ -231,8 +231,8 @@ reports exact virtual edge counts and separate host timings for rendering, blitt
 [Native ISA v6](spec/isa/native-v6.md) uses 16-bit instruction slots and even byte PCs. Common
 literals, frame slots and relative control transfers fit in one slot. A long instruction carries
 a full 32-bit operand. Native assembly uses `.version 6`. Rebuild the kernel and system disk with
-the current toolchain to run native code. The monitor reads C32N v6, C32U v3, and snapshots v12 and v13.
-The packed ISA retains tagged pairs, device refusals, clock reads and block transfers.
+the current toolchain to run native code. The monitor reads C32N v6, C32U v3, and snapshots v12, v13, v14 and v15.
+The packed ISA retains tagged pairs, device refusals, clock reads and block transfers, and adds the rectangle operations MOVER, FILLR and MOVEK.
 
 The reset layout sets the data stack to the region from T − 2 MiB to T − 1 MiB and the return
 stack to the top MiB of RAM. The pair arena starts empty. A kernel or standalone program can
@@ -497,7 +497,7 @@ and reconnects on the next request after you reopen the desktop. The desktop rem
 on clean exit. After a forced exit, use a new socket path or remove the stale socket once you have
 confirmed the original desktop is gone.
 
-Live MCP exposes `console_read`, `console_type`, `cpu_inspect`, `video_inspect`, `task_list`, `symbol_lookup`,
+Live MCP exposes `console_read`, `console_type`, `cpu_inspect`, `video_inspect`, `glyph_read`, `task_list`, `symbol_lookup`,
 `crash_report`, `memory_read`, `stack_read`, `breakpoint_set`, `breakpoint_clear`,
 `machine_status`, `machine_pause`, `machine_resume`, and `step_native`. The desktop advances
 clocks automatically while running. If paused, `console_type` queues characters for when it
@@ -513,7 +513,7 @@ Configure the client to launch the absolute path to `build/cons32-mcp` as a stdi
 | `machine_reset` | No arguments. Restore the built-in boot microprogram and reset the volatile devices. RAM, ROM, the disk medium and sample RAM are preserved. |
 | `cpu_inspect` | No arguments. Inspect CPU state, including the first 16 words of both scratchpads, the native registers and stack state, the last dispatch index, return depth and the pending bus request. `native` also reports `fault_address` and `ir_address`, the address of the opcode the last native dispatch consumed. `native.ie` is the interrupt enable bit, as a boolean. `trap_frame` and `trap_handler` are the trap registers A18 and A19. `trap` decodes the 13-word trap frame while a trap is delivered (A18 not zero and STATUS 1). |
 | `run_clocks` | `{"clocks": 1}` for one edge. Accepts 1–4,096 clocks and stops early on halt or fault. |
-| `step_microinstruction` | No arguments. Complete the current microinstruction through retirement, halt or fault. |
+| `step_microinstruction` | No arguments. Complete the current microinstruction through retirement, halt or fault. A microinstruction whose access waits on a Blitter operand lock runs on until the edge after the blit retires, which can take up to 1,579,040 clocks (2,365,472 for a copy in a [v11 logic mode](spec/devices/mmio-v11.md#logic-modes)). |
 | `input_push` | `{"word": 16842756}` queues a key-down event for scancode 4. |
 | `mailbox_send` | `{"word": 42}` submits one host-to-guest word. Reports full slots as tool errors. |
 | `mailbox_receive` | No arguments. Returns `present` and `word` and consumes the guest-to-host slot when present. |
@@ -522,12 +522,13 @@ Configure the client to launch the absolute path to `build/cons32-mcp` as a stdi
 | `console_read` | Returns `{"lines": [30 strings], "cursor": {"x": 0, "y": 0}}`: the 80 × 30 text screen as UTF-8 with trailing blanks trimmed, and the cursor register. The text copy of the result is replaced by a short note when the screen is too large to carry twice under the 8 KiB reply cap. |
 | `memory_read` | `{"address": 8192, "count": 4, "width": 4}` reads 1–256 words (width 4, the default) or bytes (width 1) of RAM, `00000000–00FFFFFF`. The device range is refused because reading it has side effects. A word access needs a 4-byte aligned address. A rejected request is a tool error. |
 | `memory_write` | `{"address": 8192, "values": [1, 2], "width": 4}` writes 1–256 words or bytes to RAM under the same rules. It validates the whole range first and changes nothing on rejection. |
-| `step_native` | No arguments. Run until the CPU consumes one more native opcode, halts or faults, at most 1,000,000 clocks. The instruction is dispatched and its microcode has not yet run. |
+| `step_native` | No arguments. Run until the CPU consumes one more native opcode, halts or faults, at most 1,000,000 clocks. The instruction is dispatched and its microcode has not yet run. A Blitter lock wait longer than the cap ends the step early, still waiting. |
 | `breakpoint_set`, `breakpoint_clear` | `{"address": 16}` sets or clears a breakpoint at a even address and lists the breakpoints left. At most 16. A breakpoint hits when a native dispatch consumes an opcode at that address, never on an operand slot. |
 | `run_until` | `{"clocks": 1000000}` runs 1–50,000,000 clocks, or until a breakpoint, halt or fault. `stop` is `Breakpoint`, `Halted`, `Faulted` or `Budget`. |
 | `stack_read` | `{"kind": "data", "max": 16}` reads the data stack from the top, on-chip entries first and then RAM up to DS_BASE, at most 256. `{"kind": "frames"}` walks the frame chain from FP (`fp` and `return_address`), at most 64. |
 | `sound_inspect` | Reads sound globals and the eight channel and voice register sets without advancing clocks. |
 | `video_inspect` | No arguments. Reads raster dimensions, scene counters, Copper list selections and faults, buffer pages and flip counts, and Blitter status and timing without advancing clocks. |
+| `glyph_read` | `{"x": 2, "y": 3, "w": 5, "h": 1}` reads a rectangle inside the 128 × 96 glyph map of [peripherals v10](spec/devices/mmio-v10.md) without advancing clocks. `lines` holds one UTF-8 string per row: glyph numbers 0–255 map through code page 437 as in `console_read`, higher numbers show as U+FFFD, and trailing glyphs 0 and 32 are trimmed. `cells` holds the raw 32-bit cell words, one array per row. `control`, `font` and `origin` are the working glyph registers, and `display` the copies latched at the last vertical blank. A rectangle whose reply exceeds the 8 KiB cap is a tool error; a full 128-cell row fits. |
 | `sound_measure` | `{"clocks": 441000}` advances 1–100,000,000 clocks, stopping early on halt or fault. Returns generated frame count, peak and integer RMS per side, and non-silent frame count. Discards audio queued before the call. |
 | `crash_report` | No arguments. `cpu` gives the phase, fault, clocks, native PC, next PC and fault-address latch, and `stopped` is true after a halt or fault. `delivery_in_progress` is true, with the frame in `trap`, while the trap frame's STATUS is 1: inside the kernel's handler, or after a halt during delivery such as a double fault or a bus error on the spill. With a kernel info block at `00001000` ([kernel interface v2](spec/abi/kernel-v2.md)), or at `003FFF00` for a v1 kernel in an older snapshot, `crash` is the kernel's last crash record, if any: the task, reason, PC, fault address, stack registers and backtrace, the PC and each return address resolved to `name+offset` as it was at the crash. Shims and kernel functions resolve as in `symbol_lookup`. An address where programs' code lies, the page pool (the code area of v1), is named only after the crashed program, measured from its entry, while its task entry is still free with the record's name and no other export or live task starts between that entry and the address. A program loaded since into the freed block does not take the name. Otherwise the symbol is `""`, never a guess. Without one, `kernel` is false and `kernel_error` says why. |
 | `task_list` | No arguments. The live tasks of the kernel's task table in id order: `id`, `state`, `priority` and `name` as the shell's `ps` shows them, heap `pages` and `entry` address, with the `current` task id and the tick count. |

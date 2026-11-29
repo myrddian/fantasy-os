@@ -1,0 +1,46 @@
+package machine
+
+import "core:encoding/endian"
+import cpu "cons32:simulator/bindings"
+
+// The glyph plane of peripherals v10 as a reader of the screen sees it, without bus side
+// effects. The map is 128 × 96 little-endian cells. The registers are video words 35–37 (the
+// working values a read returns) and 38–40 (the copies the last vertical blank latched).
+GLYPH_COLUMNS :: 128
+GLYPH_ROWS :: 96
+GLYPH_WORKING_WORD :: 35
+GLYPH_DISPLAY_WORD :: 38
+
+Glyph_Registers :: struct {
+	control, font, origin: u32,
+}
+
+read_glyph_cell :: proc(machine: ^Machine, x, y: int) -> u32 {
+	offset := cpu.GLYPH_MAP_OFFSET + 4 * (y * GLYPH_COLUMNS + x)
+	value, _ := endian.get_u32(machine.devices[offset:offset + 4], .Little)
+	return value
+}
+
+read_glyph_registers :: proc(machine: ^Machine) -> (working, display: Glyph_Registers) {
+	return glyph_register_words(machine, GLYPH_WORKING_WORD), glyph_register_words(machine, GLYPH_DISPLAY_WORD)
+}
+
+@(private)
+glyph_register_words :: proc(machine: ^Machine, word: int) -> Glyph_Registers {
+	words: [3]u32
+	for &value, i in words {
+		offset := cpu.VIDEO_OFFSET + 4 * (word + i)
+		value, _ = endian.get_u32(machine.devices[offset:offset + 4], .Little)
+	}
+	return {words[0], words[1], words[2]}
+}
+
+// The character a cell shows when its font is code page 437: glyph numbers 0–255 map as
+// console_read maps text cells, and higher numbers, which no CP437 font holds, are U+FFFD.
+glyph_rune :: proc(cell: u32) -> rune {
+	glyph := cell & 0xfff
+	if glyph > 0xff {
+		return 0xfffd
+	}
+	return cp437_rune(u8(glyph))
+}

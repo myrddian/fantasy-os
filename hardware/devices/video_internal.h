@@ -63,7 +63,36 @@ enum video_word {
     VIDEO_BACK_SIZE,
     VIDEO_FRONT_SIZE,
     VIDEO_DROPPED,
+    VIDEO_GLYPH_CONTROL,
+    VIDEO_GLYPH_FONT,
+    VIDEO_GLYPH_ORIGIN,
+    VIDEO_DISPLAY_GLYPH_CONTROL,
+    VIDEO_DISPLAY_GLYPH_FONT,
+    VIDEO_DISPLAY_GLYPH_ORIGIN,
+    VIDEO_BLIT_MODE,
+    VIDEO_BLIT_END_XY,
+    VIDEO_BLIT_QUEUE,
+    VIDEO_BLIT_QUEUE_CONTROL,
+    VIDEO_BLIT_QUEUE_STATUS,
+    /* The address of the descriptor the queue reads next, or is reading, or 0. */
+    VIDEO_BLIT_QUEUE_NEXT,
+    /* Edges of the descriptor fetch completed, 0-47, and the 12-word descriptor buffer. */
+    VIDEO_BLIT_QUEUE_FETCH,
+    VIDEO_BLIT_QUEUE_BUFFER,
 };
+
+/* The buffer occupies VIDEO_BLIT_QUEUE_BUFFER and the 11 words after it. */
+#define VIDEO_BLIT_QUEUE_BUFFER_WORDS UINT32_C(12)
+
+/* The glyph plane as the scanout sees it for one frame, from the display copies. */
+typedef struct {
+    const uint8_t *map;
+    const uint8_t *glyphs;
+    uint32_t font;
+    uint32_t cell_width, cell_height, glyph_bytes;
+    uint32_t columns, rows;
+    int32_t origin_x, origin_y;
+} VideoGlyphFrame;
 
 static inline int32_t video_signed_halfword(uint32_t bits)
 {
@@ -113,6 +142,26 @@ uint64_t video_submit(uint8_t *state);
 void video_plan_sprites(const uint8_t *state, uint32_t scene_size, Sprite_Plan *plan);
 void video_render(uint8_t *state, const Sprite_Plan *plan);
 uint32_t video_valid(const uint8_t *state);
+
+/* The register page F005C100-F005C1FF, peripherals v11. */
+#define VIDEO_PAGE2_BASE UINT32_C(0x100)
+#define VIDEO_PAGE2_END UINT32_C(0x200)
+bool video_page2_register(uint32_t offset);
+bool video_page2_mapped(uint32_t offset);
+bool video_page2_peek(const uint8_t *state, uint32_t offset, uint32_t *value);
+uint64_t video_page2_write(uint8_t *state, uint32_t offset, uint32_t value);
+
+bool video_glyph_register(uint32_t offset);
+bool video_glyph_control_valid(uint32_t value);
+uint32_t video_glyph_peek(const uint8_t *state, uint32_t offset);
+uint64_t video_glyph_write(uint8_t *state, uint32_t offset, uint32_t value);
+void video_glyph_vblank(uint8_t *state);
+/* The display copies of GLYPH_CONTROL, GLYPH_FONT and GLYPH_ORIGIN, in that order. */
+void video_glyph_display_words(const uint8_t *state, uint32_t words[3]);
+/* Returns false, and leaves the frame unset, while words[0] disables the plane. */
+bool video_glyph_frame_from(const uint8_t *state, const uint32_t words[3], VideoGlyphFrame *frame);
+void video_glyph_compose_row(const VideoGlyphFrame *frame, const uint8_t *palette, uint8_t *rgb,
+                             int32_t y, uint32_t width);
 
 /* Tile pixel coordinates are 0–7 on each axis. */
 uint32_t video_tile_pixel(const uint8_t *state, uint32_t tile, uint32_t x, uint32_t y);

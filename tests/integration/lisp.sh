@@ -194,14 +194,16 @@ test_runtime() {
         select(startswith("Lisp GC "))' "$out"
 
     start option
+    # Loading LISP, with LIBGFX linked in, takes about 105 million clocks.
     keys 'run lisp --pair-pages 0\n'
     clocks 50000000
     clocks 50000000
+    clocks 30000000
     screen
     keys 'run lisp --pair-pages 4 --seed\n'
     clocks 50000000
     clocks 50000000
-    clocks 20000000
+    clocks 50000000
     screen
     cmd '(+ 1 2)'
     cmd ':quit'

@@ -36,6 +36,9 @@ bool test_task_limits(void);
 bool test_graphics_exit(void);
 bool test_graphics_kill(void);
 bool test_graphics_trap(void);
+bool test_blit_wait(void);
+bool test_blit_wait_kill(void);
+bool test_blit_queue_task_end(void);
 
 bool test_input_calls(void);
 bool test_input_queue(void);

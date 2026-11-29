@@ -11,6 +11,7 @@ void timer_arm(uint32_t deadline);
 void alarm_interrupt(void);
 void alarm_task_end(Task *task);
 void frame_interrupt(void);
+void blit_interrupt(void);
 void sound_interrupt(void);
 void event_task_end(Task *task);
 bool sound_owned(const Task *task);

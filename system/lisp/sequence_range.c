@@ -57,13 +57,10 @@ static void copy_range(LispWorld *world, uint32_t kind, LispValue *dst, uint32_t
                        const LispValue *src, uint32_t s, uint32_t count)
 {
     if (kind == LISP_BYTES) {
-        uint8_t *to = (uint8_t *)dst + d;
-        const uint8_t *from = (const uint8_t *)src + s;
-#if __CONS32_PROFILE__
-        __builtin_moveb(to, from, count);
-#else
-        memmove(to, from, count);
-#endif
+        /* The profiled libc memmove takes MOVEW when both ends share an alignment and MOVEB
+         * otherwise, in the right direction for an overlap, and stays scalar for short copies
+         * and for the data-stack homes. */
+        memmove((uint8_t *)dst + d, (const uint8_t *)src + s, count);
     } else if (kind == LISP_STRING) {
 #if __CONS32_PROFILE__
         __builtin_movew(dst + d, src + s, count);
@@ -83,11 +80,8 @@ static bool fill_range(LispWorld *world, uint32_t kind, LispValue *dst, uint32_t
             lisp_error(world, "type-error: expected a byte value");
             return false;
         }
-#if __CONS32_PROFILE__
-        __builtin_fillb((uint8_t *)dst + offset, (uint32_t)lisp_number(value), count);
-#else
+        /* The profiled libc memset fills the aligned middle with FILLW. */
         memset((uint8_t *)dst + offset, lisp_number(value), count);
-#endif
     } else if (kind == LISP_STRING) {
         if (!lisp_is_char(value)) {
             lisp_error(world, "type-error: expected a character");

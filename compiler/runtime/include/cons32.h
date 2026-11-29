@@ -48,6 +48,7 @@
 #define CONS32_IRQ_ACK ((volatile uint32_t *)0xF005A008)
 #define CONS32_IRQ_SOUND (1u << 5)
 #define CONS32_IRQ_VBLANK (1u << 6)
+#define CONS32_IRQ_BLIT (1u << 7)
 
 /* Sound (v3): 2 MiB private sample RAM and 44,100 stereo frames per second. */
 #define CONS32_SOUND_SRAM_ADDR ((volatile uint32_t *)0xF005B000)
@@ -118,6 +119,17 @@
 #define CONS32_PRESENT_CLIP_ORIGIN ((volatile uint32_t *)0xF005C088)
 #define CONS32_PRESENT_CLIP_SIZE ((volatile uint32_t *)0xF005C08C)
 #define CONS32_PRESENT_KEY ((volatile uint32_t *)0xF005C090)
+
+/* The glyph plane (peripherals v10): registers latched at vertical blank, a 128 × 96 map of
+ * 32-bit cells with a 512-byte row stride, and 32 KiB of 1-bit glyph rows. */
+#define CONS32_GLYPH_CONTROL ((volatile uint32_t *)0xF005C0F0)
+#define CONS32_GLYPH_FONT ((volatile uint32_t *)0xF005C0F4)
+#define CONS32_GLYPH_ORIGIN ((volatile uint32_t *)0xF005C0F8)
+#define CONS32_GLYPH_MAP ((volatile uint32_t *)0xF02A0000)
+#define CONS32_GLYPH_RAM ((volatile uint8_t *)0xF02B0000)
+#define CONS32_GLYPH_COLUMNS 128u
+#define CONS32_GLYPH_ROWS 96u
+#define CONS32_GLYPH_RAM_BYTES 32768u
 
 #define CONS32_HIRES_FRAMEBUFFER ((volatile uint8_t *)0xF0100000)
 #define CONS32_TILE_RAM ((volatile uint8_t *)0xF0200000)

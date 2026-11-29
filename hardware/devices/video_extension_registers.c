@@ -52,7 +52,7 @@ bool video_extension_register_peek(const uint8_t *state, uint32_t offset, uint32
                  video_extension_read(state, VIDEO_BUFFER_PENDING) << 8;
         return true;
     case VIDEO_BLIT_STATUS_REG:
-        *value = (video_extension_read(state, VIDEO_BLIT_REMAINING) != 0) |
+        *value = (uint32_t)video_blit_status_busy(state) |
                  video_extension_read(state, VIDEO_BLIT_RESULT) << 4;
         return true;
     }

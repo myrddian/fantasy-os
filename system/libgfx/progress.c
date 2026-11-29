@@ -115,6 +115,23 @@ Cons32DeviceStatus gfx_step(const uint8_t *slice, uint32_t length, uint32_t *res
     return status;
 }
 
+/* Sleeps for a wait hint: until a frame, until the Blitter retires, or for one yield. The caller
+ * has interrupts enabled. */
+void gfx_wait(uint32_t wait)
+{
+#if __CONS32_PROFILE__
+    if (wait == CONS32_GFX_WAIT_FRAME) {
+        WaitFrame();
+        return;
+    }
+    if (wait == CONS32_GFX_WAIT_BLIT) {
+        BlitWait();
+        return;
+    }
+#endif
+    TaskYield();
+}
+
 Cons32DeviceStatus gfx_run(const uint8_t *bytes, uint32_t *result)
 {
     Cons32DeviceStatus status;
@@ -124,15 +141,7 @@ Cons32DeviceStatus gfx_run(const uint8_t *bytes, uint32_t *result)
         status = gfx_step(slice, next.length, result);
         if (status == CONS32_DEVICE_PENDING && gfx_state.job.wait != CONS32_GFX_WAIT_NONE &&
             __builtin_rdctx(7) != 0) {
-#if __CONS32_PROFILE__
-            if (gfx_state.job.wait == CONS32_GFX_WAIT_FRAME) {
-                WaitFrame();
-            } else {
-                TaskYield();
-            }
-#else
-            TaskYield();
-#endif
+            gfx_wait(gfx_state.job.wait);
         }
     } while (status == CONS32_DEVICE_PENDING);
     return status;

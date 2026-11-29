@@ -61,6 +61,15 @@ typedef struct {
     uint32_t command, address, data, lanes, waited, purpose;
 } BusState;
 
+/*
+ * Host-only bus-idle counters (ABI v18). An idle edge presents no transaction and latches none
+ * for the MIR. prefetch counts the idle edges that latch a prefetch and empty the rest. They are
+ * not architectural or snapshotted, and reset and restore zero them.
+ */
+typedef struct {
+    uint64_t prefetch, empty;
+} BusIdleCounters;
+
 typedef struct {
     uint64_t control[CONS32_CONTROL_WORDS];
     /* Derived from control. Snapshots rebuild it from the encoded words. */
@@ -70,6 +79,7 @@ typedef struct {
     StackState stack;
     FetchState fetch;
     BusState bus;
+    BusIdleCounters idle;
 } Cpu;
 
 #endif

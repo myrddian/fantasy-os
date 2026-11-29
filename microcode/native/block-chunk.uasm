@@ -1,0 +1,60 @@
+; Chunk sizing, chunk ends, refusal and completion. The stack keeps the operands each chunk
+; started with until one of these routines writes it, so a bus error or strict refusal inside
+; a chunk reports the chunk-start operands, and the fault address latch names the access.
+
+; A36 = n − 31 on entry. Sets A30 = min(n, 32), the units in this chunk, and A36 = n − A30 + 1,
+; one more than the units after it, so both paths take the same edges.
+block_chunk:
+    EXTRACT A0 TOS 5 26 FLAGS                   ; NZ: n ≥ 32
+    PASS_L A25 ZERO -> A30 IF NZ JMP block_chunk_full
+    PASS_M A0 ONE -> A36 RET
+block_chunk_full:
+    DEPOSIT A0 ONE 5 1 -> A30 RET               ; 32
+
+; The loops jump to an end once the chunk's last unit is stored, with A23 still on that unit.
+; A RAM loop arrives with Z from its count, and a device loop first tests the store's reply.
+; Each end counts A36 down to the units after the chunk.
+block_move_checked_end:
+    PASS_M A18 CTX FLAGS
+block_move_end:
+    SUB A36 ONE -> A36 FLAGS IF NZ JMP block_refused
+    PASS_M A0 M4 FLAGS IF Z JMP block_done      ; N: a backwards move
+    ADD A23 M4 -> A23 IF N JMP block_backward_progress
+    ADD A23 M6 -> TOS POP                       ; the next source, under the next destination
+    PASS_L A23 ZERO -> NOS
+    PASS_L A36 ZERO -> TOS PUSH
+    PASS_M A0 IR_ADDRESS -> NPC NATIVE
+
+; Backwards transfers keep both bases and set bit 31 in the residual count.
+block_backward_progress:
+    OR A36 M10 -> TOS
+    PASS_M A0 IR_ADDRESS -> NPC NATIVE
+
+block_fill_checked_end:
+    PASS_M A18 CTX FLAGS
+block_fill_end:
+    SUB A36 ONE -> A36 FLAGS IF NZ JMP block_refused
+    ADD A23 M4 -> A23 IF Z JMP block_done
+    PASS_L A23 ZERO -> NOS POP                  ; fills keep the value
+    PASS_L A36 ZERO -> TOS PUSH
+    PASS_M A0 IR_ADDRESS -> NPC NATIVE
+
+block_port_checked_end:
+    PASS_M A18 CTX FLAGS
+    SUB A36 ONE -> A36 FLAGS IF NZ JMP block_refused
+    ADD A24 FOUR -> NOS IF Z JMP block_done     ; OUTW keeps the port
+    PASS_L A36 ZERO -> TOS
+    PASS_M A0 IR_ADDRESS -> NPC NATIVE
+
+block_done:
+    PASS_M A0 ZERO -> TOS POP2 NATIVE
+
+; A flagged refusal returns the units not committed: the refused unit, the rest of its chunk
+; (A30, already counted down past it) and the units after the chunk. A loop arrives with A36
+; still one more than those, and a chunk end after counting it down.
+block_refused:
+    ADD A36 ONE -> M4 JMP block_refused_tail
+block_refused_unit:
+    PASS_L A36 ZERO -> M4
+block_refused_tail:
+    ADD A30 M4 -> TOS POP2 NATIVE

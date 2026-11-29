@@ -164,7 +164,7 @@ static Cons32DeviceStatus glyph_scalar(GfxJob *job, const GfxBox *area)
     for (int32_t x = job->bounds.left; x < job->bounds.right; ++x) {
         uint8_t pixel = *(const volatile uint8_t *)(source + (uint32_t)(x - area->left));
         if (pixel != key) {
-            *(volatile uint8_t *)(destination + (uint32_t)x) = pixel;
+            gfx_plot(destination + (uint32_t)x, pixel);
         }
     }
     ++job->row;

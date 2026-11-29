@@ -1,9 +1,11 @@
 #include "../timing.h"
 
-/* The ready-queue link is free while a task waits for a frame. The single sound
+/* The ready-queue link is free while a task waits for a frame or the Blitter. The single sound
  * claim has at most one sleeper. All access runs under the scheduler lock. */
 static Task *frames;
 static Task **frame_tail = &frames;
+static Task *blits;
+static Task **blit_tail = &blits;
 static Task *sound_waiter;
 static uint32_t sound_mask;
 static uint32_t sound_result;
@@ -29,12 +31,17 @@ uint32_t WaitFrame(void)
     return frame;
 }
 
-static void unlink_frame(Task **at)
+static void unlink_task(Task **at, Task ***tail)
 {
     *at = (*at)->next;
     if (*at == NULL) {
-        frame_tail = at;
+        *tail = at;
     }
+}
+
+static void unlink_frame(Task **at)
+{
+    unlink_task(at, &frame_tail);
 }
 
 void frame_interrupt(void)
@@ -54,6 +61,67 @@ void frame_interrupt(void)
             task->frame_stamp = frame;
             sched_ready(task);
         }
+    }
+}
+
+static bool blitter_busy(void)
+{
+    return (*CONS32_BLIT_STATUS & CONS32_BLIT_BUSY) != 0;
+}
+
+/* Returns 0 once the Blitter is idle (spec/abi/kernel-v6.md). The caller sleeps until source 7
+ * and looks again, so a blit that another task started meanwhile is waited for too. The idle
+ * task cannot sleep and polls instead. */
+int32_t BlitWait(void)
+{
+    Task *task;
+
+    kernel_lock();
+    task = sched_current();
+    if (task->entry->id == 0) {
+        kernel_unlock();
+        while (blitter_busy()) {
+        }
+        return 0;
+    }
+    while (blitter_busy()) {
+        task->entry->state = TASK_BLOCKED;
+        task->next = NULL;
+        *blit_tail = task;
+        blit_tail = &task->next;
+        Schedule();
+    }
+    kernel_unlock();
+    return 0;
+}
+
+/* Source 7: an accepted blit retired. Every waiter becomes ready, in the order it slept. */
+void blit_interrupt(void)
+{
+    Task *task = blits;
+
+    *CONS32_IRQ_ACK = CONS32_IRQ_BLIT;
+    blits = NULL;
+    blit_tail = &blits;
+    while (task != NULL) {
+        Task *next = task->next;
+
+        task->next = NULL;
+        sched_ready(task);
+        task = next;
+    }
+}
+
+static void unlink_waiter(Task **list, Task ***tail, Task *task)
+{
+    Task **at = list;
+
+    while (*at != NULL && *at != task) {
+        at = &(*at)->next;
+    }
+    if (*at == task) {
+        unlink_task(at, tail);
+        task->next = NULL;
     }
 }
 
@@ -128,15 +196,8 @@ void sound_interrupt(void)
 
 void event_task_end(Task *task)
 {
-    Task **at = &frames;
-
-    while (*at != NULL && *at != task) {
-        at = &(*at)->next;
-    }
-    if (*at == task) {
-        unlink_frame(at);
-        task->next = NULL;
-    }
+    unlink_waiter(&frames, &frame_tail, task);
+    unlink_waiter(&blits, &blit_tail, task);
     if (sound_waiter == task) {
         sound_waiter = NULL;
     }

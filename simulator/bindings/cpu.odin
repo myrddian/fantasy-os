@@ -2,7 +2,7 @@ package bindings
 
 foreign import cons32 "../../build/libcons32.a"
 
-ABI_VERSION :: 16
+ABI_VERSION :: 18
 SCRATCH_WORDS :: 16
 A_WORDS :: 256
 M_WORDS :: 16
@@ -53,7 +53,15 @@ RASTER_640_PAGE0_OFFSET :: BLIT_SCRATCH_OFFSET + BLIT_SCRATCH_BYTES
 RASTER_640_PAGE1_OFFSET :: RASTER_640_PAGE0_OFFSET + FRAME_BYTES
 RASTER_1024_PAGE0_OFFSET :: RASTER_640_PAGE1_OFFSET + FRAME_BYTES
 RASTER_1024_PAGE1_OFFSET :: RASTER_1024_PAGE0_OFFSET + HIRES_BYTES
-DEVICE_BYTES :: RASTER_1024_PAGE1_OFFSET + HIRES_BYTES
+GLYPH_MAP_OFFSET :: RASTER_1024_PAGE1_OFFSET + HIRES_BYTES
+GLYPH_MAP_BYTES :: 49152
+GLYPH_MAP_BASE :: 0xf02a0000
+GLYPH_RAM_OFFSET :: GLYPH_MAP_OFFSET + GLYPH_MAP_BYTES
+GLYPH_RAM_BYTES :: 32768
+GLYPH_RAM_BASE :: 0xf02b0000
+REGION_OFFSET :: GLYPH_RAM_OFFSET + GLYPH_RAM_BYTES
+REGION_BYTES :: 512
+DEVICE_BYTES :: REGION_OFFSET + REGION_BYTES
 BUS_READY :: u64(1) << 32
 BUS_ERROR :: u64(1) << 33
 BUS_REFUSED :: u64(1) << 34
@@ -87,6 +95,8 @@ Signal :: enum u32 {
 	IE, IRQ, Fault_Address, Fault_Vector,
 	Bus_Profile, Fault_Count, Fault_First, Fault_Kind, Fault_Control, Fault_Reply, Fault_Cause,
 	Clock_High_Latch, Native_Length, Native_Operand, Native_Operand_Valid, Fault_PC,
+	// Host observation only (ABI v18): not architectural, not in snapshots, zeroed by reset.
+	Idle_Edges, Idle_Prefetch_Edges, Idle_Empty_Edges,
 }
 Event :: enum u32 {Idle, Advanced, Retired, Trapped}
 Fault :: enum u32 {
@@ -134,6 +144,7 @@ foreign cons32 {
 		state: ^u8, command: Bus_Command, address, data, lanes, waited, profile: u32,
 	) -> u64 ---
 	cons32_video_peek        :: proc "c" (state: ^u8, offset: u32, value: ^u32) -> u32 ---
+	cons32_video_glyph_reset :: proc "c" (state: ^u8) ---
 	cons32_video_compose     :: proc "c" (state, rgb: ^u8, capacity: u32, width, height: ^u32) -> u32 ---
 	cons32_input_push        :: proc "c" (state: ^u8, event: u32) -> u32 ---
 	cons32_mail_send         :: proc "c" (state: ^u8, word: u32) -> u32 ---

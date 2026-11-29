@@ -1,0 +1,85 @@
+; The MOVER transfer loops, with the registers of block-rect-entry.uasm. A30 counts the
+; segment's bytes down, A23 steps past each unit and M6 = src − dst. A RAM loop skips the reply
+; tests. The out loops write a device window from RAM and test each store. The in loops read
+; a device window and test each load as well. A chunk-end test of a reply arrives in
+; rect_copy_next with the flags of PASS_M A18 CTX, an unchecked one with Z from its count.
+.traps trap_
+
+rect_copy_words_next:
+    ADD A23 FOUR -> A23 CALL rect_copy_next
+rect_copy_words:
+    ADD A23 M6 -> M5 LOAD
+rect_copy_words_loop:
+    SUB A30 FOUR -> A30 FLAGS
+    PASS_L A23 M5 STORE IF Z JMP rect_copy_words_next
+    ADD A23 FOUR -> A23
+    ADD A23 M6 -> M5 LOAD JMP rect_copy_words_loop
+
+rect_copy_words_out_end:
+    PASS_M A18 CTX FLAGS
+    ADD A23 FOUR -> A23 CALL rect_copy_next
+rect_copy_words_out:
+    ADD A23 M6 -> M5 LOAD
+rect_copy_words_out_loop:
+    SUB A30 FOUR -> A30 FLAGS
+    PASS_L A23 M5 STORE IF Z JMP rect_copy_words_out_end
+    PASS_M A18 CTX FLAGS
+    ADD A23 FOUR -> A23 IF NZ JMP rect_refused
+    ADD A23 M6 -> M5 LOAD JMP rect_copy_words_out_loop
+
+rect_copy_words_in_end:
+    PASS_M A18 CTX FLAGS
+    ADD A23 FOUR -> A23 CALL rect_copy_next
+rect_copy_words_in:
+    ADD A23 M6 -> M5 LOAD
+rect_copy_words_in_loaded:
+    PASS_M A18 CTX FLAGS
+    SUB A30 FOUR -> A30 FLAGS IF NZ JMP rect_refused
+    PASS_L A23 M5 STORE IF Z JMP rect_copy_words_in_end
+    PASS_M A18 CTX FLAGS
+    ADD A23 FOUR -> A23 IF NZ JMP rect_refused
+    ADD A23 M6 -> M5 LOAD JMP rect_copy_words_in_loaded
+
+rect_copy_bytes_next:
+    ADD A23 ONE -> A23 CALL rect_copy_next
+rect_copy_bytes:
+    ADD A23 M6 -> M5 LOADB
+rect_copy_bytes_loop:
+    SUB A30 ONE -> A30 FLAGS
+    PASS_L A23 M5 STOREB IF Z JMP rect_copy_bytes_next
+    ADD A23 ONE -> A23
+    ADD A23 M6 -> M5 LOADB JMP rect_copy_bytes_loop
+
+rect_copy_bytes_out_end:
+    PASS_M A18 CTX FLAGS
+    ADD A23 ONE -> A23 CALL rect_copy_next
+rect_copy_bytes_out:
+    ADD A23 M6 -> M5 LOADB
+rect_copy_bytes_out_loop:
+    SUB A30 ONE -> A30 FLAGS
+    PASS_L A23 M5 STOREB IF Z JMP rect_copy_bytes_out_end
+    PASS_M A18 CTX FLAGS
+    ADD A23 ONE -> A23 IF NZ JMP rect_refused
+    ADD A23 M6 -> M5 LOADB JMP rect_copy_bytes_out_loop
+
+rect_copy_bytes_in_end:
+    PASS_M A18 CTX FLAGS
+    ADD A23 ONE -> A23 CALL rect_copy_next
+rect_copy_bytes_in:
+    ADD A23 M6 -> M5 LOADB
+rect_copy_bytes_in_loaded:
+    PASS_M A18 CTX FLAGS
+    SUB A30 ONE -> A30 FLAGS IF NZ JMP rect_refused
+    PASS_L A23 M5 STOREB IF Z JMP rect_copy_bytes_in_end
+    PASS_M A18 CTX FLAGS
+    ADD A23 ONE -> A23 IF NZ JMP rect_refused
+    ADD A23 M6 -> M5 LOADB JMP rect_copy_bytes_in_loaded
+
+.dispatch 0x184 rect_copy_words
+.dispatch 0x18c rect_copy_words_out
+.dispatch 0x194 rect_copy_words_in
+.dispatch 0x19c rect_copy_words_in
+.dispatch 0x181 rect_copy_bytes
+.dispatch 0x189 rect_copy_bytes_out
+.dispatch 0x191 rect_copy_bytes_in
+.dispatch 0x199 rect_copy_bytes_in

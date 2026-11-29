@@ -4,7 +4,7 @@
 ; Vector 6 has set Z from A13. Hardware has cleared IE, and NPC addresses the interrupted
 ; opcode, which is pushed as the return address.
 interrupt:
-    IF Z TRAP 10                        ; no handler set
+    PASS_M A0 ZERO -> A51 IF Z TRAP 10  ; no handler set. A rectangle resumes from its descriptor
     PASS_M A0 NPC -> RPUSH              ; a full return stack enters vector 4
     PASS_L A13 ZERO -> NPC NATIVE
 

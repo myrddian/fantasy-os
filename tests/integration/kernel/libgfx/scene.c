@@ -86,7 +86,12 @@ static int32_t display_copper(void)
     uint32_t frame = 0;
     OK(gfx_copper_begin(CONS32_GFX_COPPER_DISPLAY));
     CHECK(gfx_copper_move(768, CONS32_COPPER_RASTER_RGB(0), 0) == CONS32_DEVICE_INVALID);
-    CHECK(gfx_copper_move(0, 5, 0) == CONS32_DEVICE_INVALID);
+    /* Peripherals v11 adds targets 005-007 and 040-07F; 008-03F stay invalid. */
+    CHECK(gfx_copper_move(0, 8, 0) == CONS32_DEVICE_INVALID);
+    CHECK(gfx_copper_move(0, 0x3f, 0) == CONS32_DEVICE_INVALID);
+    CHECK(gfx_copper_move(0, CONS32_COPPER_GLYPH_CONTROL, 6) == CONS32_DEVICE_INVALID);
+    CHECK(gfx_copper_move(0, CONS32_COPPER_GLYPH_FONT, 0x1000) == CONS32_DEVICE_INVALID);
+    CHECK(gfx_copper_move(0, CONS32_COPPER_REGION(15, 3) + 1u, 0) == CONS32_DEVICE_INVALID);
     CHECK(gfx_copper_move(0, CONS32_COPPER_PRESENT_CONTROL, 4) == CONS32_DEVICE_INVALID);
     CHECK(gfx_copper_move(0, CONS32_COPPER_PRESENT_KEY, 256) == CONS32_DEVICE_INVALID);
     CHECK(gfx_copper_move(0, CONS32_COPPER_SCENE_RGB(17), 0xffabcdefu) == CONS32_DEVICE_INVALID);

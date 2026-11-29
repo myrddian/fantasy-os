@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define CONS32_ABI_VERSION UINT32_C(16)
+#define CONS32_ABI_VERSION UINT32_C(18)
 #define CONS32_CONTROL_WORDS UINT32_C(4096)
 #define CONS32_A_WORDS UINT32_C(256)
 #define CONS32_M_WORDS UINT32_C(16)
@@ -93,7 +93,11 @@ enum cons32_signal {
     CONS32_NATIVE_LENGTH,
     CONS32_NATIVE_OPERAND,
     CONS32_NATIVE_OPERAND_VALID,
-    CONS32_FAULT_PC
+    CONS32_FAULT_PC,
+    /* Host observation only (ABI v18): not architectural, not in snapshots, zeroed by reset. */
+    CONS32_IDLE_EDGES,
+    CONS32_IDLE_PREFETCH_EDGES,
+    CONS32_IDLE_EMPTY_EDGES
 };
 
 enum cons32_event { CONS32_IDLE, CONS32_ADVANCED, CONS32_RETIRED, CONS32_TRAPPED };

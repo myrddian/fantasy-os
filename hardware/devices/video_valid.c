@@ -39,6 +39,10 @@ static bool sprite_result_valid(uint32_t value)
 
 bool video_word_valid(enum video_word word, uint32_t value)
 {
+    if (word >= VIDEO_BLIT_QUEUE_BUFFER &&
+        word < VIDEO_BLIT_QUEUE_BUFFER + VIDEO_BLIT_QUEUE_BUFFER_WORDS) {
+        return true; /* Descriptor halves, checked against the fetch progress. */
+    }
     switch (word) {
     case VIDEO_RASTER:
     case VIDEO_FRONT:
@@ -70,6 +74,23 @@ bool video_word_valid(enum video_word word, uint32_t value)
         return sprite_result_valid(value);
     case VIDEO_SPRITE_SAMPLES:
         return value <= CONS32_SPRITE_BUDGET;
+    case VIDEO_GLYPH_CONTROL:
+    case VIDEO_DISPLAY_GLYPH_CONTROL:
+        return video_glyph_control_valid(value);
+    case VIDEO_BLIT_MODE:
+        return (value & ~VIDEO_BLIT_MODE_MASK) == 0;
+    case VIDEO_GLYPH_FONT:
+    case VIDEO_DISPLAY_GLYPH_FONT:
+        return value <= 0xfff;
+    case VIDEO_BLIT_QUEUE:
+    case VIDEO_BLIT_QUEUE_NEXT:
+        return value == 0 || video_blit_queue_address_valid(value);
+    case VIDEO_BLIT_QUEUE_CONTROL:
+        return value <= 1;
+    case VIDEO_BLIT_QUEUE_FETCH:
+        return value < VIDEO_BLIT_DESCRIPTOR_EDGES;
+    case VIDEO_BLIT_QUEUE_STATUS:
+        return video_blit_queue_status_valid(value);
     case VIDEO_BG0_SCROLL:
     case VIDEO_BG1_SCROLL:
     case VIDEO_BG1_PA:
@@ -86,6 +107,10 @@ bool video_word_valid(enum video_word word, uint32_t value)
     case VIDEO_DISPLAY_CLIP_SIZE:
     case VIDEO_FRAME:
     case VIDEO_PUBLISHED:
+    case VIDEO_GLYPH_ORIGIN:
+    case VIDEO_DISPLAY_GLYPH_ORIGIN:
+    case VIDEO_BLIT_END_XY:
+    case VIDEO_BLIT_QUEUE_BUFFER:
         return true;
     }
     return value == 0;
@@ -120,16 +145,37 @@ static bool private_surface_is_draw_page(enum video_surface surface, uint32_t fr
     }
 }
 
+/* An active line keeps its end points in the source offset and stride words, and its size is its
+ * extent: the whole draw page, or a raw rectangle that fits its region. */
+static bool active_line_valid(const VideoBlit *blit, uint32_t front)
+{
+    uint32_t width = video_blit_raster_width(blit->destination.surface);
+    if (blit->source.surface != VIDEO_SURFACE_NONE) {
+        return false;
+    }
+    if (width == 0) {
+        return video_blit_operand_fits(blit->destination, blit->width, blit->height);
+    }
+    return private_surface_is_draw_page(blit->destination.surface, front) &&
+           blit->destination.offset == 0 && blit->destination.stride == width &&
+           blit->width == width &&
+           blit->height == video_surface_region(blit->destination.surface).bytes / width;
+}
+
 static bool active_blit_valid(const uint8_t *state, uint32_t edges, uint32_t front)
 {
     uint32_t source = video_extension_read(state, VIDEO_BLIT_ACTIVE_SRC);
     uint32_t destination = video_extension_read(state, VIDEO_BLIT_ACTIVE_DST);
     uint32_t command = video_extension_read(state, VIDEO_BLIT_ACTIVE_COMMAND);
-    uint32_t operation = command & 3;
+    uint32_t operation = command & 7;
     if (source > VIDEO_SURFACE_SCRATCH || destination > VIDEO_SURFACE_SCRATCH ||
         destination == VIDEO_SURFACE_NONE || destination == VIDEO_SURFACE_640_DIRECT ||
         destination == VIDEO_SURFACE_1024_DIRECT || operation == 0 ||
-        (command & ~UINT32_C(0xff03))) {
+        operation > VIDEO_BLIT_LINE || (command & ~UINT32_C(0x7ff37))) {
+        return false;
+    }
+
+    if (operation != VIDEO_BLIT_EXPAND && (command >> 16) != 0) {
         return false;
     }
 
@@ -144,7 +190,14 @@ static bool active_blit_valid(const uint8_t *state, uint32_t edges, uint32_t fro
         .width = size & 0xffff,
         .height = size >> 16,
         .operation = (enum video_blit_operation)operation,
+        .mode = (command >> 4) & 3,
+        .source_shift = (command >> 16) & 7,
     };
+    if (operation == VIDEO_BLIT_LINE) {
+        blit.line_start = blit.source.offset;
+        blit.line_end = blit.source.stride;
+        return active_line_valid(&blit, front) && video_blit_cost(&blit) == edges;
+    }
     if (!private_surface_is_draw_page(blit.source.surface, front) ||
         !private_surface_is_draw_page(blit.destination.surface, front) ||
         !video_blit_operand_fits(blit.destination, blit.width, blit.height)) {
@@ -154,30 +207,46 @@ static bool active_blit_valid(const uint8_t *state, uint32_t edges, uint32_t fro
         if (source != VIDEO_SURFACE_NONE || blit.source.offset != 0 || blit.source.stride != 0) {
             return false;
         }
-    } else if (!video_blit_operand_fits(blit.source, blit.width, blit.height) ||
-               (blit.source.stride != blit.destination.stride && video_blit_overlap(&blit))) {
+    } else if (!video_blit_operand_fits(blit.source, video_blit_source_width(&blit), blit.height) ||
+               video_blit_overlap_refused(&blit)) {
         return false;
     }
     return video_blit_cost(&blit) == edges;
 }
 
-static bool blit_state_valid(const uint8_t *state, bool render_busy, uint32_t front)
+static bool active_words_zero(const uint8_t *state)
 {
-    uint32_t edges = video_extension_read(state, VIDEO_BLIT_EDGES);
-    uint32_t remaining = video_extension_read(state, VIDEO_BLIT_REMAINING);
-    if (video_extension_read(state, VIDEO_BLIT_RESULT) > VIDEO_BLIT_DESTINATION_SEALED ||
-        (edges != 0 && (edges < VIDEO_BLIT_MIN_EDGES || edges > VIDEO_BLIT_MAX_EDGES))) {
-        return false;
-    }
-    if (remaining != 0) {
-        return !render_busy && remaining <= edges && active_blit_valid(state, edges, front);
-    }
     for (uint32_t word = VIDEO_BLIT_ACTIVE_SRC; word <= VIDEO_BLIT_ACTIVE_COMMAND; word++) {
         if (video_extension_read(state, (enum video_extension_word)word) != 0) {
             return false;
         }
     }
     return true;
+}
+
+/* A queue entry's BLIT_EDGES includes its descriptor fetch, which is over before the operation
+ * counts down, and an empty entry retires on its admission edge (peripherals v11). */
+static bool blit_state_valid(const uint8_t *state, bool render_busy, uint32_t front)
+{
+    const uint32_t fetch = VIDEO_BLIT_DESCRIPTOR_EDGES;
+    uint32_t edges = video_extension_read(state, VIDEO_BLIT_EDGES);
+    uint32_t remaining = video_extension_read(state, VIDEO_BLIT_REMAINING);
+    bool queued = (video_read(state, VIDEO_BLIT_QUEUE_STATUS) & 1) != 0;
+    if (video_extension_read(state, VIDEO_BLIT_RESULT) > VIDEO_BLIT_DESTINATION_SEALED ||
+        (edges != 0 && (edges < VIDEO_BLIT_MIN_EDGES || edges > VIDEO_BLIT_MAX_EDGES + fetch))) {
+        return false;
+    }
+    if (remaining == 0) {
+        return active_words_zero(state);
+    }
+    if (render_busy || remaining > edges) {
+        return false;
+    }
+    if (!queued) {
+        return active_blit_valid(state, edges, front);
+    }
+    return edges > fetch && remaining <= edges - fetch &&
+           active_blit_valid(state, edges - fetch, front);
 }
 
 static bool extension_valid(const uint8_t *state, bool render_busy)
@@ -208,5 +277,5 @@ uint32_t video_valid(const uint8_t *state)
     bool countdown_valid =
         busy ? remaining != 0 && remaining <= video_read(state, VIDEO_RENDER_EDGES)
              : remaining == 0;
-    return countdown_valid && extension_valid(state, busy);
+    return countdown_valid && extension_valid(state, busy) && video_blit_queue_valid(state);
 }

@@ -59,3 +59,5 @@ checks the reply for its low byte before issuing the high byte. A low-byte refus
 operation. If the low byte succeeds and the high byte refuses, the low-byte write persists
 in either strict mode. Each byte independently resolves mapping and ownership on its
 response edge.
+
+Superseded by [bus memory v7](memory-v7.md), which maps the glyph map and glyph RAM in the graphics window.

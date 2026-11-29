@@ -4,11 +4,14 @@ import "core:encoding/endian"
 import "core:fmt"
 import cpu "cons32:simulator/bindings"
 
-// Snapshot v13 (spec/snapshots/format-v13.md): the header, RAM size, CPU block v5, RAM, ROM and
-// the device payload with its 32 MiB medium.
-SNAPSHOT_HEADER :: "C32S\x0d\x00\x00\x00"
+// Snapshot v15 (spec/snapshots/format-v15.md): the header, RAM size, CPU block v5, RAM, ROM and
+// the device payload with its 32 MiB medium, the glyph plane, Blitter v2 and the raster regions.
+SNAPSHOT_HEADER :: "C32S\x0f\x00\x00\x00"
+// Byte 4 of the header is the version. Readers accept v12 to v15.
 @(private = "file")
-SNAPSHOT_V12_HEADER :: "C32S\x0c\x00\x00\x00"
+SNAPSHOT_VERSION :: 15
+@(private = "file")
+SNAPSHOT_OLDEST :: 12
 SNAPSHOT_CPU_PROFILE_WORD :: 41
 SNAPSHOT_CPU_START :: len(SNAPSHOT_HEADER) + 4
 SNAPSHOT_CPU_END :: SNAPSHOT_CPU_START + 8 * cpu.CPU_SNAPSHOT_WORDS
@@ -26,7 +29,9 @@ DEVICE_RAM_SIZE :: cpu.REGISTER_OFFSET + 4 * 24
 Snapshot_Layout :: struct {
 	ram_bytes:                  u32,
 	cpu_start, ram_start, size: int,
-	legacy:                     bool,
+	// v12 has the v12 CPU block. Versions before v15 have a shorter device payload.
+	version:                    u8,
+	legacy_cpu:                 bool,
 }
 
 // The snapshot size for this machine's RAM.
@@ -54,8 +59,8 @@ save_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	return true
 }
 
-// Restores a v12 or v13 snapshot of the machine's RAM size. A rejected snapshot leaves the machine
-// unchanged.
+// Restores a v12, v13, v14 or v15 snapshot of the machine's RAM size. A rejected snapshot leaves the
+// machine unchanged.
 restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	layout, ok := snapshot_layout(data)
 	if !ok || layout.ram_bytes != machine.ram_bytes || len(data) != layout.size {
@@ -63,6 +68,15 @@ restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	}
 	ram_end := layout.ram_start + int(layout.ram_bytes)
 	devices := data[ram_end + cpu.ROM_BYTES:]
+	converted: []byte
+	defer delete(converted)
+	if layout.version < SNAPSHOT_VERSION {
+		converted, ok = legacy_device_payload(devices, layout.version)
+		if !ok {
+			return false
+		}
+		devices = converted
+	}
 	if !payload_valid(devices, layout) {
 		return false
 	}
@@ -72,7 +86,7 @@ restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 		offset := layout.cpu_start + index * 8
 		word, _ = endian.get_u64(data[offset:offset + 8], .Little)
 	}
-	if layout.legacy && !legacy_cpu_block(words[:]) {
+	if layout.legacy_cpu && !legacy_cpu_block(words[:]) {
 		return false
 	}
 	if cpu.cons32_cpu_restore(machine.cpu_state, &words[0]) == 0 {
@@ -82,20 +96,6 @@ restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	copy(machine.rom, data[ram_end:ram_end + cpu.ROM_BYTES])
 	copy(machine.devices, devices)
 	machine.profile = {}
-	return true
-}
-
-@(private = "file")
-legacy_cpu_block :: proc(words: []u64) -> bool {
-	// Phase is word zero, MIR is word seven, and the control store ends the block.
-	if words[0] == u64(cpu.Phase.Interrupt_Wait) || words[7] >> 60 > 7 {
-		return false
-	}
-	for word in words[len(words) - 4096:] {
-		if word >> 60 > 7 {
-			return false
-		}
-	}
 	return true
 }
 
@@ -119,20 +119,23 @@ snapshot_layout :: proc(data: []byte) -> (Snapshot_Layout, bool) {
 	if len(data) < SNAPSHOT_CPU_START {
 		return {}, false
 	}
-	header := string(data[:len(SNAPSHOT_HEADER)])
-	if header != SNAPSHOT_HEADER && header != SNAPSHOT_V12_HEADER {
+	version := data[4]
+	if string(data[:4]) != SNAPSHOT_HEADER[:4] || string(data[5:8]) != SNAPSHOT_HEADER[5:8] ||
+	   version < SNAPSHOT_OLDEST || version > SNAPSHOT_VERSION {
 		return {}, false
 	}
 	ram_bytes, _ := endian.get_u32(data[len(SNAPSHOT_HEADER):SNAPSHOT_CPU_START], .Little)
 	if !ram_size_valid(ram_bytes) {
 		return {}, false
 	}
+	device_bytes := legacy_device_bytes(version)
 	return {
 		ram_bytes = ram_bytes,
 		cpu_start = SNAPSHOT_CPU_START,
 		ram_start = SNAPSHOT_CPU_END,
-		size = SNAPSHOT_CPU_END + int(ram_bytes) + cpu.ROM_BYTES + cpu.DEVICE_BYTES,
-		legacy = header == SNAPSHOT_V12_HEADER,
+		size = SNAPSHOT_CPU_END + int(ram_bytes) + cpu.ROM_BYTES + device_bytes,
+		version = version,
+		legacy_cpu = version == SNAPSHOT_OLDEST,
 	}, true
 }
 

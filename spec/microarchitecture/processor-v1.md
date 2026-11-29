@@ -147,6 +147,8 @@ The edge count for a microword counts from the edge on which it entered the MIR 
 
 The observe API reports (ABI v6: also `IE` and the IRQ sample; ABI v7: also the fault-address latch and `FAULT_VECTOR`) the micro-PC, phase, flags, clocks, fault, MIR word, A and M operands, dispatch index, return depth, NPC, IR, DSP, RSP, TOS, stack-buffer depth and prefetch-queue depth. Snapshot format v5 stores the CPU block (CPU block v3), including the stack buffer and prefetch queue. No v0 microcode image or snapshot runs on v1.
 
+ABI v18 adds host-only bus-idle counters to the observe API ([ABI v18](../abi/c-odin-v18.md)): the edges that present no transaction and latch none for the MIR, split into those on which step 5 latches a prefetch and those on which nothing latches. They observe the bus unit and change no timing. They are not architectural state, and no hardware build needs them.
+
 ## Interrupt input (ABI v6)
 
 This amendment, marked ABI v6, is additive. It follows [ADR 0010](../../docs/adr/0010-phase5a-platform-and-compiler.md). With `IE` clear, or the IRQ sample clear, the CPU behaves exactly as above, so every v5 microprogram and timing is unchanged. It adds no pipeline stage, no stall and no bus signal.

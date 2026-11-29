@@ -1,7 +1,7 @@
 #include "cpu_state.h"
 
+#include "bus_idle.h"
 #include "fetch.h"
-#include "sequencer.h"
 
 uint32_t cons32_cpu_abi_version(void)
 {
@@ -38,6 +38,7 @@ void cons32_cpu_reset(void *state)
     cpu->stack = (StackState){0};
     cpu->fetch = (FetchState){0};
     cpu->bus = (BusState){0};
+    cpu->idle = (BusIdleCounters){0};
 }
 
 uint32_t cons32_cpu_load_program_profile(void *state, const uint64_t *control,
@@ -181,13 +182,16 @@ uint64_t cons32_cpu_observe(const void *state, uint32_t signal)
     case CONS32_NATIVE_OPERAND: return cpu->fetch.operand;
     case CONS32_NATIVE_OPERAND_VALID: return cpu->fetch.operand_valid;
     case CONS32_FAULT_PC: return exec->fault_pc;
+    case CONS32_IDLE_EDGES: return cpu->idle.prefetch + cpu->idle.empty;
+    case CONS32_IDLE_PREFETCH_EDGES: return cpu->idle.prefetch;
+    case CONS32_IDLE_EMPTY_EDGES: return cpu->idle.empty;
     default: return 0;
     }
 }
 
 uint32_t cons32_cpu_tick_bus(void *state, uint64_t response)
 {
-    return cons32_sequencer_edge(state, response);
+    return bus_idle_edge(state, response);
 }
 
 void cons32_cpu_set_irq(void *state, uint32_t level)

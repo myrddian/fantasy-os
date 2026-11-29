@@ -35,7 +35,7 @@ Item :: struct {
 	maximum: u32,
 }
 
-TOOL_COUNT :: 11 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT + KERNEL_TOOL_COUNT + PROFILE_TOOL_COUNT
+TOOL_COUNT :: 11 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT + KERNEL_TOOL_COUNT + PROFILE_TOOL_COUNT + GLYPH_TOOL_COUNT
 
 list_tools :: proc(call: Reply, desktop: bool) -> bool {
 	empty := Schema{type = "object", properties = make(map[string]Property)}
@@ -69,7 +69,7 @@ list_tools :: proc(call: Reply, desktop: bool) -> bool {
 		{"machine_reset", "Restore the boot microprogram and reset the CPU and volatile devices.", empty},
 		{"cpu_inspect", "Read CPU state, flags, 16 words of each scratchpad and native stack state.", empty},
 		{"run_clocks", "Run up to the requested number of clock edges, stopping at halt or fault.", clocks},
-		{"step_microinstruction", "Run through one microinstruction retirement, halt or fault.", empty},
+		{"step_microinstruction", "Run through one microinstruction retirement, halt or fault, waits included.", empty},
 		{"input_push", "Queue one guest input event word at the current edge.", word},
 		{"mailbox_send", "Place one word in the guest's inbound mailbox.", word},
 		{"mailbox_receive", "Consume one word from the guest's outbound mailbox.", empty},
@@ -87,7 +87,9 @@ list_tools :: proc(call: Reply, desktop: bool) -> bool {
 	kernel := kernel_tools()
 	copy(tools[len(base) + len(extra) + len(sound):], kernel[:])
 	profile := profile_tools(empty)
-	copy(tools[TOOL_COUNT - len(profile):], profile[:])
+	glyph := glyph_tools()
+	copy(tools[TOOL_COUNT - len(glyph) - len(profile):], profile[:])
+	copy(tools[TOOL_COUNT - len(glyph):], glyph[:])
 	if desktop {
 		return list_desktop_tools(call, tools[:], empty)
 	}
@@ -127,6 +129,8 @@ call_tool :: proc(server: ^Server, call: Reply, params: json.Object) -> bool {
 		return console_type(system, call, arguments)
 	case "video_inspect":
 		return video_inspect(system, call, arguments)
+	case "glyph_read":
+		return glyph_read(system, call, arguments)
 	case "sound_inspect":
 		return sound_inspect(system, call, arguments)
 	case "sound_measure":
@@ -159,7 +163,7 @@ call_tool :: proc(server: ^Server, call: Reply, params: json.Object) -> bool {
 		case "cpu_inspect":
 			return cpu_inspect(system, call)
 		case "step_microinstruction":
-			return run_result(call, machine.step_micro(system))
+			return run_result(call, machine.step_microinstruction(system))
 		case "console_read":
 			return console_read(system, call)
 		case "mailbox_receive":

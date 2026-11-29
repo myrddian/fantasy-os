@@ -24,6 +24,7 @@ uint64_t video_graphics_release(uint8_t *state, uint32_t value)
     video_extension_write(state, VIDEO_DISPLAY_COPPER_SELECT, 0);
     video_extension_write(state, VIDEO_BUFFER_REQUESTED, 0);
     video_extension_write(state, VIDEO_BUFFER_PENDING, 0);
+    video_blit_queue_release(state);
     return CONS32_BUS_READY;
 }
 

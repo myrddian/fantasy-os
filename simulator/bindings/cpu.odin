@@ -106,6 +106,11 @@ Machine_Bus_Report :: struct {
 	address, data, lanes, waited, source, reply_low, reply_high: u32,
 }
 
+// cons32_machine_run_watched (ABI v19): host observation only.
+WATCH_MAX_BREAKPOINTS :: 64
+Watch_Result :: enum u32 {Clocks, Retired, Samples, Hit}
+WATCH_RESULT_WORDS :: len(Watch_Result)
+
 Fault :: enum u32 {
 	None, Bad_Instruction, PC_Overflow, Dispatch_Overflow, Dispatch_Missing,
 	Return_Overflow, Return_Underflow, Memory_Error, Micro_Trap,
@@ -131,6 +136,11 @@ foreign cons32 {
 	cons32_machine_seq_overlap :: proc "c" (state: rawptr, address, bytes: u32) -> u32 ---
 	cons32_machine_state_valid :: proc "c" (state: rawptr, devices: ^u8, ram_bytes: u32) -> u32 ---
 	cons32_machine_seq_reset :: proc "c" (state: rawptr, devices: ^u8) ---
+	cons32_machine_run_watched :: proc "c" (
+		state: rawptr, ram, rom: ^u8, ram_bytes: u32, devices: ^u8, budget, stop_at_terminal: u32,
+		breakpoints: ^u32, breakpoint_count, sample_period: u32, sample_countdown, samples: ^u32,
+		sample_capacity: u32, results: ^[WATCH_RESULT_WORDS]u32,
+	) -> Event ---
 	cons32_machine_vblank_clocks :: proc "c" (devices: ^u8, count: u32) -> u64 ---
 	cons32_cpu_bus_request   :: proc "c" (state: rawptr, address, data, lanes, waited: ^u32) -> Bus_Command ---
 	cons32_memory_cycle      :: proc "c" (ram, rom: ^u8, ram_bytes: u32, command: Bus_Command,

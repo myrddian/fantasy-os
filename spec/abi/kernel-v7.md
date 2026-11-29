@@ -2,8 +2,9 @@
 
 Kernel ABI v7 appends a task-owned interface to the four sequencer channels of
 [peripherals v12](../devices/mmio-v12.md). It extends [kernel v6](kernel-v6.md)
-without changing its shim addresses, info block or task record. Append the
-following export names in table order after the last built-in v6 export.
+without changing its shim addresses, info block or task record. The original
+sequencer exports follow the built-in v6 exports in the order shown.
+The later `SeqStopStatus` export follows the existing pipeline exports.
 Portable libraries discover optional shims with the existing SymLookup and call
 them indirectly through the returned addresses. A missing required shim makes
 the sequencer unavailable. Optional paths on older kernels use no hard imports

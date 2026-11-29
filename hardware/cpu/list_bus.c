@@ -78,7 +78,7 @@ static void complete_list(Cpu *cpu, uint64_t reply, uint32_t ram_bytes, uint8_t 
     cpu->list_bus.waited = 0;
 }
 
-static bool terminal(const Cpu *cpu)
+static bool cpu_terminal(const Cpu *cpu)
 {
     return cpu->exec.phase == CONS32_HALTED || cpu->exec.phase == CONS32_FAULTED;
 }
@@ -128,7 +128,7 @@ uint32_t list_bus_edge(Cpu *cpu, uint64_t reply, uint32_t ram_bytes, bool presen
 
     /* If a list beat finished, a surviving parked CPU transaction already owns the port
      * again. Only a newly certified lock reply can park it for another list beat. */
-    if (!terminal(cpu) && !list_bus_occupied(cpu)) {
+    if (!cpu_terminal(cpu) && !list_bus_occupied(cpu)) {
         grant_list(cpu, can_park, presented, found ? &priority : NULL, pcm, devices);
     }
     return event;

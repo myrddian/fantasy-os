@@ -187,7 +187,8 @@ exec 3>"$scratch/in" 4<"$scratch/out"
 id=0
 request initialize '{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"lisp-compiler-test","version":"1"}}'
 printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}' >&3
-run 45000000
+run 50000000
+run 10000000
 if [ "$mode" = cache ]; then
     type_text 'run lisp'
     await_prompt 6 'LISP>'
@@ -208,7 +209,7 @@ if [ "$mode" = cache ]; then
     echo 'Lisp compiler: packaged cache launched the native REPL and compiled the probe'
     exit 0
 elif [ "$mode" = seed ] || [ "$mode" = language-seed ]; then
-    type_text 'run lisp --no-debugger /LISP/CONTROL.LSP /LISP/COMPILER.LSP'
+    type_text 'run lisp --no-debugger --repl /LISP/CONTROL.LSP /LISP/COMPILER.LSP'
     await_prompt 10 'LISP>'
 else
     type_text 'run lisp'

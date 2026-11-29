@@ -1,0 +1,6 @@
+usage: search [-i] [-m] ROOT PATTERN [OFFSET]
+
+Search files below ROOT for a literal substring and print the path, line
+number and FAT file version of each match. -i ignores ASCII case. Files
+with NUL bytes are skipped. A page holds up to four results. Pass the next
+offset to continue. -m writes tab-separated records for tools.

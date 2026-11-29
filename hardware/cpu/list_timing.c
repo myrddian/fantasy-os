@@ -28,7 +28,7 @@ static uint64_t eligible_delay(const ListChannel *channel, const ListDeviceView 
     return sample_delay > TIMED_SERVICE_EDGES ? sample_delay - TIMED_SERVICE_EDGES : 0;
 }
 
-static bool overlaps(const ListEngine *engine, uint64_t edge)
+static bool timing_overlaps(const ListEngine *engine, uint64_t edge)
 {
     if (engine->timed_channel != 0) {
         return true;
@@ -60,7 +60,7 @@ void list_timing_arm(ListEngine *engine, uint32_t index, const ListDeviceView *n
         return;
     }
     uint64_t edge = now->clocks + delay;
-    if (overlaps(engine, edge)) {
+    if (timing_overlaps(engine, edge)) {
         list_terminal(engine, index, LIST_ERROR, LIST_OVERLAP, 0);
         return;
     }

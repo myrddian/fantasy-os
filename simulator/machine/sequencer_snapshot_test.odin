@@ -117,7 +117,7 @@ batch_disk_to_completion :: proc(system: ^Machine) -> bool {
 verify_disk_snapshot_rejection :: proc(t: ^testing.T, system: ^Machine, snapshot: []byte) {
 	testing.expect_value(t, write_memory(system, DISK_DEST, {0xabcdef98}, 4), Debug_Error.None)
 	testing.expect(t, load_rom(system, {0x7e}))
-	profile_start(system)
+	profile_start(system, {mode = .Exact})
 	before := inspect(system)
 	// Each of the physically latched request's address, data, lanes, phase and generation.
 	for word in ([?]int{8, 9, 10, 12, 14, 16 + 43}) {
@@ -206,7 +206,7 @@ sequencer_snapshot_cooldown_round_trips_only_reachable_wrap_distances :: proc(t:
 	testing.expect_value(t, inspect(&fork).clocks, NOW)
 	testing.expect_value(t, write_memory(&fork, DISK_DEST, {0xabcdef98}, 4), Debug_Error.None)
 	testing.expect(t, load_rom(&fork, {0x7e}))
-	profile_start(&fork)
+	profile_start(&fork, {mode = .Exact})
 	before := inspect(&fork)
 	for edge in ([3]u64{NOW - 16, MAX_DELAY - 3, 0x7ffffffffffffffc}) {
 		endian.put_u64(snapshot[COOLDOWN_WORD:][:8], .Little, edge)

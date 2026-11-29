@@ -116,7 +116,7 @@ request tools/list '{}'
 expect '[.result.tools[].name] | (index("console_read") != null) and (index("machine_pause") != null) and
     (index("video_inspect") != null) and (index("sequencer_state") != null) and (index("profile_start") != null) and
     (index("machine_reset") == null) and (index("sound_measure") == null)'
-wait_console '.result.structuredContent.lines | .[0] == "CONS-32 kernel 2" and any(. == "/>")'
+wait_console '.result.structuredContent.lines | any(.[]; startswith("CONS-32 kernel 0.1.0+")) and any(. == "/>")'
 tool task_list
 expect '.result.structuredContent.tasks | any(.name == "SHELL")'
 tool machine_reset
@@ -136,7 +136,7 @@ tool sequencer_state '{}'
 test "$seq_state_before" = "$(jq -cS '.result.structuredContent' "$scratch/reply")"
 tool machine_status
 expect ".result.structuredContent | .paused and .clocks == $paused_clock"
-tool profile_start
+tool profile_start '{"mode":"exact"}'
 expect ".result.structuredContent | .active and .start_clock == $paused_clock and .dispatches == 0"
 tool step_native
 expect ".result.structuredContent | .paused and .clocks > $paused_clock"

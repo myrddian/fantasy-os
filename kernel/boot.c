@@ -28,6 +28,8 @@ static void mount(void)
         Print("disk: not mounted, error %d: %s\n", result, problem);
     } else if (result != 0) {
         Print("disk: not mounted, error %d\n", result);
+    } else {
+        Print("boot: FAT-simple mounted (%u sectors)\n", fat_geometry.sectors);
     }
 }
 
@@ -36,19 +38,26 @@ static void mount(void)
  * and ends with exit code 0 if it returns. */
 static void boot(void)
 {
+    KMemInfo memory;
+
     memory_heap_init();
-    /* No console output before task_init: the console calls read the running task's console
-     * (vcon_caller), and the scheduler has its idle task only from then on. */
+    memory_pool_init();
     vcon_init();
     vcon_screen_init();
     console_palette_init();
-    memory_pool_init();
     task_init();
+    Print("CONS-32 kernel %s\n", KernelRelease());
+    Print("boot: memory and tasks ready (%u MiB RAM)\n", RAM_END >> 20);
+    MemInfo(&memory);
+    Print("boot: page pool %u KiB, kernel heap %u KiB\n",
+          memory.pool_pages_total * (PAGE_SIZE / 1024u), memory.heap_bytes_total / 1024u);
     symbols_init();
     info_init();
     trap_init();
-    Print("CONS-32 kernel %u\n", KERNEL_VERSION);
+    Print("boot: %u kernel exports, debugger info and traps ready\n", symbols_count());
+    Print("boot: mounting FAT-simple disk\n");
     mount();
+    Print("boot: starting scheduler and console input\n");
     input_init();
     sched_start();
     if (task_spawn(&KernelMain, "kernel", TASK_SYSTEM, 0) < 0) {

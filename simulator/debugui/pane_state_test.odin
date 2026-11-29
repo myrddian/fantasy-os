@@ -5,6 +5,27 @@ import "core:testing"
 import "cons32:simulator/debugview"
 import "cons32:simulator/machine"
 
+@(test)
+disassembly_can_show_export_and_elf_details :: proc(t: ^testing.T) {
+	b: Bench
+	defer bench_close(&b)
+	if !bench_open(t, &b, "build/kernel.c32n", with_disk = true) {
+		return
+	}
+	if !testing.expect_value(t, machine.load_kernel_object(&b.system, "build/kernel.o"), machine.Object_Error.None) {
+		return
+	}
+	debugview.advance(&b.view, BOOT_CLOCKS)
+	expect_contains(t, execute(&b.view, b.ui, "sym @TaskRun"), "symbol details at ")
+	bench_frame(&b)
+	code := pane_text(&b, .Disassembly)
+	expect_contains(t, code[0], "TaskRun+0  Function")
+	expect_contains(t, code[1], "shim ")
+	expect_prefix(t, code[2], "  ELF .text+")
+	testing.expect_value(t, execute(&b.view, b.ui, "sym off"), "symbol details hidden")
+	testing.expect(t, !b.ui.code.symbol_details)
+}
+
 // Each pane's drawn text in the states of Review Focus 2: a running kernel, a paused bare
 // program, a halted and a faulted machine, the PC on data and an invalid info block.
 
@@ -118,13 +139,16 @@ panes_on_a_running_kernel :: proc(t: ^testing.T) {
 		return
 	}
 	testing.expect_value(t, debugview.advance(&b.view, BOOT_CLOCKS), debugview.Stop.Budget)
-	// The booted kernel idles in WAITIRQ but wakes for each timer tick, so a fixed clock can land
-	// inside a tick. Run on in short steps until it is parked again.
-	for _ in 0 ..< 100 {
+	// Boot can still be loading the shell. Afterward, timer ticks can briefly wake the idle task.
+	// Wait for the parked state rather than sampling a fixed clock.
+	for _ in 0 ..< 1_000 {
 		if machine.inspect(&b.system).phase == .Interrupt_Wait {
 			break
 		}
 		debugview.advance(&b.view, 10_000)
+	}
+	if !testing.expect(t, machine.inspect(&b.system).phase == .Interrupt_Wait) {
+		return
 	}
 	bench_frame(&b)
 

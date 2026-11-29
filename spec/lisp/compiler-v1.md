@@ -115,3 +115,20 @@ explicit guest self-rebuild still runs both passes independently.
 The explicit `--seed` command starts the bootstrap interpreter. In the native session,
 `:compile /path.lsp` stages and installs a definition file and `:load /path.lsp` reads and
 evaluates each top-level form using the published compiler for definitions.
+
+## Compiled programs
+
+`run lisp SOURCE [ARG...]` and `run FILE.LSP [ARG...]` use the compiler to build a complete
+native C32M program before calling its entry. The compiler wraps top-level forms in an entry
+function and stages direct macro and special declarations for expansion. Runtime definitions
+are published when their forms execute. A failed compilation does not run the entry. The
+explicit `--batch` workbench mode continues to evaluate forms in sequence and report the first
+failure and its source location.
+
+The guest keeps an expendable program cache under `/LISP/RUN`. A cache slot is selected by the
+ASCII case-folded absolute source path. A record contains eight little-endian u32 words followed
+by the C32M module. The words are the magic `C32P`, version 1, the source FAT stamp, the FAT stamps
+of `COMP.B2`, `PRE.B2` and `COND.B2`, the module byte count, and an FNV-1a checksum of the module
+bytes. A mismatched version, invalid record or unsupported module triggers recompilation. The
+guest writes the complete record through the filesystem. If the cache cannot be written, the
+freshly compiled module still runs.

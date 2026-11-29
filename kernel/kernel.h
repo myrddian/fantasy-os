@@ -62,6 +62,7 @@ enum {
 /* The records MCP reads (spec/abi/kernel-v2.md#records). */
 #define INFO_MAGIC_WORD 0x4B323343u /* "C32K" as little-endian bytes */
 #define TASK_CAPACITY 64u
+#define TASK_WAIT_NONE (-1)
 #if __CONS32_PROFILE__
 #define CRASH_RECORD_VERSION 2u
 #define CRASH_REFUSAL_CAUSE 32u
@@ -101,7 +102,10 @@ enum {
     INFO_POOL_END,
     INFO_RAM_SIZE,
     INFO_SHIM_BLOCK,
-    INFO_CRASH_VERSION
+    INFO_CRASH_VERSION,
+    INFO_WORKSPACE,
+    INFO_FS_ACTIVE,
+    INFO_WORKSPACE_VERSION
 };
 
 /* One export: a name and the function its shim jumps to. */
@@ -162,6 +166,8 @@ typedef struct Task {
     char *no_args;          /* the one-NULL argv TaskArgv gives a task that is no program */
     struct VConsole *vcon;  /* the console it writes, its starter's (vcon.h), never NULL */
     int32_t children;       /* the console ConChildren picked for the tasks it starts, 0 for its own */
+    struct TaskPipe *pipe_input, *pipe_output;
+    bool pipe_suspended;
 } Task;
 
 /* What TaskRunWith gives a program task: its path, which becomes argv[0], and its arguments,
@@ -172,6 +178,7 @@ typedef struct TaskArgs {
     uint32_t path_length; /* without the NUL */
     uint32_t args_length; /* without the NUL, 0 for none */
     uint32_t argc;
+    bool packed;
 } TaskArgs;
 
 /* exports.c */
@@ -182,6 +189,16 @@ extern const uint32_t kernel_export_count;
 void info_invalidate(void);
 void info_init(void);
 void info_set(uint32_t field, uint32_t value);
+bool workspace_init(void);
+bool workspace_pending(void);
+void workspace_service(void);
+void task_wait_session(int32_t id);
+void task_serve_workspace(void);
+void task_wake_session(void);
+bool workspace_run_worker(int32_t id);
+int32_t task_wait_timed(int32_t id, uint32_t timeout_ms, bool *timed_out);
+int32_t task_run_packed(const char *path, const char *args, uint32_t length);
+int32_t args_measure_packed(TaskArgs *out, const char *path, const char *args, uint32_t length);
 
 /* console.c: the console exports, which write the caller's console (vcon.h). */
 void console_palette_init(void);

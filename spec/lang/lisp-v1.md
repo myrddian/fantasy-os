@@ -72,6 +72,50 @@ published function cell. A function object already captured and an activation al
 keep their definition. Failed compilation signals a condition and preserves the earlier binding. When a compiled
 form evaluates a nested definition, it publishes the resulting closure at that point.
 
+## Running programs
+
+`run lisp SOURCE [ARG...]` compiles the file and runs it in a fresh native world as a guest task.
+The shell also accepts `FILE.LSP [ARG...]` or `run FILE.LSP [ARG...]` for this mode. `*ARGV*` is a special
+variable whose initial value is a list of the supplied source path followed by the
+arguments, all as strings. File paths are resolved in the task's current directory.
+`lisp -- SOURCE [ARG...]` ends option parsing before the source path.
+
+The native module is compiled before program forms execute. Subsequent invocations reuse a
+valid module for the current source and toolchain versions. Top-level macro definitions are
+available for compile-time expansion. Program entry runs top-level forms in source order
+with the normal scheduler. A foreground
+program can read the console with `(read)` and use Lisp worker processes. Evaluation
+does not echo values or enter the debugger. The task exits 0 when evaluation completes,
+or prints an error and exits 1 at the first unhandled error. `run lisp` with no source
+starts the interactive world. `run lisp --repl SOURCE...` loads startup sources into a
+bootstrap REPL, and `--seed` and `--bootstrap` retain their compiler boot behavior.
+
+## Workbench commands
+
+At the REPL, `:describe NAME` prints the symbol's kind, implementation, and argument
+information when the runtime has it. `:find-definition NAME` prints the absolute FAT path,
+1-based line and Unicode scalar column, and FAT change stamp of a direct top-level `DEFUN`
+or `DEFMACRO` loaded from source in this session. `:describe` also prints that location and
+any leading documentation string from that definition's source. A location is current when
+the disk entry still has the loaded stamp and stale otherwise. Republishing a definition
+without an attributable source clears the old location. Built-ins, cached modules, and
+restored bands may lack locations. Location records are session data.
+
+From the guest shell, `run lisp --batch SOURCE [REPORT]` starts a fresh native world and
+evaluates a UTF-8 source file of up to 64 KiB in order. It stops at the first read error or
+unhandled evaluation error without entering the debugger. Source evaluation cannot block
+waiting for input or another process. On success it prints the primary value of the last
+form, or `NIL` for an empty file. Its `*ARGV*` contains only the source path. It exits 0 for
+success and 1 for failure.
+
+If given, `REPORT` names a separate guest file which receives UTF-8 JSON. Schema 1 includes
+`schema`, `ok`, `source` (absolute path), `sourceVersion` (the FAT stamp or `null` if the source
+could not be loaded), and `forms` (the number of completed forms). A successful report has
+`result` as printed Lisp. A failure has `stage` (`startup`, `file`, `read`, or `eval`), `error`,
+and `line` and `column` when a form was located. Result and error text are previews of up to
+512 UTF-8 bytes. `truncated` indicates that the byte limit was reached. Failure to write the
+report also exits 1. A report under `/WORK` is available through the guest workspace bridge.
+
 ## Macros and structures
 
 `DEFMACRO` receives unevaluated operands. Its initial lambda-list subset supports required,

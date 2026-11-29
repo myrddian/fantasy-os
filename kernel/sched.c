@@ -212,6 +212,9 @@ static void tick(void)
     ticks++;
     info_set(INFO_TICKS, ticks);
     queue_wake(ticks);
+    if (workspace_pending()) {
+        task_wake_session();
+    }
 #if __CONS32_PROFILE__
     if (seq_available()) {
         seq_tick(ticks * MS_PER_TICK);

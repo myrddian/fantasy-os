@@ -1,7 +1,6 @@
 #include "stack.h"
 #include "bus_unit.h"
 
-#include <string.h>
 
 #define WORD_BYTES UINT32_C(4)
 #define FULL_LANES UINT32_C(0xf)
@@ -167,11 +166,17 @@ uint32_t stack_read(const Cpu *cpu, uint32_t depth_of_entry)
     return cpu->stack.entries[depth_of_entry - 1];
 }
 
+/* Word loops rather than memmove and memset: the buffer usually holds a few entries, and the
+ * library calls cost more than the copy on the per-edge path. */
 static void drop(StackState *stack, uint32_t entries)
 {
     uint32_t remaining = stack->count - entries;
-    memmove(stack->entries, stack->entries + entries, remaining * sizeof(stack->entries[0]));
-    memset(stack->entries + remaining, 0, entries * sizeof(stack->entries[0]));
+    for (uint32_t index = 0; index < remaining; index++) {
+        stack->entries[index] = stack->entries[index + entries];
+    }
+    for (uint32_t index = remaining; index < stack->count; index++) {
+        stack->entries[index] = 0;
+    }
     stack->count = remaining;
 }
 

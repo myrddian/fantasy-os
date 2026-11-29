@@ -14,7 +14,6 @@ fixture=tests/integration/kernel/snd-music
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
-BOOT_CLOCKS=45000000
 STEP_CLOCKS=30000000
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"libsnd-music","version":"1"}}}

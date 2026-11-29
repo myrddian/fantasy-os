@@ -104,7 +104,7 @@ restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	copy(machine.ram, data[layout.ram_start:ram_end])
 	copy(machine.rom, data[ram_end:ram_end + cpu.ROM_BYTES])
 	copy(machine.devices, devices)
-	machine.profile = {}
+	profile_clear(machine)
 	return true
 }
 

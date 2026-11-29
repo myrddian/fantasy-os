@@ -89,8 +89,9 @@ expect_device() {
 
 run_lisp() {
     advance 50000000
+    advance 10000000
     if [ "$mode" = native ]; then
-        form 'run lisp /LISP/GFX.LSP /LISP/SND.LSP /LISP/CONTROL.LSP /LISP/C.LSP' 'LISP>' 65
+        form 'run lisp --repl /LISP/GFX.LSP /LISP/SND.LSP /LISP/CONTROL.LSP /LISP/C.LSP' 'LISP>' 65
         expect_text 'CONS-32 Lisp native REPL. Type :quit to leave.'
     else
         form 'run lisp --seed' 'LISP>'

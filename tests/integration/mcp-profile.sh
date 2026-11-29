@@ -19,7 +19,7 @@
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"profile-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"profile_read"}}
-{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"profile_start"}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"profile_start","arguments":{"mode":"exact"}}}
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"profile_start"}}
 {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"step_native"}}
 {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"profile_read"}}
@@ -53,8 +53,36 @@ REQUESTS
 ' >/dev/null
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"profile-pages","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
-{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"profile_start"}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"profile_start","arguments":{"mode":"exact"}}}
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":10000}}}
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"profile_stop"}}
 {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"profile_read","arguments":{"from_opcode":42}}}
+REQUESTS
+
+# The default sampled profile: IR_ADDRESS every period edges, grouped by address with no kernel
+# to name them. Its argument errors leave no profile running.
+"$1" "$dir/profile-pages.c32n" <<'REQUESTS' | jq -e -s '
+    length == 11 and ([.[1,2,3,4,5,9].result.isError] | all) and
+    (.[6].result.structuredContent | .version == 2 and .mode == "sampled" and .active and .period == 7 and
+        .samples == 0 and .functions == [] and .next == null) and
+    (.[8].result.structuredContent as $p | $p.active == false and
+        $p.samples == (($p.end_clock - $p.start_clock) / 7 | floor) and $p.samples > 20 and $p.unplaced == 0 and
+        ($p.functions | length) > 2 and ($p.functions | length) <= 20 and $p.next == null and
+        ($p.functions | map(.samples) | add) == $p.samples and
+        ($p.functions | all(.symbol == null and .addresses == 1)) and
+        ($p.functions | map(.samples) | . == (sort | reverse))) and
+    (.[10].result.structuredContent.functions == .[8].result.structuredContent.functions[2:])
+' >/dev/null
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"profile-samples","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"profile_start","arguments":{"mode":"exact","period":5}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"profile_start","arguments":{"mode":"fast"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"profile_start","arguments":{"period":0}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"profile_start","arguments":{"depth":2}}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"profile_read"}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"profile_start","arguments":{"period":7}}}
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":10000}}}
+{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"profile_stop"}}
+{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"profile_read","arguments":{"from_opcode":0}}}
+{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"profile_read","arguments":{"from":2}}}
 REQUESTS

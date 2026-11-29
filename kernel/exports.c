@@ -88,6 +88,18 @@ const KExport kernel_exports[] = {
     { "SeqData", &SeqData },
     { "SeqPublish", &SeqPublish },
     { "SeqFinish", &SeqFinish },
+#endif
+    { "KernelRelease", &KernelRelease },
+    { "PipeCreate", &PipeCreate },
+    { "PipeClose", &PipeClose },
+    { "TaskRunPipe", &TaskRunPipe },
+    { "PipeStart", &PipeStart },
+    { "PipeWait", &PipeWait },
+    { "PipeInput", &PipeInput },
+    { "TaskRunArgs", &TaskRunArgs },
+    { "PipeToFile", &PipeToFile },
+    { "PipeOutput", &PipeOutput },
+#if __CONS32_PROFILE__
     { "SeqStopStatus", &SeqStopStatus },
 #endif
 };

@@ -1,0 +1,4 @@
+usage: mem
+
+Show installed RAM, page pool usage, the largest free run, code pages and
+system heap usage. Use mem or run MEM at the shell.

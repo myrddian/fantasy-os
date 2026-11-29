@@ -16,6 +16,11 @@ void stamp_mount(const Sector *sector)
     boot = *sector;
 }
 
+uint32_t stamp_current(void)
+{
+    return boot.words[COUNTER_WORD];
+}
+
 /* Whether the counter has a stamp left. It does not wrap. */
 bool stamp_left(void)
 {

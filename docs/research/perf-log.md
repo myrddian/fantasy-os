@@ -230,3 +230,106 @@ Host-only counters of the edges the CPU leaves the main bus free (ABI v18, rulin
 | MOVER 320 × 240, draw page | `bench-blocks` | 34.97 % | 0.31 % | 34.66 % | 5.60 % |
 
 The run column for the duel and panel comes from `make bench-bus-idle`, which traces 30 more frames of each edge by edge. The other block-bench rows are unchanged by this branch.
+
+## 2026-11-29: breakpoints and the sampled profile in the batch loop (branch claude/sleepy-tharp-0d75a9)
+
+Breakpoints and a new default sampled profile run inside the C batch loop
+(`cons32_machine_run_watched`, ABI v18, folded into v19 when merged with the sequencer); the
+exact opcode profile stays as `{"mode": "exact"}`.
+`make test-emulator-performance` gains `CONS32_EMULATOR_DEBUG`: `breakpoint` runs each sample as
+`run_until` of one 16 MHz frame (266,667 clocks) with one breakpoint that never hits, as the
+desktop debugger does; `profile` runs the default sampled profile (every 1,000 edges) and
+`exact-profile` the exact one. Each run was on its own. Before is main at 33ac20f, where
+breakpoints and any profile ran edge by edge in Odin.
+
+| Mode | Duel before | Duel after | Panel before | Panel after |
+| --- | ---: | ---: | ---: | ---: |
+| No debugger | 36.15, 35.65 | 36.04 | 35.59, 36.68 | 36.65 |
+| One breakpoint | 26.97, 27.18 | 34.97 | 27.96, 28.19 | 35.93 |
+| Profile (before exact, after sampled) | 25.28, 25.58 | 34.79 | 25.57, 25.99 | 34.47 |
+| Exact profile | — | 25.13 | — | 25.78 |
+
+MHz; the after column is the first of three alternating rounds, the later two ran 5–10 % slower
+across every mode as the host warmed, with the same order between modes. A breakpoint now costs
+about 2–3 % and the sampled profile 3–6 %, against 24–30 % for the single-edge paths before. The
+unwatched loop is unchanged within spread.
+
+## 2026-11-29: CPU unit build, stack pops, -O3 (branch claude/sleepy-tharp-0d75a9)
+
+Three host-only changes, each its own commit, with 600-vblank runs of the duel, panel and Lisp REPL images byte-identical to the base in snapshot, frame, audio, text and output. Findings and the ideas not taken are in [emulator-perf-2026-11-29.md](emulator-perf-2026-11-29.md). Each bench was run on its own.
+
+**Emulator** (`make test-emulator-performance`), three rounds alternating the base (a585b15) and this branch: duel 33.54, 35.82, 34.87 MHz before and 48.49, 49.51, 49.07 after; panel 34.26, 36.76, 36.12 before and 50.24, 50.63, 51.08 after, about +41 % and +42 %. p99 frame work drops from 7.5–9.0 ms to 5.4–5.9 ms. With `CONS32_EMULATOR_DEBUG=breakpoint` the branch runs 45.0–49.0 and 46.8–50.9 MHz, and with `profile` 46.3–47.5 and 49.1–49.5.
+
+**Lisp REPL** (`cons32-monitor --native build/kernel.c32n --disk build/bench-lisp-repl.img --vblanks 600`), wall time, three alternating runs: 4.60, 4.58, 4.45 s before, 3.36, 3.26, 3.27 s after.
+
+**Video** (`make bench-video`): unchanged within spread, as its code is (compose 0.77–0.80 ms, glyph on 1.34–1.37 ms, render 3.1–3.3 ms), with identical edge counts.
+
+## 2026-11-29: the batched debugger and CPU unit merged with the sequencer (branch merge-pr34)
+
+PR #34 merged with main at a28ee4d, which adds the sequencer (ADR 0032, ABI 19, snapshot v16).
+The watched run is main's run loop with the sequencer's list edges, and the CPU unit now holds the
+list engine. 600-vblank monitor runs of the duel, panel and Lisp REPL images, each with the
+shipped kernel and with `kernel-seq-bench.c32n`, whose disk and console paths use the sequencer,
+are byte-identical to main in snapshot, frame, WAV, text, disk and output. Each bench was run on
+its own, three rounds alternating main and the merge.
+
+| Build, mode | Duel MHz | Panel MHz |
+| --- | ---: | ---: |
+| main a28ee4d, no debugger | 36.46, 36.38, 36.47 | 37.00, 36.71, 36.89 |
+| merge, no debugger | 47.34, 47.27, 47.60 | 49.44, 48.32, 48.92 |
+| merge, one breakpoint | 46.41, 46.08, 45.88 | 47.49, 48.14, 46.92 |
+| merge, sampled profile | 46.56, 47.12, 47.38 | 46.32, 48.16, 48.19 |
+
+About +30 % (duel) and +33 % (panel) over main with no debugger; a breakpoint costs 2–3 % and the
+sampled profile 0–5 %. p99 frame work is 5.6–6.1 ms against 7.5–7.8 ms. The Lisp REPL boot and
+600 vblanks take 3.31, 3.31, 3.36 s against 4.30, 4.34, 4.29 s on main. The merge runs a little
+below PR #34's own 49–50.7 MHz; the sequencer's per-edge checks in main's loop are the likely
+cause, not profiled.
+
+## 2026-11-29: the same merge brought up to main at ca8f9bc (branch merge-pr34)
+
+Main at ca8f9bc adds the durable guest workbench (PR #36). PR #36 changes no hardware, binding,
+ABI or snapshot code, so the run loop and the watch are as above. With the same build number, the
+merged tree builds the same kernel, system and bench images as main. 600-vblank monitor runs of
+the duel, panel and Lisp REPL images, each with the shipped kernel and with
+`kernel-seq-bench.c32n`, are byte-identical to main in snapshot, frame, WAV, text, disk and
+output. One round, each bench run on its own:
+
+| Build, mode | Duel MHz | Panel MHz |
+| --- | ---: | ---: |
+| main ca8f9bc, no debugger | 36.35 | 35.77 |
+| merge, no debugger | 46.22 | 46.18 |
+| merge, one breakpoint | 44.38 | 44.41 |
+| merge, sampled profile | 45.12 | 45.36 |
+
+About +27 % (duel) and +29 % (panel) over main in this round, which ran a few percent slower
+across the board than the rounds above. The Lisp REPL boot and 600 vblanks take 3.40 s against
+4.47 s on main.
+
+## 2026-11-30: the loader's text check, table driven (branch fast-elf-check)
+
+Every program load, and the boot stage for the kernel object, checks the object's packed `.text`
+(`elf_text_scan` in `compiler/elf_text.c`, called from `kernel/elf.c`). It used to decode every
+instruction through `elf_text_decode` with a switch per opcode, set one starts bit per
+instruction and decode again for each relocation. It now looks each opcode byte up in one table
+whose value both classes it and, by a signed compare with the extension byte, passes an ordinary
+short instruction. The starts map is preset to every halfword, so only a long instruction touches
+it, clearing its operand's two halfwords. Short transfers and long instructions leave the inner
+loop. A relocation's long instruction is found by `elf_text_long`, which tests the start bit inline.
+The new `make bench-loader` (`tools/loaderbench`, guest `tests/kernel/loader_bench.c`) times
+`elf_parse` of two embedded objects in exact guest clocks.
+
+| Measure | Before (8551235) | After | Speedup |
+| --- | ---: | ---: | ---: |
+| DUEL, 93,758 bytes of `.text`, clocks per byte | 387.6 | 79.2 | 4.9 × |
+| DUEL `elf_parse`, clocks (ms at 16 MHz) | 36,339,407 (2,271) | 7,426,284 (464) | |
+| HELLO, 6,946 bytes of `.text`, clocks per byte | 405.9 | 76.8 | 5.3 × |
+| Boot to the console bench's first phase, clocks | 38,074,180 | 14,995,291 | 2.5 × |
+| Panic kernel, boot to its halt, clocks | 37,527,988 | 14,759,578 | |
+| Test kernel (`make test-kernel`), clocks to its halt | 671,257,302 | 488,200,019 | |
+
+Of DUEL's 7.4 M clocks after, the walk is about 4.9 M, the `.rel.text` checks of 2,078 relocations
+about 2.1 M and the symbols about 0.35 M, from a disposable split of the bench. The walk's inner
+loop is 21 native instructions per ordinary instruction, near the floor for this compiler's code:
+unrolling it, a byte-wide table and checking branch targets during the walk instead of after it
+each gained under 1 %, so none was kept.

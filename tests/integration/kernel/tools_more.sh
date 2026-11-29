@@ -16,7 +16,6 @@ trap 'exit 1' HUP INT TERM
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"tools-more-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=50000000 # boot, the mount and loading /BIN/SHELL
 STEP_CLOCKS=10000000 # loading MORE and drawing its first page
 KEY_CLOCKS=4000000   # MORE taking one key and drawing the page again
 ESCAPE=$((0x01000000 | 0x10000 | 41)) # a press of Escape (SDL scancode 41), a key event

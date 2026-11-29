@@ -107,7 +107,7 @@ void machine_list_idle_cooldown(Cpu *cpu)
     }
 }
 
-static uint64_t device_cycle(Cpu *cpu, uint8_t *devices, uint32_t ram_bytes, MachinePort port)
+static uint64_t port_device_cycle(Cpu *cpu, uint8_t *devices, uint32_t ram_bytes, MachinePort port)
 {
     BusState bus = port.bus;
     bool list = port.source >= 2;
@@ -193,7 +193,7 @@ uint32_t machine_list_edge(Cpu *cpu, uint8_t *ram, const uint8_t *rom, uint32_t 
     BusState bus = port.bus;
     ListPcmView pcm = list_pcm_view(&cpu->list, devices);
     *reply = machine_device_address(bus.address) && bus.command != CONS32_BUS_IDLE ?
-             device_cycle(cpu, devices, ram_bytes, port) :
+             port_device_cycle(cpu, devices, ram_bytes, port) :
              cons32_memory_cycle(ram, rom, ram_bytes, bus.command, bus.address, bus.data, bus.lanes,
                                   bus.waited);
     ListDeviceView at_arm = machine_list_device_view(cpu, devices, ram_bytes);

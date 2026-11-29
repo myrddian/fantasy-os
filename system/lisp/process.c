@@ -202,7 +202,7 @@ static void run_exclusive(LispWorld *world, LispProcess *process)
         lisp_gc_poll(world);
     }
     if (process->state != LISP_DONE) {
-        process->error = "program-error: seed evaluation cannot block";
+        process->error = "program-error: source evaluation cannot block";
         process->state = LISP_READY;
         while (process->state == LISP_READY) {
             quantum(world, process, 0);

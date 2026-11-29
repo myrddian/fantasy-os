@@ -1,23 +1,27 @@
 usage: SHELL has no arguments; it reads commands from the console
 
-The shell's built-in commands. Addresses and values are hex, counts and ids
-decimal.
-
-  help                  list the commands
+Edit up to 512 characters. Left/Right move, Home/End jump, Delete erases.
+Up/Down recall 32 commands from this session. Down restores the draft.
+Addresses and values are hex. Counts and IDs are decimal.
+  help [name]           list commands or open a help page
   ls [path]             list a directory
   cd path               change directory
   cat path              show a file
   mkdir path            make a directory
   rm path               remove a file or empty directory
   run path [args] [&]   run a program, in the background with &
+  mem                   show memory usage
+  ver                   show kernel and shell versions
   ps                    list the tasks
   kill id               kill a task
   peek addr [count]     show words of RAM
   poke addr value       write a word of RAM
   sym name|addr         look up a symbol by name or address
-
-Anything else is an error: only run NAME starts a program. A bare NAME
-runs /BIN/NAME, else /DEMO/NAME. For any other program give its path:
-run /BIN/TST/NAME.
-
-The programs in /BIN do more than the built-ins: run HELP NAME.
+Type NAME [args] directly. The shell tries /BIN, /DEMO, then here.
+Use a path to select a file directly. FILE.LSP [args] compiles and runs it.
+Quote spaces and operators. Example: cat "Build Notes.TXT" | grep 'to do'
+Use "" for an empty argument or \| and \& for literal operators.
+An unquoted | connects up to eight foreground programs.
+Use > FILE to replace output or >> FILE to append.
+A standalone executable can end with & to run in the background.
+Use run NAME to print the exit code even on success.

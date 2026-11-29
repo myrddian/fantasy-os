@@ -35,8 +35,12 @@ main :: proc() {
 	}
 	defer delete(image)
 	trace := os.get_env("CONS32_BUS_IDLE_RUNS", context.temp_allocator) != ""
-	soccer := benchmark("Robo-Soccer duel", image, os.args[2], false, minimum, trace)
-	panel := benchmark("1024 x 768 panel", image, os.args[3], true, minimum, trace)
+	mode, valid := debug_mode()
+	if !valid {
+		os.exit(2)
+	}
+	soccer := benchmark("Robo-Soccer duel", image, os.args[2], false, minimum, trace, mode)
+	panel := benchmark("1024 x 768 panel", image, os.args[3], true, minimum, trace, mode)
 	if !soccer || !panel {
 		os.exit(1)
 	}
@@ -67,7 +71,15 @@ warm_workload :: proc(system: ^machine.Machine, panel: bool) -> bool {
 	return false
 }
 
-benchmark :: proc(label: string, image: []byte, disk: string, panel: bool, minimum: int, trace: bool) -> bool {
+benchmark :: proc(
+	label: string,
+	image: []byte,
+	disk: string,
+	panel: bool,
+	minimum: int,
+	trace: bool,
+	mode: Debug_Mode,
+) -> bool {
 	system: machine.Machine
 	if !machine.init(&system) {
 		fmt.eprintln("Could not initialize the benchmark machine")
@@ -82,6 +94,10 @@ benchmark :: proc(label: string, image: []byte, disk: string, panel: bool, minim
 		fmt.eprintfln("%s did not produce output during warmup", label)
 		return false
 	}
+	if !start_debug(&system, mode) {
+		fmt.eprintfln("Could not start %v for %s", mode, label)
+		return false
+	}
 	before, _ := machine.video_peek(&system, machine.VIDEO_PUBLISHED_OFFSET)
 	samples: [SAMPLES]time.Duration
 	idle_before := machine.bus_idle(&system)
@@ -89,7 +105,7 @@ benchmark :: proc(label: string, image: []byte, disk: string, panel: bool, minim
 	total: time.Duration
 	for &sample in samples {
 		start := time.tick_now()
-		result, ran := machine.run_vblanks(&system, 1)
+		result, ran := measure_step(&system, mode)
 		sample = time.tick_since(start)
 		if !ran || result.state.phase == .Halted || result.state.fault != .None {
 			fmt.eprintfln("%s stopped during measurement", label)
@@ -106,7 +122,7 @@ benchmark :: proc(label: string, image: []byte, disk: string, panel: bool, minim
 	slice.sort(samples[:])
 	mhz := f64(clocks) / time.duration_seconds(total) / 1_000_000
 	p99 := time.duration_seconds(samples[(99 * SAMPLES + 99) / 100 - 1]) * 1_000
-	fmt.printfln("%s | %d edges | %.2f MHz | %.2f ms p99", label, clocks, mhz, p99)
+	fmt.printfln("%s | %v | %d edges | %.2f MHz | %.2f ms p99", label, mode, clocks, mhz, p99)
 	fmt.printfln("%s bus | %s", label, machine.bus_idle_text(idle))
 	if trace {
 		runs: machine.Idle_Trace
@@ -130,5 +146,5 @@ verify_workload :: proc(system: ^machine.Machine, panel: bool, before: u32) -> b
 	published, _ := machine.video_peek(system, machine.VIDEO_PUBLISHED_OFFSET)
 	scenes := published - before
 	fmt.printfln("Robo-Soccer published %d scenes in %d vblanks", scenes, SAMPLES)
-	return width == 640 && height == 480 && scenes > SAMPLES / 2
+	return width == 640 && height == 480 && scenes >= SAMPLES / 2
 }

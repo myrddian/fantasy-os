@@ -23,7 +23,7 @@ main :: proc() {
 	}
 }
 
-// Runs the program in a window and then writes the medium when --disk-out asks for it.
+// Runs the program in a window and checkpoints any remaining disk changes on close.
 open_desktop :: proc(options: Options) -> bool {
 	system: machine.Machine
 	if !machine.init(&system, ram_bytes = options.ram_bytes) {
@@ -35,10 +35,7 @@ open_desktop :: proc(options: Options) -> bool {
 		return false
 	}
 	ran := open_window(&system, options)
-	if options.disk_out != "" && !machine.save_disk_file(&system, options.disk_out) {
-		return false
-	}
-	return ran
+	return machine.close_disk_session(&system) && ran
 }
 
 open_window :: proc(system: ^machine.Machine, options: Options) -> bool {
@@ -151,6 +148,7 @@ run_desktop :: proc(
 			terminal = state.phase == .Halted
 		}
 
+		machine.disk_session_poll(system)
 		if !present(system, renderer, &display, pixels, paused) {
 			return false
 		}

@@ -175,8 +175,7 @@ static bool text_relocation(const ElfText *text, uint32_t offset, const uint32_t
     uint32_t section = symbol[3] >> 16;
     ElfInstruction ins;
 
-    if (offset < 2u || !elf_text_start(text, offset - 2u) ||
-        !elf_text_decode(text, offset - 2u, &ins) || ins.size != 6u) {
+    if (!elf_text_long(text, offset, &ins)) {
         return false;
     }
     if (!elf_text_transfer(ins.op)) {
@@ -200,10 +199,11 @@ static int32_t check_relocations(const ElfObject *object, const ElfText *text, u
 
     for (i = 0; i < count; i++, r += ELF_REL_WORDS) {
         uint32_t offset = r[0];
-        uint32_t index = r[1] >> 8;
+        uint32_t info = r[1];
+        uint32_t index = info >> 8;
         const uint32_t *symbol;
 
-        if ((r[1] & 0xffu) != type || index == 0 || index >= object->symbol_count ||
+        if ((info & 0xffu) != type || index == 0 || index >= object->symbol_count ||
             offset > length || length - offset < 4u || (i != 0 && offset <= previous)) {
             return KERR_CORRUPT;
         }
@@ -262,8 +262,9 @@ static int32_t check_text_and_links(const ElfObject *object, uint8_t *scratch, u
     return result;
 }
 
-/* Checks the size bytes at file. The temporary maps do not survive the parse. */
-int32_t elf_parse(uint8_t *file, uint32_t size, ElfObject *object, uint8_t *scratch,
+/* Validates an inspectable object, including library objects. The temporary maps do not
+ * survive the parse. The loader also requires an executable entry. */
+int32_t elf_inspect(uint8_t *file, uint32_t size, ElfObject *object, uint8_t *scratch,
                   uint32_t scratch_size)
 {
     uint32_t shoff;
@@ -280,10 +281,15 @@ int32_t elf_parse(uint8_t *file, uint32_t size, ElfObject *object, uint8_t *scra
     if (result == 0) {
         result = check_text_and_links(object, scratch, scratch_size);
     }
-    if (result == 0 && !is_program(object)) {
-        result = KERR_NOT_PROGRAM;
-    }
     return result;
+}
+
+int32_t elf_parse(uint8_t *file, uint32_t size, ElfObject *object, uint8_t *scratch,
+                  uint32_t scratch_size)
+{
+    int32_t result = elf_inspect(file, size, object, scratch, scratch_size);
+
+    return result == 0 && !is_program(object) ? KERR_NOT_PROGRAM : result;
 }
 
 /* The words of a section that elf_parse accepted. */

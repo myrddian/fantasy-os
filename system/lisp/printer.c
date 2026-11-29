@@ -23,7 +23,7 @@ static void print_char(LispOutput *out, LispValue value, bool readable)
 static void print_vector(LispOutput *out, const LispValue *vector, uint32_t depth, bool readable)
 {
     lisp_put_text(out, "#(");
-    for (uint32_t i = 0; i < vector[0]; i++) {
+    for (uint32_t i = 0; i < vector[0] && !out->truncated; i++) {
         if (i != 0) {
             lisp_put_scalar(out, ' ');
         }
@@ -38,7 +38,7 @@ static void print_list(LispOutput *out, LispValue list, uint32_t depth, bool rea
     lisp_put_scalar(out, '(');
     bool first = true;
     LispValue value, fast = list, ignored;
-    while (lisp_take(world, &list, &value)) {
+    while (!out->truncated && lisp_take(world, &list, &value)) {
         if (!first) {
             lisp_put_scalar(out, ' ');
         }
@@ -90,7 +90,7 @@ static void print_string(LispOutput *out, const LispValue *string, uint32_t quot
     if (quote != 0) {
         lisp_put_scalar(out, (int)quote);
     }
-    for (uint32_t i = 0; i < string[0]; i++) {
+    for (uint32_t i = 0; i < string[0] && !out->truncated; i++) {
         uint32_t c = string[i + 1u];
         if (quote != 0 && (c == quote || c == '\\')) {
             lisp_put_scalar(out, '\\');
@@ -104,6 +104,9 @@ static void print_string(LispOutput *out, const LispValue *string, uint32_t quot
 
 static void print_value(LispOutput *out, LispValue value, uint32_t depth, bool readable)
 {
+    if (out->truncated) {
+        return;
+    }
     LispWorld *world = out->world;
     LispValue *symbol = lisp_object(world, value, LISP_SYMBOL);
     LispValue *string = lisp_object(world, value, LISP_STRING);
@@ -158,6 +161,15 @@ static void print_value(LispOutput *out, LispValue value, uint32_t depth, bool r
 void lisp_render(LispOutput *out, LispValue value, bool readable)
 {
     print_value(out, value, 0, readable);
+}
+
+uint32_t lisp_render_preview(LispWorld *world, LispValue value, bool readable, char *bytes,
+                             uint32_t capacity, bool *truncated)
+{
+    LispOutput out = {.world = world, .bytes = bytes, .capacity = capacity, .preview = true};
+    lisp_render(&out, value, readable);
+    *truncated = out.truncated;
+    return out.length;
 }
 
 void lisp_print(LispWorld *world, LispValue value)

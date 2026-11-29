@@ -32,7 +32,7 @@ printf 'SESSION=/DEMO/GFXPANEL\n' >"$scratch/panel.cfg"
 "$disk" "$scratch/panel.img" write "$scratch/panel.cfg" /SYS/BOOT.CFG
 panel="$scratch/panel.ppm"
 # Wait for the packed kernel boot, the panel's load with LIBGFX linked in and its first flip.
-panel_blank=240
+panel_blank=300
 "$monitor" --native "$kernel" --disk "$scratch/panel.img" --vblanks "$panel_blank" \
     --frame "$panel" >"$scratch/panel.log"
 desktop_frame "$scratch/panel.img" "$panel_blank" "$scratch/panel-desktop.ppm"

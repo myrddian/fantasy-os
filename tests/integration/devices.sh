@@ -48,8 +48,8 @@ done
 # Pause halfway through the run; the exact edge is derived from the full run's clock count.
 # Neither snapshot run consumes the queue, so both snapshots retain the same frames.
 half=$((total / 2))
-"$monitor" --native "$program" --disk "$scratch/source.img" --save "$scratch/full.c32s" >/dev/null
-"$monitor" --native "$program" --disk "$scratch/source.img" --clocks "$half" \
+"$monitor" --native "$program" --disk "$scratch/source.img" --disk-volatile --save "$scratch/full.c32s" >/dev/null
+"$monitor" --native "$program" --disk "$scratch/source.img" --disk-volatile --clocks "$half" \
     --save "$scratch/pending.c32s" >/dev/null
 "$monitor" --restore "$scratch/pending.c32s" --save "$scratch/resumed.c32s" >/dev/null
 cmp "$scratch/full.c32s" "$scratch/resumed.c32s"

@@ -43,7 +43,7 @@ int32_t kernel_supervise(const char *path, uint32_t full_tries)
         }
         started = TimeMs();
         input_set_home(id);
-        TaskWait(id);
+        task_wait_session(id);
         if (TimeMs() - started >= RESTART_PAUSE_MS) {
             quick_ends = 0;
             continue;

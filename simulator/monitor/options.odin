@@ -11,7 +11,7 @@ Options :: struct {
 	program, native_program, restore, save, rom: string,
 	frame, wav, disk, disk_out, text, profile:  string,
 	clocks, max_clocks, vblanks, ram_bytes:     u32,
-	explicit_clocks, trace_micro, sequencer_state: bool,
+	explicit_clocks, trace_micro, volatile_disk, sequencer_state: bool,
 }
 
 parse_options :: proc(args: []string) -> (Options, string) {
@@ -69,6 +69,12 @@ parse_options :: proc(args: []string) -> (Options, string) {
 			}
 			options.ram_bytes = value
 			explicit_ram = true
+		case "--disk-volatile":
+			if options.volatile_disk {
+				return {}, "Duplicate --disk-volatile"
+			}
+			options.volatile_disk = true
+			continue
 		case "--sequencer-state":
 			options.sequencer_state = true
 			continue
@@ -94,6 +100,14 @@ parse_options :: proc(args: []string) -> (Options, string) {
 			continue
 		}
 		index += 1
+	}
+	return validate_options(options)
+}
+
+validate_options :: proc(options: Options) -> (Options, string) {
+	options := options
+	if options.volatile_disk && (options.disk == "" || options.disk_out != "") {
+		return {}, "--disk-volatile needs --disk and cannot be combined with --disk-out"
 	}
 	if options.max_clocks != 0 && options.explicit_clocks {
 		return {}, "Use either --clocks or --max-clocks, not both"

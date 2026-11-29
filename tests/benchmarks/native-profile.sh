@@ -78,7 +78,7 @@ run_lisp() {
     keys '(profile-lisp 16)'
     clocks "$STEP_CLOCKS"
     call breakpoint_set "{\"address\":$print_pc}"
-    call profile_start
+    call profile_start '{"mode":"exact"}'
     keys '\n'
     call run_until '{"clocks":50000000}'
     call profile_stop

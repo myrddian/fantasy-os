@@ -21,6 +21,7 @@ void fs_enter(void)
         TaskSleep(MS_PER_TICK);
     }
     owner = sched_current();
+    info_set(INFO_FS_ACTIVE, 1);
     kernel_unlock();
 }
 
@@ -41,6 +42,7 @@ void fs_leave(void)
 {
     kernel_lock();
     owner = NULL;
+    info_set(INFO_FS_ACTIVE, 0);
     if (kill_pending) {
         kill_pending = false;
         task_end(sched_current(), -1);
@@ -70,6 +72,7 @@ void fs_task_end(Task *task)
 {
     if (owner == task) {
         owner = NULL;
+        info_set(INFO_FS_ACTIVE, 0);
         kill_pending = false;
     }
 }

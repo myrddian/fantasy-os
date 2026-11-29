@@ -119,7 +119,7 @@ read_kernel_object :: proc(file: []byte, allocator := context.allocator) -> (Ker
 // A kept symbol at its address in the running kernel, sharing the object's names.
 Placed_Symbol :: struct {
 	name, symbol: string,
-	address:      u32,
+	address, section, relative: u32,
 }
 
 @(private = "file")
@@ -161,7 +161,7 @@ place_kernel_object :: proc(
 	}
 	symbols = make([]Placed_Symbol, len(object.symbols))
 	for symbol, index in object.symbols {
-		symbols[index] = {symbol.name, symbol.symbol, bases[symbol.section] + symbol.value}
+		symbols[index] = {symbol.name, symbol.symbol, bases[symbol.section] + symbol.value, symbol.section, symbol.value}
 	}
 	return symbols, end
 }

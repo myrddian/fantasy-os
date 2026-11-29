@@ -5,16 +5,17 @@ import "core:os"
 import cpu "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
-USAGE :: "Usage: cons32-mcp [PROGRAM.c32u | PROGRAM.c32n] [--disk FILE [--disk-out FILE]]\n" +
+USAGE :: "Usage: cons32-mcp [PROGRAM.c32u | PROGRAM.c32n] [--disk FILE [--disk-out FILE | --disk-volatile]]\n" +
 	"                   [--ram-mib N] [--symbols KERNEL.o]\n" +
 	"       cons32-mcp --attach SOCKET"
 
 Options :: struct {
 	program, disk, disk_out, symbols, attach: string,
 	ram_bytes:                                u32,
+	volatile_disk:                            bool,
 }
 
-// --disk-out exports a local machine's loaded medium when its stdio session closes cleanly.
+// --disk-out chooses a separate destination for the mounted disk session.
 // --attach takes no other option: the desktop owns the machine and its medium.
 parse_options :: proc(args: []string) -> (options: Options, ok: bool) {
 	if len(args) == 2 && args[0] == "--attach" && args[1] != "" {
@@ -26,6 +27,11 @@ parse_options :: proc(args: []string) -> (options: Options, ok: bool) {
 		switch {
 		case args[index] == "--attach":
 			return {}, false
+		case args[index] == "--disk-volatile":
+			if options.volatile_disk {
+				return {}, false
+			}
+			options.volatile_disk = true
 		case args[index] == "--ram-mib":
 			index += 1
 			if explicit_ram || index == len(args) {
@@ -51,7 +57,8 @@ parse_options :: proc(args: []string) -> (options: Options, ok: bool) {
 			options.program = args[index]
 		}
 	}
-	return options, options.disk_out == "" || options.disk != ""
+	return options, (options.disk != "" || options.disk_out == "" && !options.volatile_disk) &&
+	                !(options.volatile_disk && options.disk_out != "")
 }
 
 // Loads the kernel object's symbols, then the medium before the program, as the monitor does.
@@ -66,7 +73,7 @@ load_options :: proc(system: ^machine.Machine, options: Options) -> bool {
 			report_usage()
 		}
 	}
-	if options.disk != "" && !machine.load_disk_file(system, options.disk) {
+	if options.disk != "" && !machine.mount_disk_file(system, options.disk, options.disk_out, options.volatile_disk) {
 		return false
 	}
 	return options.program == "" || load_program_file(system, options.program)

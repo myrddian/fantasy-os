@@ -6,7 +6,7 @@ import "core:os"
 import "cons32:simulator/machine"
 
 run_stdio :: proc(system: ^machine.Machine, attach: string) -> bool {
-	server := Server{system = system, attach = attach, sink = {write = write_stdio}}
+	server := Server{system = system, attach = attach, sink = {data = system, write = write_stdio}}
 	if !read_stdio(&server) {
 		fmt.eprintln("MCP stdio session ended with an I/O or serialization error")
 		return false
@@ -48,7 +48,10 @@ read_stdio :: proc(server: ^Server) -> bool {
 }
 
 // Writes one newline-terminated frame, or fails when it exceeds the response cap.
-write_stdio :: proc(_: rawptr, data: []byte) -> bool {
+write_stdio :: proc(data_ptr: rawptr, data: []byte) -> bool {
+	if data_ptr != nil {
+		machine.checkpoint_disk((^machine.Machine)(data_ptr))
+	}
 	if len(data) + 1 > MAX_RESPONSE_BYTES {
 		return false
 	}

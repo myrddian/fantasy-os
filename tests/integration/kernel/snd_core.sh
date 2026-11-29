@@ -60,6 +60,8 @@ keys 'run ./CSOUND lifecycle\n'
 clocks 50000000
 # The fixture loads a second copy of LIBSND for each of three child tasks.
 clocks 50000000
+# Allow the linked synth clip code and state to finish loading in the child runs.
+clocks 10000000
 screen
 cmd 'run ./CSOUND hold &' 35000000
 call sound_inspect

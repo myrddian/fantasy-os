@@ -89,6 +89,8 @@ static void describe_wait(const Cpu *cpu, const uint8_t *devices, const ListChan
     }
     switch (job->phase) {
     case LIST_PHASE_WAIT:
+    case LIST_PHASE_SAMPLE_READ:
+    case LIST_PHASE_SAMPLE_ARMED:
         words[9] = WAIT_PROGRAMMED;
         words[10] = job->wait_mode;
         words[11] = job->wait_operand;

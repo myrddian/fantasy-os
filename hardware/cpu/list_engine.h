@@ -10,6 +10,8 @@
 #define LIST_CONTROL_SIZE UINT32_C(0x1000)
 #define LIST_STAGE_BASE (LIST_CONTROL_BASE + UINT32_C(0x800))
 #define LIST_STAGE_WORDS 328u
+#define LIST_SAMPLE_WORDS 128u
+#define LIST_SAMPLE_MASK UINT32_C(0x00ff0000)
 
 enum list_state {
     LIST_IDLE, LIST_ACCEPTED, LIST_RUNNING, LIST_WAITING, LIST_ARMED, LIST_STREAM_BOUND,
@@ -20,7 +22,8 @@ enum list_phase {
     LIST_PHASE_INACTIVE, LIST_PHASE_PAIR0, LIST_PHASE_PAIR1, LIST_PHASE_DECODE,
     LIST_PHASE_ADJACENT0, LIST_PHASE_ADJACENT1, LIST_PHASE_WAIT, LIST_PHASE_DESCRIPTOR,
     LIST_PHASE_COPY_READ, LIST_PHASE_COPY_WRITE, LIST_PHASE_PCM_READ, LIST_PHASE_TIMED_MOVE,
-    LIST_PHASE_PUBLISH, LIST_PHASE_QUEUE_DRAIN, LIST_PHASE_DISK_WAIT
+    LIST_PHASE_PUBLISH, LIST_PHASE_QUEUE_DRAIN, LIST_PHASE_DISK_WAIT,
+    LIST_PHASE_SAMPLE_READ, LIST_PHASE_SAMPLE_ARMED
 };
 
 enum list_priority { LIST_NORMAL, LIST_URGENT, LIST_CRITICAL, LIST_TIMED };
@@ -66,6 +69,7 @@ typedef struct {
     uint32_t pcm_address, pcm_capacity, pcm_head, pcm_tail, pcm_final;
     uint32_t pcm_previous_occupancy, pcm_slot_reserved;
     uint32_t draw_surface, terminal_intent, system_kind;
+    uint32_t sample_read, sample_words[LIST_SAMPLE_WORDS];
 } ListChannel;
 
 typedef struct {

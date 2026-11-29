@@ -37,4 +37,12 @@ int32_t snd_effect_due(SndEdge *out);
 Cons32DeviceStatus snd_effect_service(uint32_t index);
 void snd_effect_reset(void);
 
+bool snd_clip_due(SndEdge *out);
+Cons32DeviceStatus snd_clip_refresh(bool cutoff);
+Cons32DeviceStatus snd_clip_service(void);
+void snd_clip_reset(void);
+#if __CONS32_PROFILE__
+bool snd_clip_wait_terminal(const SndEdge *deadline, const SndEdge *distance);
+#endif
+
 #endif

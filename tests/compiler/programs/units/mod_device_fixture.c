@@ -14,6 +14,13 @@ Cons32DeviceStatus snd_owner(void)
     return CONS32_DEVICE_OK;
 }
 
+#if SND_SEQ_MOD
+void snd_mod_quiesce(void)
+{
+    /* The interpreter fixture does not run the MOD transport or any list jobs. */
+}
+#endif
+
 /* This fixture runs without a kernel task or a sound interrupt subscription. */
 int32_t SoundWait(uint32_t mask)
 {

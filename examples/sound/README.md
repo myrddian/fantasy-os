@@ -37,11 +37,12 @@ of a sample and plays loops shorter than eight points as one-shots. Samples are 
 print `modplay: invalid or truncated MOD` before writing any samples. The order list wraps
 to the start and F00 ends playback.
 
-MODPLAY and Copper Steps use the same tracker in LIBSND. On version 5.0 they wake on the
-kernel's 10 ms scheduler tick. They preserve cumulative deadlines in guest edges with exact
-remainders at steady tempo and Q0.32 precision across tempo changes. Scheduling can delay
-playback. The default is six ticks per row at 125 BPM, or 20 ms
-per tracker tick. A sample number without a note stages a swap at the active sample's next end.
+MODPLAY and Copper Steps use the same tracker in LIBSND. On supported machines, LIBSND batches
+future sample-channel updates on the sequencer. The scalar version 5.0 path wakes on the kernel's
+10 ms scheduler tick. Both preserve cumulative deadlines in guest edges with exact remainders
+at steady tempo and Q0.32 precision across tempo changes. MODPLAY caps its playback wait at
+20 ms to check for Ctrl-C. The default is six ticks per row at 125 BPM,
+or 20 ms per tracker tick. A sample number without a note stages a swap at the active sample's next end.
 Selecting an instrument immediately sets the finetune table for subsequent effects. A pattern
 delay adds whole rows' worth of ticks without reading new notes, and slides and vibrato continue
 on the first tick of each repeat.

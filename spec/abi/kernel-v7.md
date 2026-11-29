@@ -20,6 +20,7 @@ binaries retain their v6 services when run on v12.
 | `I32 SeqData(U32 handle, U32 *base, U32 *bytes)` | Get the dedicated writable DMA range, or return both outputs zero |
 | `I32 SeqPublish(U32 handle, U32 tail)` | Publish a PCM producer tail after writing its words |
 | `I32 SeqFinish(U32 handle)` | Seal the accepted PCM producer tail |
+| `I32 SeqStopStatus(U32 handle, SeqStatusInfo *out)` | Stop a sample-batch job, return the stable terminal status and revoke the handle |
 
 Header names are `SeqConfig` and `SeqStatusInfo`. Their fields are u32 words in
 the order listed. `SeqConfig` has the caller pointer to list words, list count in
@@ -32,7 +33,7 @@ admission into dedicated driver-owned RAM, then programs the copied addresses
 and checked bounds. Data storage starts zero and remains volatile to the job.
 Descriptor and list memory is not returned through the API.
 
-`SeqStatusInfo` has generation, state, error, events, pair index, COPY progress,
+`SeqStatusInfo` has generation, state, error, events, pair index, operation progress,
 error address, stream head, stream tail and stream capacity, in that order,
 as represented in the hardware bank. Wait masks are nonzero subsets of the
 v12 event bits. `SeqWait` returns a status snapshot with the pre-ack event
@@ -74,7 +75,11 @@ task slot. SeqClose returns zero after revoking the public handle and sending ST
 does not wait for a previously started Blitter entry. Backing storage and the
 slot stay assigned to the revoked job until STOP and dependent drain complete,
 then the kernel reclaims them even if the original caller no longer exists.
-The kernel treats a later call on the revoked handle as stale. A graphics handoff waits for dependent
+The kernel treats a later call on the revoked handle as stale. `SeqStopStatus` is available to
+the owning task for [timed sample jobs](../devices/mmio-v12-sample.md). It completes STOP before
+reading the terminal fields, so `progress` counts every committed batch. An already terminal
+job returns its existing result. The handle is stale on success. Invalid pointers, handles,
+and other job types leave the output untouched. A graphics handoff waits for dependent
 Blitter scratch use to drain before passing ownership.
 
 Mask and check source 8 in the normal kernel IRQ path after sound and before

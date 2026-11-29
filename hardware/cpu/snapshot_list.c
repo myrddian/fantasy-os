@@ -7,12 +7,13 @@ enum {
     LS_COMMAND, LS_ADDRESS, LS_DATA, LS_LANES, LS_WAITED, LS_PHASE, LS_OWNER, LS_GENERATION,
     LS_STREAM, LS_CHANNELS,
     LS_CHANNEL_WORDS = 48,
+    LS_SAMPLE = LS_CHANNELS + LIST_CHANNEL_COUNT * LS_CHANNEL_WORDS,
     LS_PARKED = 1,
     LS_COOLDOWN = 2,
 };
 
-_Static_assert(LS_CHANNELS + LIST_CHANNEL_COUNT * LS_CHANNEL_WORDS == SNAPSHOT_LIST_WORDS,
-               "v6 list suffix layout");
+_Static_assert(LS_SAMPLE + LIST_CHANNEL_COUNT * (LIST_SAMPLE_WORDS / 2) == SNAPSHOT_LIST_WORDS,
+               "v7 list suffix layout");
 
 /* Wire order is fixed independently of the private channel layout. */
 #define SLOT(field) offsetof(ListChannel, field)
@@ -60,6 +61,7 @@ static const size_t channel_slots[] = {
     SLOT(terminal_intent),
     SLOT(config.system_target),
     SLOT(system_kind),
+    SLOT(sample_read),
 };
 #undef SLOT
 
@@ -69,6 +71,16 @@ static void save_channels(const ListEngine *engine, uint64_t *words)
         const uint8_t *channel = (const uint8_t *)&engine->channels[i];
         for (uint32_t j = 0; j < sizeof channel_slots / sizeof channel_slots[0]; j++) {
             words[i * LS_CHANNEL_WORDS + j] = *(const uint32_t *)(channel + channel_slots[j]);
+        }
+    }
+}
+
+static void save_samples(const ListEngine *engine, uint64_t *words)
+{
+    for (uint32_t i = 0; i < LIST_CHANNEL_COUNT; i++) {
+        const uint32_t *samples = engine->channels[i].sample_words;
+        for (uint32_t j = 0; j < LIST_SAMPLE_WORDS; j += 2) {
+            *words++ = (uint64_t)samples[j] | (uint64_t)samples[j + 1] << 32;
         }
     }
 }
@@ -98,6 +110,7 @@ void snapshot_list_save(const Cpu *cpu, uint64_t *words)
     }
     words[LS_STREAM] = engine->stream_channel;
     save_channels(engine, words + LS_CHANNELS);
+    save_samples(engine, words + LS_SAMPLE);
 }
 
 static bool load_channels(ListEngine *engine, const uint64_t *words)
@@ -121,6 +134,18 @@ static bool load_channels(ListEngine *engine, const uint64_t *words)
     return true;
 }
 
+static void load_samples(ListEngine *engine, const uint64_t *words)
+{
+    for (uint32_t i = 0; i < LIST_CHANNEL_COUNT; i++) {
+        uint32_t *samples = engine->channels[i].sample_words;
+        for (uint32_t j = 0; j < LIST_SAMPLE_WORDS; j += 2) {
+            uint64_t pair = *words++;
+            samples[j] = (uint32_t)pair;
+            samples[j + 1] = (uint32_t)(pair >> 32);
+        }
+    }
+}
+
 static bool load_latch(Cpu *cpu, const uint64_t *words)
 {
     bool parked = (words[LS_FLAGS] & LS_PARKED) != 0;
@@ -135,7 +160,7 @@ static bool load_latch(Cpu *cpu, const uint64_t *words)
     if (parked != (cpu->bus.command != CONS32_BUS_IDLE) || words[LS_COMMAND] > CONS32_BUS_WRITE ||
         (words[LS_ADDRESS] & 3u) || words[LS_LANES] != 15 || words[LS_WAITED] > 1 ||
         words[LS_OWNER] == 0 || words[LS_OWNER] > LIST_CHANNEL_COUNT ||
-        words[LS_PHASE] > LIST_PHASE_DISK_WAIT || words[LS_GENERATION] == 0 ||
+        words[LS_PHASE] > LIST_PHASE_SAMPLE_ARMED || words[LS_GENERATION] == 0 ||
         (words[LS_COMMAND] == CONS32_BUS_READ && words[LS_DATA] != 0)) {
         return false;
     }
@@ -172,5 +197,6 @@ bool snapshot_list_load(Cpu *cpu, const uint64_t *words)
     cpu->list.stream_channel = (uint32_t)words[LS_STREAM];
     cpu->list.cooldown_valid = cooldown;
     cpu->list_bus.enabled = true;
+    load_samples(&cpu->list, words + LS_SAMPLE);
     return load_channels(&cpu->list, words + LS_CHANNELS) && load_latch(cpu, words);
 }

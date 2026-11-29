@@ -1,4 +1,5 @@
 #include "list_internal.h"
+#include "list_sample.h"
 
 bool list_irq_pending(const ListEngine *engine)
 {
@@ -90,6 +91,7 @@ bool list_pair_valid(const ListChannel *channel, const uint32_t *words, uint32_t
     case LIST_LOOP: return arg != 0 && arg <= UINT16_MAX && operand < pc;
     case LIST_JUMP: return arg == 0 && operand < channel->config.list_count;
     case LIST_PUBLISH: return arg == 0;
+    case LIST_SAMPLE_BATCH: return list_sample_header_valid(channel, words, pc);
     default: return false;
     }
 }
@@ -133,7 +135,9 @@ static void decode(ListEngine *engine, uint32_t index)
     uint32_t op = list_opcode(channel->pair[0]);
     uint32_t arg = list_argument(channel->pair[0]);
     uint32_t operand = channel->pair[1];
-    if (!list_pair_valid(channel, channel->pair, channel->pc)) {
+    bool sample = (channel->config.authority & LIST_SAMPLE_MASK) != 0;
+    if (!list_pair_valid(channel, channel->pair, channel->pc) || op == LIST_SAMPLE_BATCH ||
+        (sample && op != LIST_END && (op != LIST_WAIT || arg < 5))) {
         list_terminal(engine, index, LIST_ERROR, LIST_INVALID, 0);
         return;
     }
@@ -191,6 +195,14 @@ static bool arm_wait(ListEngine *engine, uint32_t index)
         return false;
     }
     uint32_t op = list_opcode(channel->adjacent[0]);
+    if (channel->config.authority & LIST_SAMPLE_MASK) {
+        if (channel->wait_mode < 5 || op != LIST_SAMPLE_BATCH) {
+            list_terminal(engine, index, LIST_ERROR, LIST_INVALID, 0);
+        } else {
+            list_sample_prepare(channel);
+        }
+        return false;
+    }
     if (channel->wait_mode >= 5 && (op != LIST_MOVE || !(channel->config.authority & LIST_SOUND))) {
         list_terminal(engine, index, LIST_ERROR, LIST_INVALID, 0);
         return false;

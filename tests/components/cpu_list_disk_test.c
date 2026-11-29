@@ -80,7 +80,7 @@ static void sector_edges_and_state(void)
     disk_bench_init(&bench);
     Cpu *cpu = bench.cpu;
     assert(cpu_access(&bench, CONS32_BUS_READ, LIST_CONTROL_BASE + 0x18, 0) ==
-           (CONS32_BUS_READY | 3));
+           (CONS32_BUS_READY | 7));
     configure(&bench, 0, DESTINATION, TEST_LBA);
     assert(write_word(&bench, CONTROL, 1) == VALUE_REPLY); /* ordinary START */
     assert(reg_read(bench.devices, DISK_STATUS) == DISK_IDLE);

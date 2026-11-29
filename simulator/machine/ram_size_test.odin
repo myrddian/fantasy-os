@@ -115,7 +115,7 @@ parse_ram_mib_bounds :: proc(t: ^testing.T) {
 }
 
 @(test)
-snapshot_v16_round_trips_at_32_mib :: proc(t: ^testing.T) {
+snapshot_current_round_trips_at_32_mib :: proc(t: ^testing.T) {
 	system, fork, small: Machine
 	if !testing.expect(t, init(&system, ram_bytes = MIB_32)) {
 		return
@@ -133,9 +133,9 @@ snapshot_v16_round_trips_at_32_mib :: proc(t: ^testing.T) {
 
 	snapshot := make([]byte, snapshot_size(&system))
 	defer delete(snapshot)
-	testing.expect_value(t, len(snapshot), 40_471_436 + MIB_32)
+	testing.expect_value(t, len(snapshot), 40_473_484 + MIB_32)
 	testing.expect(t, save_snapshot(&system, snapshot))
-	testing.expect_value(t, string(snapshot[:12]), "C32S\x10\x00\x00\x00\x00\x00\x00\x02")
+	testing.expect_value(t, string(snapshot[:12]), "C32S\x11\x00\x00\x00\x00\x00\x00\x02")
 	testing.expect(t, restore_snapshot(&fork, snapshot))
 	testing.expect(t, inspect(&fork) == inspect(&system))
 	expect_ram(t, &fork, MIB_32 - 4, {0xA5A5A5A5})

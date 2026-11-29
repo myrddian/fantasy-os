@@ -1,0 +1,5 @@
+policy	chunk_bytes	mode	frame	underruns	guest_phase	published_frames	read_in_flight	prior_chunk_offset	prior_read_edges	prior_service_edges
+native	8192	default	12288	7	2	12288	1	40960	896136	919051
+native	8192	early	12288	7	2	12288	1	40960	896138	919055
+trial	8192	default	8192	8	2	8192	1	24576	1033913	1056842
+trial	8192	early	8192	7	2	8192	1	24576	1033900	1056822

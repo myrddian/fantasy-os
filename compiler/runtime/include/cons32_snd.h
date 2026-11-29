@@ -126,6 +126,29 @@ typedef struct SndEffectStep {
     uint32_t gate;
 } SndEffectStep;
 
+#define SND_SYNTH_CLIP_MAX_EVENTS 255u
+
+enum {
+    SND_SYNTH_FREQUENCY,
+    SND_SYNTH_PULSE_WIDTH,
+    SND_SYNTH_WAVE,
+    SND_SYNTH_VOLUME,
+    SND_SYNTH_GATE
+};
+
+typedef struct SndSynthEvent {
+    uint32_t offset;
+    uint32_t kind;
+    uint32_t value;
+} SndSynthEvent;
+
+typedef struct SndSynthClip {
+    SndVoiceSpec voice;
+    SndSynthEvent *events;
+    uint32_t capacity;
+    uint32_t count;
+} SndSynthClip;
+
 Cons32DeviceStatus snd_mod_load_begin(const char *path);
 Cons32DeviceStatus snd_mod_load_step(uint32_t *omitted);
 Cons32DeviceStatus snd_mod_load_cancel(void);
@@ -153,5 +176,29 @@ Cons32DeviceStatus snd_effect_synth_at(const SndVoiceSpec *voice, const SndEffec
                                        uint32_t count, uint32_t priority, const SndEdge *origin,
                                        uint32_t *out);
 Cons32DeviceStatus snd_effect_cancel(uint32_t handle);
+
+/* A clip starts with its voice gated on. Events change one field at positive, ordered
+ * offsets in guest edges. The last event closes the gate. */
+Cons32DeviceStatus snd_synth_clip_at(const SndSynthClip *clip, uint32_t priority,
+                                    const SndEdge *origin, uint32_t *out);
+Cons32DeviceStatus snd_synth_clip_cancel(uint32_t handle);
+
+/* Initialize events and capacity before building. On success the builder sets voice and
+ * count and writes count events. Errors leave the output intact. Arpeggio notes are MIDI
+ * numbers from 0 through 127. Times are guest edges. Pitch, pulse and volume use the units
+ * of SndVoiceSpec. */
+Cons32DeviceStatus snd_clip_arpeggio(const SndVoiceSpec *voice, const uint32_t *notes,
+                                    uint32_t note_count, uint32_t repeats,
+                                    uint32_t tick_edges, SndSynthClip *out);
+Cons32DeviceStatus snd_clip_vibrato(const SndVoiceSpec *voice, uint32_t depth,
+                                   uint32_t cycles, uint32_t tick_edges, SndSynthClip *out);
+Cons32DeviceStatus snd_clip_portamento(const SndVoiceSpec *voice, uint32_t target_frequency,
+                                      uint32_t steps, uint32_t tick_edges, SndSynthClip *out);
+Cons32DeviceStatus snd_clip_pulse_sweep(const SndVoiceSpec *voice, uint32_t target_width,
+                                       uint32_t steps, uint32_t tick_edges, SndSynthClip *out);
+Cons32DeviceStatus snd_clip_tremolo(const SndVoiceSpec *voice, uint32_t depth,
+                                   uint32_t cycles, uint32_t tick_edges, SndSynthClip *out);
+Cons32DeviceStatus snd_clip_tone_noise(const SndVoiceSpec *voice, uint32_t switch_edges,
+                                      uint32_t duration_edges, SndSynthClip *out);
 
 #endif

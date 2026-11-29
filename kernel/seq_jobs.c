@@ -30,6 +30,11 @@ bool seq_system_available(uint32_t authority)
            (system_services & (authority >> 2)) != 0;
 }
 
+bool seq_sample_available(void)
+{
+    return (system_services & SEQ_FEATURE_SAMPLE_BATCH) != 0;
+}
+
 bool seq_ram(const void *pointer, uint32_t bytes)
 {
     uint32_t address = (uint32_t)pointer;
@@ -156,6 +161,33 @@ int32_t SeqClose(uint32_t handle)
     }
     kernel_unlock();
     return job == NULL ? KERR_INVALID : 0;
+}
+
+int32_t SeqStopStatus(uint32_t handle, SeqStatusInfo *out)
+{
+    if (!seq_ram(out, sizeof *out)) {
+        return KERR_INVALID;
+    }
+    int32_t result = KERR_INVALID;
+    kernel_lock();
+    SeqJob *job = seq_find(handle);
+    if (job != NULL && (job->authority & SEQ_AUTH_SAMPLE_MASK) != 0) {
+        volatile uint32_t *bank = seq_job_bank(job);
+        if (!seq_terminal(bank[SQ_STATUS] & 0xffu)) {
+            bank[SQ_CONTROL] = SQ_STOP;
+        }
+        /* STOP completes before this read, so the saved progress cannot advance. */
+        SeqStatusInfo terminal;
+        seq_status_read(job, &terminal);
+        result = KERR_BUSY;
+        if (seq_terminal(terminal.state)) {
+            *out = terminal;
+            seq_free_job(job);
+            result = 0;
+        }
+    }
+    kernel_unlock();
+    return result;
 }
 
 int32_t SeqStatus(uint32_t handle, SeqStatusInfo *out)

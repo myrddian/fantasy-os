@@ -88,6 +88,7 @@ const KExport kernel_exports[] = {
     { "SeqData", &SeqData },
     { "SeqPublish", &SeqPublish },
     { "SeqFinish", &SeqFinish },
+    { "SeqStopStatus", &SeqStopStatus },
 #endif
 };
 

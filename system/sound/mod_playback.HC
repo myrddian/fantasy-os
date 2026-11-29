@@ -2,6 +2,8 @@
 #include <cons32_snd.h>
 #include <kernel.h>
 
+#include "mod_input.h"
+
 #define DEFAULT_MOD "/MUSIC/TEST.MOD"
 #define CTRL_C 3
 
@@ -46,7 +48,7 @@ static I32 ModPlaySong()
         if (status < 0 || snd_next_deadline(&deadline) != 0) {
             break;
         }
-        status = snd_wait(&deadline);
+        status = mod_wait_with_input(&deadline);
         if (status == CONS32_DEVICE_PENDING) {
             status = 0;
         }

@@ -141,3 +141,120 @@ This extends ADR 0011 (MCP records), ADR 0013 and ADR 0017 (graphics ownership),
 
 - Whether Ctrl+Alt+F2 suits full-screen games that read Ctrl and Alt themselves.
 - The Friendly theme's larger font. Version 1 uses the 8 × 16 font everywhere.
+
+## Amendment 1 (2026-11-29): the GUI on the new hardware
+
+After this ADR was written, the owner had three hardware ADRs built, and found that the GUI budgets assumed a 40 MHz clock when CONS-32 runs at 16 MHz, a frame of 266,666 edges. This amendment rebuilds the GUI's kernel support on that hardware. Where it conflicts with the sections above, it wins.
+
+- **[ADR 0029](0029-fast-block-operations.md):** fast block operations, MOVER, FILLR and MOVEK.
+- **[ADR 0030](0030-glyph-plane.md):** the glyph plane, the Blitter interrupt and lock waits.
+- **[ADR 0031](0031-blitter-v2.md):** Blitter v2, raster regions and Copper targets.
+
+### A1. Text consoles and the graphics console (owner)
+
+Hardware text mode is one way to show a virtual console, as Linux shows text consoles beside its graphical one. This replaces §4's rescue key and §3's return key.
+
+- **Ctrl+Alt+F1 to F9 show consoles 1 to 9 full-screen in text mode.** The kernel saves the display, sets raster 0 text mode, reloads the text palette and shows that console through the text plane, which the kernel already mirrors. A console larger than 80 × 30 shows its bottom-left 80 × 30, where the newest output is.
+- **Ctrl+Alt+F12 shows the graphics console,** which is the session program's console when the session uses graphics (the GUI). Switching back restores the saved display: raster and mode, palette, glyph plane, region table, Copper selects and presentation registers. The GUI keeps running the whole time, so a hung GUI can be found and killed from console 1's SHELL. Session supervision then restarts it.
+- **Holding a full-screen program.** Ctrl+Alt+F12 also does what §3's Ctrl+Alt+F2 did: while a borrower holds the screen, it holds the borrower and gives the screen back to the lender. Ctrl+Alt+F2 now just shows console 2 (*ruling*: one key means "back to the GUI" in every case).
+- **Text-only sessions are unchanged.** Ctrl+Alt+F1 shows console 1, as ADR 0027 says, and SHELL tests see no difference.
+- **Pixel consoles in text mode** show their text grid, which §2 keeps for print debugging.
+
+### A2. What the GUI draws with
+
+| Pane content | Mechanism | Cost per frame |
+| --- | --- | --- |
+| Text panes | Glyph plane cells, written from a RAM copy of each console's grid | A changed row is about 128 word writes. A full screen is about 6,144 words, under a quarter of a frame |
+| Text pane scrolling | `memmove` of that pane's cell rows in the glyph map, through LIBGFX's checked MOVEW | About 10 edges per cell |
+| Pixel panes | MOVER of damaged rectangles from the console's RAM surface to the draw page | 2.56 edges per byte. A full 320 × 240 pane is 0.74 of a frame |
+| Pixel pane hardware scroll (optional) | A raster region per pane | One register write |
+| Chrome and icons | A Blitter queue started at vertical blank, using expand for 1-bit icons | About 138 CPU edges per entry |
+| Themes | Palette entries 0–15, plus display-Copper palette moves for gradients | None per frame |
+
+The glyph plane's 8 × 16 cells replace the GUI's own glyph drawing (§2's pane backend still draws text into pixel panes on the CPU). The Friendly theme's large font is a 16 × 16 glyph set selected per band with the display Copper's GLYPH targets.
+
+### A3. Lending the screen: the save list
+
+§3's save gains these regions:
+
+- the glyph map and glyph RAM (80 KiB);
+- the glyph registers;
+- the region table (512 bytes);
+- BLIT_MODE, BLIT_END_XY and the queue registers.
+
+Before the save, the kernel cancels any running queue and waits for the Blitter to go idle, as task end does. The borrower starts with:
+
+- the region table at its reset identity;
+- the glyph plane off;
+- BLIT_MODE replace;
+- BLIT_QUEUE_CONTROL clear.
+
+The save uses MOVEW. At about 10 edges a word on the device path, 2.4 MiB is about 6.3 M edges, 0.4 s. It must run in steps that keep interrupts on between them, as §3 said.
+
+### A4. A scene lease for windowed games
+
+The scene engine renders a scene of up to 640 × 480, and composition places it anywhere on the 1024 × 768 raster (ADR 0031 §5). So a game can run in a pane while the GUI keeps the screen.
+
+**New calls.**
+- `I32 SceneLease(I32 task)` lends the scene engine to a task. Only the graphics owner may call it.
+- `I32 SceneReturn(void)` gives it back. The lessee may call it, and task end calls it.
+
+**What the lessee owns:**
+- the scene registers;
+- tile RAM;
+- the maps;
+- the sprite table;
+- the scene palette;
+- the scene Copper banks;
+- SUBMIT.
+
+**What the GUI keeps:**
+- the raster and the presentation registers (PRESENT_ORIGIN, the clip and the key place the game in its pane);
+- the display Copper;
+- the glyph plane;
+- the regions.
+
+**The Blitter stays with the graphics owner (*ruling*).** The lessee gets no Blitter in version 1:
+- its LIBGFX scene session refuses blits with `CONS32_GFX_REFUSED`;
+- it moves tiles with MOVER and MOVEK, which reach tile RAM through the CPU.
+
+Sharing the Blitter queue between two owners waits for a later ADR.
+
+**Enforcement is cooperative,** like graphics ownership today. The lessee's LIBGFX checks the lease, and the kernel records it so task end can return it.
+
+### A5. Faster console scrolling in the kernel (ruling R14 of the block-operations plan)
+
+The kernel's presenter and grid code gain the block path, so console scrolling stops costing 64,305 clocks:
+- one MOVEW per repainted row into text RAM;
+- FILLW for blank rows;
+- one row per `kernel_lock`, which keeps interrupts-off spans short;
+- a loop fallback when MOVEW returns a refusal.
+
+This extends ruling R9's arch layer to the kernel's console code, and those calls stay in `kernel/vcon_*.c`. `make bench-console` measures it.
+
+### A6. MCP `frame_read` reads what is shown
+
+With the glyph plane, regions and scene composition, the raster page is not what the screen shows. `frame_read` returns the composed RGB of a rectangle from `cons32_video_compose`. The host already uses that for frame export. A `layer` argument can instead ask for the raster page's indices, as §5 first said.
+
+### A7. Budgets at 16 MHz
+
+The GUI's budgets are measurements, reported by `make bench-gui` and never asserted. They are 16 MHz figures, where a frame is 266,666 edges:
+
+| Case | Budget |
+| --- | --- |
+| An idle frame | ≤ 5,000 edges (about 2 %), with the GUI waiting for the frame |
+| One 80 × 30 pane scrolling a line every frame | ≤ 40,000 edges |
+| A full repaint of the whole screen of text | ≤ 80,000 edges |
+| A 320 × 240 pixel pane fully presented | ≤ 200,000 edges |
+| Typing | A key reaches its console within one frame |
+
+### A8. FPGA budget
+
+`docs/fpga-and-verification.md` gains a running block-RAM tally:
+- the text plane and font;
+- the palettes;
+- the Copper banks;
+- the glyph map and glyph RAM;
+- the region table.
+
+Each is set against the roughly 696 KiB of the reference board. Every later hardware ADR updates it.

@@ -48,12 +48,15 @@ Memory below RSP is not preserved by anyone: an interrupt pushes its return addr
 
 ## Frames
 
-By default, every compiled function begins with `ENTER m` and leaves through `LEAVE` and `RET`. The frame layout of the ISA places the saved FP at FP, the return address at FP + 4, and the m bytes of locals at FP − m through FP − 1.
+Every compiled function is generated with `ENTER m`, `LEAVE` and `RET`, and a frame slot for
+each local. By default the compiler then moves word locals onto the data stack and may drop the
+frame ([stack-resident locals](#stack-resident-locals)). The rest of this section describes the
+frame layout, which the function keeps for every local that stays in the frame. The frame layout of the ISA places the saved FP at FP, the return address at FP + 4, and the m bytes of locals at FP − m through FP − 1.
 
 - **Parameters.** Right after `ENTER`, and after the variadic copy below, the callee pops its arguments into frame slots with `STL`, last word first, then the result pointer, if any, into its own slot. A record parameter's word k lands at slot + 4k, which makes the slot a copy of the record.
 - **Locals.** Every automatic object lives in the frame: parameters, block-scope variables, compound literals, the hidden buffers for record results, and compiler temporaries. Each gets a slot of ⌈size / 4⌉ words at a 4-byte-aligned address below FP. `LEAL` gives its real RAM address, so taking the address of any local is valid for the object's lifetime. A narrow scalar occupies the low bytes of its slot and is always accessed through `LEAL` and a narrow load or store.
 - **Slot order** is private to the function: callers, debuggers and the runtime may rely only on the saved FP chain at FP and the return address at FP + 4. Code generator v1 assigns slots downward from FP − 4 in the order of the function's locals list, parameters first.
-- **The data stack** normally holds expression temporaries only. Between statements its part owned by a function is empty, except for the opt-in [cached loop local](#cached-loop-locals).
+- **The data stack** holds a function's [stack-resident locals](#stack-resident-locals) and its expression temporaries above them. Between statements the function's part holds no temporaries. The opt-in [cached loop local](#cached-loop-locals) is one more word above them in a loop.
 
 ### Private frameless leaves
 
@@ -104,6 +107,38 @@ Pointers without declared-object provenance, escaping candidate addresses, volat
 unmodelled control transfers, native intrinsics, context observers and calls inside a candidate
 region prevent caching. Generated code uses the normal convention for declined loops, default
 builds, public functions, runtime functions, interrupt handlers and ELF objects.
+
+### Stack-resident locals
+
+By default ([ADR 0034](../../docs/adr/0034-stack-resident-locals.md)), after a function is
+generated the compiler moves up to 12 of its word locals onto the data stack: parameters,
+locals of 4 bytes without volatile storage, and a record result's pointer, when every access is
+an `LDL` or `STL` of the whole slot. A local whose address is taken stays in the frame.
+`--no-stack-locals` turns the pass off.
+
+- **Layout.** Bottom-up, the function's part of the data stack holds the kept parameters where
+  the caller pushed them, then the other moved locals, then the expression temporaries. The kept
+  parameters are a run from the first parameter, or the result pointer, upwards. The first that
+  stays in the frame, and every one after it, is popped into the frame by the prologue as usual.
+- **Access.** A local at depth n is read with `PICK n`, `DUP` or `OVER` and written with `PUT n`.
+  Every depth is 62 or less, the near form of [ADR 0033](../../docs/adr/0033-stack-exchange.md).
+  The compiler checks the depth of the temporaries at every instruction and join.
+- **Return.** The result, if any, is stored over the bottom word with `PUT`, and the other
+  words are dropped before `RET`. So the callee leaves the stack as the table in
+  [what the callee leaves](#what-the-callee-leaves) says.
+- **Frame.** A function with no frame access left has no `ENTER` or `LEAVE`. FP then still
+  holds its caller's frame, and a frame walk shows the return address into the function but
+  not its caller's call site.
+- **Interrupts and tasks** see ordinary data-stack words, which they already preserve. Trap
+  reason 2 can come earlier, since the locals of every active function take data-stack words
+  instead of return-stack words.
+- **Not moved.** Functions with inline assembly, device accesses, context reads or writes of
+  codes 0–6, `SPILL`, context switches, variadic functions, interrupt handlers and anything the
+  check cannot follow keep all their locals in the frame. So do builds with `--cache-loop-locals`
+  or `--verify-loop-stacks`.
+
+The convention between caller and callee is unchanged, so objects compiled with and without the
+pass link and call each other freely.
 
 ### Records in memory
 

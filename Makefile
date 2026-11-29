@@ -178,6 +178,20 @@ build/xchbench/%.c32n: tools/xchbench/%.s32 build/cons32-native
 	mkdir -p build/xchbench
 	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
 
+# The same loops in C, compiled by cons32cc with 20 and 220 iterations, with stack-resident
+# locals (cc-NAME-N) and with --no-stack-locals (cc-NAME-frame-N), ADR 0034.
+XCH_BENCH_C = $(patsubst tools/xchbench/%.c,%,$(wildcard tools/xchbench/cc-*.c))
+XCH_BENCH_IMAGES += $(foreach f,$(XCH_BENCH_C),build/xchbench/$(f)-20.c32n)
+build/xchbench/cc-%-20.c32n: tools/xchbench/cc-%.c build/cons32cc
+	mkdir -p build/xchbench
+	for n in 20 220; do \
+	    printf '#define COUNT %su\n#include "cc-%s.c"\n' $$n $* > build/xchbench/cc-$*-$$n.c && \
+	    build/cons32cc --compile-all -nostart -I tools/xchbench build/xchbench/cc-$*-$$n.c \
+	        -o build/xchbench/cc-$*-$$n.c32n && \
+	    build/cons32cc --compile-all -nostart --no-stack-locals -I tools/xchbench \
+	        build/xchbench/cc-$*-$$n.c -o build/xchbench/cc-$*-frame-$$n.c32n || exit 1; \
+	done
+
 bench-xch: build/cons32-xchbench $(XCH_BENCH_IMAGES)
 	build/cons32-xchbench build/xchbench
 

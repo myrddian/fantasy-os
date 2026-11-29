@@ -8,8 +8,10 @@
  * Code generator internals, shared by the codegen*.c files. Conventions:
  * - gen_expr pushes an expression's value: one canonical word for a scalar, the address for a
  *   record (struct or union), nothing for void (spec/abi/c-calling-v1.md#values-in-words).
- * - Between statements the function's part of the data stack is empty.
- * - Every automatic object has a 4-aligned frame slot at a negative offset from FP.
+ * - Between statements the function's part of the data stack holds no temporaries.
+ * - Every automatic object has a 4-aligned frame slot at a negative offset from FP. After the
+ *   function is generated, codegen_stack_locals.c may move word locals that are only read and
+ *   written onto the data stack, beneath the temporaries (docs/adr/0034-stack-resident-locals.md).
  */
 
 typedef enum Helper { HELPER_COPY4, HELPER_COPY1, HELPER_ZERO4, HELPER_COUNT } Helper;

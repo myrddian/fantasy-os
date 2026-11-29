@@ -282,6 +282,7 @@ cons32cc --compile-all [-HC | -std=c] [-c | -S | -E] [--check] [--isa=6] [-nosta
 | `--frameless-leaves` | Allow eligible private leaves in `--compile-all` native images to omit their physical frames. [Frame rules](spec/abi/c-calling-v1.md#private-frameless-leaves) |
 | `--inline-static-leaves` | Inline eligible private integer calls in `--compile-all` native images. [Inlining rules](spec/abi/c-calling-v1.md#inlined-private-calls) |
 | `--verify-loop-stacks` | Report loop stack proofs and candidate locals to stderr for `--compile-all` native code generation. Adds diagnostics without changing output. |
+| `--no-stack-locals` | Keep every local in its frame slot. By default word locals that are only read and written live on the data stack, reached with `PICK` and `PUT`. [Stack-resident locals](spec/abi/c-calling-v1.md#stack-resident-locals) |
 | `--cache-loop-locals` | Keep one initialized integer local on the stack in eligible private loops in `--compile-all` native images. [Loop cache rules](spec/abi/c-calling-v1.md#cached-loop-locals) |
 | `-o out` | Name the output. The default is the stem plus `.o` per file, `a.c32n` with `--compile-all`, `a.s32` with `-S` and `a.o` with `--compile-all -c` |
 

@@ -97,7 +97,7 @@ printf '%s\n' "$responses" | jq -e -s '
 ' >/dev/null
 
 sh "$(dirname "$0")/mcp-video.sh" "$1"
-sh "$(dirname "$0")/mcp-glyphs.sh" "$1"
+sh "$(dirname "$0")/mcp-glyphs.sh" "$1" "$6"
 
 "$1" "$2" <<'REQUESTS' | jq -e -s '
     length == 4 and

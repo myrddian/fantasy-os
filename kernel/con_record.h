@@ -30,16 +30,19 @@ typedef struct ConRecordEntry {
     uint32_t shown;
     uint32_t surface;
     uint32_t surface_bytes;
+    uint32_t serial; /* which console made in this slot, as VConsole.serial */
     uint32_t sequence;
 } ConRecordEntry;
 
-/* The host's request: sequence moves to ask, and done follows it once the kernel took it. The
- * kernel then leaves the events it pushed in count, or FFFFFFFC (-4) for an id with no console. */
+/* The host's request: sequence moves to ask, and done follows it once the kernel took it. serial
+ * is the entry's, so a console made in the slot since the host read it gets nothing. The kernel
+ * leaves the events it pushed in count, or FFFFFFFC (-4) for an id with no such console. */
 typedef struct ConRequest {
     uint32_t sequence;
     uint32_t done;
     uint32_t id;
     uint32_t count;
+    uint32_t serial;
     uint32_t events[CON_RECORD_EVENTS];
 } ConRequest;
 
@@ -51,8 +54,12 @@ typedef struct ConRecord {
     ConRequest request;
 } ConRecord;
 
-/* Called with the lock held, but con_record_tick, which the timer tick calls. */
+/* Called with the lock held. A change of more than one of a console's fields, or of its live
+ * fields with its grid, opens its entry with con_record_begin before the first and closes it with
+ * con_record_end after the last; con_record_update is the two at once. */
 void con_record_init(void);
+void con_record_begin(int32_t id);
+void con_record_end(int32_t id);
 void con_record_update(int32_t id);
 volatile ConRecord *con_record(void);
 

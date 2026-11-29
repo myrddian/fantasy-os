@@ -80,6 +80,8 @@ static const KTest tests[] = {
     { "vcon_cursor", &test_vcon_cursor },
     { "con_record_entries", &test_con_record_entries },
     { "con_record_request", &test_con_record_request },
+    { "con_record_swap", &test_con_record_swap },
+    { "con_record_request_ticks", &test_con_record_request_ticks },
     { "mem_queries", &test_mem_queries },
     { "pages_take", &test_pages_take },
     { "pages_run_limit", &test_pages_run_limit },

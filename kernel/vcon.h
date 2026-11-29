@@ -92,6 +92,7 @@ bool vcon_clear_step(VConClear *s);
 #define VCON_RESIZE_TRIES 4 /* passes of the kept rows before a resize pauses the writers */
 VConsole *vcon_writer(void);
 extern void (*vcon_resize_hook)(VConsole *c, int32_t pass);
+extern void (*vcon_swap_hook)(VConsole *c);
 
 /* vcon_calls.c: the console calls, a console's run, and the consoles' part in a task's start and
  * end. */

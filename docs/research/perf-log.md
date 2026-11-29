@@ -339,3 +339,17 @@ Ruling G1-R5: the timer tick no longer copies record entries. An entry gives the
 The tick's part is now about 80 clocks. The spans that end in a tick are back under 8,295: 7,850–7,891. The resize spans over that are `PagesAlloc`'s pool scan (ruling G1-R3, Task 8).
 
 **Emulator** (`make test-emulator-performance`), two runs: duel 37.29 and 36.71 MHz, panel 38.02 and 37.40 MHz, within the host's spread.
+
+## 2026-11-29: GUI G1, Task 2 fix round 2 (branch gui-g1)
+
+The resize swap and the free open the record entry before their first field write. The request slot carries the console's serial, and the tick pushes at most 4 of a request's events. The bench was run on its own: idle 1,221 masked, `cons32_puts` 6,675, `Print` 7,857, `ConClear` 7,867, and `ConResize` 12,558, 11,337 and 13,936 (the `PagesAlloc` scan, G1-R3). Clocks per operation: putc 677, puts 9,452, scroll 67,529, Print 88,529, ConPutAt 963, ConClear 69,459.
+
+**A tick that carries a request** was measured once, by a temporary change to `console_bench.c` that was not committed. The `Print` phase kept a 16-event request pending for a console whose task reads every event, so every tick pushed and woke it.
+
+| Pushes a tick | `Print` masked max |
+| ---: | ---: |
+| 0 (no request) | 7,857 |
+| 16 (the first form) | 22,422 |
+| 4 (now) | 13,042 |
+
+Each push with its wake costs about 1,300 clocks with interrupts off. This happens only while the host sends through `console_send`, and a request of 16 now takes 4 ticks.

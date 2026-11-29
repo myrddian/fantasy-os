@@ -70,7 +70,7 @@ result 1 | jq -e '
 ' --argjson owner "$(result 1 | jq '.consoles[1].owner')" >/dev/null || fail "console_list: $(result 1)"
 result 2 | jq -e '.w == 80 and .h == 30 and (.lines | length) == 30 and (.lines | index("SHELL") != null)' \
     >/dev/null || fail "console_cells: $(result 2)"
-result 3 | jq -e '.pushed < 300' >/dev/null || fail "console_send to a console without a reader: $(result 3)"
+result 3 | jq -e '.pushed == 0' >/dev/null || fail "console_send to a console without a reader: $(result 3)"
 result 5 | jq -e '.pushed == 1' >/dev/null || fail "console_send q: $(result 5)"
 expect 2 'VCON A 2 size 4800 listing 1 changed 1' '.[0] == "VCON B 3 push 0 more 0"'
 

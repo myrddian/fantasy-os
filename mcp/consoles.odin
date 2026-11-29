@@ -214,7 +214,7 @@ console_send :: proc(system: ^machine.Machine, call: Reply, arguments: json.Obje
 	pushed := 0
 	for start := 0; start < len(events); start += machine.CONSOLE_EVENTS {
 		chunk := events[start:min(start + machine.CONSOLE_EVENTS, len(events))]
-		taken, failure := send_chunk(system, record, entry.id, chunk, clocks)
+		taken, failure := send_chunk(system, record, entry, chunk, clocks)
 		if failure != "" {
 			return tool_error(call, fmt.tprintf("%s, after %d events were pushed", failure, pushed))
 		}
@@ -230,20 +230,20 @@ console_send :: proc(system: ^machine.Machine, call: Reply, arguments: json.Obje
 send_chunk :: proc(
 	system: ^machine.Machine,
 	record: machine.Console_Record,
-	id: u32,
+	entry: machine.Console_Entry,
 	chunk: []u32,
 	clocks: u32,
 ) -> (
 	taken: int,
 	failure: string,
 ) {
-	sequence := machine.console_request(system, record, id, chunk)
+	sequence := machine.console_request(system, record, entry, chunk)
 	ran := u32(0)
 	for {
 		_, done, count := machine.console_request_state(system, record)
 		if done == sequence {
 			if i32(count) < 0 {
-				return 0, fmt.tprintf("The kernel found no console %d", id)
+				return 0, fmt.tprintf("The kernel found no console %d, or a new one in its place", entry.id)
 			}
 			return int(count), ""
 		}

@@ -165,9 +165,9 @@ nothing to the snapshot or the C ABI. All fields are little-endian 32-bit words.
 | --- | --- |
 | 0 | version, 1 |
 | 4 | entry count, 64 |
-| 8 | entry size in bytes, 44 |
-| 12 | 64 entries, one per console id, the entry of id n at 12 + 44 × (n − 1) |
-| 2,828 | the request slot, 80 bytes |
+| 8 | entry size in bytes, 48 |
+| 12 | 64 entries, one per console id, the entry of id n at 12 + 48 × (n − 1) |
+| 3,084 | the request slot, 84 bytes |
 
 Each entry, by byte offset within it:
 
@@ -181,14 +181,18 @@ Each entry, by byte offset within it:
 | 24 | change counter address: one word in the console object, the counter `ConChanged` gives |
 | 28 | shown: 1 for the console on the screen, else 0 |
 | 32, 36 | surface address and size in bytes, 0 for a text console |
-| 40 | sequence |
+| 40 | serial: which console made in this slot since boot, so a console freed and made again at the same id has another |
+| 44 | sequence |
 
 - **Free entries** are all zero but for the sequence, their two addresses included. A console that
   `ConCreate` is still blanking is free here until it is ready.
-- **Writing an entry.** The kernel adds 1 to the sequence, writes the fields and adds 1 again, so
-  the sequence is odd only while the entry is being written, and moves on every update. A host
-  that finds it odd stopped the machine inside the update, and runs a few clocks before reading
-  again.
+- **Writing an entry.** The kernel makes the sequence odd before it changes the first of the
+  console's fields that the entry describes, its live fields included, and even again once the
+  entry holds them all, so it moves by 2 on every update. A resize opens the entry before it
+  changes the grid, size, ring top and cursor, and closes it after; a free opens it before the
+  console's id is cleared. A host that finds a sequence odd stopped the machine inside such a
+  change, so the entry and the live fields may disagree: it refuses the record and runs a few
+  clocks before reading again. MCP's console tools give a tool error then.
 - **When it is written.** When a console is made ready or freed, when the shown console changes
   and when `ConResize` swaps: the fields that change rarely. Nothing is written as a console is
   printed on.
@@ -208,20 +212,25 @@ Each entry, by byte offset within it:
 | 4 | done |
 | 8 | console id |
 | 12 | count: the host's events, 1 to 16; the kernel's result once done |
-| 16 | events, 16 words |
+| 16 | serial: the entry's serial when the host read it |
+| 20 | events, 16 words |
 
 - **The host** writes the slot only while the machine is stopped, and only when done equals the
-  sequence: the id, the count and the events first, then the sequence, as done + 1. It then runs
+  sequence: the id, the count, the serial and the events first, then the sequence, as done + 1. It then runs
   the machine until done equals the sequence again. This makes the record writable by the host,
   the one exception to ADR 0011's read-only records (ADR 0028 §5).
-- **The kernel**, on each timer tick, compares the sequence with done, and takes a request whose sequence differs from done. It pushes
-  the first count events, at most 16, in order with `ConPush`'s rules: only key, character and
-  pointer types, and each queued for the console's foreground task, or dropped with a full queue
-  or no foreground task. It stops at the first event refused. It does not check the owner, as the
-  host is not a task. It then stores the number pushed in count, or FFFFFFFC (-4) for an id that
-  names no console, and last sets done to the sequence.
-- A request costs one tick at most. MCP `console_send` splits longer text into requests of 16 and
-  stops at the first that pushed fewer than it asked.
+- **The kernel**, on each timer tick, compares the sequence with done, and works on a request
+  whose sequence differs from done. It pushes the first count events, at most 16, in order with
+  `ConPush`'s rules: only key, character and pointer types, and each queued for the console's
+  foreground task, or dropped with a full queue or no foreground task. It pushes at most 4 a
+  tick, so the tick's span with interrupts off grows by a few pushes, and a request of 16 takes
+  4 ticks. It stops at the first event refused. It does not check the owner, as the host is not
+  a task. It then stores the number pushed in count, or FFFFFFFC (-4) for an id that names no
+  console or a console whose serial is not the request's, one made at that id since the host
+  read the record. Last it sets done to the sequence. A console freed during the request ends it
+  with the number pushed until then.
+- A request of up to 4 events costs one tick, and one of 16 four. MCP `console_send` splits
+  longer text into requests of 16 and stops at the first that pushed fewer than it asked.
 
 ## Exports
 

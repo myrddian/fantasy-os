@@ -80,9 +80,10 @@ void vcon_close(VConsole *c)
     if (c->shown) {
         vcon_show(&consoles[VCON_SYSTEM - 1]);
     }
+    con_record_begin(c->id);
     c->id = 0;
     c->ready = false;
-    con_record_update((int32_t)(c - consoles) + 1);
+    con_record_end((int32_t)(c - consoles) + 1);
 }
 
 /* Console id, ready or still being made, or NULL for an id out of range or free. */

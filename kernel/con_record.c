@@ -7,9 +7,13 @@
  * the ring's top and the change counter are not copied, which would cost every printed
  * character a copy or the timer tick a scan: an entry gives their addresses in the console
  * object, which never moves while the console exists (ruling G1-R5). The timer tick only takes
- * the host's request, if one waits, and pushes its events with ConPush's rules. */
+ * the host's request, if one waits, and pushes its events with ConPush's rules, 4 a tick. */
+
+#define EVENTS_PER_TICK 4u
 
 static ConRecord record;
+static uint32_t serving; /* the sequence of the request being pushed */
+static uint32_t taken;   /* and the events of it pushed so far */
 
 volatile ConRecord *con_record(void)
 {
@@ -30,6 +34,8 @@ void con_record_init(void)
     for (i = 0; i < sizeof record / 4u; i++) {
         words[i] = 0;
     }
+    serving = 0;
+    taken = 0;
     record.version = CON_RECORD_VERSION;
     record.entries_count = CON_RECORD_ENTRIES;
     record.entry_bytes = sizeof(ConRecordEntry);
@@ -47,6 +53,7 @@ static void fill(volatile ConRecordEntry *e, VConsole *c)
         e->live = 0;
         e->changes = 0;
         e->shown = 0;
+        e->serial = 0;
     } else {
         e->kind = CON_KIND_TEXT;
         e->owner = (uint32_t)c->owner;
@@ -56,46 +63,72 @@ static void fill(volatile ConRecordEntry *e, VConsole *c)
         e->live = (uint32_t)&c->top;
         e->changes = (uint32_t)&c->changes;
         e->shown = c->shown ? 1u : 0u;
+        e->serial = c->serial;
     }
     e->surface = 0;
     e->surface_bytes = 0;
 }
 
-/* Copies console id into its entry, the sequence odd while it writes. */
-void con_record_update(int32_t id)
+/* Opens console id's entry: its sequence becomes odd, so a host that stops the machine before
+ * con_record_end knows the entry and the console's live fields may disagree. */
+void con_record_begin(int32_t id)
 {
     volatile ConRecordEntry *e;
-    uint32_t sequence;
 
     if (id < 1 || id > (int32_t)CON_RECORD_ENTRIES) {
         return;
     }
     e = &record.entries[id - 1];
-    sequence = e->sequence;
-    e->sequence = sequence + 1u;
-    fill(e, vcon_slot(id));
-    e->sequence = sequence + 2u;
+    if (e->sequence % 2u == 0) {
+        e->sequence++;
+    }
 }
 
-/* Pushes the request's events in order, as ConPush would, stopping at the first one refused.
- * Returns the number pushed, or -4 for an id that names no console. */
-static int32_t push_request(volatile ConRequest *r)
+/* Copies console id into its entry and closes it, the sequence even again. */
+void con_record_end(int32_t id)
+{
+    volatile ConRecordEntry *e;
+
+    if (id < 1 || id > (int32_t)CON_RECORD_ENTRIES) {
+        return;
+    }
+    e = &record.entries[id - 1];
+    if (e->sequence % 2u == 0) {
+        e->sequence++;
+    }
+    fill(e, vcon_slot(id));
+    e->sequence++;
+}
+
+void con_record_update(int32_t id)
+{
+    con_record_end(id);
+}
+
+/* Pushes up to EVENTS_PER_TICK more of the request's events in order, as ConPush would, from
+ * the taken-th on. Returns false once the request is over: all its events pushed, one refused, or
+ * its console gone, which leaves the result in count. A request costs a tick for every 4 of its
+ * events, so a tick that carries one adds only a few pushes to its span with interrupts off. */
+static bool push_request(volatile ConRequest *r)
 {
     int32_t id = (int32_t)r->id;
     uint32_t count = r->count < CON_RECORD_EVENTS ? r->count : CON_RECORD_EVENTS;
-    uint32_t i;
+    VConsole *c = vcon_get(id);
+    uint32_t stop = taken + EVENTS_PER_TICK < count ? taken + EVENTS_PER_TICK : count;
 
-    if (vcon_get(id) == NULL) {
-        return KERR_INVALID;
+    if (c == NULL || c->serial != r->serial) {
+        r->count = taken != 0 ? taken : (uint32_t)KERR_INVALID;
+        return false;
     }
-    for (i = 0; i < count; i++) {
-        uint32_t event = r->events[i];
-
-        if (!vcon_pushable(event) || !input_console_put(id, event)) {
-            break;
-        }
+    while (taken < stop && vcon_pushable(r->events[taken]) &&
+           input_console_put(id, r->events[taken])) {
+        taken++;
     }
-    return (int32_t)i;
+    if (taken < stop || taken == count) {
+        r->count = taken;
+        return false;
+    }
+    return true;
 }
 
 /* The timer tick's part: the host's request, one compare when none waits. */
@@ -104,8 +137,14 @@ void con_record_tick(void)
     volatile ConRequest *r = &record.request;
     uint32_t sequence = r->sequence;
 
-    if (sequence != r->done) {
-        r->count = (uint32_t)push_request(r);
+    if (sequence == r->done) {
+        return;
+    }
+    if (sequence != serving) {
+        serving = sequence;
+        taken = 0;
+    }
+    if (!push_request(r)) {
         r->done = sequence;
     }
 }

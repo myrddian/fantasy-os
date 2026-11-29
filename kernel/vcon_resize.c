@@ -42,6 +42,10 @@ typedef struct Resize {
  * Only the test kernel sets it; elsewhere it stays NULL and costs one test a pass. */
 void (*vcon_resize_hook)(VConsole *c, int32_t pass);
 
+/* Called, when not NULL, inside a swap with the console's record entry open, before its first
+ * field changes: a test's look at what a host stopped there would see. */
+void (*vcon_swap_hook)(VConsole *c);
+
 /* The caller's console, for a write, called with the lock held through vcon_write_target. While a
  * resize has paused the console's writers, a caller that holds only its call's own lock sleeps a
  * tick at a time, as fs_enter waits, and looks again: the console may be another by then. A
@@ -177,6 +181,10 @@ static bool swap(Resize *r)
     kernel_lock();
     ready = writes(c) == r->seen && input_move_ready(c->id, r->since);
     if (ready) {
+        con_record_begin(c->id);
+        if (vcon_swap_hook != NULL) {
+            vcon_swap_hook(c);
+        }
         old = (uint32_t)c->cells;
         old_pages = vcon_pages(c->width, c->height);
         old_height = c->height;
@@ -196,7 +204,7 @@ static bool swap(Resize *r)
             vcon_repaint();
             vcon_present(c);
         }
-        con_record_update(c->id);
+        con_record_end(c->id);
         PagesFree(old, old_pages);
     }
     kernel_unlock();

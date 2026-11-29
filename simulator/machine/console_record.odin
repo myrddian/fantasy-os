@@ -17,9 +17,9 @@ CONSOLE_KIND_PIXEL :: 2
 @(private = "file")
 HEADER_WORDS :: 3
 @(private = "file")
-ENTRY_WORDS :: 11
+ENTRY_WORDS :: 12
 @(private = "file")
-REQUEST_WORDS :: 4 + CONSOLE_EVENTS
+REQUEST_WORDS :: 5 + CONSOLE_EVENTS
 @(private = "file")
 RECORD_WORDS :: HEADER_WORDS + CONSOLE_ENTRIES * ENTRY_WORDS + REQUEST_WORDS
 @(private = "file")
@@ -44,7 +44,7 @@ Console_Entry :: struct {
 	live_address, changes_address: u32,
 	shown:                      bool,
 	surface, surface_bytes:     u32,
-	sequence:                   u32,
+	serial, sequence:           u32,
 	top, cursor_x, cursor_y:    u32,
 	changes:                    u32,
 }
@@ -88,7 +88,7 @@ read_console_record :: proc(machine: ^Machine) -> (record: Console_Record, error
 
 @(private = "file")
 entry_of :: proc(w: []u32, id: u32) -> Console_Entry {
-	return {id, w[0], i32(w[1]), w[2], w[3], w[4], w[5], w[6], w[7] != 0, w[8], w[9], w[10], 0, 0, 0, 0}
+	return {id, w[0], i32(w[1]), w[2], w[3], w[4], w[5], w[6], w[7] != 0, w[8], w[9], w[10], w[11], 0, 0, 0, 0}
 }
 
 // Reads a text entry's top, cursor and change counter from the console object. False when the
@@ -152,15 +152,16 @@ console_request_state :: proc(machine: ^Machine, record: Console_Record) -> (seq
 	return words[0], words[1], words[3]
 }
 
-// Writes a request for up to 16 events on console id, its sequence last, and returns that
-// sequence. The caller checked that no request waits and that the machine is stopped.
-console_request :: proc(machine: ^Machine, record: Console_Record, id: u32, events: []u32) -> u32 {
+// Writes a request for up to 16 events on the console of entry e, its id and serial, the sequence
+// last, and returns that sequence. The caller checked that no request waits and that the machine
+// is stopped.
+console_request :: proc(machine: ^Machine, record: Console_Record, e: Console_Entry, events: []u32) -> u32 {
 	assert(len(events) >= 1 && len(events) <= CONSOLE_EVENTS)
 	address := request_address(record)
 	_, done, _ := console_request_state(machine, record)
-	head := [2]u32{id, u32(len(events))}
+	head := [3]u32{e.id, u32(len(events)), e.serial}
 	write_memory(machine, address + 8, head[:], 4)
-	write_memory(machine, address + 16, events, 4)
+	write_memory(machine, address + 20, events, 4)
 	sequence := [1]u32{done + 1}
 	write_memory(machine, address, sequence[:], 4)
 	return sequence[0]

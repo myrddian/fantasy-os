@@ -33,6 +33,10 @@ Cons32DeviceStatus gfx_scene_submit(uint32_t *fence)
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+    /* A renderer must not latch assets from a tile copy that can still fail partway. */
+    if (GFX_PREPARED_TILES_BUSY) {
+        return CONS32_DEVICE_BUSY;
+    }
     uint32_t enabled = gfx_irq_save();
     status = gfx_scene_guard();
     if (status == CONS32_DEVICE_OK) {
@@ -115,6 +119,9 @@ Cons32DeviceStatus gfx_scene_compose(const Cons32GfxComposition *composition)
     Cons32DeviceStatus status = gfx_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
+    }
+    if (GFX_PREPARED_BANK_BUSY) {
+        return CONS32_DEVICE_BUSY;
     }
     uint32_t enabled = gfx_irq_save();
     status = gfx_scene_guard();

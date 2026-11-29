@@ -14,6 +14,8 @@
 #define GFX_ATLAS_BYTES 32768u
 #define GFX_ATLAS_AREA (GFX_ATLAS_BYTES * 2u)
 #define GFX_SCRATCH_BYTES 262144u
+#define GFX_TILE_COUNT 8192u
+#define GFX_TILE_BYTES 32u
 #define GFX_BAND_EDGES 32768u /* the longest Blitter command LIBGFX issues (ADR 0030 §6) */
 /* The queue's descriptors take a 12 KiB bitmap extent, 1024 bytes by 12 rows, allocated by the
  * session's first gfx_queue_begin and kept until close. */
@@ -219,6 +221,17 @@ Cons32DeviceStatus gfx_issue_command(const GfxCommand *command);
 Cons32DeviceStatus gfx_drain(void);
 bool gfx_queue_try_seq(uint32_t flags, Cons32DeviceStatus *status);
 void gfx_queue_close_seq(void);
+
+typedef struct {
+    uint32_t handle, target_frame;
+    bool display, started;
+} GfxPreparedJob;
+
+extern GfxPreparedJob gfx_prepared_job;
+#define GFX_PREPARED_TILES_BUSY (gfx_prepared_job.started && !gfx_prepared_job.display)
+#define GFX_PREPARED_BANK_BUSY (gfx_prepared_job.started && gfx_prepared_job.display)
+bool gfx_prepared_available(void);
+void gfx_prepared_reset(void);
 
 #define GFX_RENDER_IDLE 0u
 #define GFX_RENDER_BUSY 1u

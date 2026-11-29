@@ -1,7 +1,8 @@
 #include "mod_sequence.h"
 
 #define UPDATE_EVENTS 32u
-#define EVENT_NONE (-3)
+#define EVENT_NONE (-4)
+#define EVENT_SAMPLE_CLIP (-3)
 #define EVENT_CLIP (-2)
 #define EVENT_MOD (-1)
 
@@ -21,6 +22,11 @@ static int32_t next_event(SndEdge *out)
         *out = candidate;
         index = EVENT_CLIP;
     }
+    if (snd_sample_clip_due(&candidate) &&
+        (index == EVENT_NONE || snd_edge_compare(&candidate, out) < 0)) {
+        *out = candidate;
+        index = EVENT_SAMPLE_CLIP;
+    }
     return index;
 }
 
@@ -28,6 +34,9 @@ static Cons32DeviceStatus service_event(int32_t event)
 {
     if (event == EVENT_MOD) {
         return snd_mod_service();
+    }
+    if (event == EVENT_SAMPLE_CLIP) {
+        return snd_sample_clip_service();
     }
     return event == EVENT_CLIP ? snd_clip_service() : snd_effect_service(event);
 }
@@ -61,6 +70,12 @@ Cons32DeviceStatus snd_update(void)
         return status;
     }
     status = snd_clip_refresh(false);
+#if SND_SEQ_SAMPLE_CLIP && __CONS32_PROFILE__
+    Cons32DeviceStatus sample_status = snd_sample_clip_refresh(false);
+    if (status == CONS32_DEVICE_OK) {
+        status = sample_status;
+    }
+#endif
     snd_clock_sample(&now);
 #if SND_SEQ_MOD
     snd_mod_seq_refresh(&now);

@@ -46,5 +46,7 @@ const DeviceSignature lisp_device_sound[] = {
     SND("EFFECT-SYNTH", effect_synth, DEVICE_CALL, "yEu", "e"),
     SND("EFFECT-SYNTH-AT", effect_synth_at, DEVICE_CALL, "yEud", "e"),
     DEV_RETIRE("SND-EFFECT-CANCEL", snd_effect_cancel, DEVICE_SND, e),
+    SND("SAMPLE-CLIP-AT", sample_clip_at, DEVICE_CALL, "Pud", "k"),
+    DEV_RETIRE("SND-SAMPLE-CLIP-CANCEL", snd_sample_clip_cancel, DEVICE_SND, k),
     {0}
 };

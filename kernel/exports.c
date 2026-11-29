@@ -101,6 +101,8 @@ const KExport kernel_exports[] = {
     { "PipeOutput", &PipeOutput },
 #if __CONS32_PROFILE__
     { "SeqStopStatus", &SeqStopStatus },
+    { "SeqPrepareGraphics", &SeqPrepareGraphics },
+    { "SeqStartGraphics", &SeqStartGraphics },
 #endif
 };
 

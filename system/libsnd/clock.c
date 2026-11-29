@@ -97,6 +97,11 @@ Cons32DeviceStatus snd_wait(const SndEdge *deadline)
         return CONS32_DEVICE_OK;
     }
 #endif
+#if SND_SEQ_SAMPLE_CLIP
+    if (snd_sample_clip_wait(deadline, &delta)) {
+        return CONS32_DEVICE_PENDING;
+    }
+#endif
     if (snd_clip_wait_terminal(deadline, &delta)) {
         snd_clock_sample(&now);
         return snd_edge_compare(deadline, &now) <= 0 ? CONS32_DEVICE_OK : CONS32_DEVICE_PENDING;

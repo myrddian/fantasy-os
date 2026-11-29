@@ -9,3 +9,11 @@
 
 (defun media-schedule-flip ()
   (device-call :gfx-present))
+
+(defun media-clip-native-arm (sample)
+  (snd-queue-sample-clip sample 8
+    (vector (snd-sample-event 75000000 :rate 0)
+            (snd-sample-event 75000000 :volume 192)
+            (snd-sample-event 75000000 :pan 220)
+            (snd-sample-event 75000000 :retrigger)
+            (snd-sample-event 220000000 :stop))))

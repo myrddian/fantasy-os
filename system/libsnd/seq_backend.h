@@ -10,6 +10,9 @@ void snd_seq_close(uint32_t handle);
 bool snd_seq_status(uint32_t handle, SeqStatusInfo *out);
 #if __CONS32_PROFILE__
 bool snd_seq_wait_terminal(uint32_t handle, uint32_t timeout_ms);
+bool snd_seq_sample_available(void);
+bool snd_seq_stop_sample(uint32_t handle, SeqStatusInfo *out);
+bool snd_seq_terminal(uint32_t handle);
 #endif
 #if SND_SEQ_RESIDENT_TRIAL
 bool snd_seq_data(uint32_t handle, uint32_t **data, uint32_t bytes);

@@ -449,7 +449,9 @@ LIBGFX_NAMES = gfx_open gfx_close gfx_present gfx_reveal gfx_wait_frame gfx_clip
                gfx_copper_off_begin gfx_sin gfx_cos gfx_fixed_mul \
                gfx_matrix_mul gfx_sprite_box gfx_buffered_bands gfx_glyphs gfx_glyph_cells \
                gfx_glyph_load gfx_glyph_cell gfx_blit_mode gfx_expand gfx_queue_begin gfx_queue_add \
-               gfx_queue_submit gfx_region_set
+               gfx_queue_submit gfx_region_set gfx_tile_upload_prepare gfx_display_capture \
+               gfx_display_prepare gfx_prepared_start gfx_prepared_status gfx_prepared_wait \
+               gfx_prepared_close
 
 build/libgfx-objs/%.o: system/libgfx/%.c $(wildcard system/libgfx/*.h) $(KERNEL_HEADERS) \
                       $(COMPILER_RUNTIME) build/cons32cc
@@ -457,7 +459,7 @@ build/libgfx-objs/%.o: system/libgfx/%.c $(wildcard system/libgfx/*.h) $(KERNEL_
 	build/cons32cc --isa=6 -I kernel/include -o $@ $<
 
 build/libgfx-objs/fixed.o: system/lisp/fixed_sine.h
-build/libgfx-objs/queue_seq.o: kernel/seq_abi.h
+build/libgfx-objs/queue_seq.o build/libgfx-objs/prepared.o: kernel/seq_abi.h
 
 build/libgfx.o: $(LIBGFX_OBJECTS) build/cons32-ld
 	build/cons32-ld --library $(addprefix --export ,$(LIBGFX_NAMES)) -o $@ $(LIBGFX_OBJECTS)
@@ -481,14 +483,22 @@ build/gfx-glyphs.o: $(GLYPHS_TEST_SOURCES) tests/integration/graphics/glyphs.h \
 build/gfx-glyphs: build/gfx-glyphs.o build/libgfx.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ build/gfx-glyphs.o build/libgfx.o
 
+build/gfx-prepared.o: examples/graphics/guest/prepared.c $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
+	build/cons32cc --isa=6 -I kernel/include -o $@ $<
+
+build/gfx-prepared: build/gfx-prepared.o build/libgfx.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/gfx-prepared.o build/libgfx.o
+
 test-libgfx: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img build/libgfx-probe \
-             build/gfx-glyphs
+             build/gfx-glyphs build/gfx-prepared
 	sh tests/integration/kernel/libgfx.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
 	    build/system.img build/libgfx.o build/libgfx-probe
 	sh tests/integration/kernel/libgfx_glyphs.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
 	    build/system.img build/gfx-glyphs
 	sh tests/integration/kernel/gfx_seq.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
 	    build/cons32-ld build/cons32-disk build/system.img build/libc.o build/libgfx.o
+	sh tests/integration/kernel/libgfx-prepared.sh build/cons32-mcp build/kernel.c32n \
+	    build/cons32-disk build/system.img build/libgfx.o build/gfx-prepared
 
 build/libgfx-view.o: tests/integration/kernel/libgfx-view.HC $(KERNEL_HEADERS) \
                     $(COMPILER_RUNTIME) build/cons32cc
@@ -516,6 +526,7 @@ LIBSND_EXPORTS = snd_init snd_shutdown snd_set_master snd_set_filter \
                  snd_mod_stop snd_mod_unload snd_mod_jump snd_mod_position snd_time snd_next_deadline snd_wait \
                  snd_update snd_effect_sample snd_effect_sample_at snd_effect_synth snd_effect_synth_at \
                  snd_effect_cancel snd_sample_wait snd_synth_clip_at snd_synth_clip_cancel \
+                 snd_sample_clip_at snd_sample_clip_cancel \
                  snd_clip_arpeggio snd_clip_vibrato snd_clip_portamento snd_clip_pulse_sweep \
                  snd_clip_tremolo snd_clip_tone_noise
 
@@ -559,6 +570,23 @@ $(LIBSND_MOD_CPU_DIR)/%.o: $(LIBSND_MOD_CPU_DIR)/sources.stamp $(COMPILER_RUNTIM
 
 build/libsnd-mod-cpu.o: $(LIBSND_MOD_CPU_OBJECTS) build/cons32-ld
 	build/cons32-ld --library $(addprefix --export ,$(LIBSND_EXPORTS)) -o $@ $(LIBSND_MOD_CPU_OBJECTS)
+
+# Matched CPU control for sample clips, with other sound policies left enabled.
+LIBSND_SAMPLE_CPU_DIR = build/libsnd-sample-cpu
+LIBSND_SAMPLE_CPU_OBJECTS = $(patsubst system/libsnd/%.c,$(LIBSND_SAMPLE_CPU_DIR)/%.o,$(LIBSND_SOURCES))
+
+$(LIBSND_SAMPLE_CPU_DIR)/sources.stamp: $(LIBSND_SOURCES) $(LIBSND_HEADERS)
+	mkdir -p $(@D)
+	cp system/libsnd/*.c system/libsnd/*.h $(@D)/
+	sed 's/^#define SND_SEQ_SAMPLE_CLIP 1$$/#define SND_SEQ_SAMPLE_CLIP 0/' \
+	    system/libsnd/seq_policy.h > $(@D)/seq_policy.h
+	touch $@
+
+$(LIBSND_SAMPLE_CPU_DIR)/%.o: $(LIBSND_SAMPLE_CPU_DIR)/sources.stamp $(COMPILER_RUNTIME) $(KERNEL_HEADERS) build/cons32cc
+	build/cons32cc -I kernel/include -o $@ $(@D)/$*.c
+
+build/libsnd-sample-cpu.o: $(LIBSND_SAMPLE_CPU_OBJECTS) build/cons32-ld
+	build/cons32-ld --library $(addprefix --export ,$(LIBSND_EXPORTS)) -o $@ $(LIBSND_SAMPLE_CPU_OBJECTS)
 
 # ld-symbols prints an object's symbol table for tests/ld; it is test tooling.
 build/ld-symbols: tests/ld/symbols.c | build
@@ -1269,6 +1297,8 @@ test-libsnd: $(KERNEL_DEPS) build/libc.o build/libsnd.o build/snd-clock-fixture
 	sh tests/integration/kernel/snd_seq.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
 		build/cons32-ld build/cons32-disk build/system.img build/libc.o build/libsnd.o
 	sh tests/integration/kernel/snd_clip.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
+		build/cons32-ld build/cons32-disk build/system.img build/libc.o build/libsnd.o
+	sh tests/integration/kernel/snd_sample_clip.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
 		build/cons32-ld build/cons32-disk build/system.img build/libc.o build/libsnd.o
 
 # The debug view's tests run the fixtures in tests/debugview and boot the kernel from the system disk.

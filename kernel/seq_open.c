@@ -43,7 +43,8 @@ static bool config_valid(const SeqConfig *config)
 
 /* Test every descriptor's storage extent after copying it to the kernel's pool run. The
  * device still validates the opcode and endpoint when it fetches the immutable descriptor. */
-static bool rebase_descriptors(const SeqConfig *config, uint32_t *desc, uint32_t data)
+static bool rebase_descriptors(const SeqConfig *config, uint32_t *desc, uint32_t data,
+                               bool immutable_data)
 {
     for (uint32_t i = 0; i < config->descriptor_count; i++, desc += 4) {
         uint32_t offset = desc[0];
@@ -55,6 +56,7 @@ static bool rebase_descriptors(const SeqConfig *config, uint32_t *desc, uint32_t
                 return false;
             }
         } else if (words == 0 || words > SEQ_MAX_DATA / 4u || desc[3] > 1 ||
+                   (immutable_data && desc[3] != 0) ||
                    (desc[1] & 3u)) {
             return false;
         }
@@ -131,18 +133,17 @@ int32_t seq_system_open(uint32_t authority, uint32_t target, uint32_t data, uint
     job->owner = sched_current();
     job->authority = authority;
     job->generation = bank[SQ_GENERATION];
-    job->handle_generation = job->handle_generation == SEQ_HANDLE_MASK ? 1u :
-                             job->handle_generation + 1u;
-    return (int32_t)((job->handle_generation << 2) | (uint32_t)(job - seq_jobs));
+    return seq_new_handle(job);
 }
 
-static uint32_t start_job(SeqJob *job, const SeqConfig *config, uint32_t list, uint32_t desc)
+static int32_t start_job(SeqJob *job)
 {
     volatile uint32_t *bank = seq_job_bank(job);
+    uint32_t desc = job->descriptor_count == 0 ? 0 : job->allocation + job->list_count * 8u;
     uint32_t saved[SQ_CONTROL];
     uint32_t fields[SQ_CONTROL] = {
-        list, config->list_count, desc, config->descriptor_count, job->data, job->bytes,
-        config->authority, config->scratch_base, config->scratch_bytes
+        job->allocation, job->list_count, desc, job->descriptor_count, job->data, job->bytes,
+        job->authority, job->scratch, job->scratch_bytes
     };
     for (uint32_t i = 0; i < SQ_CONTROL; i++) {
         saved[i] = bank[i];
@@ -161,8 +162,10 @@ static uint32_t start_job(SeqJob *job, const SeqConfig *config, uint32_t list, u
         if (saved_target != 0) {
             bank[SQ_SYSTEM_TARGET] = saved_target;
         }
+        return (refused & 0xffu) == 4u ? KERR_BUSY : KERR_INVALID;
     }
-    return refused;
+    job->generation = bank[SQ_GENERATION];
+    return 0;
 }
 
 static bool permitted(const Task *task, const SeqConfig *config)
@@ -176,25 +179,29 @@ static bool permitted(const Task *task, const SeqConfig *config)
 
 /* The reserved channel tracks its pages while the task makes private copies outside the lock.
  * If the task ends before START, its generation is zero and teardown frees it without MMIO. */
-static bool prepare(SeqJob *job, const SeqConfig *config, uint32_t list_bytes, uint32_t desc_bytes)
+static bool prepare(SeqJob *job, const SeqConfig *config, const void *source)
 {
     uint32_t base = job->allocation;
+    uint32_t list_bytes = 8u * config->list_count;
+    uint32_t desc_bytes = 16u * config->descriptor_count;
     uint32_t desc = base + list_bytes;
 
     memcpy((void *)base, config->list, list_bytes);
     if (desc_bytes != 0) {
         memcpy((void *)desc, config->descriptors, desc_bytes);
-        if (!rebase_descriptors(config, (uint32_t *)desc, job->data)) {
+        if (!rebase_descriptors(config, (uint32_t *)desc, job->data, source != NULL)) {
             return false;
         }
     }
-    if (job->bytes != 0) {
+    if (source != NULL) {
+        memcpy((void *)job->data, source, job->bytes);
+    } else if (job->bytes != 0) {
         memset((void *)job->data, 0, job->bytes);
     }
     return true;
 }
 
-static int32_t admit(SeqJob *job, Task *owner, const SeqConfig *config)
+static int32_t admit(SeqJob *job, Task *owner, const SeqConfig *config, const void *source)
 {
     uint32_t list_bytes = 8u * config->list_count;
     uint32_t desc_bytes = 16u * config->descriptor_count;
@@ -212,29 +219,27 @@ static int32_t admit(SeqJob *job, Task *owner, const SeqConfig *config)
     job->scratch_bytes = config->scratch_bytes;
     job->data = config->data_bytes == 0 ? 0 : base + list_bytes + desc_bytes;
     job->bytes = config->data_bytes;
+    job->list_count = config->list_count;
+    job->descriptor_count = config->descriptor_count;
 
     kernel_unlock();
-    bool valid = prepare(job, config, list_bytes, desc_bytes);
+    bool valid = prepare(job, config, source);
     kernel_lock();
     int32_t rejected = valid ? KERR_NOT_FOUND : KERR_INVALID;
     if (!valid || !permitted(owner, config)) {
         seq_free_job(job);
         return rejected;
     }
-    uint32_t refused = start_job(job, config, base, desc_bytes == 0 ? 0 : base + list_bytes);
-    if (refused != 0) {
+    job->immutable_data = source != NULL;
+    int32_t started = job->immutable_data ? 0 : start_job(job);
+    if (started != 0) {
         seq_free_job(job);
-        return (refused & 0xffu) == 4u ? KERR_BUSY : KERR_INVALID;
+        return started;
     }
-    job->generation = seq_job_bank(job)[SQ_GENERATION];
-    job->handle_generation = (job->handle_generation & SEQ_HANDLE_MASK) + 1u;
-    if (job->handle_generation > SEQ_HANDLE_MASK) {
-        job->handle_generation = 1;
-    }
-    return (int32_t)((job->handle_generation << 2) | (uint32_t)(job - seq_jobs));
+    return seq_new_handle(job);
 }
 
-int32_t SeqOpen(const SeqConfig *input)
+static int32_t open_job(const SeqConfig *input, const void *source)
 {
     if (!seq_ram(input, sizeof *input)) {
         return KERR_INVALID;
@@ -242,7 +247,8 @@ int32_t SeqOpen(const SeqConfig *input)
     kernel_lock();
     SeqConfig config = *input;
     int32_t result = KERR_INVALID;
-    if (config_valid(&config)) {
+    if (config_valid(&config) && (source == NULL || (config.authority == SEQ_AUTH_GRAPHICS &&
+        config.data_bytes != 0 && seq_ram(source, config.data_bytes)))) {
         Task *task = sched_current();
 
         result = KERR_NOT_FOUND;
@@ -252,9 +258,37 @@ int32_t SeqOpen(const SeqConfig *input)
                 seq_reap();
                 SeqJob *job = available_job(&config);
                 if (job != NULL) {
-                    result = admit(job, task, &config);
+                    result = admit(job, task, &config, source);
                 }
             }
+        }
+    }
+    kernel_unlock();
+    return result;
+}
+
+int32_t SeqOpen(const SeqConfig *input)
+{
+    return open_job(input, NULL);
+}
+
+int32_t SeqPrepareGraphics(const SeqConfig *input, const void *source)
+{
+    return source == NULL ? KERR_INVALID : open_job(input, source);
+}
+
+int32_t SeqStartGraphics(uint32_t handle)
+{
+    int32_t result = KERR_INVALID;
+    kernel_lock();
+    SeqJob *job = seq_find_prepared(handle);
+    if (job != NULL) {
+        if (!graphics_owned(job->owner)) {
+            result = KERR_NOT_FOUND;
+        } else if (!seq_terminal(seq_job_bank(job)[SQ_STATUS] & 0xffu)) {
+            result = KERR_BUSY;
+        } else {
+            result = start_job(job);
         }
     }
     kernel_unlock();

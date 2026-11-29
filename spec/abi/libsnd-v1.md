@@ -302,3 +302,44 @@ Pitch, pulse width and volume use the units of `SndVoiceSpec`.
 
 Applications can also write typed events directly for their own score or effect.
 [SID-style examples and comparison](../../docs/research/libsnd-sid-effects.md)
+
+## Timed sample clips
+
+A `SndSampleClip` contains a `SndSamplePlay` segment, a pointer to an array of
+`SndSampleEvent`, the array capacity and the populated count. It occupies 48 bytes.
+Each event is 12 bytes in `offset`, `kind`, `value` order. A clip accepts 1 to
+`SND_SAMPLE_CLIP_MAX_EVENTS` (255) events. The offset is a positive number of guest
+edges from the `SndEdge` origin, at most `0x7FFFFFFF`. Offsets are nondecreasing.
+Up to 128 events may share an offset and run in array order. The last event must be
+a STOP at its own offset. STOP can only appear as the last event.
+
+| Event kind | Value and effect |
+| --- | --- |
+| `SND_SAMPLE_CLIP_RATE` | Absolute Q16.16 points per output frame, 0 through `SND_RATE_MAX` |
+| `SND_SAMPLE_CLIP_VOLUME` | Absolute volume, 0 through 255 |
+| `SND_SAMPLE_CLIP_PAN` | Absolute pan, 0 left through 255 right |
+| `SND_SAMPLE_CLIP_RETRIGGER` | Zero. Restarts the initial segment at point zero with its current rate, volume and pan. |
+| `SND_SAMPLE_CLIP_STOP` | Zero. Stops playback and releases the lane when service next reconciles the clip. |
+
+Use `snd_sample_clip_at(clip, priority, origin, out)` to queue the clip. Admission
+copies the segment, origin and events and returns an opaque clip handle. A session
+can have one sample clip and one synth clip pending or playing. The sample stays
+resident until the clip retires. At the origin, `snd_update` claims a native sample
+lane and starts the initial segment. The ordinary sample priority rules apply and
+the tracker keeps its reserved lanes. A one-shot that finishes naturally keeps its
+lane available for later scheduled retriggers. `snd_sample_clip_cancel(handle)`
+cancels a pending clip or stops its lane. Cancellation, completion, a higher-priority
+sample stealing the lane, or session shutdown retires the handle and releases its
+reference to the resident sample. An unavailable lane reports busy at initial service.
+
+Use `snd_next_deadline` and `snd_wait` for the next CPU service event. At a shared
+CPU deadline, a sample clip runs after tracker work, queued effects and the synth
+clip. LIBSND can delegate timestamp groups as [timed sample batches](../devices/mmio-v12-sample.md)
+with enough preparation lead and spacing. An armed group applies all its writes on
+the target edge before the mixer runs. Scalar service uses the same write order and
+may span a mixed frame. Admission refusal or unavailable timed batches uses scalar
+service. If an admitted job ends early, LIBSND stops it and resumes scalar service
+after its last committed group. If committed progress cannot be recovered, LIBSND
+stops the clip and reports `CONS32_DEVICE_REFUSED`. The wait API may return pending
+on a terminal interrupt before the requested edge. Call `snd_update` and query the
+next deadline again. [Sample clip example](../../examples/sound/README.md#automate-a-sample-voice)

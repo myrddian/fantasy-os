@@ -39,7 +39,7 @@ words left to right and uses the regular C calling convention.
   have a different owner in the same world. Closing retires its handles. A returning
   worker automatically schedules graphics cleanup and shuts down its sound session.
   The REPL retains its lease across forms until explicitly closed.
-- Opaque bitmap, sample, channel, voice and effect handles are checked against the
+- Opaque bitmap, sample, channel, voice, effect and sample clip handles are checked against the
   current session's corresponding resource table. They print as `#<DEVICE-HANDLE>`.
   Band save requires closed sessions, drained cleanup and a world without reachable
   device handles, including retired ones. Clear references before resaving. A restored
@@ -87,6 +87,14 @@ The keyword prefix is `:SND-`. Arguments follow [LIBSND](libsnd-v1.md).
 | MOD-LOAD, MOD-PLAY, MOD-PAUSE, MOD-RESUME, MOD-STOP, MOD-UNLOAD, MOD-JUMP, MOD-POSITION | LOAD takes a path and yields between staging steps. It returns the number of omitted instruments. POSITION returns the eight documented tracker words. |
 | TIME, NEXT-DEADLINE, UPDATE | TIME and NEXT-DEADLINE use low and high edge words in that order. UPDATE does one bounded sound service step. |
 | EFFECT-SAMPLE, EFFECT-SAMPLE-AT, EFFECT-SYNTH, EFFECT-SYNTH-AT, EFFECT-CANCEL | Effects return an effect handle. Absolute deadlines use an edge pair. Synth steps are a vector of four-word records with offset, frequency, volume and gate. The bridge infers the count. |
+| SAMPLE-CLIP-AT, SAMPLE-CLIP-CANCEL | Queue takes a two-element descriptor vector, priority and an absolute edge pair. It returns a sample clip handle. Cancel takes that handle. |
+
+A sample clip descriptor contains the same playback vector as `:snd-sample-play`
+and a vector of 1–255 event vectors. Each event contains offset, kind and value.
+Kinds 0–4 select rate, volume, pan, retrigger and stop. Use zero for retrigger
+and stop values. The bridge derives count and capacity and copies all events
+during the call. LIBSND validates the [timed sample clip](libsnd-v1.md#timed-sample-clips)
+and manages the sequencer or scalar service.
 
 Sound updates and scheduling operate on the calling process's lease. On v5.1,
 `(device-call :snd-await)` parks the logical caller until its next scheduled sound

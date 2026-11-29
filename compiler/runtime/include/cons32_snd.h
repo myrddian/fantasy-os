@@ -149,6 +149,29 @@ typedef struct SndSynthClip {
     uint32_t count;
 } SndSynthClip;
 
+#define SND_SAMPLE_CLIP_MAX_EVENTS 255u
+
+enum {
+    SND_SAMPLE_CLIP_RATE,
+    SND_SAMPLE_CLIP_VOLUME,
+    SND_SAMPLE_CLIP_PAN,
+    SND_SAMPLE_CLIP_RETRIGGER,
+    SND_SAMPLE_CLIP_STOP
+};
+
+typedef struct SndSampleEvent {
+    uint32_t offset;
+    uint32_t kind;
+    uint32_t value;
+} SndSampleEvent;
+
+typedef struct SndSampleClip {
+    SndSamplePlay play;
+    const SndSampleEvent *events;
+    uint32_t capacity;
+    uint32_t count;
+} SndSampleClip;
+
 Cons32DeviceStatus snd_mod_load_begin(const char *path);
 Cons32DeviceStatus snd_mod_load_step(uint32_t *omitted);
 Cons32DeviceStatus snd_mod_load_cancel(void);
@@ -182,6 +205,12 @@ Cons32DeviceStatus snd_effect_cancel(uint32_t handle);
 Cons32DeviceStatus snd_synth_clip_at(const SndSynthClip *clip, uint32_t priority,
                                     const SndEdge *origin, uint32_t *out);
 Cons32DeviceStatus snd_synth_clip_cancel(uint32_t handle);
+
+/* Starts the segment at origin. Positive offsets may tie in input order.
+ * The final event stops the lane at its own offset. */
+Cons32DeviceStatus snd_sample_clip_at(const SndSampleClip *clip, uint32_t priority,
+                                     const SndEdge *origin, uint32_t *out);
+Cons32DeviceStatus snd_sample_clip_cancel(uint32_t handle);
 
 /* Initialize events and capacity before building. On success the builder sets voice and
  * count and writes count events. Errors leave the output intact. Arpeggio notes are MIDI

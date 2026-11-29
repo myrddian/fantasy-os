@@ -55,11 +55,15 @@ static Cons32DeviceStatus scene_upload(volatile uint8_t *target, const uint8_t *
 
 Cons32DeviceStatus gfx_tile_upload(uint32_t first, const uint8_t *bytes, uint32_t length)
 {
-    if (first > 8192u || length > (8192u - first) * 32u || (length & 31u) ||
+    if (first > GFX_TILE_COUNT || length > (GFX_TILE_COUNT - first) * GFX_TILE_BYTES ||
+        (length & (GFX_TILE_BYTES - 1u)) ||
         !gfx_input_pointer(bytes, length)) {
         return CONS32_DEVICE_INVALID;
     }
-    return scene_upload(CONS32_TILE_RAM + 32u * first, bytes, length);
+    if (GFX_PREPARED_TILES_BUSY && gfx_access() == CONS32_DEVICE_OK) {
+        return CONS32_DEVICE_BUSY;
+    }
+    return scene_upload(CONS32_TILE_RAM + GFX_TILE_BYTES * first, bytes, length);
 }
 
 Cons32DeviceStatus gfx_map_upload(uint32_t layer, uint32_t first,
@@ -81,6 +85,9 @@ Cons32DeviceStatus gfx_scene_palette_set(uint32_t index, uint32_t rgb)
     Cons32DeviceStatus status = gfx_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
+    }
+    if (GFX_PREPARED_BANK_BUSY) {
+        return CONS32_DEVICE_BUSY;
     }
     uint32_t enabled = gfx_irq_save();
     status = gfx_scene_guard();

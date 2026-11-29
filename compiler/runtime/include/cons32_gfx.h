@@ -210,6 +210,37 @@ Cons32DeviceStatus gfx_queue_add(const Cons32GfxBlit *blit, uint32_t op);
 Cons32DeviceStatus gfx_queue_submit(uint32_t flags);
 Cons32DeviceStatus gfx_region_set(uint32_t index, const Cons32GfxRegion *r);
 
+/* Optional one-shot graphics jobs. Prepare copies the input. Start begins device work. */
+enum {
+    CONS32_GFX_PREPARED_STAGED,
+    CONS32_GFX_PREPARED_RUNNING,
+    CONS32_GFX_PREPARED_ARMED,
+    CONS32_GFX_PREPARED_DONE,
+    CONS32_GFX_PREPARED_CANCELLED,
+    CONS32_GFX_PREPARED_ERROR
+};
+
+typedef struct {
+    uint32_t present_control, present_origin, present_clip_origin, present_clip_size, present_key;
+    uint32_t glyph_control, glyph_font, glyph_origin;
+    uint32_t regions[16][4];
+    uint32_t palette[256];
+} Cons32GfxDisplayBank;
+
+typedef struct {
+    uint32_t state, words, error, error_address, published;
+} Cons32GfxPreparedStatus;
+
+Cons32DeviceStatus gfx_tile_upload_prepare(uint32_t first, const uint8_t *bytes,
+                                            uint32_t length, uint32_t *job);
+Cons32DeviceStatus gfx_display_capture(Cons32GfxDisplayBank *bank);
+Cons32DeviceStatus gfx_display_prepare(const Cons32GfxDisplayBank *bank, uint32_t target_frame,
+                                       uint32_t *job);
+Cons32DeviceStatus gfx_prepared_start(uint32_t job);
+Cons32DeviceStatus gfx_prepared_status(uint32_t job, Cons32GfxPreparedStatus *out);
+Cons32DeviceStatus gfx_prepared_wait(uint32_t job, uint32_t timeout_ms, Cons32GfxPreparedStatus *out);
+Cons32DeviceStatus gfx_prepared_close(uint32_t job);
+
 Cons32DeviceStatus gfx_damage_add(const Cons32GfxRect *area);
 Cons32DeviceStatus gfx_damage_read(Cons32GfxRect *areas, uint32_t capacity, uint32_t *count,
                                    uint32_t *generation);

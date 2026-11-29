@@ -41,8 +41,15 @@ bool snd_clip_due(SndEdge *out);
 Cons32DeviceStatus snd_clip_refresh(bool cutoff);
 Cons32DeviceStatus snd_clip_service(void);
 void snd_clip_reset(void);
+bool snd_sample_clip_due(SndEdge *out);
+Cons32DeviceStatus snd_sample_clip_refresh(bool cutoff);
+Cons32DeviceStatus snd_sample_clip_service(void);
+void snd_sample_clip_reset(void);
 #if __CONS32_PROFILE__
 bool snd_clip_wait_terminal(const SndEdge *deadline, const SndEdge *distance);
+#if SND_SEQ_SAMPLE_CLIP
+bool snd_sample_clip_wait(const SndEdge *deadline, const SndEdge *distance);
+#endif
 #endif
 
 #endif

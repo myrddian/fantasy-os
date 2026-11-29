@@ -8,6 +8,10 @@ typedef int32_t (*CloseFn)(uint32_t);
 typedef int32_t (*StatusFn)(uint32_t, SeqStatusInfo *);
 #if __CONS32_PROFILE__
 typedef int32_t (*WaitFn)(uint32_t, uint32_t, uint32_t, SeqStatusInfo *);
+typedef int32_t (*StopStatusFn)(uint32_t, SeqStatusInfo *);
+#define SEQ_FEATURES ((const volatile uint32_t *)0xf005e018u)
+#define SEQ_STATE(handle) ((const volatile uint32_t *)(0xf005e128u + 0x80u * ((handle) & 3u)))
+#define SEQ_TERMINAL_STATE 9u
 #endif
 #if SND_SEQ_RESIDENT_TRIAL
 typedef int32_t (*DataFn)(uint32_t, uint32_t *, uint32_t *);
@@ -19,6 +23,7 @@ static CloseFn close_job;
 static StatusFn status_job;
 #if __CONS32_PROFILE__
 static WaitFn wait_job;
+static StopStatusFn stop_sample_job;
 #endif
 #if SND_SEQ_RESIDENT_TRIAL
 static DataFn data_job;
@@ -68,6 +73,29 @@ bool snd_seq_status(uint32_t handle, SeqStatusInfo *out)
 }
 
 #if __CONS32_PROFILE__
+bool snd_seq_sample_available(void)
+{
+    if (!snd_seq_available()) {
+        return false;
+    }
+    if (stop_sample_job == NULL) {
+        stop_sample_job = (StopStatusFn)SymLookup("SeqStopStatus");
+    }
+    uint32_t features;
+    return stop_sample_job != NULL && __builtin_mmio_read32(SEQ_FEATURES, &features) == 0 &&
+           (features & SEQ_FEATURE_SAMPLE_BATCH) != 0;
+}
+
+bool snd_seq_stop_sample(uint32_t handle, SeqStatusInfo *out)
+{
+    return stop_sample_job(handle, out) == 0;
+}
+
+bool snd_seq_terminal(uint32_t handle)
+{
+    return (*SEQ_STATE(handle) & 0xffu) >= SEQ_TERMINAL_STATE;
+}
+
 bool snd_seq_wait_terminal(uint32_t handle, uint32_t timeout_ms)
 {
     if (wait_job == 0) {

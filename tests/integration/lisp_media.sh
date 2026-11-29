@@ -220,6 +220,57 @@ test_schedule() {
     echo "Lisp media: $mode timed sound, presentation and cleanup with $schedule_backend backend passed"
 }
 
+test_sample_clip() {
+    form '(snd-open)' 'LISP>'
+    if [ "$mode" = native ]; then
+        form '(defparameter *clip-pcm* (make-byte-vector 8))' 'LISP>'
+        form '(%byte-set *clip-pcm* 0 112)' 'LISP>'
+        form '(defparameter *clip-sample* (snd-upload-pcm *clip-pcm*))' 'LISP>'
+        form '(media-clip-native-arm *clip-sample*)' 'LISP>'
+        expect_text '#<DEVICE-HANDLE>'
+        form '(snd-update)' 'LISP>'
+    else
+        form ':load /LISP/CLIP.LSP' 'LISP>'
+        form '(defparameter *clip-state* (media-clip-arm))' 'LISP>'
+    fi
+    tool sound_inspect
+    expect_device '.channels[0] | .rate == 65536 and .position == 8 and .control == 0'
+    advance 50000000
+    advance 50000000
+    if [ "$schedule_backend" != sequencer ]; then
+        tool sound_inspect
+        expect_device '.channels[0] | .rate == 65536 and .control == 0'
+        form '(snd-service)' 'LISP>'
+    fi
+    tool sound_inspect
+    expect_device '.channels[0] | .rate == 0 and .volume == 192 and .pan == 220 and
+        .position == 0 and .control == 1'
+    tool sound_measure '{"clocks":1600000}'
+    expect_device '.nonsilent_frames == 4410 and .peak_right > .peak_left and .peak_left > 0'
+    advance 40000000
+    advance 40000000
+    advance 40000000
+    if [ "$schedule_backend" = sequencer ]; then
+        tool sound_inspect
+        expect_device '.channels[0].control == 0'
+    fi
+    form '(snd-service)' 'LISP>'
+    if [ "$mode" = native ]; then
+        form '(snd-free-sample *clip-sample*)' 'LISP>'
+        expect_text 'T'
+    else
+        form '(snd-free-sample (aref *clip-state* 0))' 'LISP>'
+        expect_text 'T'
+        form '(setq *clip-state* nil)' 'LISP>'
+        form '(media-clip-guards)' 'LISP>'
+        expect_text '(:SHAPE :SCHEDULE :HANDLE :RETIRED)'
+    fi
+    form '(snd-close)' 'LISP>'
+    tool sound_measure '{"clocks":1600000}'
+    expect_device '.nonsilent_frames == 0'
+    echo "Lisp media: $mode sample clip automation, retrigger and release passed"
+}
+
 cp "$system_img" "$scratch/media.img"
 "$disk" "$scratch/media.img" put "$here/lisp/media-schedule-calls.lsp" /LISP/MEDIAOPS.LSP
 "$disk" "$scratch/media.img" put "$here/lisp/media-schedule.lsp" /LISP/SCHEDULE.LSP
@@ -233,6 +284,7 @@ if [ "$mode" = native ]; then
 else
     "$disk" "$scratch/media.img" put "$here/lisp/media-gfx.lsp" /LISP/TESTGFX.LSP
     "$disk" "$scratch/media.img" put "$here/lisp/media-snd.lsp" /LISP/TESTSND.LSP
+    "$disk" "$scratch/media.img" put "$here/lisp/media-sample-clip.lsp" /LISP/CLIP.LSP
 fi
 mkfifo "$scratch/in" "$scratch/out"
 "$mcp" "$kernel" --disk "$scratch/media.img" <"$scratch/in" >"$scratch/out" &
@@ -248,6 +300,7 @@ else
     test_seed
 fi
 test_schedule
+test_sample_clip
 form ':quit' '/>'
 expect_text 'exit 0'
 exec 3>&- 4<&-

@@ -270,7 +270,11 @@ void lisp_device_step(LispWorld *world, LispProcess *process, LispFrame *frame)
     }
 #endif
     if (frame->phase == DEVICE_READY) {
+        call.sample_clip = NULL;
         start_call(world, process, frame, signature, &call);
+        if (call.sample_clip != NULL) {
+            free(call.sample_clip);
+        }
     } else {
         advance(world, process, frame, signature, &call);
     }

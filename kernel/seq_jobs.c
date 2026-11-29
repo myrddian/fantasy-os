@@ -64,6 +64,24 @@ SeqJob *seq_find(uint32_t handle)
     return job;
 }
 
+SeqJob *seq_find_prepared(uint32_t handle)
+{
+    SeqJob *job = &seq_jobs[handle & 3u];
+
+    if (job->owner != sched_current() || !job->immutable_data || job->generation != 0 ||
+        job->handle_generation != handle >> 2) {
+        return NULL;
+    }
+    return job;
+}
+
+int32_t seq_new_handle(SeqJob *job)
+{
+    job->handle_generation = job->handle_generation == SEQ_HANDLE_MASK
+        ? 1u : job->handle_generation + 1u;
+    return (int32_t)((job->handle_generation << 2) | (uint32_t)(job - seq_jobs));
+}
+
 uint32_t seq_status_read(const SeqJob *job, SeqStatusInfo *out)
 {
     volatile uint32_t *bank = seq_job_bank(job);
@@ -156,6 +174,9 @@ int32_t SeqClose(uint32_t handle)
 {
     kernel_lock();
     SeqJob *job = seq_find(handle);
+    if (job == NULL) {
+        job = seq_find_prepared(handle);
+    }
     if (job != NULL) {
         revoke(job);
     }
@@ -211,6 +232,9 @@ int32_t SeqData(uint32_t handle, uint32_t *base, uint32_t *bytes)
     }
     kernel_lock();
     SeqJob *job = seq_find(handle);
+    if (job != NULL && job->immutable_data) {
+        job = NULL;
+    }
     if (job != NULL) {
         *base = job->data;
         *bytes = job->bytes;

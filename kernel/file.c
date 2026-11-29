@@ -219,24 +219,33 @@ int32_t FileWrite(const char *path, uint8_t *buf, uint32_t size)
     return fs_end(fs_write_file(&resolved, buf, size, NULL));
 }
 
-/* Appending to a missing name writes it, even with 0 bytes. */
+/* With the lock held, optionally append to a specific version. A missing name is created. */
+int32_t fs_append_file(KPath *path, const uint8_t *buf, uint32_t size, uint32_t *stamp)
+{
+    Target target;
+    int32_t result = find_creatable(path, &target);
+
+    if (result == 0 && stamp != NULL && *stamp != (target.exists ? target.entry.stamp : 0)) {
+        return KERR_BUSY;
+    }
+    if (result == 0) {
+        result = target.exists ? append_file(&target, buf, size) : write_file(&target, buf, size);
+    }
+    if (result == 0 && stamp != NULL) {
+        *stamp = target.exists && size == 0 ? target.entry.stamp : stamp_current();
+    }
+    return result;
+}
+
 int32_t FileAppend(const char *path, uint8_t *buf, uint32_t size)
 {
     KPath resolved;
-    Target target;
     int32_t result = fs_check_buffer(buf, size);
 
     if (result == 0) {
         result = fs_begin(path, &resolved);
     }
-    if (result != 0) {
-        return result;
-    }
-    result = find_creatable(&resolved, &target);
-    if (result == 0) {
-        result = target.exists ? append_file(&target, buf, size) : write_file(&target, buf, size);
-    }
-    return fs_end(result);
+    return result == 0 ? fs_end(fs_append_file(&resolved, buf, size, NULL)) : result;
 }
 
 /* The size of a file. */
@@ -255,24 +264,16 @@ int32_t FileSize(const char *path)
 
 /* The size, stamp and kind of the file or directory at path. The root, which has no entry, is a
  * directory with size and stamp 0. */
-int32_t FileStat(const char *path, KFileStat *out)
+int32_t fs_stat(KPath *path, KFileStat *out)
 {
-    KPath resolved;
     Target target;
-    int32_t result = out == NULL ? KERR_INVALID : fs_check_buffer(out, sizeof(KFileStat));
-
-    if (result == 0) {
-        result = fs_begin(path, &resolved);
-    }
-    if (result != 0) {
-        return result;
-    }
+    int32_t result = 0;
     target.exists = true;
     target.entry.is_dir = true;
     target.entry.size = 0;
     target.entry.stamp = 0;
-    if (resolved.count > 0) {
-        result = fs_find(&resolved, &target);
+    if (path->count > 0) {
+        result = fs_find(path, &target);
     }
     if (result == 0 && !target.exists) {
         result = KERR_NOT_FOUND;
@@ -282,7 +283,18 @@ int32_t FileStat(const char *path, KFileStat *out)
         out->stamp = target.entry.stamp;
         out->is_dir = target.entry.is_dir ? 1 : 0;
     }
-    return fs_end(result);
+    return result;
+}
+
+int32_t FileStat(const char *path, KFileStat *out)
+{
+    KPath resolved;
+    int32_t result = out == NULL ? KERR_INVALID : fs_check_buffer(out, sizeof(KFileStat));
+
+    if (result == 0) {
+        result = fs_begin(path, &resolved);
+    }
+    return result == 0 ? fs_end(fs_stat(&resolved, out)) : result;
 }
 
 /* Deletes a file, freeing its chain, or an empty directory. */

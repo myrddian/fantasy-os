@@ -1,4 +1,4 @@
-usage: grep [-i] [-n] [-v] PATTERN FILE...
+usage: grep [-i] [-n] [-v] [-r] PATTERN PATH...
 
 Prints the lines of each FILE that hold PATTERN. PATTERN is literal text, not
 a regular expression.
@@ -6,7 +6,9 @@ a regular expression.
   -i   ignore ASCII case
   -n   put the line number and : before each line
   -v   print the lines that do not hold PATTERN
+  -r   search directory trees and skip files containing NUL bytes
 
-With more than one FILE, each line also starts with the file's name and :.
-Exits 0 if any line was printed, 1 if none was and 2 on an error, a usage
-error too.
+With -r, every match starts with its absolute path and :. Without -r, a
+file prefix is printed when more than one path is given. In a pipeline,
+omit PATH to search the incoming text. Exits 0 if any line was printed,
+1 if none was and 2 on any error, including usage errors.

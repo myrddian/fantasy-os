@@ -109,6 +109,8 @@ int main(void)
     CONS32_PALETTE[0] = 0x000000u;
     CONS32_PALETTE[7] = 0xAAAAAAu;
     Print("boot: validating kernel image\n");
+    Print("boot: native ISA 6, %u MiB RAM, kernel ELF %u bytes\n", ram >> 20,
+          kernel_object_bytes);
     scratch = malloc(scratch_size);
     if (scratch == NULL) {
         Print("boot: not enough memory to validate the kernel object\n");
@@ -139,5 +141,6 @@ int main(void)
         return (int)BOOT_TOS;
     }
     reloc_apply(&object, start);
+    Print("boot: transferring control to kernel\n");
     return ((int (*)(void))start)();
 }

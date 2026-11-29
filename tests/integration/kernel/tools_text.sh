@@ -17,8 +17,7 @@ trap 'exit 1' HUP INT TERM
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"tools-text-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=50000000 # boot, the mount and loading /BIN/SHELL
-STEP_CLOCKS=10000000 # one shell built-in, or loading and running one tool
+STEP_CLOCKS=24000000 # load the ELF inspector and finish one short tool command
 PIECE_CLOCKS=500000  # the shell taking one piece of a long line
 
 # shellcheck source=tests/integration/kernel/session.sh
@@ -101,9 +100,9 @@ line 'run HEXDUMP'
 line 'run HEXDUMP -s'
 line 'run HEXDUMP -n abc /D/TWENTY.BIN'
 line 'run HEXDUMP -x /D/TWENTY.BIN'
-line 'run HEXDUMP -s 4093 -n 8 /B/BIG.BIN' 16000000
-line 'run HEXDUMP -s 1048583 -n 40 /B/BIG.BIN' 16000000
-line 'run HEXDUMP -s 0x1FFFF0 -n 32 /B/BIG.BIN' 16000000
+line 'run HEXDUMP -s 4093 -n 8 /B/BIG.BIN'
+line 'run HEXDUMP -s 1048583 -n 40 /B/BIG.BIN'
+line 'run HEXDUMP -s 0x1FFFF0 -n 32 /B/BIG.BIN'
 
 line 'run GREP -n KERNEL /D/NOTES.TXT'
 line 'run GREP -i KERNEL /D/NOTES.TXT'
@@ -176,7 +175,7 @@ expect_lines 21 '/> run GREP KERNEL /D/NOPE' '/>' "error: cannot read '/D/NOPE':
 expect_lines 22 '/> run GREP KERNEL /D/NOPE /D/NOTES.TXT' '/>' "error: cannot read '/D/NOPE': not found" \
     "/D/NOTES.TXT:The KERNEL boots" "exit 2"
 expect_lines 23 '/> run GREP ZZZ /D/NOTES.TXT /D/NOPE' '/>' "error: cannot read '/D/NOPE': not found" "exit 2"
-usage="usage: grep [-i] [-n] [-v] PATTERN FILE..."
+usage="usage: grep [-i] [-n] [-v] [-r] PATTERN PATH..."
 expect_lines 24 '/> run GREP KERNEL' '/>' "$usage" "exit 2"
 expect_lines 25 '/> run GREP -x KERNEL /D/NOTES.TXT' '/>' "$usage" "exit 2"
 expect_lines 26 '/> run GREP -- -x /D/NOTES.TXT' '/>' "exit 1"

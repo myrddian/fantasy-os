@@ -7,20 +7,30 @@
 #include "files.HC"
 #include "tasks.HC"
 #include "monitor.HC"
+#include "line_edit.HC"
 #include "error_text.HC"
+#include "kernel-version.h"
+
+#define SHELL_RELEASE "0.1.0"
 
 static U0 CmdHelp(I32 argc, U8 **argv);
+static U0 CmdVersion(I32 argc, U8 **argv)
+{
+    "CONS-32 kernel %s\n", KernelRelease();
+    "CONS-32 shell %s+%s\n", SHELL_RELEASE, CONS32_BUILD_NUMBER;
+}
 
 class Command commands[] = {
-    { "help", "help", "List the commands", 0, 0, &CmdHelp },
-    { "ls", "ls [path]", "List a directory", 0, 1, &CmdLs },
+    { "help", "help [name]", "List commands or open a help page", 0, 0, &CmdHelp, true },
+    { "ls", "ls [path]", "List a directory", 0, 1, &CmdLs, true },
     { "cd", "cd path", "Change directory", 1, 1, &CmdCd },
-    { "cat", "cat path", "Show a file", 1, 1, &CmdCat },
-    { "mkdir", "mkdir path", "Make a directory", 1, 1, &CmdMkdir },
-    { "rm", "rm path", "Remove a file or empty directory", 1, 1, &CmdRm },
+    { "cat", "cat path", "Show a file", 1, 1, &CmdCat, true },
+    { "mkdir", "mkdir path", "Make a directory", 1, 1, &CmdMkdir, true },
+    { "rm", "rm path", "Remove a file or empty directory", 1, 1, &CmdRm, true },
     { "run", "run path [args] [&]", "Run a program, in the background with &", 1, ARGS_MAX - 1,
-      &CmdRun },
-    { "mem", "mem", "Show memory usage", 0, 0, &CmdMem },
+      NULL },
+    { "mem", "mem", "Show memory usage", 0, 0, &CmdMem, true },
+    { "ver", "ver", "Show kernel and shell versions", 0, 0, &CmdVersion },
     { "ps", "ps", "List the tasks", 0, 0, &CmdPs },
     { "kill", "kill id", "Kill a task", 1, 1, &CmdKill },
     { "peek", "peek addr [count]", "Show words of RAM", 1, 2, &CmdPeek },
@@ -38,8 +48,8 @@ static U0 CmdHelp(I32 argc, U8 **argv)
     for (i = 0; i < COMMAND_COUNT; i++) {
         "  %-19s %s\n", commands[i].usage, commands[i].summary;
     }
-    "Addresses and values are hex, counts and ids decimal. A bare name runs from /BIN, else /DEMO.\n";
-    "run HELP NAME for a program's help\n";
+    "Type a program name to run it. Use | to pass its text to another program.\n";
+    "help NAME for a program's help\n";
 }
 
 // error: cannot <verb> '<path>': <what the code means>
@@ -118,61 +128,6 @@ static Bool ParseDecimal(U8 *text, I32 *out)
     return digits > 0;
 }
 
-// Reads a line of printable characters into line, echoing it. Backspace edits the line, Enter
-// ends it, and a character past LINE_MAX or any other control character is dropped.
-static U0 ReadLine(U8 *line)
-{
-    I32 length = 0;
-
-    for (;;) {
-        I32 c = GetChar;
-
-        switch (c) {
-        case '\n':
-        case '\r':
-            "\n";
-            line[length] = 0;
-            return;
-        case '\b':
-        case 0x7F:
-            if (length > 0) {
-                length--;
-                "\b \b";
-            }
-            break;
-        case ' ' ... '~':
-            if (length < LINE_MAX) {
-                line[length++] = c;
-                "%c", c;
-            }
-            break;
-        }
-    }
-}
-
-// Splits line at spaces in place. Returns the number of words and keeps the first ARGS_MAX, which
-// is every word a line can hold.
-static I32 Split(U8 *line, U8 **argv)
-{
-    I32 argc = 0;
-
-    for (;;) {
-        while (*line == ' ') {
-            *line++ = 0;
-        }
-        if (*line == 0) {
-            return argc;
-        }
-        if (argc < ARGS_MAX) {
-            argv[argc] = line;
-        }
-        argc++;
-        while (*line != ' ' && *line != 0) {
-            line++;
-        }
-    }
-}
-
 static U0 Lowercase(U8 *text)
 {
     for (; *text != 0; text++) {
@@ -182,25 +137,66 @@ static U0 Lowercase(U8 *text)
     }
 }
 
-static U0 Dispatch(U8 *line)
+static class Command *LookupCommand(const U8 *name)
 {
-    U8 *argv[ARGS_MAX];
-    I32 argc = Split(line, argv);
-    class Command *command;
+    U8 folded[LINE_MAX + 1];
 
-    if (argc == 0) {
+    strcpy(folded, name);
+    Lowercase(folded);
+    return FindCommand(folded);
+}
+
+#include "parse.HC"
+#include "redirect.HC"
+#include "pipeline.HC"
+
+static Bool NativeForm(class Command *command, I32 argc, U8 **argv, Bool background)
+{
+    return command->native_form && argc > 1 &&
+           (argc - 1 > command->max_args || (argv[1][0] == '-' && argv[1][1] != 0) ||
+            background);
+}
+
+static U0 Dispatch(U8 *text)
+{
+    class ShellLine line = {0};
+    I32 count = ParseLine(text, &line);
+
+    if (count > 1) {
+        RunPipeline(&line, count, false);
         return;
     }
-    Lowercase(argv[0]);
-    command = FindCommand(argv[0]);
-    if (command == NULL) {
-        "error: unknown command '%s'; type help for the list\n", argv[0];
-    } else if (argc - 1 < command->min_args) {
+    I32 argc = line.stages[0].argc;
+    if (count == 0 || argc == 0) {
+        return;
+    }
+    U8 **argv = line.argv;
+    Bool background = argc > 1 && line.stages[0].background;
+    class Command *command = LookupCommand(argv[0]);
+    if (command == NULL || NativeForm(command, argc, argv, background || line.background) ||
+        (line.output != NULL && command->run == &CmdMem)) {
+        if (line.output != NULL) {
+            RunPipeline(&line, 1, false);
+        } else {
+            RunCommand(argc, argv, false, background);
+        }
+    } else if (argc - 1 - (command->run == NULL && background ? 1 : 0) < command->min_args) {
         "error: missing argument; usage: %s\n", command->usage;
     } else if (argc - 1 > command->max_args) {
         "error: too many arguments; usage: %s\n", command->usage;
+    } else if (command->run == NULL) {
+        if (line.output != NULL) {
+            RunPipeline(&line, 1, true);
+        } else {
+            RunCommand(argc - 1, argv + 1, true, background);
+        }
     } else {
-        command->run(argc, argv);
+        argv[0] = command->name;
+        if (line.output != NULL) {
+            RedirectBuiltin(&line, command, argc, argv);
+        } else {
+            command->run(argc, argv);
+        }
     }
 }
 
@@ -210,7 +206,6 @@ static U0 Shell()
 
     "CONS-32 shell. Type help for the commands.\n";
     for (;;) {
-        "%s> ", DirCurrent;
         ReadLine(line);
         Dispatch(line);
     }

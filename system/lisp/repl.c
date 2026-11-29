@@ -5,6 +5,8 @@
 #include "condition.h"
 #include "debugger.h"
 #include "device_bridge.h"
+#include "repl_start.h"
+#include "workbench.h"
 
 #include <cons32.h>
 #include <kernel.h>
@@ -130,25 +132,13 @@ static void evaluate_line(const char *line)
         lisp_compile_source(&world, line + 9);
     } else if (strncmp(line, ":save ", 6) == 0) {
         lisp_band_save(&world, line + 6);
-    } else if (lisp_read(&world, line, &form)) {
+    } else if (!lisp_workbench_command(&world, line) && lisp_read(&world, line, &form)) {
         LispValue result = lisp_eval(&world, form, LISP_NIL, 0);
         print_result(result);
     }
     if (world.error != NULL) {
         Print("Error: %s\n", world.error);
     }
-}
-
-static uint32_t pair_pages_option(const char *text)
-{
-    uint32_t pages = 0;
-    for (; *text != 0; text++) {
-        if (*text < '0' || *text > '9' || pages > LISP_MAX_PAIR_PAGES) {
-            return 0;
-        }
-        pages = pages * 10u + (uint32_t)(*text - '0');
-    }
-    return pages <= LISP_MAX_PAIR_PAGES ? pages : 0;
 }
 
 static int repl_loop(void)
@@ -190,74 +180,31 @@ static bool start_warm_entry(LispValue entry)
     return true;
 }
 
-static bool start_source_world(int32_t argc, char **argv, int32_t first)
-{
-    bool seed = first < argc && strcmp(argv[first], "--seed") == 0;
-    if (seed) {
-        first++;
-    } else if (!lisp_load_source(&world, "/LISP/PRELUDE.LSP")) {
-        Print("Error: %s\n", world.error);
-        return false;
-    }
-    bool native_boot = !seed && first == argc;
-    if (native_boot) {
-        cons32_puts("Starting native Lisp...\n");
-    }
-    bool ready = native_boot ? lisp_compiler_start(&world)
-                             : lisp_load_source(&world, "/LISP/CONDITIONS.LSP");
-    if (!ready) {
-        Print("Error: %s\n", world.error);
-        return false;
-    }
-    for (int32_t i = first; i < argc; i++) {
-        bool bootstrap = strcmp(argv[i], "--bootstrap") == 0;
-        bool ok = bootstrap ? lisp_compiler_bootstrap(&world) : lisp_load_source(&world, argv[i]);
-        if (!ok) {
-            Print("Error: %s\n", world.error);
-            return false;
-        }
-        native_boot = native_boot || bootstrap;
-    }
-    if (native_boot &&
-        (!lisp_compiler_library(&world, "/LISP/PRELUDE.LSP", "/LISP/PRE.B2") ||
-         !lisp_compiler_library(&world, "/LISP/CONDITIONS.LSP", "/LISP/COND.B2"))) {
-        Print("Error: %s\n", world.error);
-        return false;
-    }
-    return true;
-}
-
 int main(void)
 {
     int32_t argc;
     char **argv = TaskArgv(&argc);
-    int32_t first = 1;
-    uint32_t pages = LISP_PAIR_PAGES;
-    bool interactive_debugger = true;
-    if (argc > first && strcmp(argv[first], "--no-debugger") == 0) {
-        interactive_debugger = false;
-        first++;
+    LispReplOptions options;
+    if (!lisp_repl_options(argc, argv, &options)) {
+        return 1;
     }
-    if (argc > first && strcmp(argv[first], "--pair-pages") == 0) {
-        pages = argc > first + 1 ? pair_pages_option(argv[first + 1]) : 0;
-        if (pages == 0) {
-            cons32_puts("LISP: --pair-pages needs 1 to 1024 pages\n");
-            return 1;
-        }
-        first += 2;
-    }
+    int32_t first = options.first;
     bool application = false;
 #ifdef LISP_APPLICATION
     bool prepare_only = first + 1 == argc && strcmp(argv[first], "--prepare") == 0;
     application = first == argc || prepare_only;
 #endif
     LispValue entry;
-    bool warm = !application && first == argc && lisp_band_resume(&world, pages, &entry) == BAND_WARM;
-    if (!warm && !lisp_init_with_pages(&world, pages)) {
+    bool warm = !application && first == argc && lisp_band_resume(&world, options.pages, &entry) == BAND_WARM;
+    if (!warm && !lisp_init_with_pages(&world, options.pages)) {
         cons32_puts("LISP: cannot allocate its arenas\n");
         return 1;
     }
-    if (!warm && !application && !start_source_world(argc, argv, first)) {
+    if (!application && options.mode != LISP_REPL) {
+        return lisp_run_program(&world, argc - first, argv + first, options.mode);
+    }
+    lisp_workbench_start(&world);
+    if (!warm && !application && !lisp_repl_source_world(&world, argc - first, argv + first, true)) {
         return 1;
     }
 #ifdef LISP_APPLICATION
@@ -275,7 +222,7 @@ int main(void)
         }
     }
 #endif
-    if (interactive_debugger) {
+    if (options.debugger) {
         lisp_condition_start(&world);
         world.debugger = debug_world;
         world.resume_trap = resume_world;

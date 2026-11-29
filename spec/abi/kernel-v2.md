@@ -51,7 +51,7 @@ The info block is 256 bytes at `00001000`, the one fixed address a debugger need
 | 52 | Shim block start, `00002000` |
 
 The crash record version uses offset 56 in [kernel v4](kernel-v4.md#crash-record-version-2).
-Offsets 60 and 64 carry [guest workspace discovery](workspace-v1.md#discovery).
+Offsets 60, 64 and 68 carry [guest workspace discovery](workspace-v1.md#discovery).
 Offsets 68–255 are zero. The kernel writes the block at boot, the magic last, as in v1.
 
 Host tools find the layout through the info block, never through other constants. They read `00001000` first. When it does not hold the magic, they read the v1 block at `003FFF00` of an older kernel, whose layout is the fixed map of v1. A block with the magic and another version is refused, as is a v2 block whose RAM size is not the machine's, whose pool is not page-aligned, empty or past RAM, or whose shim block is not word-aligned or leaves RAM.
@@ -141,6 +141,14 @@ A task spawned with heap pages gets a first run of them from the kernel, as the 
 The file's run returns to the pool when `TaskRunWith` returns, and so does the code block of a run that fails. If the calling task ends during `TaskRunWith`, killed or trapped, the file's run and the block it holds are freed as it ends.
 
 **Arguments.** `TaskRunWith`'s path and argument string become argv as in [v1](kernel-v1.md#programs), but in a run of the task's own rather than in its heap: argc + 1 words of argv, then the path and each word of the arguments with their NULs, in the fewest pages that hold them, from the high end of the pool after the heap's first run. The run is the task's, counts toward its 64 [runs](#page-runs) and returns to the pool when the task ends. It is not part of the first run that [TaskMem](#memory-queries) reports, so the C library may take that run whole, and arguments of any length that the pool holds reach the program. Every program therefore takes at least one page more than its heap, even for an argv of one word.
+
+**Packed arguments.** `TaskRunArgs(path, args, length, priority, input, output)` uses the default
+heap and preserves argument boundaries by taking `length` bytes containing consecutive
+NUL-terminated strings. Each terminator ends one argument, including an empty argument. Zero
+length supplies no arguments after `argv[0]`. It returns `KERR_INVALID` for an out-of-RAM buffer
+or a nonempty buffer without a final NUL. With zero endpoints the task runs immediately on the
+usual console. A nonzero endpoint prepares a task with the [text pipeline](kernel-v5.md#text-pipelines)
+rules and waits for the caller to invoke `PipeStart` before it can run.
 
 **Heap requests** are as in v1, against the v2 pool, except that the heap a run gives is the [task heap](#task-heaps)'s first run, a size to start from and not a limit. On the system disk `/BIN/CC` and `/BIN/LD` each ask for 64 pages and `/BIN/MAKE` for 32, and each grows from there. Compiling any of CC's own sources takes CC's heap to at most 528 pages from a 16-page start, and linking CC takes LD's to 768, so the two fit the pool of the reference board at the same time.
 

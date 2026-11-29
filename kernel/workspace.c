@@ -1,34 +1,10 @@
 #include "fs.h"
+#include "workspace.h"
 
 #include <string.h>
 
 /* Private host/guest workspace exchange (spec/abi/workspace-v1.md). Only the
  * supervisor handles requests. All path lookups and FAT operations use the guest lock. */
-#define WORKSPACE_MAGIC 0x31575343u
-#define WORKSPACE_UPLOAD_BYTES 262144u
-#define WORKSPACE_DATA_BYTES 2048u
-#define WORKSPACE_LIST_LIMIT 16u
-#define WORKSPACE_ENTRY_BYTES 52u
-
-enum { WORK_IDLE, WORK_REQUESTED, WORK_RUNNING, WORK_DONE };
-enum { WORK_LIST = 1, WORK_READ, WORK_WRITE };
-
-typedef struct Workspace {
-    uint32_t magic;
-    volatile uint32_t state;
-    uint32_t operation;
-    uint32_t offset;
-    uint32_t count;
-    uint32_t version;
-    uint32_t check_version;
-    int32_t result;
-    uint32_t size;
-    uint32_t length;
-    char path[DIR_PATH_MAX];
-    uint8_t data[WORKSPACE_DATA_BYTES];
-    uint8_t upload[WORKSPACE_UPLOAD_BYTES];
-} Workspace;
-
 typedef struct WorkListing {
     uint32_t skip;
     uint32_t count;
@@ -70,6 +46,7 @@ bool workspace_init(void)
     bridge->magic = WORKSPACE_MAGIC;
     bridge->state = WORK_IDLE;
     workspace = bridge;
+    info_set(INFO_WORKSPACE_VERSION, WORKSPACE_VERSION);
     info_set(INFO_WORKSPACE, (uint32_t)bridge);
     return true;
 }
@@ -80,7 +57,7 @@ bool workspace_pending(void)
 }
 
 /* The first name must be WORK after guest normalization. There are no FAT links. */
-static bool in_workspace(const KPath *path)
+bool workspace_in_scope(const KPath *path)
 {
     uint8_t work[NAME_BYTES];
 
@@ -160,19 +137,60 @@ static int32_t read_file(KPath *path)
     return 0;
 }
 
+static int32_t stat_entry(KPath *path)
+{
+    KFileStat stat;
+    int32_t result = fs_stat(path, &stat);
+    if (result == 0) {
+        workspace->size = stat.size;
+        workspace->version = stat.stamp;
+        workspace->data[0] = stat.is_dir;
+        workspace->length = 1;
+    }
+    return result;
+}
+
+static int32_t make_directory(KPath *path)
+{
+    int32_t result = fs_make_directory(path);
+    if (result == 0) {
+        workspace->version = stamp_current();
+        workspace->data[0] = 1;
+        workspace->length = 1;
+    } else if (result == KERR_EXISTS) {
+        KFileStat stat;
+        result = fs_stat(path, &stat);
+        if (result == 0 && stat.is_dir == 0) {
+            return KERR_EXISTS;
+        }
+        if (result == 0) {
+            workspace->version = stat.stamp;
+            workspace->data[0] = 0;
+            workspace->length = 1;
+        }
+    }
+    return result;
+}
+
 static int32_t operate(KPath *path)
 {
-    if (!in_workspace(path)) {
+    if (!workspace_in_scope(path)) {
         return KERR_INVALID;
     }
     if (workspace->operation == WORK_LIST) {
         return list(path);
+    }
+    if (workspace->operation == WORK_STAT) {
+        return stat_entry(path);
     }
     if (path->count < 2) {
         return KERR_INVALID;
     }
     if (workspace->operation == WORK_READ) {
         return read_file(path);
+    }
+    if (workspace->operation == WORK_MKDIR) {
+        return make_directory(path);
     }
     if (workspace->operation == WORK_WRITE && workspace->count <= WORKSPACE_UPLOAD_BYTES) {
         return fs_write_file(path, workspace->upload, workspace->count, &workspace->version);
@@ -187,9 +205,17 @@ void workspace_service(void)
 
     workspace->state = WORK_RUNNING;
     workspace->path[DIR_PATH_MAX - 1] = 0;
-    result = fs_begin(workspace->path, &path);
     workspace->size = 0;
     workspace->length = 0;
+    if (workspace->operation == WORK_RUN) {
+        result = workspace_run_start(workspace);
+        if (result != 0) {
+            workspace->result = result;
+            workspace->state = WORK_DONE;
+        }
+        return;
+    }
+    result = fs_begin(workspace->path, &path);
     if (result == 0) {
         result = fs_end(operate(&path));
     }

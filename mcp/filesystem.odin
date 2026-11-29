@@ -1,4 +1,3 @@
-#+feature dynamic-literals
 package mcp
 
 import "core:bytes"
@@ -10,34 +9,44 @@ import "core:strings"
 import "cons32:simulator/machine"
 
 FS_TOOL_COUNT :: 3
+FS_METADATA_TOOL_COUNT :: 2
 FS_WRITE_CHUNK :: 8192
 FS_BOOT_BUDGET :: 50_000_000
 FS_BUDGET :: 40_000_000
 FS_CLOCK_CHUNK :: 32_768
 
 fs_tool :: proc(name: string) -> bool {
-	return name == "fs.list" || name == "fs.read" || name == "fs.write"
+	return name == "fs.list" || name == "fs.read" || name == "fs.write" ||
+	       name == "fs.stat" || name == "fs.mkdir"
 }
 
 fs_tools :: proc() -> [FS_TOOL_COUNT]Tool {
 	path := Property{type = "string"}
 	offset := Property{type = "integer"}
 	version := Property{type = "integer"}
+	list := object_schema("path")
+	list.properties["path"], list.properties["offset"] = path, offset
+	read := object_schema("path")
+	read.properties["path"], read.properties["offset"], read.properties["ifVersion"] = path, offset, version
+	read.properties["count"] = {type = "integer"}
+	write := object_schema("path", "contentBase64")
+	write.properties["path"], write.properties["ifVersion"], write.properties["offset"] = path, version, offset
+	write.properties["contentBase64"] = {type = "string"}
+	write.properties["uploadId"] = {type = "integer"}
+	write.properties["final"] = {type = "boolean"}
 	return {
-		{"fs.list", "List entries in /WORK.",
-			{type = "object", properties = {"path" = path, "offset" = offset}, required = {"path"}}},
-		{"fs.read", "Read base64 bytes and their version from /WORK.",
-			{type = "object", required = {"path"}, properties = {
-				"path" = path, "offset" = offset, "ifVersion" = version,
-				"count" = {type = "integer"},
-			}}},
-		{"fs.write", "Write base64 bytes to /WORK. Use ifVersion=0 to create.",
-			{type = "object", required = {"path", "contentBase64"}, properties = {
-				"path" = path, "ifVersion" = version, "contentBase64" = {type = "string"},
-				"uploadId" = {type = "integer"},
-				"offset" = {type = "integer"},
-				"final" = {type = "boolean"},
-			}}},
+		{"fs.list", "List entries in /WORK.", list},
+		{"fs.read", "Read base64 bytes and their version from /WORK.", read},
+		{"fs.write", "Write base64 bytes to /WORK. Use ifVersion=0 to create.", write},
+	}
+}
+
+fs_metadata_tools :: proc() -> [FS_METADATA_TOOL_COUNT]Tool {
+	path := object_schema("path")
+	path.properties["path"] = {type = "string"}
+	return {
+		{"fs.stat", "Read the type, size and version of a guest path in /WORK.", path},
+		{"fs.mkdir", "Ensure a directory exists below /WORK. The parent must exist.", path},
 	}
 }
 
@@ -60,20 +69,36 @@ call_fs_tool :: proc(
 	if name == "fs.write" {
 		return fs_write(system, pending, call, request, args)
 	}
-	if !fs_read_arguments(name, args, &request) {
+	if name == "fs.stat" || name == "fs.mkdir" {
+		if len(args) != 1 || (name == "fs.mkdir" && len(path) == 5) {
+			return tool_error(call, "Provide only a workspace path. New directories must be below /WORK")
+		}
+		request.operation = .Stat if name == "fs.stat" else .Mkdir
+	} else if !fs_read_arguments(name, args, &request) {
 		return tool_error(call, "Invalid filesystem arguments. count must be 1 to 2048; ifVersion is a u32")
 	}
 	address, error := fs_address(system, pending != nil)
 	if error != "" {
 		return tool_error(call, error)
 	}
+	if (request.operation == .Stat || request.operation == .Mkdir) && machine.workspace_version(system) < 2 {
+		return tool_error(call, "This filesystem tool needs a kernel with workspace ABI version 2")
+	}
 	return fs_submit(system, pending, call, address, request)
 }
 
 @(private)
 fs_path :: proc(path: string) -> bool {
-	if len(path) < 5 || len(path) >= machine.WORKSPACE_PATH_BYTES || path[0] != '/' ||
-	   !strings.equal_fold(path[1:5], "WORK") || (len(path) > 5 && path[5] != '/') || path[len(path)-1] == '/' {
+	return len(path) >= 5 && strings.equal_fold(path[1:5], "WORK") &&
+	       (len(path) == 5 || path[5] == '/') && guest_path(path)
+}
+
+@(private)
+guest_path :: proc(path: string) -> bool {
+	if path == "/" {
+		return true
+	}
+	if len(path) < 2 || len(path) >= machine.WORKSPACE_PATH_BYTES || path[0] != '/' || path[len(path)-1] == '/' {
 		return false
 	}
 	relative := path[1:]
@@ -126,6 +151,8 @@ fs_guest_error :: proc(result: i32) -> string {
 		return ""
 	case -1:
 		return "The guest path does not exist"
+	case -2:
+		return "A file already exists at the guest path"
 	case -3:
 		return "The guest disk has insufficient space"
 	case -4:

@@ -1,5 +1,6 @@
 #include "kernel.h"
 #include "seq_internal.h"
+#include "pipe.h"
 #include "timing.h"
 #include "vcon.h"
 
@@ -227,6 +228,7 @@ void task_release(Task *task, int32_t code)
     pair_task_release(task);
     sound_task_end(task);
     graphics_task_end(task);
+    pipe_task_end(task, code);
     load_task_end(task);
     heap_task_destroy(task);
     fs_task_end(task);
@@ -280,7 +282,7 @@ int32_t TaskKill(int32_t id)
         kernel_unlock();
         return KERR_NOT_FOUND;
     }
-    if (is_kernel_task(id)) {
+    if (is_kernel_task(id) || workspace_run_worker(id)) {
         kernel_unlock();
         return KERR_INVALID;
     }

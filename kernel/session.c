@@ -110,6 +110,10 @@ void kernel_run_session(void)
 
     console_print("boot: starting session\n");
     read_config();
+    if (workspace_available) {
+        console_print("boot: guest workspace interface ready\n");
+    }
+    console_print("boot: launching %s\n", SessionPath());
     if (strcmp(SessionPath(), SHELL_PATH) != 0) {
         say_fallback(SessionPath(), kernel_supervise(SessionPath(), SUPERVISE_QUICK_ENDS));
     }

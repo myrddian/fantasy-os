@@ -60,7 +60,8 @@ attach_service :: proc(listener: ^Attach_Listener, view: ^debugview.Debug_View) 
 	if listener.peer == INVALID_SOCKET && !accept_peer(listener) {
 		return
 	}
-	if time.tick_since(listener.accepted) >= ATTACH_TIMEOUT {
+	timeout := GUEST_RUN_WALL if listener.fs_pending.operation == .Run else ATTACH_TIMEOUT
+	if time.tick_since(listener.accepted) >= timeout {
 		close_peer(listener)
 		return
 	}

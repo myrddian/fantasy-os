@@ -143,13 +143,15 @@ handle_frame :: proc(server: ^Server, frame: []byte) -> bool {
 	}
 	switch method {
 	case "tools/list":
-		if _, has_cursor := arguments["cursor"]; has_cursor {
-			return rpc_error(call, -32602, "This tool list has no cursor")
+		cursor, valid := arguments["cursor"].(json.String)
+		if "cursor" in arguments && (!valid || cursor == "") {
+			return rpc_error(call, -32602, "Invalid tool list cursor")
 		}
-		return list_tools(call, server.view != nil || server.attach != "")
+		return list_tools(call, server.attach != "", cursor)
 	case "tools/call":
 		if server.attach != "" {
-			return forward_call(server.attach, call, frame)
+			name, _ := arguments["name"].(json.String)
+			return forward_call(server.attach, call, frame, name == GUEST_RUN_TOOL || workbench_tool(name))
 		}
 		return call_tool(server, call, arguments)
 	case:

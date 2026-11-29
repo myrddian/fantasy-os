@@ -70,7 +70,7 @@ for ram in 16 32; do
     for call in 2001 2002; do
         result "$scratch/without$ram.json" "$call" '.isError == true and (.content[0].text | startswith("No symbol"))'
     done
-    # boot.c comes first in the kernel's .text and exports nothing, so no export lies below boot.
+    # The private boot routine precedes the first export in the kernel's .text.
     result "$scratch/without$ram.json" 2003 '.isError == true and (.content[0].text | startswith("No symbol"))'
     result "$scratch/without$ram.json" 2004 '.structuredContent | .kind == "Function" and .shim > 0 and
         .name != "take_highest"'

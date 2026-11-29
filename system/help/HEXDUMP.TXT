@@ -1,8 +1,13 @@
 usage: hexdump [-r] [-s OFFSET] [-n COUNT] FILE
+       hexdump sections|symbols|relocations [--from INDEX] FILE
 
-For CONS-32 ELF objects, shows section layout, local and global symbols,
-and relocations with their targets and addends. Press Space or Enter for
-the next page, or Q to quit. Both program and library objects work.
+An operation selects one ELF table without the pager. Each page holds
+up to seven entries. Continue at the next printed index with --from.
+The header includes the guest file version. --records emits tool records.
+
+With only an ELF file, choose Sections, Symbols, Relocations or All at
+the Operation prompt. Press Space or Enter for the next page, or Q to
+quit. Both CONS-32 program and library objects work.
 
 For other files, shows 16 bytes per line in hex and as printable text.
 Use -r to show raw bytes for an ELF object. -s OFFSET starts at an offset,

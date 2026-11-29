@@ -104,7 +104,8 @@ enum {
     INFO_SHIM_BLOCK,
     INFO_CRASH_VERSION,
     INFO_WORKSPACE,
-    INFO_FS_ACTIVE
+    INFO_FS_ACTIVE,
+    INFO_WORKSPACE_VERSION
 };
 
 /* One export: a name and the function its shim jumps to. */
@@ -165,6 +166,8 @@ typedef struct Task {
     char *no_args;          /* the one-NULL argv TaskArgv gives a task that is no program */
     struct VConsole *vcon;  /* the console it writes, its starter's (vcon.h), never NULL */
     int32_t children;       /* the console ConChildren picked for the tasks it starts, 0 for its own */
+    struct TaskPipe *pipe_input, *pipe_output;
+    bool pipe_suspended;
 } Task;
 
 /* What TaskRunWith gives a program task: its path, which becomes argv[0], and its arguments,
@@ -175,6 +178,7 @@ typedef struct TaskArgs {
     uint32_t path_length; /* without the NUL */
     uint32_t args_length; /* without the NUL, 0 for none */
     uint32_t argc;
+    bool packed;
 } TaskArgs;
 
 /* exports.c */
@@ -191,6 +195,10 @@ void workspace_service(void);
 void task_wait_session(int32_t id);
 void task_serve_workspace(void);
 void task_wake_session(void);
+bool workspace_run_worker(int32_t id);
+int32_t task_wait_timed(int32_t id, uint32_t timeout_ms, bool *timed_out);
+int32_t task_run_packed(const char *path, const char *args, uint32_t length);
+int32_t args_measure_packed(TaskArgs *out, const char *path, const char *args, uint32_t length);
 
 /* console.c: the console exports, which write the caller's console (vcon.h). */
 void console_palette_init(void);

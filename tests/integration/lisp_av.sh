@@ -15,7 +15,6 @@ trap 'exit 1' HUP INT TERM
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"lisp-av-profile","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=50000000
 STEP_CLOCKS=10000000
 . "$(dirname "$0")/kernel/session.sh"
 
@@ -117,7 +116,7 @@ capture_disk() {
     printf '%s\n' 'SESSION=/BIN/LISP' >"$scratch/boot.cfg"
     "$disk" "$scratch/warm.img" write "$scratch/boot.cfg" /SYS/BOOT.CFG
 
-    start warm 50000000
+    start warm
     for tick in 1 2 3 4; do clocks 50000000; done
     screen
     call video_inspect

@@ -31,7 +31,6 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
-BOOT_CLOCKS=50000000  # boot, the mount and loading /BIN/SHELL
 STEP_CLOCKS=5000000   # the shell taking one piece of typed text
 CHUNK_CLOCKS=10000000 # one poll of a running command
 MAX_CHUNKS=100        # 1,000,000,000 clocks for one command at most
@@ -116,7 +115,8 @@ init='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
 request "$init"
 printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}' >&3
 clocks=0
-run_clocks "$BOOT_CLOCKS"
+run_clocks 50000000
+run_clocks 10000000
 
 # The host's make on a copy of /SRC/T, with CC and LD in PATH as the host's tools. The host's LD
 # links LIBC, the C library that LD on CONS-32 finds as /SYS/LIB/LIBC.O.

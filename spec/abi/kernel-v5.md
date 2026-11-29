@@ -216,9 +216,53 @@ the caller does not own the console. An id that names no console, 0 or out of 1â
 - **`ConShow`** makes the console the shown one and repaints the screen from it, as the rescue key
   does for the system console. Keys typed from then on go to it.
 
+## Text pipelines
+
+- `PipeCreate()` reserves one of sixteen streams for the calling task. It returns a positive
+  handle or `KERR_NO_SPACE`. Each stream has space for 1,024 bytes and one reader and writer.
+- `TaskRunPipe(path, args, input, output)` uses the same loader and argument rules as
+  `TaskRunWith`. It prepares an interactive task and binds the given endpoints before it can
+  run. Zero selects the normal console for that endpoint. The caller must own the handles.
+  Invalid, double-bound or closed endpoints return `KERR_INVALID`.
+  `TaskRunArgs` applies the same binding rules to [packed arguments](kernel-v2.md#programs).
+- `PipeStart()` puts the caller's prepared pipeline tasks on the ready queue. `PipeWait(id,
+  reader)` waits for that endpoint's task and returns its exit code, including after task-id
+  reuse. A task ending closes its endpoints whether it returns, is killed or faults.
+- `PipeClose(id)` releases the caller's reservation, ending any still-prepared tasks on that
+  stream and closing unassigned ends. Running endpoints close on their own task's exit. The
+  kernel cancels the attached tasks and releases reservations on owner exit. It reuses a stream
+  only after both ends detach.
+- `PipeInput()` tells a task whether its input is a pipe. `GetChar` reads bytes, `GetEvent`
+  wraps them as character events, and both return âˆ’1 at end of input. `KeyAvail` and `EventAvail`
+  are true when a read can return a byte or end of input. The reader blocks on an empty stream
+  while the writer is open. The writer blocks when the stream is full. If the reader exits early,
+  further output to that stream is discarded.
+- `Print`, `cons32_print`, `cons32_vprint`, `cons32_puts` and `cons32_putc` output bytes to an
+  attached stream. Console grid, device graphics, and input/output of separately spawned tasks
+  retain their ordinary behavior.
+
+### File output streams
+
+- `PipeToFile(input, path, append, report_errors)` prepares a reader for an owned pipe and opens
+  a guest file in the caller's current directory. `append` preserves any existing bytes. Both
+  modes create a missing file. The caller runs `PipeStart` after a successful open and closes
+  the reservation on failure. A failed open leaves prepared tasks unstarted.
+- The reader appends buffered bytes to the exact version it opened or last wrote. A later
+  replacement, append, rename, or deletion that changes the destination version stops the
+  transfer with `KERR_BUSY`. A write failure preserves the prefix already written. `PipeWait`
+  on the reader returns its file status. When `report_errors` is true, the reader also reports a
+  write failure to its console, which lets the shell release a background command's reservation.
+- `PipeOutput(id)` attaches the calling task as writer of an owned pipe. `PipeOutput(0)` closes
+  that attachment and returns output to the console. Shell built-ins use it to keep their
+  state changes in the shell task while sending their output to a file.
+
 ## Exports
 
 `ConWhere` follows every earlier export, after `SoundWait`, the last of the v4 exports, so no
 earlier shim moves. The console calls follow it, in the order
 `ConCreate`, `ConFree`, `ConChildren`, `ConCells`, `ConChanged`, `ConPush`, `ConShow` and
 `ConPointer`. Their prototypes are in `<kernel.h>`.
+Later exports include `KernelRelease`, which returns an immutable `major.minor.patch+build`
+string for the running kernel, and `PipeCreate`, `PipeClose`, `TaskRunPipe`, `PipeStart`,
+`PipeWait`, `PipeInput`, `TaskRunArgs`, `PipeToFile`, and `PipeOutput`. Existing shims retain
+their positions.

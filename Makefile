@@ -29,17 +29,19 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
 
 .PHONY: all demo demo-phase1 demo-phase2 demo-phase3 demo-phase4 demo-phase5a desktop play-phase4 \
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
-        test-workspace test-workspace-desktop \
+        test-workspace test-workspace-desktop test-guest-run test-developer-workbench \
         test-console test-compiler test-compiler-loop-cache test-compiler-loop-cache-runtime \
         test-compiler-loop-stack test-compiler-packed test-sound test-graphics test-copper-blitter \
         compiler-selfcheck test-runtime test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing test-ld ld-selfcheck \
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
-        test-vcon test-tools test-tools-text test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
+        test-vcon test-tools test-tools-text test-project-workbench test-tools-more test-tools-vi \
+        test-tools-vi-edit test-tools-vi-undo \
         test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-video test-gfx-demos \
         test-libsnd test-block-access test-block-lisp-ranges test-device-profile bench-libc-profile bench-native-profile \
         test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
-        test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-native-cache test-lisp-demos test-lisp-conditions test-lisp-band \
-        test-lisp-repl-loops test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
+        test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-native-cache test-lisp-demos \
+        test-lisp-conditions test-lisp-workbench test-lisp-repl-loops test-lisp-band \
+        test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
         test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-console bench-blocks clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
         demo-synth demo-copper-blitter test-robo-soccer test-emulator-performance bench-bus-idle
@@ -216,6 +218,17 @@ test-mcp: build/cons32-mcp build/cons32-disk build/memory-demo.c32u build/displa
 test-workspace: build/cons32-mcp build/kernel.c32n build/system.img build/cons32-disk build/cons32cc
 	python3 tests/integration/workspace.py headless build/cons32-mcp build/kernel.c32n \
 	    build/system.img build/cons32-disk build/cons32cc
+
+test-guest-run: build/cons32-mcp build/kernel.c32n build/system.img
+	python3 -B tests/integration/guest_run.py build/cons32-mcp build/kernel.c32n build/system.img
+
+test-developer-workbench: build/cons32-mcp build/kernel.c32n build/system.img build/cons32cc
+	python3 -B tests/integration/developer_workbench.py build/cons32-mcp build/kernel.c32n \
+	    build/system.img build/cons32cc
+
+.PHONY: test-shell-workbench
+test-shell-workbench: build/cons32-mcp build/kernel.c32n build/system.img
+	python3 -B tests/integration/shell_workbench.py build/cons32-mcp build/kernel.c32n build/system.img
 
 test-microcode: build/cons32-monitor build/cons32-microasm build/dispatch-demo.c32u
 	$(ODIN) test toolchain/microassembler $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/microassembler-test
@@ -592,11 +605,11 @@ force-kernel-build-number:
 build/kernel-version.h: force-kernel-build-number | build
 	@number='$(subst ','"'"',$(BUILD_NUMBER))'; \
 	case "$$number" in ''|*[!0-9]*) echo "BUILD_NUMBER must contain only digits" >&2; exit 2;; esac; \
-	printf '#define KERNEL_BUILD_NUMBER "%s"\n' "$$number" > $@.tmp; \
+	printf '#define CONS32_BUILD_NUMBER "%s"\n' "$$number" > $@.tmp; \
 	if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 
-build/kernel-objs/kernel/boot.o: build/kernel-version.h
-build/kernel-objs/kernel/boot.o: KERNEL_OBJECT_CC += -I build
+build/kernel-objs/kernel/version.o: build/kernel-version.h
+build/kernel-objs/kernel/version.o: KERNEL_OBJECT_CC += -I build
 KERNEL_RUNTIME_SOURCES = $(filter-out compiler/runtime/start.c compiler/runtime/libc_start.c \
                          compiler/runtime/console.c \
                          compiler/runtime/buddy.c compiler/runtime/buddy_blocks.c compiler/runtime/buddy_resize.c, \
@@ -675,11 +688,13 @@ SYSTEM_INCLUDES = $(wildcard system/include/*.HC)
 # The arch headers in system/include, such as cons32_block.h (ADR 0029).
 SYSTEM_HEADERS = $(wildcard system/include/*.h)
 TOOL_HELPERS = system/tools/tool.HC system/tools/path.HC system/tools/match.HC
+TOOL_TREE_HELPER = system/tools/tree.HC
 MOD_SOURCES = system/sound/mod_playback.HC
 COPBLIT_SOURCES = $(wildcard system/graphics/*.c)
 LISP_SOURCES = $(wildcard system/lisp/*.c)
 LISP_HEADERS = $(wildcard system/lisp/*.h) system/include/cons32_block.h
-LISP_CORE = $(filter-out system/lisp/repl.c,$(LISP_SOURCES))
+LISP_CORE = $(filter-out system/lisp/repl%.c system/lisp/batch.c system/lisp/workbench%.c \
+                        system/lisp/program%.c,$(LISP_SOURCES))
 LISP_COMPILER = $(wildcard system/lisp/compiler/*.LSP)
 LISP_CACHE = build/COMP.B2 build/PRE.B2 build/COND.B2
 LISP_HOST_SOURCES = $(filter-out system/lisp/band_%.c,$(LISP_CORE)) $(wildcard tools/lispcache/*.c)
@@ -716,7 +731,7 @@ TST_LD_FLAGS_nolibc = --nostdlib
 # The tools (ADR 0015) are one HolyC32 program each, system/tools/NAME.HC including tool.HC, built
 # as build/programs/NAME in uppercase and put on the disk as /BIN/NAME in the order listed. VI,
 # the editor, is several files in system/tools/vi that vi.HC includes, and is installed last.
-TOOL_NAMES = ls cp mv rm mkdir hexdump grep more help fsck mem
+TOOL_NAMES = ls cp mv rm mkdir hexdump grep more help fsck mem find cmp stat lines search cat
 TOOL_PROGRAMS = $(addprefix build/programs/,$(shell echo $(TOOL_NAMES) | tr a-z A-Z)) build/programs/VI
 VI_SOURCES = $(wildcard system/tools/vi/*.HC)
 SYSTEM_PROGRAMS = build/programs/SHELL build/programs/MODPLAY build/programs/COPPER build/programs/SYNTH \
@@ -764,9 +779,9 @@ build/tst/library: build/tst-objs/library.o
 	cp $< $@
 
 build/system-objs/SHELL.o: $(SHELL_SOURCES) system/shell/shell.h $(SYSTEM_INCLUDES) $(KERNEL_HEADERS) \
-                           build/cons32cc $(COMPILER_RUNTIME)
+                           build/cons32cc $(COMPILER_RUNTIME) build/kernel-version.h
 	mkdir -p $(@D)
-	build/cons32cc -I kernel/include -I system/include -o $@ system/shell/shell.HC
+	build/cons32cc -I kernel/include -I system/include -I build -o $@ system/shell/shell.HC
 
 build/system-objs/MODPLAY.o: system/sound/modplay.HC $(MOD_SOURCES) $(KERNEL_HEADERS) build/cons32cc \
                              $(COMPILER_RUNTIME)
@@ -795,12 +810,14 @@ build/system-objs/$(shell echo $(1) | tr a-z A-Z).o: system/tools/$(1).HC $(TOOL
 	build/cons32cc -I kernel/include -I system/include -o $$@ $$<
 endef
 $(foreach name,$(TOOL_NAMES),$(eval $(call TOOL_OBJECT,$(name))))
-build/system-objs/hexdump_elf.o: system/tools/hexdump_elf.c kernel/elf.h $(KERNEL_HEADERS) \
-                                 build/cons32cc $(COMPILER_RUNTIME)
+build/system-objs/FIND.o build/system-objs/GREP.o build/system-objs/SEARCH.o: $(TOOL_TREE_HELPER)
+build/system-objs/LINES.o build/system-objs/GREP.o: system/tools/text_line.HC
+build/system-objs/hexdump_elf.o build/system-objs/hexdump_elf_table.o: build/system-objs/%.o: \
+        system/tools/%.c system/tools/hexdump_elf.h kernel/elf.h $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
 	mkdir -p $(@D)
 	build/cons32cc -I kernel/include -o $@ $<
 
-HEXDUMP_ELF_OBJECTS = build/system-objs/hexdump_elf.o build/kernel-objs/kernel/elf.o \
+HEXDUMP_ELF_OBJECTS = build/system-objs/hexdump_elf.o build/system-objs/hexdump_elf_table.o build/kernel-objs/kernel/elf.o \
                       build/kernel-objs/compiler/elf_text.o
 build/programs/HEXDUMP: $(HEXDUMP_ELF_OBJECTS)
 
@@ -1125,6 +1142,9 @@ test-vcon: build/cons32-mcp build/kernel.c32n build/system.img
 test-tools-text: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/kernel/tools_text.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 
+test-project-workbench: build/cons32-mcp build/kernel.c32n build/system.img
+	python3 -B tests/integration/project_workbench.py build/cons32-mcp build/kernel.c32n build/system.img
+
 # The pager in /BIN, run from the shell.
 test-tools-more: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/kernel/tools_more.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
@@ -1320,21 +1340,24 @@ check:
 # make test is the per-commit suite: check and every suite under 60 seconds on the owner's Mac.
 # make test-slow holds the rest, and make test-all runs test, test-slow and test-desktop before a
 # branch is offered for merge. Every suite is in exactly one of test and test-slow.
-test: check test-core test-mcp test-workspace test-microcode test-memory test-native test-disk test-devices test-console \
+test: check test-core test-mcp test-workspace test-guest-run test-developer-workbench test-shell-workbench \
+      test-microcode test-memory test-native test-disk \
+      test-devices test-console \
       test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime test-ld \
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing \
-      test-kernel-tools test-kernel-make test-vcon test-tools test-tools-text test-tools-more test-tools-vi \
+      test-kernel-tools test-kernel-make test-vcon test-tools test-tools-text test-project-workbench \
+      test-tools-more test-tools-vi \
       test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \
       test-libgfx test-libsnd \
       test-sound-software test-debugview test-debugui test-robo-soccer test-emulator-performance \
       test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions \
-      test-lisp-media test-lisp-packed-module test-lisp-repl-loops
+      test-lisp-media test-lisp-packed-module test-lisp-workbench test-lisp-repl-loops
 
 
 test-slow: test-kernel-slow test-lisp-band test-lisp-demos test-block-lisp-ranges
 
 test-lisp: test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions \
-          test-lisp-repl-loops
+          test-lisp-workbench test-lisp-repl-loops
 
 test-lisp-bootstrap: build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/lisp.sh build/cons32-mcp build/kernel.c32n build/system.img bootstrap
@@ -1347,6 +1370,9 @@ test-lisp-conditions: build/cons32-mcp build/kernel.c32n build/system.img
 
 test-lisp-repl-loops: build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/lisp_repl_loops.sh build/cons32-mcp build/kernel.c32n build/system.img
+
+test-lisp-workbench: build/cons32-mcp build/kernel.c32n build/system.img
+	python3 -B tests/integration/lisp_workbench.py build/cons32-mcp build/kernel.c32n build/system.img
 
 test-lisp-compiler: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/lisp_compiler.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img \

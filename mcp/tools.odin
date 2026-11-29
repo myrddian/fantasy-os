@@ -2,6 +2,7 @@ package mcp
 
 import "core:encoding/json"
 import "core:fmt"
+import "core:strconv"
 import cpu "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
@@ -31,40 +32,27 @@ Property :: struct {
 // The element schema of an array property.
 Item :: struct {
 	type: string,
-	minimum: u32,
-	maximum: u32,
+	minimum: Maybe(u32) `json:"minimum,omitempty"`,
+	maximum: Maybe(u32) `json:"maximum,omitempty"`,
 }
 
 TOOL_COUNT :: 12 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT + KERNEL_TOOL_COUNT +
-	PROFILE_TOOL_COUNT + GLYPH_TOOL_COUNT + FS_TOOL_COUNT
+	PROFILE_TOOL_COUNT + GLYPH_TOOL_COUNT + FS_TOOL_COUNT + FS_METADATA_TOOL_COUNT + DISK_TOOL_COUNT + 1 +
+	WORKBENCH_TOOL_COUNT
+TOOL_PAGE_SIZE :: 30
 
-list_tools :: proc(call: Reply, desktop: bool) -> bool {
-	empty := Schema{type = "object", properties = make(map[string]Property)}
-	clocks := Schema{
-		type = "object",
-		properties = make(map[string]Property),
-		required = {"clocks"},
-	}
+list_tools :: proc(call: Reply, desktop: bool, cursor: string) -> bool {
+	empty := object_schema()
+	clocks := object_schema("clocks")
 	clocks.properties["clocks"] = {type = "integer", minimum = 1, maximum = machine.MAX_CLOCKS}
-	word := Schema{
-		type = "object",
-		properties = make(map[string]Property),
-		required = {"word"},
-	}
+	word := object_schema("word")
 	word.properties["word"] = {type = "integer", minimum = 0, maximum = 0xffffffff}
-	scratch := Schema{
-		type = "object",
-		properties = make(map[string]Property),
-		required = {"bank", "start", "count"},
-	}
-	scratch.properties["bank"] = {type = "string", enum_values = {"A", "M"}}
+	scratch := object_schema("bank", "start", "count")
+	bank_names := [2]string{"A", "M"}
+	scratch.properties["bank"] = {type = "string", enum_values = bank_names[:]}
 	scratch.properties["start"] = {type = "integer", minimum = 0, maximum = 255}
 	scratch.properties["count"] = {type = "integer", minimum = 1, maximum = 64}
-	text := Schema{
-		type = "object",
-		properties = make(map[string]Property),
-		required = {"text"},
-	}
+	text := object_schema("text")
 	text.properties["text"] = {type = "string"}
 	base := [?]Tool{
 		{"machine_reset", "Reset CPU and volatile devices to boot.", empty},
@@ -91,13 +79,39 @@ list_tools :: proc(call: Reply, desktop: bool) -> bool {
 	profile := profile_tools(empty)
 	glyph := glyph_tools()
 	fs := fs_tools()
-	copy(tools[TOOL_COUNT - len(fs) - len(glyph) - len(profile):], profile[:])
-	copy(tools[TOOL_COUNT - len(fs) - len(glyph):], glyph[:])
-	copy(tools[TOOL_COUNT - len(fs):], fs[:])
+	metadata := fs_metadata_tools()
+	disk := disk_tools(empty)
+	workbench := workbench_tools()
+	legacy_end := TOOL_COUNT - len(metadata) - len(disk) - 1 - len(workbench)
+	copy(tools[legacy_end - len(fs) - len(glyph) - len(profile):], profile[:])
+	copy(tools[legacy_end - len(fs) - len(glyph):], glyph[:])
+	copy(tools[legacy_end - len(fs):], fs[:])
+	copy(tools[legacy_end:], metadata[:])
+	copy(tools[legacy_end + len(metadata):], disk[:])
+	tools[TOOL_COUNT - len(workbench) - 1] = guest_run_tool()
+	copy(tools[TOOL_COUNT - len(workbench):], workbench[:])
 	if desktop {
-		return list_desktop_tools(call, tools[:], empty)
+		return list_desktop_tools(call, tools[:], empty, cursor)
 	}
-	return reply(call, struct { tools: [TOOL_COUNT]Tool }{tools})
+	return tools_page(call, tools[:], cursor)
+}
+
+@(private)
+tools_page :: proc(call: Reply, tools: []Tool, cursor: string) -> bool {
+	start := 0
+	if cursor != "" {
+		parsed, ok := strconv.parse_int(cursor, 10)
+		if !ok || parsed <= 0 || parsed >= len(tools) || parsed % TOOL_PAGE_SIZE != 0 {
+			return rpc_error(call, -32602, "Invalid tool list cursor")
+		}
+		start = parsed
+	}
+	end := min(start + TOOL_PAGE_SIZE, len(tools))
+	next := fmt.tprintf("%d", end) if end < len(tools) else ""
+	return reply(call, struct {
+		tools: []Tool,
+		nextCursor: string `json:"nextCursor,omitempty"`,
+	}{tools[start:end], next})
 }
 
 call_tool :: proc(server: ^Server, call: Reply, params: json.Object) -> bool {
@@ -118,6 +132,15 @@ call_tool :: proc(server: ^Server, call: Reply, params: json.Object) -> bool {
 	system := server.system
 	if fs_tool(name) {
 		return call_fs_tool(system, nil, false, call, name, arguments)
+	}
+	if disk_tool(name) {
+		return call_disk_tool(system, call, name, arguments)
+	}
+	if name == GUEST_RUN_TOOL {
+		return call_guest_run(system, nil, false, call, arguments)
+	}
+	if workbench_tool(name) {
+		return call_workbench(system, nil, false, call, name, arguments)
 	}
 	switch name {
 	case "run_clocks":

@@ -81,6 +81,11 @@ static uint32_t syntax_of(LispWorld *world, LispValue op)
     return syntax;
 }
 
+bool lisp_syntax_named(LispWorld *world, LispValue name)
+{
+    return syntax_of(world, name) != SYNTAX_CALL;
+}
+
 static LispValue eval_function(LispWorld *world, LispValue args, LispValue environment)
 {
     LispValue target;

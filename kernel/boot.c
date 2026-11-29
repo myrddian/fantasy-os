@@ -4,10 +4,7 @@
 
 #include "cons32.h"
 #include "fs.h"
-#include "kernel-version.h"
 #include "vcon.h"
-
-#define KERNEL_RELEASE "0.1.0"
 
 /* Kernel start (spec/abi/kernel-v2.md#boot). The boot stage places the kernel object with its BSS
  * cleared and calls its __cc_entry, which calls _start and halts with its result, but _start
@@ -31,6 +28,8 @@ static void mount(void)
         Print("disk: not mounted, error %d: %s\n", result, problem);
     } else if (result != 0) {
         Print("disk: not mounted, error %d\n", result);
+    } else {
+        Print("boot: FAT-simple mounted (%u sectors)\n", fat_geometry.sectors);
     }
 }
 
@@ -39,17 +38,23 @@ static void mount(void)
  * and ends with exit code 0 if it returns. */
 static void boot(void)
 {
+    KMemInfo memory;
+
     memory_heap_init();
     memory_pool_init();
     vcon_init();
     vcon_screen_init();
     console_palette_init();
     task_init();
-    Print("CONS-32 kernel %s+%s\n", KERNEL_RELEASE, KERNEL_BUILD_NUMBER);
+    Print("CONS-32 kernel %s\n", KernelRelease());
     Print("boot: memory and tasks ready (%u MiB RAM)\n", RAM_END >> 20);
+    MemInfo(&memory);
+    Print("boot: page pool %u KiB, kernel heap %u KiB\n",
+          memory.pool_pages_total * (PAGE_SIZE / 1024u), memory.heap_bytes_total / 1024u);
     symbols_init();
     info_init();
     trap_init();
+    Print("boot: %u kernel exports, debugger info and traps ready\n", symbols_count());
     Print("boot: mounting FAT-simple disk\n");
     mount();
     Print("boot: starting scheduler and console input\n");

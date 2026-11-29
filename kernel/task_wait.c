@@ -50,6 +50,27 @@ int32_t TaskWait(int32_t id)
     return wait_for_task(id, false);
 }
 
+/* The loader installs the wait latch before the child becomes runnable. An exit followed by
+ * task-id reuse cannot lose the code. */
+int32_t task_wait_timed(int32_t id, uint32_t timeout_ms, bool *timed_out)
+{
+    Task *self = sched_current();
+    uint32_t start = TimeMs();
+    *timed_out = false;
+    kernel_lock();
+    while (self->waiting_for != TASK_WAIT_NONE && TimeMs() - start < timeout_ms) {
+        TaskSleep(10);
+    }
+    if (self->waiting_for != TASK_WAIT_NONE) {
+        *timed_out = true;
+        TaskKill(id);
+        wait_loop(self, false);
+    }
+    int32_t result = self->wait_result;
+    kernel_unlock();
+    return result;
+}
+
 void task_wait_session(int32_t id)
 {
     wait_for_task(id, true);

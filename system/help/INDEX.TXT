@@ -1,15 +1,20 @@
-CONS-32 help. run HELP NAME prints the page for NAME.
-
+CONS-32 help. help NAME prints the page for NAME.
 Programs in /BIN:
   SHELL    the console shell and its built-in commands
   LISP     start the Lisp world
   LS       list directories
+  CAT      read files or copy incoming pipeline text
+  STAT     show a path's type, size and version
   CP       copy a file
   MV       move or rename a file
   RM       remove files and directories
   MKDIR    make directories
-  HEXDUMP  show a file's bytes in hex
-  GREP     print the lines of files that hold a text
+  FIND     find files and directories by name
+  GREP     search for text in files or directory trees
+  SEARCH   find versioned source matches
+  LINES    print a numbered range of source lines
+  CMP      compare two files byte for byte
+  HEXDUMP  inspect an ELF object or show a file's bytes in hex
   MORE     page through a file
   VI       edit a file
   HELP     show these pages
@@ -19,9 +24,4 @@ Programs in /BIN:
   LD       link objects into a program
   MAKE     rebuild programs from a MAKEFILE
   MODPLAY  play a MOD file
-
-The file and text tools (LS, CP, MV, RM, MKDIR, HEXDUMP, MORE, VI, HELP,
-FSCK) exit 0 on success and 1 on any error. GREP exits 0 if it printed a
-line, 1 if none and 2 on an error. They take options before operands, and
-"--" ends the options. A / at the end of a path operand is ignored. CC, LD,
-MAKE, LISP, MODPLAY and SHELL have their own options.
+Options come before operands, and "--" ends options in file and text tools.

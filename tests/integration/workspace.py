@@ -67,6 +67,14 @@ class Client:
     def screen(self):
         return self.tool("console_read")["lines"]
 
+    def wait_for_prompt(self, name="/>"):
+        for _ in range(12):
+            lines = [line for line in self.screen() if line]
+            if lines[-1:] == [name]:
+                return lines
+            self.tool("run_until", clocks=24_000_000)
+        raise AssertionError(lines)
+
     def type(self, text, clocks=12_000_000):
         for start in range(0, len(text), 24):
             self.tool("console_type", text=text[start:start + 24])
@@ -106,9 +114,34 @@ def download(client, path, version):
 
 
 def check_tools(client):
-    result = client.request("tools/list", {}, request_id="\x01" * 128)
-    names = {tool["name"] for tool in result["tools"]}
-    assert {"fs.list", "fs.read", "fs.write"} <= names, names
+    names = set()
+    args = {}
+    required = {"fs.stat": ["path"], "fs.mkdir": ["path"], "fs.write": ["path", "contentBase64"]}
+    while True:
+        result = client.request("tools/list", args, request_id="\x01" * 128)
+        page = {tool["name"] for tool in result["tools"]}
+        assert page and not page.intersection(names), result
+        names.update(page)
+        for tool in result["tools"]:
+            if tool["name"] in required:
+                assert tool["inputSchema"]["required"] == required[tool["name"]], tool
+        if not result.get("nextCursor"):
+            break
+        args = {"cursor": result["nextCursor"]}
+    assert {"fs.list", "fs.read", "fs.write", "fs.stat", "fs.mkdir",
+            "disk.status", "disk.checkpoint", "guest.run", "fs.search", "elf.inspect"} <= names, names
+
+
+def check_directory(client, path):
+    created = client.tool("fs.mkdir", path=path)
+    assert created["created"] and created["checkpoint"] == "Saved", created
+    assert client.tool("fs.stat", path=path.lower()) == {
+        "size": 0, "version": created["version"], "directory": True,
+    }
+    repeated = client.tool("fs.mkdir", path=path.lower())
+    assert repeated == {**created, "created": False}, repeated
+    assert client.tool("fs.list", path=path)["entries"] == []
+    return created["version"]
 
 
 def headless(directory, mcp, kernel, source, disk):
@@ -136,6 +169,19 @@ def headless(directory, mcp, kernel, source, disk):
         second = client.tool("fs.list", path="/WORK", offset=first["nextOffset"])
         assert len(first["entries"]) == 16 and second["nextOffset"] == 0
         assert [entry["name"] for entry in second["entries"]] == ["F14"], second
+        client.error("fs.mkdir", "already exists", path="/WORK/empty")
+        client.error("fs.mkdir", "below /WORK", path="/WORK")
+        client.error("fs.mkdir", "does not exist", path="/WORK/absent/nested")
+        client.error("fs.stat", "in /WORK", path="/WORK/../HOME")
+        version = check_directory(client, "/WORK/PROJECT")
+        check_directory(client, "/WORK/PROJECT/INC")
+        assert client.tool("fs.stat", path="/WORK/N.BIN") == {
+            "directory": False, "size": len(data), "version": written["version"],
+        }
+        assert client.tool("disk.status") == {
+            "persistent": True, "pending": False, "outputPublished": True,
+            "filesystemBusy": False, "workspaceVersion": 4,
+        }
 
         client.type("cd /HOME\n")
         client.type("run cp /README.TXT N.TXT\n")
@@ -150,6 +196,7 @@ def headless(directory, mcp, kernel, source, disk):
         replaced = client.tool("fs.write", path=path, contentBase64="AAH/",
                                ifVersion=current["version"])
         assert replaced["checkpoint"] == "Saved" and replaced["version"] != current["version"]
+        assert client.tool("disk.checkpoint") == {"checkpoint": "Saved"}
         client.process.kill()
 
     disk_command(disk, image, "get", "/HOME/N.TXT", directory / "home.txt")
@@ -158,8 +205,25 @@ def headless(directory, mcp, kernel, source, disk):
         assert download(client, "/WORK/N.BIN", replaced["version"]) == b"\0\1\xff"
         ignored = client.tool("fs.write", path="/WORK/volatile", contentBase64="")
         assert ignored["checkpoint"] == "Volatile"
+        assert not client.tool("disk.status")["persistent"]
+        assert client.tool("disk.checkpoint") == {"checkpoint": "Volatile"}
     with Client(mcp, kernel, "--disk", image) as client:
         client.error("fs.read", "does not exist", path="/WORK/volatile")
+        assert client.tool("fs.stat", path="/WORK/PROJECT")["version"] == version
+        assert client.tool("fs.stat", path="/WORK/PROJECT/INC")["directory"]
+
+
+def separate_output(directory, mcp, kernel, source):
+    original = directory / "seed.img"
+    output = directory / "derived.img"
+    shutil.copyfile(source, original)
+    with Client(mcp, kernel, "--disk", original, "--disk-out", output) as client:
+        check_directory(client, "/WORK/DERIVED")
+        assert client.tool("disk.checkpoint") == {"checkpoint": "Saved"}
+    with Client(mcp, kernel, "--disk", original, "--disk-volatile") as client:
+        client.error("fs.stat", "does not exist", path="/WORK/DERIVED")
+    with Client(mcp, kernel, "--disk", output) as client:
+        assert client.tool("fs.stat", path="/WORK/DERIVED")["directory"]
 
 
 def blank_disk(directory, mcp, kernel, disk):
@@ -195,13 +259,33 @@ def desktop(directory, mcp, kernel, source, disk, executable):
             assert not result["isError"], result
             client.tool("machine_pause")
             client.error("fs.list", "Resume the desktop", path="/WORK")
+            client.error("fs.mkdir", "Resume the desktop", path="/WORK/LIVE-DIR")
+            client.error("guest.run", "Resume the desktop", path="/BIN/TST/HELLO")
+            assert client.tool("disk.status")["persistent"]
             client.tool("machine_resume")
+            check_directory(client, "/WORK/LIVE-DIR")
+            before = client.screen()
+            assert client.tool("guest.run", path="/BIN/TST/HELLO")["output"] == "HELLO from HolyC32\n"
+            program = "/WORK/LIVE-DIR/DEMO.LSP"
+            client.tool("fs.write", path=program, contentBase64=encoded(b'(format t "desktop ~A~%" (nth 1 *argv*))'))
+            launched = client.tool("guest.run", path=program, args=["native Lisp"])
+            assert launched["exitCode"] == 0 and launched["output"] == "desktop native Lisp\n", launched
+            matches = client.tool("fs.search", path="/WORK/LIVE-DIR", pattern="desktop")["matches"]
+            assert len(matches) == 1 and matches[0]["path"] == program
+            copied = client.tool("guest.run", path="/BIN/CP", args=["/BIN/TST/HELLO", "/WORK/HELLO.O"],
+                                 logPath="/WORK/LIVE-DIR/BUILD.LOG")
+            assert copied["exitCode"] == 0 and copied["log"]["written"] and copied["checkpoint"] == "Saved"
+            elf = client.tool("elf.inspect", path="/WORK/HELLO.O", view="sections")
+            assert any(row["name"] == ".text" for row in elf["entries"]), elf
+            assert client.screen() == before
             data = bytes(range(256)) * 1024
             written = upload(client, "/WORK/LIVE", data)
             assert written["checkpoint"] == "Saved"
             tail = client.tool("fs.read", path="/WORK/LIVE", ifVersion=written["version"],
                                offset=len(data) - 2048)
             assert tail["eof"] and base64.b64decode(tail["contentBase64"]) == data[-2048:]
+            assert client.tool("fs.stat", path="/WORK/LIVE")["version"] == written["version"]
+            assert client.tool("disk.checkpoint") == {"checkpoint": "Saved"}
             app.kill()
             app.wait(timeout=5)
     finally:
@@ -209,7 +293,19 @@ def desktop(directory, mcp, kernel, source, disk, executable):
             app.kill()
             app.wait(timeout=5)
     disk_command(disk, image, "get", "/WORK/LIVE", directory / "live.bin")
+    disk_command(disk, image, "ls", "/WORK/LIVE-DIR")
     assert (directory / "live.bin").read_bytes() == data
+
+
+def hexdump_prompt(client):
+    client.type("run HEXDUMP /WORK/T.O\n")
+    for _ in range(8):
+        lines = client.screen()
+        if [line.rstrip() for line in lines if line][-1:] == ["Operation [1-4, Q]:"]:
+            assert "1 Sections   2 Symbols   3 Relocations   4 All   Q Quit" in lines, lines
+            return
+        client.tool("run_until", clocks=12_000_000)
+    raise AssertionError(lines)
 
 
 def inspection(directory, mcp, kernel, source, disk, cc):
@@ -229,7 +325,7 @@ def inspection(directory, mcp, kernel, source, disk, cc):
     disk_command(disk, image, "put", bad, "/WORK/BAD.O")
 
     with Client(mcp, kernel, "--disk", image, "--disk-volatile") as client:
-        client.tool("run_until", clocks=50_000_000)
+        client.wait_for_prompt()
         client.type("mem\n")
         lines = client.screen()
         assert "RAM: 16 MiB" in lines and "exit 0" in lines, lines
@@ -242,14 +338,32 @@ def inspection(directory, mcp, kernel, source, disk, cc):
         assert any(line.startswith("Code pages:") for line in lines), lines
         assert any(line.startswith("System heap:") for line in lines), lines
 
-        client.type("run HEXDUMP /WORK/T.O\n")
+        hexdump_prompt(client)
+        client.type("q")
+        assert [line for line in client.screen() if line][-2:] == ["exit 0", "/>"]
+
+        hexdump_prompt(client)
+        client.type("1")
+        lines = [line for line in client.screen() if line]
+        assert lines[-2:] == ["exit 0", "/>"] and any(".symtab" in line for line in lines), lines
+        assert not any(line.startswith("Symbols (") for line in lines), lines
+
+        hexdump_prompt(client)
+        client.type("4")
         pages = []
-        for _ in range(6):
+        for _ in range(24):
             lines = client.screen()
-            pages.extend(lines)
-            if "-- Space or Enter: more, Q: quit --" not in lines[-3:]:
+            visible = [line for line in lines if line]
+            if visible[-1:] == ["-- Space or Enter: more, Q: quit --"]:
+                pages.extend(lines)
+                client.type(" ")
+            elif visible[-2:] == ["exit 0", "/>"]:
+                pages.extend(lines)
                 break
-            client.type(" ")
+            else:
+                client.tool("run_until", clocks=12_000_000)
+        else:
+            raise AssertionError(lines)
         output = "\n".join(pages)
         assert "ELF32 little-endian CONS-32 relocatable object (ISA 6)" in output, output
         assert "Sections" in output and ".symtab" in output and "Symbols (" in output, output
@@ -272,6 +386,7 @@ if __name__ == "__main__":
         directory = Path(temp)
         if mode == "headless":
             headless(directory, mcp, kernel, source, disk)
+            separate_output(directory, mcp, kernel, source)
             inspection(directory, mcp, kernel, source, disk, program)
             blank_disk(directory, mcp, kernel, disk)
         else:

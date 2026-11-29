@@ -58,6 +58,21 @@ The system image includes the compiler, prelude, and conditions caches built fro
 At `LISP>`, enter `(+ 20 22)` to get `42`. Type `:quit` to return to the guest shell.
 Use `run lisp --seed` for compiler bootstrap and maintenance.
 
+Run a Lisp program with `/WORK/APP.LSP ARG` or `lisp /WORK/APP.LSP ARG`.
+Lisp compiles the source to native code before running it in a fresh world. Later runs reuse
+the compiled module while the source and toolchain versions match. The program receives its
+path and arguments in `*ARGV*` and exits back to the shell. Use `--repl SOURCE...` to load
+startup files and stay at a bootstrap REPL.
+
+Load a project with `:load /WORK/CHECK.LSP`. Use `:describe NAME` to inspect a symbol
+and `:find-definition NAME` to locate the definition installed in this REPL. An edited
+source file is marked stale until you reload the definition.
+
+From the guest shell, `run lisp --batch /WORK/CHECK.LSP /WORK/CHECK.JSON` evaluates the
+file in a fresh native Lisp world and writes a JSON result. MCP clients can upload the
+source with `fs.write` and retrieve the report with `fs.read`. The report includes the
+source version so the client can check that it ran the intended revision.
+
 ### Lisp demos on the system disk
 
 At the guest shell, use `run robolisp` for [Robo-Soccer](examples/lisp/robo-soccer/README.md),
@@ -364,7 +379,7 @@ The monitor takes at most 4,294,967,295 clocks in one run, so the test runs the 
 
 ## The kernel
 
-The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface v2](spec/abi/kernel-v2.md) with [v3 page and pair services](spec/abi/kernel-v3.md#page-and-pair-services), [memory layout](docs/adr/0016-memory-layout.md)) is C compiled by `cons32cc` into one relocatable ELF object: each source with `--isa=6 -nostart`, merged by `cons32-ld`. `build/kernel.c32n` is a C32N v6 boot stage (`boot/stage.c`) that carries the object, places it below the stack slots at the top of RAM, relocates it and jumps to it ([the kernel object](spec/abi/elf-v1.md#the-kernel-object)); on a failure it prints `boot: ` and the reason and halts with `TOS=424F4F54`. Every kernel image the Makefile builds is made the same way. The kernel boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table, fills the null page at 0, writes the info block at `00001000` that debuggers read, mounts the disk and runs tasks under preemptive priority scheduling. It then boots the session program that `/SYS/BOOT.CFG` names, falling back to `/BIN/SHELL` when the file names none, and supervises it: a session that ends within a second is run again only after a one-second sleep, and after 5 such quick ends supervision stops. A session other than the shell that cannot start for lack of a slot or space is tried 5 times, and then the shell runs instead. The shell is run again whenever it ends. The system disk keeps system programs in `/BIN`, test programs in `/BIN/TST` and demo programs in `/DEMO`; the shell runs a bare program name from `/BIN`, else `/DEMO`.
+The CONS-32 kernel ([ADR 0011](docs/adr/0011-phase5c-kernel.md), [interface v2](spec/abi/kernel-v2.md) with [v3 page and pair services](spec/abi/kernel-v3.md#page-and-pair-services), [memory layout](docs/adr/0016-memory-layout.md)) is C compiled by `cons32cc` into one relocatable ELF object: each source with `--isa=6 -nostart`, merged by `cons32-ld`. `build/kernel.c32n` is a C32N v6 boot stage (`boot/stage.c`) that carries the object, places it below the stack slots at the top of RAM, relocates it and jumps to it ([the kernel object](spec/abi/elf-v1.md#the-kernel-object)); on a failure it prints `boot: ` and the reason and halts with `TOS=424F4F54`. Every kernel image the Makefile builds is made the same way. The kernel boots, sets up the system heap and the page pool, exports its functions through `JMP` shims in a symbol table, fills the null page at 0, writes the info block at `00001000` that debuggers read, mounts the disk and runs tasks under preemptive priority scheduling. It then boots the session program that `/SYS/BOOT.CFG` names, falling back to `/BIN/SHELL` when the file names none, and supervises it: a session that ends within a second is run again only after a one-second sleep, and after 5 such quick ends supervision stops. A session other than the shell that cannot start for lack of a slot or space is tried 5 times, and then the shell runs instead. The shell is run again whenever it ends. The system disk keeps system programs in `/BIN`, test programs in `/BIN/TST` and demo programs in `/DEMO`; the shell searches `/BIN`, `/DEMO`, and the current directory for bare program names.
 
 The [shell](spec/abi/kernel-v1.md#shell) is a HolyC32 program built from `system/shell`. Its prompt is the current directory, such as `/> `, and `help` lists its commands: `ls`, `cd`, `cat`, `mkdir`, `rm`, `run PROGRAM [args…] [&]` (the arguments go to the program through `TaskRunWith`, and `&` runs it in the background), `ps`, `kill`, `peek`, `poke` and `sym`. A program the shell runs without `&` gets the keyboard until it ends. To use it on the desktop:
 
@@ -374,6 +389,27 @@ build/cons32-desktop --disk build/system.img --symbols build/kernel.o build/kern
 ```
 
 See [Start the Lisp REPL](#start-the-lisp-repl) to launch Lisp from this shell.
+
+### Guest project workbench
+
+```text
+run find -fl /WORK *.HC
+run grep -rn RenderScene /WORK
+run lines /WORK/VIDEO.HC 15 22
+run stat /WORK/VIDEO.HC
+run cmp /WORK/BEFORE.O /WORK/AFTER.O
+```
+
+`find` walks a directory tree and matches names with `*` and `?`. Its `-l` output includes
+file sizes and FAT change stamps, which match the versions returned by MCP `fs.read`.
+`grep -rn` searches source trees for literal text and reports absolute paths and line numbers.
+`lines` prints a numbered source range, and `stat` shows a path's type, size and version.
+`cmp` checks whether two files have identical bytes and reports the first difference.
+`run search /WORK RenderScene` adds a file version to each source match. Pass its next offset
+to get the following page.
+These commands work with any project on the guest disk. [Command reference](spec/tools/workbench-v1.md)
+
+### File tools
 
 The file tools ([ADR 0015](docs/adr/0015-system-utilities.md#utilities-in-build-order)) are programs in `/BIN`, one HolyC32 source each in `system/tools` that includes the shared helpers of `system/tools/tool.HC` and `path.HC`. The tools and the shell share their error texts in `system/include/error_text.HC`. Run them with `run NAME args`, or from any session with `TaskRunWith`. Each exits 0 on success and 1 on any error, prints a failed call as the shell does, `error: cannot VERB 'PATH': TEXT`, and prints `usage: NAME ARGS` for wrong arguments. Options come before operands, and `--` ends them.
 
@@ -399,16 +435,37 @@ build/cons32-monitor --native build/kernel-test.c32n --max-clocks 50000000 --tex
 make test-kernel
 ```
 
-The console reports kernel image validation and relocation, memory and task initialization,
-disk mount, scheduler startup and session launch. The banner shows the kernel release and build
-number, for example `CONS-32 kernel 0.1.0+42`. The build number defaults to the first-parent Git
-commit count, or zero in a source archive. Override it with `make BUILD_NUMBER=42 build/kernel.c32n`.
+The console reports the native ISA, installed RAM and kernel ELF size before handing control to
+the kernel. It then reports allocator sizes, kernel exports and debugger setup, disk mount,
+scheduler startup, workspace availability and the selected session. The banner shows the kernel
+release and build number, for example `CONS-32 kernel 0.1.0+42`. At the shell, `ver` reports both
+the running kernel and the shell as `major.minor.patch+build`. The build number defaults to the
+first-parent Git commit count, or zero in a source archive. Override both builds with
+`make BUILD_NUMBER=42 build/kernel.c32n build/system.img`.
 The kernel info block still reports ABI version 2. Boot loads palette entries 0–15 with the standard 16-colour text palette, so text is light gray (`AAAAAA`) on black rather than the RGB332 boot palette's blue. The test kernel, built with `kernel/test` in place of `kernel/main.c`, prints `PASS` or `FAIL` and a name for each unit test and halts with `TOS=0000600D` when all of them pass, or `BAD` otherwise. A kernel panic prints `PANIC:` and a message and halts with `TOS=50414E43`. `make test-kernel`, part of `make test`, also boots the real kernel in `cons32-mcp` and checks the banner, the info block and the first shim, and then drives the shell with `console_type` and `console_read`: every command, its errors, typing to a program the shell runs, a full input buffer and a restart of the shell. Last, it debugs through MCP as an agent would: it runs `BADPTR`, reads the crash with `crash_report`, resolves its backtrace with `symbol_lookup`, checks `task_list` against `ps` and patches `PATCHME`'s data with `memory_write` while it waits for a key. `task_list`, `symbol_lookup` and the crash part of `crash_report` read only the info block and the records it points to, and refuse a block with the wrong magic or version or records that leave RAM.
 
+Type a program name or path directly at the guest shell. A bare name searches `/BIN`, `/DEMO`,
+then the current directory. Commands such as `ls -l`, `mkdir -p` and `help hexdump` select the
+packaged utilities directly. Use `|` to stream text through up to eight foreground commands, for
+example `cat "Build Notes.TXT" | grep 'needs review'`. Single and double quotes keep spaces and
+operators in the same argument. Use `""` for an empty argument, or `\|` and `\&` for literal
+operators outside quotes. Direct commands and pipelines print nonzero exit codes. `run` also
+prints the exit code on success.
+
+Command lines wrap and hold up to 512 characters. Use Left and Right to move, Home and End
+to jump, and Backspace or Delete to erase. Up and Down browse the last 32 commands from this
+shell session. Moving down past the newest entry restores the draft and its cursor position.
+
+Use `> FILE` to replace a file with command or pipeline output, or `>> FILE` to append.
+For example, `cat NOTES.TXT | grep todo > /WORK/TODO.LOG` saves the matches, and
+`ver >> /WORK/TODO.LOG` adds the version lines. Quote a destination name that contains spaces.
+
 At the guest shell, `mem` shows installed RAM, page-pool usage, the largest free run, code pages
-and the system heap. `run HEXDUMP FILE` shows the sections, symbols and relocations of a CONS-32
-ELF object. Press Space or Enter to continue through the report. Use `-r`, `-s OFFSET` or
-`-n COUNT` to inspect its raw bytes.
+and the system heap. `hexdump /WORK/MAIN.O` recognizes the CONS-32 ELF object and prompts for
+sections, symbols, relocations, or all three. Press Space or Enter to continue through the report.
+Use `hexdump symbols /WORK/MAIN.O` for a noninteractive page. `sections` and `relocations`
+also work as operations, and `--from INDEX` continues a table. Use `-r`, `-s OFFSET` or `-n COUNT`
+to inspect raw bytes.
 
 ## The debugger
 
@@ -418,6 +475,10 @@ The desktop has a debugger in a second window ([ADR 0014](docs/adr/0014-host-deb
 make build/kernel.c32n build/kernel.o build/system.img build/cons32-desktop
 build/cons32-desktop --debug --disk build/system.img --symbols build/kernel.o build/kernel.c32n
 ```
+
+Right-click a disassembly row and choose **Symbol details**. The details show the symbol and
+offset, target and shim addresses, and the original ELF symbol and section offset when the matching
+kernel object is loaded. `sym` follows the PC, `sym ADDR` pins an address, and `sym off` hides the details.
 
 `--symbols build/kernel.o` gives the debugger the kernel object's symbol table, so it names every kernel function and static object, not only the exports. Without it, code the kernel does not export is shown as the nearest export below it, such as `TaskArgv+84`, or as no symbol when none lies below it. The object's statics, named `__S<id>_name` in it, are shown as `name`, and either form finds them. Functions and objects of `.text`, `.data` and `.bss` count, local or global; section symbols and the compiler's unnamed literals (`__D<id>`) do not. They are placed as the boot stage placed the kernel, from `__kernel_start` in info block v2, and are used only when the object is the running kernel's: its size must match the kernel's region, and every export the kernel gives in that region must start one of the object's functions. An object from another build, such as a `build/kernel.o` newer than a restored snapshot, places nothing, and the host says so once on stderr, so names come from the exports alone rather than being wrong. A file that is not an ELF v1 object is a usage error.
 
@@ -493,6 +554,8 @@ directory if it is missing on an older mounted image.
 | Tool | Arguments and effect |
 | --- | --- |
 | `fs.list` | `{"path":"/WORK"}` returns names, sizes, versions and directory flags. Pass a nonzero `nextOffset` as `offset` to get the next page. |
+| `fs.stat` | `{"path":"/WORK/MAIN.HC"}` returns the type, byte size, and version without downloading the file. |
+| `fs.mkdir` | `{"path":"/WORK/SRC"}` creates one directory whose parent exists. It reports `created`, the directory's version and checkpoint status. Repeating the call keeps the existing version. |
 | `fs.read` | `{"path":"/WORK/MAIN.HC"}` returns up to 2,048 decoded bytes as `contentBase64`, plus the file's `version`, `size`, `nextOffset` and `eof`. Pass that version as `ifVersion` with later chunks to detect changes during a download. |
 | `fs.write` | `{"path":"/WORK/MAIN.HC","contentBase64":"Cg==","ifVersion":0}` creates a new file. To replace an existing file, use its current `version` as `ifVersion`. An omitted version also means create. |
 
@@ -506,6 +569,40 @@ guest wrote the file and the host checkpoint remains pending or failed.
 
 Both headless and attached MCP use the running guest filesystem. Resume a paused desktop
 before using these tools. [Guest workspace ABI](spec/abi/workspace-v1.md)
+
+### Check writable disk persistence
+
+The guest disk is writable. `--disk FILE` saves to that image by default. `--disk-out FILE`
+saves to a separate image, and `--disk-volatile` keeps changes only for the running session.
+MCP `disk.status` reports `persistent`, `pending`, `outputPublished`, `filesystemBusy`, and
+`workspaceVersion` (zero until the workspace is ready). `disk.checkpoint` requests an immediate
+save to the configured image and returns `Saved`, `Volatile`, `Busy`, or `Failed`. Both disk
+tools also work with a paused desktop. A checkpoint publishes complete guest filesystem changes
+and refuses to overwrite an image changed outside the session.
+
+### Run guest programs from MCP
+
+`guest.run` launches a guest task and waits for its exit. `path` is an absolute guest file path.
+Use `args` for a list of arguments and `cwd` to set the guest working directory, which defaults
+to `/WORK`. For example, `{"path":"/BIN/LINES","args":["MAIN.HC","10","20"]}` shows a source
+range, and `{"path":"/WORK/APP.LSP","args":["two words"]}` runs a Lisp program through the
+native compiler and cache.
+
+The result includes `output`, `exitCode`, `truncated`, `timedOut`, and `checkpoint`. Output is
+the first 2,048 console bytes converted to UTF-8. The task gets a private console without
+interactive input. `timeoutMs` defaults to 30,000 guest milliseconds and accepts 1 to 60,000.
+A nonzero exit code is a program result. A launch failure is an MCP tool error. The tool works
+headless and with a running desktop attachment. [Guest workspace ABI](spec/abi/workspace-v1.md#run-a-guest-program)
+
+Set `logPath` to save up to 256 KiB of console output to a guest file under `/WORK`. The result
+still includes the short inline preview and a `log` receipt with the file version, captured size,
+truncation and write status. The log keeps raw CP437 console bytes. Pass `ifLogVersion` to replace
+the exact version you read. The default creates a new file.
+
+`fs.search` returns matching paths, line numbers, text previews and file versions. Send the
+returned `nextOffset` as `offset` to continue. `elf.inspect` returns a page of `sections`,
+`symbols`, or `relocations`. Send its `version` as `ifVersion` on subsequent pages to detect a
+changed object. Both tools run the same guest utilities available from the shell.
 
 ### Control the open desktop
 
@@ -573,7 +670,7 @@ and `--disk-volatile` makes the session disposable. It implements the MCP `2025-
 | `task_list` | No arguments. The live tasks of the kernel's task table in id order: `id`, `state`, `priority` and `name` as the shell's `ps` shows them, heap `pages` and `entry` address, with the `current` task id and the tick count. |
 | `symbol_lookup` | `{"name": "Print"}` returns the symbol's `shim` and `target`, and `withdrawn`, which is true, with target 0, for a withdrawn symbol. A name that only the `--symbols` object has gives shim 0 and its address as `target`. `{"address": 8260}` returns where the address belongs as `symbol` (`name+offset`, decimal offset) and its `kind`: `Shim` for a used shim, `Function` for an exported function at or below it in the kernel image or the page pool, `Kernel` for a function or object of the `--symbols` object at or below it in the kernel's text, data or BSS, which wins over a lower export but not over one at the same address, or `Program` for the code of a live task or of the crashed program, named by the task and measured from its entry address, so a crashed program's code still resolves after its exports were withdrawn. A tie goes to the export, then the live task, so a lookup shows what a block holds now. The crashed program counts only while its task entry is free and keeps the crash record's name. |
 
-Run and step report the clocks and microinstructions retired by that call, alongside the resulting CPU state. Frames are newline-delimited JSON-RPC. The server accepts up to 16 KiB per frame, 32 nested JSON containers and 128 UTF-8 bytes per string request ID. Protocol replies are capped at 8 KiB. Clients can inspect the machine after a rejected request or a stopped run without advancing it. [MCP stdio specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
+Run and step report the clocks and microinstructions retired by that call, alongside the resulting CPU state. Frames are newline-delimited JSON-RPC. The server accepts up to 16 KiB per frame, 32 nested JSON containers and 128 UTF-8 bytes per string request ID. Protocol replies are capped at 8 KiB. When `tools/list` returns a `nextCursor`, pass it back as `params.cursor` for more tools. Clients can inspect the machine after a rejected request or a stopped run without advancing it. [MCP stdio specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
 
 To try the exchange directly after building, run:
 

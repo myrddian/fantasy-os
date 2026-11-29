@@ -59,6 +59,9 @@ void lisp_publish_function(LispWorld *world, LispValue name, LispValue function,
     LispValue *symbol = lisp_object(world, name, LISP_SYMBOL);
     lisp_store(world, &symbol[macro ? LISP_SYM_MACRO : LISP_SYM_FUNCTION], function);
     symbol[macro ? LISP_SYM_FUNCTION : LISP_SYM_MACRO] = LISP_UNBOUND;
+    if (world->definition_published != NULL) {
+        world->definition_published(world, name);
+    }
 }
 
 LispValue lisp_define(LispWorld *world, LispValue forms, LispValue environment, bool macro)

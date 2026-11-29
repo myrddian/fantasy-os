@@ -90,6 +90,33 @@ Disk_Checkpoint :: enum {
 	Failed,
 }
 
+Disk_Status :: struct {
+	persistent: bool,
+	pending: bool,
+	output_published: bool,
+	filesystem_busy: bool,
+	workspace_version: u32,
+}
+
+disk_status :: proc(system: ^Machine) -> Disk_Status {
+	session := &system.disk_session
+	status := Disk_Status{
+		persistent = session.path != "",
+		output_published = session.published && !session.needs_sync,
+		filesystem_busy = kernel_fs_busy(system),
+		workspace_version = workspace_version(system),
+	}
+	if status.persistent {
+		status.pending = !disk_checkpoint_current(session, system.devices[cpu.DISK_OFFSET:][:DISK_BYTES])
+	}
+	return status
+}
+
+@(private)
+disk_checkpoint_current :: proc(session: ^Disk_Session, medium: []byte) -> bool {
+	return session.published && !session.needs_sync && bytes.equal(session.baseline[:DISK_BYTES], medium)
+}
+
 // Persist a whole image by atomic replacement. A guest FAT call may be between sector writes,
 // so preserve the previous complete checkpoint until the filesystem lock is released.
 checkpoint_disk :: proc(system: ^Machine, closing := false) -> Disk_Checkpoint {
@@ -98,8 +125,7 @@ checkpoint_disk :: proc(system: ^Machine, closing := false) -> Disk_Checkpoint {
 		return .Volatile
 	}
 	medium := system.devices[cpu.DISK_OFFSET:][:DISK_BYTES]
-	if session.published && !session.needs_sync &&
-	   bytes.equal(session.baseline[:DISK_BYTES], medium) {
+	if disk_checkpoint_current(session, medium) {
 		return .Saved
 	}
 	if kernel_fs_busy(system) {

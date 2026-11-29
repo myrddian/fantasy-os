@@ -64,12 +64,18 @@ jq -e -s '
     ($r["2"].result.isError == false) and
     ($r["3"].result.structuredContent.lines as $l |
         $l[0] == "boot: validating kernel image" and
-        ($l[1] | test("^boot: relocating kernel to [0-9a-f]{8}$")) and
-        ($l[2] | test("^CONS-32 kernel [0-9]+[.][0-9]+[.][0-9]+[+][0-9]+$")) and
-        $l[3:10] == ["boot: memory and tasks ready (16 MiB RAM)",
+        ($l[1] | test("^boot: native ISA 6, 16 MiB RAM, kernel ELF [0-9]+ bytes$")) and
+        ($l[2] | test("^boot: relocating kernel to [0-9a-f]{8}$")) and
+        $l[3] == "boot: transferring control to kernel" and
+        ($l[4] | test("^CONS-32 kernel [0-9]+[.][0-9]+[.][0-9]+[+][0-9]+$")) and
+        $l[5] == "boot: memory and tasks ready (16 MiB RAM)" and
+        ($l[6] | test("^boot: page pool [0-9]+ KiB, kernel heap [0-9]+ KiB$")) and
+        ($l[7] | test("^boot: [0-9]+ kernel exports, debugger info and traps ready$")) and
+        $l[8:15] == [
         "boot: mounting FAT-simple disk", "disk: not mounted, error -8",
         "boot: starting scheduler and console input", "boot: starting session",
         "session: cannot read /SYS/BOOT.CFG, error -8; running /BIN/SHELL",
+        "boot: launching /BIN/SHELL",
         "error: /BIN/SHELL did not start, error -8"]) and
     ($r["4"].result.structuredContent.values | .[0] == 1261581123 and .[1] == 2 and
         .[4] == 64 and .[8] == 0 and .[9] >= 1 and .[9] <= $max_ticks and .[10] == 16384 and

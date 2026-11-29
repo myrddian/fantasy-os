@@ -1,6 +1,6 @@
 # 0031 · Blitter v2, raster regions and Copper targets: freeing the CPU
 
-**Status:** Proposed. The owner decided on 2026-11-29 that the Blitter should be a parallel accelerator, not a fallback for what the CPU can't do. It works on graphics memory through its own ports, so every job it takes is CPU time handed back to the program. Items marked *ruling* were decided by the writer and are open to the owner's correction.
+**Status:** Accepted (implemented on branch blitter-v2). The owner decided on 2026-11-29 that the Blitter should be a parallel accelerator, not a fallback for what the CPU can't do. It works on graphics memory through its own ports, so every job it takes is CPU time handed back to the program. Items marked *ruling* were decided by the writer and are open to the owner's correction.
 
 ## Context
 
@@ -30,7 +30,7 @@ The video block grows into `F005C100–F005C1FF` (*ruling*: `F005C000–F005C0FF
 | `100` | BLIT_MODE | R/W | Bits 1:0 destination logic: 0 replace, 1 XOR, 2 AND, 3 OR. Bits 15:8 the expansion background colour. Bit 16 expansion background transparent |
 | `104` | BLIT_END_XY | R/W | Line end point, signed X bits 15:0 and Y bits 31:16 |
 | `108` | BLIT_QUEUE | R/W | Scratch address of the first queue descriptor. A write starts the queue |
-| `10C` | BLIT_QUEUE_CONTROL | R/W | Bit 0: start the next queue write at the next vertical blank instead of at once |
+| `10C` | BLIT_QUEUE_CONTROL | R/W | Bit 0: start the next queue write at the next vertical blank instead of at once. One-shot: it clears when that queue starts waiting (*ruling* B-R19) |
 | `110` | BLIT_QUEUE_STATUS | R | Bit 0 running (also while waiting), bit 1 waiting for vertical blank, bit 2 cancelling, bits 7:4 the result of the entry that stopped it, bits 31:16 entries completed |
 
 ### 2. Operations
@@ -46,7 +46,7 @@ BLIT_START keeps 1 copy, 2 fill and 3 colour-key copy, and adds two operations:
 - Every written byte goes through the BLIT_MODE logic with the byte already there. This applies to copy, fill, the written bytes of key copy and expand, and line pixels.
 - A mode other than replace reads each destination transfer first.
 
-**Operands, clipping, overlap and admission results** keep the v5 rules, with one exception (*ruling* B-R7): expand refuses any intersection of its source and destination on the same surface with result 5, whatever the strides, because one source byte writes eight destination bytes and no ordering rule can keep that exact. Expand's source must be a raw operand: scratch, tile RAM or a map. A line's destination follows the buffered and raw rules (*ruling* B-R9): a buffered draw page is clipped to the whole page, and a raw destination (scratch, tile RAM or a map) to the BLIT_SIZE rectangle at BLIT_DST with BLIT_DST_STRIDE, under the v5 raw-operand rules, with the line's coordinates relative to it. A direct framebuffer stays refused ([peripherals v11](../../spec/devices/mmio-v11.md#line)).
+**Operands, clipping, overlap and admission results** keep the v5 rules, with one exception (*ruling* B-R7): expand refuses any intersection of its source and destination on the same surface with result 5, whatever the strides, because one source byte writes eight destination bytes and no ordering rule can keep that exact. Expand's source must be a raw operand: scratch, tile RAM or a map. A line's destination follows the buffered and raw rules (*ruling* B-R9): a buffered draw page is clipped to the whole page, and a raw destination (scratch, tile RAM or a map) to the BLIT_SIZE rectangle at BLIT_DST with BLIT_DST_STRIDE, under the v5 raw-operand rules, with the line's coordinates relative to it. For a line, BLIT_DST_XY is the start point, relative to the raw rectangle, so the v5 rule that a raw operand's XY is zero does not apply (*ruling* B-R10). A direct framebuffer stays refused ([peripherals v11](../../spec/devices/mmio-v11.md#line)).
 
 **Timing** keeps `BLIT_EDGES = 32 + 8 × H + 2 × T`, with these additions:
 - **Expand** counts the source by its byte width under the v5 transfer rule. That width is exactly `ceil((s + W') / 8)`, where `W'` is the clipped width and `s` is the number of columns clipped from the left, modulo 8 (*ruling* B-R6). Unclipped it is `ceil(W / 8)`. See [peripherals v11](../../spec/devices/mmio-v11.md#expand).
@@ -74,7 +74,7 @@ A queue is a chain of 12-word descriptors in graphics scratch. Each descriptor h
 
 **Running a queue.**
 - A BLIT_QUEUE write starts it at once if the Blitter is idle. If the Blitter is busy, the write records result 1 in BLIT_QUEUE_STATUS and starts nothing. An address that is not a word-aligned scratch address with room for the whole descriptor is refused as a bad value.
-- With BLIT_QUEUE_CONTROL bit 0 set, the start instead waits for the next vertical blank. The flip is serviced first, so a queue can draw the next frame into the newly free draw page without the CPU.
+- With BLIT_QUEUE_CONTROL bit 0 set, the next accepted write instead waits for the next vertical blank, and the bit clears as that queue starts waiting, so a later write starts at once unless software sets the bit again (*ruling* B-R19). The flip is serviced first, so a queue can draw the next frame into the newly free draw page without the CPU.
 - **The fetch** (*ruling* B-R2', replacing B-R2). The Blitter reads the 12 descriptor words in order as 24 16-bit halves at 2 edges each, half `h` in the tick of fetch edge `2h + 1`. Fetch edge 0 is the write's edge, the vertical-blank edge, or the edge after the previous entry retires. A CPU write to a half takes effect only if it lands no later than that half's read edge, bus before tick. There is no descriptor lock, and only the running entry's locks apply.
 - On the last fetch edge, each entry is admitted under the START rules, and its BLIT_EDGES is 48 plus the operation's edges. The operation then counts down, so the fetch's 48 edges are added to that entry's BLIT_EDGES.
 - **Descriptors load the argument registers** (*ruling* B-R11). Words 0–9 are written into BLIT_SRC through BLIT_END_XY when the entry is admitted, and the CPU can read them back. They stay loaded after the queue ends.
@@ -173,10 +173,16 @@ That lease, and who may use the Blitter while it is held, belongs to the GUI ker
 | Expand | A bit-select multiplexer and two colour registers in front of the write path |
 | Line | A Bresenham stepper: two error adders and a comparator |
 | Queue | A small descriptor-fetch state machine reading scratch through the Blitter's existing port |
-| Copper targets | Four more register destinations in the display list's decoder |
+| Copper targets | 67 more register destinations in the display list's decoder: the three glyph registers and the 64 region words |
 | Raster regions | 16 rectangle comparisons per pixel, a priority encoder, and one subtract-on-overflow and add per axis on the scanout address. That is comfortable at a 65 MHz pixel clock on a Cyclone V |
 
 None of this adds a bus master or a new memory port.
+
+**The memory side.** The table costs the logic only. Two access patterns are new for the graphics memory, and the timing model keeps them at the ruled edges until they are measured on the board:
+- **Line pixels** are scattered byte accesses, a read-modify-write each in a logic mode. A Y-major line touches a new 1 KiB framebuffer row on every pixel, so on DDR3 most of them are row misses, unlike the sequential transfers the 2-edge figure comes from.
+- **Regions** split the scanout of a raster row into segments: up to about 33, two per covering region for the wrap plus the gaps, each from a different framebuffer row.
+
+Both join the owner's measurement list for idle bus edges and DMA.
 
 ### 7. Software
 
@@ -190,6 +196,7 @@ None of this adds a bus master or a new memory port.
   - `gfx_queue_begin`, `gfx_queue_add` and `gfx_queue_submit(flags)`. Flag `CONS32_GFX_AT_VBLANK` is the vertical-blank start.
 
   These are plain C over the registers. `BlitWait` from ADR 0030 waits for a queue's end.
+- **The logic mode applies on every LIBGFX path** (*ruling* B-R18). Where the CPU draws instead of the Blitter, in direct sessions, for outline rectangles and for lines the Blitter cannot take, it reads and rewrites each destination byte through the same function, so a call's result never depends on which path draws it. XOR rubber-banding in a clipped pane relies on this.
 - **LIBGFX also gains** `gfx_region_set(index, const Cons32GfxRegion *r)` and display-list helpers for the new targets.
 - **Measuring.** `make bench-video` adds Blitter v2 cases: a full-page expand, 1,000 lines, and a queue of 200 icon blits, each with its Blitter edges and the CPU edges spent issuing it. It is a measurement and never a test.
 
@@ -201,7 +208,7 @@ None of this adds a bus master or a new memory port.
   | 1,000 lines, one queue | 149,334 | 138,425 |
   | 200 icon copies, 32 × 32, one queue | 476,800 | 27,725 |
 
-  A queue entry costs the CPU about 138 edges, one MOVEW of 12 descriptor words at about 11.5 edges a word, rather than the tens estimated above. That is still small beside an icon copy's 2,384 Blitter edges, but for short lines the issuing cost is close to the drawing cost, so lines pay off only when they are long or when the CPU has other work. A compose with four remapped regions took 767 µs against 735 µs for the identity table, about 4 % more.
+  A queue entry costs the CPU about 138 edges, one MOVEW of 12 descriptor words at about 11.5 edges a word. That is still small beside an icon copy's 2,384 Blitter edges, but for short lines the issuing cost is close to the drawing cost, so lines pay off only when they are long or when the CPU has other work. A compose with four remapped regions took 767 µs against 735 µs for the identity table, about 4 % more.
 
 ## Consequences
 
@@ -211,6 +218,6 @@ None of this adds a bus master or a new memory port.
 
 ## Open items
 
-- Span fill for polygons, a list of `y, x0, x1` spans. It is planned as the last, optional task.
+- Span fill for polygons, a list of `y, x0, x1` spans. It is deferred (*ruling* B-R17), and the plan's optional Task 7 was skipped: `gfx_buffered_bands` already fills spans with the Blitter, and the queue can batch them.
 - The bus arbiter, which would let devices read main RAM.
 - Copper commands that start blits, if the vertical-blank queue start proves too coarse.

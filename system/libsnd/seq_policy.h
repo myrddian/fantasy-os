@@ -1,0 +1,7 @@
+#ifndef CONS32_SND_SEQ_POLICY_H
+#define CONS32_SND_SEQ_POLICY_H
+
+/* Benchmark candidate for an isolated build. The packaged resident path stays on its voice. */
+#define SND_SEQ_RESIDENT_TRIAL 0
+
+#endif

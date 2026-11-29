@@ -146,7 +146,8 @@ reset :: proc(machine: ^Machine) -> bool {
 }
 
 load_rom :: proc(machine: ^Machine, image: []byte) -> bool {
-	if len(image) > len(machine.rom) || bus_request(machine).command != .Idle {
+	if len(image) > len(machine.rom) || bus_request(machine).command != .Idle ||
+	   cpu.cons32_machine_bus_request(machine.cpu_state, nil) != .Idle {
 		return false
 	}
 	copy(machine.rom, image)
@@ -158,6 +159,7 @@ load_program :: proc(machine: ^Machine, program: ^microcode.Program) -> bool {
 	if cpu.cons32_cpu_load_program(machine.cpu_state, &program.control[0], &program.dispatch[0]) == 0 {
 		return false
 	}
+	cpu.cons32_machine_seq_reset(machine.cpu_state, &machine.devices[0])
 	machine.profile = {}
 	machine.version = native.VERSION_V6
 	return true

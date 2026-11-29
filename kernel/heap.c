@@ -100,11 +100,36 @@ uint32_t heap_pair_pages(const Task *program, uint32_t base)
     }
     for (i = 0; i < TASK_RUNS; i++) {
         if (runs[i].base == (base | RUN_TAKEN)) {
+#if __CONS32_PROFILE__
+            if (disk_file_run_pinned(base)) {
+                return 0;
+            }
+#endif
             return runs[i].pages;
         }
     }
     return 0;
 }
+
+#if __CONS32_PROFILE__
+/* The pin belongs to the physical run, so the existing file-thread handoff can move its row. */
+uint32_t heap_file_run(const Task *program, uint32_t address, uint32_t bytes)
+{
+    const HeldRun *runs = runs_of(program);
+
+    for (uint32_t i = 0; i < TASK_RUNS; i++) {
+        uint32_t base = runs[i].base & ~RUN_KIND;
+        uint32_t kind = runs[i].base & RUN_KIND;
+        uint32_t extent = runs[i].pages * PAGE_SIZE;
+
+        if (base != 0 && (kind == RUN_HEAP || kind == RUN_TAKEN) && address >= base &&
+            bytes <= extent && address - base <= extent - bytes && !pair_run_pinned(base)) {
+            return base;
+        }
+    }
+    return 0;
+}
+#endif
 
 /* Returns an unpinned PagesTake or PagesTakeCode run. The caller holds the lock. */
 static bool run_give(Task *task, uint32_t base)
@@ -115,6 +140,11 @@ static bool run_give(Task *task, uint32_t base)
     if (base == 0 || base % PAGE_SIZE != 0) {
         return false;
     }
+#if __CONS32_PROFILE__
+    if (disk_file_run_pinned(base)) {
+        return false;
+    }
+#endif
     for (i = 0; i < TASK_RUNS; i++) {
         if (runs[i].base == (base | RUN_CODE) ||
             (runs[i].base == (base | RUN_TAKEN) && !pair_run_pinned(base))) {

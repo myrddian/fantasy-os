@@ -17,12 +17,20 @@ typedef struct SndEffect {
     uint32_t count;
     uint32_t cursor;
     uint32_t lane;
+    uint32_t seq_job;
 } SndEffect;
 
 extern SndLane snd_effect_slots[EFFECT_SLOTS];
 extern SndEffect snd_effects[EFFECT_SLOTS];
 
 void snd_effect_retire(uint32_t index);
-Cons32DeviceStatus snd_effect_stop_playback(const SndEffect *effect);
+Cons32DeviceStatus snd_effect_stop_playback(SndEffect *effect);
+void snd_timed_voice_next(SndEffect *effect, uint32_t index);
+bool snd_timed_voice_complete(SndEffect *effect);
+#if SND_SEQ_RESIDENT_TRIAL
+void snd_pcm_prepare(SndEffect *effect, const SndChannelSetup *setup);
+void snd_pcm_cancel_pending(SndEffect *effect);
+bool snd_pcm_start(SndEffect *effect, uint32_t priority);
+#endif
 
 #endif

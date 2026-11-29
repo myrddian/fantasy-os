@@ -1,0 +1,13 @@
+#ifndef CONS32_SNAPSHOT_LIST_CHECK_H
+#define CONS32_SNAPSHOT_LIST_CHECK_H
+
+#include "cpu_state.h"
+
+/* Component validation admits a v6 CPU against a provisional maximum RAM size. */
+bool snapshot_list_cpu_valid(const Cpu *cpu);
+bool snapshot_list_devices_valid(const Cpu *cpu, const uint8_t *devices, uint32_t ram_bytes);
+
+bool snapshot_list_timing_valid(const Cpu *cpu);
+bool snapshot_list_timing_devices_valid(const Cpu *cpu, const uint8_t *devices);
+
+#endif

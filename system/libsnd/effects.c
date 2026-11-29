@@ -1,4 +1,5 @@
 #include "effect_queue.h"
+#include "seq_backend.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -10,6 +11,16 @@ void snd_effect_retire(uint32_t index)
 {
     SndEffect *effect = &snd_effects[index];
 
+#if SND_SEQ_RESIDENT_TRIAL
+    if (effect->kind == EFFECT_SAMPLE) {
+        snd_pcm_cancel_pending(effect);
+    } else {
+        snd_seq_close(effect->seq_job);
+    }
+#else
+    snd_seq_close(effect->seq_job);
+#endif
+    effect->seq_job = 0;
     if (effect->kind == EFFECT_SAMPLE && effect->cursor == 0) {
         snd_session.pending_sample_refs[effect->sample.sample & 63u]--;
     }
@@ -18,6 +29,21 @@ void snd_effect_retire(uint32_t index)
         snd_session.voice_holds[effect->lane & 63u] = 0;
     }
     snd_lane_retire(snd_effect_slots, index);
+}
+
+void snd_effect_voice_reassign(uint32_t voice)
+{
+    uint32_t handle = snd_session.voice_holds[voice];
+
+    if (handle != 0) {
+        for (uint32_t index = 0; index < EFFECT_SLOTS; index++) {
+            if (snd_effect_slots[index].role != SND_LANE_FREE &&
+                snd_effects[index].kind == EFFECT_SYNTH && snd_effects[index].lane == handle) {
+                snd_effect_retire(index);
+                return;
+            }
+        }
+    }
 }
 
 static bool effect_live(const SndEffect *effect)
@@ -61,6 +87,7 @@ static int32_t allocate_effect(uint32_t priority, uint32_t kind, const SndEdge *
             snd_lane_claim(snd_effect_slots, index, SND_LANE_EFFECT, priority);
             effect->cursor = 0;
             effect->lane = 0;
+            effect->seq_job = 0;
             effect->kind = kind;
             if (origin == NULL) {
                 snd_clock_sample(&effect->origin);
@@ -102,6 +129,11 @@ static Cons32DeviceStatus schedule_sample(const SndSamplePlay *play, uint32_t pr
     snd_effects[index].offset = delay;
     snd_effects[index].count = 1;
     snd_session.pending_sample_refs[setup.sample_slot]++;
+#if SND_SEQ_RESIDENT_TRIAL
+    if (absolute || delay != 0) {
+        snd_pcm_prepare(&snd_effects[index], &setup);
+    }
+#endif
     *out = handle;
     return CONS32_DEVICE_OK;
 }

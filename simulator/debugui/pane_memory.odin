@@ -195,6 +195,8 @@ memory_write :: proc(ui: ^Ui, v: ^debugview.Debug_View) {
 		set_result(ui, fmt.tprintf("write %08X refused: not word aligned; memory unchanged", address))
 	case .Out_Of_Range:
 		set_result(ui, fmt.tprintf("write %08X refused: outside RAM (00000000-%08X); memory unchanged", address, ram_end))
+	case .Sequencer_Overlap:
+		set_result(ui, fmt.tprintf("write %08X refused: overlaps an active sequencer range", address))
 	case .Bad_Width, .Bad_Count:
 		set_result(ui, fmt.tprintf("write %08X refused; memory unchanged", address))
 	}

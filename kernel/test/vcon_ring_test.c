@@ -1,6 +1,8 @@
 #include "test.h"
 
 #include "../vcon.h"
+#include "../seq_internal.h"
+#include "../seq_policy.h"
 
 #include <string.h>
 
@@ -14,6 +16,29 @@
 #define CLEAR_ATTR 0x2A
 
 static uint8_t cells[GRID_BYTES];
+
+#if __CONS32_PROFILE__
+static uint32_t repaint_generations(void)
+{
+    uint32_t generations = 0;
+    for (uint32_t i = 0; i < SEQ_CHANNELS; i++) {
+        generations += SEQ_BANK(i)[SQ_GENERATION];
+    }
+    return generations;
+}
+
+static bool row_dma_done(void)
+{
+    for (uint32_t i = 0; i < SEQ_CHANNELS; i++) {
+        volatile uint32_t *bank = SEQ_BANK(i);
+        if (bank[SQ_AUTHORITY] == SEQ_AUTH_CONSOLE && (bank[SQ_STATUS] & 255u) == 9 &&
+            bank[SQ_PROGRESS] == ROW_BYTES / 4) {
+            return true;
+        }
+    }
+    return false;
+}
+#endif
 
 /* ConCells copies the screen, row for row, and so the console's rows in order. */
 static bool cells_on_screen(int32_t id)
@@ -54,8 +79,15 @@ static bool write_wrapped(VConsole *c)
     ConGoto(0, CONS32_TEXT_ROWS - 1);
     cons32_puts("one\ntwo\nthree\n");
     CHECK(c->top == 3 && vcon_test_screen_now(c));
+#if __CONS32_PROFILE__
+    bool console_dma = seq_console_preferred() && seq_system_available(SEQ_AUTH_CONSOLE);
+    uint32_t before_scroll = console_dma ? repaint_generations() : 0;
+#endif
     Print("%s %d\n", "four", 4);
     CHECK(c->top == 4 && vcon_test_screen_now(c));
+#if __CONS32_PROFILE__
+    CHECK(!console_dma || (repaint_generations() != before_scroll && vcon_seq_row < 0 && row_dma_done()));
+#endif
     ConPutAt(5, 2, 'P', 0x1E);
     CHECK(vcon_test_screen_now(c) && cells_on_screen(c->id));
     CHECK(cells[VCON_CELL_BYTES * (2 * CONS32_TEXT_COLUMNS + 5)] == 'P');

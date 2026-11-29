@@ -42,8 +42,28 @@ int32_t chain_write(uint32_t first, const uint8_t *data, uint32_t size)
     return 0;
 }
 
+static int32_t read_cluster(uint32_t cluster, uint8_t *out, uint32_t count, uint32_t offset,
+                            bool direct)
+{
+    if (!fat_is_data(cluster)) {
+        return KERR_CORRUPT;
+    }
+#if __CONS32_PROFILE__
+    if (direct && count == SECTOR_BYTES && ((uint32_t)out & 3u) == 0) {
+        return disk_read_file(cluster, out);
+    }
+#else
+    (void)direct;
+#endif
+    int32_t result = disk_read(cluster, &work);
+    if (result == 0) {
+        memcpy(out, work.bytes + offset, count);
+    }
+    return result;
+}
+
 /* Reads size bytes starting at a byte offset in the validated chain. */
-int32_t chain_read(uint32_t first, uint8_t *out, uint32_t size, uint32_t offset)
+int32_t chain_read(uint32_t first, uint8_t *out, uint32_t size, uint32_t offset, bool direct)
 {
     uint32_t cluster;
     uint32_t done = 0;
@@ -55,12 +75,11 @@ int32_t chain_read(uint32_t first, uint8_t *out, uint32_t size, uint32_t offset)
     offset %= SECTOR_BYTES;
     while (done < size) {
         uint32_t count = smaller(SECTOR_BYTES - offset, size - done);
-        int32_t result = fat_is_data(cluster) ? disk_read(cluster, &work) : KERR_CORRUPT;
+        int32_t result = read_cluster(cluster, out + done, count, offset, direct);
 
         if (result != 0) {
             return result;
         }
-        memcpy(out + done, work.bytes + offset, count);
         done += count;
         offset = 0;
         cluster = fat_next(cluster);

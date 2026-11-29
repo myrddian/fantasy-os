@@ -30,7 +30,8 @@ PROGRAM
 "$native" asm "$scratch/ram-size.s32" > "$scratch/ram-size.c32n"
 "$monitor" --native "$scratch/ram-size.c32n" | grep -q ' TOS=01000000$'
 "$monitor" --ram-mib 32 --native "$scratch/ram-size.c32n" --save "$scratch/ram32.c32s" | grep -q ' TOS=02000000$'
-test "$(wc -c < "$scratch/ram32.c32s" | tr -d ' ')" -eq 74021644
+# Snapshot v16 stores 40,471,436 bytes of machine state plus installed RAM.
+test "$(wc -c < "$scratch/ram32.c32s" | tr -d ' ')" -eq 74025868
 "$monitor" --ram-mib 32 --restore "$scratch/ram32.c32s" | grep -q '^Halted at'
 status=0
 "$monitor" --restore "$scratch/ram32.c32s" > /dev/null 2> "$scratch/err" || status=$?

@@ -14,9 +14,14 @@ uint32_t sound_voice_read(const uint8_t *state, uint32_t voice, uint32_t reg)
     return sound_read(state, sound_voice_index(voice) + reg);
 }
 
+bool sound_voice_value_valid(uint32_t reg, uint32_t value)
+{
+    return reg <= VOICE_OSC && value <= VOICE_LIMITS[reg];
+}
+
 bool sound_voice_write(uint8_t *state, uint32_t voice, uint32_t reg, uint32_t value)
 {
-    if (value > VOICE_LIMITS[reg]) {
+    if (!sound_voice_value_valid(reg, value)) {
         return false;
     }
     uint32_t index = sound_voice_index(voice);
@@ -116,7 +121,7 @@ void sound_voice_frame(uint8_t *state, SoundMix *mix)
 static bool voice_valid(const uint8_t *state, uint32_t index)
 {
     for (uint32_t reg = VOICE_FREQ; reg <= VOICE_OSC; reg++) {
-        if (sound_read(state, index + reg) > VOICE_LIMITS[reg]) {
+        if (!sound_voice_value_valid(reg, sound_read(state, index + reg))) {
             return false;
         }
     }

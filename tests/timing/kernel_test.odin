@@ -96,7 +96,8 @@ boot :: proc(system: ^machine.Machine) -> bool {
 	if !machine.load_native(system, IMAGE) {
 		return false
 	}
-	for _ in 0..<8_192 {
+	// Allow 40 Mi edges for the packed fixture to relocate and send its marker.
+	for _ in 0..<10_240 {
 		machine.run_clocks(system, machine.MAX_CLOCKS)
 		if value, ready := machine.receive_mail(system); ready {
 			return value == MARKER

@@ -58,7 +58,8 @@ cmd 'run ./HSOUND' 25000000
 cmd 'run ./CSOUND' 50000000
 keys 'run ./CSOUND lifecycle\n'
 clocks 50000000
-clocks 40000000
+# The fixture loads a second copy of LIBSND for each of three child tasks.
+clocks 50000000
 screen
 cmd 'run ./CSOUND hold &' 35000000
 call sound_inspect

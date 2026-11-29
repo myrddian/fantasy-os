@@ -87,6 +87,9 @@ void vcon_task_start(Task *task, Task *starter)
 /* Frees the consoles that task made, those it is still making too. Called with the lock held as the task ends. */
 void vcon_task_end(Task *task)
 {
+#if __CONS32_PROFILE__
+    vcon_seq_task_end(task);
+#endif
     int32_t self = (int32_t)task->entry->id;
     int32_t id;
 

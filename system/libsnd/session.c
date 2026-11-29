@@ -49,6 +49,9 @@ Cons32DeviceStatus snd_shutdown(void)
 
     snd_mod_reset_load();
     snd_effect_reset();
+#if SND_SEQ_RESIDENT_TRIAL
+    snd_pcm_stop();
+#endif
     snd_backend_quiet();
     snd_mod_clear();
     for (uint32_t index = 0; index < SND_SAMPLE_SLOTS; index++) {

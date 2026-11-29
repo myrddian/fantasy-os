@@ -251,6 +251,7 @@ void fetch_prefetch(Cpu *cpu)
 {
     const FetchState *fetch = &cpu->fetch;
     if (!fetch->native_mode || (fetch->npc & 1u) != 0 || !bus_free(cpu) ||
+        (cpu->list_bus.deny & BUS_DENY_PREFETCH) ||
         fetch->queued >= CONS32_PREFETCH_WORDS) {
         return;
     }

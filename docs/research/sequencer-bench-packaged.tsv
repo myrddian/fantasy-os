@@ -1,0 +1,7 @@
+workload	revision	trial	duel_scenes	duel_MHz	duel_p99_ms	panel_MHz	panel_p99_ms
+packaged	pre	1	84	36.15	7.67	37.25	7.48
+packaged	pre	2	84	36.01	7.77	33.99	9.05
+packaged	pre	3	84	34.33	8.46	36.48	8.26
+packaged	post	1	78	34.77	8.18	35.60	7.87
+packaged	post	2	78	34.62	8.51	33.62	8.72
+packaged	post	3	78	33.66	8.81	34.85	8.07

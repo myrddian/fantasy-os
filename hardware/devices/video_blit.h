@@ -94,8 +94,9 @@ uint64_t video_blit_start(uint8_t *state, uint32_t value);
 /* Admits an operation from the argument registers under the START rules, except the busy test.
  * BLIT_EDGES reports fetch_edges plus the operation, and BLIT_REMAINING the operation alone.
  * Records and returns the result. */
-enum video_blit_result video_blit_issue(uint8_t *state, uint32_t operation, uint32_t fetch_edges);
-void video_blit_tick(uint8_t *state);
+enum video_blit_result video_blit_issue(uint8_t *state, uint32_t operation, uint32_t fetch_edges,
+                                      bool guarded, uint32_t draw_pins);
+void video_blit_tick(uint8_t *state, bool list_enabled, uint32_t draw_pins);
 
 /* The descriptor queue, peripherals v11. A descriptor is 12 words read in 48 edges. */
 #define VIDEO_BLIT_DESCRIPTOR_BYTES UINT32_C(48)
@@ -110,12 +111,12 @@ bool video_blit_queue_address_valid(uint32_t address);
 uint64_t video_blit_queue_write(uint8_t *state, uint32_t address);
 /* One edge of a running queue with no entry in flight: a descriptor fetch edge, the last of
  * which admits the entry. Called first in each tick; true when it used the edge. */
-bool video_blit_queue_step(uint8_t *state);
+bool video_blit_queue_step(uint8_t *state, bool list_enabled, uint32_t draw_pins);
 /* True when the next tick is a queue fetch edge, so it must not be skipped. */
 bool video_blit_queue_edge_due(const uint8_t *state);
 /* Counts a retired entry and ends the queue if it was the last. False outside a queue. */
 bool video_blit_queue_retire(uint8_t *state);
-void video_blit_queue_vblank(uint8_t *state);
+void video_blit_queue_vblank(uint8_t *state, bool list_enabled, uint32_t draw_pins);
 void video_blit_queue_release(uint8_t *state);
 bool video_blit_queue_status_valid(uint32_t value);
 bool video_blit_queue_valid(const uint8_t *state);

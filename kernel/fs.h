@@ -81,6 +81,13 @@ typedef struct Geometry {
 /* disk.c: one sector command each, polled to completion with interrupts held off, and the
  * medium's size from its SECTORS register. */
 int32_t disk_read(uint32_t lba, Sector *sector);
+#if __CONS32_PROFILE__
+int32_t disk_idle_locked(void);
+int32_t disk_read_words(uint32_t lba, uint32_t *out);
+bool disk_file_pin(uint32_t frame, uint8_t *out, uint32_t bytes);
+void disk_file_unpin(void);
+int32_t disk_read_file(uint32_t lba, uint8_t *out);
+#endif
 int32_t disk_write(uint32_t lba, const Sector *sector);
 uint32_t disk_sectors(void);
 
@@ -113,7 +120,7 @@ int32_t fat_release(uint32_t first);
 /* chain.c: file data. */
 uint32_t chain_clusters_for(uint32_t bytes);
 int32_t chain_write(uint32_t first, const uint8_t *data, uint32_t size);
-int32_t chain_read(uint32_t first, uint8_t *out, uint32_t size, uint32_t offset);
+int32_t chain_read(uint32_t first, uint8_t *out, uint32_t size, uint32_t offset, bool direct);
 int32_t chain_append(uint32_t first, uint32_t old_size, const uint8_t *data, uint32_t size);
 
 /* entry.c: the 64-byte entry and name equality. */

@@ -20,6 +20,7 @@ Debug_Error :: enum {
 	Bad_Count,
 	Misaligned,
 	Out_Of_Range,
+	Sequencer_Overlap,
 }
 
 Stop_Reason :: enum {
@@ -72,13 +73,17 @@ write_memory :: proc(machine: ^Machine, address: u32, values: []u32, width: int)
 	if error := check_access(machine, address, len(values), width); error != .None {
 		return error
 	}
+	bytes := u32(len(values) * width)
+	if cpu.cons32_machine_seq_overlap(machine.cpu_state, address, bytes) != 0 {
+		return .Sequencer_Overlap
+	}
 	for value, index in values {
 		offset := int(address) + index * width
 		for lane in 0..<width {
 			machine.ram[offset + lane] = byte(value >> (8 * u32(lane)))
 		}
 	}
-	cpu.cons32_cpu_snoop_ram_write(machine.cpu_state, address, u32(len(values) * width))
+	cpu.cons32_cpu_snoop_ram_write(machine.cpu_state, address, bytes)
 	return .None
 }
 

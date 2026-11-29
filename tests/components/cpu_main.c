@@ -9,6 +9,17 @@ int main(void)
     test_ram_size_parameter();
     test_ram_size_register();
     test_sequencer();
+    test_cpu_list_engine();
+    test_cpu_list_bus();
+    test_cpu_list_schedule();
+    test_cpu_list_quiet();
+    test_cpu_list_pcm();
+    test_cpu_list_disk();
+    test_cpu_list_timing();
+    test_cpu_list_stage();
+    test_cpu_list_queue();
+    test_cpu_list_video_guards();
+    test_cpu_list_console();
     test_bus();
     test_stack();
     test_coherence();

@@ -1,7 +1,10 @@
 #include "snapshot.h"
+
+#include "snapshot_list.h"
+#include "snapshot_list_check.h"
 #include <stddef.h>
 
-_Static_assert(SW_END == CONS32_CPU_SNAPSHOT_WORDS, "snapshot layout fills the block");
+_Static_assert(SW_END + SNAPSHOT_LIST_WORDS == CONS32_CPU_SNAPSHOT_WORDS, "snapshot layout fills the block");
 _Static_assert(SW_SCALARS_END <= SW_STACK, "scalars precede the stack buffer");
 
 #define NOT_U32 SIZE_MAX
@@ -103,6 +106,7 @@ void cons32_cpu_save(const void *state, uint64_t *words)
     for (uint32_t i = 0; i < CONS32_CONTROL_WORDS; i++) {
         words[SW_CONTROL + i] = cpu->control[i];
     }
+    snapshot_list_save(cpu, words + SW_END);
 }
 
 static bool fits_32(const uint64_t *words, uint32_t first, uint32_t count)
@@ -228,7 +232,8 @@ uint32_t cons32_cpu_restore(void *state, const uint64_t *words)
     }
     bool reset = words[SW_PHASE] == CONS32_FETCH && words[SW_WAITING] == 0;
     assemble(&candidate, words);
-    if (!assemble_stores(&candidate, words) ||
+    if (!snapshot_list_load(&candidate, words + SW_END) || !snapshot_list_cpu_valid(&candidate) ||
+        !assemble_stores(&candidate, words) ||
         (reset ? !reset_state(words) : !snapshot_consistent(&candidate))) {
         return 0;
     }

@@ -209,6 +209,34 @@ static void regions_leave_scene_and_glyphs(uint8_t *state, uint8_t *pixels)
     copper_grey(pixels, 1024, 240, 368, copper_pattern(240, 393));
 }
 
+/* The key test reads the region-mapped pixel (ruling B-R13): region 1 scrolled 30 columns shows
+ * the key column of framebuffer x 150-169 on screen x 120-139, so the scene shows there and not
+ * over the unmapped key column. */
+static void regions_move_the_key_holes(uint8_t *state, uint8_t *pixels)
+{
+    uint8_t *raster = hires_fixture(state);
+    for (uint32_t y = 100; y < 500; y++) {
+        memset(raster + 1024 * y + 150, 255, 20);
+    }
+    TestRegion pane = {100, 100, 200, 400, 100, 100, 30, 0};
+    region_set(state, 1, pane);
+    copper_write(state, 0xf0252000, 0x123456);
+    copper_write(state, 0xf005c080, 1);
+    copper_write(state, 0xf005c084, PACK(120, 200));
+    copper_write(state, 0xf005c088, PACK(120, 200));
+    copper_write(state, 0xf005c08c, PACK(50, 20));
+    copper_write(state, 0xf005c090, 255);
+    copper_vblank(state);
+    copper_compose(state, pixels, 1024, 768);
+
+    copper_rgb(pixels, 1024, 120, 200, 0x123456);
+    copper_rgb(pixels, 1024, 139, 219, 0x123456);
+    copper_grey(pixels, 1024, 140, 200, copper_pattern(170, 200));
+    copper_grey(pixels, 1024, 150, 200, copper_pattern(180, 200));
+    copper_grey(pixels, 1024, 169, 219, copper_pattern(199, 219));
+    copper_grey(pixels, 1024, 119, 200, copper_pattern(149, 200));
+}
+
 /* In raster 0 the source must fit 640 x 480. */
 static void regions_raster0(uint8_t *state, uint8_t *pixels)
 {
@@ -240,6 +268,7 @@ void test_video_regions(void)
     regions_priority_and_invalid(state, pixels);
     regions_per_band(state, pixels);
     regions_leave_scene_and_glyphs(state, pixels);
+    regions_move_the_key_holes(state, pixels);
     regions_raster0(state, pixels);
     free(pixels);
     free(state);

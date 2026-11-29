@@ -111,9 +111,13 @@ static void display_moves(const uint8_t *state, VideoCopperCursor *cursor, uint3
     while (video_copper_next(cursor, row, &target, &value)) {
         if (target < COPPER_PRESENT_TARGETS) {
             display->presentation.words[target] = value;
-        } else if (target < VIDEO_COPPER_REGION) {
+        } else if (target < VIDEO_COPPER_GLYPH + VIDEO_COPPER_GLYPH_TARGETS) {
             display->glyph_words[target - VIDEO_COPPER_GLYPH] = value;
             display->glyphs_moved = true;
+        } else if (target < VIDEO_COPPER_REGION) {
+            /* Targets 008-03F are invalid: the scan refuses any list that names them, so a
+             * valid cursor never yields one. Skipping keeps the glyph index in bounds anyway. */
+            continue;
         } else if (target < VIDEO_COPPER_RASTER_PALETTE) {
             video_region_move(&display->regions, target - VIDEO_COPPER_REGION, value);
         } else if (target < VIDEO_COPPER_SCENE_PALETTE) {

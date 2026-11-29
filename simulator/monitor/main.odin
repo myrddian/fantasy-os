@@ -36,7 +36,7 @@ run_program :: proc(options: Options) -> bool {
 		return false
 	}
 	if options.profile != "" {
-		machine.profile_start(&system)
+		machine.profile_start(&system, {mode = .Exact})
 	}
 	audio: [dynamic]byte
 	defer delete(audio)

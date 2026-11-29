@@ -79,7 +79,7 @@ static uint64_t draw_access(ListEngine *engine, const uint8_t *state, uint32_t c
     return 0;
 }
 
-static bool glyph_available(const uint8_t *state)
+static bool video_glyph_idle(const uint8_t *state)
 {
     return (video_read(state, VIDEO_GLYPH_CONTROL) & 1u) == 0 &&
            (video_read(state, VIDEO_DISPLAY_GLYPH_CONTROL) & 1u) == 0 &&
@@ -92,7 +92,7 @@ static uint64_t glyph_access(ListEngine *engine, const uint8_t *state, uint32_t 
 {
     ListChannel *channel = &engine->channels[index];
     bool claimed = (channel->flags & LIST_GLYPH_CLAIM) != 0;
-    if (!glyph_available(state) || (!claimed && list_video_glyph_claimed(engine)) ||
+    if (!video_glyph_idle(state) || (!claimed && list_video_glyph_claimed(engine)) ||
         list_console_glyph_claimed(engine)) {
         return BUS_REFUSAL(BUSY);
     }
@@ -252,7 +252,7 @@ bool list_video_claims_valid(const ListEngine *engine, const uint8_t *state)
         }
         if (glyph_claim) {
             if (surface != 0 || glyph || !glyph_storage(channel->desc[1]) ||
-                !glyph_available(state)) {
+                !video_glyph_idle(state)) {
                 return false;
             }
             glyph = true;

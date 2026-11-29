@@ -517,19 +517,34 @@ make bench-native-profile
 ```
 
 The benchmark target writes four verified workload profiles under `build/native-profile/`.
-Headless and attached MCP sessions expose `profile_start`, `profile_read`, and `profile_stop`.
-Start at the current clock, advance the machine normally, then stop to freeze the counters.
-`profile_start` takes no arguments. For reads and stops, `from_opcode` is an optional inclusive
-cursor from 0 to 255. Continue reading with the returned `next_opcode` until it is 256. Stop
-before reading multiple pages to get totals from the same edge.
+`--profile` and the benchmark use the exact profile described below.
 
-The version 1 report counts successful dispatches and attributes each complete interval to the
+Headless and attached MCP sessions expose `profile_start`, `profile_read`, and `profile_stop`.
+Start at the current clock, advance the machine normally, then stop to freeze the profile.
+Stop before reading multiple pages to get totals from the same edge. A reset, successful image
+replacement, or restore clears the host profile. Saving a machine snapshot leaves the profile
+active.
+
+By default `profile_start` takes a sampled profile: every 1,000 edges it records the native IR
+address. `{"period": N}` samples every N edges, 1 to 1,000,000. The samples are taken inside the
+batched run loop, so the machine keeps nearly its full speed, and every edge counts toward the
+next sample, whether the machine runs, waits for an interrupt or single-steps. The version 2
+report has `mode` `"sampled"`, `period`, `samples`, and `functions`, most samples first. Where
+the kernel view names an address (with `--symbols` for the kernel's own functions, as
+`symbol_lookup` does), its samples are grouped under the function's `symbol` and start `address`,
+with the count of distinct sampled `addresses`. Other addresses have a null `symbol` and a row
+each. Reads and stops take an optional `from` row cursor and return 20 rows; continue with `next`
+until it is null.
+
+`{"mode": "exact"}` starts the exact version 1 profile. It runs every edge through the host and
+costs about a third of emulator speed. For its reads and stops, `from_opcode` is an optional
+inclusive cursor from 0 to 255. Continue reading with the returned `next_opcode` until it is 256.
+The report counts successful dispatches and attributes each complete interval to the
 opcode dispatched at its beginning. This includes any intervening fetch, spill, fill, or
 interrupt work. Each opcode row has `dispatches`, `completed_intervals`, and `clocks`. The
 `leading_clocks` before the first observed dispatch and `trailing_clocks` after the last one
 remain separate from `attributed_clocks`. For the mean clocks per completed interval, divide
-`attributed_clocks` by the sum of `completed_intervals`. A reset, successful image replacement,
-or restore clears the host profile. Saving a machine snapshot leaves the profile active.
+`attributed_clocks` by the sum of `completed_intervals`.
 [Native density benchmarks and implementation plan](docs/superpowers/plans/2026-11-28-native-density.md)
 
 ## Pause and resume
@@ -658,7 +673,7 @@ and `--disk-volatile` makes the session disposable. It implements the MCP `2025-
 | `memory_read` | `{"address": 8192, "count": 4, "width": 4}` reads 1–256 words (width 4, the default) or bytes (width 1) of RAM, `00000000–00FFFFFF`. The device range is refused because reading it has side effects. A word access needs a 4-byte aligned address. A rejected request is a tool error. |
 | `memory_write` | `{"address": 8192, "values": [1, 2], "width": 4}` writes 1–256 words or bytes to RAM under the same rules. It validates the whole range first and changes nothing on rejection. |
 | `step_native` | No arguments. Run until the CPU consumes one more native opcode, halts or faults, at most 1,000,000 clocks. The instruction is dispatched and its microcode has not yet run. A Blitter lock wait longer than the cap ends the step early, still waiting. |
-| `breakpoint_set`, `breakpoint_clear` | `{"address": 16}` sets or clears a breakpoint at a even address and lists the breakpoints left. At most 16. A breakpoint hits when a native dispatch consumes an opcode at that address, never on an operand slot. |
+| `breakpoint_set`, `breakpoint_clear` | `{"address": 16}` sets or clears a breakpoint at a even address and lists the breakpoints left. At most 16. A breakpoint hits when a native dispatch consumes an opcode at that address, never on an operand slot. Breakpoints are checked inside the batched run loop, so they cost little speed. |
 | `run_until` | `{"clocks": 1000000}` runs 1–50,000,000 clocks, or until a breakpoint, halt or fault. `stop` is `Breakpoint`, `Halted`, `Faulted` or `Budget`. |
 | `stack_read` | `{"kind": "data", "max": 16}` reads the data stack from the top, on-chip entries first and then RAM up to DS_BASE, at most 256. `{"kind": "frames"}` walks the frame chain from FP (`fp` and `return_address`), at most 64. |
 | `sound_inspect` | Reads sound globals and the eight channel and voice register sets without advancing clocks. |

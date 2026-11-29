@@ -74,6 +74,43 @@ CPU/device reset on a full reset. A failed load preserves the old machine.
 Check that the physical latch and parked logical request are both idle before
 replacing ROM.
 
+## Watched runs
+
+```c
+uint32_t cons32_machine_run_watched(void *cpu, uint8_t *ram, const uint8_t *rom,
+                                    uint32_t ram_bytes, uint8_t *devices, uint32_t budget,
+                                    uint32_t stop_at_terminal, const uint32_t *breakpoints,
+                                    uint32_t breakpoint_count, uint32_t sample_period,
+                                    uint32_t *sample_countdown, uint32_t *samples,
+                                    uint32_t sample_capacity, uint32_t *results);
+```
+
+This host observation entry point, in `cons32_machine.h`, runs exactly the edges
+`cons32_machine_run` would with the same arguments, sequencer edges included, and
+watches them from the host. It stops after the edge on which a NATIVE dispatch
+consumes an opcode whose IR_ADDRESS is one of `breakpoint_count` (at most
+`CONS32_WATCH_MAX_BREAKPOINTS`, 64) table entries. That is the edge a single-edge
+loop comparing `CONS32_NATIVE_COUNT` before and after each `cons32_machine_step`
+stops at. With `sample_period` nonzero it counts each advancing edge, quiet skips
+included, down from `*sample_countdown` (1 to `sample_period`). On the edge that
+reaches zero it stores `CONS32_IR_ADDRESS` into the next of `sample_capacity`
+sample words and reloads the countdown. A quiet skip never passes a sample edge,
+and the run stops after the edge that fills the buffer, so no sample is lost. The
+countdown is written back for the next call.
+
+The four result words, indexed by `enum cons32_watch_result`, are the clocks, the
+retired microwords, the samples stored and whether a breakpoint hit. An oversized
+table, a null table with entries, or a sampler with no buffer, no capacity or a
+countdown outside 1 to the period runs nothing and returns Idle. A terminal
+machine or a zero budget returns Idle as `cons32_machine_run` does. The watch
+reads CPU state after each edge and writes nothing a guest, a snapshot or the edge
+count can see. A watched stop only ends the run after an edge, as a smaller budget
+would, so splitting a run into watched calls leaves no trace. Odin's bindings add
+`cons32_machine_run_watched`, `WATCH_MAX_BREAKPOINTS`, `Watch_Result` and
+`WATCH_RESULT_WORDS`. Breakpoints and the sampled profile run batched; single
+steps, bus traces and the exact profile keep single-edge observation. The entry
+point folds into this unreleased version (ruling I-R1).
+
 ## Compatibility
 
 Publish the whole v19 ABI and v16 snapshot with public sequencer activation.

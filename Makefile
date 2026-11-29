@@ -407,7 +407,8 @@ LIBGFX_NAMES = gfx_open gfx_close gfx_present gfx_reveal gfx_wait_frame gfx_clip
                gfx_copper_move gfx_copper_commit gfx_copper_disable gfx_copper_commit_begin \
                gfx_copper_off_begin gfx_sin gfx_cos gfx_fixed_mul \
                gfx_matrix_mul gfx_sprite_box gfx_buffered_bands gfx_glyphs gfx_glyph_cells \
-               gfx_glyph_load gfx_glyph_cell
+               gfx_glyph_load gfx_glyph_cell gfx_blit_mode gfx_expand gfx_queue_begin gfx_queue_add \
+               gfx_queue_submit gfx_region_set
 
 build/libgfx-objs/%.o: system/libgfx/%.c $(wildcard system/libgfx/*.h) $(KERNEL_HEADERS) \
                       $(COMPILER_RUNTIME) build/cons32cc
@@ -428,7 +429,8 @@ build/libgfx-probe.o: $(LIBGFX_PROBE_SOURCES) tests/integration/kernel/libgfx/pr
 build/libgfx-probe: build/libgfx-probe.o build/libgfx.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ build/libgfx-probe.o build/libgfx.o
 
-GLYPHS_TEST_SOURCES = tests/integration/graphics/glyphs.c tests/integration/graphics/blit_wait.c
+GLYPHS_TEST_SOURCES = tests/integration/graphics/glyphs.c tests/integration/graphics/blit_wait.c \
+                      tests/integration/graphics/queue.c
 
 build/gfx-glyphs.o: $(GLYPHS_TEST_SOURCES) tests/integration/graphics/glyphs.h \
                    $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc

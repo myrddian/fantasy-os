@@ -22,6 +22,19 @@ static GfxBox clipped_destination(const GfxSurface *source, const GfxSurface *de
     return gfx_intersect(&box, &peer);
 }
 
+/* Resolves both handles and clips the request, giving the source point of the box's corner. */
+bool gfx_blit_clip(const Cons32GfxBlit *request, GfxSurface *source, GfxSurface *destination,
+                   GfxBox *box, int32_t *source_x, int32_t *source_y)
+{
+    if (!gfx_surface(request->source, source) || !gfx_surface(request->destination, destination)) {
+        return false;
+    }
+    *box = clipped_destination(source, destination, request);
+    *source_x = request->source_x + box->left - request->destination_x;
+    *source_y = request->source_y + box->top - request->destination_y;
+    return true;
+}
+
 Cons32DeviceStatus gfx_blit_begin(const Cons32GfxBlit *request, uint32_t keyed)
 {
     if (!gfx_word_buffer(request, sizeof(*request)) || keyed > 1u ||
@@ -36,10 +49,11 @@ Cons32DeviceStatus gfx_blit_begin(const Cons32GfxBlit *request, uint32_t keyed)
     }
 
     GfxSurface source, destination;
-    if (!gfx_surface(request->source, &source) || !gfx_surface(request->destination, &destination)) {
+    GfxBox box;
+    int32_t source_x, source_y;
+    if (!gfx_blit_clip(request, &source, &destination, &box, &source_x, &source_y)) {
         return CONS32_DEVICE_INVALID;
     }
-    GfxBox box = clipped_destination(&source, &destination, request);
     if (gfx_empty(&box)) {
         return CONS32_DEVICE_OK;
     }
@@ -49,8 +63,8 @@ Cons32DeviceStatus gfx_blit_begin(const Cons32GfxBlit *request, uint32_t keyed)
     job->bounds = box;
     job->source = source;
     job->destination = destination;
-    job->source_x = request->source_x + box.left - request->destination_x;
-    job->source_y = request->source_y + box.top - request->destination_y;
+    job->source_x = source_x;
+    job->source_y = source_y;
     job->color = keyed ? request->key : 0u;
     job->keyed = keyed != 0;
     job->reverse = source.base == destination.base &&
@@ -102,12 +116,13 @@ static Cons32DeviceStatus cpu_copy(GfxJob *job, uint32_t width, uint32_t height)
 /* The rows of the next band, whose BLIT_EDGES = 32 + 8 × H + 2 × T stays within GFX_BAND_EDGES
  * (spec/devices/mmio-v5.md#admission-and-timing). A row of width W needs at most
  * ceil((1 + W) / 2) transfers per operand at any byte offset, so a full 1024-pixel copy band is
- * 15 rows, 30,932 edges at most, and a fill band 31 rows. */
+ * 15 rows, 30,932 edges at most, and a fill band 31 rows. In a logic mode the destination counts
+ * twice: a copy band is 10 rows and a fill band 15. */
 uint32_t gfx_band_rows(uint32_t width, uint32_t remaining, uint32_t operands)
 {
-    uint32_t row = 8u + 2u * operands * ((width + 2u) / 2u);
-    uint32_t rows = (GFX_BAND_EDGES - 32u) / row;
-    return rows < remaining ? rows : remaining;
+    /* A logic mode reads each destination transfer before it writes it (peripherals v11). */
+    uint32_t transfers = operands + (gfx_state.logic != 0 ? 1u : 0u);
+    return gfx_band_rows_of(8u + 2u * transfers * gfx_row_transfers(width), remaining);
 }
 
 /* A band retired: the job ends after the last band, or after this one once cancelled. */

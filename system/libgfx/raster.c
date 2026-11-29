@@ -1,7 +1,5 @@
 #include "internal.h"
 
-#define LINE_BATCH 16u
-
 Cons32DeviceStatus gfx_clip(int32_t x, int32_t y, uint32_t width, uint32_t height)
 {
     if (!gfx_area_valid(x, y, width, height)) {
@@ -53,35 +51,6 @@ Cons32DeviceStatus gfx_rect_begin(int32_t x, int32_t y, uint32_t width, uint32_t
     return rectangle(GFX_RECT, x, y, width, height, color);
 }
 
-Cons32DeviceStatus gfx_line_begin(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t color)
-{
-    if (!gfx_coordinates(x0, y0) || !gfx_coordinates(x1, y1) || color > 255u) {
-        return CONS32_DEVICE_INVALID;
-    }
-    Cons32DeviceStatus status = gfx_idle();
-    if (status != CONS32_DEVICE_OK) {
-        return status;
-    }
-    if (gfx_empty(&gfx_state.clip)) {
-        return CONS32_DEVICE_OK;
-    }
-
-    gfx_job_begin(GFX_LINE);
-    GfxJob *job = &gfx_state.job;
-    bool reverse = x0 > x1 || (x0 == x1 && y0 > y1);
-    job->x = reverse ? x1 : x0;
-    job->y = reverse ? y1 : y0;
-    job->original.right = reverse ? x0 : x1;
-    job->original.bottom = reverse ? y0 : y1;
-    job->dx = job->original.right - job->x;
-    job->dy = job->original.bottom - job->y;
-    job->direction = job->dy < 0 ? -1 : 1;
-    job->dy *= job->direction;
-    job->error = job->dx - job->dy;
-    job->color = color;
-    return CONS32_DEVICE_PENDING;
-}
-
 uint32_t gfx_pixel_address(int32_t x, int32_t y)
 {
     return gfx_state.raster_base + (uint32_t)y * gfx_state.width + (uint32_t)x;
@@ -128,7 +97,7 @@ Cons32DeviceStatus gfx_fill_batch(void)
         return gfx_band_done(width, height, 1u);
     }
 
-    if (gfx_state.route && width * height >= GFX_BLIT_FILL_THRESHOLD) {
+    if (gfx_state.route && (gfx_state.logic != 0 || width * height >= GFX_BLIT_FILL_THRESHOLD)) {
         uint32_t rows = gfx_band_rows(width, height - job->row, 1u);
         GfxSurface surface = gfx_raster_surface();
         GfxOperand destination = gfx_operand(&surface, job->bounds.left,
@@ -172,34 +141,6 @@ static Cons32DeviceStatus rectangle_step(GfxJob *job)
     return y + 1 == job->bounds.bottom ? CONS32_DEVICE_OK : CONS32_DEVICE_PENDING;
 }
 
-static Cons32DeviceStatus line_step(GfxJob *job)
-{
-    int32_t x = job->x, y = job->y, error = job->error;
-    int32_t dx = job->dx, dy = job->dy;
-    const GfxBox *clip = &gfx_state.clip;
-    for (uint32_t n = 0; n < LINE_BATCH; ++n) {
-        if (x >= clip->left && x < clip->right && y >= clip->top && y < clip->bottom) {
-            *(volatile uint8_t *)gfx_pixel_address(x, y) = (uint8_t)job->color;
-        }
-        if (x == job->original.right && y == job->original.bottom) {
-            return CONS32_DEVICE_OK;
-        }
-        int32_t doubled = error * 2;
-        if (doubled >= -dy) {
-            error -= dy;
-            ++x;
-        }
-        if (doubled <= dx) {
-            error += dx;
-            y += job->direction;
-        }
-    }
-    job->x = x;
-    job->y = y;
-    job->error = error;
-    return CONS32_DEVICE_PENDING;
-}
-
 Cons32DeviceStatus gfx_raster_step(void)
 {
     uint32_t enabled = gfx_irq_save();
@@ -207,26 +148,21 @@ Cons32DeviceStatus gfx_raster_step(void)
     Cons32DeviceStatus status;
     if (job->kind == GFX_FILL) {
         status = gfx_fill_batch();
+    } else if (job->kind == GFX_LINE) {
+        status = gfx_line_step();
     } else {
         status = gfx_guard(false);
         if (status == CONS32_DEVICE_OK) {
-            status = job->kind == GFX_RECT ? rectangle_step(job) : line_step(job);
+            status = rectangle_step(job);
         }
     }
     gfx_irq_restore(enabled);
     return status;
 }
 
-
 Cons32DeviceStatus gfx_rect(int32_t x, int32_t y, uint32_t width, uint32_t height, uint32_t color)
 {
     Cons32DeviceStatus status = gfx_rect_begin(x, y, width, height, color);
-    return status == CONS32_DEVICE_PENDING ? gfx_run(NULL, NULL) : status;
-}
-
-Cons32DeviceStatus gfx_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t color)
-{
-    Cons32DeviceStatus status = gfx_line_begin(x0, y0, x1, y1, color);
     return status == CONS32_DEVICE_PENDING ? gfx_run(NULL, NULL) : status;
 }
 

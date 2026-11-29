@@ -1,7 +1,8 @@
 #!/bin/sh
 # Usage: libgfx_glyphs.sh MCP KERNEL DISK-TOOL SYSTEM-IMG PROGRAM
-# The LIBGFX glyph plane calls, banded blits and BlitWait on the guest kernel, read back through
-# MCP glyph_read while the plane is shown and after the kernel's task-end restore.
+# The LIBGFX glyph plane calls, banded blits, BlitWait and the Blitter v2 calls on the guest
+# kernel, read back through MCP glyph_read while the plane is shown and after the kernel's
+# task-end restore. Map row 10 holds samples of the pixels a vertical-blank queue drew.
 set -eu
 
 mcp=$1
@@ -33,6 +34,7 @@ clocks 50000000
 screen
 call glyph_read '{"x":2,"y":3,"w":5,"h":1}'
 call glyph_read '{"x":0,"y":2,"w":8,"h":2}'
+call glyph_read '{"x":0,"y":10,"w":6,"h":1}'
 keys '\n'
 clocks 20000000
 screen
@@ -49,7 +51,8 @@ jq -e -s '
     ($r["2001"] | .lines == ["HELLO"] and .cells == [$hello] and
         .control == 1 and .font == 0 and .origin == 0 and .display.control == 1) and
     ($r["2002"] | .lines == ["", "  HELLO"] and .cells == [[0,0,0,0,0,0,0,0], [0,0] + $hello + [0]]) and
-    ($r["2003"] | .lines == ["HELLO"] and .cells == [$hello] and .control == 0 and .display.control == 0)
+    ($r["2003"] | (.cells[0] | map(. % 4096)) == [100, 130, 200, 219, 207, 0]) and
+    ($r["2004"] | .lines == ["HELLO"] and .cells == [$hello] and .control == 0 and .display.control == 0)
 ' "$out" >/dev/null ||
     fail "glyph_read: $(jq -s -c 'map(select(.id > 2000) | .result.structuredContent)' "$out")"
-echo "libgfx glyphs: glyph plane calls, banded blits, BlitWait and glyph_read passed"
+echo "libgfx glyphs: glyph plane calls, banded blits, BlitWait, Blitter v2 queue and glyph_read passed"

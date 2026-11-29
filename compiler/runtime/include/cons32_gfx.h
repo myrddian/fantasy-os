@@ -175,6 +175,41 @@ Cons32DeviceStatus gfx_glyph_cells(uint32_t x, uint32_t y, const uint32_t *cells
 Cons32DeviceStatus gfx_glyph_load(uint32_t first, const uint8_t *bits, uint32_t bytes);
 uint32_t gfx_glyph_cell(uint32_t glyph, uint32_t fg, uint32_t bg, uint32_t transparent);
 
+/* Blitter v2 (spec/abi/libgfx-v1.md#blitter-v2). Logic modes, queue operations and the
+ * vertical-blank queue start. A queued entry names its operation with the START value. */
+#define CONS32_GFX_REPLACE 0u
+#define CONS32_GFX_XOR 1u
+#define CONS32_GFX_AND 2u
+#define CONS32_GFX_OR 3u
+#define CONS32_GFX_QUEUE_COPY 1u
+#define CONS32_GFX_QUEUE_FILL 2u
+#define CONS32_GFX_QUEUE_KEY 3u
+#define CONS32_GFX_QUEUE_EXPAND 4u
+#define CONS32_GFX_QUEUE_LINE 5u
+#define CONS32_GFX_QUEUE_LIMIT 256u
+#define CONS32_GFX_AT_VBLANK 1u
+
+/* A raster region (peripherals v11): screen rectangle, framebuffer source and scroll, each
+ * 0 to 65,535. A width or height of 0 disables the region. */
+typedef struct {
+    uint32_t x;
+    uint32_t y;
+    uint32_t w;
+    uint32_t h;
+    uint32_t source_x;
+    uint32_t source_y;
+    uint32_t scroll_x;
+    uint32_t scroll_y;
+} Cons32GfxRegion;
+
+Cons32DeviceStatus gfx_blit_mode(uint32_t logic);
+Cons32DeviceStatus gfx_expand(int32_t x, int32_t y, uint32_t handle, uint32_t w, uint32_t h,
+                              uint32_t fg, uint32_t bg);
+Cons32DeviceStatus gfx_queue_begin(void);
+Cons32DeviceStatus gfx_queue_add(const Cons32GfxBlit *blit, uint32_t op);
+Cons32DeviceStatus gfx_queue_submit(uint32_t flags);
+Cons32DeviceStatus gfx_region_set(uint32_t index, const Cons32GfxRegion *r);
+
 Cons32DeviceStatus gfx_damage_add(const Cons32GfxRect *area);
 Cons32DeviceStatus gfx_damage_read(Cons32GfxRect *areas, uint32_t capacity, uint32_t *count,
                                    uint32_t *generation);

@@ -72,18 +72,7 @@ static Cons32DeviceStatus fill_buffered(const GfxBox *bounds, uint32_t color)
         top += (int32_t)rows;
     }
 
-    if (status != CONS32_DEVICE_OK) {
-        return status;
-    }
-    do {
-        uint32_t enabled = gfx_irq_save();
-        status = gfx_guard(false);
-        gfx_irq_restore(enabled);
-        if (status == CONS32_DEVICE_PENDING && enabled != 0) {
-            gfx_wait(gfx_state.job.wait);
-        }
-    } while (status == CONS32_DEVICE_PENDING);
-    return status;
+    return status == CONS32_DEVICE_OK ? gfx_drain() : status;
 }
 
 Cons32DeviceStatus gfx_fill(int32_t x, int32_t y, uint32_t width, uint32_t height, uint32_t color)
@@ -102,7 +91,9 @@ Cons32DeviceStatus gfx_fill(int32_t x, int32_t y, uint32_t width, uint32_t heigh
     }
     uint32_t columns = (uint32_t)(clipped.right - clipped.left);
     uint32_t rows = (uint32_t)(clipped.bottom - clipped.top);
-    if (gfx_state.route && (columns * rows >= GFX_BLIT_FILL_THRESHOLD || columns >= 32u)) {
+    /* A logic mode is the Blitter's, so a buffered session sends every fill to it. */
+    if (gfx_state.route &&
+        (gfx_state.logic != 0 || columns * rows >= GFX_BLIT_FILL_THRESHOLD || columns >= 32u)) {
         return fill_buffered(&clipped, color);
     }
     return fill_scalar(&clipped, color);

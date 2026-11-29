@@ -12,5 +12,6 @@
 #define PIXEL_1024(x, y) CONS32_HIRES_FRAMEBUFFER[(uint32_t)(y) * 1024u + (uint32_t)(x)]
 
 int32_t blit_wait_checks(void);
+int32_t queue_checks(void);
 
 #endif

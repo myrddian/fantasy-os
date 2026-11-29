@@ -1,4 +1,4 @@
-// expect: 0xB2320F41
+// expect: 0x940FD8E0
 // asm-seq: LDL -4 | LOADB
 // asm-seq: LDL -4 | LOADH
 // asm-seq: ADD | LOADH | LIT 0 | EQ
@@ -103,6 +103,21 @@ static int digits(const char *s)
     return n;
 }
 
+/* x >= INT_MIN is always true, so it has no x > k - 1 form. */
+static int most_negative(void)
+{
+    calls++;
+    return (int)0x80000000u;
+}
+
+static int at_least_min(void)
+{
+    if (most_negative() >= (int)0x80000000u) {
+        return 1;
+    }
+    return 0;
+}
+
 /* A constant condition is a jump or nothing. */
 static int constants(void)
 {
@@ -156,6 +171,7 @@ int main(void)
     values[3] = 3u;
     check((unsigned)order(), 2u + 8u + 16u + 32u + 64u + 128u);
     check((unsigned)constants(), 3u);
+    check((unsigned)at_least_min(), 1u);
     check((unsigned)digits("12\x80"), 2u);
     check((unsigned)digits("907/"), 3u);
     trail = 0;

@@ -694,6 +694,11 @@ $(eval $(call kernel_image,kernel-timing-test,$(KERNEL_CORE_SOURCES) \
                             $(wildcard tests/kernel/timing/*.c)))
 
 $(patsubst %.c,build/kernel-objs/%.o,$(wildcard tests/kernel/timing/*.c)): tests/kernel/timing/fixture.h
+# The same kernel with timer_arm in the other fetch slot, for the Timer 1 edge counts.
+$(eval $(call kernel_image,kernel-timing-upper-test,$(patsubst kernel/timing/timer.c, \
+                            tests/kernel/timing_upper/timer.c,$(KERNEL_CORE_SOURCES)) \
+                            $(wildcard tests/kernel/timing/*.c)))
+build/kernel-objs/tests/kernel/timing_upper/timer.o: kernel/timing/timer.c
 $(eval $(call kernel_image,kernel-console-bench,$(KERNEL_CORE_SOURCES) tests/kernel/console_bench.c))
 $(eval $(call kernel_image,kernel-selfhost,$(KERNEL_CORE_SOURCES) kernel/test/selfhost_main.c))
 $(eval $(call kernel_image,kernel-panic,$(KERNEL_CORE_SOURCES) tests/integration/kernel/panic_main.c))
@@ -1166,7 +1171,7 @@ build/kernel-profile-task.o: tests/integration/kernel/profile-task.HC $(KERNEL_H
 build/kernel-profile-task: build/kernel-profile-task.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ build/kernel-profile-task.o
 
-test-kernel-timing: build/kernel-timing-test.c32n build/libcons32.a $(MACHINE_SOURCES) \
+test-kernel-timing: build/kernel-timing-test.c32n build/kernel-timing-upper-test.c32n build/libcons32.a $(MACHINE_SOURCES) \
                     build/memory-demo.c32u build/pairs-demo.c32n
 	$(ODIN) test tests/timing $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/timing-test
 

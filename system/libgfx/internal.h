@@ -14,6 +14,7 @@
 #define GFX_ATLAS_BYTES 32768u
 #define GFX_ATLAS_AREA (GFX_ATLAS_BYTES * 2u)
 #define GFX_SCRATCH_BYTES 262144u
+#define GFX_BAND_EDGES 32768u /* the longest Blitter command LIBGFX issues (ADR 0030 §6) */
 
 typedef struct {
     int32_t left;
@@ -146,6 +147,7 @@ Cons32DeviceStatus gfx_access(void);
 Cons32DeviceStatus gfx_idle(void);
 void gfx_job_begin(uint32_t kind);
 Cons32DeviceStatus gfx_run(const uint8_t *bytes, uint32_t *result);
+void gfx_wait(uint32_t wait);
 #if __CONS32_PROFILE__
 Cons32DeviceStatus gfx_copy_bytes(volatile uint8_t *target, const uint8_t *source, uint32_t length);
 Cons32DeviceStatus gfx_write_word(volatile uint32_t *target, uint32_t value);
@@ -199,6 +201,8 @@ uint32_t gfx_pixel_address(int32_t x, int32_t y);
 void gfx_span(uint32_t address, uint32_t width, uint32_t color);
 Cons32DeviceStatus gfx_fill_batch(void);
 Cons32DeviceStatus gfx_blit_step(void);
+uint32_t gfx_band_rows(uint32_t width, uint32_t remaining, uint32_t operands);
+Cons32DeviceStatus gfx_band_done(uint32_t width, uint32_t height, uint32_t operands);
 Cons32DeviceStatus gfx_upload_step(const uint8_t *slice);
 uint32_t gfx_upload_length(void);
 uint32_t gfx_upload_offset(void);

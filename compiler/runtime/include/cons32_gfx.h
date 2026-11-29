@@ -102,6 +102,20 @@ typedef struct {
     uint32_t key;
 } Cons32GfxComposition;
 
+/* The glyph plane (spec/abi/libgfx-v1.md#glyph-plane). Cell 0 is 8 × 16, 1 is 8 × 8 and 2 is
+ * 16 × 16. The font base is in glyphs, and the origin is where cell (0, 0) is drawn. */
+#define CONS32_GFX_GLYPH_8X16 0u
+#define CONS32_GFX_GLYPH_8X8 1u
+#define CONS32_GFX_GLYPH_16X16 2u
+
+typedef struct {
+    uint32_t enabled;
+    uint32_t cell;
+    uint32_t font;
+    int32_t origin_x;
+    int32_t origin_y;
+} Cons32GfxGlyphs;
+
 Cons32DeviceStatus gfx_open(uint32_t mode, uint32_t flags);
 Cons32DeviceStatus gfx_close(void);
 Cons32DeviceStatus gfx_present(uint32_t *fence);
@@ -155,6 +169,11 @@ Cons32DeviceStatus gfx_blit_key(const Cons32GfxBlit *request);
 Cons32DeviceStatus gfx_text(int32_t x, int32_t y, const uint8_t *glyphs, uint32_t length,
                             uint32_t color, uint32_t background);
 Cons32DeviceStatus gfx_font_reload(void);
+
+Cons32DeviceStatus gfx_glyphs(const Cons32GfxGlyphs *config);
+Cons32DeviceStatus gfx_glyph_cells(uint32_t x, uint32_t y, const uint32_t *cells, uint32_t count);
+Cons32DeviceStatus gfx_glyph_load(uint32_t first, const uint8_t *bits, uint32_t bytes);
+uint32_t gfx_glyph_cell(uint32_t glyph, uint32_t fg, uint32_t bg, uint32_t transparent);
 
 Cons32DeviceStatus gfx_damage_add(const Cons32GfxRect *area);
 Cons32DeviceStatus gfx_damage_read(Cons32GfxRect *areas, uint32_t capacity, uint32_t *count,

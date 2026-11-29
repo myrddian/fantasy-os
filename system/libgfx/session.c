@@ -20,6 +20,7 @@ static void restore_controls(void)
     *CONS32_PRESENT_CLIP_ORIGIN = gfx_state.saved.clip_origin;
     *CONS32_PRESENT_CLIP_SIZE = gfx_state.saved.clip_size;
     *CONS32_PRESENT_KEY = gfx_state.saved.key;
+    *CONS32_GLYPH_CONTROL = 0;
     *CONS32_VIDEO_RASTER = gfx_state.saved.raster;
     *CONS32_MODE = gfx_state.saved.mode;
 }
@@ -94,6 +95,7 @@ static Cons32DeviceStatus open_step(void)
         *CONS32_VIDEO_RASTER = gfx_state.raster;
         *CONS32_MODE = gfx_state.mode;
         *CONS32_PRESENT_CONTROL = 0;
+        *CONS32_GLYPH_CONTROL = 0;
         *CONS32_RASTER_BUFFER_CONTROL = gfx_state.route;
         job->epoch = *CONS32_VIDEO_FRAME;
         job->phase = 1;

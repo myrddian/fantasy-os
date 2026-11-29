@@ -50,7 +50,7 @@ static void wait_for_band_device(uint32_t enabled)
     while ((*CONS32_BLIT_STATUS & CONS32_BLIT_BUSY) ||
            (*CONS32_VIDEO_STATUS & 3u) == GFX_RENDER_BUSY) {
         if (enabled != 0) {
-            TaskYield();
+            gfx_wait(gfx_blitter_busy() ? CONS32_GFX_WAIT_BLIT : CONS32_GFX_WAIT_RENDER);
         }
     }
 }
@@ -150,7 +150,7 @@ Cons32DeviceStatus gfx_buffered_bands(const Cons32GfxBand *bands, uint32_t count
         status = gfx_guard(false);
         gfx_irq_restore(enabled);
         if (status == CONS32_DEVICE_PENDING && enabled != 0) {
-            TaskYield();
+            gfx_wait(gfx_state.job.wait);
         }
     } while (status == CONS32_DEVICE_PENDING);
     return status;

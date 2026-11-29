@@ -139,6 +139,59 @@ records only during the call and admits one Blitter command at a time.
 Synchronous scalar fills guard each batch of at most 32 aligned words or 32 byte
 stores, while `gfx_step` keeps its smaller progress quantum.
 
+## Glyph plane
+
+The glyph plane of [peripherals v10](../devices/mmio-v10.md) draws a grid of cells over the
+1024 × 768 raster ([ADR 0030](../../docs/adr/0030-glyph-plane.md)). The calls are plain C over
+its registers, its 128 × 96 map and its 32 KiB of glyph RAM. Each requires an open session in
+`CONS32_GFX_BUFFERED_1024` or `CONS32_GFX_DIRECT_1024` and returns `CONS32_DEVICE_INVALID`
+without a session, in a 640 mode, while the session closes and for any argument outside the
+ranges below. A rejected call writes nothing. Neither memory is a Blitter operand, so the calls
+also work while a LIBGFX operation is admitted.
+
+| Call | Effect |
+| --- | --- |
+| `gfx_glyphs(const Cons32GfxGlyphs *config)` | Writes GLYPH_FONT, GLYPH_ORIGIN and GLYPH_CONTROL from an aligned five-word record |
+| `gfx_glyph_cells(x, y, const uint32_t *cells, count)` | Copies `count` cells into map row `y` from column `x` |
+| `gfx_glyph_load(first, const uint8_t *bits, bytes)` | Copies `bytes` bytes of glyph rows into glyph RAM from glyph `first` |
+| `gfx_glyph_cell(glyph, fg, bg, transparent)` | Returns a packed cell word |
+
+**`Cons32GfxGlyphs`** holds `enabled` (0 or 1), `cell` (0 for 8 × 16, 1 for 8 × 8, 2 for 16 × 16,
+also named `CONS32_GFX_GLYPH_8X16`, `_8X8` and `_16X16`), `font` (0 to 4,095 glyphs) and signed
+`origin_x` and `origin_y` (−32768 to 32767). Like every glyph register, the values take effect at
+the next vertical blank.
+
+**Cells.** `x` is 0 to 127, `y` is 0 to 95 and `x + count` is at most 128, so a run never leaves
+its row. `cells` is an aligned RAM buffer of `count` words; a count of 0 writes nothing. The copy
+uses checked 32-word native moves, the block path of
+[ADR 0029](../../docs/adr/0029-fast-block-operations.md). The library does not inspect the words:
+callers keep reserved bits 31:29 zero, as `gfx_glyph_cell` does.
+
+**`gfx_glyph_cell`** packs `glyph & FFF`, `fg & FF` in bits 19:12, `bg & FF` in bits 27:20 and bit
+28 when `transparent` is nonzero.
+
+**Glyph RAM.** `first` counts glyphs of the cell size that GLYPH_CONTROL holds, 16, 8 or 32 bytes
+each, as GLYPH_FONT does. `first × size + bytes` is at most 32,768, so a load never wraps, and
+`bits` is a RAM buffer of `bytes` bytes at any alignment. Set the cell size with `gfx_glyphs`
+before loading glyphs for it.
+
+**Sessions.** `gfx_open` and `gfx_close` write 0 to GLYPH_CONTROL, so a session starts and ends
+with the plane disabled. The map and glyph RAM keep their contents. When a graphics owner ends
+without closing, the [kernel v6](kernel-v6.md#graphics-task-end) disables the plane.
+
+## Blitter bands and BlitWait
+
+LIBGFX splits every Blitter copy, keyed copy and fill it issues into bands of whole rows. Each
+band's BLIT_EDGES, `32 + 8 × H + 2 × T` by [peripherals v5](../devices/mmio-v5.md#admission-and-timing),
+is at most 32,768 edges, about 2 ms, which bounds the interrupt delay that a CPU access waiting on
+a Blitter lock can cause ([ADR 0030 §6](../../docs/adr/0030-glyph-plane.md#6-blitter-signalling)).
+The band height assumes `ceil((1 + W) / 2)` transfers per operand and row, so a full-width copy
+band is 15 rows and a full-width fill band 31 rows. A copy within one surface whose destination
+lies below its source runs its bands from the bottom up, so the result keeps pre-copy values.
+In the step interface each band is one step that admits one command, and a cancelled operation
+ends after its admitted band. The synchronous calls sleep in `BlitWait` between bands and while
+the Blitter is busy, instead of yielding in a loop.
+
 ## Progress and damage
 
 Long operations have synchronous calls and corresponding `*_begin` calls. A begin
@@ -159,7 +212,8 @@ progress between calls. It borrows input only within the current step. Each step
 touches at most 32 CPU pixels or input bytes per transfer batch, or submits a single
 Blitter command. A line batch advances at most 16 Bresenham points. Hardware completions and frame waits leave the task free to yield.
 The v5.0 synchronous wrapper yields between waits when interrupts are enabled.
-On the v5.1 profile it uses the kernel's `WaitFrame()` for frame hints. The step interface
+On the v5.1 profile it uses the kernel's `WaitFrame()` for frame hints and, from
+[kernel v6](kernel-v6.md), `BlitWait()` for Blitter hints. The step interface
 still returns hints to its caller, so a logical Lisp worker can wait without blocking the world.
 Cancel can
 discard unissued work immediately. An admitted blit or flip completes under its adopted
@@ -184,6 +238,10 @@ scene publication and Copper latch boundaries, malformed drafts and affine arith
 and masked-batch edge measurements. In the v5.0 kernel fixture, sampled scalar fill,
 line, copy, upload and atlas expansion calls take 3559, 8969, 9905, 4123 and 8334
 guest edges respectively. These samples include guest call overhead.
+The same target runs `tests/integration/graphics/glyphs.c`, which checks the glyph calls and their
+rejections, banded fills and overlapping full-page copies, `BlitWait` after an admitted band and
+the timer advancing during a full-page copy, then reads the cells through MCP `glyph_read` before
+and after the kernel's task-end restore.
 `make test-libgfx-video` links a HolyC32 caller to the same library, compares the full
 monitor and SDL frames and checks five literal pixels after publication at blank 100.
 `make test-gfx-demos` compares the direct kernel guest to the raw indexed desktop

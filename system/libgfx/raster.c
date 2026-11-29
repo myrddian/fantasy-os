@@ -119,28 +119,21 @@ static uint32_t raster_span(GfxJob *job)
     return width;
 }
 
-static Cons32DeviceStatus fill_done(GfxJob *job)
-{
-    Cons32DeviceStatus status = gfx_guard(false);
-    if (status == CONS32_DEVICE_OK) {
-        job->admitted = false;
-    }
-    return status;
-}
-
 Cons32DeviceStatus gfx_fill_batch(void)
 {
     GfxJob *job = &gfx_state.job;
-    if (job->admitted) {
-        return fill_done(job);
-    }
-
     uint32_t width = (uint32_t)(job->bounds.right - job->bounds.left);
     uint32_t height = (uint32_t)(job->bounds.bottom - job->bounds.top);
+    if (job->admitted) {
+        return gfx_band_done(width, height, 1u);
+    }
+
     if (gfx_state.route && width * height >= GFX_BLIT_FILL_THRESHOLD) {
+        uint32_t rows = gfx_band_rows(width, height - job->row, 1u);
         GfxSurface surface = gfx_raster_surface();
-        GfxOperand destination = gfx_operand(&surface, job->bounds.left, job->bounds.top);
-        return gfx_issue_blit(CONS32_BLIT_FILL, NULL, &destination, CONS32_PACK_XY(width, height),
+        GfxOperand destination = gfx_operand(&surface, job->bounds.left,
+                                             job->bounds.top + (int32_t)job->row);
+        return gfx_issue_blit(CONS32_BLIT_FILL, NULL, &destination, CONS32_PACK_XY(width, rows),
                               job->color);
     }
 

@@ -28,7 +28,7 @@ static Cons32DeviceStatus fill_scalar(const GfxBox *bounds, uint32_t color)
             }
             gfx_irq_restore(enabled);
             if (status == CONS32_DEVICE_PENDING && enabled != 0) {
-                TaskYield();
+                gfx_wait(gfx_state.job.wait);
             }
             if (status < 0) {
                 return status;
@@ -42,31 +42,47 @@ static Cons32DeviceStatus fill_scalar(const GfxBox *bounds, uint32_t color)
     return CONS32_DEVICE_OK;
 }
 
-static Cons32DeviceStatus fill_buffered(const GfxBox *bounds, uint32_t color)
+/* Starts one fill band, waiting while the Blitter or renderer is busy. */
+static Cons32DeviceStatus start_band(int32_t left, int32_t top, uint32_t width, uint32_t rows,
+                                     uint32_t color)
 {
     GfxSurface surface = gfx_raster_surface();
-    GfxOperand destination = gfx_operand(&surface, bounds->left, bounds->top);
-    uint32_t size = CONS32_PACK_XY(bounds->right - bounds->left, bounds->bottom - bounds->top);
+    GfxOperand destination = gfx_operand(&surface, left, top);
     Cons32DeviceStatus status;
     do {
         uint32_t enabled = gfx_irq_save();
-        status = gfx_start_blit(CONS32_BLIT_FILL, NULL, &destination, size, color);
+        status = gfx_start_blit(CONS32_BLIT_FILL, NULL, &destination, CONS32_PACK_XY(width, rows),
+                                color);
         gfx_irq_restore(enabled);
         if (status == CONS32_DEVICE_PENDING && enabled != 0) {
-            TaskYield();
+            gfx_wait(gfx_state.job.wait);
         }
     } while (status == CONS32_DEVICE_PENDING);
+    return status;
+}
 
-    if (status == CONS32_DEVICE_OK) {
-        do {
-            uint32_t enabled = gfx_irq_save();
-            status = gfx_guard(false);
-            gfx_irq_restore(enabled);
-            if (status == CONS32_DEVICE_PENDING && enabled != 0) {
-                TaskYield();
-            }
-        } while (status == CONS32_DEVICE_PENDING);
+/* Bands of at most GFX_BAND_EDGES, each started once the previous one retires. */
+static Cons32DeviceStatus fill_buffered(const GfxBox *bounds, uint32_t color)
+{
+    uint32_t width = (uint32_t)(bounds->right - bounds->left);
+    Cons32DeviceStatus status = CONS32_DEVICE_OK;
+    for (int32_t top = bounds->top; top < bounds->bottom && status == CONS32_DEVICE_OK;) {
+        uint32_t rows = gfx_band_rows(width, (uint32_t)(bounds->bottom - top), 1u);
+        status = start_band(bounds->left, top, width, rows, color);
+        top += (int32_t)rows;
     }
+
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
+    do {
+        uint32_t enabled = gfx_irq_save();
+        status = gfx_guard(false);
+        gfx_irq_restore(enabled);
+        if (status == CONS32_DEVICE_PENDING && enabled != 0) {
+            gfx_wait(gfx_state.job.wait);
+        }
+    } while (status == CONS32_DEVICE_PENDING);
     return status;
 }
 

@@ -126,9 +126,22 @@ bucket_edges :: proc(histogram: Run_Histogram, low, high: int) -> (edges: u64) {
 	return
 }
 
+// Back-to-back transactions of size edges that fit inside the runs without crossing one, and
+// how many of them are in runs longer than RUN_EXACT. Those come from the runs' total, less
+// than one slot too many per run.
+@(private)
+run_slots :: proc(histogram: Run_Histogram, size: int) -> (slots, long: u64) {
+	long = histogram.long / u64(size)
+	slots = long
+	for length in size ..= RUN_EXACT {
+		slots += u64(length / size) * histogram.runs[length]
+	}
+	return
+}
+
 // The share of free edges in runs of 1, 2, 3, 4-7, 8-15, 16-64 and longer, the edges in runs of
-// 3 or more as a share of all edges, the median run, the longest and the 3-edge slots. The slots
-// of runs longer than RUN_EXACT come from their total, less than one slot too many per run.
+// 3 or more as a share of all edges, the median run, the longest, and the 3-edge and 2-edge
+// slots with the 3-edge slots that lie in runs longer than RUN_EXACT.
 run_text :: proc(histogram: Run_Histogram, total: u64) -> string {
 	free := bucket_edges(histogram, 1, RUN_EXACT + 1)
 	spans := [?][2]int {
@@ -152,16 +165,14 @@ run_text :: proc(histogram: Run_Histogram, total: u64) -> string {
 	}
 	RUN_FORMAT ::
 		"%d runs, median %d, longest %d | 1:%.1f%% 2:%.1f%% 3:%.1f%% 4-7:%.1f%% 8-15:%.1f%% " +
-		"16-64:%.1f%% >64:%.1f%% | runs>=3 hold %.2f%% of all edges | %d 3-edge slots"
-	// Back-to-back 3-edge device transactions that fit inside the runs, without crossing one.
-	slots := histogram.long / 3
-	for length in 3 ..= RUN_EXACT {
-		slots += u64(length / 3) * histogram.runs[length]
-	}
+		"16-64:%.1f%% >64:%.1f%% | runs>=3 hold %.2f%% of all edges | %d 3-edge slots " +
+		"(%d in runs >64) | %d 2-edge slots"
+	three, three_long := run_slots(histogram, 3)
+	two, _ := run_slots(histogram, 2)
 	return fmt.tprintf(
 		RUN_FORMAT,
 		runs, median, histogram.longest, shares[0], shares[1], shares[2], shares[3], shares[4], shares[5],
-		shares[6], percent(bucket_edges(histogram, 3, RUN_EXACT + 1), total), slots,
+		shares[6], percent(bucket_edges(histogram, 3, RUN_EXACT + 1), total), three, three_long, two,
 	)
 }
 

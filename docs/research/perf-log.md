@@ -222,7 +222,7 @@ Host-only counters of the edges the CPU leaves the main bus free (ABI v18, rulin
 | --- | --- | ---: | ---: | ---: | ---: |
 | Robo-Soccer duel | `test-emulator-performance` | 25.07 % | 7.78 % | 17.30 % | 13.28 % |
 | 1024 × 768 panel | `test-emulator-performance` | 24.39 % | 8.00 % | 16.39 % | 11.63 % |
-| Lisp REPL, `dotimes` 300 building a list | `bench-blocks` | 21.56 % | 7.25 % | 14.30 % | 9.57 % |
+| Lisp REPL path, one `dotimes` form (mostly fixed REPL cost) | `bench-blocks` | 21.56 % | 7.25 % | 14.30 % | 9.57 % |
 | Native ALU loop, cached stack | `bench-blocks` | 15.63 % | 15.62 % | 0.00 % | 0.00 % |
 | MOVEW 4,096, RAM | `bench-blocks` | 34.26 % | 0.34 % | 33.93 % | 13.35 % |
 | MOVEW 4,096, draw page | `bench-blocks` | 46.37 % | 0.28 % | 46.09 % | 12.25 % |

@@ -83,6 +83,7 @@ uint32_t cons32_machine_run(void *state, uint8_t *ram, const uint8_t *rom, uint3
         if (event == CONS32_IDLE) {
             break;
         }
+        /* The sequence of bus_idle_edge (hardware/cpu/bus_idle.h), with bus sampled above. */
         bus_idle_count(cpu, bus.command != CONS32_BUS_IDLE);
         elapsed++;
         retired_count += event == CONS32_RETIRED;

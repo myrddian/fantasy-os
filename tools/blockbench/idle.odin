@@ -87,7 +87,7 @@ report_repl_idle :: proc(kernel_path, disk_path: string) {
 		}
 		if lisp_screen_has(&system, REPL_RESULT) {
 			machine.close_idle_trace(&trace)
-			machine.print_idle_trace("Lisp REPL list loop", trace)
+			machine.print_idle_trace("Lisp REPL path", trace)
 			return
 		}
 	}

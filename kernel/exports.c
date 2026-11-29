@@ -82,6 +82,11 @@ const KExport kernel_exports[] = {
     { "DiskFree", &DiskFree },
     { "ConResize", &ConResize },
     { "ConCursor", &ConCursor },
+    { "ConCreatePixels", &ConCreatePixels },
+    { "ConSurface", &ConSurface },
+    { "ConDamage", &ConDamage },
+    { "ConDamageTake", &ConDamageTake },
+    { "PaletteSet", &PaletteSet },
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

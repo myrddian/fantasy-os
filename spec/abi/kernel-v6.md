@@ -144,6 +144,63 @@ The kernel queues two event types of its own on a console, beside the
   events, so a program that never reads events keeps working, clipped to its pane.
 - `ConPush` refuses both types with -4: only the kernel sends them.
 
+## Pixel consoles
+
+| Call | Result |
+| --- | --- |
+| `I32 ConCreatePixels(I32 w, I32 h)` | A new pixel console with a zeroed w × h surface, owned by the caller; its id, -4 or -3 |
+| `I32 ConSurface(I32 id, U8 **pixels, I32 *w, I32 *h)` | Stores the surface's address at pixels and its size at w and h; 0, -4 or -1 |
+| `I32 ConDamage(I32 id, I32 x, I32 y, I32 w, I32 h)` | Merges a changed rectangle into the console's damage box; 0, -4 or -1 |
+| `I32 ConDamageTake(I32 id, I32 *rect)` | Stores the box as x, y, w, h at rect and clears it; 1, 0 with no damage, -4 or -1 |
+
+- **What a pixel console is.** A console of [kernel v5](kernel-v5.md#virtual-consoles), with its
+  80 × 30 grid, input queue, foreground and inheritance, plus a surface of w × h bytes, one
+  palette index per pixel, row-major with a stride of w. Text a program prints there goes to the
+  grid, which `ConCells`, `ConCursor` and MCP still read, and which `ConShow` shows in text mode.
+- **Sizes.** w is a multiple of 4 from 4 to 1024 and h is 1 to 768, else -4: 254, 1028 and a
+  height of 769 are refused. `ConResize` of a pixel console returns -4.
+- **Memory.** The surface is a pool run of its own, ⌈w × h / 4096⌉ pages, beside the grid's run:
+  256 × 192 takes 12 pages and 1024 × 768 takes 192. `ConCreatePixels` returns -3, taking
+  nothing, when either run does not fit or all 64 consoles exist. Its surface is zeroed before
+  the call returns, 256 bytes at a time with interrupts off for each on its own.
+- **Who may use a surface.** `ConSurface` and `ConDamage` succeed for the console's owner and for
+  any task whose console it is, a task started on it after `ConChildren(id)` for one. Another
+  task gets -1. An id that names no console, a text console and the system console give -4, and
+  so does a pointer whose word is not in RAM. A NULL pointer gets nothing.
+- **Damage.** Each console has one damage box, the union of the rectangles `ConDamage` marked
+  since the last take. A rectangle is clipped to the surface first: it may start at a negative x
+  or y, and one that misses the surface marks nothing. A negative w or h gives -4. Each call that
+  marks something moves `ConChanged`. `ConDamage(id, 10, 10, 5, 5)` then
+  `ConDamage(id, 20, 0, 4, 4)` leave the box x 10, y 0, w 14, h 15.
+- **`ConDamageTake`** is the owner's alone; another task gets -1. It returns 1 and stores the box
+  in the four words at rect, or returns 0, storing nothing, when there is no damage. A rect whose
+  four words are not in RAM gives -4.
+- **Freeing a surface in use.** `ConFree`, or the owner's end, frees a pixel console as a text
+  console: its tasks move to the system console. Its surface, though, is given back only when
+  the last task that was on the console ends, so a task holding the surface pointer may keep
+  writing it and never writes into reused memory. `ConSurface` on the freed id gives -4, and
+  `MemInfo` counts the surface as used until then. A surface no task was on is given back at
+  once.
+- **The console record** gives a pixel console kind 2 and its surface's address and size in bytes
+  ([the console record](#the-console-record)); its width and height there are the grid's.
+- **Interrupts.** Each of the two pool runs is taken in a span of its own, which is
+  [`PagesAlloc`](kernel-v2.md#page-pool)'s scan, as for `ConCreate`. Making a 1,024 × 768
+  console takes about 11.8 million clocks, 0.74 s, nearly all of it zeroing, with interrupts on
+  between the steps ([perf log](../../docs/research/perf-log.md)).
+
+## PaletteSet
+
+| Call | Result |
+| --- | --- |
+| `I32 PaletteSet(I32 index, U32 rgb)` | Writes raster palette entry index, at `F0050000` + 4 × index, with rgb; 0, -4 or -1 |
+
+- Entries 16 to 255 are shared by every pane and any task may set them.
+- Entries 0 to 15 are the theme's: only the task that holds the
+  [graphics claim](kernel-v1.md#graphics-device-ownership) may set them, and any other gets -1.
+- An index outside 0 … 255 or an rgb above `FFFFFF` gives -4.
+- The write takes effect at once, as any raster palette write
+  ([peripherals v4](../devices/mmio-v4.md)). The graphics release does not restore the palette.
+
 ## DiskFree
 
 | Call | Result |
@@ -173,14 +230,14 @@ Each entry, by byte offset within it:
 
 | Offset | Field |
 | --- | --- |
-| 0 | kind: 0 free, 1 text, 2 pixel (reserved for pixel consoles) |
+| 0 | kind: 0 free, 1 text, 2 pixel ([pixel consoles](#pixel-consoles)) |
 | 4 | owner: the task that made it with `ConCreate`, FFFFFFFF for none (the system console) |
 | 8, 12 | width and height in cells |
 | 16 | grid address: width × height cells of a CP437 byte and an attribute byte, rows in ring order |
 | 20 | live address: three consecutive words in the kernel's console object, the ring top (the grid row that holds console row 0, [v5 grid](kernel-v5.md#virtual-consoles)), the cursor column and the cursor row |
 | 24 | change counter address: one word in the console object, the counter `ConChanged` gives |
 | 28 | shown: 1 for the console on the screen, else 0 |
-| 32, 36 | surface address and size in bytes, 0 for a text console |
+| 32, 36 | a pixel console's surface address and its size in bytes, w × h; 0 for a text console |
 | 40 | serial: which console made in this slot since boot, so a console freed and made again at the same id has another |
 | 44 | sequence |
 
@@ -193,9 +250,9 @@ Each entry, by byte offset within it:
   console's id is cleared. A host that finds a sequence odd stopped the machine inside such a
   change, so the entry and the live fields may disagree: it refuses the record and runs a few
   clocks before reading again. MCP's console tools give a tool error then.
-- **When it is written.** When a console is made ready or freed, when the shown console changes
-  and when `ConResize` swaps: the fields that change rarely. Nothing is written as a console is
-  printed on.
+- **When it is written.** When a console is made ready, its surface included, or freed, when the
+  shown console changes and when `ConResize` swaps: the fields that change rarely. Nothing is
+  written as a console is printed on.
 - **The live fields.** The ring top, the cursor and the change counter move with every printed
   character, so the entry gives their addresses instead of their values. The console object does
   not move while the console exists, so the addresses hold until the entry is freed. The host
@@ -240,5 +297,6 @@ Each entry, by byte offset within it:
 ## Exports
 
 `BlitWait` follows `ConPointer`, the last of the [v5 exports](kernel-v5.md#exports), so no earlier
-shim moves. `DiskFree`, `ConResize` and `ConCursor` follow it, in that order. Their prototypes are
+shim moves. `DiskFree`, `ConResize` and `ConCursor` follow it, then `ConCreatePixels`,
+`ConSurface`, `ConDamage`, `ConDamageTake` and `PaletteSet`, in that order. Their prototypes are
 in `<kernel.h>`.

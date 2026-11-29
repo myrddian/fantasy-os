@@ -52,7 +52,17 @@ typedef struct VConsole {
     bool resizing;        /* a ConResize has paused the console's writers until its swap */
     uint32_t resizes;     /* the ConResize swaps it has seen, modulo 2^32 */
     uint32_t clear_steps; /* the steps of clears, which change cells before a clear counts */
+    /* A pixel console's surface (vcon_pixels.c): surface_w x surface_h bytes in a pool run of
+     * surface_pages, NULL for a text console. Its damage box (vcon_damage.c) holds left, top,
+     * right and bottom edges, and is empty while right is 0. */
+    uint8_t *surface;
+    int32_t surface_w;
+    int32_t surface_h;
+    uint32_t surface_pages;
+    int32_t damage[4];
 } VConsole;
+
+#define vcon_is_pixels(c) ((c)->surface != NULL)
 
 #define VCON_NO_OWNER (-1)
 
@@ -94,14 +104,31 @@ VConsole *vcon_writer(void);
 extern void (*vcon_resize_hook)(VConsole *c, int32_t pass);
 extern void (*vcon_swap_hook)(VConsole *c);
 
-/* vcon_calls.c: the console calls, a console's run, and the consoles' part in a task's start and
- * end. */
+/* vcon_calls.c: the console calls, a console's run, freeing a console, and the consoles' part in a
+ * task's start and end. vcon_create.c: making a console. */
 uint32_t vcon_input_offset(int32_t width, int32_t height);
 uint32_t vcon_pages(int32_t width, int32_t height);
 int32_t vcon_changeable(int32_t id, VConsole **out);
+void vcon_free(VConsole *c);
+int32_t vcon_create(int32_t w, int32_t h, int32_t surface_w, int32_t surface_h);
 bool vcon_pushable(uint32_t event);
 void vcon_task_start(Task *task, Task *starter);
 void vcon_task_end(Task *task);
+
+/* vcon_pixels.c: a pixel console's surface, which vcon_create gives a console when surface_w is
+ * not 0. vcon_surface_take takes its pool run, and vcon_surface_zero zeroes step's part of it, a
+ * step at a time. As vcon_free moves the console's tasks, vcon_surface_hold makes each a holder
+ * of the surface, and vcon_surface_release then frees it, or keeps it until the last holder ends;
+ * vcon_surface_task_end is an ending task's part. */
+#define VCON_SURFACE_MAX_W 1024
+#define VCON_SURFACE_MAX_H 768
+bool vcon_surface_take(VConsole *c, int32_t w, int32_t h);
+int32_t vcon_surface_steps(const VConsole *c);
+void vcon_surface_zero(VConsole *c, int32_t step);
+void vcon_surface_hold(VConsole *c, uint32_t i);
+void vcon_surface_release(VConsole *c);
+void vcon_surface_task_end(Task *task);
+int32_t vcon_drawable(int32_t id, bool owner_only, VConsole **out);
 
 /* vcon_screen.c: the presenter. vcon_settle is called without the lock. */
 void vcon_screen_init(void);

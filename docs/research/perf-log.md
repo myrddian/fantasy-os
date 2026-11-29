@@ -353,3 +353,29 @@ The resize swap and the free open the record entry before their first field writ
 | 4 (now) | 13,042 |
 
 Each push with its wake costs about 1,300 clocks with interrupts off. This happens only while the host sends through `console_send`, and a request of 16 now takes 4 ticks.
+
+## 2026-11-29: GUI G1, after Task 3 (branch gui-g1)
+
+Pixel consoles, damage and `PaletteSet`. The console write paths are unchanged. `ConCreate` now goes through `vcon_create`, shared with `ConCreatePixels`, and `ConFree` marks the holders of a pixel console's surface in the task loop it already makes. `bench-console` gains phase 11: a 1024 × 768 pixel console made and freed, 4 times. The bench was run on its own, before (981340e) and after.
+
+| Operation | Clocks/op, 981340e | Clocks/op, now | Masked max, 981340e | Masked max, now | Longest span is in |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Idle (handlers only) | 848,952 | 827,679 | 1,221 | 1,214 | — |
+| `cons32_putc`, no scroll | 677 | 684 | 1,642 | 1,640 | — |
+| `cons32_puts` of 40 chars | 9,452 | 9,668 | 6,675 | 8,055 | `vcon_write` |
+| Scroll (newline at bottom) | 67,529 | 64,645 | 5,796 | 5,727 | the repaint |
+| `Print` line, scrolls | 88,529 | 85,834 | 7,857 | 8,089 | `vcon_write` |
+| `ConPutAt` | 963 | 960 | 1,650 | 1,643 | — |
+| `ConClear` | 69,459 | 69,799 | 7,867 | 7,970 | `clear_row` |
+| `ConResize`, quiet console | 222,664 | 223,665 | 12,558 | 12,383 | `next_page`, `PagesAlloc`'s pool scan |
+| `ConResize`, printer running | 480,094 | 479,902 | 11,337 | 11,291 | `next_page` |
+| `ConResize` 128 × 64 ↔ 128 × 63, printer | 1,767,346 | 1,767,539 | 13,936 | 15,098 | `next_page` |
+| `ConCreatePixels` 1024 × 768 and `ConFree` | — | 11,782,325 | — | 16,654 | `vcon_free`'s task loop |
+
+- **The write paths.** No source on them changed. Scroll and `Print` moved 3–4 % down, the idle spin 2.5 % down and `cons32_puts` 2.3 % up: the image-layout drift seen in Tasks 1 and 2. The `cons32_puts` and `Print` masked maxima are spans that a tick ends inside `vcon_write`. They were 7,887 and 7,848 in a build of this task with a different layout, so their 8,055 and 8,089 are layout too, and both stay under 8,295.
+- **Making a 1024 × 768 pixel console** costs about 11.8 million clocks, 0.74 s at 16 MHz, almost all of it zeroing the 768 KiB surface with the kernel's scalar `memset`, about 13 clocks a byte. A 320 × 240 pane is about 1.1 million, 70 ms. The zeroing runs 256 bytes per lock. Measured alone, by a temporary phase write around the zeroing that was not committed, its longest masked span was 4,909 clocks with 256-byte steps, 7,917 with 512 and 13,933 with 1,024. A word-wise or block-operation zero would cut the time by 4× or more, like the block path the kernel's `string.c` still lacks.
+- **The spans over 8,295 in phase 11.**
+  - `ConCreatePixels` takes its grid's run and its surface's run in two lock spans, each `PagesAlloc`'s pool scan: 13,147 at most, measured alone, in `next_page` (ruling G1-R3, Task 8).
+  - `ConFree` of the pixel console is 16,654. `ConFree` of an 80 × 30 text console, measured the same way, is 12,562 in the same loop: the free's pass over the 64 tasks, which predates this task. The pixel free adds about 4,000, not isolated further; the likely part is `PagesFree` of the 192-page surface, which checks and marks it a word at a time with two helper calls a word. A first form that marked the surface's holders in a second pass over the tasks cost 22,438. Both spans belong with Task 8's console-path spans.
+- **Boot.** Boot to the bench's first phase went from 32,154,895 to 33,624,042 clocks, 4.6 % more. The kernel object grew by about 6 KB, to 108,380 bytes for `kernel.o`, and the boot stage costs about 300 clocks per byte of object over the whole boot. The timing tests' boot bound of 8,192 runs of 4,096 clocks, 33.5 million, no longer covered the timing kernel's boot. `tests/timing/kernel_test.odin` now allows 16,384 runs. It is a bound for a hung boot, not a timing check.
+- **Emulator** (`make test-emulator-performance`), two runs: duel 34.03 and 32.19 MHz, panel 34.60 and 34.10 MHz. These are below the Task 2 figures (36.4–38.0 MHz), but the host was not quiet. Other sessions' `cons32-mcp` processes held five cores at 100 %, with a load average near 8. The emulator's code did not change in this task.

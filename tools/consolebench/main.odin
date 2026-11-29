@@ -17,7 +17,7 @@ import "cons32:simulator/machine"
 
 PHASE_WORD :: 0x1100
 PASSED :: 0x600d
-PHASES :: 11
+PHASES :: 12
 CLOCKS_PER_MS :: 16_000
 EDGE_LIMIT :: u64(4_000_000_000)
 MASKED_SAMPLE :: 3000 // clocks into a masked span at which its NPC is sampled, past kernel_lock
@@ -44,6 +44,7 @@ phases := [PHASES]Phase {
 	{"ConResize, quiet console", 20, 0, 0, 0},
 	{"ConResize, printer running", 20, 0, 0, 0},
 	{"ConResize 128x64/63, printer", 20, 0, 0, 0},
+	{"ConCreatePixels 1024x768+free", 4, 0, 0, 0},
 }
 
 main :: proc() {

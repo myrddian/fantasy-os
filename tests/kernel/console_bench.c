@@ -11,7 +11,8 @@
  * only on a kernel that exports ConResize (kernel-v6.md): 128 x 64 to 80 x 30 and back on a quiet
  * console, then the same while a task prints on it a character per call, whose own spans with
  * interrupts off are short, so the phase's longest span is the resize's, then 128 x 64 to
- * 128 x 63 and back with the printer, the longest pass of the widest rows. */
+ * 128 x 63 and back with the printer, the longest pass of the widest rows. A kernel that exports
+ * ConCreatePixels also makes and frees the largest pixel console. */
 
 #define PHASE ((volatile uint32_t *)0x1100u)
 #define PASSED 0x600Du
@@ -24,6 +25,7 @@
 #define CLEAR_COUNT 10
 #define IDLE_SPINS 20000
 #define RESIZE_COUNT 20 /* resizes in each resize phase */
+#define PIXELS_COUNT 4  /* 1024 x 768 pixel consoles made and freed */
 
 typedef void (*PutcFn)(int c);
 typedef void (*PutsFn)(const char *s);
@@ -32,6 +34,7 @@ typedef void (*GotoFn)(int32_t x, int32_t y);
 typedef void (*ClearFn)(void);
 typedef void (*PutAtFn)(int32_t x, int32_t y, uint8_t ch, uint8_t attr);
 typedef int32_t (*ResizeFn)(int32_t id, int32_t w, int32_t h);
+typedef int32_t (*CreatePixelsFn)(int32_t w, int32_t h);
 
 static const char LINE40[] = "The quick brown fox jumps over a lazy do";
 
@@ -178,6 +181,18 @@ static void bench_resize(ResizeFn resize_fn)
     ConFree(id);
 }
 
+/* The largest pixel console, made and freed: its two pool scans, and its 768 KiB surface zeroed a
+ * step at a time. */
+static void bench_pixels(CreatePixelsFn create_fn)
+{
+    uint32_t i;
+
+    phase(11);
+    for (i = 0; i < PIXELS_COUNT; i++) {
+        ConFree(create_fn(1024, 768));
+    }
+}
+
 void KernelMain(void)
 {
     PutcFn putc_fn = (PutcFn)export_named("cons32_putc");
@@ -207,6 +222,10 @@ void KernelMain(void)
     phase(0);
     if (export_if_any("ConResize") != NULL) {
         bench_resize((ResizeFn)export_if_any("ConResize"));
+    }
+    if (export_if_any("ConCreatePixels") != NULL) {
+        bench_pixels((CreatePixelsFn)export_if_any("ConCreatePixels"));
+        phase(0);
     }
     kernel_halt(PASSED);
 }

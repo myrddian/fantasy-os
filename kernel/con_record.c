@@ -41,7 +41,8 @@ void con_record_init(void)
     record.entry_bytes = sizeof(ConRecordEntry);
 }
 
-/* Copies console c, or nothing for a console that is not ready, into entry e. */
+/* Copies console c, or nothing for a console that is not ready, into entry e, with a pixel
+ * console's surface. */
 static void fill(volatile ConRecordEntry *e, VConsole *c)
 {
     if (c == NULL || !c->ready) {
@@ -55,7 +56,7 @@ static void fill(volatile ConRecordEntry *e, VConsole *c)
         e->shown = 0;
         e->serial = 0;
     } else {
-        e->kind = CON_KIND_TEXT;
+        e->kind = vcon_is_pixels(c) ? CON_KIND_PIXEL : CON_KIND_TEXT;
         e->owner = (uint32_t)c->owner;
         e->width = (uint32_t)c->width;
         e->height = (uint32_t)c->height;
@@ -67,6 +68,10 @@ static void fill(volatile ConRecordEntry *e, VConsole *c)
     }
     e->surface = 0;
     e->surface_bytes = 0;
+    if (c != NULL && c->ready && vcon_is_pixels(c)) {
+        e->surface = (uint32_t)c->surface;
+        e->surface_bytes = (uint32_t)(c->surface_w * c->surface_h);
+    }
 }
 
 /* Opens console id's entry: its sequence becomes odd, so a host that stops the machine before

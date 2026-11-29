@@ -245,6 +245,18 @@ uint32_t DiskFree(void);
 int32_t ConResize(int32_t id, int32_t w, int32_t h);
 int32_t ConCursor(int32_t id, int32_t *x, int32_t *y);
 
+/* Pixel consoles and the shared palette on kernel ABI v6 (spec/abi/kernel-v6.md#pixel-consoles).
+ * ConCreatePixels makes a console with a zeroed w x h surface of one byte per pixel, w a multiple
+ * of 4 up to 1024 and h up to 768. ConSurface gives it to the owner and the tasks on the console,
+ * ConDamage marks a changed rectangle there, and ConDamageTake, owner only, reads x, y, w, h into
+ * rect and clears the box, returning 1, or 0 with no damage. PaletteSet writes a raster palette
+ * entry: 16 to 255 for any task, 0 to 15 for the graphics owner. */
+int32_t ConCreatePixels(int32_t w, int32_t h);
+int32_t ConSurface(int32_t id, uint8_t **pixels, int32_t *w, int32_t *h);
+int32_t ConDamage(int32_t id, int32_t x, int32_t y, int32_t w, int32_t h);
+int32_t ConDamageTake(int32_t id, int32_t *rect);
+int32_t PaletteSet(int32_t index, uint32_t rgb);
+
 /* The session program that /SYS/BOOT.CFG names (spec/abi/kernel-v1.md#session). */
 const char *SessionPath(void);
 

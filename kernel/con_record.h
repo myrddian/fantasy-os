@@ -12,7 +12,7 @@
 #define CON_RECORD_EVENTS 16u
 #define CON_KIND_FREE 0u
 #define CON_KIND_TEXT 1u
-#define CON_KIND_PIXEL 2u
+#define CON_KIND_PIXEL 2u /* a pixel console, whose entry gives its surface */
 
 /* One console. The fields that change rarely are copied here as they change. The cursor, the
  * ring's top and the change counter move with every character, so the entry holds their

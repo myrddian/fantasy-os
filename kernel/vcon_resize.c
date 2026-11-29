@@ -97,6 +97,9 @@ static int32_t take_spare(int32_t id, Resize *r)
 
     kernel_lock();
     result = vcon_changeable(id, &c);
+    if (result == 0 && vcon_is_pixels(c)) {
+        result = KERR_INVALID; /* version 1 resizes no pixel console (ADR 0028 section 2) */
+    }
     if (result == 0) {
         c->spare = PagesAlloc(pages);
         c->spare_pages = pages;
@@ -253,9 +256,10 @@ static bool copy_and_swap(Resize *r)
 }
 
 /* Resizes console id, which the caller made, to w x h cells. Returns 0, -4 for the system
- * console, an id that names no console or a size out of range, -1 for another task's console,
- * -3, changing nothing, when the pool has no run for the new grid and its input, or -6, changing
- * nothing, when writes to the console it cannot pause kept every pass from its swap. */
+ * console, a pixel console, an id that names no console or a size out of range, -1 for another
+ * task's console, -3, changing nothing, when the pool has no run for the new grid and its input,
+ * or -6, changing nothing, when writes to the console it cannot pause kept every pass from its
+ * swap. */
 int32_t ConResize(int32_t id, int32_t w, int32_t h)
 {
     Resize r;

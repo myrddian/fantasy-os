@@ -43,6 +43,27 @@ int32_t GraphicsAcquire(void)
     return result;
 }
 
+/* Writes raster palette entry index, 0 to 255, with rgb, at most FFFFFF
+ * (spec/abi/kernel-v6.md#paletteset). Entries 16 to 255 are shared by every pane and any task
+ * may set them; 0 to 15 are the theme's, which only the graphics owner may set. Returns 0, -4 for
+ * an index or rgb out of range, or -1. */
+int32_t PaletteSet(int32_t index, uint32_t rgb)
+{
+    int32_t result = 0;
+
+    if (index < 0 || index > 255 || rgb > 0xFFFFFFu) {
+        return KERR_INVALID;
+    }
+    kernel_lock();
+    if (index < 16 && owner != sched_current()) {
+        result = KERR_NOT_FOUND;
+    } else {
+        CONS32_PALETTE[index] = rgb;
+    }
+    kernel_unlock();
+    return result;
+}
+
 /* The reset region table (peripherals v11): region 0 the 1024 × 768 identity, the rest off. */
 static void reset_regions(void)
 {

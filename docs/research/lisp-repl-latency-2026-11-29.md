@@ -121,7 +121,7 @@ The seed interpreter runs the same turn for 130–200k edges, so compiling the l
 
 ## Fix options
 
-Each saving was measured on the bench form, `(dotimes (i 3))` and the 3,000-turn form, with each change built in a throwaway worktree. None is on this branch.
+Each saving was measured on the bench form, `(dotimes (i 3))` and the 3,000-turn form, with each change built in a throwaway worktree. These experiments are not on the branch. Fixes 1 and 2 as later built are under "Fixes 1 and 2, as built".
 
 | Change | Bench, 300 turns | `(dotimes (i 3))` | 3,000 turns |
 | --- | ---: | ---: | ---: |
@@ -148,4 +148,98 @@ Fixes 1 and 2 are small, local changes. At 16 MHz the bench form takes 9.6 s tod
 
 - `make bench-native-profile` fails at its Lisp step on this host. The breakpoint at `lisp_print` is hit, but the script's jq check rejects the result. The first `jq` on PATH here is Anaconda's jq 1.6, which also breaks `make test` with a jq syntax error. With `/usr/bin` first on PATH, `make test` runs.
 - Builtin lookup by name, `find_builtin` with `lisp_named` (`primitives.c:114`), is 6 % of compile edges. Only 3,115 `lisp_named` calls are made, but each costs about 650 edges.
-- Boot to the first prompt was not measured here.
+- Boot to the first prompt is about 249M edges (15.6 s at 16 MHz), and neither fix changes it: 249.1M before, 249.3M after.
+
+## Fixes 1 and 2, as built
+
+The owner asked for fixes 1 and 2. They are two commits on this branch. Fix 1 did not keep its planned form, because allocation pacing cost heap headroom; the reason is under "Collector latency and headroom". Each fix was measured alone and with the other, with the same forms in the same order in one session, by the same scratch tool as above. Edge counts are exact to ±10k and do not depend on the host.
+
+| Form | Before | Fix 1 | Fix 2 | Both |
+| --- | ---: | ---: | ---: | ---: |
+| `(+ 1 2)` | 0.17M | 0.17M | 0.17M | 0.17M |
+| Bench form, 300 turns | 153.7M | 118.4M (−23 %) | 41.4M (−73 %) | 40.3M (−74 %) |
+| `(dotimes (i 3))` | 62.0M | 47.8M (−23 %) | 0.14M | 0.14M |
+| Bench form, 3,000 turns | 586M | 467M (−20 %) | 691M (+18 %) | 541M (−8 %) |
+| `(defun sq (x) (* x x))`, after the forms above | 16.9M | 14.9M | 19.3M | 18.0M |
+| `(sq 7)`, after the forms above | 0.23M | 0.21M | 0.22M | 0.21M |
+| `(defun sq (x) (* x x))`, first in a fresh session | 22.7M | 18.8M (−17 %) | 22.6M | 18.8M (−17 %) |
+| `(sq 7)` next | 0.24M | 0.21M | 0.24M | 0.21M |
+| `(dotimes (i 300) (sq i))` next | 113.4M | 85.0M (−25 %) | 44.1M (−61 %) | 33.3M (−71 %) |
+
+At 16 MHz the bench form now takes 2.5 s instead of 9.6 s, and a typed loop with a short body takes under 10 ms instead of 4 s. DEFUN is still compiled under fix 2, so it changes only with fix 1. Its in-session cost depends on where the collector's cycle stands when it starts, so the fresh-session rows are the fair comparison. Long loops typed at the REPL are now interpreted. With both fixes they are 8 % faster than before, but 16 % slower than fix 1 alone, which compiles them.
+
+### Fix 1: the dispatcher
+
+- **The quantum keeps running while a collection is pending.** It no longer stops after one frame step (`quantum`, `system/lisp/process.c`). The collector still takes exactly one slice after every frame step while a cycle is pending, as before, but takes it inside the quantum (`lisp_gc_safe_point`, `gc.c`). So only the dispatcher round around each step is saved: the scheduler, the process switch, `release_arena` and module reaping. The poll after the quantum takes the slice for its last step.
+- **Waiting processes are scanned only when one exists.** The scan moves to `lisp_wake_waiters` (`process_wait.c`). A quantum that leaves its process waiting sets a flag, and the scan clears the flag once nothing waits. `TimeMs` and `TimeEdges` are each read at most once a scan, and only if a process waits on them.
+- **A sweep step frees every white pair in one bitmap word**, at most 32 short frees, instead of one pair. Header objects are still freed one per step.
+
+### Collector latency and headroom
+
+The slice quota stays at 2 root or mark steps, or 1 sweep step, so the ADR 0018 bound of 16,000 edges a slice is checked by the existing fixtures. `make test-lisp-runtime` runs LISPGC and LISPGCEDGE, and prints their maximum measured slices:
+
+| Measure | Before | Fix 1 | Both |
+| --- | ---: | ---: | ---: |
+| Largest slice | 7,349 | 7,388 | 7,341 |
+| Root, mark and sweep slices | 3,086 / 3,217 / 7,349 | 3,065 / 3,240 / 7,388 | 3,092 / 3,217 / 7,341 |
+| Largest barrier | 1,359 | 1,337 | 1,362 |
+| Dense root and mark slices | 3,719 / 4,716 | 3,713 / 4,710 | 3,713 / 4,711 |
+| Peer task, missed frames | 0 | 0 | 0 |
+
+The units are edges. All rows stay far inside 16,000.
+
+Pacing by allocation debt was built first and rejected. The quantum stopped for the collector only when allocation since the last slice owed a slice, with several allowances tried, and with a rate set from the last cycle's work and the free pairs. Each version saved 32–35 % on the bench form, against 23 % for the shipped fix 1. But the collector's live world, mostly the compiler module, takes 17,000–34,000 mark steps a cycle, and fewer slices let allocation outrun it.
+
+Headroom was tested with `run lisp --pair-pages 32` (16,384 pair slots) and `(dotimes (i 6000) (setq *n* (+ i (length (list i i i i)))))`, which conses about 17 pairs of garbage a turn when compiled (8,704 in 500 turns):
+
+| Build | Result |
+| --- | --- |
+| Before | storage-condition at turn 5,529 |
+| Every allocation-paced version | storage-condition after 1,084–1,197 turns |
+| Fix 1 as built | all 6,000 turns |
+| Both fixes | all 6,000 turns |
+| Fix 2 alone | no storage-condition within 2,000M edges |
+
+Fix 1 as built does better than before because of the word sweep. Allocation pacing would need a cheaper mark of the long-lived compiler world, for example by excluding immutable module constants, before it can be safe. Option B, the larger debt limit, was not taken.
+
+### Fix 2: the REPL policy
+
+The policy is in `stand_in_loop` (`system/lisp/eval.c`). A DOTIMES or DOLIST that the evaluator meets in a native world is run by the interpreter's FRAME_LOOP when nothing in the form needs the compiler. Otherwise it is compiled, as before. A form needs the compiler if any symbol anywhere in it, data included, is one of:
+
+- syntax without an interpreter frame: BLOCK, RETURN, RETURN-FROM, GO, TAGBODY, FLET, LABELS, CATCH, THROW, UNWIND-PROTECT, LOOP, LAMBDA, FUNCTION, DEFUN, DEFMACRO or backquote;
+- DECLARE;
+- a macro that the interpreter would expand.
+
+A form larger than 512 conses, or nested deeper than 32, is compiled too. The interpreter runs its own frame forms, such as WHEN, without expanding their macro definitions, so those do not force a compile. DEFUN, LAMBDA and named functions are always compiled.
+
+Of the two policies offered, "compile only on an explicit request" was taken, because it is the simpler one. The explicit requests are DEFUN, LAMBDA and `:compile`. "Compile after it runs long" would need a turn counter in the loop frame and a way to hand a half-run loop to compiled code. The cost of the choice is in the table: a long typed loop is interpreted.
+
+The stand-in reports what the compiled loop reports:
+
+- **Bad count.** The compiled loop meets a non-fixnum count in its first `(< index count)`, so the stand-in signals `type-error: expected a fixnum`, not the seed interpreter's `DOTIMES requires a fixnum`.
+- **All values.** It returns every value of the result form, so `(multiple-value-list (dotimes (i 2 (values 1 2))))` is still `(1 2)`.
+
+The seed REPL and `%DOTIMES` are unchanged.
+
+**Behaviour.** 62 REPL inputs were run against the old and the new image and compared line for line. They cover:
+
+- results, result forms and the loop variable at the end;
+- negative counts, a count with a side effect, and nested loops;
+- special loop variables and their restoration;
+- RETURN and RETURN-FROM NIL, closures, DECLARE, PUSH and a user macro;
+- bad counts and improper lists;
+- errors in the body with USE-VALUE and ABORT, including a restart that continues the loop;
+- HANDLER-CASE, multiple values, DEFUN and calls.
+
+Values, printed output, error text and restarts are identical. The one visible change is the debugger's "Logical frames" list for an error inside a stand-in loop. It shows the interpreter's EVAL frames, for example `#1 APPLY CAR`, `#2 EVAL`, where it showed `NATIVE entry`, `APPLY %CONTROL-BLOCK` frames before. The new `make test-lisp-repl-loops`, part of `make test`, checks the main cases against the old results, and checks that the stand-in really runs.
+
+### Emulator performance
+
+`make test-emulator-performance` was run alone, alternating the old and the new tree, twice each. Its workloads run no Lisp. The guest work is identical: 84 scenes in 120 vblanks, and the same idle shares to the hundredth. The host-speed differences are run-to-run noise.
+
+| Run | Duel MHz | Duel p99 | Panel MHz | Panel p99 |
+| --- | ---: | ---: | ---: | ---: |
+| Before, 1 | 34.18 | 8.63 ms | 36.22 | 7.80 ms |
+| After, 1 | 34.82 | 8.28 ms | 35.85 | 8.68 ms |
+| Before, 2 | 33.83 | 8.51 ms | 35.05 | 7.96 ms |
+| After, 2 | 35.25 | 8.00 ms | 36.66 | 7.57 ms |

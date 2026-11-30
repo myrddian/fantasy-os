@@ -3,7 +3,7 @@
 
 #define TASK_COUNT 64
 
-U8 *state_names[] = { "free", "ready", "running", "blocked", "sleeping" };
+U8 *state_names[] = { "free", "ready", "running", "blocked", "sleeping", "held" };
 U8 *priority_names[] = { "system", "interactive", "background" };
 
 // Where a bare name is looked up, in order.

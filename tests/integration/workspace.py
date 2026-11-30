@@ -230,7 +230,8 @@ def blank_disk(directory, mcp, kernel, disk):
     image = directory / "blank.img"
     disk_command(disk, image, "format")
     with Client(mcp, kernel, "--disk", image) as client:
-        client.tool("run_until", clocks=50_000_000)
+        # A run-length budget: boot reaches the message after about 14 M clocks, so about twice that.
+        client.tool("run_until", clocks=28_000_000)
         assert "error: no /BIN/SHELL" in client.screen()
         assert client.tool("fs.list", path="/WORK")["entries"] == []
         assert client.tool("fs.write", path="/WORK/FILE", contentBase64="YQ==")["checkpoint"] == "Saved"

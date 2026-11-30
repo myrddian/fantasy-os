@@ -62,6 +62,8 @@ enum {
 /* The records MCP reads (spec/abi/kernel-v2.md#records). */
 #define INFO_MAGIC_WORD 0x4B323343u /* "C32K" as little-endian bytes */
 #define TASK_CAPACITY 64u
+#define IDLE_ID 0   /* the idle task, which boot becomes */
+#define KERNEL_ID 1 /* the task boot spawns to run KernelMain */
 #define TASK_WAIT_NONE (-1)
 #if __CONS32_PROFILE__
 #define CRASH_RECORD_VERSION 2u
@@ -105,7 +107,8 @@ enum {
     INFO_CRASH_VERSION,
     INFO_WORKSPACE,
     INFO_FS_ACTIVE,
-    INFO_WORKSPACE_VERSION
+    INFO_WORKSPACE_VERSION,
+    INFO_CON_RECORD /* the console record (spec/abi/kernel-v6.md#the-console-record) */
 };
 
 /* One export: a name and the function its shim jumps to. */
@@ -155,7 +158,7 @@ typedef struct Task {
     uint32_t trap_guard_opcode;
     uint32_t trap_refusal_cause;
     KEdge alarm;
-    uint32_t frame_stamp;
+    uint32_t wake_value; /* while blocked in WaitFrame or SoundWait: what its wake returns */
 #endif
     uint8_t *load_file;     /* while the task is in TaskRun: the object, read into a pool run */
     uint32_t load_file_pages;
@@ -168,6 +171,9 @@ typedef struct Task {
     int32_t children;       /* the console ConChildren picked for the tasks it starts, 0 for its own */
     struct TaskPipe *pipe_input, *pipe_output;
     bool pipe_suspended;
+    struct GraphicsHold *hold; /* the screen-lending hold that holds it (task_hold.c), or NULL */
+    uint32_t held_state;       /* while held: the state it resumes in, ready, sleeping or blocked */
+    bool ending; /* set from the start of its end: a wake in a window of the end is dropped */
 } Task;
 
 /* What TaskRunWith gives a program task: its path, which becomes argv[0], and its arguments,
@@ -200,6 +206,10 @@ int32_t task_wait_timed(int32_t id, uint32_t timeout_ms, bool *timed_out);
 int32_t task_run_packed(const char *path, const char *args, uint32_t length);
 int32_t args_measure_packed(TaskArgs *out, const char *path, const char *args, uint32_t length);
 
+/* con_record.c: the console record's address, and its part in the timer tick. */
+uint32_t con_record_address(void);
+void con_record_tick(void);
+
 /* console.c: the console exports, which write the caller's console (vcon.h). */
 void console_palette_init(void);
 int console_print(const char *fmt, ...);
@@ -207,6 +217,7 @@ int console_vprint(const char *fmt, va_list ap);
 
 /* task.c: control blocks, spawn and exit. */
 extern KTaskEntry kernel_task_table[TASK_CAPACITY];
+extern uint32_t task_made; /* the count of tasks task_prepare has made, read under the lock */
 void task_init(void);
 int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int32_t priority,
                      uint32_t heap_pages, const TaskArgs *args, Task **out);
@@ -216,6 +227,8 @@ int32_t task_create(void (*start)(void), uint32_t entry, const char *name, int32
 int32_t task_spawn(void (*fn)(void), const char *name, int32_t priority, uint32_t heap_pages);
 Task *task_get(uint32_t id);
 void task_release(Task *task, int32_t code);
+void task_prepare_trapped(void);
+void task_prepare_reap(void);
 void task_end(Task *task, int32_t code);
 
 /* owner.c: the program that owns a task's page runs and ends it. */
@@ -231,6 +244,7 @@ uint32_t task_entry_of(uint32_t address);
 
 /* sched.c: the lock, task switches, the interrupt handler, yield and sleep. */
 void kernel_lock(void);
+uint32_t kernel_lock_depth(void);
 void kernel_unlock(void);
 void sched_init(Task *idle);
 void sched_start(void);
@@ -238,12 +252,17 @@ void sched_set_period(uint32_t edges);
 Task *sched_current(void);
 extern Task *sched_running; /* sched_current without the call, set from boot on */
 void sched_preempt(void);
+void kernel_window(void);
+void sched_restart(Task *task, void (*entry)(void));
+extern void (*kernel_window_hook)(void);
+extern void (*trap_line_hook)(void); /* trap.c: a test kernel's fault in the TRAP line */
 void Schedule(void);
 void sched_leave(void);
 bool sched_trap_recoverable(void);
 void sched_trap_reset(void);
 
-/* queue.c: the ready queues and the sleep list. */
+/* queue.c: the ready queues and the sleep list. A held task (task_hold.c) is on neither, and
+ * sched_ready only records that it would be ready. */
 void sched_ready(Task *task);
 void sched_remove(Task *task);
 Task *queue_first(void);
@@ -251,14 +270,26 @@ Task *queue_take(void);
 void queue_sleep(Task *task, uint32_t wake_tick);
 void queue_wake(uint32_t ticks);
 
+/* task_hold.c: the held state of a lent screen's borrower (spec/abi/kernel-v6.md#the-held-state). */
+void task_hold(Task *task, struct GraphicsHold *hold);
+void task_unhold(Task *task);
+bool task_blocked(const Task *task);
+
 /* input.c and input_queue.c: console input, a queue per console for its foreground task
  * (input.h). */
 void input_init(void);
 void input_interrupt(void);
+void input_interrupt_end(bool ticked);
+bool input_resume_open(void);
+extern bool input_paused;
+
 void input_set_home(int32_t id);
 void input_queue_put(uint32_t event);
 void sound_task_end(Task *task);
+bool sound_hold(Task *task);
+void sound_resume(Task *task);
 void graphics_task_end(Task *task);
+bool graphics_hold_worker(int32_t id); /* graphics_worker.c: the save task, which no kill ends */
 void input_task_end(Task *task);
 
 /* fs.c: the file system lock. An ending task gives it up, and a kill of its owner waits. It also
@@ -267,6 +298,7 @@ void input_task_end(Task *task);
 void fs_task_end(Task *task);
 bool fs_defer_kill(Task *task);
 bool fs_call_active(const Task *task);
+Task *fs_call_task(void);
 int32_t fs_check_buffer(const void *buf, uint32_t size);
 
 /* args.c: a program task's arguments, in a run of their own. */
@@ -284,6 +316,7 @@ extern uint32_t kernel_crash_record[CRASH_RECORD_WORDS];
 void trap_init(void);
 void KernelTrap(void);
 void trap_task_release(Task *task);
+void trap_line_release(const Task *task);
 #if __CONS32_PROFILE__
 bool trap_guard_device_matches(const Task *task, uint32_t address, uint32_t kind);
 #endif

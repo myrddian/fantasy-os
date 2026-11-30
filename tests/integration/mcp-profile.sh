@@ -43,7 +43,7 @@ REQUESTS
 "$native" asm "$dir/profile-pages.s32" > "$dir/profile-pages.c32n"
 
 "$1" "$dir/profile-pages.c32n" <<'REQUESTS' | jq -e -s '
-    length == 5 and all(.[]; tojson | length <= 8192) and
+    length == 5 and all(.[]; tojson | length <= 65536) and
     (.[3].result.structuredContent as $first | .[4].result.structuredContent as $last |
         ($first.opcodes | length) == 20 and $first.next_opcode == 42 and $last.next_opcode == 256 and
         ($first.opcodes + $last.opcodes | map(.opcode)) ==

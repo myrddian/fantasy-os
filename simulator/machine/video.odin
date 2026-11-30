@@ -10,6 +10,7 @@ MAX_RGB_BYTES :: 3 * cpu.HIRES_WIDTH * cpu.HIRES_HEIGHT
 VIDEO_STATUS_OFFSET :: 0x000
 VIDEO_FRAME_OFFSET :: 0x008
 VIDEO_PUBLISHED_OFFSET :: 0x00c
+VIDEO_PAGE_STATUS_OFFSET :: 0x0a8 // active pages in bits 1:0, front pages in bits 5:4 (mmio-v5.md)
 RASTER_OFFSET :: 0x010
 VIDEO_SPRITE_RESULT_OFFSET :: 0x01c
 VIDEO_SPRITE_SAMPLES_OFFSET :: 0x020
@@ -101,4 +102,26 @@ batch_vblanks :: proc(machine: ^Machine, count: u32) -> (Run_Result, bool) {
 	result.state = inspect(machine)
 	frame, _ := video_peek(machine, VIDEO_FRAME_OFFSET)
 	return result, frame == start + count || phase == .Halted || phase == .Faulted
+}
+
+// The palette indices of the displayed raster page, the one cons32_video_compose reads: the
+// direct page, or the front page while page flipping is active (spec/devices/mmio-v5.md), as
+// video_raster_surface selects it. In lores text mode compose shows no raster, but this still
+// gives the 640 x 480 page. The slice aliases device state and is row-major, width bytes a row.
+front_raster :: proc(machine: ^Machine) -> (pixels: []byte, width: int) {
+	height: int
+	width, height = frame_size(machine)
+	hires := width == cpu.HIRES_WIDTH
+	bit := u32(1) << (1 if hires else 0)
+	status, _ := video_peek(machine, VIDEO_PAGE_STATUS_OFFSET)
+	offset := cpu.HIRES_OFFSET if hires else 0
+	if status & bit != 0 {
+		front := status >> 4 & bit != 0
+		if hires {
+			offset = cpu.RASTER_1024_PAGE1_OFFSET if front else cpu.RASTER_1024_PAGE0_OFFSET
+		} else {
+			offset = cpu.RASTER_640_PAGE1_OFFSET if front else cpu.RASTER_640_PAGE0_OFFSET
+		}
+	}
+	return machine.devices[offset:][:width * height], width
 }

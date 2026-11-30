@@ -40,6 +40,11 @@ typedef struct HeldRun {
 static HeldRun task_runs[TASK_CAPACITY][TASK_RUNS];
 static uint32_t code_run_pages;
 
+/* The slots of each row that may hold a run, one past the highest a run has taken since the row
+ * was last emptied, so the walks of a task's start and end look at those alone: a walk of all 64
+ * slots is about 3,000 clocks with interrupts off. */
+static uint8_t runs_top[TASK_CAPACITY];
+
 static bool code_run(uint32_t kind)
 {
     return kind == RUN_CODE || kind == RUN_HELD_CODE;
@@ -65,6 +70,19 @@ static HeldRun *runs_of(const Task *task)
     return task_runs[task->entry->id];
 }
 
+static uint32_t top_of(const Task *task)
+{
+    return runs_top[task->entry->id];
+}
+
+/* Records that slot i of task's row may hold a run. */
+static void raise_top(const Task *task, uint32_t i)
+{
+    if (i >= runs_top[task->entry->id]) {
+        runs_top[task->entry->id] = (uint8_t)(i + 1u);
+    }
+}
+
 /* Takes a run of pages for task and records it as kind. Returns its base, or 0 for 0 pages, when
  * no run fits or when the task holds TASK_RUNS runs. Called with the lock held. */
 static uint32_t run_take(Task *task, uint32_t pages, uint32_t kind)
@@ -80,6 +98,7 @@ static uint32_t run_take(Task *task, uint32_t pages, uint32_t kind)
     }
     uint32_t base = kind == RUN_CODE ? pool_take_low(pages) : PagesAlloc(pages);
     if (base != 0) {
+        raise_top(task, i);
         runs[i].base = base | kind;
         runs[i].pages = pages;
         if (kind == RUN_CODE) {
@@ -196,7 +215,7 @@ static bool runs_empty(const Task *task)
     const HeldRun *runs = runs_of(task);
     uint32_t i;
 
-    for (i = 0; i < TASK_RUNS; i++) {
+    for (i = 0; i < top_of(task); i++) {
         if (runs[i].base != 0) {
             return false;
         }
@@ -234,17 +253,20 @@ int32_t heap_task_create(Task *task, uint32_t pages, const TaskArgs *args)
     return 0;
 }
 
-/* Returns every run task holds to the pool. Called with the lock held. */
+/* Returns every run task holds to the pool, with a window after each (kernel_window), since a
+ * free marks the pool map. Called with the lock held. */
 void heap_task_destroy(Task *task)
 {
     HeldRun *runs = runs_of(task);
     uint32_t i;
 
-    for (i = 0; i < TASK_RUNS; i++) {
+    for (i = 0; i < top_of(task); i++) {
         if (runs[i].base != 0) {
             run_remove(&runs[i]);
+            kernel_window();
         }
     }
+    runs_top[task->entry->id] = 0;
     task->heap_base = 0;
 }
 
@@ -289,12 +311,14 @@ void heap_task_hand_over(Task *ending, Task *holder)
         if (j == TASK_RUNS) {
             j = drop_first_run(holder);
         }
+        raise_top(holder, j);
         uint32_t kind = code_run(from[i].base & RUN_KIND) ? RUN_HELD_CODE : RUN_HELD;
         to[j].base = (from[i].base & ~RUN_KIND) | kind;
         to[j].pages = from[i].pages;
         from[i].base = 0;
         from[i].pages = 0;
     }
+    runs_top[ending->entry->id] = 0;
     ending->heap_base = 0;
 }
 

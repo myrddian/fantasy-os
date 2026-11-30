@@ -12,7 +12,10 @@
  * screen a row at a time after the run (vcon_settle), once for the whole call. A task that traps
  * inside one leaves nothing behind: the lock depth is its own and ends with it. */
 
-#define RUN 32u /* the characters written under one lock */
+/* The characters written under one lock. A character on the shown console costs about 170 clocks
+ * under it, so a run of 16 and the timer tick that may be served as it ends, the longest of which
+ * shows a console (about 3,800), stay within the 8,295-clock span limit (ruling G1-R23). */
+#define RUN 16u
 
 /* The standard 16-colour text palette (CGA/VGA) as RGB words. The boot palette is RGB332, in which
  * index 7 is nearly pure blue, so the kernel loads these into palette entries 0-15 at boot. */
@@ -21,11 +24,17 @@ static const uint32_t TEXT_PALETTE[16] = {
     0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF,
 };
 
+/* One MOVEW where the profile has it: the console keys load the palette with interrupts off
+ * (console_switch.c), and a loop of single stores to the device path costs several times as
+ * much. */
 void console_palette_init(void)
 {
-    int i;
+    uint32_t left = 16;
 
-    for (i = 0; i < 16; i++) {
+#if __CONS32_PROFILE__
+    left = __builtin_movew(CONS32_PALETTE, TEXT_PALETTE, 16);
+#endif
+    for (uint32_t i = 16 - left; i < 16; i++) {
         CONS32_PALETTE[i] = TEXT_PALETTE[i];
     }
 }
@@ -44,7 +53,7 @@ static void write_text(const char *text, int len)
         uint32_t n;
 
         kernel_lock();
-        con = vcon_caller();
+        con = vcon_write_target();
         n = vcon_write(con, (const uint8_t *)text, left < RUN ? left : RUN, false, NULL);
         kernel_unlock();
         text += n;
@@ -92,7 +101,7 @@ void cons32_puts(const char *s)
         VConsole *con;
 
         kernel_lock();
-        con = vcon_caller();
+        con = vcon_write_target();
         s += vcon_write(con, (const uint8_t *)s, RUN, true, &ended);
         ended = ended || *s == '\0';
         kernel_unlock();

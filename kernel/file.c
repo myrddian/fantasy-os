@@ -338,3 +338,10 @@ int32_t FileDelete(const char *path)
     }
     return fs_end(result == 0 ? delete_entry(&target) : result);
 }
+
+/* The free data clusters, of 512 bytes each (spec/abi/kernel-v6.md#diskfree), or 0 when no disk
+ * is mounted. */
+uint32_t DiskFree(void)
+{
+    return fat_status() == 0 ? fat_free_count() : 0;
+}

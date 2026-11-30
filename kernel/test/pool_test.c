@@ -122,3 +122,28 @@ bool test_pages_largest_run(void)
     PagesFree(page(107), count - 112u);
     return ok && pool_largest_run() == count && memory_pages_used() == 0;
 }
+
+/* Runs across the map's words and the summaries' words (a summary word covers 1,024 pages): in a
+ * full pool, holes that cross page 1,024 and start on a word give the same runs as a bit-by-bit
+ * scan would, and freeing them all leaves the pool empty. */
+bool test_pages_summary_words(void)
+{
+    uint32_t count = pool_pages();
+    uint32_t all;
+    bool ok;
+
+    if (count < 2200u) {
+        return true; /* a pool too small to cross a summary word: nothing to check */
+    }
+    all = pool_take_low(count);
+    ok = all == page(0) && pool_largest_run() == 0;
+    PagesFree(page(1000), 100);
+    PagesFree(page(2048), 64);
+    PagesFree(page(2140), 30);
+    ok = ok && pool_largest_run() == 100 && fits(100) && !fits(101);
+    ok = ok && pool_take_high(30) == page(2140) && pool_take_high(64) == page(2048);
+    ok = ok && pool_take_high(64) == page(1036) && pool_take_low(36) == page(1000);
+    ok = ok && pool_largest_run() == 0 && memory_pages_used() == count;
+    PagesFree(page(0), count);
+    return ok && pool_largest_run() == count && memory_pages_used() == 0;
+}

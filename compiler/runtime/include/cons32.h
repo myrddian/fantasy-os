@@ -17,6 +17,11 @@
 #define CONS32_INPUT_POP ((volatile uint32_t *)0xF0051004)
 #define CONS32_INPUT_DROPPED ((volatile uint32_t *)0xF0051008)
 
+/* Console event types the kernel queues itself (spec/abi/kernel-v6.md#console-events), beside the
+ * FIFO's: a resize, width in bits 7:0 and height in bits 15:8, and a graphics event. */
+#define CONS32_EVENT_RESIZE 8
+#define CONS32_EVENT_GRAPHICS 9
+
 /* Timer n (0 or 1): period, remaining, expiry bit. */
 #define CONS32_TIMER_PERIOD(n) ((volatile uint32_t *)(0xF0052000 + 16 * (n)))
 #define CONS32_TIMER_REMAINING(n) ((volatile uint32_t *)(0xF0052004 + 16 * (n)))

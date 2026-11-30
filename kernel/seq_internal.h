@@ -39,6 +39,7 @@ void seq_init(void);
 void seq_interrupt(void);
 void seq_tick(uint32_t now);
 void seq_task_end(const Task *task);
+void seq_task_hold(Task *task, uint32_t authority);
 bool seq_graphics_draining(void);
 bool graphics_owned(const Task *task);
 bool graphics_claimed(void);

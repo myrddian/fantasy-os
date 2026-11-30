@@ -45,7 +45,7 @@ inspect_video :: proc(system: ^Machine) -> Video_State {
 	display_working, _ := video_peek(system, 0x09c)
 	display_status, _ := video_peek(system, 0x0a0)
 	page_control, _ := video_peek(system, 0x0a4)
-	page_status, _ := video_peek(system, 0x0a8)
+	page_status, _ := video_peek(system, VIDEO_PAGE_STATUS_OFFSET)
 	flips_640, _ := video_peek(system, 0x0b4)
 	flips_1024, _ := video_peek(system, 0x0b8)
 	blit_status, _ := video_peek(system, 0x0c0)

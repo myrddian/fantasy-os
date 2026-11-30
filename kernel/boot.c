@@ -65,8 +65,13 @@ static void boot(void)
     }
     TaskYield();
     for (;;) {
+        bool resumed;
+
         vcon_settle(); /* a repaint that no console call finished, as after the rescue key */
-        __builtin_waitirq();
+        resumed = input_resume_open(); /* the FIFO's next drains, if a drain paused it */
+        if (!resumed) {
+            __builtin_waitirq(); /* else that drain may have paused the FIFO again: look again */
+        }
     }
 }
 

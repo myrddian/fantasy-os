@@ -1,7 +1,5 @@
 #include "kernel.h"
 
-#define IDLE_ID 0
-#define KERNEL_ID 1
 #define WAIT_WORKSPACE (-2)
 
 /* Runs while the supervisor has a session or serves a mounted disk on its own. */

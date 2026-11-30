@@ -8,10 +8,15 @@ bool gfx_signed_half(int32_t value)
     return value >= -32768 && value <= 32767;
 }
 
-/* Scene mutations require an idle renderer and a stable raster route. */
+/* Scene mutations require an idle renderer and the scene engine (gfx_scene_owned), and in a
+ * hardware session a stable raster route. A scene session has no route and no Blitter of its
+ * own to wait for. */
 Cons32DeviceStatus gfx_scene_guard(void)
 {
-    Cons32DeviceStatus status = gfx_guard(false);
+    Cons32DeviceStatus status = gfx_scene_owned();
+    if (status == CONS32_DEVICE_OK && !gfx_state.scene) {
+        status = gfx_guard(false);
+    }
     if (status == CONS32_DEVICE_PENDING ||
         (status == CONS32_DEVICE_OK && (*CONS32_VIDEO_STATUS & 3u) != GFX_RENDER_IDLE)) {
         return CONS32_DEVICE_BUSY;
@@ -29,7 +34,7 @@ Cons32DeviceStatus gfx_scene_submit(uint32_t *fence)
     if (!gfx_word_pointer(fence)) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status = gfx_idle();
+    Cons32DeviceStatus status = gfx_scene_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
@@ -45,9 +50,19 @@ Cons32DeviceStatus gfx_scene_submit(uint32_t *fence)
     return status;
 }
 
+/* The scene engine is still the session's, and a hardware session's route is unchanged. */
+static Cons32DeviceStatus scene_current(void)
+{
+    Cons32DeviceStatus status = gfx_scene_owned();
+    if (status == CONS32_DEVICE_OK && !gfx_state.scene && !gfx_epoch_current()) {
+        return CONS32_DEVICE_CONFLICT;
+    }
+    return status;
+}
+
 Cons32DeviceStatus gfx_scene_poll(uint32_t fence)
 {
-    Cons32DeviceStatus status = gfx_idle();
+    Cons32DeviceStatus status = gfx_scene_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
@@ -57,8 +72,9 @@ Cons32DeviceStatus gfx_scene_poll(uint32_t fence)
     uint32_t enabled = gfx_irq_save();
     uint32_t state = *CONS32_VIDEO_STATUS & 3u;
     uint32_t published = *CONS32_VIDEO_PUBLISHED;
-    if (!gfx_epoch_current()) {
-        status = CONS32_DEVICE_CONFLICT;
+    Cons32DeviceStatus current = scene_current();
+    if (current != CONS32_DEVICE_OK) {
+        status = current;
     } else if (published == fence) {
         status = CONS32_DEVICE_OK;
     } else if (published + 1u == fence && state != GFX_RENDER_IDLE) {
@@ -87,7 +103,7 @@ Cons32DeviceStatus gfx_scene_size(uint32_t width, uint32_t height, uint32_t back
     if (width == 0 || width > 640u || height == 0 || height > 480u || backdrop > 255u) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status = gfx_idle();
+    Cons32DeviceStatus status = gfx_scene_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
@@ -101,6 +117,18 @@ Cons32DeviceStatus gfx_scene_size(uint32_t width, uint32_t height, uint32_t back
     return status;
 }
 
+/* The presentation registers stay the graphics owner's while a lease is held, so the owner
+ * places the lessee's scene without waiting for its renders; a scene session is refused by
+ * gfx_hardware_idle. */
+static Cons32DeviceStatus compose_guard(void)
+{
+    if (SceneLessee() == 0) {
+        return gfx_scene_guard();
+    }
+    Cons32DeviceStatus status = gfx_guard(false);
+    return status == CONS32_DEVICE_PENDING ? CONS32_DEVICE_BUSY : status;
+}
+
 Cons32DeviceStatus gfx_scene_compose(const Cons32GfxComposition *composition)
 {
     if (!gfx_word_buffer(composition, sizeof(*composition))) {
@@ -112,12 +140,12 @@ Cons32DeviceStatus gfx_scene_compose(const Cons32GfxComposition *composition)
         !gfx_signed_half(value.clip.y) || value.clip.width > 65535u || value.clip.height > 65535u) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status = gfx_idle();
+    Cons32DeviceStatus status = gfx_hardware_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
     uint32_t enabled = gfx_irq_save();
-    status = gfx_scene_guard();
+    status = compose_guard();
     if (status == CONS32_DEVICE_OK) {
         *CONS32_PRESENT_ORIGIN = CONS32_PACK_XY(value.x, value.y);
         *CONS32_PRESENT_CLIP_ORIGIN = CONS32_PACK_XY(value.clip.x, value.clip.y);

@@ -1,6 +1,7 @@
 #include "seq_internal.h"
 
 #if __CONS32_PROFILE__
+#include "console_switch.h"
 #include "timing.h"
 
 #include <string.h>
@@ -220,6 +221,10 @@ static int32_t admit(SeqJob *job, Task *owner, const SeqConfig *config)
     if (!valid || !permitted(owner, config)) {
         seq_free_job(job);
         return rejected;
+    }
+    if ((config->authority & SEQ_AUTH_GRAPHICS) != 0 && console_switch_holds_jobs()) {
+        seq_free_job(job); /* a text console is shown over the owner (ruling G1-R20) */
+        return KERR_BUSY;
     }
     uint32_t refused = start_job(job, config, base, desc_bytes == 0 ? 0 : base + list_bytes);
     if (refused != 0) {

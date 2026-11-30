@@ -8,6 +8,9 @@ import sdl "vendor:sdl2"
 
 Controllers :: [4]^sdl.GameController
 
+// The latest axis motion event of each controller slot and axis, not yet queued, or 0.
+Guest_Axes :: [4][sdl.GameControllerAxis.MAX]u32
+
 // The scancodes the guest holds down. When the keyboard focus moves to the debug window, SDL sends
 // their releases there, so the guest would see the keys stuck; release_guest_keys sends them.
 Guest_Keys :: [sdl.NUM_SCANCODES]bool
@@ -53,7 +56,36 @@ poll_input :: proc(system: ^machine.Machine, controllers: ^Controllers, debugger
 			return false
 		}
 	}
+	flush_coalesced(system, debugger)
 	return true
+}
+
+// Queues the pointer motion and controller axis motion handle_event kept back, if any. A mouse
+// can report 500 to 1,000 motions a second and an analog stick hundreds per axis, more than the
+// guest drains while a task computes (kernel-v6, interrupt windows), and a full FIFO drops what
+// follows, keys included. Both carry absolute values, so the motions of one poll, up to the next
+// event of another kind, reach the FIFO as their last: the pointer's, then each slot's axes in
+// order. Keys, buttons and other events are never merged, and none passes a motion before it.
+flush_coalesced :: proc(system: ^machine.Machine, debugger: ^Debugger) {
+	if debugger.guest_motion != 0 {
+		machine.push_input(system, debugger.guest_motion)
+		debugger.guest_motion = 0
+	}
+	for &axes in debugger.guest_axes {
+		for &word in axes {
+			if word != 0 {
+				machine.push_input(system, word)
+				word = 0
+			}
+		}
+	}
+}
+
+// Keeps an axis motion back until flush_coalesced, replacing the last of the same slot and axis.
+keep_axis :: proc(debugger: ^Debugger, slot: u32, axis: sdl.GameControllerAxis, value: i16) {
+	if slot < len(debugger.guest_axes) && axis >= .LEFTX && axis < .MAX {
+		debugger.guest_axes[slot][axis] = 0x05000000 | slot << 20 | u32(axis) << 16 | u32(u16(value))
+	}
 }
 
 // Routes one event and returns false when the desktop should quit. F12 asks to open or close the
@@ -65,6 +97,9 @@ handle_event :: proc(
 	debugger: ^Debugger,
 	event: ^sdl.Event,
 ) -> bool {
+	if event.type != .MOUSEMOTION && event.type != .CONTROLLERAXISMOTION {
+		flush_coalesced(system, debugger)
+	}
 	#partial switch event.type {
 	case .QUIT:
 		return false
@@ -93,7 +128,7 @@ handle_event :: proc(
 	case .MOUSEWHEEL:
 		mouse_event(system, debugger, event, event.wheel.windowID)
 	case:
-		controller_event(system, controllers, event)
+		controller_event(system, controllers, debugger, event)
 	}
 	return true
 }
@@ -193,7 +228,7 @@ mouse_event :: proc(system: ^machine.Machine, debugger: ^Debugger, event: ^sdl.E
 		width, height := machine.frame_size(system)
 		x := u32(clamp(event.motion.x, 0, i32(width - 1)))
 		y := u32(clamp(event.motion.y, 0, i32(height - 1)))
-		machine.push_input(system, 0x02000000 | y << 10 | x)
+		debugger.guest_motion = 0x02000000 | y << 10 | x // queued by flush_coalesced
 	case .MOUSEBUTTONDOWN, .MOUSEBUTTONUP:
 		pressed := u32(event.type == .MOUSEBUTTONDOWN)
 		machine.push_input(system, 0x03000000 | pressed << 16 | u32(event.button.button))
@@ -201,7 +236,12 @@ mouse_event :: proc(system: ^machine.Machine, debugger: ^Debugger, event: ^sdl.E
 }
 
 @(private = "file")
-controller_event :: proc(system: ^machine.Machine, controllers: ^Controllers, event: ^sdl.Event) {
+controller_event :: proc(
+	system: ^machine.Machine,
+	controllers: ^Controllers,
+	debugger: ^Debugger,
+	event: ^sdl.Event,
+) {
 	#partial switch event.type {
 	case .CONTROLLERDEVICEADDED:
 		for &controller, slot in controllers {
@@ -229,8 +269,7 @@ controller_event :: proc(system: ^machine.Machine, controllers: ^Controllers, ev
 	case .CONTROLLERAXISMOTION:
 		slot, found := controller_slot(controllers, event.caxis.which)
 		if found {
-			machine.push_input(system, 0x05000000 | slot << 20 |
-				u32(event.caxis.axis) << 16 | u32(u16(event.caxis.value)))
+			keep_axis(debugger, slot, sdl.GameControllerAxis(event.caxis.axis), event.caxis.value)
 		}
 	}
 }

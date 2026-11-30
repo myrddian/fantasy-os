@@ -34,8 +34,8 @@ The hardware this plan builds on is in [ADR 0029](../../adr/0029-fast-block-oper
 - **Size limits:** files warn at 300 lines and error at 400, and functions warn at 60 and error at 100. Split files by responsibility rather than cramming.
 - **High-level code only.** Plain C with no calling-convention, frame or ISA assumptions: no `__builtin_rdctx` frame reads, no hand-written native code or microcode, no inline machine words. MMIO goes through the existing `__builtin_mmio_*` and the device headers.
 - **Exports:** new calls are appended to the end of `kernel/exports.c` in exactly this order. Each task appends its own calls, so the order follows the task order.
-  `DiskFree, ConResize, ConCursor, ConCreatePixels, ConSurface, ConDamage, ConDamageTake, PaletteSet, GraphicsLend, GraphicsResume, SceneLease, SceneReturn`.
-  They come after `BlitWait`, which is already exported.
+  `DiskFree, ConResize, ConCursor, ConCreatePixels, ConSurface, ConDamage, ConDamageTake, PaletteSet, GraphicsLend, GraphicsResume, SceneLease, SceneReturn, SceneLessee`.
+  They come after `BlitWait`, then main's pipe exports and `SeqStopStatus`, as main's last exports (rulings G1-R14 and G1-R25). `SceneLessee` was added in Task 7 (ruling G1-R21).
 - **`U32 DiskFree(void)`** returns the free data clusters of 512 bytes each, from `fat_free_count()`. It feeds the GUI's who line, and Task 1 adds it.
 - **Spec:** new kernel semantics go in `spec/abi/kernel-v6.md`, which the glyph-plane work already created for `BlitWait`. This plan extends it. LIBGFX's go in `spec/abi/libgfx-v2.md`, with `libgfx-v1.md` pointing to it.
 - **Error codes:**
@@ -62,7 +62,7 @@ The hardware this plan builds on is in [ADR 0029](../../adr/0029-fast-block-oper
   - 1 byte per pixel, `w` a multiple of 4 from 4 to 1024, and `h` from 1 to 768.
   - They use pool pages owned with the console.
 - **Console record:**
-  - Info-block word 15 holds its address, and the record's version word is 1.
+  - Info-block word 18 (byte 72) holds its address, since main's workspace bridge took words 15 to 17 (ruling G1-R15), and the record's version word is 1.
   - The layout is fixed in `kernel-v6.md`, where Task 2 writes it.
   - The record has 64 entries.
   - The request slot holds 16 events.
@@ -119,7 +119,7 @@ The hardware this plan builds on is in [ADR 0029](../../adr/0029-fast-block-oper
 **Files:**
 - **Kernel:**
   - `kernel/con_record.c`, new: keeps the record and services the request slot from the timer tick;
-  - `kernel/kernel.h`, for info-block word 15;
+  - `kernel/kernel.h`, for info-block word 18 (ruling G1-R15);
   - the vcon files, which call `con_record_update(id)` wherever kind, owner, size, top, cursor, changes or shown change.
 - **MCP:** `mcp/consoles.odin` and `mcp/frame.odin` (new), `mcp/tools.odin` (tool list and `TOOL_COUNT`), and the machine's `read_kernel_view` helpers.
 - **Tests:** `kernel/test/con_record_test.c`, `tests/integration/kernel/consoles_mcp.sh` and its make target `test-consoles-mcp`, added to `test:`.

@@ -69,7 +69,7 @@ kernel_info_v2_gives_the_layout :: proc(t: ^testing.T) {
 		return
 	}
 	testing.expect_value(t, view.info, Kernel_Info{2, V2_CRASH, V2_TASKS, 64, V2_SYMBOLS, 3, 1024, 2, 77,
-		0x00004000, V2_POOL_END, 0x01000000, V2_SHIMS, 0})
+		0x00004000, V2_POOL_END, 0x01000000, V2_SHIMS, 0, 0})
 	testing.expect_value(t, pool_pages(view.info), 0x00BFC000 / 4096)
 
 	Case :: struct {

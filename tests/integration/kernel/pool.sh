@@ -79,7 +79,8 @@ finish
 tasks=$(jq -s 'map(select(.id == 2001))[0].result.structuredContent.values[3]' "$out")
 
 # Session 2: ids go in turn, so after kernel 1, SHELL 2 and the two compiles 3 and 4, the
-# background CC is task 5 and LD task 6. task_list sees both at once while LD links.
+# background CC is task 5 and LD task 6. task_list, sampled while LD loads and links, sees both at
+# once in some sample: how long LD takes is measured elsewhere, not here.
 start both
 cmd 'cd /SRC/T'
 type_line 'run CC hello.c'

@@ -14,7 +14,12 @@ void frame_interrupt(void);
 void blit_interrupt(void);
 void sound_interrupt(void);
 void event_task_end(Task *task);
+#define EVENT_WAIT_FRAME 1u
+#define EVENT_WAIT_BLIT 2u
+uint32_t event_waiting(const Task *task);
+bool event_lists_sound(void);
 bool sound_owned(const Task *task);
+void sound_wait_end(Task *task);
 #endif
 
 #endif

@@ -8,7 +8,7 @@ import "cons32:simulator/debugview"
 import "cons32:simulator/machine"
 
 MAX_FRAME_BYTES :: 16 * 1024
-MAX_RESPONSE_BYTES :: 8 * 1024
+MAX_RESPONSE_BYTES :: 64 * 1024 // host-side only: a 64 x 64 frame_read of RGB fits (ruling G1-R6)
 MAX_JSON_DEPTH :: 32
 MAX_ID_BYTES :: 128
 PROTOCOL_VERSION :: "2025-11-25"

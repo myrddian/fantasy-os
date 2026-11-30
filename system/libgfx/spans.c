@@ -125,7 +125,7 @@ Cons32DeviceStatus gfx_buffered_bands(const Cons32GfxBand *bands, uint32_t count
     if (count > GFX_BAND_LIMIT || (count != 0 && !gfx_word_buffer(bands, count * sizeof(*bands)))) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status = gfx_idle();
+    Cons32DeviceStatus status = gfx_hardware_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
     }

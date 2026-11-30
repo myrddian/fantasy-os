@@ -12,13 +12,13 @@
  * its entry. An ended task's entry is free but keeps its name and exit code until its id is
  * used again, and ids are handed out in turn, so a waiter that comes late still finds the code. */
 
-#define IDLE_ID 0
-#define KERNEL_ID 1 /* the task boot spawns to run KernelMain */
-
 KTaskEntry kernel_task_table[TASK_CAPACITY];
 
 static Task tasks[TASK_CAPACITY];
 static uint32_t last_id;
+uint32_t task_made; /* tasks made since boot, which tells a walk in steps that one joined */
+static Task *preparing; /* the task task_prepare has given runs, until it returns */
+static Task *abandoned; /* one a trap left half made (task_prepare_trapped), until reaped */
 
 static void set_name(KTaskEntry *entry, const char *name)
 {
@@ -89,10 +89,11 @@ static void fill_entry(KTaskEntry *entry, const char *name, int32_t priority, ui
  * kernel's own tasks do. args, NULL for none, go into a run of their own (args.c). A task whose
  * entry lies in a program's code block is a thread of that program, which owns its page runs
  * (heap.c) and ends it (unload.c); any other task owns its own, and load.c makes a new program
- * its own owner. Returns the
- * id, -4 for a bad argument, -7 when 64 tasks exist or -3 when the pool has no run of heap_pages
- * pages or none for the arguments, and changes nothing on failure. Called with the lock held,
- * which the caller keeps until task_start. */
+ * its own owner. Returns the id, -4 for a bad argument, -7 when 64 tasks exist or -3 when the
+ * pool has no run of heap_pages pages or none for the arguments, and changes nothing on failure.
+ * Called with the lock held, which the caller keeps until task_start; the owner walk, the pool
+ * scan and the entry's fill each end in a window (kernel_window), as the entry is still free. A
+ * trap in a window after the pool scan leaves runs that task_prepare_reap frees. */
 int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int32_t priority,
                      uint32_t heap_pages, const TaskArgs *args, Task **out)
 {
@@ -102,30 +103,60 @@ int32_t task_prepare(void (*start)(void), uint32_t entry, const char *name, int3
     if (start == NULL || name == NULL || priority < 0 || priority >= (int32_t)TASK_PRIORITIES) {
         return KERR_INVALID;
     }
+    task_prepare_reap();
     id = free_id();
     if (id == TASK_WAIT_NONE) {
         return KERR_TOO_MANY;
     }
     task = &tasks[id];
     task->owner = task_owner_of(entry, task);
+    kernel_window();
     if (heap_task_create(task, heap_pages, args) != 0) {
         return KERR_NO_SPACE;
     }
+    preparing = task;
+    kernel_window();
     fill_entry(task->entry, name, priority, heap_pages, entry);
     task->depth = 0;
     task->program_depth = 0;
     task->pair_base = 0;
     task->waiting_for = TASK_WAIT_NONE;
+    task->hold = NULL;
+    task->ending = false;
     task->code_block = 0;
     task->code_pages = 0;
     task->text_bytes = 0;
     trap_task_release(task);
     memcpy(task->cwd, sched_current()->cwd, DIR_PATH_MAX);
+    kernel_window();
     vcon_task_start(task, sched_current());
     slots_fresh_context((uint32_t)id, start, 1, task->context);
+    preparing = NULL;
     last_id = (uint32_t)id;
+    task_made++;
     *out = task;
     return id;
+}
+
+/* A trap in task_prepare's second or third window ends its caller (trap.c) with the new task half
+ * made: its entry is free, so no task end frees the runs heap_task_create took. KernelTrap hands
+ * them on, on the trap stack, and the trapped task's end frees them first thing, as does the next
+ * task_prepare, before it can pick that entry again. */
+void task_prepare_trapped(void)
+{
+    if (preparing != NULL) {
+        abandoned = preparing;
+        preparing = NULL;
+    }
+}
+
+/* Frees the runs of a task a trap left half made, if any. Called with the lock held. */
+void task_prepare_reap(void)
+{
+    if (abandoned != NULL) {
+        heap_task_destroy(abandoned);
+        abandoned = NULL;
+    }
 }
 
 /* Makes a prepared task ready. One that outranks the caller runs at once. */
@@ -182,115 +213,10 @@ int32_t TaskSpawnFn(void (*fn)(void), const char *name, int32_t priority, uint32
     return task_spawn(fn, name, priority, heap_pages == 0 ? DEFAULT_HEAP_PAGES : heap_pages);
 }
 
-static void wake_waiters(int32_t id, int32_t code)
-{
-    uint32_t i;
-
-    for (i = 0; i < TASK_CAPACITY; i++) {
-        Task *task = &tasks[i];
-
-        if (task->waiting_for == id) {
-            task->waiting_for = TASK_WAIT_NONE;
-            task->wait_result = code;
-            if (task->entry->state == TASK_BLOCKED) {
-                sched_ready(task);
-            }
-        }
-    }
-}
-
 /* Task id's control block, for the loader's sweep of a program's threads. */
 Task *task_get(uint32_t id)
 {
     return &tasks[id];
-}
-
-/* Ends task with code without switching: it leaves the scheduler, its program is unloaded (which
- * may end its threads the same way, or hand its block and runs to one in a file call), its pages
- * return to the pool, it gives up the file system lock if it holds it, the consoles it made are
- * freed, it gives up the foreground if it has it, its entry is freed and its waiters wake.
- * Called with the lock held. */
-void task_release(Task *task, int32_t code)
-{
-    KTaskEntry *entry = task->entry;
-
-    if (task == &tasks[IDLE_ID]) {
-        Panic("the idle task ended");
-    }
-    sched_remove(task);
-#if __CONS32_PROFILE__
-    alarm_task_end(task);
-    event_task_end(task);
-    seq_task_end(task);
-    disk_file_task_end(task);
-#endif
-    trap_task_release(task);
-    pair_task_release(task);
-    sound_task_end(task);
-    graphics_task_end(task);
-    pipe_task_end(task, code);
-    load_task_end(task);
-    heap_task_destroy(task);
-    fs_task_end(task);
-    vcon_task_end(task);
-    input_task_end(task);
-    entry->state = TASK_FREE;
-    entry->heap_pages = 0;
-    task_disown(task);
-    entry->exit_code = code;
-    task->waiting_for = TASK_WAIT_NONE;
-    wake_waiters((int32_t)entry->id, code);
-}
-
-/* Ends task with code. If that ended the running task, which may also be one of the program's
- * threads that killed it, it switches away for good. Called with the lock held. */
-void task_end(Task *task, int32_t code)
-{
-    task_release(task, code);
-    if (sched_current()->entry->state == TASK_FREE) {
-        sched_leave();
-    }
-    sched_preempt();
-}
-
-void TaskExit(int32_t code)
-{
-    kernel_lock();
-    task_end(sched_current(), code);
-}
-
-/* Whether task id is the kernel task, the one boot spawned to run KernelMain, which restarts
- * the shell. Once it has ended, a later task that takes its id is an ordinary task. */
-static bool is_kernel_task(int32_t id)
-{
-    return id == KERNEL_ID && kernel_task_table[id].entry == (uint32_t)&KernelMain;
-}
-
-/* Ends task id with exit code -1. Returns 0, -4 for the idle task or the kernel task, or -1 for
- * an id that is out of range or free. Killing the caller does not return. A task inside a file
- * call ends when the call completes (fs.c). */
-int32_t TaskKill(int32_t id)
-{
-    if (id == IDLE_ID) {
-        return KERR_INVALID;
-    }
-    if (id < 0 || id >= (int32_t)TASK_CAPACITY) {
-        return KERR_NOT_FOUND;
-    }
-    kernel_lock();
-    if (kernel_task_table[id].state == TASK_FREE) {
-        kernel_unlock();
-        return KERR_NOT_FOUND;
-    }
-    if (is_kernel_task(id) || workspace_run_worker(id)) {
-        kernel_unlock();
-        return KERR_INVALID;
-    }
-    if (!fs_defer_kill(&tasks[id])) {
-        task_end(&tasks[id], -1);
-    }
-    kernel_unlock();
-    return 0;
 }
 
 int32_t TaskId(void)

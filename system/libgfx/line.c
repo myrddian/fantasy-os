@@ -54,9 +54,19 @@ Cons32DeviceStatus gfx_line_begin(int32_t x0, int32_t y0, int32_t x1, int32_t y1
     if (gfx_empty(&gfx_state.clip)) {
         return CONS32_DEVICE_OK;
     }
+    if (gfx_state.pane) {
+        return gfx_pane_line(x0, y0, x1, y1, color);
+    }
 
     gfx_job_begin(GFX_LINE);
-    GfxJob *job = &gfx_state.job;
+    gfx_line_setup(&gfx_state.job, x0, y0, x1, y1, color);
+    gfx_state.job.phase = gfx_line_hardware(x0, y0, x1, y1) ? 1u : 0u;
+    return CONS32_DEVICE_PENDING;
+}
+
+/* Sets up the stepper for a line from (x0, y0) to (x1, y1) in job, on the CPU path (phase 0). */
+void gfx_line_setup(GfxJob *job, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t color)
+{
     job->x = x0;
     job->y = y0;
     job->original.left = x0;
@@ -70,9 +80,8 @@ Cons32DeviceStatus gfx_line_begin(int32_t x0, int32_t y0, int32_t x1, int32_t y1
     job->y_major = job->dy > job->dx;
     job->error = job->y_major ? -job->dy : -job->dx;
     job->length = (uint32_t)(job->y_major ? job->dy : job->dx) + 1u;
-    job->phase = gfx_line_hardware(x0, y0, x1, y1) ? 1u : 0u;
+    job->phase = 0;
     job->color = color;
-    return CONS32_DEVICE_PENDING;
 }
 
 /* One step of the stepper: the major axis moves, and the minor axis when the error passes 0,
@@ -96,7 +105,7 @@ static void advance(GfxJob *job)
     }
 }
 
-static Cons32DeviceStatus line_cpu(GfxJob *job)
+Cons32DeviceStatus gfx_line_cpu(GfxJob *job)
 {
     const GfxBox *clip = &gfx_state.clip;
     for (uint32_t n = 0; n < LINE_BATCH; ++n) {
@@ -134,7 +143,7 @@ Cons32DeviceStatus gfx_line_step(void)
         return CONS32_DEVICE_PENDING;
     }
     status = gfx_guard(false);
-    return status == CONS32_DEVICE_OK ? line_cpu(job) : status;
+    return status == CONS32_DEVICE_OK ? gfx_line_cpu(job) : status;
 }
 
 Cons32DeviceStatus gfx_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t color)

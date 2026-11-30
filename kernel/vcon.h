@@ -32,6 +32,8 @@ typedef struct VConsole {
     int32_t id;
     int32_t width;
     int32_t height;
+    /* top, cursor_x and cursor_y stay three consecutive words, and changes a word: the console
+     * record gives the host their addresses (spec/abi/kernel-v6.md#the-console-record). */
     int32_t top; /* the grid row that holds the console's row 0 */
     int32_t cursor_x;
     int32_t cursor_y;
@@ -45,10 +47,25 @@ typedef struct VConsole {
     uint32_t serial;  /* which console made in this slot, so a call can see it was replaced */
     int32_t owner;    /* the task that made it with ConCreate, or VCON_NO_OWNER */
     uint8_t *cells;
+    uint32_t spare;       /* the run a ConResize took for the new grid, 0 outside one */
+    uint32_t spare_pages; /* its pages, freed with the console if the resizer ends first */
+    bool resizing;        /* a ConResize has paused the console's writers until its swap */
+    uint32_t resizes;     /* the ConResize swaps it has seen, modulo 2^32 */
+    uint32_t clear_steps; /* the steps of clears, which change cells before a clear counts */
+    /* A pixel console's surface (vcon_pixels.c): surface_w x surface_h bytes in a pool run of
+     * surface_pages, NULL for a text console. Its damage box (vcon_damage.c) holds left, top,
+     * right and bottom edges, and is empty while right is 0. */
+    uint8_t *surface;
+    int32_t surface_w;
+    int32_t surface_h;
+    uint32_t surface_pages;
+    int32_t damage[4];
     uint8_t *capture;
     uint32_t capture_capacity, capture_length;
     bool capture_truncated;
 } VConsole;
+
+#define vcon_is_pixels(c) ((c)->surface != NULL)
 
 #define VCON_NO_OWNER (-1)
 
@@ -74,19 +91,75 @@ void vcon_clear_start(VConsole *c);
 void vcon_clear_rows(VConsole *c, int32_t row, int32_t count);
 void vcon_clear(VConsole *c);
 
-/* vcon_calls.c: the console calls, and the consoles' part in a task's start and end. */
+/* console_api.c: a step of ConClear, which a test may take on its own. */
+typedef struct VConClear {
+    VConsole *first;  /* the console being cleared, NULL before the first step */
+    uint32_t resizes; /* its resize count when the clear last started */
+    int32_t rows;     /* the rows a step blanks */
+    int32_t row;      /* the next row to blank */
+} VConClear;
+
+bool vcon_clear_step(VConClear *s);
+
+/* vcon_resize.c: ConResize, and the writers' wait while a resize has paused them. */
+#define VCON_RESIZE_TRIES 4 /* passes of the kept rows before a resize pauses the writers */
+VConsole *vcon_writer(void);
+extern void (*vcon_resize_hook)(VConsole *c, int32_t pass);
+extern void (*vcon_swap_hook)(VConsole *c);
+
+/* vcon_calls.c: the console calls, a console's run, freeing a console, and the consoles' part in a
+ * task's start and end. vcon_create.c: making a console. */
+uint32_t vcon_input_offset(int32_t width, int32_t height);
+uint32_t vcon_pages(int32_t width, int32_t height);
+int32_t vcon_changeable(int32_t id, VConsole **out);
+void vcon_free(VConsole *c);
+int32_t vcon_create(int32_t w, int32_t h, int32_t surface_w, int32_t surface_h);
+bool vcon_pushable(uint32_t event);
 void vcon_task_start(Task *task, Task *starter);
 void vcon_task_end(Task *task);
+
+/* vcon_pixels.c: a pixel console's surface, which vcon_create gives a console when surface_w is
+ * not 0. vcon_surface_take takes its pool run, and vcon_surface_zero zeroes step's part of it, a
+ * step at a time. As vcon_free moves the console's tasks, vcon_surface_hold makes each a holder
+ * of the surface, and vcon_surface_release then frees it, or keeps it until the last holder ends;
+ * vcon_surface_task_end is an ending task's part. */
+#define VCON_SURFACE_MAX_W 1024
+#define VCON_SURFACE_MAX_H 768
+bool vcon_surface_take(VConsole *c, int32_t w, int32_t h);
+int32_t vcon_surface_steps(const VConsole *c);
+void vcon_surface_zero(VConsole *c, int32_t step);
+void vcon_surface_hold(VConsole *c, uint32_t i);
+void vcon_surface_release(VConsole *c);
+void vcon_surface_task_end(Task *task);
+int32_t vcon_drawable(int32_t id, bool owner_only, VConsole **out);
+
+/* vcon_block.c: the console's block path, MOVEW and FILLW with the loop for the words a refusal
+ * leaves, and vcon_refusal_hook, a test's stand-in for refusals, NULL outside a test. */
+extern uint32_t (*vcon_refusal_hook)(uint32_t n);
+void vcon_move_words(volatile uint32_t *to, const volatile uint32_t *from, int32_t n);
+void vcon_copy_cells(uint8_t *to, const uint8_t *from, int32_t count);
+void vcon_blank_cells(uint8_t *bytes, uint8_t attr, int32_t count);
 
 /* vcon_screen.c: the presenter. vcon_settle is called without the lock. */
 void vcon_screen_init(void);
 int32_t vcon_shown(void);
 void vcon_present(VConsole *c);
 void vcon_show(VConsole *c);
+void vcon_show_key(VConsole *c, bool bottom);
+bool vcon_show_finish(void); /* the old console's part of a key's show; false when none waits */
+void vcon_view_fit(void);
 void vcon_repaint(void);
 void vcon_repaint_step(void);
 void vcon_settle(void);
 extern int32_t vcon_repaint_row;
+extern int32_t vcon_view_top;
+
+/* The screen row of the shown console's row y, which is on the screen when it is 0 to 29. */
+#define VCON_SCREEN_ROW(y) ((y) - vcon_view_top)
+
+/* The CURSOR word for cell x, y of the shown console. A row off the screen gives a Y of 30 or
+ * more, which the text plane does not display (peripherals v2). */
+#define VCON_CURSOR_WORD(x, y) ((uint32_t)(x) | (((uint32_t)VCON_SCREEN_ROW(y) & 0xFFu) << 8))
 
 #if __CONS32_PROFILE__
 extern int32_t vcon_seq_row;
@@ -101,6 +174,10 @@ void vcon_seq_wait(void);
 /* The running task's console, read on every console call. The scheduler has the idle task from
  * boot on, before any console call. */
 #define vcon_caller() (sched_running->vcon)
+
+/* The console a write by the running task goes to, waiting while a resize has paused it. Every
+ * write to the caller's console looks it up this way, under the lock. */
+#define vcon_write_target() (vcon_caller()->resizing ? vcon_writer() : vcon_caller())
 
 /* Whether the screen waits for a repaint row, so a caller can skip vcon_settle's call. */
 #define VCON_REPAINT_PENDING() (vcon_repaint_row < CONS32_TEXT_ROWS)

@@ -36,7 +36,9 @@ fail() {
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"kernel-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
-BOOT_CLOCKS=45000000
+# A run-length budget, not a speed check: the boot without a disk ends at about 10,750,000 clocks
+# with main's stack-resident locals (eb91095), so the budget is about twice that.
+BOOT_CLOCKS=22000000
 BOOT=$(printf '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":%d}}}' "$BOOT_CLOCKS")
 INFO_BLOCK=4096 # 00001000
 SHIM_BLOCK=8192 # 00002000
@@ -141,12 +143,15 @@ jq -e -s '
 # The test kernel: every unit test passes and the kernel halts with 600D. The PASS lines of the
 # first tests scroll off the 30-line screen, so the verdict is the TOS and the summary line, whose
 # count must match the test table (kernel/test/main_test.c, one entry per line). The trap and load
-# tests run last, so their lines are on the final screen.
+# tests run last, so their lines are on the final screen. The clock cap is a run-length budget,
+# widened to 1,200,000,000 when the screen-lending tests (GUI G1 Task 5) took it near 900,000,000;
+# with that task's second fix round the run takes about 945,000,000, and with Task 6's console
+# switching tests about 990,000,000; with the table-driven loader text check about 788,000,000.
 want_tests=$(grep -c '^    { "' "$(dirname "$exports")/test/main_test.c")
 
 sh "$here/kernel/fat.sh" prepare "$disk_tool" "$system_img" "$scratch/disk.img"
 status=0
-"$monitor" --native "$test_kernel" --max-clocks 900000000 --text "$scratch/screen.txt" \
+"$monitor" --native "$test_kernel" --max-clocks 1200000000 --text "$scratch/screen.txt" \
     --disk "$scratch/disk.img" --disk-out "$scratch/disk-out.img" \
     >"$scratch/run.out" 2>"$scratch/run.err" || status=$?
 [ "$status" -eq 0 ] || fail "test kernel run failed: $(cat "$scratch/run.err")"

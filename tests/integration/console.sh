@@ -34,7 +34,7 @@ REQUESTS
 } | "$mcp" "$echo_program" > "$scratch/echo.json"
 jq -e -s '
     length == 12 and
-    all(.[]; tojson | length <= 8192) and
+    all(.[]; tojson | length <= 65536) and
     (.[1].result | .isError == false and .structuredContent == {queued: 3, free: 29}) and
     (.[3].result | .isError == false and (.structuredContent.lines | length) == 30 and
         .structuredContent.lines[0] == "Hi!" and
@@ -132,7 +132,7 @@ jq -e -s '
 ' "$scratch/keys.json" >/dev/null
 
 # The largest reply: every cell is a three-byte character, and the request ID is the longest the
-# server accepts (128 bytes). The reply must stay within the 8 KiB response cap.
+# server accepts (128 bytes). The reply must stay within the 64 KiB response cap.
 long_id=$(awk 'BEGIN { for (i = 0; i < 128; i++) printf "i"; }')
 {
     echo "$INIT"
@@ -142,15 +142,15 @@ long_id=$(awk 'BEGIN { for (i = 0; i < 128; i++) printf "i"; }')
 } | "$mcp" "$rows_program" > "$scratch/rows.json"
 tail -n 1 "$scratch/rows.json" > "$scratch/rows-last.json"
 size=$(wc -c < "$scratch/rows-last.json" | tr -d '[:space:]')
-test "$size" -le 8192
+test "$size" -le 65536
 jq -e '
     .result | .isError == false and (.structuredContent.lines | length) == 30 and
     all(.structuredContent.lines[]; . == ("█" * 80)) and
     .structuredContent.cursor == {x: 0, y: 0}
 ' "$scratch/rows-last.json" >/dev/null
 
-# An ID of 128 control characters is echoed as 768 bytes of \u escapes, so the full screen no
-# longer fits. The server answers with a small tool error and keeps the session alive.
+# An ID of 128 control characters is echoed as 768 bytes of \u escapes. The full screen still fits
+# the 64 KiB cap, with the ID echoed whole, and the session goes on.
 escape_id=$(awk 'BEGIN { for (i = 0; i < 128; i++) printf "\\u0001" }')
 {
     echo "$INIT"
@@ -160,8 +160,9 @@ escape_id=$(awk 'BEGIN { for (i = 0; i < 128; i++) printf "\\u0001" }')
     echo '{"jsonrpc":"2.0","id":"after","method":"ping"}'
 } | "$mcp" "$rows_program" > "$scratch/escape.json"
 jq -e -s '
-    all(.[]; tojson | length <= 8192) and
-    (.[-2].result.isError == true) and (.[-2].id | length) == 128 and
+    all(.[]; tojson | length <= 65536) and
+    (.[-2].result.isError == false) and (.[-2].id | length) == 128 and
+    (.[-2].result.structuredContent.lines | length) == 30 and
     (.[-1] | .id == "after" and .result == {})
 ' "$scratch/escape.json" >/dev/null
 

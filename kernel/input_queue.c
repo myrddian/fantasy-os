@@ -55,15 +55,38 @@ bool input_console_put(int32_t console, uint32_t event)
 {
     ConsoleInput *in = input_of(console);
 
-    if (in == NULL || !takes(in, type_of(event)) || in->foreground == INPUT_NO_TASK ||
-        in->count >= INPUT_QUEUE_SIZE) {
+    return in != NULL && takes(in, type_of(event)) && input_console_post(console, event);
+}
+
+/* Queues event, which the kernel itself makes, such as a resize event, on console whatever its
+ * type, and wakes the console's foreground task if it waits. It is dropped when the queue is full
+ * or the console has no foreground task. Returns whether it was queued. */
+bool input_console_post(int32_t console, uint32_t event)
+{
+    ConsoleInput *in = input_of(console);
+
+    if (in == NULL || in->foreground == INPUT_NO_TASK || in->count >= INPUT_QUEUE_SIZE) {
         return false;
     }
     in->events[(in->head + in->count) % INPUT_QUEUE_SIZE] = event;
     in->count++;
+    in->posted++;
     input_wake(in->foreground);
     return true;
 }
+
+/* Console's input, for input_move.c. */
+ConsoleInput *input_console(int32_t console)
+{
+    return input_of(console);
+}
+
+/* Gives console in as its input, as it is, once a resize has moved it there. */
+void input_console_replace(int32_t console, ConsoleInput *in)
+{
+    inputs[console - 1] = in;
+}
+
 
 /* Gives console's input to task, or to no task for INPUT_NO_TASK, emptying the queue on a
  * change. */
@@ -108,6 +131,7 @@ void input_console_open(int32_t console, ConsoleInput *in)
     in->foreground = INPUT_NO_TASK;
     in->home = INPUT_NO_TASK;
     in->pointer = false;
+    in->posted = 0;
 }
 
 /* Takes console's input away as the console is freed: events for it are dropped from now on. */
@@ -132,7 +156,8 @@ uint32_t input_pending(int32_t console)
 
 /* Whether task is console's foreground task and its queue holds an event, or a character when
  * characters is set. With characters set it drops the other events in front of the next
- * character, so the queue is then empty or starts with one. */
+ * character, the kernel's resize and graphics events too, so the queue is then empty or starts
+ * with one. */
 bool input_ready(int32_t console, int32_t task, bool characters)
 {
     ConsoleInput *in = input_of(console);

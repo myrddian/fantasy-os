@@ -10,6 +10,7 @@ import "cons32:simulator/machine"
 WARMUP :: 360
 READY_LIMIT :: 120
 SAMPLES :: 120
+MIN_SCENES :: 10
 PANEL_FLIPS :: 0x0b8
 TRACE_EDGES :: 8_000_000 // 30 frames, traced edge by edge when CONS32_BUS_IDLE_RUNS is set
 
@@ -146,5 +147,7 @@ verify_workload :: proc(system: ^machine.Machine, panel: bool, before: u32) -> b
 	published, _ := machine.video_peek(system, machine.VIDEO_PUBLISHED_OFFSET)
 	scenes := published - before
 	fmt.printfln("Robo-Soccer published %d scenes in %d vblanks", scenes, SAMPLES)
-	return width == 640 && height == 480 && scenes >= SAMPLES / 2
+	// A behaviour check (ruling G1-R12): the duel keeps publishing scenes. The count is measured,
+	// not validated, so the floor only catches a hang.
+	return width == 640 && height == 480 && scenes >= MIN_SCENES
 }

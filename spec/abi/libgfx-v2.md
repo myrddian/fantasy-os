@@ -1,0 +1,192 @@
+# LIBGFX guest ABI v2
+
+LIBGFX v2 adds the pane backend of [ADR 0028 §2](../../docs/adr/0028-gui-session-support.md#2-pixel-consoles)
+to [LIBGFX v1](libgfx-v1.md). A program whose console is a
+[pixel console](kernel-v6.md#pixel-consoles) draws into that console's surface through the
+ordinary LIBGFX calls, and the GUI shows the surface in a pane. Everything v1 says still holds for
+a session on any other console, and for the calls this page does not name. The library, its
+header `<cons32_gfx.h>` and its exports are unchanged; only `CONS32_GFX_REFUSED` is new.
+[LIBGFX v1](libgfx-v1.md) · [Kernel v6 pixel consoles](kernel-v6.md#pixel-consoles) ·
+[Rectangle operations](../isa/native-v6.md#rectangle-operations)
+
+## Opening a pane session
+
+`gfx_open` and `gfx_open_begin` first validate their arguments as v1 does and give
+`CONS32_DEVICE_INVALID` or `CONS32_DEVICE_BUSY` in the same cases: a bad mode or flags, a session
+already open, or interrupts off. A caller that holds the [scene lease](kernel-v6.md#the-scene-lease)
+opens a [scene session](#scene-sessions) instead, whatever its console. Otherwise they ask the
+kernel whether the caller's console is a pixel console, with `ConSurface(0, …)`
+([id 0](kernel-v6.md#pixel-consoles)).
+
+- **On a pixel console**, `CONS32_GFX_DEFAULT` with no flags opens a **pane session** and returns
+  `CONS32_DEVICE_OK` at once; `gfx_open_begin` returns OK too, not PENDING. Every other mode
+  returns `CONS32_GFX_REFUSED` and opens nothing: the hardware modes belong to full-screen
+  programs. `CONS32_GFX_DEFAULT` with a flag stays `CONS32_DEVICE_INVALID`, as in v1.
+- **On a text console**, every mode opens the v1 hardware session, unchanged.
+
+A pane session takes no graphics claim and writes no graphics register, raster page, scratch or
+Blitter register, so it runs beside the graphics owner, the GUI. Its raster, the surface handle
+`CONS32_GFX_RASTER`, is the surface: `w × h` bytes, one palette index each, row-major with a
+stride of `w`. Open sets the clip to the whole surface, the logic mode to replace and the damage
+list to the whole surface, as for a direct session. The session belongs to the task that opened
+it, as v1's does.
+
+## Drawing
+
+The drawing calls keep v1's arguments, validation and clipping, and draw on the CPU into the
+surface before they return. Every one applies the session's [logic mode](libgfx-v1.md#blitter-v2)
+to every byte it writes, reading the old byte and writing back the function of the two, so a
+call writes the same bytes as on the hardware paths. In replace, the block paths below store
+their bytes directly.
+
+| Call | In a pane session |
+| --- | --- |
+| `gfx_clip` | Intersects the clip with the surface |
+| `gfx_fill`, `gfx_pixel`, `gfx_hline`, `gfx_vline` | One `FILLR` of the clipped box through `cons32_block.h` in replace; otherwise a read-modify-write of each row, a word at a time with the mode chosen once per row |
+| `gfx_rect` | The original perimeter, each pixel once |
+| `gfx_line` | The v1 CPU stepper, so the pixels follow the [v11 tie rule](../devices/mmio-v11.md#line) as on every path |
+| `gfx_text`, `gfx_text_begin` | The hardware paths' result: the background where a glyph is clear, unless it is `CONS32_GFX_TRANSPARENT`, then the foreground on its set bits, each through the logic mode. See [pane text](#pane-text) |
+| `gfx_expand` | The v1 CPU expand, since a pane has no Blitter |
+| `gfx_blit`, `gfx_blit_key` | One `MOVER` or `MOVEK` of the clipped box through `cons32_block.h` in replace. A copy within one surface whose boxes overlap, such as a scroll, is split into operations whose rectangles do not meet, which `MOVER` requires: bands of `|dy|` rows, from the bottom when it moves down, or when only x moves, columns of `|dx|`, from the right when it moves right. The result keeps pre-copy values. A copy in another logic mode goes pixel by pixel in the same order rule |
+| `gfx_blit_mode` | Sets the logic mode for every drawing call above |
+
+**Bitmaps.** `gfx_bitmap_alloc` takes each bitmap from the program's C library heap with `malloc`,
+never from graphics scratch, which belongs to the graphics owner. The handles, their 32 slots,
+their generations, the four-byte stride rule and the size limits are v1's. A full heap gives
+`CONS32_DEVICE_NO_SPACE`. `gfx_bitmap_free` frees the block at once, and `gfx_close` frees every
+bitmap the session still holds. `gfx_bitmap_upload` and its step form work as in v1.
+
+**The step interface.** `gfx_fill_begin`, `gfx_rect_begin`, `gfx_line_begin`, `gfx_blit_begin`,
+`gfx_open_begin`, `gfx_close_begin`, `gfx_present_begin` and `gfx_wait_frame_begin` finish their
+work before they return, and return `CONS32_DEVICE_OK` instead of PENDING, so a caller that runs
+the steps only after PENDING needs no change. `gfx_bitmap_upload_begin` admits an upload whose
+steps run as in v1. `gfx_text_begin` returns PENDING and asks for one glyph a step, at offset
+`index` with length 1, as v1 does; each `gfx_step` draws that glyph. `gfx_text` draws every glyph
+in one call.
+
+## Pane text
+
+Text needs no graphics scratch. A pane keeps two glyph atlases in the program's heap, 32 KiB each,
+for the two colour pairs it used last, as v1's two scratch atlases do. A glyph is expanded from
+Font RAM into the atlas of its pair on its first use, 8 × 16 bytes. In replace each glyph is then
+one `MOVER` of its clipped part from the atlas, or for transparent text one `MOVEK` whose key is
+a byte the atlas holds in the clear pixels, `(fg + 1) & FF`. In a logic mode, or when the heap
+has no room for an atlas, each Font RAM row is spread into word masks through a 256-entry table
+and written into the words it meets, a read-modify-write under the mask. `gfx_font_reload` and
+`gfx_close` free the atlases, so call `gfx_font_reload` after changing the font, as in v1. The
+box a text call may draw is marked for the next present when the call begins.
+
+## Presenting, waiting and the palette
+
+- **`gfx_present(&fence)`** marks the union of every box the session drew, from the drawing calls
+  above and from `gfx_damage_add`, since the last present, with `ConDamage(0, x, y, w, h)`. It
+  marks nothing when the session drew nothing. The fence counts the session's presents from 1.
+  The GUI takes the damage with `ConDamageTake` and copies that part of the surface to the
+  screen. When the console has been freed, the caller is on the system console and present
+  returns `CONS32_DEVICE_INVALID`; the drawing still lands in the surface, which the kernel keeps
+  until the caller ends.
+- **`gfx_wait_frame(&frame)`** sleeps for one frame, `TaskSleep(16)` (*ruling*), and gives the
+  hardware's FRAME count after the sleep.
+- **`gfx_palette_set`** calls `PaletteSet`. Entries 16 to 255 are shared by every pane. Entries 0 to
+  15 are the theme's, and a task without the graphics claim gets `CONS32_GFX_REFUSED` for them.
+  `gfx_palette_get` reads the raster palette as in v1.
+- **Damage.** `gfx_damage_add`, `gfx_damage_read` and `gfx_damage_ack` keep one list, as in a direct
+  session.
+- **`gfx_close`** frees the session's bitmaps and ends the session. Drawing since the last present
+  is not marked.
+
+## Refused calls
+
+In a pane session these calls return `CONS32_GFX_REFUSED` and touch nothing. Some check their
+arguments first, as v1 does, and give `CONS32_DEVICE_INVALID` for a bad one. They drive hardware
+that belongs to the graphics owner or to full-screen programs.
+
+| Group | Calls |
+| --- | --- |
+| Scene engine | `gfx_tile_upload`, `gfx_map_upload`, `gfx_scene_palette_set`, `gfx_scene_palette_get`, `gfx_scene_size`, `gfx_scene_background`, `gfx_scene_sprite`, `gfx_sprites_disable`, `gfx_scene_compose`, `gfx_scene_submit`, `gfx_scene_poll`, `gfx_scene_wait` |
+| Copper | `gfx_copper_begin`, `gfx_copper_move`, `gfx_copper_commit`, `gfx_copper_disable`, `gfx_copper_commit_begin`, `gfx_copper_off_begin` |
+| Raster hardware | `gfx_buffered_bands`, `gfx_reveal`, `gfx_region_set` |
+| Glyph plane | `gfx_glyphs`, `gfx_glyph_cells`, `gfx_glyph_load` |
+| Blitter queue | `gfx_queue_begin`, `gfx_queue_add`, `gfx_queue_submit` |
+
+`gfx_glyph_cell` packs a word and needs no session. The fixed-point helpers need none either.
+
+`CONS32_GFX_REFUSED` is `CONS32_DEVICE_REFUSED`, -33, of the
+[guest device ABI](guest-device-v1.md). A pane session reports nothing else under that value.
+
+## Scene sessions
+
+A game in a pane draws with the scene engine, which the graphics owner lends it with
+[`SceneLease`](kernel-v6.md#the-scene-lease) (ADR 0028 Amendment 1 §A4). The lease is cooperative:
+the library checks it on every scene call, with `SceneLessee`, inside the same span with
+interrupts off as the call's writes, so a return of the lease cannot fall between the check and
+the writes.
+
+- **Opening.** When `SceneLessee()` is the caller's own task id, `gfx_open(CONS32_GFX_DEFAULT, 0)`
+  opens a **scene session** and returns `CONS32_DEVICE_OK` at once; `gfx_open_begin` returns OK
+  too. Every other mode returns `CONS32_GFX_REFUSED` and opens nothing: the raster modes belong
+  to the owner. A scene session has no raster and writes no register as it opens. It belongs to
+  the task that opened it, as v1's session does, and a program has one session at a time, so a
+  thread of the owner's program cannot open one while the owner's session is open.
+- **What works.** The scene calls of v1 with their arguments, validation and results:
+  `gfx_tile_upload`, `gfx_map_upload`, `gfx_scene_palette_set`, `gfx_scene_palette_get`,
+  `gfx_scene_size`, `gfx_scene_background`, `gfx_scene_sprite`, `gfx_sprites_disable`,
+  `gfx_scene_submit`, `gfx_scene_poll` and `gfx_scene_wait`; the Copper calls for
+  `CONS32_GFX_COPPER_SCENE`; and `gfx_wait_frame`, which sleeps with the kernel's `WaitFrame`
+  until the next vertical blank and gives the FRAME count after it (`gfx_wait_frame_begin`
+  returns OK). The scene calls wait for an idle renderer as in v1, but never for the Blitter,
+  which is the owner's, and check no raster route, since the session has none. Tiles may also be
+  written with `MOVER` and `MOVEK` through `cons32_block.h`, which reach tile RAM through the CPU.
+- **What is refused.** Everything the owner keeps returns `CONS32_GFX_REFUSED` and touches
+  nothing, after any argument check v1 makes: every drawing, bitmap, Blitter, Blitter queue, damage
+  and present call (`gfx_blit` and `gfx_blit_key` among them, *ruling*: the Blitter stays with the
+  owner), `gfx_palette_set` and `gfx_palette_get`, `gfx_scene_compose` (the presentation
+  registers place the scene in the owner's pane), the Copper calls for
+  `CONS32_GFX_COPPER_DISPLAY`, `gfx_buffered_bands`, `gfx_reveal`, `gfx_region_set` and the
+  glyph-plane calls.
+- **A returned lease.** Once the lease has returned, by `SceneReturn`, by a borrow, hold or
+  resume of the owner's screen, or by the owner's end, each scene call of the session returns
+  `CONS32_DEVICE_CONFLICT` and writes nothing, as a hardware session's calls do when its route
+  changes. `gfx_close` still ends the session.
+- **`gfx_close`** ends the session at once, writes nothing and keeps the lease, which
+  `SceneReturn` or the task's end gives back.
+
+**The owner's session while a lease is held.** In the graphics owner's hardware session, the
+scene calls listed under *what works* return `CONS32_GFX_REFUSED` and write nothing while
+another task holds the lease. `gfx_scene_compose` stays the owner's and works throughout; while
+a lease is held it does not wait for the lessee's render to finish, since the presentation
+registers are latched at each vertical blank. `gfx_open` and `gfx_close` of the owner's session
+write GRAPHICS_RELEASE, which clears both working Copper selects; while a lease is held they
+write the scene select back at once, in the same span with interrupts off, so the lessee's scene
+Copper stays selected. The other calls are unchanged.
+
+## Verification
+
+`make test-libgfx` runs `tests/integration/graphics/pane.c` through
+`tests/integration/kernel/libgfx_pane.sh`. From SHELL it makes a 64 × 32 pixel console and starts
+a thread on it, which:
+
+- checks that `CONS32_GFX_BUFFERED_1024` and `CONS32_GFX_DIRECT_640` are refused, that DEFAULT
+  opens a pane and that a second open is BUSY;
+- checks the refused calls above;
+- fills, plots, draws a line and the glyph A, then XOR fills and draws an XOR outline twice, and
+  checks the surface bytes against Font RAM and the line's tie rule;
+- copies a heap bitmap, copies the result one pixel right within the surface, keyed-blits the
+  bitmap at (60, 30), where the surface clips it, expands a 1-bit bitmap on the CPU, and scrolls
+  a box within the surface down by 2 rows and up by 1;
+- fills at negative coordinates, draws a line through a narrow clip, and draws text on each
+  path: opaque from the atlas, through the step form at an odd column, XOR transparent over it,
+  and XOR opaque cut by a clip at an odd column, checking every pixel against Font RAM;
+- checks the palette calls and `gfx_wait_frame`, and closes and reopens the session.
+
+After each of the thread's three presents the program takes the damage as the console's owner:
+the whole surface, the union of the bitmap draws, then the union of the clipped draws and the
+text. The v1 fixtures run unchanged on the
+system console, a text console.
+
+`make test-scene-lease` runs `tests/kernel/programs/scenepane.c` through
+`tests/integration/kernel/scene_lease.sh`: the owner in raster 1 leases the scene to a game,
+which finds the Blitter and `gfx_scene_compose` refused, writes a tile with `MOVER`, draws a
+backdrop and a sprite in a scene twice the pane's size and traps; `frame_read` then shows the
+scene inside the pane rectangle only, and a second lessee opens a session, returns the lease and
+gets `CONS32_DEVICE_CONFLICT`.

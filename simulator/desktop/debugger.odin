@@ -27,6 +27,8 @@ Debugger :: struct {
 	fps_tick:   u32, // the start of the second whose frames are being counted
 	frames:     int,
 	guest_keys: Guest_Keys, // what the guest holds, released when the debugger opens (input.odin)
+	guest_motion: u32, // the latest pointer motion for the guest, not yet queued, or 0 (input.odin)
+	guest_axes: Guest_Axes, // the latest value of each controller axis, likewise
 }
 
 debugger_init :: proc(d: ^Debugger, enabled: bool) {

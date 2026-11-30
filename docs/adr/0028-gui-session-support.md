@@ -26,7 +26,7 @@ This extends ADR 0011 (MCP records), ADR 0013 and ADR 0017 (graphics ownership),
 
 - **What `ConResize` keeps.**
   - The grid is reallocated, and the bottom rows that fit are kept, left-aligned (*ruling*).
-  - The cursor is clamped into the new grid, and the change counter is bumped.
+  - The cursor is clamped into the new grid, and the change counter is bumped. The cursor first moves with its row, to y + h − height, and is then clamped, so a grown console keeps it on its text (*clarification*, GUI G1 Task 1; `spec/abi/kernel-v6.md`).
 - **The resize event.** `ConResize` queues a new event type 8 on that console: width in bits 7:0, height in bits 15:8.
   - `GetChar` skips it.
   - `ConPush` refuses type 8, because only the kernel sends it.
@@ -34,7 +34,8 @@ This extends ADR 0011 (MCP records), ADR 0013 and ADR 0017 (graphics ownership),
 - **Errors** are the ADR 0027 codes:
   - -4 for a bad id or size;
   - -3 when no pool run is free (the old grid is then kept);
-  - -1 when the caller isn't the owner.
+  - -1 when the caller isn't the owner;
+  - -6 (busy) when writes the resize cannot pause, such as a program printing inside `ProgramLock`, kept it from swapping in a bounded number of passes (the old grid is then kept; *addition*, GUI G1 Task 1; `spec/abi/kernel-v6.md`).
 
 ### 2. Pixel consoles
 
@@ -105,7 +106,7 @@ This extends ADR 0011 (MCP records), ADR 0013 and ADR 0017 (graphics ownership),
 
 ### 5. The MCP console record
 
-- **Where it lives.** Info-block word 15 holds the console record's address, and the record's first word is its version, 1.
+- **Where it lives.** Info-block word 18 holds the console record's address (word 15 until the merge with main, where the guest workspace bridge already held words 15 to 17), and the record's first word is its version, 1.
 - **What it holds.** For each of the 64 console ids:
   - kind (0 free, 1 text, 2 pixel);
   - owner task;
@@ -117,6 +118,10 @@ This extends ADR 0011 (MCP records), ADR 0013 and ADR 0017 (graphics ownership),
   - shown flag;
   - surface address and surface size.
 - **Updating it.** The kernel updates an entry with its sequence word written last, as for the crash record, so the host never reads a half-written entry.
+- **As built** (*clarifications*, GUI G1 Task 2; `spec/abi/kernel-v6.md#the-console-record` has the layout):
+  - The ring top, the cursor and the change counter move with every character, so an entry holds the addresses of those words in the kernel's console object, not copies. The host reads them while the machine is stopped, and nothing is copied as a console is printed on (ruling G1-R5).
+  - Each entry and the request slot also carry the console's serial, so a request never reaches a console made at the same id after the host read the record.
+  - The tick pushes at most 4 of a request's events, so a request of 16 takes 4 ticks. Such a tick may keep interrupts off for about 13,042 clocks, the one exception to the 8,295-clock limit, and only while an MCP host is sending (ruling G1-R7).
 - **The request slot.** The record ends with one slot for host requests: a sequence word, a done word, a console id, a count and up to 16 events. The kernel's timer tick pushes a pending request with `ConPush`'s rules and then sets done to the sequence. This makes the record writable by the host, an extension of ADR 0011, which so far allowed only reads (*ruling*).
 - **New MCP tools:**
 
@@ -160,6 +165,15 @@ Hardware text mode is one way to show a virtual console, as Linux shows text con
 - **Text-only sessions are unchanged.** Ctrl+Alt+F1 shows console 1, as ADR 0027 says, and SHELL tests see no difference.
 - **Pixel consoles in text mode** show their text grid, which §2 keeps for print debugging.
 
+**As built** (GUI G1 Task 6; `spec/abi/kernel-v6.md#console-switching` has the details):
+
+- **What is saved.** Raster 0 with MODE 1 shows the opaque text plane over everything, the glyph plane is never drawn there, and text takes the working palette, which the display Copper does not override (peripherals v4, v5 and v10). So the kernel keeps only MODE, RASTER and palette entries 0 to 15, and leaves the glyph plane, the region table, the Copper selects and the presentation registers as they are: they are exactly the owner's when it gets the screen back, and none of it needs stepped copies.
+- **The rescue key always works (ruling G1-R20).** A graphics sequencer job drawing on a raster page refuses any change of RASTER. So the first key over graphics ends the owner's graphics jobs, as a borrow does, and `SeqOpen` refuses it new ones (-6) until Ctrl+Alt+F12, after which it opens new ones. Text mode is entered once the ended jobs have drained.
+- **In steps.** The key only ends the jobs; the timer tick then enters text mode and, a tick later, shows the console. A key for another text console while text is shown is also shown by the next tick. Ctrl+Alt+F12 writes the display back in the key and shows the owner's console at the next tick. Each key and tick over graphics keeps interrupts off for at most about 6,400 clocks (`make bench-console`, with the owner on a console of its own); doing it all in the key measured up to 10,945. Without a graphics owner a key shows at once, about 6,900.
+- **The owner runs on, unseen and untold (ruling G1-R19).** No event goes to it; its reads of RASTER and MODE show text mode meanwhile, so LIBGFX's routing checks report a conflict for flips and presents. Its `PaletteSet` of entries 0 to 15 goes to the kept entries. MODE and RASTER are written back only while they still hold text mode, so an owner that wrote them itself keeps its own.
+- **Changing hands.** A borrow and a `GraphicsResume` first give the owner its display back, so what lending keeps is the owner's own, and return -6, changing nothing, if that write were refused; the keys F1 to F9 do nothing over graphics while a borrow settles, a hold saves or a resume restores; an owner's end forgets the kept display, so the console's display comes back with the text palette. Ctrl+Alt+F12 over a borrower gives the borrower its display back before the hold saves it (Review Focus 6).
+- **The view.** Only a show by one of these keys takes the bottom-left 80 × 30 of a larger console; `ConShow` keeps kernel v5's top-left view, so no existing test or program sees a change. Without a graphics owner the keys only show consoles, at once, and Ctrl+Alt+F12 is not taken. Ctrl+Alt+F2 to F9 are taken in text-only sessions too (ruling G1-R18).
+
 ### A2. What the GUI draws with
 
 | Pane content | Mechanism | Cost per frame |
@@ -191,6 +205,20 @@ Before the save, the kernel cancels any running queue and waits for the Blitter 
 
 The save uses MOVEW. At about 10 edges a word on the device path, 2.4 MiB is about 6.3 M edges, 0.4 s. It must run in steps that keep interrupts on between them, as §3 said.
 
+**As built** (*clarifications and rulings*, GUI G1 Task 5; `spec/abi/kernel-v6.md#lending-the-screen` has the details):
+
+- **Measured times.** With both private 1024 × 768 pages saved, 2.2 MiB in all, the save takes 8,088,235 edges (0.51 s at 16 MHz), from the borrower's last instruction to the lender's held event, and `GraphicsResume` takes 8,149,879 edges (0.51 s). A borrower in direct mode saves one page, 1.4 MiB: 5,277,470 edges (0.33 s) and 5,214,232 (0.33 s). These are after the Task 5 review's second fix round, which copies in steps of 256 words, each under the lock, and holds and lets go of the hold's tasks in steps; with steps of 512 words they were 7.65 M, 7.71 M, 4.96 M and 4.88 M, and before any lock per step 7.31 M, 7.33 M, 4.78 M and 4.67 M. They come from `make bench-lend` (`tests/integration/kernel/lend.sh`), which prints them and checks nothing; emulated edges do not depend on the host (`docs/research/perf-log.md`). The buffered save is about 15 % over A3's estimate because it also waits for the Blitter, a vertical blank, the buffered mode and two flips.
+- **Who copies.** The input interrupt cannot copy 2.2 MiB, and making a task there kept interrupts off for 26,686 clocks (`make bench-console`), so `GraphicsLend(1)` makes a kernel task, `HOLD`, at system priority, which `TaskKill` refuses, and the key only readies it: 4,825 clocks (5,441 once Task 6 put the console keys in front of it). `HOLD` stays while a screen is lent or borrowed or a borrower is held, so the key works again on a borrower resumed after `GraphicsLend(0)`. It is readied only while it is parked between holds, never while it waits for a frame or the Blitter during a save, whose wait lists share the ready-queue link. `GraphicsResume` copies in the caller's time. The copies run in MOVEW steps of 256 words, about 3,100 clocks and up to 6,000 with an interrupt served at a step's end, each under the lock, so a borrower's end never meets a step half done (*ruling*). A step of 512 words measured up to 9,986 clocks that way, over the 8,295-clock limit.
+- **Guards** (Task 5 review). A borrow returns -6, changing nothing, while a `GraphicsResume` restores, while another borrow is under way and while a graphics job drains; the hold key ignores a borrow that has not given the borrower its start; and `GraphicsResume` returns -6 while the save still runs. A lender that ends while a borrow waits for its sequencer jobs to drain takes the borrow with it: the borrow returns -6, since another task may own the screen by then.
+- **Lost words.** A word a device still refuses after 8 frames, or a buffered mode or flip that never comes, is a loss: a lossy save ends the borrower with `0901xx03`, as one that does not fit, and a lossy restore gives -5 and leaves the borrower held with its save (*ruling*).
+- **What is held.** The borrower and the other threads of its program, so a game's music thread does not race the shell; when the borrower is a thread of the lender's own program, only the borrower. `HOLD` holds them four task-table entries at a step, each step under the lock on its own, since one walk of all 64 entries kept interrupts off for 10,518 clocks. It waits before holding a task that is in a file call, so a held task never keeps the file system lock, and walks again when a task was made during the walk, so a thread started between steps is held too. A hold that ends lets its tasks go and frees its runs in steps the same way: in one go that took 32,015 clocks at the end of `GraphicsResume` (*ruling*).
+- **The pages.** The CPU window maps only the draw page of a buffered raster, so a buffered borrower's two private pages are read and written through a flip. A borrower in direct mode saves the direct store alone. The 640 × 480 raster, which the GUI does not use, and the direct store of a buffered borrower are not saved (*ruling*).
+- **Registers beyond the list.** The hold also keeps the scene, background and Blitter argument registers, 35 words in all, since they are as cheap to keep and a program would otherwise find the lender's values (*ruling*).
+- **The sequencer** (rulings G1-R13 and G1-R16). A borrow ends the lender's graphics sequencer jobs, a hold ends the held tasks' graphics and sound jobs, and `GraphicsResume` ends the caller's graphics jobs, as `SeqClose` does; their handles then give -4. A running list cannot be paused and continued, so the jobs are ended rather than held. While such a job drains, the borrow and `GraphicsResume` give -6, and `HOLD` waits before it saves.
+- **Limits.** At most four borrowers are held at once. The key does nothing more while a save of that borrower runs or after its lender has ended; `GraphicsLend(1)` gives -7 when no task slot is free for `HOLD`. A lender's end also ends the borrowers it holds, which nobody could resume (*ruling*).
+- **`PaletteSet`** keeps its per-task rule: the borrower may set entries 0–15 while it owns the screen and the lender gets -1, and a thread of the owner's program gets -1 either way (*ruling*, the Task 3 review's question).
+- **`GraphicsResume`** gives -6 while a borrower has the screen, and queues the lent event again when it lends the screen back (*addition*).
+
 ### A4. A scene lease for windowed games
 
 The scene engine renders a scene of up to 640 × 480, and composition places it anywhere on the 1024 × 768 raster (ADR 0031 §5). So a game can run in a pane while the GUI keeps the screen.
@@ -221,6 +249,14 @@ The scene engine renders a scene of up to 640 × 480, and composition places it 
 Sharing the Blitter queue between two owners waits for a later ADR.
 
 **Enforcement is cooperative,** like graphics ownership today. The lessee's LIBGFX checks the lease, and the kernel records it so task end can return it.
+
+**As built** (GUI G1 Task 7; `spec/abi/kernel-v6.md#the-scene-lease` and `spec/abi/libgfx-v2.md#scene-sessions` have the details):
+
+- **One rule for authority.** The lessor is always the graphics owner. The lease returns when the lessee calls `SceneReturn` or ends, and whenever the owner's authority moves or ends: its end, a borrow of its screen, the hold of a borrower that leased, its `GraphicsResume` (the restore rewrites the scene) and any other change of owner. `SceneLease` gives -6 while the screen changes hands. A text console over the owner keeps the lease, as the owner keeps running unseen (G1-R19); `GraphicsLend` alone changes no authority and keeps it too.
+- **A return writes nothing.** The owner gets the scene engine as the lessee left it, so the last published scene stays in the pane after the lessee traps (Review Focus 7).
+- **The sequencer.** A graphics sequencer job needs the graphics claim, so a lessee gets -1 from `SeqOpen` for one and has none to end; mmio-v12 has no scene-only authority.
+- **`SceneLessee`** (*addition*). LIBGFX checks the lease on every scene call. A third export, `SceneLessee`, appended after `SceneReturn`, reads the lessee's id without the lock, so the check and the call's writes share one span with interrupts off and no return can fall between them.
+- **The lessee's session.** `gfx_open(CONS32_GFX_DEFAULT, 0)` by the lessee opens a scene session: the scene calls, the scene Copper and `gfx_wait_frame` work, everything the owner keeps is refused with `CONS32_GFX_REFUSED`, and after a return the scene calls give `CONS32_DEVICE_CONFLICT`. While a lease is held the owner's own scene calls are refused, but `gfx_scene_compose` stays the owner's.
 
 ### A5. Faster console scrolling in the kernel (ruling R14 of the block-operations plan)
 

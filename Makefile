@@ -347,10 +347,10 @@ SSA_TEST_SOURCES = tests/compiler/ssa/cfg_test.c tests/compiler/ssa/guides_test.
                    tests/compiler/ssa/vars_test.c tests/compiler/ssa/memory_test.c tests/compiler/ssa/sccp_test.c \
                    tests/compiler/ssa/gvn_test.c tests/compiler/ssa/licm_test.c \
                    tests/compiler/ssa/live_test.c tests/compiler/ssa/cost_test.c tests/compiler/ssa/alloc_test.c \
-                   tests/compiler/ssa/budget_test.c \
+                   tests/compiler/ssa/budget_test.c tests/compiler/ssa/align_test.c \
                    tests/compiler/ssa/edges_test.c \
                    compiler/emit.c compiler/arena.c compiler/buffer.c compiler/sys_host.c \
-                   compiler/asm_out.c compiler/native_pack.c compiler/stack_locals_flow.c \
+                   compiler/asm_out.c compiler/native_pack.c compiler/image_layout.c compiler/stack_locals_flow.c \
                    compiler/ssa_cfg.c compiler/ssa_dom.c compiler/ssa_loops.c \
                    compiler/ssa_lift.c compiler/ssa_lift_stack.c compiler/ssa_dump.c \
                    compiler/ssa_vars.c compiler/ssa_vars_trivial.c compiler/ssa_memory.c \

@@ -36,6 +36,33 @@ static void put_labels(SsaEmit *e, const SsaBlock *block, int reachable)
     }
 }
 
+/* The weight from which a loop's head is hot. */
+#define ALIGN_WEIGHT 8u
+
+/* Marks the labels of each hot loop's head, which image_layout.c starts at a word address. Before
+ * the splice, while the block ranges still name the function's old code. */
+static void align_heads(const SsaFunc *f, Image *im)
+{
+    int b;
+    int i;
+
+    for (b = 0; b < f->nblocks; b++) {
+        const SsaBlock *block = &f->blocks[b];
+
+        if (f->rpo_index[b] < 0 || block->loop_header != b || ssa_block_weight(f, b) < ALIGN_WEIGHT) {
+            continue;
+        }
+        if (block->label >= 0) {
+            im->syms[block->label].align = 1;
+        }
+        for (i = block->first; i < block->end; i++) {
+            if (im->code[i].op == OP_LABEL) {
+                im->syms[im->code[i].ref].align = 1;
+            }
+        }
+    }
+}
+
 /* Pushes the operands of op that are not on the stack already. */
 static void load_args(SsaEmit *e, const SsaOp *op)
 {
@@ -310,6 +337,7 @@ int ssa_lower(SsaFunc *f, Image *im)
     if (e.far) {
         return -1;
     }
+    align_heads(f, im);
     splice(f, im, e.out, e.n);
     for (b = 0; b < f->nblocks; b++) {
         if (f->blocks[b].label >= 0) {

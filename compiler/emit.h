@@ -44,6 +44,7 @@ typedef struct Insn {
     uint8_t push;
     uint16_t pop;
     uint8_t access; /* InsnAccess: what a load or store of a C object reaches (value_model.h) */
+    uint8_t pad;    /* a NOP image_layout put before an aligned label: 2 bytes or none */
 } Insn;
 
 typedef struct Symbol {
@@ -55,6 +56,7 @@ typedef struct Symbol {
     int is_bss;
     int unknown_extent; /* undefined here, a layout name or an incomplete array: its size is not known */
     int is_local;      /* internal linkage or a compiler helper: STB_LOCAL in an object */
+    int align;         /* a hot loop's head: image_layout starts it at a word address */
     int stack_need;    /* a function step 4 lowered: the most data-stack words a call to it adds,
                         * its arguments included; 0 when not known (ssa_alloc_calls.c) */
 } Symbol;

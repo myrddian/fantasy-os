@@ -4,14 +4,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Finds the values a function computes again (value_model.h), one straight-line region at a
- * time. A region starts at a label, after a transfer and after an unreachable entry, so every
- * instruction of it runs after every earlier one, and a value computed there is available to the
- * rest of the region on every path. Phase 1 knows nothing at a label: a join or a loop head is a
- * meet with nothing known. A local's value names its version, which each STL of it changes, and
- * a load's value names its region and stays valid until the kill rules (value_classes.c) end it.
- * A local at or above the lowest offset a LEAL forms may be reached through a pointer, so it is
- * frame memory. */
+/* Finds the values a function computes again (value_model.h). value_blocks.c walks the blocks and
+ * starts each from what every path into it has in common; this file steps through the
+ * instructions of one. A value computed in a block is available to the rest of it, and to every
+ * block it reaches that no other path joins without it. A local's value names its version, which
+ * each STL of it changes, and a load's value stays valid until the kill rules (value_classes.c)
+ * end it. A local at or above the lowest offset a LEAL forms may be reached through a pointer, so
+ * it is frame memory. */
 
 /* Whether the value just made may be held, as the guides say. */
 static int holdable(const Scan *s, int value, const Insn *in)
@@ -22,14 +21,12 @@ static int holdable(const Scan *s, int value, const Insn *in)
 static void leaf(Scan *s, int i, const Insn *in)
 {
     int a = 0;
-    int b = 0;
     int value;
 
     if (in->op == OP_LDL) {
         a = value_version(s, in->imm, 0);
-        b = s->region;
     }
-    value = value_intern(s, (uint8_t)in->op, (uint8_t)in->kind, in->imm, in->ref, a, b);
+    value = value_intern(s, (uint8_t)in->op, (uint8_t)in->kind, in->imm, in->ref, a, 0);
     value_classify(s, value, in);
     value_produce(s, i, value, i, 1, holdable(s, value, in));
 }
@@ -53,7 +50,7 @@ static void unary(Scan *s, int i, const Insn *in)
         value_push_opaque(s);
         return;
     }
-    value = value_intern(s, (uint8_t)in->op, 0, 0, -1, x.value, load ? s->region : 0);
+    value = value_intern(s, (uint8_t)in->op, 0, 0, -1, x.value, 0);
     if (load) {
         value_classify_load(s, value, x.value, load_width(in->op));
     }
@@ -121,14 +118,15 @@ static void shuffle(Scan *s, const Insn *in)
     }
 }
 
-/* Anything else: its operands go, unknown results come, and memory may have changed. */
+/* Anything else: its operands go, unknown results come, and memory may have changed. A transfer
+ * changes none, and what follows it starts a block of its own. */
 static void other(Scan *s, const Insn *in)
 {
     int pop;
     int push;
     StackFlow flow = stack_locals_effect(in, &pop, &push);
 
-    if (in->op != OP_LEAVE && in->op != OP_NOP) {
+    if (in->op != OP_LEAVE && in->op != OP_NOP && flow == FLOW_NEXT) {
         value_kill_memory(s);
     }
     for (; pop > 0; pop--) {
@@ -137,12 +135,9 @@ static void other(Scan *s, const Insn *in)
     for (; push > 0; push--) {
         value_push_opaque(s);
     }
-    if (flow != FLOW_NEXT && flow != FLOW_BRANCH) {
-        value_region(s);
-    }
 }
 
-static void step(Scan *s, int i)
+void value_step(Scan *s, int i)
 {
     const Insn *in = &s->f->image->code[i];
 
@@ -194,7 +189,7 @@ static void step(Scan *s, int i)
         }
         break;
     case OP_JZ: value_pop(s); break;
-    case OP_LABEL: value_region(s); break;
+    case OP_LABEL: break;
     default: other(s, in); break;
     }
 }
@@ -229,43 +224,46 @@ static void init(Scan *s, const StackFunction *f, ValuePlan *plan)
     s->mask = size - 1u;
     s->stack = value_allocate((size_t)f->peak + STACK_LOCALS_NEAR + 8u, sizeof *s->stack);
     s->locals = value_allocate((size_t)count, sizeof *s->locals);
-    s->memory = value_allocate((size_t)count, sizeof *s->memory);
+    s->memory = value_allocate(words, sizeof *s->memory);
+    s->avail = value_allocate(words, sizeof *s->avail);
+    s->tally = value_allocate(words, sizeof *s->tally);
+    s->joined = value_allocate(words, sizeof *s->joined);
+    memset(s->tally, 0, words * sizeof *s->tally);
     for (i = 0; i < (int)size; i++) {
         s->buckets[i] = -1;
     }
     plan->uses = value_allocate((size_t)count, sizeof *plan->uses);
     plan->groups = value_allocate((size_t)count, sizeof *plan->groups);
+    plan->sources = value_allocate((size_t)count, sizeof *plan->sources);
     plan->use_count = 0;
     plan->group_count = 0;
+    plan->source_count = 0;
     plan->temps = 0;
 }
 
 void value_scan(const StackFunction *f, ValuePlan *plan)
 {
     Scan s;
-    int i;
-
     memset(&s, 0, sizeof s);
     init(&s, f, plan);
-    value_region(&s);
-    for (i = f->begin + 1; i < f->end; i++) {
-        if (f->depth[i - f->begin] < 0) {
-            value_region(&s);
-        } else {
-            step(&s, i);
-        }
-    }
+    value_blocks(&s);
+    value_finish(&s);
     free(s.values);
     free(s.buckets);
     free(s.stack);
     free(s.locals);
     free(s.memory);
+    free(s.avail);
+    free(s.tally);
+    free(s.joined);
 }
 
 void value_plan_free(ValuePlan *plan)
 {
     free(plan->uses);
     free(plan->groups);
+    free(plan->sources);
     plan->uses = NULL;
     plan->groups = NULL;
+    plan->sources = NULL;
 }

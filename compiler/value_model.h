@@ -13,13 +13,16 @@
  *                    another effect kills
  *   value_state.c    the value-state table: value numbers, the modelled stack, each value's
  *                    class and whether it is still valid
- *   value_scan.c     steps through the function one straight-line region at a time, from a
- *                    label to the next label or transfer, and records each value computed again
- *                    while its first copy is valid as a use of that copy
+ *   value_scan.c     steps through the instructions of one block, and records each value
+ *                    computed again while a first copy of it is available as a use of that copy
+ *   value_blocks.c   walks the blocks of the control-flow graph (ssa.h) in order, and starts each
+ *                    from the meet of its predecessors' exit states (value_meet.c)
  *   value_guides.c   the policy: what each use costs to re-make or reload, what holding a copy
  *                    costs, weighted by loop depth, and which values are worth a slot
  *   value_plan.c     gives the values worth holding a compiler temporary each, sharing one
  *                    between values whose spans do not overlap
+ *   value_meet.c     saves a block's exit state and meets the states of a join: a value is
+ *                    available there when it is on every path in, and its first copies join
  *   value_rewrite.c  stores each first copy into its temporary with DUP; STL and replaces each
  *                    use with an LDL of it
  *
@@ -52,20 +55,32 @@ typedef struct ValueUse {
     int live; /* 0 once a larger use contains it */
 } ValueUse;
 
-/* A value and the uses of its first copy, which ends at source, in one region. */
+/* A value, the first copies that make it (one per path that computes it before a join) and the
+ * uses of those copies. Groups that meet at a join are joined into one, the root. */
 typedef struct ValueGroup {
-    int source;
+    int source;      /* the first of its first copies in the code */
+    int sources;     /* how many first copies it has, once the scan is done */
     int last;        /* the end of its last live use */
+    int32_t cost;    /* what holding it costs on the dearest path */
     int32_t benefit; /* the clocks saved, weighted by loop depth, less the cost */
     int temp;        /* the temporary, or -1 when it is not held */
+    int parent;      /* the group it was joined into, or -1 for a root */
     uint8_t cls;     /* its ValueClass */
 } ValueGroup;
+
+/* One first copy: the instruction that ends it and the group it feeds. */
+typedef struct ValueSource {
+    int at;
+    int group;
+} ValueSource;
 
 typedef struct ValuePlan {
     ValueUse *uses;
     int use_count;
     ValueGroup *groups;
     int group_count;
+    ValueSource *sources;
+    int source_count;
     int temps;
 } ValuePlan;
 

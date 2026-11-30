@@ -340,9 +340,10 @@ test-compiler-loop-stack: build/cons32cc build/compiler-loop-stack-test
 	build/compiler-loop-stack-test
 	sh tests/compiler/run_loop_stack.sh build/cons32cc
 
-SSA_TEST_SOURCES = tests/compiler/ssa/cfg_test.c compiler/emit.c compiler/arena.c compiler/buffer.c \
+SSA_TEST_SOURCES = tests/compiler/ssa/cfg_test.c tests/compiler/ssa/guides_test.c compiler/emit.c compiler/arena.c compiler/buffer.c \
                    compiler/sys_host.c \
-                   compiler/ssa_cfg.c compiler/ssa_dom.c compiler/ssa_loops.c
+                   compiler/ssa_cfg.c compiler/ssa_dom.c compiler/ssa_loops.c \
+                   compiler/value_guides.c compiler/value_plan.c
 
 build/compiler-ssa-test: $(SSA_TEST_SOURCES) $(COMPILER_HEADERS) | build
 	$(CC) $(CFLAGS) $(C99_FLAGS) -Icompiler $(SSA_TEST_SOURCES) -o $@

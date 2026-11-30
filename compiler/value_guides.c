@@ -80,3 +80,13 @@ int32_t guide_use_saving(const Insn *code, int start, int end, int weight, int b
     saved = saved > BENEFIT_CAP / weight ? BENEFIT_CAP : saved * (int32_t)weight;
     return saved >> branches;
 }
+
+/* Clocks to push a word past the buffer's end to memory and bring it back. */
+#define SPILL_CLOCKS 8
+
+int32_t guide_depth_charge(int entry, int depth, int held)
+{
+    int over = entry + depth + held - VALUE_STACK_ENTRIES;
+
+    return over > 0 ? SPILL_CLOCKS * (int32_t)over : 0;
+}

@@ -4,9 +4,10 @@
 #include <string.h>
 
 /* Which values are held and in which temporary (value_model.h). The guides weigh each group. A
- * group whose first copy lies inside a use of another goes, since that use's instructions go.
- * The groups are then given temporaries, the largest benefit first, sharing one where their spans
- * from the first copy to the last use do not overlap. */
+ * group with a first copy inside a use of another goes, since that use's instructions go. The
+ * groups are then given temporaries, the largest benefit first, sharing one where their spans
+ * from the first first copy to the last use do not overlap. Every path through the code runs
+ * forward (value_blocks.c), so the span holds the temporary on all of them. */
 
 /* The switch dispatch `LIT table; ADD; LOAD; JMPI` must stay whole for the flow to read it. */
 static int before_table(const StackFunction *f, int i)
@@ -26,17 +27,63 @@ static int weight_at(const StackFunction *f, int i)
     return (int)f->loop[i - f->begin];
 }
 
-/* The conditional branches from the first copy at source to a use at start: the use runs only
- * on the paths that fall through each of them. */
-static int branches_between(const StackFunction *f, int source, int start)
+/* The forward jumps between a first copy at source and a use at start that skip over the use: it
+ * runs only on the paths that do not take them. A conditional branch whose join has been reached
+ * before the use, such as the end of a diamond, is not counted. */
+static int branches_between(const StackFunction *f, const int *label, int source, int start)
 {
+    const Insn *code = f->image->code;
     int branches = 0;
     int i;
 
     for (i = source + 1; i < start; i++) {
-        branches += f->image->code[i].op == OP_JZ;
+        int to = -1;
+
+        if ((code[i].op == OP_JZ || code[i].op == OP_JMP) && code[i].kind == OPND_REF &&
+            code[i].ref >= 0) {
+            to = label[code[i].ref];
+        }
+        branches += to > start;
     }
     return branches;
+}
+
+/* The position of each label of the function, by symbol, or -1 for any other symbol. */
+static int *label_positions(const StackFunction *f)
+{
+    const Insn *code = f->image->code;
+    int *label = malloc((size_t)(f->image->sym_count > 0 ? f->image->sym_count : 1) * sizeof *label);
+    int i;
+
+    if (label == NULL) {
+        abort();
+    }
+    for (i = 0; i < f->image->sym_count; i++) {
+        label[i] = -1;
+    }
+    for (i = f->begin; i < f->end; i++) {
+        if (code[i].op == OP_LABEL && code[i].ref >= 0 && code[i].ref < f->image->sym_count) {
+            label[code[i].ref] = i;
+        }
+    }
+    return label;
+}
+
+/* The latest first copy of the group before position at, or the first when it has none. */
+static int source_before(const ValuePlan *p, int group, int at)
+{
+    int best = p->groups[group].source;
+    int k;
+
+    if (p->groups[group].sources == 1) {
+        return best;
+    }
+    for (k = 0; k < p->source_count; k++) {
+        if (p->sources[k].group == group && p->sources[k].at < at && p->sources[k].at > best) {
+            best = p->sources[k].at;
+        }
+    }
+    return best;
 }
 
 /* The locals the stack-locals pass would open for free by their first store (stack_locals_open.c)
@@ -63,17 +110,28 @@ static int opening_lost(const StackFunction *f, int source)
     return i > source ? lost : 0;
 }
 
-/* temp is -2 while a group may still be held and -1 once it will not be. */
+/* temp is -2 while a group may still be held and -1 once it will not be. A group costs what its
+ * dearest first copy does, since each path runs only one of them. */
 static void weigh(const StackFunction *f, ValuePlan *p)
 {
     const Insn *code = f->image->code;
+    int *label = label_positions(f);
     int k;
 
     for (k = 0; k < p->group_count; k++) {
-        ValueGroup *g = &p->groups[k];
+        p->groups[k].cost = 0;
+        p->groups[k].temp = p->groups[k].parent >= 0 ? -1 : -2;
+    }
+    for (k = 0; k < p->source_count; k++) {
+        const ValueSource *src = &p->sources[k];
+        ValueGroup *g = &p->groups[src->group];
+        int32_t cost = guide_hold_cost(weight_at(f, src->at), opening_lost(f, src->at));
 
-        g->benefit = -guide_hold_cost(weight_at(f, g->source), opening_lost(f, g->source));
-        g->temp = before_table(f, g->source) ? -1 : -2;
+        g->cost = cost > g->cost ? cost : g->cost;
+        g->temp = before_table(f, src->at) ? -1 : g->temp;
+    }
+    for (k = 0; k < p->group_count; k++) {
+        p->groups[k].benefit = -p->groups[k].cost;
     }
     for (k = 0; k < p->use_count; k++) {
         const ValueUse *use = &p->uses[k];
@@ -84,7 +142,8 @@ static void weigh(const StackFunction *f, ValuePlan *p)
             continue;
         }
         saved = guide_use_saving(code, use->start, use->end, weight_at(f, use->end),
-                                 branches_between(f, g->source, use->start));
+                                 branches_between(f, label, source_before(p, use->group, use->start),
+                                                  use->start));
         g->benefit = guide_add(g->benefit, saved);
         g->last = use->end > g->last ? use->end : g->last;
         if (before_table(f, use->end)) {
@@ -96,9 +155,10 @@ static void weigh(const StackFunction *f, ValuePlan *p)
             p->groups[k].temp = -1;
         }
     }
+    free(label);
 }
 
-/* Drops the groups whose first copy a held use replaces, until none is left. */
+/* Drops the groups with a first copy that a held use replaces, until none is left. */
 static void resolve(const StackFunction *f, ValuePlan *p)
 {
     int count = f->end - f->begin;
@@ -123,9 +183,11 @@ static void resolve(const StackFunction *f, ValuePlan *p)
                 }
             }
         }
-        for (k = 0; k < p->group_count; k++) {
-            if (p->groups[k].temp != -1 && covered[p->groups[k].source - f->begin]) {
-                p->groups[k].temp = -1;
+        for (k = 0; k < p->source_count; k++) {
+            ValueGroup *g = &p->groups[p->sources[k].group];
+
+            if (g->temp != -1 && covered[p->sources[k].at - f->begin]) {
+                g->temp = -1;
                 changed = 1;
             }
         }
@@ -168,7 +230,8 @@ int value_plan(const StackFunction *f, ValuePlan *p, int limit)
         best->temp = -3; /* placing */
         for (t = 0; t < p->temps && overlaps(p, t, best); t++) {
         }
-        if (t == p->temps && p->temps < limit) {
+        if (t == p->temps && p->temps < limit &&
+            best->benefit > guide_depth_charge(VALUE_ENTRY_DEPTH, f->peak + f->locals, p->temps + 1)) {
             p->temps++;
         }
         best->temp = t < p->temps ? t : -1;

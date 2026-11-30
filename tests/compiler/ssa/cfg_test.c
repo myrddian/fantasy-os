@@ -2,6 +2,8 @@
 
 #include <stdio.h>
 
+int guides_test(void);
+
 static int failures;
 
 #define CHECK(cond)                                                                    \
@@ -267,6 +269,7 @@ int main(void)
     nested_loops();
     goto_irreducible();
     switch_table();
+    failures += guides_test();
     if (failures != 0) {
         fprintf(stderr, "ssa cfg: %d failures\n", failures);
         return 1;

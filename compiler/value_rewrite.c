@@ -7,7 +7,7 @@
 
 int value_rewrite_room(const StackFunction *f, const ValuePlan *plan)
 {
-    return f->end - f->begin + 2 * plan->group_count + 1;
+    return f->end - f->begin + 2 * plan->source_count + 1;
 }
 
 /* The frame offset of temporary t. */
@@ -44,9 +44,9 @@ static void index_plan(const StackFunction *f, const ValuePlan *plan, int *use_a
             use_at[use->start - f->begin] = k;
         }
     }
-    for (k = 0; k < plan->group_count; k++) {
-        if (plan->groups[k].temp >= 0) {
-            source_at[plan->groups[k].source - f->begin] = k;
+    for (k = 0; k < plan->source_count; k++) {
+        if (plan->groups[plan->sources[k].group].temp >= 0) {
+            source_at[plan->sources[k].at - f->begin] = plan->sources[k].group;
         }
     }
 }

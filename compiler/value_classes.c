@@ -20,6 +20,21 @@ static int is_constant(const Value *v)
     return v->cls == VALUE_CONSTANT;
 }
 
+/* Memory value v is valid on this path: a value taken up again after no path killed it was not. */
+static void record_memory(Scan *s, int index)
+{
+    s->values[index].valid = 1;
+    s->memory[s->memory_count++] = index;
+}
+
+/* A kill on this path ends the value everywhere: no path may take it up again. */
+static void kill_value(Value *v)
+{
+    v->valid = 0;
+    v->dead = 1;
+    v->avail = 0;
+}
+
 /* The address facts of base plus or minus the constant other, or of an unknown offset. */
 static void offset_address(Value *v, const Value *base, const Value *other, int negate)
 {
@@ -66,7 +81,9 @@ void value_classify(Scan *s, int index, const Insn *in)
             v->known = 1;
             v->offset = (int32_t)in->imm;
             v->width = 4;
-            s->memory[s->memory_count++] = index;
+            record_memory(s, index);
+        } else if (!v->valid) {
+            record_memory(s, index); /* taken up again */
         }
     } else if (in->op == OP_LDL) {
         v->cls = VALUE_LOCAL;
@@ -81,7 +98,10 @@ void value_classify_load(Scan *s, int index, int addr, int width)
     const Value *a = &s->values[addr];
 
     if (v->width != 0) {
-        return; /* the same valid load, already recorded */
+        if (!v->valid) {
+            record_memory(s, index); /* taken up again */
+        }
+        return;
     }
     v->cls = VALUE_POINTER;
     if (a->base == BASE_SYMBOL) {
@@ -94,7 +114,7 @@ void value_classify_load(Scan *s, int index, int addr, int width)
     v->known = a->known;
     v->offset = a->offset;
     v->width = (uint8_t)width;
-    s->memory[s->memory_count++] = index;
+    record_memory(s, index);
 }
 
 /* Whether memory value v may overlap width bytes at the store's address facts. */
@@ -121,7 +141,7 @@ static void kill_overlapping(Scan *s, const Value *store, int width)
         Value *v = &s->values[s->memory[k]];
 
         if (overlaps(v, store, width)) {
-            v->valid = 0;
+            kill_value(v);
         } else {
             s->memory[kept++] = s->memory[k];
         }
@@ -149,7 +169,7 @@ void value_kill_memory(Scan *s)
     int k;
 
     for (k = 0; k < s->memory_count; k++) {
-        s->values[s->memory[k]].valid = 0;
+        kill_value(&s->values[s->memory[k]]);
     }
     s->memory_count = 0;
 }

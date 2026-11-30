@@ -116,10 +116,26 @@ the scan runs on a function whose depths are known at every instruction. A value
 memory only until the policy gives it a temporary, a word local that the stack-locals pass
 keeps at a known depth. So "where it lives" is that depth or memory.
 
-Phase 1 covers straight-line regions: a region starts at a label, after a transfer and after an
-unreachable entry, so every instruction in it runs after every earlier one and a value computed
-there is available on every path through the rest of the region. *A label is a meet with nothing
-known.* A conditional branch's fall-through continues the region.
+Phase 1 covered straight-line regions and knew nothing at a label. Joins now meet
+(`compiler/value_blocks.c`, `value_meet.c`), over the control-flow graph of
+[the SSA design](../superpowers/specs/2026-11-30-compiler-ssa-design.md) (`compiler/ssa.h`):
+
+- A block that only continues a conditional branch (no label) goes on with its state, stack
+  included. Any other block starts from the **meet** of its predecessors' exit states: a value is
+  available when every path in has it, with no store, call or fresh access since, and a local
+  keeps its version only when every path agrees; a local set on one path is a new version, as a
+  phi would be.
+- Nothing is known at the entry, at a loop head or any block with a jump back into it (a
+  predecessor that is not earlier in the code), on an irreducible cycle, in unreachable code, and
+  everywhere in a function whose graph has a `JMPI` that is not a known switch table.
+- A held value lives in a temporary, a slot, not at a stack position, so every path into a join
+  writes the same slot and it is at one depth on all of them. When each path computes the value
+  itself (both arms of an `if` load `g`) there are several first copies, one per path, which the
+  join makes one *group*: each stores into the group's temporary and the uses after the join read
+  it. Every path runs forward through the code, so a temporary's span from its first first copy
+  to its last use holds it on every path and temporaries are still shared by span.
+- A value a kill ended on any path is never taken up again (`dead`), but one that only lacks a
+  first copy on this path may be: two arms that each load `g` compute the same value.
 
 ### 4. The guides
 
@@ -134,10 +150,18 @@ known.* A conditional branch's fall-through continues the region.
   for free with its first store: a first copy in the function's opening statements ends that
   opening (ADR 0034 §4), so each later local costs a `LIT 0` and a `PUT`.
 - **How likely is a use?** Each count is weighted by its loop depth, as the stack-locals pass
-  weighs a local's uses, and a use past a conditional branch after the first copy counts half
-  for each such branch. *Ruling:* there is no profile, and a use in the fall-through of an `if`
+  weighs a local's uses, and a use that a forward branch after the first copy may skip counts
+  half for each such branch (one whose join the code has reached before the use does not skip
+  it). A group's first copies each run on one path, so it costs what the dearest costs. *Ruling:* there is no profile, and a use in the fall-through of an `if`
   runs on only some of the paths that pay for the copy. Without the halving the Lisp REPL form
   took 4 % more clocks than main; counting only uses before the first branch lost on every bench.
+
+**The depth charge.** A temporary lives in a slot below the expression temporaries, so it deepens
+the function by one word for good. When the function's static depth, its locals on the stack and
+the temporaries already held plus this one, plus `VALUE_ENTRY_DEPTH` (the words its callers have
+in use, set from measurement) pass the 64-entry buffer, the new temporary also costs a spill and
+a refill for each word past it (`guide_depth_charge`), and is held only when the group's benefit
+is larger. Sharing a temporary adds no depth and is not charged.
 
 A use that is not taken from a held copy re-makes the value (an address or an operation) or
 reloads it (memory). `compiler/value_plan.c` then gives the values worth more than they cost a

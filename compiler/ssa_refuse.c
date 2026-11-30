@@ -8,6 +8,10 @@ static const char *const refusal_names[SSA_REFUSE_COUNT] = {
     "ok", "fixed", "context", "jmpi", "effect", "interrupt", "variadic", "depth"
 };
 
+static const char *const step4_names[SSA_STEP4_COUNT] = {
+    "lowered", "naive", "no-enter", "leave", "far"
+};
+
 const char *ssa_refusal_name(SsaRefusal r)
 {
     return r >= SSA_OK && r < SSA_REFUSE_COUNT ? refusal_names[r] : "unknown";
@@ -144,5 +148,33 @@ void ssa_report_total(const SsaReport *r, Buffer *out)
     }
     buf_putc(out, ')');
     put_passes(out, r->folded, r->branches, r->removed, r->reused, r->forwarded, r->hoisted);
+    buf_putc(out, '\n');
+    for (i = 0; i < SSA_STEP4_COUNT; i++) {
+        any = i == 0 ? 0 : any;
+        any |= r->step4[i] > 0;
+    }
+    if (!any) {
+        return;
+    }
+    buf_puts(out, "ssa: step4");
+    for (i = 0; i < SSA_STEP4_COUNT; i++) {
+        buf_putc(out, ' ');
+        buf_puts(out, step4_names[i]);
+        buf_putc(out, ' ');
+        put_count(out, (size_t)r->step4[i]);
+    }
+    buf_putc(out, '\n');
+}
+
+void ssa_report_step4(SsaReport *r, const char *name, SsaStep4 outcome, Buffer *out)
+{
+    r->step4[outcome]++;
+    if (outcome == SSA_STEP4_LOWERED) {
+        return;
+    }
+    buf_puts(out, "ssa: ");
+    buf_puts(out, name);
+    buf_puts(out, " step4 ");
+    buf_puts(out, step4_names[outcome]);
     buf_putc(out, '\n');
 }

@@ -1,18 +1,24 @@
 #include "ssa_lower.h"
 
+#include <string.h>
+
 /*
- * Opening the slot positions at entry (docs/adr/0034-stack-resident-locals.md, "Opening"). The
- * positions above the arguments do not exist until they are opened, bottom-up. Rather than a
- * LIT 0 for each at entry, the entry block opens them as it goes: at each point where it has no
- * temporaries, it looks at the stretch of code up to the next such point. When that stretch ends
- * by storing a value to the next position to open, with nothing else on the stack, the store goes
- * and the value becomes the position. Any position the stretch reaches below that, or that it
- * needs at all otherwise, is opened first with LIT 0, at the point where nothing is above. The
- * same goes on through the blocks that follow the entry with nothing to copy between them (its
- * chain). The exit copy at the chain's end needs every position, so the stretch that holds it
- * opens them all. The chain dominates every later block, so a value that opens its position comes
- * before any other use of it. An entry that a jump reaches again (a loop to the top of the
- * function) opens them all at once.
+ * Opening the slot positions (docs/adr/0034-stack-resident-locals.md, "Opening"). The positions
+ * above the arguments do not exist until they are opened, bottom-up. Rather than a LIT 0 for each
+ * at entry, the entry opens them as it goes: at each point where it has no temporaries, it looks at
+ * the stretch of code up to the next such point. When that stretch ends by storing a value to the
+ * next position to open, with nothing else on the stack, the store goes and the value becomes the
+ * position. Any position the stretch reaches below that, or that it needs at all otherwise, is
+ * opened first with LIT 0, at the point where nothing is above.
+ *
+ * The same goes on in the entry's region: each block whose only predecessor is in the region,
+ * comes after it and takes no parameter starts with what that predecessor left open, so an early
+ * return there drops only those. A block of the region with a successor outside it opens the rest
+ * before its exit copy. When the copy is at a point with no temporaries (a JMP or a fall-through),
+ * the parameter that lives at each next position is pushed there from its source instead of a
+ * LIT 0 and a PUT. The region's blocks each have one predecessor, so what is open at each is
+ * known, and a value opens its position before any other use of it. An entry that a jump reaches
+ * again (a loop to the top of the function) opens them all at once.
  */
 
 /* Opens positions with LIT 0 up to, not including, top. Needs no temporaries. */
@@ -24,24 +30,27 @@ static void open_to(SsaEmit *e, int top)
     }
 }
 
-/* The last block of the entry's chain: each next block is the previous one's only successor and
- * comes right after it, it has no other predecessor and takes no parameter, so nothing is copied
- * between them. The prologue's marker label, for one, ends the entry block. */
-static int chain_end(const SsaFunc *f)
+/* Marks the entry's region (above) in e->region and makes room for what each block leaves open. */
+static void find_region(SsaEmit *e)
 {
-    int b = 0;
+    SsaFunc *f = e->f;
+    int b;
 
-    for (;;) {
+    e->region = arena_alloc(&f->arena, (size_t)f->nblocks + 1);
+    e->open_out = arena_alloc(&f->arena, sizeof *e->open_out * (size_t)(f->nblocks + 1));
+    memset(e->region, 0, (size_t)f->nblocks + 1);
+    e->region[0] = f->blocks[0].npreds == 0;
+    for (b = 1; b < f->nblocks; b++) {
         const SsaBlock *block = &f->blocks[b];
-        int s = block->nsuccs == 1 ? block->succs[0] : -1;
-        int last = block->nops > 0 ? f->ops[block->ops[block->nops - 1]].code : -1;
+        int p = block->npreds == 1 ? block->preds[0] : -1;
+        const SsaBlock *pred = p >= 0 ? &f->blocks[p] : NULL;
+        int last = pred != NULL && pred->nops > 0 ? f->ops[pred->ops[pred->nops - 1]].code : -1;
 
-        if (s != b + 1 || f->blocks[s].npreds != 1 || f->blocks[s].nparams != 0 || last == OP_JZ ||
-            last == OP_JMPI) {
-            return b;
-        }
-        b = s;
+        e->region[b] = (char)(p >= 0 && p < b && e->region[p] && block->nparams == 0 &&
+                              f->rpo_index[b] >= 0 && last != OP_JMPI);
     }
+    e->placed = arena_alloc(&f->arena, (size_t)f->nops + 1);
+    memset(e->placed, 0, (size_t)f->nops + 1);
 }
 
 void ssa_open_start(SsaEmit *e)
@@ -50,9 +59,89 @@ void ssa_open_start(SsaEmit *e)
 
     e->open = f->arg_words;
     e->elide = -1;
-    e->chain = chain_end(f);
-    if (f->blocks[0].npreds > 0) {
+    find_region(e);
+    if (!e->region[0]) {
         open_to(e, e->a->nslots);
+    }
+}
+
+void ssa_open_enter(SsaEmit *e, int b)
+{
+    const SsaFunc *f = e->f;
+
+    e->elide = -1;
+    if (b > 0) {
+        e->open = e->region[b] ? e->open_out[f->blocks[b].preds[0]] : e->a->nslots;
+    }
+}
+
+void ssa_open_leave(SsaEmit *e, int b)
+{
+    e->open_out[b] = e->open;
+}
+
+/* 1 when block b of the region has a successor outside it, whose parameters its exit copy writes
+ * and which needs every position. */
+static int leaves_region(const SsaEmit *e, int b)
+{
+    const SsaBlock *block = &e->f->blocks[b];
+    int i;
+
+    for (i = 0; i < block->nsuccs; i++) {
+        if (!e->region[block->succs[i]]) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The parameter of block b's only successor that lives at position pos, or -1. */
+static int param_at(const SsaEmit *e, int b, int pos)
+{
+    const SsaFunc *f = e->f;
+    const SsaBlock *succ = &f->blocks[f->blocks[b].succs[0]];
+    int i;
+
+    for (i = 0; i < succ->nparams; i++) {
+        int p = succ->params[i];
+
+        if (ssa_lower_is_var_param(&f->ops[p]) && e->a->home[p] == SSA_HOME_SLOT && e->a->where[p] == pos) {
+            return p;
+        }
+    }
+    return -1;
+}
+
+void ssa_open_copy(SsaEmit *e, int b)
+{
+    const SsaFunc *f = e->f;
+    const SsaBlock *block = &f->blocks[b];
+    int i;
+
+    if (!leaves_region(e, b)) {
+        ssa_edges_copy(e, b, -1); /* nothing to copy: the successors are in the region */
+        return;
+    }
+    if (e->t != 0 || block->nsuccs != 1 || e->open >= e->a->nslots) {
+        ssa_open_all(e);
+        ssa_edges_copy(e, b, -1);
+        return;
+    }
+    while (e->open < e->a->nslots) {
+        int p = param_at(e, b, e->open);
+
+        if (p >= 0) {
+            ssa_emit_load(e, ssa_lower_passed(f, b, block->succs[0], p));
+            e->t--;
+            e->placed[p] = 1;
+        } else {
+            ssa_emit(e, OP_LIT, 0);
+        }
+        e->open++;
+    }
+    ssa_edges_copy(e, b, -1);
+    for (i = 0; i < f->blocks[block->succs[0]].nparams; i++) {
+        e->placed[f->blocks[block->succs[0]].params[i]] = 0;
     }
 }
 
@@ -93,16 +182,11 @@ static int reaches(const SsaEmit *e, const SsaOp *op, int *opens, int *value)
     return most;
 }
 
-static int emitted(const SsaOp *op)
-{
-    return op->code != OP_ENTER && op->code != OP_LEAVE && !ssa_lower_is_constant(op);
-}
-
 void ssa_open_stretch(SsaEmit *e, int b, int i)
 {
     const SsaFunc *f = e->f;
     const SsaBlock *block = &f->blocks[b];
-    int copy = b == e->chain && block->nsuccs > 0 ? ssa_alloc_copy_at(f, b) : -1;
+    int copy = leaves_region(e, b) ? ssa_alloc_copy_at(f, b) : -1;
     int opens = -1;
     int value = -1;
     int most = -1;
@@ -120,14 +204,16 @@ void ssa_open_stretch(SsaEmit *e, int b, int i)
         int p;
 
         if (j == copy) {
-            ssa_open_all(e);
+            if (j > i) {
+                ssa_open_all(e); /* the copy comes under temporaries */
+            }
             return;
         }
-        p = emitted(op) ? reaches(e, op, &opens, &value) : -1;
+        p = ssa_alloc_emitted(op) ? reaches(e, op, &opens, &value) : -1;
         most = p > most ? p : most;
     }
-    if (j == block->nops && j == copy) {
-        ssa_open_all(e);
+    if (j == block->nops && j == copy && e->a->exit_temps[b] > 0) {
+        ssa_open_all(e); /* the copy comes under temporaries */
         return;
     }
     if (opens >= 0 && opens >= e->open && opens > most) {

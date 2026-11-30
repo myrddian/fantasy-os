@@ -8,7 +8,7 @@
  * Step 4's lowering (ssa_lower.h) from the homes of ssa_alloc. The blocks are written in their
  * original order with their labels; an unreachable block keeps only its labels, or all of itself
  * when it is a switch table's data. The entry copies an argument whose home is the frame there,
- * and it and its chain open the slots above the arguments as they go (ssa_open.c). Within a block
+ * and it and its region open the slots above the arguments as they go (ssa_open.c). Within a block
  * the operations keep their order and their original instructions: an operand that is not on the
  * stack already is pushed from its home, and a result goes to its home at once, or stays on the
  * stack as a temporary, or is dropped when it is never used. The exit copy (ssa_edges.c) goes
@@ -144,11 +144,6 @@ static void put_op(SsaEmit *e, const SsaOp *op, int stub)
     }
 }
 
-static int emitted(const SsaOp *op)
-{
-    return op->code != OP_ENTER && op->code != OP_LEAVE && !ssa_lower_is_constant(op);
-}
-
 static void emit_block(SsaEmit *e, int b, int frame, const int *stubs)
 {
     const SsaFunc *f = e->f;
@@ -161,25 +156,26 @@ static void emit_block(SsaEmit *e, int b, int frame, const int *stubs)
         return;
     }
     e->t = 0;
+    ssa_open_enter(e, b);
     if (b == 0) {
         prologue(e, frame);
-    } else if (b > e->chain) {
-        e->open = e->a->nslots;
     }
     for (i = 0; i <= block->nops; i++) {
         const SsaOp *op;
 
-        if (b <= e->chain) {
+        if (e->region[b]) {
             ssa_open_stretch(e, b, i);
         }
-        if (i == copy) {
+        if (i == copy && e->region[b]) {
+            ssa_open_copy(e, b);
+        } else if (i == copy) {
             ssa_edges_copy(e, b, -1);
         }
         if (i == block->nops) {
             break;
         }
         op = &f->ops[block->ops[i]];
-        if (!emitted(op)) {
+        if (!ssa_alloc_emitted(op)) {
             continue;
         }
         if (op->code == OP_RET) {
@@ -191,6 +187,7 @@ static void emit_block(SsaEmit *e, int b, int frame, const int *stubs)
             ssa_edges_copy(e, b, b + 1);
         }
     }
+    ssa_open_leave(e, b);
 }
 
 /* The stub of each block whose JZ target's copy is split off: the copy, then a JMP to the target. */
@@ -319,8 +316,11 @@ int ssa_lower(SsaFunc *f, Image *im)
     int frame;
     int b;
 
-    if (f->alloc == NULL || f->nrpo == 0 || im->code[f->begin].op != OP_ENTER || !leaves_ok(f)) {
-        return -1;
+    if (f->alloc == NULL || f->nrpo == 0 || im->code[f->begin].op != OP_ENTER) {
+        return -SSA_STEP4_NO_ENTER;
+    }
+    if (!leaves_ok(f)) {
+        return -SSA_STEP4_LEAVE;
     }
     memset(&e, 0, sizeof e);
     e.f = f;
@@ -335,7 +335,7 @@ int ssa_lower(SsaFunc *f, Image *im)
     }
     emit_stubs(&e, stubs);
     if (e.far) {
-        return -1;
+        return -SSA_STEP4_FAR;
     }
     align_heads(f, im);
     splice(f, im, e.out, e.n);

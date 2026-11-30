@@ -1,11 +1,11 @@
-// expect: 0x2026FF01
+// expect: 0x9A051940
 // Step 4 of the SSA plan (docs/superpowers/specs/2026-11-30-compiler-ssa-design.md, stack
 // allocation) against host cc, on every path: run_ssa.sh repeats it under --ssa. Five checks
 // cover the allocation (a swap at a loop's back edge, thirteen values live at once, an argument
 // read under 70 pending words) and three the copies into block parameters across a JMPI or a JZ
-// whose other successor still needs the old value. Nine more cover step 4b's register budget,
+// whose other successor still needs the old value. Twelve more cover step 4b's register budget,
 // call-aware placement, slot opening and loop-head alignment. Wants from host cc.
-// There are 17 checks, all matching: (31^17 - 1) / 30 mod 2^32 = 0x2026FF01 (check.h).
+// There are 20 checks, all matching: (31^20 - 1) / 30 mod 2^32 = 0x9A051940 (check.h).
 #include "check.h"
 
 int one = 1;
@@ -139,8 +139,9 @@ static void edge_checks(void)
 
 /* Step 4b's register budget (budget_test.c): twenty values live at once and no call, seventy that
  * pass any budget, so the least used go to the frame, a value live across a call to a deep callee
- * (the frame) and one live only between calls (a slot), slots opened by their first store, and a
- * hot loop whose head is word-aligned. */
+ * (the frame) and one live only between calls (a slot), slots opened by their first store, also
+ * at the copy into a loop (top_loop) and around an early return (early), and a hot loop whose
+ * head is word-aligned. */
 int rv[70];
 int rg = 3;
 int rh;
@@ -245,6 +246,33 @@ static int hot_loop(int n)
     return s;
 }
 
+static int top_loop(int n)
+{
+    int a = rv[1];
+    int b = rv[2];
+    int s = 7;
+
+    while (n) {
+        s = s + a;
+        a = a + b;
+        n--;
+    }
+    return s;
+}
+
+static int early(int n)
+{
+    int a;
+    int b;
+
+    if (n == 3) {
+        return 9;
+    }
+    a = rv[n];
+    b = rv[n + 1];
+    return a * b + a - b;
+}
+
 static void register_checks(void)
 {
     int i;
@@ -261,6 +289,9 @@ static void register_checks(void)
     check((unsigned)rh, 0x00000014u);
     check((unsigned)opened(4 * one), 0x00000F16u);
     check((unsigned)hot_loop(100 * one), 0xC1E84907u);
+    check((unsigned)top_loop(6 * one), 0x00000118u);
+    check((unsigned)early(3 * one), 0x00000009u);
+    check((unsigned)early(4 * one), 0x0000040Du);
 }
 
 int main(void)

@@ -39,8 +39,7 @@ int ssa_alloc_leading(const SsaFunc *f, const SsaOp *op)
     return k;
 }
 
-/* An operation the lowering writes out: not ENTER, LEAVE or a constant, which is made at its uses. */
-static int emitted(const SsaOp *op)
+int ssa_alloc_emitted(const SsaOp *op)
 {
     return op->code != OP_ENTER && op->code != OP_LEAVE && !ssa_lower_is_constant(op);
 }
@@ -96,7 +95,7 @@ static void simulate(SsaFunc *f, SsaAlloc *a, SsaGraph *g, int b)
         op = &f->ops[block->ops[i]];
         a->temps[op->id] = t;
         g->peak[op->id] = t;
-        if (!emitted(op)) {
+        if (!ssa_alloc_emitted(op)) {
             continue;
         }
         for (j = ssa_alloc_leading(f, op); j < op->nargs; j++) {
@@ -325,6 +324,7 @@ int ssa_alloc(SsaFunc *f)
         return -1;
     }
     choose(f, a, &g);
+    ssa_alloc_order(f, a, &g);
     a->need = ssa_alloc_need(f, a, &g);
     f->alloc = a;
     return a->nslots;

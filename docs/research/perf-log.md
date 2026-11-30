@@ -2049,8 +2049,8 @@ of 12 keeps that argument.
 
 DUEL and the loader spill nothing at any cap. From 12 up the rows are within 0.05 % of each other
 with the same spills: few functions have more than 12 values live at once, and at an entry depth
-of 31 the budget itself stops near 24. 8 is 1.3 % slower on the REPL. **12 is the default**, the
-smallest cap within noise of the best, with no more spills.
+of 31 the budget itself stops near 24. 8 is 1.3 % slower on the REPL, which is still within the
+±1.5 % rule. **12 is the default** for its fewer spills (2,933 against 8's 3,093; ruling R14).
 
 **The entry depth.** Measured as the old path's `VALUE_ENTRY_DEPTH` was, step 4's boot gives 31
 (32 on return less the result). Step 4b's own boot gives 26, so a sweep at cap 12 decided:
@@ -2088,3 +2088,48 @@ program, which the profiler reports by address only.
 whose first stretch stored under a temporary back to the old path; that build was faster on the
 loader (13,922,138 at cap 8) than the fixed one, so for some functions the old path's code still
 beats step 4's. Finding which is the next measurement.
+
+### cons32cc phase 2, step 4b, fix round 1
+
+Four changes after review, then the benches again (same method). **ld starts each object's
+`.text` at a word**, after a short `NOP` when the text before it ends at an odd half-word, as
+[elf-v1](../../spec/abi/elf-v1.md#merged-objects) already said; before, it joined texts on
+half-words, so a loop head aligned within its object lost it in a link (libc's own loops after
+any odd-length input). The entry's **region** (the blocks after it that have one predecessor and
+no parameter) opens slots as it goes, so an early return drops only what is open; at the exit
+copy into a loop, each slot is opened with the loop parameter that lives there; and the slots are
+numbered in the order their first values are made (`ssa_alloc_order.c`), so the entry's values open
+their own. `--ssa-report` counts step 4's fallbacks; there were three (`strchr`, `strrchr`,
+`print_conversion`: an opening the exit copy cut short), now none in the shape and program tests.
+
+| Bench | Off (new ld) | Step 4 | 4b | 4b fix 1 | Fix 1 vs off | Fix 1 vs step 4 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `bench-loader`: boot to the first check | 12,764,958 | 14,281,553 | 14,011,812 | 13,914,287 | +9.0 % | −2.6 % |
+| DUEL `elf_parse` | 5,531,833 | 5,853,562 | 5,822,971 | 5,834,549 | +5.5 % | −0.3 % |
+| `bench-console`: boot to the first phase | 11,222,299 | 12,316,579 | 12,092,754 | 12,003,353 | +7.0 % | −2.5 % |
+| Lisp REPL form, clocks | 30,857,990 | 32,408,964 | 31,838,703 | 31,467,441 | +2.0 % | −2.9 % |
+
+Off with the new ld gains 2.5 % on DUEL (5,675,453 → 5,531,833) and 0.8 % on the REPL from the
+word-aligned object starts alone. Fix 1's spills and fills: boot 34 / 0, REPL 2,651 / 2,652,
+console 31 / 0, DUEL 0, loader boot 15 / 0. Longest interrupts-off span **6,220** (`input FIFO
+full, 32 events`); trap data stack peak 33 words.
+
+**`VALUE_CALLEE_DEPTH`**, swept at cap 12 and entry depth 31:
+
+| Value | Loader boot | DUEL | Console boot | REPL clocks | REPL spills | Masked max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 13,890,156 | 5,780,094 | 11,976,502 | 31,899,990 | 7,714 | 6,220 |
+| **23** | 13,914,287 | 5,834,549 | 12,003,353 | 31,467,441 | 2,651 | 6,220 |
+| 32 | 14,115,199 | 5,923,281 | 12,220,010 | 37,255,758 | 93 | 8,734 |
+
+16 gains 0.2 to 0.9 % outside the REPL and loses 1.4 % on it, with three times its spills; 32
+sends so much to the frame that the REPL loses 18 % and the longest masked span passes the 8,295
+bound. 23 stays.
+
+**Loop-head alignment** again, now that it survives links: loader −1.5 %, console −1.5 %, REPL
+−0.3 %, DUEL +0.3 % (within noise), at 0.16 to 0.25 % of `.text` (kernel.o +240 bytes, LISP.o
++302, DUEL +164, ROBOLISP +468). `.text` of 4b fix 1: kernel.o 98,204, LISP.o 150,948, DUEL
+110,992, ROBOLISP 264,860 (off 88,978 / 126,400 / 100,778 / 229,434).
+
+The register-cap sweep above was taken before these fixes; the cap choice rests on it (ruling
+R14: every cap matched within ±1.5 %, and 12 had fewer spills than 8).

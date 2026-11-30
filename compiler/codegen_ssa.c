@@ -107,24 +107,47 @@ static void drop_marker(Gen *g, int enter, int marker)
     }
 }
 
-/* Step 4: returns 1 when f was allocated and lowered, 0 when it takes step 2's lowering, and -1
- * when it stays on the old path. A lowered function's symbol records its stack need, for the call
- * charges of the functions after it (ssa_alloc_calls.c). */
-static int lower(Gen *g, SsaFunc *f, int enter, int marker)
+/* Step 4: returns what it did (SsaStep4). SSA_STEP4_NAIVE leaves f to step 2's lowering, and the
+ * refusals of ssa_lower leave it on the old path. A lowered function's symbol records its stack
+ * need, for the call charges of the functions after it (ssa_alloc_calls.c). */
+static SsaStep4 lower(Gen *g, SsaFunc *f, int enter, int marker)
 {
-    if ((g->ssa & CODEGEN_SSA_NAIVE) || !g->stack_locals) {
-        return 0;
-    }
+    int lowered;
+
     ssa_live_compute(f);
     if (ssa_alloc(f) < 0) {
-        return 0;
+        return SSA_STEP4_NAIVE;
     }
-    if (ssa_lower(f, g->im) < 0) {
-        return -1;
+    lowered = ssa_lower(f, g->im);
+    if (lowered < 0) {
+        return (SsaStep4)-lowered;
     }
     g->im->syms[gen_obj_ref(g, g->fn)].stack_need = f->alloc->need;
     drop_marker(g, enter, marker);
-    return 1;
+    return SSA_STEP4_LOWERED;
+}
+
+/* Step 4, or step 2's lowering where step 4 does not apply: returns 1 when f was lowered by step
+ * 4, 0 when it took step 2's, and -1 when it stays on the old path. Reports the outcome with
+ * --ssa-report. */
+static int lower_reported(Gen *g, SsaFunc *f, const char *name, int enter, int marker)
+{
+    SsaStep4 outcome;
+    Buffer out;
+
+    if ((g->ssa & CODEGEN_SSA_NAIVE) || !g->stack_locals) {
+        return 0;
+    }
+    outcome = lower(g, f, enter, marker);
+    if (g->ssa & CODEGEN_SSA_REPORT) {
+        buf_init(&out);
+        ssa_report_step4(&g->ssa_report, name, outcome, &out);
+        if (out.len > 0) {
+            sys_diag(out.data);
+        }
+        buf_free(&out);
+    }
+    return outcome == SSA_STEP4_LOWERED ? 1 : outcome == SSA_STEP4_NAIVE ? 0 : -1;
 }
 
 int gen_ssa_function(Gen *g, int enter, int marker)
@@ -153,7 +176,7 @@ int gen_ssa_function(Gen *g, int enter, int marker)
     }
     buf_free(&out);
     if ((g->ssa & CODEGEN_SSA) && r == SSA_OK && g->loop_stack == NULL) {
-        step4 = lower(g, &f, enter, marker);
+        step4 = lower_reported(g, &f, name, enter, marker);
         if (step4 == 0) {
             slots = ssa_lower_naive(&f, g->im);
         }

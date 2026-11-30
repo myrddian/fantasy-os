@@ -167,7 +167,8 @@ static int moves_into(SsaEmit *e, int b, int s, Move *m, int n)
         int home = e->a->home[p];
         int v;
 
-        if (!ssa_lower_is_var_param(&f->ops[p]) || (home != SSA_HOME_SLOT && home != SSA_HOME_FRAME)) {
+        if (!ssa_lower_is_var_param(&f->ops[p]) || (home != SSA_HOME_SLOT && home != SSA_HOME_FRAME) ||
+            (e->placed != NULL && e->placed[p])) {
             continue;
         }
         v = ssa_lower_passed(f, b, s, p);

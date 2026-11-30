@@ -38,9 +38,10 @@
 #endif
 
 /* The data-stack words a call adds, its arguments included, when the callee's are not known: a
- * CALLI, or a function not lowered by step 4 before the caller. The median Symbol.stack_need of
- * the 6,953 function lowerings of a CONS32CC_SSA=1 build (p10 5, p90 34, at most 59), with the
- * unknown callees in them counted at 16. */
+ * CALLI, or a function not lowered by step 4 before the caller, which includes every callee
+ * defined later in the unit or in another one. The median Symbol.stack_need of the 6,953 function
+ * lowerings of a CONS32CC_SSA=1 build (p10 5, p90 34, at most 59), with the unknown callees in
+ * them counted at 16; a sweep of 16, 23 and 32 kept it (perf log, step 4b, fix round 1). */
 #ifndef VALUE_CALLEE_DEPTH
 #define VALUE_CALLEE_DEPTH 23
 #endif
@@ -48,9 +49,9 @@
 /* The SSA path's soft cap on one function's positions, whatever the budget allows: headroom for
  * the interrupt handlers that push on the interrupted task's stack, for callees, and for the
  * buffer a task switch saves. From a sweep of 8, 12, 16, 24, 32 and no cap on boot, the REPL, the
- * loader, DUEL and the console bench (perf log, step 4b): 12 to no cap are within 0.05 % of each
- * other on every bench, with the same spills, and 8 is 1.3 % slower on the REPL. 12 is the
- * smallest within noise of the best. */
+ * loader, DUEL and the console bench (perf log, step 4b): every cap matches the best within the
+ * ±1.5 % rule (8 is 1.3 % slower on the REPL), and 12 to no cap are within 0.05 % of each other.
+ * 12 was chosen for fewer spills, 2,933 on the REPL against 8's 3,093 (ruling R14). */
 #ifndef SSA_REG_CAP
 #define SSA_REG_CAP 12
 #endif

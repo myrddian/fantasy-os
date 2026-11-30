@@ -358,7 +358,7 @@ SSA_TEST_SOURCES = tests/compiler/ssa/cfg_test.c tests/compiler/ssa/guides_test.
                    compiler/ssa_sccp.c compiler/ssa_sccp_rewrite.c compiler/ssa_fold.c compiler/ssa_dce.c \
                    compiler/ssa_cfg_edit.c compiler/ssa_gvn.c compiler/ssa_gvn_table.c \
                    compiler/ssa_licm.c compiler/ssa_live.c compiler/ssa_cost.c \
-                   compiler/ssa_alloc.c compiler/ssa_alloc_calls.c compiler/ssa_interfere.c \
+                   compiler/ssa_alloc.c compiler/ssa_alloc_calls.c compiler/ssa_alloc_order.c compiler/ssa_interfere.c \
                    compiler/ssa_lower.c compiler/ssa_emit.c compiler/ssa_edges.c compiler/ssa_open.c \
                    compiler/stack_locals_choose.c \
                    compiler/value_guides.c compiler/value_plan.c

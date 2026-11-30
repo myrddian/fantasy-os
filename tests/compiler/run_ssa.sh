@@ -7,8 +7,9 @@
 # absent, with or without them. No PICK, PUT or XCH of the --ssa code may reach past depth 62.
 # Each `// ssa-count: FUNC N TEXT` line needs exactly N lines with TEXT in the dump of FUNC, and
 # each `// ssa-report: FUNC TEXT` line a --ssa-report line of FUNC that ends with TEXT. The dump
-# of FUNC.opt is FUNC after the step 3 passes. The dump and the report leave the assembly as it
-# is without them, and --ssa must give other code than --no-ssa.
+# of FUNC.opt is FUNC after the step 3 passes. Under --ssa no function may fall back from step 4
+# to the old path (ssa: FUNC step4 no-enter, leave or far). The dump and the report leave the
+# assembly as it is without them, and --ssa must give other code than --no-ssa.
 # run_ssa_programs repeats every program of programs/ with --ssa (run_programs.sh): the same
 # result, balanced stacks and screen, and -S output that cons32-native reassembles to the same
 # image byte for byte.
@@ -95,6 +96,20 @@ run_ssa_counts() {
     done < "$scratch/want"
 }
 
+# Checks that step 4 lowers every function of file $1 that it allocates: under --ssa, the report
+# names none that ssa_lower sent back to the old path (no ENTER, a LEAVE, or a far access).
+run_ssa_step4() {
+    if ! "$cc" -S --ssa --ssa-report "$1" -o "$scratch/step4.s32" 2> "$scratch/step4.txt"; then
+        fail "$name" "--ssa --ssa-report compile failed"
+    elif ! grep -q '^ssa: step4 lowered ' "$scratch/step4.txt"; then
+        fail "$name" "--ssa-report printed no step 4 totals"
+    elif grep -Eq 'step4 (no-enter|leave|far)$' "$scratch/step4.txt"; then
+        fail "$name" "step 4 fell back: $(grep -E 'step4 (no-enter|leave|far)$' "$scratch/step4.txt" | head -n 1)"
+    else
+        passed=$((passed + 1))
+    fi
+}
+
 run_ssa_file() {
     name=ssa_shapes/$(basename "$1")
     if ! "$cc" -S "$1" -o "$scratch/plain.s32" 2> "$scratch/err" ||
@@ -117,6 +132,7 @@ run_ssa_file() {
         passed=$((passed + 1))
         run_ssa_asm "$1"
         run_ssa_near
+        run_ssa_step4 "$1"
     fi
     if grep -q '^ssa: lifted [0-9]* refused [0-9]* (' "$scratch/report.txt"; then
         passed=$((passed + 1))

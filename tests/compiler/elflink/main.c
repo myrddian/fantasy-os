@@ -23,13 +23,15 @@ static int place(Link *l, Section *s, uint32_t *addr, const char *path)
     return 1;
 }
 
-/* Concatenate even text sections, align data at the next word, then reserve BSS. */
+/* Concatenate text sections, each at the next word as ld lays them out, align data at the next
+ * word, then reserve BSS. */
 static int lay_out(Link *l, uint32_t base)
 {
     uint32_t addr = base;
     int i;
 
     for (i = 0; i < l->count; i++) {
+        addr = (addr + 3u) & ~3u;
         if (!place(l, &l->objs[i].sec[SEC_TEXT], &addr, l->objs[i].path)) {
             return 0;
         }
@@ -143,6 +145,13 @@ static int link_objects(Link *l, uint32_t base, const char *out)
     }
     if (l->text_end % 4u != 0) {
         put_u16(image + l->text_end, 0xffffu);
+    }
+    for (i = 1; i < l->count; i++) {
+        const Section *before = &l->objs[i - 1].sec[SEC_TEXT];
+
+        if (before->addr + before->size != l->objs[i].sec[SEC_TEXT].addr) {
+            put_u16(image + before->addr + before->size, 0x0043u); /* NOP */
+        }
     }
     for (i = 0; i < l->count; i++) {
         relocate(l, image, &l->objs[i], SEC_TEXT, SEC_REL_TEXT, defined);

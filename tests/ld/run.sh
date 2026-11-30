@@ -103,6 +103,8 @@ done
 . "$here/malformed.sh"
 # shellcheck source=tests/ld/libc.sh
 . "$here/libc.sh"
+# shellcheck source=tests/ld/align.sh
+. "$here/align.sh"
 
 run_program_tests
 run_symbol_tests
@@ -110,6 +112,7 @@ run_determinism_tests
 run_failure_tests
 run_malformed_tests
 run_libc_tests
+run_align_tests
 
 echo "ld tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

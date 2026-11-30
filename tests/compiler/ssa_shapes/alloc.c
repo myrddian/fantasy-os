@@ -6,7 +6,9 @@
 // do. In deep_expression the argument is read under 70 pending loads of distinct words, past PICK's
 // near reach, so it goes to the frame and is read with LDL. A value live across a call to the deep callee in a loop costs more spilled
 // than in the frame (across_deep); one live only between calls stays (between_calls). The slots
-// of opened are opened by their first stores, not by LIT 0.
+// of opened are opened by their first stores, not by LIT 0; so are those of top_loop, whose
+// loop-carried values are pushed at the entry's exit copy, and an early return in early drops
+// only the argument, before the other slots are opened.
 // ssa-asm: swap_loop XCH
 // ssa-asm-not: swap_loop ENTER
 // ssa-asm-not: swap_loop LDL
@@ -23,6 +25,8 @@
 // ssa-asm-not: between_calls LDL
 // ssa-asm-not: between_calls STL
 // ssa-asm-not: opened LIT.short 0
+// ssa-asm-not: top_loop LIT.short 0
+// ssa-asm-not: early LIT.short 0
 
 int g;
 int h;
@@ -147,4 +151,31 @@ int opened(int n)
     int b = t[5] * n;
 
     return a * b - a + b;
+}
+
+int top_loop(int n)
+{
+    int a = t[1];
+    int b = t[2];
+    int s = 7;
+
+    while (n) {
+        s = s + a;
+        a = a + b;
+        n--;
+    }
+    return s;
+}
+
+int early(int n)
+{
+    int a;
+    int b;
+
+    if (n == 3) {
+        return 9;
+    }
+    a = t[n];
+    b = t[n + 1];
+    return a * b + a - b;
 }

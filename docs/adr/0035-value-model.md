@@ -238,6 +238,44 @@ Read and left untagged:
   descriptor memory (`system/libgfx/queue.c`), and they poll nothing else.
 - Kernel test programs (`kernel/test/`) already mark what their tasks share `volatile`.
 
+#### Phase 2, joins
+
+Before reuse meets at joins (§9), the same sources were read again for an untagged object that an
+interrupt handler (`sched_interrupt` and what it calls), the trap path (`KernelTrap`), another
+task or a device writes, and that code reads on both sides of a join: before and after an `if`,
+or in two arms and compared later. Such a pair is at risk only when some path between the reads
+has no call, lock, window, yield, `EI`, `DI` or fresh access (§1), and an interrupt, a switch or
+a trap can come between them. Back edges still meet with nothing known, so a polling loop is not
+at risk yet; step 3's loop-invariant hoisting needs this check again.
+
+**Nothing new is tagged.** Rules T1 to T3 never depended on straight-line regions: a tagged object
+is read fresh wherever it is read, and T3 data is reached only under `kernel_lock`, where no
+interrupt runs and every lock, unlock, window and yield is a call. Interrupt handlers get no reuse
+at all (§5). A trap never returns into the trapped code: `KernelTrap` ends the task or enters a
+recovery continuation afresh, so nothing held before a trap is used after it. LIBGFX, LIBSND, the
+Lisp runtime and the C library are as phase 1 found them.
+
+Read and left untagged:
+
+| Object | File | Why it is safe across a join |
+| --- | --- | --- |
+| `depth` | `kernel/sched.c` | the handler raises and restores it and a switch saves and loads it per task, so across any instruction a task reads what it left; `kernel_unlock`'s reads on both sides of its join run with interrupts off |
+| `scheduling`, `taken` | `kernel/sched.c` | written in `Schedule` and `sched_trap_reset` with interrupts off; `sched_trap_recoverable` reads each once, from the trap handler's fresh entry or `vcon_seq_available`, and outside `Schedule` they read false and NULL in every task |
+| `windows_ready`, `idle_task` | `kernel/sched.c` | written once at boot; `kernel_window` reads `windows_ready` once |
+| `kernel_window_hook`, `trap_line_hook`, `input_drain_stalled`, `vcon_resize_hook`, `vcon_swap_hook`, `save_test_lose` | `kernel/sched.c`, `trap.c`, `input_drain.c`, `vcon_resize.c`, `graphics_save.c` | a test kernel's stand-ins, set before the test runs |
+| `trap_frame` | `kernel/trap.c` | trap delivery writes it before `KernelTrap`'s fresh entry, and it holds still while the handler runs with interrupts off (a window makes no switch) |
+| `printing`, `kernel_crash_record` | `kernel/trap.c` | the trap path's; the crash record is only written, for the host |
+| `serving`, `taken` | `kernel/con_record.c` | only the tick and boot touch them |
+| `row_source`, `row_handle`, `row_generation`, `row_owner` | `kernel/vcon_seq.c` | written from the tick, the input handler or a locked call; read under the lock, and `vcon_seq_wait` reads `row_generation` again after its `kernel_lock` |
+| `kept` | `kernel/console_switch.c` | the tick and the console keys write it; `PaletteSet`, `SeqOpen`, a borrow, a resume and a task's end read it under the lock |
+| `seq_jobs` | `kernel/seq_jobs.c` | the tick, the sequencer handler and its reap write them; tasks read them under the lock, and `SeqOpen`'s unlocked `prepare` reads a job no handler touches yet (owned, generation 0) |
+| `held`, `taken` | `kernel/input.c` | only `input_queue_put`, from the handler or under the lock |
+| `Workspace` fields but `state` | `kernel/workspace.h` | the host writes them only while `state` is idle or done, and every read follows a fresh access of `state`, a barrier (§1) |
+| `owner`, `kill_pending`; `worker`, `parked`; `lessor`; the graphics `owner`; `task_made`; the hold and lend records; the `VConsole` fields a tick's show writes | `kernel/fs.c`, `graphics_worker.c`, `scene_lease.c`, `graphics.c`, `task.c`, `graphics_*.c`, `vcon*.c` | T3: under the lock |
+| `trap_world`, `trap_process`, `trap_frame`, `trap_pc` | `system/lisp/guest_trap.c` | written before the `TrapGuard` call; `recovered_divide` reads them from a fresh entry |
+| buffers a device fills | `kernel/disk_file.c`, LIBGFX | a disk sector or Blitter target is read after the wait call; the ring `snd_pcm_prepare` fills is written by the CPU and only read by the sequencer |
+| the test programs' unmarked statics | `kernel/test/` | read only after a call (`TaskWait`, a kernel call, a window) |
+
 ### 8. What it does not do
 
 It never moves, merges or drops a load or store: a held value replaces later loads or address

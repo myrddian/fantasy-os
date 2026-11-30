@@ -22,6 +22,8 @@ void gen_call(Gen *g, Node *n)
     const Type *ft = n->func_type;
     Obj *callee = direct_callee(n);
     uint32_t variadic_words = 0;
+    int words = 0;
+    int push = n->type->kind == TY_VOID ? 0 : 1;
     Node *arg;
     int i = 0;
 
@@ -34,28 +36,33 @@ void gen_call(Gen *g, Node *n)
             return;
         }
         gen_imm(g, OP_LEAL, (uint32_t)gen_slot(g, n->obj));
+        words++;
     }
     for (arg = n->args; arg != NULL; arg = arg->next, i++) {
-        uint32_t words = 1;
+        uint32_t arg_words = 1;
 
         if (type_is_record(arg->type)) {
-            words = (uint32_t)gen_push_record(g, arg);
+            arg_words = (uint32_t)gen_push_record(g, arg);
         } else {
             gen_expr(g, arg);
         }
         if (ft->is_variadic && i >= ft->param_count) {
-            variadic_words += words;
+            variadic_words += arg_words;
         }
+        words += (int)arg_words;
     }
     if (ft->is_variadic) {
         gen_imm(g, OP_LIT, variadic_words);
+        words++;
     }
     if (callee != NULL) {
         gen_jump(g, OP_CALL, gen_obj_ref(g, callee));
+        gen_set_effect(g, g->im->count - 1, words, push);
         return;
     }
     gen_expr(g, n->lhs);
     gen_op(g, OP_CALLI);
+    gen_set_effect(g, g->im->count - 1, words + 1, push);
 }
 
 /* Copies the W variadic words below the count into a frame extension at RSP - 4W. */

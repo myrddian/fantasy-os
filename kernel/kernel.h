@@ -233,6 +233,8 @@ void task_end(Task *task, int32_t code);
 
 /* owner.c: the program that owns a task's page runs and ends it. */
 Task *task_owner_of(uint32_t entry, Task *task);
+/* backtrace.c: the return addresses on slot's return stack from rsp, innermost first. */
+uint32_t trap_backtrace(uint32_t slot, uint32_t rsp, uint32_t fp, uint32_t *out);
 Task *calling_program(uint32_t frame);
 void task_disown(Task *task);
 uint32_t task_entry_of(uint32_t address);

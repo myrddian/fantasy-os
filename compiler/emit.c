@@ -75,6 +75,9 @@ static int append(Image *im, Op op, OperandKind kind, uint32_t imm, int ref)
     in->fixed = 0;
     in->form = NATIVE_AUTO;
     in->size = 0;
+    in->effect = 0;
+    in->push = 0;
+    in->pop = 0;
     im->count++;
     return im->count - 1;
 }

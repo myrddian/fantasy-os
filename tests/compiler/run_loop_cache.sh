@@ -13,7 +13,7 @@ compile() {
     input=$1
     mode=$2
     name=$3
-    flag=
+    flag=--no-stack-locals # the frame code the cache is compared against
     if [ "$mode" = cached ]; then
         flag=--cache-loop-locals
     fi

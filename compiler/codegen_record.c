@@ -15,6 +15,7 @@ static void gen_copy(Gen *g, const Type *t)
     if (count > MAX_UNROLLED) {
         gen_imm(g, OP_LIT, (uint32_t)t->size);
         gen_jump(g, OP_CALL, gen_helper(g, unit == 4 ? HELPER_COPY4 : HELPER_COPY1));
+        gen_set_effect(g, g->im->count - 1, 3, 1); /* dst src n -> dst */
         return;
     }
     for (k = 0; k < count; k++) {
@@ -65,6 +66,7 @@ void gen_zero_slot(Gen *g, int32_t slot, int size)
         gen_imm(g, OP_LEAL, (uint32_t)slot);
         gen_imm(g, OP_LIT, bytes);
         gen_jump(g, OP_CALL, gen_helper(g, HELPER_ZERO4));
+        gen_set_effect(g, g->im->count - 1, 2, 0); /* dst n -> */
         return;
     }
     for (k = 0; k < bytes; k += 4u) {

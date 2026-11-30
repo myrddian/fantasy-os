@@ -29,6 +29,7 @@ typedef struct Options {
     int inline_static_leaves; /* --inline-static-leaves: inline eligible private C32N calls */
     int verify_loop_stacks; /* --verify-loop-stacks: report pre-layout proof and keep the output */
     int cache_loop_locals; /* --cache-loop-locals: opt-in private structured loop cache */
+    int no_stack_locals; /* --no-stack-locals: keep every local in the frame, for debugging */
     const char *output;
     const char *includes[MAX_INCLUDES + 2]; /* then the runtime or system directory and NULL */
     int include_count;

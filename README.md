@@ -282,6 +282,7 @@ cons32cc --compile-all [-HC | -std=c] [-c | -S | -E] [--check] [--isa=6] [-nosta
 | `--frameless-leaves` | Allow eligible private leaves in `--compile-all` native images to omit their physical frames. [Frame rules](spec/abi/c-calling-v1.md#private-frameless-leaves) |
 | `--inline-static-leaves` | Inline eligible private integer calls in `--compile-all` native images. [Inlining rules](spec/abi/c-calling-v1.md#inlined-private-calls) |
 | `--verify-loop-stacks` | Report loop stack proofs and candidate locals to stderr for `--compile-all` native code generation. Adds diagnostics without changing output. |
+| `--no-stack-locals` | Keep every local in its frame slot. By default word locals that are only read and written live on the data stack, reached with `PICK` and `PUT`. [Stack-resident locals](spec/abi/c-calling-v1.md#stack-resident-locals) |
 | `--cache-loop-locals` | Keep one initialized integer local on the stack in eligible private loops in `--compile-all` native images. [Loop cache rules](spec/abi/c-calling-v1.md#cached-loop-locals) |
 | `-o out` | Name the output. The default is the stem plus `.o` per file, `a.c32n` with `--compile-all`, `a.s32` with `-S` and `a.o` with `--compile-all -c` |
 
@@ -679,7 +680,7 @@ and `--disk-volatile` makes the session disposable. It implements the MCP `2025-
 | `step_native` | No arguments. Run until the CPU consumes one more native opcode, halts or faults, at most 1,000,000 clocks. The instruction is dispatched and its microcode has not yet run. A Blitter lock wait longer than the cap ends the step early, still waiting. |
 | `breakpoint_set`, `breakpoint_clear` | `{"address": 16}` sets or clears a breakpoint at a even address and lists the breakpoints left. At most 16. A breakpoint hits when a native dispatch consumes an opcode at that address, never on an operand slot. Breakpoints are checked inside the batched run loop, so they cost little speed. |
 | `run_until` | `{"clocks": 1000000}` runs 1–50,000,000 clocks, or until a breakpoint, halt or fault. `stop` is `Breakpoint`, `Halted`, `Faulted` or `Budget`. |
-| `stack_read` | `{"kind": "data", "max": 16}` reads the data stack from the top, on-chip entries first and then RAM up to DS_BASE, at most 256. `{"kind": "frames"}` walks the frame chain from FP (`fp` and `return_address`), at most 64. |
+| `stack_read` | `{"kind": "data", "max": 16}` reads the data stack from the top, on-chip entries first and then RAM up to DS_BASE, at most 256. `{"kind": "frames"}` walks the frame chain from FP (`fp` and `return_address`), at most 64, and so misses the caller of a function without a frame ([ADR 0034](docs/adr/0034-stack-resident-locals.md)). `{"kind": "calls"}` scans the return stack instead and lists every return address that follows a `CALL`, with `fp` 0 where there is no frame. |
 | `sound_inspect` | Reads sound globals and the eight channel and voice register sets without advancing clocks. |
 | `video_inspect` | No arguments. Reads raster dimensions, scene counters, Copper list selections and faults, buffer pages and flip counts, and Blitter status and timing without advancing clocks. |
 | `sequencer_state` | No arguments. Reads the four channels at one machine boundary and returns their command, wait, progress and physical-latch state. Available over headless MCP and live desktop attach. |

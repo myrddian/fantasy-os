@@ -2,10 +2,10 @@
 # Usage: demos.sh MCP SYSTEM-IMG COPPER-STEPS-KERNEL SYNTH-KERNEL
 set -eu
 
-# Boot timing is measured, not validated (ADR 0029 section 4). After a 40,000,000-clock boot, one of
+# Boot timing is measured, not validated (ADR 0029 section 4). After a 27,200,000-clock boot, one of
 # the next seven 0.1-second windows must be playing throughout, whenever the demo's music starts.
 # The boot decodes the whole kernel image, so its length follows the kernel's size. The music plays
-# from about 25,600,000 clocks, so the last window, which ends at 51,200,000, is about twice that.
+# from about 19,200,000 clocks, so the last window, which ends at 38,400,000, is about twice that.
 
 mcp=$1
 disk=$2
@@ -15,7 +15,7 @@ check_demo() {
         "$mcp" --disk "$disk" "$1" <<'JSON'
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"demo-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
-{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":40000000}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":27200000}}}
 {"jsonrpc":"2.0","id":30,"method":"tools/call","params":{"name":"sound_measure","arguments":{"clocks":1600000}}}
 {"jsonrpc":"2.0","id":31,"method":"tools/call","params":{"name":"sound_measure","arguments":{"clocks":1600000}}}
 {"jsonrpc":"2.0","id":32,"method":"tools/call","params":{"name":"sound_measure","arguments":{"clocks":1600000}}}

@@ -1,4 +1,5 @@
 // expect: 0x2D23C960
+// cc: --no-stack-locals
 // asm-seq: LDL -16 | ADD | STOREB | LDL -12
 // asm-seq: LIT 1 | ADD | LDL -4 | LIT 1 | ADD | STOREB
 // asm-seq: LIT 4 | SHL | LDL -4 | LIT 2 | ADD | STOREH

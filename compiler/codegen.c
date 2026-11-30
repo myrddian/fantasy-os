@@ -86,6 +86,7 @@ static void gen_function(Gen *g, Obj *fn)
     Obj *local;
     const Insn *last;
     int enter;
+    int marker = -1;
 
     g->fn = fn;
     g->frame = 0;
@@ -107,13 +108,17 @@ static void gen_function(Gen *g, Obj *fn)
     gen_label(g, gen_obj_ref(g, fn));
     enter = emit_imm(g->im, OP_ENTER, 0);
     gen_prologue_args(g, fn);
+    if (g->stack_locals) {
+        marker = gen_new_label(g); /* keeps the peephole pass out of the prologue */
+        gen_label(g, marker);
+    }
     gen_stmt(g, fn->body);
     last = &g->im->code[g->im->count - 1];
     if ((last->op != OP_RET && last->op != OP_IRET) || last->fixed) {
         gen_return(g, NULL); /* the end of the body is reachable */
     }
     g->im->code[enter].imm = g->frame;
-    if (g->frameless_leaves) {
+    if (!gen_stack_locals(g, enter, marker) && g->frameless_leaves) {
         gen_omit_leaf_frame(g, enter);
     }
     if (g->loop_stack != NULL) {
@@ -222,7 +227,7 @@ static void finish_image(Gen *g)
 }
 
 int codegen(Program *p, Image *out, int object, int no_start, int frameless_leaves,
-            int inline_static_leaves, int verify_loop_stacks, int cache_loop_locals)
+            int inline_static_leaves, int verify_loop_stacks, int cache_loop_locals, int stack_locals)
 {
     Gen g;
     LoopStacks loops;
@@ -235,6 +240,7 @@ int codegen(Program *p, Image *out, int object, int no_start, int frameless_leav
     g.no_start = no_start;
     g.frameless_leaves = frameless_leaves;
     g.inline_static_leaves = inline_static_leaves;
+    g.stack_locals = stack_locals && !verify_loop_stacks && !cache_loop_locals;
     if (verify_loop_stacks || cache_loop_locals) {
         memset(&loops, 0, sizeof loops);
         loops.active = -1;
@@ -275,5 +281,6 @@ int codegen(Program *p, Image *out, int object, int no_start, int frameless_leav
     free(g.jumps);
     free(g.switches);
     free(g.spine);
+    free(g.stack_labels);
     return diag_count();
 }

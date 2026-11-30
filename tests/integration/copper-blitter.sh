@@ -40,11 +40,27 @@ check_showcase() {
 }
 
 # Boot timing is measured, not validated (ADR 0029 section 4): the demo is checked when it has
-# published scene three, at whatever blank that is, and again at scene thirteen. Each step runs one
-# blank from the previous step's snapshot, so the search costs one boot. A frame's content depends
-# only on how many scenes have been published, not on the blank.
-SEARCH_FROM=100
+# published scene three, at whatever blank that is, and again at scene thirteen. The search keys
+# off the published count alone, so a faster or slower build needs no retuning: it runs STRIDE
+# blanks at a time from a snapshot while fewer scenes are out, then one blank at a time from the
+# last snapshot before the target, so it costs about one boot. A frame's content depends only on
+# how many scenes have been published, not on the blank.
+STRIDE=8
 SEARCH_LIMIT=600
+
+# step_blanks STATE OUT BLANKS FRAME [OPTION...]: runs BLANKS from STATE into OUT, keeping the
+# frame, and sets found_blank and published.
+step_blanks() {
+    from=$1
+    to=$2
+    blanks=$3
+    image=$4
+    shift 4
+    "$monitor" "$@" --restore "$from" --vblanks "$blanks" --save "$to" --frame "$image" > "$scratch/run"
+    found_blank=$(sed -n 's/^Video: frames=\([0-9][0-9]*\) .*/\1/p' "$scratch/run")
+    published=$(sed -n 's/^Video: .* published=\([0-9][0-9]*\) .*/\1/p' "$scratch/run")
+    grep -Eq "^Video: .* render_edges=(0|2753) .* dropped=0$" "$scratch/run"
+}
 
 # wait_published SCENES SNAPSHOT FRAME [OPTION...]: boots, or resumes from SNAPSHOT when it exists,
 # and steps until the demo has published SCENES scenes, at most SEARCH_LIMIT blanks. Leaves that
@@ -55,23 +71,25 @@ wait_published() {
     image=$3
     shift 3
     if [ ! -f "$state" ]; then
-        "$monitor" --native "$demo" --disk "$disk" --vblanks "$SEARCH_FROM" --save "$state" "$@" \
-            > "$scratch/run"
+        "$monitor" --native "$demo" --disk "$disk" --vblanks 1 --save "$state" "$@" > "$scratch/run"
     fi
     while :; do
-        "$monitor" "$@" --restore "$state" --vblanks 1 --save "$state.next" --frame "$image" \
-            > "$scratch/run"
-        mv "$state.next" "$state"
-        found_blank=$(sed -n 's/^Video: frames=\([0-9][0-9]*\) .*/\1/p' "$scratch/run")
-        published=$(sed -n 's/^Video: .* published=\([0-9][0-9]*\) .*/\1/p' "$scratch/run")
-        grep -Eq "^Video: .* render_edges=(0|2753) .* dropped=0$" "$scratch/run"
+        step_blanks "$state" "$state.next" "$STRIDE" "$image" "$@"
         if [ "$published" -ge "$scenes" ]; then
-            test "$published" -eq "$scenes"
-            return 0
+            break
         fi
+        mv "$state.next" "$state"
         if [ "$found_blank" -ge "$SEARCH_LIMIT" ]; then
             echo "Copper and Blitter showcase published $published of $scenes scenes" >&2
             exit 1
+        fi
+    done
+    while :; do
+        step_blanks "$state" "$state.next" 1 "$image" "$@"
+        mv "$state.next" "$state"
+        if [ "$published" -ge "$scenes" ]; then
+            test "$published" -eq "$scenes"
+            return 0
         fi
     done
 }
@@ -102,12 +120,21 @@ grep -Eq "^Video: frames=$later_blank published=13 .* dropped=0$" "$scratch/rest
 cmp "$later" "$scratch/restored.ppm"
 
 # Graphics memory is in the F01xxxxx window, so 32 MiB of RAM, with the kernel at its top, presents
-# the same frames, and a 32 MiB snapshot replays them.
+# the same frames, and a 32 MiB snapshot replays them. The scenes' blanks are measured at 32 MiB
+# too rather than assumed equal to 16 MiB's: the kernel and its page pool lie elsewhere, so a
+# scene's edges differ a little, and ten scenes of about two blanks each can straddle one more
+# blank boundary (with ADR 0034, scene 13 came one blank later at 32 MiB). Equal content per scene
+# is what the window promises; the blank is timing, measured, not validated.
 wait_published 3 "$scratch/large.snap" "$scratch/large.ppm" --ram-mib 32
+large_showcase=$found_blank
 cmp "$first" "$scratch/large.ppm"
-"$monitor" --ram-mib 32 --restore "$scratch/large.snap" --vblanks "$replay_blanks" \
+cp "$scratch/large.snap" "$scratch/large-later.snap"
+wait_published 13 "$scratch/large-later.snap" "$scratch/large-later.ppm" --ram-mib 32
+large_later=$found_blank
+cmp "$later" "$scratch/large-later.ppm"
+"$monitor" --ram-mib 32 --restore "$scratch/large.snap" --vblanks "$((large_later - large_showcase))" \
     --frame "$scratch/large-restored.ppm" > "$scratch/large-run"
-grep -Eq "^Video: .* published=13 .* dropped=0$" "$scratch/large-run"
+grep -Eq "^Video: frames=$large_later published=13 .* dropped=0$" "$scratch/large-run"
 cmp "$later" "$scratch/large-restored.ppm"
 
 for row in 80 305; do
@@ -119,7 +146,8 @@ for row in 80 305; do
     fi
 done
 echo "Copper and Blitter showcase pixels, animation and snapshot replay at 16 and 32 MiB passed"
-echo "Copper and Blitter showcase measured: scene 3 at blank $showcase_blank, scene 13 at $later_blank"
+echo "Copper and Blitter showcase measured: scene 3 at blank $showcase_blank, scene 13 at $later_blank;" \
+    "32 MiB: $large_showcase and $large_later"
 
 # The mature renderer keeps publishing: each of two 30-vblank windows after scene thirteen adds
 # at least one publication: the showcase still animates. This is a behaviour check, not a rate.

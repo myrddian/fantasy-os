@@ -1119,3 +1119,136 @@ the limit, so the budget was not changed. The rest of the run is unchanged: wors
 (phase 35). Boot to the first phase is 17,153,128 clocks.
 
 The desktop now also queues each controller axis's motions of a poll as their last.
+
+## 2026-11-30: Compiler: stack-resident locals (phase 2) (branch codegen-stack-locals)
+
+[ADR 0034](../adr/0034-stack-resident-locals.md): cons32cc keeps up to 12 word locals of each
+function on the data stack and reaches them with `PICK` and `PUT`. Parameters stay where the
+caller pushed them, and a function with no frame access left drops `ENTER` and `LEAVE`. Default
+on, `--no-stack-locals` to disable. Against main 204468f, each bench run on its own:
+
+| Measure | Main 204468f | Stack locals | Change |
+| --- | ---: | ---: | ---: |
+| `make bench-loader`: DUEL `elf_parse`, clocks | 7,316,947 | 5,194,300 | −29.0 % |
+| DUEL, clocks per `.text` byte | 77.8 | 55.5 | −28.7 % |
+| HELLO `elf_parse`, clocks | 486,828 | 338,362 | −30.5 % |
+| Boot to the loader bench's first check, clocks | 17,308,083 | 10,886,985 | −37.1 % |
+| Boot to the console bench's first phase, clocks | 13,628,355 | 8,779,204 | −35.6 % |
+| Console idle (handlers only), clocks | 769,801 | 646,433 | −16.0 % |
+| `cons32_putc`, no scroll, clocks | 661 | 561 | −15.1 % |
+| `cons32_puts` of 40 characters, clocks | 9,902 | 7,117 | −28.1 % |
+| Scroll, clocks | 40,096 | 31,802 | −20.7 % |
+| Print line that scrolls, clocks | 61,134 | 48,135 | −21.3 % |
+| ConPutAt, clocks | 784 | 664 | −15.3 % |
+| ConClear, clocks | 59,040 | 32,276 | −45.3 % |
+| Lisp REPL bench form, Return to `300`, edges (10,000-edge chunks) | 48,270,000 | 27,670,000 | −42.7 % |
+| `kernel.o` `.text`, bytes | 69,544 | 68,648 | −1.3 % |
+| DUEL `.text`, bytes | 94,042 | 93,568 | −0.5 % |
+| `LISP.o` `.text`, bytes | 126,668 | 126,504 | −0.1 % |
+| DUEL scenes in 120 vblanks (`test-emulator-performance`) | 86 | 87 | frame-paced |
+| `test-emulator-performance`, duel and panel host MHz, mean of two runs | 46.2, 48.0 | 42.8, 47.1 | host |
+
+The emulator runs about 7 % fewer guest edges a second on the duel, whose mix now has more
+`PICK` and `PUT` and fewer frame accesses. Each task takes 29–43 % fewer edges, so host time per
+task still falls. The longest interrupts-off span of every console row is shorter: idle 1,738 → 1,297, `putc`
+2,156 → 1,636, `puts` 8,767 → 6,255, scroll 5,273 → 3,762, Print line 8,733 → 6,225, ConPutAt
+2,143 → 1,606 and ConClear 8,148 → 4,938 clocks.
+
+Against the combined baseline of PR #41 (main 473148d), the loader is −40.3 %, boot to the console
+bench's first phase −42.5 %, `putc` −22.2 %, ConPutAt −30.4 %, ConClear −52.2 % and the REPL form
+−48.6 %. Phase 2 alone adds 29–43 points, where the study's estimate was 9 points on the REPL and
+8 on boot and the loader: each access costs 1 clock, the bottom of the study's range, and the
+prologue `STL`s and most `ENTER`/`LEAVE` pairs go as well.
+
+`make bench-xch` now also compiles the study's loops in C (`tools/xchbench/cc-*.c`), per unit:
+
+| Loop | Hand-written, stack exchange | Compiled, stack locals | Compiled, `--no-stack-locals` |
+| --- | ---: | ---: | ---: |
+| Loader walk, per instruction | 43 | 46 | 67 |
+| `memcpy` word loop, per word | 31 | 33 | 57 |
+| Relocation loop, stub callee, per entry | 256 | 193 | 326 |
+| `lisp_bitmap_has` with its loop, per call | 46 | 56 | 104 |
+| The bitmap loop alone | 15 | 12 | 22 |
+
+The slot cap: 6 slots gave the REPL form 31,850,000 edges and the loader 5,325,321 clocks, 16
+slots 27,630,000 and 5,179,258, within 0.3 % of 12 on every row.
+
+## 2026-11-30: gui-g1 after merging main at eb91095 (branch gui-g1)
+
+The merge brings main's stack-resident locals (ADR 0034, PR #42): cons32cc keeps up to 12 word
+locals on the data stack with `PICK`, `PUT` and `XCH`, the trap data stack grows to 512 words, and
+the crash record's backtrace scans the return stack. Every kernel and LIBGFX routine is compiled
+anew. Before is gui-g1 at 50f2efb (the entries above), after is the merge, on the same host; each
+bench was run on its own.
+
+**`make bench-console`**. Boot to the first phase is 11,282,527 clocks against 17,153,128.
+
+| Phase | Clocks/op | Masked max |
+| --- | ---: | ---: |
+| `cons32_putc`, no scroll | 674 | 2,064 |
+| `cons32_puts` of 40 chars | 7,171 | 3,382 |
+| Print line, scrolls | 51,161 | 4,945 |
+| `ConPutAt` | 757 | 2,012 |
+| `ConClear` | 39,946 | 5,327 |
+| hold save, 1 page | 5,114,950 | 5,965 |
+| Ctrl+Alt+F12 over a borrower, holds it | 27,011 | 5,084 |
+| a task traps, its end | 60,037 | 2,693 |
+| Print, console-show tick (33) | 184,366 | 5,933 |
+| Print, tick that shows another console (35) | 171,829 | 5,959 |
+| Print, the tick after that show (36) | 176,167 | 5,414 |
+| input FIFO full, 32 events (37) | 159,590 | 5,952 |
+| six-key burst, no owner (38) | 709,169 | 5,775 |
+| six-key burst over graphics (39) | 706,128 | 6,153 |
+| twelve-event burst, show tick (40) | 704,605 | 5,782 |
+| Print with six events and a show tick landed (41) | 202,549 | 6,725 |
+| burst, Ctrl+Alt+F12 over a borrower, tick (42) | 740,727 | 6,798 |
+| burst, Ctrl+Alt+F1 over a borrower, tick (43) | 729,952 | 5,938 |
+
+No span passes the 8,295-clock limit. The longest chained span is phase 41's 6,725 (7,968 in
+phase 35 before), the longest span phase 42's 6,798 (7,932 before); a trace of every span over
+6,000 finds phases 39, 41 and 42 and spans of 6,451-6,571 in the bench's setup, besides boot.
+The margin grows from 327 to 1,497 clocks. The trapped task's record now comes from main's
+return-stack scan, whose owner walk (owner.c) opens a window halfway, so the trap phase's spans
+stay at 2,693.
+
+**`make bench-stacks`**: the trap stack peaks at 22 of 512 data words and 7 of 1,024 return
+words on the test kernel and on the console bench. Main measured 39 and 78 there with the TRAP
+line and the task's end on the trap stack; gui-g1 runs both on the task's own slot. The deepest
+task slot is 69 data and 286 return words (test kernel).
+
+**`make bench-loader`**: boot to the first check 12,841,735 clocks (20,010,372 at the 204468f
+merge); DUEL 101,362 bytes of `.text` in 5,599,537 clocks, 55.2 a byte (77.0); HELLO 6,274 bytes
+in 335,994, 53.6 a byte (74.7).
+
+**`make test-emulator-performance`**, two runs: the duel publishes 87 scenes in its 120 vblanks
+(83 at the 204468f merge); duel 44.68 and 45.01 MHz, p99 6.64 and 6.46 ms; panel 48.07 and 49.09
+MHz, p99 5.92 and 5.56 ms. At the 204468f merge they were 48.86 and 50.19 MHz in one run; main's
+own entry puts the host spread at about 1 MHz, and these runs are about 4 MHz lower, which was
+not profiled.
+
+The run lengths were measured by stepping cons32-mcp 250,000 clocks at a time (1,600,000 for the
+music), and every budget is a run-length budget, set to about twice the measured length where that
+is lower than the budget it had.
+
+| Run length, clocks | At 204468f | Now | Budget before | Budget now |
+| --- | ---: | ---: | ---: | ---: |
+| No-disk boot to "/BIN/SHELL did not start" (`kernel.sh`) | 16,250,000 | 10,750,000 | 33,000,000 | 22,000,000 |
+| Boot to the exports line, system disk (`symbols.sh`) | 16,000,000 | 10,500,000 | 32,000,000 | 21,000,000 |
+| Boot to the guest workspace (`FS_BOOT_BUDGET`) | 19,750,000 | 15,270,000 | 40,000,000 | 31,000,000 |
+| Blank-disk boot to "error: no /BIN/SHELL" (`workspace.py`) | 20,000,000 | 13,750,000 | 40,000,000 | 28,000,000 |
+| Boot to the info block (debugview `KERNEL_INFO_CLOCKS`) | 16,000,000 | 10,500,000 | 32,000,000 | 21,000,000 |
+| Boot to the info block (debugui `BOOT_CLOCKS`) | 16,000,000 | 10,500,000 | 32,000,000 | 21,000,000 |
+| Sound demo playing (`demos.sh`), copper-steps and synth | 25,600,000 both | 19,200,000 both | 40 M + 7 windows (51.2 M) | 27.2 M + 7 windows (38.4 M) |
+| System disk to the shell prompt | 22,500,000 | 15,250,000 | | |
+| Test kernel to its halt (`kernel.sh`, cap) | 780,286,137 | 640,278,703 | 1,200,000,000 | 1,200,000,000 |
+| Panic kernel to its halt (`kernel.sh`, the boot budget) | 15,982,092 | 10,485,853 | | |
+
+The workspace figure includes the `fs.list` that waits for it. The test kernel's cap stays at
+1,200,000,000, as twice the run is more; it now runs 175 tests. `shell.sh`'s sampling window
+(24 M and ten 4 M probes) was not remeasured and is unchanged.
+
+One G1 test, `input_rescue_key`, failed after the merge. It checked that Ctrl+Alt+F1 shows
+nothing before the next tick, but its keys started at whatever point the tick period had reached,
+and with the new code a tick fell between the key and the check. It now starts its keys just after
+a tick, as `con_record`'s tests do. It had returned with its console and a sleeping task left
+open: the 18 console tests after it failed and the test kernel did not halt. All 175 pass now.

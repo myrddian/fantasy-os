@@ -711,7 +711,9 @@ handlers see between steps is consistent, as between two lock spans. In particul
   table entries a step while the console is still open, so every task is on a live console in
   each window, then close it and free its runs, a window after each.
 - **A trapped task.** The trap handler writes the crash record, then starts the task afresh on
-  its own stack slot, as a trap guard's recovery does. There the task prints its `TRAP` line as
+  its own stack slot, as a trap guard's recovery does. The record's backtrace finds the program
+  that holds each word it scans with the owner walk, which opens a window halfway, so interrupts
+  may be served on the trap stack while the record is written; no task switch happens there. There the task prints its `TRAP` line as
   any `Print` does and ends as `TaskKill` ends it, with windows. The task restarts with
   interrupts on, and the line is printed as any `Print` is, so tasks of higher priority, and of
   the same priority once its slice ends, may run between the trap and the end; the trapped task
@@ -762,9 +764,10 @@ sized for it. `Print`,
 `cons32_print`, `cons32_vprint` and `cons32_puts` write runs of at most 16 characters with
 interrupts off, not the 32 of [kernel v5](kernel-v5.md#console-output), so another task's output
 may come between any 16; a borrow takes four steps with a window between them. The
-longest chained span it measures is 7,905 clocks, a `Print` run that scrolls with a tick that
-shows another console (gui-g1 after merging main at 204468f, perf-log), under the 8,295-clock
-limit.
+longest chained span it measures is 6,725 clocks, a `Print` run with six events and a show tick
+landed (phase 41), and the longest span 6,798, a Ctrl+Alt+F12 over a borrower late in a FIFO
+burst with a tick landed (phase 42) (gui-g1 after merging main at eb91095, perf-log), under the
+8,295-clock limit.
 
 ## Exports
 

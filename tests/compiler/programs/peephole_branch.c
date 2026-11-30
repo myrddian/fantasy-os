@@ -1,4 +1,5 @@
 // expect: 0x940FD8E0
+// cc: --no-stack-locals
 // asm-seq: LDL -4 | LOADB
 // asm-seq: LDL -4 | LOADH
 // asm-seq: ADD | LOADH | LIT 0 | EQ

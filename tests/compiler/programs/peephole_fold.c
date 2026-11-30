@@ -1,4 +1,5 @@
 // expect: 0x36A9A3A1
+// cc: --no-stack-locals
 // asm: table+12
 // asm-seq: LIT 4 | SHL | LIT 12 | ADD
 // asm-seq: LIT -6 | ADD

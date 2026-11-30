@@ -202,6 +202,7 @@ bool test_input_rescue_key(void)
     kernel_lock();
     vcon_show(second);
     kernel_unlock();
+    TaskSleep(MS_PER_TICK); /* the keys start just after a tick, so none lands before the checks */
     put(KEY(SCANCODE_F1, true));
     put(KEY(SCANCODE_F1, false));
     put(KEY(SCANCODE_LCTRL, true));

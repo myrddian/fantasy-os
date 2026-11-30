@@ -73,12 +73,61 @@ file in a fresh native Lisp world and writes a JSON result. MCP clients can uplo
 source with `fs.write` and retrieve the report with `fs.read`. The report includes the
 source version so the client can check that it ran the intended revision.
 
+### Edit with Emacs
+
+At the guest shell, run `emacs /WORK/NOTES.LSP`, or `emacs` for a scratch buffer.
+Type normally, press **Ctrl-x Ctrl-s** to save and **Ctrl-x Ctrl-c** to exit.
+**Ctrl-x Ctrl-f** visits another file and **Ctrl-x b** switches between open buffers.
+**Ctrl-Space** sets the mark, **Ctrl-w** cuts the region and **Ctrl-y** yanks it.
+**Ctrl-s** searches as you type. The guest command `help emacs` lists the bindings.
+
+The editor runs native CONS-32 Lisp. Press **Esc :**, type `(+ 20 22)` and press
+**Enter** to see `42` in the echo area. To bind Ctrl-t to a new command for the
+session, evaluate each of these forms there. Press Ctrl-t to insert the greeting.
+
+```lisp
+(defun greet () (em-insert "Hello from Lisp"))
+(setf (gethash 20 *em-map*) 'greet)
+```
+
+The editable source is on the system disk at `/LISP/EMACS.LSP`. From the native
+Lisp REPL, use `:load /LISP/EMACS.LSP` and `(emacs "/WORK/NOTES.LSP")` to run
+the source in that world. The shell command loads the precompiled editor module.
+
 ### Lisp demos on the system disk
 
 At the guest shell, use `run robolisp` for [Robo-Soccer](examples/lisp/robo-soccer/README.md),
 or `run maze` for the [native Lisp demo menu](examples/lisp/README.md). The menu includes
 text maze evolution, first-person 3D, Star Seeker sprites and music, and a concurrent
 graphics and sound demo. `run more /DEMO/README.TXT` lists the bundled demos.
+
+### Play Robo Maze
+
+Enter `run robomaze` at the guest shell. The animated title screen offers **New Game**,
+**Resume** and **Quit**. Choose with the arrows and Enter, or press **N**, **R** or **Q**.
+New Game and Resume let you pick one of three save slots. Press **E** on the factory board to edit
+the bot's system Lisp source. This pilot turns right when its forward sensor sees
+a wall.
+
+```lisp
+(defun bot ()
+  (if (eq (scan 1 0) :wall) :right :forward))
+```
+
+**F2** applies the source and pauses. Press **N** for one decision and inspect the
+last scan, action and factory event. **F5** in the editor applies and runs. Tag the
+relay, then ride the lift through two crafted courses into an endless sequence of
+seeded factory floors. A 640 × 480 hardware tile and sprite scene sits inside the
+1024 × 768 control display. The title and three floor themes pair eight-channel tracker samples with two live SID-style
+voices. Raster Bloom runs at 132 BPM. Clockwork Courier, Glass Relay and Arc Furnace follow
+on the factory floors. Press **M** on the board to mute or unmute the mix.
+[Sound hardware and playback measurements](docs/research/robo-maze-sound.md)
+
+Press **T** to evolve a sensor policy and review it in the editor. **G** starts a
+seeded run. **S** saves the applied program, learned state and progress to the selected
+slot. Choose **Resume** on the title screen to load it. **H** opens the in-game field
+manual. [Bot API and player guide](examples/lisp/robo-maze/guide.txt) ·
+[Concept art](examples/lisp/robo-maze/concept.png)
 
 ### Lisp graphics and sound
 
@@ -510,6 +559,37 @@ When a breakpoint is hit, a step over or run to arrives, a trap is delivered in 
 While the debugger is paused, the machine advances no clocks, the sound stops and the game window keeps its last frame. A breakpoint, a finished step over or run to, a halt or a fault pauses it. Closing the window lets the machine run on without breakpoints, as it does without the debugger, and the breakpoints come back when it opens again. Opening, pausing, stepping and continuing never change what the program computes. The debugger is not available with `--once`, which rejects `--debug`, and F12 is then an ordinary key.
 
 ## Profile native execution
+
+To find where the guest spends its time, start the desktop with `--hotspots FILE`.
+The desktop writes the cumulative report when you pause in the debugger and when
+you close the emulator. You can open the report alongside the debugger. Provide
+the matching kernel object to see private functions such as the scheduler.
+
+```sh
+build/cons32-desktop --hotspots build/hotspots.txt --symbols build/kernel.o --disk build/system.img build/kernel.c32n
+```
+
+The monitor accepts the same flags. For a repeatable measurement window, boot
+the kernel once, save a snapshot, then profile a fixed number of guest vblanks.
+
+```sh
+build/cons32-monitor --native build/kernel.c32n --disk build/system.img --disk-volatile --vblanks 180 --save build/shell.c32s
+build/cons32-monitor --restore build/shell.c32s --vblanks 600 --symbols build/kernel.o --hotspots build/shell-hotspots.txt
+```
+
+The sampler picks one pseudorandom edge in every 16,000 emulated clocks using a
+repeatable seed. Debugger pauses add no samples while the guest clock is stopped.
+The report counts parked `WAITIRQ` and time before the first native dispatch
+separately. All other samples use the last admitted native instruction address,
+including stalls and interrupt entry until the next dispatch. The top 24 rows
+show each hotspot's estimated percentage of all clocks and of active clocks.
+Matching kernel text addresses are grouped by function. Other code appears by
+address because a guest program can exit and its memory can be reused.
+
+Collection and reporting fit within 1 MiB of host profile storage. After 32,768
+active samples a uniform reservoir keeps representing the entire run, including
+later activity. The sample totals and parked count continue accumulating.
+Profiler state stays in the host and starts fresh on restore.
 
 Use `--profile FILE` to export a JSON histogram of native instructions. A profile without an
 explicit budget runs untraced until halt, fault, or the default 4,294,967,295-edge budget.

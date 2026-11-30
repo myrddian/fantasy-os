@@ -1,6 +1,6 @@
 package hostfile
 
-import "core:fmt"
+import "core:strings"
 import "core:io"
 import "core:os"
 
@@ -12,7 +12,8 @@ write_replace :: proc(path: string, parts: ..[]byte) -> os.Error {
 		return err
 	}
 	// Closing the file can invalidate its name, so keep a local copy.
-	temp := fmt.tprintf("%s", os.name(file))
+	temp := strings.clone(os.name(file))
+	defer delete(temp)
 	defer if err != nil {
 		os.remove(temp)
 	}

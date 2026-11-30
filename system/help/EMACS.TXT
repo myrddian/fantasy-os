@@ -1,0 +1,18 @@
+usage: emacs [FILE]
+Open a UTF-8 file or start in *scratch*. C- means hold Ctrl. For Meta, press
+Esc then the key. Alt-x also opens the named-command prompt.
+  C-x C-f   visit file                 C-x b     switch buffer (Enter: other)
+  C-x C-s   save                       C-x C-w   write to a new filename
+  C-x C-c   exit                       C-g       cancel a prompt or prefix
+  C-f C-b   forward/back one char      C-n C-p   next/previous line
+  C-a C-e   line start/end             Esc < >   buffer start/end
+  C-v       page down                  Esc v     page up
+  C-d       delete forward             Backspace delete backward
+  C-Space   set mark                   C-w       kill region
+  Esc w     copy region                C-k       kill to end of line
+  C-y       yank last kill             C-x u     undo
+  C-s C-r   incremental search forward/backward, Enter accepts, C-g cancels
+  Esc x     run a named command        Esc :     evaluate one system Lisp form
+Arrows, Home, End, Delete and Page Up/Down also work. Tabs use eight columns.
+Files hold up to 24576 characters and 32768 UTF-8 bytes. Unsaved buffers are
+marked **. To discard them on exit, type yes. Save-as takes a new filename.

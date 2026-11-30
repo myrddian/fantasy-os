@@ -6,10 +6,11 @@ import cpu "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
 USAGE :: "Usage: cons32-desktop [--once] [--vblanks N] [--frame FILE] [--debug] [--ram-mib N] " +
-	"[--listen SOCKET] [--disk FILE [--disk-out FILE | --disk-volatile]] [--symbols KERNEL.o] PROGRAM.c32n"
+	"[--listen SOCKET] [--disk FILE [--disk-out FILE | --disk-volatile]] [--symbols KERNEL.o] " +
+	"[--hotspots FILE] PROGRAM.c32n"
 
 Options :: struct {
-	program, frame, disk, disk_out, symbols, listen: string,
+	program, frame, disk, disk_out, symbols, listen, hotspots: string,
 	vblanks, ram_bytes:                              u32,
 	once, volatile_disk:                             bool,
 	// Open the debugger at start, paused before the first instruction.
@@ -60,7 +61,7 @@ parse_options :: proc(args: []string) -> (Options, bool) {
 			options.ram_bytes = value
 			explicit_ram = true
 			index += 1
-		case "--frame", "--disk", "--disk-out", "--symbols", "--listen":
+		case "--frame", "--disk", "--disk-out", "--symbols", "--listen", "--hotspots":
 			if index == len(args) || !set_file_option(&options, arg, args[index]) {
 				return {}, false
 			}
@@ -94,7 +95,7 @@ parse_vblanks :: proc(arg: string) -> (u32, bool) {
 }
 
 set_file_option :: proc(options: ^Options, arg, path: string) -> bool {
-	if path == "" || (arg == "--frame" && path[0] == '-') {
+	if path == "" || ((arg == "--frame" || arg == "--hotspots") && path[0] == '-') {
 		return false
 	}
 	slot := &options.frame
@@ -107,6 +108,8 @@ set_file_option :: proc(options: ^Options, arg, path: string) -> bool {
 		slot = &options.symbols
 	case "--listen":
 		slot = &options.listen
+	case "--hotspots":
+		slot = &options.hotspots
 	}
 	if slot^ != "" {
 		return false

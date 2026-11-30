@@ -161,14 +161,7 @@ debug_run :: proc(machine: ^Machine, limit: u32, use_breakpoints: bool) -> (Run_
 	if !use_breakpoints || machine.profile.active {
 		return single_edge_run(machine, limit, use_breakpoints)
 	}
-	clocks, retired: u32
-	event: cpu.Event
-	hit: bool
-	if machine.breakpoints.count != 0 {
-		clocks, retired, event, hit = watched_edges(machine, limit, false, true)
-	} else {
-		clocks, retired, event = batch_edges(machine, limit)
-	}
+	clocks, retired, event, hit := run_batch(machine, limit, false, machine.breakpoints.count != 0)
 	result := Run_Result{u64(clocks), u64(retired), inspect(machine)}
 	reason := Stop_Reason.Budget
 	if event == .Idle || event == .Trapped {

@@ -1,0 +1,63 @@
+#include "control.h"
+#include "demo-start.h"
+#include "execution.h"
+#include "intro.h"
+
+#include <cons32.h>
+#include <string.h>
+
+static LispWorld world;
+static const char starter[] = "(defun bot ()\n"
+                              "  (if (eq (scan 1 0) :wall)\n"
+                              "      :right\n"
+                              "      :forward))";
+
+LispValue rm_eval(LispWorld *current, const char *text)
+{
+    LispValue form;
+    if (!lisp_read(current, text, &form)) {
+        return LISP_NIL;
+    }
+    return lisp_eval(current, form, LISP_NIL, 0);
+}
+
+LispValue rm_binding(LispWorld *current, const char *name)
+{
+    LispValue symbol = lisp_intern(current, name, (uint32_t)strlen(name));
+    return lisp_lookup(current, symbol, LISP_NIL);
+}
+
+static bool defined(const char *name)
+{
+    LispValue key = lisp_intern(&world, name, (uint32_t)strlen(name));
+    const LispValue *symbol = lisp_object(&world, key, LISP_SYMBOL);
+    return symbol != NULL && symbol[LISP_SYM_FUNCTION] != LISP_UNBOUND;
+}
+
+int main(void)
+{
+    enum IntroChoice choice = rm_intro(&world);
+    if (choice == INTRO_ERROR) {
+        Print("Robo Maze title display unavailable\n");
+        return 1;
+    }
+    if (choice == INTRO_QUIT) {
+        return 0;
+    }
+    char message[RM_MESSAGE_BYTES] = {0};
+    bool warm = choice == INTRO_RESUME;
+    if (!warm && (!lisp_init(&world) || !lisp_demo_libraries(&world) ||
+                  !lisp_demo_load(&world, "/DEMO/LISP/FACTORY.C32M") ||
+                  !lisp_load_compiled(&world, "/LISP/COMP.B2") ||
+                  !rm_install_source(&world, starter, message))) {
+        Print("Robo Maze startup failed: %s\n", message[0] ? message : world.error);
+        return 1;
+    }
+    /* Install new entry points in a legacy world without rerunning its factory initializer. */
+    if ((warm && !defined("RM-COMMIT") && !lisp_load_compiled(&world, "/DEMO/LISP/FACTORY.C32M")) ||
+        (!defined("EVOLVE") && !lisp_demo_load(&world, "/DEMO/LISP/EVOLVE.C32M"))) {
+        Print("Robo Maze modules unavailable: %s\n", world.error);
+        return 1;
+    }
+    return rm_game(&world, warm);
+}

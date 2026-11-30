@@ -13,6 +13,13 @@ At the guest shell, enter `run maze` and press a number.
 | 3 | Star Seeker sprite replay with an original two-voice SID-style tune. |
 | 4 | Concurrent graphics and sound workers. Enter `(av-stop)` at the Lisp prompt to stop them. |
 
+Star Seeker's programmable successor is **Robo Maze**. Enter `run robomaze` at the
+guest shell and choose **New Game** or **Resume**, then a save slot. Press **E**
+on the board and write a pilot using the native Lisp
+sensor API. **F5** applies the program and runs it. **T** evolves a candidate
+for review in the same editor. **S** saves the run for the next launch.
+[Player guide](robo-maze/guide.txt) · [Concept art](robo-maze/concept.png)
+
 After text training, enter `(mz-show *mz-winner* 6)` at the native Lisp prompt
 to show the final trail again.
 

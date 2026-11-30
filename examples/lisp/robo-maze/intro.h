@@ -1,0 +1,9 @@
+#ifndef ROBO_MAZE_INTRO_H
+#define ROBO_MAZE_INTRO_H
+
+#include "lisp.h"
+
+enum IntroChoice { INTRO_WAIT = -2, INTRO_ERROR = -1, INTRO_QUIT, INTRO_NEW, INTRO_RESUME };
+enum IntroChoice rm_intro(LispWorld *world);
+
+#endif

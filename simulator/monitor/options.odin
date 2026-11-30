@@ -9,7 +9,7 @@ import cpu "cons32:simulator/bindings"
 
 Options :: struct {
 	program, native_program, restore, save, rom: string,
-	frame, wav, disk, disk_out, text, profile:  string,
+	frame, wav, disk, disk_out, text, profile, hotspots, symbols: string,
 	clocks, max_clocks, vblanks, ram_bytes:     u32,
 	explicit_clocks, trace_micro, volatile_disk, sequencer_state: bool,
 }
@@ -82,9 +82,12 @@ parse_options :: proc(args: []string) -> (Options, string) {
 			options.trace_micro = true
 			continue
 		case "--rom", "--restore", "--save", "--native", "--frame", "--wav", "--disk", "--disk-out",
-		     "--text", "--profile":
+		     "--text", "--profile", "--hotspots", "--symbols":
 			if index == len(args) || args[index] == "" {
 				return {}, "Expected a non-empty file path"
+			}
+			if (arg == "--hotspots" || arg == "--symbols") && args[index][0] == '-' {
+				return {}, "Expected a file path"
 			}
 			if !set_file_option(&options, arg, args[index]) {
 				return {}, "Duplicate file option"
@@ -106,6 +109,9 @@ parse_options :: proc(args: []string) -> (Options, string) {
 
 validate_options :: proc(options: Options) -> (Options, string) {
 	options := options
+	if options.hotspots != "" && options.hotspots == options.profile {
+		return {}, "--hotspots and --profile need separate output files"
+	}
 	if options.volatile_disk && (options.disk == "" || options.disk_out != "") {
 		return {}, "--disk-volatile needs --disk and cannot be combined with --disk-out"
 	}
@@ -122,7 +128,7 @@ validate_options :: proc(options: Options) -> (Options, string) {
 	if options.program != "" && options.native_program != "" {
 		return {}, "Specify one microprogram or native image"
 	}
-	if options.profile != "" && options.max_clocks == 0 && options.vblanks == 0 &&
+	if (options.profile != "" || options.hotspots != "") && options.max_clocks == 0 && options.vblanks == 0 &&
 	   !options.explicit_clocks && !options.trace_micro {
 		options.max_clocks = max(u32)
 	}
@@ -150,6 +156,10 @@ set_file_option :: proc(options: ^Options, arg, path: string) -> bool {
 		slot = &options.text
 	case "--profile":
 		slot = &options.profile
+	case "--symbols":
+		slot = &options.symbols
+	case "--hotspots":
+		slot = &options.hotspots
 	}
 	if slot^ != "" {
 		return false

@@ -23,6 +23,8 @@ static bool due(LispWorld *world, const LispProcess *process, WakeClock *clock)
         const LispProcess *worker = lisp_find_process(world, process->join_id);
         return worker != NULL && worker->state == LISP_DONE;
     }
+    case LISP_WAIT_EVENT:
+        return EventAvail();
     case LISP_WAIT_CONSOLE:
         return KeyAvail();
 #if __CONS32_PROFILE__ && defined(LISP_DEVICE_BRIDGE)

@@ -166,3 +166,42 @@ int32_t TrapTake(KTrapResult *result)
     (void)result;
     abort();
 }
+
+/* Interactive console operations are guest-only. */
+bool EventAvail(void)
+{
+    return false;
+}
+
+int32_t GetEvent(void)
+{
+    abort();
+}
+
+void ConClear(void)
+{
+    abort();
+}
+
+void ConSize(int32_t *width, int32_t *height)
+{
+    (void)width;
+    (void)height;
+    abort();
+}
+
+void ConGoto(int32_t x, int32_t y)
+{
+    (void)x;
+    (void)y;
+    abort();
+}
+
+void ConPutAt(int32_t x, int32_t y, uint8_t cell, uint8_t attr)
+{
+    (void)x;
+    (void)y;
+    (void)cell;
+    (void)attr;
+    abort();
+}

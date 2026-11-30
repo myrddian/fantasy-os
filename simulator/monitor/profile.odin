@@ -4,6 +4,14 @@ import "core:encoding/json"
 import "core:fmt"
 import "cons32:simulator/machine"
 
+start_profiles :: proc(system: ^machine.Machine, options: Options) -> bool {
+	if options.hotspots != "" && !machine.hotspot_start(system) {
+		fmt.eprintln("Could not start the hotspot sampler")
+		return false
+	}
+	return options.profile == "" || machine.profile_start(system, {mode = .Exact})
+}
+
 write_profile :: proc(system: ^machine.Machine, path: string) -> bool {
 	machine.profile_stop(system)
 	rows: [machine.PROFILE_OPCODE_COUNT]machine.Profile_Row

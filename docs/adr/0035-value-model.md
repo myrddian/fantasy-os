@@ -251,37 +251,39 @@ On a later branch:
 - real meets at joins, keeping what every predecessor has (the intersection of their states);
 - values carried around loop back edges, with availability proven at the head;
 - type-based aliasing for pointer memory, which needs types on the instruction stream;
-- the inliner and shuffle reduction asking the same model and guides.
+- the inliner and shuffle reduction asking the same model and guides;
+- a guide cost for holding a value where the stack is already near the 64-entry buffer, which
+  phase 1 does not charge (see the measurements).
 
 Each makes tagging matter more. A value carried around a loop that polls an untagged flag would
 never see the flag change, which the audit exists to prevent.
 
 ## Measurements
 
-Against main 12ad1c2, each bench run on its own; a `--no-load-reuse` build gives main's DUEL
-figure to the clock. Timing is measurement, never a test assertion
-([perf log](../research/perf-log.md)). "Instructions executed" counts dispatches with the codegen
-study's exact per-address profiler.
+Three clean builds, every bench on its own ([perf log](../research/perf-log.md)): main 12ad1c2,
+this branch with reuse off and with it on. Reuse off matches main to the clock on every bench, so
+the tags cost nothing and the changes below are reuse alone. Timing is measurement, never a test
+assertion. Instructions executed come from an exact native opcode profile.
 
-| Measure | Main 12ad1c2 | Value reuse | Change |
+| Measure | Off (= main) | On | Change |
 | --- | ---: | ---: | ---: |
-| `make bench-loader`, DUEL `elf_parse`, clocks | 5,599,537 | 5,539,149 | −1.08 % |
+| DUEL `elf_parse`, clocks | 5,599,537 | 5,539,145 | −1.08 % |
 | DUEL `elf_parse`, instructions executed | 2,787,943 | 2,755,421 | −1.17 % |
-| Boot to the console bench's first phase, clocks | 11,281,740 | 11,250,288 | −0.28 % |
+| Boot to the console bench's first phase, clocks | 11,281,740 | 11,249,501 | −0.29 % |
 | `cons32_puts` of 40 characters, clocks | 7,171 | 7,458 | +4.0 % |
-| Lisp REPL bench form, clocks under the profiler | 31,380,861 | 31,262,853 | −0.38 % |
-| Lisp REPL bench form, instructions executed | 15,536,365 | 15,471,932 | −0.41 % |
-| `.text`: kernel.o / DUEL / LISP.o, bytes | 89,538 / 101,362 / 126,504 | 89,102 / 100,824 / 126,454 | −0.49 / −0.53 / −0.04 % |
+| Lisp REPL form, edges | 27,810,000 | 27,670,000 | −0.50 % |
+| Lisp REPL form, instructions executed | 15,536,318 | 15,470,795 | −0.42 % |
+| REPL: dispatches deeper than the 64-entry buffer | 11.8 % | 15.2 % | |
+| REPL: entries spilled to RAM | 3,136 | 4,677 | +49 % |
+| Trap data stack peak, test kernel, words of 512 | 28 | 33 | |
+| `.text`: kernel.o / LISP.o / DUEL / ROBOLISP, bytes | 89,538 / 126,504 / 101,362 / 230,128 | 89,102 / 126,454 / 100,824 / 229,536 | −0.5 / −0.04 / −0.5 / −0.3 % |
 | Static: same global addressed again, kernel.o / ROBOLISP | 531 / 715 | 473 / 643 | |
 | Static: identical address and load recomputed, kernel.o / ROBOLISP | 110 / 69 | 87 / 42 | |
 
-Phase 1's gain is about 1 % of instructions executed. Most of the remaining repeats lie across a
-label, past a branch the guides judge not worth a slot, or on objects now tagged `__shared`.
-Clock rows carry about ±1.5 % of layout noise: the text check's inner loop, the same code in
-every build, takes a clock more a pass when it sits 2 bytes later in its fetch words
-([perf log](../research/perf-log.md)). The `cons32_puts` row was not profiled and may be such a
-case. The guides' rules for branches and the lost opening were
-chosen from the variants measured there.
+Phase 1's gain is about 1 % of instructions on the loader and 0.4 % on the REPL; loads fall by
+0.3–1.0 % at run time. The cost is depth: each held value is one more stack word, and the REPL
+spills more past the buffer, though still under 0.1 % of its clocks. The guides do not charge for
+depth past 64 yet; phase 2 should. Clock rows carry about ±1.5 % of fetch-layout noise.
 
 ## Consequences
 

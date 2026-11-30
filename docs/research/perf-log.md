@@ -1259,46 +1259,118 @@ open: the 18 console tests after it failed and the test kernel did not halt. All
 computed again, in a straight line on the stack, until a store that may overlap it, a call, a
 fresh or device access or a label. Storage classes decide what a store kills; `__shared` and
 `__device` tag what must be read fresh, and the kernel was audited and tagged. On by default,
-`--no-load-reuse` to disable. Against main 12ad1c2, each bench run on its own. Dispatches are the
-instructions executed, counted with the codegen study's exact per-address profiler; they do not
-depend on where the code lies in its fetch words, while clocks do.
+`--no-load-reuse` to disable.
 
-| Measure | Main 12ad1c2 | Value reuse | Change |
-| --- | ---: | ---: | ---: |
-| `make bench-loader`: DUEL `elf_parse`, clocks | 5,599,537 | 5,539,149 | −1.08 % |
-| DUEL `elf_parse`, dispatches | 2,787,943 | 2,755,421 | −1.17 % |
-| HELLO `elf_parse`, clocks | 335,994 | 335,146 | −0.25 % |
-| Boot to the loader bench's first check, clocks | 12,840,939 | 12,797,718 | −0.34 % |
-| Boot to the console bench's first phase, clocks | 11,281,740 | 11,250,288 | −0.28 % |
-| Console idle (handlers only), clocks | 607,836 | 607,759 | −0.01 % |
-| `cons32_putc`, no scroll, clocks | 674 | 674 | 0 |
-| `cons32_puts` of 40 characters, clocks | 7,171 | 7,458 | +4.0 % |
-| Scroll, clocks | 34,799 | 34,731 | −0.20 % |
-| Print line that scrolls, clocks | 51,160 | 51,363 | +0.40 % |
-| ConPutAt, clocks | 757 | 763 | +0.79 % |
-| ConClear, clocks | 39,946 | 39,844 | −0.26 % |
-| Lisp REPL bench form, Return to `300`, edges (10,000-edge chunks) | 27,810,000 | 27,790,000 | −0.07 % |
-| The same form under the profiler, clocks | 31,380,861 | 31,262,853 | −0.38 % |
-| The same form, dispatches | 15,536,365 | 15,471,932 | −0.41 % |
-| `make bench-stacks`: test kernel to its halt, edges | 638,087,366 | 637,706,345 | −0.06 % |
-| Trap data stack peak / trap return stack peak, words | 28 / 11 | 33 / 17 | |
-| `kernel.o` `.text`, bytes | 89,538 | 89,102 | −0.49 % |
-| DUEL `.text`, bytes | 101,362 | 100,824 | −0.53 % |
-| `LISP.o` `.text`, bytes | 126,504 | 126,454 | −0.04 % |
+Three builds, each from a clean scratch export, every bench run on its own and in sequence:
+**main** (12ad1c2), **off** (this branch, the tags in, the compiler's default set to
+`--no-load-reuse`) and **on** (this branch as committed). Off matches main to the clock on every
+bench below, so the tags cost nothing and every change is reuse alone; the change column is on
+against off. The two REPL edge rows and `cons32_puts` were repeated and gave the same figures.
 
-The longest interrupts-off span of every console row stays under the 8,295-clock limit: the
-largest is 6,810 clocks (main 6,798), for the burst with F12 over a borrower.
+**Performance, clocks** (edges where the bench reports edges):
 
-The static counts of the codegen study's analyser fall: in `kernel.o` the same global addressed
-again in one function from 531 to 473, and identical address-and-load computations with no store
-or call between from 110 to 87; in ROBOLISP from 715 to 643 and from 69 to 42. Most of what is
-left is reads of objects now tagged `__shared`, uses past a branch that the guides judge not worth
-a slot, and repeats across labels, which phase 2 would reach.
+| Bench | Main | Off | On | On vs off |
+| --- | ---: | ---: | ---: | ---: |
+| `bench-loader`: boot to the first check | 12,840,939 | 12,840,939 | 12,796,922 | −0.34 % |
+| DUEL `elf_parse` | 5,599,537 | 5,599,537 | 5,539,145 | −1.08 % |
+| HELLO `elf_parse` | 335,994 | 335,994 | 335,146 | −0.25 % |
+| `bench-console`: boot to the first phase | 11,281,740 | 11,281,740 | 11,249,501 | −0.29 % |
+| idle (handlers only) | 607,836 | 607,836 | 607,758 | −0.01 % |
+| `cons32_putc` | 674 | 674 | 674 | 0 |
+| `cons32_puts` of 40 characters | 7,171 | 7,171 | 7,458 | +4.00 % |
+| scroll | 34,799 | 34,799 | 34,731 | −0.20 % |
+| Print line that scrolls | 51,160 | 51,160 | 51,361 | +0.39 % |
+| ConPutAt | 757 | 757 | 763 | +0.79 % |
+| ConClear | 39,946 | 39,946 | 39,844 | −0.26 % |
+| ConResize, quiet console | 82,581 | 82,581 | 82,593 | +0.01 % |
+| ConCreatePixels 1024×768 + free | 1,820,032 | 1,820,032 | 1,823,971 | +0.22 % |
+| hold save, 1 page | 5,114,950 | 5,114,950 | 5,274,901 | +3.13 % |
+| hold save, 8-thread program | 5,198,881 | 5,198,881 | 5,199,316 | +0.01 % |
+| GraphicsResume, 1 page | 4,962,270 | 4,962,270 | 4,938,308 | −0.48 % |
+| TaskKill, held 8 threads | 35,977 | 35,977 | 35,843 | −0.37 % |
+| Ctrl+Alt+F1, no graphics owner | 569,088 | 569,088 | 551,075 | −3.17 % |
+| a task traps, its end | 60,037 | 60,037 | 61,232 | +1.99 % |
+| puts, tick landed | 156,230 | 156,230 | 158,758 | +1.62 % |
+| input FIFO full, 32 events | 159,576 | 159,576 | 159,602 | +0.02 % |
+| burst, F12 over borrower, tick | 740,249 | 740,249 | 740,676 | +0.06 % |
+| Lisp REPL form, Return to `300`, edges (10,000-edge chunks) | 27,810,000 | 27,810,000 | 27,670,000 | −0.50 % |
+| Lisp REPL form under the exact profile, clocks | 31,380,848 | 31,380,760 | 31,262,052 | −0.38 % |
+| `bench-blocks`: MOVER, MOVEK, the Lisp primitives | | | | unchanged (±3 edges) |
+| `bench-stacks`: test kernel to its halt, edges | 638,087,366 | 638,087,366 | 637,696,994 | −0.06 % |
+| `bench-stacks`: loader bench, edges | 18,776,738 | 18,776,738 | 18,671,485 | −0.56 % |
+| DUEL scenes in 120 vblanks (`test-emulator-performance`) | 87 | 87 | 87 | frame-paced |
 
-Policy variants, in the order they were tried (main: DUEL 5,599,537 clocks, REPL form 31,380,861
-clocks and 15,536,365 dispatches under the profiler, 27,810,000 edges in the bench):
+Every console row's longest interrupts-off span stays under 8,295 clocks; the largest is 6,810
+(main 6,798). The hold-save and Ctrl+Alt rows wait for frames, so they move in steps of the
+frame and its phase; the 8-thread save, which does the same work, is unchanged.
 
-| Variant | DUEL clocks | REPL form, profiler clocks | REPL dispatches |
+**Dynamic stack-register use**, from an exact native opcode profile (every dispatch and its
+clocks, as `--profile` and `machine.profile_read` count them; the boot run's totals match
+`cons32-monitor --profile` to the dispatch). Boot is the first 16,000,000 clocks of the kernel
+on the system disk, the console run the console bench's first 60,000,000 clocks (a fixed window,
+so its counts are a mix, not work), the REPL run the bench form from Return to `300`. Shares are
+of the run's clocks.
+
+| Run | Build | Dispatches | LOAD* | STORE* | PICK | PUT | DUP | OVER | SWAP | ROT | DROP | LDL | STL | LIT.long |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Boot | off | 7,424,125 | 575,413 | 191,444 | 991,581 | 490,406 | 335,481 | 382,909 | 17,549 | 13 | 90,501 | 26,202 | 8,414 | 284,451 |
+| Boot | on | 7,400,927 | 572,291 | 190,736 | 994,124 | 496,430 | 327,749 | 388,928 | 17,392 | 13 | 90,301 | 26,000 | 8,409 | 281,599 |
+| REPL | off | 15,536,318 | 1,147,649 | 274,652 | 1,876,304 | 673,163 | 724,543 | 541,907 | 40,935 | 0 | 1,436,939 | 15,819 | 8,321 | 285,724 |
+| REPL | on | 15,470,795 | 1,139,873 | 274,180 | 1,873,146 | 676,720 | 723,015 | 536,110 | 40,665 | 0 | 1,442,322 | 15,816 | 8,321 | 282,583 |
+| Console | off | 21,985,496 | 2,172,688 | 485,186 | 1,956,613 | 774,833 | 800,777 | 1,247,965 | 905,659 | 1,103 | 475,191 | 86,804 | 68,860 | 1,680,522 |
+| Console | on | 21,962,644 | 2,166,474 | 483,060 | 1,965,049 | 784,438 | 796,275 | 1,249,049 | 909,777 | 1,103 | 478,052 | 86,115 | 68,517 | 1,678,125 |
+| DUEL | off | 2,787,943 | 291,849 | 21,945 | 466,322 | 114,018 | 60,231 | 50,778 | 12,166 | 0 | 26,860 | 12,723 | 4,031 | 108,593 |
+| DUEL | on | 2,755,421 | 288,969 | 21,494 | 461,860 | 113,110 | 59,338 | 50,255 | 11,947 | 0 | 26,438 | 12,509 | 4,031 | 107,011 |
+
+`XCH` ran 0 times in every run. Share of clocks, off → on:
+
+| Run | Loads | Stores | Stack shuffles | LDL/STL | All LIT |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Boot | 14.6 → 14.6 % | 4.4 → 4.4 % | 16.4 → 16.5 % | 0.95 → 0.95 % | 11.8 → 11.8 % |
+| REPL | 12.9 → 12.9 % | 3.0 → 3.0 % | 19.9 → 19.9 % | 0.34 → 0.34 % | 13.2 → 13.1 % |
+| Console | 11.0 → 11.0 % | 2.7 → 3.0 % | 13.0 → 13.1 % | 1.17 → 1.15 % | 9.5 → 8.9 % |
+| DUEL | 22.5 → 22.3 % | 1.3 → 1.3 % | 15.2 → 15.1 % | 1.32 → 1.32 % | 11.1 → 11.3 % |
+
+Loads fell by 0.4 % (boot), 0.7 % (REPL), 0.3 % (console window) and 1.0 % (DUEL), and
+`LIT.long` by 1.0, 1.1, 0.1 and 1.5 %. On boot and the console they moved into stack work: `PICK`
+and `PUT` rose by about as many as loads and long literals fell. On DUEL every group fell, since
+there a held address or load replaced several instructions with one `PICK`. On the REPL loads,
+long literals, `PICK` and `OVER` fell, and `PUT` and `DROP` rose by 3,557 and 5,383: the
+temporaries' first copies and their cleanup.
+
+**Stack depth and spills.** Logical data-stack depth at each dispatch (from DSP and DS_Base),
+and the entries moved between the 64-entry on-chip buffer and RAM (from the Buffered signal):
+
+| Run | Build | Median | 90th percentile | Peak | Dispatches deeper than 64 | Spilled / filled entries |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Boot | off | 22 | 48 | 82 | 1.78 % | 48 / 27 |
+| Boot | on | 22 | 48 | 84 | 2.57 % | 50 / 29 |
+| REPL | off | 52 | 66 | 129 | 11.8 % | 3,136 / 3,139 |
+| REPL | on | 54 | 68 | 135 | 15.2 % | 4,677 / 4,680 |
+| Console | off | 17 | 37 | 64 | 0 | 137 / 104 |
+| Console | on | 17 | 37 | 64 | 0 | 130 / 96 |
+| DUEL | off | 36 | 46 | 54 | 0 | 0 / 0 |
+| DUEL | on | 36 | 46 | 56 | 0 | 0 / 0 |
+
+`bench-stacks`: the test kernel's trap data stack peaked at 28 words of 512 off and 33 on, its
+trap return stack at 11 and 17 of 1,024; the console bench's trap data stack at 22 both; the
+task slots' data peaks at 1,026 words both.
+
+**Static**, with the codegen study's analyser, and `.text`:
+
+| | Main / off | On |
+| --- | ---: | ---: |
+| `kernel.o`: same global addressed again in a function | 531 | 473 |
+| `kernel.o`: identical address and load recomputed | 110 | 87 |
+| `kernel.o`: instructions | 37,095 | 37,029 |
+| ROBOLISP: same global addressed again | 715 | 643 |
+| ROBOLISP: identical address and load recomputed | 69 | 42 |
+| ROBOLISP: instructions | 96,730 | 96,690 |
+| `.text`: `kernel.o` / `LISP.o` / DUEL / ROBOLISP, bytes | 89,538 / 126,504 / 101,362 / 230,128 | 89,102 / 126,454 / 100,824 / 229,536 |
+
+**Policy variants**, in the order they were tried (DUEL clocks; the REPL form under the profile):
+
+| Variant | DUEL | REPL clocks | REPL dispatches |
 | --- | ---: | ---: | ---: |
 | First cut: `LDL` at 4 clocks, temporaries may displace locals, no branch or opening rule | 5,692,519 | 28,760,000 edges in the bench | |
 | `LDL` at 1 clock, no displaced locals | 5,660,585 | | |
@@ -1312,9 +1384,22 @@ with their own stores (ADR 0034 §4), so each of those locals cost a `LIT 0` and
 guides now charge that. It also counted a local's `LDL` at 4 clocks, which the pass turns into a
 1-clock `PICK`, and let a temporary take a slot from one of the function's own locals.
 
-The DUEL loop shows how much layout matters: the text check's inner loop is the same
-instructions in both builds, but it moved by 2 bytes within its fetch words, and its `LOADB` and
-`LIT.long` pair takes 6 clocks a pass in one layout and 5 in the other, 42,000 passes per load.
-That alone is worth about ±1.5 % of the loader bench, more than the reuse saves, so the clock
-rows above carry that much noise and the dispatch rows are the better measure of the
-optimisation itself. `cons32_puts` and ConPutAt may be such a case; they were not profiled.
+**Layout.** The DUEL text check's inner loop is the same instructions in every build, but where it
+sits 2 bytes later in its fetch words its `LOADB` and `LIT.long` pair takes 6 clocks a pass
+instead of 5, 42,000 passes per load: about ±1.5 % of the loader bench. Clock rows carry that
+much noise; the dispatch counts do not. `cons32_puts` and ConPutAt were not profiled and may be
+such cases.
+
+**Verdict.** Reuse helped where a function computes the same address or load several times
+before a branch: the loader's ELF checks (−1.2 % instructions, −1.0 % loads, −1.5 % long
+literals) and the Lisp interpreter (−0.4 % instructions, −0.5 % REPL edges). Elsewhere the effect
+is within ±0.4 %. Its costs are slots and depth, not shuffles: stack-shuffle clocks stayed within
+0.1 point of their share, but each held value is one more word, so the REPL's median depth rose
+from 52 to 54, the share of dispatches deeper than the 64-entry buffer from 11.8 % to 15.2 %,
+and the entries spilled from 3,136 to 4,677. That is still under 0.1 % of the REPL's clocks, but
+the guides do not yet charge for depth past 64, and phase 2 should. The tags blocked reuse in the
+kernel's hottest shared state: `sched_running` (47 sites in `kernel.o`), `vcon_view_top` on every
+cursor update, `ticks`, the ready queues and the console-switch steps, each read fresh and each a
+barrier; off matching main shows they cost nothing against main, only what reuse might have saved.
+`cons32_puts` (+4.0 %) and the 1-page hold save (+3.1 %, a frame-paced row) are the largest
+regressions and were not profiled.

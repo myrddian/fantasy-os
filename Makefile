@@ -37,7 +37,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
         test-workspace test-workspace-desktop test-guest-run test-developer-workbench \
         test-console test-compiler test-compiler-loop-cache test-compiler-loop-cache-runtime \
-        test-compiler-loop-stack test-compiler-packed test-sound test-graphics test-copper-blitter \
+        test-compiler-loop-stack test-compiler-ssa test-compiler-packed test-sound test-graphics test-copper-blitter \
         compiler-selfcheck test-runtime test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing test-ld ld-selfcheck \
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
         test-vcon test-pixels test-scene-lease test-consoles-mcp test-tools test-tools-text test-project-workbench \
@@ -340,6 +340,16 @@ test-compiler-loop-stack: build/cons32cc build/compiler-loop-stack-test
 	build/compiler-loop-stack-test
 	sh tests/compiler/run_loop_stack.sh build/cons32cc
 
+SSA_TEST_SOURCES = tests/compiler/ssa/cfg_test.c compiler/emit.c compiler/arena.c compiler/buffer.c \
+                   compiler/sys_host.c \
+                   compiler/ssa_cfg.c compiler/ssa_dom.c compiler/ssa_loops.c
+
+build/compiler-ssa-test: $(SSA_TEST_SOURCES) $(COMPILER_HEADERS) | build
+	$(CC) $(CFLAGS) $(C99_FLAGS) -Icompiler $(SSA_TEST_SOURCES) -o $@
+
+test-compiler-ssa: build/compiler-ssa-test
+	build/compiler-ssa-test
+
 test-compiler-loop-cache: build/cons32cc build/cons32-monitor build/cons32-native
 	sh tests/compiler/run_loop_cache.sh build/cons32cc build/cons32-monitor build/cons32-native
 
@@ -356,7 +366,7 @@ test-compiler-packed: build/cons32cc build/cons32-native build/cons32-ld build/c
 	sh tests/compiler/run_packed_elf.sh build/cons32cc build/cons32-ld build/elflink build/cons32-monitor
 
 test-compiler: build/cons32cc build/cons32-monitor build/cons32-native build/elflink \
-               test-compiler-loop-stack test-compiler-loop-cache test-compiler-loop-cache-runtime \
+               test-compiler-loop-stack test-compiler-ssa test-compiler-loop-cache test-compiler-loop-cache-runtime \
                test-compiler-packed
 	sh tests/compiler/run.sh build/cons32cc build/cons32-monitor build/cons32-native build/elflink
 

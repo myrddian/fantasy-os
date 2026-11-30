@@ -1,4 +1,5 @@
 // expect: 0x2a
+// cc: --no-stack-locals
 // asm-seq: STL -24 | LDL -8 | LDL -12 | ADD
 // asm-seq: LDL -12 | LDL -8 | LIT 4
 // asm-seq: LEAL -8 | LOAD | LEAL -4 | LOAD

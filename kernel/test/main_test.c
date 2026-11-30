@@ -110,6 +110,7 @@ static const KTest tests[] = {
     { "guard_kernel_context", &test_guard_kernel_context },
     { "trap_null_call", &test_trap_null_call },
     { "trap_schedule", &test_trap_schedule },
+    { "trap_frameless", &test_trap_frameless }, /* before trap_divide, whose line kernel.sh reads */
     { "trap_divide", &test_trap_divide },
     { "trap_console", &test_trap_console },
     { "load_hello", &test_load_hello },

@@ -30,7 +30,7 @@ INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
 STEP_CLOCKS=5000000  # one shell command
 CHUNK_CLOCKS=50000000 # the most one run_until may take
-CC_LOAD_TAIL_CLOCKS=20000000 # the packed CC text audit continues beyond the first chunk
+CC_LOAD_TAIL_CLOCKS=35000000 # CC loads and starts; it still runs here from 20M (ADR 0034)
 # Allow the cold boot, two guest compiles and a guest link in one monitor run.
 BUILD_CLOCKS=300000000
 
@@ -67,7 +67,6 @@ type_line() {
 start build
 cmd 'cd /SRC/T'
 type_line 'run CC hello.c'
-run_for 1
 clocks "$CC_LOAD_TAIL_CLOCKS"
 call task_list
 run_for 4

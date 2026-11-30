@@ -103,6 +103,7 @@ bool fat_check(bool ok, const char *file, int line);
 
 bool test_trap_schedule(void);
 bool test_trap_divide(void);
+bool test_trap_frameless(void);
 bool test_trap_console(void);
 bool test_guard_recovery(void);
 bool test_guard_mismatch(void);

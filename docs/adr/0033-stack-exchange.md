@@ -205,9 +205,10 @@ Emulator host speed is unchanged within noise.
 
 ## Open items
 
-- **Phase 2: the compiler.** It needs static depth tracking per function and an amendment to the
-  [C calling convention](../../spec/abi/c-calling-v1.md), which says a function's part of the
-  data stack is empty between statements.
-- **The debugger** finds locals in frame slots. Locals on the stack need a per-PC depth table.
+- **Phase 2: the compiler.** Done in [ADR 0034](0034-stack-resident-locals.md), with static
+  depth tracking per function and an amendment to the
+  [C calling convention](../../spec/abi/c-calling-v1.md#stack-resident-locals).
+- **The debugger** finds locals in frame slots. Locals on the stack need a per-PC depth table
+  (ADR 0034 §7 leaves this open).
 - **`ROT`** could become two microwords with fixed depths (`SWAP` then `XCH 2`). It keeps its
   7-microword handler and the trap coupling in `trap.uasm`.

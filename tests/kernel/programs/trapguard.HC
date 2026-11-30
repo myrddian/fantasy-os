@@ -20,6 +20,7 @@ static bool leave_record;
 static bool repeat_unarmed;
 static uint32_t data_object = 1;
 static KTrapResult empty_record;
+static uint32_t fault_dsp; /* DSP at main's call of fault: its locals may be on the stack */
 
 static void fault(void)
 {
@@ -82,7 +83,7 @@ static void recovered(void)
         fail(12);
     }
     if (result.reason != REASON_DIVIDE || result.pc != fault_pc || result.npc != fault_pc + 2u ||
-        result.fault_address != 0 || result.dsp != memory.data_base - 8u ||
+        result.fault_address != 0 || result.dsp != fault_dsp - 8u ||
         result.rsp < memory.return_limit || result.rsp >= memory.return_base ||
         result.fp != result.rsp) {
         fail(13);
@@ -205,6 +206,7 @@ int main(void)
     if (strcmp(mode, "ie") == 0) {
         __builtin_di();
     }
+    fault_dsp = __builtin_rdctx(0);
     fault();
     return 4;
 }

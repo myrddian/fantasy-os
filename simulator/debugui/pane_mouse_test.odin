@@ -184,5 +184,6 @@ middle_on_a_memory_or_stack_word_opens_it_in_memory :: proc(t: ^testing.T) {
 	bench_click(&b, x, y, .Middle)
 	bench_frame(&b)
 	expect_prefix(t, pane_text(&b, .Memory)[0], "00000000  01100301")
-	expect_row(t, pane_text(&b, .Stacks), "  no frames: the chain from FP ends at once") // CALL sets no FP
+	// CALL sets no FP, but its return address on the return stack is still in the chain.
+	expect_row(t, pane_text(&b, .Stacks), "  #0  FP --------  return ")
 }

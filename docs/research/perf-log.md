@@ -397,3 +397,56 @@ The existing benches gain from `SWAP` and `PICK` alone, main 473148d against thi
 | `test-emulator-performance`, duel and panel guest MHz, mean of two runs | 44.4, 45.9 | 44.0, 45.7 |
 
 The host speed difference is within the run-to-run spread of about 1 MHz.
+
+## 2026-11-30: Compiler: stack-resident locals (phase 2) (branch codegen-stack-locals)
+
+[ADR 0034](../adr/0034-stack-resident-locals.md): cons32cc keeps up to 12 word locals of each
+function on the data stack and reaches them with `PICK` and `PUT`. Parameters stay where the
+caller pushed them, and a function with no frame access left drops `ENTER` and `LEAVE`. Default
+on, `--no-stack-locals` to disable. Against main 204468f, each bench run on its own:
+
+| Measure | Main 204468f | Stack locals | Change |
+| --- | ---: | ---: | ---: |
+| `make bench-loader`: DUEL `elf_parse`, clocks | 7,316,947 | 5,194,300 | −29.0 % |
+| DUEL, clocks per `.text` byte | 77.8 | 55.5 | −28.7 % |
+| HELLO `elf_parse`, clocks | 486,828 | 338,362 | −30.5 % |
+| Boot to the loader bench's first check, clocks | 17,308,083 | 10,886,985 | −37.1 % |
+| Boot to the console bench's first phase, clocks | 13,628,355 | 8,779,204 | −35.6 % |
+| Console idle (handlers only), clocks | 769,801 | 646,433 | −16.0 % |
+| `cons32_putc`, no scroll, clocks | 661 | 561 | −15.1 % |
+| `cons32_puts` of 40 characters, clocks | 9,902 | 7,117 | −28.1 % |
+| Scroll, clocks | 40,096 | 31,802 | −20.7 % |
+| Print line that scrolls, clocks | 61,134 | 48,135 | −21.3 % |
+| ConPutAt, clocks | 784 | 664 | −15.3 % |
+| ConClear, clocks | 59,040 | 32,276 | −45.3 % |
+| Lisp REPL bench form, Return to `300`, edges (10,000-edge chunks) | 48,270,000 | 27,670,000 | −42.7 % |
+| `kernel.o` `.text`, bytes | 69,544 | 68,648 | −1.3 % |
+| DUEL `.text`, bytes | 94,042 | 93,568 | −0.5 % |
+| `LISP.o` `.text`, bytes | 126,668 | 126,504 | −0.1 % |
+| DUEL scenes in 120 vblanks (`test-emulator-performance`) | 86 | 87 | frame-paced |
+| `test-emulator-performance`, duel and panel host MHz, mean of two runs | 46.2, 48.0 | 42.8, 47.1 | host |
+
+The emulator runs about 7 % fewer guest edges a second on the duel, whose mix now has more
+`PICK` and `PUT` and fewer frame accesses. Each task takes 29–43 % fewer edges, so host time per
+task still falls. The longest interrupts-off span of every console row is shorter: idle 1,738 → 1,297, `putc`
+2,156 → 1,636, `puts` 8,767 → 6,255, scroll 5,273 → 3,762, Print line 8,733 → 6,225, ConPutAt
+2,143 → 1,606 and ConClear 8,148 → 4,938 clocks.
+
+Against the combined baseline of PR #41 (main 473148d), the loader is −40.3 %, boot to the console
+bench's first phase −42.5 %, `putc` −22.2 %, ConPutAt −30.4 %, ConClear −52.2 % and the REPL form
+−48.6 %. Phase 2 alone adds 29–43 points, where the study's estimate was 9 points on the REPL and
+8 on boot and the loader: each access costs 1 clock, the bottom of the study's range, and the
+prologue `STL`s and most `ENTER`/`LEAVE` pairs go as well.
+
+`make bench-xch` now also compiles the study's loops in C (`tools/xchbench/cc-*.c`), per unit:
+
+| Loop | Hand-written, stack exchange | Compiled, stack locals | Compiled, `--no-stack-locals` |
+| --- | ---: | ---: | ---: |
+| Loader walk, per instruction | 43 | 46 | 67 |
+| `memcpy` word loop, per word | 31 | 33 | 57 |
+| Relocation loop, stub callee, per entry | 256 | 193 | 326 |
+| `lisp_bitmap_has` with its loop, per call | 46 | 56 | 104 |
+| The bitmap loop alone | 15 | 12 | 22 |
+
+The slot cap: 6 slots gave the REPL form 31,850,000 edges and the loader 5,325,321 clocks, 16
+slots 27,630,000 and 5,179,258, within 0.3 % of 12 on every row.

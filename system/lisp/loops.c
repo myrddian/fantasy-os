@@ -60,10 +60,7 @@ static void iterate(LispWorld *world, LispProcess *process, LispFrame *frame)
         return;
     }
     frame->index++;
-    LispFrame *body = lisp_push_frame(world, process, FRAME_SEQUENCE, LISP_FRAME_INLINE);
-    if (body != NULL) {
-        lisp_frame_begin(world, body, FRAME_SEQUENCE, slots[0], slots[1]);
-    }
+    lisp_push_form(world, process, FRAME_SEQUENCE, slots[0], slots[1]);
 }
 
 void lisp_loop_step(LispWorld *world, LispProcess *process, LispFrame *frame)

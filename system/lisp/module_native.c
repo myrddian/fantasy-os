@@ -8,9 +8,9 @@ bool module_operand(uint32_t opcode)
 
 bool module_opcode(uint32_t opcode)
 {
-    return module_operand(opcode) || opcode == MODULE_RET || opcode == MODULE_EQ ||
-           opcode == MODULE_CALLI || opcode == MODULE_LEAVE || opcode == MODULE_SWAP ||
-           opcode == MODULE_DROP;
+    return opcode == MODULE_CAR || opcode == MODULE_CDR || module_operand(opcode) ||
+           opcode == MODULE_RET || opcode == MODULE_EQ || opcode == MODULE_CALLI ||
+           opcode == MODULE_LEAVE || opcode == MODULE_SWAP || opcode == MODULE_DROP;
 }
 
 /* The JZ operand passed here is its byte displacement from the prospective short end. */

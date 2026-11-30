@@ -1,5 +1,6 @@
 #include "arguments.h"
 #include "module.h"
+#include "primitive_slots.h"
 
 bool lisp_parameter_slots(LispWorld *world, LispValue params, uint32_t *count)
 {
@@ -49,7 +50,7 @@ bool lisp_native_enter_slots(LispWorld *world, LispProcess *process, LispFrame *
     if (symbol != NULL) {
         function = symbol[LISP_SYM_FUNCTION];
         if (function == LISP_UNBOUND) {
-            return false;
+            return lisp_primitive_slots(world, symbol, caller);
         }
     }
     const LispValue *closure = lisp_object(world, function, LISP_CLOSURE);

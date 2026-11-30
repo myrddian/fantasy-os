@@ -200,6 +200,7 @@ if [ "$mode" = cache ]; then
     await_prompt 6 'LISP>'
     check_form '(native-forward 6)' '(42 6)' 5
     check_form '(handler-case (/ 1 0) (arithmetic-error (c) (condition-kind c)))' 'DIVISION-BY-ZERO' 5
+    . "$directory/lisp/native-fast.sh"
     type_text ':quit'
     await_prompt 5 '/>'
     printf '%s\n' "$transcript" | grep -qx 'exit 0' || fail "$screen"

@@ -1,0 +1,169 @@
+image	workload	actions	guest_clocks
+reference	launch	1	175120000
+reference	first insert	1	6656000
+reference	inserts 1-12	12	64400000
+reference	Ctrl-B	12	30944000
+reference	inserts 13-24	12	64000000
+reference	inserts 25-36	12	64064000
+reference	inserts 37-48	12	65152000
+reference	inserts 49-60	12	63920000
+reference	12 queued letters	1	15120000
+reference	Ctrl-N	1	4496000
+reference	compile-0	1	65268000
+reference	run-0	1	732000
+reference	compile-1	1	60396000
+reference	run-1	1	448000
+reference	compile-2	1	63596000
+reference	run-2	1	580000
+reference	compile-3	1	60360000
+reference	run-3	1	588000
+reference	compile-4	1	60748000
+reference	run-4	1	516000
+reference	compile-5	1	63416000
+reference	run-5	1	620000
+reference	compile-6	1	60392000
+reference	run-6	1	592000
+reference	compile-7	1	60548000
+reference	run-7	1	680000
+reference	compile-8	1	60196000
+reference	run-8	1	644000
+pair	launch	1	174176000
+pair	first insert	1	6560000
+pair	inserts 1-12	12	63184000
+pair	Ctrl-B	12	30992000
+pair	inserts 13-24	12	62880000
+pair	inserts 25-36	12	63104000
+pair	inserts 37-48	12	64032000
+pair	inserts 49-60	12	63280000
+pair	12 queued letters	1	14944000
+pair	Ctrl-N	1	4432000
+pair	compile-0	1	64688000
+pair	run-0	1	724000
+pair	compile-1	1	59816000
+pair	run-1	1	444000
+pair	compile-2	1	63024000
+pair	run-2	1	576000
+pair	compile-3	1	59796000
+pair	run-3	1	580000
+pair	compile-4	1	60164000
+pair	run-4	1	512000
+pair	compile-5	1	62832000
+pair	run-5	1	620000
+pair	compile-6	1	59812000
+pair	run-6	1	588000
+pair	compile-7	1	59968000
+pair	run-7	1	668000
+pair	compile-8	1	59616000
+pair	run-8	1	644000
+old-modules	launch	1	176640000
+old-modules	first insert	1	6496000
+old-modules	inserts 1-12	12	63120000
+old-modules	Ctrl-B	12	30992000
+old-modules	inserts 13-24	12	62880000
+old-modules	inserts 25-36	12	63104000
+old-modules	inserts 37-48	12	64032000
+old-modules	inserts 49-60	12	63280000
+old-modules	12 queued letters	1	14880000
+old-modules	Ctrl-N	1	4368000
+old-modules	compile-0	1	64700000
+old-modules	run-0	1	728000
+old-modules	compile-1	1	59832000
+old-modules	run-1	1	444000
+old-modules	compile-2	1	63036000
+old-modules	run-2	1	576000
+old-modules	compile-3	1	59808000
+old-modules	run-3	1	580000
+old-modules	compile-4	1	60176000
+old-modules	run-4	1	512000
+old-modules	compile-5	1	62848000
+old-modules	run-5	1	616000
+old-modules	compile-6	1	59828000
+old-modules	run-6	1	588000
+old-modules	compile-7	1	59980000
+old-modules	run-7	1	660000
+old-modules	compile-8	1	59632000
+old-modules	run-8	1	644000
+compiled	launch	1	177328000
+compiled	first insert	1	6560000
+compiled	inserts 1-12	12	62704000
+compiled	Ctrl-B	12	30800000
+compiled	inserts 13-24	12	62608000
+compiled	inserts 25-36	12	63152000
+compiled	inserts 37-48	12	63152000
+compiled	inserts 49-60	12	62976000
+compiled	12 queued letters	1	14944000
+compiled	Ctrl-N	1	4432000
+compiled	compile-0	1	63036000
+compiled	run-0	1	696000
+compiled	compile-1	1	58324000
+compiled	run-1	1	420000
+compiled	compile-2	1	61564000
+compiled	run-2	1	548000
+compiled	compile-3	1	58300000
+compiled	run-3	1	548000
+compiled	compile-4	1	59100000
+compiled	run-4	1	488000
+compiled	compile-5	1	61220000
+compiled	run-5	1	588000
+compiled	compile-6	1	58520000
+compiled	run-6	1	548000
+compiled	compile-7	1	58688000
+compiled	run-7	1	556000
+compiled	compile-8	1	58360000
+compiled	run-8	1	544000
+prior-runtime-reference	launch	1	168816000
+prior-runtime-reference	first insert	1	5472000
+prior-runtime-reference	inserts 1-12	12	51888000
+prior-runtime-reference	Ctrl-B	12	27072000
+prior-runtime-reference	inserts 13-24	12	51184000
+prior-runtime-reference	inserts 25-36	12	52320000
+prior-runtime-reference	inserts 37-48	12	51856000
+prior-runtime-reference	inserts 49-60	12	51472000
+prior-runtime-reference	12 queued letters	1	12848000
+prior-runtime-reference	Ctrl-N	1	3760000
+prior-runtime-reference	compile-0	1	54172000
+prior-runtime-reference	run-0	1	672000
+prior-runtime-reference	compile-1	1	48824000
+prior-runtime-reference	run-1	1	460000
+prior-runtime-reference	compile-2	1	49124000
+prior-runtime-reference	run-2	1	524000
+prior-runtime-reference	compile-3	1	48976000
+prior-runtime-reference	run-3	1	524000
+prior-runtime-reference	compile-4	1	49032000
+prior-runtime-reference	run-4	1	524000
+prior-runtime-reference	compile-5	1	48936000
+prior-runtime-reference	run-5	1	484000
+prior-runtime-reference	compile-6	1	50196000
+prior-runtime-reference	run-6	1	564000
+prior-runtime-reference	compile-7	1	48632000
+prior-runtime-reference	run-7	1	572000
+prior-runtime-reference	compile-8	1	48340000
+prior-runtime-reference	run-8	1	572000
+prior-runtime-pair	launch	1	167968000
+prior-runtime-pair	first insert	1	5456000
+prior-runtime-pair	inserts 1-12	12	51392000
+prior-runtime-pair	Ctrl-B	12	26464000
+prior-runtime-pair	inserts 13-24	12	50384000
+prior-runtime-pair	inserts 25-36	12	51520000
+prior-runtime-pair	inserts 37-48	12	50896000
+prior-runtime-pair	inserts 49-60	12	50672000
+prior-runtime-pair	12 queued letters	1	12768000
+prior-runtime-pair	Ctrl-N	1	3776000
+prior-runtime-pair	compile-0	1	53776000
+prior-runtime-pair	run-0	1	668000
+prior-runtime-pair	compile-1	1	48428000
+prior-runtime-pair	run-1	1	452000
+prior-runtime-pair	compile-2	1	48732000
+prior-runtime-pair	run-2	1	520000
+prior-runtime-pair	compile-3	1	48588000
+prior-runtime-pair	run-3	1	520000
+prior-runtime-pair	compile-4	1	48644000
+prior-runtime-pair	run-4	1	520000
+prior-runtime-pair	compile-5	1	48544000
+prior-runtime-pair	run-5	1	476000
+prior-runtime-pair	compile-6	1	49804000
+prior-runtime-pair	run-6	1	560000
+prior-runtime-pair	compile-7	1	48244000
+prior-runtime-pair	run-7	1	568000
+prior-runtime-pair	compile-8	1	47948000
+prior-runtime-pair	run-8	1	564000

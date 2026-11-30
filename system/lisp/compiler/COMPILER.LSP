@@ -41,7 +41,7 @@
 ; Forward the incoming world, process, and frame to a bridge. Only the call
 ; bridge needs process. SWAP/DROP discards it while keeping world and frame.
 (defun %cc-tail (id operands)
-  (append (if (or (= id 3) (= id 22)) nil '(4 3)) operands (list 14 (list 2 id))))
+  (append (if (or (= id 3) (= id 22) (= id 24) (= id 25)) nil '(4 3)) operands (list 14 (list 2 id))))
 
 (defun %cc-tail-block (s id operands)
   (%cc-save-block s (%cc-reserve-block s) (%cc-tail id operands)))
@@ -83,7 +83,9 @@
 (defun %cc-write-local (s slot temp dst next)
   (%cc-block s
     (append (%cc-args) (%cc-lit slot) (%cc-lit temp) (%cc-bridge 10)
-            (%cc-advance (%cc-copy s temp dst next)))))
+            (if (= temp dst)
+                (%cc-advance next)
+                (%cc-store dst (append (%cc-args) (%cc-lit temp) (%cc-bridge 0)) next)))))
 
 (defun %cc-variable (s name env dst next)
   (let ((slot (%cc-local env name)))
@@ -127,12 +129,32 @@
 (defun %cc-primary (s next)
   (%cc-block s (append (%cc-args) (%cc-bridge 12) (%cc-advance next))))
 
+(defun %cc-predicate-name (name)
+  (or (eq name 'eq) (eq name '<) (eq name '<=) (eq name '>) (eq name '>=) (eq name '=)))
+
+; Only specialize predicates whose result is consumed solely for its truth.
+(defun %cc-test (s form env dst yes no)
+  (let ((branch (%cc-branch s dst yes no)))
+    (if (and (consp form) (%cc-predicate-name (car form))
+             (null (%cc-local-function env (car form))))
+        (let* ((expr (macroexpand form)) (name (car form)) (args (cdr form)))
+          (if (and (eq expr form) (= (length args) 2))
+              (let* ((first (%cc-slots s 2)) (target (%cc-slot s))
+                     (fallback (%cc-tail-block s 22
+                       (append (%cc-lit target) (%cc-constant s name) (%cc-lit first) (%cc-lit 2)
+                               (%cc-lit dst) (%cc-lit branch))))
+                     (test (%cc-tail-block s 26
+                       (append (%cc-constant s name) (%cc-lit first) (%cc-lit yes)
+                               (%cc-lit no) (%cc-lit fallback)))))
+                (%cc-call-arguments s (reverse args) env (+ first 2) test))
+              (%cc-core-expr s expr env dst branch)))
+        (%cc-expr s form env dst branch))))
+
 (defun %cc-if (s args env dst next)
   (%cc-arity args 2 3)
   (let ((slot (%cc-slot s)))
-    (%cc-expr s (car args) env slot
-      (%cc-branch s slot (%cc-expr s (nth 1 args) env dst next)
-                        (%cc-expr s (nth 2 args) env dst next)))))
+    (%cc-test s (car args) env slot (%cc-expr s (nth 1 args) env dst next)
+                                   (%cc-expr s (nth 2 args) env dst next))))
 
 (defun %cc-body (s forms env dst next)
   (if forms
@@ -221,10 +243,14 @@
   (let* ((local (if (symbolp name) (%cc-local-function env name) nil))
          (named (and (symbolp name) (null local)))
          (count (%cc-arity args 0 nil)) (target (%cc-slot s)) (start (%cc-slots s count))
-         (call (%cc-tail-block s (if named 22 3)
-                 (append (%cc-lit target) (if named (%cc-constant s name) nil)
-                         (%cc-lit start) (%cc-lit count)
-                         (%cc-lit dst) (%cc-lit next)))))
+         (reader (and named (= count 1) (or (eq name 'car) (eq name 'cdr))))
+         (id (if reader (if (eq name 'car) 24 25) (if named 22 3)))
+         (operands (append (%cc-lit target) (if named (%cc-constant s name) nil)
+                           (%cc-lit start) (%cc-lit count) (%cc-lit dst) (%cc-lit next)))
+         (call (if reader
+                   (%cc-save-block s (%cc-reserve-block s)
+                     (append (%cc-tail id operands) (list (if (eq name 'car) 19 20) 17)))
+                   (%cc-tail-block s id operands))))
     (setq call (%cc-call-arguments s (reverse args) env (+ start count) call))
     (cond (named call)
           (local (%cc-lexical-copy s local target call))
@@ -238,7 +264,9 @@
              (length (%cc-arity clause 1 nil))
              (yes (if (> length 1) (%cc-body s (cdr clause) env dst next) (%cc-primary s next)))
              (no (%cc-cond s (cdr clauses) env dst next)))
-        (%cc-expr s (car clause) env dst (%cc-branch s dst yes no)))
+        (if (cdr clause)
+            (%cc-test s (car clause) env dst yes no)
+            (%cc-expr s (car clause) env dst (%cc-branch s dst yes no))))
       (%cc-value s nil dst next)))
 
 (defun %cc-and (s args env dst next)

@@ -117,6 +117,7 @@ bool lisp_utf8_string(const LispValue *string, char *out, uint32_t cap, uint32_t
 int32_t lisp_console_cell(uint32_t scalar);
 void lisp_echo_scalar(uint32_t scalar);
 bool lisp_reserve(LispWorld *world, uint32_t pairs, uint32_t words);
+bool lisp_pair_available(const LispWorld *);
 LispValue lisp_cons(LispWorld *world, LispValue car, LispValue cdr);
 LispValue *lisp_pair(LispWorld *world, LispValue value);
 bool lisp_take(LispWorld *world, LispValue *list, LispValue *value);

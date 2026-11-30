@@ -47,11 +47,10 @@ static bool start(LispWorld *world, uint32_t index, uint32_t id,
 {
     LispExecution *execution = world->execution;
     LispProcess *process = &execution->processes[index];
-    LispFrame *frame = lisp_push_frame(world, process, kind, LISP_FRAME_INLINE);
+    LispFrame *frame = lisp_push_form(world, process, kind, form, env);
     if (frame == NULL) {
         return false;
     }
-    lisp_frame_begin(world, frame, kind, form, env);
     lisp_store(world, &process->specials, index == 0 ? world->specials : LISP_NIL);
     process->result = LISP_NIL;
     process->values = LISP_UNBOUND;

@@ -8,7 +8,7 @@ enum CodeFlag {
     CODE_START = 1, CODE_TARGET = 2, CODE_BRIDGE_LITERAL = 4, CODE_TAIL_ONLY = 8,
     CODE_SIGNATURE_SHIFT = 4
 };
-enum TailSignature { TAIL_PROCESS = 8, TAIL_ARGUMENTS = 7 };
+enum TailSignature { TAIL_PROCESS = 8, TAIL_ARGUMENTS = 7, TAIL_CAR = 7, TAIL_CDR = 15 };
 
 /* A tail jump's bridge determines the number of literals and incoming pointers. */
 static uint8_t tail_signature(uint32_t target)
@@ -22,8 +22,13 @@ static uint8_t tail_signature(uint32_t target)
         return 3;
     case MODULE_BRIDGE_CALL:
         return TAIL_PROCESS | 5u;
+    case MODULE_BRIDGE_PREDICATE:
     case MODULE_BRIDGE_ARGUMENT_PAIR:
         return 5;
+    case MODULE_BRIDGE_CAR:
+        return TAIL_CAR;
+    case MODULE_BRIDGE_CDR:
+        return TAIL_CDR;
     case MODULE_BRIDGE_CALL_NAMED:
         return TAIL_PROCESS | 6u;
     default:
@@ -99,7 +104,8 @@ static bool validate_code(const ModuleView *module, uint8_t *flags)
         }
         uint8_t *instruction = &flags[pc / MODULE_SLOT];
         *instruction |= CODE_START;
-        if (inst.opcode == MODULE_SWAP || inst.opcode == MODULE_DROP || inst.opcode == MODULE_JMP) {
+        if (inst.opcode == MODULE_CAR || inst.opcode == MODULE_CDR || inst.opcode == MODULE_SWAP ||
+            inst.opcode == MODULE_DROP || inst.opcode == MODULE_JMP) {
             *instruction |= CODE_TAIL_ONLY;
         }
         const uint8_t *reloc = module->relocs + 12u * r;
@@ -158,8 +164,27 @@ static bool tail_block(const ModuleView *module, uint8_t *flags, uint32_t first,
     if (end - first < MODULE_LONG) {
         return false;
     }
+    uint32_t block_end = end;
+    bool field = end - first >= MODULE_LONG + 4 && module->code[end - 2] == MODULE_RET &&
+                 (module->code[end - 4] == MODULE_CAR || module->code[end - 4] == MODULE_CDR);
+    if (field) {
+        end -= 4;
+    }
     uint32_t jump = end - MODULE_LONG;
+    if (module->code[jump] != MODULE_PREFIX || module->code[jump + 1] != MODULE_JMP) {
+        return false;
+    }
     uint32_t signature = flags[jump / MODULE_SLOT] >> CODE_SIGNATURE_SHIFT;
+    if (signature == TAIL_CAR || signature == TAIL_CDR) {
+        if (!field || module->code[end] != (signature == TAIL_CAR ? MODULE_CAR : MODULE_CDR) ||
+            !ends_with(module, flags, end + MODULE_SLOT, module->code[end]) ||
+            !ends_with(module, flags, block_end, MODULE_RET)) {
+            return false;
+        }
+        signature = TAIL_PROCESS | 6u;
+    } else if (field) {
+        return false;
+    }
     if (signature == 0) {
         return false;
     }
@@ -182,7 +207,8 @@ static bool tail_block(const ModuleView *module, uint8_t *flags, uint32_t first,
     if (pc != jump) {
         return false;
     }
-    /* A branch cannot enter a tail block, which consumes the dispatcher arguments. */
+    end = block_end;
+    /* A branch cannot enter a tail block or its read subroutine. */
     for (uint32_t i = first / MODULE_SLOT; i < end / MODULE_SLOT; i++) {
         flags[i] &= ~CODE_START;
     }

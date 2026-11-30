@@ -36,7 +36,7 @@ void check_every_opcode(void)
     uint32_t extension;
 
     for (op = 0; op < 256u; op++) {
-        int stock = op <= 0x4au && op != 0x44u;
+        int stock = op <= 0x4cu && op != 0x44u;
         int transfer = op == 0x0eu || op == 0x0fu || op == 0x10u;
 
         for (extension = 0; extension < 256u; extension++) {

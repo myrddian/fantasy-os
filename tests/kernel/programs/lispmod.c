@@ -83,8 +83,43 @@ static bool check_tail_entries(void)
     return !module_code_check(&view);
 }
 
+static bool check_projection(void)
+{
+    uint8_t code[] = {
+        MODULE_LIT, 0, MODULE_LIT, 0, MODULE_LIT, 0, MODULE_LIT, 0, MODULE_LIT, 0, MODULE_LIT, 0,
+        MODULE_PREFIX, MODULE_JMP, 0, 0, 0, 0, MODULE_CAR, 0, MODULE_RET, 0,
+    };
+    uint32_t first = 0;
+    uint32_t reloc[] = {14, MODULE_BRIDGE, MODULE_BRIDGE_CAR};
+    ModuleView view = {0};
+    view.code = code;
+    view.code_bytes = sizeof code;
+    view.entries = (const uint8_t *)&first;
+    view.entry_count = 1;
+    view.relocs = (const uint8_t *)reloc;
+    view.reloc_count = 1;
+    view.literal_count = 1;
+    if (!module_code_check(&view)) {
+        return false;
+    }
+    reloc[2] = MODULE_BRIDGE_CDR;
+    if (module_code_check(&view)) {
+        return false;
+    }
+    code[18] = MODULE_CDR;
+    if (!module_code_check(&view)) {
+        return false;
+    }
+    view.code_bytes -= 4;
+    return !module_code_check(&view);
+}
+
 int main(void)
 {
+    const uint32_t bits[] = {1u};
+    if (__builtin_livepair(bits, 1, 0xfffffff4u) != 0 || __builtin_livepair(bits, 1, 1) != 1) {
+        return 5;
+    }
     if (!lisp_init_with_pages(&world, 4u)) {
         return 1;
     }
@@ -97,7 +132,7 @@ int main(void)
         return 3;
     }
     cons32_puts("C32M string scalar validation passed.\n");
-    if (!check_tail_entries()) {
+    if (!check_tail_entries() || !check_projection()) {
         return 4;
     }
     cons32_puts("C32M tail entry validation passed.\n");

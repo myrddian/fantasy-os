@@ -77,10 +77,7 @@ static void run_cleanup(LispWorld *world, LispProcess *process, LispFrame *frame
     if (call) {
         lisp_push_apply(world, process, cleanup, LISP_NIL);
     } else {
-        LispFrame *body = lisp_push_frame(world, process, FRAME_SEQUENCE, LISP_FRAME_INLINE);
-        if (body != NULL) {
-            lisp_frame_begin(world, body, FRAME_SEQUENCE, cleanup, environment);
-        }
+        lisp_push_form(world, process, FRAME_SEQUENCE, cleanup, environment);
     }
 }
 

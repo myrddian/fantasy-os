@@ -10,11 +10,7 @@ enum CallPhase { CALL_BEGIN, CALL_SCAN, CALL_OPERATOR, CALL_ARGUMENT, CALL_MACRO
 
 LispFrame *lisp_push_apply(LispWorld *world, LispProcess *process, LispValue fn, LispValue args)
 {
-    LispFrame *frame = lisp_push_frame(world, process, FRAME_APPLY, LISP_FRAME_INLINE);
-    if (frame != NULL) {
-        lisp_frame_begin(world, frame, FRAME_APPLY, fn, args);
-    }
-    return frame;
+    return lisp_push_form(world, process, FRAME_APPLY, fn, args);
 }
 
 static void call_argument(LispWorld *world, LispProcess *process, LispFrame *frame)

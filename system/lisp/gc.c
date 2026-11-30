@@ -35,9 +35,10 @@ void lisp_gc_allocated(LispWorld *world, LispMarks *marks, uint32_t slot, uint32
 
 static void shade_region(LispCollector *gc, LispMarks *marks, uint32_t slot, uint32_t region)
 {
-    if (lisp_bitmap_has(marks->live, slot) &&
-        lisp_bitmap_has(marks->epochs, slot) != (gc->epoch != 0)) {
-        lisp_bitmap_set(marks->epochs, slot, gc->epoch);
+    uint32_t word = slot / 32u, mask = 1u << (slot % 32u);
+    if ((marks->live[word] & mask) != 0 && ((marks->epochs[word] & mask) != 0) != (gc->epoch != 0)) {
+        /* Only white slots reach this point. Flipping this bit sets the current epoch. */
+        marks->epochs[word] ^= mask;
         lisp_gray_add(marks, slot);
         gc->gray_regions |= 1u << region;
     }
@@ -71,7 +72,10 @@ void lisp_gc_shade(LispWorld *world, LispValue value)
 
 void lisp_store(LispWorld *world, LispValue *slot, LispValue value)
 {
-    lisp_gc_shade(world, value);
+    uint32_t tag = value & 7u;
+    if (tag == 1u || tag == 2u) {
+        lisp_gc_shade(world, value);
+    }
     *slot = value;
 }
 

@@ -1,6 +1,7 @@
 ; Each group of definitions shares one native code allocation when loaded in the guest REPL.
 ; Buffer positions count Unicode characters. Point is the gap before a character.
-(defstruct em-buffer name path (text "") (size 0) saved (point 0) mark history
+(defstruct em-buffer name path (text "") (size 0) saved (point 0) mark
+                     (history (make-array 16)) (undo-next 0) (undo-chars 0)
                      revision saved-revision (top 0))
 (defvar *em-serial* 0)
 (defparameter *em-limit* 24576)
@@ -17,6 +18,7 @@
 (defvar *em-tab-char* (format nil "~A" (code-char 9)))
 (defvar *em-size* nil)
 (defvar *em-rows* nil)
+(defvar *em-line-lengths* nil)
 (defvar *em-painted* 0)
 (defvar *em-left* 0)
 (defvar *em-screen-buffer* nil)

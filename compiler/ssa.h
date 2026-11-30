@@ -268,6 +268,10 @@ int ssa_licm(SsaFunc *f);
 /* ssa_refuse.c: adds load to list, once. */
 void ssa_load_list_add(SsaFunc *f, SsaLoadList *list, int load);
 
+/* ssa_cost.c: the measured clocks of a short LIT and of a LIT.long, for the cost model. */
+extern const int ssa_cost_lit_long;
+extern const int ssa_cost_lit_short;
+
 /* ssa_dump.c: the text form of a lifted function, for --ssa-dump and the tests. */
 void ssa_dump(const SsaFunc *f, const char *name, Buffer *out);
 

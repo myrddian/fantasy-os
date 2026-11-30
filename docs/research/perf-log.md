@@ -1760,3 +1760,205 @@ is the longest interrupts-off span (8,395 against 8,295), step 4's to fix. Corre
 after the review fixes (b21eb2b) `rm -rf build && make test CONS32CC_SSA=1` passes in full, the
 test kernel at 175 passed and 0 failed, and `make test` passes on the default build (run for
 this commit). Compile time and memory are not a concern.
+
+## 2026-12-01: cons32cc phase 2, step 3: SCCP, GVN, LICM and DCE on the naive lowering (branch codegen-ssa)
+
+Step 3 of the [SSA plan](../superpowers/specs/2026-11-30-compiler-ssa-design.md) adds the passes
+(SCCP, GVN with store forwarding, LICM, then DCE, the four run twice) between the lift and the
+step 2 naive lowering, which is unchanged. Method as in step 2: two clean exports of `HEAD`
+(dacee1e), **off** (the default, `CONS32CC_SSA=0`) and **ssa** (`make CONS32CC_SSA=1`, passes on),
+each built from scratch, `fullbench.sh` run on each with each bench alone. Guest clocks are
+simulated, so one figure each. Besides off, the ssa build is set against the step 2 ssa numbers
+(logged above, b21eb2b) so the passes' own effect shows; the kernel and the compiler's sources
+changed a little in between (off reproduces step 2's off to within 0.01 %: test kernel 635,874,351
+against 635,893,662 edges), so the step 2 column is the guide, not a controlled A/B.
+
+**Performance, clocks** (edges where the bench reports edges):
+
+| Bench | Off | Step 2 ssa | Step 3 ssa | vs off | vs step 2 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `bench-loader`: boot to the first check | 12,757,133 | 25,004,516 | 23,840,046 | +86.9 % | -4.7 % |
+| DUEL `elf_parse` | 5,675,453 | 7,273,874 | 6,916,696 | +21.9 % | -4.9 % |
+| HELLO `elf_parse` | 343,558 | 460,252 | 457,295 | +33.1 % | -0.6 % |
+| `bench-console`: boot to the first phase | 11,214,925 | 19,452,360 | 18,645,424 | +66.3 % | -4.1 % |
+| idle (handlers only) | 647,718 | 689,004 | 689,054 | +6.4 % | 0.0 % |
+| `cons32_puts` of 40 characters | 7,095 | 13,808 | 14,291 | +101.4 % | +3.5 % |
+| scroll | 34,171 | 41,721 | 42,545 | +24.5 % | +2.0 % |
+| Print line that scrolls | 50,854 | 66,491 | 68,068 | +33.8 % | +2.4 % |
+| ConPutAt | 737 | 783 | 741 | +0.5 % | -5.4 % |
+| ConClear | 39,467 | 53,026 | 53,428 | +35.4 % | +0.8 % |
+| ConResize, quiet console | 81,514 | 95,193 | 94,638 | +16.1 % | -0.6 % |
+| ConCreatePixels 1024x768 + free | 1,801,884 | 1,843,817 | 1,841,272 | +2.2 % | -0.1 % |
+| hold save, 1 page | 5,114,948 | 5,274,425 | 5,436,337 | +6.3 % | +3.1 % |
+| GraphicsResume, 1 page | 4,939,362 | 5,174,504 | 5,257,310 | +6.4 % | +1.6 % |
+| TaskKill, held 8 threads | 35,597 | 46,474 | 46,035 | +29.3 % | -0.9 % |
+| a task traps, its end | 59,810 | 73,571 | 74,566 | +24.7 % | +1.4 % |
+| Print, console-show tick | 183,269 | 202,686 | 203,665 | +11.1 % | +0.5 % |
+| Lisp REPL form under the exact profile, clocks | 31,099,984 | 37,867,489 | 38,187,656 | +22.8 % | +0.8 % |
+| Lisp REPL form, Return to `300`, edges (10,000-edge chunks) | 27,490,000 | 33,860,000 | 38,190,000 | +38.9 % | +12.8 % |
+| `bench-stacks`: test kernel to its halt, edges | 635,874,351 | 720,502,197 | 722,532,517 | +13.6 % | +0.3 % |
+| `bench-stacks`: loader bench, edges | 18,776,412 | 32,738,940 | 31,214,354 | +66.2 % | -4.7 % |
+| `bench-blocks`: `copy-vector-range`, edges | 116,445 | 135,385 | 142,527 | +22.4 % | +5.3 % |
+| Emulator bench: DUEL scenes in 120 vblanks | 87 | 76 | 76 | -12.6 % | 0 |
+
+The rows not listed move by under 1 % from step 2 or are the frame-paced rows (`ConResize
+128x64/63, printer` is two extra 160,000-clock frame periods again). The two REPL figures
+disagree: the exact profile counts 20,137,532 dispatches and 38,187,656 clocks (+0.7 % and +0.8 %
+on step 2), while the edges to the visible `300` rose 12.8 % (parked time 0.38 % to 2.04 % of the
+run, and the edges once sat below the profile's clocks and now equal them). Where the extra 4 M
+edges go was not investigated; the exact profile is the figure for the work. `copy-vector-range`
+is the one block row that moved (the edge counts of every other primitive and every block
+operation are within 1 % of step 2). The emulator bench's MHz are host time and noisy (DUEL 41.04
+off, 39.63 step 2, 40.03 now); its scene count is the figure. The passes bought back 2 to 5 % of
+the loader and console boots and did not touch the REPL, and the build is still +66 to +87 % on
+those boots against off: the frame traffic of the naive lowering dominates what the passes save.
+
+**Interrupts-off spans.** The longest interrupts-off span of any console row is now **8,648**
+clocks (`Print, tick after a show`), against 8,395 at step 2, 5,372 for that row off (off's own
+longest is 6,352), and the 8,295 bound: 353 clocks over, 4.3 %. It is the only row over; the next
+are `Print, show other console tick` 8,288 (7 under), `Print, console-show tick` 8,260 and
+`puts, console-show tick` 8,237. All four are the paths that run the console show while a tick
+lands. The passes made them longer, not shorter (8,048, 8,025, 8,005 at step 2). Step 4 has to cut
+at least 353 clocks from that path, or about 4.3 %, with every other row held under the bound.
+
+**Dynamic stack and frame use** (exact opcode profile, same windows as step 2; the boot and
+console windows are fixed, so a faster boot leaves more of the console window for the heavier
+later phases and the console rows are not directly comparable):
+
+| Run | Build | Dispatches | Clocks | Frame clocks (share) | Stack-shuffle clocks (share) | Loads | `LIT.long` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Boot | off | 7,439,241 | 15,936,323 | 149,342 (0.9 %) | 2,683,354 (16.8 %) | 570,623 | 251,382 |
+| Boot | step 2 | 7,396,310 | 15,999,959 | 5,431,168 (33.9 %) | 2,952,366 (18.5 %) | 379,201 | 115,151 |
+| Boot | step 3 | 7,254,496 | 15,999,960 | 5,088,813 (31.8 %) | 2,742,380 (17.1 %) | 373,484 | 117,724 |
+| REPL | off | 15,529,720 | 31,099,984 | 106,126 (0.3 %) | 6,169,952 (19.8 %) | 1,142,113 | 268,158 |
+| REPL | step 2 | 19,994,192 | 37,867,489 | 1,208,924 (3.2 %) | 10,082,027 (26.6 %) | 1,155,504 | 274,527 |
+| REPL | step 3 | 20,137,532 | 38,187,656 | 1,426,417 (3.7 %) | 10,750,869 (28.2 %) | 1,024,210 | 255,513 |
+| Console | off | 21,882,114 | 59,999,672 | 715,404 (1.2 %) | 7,330,736 (12.2 %) | 2,135,936 | 1,530,840 |
+| Console | step 2 | 23,011,438 | 59,999,961 | 11,701,341 (19.5 %) | 9,287,246 (15.5 %) | 1,507,622 | 880,587 |
+| Console | step 3 | 20,833,521 | 59,999,961 | 15,555,196 (25.9 %) | 7,020,541 (11.7 %) | 1,382,115 | 812,394 |
+| DUEL | off | 2,751,448 | 5,675,453 | 72,975 (1.3 %) | 834,686 (14.7 %) | 288,608 | 106,801 |
+| DUEL | step 2 | 3,774,883 | 7,273,874 | 417,104 (5.7 %) | 1,739,433 (23.9 %) | 326,381 | 119,278 |
+| DUEL | step 3 | 3,525,937 | 6,916,696 | 522,630 (7.6 %) | 1,665,563 (24.1 %) | 298,761 | 110,319 |
+
+Loads fall by 1.5 % (boot), 11.4 % (REPL), 8.3 % (console) and 8.5 % (DUEL) against step 2, and
+the dispatches of the boot and DUEL fall 1.9 and 6.6 %, but the frame clocks of DUEL rise 25 %
+and the REPL's by 18 %: the passes cut loads and recomputed values, and the naive lowering puts
+what they keep alive in frame slots. Depth (median, 90th percentile, peak, share of dispatches
+deeper than 64, the REPL's entries spilled): REPL step 2 77, 95, 210, 78.3 %, 80,050 against
+**step 3 89, 110, 231, 85.9 %, 159,787**; boot 50, 63, 78, 7.6 % against 49, 64, 80, 7.5 %;
+console 29, 62, 91, 4.4 % against 32, 63, 94, 5.1 %; DUEL 57, 64, 80, 8.8 % against 59, 64, 84,
+9.9 %. The REPL's spills doubled, and they are why its clocks did not fall with its loads. The
+trap stacks: the test kernel's data stack peaked at 33 words off, 61 at step 2 and 64 now (of
+512), its return stack 17, 74 and 78 (of 1,024); the console bench's 22, 49, 50 and 7, 64, 68;
+the task slots' data peak 1,031, 829, 831, return 4,096 each. All stay well inside ADR 0034.
+
+**Static, `.text` and image size.**
+
+| | Off | Step 2 ssa | Step 3 ssa | vs step 2 |
+| --- | ---: | ---: | ---: | ---: |
+| `kernel.o`: instructions | 37,001 | 48,485 | 47,631 | -1.8 % |
+| `kernel.o`: stack shuffles / frame ops | 27.9 % / 5.2 % | 37.5 % / 6.8 % | 38.1 % / 7.6 % | |
+| `kernel.o`: functions still using a frame | 290 of 830 | 314 | 320 | |
+| `kernel.o`: same global addressed again in a function | 445 | 504 | 420 | -16.7 % |
+| `kernel.o`: identical address and load recomputed | 79 | 108 | 53 | -50.9 % |
+| `kernel.o`: loads in loops, of all loads | 488 of 2,501 | 447 of 2,566 | 423 of 2,307 | |
+| ROBOLISP: instructions | 96,673 | 123,822 | 120,813 | -2.4 % |
+| ROBOLISP: stack shuffles / frame ops | 29.6 % / 6.6 % | 38.9 % / 7.8 % | 39.5 % / 9.0 % | |
+| ROBOLISP: recomputed address and load | 38 | 46 | 3 | |
+| `.text` `kernel.o` | 88,894 | 112,498 | 110,058 | -2.2 % |
+| `.text` `LISP.o` | 126,400 | 160,580 | 154,976 | -3.5 % |
+| `.text` DUEL | 100,724 | 121,272 | 118,830 | -2.0 % |
+| `.text` ROBOLISP | 229,382 | 284,988 | 276,806 | -2.9 % |
+| `libc.o` / `libgfx.o` / `libsnd.o`, bytes | 9,720 / 67,332 / 52,944 | 11,692 / 76,540 / 59,508 | 11,704 / 74,716 / 57,668 | 0 / -2.4 / -3.1 % |
+| `kernel.c32n` / `kernel-test.c32n`, bytes | 167,840 / 432,308 | 195,888 / 484,212 | 192,332 / 476,576 | -1.8 / -1.6 % |
+| `cons32cc-self.c32n`, bytes | 228,628 | 254,096 | 275,628 | the compiler grew by the step 3 files; vs off +20.6 % (step 2 +22.4 %) |
+
+The recomputed address-and-load pairs that step 2 saw rise (79 to 108) now fall under off's
+(53 against 79), the repeated global addresses are 6 % under off's, and `.text` is 2 to 3.5 %
+under step 2: this is what GVN and LICM are for. The frame ops rise as a share, because the
+instructions they sit among fell and the naive lowering spends a slot per kept value. Against
+off the build is still +18 to +24 % in `.text`.
+
+**What each pass removed, statically.** Over the objects the build makes (`--ssa-report`, summed;
+the load counts are the loads in the SSA form of the lifted functions before the passes and after
+all four, `LOAD*` operations in the blocks, from a scratch compiler that counts around each pass,
+not committed). The pass columns are the totals over both rounds.
+
+| Set | Lifted | Refused | Loads before / after | SCCP loads | GVN loads | LICM moves | DCE loads |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `kernel.o` | 778 | 39 | 2,326 / 2,043 (-12.2 %) | 0 | -283 | 104 ops, 2 loads | 0 |
+| `LISP.o` | 736 | 2 | 3,214 / 2,843 (-11.5 %) | 0 | -371 | 158 ops, 5 loads | 0 |
+| DUEL | 79 | 0 | 341 / 323 (-5.3 %) | 0 | -18 | 55 ops, 0 loads | 0 |
+| ROBOLISP | 828 | 2 | 3,585 / 3,190 (-11.0 %) | 0 | -395 | 213 ops, 5 loads | 0 |
+| The compiler's own sources | 1,147 | 6 | 8,126 / 7,039 (-13.4 %) | 0 | -1,087 | 972 ops, 50 loads | 0 |
+
+The `--ssa-report` totals behind it, as `folded F branches K removed R reused L forwarded S
+hoisted H`: `kernel.o` 1,182, 3, 596, 278, 5, 104; `LISP.o` 2,557, 0, 801, 371, 0, 158; DUEL 333,
+0, 132, 18, 0, 55; ROBOLISP 2,935, 0, 948, 395, 0, 213; the compiler's sources 883, 1, 425,
+1,083, 4, 972. Only GVN removes a load (reused plus forwarded equal its column): SCCP folds
+constants (it settled 3 branches in `kernel.o`, 1 in the compiler, none in the rest), LICM moves
+and DCE finds no dead load left after GVN. Operations in the SSA form, constants included
+(a constant is written again at each use, so this is not an instruction count), lifted to final:
+`kernel.o` 30,671 to 23,249 (SCCP -3, GVN -6,830, DCE -589), `LISP.o` 47,856 to 34,593 (GVN
+-12,467, DCE -796), DUEL 6,177 to 4,315 (GVN -1,739, DCE -123), ROBOLISP 54,923 to 39,580 (GVN
+-14,409, DCE -934), the compiler 69,238 to 53,952 (SCCP -2, GVN -14,885, DCE -399). The loads
+that GVN brought round a back edge (`gvn-loop` lines): 0, 4, 0, 4, 14; the loads LICM moved out
+of loops: 2, 5, 0, 5, 50. The frame loads (`LDL`) of the SSA form are unchanged by every pass (195
+in `kernel.o`, as lifted). The refusals are step 2's.
+
+**Compile cost.** Host wall time, one binary with `--no-ssa` against `--ssa`, three runs each,
+the commands the build runs: the 93 kernel objects 0.38 to 0.39 s against 0.40; `LISP.o` 0.20 to
+0.22 against 0.21 to 0.22; the compiler compiling itself 0.71 to 0.72 against 0.74 to 0.75 s
+(+3 to +4 %). The self build's resident size was 149.3 MB off and 148.9 MB ssa. The passes add
+about as much host time as the lift did at step 2; not a concern.
+
+**LICM of pure operations only, the cost the reviewer asked about.** LICM hoists a pure operation
+(`p != 0`, `arr + k*4`) whenever its operands are invariant, with no cost model, which lengthens
+what is live across the loop; under the naive lowering that is a frame slot for each. A scratch
+build, not committed, hoists no pure operation by itself (a pure operation moves only when a
+load or a division that moves needs it as an operand; loads and divisions move as before) and is
+set against the committed LICM on the benches that carry the cost model's question:
+
+| | LICM as committed | no pure-only hoisting | the hoisting buys |
+| --- | ---: | ---: | ---: |
+| Loader boot to the first check, clocks | 23,840,046 | 23,877,925 | 0.2 % |
+| DUEL `elf_parse`, clocks | 6,916,696 | 6,962,525 | 0.7 % |
+| Console boot to the first phase, clocks | 18,645,424 | 18,696,462 | 0.3 % |
+| REPL form, exact profile, clocks | 38,187,656 | 38,795,866 | 1.6 % |
+| REPL form, edges | 38,190,000 | 38,750,000 | 1.4 % |
+| REPL depth median / peak, entries spilled | 89 / 231 / 159,787 | 86 / 231 / 159,083 | |
+| Console bench, longest interrupts-off span | 8,648 | 8,667 | |
+| `kernel.o` `LDL` + `STL` / instructions | 2,417 / 47,631 | 2,342 / 47,461 | 3.2 % of the frame ops |
+| `LISP.o` `LDL` + `STL` / instructions | 3,813 / 67,676 | 3,649 / 67,511 | 4.3 % |
+| DUEL `LDL` + `STL` / instructions | 3,622 / 51,865 | 3,459 / 51,619 | 4.5 % |
+| `LISP.o`, DUEL: sum of the `ENTER` frame words | 15,970, 6,934 | 15,798, 6,813 | 1.1, 1.7 % |
+
+So the effect the reviewer expected is there and small. Hoisting every invariant pure operation
+adds 3 to 4.5 % more frame accesses and 0.2 to 0.5 % more instructions, 1 to 2 % more frame words,
+and pays for itself in clocks: the benches run 0.2 to 1.6 % faster with it than without, and the
+longest span is 19 clocks shorter. It is not why the REPL's depth grew from step 2 (77 median at
+step 2 and 86 without pure hoisting): GVN, which keeps values alive that were recomputed, or the
+two together, is the likelier cause, and was not isolated. For task 14: against the naive
+lowering a pure hoist is a net win by a small margin, so the cost model should not forbid
+hoisting a cheap pure operation by itself; it should charge the slot or stack position the moved
+value holds across the loop, and a back end that keeps such values on the stack or
+rematerialises a constant or a base plus offset will change the answer.
+
+**`LIT.long`.** The measured cost of a `LIT.long` against a short `LIT` is in `compiler/ssa_cost.c`
+as 4 clocks against 1, from the `make bench-xch` rows "DROP", "LIT short + DROP" and "LIT.long +
+DROP" (64 of each between two NOPs against none: 1.00, 2.00 and 5.00 clocks). The rows are added
+to `tools/xchbench/op.odin`. A literal that the back end can make with a short `LIT` or fold into
+an operand saves 3 clocks a use. The SSA build executes 255,513 `LIT.long` in the REPL window,
+812,394 in the console window and 110,319 in DUEL's, so 3 clocks each is the most a cheaper
+literal can win there (a ceiling: not every constant has a short form).
+
+**Verdict.** The passes did what they should statically: loads -5 to -13 %, recomputed
+address-and-load pairs under off's, operations in the SSA form -22 to -30 %, `.text` -2 to -3.5 %
+and the loader and console boots -4 to -5 % against step 2. They did not help the REPL (+0.8 %
+clocks, spills doubled) and made the one stated limit worse: the longest interrupts-off span is
+8,648 against 8,295 (step 2 8,395). Against off the build is still +66 to +87 % on the boots, +22
+% on the REPL, +13.6 % on the test kernel's edges and +18 to +24 % in `.text`: the naive
+lowering's frame traffic, which step 4 replaces, is where those costs sit. Step 4 starts with the
+console show path 353 clocks over its bound and with the REPL's stack depth (median 89, 85.9 % of
+dispatches deeper than 64, 159,787 spills) as its two measures. `make test` passes (default
+build).

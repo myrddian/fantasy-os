@@ -10,6 +10,9 @@ import "cons32:simulator/machine"
 NOP :: u32(native.Opcode.NOP)
 RUN :: 64
 
+// The operand of a LIT row that stands for LIT.long: the extension that marks a wide literal.
+LONG_LIT :: 0xfe
+
 Builder :: struct {
 	slots: [dynamic]u16,
 }
@@ -42,6 +45,9 @@ op_rows := [?]Op_Row {
 	{"LDL + STL", 0, 0, true, {.LDL, .STL}, {0, 0}, "9.1 measured in the study"},
 	{"PICK 70 + DROP, far", 72, 0, false, {.PICK, .DROP}, {70, 0}, "about 11 + 1"},
 	{"XCH 70 twice, far", 72, 0, false, {.XCH, .XCH}, {70, 70}, "-"},
+	{"DROP", 64, 0, false, {.DROP}, {0}, "1, the baseline of the LIT rows"},
+	{"LIT short + DROP", 0, 0, false, {.LIT, .DROP}, {1, 0}, "LIT is this less the DROP row"},
+	{"LIT.long + DROP", 0, 0, false, {.LIT, .DROP}, {LONG_LIT, 0}, "compiler/ssa_cost.c"},
 }
 
 report_ops :: proc(system: ^machine.Machine) {
@@ -78,6 +84,10 @@ op_image :: proc(row: Op_Row, runs: int) -> []byte {
 	short(&builder, .NOP)
 	for _ in 0 ..< runs {
 		for opcode, index in row.body {
+			if opcode == .LIT && row.depths[index] == LONG_LIT {
+				lit(&builder, 1)
+				continue
+			}
 			short(&builder, opcode, row.depths[index])
 		}
 	}

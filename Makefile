@@ -823,9 +823,12 @@ LISP_DEVICE_HEADERS = $(wildcard system/lisp/device/*.h)
 LISP_EXAMPLES = examples/lisp
 LISP_DEMO_BUILD = build/lisp-demos
 LISP_ROBO = $(LISP_EXAMPLES)/robo-soccer
-LISP_DEMO_OBJECTS = build/programs/MAZE build/programs/ROBOLISP
-LISP_DEMO_MODULES = $(addprefix $(LISP_DEMO_BUILD)/,MAZE.C32M VIEWS.C32M ROBO.C32M AV.C32M)
-LISP_DEMO_SOURCE = $(addprefix $(LISP_DEMO_BUILD)/,MAZE.LSP VIEWS.LSP ROBO.LSP AV.LSP)
+ROBO_MAZE = $(LISP_EXAMPLES)/robo-maze
+RM_FLOOR_SCORES = $(addprefix $(LISP_DEMO_BUILD)/,RMCLOCK.MOD RMGLASS.MOD RMARC.MOD)
+RM_SCORES = $(RM_FLOOR_SCORES) $(LISP_DEMO_BUILD)/RMTITLE.MOD
+LISP_DEMO_OBJECTS = build/programs/RMSCORE build/programs/ROBOMAZE build/programs/MAZE build/programs/ROBOLISP
+LISP_DEMO_MODULES = $(addprefix $(LISP_DEMO_BUILD)/,MAZE.C32M VIEWS.C32M ROBO.C32M AV.C32M FACTORY.C32M EVOLVE.C32M)
+LISP_DEMO_SOURCE = $(addprefix $(LISP_DEMO_BUILD)/,MAZE.LSP VIEWS.LSP ROBO.LSP AV.LSP FACTORY.LSP EVOLVE.LSP)
 LISP_DEMO_COMMON = $(LISP_SOURCES) $(LISP_HEADERS) $(LISP_DEVICE_SOURCES) $(LISP_DEVICE_HEADERS) \
                    $(LISP_EXAMPLES)/build-demo-runtime.sh $(LISP_EXAMPLES)/demo-start.c \
                    $(LISP_EXAMPLES)/demo-start.h $(KERNEL_HEADERS) build/cons32cc build/cons32-ld \
@@ -1051,6 +1054,34 @@ $(LISP_DEMO_MODULES): $(LISP_DEMO_BUILD)/%.C32M: $(LISP_DEMO_BUILD)/%.LSP \
                      build/cons32-lispcache $(LISP_COMPILER)
 	build/cons32-lispcache --demo $< $@.tmp && mv $@.tmp $@
 
+$(RM_FLOOR_SCORES): $(LISP_DEMO_BUILD)/%.MOD: $(ROBO_MAZE)/score.py $(ROBO_MAZE)/kit.py | $(LISP_DEMO_BUILD)
+	python3 -B $< $* $@.tmp && mv $@.tmp $@
+
+$(LISP_DEMO_BUILD)/RMTITLE.MOD: $(ROBO_MAZE)/title-score.py $(ROBO_MAZE)/kit.py | $(LISP_DEMO_BUILD)
+	python3 -B $< $@.tmp && mv $@.tmp $@
+
+$(LISP_DEMO_BUILD)/EVOLVE.LSP: $(ROBO_MAZE)/evolve.lsp | $(LISP_DEMO_BUILD)
+	cp $< $@
+
+$(LISP_DEMO_BUILD)/FACTORY.LSP: $(ROBO_MAZE)/game.lsp | $(LISP_DEMO_BUILD)
+	cp $< $@
+
+RM_PLAYER_SOURCES = $(wildcard $(ROBO_MAZE)/audio/*.c $(ROBO_MAZE)/bass*.c)
+
+build/system-objs/RMSCORE.o: $(RM_PLAYER_SOURCES) $(wildcard $(ROBO_MAZE)/audio/*.h $(ROBO_MAZE)/bass*.h) \
+                            $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
+	mkdir -p $(@D)
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -I $(ROBO_MAZE) -o $@ $(RM_PLAYER_SOURCES)
+
+build/programs/RMSCORE: build/system-objs/RMSCORE.o build/libsnd.o build/libc.o build/cons32-ld
+	mkdir -p $(@D)
+	build/cons32-ld --libc build/libc.o -o $@ $< build/libsnd.o
+
+build/programs/ROBOMAZE: $(LISP_DEMO_COMMON) $(wildcard $(ROBO_MAZE)/*.c $(ROBO_MAZE)/*.h) \
+                       $(ROBO_MAZE)/audio/score.h $(ROBO_MAZE)/art.py $(LISP_EXAMPLES)/maze-cute-assets.py compiler/runtime/print.c
+	mkdir -p $(@D)
+	sh $(LISP_EXAMPLES)/build-demo-runtime.sh factory $@.tmp && mv $@.tmp $@
+
 build/programs/MAZE: $(LISP_DEMO_COMMON) $(wildcard $(LISP_EXAMPLES)/maze-*.c $(LISP_EXAMPLES)/maze-*.h)
 	mkdir -p $(@D)
 	sh $(LISP_EXAMPLES)/build-demo-runtime.sh maze $@.tmp && mv $@.tmp $@
@@ -1063,18 +1094,20 @@ build/system.img: Makefile $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_P
                   system/README.TXT system/BOOT.CFG build/cons32-disk build/libc.o build/libgfx.o build/libsnd.o build/test.mod build/programs/CC build/programs/LD build/programs/MAKE \
                   $(SYS_INCLUDE_FILES) $(SYS_HELP_FILES) $(SRC_T_FILES) $(SRC_T_INC_FILES) $(LISP_SEED) $(LISP_COMPILER) \
                   build/lisp-av-demo.lsp $(LISP_MEDIA) $(LISP_CACHE) $(LISP_DEMO_OBJECTS) \
-                  $(LISP_DEMO_MODULES) $(LISP_DEMO_SOURCE) $(LISP_EXAMPLES)/demo-index.txt
+                  $(LISP_DEMO_MODULES) $(LISP_DEMO_SOURCE) $(LISP_EXAMPLES)/demo-index.txt $(ROBO_MAZE)/guide.txt \
+                  $(RM_SCORES)
 	rm -f $@.tmp
 	build/cons32-disk $@.tmp format
 	build/cons32-disk $@.tmp mkdir /BIN
 	build/cons32-disk $@.tmp mkdir /BIN/TST
 	build/cons32-disk $@.tmp mkdir /DEMO
 	build/cons32-disk $@.tmp mkdir /DEMO/LISP
+	build/cons32-disk $@.tmp put $(ROBO_MAZE)/guide.txt /DEMO/ROBOMAZE.TXT
 	build/cons32-disk $@.tmp put $(LISP_EXAMPLES)/demo-index.txt /DEMO/README.TXT
 	for f in $(LISP_DEMO_OBJECTS); do \
 		build/cons32-disk $@.tmp put "$$f" "/DEMO/$$(basename "$$f")" || exit 1; \
 	done
-	for f in $(LISP_DEMO_MODULES) $(LISP_DEMO_SOURCE); do \
+	for f in $(LISP_DEMO_MODULES) $(LISP_DEMO_SOURCE) $(RM_SCORES); do \
 		build/cons32-disk $@.tmp put "$$f" "/DEMO/LISP/$$(basename "$$f")" || exit 1; \
 	done
 	build/cons32-disk $@.tmp mkdir /MUSIC
@@ -1438,6 +1471,19 @@ ROBO_SOCCER_REPLAY = $(addprefix $(ROBO_SOCCER_DIR)/,music.c pitch.c primitive-v
 build/robo-soccer-rules: tests/integration/robo-soccer.c $(ROBO_SOCCER_CORE) $(ROBO_SOCCER_DIR)/soccer.h | build
 	$(CC) $(CFLAGS) $(C99_FLAGS) -I$(ROBO_SOCCER_DIR) -o $@ $< $(ROBO_SOCCER_CORE)
 
+.PHONY: test-robo-maze test-robo-maze-guest test-robo-maze-audio
+build/robo-maze-rules: tests/integration/robo-maze.c $(ROBO_MAZE)/factory.c $(ROBO_MAZE)/factory.h $(ROBO_MAZE)/layouts.h | build
+	$(CC) $(CFLAGS) $(C99_FLAGS) -I$(ROBO_MAZE) -o $@ $< $(ROBO_MAZE)/factory.c
+
+test-robo-maze: build/robo-maze-rules
+	$<
+
+test-robo-maze-audio: build/cons32-mcp build/kernel.c32n build/system.img
+	python3 -B tests/integration/robo_maze_audio.py build/cons32-mcp build/kernel.c32n build/system.img
+
+test-robo-maze-guest: build/cons32-mcp build/kernel.c32n build/system.img
+	python3 -B tests/integration/robo_maze.py build/cons32-mcp build/kernel.c32n build/system.img
+
 test-robo-soccer: build/robo-soccer-rules
 	build/robo-soccer-rules
 
@@ -1513,12 +1559,12 @@ test: check test-core test-mcp test-workspace test-guest-run test-developer-work
       test-project-workbench test-tools-more test-tools-vi \
       test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \
       test-libgfx test-libsnd \
-      test-sound-software test-debugview test-debugui test-robo-soccer test-emulator-performance \
+      test-sound-software test-debugview test-debugui test-robo-soccer test-robo-maze test-emulator-performance \
       test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions \
       test-lisp-media test-lisp-packed-module test-lisp-workbench test-lisp-repl-loops
 
 
-test-slow: test-kernel-slow test-lisp-band test-lisp-demos test-block-lisp-ranges
+test-slow: test-robo-maze-guest test-robo-maze-audio test-kernel-slow test-lisp-band test-lisp-demos test-block-lisp-ranges
 
 test-lisp: test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions \
           test-lisp-workbench test-lisp-repl-loops

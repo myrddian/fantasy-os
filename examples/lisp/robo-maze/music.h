@@ -1,0 +1,14 @@
+#ifndef ROBO_MAZE_MUSIC_H
+#define ROBO_MAZE_MUSIC_H
+
+#include <stdint.h>
+
+void rm_audio_open(void);
+void rm_audio_close(void);
+void rm_audio_title(void);
+void rm_audio_floor(uint32_t floor);
+void rm_audio_event(int32_t event);
+void rm_audio_mute(void);
+const char *rm_track_name(void);
+
+#endif

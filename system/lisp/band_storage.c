@@ -8,8 +8,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef BAND_FIRST
 #define BAND_FIRST "/SYS/LISP/WORLD.A"
 #define BAND_SECOND "/SYS/LISP/WORLD.B"
+#endif
 
 typedef struct BandSlot {
     const char *path;

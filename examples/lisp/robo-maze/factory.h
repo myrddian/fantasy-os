@@ -1,0 +1,15 @@
+#ifndef ROBO_MAZE_FACTORY_H
+#define ROBO_MAZE_FACTORY_H
+
+#include <stdint.h>
+
+#define FLOOR_W 20
+#define FLOOR_H 15
+#define FLOOR_CELLS (FLOOR_W * FLOOR_H)
+
+enum Terrain { DECK, WALL, PIT, GEAR, NORTH_BELT, EAST_BELT, SOUTH_BELT, WEST_BELT, RELAY, LIFT };
+
+const char *factory_name(uint32_t floor);
+void factory_generate(uint8_t *board, uint32_t seed, uint32_t floor);
+
+#endif

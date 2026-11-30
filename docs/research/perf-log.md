@@ -2133,3 +2133,32 @@ bound. 23 stays.
 
 The register-cap sweep above was taken before these fixes; the cap choice rests on it (ruling
 R14: every cap matched within ±1.5 %, and 12 had fewer spills than 8).
+
+## 2026-12-01: cons32cc phase 2, SSA against the normal path, a study (branch codegen-ssa)
+
+[The study](ssa-study-2026-12-01.md) ran exact profiles of ef525b4 on both paths: per opcode, per
+half-word alignment, per address and per function. `make test` exits 0 on both. Guest clocks are
+exact and reproduce to the clock.
+
+| Workload | Normal | SSA | SSA vs normal | Instructions |
+| --- | ---: | ---: | ---: | ---: |
+| Boot, loader bench, to the first check | 12,766,581 | 13,915,890 | +9.0 % | +19.7 % |
+| DUEL `elf_parse` | 5,540,946 | 5,841,872 | +5.4 % | +5.7 % |
+| Lisp REPL form | 31,179,987 | 31,669,988 | +1.6 % | +2.8 % |
+| Guest CC compiling `hello.c` | 66,749,989 | 68,929,207 | +3.3 % | +8.6 % |
+| Console bench rows | | | geomean +1.1 % | |
+
+Measured excess clocks over the four fixed-end workloads:
+
+- a value `PUT` to its slot and `PICK`ed straight back: +2.52 M;
+- loading bigger code: about +1.4 M;
+- frame words from call-aware placement: +0.96 M, against 13 K clocks of spill stalls saved;
+- edge copies: +0.91 M;
+- `LIT 1; XOR` before `JZ`: +0.53 M;
+- odd `LIT.long`s: +0.42 M (3 clocks against 1);
+- closing `DROP`s: +0.32 M.
+
+GVN, SCCP, frameless leaves and region opening gain about 3.7 M. Masked spans are 6,220 against
+6,426 (bound 8,295), and the trap data peak is 33 on both. `seq_tick` and `tick` are 8 to 9 %
+slower on SSA. A per-instruction cost model with fetch alignment fits within 0.5 % on three
+workloads. The study ranks the fixes, all compiler-only.

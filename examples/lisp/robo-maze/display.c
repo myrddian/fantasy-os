@@ -61,10 +61,12 @@ void rm_board_reset(void)
 
 int32_t rm_read_control(bool running)
 {
-    uint32_t start = TimeMs();
     for (;;) {
         int key = rm_deferred_control();
-        if (key < 0 && EventAvail()) {
+        if (key < 0) {
+            if (running && !EventAvail()) {
+                return 0;
+            }
             int32_t event = GetEvent();
             if (event < 0) {
                 return 'q';
@@ -77,18 +79,12 @@ int32_t rm_read_control(bool running)
                 continue;
             }
         }
-        if (key >= 0) {
-            if (key == 3) {
-                return 'q';
-            }
-            if (key >= 'A' && key <= 'Z') {
-                key += 'a' - 'A';
-            }
-            return key;
+        if (key == 3) {
+            return 'q';
         }
-        if (running && TimeMs() - start >= 175u) {
-            return 0;
+        if (key >= 'A' && key <= 'Z') {
+            key += 'a' - 'A';
         }
-        TaskSleep(10);
+        return key;
     }
 }

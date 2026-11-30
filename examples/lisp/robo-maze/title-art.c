@@ -1,7 +1,10 @@
 #include "title-art.h"
 #include <cons32.h>
 #include <cons32_gfx.h>
+#include <kernel.h>
 #include <stddef.h>
+
+#define TITLE_STEP_MS 120u
 
 enum Color {
     SKY = 48, SUN, DISTANT, BUILDING, WINDOW, GROUND, GRID, EDGE, SHADOW, WALL, LIP, CHROME,
@@ -222,11 +225,12 @@ void rm_title_animate(uint32_t ms)
 {
     static const uint32_t stars[] = {0x637394, 0x99abc9, 0xddf8eb, 0x9caec8};
     static const uint32_t grid[] = {0x292e4a, 0x2f3f58, 0x446977, 0x314458};
-    if (ms - last_ms < 120) {
+    uint32_t steps = (ms - last_ms) / TITLE_STEP_MS;
+    if (steps == 0) {
         return;
     }
-    last_ms = ms;
-    phase++;
+    last_ms += steps * TITLE_STEP_MS;
+    phase += steps;
     for (int i = 0; i < 4; i++) {
         gfx_palette_set(STAR + i, stars[(i + phase) & 3]);
         gfx_palette_set(TRACK + i, grid[(i - phase) & 3]);
@@ -248,9 +252,10 @@ bool rm_title_art_open(void)
     wordmark(7, 2, WALL);
     wordmark(0, 2, LIP);
     wordmark(0, 0, CHROME);
-    last_ms = 0u - 120u;
+    uint32_t now = TimeMs();
+    last_ms = now - TITLE_STEP_MS;
     phase = 0;
-    rm_title_animate(0);
+    rm_title_animate(now);
     if (painted && glyphs() && copper() && gfx_present(NULL) == CONS32_DEVICE_OK) {
         return true;
     }

@@ -118,7 +118,7 @@ static int read_key(void)
     for (;;) {
         rm_title_animate(TimeMs());
         if (!EventAvail()) {
-            TaskSleep(10);
+            WaitFrame();
             continue;
         }
         uint32_t event = (uint32_t)GetEvent();

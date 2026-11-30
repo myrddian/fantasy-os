@@ -62,3 +62,4 @@ measurements.
 | Cheaper `ENTER`/`LEAVE`/`STL` microcode (study fix 4) | Microcode | Matters less now that 60 % of functions have no frame |
 | `JNZ`, then a fused compare and branch (study fix 5) | Yes | ISA owner's call |
 | Load and store with a displacement, `LOAD n` (study fix 6) | Yes | ISA owner's call; would shorten `LIT n; ADD; LOAD` field reads |
+| Profile-guided optimisation | No | Block counts from the emulator's profiler replace the loop-depth weights in the SSA cost model, via a future `--profile-use`. The SSA design leaves a hook for it |

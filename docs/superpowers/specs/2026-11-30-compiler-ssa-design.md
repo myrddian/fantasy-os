@@ -223,6 +223,16 @@ owner's approval, after `make -k test-all` and, if the owner asks, `make test-se
   Its benches are recorded but do not block step 3. The naive lowering is expected to be slower,
   and step 4 replaces it.
 
+## Keep room for profile guidance (owner, at approval)
+
+The owner wants profile-guided optimisation kept in mind. It is not built in this project, but
+the design leaves the door open. The cost model takes each block's weight from one function, so
+the loop-depth estimate (8 per level) can later be replaced by measured block counts. Those would
+come from the emulator, which already has an exact opcode profile and a sampled PC profile
+(`simulator/monitor/profile.odin`). The counts would be written to a file that a future
+`--profile-use` reads, keyed by function and block. PGO is added to the candidates in
+`docs/compiler-optimisations.md`.
+
 ## Left to the builder
 
 - The SSA data structures (operation and value records, block parameters versus explicit phi

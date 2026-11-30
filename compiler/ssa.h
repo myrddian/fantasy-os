@@ -86,7 +86,15 @@ typedef struct SsaBlock {
     int nops;
     int *exit_stack; /* the value ids of the stack words live out, bottom first */
     int exit_depth;
+    int label;       /* a label a pass made for the block, written before its own, or -1 */
 } SsaBlock;
+
+/* Loads a pass names in the --ssa-report, by id. */
+typedef struct SsaLoadList {
+    int *ids;
+    int n;
+    int cap;
+} SsaLoadList;
 
 typedef struct SsaFunc {
     Arena arena;
@@ -100,6 +108,7 @@ typedef struct SsaFunc {
     int *rpo_index; /* the position of each block in rpo, or -1 when unreachable */
     int *sym_pos;   /* per image symbol: the entry index of its label in range, or -1 */
     int *sym_block; /* per image symbol: the block holding that label, or -1 */
+    int nsyms;      /* the entries of sym_pos and sym_block */
     SsaOp *ops;     /* every operation of the function, by id */
     int nops;
     int ops_cap;
@@ -120,9 +129,9 @@ typedef struct SsaFunc {
     int removed;  /* operations and parameters ssa_dce removed */
     int reused;    /* tracked loads ssa_gvn found redundant with a dominating load */
     int forwarded; /* tracked loads ssa_gvn gave a dominating store's value */
-    int *loop_loads; /* the loads of those whose value comes around a back edge, for the report */
-    int nloop_loads;
-    int loop_loads_cap;
+    int hoisted;   /* operations other than constants ssa_licm moved out of a loop */
+    SsaLoadList loop_loads; /* the loads of those whose value comes around a back edge */
+    SsaLoadList licm_loads; /* the loads ssa_licm moved out of a loop */
 } SsaFunc;
 
 /* Why a function stays on the old path (step 2, "Refusals"). */
@@ -150,8 +159,20 @@ void ssa_dom_compute(SsaFunc *f);
 int ssa_dominates(const SsaFunc *f, int a, int b);
 
 /* Natural loops from back edges: sets loop_header, loop_depth and irreducible. Needs
- * ssa_dom_compute first. */
+ * ssa_dom_compute first. A block on a cycle with several entries is irreducible; it counts in no
+ * loop of its own, but one inside a natural loop still has that loop's header and depth. */
 void ssa_loops_find(SsaFunc *f);
+
+/* Marks in member (nblocks entries) the blocks of the natural loop of header h, with work
+ * (nblocks entries) as scratch, and returns how many there are. */
+int ssa_loop_members(const SsaFunc *f, int h, char *member, int *work);
+
+/* The preheader of loop header h of a lifted function: its one predecessor from outside the loop
+ * when that has no other successor, else a new block (ssa_cfg_insert_block) placed just before h,
+ * which every outside predecessor reaches instead and which falls into h. Returns -1, changing
+ * nothing, for the entry, for a header that takes stack words or that a switch table or a loop
+ * block falling through reaches, and when h has no outside predecessor. */
+int ssa_loop_preheader(SsaFunc *f, int h);
 
 void ssa_func_free(SsaFunc *f);
 
@@ -161,6 +182,10 @@ void ssa_func_free(SsaFunc *f);
  * dominators and loops again. */
 void ssa_cfg_remove_edge(SsaFunc *f, int b, int s);
 void ssa_cfg_refresh(SsaFunc *f);
+/* Makes an empty block at index at, with a new label, and moves the blocks from at on up by one,
+ * which keeps the layout order of the blocks their index order. It has no edges, and the order,
+ * dominators and loops are stale until ssa_cfg_refresh. */
+int ssa_cfg_insert_block(SsaFunc *f, int at);
 /* ssa_cfg.c: the reverse post-order of the blocks reachable from the entry. */
 void ssa_cfg_number(SsaFunc *f);
 
@@ -233,6 +258,15 @@ int ssa_dce(SsaFunc *f);
  * that value and goes. A tracked load whose bytes a dominating tracked store to a known symbol or
  * frame range wrote, with nothing between that clobbers them, takes the stored value. */
 int ssa_gvn(SsaFunc *f);
+/* ssa_licm.c: loop-invariant code motion, innermost loops first. A pure operation whose operands
+ * are all invariant moves to the loop's preheader (ssa_loop_preheader), and so does a tracked load
+ * of an invariant address that no operation of the loop may clobber. A load or a division moves
+ * only when it runs on every entry to the loop before anything else that may trap or touch memory:
+ * from the header, after nothing else that stays. A loop with an irreducible block is left. */
+int ssa_licm(SsaFunc *f);
+
+/* ssa_refuse.c: adds load to list, once. */
+void ssa_load_list_add(SsaFunc *f, SsaLoadList *list, int load);
 
 /* ssa_dump.c: the text form of a lifted function, for --ssa-dump and the tests. */
 void ssa_dump(const SsaFunc *f, const char *name, Buffer *out);
@@ -246,17 +280,19 @@ typedef struct SsaReport {
     int removed;
     int reused;
     int forwarded;
+    int hoisted;
 } SsaReport;
 
 const char *ssa_refusal_name(SsaRefusal r);
 /* Counts one function f and prints its line to out: "ssa: NAME refused REASON", or
- * "ssa: NAME lifted arena BYTES folded F branches B removed R reused L forwarded S" with the peak
- * bytes of its arena and the counts of the step 3 passes, then "ssa: NAME gvn-loop OBJECT" for
- * each load whose value ssa_gvn brought around a back edge. */
+ * "ssa: NAME lifted arena BYTES folded F branches B removed R reused L forwarded S hoisted H" with
+ * the peak bytes of its arena and the counts of the step 3 passes, then "ssa: NAME gvn-loop
+ * OBJECT" for each load whose value ssa_gvn brought around a back edge and "ssa: NAME licm OBJECT"
+ * for each load ssa_licm moved out of a loop. */
 void ssa_report_function(SsaReport *r, const char *name, SsaRefusal why, const SsaFunc *f,
                          Buffer *out);
-/* "ssa: lifted N refused M (REASON K ...) folded F branches B removed R reused L forwarded S",
- * with each reason that refused a function. */
+/* "ssa: lifted N refused M (REASON K ...) folded F branches B removed R reused L forwarded S
+ * hoisted H", with each reason that refused a function. */
 void ssa_report_total(const SsaReport *r, Buffer *out);
 
 #endif

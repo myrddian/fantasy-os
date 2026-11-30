@@ -40,6 +40,9 @@ void ssa_lower_count_uses(SsaLower *lo);
 /* Settles which values of block b stay on the stack: a candidate that is not on top in operand
  * order when its one use comes goes to a slot instead. */
 void ssa_lower_choose_temps(SsaLower *lo, int b);
+/* Makes each label a pass gave a block (ssa_cfg_insert_block) a symbol of im, and points the jumps
+ * to it there. */
+void ssa_lower_bind_labels(SsaFunc *f, Image *im);
 /* The position in block b of the last operation whose value b passes to a successor, or -1. */
 int ssa_lower_last_passed(SsaLower *lo, int b);
 

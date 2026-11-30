@@ -84,7 +84,7 @@ static void expect(Image *im, int args, int loads, int reused, int forwarded, in
     ssa_gvn(&f);
     CHECK(count_loads(&f) == loads);
     CHECK(f.reused == reused && f.forwarded == forwarded);
-    CHECK(f.nloop_loads == loop);
+    CHECK(f.loop_loads.n == loop);
     ssa_func_free(&f);
 }
 

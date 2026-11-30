@@ -366,6 +366,21 @@ Listed and left untagged:
 | `register_parameter`, `band_module_id`, `lookup`, `lisp_prepare_binding_names`, `find_fit`, `validate_blocks`, `name_bytes`, `read_literal_bytes`, `graph_id`, `needs_bars`, `lisp_spawn_owned`, `join_allowed`, `lisp_device_idle` | `system/lisp/` | the Lisp task's own world: its processes are stepped by that one task, and `lisp_device_idle`'s loop only finds the next wake, then calls `SleepEdges` |
 | `FsckInChain`, `BufJoin` | `system/tools/fsck.HC`, `system/tools/vi/vi.HC` | the tool's own tables |
 
+**Post-pass check.** Once value numbering and hoisting were in, every source the sweep covered
+was compiled again with `--ssa --ssa-report`. The passes print `ssa: NAME gvn-loop OBJECT` for each
+load that value numbering gives a value from around a back edge, and `ssa: NAME licm OBJECT` for
+each load hoisting moves out of a loop, so this list is exactly what they did, after constant
+propagation. Hoisting moves a load only from a loop's header, ahead of anything else that may trap
+or touch memory, so its list is a subset of the sweep's. Seventeen lines came out, and each one is
+a function of the table above, reading the object named there:
+
+| Pass | Functions (object) |
+| --- | --- |
+| `licm` | `empty_slot`, `large_slot`, `mod_row_tempo`, `can_delegate`, `band_module_id`, `lookup`, `validate_blocks`, `name_bytes`, `graph_id`, `release` (pointer); `memory_pages_used` (`page_count`); `nearest_target` (`symbol_count`); `BufJoin` (`Buf`) |
+| `gvn-loop` | `register_parameter`, `lisp_prepare_binding_names`, `needs_bars`, `join_allowed` (pointer) |
+
+No object outside the table was listed, so nothing new is tagged.
+
 ### 8. What it does not do
 
 It never moves, merges or drops a load or store: a held value replaces later loads or address

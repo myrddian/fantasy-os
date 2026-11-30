@@ -39,6 +39,7 @@ static void make_blocks(SsaFunc *f)
             f->blocks[n].first = i;
             f->blocks[n].idom = -1;
             f->blocks[n].loop_header = -1;
+            f->blocks[n].label = -1;
         }
         f->blocks[n].end = i + 1;
     }
@@ -53,6 +54,7 @@ static void map_labels(SsaFunc *f)
 
     f->sym_pos = arena_alloc(&f->arena, sizeof *f->sym_pos * n);
     f->sym_block = arena_alloc(&f->arena, sizeof *f->sym_block * n);
+    f->nsyms = f->im->sym_count;
     for (i = 0; i < f->im->sym_count; i++) {
         f->sym_pos[i] = -1;
         f->sym_block[i] = -1;

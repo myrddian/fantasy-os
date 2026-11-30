@@ -176,7 +176,7 @@ static int room(const SsaFunc *f)
     for (b = 0; b < f->nblocks; b++) {
         const SsaBlock *block = &f->blocks[b];
 
-        n += block->end - block->first + 2 * block->nparams;
+        n += block->end - block->first + 2 * block->nparams + (block->label >= 0);
         for (i = 0; i < block->nops; i++) {
             n += f->ops[block->ops[i]].nargs + 2;
         }
@@ -209,5 +209,35 @@ void ssa_lower_setup(SsaLower *lo, SsaFunc *f)
     for (i = 0; i < f->nops; i++) {
         lo->slot[i] = -1;
         lo->pslot[i] = -1;
+    }
+}
+
+/* A label a pass made for a block: it has a block but no place in the image. */
+static int is_new_label(const SsaFunc *f, int ref)
+{
+    return ref >= 0 && ref < f->nsyms && f->sym_block[ref] >= 0 && f->sym_pos[ref] < 0;
+}
+
+void ssa_lower_bind_labels(SsaFunc *f, Image *im)
+{
+    int *real = arena_alloc(&f->arena, sizeof *real * (size_t)(f->nsyms + 1));
+    int b;
+    int i;
+
+    for (b = 0; b < f->nblocks; b++) {
+        if (f->blocks[b].label >= 0) {
+            real[f->blocks[b].label] = image_new_id(im);
+            f->blocks[b].label = real[f->blocks[b].label];
+        }
+    }
+    for (b = 0; b < f->nblocks; b++) {
+        for (i = 0; i < f->blocks[b].nops; i++) {
+            SsaOp *op = &f->ops[f->blocks[b].ops[i]];
+
+            if ((op->code == OP_JMP || op->code == OP_JZ) && op->kind == OPND_REF &&
+                is_new_label(f, op->ref)) {
+                op->ref = real[op->ref];
+            }
+        }
     }
 }

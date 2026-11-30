@@ -100,13 +100,16 @@ static int put_immediate(Buffer *out, const SsaFunc *f, const SsaOp *op)
         put_int(out, (int)op->imm);
         return 1;
     }
-    if (op->kind != OPND_REF || op->ref < 0 || op->ref >= im->sym_count) {
+    if (op->kind != OPND_REF || op->ref < 0 || op->ref >= f->nsyms) {
         return 0;
     }
     if ((op->code == OP_JMP || op->code == OP_JZ) && f->sym_block[op->ref] >= 0) {
         buf_puts(out, " B");
         put_int(out, f->sym_block[op->ref]);
         return 1;
+    }
+    if (op->ref >= im->sym_count) {
+        return 0;
     }
     buf_putc(out, ' ');
     if (im->syms[op->ref].name != NULL) {

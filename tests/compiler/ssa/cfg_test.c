@@ -8,6 +8,7 @@ int vars_test(void);
 int memory_test(void);
 int sccp_test(void);
 int gvn_test(void);
+int licm_test(void);
 
 static int failures;
 
@@ -203,6 +204,44 @@ static void goto_irreducible(void)
     image_free(&im);
 }
 
+/* A goto cycle inside a while loop: head: JZ out; JZ b; a: JZ b; JMP head; b: JZ a; JMP head.
+ * a and b are irreducible; they still count in the loop of head (a pass that moves code out of
+ * a loop must test irreducible itself). */
+static void irreducible_in_loop(void)
+{
+    Image im;
+    SsaFunc f;
+    int ids[4];
+    int i;
+
+    image_init(&im);
+    for (i = 0; i < 4; i++) {
+        ids[i] = image_new_id(&im);
+    }
+    emit_imm(&im, OP_LIT, 1);
+    emit_label(&im, ids[0]);
+    emit_imm(&im, OP_LIT, 0);
+    emit_ref(&im, OP_JZ, ids[3], 0);
+    emit_imm(&im, OP_LIT, 0);
+    emit_ref(&im, OP_JZ, ids[2], 0);
+    for (i = 1; i < 3; i++) {
+        emit_label(&im, ids[i]);
+        emit_imm(&im, OP_LIT, 0);
+        emit_ref(&im, OP_JZ, ids[3 - i], 0);
+        emit_ref(&im, OP_JMP, ids[0], 0);
+    }
+    emit_label(&im, ids[3]);
+    emit_op(&im, OP_RET);
+    CHECK(analyse(&f, &im) == 1);
+    CHECK(f.blocks[block_at(&f, 6)].irreducible == 1);
+    CHECK(f.blocks[block_at(&f, 10)].irreducible == 1);
+    CHECK(f.blocks[block_at(&f, 6)].loop_header == block_at(&f, 1));
+    CHECK(f.blocks[block_at(&f, 10)].loop_depth == 1);
+    CHECK(f.blocks[0].irreducible == 0 && f.blocks[block_at(&f, 14)].irreducible == 0);
+    ssa_func_free(&f);
+    image_free(&im);
+}
+
 /* The code generator's table shape: LIT table; ADD; LOAD; JMPI, then the table's words. */
 static void emit_switch(Image *im, int table, const int *targets, int count)
 {
@@ -273,6 +312,7 @@ int main(void)
     while_loop();
     nested_loops();
     goto_irreducible();
+    irreducible_in_loop();
     switch_table();
     failures += guides_test();
     failures += lift_test();
@@ -280,6 +320,7 @@ int main(void)
     failures += memory_test();
     failures += sccp_test();
     failures += gvn_test();
+    failures += licm_test();
     if (failures != 0) {
         fprintf(stderr, "ssa cfg: %d failures\n", failures);
         return 1;

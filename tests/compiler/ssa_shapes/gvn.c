@@ -17,9 +17,9 @@
 // ssa-count: loop_invariant.opt 1 LOAD.tracked
 // ssa-count: loop_clobbered.opt 2 LOAD.tracked
 // ssa-report: loop_invariant gvn-loop g
-// ssa-report: loop_invariant reused 1 forwarded 0
-// ssa-report: store_then_load reused 0 forwarded 1
-// ssa-report: call_between reused 0 forwarded 0
+// ssa-report: loop_invariant reused 1 forwarded 0 hoisted 0
+// ssa-report: store_then_load reused 0 forwarded 1 hoisted 0
+// ssa-report: call_between reused 0 forwarded 0 hoisted 0
 
 int a[8];
 int g;

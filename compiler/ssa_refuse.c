@@ -27,8 +27,9 @@ static void put_count(Buffer *out, size_t n)
     }
 }
 
-/* " folded F branches B removed R reused L forwarded S" */
-static void put_passes(Buffer *out, int folded, int branches, int removed, int reused, int forwarded)
+/* " folded F branches B removed R reused L forwarded S hoisted H" */
+static void put_passes(Buffer *out, int folded, int branches, int removed, int reused,
+                       int forwarded, int hoisted)
 {
     buf_puts(out, " folded ");
     put_count(out, (size_t)folded);
@@ -40,20 +41,45 @@ static void put_passes(Buffer *out, int folded, int branches, int removed, int r
     put_count(out, (size_t)reused);
     buf_puts(out, " forwarded ");
     put_count(out, (size_t)forwarded);
+    buf_puts(out, " hoisted ");
+    put_count(out, (size_t)hoisted);
 }
 
-/* "ssa: NAME gvn-loop OBJECT" for each load whose value ssa_gvn brought around a back edge, with
- * the symbol it reads, "frame" or "pointer" (docs/adr/0035-value-model.md, "Phase 2, loops"). */
-static void put_loop_loads(Buffer *out, const char *name, const SsaFunc *f)
+void ssa_load_list_add(SsaFunc *f, SsaLoadList *list, int load)
 {
     int i;
 
-    for (i = 0; i < f->nloop_loads; i++) {
-        const SsaOp *load = &f->ops[f->loop_loads[i]];
+    for (i = 0; i < list->n; i++) {
+        if (list->ids[i] == load) {
+            return;
+        }
+    }
+    if (list->n == list->cap) {
+        int cap = list->cap > 0 ? 2 * list->cap : 8;
+        int *grown = arena_alloc(&f->arena, sizeof *grown * (size_t)cap);
+
+        for (i = 0; i < list->n; i++) {
+            grown[i] = list->ids[i];
+        }
+        list->ids = grown;
+        list->cap = cap;
+    }
+    list->ids[list->n++] = load;
+}
+
+/* "ssa: NAME WHAT OBJECT" for each load of list, with the symbol it reads, "frame" or "pointer"
+ * (docs/adr/0035-value-model.md, "Phase 2, loops"). */
+static void put_loads(Buffer *out, const char *name, const char *what, const SsaFunc *f,
+                      const SsaLoadList *list)
+{
+    int i;
+
+    for (i = 0; i < list->n; i++) {
+        const SsaOp *load = &f->ops[list->ids[i]];
 
         buf_puts(out, "ssa: ");
         buf_puts(out, name);
-        buf_puts(out, " gvn-loop ");
+        buf_puts(out, what);
         if (load->base == SSA_BASE_SYMBOL && f->im->syms[load->base_ref].name != NULL) {
             buf_puts(out, f->im->syms[load->base_ref].name);
         } else if (load->base == SSA_BASE_SYMBOL) {
@@ -78,11 +104,13 @@ void ssa_report_function(SsaReport *r, const char *name, SsaRefusal why, const S
         r->removed += f->removed;
         r->reused += f->reused;
         r->forwarded += f->forwarded;
+        r->hoisted += f->hoisted;
         buf_puts(out, " lifted arena ");
         put_count(out, arena_used(&f->arena));
-        put_passes(out, f->folded, f->branches, f->removed, f->reused, f->forwarded);
+        put_passes(out, f->folded, f->branches, f->removed, f->reused, f->forwarded, f->hoisted);
         buf_putc(out, '\n');
-        put_loop_loads(out, name, f);
+        put_loads(out, name, " gvn-loop ", f, &f->loop_loads);
+        put_loads(out, name, " licm ", f, &f->licm_loads);
         return;
     }
     r->refused[why]++;
@@ -115,6 +143,6 @@ void ssa_report_total(const SsaReport *r, Buffer *out)
         }
     }
     buf_putc(out, ')');
-    put_passes(out, r->folded, r->branches, r->removed, r->reused, r->forwarded);
+    put_passes(out, r->folded, r->branches, r->removed, r->reused, r->forwarded, r->hoisted);
     buf_putc(out, '\n');
 }

@@ -129,7 +129,7 @@ const SsaOp *ssa_sccp_branch(const SsaFunc *f, int b)
 /* The block a JZ jumps to, or -1. */
 static int target(const SsaFunc *f, const SsaOp *jz)
 {
-    return jz->kind == OPND_REF && jz->ref >= 0 && jz->ref < f->im->sym_count ? f->sym_block[jz->ref] : -1;
+    return jz->kind == OPND_REF && jz->ref >= 0 && jz->ref < f->nsyms ? f->sym_block[jz->ref] : -1;
 }
 
 /* 1 when the JZ jz that ends block b is on a constant whose way is known: to its target, or for a

@@ -32,7 +32,7 @@ static Insn *put(SsaLower *lo, Op op, uint32_t imm)
     Insn *in = &lo->out[lo->n++];
 
     in->op = op;
-    in->kind = op == OP_DROP ? OPND_NONE : OPND_IMM;
+    in->kind = op == OP_DROP || op == OP_LABEL ? OPND_NONE : OPND_IMM;
     in->imm = imm;
     in->ref = -1;
     in->form = NATIVE_AUTO;
@@ -181,13 +181,17 @@ static void enter_block(SsaLower *lo, int b)
     }
 }
 
-/* The labels of a block, and an unreachable block's switch-table words. */
+/* The labels of a block, a pass's first, and an unreachable block's switch-table words. */
 static void put_labels(SsaLower *lo, const SsaBlock *block, int reachable)
 {
     const Insn *code = lo->f->im->code;
     int data = !reachable;
     int i;
 
+    if (block->label >= 0) {
+        put(lo, OP_LABEL, 0)->ref = block->label;
+        lo->f->im->syms[block->label].in_image = 1;
+    }
     for (i = block->first; i < block->end; i++) {
         data = data && (code[i].op == OP_LABEL || code[i].op == OP_WORD);
     }
@@ -279,6 +283,7 @@ int ssa_lower_naive(SsaFunc *f, Image *im)
     if (f->nrpo == 0 || im->code[f->begin].op != OP_ENTER) {
         return -1;
     }
+    ssa_lower_bind_labels(f, im);
     ssa_lower_setup(&lo, f);
     ssa_lower_count_uses(&lo);
     for (b = 0; b < f->nblocks; b++) {

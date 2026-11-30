@@ -65,7 +65,8 @@ static void dump_lifted(Gen *g, SsaFunc *f, SsaRefusal r, const char *name, Buff
     buf_putc(out, '\n');
 }
 
-/* Step 3: SCCP, GVN, then DCE, repeated once. With --ssa-dump, prints f after them as NAME.opt. */
+/* Step 3: SCCP, GVN, LICM, then DCE, repeated once. With --ssa-dump, prints f after them as
+ * NAME.opt. */
 static void optimise(Gen *g, SsaFunc *f, const char *name, Buffer *out)
 {
     Buffer opt;
@@ -74,6 +75,7 @@ static void optimise(Gen *g, SsaFunc *f, const char *name, Buffer *out)
     for (round = 0; round < 2; round++) {
         ssa_sccp(f);
         ssa_gvn(f);
+        ssa_licm(f);
         ssa_dce(f);
     }
     if (g->ssa & CODEGEN_SSA_DUMP) {

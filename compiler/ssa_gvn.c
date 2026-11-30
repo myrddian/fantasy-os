@@ -159,23 +159,9 @@ static int crosses(Gvn *g, int a, int b)
  * back edge. */
 static void note_loop(Gvn *g, int from, int load)
 {
-    SsaFunc *f = g->f;
-
-    if (!crosses(g, f->ops[from].block, f->ops[load].block)) {
-        return;
+    if (crosses(g, g->f->ops[from].block, g->f->ops[load].block)) {
+        ssa_load_list_add(g->f, &g->f->loop_loads, load);
     }
-    if (f->nloop_loads == f->loop_loads_cap) {
-        int cap = f->loop_loads_cap > 0 ? 2 * f->loop_loads_cap : 8;
-        int *grown = arena_alloc(&f->arena, sizeof *grown * (size_t)cap);
-        int i;
-
-        for (i = 0; i < f->nloop_loads; i++) {
-            grown[i] = f->loop_loads[i];
-        }
-        f->loop_loads = grown;
-        f->loop_loads_cap = cap;
-    }
-    f->loop_loads[f->nloop_loads++] = load;
 }
 
 /* Numbers operation id. Returns 1 when it equals an earlier value. */

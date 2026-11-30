@@ -31,7 +31,7 @@ INPUT_MOST :: 32 // the FIFO's capacity
 INPUT_TAG :: 0x1a5e_0000
 INPUT_TAG_MASK :: 0xffff_0000
 PASSED :: 0x600d
-PHASES :: 42
+PHASES :: 44
 CLOCKS_PER_MS :: 16_000
 EDGE_LIMIT :: u64(4_000_000_000)
 MASKED_SAMPLE :: 3000 // clocks into a masked span at which its NPC is sampled, past kernel_lock
@@ -94,6 +94,8 @@ phases := [PHASES]Phase {
 	{"6-key burst over graphics", 32, 0, 0, 0},
 	{"12-event burst, show tick", 32, 0, 0, 0},
 	{"Print + burst + show tick", 64, 0, 0, 0},
+	{"burst, F12 over borrower, tick", 32, 0, 0, 0},
+	{"burst, F1 over borrower, tick", 32, 0, 0, 0},
 }
 
 input_due: u64 // the clock at which a waiting request is pushed, 0 for none

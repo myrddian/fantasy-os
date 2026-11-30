@@ -28,5 +28,9 @@ void bench_chain_show(void);
 /* console_bench_input.c: real FIFO events, drained a step at a time (ruling G1-R28). */
 void bench_input_text_only(void);
 void bench_input_graphics(void);
+void bench_input_push(const uint32_t *list, uint32_t count);
+
+/* console_bench_keys.c: a heavy console key late in a drain, with a tick landed. */
+void bench_keys(void);
 
 #endif

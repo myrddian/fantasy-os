@@ -74,6 +74,14 @@ static void push(uint32_t count)
     pushed();
 }
 
+void bench_input_push(const uint32_t *list, uint32_t count)
+{
+    for (uint32_t i = 0; i < count && i < FIFO_EVENTS; i++) {
+        events[i] = list[i];
+    }
+    push(count);
+}
+
 /* Takes what reached the bench task's console, outside the phases. */
 static void empty_queue(void)
 {
@@ -229,4 +237,5 @@ void bench_input_graphics(void)
     if (other > 0) {
         ConFree(other);
     }
+    bench_keys();
 }

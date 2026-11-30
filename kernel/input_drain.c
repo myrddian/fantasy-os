@@ -3,11 +3,13 @@
 #include "irq_span.h"
 
 /* The input FIFO's drain (spec/abi/kernel-v6.md#interrupt-windows, ruling G1-R28): its events go
- * in order to input_queue_put, which routes them, about 750 clocks each under the lock. The FIFO
- * is a level source, and IRET and EI set IE before their boundary check (native-v2), so a
- * handler that left events behind would be entered again before an instruction ran with
- * interrupts on, and its drains would make one span. So a drain that leaves events masks the
- * FIFO's interrupt (input_paused), and one that empties it unmasks it.
+ * in order to input_queue_put, which routes them, about 750 clocks each under the lock and up to
+ * about 2,900 for a console key over a borrower; bench phases 42 and 43 start one last in a
+ * budget with a tick landed, at 7,932 clocks at most. The FIFO is a level source, and IRET and EI
+ * set IE before their boundary check (native-v2), so a handler that left events behind would be
+ * entered again before an instruction ran with interrupts on, and its drains would make one span.
+ * So a drain that leaves events masks the FIFO's interrupt (input_paused), and one that empties it
+ * unmasks it.
  *
  * The handler drains only within a budget of its span (irq_span.c): an event is started only
  * while the span has run less than FIRST_BUDGET clocks, so a timer tick served straight after it

@@ -726,14 +726,16 @@ handlers see between steps is consistent, as between two lock spans. In particul
   borrower keeps the screen, and the next `GraphicsLend(1)` makes HOLD again.
 - **No window** is opened in boot or inside the interrupt handler. A trap inside a window's
   interrupt leaves no window open.
-- **Input (ruling G1-R28).** The FIFO's events are routed in order, about 750 clocks each. The
+- **Input (ruling G1-R28).** The FIFO's events are routed in order, about 750 clocks each, and
+  up to about 2,900 for a console key over a borrower (Ctrl+Alt+F12 readies HOLD). The
   FIFO is a level source and `IRET` and `EI` set IE before their boundary check, so a handler that
   left events behind would be entered again before any instruction ran with interrupts on, and
   its drains would make one span. So while events remain the kernel masks the FIFO's interrupt.
   The handler drains within a budget of its own span: it starts an event only while the span has
   run under 2,500 clocks (5,000 at the end of a handler that has served the timer tick, which no
-  other tick can follow), so a tick served straight after it still fits. A handler entered as a
-  lock span or a window ends drains nothing, since that span's length is not known: the lock's
+  other tick can follow), so a tick served straight after it still fits, a console key started
+  last included (bench phases 42 and 43 measure that case). A handler entered as a lock span or
+  a window ends drains nothing, since that span's length is not known: the lock's
   end then unmasks the FIFO with interrupts on, and its handler drains in a span of its own,
   however soon after the last handler it comes; it goes on round by round while a round moves
   an event, so the idle task sleeps once none does. So do the idle task and the end of every
@@ -744,9 +746,9 @@ handlers see between steps is consistent, as between two lock spans. In particul
   reaches are as before, and the kernel drops none. The FIFO itself still drops events that come
   while it holds 32 ([peripherals v2](../devices/mmio-v2.md#character-input-events)): while a
   task computes without calling the kernel, the handlers' ends move only a few events a tick, a
-  few hundred a second, so a host must not send more. The desktop queues the pointer motions of
-  one poll as their last, so a fast mouse cannot crowd keys and buttons out of the FIFO, and MCP's
-  `console_type` refuses text that does not fit.
+  few hundred a second, so a host must not send more. The desktop queues the pointer motions and each
+  controller axis's motions of one poll as their last, so a fast mouse or a noisy stick cannot
+  crowd keys and buttons out of the FIFO, and MCP's `console_type` refuses text that does not fit.
 
 `make bench-console` measures the longest span of each: a task end about 4,300 clocks, a held
 borrower of eight threads about 4,400, a task end that frees an orphan surface about 4,300,

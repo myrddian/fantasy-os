@@ -731,7 +731,7 @@ $(eval $(call kernel_image,kernel-input-flow-test,$(KERNEL_CORE_SOURCES) tests/k
 $(eval $(call kernel_image,kernel-console-bench,$(KERNEL_CORE_SOURCES) tests/kernel/console_bench.c \
                             tests/kernel/console_bench_hold.c tests/kernel/console_bench_switch.c \
                             tests/kernel/console_bench_scene.c tests/kernel/console_bench_chain.c \
-                            tests/kernel/console_bench_input.c))
+                            tests/kernel/console_bench_input.c tests/kernel/console_bench_keys.c))
 
 $(patsubst %.c,build/kernel-objs/%.o,$(wildcard tests/kernel/console_bench*.c)): tests/kernel/console_bench.h
 $(eval $(call kernel_image,kernel-selfhost,$(KERNEL_CORE_SOURCES) kernel/test/selfhost_main.c))

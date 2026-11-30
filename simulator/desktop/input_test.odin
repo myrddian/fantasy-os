@@ -262,7 +262,7 @@ motion_flood_keeps_keys :: proc(t: ^testing.T) {
 	handle_event(&system, &controllers, &d, &keys[2])
 	handle_event(&system, &controllers, &d, &keys[3])
 	flood(&system, &controllers, &d, 3)
-	flush_motion(&system, &d)
+	flush_coalesced(&system, &d)
 
 	motion :: proc(y: u32) -> u32 {return 0x02000000 | y << 10 | 99}
 	key :: proc(scancode: sdl.Scancode, down: bool) -> u32 {
@@ -274,6 +274,46 @@ motion_flood_keeps_keys :: proc(t: ^testing.T) {
 	}
 	testing.expect_value(t, machine.input_free(&system), machine.INPUT_CAPACITY - len(want))
 	testing.expect_value(t, machine.read_register(&system, machine.INPUT_DROPPED_INDEX), 0)
+	head := int(machine.read_register(&system, machine.INPUT_HEAD_INDEX))
+	for word, i in want {
+		got := machine.read_register(&system, machine.INPUT_FIFO_INDEX + (head + i) % machine.INPUT_CAPACITY)
+		testing.expectf(t, got == word, "event %d is %x, not %x", i, got, word)
+	}
+}
+
+// Axis motions keep only the latest value of each slot and axis until another kind of event, as
+// pointer motions do, and a button between them is never merged.
+@(test)
+axis_flood_keeps_buttons :: proc(t: ^testing.T) {
+	system: machine.Machine
+	if !testing.expect(t, machine.init(&system)) {
+		return
+	}
+	defer machine.destroy(&system)
+	d: Debugger
+	debugger_init(&d, true)
+	defer debugger_destroy(&d)
+	controllers: Controllers
+
+	for v in i16(0) ..< 200 {
+		keep_axis(&d, 1, .LEFTX, v)
+		keep_axis(&d, 1, .RIGHTY, -v)
+	}
+	press := key_event(GAME_WINDOW, .A, true)
+	handle_event(&system, &controllers, &d, &press)
+	for v in i16(0) ..< 200 {
+		keep_axis(&d, 1, .LEFTX, 7 + v)
+	}
+	flush_coalesced(&system, &d)
+
+	axis :: proc(a: sdl.GameControllerAxis, v: i16) -> u32 {
+		return 0x05000000 | 1 << 20 | u32(a) << 16 | u32(u16(v))
+	}
+	want := [?]u32 {
+		axis(.LEFTX, 199), axis(.RIGHTY, -199), machine.KEY_EVENT | machine.KEY_PRESSED | u32(sdl.Scancode.A),
+		axis(.LEFTX, 206),
+	}
+	testing.expect_value(t, machine.input_free(&system), machine.INPUT_CAPACITY - len(want))
 	head := int(machine.read_register(&system, machine.INPUT_HEAD_INDEX))
 	for word, i in want {
 		got := machine.read_register(&system, machine.INPUT_FIFO_INDEX + (head + i) % machine.INPUT_CAPACITY)

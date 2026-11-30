@@ -1101,3 +1101,21 @@ Boot to the first phase is 17,116,447 clocks.
 
 The desktop now queues the pointer motions of one SDL poll as their last, so a 500-1,000 Hz
 mouse sends at most one motion per poll between other events.
+
+## 2026-11-30: GUI G1, the security-review fixes and a heavy key late in a drain (branch gui-g1)
+
+**cac0fa1** (a resume's span starts afresh; idle sleeps when no drain moves), `make
+bench-console`: no span over 8,295. Worst chained 7,968 (phase 35); phase 33 7,937; phase 36
+7,528; phase 41 7,738; full FIFO (37) 6,798 a span and 160,046 clocks a call, back from 319,780,
+which was the resume rounds starving; bursts 4,286, 4,304 and 4,357 (38-40). Worst single step
+6,926 (Ctrl+Alt+F12 over a borrower). Margin 327.
+
+**Phases 42 and 43** (precheck-review-3 N1): Ctrl, Alt, a character or none, then Ctrl+Alt+F12
+(42) or Ctrl+Alt+F1 (43) over a borrower with the releases, pushed as one FIFO burst, so the key
+is the 3rd or 4th event the handler routes and starts just under the 2,500-clock budget, with
+the tick landed every 250 clocks across the burst. A review estimate put this at 9,300-9,600. It
+measures 7,932 (42, fifteen spans of 7,926-7,932 in a trace over 7,500) and 6,976 (43), under
+the limit, so the budget was not changed. The rest of the run is unchanged: worst chained 7,968
+(phase 35). Boot to the first phase is 17,153,128 clocks.
+
+The desktop now also queues each controller axis's motions of a poll as their last.

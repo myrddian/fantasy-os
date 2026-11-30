@@ -528,6 +528,13 @@ build/gfx-prepared.o: examples/graphics/guest/prepared.c $(KERNEL_HEADERS) $(COM
 build/gfx-prepared: build/gfx-prepared.o build/libgfx.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ build/gfx-prepared.o build/libgfx.o
 
+build/gfx-prepared-lease.o: tests/integration/graphics/prepared_lease.c kernel/seq_abi.h \
+                            $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
+	build/cons32cc --isa=6 -I kernel/include -o $@ $<
+
+build/gfx-prepared-lease: build/gfx-prepared-lease.o build/libgfx.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/gfx-prepared-lease.o build/libgfx.o
+
 PANE_TEST_SOURCES = tests/integration/graphics/pane.c tests/integration/graphics/pane_clipped.c
 
 build/gfx-pane.o: $(PANE_TEST_SOURCES) tests/integration/graphics/pane.h $(KERNEL_HEADERS) \
@@ -538,7 +545,7 @@ build/gfx-pane: build/gfx-pane.o build/libgfx.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ build/gfx-pane.o build/libgfx.o
 
 test-libgfx: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img build/libgfx-probe \
-             build/gfx-glyphs build/gfx-pane build/gfx-prepared
+             build/gfx-glyphs build/gfx-pane build/gfx-prepared build/gfx-prepared-lease
 	sh tests/integration/kernel/libgfx.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
 	    build/system.img build/libgfx.o build/libgfx-probe
 	sh tests/integration/kernel/libgfx_glyphs.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
@@ -548,7 +555,7 @@ test-libgfx: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.i
 	sh tests/integration/kernel/gfx_seq.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
 	    build/cons32-ld build/cons32-disk build/system.img build/libc.o build/libgfx.o
 	sh tests/integration/kernel/libgfx-prepared.sh build/cons32-mcp build/kernel.c32n \
-	    build/cons32-disk build/system.img build/libgfx.o build/gfx-prepared
+	    build/cons32-disk build/system.img build/libgfx.o build/gfx-prepared build/gfx-prepared-lease
 
 build/libgfx-view.o: tests/integration/kernel/libgfx-view.HC $(KERNEL_HEADERS) \
                     $(COMPILER_RUNTIME) build/cons32cc

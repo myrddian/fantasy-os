@@ -310,8 +310,11 @@ can own one prepared job at a time. Preparation copies the input into a kernel-o
 allocation and reserves a sequencer channel. The caller can immediately change or free
 the input. Only `gfx_prepared_start(job)` starts device work. A successful start is
 one-shot. The display capture and both start paths require current scene ownership.
-A graphics handoff can revoke a started job under the ordinary kernel rules.
-Close the local handle to release the library slot after a revocation.
+`SceneLease` returns busy while a started job can still write to the scene. Wait for
+the job to finish or close it and retry once it has drained. An unstarted reservation
+can be kept across a lease and started once scene authority returns. A full graphics
+handoff can revoke a started job under the ordinary kernel rules. Close the local
+handle to release the library slot after a revocation.
 
 `gfx_tile_upload_prepare(first, bytes, length, out)` prepares an upload to the same
 tile RAM as `gfx_tile_upload`. The source must be word-aligned and the length must be a

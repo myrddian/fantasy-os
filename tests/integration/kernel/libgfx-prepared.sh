@@ -1,5 +1,5 @@
 #!/bin/sh
-# Usage: libgfx-prepared.sh MCP KERNEL DISK-TOOL SYSTEM-IMG LIBGFX EXAMPLE
+# Usage: libgfx-prepared.sh MCP KERNEL DISK-TOOL SYSTEM-IMG LIBGFX EXAMPLE LEASE-TEST
 set -eu
 
 mcp=$1
@@ -8,6 +8,7 @@ disk_tool=$3
 system_img=$4
 library=$5
 example=$6
+lease_test=$7
 
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -23,11 +24,13 @@ STEP_CLOCKS=20000000
 cmp "$library" "$scratch/installed.o"
 cp "$system_img" "$scratch/prepared.img"
 "$disk_tool" "$scratch/prepared.img" put "$example" /BIN/TST/GFXPREP
+"$disk_tool" "$scratch/prepared.img" put "$lease_test" /BIN/TST/PREPLSE
 
 start gfx-prepared
 call sequencer_state
 cmd 'run /BIN/TST/GFXPREP'
 call sequencer_state
+cmd 'run /BIN/TST/PREPLSE' 90000000
 finish "$scratch/prepared.img"
 expect 1 '/> run /BIN/TST/GFXPREP' '
     (.[0] | test("^Tile upload overlapped room planning \\([1-9][0-9]* words\\)$")) and
@@ -42,6 +45,11 @@ jq -e -s '
     all($samples[1].channels[]; (.state == 0 or .state == 9 or .state == 10) and
         (.owns_latch | not))
 ' "$out" >/dev/null || fail 'expected three hardware starts and terminal channels'
+expect 2 '/> run /BIN/TST/PREPLSE' '
+    .[0:5] == ["Prepared display lease handoff passed", "Prepared tile lease handoff passed",
+              "Staged and raw jobs lease handoff passed", "exit 0", "/>"]
+'
 jq -rs 'map(select(.id == 1001))[0].result.structuredContent.lines[] |
     select(startswith("Tile upload overlapped") or startswith("Palette and scene position"))' "$out"
 echo 'libgfx prepared: immutable inputs, overlap, chosen-blank publication, completion and cancellation passed'
+echo 'libgfx prepared lease: active jobs block lease; staged, terminal and raw jobs permit it'

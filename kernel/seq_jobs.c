@@ -132,19 +132,6 @@ void seq_reap(void)
     }
 }
 
-bool seq_graphics_draining(void)
-{
-    seq_reap();
-    for (uint32_t i = 0; i < SEQ_CHANNELS; i++) {
-        const SeqJob *job = &seq_jobs[i];
-
-        if (job->owner == NULL && job->pages != 0 && (job->authority & SEQ_AUTH_GRAPHICS)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 static void revoke(SeqJob *job)
 {
     if (job->generation == 0) {

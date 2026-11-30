@@ -290,7 +290,8 @@ int32_t SeqStartGraphics(uint32_t handle)
     if (job != NULL) {
         if (!graphics_owned(job->owner)) {
             result = KERR_NOT_FOUND;
-        } else if (console_switch_holds_jobs() || !seq_terminal(seq_job_bank(job)[SQ_STATUS] & 0xffu)) {
+        } else if (SceneLessee() != 0 || console_switch_holds_jobs() ||
+                   !seq_terminal(seq_job_bank(job)[SQ_STATUS] & 0xffu)) {
             result = KERR_BUSY;
         } else {
             result = start_job(job);

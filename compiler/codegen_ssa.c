@@ -8,15 +8,15 @@
 
 /* The SSA optimiser's entry from code generation (docs/superpowers/specs/2026-11-30-compiler-ssa-
  * design.md). It lifts the frame-based code of each function, before the stack-locals pass, and
- * prints the result for --ssa-dump and --ssa-report. On the SSA path the function's peephole pass
- * runs first (peephole_lift, which keeps symbol addends apart), since its compare and branch folds
- * need the frame code's LDL operands; a function that then stays on the old path starts again from
- * its code as generated. The step 3 passes run on every function the lifter accepts. On the SSA
- * path (--ssa) step 4 allocates its values (ssa_alloc.c) and lowers it again (ssa_lower.c), which
- * places the stack slots itself, so the stack-locals pass does not run on the result. A function
- * step 4 does not allocate or cannot lower stays on the old path, the normal --no-ssa lowering.
- * With --ssa-naive or --no-stack-locals every function takes step 2's lowering
- * (ssa_lower_naive.c) and the stack-locals pass instead. */
+ * prints the result for --ssa-dump and --ssa-report. The function's peephole pass runs first
+ * (peephole_lift, which keeps symbol addends apart), since its compare and branch folds need the
+ * frame code's LDL operands; a function that then stays on the old path starts again from its code
+ * as generated. The step 3 passes run on every function the lifter accepts. On the SSA path (--ssa)
+ * step 4 allocates its values (ssa_alloc.c) and lowers it again (ssa_lower.c), which places the
+ * stack slots itself, so the stack-locals pass does not run on the result. A function step 4 does
+ * not allocate or cannot lower stays on the old path, the normal --no-ssa lowering. With
+ * --ssa-naive or --no-stack-locals every function takes step 2's lowering (ssa_lower_naive.c) and
+ * the stack-locals pass instead. */
 
 /* The frame offsets of the function's word locals, which may become SSA variables. A record
  * result's pointer (ret_slot) is not a local, so it stays memory. */
@@ -154,15 +154,16 @@ static int lower_reported(Gen *g, SsaFunc *f, const char *name, int enter, int m
     return outcome == SSA_STEP4_LOWERED ? 1 : -1;
 }
 
-/* On the SSA path, keeps the function's code from index enter, sets *n to its length, and runs the
- * function's peephole pass for the lift (peephole_lift). Returns the kept code, or NULL when the
- * function cannot take step 4 and the pass does not run. */
+/* Keeps the function's code from index enter, sets *n to its length, and runs the function's
+ * peephole pass for the lift (peephole_lift), with or without --ssa, so that --ssa-dump and
+ * --ssa-report show what the SSA path lifts. Returns the kept code, or NULL when the function
+ * cannot take step 4 and the pass does not run. */
 static Insn *peephole_first(Gen *g, int enter, int *n)
 {
     Insn *kept;
 
     *n = g->im->count - enter;
-    if (!(g->ssa & CODEGEN_SSA) || !g->stack_locals || g->loop_stack != NULL) {
+    if (!g->stack_locals || g->loop_stack != NULL) {
         return NULL;
     }
     kept = malloc(sizeof *kept * (size_t)(*n > 0 ? *n : 1));

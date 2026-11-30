@@ -10,6 +10,9 @@
 // one relocated address, not one relocated address per word. A function the lifter refuses, such as
 // install (context), takes the old path from its code as generated, with that path's own peephole
 // pass, so its addends are joined as with --no-ssa and no stack-locals pass holds the address.
+// refused_values lifts, but has more values that need a home than ssa_alloc takes, so step 4
+// refuses it after the lift's peephole pass; it too takes the old path from its code as generated
+// and gets the --no-ssa code (its first lines are where the two passes in a row would differ).
 // ssa-asm-not: commutes PUT
 // ssa-asm-not: commutes SWAP
 // ssa-asm: flips GT
@@ -25,6 +28,7 @@
 // ssa-asm: stores_constant SWAP
 // ssa-asm-not: stores_constant PUT
 // ssa-asm-not: at_least XOR
+// ssa-not: at_least XOR
 // ssa-asm: at_least LIT 9
 // ssa-asm-not: at_most XOR
 // ssa-asm: at_most LIT 11
@@ -33,6 +37,7 @@
 // ssa-asm: install frame+52
 // ssa-asm-not: install PUT
 // ssa-refused: install context
+// ssa-same: refused_values
 
 struct node {
     int pad[29];
@@ -118,4 +123,32 @@ void install(void)
     frame[14] = 2;
     frame[15] = 3;
     __builtin_settvec(frame, handler);
+}
+
+int big[4200];
+
+#define S1(k) { int x = big[k]; big[(k) + 1] = x * x + x; }
+#define S4(k) S1(k) S1((k) + 2) S1((k) + 4) S1((k) + 6)
+#define S16(k) S4(k) S4((k) + 8) S4((k) + 16) S4((k) + 24)
+#define S64(k) S16(k) S16((k) + 32) S16((k) + 64) S16((k) + 96)
+#define S256(k) S64(k) S64((k) + 128) S64((k) + 256) S64((k) + 384)
+#define S1024(k) S256(k) S256((k) + 512) S256((k) + 1024) S256((k) + 1536)
+
+void *refused_values(void *dst, const void *src, unsigned n)
+{
+    unsigned char *d = dst;
+    const unsigned char *s = src;
+
+    if (d <= s || d >= s + n) {
+        return 0;
+    }
+    S1024(0)
+    S1024(2048)
+    S64(4096)
+    d += n;
+    s += n;
+    while (n-- > 0) {
+        *--d = *--s;
+    }
+    return dst;
 }

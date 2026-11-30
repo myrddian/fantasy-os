@@ -61,6 +61,7 @@ steps() {
     cmd 'run /BIN/TST/PATCHME'
     call crash_report
     call symbol_lookup "{\"address\":$top}"
+    call symbol_lookup "{\"address\":$patch}"
     call memory_write "{\"address\":$patch,\"values\":[$PATCHED]}"
     keys 'x'
     clocks "$STEP_CLOCKS"
@@ -125,11 +126,13 @@ jq -e -s '
 # 00004000 and ends below the kernel at 00C00000 or above, and the value it prints after the key is
 # the patched one.
 [ "$patch" -ge 16384 ] && [ "$patch" -lt 12582912 ] || fail "PATCHME's word $patch is outside the pool's low end"
-# PATCHME runs in BADPTR's freed block, so a lookup of the old top address now names PATCHME, but
-# the crash report still names BADPTR, as it was at the crash.
-result 8 ".name == \"PATCHME\" and .kind == \"Program\" and .target == $(value 2 '.target')"
+# BADPTR's block is free once it has crashed, so a lookup of its old top address no longer names it
+# (it names PATCHME, or nothing, wherever the loader put PATCHME), a lookup of the word PATCHME
+# shows names PATCHME, and the crash report still names BADPTR, as it was at the crash.
+result 8 '.name != "BADPTR"'
+result 9 '.name == "PATCHME" and .kind == "Program"'
 result 7 ".crash.backtrace[0].symbol == \"$symbol\" and .crash.pc_symbol == \"$(value 1 '.crash.pc_symbol')\""
-result 9 '.written == 1'
+result 10 '.written == 1'
 expect_lines 7 "PATCHME value 00001234 at $(printf '%08x' "$patch")" '/>' "PATCHME value 0000cafe" "exit 0"
 
 # With all 64 tasks live (FILL and its threads), task_list still fits under the reply cap.

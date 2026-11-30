@@ -4,9 +4,6 @@
 #include <kernel.h>
 
 volatile U32 value = 0x1234;
-// The same 2 KiB as BADPTR's pad (tests/kernel/programs/badptr.c), so PATCHME takes as many pages
-// as BADPTR and loads into the block BADPTR leaves.
-U8 patchme_pad[2048] = { 1 };
 
 "PATCHME value %08x at %08x\n", value, &value;
 GetChar;

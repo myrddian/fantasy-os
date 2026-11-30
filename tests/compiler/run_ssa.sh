@@ -4,7 +4,9 @@
 # `// ssa-not: FUNC TEXT` line needs it absent, and each `// ssa-refused: FUNC REASON` line needs
 # the report line `ssa: FUNC refused REASON`. Each `// ssa-asm: FUNC TEXT` line needs TEXT in the
 # --ssa -S code of FUNC, encoding widths aside, and each `// ssa-asm-not: FUNC TEXT` line needs it
-# absent, with or without them. No PICK, PUT or XCH of the --ssa code may reach past depth 62.
+# absent, with or without them. Each `// ssa-same: FUNC` line needs the --ssa code of FUNC to be
+# its --no-ssa code, label numbers and addresses aside: a function that stays on the old path.
+# No PICK, PUT or XCH of the --ssa code may reach past depth 62.
 # Each `// ssa-count: FUNC N TEXT` line needs exactly N lines with TEXT in the dump of FUNC, and
 # each `// ssa-report: FUNC TEXT` line a --ssa-report line of FUNC that ends with TEXT. The dump
 # of FUNC.opt is FUNC after the step 3 passes. Under --ssa no function may fall back from step 4
@@ -46,6 +48,26 @@ run_ssa_near() {
     else
         fail "$name" "--ssa code reaches past depth 62: $far"
     fi
+}
+
+# The -S code of function $1 in file $2 with label numbers and hexadecimal addresses left out.
+ssa_asm_plain() {
+    ssa_asm_raw "$1" "$2" | sed -E 's/__L[0-9]+/__L/g; s/0x[0-9A-F]+/0x/g'
+}
+
+# Checks the ssa-same: lines of file $1: the --ssa code in ssa.s32 against the --no-ssa code in
+# old.s32.
+run_ssa_same() {
+    directives ssa-same "$1" > "$scratch/want"
+    while read -r fn; do
+        ssa_asm_plain "$fn" "$scratch/ssa.s32" > "$scratch/same.ssa"
+        ssa_asm_plain "$fn" "$scratch/old.s32" > "$scratch/same.old"
+        if [ -s "$scratch/same.ssa" ] && cmp -s "$scratch/same.ssa" "$scratch/same.old"; then
+            passed=$((passed + 1))
+        else
+            fail "$name $fn" "--ssa code differs from --no-ssa code"
+        fi
+    done < "$scratch/want"
 }
 
 # Checks the ssa-asm: and ssa-asm-not: lines of file $1 against the --ssa code in ssa.s32.
@@ -132,6 +154,7 @@ run_ssa_file() {
     else
         passed=$((passed + 1))
         run_ssa_asm "$1"
+        run_ssa_same "$1"
         run_ssa_near
         run_ssa_step4 "$1"
     fi

@@ -826,7 +826,7 @@ LISP_ROBO = $(LISP_EXAMPLES)/robo-soccer
 ROBO_MAZE = $(LISP_EXAMPLES)/robo-maze
 RM_FLOOR_SCORES = $(addprefix $(LISP_DEMO_BUILD)/,RMCLOCK.MOD RMGLASS.MOD RMARC.MOD)
 RM_SCORES = $(RM_FLOOR_SCORES) $(LISP_DEMO_BUILD)/RMTITLE.MOD
-LISP_DEMO_OBJECTS = build/programs/RMSCORE build/programs/ROBOMAZE build/programs/MAZE build/programs/ROBOLISP
+LISP_DEMO_OBJECTS = build/programs/ROBOMAZE build/programs/MAZE build/programs/ROBOLISP
 LISP_DEMO_MODULES = $(addprefix $(LISP_DEMO_BUILD)/,MAZE.C32M VIEWS.C32M ROBO.C32M AV.C32M FACTORY.C32M EVOLVE.C32M)
 LISP_DEMO_SOURCE = $(addprefix $(LISP_DEMO_BUILD)/,MAZE.LSP VIEWS.LSP ROBO.LSP AV.LSP FACTORY.LSP EVOLVE.LSP)
 LISP_DEMO_COMMON = $(LISP_SOURCES) $(LISP_HEADERS) $(LISP_DEVICE_SOURCES) $(LISP_DEVICE_HEADERS) \
@@ -1079,19 +1079,9 @@ $(LISP_DEMO_BUILD)/EVOLVE.LSP: $(ROBO_MAZE)/evolve.lsp | $(LISP_DEMO_BUILD)
 $(LISP_DEMO_BUILD)/FACTORY.LSP: $(ROBO_MAZE)/game.lsp | $(LISP_DEMO_BUILD)
 	cp $< $@
 
-RM_PLAYER_SOURCES = $(wildcard $(ROBO_MAZE)/audio/*.c $(ROBO_MAZE)/bass*.c)
-
-build/system-objs/RMSCORE.o: $(RM_PLAYER_SOURCES) $(wildcard $(ROBO_MAZE)/audio/*.h $(ROBO_MAZE)/bass*.h) \
-                            $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
-	mkdir -p $(@D)
-	build/cons32cc --compile-all --isa=6 -c -I kernel/include -I $(ROBO_MAZE) -o $@ $(RM_PLAYER_SOURCES)
-
-build/programs/RMSCORE: build/system-objs/RMSCORE.o build/libsnd.o build/libc.o build/cons32-ld
-	mkdir -p $(@D)
-	build/cons32-ld --libc build/libc.o -o $@ $< build/libsnd.o
-
 build/programs/ROBOMAZE: $(LISP_DEMO_COMMON) $(wildcard $(ROBO_MAZE)/*.c $(ROBO_MAZE)/*.h) \
-                       $(ROBO_MAZE)/audio/score.h $(ROBO_MAZE)/art.py $(LISP_EXAMPLES)/maze-cute-assets.py compiler/runtime/print.c
+                       $(wildcard $(ROBO_MAZE)/audio/*.c $(ROBO_MAZE)/audio/*.h) $(ROBO_MAZE)/art.py \
+                       $(LISP_EXAMPLES)/maze-cute-assets.py compiler/runtime/print.c
 	mkdir -p $(@D)
 	sh $(LISP_EXAMPLES)/build-demo-runtime.sh factory $@.tmp && mv $@.tmp $@
 

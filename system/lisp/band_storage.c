@@ -119,6 +119,7 @@ static bool verify_file(const char *path, const BandBuffer *file)
 {
     uint8_t check[2048];
     for (uint32_t offset = 0; offset < file->size;) {
+        LISP_APPLICATION_POLL();
         uint32_t count = file->size - offset;
         if (count > sizeof check) {
             count = sizeof check;

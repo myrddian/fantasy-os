@@ -104,6 +104,7 @@ static void step(LispWorld *world, LispProcess *process)
 
 static void quantum(LispWorld *world, LispProcess *process, uint32_t index)
 {
+    LISP_APPLICATION_POLL();
     LispValue outer_specials = world->specials;
     const char *outer_error = world->error;
     uint32_t roots = lisp_root_mark(world);

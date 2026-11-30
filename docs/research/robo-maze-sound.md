@@ -1,6 +1,6 @@
 # Robo Maze sound on the CONS-32
 
-The score runs as an independent guest task, `RMSCORE`. It feeds one bus-unit
+The main game task owns the sound device and feeds one bus-unit
 sequencer channel with timed sample batches for all eight tracker lanes. A
 second channel schedules the acid and sub-bass parts on synth voices 6 and 7.
 The CPU interprets the tracker, prepares the lists and adjusts the shared filter.
@@ -8,7 +8,27 @@ The sequencer uses the CPU bus unit's physical transaction latch to stage the
 work. A prepared sample batch commits at the sound device on its mixer edge.
 [Bus and sound timing](../adr/0032-sequencer.md)
 
-## Measurements
+The title, board and source editor service playback in the foreground. The same
+task refills the sequencer during Lisp evaluation and save processing. The pilot
+takes its next turn as soon as its current decision completes.
+
+On a default seed 81 run, the in-game player completed 181 turns in 30 guest
+seconds, compared with 184 with the separate player. In eight seconds of
+autonomous play on Glass Relay, the greatest kick spacing error was 0.12 mixer
+frames. The greatest spacing error was 0.62 frames on the acid voice and
+1.58 frames (36 microseconds) on the sub-bass voice.
+
+The desktop can still underrun its host audio queue. In a standalone run from
+New Game, the audio queue emptied 133 times in 20.2 wall seconds while the bot
+and the hardware sequencer were both active. Sampling the
+host main thread found 1,162 of 1,247 samples inside the machine runner. The
+guest mixer capture and the desktop's real-time audio output measure different
+parts of playback. A direct run of the emulator core, with rendering and MCP
+disabled, took 3.49 wall seconds to advance four guest seconds on the paused
+board, and 4.93 wall seconds to advance four guest seconds with the bot driving.
+These wall timings are specific to the host and its load during the measurement.
+
+## Measurements with the former RMSCORE task
 
 Two otherwise identical guest images ran the same title, first floor, autonomous
 pilot and training session. The control image disabled the tracker and synth
@@ -35,7 +55,6 @@ An independent six-second tracker-only check compared the sequenced title
 samples with a reference mixer. The first tracker tick ran on the CPU, 316
 subsequent ticks committed in hardware, and all 264,600 stereo frames matched.
 The tracker planner shortens its look-ahead when its admission window gets tight
-and can rearm after a late service call. The independent score task keeps
-feeding it while the game runs the Lisp compiler or writes a save.
+and can rearm after a late service call.
 
 Run `make test-robo-maze-audio` to exercise the scores in the packaged game.

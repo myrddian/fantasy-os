@@ -93,6 +93,7 @@ static bool validate_code(const ModuleView *module, uint8_t *flags)
     uint32_t r = 0;
     bool bridge = false;
     while (pc < module->code_bytes) {
+        LISP_POLL_EVERY(pc, 255u);
         ModuleInstruction inst;
         if (!module_decode(module, pc, &inst) || (inst.opcode == MODULE_CALLI && !bridge)) {
             return false;
@@ -196,6 +197,7 @@ static bool validate_blocks(const ModuleView *module, uint8_t *flags)
         return false;
     }
     for (uint32_t i = 0; i < module->entry_count; i++) {
+        LISP_POLL_EVERY(i, 31u);
         uint32_t end = i + 1u == module->entry_count ? module->code_bytes
                         : module_word(module->entries + (i + 1u) * 4u);
         if ((end & 1u) != 0 || end <= first || end > module->code_bytes ||
@@ -244,6 +246,7 @@ bool module_code_load(const ModuleView *module, const LispValue *constants, Lisp
     uint32_t *entries = (uint32_t *)(raw + code_bytes);
     memcpy(raw, module->code, code_bytes);
     for (uint32_t i = 0; i < module->entry_count; i++) {
+        LISP_POLL_EVERY(i, 31u);
         entries[i] = code + module_word(module->entries + 4u * i);
     }
     for (uint32_t i = 0; i < module->reloc_count; i++) {

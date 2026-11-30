@@ -32,6 +32,7 @@ static void merge(LispWorld *world, LispValue *to, const LispValue *from,
     uint32_t right = middle;
     uint32_t end = width < count - right ? right + width : count;
     while (start < end) {
+        LISP_POLL_EVERY(start, 31u);
         if (right == end ||
             (left != middle && compare(world, from[left], from[right]) <= 0)) {
             to[start++] = from[left++];

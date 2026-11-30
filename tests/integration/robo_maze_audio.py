@@ -10,7 +10,7 @@ import tempfile
 from typing import NamedTuple
 
 from robo_maze import (
-    EDITOR, FLOOR, MODE, NOTICE, RUN, TRACK, Machine, edit, enter_slot, expect, glyphs, launch, pick_mode,
+    EDITOR, FLOOR, MODE, NOTICE, RUN, TICKS, TRACK, Machine, edit, enter_slot, expect, glyphs, launch, pick_mode,
     press_key, replace, tick,
 )
 
@@ -159,10 +159,12 @@ def drive(machine):
                      "  (setq *path* (cdr *path*)) (or action :wait)))")
     press_key(machine, RUN)
     expect(machine, FLOOR, "FLOOR  3", steps=160, clocks=10_000_000)
+    expect(machine, TRACK, "Arc Furnace")
+    before = glyphs(machine, TICKS)
+    hybrid(machine)
+    assert glyphs(machine, TICKS) != before
     machine.key(" ")
     expect(machine, MODE, "PAUSED")
-    expect(machine, TRACK, "Arc Furnace")
-    hybrid(machine)
 
 
 def check(machine):
@@ -181,7 +183,7 @@ def check(machine):
     stereo(machine)
     drive(machine)
     names = {task["name"] for task in machine.tool("task_list")["tasks"]}
-    assert {"ROBOMAZE", "RMSCORE"} <= names, names
+    assert "ROBOMAZE" in names and "RMSCORE" not in names, names
     busy_score(machine, "s", "Saving pilot")
     expect(machine, NOTICE, "Game saved", steps=250, clocks=10_000_000)
     busy_score(machine, "t", "Training pilots")

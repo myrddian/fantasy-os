@@ -1,6 +1,7 @@
 #include "editor.h"
 #include "editor-view.h"
 #include "lisp.h"
+#include "music.h"
 #include <kernel.h>
 #include <string.h>
 
@@ -204,6 +205,11 @@ int rm_editor_edit(const char *message)
             return RM_EDIT_CANCEL;
         }
         do {
+            while (!EventAvail()) {
+                rm_audio_service();
+                WaitFrame();
+            }
+            rm_audio_service();
             int32_t event = GetEvent();
             if (event < 0) {
                 return RM_EDIT_CANCEL;

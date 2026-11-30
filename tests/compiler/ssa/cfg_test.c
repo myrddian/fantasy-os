@@ -7,6 +7,7 @@ int lift_test(void);
 int vars_test(void);
 int memory_test(void);
 int sccp_test(void);
+int gvn_test(void);
 
 static int failures;
 
@@ -278,6 +279,7 @@ int main(void)
     failures += vars_test();
     failures += memory_test();
     failures += sccp_test();
+    failures += gvn_test();
     if (failures != 0) {
         fprintf(stderr, "ssa cfg: %d failures\n", failures);
         return 1;

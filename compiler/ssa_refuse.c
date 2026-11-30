@@ -27,8 +27,8 @@ static void put_count(Buffer *out, size_t n)
     }
 }
 
-/* " folded F branches B removed R" */
-static void put_passes(Buffer *out, int folded, int branches, int removed)
+/* " folded F branches B removed R reused L forwarded S" */
+static void put_passes(Buffer *out, int folded, int branches, int removed, int reused, int forwarded)
 {
     buf_puts(out, " folded ");
     put_count(out, (size_t)folded);
@@ -36,6 +36,34 @@ static void put_passes(Buffer *out, int folded, int branches, int removed)
     put_count(out, (size_t)branches);
     buf_puts(out, " removed ");
     put_count(out, (size_t)removed);
+    buf_puts(out, " reused ");
+    put_count(out, (size_t)reused);
+    buf_puts(out, " forwarded ");
+    put_count(out, (size_t)forwarded);
+}
+
+/* "ssa: NAME gvn-loop OBJECT" for each load whose value ssa_gvn brought around a back edge, with
+ * the symbol it reads, "frame" or "pointer" (docs/adr/0035-value-model.md, "Phase 2, loops"). */
+static void put_loop_loads(Buffer *out, const char *name, const SsaFunc *f)
+{
+    int i;
+
+    for (i = 0; i < f->nloop_loads; i++) {
+        const SsaOp *load = &f->ops[f->loop_loads[i]];
+
+        buf_puts(out, "ssa: ");
+        buf_puts(out, name);
+        buf_puts(out, " gvn-loop ");
+        if (load->base == SSA_BASE_SYMBOL && f->im->syms[load->base_ref].name != NULL) {
+            buf_puts(out, f->im->syms[load->base_ref].name);
+        } else if (load->base == SSA_BASE_SYMBOL) {
+            buf_puts(out, "__L");
+            put_count(out, (size_t)load->base_ref);
+        } else {
+            buf_puts(out, load->base == SSA_BASE_FRAME ? "frame" : "pointer");
+        }
+        buf_putc(out, '\n');
+    }
 }
 
 void ssa_report_function(SsaReport *r, const char *name, SsaRefusal why, const SsaFunc *f,
@@ -48,14 +76,18 @@ void ssa_report_function(SsaReport *r, const char *name, SsaRefusal why, const S
         r->folded += f->folded;
         r->branches += f->branches;
         r->removed += f->removed;
+        r->reused += f->reused;
+        r->forwarded += f->forwarded;
         buf_puts(out, " lifted arena ");
         put_count(out, arena_used(&f->arena));
-        put_passes(out, f->folded, f->branches, f->removed);
-    } else {
-        r->refused[why]++;
-        buf_puts(out, " refused ");
-        buf_puts(out, ssa_refusal_name(why));
+        put_passes(out, f->folded, f->branches, f->removed, f->reused, f->forwarded);
+        buf_putc(out, '\n');
+        put_loop_loads(out, name, f);
+        return;
     }
+    r->refused[why]++;
+    buf_puts(out, " refused ");
+    buf_puts(out, ssa_refusal_name(why));
     buf_putc(out, '\n');
 }
 
@@ -83,6 +115,6 @@ void ssa_report_total(const SsaReport *r, Buffer *out)
         }
     }
     buf_putc(out, ')');
-    put_passes(out, r->folded, r->branches, r->removed);
+    put_passes(out, r->folded, r->branches, r->removed, r->reused, r->forwarded);
     buf_putc(out, '\n');
 }

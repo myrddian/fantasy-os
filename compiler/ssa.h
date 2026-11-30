@@ -118,6 +118,11 @@ typedef struct SsaFunc {
     int folded;   /* values ssa_sccp made constants */
     int branches; /* branches on a constant ssa_sccp settled */
     int removed;  /* operations and parameters ssa_dce removed */
+    int reused;    /* tracked loads ssa_gvn found redundant with a dominating load */
+    int forwarded; /* tracked loads ssa_gvn gave a dominating store's value */
+    int *loop_loads; /* the loads of those whose value comes around a back edge, for the report */
+    int nloop_loads;
+    int loop_loads_cap;
 } SsaFunc;
 
 /* Why a function stays on the old path (step 2, "Refusals"). */
@@ -223,6 +228,11 @@ int ssa_fold_arity(int code);
  * Loads, stores, calls, divisions and every operation on the memory chain stay. */
 int ssa_sccp(SsaFunc *f);
 int ssa_dce(SsaFunc *f);
+/* ssa_gvn.c: global value numbering over the dominator tree. A pure operation, a division with the
+ * same operands, or a tracked load of the same address and memory state as a dominating one is
+ * that value and goes. A tracked load whose bytes a dominating tracked store to a known symbol or
+ * frame range wrote, with nothing between that clobbers them, takes the stored value. */
+int ssa_gvn(SsaFunc *f);
 
 /* ssa_dump.c: the text form of a lifted function, for --ssa-dump and the tests. */
 void ssa_dump(const SsaFunc *f, const char *name, Buffer *out);
@@ -234,16 +244,19 @@ typedef struct SsaReport {
     int folded;   /* the step 3 counts of SsaFunc, over every lifted function */
     int branches;
     int removed;
+    int reused;
+    int forwarded;
 } SsaReport;
 
 const char *ssa_refusal_name(SsaRefusal r);
 /* Counts one function f and prints its line to out: "ssa: NAME refused REASON", or
- * "ssa: NAME lifted arena BYTES folded F branches B removed R" with the peak bytes of its arena
- * and the counts of the step 3 passes. */
+ * "ssa: NAME lifted arena BYTES folded F branches B removed R reused L forwarded S" with the peak
+ * bytes of its arena and the counts of the step 3 passes, then "ssa: NAME gvn-loop OBJECT" for
+ * each load whose value ssa_gvn brought around a back edge. */
 void ssa_report_function(SsaReport *r, const char *name, SsaRefusal why, const SsaFunc *f,
                          Buffer *out);
-/* "ssa: lifted N refused M (REASON K ...) folded F branches B removed R", with each reason that
- * refused a function. */
+/* "ssa: lifted N refused M (REASON K ...) folded F branches B removed R reused L forwarded S",
+ * with each reason that refused a function. */
 void ssa_report_total(const SsaReport *r, Buffer *out);
 
 #endif

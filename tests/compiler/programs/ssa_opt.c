@@ -1,13 +1,14 @@
-// expect: 0xBEA321A1
+// expect: 0xB7E85B40
 // The SSA passes against host cc (docs/superpowers/specs/2026-11-30-compiler-ssa-design.md, step
 // 3). Each function meets one constant on both paths of a branch, so under --ssa constant
 // propagation folds it at compile time while the old path computes it at run time; both must give
 // the value host cc gives, which each check's want records (printed by host cc from these
 // functions). The three checks of empty_if and empty_if_last (a branch on a constant to the next
-// block) need no host cc. The last five checks are undefined in C, so their wants come from
-// native-v2 instead: a shift takes bits 4:0 of its count, INT_MIN / -1 is INT_MIN and INT_MIN % -1
-// is 0.
-// There are 39 checks, all matching: (31^39 - 1) / 30 mod 2^32 = 0xBEA321A1 (check.h).
+// block) need no host cc. The five checks from shl_wide to mod_min are undefined in C, so their
+// wants come from native-v2 instead: a shift takes bits 4:0 of its count, INT_MIN / -1 is INT_MIN
+// and INT_MIN % -1 is 0. The thirteen checks after them test value numbering and store-to-load
+// forwarding, with wants from host cc.
+// There are 52 checks, all matching: (31^52 - 1) / 30 mod 2^32 = 0xB7E85B40 (check.h).
 #include "check.h"
 
 int one = 1;
@@ -149,6 +150,130 @@ BIN(int, sar_wide, -256, >>, 36)
 BIN(int, div_min, -2147483647 - 1, /, -1)
 BIN(int, mod_min, -2147483647 - 1, %, -1)
 
+/* Value numbering and forwarding: a load that a dominating one makes redundant gives the same
+ * value, and one that a store through an aliasing pointer, a call, a clobbering arm, a loop store
+ * or a narrower store may have changed is read again. */
+int gv;
+int gh;
+int garr[4] = { 0, 7, 0, 0 };
+
+static int queue_first(int i)
+{
+    if (garr[i])
+        return garr[i];
+    return -1;
+}
+
+static int forward_store(int c)
+{
+    gv = c + 5;
+    gh = 1;
+    return gv;
+}
+
+/* p is &gv: the second read of gv must see the store. */
+static int pointer_alias(int *p)
+{
+    int x = gv;
+
+    *p = x + 1;
+    return x * 16 + gv;
+}
+
+static void bump(void)
+{
+    gv += 3;
+}
+
+static int call_reload(void)
+{
+    int x = gv;
+
+    bump();
+    return x * 16 + gv;
+}
+
+static int join_reuse(int c)
+{
+    int x = gv;
+
+    if (c)
+        gh = 1;
+    else
+        gh = 2;
+    return x + gv;
+}
+
+static int join_clobbered(int c)
+{
+    int x = gv;
+
+    if (c)
+        gv = 9;
+    else
+        gh = 2;
+    return x * 16 + gv;
+}
+
+static int loop_reuse(int n)
+{
+    int x = gv;
+    int i;
+
+    for (i = 0; i < n; i++) {
+        x += gv;
+        gh = i;
+    }
+    return x;
+}
+
+static int loop_reload(int n)
+{
+    int x = gv;
+    int i;
+
+    for (i = 0; i < n; i++) {
+        x += gv;
+        gv = i + 10;
+    }
+    return x;
+}
+
+/* A byte store into the word just stored: the load must not take the stored word. */
+static int byte_store(int c)
+{
+    unsigned char *b = (unsigned char *)&gv;
+
+    gv = 0x11223344 + c;
+    b[0] = 0x55;
+    return gv;
+}
+
+static void gvn_checks(void)
+{
+    check((unsigned)queue_first(one), 7u);
+    check((unsigned)queue_first(0), 0xFFFFFFFFu);
+    check((unsigned)forward_store(one), 6u);
+    check((unsigned)gv, 6u);
+    gv = 5;
+    check((unsigned)pointer_alias(&gv), 0x56u);
+    gv = 5;
+    check((unsigned)pointer_alias(&gh), 0x55u);
+    gv = 5;
+    check((unsigned)call_reload(), 0x58u);
+    gv = 5;
+    check((unsigned)join_reuse(one), 10u);
+    gv = 5;
+    check((unsigned)join_clobbered(one), 0x59u);
+    gv = 5;
+    check((unsigned)join_clobbered(0), 0x55u);
+    gv = 5;
+    check((unsigned)loop_reuse(3), 20u);
+    gv = 5;
+    check((unsigned)loop_reload(3), 31u);
+    check((unsigned)byte_store(one), 0x11223355u);
+}
+
 int main(void)
 {
     check((unsigned)add_wrap(one), 0x00000001u);
@@ -191,5 +316,6 @@ int main(void)
     check((unsigned)sar_wide(one), 0xFFFFFFF0u);
     check((unsigned)div_min(one), 0x80000000u);
     check((unsigned)mod_min(one), 0u);
+    gvn_checks();
     return (int)check_result();
 }

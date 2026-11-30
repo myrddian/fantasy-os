@@ -4,7 +4,9 @@
 # `// ssa-not: FUNC TEXT` line needs it absent, and each `// ssa-refused: FUNC REASON` line needs
 # the report line `ssa: FUNC refused REASON`. Each `// ssa-asm: FUNC TEXT` line needs TEXT in the
 # --ssa -S code of FUNC, encoding widths aside, and each `// ssa-asm-not: FUNC TEXT` line needs it
-# absent. The dump of FUNC.opt is FUNC after the step 3 passes. The dump and the report leave
+# absent. Each `// ssa-count: FUNC N TEXT` line needs exactly N lines with TEXT in the dump of FUNC,
+# and each `// ssa-report: FUNC TEXT` line a --ssa-report line of FUNC that ends with TEXT. The
+# dump of FUNC.opt is FUNC after the step 3 passes. The dump and the report leave
 # the assembly as it is without them, and --ssa must give other code than --no-ssa.
 # run_ssa_programs repeats every program of programs/ with --ssa (run_programs.sh): the same
 # result, balanced stacks and screen, and -S output that cons32-native reassembles to the same
@@ -45,6 +47,31 @@ run_ssa_asm() {
             fail "$name $fn" "--ssa code has '$text'"
         else
             passed=$((passed + 1))
+        fi
+    done < "$scratch/want"
+}
+
+# Checks the ssa-count: lines of file $1 against ssa.txt and its ssa-report: lines against
+# report.txt.
+run_ssa_counts() {
+    directives ssa-count "$1" > "$scratch/want"
+    while read -r fn count text; do
+        got=$(ssa_section "$fn" "$scratch/ssa.txt" | grep -Fc -- "$text")
+        if [ "$got" -eq "$count" ]; then
+            passed=$((passed + 1))
+        else
+            fail "$name $fn" "--ssa-dump has $got lines with '$text', not $count"
+        fi
+    done < "$scratch/want"
+    directives ssa-report "$1" > "$scratch/want"
+    while read -r fn text; do
+        if awk -v head="ssa: $fn " -v tail="$text" '
+            index($0, head) == 1 && length($0) >= length(tail) &&
+                substr($0, length($0) - length(tail) + 1) == tail { found = 1 }
+            END { exit !found }' "$scratch/report.txt"; then
+            passed=$((passed + 1))
+        else
+            fail "$name $fn" "--ssa-report has no line of $fn ending '$text'"
         fi
     done < "$scratch/want"
 }
@@ -94,6 +121,7 @@ run_ssa_file() {
             passed=$((passed + 1))
         fi
     done < "$scratch/want"
+    run_ssa_counts "$1"
     directives ssa-refused "$1" > "$scratch/want"
     while read -r fn reason; do
         if grep -Fqx -- "ssa: $fn refused $reason" "$scratch/report.txt"; then

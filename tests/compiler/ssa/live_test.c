@@ -174,8 +174,99 @@ static void loop(void)
     CHECK(!ssa_live_in(&f, 1, sum) && ssa_live_out(&f, 1, sum) && ssa_live_in(&f, 2, sum));
     CHECK(ssa_live_out(&f, 2, sum) && ssa_live_in(&f, 3, sum) && !ssa_live_out(&f, 3, sum));
     CHECK(f.live->start[n] == f.live->pos[0] && f.live->end[n] == exit_pos(&f, 2));
-    CHECK(f.live->uses[n] == 1 && f.live->weight[n] == 8 && f.live->span[n] == 8);
+    CHECK(f.live->uses[n] == 1 && f.live->weight[n] == 8);
     CHECK(f.live->uses[sum] == 2 && f.live->weight[sum] == 9);
+    ssa_func_free(&f);
+    image_free(&im);
+}
+
+/* From n:  w = g; v = 5; if (h) { k = w; v = 6; } return v;  laid out as b, s2, s:
+ *   DROP; LIT g; LOAD; STL -4; LIT 5; STL -8; LIT h; LOAD; JZ s;
+ *   s2: LDL -4; LIT k; STORE; LIT 6; STL -8;  s: LDL -8; RET
+ * Block 0 writes v's parameter in s at its end, where w is still live into s2, so their ranges
+ * must overlap although w's last use comes before s in the layout. */
+static void copy_gap(void)
+{
+    Image im;
+    SsaFunc f;
+    int g;
+    int h;
+    int k;
+    int join;
+    int w;
+    int v;
+
+    image_init(&im);
+    g = image_new_id(&im);
+    h = image_new_id(&im);
+    k = image_new_id(&im);
+    join = image_new_id(&im);
+    emit_op(&im, OP_DROP);
+    emit_ref(&im, OP_LIT, g, 0);
+    im.code[emit_op(&im, OP_LOAD)].access = ACCESS_TRACKED;
+    emit_imm(&im, OP_STL, (uint32_t)-4);
+    emit_imm(&im, OP_LIT, 5);
+    emit_imm(&im, OP_STL, (uint32_t)-8);
+    emit_ref(&im, OP_LIT, h, 0);
+    im.code[emit_op(&im, OP_LOAD)].access = ACCESS_TRACKED;
+    emit_ref(&im, OP_JZ, join, 0);
+    emit_imm(&im, OP_LDL, (uint32_t)-4);
+    emit_ref(&im, OP_LIT, k, 0);
+    im.code[emit_op(&im, OP_STORE)].access = ACCESS_TRACKED;
+    emit_imm(&im, OP_LIT, 6);
+    emit_imm(&im, OP_STL, (uint32_t)-8);
+    emit_label(&im, join);
+    emit_imm(&im, OP_LDL, (uint32_t)-8);
+    emit_op(&im, OP_RET);
+    CHECK(lift(&f, &im, 1) == SSA_OK);
+    CHECK(f.nblocks == 3);
+    w = find_in(&f, 0, OP_LOAD);
+    v = var_param(&f, 2, -8);
+    CHECK(w >= 0 && v >= 0);
+    CHECK(ssa_live_out(&f, 0, w) && ssa_live_in(&f, 1, w) && !ssa_live_in(&f, 2, w));
+    CHECK(f.live->end[w] < f.live->pos[2]);
+    CHECK(f.live->start[v] <= f.live->end[w] && f.live->start[w] <= f.live->end[v]);
+    CHECK(f.live->start[v] == f.live->pos[0] + f.blocks[0].nops);
+    ssa_func_free(&f);
+    image_free(&im);
+}
+
+/* DROP; LIT h; LOAD; JZ two; LIT 7; JMP next; two: LIT g; LOAD; LIT h; LOAD; JZ next; next: RET
+ * Both edges of the second JZ reach next: the load it passes to next's parameter is one use. */
+static void double_edge(void)
+{
+    Image im;
+    SsaFunc f;
+    int g;
+    int h;
+    int two;
+    int next;
+    int load;
+
+    image_init(&im);
+    g = image_new_id(&im);
+    h = image_new_id(&im);
+    two = image_new_id(&im);
+    next = image_new_id(&im);
+    emit_op(&im, OP_DROP);
+    emit_ref(&im, OP_LIT, h, 0);
+    im.code[emit_op(&im, OP_LOAD)].access = ACCESS_TRACKED;
+    emit_ref(&im, OP_JZ, two, 0);
+    emit_imm(&im, OP_LIT, 7);
+    emit_ref(&im, OP_JMP, next, 0);
+    emit_label(&im, two);
+    emit_ref(&im, OP_LIT, g, 0);
+    im.code[emit_op(&im, OP_LOAD)].access = ACCESS_TRACKED;
+    emit_ref(&im, OP_LIT, h, 0);
+    im.code[emit_op(&im, OP_LOAD)].access = ACCESS_TRACKED;
+    emit_ref(&im, OP_JZ, next, 0);
+    emit_label(&im, next);
+    emit_op(&im, OP_RET);
+    CHECK(lift(&f, &im, 1) == SSA_OK);
+    CHECK(f.nblocks == 4 && f.blocks[2].nsuccs == 1 && f.blocks[3].nparams == 1);
+    load = find_in(&f, 2, OP_LOAD);
+    CHECK(load >= 0 && f.live->uses[load] == 1 && f.live->weight[load] == 1);
+    CHECK(ssa_live_out(&f, 2, load) && !ssa_live_in(&f, 3, load));
     ssa_func_free(&f);
     image_free(&im);
 }
@@ -202,6 +293,8 @@ int live_test(void)
 {
     diamond();
     loop();
+    copy_gap();
+    double_edge();
     block_weights();
     return failures;
 }

@@ -55,14 +55,12 @@ static void alloc_live(SsaFunc *f)
     lv->end = arena_alloc(&f->arena, sizeof *lv->end * n);
     lv->uses = arena_alloc(&f->arena, sizeof *lv->uses * n);
     lv->weight = arena_alloc(&f->arena, sizeof *lv->weight * n);
-    lv->span = arena_alloc(&f->arena, sizeof *lv->span * n);
     lv->temp = arena_alloc(&f->arena, n);
     for (i = 0; i < f->nops; i++) {
         lv->start[i] = -1;
         lv->end[i] = -1;
         lv->uses[i] = 0;
         lv->weight[i] = 0;
-        lv->span[i] = 0;
         lv->temp[i] = 0;
     }
     f->live = lv;
@@ -83,13 +81,11 @@ static void define(SsaFunc *f, SsaLive *lv)
             for (i = 0; i < block->nparams; i++) {
                 if (is_value(f, block->params[i])) {
                     lv->start[block->params[i]] = lv->end[block->params[i]] = at;
-                    lv->span[block->params[i]] = ssa_block_weight(f, b);
                 }
             }
             for (i = 0; i < block->nops; i++) {
                 if (is_value(f, block->ops[i])) {
                     lv->start[block->ops[i]] = lv->end[block->ops[i]] = at + 1 + i;
-                    lv->span[block->ops[i]] = ssa_block_weight(f, b);
                 }
             }
         }
@@ -214,16 +210,44 @@ static void widen(SsaFunc *f)
         const uint32_t *in = lv->in + (size_t)b * (size_t)lv->words;
         const uint32_t *out = lv->out + (size_t)b * (size_t)lv->words;
         int exit = lv->pos[b] + f->blocks[b].nops + 1;
-        uint32_t w = ssa_block_weight(f, b);
 
         for (v = 0; v < f->nops; v++) {
             if (has(in, v)) {
                 lv->start[v] = lv->pos[b] < lv->start[v] ? lv->pos[b] : lv->start[v];
                 lv->end[v] = lv->pos[b] > lv->end[v] ? lv->pos[b] : lv->end[v];
-                lv->span[v] = w > lv->span[v] ? w : lv->span[v];
             }
             if (has(out, v)) {
                 lv->end[v] = exit > lv->end[v] ? exit : lv->end[v];
+            }
+        }
+    }
+}
+
+/* A block parameter's home is written in each predecessor, by the parallel copy at its end (ssa.h,
+ * SsaLive), so its range also covers each predecessor from its last operation through its exit:
+ * it then overlaps every value that predecessor still uses there or passes on, whatever the
+ * layout order of the blocks. */
+static void cover_copies(SsaFunc *f)
+{
+    SsaLive *lv = f->live;
+    int k;
+    int i;
+    int j;
+
+    for (k = 0; k < f->nrpo; k++) {
+        const SsaBlock *block = &f->blocks[f->rpo[k]];
+
+        for (i = 0; i < block->nparams; i++) {
+            int p = block->params[i];
+
+            for (j = 0; j < block->npreds && is_value(f, p); j++) {
+                int b = block->preds[j];
+                int last = lv->pos[b] + f->blocks[b].nops;
+
+                if (f->rpo_index[b] >= 0) {
+                    lv->start[p] = last < lv->start[p] ? last : lv->start[p];
+                    lv->end[p] = last + 1 > lv->end[p] ? last + 1 : lv->end[p];
+                }
             }
         }
     }
@@ -250,6 +274,7 @@ void ssa_live_compute(SsaFunc *f)
         }
     }
     widen(f);
+    cover_copies(f);
 }
 
 int ssa_live_in(const SsaFunc *f, int b, int v)

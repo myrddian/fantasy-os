@@ -56,7 +56,7 @@ static int32_t times(int32_t clocks, uint32_t weight)
  * value holds is spilled and refilled: its share of guide_depth_charge (the phase 1 guides'
  * measured SPILL_CLOCKS), at the weight of the block where the stack is deepest. The frame is the
  * last resort. */
-SsaHome ssa_cost_choose(const SsaFunc *f, int value, int depth_here, int deep_block)
+SsaHome ssa_cost_choose(const SsaFunc *f, int value, int reach, int depth, int deep_block)
 {
     const SsaLive *lv = f->live;
     const SsaOp *op = &f->ops[value];
@@ -70,13 +70,13 @@ SsaHome ssa_cost_choose(const SsaFunc *f, int value, int depth_here, int deep_bl
     if (lv->uses[value] == 0 || lv->temp[value]) {
         return SSA_HOME_TEMP;
     }
-    if (depth_here > STACK_LOCALS_NEAR) {
+    if (reach > STACK_LOCALS_NEAR) {
         return SSA_HOME_FRAME;
     }
     saving = times(cost_ldl - cost_pick, lv->weight[value]) + times(cost_stl - cost_pick, made) -
              (ssa_cost_lit_short + cost_drop);
-    charge = guide_depth_charge(VALUE_ENTRY_DEPTH, depth_here, 1) -
-             guide_depth_charge(VALUE_ENTRY_DEPTH, depth_here, 0);
+    charge = guide_depth_charge(VALUE_ENTRY_DEPTH, depth, 1) -
+             guide_depth_charge(VALUE_ENTRY_DEPTH, depth, 0);
     charge = times(charge, ssa_block_weight(f, deep_block));
     return charge > saving ? SSA_HOME_FRAME : SSA_HOME_SLOT;
 }

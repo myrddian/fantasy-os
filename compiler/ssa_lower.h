@@ -48,4 +48,109 @@ void ssa_lower_bind_labels(SsaFunc *f, Image *im);
 /* The position in block b of the last operation whose value b passes to a successor, or -1. */
 int ssa_lower_last_passed(SsaLower *lo, int b);
 
+/* Step 4 (docs/superpowers/specs/2026-11-30-compiler-ssa-design.md, "Step 4: stack allocation").
+ * The function's own part of the data stack holds, bottom-up, nslots slot positions and then the
+ * temporaries of the instruction at hand. The first arg_words positions are the words the caller
+ * pushed (docs/adr/0034-stack-resident-locals.md), the rest are opened with LIT 0 at entry and
+ * dropped at each return, which first PUTs the result over position 0. Block boundaries hold no
+ * temporaries: a word that crosses one is a block parameter with a home, written by the parallel
+ * copy at each predecessor's exit (ssa_edges.c). A slot at position p is PICK or PUT n with
+ * n = nslots - 1 - p + t under t temporaries (a PUT's or XCH's top word counted), at most
+ * STACK_LOCALS_NEAR. */
+typedef struct SsaAlloc {
+    char *home;      /* per value: its SsaHome; SSA_HOME_TEMP for an unused value or none */
+    int *where;      /* per value: a SLOT's position or a FRAME value's word below the frame, else -1 */
+    int nslots;      /* the positions, at least the argument words, at most STACK_LOCALS_MAX */
+    int nframe;      /* the frame words of the FRAME values, which share them as slots do */
+    int *temps;      /* per operation: the temporaries on the stack before its operands load */
+    int *exit_temps; /* per block: the temporaries on the stack at its exit copy */
+    char *split;     /* per block ending in JZ: SSA_SPLIT_TARGET, SSA_SPLIT_NEXT or both */
+} SsaAlloc;
+
+/* A JZ block's exit copy cannot write the parameters of one successor when one of them is still
+ * live into the other successor or read by the JZ: a bottom-tested loop whose exit reads the old
+ * value, for example. That successor's copy then leaves the exit copy: the fall-through's goes
+ * just after the JZ, and the target's into a stub after the function that jumps on to the target,
+ * which the JZ reaches instead (the edge is split). Such a split of a JMPI's edge is refused. */
+enum { SSA_SPLIT_TARGET = 1, SSA_SPLIT_NEXT = 2 };
+/* ssa_edges.c: the successor block that block b's JZ jumps to; 1 when block b's copy into its
+ * successor s is split off its exit copy; and ssa_edges_split, which sets a->split[b] and returns
+ * 0 for a JMPI whose copy would need a split. */
+int ssa_edges_target(const SsaFunc *f, int b);
+int ssa_edges_is_split(const SsaFunc *f, const SsaAlloc *a, int b, int s);
+int ssa_edges_split(const SsaFunc *f, SsaAlloc *a, int b);
+
+/* ssa_alloc.c: chooses each value's home with ssa_cost_choose and gives the slots and frame words,
+ * sharing one between values that do not interfere (ssa_interfere.c). Values that do not fit the
+ * STACK_LOCALS_MAX positions or the near depth go to the frame. Needs ssa_live_compute. Sets
+ * f->alloc and returns nslots, or -1, leaving f->alloc NULL, for a function it does not allocate:
+ * more argument words than STACK_LOCALS_MAX, or more values than SSA_ALLOC_VALUES_MAX. */
+int ssa_alloc(SsaFunc *f);
+/* The index of the operation of block b before which the exit copy goes: its branch (JMP, JZ or
+ * JMPI), or nops when it has none. */
+int ssa_alloc_copy_at(const SsaFunc *f, int b);
+
+#define SSA_ALLOC_VALUES_MAX 2048
+
+/* ssa_interfere.c: the values that need a home, their interference and their copy partners. */
+typedef struct SsaGraph {
+    int *index;      /* per value: its candidate index, or -1 */
+    int *value;      /* per candidate: the value */
+    int n;
+    int words;       /* the 32-bit words of each row of bits */
+    uint32_t *bits;  /* n rows: the candidates that interfere with each */
+    int *pair;       /* copy partners, two candidates per pair: a parameter and a value passed to it */
+    int npairs;
+    int *reach;      /* per value: the most temporaries above it at any PICK, PUT or XCH of it */
+    int *peak;       /* per operation: the most temporaries on the stack while it runs */
+    int *tmax;       /* per candidate: the most temporaries at any point of its range */
+    int *deep;       /* per candidate: the block of that point */
+} SsaGraph;
+
+/* Builds the candidates, the interference, the partners, tmax and deep of g from the dry run in a
+ * and g's peaks. Sets g->n to -1 when there are more than SSA_ALLOC_VALUES_MAX candidates. */
+void ssa_interfere(SsaFunc *f, const SsaAlloc *a, SsaGraph *g);
+int ssa_interferes(const SsaGraph *g, int a, int b);
+
+/* ssa_lower.c: step 4's lowering, from f->alloc. Writes the function's new instructions in place of
+ * its range [begin, end) of im: PICK, DUP and OVER read a slot, PUT writes one, LDL and STL reach a
+ * FRAME value, and a constant's LIT is written again at each use. ENTER and LEAVE stay only for a
+ * FRAME value or a frame access that stays memory. Returns nslots, or -1 with im unchanged when the
+ * function does not start with ENTER, has a LEAVE that no RET follows, or would reach a slot past
+ * STACK_LOCALS_NEAR; new labels may then have symbol ids, but none is in the image. */
+int ssa_lower(SsaFunc *f, Image *im);
+
+/* The state of the lowering, shared with the edge copies. */
+typedef struct SsaEmit {
+    SsaFunc *f;
+    const SsaAlloc *a;
+    Insn *out;
+    int n;
+    int t;          /* the temporaries on the stack */
+    uint32_t frame; /* the frame bytes of the function's ENTER, below which FRAME values lie */
+    int far;        /* set when an access would pass STACK_LOCALS_NEAR, or reach no home */
+} SsaEmit;
+
+/* ssa_emit.c. ssa_emit appends a new instruction with no reference and no access class. */
+Insn *ssa_emit(SsaEmit *e, Op op, uint32_t imm);
+/* The instruction of op: the one it was lifted from, or one made from its fields when a pass made
+ * the operation (a folded LIT, a JZ settled into a JMP). */
+Insn ssa_emit_insn(const SsaFunc *f, const SsaOp *op);
+/* The n of a PICK, PUT or XCH of slot position pos under the temporaries on the stack; one past
+ * STACK_LOCALS_NEAR sets far. ssa_emit_pick pushes the word at pos: DUP, OVER or PICK. */
+uint32_t ssa_emit_depth(SsaEmit *e, int pos);
+void ssa_emit_pick(SsaEmit *e, int pos);
+/* Pushes the value v from its home, a constant's LIT or 0 for no value. */
+void ssa_emit_load(SsaEmit *e, int v);
+/* Pops the top word into the home of v. */
+void ssa_emit_store(SsaEmit *e, int v);
+/* Swaps the top word with the home of v. */
+void ssa_emit_exchange(SsaEmit *e, int v);
+/* 1 when values a and b have the same SLOT or FRAME word. */
+int ssa_emit_same_home(const SsaEmit *e, int a, int b);
+
+/* ssa_edges.c: the parallel copy of block b into the parameters of its successor only, or with
+ * only -1 into those of every successor whose copy is not split off: its exit copy. */
+void ssa_edges_copy(SsaEmit *e, int b, int only);
+
 #endif

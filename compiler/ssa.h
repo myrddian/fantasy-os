@@ -133,6 +133,7 @@ typedef struct SsaFunc {
     SsaLoadList loop_loads; /* the loads of those whose value comes around a back edge */
     SsaLoadList licm_loads; /* the loads ssa_licm moved out of a loop */
     struct SsaLive *live;   /* set by ssa_live_compute */
+    struct SsaAlloc *alloc; /* set by ssa_alloc (ssa_lower.h) */
 } SsaFunc;
 
 /* Why a function stays on the old path (step 2, "Refusals"). */
@@ -275,10 +276,11 @@ void ssa_load_list_add(SsaFunc *f, SsaLoadList *list, int load);
  * parameter is used at the predecessor's exit, as a phi's operand is. Positions number the blocks
  * in their layout (index) order: block b's parameters are defined at pos[b], its operations follow
  * at pos[b] + 1 on, and pos[b] + nops + 1 is its exit, where it passes values to its successors.
- * A block parameter's home is written in each predecessor by one parallel copy placed at its end,
- * just before its last operation (the branch, which may still read values): the lowering must put
- * the copies there, not earlier, and a parameter's range covers each predecessor's last operation
- * and exit for it, so no value live there shares the parameter's slot. */
+ * A block parameter's home is written in each predecessor by one parallel copy at its exit: after
+ * its last operation that is not a branch, and before its branch (JMP, JZ or JMPI) if it has one,
+ * which may still read values. The lowering (ssa_edges.c) puts the copies there, not earlier, and
+ * a parameter's range covers each predecessor from its last operation through its exit, so no
+ * value live there shares the parameter's slot. */
 typedef struct SsaLive {
     int words;        /* the 32-bit words of each block's set */
     uint32_t *in;     /* per block, words apart: the values live on entry, its parameters not */
@@ -314,11 +316,12 @@ typedef enum SsaHome {
     SSA_HOME_FRAME   /* a frame word, LDL and STL: the last resort */
 } SsaHome;
 
-/* The home of value, which ssa_live_compute has seen. depth_here is how many of the function's own
- * words lie above the value at its deepest access in its range (a PUT's stored word counted): the
- * n of the PICK or PUT that would reach it. deep_block is the block where that deepest point is,
- * whose weight scales the spill charge of holding one more word there. */
-SsaHome ssa_cost_choose(const SsaFunc *f, int value, int depth_here, int deep_block);
+/* The home of value, which ssa_live_compute has seen. reach is the n of the PICK, PUT or XCH that
+ * reaches the value at its deepest access (a PUT's stored word counted): past STACK_LOCALS_NEAR it
+ * goes to the frame. depth is the function's total own stack depth, its other slots and its
+ * temporaries, at the deepest point of the value's range, and deep_block the block of that point,
+ * whose weight scales the spill charge of holding the value's one word there. */
+SsaHome ssa_cost_choose(const SsaFunc *f, int value, int reach, int depth, int deep_block);
 
 /* ssa_dump.c: the text form of a lifted function, for --ssa-dump and the tests. */
 void ssa_dump(const SsaFunc *f, const char *name, Buffer *out);

@@ -11,6 +11,8 @@ int gvn_test(void);
 int licm_test(void);
 int live_test(void);
 int cost_test(void);
+int alloc_test(void);
+int edges_test(void);
 
 static int failures;
 
@@ -325,6 +327,8 @@ int main(void)
     failures += licm_test();
     failures += live_test();
     failures += cost_test();
+    failures += alloc_test();
+    failures += edges_test();
     if (failures != 0) {
         fprintf(stderr, "ssa cfg: %d failures\n", failures);
         return 1;

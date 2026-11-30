@@ -223,7 +223,7 @@ static void widen(SsaFunc *f)
     }
 }
 
-/* A block parameter's home is written in each predecessor, by the parallel copy at its end (ssa.h,
+/* A block parameter's home is written in each predecessor, by the parallel copy at its exit (ssa.h,
  * SsaLive), so its range also covers each predecessor from its last operation through its exit:
  * it then overlaps every value that predecessor still uses there or passes on, whatever the
  * layout order of the blocks. */

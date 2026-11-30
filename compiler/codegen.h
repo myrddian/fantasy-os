@@ -23,11 +23,13 @@
  * (docs/adr/0034-stack-resident-locals.md). With value_reuse set as well, keep a value loaded or
  * computed again in a straight line on the data stack instead (docs/adr/0035-value-model.md).
  * The ssa bits select the SSA optimiser's options: CODEGEN_SSA its path, which lifts each
- * function it accepts and lowers it again before the stack-locals pass; CODEGEN_SSA_DUMP each
- * function's lifted SSA form and CODEGEN_SSA_REPORT each function's refusal or arena bytes, then
- * the totals, on the diagnostic stream.
+ * function it accepts, allocates its values to stack slots and the frame and lowers it again in
+ * place of the stack-locals pass; CODEGEN_SSA_NAIVE step 2's lowering to frame slots instead, with
+ * the stack-locals pass after it, for tests; CODEGEN_SSA_DUMP each function's lifted SSA form and
+ * CODEGEN_SSA_REPORT each function's refusal or arena bytes, then the totals, on the diagnostic
+ * stream.
  */
-enum { CODEGEN_SSA = 1, CODEGEN_SSA_DUMP = 2, CODEGEN_SSA_REPORT = 4 };
+enum { CODEGEN_SSA = 1, CODEGEN_SSA_DUMP = 2, CODEGEN_SSA_REPORT = 4, CODEGEN_SSA_NAIVE = 8 };
 
 int codegen(Program *p, Image *out, int object, int no_start, int frameless_leaves,
             int inline_static_leaves, int verify_loop_stacks, int cache_loop_locals, int stack_locals,

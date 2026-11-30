@@ -4,10 +4,11 @@
 # `// ssa-not: FUNC TEXT` line needs it absent, and each `// ssa-refused: FUNC REASON` line needs
 # the report line `ssa: FUNC refused REASON`. Each `// ssa-asm: FUNC TEXT` line needs TEXT in the
 # --ssa -S code of FUNC, encoding widths aside, and each `// ssa-asm-not: FUNC TEXT` line needs it
-# absent. Each `// ssa-count: FUNC N TEXT` line needs exactly N lines with TEXT in the dump of FUNC,
-# and each `// ssa-report: FUNC TEXT` line a --ssa-report line of FUNC that ends with TEXT. The
-# dump of FUNC.opt is FUNC after the step 3 passes. The dump and the report leave
-# the assembly as it is without them, and --ssa must give other code than --no-ssa.
+# absent, with or without them. No PICK, PUT or XCH of the --ssa code may reach past depth 62.
+# Each `// ssa-count: FUNC N TEXT` line needs exactly N lines with TEXT in the dump of FUNC, and
+# each `// ssa-report: FUNC TEXT` line a --ssa-report line of FUNC that ends with TEXT. The dump
+# of FUNC.opt is FUNC after the step 3 passes. The dump and the report leave the assembly as it
+# is without them, and --ssa must give other code than --no-ssa.
 # run_ssa_programs repeats every program of programs/ with --ssa (run_programs.sh): the same
 # result, balanced stacks and screen, and -S output that cons32-native reassembles to the same
 # image byte for byte.
@@ -21,12 +22,29 @@ ssa_section() {
 }
 
 # Prints the -S code of function $1 in file $2, from its label to the next one not named __L,
-# without the encoding widths.
-ssa_asm_section() {
+# with the encoding widths.
+ssa_asm_raw() {
     awk -v name="$1:" '
         /^[A-Za-z_.$][A-Za-z0-9_.$]*:$/ && !/^__L/ { inside = ($0 == name) }
         inside { print }
-    ' "$2" | sed -E 's/^([[:space:]]+[A-Z][A-Z0-9]*)\.(short|long) /\1 /'
+    ' "$2"
+}
+
+# The same without the encoding widths.
+ssa_asm_section() {
+    ssa_asm_raw "$1" "$2" | sed -E 's/^([[:space:]]+[A-Z][A-Z0-9]*)\.(short|long) /\1 /'
+}
+
+# Checks that the --ssa code in ssa.s32 reaches no stack word past the near depth 62 with PICK,
+# PUT or XCH (docs/adr/0034-stack-resident-locals.md): the allocator must use the frame instead.
+run_ssa_near() {
+    far=$(awk '$1 ~ /^(PICK|PUT|XCH)(\.(short|long))?$/ && $2 ~ /^[0-9]+$/ && $2 + 0 > 62' \
+        "$scratch/ssa.s32" | head -n 1)
+    if [ -z "$far" ]; then
+        passed=$((passed + 1))
+    else
+        fail "$name" "--ssa code reaches past depth 62: $far"
+    fi
 }
 
 # Checks the ssa-asm: and ssa-asm-not: lines of file $1 against the --ssa code in ssa.s32.
@@ -43,7 +61,8 @@ run_ssa_asm() {
     while read -r fn text; do
         if ! ssa_asm_section "$fn" "$scratch/ssa.s32" | grep -q .; then
             fail "$name $fn" "--ssa code has no $fn"
-        elif ssa_asm_section "$fn" "$scratch/ssa.s32" | grep -Fq -- "$text"; then
+        elif ssa_asm_section "$fn" "$scratch/ssa.s32" | grep -Fq -- "$text" ||
+            ssa_asm_raw "$fn" "$scratch/ssa.s32" | grep -Fq -- "$text"; then
             fail "$name $fn" "--ssa code has '$text'"
         else
             passed=$((passed + 1))
@@ -97,6 +116,7 @@ run_ssa_file() {
     else
         passed=$((passed + 1))
         run_ssa_asm "$1"
+        run_ssa_near
     fi
     if grep -q '^ssa: lifted [0-9]* refused [0-9]* (' "$scratch/report.txt"; then
         passed=$((passed + 1))

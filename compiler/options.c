@@ -29,6 +29,7 @@ const char options_usage[] =
     "  --no-load-reuse  load every value and form every address again instead of reusing it\n"
     "  --ssa     use the SSA optimiser's path\n"
     "  --no-ssa  use the old path: stack locals and load reuse on the frame-based code\n"
+    "  --ssa-naive  the SSA path with step 2's lowering to frame slots, for tests\n"
     "  --ssa-dump  print each function's SSA form to standard error\n"
     "  --ssa-report  print why each function stays off the SSA path, and the totals\n"
     "  -nostart  leave out the runtime's start.c: the program defines _start; in an object,\n"
@@ -111,6 +112,9 @@ static int parse_option(Options *opt, int argc, char **argv, int i)
         opt->ssa = 1;
     } else if (strcmp(arg, "--no-ssa") == 0) {
         opt->ssa = 0;
+    } else if (strcmp(arg, "--ssa-naive") == 0) {
+        opt->ssa = 1;
+        opt->ssa_naive = 1;
     } else if (strcmp(arg, "--ssa-dump") == 0) {
         opt->ssa_dump = 1;
     } else if (strcmp(arg, "--ssa-report") == 0) {

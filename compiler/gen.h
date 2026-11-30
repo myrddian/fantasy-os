@@ -95,10 +95,10 @@ int gen_arg_words(const Obj *fn);
 
 /* codegen_ssa.c: lifts the function just generated, from its ENTER at index enter, and prints
  * its SSA form, or why it is refused, and its --ssa-report line to the diagnostic stream. On the
- * SSA path it lowers a function the lifter accepts in place, runs the stack-locals pass (and the
- * leaf-frame omission) on the result and returns 1; otherwise the image is left as it is and it
- * returns 0, and the caller goes on with gen_stack_locals. gen_ssa_report prints the totals for
- * --ssa-report. */
+ * SSA path it lowers a function the lifter accepts in place and returns 1: with step 4's stack
+ * allocation, or with step 2's lowering followed by the stack-locals pass (and the leaf-frame
+ * omission). Otherwise the image is left as it is and it returns 0, and the caller goes on with
+ * gen_stack_locals. gen_ssa_report prints the totals for --ssa-report. */
 int gen_ssa_function(Gen *g, int enter, int marker);
 void gen_ssa_report(Gen *g);
 /* Whether a local can be a stack-resident word (ADR 0034) or an SSA variable: a word without

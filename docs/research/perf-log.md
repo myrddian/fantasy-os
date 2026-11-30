@@ -1962,3 +1962,27 @@ lowering's frame traffic, which step 4 replaces, is where those costs sit. Step 
 console show path 353 clocks over its bound and with the REPL's stack depth (median 89, 85.9 % of
 dispatches deeper than 64, 159,787 spills) as its two measures. `make test` passes (default
 build).
+
+## 2026-12-01: cons32cc phase 2, step 4: stack allocation and lowering, headline (branch codegen-ssa)
+
+Step 4 of the [SSA plan](../superpowers/specs/2026-11-30-compiler-ssa-design.md) replaces the naive
+lowering on the SSA path: values get stack slots or frame words from liveness and the cost model
+(`ssa_alloc.c`, `ssa_interfere.c`), block parameters are written by parallel copies at each edge
+(`ssa_edges.c`), and the stack-locals pass no longer runs on SSA output. These are headline figures
+from one `make CONS32CC_SSA=1` build of the working tree, each bench alone; the full measurement
+(off against ssa, profiles, `.text`, compile cost) is step 4's measurement task. Step 3's ssa and
+off columns are copied from the entry above.
+
+| Bench | Off (step 3 entry) | Step 3 ssa | Step 4 ssa | vs off | vs step 3 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `bench-loader`: boot to the first check | 12,757,133 | 23,840,046 | 14,282,332 | +12.0 % | -40.1 % |
+| DUEL `elf_parse` | 5,675,453 | 6,916,696 | 5,853,561 | +3.1 % | -15.4 % |
+| `bench-console`: boot to the first phase | 11,214,925 | 18,645,424 | 12,317,363 | +9.8 % | -33.9 % |
+| Lisp REPL form under the exact profile, clocks | 31,099,984 | 38,187,656 | 32,409,626 | +4.2 % | -15.1 % |
+
+**Interrupts-off spans.** The longest of any console row is now **6,356** clocks (`input FIFO
+full, 32 events`), under the 8,295 bound; `Print, tick after a show`, 8,648 at step 3, is 5,869.
+No budget was changed. Still to come before the SSA path can match off: shuffle reduction (step
+4's next task: the commutative operand order that today loads both operands of an `ADD` whose
+first is a slot), and opening slots with their first store as ADR 0034 does (each opened slot is
+a `LIT 0` and a `DROP` per call today).

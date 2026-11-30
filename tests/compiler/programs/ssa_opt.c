@@ -1,4 +1,4 @@
-// expect: 0xB7E85B40
+// expect: 0xAF5D3C81
 // The SSA passes against host cc (docs/superpowers/specs/2026-11-30-compiler-ssa-design.md, step
 // 3). Each function meets one constant on both paths of a branch, so under --ssa constant
 // propagation folds it at compile time while the old path computes it at run time; both must give
@@ -7,8 +7,8 @@
 // block) need no host cc. The five checks from shl_wide to mod_min are undefined in C, so their
 // wants come from native-v2 instead: a shift takes bits 4:0 of its count, INT_MIN / -1 is INT_MIN
 // and INT_MIN % -1 is 0. The thirteen checks after them test value numbering and store-to-load
-// forwarding, with wants from host cc.
-// There are 52 checks, all matching: (31^52 - 1) / 30 mod 2^32 = 0xB7E85B40 (check.h).
+// forwarding, and the last five step 4's stack allocation, with wants from host cc.
+// There are 57 checks, all matching: (31^57 - 1) / 30 mod 2^32 = 0xAF5D3C81 (check.h).
 #include "check.h"
 
 int one = 1;
@@ -274,6 +274,62 @@ static void gvn_checks(void)
     check((unsigned)byte_store(one), 0x11223355u);
 }
 
+/* Step 4's allocation: two loop-carried values swapped at the back edge, thirteen values live at
+ * once (twelve slots and a frame word), and an argument read under 70 pending loads of distinct
+ * words, past PICK's near reach. */
+int tv[13] = { 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43 };
+int dg = 2;
+int dd[70];
+
+static int swap_loop(int a, int b, int n)
+{
+    while (n) {
+        int s = a;
+
+        a = b;
+        b = s;
+        n--;
+    }
+    return a - b;
+}
+
+static int thirteen(void)
+{
+    int a0 = tv[0], a1 = tv[1], a2 = tv[2], a3 = tv[3], a4 = tv[4], a5 = tv[5], a6 = tv[6];
+    int a7 = tv[7], a8 = tv[8], a9 = tv[9], a10 = tv[10], a11 = tv[11], a12 = tv[12];
+
+    dg = a0 + a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12;
+    return a0 * a1 * a2 * a3 * a4 * a5 * a6 * a7 * a8 * a9 * a10 * a11 * a12;
+}
+
+static int deep_expression(int x)
+{
+    return dd[0] + (dd[1] + (dd[2] + (dd[3] + (dd[4] + (dd[5] + (dd[6] + (dd[7] + (dd[8] + (
+           dd[9] + (dd[10] + (dd[11] + (dd[12] + (dd[13] + (dd[14] + (dd[15] + (dd[16] + (
+           dd[17] + (dd[18] + (dd[19] + (dd[20] + (dd[21] + (dd[22] + (dd[23] + (dd[24] + (
+           dd[25] + (dd[26] + (dd[27] + (dd[28] + (dd[29] + (dd[30] + (dd[31] + (dd[32] + (
+           dd[33] + (dd[34] + (dd[35] + (dd[36] + (dd[37] + (dd[38] + (dd[39] + (dd[40] + (
+           dd[41] + (dd[42] + (dd[43] + (dd[44] + (dd[45] + (dd[46] + (dd[47] + (dd[48] + (
+           dd[49] + (dd[50] + (dd[51] + (dd[52] + (dd[53] + (dd[54] + (dd[55] + (dd[56] + (
+           dd[57] + (dd[58] + (dd[59] + (dd[60] + (dd[61] + (dd[62] + (dd[63] + (dd[64] + (
+           dd[65] + (dd[66] + (dd[67] + (dd[68] + (dd[69] + (
+           x * x + x))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))));
+}
+
+static void alloc_checks(void)
+{
+    int i;
+
+    for (i = 0; i < 70; i++) {
+        dd[i] = i * 3;
+    }
+    check((unsigned)swap_loop(1, 10, 3), 9u);
+    check((unsigned)swap_loop(1, 10, 4), 0xFFFFFFF7u);
+    check((unsigned)thirteen(), 0xDEED7E07u);
+    check((unsigned)dg, 0x117u);
+    check((unsigned)deep_expression(one + 6), 0x1C85u);
+}
+
 int main(void)
 {
     check((unsigned)add_wrap(one), 0x00000001u);
@@ -317,5 +373,6 @@ int main(void)
     check((unsigned)div_min(one), 0x80000000u);
     check((unsigned)mod_min(one), 0u);
     gvn_checks();
+    alloc_checks();
     return (int)check_result();
 }

@@ -1,13 +1,18 @@
 #include "gen.h"
 
-#include "ssa.h"
+#include "ssa_lower.h"
 #include "sys.h"
+
+#include <string.h>
 
 /* The SSA optimiser's entry from code generation (docs/superpowers/specs/2026-11-30-compiler-ssa-
  * design.md). It lifts the frame-based code of each function, before the stack-locals pass, and
  * prints the result for --ssa-dump and --ssa-report. The step 3 passes run on every function the
- * lifter accepts. On the SSA path (--ssa) the result is lowered again (ssa_lower_naive.c), and the
- * stack-locals pass runs on it. */
+ * lifter accepts. On the SSA path (--ssa) step 4 allocates its values (ssa_alloc.c) and lowers it
+ * again (ssa_lower.c), which places the stack slots itself, so the stack-locals pass does not run
+ * on the result. A function step 4 does not allocate takes step 2's lowering (ssa_lower_naive.c)
+ * and the stack-locals pass instead, as every function does with --ssa-naive or --no-stack-locals;
+ * one it allocates but cannot lower stays on the old path. */
 
 /* The frame offsets of the function's word locals, which may become SSA variables. A record
  * result's pointer (ret_slot) is not a local, so it stays memory. */
@@ -87,6 +92,39 @@ static void optimise(Gen *g, SsaFunc *f, const char *name, Buffer *out)
     }
 }
 
+/* Removes the prologue marker of gen_function, which no jump reaches, from the lowered code. */
+static void drop_marker(Gen *g, int enter, int marker)
+{
+    Image *im = g->im;
+    int i;
+
+    for (i = enter; i < im->count && marker >= 0; i++) {
+        if (im->code[i].op == OP_LABEL && im->code[i].ref == marker) {
+            memmove(im->code + i, im->code + i + 1, sizeof *im->code * (size_t)(im->count - i - 1));
+            im->count--;
+            return;
+        }
+    }
+}
+
+/* Step 4: returns 1 when f was allocated and lowered, 0 when it takes step 2's lowering, and -1
+ * when it stays on the old path. */
+static int lower(Gen *g, SsaFunc *f, int enter, int marker)
+{
+    if ((g->ssa & CODEGEN_SSA_NAIVE) || !g->stack_locals) {
+        return 0;
+    }
+    ssa_live_compute(f);
+    if (ssa_alloc(f) < 0) {
+        return 0;
+    }
+    if (ssa_lower(f, g->im) < 0) {
+        return -1;
+    }
+    drop_marker(g, enter, marker);
+    return 1;
+}
+
 int gen_ssa_function(Gen *g, int enter, int marker)
 {
     const char *name = g->fn->name != NULL ? g->fn->name : "?";
@@ -94,6 +132,7 @@ int gen_ssa_function(Gen *g, int enter, int marker)
     SsaRefusal r;
     Buffer out;
     int slots = -1;
+    int step4 = 0;
 
     if (g->ssa == 0) {
         return 0;
@@ -112,9 +151,15 @@ int gen_ssa_function(Gen *g, int enter, int marker)
     }
     buf_free(&out);
     if ((g->ssa & CODEGEN_SSA) && r == SSA_OK && g->loop_stack == NULL) {
-        slots = ssa_lower_naive(&f, g->im);
+        step4 = lower(g, &f, enter, marker);
+        if (step4 == 0) {
+            slots = ssa_lower_naive(&f, g->im);
+        }
     }
     ssa_func_free(&f);
+    if (step4 != 0) {
+        return step4 > 0;
+    }
     if (slots < 0) {
         return 0;
     }

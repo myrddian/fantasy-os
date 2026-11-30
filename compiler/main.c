@@ -135,7 +135,8 @@ static int write_output(Options *opt, Program *prog)
                 opt->inline_static_leaves, opt->verify_loop_stacks, opt->cache_loop_locals,
                 !opt->no_stack_locals, !opt->no_load_reuse,
                 (opt->ssa ? CODEGEN_SSA : 0) | (opt->ssa_dump ? CODEGEN_SSA_DUMP : 0) |
-                    (opt->ssa_report ? CODEGEN_SSA_REPORT : 0)) == 0) {
+                    (opt->ssa_report ? CODEGEN_SSA_REPORT : 0) |
+                    (opt->ssa_naive ? CODEGEN_SSA_NAIVE : 0)) == 0) {
         if (opt->assembly_only) {
             asm_write(&image, &out);
         } else if (opt->object) {

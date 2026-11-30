@@ -4,7 +4,10 @@
 # boot loads programs from disk and settles in the idle loop, so the idle loop (the static boot),
 # disk_read_words (the sector transfer loop) and count_free are among the hottest, and every edge
 # counts toward a sample. The boot takes more than one 45,000,000-clock run_until to reach the idle
-# loop, so the profile spans two.
+# loop, so the profile spans two. The programs the boot loads have no symbols in the kernel object,
+# so each of their sampled addresses is its own unnamed entry below the kernel, and a loop whose
+# length divides the period gathers its samples on a few addresses: the check that the hottest
+# entries are named looks at the kernel's addresses only, from its lowest named function up.
 set -eu
 
 mcp=$1
@@ -27,7 +30,8 @@ REQUESTS
 if ! jq -e -s 'map(select(.id == 4))[0].result.structuredContent |
     .mode == "sampled" and .period == 1000 and .samples == 90000 and .unplaced == 0 and
     (.functions | map(.symbol)) as $names |
-    ($names[0:3] | all(. != null)) and
+    (.functions | map(select(.symbol != null) | .address) | min) as $kernel |
+    (.functions | map(select(.address >= $kernel)) | .[0:3] | all(.symbol != null)) and
     ($names | index("boot") != null and index("disk_read_words") != null and index("count_free") != null)' \
     "$scratch/out" >/dev/null; then
     echo "sampled_profile: the sampled boot profile does not name its hot functions" >&2

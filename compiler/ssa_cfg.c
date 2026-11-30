@@ -165,7 +165,7 @@ static void add_preds(SsaFunc *f)
 }
 
 /* Post-order by an explicit stack, then reversed into rpo. */
-static void number_blocks(SsaFunc *f)
+void ssa_cfg_number(SsaFunc *f)
 {
     size_t n = (size_t)(f->nblocks > 0 ? f->nblocks : 1);
     int *stack = arena_alloc(&f->arena, sizeof *stack * n);
@@ -242,7 +242,7 @@ int ssa_cfg_build(SsaFunc *f, Image *im, int begin, int end)
         }
     }
     add_preds(f);
-    number_blocks(f);
+    ssa_cfg_number(f);
     return ok;
 }
 

@@ -344,13 +344,15 @@ test-compiler-loop-stack: build/cons32cc build/compiler-loop-stack-test
 	sh tests/compiler/run_loop_stack.sh build/cons32cc
 
 SSA_TEST_SOURCES = tests/compiler/ssa/cfg_test.c tests/compiler/ssa/guides_test.c tests/compiler/ssa/lift_test.c \
-                   tests/compiler/ssa/vars_test.c tests/compiler/ssa/memory_test.c \
+                   tests/compiler/ssa/vars_test.c tests/compiler/ssa/memory_test.c tests/compiler/ssa/sccp_test.c \
                    compiler/emit.c compiler/arena.c compiler/buffer.c compiler/sys_host.c \
                    compiler/asm_out.c compiler/native_pack.c compiler/stack_locals_flow.c \
                    compiler/ssa_cfg.c compiler/ssa_dom.c compiler/ssa_loops.c \
                    compiler/ssa_lift.c compiler/ssa_lift_stack.c compiler/ssa_dump.c \
                    compiler/ssa_vars.c compiler/ssa_vars_trivial.c compiler/ssa_memory.c \
                    compiler/ssa_refuse.c compiler/ssa_lower_naive.c compiler/ssa_lower_plan.c \
+                   compiler/ssa_sccp.c compiler/ssa_sccp_rewrite.c compiler/ssa_fold.c compiler/ssa_dce.c \
+                   compiler/ssa_cfg_edit.c \
                    compiler/stack_locals_choose.c \
                    compiler/value_guides.c compiler/value_plan.c
 

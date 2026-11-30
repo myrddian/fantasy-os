@@ -114,6 +114,10 @@ typedef struct SsaFunc {
     struct SsaVars *vars; /* the variables while lifting (ssa_vars.c) */
     int undef;            /* the SSA_UNDEF value, or -1 */
     int memory;           /* the SSA_MEMORY state, or -1 */
+    /* Counts of the step 3 passes, for --ssa-report. */
+    int folded;   /* values ssa_sccp made constants */
+    int branches; /* branches on a constant ssa_sccp settled */
+    int removed;  /* operations and parameters ssa_dce removed */
 } SsaFunc;
 
 /* Why a function stays on the old path (step 2, "Refusals"). */
@@ -145,6 +149,15 @@ int ssa_dominates(const SsaFunc *f, int a, int b);
 void ssa_loops_find(SsaFunc *f);
 
 void ssa_func_free(SsaFunc *f);
+
+/* ssa_cfg_edit.c: changes to the edges of a lifted function. ssa_cfg_remove_edge takes the edge
+ * b -> s out of both lists, with the value of each SSA_PHI of s from b. ssa_cfg_refresh then
+ * numbers the blocks again, takes every edge of a block no longer reachable out, and computes the
+ * dominators and loops again. */
+void ssa_cfg_remove_edge(SsaFunc *f, int b, int s);
+void ssa_cfg_refresh(SsaFunc *f);
+/* ssa_cfg.c: the reverse post-order of the blocks reachable from the entry. */
+void ssa_cfg_number(SsaFunc *f);
 
 /* ssa_lift.c: lifts the stack code of the analysed function (ssa_cfg_build, ssa_dom_compute,
  * ssa_loops_find) into SSA form, block by block in reverse post-order. On a refusal the partial
@@ -194,6 +207,23 @@ int ssa_memory_clobbers(const SsaOp *store_or_call, const SsaOp *load);
  * -1 when the function has a shape it does not lower, with im unchanged. */
 int ssa_lower_naive(SsaFunc *f, Image *im);
 
+/* ssa_fold.c: the result of operation code on constant operands a and b (b unused by NEG and
+ * NOT), in CONS-32 arithmetic (spec/isa/native-v2.md). Returns 0, leaving out alone, for a
+ * division or remainder by zero, which must trap at run time, and for an operation it does not
+ * fold. ssa_fold_arity is the operands of an operation ssa_fold folds, else 0. */
+int ssa_fold(int code, uint32_t a, uint32_t b, uint32_t *out);
+int ssa_fold_arity(int code);
+
+/* Step 3 (docs/superpowers/specs/2026-11-30-compiler-ssa-design.md). Each returns the number of
+ * changes it made and adds them to the counts of f.
+ * ssa_sccp.c: conditional constant propagation (Wegman and Zadeck): a value that is the same
+ * constant on every path that runs becomes a LIT, a JZ on a constant becomes a JMP or goes, and
+ * the blocks no path reaches leave the graph.
+ * ssa_dce.c: removes the pure operations and the parameters whose values nothing that stays uses.
+ * Loads, stores, calls, divisions and every operation on the memory chain stay. */
+int ssa_sccp(SsaFunc *f);
+int ssa_dce(SsaFunc *f);
+
 /* ssa_dump.c: the text form of a lifted function, for --ssa-dump and the tests. */
 void ssa_dump(const SsaFunc *f, const char *name, Buffer *out);
 
@@ -201,14 +231,19 @@ void ssa_dump(const SsaFunc *f, const char *name, Buffer *out);
 typedef struct SsaReport {
     int lifted;
     int refused[SSA_REFUSE_COUNT];
+    int folded;   /* the step 3 counts of SsaFunc, over every lifted function */
+    int branches;
+    int removed;
 } SsaReport;
 
 const char *ssa_refusal_name(SsaRefusal r);
-/* Counts one function and prints its line to out: "ssa: NAME refused REASON", or
- * "ssa: NAME lifted arena BYTES" with the peak bytes of its arena. */
-void ssa_report_function(SsaReport *r, const char *name, SsaRefusal why, size_t arena,
+/* Counts one function f and prints its line to out: "ssa: NAME refused REASON", or
+ * "ssa: NAME lifted arena BYTES folded F branches B removed R" with the peak bytes of its arena
+ * and the counts of the step 3 passes. */
+void ssa_report_function(SsaReport *r, const char *name, SsaRefusal why, const SsaFunc *f,
                          Buffer *out);
-/* "ssa: lifted N refused M (REASON K ...)", with each reason that refused a function. */
+/* "ssa: lifted N refused M (REASON K ...) folded F branches B removed R", with each reason that
+ * refused a function. */
 void ssa_report_total(const SsaReport *r, Buffer *out);
 
 #endif

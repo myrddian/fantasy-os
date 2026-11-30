@@ -2,7 +2,9 @@
 # sourced by run.sh. Each file in ssa_shapes/ is compiled to assembly with --ssa-dump and with
 # --ssa-report. Each `// ssa-has: FUNC TEXT` line needs TEXT in the dump of FUNC, each
 # `// ssa-not: FUNC TEXT` line needs it absent, and each `// ssa-refused: FUNC REASON` line needs
-# the report line `ssa: FUNC refused REASON`. The dump and the report leave the assembly as it is
+# the report line `ssa: FUNC refused REASON`. Each `// ssa-asm: FUNC TEXT` line needs TEXT in the
+# --ssa -S code of FUNC, encoding widths aside, and each `// ssa-asm-not: FUNC TEXT` line needs it
+# absent. The dump of FUNC.opt is FUNC after the step 3 passes. The dump and the report leave the assembly as it is
 # without them, and --ssa must give other code than --no-ssa. run_ssa_programs repeats every
 # program of programs/ with --ssa (run_programs.sh): the same result, balanced stacks and screen,
 # and -S output that cons32-native reassembles to the same image byte for byte.
@@ -13,6 +15,37 @@ ssa_section() {
         /^function / { inside = ($2 == name) }
         inside { print }
     ' "$2"
+}
+
+# Prints the -S code of function $1 in file $2, from its label to the next one not named __L,
+# without the encoding widths.
+ssa_asm_section() {
+    awk -v name="$1:" '
+        /^[A-Za-z_.$][A-Za-z0-9_.$]*:$/ && !/^__L/ { inside = ($0 == name) }
+        inside { print }
+    ' "$2" | sed -E 's/^([[:space:]]+[A-Z][A-Z0-9]*)\.(short|long) /\1 /'
+}
+
+# Checks the ssa-asm: and ssa-asm-not: lines of file $1 against the --ssa code in ssa.s32.
+run_ssa_asm() {
+    directives ssa-asm "$1" > "$scratch/want"
+    while read -r fn text; do
+        if ssa_asm_section "$fn" "$scratch/ssa.s32" | grep -Fq -- "$text"; then
+            passed=$((passed + 1))
+        else
+            fail "$name $fn" "--ssa code lacks '$text'"
+        fi
+    done < "$scratch/want"
+    directives ssa-asm-not "$1" > "$scratch/want"
+    while read -r fn text; do
+        if ! ssa_asm_section "$fn" "$scratch/ssa.s32" | grep -q .; then
+            fail "$name $fn" "--ssa code has no $fn"
+        elif ssa_asm_section "$fn" "$scratch/ssa.s32" | grep -Fq -- "$text"; then
+            fail "$name $fn" "--ssa code has '$text'"
+        else
+            passed=$((passed + 1))
+        fi
+    done < "$scratch/want"
 }
 
 run_ssa_file() {
@@ -35,6 +68,7 @@ run_ssa_file() {
         fail "$name" "--ssa gives the code of --no-ssa"
     else
         passed=$((passed + 1))
+        run_ssa_asm "$1"
     fi
     if grep -q '^ssa: lifted [0-9]* refused [0-9]* (' "$scratch/report.txt"; then
         passed=$((passed + 1))

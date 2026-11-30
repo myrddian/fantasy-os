@@ -40,6 +40,25 @@ static Insn *put(SsaLower *lo, Op op, uint32_t imm)
     return in;
 }
 
+/* The instruction of op: the one it was lifted from, or one made from its fields when a pass made
+ * the operation (a folded LIT, a JZ settled into a JMP). */
+static Insn insn_of(const SsaLower *lo, const SsaOp *op)
+{
+    Insn in;
+
+    if (op->insn >= 0) {
+        return lo->f->im->code[op->insn];
+    }
+    memset(&in, 0, sizeof in);
+    in.op = (Op)op->code;
+    in.kind = op->kind;
+    in.imm = op->imm;
+    in.ref = op->ref;
+    in.form = NATIVE_AUTO;
+    in.access = op->access;
+    return in;
+}
+
 static uint32_t offset(const SsaLower *lo, int s)
 {
     int32_t off = -(int32_t)(lo->frame + 4u * (uint32_t)(s + 1));
@@ -76,7 +95,7 @@ static void load(SsaLower *lo, int v)
         return;
     }
     if (ssa_lower_is_constant(&lo->f->ops[v])) {
-        lo->out[lo->n++] = lo->f->im->code[lo->f->ops[v].insn];
+        lo->out[lo->n++] = insn_of(lo, &lo->f->ops[v]);
         return;
     }
     put(lo, OP_LDL, offset(lo, value_slot(lo, v)));
@@ -111,7 +130,7 @@ static void lower_op(SsaLower *lo, const SsaOp *op)
     if (ssa_lower_is_constant(op)) {
         return;
     }
-    lo->out[lo->n++] = lo->f->im->code[op->insn];
+    lo->out[lo->n++] = insn_of(lo, op);
     if (op->nres && !lo->temp[op->id]) {
         if (lo->uses[op->id] == 0) {
             put(lo, OP_DROP, 0);

@@ -27,15 +27,30 @@ static void put_count(Buffer *out, size_t n)
     }
 }
 
-void ssa_report_function(SsaReport *r, const char *name, SsaRefusal why, size_t arena,
+/* " folded F branches B removed R" */
+static void put_passes(Buffer *out, int folded, int branches, int removed)
+{
+    buf_puts(out, " folded ");
+    put_count(out, (size_t)folded);
+    buf_puts(out, " branches ");
+    put_count(out, (size_t)branches);
+    buf_puts(out, " removed ");
+    put_count(out, (size_t)removed);
+}
+
+void ssa_report_function(SsaReport *r, const char *name, SsaRefusal why, const SsaFunc *f,
                          Buffer *out)
 {
     buf_puts(out, "ssa: ");
     buf_puts(out, name);
     if (why == SSA_OK) {
         r->lifted++;
+        r->folded += f->folded;
+        r->branches += f->branches;
+        r->removed += f->removed;
         buf_puts(out, " lifted arena ");
-        put_count(out, arena);
+        put_count(out, arena_used(&f->arena));
+        put_passes(out, f->folded, f->branches, f->removed);
     } else {
         r->refused[why]++;
         buf_puts(out, " refused ");
@@ -67,5 +82,7 @@ void ssa_report_total(const SsaReport *r, Buffer *out)
             any = 1;
         }
     }
-    buf_puts(out, ")\n");
+    buf_putc(out, ')');
+    put_passes(out, r->folded, r->branches, r->removed);
+    buf_putc(out, '\n');
 }

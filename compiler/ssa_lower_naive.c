@@ -228,7 +228,7 @@ static int emit_block(SsaLower *lo, int b)
     if (f->rpo_index[b] < 0) {
         return 1;
     }
-    ssa_lower_choose_temps(lo, b);
+    ssa_lower_settle_temps(f, lo->temp, lo->stack, b);
     last = ssa_lower_last_passed(lo, b);
     if (start) {
         lower_op(lo, &f->ops[block->ops[0]]);

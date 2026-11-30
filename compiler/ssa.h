@@ -132,6 +132,7 @@ typedef struct SsaFunc {
     int hoisted;   /* operations other than constants ssa_licm moved out of a loop */
     SsaLoadList loop_loads; /* the loads of those whose value comes around a back edge */
     SsaLoadList licm_loads; /* the loads ssa_licm moved out of a loop */
+    struct SsaLive *live;   /* set by ssa_live_compute */
 } SsaFunc;
 
 /* Why a function stays on the old path (step 2, "Refusals"). */
@@ -268,9 +269,51 @@ int ssa_licm(SsaFunc *f);
 /* ssa_refuse.c: adds load to list, once. */
 void ssa_load_list_add(SsaFunc *f, SsaLoadList *list, int load);
 
-/* ssa_cost.c: the measured clocks of a short LIT and of a LIT.long, for the cost model. */
+/* ssa_live.c: liveness of a lifted function, for step 4's stack allocation. The values are the
+ * operations that push a word and the stack and variable parameters of the blocks; the memory
+ * state, SSA_UNDEF and the parameters removed as trivial are not. A value passed to a successor's
+ * parameter is used at the predecessor's exit, as a phi's operand is. Positions number the blocks
+ * in their layout (index) order: block b's parameters are defined at pos[b], its operations follow
+ * at pos[b] + 1 on, and pos[b] + nops + 1 is its exit, where it passes values to its successors. */
+typedef struct SsaLive {
+    int words;        /* the 32-bit words of each block's set */
+    uint32_t *in;     /* per block, words apart: the values live on entry, its parameters not */
+    uint32_t *out;    /* per block, words apart: the values live on exit, those it passes on too */
+    int *pos;         /* per block: the position of its parameters */
+    int *start;       /* per value: its live range [start, end] in positions, the span of every */
+    int *end;         /* position where it is live; -1 for what is not a value */
+    int *uses;        /* per value: the operations and successors' parameters that use it */
+    uint32_t *weight; /* per value: those uses, each at its block's weight */
+    uint32_t *span;   /* per value: the heaviest weight of a block it is defined or live in */
+    char *temp;       /* per value: expression-shaped: one use, in its block, consumed in stack
+                       * order (ssa_lower_settle_temps), so it stays a plain stack temporary */
+} SsaLive;
+
+/* Computes f->live over the reachable blocks. Needs ssa_loops_find for the weights. */
+void ssa_live_compute(SsaFunc *f);
+int ssa_live_in(const SsaFunc *f, int b, int v);
+int ssa_live_out(const SsaFunc *f, int b, int v);
+
+/* ssa_cost.c: the cost model of step 4. The measured clocks of a short LIT and of a LIT.long. */
 extern const int ssa_cost_lit_long;
 extern const int ssa_cost_lit_short;
+
+/* How often block runs relative to the function's entry: 8 to the power of its loop depth, up to
+ * 4 levels, as ADR 0034 weighs a local's uses. Every weight the cost model and the allocator use
+ * comes from here, so a future --profile-use can replace this body with measured block counts. */
+uint32_t ssa_block_weight(const SsaFunc *f, int block);
+
+/* Where a value lives under step 4's lowering. */
+typedef enum SsaHome {
+    SSA_HOME_TEMP,   /* a plain stack temporary: expression-shaped, or never used */
+    SSA_HOME_SLOT,   /* a data-stack slot below the temporaries, read by PICK, written by PUT */
+    SSA_HOME_REMAKE, /* its defining LIT written again at each use */
+    SSA_HOME_FRAME   /* a frame word, LDL and STL: the last resort */
+} SsaHome;
+
+/* The home of value, which ssa_live_compute has seen, when the function's own words on the stack
+ * at the deepest point of the value's range number depth_here without it. */
+SsaHome ssa_cost_choose(const SsaFunc *f, int value, int depth_here);
 
 /* ssa_dump.c: the text form of a lifted function, for --ssa-dump and the tests. */
 void ssa_dump(const SsaFunc *f, const char *name, Buffer *out);

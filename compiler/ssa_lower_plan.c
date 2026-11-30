@@ -89,13 +89,13 @@ void ssa_lower_count_uses(SsaLower *lo)
 }
 
 /* The k leading operands of op that are the top k words of stack[0, depth) in order. */
-static int matched(const SsaLower *lo, const SsaOp *op, int depth)
+static int matched(const char *temp, const int *stack, const SsaOp *op, int depth)
 {
     int k;
     int i;
 
     for (k = op->nargs < depth ? op->nargs : depth; k > 0; k--) {
-        for (i = 0; i < k && lo->temp[op->args[i]] && lo->stack[depth - k + i] == op->args[i]; i++) {
+        for (i = 0; i < k && temp[op->args[i]] && stack[depth - k + i] == op->args[i]; i++) {
         }
         if (i == k) {
             return k;
@@ -106,34 +106,34 @@ static int matched(const SsaLower *lo, const SsaOp *op, int depth)
 
 /* Simulates the temporaries of block b: an operand that is not on top in order when its one use
  * comes goes to a slot instead. Each one leaves the simulated stack by its block's end. */
-void ssa_lower_choose_temps(SsaLower *lo, int b)
+void ssa_lower_settle_temps(const SsaFunc *f, char *temp, int *stack, int b)
 {
-    const SsaBlock *block = &lo->f->blocks[b];
+    const SsaBlock *block = &f->blocks[b];
     int depth = 0;
     int i;
     int a;
 
     for (i = 0; i < block->nops; i++) {
-        const SsaOp *op = &lo->f->ops[block->ops[i]];
-        int k = matched(lo, op, depth);
+        const SsaOp *op = &f->ops[block->ops[i]];
+        int k = matched(temp, stack, op, depth);
         int s;
 
         for (a = k; a < op->nargs; a++) {
-            if (!lo->temp[op->args[a]]) {
+            if (!temp[op->args[a]]) {
                 continue;
             }
-            lo->temp[op->args[a]] = 0;
-            for (s = 0; s < depth && lo->stack[s] != op->args[a]; s++) {
+            temp[op->args[a]] = 0;
+            for (s = 0; s < depth && stack[s] != op->args[a]; s++) {
             }
             if (s == depth) {
                 continue;
             }
-            memmove(lo->stack + s, lo->stack + s + 1, sizeof *lo->stack * (size_t)(depth - s - 1));
+            memmove(stack + s, stack + s + 1, sizeof *stack * (size_t)(depth - s - 1));
             depth--;
         }
         depth -= k;
-        if (lo->temp[op->id]) {
-            lo->stack[depth++] = op->id;
+        if (temp[op->id]) {
+            stack[depth++] = op->id;
         }
     }
 }

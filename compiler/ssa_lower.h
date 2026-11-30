@@ -18,7 +18,7 @@ typedef struct SsaLower {
     int npool;
     int nslots;
     uint32_t frame; /* the frame bytes below which the slots lie */
-    int *stack;     /* scratch for ssa_lower_choose_temps */
+    int *stack;     /* scratch for ssa_lower_settle_temps */
     Insn *out;      /* the new code, with room for all of it */
     int n;
     int enter;      /* the index in out of the ENTER, or -1 */
@@ -37,9 +37,11 @@ int ssa_lower_passed(const SsaFunc *f, int b, int s, int p);
  * candidates to stay on the stack. */
 void ssa_lower_setup(SsaLower *lo, SsaFunc *f);
 void ssa_lower_count_uses(SsaLower *lo);
-/* Settles which values of block b stay on the stack: a candidate that is not on top in operand
- * order when its one use comes goes to a slot instead. */
-void ssa_lower_choose_temps(SsaLower *lo, int b);
+/* Settles which values of block b stay on the stack: a candidate in temp (per value) that is not
+ * on top in operand order when its one use comes is cleared, to go to a slot instead. stack is
+ * scratch with room for every value. Step 2's lowering and step 4's liveness (ssa_live.c) share
+ * it, so both agree on which values are expression-shaped. */
+void ssa_lower_settle_temps(const SsaFunc *f, char *temp, int *stack, int b);
 /* Makes each label a pass gave a block (ssa_cfg_insert_block) a symbol of im, and points the jumps
  * to it there. */
 void ssa_lower_bind_labels(SsaFunc *f, Image *im);

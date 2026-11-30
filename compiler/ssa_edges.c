@@ -12,8 +12,8 @@
  * PUT. A swap of two values is then PICK, XCH and PUT.
  *
  * The copy goes at the predecessor's exit, before its branch (ssa.h, SsaLive). A JZ block whose
- * copy into one successor would overwrite a parameter still live into the other, or read by the
- * JZ, splits that copy off (ssa_lower.h, SSA_SPLIT_TARGET).
+ * copy into one successor would overwrite a parameter the other successor still needs, or the JZ
+ * reads, splits that copy off (ssa_lower.h, SSA_SPLIT_TARGET); a JMPI in that case is refused.
  */
 
 /* The successor other than the fall-through, which is the next block in layout. */
@@ -32,24 +32,57 @@ int ssa_edges_is_split(const SsaFunc *f, const SsaAlloc *a, int b, int s)
            ((split & SSA_SPLIT_NEXT) && s == b + 1);
 }
 
-/* 1 when a parameter of block s with uses is live into block other or read by the branch op. */
-static int clashes(const SsaFunc *f, int s, int other, const SsaOp *branch)
+/* 1 when block b passes value v to a parameter of its successor other. */
+static int passes(const SsaFunc *f, int b, int other, int v)
+{
+    const SsaBlock *succ = &f->blocks[other];
+    int i;
+
+    for (i = 0; i < succ->nparams; i++) {
+        int q = succ->params[i];
+
+        if (ssa_lower_is_var_param(&f->ops[q]) && ssa_lower_passed(f, b, other, q) == v) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* 1 when block b's copy into successor s would overwrite a parameter of s that the edge to block
+ * other still needs: one live into other or passed to its parameters by b. */
+static int clashes_other(const SsaFunc *f, int b, int s, int other)
 {
     const SsaBlock *succ = &f->blocks[s];
     int i;
-    int j;
 
     for (i = 0; i < succ->nparams; i++) {
         int p = succ->params[i];
 
-        if (!ssa_lower_is_var_param(&f->ops[p]) || f->live->uses[p] == 0) {
-            continue;
-        }
-        if (other >= 0 && ssa_live_in(f, other, p)) {
+        if (ssa_lower_is_var_param(&f->ops[p]) && f->live->uses[p] > 0 &&
+            (ssa_live_in(f, other, p) || passes(f, b, other, p))) {
             return 1;
         }
+    }
+    return 0;
+}
+
+/* 1 when block b's copy into successor s would overwrite a parameter of s still needed after it:
+ * by the branch op, or on the edge to any other successor. */
+static int clashes(const SsaFunc *f, int b, int s, const SsaOp *branch)
+{
+    const SsaBlock *block = &f->blocks[b];
+    const SsaBlock *succ = &f->blocks[s];
+    int i;
+    int j;
+
+    for (i = 0; i < block->nsuccs; i++) {
+        if (block->succs[i] != s && clashes_other(f, b, s, block->succs[i])) {
+            return 1;
+        }
+    }
+    for (i = 0; i < succ->nparams; i++) {
         for (j = 0; j < branch->nargs; j++) {
-            if (branch->args[j] == p) {
+            if (branch->args[j] == succ->params[i] && f->live->uses[succ->params[i]] > 0) {
                 return 1;
             }
         }
@@ -71,15 +104,15 @@ int ssa_edges_split(const SsaFunc *f, SsaAlloc *a, int b)
     branch = &f->ops[block->ops[block->nops - 1]];
     if (branch->code == OP_JMPI) {
         for (i = 0; i < block->nsuccs; i++) {
-            if (clashes(f, block->succs[i], -1, branch)) {
+            if (clashes(f, b, block->succs[i], branch)) {
                 return 0;
             }
         }
         return 1;
     }
     target = ssa_edges_target(f, b);
-    a->split[b] = (char)((clashes(f, target, b + 1, branch) ? SSA_SPLIT_TARGET : 0) |
-                         (clashes(f, b + 1, target, branch) ? SSA_SPLIT_NEXT : 0));
+    a->split[b] = (char)((clashes(f, b, target, branch) ? SSA_SPLIT_TARGET : 0) |
+                         (clashes(f, b, b + 1, branch) ? SSA_SPLIT_NEXT : 0));
     return 1;
 }
 

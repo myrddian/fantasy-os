@@ -22,6 +22,7 @@ const char options_usage[] =
     "  --check   parse and check only, writing nothing\n"
     "  --isa=6  write packed native ISA v6 code (the sole target)\n"
     "  --frameless-leaves  omit eligible private leaf frames in a --compile-all native image\n"
+    "                      (no effect on the SSA path, which drops unused frames itself)\n"
     "  --inline-static-leaves  inline eligible private calls in a --compile-all native image\n"
     "  --verify-loop-stacks  report pre-layout loop proofs in a --compile-all native image\n"
     "  --cache-loop-locals  carry one eligible local in a --compile-all native loop\n"

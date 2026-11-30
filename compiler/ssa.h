@@ -278,9 +278,11 @@ void ssa_load_list_add(SsaFunc *f, SsaLoadList *list, int load);
  * at pos[b] + 1 on, and pos[b] + nops + 1 is its exit, where it passes values to its successors.
  * A block parameter's home is written in each predecessor by one parallel copy at its exit: after
  * its last operation that is not a branch, and before its branch (JMP, JZ or JMPI) if it has one,
- * which may still read values. The lowering (ssa_edges.c) puts the copies there, not earlier, and
- * a parameter's range covers each predecessor from its last operation through its exit, so no
- * value live there shares the parameter's slot. */
+ * which may still read values. A JZ's copy that would overwrite a parameter its other successor
+ * still needs runs after the JZ or in a stub on its edge instead (ssa_edges.c). The range [start,
+ * end] is a hull in layout order and covers each predecessor's last operation and exit for a
+ * parameter, a conservative overlap for diagnostics and tests; step 4 shares homes by SSA
+ * interference at each definition and copy (ssa_interfere.c), not by these hulls. */
 typedef struct SsaLive {
     int words;        /* the 32-bit words of each block's set */
     uint32_t *in;     /* per block, words apart: the values live on entry, its parameters not */

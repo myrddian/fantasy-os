@@ -226,7 +226,8 @@ static void widen(SsaFunc *f)
 /* A block parameter's home is written in each predecessor, by the parallel copy at its exit (ssa.h,
  * SsaLive), so its range also covers each predecessor from its last operation through its exit:
  * it then overlaps every value that predecessor still uses there or passes on, whatever the
- * layout order of the blocks. */
+ * layout order of the blocks. The hull is conservative; step 4's allocation shares homes by the
+ * interference of ssa_interfere.c, which also places the copies split off after a JZ. */
 static void cover_copies(SsaFunc *f)
 {
     SsaLive *lv = f->live;

@@ -68,10 +68,12 @@ typedef struct SsaAlloc {
 } SsaAlloc;
 
 /* A JZ block's exit copy cannot write the parameters of one successor when one of them is still
- * live into the other successor or read by the JZ: a bottom-tested loop whose exit reads the old
- * value, for example. That successor's copy then leaves the exit copy: the fall-through's goes
- * just after the JZ, and the target's into a stub after the function that jumps on to the target,
- * which the JZ reaches instead (the edge is split). Such a split of a JMPI's edge is refused. */
+ * needed by the other successor, live into it or passed to its parameters, or read by the JZ: a
+ * loop entered by a goto whose exit reads the header's old value, for example. That successor's
+ * copy then leaves the exit copy: the fall-through's goes just after the JZ, and the target's into
+ * a stub after the function that jumps on to the target, which the JZ reaches instead (the edge is
+ * split). A JMPI whose copy would need a split is refused, and the function takes step 2's
+ * lowering. */
 enum { SSA_SPLIT_TARGET = 1, SSA_SPLIT_NEXT = 2 };
 /* ssa_edges.c: the successor block that block b's JZ jumps to; 1 when block b's copy into its
  * successor s is split off its exit copy; and ssa_edges_split, which sets a->split[b] and returns

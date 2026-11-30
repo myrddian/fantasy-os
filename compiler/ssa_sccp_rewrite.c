@@ -126,7 +126,7 @@ static int settle_branches(Sccp *s)
         const SsaOp *jz = s->run[b] ? ssa_sccp_branch(f, b) : NULL;
         SsaOp *jmp;
 
-        if (jz == NULL || s->state[jz->args[0]] != CONSTANT) {
+        if (jz == NULL || !ssa_sccp_settled(s, b, jz)) {
             continue;
         }
         settled++;

@@ -21,6 +21,8 @@ typedef struct Sccp {
 
 /* The JZ that ends block b, or NULL. */
 const SsaOp *ssa_sccp_branch(const SsaFunc *f, int b);
+/* 1 when the JZ that ends block b goes one known way (ssa_sccp.c). */
+int ssa_sccp_settled(const Sccp *s, int b, const SsaOp *jz);
 /* Rewrites the function by the finished analysis and adds to its counts. Returns the changes. */
 int ssa_sccp_rewrite(Sccp *s);
 

@@ -1,11 +1,13 @@
-// expect: 0x80A7BA40
+// expect: 0xBEA321A1
 // The SSA passes against host cc (docs/superpowers/specs/2026-11-30-compiler-ssa-design.md, step
 // 3). Each function meets one constant on both paths of a branch, so under --ssa constant
 // propagation folds it at compile time while the old path computes it at run time; both must give
 // the value host cc gives, which each check's want records (printed by host cc from these
-// functions). The last five checks are undefined in C, so their wants come from native-v2 instead:
-// a shift takes bits 4:0 of its count, INT_MIN / -1 is INT_MIN and INT_MIN % -1 is 0.
-// There are 36 checks, all matching: (31^36 - 1) / 30 mod 2^32 = 0x80A7BA40 (check.h).
+// functions). The three checks of empty_if and empty_if_last (a branch on a constant to the next
+// block) need no host cc. The last five checks are undefined in C, so their wants come from
+// native-v2 instead: a shift takes bits 4:0 of its count, INT_MIN / -1 is INT_MIN and INT_MIN % -1
+// is 0.
+// There are 39 checks, all matching: (31^39 - 1) / 30 mod 2^32 = 0xBEA321A1 (check.h).
 #include "check.h"
 
 int one = 1;
@@ -121,6 +123,26 @@ static int counter(int c)
     return i;
 }
 
+/* A branch on a constant whose target is the next block: the code after it must stay. */
+int stored;
+
+static int empty_if(int c)
+{
+    JOIN(int, k, 3);
+    if (k == 3) {
+    }
+    stored = 5;
+    return c + 41;
+}
+
+static void empty_if_last(int c)
+{
+    JOIN(int, k, 3);
+    stored = 7;
+    if (k == 3) {
+    }
+}
+
 BIN(unsigned, shl_wide, 1u, <<, 33u)
 BIN(unsigned, shr_wide, 0x100u, >>, 40u)
 BIN(int, sar_wide, -256, >>, 36)
@@ -160,6 +182,10 @@ int main(void)
     check((unsigned)branch_constant(one), 0x00000065u);
     check((unsigned)chained(one), 0x00000008u);
     check((unsigned)counter(one), 0x0000000Bu);
+    check((unsigned)empty_if(one), 42u);
+    check((unsigned)stored, 5u);
+    empty_if_last(one);
+    check((unsigned)stored, 7u);
     check(shl_wide(one), 2u);
     check(shr_wide(one), 1u);
     check((unsigned)sar_wide(one), 0xFFFFFFF0u);

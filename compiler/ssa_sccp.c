@@ -132,19 +132,32 @@ static int target(const SsaFunc *f, const SsaOp *jz)
     return jz->kind == OPND_REF && jz->ref >= 0 && jz->ref < f->im->sym_count ? f->sym_block[jz->ref] : -1;
 }
 
-/* Follows the edges out of block b that its transfer may take. */
+/* 1 when the JZ jz that ends block b is on a constant whose way is known: to its target, or for a
+ * nonzero constant on to the next block, which must exist. Any other JZ may go either way. */
+int ssa_sccp_settled(const Sccp *s, int b, const SsaOp *jz)
+{
+    int cond = jz->args[0];
+
+    return cond >= 0 && s->state[cond] == CONSTANT && (s->value[cond] == 0 || b + 1 < s->f->nblocks);
+}
+
+/* Follows the edges out of block b that its transfer may take. The JZ's target may be the next
+ * block too, its one successor then. */
 static void visit_edges(Sccp *s, int b)
 {
     const SsaBlock *block = &s->f->blocks[b];
     const SsaOp *jz = ssa_sccp_branch(s->f, b);
+    int cond = jz != NULL ? jz->args[0] : -1;
     int i;
 
+    if (jz != NULL && cond >= 0 && s->state[cond] == TOP) {
+        return;
+    }
     for (i = 0; i < block->nsuccs; i++) {
         int succ = block->succs[i];
-        int cond = jz != NULL ? jz->args[0] : -1;
 
-        if (jz == NULL || s->state[cond] == BOTTOM ||
-            (s->state[cond] == CONSTANT && (s->value[cond] == 0) == (succ == target(s->f, jz)))) {
+        if (jz == NULL || !ssa_sccp_settled(s, b, jz) ||
+            (s->value[cond] == 0 ? succ == target(s->f, jz) : succ == b + 1)) {
             take(s, b, succ);
         }
     }

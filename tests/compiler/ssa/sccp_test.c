@@ -65,6 +65,14 @@ static void folds(void)
     CHECK(ssa_fold(OP_LOAD, 7, 0, &r) == 0 && ssa_fold(OP_CALL, 7, 1, &r) == 0);
 }
 
+/* The code of block b's last operation, or -1. */
+static int find_last(const SsaFunc *f, int b)
+{
+    const SsaBlock *block = &f->blocks[b];
+
+    return block->nops > 0 ? f->ops[block->ops[block->nops - 1]].code : -1;
+}
+
 /* The return's operand, after the passes. */
 static const SsaOp *returned(const SsaFunc *f, int b)
 {
@@ -144,6 +152,60 @@ static void constant_branch(uint32_t cond)
     CHECK(f.blocks[0].nops == (cond == 0 ? 1 : 0));
     r = returned(&f, live);
     CHECK(r != NULL && r->imm == (cond == 0 ? 20u : 10u));
+    ssa_func_free(&f);
+    image_free(&im);
+}
+
+/*   LIT cond; JZ next; next: LIT 5; RET: the target is the next block too, its one successor. */
+static void jump_to_next(uint32_t cond)
+{
+    Image im;
+    SsaFunc f;
+    const SsaOp *r;
+    int next;
+
+    image_init(&im);
+    next = image_new_id(&im);
+    emit_imm(&im, OP_LIT, cond);
+    emit_ref(&im, OP_JZ, next, 0);
+    emit_label(&im, next);
+    emit_imm(&im, OP_LIT, 5);
+    emit_op(&im, OP_RET);
+    CHECK(lift(&f, &im, 0, 1) == SSA_OK);
+    CHECK(f.blocks[0].nsuccs == 1);
+    CHECK(ssa_sccp(&f) == 1 && f.branches == 1);
+    CHECK(f.nrpo == 2 && f.rpo_index[1] == 1 && f.blocks[1].npreds == 1);
+    CHECK(f.blocks[0].nsuccs == 1 && f.blocks[0].succs[0] == 1);
+    r = returned(&f, 1);
+    CHECK(r != NULL && r->imm == 5);
+    ssa_func_free(&f);
+    image_free(&im);
+}
+
+/*   JMP last; back: LIT 9; RET; last: LIT cond; JZ back   (the JZ ends the function)
+ * A nonzero constant would fall out of the function, so that JZ stays as it is. */
+static void jump_at_end(uint32_t cond)
+{
+    Image im;
+    SsaFunc f;
+    int back;
+    int last;
+
+    image_init(&im);
+    back = image_new_id(&im);
+    last = image_new_id(&im);
+    emit_ref(&im, OP_JMP, last, 0);
+    emit_label(&im, back);
+    emit_imm(&im, OP_LIT, 9);
+    emit_op(&im, OP_RET);
+    emit_label(&im, last);
+    emit_imm(&im, OP_LIT, cond);
+    emit_ref(&im, OP_JZ, back, 0);
+    CHECK(lift(&f, &im, 0, 1) == SSA_OK);
+    ssa_sccp(&f);
+    CHECK(f.branches == (cond == 0 ? 1 : 0));
+    CHECK(f.rpo_index[1] >= 0 && f.blocks[1].npreds == 1);
+    CHECK(find_last(&f, 2) == (cond == 0 ? OP_JMP : OP_JZ));
     ssa_func_free(&f);
     image_free(&im);
 }
@@ -258,6 +320,10 @@ int sccp_test(void)
     join_constant();
     constant_branch(0);
     constant_branch(1);
+    jump_to_next(0);
+    jump_to_next(1);
+    jump_at_end(0);
+    jump_at_end(1);
     division(0, 1);
     division(0, 0);
     division(2, 1);

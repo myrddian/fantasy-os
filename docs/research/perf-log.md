@@ -1986,3 +1986,105 @@ No budget was changed. Still to come before the SSA path can match off: shuffle 
 4's next task: the commutative operand order that today loads both operands of an `ADD` whose
 first is a slot), and opening slots with their first store as ADR 0034 does (each opened slot is
 a `LIT 0` and a `DROP` per call today).
+
+## 2026-12-01: cons32cc phase 2, step 4b: the on-chip stack as registers (branch codegen-ssa)
+
+Step 4b treats the 64-entry data-stack buffer as a register file and the RAM stack and frames as
+the program stack. A function's slots are no longer capped at 12: it takes as many positions as
+fit above `VALUE_SSA_ENTRY_DEPTH` callers' words and its own peak of temporaries, up to the soft
+cap `SSA_REG_CAP` (owner, for headroom: interrupt handlers and callees push on top, and a task
+switch saves the buffer); the most used values win and the rest go to the frame
+(`ssa_alloc_calls.c`). A value live across a call is charged `SPILL_CLOCKS` for each call where
+the callee's words (its `Symbol.stack_need` when step 4 lowered it earlier, else
+`VALUE_CALLEE_DEPTH`) would push the buffer past 64, at the call's weight, against the frame's
+`LDL`/`STL`. The entry and the blocks that follow it with nothing to copy open their positions by
+their first stores instead of `LIT 0` (`ssa_open.c`), and the head of every loop of weight 8 or
+more is word-aligned by a 2-byte pad `NOP` that layout puts in only where the head would start at
+an odd half-word (`image_layout.c`). Software only: spills stay legal.
+
+Builds are scratch exports of the working tree, each bench alone; guest clocks are exact. **off**
+is `CONS32CC_SSA=0`, **step 4** is 707206f with `CONS32CC_SSA=1`, **4b** is this entry with the
+chosen constants (`SSA_REG_CAP` 12, `VALUE_SSA_ENTRY_DEPTH` 31, `VALUE_CALLEE_DEPTH` 23).
+Profiles and spills come from the phase 1 scratch tool (exact opcode profile, data-stack depth and
+the entries moved between buffer and RAM, from DSP, DS_Base and Buffered).
+
+| Bench | Off | Step 4 | 4b | 4b vs off | 4b vs step 4 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `bench-loader`: boot to the first check | 12,757,133 | 14,281,553 | 14,011,812 | +9.8 % | −1.9 % |
+| DUEL `elf_parse` | 5,675,453 | 5,853,562 | 5,822,971 | +2.6 % | −0.5 % |
+| `bench-console`: boot to the first phase | 11,214,925 | 12,316,579 | 12,092,754 | +7.8 % | −1.8 % |
+| Lisp REPL form under the exact profile, clocks | 31,099,997 | 32,408,964 | 31,838,703 | +2.4 % | −1.8 % |
+
+**Implicit spills and fills** (entries moved between the buffer and RAM; the first-class measure
+from now on):
+
+| Window | Off | Step 4 | 4b |
+| --- | ---: | ---: | ---: |
+| Boot (16 M clocks) | 49 / 28 | 35 / 0 | 35 / 0 |
+| REPL form | 4,779 / 4,768 | 26,121 / 26,120 | 2,933 / 2,933 |
+| Console bench (60 M clocks) | 185 / 153 | 23 / 0 | 21 / 0 |
+| DUEL `elf_parse` | 0 / 0 | 0 / 0 | 0 / 0 |
+| Loader boot (14 M clocks) | 13 / 0 | 0 / 0 | 0 / 0 |
+
+The call charge is what cut the REPL's spills by 89 %, below off's. Median logical depth on
+return from a call (boot / REPL / console / DUEL): off 33 / 51 / 16 / 37, step 4 32 / 63 / 18 /
+36, 4b 27 / 48 / 17 / 34.
+
+**Gates.** The longest interrupts-off span of any console row is **7,170** clocks (`burst, F12
+over borrower, tick`; step 4 6,327), under 8,295. The test kernel's trap data stack peaked at 33
+words of 512 (step 4 32): ADR 0034 sized it at 512 for a peak of 39 under 12 slots, and the cap
+of 12 keeps that argument.
+
+**The register cap** (owner's sweep; `VALUE_SSA_ENTRY_DEPTH` 31, `VALUE_CALLEE_DEPTH` 23;
+"budget" is no cap, 64 − 31 − the function's peak of temporaries):
+
+| Cap | Loader boot | DUEL | Console boot | REPL clocks | REPL spills / fills | Other spills (boot, console) | Masked max | Trap data peak |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 14,031,817 | 5,817,668 | 12,121,406 | 32,267,629 | 3,093 / 3,093 | 33, 21 | 7,370 | 33 |
+| 12 | 14,011,812 | 5,822,971 | 12,092,754 | 31,838,703 | 2,933 / 2,933 | 35, 21 | 7,170 | 33 |
+| 16 | 14,012,002 | 5,824,195 | 12,092,754 | 31,835,044 | 2,929 / 2,929 | 35, 21 | 7,170 | 33 |
+| 24 | 14,012,234 | 5,824,860 | 12,092,754 | 31,841,829 | 2,957 / 2,957 | 35, 21 | 7,170 | 33 |
+| 32 | 14,012,234 | 5,824,860 | 12,092,754 | 31,841,829 | 2,957 / 2,957 | 35, 21 | 7,170 | 33 |
+| budget | 14,012,234 | 5,824,860 | 12,092,754 | 31,841,829 | 2,957 / 2,957 | 35, 21 | 7,170 | 33 |
+
+DUEL and the loader spill nothing at any cap. From 12 up the rows are within 0.05 % of each other
+with the same spills: few functions have more than 12 values live at once, and at an entry depth
+of 31 the budget itself stops near 24. 8 is 1.3 % slower on the REPL. **12 is the default**, the
+smallest cap within noise of the best, with no more spills.
+
+**The entry depth.** Measured as the old path's `VALUE_ENTRY_DEPTH` was, step 4's boot gives 31
+(32 on return less the result). Step 4b's own boot gives 26, so a sweep at cap 12 decided:
+
+| `VALUE_SSA_ENTRY_DEPTH` | Loader boot | DUEL | Console boot | REPL clocks | REPL spills |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 26 | 13,965,704 | 5,816,478 | 12,043,786 | 32,691,122 | 9,148 |
+| **31** | 14,011,812 | 5,822,971 | 12,092,754 | 31,838,703 | 2,933 |
+| 36 | 14,005,324 | 5,808,816 | 12,099,358 | 33,933,231 | 386 |
+| 41 | 14,226,557 | 5,951,286 | 12,326,171 | 35,942,754 | 91 |
+| 48 | 14,272,905 | 5,889,655 | 12,390,515 | 36,952,859 | 90 |
+
+Higher values charge more calls, so fewer spills but more frame traffic; 31 is best overall (26
+gains 0.3 % on the loader and console and loses 2.7 % on the REPL). `VALUE_CALLEE_DEPTH` 23 is the
+median `stack_need` of the 6,953 function lowerings of a `CONS32CC_SSA=1` build (p10 5, p90 34).
+
+**Loop-head alignment**, measured at entry depth 26 with and without the pads: loader −1.4 %, DUEL
+−0.8 %, console −1.3 %, REPL −1.8 %. Its size cost is 0.14 to 0.24 % of `.text` (kernel.o +236
+bytes, LISP.o +262, DUEL +158, ROBOLISP +422). One effect to watch: without the pads the longest
+masked span was 8,250, 45 clocks under the bound, from layout alone. The old path should get the
+same alignment (it has the same fetch unit), but that is a change to its code and was not made
+here; it needs its own A/B.
+
+**`.text`** (bytes, off / step 4 / 4b): kernel.o 88,894 / 100,922 / 99,384; LISP.o 126,400 /
+155,210 / 152,168; DUEL 100,724 / 113,994 / 112,190; ROBOLISP 229,382 / 272,152 / 267,282.
+
+**Boot hotspots** (main's sampling profiler, 2,000 samples over 120 vblanks from power-on, % of
+active clocks): `count_free` off 15.0 / step 4 14.0 / 4b 14.1, `strcmp` 3.3 / 3.1 / 3.7, `walk` 3.4
+/ 3.1 / 3.3, `disk_read_words` 3.3 / 2.9 / 3.0, `find_symbol` 2.3 / 2.9 / 2.6. The boot window is
+half `WAITIRQ`; the differences are within the sampler's resolution (one sample is 0.1 % of
+active), so the gains above are spread thin rather than in one function. The REPL's runtime is a
+program, which the profiler reports by address only.
+
+**Still slower than off** on every bench. While opening was first written, a bug sent functions
+whose first stretch stored under a temporary back to the old path; that build was faster on the
+loader (13,922,138 at cap 8) than the fixed one, so for some functions the old path's code still
+beats step 4's. Finding which is the next measurement.

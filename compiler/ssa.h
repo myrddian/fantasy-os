@@ -329,16 +329,17 @@ SsaHome ssa_cost_choose(const SsaFunc *f, int value, int reach, int depth, int d
 /* ssa_dump.c: the text form of a lifted function, for --ssa-dump and the tests. */
 void ssa_dump(const SsaFunc *f, const char *name, Buffer *out);
 
-/* What step 4 did with a lifted function on the SSA path: lowered it; left it to step 2's
- * lowering because ssa_alloc refused it; or left it on the old path because ssa_lower refused it,
- * for want of an ENTER at its start, a LEAVE not just before its RET, or an access past the near
- * reach (ssa_lower.h). */
+/* What step 4 did with a lifted function on the SSA path: lowered it, or left it on the old path
+ * because ssa_alloc refused it, or because ssa_lower refused it, for want of an ENTER at its
+ * start, a LEAVE not just before its RET, an access past the near reach, or a failed check of the
+ * lowering (ssa_lower.h, SsaEmit.fault). */
 typedef enum SsaStep4 {
     SSA_STEP4_LOWERED,
-    SSA_STEP4_NAIVE,
+    SSA_STEP4_ALLOC,
     SSA_STEP4_NO_ENTER,
     SSA_STEP4_LEAVE,
     SSA_STEP4_FAR,
+    SSA_STEP4_CHECK,
     SSA_STEP4_COUNT
 } SsaStep4;
 
@@ -364,11 +365,11 @@ const char *ssa_refusal_name(SsaRefusal r);
 void ssa_report_function(SsaReport *r, const char *name, SsaRefusal why, const SsaFunc *f,
                          Buffer *out);
 /* Counts step 4's outcome for function NAME and, unless it was lowered, prints
- * "ssa: NAME step4 naive|no-enter|leave|far" to out. */
+ * "ssa: NAME step4 alloc|no-enter|leave|far|check" to out. */
 void ssa_report_step4(SsaReport *r, const char *name, SsaStep4 outcome, Buffer *out);
 /* "ssa: lifted N refused M (REASON K ...) folded F branches B removed R reused L forwarded S
  * hoisted H", with each reason that refused a function, then, when step 4 ran,
- * "ssa: step4 lowered N naive N no-enter N leave N far N". */
+ * "ssa: step4 lowered N alloc N no-enter N leave N far N check N". */
 void ssa_report_total(const SsaReport *r, Buffer *out);
 
 #endif

@@ -59,6 +59,55 @@ int ssa_lower_last_passed(SsaLower *lo, int b);
  * A slot at position p is PICK or PUT n with n = open - 1 - p + t under t temporaries (a PUT's or
  * XCH's top word counted) and the open positions, all nslots of them outside the entry's region,
  * at most STACK_LOCALS_NEAR. */
+
+/* The schedule (ssa_sched.c): per reachable block, the steps the lowering writes, in order, where
+ * each operand comes from and where each result goes. It is the one statement of the emission
+ * order. The dry run (ssa_alloc.c), the interference walk (ssa_interfere.c), the opening scan
+ * (ssa_open.c) and the emitter (ssa_lower.c) read it and nothing else, so a scheduling pass changes
+ * the order of the steps, the copy point, a source or a result, and they all follow.
+ *
+ * ssa_sched_build makes one step per operation in block order. An operand that leads with a
+ * temporary already on top in order (SsaLive.temp) is SSA_SRC_STACK, used in place; every other
+ * is SSA_SRC_HOME, pushed from where it lives. A result that is a temporary is SSA_RES_STACK, any
+ * other SSA_RES_POP. ssa_sched_resolve, once the homes are chosen, settles each SSA_SRC_HOME by
+ * its value's home and each SSA_RES_POP to a slot, a frame word or a DROP. A step's operands are
+ * on the stack, in order, when the operation runs: those in place first, then those pushed. */
+enum {
+    SSA_SRC_STACK,  /* already on the stack, in place */
+    SSA_SRC_HOME,   /* pushed from its home, not resolved yet; emitted, it reaches no home */
+    SSA_SRC_SLOT,   /* PICK, DUP or OVER of its slot position */
+    SSA_SRC_FRAME,  /* LDL of its frame word */
+    SSA_SRC_REMAKE, /* a constant: its LIT again */
+    SSA_SRC_ZERO    /* LIT 0: no value (SSA_UNDEF or a missing operand) */
+};
+enum {
+    SSA_RES_NONE,  /* no result, or a step with no code */
+    SSA_RES_STACK, /* stays on the stack as a temporary */
+    SSA_RES_POP,   /* leaves the stack, where to not resolved yet */
+    SSA_RES_SLOT,  /* PUT to its slot position */
+    SSA_RES_FRAME, /* STL to its frame word */
+    SSA_RES_DROP   /* never used: DROP */
+};
+
+typedef struct SsaUse {
+    int value; /* the operand: a value, or -1 */
+    char src;  /* SSA_SRC_* */
+} SsaUse;
+
+typedef struct SsaStep {
+    int op;        /* the operation */
+    SsaUse *uses;  /* its operands, in stack order */
+    int nuses;
+    char emit;     /* 0 for an operation that writes no code here: ENTER, LEAVE or a constant */
+    char result;   /* SSA_RES_* */
+} SsaStep;
+
+typedef struct SsaSched {
+    SsaStep *steps; /* the block's steps in emission order */
+    int n;
+    int copy;       /* the step before which the exit copy goes; n for after the last */
+} SsaSched;
+
 typedef struct SsaAlloc {
     char *home;      /* per value: its SsaHome; SSA_HOME_TEMP for an unused value or none */
     int *where;      /* per value: a SLOT's position or a FRAME value's word below the frame, else -1 */
@@ -69,15 +118,26 @@ typedef struct SsaAlloc {
     int *temps;      /* per operation: the temporaries on the stack before its operands load */
     int *exit_temps; /* per block: the temporaries on the stack at its exit copy */
     char *split;     /* per block ending in JZ: SSA_SPLIT_TARGET, SSA_SPLIT_NEXT or both */
+    SsaSched *sched; /* per block: its schedule (above); empty for an unreachable block */
 } SsaAlloc;
+
+/* Allocates a->sched and builds the schedule of every reachable block (above). Needs
+ * ssa_live_compute. */
+void ssa_sched_build(SsaFunc *f, SsaAlloc *a);
+/* Settles every source and result of the schedule by the homes in a (above). */
+void ssa_sched_resolve(const SsaFunc *f, SsaAlloc *a);
+/* The SSA_SRC_* that pushes value v from where a keeps it: SSA_SRC_HOME when it has no home. */
+int ssa_sched_source(const SsaFunc *f, const SsaAlloc *a, int v);
+/* The operands of step s that are on the stack in place. */
+int ssa_sched_stacked(const SsaStep *s);
 
 /* A JZ block's exit copy cannot write the parameters of one successor when one of them is still
  * needed by the other successor, live into it or passed to its parameters, or read by the JZ: a
  * loop entered by a goto whose exit reads the header's old value, for example. That successor's
  * copy then leaves the exit copy: the fall-through's goes just after the JZ, and the target's into
  * a stub after the function that jumps on to the target, which the JZ reaches instead (the edge is
- * split). A JMPI whose copy would need a split is refused, and the function takes step 2's
- * lowering. */
+ * split). A JMPI whose copy would need a split is refused, and the function stays on the old
+ * path. */
 enum { SSA_SPLIT_TARGET = 1, SSA_SPLIT_NEXT = 2 };
 /* ssa_edges.c: the successor block that block b's JZ jumps to; 1 when block b's copy into its
  * successor s is split off its exit copy; and ssa_edges_split, which sets a->split[b] and returns
@@ -86,15 +146,16 @@ int ssa_edges_target(const SsaFunc *f, int b);
 int ssa_edges_is_split(const SsaFunc *f, const SsaAlloc *a, int b, int s);
 int ssa_edges_split(const SsaFunc *f, SsaAlloc *a, int b);
 
-/* ssa_alloc.c: chooses each value's home with ssa_cost_choose and gives the slots and frame words,
- * sharing one between values that do not interfere (ssa_interfere.c). The on-chip stack is a
- * register file: values that do not fit the budget's positions or the near depth go to the frame,
- * the least used first. Needs ssa_live_compute. Sets f->alloc and returns nslots, or -1, leaving
- * f->alloc NULL, for a function it does not allocate: more argument words than SSA_SLOTS_MAX, or
- * more values than SSA_ALLOC_VALUES_MAX. */
+/* ssa_alloc.c: builds the schedule (ssa_sched_build), chooses each value's home with
+ * ssa_cost_choose and gives the slots and frame words, sharing one between values that do not
+ * interfere (ssa_interfere.c), then resolves the schedule's sources and results by them. The
+ * on-chip stack is a register file: values that do not fit the budget's positions or the near
+ * depth go to the frame, the least used first. Needs ssa_live_compute. Sets f->alloc and returns
+ * nslots, or -1, leaving f->alloc NULL, for a function it does not allocate: more argument words
+ * than SSA_SLOTS_MAX, more values than SSA_ALLOC_VALUES_MAX, or a JMPI that needs a split. */
 int ssa_alloc(SsaFunc *f);
 /* The index of the operation of block b before which the exit copy goes: its branch (JMP, JZ or
- * JMPI), or nops when it has none. */
+ * JMPI), or nops when it has none. The schedule starts its copy point there. */
 int ssa_alloc_copy_at(const SsaFunc *f, int b);
 
 #define SSA_ALLOC_VALUES_MAX 2048
@@ -149,8 +210,9 @@ void ssa_alloc_order(SsaFunc *f, SsaAlloc *a, const SsaGraph *g);
  * FRAME value, and a constant's LIT is written again at each use. ENTER and LEAVE stay only for a
  * FRAME value or a frame access that stays memory. Returns nslots, or with im unchanged
  * -SSA_STEP4_NO_ENTER when the function does not start with ENTER (or has no allocation),
- * -SSA_STEP4_LEAVE when it has a LEAVE that no RET follows, or -SSA_STEP4_FAR when it would reach
- * a slot past STACK_LOCALS_NEAR; new labels may then have symbol ids, but none is in the image. */
+ * -SSA_STEP4_LEAVE when it has a LEAVE that no RET follows, -SSA_STEP4_FAR when it would reach a
+ * slot past STACK_LOCALS_NEAR, or -SSA_STEP4_CHECK when a check of the lowering fails
+ * (SsaEmit.fault); new labels may then have symbol ids, but none is in the image. */
 int ssa_lower(SsaFunc *f, Image *im);
 
 /* The state of the lowering, shared with the edge copies. */
@@ -159,9 +221,13 @@ typedef struct SsaEmit {
     const SsaAlloc *a;
     Insn *out;
     int n;
+    int cap;        /* the room of out */
+    Insn spare;     /* written instead of out past its room */
     int t;          /* the temporaries on the stack */
     uint32_t frame; /* the frame bytes of the function's ENTER, below which FRAME values lie */
     int far;        /* set when an access would pass STACK_LOCALS_NEAR, or reach no home */
+    int fault;      /* set when a check fails: out would pass cap, or a LIT 0 opening would come
+                     * under temporaries; the function then stays on the old path */
     int open;       /* the positions opened so far: all of them outside the entry's region */
     int elide;      /* the value whose store opens the next position instead (ssa_open.c), or -1 */
     char *region;   /* per block: in the entry's region, where positions are still being opened */
@@ -169,7 +235,10 @@ typedef struct SsaEmit {
     char *placed;   /* per parameter: already pushed to its position by ssa_open_copy */
 } SsaEmit;
 
-/* ssa_emit.c. ssa_emit appends a new instruction with no reference and no access class. */
+/* ssa_emit.c. ssa_emit_next is the next entry of out, or with fault set, once out is full, a
+ * spare one that is not kept. ssa_emit appends a new instruction with no reference and no access
+ * class. */
+Insn *ssa_emit_next(SsaEmit *e);
 Insn *ssa_emit(SsaEmit *e, Op op, uint32_t imm);
 /* The instruction of op: the one it was lifted from, or one made from its fields when a pass made
  * the operation (a folded LIT, a JZ settled into a JMP). */
@@ -179,8 +248,12 @@ Insn ssa_emit_insn(const SsaFunc *f, const SsaOp *op);
  * the word at pos: DUP, OVER or PICK. */
 uint32_t ssa_emit_depth(SsaEmit *e, int pos);
 void ssa_emit_pick(SsaEmit *e, int pos);
+/* Pushes the value v as source src says (SSA_SRC_*, not SSA_SRC_STACK); SSA_SRC_HOME sets far. */
+void ssa_emit_source(SsaEmit *e, int v, int src);
 /* Pushes the value v from its home, a constant's LIT or 0 for no value. */
 void ssa_emit_load(SsaEmit *e, int v);
+/* Pops the top word, the result v, as res says (SSA_RES_SLOT, _FRAME or _DROP; others set far). */
+void ssa_emit_result(SsaEmit *e, int v, int res);
 /* Pops the top word into the home of v. */
 void ssa_emit_store(SsaEmit *e, int v);
 /* Swaps the top word with the home of v. */

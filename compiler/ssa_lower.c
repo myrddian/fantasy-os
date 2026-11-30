@@ -9,11 +9,12 @@
  * original order with their labels; an unreachable block keeps only its labels, or all of itself
  * when it is a switch table's data. The entry copies an argument whose home is the frame there,
  * and it and its region open the slots above the arguments as they go (ssa_open.c). Within a block
- * the operations keep their order and their original instructions: an operand that is not on the
- * stack already is pushed from its home, and a result goes to its home at once, or stays on the
- * stack as a temporary, or is dropped when it is never used. The exit copy (ssa_edges.c) goes
- * before the block's branch; a copy split off it goes after a JZ, or into a stub after the
- * function. A return PUTs its result over position 0 and drops the other open positions.
+ * the steps of its schedule (ssa_sched.c) are written in order with their original instructions:
+ * an operand that is not on the stack already is pushed from where the step says, and a result
+ * goes to its home at once, or stays on the stack as a temporary, or is dropped when it is never
+ * used. The exit copy (ssa_edges.c) goes at the schedule's copy point, before the block's branch;
+ * a copy split off it goes after a JZ, or into a stub after the function. A return PUTs its
+ * result over position 0 and drops the other open positions.
  */
 
 /* The labels of a block, a pass's first, and an unreachable block's switch-table words. */
@@ -31,7 +32,7 @@ static void put_labels(SsaEmit *e, const SsaBlock *block, int reachable)
     }
     for (i = block->first; i < block->end; i++) {
         if (code[i].op == OP_LABEL || data) {
-            e->out[e->n++] = code[i];
+            *ssa_emit_next(e) = code[i];
         }
     }
 }
@@ -63,16 +64,15 @@ static void align_heads(const SsaFunc *f, Image *im)
     }
 }
 
-/* Pushes the operands of op that are not on the stack already. */
-static void load_args(SsaEmit *e, const SsaOp *op)
+/* Pushes the operands of step s that are not on the stack already, from where it says. */
+static void load_uses(SsaEmit *e, const SsaStep *s)
 {
-    int k = 0;
+    int k;
 
-    while (k < op->nargs && op->args[k] >= 0 && e->f->live->temp[op->args[k]]) {
-        k++;
-    }
-    for (; k < op->nargs; k++) {
-        ssa_emit_load(e, op->args[k]);
+    for (k = 0; k < s->nuses; k++) {
+        if (s->uses[k].src != SSA_SRC_STACK) {
+            ssa_emit_source(e, s->uses[k].value, s->uses[k].src);
+        }
     }
 }
 
@@ -99,11 +99,12 @@ static void prologue(SsaEmit *e, int frame)
 }
 
 /* A return: its result over position 0, the other positions dropped. */
-static void put_return(SsaEmit *e, const SsaOp *op, int frame)
+static void put_return(SsaEmit *e, const SsaStep *s, int frame)
 {
+    const SsaOp *op = &e->f->ops[s->op];
     int drops = e->open;
 
-    load_args(e, op);
+    load_uses(e, s);
     if (op->nargs == 1 && drops > 0) {
         ssa_emit(e, OP_PUT, ssa_emit_depth(e, 0));
         e->t--;
@@ -115,43 +116,39 @@ static void put_return(SsaEmit *e, const SsaOp *op, int frame)
     if (frame) {
         ssa_emit(e, OP_LEAVE, 0);
     }
-    e->out[e->n++] = ssa_emit_insn(e->f, op);
+    *ssa_emit_next(e) = ssa_emit_insn(e->f, op);
     e->t -= op->nargs;
 }
 
-/* An operation other than a return: its operands, itself, then its result to its home. */
-static void put_op(SsaEmit *e, const SsaOp *op, int stub)
+/* A step other than a return: its operands, its operation, then its result where it says. */
+static void put_op(SsaEmit *e, const SsaStep *s, int stub)
 {
-    const SsaFunc *f = e->f;
-    char home = op->nres ? e->a->home[op->id] : SSA_HOME_TEMP;
+    const SsaOp *op = &e->f->ops[s->op];
+    Insn *in;
 
-    load_args(e, op);
-    e->out[e->n] = ssa_emit_insn(f, op);
+    load_uses(e, s);
+    in = ssa_emit_next(e);
+    *in = ssa_emit_insn(e->f, op);
     if (op->code == OP_JZ && stub >= 0) {
-        e->out[e->n].ref = stub;
+        in->ref = stub;
     }
-    e->n++;
     e->t += op->nres - op->nargs;
     if (op->nres && op->id == e->elide) {
         e->open++;
         e->t--;
         e->elide = -1;
-    } else if (home == SSA_HOME_SLOT || home == SSA_HOME_FRAME) {
-        ssa_emit_store(e, op->id);
-    } else if (op->nres && !f->live->temp[op->id]) {
-        ssa_emit(e, OP_DROP, 0);
-        e->t--;
+    } else if (s->result != SSA_RES_NONE && s->result != SSA_RES_STACK) {
+        ssa_emit_result(e, op->id, s->result);
     }
 }
 
 static void emit_block(SsaEmit *e, int b, int frame, const int *stubs)
 {
     const SsaFunc *f = e->f;
-    const SsaBlock *block = &f->blocks[b];
-    int copy = ssa_alloc_copy_at(f, b);
+    const SsaSched *sc = &e->a->sched[b];
     int i;
 
-    put_labels(e, block, f->rpo_index[b] >= 0);
+    put_labels(e, &f->blocks[b], f->rpo_index[b] >= 0);
     if (f->rpo_index[b] < 0) {
         return;
     }
@@ -160,30 +157,32 @@ static void emit_block(SsaEmit *e, int b, int frame, const int *stubs)
     if (b == 0) {
         prologue(e, frame);
     }
-    for (i = 0; i <= block->nops; i++) {
-        const SsaOp *op;
+    for (i = 0; i <= sc->n; i++) {
+        const SsaStep *s;
+        int code;
 
         if (e->region[b]) {
             ssa_open_stretch(e, b, i);
         }
-        if (i == copy && e->region[b]) {
+        if (i == sc->copy && e->region[b]) {
             ssa_open_copy(e, b);
-        } else if (i == copy) {
+        } else if (i == sc->copy) {
             ssa_edges_copy(e, b, -1);
         }
-        if (i == block->nops) {
+        if (i == sc->n) {
             break;
         }
-        op = &f->ops[block->ops[i]];
-        if (!ssa_alloc_emitted(op)) {
+        s = &sc->steps[i];
+        code = f->ops[s->op].code;
+        if (!s->emit) {
             continue;
         }
-        if (op->code == OP_RET) {
-            put_return(e, op, frame);
+        if (code == OP_RET) {
+            put_return(e, s, frame);
             continue;
         }
-        put_op(e, op, stubs[b]);
-        if (op->code == OP_JZ && (e->a->split[b] & SSA_SPLIT_NEXT)) {
+        put_op(e, s, stubs[b]);
+        if (code == OP_JZ && (e->a->split[b] & SSA_SPLIT_NEXT)) {
             ssa_edges_copy(e, b, b + 1);
         }
     }
@@ -198,6 +197,7 @@ static void emit_stubs(SsaEmit *e, const int *stubs)
 
     for (b = 0; b < f->nblocks; b++) {
         const SsaBlock *block = &f->blocks[b];
+        Insn *in;
 
         if (stubs[b] < 0) {
             continue;
@@ -206,9 +206,9 @@ static void emit_stubs(SsaEmit *e, const int *stubs)
         e->t = 0;
         e->open = e->a->nslots;
         ssa_edges_copy(e, b, ssa_edges_target(f, b));
-        e->out[e->n] = ssa_emit_insn(f, &f->ops[block->ops[block->nops - 1]]);
-        e->out[e->n].op = OP_JMP;
-        e->n++;
+        in = ssa_emit_next(e);
+        *in = ssa_emit_insn(f, &f->ops[block->ops[block->nops - 1]]);
+        in->op = OP_JMP;
     }
 }
 
@@ -255,8 +255,8 @@ static int leaves_ok(const SsaFunc *f)
 }
 
 /* Enough entries for the new code: each operation with its loads and its store, each return's
- * drops, each copy (four entries a parameter at most) twice over for a stub, and every original
- * entry. */
+ * drops, each block's openings, each copy (four entries a parameter at most) twice over for a
+ * stub, and every original entry. ssa_emit_next checks it all the same. */
 static int room(const SsaFunc *f)
 {
     int n = 2 * f->alloc->nslots + f->arg_words + 2;
@@ -266,7 +266,7 @@ static int room(const SsaFunc *f)
     for (b = 0; b < f->nblocks; b++) {
         const SsaBlock *block = &f->blocks[b];
 
-        n += block->end - block->first + 1;
+        n += block->end - block->first + 1 + f->alloc->nslots;
         for (i = 0; i < block->nops; i++) {
             n += f->ops[block->ops[i]].nargs + f->alloc->nslots + 3;
         }
@@ -326,7 +326,8 @@ int ssa_lower(SsaFunc *f, Image *im)
     e.f = f;
     e.a = f->alloc;
     e.frame = im->code[f->begin].imm;
-    e.out = arena_alloc(&f->arena, sizeof *e.out * (size_t)room(f));
+    e.cap = room(f);
+    e.out = arena_alloc(&f->arena, sizeof *e.out * (size_t)e.cap);
     frame = keeps_frame(f);
     ssa_lower_bind_labels(f, im);
     stubs = make_stubs(f, im);
@@ -334,6 +335,9 @@ int ssa_lower(SsaFunc *f, Image *im)
         emit_block(&e, b, frame, stubs);
     }
     emit_stubs(&e, stubs);
+    if (e.fault) {
+        return -SSA_STEP4_CHECK;
+    }
     if (e.far) {
         return -SSA_STEP4_FAR;
     }

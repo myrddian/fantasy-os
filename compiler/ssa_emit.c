@@ -13,9 +13,18 @@ static int has_operand(Op op)
            op == OP_STL || op == OP_ENTER || op == OP_JMP || op == OP_JZ;
 }
 
+Insn *ssa_emit_next(SsaEmit *e)
+{
+    if (e->n >= e->cap) {
+        e->fault = 1;
+        return &e->spare;
+    }
+    return &e->out[e->n++];
+}
+
 Insn *ssa_emit(SsaEmit *e, Op op, uint32_t imm)
 {
-    Insn *in = &e->out[e->n++];
+    Insn *in = ssa_emit_next(e);
 
     memset(in, 0, sizeof *in);
     in->op = op;
@@ -71,19 +80,19 @@ void ssa_emit_pick(SsaEmit *e, int pos)
     e->t++;
 }
 
-void ssa_emit_load(SsaEmit *e, int v)
+void ssa_emit_source(SsaEmit *e, int v, int src)
 {
     const SsaFunc *f = e->f;
 
-    if (v < 0 || v == f->undef) {
+    if (src == SSA_SRC_ZERO) {
         ssa_emit(e, OP_LIT, 0);
         e->t++;
-    } else if (ssa_lower_is_constant(&f->ops[v])) {
-        e->out[e->n++] = ssa_emit_insn(f, &f->ops[v]);
+    } else if (src == SSA_SRC_REMAKE) {
+        *ssa_emit_next(e) = ssa_emit_insn(f, &f->ops[v]);
         e->t++;
-    } else if (e->a->home[v] == SSA_HOME_SLOT) {
+    } else if (src == SSA_SRC_SLOT) {
         ssa_emit_pick(e, e->a->where[v]);
-    } else if (e->a->home[v] == SSA_HOME_FRAME) {
+    } else if (src == SSA_SRC_FRAME) {
         ssa_emit(e, OP_LDL, frame_offset(e, e->a->where[v]));
         e->t++;
     } else {
@@ -91,16 +100,35 @@ void ssa_emit_load(SsaEmit *e, int v)
     }
 }
 
-void ssa_emit_store(SsaEmit *e, int v)
+void ssa_emit_load(SsaEmit *e, int v)
 {
-    if (e->a->home[v] == SSA_HOME_SLOT) {
+    ssa_emit_source(e, v, ssa_sched_source(e->f, e->a, v));
+}
+
+void ssa_emit_result(SsaEmit *e, int v, int res)
+{
+    if (res == SSA_RES_SLOT) {
         ssa_emit(e, OP_PUT, ssa_emit_depth(e, e->a->where[v]));
-    } else if (e->a->home[v] == SSA_HOME_FRAME) {
+    } else if (res == SSA_RES_FRAME) {
         ssa_emit(e, OP_STL, frame_offset(e, e->a->where[v]));
+    } else if (res == SSA_RES_DROP) {
+        ssa_emit(e, OP_DROP, 0);
     } else {
         e->far = 1;
     }
     e->t--;
+}
+
+void ssa_emit_store(SsaEmit *e, int v)
+{
+    int res = SSA_RES_NONE;
+
+    if (e->a->home[v] == SSA_HOME_SLOT) {
+        res = SSA_RES_SLOT;
+    } else if (e->a->home[v] == SSA_HOME_FRAME) {
+        res = SSA_RES_FRAME;
+    }
+    ssa_emit_result(e, v, res);
 }
 
 void ssa_emit_exchange(SsaEmit *e, int v)

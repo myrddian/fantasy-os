@@ -6,7 +6,8 @@
  * Interference for step 4's allocation (ssa_alloc.c). The candidates are the values that need a
  * home: an operation's result or a block parameter that is used, is no constant and is no plain
  * stack temporary. In SSA form two values interfere when one is live where the other is defined,
- * so each reachable block is walked backwards from what its successors need: an operation's result
+ * so the schedule of each reachable block (ssa_sched.c) is walked backwards from what its
+ * successors need: an operation's result
  * interferes with every candidate live after it, and the parameters an exit copy writes interfere
  * with every candidate live after the copy, and with each other, except the very value each one
  * is given there, which may then share its home and need no copy. The values live across each
@@ -197,10 +198,11 @@ static void cross(const SsaFunc *f, SsaGraph *g, const SsaOp *op, const uint32_t
     g->call[g->ncalls++] = op->id;
 }
 
-/* An operation, walking backwards: its result interferes with what is live after it, then its
- * operands become live. */
-static void define(const SsaFunc *f, SsaGraph *g, int b, const SsaOp *op, uint32_t *live)
+/* A step, walking backwards: its result interferes with what is live after it, then its operands
+ * become live. */
+static void define(const SsaFunc *f, SsaGraph *g, int b, const SsaStep *s, uint32_t *live)
 {
+    const SsaOp *op = &f->ops[s->op];
     int c = op->nres ? candidate(g, f, op->id) : -1;
     int j;
 
@@ -212,9 +214,9 @@ static void define(const SsaFunc *f, SsaGraph *g, int b, const SsaOp *op, uint32
         deepen(f, g, c, g->peak[op->id], b);
         live[op->id >> 5] &= ~(1u << (op->id & 31));
     }
-    for (j = 0; j < op->nargs; j++) {
-        if (candidate(g, f, op->args[j]) >= 0) {
-            add(live, op->args[j]);
+    for (j = 0; j < s->nuses; j++) {
+        if (candidate(g, f, s->uses[j].value) >= 0) {
+            add(live, s->uses[j].value);
         }
     }
 }
@@ -223,17 +225,17 @@ static void walk(const SsaFunc *f, const SsaAlloc *a, SsaGraph *g, int b, uint32
                  uint32_t *scratch, int *written)
 {
     const SsaBlock *block = &f->blocks[b];
-    int copy = ssa_alloc_copy_at(f, b);
+    const SsaSched *sc = &a->sched[b];
     int i;
     int j;
 
     after_branch(f, a, g, b, live, scratch, written);
-    for (i = block->nops - 1; i >= -1; i--) {
-        if (i == copy - 1) {
+    for (i = sc->n - 1; i >= -1; i--) {
+        if (i == sc->copy - 1) {
             exit_copy(f, a, g, b, live, written);
         }
         if (i >= 0) {
-            define(f, g, b, &f->ops[block->ops[i]], live);
+            define(f, g, b, &sc->steps[i], live);
         }
     }
     for (i = 0; i < block->nparams; i++) {

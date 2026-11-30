@@ -21,9 +21,14 @@
  * again (a loop to the top of the function) opens them all at once.
  */
 
-/* Opens positions with LIT 0 up to, not including, top. Needs no temporaries. */
+/* Opens positions with LIT 0 up to, not including, top. Needs no temporaries: with any, it sets
+ * fault instead. */
 static void open_to(SsaEmit *e, int top)
 {
+    if (e->open < top && e->t != 0) {
+        e->fault = 1;
+        return;
+    }
     while (e->open < top) {
         ssa_emit(e, OP_LIT, 0);
         e->open++;
@@ -151,32 +156,27 @@ void ssa_open_all(SsaEmit *e)
     e->elide = -1;
 }
 
-/* The position of v, when it is a slot, else -1. */
-static int position(const SsaEmit *e, int v)
+/* The highest position that step s reads or writes, -1 for none. A store that may open its
+ * position is left out and given in *opens, with its value in *value. */
+static int reaches(const SsaEmit *e, const SsaStep *s, int *opens, int *value)
 {
-    return v >= 0 && v < e->f->nops && e->a->home[v] == SSA_HOME_SLOT ? e->a->where[v] : -1;
-}
-
-/* The highest position that op reads or writes, -1 for none. A store that may open its position
- * is left out and given in *opens, with its value in *value. */
-static int reaches(const SsaEmit *e, const SsaOp *op, int *opens, int *value)
-{
-    const SsaFunc *f = e->f;
-    int lead = ssa_alloc_leading(f, op);
+    const SsaOp *op = &e->f->ops[s->op];
     int most = -1;
     int k;
 
-    for (k = lead; k < op->nargs; k++) {
-        int p = position(e, op->args[k]);
+    for (k = 0; k < s->nuses; k++) {
+        int p = s->uses[k].src == SSA_SRC_SLOT ? e->a->where[s->uses[k].value] : -1;
 
         most = p > most ? p : most;
     }
-    if (op->nres && position(e, op->id) >= 0) {
-        if (e->a->temps[op->id] - lead + op->nres == 1) {
-            *opens = position(e, op->id);
-            *value = op->id;
+    if (s->result == SSA_RES_SLOT) {
+        int at = e->a->where[s->op];
+
+        if (e->a->temps[s->op] - ssa_sched_stacked(s) + op->nres == 1) {
+            *opens = at;
+            *value = s->op;
         } else {
-            most = position(e, op->id) > most ? position(e, op->id) : most;
+            most = at > most ? at : most;
         }
     }
     return most;
@@ -184,9 +184,8 @@ static int reaches(const SsaEmit *e, const SsaOp *op, int *opens, int *value)
 
 void ssa_open_stretch(SsaEmit *e, int b, int i)
 {
-    const SsaFunc *f = e->f;
-    const SsaBlock *block = &f->blocks[b];
-    int copy = leaves_region(e, b) ? ssa_alloc_copy_at(f, b) : -1;
+    const SsaSched *sc = &e->a->sched[b];
+    int copy = leaves_region(e, b) ? sc->copy : -1;
     int opens = -1;
     int value = -1;
     int most = -1;
@@ -199,8 +198,7 @@ void ssa_open_stretch(SsaEmit *e, int b, int i)
     if (e->open >= e->a->nslots) {
         return;
     }
-    for (j = i; j < block->nops && (j == i || e->a->temps[block->ops[j]] > 0); j++) {
-        const SsaOp *op = &f->ops[block->ops[j]];
+    for (j = i; j < sc->n && (j == i || e->a->temps[sc->steps[j].op] > 0); j++) {
         int p;
 
         if (j == copy) {
@@ -209,10 +207,10 @@ void ssa_open_stretch(SsaEmit *e, int b, int i)
             }
             return;
         }
-        p = ssa_alloc_emitted(op) ? reaches(e, op, &opens, &value) : -1;
+        p = sc->steps[j].emit ? reaches(e, &sc->steps[j], &opens, &value) : -1;
         most = p > most ? p : most;
     }
-    if (j == block->nops && j == copy && e->a->exit_temps[b] > 0) {
+    if (j == sc->n && j == copy && e->a->exit_temps[b] > 0) {
         ssa_open_all(e); /* the copy comes under temporaries */
         return;
     }

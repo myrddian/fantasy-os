@@ -8,7 +8,9 @@
 // than in the frame (across_deep); one live only between calls stays (between_calls). The slots
 // of opened are opened by their first stores, not by LIT 0; so are those of top_loop, whose
 // loop-carried values are pushed at the entry's exit copy, and an early return in early drops
-// only the argument, before the other slots are opened.
+// only the argument, before the other slots are opened. wide has more argument words than
+// positions, so ssa_alloc refuses it and it takes the normal path's code (ENTER 256), not step 2's
+// lowering (ENTER 512).
 // ssa-asm: swap_loop XCH
 // ssa-asm-not: swap_loop ENTER
 // ssa-asm-not: swap_loop LDL
@@ -27,6 +29,8 @@
 // ssa-asm-not: opened LIT.short 0
 // ssa-asm-not: top_loop LIT.short 0
 // ssa-asm-not: early LIT.short 0
+// ssa-asm: wide ENTER 256
+// ssa-asm-not: wide ENTER 512
 
 int g;
 int h;
@@ -178,4 +182,15 @@ int early(int n)
     a = t[n];
     b = t[n + 1];
     return a * b + a - b;
+}
+
+int wide(int a0, int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8, int a9, int a10,
+         int a11, int a12, int a13, int a14, int a15, int a16, int a17, int a18, int a19, int a20,
+         int a21, int a22, int a23, int a24, int a25, int a26, int a27, int a28, int a29, int a30,
+         int a31, int a32, int a33, int a34, int a35, int a36, int a37, int a38, int a39, int a40,
+         int a41, int a42, int a43, int a44, int a45, int a46, int a47, int a48, int a49, int a50,
+         int a51, int a52, int a53, int a54, int a55, int a56, int a57, int a58, int a59, int a60,
+         int a61, int a62, int a63)
+{
+    return a0 + a63;
 }

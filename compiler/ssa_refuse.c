@@ -9,7 +9,7 @@ static const char *const refusal_names[SSA_REFUSE_COUNT] = {
 };
 
 static const char *const step4_names[SSA_STEP4_COUNT] = {
-    "lowered", "naive", "no-enter", "leave", "far"
+    "lowered", "alloc", "no-enter", "leave", "far", "check"
 };
 
 const char *ssa_refusal_name(SsaRefusal r)

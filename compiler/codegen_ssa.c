@@ -10,9 +10,9 @@
  * prints the result for --ssa-dump and --ssa-report. The step 3 passes run on every function the
  * lifter accepts. On the SSA path (--ssa) step 4 allocates its values (ssa_alloc.c) and lowers it
  * again (ssa_lower.c), which places the stack slots itself, so the stack-locals pass does not run
- * on the result. A function step 4 does not allocate takes step 2's lowering (ssa_lower_naive.c)
- * and the stack-locals pass instead, as every function does with --ssa-naive or --no-stack-locals;
- * one it allocates but cannot lower stays on the old path. */
+ * on the result. A function step 4 does not allocate or cannot lower stays on the old path, the
+ * normal --no-ssa lowering. With --ssa-naive or --no-stack-locals every function takes step 2's
+ * lowering (ssa_lower_naive.c) and the stack-locals pass instead. */
 
 /* The frame offsets of the function's word locals, which may become SSA variables. A record
  * result's pointer (ret_slot) is not a local, so it stays memory. */
@@ -107,16 +107,16 @@ static void drop_marker(Gen *g, int enter, int marker)
     }
 }
 
-/* Step 4: returns what it did (SsaStep4). SSA_STEP4_NAIVE leaves f to step 2's lowering, and the
- * refusals of ssa_lower leave it on the old path. A lowered function's symbol records its stack
- * need, for the call charges of the functions after it (ssa_alloc_calls.c). */
+/* Step 4: returns what it did (SsaStep4); every outcome but SSA_STEP4_LOWERED leaves f on the old
+ * path. A lowered function's symbol records its stack need, for the call charges of the functions
+ * after it (ssa_alloc_calls.c). */
 static SsaStep4 lower(Gen *g, SsaFunc *f, int enter, int marker)
 {
     int lowered;
 
     ssa_live_compute(f);
     if (ssa_alloc(f) < 0) {
-        return SSA_STEP4_NAIVE;
+        return SSA_STEP4_ALLOC;
     }
     lowered = ssa_lower(f, g->im);
     if (lowered < 0) {
@@ -127,9 +127,9 @@ static SsaStep4 lower(Gen *g, SsaFunc *f, int enter, int marker)
     return SSA_STEP4_LOWERED;
 }
 
-/* Step 4, or step 2's lowering where step 4 does not apply: returns 1 when f was lowered by step
- * 4, 0 when it took step 2's, and -1 when it stays on the old path. Reports the outcome with
- * --ssa-report. */
+/* Step 4, or step 2's lowering with --ssa-naive or --no-stack-locals: returns 1 when f was lowered
+ * by step 4, 0 when it is to take step 2's, and -1 when it stays on the old path. Reports step 4's
+ * outcome with --ssa-report. */
 static int lower_reported(Gen *g, SsaFunc *f, const char *name, int enter, int marker)
 {
     SsaStep4 outcome;
@@ -147,7 +147,7 @@ static int lower_reported(Gen *g, SsaFunc *f, const char *name, int enter, int m
         }
         buf_free(&out);
     }
-    return outcome == SSA_STEP4_LOWERED ? 1 : outcome == SSA_STEP4_NAIVE ? 0 : -1;
+    return outcome == SSA_STEP4_LOWERED ? 1 : -1;
 }
 
 int gen_ssa_function(Gen *g, int enter, int marker)

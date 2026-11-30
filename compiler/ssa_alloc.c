@@ -5,7 +5,7 @@
 
 /*
  * Step 4's stack allocation (docs/superpowers/specs/2026-11-30-compiler-ssa-design.md, "Step 4:
- * stack allocation"). A dry run of the lowering counts the temporaries on the stack at each
+ * stack allocation"). A dry run of the lowering's schedule (ssa_sched.c) counts the temporaries on the stack at each
  * operation and at each block's exit copy, so the depth of every PICK, PUT and XCH of a value is
  * known but for its slot's position. ssa_cost_choose then gives each value that needs a home a
  * slot or the frame, and the slots are coloured: values that interfere (ssa_interfere.c) take
@@ -67,46 +67,50 @@ static void note_copy(SsaGraph *g, const SsaFunc *f, int b, int s, int t)
     }
 }
 
-/* The dry run of block b: the temporaries before each operation and at the exit copy, each
- * operation's peak and the reach of each access. A split copy runs with none but its own. */
+/* The dry run of block b's schedule: the temporaries before each step and at the exit copy, each
+ * step's peak and the reach of each access. A split copy runs with none but its own. */
 static void simulate(SsaFunc *f, SsaAlloc *a, SsaGraph *g, int b)
 {
     const SsaBlock *block = &f->blocks[b];
-    int copy = ssa_alloc_copy_at(f, b);
+    const SsaSched *sc = &a->sched[b];
     int t = 0;
     int i;
     int j;
 
-    for (i = 0; i <= block->nops; i++) {
-        const SsaOp *op;
+    for (i = 0; i <= sc->n; i++) {
+        const SsaStep *s;
+        int nres;
         int peak;
 
-        if (i == copy) {
+        if (i == sc->copy) {
             a->exit_temps[b] = t;
             for (j = 0; j < block->nsuccs; j++) {
-                int s = block->succs[j];
+                int succ = block->succs[j];
 
-                note_copy(g, f, b, s, ssa_edges_is_split(f, a, b, s) ? 0 : t);
+                note_copy(g, f, b, succ, ssa_edges_is_split(f, a, b, succ) ? 0 : t);
             }
         }
-        if (i == block->nops) {
+        if (i == sc->n) {
             break;
         }
-        op = &f->ops[block->ops[i]];
-        a->temps[op->id] = t;
-        g->peak[op->id] = t;
-        if (!ssa_alloc_emitted(op)) {
+        s = &sc->steps[i];
+        a->temps[s->op] = t;
+        g->peak[s->op] = t;
+        if (!s->emit) {
             continue;
         }
-        for (j = ssa_alloc_leading(f, op); j < op->nargs; j++) {
-            note(g, f, op->args[j], t++);
+        for (j = 0; j < s->nuses; j++) {
+            if (s->uses[j].src != SSA_SRC_STACK) {
+                note(g, f, s->uses[j].value, t++);
+            }
         }
         peak = t;
-        t += op->nres - op->nargs;
-        if (op->nres && !f->live->temp[op->id]) {
-            note(g, f, op->id, t--);
+        nres = f->ops[s->op].nres;
+        t += nres - s->nuses;
+        if (s->result != SSA_RES_NONE && s->result != SSA_RES_STACK) {
+            note(g, f, s->op, t--);
         }
-        g->peak[op->id] = peak > t ? peak : t;
+        g->peak[s->op] = peak > t ? peak : t;
     }
 }
 
@@ -313,6 +317,7 @@ int ssa_alloc(SsaFunc *f)
         return -1;
     }
     a = setup(f, &g);
+    ssa_sched_build(f, a);
     for (k = 0; k < f->nrpo; k++) {
         if (!ssa_edges_split(f, a, f->rpo[k])) {
             return -1;
@@ -325,6 +330,7 @@ int ssa_alloc(SsaFunc *f)
     }
     choose(f, a, &g);
     ssa_alloc_order(f, a, &g);
+    ssa_sched_resolve(f, a);
     a->need = ssa_alloc_need(f, a, &g);
     f->alloc = a;
     return a->nslots;

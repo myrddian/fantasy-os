@@ -45,3 +45,5 @@ A separate six-second native main-thread sample during each M5 paced replay foun
 The component test compares the batched runner with the single-edge runner just before, on and after channel deadlines. It staggers two deadlines, tests coincident sound, vblank and channel events, crosses the low 32-bit clock wrap and checks the edge that wakes a parked CPU. The comparison includes CPU snapshot words, RAM, devices, retired instructions and bus-idle counts. [Component test](../../tests/components/cpu_list_quiet_test.c)
 
 Across the six replays, clocks, native dispatches, audio frame counts and a hash of RGB and PCM matched at every measured refresh or edit. The complete final machine snapshots matched byte for byte. A separate playthrough from boot produced byte-identical snapshots and eight guest seconds of identical stereo PCM across paused and autonomous gameplay.
+
+A follow-up profiles active CPU execution, counts Copper-Blitter interrupt entries and extends the Mac Studio desktop runs to one minute each. [Active hotspots and interrupt counts](simulator-active-hotspots-2026-12-01.md)

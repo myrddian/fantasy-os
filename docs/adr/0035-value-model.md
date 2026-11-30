@@ -133,7 +133,8 @@ Phase 1 covered straight-line regions and knew nothing at a label. Joins now mee
   itself (both arms of an `if` load `g`) there are several first copies, one per path, which the
   join makes one *group*: each stores into the group's temporary and the uses after the join read
   it. Every path runs forward through the code, so a temporary's span from its first first copy
-  to its last use holds it on every path and temporaries are still shared by span.
+  to the last of its uses and its first copies (each one writes the temporary) holds it on every
+  path, and temporaries are still shared by span.
 - A value a kill ended on any path is never taken up again (`dead`), but one that only lacks a
   first copy on this path may be: two arms that each load `g` compute the same value.
 
@@ -151,7 +152,8 @@ Phase 1 covered straight-line regions and knew nothing at a label. Joins now mee
   opening (ADR 0034 §4), so each later local costs a `LIT 0` and a `PUT`.
 - **How likely is a use?** Each count is weighted by its loop depth, as the stack-locals pass
   weighs a local's uses, and a use that a forward branch after the first copy may skip counts
-  half for each such branch (one whose join the code has reached before the use does not skip
+  half for each such branch (a forward branch past the use, or one that skips an early return, a
+  `break` or a `goto` out; one whose join the code has reached before the use does not skip
   it). A group's first copies each run on one path, so it costs what the dearest costs. *Ruling:* there is no profile, and a use in the fall-through of an `if`
   runs on only some of the paths that pay for the copy. Without the halving the Lisp REPL form
   took 4 % more clocks than main; counting only uses before the first branch lost on every bench.

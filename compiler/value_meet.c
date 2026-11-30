@@ -5,8 +5,9 @@
 /* The state of a block's end and the meet of several (value_state.h). A value is available at a
  * join when every path into it has a first copy of that value that no kill has ended since, and
  * the temporary that holds it is then written by whichever copy ran, so the copies of the paths
- * form one group. A local keeps its version only when every path agrees; any other is a new
- * version, as a phi would be. */
+ * form one group, and the group's span runs to its last first copy as well as its last use. A
+ * local keeps its version only when every path agrees; any other is a new version, as a phi
+ * would be. */
 
 int value_group_root(const ValuePlan *p, int g)
 {
@@ -188,6 +189,9 @@ void value_finish(Scan *s)
         root->sources++;
         if (p->sources[k].at < root->source) {
             root->source = p->sources[k].at;
+        }
+        if (p->sources[k].at > root->last) {
+            root->last = p->sources[k].at; /* each first copy writes the temporary */
         }
     }
 }

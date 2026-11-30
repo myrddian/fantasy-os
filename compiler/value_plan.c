@@ -27,9 +27,31 @@ static int weight_at(const StackFunction *f, int i)
     return (int)f->loop[i - f->begin];
 }
 
-/* The forward jumps between a first copy at source and a use at start that skip over the use: it
- * runs only on the paths that do not take them. A conditional branch whose join has been reached
- * before the use, such as the end of a diamond, is not counted. */
+/* Whether the code between a jump at j and its target at to, which the use lies past, leaves the
+ * function or jumps beyond the use: an early return, a break or a goto out. The use then runs only
+ * on the paths that take the jump. */
+static int exits_before(const StackFunction *f, const int *label, int j, int to, int start)
+{
+    const Insn *code = f->image->code;
+    int i;
+
+    for (i = j + 1; i < to; i++) {
+        Op op = code[i].op;
+
+        if (op == OP_RET || op == OP_IRET || op == OP_HALT) {
+            return 1;
+        }
+        if (op == OP_JMP && (code[i].kind != OPND_REF || code[i].ref < 0 ||
+                             label[code[i].ref] < 0 || label[code[i].ref] > start)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The forward jumps between a first copy at source and a use at start that the use may be
+ * skipped by: a jump to past the use, or one to before it that skips an early exit. A diamond
+ * whose join the code has reached before the use is not counted. */
 static int branches_between(const StackFunction *f, const int *label, int source, int start)
 {
     const Insn *code = f->image->code;
@@ -43,7 +65,7 @@ static int branches_between(const StackFunction *f, const int *label, int source
             code[i].ref >= 0) {
             to = label[code[i].ref];
         }
-        branches += to > start;
+        branches += to > start || (code[i].op == OP_JZ && to > i && exits_before(f, label, i, to, start));
     }
     return branches;
 }

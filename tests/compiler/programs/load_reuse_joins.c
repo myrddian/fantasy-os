@@ -1,4 +1,4 @@
-// expect: 0x4CD28E41
+// expect: 0xEA984200
 #include "check.h"
 
 /* Joins in the value model (docs/adr/0035-value-model.md#3-the-value-state-table): a value loaded
@@ -150,6 +150,28 @@ done:
     return a * 10 + g;
 }
 
+/* A joined first copy after the group's last use writes the group's temporary, which no other
+ * group may share: the loop head forgets g, so the second g is a new first copy joined into the
+ * first g's group at the join, while h's group lies between them. */
+static int late_first_copy(int c, int n)
+{
+    int a = g + g + g + g;
+    int b;
+    int y;
+
+    if (c) {
+        b = 1;
+    } else {
+        while (n) {
+            n--;
+        }
+        y = h;
+        b = g;
+        b = b + y * h;
+    }
+    return a + b;
+}
+
 int main(void)
 {
     g = 2;
@@ -209,5 +231,10 @@ int main(void)
     check((unsigned)skip_over_store(1), 11u);
     g = 1;
     check((unsigned)skip_over_store(0), 20u);
+    g = 3;
+    h = 5;
+    check((unsigned)late_first_copy(0, 0), 40u);
+    check((unsigned)late_first_copy(1, 0), 13u);
+    check((unsigned)late_first_copy(0, 2), 40u);
     return (int)check_result();
 }

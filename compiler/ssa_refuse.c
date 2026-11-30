@@ -1,0 +1,71 @@
+#include "ssa.h"
+
+/* Refusal reasons and the --ssa-report lines (docs/superpowers/specs/2026-11-30-compiler-ssa-
+ * design.md, step 2, "Refusals"): each function that stays on the old path is counted by reason,
+ * so coverage is measured, and each lifted one reports its peak arena bytes. */
+
+static const char *const refusal_names[SSA_REFUSE_COUNT] = {
+    "ok", "fixed", "context", "jmpi", "effect", "interrupt", "variadic", "depth"
+};
+
+const char *ssa_refusal_name(SsaRefusal r)
+{
+    return r >= SSA_OK && r < SSA_REFUSE_COUNT ? refusal_names[r] : "unknown";
+}
+
+static void put_count(Buffer *out, size_t n)
+{
+    char digits[12];
+    int len = 0;
+
+    do {
+        digits[len++] = (char)('0' + n % 10u);
+        n /= 10u;
+    } while (n != 0);
+    while (len > 0) {
+        buf_putc(out, digits[--len]);
+    }
+}
+
+void ssa_report_function(SsaReport *r, const char *name, SsaRefusal why, size_t arena,
+                         Buffer *out)
+{
+    buf_puts(out, "ssa: ");
+    buf_puts(out, name);
+    if (why == SSA_OK) {
+        r->lifted++;
+        buf_puts(out, " lifted arena ");
+        put_count(out, arena);
+    } else {
+        r->refused[why]++;
+        buf_puts(out, " refused ");
+        buf_puts(out, ssa_refusal_name(why));
+    }
+    buf_putc(out, '\n');
+}
+
+void ssa_report_total(const SsaReport *r, Buffer *out)
+{
+    int refused = 0;
+    int any = 0;
+    int i;
+
+    for (i = SSA_OK + 1; i < SSA_REFUSE_COUNT; i++) {
+        refused += r->refused[i];
+    }
+    buf_puts(out, "ssa: lifted ");
+    put_count(out, (size_t)r->lifted);
+    buf_puts(out, " refused ");
+    put_count(out, (size_t)refused);
+    buf_puts(out, " (");
+    for (i = SSA_OK + 1; i < SSA_REFUSE_COUNT; i++) {
+        if (r->refused[i] > 0) {
+            buf_puts(out, any ? " " : "");
+            buf_puts(out, refusal_names[i]);
+            buf_putc(out, ' ');
+            put_count(out, (size_t)r->refused[i]);
+            any = 1;
+        }
+    }
+    buf_puts(out, ")\n");
+}

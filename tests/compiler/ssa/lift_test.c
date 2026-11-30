@@ -150,7 +150,7 @@ static void call_effect(void)
     CHECK(f.ops[2].code == OP_CALL && f.ops[2].nargs == 2 && f.ops[2].nres == 1);
     CHECK(f.ops[2].args[0] == 0 && f.ops[2].args[1] == 1 && f.ops[2].effect == 1);
     CHECK(f.ops[2].kind == OPND_REF && f.ops[2].ref == callee);
-    CHECK(f.ops[3].args[0] == 2);
+    CHECK(f.ops[f.blocks[0].ops[3]].args[0] == 2 && f.ops[2].mem_out == 2);
     ssa_func_free(&f);
     image_free(&im);
 }

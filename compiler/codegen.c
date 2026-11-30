@@ -118,8 +118,8 @@ static void gen_function(Gen *g, Obj *fn)
         gen_return(g, NULL); /* the end of the body is reachable */
     }
     g->im->code[enter].imm = g->frame;
-    if (g->ssa_dump) {
-        gen_ssa_dump(g, enter);
+    if (g->ssa & (CODEGEN_SSA_DUMP | CODEGEN_SSA_REPORT)) {
+        gen_ssa_inspect(g, enter);
     }
     if (!gen_stack_locals(g, enter, marker) && g->frameless_leaves) {
         gen_omit_leaf_frame(g, enter);
@@ -231,7 +231,7 @@ static void finish_image(Gen *g)
 
 int codegen(Program *p, Image *out, int object, int no_start, int frameless_leaves,
             int inline_static_leaves, int verify_loop_stacks, int cache_loop_locals, int stack_locals,
-            int value_reuse, int ssa, int ssa_dump)
+            int value_reuse, int ssa)
 {
     Gen g;
     LoopStacks loops;
@@ -247,7 +247,6 @@ int codegen(Program *p, Image *out, int object, int no_start, int frameless_leav
     g.stack_locals = stack_locals && !verify_loop_stacks && !cache_loop_locals;
     g.value_reuse = value_reuse;
     g.ssa = ssa;
-    g.ssa_dump = ssa_dump;
     if (verify_loop_stacks || cache_loop_locals) {
         memset(&loops, 0, sizeof loops);
         loops.active = -1;
@@ -268,6 +267,7 @@ int codegen(Program *p, Image *out, int object, int no_start, int frameless_leav
     check_links(&g);
     if (diag_count() == 0) {
         gen_program(&g);
+        gen_ssa_report(&g);
         if (verify_loop_stacks) {
             gen_loop_stack_report(&g);
         }

@@ -2,7 +2,7 @@
 // run_ssa.sh: each `// ssa-has: FUNC TEXT` line needs TEXT in FUNC's --ssa-dump output.
 // ssa-has: add2 = ADD v
 // ssa-has: add2 = RET v
-// ssa-has: add2 = LDL
+// ssa-not: add2 LDL
 // ssa-has: choose params v
 // ssa-has: choose = JZ B
 // ssa-has: count = JMP B
@@ -10,6 +10,9 @@
 // ssa-has: twice = CALL add2, v
 // ssa-has: first refused variadic
 // ssa-has: handler refused interrupt
+// ssa-has: pick = JMPI v
+// ssa-has: pick preds B
+// ssa-has: pick params v
 
 int add2(int a, int b)
 {
@@ -43,4 +46,20 @@ int first(int n, ...)
 
 __interrupt void handler(void)
 {
+}
+
+int selector;
+
+int pick(void)
+{
+    int r;
+
+    switch (selector) {
+    case 0: r = 10; break;
+    case 1: r = 11; break;
+    case 2: r = 12; break;
+    case 3: r = 13; break;
+    default: r = 0; break;
+    }
+    return r;
 }

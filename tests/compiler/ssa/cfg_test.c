@@ -4,6 +4,8 @@
 
 int guides_test(void);
 int lift_test(void);
+int vars_test(void);
+int memory_test(void);
 
 static int failures;
 
@@ -272,6 +274,8 @@ int main(void)
     switch_table();
     failures += guides_test();
     failures += lift_test();
+    failures += vars_test();
+    failures += memory_test();
     if (failures != 0) {
         fprintf(stderr, "ssa cfg: %d failures\n", failures);
         return 1;

@@ -30,15 +30,20 @@ int gen_arg_words(const Obj *fn)
     return words;
 }
 
-/* The word slots: locals of 4 bytes without volatile storage, and a record result's pointer. */
+int gen_is_word_local(const Obj *local)
+{
+    return local->type->size == 4 && !local->type->is_volatile &&
+           !type_has_volatile_storage(local->type);
+}
+
+/* The word slots: the word locals, and a record result's pointer. */
 static int collect_slots(Gen *g, StackSlot *slots)
 {
     const Obj *local;
     int count = 0;
 
     for (local = g->fn->locals; local != NULL; local = local->next) {
-        if (local->type->size == 4 && !local->type->is_volatile &&
-            !type_has_volatile_storage(local->type)) {
+        if (gen_is_word_local(local)) {
             slots[count++].offset = gen_slot(g, local);
         }
     }

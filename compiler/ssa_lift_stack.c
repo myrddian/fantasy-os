@@ -7,7 +7,8 @@
 /* Abstract interpretation of one block's stack. The stack holds value ids; an instruction takes
  * its operands from the top, deepest first, and pushes the value it defines. The stack effects
  * are the ones stack-locals proves its functions with (stack_locals_effect). Permutations only
- * move ids, so they make no operations. */
+ * move ids, so they make no operations, and neither do the LDL and STL of a frame-slot variable,
+ * which push its current value and define a new one. */
 
 /* PICK n copies x_n to a new top, XCH n swaps the top and x_n, PUT n stores the top over x_n and
  * pops (spec/isa/native-v6.md). DUP, OVER, SWAP and DROP are PICK 0, PICK 1, XCH 1 and PUT 0. */
@@ -73,6 +74,25 @@ static SsaRefusal effect(const SsaFunc *f, const Insn *in, int depth, int *pop, 
     return *pop > depth ? SSA_REFUSE_DEPTH : SSA_OK;
 }
 
+/* An LDL or STL of a frame-slot variable. Returns 0 when in is not one. */
+static int frame_variable(SsaFunc *f, int b, const Insn *in, int *stack, int *depth)
+{
+    int var = ssa_vars_find(f, in);
+
+    if (var < 0) {
+        return 0;
+    }
+    if (in->op == OP_LDL) {
+        int value = ssa_vars_read(f, var, b);
+
+        stack[(*depth)++] = value;
+    } else {
+        *depth -= 1;
+        ssa_vars_write(f, var, b, stack[*depth]);
+    }
+    return 1;
+}
+
 static void define(SsaFunc *f, int b, const Insn *in, int *stack, int *depth, int pop, int push)
 {
     SsaBlock *block = &f->blocks[b];
@@ -94,6 +114,7 @@ static void define(SsaFunc *f, int b, const Insn *in, int *stack, int *depth, in
         stack[(*depth)++] = id;
     }
     block->ops[block->nops++] = id;
+    ssa_memory_step(f, b, id);
 }
 
 SsaRefusal ssa_lift_block(SsaFunc *f, int b, int *stack, int depth, int cap)
@@ -119,6 +140,9 @@ SsaRefusal ssa_lift_block(SsaFunc *f, int b, int *stack, int depth, int cap)
             return r;
         }
         if (!in->effect && permute(in->op, in->imm, stack, &depth)) {
+            continue;
+        }
+        if (frame_variable(f, b, in, stack, &depth)) {
             continue;
         }
         if (push > 1) {

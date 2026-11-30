@@ -24,6 +24,7 @@ const char options_usage[] =
     "  --no-load-reuse  load every value and form every address again instead of reusing it\n"
     "  --ssa     use the SSA optimiser's path\n"
     "  --ssa-dump  print each function's SSA form to standard error\n"
+    "  --ssa-report  print why each function stays off the SSA path, and the totals\n"
     "  -nostart  leave out the runtime's start.c: the program defines _start; in an object,\n"
     "            __cc_entry calls _start\n";
 
@@ -104,6 +105,8 @@ static int parse_option(Options *opt, int argc, char **argv, int i)
         opt->ssa = 1;
     } else if (strcmp(arg, "--ssa-dump") == 0) {
         opt->ssa_dump = 1;
+    } else if (strcmp(arg, "--ssa-report") == 0) {
+        opt->ssa_report = 1;
     } else if (strncmp(arg, "--isa=", 6) == 0) {
         return parse_isa(opt, arg + 6);
     } else if (strcmp(arg, "-I") == 0 || strcmp(arg, "-o") == 0) {

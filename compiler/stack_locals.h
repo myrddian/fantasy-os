@@ -65,6 +65,9 @@ int stack_locals_table(const StackFunction *f, int i);
 
 /* stack_locals_choose.c. Returns the number of slots chosen. */
 int stack_locals_choose(StackFunction *f);
+/* How in reaches the word slot at offset: 0 not at all, 1 by an LDL or STL of exactly that
+ * offset, -1 by its address (LEAL) or a partial access, which keeps the slot in the frame. */
+int stack_locals_access(const Insn *in, int32_t offset);
 
 /* stack_locals_open.c: the chosen slot that in reads or writes, or NULL, and the order in
  * which the chosen locals open after the prologue. */

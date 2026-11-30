@@ -16,13 +16,35 @@
  * and each operation's id names the value it defines, if any. Stack words live across a block
  * boundary become parameters of the block, which take the predecessors' exit stacks in order:
  * the same thing as phis.
+ *
+ * Word locals that only LDL and STL of their exact offset reach become SSA variables
+ * (ssa_vars.c): an LDL is a use of the variable's current value and an STL a definition, and
+ * where definitions meet the block takes an SSA_PHI parameter after its stack parameters (Braun et
+ * al. 2013). The memory state is one more such variable (ssa_memory.c): every operation that may
+ * touch memory reads the current state in mem_in, and one that may change it, or a fresh or device
+ * access, names itself in mem_out as the next state.
  */
 
 /* Operation codes beyond Op. */
 enum {
     SSA_PARAM = OP_LABEL + 1, /* a block parameter: imm is its stack position, bottom first */
-    SSA_UNDEF                 /* a value no path defines */
+    SSA_UNDEF,                /* a value no path defines */
+    SSA_PHI,                  /* a variable's block parameter: imm is its frame offset, or
+                               * SSA_MEMORY_VAR; args the value from each predecessor, by preds
+                               * index, or -1 from an unreachable one */
+    SSA_MEMORY                /* the memory state at entry */
 };
+
+/* The imm of the memory state's SSA_PHI. */
+#define SSA_MEMORY_VAR 0x80000000u
+
+/* What a load or store reaches (ssa_memory.c). A range is [base_lo, base_hi) in bytes. */
+typedef enum SsaBase {
+    SSA_BASE_NONE,    /* not a load or store */
+    SSA_BASE_SYMBOL,  /* from the address of symbol base_ref; INT32_MAX ends an unknown range */
+    SSA_BASE_FRAME,   /* frame offsets; INT32_MIN to INT32_MAX when unknown */
+    SSA_BASE_POINTER  /* anywhere a pointer may reach */
+} SsaBase;
 
 typedef struct SsaOp {
     int code;        /* an Op, SSA_PARAM or SSA_UNDEF */
@@ -32,12 +54,17 @@ typedef struct SsaOp {
     OperandKind kind;
     int ref;
     uint8_t access;  /* InsnAccess of a load or store */
-    int mem_in;      /* memory states, 0 until they are threaded (step 2, "Memory") */
-    int mem_out;
+    int mem_in;      /* the memory state read, or -1: a state is the id of the operation that
+                      * made it, an SSA_PHI of the memory or SSA_MEMORY */
+    int mem_out;     /* the state this operation makes (its own id), or -1 */
     int block;
     int id;          /* the index in SsaFunc.ops, which is also the value's name */
     int nres;        /* 1 when the operation pushes a value, else 0 */
     uint8_t effect;  /* the Insn recorded its stack effect (a CALL, CALLI or native op) */
+    uint8_t base;    /* SsaBase of a load or store */
+    int base_ref;
+    int32_t base_lo;
+    int32_t base_hi;
 } SsaOp;
 
 typedef struct SsaBlock {
@@ -51,8 +78,9 @@ typedef struct SsaBlock {
     int loop_header; /* the innermost natural loop's header block, or -1 outside any loop */
     int loop_depth;  /* how many natural loops contain the block */
     int irreducible; /* 1 when the block lies on a cycle with more than one entry */
-    int *params;     /* SSA_PARAM value ids, the deepest stack word first */
+    int *params;     /* SSA_PARAM ids, the deepest stack word first, then SSA_PHI ids */
     int nparams;
+    int params_cap;
     int *ops;        /* the block's operations in order, parameters excluded */
     int nops;
     int *exit_stack; /* the value ids of the stack words live out, bottom first */
@@ -79,6 +107,12 @@ typedef struct SsaFunc {
     int result_words; /* the words a return leaves */
     int is_interrupt;
     int is_variadic;
+    const int32_t *slots; /* the frame offsets of the word locals, which may become variables */
+    int nslots;
+    /* Set by ssa_lift. */
+    struct SsaVars *vars; /* the variables while lifting (ssa_vars.c) */
+    int undef;            /* the SSA_UNDEF value, or -1 */
+    int memory;           /* the SSA_MEMORY state, or -1 */
 } SsaFunc;
 
 /* Why a function stays on the old path (step 2, "Refusals"). */
@@ -95,7 +129,8 @@ typedef enum SsaRefusal {
 } SsaRefusal;
 
 /* Builds the blocks and edges of image entries [begin, end). Returns 0 when a JMPI has no
- * known switch table (the shape of codegen_switch.c), else 1. */
+ * known switch table (the shape of codegen_switch.c), else 1: such a function is refused with
+ * SSA_REFUSE_JMPI and must not be lifted. */
 int ssa_cfg_build(SsaFunc *f, Image *im, int begin, int end);
 
 /* Cooper, Harvey and Kennedy over reverse post-order: fills idom. */
@@ -115,16 +150,56 @@ void ssa_func_free(SsaFunc *f);
  * result is left for ssa_func_free. */
 SsaRefusal ssa_lift(SsaFunc *f);
 
-/* Appends an operation of code with room for nargs operands to block, and returns its id.
- * Earlier SsaOp pointers become invalid. */
+/* Makes an operation of code with room for nargs operands in block, and returns its id. It is
+ * on no list. Earlier SsaOp pointers become invalid. */
 int ssa_new_op(SsaFunc *f, int code, int nargs, int block);
+
+/* Appends a new parameter of code (SSA_PARAM or SSA_PHI) to block b and returns its id. */
+int ssa_add_param(SsaFunc *f, int b, int code);
 
 /* ssa_lift_stack.c: lifts the instructions of block b from the entry stack stack[0, depth), in
  * room for cap words, and sets the block's operations and exit stack. */
 SsaRefusal ssa_lift_block(SsaFunc *f, int b, int *stack, int depth, int cap);
 
+/* ssa_vars.c: frame slots as SSA variables, by Braun et al. (2013), "Simple and Efficient
+ * Construction of SSA Form". Variable nvars is the memory state. ssa_vars_begin keeps the slots
+ * that qualify and seals the entry. Blocks are filled in reverse post-order: after each one,
+ * ssa_vars_filled seals the successors whose reachable predecessors are all filled. Then
+ * ssa_vars_finish removes the trivial parameters and renames their uses. */
+SsaRefusal ssa_vars_begin(SsaFunc *f);
+/* The variable that an LDL or STL reaches, or -1 when it stays a memory access. */
+int ssa_vars_find(const SsaFunc *f, const Insn *in);
+int ssa_vars_memory(const SsaFunc *f);
+int ssa_vars_read(SsaFunc *f, int var, int b);
+void ssa_vars_write(SsaFunc *f, int var, int b, int value);
+void ssa_vars_filled(SsaFunc *f, int b);
+/* The value of var where no definition reaches: SSA_MEMORY or SSA_UNDEF, made once. */
+int ssa_vars_entry(SsaFunc *f, int var);
+/* ssa_vars_trivial.c */
+void ssa_vars_finish(SsaFunc *f);
+
+/* ssa_memory.c: threads the memory state through operation id of block b as it is lifted, and
+ * records the bases once the values are final. */
+void ssa_memory_step(SsaFunc *f, int b, int id);
+void ssa_memory_bases(SsaFunc *f);
+/* 1 when the store or other effect may change the bytes that load reads. */
+int ssa_memory_clobbers(const SsaOp *store_or_call, const SsaOp *load);
+
 /* ssa_dump.c: the text form of a lifted function, for --ssa-dump and the tests. */
 void ssa_dump(const SsaFunc *f, const char *name, Buffer *out);
+
+/* ssa_refuse.c: refusal names and the --ssa-report counts. */
+typedef struct SsaReport {
+    int lifted;
+    int refused[SSA_REFUSE_COUNT];
+} SsaReport;
+
 const char *ssa_refusal_name(SsaRefusal r);
+/* Counts one function and prints its line to out: "ssa: NAME refused REASON", or
+ * "ssa: NAME lifted arena BYTES" with the peak bytes of its arena. */
+void ssa_report_function(SsaReport *r, const char *name, SsaRefusal why, size_t arena,
+                         Buffer *out);
+/* "ssa: lifted N refused M (REASON K ...)", with each reason that refused a function. */
+void ssa_report_total(const SsaReport *r, Buffer *out);
 
 #endif

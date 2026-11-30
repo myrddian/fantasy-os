@@ -22,11 +22,14 @@
  * With stack_locals set, and neither loop-stack mode, keep eligible word locals on the data stack
  * (docs/adr/0034-stack-resident-locals.md). With value_reuse set as well, keep a value loaded or
  * computed again in a straight line on the data stack instead (docs/adr/0035-value-model.md).
- * With ssa set, the SSA path is selected; it does not change code generation yet. With ssa_dump
- * set, each function's lifted SSA form is printed to the diagnostic stream.
+ * The ssa bits select the SSA optimiser's options: CODEGEN_SSA its path, which does not change
+ * code generation yet; CODEGEN_SSA_DUMP each function's lifted SSA form and CODEGEN_SSA_REPORT
+ * each function's refusal or arena bytes, then the totals, on the diagnostic stream.
  */
+enum { CODEGEN_SSA = 1, CODEGEN_SSA_DUMP = 2, CODEGEN_SSA_REPORT = 4 };
+
 int codegen(Program *p, Image *out, int object, int no_start, int frameless_leaves,
             int inline_static_leaves, int verify_loop_stacks, int cache_loop_locals, int stack_locals,
-            int value_reuse, int ssa, int ssa_dump);
+            int value_reuse, int ssa);
 
 #endif

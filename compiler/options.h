@@ -33,6 +33,7 @@ typedef struct Options {
     int no_load_reuse;   /* --no-load-reuse: load and address every value again, to measure */
     int ssa;             /* --ssa: use the SSA optimiser's path (off by default for now) */
     int ssa_dump;        /* --ssa-dump: print each lifted function's SSA form to stderr */
+    int ssa_report;      /* --ssa-report: print each function's refusal and the totals to stderr */
     const char *output;
     const char *includes[MAX_INCLUDES + 2]; /* then the runtime or system directory and NULL */
     int include_count;

@@ -3,6 +3,7 @@
 
 #include "codegen.h"
 #include "loop_stack.h"
+#include "ssa.h"
 
 /*
  * Code generator internals, shared by the codegen*.c files. Conventions:
@@ -58,8 +59,8 @@ typedef struct Gen {
     int inline_static_leaves;
     int stack_locals; /* move word locals onto the data stack (codegen_stack_locals.c) */
     int value_reuse;  /* with stack_locals, hold reused values on the stack (codegen_value_reuse.c) */
-    int ssa;          /* --ssa: the SSA path, accepted; code generation does not use it yet */
-    int ssa_dump;     /* --ssa-dump: print each function's lifted SSA (codegen_ssa.c) */
+    int ssa;          /* CODEGEN_SSA bits: the path, accepted but not used yet, the dump, the report */
+    SsaReport ssa_report; /* the --ssa-report counts (codegen_ssa.c) */
     int *stack_labels; /* scratch: label positions in the function being rewritten */
     int stack_label_cap;
     LoopStacks *loop_stack;
@@ -91,8 +92,13 @@ void gen_set_tail(Gen *g, int begin, const Insn *code, int n);
 int gen_arg_words(const Obj *fn);
 
 /* codegen_ssa.c: lifts the function just generated, from its ENTER at index enter, and prints
- * its SSA form, or why it is refused, to the diagnostic stream. The image is left as it is. */
-void gen_ssa_dump(Gen *g, int enter);
+ * its SSA form, or why it is refused, and its --ssa-report line to the diagnostic stream. The
+ * image is left as it is. gen_ssa_report prints the totals for --ssa-report. */
+void gen_ssa_inspect(Gen *g, int enter);
+void gen_ssa_report(Gen *g);
+/* Whether a local can be a stack-resident word (ADR 0034) or an SSA variable: a word without
+ * volatile storage. */
+int gen_is_word_local(const Obj *local);
 
 /* codegen_value_reuse.c: holds the values the value model finds computed again, where the slots
  * for them reach the stack, and returns the number of slots chosen then. */

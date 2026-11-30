@@ -16,6 +16,9 @@ void arena_init(Arena *a);
 /* Returns zeroed memory aligned for any object, or aborts the compiler when it runs out. */
 void *arena_alloc(Arena *a, size_t size);
 
+/* The bytes allocated since arena_init or arena_free, which is the arena's peak. */
+size_t arena_used(const Arena *a);
+
 void arena_free(Arena *a);
 
 #endif

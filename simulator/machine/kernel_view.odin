@@ -163,7 +163,7 @@ read_tasks :: proc(machine: ^Machine, info: Kernel_Info) -> ([]Task_Entry, Kerne
 	return tasks, .None
 }
 
-@(private = "file")
+@(private)
 read_symbols :: proc(machine: ^Machine, info: Kernel_Info) -> ([]Kernel_Symbol, Kernel_Error) {
 	count := int(info.symbol_count)
 	words, error := read_words(machine, info.symbol_table, count * SYMBOL_WORDS)

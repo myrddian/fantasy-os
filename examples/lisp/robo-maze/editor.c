@@ -203,11 +203,12 @@ int rm_editor_edit(const char *message)
         if (!rm_editor_draw(&edit, message)) {
             return RM_EDIT_CANCEL;
         }
-        while (!EventAvail()) {
-            TaskSleep(10);
-        }
         do {
-            int result = input((uint32_t)GetEvent());
+            int32_t event = GetEvent();
+            if (event < 0) {
+                return RM_EDIT_CANCEL;
+            }
+            int result = input((uint32_t)event);
             if (result >= 0) {
                 return result;
             }

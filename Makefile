@@ -1459,12 +1459,14 @@ test-lisp-desktop-rebuild: test-lisp-compiler $(LISP_DESKTOP_DEPS)
 		build/native-stack-v6.c32u build/cons32-disk build/lisp-rebuilt.img
 endif
 
-test-desktop: build/cons32-desktop build/cons32-disk build/devices-demo.c32n build/disk-read.c32n \
+test-desktop: build/cons32-desktop build/cons32-monitor build/kernel.c32n build/cons32-disk \
+              build/devices-demo.c32n build/disk-read.c32n \
               test-gfx-demos build/kernel-sound-desktop.c32n build/system.img \
               build/debugview/calls.c32n build/kernel.o build/demo-copper-blitter.c32n
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
 	    $(ODIN) test simulator/desktop $(ODIN_FLAGS) $(ODIN_STYLE) -vet $(SDL2_LINK) -out:build/desktop-test
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once build/devices-demo.c32n
+	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy sh tests/integration/hotspots.sh build
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy sh tests/integration/desktop.sh \
 		build/cons32-desktop build/cons32-disk build/disk-read.c32n build/devices-demo.c32n build/kernel.o
 	sh tests/integration/copper-blitter.sh build/cons32-monitor build/demo-copper-blitter.c32n \

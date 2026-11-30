@@ -141,29 +141,41 @@ place_kernel_object :: proc(
 	symbols: []Placed_Symbol,
 	end: u32,
 ) {
-	if len(object.symbols) == 0 || info.version != KERNEL_VERSION {
+	bases, limit := kernel_object_layout(object, info, exports)
+	if limit == 0 {
 		return nil, 0
-	}
-	text_span := round_up(u64(object.sizes[ELF_TEXT]), 4)
-	image := text_span + u64(object.sizes[ELF_DATA]) + u64(object.sizes[ELF_BSS])
-	region := round_up(round_up(image, 8) + SYSTEM_HEAP_BYTES, 4096)
-	if u64(info.pool_end) + region + native.V4_STACK_BYTES != u64(info.ram_size) {
-		return nil, 0
-	}
-	bases := [ELF_BSS + 1]u32{0, info.pool_end, 0, 0}
-	bases[ELF_DATA] = bases[ELF_TEXT] + u32(text_span)
-	bases[ELF_BSS] = bases[ELF_DATA] + object.sizes[ELF_DATA]
-	end = bases[ELF_BSS] + object.sizes[ELF_BSS]
-	for export in exports {
-		if export.target >= info.pool_end && export.target < end && !starts_function(object, bases, export.target) {
-			return nil, 0
-		}
 	}
 	symbols = make([]Placed_Symbol, len(object.symbols))
 	for symbol, index in object.symbols {
 		symbols[index] = {symbol.name, symbol.symbol, bases[symbol.section] + symbol.value, symbol.section, symbol.value}
 	}
-	return symbols, end
+	return symbols, limit
+}
+
+// Checks the layout without allocating a second copy of the object's symbols.
+@(private)
+kernel_object_layout :: proc(object: Kernel_Object, info: Kernel_Info, exports: []Kernel_Symbol) -> (
+	bases: [ELF_BSS + 1]u32, end: u32,
+) {
+	if len(object.symbols) == 0 || info.version != KERNEL_VERSION {
+		return {}, 0
+	}
+	text_span := round_up(u64(object.sizes[ELF_TEXT]), 4)
+	image := text_span + u64(object.sizes[ELF_DATA]) + u64(object.sizes[ELF_BSS])
+	region := round_up(round_up(image, 8) + SYSTEM_HEAP_BYTES, 4096)
+	if u64(info.pool_end) + region + native.V4_STACK_BYTES != u64(info.ram_size) {
+		return {}, 0
+	}
+	bases = {0, info.pool_end, 0, 0}
+	bases[ELF_DATA] = bases[ELF_TEXT] + u32(text_span)
+	bases[ELF_BSS] = bases[ELF_DATA] + object.sizes[ELF_DATA]
+	end = bases[ELF_BSS] + object.sizes[ELF_BSS]
+	for export in exports {
+		if export.target >= info.pool_end && export.target < end && !starts_function(object, bases, export.target) {
+			return {}, 0
+		}
+	}
+	return bases, end
 }
 
 // Whether a function of the object starts at address once placed at bases. An export is checked

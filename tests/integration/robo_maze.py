@@ -178,6 +178,13 @@ def drive_course(machine):
     expect(machine, POSITION, "POS      2, 2")
     machine.key(" ")
     expect(machine, MODE, "AUTONOMOUS")
+    # On this settled floor the starter pilot has no timers. Catch a turn delay
+    # without imposing a minimum move rate on rendering or the Lisp runtime.
+    for _ in range(24):
+        machine.step(317_000)
+        tasks = machine.tool("task_list")["tasks"]
+        game = next(task for task in tasks if task["name"] == "ROBOMAZE")
+        assert game["state"] != "sleeping", "Autonomous play slept between turns"
     machine.key(" ")
     expect(machine, MODE, "PAUSED")
 

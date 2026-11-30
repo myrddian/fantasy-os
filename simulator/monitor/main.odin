@@ -15,7 +15,7 @@ main :: proc() {
 			fmt.eprintln("Usage: cons32-monitor [--clocks N | --max-clocks N | --vblanks N] [--trace-micro] [--ram-mib N]")
 			fmt.eprintln("       [--sequencer-state] [PROGRAM.c32u | --native PROGRAM.c32n | --restore FILE]")
 			fmt.eprintln("       [--rom FILE] [--save FILE] [--disk FILE] [--disk-out FILE | --disk-volatile] [--frame FILE]")
-			fmt.eprintln("       [--wav FILE] [--text FILE] [--profile FILE]")
+			fmt.eprintln("       [--wav FILE] [--text FILE] [--profile FILE] [--hotspots FILE] [--symbols KERNEL.o]")
 		}
 		os.exit(2)
 	}
@@ -32,11 +32,8 @@ run_program :: proc(options: Options) -> bool {
 	}
 	defer machine.destroy(&system)
 
-	if !load_run(&system, options) {
+	if !load_run(&system, options) || !start_profiles(&system, options) {
 		return false
-	}
-	if options.profile != "" {
-		machine.profile_start(&system, {mode = .Exact})
 	}
 	audio: [dynamic]byte
 	defer delete(audio)
@@ -62,6 +59,7 @@ run_program :: proc(options: Options) -> bool {
 		state = run_traced(&system, options)
 		ok = capture_audio(&system, &audio)
 	}
+	hotspots_ok := options.hotspots == "" || machine.write_hotspots(&system, options.hotspots)
 	if !ok {
 		return false
 	}
@@ -79,10 +77,13 @@ run_program :: proc(options: Options) -> bool {
 		return false
 	}
 	disk_ok := machine.close_disk_session(&system)
-	return export_devices(&system, options, audio[:]) && disk_ok && run_succeeded(options, state)
+	return export_devices(&system, options, audio[:]) && disk_ok && run_succeeded(options, state) && hotspots_ok
 }
 
 load_run :: proc(system: ^machine.Machine, options: Options) -> bool {
+	if options.symbols != "" && machine.load_kernel_object(system, options.symbols) != .None {
+		return false
+	}
 	if options.rom != "" && !load_rom_file(system, options.rom) {
 		return false
 	}

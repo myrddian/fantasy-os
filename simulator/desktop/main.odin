@@ -34,8 +34,13 @@ open_desktop :: proc(options: Options) -> bool {
 	if !load_options(&system, options) {
 		return false
 	}
+	if options.hotspots != "" && !machine.hotspot_start(&system) {
+		fmt.eprintln("Could not start the hotspot sampler")
+		return false
+	}
 	ran := open_window(&system, options)
-	return machine.close_disk_session(&system) && ran
+	reported := options.hotspots == "" || machine.write_hotspots(&system, options.hotspots)
+	return machine.close_disk_session(&system) && ran && reported
 }
 
 open_window :: proc(system: ^machine.Machine, options: Options) -> bool {
@@ -130,6 +135,7 @@ run_desktop :: proc(
 
 	frame_ms: u32
 	terminal := false
+	was_paused := false
 	remaining := options.vblanks
 	frame_deadline := sdl.GetTicks()
 	for poll_input(system, &controllers, &debugger) {
@@ -140,6 +146,10 @@ run_desktop :: proc(
 			mcp.attach_service(&listener, &debugger.view)
 		}
 		paused := debugger_paused(&debugger) && !terminal
+		if paused && !was_paused && options.hotspots != "" && !machine.write_hotspots(system, options.hotspots) {
+			return false
+		}
+		was_paused = paused
 		if !terminal && !paused {
 			state, ok := advance_frame(system, &debugger, &remaining)
 			if !ok {

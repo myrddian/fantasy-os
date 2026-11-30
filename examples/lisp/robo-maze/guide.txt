@@ -25,7 +25,8 @@ once. Esc cancels an edit. Ctrl-A selects the entire buffer.
 
 BOT is an ordinary zero-argument system Lisp function. Use helper functions
 or keep a visited table across ticks. Each time BOT returns, the game reads
-its action and advances the factory.
+its action and advances the factory. In autonomous mode the next decision
+starts as soon as the board update and pending controls are handled.
 
 BOARD CONTROLS
 

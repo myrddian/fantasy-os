@@ -69,6 +69,7 @@ Ui :: struct {
 	cmd:          Command_Line,
 	hover:        Hover, // what the panes found under the pointer this frame (set_hover)
 	fps:          int, // the presentation rate the who line shows (set_fps), -1 until measured
+	host_max_cpu_mhz: f64, // last complete window of running desktop frames
 	// The mem and dis commands. A pane that shows the address clears pending (Task 5).
 	show_memory:  Show_Request,
 	show_code:    Show_Request,

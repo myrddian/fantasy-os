@@ -177,12 +177,16 @@ load_program :: proc(machine: ^Machine, program: ^microcode.Program) -> bool {
 	return true
 }
 
+clock_count :: proc(machine: ^Machine) -> u64 {
+	return cpu.cons32_cpu_observe(machine.cpu_state, .Clocks)
+}
+
 inspect :: proc(machine: ^Machine) -> State {
 	state := machine.cpu_state
 	result := State{
 		micro_pc = u32(cpu.cons32_cpu_observe(state, .Micro_PC)),
 		phase = cpu.Phase(cpu.cons32_cpu_observe(state, .Phase)),
-		clocks = cpu.cons32_cpu_observe(state, .Clocks),
+		clocks = clock_count(machine),
 		fault = cpu.Fault(cpu.cons32_cpu_observe(state, .Fault)),
 		flags = u32(cpu.cons32_cpu_observe(state, .Flags)),
 		instruction = cpu.cons32_cpu_observe(state, .Instruction),

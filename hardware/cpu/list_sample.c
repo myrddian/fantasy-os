@@ -155,17 +155,3 @@ bool list_sample_snapshot_valid(const ListChannel *job)
     }
     return true;
 }
-
-uint32_t list_sample_quiet(const ListChannel *job, uint64_t clock, uint32_t quiet)
-{
-    if (job->wait_mode == 5) {
-        uint32_t distance = job->wait_operand - (uint32_t)clock;
-        if (distance == 0 || distance > UINT32_MAX / 2) {
-            return 0;
-        }
-        if (distance <= quiet) {
-            return distance - 1;
-        }
-    }
-    return quiet;
-}

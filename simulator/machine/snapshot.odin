@@ -5,12 +5,12 @@ import "core:fmt"
 import "core:mem"
 import cpu "cons32:simulator/bindings"
 
-// Snapshot v17 (spec/snapshots/format-v17.md): the header, RAM size, CPU block v7, RAM, ROM and
+// Snapshot v18 (spec/snapshots/format-v18.md): the header, RAM size, CPU block v7, RAM, ROM and
 // the device payload with the sequencer suffix.
-SNAPSHOT_HEADER :: "C32S\x11\x00\x00\x00"
-// Byte 4 of the header is the version. Readers accept v12 to v17.
+SNAPSHOT_HEADER :: "C32S\x12\x00\x00\x00"
+// Byte 4 of the header is the version. Readers accept v12 to v18.
 @(private = "file")
-SNAPSHOT_VERSION :: 17
+SNAPSHOT_VERSION :: 18
 @(private = "file")
 SNAPSHOT_OLDEST :: 12
 SNAPSHOT_CPU_PROFILE_WORD :: 41
@@ -60,7 +60,7 @@ save_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	return true
 }
 
-// Restores a v12 through v17 snapshot of the machine's RAM size. A rejected snapshot leaves the
+// Restores a v12 through v18 snapshot of the machine's RAM size. A rejected snapshot leaves the
 // machine unchanged.
 restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	layout, ok := snapshot_layout(data)
@@ -77,6 +77,9 @@ restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 			return false
 		}
 		devices = converted
+	}
+	if layout.version < 18 && !legacy_disk_state(devices) {
+		return false
 	}
 	words: [cpu.CPU_SNAPSHOT_WORDS]u64
 	word_count := (layout.ram_start - layout.cpu_start) / 8
@@ -142,7 +145,7 @@ snapshot_layout :: proc(data: []byte) -> (Snapshot_Layout, bool) {
 	ram_start := LEGACY_CPU_END
 	if version == 16 {
 		ram_start = V16_CPU_END
-	} else if version == SNAPSHOT_VERSION {
+	} else if version >= 17 {
 		ram_start = SNAPSHOT_CPU_END
 	}
 	return {

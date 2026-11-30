@@ -1622,3 +1622,11 @@ test-all: test test-slow test-desktop $(LISP_DESKTOP_TEST) test-lisp-av test-lis
 
 clean:
 	rm -rf build
+
+.PHONY: test-disk-irq
+test: test-disk-irq
+test-disk-irq: build/cons32-disk-irq-test build/kernel.c32n build/system.img
+	build/cons32-disk-irq-test build/kernel.c32n build/system.img
+
+build/cons32-disk-irq-test: $(MACHINE_SOURCES) tests/integration/disk_irq/main.odin build/libcons32.a
+	$(ODIN) build tests/integration/disk_irq $(ODIN_FLAGS) $(ODIN_STYLE) -vet -o:speed -out:$@

@@ -135,7 +135,7 @@ uint32_t cons32_cpu_read_scratch(const void *state, uint32_t bank, uint32_t addr
 
 static uint32_t stack_entry(const Cpu *cpu, uint32_t index)
 {
-    return index < cpu->stack.count ? cpu->stack.entries[index] : 0;
+    return index < cpu->stack.count ? cpu->stack.entries[stack_slot(&cpu->stack, index)] : 0;
 }
 
 uint64_t cons32_cpu_observe(const void *state, uint32_t signal)

@@ -115,8 +115,8 @@ static void denied_spill_preserves_cursor(void)
     cpu->stack.dsp = 0x2000;
     cpu->stack.ds_base = 0x2008;
     cpu->stack.count = 2;
-    cpu->stack.entries[0] = 5;
-    cpu->stack.entries[1] = 6;
+    cpu->stack.entries[stack_slot(&cpu->stack, 0)] = 5;
+    cpu->stack.entries[stack_slot(&cpu->stack, 1)] = 6;
     list_bench_timed(cpu, 0, 2);
     assert(list_bench_step(&bench, NULL) == CONS32_ADVANCED);
     assert(cpu->stack.write_back == WRITE_BACK_PENDING && cpu->stack.count == 2);
@@ -143,7 +143,7 @@ static void ram_copy_snoops_before_cpu(void)
     cpu->stack.dsp = 0x2000;
     cpu->stack.ds_base = 0x2004;
     cpu->stack.count = 1;
-    cpu->stack.entries[0] = 41;
+    cpu->stack.entries[stack_slot(&cpu->stack, 0)] = 41;
     cpu->fetch.npc = 0x2000;
     cpu->fetch.native_mode = 1;
     cpu->fetch.queued = 1;

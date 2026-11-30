@@ -2,7 +2,7 @@ package bindings
 
 foreign import cons32 "../../build/libcons32.a"
 
-ABI_VERSION :: 20
+ABI_VERSION :: 21
 SCRATCH_WORDS :: 16
 A_WORDS :: 256
 M_WORDS :: 16
@@ -158,6 +158,9 @@ foreign cons32 {
 	cons32_cpu_stack_buffer  :: proc "c" (state: rawptr, index: u32, value: ^u32) -> bool ---
 	cons32_devices_reset     :: proc "c" (state: ^u8, ram_bytes: u32) ---
 	cons32_devices_valid     :: proc "c" (state: ^u8) -> u32 ---
+	cons32_disk_service      :: proc "c" (state: ^u8, service: u32) -> u32 ---
+	cons32_disk_request      :: proc "c" (state: ^u8, lba, tag: ^u32, write_sector: ^u8) -> u32 ---
+	cons32_disk_reply        :: proc "c" (state: ^u8, command, lba, tag, success: u32, read_sector: ^u8) -> u32 ---
 	cons32_devices_tick      :: proc "c" (state: ^u8) ---
 	cons32_devices_irq       :: proc "c" (state: ^u8) -> u32 ---
 	cons32_devices_bus       :: proc "c" (state: ^u8, command: Bus_Command, address, data, lanes: u32) -> u64 ---

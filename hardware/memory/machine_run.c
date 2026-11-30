@@ -158,7 +158,8 @@ static inline MachineRun run_machine(Cpu *cpu, MachineClock clock, uint32_t budg
     }
     while (run.clocks < budget) {
         cpu->exec.irq = clock.irq;
-        if (clock.quiet != 0 && !list && clock.irq == 0 && cpu->exec.phase == CONS32_INTERRUPT_WAIT) {
+        /* A proven quiet span also covers every enabled list channel and its bus requests. */
+        if (clock.quiet != 0 && clock.irq == 0 && cpu->exec.phase == CONS32_INTERRUPT_WAIT) {
             uint32_t limit = watch_skip_limit(watch, clock.quiet);
             uint32_t skip = skip_parked(cpu, limit, budget - run.clocks);
             run.clocks += skip;

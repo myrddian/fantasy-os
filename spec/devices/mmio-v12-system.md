@@ -111,6 +111,8 @@ grants under an interrupt lock. If the call cannot sleep, use the software path.
 
 ## Sector buffer to RAM
 
+[Peripherals v13](mmio-v13.md) supersedes the fixed medium countdown. The existing copy phases and buffer ownership still apply.
+
 Disk DATA is exactly 512 bytes and word-aligned. SYSTEM_TARGET must be less than
 SECTORS. A successful disk START needs an idle disk controller and no other
 disk claim. It sets the controller's LBA and admits the existing read command,

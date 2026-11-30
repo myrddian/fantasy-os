@@ -29,7 +29,7 @@ io_pane_tracks_devices_without_consuming_data :: proc(t: ^testing.T) {
 	io = pane_text(&b, .IO)
 	expect_row(t, io, "TIMER 1  1/1 clocks left  expired 0")
 	expect_row(t, io, "INPUT 1/32  dropped 0  next 07000041")
-	expect_row(t, io, "DISK  busy read  LBA 23  32 clocks left")
+	expect_row(t, io, "DISK  busy read  LBA 23")
 	expect_row(t, io, "MAIL  host->guest 0000BEEF  guest->host 0000CAFE")
 	expect_row(t, io, "VIDEO 1024x768  MODE overlay  cursor 5,7")
 	expect_row(t, io, "render busy  frame 0  published 0")

@@ -11,6 +11,5 @@ void list_sample_commit(ListEngine *engine, uint8_t *devices, uint64_t edge);
 void list_sample_events(ListEngine *engine, const ListDeviceView *view);
 bool list_sample_snapshot_valid(const ListChannel *job);
 bool list_sample_waiting(const ListChannel *job);
-uint32_t list_sample_quiet(const ListChannel *job, uint64_t clock, uint32_t quiet);
 
 #endif

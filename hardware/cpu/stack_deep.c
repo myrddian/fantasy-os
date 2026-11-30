@@ -90,18 +90,18 @@ uint32_t stack_deep_need(const Cpu *cpu, const Microinstruction *ins)
 
 uint32_t stack_deep_read(const Cpu *cpu, const Microinstruction *ins)
 {
-    return cpu->stack.entries[deep_index(cpu, ins)];
+    return cpu->stack.entries[stack_slot(&cpu->stack, deep_index(cpu, ins))];
 }
 
 /* XCHG stores the old TOS at the depth, then the result in TOS, so XCHG at depth 0 keeps it. */
 void stack_deep_apply(Cpu *cpu, const Microinstruction *ins, uint32_t value)
 {
     StackState *stack = &cpu->stack;
-    uint32_t index = deep_index(cpu, ins);
+    uint32_t index = stack_slot(stack, deep_index(cpu, ins));
     if (ins->deep & DEEP_WRITES) {
         stack->entries[index] = value;
     } else if (ins->deep & DEEP_EXCHANGES) {
-        stack->entries[index] = stack->entries[0];
-        stack->entries[0] = value;
+        stack->entries[index] = stack->entries[stack_slot(stack, 0)];
+        stack->entries[stack_slot(stack, 0)] = value;
     }
 }

@@ -79,6 +79,14 @@
 void cons32_devices_reset(uint8_t *state, uint32_t ram_bytes);
 uint32_t cons32_devices_valid(const uint8_t *state);
 void cons32_devices_tick(uint8_t *state);
+/* Serialized media input, between guest edges. Zero selects the resident image, a positive
+ * delay schedules its reply, and EXTERNAL waits for an explicit backend response. */
+#define CONS32_DISK_EXTERNAL UINT32_MAX
+uint32_t cons32_disk_service(uint8_t *state, uint32_t service);
+uint32_t cons32_disk_request(const uint8_t *state, uint32_t *lba, uint32_t *tag,
+                             uint8_t *write_sector);
+uint32_t cons32_disk_reply(uint8_t *state, uint32_t command, uint32_t lba, uint32_t tag,
+                           uint32_t success, const uint8_t *read_sector);
 /* The CPU IRQ level: 1 when PENDING & ENABLE is non-zero. Call after a device tick. */
 uint32_t cons32_devices_irq(const uint8_t *state);
 /* Full-machine list controller only. Isolated device access keeps the eight-source register. */

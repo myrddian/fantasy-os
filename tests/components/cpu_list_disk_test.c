@@ -27,6 +27,7 @@ static void disk_bench_init(Bench *bench)
     emit(&program, (Microinstruction){.alu = ALU_PASS_L, .mem = MEM_LOAD,
                                       .seq = SEQ_JUMP, .cond = COND_ALWAYS});
     list_bench_init(bench, &program);
+    assert(cons32_disk_service(bench->devices, 32)); /* A scheduled media reply for this edge trace. */
     Cpu *cpu = bench->cpu;
     cpu->exec.fault_control = 0;
     for (uint32_t index = 0; index < CONS32_SECTOR_BYTES; index++) {

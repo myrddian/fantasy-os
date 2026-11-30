@@ -123,9 +123,9 @@ timer_line :: proc(n: int, timer: machine.IO_Timer) -> string {
 disk_line :: proc(s: machine.IO_State) -> string {
 	if s.disk_status == 1 {
 		op := "read" if s.disk_command == 1 else "write"
-		return fmt.tprintf("DISK  busy %s  LBA %d  %d clocks left", op, s.disk_lba, s.disk_remaining)
+		return fmt.tprintf("DISK  busy %s  LBA %d", op, s.disk_lba)
 	}
-	states := [4]string{"idle", "busy", "complete", "invalid LBA"}
+	states := [5]string{"idle", "busy", "complete", "invalid LBA", "media error"}
 	return fmt.tprintf("DISK  %s  LBA %d", states[s.disk_status], s.disk_lba)
 }
 

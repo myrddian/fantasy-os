@@ -79,6 +79,31 @@ static uint64_t scalar_value(const Cpu *cpu, uint32_t index)
     }
 }
 
+/* A snapshot lists stack words from TOS. Each side of the ring boundary is contiguous. */
+static void save_stack(const StackState *stack, uint64_t *words)
+{
+    uint32_t top = stack_slot(stack, 0);
+    uint32_t first = CONS32_STACK_BUFFER_WORDS - top;
+    for (uint32_t i = 0; i < first; i++) {
+        words[i] = stack->entries[top + i];
+    }
+    for (uint32_t i = 0; i < top; i++) {
+        words[first + i] = stack->entries[i];
+    }
+}
+
+static void load_stack(StackState *stack, const uint64_t *words)
+{
+    uint32_t top = stack_slot(stack, 0);
+    uint32_t first = CONS32_STACK_BUFFER_WORDS - top;
+    for (uint32_t i = 0; i < first; i++) {
+        stack->entries[top + i] = (uint32_t)words[i];
+    }
+    for (uint32_t i = 0; i < top; i++) {
+        stack->entries[i] = (uint32_t)words[first + i];
+    }
+}
+
 void cons32_cpu_save(const void *state, uint64_t *words)
 {
     const Cpu *cpu = state;
@@ -88,9 +113,7 @@ void cons32_cpu_save(const void *state, uint64_t *words)
     for (uint32_t i = 0; i < SW_SCALARS_END; i++) {
         words[i] = scalar_value(cpu, i);
     }
-    for (uint32_t i = 0; i < CONS32_STACK_BUFFER_WORDS; i++) {
-        words[SW_STACK + i] = cpu->stack.entries[i];
-    }
+    save_stack(&cpu->stack, words + SW_STACK);
     for (uint32_t i = 0; i < CONS32_A_WORDS; i++) {
         words[SW_A + i] = cpu->exec.a[i];
     }
@@ -158,6 +181,9 @@ static bool reserved_zero(const uint64_t *words)
     for (uint32_t i = SW_SCALARS_END; i < SW_STACK; i++) {
         any |= words[i];
     }
+    for (uint64_t i = words[SW_BUFFERED]; i < CONS32_STACK_BUFFER_WORDS; i++) {
+        any |= words[SW_STACK + i];
+    }
     return any == 0;
 }
 
@@ -205,9 +231,7 @@ static void assemble(Cpu *cpu, const uint64_t *words)
                          cons32_decode(cpu->exec.mir, &cpu->exec.decoded);
     cpu->exec.clocks = words[SW_CLOCKS];
     cpu->fetch.native_count = words[SW_NATIVE_COUNT];
-    for (uint32_t i = 0; i < CONS32_STACK_BUFFER_WORDS; i++) {
-        cpu->stack.entries[i] = (uint32_t)words[SW_STACK + i];
-    }
+    load_stack(&cpu->stack, words + SW_STACK);
     for (uint32_t i = 0; i < CONS32_A_WORDS; i++) {
         cpu->exec.a[i] = (uint32_t)words[SW_A + i];
     }

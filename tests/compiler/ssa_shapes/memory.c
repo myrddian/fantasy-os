@@ -9,10 +9,13 @@
 // ssa-has: fresh_twice = LOAD.fresh
 // ssa-has: fresh_twice @v:0..4
 // ssa-has: fresh_twice -> m
+// ssa-has: store_layout @ptr
 
 int a;
 int b;
 volatile int v;
+
+extern char __bss_end[];
 
 int notified;
 
@@ -42,4 +45,9 @@ int call_clobbers(void)
 int fresh_twice(void)
 {
     return v + v;
+}
+
+void store_layout(void)
+{
+    __bss_end[0] = 0;
 }

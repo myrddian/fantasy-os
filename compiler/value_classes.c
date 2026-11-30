@@ -41,7 +41,10 @@ static void offset_address(Value *v, const Value *base, const Value *other, int 
     v->base = base->base;
     v->target = base->target;
     v->known = base->known && is_constant(other);
-    v->offset = v->known ? base->offset + (negate ? -(int32_t)other->imm : (int32_t)other->imm) : 0;
+    v->offset = 0;
+    if (v->known) { /* wraps like the target's 32-bit address arithmetic */
+        v->offset = (int32_t)((uint32_t)base->offset + (negate ? 0u - other->imm : other->imm));
+    }
     v->cls = is_constant(other) && base->cls == VALUE_ADDRESS ? VALUE_ADDRESS : VALUE_COMPUTED;
 }
 

@@ -53,6 +53,7 @@ typedef struct Symbol {
     int in_image;     /* defined by an OP_LABEL, so -S may refer to it by name */
     uint32_t bss_size; /* a BSS block: bytes reserved after the image */
     int is_bss;
+    int unknown_extent; /* undefined here, a layout name or an incomplete array: its size is not known */
     int is_local;      /* internal linkage or a compiler helper: STB_LOCAL in an object */
 } Symbol;
 

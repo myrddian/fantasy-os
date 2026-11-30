@@ -32,8 +32,11 @@ void gen_block_transfer(Gen *g, Node *n)
  * the reply. Stack bookkeeping after the sample can safely use RAM. */
 static void access_reply(Gen *g, Op op)
 {
-    g->im->code[emit_op(g->im, op)].fixed = 1;
-    g->im->code[emit_imm(g->im, OP_RDCTX, 18)].fixed = 1;
+    int at = emit_op(g->im, op);
+
+    g->im->code[at].fixed = 1;
+    at = emit_imm(g->im, OP_RDCTX, 18); /* emit may move the code array: index after it */
+    g->im->code[at].fixed = 1;
 }
 
 /* addr out saved_ie -> out saved_ie data kind -> saved_ie kind. */

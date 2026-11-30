@@ -124,8 +124,115 @@ static void chain_and_clobbers(void)
     image_free(&im);
 }
 
+static SsaRefusal lift_image(Image *im, SsaFunc *f)
+{
+    ssa_cfg_build(f, im, 0, im->count);
+    ssa_dom_compute(f);
+    ssa_loops_find(f);
+    return ssa_lift(f);
+}
+
+/* Operation k of the entry block. */
+static const SsaOp *entry_op(const SsaFunc *f, int k)
+{
+    return &f->ops[f->blocks[0].ops[k]];
+}
+
+/* A store through a layout name, an undefined symbol or an incomplete array may reach any
+ * global: LIT 7; LIT x; STORE; LIT a; LOAD. */
+static void unknown_extent_base(void)
+{
+    Image im;
+    SsaFunc f;
+    int a;
+    int x;
+
+    image_init(&im);
+    a = image_new_id(&im);
+    x = image_new_id(&im);
+    im.syms[x].unknown_extent = 1;
+    emit_imm(&im, OP_LIT, 7);
+    emit_ref(&im, OP_LIT, x, 0);
+    access_op(&im, OP_STORE, ACCESS_TRACKED);
+    emit_ref(&im, OP_LIT, a, 0);
+    access_op(&im, OP_LOAD, ACCESS_TRACKED);
+    emit_op(&im, OP_HALT);
+    CHECK(lift_image(&im, &f) == SSA_OK);
+    CHECK(entry_op(&f, 2)->base == SSA_BASE_POINTER);
+    CHECK(ssa_memory_clobbers(entry_op(&f, 2), entry_op(&f, 4)) == 1);
+    ssa_func_free(&f);
+    image_free(&im);
+}
+
+/* A device store may start DMA into RAM: LIT 1; LIT d; STORE.device; LIT a; LOAD. */
+static void device_store_clobbers_all(void)
+{
+    Image im;
+    SsaFunc f;
+    int a;
+    int d;
+
+    image_init(&im);
+    a = image_new_id(&im);
+    d = image_new_id(&im);
+    emit_imm(&im, OP_LIT, 1);
+    emit_ref(&im, OP_LIT, d, 0);
+    access_op(&im, OP_STORE, ACCESS_DEVICE);
+    emit_ref(&im, OP_LIT, a, 0);
+    access_op(&im, OP_LOAD, ACCESS_TRACKED);
+    emit_op(&im, OP_HALT);
+    CHECK(lift_image(&im, &f) == SSA_OK);
+    CHECK(entry_op(&f, 2)->base == SSA_BASE_SYMBOL);
+    CHECK(ssa_memory_clobbers(entry_op(&f, 2), entry_op(&f, 4)) == 1);
+    ssa_func_free(&f);
+    image_free(&im);
+}
+
+/* ENTER and LEAVE make memory states that clobber frame and pointer loads, not globals:
+ * ENTER 8; LIT a; LOAD; LEAL 0; LOAD; PICK 1; LOAD; LEAVE. */
+static void frame_edges(void)
+{
+    Image im;
+    SsaFunc f;
+    const SsaOp *op[8];
+    int a;
+    int k;
+
+    image_init(&im);
+    a = image_new_id(&im);
+    emit_imm(&im, OP_ENTER, 8);
+    emit_ref(&im, OP_LIT, a, 0);
+    access_op(&im, OP_LOAD, ACCESS_TRACKED);
+    emit_imm(&im, OP_LEAL, 0);
+    access_op(&im, OP_LOAD, ACCESS_TRACKED);
+    emit_imm(&im, OP_PICK, 1);
+    access_op(&im, OP_LOAD, ACCESS_TRACKED);
+    emit_op(&im, OP_LEAVE);
+    emit_op(&im, OP_HALT);
+    CHECK(lift_image(&im, &f) == SSA_OK);
+    CHECK(f.blocks[0].nops == 8);
+    for (k = 0; k < 8 && k < f.blocks[0].nops; k++) {
+        op[k] = entry_op(&f, k);
+    }
+    CHECK(op[0]->code == OP_ENTER && op[0]->mem_in == f.memory && op[0]->mem_out == op[0]->id);
+    CHECK(op[2]->mem_in == op[0]->id);
+    CHECK(op[6]->code == OP_LEAVE && op[6]->mem_in == op[5]->mem_in);
+    CHECK(op[6]->mem_out == op[6]->id);
+    CHECK(ssa_memory_clobbers(op[0], op[2]) == 0);
+    CHECK(ssa_memory_clobbers(op[0], op[4]) == 1);
+    CHECK(ssa_memory_clobbers(op[0], op[5]) == 1);
+    CHECK(ssa_memory_clobbers(op[6], op[2]) == 0);
+    CHECK(ssa_memory_clobbers(op[6], op[4]) == 1);
+    CHECK(ssa_memory_clobbers(op[6], op[5]) == 1);
+    ssa_func_free(&f);
+    image_free(&im);
+}
+
 int memory_test(void)
 {
     chain_and_clobbers();
+    unknown_extent_base();
+    device_store_clobbers_all();
+    frame_edges();
     return failures;
 }

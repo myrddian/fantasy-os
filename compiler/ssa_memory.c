@@ -10,13 +10,18 @@
  * variables do.
  *
  * Calls, CALLI, the block operations, OUTW, WAITIRQ, the pair operations and any other native
- * operation with a recorded stack effect clobber all memory, as does a store the code generator
- * did not mark (ACCESS_UNMARKED). Any other store clobbers what its base may reach. */
+ * operation with a recorded stack effect clobber all memory, as do a store the code generator
+ * did not mark (ACCESS_UNMARKED) and a device store, which may start DMA into RAM. ENTER and
+ * LEAVE move the frame: they clobber frame and pointer memory. A symbol of unknown extent (a
+ * layout name, an undefined symbol, an incomplete array) is a pointer base. Any other store
+ * clobbers what its base may reach. */
+
+static int store_width(int code);
 
 /* 1 when op may change any memory at all. */
 static int clobbers_all(const SsaOp *op)
 {
-    if (op->effect) {
+    if (op->effect || (op->access == ACCESS_DEVICE && store_width(op->code) > 0)) {
         return 1;
     }
     switch (op->code) {
@@ -70,10 +75,15 @@ static int is_fresh(const SsaOp *op)
     return op->access == ACCESS_FRESH || op->access == ACCESS_DEVICE;
 }
 
+static int is_frame_edge(const SsaOp *op)
+{
+    return op->code == OP_ENTER || op->code == OP_LEAVE;
+}
+
 /* 1 when op makes a new memory state. */
 static int makes_state(const SsaOp *op)
 {
-    return clobbers_all(op) || store_width(op->code) > 0 ||
+    return clobbers_all(op) || is_frame_edge(op) || store_width(op->code) > 0 ||
            (load_width(op->code) > 0 && is_fresh(op));
 }
 
@@ -131,6 +141,9 @@ static void address_base(const SsaFunc *f, int addr, int width, SsaOp *op)
         const SsaOp *y;
 
         if (a->code == OP_LIT && a->kind == OPND_REF) {
+            if (f->im->syms[a->ref].unknown_extent) {
+                break;
+            }
             set_base(op, SSA_BASE_SYMBOL, a->ref, a->imm + offset, known, width);
             return;
         }
@@ -188,6 +201,9 @@ int ssa_memory_clobbers(const SsaOp *store_or_call, const SsaOp *load)
     }
     if (is_fresh(load)) {
         return 1; /* fresh and device accesses keep their order */
+    }
+    if (is_frame_edge(e)) {
+        return load->base == SSA_BASE_FRAME || load->base == SSA_BASE_POINTER;
     }
     if (load_width(e->code) > 0) {
         return 0; /* a fresh load changes no tracked bytes */

@@ -49,7 +49,8 @@ static bool read_field(LispWorld *world, const LispValue *args, LispValue *value
     return true;
 }
 
-bool lisp_primitive_slots(LispWorld *world, const LispValue *symbol, LispFrame *frame)
+bool lisp_primitive_slots(LispWorld *world, const LispValue *symbol, const LispFrame *frame,
+                          LispValue *result)
 {
     enum FastPrimitive op = lisp_cached_primitive(symbol);
     uint32_t count = frame->argument_count;
@@ -106,10 +107,39 @@ bool lisp_primitive_slots(LispWorld *world, const LispValue *symbol, LispFrame *
     } else {
         return false;
     }
-    if (world->error == NULL) {
-        lisp_native_write_slot(world, frame, frame->result_slot, value);
-        frame->values_slot = frame->result_slot;
-        frame->values = LISP_UNBOUND;
-    }
+    *result = value;
     return true;
+}
+
+LispValue lisp_slot_arguments(LispWorld *world, const LispFrame *frame)
+{
+    if (!lisp_reserve(world, frame->argument_count, 0)) {
+        return LISP_NIL;
+    }
+    LispValue arguments = LISP_NIL;
+    uint32_t end = frame->first_argument + frame->argument_count;
+    for (uint32_t i = end; i > frame->first_argument; i--) {
+        arguments = lisp_cons(world, frame->slots[i - 1u], arguments);
+    }
+    return arguments;
+}
+
+/* An operand or another process may have redefined the function since begin_call. */
+bool lisp_apply_interpreted_slots(LispWorld *world, LispProcess *process, LispFrame *frame)
+{
+    LispValue *slots = frame->slots;
+    const LispValue *symbol = lisp_object(world, slots[0], LISP_SYMBOL);
+    LispValue value;
+    if (symbol != NULL && symbol[LISP_SYM_FUNCTION] == LISP_UNBOUND &&
+        lisp_primitive_slots(world, symbol, frame, &value)) {
+        lisp_return_frame(world, process, value);
+        return true;
+    }
+
+    LispValue args = lisp_slot_arguments(world, frame);
+    if (world->error != NULL) {
+        return true;
+    }
+    lisp_frame_begin(world, frame, FRAME_APPLY, slots[0], args);
+    return false;
 }

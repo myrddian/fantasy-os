@@ -1,4 +1,5 @@
 #include "transfer.h"
+#include "primitive_slots.h"
 
 
 LispFrame *lisp_push_native(LispWorld *world, LispProcess *process, LispValue closure,
@@ -100,13 +101,9 @@ static void transfer_call(LispWorld *world, LispProcess *process, LispFrame *fra
         frame->call_pending = false;
         return;
     }
-    if (!lisp_reserve(world, frame->argument_count, 0)) {
+    LispValue arguments = lisp_slot_arguments(world, frame);
+    if (world->error != NULL) {
         return;
-    }
-    LispValue arguments = LISP_NIL;
-    uint32_t end = frame->first_argument + frame->argument_count;
-    for (uint32_t i = end; i > frame->first_argument; i--) {
-        arguments = lisp_cons(world, frame->slots[i - 1u], arguments);
     }
     LispFrame *child = lisp_push_apply(world, process, frame->slots[frame->call_function], arguments);
     if (child != NULL) {

@@ -50,7 +50,16 @@ bool lisp_native_enter_slots(LispWorld *world, LispProcess *process, LispFrame *
     if (symbol != NULL) {
         function = symbol[LISP_SYM_FUNCTION];
         if (function == LISP_UNBOUND) {
-            return lisp_primitive_slots(world, symbol, caller);
+            LispValue result;
+            if (!lisp_primitive_slots(world, symbol, caller, &result)) {
+                return false;
+            }
+            if (world->error == NULL) {
+                lisp_native_write_slot(world, caller, caller->result_slot, result);
+                caller->values_slot = caller->result_slot;
+                caller->values = LISP_UNBOUND;
+            }
+            return true;
         }
     }
     const LispValue *closure = lisp_object(world, function, LISP_CLOSURE);

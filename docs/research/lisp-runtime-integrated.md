@@ -2,16 +2,18 @@
 
 On the packaged EMACS, paced inserts 49–60 took **257.75 ms per key**, saving 1,216,000
 guest clocks per key over the editor-only revision. A compiled 300-iteration sum ran in
-287 ms. The same sum in the REPL interpreter took 1,135 ms. Robo Maze trained its champion
+287 ms. A follow-up using the same argument slots in the REPL interpreter brought the
+interpreted sum from 1,135 to 979 ms. Robo Maze trained its champion
 45% faster on seed 81 and 47% faster on seed 217. The editor, compiler, game and player
 pilot all ran their Lisp source through the normal packaged environment.
 
 ## Guest clock measurements
 
 The before column is the packaged editor at `4379071`, which already contains the undo
-and redisplay fixes on top of main `5529400`. The after column adds the runtime, Lisp
-compiler and stock firmware changes. Each clock is a simulator guest clock. Divide by
-16,000 for milliseconds. Clock columns are totals across the listed actions.
+and redisplay fixes on top of main `5529400`. The after column measures the runtime, Lisp
+compiler and stock firmware at `c204e86`. The interpreter follow-up uses that revision as its
+baseline. Divide simulator guest clocks by 16,000 for milliseconds. Clock columns are totals
+across the listed actions.
 
 | Action | Count | Before clocks | After clocks | Before ms/action | After ms/action |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -116,8 +118,63 @@ typing from 267.08 to 258.08 ms on the same earlier integrated runtime. This exp
 three replaceable bindings. Nine milliseconds per key is the observed opportunity before paying
 for identity guards on that build. The shipped editor continues to call the current bindings.
 The measurements favor cheaper validated object access and marking as general runtime targets.
-For interpreter work, the next comparison is bypassing temporary argument lists for ordinary
-primitive calls while preserving the interpreted call frame and debugger restarts.
+
+## Interpreted builtin calls
+
+A directly typed `(let ((s 0)) (dotimes (i 300 s) (setq s (+ s i))))` builds an evaluator
+frame for each operand. At `c204e86` it also consed the two values into an argument list,
+which the arithmetic builtin immediately traversed. Compiled code was already passing
+those values in slots. Both paths now use the same checked primitive and fallback argument
+builder. Interpreted calls stage up to three primary values in GC-traced slots, keep the
+ordinary apply scheduling boundary and read the live function cell again at application.
+A replacement function receives the values already evaluated. A type or arity mismatch
+enters ordinary application with a proper argument list, including the debugger restart path.
+
+| 300-iteration workload | Before clocks/run | Slot clocks/run | Before ms/run | Slot ms/run |
+| --- | ---: | ---: | ---: | ---: |
+| Interpreted sum | 18,152,400 | 15,663,867 | 1,134.53 | 978.99 |
+| Compiled sum | 4,594,400 | 4,597,733 | 287.15 | 287.36 |
+| Interpreted list build and length | 19,413,200 | 16,776,133 | 1,213.33 | 1,048.51 |
+
+Each mean covers 30 warm invocations from Return to the expected result and next prompt,
+polled every 4,000 guest clocks. The images used the same kernel, microcode, compiler cache
+and benchmark disk contents with only `/BIN/LISP` replaced. Total interpreted clocks fell
+from 544,572,000 to 469,916,000, a 13.7% reduction. The compiled control differed by
+0.21 ms per run. Running the checked-in REPL driver against a normally repackaged disk
+independently gave 978.93 ms interpreted and 287.35 ms compiled. Each sum returned 44850.
+The list workload conses each loop index onto an accumulator and checks that its length is
+300. It exercises argument staging when the builtin itself must allocate a pair.
+[Individual guest timings](lisp-runtime/interpreter-slots.tsv)
+
+| Function entries in the first warm interpreted sum | Before | Slot calls |
+| --- | ---: | ---: |
+| Generic builtin applications | 300 | 0 |
+| Successful slot applications | 0 | 300 |
+| Cons allocations | 1,226 | 626 |
+| `lisp_take` list reads | 8,753 | 7,853 |
+| `lisp_store` writes | 30,742 | 27,442 |
+| Logical frame pushes | 1,205 | 1,205 |
+| Source-list scan steps | 1,502 | 1,502 |
+| Incremental GC slices | 5,723 | 5,723 |
+
+The counts come from replaying each image's pre-Return snapshot to its measured prompt
+clock with guest function-entry breakpoints. The saved return address at each allocation
+identifies its caller. All 600 eliminated allocations came from building argument lists in
+`routine_call`. There were zero new collector starts in either replay.
+
+Across all 30 sums the profiler recorded 136,143 running PC samples before and 117,479
+after. The largest exclusive shares after the change were `lisp_gc_shade` (12.4%),
+`lisp_pair` (8.2%), `lisp_store` (7.2%) and `lisp_push_frame` (5.1%). The corresponding
+baseline shares were 12.5%, 7.8%, 6.9% and 4.5%. The interpreter still traverses source
+forms and repeatedly enters the evaluator. Each replay pushed 600 child evaluations for
+the two operands of `+`, 300 for the right-hand side of `SETQ` and 300 sequence frames for
+the loop body.
+
+The next allocation experiment is a single-assignment `SETQ`. Of the 626 surviving conses,
+600 came from the two-cell assignment plan that `setq_prepare` builds on every iteration.
+The enclosing `LET` accounts for two more plan cells. Keeping the validated name and
+right-hand side in the existing frame would target those 600 allocations while preserving
+validation before evaluation. Its latency impact still needs a separate measurement.
 
 ## Reproduction and coverage
 

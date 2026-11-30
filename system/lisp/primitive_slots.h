@@ -27,7 +27,9 @@ enum FastPrimitive {
 };
 
 enum FastPrimitive lisp_cached_primitive(const LispValue *symbol);
-bool lisp_primitive_slots(LispWorld *, const LispValue *, LispFrame *);
+bool lisp_primitive_slots(LispWorld *, const LispValue *, const LispFrame *, LispValue *);
+bool lisp_apply_interpreted_slots(LispWorld *, LispProcess *, LispFrame *);
+LispValue lisp_slot_arguments(LispWorld *, const LispFrame *);
 bool lisp_sequence_length(LispWorld *, LispValue, uint32_t *);
 bool lisp_fixnum_relation(enum FastPrimitive, int32_t, int32_t);
 

@@ -2162,3 +2162,28 @@ GVN, SCCP, frameless leaves and region opening gain about 3.7 M. Masked spans ar
 6,426 (bound 8,295), and the trap data peak is 33 on both. `seq_tick` and `tick` are 8 to 9 %
 slower on SSA. A per-instruction cost model with fetch alignment fits within 0.5 % on three
 workloads. The study ranks the fixes, all compiler-only.
+
+## 2026-12-01: cons32cc phase 2, task R1: operand order and compares (branch codegen-ssa)
+
+The SSA review's items 1a and 2, measured with the study's exact profiles (`vmprof3`) on the same
+four fixed-end workloads. Base is e7d0bf2 (task R0); "normal" is the final tree built with
+`CONS32CC_SSA=0`. Guest clocks are exact, so the builds and runs shared the host.
+
+| Workload | Base SSA | 1a | 1a + 2 | Normal | Final vs normal |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Boot, loader bench, to the first check | 13,915,890 | 13,550,765 | 13,305,616 | 12,766,581 | +4.2 % |
+| DUEL `elf_parse` | 5,841,872 | 5,552,702 | 5,556,388 | 5,540,946 | +0.3 % |
+| Lisp REPL form | 31,669,987 | 31,639,989 | 30,929,986 | 31,179,984 | −0.8 % |
+| Guest CC compiling `hello.c` | 69,006,544 | 68,199,813 | 67,783,768 | 66,874,199 | +1.4 % |
+| Total | 120,434,293 | 118,943,269 | 117,575,758 | 116,361,710 | +1.0 % |
+
+- **1a, operand order** (−1.49 M): a leaf operand pushed after a computed second operand instead
+  of the computed one going to a slot. The inversion patterns (`PUT; PICK leaf; PICK`,
+  `PUT; LIT; PICK`, `PUT; LDL; PICK`) fall from 2.63 M to 0.41 M clocks. What remains is mostly a
+  multi-use value used at once.
+- **2, the function's peephole before the lift** (−1.37 M): `LIT 1; XOR; JZ` falls from 0.23 M to
+  0.15 M (what remains tests a computed value, not a pure push). The pass keeps symbol addends
+  apart: joining them first cost DUEL's `elf_parse` 0.13 M in extra relocations.
+- The review expected 1.8 M and 0.5 M. Static `.text` of the SSA build falls 2.6 to 3.8 % (kernel
+  98,204 to 94,440 bytes, `LISP.o` 153,680 to 149,636). REPL buffer spills are 2,377 entries
+  (base 2,722, normal 4,774).

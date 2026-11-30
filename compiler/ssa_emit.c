@@ -46,9 +46,9 @@ Insn ssa_emit_insn(const SsaFunc *f, const SsaOp *op)
 
 uint32_t ssa_emit_depth(SsaEmit *e, int pos)
 {
-    int n = e->a->nslots - 1 - pos + e->t;
+    int n = e->open - 1 - pos + e->t;
 
-    if (n < 0 || n > STACK_LOCALS_NEAR) {
+    if (pos >= e->open || n < 0 || n > STACK_LOCALS_NEAR) {
         e->far = 1;
     }
     return (uint32_t)n;

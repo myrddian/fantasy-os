@@ -7,13 +7,13 @@
 /*
  * Step 4's lowering (ssa_lower.h) from the homes of ssa_alloc. The blocks are written in their
  * original order with their labels; an unreachable block keeps only its labels, or all of itself
- * when it is a switch table's data. The entry opens the slots above the arguments with LIT 0 and
- * copies an argument whose home is the frame there. Within a block the operations keep their order
- * and their original instructions: an operand that is not on the stack already is pushed from its
- * home, and a result goes to its home at once, or stays on the stack as a temporary, or is dropped
- * when it is never used. The exit copy (ssa_edges.c) goes before the block's branch; a copy split
- * off it goes after a JZ, or into a stub after the function. A return PUTs its result over position
- * 0 and drops the other positions.
+ * when it is a switch table's data. The entry copies an argument whose home is the frame there,
+ * and it and its chain open the slots above the arguments as they go (ssa_open.c). Within a block
+ * the operations keep their order and their original instructions: an operand that is not on the
+ * stack already is pushed from its home, and a result goes to its home at once, or stays on the
+ * stack as a temporary, or is dropped when it is never used. The exit copy (ssa_edges.c) goes
+ * before the block's branch; a copy split off it goes after a JZ, or into a stub after the
+ * function. A return PUTs its result over position 0 and drops the other open positions.
  */
 
 /* The labels of a block, a pass's first, and an unreachable block's switch-table words. */
@@ -49,7 +49,8 @@ static void load_args(SsaEmit *e, const SsaOp *op)
     }
 }
 
-/* Opens the slots above the arguments, and copies each argument whose home is the frame. */
+/* Begins opening the slots above the arguments, and copies each argument whose home is the
+ * frame. */
 static void prologue(SsaEmit *e, int frame)
 {
     const SsaFunc *f = e->f;
@@ -59,9 +60,7 @@ static void prologue(SsaEmit *e, int frame)
     if (frame) {
         ssa_emit(e, OP_ENTER, e->frame + 4u * (uint32_t)e->a->nframe);
     }
-    for (i = f->arg_words; i < e->a->nslots; i++) {
-        ssa_emit(e, OP_LIT, 0);
-    }
+    ssa_open_start(e);
     for (i = 0; i < entry->nparams; i++) {
         int p = entry->params[i];
 
@@ -75,7 +74,7 @@ static void prologue(SsaEmit *e, int frame)
 /* A return: its result over position 0, the other positions dropped. */
 static void put_return(SsaEmit *e, const SsaOp *op, int frame)
 {
-    int drops = e->a->nslots;
+    int drops = e->open;
 
     load_args(e, op);
     if (op->nargs == 1 && drops > 0) {
@@ -106,7 +105,11 @@ static void put_op(SsaEmit *e, const SsaOp *op, int stub)
     }
     e->n++;
     e->t += op->nres - op->nargs;
-    if (home == SSA_HOME_SLOT || home == SSA_HOME_FRAME) {
+    if (op->nres && op->id == e->elide) {
+        e->open++;
+        e->t--;
+        e->elide = -1;
+    } else if (home == SSA_HOME_SLOT || home == SSA_HOME_FRAME) {
         ssa_emit_store(e, op->id);
     } else if (op->nres && !f->live->temp[op->id]) {
         ssa_emit(e, OP_DROP, 0);
@@ -133,10 +136,15 @@ static void emit_block(SsaEmit *e, int b, int frame, const int *stubs)
     e->t = 0;
     if (b == 0) {
         prologue(e, frame);
+    } else if (b > e->chain) {
+        e->open = e->a->nslots;
     }
     for (i = 0; i <= block->nops; i++) {
         const SsaOp *op;
 
+        if (b <= e->chain) {
+            ssa_open_stretch(e, b, i);
+        }
         if (i == copy) {
             ssa_edges_copy(e, b, -1);
         }
@@ -172,6 +180,7 @@ static void emit_stubs(SsaEmit *e, const int *stubs)
         }
         ssa_emit(e, OP_LABEL, 0)->ref = stubs[b];
         e->t = 0;
+        e->open = e->a->nslots;
         ssa_edges_copy(e, b, ssa_edges_target(f, b));
         e->out[e->n] = ssa_emit_insn(f, &f->ops[block->ops[block->nops - 1]]);
         e->out[e->n].op = OP_JMP;

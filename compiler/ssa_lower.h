@@ -52,12 +52,13 @@ int ssa_lower_last_passed(SsaLower *lo, int b);
 /* Step 4 (docs/superpowers/specs/2026-11-30-compiler-ssa-design.md, "Step 4: stack allocation").
  * The function's own part of the data stack holds, bottom-up, nslots slot positions and then the
  * temporaries of the instruction at hand. The first arg_words positions are the words the caller
- * pushed (docs/adr/0034-stack-resident-locals.md), the rest are opened with LIT 0 at entry and
- * dropped at each return, which first PUTs the result over position 0. Block boundaries hold no
- * temporaries: a word that crosses one is a block parameter with a home, written by the parallel
- * copy at each predecessor's exit (ssa_edges.c). A slot at position p is PICK or PUT n with
- * n = nslots - 1 - p + t under t temporaries (a PUT's or XCH's top word counted), at most
- * STACK_LOCALS_NEAR. */
+ * pushed (docs/adr/0034-stack-resident-locals.md), the rest are opened in the entry block, by
+ * their first store or a LIT 0 (ssa_open.c), and dropped at each return, which first PUTs the
+ * result over position 0. Block boundaries hold no temporaries: a word that crosses one is a block
+ * parameter with a home, written by the parallel copy at each predecessor's exit (ssa_edges.c).
+ * A slot at position p is PICK or PUT n with n = open - 1 - p + t under t temporaries (a PUT's or
+ * XCH's top word counted) and the open positions, all nslots of them after the entry's chain, at
+ * most STACK_LOCALS_NEAR. */
 typedef struct SsaAlloc {
     char *home;      /* per value: its SsaHome; SSA_HOME_TEMP for an unused value or none */
     int *where;      /* per value: a SLOT's position or a FRAME value's word below the frame, else -1 */
@@ -153,6 +154,9 @@ typedef struct SsaEmit {
     int t;          /* the temporaries on the stack */
     uint32_t frame; /* the frame bytes of the function's ENTER, below which FRAME values lie */
     int far;        /* set when an access would pass STACK_LOCALS_NEAR, or reach no home */
+    int open;       /* the positions opened so far: all of them after the entry's chain */
+    int chain;      /* the last block of the entry's chain, where the positions are opened */
+    int elide;      /* the value whose store opens the next position instead (ssa_open.c), or -1 */
 } SsaEmit;
 
 /* ssa_emit.c. ssa_emit appends a new instruction with no reference and no access class. */
@@ -160,8 +164,9 @@ Insn *ssa_emit(SsaEmit *e, Op op, uint32_t imm);
 /* The instruction of op: the one it was lifted from, or one made from its fields when a pass made
  * the operation (a folded LIT, a JZ settled into a JMP). */
 Insn ssa_emit_insn(const SsaFunc *f, const SsaOp *op);
-/* The n of a PICK, PUT or XCH of slot position pos under the temporaries on the stack; one past
- * STACK_LOCALS_NEAR sets far. ssa_emit_pick pushes the word at pos: DUP, OVER or PICK. */
+/* The n of a PICK, PUT or XCH of slot position pos under the temporaries on the stack and the open
+ * positions; one past STACK_LOCALS_NEAR, or a position not open, sets far. ssa_emit_pick pushes
+ * the word at pos: DUP, OVER or PICK. */
 uint32_t ssa_emit_depth(SsaEmit *e, int pos);
 void ssa_emit_pick(SsaEmit *e, int pos);
 /* Pushes the value v from its home, a constant's LIT or 0 for no value. */
@@ -172,6 +177,16 @@ void ssa_emit_store(SsaEmit *e, int v);
 void ssa_emit_exchange(SsaEmit *e, int v);
 /* 1 when values a and b have the same SLOT or FRAME word. */
 int ssa_emit_same_home(const SsaEmit *e, int a, int b);
+
+/* ssa_open.c: the entry and the blocks that follow it with nothing to copy between them (its
+ * chain) open the positions above the arguments as they go. ssa_open_start begins with the
+ * arguments open (all of them when a jump reaches the entry); ssa_open_stretch, at operation i of
+ * block b of the chain with no temporaries, opens with LIT 0 what the code up to the next such
+ * point needs, and sets elide when that code ends by storing a value to the next position, which
+ * then stays where it is; ssa_open_all opens the rest. */
+void ssa_open_start(SsaEmit *e);
+void ssa_open_stretch(SsaEmit *e, int b, int i);
+void ssa_open_all(SsaEmit *e);
 
 /* ssa_edges.c: the parallel copy of block b into the parameters of its successor only, or with
  * only -1 into those of every successor whose copy is not split off: its exit copy. */

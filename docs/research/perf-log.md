@@ -1252,3 +1252,69 @@ nothing before the next tick, but its keys started at whatever point the tick pe
 and with the new code a tick fell between the key and the check. It now starts its keys just after
 a tick, as `con_record`'s tests do. It had returned with its console and a sleeping task left
 open: the 18 console tests after it failed and the test kernel did not halt. All 175 pass now.
+
+## 2026-11-30: Compiler: the value model and load reuse, phase 1 (branch codegen-reload-cse)
+
+[ADR 0035](../adr/0035-value-model.md): cons32cc keeps a value loaded, or an address or result
+computed again, in a straight line on the stack, until a store that may overlap it, a call, a
+fresh or device access or a label. Storage classes decide what a store kills; `__shared` and
+`__device` tag what must be read fresh, and the kernel was audited and tagged. On by default,
+`--no-load-reuse` to disable. Against main 12ad1c2, each bench run on its own. Dispatches are the
+instructions executed, counted with the codegen study's exact per-address profiler; they do not
+depend on where the code lies in its fetch words, while clocks do.
+
+| Measure | Main 12ad1c2 | Value reuse | Change |
+| --- | ---: | ---: | ---: |
+| `make bench-loader`: DUEL `elf_parse`, clocks | 5,599,537 | 5,539,149 | −1.08 % |
+| DUEL `elf_parse`, dispatches | 2,787,943 | 2,755,421 | −1.17 % |
+| HELLO `elf_parse`, clocks | 335,994 | 335,146 | −0.25 % |
+| Boot to the loader bench's first check, clocks | 12,840,939 | 12,797,718 | −0.34 % |
+| Boot to the console bench's first phase, clocks | 11,281,740 | 11,250,288 | −0.28 % |
+| Console idle (handlers only), clocks | 607,836 | 607,759 | −0.01 % |
+| `cons32_putc`, no scroll, clocks | 674 | 674 | 0 |
+| `cons32_puts` of 40 characters, clocks | 7,171 | 7,458 | +4.0 % |
+| Scroll, clocks | 34,799 | 34,731 | −0.20 % |
+| Print line that scrolls, clocks | 51,160 | 51,363 | +0.40 % |
+| ConPutAt, clocks | 757 | 763 | +0.79 % |
+| ConClear, clocks | 39,946 | 39,844 | −0.26 % |
+| Lisp REPL bench form, Return to `300`, edges (10,000-edge chunks) | 27,810,000 | 27,790,000 | −0.07 % |
+| The same form under the profiler, clocks | 31,380,861 | 31,262,853 | −0.38 % |
+| The same form, dispatches | 15,536,365 | 15,471,932 | −0.41 % |
+| `make bench-stacks`: test kernel to its halt, edges | 638,087,366 | 637,706,345 | −0.06 % |
+| Trap data stack peak / trap return stack peak, words | 28 / 11 | 33 / 17 | |
+| `kernel.o` `.text`, bytes | 89,538 | 89,102 | −0.49 % |
+| DUEL `.text`, bytes | 101,362 | 100,824 | −0.53 % |
+| `LISP.o` `.text`, bytes | 126,504 | 126,454 | −0.04 % |
+
+The longest interrupts-off span of every console row stays under the 8,295-clock limit: the
+largest is 6,810 clocks (main 6,798), for the burst with F12 over a borrower.
+
+The static counts of the codegen study's analyser fall: in `kernel.o` the same global addressed
+again in one function from 531 to 473, and identical address-and-load computations with no store
+or call between from 110 to 87; in ROBOLISP from 715 to 643 and from 69 to 42. Most of what is
+left is reads of objects now tagged `__shared`, uses past a branch that the guides judge not worth
+a slot, and repeats across labels, which phase 2 would reach.
+
+Policy variants, in the order they were tried (main: DUEL 5,599,537 clocks, REPL form 31,380,861
+clocks and 15,536,365 dispatches under the profiler, 27,810,000 edges in the bench):
+
+| Variant | DUEL clocks | REPL form, profiler clocks | REPL dispatches |
+| --- | ---: | ---: | ---: |
+| First cut: `LDL` at 4 clocks, temporaries may displace locals, no branch or opening rule | 5,692,519 | 28,760,000 edges in the bench | |
+| `LDL` at 1 clock, no displaced locals | 5,660,585 | | |
+| and uses past a branch at half weight each | 5,686,551 | 31,467,477 | 15,595,920 |
+| and the lost free opening charged (kept) | 5,539,149 | 31,262,853 | 15,471,932 |
+| the same, uses past a branch at full weight | 5,516,666 | 32,766,985 | 16,398,332 |
+| the same, uses past a branch not counted | 5,706,219 | 31,569,610 | 15,643,388 |
+
+The first cut held values whose first copy stopped the stack-locals pass opening later locals
+with their own stores (ADR 0034 §4), so each of those locals cost a `LIT 0` and a `PUT`; the
+guides now charge that. It also counted a local's `LDL` at 4 clocks, which the pass turns into a
+1-clock `PICK`, and let a temporary take a slot from one of the function's own locals.
+
+The DUEL loop shows how much layout matters: the text check's inner loop is the same
+instructions in both builds, but it moved by 2 bytes within its fetch words, and its `LOADB` and
+`LIT.long` pair takes 6 clocks a pass in one layout and 5 in the other, 42,000 passes per load.
+That alone is worth about ±1.5 % of the loader bench, more than the reuse saves, so the clock
+rows above carry that much noise and the dispatch rows are the better measure of the
+optimisation itself. `cons32_puts` and ConPutAt may be such a case; they were not profiled.

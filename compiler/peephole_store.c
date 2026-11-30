@@ -64,7 +64,7 @@ static int symbol_addend(Insn *t, int *n, int free)
     return 1;
 }
 
-int peep_store(Insn *t, int *n, int free)
+int peep_store(Insn *t, int *n, int free, int addends)
 {
-    return store_narrow(t, n, free) || symbol_addend(t, n, free);
+    return store_narrow(t, n, free) || (addends && symbol_addend(t, n, free));
 }

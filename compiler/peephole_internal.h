@@ -24,7 +24,8 @@ int peep_fold(Insn *t, int *n, int free);
 /* peephole_branch.c: compares, conditional jumps and operand order. */
 int peep_branch(Insn *t, int *n, int free);
 
-/* peephole_store.c: narrowing that only feeds a narrow store, and addends of symbols. */
-int peep_store(Insn *t, int *n, int free);
+/* peephole_store.c: narrowing that only feeds a narrow store, and with addends the addends of
+ * symbols. */
+int peep_store(Insn *t, int *n, int free, int addends);
 
 #endif

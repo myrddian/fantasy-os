@@ -4,7 +4,12 @@
 // takes the two as they are, a signed < or > becomes the other compare, and anything else, a
 // store's value under its address among them, swaps them with one SWAP. None of these PUTs the
 // value to a slot to PICK it back, so none has a PUT (the functions return nothing and keep their
-// arguments where the caller pushed them).
+// arguments where the caller pushed them). The function's peephole pass runs before the lift, so
+// an unsigned x >= 10 and x <= 10 are tested as 9 < x and x < 11, with no LIT 1; XOR before the JZ.
+// That pass keeps a symbol's addends apart (peephole_lift): copy_box adds the offsets of b's words to
+// one relocated address, not one relocated address per word. A function the lifter refuses, such as
+// install (context), takes the old path from its code as generated, with that path's own peephole
+// pass, so its addends are joined as with --no-ssa and no stack-locals pass holds the address.
 // ssa-asm-not: commutes PUT
 // ssa-asm-not: commutes SWAP
 // ssa-asm: flips GT
@@ -19,6 +24,15 @@
 // ssa-asm-not: constant_swaps PUT
 // ssa-asm: stores_constant SWAP
 // ssa-asm-not: stores_constant PUT
+// ssa-asm-not: at_least XOR
+// ssa-asm: at_least LIT 9
+// ssa-asm-not: at_most XOR
+// ssa-asm: at_most LIT 11
+// ssa-asm: copy_box st+20
+// ssa-asm-not: copy_box st+24
+// ssa-asm: install frame+52
+// ssa-asm-not: install PUT
+// ssa-refused: install context
 
 struct node {
     int pad[29];
@@ -56,4 +70,52 @@ void constant_swaps(int a)
 void stores_constant(struct node *p)
 {
     p->field = 7;
+}
+
+void at_least(unsigned x, unsigned y)
+{
+    while (x >= 10) {
+        x = x - y;
+        g++;
+    }
+}
+
+void at_most(unsigned x)
+{
+    if (x <= 10) {
+        g = 1;
+    }
+}
+
+struct box {
+    int x;
+    int y;
+    int w;
+    int h;
+};
+
+struct state {
+    int pad;
+    struct box areas[4];
+    int count;
+} st;
+
+void copy_box(struct box b)
+{
+    st.areas[1] = b;
+    st.count = 1;
+}
+
+unsigned frame[19];
+
+void handler(void)
+{
+}
+
+void install(void)
+{
+    frame[13] = 1;
+    frame[14] = 2;
+    frame[15] = 3;
+    __builtin_settvec(frame, handler);
 }

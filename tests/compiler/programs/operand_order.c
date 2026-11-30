@@ -1,4 +1,4 @@
-// expect: 0x80A7BA40
+// expect: 0xA9C672A0
 #include "check.h"
 
 /* Two-operand operations whose first operand is a leaf (a variable or a constant) and whose second
@@ -117,6 +117,23 @@ static int later_leaf(int a, int b)
     return a - t;
 }
 
+/* Folded by the function's peephole pass before the lift: 9 < x and x < 11. */
+static int at_least(unsigned x)
+{
+    if (x >= 10u) {
+        return 1;
+    }
+    return 0;
+}
+
+static int at_most(unsigned x)
+{
+    if (x <= 10u) {
+        return 1;
+    }
+    return 0;
+}
+
 static int in_loop(int n)
 {
     int s = 0;
@@ -172,6 +189,12 @@ int main(void)
     check((unsigned)n.field, (unsigned)-9);
     check((unsigned)n.pad[3], 7u);
     check((unsigned)later_leaf(5, 2), (unsigned)-6);
+    check((unsigned)at_least(9u), 0u);
+    check((unsigned)at_least(10u), 1u);
+    check((unsigned)at_least(0xFFFFFFFFu), 1u);
+    check((unsigned)at_most(10u), 1u);
+    check((unsigned)at_most(11u), 0u);
+    check((unsigned)at_most(0u), 1u);
     check((unsigned)in_loop(6), 18u);
     sink = in_loop(5);
     usink = (unsigned)sink;

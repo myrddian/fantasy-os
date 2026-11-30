@@ -84,6 +84,10 @@ int gen_spine_push(Gen *g, Node *n);
 struct StackFunction;
 void gen_set_effect(Gen *g, int index, int pop, int push);
 int gen_stack_locals(Gen *g, int enter, int marker);
+/* The function's own peephole pass over its code from index enter, with the prologue marker of
+ * gen_function in place so that no rule reaches into the prologue; with lift, peephole_lift, for
+ * the code the SSA path lifts. */
+void gen_peephole_function(Gen *g, int enter, int lift);
 /* Proves the flow of the function's current instructions and chooses its slots: the number
  * chosen, or -1 when it keeps its frame. */
 int gen_stack_analyse(Gen *g, struct StackFunction *f);

@@ -108,17 +108,27 @@ static void replace_tail(Gen *g, const StackFunction *f)
     free(out);
 }
 
+void gen_peephole_function(Gen *g, int enter, int lift)
+{
+    Image slice = *g->im;
+
+    slice.code = g->im->code + enter;
+    slice.count = g->im->count - enter;
+    if (lift) {
+        peephole_lift(&slice);
+    } else {
+        peephole(&slice, NULL);
+    }
+    g->im->count = enter + slice.count;
+}
+
 /* The function's own peephole pass, with the prologue marker still in place, then the marker
  * is removed so that the image's final pass may join the prologue's last STL to the body. */
 static void peephole_function(Gen *g, int enter, int marker)
 {
-    Image slice = *g->im;
     int i;
 
-    slice.code = g->im->code + enter;
-    slice.count = g->im->count - enter;
-    peephole(&slice, NULL);
-    g->im->count = enter + slice.count;
+    gen_peephole_function(g, enter, 0);
     for (i = enter; i < g->im->count; i++) {
         if (g->im->code[i].op == OP_LABEL && g->im->code[i].ref == marker) {
             memmove(g->im->code + i, g->im->code + i + 1,

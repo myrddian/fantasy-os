@@ -107,6 +107,10 @@ int insn_size(const Insn *in);
 /* An optional map records positions before original entries and at the end. Only labels and
  * the end sentinel are stable anchors because later rewrites can remove other entries. */
 void peephole(Image *im, int *positions);
+/* The same without joining a constant to a symbol's addend: for the code the SSA path lifts, which
+ * keeps one symbol address and adds the offsets to it, where each joined addend would be one more
+ * relocation for the loader. */
+void peephole_lift(Image *im);
 
 /* image.c: the C32N v6 image and asm_out.c: its portable assembly spelling. */
 void image_write_c32n(const Image *im, Buffer *b);

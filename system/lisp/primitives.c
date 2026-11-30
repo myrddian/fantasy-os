@@ -108,6 +108,11 @@ static const BuiltinEntry builtins[] = {
     {"COPY-BYTE-VECTOR-RANGE", lisp_sequence_range}, {"FILL-BYTE-VECTOR-RANGE", lisp_sequence_range},
     {"COPY-STRING-RANGE", lisp_sequence_range}, {"FILL-STRING-RANGE", lisp_sequence_range},
     {"COPY-VECTOR-RANGE", lisp_sequence_range}, {"FILL-VECTOR-RANGE", lisp_sequence_range},
+    {"EVAL", NULL}, {"MAKE-STRING", lisp_sequence_op}, {"STRING-SEARCH", lisp_string_search},
+    {"READ-TEXT-FILE", lisp_text_file}, {"WRITE-TEXT-FILE", lisp_text_file},
+    {"CONSOLE-ROW", lisp_text_console}, {"CONSOLE-SIZE", lisp_text_console},
+    {"CONSOLE-PENDING-P", lisp_text_console},
+    {"CONSOLE-CURSOR", lisp_text_console}, {"CONSOLE-CLEAR", lisp_text_console},
     {"COPY-BYTE-RECT", lisp_byte_rect}, {"FILL-BYTE-RECT", lisp_byte_rect},
 };
 

@@ -73,6 +73,27 @@ file in a fresh native Lisp world and writes a JSON result. MCP clients can uplo
 source with `fs.write` and retrieve the report with `fs.read`. The report includes the
 source version so the client can check that it ran the intended revision.
 
+### Edit with Emacs
+
+At the guest shell, run `emacs /WORK/NOTES.LSP`, or `emacs` for a scratch buffer.
+Type normally, press **Ctrl-x Ctrl-s** to save and **Ctrl-x Ctrl-c** to exit.
+**Ctrl-x Ctrl-f** visits another file and **Ctrl-x b** switches between open buffers.
+**Ctrl-Space** sets the mark, **Ctrl-w** cuts the region and **Ctrl-y** yanks it.
+**Ctrl-s** searches as you type. The guest command `help emacs` lists the bindings.
+
+The editor runs native CONS-32 Lisp. Press **Esc :**, type `(+ 20 22)` and press
+**Enter** to see `42` in the echo area. To bind Ctrl-t to a new command for the
+session, evaluate each of these forms there. Press Ctrl-t to insert the greeting.
+
+```lisp
+(defun greet () (em-insert "Hello from Lisp"))
+(setf (gethash 20 *em-map*) 'greet)
+```
+
+The editable source is on the system disk at `/LISP/EMACS.LSP`. From the native
+Lisp REPL, use `:load /LISP/EMACS.LSP` and `(emacs "/WORK/NOTES.LSP")` to run
+the source in that world. The shell command loads the precompiled editor module.
+
 ### Lisp demos on the system disk
 
 At the guest shell, use `run robolisp` for [Robo-Soccer](examples/lisp/robo-soccer/README.md),

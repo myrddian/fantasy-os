@@ -164,6 +164,9 @@ LispValue lisp_arithmetic(LispWorld *world, char operation, LispValue arguments)
 LispValue lisp_integer_op(LispWorld *world, const char *name, LispValue arguments);
 LispValue lisp_list_op(LispWorld *world, const char *name, LispValue arguments);
 LispValue lisp_sequence_op(LispWorld *world, const char *name, LispValue arguments);
+LispValue lisp_string_search(LispWorld *, const char *, LispValue);
+LispValue lisp_text_file(LispWorld *, const char *, LispValue);
+LispValue lisp_text_console(LispWorld *, const char *, LispValue);
 LispValue lisp_sequence_range(LispWorld *, const char *, LispValue);
 LispValue lisp_byte_rect(LispWorld *, const char *, LispValue);
 LispValue lisp_vector(LispWorld *world, LispValue elements);

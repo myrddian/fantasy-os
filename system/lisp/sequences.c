@@ -128,7 +128,12 @@ static LispValue intern_string(LispWorld *world, LispValue value)
 static LispValue sequence_single(LispWorld *world, const char *name, LispValue value)
 {
     if (name[0] == 'M') {
-        uint32_t kind = strcmp(name, "MAKE-ARRAY") == 0 ? LISP_VECTOR : LISP_BYTES;
+        uint32_t kind = LISP_BYTES;
+        if (strcmp(name, "MAKE-ARRAY") == 0) {
+            kind = LISP_VECTOR;
+        } else if (strcmp(name, "MAKE-STRING") == 0) {
+            kind = LISP_STRING;
+        }
         return make_sequence(world, value, kind);
     }
     if (name[0] == 'S') {

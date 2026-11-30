@@ -1638,8 +1638,8 @@ worst of the small operations: the exact profile of its phase shows 126,162 disp
 
 **Interrupts-off spans.** The longest interrupts-off span of any console row was 6,352 clocks off
 and 8,395 on (`Print, tick after a show`; the hold save is next at 8,063), against the 8,295
-bound. The bound is asserted by `tests/timing/input_flow_test.odin` on its own flow (Task 7's
-SSA run of the suites passed it); this figure is the console bench's own masked maximum, a
+bound. The bound is asserted by `tests/timing/input_flow_test.odin` on its own flow (the SSA run
+of the suites at b21eb2b passed it); this figure is the console bench's own masked maximum, a
 different measurement, and it is the one number this step moves past the limit. The naive
 lowering lengthens the kernel's masked paths along with the rest of the code. Step 4 has to
 bring it back; the spec's anti-goal stands.
@@ -1729,8 +1729,11 @@ for one self-hosted compile of a sample file) needs `make test-selfhost`, which 
 request, so it is not measured here.
 
 **Memory and recursion on the machine.** A counter behind `--ssa-report` already prints each
-lifted function's peak arena (`ssa: NAME lifted arena BYTES`, `arena_used`). Over 2,421 lifted
-functions in the five sets: median 32,224 bytes, 99th percentile 108,304, maximum 224,512
+lifted function's peak arena (`ssa: NAME lifted arena BYTES`, `arena_used`). Over the 3,486
+lifted functions of the five coverage sets (the table's sum; LISP.o and ROBOLISP share the Lisp
+runtime, so unique functions are fewer; the 2,421 of the four non-compiler sets alone have median
+32,224 bytes, 99th percentile 108,304 and maximum 150,120): median 42,360 bytes, 99th percentile
+120,160, maximum 224,512
 (`branch_order` in the compiler's own sources; next `stack_locals_rewrite` 198,696, then
 `loop_stack_rewrite` 178,248; in the kernel `check_sections` 84,648, in LISP `lisp_reader_token`
 143,184, in ROBOLISP `main` 150,120). The arena is freed after each function is lowered, so the
@@ -1751,8 +1754,9 @@ self-hosted compiler's 16 MiB. The dense tables are `nblocks × nvars` words; th
 +27 %, instructions +28 to +31 %, the loader's boot +96 %, DUEL +28 %, the REPL +22 %, the test
 kernel +13 %, console rows from 0 to +95 %, the emulator bench's DUEL −5.6 % in MHz and −12.6 %
 in scenes. The cause is the frame traffic (boot window 34,360 → 1,194,502 frame dispatches) and
-the deeper stack it brings (REPL median 54 → 77, spills 17 times). The only moves past a stated
-limit are the longest interrupts-off span (8,395 against 8,295) and, through the larger libc,
-the kernel test layout that Task 7 recorded; both are step 4's to fix. Correctness is met:
-`make test` passes with the default build (run for this commit), and Task 7's full run with the
-SSA build passed everything except the two layout-sensitive kernel tests. Compile time and memory are not a concern.
+the deeper stack it brings (REPL median 54 → 77, spills 17 times). The ConResize 128x64/63 row's
++200 % is two extra 160,000-clock frame periods, not work. The only measure past a stated limit
+is the longest interrupts-off span (8,395 against 8,295), step 4's to fix. Correctness is met:
+after the review fixes (b21eb2b) `rm -rf build && make test CONS32CC_SSA=1` passes in full, the
+test kernel at 175 passed and 0 failed, and `make test` passes on the default build (run for
+this commit). Compile time and memory are not a concern.

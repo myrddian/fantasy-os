@@ -9,7 +9,8 @@
  * so each reachable block is walked backwards from what its successors need: an operation's result
  * interferes with every candidate live after it, and the parameters an exit copy writes interfere
  * with every candidate live after the copy, and with each other, except the very value each one
- * is given there, which may then share its home and need no copy. A copy split off the exit copy
+ * is given there, which may then share its home and need no copy. The values live across each
+ * call are recorded for the call charge (ssa_alloc_calls.c). A copy split off the exit copy
  * (ssa_lower.h, SSA_SPLIT_TARGET) runs on its own edge, after the branch, where only what that
  * successor needs is live, and its sources are live across the branch.
  */
@@ -181,6 +182,21 @@ static void exit_copy(const SsaFunc *f, const SsaAlloc *a, SsaGraph *g, int b, u
     }
 }
 
+static int is_call(const SsaOp *op)
+{
+    return op->code == OP_CALL || op->code == OP_CALLI;
+}
+
+/* Records the values live across a call, those live after it but its own result. */
+static void cross(const SsaFunc *f, SsaGraph *g, const SsaOp *op, const uint32_t *live)
+{
+    uint32_t *row = g->across + (size_t)g->ncalls * (size_t)f->live->words;
+
+    memcpy(row, live, sizeof *row * (size_t)f->live->words);
+    row[op->id >> 5] &= ~(1u << (op->id & 31));
+    g->call[g->ncalls++] = op->id;
+}
+
 /* An operation, walking backwards: its result interferes with what is live after it, then its
  * operands become live. */
 static void define(const SsaFunc *f, SsaGraph *g, int b, const SsaOp *op, uint32_t *live)
@@ -188,6 +204,9 @@ static void define(const SsaFunc *f, SsaGraph *g, int b, const SsaOp *op, uint32
     int c = op->nres ? candidate(g, f, op->id) : -1;
     int j;
 
+    if (is_call(op)) {
+        cross(f, g, op, live);
+    }
     each_live(f, g, live, g->peak[op->id], b, c, op->id);
     if (c >= 0) {
         deepen(f, g, c, g->peak[op->id], b);
@@ -240,10 +259,12 @@ static int needs_home(const SsaFunc *f, int v)
            !ssa_lower_is_constant(op) && (ssa_lower_is_insn_value(op) || ssa_lower_is_var_param(op));
 }
 
-/* The candidates, and room for the pairs: one per parameter and predecessor. */
+/* The candidates, room for the calls, and room for the pairs: one per parameter and
+ * predecessor. */
 static int collect(SsaFunc *f, SsaGraph *g)
 {
     int pairs = 0;
+    int calls = 0;
     int v;
     int b;
 
@@ -255,7 +276,11 @@ static int collect(SsaFunc *f, SsaGraph *g)
         if (g->index[v] >= 0) {
             g->value[g->n++] = v;
         }
+        calls += is_call(&f->ops[v]);
     }
+    g->call = arena_alloc(&f->arena, sizeof *g->call * (size_t)(calls + 1));
+    g->across = arena_alloc(&f->arena, sizeof *g->across * (size_t)f->live->words * (size_t)(calls + 1));
+    g->ncalls = 0;
     for (b = 0; b < f->nblocks; b++) {
         pairs += f->blocks[b].nparams * f->blocks[b].npreds;
     }

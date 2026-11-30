@@ -55,6 +55,8 @@ typedef struct Symbol {
     int is_bss;
     int unknown_extent; /* undefined here, a layout name or an incomplete array: its size is not known */
     int is_local;      /* internal linkage or a compiler helper: STB_LOCAL in an object */
+    int stack_need;    /* a function step 4 lowered: the most data-stack words a call to it adds,
+                        * its arguments included; 0 when not known (ssa_alloc_calls.c) */
 } Symbol;
 
 typedef struct Image {

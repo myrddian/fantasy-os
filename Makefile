@@ -347,6 +347,7 @@ SSA_TEST_SOURCES = tests/compiler/ssa/cfg_test.c tests/compiler/ssa/guides_test.
                    tests/compiler/ssa/vars_test.c tests/compiler/ssa/memory_test.c tests/compiler/ssa/sccp_test.c \
                    tests/compiler/ssa/gvn_test.c tests/compiler/ssa/licm_test.c \
                    tests/compiler/ssa/live_test.c tests/compiler/ssa/cost_test.c tests/compiler/ssa/alloc_test.c \
+                   tests/compiler/ssa/budget_test.c \
                    tests/compiler/ssa/edges_test.c \
                    compiler/emit.c compiler/arena.c compiler/buffer.c compiler/sys_host.c \
                    compiler/asm_out.c compiler/native_pack.c compiler/stack_locals_flow.c \
@@ -357,7 +358,8 @@ SSA_TEST_SOURCES = tests/compiler/ssa/cfg_test.c tests/compiler/ssa/guides_test.
                    compiler/ssa_sccp.c compiler/ssa_sccp_rewrite.c compiler/ssa_fold.c compiler/ssa_dce.c \
                    compiler/ssa_cfg_edit.c compiler/ssa_gvn.c compiler/ssa_gvn_table.c \
                    compiler/ssa_licm.c compiler/ssa_live.c compiler/ssa_cost.c \
-                   compiler/ssa_alloc.c compiler/ssa_interfere.c compiler/ssa_lower.c compiler/ssa_emit.c compiler/ssa_edges.c \
+                   compiler/ssa_alloc.c compiler/ssa_alloc_calls.c compiler/ssa_interfere.c \
+                   compiler/ssa_lower.c compiler/ssa_emit.c compiler/ssa_edges.c \
                    compiler/stack_locals_choose.c \
                    compiler/value_guides.c compiler/value_plan.c
 

@@ -23,6 +23,38 @@
 #define VALUE_ENTRY_DEPTH 48
 #endif
 
+/* The same for the SSA path's step 4 (ssa_cost.c, ssa_alloc_calls.c), where the 64 entries are a
+ * register file: a function may use as many positions as fit above these words and its own peak
+ * of temporaries, up to SSA_REG_CAP, and a value live across a call is charged for the spills the
+ * callee's words would cause above them. Measured as VALUE_ENTRY_DEPTH is, the median logical
+ * depth on return from a call less the result word, on boot under step 4: 31 (DUEL 35, console
+ * 17, the REPL 62, its recursion). A sweep at a cap of 12 (docs/research/perf-log.md, "cons32cc
+ * phase 2, step 4b") kept it: 26, boot's figure once step 4b runs, gains 0.3 % on the loader and
+ * the console but loses 2.7 % on the REPL, whose spills triple; 36 to 48 cut the REPL's spills to
+ * almost none but put so many values in the frame that it loses 6.6 to 16 %. VALUE_ENTRY_DEPTH stays
+ * the old path's, measured on its code. */
+#ifndef VALUE_SSA_ENTRY_DEPTH
+#define VALUE_SSA_ENTRY_DEPTH 31
+#endif
+
+/* The data-stack words a call adds, its arguments included, when the callee's are not known: a
+ * CALLI, or a function not lowered by step 4 before the caller. The median Symbol.stack_need of
+ * the 6,953 function lowerings of a CONS32CC_SSA=1 build (p10 5, p90 34, at most 59), with the
+ * unknown callees in them counted at 16. */
+#ifndef VALUE_CALLEE_DEPTH
+#define VALUE_CALLEE_DEPTH 23
+#endif
+
+/* The SSA path's soft cap on one function's positions, whatever the budget allows: headroom for
+ * the interrupt handlers that push on the interrupted task's stack, for callees, and for the
+ * buffer a task switch saves. From a sweep of 8, 12, 16, 24, 32 and no cap on boot, the REPL, the
+ * loader, DUEL and the console bench (perf log, step 4b): 12 to no cap are within 0.05 % of each
+ * other on every bench, with the same spills, and 8 is 1.3 % slower on the REPL. 12 is the
+ * smallest within noise of the best. */
+#ifndef SSA_REG_CAP
+#define SSA_REG_CAP 12
+#endif
+
 /* The entries of the on-chip data stack (spec/isa/native-v6.md). */
 #define VALUE_STACK_ENTRIES 64
 

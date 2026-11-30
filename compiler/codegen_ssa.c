@@ -108,7 +108,8 @@ static void drop_marker(Gen *g, int enter, int marker)
 }
 
 /* Step 4: returns 1 when f was allocated and lowered, 0 when it takes step 2's lowering, and -1
- * when it stays on the old path. */
+ * when it stays on the old path. A lowered function's symbol records its stack need, for the call
+ * charges of the functions after it (ssa_alloc_calls.c). */
 static int lower(Gen *g, SsaFunc *f, int enter, int marker)
 {
     if ((g->ssa & CODEGEN_SSA_NAIVE) || !g->stack_locals) {
@@ -121,6 +122,7 @@ static int lower(Gen *g, SsaFunc *f, int enter, int marker)
     if (ssa_lower(f, g->im) < 0) {
         return -1;
     }
+    g->im->syms[gen_obj_ref(g, g->fn)].stack_need = f->alloc->need;
     drop_marker(g, enter, marker);
     return 1;
 }

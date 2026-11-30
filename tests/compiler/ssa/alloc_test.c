@@ -4,8 +4,8 @@
 #include <stdio.h>
 
 /* Stack allocation and lowering (docs/superpowers/specs/2026-11-30-compiler-ssa-design.md, step 4):
- * values whose live ranges do not overlap share a slot, at most STACK_LOCALS_MAX slots are used and
- * what does not fit goes to the frame, and a swap of two loop-carried values is one XCH. */
+ * values whose live ranges do not overlap share a slot, and a swap of two loop-carried values is
+ * one XCH. The register budget is budget_test.c's. */
 
 static int failures;
 
@@ -96,46 +96,6 @@ static void shared(void)
     image_free(&im);
 }
 
-/* Thirteen loads, each stored to its own local and read twice after the last of them: thirteen
- * values live at once, so twelve take slots and one the frame. */
-static void thirteen(void)
-{
-    Image im;
-    SsaFunc f;
-    int slots = 0;
-    int frames = 0;
-    int pass;
-    int i;
-    int v;
-
-    image_init(&im);
-    for (i = 0; i < LOCALS; i++) {
-        load_global(&im, image_new_id(&im));
-        emit_imm(&im, OP_STL, (uint32_t)(-4 * (i + 1)));
-    }
-    for (pass = 0; pass < 2; pass++) {
-        for (i = 0; i < LOCALS; i++) {
-            emit_imm(&im, OP_LDL, (uint32_t)(-4 * (i + 1)));
-            if (pass > 0 || i > 0) {
-                emit_op(&im, OP_ADD);
-            }
-        }
-    }
-    emit_op(&im, OP_RET);
-    CHECK(lift(&f, &im, 0, 1, LOCALS) == STACK_LOCALS_MAX);
-    for (i = 0; i < f.blocks[0].nops; i++) {
-        v = f.blocks[0].ops[i];
-        if (f.ops[v].code == OP_LOAD) {
-            slots += f.alloc->home[v] == SSA_HOME_SLOT;
-            frames += f.alloc->home[v] == SSA_HOME_FRAME;
-        }
-    }
-    CHECK(slots == STACK_LOCALS_MAX && frames == 1);
-    CHECK(f.alloc->nslots == STACK_LOCALS_MAX && f.alloc->nframe == 1);
-    ssa_func_free(&f);
-    image_free(&im);
-}
-
 /* The number of entries of op in im. */
 static int count_op(const Image *im, Op op)
 {
@@ -199,7 +159,6 @@ static void swap(void)
 int alloc_test(void)
 {
     shared();
-    thirteen();
     swap();
     return failures;
 }

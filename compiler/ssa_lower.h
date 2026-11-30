@@ -2,6 +2,7 @@
 #define CONS32_COMPILER_SSA_LOWER_H
 
 #include "ssa.h"
+#include "stack_locals.h"
 
 /* The state of step 2's lowering (ssa_lower_naive.c), shared with its plan of where each value
  * lives (ssa_lower_plan.c). Everything is in the arena of the SsaFunc. */
@@ -60,7 +61,9 @@ int ssa_lower_last_passed(SsaLower *lo, int b);
 typedef struct SsaAlloc {
     char *home;      /* per value: its SsaHome; SSA_HOME_TEMP for an unused value or none */
     int *where;      /* per value: a SLOT's position or a FRAME value's word below the frame, else -1 */
-    int nslots;      /* the positions, at least the argument words, at most STACK_LOCALS_MAX */
+    int nslots;      /* the positions, at least the argument words, at most budget */
+    int budget;      /* the positions the function may use (ssa_alloc_budget) */
+    int need;        /* the most data-stack words a call to the function adds (Symbol.stack_need) */
     int nframe;      /* the frame words of the FRAME values, which share them as slots do */
     int *temps;      /* per operation: the temporaries on the stack before its operands load */
     int *exit_temps; /* per block: the temporaries on the stack at its exit copy */
@@ -83,16 +86,21 @@ int ssa_edges_is_split(const SsaFunc *f, const SsaAlloc *a, int b, int s);
 int ssa_edges_split(const SsaFunc *f, SsaAlloc *a, int b);
 
 /* ssa_alloc.c: chooses each value's home with ssa_cost_choose and gives the slots and frame words,
- * sharing one between values that do not interfere (ssa_interfere.c). Values that do not fit the
- * STACK_LOCALS_MAX positions or the near depth go to the frame. Needs ssa_live_compute. Sets
- * f->alloc and returns nslots, or -1, leaving f->alloc NULL, for a function it does not allocate:
- * more argument words than STACK_LOCALS_MAX, or more values than SSA_ALLOC_VALUES_MAX. */
+ * sharing one between values that do not interfere (ssa_interfere.c). The on-chip stack is a
+ * register file: values that do not fit the budget's positions or the near depth go to the frame,
+ * the least used first. Needs ssa_live_compute. Sets f->alloc and returns nslots, or -1, leaving
+ * f->alloc NULL, for a function it does not allocate: more argument words than SSA_SLOTS_MAX, or
+ * more values than SSA_ALLOC_VALUES_MAX. */
 int ssa_alloc(SsaFunc *f);
 /* The index of the operation of block b before which the exit copy goes: its branch (JMP, JZ or
  * JMPI), or nops when it has none. */
 int ssa_alloc_copy_at(const SsaFunc *f, int b);
 
 #define SSA_ALLOC_VALUES_MAX 2048
+/* The most positions: a PICK of the bottom one under nothing is PICK 62, the near limit. */
+#define SSA_SLOTS_MAX (STACK_LOCALS_NEAR + 1)
+/* The operands of op already on the stack when it comes: its leading temporaries. */
+int ssa_alloc_leading(const SsaFunc *f, const SsaOp *op);
 
 /* ssa_interfere.c: the values that need a home, their interference and their copy partners. */
 typedef struct SsaGraph {
@@ -107,12 +115,26 @@ typedef struct SsaGraph {
     int *peak;       /* per operation: the most temporaries on the stack while it runs */
     int *tmax;       /* per candidate: the most temporaries at any point of its range */
     int *deep;       /* per candidate: the block of that point */
+    int ncalls;
+    int *call;       /* per call (CALL or CALLI): its operation */
+    uint32_t *across; /* per call: the values live across it, f->live->words words each */
 } SsaGraph;
 
 /* Builds the candidates, the interference, the partners, tmax and deep of g from the dry run in a
  * and g's peaks. Sets g->n to -1 when there are more than SSA_ALLOC_VALUES_MAX candidates. */
 void ssa_interfere(SsaFunc *f, const SsaAlloc *a, SsaGraph *g);
 int ssa_interferes(const SsaGraph *g, int a, int b);
+
+/* ssa_alloc_calls.c: the register budget and the calls. The budget is the positions left of the
+ * 64 entries under VALUE_SSA_ENTRY_DEPTH callers' words and the function's peak of temporaries,
+ * at most SSA_REG_CAP and SSA_SLOTS_MAX, and at least the argument words.
+ * ssa_alloc_call_charges puts in charge, per candidate, the spill clocks its word costs under the
+ * calls it is live across with nslots positions, weighted by each call's block. ssa_alloc_need is
+ * the function's Symbol.stack_need. */
+int ssa_alloc_budget(const SsaFunc *f, const SsaAlloc *a, const SsaGraph *g);
+void ssa_alloc_call_charges(const SsaFunc *f, const SsaAlloc *a, const SsaGraph *g, int nslots,
+                            int32_t *charge);
+int ssa_alloc_need(const SsaFunc *f, const SsaAlloc *a, const SsaGraph *g);
 
 /* ssa_lower.c: step 4's lowering, from f->alloc. Writes the function's new instructions in place of
  * its range [begin, end) of im: PICK, DUP and OVER read a slot, PUT writes one, LDL and STL reach a

@@ -322,8 +322,9 @@ typedef enum SsaHome {
  * reaches the value at its deepest access (a PUT's stored word counted): past STACK_LOCALS_NEAR it
  * goes to the frame. depth is the function's total own stack depth, its other slots and its
  * temporaries, at the deepest point of the value's range, and deep_block the block of that point,
- * whose weight scales the spill charge of holding the value's one word there. */
-SsaHome ssa_cost_choose(const SsaFunc *f, int value, int reach, int depth, int deep_block);
+ * whose weight scales the spill charge of holding the value's one word there. calls is the spill
+ * charge of the value's word under the calls it is live across, in weighted clocks (not negative). */
+SsaHome ssa_cost_choose(const SsaFunc *f, int value, int reach, int depth, int deep_block, int32_t calls);
 
 /* ssa_dump.c: the text form of a lifted function, for --ssa-dump and the tests. */
 void ssa_dump(const SsaFunc *f, const char *name, Buffer *out);

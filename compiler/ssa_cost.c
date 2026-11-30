@@ -51,12 +51,13 @@ static int32_t times(int32_t clocks, uint32_t weight)
  * the slot is what a held value costs, and step 3's measurement found that holding even cheap
  * hoisted values gains (docs/research/perf-log.md). What can outweigh the slot's saving is the
  * stack. A PICK or PUT n is near, 1 clock, for n up to STACK_LOCALS_NEAR (spec/isa/native-v6.md,
- * "Near and far"), so a value at a greater depth goes to the frame. And where the callers'
- * VALUE_ENTRY_DEPTH words and the function's own pass the 64-entry buffer, the one more word this
- * value holds is spilled and refilled: its share of guide_depth_charge (the phase 1 guides'
- * measured SPILL_CLOCKS), at the weight of the block where the stack is deepest. The frame is the
- * last resort. */
-SsaHome ssa_cost_choose(const SsaFunc *f, int value, int reach, int depth, int deep_block)
+ * "Near and far"), so a value at a greater depth goes to the frame. Where the callers'
+ * VALUE_SSA_ENTRY_DEPTH words and the function's own pass the 64-entry buffer, the one more word
+ * this value holds is spilled and refilled: its share of guide_depth_charge (SPILL_CLOCKS), at the
+ * weight of the block where the stack is deepest. And under each call the value is live across,
+ * the callee's words may push it out of the buffer too: calls is that charge, from
+ * ssa_alloc_call_charges. The frame is the last resort. */
+SsaHome ssa_cost_choose(const SsaFunc *f, int value, int reach, int depth, int deep_block, int32_t calls)
 {
     const SsaLive *lv = f->live;
     const SsaOp *op = &f->ops[value];
@@ -75,8 +76,9 @@ SsaHome ssa_cost_choose(const SsaFunc *f, int value, int reach, int depth, int d
     }
     saving = times(cost_ldl - cost_pick, lv->weight[value]) + times(cost_stl - cost_pick, made) -
              (ssa_cost_lit_short + cost_drop);
-    charge = guide_depth_charge(VALUE_ENTRY_DEPTH, depth, 1) -
-             guide_depth_charge(VALUE_ENTRY_DEPTH, depth, 0);
+    charge = guide_depth_charge(VALUE_SSA_ENTRY_DEPTH, depth, 1) -
+             guide_depth_charge(VALUE_SSA_ENTRY_DEPTH, depth, 0);
     charge = times(charge, ssa_block_weight(f, deep_block));
+    charge = charge > COST_CAP - calls ? COST_CAP : charge + calls;
     return charge > saving ? SSA_HOME_FRAME : SSA_HOME_SLOT;
 }

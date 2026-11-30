@@ -23,6 +23,8 @@ Machine :: struct {
 	profile: Native_Profile,
 	// The sampled profile (profile_sample.odin), outside saved machine state like profile.
 	samples: Sample_Profile,
+	// Optional CLI hotspot sampler, owned by this host and excluded from snapshots.
+	hotspot: ^Hotspot_Profile,
 	// The native decoder version for the debugger. Both native and raw control loads use v6.
 	version:     int,
 	// The kernel object's symbols loaded with --symbols (kernel_object.odin), empty without one.
@@ -137,6 +139,9 @@ destroy :: proc(machine: ^Machine) {
 	delete(machine.devices, machine.allocator)
 	delete(machine.rom, machine.allocator)
 	delete(machine.ram, machine.allocator)
+	if machine.hotspot != nil {
+		mem.free(machine.hotspot, machine.allocator)
+	}
 	mem.free(machine.cpu_state, machine.allocator)
 	machine^ = {}
 }
@@ -167,6 +172,7 @@ load_program :: proc(machine: ^Machine, program: ^microcode.Program) -> bool {
 	}
 	cpu.cons32_machine_seq_reset(machine.cpu_state, &machine.devices[0])
 	profile_clear(machine)
+	hotspot_restart(machine)
 	machine.version = native.VERSION_V6
 	return true
 }
@@ -270,31 +276,4 @@ bus_request :: proc(machine: ^Machine) -> Bus_Request {
 		machine.cpu_state, &request.address, &request.data, &request.lanes, &request.waited,
 	)
 	return request
-}
-
-@(private)
-run :: proc(machine: ^Machine, limit: u32, stop_on_retire: bool, trace_bus: Bus_Trace = nil) -> Run_Result {
-	if !stop_on_retire && trace_bus == nil && !machine.profile.active {
-		clocks, retired, _ := batch_edges(machine, limit)
-		return {u64(clocks), u64(retired), inspect(machine)}
-	}
-	result: Run_Result
-	for result.clocks < u64(limit) {
-		event := clock_edge(machine, trace_bus)
-		if event == .Idle {
-			break
-		}
-		result.clocks += 1
-		if event == .Retired {
-			result.retired += 1
-			if stop_on_retire {
-				break
-			}
-		}
-		if event == .Trapped {
-			break
-		}
-	}
-	result.state = inspect(machine)
-	return result
 }

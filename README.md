@@ -539,6 +539,37 @@ While the debugger is paused, the machine advances no clocks, the sound stops an
 
 ## Profile native execution
 
+To find where the guest spends its time, start the desktop with `--hotspots FILE`.
+The desktop writes the cumulative report when you pause in the debugger and when
+you close the emulator. You can open the report alongside the debugger. Provide
+the matching kernel object to see private functions such as the scheduler.
+
+```sh
+build/cons32-desktop --hotspots build/hotspots.txt --symbols build/kernel.o --disk build/system.img build/kernel.c32n
+```
+
+The monitor accepts the same flags. For a repeatable measurement window, boot
+the kernel once, save a snapshot, then profile a fixed number of guest vblanks.
+
+```sh
+build/cons32-monitor --native build/kernel.c32n --disk build/system.img --disk-volatile --vblanks 180 --save build/shell.c32s
+build/cons32-monitor --restore build/shell.c32s --vblanks 600 --symbols build/kernel.o --hotspots build/shell-hotspots.txt
+```
+
+The sampler picks one pseudorandom edge in every 16,000 emulated clocks using a
+repeatable seed. Debugger pauses add no samples while the guest clock is stopped.
+The report counts parked `WAITIRQ` and time before the first native dispatch
+separately. All other samples use the last admitted native instruction address,
+including stalls and interrupt entry until the next dispatch. The top 24 rows
+show each hotspot's estimated percentage of all clocks and of active clocks.
+Matching kernel text addresses are grouped by function. Other code appears by
+address because a guest program can exit and its memory can be reused.
+
+Collection and reporting fit within 1 MiB of host profile storage. After 32,768
+active samples a uniform reservoir keeps representing the entire run, including
+later activity. The sample totals and parked count continue accumulating.
+Profiler state stays in the host and starts fresh on restore.
+
 Use `--profile FILE` to export a JSON histogram of native instructions. A profile without an
 explicit budget runs untraced until halt, fault, or the default 4,294,967,295-edge budget.
 Use `--max-clocks N`, `--clocks N` or `--vblanks N` to choose a different endpoint.

@@ -76,8 +76,8 @@ static void join(LispWorld *world, LispProcess *process, LispValue args)
 
 bool lisp_is_process_call(LispWorld *world, LispValue name)
 {
-    return lisp_named(world, name, "%SPAWN") || lisp_named(world, name, "%JOIN") ||
-           lisp_named(world, name, "%SLEEP") || lisp_named(world, name, "%YIELD");
+    return lisp_named(world, name, "CONSOLE-EVENT") || lisp_named(world, name, "%SPAWN") ||
+           lisp_named(world, name, "%JOIN") || lisp_named(world, name, "%SLEEP") || lisp_named(world, name, "%YIELD");
 }
 
 void lisp_process_call(LispWorld *world, LispProcess *process, LispFrame *frame)
@@ -104,6 +104,16 @@ void lisp_process_call(LispWorld *world, LispProcess *process, LispFrame *frame)
         } else {
             process->yield = true;
             lisp_return_frame(world, process, LISP_NIL);
+        }
+    } else if (lisp_named(world, name, "CONSOLE-EVENT")) {
+        if (args != LISP_NIL) {
+            lisp_error(world, "program-error: CONSOLE-EVENT takes no arguments");
+        } else if (process->id != 0) {
+            lisp_error(world, "control-error: CONSOLE-EVENT requires the foreground process");
+        } else if (EventAvail()) {
+            lisp_return_frame(world, process, lisp_fixnum(GetEvent()));
+        } else {
+            process->state = LISP_WAIT_EVENT;
         }
     } else if (frame->phase != 0) {
         lisp_return_frame(world, process, LISP_NIL);

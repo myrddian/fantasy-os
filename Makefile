@@ -41,7 +41,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         compiler-selfcheck test-runtime test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing test-ld ld-selfcheck \
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
         test-vcon test-pixels test-scene-lease test-consoles-mcp test-tools test-tools-text test-project-workbench \
-        test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
+        test-emacs test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
         test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-video test-gfx-demos \
         test-libsnd test-block-access test-block-lisp-ranges test-device-profile bench-libc-profile bench-native-profile \
         test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
@@ -857,7 +857,7 @@ TOOL_NAMES = ls cp mv rm mkdir hexdump grep more help fsck mem find cmp stat lin
 TOOL_PROGRAMS = $(addprefix build/programs/,$(shell echo $(TOOL_NAMES) | tr a-z A-Z)) build/programs/VI
 VI_SOURCES = $(wildcard system/tools/vi/*.HC)
 SYSTEM_PROGRAMS = build/programs/SHELL build/programs/MODPLAY build/programs/COPPER build/programs/SYNTH \
-                  build/programs/COPBLIT build/programs/LISP $(TOOL_PROGRAMS)
+                  build/programs/COPBLIT build/programs/LISP $(TOOL_PROGRAMS) build/programs/EMACS
 
 build/tst-objs/%.o: tests/kernel/programs/%.c $(KERNEL_HEADERS) $(SYSTEM_HEADERS) build/cons32cc \
                     $(COMPILER_RUNTIME)
@@ -964,6 +964,19 @@ build/system-objs/VI.o: $(VI_SOURCES) $(TOOL_HELPERS) $(SYSTEM_INCLUDES) $(KERNE
                         $(COMPILER_RUNTIME)
 	mkdir -p $(@D)
 	build/cons32cc -I kernel/include -I system/include -o $@ system/tools/vi/vi.HC
+
+EMACS_SOURCES = $(addprefix system/emacs/,state.lsp buffer.lsp files.lsp display.lsp input.lsp commands.lsp keymap.lsp)
+
+build/EMACS.LSP: $(EMACS_SOURCES) | build
+	cat $^ > $@.tmp && mv $@.tmp $@
+
+build/EMACS.C32M: build/EMACS.LSP build/cons32-lispcache $(LISP_COMPILER)
+	build/cons32-lispcache --demo $< $@.tmp && mv $@.tmp $@
+
+build/system-objs/EMACS.o: system/emacs/launch.c $(LISP_CORE) $(LISP_HEADERS) \
+                          $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -I system/lisp -o $@ $< $(LISP_CORE)
 
 build/system-objs/LISP.o: $(LISP_SOURCES) $(LISP_HEADERS) $(LISP_DEVICE_SOURCES) \
                           $(LISP_DEVICE_HEADERS) $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
@@ -1095,7 +1108,7 @@ build/system.img: Makefile $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_P
                   $(SYS_INCLUDE_FILES) $(SYS_HELP_FILES) $(SRC_T_FILES) $(SRC_T_INC_FILES) $(LISP_SEED) $(LISP_COMPILER) \
                   build/lisp-av-demo.lsp $(LISP_MEDIA) $(LISP_CACHE) $(LISP_DEMO_OBJECTS) \
                   $(LISP_DEMO_MODULES) $(LISP_DEMO_SOURCE) $(LISP_EXAMPLES)/demo-index.txt $(ROBO_MAZE)/guide.txt \
-                  $(RM_SCORES)
+                  $(RM_SCORES) build/EMACS.LSP build/EMACS.C32M
 	rm -f $@.tmp
 	build/cons32-disk $@.tmp format
 	build/cons32-disk $@.tmp mkdir /BIN
@@ -1118,7 +1131,7 @@ build/system.img: Makefile $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_P
 	build/cons32-disk $@.tmp put system/lisp/compiler/CONTROL.LSP /LISP/CONTROL.LSP
 	build/cons32-disk $@.tmp put system/lisp/compiler/CONDITIONS.LSP /LISP/CONDITIONS.LSP
 	build/cons32-disk $@.tmp put build/lisp-av-demo.lsp /LISP/AVDEMO.LSP
-	for module in $(LISP_MEDIA) $(LISP_CACHE); do \
+	for module in $(LISP_MEDIA) $(LISP_CACHE) build/EMACS.LSP build/EMACS.C32M; do \
 		build/cons32-disk $@.tmp put "$$module" "/LISP/$$(basename "$$module")" || exit 1; \
 	done
 	for f in $(TST_PROGRAMS); do \
@@ -1126,6 +1139,7 @@ build/system.img: Makefile $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_P
 	done
 	build/cons32-disk $@.tmp put build/programs/SHELL /BIN/SHELL
 	build/cons32-disk $@.tmp put build/programs/LISP /BIN/LISP
+	build/cons32-disk $@.tmp put build/programs/EMACS /BIN/EMACS
 	build/cons32-disk $@.tmp put system/README.TXT /README.TXT
 	build/cons32-disk $@.tmp mkdir /SYS
 	build/cons32-disk $@.tmp put system/BOOT.CFG /SYS/BOOT.CFG
@@ -1348,6 +1362,9 @@ test-tools-fsck: build/cons32-mcp build/kernel.c32n build/cons32-disk build/syst
 	sh tests/integration/kernel/tools_fsck.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 
 # The editor in /BIN, run from the shell.
+test-emacs: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+	sh tests/integration/kernel/emacs.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
+
 test-tools-vi: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/kernel/tools_vi.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 
@@ -1558,7 +1575,7 @@ test: check test-core test-mcp test-workspace test-guest-run test-developer-work
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing \
       test-kernel-tools test-kernel-make test-vcon test-pixels test-lend test-console-switch test-scene-lease test-consoles-mcp \
       test-tools test-tools-text \
-      test-project-workbench test-tools-more test-tools-vi \
+      test-project-workbench test-emacs test-tools-more test-tools-vi \
       test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \
       test-libgfx test-libsnd \
       test-sound-software test-debugview test-debugui test-robo-soccer test-robo-maze test-emulator-performance \

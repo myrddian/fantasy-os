@@ -56,8 +56,9 @@ With [peripherals v11](../devices/mmio-v11.md) the release also ends Blitter v2 
   vertical blank or runs, under the [v11 cancelling rule](../devices/mmio-v11.md#queue): a waiting
   queue, or one between entries or in a fetch, ends in that write and draws nothing more; one with
   an entry in flight lets that entry retire and starts no later entry. Either way interrupt source
-  7 rises once, and `BlitWait` sleepers wake as for any queue end. A program that exits right after
-  `gfx_queue_submit(CONS32_GFX_AT_VBLANK)` therefore leaves no work behind.
+  7 rises once, and `BlitWait` sleepers wake as for any queue end. A program that exits
+  before the next vertical blank after `gfx_queue_submit(CONS32_GFX_AT_VBLANK)` therefore leaves no
+  work behind.
 - **The region table.** The kernel writes the reset table, region 0 the 1024 × 768 identity and
   regions 1–15 zero, so the next owner starts with a plain raster. `GraphicsAcquire` does not save
   the table; the hold's [save list](#the-save-list) does.

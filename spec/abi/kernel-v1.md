@@ -91,6 +91,8 @@ The crash record is 128 bytes in kernel memory, at the address in the info block
 
 The [trap handler](#traps) writes every field but the sequence first and bumps the sequence last, so a reader that sees the sequence change sees a whole record. Backtrace entries past the count are 0.
 
+The backtrace comes from the task's return stack, scanned from the trapped RSP up (`kernel/backtrace.c`), because a compiled function whose locals all live on the data stack has no frame ([ADR 0034](../../docs/adr/0034-stack-resident-locals.md)) and the FP chain skips its caller. A frame that FP names gives its return address directly and the scan follows the saved FP. Any other word is taken when it points just after a `CALL` or `CALLI` in the kernel image or a program's code block. A frame's locals can in principle hold such a word, so a scanned entry is very likely, not certainly, a return address.
+
 ## Task table
 
 The task table holds 64 entries of 64 bytes, at the address in the info block. Entry i describes the task with id i.
@@ -220,7 +222,7 @@ A task runs a function on its own stacks: task i has stack slot i and task table
 
 ### Traps
 
-At boot the kernel fills the trap stack fields (offsets 52–72) of a 76-byte [trap frame](../isa/native-v3.md#trap-frame) in kernel BSS, with a 1 KiB data stack and a 4 KiB return stack also in kernel BSS, sets STATUS to 0 and installs the handler `KernelTrap` with `__builtin_settvec`. Every trap with reason 1–12 is then delivered to `KernelTrap`, on the trap stack with interrupts off, which:
+At boot the kernel fills the trap stack fields (offsets 52–72) of a 76-byte [trap frame](../isa/native-v3.md#trap-frame) in kernel BSS, with a 2 KiB data stack (1 KiB before compiled locals moved onto the data stack, [ADR 0034](../../docs/adr/0034-stack-resident-locals.md)) and a 4 KiB return stack also in kernel BSS, sets STATUS to 0 and installs the handler `KernelTrap` with `__builtin_settvec`. Every trap with reason 1–12 is then delivered to `KernelTrap`, on the trap stack with interrupts off, which:
 
 1. Copies frame words 4–48 into the [crash record](#crash-record), with the trapped task's id and name.
 2. Walks the trapped task's frame chain from the frame's FP: each frame holds the caller's FP at FP and its return address at FP + 4. It stores at most 13 return addresses, innermost first, and stops at a frame outside the task's return-stack slot, at a misaligned FP or at a saved FP that does not lie above the frame.

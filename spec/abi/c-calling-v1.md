@@ -127,13 +127,16 @@ an `LDL` or `STL` of the whole slot. A local whose address is taken stays in the
   words are dropped before `RET`. So the callee leaves the stack as the table in
   [what the callee leaves](#what-the-callee-leaves) says.
 - **Frame.** A function with no frame access left has no `ENTER` or `LEAVE`. FP then still
-  holds its caller's frame, and a frame walk shows the return address into the function but
-  not its caller's call site.
+  holds its caller's frame, so an FP walk skips the function's caller. The return stack still
+  holds every return address, and the kernel's crash backtrace and the debugger scan it.
+- **Device registers.** A plain volatile access to a device register moves nothing and reorders
+  nothing, so it stays exact, but a function with parameters then ends in `DROP`s, which a
+  [strict device leaf](kernel-v4.md#strict-device-leaf) refuses.
 - **Interrupts and tasks** see ordinary data-stack words, which they already preserve. Trap
   reason 2 can come earlier, since the locals of every active function take data-stack words
   instead of return-stack words.
-- **Not moved.** Functions with inline assembly, device accesses, context reads or writes of
-  codes 0–6, `SPILL`, context switches, variadic functions, interrupt handlers and anything the
+- **Not moved.** Functions with inline assembly, `__builtin_mmio_*` accesses, context reads or
+  writes of codes 0–6, `SPILL`, context switches, variadic functions, interrupt handlers and anything the
   check cannot follow keep all their locals in the frame. So do builds with `--cache-loop-locals`
   or `--verify-loop-stacks`.
 

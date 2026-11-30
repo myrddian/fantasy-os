@@ -15,7 +15,7 @@ RAM_LAST :: cpu.RAM_MAX_BYTES - 1
 
 // Package-level so the schema slice outlives debug_tools.
 @(rodata)
-STACK_KINDS := [?]string{"data", "frames"}
+STACK_KINDS := [?]string{"data", "frames", "calls"}
 
 debug_tools :: proc() -> [DEBUG_TOOL_COUNT]Tool {
 	width := Property{type = "integer", minimum = 1, maximum = 4}
@@ -210,12 +210,16 @@ stack_read :: proc(system: ^machine.Machine, call: Reply, arguments: json.Object
 	if !has_limit {
 		limit, limit_valid = machine.MAX_FRAMES, true
 	}
-	if len(arguments) != 1 + int(has_limit) || !is_string || (kind != "data" && kind != "frames") || !limit_valid {
-		return tool_error(call, "kind must be data or frames and max 1 to 256")
+	if len(arguments) != 1 + int(has_limit) || !is_string ||
+	   (kind != "data" && kind != "frames" && kind != "calls") || !limit_valid {
+		return tool_error(call, "kind must be data, frames or calls and max 1 to 256")
 	}
 	if kind == "data" {
 		values := machine.read_data_stack(system, int(limit))
 		return tool_result(call, struct { values: []u32 }{values})
 	}
-	return tool_result(call, struct { frames: []machine.Call_Frame }{machine.frame_chain(system, int(limit))})
+	// frames follows FP alone; calls scans the return stack, so it also lists the callers of
+	// functions without a frame (ADR 0034), with fp 0.
+	chain := machine.call_chain(system, int(limit)) if kind == "calls" else machine.frame_chain(system, int(limit))
+	return tool_result(call, struct { frames: []machine.Call_Frame }{chain})
 }

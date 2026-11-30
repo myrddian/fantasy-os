@@ -60,7 +60,8 @@ cpu_and_stacks_on_a_bare_image :: proc(t: ^testing.T) {
 	defer free_all(context.temp_allocator)
 
 	// At the deepest RET the counter has reached 0 and the outer CALL plus three inner ones are
-	// on the return stack. No ENTER ran, so FP is still RS_BASE and there are no frames.
+	// on the return stack. No ENTER ran, so FP is still RS_BASE and there are no frames, but the
+	// return-stack scan finds all four return addresses.
 	testing.expect_value(t, to(&v, 0x10), Stop.None)
 	state := cpu(&v)
 	testing.expect(t, state.state.native.mode)
@@ -70,5 +71,9 @@ cpu_and_stacks_on_a_bare_image :: proc(t: ^testing.T) {
 	testing.expect(t, !state.in_trap)
 	stack := data_stack(&v)
 	testing.expect(t, len(stack) == 1 && stack[0].value == 0 && stack[0].symbol == "")
-	testing.expect_value(t, len(backtrace(&v)), 0)
+	frames := backtrace(&v)
+	if testing.expect_value(t, len(frames), 4) {
+		testing.expect_value(t, frames[0].frame, machine.Call_Frame{0, 0x10})
+		testing.expect_value(t, frames[3].frame, machine.Call_Frame{0, 0x04})
+	}
 }

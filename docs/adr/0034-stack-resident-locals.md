@@ -82,7 +82,8 @@ slot at position p is at depth L − 1 − p + t below a top with t temporaries,
 
 The pass leaves a function unchanged when it contains:
 
-- inline assembly or any other pinned instruction, which covers device accesses (`RDCTX 18`);
+- inline assembly or any other pinned instruction, which covers `__builtin_mmio_read32` and
+  `__builtin_mmio_write32` (pinned around `RDCTX 18`);
 - `RDCTX` or `WRCTX` of codes 0–6, the stack and frame registers. This covers the kernel's
   exports, which read their own FP to find their caller (`calling_program`);
 - `SPILL` or `__builtin_switch_context`;
@@ -93,6 +94,14 @@ The pass leaves a function unchanged when it contains:
 Variadic functions and interrupt handlers also keep their frames. The pass does not run with
 `--cache-loop-locals` or `--verify-loop-stacks`, whose proofs are written against frame code.
 There is no `setjmp` in the runtime. If one is added, it falls under the `WRCTX` rule.
+
+A plain volatile access to a device register, `*(volatile uint32_t *)REG = v`, is an ordinary
+`LIT.long; STORE` and does not keep the frame: `void w(uint32_t v)` becomes `DUP; LIT.long;
+STORE; DROP; RET`. That is correct, since the pass never moves or reorders a memory access and
+only volatile locals must stay in memory. What changes is the shape: the kernel's strict
+device-guard leaf ([kernel-v4](../../spec/abi/kernel-v4.md#strict-device-leaf)) must end in
+`RET` or `LEAVE; RET` right after the access, so a guard on a leaf that takes a parameter is now
+refused with `KERR_INVALID`. It fails closed. The guard tests use leaves without parameters.
 
 ### 6. The calling convention
 
@@ -105,16 +114,25 @@ stack is no longer empty between statements, and a function may have no frame. T
   the interrupted slots and temporaries, and SPILL and the fill path move them as needed.
 - **Trap reason 2** can come earlier, since the locals of every active function are on the data
   stack. Each takes as many words fewer of the return stack, which also holds 16 KiB per task.
-  Twelve slots and the near limit bound each function's share.
+  Twelve slots and the near limit bound each function's share, but nothing bounds a call chain.
+  `make bench-stacks` measures the high-water marks instead. On the test kernel's trap,
+  task-end and console paths the trap data stack peaked at 39 words and its return stack at 78,
+  and a task's console path at 44 data words. The trap data stack grew from 256 to 512 words,
+  more than six times the trap path and a console path together, for 1 KiB of kernel BSS. A
+  task slot's 4,096 data words leave the same margin on every path but the kernel tests that
+  fill a slot on purpose.
 
 ### 7. Debugger, MCP and crash backtraces (*ruling*)
 
-The simplest acceptable answer is no new machinery. The compiler emits no debug information
-for locals, so nothing that knew a local's frame slot breaks. The debugger and the MCP observe
-API show the data stack, where the slots are ordinary entries. A frameless function has no saved
-FP, so a frame walk, such as the kernel's crash backtrace, shows the return address into it but
-not its own caller. `--no-stack-locals` gives the frame code back for debugging. A per-PC depth
-table can come later if a source-level debugger needs one.
+The compiler emits no debug information for locals, so nothing that knew a local's frame slot
+breaks. The debugger and the MCP observe API show the data stack, where the slots are ordinary
+entries. A frameless function has no saved FP, so an FP walk skips its caller. Every `CALL`
+still pushes its return address, so the kernel's crash record (`kernel/backtrace.c`, which MCP
+`crash_report` resolves) and the desktop Stacks pane (`machine.call_chain`) scan the return stack
+from RSP instead. They take a frame's return address where FP names one, and otherwise any word
+that points just after a `CALL` or `CALLI`. MCP `stack_read` keeps `frames` as the FP chain and
+adds `calls`, the scan. `--no-stack-locals` gives the frame code back. A per-PC depth table can
+come later if a source-level debugger needs one.
 
 ### 8. Default on
 
@@ -165,9 +183,8 @@ end of its range. The prologue's `STL`s and most `ENTER` and `LEAVE` pairs go as
   DSP check follow the new code.
 - **Code is slightly smaller**, though each opened local costs a `LIT 0` and each slot a `DROP`
   at the shared cleanup.
-- **Device guard leaves.** The kernel's device-guard shape (a long `LIT`, one access, then
-  `LEAVE; RET` or `RET`) still matches a leaf with no locals. A leaf with parameters now ends in
-  `DROP`s and does not match. The device-guard tests use leaves without locals.
+- **Device guard leaves.** A guarded device leaf that takes a parameter is refused (§5). It
+  fails closed, and the guard tests use leaves without parameters.
 
 ## Open items
 

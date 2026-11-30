@@ -48,7 +48,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-native-cache test-lisp-demos \
         test-lisp-conditions test-lisp-workbench test-lisp-repl-loops test-lisp-band \
         test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
-        test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-console bench-loader bench-blocks bench-xch test-elf-text clean \
+        test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-console bench-loader bench-blocks bench-xch bench-stacks test-elf-text clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
         demo-synth demo-copper-blitter test-robo-soccer test-emulator-performance bench-bus-idle
 
@@ -194,6 +194,18 @@ build/xchbench/cc-%-20.c32n: tools/xchbench/cc-%.c build/cons32cc
 
 bench-xch: build/cons32-xchbench $(XCH_BENCH_IMAGES)
 	build/cons32-xchbench build/xchbench
+
+# The stack bench (ADR 0034): the high-water mark of the trap stack, the boot stack and the task
+# slots on the test kernel's trap, task-end and console paths, the console bench and the loader
+# bench. A measurement, in no test target; it always exits 0.
+build/cons32-stackbench: $(MACHINE_SOURCES) $(wildcard tools/stackbench/*.odin) build/libcons32.a
+	$(ODIN) build tools/stackbench $(ODIN_FLAGS) $(ODIN_STYLE) -vet -o:speed -out:$@
+
+bench-stacks: build/cons32-stackbench build/kernel-test.c32n build/kernel-console-bench.c32n \
+              build/kernel-loader-bench.c32n build/cons32-disk build/system.img
+	sh tests/integration/kernel/fat.sh checkpoint build/cons32-disk build/system.img build/stackbench-disk.img
+	build/cons32-stackbench build/kernel-test.c32n:build/stackbench-disk.img \
+	    build/kernel-console-bench.c32n build/kernel-loader-bench.c32n
 
 # The Lisp rows boot the kernel on a disk whose session is /BIN/TST/LISPBLOCK.
 bench-blocks: build/cons32-blockbench build/kernel.c32n build/bench-lisp-blocks.img build/bench-lisp-repl.img

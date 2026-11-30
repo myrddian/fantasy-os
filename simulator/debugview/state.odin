@@ -70,9 +70,10 @@ data_stack :: proc(v: ^Debug_View) -> []Stack_Entry {
 	return entries
 }
 
-// The frame chain from FP, at most MAX_FRAMES, allocated with context.temp_allocator.
+// The caller chain from the return stack (machine.call_chain), at most MAX_FRAMES, allocated with
+// context.temp_allocator. An entry without a frame has fp 0.
 backtrace :: proc(v: ^Debug_View) -> []Frame_Entry {
-	frames := machine.frame_chain(v.machine, machine.MAX_FRAMES)
+	frames := machine.call_chain(v.machine, machine.MAX_FRAMES)
 	defer delete(frames)
 	entries := make([]Frame_Entry, len(frames), context.temp_allocator)
 	for frame, index in frames {

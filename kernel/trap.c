@@ -42,7 +42,10 @@ enum {
     CRASH_BACKTRACE
 };
 
-#define TRAP_DATA_WORDS 256u    /* 1 KiB */
+/* The trap path's locals live on the data stack (ADR 0034). make bench-stacks measures its peak
+ * at 39 data and 78 return words on the test kernel's trap, task-end and console paths, and a
+ * task's console path at 44 more: 512 words keeps more than six times the two together. */
+#define TRAP_DATA_WORDS 512u    /* 2 KiB */
 #define TRAP_RETURN_WORDS 1024u /* 4 KiB */
 
 uint32_t kernel_crash_record[CRASH_RECORD_WORDS];
@@ -67,28 +70,6 @@ void trap_init(void)
     __builtin_settvec(trap_frame, &KernelTrap);
 }
 
-/* Follows the frame chain from fp through the return stack of slot, innermost frame first. Each
- * frame holds the caller's FP at fp and the return address at fp + 4. The walk stops at a frame
- * outside the slot or one that does not lead outward. Returns the number of addresses stored. */
-static uint32_t backtrace(uint32_t slot, uint32_t fp, uint32_t *out)
-{
-    uint32_t limit = slot_return_limit(slot);
-    uint32_t base = limit + SLOT_SIZE;
-    uint32_t count = 0;
-
-    while (count < BACKTRACE_MAX && fp >= limit && fp <= base - 8u && fp % 4u == 0) {
-        const uint32_t *frame = (const uint32_t *)fp;
-
-        out[count] = frame[1];
-        count++;
-        if (frame[0] <= fp) {
-            break;
-        }
-        fp = frame[0];
-    }
-    return count;
-}
-
 /* Writes the record for a trap in task, the sequence last. */
 static void record_crash(const Task *task)
 {
@@ -107,7 +88,8 @@ static void record_crash(const Task *task)
         record[CRASH_BACKTRACE + i] = 0;
     }
     record[CRASH_BACKTRACE_COUNT] =
-        backtrace(task->entry->id, trap_frame[FRAME_FP], &record[CRASH_BACKTRACE]);
+        trap_backtrace(task->entry->id, trap_frame[FRAME_RSP], trap_frame[FRAME_FP],
+                       &record[CRASH_BACKTRACE]);
 #if __CONS32_PROFILE__
     record[CRASH_REFUSAL_CAUSE] = trap_frame[FRAME_REASON] == KTRAP_DEVICE_REFUSAL ?
                                   trap_frame[FRAME_REFUSAL_CAUSE] : 0;

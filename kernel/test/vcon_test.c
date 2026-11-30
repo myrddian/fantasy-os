@@ -209,7 +209,7 @@ bool test_vcon_fallback(void)
     return screen_matches(c);
 }
 
-/* cons32_puts writes its string in runs of at most 32 characters, each ending early after a
+/* cons32_puts writes its string in runs of at most 16 characters, each ending early after a
  * scroll, and leaves the same cells and cursor as cons32_putc a character at a time: on two 7 x 3
  * consoles, 85 characters with tabs, newlines, wraps, a backspace and a carriage return, which
  * scroll 13 times and leave "?abcdef" and "ghijklm" above a blank row. */

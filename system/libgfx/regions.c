@@ -40,6 +40,9 @@ Cons32DeviceStatus gfx_region_set(uint32_t index, const Cons32GfxRegion *r)
     if (gfx_access() != CONS32_DEVICE_OK || !gfx_state.opened || gfx_state.job.kind == GFX_CLOSE) {
         return CONS32_DEVICE_INVALID;
     }
+    if (gfx_state.pane || gfx_state.scene) {
+        return CONS32_GFX_REFUSED;
+    }
     if (GFX_PREPARED_BANK_BUSY) {
         return CONS32_DEVICE_BUSY;
     }

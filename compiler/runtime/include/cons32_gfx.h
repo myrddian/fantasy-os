@@ -13,6 +13,8 @@
 
 #define CONS32_GFX_RASTER 0u
 #define CONS32_GFX_TRANSPARENT 256u
+/* What a pane session returns for a hardware call it does not take (spec/abi/libgfx-v2.md). */
+#define CONS32_GFX_REFUSED CONS32_DEVICE_REFUSED
 #define CONS32_GFX_DAMAGE_LIMIT 32u
 
 #define CONS32_GFX_COPPER_SCENE 0u

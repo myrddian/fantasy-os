@@ -3,8 +3,9 @@ package debugui
 import "core:fmt"
 import "cons32:simulator/debugview"
 
-// The Stacks pane: the data stack from the top, on-chip entries included, then the frame chain
-// from FP as a backtrace, innermost first, each with its symbol. The data stack gets at most half
+// The Stacks pane: the data stack from the top, on-chip entries included, then the caller chain
+// from the return stack as a backtrace, innermost first, each with its symbol. A function without
+// a frame (ADR 0034) shows its return address with no FP. The data stack gets at most half
 // the rows, and what does not fit is counted ("at least" when the read was capped). Middle on a
 // data stack entry opens the address it holds in Memory. Outside native mode there is no stack to
 // show, and the pane says so.
@@ -39,10 +40,11 @@ pane_stacks :: proc(ui: ^Ui, v: ^debugview.Debug_View, body: Rect) {
 	frames := debugview.backtrace(v)
 	pane_row(ui, body, row, fmt.tprintf("BACKTRACE  FP %08X", debugview.cpu(v).fp))
 	if len(frames) == 0 {
-		pane_row(ui, body, row + 1, "  no frames: the chain from FP ends at once")
+		pane_row(ui, body, row + 1, "  no frames: no return address on the return stack")
 	}
 	for frame, index in frames {
-		text := fmt.tprintf("  #%d  FP %08X  return %08X %s", index, frame.frame.fp, frame.frame.return_address, frame.symbol)
+		fp := fmt.tprintf("%08X", frame.frame.fp) if frame.frame.fp != 0 else "--------"
+		text := fmt.tprintf("  #%d  FP %s  return %08X %s", index, fp, frame.frame.return_address, frame.symbol)
 		pane_row(ui, body, row + 1 + index, text)
 	}
 }

@@ -178,13 +178,15 @@ shared by the C emitter and the Lisp guard, or an explicitly fixed packed assemb
 the same calling convention. A failed audit does not arm recovery. Validate word-aligned
 frame buffers and stack homes as before. Frame pointer fields retain their word alignment.
 
-The stable packed Timer 1 routine accepts the far period store 33 edges after the
-`RDCTX 15` sample, from a lower-slot or an upper-slot entry alike; both were
-measured. It subtracts 32 from the requested delay because the accepting edge also
-decrements the timer. The near branch gives period one and accepts the store after
-29 edges from either slot. These counts were remeasured when the compiler's
-peephole bundle folded the store address into one `LIT`; they were 35 and 37 for
-the far store, and 31 and 33 for the near branch, by slot. The locked high/low deadline recheck and
+The stable packed Timer 1 routine accepts the far period store 20 edges after the
+`RDCTX 15` sample from an even-slot entry (address bit 1 clear) and 21 from an
+odd-slot entry; both were measured. It subtracts 19 or 20 from the requested delay
+because the accepting edge also decrements the timer. The near branch gives period
+one and accepts the store after 22 edges from either slot. These counts were
+remeasured when the routine's locals moved onto the data stack
+([ADR 0034](../../docs/adr/0034-stack-resident-locals.md)). They were 33 for the far
+store and 29 for the near branch from either slot, and before the peephole bundle
+35 and 37, and 31 and 33, by slot. The locked high/low deadline recheck and
 minimum period carry forward, including across a low-word wrap. Remeasure both
 entry alignments if instruction selection or the shared bus timing changes.
 

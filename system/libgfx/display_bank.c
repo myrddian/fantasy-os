@@ -9,6 +9,13 @@ Cons32DeviceStatus gfx_display_capture(Cons32GfxDisplayBank *bank)
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+    if (gfx_state.pane) {
+        return CONS32_GFX_REFUSED;
+    }
+    status = gfx_scene_owned();
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
     if (GFX_PREPARED_BANK_BUSY) {
         return CONS32_DEVICE_BUSY;
     }

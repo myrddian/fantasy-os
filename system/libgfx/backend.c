@@ -36,9 +36,13 @@ bool gfx_blitter_busy(void)
 }
 
 /* The caller holds IE off through the batch. A latched routing change is possible only
- * if the requested and active modes differ. An outstanding flip can still retire. */
+ * if the requested and active modes differ. An outstanding flip can still retire. A pane
+ * session's raster is a surface in RAM, which no routing or flip changes. */
 bool gfx_epoch_current(void)
 {
+    if (gfx_state.pane) {
+        return true;
+    }
     uint32_t raster = gfx_state.raster;
     uint32_t route = gfx_state.route;
     const volatile uint32_t *flips = raster ? CONS32_RASTER_FLIPS_1024 : CONS32_RASTER_FLIPS_640;
@@ -52,8 +56,12 @@ bool gfx_epoch_current(void)
     return GFX_ROUTE_CURRENT(flips, expected, mask, routing, raster, gfx_state.mode, route);
 }
 
+/* A pane session draws in RAM without the Blitter, so it never waits for it. */
 Cons32DeviceStatus gfx_guard(bool blit)
 {
+    if (gfx_state.pane) {
+        return CONS32_DEVICE_OK;
+    }
     if (!gfx_epoch_current()) {
         return CONS32_DEVICE_CONFLICT;
     }

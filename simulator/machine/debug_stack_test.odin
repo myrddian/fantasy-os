@@ -121,3 +121,42 @@ trap_frame_decodes_while_delivered :: proc(t: ^testing.T) {
 	_, freed := read_trap_frame(&system)
 	testing.expect(t, !freed)
 }
+
+// A function without a frame (ADR 0034) still leaves its return address on the return stack:
+// main calls f, which has no frame and calls g, whose frame is the only one FP names.
+@(test)
+call_chain_finds_frameless_callers :: proc(t: ^testing.T) {
+	system: Machine
+	if !testing.expect(t, init(&system)) {
+		return
+	}
+	defer destroy(&system)
+
+	b: Builder
+	branch(&b, .CALL, "f")
+	op(&b, .HALT)
+	mark(&b, "f")
+	branch(&b, .CALL, "g")
+	op(&b, .RET)
+	mark(&b, "g")
+	leave := b.labels["g"] + 6 // after the long ENTER
+	with(&b, .ENTER, 4)
+	op(&b, .LEAVE, .RET)
+	load_packed(t, &system, &b)
+
+	testing.expect(t, set_breakpoint(&system, leave))
+	_, reason := run_until(&system, 10_000)
+	testing.expect_value(t, reason, Stop_Reason.Breakpoint)
+
+	// The long CALL f pushes 6 at 00FFFFFC, CALL g pushes 14 at 00FFFFF8, and g's ENTER saves FP
+	// at 00FFFFF4.
+	chain := call_chain(&system, 64)
+	defer delete(chain)
+	if testing.expect_value(t, len(chain), 2) {
+		testing.expect_value(t, chain[0], Call_Frame{0x00FFFFF4, 14})
+		testing.expect_value(t, chain[1], Call_Frame{0, 6})
+	}
+	frames := frame_chain(&system, 64)
+	defer delete(frames)
+	testing.expect_value(t, len(frames), 1) // the FP chain alone misses f's caller
+}

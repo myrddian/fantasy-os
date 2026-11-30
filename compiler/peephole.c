@@ -10,6 +10,8 @@
  *
  *   STL n; LDL n                  ->  DUP; STL n      reload of the value just stored
  *   LDL n; LDL n                  ->  LDL n; DUP
+ *   PICK n; PUT n+1               ->  (nothing)       stores x_n over itself; DUP and OVER are
+ *                                                     PICK 0 and PICK 1
  *   LIT a; ADD; LIT b; ADD        ->  LIT a+b; ADD    modulo 2^32, as ADD is
  *   LIT 0; ADD                    ->  (nothing)       x + 0 is x
  *   LIT 0; EQ; LIT 0; EQ; JZ L    ->  JZ L            !!x is 0 exactly when x is
@@ -141,6 +143,22 @@ static int share_index_address(Insn *out, int *n)
     return 1;
 }
 
+/* The depth a DUP, OVER or PICK copies, or -1. */
+static int copy_depth(const Insn *in)
+{
+    if (peep_is_op(in, OP_DUP) || peep_is_op(in, OP_OVER)) {
+        return in->op == OP_DUP ? 0 : 1;
+    }
+    return in->op == OP_PICK && in->kind == OPND_IMM && in->imm < 255u ? (int)in->imm : -1;
+}
+
+static int self_store(const Insn *t, int free)
+{
+    int depth = free >= 2 ? copy_depth(&t[-2]) : -1;
+
+    return depth >= 0 && peep_is_imm(&t[-1], OP_PUT, (uint32_t)depth + 1u);
+}
+
 /* Rewrites the tail of out[0..*n) once. Returns 1 when a rule applied. */
 static int rewrite_tail(Insn *out, int *n)
 {
@@ -154,6 +172,10 @@ static int rewrite_tail(Insn *out, int *n)
     }
     if (free >= 2 && same_slot(&t[-2], OP_LDL, &t[-1], OP_LDL)) {
         peep_set_op(&t[-1], OP_DUP);
+        return 1;
+    }
+    if (self_store(t, free)) {
+        *n -= 2;
         return 1;
     }
     if (free >= 4 && peep_is_lit(&t[-4]) && peep_is_op(&t[-3], OP_ADD) && peep_is_lit(&t[-2]) &&

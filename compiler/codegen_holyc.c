@@ -31,6 +31,8 @@ void gen_native(Gen *g, Node *n)
         gen_scalar_access(g, (Op)n->value);
     } else {
         gen_op(g, (Op)n->value);
+        gen_set_effect(g, g->im->count - 1, (n->lhs != NULL) + (n->rhs != NULL),
+                       n->type->kind != TY_VOID);
     }
 }
 
@@ -62,6 +64,7 @@ void gen_toplevel_calls(Gen *g)
     for (i = 0; i < g->prog->unit_count; i++) {
         if (g->prog->units[i].toplevel != NULL) {
             gen_jump(g, OP_CALL, gen_obj_ref(g, g->prog->units[i].toplevel));
+            gen_set_effect(g, g->im->count - 1, 0, 0);
         }
     }
 }

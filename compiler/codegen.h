@@ -19,8 +19,10 @@
  * With inline_static_leaves set, eligible direct private calls emit their scalar return value.
  * With verify_loop_stacks set, report loop proofs without changing the generated instructions.
  * With cache_loop_locals set, rewrite supported private native-image loops with one cache word.
+ * With stack_locals set, and neither loop-stack mode, keep eligible word locals on the data stack
+ * (docs/adr/0034-stack-resident-locals.md).
  */
 int codegen(Program *p, Image *out, int object, int no_start, int frameless_leaves,
-            int inline_static_leaves, int verify_loop_stacks, int cache_loop_locals);
+            int inline_static_leaves, int verify_loop_stacks, int cache_loop_locals, int stack_locals);
 
 #endif

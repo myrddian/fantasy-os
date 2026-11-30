@@ -57,6 +57,9 @@ static Cons32DeviceStatus prepare_copy(uint32_t destination, const void *source,
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+    if (gfx_state.pane) {
+        return CONS32_GFX_REFUSED;
+    }
     if (gfx_prepared_job.handle != 0) {
         return CONS32_DEVICE_BUSY;
     }
@@ -109,7 +112,10 @@ Cons32DeviceStatus gfx_prepared_start(uint32_t job)
     }
     uint32_t enabled = gfx_irq_save();
     if (gfx_prepared_job.display) {
-        status = gfx_epoch_current() ? CONS32_DEVICE_OK : CONS32_DEVICE_CONFLICT;
+        status = gfx_scene_owned();
+        if (status == CONS32_DEVICE_OK && !gfx_epoch_current()) {
+            status = CONS32_DEVICE_CONFLICT;
+        }
         if (status == CONS32_DEVICE_OK && !future_frame(gfx_prepared_job.target_frame)) {
             status = CONS32_DEVICE_REFUSED;
         }

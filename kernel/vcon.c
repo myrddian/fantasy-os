@@ -1,5 +1,7 @@
 #include "vcon.h"
 
+#include "con_record.h"
+
 #include <string.h>
 
 /* The consoles (spec/abi/kernel-v5.md#virtual-consoles): their table, and opening and closing
@@ -31,10 +33,12 @@ void vcon_init(void)
     VConsole *c = &consoles[VCON_SYSTEM - 1];
 
     memset(consoles, 0, sizeof consoles);
+    con_record_init();
     setup(c, VCON_SYSTEM, CONS32_TEXT_COLUMNS, CONS32_TEXT_ROWS, (uint8_t *)system_cells);
     vcon_clear(c);
     c->changes = 1;
     c->ready = true;
+    con_record_update(VCON_SYSTEM);
 }
 
 /* A new console of width x height on cells, word-aligned storage of width x height cells that the
@@ -58,6 +62,7 @@ VConsole *vcon_open(int32_t width, int32_t height, uint8_t *cells, bool defer)
                 vcon_clear(c);
                 c->changes = 1;
                 c->ready = true;
+                con_record_update(c->id);
             }
             return c;
         }
@@ -75,8 +80,10 @@ void vcon_close(VConsole *c)
     if (c->shown) {
         vcon_show(&consoles[VCON_SYSTEM - 1]);
     }
+    con_record_begin(c->id);
     c->id = 0;
     c->ready = false;
+    con_record_end((int32_t)(c - consoles) + 1);
 }
 
 /* Console id, ready or still being made, or NULL for an id out of range or free. */

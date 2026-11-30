@@ -31,6 +31,9 @@ typedef struct Insn {
     int fixed; /* written in a HolyC32 asm block: no peephole rule may touch it */
     uint8_t form; /* NativeForm requested by source */
     uint8_t size; /* encoded instruction length, assigned by image_layout */
+    uint8_t effect; /* a CALL, CALLI or native op whose stack effect pop and push record */
+    uint8_t push;
+    uint16_t pop;
 } Insn;
 
 typedef struct Symbol {

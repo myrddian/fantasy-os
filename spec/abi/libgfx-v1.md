@@ -7,6 +7,9 @@ The library has its own static session per linked program instance. The owner ta
 and uses the session while its code and storage remain loaded. The graphics claim stays with
 the kernel task until it exits. Calls through exported shims or from sibling tasks fall
 outside the owner instance contract.
+On a [pixel console](kernel-v6.md#pixel-consoles), `gfx_open` opens a pane session on the
+console's surface instead, which [LIBGFX v2](libgfx-v2.md) specifies; the sections below cover
+every other session.
 
 ## Session and drawing
 
@@ -300,13 +303,15 @@ which `gfx_copper_move` accepts in the display domain under their v11 value rule
 
 ## Prepared graphics jobs
 
-These optional calls require an open graphics session and discover the prepared-job
+These optional calls require a full hardware graphics session and discover the prepared-job
 shims from [kernel v7](kernel-v7.md). If either the machine or kernel lacks support,
 the preparation and capture calls return `CONS32_DEVICE_FAULT_UNAVAILABLE`. A session
 can own one prepared job at a time. Preparation copies the input into a kernel-owned
 allocation and reserves a sequencer channel. The caller can immediately change or free
 the input. Only `gfx_prepared_start(job)` starts device work. A successful start is
-one-shot. Status and close remain valid until the handle is closed or the session ends.
+one-shot. The display capture and both start paths require current scene ownership.
+A graphics handoff can revoke a started job under the ordinary kernel rules.
+Close the local handle to release the library slot after a revocation.
 
 `gfx_tile_upload_prepare(first, bytes, length, out)` prepares an upload to the same
 tile RAM as `gfx_tile_upload`. The source must be word-aligned and the length must be a

@@ -25,10 +25,9 @@ console_type :: proc(system: ^machine.Machine, call: Reply, arguments: json.Obje
 // trimmed from every line, so an empty screen is 30 empty strings.
 //
 // The reply is written by hand because the JSON marshaler spells characters from U+2000 up as
-// six-byte \u escapes, and a screen of 2,400 box-drawing characters would then exceed the
-// 8 KiB response cap on its own. Raw UTF-8 makes the worst case 3 bytes per cell, or about
-// 7.3 KiB of structured result. The text copy of the result that other tools carry would not
-// fit twice, so it is replaced by a short note when the screen is large.
+// six-byte \u escapes, which would triple a screen of 2,400 box-drawing characters. Raw UTF-8
+// makes the worst case 3 bytes per cell, or about 7.3 KiB of structured result. The text copy
+// that other tools carry is replaced by a short note if both would not fit the response cap.
 console_read :: proc(system: ^machine.Machine, call: Reply) -> bool {
 	screen: strings.Builder
 	defer strings.builder_destroy(&screen)

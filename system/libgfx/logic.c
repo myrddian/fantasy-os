@@ -28,6 +28,31 @@ void gfx_plot(uint32_t address, uint32_t value)
     *pixel = (uint8_t)gfx_logic(*pixel, value);
 }
 
+/* Whole words of a span in a logic mode, with the mode chosen once for the run. XOR, the mode
+ * that rubber-banding uses, is unrolled four words a pass, since a loop pass costs about as much
+ * as several stores; AND and OR keep a plain loop, which keeps the library small (every byte of
+ * it costs a program's load). The caller never passes replace. */
+static void words_logic(volatile uint32_t *pixels, uint32_t count, uint32_t word)
+{
+    volatile uint32_t *end = pixels + count;
+    if (gfx_state.logic == CONS32_GFX_XOR) {
+        for (; end - pixels >= 4; pixels += 4) {
+            pixels[0] ^= word;
+            pixels[1] ^= word;
+            pixels[2] ^= word;
+            pixels[3] ^= word;
+        }
+        for (; pixels != end; ++pixels) {
+            *pixels ^= word;
+        }
+        return;
+    }
+    bool masking = gfx_state.logic == CONS32_GFX_AND;
+    for (; pixels != end; ++pixels) {
+        *pixels = masking ? *pixels & word : *pixels | word;
+    }
+}
+
 /* A span in a logic mode: bytes to a word boundary, then whole words, then the tail. */
 void gfx_span_logic(uint32_t address, uint32_t width, uint32_t color)
 {
@@ -35,13 +60,10 @@ void gfx_span_logic(uint32_t address, uint32_t width, uint32_t color)
         gfx_plot(address++, color);
         --width;
     }
-    uint32_t word = color * 0x01010101u;
-    while (width >= 4u) {
-        volatile uint32_t *pixels = (volatile uint32_t *)address;
-        *pixels = gfx_logic(*pixels, word);
-        address += 4u;
-        width -= 4u;
-    }
+    uint32_t words = width / 4u;
+    words_logic((volatile uint32_t *)address, words, color * 0x01010101u);
+    address += 4u * words;
+    width -= 4u * words;
     while (width) {
         gfx_plot(address++, color);
         --width;

@@ -1,5 +1,7 @@
 #include "timing.h"
 
+#include "console_switch.h"
+#include "irq_span.h"
 #include "seq_internal.h"
 #include "vcon.h"
 
@@ -14,7 +16,6 @@
  * task, and every task outranks it. */
 
 #define IRQ_TIMER_0 1u
-#define PROGRAM_LOCK_MAX 16u /* the ProgramLock levels a task may hold */
 
 static Task *idle_task;
 Task *sched_running; /* the running task, which kernel.h shares so the console reads it */
@@ -23,6 +24,11 @@ static uint32_t ticks;
 static uint32_t slice_left;
 static bool scheduling; /* set while Schedule runs, to catch a reentry */
 static Task *taken;     /* the task Schedule took off a queue and has not yet entered */
+static bool windows_ready;     /* set by sched_start: a window may serve interrupts */
+static bool in_interrupt;      /* set while the interrupt handler runs */
+static volatile bool windowed; /* set during a window: no task switch until it closes */
+static bool switch_owed;       /* a switch asked for in a window, made at the lock's release */
+void (*kernel_window_hook)(void); /* a test kernel's stand-in for an interrupt in a window */
 
 __interrupt void sched_interrupt(void);
 
@@ -32,41 +38,71 @@ void kernel_lock(void)
     depth++;
 }
 
+/* How many kernel_lock levels the running code holds. */
+uint32_t kernel_lock_depth(void)
+{
+    return depth;
+}
+
 void kernel_unlock(void)
 {
     if (depth == 0) {
         Panic("kernel_unlock without kernel_lock");
     }
+    if (depth == 1 && switch_owed) {
+        switch_owed = false; /* a window's switch, made as the operation lets the lock go */
+        if (slice_left == 0) {
+            Schedule();
+        } else {
+            sched_preempt();
+        }
+    }
     depth--;
     if (depth == 0) {
+        span_chain = SPAN_LOCK;
         __builtin_ei();
+        span_chain = SPAN_NONE;
+        if (input_paused) {
+            input_resume_open(); /* the FIFO's next drains, now that interrupts have been on */
+        }
     }
 }
 
-/* The C library's heap lock (spec/abi/kernel-v2.md#program-lock). Today it is the kernel lock,
- * which on one CPU with timer preemption keeps every other task out. The task counts its own
- * levels apart from the kernel's, so an unlock it does not hold, or a 17th level, is caught and
- * ends it with -4: task_end ends the running task for good and never returns here. */
-void ProgramLock(void)
+/* With the lock held, serves the interrupts pending now and goes on holding it (ADR 0028
+ * Amendment 1: no span with interrupts off over 8,295 clocks). No task switch happens in a
+ * window, so no other task sees the caller's work half done: only the interrupt handlers run, and
+ * a long operation opens one only between steps that leave what they read as consistent as
+ * between two lock spans. A switch they ask for is made when the operation lets the lock go, or
+ * earlier at its own sched_preempt. Nothing is served in boot or inside the interrupt handler. */
+void kernel_window(void)
 {
-    kernel_lock();
-    if (sched_running->program_depth == PROGRAM_LOCK_MAX) {
-        task_end(sched_running, KERR_INVALID);
+    if (!windows_ready || in_interrupt || depth == 0) {
         return;
     }
-    sched_running->program_depth++;
+    windowed = true;
+    if (kernel_window_hook != NULL) {
+        in_interrupt = true;
+        kernel_window_hook();
+        in_interrupt = false;
+    }
+    span_chain = SPAN_LOCK;
+    __builtin_ei();
+    __builtin_di();
+    span_chain = SPAN_NONE;
+    windowed = false;
 }
 
-void ProgramUnlock(void)
+/* Starts task, which has trapped, afresh at entry on its own stack slot, with interrupts on and
+ * no lock level, as trap.c's recovery starts a task: so its end runs off the trap stack and may
+ * open windows. Called on the trap stack; it does not return. */
+void sched_restart(Task *task, void (*entry)(void))
 {
-    kernel_lock();
-    if (sched_running->program_depth == 0) {
-        task_end(sched_running, KERR_INVALID);
-        return;
-    }
-    sched_running->program_depth--;
-    kernel_unlock();
-    kernel_unlock();
+    slots_fresh_context(task->entry->id, entry, 1, task->context);
+    depth = 0;
+    windowed = false;
+    in_interrupt = false;
+    span_chain = SPAN_LOCK;
+    switch_task_context(0, task->context);
 }
 
 /* Boot runs as the idle task, with interrupts off: one lock level until sched_start. */
@@ -90,6 +126,7 @@ void sched_start(void)
 #else
     *CONS32_IRQ_ENABLE |= IRQ_TIMER_0;
 #endif
+    windows_ready = true;
     kernel_unlock();
 }
 
@@ -124,6 +161,10 @@ static void enter(Task *next)
     info_set(INFO_CURRENT_TASK, next->entry->id);
     sched_running = next;
     depth = next->depth;
+    windowed = false; /* a switch, as a trap's, made inside a window leaves none open */
+    switch_owed = false;
+    in_interrupt = false; /* a switch from inside the handler leaves it for the next task */
+    span_chain = SPAN_LOCK; /* a fresh context sets IE as it is entered */
     slice_left = SLICE_TICKS;
     next->entry->state = TASK_RUNNING;
 }
@@ -136,6 +177,10 @@ void Schedule(void)
     Task *prev = sched_running;
     Task *next;
 
+    if (windowed) {
+        switch_owed = true; /* an interrupt in a window: the switch waits (kernel_window) */
+        return;
+    }
     if (scheduling || depth == 0) {
         Panic("Schedule reentered or called without the lock");
     }
@@ -182,6 +227,8 @@ void sched_trap_reset(void)
     }
     taken = NULL;
     scheduling = false;
+    windowed = false; /* a trap inside a window's interrupt leaves no window open */
+    in_interrupt = false;
 }
 
 /* Switches away from the running task, which has ended, for good. */
@@ -221,7 +268,11 @@ static void tick(void)
     }
 #endif
     vcon_repaint_step(); /* a row of a repaint that no running call finishes */
-    slice_left--;
+    con_record_tick();
+    console_switch_tick();
+    if (slice_left != 0) {
+        slice_left--; /* a slice that ended in a window stays ended until it is acted on */
+    }
 #if !__CONS32_PROFILE__
     if (slice_left == 0) {
         Schedule();
@@ -234,11 +285,20 @@ static void tick(void)
 __interrupt void sched_interrupt(void)
 {
     uint32_t pending = *CONS32_IRQ_PENDING;
+    uint32_t now;
 
+    SPAN_CLOCK(now); /* where this span began (irq_span.c) */
+    if (span_chain == SPAN_LOCK) {
+        span_start = now - SPAN_LIMIT;
+    } else if (span_chain == SPAN_FRESH || now - span_end >= SPAN_CHAIN_GAP) {
+        span_start = now; /* a resume's EI follows a span of a few instructions, however soon */
+    }
+    span_chain = SPAN_NONE;
 #if __CONS32_PROFILE__
     pending &= *CONS32_IRQ_ENABLE;
 #endif
     depth++;
+    in_interrupt = true;
     if ((pending & IRQ_INPUT) != 0) {
         input_interrupt();
     }
@@ -261,15 +321,24 @@ __interrupt void sched_interrupt(void)
     if ((pending & IRQ_SEQ) != 0) {
         seq_interrupt();
     }
+    if (input_paused) {
+        input_interrupt_end((pending & IRQ_TIMER_0) != 0);
+    }
     if (slice_left == 0) {
         Schedule();
     } else {
         sched_preempt();
     }
 #else
+    if (input_paused) {
+        input_interrupt_end((pending & IRQ_TIMER_0) != 0);
+    }
     sched_preempt();
 #endif
+    in_interrupt = false;
     depth--;
+    span_chain = SPAN_NONE; /* a switch into another handler's return set it */
+    SPAN_CLOCK(span_end);
 }
 
 void TaskYield(void)

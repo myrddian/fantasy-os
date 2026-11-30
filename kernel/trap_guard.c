@@ -125,6 +125,7 @@ int32_t TrapTake(KTrapResult *out)
 
 void trap_task_release(Task *task)
 {
+    trap_line_release(task);
     memset(&task->trap_guard, 0, sizeof task->trap_guard);
     memset(&task->trap_result, 0, sizeof task->trap_result);
 #if __CONS32_PROFILE__

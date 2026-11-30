@@ -20,7 +20,7 @@ trap 'exit 1' HUP INT TERM
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"pool-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
 STEP_CLOCKS=5000000  # one shell command
-CC_LOAD_TAIL_CLOCKS=20000000 # the packed CC text audit continues beyond the first chunk
+CC_LOAD_TAIL_CLOCKS=35000000 # the background CC loads and starts; 20M to 50M overlap LD (ADR 0034)
 LD_START_CLOCKS=20000000 # loading LD beside the background CC
 OVERLAP_PROBE_CLOCKS=500000 # sample the task table while the short link can still be running
 CHUNK_CLOCKS=50000000 # the most one run_until may take
@@ -79,7 +79,8 @@ finish
 tasks=$(jq -s 'map(select(.id == 2001))[0].result.structuredContent.values[3]' "$out")
 
 # Session 2: ids go in turn, so after kernel 1, SHELL 2 and the two compiles 3 and 4, the
-# background CC is task 5 and LD task 6. task_list sees both at once while LD links.
+# background CC is task 5 and LD task 6. task_list, sampled while LD loads and links, sees both at
+# once in some sample: how long LD takes is measured elsewhere, not here.
 start both
 cmd 'cd /SRC/T'
 type_line 'run CC hello.c'
@@ -89,7 +90,6 @@ type_line 'run CC -I INC util_with_long_name.HC'
 run_for 3
 screen
 type_line 'run CC -o again.o hello.c &'
-run_for 1
 clocks "$CC_LOAD_TAIL_CLOCKS"
 screen
 type_line 'run LD -o HELLO hello.o util_with_long_name.o'

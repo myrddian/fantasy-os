@@ -12,7 +12,9 @@ WAITIRQ, and before each WAITIRQ it finishes a pending repaint of the screen
 [Console input v1](kernel-v1.md#console-input) ·
 [Text mode](../devices/mmio-v2.md#text-mode)
 
-Its successor, [kernel ABI v6](kernel-v6.md), adds `BlitWait` and the glyph plane's task-end rule.
+Its successor, [kernel ABI v6](kernel-v6.md), adds `BlitWait` and the glyph plane's task-end rule,
+and the console calls of the GUI session: `ConResize`, `ConCursor`, the kernel's console events
+and `DiskFree`.
 
 ## Virtual consoles
 

@@ -3,9 +3,10 @@
 Kernel ABI v7 appends a task-owned interface to the four sequencer channels of
 [peripherals v12](../devices/mmio-v12.md). It extends [kernel v6](kernel-v6.md)
 without changing its shim addresses, info block or task record. The original
-sequencer exports follow the built-in v6 exports in the order shown.
-The later `SeqStopStatus`, `SeqPrepareGraphics`, and `SeqStartGraphics` exports
-follow the existing pipeline exports.
+sequencer exports follow `BlitWait`, the glyph plane's v6 export, in the order shown.
+The later `SeqStopStatus` export follows the pipe exports, up to `PipeOutput`, and the GUI
+calls of v6 follow it ([kernel v6 exports](kernel-v6.md#exports)).
+`SeqPrepareGraphics` and `SeqStartGraphics` follow the GUI calls.
 Portable libraries discover optional shims with the existing SymLookup and call
 them indirectly through the returned addresses. A missing required shim makes
 the sequencer unavailable. Optional paths on older kernels use no hard imports
@@ -93,7 +94,8 @@ direction. The caller keeps the input extents stable through the prepare call.
 The kernel allocates and reserves a channel and copies all source bytes before
 returning the handle. The hardware channel generation is unchanged until an
 accepted `SeqStartGraphics`, which checks the handle and current graphics owner
-and starts the same job. A rejected start preserves the reservation for retry or
+and starts the same job. The text-console hold refuses new preparation and start.
+A rejected start preserves the reservation for retry or
 close. Status and wait become available after start. `SeqData` rejects prepared
 graphics handles throughout their lifetime. `SeqClose` and task teardown can
 release the unstarted reservation without touching the hardware channel. A started

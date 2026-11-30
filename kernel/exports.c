@@ -7,10 +7,14 @@
  *
  * The console calls write the caller's console with interrupts off around each change (console.c
  * and console_api.c). ConWhere and the console calls (vcon_calls.c) follow every other entry,
- * the profile's too, so no earlier shim moves (spec/abi/kernel-v5.md#exports), and BlitWait follows
- * them (spec/abi/kernel-v6.md#exports). The kernel exports
- * kernel calls only: the string functions, malloc and its friends, abs, exit and abort are the C
- * library's, which ld links into each program (spec/abi/elf-v1.md#the-c-library). */
+ * the profile's too, so no earlier shim moves (spec/abi/kernel-v5.md#exports), and BlitWait
+ * follows them. The GUI session's calls follow the pipe exports and SeqStopStatus
+ * (spec/abi/kernel-v6.md#exports). The order, and so every shim's address, is defined for the
+ * profile build, the only one cons32cc makes: as main's, the GUI calls stay outside the profile
+ * `#if`, since their code is built in either, and a build without the profile would move them
+ * back by the entries the `#if` blocks hold. The kernel exports kernel calls only: the string functions,
+ * malloc and its friends, abs, exit and abort are the C library's, which ld links into each
+ * program (spec/abi/elf-v1.md#the-c-library). */
 const KExport kernel_exports[] = {
     { "Print", &console_print },
     { "cons32_print", &console_print },
@@ -101,6 +105,21 @@ const KExport kernel_exports[] = {
     { "PipeOutput", &PipeOutput },
 #if __CONS32_PROFILE__
     { "SeqStopStatus", &SeqStopStatus },
+#endif
+    { "DiskFree", &DiskFree },
+    { "ConResize", &ConResize },
+    { "ConCursor", &ConCursor },
+    { "ConCreatePixels", &ConCreatePixels },
+    { "ConSurface", &ConSurface },
+    { "ConDamage", &ConDamage },
+    { "ConDamageTake", &ConDamageTake },
+    { "PaletteSet", &PaletteSet },
+    { "GraphicsLend", &GraphicsLend },
+    { "GraphicsResume", &GraphicsResume },
+    { "SceneLease", &SceneLease },
+    { "SceneReturn", &SceneReturn },
+    { "SceneLessee", &SceneLessee },
+#if __CONS32_PROFILE__
     { "SeqPrepareGraphics", &SeqPrepareGraphics },
     { "SeqStartGraphics", &SeqStartGraphics },
 #endif

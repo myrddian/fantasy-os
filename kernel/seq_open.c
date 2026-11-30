@@ -1,6 +1,7 @@
 #include "seq_internal.h"
 
 #if __CONS32_PROFILE__
+#include "console_switch.h"
 #include "timing.h"
 
 #include <string.h>
@@ -230,6 +231,10 @@ static int32_t admit(SeqJob *job, Task *owner, const SeqConfig *config, const vo
         seq_free_job(job);
         return rejected;
     }
+    if ((config->authority & SEQ_AUTH_GRAPHICS) != 0 && console_switch_holds_jobs()) {
+        seq_free_job(job); /* a text console is shown over the owner (ruling G1-R20) */
+        return KERR_BUSY;
+    }
     job->immutable_data = source != NULL;
     int32_t started = job->immutable_data ? 0 : start_job(job);
     if (started != 0) {
@@ -285,7 +290,7 @@ int32_t SeqStartGraphics(uint32_t handle)
     if (job != NULL) {
         if (!graphics_owned(job->owner)) {
             result = KERR_NOT_FOUND;
-        } else if (!seq_terminal(seq_job_bank(job)[SQ_STATUS] & 0xffu)) {
+        } else if (console_switch_holds_jobs() || !seq_terminal(seq_job_bank(job)[SQ_STATUS] & 0xffu)) {
             result = KERR_BUSY;
         } else {
             result = start_job(job);

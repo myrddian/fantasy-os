@@ -56,6 +56,12 @@ bool fs_call_active(const Task *task)
     return owner == task;
 }
 
+/* The task inside a file call, or NULL. */
+Task *fs_call_task(void)
+{
+    return owner;
+}
+
 /* Whether a kill of task must wait for its file call to end, which it then records. Called
  * with the lock held. */
 bool fs_defer_kill(Task *task)

@@ -11,7 +11,8 @@
  * q, reads a pointer event on B before and after ConPointer, scrolls a small console C that is
  * not shown, and frees console D while a task reads it. Last it shows A and waits for a key: the
  * test reads the screen, sends Ctrl+Alt+F1 and a key, and VCON compares text RAM with the system
- * console's grid. Its consoles are freed when it ends. */
+ * console's grid. Its consoles are freed when it ends. Run as `VCON mcp`, for
+ * tests/integration/kernel/consoles_mcp.sh, it leaves B's q to the test's MCP console_send. */
 
 #define CHAR(c) (0x07000000u | (uint32_t)(c))
 #define POINTER_MOVE 0x02001405u /* X 5, Y 5 */
@@ -19,6 +20,7 @@
 
 static uint8_t cells[GRID_BYTES];
 static int32_t console_a;
+static int32_t leave_q; /* the test pushes B's q through MCP */
 static volatile int32_t got_event;
 static volatile int32_t stranger_results[5];
 
@@ -92,7 +94,7 @@ static int32_t run_more(void)
     ConChildren(b);
     more = TaskRunWith("/BIN/MORE", "/README.TXT", TASK_INTERACTIVE, 0);
     ConChildren(0);
-    pushed = ConPush(b, CHAR('q'));
+    pushed = leave_q ? 0 : ConPush(b, CHAR('q'));
     cons32_print("VCON B %d push %d more %d\n", b, pushed, TaskWait(more));
     return b;
 }
@@ -192,10 +194,11 @@ static void check_show(void)
                  memcmp(cells, (const void *)CONS32_TEXT_RAM, GRID_BYTES) == 0);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     int32_t b;
 
+    leave_q = argc > 1 && strcmp(argv[1], "mcp") == 0;
     check_errors();
     run_listing();
     b = run_more();

@@ -8,8 +8,10 @@
  * Code generator internals, shared by the codegen*.c files. Conventions:
  * - gen_expr pushes an expression's value: one canonical word for a scalar, the address for a
  *   record (struct or union), nothing for void (spec/abi/c-calling-v1.md#values-in-words).
- * - Between statements the function's part of the data stack is empty.
- * - Every automatic object has a 4-aligned frame slot at a negative offset from FP.
+ * - Between statements the function's part of the data stack holds no temporaries.
+ * - Every automatic object has a 4-aligned frame slot at a negative offset from FP. After the
+ *   function is generated, codegen_stack_locals.c may move word locals that are only read and
+ *   written onto the data stack, beneath the temporaries (docs/adr/0034-stack-resident-locals.md).
  */
 
 typedef enum Helper { HELPER_COPY4, HELPER_COPY1, HELPER_ZERO4, HELPER_COUNT } Helper;
@@ -54,6 +56,9 @@ typedef struct Gen {
     int no_start; /* -nostart: the program must define _start */
     int frameless_leaves;
     int inline_static_leaves;
+    int stack_locals; /* move word locals onto the data stack (codegen_stack_locals.c) */
+    int *stack_labels; /* scratch: label positions in the function being rewritten */
+    int stack_label_cap;
     LoopStacks *loop_stack;
 } Gen;
 
@@ -68,6 +73,10 @@ int32_t gen_slot(Gen *g, const Obj *obj);
 void gen_internal_error(const Node *n, const char *what);
 void *gen_grow(void *data, int *cap, int need, size_t size);
 int gen_spine_push(Gen *g, Node *n);
+
+/* codegen_stack_locals.c */
+void gen_set_effect(Gen *g, int index, int pop, int push);
+int gen_stack_locals(Gen *g, int enter, int marker);
 
 /* codegen_leaf.c */
 void gen_omit_leaf_frame(Gen *g, int enter);

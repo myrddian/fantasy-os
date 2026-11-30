@@ -38,7 +38,7 @@ Item :: struct {
 
 TOOL_COUNT :: 12 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT + KERNEL_TOOL_COUNT +
 	PROFILE_TOOL_COUNT + GLYPH_TOOL_COUNT + FS_TOOL_COUNT + FS_METADATA_TOOL_COUNT + DISK_TOOL_COUNT + 1 +
-	WORKBENCH_TOOL_COUNT
+	WORKBENCH_TOOL_COUNT + CONSOLE_TOOL_COUNT + FRAME_TOOL_COUNT
 TOOL_PAGE_SIZE :: 30
 
 list_tools :: proc(call: Reply, desktop: bool, cursor: string) -> bool {
@@ -69,27 +69,31 @@ list_tools :: proc(call: Reply, desktop: bool, cursor: string) -> bool {
 		{"video_inspect", "Inspect scene, Copper, raster and Blitter state.", empty},
 	}
 	tools: [TOOL_COUNT]Tool
-	copy(tools[:len(base)], base[:])
+	at := copy(tools[:], base[:])
 	extra := debug_tools()
-	copy(tools[len(base):], extra[:])
+	at += copy(tools[at:], extra[:])
 	sound := sound_tools(empty)
-	copy(tools[len(base) + len(extra):], sound[:])
+	at += copy(tools[at:], sound[:])
 	kernel := kernel_tools()
-	copy(tools[len(base) + len(extra) + len(sound):], kernel[:])
+	at += copy(tools[at:], kernel[:])
 	profile := profile_tools(empty)
+	at += copy(tools[at:], profile[:])
 	glyph := glyph_tools()
+	at += copy(tools[at:], glyph[:])
 	fs := fs_tools()
+	at += copy(tools[at:], fs[:])
 	metadata := fs_metadata_tools()
+	at += copy(tools[at:], metadata[:])
 	disk := disk_tools(empty)
+	at += copy(tools[at:], disk[:])
+	tools[at] = guest_run_tool()
+	at += 1
 	workbench := workbench_tools()
-	legacy_end := TOOL_COUNT - len(metadata) - len(disk) - 1 - len(workbench)
-	copy(tools[legacy_end - len(fs) - len(glyph) - len(profile):], profile[:])
-	copy(tools[legacy_end - len(fs) - len(glyph):], glyph[:])
-	copy(tools[legacy_end - len(fs):], fs[:])
-	copy(tools[legacy_end:], metadata[:])
-	copy(tools[legacy_end + len(metadata):], disk[:])
-	tools[TOOL_COUNT - len(workbench) - 1] = guest_run_tool()
-	copy(tools[TOOL_COUNT - len(workbench):], workbench[:])
+	at += copy(tools[at:], workbench[:])
+	consoles := console_tools()
+	at += copy(tools[at:], consoles[:])
+	frame := frame_tools()
+	copy(tools[at:], frame[:])
 	if desktop {
 		return list_desktop_tools(call, tools[:], empty, cursor)
 	}
@@ -141,6 +145,9 @@ call_tool :: proc(server: ^Server, call: Reply, params: json.Object) -> bool {
 	}
 	if workbench_tool(name) {
 		return call_workbench(system, nil, false, call, name, arguments)
+	}
+	if handled, known := call_console_tool(system, call, name, arguments); known {
+		return handled
 	}
 	switch name {
 	case "run_clocks":

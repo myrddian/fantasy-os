@@ -166,6 +166,29 @@ wait, refusal and completion. Share authoring and inspection tools before consid
 common encoding, which would require a separate compatibility and timing decision.
 [Common list conventions](../spec/devices/mmio-v12-system.md#common-list-conventions-and-acceptance)
 
+## Block-RAM tally
+
+The running tally of on-chip memory ([ADR 0028 Amendment 1 §A8](adr/0028-gui-session-support.md#a8-fpga-budget)), set against the reference board's M10K block RAM: the DE10-Nano's Cyclone V 5CSEBA6 has 553 M10K blocks of 10,240 bits, about 696 KiB. Figures are payload, before parity, pointers and flags. A block holds 1 KiB of payload in its 8-, 16- or 32-bit widths, so payload KiB rounded up is also roughly the block count, and the practical ceiling for byte-wide data is 553 KiB. External memory (RAM, framebuffers, scene buffers, tile RAM, the maps and graphics scratch) is not counted. Every later hardware ADR updates this table.
+
+| Memory | Payload | KiB | Source |
+| --- | ---: | ---: | --- |
+| Text plane: text RAM, 80 × 30 cells of 2 bytes | 4,800 bytes | 4.7 | [Text plane](#text-plane-and-interrupts) |
+| Font RAM, 256 glyphs of 16 rows | 4,096 bytes | 4.0 | [Text plane](#text-plane-and-interrupts) |
+| Palettes: working and display scene palettes and the raster palette, whose entries 0–15 the text plane and glyph plane use | 3,072 bytes | 3.0 | [Graphics](#graphics) |
+| Copper list banks, four of 8 KiB | 32,768 bytes | 32.0 | [Copper and Blitter](#copper-and-blitter) |
+| Glyph map, 128 × 96 cells of 32 bits | 49,152 bytes | 48.0 | [Peripherals v10](../spec/devices/mmio-v10.md) |
+| Glyph RAM | 32,768 bytes | 32.0 | [Peripherals v10](../spec/devices/mmio-v10.md) |
+| Region table, 16 regions of 4 words, working and display copies | 512 bytes | 0.5 | [Peripherals v11](../spec/devices/mmio-v11.md#raster-regions) |
+| CPU control store, 4,096 × 64 bits | 32,768 bytes | 32.0 | [First target](#first-target) |
+| Sprite table and its latch | 16,384 bytes | 16.0 | [Graphics](#graphics) |
+| Scene line buffers, two of 1,024 entries, if an entry is 16 bits of index and priority | about 4,096 bytes | 4.0 | [Graphics](#graphics) |
+| Sequencer stage bank, 328 words (registers or block RAM, not yet chosen) | 1,312 bytes | 1.3 | [Sequencer and shared bus](#sequencer-and-shared-bus) |
+| PCM ingress FIFO, 256 × 32 bits | 1,024 bytes | 1.0 | [Sequencer and shared bus](#sequencer-and-shared-bus) |
+| Disk sector buffer | 512 bytes | 0.5 | [Sequencer and shared bus](#sequencer-and-shared-bus) |
+| **Total** | **183,264 bytes** | **179.0** | About 26 % of 696 KiB, or 32 % of the 553 KiB byte-wide ceiling |
+
+The seven memories ADR 0028 §A8 names (text plane and font, palettes, Copper banks, glyph map and glyph RAM, region table) come to 127,168 bytes, 124.2 KiB. The scene tile cache is not sized yet and is left out. The CPU's scratchpads, dispatch memory, micro-return stack and data stack buffer are LUT RAM ([First target](#first-target)) and are not counted here.
+
 ## Other hardware models
 
 Use SystemC for a clocked reference integration model if it adds value during bus or peripheral work. Compare transitions at edges and keep combinational settle separate from retirement. Try HLS on a bounded component such as BYTE before considering control logic. Evaluate generated latency, area, reset behavior and I/O timing against the handwritten design. C remains the portable reference. [Accellera SystemC synthesis](https://www.accellera.org/activities/working-groups/systemc-synthesis)

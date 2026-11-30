@@ -231,6 +231,457 @@ Host-only counters of the edges the CPU leaves the main bus free (ABI v18, rulin
 
 The run column for the duel and panel comes from `make bench-bus-idle`, which traces 30 more frames of each edge by edge. The other block-bench rows are unchanged by this branch.
 
+## 2026-11-29: GUI G1, after Task 1 (branch gui-g1)
+
+`ConResize`, `ConCursor`, `DiskFree` and the console events of kernel ABI v6. The console's write paths are unchanged. `ConPush` and the FIFO's delivery share a new enqueue routine. Each bench was run on its own.
+
+**Console** (`make bench-console`), clocks per operation, before (a8cf7af) then after. Two runs after gave identical figures.
+
+| Operation | Before | After | Masked max before | Masked max after |
+| --- | ---: | ---: | ---: | ---: |
+| `cons32_putc`, no scroll | 653 | 659 | 1,545 | 2,278 |
+| `cons32_puts` of 40 chars | 9,433 | 9,642 | 7,797 | 7,964 |
+| Scroll (newline at bottom) | 64,375 | 64,420 | 5,619 | 5,636 |
+| `Print` line, scrolls | 85,623 | 85,858 | 7,760 | 7,927 |
+| `ConPutAt` | 934 | 933 | 1,554 | 1,553 |
+| `ConClear` | 66,481 | 66,646 | 7,600 | 7,600 |
+
+Everything is within 2.3 %. No source on these paths changed, so the drift is most likely code layout in the larger kernel image. The `cons32_putc` masked maximum rose by 733 clocks, which is still short of the 7,964-clock masked span of `cons32_puts`. Its cause was not investigated. No bench resizes a console yet. A resize's longest masked span is its swap, which recopies at most 64 rows of 128 cells when the console was written during the copy.
+
+**Emulator** (`make test-emulator-performance`), two runs each on the same host session: before (a8cf7af) duel 36.53 and 36.14 MHz, panel 37.30 and 36.97 MHz; after duel 36.70 and 36.19 MHz, panel 37.30 and 37.26 MHz. These are the same within spread. The host ran about 7 % slower than in the bus-idle entry for both builds.
+
+## 2026-11-29: GUI G1, Task 1 fix round 1 (branch gui-g1)
+
+The resize no longer copies in bulk with interrupts off. Its passes over the rows retry, its writers pause after 4 of them, and the input's queue moves 32 words at a time. `ConCells` detects a resize by a resize counter, and `vcon_row` stays inside the grid for any row. `ConClear` restarts after a resize and homes the cursor in a step of its own. `bench-console` gains two resize phases, 20 resizes each between 128 × 64 and 80 × 30. It also gains a `masked at` column: the NPC 3,000 clocks into the phase's longest masked span, or 0 for a shorter one. These are measurements only, and nothing asserts them. The bench was run on its own.
+
+| Operation | Clocks/op, a8cf7af | Clocks/op, now | Masked max | Longest span is in |
+| --- | ---: | ---: | ---: | --- |
+| `cons32_putc`, no scroll | 653 | 674 | 1,560 | — |
+| `cons32_puts` of 40 chars | 9,433 | 9,434 | 7,887 | `vcon_write` |
+| Scroll (newline at bottom) | 64,375 | 67,447 | 5,802 | the repaint |
+| `Print` line, scrolls | 85,623 | 88,427 | 7,848 | `vcon_write` |
+| `ConPutAt` | 934 | 961 | 1,568 | — |
+| `ConClear` | 66,481 | 68,553 | 7,817 | `clear_row` |
+| `ConResize`, quiet console | — | 220,847 | 12,401 | `next_page`, the pool scan of `PagesAlloc` |
+| `ConResize`, printer running | — | 480,151 | 11,383 | `next_page`, the pool scan of `PagesAlloc` |
+
+- **The resize's own spans.** The longest span in both resize phases is the pool allocator's scan for the new run. `ConCreate` makes the same `PagesAlloc` call with interrupts off. A one-off run excluded spans sampled inside the pool routines. The resize's own longest span was then 4,320 clocks quiet and 5,163 with the printer, both in `memcpy` of a row or a queue chunk. The printer phase's clocks per operation include the printer's own time.
+- **The write paths.**
+  - `cons32_putc` and `ConPutAt` gain about 21–27 clocks a call for the writers' pause check (`vcon_write_target`).
+  - Scroll and `Print` are 3–5 % slower. The safe `vcon_row` measured about 730 clocks a scroll in its first form. The committed form keeps the in-range path to its one test.
+  - The idle phase is a spin loop whose code did not change, yet it is 2.5 % slower: 848,450 clocks against 827,363. Layout of the larger image accounts for at least that much.
+- **The `ConClear` span is back under the limit:** 7,817 clocks, where the first form of the restart had 8,523.
+
+## 2026-11-29: GUI G1, Task 1 fix round 2 (branch gui-g1)
+
+The resize gives up with -6 after 8 failed passes. The input events posted during a resize are copied 32 words per lock before each try at the swap, and the swap takes at most 32 of them. The ConClear loop is split into a step function. `bench-console` gains a third resize phase: 128 × 64 to 128 × 63 and back with the printer running, the longest pass over the widest rows. The bench was run on its own.
+
+| Operation | Clocks/op | Masked max | Longest span is in |
+| --- | ---: | ---: | --- |
+| `cons32_putc`, no scroll | 678 | 1,561 | — |
+| `cons32_puts` of 40 chars | 9,433 | 7,888 | `vcon_write` |
+| Scroll (newline at bottom) | 64,604 | 5,639 | the repaint |
+| `Print` line, scrolls | 85,863 | 7,849 | `vcon_write` |
+| `ConPutAt` | 959 | 1,569 | — |
+| `ConClear` | 69,823 | 7,824 | `clear_row` |
+| `ConResize`, quiet console | 224,277 | 12,524 | `next_page`, `PagesAlloc`'s pool scan |
+| `ConResize`, printer running | 480,134 | 11,383 | `next_page`, `PagesAlloc`'s pool scan |
+| `ConResize` 128 × 64 ↔ 128 × 63, printer | 1,767,487 | 16,754 | `next_page`, `PagesAlloc`'s pool scan |
+
+- **The resize's own spans.** A one-off run excluded spans sampled in the pool routines (`pool_take_high` through `take`). The resize's own longest span was then:
+  - 4,365 clocks quiet;
+  - 5,160 with the printer;
+  - 6,721 for the 128-column rows.
+
+  All three are in `memcpy`, and the last is one 256-byte row under one lock. The pool scan belongs to Task 8 under ruling G1-R3.
+- **The write paths.**
+  - Scroll and `Print` are back within 0.4 % of a8cf7af: 64,604 against 64,375, and 85,863 against 85,623. The idle spin is back at 827,314 clocks.
+  - This confirms that the earlier 3–5 % was image layout.
+  - `cons32_putc` is 678 clocks against 653, for the writers' pause check.
+
+## 2026-11-29: GUI G1, after Task 2 (branch gui-g1)
+
+The console record of kernel ABI v6 and the MCP console tools. The write paths are unchanged. The timer tick gains `con_record_tick`: a check of the host's request slot, and a compare of up to 8 live consoles' change counters with their record entries, copying the cursor, ring top and counter of at most one that moved. Each bench was run on its own. "No tick work" is the same tree with the `con_record_tick` call removed, which keeps the image layout close.
+
+| Operation | Clocks/op, c84e592 | Clocks/op, now | Masked max, c84e592 | Masked max, no tick work | Masked max, now |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Idle (handlers only) | 827,314 | 850,748 | — | 1,140 | 1,674 |
+| `cons32_putc`, no scroll | 678 | 676 | 1,561 | 1,561 | 2,094 |
+| `cons32_puts` of 40 chars | 9,433 | 9,480 | 7,888 | 7,181 | 8,346 |
+| Scroll (newline at bottom) | 64,604 | 67,655 | 5,639 | 5,715 | 6,321 |
+| `Print` line, scrolls | 85,863 | 88,707 | 7,849 | 7,776 | 8,378 |
+| `ConPutAt` | 959 | 964 | 1,569 | 1,569 | 2,102 |
+| `ConClear` | 69,823 | 69,727 | 7,824 | 7,786 | 8,326 |
+| `ConResize`, quiet console | 224,277 | 223,090 | 12,524 | 11,339 | 12,992 |
+| `ConResize`, printer running | 480,134 | 479,944 | 11,383 | 11,339 | 11,345 |
+| `ConResize` 128 × 64 ↔ 128 × 63, printer | 1,767,487 | 1,767,488 | 16,754 | 13,857 | 17,079 |
+
+- **The tick's cost.** The handler alone (the idle phase) rose from 1,140 to 1,674 masked clocks, about 530 a tick with nothing to copy. With a copy it is about 1,150, which shows in the masked spans that a tick ends: `cons32_puts`, `Print` and `ConClear` are now 8,326–8,378, just past the 8,295 of the block-operations baseline. The first form, which copied every field of each entry and scanned a bitmap, cost about 1,500. The scroll and `Print` clocks per operation moved by 2–5 % in both directions across the builds of this task, which is the image-layout drift seen in Task 1.
+- **Emulator** (`make test-emulator-performance`), two runs: duel 37.42 and 36.36 MHz, panel 35.19 and 37.87 MHz. These are within the host's spread of the Task 1 figures (36.1–37.3 MHz).
+
+## 2026-11-29: GUI G1, Task 2 fix round 1 (branch gui-g1)
+
+Ruling G1-R5: the timer tick no longer copies record entries. An entry gives the addresses of its console's top, cursor and change counter, and the tick only compares the request slot's sequence with done. The bench was run on its own.
+
+| Operation | Clocks/op | Masked max, no tick work | Masked max, first form | Masked max, now |
+| --- | ---: | ---: | ---: | ---: |
+| Idle (handlers only) | 849,431 | 1,140 | 1,674 | 1,219 |
+| `cons32_putc`, no scroll | 675 | 1,561 | 2,094 | 1,639 |
+| `cons32_puts` of 40 chars | 9,457 | 7,181 | 8,346 | 7,891 |
+| Scroll (newline at bottom) | 67,464 | 5,715 | 6,321 | 5,793 |
+| `Print` line, scrolls | 88,462 | 7,776 | 8,378 | 7,850 |
+| `ConPutAt` | 961 | 1,569 | 2,102 | 1,647 |
+| `ConClear` | 69,718 | 7,786 | 8,326 | 7,871 |
+| `ConResize`, quiet console | 222,354 | 11,339 | 12,992 | 12,564 |
+| `ConResize`, printer running | 480,011 | 11,339 | 11,345 | 11,879 |
+| `ConResize` 128 × 64 ↔ 128 × 63, printer | 1,767,439 | 13,857 | 17,079 | 13,937 |
+
+The tick's part is now about 80 clocks. The spans that end in a tick are back under 8,295: 7,850–7,891. The resize spans over that are `PagesAlloc`'s pool scan (ruling G1-R3, Task 8).
+
+**Emulator** (`make test-emulator-performance`), two runs: duel 37.29 and 36.71 MHz, panel 38.02 and 37.40 MHz, within the host's spread.
+
+## 2026-11-29: GUI G1, Task 2 fix round 2 (branch gui-g1)
+
+The resize swap and the free open the record entry before their first field write. The request slot carries the console's serial, and the tick pushes at most 4 of a request's events. The bench was run on its own: idle 1,221 masked, `cons32_puts` 6,675, `Print` 7,857, `ConClear` 7,867, and `ConResize` 12,558, 11,337 and 13,936 (the `PagesAlloc` scan, G1-R3). Clocks per operation: putc 677, puts 9,452, scroll 67,529, Print 88,529, ConPutAt 963, ConClear 69,459.
+
+**A tick that carries a request** was measured once, by a temporary change to `console_bench.c` that was not committed. The `Print` phase kept a 16-event request pending for a console whose task reads every event, so every tick pushed and woke it.
+
+| Pushes a tick | `Print` masked max |
+| ---: | ---: |
+| 0 (no request) | 7,857 |
+| 16 (the first form) | 22,422 |
+| 4 (now) | 13,042 |
+
+Each push with its wake costs about 1,300 clocks with interrupts off. This happens only while the host sends through `console_send`, and a request of 16 now takes 4 ticks.
+
+## 2026-11-29: GUI G1, after Task 3 (branch gui-g1)
+
+Pixel consoles, damage and `PaletteSet`. The console write paths are unchanged. `ConCreate` now goes through `vcon_create`, shared with `ConCreatePixels`, and `ConFree` marks the holders of a pixel console's surface in the task loop it already makes. `bench-console` gains phase 11: a 1024 × 768 pixel console made and freed, 4 times. The bench was run on its own, before (981340e) and after.
+
+| Operation | Clocks/op, 981340e | Clocks/op, now | Masked max, 981340e | Masked max, now | Longest span is in |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Idle (handlers only) | 848,952 | 827,679 | 1,221 | 1,214 | — |
+| `cons32_putc`, no scroll | 677 | 684 | 1,642 | 1,640 | — |
+| `cons32_puts` of 40 chars | 9,452 | 9,668 | 6,675 | 8,055 | `vcon_write` |
+| Scroll (newline at bottom) | 67,529 | 64,645 | 5,796 | 5,727 | the repaint |
+| `Print` line, scrolls | 88,529 | 85,834 | 7,857 | 8,089 | `vcon_write` |
+| `ConPutAt` | 963 | 960 | 1,650 | 1,643 | — |
+| `ConClear` | 69,459 | 69,799 | 7,867 | 7,970 | `clear_row` |
+| `ConResize`, quiet console | 222,664 | 223,665 | 12,558 | 12,383 | `next_page`, `PagesAlloc`'s pool scan |
+| `ConResize`, printer running | 480,094 | 479,902 | 11,337 | 11,291 | `next_page` |
+| `ConResize` 128 × 64 ↔ 128 × 63, printer | 1,767,346 | 1,767,539 | 13,936 | 15,098 | `next_page` |
+| `ConCreatePixels` 1024 × 768 and `ConFree` | — | 11,782,325 | — | 16,654 | `vcon_free`'s task loop |
+
+- **The write paths.** No source on them changed. Scroll and `Print` moved 3–4 % down, the idle spin 2.5 % down and `cons32_puts` 2.3 % up: the image-layout drift seen in Tasks 1 and 2. The `cons32_puts` and `Print` masked maxima are spans that a tick ends inside `vcon_write`. They were 7,887 and 7,848 in a build of this task with a different layout, so their 8,055 and 8,089 are layout too, and both stay under 8,295.
+- **Making a 1024 × 768 pixel console** costs about 11.8 million clocks, 0.74 s at 16 MHz, almost all of it zeroing the 768 KiB surface with the kernel's scalar `memset`, about 13 clocks a byte. A 320 × 240 pane is about 1.1 million, 70 ms. The zeroing runs 256 bytes per lock. Measured alone, by a temporary phase write around the zeroing that was not committed, its longest masked span was 4,909 clocks with 256-byte steps, 7,917 with 512 and 13,933 with 1,024. A word-wise or block-operation zero would cut the time by 4× or more, like the block path the kernel's `string.c` still lacks.
+- **The spans over 8,295 in phase 11.**
+  - `ConCreatePixels` takes its grid's run and its surface's run in two lock spans, each `PagesAlloc`'s pool scan: 13,147 at most, measured alone, in `next_page` (ruling G1-R3, Task 8).
+  - `ConFree` of the pixel console is 16,654. `ConFree` of an 80 × 30 text console, measured the same way, is 12,562 in the same loop: the free's pass over the 64 tasks, which predates this task. The pixel free adds about 4,000, not isolated further; the likely part is `PagesFree` of the 192-page surface, which checks and marks it a word at a time with two helper calls a word. A first form that marked the surface's holders in a second pass over the tasks cost 22,438. Both spans belong with Task 8's console-path spans.
+- **Boot.** Boot to the bench's first phase went from 32,154,895 to 33,624,042 clocks, 4.6 % more. The kernel object grew by about 6 KB, to 108,380 bytes for `kernel.o`, and the boot stage costs about 300 clocks per byte of object over the whole boot. The timing tests' boot bound of 8,192 runs of 4,096 clocks, 33.5 million, no longer covered the timing kernel's boot. `tests/timing/kernel_test.odin` now allows 16,384 runs. It is a bound for a hung boot, not a timing check.
+- **Emulator** (`make test-emulator-performance`), two runs: duel 34.03 and 32.19 MHz, panel 34.60 and 34.10 MHz. These are below the Task 2 figures (36.4–38.0 MHz), but the host was not quiet. Other sessions' `cons32-mcp` processes held five cores at 100 %, with a load average near 8. The emulator's code did not change in this task.
+
+## 2026-11-29: GUI G1, after Task 4 (branch gui-g1)
+
+The LIBGFX pane backend ([libgfx v2](../../spec/abi/libgfx-v2.md)). It adds CPU drawing into a pixel console's surface. No host or emulator code changed, and the kernel's only change is that `ConSurface`, `ConDamage` and `ConDamageTake` take id 0 for the caller's own console, one compare.
+
+**Pane drawing, guest edges** (`TimeEdges` around each call, from a thread on a 320 × 240 pixel console, one run with a scratch program that is not committed; interrupts on, so ticks are included):
+
+| Call | Edges | Per pixel |
+| --- | ---: | ---: |
+| `gfx_fill` 320 × 240, replace (one `FILLR`) | 121,753 | 1.6 |
+| `gfx_fill` 320 × 240, XOR (read-modify-write, `gfx_span_logic`) | 2,774,407 | 36 |
+| `gfx_blit` of a 320 × 240 heap bitmap (one `MOVER`) | 184,766 | 2.4 |
+| `gfx_blit_key` of the same (one `MOVEK`) | 748,600 | 9.7 |
+| `gfx_line` (0, 0) to (319, 239) | 181,299 | 567 a point |
+| `gfx_rect` outline 320 × 240 | 129,948 | — |
+| `gfx_text` of 40 glyphs, opaque | 458,355 | 11,459 a glyph |
+| `gfx_pixel` | 2,773 | — |
+| `gfx_present` (one `ConDamage`) | 2,554 | — |
+
+- A full replace fill or copy of a 320 × 240 pane takes 122,000 to 185,000 edges, under 0.7 of a frame of 266,666. The GUI's own copy of the presented pane to the screen (ADR 0028 A7) is not in this task.
+- **Text is the slow path.** A glyph costs about 11,500 edges, written a pixel at a time with `gfx_plot` from Font RAM rows, so an 80-glyph line is about 3.4 frames. A version that stored bytes directly in replace was slower (499,598 for the 40 glyphs), so the per-pixel loop's compiled code, not the logic check, is the cost. A faster form would expand each glyph row once into a word pair and store it with masks.
+- **Logic modes on the CPU** are about 22 times the replace fill. `gfx_span_logic`, shared with direct sessions, calls `gfx_logic` for every word.
+
+**Video** (`make bench-video`), host nanoseconds, two runs: `compose_ns` 753,959 and 754,375, `copper_compose_ns` 777,083 and 772,729, `render_ns` 3,041,208 and 3,039,875, `blit_ns` 215,437 and 214,750 for 1,579,040 edges, `glyph_off_compose_ns` 754,062, `glyph_on_compose_ns` 1,290,770, regions 755,521 identity and 800,166 remapped. The expand, line and icon cases are unchanged in edges. All within spread of Task 3; no video code changed.
+
+**Emulator** (`make test-emulator-performance`), two runs on a host with a load average near 3.5: duel 39.34 and 39.35 MHz, panel 38.67 and 39.01 MHz.
+
+## 2026-11-29: GUI G1, Task 4 fix round 1 (branch gui-g1)
+
+Pane text, scrolls and CPU logic modes after the Task 4 review. The same scratch program as above, on a 320 × 240 pane, `TimeEdges` around each call, one run; an empty `gfx_text` call costs 1,745 edges, which the per-glyph figures leave out.
+
+| Case | Before (5fe2560) | Now |
+| --- | ---: | ---: |
+| 40 opaque glyphs, colours already in an atlas | 458,355 (11,459 a glyph) | 60,639 (1,472 a glyph) |
+| 1 and 8 opaque glyphs | — | 5,103 and 16,244 (1,592 a glyph between them) |
+| 40 opaque glyphs, first use of the colours (atlas expansion included) | — | 150,724 |
+| 40 transparent glyphs, atlas warm (`MOVEK`) | — | 88,203 (2,161 a glyph) |
+| 39 opaque glyphs at an odd column (`MOVER` on its byte path) | — | 91,991 (2,314 a glyph) |
+| 40 opaque glyphs in XOR (word masks) | — | 326,570 (8,120 a glyph) |
+| Scroll up 16 rows, 320 × 224 | pixel loop | 185,513 |
+| Scroll down 16 rows, 320 × 224 | pixel loop | 183,787 |
+| Scroll right 8 columns, 312 × 240 | pixel loop | 320,872 |
+| `gfx_fill` 320 × 240 in XOR | 2,774,407 (36 a pixel) | 674,664 (8.8 a pixel) |
+| Plain `MOVER` copy of 320 × 240, for scale | 184,766 | 184,408 |
+
+- **Text.** The review's design was a 16-entry nibble table writing two masked words a row. Measured, it gave 3,272 edges a glyph with a Font RAM copy in the heap and 3,330 with a 512-entry table and a pointer loop: the compiled loop costs about 45 edges for each simple statement, about 200 a glyph row. A replace glyph is now one `MOVER` (opaque) or `MOVEK` (transparent) of its clipped part from a heap atlas of 32 KiB per colour pair, two pairs kept as v1's scratch atlases are, which meets the 1,500-edge target. The nibble path remains for logic modes and for a heap without room for an atlas.
+- **Scrolls** are now bands of `|dy|` rows, one `MOVER` each, and cost what a plain copy does. A horizontal scroll is columns of `|dx|`, one `MOVER` each over all rows: 39 operations of 8 bytes a row here.
+- **CPU logic modes** choose the mode once per span and unroll the word loop eight times: 8.8 edges a pixel, from 36. The review's target of 4 is not met; each `pixels[i] ^= word` is about 35 edges in compiled code, and no native operation combines a word with memory. Direct sessions share this code.
+
+**Video** (`make bench-video`), host nanoseconds: `compose_ns` 744,875, `copper_compose_ns` 777,938, `render_ns` about 3.04 M, `blit_ns` 215,708 for 1,579,040 edges, `glyph_off_compose_ns` 753,896, `glyph_on_compose_ns` 1,287,708, regions 753,229 identity and 785,937 remapped; expand, line and icon edges unchanged. All within spread; no video code changed.
+
+**Emulator** (`make test-emulator-performance`): panel 37.94 and 39.57 MHz. The duel workload's check fails: it published 57 scenes in 120 vblanks, and the check wants more than 60 (61 at 5fe2560). A hardware-session text call is within 0.5 % of 5fe2560 (435,886 against 433,973 edges for 40 transparent glyphs on a buffered 640 page, and the fills are equal), and 5fe2560 with only this round's `logic.c`, which the duel never runs, already publishes 59. The count sits on a cliff that code layout moves; see the fix report.
+
+## 2026-11-30: GUI G1, Task 4 duel scenes (ruling G1-R12, branch gui-g1)
+
+The duel's count fell from 61 scenes to 57 in `test-emulator-performance`'s window, which starts at vblank 360 and is 120 vblanks long. The cause is that the program loads more slowly. Its frames are not slower.
+
+- **When the first scene appears.** Counting published scenes vblank by vblank from boot, 5fe2560 publishes its first scene at vblank 405 and fdeee99 at vblank 412. After that, both add one scene a vblank, with the same pauses.
+- **Where the window starts.** Windows that start later give equal counts: from vblank 600 both give 64, and over 1,200 vblanks both give 1,019. From vblank 900 both give 94, and over 1,200 vblanks both give 1,135. A window that starts at 340–380 lands on the start ramp: 5fe2560 gives 56 to 81 scenes and fdeee99 49 to 74, about 7 vblanks behind.
+- **The sampled profile from boot to vblank 412.** Every 97 edges, with the main branch's MCP and each address mapped to `kernel.o` and the DUEL ELF symbols, gives 15,907 more kernel samples (+3.0 %), about 1.54 M edges:
+  - `elf_text_decode` +5,357;
+  - `short_operand` +2,425;
+  - `elf_text_scan` +2,211;
+  - `has_operand` +1,917;
+  - `memcpy` +1,518;
+  - `elf_text_transfer` +1,193;
+  - `bit` +1,087.
+
+  All of it is the kernel's program loader decoding the program's native text. The DUEL's `.text` grew by 3,972 bytes (95,716 to 99,688), at about 390 load edges a byte.
+- **A no-op check.** 5fe2560 with 5,400 bytes of never-called functions added to LIBGFX, in a file linked last so that no other code moves, also falls from 61 to 56.
+- **Frame cost.**
+  - In the measured window the duel's own code takes 217,335 samples against 219,222. The rest is the wait for the next scene: `gfx_scene_poll` falls by 10,497 and unplaced wait samples rise by 16,907.
+  - A hardware-session `gfx_text` of 40 transparent glyphs on a buffered 640 page costs 433,971 edges on 5fe2560. It cost 437,400 on fdeee99, where each text step checked the job kind once more, and costs 434,688 now (+0.17 %). The step is now a function pointer that each session sets when it opens.
+  - Fills are equal: 20,926 against 20,926.
+- **Size.**
+  - The logic-mode word loop now unrolls XOR four times, and AND and OR keep a plain loop: `logic.o` is 588 bytes, from 1,392.
+  - The DUEL's text is now +3,168 bytes over 5fe2560, and the duel gives 56 scenes in the old window.
+  - An XOR fill of 320 × 240 is now 783,206 edges (10.2 a pixel; 8.8 with the eight-way unroll of fix round 1).
+- **The check.** `tools/emulatorbench` now checks only that the duel keeps publishing, at least 10 scenes in the window, and still prints the count.
+
+## 2026-11-30: GUI G1, after Task 5 (branch gui-g1)
+
+Screen lending, the hold key and `GraphicsResume` (ADR 0028 §3 and A3). Every bench was run on its own, after (this task) and before (abd5288, the merge of main, in a worktree). The console and emulator figures are emulated clocks, except MHz.
+
+**Lending** (`make bench-lend`, new), emulated edges, measured and never checked:
+
+| Case | Save (key to held event) | `GraphicsResume` |
+| --- | ---: | ---: |
+| Buffered borrower, both private 1024 × 768 pages, 2.2 MiB | 7,311,946 and 7,311,453 (0.46 s) | 7,328,831 and 7,328,872 (0.46 s) |
+| Direct-mode borrower, one page, 1.4 MiB | 4,779,836 (0.30 s) | 4,672,064 (0.29 s) |
+
+Against ADR 0028 A3's estimate of about 6.3 M edges for 2.4 MiB, the buffered save is about 15 % slower: it also waits for the Blitter, a vertical blank, the buffered mode's activation and two flips, about 4 frames.
+
+**Console** (`make bench-console`), clocks per operation, before then after:
+
+| Operation | Before | After | Masked max before | after |
+| --- | ---: | ---: | ---: | ---: |
+| idle (handlers only) | 831,544 | 853,003 | 1,878 | 1,887 |
+| `cons32_putc`, no scroll | 749 | 749 | 2,336 | 2,354 |
+| `cons32_puts` of 40 chars | 9,613 | 9,823 | 8,604 | 8,774 |
+| scroll (newline at bottom) | 41,530 | 41,498 | 5,654 | 5,658 |
+| Print line, scrolls | 62,672 | 63,098 | 8,561 | 8,731 |
+| `ConPutAt` | 985 | 984 | 2,327 | 2,334 |
+| `ConClear` | 70,919 | 71,111 | 8,623 | 8,662 |
+| `ConResize`, quiet console | 225,718 | 226,613 | 13,950 | 13,900 |
+| `ConResize`, printer running | 479,997 | 480,007 | 12,072 | 12,013 |
+| `ConResize` 128x64/63, printer | 1,767,550 | 1,863,838 | 17,875 | 15,319 |
+| `ConCreatePixels` 1024x768+free | 11,866,044 | 12,243,761 | 16,864 | 16,019 |
+
+Boot to the first phase is 44,314,200 clocks against 41,858,008: the kernel ELF grew by 9,684 bytes (137,440 to 147,124), about 254 boot edges a byte. No console write path changed; the only scheduler change on these paths is one compare in `sched_ready`. The phases differ by −0.1 % to +5.4 % and the masked spans by −2,556 to +170 clocks, in both directions, which points to code layout and phase alignment rather than work; it was not profiled. The 8,561–8,623-clock `puts`, `Print` and `ConClear` spans are G1-R16's, for Task 8.
+
+**Emulator** (`make test-emulator-performance`): duel 52.52 MHz (50.74 before), panel 49.84 MHz (49.13). The duel publishes 38 scenes in its window against 47: the larger kernel boots about 2.46 M clocks, 9.2 vblanks, later, so the window starts earlier in the duel's start ramp (as G1-R12 found for program size). The check is behavioural since G1-R12 and passes.
+
+## 2026-11-30: GUI G1, Task 5 fix round 1 (branch gui-g1)
+
+The review's fixes: guards on the borrow and the resume, the hold key readying a `HOLD` task that `GraphicsLend` made, each copy step and each pool take under its own lock, and lost words reported. Each bench was run on its own.
+
+**`make bench-console`** gains two phases: the hold key pushed through the input routing, as the interrupt does, and the save of a one-page borrower that follows.
+
+| Phase | Clocks | Masked max | Masked in |
+| --- | ---: | ---: | --- |
+| hold key, making HOLD in the key (first version) | 26,774 | 26,686 | `task_owner_of`, in `task_prepare` |
+| hold key, readying HOLD (now) | 7,809 | 7,717 | `memset` of the hold record |
+| hold save, all pool takes in one lock (first version) | 5,092,362 | 127,107 | `next_page`, 11 pool scans |
+| hold save, a lock per take, the group walk in two task-table passes | — | 31,608 | `in_group` |
+| hold save (now: one fs-owner check, the borrower alone without a walk) | 4,953,534 | 15,888 | `next_page`, one pool scan (G1-R3) |
+
+The other phases move by −2.6 % (idle, 853,005 to 831,116) to +0.4 % against the Task 5 run, in both directions, with no change to their paths; `puts`, `Print` and `ConClear` spans are 8,621, 8,651 and 8,677 (G1-R16, for Task 8).
+
+**`make bench-lend`**, emulated edges, measured and never checked: buffered save 7,654,873 and restore 7,705,514 (0.48 s each); direct save 4,955,598 and restore 4,880,134 (0.31 s each). The lock per 512-word step adds about 5 % against the first version.
+
+**`make test-emulator-performance`**: duel 52.06 MHz, panel 49.79 MHz; the duel publishes 36 scenes in its window (38 after Task 5, 47 before it), as the kernel grew again and boots later (44,822,727 clocks to the first console phase).
+
+## 2026-11-30: GUI G1, Task 5 fix round 2 (branch gui-g1)
+
+The re-review's fixes: `HOLD` is readied only while it is parked, the hold's tasks are held and let go four task-table entries at a step, a hold that ends frees its runs a step at a time, the copy step is 256 words, and the hold key no longer clears the hold record. Each bench was run on its own. Before is fix round 1 (feb4c2b).
+
+**`make bench-console`** gains six lending phases (`tests/kernel/console_bench_hold.c`). The bench kernel loads no programs, and each of its tasks owns itself, so the borrower of the one-page phases already is a program apart from the lender's and its hold walks the whole task table; the 8-thread phases add a borrower with seven threads, half of them sleeping.
+
+| Phase | Clocks | Masked max | Masked in |
+| --- | ---: | ---: | --- |
+| hold key, before | 7,809 | 7,717 | `memset` of the hold record |
+| hold key, now | 4,906 | 4,813 | the input routing |
+| `GraphicsLend(1)`, which makes HOLD (new phase) | 20,394 | 20,220 | `task_owner_of`, in `task_prepare` |
+| hold save, 1 page, before | 4,953,534 | 15,888 | a `PagesAlloc` scan (G1-R3) |
+| hold save, 1 page, now | 5,435,869 | 13,460 to 16,377 | a `PagesAlloc` scan (G1-R3) |
+| hold save, 8-thread program (new) | 5,521,456 | 14,890 to 15,879 | a `PagesAlloc` scan (G1-R3) |
+| `GraphicsResume`, 1 page (new) | 5,145,778 | 5,006 | a copy step |
+| `GraphicsResume`, 8 threads (new) | 5,309,205 | 5,006 | a copy step |
+| `TaskKill` of the held 8-thread borrower (new) | 65,716 | 65,522 | task end, with the hold's drop |
+| `TaskKill` of a task that is not held (new) | 36,784 | 36,588 | task end |
+
+The spans under the pool scan, from a run of the bench tool that printed every span over 2,500 clocks in the lending phases (not kept in the tool):
+
+| Span | Before | Now |
+| --- | ---: | ---: |
+| The hold's walk of the task table, one lock | 10,518 | — |
+| A step of that walk, four entries, with up to four tasks to hold | — | 2,750 to 5,037 |
+| A copy step of the save | 5,1xx as a rule, 6,509 to 9,986 with an interrupt served at its end (512 words) | 3,077 as a rule, 3,591 to 5,996 (256 words) |
+| A copy step of the restore | not measured | 3,109 as a rule, 3,623 to 5,006 |
+| The end of `GraphicsResume`: registers, owner, the hold's drop | 32,015 (one lock; round 1's code under the new phase) | 3,495; then steps of at most 4,796 |
+
+A copy step that ends with an interrupt pending is measured together with that interrupt's handler, since interrupts never read as on in between: that adds about 2,900 clocks and once added 3,915. With 512 words such steps reached 9,986 clocks, over the 8,295-clock limit, and with 384 words 8,452; 256 words keeps the worst measured at 5,996.
+
+What is left over the limit in lending is not this task's code alone: the pool scan of `PagesAlloc` (G1-R3), `task_prepare` under the lock in `GraphicsLend(1)`, as in `TaskSpawn`, and task end, which is 36,588 clocks for any task and 65,522 for a held borrower of eight threads, whose hold is dropped inside it (a 64-entry walk and eleven `PagesFree`). All three are with Task 8.
+
+The other phases, before then now: idle 831,116 and 831,117; `cons32_putc` 750 and 755; `cons32_puts` 9,614 and 9,826 (masked 8,621 and 8,783); scroll 41,535 and 41,556; Print line 62,944 and 62,890 (masked 8,651 and 8,740); `ConPutAt` 986 and 984; `ConClear` 70,755 and 71,069 (masked 8,677 and 8,671); `ConResize` quiet 227,546 and 225,031, with the printer 479,981 and 480,072, 128x64/63 1,799,689 and 1,767,549; `ConCreatePixels` 12,269,373 and 11,845,089. No console path changed; the differences go both ways, as in the rounds before, and were not profiled. Boot to the first phase is 45,494,396 clocks against 44,822,727: the kernel grew again.
+
+**`make bench-lend`**, emulated edges, measured and never checked: buffered save 8,088,235 and restore 8,149,879 (0.51 s each); direct save 5,277,470 and restore 5,214,232 (0.33 s each). That is 5.7 % to 6.8 % more than fix round 1 (7,654,873, 7,705,514, 4,955,598 and 4,880,134): twice as many copy steps, each with its lock.
+
+**`make test-emulator-performance`**: duel 51.87 MHz, panel 49.18 MHz; the duel publishes 34 scenes in its window (36 after fix round 1), as the kernel grew again and boots later.
+
+## 2026-11-30: GUI G1, after Task 6 (branch gui-g1)
+
+Text consoles and the graphics console: Ctrl+Alt+F1 to F9 keep a graphics owner's MODE, RASTER and theme entries, set raster 0 text mode and show a console, and Ctrl+Alt+F12 writes them back. Each bench was run on its own. Before is Task 5's last commit (26d0da8), on the same host.
+
+**`make bench-console`** gains two phases (`tests/kernel/console_bench_switch.c`), run while the bench task owns graphics in raster 1. Like the hold key phase, each pushes Ctrl, Alt, the key and their releases through the input routing under one lock, as one input interrupt that drains them all does.
+
+| Phase | Clocks | Masked max |
+| --- | ---: | ---: |
+| Ctrl+Alt+F1 over graphics (new) | 7,785 | 7,697 |
+| Ctrl+Alt+F12, display back (new) | 5,328 | 5,240 |
+| hold key, before | 4,906 | 4,813 |
+| hold key, now | 5,347 | 5,257 |
+
+A first build of the F1 key measured 9,803 clocks masked. Two changes brought it under the 8,295-clock limit: the 16 theme entries are copied with one MOVEW each way instead of a loop of device-path stores (and so is the text palette's load), about 1,250 clocks, and a console shown again, as F1 over its own owner shows console 1, updates its record entry once instead of twice, about 860. The flagged write of RASTER (`DeviceFaultStrict` around it) costs about 450 of what is left; the six events themselves about 4,700, as in the hold key phase. The hold key phase is 441 clocks longer because Ctrl+Alt+F12 now goes through the graphics console's checks before it holds.
+
+The other phases, before then now: idle 831,117 and 853,001; `cons32_putc` 755 and 763; `cons32_puts` 9,826 and 9,630 (masked 8,783 and 8,621); scroll 41,556 and 41,963; Print line 62,890 and 63,380 (masked 8,740 and 8,650); `ConPutAt` 984 and 1,000; `ConClear` 71,069 and 70,875; `ConResize` quiet 225,031 and 227,592, with the printer 480,072 and 480,093, 128x64/63 1,767,549 and 1,863,871 (masked 15,274 and 18,173, the `PagesAlloc` scan of G1-R3); `ConCreatePixels` 11,845,089 and 12,269,120; the hold saves 5,435,869 and 5,433,715, 5,521,456 and 5,364,066; `GraphicsResume` 5,145,778 and 5,283,984, 5,309,205 and 5,174,597. The print paths gained a subtraction for the bottom-left view in `vcon_aim` and the CURSOR word (`cons32_putc` +1 %, Print line +0.8 %). The 128x64/63 resize moves between about 1.77 M and 1.86 M with the kernel's layout from build to build (Task 5 measured 1,863,838 once); it and `ConCreatePixels` were not profiled. Boot to the first phase is 46,147,964 clocks against 45,494,396: the kernel grew again.
+
+`GraphicsResume, 1 page` now shows a masked span of 8,787 clocks against 5,006 before, at the end of a copy step. With a `vcon_settle()` added before the phase it is 4,995 again, so it is a step that ended as the timer tick painted a row of the repaint that the hold's console show had asked for: a coincidence of where the step falls, which moves with the layout, and a hazard of Task 5's steps that was already there. For Task 8.
+
+**`make test-emulator-performance`**: duel 51.49 MHz, panel 49.37 MHz (51.87 and 49.18 before, host spread); the duel publishes 33 scenes in its window (34 before), as the kernel boots later.
+
+**Run-length budgets.** The test kernel's run grows from about 945 M to about 990 M clocks of its 1,200 M cap. The no-disk boot of `tests/integration/kernel.sh` now ends at about 45.2 M clocks, so its 45 M budget became 50 M.
+
+## 2026-11-30: GUI G1, Task 6 fix round 1 (branch gui-g1)
+
+The review found that the bench measured only the cheap case (the owner's console was console 1 and already shown), and ruling G1-R20 asks the rescue key to end the owner's graphics sequencer jobs first. The key now only ends the jobs; the timer tick enters text mode once they have drained, and the tick after shows the console. Ctrl+Alt+F12 writes the display back in the key, and the next tick shows the owner's console. The bench's switching phases (`tests/kernel/console_bench_switch.c`) now put the owner on a console of its own, as a GUI's is, and add a borrower on a third console. Each phase but the last lasts 40 ms, so its clocks are mostly sleep and its masked maximum covers the ticks that follow the key. Each bench was run on its own; before is 29b8a0d.
+
+| Phase | Masked max, all in the key (first build of this round) | Masked max, in steps (now) |
+| --- | ---: | ---: |
+| Ctrl+Alt+F1, owner on its own console, shown | 10,563 | 5,386 |
+| Ctrl+Alt+F12 back to that console | 7,443 | 5,412 |
+| Ctrl+Alt+F1 while a borrower has the screen | 10,945 | 6,114 |
+| Ctrl+Alt+F12 over that borrower, which readies HOLD (the key alone; the save is phase 13) | 8,778 | 6,359 |
+
+So 29b8a0d's 7,697 held only for a console shown again. With a different console shown, the two record updates and the old console's aim took the key over the 8,295-clock limit.
+
+The other phases, against 29b8a0d: idle 853,001 and 853,393; `cons32_putc` 763 and 763; `cons32_puts` 9,630 and 9,647; Print line 63,380 and 63,130; `ConPutAt` 1,000 and 1,000; `ConClear` 70,875 and 71,086; `ConResize` 128x64/63 1,863,871 and 1,767,378 (the layout-dependent value again); `ConCreatePixels` 12,269,120 and 11,869,010; the hold key 5,347 and 5,531 (masked 5,257 and 5,441); `GraphicsResume, 1 page` masked 8,787 and 5,060, the step-and-tick coincidence of the last entry gone with this layout. The idle phase's +2.6 % in the last entry (831,117 to 853,001) is the same kind of build-to-build move: it runs the handlers only, none of which this task changed, and was not profiled.
+
+`make bench-lend`, measured: a buffered save of 8,085,141 edges and a restore of 7,876,625 (`make test-lend`'s line).
+
+
+**Fix round 2.** Two more phases: Ctrl+Alt+F2 from one text console to another while text is shown over the owner, and Ctrl+Alt+F1 with no graphics owner (the rescue key of a text-only session, run before the bench takes graphics). The text-to-text key showed its console in the key: 6,849 clocks masked. It now asks the next tick, as the other keys over graphics do: 4,438. The key without an owner still shows at once, as it always did: 6,839. The other switching phases: 5,316, 5,353, 6,080 and 6,306.
+**Run-length budgets.** The test kernel's run is now about 1,028 M of its 1,200 M clock cap (one more test). The boot budget of `tests/integration/kernel/symbols.sh` went from 45 M to 50 M clocks, as `kernel.sh`'s did: the kernel image grew past it.
+
+## 2026-11-30: GUI G1, after Task 7 (branch gui-g1)
+
+The scene lease: `SceneLease`, `SceneReturn` and `SceneLessee`, and LIBGFX's scene session, whose scene calls check the lease with `SceneLessee` inside their spans with interrupts off. Each bench was run on its own. Before is Task 6's last commit (3740f07), built in a worktree on the same host.
+
+**`make bench-console`** gains two phases (`tests/kernel/console_bench_scene.c`), run while the bench task owns graphics:
+
+| Phase | Clocks/op | Masked max |
+| --- | ---: | ---: |
+| SceneLease + SceneReturn, 50 each, with the yields that hand over the turn (new) | 5,159 | 5,254 |
+| TaskKill, a lessee whose end returns the lease (new) | 37,423 | 37,232 |
+| TaskKill, a task not held, before then now | 36,825 and 37,008 | 36,629 and 36,812 |
+
+The lease calls themselves are a few compares and stores under the lock; the 5,254-clock span in their phase was not attributed and is no longer than the idle handlers' worst with a tick (it is under the 8,295-clock limit either way). A lessee's end costs about the same as any task end, whose 36,800-clock span is Task 8's (G1-R3 and the Task 5 carry).
+
+The other phases, before then now: idle 831,415 and 831,440; `cons32_putc` 773 and 767; `cons32_puts` 9,905 and 9,646 (masked 8,856 and 8,686); scroll 42,017 and 41,980; Print line 63,636 and 63,133 (masked 8,813 and 8,643); `ConPutAt` 997 and 998; `ConClear` 71,563 and 71,085; `ConResize` quiet 226,632 and 225,915 (masked 11,960 and 13,925), with the printer 480,011 and 479,998, 128x64/63 1,767,756 and 1,767,486; `ConCreatePixels` 12,251,476 and 11,869,010; the hold key 5,455 and 5,519; the hold saves 5,593,622 and 5,433,549, 5,519,596 and 5,523,931; `GraphicsLend(1)` 20,512 and 19,943; `GraphicsResume` 5,315,321 and 5,316,738 (masked 7,052 and 5,060), 5,316,518 and 5,317,957; the switching keys masked 5,316/5,382, 5,353/5,421, 6,080/6,110, 6,306/6,371, 4,438/4,510 and 6,839/6,932. The quiet resize's masked span moves with the layout, as the 128x64/63 resize's did before (the `PagesAlloc` scan, G1-R3). Boot to the first phase is 47,020,057 clocks against 46,554,607: the kernel grew.
+
+**`make test-emulator-performance`**, two rounds alternating before and now: duel 42.15 and 43.28 MHz before, 41.09 and 42.17 now; panel 40.32 and 42.03 before, 42.43 and 41.64 now (host spread; this session's host ran about 15 % slower than Task 6's). The duel publishes 28 scenes in its window against 32 before. It is load time, not the lease checks: the old DUEL program on the new kernel publishes 30, so the kernel's growth (boot 466 K clocks later) costs about two; and a DUEL built with the hardware session's `SceneLessee` call stubbed out still publishes 28, so the other two come from the LIBGFX code the scene session adds to every program (DUEL grew by about 1 KiB, at about 390 edges a byte of ELF text decode, the G1-R12 finding).
+
+**Run-length budgets.** `make test-scene-lease` runs SCENEPANE three times within a 150 M-clock budget; the test kernel gains three tests, within its 1,200 M cap.
+
+## 2026-11-30: GUI G1, Task 8a (branch gui-g1)
+
+The console's block path (ADR 0028 Amendment 1 §A5) and the kernel's memory calls on it (ruling G1-R8). The presenter copies each repainted row into text RAM with one MOVEW and blanks with FILLW, through `kernel/block.h` and `kernel/vcon_block.c`, and finishes any words a refusal leaves with its loop. `vcon_write` writes a run of characters to the grid only and copies the run to text RAM with one MOVEW before the cursor moves, instead of two device stores a character. A clear and a scroll blank rows with FILLW. The kernel links the C library's profile build of `string.h`, so its `memcpy`, `memmove` and `memset` take MOVEW, MOVEB and FILLW for long RAM ranges, and a pixel surface is zeroed in steps of 1,024 bytes instead of 256. Each bench was run on its own. Before is d8cd36a on the same host.
+
+**`make bench-console`**, before then now:
+
+| Phase | Clocks/op | Masked max |
+| --- | ---: | ---: |
+| `cons32_puts` of 40 characters | 9,646 and 8,820 | 8,686 and 7,707 |
+| Print line, scrolls | 63,133 and 62,231 | 8,643 and 7,664 |
+| `ConClear` | 71,085 and 48,556 | 8,705 and 6,483 |
+| scroll (newline at bottom) | 41,980 and 41,629 | 5,777 and 5,285 |
+| `ConResize`, quiet console | 225,915 and 116,034 | 13,925 and 13,777 |
+| `ConResize`, printer running | 479,998 and 160,072 | 11,973 and 12,489 |
+| `ConResize` 128x64/63, printer | 1,767,486 and 479,914 | 18,130 and 11,933 |
+| `ConCreatePixels` 1024x768 + free | 11,869,010 and 2,030,285 | 15,045 and 17,251 |
+
+The puts, Print and `ConClear` spans (ruling G1-R16) are back under the 8,295-clock limit. Taking the 64 text RAM stores out of a 32-character run saved about 1,700 clocks of the puts span (measured with the stores removed); the run's one MOVEW costs back about 700. A first build that went through `static inline` wrappers and a call per word operation made a scroll 52,312 clocks: the kernel's objects are compiled one at a time, so nothing was inlined. The arch layer's operations are macros now, and each console routine does its own block operation. The scroll row is 41,629, against the 64,305 the brief started from and 41,980 at d8cd36a, which already had a MOVEW per row; what is left is about 950 clocks a row of lock, presenter and call overhead around the row's MOVEW of about 450.
+
+The pixel surface's zero step was measured at 16 KiB (27,983 clocks masked) and 32 KiB (53,071): about 1.53 clocks a byte and about 2,900 of call, lock and tick. A step of 1,024 bytes is so about 4,470 clocks with a tick, within the 5,000 its comment allows. Making and freeing a 1,024 x 768 console now takes 0.13 s instead of 0.74 s. The phase's masked maximum is `vcon_free`'s span (Task 8b), which moves between 15,045 and 17,251 with where the tick falls; it is not the zeroing.
+
+The other phases, before then now: idle 831,440 and 851,441 (handlers only, untouched; the layout moved); `cons32_putc` 767 and 773; `ConPutAt` 998 and 997; the hold key 5,519 and 5,533; the hold saves 5,433,549 and 5,593,529, 5,523,931 and 5,381,262; `GraphicsLend(1)` 19,943 and 17,463; `GraphicsResume` 5,316,738 and 5,076,642, 5,317,957 and 5,135,245 (masked 5,060 both); `TaskKill` held 65,351 and 63,628, not held 37,008 and 36,795, a lessee 37,423 and 37,208; the switching keys masked 5,382/5,372, 5,421/5,411, 6,110/6,100, 6,371/6,361, 4,510/4,500 and 6,932/6,903. Boot to the first phase is 46,803,845 clocks against 47,020,057.
+
+**`make test-emulator-performance`**, after only: duel 44.08 MHz, panel 44.01 MHz (Task 7 measured 41.09–43.28 and 41.64–42.43 on a slower host session). The duel publishes 49 scenes in its window against 28 after Task 7. That is load time, most likely: loading copies sectors and sections with `memcpy`, which now takes MOVEW; it was not profiled.
+
+## 2026-11-30: GUI G1, Task 8b (branch gui-g1)
+
+The remaining spans with interrupts off (ruling G1-R22). The page pool keeps two summary bitmaps, a bit per map word that is all used or all free, so a scan skips 32 words at a time and finds a word's lowest bit in five tests. A task's end, a task's making, `vcon_free` and a hold's drop keep the lock throughout but open a window between their steps (`kernel_window`, spec/abi/kernel-v6.md#interrupt-windows): interrupts are on for one instruction and no task switch happens, and an ending task is marked so a wake in a window is dropped. The walks of the task table, the consoles and a task's runs no longer make a call each, a task's run row is walked only up to its highest slot used, and a task end looks at the orphan slots only while one is kept. Phase 28, a kill that frees an orphan 1,024 x 768 surface, is new; its before was measured at b9c8fe3 with the new bench files. Each bench was run on its own. Before is b9c8fe3 on the same host.
+
+**`make bench-console`**, before then now:
+
+| Phase | Clocks/op | Masked max |
+| --- | ---: | ---: |
+| `ConResize`, quiet console | 116,034 and 107,948 | 13,777 and 6,123 |
+| `ConResize`, printer running | 160,072 and 160,006 | 12,489 and 5,085 |
+| `ConResize` 128x64/63, printer | 479,914 and 480,005 | 11,933 and 5,085 |
+| `ConCreatePixels` 1024x768 + free | 2,030,285 and 2,026,916 | 17,251 and 7,424 |
+| hold save, 1 page | 5,593,529 and 5,433,505 | 14,748 and 6,150 |
+| hold save, 8-thread program | 5,381,262 and 5,326,794 | 13,060 and 7,166 |
+| `GraphicsLend(1)`, makes HOLD | 17,463 and 11,608 | 17,295 and 4,796 |
+| `GraphicsResume`, 1 page | 5,076,642 and 5,197,343 | 5,060 and 5,154 |
+| `GraphicsResume`, 8 threads | 5,135,245 and 5,146,905 | 5,060 and 5,154 |
+| `TaskKill`, held 8 threads | 63,628 and 57,936 | 63,436 and 5,230 |
+| `TaskKill`, a task not held | 36,795 and 25,843 | 36,599 and 4,327 |
+| `TaskKill`, a lessee | 37,208 and 26,250 | 37,017 and 4,327 |
+| `TaskKill`, frees orphan surface | 40,982 and 30,991 | 40,790 and 5,372 |
+
+Every phase's longest span is now under the 8,295-clock limit; the longest are `cons32_puts` at 7,716 and Print at 7,673, both untouched. The other phases moved by layout only: idle 851,441 and 851,801 (masked 1,952 and 2,014), `cons32_putc` 773 and 771, `ConPutAt` 997 and 1,003, `ConClear` 48,556 and 48,591, the hold key 5,533 and 5,545, the switching keys masked 5,372/5,393, 5,411/5,425, 6,100/6,121, 6,361/6,397, 4,500/4,509 and 6,903/6,929, the scene lease 5,152 and 5,412. Boot to the first phase is 47,491,018 clocks against 46,803,845; boot spawns its tasks with the windows' extra steps.
+
+The `GraphicsResume` carry of Task 6 (8,787, a copy step with a tick's repaint row) measured 5,060 at b9c8fe3 and 5,154 now; it was not changed. The spans that remain over the limit are in the bench's setup, between phases, and are chains: a step that ends with `kernel_unlock`, a tick served at once, and a switch into a task that resumes inside its own lock span, so the measured span runs to that task's unlock. A profiled run of this build (every span over 8,295 sampled every 50 clocks) found one: 8,471, a hold save's pool take in the bench's setup, then a tick and a switch. An earlier build of this task also showed 8,767, a hold's copy step, a tick that showed a console, and a switch: the tick's console show is the same chain as Task 6's 8,787. A trapped task's end opens no window, since it runs on the trap stack, and stays one span, as before; no phase measures it.
+
+### GUI G1, Task 8b fix round 1
+
+A trapped task now ends on its own stack slot (`sched_restart`): the trap handler writes the crash record and restarts it, and it prints its TRAP line and ends with windows. A switch that an interrupt asks for in a window is made at the operation's last `kernel_unlock`. `vcon_free` moves its tasks 16 entries a window, the console still open; the owner walk opens a window halfway; whole words of a run are marked in one loop. Phase 29, a task that traps, is new. Before is 5ef6472.
+
+| Phase | Masked max, before and now |
+| --- | ---: |
+| `ConCreatePixels` 1024x768 + free | 7,424 and 4,500 |
+| hold save, 1 page | 6,150 and 6,605 |
+| hold save, 8-thread program | 7,166 and 7,004 |
+| `GraphicsLend(1)`, makes HOLD | 4,796 and 4,467 |
+| `TaskKill`, held 8 threads | 5,230 and 4,376 |
+| `TaskKill`, frees orphan surface | 5,372 and 4,320 |
+| a task traps, its end (new) | 54,525 at the round's first build, before the TRAP line moved off the trap stack, and 4,787 |
+
+A run with every span over 4,700 sampled shows the steps of this task alone at about 4,500 at most (a page run's take, `task_owner_of`'s half walk at about 4,100, the trap's crash record and restart at 4,787); the hold saves' 6,605 and 7,004 are a take or a copy step with a tick and a switch. The longest span of the whole run, setup included, is 8,131, a borrow's `lend_borrow` step (Task 5) with a tick; no span passes 8,295. The tick alone is about 2,000 (idle 2,022), and about 3,500 when it shows a console, so a step of 4,500 with the largest tick stays under the limit; the console write steps of Task 8a (`cons32_puts` 7,753, Print 7,710) do not have that margin. Boot to the first phase is 48,016,458 clocks against 47,491,018.
+
 ## 2026-11-29: breakpoints and the sampled profile in the batch loop (branch claude/sleepy-tharp-0d75a9)
 
 Breakpoints and a new default sampled profile run inside the C batch loop
@@ -334,6 +785,152 @@ loop is 21 native instructions per ordinary instruction, near the floor for this
 unrolling it, a byte-wide table and checking branch targets during the walk instead of after it
 each gained under 1 %, so none was kept.
 
+## 2026-11-30: gui-g1 after merging main at 473148d (branch gui-g1)
+
+The merge brings main's table-driven loader text check (PR #37) and live MOD sequencing (PR #38)
+into the GUI G1 kernel. Before is gui-g1 at 42aed8a, after is the merge, on the same host. Each
+bench was run on its own. The run lengths were measured by stepping cons32-mcp 250,000 clocks at a
+time (1,600,000 for the music), and every budget below is a run-length budget, set to about twice
+the measured length unless the merged value was already lower.
+
+| Run length, clocks | Before | After | Budget before | Budget after |
+| --- | ---: | ---: | ---: | ---: |
+| No-disk boot to "/BIN/SHELL did not start" (`kernel.sh`) | 46,500,000 | 18,000,000 | 50,000,000 | 36,000,000 |
+| Boot to the exports line, system disk (`symbols.sh`) | 46,500,000 | 17,750,000 | 50,000,000 | 36,000,000 |
+| Boot to the guest workspace (`FS_BOOT_BUDGET`) | 50,500,000 | 21,750,000 | 64,000,000 | 44,000,000 |
+| Blank-disk boot to "error: no /BIN/SHELL" (`workspace.py`) | 50,750,000 | 22,000,000 | 50 M + 10 M | 44,000,000 |
+| Boot to the info block (debugview `KERNEL_INFO_CLOCKS`) | 46,500,000 | 17,750,000 | 48,000,000 | 36,000,000 |
+| Boot to the info block (debugui `BOOT_CLOCKS`) | 46,500,000 | 17,750,000 | 50,000,000 | 36,000,000 |
+| HELLO as /BIN/SHELL, first run (`shell.sh` quick restart) | 53,750,000 | 22,750,000 | 62,000,000 | main's 24 M + ten 4 M probes |
+| Sound demo playing (`demos.sh`), copper-steps and synth | 67,200,000 | 30,400,000 and 28,800,000 | 50 M + 12 windows | 50 M + 7 windows (61.2 M) |
+| System disk to the shell prompt | 58,500,000 | 24,750,000 | | |
+| Test kernel to its halt (`kernel.sh`, cap) | 985,757,871 | 787,690,700 | 1,200,000,000 | 1,200,000,000 |
+| Test kernel, checkpoint run (`kernel_checkpoint.sh`, cap) | 982,227,706 | 784,490,700 | 1,200,000,000 | 1,200,000,000 |
+| Panic kernel to its halt (`kernel.sh`, the boot budget) | 46,440,878 | 17,762,926 | | |
+
+The test kernel's cap stays at 1,200,000,000: twice its run is more than that. `pool.sh` keeps
+main's task-table sampling, every 500,000 clocks over 20,000,000, which covers gui-g1's twelve
+samples 2,000,000 apart. `demos.sh` keeps the 50,000,000-clock boot, which already covers twice
+the music's start.
+
+**`make bench-console`**, before then now. Boot to the first phase is 48,016,458 clocks against
+18,503,317. The phases are the same within layout noise; masked spans, before then now:
+
+| Phase | Clocks/op | Masked max |
+| --- | ---: | ---: |
+| `cons32_puts` of 40 chars | 8,785 and 8,865 | 7,753 and 5,775 |
+| Print line, scrolls | 62,940 and 62,659 | 7,710 and 7,737 |
+| scroll | 42,646 and 42,304 | 4,311 and 5,359 |
+| `ConResize`, quiet console | 109,019 and 108,954 | 6,194 and 4,161 |
+| hold save, 1 page | 5,275,357 and 5,275,436 | 6,605 and 7,575 |
+| hold save, 8-thread program | 5,478,672 and 5,480,872 | 7,004 and 6,975 |
+| `GraphicsResume`, 8 threads | 5,136,308 and 5,259,375 | 5,550 and 5,138 |
+| Ctrl+Alt+F1, no graphics owner | 615,502 and 491,264 | 6,957 and 6,938 |
+| SceneLease + SceneReturn | 5,539 and 5,587 | 4,493 and 5,465 |
+| a task traps, its end | 78,545 and 81,655 | 4,787 and 4,855 |
+
+No masked span passes the 8,295-clock limit; the longest is the hold save's 7,575, a take or copy
+step with a tick and a switch, as in Task 8b fix round 1. The other phases moved by under 1 %.
+
+**`make bench-loader`** (new with the merge): boot to the first check 22,308,950 clocks; DUEL
+114,816 bytes of `.text` in 9,314,471 clocks, 81.1 a byte (79.2 on main for its 93,758-byte DUEL);
+HELLO 6,946 bytes in 545,957, 78.6 a byte (76.8 on main).
+
+**`make test-emulator-performance`**, before then now: the duel publishes 44 scenes in its 120
+vblanks before and 92 now (Task 7 measured 28 under the old loader): the kernel boots about
+30 M clocks sooner and DUEL loads about 4.9 times faster, so the window sits later in the duel.
+Duel 41.62 and 43.87 MHz, p99 7.28 and 6.48 ms; panel 41.36 and 41.03 MHz, p99 6.89 and 9.63 ms
+(host spread).
+
+## 2026-11-30: GUI G1, final fix wave (branch gui-g1)
+
+Ruling G1-R23 counts a timer tick served as a step ends as part of the step's span. Until now the
+benches met such chains only by luck, so `make bench-console` gains five phases that land the tick
+on purpose (`tests/kernel/console_bench_chain.c`): before each call the bench waits until timer 0
+has a chosen number of clocks left, and the number grows by 250 a call (1,000 for `Print`), so the
+tick lands at every point of the call. Phases 32 and 33 push Ctrl+Alt+F1 before each call while
+text is shown over the bench task's graphics, so the tick that lands is one that shows a console,
+the longest a tick does. Phase 34 borrows the screen over text shown, the longest borrow. The bench
+host also takes an optional clock count and prints every masked span that long with its NPC every
+250 clocks, which found the code in each chain below.
+
+Before is bec232c with the SoundWait fix and the new phases; now is the wave. Each bench was run
+on its own.
+
+| Phase | Masked max, before | Now |
+| --- | ---: | ---: |
+| `cons32_puts` of 40 chars | 5,775 | 5,404 |
+| Print line, scrolls | 7,809 | 6,449 |
+| puts, tick landed (30) | 7,852 | 5,404 |
+| Print, tick landed (31) | 7,809 | 6,152 |
+| puts, console-show tick (32) | 9,576 | 7,128 |
+| Print, console-show tick (33) | 9,542 | 7,885 |
+| borrow over text, tick landed (34) | 12,086 | 5,662 |
+| hold save, 1 page | 8,290 | 6,585 |
+| hold save, 8-thread program | 6,975 | 6,906 |
+| `GraphicsResume`, 1 page (a step with a tick, layout) | 5,210 | 5,974 |
+| a task traps, its end | 4,855 | 4,319 |
+
+- **The console writes.** A run of 32 characters on the shown console is about 5,700 clocks
+  under the lock, about 170 a character, and a console-show tick about 3,800 more. The run is now
+  16 characters (`kernel/console.c`), about 2,900 clocks with a scroll, so the longest chain,
+  a `Print` run that scrolls with a show tick, a repaint row and a frame interrupt, is 7,885.
+  `cons32_puts` of 40 characters costs 9,942 clocks a call against 8,853, and a Print line 63,738
+  against 62,657, for the extra runs.
+- **The borrow.** Over text shown, `lend_borrow` was one span of about 9,000 clocks: the display
+  written back, the lender's jobs reaped twice, the release, a 64-store reset of the region table
+  (about 1,750) and the borrower's console shown. It now opens a window after the lender's jobs
+  are ended, after the owner changes and after the borrower's start, and the region table is reset
+  with one FILLW (`graphics_reset_regions`, which every release toward a display, the hold's finish
+  among them, also calls). A borrow
+  cannot be followed by a console-show tick, since it forgets the console keys' later steps; its
+  tick repaints a row of the borrower's console. Its longest chain is 5,662.
+- **The hold save.** Its 8,290, the hold's finish (the region reset and the lender's console
+  shown) with a tick and a switch, falls to 6,585 with the FILLW reset.
+
+A run with every span over 7,500 sampled finds only phase 33's 7,885, four times, besides boot.
+No span passes the 8,295-clock limit. An earlier build of this wave measured 9,968 in phase 25,
+Ctrl+Alt+F1 with no graphics owner, once: the bench pushes the key's six events under one lock,
+as an input interrupt drains a FIFO holding them all, and the console shown in the key, with a
+tick that landed there by chance. The final build's layout puts no tick there (6,938); the chain
+is Task 6's key path, outside this wave, and is noted for later. Boot to the first phase is
+18,790,323 clocks against 18,503,317 at the merge, for the bench's new file.
+
+## 2026-11-30: GUI G1, the span fix of ruling G1-R28 (branch gui-g1)
+
+`make bench-console` on the fix, against 2bfb439 and the re-review's scratch phase 35. The bench
+host now also pushes real events into the input FIFO when the guest asks (a tagged count and an
+address in RAM), so phases 37 to 39 drain through the input interrupt, not a stand-in under one
+lock. Each phase lands a tick on purpose, as phases 30 to 34 do.
+
+| Phase | Masked max, before | Now |
+| --- | ---: | ---: |
+| Ctrl+Alt+F1, no graphics owner (25) | 6,938 (9,968 once) | 5,022 |
+| Print, console-show tick (33) | 7,885 | 8,064 |
+| Print, tick that shows another console (35, new) | 8,848 | 8,102 |
+| Print, the tick after that show (36, new) | — | 7,495 |
+| input FIFO full, 32 events (37, new) | about 22,000 | 6,945 |
+| six-key burst, no owner, tick landed (38, new) | 9,130 | 7,560 |
+| six-key burst over graphics, tick landed (39, new) | — | 5,901 |
+
+- **The show in two ticks.** A tick that shows a different console no longer aims the old one
+  and rewrites its record entry, about 860 clocks: it only takes it off the screen
+  (`screen_end` 0), and the next tick finishes it (`vcon_show_finish`), taking no other key step.
+  Phase 35 falls from 8,848 to 8,102, within 40 clocks of a show of the console already shown.
+  Phase 33 rose from 7,885 to 8,064: the tick now also checks for a paused FIFO and a show to
+  finish, and the layout moved.
+- **The input drain.** `IRET` sets IE before its boundary check, so a level source still pending
+  is entered again before any instruction runs with interrupts on (native-v2): splitting the
+  drain by count alone would not have broken the span. The drain now moves at most 4 events and,
+  if events remain, masks the FIFO's interrupt; the timer tick, the idle task and a drain that
+  empties the FIFO unmask it. A full FIFO is now 8 drains of about 3,000 clocks with interrupts on
+  between them; its longest span, 6,945, is a drain with a tick served as it ends.
+- **The rescue key with no owner** shows at the next tick, as over graphics, and the FIFO's events
+  after it are routed to the console it shows, so the key alone is 5,022.
+
+No phase passes the 8,295-clock limit; the longest is phase 35's 8,102. Boot to the first phase
+is 19,046,670 clocks against 18,790,323, for the bench's new file.
+
 ## 2026-11-30: Compiler peephole bundle (branch codegen-peephole)
 
 Fix 3 of the [codegen study](codegen-study-2026-11-30.md): conditions as jumps (`&&`, `||`, `!`,
@@ -397,3 +994,261 @@ The existing benches gain from `SWAP` and `PICK` alone, main 473148d against thi
 | `test-emulator-performance`, duel and panel guest MHz, mean of two runs | 44.4, 45.9 | 44.0, 45.7 |
 
 The host speed difference is within the run-to-run spread of about 1 MHz.
+
+## 2026-11-30: gui-g1 after merging main at 204468f (branch gui-g1)
+
+The merge brings main's compiler peephole bundle and the ADR 0033 stack exchanges (XCH, PICK,
+PUT and a one-microword SWAP, PR #41) into the GUI G1 kernel, so every kernel and LIBGFX routine
+is compiled anew. Before is gui-g1 at f6723e2 (the G1-R28 span fix), after is the merge, on the
+same host; each bench was run on its own. G1 does not change `kernel/timing/timer.c` or the
+compiler, so the Timer 1 path is main's, and `test-kernel-timing` checks both of its entry slots
+(packed-native-v6's remeasure rule).
+
+**`make bench-console`**, before and after. Boot to the first phase is 19,046,670 clocks against
+16,939,800.
+
+| Phase | Clocks/op | Masked max |
+| --- | ---: | ---: |
+| `cons32_putc`, no scroll | 800 and 735 | 2,639 and 3,791 |
+| `cons32_puts` of 40 chars | 9,870 and 10,096 | 5,505 and 5,539 |
+| scroll | 42,668 and 41,703 | 4,423 and 4,324 |
+| Print line, scrolls | 64,319 and 62,876 | 6,574 and 6,494 |
+| `ConPutAt` | 1,027 and 856 | 2,622 and 2,549 |
+| `ConClear` | 48,948 and 48,036 | 6,690 and 6,552 |
+| hold save, 1 page | 5,432,561 and 5,433,058 | 6,338 and 6,787 |
+| Ctrl+Alt+F12 over a borrower, holds it | 40,297 and 38,251 | 7,393 and 6,847 |
+| Ctrl+Alt+F1, no graphics owner | 627,449 and 542,000 | 5,022 and 4,550 |
+| a task traps, its end | 81,651 and 77,437 | 4,319 and 4,094 |
+| Print, console-show tick (33) | 201,229 and 199,006 | 8,064 and 7,874 |
+| Print, tick that shows another console (35) | 183,136 and 181,997 | 8,102 and 7,905 |
+| Print, the tick after that show (36) | 188,779 and 187,415 | 7,495 and 7,465 |
+| input FIFO full, 32 events (37) | 159,714 and 159,670 | 6,945 and 6,499 |
+| six-key burst, no owner (38) | 717,927 and 707,991 | 7,560 and 7,083 |
+| six-key burst over graphics (39) | 717,959 and 708,611 | 5,901 and 6,782 |
+
+No phase passes the 8,295-clock limit. The longest chained span is phase 35's 7,905; the longest
+span that is one step alone is Ctrl+Alt+F12 over a borrower at 6,847. A run with every span over
+7,500 sampled finds phase 33's 7,874 three times, phase 35's 7,905, one span of 7,952 in the
+bench's setup between phases, and boot. The 2–4 % fewer clocks a call in the write paths are the
+peephole code; `cons32_putc`'s masked maximum, 3,791, is a tick that landed in it.
+
+**`make bench-loader`**: boot to the first check 20,010,372 clocks; DUEL 101,878 bytes of `.text`
+in 7,847,132 clocks, 77.0 a byte; HELLO 6,430 bytes in 480,038, 74.7 a byte. At the 473148d merge
+DUEL was 114,816 bytes at 81.1 a byte: the peephole code is smaller, and each byte checks faster.
+
+**`make test-emulator-performance`**: the duel publishes 83 scenes in its 120 vblanks (92 at the
+473148d merge); duel 48.86 MHz, p99 5.80 ms; panel 50.19 MHz, p99 5.53 ms. The scene count
+depends on where the window falls in the duel.
+
+**`make bench-xch`** gives main's figures unchanged, as G1 changes no microcode: walk 65 and 43
+clocks an instruction, memcpy 61 and 31 a word, relocation 385 and 256 an entry, `bitmap_has` 98,
+46, 31 (inline) and 15 (loop) a call; SWAP, XCH and PICK + DROP 1, 1 and 2 clocks.
+
+The run lengths were measured by stepping cons32-mcp 250,000 clocks at a time (1,600,000 for the
+music), and every budget is a run-length budget, set to about twice the measured length where that
+is lower than the budget it had.
+
+| Run length, clocks | At 473148d | Now | Budget before | Budget now |
+| --- | ---: | ---: | ---: | ---: |
+| No-disk boot to "/BIN/SHELL did not start" (`kernel.sh`) | 18,000,000 | 16,250,000 | 36,000,000 | 33,000,000 |
+| Boot to the exports line, system disk (`symbols.sh`) | 17,750,000 | 16,000,000 | 36,000,000 | 32,000,000 |
+| Boot to the guest workspace (`FS_BOOT_BUDGET`) | 21,750,000 | 19,750,000 | 44,000,000 | 40,000,000 |
+| Blank-disk boot to "error: no /BIN/SHELL" (`workspace.py`) | 22,000,000 | 20,000,000 | 44,000,000 | 40,000,000 |
+| Boot to the info block (debugview `KERNEL_INFO_CLOCKS`) | 17,750,000 | 16,000,000 | 36,000,000 | 32,000,000 |
+| Boot to the info block (debugui `BOOT_CLOCKS`) | 17,750,000 | 16,000,000 | 36,000,000 | 32,000,000 |
+| HELLO as /BIN/SHELL, first run (`shell.sh` quick restart) | 22,750,000 | 20,750,000 | 24 M + ten 4 M probes | unchanged |
+| Sound demo playing (`demos.sh`), copper-steps and synth | 30,400,000 and 28,800,000 | 25,600,000 both | 50 M + 7 windows | 40 M + 7 windows (51.2 M) |
+| System disk to the shell prompt | 24,750,000 | 22,500,000 | | |
+| Test kernel to its halt (`kernel.sh`, cap) | 787,690,700 | 780,286,137 | 1,200,000,000 | 1,200,000,000 |
+| Panic kernel to its halt (`kernel.sh`, the boot budget) | 17,762,926 | 15,982,092 | | |
+
+The test kernel's cap, and the checkpoint run's, stay at 1,200,000,000: twice the run is more.
+The test kernel's run at 473148d is before the final fix wave's and G1-R28's tests (174 now).
+
+## 2026-11-30: GUI G1, the input drain's span budget (precheck I1-I3, branch gui-g1)
+
+A check of the G1-R28 fix found that the tick unmasked the FIFO in the handler entry that had
+masked it, so a drain, a tick and a drain made one span (about 8,300-8,600 with a show tick), and
+that a lock step's end could serve a drain and a tick together (about 10,800). The drain now has
+a budget of its handler's span (kernel/irq_span.c, kernel/input_drain.c): sched_interrupt reads
+the clock as it is entered and knows whether it goes on with the last handler's span (entered
+within 300 clocks of its end) or a lock span's (EI just set by kernel_unlock or kernel_window),
+whose length it does not know. It starts an event only while its span has run under 2,500
+clocks, 5,000 at the end of a handler that served the tick. The lock's end, the idle task and
+every handler's end unmask a paused FIFO, the lock's end with interrupts on, so its drain is a
+span of its own. The tick no longer unmasks the FIFO.
+
+`make bench-console`, against the merge (efa5f5a), with two new phases forcing the two chains:
+
+| Phase | Masked max, merge | Now |
+| --- | ---: | ---: |
+| Print, console-show tick (33) | 7,874 | 7,928 |
+| Print, tick that shows another console (35) | 7,905 | 7,959 |
+| Print, the tick after that show (36) | 7,465 | 7,422 |
+| input FIFO full, 32 events (37) | 6,499 | 6,734 |
+| six-key burst, no owner (38) | 7,083 | 4,190 |
+| six-key burst over graphics (39) | 6,782 | 6,346 |
+| twelve-event burst, show tick (40, new) | — | 5,182 |
+| Print with six events and a show tick landed (41, new) | — | 7,730 |
+
+No span passes the 8,295-clock limit; a trace of every span over 7,500 finds phases 33, 35 and
+41 and one 7,543 in the bench's setup, besides boot. The bookkeeping costs about 50 clocks a
+handler entry and a few stores a lock's end: a first build that called functions for it put
+phase 35 at 8,215, so it is written into sched_interrupt itself. A full FIFO now reaches the
+queues in rounds of about three events, so reading 32 with `GetEvent` takes longer (phase 37's
+clocks a call doubled, as its reads now cross the next tick); twelve take about 64,000 clocks.
+Boot to the first phase is 17,116,447 clocks.
+
+The desktop now queues the pointer motions of one SDL poll as their last, so a 500-1,000 Hz
+mouse sends at most one motion per poll between other events.
+
+## 2026-11-30: GUI G1, the security-review fixes and a heavy key late in a drain (branch gui-g1)
+
+**cac0fa1** (a resume's span starts afresh; idle sleeps when no drain moves), `make
+bench-console`: no span over 8,295. Worst chained 7,968 (phase 35); phase 33 7,937; phase 36
+7,528; phase 41 7,738; full FIFO (37) 6,798 a span and 160,046 clocks a call, back from 319,780,
+which was the resume rounds starving; bursts 4,286, 4,304 and 4,357 (38-40). Worst single step
+6,926 (Ctrl+Alt+F12 over a borrower). Margin 327.
+
+**Phases 42 and 43** (precheck-review-3 N1): Ctrl, Alt, a character or none, then Ctrl+Alt+F12
+(42) or Ctrl+Alt+F1 (43) over a borrower with the releases, pushed as one FIFO burst, so the key
+is the 3rd or 4th event the handler routes and starts just under the 2,500-clock budget, with
+the tick landed every 250 clocks across the burst. A review estimate put this at 9,300-9,600. It
+measures 7,932 (42, fifteen spans of 7,926-7,932 in a trace over 7,500) and 6,976 (43), under
+the limit, so the budget was not changed. The rest of the run is unchanged: worst chained 7,968
+(phase 35). Boot to the first phase is 17,153,128 clocks.
+
+The desktop now also queues each controller axis's motions of a poll as their last.
+
+## 2026-11-30: Compiler: stack-resident locals (phase 2) (branch codegen-stack-locals)
+
+[ADR 0034](../adr/0034-stack-resident-locals.md): cons32cc keeps up to 12 word locals of each
+function on the data stack and reaches them with `PICK` and `PUT`. Parameters stay where the
+caller pushed them, and a function with no frame access left drops `ENTER` and `LEAVE`. Default
+on, `--no-stack-locals` to disable. Against main 204468f, each bench run on its own:
+
+| Measure | Main 204468f | Stack locals | Change |
+| --- | ---: | ---: | ---: |
+| `make bench-loader`: DUEL `elf_parse`, clocks | 7,316,947 | 5,194,300 | −29.0 % |
+| DUEL, clocks per `.text` byte | 77.8 | 55.5 | −28.7 % |
+| HELLO `elf_parse`, clocks | 486,828 | 338,362 | −30.5 % |
+| Boot to the loader bench's first check, clocks | 17,308,083 | 10,886,985 | −37.1 % |
+| Boot to the console bench's first phase, clocks | 13,628,355 | 8,779,204 | −35.6 % |
+| Console idle (handlers only), clocks | 769,801 | 646,433 | −16.0 % |
+| `cons32_putc`, no scroll, clocks | 661 | 561 | −15.1 % |
+| `cons32_puts` of 40 characters, clocks | 9,902 | 7,117 | −28.1 % |
+| Scroll, clocks | 40,096 | 31,802 | −20.7 % |
+| Print line that scrolls, clocks | 61,134 | 48,135 | −21.3 % |
+| ConPutAt, clocks | 784 | 664 | −15.3 % |
+| ConClear, clocks | 59,040 | 32,276 | −45.3 % |
+| Lisp REPL bench form, Return to `300`, edges (10,000-edge chunks) | 48,270,000 | 27,670,000 | −42.7 % |
+| `kernel.o` `.text`, bytes | 69,544 | 68,648 | −1.3 % |
+| DUEL `.text`, bytes | 94,042 | 93,568 | −0.5 % |
+| `LISP.o` `.text`, bytes | 126,668 | 126,504 | −0.1 % |
+| DUEL scenes in 120 vblanks (`test-emulator-performance`) | 86 | 87 | frame-paced |
+| `test-emulator-performance`, duel and panel host MHz, mean of two runs | 46.2, 48.0 | 42.8, 47.1 | host |
+
+The emulator runs about 7 % fewer guest edges a second on the duel, whose mix now has more
+`PICK` and `PUT` and fewer frame accesses. Each task takes 29–43 % fewer edges, so host time per
+task still falls. The longest interrupts-off span of every console row is shorter: idle 1,738 → 1,297, `putc`
+2,156 → 1,636, `puts` 8,767 → 6,255, scroll 5,273 → 3,762, Print line 8,733 → 6,225, ConPutAt
+2,143 → 1,606 and ConClear 8,148 → 4,938 clocks.
+
+Against the combined baseline of PR #41 (main 473148d), the loader is −40.3 %, boot to the console
+bench's first phase −42.5 %, `putc` −22.2 %, ConPutAt −30.4 %, ConClear −52.2 % and the REPL form
+−48.6 %. Phase 2 alone adds 29–43 points, where the study's estimate was 9 points on the REPL and
+8 on boot and the loader: each access costs 1 clock, the bottom of the study's range, and the
+prologue `STL`s and most `ENTER`/`LEAVE` pairs go as well.
+
+`make bench-xch` now also compiles the study's loops in C (`tools/xchbench/cc-*.c`), per unit:
+
+| Loop | Hand-written, stack exchange | Compiled, stack locals | Compiled, `--no-stack-locals` |
+| --- | ---: | ---: | ---: |
+| Loader walk, per instruction | 43 | 46 | 67 |
+| `memcpy` word loop, per word | 31 | 33 | 57 |
+| Relocation loop, stub callee, per entry | 256 | 193 | 326 |
+| `lisp_bitmap_has` with its loop, per call | 46 | 56 | 104 |
+| The bitmap loop alone | 15 | 12 | 22 |
+
+The slot cap: 6 slots gave the REPL form 31,850,000 edges and the loader 5,325,321 clocks, 16
+slots 27,630,000 and 5,179,258, within 0.3 % of 12 on every row.
+
+## 2026-11-30: gui-g1 after merging main at eb91095 (branch gui-g1)
+
+The merge brings main's stack-resident locals (ADR 0034, PR #42): cons32cc keeps up to 12 word
+locals on the data stack with `PICK`, `PUT` and `XCH`, the trap data stack grows to 512 words, and
+the crash record's backtrace scans the return stack. Every kernel and LIBGFX routine is compiled
+anew. Before is gui-g1 at 50f2efb (the entries above), after is the merge, on the same host; each
+bench was run on its own.
+
+**`make bench-console`**. Boot to the first phase is 11,282,527 clocks against 17,153,128.
+
+| Phase | Clocks/op | Masked max |
+| --- | ---: | ---: |
+| `cons32_putc`, no scroll | 674 | 2,064 |
+| `cons32_puts` of 40 chars | 7,171 | 3,382 |
+| Print line, scrolls | 51,161 | 4,945 |
+| `ConPutAt` | 757 | 2,012 |
+| `ConClear` | 39,946 | 5,327 |
+| hold save, 1 page | 5,114,950 | 5,965 |
+| Ctrl+Alt+F12 over a borrower, holds it | 27,011 | 5,084 |
+| a task traps, its end | 60,037 | 2,693 |
+| Print, console-show tick (33) | 184,366 | 5,933 |
+| Print, tick that shows another console (35) | 171,829 | 5,959 |
+| Print, the tick after that show (36) | 176,167 | 5,414 |
+| input FIFO full, 32 events (37) | 159,590 | 5,952 |
+| six-key burst, no owner (38) | 709,169 | 5,775 |
+| six-key burst over graphics (39) | 706,128 | 6,153 |
+| twelve-event burst, show tick (40) | 704,605 | 5,782 |
+| Print with six events and a show tick landed (41) | 202,549 | 6,725 |
+| burst, Ctrl+Alt+F12 over a borrower, tick (42) | 740,727 | 6,798 |
+| burst, Ctrl+Alt+F1 over a borrower, tick (43) | 729,952 | 5,938 |
+
+No span passes the 8,295-clock limit. The longest chained span is phase 41's 6,725 (7,968 in
+phase 35 before), the longest span phase 42's 6,798 (7,932 before); a trace of every span over
+6,000 finds phases 39, 41 and 42 and spans of 6,451-6,571 in the bench's setup, besides boot.
+The margin grows from 327 to 1,497 clocks. The trapped task's record now comes from main's
+return-stack scan, whose owner walk (owner.c) opens a window halfway, so the trap phase's spans
+stay at 2,693.
+
+**`make bench-stacks`**: the trap stack peaks at 22 of 512 data words and 7 of 1,024 return
+words on the test kernel and on the console bench. Main measured 39 and 78 there with the TRAP
+line and the task's end on the trap stack; gui-g1 runs both on the task's own slot. The deepest
+task slot is 69 data and 286 return words (test kernel).
+
+**`make bench-loader`**: boot to the first check 12,841,735 clocks (20,010,372 at the 204468f
+merge); DUEL 101,362 bytes of `.text` in 5,599,537 clocks, 55.2 a byte (77.0); HELLO 6,274 bytes
+in 335,994, 53.6 a byte (74.7).
+
+**`make test-emulator-performance`**, two runs: the duel publishes 87 scenes in its 120 vblanks
+(83 at the 204468f merge); duel 44.68 and 45.01 MHz, p99 6.64 and 6.46 ms; panel 48.07 and 49.09
+MHz, p99 5.92 and 5.56 ms. At the 204468f merge they were 48.86 and 50.19 MHz in one run; main's
+own entry puts the host spread at about 1 MHz, and these runs are about 4 MHz lower, which was
+not profiled.
+
+The run lengths were measured by stepping cons32-mcp 250,000 clocks at a time (1,600,000 for the
+music), and every budget is a run-length budget, set to about twice the measured length where that
+is lower than the budget it had.
+
+| Run length, clocks | At 204468f | Now | Budget before | Budget now |
+| --- | ---: | ---: | ---: | ---: |
+| No-disk boot to "/BIN/SHELL did not start" (`kernel.sh`) | 16,250,000 | 10,750,000 | 33,000,000 | 22,000,000 |
+| Boot to the exports line, system disk (`symbols.sh`) | 16,000,000 | 10,500,000 | 32,000,000 | 21,000,000 |
+| Boot to the guest workspace (`FS_BOOT_BUDGET`) | 19,750,000 | 15,270,000 | 40,000,000 | 31,000,000 |
+| Blank-disk boot to "error: no /BIN/SHELL" (`workspace.py`) | 20,000,000 | 13,750,000 | 40,000,000 | 28,000,000 |
+| Boot to the info block (debugview `KERNEL_INFO_CLOCKS`) | 16,000,000 | 10,500,000 | 32,000,000 | 21,000,000 |
+| Boot to the info block (debugui `BOOT_CLOCKS`) | 16,000,000 | 10,500,000 | 32,000,000 | 21,000,000 |
+| Sound demo playing (`demos.sh`), copper-steps and synth | 25,600,000 both | 19,200,000 both | 40 M + 7 windows (51.2 M) | 27.2 M + 7 windows (38.4 M) |
+| System disk to the shell prompt | 22,500,000 | 15,250,000 | | |
+| Test kernel to its halt (`kernel.sh`, cap) | 780,286,137 | 640,278,703 | 1,200,000,000 | 1,200,000,000 |
+| Panic kernel to its halt (`kernel.sh`, the boot budget) | 15,982,092 | 10,485,853 | | |
+
+The workspace figure includes the `fs.list` that waits for it. The test kernel's cap stays at
+1,200,000,000, as twice the run is more; it now runs 175 tests. `shell.sh`'s sampling window
+(24 M and ten 4 M probes) was not remeasured and is unchanged.
+
+One G1 test, `input_rescue_key`, failed after the merge. It checked that Ctrl+Alt+F1 shows
+nothing before the next tick, but its keys started at whatever point the tick period had reached,
+and with the new code a tick fell between the key and the check. It now starts its keys just after
+a tick, as `con_record`'s tests do. It had returned with its console and a sleeping task left
+open: the 18 console tests after it failed and the test kernel did not halt. All 175 pass now.

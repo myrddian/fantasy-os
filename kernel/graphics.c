@@ -1,29 +1,42 @@
-#include "kernel.h"
+#include "graphics_lend.h"
+
+#include "block.h"
+#include "console_switch.h"
 #include "seq_internal.h"
 #include "vcon.h"
 
-typedef struct GraphicsDisplay {
-    uint32_t mode;
-    uint32_t raster;
-    uint32_t present_control;
-    uint32_t present_origin;
-    uint32_t clip_origin;
-    uint32_t clip_size;
-    uint32_t key;
-} GraphicsDisplay;
+/* Graphics ownership (spec/abi/kernel-v1.md#graphics-device-ownership): one owner task, the
+ * display it found, and the release of task end. A lent screen's borrower (graphics_lend.c) is
+ * the owner while it borrows. */
 
 static Task *owner;
-static GraphicsDisplay saved;
+static GraphicsDisplay saved; /* the display before the first owner took it: the console's */
 
-static void save_display(void)
+Task *graphics_owner(void)
 {
-    saved.mode = *CONS32_MODE;
-    saved.raster = *CONS32_VIDEO_RASTER;
-    saved.present_control = *CONS32_PRESENT_CONTROL;
-    saved.present_origin = *CONS32_PRESENT_ORIGIN;
-    saved.clip_origin = *CONS32_PRESENT_CLIP_ORIGIN;
-    saved.clip_size = *CONS32_PRESENT_CLIP_SIZE;
-    saved.key = *CONS32_PRESENT_KEY;
+    return owner;
+}
+
+void graphics_set_owner(Task *task)
+{
+    owner = task;
+    scene_lease_follow(task);
+}
+
+const GraphicsDisplay *graphics_console_display(void)
+{
+    return &saved;
+}
+
+void graphics_capture(GraphicsDisplay *d)
+{
+    d->mode = *CONS32_MODE;
+    d->raster = *CONS32_VIDEO_RASTER;
+    d->present_control = *CONS32_PRESENT_CONTROL;
+    d->present_origin = *CONS32_PRESENT_ORIGIN;
+    d->clip_origin = *CONS32_PRESENT_CLIP_ORIGIN;
+    d->clip_size = *CONS32_PRESENT_CLIP_SIZE;
+    d->key = *CONS32_PRESENT_KEY;
 }
 
 int32_t GraphicsAcquire(void)
@@ -46,10 +59,32 @@ int32_t GraphicsAcquire(void)
 #if __CONS32_PROFILE__
         vcon_seq_cancel();
 #endif
-        save_display();
+        graphics_capture(&saved);
         owner = current;
     } else if (owner != current) {
-        result = KERR_BUSY;
+        result = lend_borrow(current);
+    }
+    kernel_unlock();
+    return result;
+}
+
+/* Writes raster palette entry index, 0 to 255, with rgb, at most FFFFFF
+ * (spec/abi/kernel-v6.md#paletteset). Entries 16 to 255 are shared by every pane and any task
+ * may set them; 0 to 15 are the theme's, which only the graphics owner may set. While a text
+ * console is shown over the owner's display, the owner's theme entries go to the kept display
+ * (console_switch.c). Returns 0, -4 for an index or rgb out of range, or -1. */
+int32_t PaletteSet(int32_t index, uint32_t rgb)
+{
+    int32_t result = 0;
+
+    if (index < 0 || index > 255 || rgb > 0xFFFFFFu) {
+        return KERR_INVALID;
+    }
+    kernel_lock();
+    if (index < 16 && owner != sched_current()) {
+        result = KERR_NOT_FOUND;
+    } else if (!console_switch_palette(index, rgb)) {
+        CONS32_PALETTE[index] = rgb;
     }
     kernel_unlock();
     return result;
@@ -67,38 +102,59 @@ bool graphics_claimed(void)
 }
 #endif
 
-/* The reset region table (peripherals v11): region 0 the 1024 × 768 identity, the rest off. */
-static void reset_regions(void)
+/* The reset region table (peripherals v11): region 0 the 1024 × 768 identity, the rest off. The
+ * table's 64 words are on the device path, where a loop of single stores costs several times as
+ * much as one FILLW with interrupts off (the steps of a borrow, a hold and a resume reset it). */
+void graphics_reset_regions(void)
 {
-    for (uint32_t i = 0; i < CONS32_REGION_COUNT; i++) {
-        *CONS32_REGION(i, 0) = 0;
-        *CONS32_REGION(i, 1) = i == 0 ? CONS32_PACK_XY(1024, 768) : 0u;
-        *CONS32_REGION(i, 2) = 0;
-        *CONS32_REGION(i, 3) = 0;
+    volatile uint32_t *table = CONS32_REGION(0, 0);
+    uint32_t words = 4u * CONS32_REGION_COUNT;
+    uint32_t left = kernel_fill_words(table, 0, words);
+
+    for (uint32_t i = words - left; i < words; i++) {
+        table[i] = 0;
     }
+    *CONS32_REGION(0, 1) = CONS32_PACK_XY(1024, 768);
 }
 
-/* Task release holds the kernel lock and uses no guest-owned data. GRAPHICS_RELEASE also
- * cancels a Blitter queue that waits or runs, and the one-shot vertical-blank bit is cleared so
- * the next owner's first queue starts at once. */
-void graphics_task_end(Task *task)
+/* The release toward display d: GRAPHICS_RELEASE also cancels a Blitter queue that waits or
+ * runs, and the one-shot vertical-blank bit is cleared so the next owner's first queue starts at
+ * once. Uses no guest-owned data. */
+void graphics_release(const GraphicsDisplay *d)
 {
-    if (owner != task) {
-        return;
-    }
 #if __CONS32_PROFILE__
     vcon_seq_cancel();
 #endif
     *CONS32_GRAPHICS_RELEASE = 1;
     *CONS32_BLIT_QUEUE_CONTROL = 0;
-    *CONS32_PRESENT_CONTROL = saved.present_control;
-    *CONS32_PRESENT_ORIGIN = saved.present_origin;
-    *CONS32_PRESENT_CLIP_ORIGIN = saved.clip_origin;
-    *CONS32_PRESENT_CLIP_SIZE = saved.clip_size;
-    *CONS32_PRESENT_KEY = saved.key;
+    *CONS32_PRESENT_CONTROL = d->present_control;
+    *CONS32_PRESENT_ORIGIN = d->present_origin;
+    *CONS32_PRESENT_CLIP_ORIGIN = d->clip_origin;
+    *CONS32_PRESENT_CLIP_SIZE = d->clip_size;
+    *CONS32_PRESENT_KEY = d->key;
     *CONS32_GLYPH_CONTROL = 0; /* the next owner finds the plane off; the map keeps its bytes */
-    reset_regions();
-    *CONS32_MODE = saved.mode;
-    *CONS32_VIDEO_RASTER = saved.raster;
+    graphics_reset_regions();
+    *CONS32_MODE = d->mode;
+    *CONS32_VIDEO_RASTER = d->raster;
+}
+
+/* Task release holds the kernel lock. A scene lease the task holds or gave returns
+ * (scene_lease.c). A borrower's end gives the screen back to its lender (graphics_lend.c); any
+ * other owner's restores the console's display. */
+void graphics_task_end(Task *task)
+{
+    scene_lease_drop(task);
+    lend_task_end(task);
+    if (owner != task) {
+        return;
+    }
+    console_switch_end();
+    if (lend_borrowing(task)) {
+        GraphicsHold *h = hold_of(task);
+
+        lend_return(task, LEND_RETURNED | (h != NULL && h->no_space ? LEND_NO_SPACE : 0u));
+        return;
+    }
+    graphics_release(&saved);
     owner = NULL;
 }

@@ -152,7 +152,7 @@ verify_replay :: proc(t: ^testing.T, system, fork: ^machine.Machine, expected: m
 	testing.expect(t, nonzero)
 }
 
-verify_edges :: proc(t: ^testing.T, system: ^machine.Machine) {
+verify_edges :: proc(t: ^testing.T, system: ^machine.Machine) -> (far_edges: u64) {
 	if !testing.expect(t, trace.count >= 2) {
 		return
 	}
@@ -163,10 +163,10 @@ verify_edges :: proc(t: ^testing.T, system: ^machine.Machine) {
 	          first.commit, first.period, trace.expiry, target, wake)
 	log.infof("near sample %d commit %d period %d return %d expiry lateness %d; masked wake %d after release %d",
 	          near.sample, near.commit, near.period, word(system, 5) - word(system, 4),
-	          near.commit - (near.request_sample + 720),
+	          near.commit - (near.request_sample + 460),
 	          word(system, 8) - word(system, 6), word(system, 8) - word(system, 7))
-	far_edges := first.commit - first.sample
-	testing.expect(t, far_edges == 33)
+	far_edges = first.commit - first.sample
+	testing.expect(t, far_edges == FAR_EDGES_EVEN || far_edges == FAR_EDGES_EVEN + 1)
 	for arm in trace.arms[:trace.count] {
 		if arm.period > 1 {
 			testing.expect_value(t, arm.commit - arm.sample, far_edges)
@@ -178,21 +178,28 @@ verify_edges :: proc(t: ^testing.T, system: ^machine.Machine) {
 	testing.expect_value(t, target >> 32, 8)
 	testing.expect(t, wake >= target && wake - target < 6_000)
 	testing.expect_value(t, near.period, 1)
-	testing.expect_value(t, near.commit - near.sample, far_edges - 4)
-	near_deadline := near.request_sample + 720
+	testing.expect_value(t, near.commit - near.sample, NEAR_EDGES)
+	near_deadline := near.request_sample + 460
 	testing.expect(t, near.commit >= near_deadline && near.commit - near_deadline < 100)
 	testing.expect(t, trace.frame_sequences > 0 && trace.sound_sequences >= 2)
 	testing.expect(t, trace.idle_parked, "the real kernel parked its idle task")
+	return
 }
 
-// Timer 1's far store is accepted 33 edges after the sample from either fetch slot.
+// Timer 1's far store is accepted 20 edges after the sample when timer_arm starts in the even
+// fetch slot (address bit 1 clear) and 21 in the odd one; the near store 22 in both. The two
+// kernels put timer_arm in different slots, so each count is seen (remeasured for ADR 0034).
+FAR_EDGES_EVEN :: 20
+NEAR_EDGES :: 22
+
 @(test)
 kernel_alarms_wrap_waits_and_replay :: proc(t: ^testing.T) {
-	alarms_wrap_waits_and_replay(t, IMAGE)
-	alarms_wrap_waits_and_replay(t, UPPER_IMAGE)
+	ordinary := alarms_wrap_waits_and_replay(t, IMAGE)
+	padded := alarms_wrap_waits_and_replay(t, UPPER_IMAGE)
+	testing.expect(t, ordinary != padded, "the two kernels put timer_arm in different fetch slots")
 }
 
-alarms_wrap_waits_and_replay :: proc(t: ^testing.T, image: []byte) {
+alarms_wrap_waits_and_replay :: proc(t: ^testing.T, image: []byte) -> (far_edges: u64) {
 	system, fork: machine.Machine
 	if !testing.expect(t, machine.init(&system)) {
 		return
@@ -229,7 +236,8 @@ alarms_wrap_waits_and_replay :: proc(t: ^testing.T, image: []byte) {
 	}
 	if testing.expect_value(t, state.phase, cpu.Phase.Halted) {
 		testing.expect_value(t, state.native.tos, PASS)
-		verify_edges(t, &system)
+		far_edges = verify_edges(t, &system)
 		verify_replay(t, &system, &fork, state)
 	}
+	return
 }

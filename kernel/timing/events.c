@@ -8,7 +8,6 @@ static Task *blits;
 static Task **blit_tail = &blits;
 static Task *sound_waiter;
 static uint32_t sound_mask;
-static uint32_t sound_result;
 
 uint32_t WaitFrame(void)
 {
@@ -19,13 +18,13 @@ uint32_t WaitFrame(void)
     task = sched_current();
     frame = *CONS32_VIDEO_FRAME;
     if (task->entry->id != 0) {
-        task->frame_stamp = frame;
+        task->wake_value = frame;
         task->entry->state = TASK_BLOCKED;
         task->next = NULL;
         *frame_tail = task;
         frame_tail = &task->next;
         Schedule();
-        frame = task->frame_stamp;
+        frame = task->wake_value;
     }
     kernel_unlock();
     return frame;
@@ -54,11 +53,11 @@ void frame_interrupt(void)
     while (*at != NULL) {
         Task *task = *at;
 
-        if (task->frame_stamp == frame) {
+        if (task->wake_value == frame) {
             at = &task->next;
         } else {
             unlink_frame(at);
-            task->frame_stamp = frame;
+            task->wake_value = frame;
             sched_ready(task);
         }
     }
@@ -169,7 +168,7 @@ int32_t SoundWait(uint32_t mask)
             sound_mask = mask;
             task->entry->state = TASK_BLOCKED;
             Schedule();
-            result = (int32_t)sound_result;
+            result = (int32_t)task->wake_value;
         }
     }
     kernel_unlock();
@@ -189,7 +188,18 @@ void sound_interrupt(void)
         Task *task = sound_waiter;
 
         sound_waiter = NULL;
-        sound_result = ready;
+        task->wake_value = ready;
+        sched_ready(task);
+    }
+}
+
+/* A hold that takes task's sound claim (sound.c) ends its SoundWait with KERR_BUSY, what a new
+ * SoundWait without the claim returns, so no wake is lost: the task sees it once resumed. */
+void sound_wait_end(Task *task)
+{
+    if (sound_waiter == task) {
+        sound_waiter = NULL;
+        task->wake_value = (uint32_t)KERR_BUSY;
         sched_ready(task);
     }
 }
@@ -201,4 +211,43 @@ void event_task_end(Task *task)
     if (sound_waiter == task) {
         sound_waiter = NULL;
     }
+}
+
+static bool listed(const Task *list, const Task *task)
+{
+    while (list != NULL && list != task) {
+        list = list->next;
+    }
+    return list != NULL;
+}
+
+/* The list task waits on: EVENT_WAIT_FRAME, EVENT_WAIT_BLIT, or 0 for neither. A waiter must be
+ * made ready by its list's interrupt alone, since the lists use the ready-queue link. */
+uint32_t event_waiting(const Task *task)
+{
+    if (listed(frames, task)) {
+        return EVENT_WAIT_FRAME;
+    }
+    return listed(blits, task) ? EVENT_WAIT_BLIT : 0u;
+}
+
+/* Whether list is whole: at most every task once, each blocked (or held while blocked), and
+ * the tail at its end. */
+static bool list_sound(Task *const *list, Task *const *tail)
+{
+    Task *const *at = list;
+
+    for (uint32_t n = 0; *at != NULL; n++) {
+        if (n == TASK_CAPACITY || !task_blocked(*at)) {
+            return false;
+        }
+        at = &(*at)->next;
+    }
+    return at == tail;
+}
+
+/* A check for the tests: both wait lists are whole. */
+bool event_lists_sound(void)
+{
+    return list_sound(&frames, frame_tail) && list_sound(&blits, blit_tail);
 }

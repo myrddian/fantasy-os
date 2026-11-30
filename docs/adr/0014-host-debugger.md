@@ -78,7 +78,7 @@ Whenever the per-frame run stops a running machine for any reason other than `Pa
   | Disassembly | Native code around a chosen address or the PC. Symbol labels and `name+offset`. Breakpoints are marked, and the current instruction is shown inverted |
   | CPU | NPC, the instruction address, DSP, RSP, FP, the stack limits and bases, IE, FAULT_VECTOR, the fault address, the phase and fault, and the trap frame when one is in use |
   | Memory | Hex and ASCII. Opens at an address or a symbol. Editing a word writes through the same rules as MCP `memory_write` |
-  | Stacks | The data stack, on-chip entries included, and the frame chain as a backtrace with symbols |
+  | Stacks | The data stack, on-chip entries included, and the caller chain from the return stack as a backtrace with symbols (ADR 0034) |
   | Tasks | The kernel task table and the last crash record, when the kernel info block is valid. Otherwise it says the machine runs no CONS-32 kernel |
   | I/O | Interrupt masks and line level, timer countdowns, input FIFO, disk transfer status, mailbox slots, video state and sound activity |
 

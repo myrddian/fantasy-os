@@ -33,6 +33,7 @@
 #define TASK_RUNNING 2
 #define TASK_BLOCKED 3
 #define TASK_SLEEPING 4
+#define TASK_HELD 5 /* a borrower held by the hold key (spec/abi/kernel-v6.md#the-held-state) */
 #define TASK_NAME_SIZE 16u
 
 typedef struct KTaskInfo {
@@ -251,6 +252,41 @@ int32_t SoundWait(uint32_t mask);
 /* Exports on kernel ABI v6 (spec/abi/kernel-v6.md). BlitWait returns 0 once the Blitter is
  * idle, sleeping the caller until its completion interrupt meanwhile. */
 int32_t BlitWait(void);
+
+/* The GUI session's kernel calls on kernel ABI v6 (spec/abi/kernel-v6.md). DiskFree counts the
+ * free 512-byte data clusters. ConResize resizes a console the caller made, keeping its bottom
+ * rows, and queues a resize event (type 8) on it; ConCursor reads any console's cursor. */
+uint32_t DiskFree(void);
+int32_t ConResize(int32_t id, int32_t w, int32_t h);
+int32_t ConCursor(int32_t id, int32_t *x, int32_t *y);
+
+/* Pixel consoles and the shared palette on kernel ABI v6 (spec/abi/kernel-v6.md#pixel-consoles).
+ * ConCreatePixels makes a console with a zeroed w x h surface of one byte per pixel, w a multiple
+ * of 4 up to 1024 and h up to 768. ConSurface gives it to the owner and the tasks on the console,
+ * ConDamage marks a changed rectangle there, and ConDamageTake, owner only, reads x, y, w, h into
+ * rect and clears the box, returning 1, or 0 with no damage. Id 0 names the caller's own console.
+ * PaletteSet writes a raster palette entry: 16 to 255 for any task, 0 to 15 for the graphics
+ * owner. */
+int32_t ConCreatePixels(int32_t w, int32_t h);
+int32_t ConSurface(int32_t id, uint8_t **pixels, int32_t *w, int32_t *h);
+int32_t ConDamage(int32_t id, int32_t x, int32_t y, int32_t w, int32_t h);
+int32_t ConDamageTake(int32_t id, int32_t *rect);
+int32_t PaletteSet(int32_t index, uint32_t rgb);
+
+/* Screen lending on kernel ABI v6 (spec/abi/kernel-v6.md#lending-the-screen). GraphicsLend(1),
+ * from the graphics owner, lets another task's GraphicsAcquire borrow the screen; Ctrl+Alt+F12
+ * then holds that borrower and gives the screen back. GraphicsResume restores a borrower the
+ * caller lent to and lends it the screen again. Each queues a type-9 event for the lender. */
+int32_t GraphicsLend(int32_t on);
+int32_t GraphicsResume(int32_t task);
+
+/* The scene lease on kernel ABI v6 (spec/abi/kernel-v6.md#the-scene-lease). SceneLease, from the
+ * graphics owner, lends the scene engine to task, so a game can run in a pane; SceneReturn gives
+ * it back from the lessee, and the lessee's end and any move of the owner's authority return it
+ * too. SceneLessee is the lessee's id, or 0. The lease is cooperative: LIBGFX checks it. */
+int32_t SceneLease(int32_t task);
+int32_t SceneReturn(void);
+int32_t SceneLessee(void);
 
 /* The session program that /SYS/BOOT.CFG names (spec/abi/kernel-v1.md#session). */
 const char *SessionPath(void);

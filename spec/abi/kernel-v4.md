@@ -36,6 +36,10 @@ The PC is the exact `LOAD` or `STORE` opcode in the owner program's loaded text.
 preceded by `LIT fault_address` and followed by `RET` or `LEAVE; RET` in that same text.
 The expected fault address must be an aligned word in the peripheral or graphics window.
 The recovery address must also identify a packed instruction start in the owner program's text.
+A compiled leaf with stack-resident locals, such as any parameter
+([ADR 0034](../../docs/adr/0034-stack-resident-locals.md)), drops them after the access, so its
+registration fails closed with `KERR_INVALID`. A leaf without parameters or locals, or one
+compiled with `--no-stack-locals`, qualifies.
 Registration does not probe the device. Other instructions, including halfword and block
 operations, cannot register for reason 14 through either guard API.
 
@@ -95,12 +99,14 @@ and programs the remaining head. An empty list leaves the timer disabled. Task r
 unlinks its wait and reprograms Timer 1 if the task was the head.
 
 The call into the RAM arming routine establishes the packed fetch phase before
-the sample. On the far path the period store is accepted 33 edges after the
-sample from either fetch slot; both slots were measured. The routine subtracts 32
-from `deadline - sample`, because the accepting edge also decrements the counter.
-The counts were remeasured when the compiler's peephole bundle folded the store
-address into one `LIT`; they were 35 for a lower-slot and 37 for an upper-slot
-entry. The near path writes period one.
+the sample. On the far path the period store is accepted 20 edges after the
+sample when the routine starts in the even fetch slot (address bit 1 clear) and 21
+in the odd one; both slots were measured. The routine subtracts 19 or 20 from
+`deadline - sample`, because the accepting edge also decrements the counter. The
+counts were remeasured when the routine's locals moved onto the data stack
+([ADR 0034](../../docs/adr/0034-stack-resident-locals.md)); they were 33 from either
+slot, and before the compiler's peephole bundle 35 and 37. The near path writes
+period one.
 In either path the IRQ handler checks the two-word time under the lock before
 marking a task ready. If the trigger falls before the deadline, the handler
 re-arms the alarm. An alarm already due at the locked queue check becomes

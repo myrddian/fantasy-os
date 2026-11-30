@@ -1,0 +1,163 @@
+#include "gen.h"
+
+#include "stack_locals.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+/* Runs the stack-locals pass (stack_locals.h) over the function just generated, which is the
+ * tail of the image from its ENTER at index enter. Interrupt handlers and variadic functions
+ * keep their frames, as does any function the pass cannot prove. */
+
+void gen_set_effect(Gen *g, int index, int pop, int push)
+{
+    Insn *in = &g->im->code[index];
+
+    in->effect = 1;
+    in->pop = (uint16_t)pop;
+    in->push = (uint8_t)push;
+}
+
+static int arg_words(const Obj *fn)
+{
+    const Obj *p;
+    int words = type_is_record(fn->type->base) ? 1 : 0;
+
+    for (p = fn->params; p != NULL; p = p->next_param) {
+        words += type_is_record(p->type) ? (p->type->size + 3) / 4 : 1;
+    }
+    return words;
+}
+
+/* The word slots: locals of 4 bytes without volatile storage, and a record result's pointer. */
+static int collect_slots(Gen *g, StackSlot *slots)
+{
+    const Obj *local;
+    int count = 0;
+
+    for (local = g->fn->locals; local != NULL; local = local->next) {
+        if (local->type->size == 4 && !local->type->is_volatile &&
+            !type_has_volatile_storage(local->type)) {
+            slots[count++].offset = gen_slot(g, local);
+        }
+    }
+    if (type_is_record(g->fn->type->base)) {
+        slots[count++].offset = g->ret_slot;
+    }
+    return count;
+}
+
+static int count_locals(const Obj *fn)
+{
+    const Obj *local;
+    int count = 1;
+
+    for (local = fn->locals; local != NULL; local = local->next) {
+        count++;
+    }
+    return count;
+}
+
+/* Sets or clears the position of each label of the function. */
+static void mark_labels(Gen *g, const StackFunction *f, int set)
+{
+    const Image *im = g->im;
+    int i;
+
+    if (set) {
+        int old = g->stack_label_cap;
+
+        g->stack_labels = gen_grow(g->stack_labels, &g->stack_label_cap, im->sym_count,
+                                   sizeof *g->stack_labels);
+        for (i = old; i < g->stack_label_cap; i++) {
+            g->stack_labels[i] = -1;
+        }
+    }
+    for (i = f->begin; i < f->end; i++) {
+        if (im->code[i].op == OP_LABEL && im->code[i].ref >= 0 && im->code[i].ref < im->sym_count) {
+            g->stack_labels[im->code[i].ref] = set ? i : -1;
+        }
+    }
+}
+
+static void replace_tail(Gen *g, const StackFunction *f)
+{
+    Insn *out = malloc((size_t)stack_locals_room(f) * sizeof *out);
+    int n;
+
+    if (out == NULL) {
+        abort();
+    }
+    n = stack_locals_rewrite(f, out);
+    g->im->code = gen_grow(g->im->code, &g->im->cap, f->begin + n, sizeof *g->im->code);
+    memcpy(g->im->code + f->begin, out, (size_t)n * sizeof *out);
+    g->im->count = f->begin + n;
+    free(out);
+}
+
+/* The function's own peephole pass, with the prologue marker still in place, then the marker
+ * is removed so that the image's final pass may join the prologue's last STL to the body. */
+static void peephole_function(Gen *g, int enter, int marker)
+{
+    Image slice = *g->im;
+    int i;
+
+    slice.code = g->im->code + enter;
+    slice.count = g->im->count - enter;
+    peephole(&slice, NULL);
+    g->im->count = enter + slice.count;
+    for (i = enter; i < g->im->count; i++) {
+        if (g->im->code[i].op == OP_LABEL && g->im->code[i].ref == marker) {
+            memmove(g->im->code + i, g->im->code + i + 1,
+                    (size_t)(g->im->count - i - 1) * sizeof *g->im->code);
+            g->im->count--;
+            return;
+        }
+    }
+}
+
+/* Returns 1 when the function was rewritten. */
+int gen_stack_locals(Gen *g, int enter, int marker)
+{
+    const Obj *fn = g->fn;
+    StackFunction f;
+    int done = 0;
+
+    if (!g->stack_locals) {
+        return 0;
+    }
+    peephole_function(g, enter, marker);
+    if (fn->is_interrupt || fn->type->is_variadic) {
+        return 0;
+    }
+    memset(&f, 0, sizeof f);
+    f.image = g->im;
+    f.begin = enter;
+    f.end = g->im->count;
+    f.arg_words = arg_words(fn);
+    f.result_words = fn->type->base->kind == TY_VOID ? 0 : 1;
+    f.slots = malloc((size_t)count_locals(fn) * sizeof *f.slots);
+    if (f.slots == NULL) {
+        abort();
+    }
+    f.slot_count = collect_slots(g, f.slots);
+    mark_labels(g, &f, 1);
+    f.labels = g->stack_labels;
+    if (f.slot_count > 0 && stack_locals_flow(&f) == NULL && stack_locals_choose(&f) > 0) {
+        mark_labels(g, &f, 0);
+        stack_locals_open(&f);
+        f.cleanup = -1;
+        if (stack_locals_returns(&f, &f.last_return) > 1 && f.locals >= STACK_LOCALS_SHARED_CLEANUP) {
+            f.cleanup = gen_new_label(g);
+            g->im->syms[f.cleanup].in_image = 1;
+        }
+        replace_tail(g, &f);
+        done = 1;
+    } else {
+        mark_labels(g, &f, 0);
+    }
+    free(f.depth);
+    free(f.loop);
+    free(f.slots);
+    return done;
+}

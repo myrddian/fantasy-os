@@ -55,6 +55,8 @@ main :: proc() {
 		report_loop(&system, os.args[1], loop)
 	}
 	fmt.println()
+	report_compiled(&system, os.args[1])
+	fmt.println()
 	report_ops(&system)
 }
 

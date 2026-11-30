@@ -148,13 +148,16 @@ replay_limits() {
     "$tool" "$image" rename /P /Q
 }
 
-# test_fat_trap changes nothing, test_fat_kill's write completes before its task ends and
-# test_fat_corrupt restores what it damages, the exhausted counter included. Each later write
+# test_fat_trap changes nothing, test_fat_kill's write completes before its task ends,
+# test_disk_free writes and deletes one file, and test_fat_corrupt restores what it damages, the
+# exhausted counter included. Each later write
 # reuses the slots and clusters an earlier delete freed, so the corruption test, whose order of
 # effects the checkpoint pins, runs last before the fill.
 replay_tasks() {
     write /K.DAT 13 30720
     "$tool" "$image" rm /K.DAT
+    write /D.DAT 21 1500
+    "$tool" "$image" rm /D.DAT
     "$tool" "$image" mkdir /CD
     "$tool" "$image" rm /CD
     write /C.TXT 8 1000

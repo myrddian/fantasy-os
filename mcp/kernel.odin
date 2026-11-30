@@ -146,7 +146,7 @@ crash_report :: proc(system: ^machine.Machine, call: Reply) -> bool {
 }
 
 @(rodata)
-TASK_STATES := [?]string{"free", "ready", "running", "blocked", "sleeping"}
+TASK_STATES := [?]string{"free", "ready", "running", "blocked", "sleeping", "held"}
 @(rodata)
 TASK_PRIORITIES := [?]string{"system", "interactive", "background"}
 

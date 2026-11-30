@@ -1,5 +1,7 @@
 #include "kernel.h"
 
+#include "irq_span.h"
+
 /* The trap handler and the crash record (spec/abi/kernel-v1.md#traps). A trap is delivered to
  * KernelTrap on a trap stack of its own in kernel BSS (spec/isa/native-v3.md#trap-delivery). The
  * handler can enter a task-local recovery continuation on fresh stacks. Other traps are recorded,
@@ -42,7 +44,11 @@ enum {
     CRASH_BACKTRACE
 };
 
-#define TRAP_DATA_WORDS 256u    /* 1 KiB */
+/* The trap path's locals live on the data stack (ADR 0034). The TRAP line and the task's end run
+ * on the task's own slot (end_trapped), so make bench-stacks measures 22 data and 7 return words
+ * here. The backtrace's owner walk opens a window (owner.c), whose interrupt runs on this stack
+ * too: the deepest task slot, handlers included, measures 69 data and 286 return words. */
+#define TRAP_DATA_WORDS 512u    /* 2 KiB */
 #define TRAP_RETURN_WORDS 1024u /* 4 KiB */
 
 uint32_t kernel_crash_record[CRASH_RECORD_WORDS];
@@ -67,28 +73,6 @@ void trap_init(void)
     __builtin_settvec(trap_frame, &KernelTrap);
 }
 
-/* Follows the frame chain from fp through the return stack of slot, innermost frame first. Each
- * frame holds the caller's FP at fp and the return address at fp + 4. The walk stops at a frame
- * outside the slot or one that does not lead outward. Returns the number of addresses stored. */
-static uint32_t backtrace(uint32_t slot, uint32_t fp, uint32_t *out)
-{
-    uint32_t limit = slot_return_limit(slot);
-    uint32_t base = limit + SLOT_SIZE;
-    uint32_t count = 0;
-
-    while (count < BACKTRACE_MAX && fp >= limit && fp <= base - 8u && fp % 4u == 0) {
-        const uint32_t *frame = (const uint32_t *)fp;
-
-        out[count] = frame[1];
-        count++;
-        if (frame[0] <= fp) {
-            break;
-        }
-        fp = frame[0];
-    }
-    return count;
-}
-
 /* Writes the record for a trap in task, the sequence last. */
 static void record_crash(const Task *task)
 {
@@ -107,7 +91,8 @@ static void record_crash(const Task *task)
         record[CRASH_BACKTRACE + i] = 0;
     }
     record[CRASH_BACKTRACE_COUNT] =
-        backtrace(task->entry->id, trap_frame[FRAME_FP], &record[CRASH_BACKTRACE]);
+        trap_backtrace(task->entry->id, trap_frame[FRAME_RSP], trap_frame[FRAME_FP],
+                       &record[CRASH_BACKTRACE]);
 #if __CONS32_PROFILE__
     record[CRASH_REFUSAL_CAUSE] = trap_frame[FRAME_REASON] == KTRAP_DEVICE_REFUSAL ?
                                   trap_frame[FRAME_REFUSAL_CAUSE] : 0;
@@ -185,27 +170,84 @@ static void recover(Task *task)
     task->context[CONTEXT_CLOCK_HIGH_LATCH] = __builtin_rdctx(17);
 #endif
     trap_frame[FRAME_STATUS] = 0;
+    span_chain = SPAN_LOCK; /* the fresh context sets IE after the trap's span */
     switch_task_context(0, task->context);
     Panic("KernelTrap: recovery returned");
 }
 
-/* Entered by trap delivery on the trap stack with interrupts off. It never returns. */
+/* trap_line_hook is a test kernel's stand-in for a fault in a trapped task's TRAP line. printing
+ * marks the tasks restarted in end_trapped, before their end begins: a second trap there, in the
+ * line, restarts the task in end_quietly, so a fault that repeats cannot loop. */
+void (*trap_line_hook)(void);
+static bool printing[TASK_CAPACITY];
+
+/* Forgets that task prints its TRAP line, from trap_task_release: a task killed in its line, or
+ * held by F12 there and killed, ends by task_end and not end_quietly, and the next task in its
+ * slot must not skip its own line. */
+void trap_line_release(const Task *task)
+{
+    printing[task->entry->id] = false;
+}
+
+/* The trapped task's end, with no line, which may open windows. Called without the lock. */
+static void end_quietly(void)
+{
+    Task *self = sched_current();
+
+    kernel_lock();
+    task_prepare_reap();
+    printing[self->entry->id] = false; /* from here on its end is marked ending (task_end.c) */
+    task_end(self, -1);
+    Panic("KernelTrap: the trapped task did not end");
+}
+
+/* A trapped task's end, started afresh on its own stack slot (sched_restart), so neither its
+ * TRAP line nor its end keeps interrupts off throughout, as they did on the trap stack: the line
+ * is printed as any Print is, and the end opens interrupt windows (kernel_window). A task the
+ * trap left half made in task_prepare gives its runs back before the line, which may block. */
+static void end_trapped(void)
+{
+    Task *self = sched_current();
+
+    if (trap_line_hook != NULL) {
+        trap_line_hook();
+    }
+    kernel_lock();
+    task_prepare_reap();
+    kernel_unlock();
+    Print("TRAP task %u %s: reason %u at %08x\n", self->entry->id, self->entry->name,
+          self->trap_result.reason, self->trap_result.pc);
+    end_quietly();
+}
+
+/* Entered by trap delivery on the trap stack with interrupts off. It never returns. A trap in a
+ * task's own end, once it is marked ending, has left the release half done, which a second
+ * release cannot finish: the kernel panics rather than lose the task or free its runs twice. */
 void KernelTrap(void)
 {
     Task *task = sched_current();
+    uint32_t id = task->entry->id;
 
+    task_prepare_trapped();
     if (can_recover(task)) {
         recover(task);
     }
     kernel_lock();
     record_crash(task);
-    if (task->entry->id == 0) {
+    if (id == 0) {
         Panic("trap in the idle task");
     }
+    if (task->ending) {
+        Panic("KernelTrap: a trap in a task's end");
+    }
     sched_trap_reset();
-    Print("TRAP task %u %s: reason %u at %08x\n", task->entry->id, task->entry->name,
-          trap_frame[FRAME_REASON], trap_frame[FRAME_PC]);
+    task->trap_result.reason = trap_frame[FRAME_REASON]; /* for the TRAP line (end_trapped) */
+    task->trap_result.pc = trap_frame[FRAME_PC];
     trap_frame[FRAME_STATUS] = 0;
-    task_end(task, -1);
+    if (printing[id]) {
+        sched_restart(task, &end_quietly); /* the TRAP line trapped */
+    }
+    printing[id] = true;
+    sched_restart(task, &end_trapped);
     Panic("KernelTrap: the trapped task did not end");
 }

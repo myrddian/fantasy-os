@@ -40,15 +40,15 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-compiler-loop-stack test-compiler-packed test-sound test-graphics test-copper-blitter \
         compiler-selfcheck test-runtime test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing test-ld ld-selfcheck \
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
-        test-vcon test-tools test-tools-text test-project-workbench test-tools-more test-tools-vi \
-        test-tools-vi-edit test-tools-vi-undo \
+        test-vcon test-pixels test-scene-lease test-consoles-mcp test-tools test-tools-text test-project-workbench \
+        test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
         test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-video test-gfx-demos \
         test-libsnd test-block-access test-block-lisp-ranges test-device-profile bench-libc-profile bench-native-profile \
         test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
         test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-native-cache test-lisp-demos \
         test-lisp-conditions test-lisp-workbench test-lisp-repl-loops test-lisp-band \
         test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
-        test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-console bench-loader bench-blocks bench-xch test-elf-text clean \
+        test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-console bench-loader bench-blocks bench-xch bench-stacks test-elf-text clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
         demo-synth demo-copper-blitter test-robo-soccer test-emulator-performance bench-bus-idle
 
@@ -178,8 +178,34 @@ build/xchbench/%.c32n: tools/xchbench/%.s32 build/cons32-native
 	mkdir -p build/xchbench
 	build/cons32-native asm $< > $@.tmp && mv $@.tmp $@
 
+# The same loops in C, compiled by cons32cc with 20 and 220 iterations, with stack-resident
+# locals (cc-NAME-N) and with --no-stack-locals (cc-NAME-frame-N), ADR 0034.
+XCH_BENCH_C = $(patsubst tools/xchbench/%.c,%,$(wildcard tools/xchbench/cc-*.c))
+XCH_BENCH_IMAGES += $(foreach f,$(XCH_BENCH_C),build/xchbench/$(f)-20.c32n)
+build/xchbench/cc-%-20.c32n: tools/xchbench/cc-%.c build/cons32cc
+	mkdir -p build/xchbench
+	for n in 20 220; do \
+	    printf '#define COUNT %su\n#include "cc-%s.c"\n' $$n $* > build/xchbench/cc-$*-$$n.c && \
+	    build/cons32cc --compile-all -nostart -I tools/xchbench build/xchbench/cc-$*-$$n.c \
+	        -o build/xchbench/cc-$*-$$n.c32n && \
+	    build/cons32cc --compile-all -nostart --no-stack-locals -I tools/xchbench \
+	        build/xchbench/cc-$*-$$n.c -o build/xchbench/cc-$*-frame-$$n.c32n || exit 1; \
+	done
+
 bench-xch: build/cons32-xchbench $(XCH_BENCH_IMAGES)
 	build/cons32-xchbench build/xchbench
+
+# The stack bench (ADR 0034): the high-water mark of the trap stack, the boot stack and the task
+# slots on the test kernel's trap, task-end and console paths, the console bench and the loader
+# bench. A measurement, in no test target; it always exits 0.
+build/cons32-stackbench: $(MACHINE_SOURCES) $(wildcard tools/stackbench/*.odin) build/libcons32.a
+	$(ODIN) build tools/stackbench $(ODIN_FLAGS) $(ODIN_STYLE) -vet -o:speed -out:$@
+
+bench-stacks: build/cons32-stackbench build/kernel-test.c32n build/kernel-console-bench.c32n \
+              build/kernel-loader-bench.c32n build/cons32-disk build/system.img
+	sh tests/integration/kernel/fat.sh checkpoint build/cons32-disk build/system.img build/stackbench-disk.img
+	build/cons32-stackbench build/kernel-test.c32n:build/stackbench-disk.img \
+	    build/kernel-console-bench.c32n build/kernel-loader-bench.c32n
 
 # The Lisp rows boot the kernel on a disk whose session is /BIN/TST/LISPBLOCK.
 bench-blocks: build/cons32-blockbench build/kernel.c32n build/bench-lisp-blocks.img build/bench-lisp-repl.img
@@ -467,9 +493,9 @@ LIBGFX_NAMES = gfx_open gfx_close gfx_present gfx_reveal gfx_wait_frame gfx_clip
                gfx_prepared_close
 
 build/libgfx-objs/%.o: system/libgfx/%.c $(wildcard system/libgfx/*.h) $(KERNEL_HEADERS) \
-                      $(COMPILER_RUNTIME) build/cons32cc
+                      $(wildcard system/include/*.h) $(COMPILER_RUNTIME) build/cons32cc
 	mkdir -p $(@D)
-	build/cons32cc --isa=6 -I kernel/include -o $@ $<
+	build/cons32cc --isa=6 -I kernel/include -I system/include -o $@ $<
 
 build/libgfx-objs/fixed.o: system/lisp/fixed_sine.h
 build/libgfx-objs/queue_seq.o build/libgfx-objs/prepared.o: kernel/seq_abi.h
@@ -502,12 +528,23 @@ build/gfx-prepared.o: examples/graphics/guest/prepared.c $(KERNEL_HEADERS) $(COM
 build/gfx-prepared: build/gfx-prepared.o build/libgfx.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ build/gfx-prepared.o build/libgfx.o
 
+PANE_TEST_SOURCES = tests/integration/graphics/pane.c tests/integration/graphics/pane_clipped.c
+
+build/gfx-pane.o: $(PANE_TEST_SOURCES) tests/integration/graphics/pane.h $(KERNEL_HEADERS) \
+                 $(COMPILER_RUNTIME) build/cons32cc
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -o $@ $(PANE_TEST_SOURCES)
+
+build/gfx-pane: build/gfx-pane.o build/libgfx.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/gfx-pane.o build/libgfx.o
+
 test-libgfx: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img build/libgfx-probe \
-             build/gfx-glyphs build/gfx-prepared
+             build/gfx-glyphs build/gfx-pane build/gfx-prepared
 	sh tests/integration/kernel/libgfx.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
 	    build/system.img build/libgfx.o build/libgfx-probe
 	sh tests/integration/kernel/libgfx_glyphs.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
 	    build/system.img build/gfx-glyphs
+	sh tests/integration/kernel/libgfx_pane.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
+	    build/system.img build/gfx-pane
 	sh tests/integration/kernel/gfx_seq.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
 	    build/cons32-ld build/cons32-disk build/system.img build/libc.o build/libgfx.o
 	sh tests/integration/kernel/libgfx-prepared.sh build/cons32-mcp build/kernel.c32n \
@@ -678,7 +715,10 @@ KERNEL_TEST_SOURCES = $(filter-out kernel/main.c,$(KERNEL_SEQ_SOURCES)) \
 # console.c, whose calls kernel/console.c replaces with the caller's virtual console, is
 # compiled on its own into build/kernel-objs; ld --nostdlib merges them into build/NAME.o;
 # scripts/words2c.sh turns that into build/NAME_object.c; and the boot stage is compiled with it
-# into build/NAME.c32n.
+# into build/NAME.c32n. The runtime's string.c gives way to the C library's profile build of it
+# (compiler/runtime/profile), so the kernel's memcpy, memmove and memset take the block path for
+# long RAM ranges as programs' do (ruling G1-R8). That file is the C library's arch layer for
+# string.h; kernel/block.h is the kernel console's, and neither includes the other.
 KERNEL_OBJECT_CC = build/cons32cc -nostart -I kernel/include
 
 BUILD_NUMBER ?= $(shell git rev-list --count --first-parent HEAD 2>/dev/null || printf 0)
@@ -694,9 +734,10 @@ build/kernel-version.h: force-kernel-build-number | build
 build/kernel-objs/kernel/version.o: build/kernel-version.h
 build/kernel-objs/kernel/version.o: KERNEL_OBJECT_CC += -I build
 KERNEL_RUNTIME_SOURCES = $(filter-out compiler/runtime/start.c compiler/runtime/libc_start.c \
-                         compiler/runtime/console.c \
+                         compiler/runtime/console.c compiler/runtime/string.c \
                          compiler/runtime/buddy.c compiler/runtime/buddy_blocks.c compiler/runtime/buddy_resize.c, \
-                         $(wildcard compiler/runtime/*.c))
+                         $(wildcard compiler/runtime/*.c)) \
+                         compiler/runtime/profile/string.c compiler/runtime/profile/memory.c
 KERNEL_OBJECT_HEADERS = $(KERNEL_HEADERS) $(wildcard kernel/test/*.h) examples/sound/demo_boot.h
 BOOT_CC = build/cons32cc --compile-all -I kernel/include -I kernel
 BOOT_SOURCES = boot/stage.c kernel/elf.c kernel/reloc.c compiler/elf_text.c
@@ -740,7 +781,13 @@ $(eval $(call kernel_image,kernel-timing-upper-test,$(patsubst kernel/timing/tim
                             tests/kernel/timing_upper/timer.c,$(KERNEL_CORE_SOURCES)) \
                             $(wildcard tests/kernel/timing/*.c)))
 build/kernel-objs/tests/kernel/timing_upper/timer.o: kernel/timing/timer.c
-$(eval $(call kernel_image,kernel-console-bench,$(KERNEL_CORE_SOURCES) tests/kernel/console_bench.c))
+$(eval $(call kernel_image,kernel-input-flow-test,$(KERNEL_CORE_SOURCES) tests/kernel/input_flow/main.c))
+$(eval $(call kernel_image,kernel-console-bench,$(KERNEL_CORE_SOURCES) tests/kernel/console_bench.c \
+                            tests/kernel/console_bench_hold.c tests/kernel/console_bench_switch.c \
+                            tests/kernel/console_bench_scene.c tests/kernel/console_bench_chain.c \
+                            tests/kernel/console_bench_input.c tests/kernel/console_bench_keys.c))
+
+$(patsubst %.c,build/kernel-objs/%.o,$(wildcard tests/kernel/console_bench*.c)): tests/kernel/console_bench.h
 $(eval $(call kernel_image,kernel-selfhost,$(KERNEL_CORE_SOURCES) kernel/test/selfhost_main.c))
 $(eval $(call kernel_image,kernel-panic,$(KERNEL_CORE_SOURCES) tests/integration/kernel/panic_main.c))
 $(eval $(call kernel_image,kernel-sound-desktop,$(KERNEL_CORE_SOURCES) tests/integration/sound/desktop.HC))
@@ -827,6 +874,7 @@ TST_LD_FLAGS_xlib = --libc build/libc.o --export XGrow --export XDrop
 TST_LD_FLAGS_pairlib = --libc build/libc.o --export PairForeign
 TST_LD_FLAGS_trapguard = --libc build/libc.o --export GuardFault --export GuardForeign
 TST_LD_FLAGS_nolibc = --nostdlib
+TST_LD_FLAGS_scenepane = --libc build/libc.o build/libgfx.o
 # The tools (ADR 0015) are one HolyC32 program each, system/tools/NAME.HC including tool.HC, built
 # as build/programs/NAME in uppercase and put on the disk as /BIN/NAME in the order listed. VI,
 # the editor, is several files in system/tools/vi that vi.HC includes, and is installed last.
@@ -872,6 +920,8 @@ build/tst-objs/trapguard.o: tests/kernel/programs/trapguard.HC $(KERNEL_HEADERS)
 build/tst/%: build/tst-objs/%.o build/libc.o build/cons32-ld
 	mkdir -p $(@D)
 	build/cons32-ld $(or $(TST_LD_FLAGS_$*),--libc build/libc.o) -o $@ $<
+
+build/tst/scenepane: build/libgfx.o
 
 build/tst/library: build/tst-objs/library.o
 	mkdir -p $(@D)
@@ -1220,6 +1270,7 @@ build/kernel-profile-task: build/kernel-profile-task.o build/libc.o build/cons32
 	build/cons32-ld --libc build/libc.o -o $@ build/kernel-profile-task.o
 
 test-kernel-timing: build/kernel-timing-test.c32n build/kernel-timing-upper-test.c32n \
+                    build/kernel-input-flow-test.c32n \
                     build/libcons32.a $(MACHINE_SOURCES) \
                     build/memory-demo.c32u build/pairs-demo.c32n
 	$(ODIN) test tests/timing $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/timing-test
@@ -1256,6 +1307,32 @@ test-tools: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.im
 # Virtual consoles on the real kernel, from the shell.
 test-vcon: build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/kernel/vcon.sh build/cons32-mcp build/kernel.c32n build/system.img
+
+# Pixel consoles, damage and PaletteSet on the real kernel, from the shell.
+test-pixels: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/kernel/pixels.sh build/cons32-mcp build/kernel.c32n build/system.img
+
+# Screen lending, the hold key and GraphicsResume on the real kernel, from the shell. Its last line
+# reports the measured save and restore edges; bench-lend measures both page cases (ADR 0028 A3).
+test-lend: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/kernel/lend.sh build/cons32-mcp build/kernel.c32n build/system.img
+
+# Text consoles and the graphics console (Ctrl+Alt+F1 to F9 and F12) on the real kernel, from the
+# shell, over a graphics program that keeps running.
+test-console-switch: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/kernel/console_switch.sh build/cons32-mcp build/kernel.c32n build/system.img
+
+# The scene lease, a game in a pane, on the real kernel, from the shell (ADR 0028 A4).
+test-scene-lease: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/kernel/scene_lease.sh build/cons32-mcp build/kernel.c32n build/system.img
+
+bench-lend: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/kernel/lend.sh build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/kernel/lend.sh build/cons32-mcp build/kernel.c32n build/system.img direct
+
+test-consoles-mcp: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img build/gfx-glyphs
+	sh tests/integration/kernel/consoles_mcp.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
+	    build/system.img build/gfx-glyphs
 
 # The text tools in /BIN, run from the shell.
 test-tools-text: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
@@ -1468,8 +1545,9 @@ test: check test-core test-mcp test-workspace test-guest-run test-developer-work
       test-devices test-console test-elf-text \
       test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime test-ld \
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing \
-      test-kernel-tools test-kernel-make test-vcon test-tools test-tools-text test-project-workbench \
-      test-tools-more test-tools-vi \
+      test-kernel-tools test-kernel-make test-vcon test-pixels test-lend test-console-switch test-scene-lease test-consoles-mcp \
+      test-tools test-tools-text \
+      test-project-workbench test-tools-more test-tools-vi \
       test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \
       test-libgfx test-libsnd \
       test-sound-software test-debugview test-debugui test-robo-soccer test-emulator-performance \

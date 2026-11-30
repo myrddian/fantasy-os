@@ -12,6 +12,9 @@
 #define GFX_BLIT_FILL_THRESHOLD 128u
 #define GFX_BITMAP_LIMIT 32u
 #define GFX_ATLAS_BYTES 32768u
+#define GFX_GLYPH_WIDTH 8u
+#define GFX_GLYPH_HEIGHT 16u
+#define GFX_GLYPH_LIMIT 128u /* glyphs in one text call */
 #define GFX_ATLAS_AREA (GFX_ATLAS_BYTES * 2u)
 #define GFX_SCRATCH_BYTES 262144u
 #define GFX_TILE_COUNT 8192u
@@ -167,6 +170,10 @@ typedef struct {
     uint32_t queue_base;
     uint32_t queue_job;
     bool queue_open;
+    /* A pane session (spec/abi/libgfx-v2.md): the raster is the console's surface in RAM. */
+    bool pane;
+    uint32_t presents;
+    GfxBox drawn;
     bool queue_raster_only;
     GfxDisplay saved;
     GfxBox clip;
@@ -174,6 +181,10 @@ typedef struct {
     GfxAtlas atlases[2];
     GfxDamage damage[2];
     GfxJob job;
+    /* Last, so the fields that hardware sessions use keep their offsets and short encodings. */
+    uint8_t *pane_atlas[2]; /* a pane session's glyph atlases, in the heap */
+    Cons32DeviceStatus (*text_step)(const uint8_t *slice); /* the open session's text step */
+    bool scene; /* a scene session (spec/abi/libgfx-v2.md#scene-sessions): the scene lease's */
 } GfxState;
 
 extern GfxState gfx_state;
@@ -241,6 +252,14 @@ bool gfx_signed_half(int32_t value);
 Cons32DeviceStatus gfx_scene_guard(void);
 void gfx_copper_reset(void);
 void gfx_scene_reset(void);
+/* scene_session.c: the scene lease's session, and the checks of whose the scene engine is. */
+Cons32DeviceStatus gfx_scene_owned(void);
+Cons32DeviceStatus gfx_scene_idle(void);
+Cons32DeviceStatus gfx_scene_open(uint32_t mode);
+Cons32DeviceStatus gfx_scene_close(void);
+Cons32DeviceStatus gfx_scene_wait_frame(uint32_t *frame);
+Cons32DeviceStatus gfx_copper_idle(uint32_t domain);
+void gfx_release_keeping_scene(void);
 
 bool gfx_coordinates(int32_t x, int32_t y);
 bool gfx_area_valid(int32_t x, int32_t y, uint32_t width, uint32_t height);
@@ -254,6 +273,11 @@ void gfx_damage_advance(void);
 void gfx_atlas_reset(void);
 
 Cons32DeviceStatus gfx_session_step(void);
+/* session.c and present.c: a pending result that waits for wait, and the frame and present
+ * steps. */
+Cons32DeviceStatus gfx_waiting(uint32_t wait);
+Cons32DeviceStatus gfx_frame_step(GfxJob *job);
+Cons32DeviceStatus gfx_present_step(void);
 Cons32DeviceStatus gfx_raster_step(void);
 uint32_t gfx_pixel_address(int32_t x, int32_t y);
 void gfx_span(uint32_t address, uint32_t width, uint32_t color);
@@ -282,5 +306,10 @@ uint32_t gfx_upload_length(void);
 uint32_t gfx_upload_offset(void);
 Cons32DeviceStatus gfx_text_step(const uint8_t *slice);
 Cons32DeviceStatus gfx_copper_step(void);
+/* One stepper batch of a line on the CPU, in the session's clip and logic mode. */
+Cons32DeviceStatus gfx_line_cpu(GfxJob *job);
+void gfx_line_setup(GfxJob *job, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t color);
+
+#include "pane.h"
 
 #endif

@@ -132,7 +132,8 @@ static int write_output(Options *opt, Program *prog)
     image_init(&image);
     buf_init(&out);
     if (codegen(prog, &image, opt->object, opt->no_start, opt->frameless_leaves,
-                opt->inline_static_leaves, opt->verify_loop_stacks, opt->cache_loop_locals) == 0) {
+                opt->inline_static_leaves, opt->verify_loop_stacks, opt->cache_loop_locals,
+                !opt->no_stack_locals) == 0) {
         if (opt->assembly_only) {
             asm_write(&image, &out);
         } else if (opt->object) {

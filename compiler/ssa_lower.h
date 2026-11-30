@@ -41,8 +41,12 @@ void ssa_lower_count_uses(SsaLower *lo);
 /* Settles which values of block b stay on the stack: a candidate in temp (per value) that is not
  * on top in operand order when its one use comes is cleared, to go to a slot instead. stack is
  * scratch with room for every value. Step 2's lowering and step 4's liveness (ssa_live.c) share
- * it, so both agree on which values are expression-shaped. */
-void ssa_lower_settle_temps(const SsaFunc *f, char *temp, int *stack, int b);
+ * it, so both agree on which values are expression-shaped. Step 4 passes reverse: a reversible
+ * operation (below) with no leading temporary in place keeps its second operand when that is on
+ * top, and its schedule (ssa_sched.c) pushes the first after it. */
+void ssa_lower_settle_temps(const SsaFunc *f, char *temp, int *stack, int b, int reverse);
+/* An instruction with two operands whose order the schedule may reverse: not a RET. */
+int ssa_lower_reversible(const SsaOp *op);
 /* Makes each label a pass gave a block (ssa_cfg_insert_block) a symbol of im, and points the jumps
  * to it there. */
 void ssa_lower_bind_labels(SsaFunc *f, Image *im);
@@ -89,6 +93,15 @@ enum {
     SSA_RES_DROP   /* never used: DROP */
 };
 
+/* How a step's operation takes operands that the schedule pushes in another order than its own
+ * (ssa_sched.c): as they are, for an operation that does not care which comes first; after a
+ * SWAP; or as the reversed compare (LT for GT and GT for LT). */
+enum {
+    SSA_ORDER_SAME,
+    SSA_ORDER_SWAP,
+    SSA_ORDER_FLIP
+};
+
 typedef struct SsaUse {
     int value; /* the operand: a value, or -1 */
     char src;  /* SSA_SRC_* */
@@ -100,6 +113,7 @@ typedef struct SsaStep {
     int nuses;
     char emit;     /* 0 for an operation that writes no code here: ENTER, LEAVE or a constant */
     char result;   /* SSA_RES_* */
+    char order;    /* SSA_ORDER_*: how the operation takes uses that are not in its own order */
 } SsaStep;
 
 typedef struct SsaSched {
@@ -128,7 +142,9 @@ void ssa_sched_build(SsaFunc *f, SsaAlloc *a);
 void ssa_sched_resolve(const SsaFunc *f, SsaAlloc *a);
 /* The SSA_SRC_* that pushes value v from where a keeps it: SSA_SRC_HOME when it has no home. */
 int ssa_sched_source(const SsaFunc *f, const SsaAlloc *a, int v);
-/* The operands of step s that are on the stack in place. */
+/* The step of operation op, or NULL when its block has none (unreachable). */
+const SsaStep *ssa_sched_find(const SsaFunc *f, const SsaAlloc *a, int op);
+/* The operands of step s that are on the stack in place; 0 for NULL. */
 int ssa_sched_stacked(const SsaStep *s);
 
 /* A JZ block's exit copy cannot write the parameters of one successor when one of them is still

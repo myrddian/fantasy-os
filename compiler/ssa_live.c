@@ -147,7 +147,7 @@ static void count_uses(SsaFunc *f, char *cross, int *stack)
                              !ssa_lower_is_constant(&f->ops[i]) && lv->uses[i] == 1 && !cross[i]);
     }
     for (k = 0; k < f->nrpo; k++) {
-        ssa_lower_settle_temps(f, lv->temp, stack, f->rpo[k]);
+        ssa_lower_settle_temps(f, lv->temp, stack, f->rpo[k], 1);
     }
 }
 

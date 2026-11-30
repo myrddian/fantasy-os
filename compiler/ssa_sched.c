@@ -9,21 +9,52 @@
  * once the homes are chosen.
  */
 
+/* 1 when operation o takes its second operand, a temporary, in place and its first pushed after
+ * it: ssa_lower_settle_temps kept a reversible operation's second operand and not its first. */
+static int is_reversed(const SsaFunc *f, const SsaOp *o)
+{
+    const char *temp = f->live->temp;
+
+    return ssa_lower_reversible(o) && (o->args[0] < 0 || !temp[o->args[0]]) && o->args[1] >= 0 &&
+           temp[o->args[1]];
+}
+
+/* How operation code takes its two operands reversed (SSA_ORDER_*). */
+static int order_of(int code)
+{
+    switch (code) {
+    case OP_ADD:
+    case OP_AND:
+    case OP_OR:
+    case OP_XOR:
+    case OP_EQ:
+    case OP_MUL:
+        return SSA_ORDER_SAME;
+    case OP_LT:
+    case OP_GT:
+        return SSA_ORDER_FLIP;
+    default:
+        return SSA_ORDER_SWAP;
+    }
+}
+
 /* The step of operation op, which comes in block order: its leading temporaries in place, the
- * other operands pushed. */
+ * other operands pushed, or a reversed operation's second operand in place and its first pushed. */
 static void make_step(SsaFunc *f, SsaStep *s, int op)
 {
     const SsaOp *o = &f->ops[op];
     int lead = ssa_alloc_leading(f, o);
+    int rev = is_reversed(f, o);
     int k;
 
     s->op = op;
     s->nuses = o->nargs;
     s->uses = arena_alloc(&f->arena, sizeof *s->uses * (size_t)(o->nargs > 0 ? o->nargs : 1));
     for (k = 0; k < o->nargs; k++) {
-        s->uses[k].value = o->args[k];
-        s->uses[k].src = (char)(k < lead ? SSA_SRC_STACK : SSA_SRC_HOME);
+        s->uses[k].value = o->args[rev ? 1 - k : k];
+        s->uses[k].src = (char)(k < lead || (rev && k == 0) ? SSA_SRC_STACK : SSA_SRC_HOME);
     }
+    s->order = (char)(rev ? order_of(o->code) : SSA_ORDER_SAME);
     s->emit = (char)ssa_alloc_emitted(o);
     if (!s->emit || o->nres == 0) {
         s->result = SSA_RES_NONE;
@@ -98,11 +129,21 @@ void ssa_sched_resolve(const SsaFunc *f, SsaAlloc *a)
     }
 }
 
+const SsaStep *ssa_sched_find(const SsaFunc *f, const SsaAlloc *a, int op)
+{
+    const SsaSched *sc = &a->sched[f->ops[op].block];
+    int j;
+
+    for (j = 0; j < sc->n && sc->steps[j].op != op; j++) {
+    }
+    return j < sc->n ? &sc->steps[j] : NULL;
+}
+
 int ssa_sched_stacked(const SsaStep *s)
 {
     int k = 0;
 
-    while (k < s->nuses && s->uses[k].src == SSA_SRC_STACK) {
+    while (s != NULL && k < s->nuses && s->uses[k].src == SSA_SRC_STACK) {
         k++;
     }
     return k;

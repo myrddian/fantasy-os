@@ -127,8 +127,14 @@ static void put_op(SsaEmit *e, const SsaStep *s, int stub)
     Insn *in;
 
     load_uses(e, s);
+    if (s->order == SSA_ORDER_SWAP) {
+        ssa_emit(e, OP_SWAP, 0);
+    }
     in = ssa_emit_next(e);
     *in = ssa_emit_insn(e->f, op);
+    if (s->order == SSA_ORDER_FLIP) {
+        in->op = op->code == OP_LT ? OP_GT : OP_LT;
+    }
     if (op->code == OP_JZ && stub >= 0) {
         in->ref = stub;
     }

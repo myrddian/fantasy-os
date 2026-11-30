@@ -104,9 +104,24 @@ static int matched(const char *temp, const int *stack, const SsaOp *op, int dept
     return 0;
 }
 
+int ssa_lower_reversible(const SsaOp *op)
+{
+    return op->code < SSA_PARAM && op->code != OP_RET && op->nargs == 2;
+}
+
+/* 1 when op, with no leading temporary in place, may take its second operand, a temporary on top,
+ * in place and its first pushed after it. */
+static int reversed(const char *temp, const int *stack, const SsaOp *op, int depth)
+{
+    return ssa_lower_reversible(op) && depth > 0 && op->args[1] >= 0 && temp[op->args[1]] &&
+           stack[depth - 1] == op->args[1];
+}
+
 /* Simulates the temporaries of block b: an operand that is not on top in order when its one use
- * comes goes to a slot instead. Each one leaves the simulated stack by its block's end. */
-void ssa_lower_settle_temps(const SsaFunc *f, char *temp, int *stack, int b)
+ * comes goes to a slot instead. With reverse, an operation may also take its second operand in
+ * place before its first (ssa_lower_reversible). Each one leaves the simulated stack by its
+ * block's end. */
+void ssa_lower_settle_temps(const SsaFunc *f, char *temp, int *stack, int b, int reverse)
 {
     const SsaBlock *block = &f->blocks[b];
     int depth = 0;
@@ -116,10 +131,11 @@ void ssa_lower_settle_temps(const SsaFunc *f, char *temp, int *stack, int b)
     for (i = 0; i < block->nops; i++) {
         const SsaOp *op = &f->ops[block->ops[i]];
         int k = matched(temp, stack, op, depth);
+        int r = reverse && k == 0 && reversed(temp, stack, op, depth);
         int s;
 
         for (a = k; a < op->nargs; a++) {
-            if (!temp[op->args[a]]) {
+            if (!temp[op->args[a]] || (r && a == 1)) {
                 continue;
             }
             temp[op->args[a]] = 0;
@@ -131,7 +147,7 @@ void ssa_lower_settle_temps(const SsaFunc *f, char *temp, int *stack, int b)
             memmove(stack + s, stack + s + 1, sizeof *stack * (size_t)(depth - s - 1));
             depth--;
         }
-        depth -= k;
+        depth -= k + r;
         if (temp[op->id]) {
             stack[depth++] = op->id;
         }

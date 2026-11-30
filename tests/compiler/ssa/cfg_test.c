@@ -16,6 +16,7 @@ int budget_test(void);
 int align_test(void);
 int edges_test(void);
 int sched_test(void);
+int order_test(void);
 
 static int failures;
 
@@ -335,6 +336,7 @@ int main(void)
     failures += align_test();
     failures += edges_test();
     failures += sched_test();
+    failures += order_test();
     if (failures != 0) {
         fprintf(stderr, "ssa cfg: %d failures\n", failures);
         return 1;

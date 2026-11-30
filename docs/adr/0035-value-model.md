@@ -325,12 +325,22 @@ without a clobber.
 
 The sweep was made with the compiler: a diagnostic build, not kept, listed for every natural loop
 of every function the lifter accepts each tracked load whose address is loop-invariant and that
-nothing in the loop clobbers, which is exactly what value numbering and hoisting may move. It
-ran over every source of the kernel, `kernel/test/`, `tests/kernel/` (with `programs/`),
-LIBGFX, LIBSND, the Lisp runtime and its device layer, the C library, the shell and the tools.
-No function in them was refused for a reason a later step may lift (`jmpi`, `effect`, `depth`),
-so the diagnostic saw every function the optimiser will touch. A search for empty-bodied `while`
-loops found none. The loops it listed are bounded scans and walks; none waits on another
+nothing in the loop clobbers. It ran on the SSA form as lifted, before constant propagation, so it
+is a close approximation of what value numbering and hoisting may move, not the exact set: step 3
+runs constant propagation first, and a call in a branch it proves never taken (`while (flag == 0)
+{ if (0) TaskYield(); }`) disappears and leaves a call-free loop. A search of the swept trees for
+`if (0)`, `if (false)` and the like found no such dead call, only `do { } while (0)` macros. The
+binding check comes later: the value-numbering and hoisting passes print every load they reuse
+across a back edge or hoist, and that list is checked against this table before hoisting counts
+as done.
+
+The sweep ran over every source of the kernel, `kernel/test/`, `tests/kernel/` (with
+`programs/`), LIBGFX, LIBSND, the Lisp runtime and its device layer, the C library, the shell and
+the tools. No function in them was refused for a reason a later step may lift (`jmpi`, `effect`,
+`depth`), so the diagnostic saw every function the optimiser will touch. Three were refused as
+variadic, which stays on the old path: `Print` and `cons32_print` (`compiler/runtime/print.c`)
+and `console_print` (`kernel/console.c`), formatters that poll nothing. A search for empty-bodied
+`while` loops found none. The loops it listed are bounded scans and walks; none waits on another
 context.
 
 **Nothing new is tagged.** Every polling loop in these sources calls something in its body

@@ -162,6 +162,13 @@ static void apply_primitive(LispWorld *world, LispProcess *process, LispFrame *f
         lisp_control_step(world, process, frame);
     } else if (lisp_is_process_call(world, name)) {
         lisp_process_call(world, process, frame);
+    } else if (lisp_named(world, name, "EVAL")) {
+        LispValue form;
+        if (!lisp_take(world, &slots[1], &form) || slots[1] != LISP_NIL) {
+            lisp_error(world, "program-error: EVAL takes one form");
+        } else {
+            lisp_frame_begin(world, frame, FRAME_EVAL, form, LISP_NIL);
+        }
     } else if (lisp_named(world, name, "READ")) {
         lisp_read_primitive(world, process, frame, slots[1]);
 #ifdef LISP_DEVICE_BRIDGE

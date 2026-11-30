@@ -16,7 +16,7 @@ Programs in /BIN:
   CMP      compare two files byte for byte
   HEXDUMP  inspect an ELF object or show a file's bytes in hex
   MORE     page through a file
-  VI       edit a file
+  VI       edit a file     EMACS    edit buffers in system Lisp
   HELP     show these pages
   FSCK     check the disk for damage
   MEM      show memory usage

@@ -248,3 +248,30 @@ A self-join or cyclic join signals `control-error`. These bootstrap operations u
 ready queue and run workers while the REPL waits for input. Kernel foreign calls use typed runtime bridges. Ratios, bignums, floats, complex
 numbers, full CLOS, general packages, pathnames, custom readtables and external threads lie
 outside this version. [World bands](../lisp/band-v1.md)
+
+### Interactive text applications
+
+`(console-event)` waits in the foreground Lisp process for the next raw kernel
+console event and returns its word as a fixnum. Other ready Lisp processes can
+run during the wait. `(console-pending-p)` tests the event queue without consuming
+an event. `(console-size)` returns a dotted pair of width and height.
+`(console-row y string attr)` replaces a row, clipping or space-padding to the
+console width and mapping Unicode to console glyphs with a question-mark fallback.
+A fourth argument can supply the string already displayed with that attribute,
+so the console only writes cells whose characters changed.
+`(console-cursor x y)` moves the cursor and `(console-clear)` clears the console.
+These three output operations return NIL.
+
+`(read-text-file path)` returns a Unicode string decoded from up to 32768 UTF-8
+bytes or a negative kernel status. Directories, invalid UTF-8 and oversized files
+give -4. `(write-text-file path string)` encodes UTF-8 and creates or replaces the
+file. It returns zero on success or a negative status, including -4 for an
+oversized encoding. Both calls preserve newlines and embedded NUL characters in
+the contents. Paths follow the calling task's guest working directory.
+
+`(make-string n)` allocates a mutable string of n U+0000 characters under the same
+length bound as a simple vector. `(string-search needle text start end from-end)`
+returns the first match's scalar index within the half-open range, the last match
+when from-end is true, or NIL. An empty needle matches at start or end respectively.
+`(eval form)` evaluates in the null lexical environment and the current process's
+dynamic environment, preserving the form's multiple values.

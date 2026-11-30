@@ -82,6 +82,10 @@ static void expect_order(void)
     CHECK(TaskKill(doomed) == 0 && *CONS32_TIMER_PERIOD(1) == 0);
     CHECK((*CONS32_IRQ_PENDING & 2u) == 0);
 
+    /* From a tick, so the tied wake lands 70,000 clocks into a slice whatever the code's layout:
+     * a slice that ends as the two wake would put the first behind the second. */
+    for (uint32_t ms = TimeMs(); TimeMs() == ms;) {
+    }
     deadline = TimeEdges() + 230000u;
     CHECK((first = TaskSpawnFn(tied_first, "first-alarm", TASK_SYSTEM, 1)) > 1);
     CHECK((second = TaskSpawnFn(tied_second, "second-alarm", TASK_SYSTEM, 1)) > 1);

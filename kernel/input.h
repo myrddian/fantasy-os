@@ -55,4 +55,7 @@ uint32_t input_take(int32_t console);
 void input_wait(int32_t task);
 void input_wake(int32_t task);
 
+/* input_drain.c: the FIFO's drain, for the reading calls. */
+bool input_drain_ready(int32_t task, bool characters);
+
 #endif

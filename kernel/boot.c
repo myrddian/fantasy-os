@@ -68,9 +68,7 @@ static void boot(void)
         bool resumed;
 
         vcon_settle(); /* a repaint that no console call finished, as after the rescue key */
-        kernel_lock();
-        resumed = input_resume(); /* the FIFO's next drain, if one paused it, as the lock ends */
-        kernel_unlock();
+        resumed = input_resume_open(); /* the FIFO's next drains, if a drain paused it */
         if (!resumed) {
             __builtin_waitirq(); /* else that drain may have paused the FIFO again: look again */
         }

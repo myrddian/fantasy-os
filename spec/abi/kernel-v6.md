@@ -517,7 +517,9 @@ queued as usual.
   4,500 for a key from one text console to another. Doing the whole switch in the key measured up
   to 10,945 (GUI G1 Task 6 fix round 1, perf-log). Without a graphics owner a key shows its
   console at the next tick too (ruling G1-R28), and the FIFO's events after the key go to the
-  console it is to show, as when the key showed it at once: the key about 4,600.
+  console it is to show, as when the key showed it at once: the key about 4,600. A graphics
+  owner that takes the screen before that tick drops the show, and the events already routed
+  stay in the queue of the console that was to be shown.
 - **A show in two ticks (ruling G1-R28).** The tick that shows a console different from the shown
   one takes the old console off the screen at once, but leaves its record entry and cursor
   addresses to the next tick, which takes no other step of a key. A host that stops the machine
@@ -724,16 +726,24 @@ handlers see between steps is consistent, as between two lock spans. In particul
   borrower keeps the screen, and the next `GraphicsLend(1)` makes HOLD again.
 - **No window** is opened in boot or inside the interrupt handler. A trap inside a window's
   interrupt leaves no window open.
-- **Input (ruling G1-R28).** The input interrupt moves at most 4 of the FIFO's events into the
-  queues, about 750 clocks each. The FIFO is a level source and `IRET` sets IE before its
-  boundary check, so a handler that left events behind would be entered again before any
-  instruction ran with interrupts on, and its drains would be one span. So while events remain
-  the kernel masks the FIFO's interrupt; the next timer tick, the idle task and any drain that
-  empties the FIFO unmask it, so the next 4 are moved once interrupts have been on. `GetChar`,
-  `GetEvent`, `KeyAvail` and `EventAvail` drain 4 at a time too, with a window between, until
-  their console has what they ask for or the FIFO is empty. The order of events and the console
-  each reaches are as before, and none is lost; while a task computes without calling the
-  kernel, a burst of more than 4 events reaches the queues 4 a tick.
+- **Input (ruling G1-R28).** The FIFO's events are routed in order, about 750 clocks each. The
+  FIFO is a level source and `IRET` and `EI` set IE before their boundary check, so a handler that
+  left events behind would be entered again before any instruction ran with interrupts on, and
+  its drains would make one span. So while events remain the kernel masks the FIFO's interrupt.
+  The handler drains within a budget of its own span: it starts an event only while the span has
+  run under 2,500 clocks (5,000 at the end of a handler that has served the timer tick, which no
+  other tick can follow), so a tick served straight after it still fits. A handler entered as a
+  lock span or a window ends drains nothing, since that span's length is not known: the lock's
+  end then unmasks the FIFO with interrupts on, and its handler drains in a span of its own. So
+  do the idle task and the end of every handler, the timer tick's included. `GetChar`,
+  `GetEvent`, `KeyAvail` and `EventAvail` drain 4 at a time, with a window between, until their
+  console has what they ask for or the FIFO is empty. The order of events and the console each
+  reaches are as before, and the kernel drops none. The FIFO itself still drops events that come
+  while it holds 32 ([peripherals v2](../devices/mmio-v2.md#character-input-events)): while a
+  task computes without calling the kernel, the handlers' ends move only a few events a tick, a
+  few hundred a second, so a host must not send more. The desktop queues the pointer motions of
+  one poll as their last, so a fast mouse cannot crowd keys and buttons out of the FIFO, and MCP's
+  `console_type` refuses text that does not fit.
 
 `make bench-console` measures the longest span of each: a task end about 4,300 clocks, a held
 borrower of eight threads about 4,400, a task end that frees an orphan surface about 4,300,

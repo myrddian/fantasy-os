@@ -277,7 +277,10 @@ bool task_blocked(const Task *task);
  * (input.h). */
 void input_init(void);
 void input_interrupt(void);
-bool input_resume(void);
+void input_interrupt_end(bool ticked);
+bool input_resume_open(void);
+extern bool input_paused;
+
 void input_set_home(int32_t id);
 void input_queue_put(uint32_t event);
 void sound_task_end(Task *task);

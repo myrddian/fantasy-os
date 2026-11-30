@@ -53,7 +53,20 @@ poll_input :: proc(system: ^machine.Machine, controllers: ^Controllers, debugger
 			return false
 		}
 	}
+	flush_motion(system, debugger)
 	return true
+}
+
+// Queues the pointer motion handle_event kept back, if any. A mouse can report 500 to 1,000
+// motions a second, more than the guest drains while a task computes (kernel-v6, interrupt
+// windows), and a full FIFO drops what follows, keys included. So the motions of one poll, up to
+// the next event of another kind, reach the FIFO as their last: keys and buttons are never
+// merged, and their order with the motions is kept.
+flush_motion :: proc(system: ^machine.Machine, debugger: ^Debugger) {
+	if debugger.guest_motion != 0 {
+		machine.push_input(system, debugger.guest_motion)
+		debugger.guest_motion = 0
+	}
 }
 
 // Routes one event and returns false when the desktop should quit. F12 asks to open or close the
@@ -65,6 +78,9 @@ handle_event :: proc(
 	debugger: ^Debugger,
 	event: ^sdl.Event,
 ) -> bool {
+	if event.type != .MOUSEMOTION {
+		flush_motion(system, debugger)
+	}
 	#partial switch event.type {
 	case .QUIT:
 		return false
@@ -193,7 +209,7 @@ mouse_event :: proc(system: ^machine.Machine, debugger: ^Debugger, event: ^sdl.E
 		width, height := machine.frame_size(system)
 		x := u32(clamp(event.motion.x, 0, i32(width - 1)))
 		y := u32(clamp(event.motion.y, 0, i32(height - 1)))
-		machine.push_input(system, 0x02000000 | y << 10 | x)
+		debugger.guest_motion = 0x02000000 | y << 10 | x // queued by flush_motion
 	case .MOUSEBUTTONDOWN, .MOUSEBUTTONUP:
 		pressed := u32(event.type == .MOUSEBUTTONDOWN)
 		machine.push_input(system, 0x03000000 | pressed << 16 | u32(event.button.button))

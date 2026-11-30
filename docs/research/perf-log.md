@@ -1064,3 +1064,40 @@ is lower than the budget it had.
 
 The test kernel's cap, and the checkpoint run's, stay at 1,200,000,000: twice the run is more.
 The test kernel's run at 473148d is before the final fix wave's and G1-R28's tests (174 now).
+
+## 2026-11-30: GUI G1, the input drain's span budget (precheck I1-I3, branch gui-g1)
+
+A check of the G1-R28 fix found that the tick unmasked the FIFO in the handler entry that had
+masked it, so a drain, a tick and a drain made one span (about 8,300-8,600 with a show tick), and
+that a lock step's end could serve a drain and a tick together (about 10,800). The drain now has
+a budget of its handler's span (kernel/irq_span.c, kernel/input_drain.c): sched_interrupt reads
+the clock as it is entered and knows whether it goes on with the last handler's span (entered
+within 300 clocks of its end) or a lock span's (EI just set by kernel_unlock or kernel_window),
+whose length it does not know. It starts an event only while its span has run under 2,500
+clocks, 5,000 at the end of a handler that served the tick. The lock's end, the idle task and
+every handler's end unmask a paused FIFO, the lock's end with interrupts on, so its drain is a
+span of its own. The tick no longer unmasks the FIFO.
+
+`make bench-console`, against the merge (efa5f5a), with two new phases forcing the two chains:
+
+| Phase | Masked max, merge | Now |
+| --- | ---: | ---: |
+| Print, console-show tick (33) | 7,874 | 7,928 |
+| Print, tick that shows another console (35) | 7,905 | 7,959 |
+| Print, the tick after that show (36) | 7,465 | 7,422 |
+| input FIFO full, 32 events (37) | 6,499 | 6,734 |
+| six-key burst, no owner (38) | 7,083 | 4,190 |
+| six-key burst over graphics (39) | 6,782 | 6,346 |
+| twelve-event burst, show tick (40, new) | — | 5,182 |
+| Print with six events and a show tick landed (41, new) | — | 7,730 |
+
+No span passes the 8,295-clock limit; a trace of every span over 7,500 finds phases 33, 35 and
+41 and one 7,543 in the bench's setup, besides boot. The bookkeeping costs about 50 clocks a
+handler entry and a few stores a lock's end: a first build that called functions for it put
+phase 35 at 8,215, so it is written into sched_interrupt itself. A full FIFO now reaches the
+queues in rounds of about three events, so reading 32 with `GetEvent` takes longer (phase 37's
+clocks a call doubled, as its reads now cross the next tick); twelve take about 64,000 clocks.
+Boot to the first phase is 17,116,447 clocks.
+
+The desktop now queues the pointer motions of one SDL poll as their last, so a 500-1,000 Hz
+mouse sends at most one motion per poll between other events.

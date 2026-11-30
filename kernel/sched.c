@@ -1,6 +1,7 @@
 #include "timing.h"
 
 #include "console_switch.h"
+#include "irq_span.h"
 #include "seq_internal.h"
 #include "vcon.h"
 
@@ -58,7 +59,12 @@ void kernel_unlock(void)
     }
     depth--;
     if (depth == 0) {
+        span_chain = SPAN_LOCK;
         __builtin_ei();
+        span_chain = SPAN_NONE;
+        if (input_paused) {
+            input_resume_open(); /* the FIFO's next drains, now that interrupts have been on */
+        }
     }
 }
 
@@ -79,8 +85,10 @@ void kernel_window(void)
         kernel_window_hook();
         in_interrupt = false;
     }
+    span_chain = SPAN_LOCK;
     __builtin_ei();
     __builtin_di();
+    span_chain = SPAN_NONE;
     windowed = false;
 }
 
@@ -93,6 +101,7 @@ void sched_restart(Task *task, void (*entry)(void))
     depth = 0;
     windowed = false;
     in_interrupt = false;
+    span_chain = SPAN_LOCK;
     switch_task_context(0, task->context);
 }
 
@@ -155,6 +164,7 @@ static void enter(Task *next)
     windowed = false; /* a switch, as a trap's, made inside a window leaves none open */
     switch_owed = false;
     in_interrupt = false; /* a switch from inside the handler leaves it for the next task */
+    span_chain = SPAN_LOCK; /* a fresh context sets IE as it is entered */
     slice_left = SLICE_TICKS;
     next->entry->state = TASK_RUNNING;
 }
@@ -257,7 +267,6 @@ static void tick(void)
         seq_tick(ticks * MS_PER_TICK);
     }
 #endif
-    input_resume();      /* the FIFO's next drain, if one paused it, as this handler ends */
     vcon_repaint_step(); /* a row of a repaint that no running call finishes */
     con_record_tick();
     console_switch_tick();
@@ -276,7 +285,15 @@ static void tick(void)
 __interrupt void sched_interrupt(void)
 {
     uint32_t pending = *CONS32_IRQ_PENDING;
+    uint32_t now;
 
+    SPAN_CLOCK(now); /* where this span began (irq_span.c) */
+    if (span_chain == SPAN_LOCK) {
+        span_start = now - SPAN_LIMIT;
+    } else if (now - span_end >= SPAN_CHAIN_GAP) {
+        span_start = now;
+    }
+    span_chain = SPAN_NONE;
 #if __CONS32_PROFILE__
     pending &= *CONS32_IRQ_ENABLE;
 #endif
@@ -304,16 +321,24 @@ __interrupt void sched_interrupt(void)
     if ((pending & IRQ_SEQ) != 0) {
         seq_interrupt();
     }
+    if (input_paused) {
+        input_interrupt_end((pending & IRQ_TIMER_0) != 0);
+    }
     if (slice_left == 0) {
         Schedule();
     } else {
         sched_preempt();
     }
 #else
+    if (input_paused) {
+        input_interrupt_end((pending & IRQ_TIMER_0) != 0);
+    }
     sched_preempt();
 #endif
     in_interrupt = false;
     depth--;
+    span_chain = SPAN_NONE; /* a switch into another handler's return set it */
+    SPAN_CLOCK(span_end);
 }
 
 void TaskYield(void)

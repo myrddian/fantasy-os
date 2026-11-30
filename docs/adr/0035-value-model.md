@@ -302,6 +302,60 @@ Read and left untagged:
 | buffers a device fills | `kernel/disk_file.c`, LIBGFX | a disk sector or Blitter target is read after the wait call; the ring `snd_pcm_prepare` fills is written by the CPU and only read by the sequencer |
 | the test programs' unmarked statics | `kernel/test/` | read only after a call (`TaskWait`, a kernel call, a window) |
 
+#### Phase 2, loops
+
+Before global value numbering carries tracked loads around back edges and loop-invariant code
+motion hoists them (§9), the same sources were read again for loops at risk: a loop with no
+operation that clobbers the load (§1 and `compiler/ssa_memory.c`) whose body reads an untagged
+object at a loop-invariant address that an interrupt handler, the trap path, another task or a
+device writes. Hoisted, such a read happens once before the loop, and a polling loop spins
+forever. Calls, `CALLI`, the block operations, `OUTW`, `WAITIRQ`, device stores, unmarked stores
+and stores through pointers clobber all tracked memory, so a loop that calls anything (a yield,
+a lock, a wait, `kernel_window`) is safe. A store to a known symbol clobbers only that symbol's
+overlapping bytes, and a fresh or device load clobbers nothing tracked, so a loop that polls a
+`__device` status register still has its other untagged reads hoisted.
+
+The builtins were sorted the same way. The block, `OUTW`, `WAITIRQ` and `PAIRSET` builtins
+record their stack effect and clobber all memory. `__builtin_ei`, `__builtin_di`,
+`__builtin_rdctx`, `__builtin_wrctx`, `__builtin_setivec`, `__builtin_settvec` and
+`__builtin_switch_context`, and `__builtin_mmio_read32` and `__builtin_mmio_write32`, whose code
+is wrapped in `RDCTX` and `DI`, put the whole function on the old path (refusal "context"), as do
+asm blocks ("fixed"), interrupt handlers and variadic functions. No builtin leaves a loop
+without a clobber.
+
+The sweep was made with the compiler: a diagnostic build, not kept, listed for every natural loop
+of every function the lifter accepts each tracked load whose address is loop-invariant and that
+nothing in the loop clobbers, which is exactly what value numbering and hoisting may move. It
+ran over every source of the kernel, `kernel/test/`, `tests/kernel/` (with `programs/`),
+LIBGFX, LIBSND, the Lisp runtime and its device layer, the C library, the shell and the tools.
+No function in them was refused for a reason a later step may lift (`jmpi`, `effect`, `depth`),
+so the diagnostic saw every function the optimiser will touch. A search for empty-bodied `while`
+loops found none. The loops it listed are bounded scans and walks; none waits on another
+context.
+
+**Nothing new is tagged.** Every polling loop in these sources calls something in its body
+(`TaskYield`, `TaskSleep`, `TaskWait`, a lock, a kernel call, a window), reads a tagged object, or
+is in a function the lifter refuses. The task-end race that the kernel test run found
+(`kernel/test/task_end_window_test.c`) polls with `TaskYield` in its loop. LIBGFX had no loop
+listed.
+
+Listed and left untagged:
+
+| Loop | File | Why it is safe |
+| --- | --- | --- |
+| `free_id` (`last_id`, the task table) | `kernel/task.c` | T3: under the lock |
+| `vcon_surface_task_end` (`orphan_count`) | `kernel/vcon_pixels.c` | T3: under the lock; the arm that calls returns |
+| `memory_pages_used` (`page_count`) | `kernel/memory.c` | `page_count` is written once at boot |
+| `nearest_target` (`symbol_count`) | `kernel/symbols.c` | `SymExport` adds under the lock and `SymName` scans without it; the scan is bounded, so a count read once at its start is a schedule the old code allows (the export lands after the scan) |
+| `mark_words`, `check_disjoint` | `kernel/memory.c`, `kernel/elf.c` | the function's own frame and arguments |
+| `empty_slot`, `large_slot` (`slots`, `large`) | `compiler/runtime/buddy.c` | the C library's heap lock, held across every change and search (`spec/abi/kernel-v2.md#program-lock`) |
+| `turned`, `all_blank` | `kernel/test/graphics_lend_edge_test.c`, `vcon_ring_test.c` | their own frame slots; `turned` reads the threads' counters after `TaskSleep` |
+| `page_holds` (`window`) | `kernel/test/hold_filler.c` | the pointer is a constant; what it reaches is `volatile` |
+| `release` | `tests/kernel/programs/heaplock.c` | the task's own `Churn` record |
+| `read_instrument`, `mod_row_tempo`, `can_delegate` | `system/libsnd/mod_load.c`, `mod_tick.c`, `synth_clip_seq.c` | the program's own loader, song and clip records; LIBSND installs no handler |
+| `register_parameter`, `band_module_id`, `lookup`, `lisp_prepare_binding_names`, `find_fit`, `validate_blocks`, `name_bytes`, `read_literal_bytes`, `graph_id`, `needs_bars`, `lisp_spawn_owned`, `join_allowed`, `lisp_device_idle` | `system/lisp/` | the Lisp task's own world: its processes are stepped by that one task, and `lisp_device_idle`'s loop only finds the next wake, then calls `SleepEdges` |
+| `FsckInChain`, `BufJoin` | `system/tools/fsck.HC`, `system/tools/vi/vi.HC` | the tool's own tables |
+
 ### 8. What it does not do
 
 It never moves, merges or drops a load or store: a held value replaces later loads or address

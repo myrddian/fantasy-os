@@ -1,6 +1,7 @@
 # Value model shape tests (docs/adr/0035-value-model.md), sourced by run.sh. Each C and HolyC32
 # file in load_reuse/ is compiled to assembly on its own, by default and with --no-load-reuse, and each
-# function its `// loads:` and `// seq:` lines name is checked in both.
+# function its `// loads:` and `// seq:` lines name is checked in both. Load reuse belongs to the
+# old path, so both compiles take --no-ssa.
 
 # Prints the -S lines of function $1 in file $2, leading blanks removed and encoding widths
 # dropped, up to the next function label.
@@ -31,8 +32,8 @@ body_has_sequence() {
 
 run_load_reuse_file() {
     name=load_reuse/$(basename "$1")
-    if ! "$cc" -S "$1" -o "$scratch/reuse.s32" 2> "$scratch/err" ||
-        ! "$cc" -S --no-load-reuse "$1" -o "$scratch/plain.s32" 2> "$scratch/err"; then
+    if ! "$cc" -S --no-ssa "$1" -o "$scratch/reuse.s32" 2> "$scratch/err" ||
+        ! "$cc" -S --no-ssa --no-load-reuse "$1" -o "$scratch/plain.s32" 2> "$scratch/err"; then
         fail "$name" "compile failed: $(head -n 1 "$scratch/err")"
         return
     fi

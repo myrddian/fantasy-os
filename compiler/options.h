@@ -31,7 +31,7 @@ typedef struct Options {
     int cache_loop_locals; /* --cache-loop-locals: opt-in private structured loop cache */
     int no_stack_locals; /* --no-stack-locals: keep every local in the frame, for debugging */
     int no_load_reuse;   /* --no-load-reuse: load and address every value again, to measure */
-    int ssa;             /* --ssa: use the SSA optimiser's path (off by default for now) */
+    int ssa;             /* --ssa or --no-ssa: the SSA optimiser's path (CONS32CC_SSA_DEFAULT) */
     int ssa_dump;        /* --ssa-dump: print each lifted function's SSA form to stderr */
     int ssa_report;      /* --ssa-report: print each function's refusal and the totals to stderr */
     const char *output;

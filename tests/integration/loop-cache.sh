@@ -18,6 +18,6 @@ compile() {
     cmp "$scratch/$image.c32n" "$scratch/$image-from-asm.c32n"
 }
 
-compile default --no-stack-locals
+compile default --no-stack-locals --no-ssa
 compile cached --cache-loop-locals
 "$runner" "$scratch/default.c32n" "$scratch/cached.c32n"

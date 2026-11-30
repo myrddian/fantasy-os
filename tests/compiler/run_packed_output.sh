@@ -53,8 +53,9 @@ fi
 cmp "$scratch/flat.c32n" "$scratch/report.c32n"
 grep -q 'loop-stack sort verified .*candidate=j ' "$scratch/report"
 
-# The loop cache turns stack-resident locals off, so the fallback compares with a frame build.
-round_trip tests/compiler/loop_stack/cache_fallback.c --no-stack-locals
+# The loop cache turns stack-resident locals and the SSA path off, so the fallback compares with
+# a frame build of the old path.
+round_trip tests/compiler/loop_stack/cache_fallback.c --no-stack-locals --no-ssa
 cp "$scratch/flat.c32n" "$scratch/plain.c32n"
 round_trip tests/compiler/loop_stack/cache_fallback.c --cache-loop-locals
 cmp "$scratch/plain.c32n" "$scratch/flat.c32n"

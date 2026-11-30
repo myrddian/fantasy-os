@@ -65,6 +65,7 @@ typedef struct SsaOp {
     int base_ref;
     int32_t base_lo;
     int32_t base_hi;
+    int insn;        /* the image entry it was lifted from, or -1 */
 } SsaOp;
 
 typedef struct SsaBlock {
@@ -184,6 +185,14 @@ void ssa_memory_step(SsaFunc *f, int b, int id);
 void ssa_memory_bases(SsaFunc *f);
 /* 1 when the store or other effect may change the bytes that load reads. */
 int ssa_memory_clobbers(const SsaOp *store_or_call, const SsaOp *load);
+
+/* ssa_lower_naive.c: step 2's lowering. Writes the lifted function's new instructions in place of
+ * its range [begin, end) of im: operations in block order, a value with one use that is consumed
+ * next in stack order kept on the stack, any other value stored to a fresh frame slot and loaded
+ * at each use, and block parameters stored by each predecessor. The fresh slots are the n words
+ * below the frame that the function's ENTER gave, whose size grows to cover them. Returns n, or
+ * -1 when the function has a shape it does not lower, with im unchanged. */
+int ssa_lower_naive(SsaFunc *f, Image *im);
 
 /* ssa_dump.c: the text form of a lifted function, for --ssa-dump and the tests. */
 void ssa_dump(const SsaFunc *f, const char *name, Buffer *out);

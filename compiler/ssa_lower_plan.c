@@ -1,0 +1,213 @@
+#include "ssa_lower.h"
+
+#include <string.h>
+
+/* Where the values of step 2's lowering live (ssa_lower_naive.c): their uses, which of them stay
+ * on the stack, and the room the new code needs. */
+
+int ssa_lower_is_var_param(const SsaOp *op)
+{
+    return op->code == SSA_PARAM || (op->code == SSA_PHI && op->imm != SSA_MEMORY_VAR);
+}
+
+/* A constant, which is written again at each use instead of being kept. */
+int ssa_lower_is_constant(const SsaOp *op)
+{
+    return op->code == OP_LIT && op->nargs == 0;
+}
+
+/* A value defined by an instruction, rather than a parameter, SSA_UNDEF or SSA_MEMORY. */
+int ssa_lower_is_insn_value(const SsaOp *op)
+{
+    return op->code < SSA_PARAM && op->nres == 1;
+}
+
+static int pred_index(const SsaFunc *f, int s, int b)
+{
+    int i;
+
+    for (i = 0; i < f->blocks[s].npreds && f->blocks[s].preds[i] != b; i++) {
+    }
+    return i;
+}
+
+/* The value that block b passes to parameter p of its successor s. */
+int ssa_lower_passed(const SsaFunc *f, int b, int s, int p)
+{
+    const SsaOp *op = &f->ops[p];
+
+    if (op->code == SSA_PARAM) {
+        return f->blocks[b].exit_stack[op->imm];
+    }
+    return op->args[pred_index(f, s, b)];
+}
+
+static void count_use(SsaLower *lo, int v, int b, int cross)
+{
+    if (v < 0 || v == lo->f->undef) {
+        return;
+    }
+    lo->uses[v]++;
+    if (cross || lo->f->ops[v].block != b) {
+        lo->cross[v] = 1;
+    }
+}
+
+void ssa_lower_count_uses(SsaLower *lo)
+{
+    SsaFunc *f = lo->f;
+    int k;
+    int i;
+    int j;
+
+    for (k = 0; k < f->nrpo; k++) {
+        int b = f->rpo[k];
+        const SsaBlock *block = &f->blocks[b];
+
+        for (i = 0; i < block->nops; i++) {
+            const SsaOp *op = &f->ops[block->ops[i]];
+
+            for (j = 0; j < op->nargs; j++) {
+                count_use(lo, op->args[j], b, 0);
+            }
+        }
+        for (i = 0; i < block->nsuccs; i++) {
+            const SsaBlock *succ = &f->blocks[block->succs[i]];
+
+            for (j = 0; j < succ->nparams; j++) {
+                if (ssa_lower_is_var_param(&f->ops[succ->params[j]])) {
+                    count_use(lo, ssa_lower_passed(f, b, block->succs[i], succ->params[j]), b, 1);
+                }
+            }
+        }
+    }
+    for (i = 0; i < f->nops; i++) {
+        lo->left[i] = lo->uses[i];
+        lo->temp[i] = (char)(ssa_lower_is_insn_value(&f->ops[i]) && !ssa_lower_is_constant(&f->ops[i]) &&
+                             lo->uses[i] == 1 && !lo->cross[i]);
+    }
+}
+
+/* The k leading operands of op that are the top k words of stack[0, depth) in order. */
+static int matched(const SsaLower *lo, const SsaOp *op, int depth)
+{
+    int k;
+    int i;
+
+    for (k = op->nargs < depth ? op->nargs : depth; k > 0; k--) {
+        for (i = 0; i < k && lo->temp[op->args[i]] && lo->stack[depth - k + i] == op->args[i]; i++) {
+        }
+        if (i == k) {
+            return k;
+        }
+    }
+    return 0;
+}
+
+/* Simulates the temporaries of block b: an operand that is not on top in order when its one use
+ * comes goes to a slot instead. Each one leaves the simulated stack by its block's end. */
+void ssa_lower_choose_temps(SsaLower *lo, int b)
+{
+    const SsaBlock *block = &lo->f->blocks[b];
+    int depth = 0;
+    int i;
+    int a;
+
+    for (i = 0; i < block->nops; i++) {
+        const SsaOp *op = &lo->f->ops[block->ops[i]];
+        int k = matched(lo, op, depth);
+        int s;
+
+        for (a = k; a < op->nargs; a++) {
+            if (!lo->temp[op->args[a]]) {
+                continue;
+            }
+            lo->temp[op->args[a]] = 0;
+            for (s = 0; s < depth && lo->stack[s] != op->args[a]; s++) {
+            }
+            if (s == depth) {
+                continue;
+            }
+            memmove(lo->stack + s, lo->stack + s + 1, sizeof *lo->stack * (size_t)(depth - s - 1));
+            depth--;
+        }
+        depth -= k;
+        if (lo->temp[op->id]) {
+            lo->stack[depth++] = op->id;
+        }
+    }
+}
+
+int ssa_lower_last_passed(SsaLower *lo, int b)
+{
+    const SsaFunc *f = lo->f;
+    const SsaBlock *block = &f->blocks[b];
+    int last = -1;
+    int i;
+    int j;
+
+    for (i = 0; i < block->nsuccs; i++) {
+        const SsaBlock *succ = &f->blocks[block->succs[i]];
+
+        for (j = 0; j < succ->nparams; j++) {
+            int p = succ->params[j];
+
+            if (ssa_lower_is_var_param(&f->ops[p])) {
+                int v = ssa_lower_passed(f, b, block->succs[i], p);
+
+                lo->mark[v >= 0 ? v : f->nops] = b + 1;
+            }
+        }
+    }
+    for (i = 0; i < block->nops; i++) {
+        last = lo->mark[block->ops[i]] == b + 1 ? i : last;
+    }
+    return last;
+}
+
+/* Enough entries for the new code: each operation with its loads and its store or drop, the
+ * parameters' stores and copies, the arguments' stores, and every original entry. */
+static int room(const SsaFunc *f)
+{
+    int n = f->arg_words + 1;
+    int b;
+    int i;
+
+    for (b = 0; b < f->nblocks; b++) {
+        const SsaBlock *block = &f->blocks[b];
+
+        n += block->end - block->first + 2 * block->nparams;
+        for (i = 0; i < block->nops; i++) {
+            n += f->ops[block->ops[i]].nargs + 2;
+        }
+        for (i = 0; i < block->nsuccs; i++) {
+            n += 2 * f->blocks[block->succs[i]].nparams;
+        }
+    }
+    return n;
+}
+
+void ssa_lower_setup(SsaLower *lo, SsaFunc *f)
+{
+    size_t n = (size_t)f->nops + 1;
+    int i;
+
+    memset(lo, 0, sizeof *lo);
+    lo->f = f;
+    lo->uses = arena_alloc(&f->arena, sizeof *lo->uses * n);
+    lo->left = arena_alloc(&f->arena, sizeof *lo->left * n);
+    lo->cross = arena_alloc(&f->arena, n);
+    lo->temp = arena_alloc(&f->arena, n);
+    lo->slot = arena_alloc(&f->arena, sizeof *lo->slot * n);
+    lo->pslot = arena_alloc(&f->arena, sizeof *lo->pslot * n);
+    lo->mark = arena_alloc(&f->arena, sizeof *lo->mark * n);
+    lo->pool = arena_alloc(&f->arena, sizeof *lo->pool * n);
+    lo->stack = arena_alloc(&f->arena, sizeof *lo->stack * n);
+    lo->out = arena_alloc(&f->arena, sizeof *lo->out * (size_t)room(f));
+    lo->frame = f->im->code[f->begin].imm;
+    lo->enter = -1;
+    for (i = 0; i < f->nops; i++) {
+        lo->slot[i] = -1;
+        lo->pslot[i] = -1;
+    }
+}

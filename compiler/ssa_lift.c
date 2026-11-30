@@ -31,6 +31,7 @@ int ssa_new_op(SsaFunc *f, int code, int nargs, int block)
     op->id = f->nops;
     op->mem_in = -1;
     op->mem_out = -1;
+    op->insn = -1;
     return f->nops++;
 }
 

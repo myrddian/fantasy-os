@@ -105,6 +105,7 @@ static void define(SsaFunc *f, int b, const Insn *in, int *stack, int *depth, in
     op->ref = in->ref;
     op->access = in->access;
     op->effect = in->effect;
+    op->insn = (int)(in - f->im->code);
     op->nres = push;
     for (k = 0; k < pop; k++) {
         op->args[k] = stack[*depth - pop + k];

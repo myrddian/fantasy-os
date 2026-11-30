@@ -1,5 +1,10 @@
 # Program runner of the compiler test harness, sourced by run.sh, which documents the
 # programs/ directives and defines fail, directives, with_files and the variables used here.
+# A repeat run sets program_extra to further compiler options and program_tag to the suffix of
+# its test names; it checks the result, the stacks, the screen and the -S round trip, but not
+# the shape directives (asm:, asm-not:, asm-seq:), which pin the default path's code.
+program_extra=
+program_tag=
 
 check_screen() {
     directives screen "$1" > "$scratch/want"
@@ -25,8 +30,17 @@ check_assembly() {
         fail "$name" "-S output assembles to a different image"
         return 1
     fi
+    [ -z "$program_tag" ] || return 0
+    # The shape directives pin the old path's passes (stack locals, load reuse, peephole), so
+    # they are checked on a --no-ssa compile, which is out.s32 itself when that is the default.
+    # shellcheck disable=SC2046
+    if ! "$cc" --compile-all $(cat "$scratch/opts") --no-ssa -S -I "$include" -I "$kernel_include" "$1" \
+        $(cat "$scratch/with") -o "$scratch/old.s32" 2> "$scratch/err"; then
+        fail "$name" "-S --no-ssa failed: $(head -n 1 "$scratch/err")"
+        return 1
+    fi
     # Shape checks ignore encoding width. The assembled bytes above still enforce it exactly.
-    sed -E 's/^([[:space:]]+[A-Z][A-Z0-9]*)\.(short|long) /\1 /' "$scratch/out.s32" > "$scratch/shape.s32"
+    sed -E 's/^([[:space:]]+[A-Z][A-Z0-9]*)\.(short|long) /\1 /' "$scratch/old.s32" > "$scratch/shape.s32"
     directives asm "$1" > "$scratch/want"
     while IFS= read -r text; do
         if ! grep -Fq -- "$text" "$scratch/shape.s32"; then
@@ -101,7 +115,7 @@ trap_reason() {
 }
 
 run_program() {
-    name=$(basename "$1")
+    name=$(basename "$1")$program_tag
     if ! reason=$(trap_reason "$1"); then
         fail "$name" "malformed // trap: (want a decimal reason)"
         return
@@ -125,7 +139,7 @@ run_program() {
     esac
     rm -f "$scratch/out.c32n" "$scratch/screen.txt"
     with_files "$1" > "$scratch/with"
-    directives cc "$1" > "$scratch/opts"
+    { directives cc "$1"; [ -z "$program_extra" ] || printf '%s\n' "$program_extra"; } > "$scratch/opts"
     # shellcheck disable=SC2046
     if ! "$cc" --compile-all $(cat "$scratch/opts") -I "$include" -I "$kernel_include" "$1" $(cat "$scratch/with") \
         -o "$scratch/out.c32n" 2> "$scratch/err"; then

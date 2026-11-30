@@ -5,6 +5,11 @@
 
 #include <string.h>
 
+/* The SSA path is off by default; `make CONS32CC_SSA=1` builds a compiler with it on. */
+#ifndef CONS32CC_SSA_DEFAULT
+#define CONS32CC_SSA_DEFAULT 0
+#endif
+
 /* Command-line parsing: the options, their arguments and the combinations that are refused. */
 
 const char options_usage[] =
@@ -23,6 +28,7 @@ const char options_usage[] =
     "  --no-stack-locals  keep every local in its frame slot instead of on the data stack\n"
     "  --no-load-reuse  load every value and form every address again instead of reusing it\n"
     "  --ssa     use the SSA optimiser's path\n"
+    "  --no-ssa  use the old path: stack locals and load reuse on the frame-based code\n"
     "  --ssa-dump  print each function's SSA form to standard error\n"
     "  --ssa-report  print why each function stays off the SSA path, and the totals\n"
     "  -nostart  leave out the runtime's start.c: the program defines _start; in an object,\n"
@@ -103,6 +109,8 @@ static int parse_option(Options *opt, int argc, char **argv, int i)
         opt->no_load_reuse = 1;
     } else if (strcmp(arg, "--ssa") == 0) {
         opt->ssa = 1;
+    } else if (strcmp(arg, "--no-ssa") == 0) {
+        opt->ssa = 0;
     } else if (strcmp(arg, "--ssa-dump") == 0) {
         opt->ssa_dump = 1;
     } else if (strcmp(arg, "--ssa-report") == 0) {
@@ -157,6 +165,7 @@ int options_parse(Options *opt, int argc, char **argv)
     int i = 1;
 
     opt->isa = CONS32_ISA_V6;
+    opt->ssa = CONS32CC_SSA_DEFAULT;
     while (i < argc) {
         int used;
 

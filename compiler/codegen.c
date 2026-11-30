@@ -118,10 +118,8 @@ static void gen_function(Gen *g, Obj *fn)
         gen_return(g, NULL); /* the end of the body is reachable */
     }
     g->im->code[enter].imm = g->frame;
-    if (g->ssa & (CODEGEN_SSA_DUMP | CODEGEN_SSA_REPORT)) {
-        gen_ssa_inspect(g, enter);
-    }
-    if (!gen_stack_locals(g, enter, marker) && g->frameless_leaves) {
+    if (!gen_ssa_function(g, enter, marker) && !gen_stack_locals(g, enter, marker) &&
+        g->frameless_leaves) {
         gen_omit_leaf_frame(g, enter);
     }
     if (g->loop_stack != NULL) {

@@ -36,11 +36,12 @@ int gen_is_word_local(const Obj *local)
            !type_has_volatile_storage(local->type);
 }
 
-/* The word slots: the word locals, and a record result's pointer. */
+/* The word slots: the word locals, a record result's pointer and the SSA lowering's slots. */
 static int collect_slots(Gen *g, StackSlot *slots)
 {
     const Obj *local;
     int count = 0;
+    int s;
 
     for (local = g->fn->locals; local != NULL; local = local->next) {
         if (gen_is_word_local(local)) {
@@ -49,6 +50,9 @@ static int collect_slots(Gen *g, StackSlot *slots)
     }
     if (type_is_record(g->fn->type->base)) {
         slots[count++].offset = g->ret_slot;
+    }
+    for (s = 0; s < g->ssa_slots; s++) {
+        slots[count++].offset = -(int32_t)(g->ssa_frame + 4u * (uint32_t)(s + 1));
     }
     return count;
 }
@@ -152,7 +156,7 @@ static void setup(Gen *g, StackFunction *f, int enter)
     f->end = g->im->count;
     f->arg_words = gen_arg_words(fn);
     f->result_words = fn->type->base->kind == TY_VOID ? 0 : 1;
-    f->slots = malloc((size_t)(count_locals(fn) + VALUE_TEMPS_MAX) * sizeof *f->slots);
+    f->slots = malloc((size_t)(count_locals(fn) + g->ssa_slots + VALUE_TEMPS_MAX) * sizeof *f->slots);
     if (f->slots == NULL) {
         abort();
     }

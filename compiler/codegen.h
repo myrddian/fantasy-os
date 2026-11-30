@@ -22,9 +22,10 @@
  * With stack_locals set, and neither loop-stack mode, keep eligible word locals on the data stack
  * (docs/adr/0034-stack-resident-locals.md). With value_reuse set as well, keep a value loaded or
  * computed again in a straight line on the data stack instead (docs/adr/0035-value-model.md).
- * The ssa bits select the SSA optimiser's options: CODEGEN_SSA its path, which does not change
- * code generation yet; CODEGEN_SSA_DUMP each function's lifted SSA form and CODEGEN_SSA_REPORT
- * each function's refusal or arena bytes, then the totals, on the diagnostic stream.
+ * The ssa bits select the SSA optimiser's options: CODEGEN_SSA its path, which lifts each
+ * function it accepts and lowers it again before the stack-locals pass; CODEGEN_SSA_DUMP each
+ * function's lifted SSA form and CODEGEN_SSA_REPORT each function's refusal or arena bytes, then
+ * the totals, on the diagnostic stream.
  */
 enum { CODEGEN_SSA = 1, CODEGEN_SSA_DUMP = 2, CODEGEN_SSA_REPORT = 4 };
 

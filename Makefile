@@ -107,8 +107,11 @@ COMPILER_SOURCES = $(filter-out compiler/sys_stub.c $(COMPILER_CONS32_ONLY),$(wi
 COMPILER_SELF_SOURCES = $(filter-out compiler/sys_host.c,$(COMPILER_SOURCES)) compiler/sys_stub.c
 COMPILER_HEADERS = $(wildcard compiler/*.h)
 
+# CONS32CC_SSA=1 builds a compiler whose default is the SSA path (--ssa); start from a clean build/.
+CONS32CC_SSA ?= 0
+
 build/cons32cc: $(COMPILER_SOURCES) $(COMPILER_HEADERS) | build
-	$(CC) $(CFLAGS) $(C99_FLAGS) $(COMPILER_SOURCES) -o $@
+	$(CC) $(CFLAGS) $(C99_FLAGS) -DCONS32CC_SSA_DEFAULT=$(CONS32CC_SSA) $(COMPILER_SOURCES) -o $@
 
 CPU_TEST_SOURCES = $(wildcard tests/components/cpu_*.c)
 
@@ -347,7 +350,7 @@ SSA_TEST_SOURCES = tests/compiler/ssa/cfg_test.c tests/compiler/ssa/guides_test.
                    compiler/ssa_cfg.c compiler/ssa_dom.c compiler/ssa_loops.c \
                    compiler/ssa_lift.c compiler/ssa_lift_stack.c compiler/ssa_dump.c \
                    compiler/ssa_vars.c compiler/ssa_vars_trivial.c compiler/ssa_memory.c \
-                   compiler/ssa_refuse.c \
+                   compiler/ssa_refuse.c compiler/ssa_lower_naive.c compiler/ssa_lower_plan.c \
                    compiler/stack_locals_choose.c \
                    compiler/value_guides.c compiler/value_plan.c
 
@@ -676,6 +679,15 @@ build/cons32-objs/%.o: %.c $(COMPILER_HEADERS) $(LD_HEADERS) $(MAKE_HEADERS) ker
                        $(COMPILER_RUNTIME)
 	mkdir -p $(@D)
 	build/cons32cc -I compiler -I kernel/include -o $@ $<
+
+# With CONS32CC_SSA set, the guest compiler defaults to the SSA path as the host compiler does, so
+# guest and host builds still agree. cons32cc has no -D, so a wrapper defines the default.
+ifneq ($(CONS32CC_SSA),0)
+build/cons32-objs/compiler/options.o: compiler/options.c $(COMPILER_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	printf '#define CONS32CC_SSA_DEFAULT %s\n#include "options.c"\n' '$(CONS32CC_SSA)' > build/cons32-options-ssa.c
+	build/cons32cc -I compiler -I kernel/include -o $@ build/cons32-options-ssa.c
+endif
 
 build/programs/CC: $(CONS32_CC_OBJECTS) build/libc.o build/cons32-ld
 	mkdir -p $(@D)

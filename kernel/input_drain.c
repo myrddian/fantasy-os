@@ -25,6 +25,8 @@
 #define TICK_BUDGET 5000u
 
 bool input_paused;
+static volatile uint32_t moved_count; /* the events the handler has moved, modulo 2^32 */
+bool input_drain_stalled; /* a test kernel's stand-in for handlers that can move nothing */
 
 /* Masks the FIFO's interrupt while events remain, and unmasks it once none does. */
 static void pause_or_resume(void)
@@ -42,9 +44,13 @@ static void pause_or_resume(void)
 /* Moves up to DRAIN_STEP events, each started only while the handler's span is under budget. */
 static void drain_within(uint32_t budget)
 {
+    if (input_drain_stalled) {
+        budget = 0;
+    }
     for (uint32_t n = 0; n < DRAIN_STEP && *CONS32_INPUT_COUNT != 0 && span_elapsed() < budget;
          n++) {
         input_queue_put(*CONS32_INPUT_POP);
+        moved_count++;
     }
     pause_or_resume();
 }
@@ -65,25 +71,32 @@ void input_interrupt_end(bool ticked)
 }
 
 /* Unmasks a paused FIFO with interrupts on, from the lock's end and the idle task, so its
- * interrupt is entered after a span of a few instructions and drains in a span of its own, until
- * the FIFO is empty or a FIFO's worth of rounds has run. Returns whether it unmasked it. Called
- * without the lock. */
+ * interrupt is entered after a span of a few instructions, which sched_interrupt counts as a new
+ * span (SPAN_FRESH), and drains in a span of its own, until the FIFO is empty, a round moves
+ * nothing or a FIFO's worth of rounds has run. Returns whether a round moved an event, so the
+ * idle task sleeps once none does. Called without the lock. */
 bool input_resume_open(void)
 {
-    bool resumed = false;
+    bool moved = false;
 
     for (uint32_t round = 0; input_paused && round < FIFO_CAPACITY; round++) {
+        uint32_t before;
+
         __builtin_di();
+        before = moved_count;
         if (input_paused) {
             *CONS32_IRQ_ENABLE |= IRQ_INPUT;
             input_paused = false;
-            resumed = true;
         }
         span_chain = SPAN_FRESH;
         __builtin_ei(); /* the drain is served here */
         span_chain = SPAN_NONE;
+        if (moved_count == before) {
+            break; /* none moved: the next resume point goes on */
+        }
+        moved = true;
     }
-    return resumed;
+    return moved;
 }
 
 /* Drains for a reading call until the caller's console has what it asks for or the FIFO is

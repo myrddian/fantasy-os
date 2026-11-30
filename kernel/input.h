@@ -57,5 +57,6 @@ void input_wake(int32_t task);
 
 /* input_drain.c: the FIFO's drain, for the reading calls. */
 bool input_drain_ready(int32_t task, bool characters);
+extern bool input_drain_stalled;
 
 #endif

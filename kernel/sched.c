@@ -290,8 +290,8 @@ __interrupt void sched_interrupt(void)
     SPAN_CLOCK(now); /* where this span began (irq_span.c) */
     if (span_chain == SPAN_LOCK) {
         span_start = now - SPAN_LIMIT;
-    } else if (now - span_end >= SPAN_CHAIN_GAP) {
-        span_start = now;
+    } else if (span_chain == SPAN_FRESH || now - span_end >= SPAN_CHAIN_GAP) {
+        span_start = now; /* a resume's EI follows a span of a few instructions, however soon */
     }
     span_chain = SPAN_NONE;
 #if __CONS32_PROFILE__

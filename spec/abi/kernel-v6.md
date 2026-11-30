@@ -734,8 +734,11 @@ handlers see between steps is consistent, as between two lock spans. In particul
   run under 2,500 clocks (5,000 at the end of a handler that has served the timer tick, which no
   other tick can follow), so a tick served straight after it still fits. A handler entered as a
   lock span or a window ends drains nothing, since that span's length is not known: the lock's
-  end then unmasks the FIFO with interrupts on, and its handler drains in a span of its own. So
-  do the idle task and the end of every handler, the timer tick's included. `GetChar`,
+  end then unmasks the FIFO with interrupts on, and its handler drains in a span of its own,
+  however soon after the last handler it comes; it goes on round by round while a round moves
+  an event, so the idle task sleeps once none does. So do the idle task and the end of every
+  handler, the timer tick's included. A task switched back into a lock span stays marked as in
+  one, so the handler served as it lets the lock go drains nothing either. `GetChar`,
   `GetEvent`, `KeyAvail` and `EventAvail` drain 4 at a time, with a window between, until their
   console has what they ask for or the FIFO is empty. The order of events and the console each
   reaches are as before, and the kernel drops none. The FIFO itself still drops events that come

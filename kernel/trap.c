@@ -1,5 +1,7 @@
 #include "kernel.h"
 
+#include "irq_span.h"
+
 /* The trap handler and the crash record (spec/abi/kernel-v1.md#traps). A trap is delivered to
  * KernelTrap on a trap stack of its own in kernel BSS (spec/isa/native-v3.md#trap-delivery). The
  * handler can enter a task-local recovery continuation on fresh stacks. Other traps are recorded,
@@ -185,6 +187,7 @@ static void recover(Task *task)
     task->context[CONTEXT_CLOCK_HIGH_LATCH] = __builtin_rdctx(17);
 #endif
     trap_frame[FRAME_STATUS] = 0;
+    span_chain = SPAN_LOCK; /* the fresh context sets IE after the trap's span */
     switch_task_context(0, task->context);
     Panic("KernelTrap: recovery returned");
 }

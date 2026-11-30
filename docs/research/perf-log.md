@@ -1403,3 +1403,177 @@ cursor update, `ticks`, the ready queues and the console-switch steps, each read
 barrier; off matching main shows they cost nothing against main, only what reuse might have saved.
 `cons32_puts` (+4.0 %) and the 1-page hold save (+3.1 %, a frame-paced row) are the largest
 regressions and were not profiled.
+
+## 2026-11-30: cons32cc phase 2, step 1: joins, the depth charge and the two regressions (branch codegen-ssa)
+
+Step 1 of the [SSA plan](../superpowers/specs/2026-11-30-compiler-ssa-design.md): value reuse
+meets at joins, a forward branch that skips an early exit halves the uses past it, and a new
+temporary that pushes a function past the 64-entry stack buffer is charged for the spill. This
+entry sets the charge's two constants from measurement and explains phase 1's two regressions.
+
+Three builds, each clean: **main** (12ad1c2, a scratch `git worktree`), **off** (this branch, an
+export with the compiler's default set to `--no-load-reuse`) and **on** (this branch as
+committed). Guest clocks are simulated, so a bench gives the same figure however the host is
+loaded; each was nevertheless run alone per build, and the console rows, the REPL form and DUEL
+were repeated with identical figures. Off matches main on every row except a few hundred clocks of
+boot (main is a worktree checkout, the others exports). The change column is on against off. The
+exact profiles come from the phase 1 scratch tool, extended to stop at a phase's end, to serve the
+console bench's input requests, to record the data-stack depth at each call's return and to time
+each dispatch that moved buffer entries against the same instruction moving none.
+
+**Performance, clocks** (edges where the bench reports edges):
+
+| Bench | Main | Off | On | On vs off |
+| --- | ---: | ---: | ---: | ---: |
+| `bench-loader`: boot to the first check | 12,841,735 | 12,840,939 | 12,757,133 | −0.65 % |
+| DUEL `elf_parse` | 5,599,537 | 5,599,537 | 5,675,453 | +1.36 % (layout, below) |
+| HELLO `elf_parse` | 335,994 | 335,994 | 343,558 | +2.25 % (the same loop) |
+| `bench-console`: boot to the first phase | 11,282,527 | 11,281,740 | 11,214,925 | −0.59 % |
+| idle (handlers only) | 607,836 | 607,836 | 647,718 | +6.56 % (layout, below) |
+| `cons32_putc` | 674 | 674 | 653 | −3.12 % |
+| `cons32_puts` of 40 characters | 7,171 | 7,171 | 7,095 | −1.06 % |
+| scroll | 34,798 | 34,799 | 34,171 | −1.80 % |
+| Print line that scrolls | 51,161 | 51,160 | 50,854 | −0.60 % |
+| ConPutAt | 757 | 757 | 737 | −2.64 % |
+| ConClear | 39,946 | 39,946 | 39,467 | −1.20 % |
+| ConResize, quiet console | 82,581 | 82,581 | 81,514 | −1.29 % |
+| ConCreatePixels 1024×768 + free | 1,820,037 | 1,820,032 | 1,801,884 | −1.00 % |
+| hold save, 1 page | 5,114,950 | 5,114,950 | 5,114,948 | 0 |
+| hold save, 8-thread program | 5,198,883 | 5,198,881 | 5,199,684 | +0.02 % |
+| GraphicsResume, 1 page | 4,961,532 | 4,962,270 | 4,939,362 | −0.46 % |
+| TaskKill, held 8 threads | 35,977 | 35,977 | 35,597 | −1.06 % |
+| Ctrl+Alt+F12 over it, holds it | 27,011 | 27,011 | 26,461 | −2.04 % |
+| Ctrl+Alt+F1, no graphics owner | 569,264 | 569,088 | 502,438 | −11.71 % (frame-paced) |
+| SceneLease + SceneReturn | 4,552 | 4,551 | 4,461 | −1.98 % |
+| a task traps, its end | 60,037 | 60,037 | 59,810 | −0.38 % |
+| puts, tick landed | 156,229 | 156,230 | 157,822 | +1.02 % |
+| Print + burst + show tick | 202,549 | 202,583 | 201,052 | −0.76 % |
+| burst, F1 over borrower, tick | 729,952 | 729,954 | 734,948 | +0.68 % |
+| Lisp REPL form, Return to `300`, edges (10,000-edge chunks) | 27,810,000 | 27,810,000 | 27,490,000 | −1.15 % |
+| Lisp REPL form under the exact profile, clocks | 31,383,081 | 31,380,668 | 31,099,985 | −0.89 % |
+| `bench-blocks`: block operations; the Lisp primitives | | | | unchanged; ±21 edges |
+| `bench-stacks`: test kernel to its halt, edges | 637,878,703 | 638,087,366 | 635,875,708 | −0.35 % |
+| `bench-stacks`: loader bench, edges | 18,777,534 | 18,776,738 | 18,776,412 | 0 |
+| DUEL scenes in 120 vblanks | 87 | 87 | 87 | frame-paced |
+
+The other console rows are within ±0.5 %. The longest interrupts-off span of any console row is
+6,352 clocks (off 6,798), under the 8,295 bound.
+
+**The two phase 1 regressions.** Both are gone in this build, and neither was extra work.
+
+- *`cons32_puts` of 40 characters, 7,171 → 7,458 (+4.0 %) in phase 1.* The exact profile of the
+  phase (40 calls) has 126,065 dispatches off and 126,485 on: 420 more (+0.33 %), about one more
+  timer tick landing in a longer phase (17 more calls and returns). The clocks rose by 11,490,
+  and 11,480 of them are in one loop: `vcon_write`'s per-character loop, the same instructions
+  in every build, 1,600 passes. Off it starts at 0x00CB16A8, a word boundary; phase 1's on build
+  put it at 0x00CB1562, 2 bytes later in its fetch words, where seven of its `LOADB` and `STOREB`
+  take 4 clocks instead of 3 (164,040 → 175,520 clocks for the loop). In this build
+  it starts at 0x00CB14EC, on a boundary again, takes 164,040 clocks, and the row is 1.06 % faster
+  than off. Fetch layout.
+- *Hold save, 1 page, +3.1 % in phase 1.* Busy clocks (all but `WAITIRQ`) were 5,059,760 off
+  and 5,062,839 on (+0.06 %, 2,155 more dispatches); the rest, 156,872 clocks, is a third
+  `WAITIRQ`: the bench polls with `TaskSleep(10)` (160,000 clocks) until HOLD gives the screen
+  back, and phase 1's build missed one poll by a few clocks and slept one more period. This
+  build's busy clocks are 5,023,108 (−0.7 %) and it sleeps twice, as off does. A sleep quantum.
+- *Idle +6.6 % in this build* is the same kind of case: the bench's own loop, 15 identical
+  instructions in both builds, sits at 0x00CB4C92 off and 0x00CB4A0C on, where its `LIT.long`
+  takes 3 clocks instead of 1 and its `LOAD` and `STORE` 4 instead of 3, while its `DUP` takes 2
+  instead of 4: 2 clocks a pass, 20,000 passes. DUEL's +1.36 % is
+  the text check loop phase 1 described, the same instructions 2 bytes later: its `LIT.long`
+  takes 3 clocks instead of 1, 82,072 clocks over 42,300 passes, more than the whole difference;
+  outside the loop DUEL is 6,000 clocks faster than off, and 1.3 % fewer instructions overall.
+  Aligning loop heads would remove this noise; it is layout work, not reuse.
+
+**The depth charge.** `VALUE_ENTRY_DEPTH` is the words a function's callers have in use when it
+starts. Measured as the logical data-stack depth on the return from each call (the caller's depth
+plus any result):
+
+| Run | Calls | Median | 10th–90th percentile | Dispatches deeper than 64 |
+| --- | ---: | ---: | --- | ---: |
+| Lisp REPL form | 404,008 | 51 | 29–64 | 15.5 % |
+| DUEL `elf_parse` | 16,533 | 37 | 30–40 | 0 |
+| Boot, first 16 M clocks | 50,438 | 33 | 9–47 | 2.6 % |
+| Console bench, first 60 M clocks | 231,457 | 16 | 12–35 | 0 |
+
+`make bench-stacks` puts the task slots' data peaks at 50 to 65 words outside the deep-recursion
+test. Only the REPL passes the buffer, so the constant takes its figure: 48, its median less the
+result word, rounded to a setting that was benched. A sweep of 0, 16, 32 and 48 found the charge
+changes no code at all up to 32 (`kernel.o`, `LISP.o`, ROBOLISP and DUEL identical) and a few
+library functions at 48 (DUEL −94 clocks, loader −33): a function's own depth plus its locals
+rarely passes 16, and a group's benefit is larger than a few words' spill. The REPL's depth
+comes from recursion, which one constant cannot see.
+
+`SPILL_CLOCKS` is the cost of one word past the buffer, spilled and later refilled. A dispatch
+that moved one entry took 2.9 to 3.3 clocks more than the same instruction moving none, and 2.3
+to 3.0 clocks an entry when it moved two to four, on boot, the REPL, the console bench and the
+hold save (a RAM transaction is 3 edges). One spill and one fill is about 6 clocks: the
+provisional 8 became 6.
+
+**The half-per-branch rule.** Task 3 replaced phase 1's rule (a use counts half for every
+conditional branch after its first copy) with one that counts only branches that can skip the
+use: a jump past it, or one that skips an early return, `break` or `goto` out. Three builds,
+the rest as committed:
+
+| Rule | Loader | DUEL (outside its inner loop) | Console boot | REPL clocks (exact) | REPL spills |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Every conditional branch (phase 1) | 12,854,671 | 5,627,545 (3,938,324) | 11,308,298 | 31,380,861 | 4,721 |
+| Jumps past the use only | 12,675,743 | 5,455,218 (3,849,351) | 11,120,904 | 32,499,998 | 6,880 |
+| And early exits (committed) | 12,757,166 | 5,675,547 (3,985,575) | 11,214,925 | 31,099,985 | 4,778 |
+
+Counting every branch gives back the joins' gains on the console (most rows within 0.3 % of off).
+Without the early exits, values are held past `if (...) return` checks: the loader's ELF checks
+gain (their early returns are error paths, rarely taken) but the Lisp REPL form loses 4.5 %
+(858,000 more dispatches, most of them `DUP`, `PUT` and `DROP` of temporaries, and 44 % more
+spills). The early-exit rule is kept; the trade is 3.5 % of DUEL's check outside its loop and
+0.6 % of the loader against 4.3 % of the REPL. A profile of which way such branches go would
+settle it.
+
+**Dynamic stack-register use** (exact opcode profile; boot and console are fixed windows, so their
+counts are a mix, not work):
+
+| Run | Build | Dispatches | Loads | Stores | Stack shuffles | LDL/STL | `LIT.long` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Boot | off | 7,424,097 | 575,392 | 191,430 | 2,308,451 | 34,616 | 284,437 |
+| Boot | on | 7,439,473 | 570,729 | 190,413 | 2,396,279 | 34,360 | 251,385 |
+| REPL | off | 15,536,273 | 1,147,649 | 274,652 | 5,293,772 | 24,141 | 285,726 |
+| REPL | on | 15,529,858 | 1,142,117 | 274,358 | 5,339,896 | 24,062 | 268,142 |
+| Console | off | 21,985,496 | 2,172,688 | 485,186 | 6,162,141 | 155,664 | 1,680,522 |
+| Console | on | 21,882,114 | 2,135,936 | 488,218 | 6,351,060 | 157,923 | 1,530,840 |
+| DUEL | off | 2,787,943 | 291,849 | 21,945 | 730,375 | 16,754 | 108,593 |
+| DUEL | on | 2,751,448 | 288,608 | 21,454 | 722,051 | 16,529 | 106,801 |
+
+Share of clocks, off → on: loads 14.6 → 14.5 % (boot), 12.9 → 13.0 % (REPL), 11.0 → 11.2 %
+(console), 22.5 → 22.4 % (DUEL); stack shuffles 16.4 → 16.8 %, 19.9 → 19.8 %, 13.0 → 12.2 %,
+15.2 → 14.7 %. Against phase 1, the joins cut `LIT.long` much further (boot −11.6 %, REPL −6.2 %,
+console window −8.9 %, against −1.0 %, −1.1 % and −0.1 %): a held address now reaches past the
+`if` that used to end its region.
+
+**Depth.** REPL median 52 → 54, 90th percentile 66 → 68, peak 129 → 140, dispatches deeper than
+64 11.8 → 15.5 %, entries spilled 3,133 → 4,778 (phase 1: 4,677). The 1,645 more, at about 6
+clocks each to spill and refill, cost under 0.04 % of the form's clocks. Boot median 22 → 21, peak 82 → 83; console, DUEL, `cons32_puts`
+and the hold save never pass 64. `bench-stacks`: the test kernel's trap data stack peaked at 28
+words off and 33 on (of 512), its trap return stack at 11 and 17 (of 1,024); the console bench's
+trap data stack at 22 both; the task slots' data peaks at 1,026 to 1,031 words.
+
+**Static** (the codegen study's analyser) and `.text`:
+
+| | Main / off | On |
+| --- | ---: | ---: |
+| `kernel.o`: same global addressed again in a function | 531 | 445 |
+| `kernel.o`: identical address and load recomputed | 110 | 79 |
+| `kernel.o`: instructions | 37,095 | 37,001 |
+| ROBOLISP: same global addressed again | 715 | 630 |
+| ROBOLISP: identical address and load recomputed | 69 | 38 |
+| ROBOLISP: instructions | 96,730 | 96,673 |
+| `.text`: `kernel.o` / `LISP.o` / DUEL / ROBOLISP, bytes | 89,538 / 126,504 / 101,362 / 230,128 | 88,894 / 126,400 / 100,724 / 229,382 |
+
+**Compile cost**, the compiler compiling itself (`build/cons32cc-self.c32n`, one run each, host
+wall time): main 0.79 s and 111 MB peak resident, off 0.81 s and 122 MB, on 0.83 s and 123 MB.
+There is no `--ssa-report` yet; step 2 adds the SSA path it reports on.
+
+**Verdict.** With the joins, reuse now gains on every bench outside fetch-layout noise: the
+loader 0.65 %, console boot 0.6 %, most console rows 0.5 to 3 %, the REPL 0.9 % (1.15 % in
+edges) and the test kernel 0.35 %. The rows that are slower than off are a loop 2 bytes off its
+fetch words (idle, DUEL, HELLO), a frame or sleep quantum, or under 1 %. Neither of phase 1's
+regressions was reuse: `cons32_puts` was the `vcon_write` loop's fetch layout, and the hold save
+a sleep period.

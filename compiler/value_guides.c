@@ -81,8 +81,12 @@ int32_t guide_use_saving(const Insn *code, int start, int end, int weight, int b
     return saved >> branches;
 }
 
-/* Clocks to push a word past the buffer's end to memory and bring it back. */
-#define SPILL_CLOCKS 8
+/* Clocks to push a word past the buffer's end to memory and bring it back: a spill or a fill is a
+ * RAM transaction of 3 edges (spec/microarchitecture/processor-v1.md), and a dispatch that moved
+ * one entry took 2.9 to 3.3 clocks more than the same instruction moving none, 2.3 to 3.0 an
+ * entry in bursts, on boot, the REPL form, the console bench and the hold save (perf log, "cons32cc
+ * phase 2, step 1"). */
+#define SPILL_CLOCKS 6
 
 int32_t guide_depth_charge(int entry, int depth, int held)
 {

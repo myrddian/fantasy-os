@@ -21,7 +21,7 @@ static void charge_values(void)
 {
     CHECK(guide_depth_charge(0, 40, 3) == 0);
     CHECK(guide_depth_charge(0, 61, 3) == 0);
-    CHECK(guide_depth_charge(0, 61, 4) > 0);
+    CHECK(guide_depth_charge(0, 61, 4) == 6); /* one word spilled and refilled, as measured */
     CHECK(guide_depth_charge(0, 61, 5) > guide_depth_charge(0, 61, 4));
     CHECK(guide_depth_charge(10, 51, 4) > 0);
     CHECK(guide_depth_charge(10, 51, 4) == guide_depth_charge(0, 61, 4));
@@ -30,7 +30,8 @@ static void charge_values(void)
 
 /* A function LIT 1000; LOAD; LIT 1000; LOAD in a loop of weight 4: holding the first load pays
  * 5 clocks for each use, 20 weighted, against a cost of 4. The plan holds it while the function's
- * depth leaves room and not once the charge is as large as the benefit of 16. */
+ * depth leaves room and not once the charge, 6 clocks a word past the buffer, is as large as the
+ * benefit of 16. */
 static int held_at(int peak)
 {
     Image im;
@@ -84,8 +85,9 @@ static void plan_charges(void)
     CHECK(held_at(10));
     CHECK(held_at(61 - VALUE_ENTRY_DEPTH));
     CHECK(held_at(62 - VALUE_ENTRY_DEPTH)); /* just fits the buffer */
-    CHECK(held_at(63 - VALUE_ENTRY_DEPTH)); /* a spill of 8 clocks, less than the 16 saved */
-    CHECK(!held_at(64 - VALUE_ENTRY_DEPTH)); /* 16, no longer worth it */
+    CHECK(held_at(63 - VALUE_ENTRY_DEPTH)); /* one word over, 6 clocks, less than the 16 saved */
+    CHECK(held_at(64 - VALUE_ENTRY_DEPTH)); /* two, 12 */
+    CHECK(!held_at(65 - VALUE_ENTRY_DEPTH)); /* three, 18, no longer worth it */
 }
 
 int guides_test(void)

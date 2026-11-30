@@ -51,7 +51,11 @@ static int exits_before(const StackFunction *f, const int *label, int j, int to,
 
 /* The forward jumps between a first copy at source and a use at start that the use may be
  * skipped by: a jump to past the use, or one to before it that skips an early exit. A diamond
- * whose join the code has reached before the use is not counted. */
+ * whose join the code has reached before the use is not counted. Measured against counting only
+ * jumps past the use (perf log, "cons32cc phase 2, step 1"), the early exits take the Lisp REPL
+ * form from 32.50 to 31.10 million clocks, and cost DUEL's ELF check 3.5 % outside its
+ * inner loop and 0.6 % of the loader bench, whose checks' early returns are rarely taken.
+ * Counting every conditional branch, as phase 1 did, loses the joins' gains on the console. */
 static int branches_between(const StackFunction *f, const int *label, int source, int start)
 {
     const Insn *code = f->image->code;

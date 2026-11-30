@@ -1,5 +1,7 @@
 #include "test.h"
 
+#include "../elf.h"
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -109,14 +111,24 @@ static void pool_ends(uint32_t *low, uint32_t *high)
     kernel_unlock();
 }
 
-/* A program's code block, which the code page count shows. The file was read into the lowest free
- * run, so the code block is the lowest run above it, and the heap is the top of the highest. */
+/* The pages the loader reads a file of size bytes into: the file and its ELF scratch
+ * (kernel/load.c, read_file). */
+static uint32_t file_run_pages(uint32_t size)
+{
+    uint32_t bytes = size + elf_scratch_bytes(size);
+
+    return bytes == 0 ? 1u : (bytes - 1u) / PAGE_SIZE + 1u;
+}
+
+/* A program's code block, which the code page count shows. The file and its scratch were read
+ * into the lowest free run, so the code block is the lowest run above them, and the heap is the
+ * top of the highest. */
 static bool taskmem_program(void)
 {
     KMemInfo before;
     KMemInfo during;
     KTaskMem mem;
-    uint32_t file_pages = ((uint32_t)FileSize(SPIN_PATH) + PAGE_SIZE - 1u) / PAGE_SIZE;
+    uint32_t file_pages = file_run_pages((uint32_t)FileSize(SPIN_PATH));
     uint32_t low;
     uint32_t high;
     int32_t id;

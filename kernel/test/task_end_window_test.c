@@ -17,6 +17,8 @@ static volatile bool settled;
 static Task *ending;
 static Task *killer;
 static volatile bool rival_ran;
+static volatile bool in_op;     /* the operation has started */
+static volatile bool rival_in_op; /* the rival ran once the operation had started */
 static uint32_t windows;
 static uint32_t last_used;
 static bool window_ok;
@@ -41,9 +43,11 @@ static void sitter(void)
 }
 
 /* A task of the caller's priority, ready during the operation: a switch in a window would run
- * it. It then sleeps, so it opens no window of its own, until it is killed. */
+ * it. It then sleeps, so it opens no window of its own, until it is killed. A preemption between
+ * its spawn and the operation may run it first, which no window sees. */
 static void rival(void)
 {
+    rival_in_op = in_op;
     rival_ran = true;
     for (;;) {
         TaskSleep(1000);
@@ -79,7 +83,7 @@ static void in_window(void)
     }
     Schedule();
     page = PagesAlloc(1);
-    window_ok = window_ok && sched_current() == killer && !rival_ran && consistent();
+    window_ok = window_ok && sched_current() == killer && !rival_in_op && consistent();
     window_ok = window_ok && page != 0;
     if (page != 0) {
         PagesFree(page, 1);
@@ -92,19 +96,24 @@ static void in_window(void)
  * ending, when not NULL, and checks that the pool's use only shrinks. */
 bool window_fx_run(bool (*op)(void), Task *task, uint32_t min)
 {
-    int32_t other = TaskSpawnFn(&rival, "rival", (int32_t)sched_current()->entry->priority, 0);
+    int32_t other;
     bool ok;
 
+    /* Cleared before the spawn: the rival may run, and set them, before TaskSpawnFn returns. */
+    rival_ran = false;
+    rival_in_op = false;
+    in_op = false;
+    other = TaskSpawnFn(&rival, "rival", (int32_t)sched_current()->entry->priority, 0);
     ending = task;
     killer = sched_current();
-    rival_ran = false;
     windows = 0;
     last_used = memory_pages_used();
     window_ok = other > 0;
     kernel_window_hook = &in_window;
+    in_op = true;
     ok = op();
     kernel_window_hook = NULL;
-    while (!rival_ran) {
+    while (other > 0 && !rival_ran) {
         TaskYield();
     }
     ok = ok && TaskKill(other) == 0 && TaskWait(other) == -1;

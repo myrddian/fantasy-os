@@ -6,6 +6,15 @@
 program_extra=
 program_tag=
 
+# 1 when the compiler's default is the SSA path (built with CONS32CC_SSA=1): ssa_shapes/vars.c,
+# whose code --ssa changes, then compiles differently by default than with --no-ssa.
+default_ssa=0
+if "$cc" -S "$here/ssa_shapes/vars.c" -o "$scratch/default.s32" 2> /dev/null &&
+    "$cc" -S --no-ssa "$here/ssa_shapes/vars.c" -o "$scratch/old.s32" 2> /dev/null &&
+    ! cmp -s "$scratch/default.s32" "$scratch/old.s32"; then
+    default_ssa=1
+fi
+
 check_screen() {
     directives screen "$1" > "$scratch/want"
     [ -s "$scratch/want" ] || return 0
@@ -31,11 +40,14 @@ check_assembly() {
         return 1
     fi
     [ -z "$program_tag" ] || return 0
-    # The shape directives pin the old path's passes (stack locals, load reuse, peephole), so
-    # they are checked on a --no-ssa compile, which is out.s32 itself when that is the default.
+    # The shape directives pin the old path's passes (stack locals, load reuse, peephole). When the
+    # default is the old path they are checked on out.s32; when it is the SSA path, on a second
+    # compile with --no-ssa.
+    cp "$scratch/out.s32" "$scratch/old.s32"
     # shellcheck disable=SC2046
-    if ! "$cc" --compile-all $(cat "$scratch/opts") --no-ssa -S -I "$include" -I "$kernel_include" "$1" \
-        $(cat "$scratch/with") -o "$scratch/old.s32" 2> "$scratch/err"; then
+    if [ "$default_ssa" -eq 1 ] &&
+        ! "$cc" --compile-all $(cat "$scratch/opts") --no-ssa -S -I "$include" -I "$kernel_include" "$1" \
+            $(cat "$scratch/with") -o "$scratch/old.s32" 2> "$scratch/err"; then
         fail "$name" "-S --no-ssa failed: $(head -n 1 "$scratch/err")"
         return 1
     fi

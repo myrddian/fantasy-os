@@ -3,9 +3,9 @@
 # --ssa-report. Each `// ssa-has: FUNC TEXT` line needs TEXT in the dump of FUNC, each
 # `// ssa-not: FUNC TEXT` line needs it absent, and each `// ssa-refused: FUNC REASON` line needs
 # the report line `ssa: FUNC refused REASON`. The dump and the report leave the assembly as it is
-# without them, and --ssa must give other code than --no-ssa. run_ssa_programs repeats every program of programs/ with --ssa (run_programs.sh):
-# the same result, balanced stacks and screen, and -S output that cons32-native reassembles to
-# the same image byte for byte.
+# without them, and --ssa must give other code than --no-ssa. run_ssa_programs repeats every
+# program of programs/ with --ssa (run_programs.sh): the same result, balanced stacks and screen,
+# and -S output that cons32-native reassembles to the same image byte for byte.
 
 # Prints the --ssa-dump lines of function $1 in file $2, from its `function` line to the next.
 ssa_section() {

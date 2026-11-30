@@ -104,16 +104,21 @@ def emit(name, fields):
     print(f"(defparameter {name} #(\n  " + "\n  ".join(map(str, fields)) + "))")
 
 
-tiles = [tile_bytes(tile) for tile in
-         (blank(8), floor_tile(0), floor_tile(1), wall_tile(0), wall_tile(4), crumb())]
-tiles += sprite_tiles(robot(False)) + sprite_tiles(robot(True)) + sprite_tiles(star())
+def generate():
+    tiles = [tile_bytes(tile) for tile in
+             (blank(8), floor_tile(0), floor_tile(1), wall_tile(0), wall_tile(4), crumb())]
+    tiles += sprite_tiles(robot(False)) + sprite_tiles(robot(True)) + sprite_tiles(star())
 
-print("; Scene palette, 4-bpp tiles, map rows, and original synth notes.")
-emit("*maze-cute-palette*", (f"#x{color:06X}" for color in COLORS))
-emit("*maze-cute-tiles*", (f'"{b"".join(tiles[i:i + 3]).hex()}"' for i in range(0, len(tiles), 3)))
-emit("*maze-cute-map*", (f'"{row.hex()}"' for row in board_rows()))
-emit("*maze-cute-art*", (5, 6, 10, 14))
-emit("*maze-cute-melody*", map(frequency, (72, 76, 79, 76, 74, 77, 81, 77,
-                                          76, 79, 84, 79, 77, 74, 72, 0)))
-emit("*maze-cute-bass*", map(frequency, (48, 0, 55, 0, 50, 0, 57, 0,
-                                        52, 0, 55, 0, 53, 0, 48, 0)))
+    print("; Scene palette, 4-bpp tiles, map rows, and original synth notes.")
+    emit("*maze-cute-palette*", (f"#x{color:06X}" for color in COLORS))
+    emit("*maze-cute-tiles*", (f'"{b"".join(tiles[i:i + 3]).hex()}"' for i in range(0, len(tiles), 3)))
+    emit("*maze-cute-map*", (f'"{row.hex()}"' for row in board_rows()))
+    emit("*maze-cute-art*", (5, 6, 10, 14))
+    emit("*maze-cute-melody*", map(frequency, (72, 76, 79, 76, 74, 77, 81, 77,
+                                              76, 79, 84, 79, 77, 74, 72, 0)))
+    emit("*maze-cute-bass*", map(frequency, (48, 0, 55, 0, 50, 0, 57, 0,
+                                            52, 0, 55, 0, 53, 0, 48, 0)))
+
+
+if __name__ == "__main__":
+    generate()

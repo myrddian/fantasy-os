@@ -2,7 +2,7 @@
 set -eu
 
 if [ "$#" -ne 2 ]; then
-    printf 'Usage: sh build-demo-runtime.sh maze|robo OUTPUT\n' >&2
+    printf 'Usage: sh build-demo-runtime.sh maze|robo|factory OUTPUT\n' >&2
     exit 2
 fi
 
@@ -18,6 +18,8 @@ from pathlib import Path
 import sys
 
 builtins = {
+    "factory": [("%RM-MAP", "rm_map"), ("%RM-FRAME", "rm_frame"),
+                ("%RM-INPUT", "rm_input"), ("%RM-CLOSE", "rm_close")],
     "maze": [("%MAZE-KEY", "maze_key"), ("%MAZE-PLAY", "maze_play")],
     "robo": [("%SOCCER-EVAL", "robo_soccer_eval"), ("%SOCCER-REPLAY", "robo_soccer_replay"),
              ("%SOCCER-SCREEN", "robo_soccer_screen")],
@@ -38,6 +40,16 @@ PY
 } > "$scratch/repl.c"
 
 case "$flavor" in
+    factory)
+        python3 "$demo/robo-maze/art.py" > "$scratch/factory-art.h"
+        set -- compiler/runtime/print.c
+        for source in "$demo"/robo-maze/*.c; do
+            case "${source##*/}" in
+                bass*.c) ;; # RMSCORE owns both the SID voices and tracker.
+                *) set -- "$@" "$source" ;;
+            esac
+        done
+        ;;
     maze)
         set -- "$demo/maze-launch.c" "$demo/maze-3d-input.c" "$demo/maze-cute-play.c" \
                "$demo/maze-cute-scene.c"
@@ -48,9 +60,28 @@ case "$flavor" in
         set -- "$demo"/robo-soccer/*.c
         ;;
 esac
+if [ "$flavor" = factory ]; then
+    {
+        printf '%s\n' '#include "robo-maze/slots.h"' '#define BAND_FIRST rm_slot_band(0)' \
+            '#define BAND_SECOND rm_slot_band(1)'
+        cat system/lisp/band_storage.c
+    } > "$scratch/band_storage.c"
+fi
 for source in system/lisp/*.c; do
     case "$source" in
-        */primitives.c|*/repl.c) set -- "$@" "$scratch/${source##*/}" ;;
+        */primitives.c) set -- "$@" "$scratch/primitives.c" ;;
+        */repl.c)
+            if [ "$flavor" != factory ]; then
+                set -- "$@" "$scratch/repl.c"
+            fi
+            ;;
+        */band_storage.c)
+            if [ "$flavor" = factory ]; then
+                set -- "$@" "$scratch/band_storage.c"
+            else
+                set -- "$@" "$source"
+            fi
+            ;;
         *) set -- "$@" "$source" ;;
     esac
 done

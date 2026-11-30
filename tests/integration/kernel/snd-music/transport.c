@@ -122,6 +122,22 @@ static bool check_timed_fallback(void)
     return snd_mod_stop() == OK;
 }
 
+static bool check_late_service(void)
+{
+    SndEdge origin;
+    SndEdge service;
+    SndModPosition at;
+
+    CHECK(snd_mod_play() == OK && snd_next_deadline(&origin) == OK);
+    /* The first two possible submissions have already missed their first edge. */
+    CHECK(SleepUntil(origin.low + 2u * 320000u + 4096u) == 0);
+    CHECK(snd_update() == OK && snd_next_deadline(&service) == OK);
+    CHECK(service.low - origin.low > 4u * 320000u);
+    CHECK(SleepUntil(origin.low + 4u * 320000u + 4096u) == 0);
+    CHECK(snd_mod_position(&at) == OK && at.row == 0 && at.tick == 5);
+    return snd_mod_stop() == OK;
+}
+
 static bool check_timed_transport(void)
 {
     SndEdge origin;
@@ -154,7 +170,7 @@ static bool check_timed_transport(void)
     CHECK(snd_mod_stop() == OK);
     TaskSleep(80);
     CHECK(*CONS32_CHANNEL_CONTROL(0) == 0 && snd_next_deadline(&service) == PENDING);
-    return check_timed_fallback() && snd_mod_unload() == OK;
+    return check_timed_fallback() && check_late_service() && snd_mod_unload() == OK;
 }
 
 bool check_transport(void)

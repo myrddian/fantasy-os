@@ -1,0 +1,96 @@
+ROBO MAZE
+=========
+
+At the guest shell, type run robomaze. On the title screen choose New Game,
+Resume or Quit with the arrows and Enter, or press N, R or Q. New Game and
+Resume open a three-slot picker. Press 1, 2 or 3 to choose, or Esc to go back.
+A fresh run begins with your robot at the dock facing east. Reach the amber relay first,
+then the star lift. Each lift carries your bot and its Lisp memory to another
+floor. The first two floors are hand-built. Later floors assemble twelve
+rotated rooms from themed map sets.
+
+WRITE, STEP, WATCH
+
+Press E to open the source editor. Try this pilot:
+
+(defun bot ()
+  (if (eq (scan 1 0) :wall)
+      :right
+      :forward))
+
+Press F2 to apply the source and pause. Press N for one decision. Compare
+the last scan, the returned action and the factory event in the right-hand
+panel. Press Space to keep running. F5 in the editor applies and runs at
+once. Esc cancels an edit. Ctrl-A selects the entire buffer.
+
+BOT is an ordinary zero-argument system Lisp function. Use helper functions
+or keep a visited table across ticks. Each time BOT returns, the game reads
+its action and advances the factory.
+
+BOARD CONTROLS
+
+E       Edit the bot's Lisp source.
+Space   Run or pause the current pilot.
+N       Execute one decision.
+S       Save the current run and applied pilot to the guest disk.
+G       Enter a seed and start a new run.
+T       Train a candidate and open the proposed pilot in the editor.
+M       Mute or unmute the soundtrack and effects.
+H       Open the field manual.
+Q       Quit to the guest shell.
+
+SENSE
+
+(scan forward right) sees one square in a 5x5 robot-relative window.
+Both offsets range from -2 through 2. (scan 1 0) looks straight ahead.
+(scan 0 -1) looks left. (scan 0 0) reads the square under the robot.
+Outside the factory reads as :WALL. The scanner display turns with the bot.
+
+:DECK :WALL :PIT :GEAR           Floor, wall, reboot pit, clockwise gear
+:NORTH :EAST :SOUTH :WEST        Conveyor direction in world coordinates
+:RELAY :LIFT                    Floor objectives, taken in this order
+
+(heading) is 0 north, 1 east, 2 south or 3 west.
+(target) returns :RELAY or :LIFT.
+
+ACT
+
+:FORWARD and :BACK move one tile. :LEFT and :RIGHT turn a quarter turn.
+:WAIT holds position. Every action uses one tick. The floor still acts
+after a blocked move or a wait. A conveyor pushes the robot one tile.
+A gear at the resulting position rotates it clockwise. A pit reboots it at
+the dock facing east. The relay and lift count at the end of the tick.
+A reboot keeps an activated relay.
+
+SEEDS AND SAVES
+
+G opens seed entry. The same seed and floor number reconstruct the same
+board in this version of the generator. Matching runs with a stateful bot
+also require the same initial Lisp state and the same program.
+
+S stores a complete Lisp world, including the seed, current floor, position,
+heading, progress and applied program. Helper functions and learned state
+are part of the save. Wait for the board's save confirmation before quitting.
+On the same guest disk, choose Resume and the slot that shows your seed,
+floor and tick count. Each slot keeps two alternating save generations.
+Earlier versions' saves appear in slot 1. Starting a new game in an occupied
+slot asks for confirmation. Its previous run stays on disk until you press S.
+
+EVOLVE A PILOT
+
+Press T to train sensor policies on seeded trials. The trainer evaluates
+courses headlessly using the same turn rules as the board. Its fitness
+score rewards lifts, relays and exploration and charges for reboots.
+
+The editor opens with this proposed pilot:
+
+(defun bot () (evolved-bot))
+
+F5 applies it and starts driving. F2 applies it while paused so you can
+step through each decision. Esc dismisses the proposal. You can also amend
+the source before applying it.
+
+For custom training code, (trial seed floor turns policy) reports the final
+trial state and (fitness seed floor turns policy) returns the numeric score.
+Both run a temporary factory. Bind or reset your policy's private state for
+each trial when comparing candidates.

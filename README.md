@@ -80,6 +80,34 @@ or `run maze` for the [native Lisp demo menu](examples/lisp/README.md). The menu
 text maze evolution, first-person 3D, Star Seeker sprites and music, and a concurrent
 graphics and sound demo. `run more /DEMO/README.TXT` lists the bundled demos.
 
+### Play Robo Maze
+
+Enter `run robomaze` at the guest shell. The animated title screen offers **New Game**,
+**Resume** and **Quit**. Choose with the arrows and Enter, or press **N**, **R** or **Q**.
+New Game and Resume let you pick one of three save slots. Press **E** on the factory board to edit
+the bot's system Lisp source. This pilot turns right when its forward sensor sees
+a wall.
+
+```lisp
+(defun bot ()
+  (if (eq (scan 1 0) :wall) :right :forward))
+```
+
+**F2** applies the source and pauses. Press **N** for one decision and inspect the
+last scan, action and factory event. **F5** in the editor applies and runs. Tag the
+relay, then ride the lift through two crafted courses into an endless sequence of
+seeded factory floors. A 640 × 480 hardware tile and sprite scene sits inside the
+1024 × 768 control display. The title and three floor themes pair eight-channel tracker samples with two live SID-style
+voices. Raster Bloom runs at 132 BPM. Clockwork Courier, Glass Relay and Arc Furnace follow
+on the factory floors. Press **M** on the board to mute or unmute the mix.
+[Sound hardware and playback measurements](docs/research/robo-maze-sound.md)
+
+Press **T** to evolve a sensor policy and review it in the editor. **G** starts a
+seeded run. **S** saves the applied program, learned state and progress to the selected
+slot. Choose **Resume** on the title screen to load it. **H** opens the in-game field
+manual. [Bot API and player guide](examples/lisp/robo-maze/guide.txt) ·
+[Concept art](examples/lisp/robo-maze/concept.png)
+
 ### Lisp graphics and sound
 
 Choose option 4 in the `run maze` menu. One native Lisp worker animates the raster while

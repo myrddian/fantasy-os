@@ -1,0 +1,21 @@
+#ifndef ROBO_MAZE_SLOTS_H
+#define ROBO_MAZE_SLOTS_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define RM_SLOT_COUNT 3
+
+typedef struct RmSlotInfo {
+    bool occupied, described;
+    uint32_t seed, floor, turns;
+} RmSlotInfo;
+
+/* Player slots are numbered 1..3. Each keeps two generations of its Lisp world. */
+void rm_select_slot(int slot);
+int rm_active_slot(void);
+const char *rm_slot_band(int generation_file);
+void rm_slot_info(int slot, RmSlotInfo *info);
+void rm_slot_describe(uint32_t generation, uint32_t seed, uint32_t floor, uint32_t turns);
+
+#endif

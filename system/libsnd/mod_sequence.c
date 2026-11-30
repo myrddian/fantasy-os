@@ -8,9 +8,12 @@
 #include <stdlib.h>
 
 #define MOD_SEQ_TICKS 16u
-#define MOD_SEQ_LEAD 512u
 #define MOD_SEQ_FINISH 128u
 #define MOD_SEQ_EDGES_PER_MS 16000u
+/* Reserve two milliseconds for admission and allow four more for another tracker tick. */
+#define MOD_SEQ_OPEN_LEAD (2u * MOD_SEQ_EDGES_PER_MS)
+#define MOD_SEQ_PLAN_LEAD (6u * MOD_SEQ_EDGES_PER_MS)
+#define MOD_SEQ_ERROR_LATE 4u
 #define MOD_SEQ_WORDS (MOD_SEQ_TICKS * (4u + SEQ_SAMPLE_MAX_WRITES) + 2u)
 #define SEQ_FEATURES ((const volatile uint32_t *)0xf005e018u)
 #define SEQ_FEATURE_TIMED_SAMPLE 4u
@@ -148,6 +151,15 @@ static bool prepare_tick(void)
     return true;
 }
 
+static bool has_lead(const SndEdge *deadline, uint32_t edges)
+{
+    SndEdge now;
+
+    snd_clock_sample(&now);
+    snd_edge_add_word(&now, edges);
+    return snd_edge_compare(&now, deadline) < 0;
+}
+
 static bool prepare(const ModSong *song, const SndTrackerClock *clock, const SndEdge *next)
 {
     sequence->planned = *song;
@@ -156,9 +168,14 @@ static bool prepare(const ModSong *song, const SndTrackerClock *clock, const Snd
     sequence->next = *next;
     sequence->used = 0;
     sequence->ticks = 0;
-    while (sequence->ticks < MOD_SEQ_TICKS && prepare_tick()) {
-    }
-    sequence->checkpoint_valid = sequence->ticks == MOD_SEQ_TICKS;
+    sequence->checkpoint_valid = true;
+    do {
+        if (!prepare_tick()) {
+            /* A rejected tick may have advanced the speculative interpreter. */
+            sequence->checkpoint_valid = false;
+            break;
+        }
+    } while (sequence->ticks < MOD_SEQ_TICKS && has_lead(next, MOD_SEQ_PLAN_LEAD));
     if (sequence->ticks == 0) {
         return false;
     }
@@ -196,9 +213,12 @@ static bool supported(void)
 
 bool snd_mod_seq_queue(const ModSong *song, const SndTrackerClock *clock, const SndEdge *next)
 {
-    SndEdge now;
     if (!supported()) {
         enabled = false;
+        return false;
+    }
+    /* Keep catch-up scalar when the first timed batch is already near or overdue. */
+    if (!has_lead(next, MOD_SEQ_PLAN_LEAD)) {
         return false;
     }
     if (sequence == NULL) {
@@ -208,10 +228,8 @@ bool snd_mod_seq_queue(const ModSong *song, const SndTrackerClock *clock, const 
         enabled = false;
         return false;
     }
-    snd_clock_sample(&now);
-    snd_edge_add_word(&now, MOD_SEQ_LEAD);
-    if (snd_edge_compare(&now, next) >= 0) {
-        enabled = false;
+    /* SeqOpen copies the list and the device then fetches the first packet. */
+    if (!has_lead(next, MOD_SEQ_OPEN_LEAD)) {
         return false;
     }
     uint32_t mask = (1u << song->channels) - 1u;
@@ -294,7 +312,9 @@ bool snd_mod_seq_reconcile(ModSong *song, SndTrackerClock *clock, SndEdge *next)
     if (!known) {
         song->status = CONS32_DEVICE_REFUSED;
     }
-    enabled = complete;
+    /* Contention can delay admission past the first edge. Replay only the committed
+     * prefix and let a later scalar tick submit a fresh list on the original clock. */
+    enabled = complete || (known && status.error == MOD_SEQ_ERROR_LATE);
     return complete;
 }
 

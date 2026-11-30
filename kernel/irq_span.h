@@ -16,9 +16,10 @@
         (v) = __builtin_rdctx(15);                                                                 \
         __builtin_wrctx(17, saved_latch);                                                          \
     } while (0)
-extern volatile uint32_t span_chain;
-extern uint32_t span_start; /* the clock at which the handler's span began */
-extern uint32_t span_end;   /* the clock as the last handler ended */
+/* Each is written by the interrupt handler and read by the code it interrupts (__shared). */
+extern __shared uint32_t span_chain;
+extern __shared uint32_t span_start; /* the clock at which the handler's span began */
+extern __shared uint32_t span_end;   /* the clock as the last handler ended */
 uint32_t span_elapsed(void);
 
 #endif

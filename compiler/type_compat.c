@@ -64,7 +64,8 @@ int type_compatible(const Type *a, const Type *b)
     if (a == b) {
         return 1;
     }
-    if (a->is_const != b->is_const || a->is_volatile != b->is_volatile) {
+    /* The kinds of volatile differ only in what they document (QUAL_*), so any two agree. */
+    if (a->is_const != b->is_const || !a->is_volatile != !b->is_volatile) {
         return 0;
     }
     if ((a->kind == TY_ENUM && b->kind == TY_INT && !b->is_unsigned) ||
@@ -116,6 +117,9 @@ Type *type_composite(Arena *a, Type *x, Type *y)
     if (x->kind == TY_PTR && x->base != y->base) {
         t = type_pointer(a, type_composite(a, x->base, y->base));
         return type_qualify(a, t, x->is_const, x->is_volatile);
+    }
+    if (x->is_volatile != y->is_volatile) {
+        return type_qualify(a, x, 0, y->is_volatile); /* both kinds of volatile apply */
     }
     return x;
 }

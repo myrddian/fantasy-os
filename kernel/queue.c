@@ -2,11 +2,12 @@
 
 /* The scheduler's lists (spec/abi/kernel-v1.md#scheduling): one FIFO ready queue per priority
  * and the sleep list, sorted by wake tick. The idle task is never on them. Every operation runs
- * with interrupts off. */
+ * with interrupts off. The interrupt handler's tick wakes sleepers onto the ready queues, so their
+ * heads are __shared (docs/adr/0035-value-model.md#the-audit), and so is each link a walk reads. */
 
-static Task *ready_head[TASK_PRIORITIES];
-static Task *ready_tail[TASK_PRIORITIES];
-static Task *sleepers;
+static Task *__shared ready_head[TASK_PRIORITIES];
+static Task *__shared ready_tail[TASK_PRIORITIES];
+static Task *__shared sleepers;
 
 void sched_ready(Task *task)
 {
@@ -30,7 +31,7 @@ void sched_ready(Task *task)
 }
 
 /* Unlinks task from list, and returns the task before it, or NULL when it was first or absent. */
-static Task *unlink(Task **list, Task *task)
+static Task *unlink(Task *__shared *list, Task *task)
 {
     Task *before = NULL;
     Task *at = *list;
@@ -100,7 +101,7 @@ Task *queue_take(void)
 /* Puts task on the sleep list until wake_tick, after every sleeper due at or before it. */
 void queue_sleep(Task *task, uint32_t wake_tick)
 {
-    Task **link = &sleepers;
+    Task *__shared *link = &sleepers;
 
     task->wake_tick = wake_tick;
     task->entry->state = TASK_SLEEPING;

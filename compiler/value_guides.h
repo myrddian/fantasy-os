@@ -1,0 +1,34 @@
+#ifndef CONS32_COMPILER_VALUE_GUIDES_H
+#define CONS32_COMPILER_VALUE_GUIDES_H
+
+#include "value_model.h"
+
+/*
+ * The guides (value_guides.c): the one policy that decides, for each value the model knows, whether
+ * a later use takes a held copy or re-makes or reloads the value, and whether holding it is worth
+ * a slot. The budget itself, 12 slots within depth 62, is the stack-locals pass's. The policy is
+ * kept apart from the model so that later passes, such as an inliner or shuffle reduction, can ask
+ * it the same questions.
+ */
+
+/* The clocks of an instruction as the stack-locals pass leaves it, from the codegen study. */
+int32_t guide_clocks(const Insn *in);
+
+/* Whether a value of class cls may be held at all. Constants are re-pushed, fresh and device
+ * reads are never held, and an address or a load is held only when a use would save clocks. */
+int guide_holdable(ValueClass cls, const Insn *last);
+
+/* What holding a value costs, at the loop weight of its first copy: DUP and PUT there, LIT 0 and
+ * DROP to open and close its slot, and a LIT 0 and a PUT for each of the lost locals the
+ * stack-locals pass would otherwise have opened for free with their first store. */
+int32_t guide_hold_cost(int weight, int lost);
+
+/* What one use saves by taking the held copy, one PICK, instead of running the instructions from
+ * start to end again, at the use's loop weight. A use past branches conditional branches after
+ * the first copy runs on only some of the paths through it, so it counts half for each. */
+int32_t guide_use_saving(const Insn *code, int start, int end, int weight, int branches);
+
+/* Adds two benefits, capped so that a heavily weighted group cannot overflow. */
+int32_t guide_add(int32_t total, int32_t more);
+
+#endif

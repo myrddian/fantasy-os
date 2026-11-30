@@ -23,6 +23,15 @@ typedef enum OperandKind {
     OPND_REF  /* the address of symbol ref, plus imm */
 } OperandKind;
 
+/* How a load or store reaches its object, recorded by gen_load and gen_store for the value model
+ * (docs/adr/0035-value-model.md). Any other load or store is unmarked. */
+typedef enum InsnAccess {
+    ACCESS_UNMARKED, /* not a C object access the code generator recorded */
+    ACCESS_TRACKED,  /* an untagged object: its value may be reused */
+    ACCESS_FRESH,    /* volatile or __shared: read at each use */
+    ACCESS_DEVICE    /* __device: read at each use, never merged or reordered */
+} InsnAccess;
+
 typedef struct Insn {
     Op op;
     OperandKind kind;
@@ -34,6 +43,7 @@ typedef struct Insn {
     uint8_t effect; /* a CALL, CALLI or native op whose stack effect pop and push record */
     uint8_t push;
     uint16_t pop;
+    uint8_t access; /* InsnAccess: what a load or store of a C object reaches (value_model.h) */
 } Insn;
 
 typedef struct Symbol {

@@ -22,7 +22,7 @@ These words are reserved in a HolyC32 file and must not be used as identifiers. 
 
 The intrinsic names `Fix`, `Unfix`, `Tag`, `Cons`, `Car`, `Cdr` and `SetInterruptHandler` are built in when they are followed by `(` and no declaration of that name is visible. A visible declaration of the same name wins.
 
-The [C builtins](c-builtins-v1.md), `__builtin_ei`, `__builtin_di`, `__builtin_setivec`, `__builtin_settvec`, `__builtin_switch_context` and the `__interrupt` specifier, are accepted in HolyC32 as in C.
+The [C builtins](c-builtins-v1.md), `__builtin_ei`, `__builtin_di`, `__builtin_setivec`, `__builtin_settvec`, `__builtin_switch_context` and the `__interrupt` specifier, are accepted in HolyC32 as in C, and so are the [source tags](#source-tags) `__shared` and `__device`.
 
 `Print` is the runtime's `int Print(const char *fmt, ...)`. A print statement declares it implicitly at file scope when no function named `Print` is visible, so a HolyC32 file needs no header to print.
 
@@ -201,7 +201,7 @@ TEXT_MODE = 1;
 TEXT_RAM[2 * (80 * y + x)] = 'A';
 ```
 
-- The object is implicitly `volatile`, element by element for an array: every read and write is a bus access, in program order.
+- The object is implicitly `__device` ([source tags](#source-tags)), element by element for an array: every read and write is a bus access, in program order.
 - The address is an integer constant expression. It must be a multiple of the type's alignment: "device address 0x... is not aligned for its type".
 - The type must be a complete object type. A function type, a missing `@ ADDR` and an initializer are errors.
 - One declarator per declaration.
@@ -210,6 +210,22 @@ TEXT_RAM[2 * (80 * y + x)] = 'A';
 - The access width follows the type. Device registers accept only full-word access ([native-v2, memory access](../isa/native-v2.md#memory-access)), so a register is declared `U32` or `I32`, while byte windows such as text RAM may be `U8`.
 
 **Code:** the same as an extern object placed at the address. Its symbol is bound to the address and never emitted. -S writes the operand as the number, with the name in a comment.
+
+## Source tags
+
+The type qualifiers `__shared` and `__device` mean in HolyC32 what they mean in C
+([C builtins, source tags](c-builtins-v1.md#source-tags)), with the same rules for combinations,
+pointer targets and members:
+
+```c
+__shared I32 ticks;          // written by an interrupt handler or another task
+I32 *__shared cursor;        // the pointer itself is shared
+class Queue { __shared U32 head; U32 size; };
+U32 Status(__device U32 *reg) { return *reg; }
+```
+
+Untagged objects may have their values reused within a straight line; `__shared`, `__device` and
+`volatile` objects are read at every use. A [device declaration](#devices) is a `__device` object.
 
 ## Interrupt handlers
 
@@ -222,7 +238,7 @@ interrupt-prototype:
 ```
 
 ```c
-volatile I32 ticks;
+__shared I32 ticks;
 
 interrupt U0 TimerTick()
 {
@@ -239,7 +255,7 @@ SetInterruptHandler(TimerTick);
 - Calling a handler through any expression the compiler cannot resolve to the function is undefined behaviour, for example `(0, Tick)()`, `(c ? Tick : Tick)()` or a function pointer variable. Only a call whose callee is the handler's name, possibly under `*`, `&` or a cast, is detected. The handler's `IRET` pops the caller's return address as an interrupted NPC and sets IE.
 - `SetInterruptHandler(Name)` installs a handler: the argument is a handler's name or `&Name`. Anything else is an error: "'SetInterruptHandler' needs an interrupt handler". The call has type `U0`.
 - The handler runs with interrupts disabled. It must acknowledge its source at the interrupt controller ([peripherals v2](../devices/mmio-v2.md#interrupt-controller)). Interrupts are enabled and disabled with `asm { EI }` and `asm { DI }`, or with `__builtin_ei()` and `__builtin_di()`.
-- A handler may call ordinary functions. Data it shares with the interrupted program should be `volatile`.
+- A handler may call ordinary functions. Data it shares with the interrupted program must be `__shared` (or `volatile`): the compiler reuses what it read from an untagged object ([value reuse](../abi/c-calling-v1.md#value-reuse)).
 
 **Code:** [c-calling-v1, interrupt handlers](../abi/c-calling-v1.md#interrupt-handlers): `ENTER m`, the body, `LEAVE`, `IRET`. Every `return;` and the end of the body leave through `LEAVE; IRET`. `SetInterruptHandler(Name)` is `LIT Name; SETIVEC`.
 

@@ -21,6 +21,7 @@ const char options_usage[] =
     "  --verify-loop-stacks  report pre-layout loop proofs in a --compile-all native image\n"
     "  --cache-loop-locals  carry one eligible local in a --compile-all native loop\n"
     "  --no-stack-locals  keep every local in its frame slot instead of on the data stack\n"
+    "  --no-load-reuse  load every value and form every address again instead of reusing it\n"
     "  -nostart  leave out the runtime's start.c: the program defines _start; in an object,\n"
     "            __cc_entry calls _start\n";
 
@@ -95,6 +96,8 @@ static int parse_option(Options *opt, int argc, char **argv, int i)
         opt->cache_loop_locals = 1;
     } else if (strcmp(arg, "--no-stack-locals") == 0) {
         opt->no_stack_locals = 1;
+    } else if (strcmp(arg, "--no-load-reuse") == 0) {
+        opt->no_load_reuse = 1;
     } else if (strncmp(arg, "--isa=", 6) == 0) {
         return parse_isa(opt, arg + 6);
     } else if (strcmp(arg, "-I") == 0 || strcmp(arg, "-o") == 0) {

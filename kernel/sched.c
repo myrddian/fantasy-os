@@ -17,17 +17,19 @@
 
 #define IRQ_TIMER_0 1u
 
+/* __shared marks what the interrupt handler or a switch to another task writes behind the code's
+ * back (docs/adr/0035-value-model.md#the-audit): each is read fresh at every use. */
 static Task *idle_task;
-Task *sched_running; /* the running task, which kernel.h shares so the console reads it */
+Task *__shared sched_running; /* the running task, which kernel.h shares so the console reads it */
 static uint32_t depth;
-static uint32_t ticks;
-static uint32_t slice_left;
+static __shared uint32_t ticks;
+static __shared uint32_t slice_left;
 static bool scheduling; /* set while Schedule runs, to catch a reentry */
 static Task *taken;     /* the task Schedule took off a queue and has not yet entered */
-static bool windows_ready;     /* set by sched_start: a window may serve interrupts */
-static bool in_interrupt;      /* set while the interrupt handler runs */
-static volatile bool windowed; /* set during a window: no task switch until it closes */
-static bool switch_owed;       /* a switch asked for in a window, made at the lock's release */
+static bool windows_ready;       /* set by sched_start: a window may serve interrupts */
+static __shared bool in_interrupt; /* set while the interrupt handler runs */
+static __shared bool windowed;     /* set during a window: no task switch until it closes */
+static __shared bool switch_owed;  /* a switch asked for in a window, made at the lock's release */
 void (*kernel_window_hook)(void); /* a test kernel's stand-in for an interrupt in a window */
 
 __interrupt void sched_interrupt(void);

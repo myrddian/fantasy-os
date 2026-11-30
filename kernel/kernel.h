@@ -250,7 +250,7 @@ void sched_init(Task *idle);
 void sched_start(void);
 void sched_set_period(uint32_t edges);
 Task *sched_current(void);
-extern Task *sched_running; /* sched_current without the call, set from boot on */
+extern Task *__shared sched_running; /* sched_current without the call, set from boot on */
 void sched_preempt(void);
 void kernel_window(void);
 void sched_restart(Task *task, void (*entry)(void));
@@ -281,7 +281,7 @@ void input_init(void);
 void input_interrupt(void);
 void input_interrupt_end(bool ticked);
 bool input_resume_open(void);
-extern bool input_paused;
+extern __shared bool input_paused;
 
 void input_set_home(int32_t id);
 void input_queue_put(uint32_t event);

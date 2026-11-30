@@ -74,7 +74,7 @@ static int device_address(Parser *ps, const Type *t, uint32_t *addr)
 
 static void declare_device(Parser *ps, const Token *name, Type *t, uint32_t addr)
 {
-    Obj *obj = obj_static(ps, name->text, type_qualify(ps->arena, t, 0, 1), name);
+    Obj *obj = obj_static(ps, name->text, type_qualify(ps->arena, t, 0, QUAL_DEVICE), name);
 
     obj->is_device = 1;
     obj->is_defined = 1;

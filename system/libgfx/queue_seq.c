@@ -14,7 +14,7 @@
 #define ADMITTED_EVENT 1u
 #define ADMISSION_MS 2u
 
-#define SEQ_CHANNEL_BASE ((const volatile uint32_t *)0xf005e100u)
+#define SEQ_CHANNEL_BASE ((const __device uint32_t *)0xf005e100u)
 #define SEQ_CHANNEL_STRIDE 32u
 enum { SEQ_GENERATION_WORD = 11, SEQ_PC_WORD = 14 };
 

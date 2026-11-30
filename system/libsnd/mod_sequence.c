@@ -12,10 +12,10 @@
 #define MOD_SEQ_FINISH 128u
 #define MOD_SEQ_EDGES_PER_MS 16000u
 #define MOD_SEQ_WORDS (MOD_SEQ_TICKS * (4u + SEQ_SAMPLE_MAX_WRITES) + 2u)
-#define SEQ_FEATURES ((const volatile uint32_t *)0xf005e018u)
+#define SEQ_FEATURES ((const __device uint32_t *)0xf005e018u)
 #define SEQ_FEATURE_TIMED_SAMPLE 4u
 #define SEQ_WAIT_EDGE 0x20000005u
-#define SEQ_STATE(handle) ((const volatile uint32_t *)(0xf005e128u + 0x80u * ((handle) & 3u)))
+#define SEQ_STATE(handle) ((const __device uint32_t *)(0xf005e128u + 0x80u * ((handle) & 3u)))
 
 typedef int32_t (*StopStatusFn)(uint32_t, SeqStatusInfo *);
 

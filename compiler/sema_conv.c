@@ -84,6 +84,15 @@ int sema_is_null_pointer(Node *n)
     return type_is_integer(n->type) && const_eval(n, &ok) == 0 && ok;
 }
 
+/* The tag that made t volatile, the most specific when it has more than one. */
+static const char *volatile_name(const Type *t)
+{
+    if (t->is_volatile & QUAL_DEVICE) {
+        return "__device";
+    }
+    return t->is_volatile & QUAL_SHARED ? "__shared" : "volatile";
+}
+
 /* HolyC32 treats U8 * and I8 * (char *) as interchangeable, since its strings are U8 *. */
 static int holyc_char_pointers(Parser *ps, const Type *tb, const Type *fb)
 {
@@ -103,7 +112,7 @@ static Node *convert_pointer(Parser *ps, Type *to, Node *rhs, const Token *tok, 
     }
     if ((fb->is_const && !tb->is_const) || (fb->is_volatile && !tb->is_volatile)) {
         ps_error(ps, tok, "%s discards '%s' qualifier", what,
-                 fb->is_const && !tb->is_const ? "const" : "volatile");
+                 fb->is_const && !tb->is_const ? "const" : volatile_name(fb));
         return sema_error_node(ps, tok);
     }
     return sema_cast_to(ps, rhs, to);

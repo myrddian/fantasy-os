@@ -179,7 +179,11 @@ int parse_qualifier(Parser *ps, int *is_const, int *is_volatile)
     if (ps_accept_keyword(ps, "const")) {
         *is_const = 1;
     } else if (ps_accept_keyword(ps, "volatile")) {
-        *is_volatile = 1;
+        *is_volatile |= QUAL_VOLATILE;
+    } else if (ps_accept_keyword(ps, "__shared")) {
+        *is_volatile |= QUAL_SHARED;
+    } else if (ps_accept_keyword(ps, "__device")) {
+        *is_volatile |= QUAL_DEVICE;
     } else if (!ps_accept_keyword(ps, "restrict")) {
         return 0;
     }

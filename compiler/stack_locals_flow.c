@@ -6,12 +6,10 @@
  * words its caller pushed. Every instruction must have a known stack effect, every join must see
  * one depth and each return must leave exactly the result above the function's part. */
 
-typedef enum Flow { FLOW_NEXT, FLOW_JUMP, FLOW_BRANCH, FLOW_TABLE, FLOW_END, FLOW_UNKNOWN } Flow;
-
 /* The deepest loop nesting that still raises a use's weight. */
 #define LOOP_WEIGHT_LEVELS 4
 
-static Flow simple_effect(const Insn *in, int *pop, int *push)
+static StackFlow simple_effect(const Insn *in, int *pop, int *push)
 {
     switch (in->op) {
     case OP_LABEL:
@@ -69,7 +67,7 @@ static Flow simple_effect(const Insn *in, int *pop, int *push)
 /* Context codes 0 to 6 are the stack and frame registers, which this pass moves. */
 #define FIRST_PLAIN_CONTEXT 7u
 
-static Flow effect(const Insn *in, int *pop, int *push)
+StackFlow stack_locals_effect(const Insn *in, int *pop, int *push)
 {
     uint32_t depth = in->imm;
 
@@ -195,7 +193,7 @@ static const char *step(Walk *w, int i)
     int depth = f->depth[i - f->begin];
     int pop;
     int push;
-    Flow flow = effect(in, &pop, &push);
+    StackFlow flow = stack_locals_effect(in, &pop, &push);
 
     if (flow == FLOW_UNKNOWN || in->op == OP_WORD) {
         return "unknown-operation";

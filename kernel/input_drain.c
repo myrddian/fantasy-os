@@ -26,8 +26,8 @@
 #define FIRST_BUDGET 2500u
 #define TICK_BUDGET 5000u
 
-bool input_paused;
-static volatile uint32_t moved_count; /* the events the handler has moved, modulo 2^32 */
+__shared bool input_paused; /* set and cleared by the handler, read with interrupts on */
+static __shared uint32_t moved_count; /* the events the handler has moved, modulo 2^32 */
 bool input_drain_stalled; /* a test kernel's stand-in for handlers that can move nothing */
 
 /* Masks the FIFO's interrupt while events remain, and unmasks it once none does. */

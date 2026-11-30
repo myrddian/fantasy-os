@@ -14,9 +14,9 @@
  * which counts as a new span. The bookkeeping is in sched_interrupt itself, which runs on every
  * interrupt, and costs no call there. */
 
-volatile uint32_t span_chain;
-uint32_t span_start;
-uint32_t span_end;
+__shared uint32_t span_chain;
+__shared uint32_t span_start;
+__shared uint32_t span_end;
 
 /* How long the handler's span has run. sched_interrupt sets span_start as it is entered: the
  * entry's clock, the last handler's span_start when it is entered within SPAN_CHAIN_GAP of that

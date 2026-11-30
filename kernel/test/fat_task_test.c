@@ -48,7 +48,8 @@ bool test_fat_trap(void)
     return true;
 }
 
-/* Writes /K.DAT, 60 clusters, which takes dozens of ticks, then would idle. */
+/* Writes /K.DAT, 60 clusters, then would idle. The write takes only a few ticks (ADR 0035 made it
+ * faster again), so the kill below comes a tick after the write began. */
 static void kill_writer(void)
 {
     writing = true;
@@ -70,7 +71,7 @@ static bool kill_inside_write(uint8_t *back)
     while (!writing) {
         TaskSleep(MS_PER_TICK);
     }
-    TaskSleep(3 * MS_PER_TICK);
+    TaskSleep(MS_PER_TICK);
     CHECK(TaskKill(id) == 0 && kernel_task_table[id].state != TASK_FREE);
     CHECK(TaskWait(id) == -1 && !written);
     CHECK(fat_free_count() == before - KILL_CLUSTERS);

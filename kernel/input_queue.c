@@ -17,7 +17,7 @@
  * makes the input it keeps beside its grid. */
 static ConsoleInput system_input;
 static ConsoleInput *inputs[VCON_CAPACITY];
-static bool reading[TASK_CAPACITY]; /* blocked in GetChar or GetEvent */
+static __shared bool reading[TASK_CAPACITY]; /* blocked in GetChar or GetEvent; the handler wakes */
 
 static ConsoleInput *input_of(int32_t console)
 {

@@ -1,13 +1,17 @@
 #include "../timing.h"
 
 /* The ready-queue link is free while a task waits for a frame or the Blitter. The single sound
- * claim has at most one sleeper. All access runs under the scheduler lock. */
-static Task *frames;
-static Task **frame_tail = &frames;
-static Task *blits;
-static Task **blit_tail = &blits;
-static Task *sound_waiter;
-static uint32_t sound_mask;
+ * claim has at most one sleeper. All access runs under the scheduler lock, and the interrupt
+ * handlers take waiters off, so the lists are __shared (docs/adr/0035-value-model.md#the-audit):
+ * a walk's link (TaskLink) is read fresh. */
+typedef Task *__shared TaskLink;
+
+static TaskLink frames;
+static TaskLink *__shared frame_tail = &frames;
+static TaskLink blits;
+static TaskLink *__shared blit_tail = &blits;
+static TaskLink sound_waiter;
+static __shared uint32_t sound_mask;
 
 uint32_t WaitFrame(void)
 {
@@ -30,7 +34,7 @@ uint32_t WaitFrame(void)
     return frame;
 }
 
-static void unlink_task(Task **at, Task ***tail)
+static void unlink_task(TaskLink *at, TaskLink *__shared *tail)
 {
     *at = (*at)->next;
     if (*at == NULL) {
@@ -38,7 +42,7 @@ static void unlink_task(Task **at, Task ***tail)
     }
 }
 
-static void unlink_frame(Task **at)
+static void unlink_frame(TaskLink *at)
 {
     unlink_task(at, &frame_tail);
 }
@@ -46,7 +50,7 @@ static void unlink_frame(Task **at)
 void frame_interrupt(void)
 {
     uint32_t frame;
-    Task **at = &frames;
+    TaskLink *at = &frames;
 
     *CONS32_IRQ_ACK = CONS32_IRQ_VBLANK;
     frame = *CONS32_VIDEO_FRAME;
@@ -111,9 +115,9 @@ void blit_interrupt(void)
     }
 }
 
-static void unlink_waiter(Task **list, Task ***tail, Task *task)
+static void unlink_waiter(TaskLink *list, TaskLink *__shared *tail, Task *task)
 {
-    Task **at = list;
+    TaskLink *at = list;
 
     while (*at != NULL && *at != task) {
         at = &(*at)->next;
@@ -233,9 +237,9 @@ uint32_t event_waiting(const Task *task)
 
 /* Whether list is whole: at most every task once, each blocked (or held while blocked), and
  * the tail at its end. */
-static bool list_sound(Task *const *list, Task *const *tail)
+static bool list_sound(const TaskLink *list, const TaskLink *tail)
 {
-    Task *const *at = list;
+    const TaskLink *at = list;
 
     for (uint32_t n = 0; *at != NULL; n++) {
         if (n == TASK_CAPACITY || !task_blocked(*at)) {

@@ -11,7 +11,7 @@
 #define ROW_EVENTS (SEQ_EVENT_DONE | SEQ_EVENT_ERROR | SEQ_EVENT_CANCELLED)
 #define ROW_WAIT_MS 20u
 
-int32_t vcon_seq_row = -1;
+__shared int32_t vcon_seq_row = -1;
 static uint32_t row_source[ROW_BYTES / 4];
 static uint32_t row_handle;
 static uint32_t row_generation;

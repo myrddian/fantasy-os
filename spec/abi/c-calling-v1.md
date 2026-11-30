@@ -143,6 +143,31 @@ an `LDL` or `STL` of the whole slot. A local whose address is taken stays in the
 The convention between caller and callee is unchanged, so objects compiled with and without the
 pass link and call each other freely.
 
+### Value reuse
+
+By default ([ADR 0035](../../docs/adr/0035-value-model.md)), in a function the stack-locals pass
+rewrites, a value loaded or an address or result computed again in a straight line is taken from
+the stack instead: the first copy is kept in a compiler temporary, one more stack-resident slot,
+and each later copy becomes a `PICK` of it. `--no-load-reuse` turns this off, and
+`--no-stack-locals` turns it off with the pass.
+
+- **Which reads stay.** Every read of a `volatile`, `__shared` or `__device` object
+  ([source tags](../lang/c-builtins-v1.md#source-tags)) is a bus access in program order, and no
+  access is ever moved, merged or dropped. A read of an untagged object may be served from an
+  earlier read of the same bytes when nothing in between may have written them.
+- **What ends a held value.** A label (every join and loop head), a store that may overlap it (a
+  store to the same object's bytes, through a pointer the compiler cannot place, or to a local
+  whose address is formed), a call or `CALLI`, any native operation with an effect (`EI`, `DI`,
+  block operations, context access), an `asm` block's access, and any fresh or device access.
+- **Objects.** An address formed from a symbol is assumed to stay inside that symbol's object,
+  and one formed from a frame offset inside the frame, as C 6.5.6 requires. Code that indexes from
+  one object into another may read a stale value.
+- **Budget.** Temporaries share the 12 slots and the depth limit of 62 with the locals. A
+  temporary the pass would leave in the frame is not made.
+
+Data that an interrupt handler, another task or the host writes behind the code's back must be
+tagged, or the code may not see the change.
+
 ### Records in memory
 
 A record is copied in units of its alignment, capped at 4: words for an alignment of 4, otherwise bytes. Copies of at most 8 units are unrolled. Longer ones call the internal helpers below. To push a record argument the caller needs its words. When the record's alignment is below 4 it is first copied into a word-aligned temporary in the caller's frame, so that no word access is misaligned or reads outside the frame.

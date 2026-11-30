@@ -227,7 +227,8 @@ static void finish_image(Gen *g)
 }
 
 int codegen(Program *p, Image *out, int object, int no_start, int frameless_leaves,
-            int inline_static_leaves, int verify_loop_stacks, int cache_loop_locals, int stack_locals)
+            int inline_static_leaves, int verify_loop_stacks, int cache_loop_locals, int stack_locals,
+            int value_reuse)
 {
     Gen g;
     LoopStacks loops;
@@ -241,6 +242,7 @@ int codegen(Program *p, Image *out, int object, int no_start, int frameless_leav
     g.frameless_leaves = frameless_leaves;
     g.inline_static_leaves = inline_static_leaves;
     g.stack_locals = stack_locals && !verify_loop_stacks && !cache_loop_locals;
+    g.value_reuse = value_reuse;
     if (verify_loop_stacks || cache_loop_locals) {
         memset(&loops, 0, sizeof loops);
         loops.active = -1;

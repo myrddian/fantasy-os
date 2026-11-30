@@ -54,8 +54,12 @@ typedef struct StackFunction {
     int last_return;     /* the LEAVE where the shared cleanup is placed */
 } StackFunction;
 
+typedef enum StackFlow { FLOW_NEXT, FLOW_JUMP, FLOW_BRANCH, FLOW_TABLE, FLOW_END, FLOW_UNKNOWN } StackFlow;
+
 /* stack_locals_flow.c. Returns NULL, or why the function keeps its frame. */
 const char *stack_locals_flow(StackFunction *f);
+/* How control leaves in and the words it pops and pushes. */
+StackFlow stack_locals_effect(const Insn *in, int *pop, int *push);
 /* The targets of the switch table that the JMPI at i reads, or -1 when it is not one. */
 int stack_locals_table(const StackFunction *f, int i);
 

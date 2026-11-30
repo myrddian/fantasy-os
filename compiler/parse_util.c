@@ -12,7 +12,7 @@ static const char *const keywords[] = {
     "restrict", "return", "short", "signed", "sizeof", "static", "struct", "switch", "typedef",
     "union", "unsigned", "void", "volatile", "while", "_Bool", "_Complex", "_Imaginary",
     "_Static_assert", "__builtin_va_list", "__builtin_va_start", "__builtin_va_arg",
-    "__builtin_va_end", "__builtin_va_copy", NULL};
+    "__builtin_va_end", "__builtin_va_copy", "__shared", "__device", NULL};
 
 int ps_is_keyword(const Token *t)
 {

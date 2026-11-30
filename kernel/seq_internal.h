@@ -7,7 +7,7 @@
 #if __CONS32_PROFILE__
 #define IRQ_SEQ (1u << 8)
 #define SEQ_CHANNELS 4u
-#define SEQ_BANK(i) ((volatile uint32_t *)(0xf005e100u + 0x80u * (i)))
+#define SEQ_BANK(i) ((__device uint32_t *)(0xf005e100u + 0x80u * (i)))
 #define SEQ_HANDLE_MASK 0x1fffffffu
 #define SEQ_VOICE_MASK 0xff00u
 #define SEQ_EVENT_MASK 0xffffffu

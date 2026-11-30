@@ -7,6 +7,20 @@ int gen_is_word(const Type *t)
     return t->size == 4 && type_is_scalar(t);
 }
 
+/* Marks the load or store just generated with how it reaches an object of type t, for the value
+ * model (docs/adr/0035-value-model.md). */
+static void mark_access(Gen *g, const Type *t)
+{
+    InsnAccess access = ACCESS_TRACKED;
+
+    if (t->is_volatile & QUAL_DEVICE) {
+        access = ACCESS_DEVICE;
+    } else if (t->is_volatile) {
+        access = ACCESS_FRESH;
+    }
+    g->im->code[g->im->count - 1].access = (uint8_t)access;
+}
+
 void gen_load(Gen *g, const Type *t)
 {
     if (g->loop_stack != NULL && t->is_volatile) {
@@ -21,6 +35,7 @@ void gen_load(Gen *g, const Type *t)
     } else {
         gen_op(g, OP_LOAD);
     }
+    mark_access(g, t);
 }
 
 /* value addr -> (nothing) */
@@ -36,6 +51,7 @@ void gen_store(Gen *g, const Type *t)
     } else {
         gen_op(g, OP_STORE);
     }
+    mark_access(g, t);
 }
 
 /* Resolve a direct automatic object or a chain of members within it. */

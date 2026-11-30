@@ -54,7 +54,7 @@
 #
 # run_elf.sh repeats every program as an ELF object built with -c and linked by ELFLINK, and
 # runs the tests in elf/. run_options.sh checks --isa, -nostart and the __interrupt twin in
-# options/.
+# options/. run_load_reuse.sh checks the load_reuse/ shapes with and without --no-load-reuse.
 set -u
 
 cc=$1
@@ -94,6 +94,8 @@ directives() {
 . "$here/run_options.sh"
 # shellcheck source=tests/compiler/run_leaf_optimizations.sh
 . "$here/run_leaf_optimizations.sh"
+# shellcheck source=tests/compiler/run_load_reuse.sh
+. "$here/run_load_reuse.sh"
 
 # Checks that a compile of FILE (named NAME) exited with STATUS 1 and printed every `// error:` text.
 check_errors() {
@@ -266,6 +268,7 @@ run_elf_tests
 run_option_tests
 run_leaf_test --frameless-leaves frameless_leaf
 run_leaf_test --inline-static-leaves inline_static_leaf
+run_load_reuse_tests
 
 echo "compiler tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

@@ -54,13 +54,20 @@ typedef struct Record {
     Type *variants;
 } Record;
 
+/* The kinds of volatile in Type.is_volatile (docs/adr/0035-value-model.md#source-tags). Each
+ * makes every access a fresh read; they differ in what they document and, for __device, in that
+ * accesses are never merged, dropped or reordered relative to each other. */
+#define QUAL_VOLATILE 1u /* volatile */
+#define QUAL_SHARED 2u   /* __shared: written by an interrupt handler or another task */
+#define QUAL_DEVICE 4u   /* __device: a hardware register, and every HolyC32 device object */
+
 struct Type {
     TypeKind kind;
     int size;  /* bytes; 0 for void, functions and incomplete types */
     int align; /* bytes; 1 when size is 0 */
     int is_unsigned;
     int is_const;
-    int is_volatile;
+    int is_volatile; /* QUAL_* bits; any set makes the type volatile */
     Type *base;      /* TY_PTR: pointee; TY_ARRAY: element; TY_FUNC: return type */
     int array_len;   /* TY_ARRAY: element count, or -1 when unknown */
     Member *fields;  /* TY_STRUCT and TY_UNION: members in declaration order */

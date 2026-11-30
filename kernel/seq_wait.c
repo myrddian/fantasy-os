@@ -44,7 +44,7 @@ static void receive(SeqJob *job, volatile uint32_t *bank)
 
 void seq_interrupt(void)
 {
-    uint32_t pending = *(volatile uint32_t *)0xf005e008u;
+    uint32_t pending = *(__device uint32_t *)0xf005e008u;
     for (uint32_t i = 0; i < SEQ_CHANNELS; i++) {
         if ((pending & (1u << i)) != 0) {
             receive(&seq_jobs[i], SEQ_BANK(i));

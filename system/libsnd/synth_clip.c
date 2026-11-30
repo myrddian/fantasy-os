@@ -173,7 +173,7 @@ Cons32DeviceStatus snd_clip_service(void)
     } else {
         const SndClipWrite *write = &clip.writes[clip.cursor++];
         uint32_t base = (uint32_t)CONS32_VOICE_FREQ(clip.lane & 63u);
-        *(volatile uint32_t *)(base + write->reg) = write->value;
+        *(__device uint32_t *)(base + write->reg) = write->value;
         if (clip.cursor == clip.count) {
             release_clip(false);
         }

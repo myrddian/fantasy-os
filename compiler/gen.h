@@ -57,6 +57,7 @@ typedef struct Gen {
     int frameless_leaves;
     int inline_static_leaves;
     int stack_locals; /* move word locals onto the data stack (codegen_stack_locals.c) */
+    int value_reuse;  /* with stack_locals, hold reused values on the stack (codegen_value_reuse.c) */
     int *stack_labels; /* scratch: label positions in the function being rewritten */
     int stack_label_cap;
     LoopStacks *loop_stack;
@@ -75,8 +76,18 @@ void *gen_grow(void *data, int *cap, int need, size_t size);
 int gen_spine_push(Gen *g, Node *n);
 
 /* codegen_stack_locals.c */
+struct StackFunction;
 void gen_set_effect(Gen *g, int index, int pop, int push);
 int gen_stack_locals(Gen *g, int enter, int marker);
+/* Proves the flow of the function's current instructions and chooses its slots: the number
+ * chosen, or -1 when it keeps its frame. */
+int gen_stack_analyse(Gen *g, struct StackFunction *f);
+/* Replaces the image from begin with the n entries of code. */
+void gen_set_tail(Gen *g, int begin, const Insn *code, int n);
+
+/* codegen_value_reuse.c: holds the values the value model finds computed again, where the slots
+ * for them reach the stack, and returns the number of slots chosen then. */
+int gen_value_reuse(Gen *g, struct StackFunction *f, int chosen);
 
 /* codegen_leaf.c */
 void gen_omit_leaf_frame(Gen *g, int enter);

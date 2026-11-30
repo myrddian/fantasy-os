@@ -106,6 +106,44 @@ __builtin_setivec(timer_tick);
 - Every declaration of a handler that says `__interrupt` (or HolyC32's `interrupt`) and every definition must agree, so a C prototype with `__interrupt` followed by a definition without it is "conflicting declarations of 'X': declared earlier as an interrupt handler". A C prototype without `__interrupt` is not compared, as before.
 - A handler cannot be called directly, in either dialect: "cannot call interrupt handler 'X' directly; install it with SetInterruptHandler or __builtin_setivec".
 
+## Source tags
+
+```c
+__shared uint32_t ticks;             /* an interrupt handler writes it */
+Task *__shared running;              /* the pointer itself is written by a task switch */
+#define TIMER ((__device uint32_t *)0xF0052000)  /* a device register */
+```
+
+`__shared` and `__device` are type qualifiers, written wherever `volatile` may be
+([ADR 0035](../../docs/adr/0035-value-model.md#2-source-tags)). Both are accepted in HolyC32 as
+in C ([HolyC32 source tags](holyc32-v1.md#source-tags)). The compiler keeps and reuses the values
+it reads from untagged objects ([value reuse](../abi/c-calling-v1.md#value-reuse)), so data that
+changes behind the code's back must say so:
+
+- `__shared` marks data an interrupt handler or another task writes. Every read is fresh and
+  none is kept. It compiles exactly as `volatile`, which stays accepted and means the same.
+- `__device` marks a hardware register. Every read is fresh, and its accesses are never merged,
+  dropped or reordered relative to each other.
+
+They are kinds of volatile, and every rule for `volatile` applies to each:
+
+- They combine with each other and with `volatile` and `const`; an object with `__device` among
+  its qualifiers is a device object.
+- Before the `*` a tag qualifies the pointed-to object, after it the pointer: `__shared int *p`
+  reads `*p` fresh, `int *__shared p` reads `p` fresh.
+- A member of a tagged record is tagged, and a tagged array's elements are.
+- A pointer to tagged data converts to a pointer to any kind of volatile, but not to an untagged
+  one: "assignment discards '__shared' qualifier" names the kind dropped, `__device` before
+  `__shared` before `volatile`.
+- Two declarations of one object are compatible when both or neither are volatile of some kind;
+  the object then has every kind either says. An untagged and a tagged declaration conflict,
+  "conflicting types for 'X'".
+- `sizeof`, alignment and layout are unchanged.
+
+`cons32.h` defines both as `volatile` when `__CONS32__` is not defined, so headers that use them
+still compile on the host. Its registers are `__device` pointers, and its device memory windows,
+which the devices write as well, `volatile` ones.
+
 ## Interrupt control
 
 `__builtin_ei()` and `__builtin_di()` set and clear IE ([native ISA v2](../isa/native-v2.md#interrupts)). `__builtin_setivec(X)` installs handler X, which must be an interrupt handler's name or `&X`, as for `SetInterruptHandler`; anything else is "'__builtin_setivec' needs an interrupt handler".

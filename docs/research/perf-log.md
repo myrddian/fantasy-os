@@ -1577,3 +1577,182 @@ edges) and the test kernel 0.35 %. The rows that are slower than off are a loop 
 fetch words (idle, DUEL, HELLO), a frame or sleep quantum, or under 1 %. Neither of phase 1's
 regressions was reuse: `cons32_puts` was the `vcon_write` loop's fetch layout, and the hold save
 a sleep period.
+
+## 2026-11-30: cons32cc phase 2, step 2: the SSA round trip with naive lowering (branch codegen-ssa)
+
+Step 2 of the [SSA plan](../superpowers/specs/2026-11-30-compiler-ssa-design.md): every
+eligible function is lifted to SSA and lowered straight back (`CONS32CC_SSA=1`, `--ssa`). The
+lowering is deliberately naive: a value used once and next stays on the data stack, a literal is
+made again at each use, every other value goes to a frame slot (`STL` after its definition, `LDL`
+per use), a block parameter takes two slots. Step 4 replaces it. The bar for this step is
+correctness (all suites pass with every eligible function round-tripped), so slower and bigger
+is the expected result and these benches are recorded, not gated.
+
+Two clean builds of this tree, both exports of the committed `HEAD` (b21eb2b): **off** (the
+default, `CONS32CC_SSA=0`, the committed step 1 compiler) and **ssa** (`make CONS32CC_SSA=1`,
+the host and guest compilers default to `--ssa`). Guest clocks are simulated, so each bench gave
+one figure however the host was loaded; each ran alone, one tree after the other. Off reproduces
+step 1's "on" column exactly (loader 12,757,133, REPL 31,099,985, test kernel 635.9 M edges).
+The change column is ssa against off.
+
+**Performance, clocks** (edges where the bench reports edges):
+
+| Bench | Off | Ssa | Ssa vs off |
+| --- | ---: | ---: | ---: |
+| `bench-loader`: boot to the first check | 12,757,133 | 25,004,516 | +96.0 % |
+| DUEL `elf_parse` | 5,675,453 | 7,273,874 | +28.2 % |
+| HELLO `elf_parse` | 343,558 | 460,252 | +34.0 % |
+| `bench-console`: boot to the first phase | 11,214,925 | 19,452,360 | +73.5 % |
+| idle (handlers only) | 647,718 | 689,004 | +6.4 % |
+| `cons32_putc` | 653 | 676 | +3.5 % |
+| `cons32_puts` of 40 characters | 7,095 | 13,808 | +94.6 % |
+| scroll | 34,171 | 41,721 | +22.1 % |
+| Print line that scrolls | 50,854 | 66,491 | +30.7 % |
+| ConPutAt | 737 | 783 | +6.2 % |
+| ConClear | 39,467 | 53,026 | +34.4 % |
+| ConResize, quiet console | 81,514 | 95,193 | +16.8 % |
+| ConResize 128x64/63, printer | 160,008 | 479,995 | +200 % (two more 160,000-clock frame periods) |
+| ConCreatePixels 1024x768 + free | 1,801,884 | 1,843,817 | +2.3 % |
+| hold save, 1 page | 5,114,948 | 5,274,425 | +3.1 % |
+| GraphicsResume, 1 page | 4,939,362 | 5,174,504 | +4.8 % |
+| TaskKill, held 8 threads | 35,597 | 46,474 | +30.6 % |
+| SceneLease + SceneReturn | 4,461 | 4,776 | +7.1 % |
+| a task traps, its end | 59,810 | 73,571 | +23.0 % |
+| Print, console-show tick | 183,269 | 202,686 | +10.6 % |
+| Print + burst + show tick | 201,052 | 211,630 | +5.3 % |
+| Lisp REPL form, Return to `300`, edges (10,000-edge chunks) | 27,490,000 | 33,860,000 | +23.2 % |
+| Lisp REPL form under the exact profile, clocks | 31,099,985 | 37,867,489 | +21.8 % |
+| `bench-blocks`: block operations | | | clocks per operation and every edge count identical; ms/MiB rows +0 to +6 % |
+| `bench-blocks`: Lisp primitives, edges | | | +3 to +16 % (`copy-vector-range` 116,445 → 135,385) |
+| `bench-stacks`: test kernel to its halt, edges | 635,893,662 | 720,502,197 | +13.3 % |
+| `bench-stacks`: loader bench, edges | 18,776,412 | 32,738,940 | +74.4 % |
+| Emulator bench: DUEL scenes in 120 vblanks | 87 | 76 | −12.6 % |
+| Emulator bench: DUEL, MHz | 41.98 | 39.63 | −5.6 % |
+
+Rows within ±1 % are the frame-paced and input-burst rows (Ctrl+Alt+F2, the 6-key and 12-event
+bursts, input FIFO full, `Print, tick landed`); three rows are faster by 1 to 9 % (Ctrl+Alt+F1 to
+the owner's console, `puts, tick landed`, `borrow, tick landed`), rows that depend on where a
+tick lands; not investigated further, as the step is not gated. The `cons32_puts` row is the
+worst of the small operations: the exact profile of its phase shows 126,162 dispatches off and
+197,703 on (+56.7 %), 56,444 of them frame operations where off had 361.
+
+**Interrupts-off spans.** The longest interrupts-off span of any console row was 6,352 clocks off
+and 8,395 on (`Print, tick after a show`; the hold save is next at 8,063), against the 8,295
+bound. The bound is asserted by `tests/timing/input_flow_test.odin` on its own flow (Task 7's
+SSA run of the suites passed it); this figure is the console bench's own masked maximum, a
+different measurement, and it is the one number this step moves past the limit. The naive
+lowering lengthens the kernel's masked paths along with the rest of the code. Step 4 has to
+bring it back; the spec's anti-goal stands.
+
+**Dynamic stack and frame use** (exact opcode profile; boot and console are fixed windows):
+
+| Run | Build | Dispatches | Clocks | Frame clocks (share) | Stack-shuffle clocks (share) | Loads | `LIT.long` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Boot | off | 7,439,345 | 15,936,531 | 149,342 (0.9 %) | 2,683,381 (16.8 %) | 570,675 | 251,382 |
+| Boot | ssa | 7,396,310 | 15,999,959 | 5,431,168 (33.9 %) | 2,952,366 (18.5 %) | 379,201 | 115,151 |
+| REPL | off | 15,529,845 | 31,099,985 | 106,112 (0.3 %) | 6,170,006 (19.8 %) | 1,142,115 | 268,146 |
+| REPL | ssa | 19,994,192 | 37,867,489 | 1,208,924 (3.2 %) | 10,082,027 (26.6 %) | 1,155,504 | 274,527 |
+| Console | off | 21,882,114 | 59,999,672 | 715,404 (1.2 %) | 7,330,736 (12.2 %) | 2,135,936 | 1,530,840 |
+| Console | ssa | 23,011,438 | 59,999,961 | 11,701,341 (19.5 %) | 9,287,246 (15.5 %) | 1,507,622 | 880,587 |
+| DUEL | off | 2,751,448 | 5,675,453 | 72,975 (1.3 %) | 834,686 (14.7 %) | 288,608 | 106,801 |
+| DUEL | ssa | 3,774,883 | 7,273,874 | 417,104 (5.7 %) | 1,739,433 (23.9 %) | 326,381 | 119,278 |
+
+The frame operations (`LDL`, `STL`, `ENTER`, `LEAVE`) are where the time goes: the boot window
+runs 34,360 frame dispatches off and 1,194,502 on, the console window 157,923 and 2,571,861, the
+REPL 24,063 and 264,100. Boot and console are fixed windows, so their dispatch counts do not mean
+more work; the boot and console benches' own first phase took 1.96 and 1.73 times as long.
+Loads fall (boot −33 %, console −29 %) and `LIT.long` falls (−54 %, −42 %); the cause was not
+investigated, and the frame traffic costs far more than they save.
+
+**Depth and spills.** The values that the lowering keeps on the stack across operands, and the
+two-slot block parameters, deepen the data stack:
+
+| Run | Median | 90th percentile | Peak | Dispatches deeper than 64 | Entries spilled (off) |
+| --- | --- | --- | --- | ---: | ---: |
+| REPL, off | 54 | 68 | 140 | 15.5 % | 4,767 |
+| REPL, ssa | 77 | 95 | 210 | 78.3 % | 80,050 |
+| Boot, off → ssa | 21 → 50 | 48 → 63 | 83 → 78 | 2.6 → 7.6 % | 49 → 34 |
+| Console, off → ssa | 17 → 29 | 37 → 62 | 64 → 91 | 0 → 4.4 % | 185 → 4,083 |
+| DUEL, off → ssa | 36 → 57 | 46 → 64 | 56 → 80 | 0 → 8.8 % | 0 → 16 |
+
+(The REPL's spills are 17 times off's; at about 6 clocks each that is about 0.5 M clocks of its
+6.8 M extra.) `bench-stacks`: the test kernel's trap data stack peaked at 33 words off and 61 on
+(of 512), its trap return stack at 17 and 74 (of 1,024); the console bench's trap data stack at
+22 and 49, its return stack 7 and 64; the task slots' data peaks fell (1,031 → 829) and the
+return peaks stayed at 4,096 (the deep-recursion test). The trap stacks stay well inside ADR
+0034's sizes.
+
+**Static** (the codegen study's analyser) and `.text`:
+
+| | Off | Ssa |
+| --- | ---: | ---: |
+| `kernel.o`: instructions | 37,001 | 48,485 (+31.0 %) |
+| `kernel.o`: stack shuffles / frame ops, share of instructions | 27.9 % / 5.2 % | 37.5 % / 6.8 % |
+| `kernel.o`: functions still using a frame | 290 of 830 | 314 of 830 |
+| `kernel.o`: same global addressed again in a function | 445 | 504 |
+| `kernel.o`: identical address and load recomputed | 79 | 108 |
+| ROBOLISP: instructions | 96,673 | 123,822 (+28.1 %) |
+| ROBOLISP: stack shuffles / frame ops | 29.6 % / 6.6 % | 38.9 % / 7.8 % |
+| ROBOLISP: functions still using a frame | 548 of 1,433 | 621 of 1,433 |
+| `.text` `kernel.o` | 88,894 | 112,498 (+26.6 %) |
+| `.text` `LISP.o` | 126,400 | 160,580 (+27.0 %) |
+| `.text` DUEL | 100,724 | 121,272 (+20.4 %) |
+| `.text` ROBOLISP | 229,382 | 284,988 (+24.2 %) |
+| `libc.o` / `libgfx.o` / `libsnd.o`, bytes | 9,720 / 67,332 / 52,944 | 11,692 / 76,540 / 59,508 |
+| `kernel.c32n` / `kernel-test.c32n`, bytes | 167,840 / 432,292 | 195,888 / 484,212 |
+| `cons32cc-self.c32n` (the compiler's own image), bytes | 207,652 | 254,096 (+22.4 %) |
+
+The kernel's repeated global addresses rise 13 % and its recomputed address-and-load pairs 37 %
+against off; not investigated, since step 3's GVN and step 4's back end replace both.
+
+**Coverage** (`--ssa-report`, counted over the commands the build runs, one object per file; the
+kernel set is the 93 objects behind `kernel.o`, which includes the runtime files it links):
+
+| Set | Lifted | Refused | Reasons |
+| --- | ---: | ---: | --- |
+| `kernel.o` (kernel/, timing/, `elf_text.c`, runtime) | 778 | 39 | context 26, fixed 9, interrupt 1, variadic 3 |
+| `LISP.o` | 736 | 2 | context 1, fixed 1 |
+| DUEL (`replay.o`, the soccer sources) | 79 | 0 | |
+| ROBOLISP (the Lisp runtime and soccer sources) | 828 | 2 | context 1, fixed 1 |
+| The compiler's own sources (self build) | 1,065 | 6 | context 1, variadic 5 |
+
+The refusals are the functions that save or restore a task context, run on a fixed stack, take
+the interrupt, or are variadic: `Schedule`, `sched_interrupt`, `TrapGuard`, `Panic`, `Print`,
+`memset` and the like. They stay on the old path unchanged.
+
+**Compile cost.** Host wall time on one binary with `--no-ssa` against `--ssa`, three runs each,
+the commands the build runs: the 93 kernel objects 0.54 to 0.55 s against 0.56; `LISP.o` 0.23
+against 0.22; the compiler compiling itself 0.71 to 0.75 against 0.74 to 0.77. SSA construction,
+the lift and the lowering add less than the run-to-run spread (about 0 to 4 %). The self build
+peaked at 140.3 MB resident off and 139.6 MB on. The emulator figure the spec asks for (instructions
+for one self-hosted compile of a sample file) needs `make test-selfhost`, which is only run on
+request, so it is not measured here.
+
+**Memory and recursion on the machine.** A counter behind `--ssa-report` already prints each
+lifted function's peak arena (`ssa: NAME lifted arena BYTES`, `arena_used`). Over 2,421 lifted
+functions in the five sets: median 32,224 bytes, 99th percentile 108,304, maximum 224,512
+(`branch_order` in the compiler's own sources; next `stack_locals_rewrite` 198,696, then
+`loop_stack_rewrite` 178,248; in the kernel `check_sections` 84,648, in LISP `lisp_reader_token`
+143,184, in ROBOLISP `main` 150,120). The arena is freed after each function is lowered, so the
+peak adds one function's 224 KB to the compiler's other tables: under 1.5 % of the self-hosted
+compiler's 16 MiB.
+
+The one recursion is variable construction (`read_join` through `add_operands` back to
+`ssa_vars_read`, one level per join between a use and its definition). A scratch build with a
+depth counter and a stack-pointer difference (not committed) found a deepest chain of 8 joins
+(compiler sources; 6 in the kernel, LISP and DUEL; ROBOLISP not run) using 1,008 host stack bytes. The guest frames
+of the three functions are `ENTER` 84, 48 and 116 bytes, about 270 bytes a level with the saved
+return and arguments, so the deepest seen is about 2.2 KB. A function would need tens of
+thousands of nested joins to threaten the stack; neither the arena nor the recursion threatens the
+self-hosted compiler's 16 MiB. The dense tables are `nblocks × nvars` words; the largest function
+(`branch_order`, 224 KB of arena) is the bound seen.
+
+**Verdict.** As the spec expected, the naive round trip is slower and bigger: `.text` +20 to
++27 %, instructions +28 to +31 %, the loader's boot +96 %, DUEL +28 %, the REPL +22 %, the test
+kernel +13 %, console rows from 0 to +95 %, the emulator bench's DUEL −5.6 % in MHz and −12.6 %
+in scenes. The cause is the frame traffic (boot window 34,360 → 1,194,502 frame dispatches) and
+the deeper stack it brings (REPL median 54 → 77, spills 17 times). The only moves past a stated
+limit are the longest interrupts-off span (8,395 against 8,295) and, through the larger libc,
+the kernel test layout that Task 7 recorded; both are step 4's to fix. Correctness is met:
+`make test` passes with the default build (run for this commit), and Task 7's full run with the
+SSA build passed everything except the two layout-sensitive kernel tests. Compile time and memory are not a concern.

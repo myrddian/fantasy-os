@@ -1,6 +1,7 @@
 #include "ssa.h"
 
 #include <stddef.h>
+#include <string.h>
 
 /* Blocks start at the function's first entry, at a label that follows other code, and after a
  * transfer. A switch's table words form a block of data that no edge reaches. */
@@ -216,17 +217,11 @@ int ssa_cfg_build(SsaFunc *f, Image *im, int begin, int end)
     int b;
     int ok = 1;
 
+    memset(f, 0, sizeof *f);
     arena_init(&f->arena);
     f->im = im;
     f->begin = begin;
     f->end = end;
-    f->blocks = NULL;
-    f->nblocks = 0;
-    f->nrpo = 0;
-    f->rpo = NULL;
-    f->rpo_index = NULL;
-    f->sym_pos = NULL;
-    f->sym_block = NULL;
     if (end <= begin) {
         return 1;
     }

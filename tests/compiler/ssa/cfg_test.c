@@ -3,6 +3,7 @@
 #include <stdio.h>
 
 int guides_test(void);
+int lift_test(void);
 
 static int failures;
 
@@ -270,6 +271,7 @@ int main(void)
     goto_irreducible();
     switch_table();
     failures += guides_test();
+    failures += lift_test();
     if (failures != 0) {
         fprintf(stderr, "ssa cfg: %d failures\n", failures);
         return 1;

@@ -19,7 +19,7 @@ void gen_set_effect(Gen *g, int index, int pop, int push)
     in->push = (uint8_t)push;
 }
 
-static int arg_words(const Obj *fn)
+int gen_arg_words(const Obj *fn)
 {
     const Obj *p;
     int words = type_is_record(fn->type->base) ? 1 : 0;
@@ -145,7 +145,7 @@ static void setup(Gen *g, StackFunction *f, int enter)
     f->image = g->im;
     f->begin = enter;
     f->end = g->im->count;
-    f->arg_words = arg_words(fn);
+    f->arg_words = gen_arg_words(fn);
     f->result_words = fn->type->base->kind == TY_VOID ? 0 : 1;
     f->slots = malloc((size_t)(count_locals(fn) + VALUE_TEMPS_MAX) * sizeof *f->slots);
     if (f->slots == NULL) {

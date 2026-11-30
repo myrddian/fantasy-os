@@ -96,6 +96,8 @@ directives() {
 . "$here/run_leaf_optimizations.sh"
 # shellcheck source=tests/compiler/run_load_reuse.sh
 . "$here/run_load_reuse.sh"
+# shellcheck source=tests/compiler/run_ssa.sh
+. "$here/run_ssa.sh"
 
 # Checks that a compile of FILE (named NAME) exited with STATUS 1 and printed every `// error:` text.
 check_errors() {
@@ -269,6 +271,7 @@ run_option_tests
 run_leaf_test --frameless-leaves frameless_leaf
 run_leaf_test --inline-static-leaves inline_static_leaf
 run_load_reuse_tests
+run_ssa_tests
 
 echo "compiler tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

@@ -58,6 +58,8 @@ typedef struct Gen {
     int inline_static_leaves;
     int stack_locals; /* move word locals onto the data stack (codegen_stack_locals.c) */
     int value_reuse;  /* with stack_locals, hold reused values on the stack (codegen_value_reuse.c) */
+    int ssa;          /* --ssa: the SSA path, accepted; code generation does not use it yet */
+    int ssa_dump;     /* --ssa-dump: print each function's lifted SSA (codegen_ssa.c) */
     int *stack_labels; /* scratch: label positions in the function being rewritten */
     int stack_label_cap;
     LoopStacks *loop_stack;
@@ -84,6 +86,13 @@ int gen_stack_locals(Gen *g, int enter, int marker);
 int gen_stack_analyse(Gen *g, struct StackFunction *f);
 /* Replaces the image from begin with the n entries of code. */
 void gen_set_tail(Gen *g, int begin, const Insn *code, int n);
+
+/* The words a call of fn pushes: a record result's pointer, then the arguments. */
+int gen_arg_words(const Obj *fn);
+
+/* codegen_ssa.c: lifts the function just generated, from its ENTER at index enter, and prints
+ * its SSA form, or why it is refused, to the diagnostic stream. The image is left as it is. */
+void gen_ssa_dump(Gen *g, int enter);
 
 /* codegen_value_reuse.c: holds the values the value model finds computed again, where the slots
  * for them reach the stack, and returns the number of slots chosen then. */

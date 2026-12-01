@@ -47,25 +47,43 @@ op_rows := [?]Op_Row {
 	{"XCH 70 twice, far", 72, 0, false, {.XCH, .XCH}, {70, 70}, "-"},
 	{"DROP", 64, 0, false, {.DROP}, {0}, "1, the baseline of the LIT rows"},
 	{"LIT short + DROP", 0, 0, false, {.LIT, .DROP}, {1, 0}, "LIT is this less the DROP row"},
-	{"LIT.long + DROP", 0, 0, false, {.LIT, .DROP}, {LONG_LIT, 0}, "compiler/ssa_cost.c"},
+	{"LIT.long + DROP", 0, 0, false, {.LIT, .DROP}, {LONG_LIT, 0}, "odd half-word: 1 slot before"},
+	{"LIT.long + DROP, even", 1, 0, false, {.LIT, .DROP}, {LONG_LIT, 0}, "4 slots before"},
+	// A LIT.long among short operations (DUP and DROP, 1 clock each), at either half-word, against
+	// a short LIT and a PICK in its place: the rows of compiler/ssa_cost.c.
+	{"LIT.long + 5 short, even", 1, 0, false, {.LIT, .DROP, .DUP, .DROP, .DUP, .DROP},
+	 {LONG_LIT, 0, 0, 0, 0, 0}, "compiler/ssa_cost.c"},
+	{"LIT.long + 5 short, odd", 2, 0, false, {.LIT, .DROP, .DUP, .DROP, .DUP, .DROP},
+	 {LONG_LIT, 0, 0, 0, 0, 0}, "compiler/ssa_cost.c"},
+	{"LIT short + 5 short", 1, 0, false, {.LIT, .DROP, .DUP, .DROP, .DUP, .DROP},
+	 {1, 0, 0, 0, 0, 0}, "compiler/ssa_cost.c"},
+	{"PICK 1 + 5 short", 2, 0, false, {.PICK, .DROP, .DUP, .DROP, .DUP, .DROP},
+	 {1, 0, 0, 0, 0, 0}, "compiler/ssa_cost.c"},
+	// The same after LDL and STL, which leave the fetch time to fill its queue.
+	{"LIT.long + DROP, LDL, STL, even", 0, 0, true, {.LIT, .DROP, .LDL, .STL}, {LONG_LIT, 0, 0, 0},
+	 "compiler/ssa_cost.c"},
+	{"LIT.long + DROP, LDL, STL, odd", 1, 0, true, {.LIT, .DROP, .LDL, .STL}, {LONG_LIT, 0, 0, 0},
+	 "compiler/ssa_cost.c"},
+	{"LIT short + DROP, LDL, STL", 0, 0, true, {.LIT, .DROP, .LDL, .STL}, {1, 0, 0, 0},
+	 "compiler/ssa_cost.c"},
 }
 
 report_ops :: proc(system: ^machine.Machine) {
-	fmt.printfln("%-22s %10s  %s", "operation", "clocks", "assumed in the study")
+	fmt.printfln("%-32s %10s  %s", "operation", "clocks", "assumed in the study")
 	for row in op_rows {
 		with_run, ok_run := marked_span(system, op_image(row, RUN))
 		without, ok_empty := marked_span(system, op_image(row, 0))
 		if !ok_run || !ok_empty {
-			fmt.printfln("%-22s did not halt", row.name)
+			fmt.printfln("%-32s did not halt", row.name)
 			continue
 		}
 		per := fmt.tprintf("%.2f", f64(with_run - without) / RUN)
-		fmt.printfln("%-22s %10s  %s", row.name, per, row.expect)
+		fmt.printfln("%-32s %10s  %s", row.name, per, row.expect)
 	}
 	single, ok_single := marked_span(system, refill_image(true))
 	none, ok_none := marked_span(system, refill_image(false))
 	if ok_single && ok_none {
-		fmt.printfln("%-22s %10s  %s", "XCH 7, 4 on chip", fmt.tprintf("%d", single - none),
+		fmt.printfln("%-32s %10s  %s", "XCH 7, 4 on chip", fmt.tprintf("%d", single - none),
 		             "1 plus 3 per entry filled")
 	}
 }

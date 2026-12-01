@@ -14,6 +14,7 @@ int cost_test(void);
 int alloc_test(void);
 int budget_test(void);
 int align_test(void);
+int parity_test(void);
 int edges_test(void);
 int sched_test(void);
 int order_test(void);
@@ -336,6 +337,7 @@ int main(void)
     failures += alloc_test();
     failures += budget_test();
     failures += align_test();
+    failures += parity_test();
     failures += edges_test();
     failures += sched_test();
     failures += order_test();

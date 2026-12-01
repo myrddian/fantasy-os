@@ -3,8 +3,9 @@
 #include <stdio.h>
 
 /* Loop-head alignment (compiler/image_layout.c): a label run holding an aligned label starts at a
- * word address, with a 2-byte NOP before it when it would start at an odd half-word and nothing
- * when it already starts at a word. */
+ * word address, with a 2-byte NOP when it would start at an odd half-word and nothing when it
+ * already starts at a word. The NOP goes after the nearest earlier JMP when there is one, else
+ * just before the run (compiler/image_parity.c). */
 
 static int failures;
 
@@ -54,10 +55,43 @@ static void head_after(int skip, uint32_t *address, int *nops)
     image_free(&im);
 }
 
+/* skip short instructions, a JMP past the loop, between more, then the aligned head: the pad goes
+ * just after the JMP, where no path runs it. Sets *pad to its index and *address to the head's. */
+static void head_after_jump(int between, int *pad, uint32_t *address)
+{
+    Image im;
+    int head;
+    int past;
+    int i;
+
+    image_init(&im);
+    head = image_new_id(&im);
+    past = image_new_id(&im);
+    emit_op(&im, OP_DUP);
+    emit_ref(&im, OP_JMP, past, 0);
+    for (i = 0; i < between; i++) {
+        emit_op(&im, OP_DUP);
+    }
+    emit_label(&im, head);
+    emit_op(&im, OP_DROP);
+    emit_ref(&im, OP_JMP, head, 0);
+    emit_label(&im, past);
+    emit_op(&im, OP_RET);
+    im.syms[head].align = 1;
+    CHECK(image_layout(&im, 0) == IMAGE_LAID_OUT);
+    *address = im.syms[head].addr;
+    *pad = -1;
+    for (i = 0; i < im.count; i++) {
+        *pad = im.code[i].op == OP_NOP ? i : *pad;
+    }
+    image_free(&im);
+}
+
 int align_test(void)
 {
     uint32_t address;
     int nops;
+    int pad;
 
     head_after(1, &address, &nops);
     CHECK(address % 4 == 0 && nops == 1);
@@ -65,5 +99,13 @@ int align_test(void)
     CHECK(address % 4 == 0 && nops == 0);
     head_after(3, &address, &nops);
     CHECK(address % 4 == 0 && nops == 1);
+    head_after_jump(3, &pad, &address);
+    CHECK(address % 4 == 0 && pad == 2);
+    head_after_jump(2, &pad, &address);
+    CHECK(address % 4 == 0 && pad == -1);
+    head_after_jump(0, &pad, &address);
+    CHECK(address % 4 == 0 && pad == -1);
+    head_after_jump(1, &pad, &address);
+    CHECK(address % 4 == 0 && pad == 2);
     return failures;
 }

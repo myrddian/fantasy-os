@@ -1,4 +1,5 @@
 #include "native_pack.h"
+#include "image_parity.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -7,37 +8,29 @@
  * Loop-head alignment: the fetch unit reads a word at a time, so a hot loop's head that starts at
  * the odd half-word of a word costs its first fetch twice each iteration (phase 2 measured fetch
  * alignment swinging single-loop benches by up to 6.6 %). A label run holding a Symbol.align label
- * gets a pad NOP before it, sized here: 2 bytes when the run would start at an odd half-word, else
- * none, and a pad of none leaves the image. Relaxing a branch shrinks it by 4 bytes, so no pad's
- * size changes while the branches settle.
+ * gets a pad NOP, sized here: 2 bytes when the run would start at an odd half-word, else none,
+ * and a pad of none leaves the image. The pad goes after the nearest earlier jump or return when
+ * there is one near, where no path runs it, else just before the run, where the path into the
+ * loop runs it once per entry (image_pad_sites). Relaxing a branch shrinks it by 4 bytes, so no
+ * pad's size changes while the branches settle.
  */
 
-/* 1 when the run of labels that starts at i holds an aligned label. */
-static int aligned_run(const Image *im, int i)
-{
-    if (i > 0 && im->code[i - 1].op == OP_LABEL) {
-        return 0;
-    }
-    for (; i < im->count && im->code[i].op == OP_LABEL; i++) {
-        if (im->syms[im->code[i].ref].align) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-/* Puts a pad NOP before each run of labels that holds an aligned label. */
+/* Puts a pad NOP for each run of labels that holds an aligned label: before the run, or where no
+ * path runs it (image_pad_sites). Its imm is the parity of the instructions between. */
 static void insert_pads(Image *im)
 {
-    int pads = 0;
+    char *site = malloc((size_t)im->count + 1);
     Insn *code;
+    int pads;
     int n = 0;
     int i;
 
-    for (i = 0; i < im->count; i++) {
-        pads += im->code[i].op == OP_LABEL && aligned_run(im, i);
+    if (site == NULL) {
+        abort();
     }
+    pads = image_pad_sites(im, site);
     if (pads == 0) {
+        free(site);
         return;
     }
     code = malloc(sizeof *code * (size_t)(im->count + pads));
@@ -45,16 +38,18 @@ static void insert_pads(Image *im)
         abort();
     }
     for (i = 0; i < im->count; i++) {
-        if (im->code[i].op == OP_LABEL && aligned_run(im, i)) {
+        if (site[i]) {
             memset(&code[n], 0, sizeof code[n]);
             code[n].op = OP_NOP;
             code[n].kind = OPND_NONE;
+            code[n].imm = (uint32_t)(site[i] - 1);
             code[n].ref = -1;
             code[n].form = NATIVE_AUTO;
             code[n++].pad = 1;
         }
         code[n++] = im->code[i];
     }
+    free(site);
     free(im->code);
     im->code = code;
     im->count = n;
@@ -135,7 +130,7 @@ static uint32_t assign_offsets(Image *im, uint32_t *offsets, int object)
             continue;
         }
         if (in->op == OP_NOP && in->pad) {
-            im->code[i].size = (uint8_t)(text & 2u);
+            im->code[i].size = (uint8_t)((text + 2u * in->imm) & 2u);
         }
         if (in->op == OP_WORD) {
             if (object) {
@@ -258,6 +253,7 @@ ImageLayout image_layout(Image *im, int object)
         abort();
     }
     insert_pads(im);
+    image_order_literals(im, object);
     offsets = realloc(offsets, (size_t)(im->count > 0 ? im->count : 1) * sizeof *offsets);
     if (offsets == NULL) {
         abort();

@@ -347,11 +347,12 @@ SSA_TEST_SOURCES = tests/compiler/ssa/cfg_test.c tests/compiler/ssa/guides_test.
                    tests/compiler/ssa/vars_test.c tests/compiler/ssa/memory_test.c tests/compiler/ssa/sccp_test.c \
                    tests/compiler/ssa/gvn_test.c tests/compiler/ssa/licm_test.c \
                    tests/compiler/ssa/live_test.c tests/compiler/ssa/cost_test.c tests/compiler/ssa/alloc_test.c \
-                   tests/compiler/ssa/budget_test.c tests/compiler/ssa/align_test.c \
+                   tests/compiler/ssa/budget_test.c tests/compiler/ssa/align_test.c tests/compiler/ssa/parity_test.c \
                    tests/compiler/ssa/edges_test.c tests/compiler/ssa/sched_test.c tests/compiler/ssa/order_test.c \
                    tests/compiler/ssa/tree_test.c tests/compiler/ssa/sink_test.c \
                    compiler/emit.c compiler/arena.c compiler/buffer.c compiler/sys_host.c \
-                   compiler/asm_out.c compiler/native_pack.c compiler/image_layout.c compiler/stack_locals_flow.c \
+                   compiler/asm_out.c compiler/native_pack.c compiler/image_layout.c compiler/image_parity.c \
+                   compiler/stack_locals_flow.c \
                    compiler/ssa_cfg.c compiler/ssa_dom.c compiler/ssa_loops.c \
                    compiler/ssa_lift.c compiler/ssa_lift_stack.c compiler/ssa_dump.c \
                    compiler/ssa_vars.c compiler/ssa_vars_trivial.c compiler/ssa_memory.c \
@@ -361,7 +362,7 @@ SSA_TEST_SOURCES = tests/compiler/ssa/cfg_test.c tests/compiler/ssa/guides_test.
                    compiler/ssa_licm.c compiler/ssa_live.c compiler/ssa_cost.c \
                    compiler/ssa_alloc.c compiler/ssa_alloc_calls.c compiler/ssa_alloc_order.c compiler/ssa_interfere.c \
                    compiler/ssa_lower.c compiler/ssa_emit.c compiler/ssa_edges.c compiler/ssa_open.c compiler/ssa_sched.c \
-                   compiler/ssa_settle.c compiler/ssa_sink.c compiler/ssa_coalesce.c compiler/ssa_color.c \
+                   compiler/ssa_settle.c compiler/ssa_sink.c compiler/ssa_hold.c compiler/ssa_coalesce.c compiler/ssa_color.c \
                    compiler/stack_locals_choose.c \
                    compiler/value_guides.c compiler/value_plan.c
 

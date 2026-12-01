@@ -44,7 +44,8 @@ typedef struct Insn {
     uint8_t push;
     uint16_t pop;
     uint8_t access; /* InsnAccess: what a load or store of a C object reaches (value_model.h) */
-    uint8_t pad;    /* a NOP image_layout put before an aligned label: 2 bytes or none */
+    uint8_t pad;    /* a NOP image_layout put for an aligned label: 2 bytes or none; its imm is
+                     * the parity of the instructions between it and the label */
 } Insn;
 
 typedef struct Symbol {

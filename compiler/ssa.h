@@ -62,6 +62,7 @@ typedef struct SsaOp {
     int nres;        /* 1 when the operation pushes a value, else 0 */
     uint8_t effect;  /* the Insn recorded its stack effect (a CALL, CALLI or native op) */
     uint8_t base;    /* SsaBase of a load or store */
+    uint8_t held;    /* a loop's copy of a long literal (ssa_hold.c): a value, not a constant */
     int base_ref;
     int32_t base_lo;
     int32_t base_hi;

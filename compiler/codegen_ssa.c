@@ -1,6 +1,7 @@
 #include "gen.h"
 
 #include "ssa_lower.h"
+#include "ssa_hold.h"
 #include "ssa_sink.h"
 #include "sys.h"
 
@@ -120,6 +121,7 @@ static SsaStep4 lower(Gen *g, SsaFunc *f, int enter, int marker)
 {
     int lowered;
 
+    ssa_hold_literals(f);
     ssa_sink(f);
     ssa_live_compute(f);
     if (ssa_alloc(f) < 0) {

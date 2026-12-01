@@ -5,7 +5,7 @@
 // asm-seq: LIT 4 | SHL | LDL -4 | LIT 2 | ADD | STOREH
 // asm-seq: LIT 4 | SAR | LDL -8 | LIT 6 | ADD | STOREB
 // asm-seq: LDL -12 | LDL -8 | STOREB | LDL -12 | LIT 25 | SHL | LIT 25 | SAR | LDL -8
-// asm-seq: LIT 256 | AND | LIT 0 | EQ | LIT 0 | EQ | LDL -8
+// asm-seq: LIT 256 | LDL -12 | AND | LIT 0 | EQ | LIT 0 | EQ | LDL -8
 // asm-seq: LOADB | LIT 250 | ADD | SWAP | STOREB
 // asm-seq-not: DUP | LOAD | LIT 5 | ADD | SWAP | STORE
 // asm-seq: LEAL -12 | LOADB | LIT 3 | ADD | LEAL -12 | STOREB

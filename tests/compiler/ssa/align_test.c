@@ -87,6 +87,47 @@ static void head_after_jump(int between, int *pad, uint32_t *address)
     image_free(&im);
 }
 
+/* As head_after_jump(3), with a branch target between the JMP and the head that a JZ after the
+ * loop reaches: the pad goes before that label too, so the JZ's path does not run it either. */
+static void target_between(void)
+{
+    Image im;
+    int head;
+    int past;
+    int mid;
+    uint32_t pad_at = 0;
+    int pad = -1;
+    int i;
+
+    image_init(&im);
+    head = image_new_id(&im);
+    past = image_new_id(&im);
+    mid = image_new_id(&im);
+    emit_op(&im, OP_DUP);
+    emit_ref(&im, OP_JMP, past, 0);
+    emit_label(&im, mid);
+    for (i = 0; i < 3; i++) {
+        emit_op(&im, OP_DUP);
+    }
+    emit_label(&im, head);
+    emit_op(&im, OP_DROP);
+    emit_ref(&im, OP_JMP, head, 0);
+    emit_label(&im, past);
+    emit_ref(&im, OP_JZ, mid, 0);
+    emit_op(&im, OP_RET);
+    im.syms[head].align = 1;
+    CHECK(image_layout(&im, 0) == IMAGE_LAID_OUT);
+    for (i = 0; i < im.count; i++) {
+        pad = im.code[i].op == OP_NOP ? i : pad;
+    }
+    CHECK(pad == 2 && im.code[3].op == OP_LABEL && im.code[3].ref == mid);
+    for (i = 0; i < pad; i++) {
+        pad_at += (uint32_t)insn_size(&im.code[i]);
+    }
+    CHECK(im.syms[mid].addr == pad_at + 2 && im.syms[head].addr % 4 == 0);
+    image_free(&im);
+}
+
 int align_test(void)
 {
     uint32_t address;
@@ -107,5 +148,6 @@ int align_test(void)
     CHECK(address % 4 == 0 && pad == -1);
     head_after_jump(1, &pad, &address);
     CHECK(address % 4 == 0 && pad == 2);
+    target_between();
     return failures;
 }

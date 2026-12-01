@@ -1,10 +1,9 @@
 // expect: 0x9E8AD080
 #include "check.h"
 
-/* Literals that need a LIT.long, in loops: the SSA path may hold one in a slot for the loop
- * (compiler/ssa_hold.c), and layout may move one before the other operand of a commutative
- * operation so that it starts at an even half-word (compiler/image_parity.c). Each expected value
- * is the plain C99 result. */
+/* Literals that need a LIT.long, in loops: layout may move one before the other operand of a
+ * commutative operation so that it starts at an even half-word (compiler/image_parity.c). Each
+ * expected value is the plain C99 result. */
 static int table[16] = { 3, -1, 4, 1, -5, 9, 2, -6, 5, 3, -5, 8, 9, -7, 9, 3 };
 static unsigned char bytes[24];
 static volatile int tick;

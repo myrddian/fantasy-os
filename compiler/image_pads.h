@@ -1,0 +1,12 @@
+#ifndef CONS32_COMPILER_IMAGE_PADS_H
+#define CONS32_COMPILER_IMAGE_PADS_H
+
+#include "emit.h"
+
+/* Where the pads of the aligned label runs go (Symbol.align): for each, just after the nearest
+ * earlier JMP, JMPI, RET, IRET or HALT, where no path runs it, or before the run when there is none
+ * near. Sets site[i], for count + 1 entries, to 1 + the parity of the instructions between a pad
+ * that goes before entry i and its run, which sizes the pad, or to 0. Returns the number of pads. */
+int image_pad_sites(const Image *im, char *site);
+
+#endif

@@ -2479,9 +2479,9 @@ Trees: **o** half-word order only; **a** order and pad placement; **R5** all thr
   31,289,990: 1.79 M from 44 bytes of the boot loader. The extra clocks are Lisp collector work
   (`lisp_gc_shade`, `lisp_bitmap_has`, `shade_region`: +650 K dispatches, +1.17 M clocks); the
   kernel's own clocks in the window change by 17 K, and LISP.o built with or without held literals
-  changes the form by 11 K. Growing the kernel by 772 bytes of data does nothing. So the REPL form
-  swings by about 6 % with where the stage places things, which bounds what any single REPL figure
-  in this log can show. Not chased further.
+  changes the form by 11 K. Growing the kernel by 772 bytes of data does nothing. So every REPL
+  figure in this log carries a layout sensitivity of about ±6 % whose sign for a given build is
+  unknown; a REPL difference smaller than that says nothing about the code. Not chased further.
 - **Half-word order: neutral on the four workloads** (o: boot −13 K, DUEL −11 K, REPL −119 K, CC
   +185 K, of which the guest CC's own larger binary is part: its load in the kernel grows with the
   compiler's source). Odd `LIT.long`s 401,685 → 196,137 on the SSA path and 268,643 → 188,812 on the
@@ -2497,16 +2497,76 @@ Trees: **o** half-word order only; **a** order and pad placement; **R5** all thr
   normal 872,863,378 (R4's normal 872,892,154). Console bench first phase 10,984,389 →
   10,732,963.
 - **Spills** (buffer entries spilled; base → R5, normal in brackets):
-  - REPL form: 4,313 → 4,781 (4,759); a 4,280. The REPL rise comes with the layout effect above.
+  - REPL form: 4,313 → 4,781 (4,759); a 4,280. Whether the REPL rise comes with the layout effect
+    above is not measured.
   - Study console run: 42,865 → 45,740 (41,437); a 42,749.
   - Console bench window (`vmprof2`, first 60 M clocks): 278 → 342 (203); a 289.
   - Boot window: 39 → 48 (49).
   - Guest CC: 593 → 780 (584); a 539.
   - **Held literals raise spills everywhere the stack is deep.** Keeping no held literal across a
-    call (tree d) gives the same four-workload clocks and spills of 4,787, 45,864, 313, 47 and 763:
-    the rise is mostly not under calls but in loops that already run near the buffer's 64 entries.
-    `vmprof2` does not attribute spills to a PC, so the functions are not named.
+    call (tree d) gives the same four-workload clocks and spills of 4,787, 45,864, 313, 47 and 763,
+    so the rise is mostly not under calls. That it comes from loops already near the buffer's 64
+    entries is a guess, not measured: `vmprof2` does not attribute spills to a PC. Fix round 1
+    below limits the held literals.
 - **Longest interrupts-off span:** 6,408 (base 6,239, normal 6,189), under the bound of 8,295.
 - **Static `.text`:** 35 system objects 557,388 → 560,196 bytes (+0.5 %; normal 522,888). Order
   and pads change no size; held literals add the preheader `LIT.long` and `PUT` and the slot's
   `DROP`s for 4 bytes saved per use.
+
+### Task R5, fix round 1: held literals dropped
+
+Ruling R20: held literals must not raise any window's spills above the normal path. A sweep of
+limits on them (minimum uses of the literal in the loop, a cap of literals per loop, the most read
+first, and a depth guard that writes a held literal again where the callers' expected words, the
+function's own and the slot would pass a total) found none that keeps the clock gain without raising
+spills. Spills are buffer entries in five windows: the REPL form, the study console run (`vmprof3`,
+1.06 G clocks), the console bench window (`vmprof2`, first 60 M), the boot window and the guest CC.
+
+| Tree | Min uses / cap / depth | Four workloads | REPL | Console run | Console window | Boot | CC |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| No held literals (a) | — | 114,899,641 | 4,280 | 42,749 | 289 | 39 | 539 |
+| R5 as committed | 1 / none / none | 115,069,554 | 4,781 | 45,740 | 342 | 48 | 780 |
+| h1 | 2 / none / none | 115,288,638 | 4,810 | 43,421 | 319 | 40 | 557 |
+| h2 | 1 / none / 48 | 115,095,312 | 4,778 | 45,532 | 317 | 48 | 776 |
+| h3 | 2 / 2 / 48 | 113,388,963 | 4,009 | 43,475 | 325 | 40 | 562 |
+| h4 | 2 / 1 / 40 | 114,898,565 | 4,271 | 43,437 | 284 | 40 | 584 |
+| h5 | 3 / 1 / 32 | 114,929,651 | 4,280 | 42,749 | 289 | 39 | 577 |
+| h6 | 2 / 2 / 40 | 114,898,727 | 4,260 | — | 295 | 40 | 612 |
+| h7 | 2 / none / 44 | 114,725,075 | 4,195 | — | 294 | 40 | 552 |
+| h8 | 3 / 2 / 48 | 113,405,132 | 4,017 | — | 318 | 39 | 572 |
+| h9 | 2 / 2 / 36 | 114,902,524 | 4,266 | — | 287 | 39 | 591 |
+| Normal | — | 116,851,214 | 4,766 | 41,437 | 203 | 49 | 577 |
+
+(— : the console run was not taken for that tree.) A minimum of two uses fixes the guest CC (the
+review's rare-arm case), but the gain on boot, DUEL and the guest CC (about −0.2 M, −0.2 M and
+−0.47 M against a) appears only with a depth limit of 48 or more, and every such tree puts the
+console window at 317 to 325 and the console run near 43.4 K, above tree a. With a limit of 44 or
+less the gain is gone. The REPL column moves with the layout effect above (h3 and h8 at 29.4 M are
+layout, not code).
+
+So the held literals are gone (`ssa_hold.c` removed); the half-word order and the pad placement
+stay. `ssa_cost_lit_long` stays 3, a judgement between 2 and 4: the spread of the measured figures
+comes from how much time the fetch has, not from the half-word.
+
+**Open for the owner: the console bench window and the study console run are above the normal path
+already at R4** (278 and 42,865 there; 289 and 42,749 with this task's order and pads; normal 203 and
+41,437). No hold limit can bring them to normal.
+
+Final (this commit; normal is the same sources with `CONS32CC_SSA=0`):
+
+| Workload | Base (R4) | R5 final | Change | Normal | vs normal |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Boot, loader bench, to the first check | 12,543,027 | 12,529,652 | −0.11 % | 12,753,122 | −1.8 % |
+| DUEL `elf_parse` | 5,460,825 | 5,450,020 | −0.20 % | 5,528,386 | −1.4 % |
+| Lisp REPL form | 30,159,312 | 30,039,984 | −0.40 % | 31,139,987 | −3.5 % |
+| Guest CC compiling `hello.c` | 66,924,688 | 66,779,111 | −0.22 % | 67,429,719 | −1.0 % |
+| Total | 115,087,852 | 114,798,767 | −0.25 % | 116,851,214 | −1.76 % |
+
+- −0.29 M against R4, against the review's expected 0.3 M for item 5; REPL figures carry the ±6 %
+  layout sensitivity above. Odd `LIT.long`s executed 401,685 → 198,955; `NOP`s 555,682 → 365,601.
+- Spills, base → final (normal): REPL 4,313 → 4,281 (4,766); console run 42,865 → 42,749 (41,437);
+  console window 278 → 289 (203); boot 39 → 39 (49); guest CC 593 → 538 (577).
+- Console run active clocks 933,815,060 (base 931,431,909, normal 925,233,885); without the
+  `spinning_borrower` wait, 879,618,627 against base 879,906,796.
+- Longest interrupts-off span 6,548 (base 6,239), under the bound of 8,295. Static `.text`
+  unchanged (557,388 bytes): order and pads change no size.

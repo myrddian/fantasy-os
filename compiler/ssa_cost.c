@@ -13,8 +13,9 @@
  * and divide. A short LIT is 1 clock. A LIT.long among short operations is 4 at either half-word,
  * where the fetch sets the pace (9.00 against 6.00 for a short LIT); after LDL and STL, which leave
  * the fetch time to fill its queue, it is 2 at the even half-word and 3 at the odd one (12.03 and
- * 13.02 against 11.00). Its half-word is not known before layout, so the model takes 3. Measured
- * 2026-12-01 on native stack v6. */
+ * 13.02 against 11.00). The spread comes mostly from how much time the fetch has, not from the
+ * half-word, and neither is known here: 3 is a judgement between 2 and 4. Measured 2026-12-01 on
+ * native stack v6. */
 const int ssa_cost_lit_long = 3;
 const int ssa_cost_lit_short = 1;
 
@@ -62,27 +63,10 @@ int32_t ssa_cost_frame_fixed(const SsaFunc *f)
 }
 
 /* The home of a value that does not keep a slot: the frame, but for the address of a frame word
- * (LEAL), which is made again at each use, 2 clocks against the frame's STL and 4-clock LDL, and a
- * held literal (ssa_hold.c), which is written again as the constant it copies. */
+ * (LEAL), which is made again at each use, 2 clocks against the frame's STL and 4-clock LDL. */
 static SsaHome spill_home(const SsaOp *op)
 {
-    return (op->code == OP_LEAL && op->nargs == 0) || op->held ? SSA_HOME_REMAKE : SSA_HOME_FRAME;
-}
-
-/* What a slot saves value against its spill home: against the frame, an LDL for a PICK at each
- * use and an STL for a PUT where it is made; against writing a held literal again, a LIT.long for
- * a PICK at each use, less the LIT.long and PUT that make it; less the slot's opening LIT and
- * closing DROP either way. */
-static int32_t slot_saving(const SsaFunc *f, int value, uint32_t made)
-{
-    const SsaLive *lv = f->live;
-
-    if (f->ops[value].held) {
-        return times(ssa_cost_lit_long - cost_pick, lv->weight[value]) -
-               times(ssa_cost_lit_long + cost_pick, made) - (ssa_cost_lit_short + cost_drop);
-    }
-    return times(cost_ldl - cost_pick, lv->weight[value]) + times(cost_stl - cost_pick, made) -
-           (ssa_cost_lit_short + cost_drop);
+    return op->code == OP_LEAL && op->nargs == 0 ? SSA_HOME_REMAKE : SSA_HOME_FRAME;
 }
 
 SsaHome ssa_cost_spill_home(const SsaFunc *f, int value)
@@ -103,9 +87,8 @@ SsaHome ssa_cost_spill_home(const SsaFunc *f, int value)
  * the callee's words may push it out of the buffer too: calls is that charge, from
  * ssa_alloc_call_charges. Against those the slot also saves the frame's fixed cost, ENTER and
  * LEAVE, while the function has no frame otherwise: fixed, from ssa_cost_frame_fixed. The frame
- * is the last resort, and an address or a held literal is made again rather than framed
- * (spill_home, slot_saving). A tie goes to the spill home, whose memory traffic the code states,
- * rather than to the buffer's implicit spills. */
+ * is the last resort, and an address is made again rather than framed (spill_home). A tie goes to
+ * the frame, whose memory traffic the code states, rather than to the buffer's implicit spills. */
 SsaHome ssa_cost_choose(const SsaFunc *f, int value, int reach, int depth, int deep_block,
                         int32_t calls, int32_t fixed)
 {
@@ -124,10 +107,9 @@ SsaHome ssa_cost_choose(const SsaFunc *f, int value, int reach, int depth, int d
     if (reach > STACK_LOCALS_NEAR) {
         return spill_home(op);
     }
-    saving = slot_saving(f, value, made);
-    if (!op->held) {
-        saving = saving > COST_CAP - fixed ? COST_CAP : saving + fixed;
-    }
+    saving = times(cost_ldl - cost_pick, lv->weight[value]) + times(cost_stl - cost_pick, made) -
+             (ssa_cost_lit_short + cost_drop);
+    saving = saving > COST_CAP - fixed ? COST_CAP : saving + fixed;
     charge = guide_depth_charge(VALUE_SSA_ENTRY_DEPTH, depth, 1) -
              guide_depth_charge(VALUE_SSA_ENTRY_DEPTH, depth, 0);
     charge = times(charge, ssa_block_weight(f, deep_block));

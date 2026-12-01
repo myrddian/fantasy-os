@@ -10,11 +10,10 @@ int ssa_lower_is_var_param(const SsaOp *op)
     return op->code == SSA_PARAM || (op->code == SSA_PHI && op->imm != SSA_MEMORY_VAR);
 }
 
-/* A constant, which is written again at each use instead of being kept; not a held literal
- * (ssa_hold.c), which is a value. */
+/* A constant, which is written again at each use instead of being kept. */
 int ssa_lower_is_constant(const SsaOp *op)
 {
-    return op->code == OP_LIT && op->nargs == 0 && !op->held;
+    return op->code == OP_LIT && op->nargs == 0;
 }
 
 /* A value defined by an instruction, rather than a parameter, SSA_UNDEF or SSA_MEMORY. */

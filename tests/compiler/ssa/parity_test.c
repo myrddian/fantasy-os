@@ -129,9 +129,56 @@ static void label_between(void)
     image_free(&im);
 }
 
+/* A label between the literal and the operation: the operation may be reached from elsewhere with
+ * other operands, so nothing moves. */
+static void label_before_use(void)
+{
+    Image im;
+    int join;
+
+    image_init(&im);
+    join = image_new_id(&im);
+    emit_imm(&im, OP_PICK, 3);
+    emit_imm(&im, OP_LIT, WIDE);
+    emit_label(&im, join);
+    emit_op(&im, OP_ADD);
+    emit_ref(&im, OP_JMP, join, 0);
+    CHECK(image_layout(&im, 0) == IMAGE_LAID_OUT);
+    CHECK(im.code[0].op == OP_PICK && im.code[0].imm == 3 && im.code[1].op == OP_LIT);
+    image_free(&im);
+}
+
+/* DUP, a data word, PICK 3, LIT.long, ADD. In an image the word is placed in the text at a word
+ * address, so the PICK starts a word and the odd literal moves before it; in an object the word
+ * goes to the data section, the PICK is at an odd half-word and the literal at an even one. */
+static void word_between(int object)
+{
+    Image im;
+    int i;
+
+    image_init(&im);
+    emit_op(&im, OP_DUP);
+    emit_imm(&im, OP_WORD, 7);
+    emit_imm(&im, OP_PICK, 3);
+    emit_imm(&im, OP_LIT, WIDE);
+    emit_op(&im, OP_ADD);
+    emit_op(&im, OP_RET);
+    CHECK(image_layout(&im, object) == IMAGE_LAID_OUT);
+    i = 2;
+    if (object) {
+        CHECK(im.code[i].op == OP_PICK && im.code[i].imm == 3 && im.code[i + 1].op == OP_LIT);
+    } else {
+        CHECK(im.code[i].op == OP_LIT && im.code[i + 1].op == OP_PICK && im.code[i + 1].imm == 4);
+    }
+    image_free(&im);
+}
+
 int parity_test(void)
 {
     label_between();
+    label_before_use();
+    word_between(0);
+    word_between(1);
     index_sum();
     deeper_and_swapped(OP_ADD, OP_ADD);
     deeper_and_swapped(OP_LT, OP_GT);

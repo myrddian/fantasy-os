@@ -1,4 +1,5 @@
 #include "native_pack.h"
+#include "image_pads.h"
 #include "image_parity.h"
 
 #include <stdlib.h>

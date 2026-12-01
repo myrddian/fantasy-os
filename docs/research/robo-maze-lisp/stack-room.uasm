@@ -1,0 +1,17 @@
+; Experimental RDCTX 19: both stacks have at least 2048 bytes before this push.
+rd_stack_room:
+    PASS_M A0 DSP -> A5
+    PASS_L A14 ZERO -> M4
+    SUB A5 M4 -> M4 FLAGS
+    IF NC JMP rd_room_no
+    EXTRACT A0 M4 11 21 FLAGS
+    IF Z JMP rd_room_no
+    PASS_M A0 RSP -> A5
+    PASS_L A16 ZERO -> M4
+    SUB A5 M4 -> M4 FLAGS
+    IF NC JMP rd_room_no
+    EXTRACT A0 M4 11 21 FLAGS
+    IF Z JMP rd_room_no
+    PASS_M A0 ONE -> TOS PUSH NATIVE
+rd_room_no:
+    PASS_M A0 ZERO -> TOS PUSH NATIVE

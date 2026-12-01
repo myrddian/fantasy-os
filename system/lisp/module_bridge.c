@@ -1,5 +1,5 @@
 #include "module.h"
-#include "execution.h"
+#include "primitive_slots.h"
 
 static LispValue read_global(LispWorld *world, const LispFrame *frame, LispValue name)
 {
@@ -127,6 +127,89 @@ static uint32_t prepare_argument_pair(LispWorld *world, LispFrame *frame, uint32
     return store_next(world, frame, destination + 1u, right, resume);
 }
 
+/* Tests run after both argument expressions have completed. The fallback
+ * entry performs an ordinary call using those same rooted arguments. */
+static uint32_t predicate_next(LispWorld *world, LispFrame *frame, LispValue name, uint32_t first,
+                               uint32_t yes, uint32_t no, uint32_t fallback)
+{
+    if (first >= frame->slot_count || frame->slot_count - first < 2u) {
+        lisp_error(world, "program-error: invalid predicate arguments");
+        return LISP_ERROR;
+    }
+    const LispValue *symbol = lisp_object(world, name, LISP_SYMBOL);
+    if (symbol == NULL || symbol[LISP_SYM_FUNCTION] != LISP_UNBOUND) {
+        return lisp_native_next(world, frame, fallback);
+    }
+    enum FastPrimitive op = lisp_cached_primitive(symbol);
+    LispValue left = frame->slots[first], right = frame->slots[first + 1u];
+    bool truth;
+    if (op == FAST_EQ) {
+        truth = left == right;
+    } else if (op >= FAST_LT && op <= FAST_NUMEQ && ((left | right) & 3u) == 0) {
+        truth = lisp_fixnum_relation(op, (int32_t)left, (int32_t)right);
+    } else {
+        return lisp_native_next(world, frame, fallback);
+    }
+    frame->values = LISP_UNBOUND;
+    frame->values_slot = LISP_NO_SLOT;
+    return lisp_native_next(world, frame, truth ? yes : no);
+}
+
+/* The validator pairs bridge 24 with CAR and 25 with CDR. The ordinary call
+ * operands remain available on every fallback, including function redefinition. */
+static uint32_t call_pair_field(LispWorld *world, LispProcess *process, LispFrame *frame,
+                                uint32_t target, LispValue name, uint32_t first, uint32_t count,
+                                uint32_t result, uint32_t resume, bool rest)
+{
+#ifndef LISP_HOST_COMPILER
+    const LispValue *symbol = lisp_object(world, name, LISP_SYMBOL);
+    if (symbol != NULL && symbol[LISP_SYM_FUNCTION] == LISP_UNBOUND && count == 1 &&
+        first < frame->slot_count &&
+        lisp_cached_primitive(symbol) == (rest ? FAST_CDR : FAST_CAR)) {
+        LispValue v = frame->slots[first];
+        if (v == LISP_NIL || (lisp_pair(world, v) != NULL &&
+                              __builtin_rdctx(8) == world->pair_base && v <= __builtin_rdctx(9))) {
+            if (v != LISP_NIL) {
+                const uint8_t *pc;
+                if (frame->continuation + 1u < frame->entry_count) {
+                    pc = (const uint8_t *)frame->entries[frame->continuation + 1u] - 4;
+                } else {
+                    pc = (const uint8_t *)frame->entries[frame->continuation];
+                    for (uint32_t i = 0; i < 6; i++) {
+                        pc += pc[0] == MODULE_PREFIX ? MODULE_LONG : MODULE_SLOT;
+                    }
+                    pc += MODULE_LONG;
+                }
+                typedef LispValue (*Project)(LispValue);
+                Project read_field = (Project)pc;
+                v = read_field(v);
+            }
+            if (store_next(world, frame, result, v, resume) != LISP_NEXT) {
+                return LISP_ERROR;
+            }
+            frame->values = LISP_UNBOUND;
+            frame->values_slot = result;
+            return LISP_NEXT;
+        }
+    }
+#else
+    (void)rest;
+#endif
+    return call_named(world, process, frame, target, name, first, count, result, resume);
+}
+static uint32_t compiled_car(LispWorld *w, LispProcess *p, LispFrame *f, uint32_t target,
+                             LispValue name, uint32_t first, uint32_t n, uint32_t dest,
+                             uint32_t next)
+{
+    return call_pair_field(w, p, f, target, name, first, n, dest, next, false);
+}
+static uint32_t compiled_cdr(LispWorld *w, LispProcess *p, LispFrame *f, uint32_t target,
+                             LispValue name, uint32_t first, uint32_t n, uint32_t dest,
+                             uint32_t next)
+{
+    return call_pair_field(w, p, f, target, name, first, n, dest, next, true);
+}
+
 uint32_t module_bridge(uint32_t ordinal)
 {
     switch (ordinal) {
@@ -176,6 +259,12 @@ uint32_t module_bridge(uint32_t ordinal)
         return (uint32_t)copy_lexical_next;
     case MODULE_BRIDGE_CALL_NAMED:
         return (uint32_t)call_named;
+    case MODULE_BRIDGE_CAR:
+        return (uint32_t)compiled_car;
+    case MODULE_BRIDGE_CDR:
+        return (uint32_t)compiled_cdr;
+    case MODULE_BRIDGE_PREDICATE:
+        return (uint32_t)predicate_next;
     case MODULE_BRIDGE_ARGUMENT_PAIR:
         return (uint32_t)prepare_argument_pair;
     default:

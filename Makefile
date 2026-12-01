@@ -41,7 +41,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         compiler-selfcheck test-runtime test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing test-ld ld-selfcheck \
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
         test-vcon test-pixels test-scene-lease test-consoles-mcp test-tools test-tools-text test-project-workbench \
-        test-emacs test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
+        test-emacs test-emacs-editing bench-emacs test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
         test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-video test-gfx-demos \
         test-libsnd test-block-access test-block-lisp-ranges test-device-profile bench-libc-profile bench-native-profile \
         test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
@@ -1407,6 +1407,21 @@ test-tools-fsck: build/cons32-mcp build/kernel.c32n build/cons32-disk build/syst
 test-emacs: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/kernel/emacs.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 
+build/cons32-emacsbench: $(MACHINE_SOURCES) tools/emacsbench/main.odin build/libcons32.a
+	$(ODIN) build tools/emacsbench $(ODIN_FLAGS) $(ODIN_STYLE) -vet -o:speed -out:$@
+
+build/bench-emacs.img: build/system.img build/cons32-disk Makefile
+	cp $< $@.tmp
+	awk 'BEGIN { for (i = 0; i < 160; ++i) printf "Line %03d  abcdefghijklmnopqrstuvwxyz 0123456789.\n", i }' > $@.txt
+	build/cons32-disk $@.tmp put $@.txt /WORK/LARGE
+	mv $@.tmp $@
+
+bench-emacs: build/cons32-emacsbench build/kernel.c32n build/bench-emacs.img
+	build/cons32-emacsbench build/kernel.c32n build/bench-emacs.img
+
+test-emacs-editing: build/cons32-mcp build/kernel.c32n build/system.img
+	python3 -B tests/integration/emacs_editing.py build/cons32-mcp build/kernel.c32n build/system.img
+
 test-tools-vi: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/kernel/tools_vi.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 
@@ -1619,7 +1634,7 @@ test: check test-core test-mcp test-workspace test-guest-run test-developer-work
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing \
       test-kernel-tools test-kernel-make test-vcon test-pixels test-lend test-console-switch test-scene-lease test-consoles-mcp \
       test-tools test-tools-text \
-      test-project-workbench test-emacs test-tools-more test-tools-vi \
+      test-project-workbench test-emacs test-emacs-editing test-tools-more test-tools-vi \
       test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \
       test-libgfx test-libsnd \
       test-sound-software test-debugview test-debugui test-robo-soccer test-robo-maze test-emulator-performance \

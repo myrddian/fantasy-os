@@ -89,6 +89,7 @@ struct LispExecution {
 };
 
 LispFrame *lisp_push_frame(LispWorld *, LispProcess *, LispFrameKind, uint32_t);
+LispFrame *lisp_push_form(LispWorld *, LispProcess *, LispFrameKind, LispValue, LispValue);
 LispFrame *lisp_push_apply(LispWorld *, LispProcess *, LispValue, LispValue);
 LispFrame *lisp_push_eval(LispWorld *, LispProcess *, LispValue, LispValue);
 void lisp_frame_begin(LispWorld *, LispFrame *, LispFrameKind, LispValue, LispValue);

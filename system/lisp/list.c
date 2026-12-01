@@ -1,4 +1,5 @@
-#include "lisp.h"
+#include "primitive_slots.h"
+#include "heap.h"
 
 #include <string.h>
 
@@ -27,43 +28,45 @@ static LispValue reverse(LispWorld *world, LispValue list)
     return result;
 }
 
-static LispValue length(LispWorld *world, LispValue seq)
+bool lisp_sequence_length(LispWorld *world, LispValue seq, uint32_t *count)
 {
-    const LispValue *object = lisp_object(world, seq, LISP_STRING);
-    if (object == NULL) {
-        object = lisp_object(world, seq, LISP_VECTOR);
+    const LispValue *record = lisp_object_record(world, seq);
+    if (record != NULL) {
+        uint32_t kind = record[0] & 255u;
+        if (kind == LISP_STRING || kind == LISP_VECTOR || kind == LISP_BYTES) {
+            *count = record[2];
+            return true;
+        }
+        return false;
     }
-    if (object == NULL) {
-        object = lisp_object(world, seq, LISP_BYTES);
-    }
-    if (object != NULL) {
-        return lisp_fixnum((int32_t)object[0]);
-    }
-    uint32_t count;
-    if (!lisp_list_length(world, seq, &count)) {
-        return lisp_error(world, "type-error: expected a sequence");
-    }
-    return lisp_fixnum((int32_t)count);
+    return lisp_list_length(world, seq, count);
 }
 
 static LispValue nth(LispWorld *world, LispValue index, LispValue list)
 {
-    uint32_t count;
-    if ((index & 3u) != 0 || !lisp_list_length(world, list, &count)) {
-        return lisp_error(world, "type-error: NTH requires a fixnum and proper list");
-    }
-    int32_t offset = lisp_number(index);
-    if (offset < 0) {
-        return lisp_error(world, "index-error: negative list index");
-    }
-    if ((uint32_t)offset >= count) {
-        return LISP_NIL;
-    }
+    uint32_t position = index >> 2, count;
     LispValue value = LISP_NIL;
-    for (int32_t i = 0; i <= offset; i++) {
-        lisp_take(world, &list, &value);
+    if ((index & 3u) == 0) {
+        /* Bound the prefix even for a cyclic list and a very large index. */
+        if (position < world->pairs_used && lisp_number(index) >= 0) {
+            for (uint32_t i = 0; i <= position; i++) {
+                if (list == LISP_NIL) {
+                    return LISP_NIL;
+                }
+                const LispValue *pair = lisp_pair(world, list);
+                if (pair == NULL) {
+                    break;
+                }
+                value = pair[0];
+                list = pair[1];
+            }
+        }
+        if (lisp_list_length(world, list, &count)) {
+            return lisp_number(index) < 0 ? lisp_error(world, "index-error: negative list index")
+                                          : value;
+        }
     }
-    return value;
+    return lisp_error(world, "type-error: NTH requires a fixnum and proper list");
 }
 
 static LispValue concatenate(LispWorld *world, LispValue arguments, bool lists)
@@ -150,7 +153,10 @@ static LispValue single(LispWorld *world, const char *name, LispValue value)
         return field(world, value, name[1] == 'A' ? 0 : 1);
     }
     if (strcmp(name, "LENGTH") == 0) {
-        return length(world, value);
+        uint32_t count;
+        return lisp_sequence_length(world, value, &count)
+                   ? lisp_fixnum((int32_t)count)
+                   : lisp_error(world, "type-error: expected a sequence");
     }
     if (strcmp(name, "REVERSE") == 0) {
         return reverse(world, value);

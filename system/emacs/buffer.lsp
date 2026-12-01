@@ -22,22 +22,32 @@
                       (em-min (em-size) (1+ end)))))
         (em-goto (em-min (+ line *em-goal*) (em-eol line))))))
 
-  ; Each inverse edit owns the removed characters. Limit the history by count and size.
+  ; After overwriting SLOT the next slot is the oldest possible record.
+  ; Only text removed from the buffer counts against the character budget.
+  (defun em-budget-history (steps slot removed overwritten)
+    (let ((cost (+ (em-buffer-undo-chars *em-buf*)
+                   (- (length removed) (length overwritten)))))
+      (when (> cost *em-limit*)
+        (dotimes (i 15)
+          (setq slot (logand (1+ slot) 15))
+          (let ((old (aref steps slot)))
+            (when old
+              (setq cost (- cost (length (aref old 0))))
+              (setf (aref steps slot) nil)))
+          (when (<= cost *em-limit*) (return nil))))
+      (setf (em-buffer-undo-chars *em-buf*) cost)))
+
+  ; One slot per em-replace, including a single step for an entire typeahead run.
+  ; NIL in the removed-text field represents an insertion.
   (defun em-remember (lo hi insert)
-    (let* ((removed (em-slice (em-text) lo hi))
-           (step (list removed lo (length insert) (em-point) (em-buffer-mark *em-buf*)
-                       (em-buffer-revision *em-buf*)))
-           (chain (cons step (em-buffer-history *em-buf*)))
-           (tail chain) (cost (length removed)) (n 1))
-      (loop
-        (when (or (null (cdr tail)) (>= n 16)
-                  (> (+ cost (length (car (car (cdr tail))))) *em-limit*))
-          (rplacd tail nil)
-          (return nil))
-        (setq tail (cdr tail))
-        (incf n)
-        (incf cost (length (car (car tail)))))
-      (setf (em-buffer-history *em-buf*) chain)))
+    (let* ((steps (em-buffer-history *em-buf*)) (slot (em-buffer-undo-next *em-buf*))
+           (old (aref steps slot)) (overwritten (and old (aref old 0)))
+           (removed (unless (= lo hi) (em-slice (em-text) lo hi)))
+           (step (vector removed lo (length insert) (em-point)
+                         (em-buffer-mark *em-buf*) (em-buffer-revision *em-buf*))))
+      (when (or removed overwritten) (em-budget-history steps slot removed overwritten))
+      (setf (aref steps slot) step
+            (em-buffer-undo-next *em-buf*) (logand (1+ slot) 15))))
 
   ; Bulk movement uses the runtime's overlapping Unicode string copy. Reserve space
   ; before changing the buffer and keep its saved disk contents immutable.
@@ -53,8 +63,8 @@
       (em-invalidate lo hi insert)
       (copy-string-range (em-text) next (em-text) hi tail)
       (copy-string-range (em-text) lo insert 0 (length insert))
-      (setf (em-buffer-size *em-buf*) (+ next tail))
-      (em-goto next)))
+      (setf (em-buffer-size *em-buf*) (+ next tail)
+            (em-buffer-point *em-buf*) next)))
 
   (defun em-replace (lo hi insert)
     (let* ((next (+ lo (length insert))) (size (+ next (- (em-size) hi)))
@@ -70,16 +80,21 @@
              (setf (em-buffer-revision *em-buf*) (incf *em-serial*))))))
 
   (defun em-undo ()
-    (let* ((history (em-buffer-history *em-buf*)) (step (car history)))
-      (if step
-          (let ((lo (nth 1 step)))
-            (em-splice lo (+ lo (nth 2 step)) (car step))
-            (setf (em-buffer-history *em-buf*) (cdr history)
-                  (em-buffer-revision *em-buf*) (nth 5 step)
-                  (em-buffer-mark *em-buf*) (nth 4 step))
-            (em-goto (nth 3 step))
-            (setq *em-message* "Undo"))
-          (setq *em-message* "No further undo"))))
+    (let* ((steps (em-buffer-history *em-buf*))
+           (slot (logand (1- (em-buffer-undo-next *em-buf*)) 15))
+           (step (aref steps slot)))
+      (if (not step) (setq *em-message* "No further undo")
+          (let ((removed (aref step 0)) (lo (aref step 1)))
+            (em-splice lo (+ lo (aref step 2)) (or removed ""))
+            (when removed
+              (setf (em-buffer-undo-chars *em-buf*)
+                    (- (em-buffer-undo-chars *em-buf*) (length removed))))
+            (setf (aref steps slot) nil
+                  (em-buffer-undo-next *em-buf*) slot
+                  (em-buffer-revision *em-buf*) (aref step 5)
+                  (em-buffer-mark *em-buf*) (aref step 4))
+            (em-goto (aref step 3))
+            (setq *em-message* "Undo")))))
 
   (defun em-mark ()
     (setf (em-buffer-mark *em-buf*) (em-point))

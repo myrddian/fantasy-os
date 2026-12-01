@@ -1,0 +1,37 @@
+; Check both stacks before pushing the result.
+rd_stack_room:
+    PASS_M A0 DSP -> A5
+    PASS_L A14 ZERO -> M4
+    SUB A5 M4 -> M4 FLAGS
+    IF NC JMP rd_room_no
+    EXTRACT A0 M4 11 21 FLAGS
+    IF Z JMP rd_room_no
+    PASS_M A0 RSP -> A5
+    PASS_L A16 ZERO -> M4
+    SUB A5 M4 -> M4 FLAGS
+    IF NC JMP rd_room_no
+    EXTRACT A0 M4 11 21 FLAGS
+    IF Z JMP rd_room_no
+    PASS_M A0 ONE -> TOS PUSH NATIVE
+rd_room_no:
+    PASS_M A0 ZERO -> TOS PUSH NATIVE
+
+; bitmap, used, tagged offset -> raw live flag. An arena starts on an eight-byte boundary.
+op_live_pair:
+    PASS_L DEEP.2 ZERO -> M5          ; bitmap; check all three operands before writing
+    SUB TOS ONE -> M4
+    EXTRACT A0 M4 0 3 FLAGS
+    IF NZ JMP pair_dead
+    EXTRACT A0 M4 3 29 -> A8
+    SUB A8 NOS FLAGS
+    IF C JMP pair_dead
+    EXTRACT A0 M4 8 24 -> A6
+    SHL A6 M2 -> A6
+    ADD A6 M5 -> A6 LOAD
+    EXTRACT A0 M4 3 5 -> M4
+    SHR A6 M4 -> M4
+    EXTRACT A0 M4 0 1 -> TOS POP2 NATIVE
+pair_dead:
+    PASS_M A0 ZERO -> TOS POP2 NATIVE
+.dispatch 0x4b rd_stack_room
+.dispatch 0x4c op_live_pair

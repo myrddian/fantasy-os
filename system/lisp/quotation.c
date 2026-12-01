@@ -34,9 +34,8 @@ static LispValue copy_splice(LispWorld *world, LispValue list, LispValue tail)
 static void quoted_child(LispWorld *world, LispProcess *process, LispFrame *owner,
                          LispValue form, uint32_t level)
 {
-    LispFrame *child = lisp_push_frame(world, process, FRAME_QUOTE, LISP_FRAME_INLINE);
+    LispFrame *child = lisp_push_form(world, process, FRAME_QUOTE, form, owner->slots[1]);
     if (child != NULL) {
-        lisp_frame_begin(world, child, FRAME_QUOTE, form, owner->slots[1]);
         child->mode = level;
         child->index = owner->index + 1u;
     }

@@ -1,0 +1,114 @@
+--- a/system/lisp/compiler/COMPILER.LSP
++++ b/system/lisp/compiler/COMPILER.LSP
+@@ -127,12 +127,29 @@
+ (defun %cc-primary (s next)
+   (%cc-block s (append (%cc-args) (%cc-bridge 12) (%cc-advance next))))
+ 
++; Only specialize predicates whose result is consumed solely for its truth.
++(defun %cc-test (s form env dst yes no)
++  (let ((branch (%cc-branch s dst yes no)))
++    (if (and (consp form) (or (eq (car form) 'eq) (eq (car form) '<))
++             (null (%cc-local-function env (car form))))
++        (let* ((expr (macroexpand form)) (name (car form)) (args (cdr form)))
++          (if (and (eq expr form) (= (length args) 2))
++              (let* ((first (%cc-slots s 2)) (target (%cc-slot s))
++                     (fallback (%cc-tail-block s 22
++                       (append (%cc-lit target) (%cc-constant s name) (%cc-lit first) (%cc-lit 2)
++                               (%cc-lit dst) (%cc-lit branch))))
++                     (test (%cc-tail-block s (if (eq name 'eq) 26 27)
++                       (append (%cc-constant s name) (%cc-lit first) (%cc-lit yes)
++                               (%cc-lit no) (%cc-lit fallback)))))
++                (%cc-call-arguments s (reverse args) env (+ first 2) test))
++              (%cc-core-expr s expr env dst branch)))
++        (%cc-expr s form env dst branch))))
++
+ (defun %cc-if (s args env dst next)
+   (%cc-arity args 2 3)
+   (let ((slot (%cc-slot s)))
+-    (%cc-expr s (car args) env slot
+-      (%cc-branch s slot (%cc-expr s (nth 1 args) env dst next)
+-                        (%cc-expr s (nth 2 args) env dst next)))))
++    (%cc-test s (car args) env slot (%cc-expr s (nth 1 args) env dst next)
++                                   (%cc-expr s (nth 2 args) env dst next))))
+ 
+ (defun %cc-body (s forms env dst next)
+   (if forms
+@@ -238,7 +255,9 @@
+              (length (%cc-arity clause 1 nil))
+              (yes (if (> length 1) (%cc-body s (cdr clause) env dst next) (%cc-primary s next)))
+              (no (%cc-cond s (cdr clauses) env dst next)))
+-        (%cc-expr s (car clause) env dst (%cc-branch s dst yes no)))
++        (if (cdr clause)
++            (%cc-test s (car clause) env dst yes no)
++            (%cc-expr s (car clause) env dst (%cc-branch s dst yes no))))
+       (%cc-value s nil dst next)))
+ 
+ (defun %cc-and (s args env dst next)
+--- a/system/lisp/module_code.c
++++ b/system/lisp/module_code.c
+@@ -22,6 +22,8 @@
+         return 3;
+     case MODULE_BRIDGE_CALL:
+         return TAIL_PROCESS | 5u;
++    case 26: /* checked predicate and two continuations */
++    case 27:
+     case MODULE_BRIDGE_ARGUMENT_PAIR:
+         return 5;
+     case MODULE_BRIDGE_CALL_NAMED:
+--- a/system/lisp/module_bridge.c
++++ b/system/lisp/module_bridge.c
+@@ -125,6 +125,43 @@
+         }
+     }
+     return store_next(world, frame, destination + 1u, right, resume);
++}
++
++/* Tests run after both argument expressions have completed. The fallback
++ * entry performs an ordinary call using those same rooted arguments. */
++static uint32_t predicate_next(LispWorld *world, LispFrame *frame, LispValue name,
++                               uint32_t first, uint32_t yes, uint32_t no, uint32_t fallback, bool less)
++{
++    const LispValue *symbol = lisp_object(world, name, LISP_SYMBOL);
++    if (first >= frame->slot_count || frame->slot_count - first < 2u) {
++        lisp_error(world, "program-error: invalid predicate arguments");
++        return LISP_ERROR;
++    }
++    if (symbol == NULL || symbol[LISP_SYM_FUNCTION] != LISP_UNBOUND ||
++        !lisp_named(world, name, less ? "<" : "EQ")) {
++        return lisp_native_next(world, frame, fallback);
++    }
++    LispValue left = frame->slots[first];
++    LispValue right = frame->slots[first + 1u];
++    if (less && ((left | right) & 3u) != 0) {
++        return lisp_native_next(world, frame, fallback);
++    }
++    bool truth = less ? (int32_t)left < (int32_t)right : left == right;
++    frame->values = LISP_UNBOUND;
++    frame->values_slot = LISP_NO_SLOT;
++    return lisp_native_next(world, frame, truth ? yes : no);
++}
++
++static uint32_t branch_eq(LispWorld *world, LispFrame *frame, LispValue name, uint32_t first,
++                          uint32_t yes, uint32_t no, uint32_t fallback)
++{
++    return predicate_next(world, frame, name, first, yes, no, fallback, false);
++}
++
++static uint32_t branch_lt(LispWorld *world, LispFrame *frame, LispValue name, uint32_t first,
++                          uint32_t yes, uint32_t no, uint32_t fallback)
++{
++    return predicate_next(world, frame, name, first, yes, no, fallback, true);
+ }
+ 
+ uint32_t module_bridge(uint32_t ordinal)
+@@ -176,6 +213,10 @@
+         return (uint32_t)copy_lexical_next;
+     case MODULE_BRIDGE_CALL_NAMED:
+         return (uint32_t)call_named;
++    case 26:
++        return (uint32_t)branch_eq;
++    case 27:
++        return (uint32_t)branch_lt;
+     case MODULE_BRIDGE_ARGUMENT_PAIR:
+         return (uint32_t)prepare_argument_pair;
+     default:

@@ -125,10 +125,15 @@ bool lisp_reserve(LispWorld *world, uint32_t pairs, uint32_t words)
     return true;
 }
 
+bool lisp_pair_available(const LispWorld *world)
+{
+    return world->heap->free_pairs > EMERGENCY_PAIRS;
+}
+
 LispValue lisp_cons(LispWorld *world, LispValue car, LispValue cdr)
 {
     LispHeap *heap = world->heap;
-    if (heap->free_pairs <= EMERGENCY_PAIRS) {
+    if (!lisp_pair_available(world)) {
         lisp_gc_start(world);
         return lisp_error(world, "storage-condition: pair arena needs collection");
     }
@@ -150,12 +155,17 @@ LispValue lisp_cons(LispWorld *world, LispValue car, LispValue cdr)
 
 LispValue *lisp_pair(LispWorld *world, LispValue value)
 {
-    if ((value & 7u) != 1u || value < world->pair_base ||
-        value - world->pair_base >= world->pairs_used * 8u) {
+    if (world->pairs_used == 0 || value < world->pair_base) {
         return NULL;
     }
-    uint32_t slot = (value - world->pair_base) / 8u;
-    return lisp_bitmap_has(world->heap->pairs.live, slot) ? LISP_ARENA_ADDRESS(value - 1u) : NULL;
+    uint32_t offset = value - world->pair_base;
+#ifdef LISP_HOST_COMPILER
+    bool live = (offset & 7u) == 1u && offset / 8u < world->pairs_used &&
+                lisp_bitmap_has(world->heap->pairs.live, offset / 8u);
+#else
+    bool live = __builtin_livepair(world->heap->pairs.live, world->pairs_used, offset) != 0;
+#endif
+    return live ? LISP_ARENA_ADDRESS(value - 1u) : NULL;
 }
 
 bool lisp_take(LispWorld *world, LispValue *list, LispValue *value)
@@ -172,23 +182,23 @@ bool lisp_take(LispWorld *world, LispValue *list, LispValue *value)
 bool lisp_list_length(LispWorld *world, LispValue list, uint32_t *length)
 {
     uint32_t count = 0;
-    LispValue fast = list;
+    /* At each power of two, advance the cycle checkpoint. Each cdr is read once. */
+    LispValue checkpoint = list;
+    uint32_t span = 1, distance = 0;
     while (list != LISP_NIL) {
         const LispValue *pair = lisp_pair(world, list);
         if (pair == NULL) {
             return false;
         }
-        count++;
         list = pair[1];
-        for (uint32_t step = 0; step < 2u && fast != LISP_NIL; step++) {
-            pair = lisp_pair(world, fast);
-            if (pair == NULL) {
-                return false;
-            }
-            fast = pair[1];
-        }
-        if (list != LISP_NIL && fast == list) {
+        count++;
+        if (list == checkpoint) {
             return false;
+        }
+        if (++distance == span) {
+            checkpoint = list;
+            span *= 2u;
+            distance = 0;
         }
     }
     *length = count;

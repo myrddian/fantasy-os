@@ -68,6 +68,32 @@ form 'USE-VALUE (8)'
 form '(dotimes (i 2) (error "boom ~d" i))'
 form 'ABORT'
 form '(dotimes (i 10) (when (= i 3) (return i)))' 50000000 50000000
+# Exercise the interpreter's staged operands through the ordinary native REPL.
+form '(multiple-value-list (+ (values 7 99) (values 4 5)))'
+form '(list (+) (+ 1) (+ 1 2 3) (+ 1 2 3 4))'
+form '(car (cons (list 17) (progn (%yield) nil)))'
+form '(defvar *v* (make-byte-vector 1))'
+form '(byte-ref *v* 0)'
+form '(defvar *old* (function byte-ref))'
+form "(defun swap () (eval '(defun byte-ref (a b) (list a b))))" 50000000 50000000
+form '(byte-ref (setq *k* (1+ *k*)) (progn (swap) *k*))' 50000000 50000000
+form '(funcall *old* *v* 0)'
+# A yielding RHS mutates the source name. The original binding still receives its primary value.
+form "(defvar *src* '(setq *k* (progn (%yield) (rplaca (cdr *src*) :bad) (values 19 20))))"
+form '(multiple-value-list (eval *src*))'
+form '*k*'
+form '(setq)'
+form '(let ((x 1) (y 2)) (setq x y y (+ x 3)) (list x y))'
+form '(setq *k* (setq *k* 77) :bad 2)'
+form 'ABORT'
+form '(setq *k* (setq *k* 77) . 3)'
+form 'ABORT'
+form '(setq :bad (setq *k* 77))'
+form 'ABORT'
+form "(defvar *loop* (list 'setq '*k* 77))"
+form '(progn (rplacd (cdr (cdr *loop*)) (cdr *loop*)) (eval *loop*))'
+form 'ABORT'
+form '*k*'
 form ':quit'
 finish
 
@@ -98,5 +124,21 @@ expect_lines 21 'LISP> (dotimes (i 2) (error "boom ~d" i))' 'DEBUG>' 'Error: boo
     'Logical frames:' '  #0 SIGNAL' '  #1 EVAL' 'Restarts: ABORT'
 expect_lines 22 'DEBUG> ABORT' 'LISP>'
 expect_lines 23 'LISP> (dotimes (i 10) (when (= i 3) (return i)))' 'LISP>' '3'
-expect_lines 24 'LISP> :quit' '/>' 'exit 0'
+expect_lines 24 'LISP> (multiple-value-list (+ (values 7 99) (values 4 5)))' 'LISP>' '(11)'
+expect_lines 25 'LISP> (list (+) (+ 1) (+ 1 2 3) (+ 1 2 3 4))' 'LISP>' '(0 1 6 10)'
+expect_lines 26 'LISP> (car (cons (list 17) (progn (%yield) nil)))' 'LISP>' '(17)'
+expect_lines 28 'LISP> (byte-ref *v* 0)' 'LISP>' '0'
+expect_lines 31 'LISP> (byte-ref (setq *k* (1+ *k*)) (progn (swap) *k*))' 'LISP>' '(101 101)'
+expect_lines 32 'LISP> (funcall *old* *v* 0)' 'LISP>' '0'
+expect_lines 34 'LISP> (multiple-value-list (eval *src*))' 'LISP>' '(19)'
+expect_lines 35 'LISP> *k*' 'LISP>' '19'
+expect_lines 36 'LISP> (setq)' 'LISP>' 'NIL'
+expect_lines 37 'LISP> (let ((x 1) (y 2)) (setq x y y (+ x 3)) (list x y))' 'LISP>' '(2 5)'
+expect 38 'LISP> (setq *k* (setq *k* 77) :bad 2)' '.[0] == "Error: program-error: malformed SETQ"'
+expect 40 'LISP> (setq *k* (setq *k* 77) . 3)' '.[0] == "Error: program-error: malformed SETQ"'
+expect 42 'LISP> (setq :bad (setq *k* 77))' '.[0] == "Error: program-error: malformed SETQ"'
+expect 45 'LISP> (progn (rplacd (cdr (cdr *loop*)) (cdr *loop*)) (eval *loop*))' \
+    '.[0] == "Error: program-error: malformed SETQ"'
+expect_lines 47 'LISP> *k*' 'LISP>' '19'
+expect_lines 48 'LISP> :quit' '/>' 'exit 0'
 echo 'Lisp REPL loops: interpreted DOTIMES and DOLIST match the compiled results'

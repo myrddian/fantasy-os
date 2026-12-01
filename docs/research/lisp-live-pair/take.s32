@@ -1,0 +1,51 @@
+; Experiment on v6. Entry stack is world, list-pointer, output-pointer.
+; The image builder replaces the selector and the two lisp_store relocations.
+.version 6
+    PICK 2
+    LOAD                       ; world->pair_base
+    PICK 3
+    LIT 4
+    ADD
+    LOAD                       ; world->pairs_used
+    PICK 4
+    LIT 16
+    ADD
+    LOAD                       ; world->heap
+    LIT 24
+    ADD
+    LOAD                       ; heap->pairs.live
+    PICK 4
+    LOAD                       ; *list
+    RDCTX 18                   ; marker for experimental selector 20
+    JZ miss
+
+    ; The first barrier store can change the source cdr if output aliases it.
+    PICK 3
+    LOAD
+    LIT 3
+    ADD                        ; tagged pair + 3 is the address of the cdr
+    PICK 3
+    EQ
+    JZ separate
+    DROP
+    DUP
+separate:
+    PICK 4
+    PICK 3
+    PICK 3
+    CALL.long store            ; lisp_store(world, output, car)
+    PUT 2
+    DROP
+    CALL.long store            ; lisp_store(world, list, cdr)
+    LIT 1
+    RET
+miss:
+    DROP
+    DROP
+    DROP
+    DROP
+    DROP
+    LIT 0
+    RET
+store:                         ; relocation placeholder
+    HALT

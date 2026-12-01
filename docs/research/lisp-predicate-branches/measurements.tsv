@@ -1,0 +1,427 @@
+image	workload	actions	guest_clocks
+baseline	loop-0	1	7728000
+baseline	loop-1	1	7484000
+baseline	loop-2	1	8772000
+baseline	loop-3	1	8860000
+baseline	loop-4	1	7224000
+baseline	loop-5	1	5748000
+baseline	loop-6	1	6204000
+baseline	loop-7	1	8832000
+baseline	loop-8	1	8892000
+baseline	loop-9	1	6960000
+baseline	loop-10	1	5752000
+baseline	loop-11	1	6248000
+baseline	loop-12	1	8816000
+baseline	loop-13	1	8868000
+baseline	loop-14	1	6972000
+baseline	loop-15	1	5748000
+baseline	loop-16	1	6288000
+baseline	loop-17	1	8804000
+baseline	loop-18	1	8912000
+baseline	loop-19	1	6896000
+baseline	loop-20	1	5748000
+baseline	loop-21	1	6328000
+baseline	loop-22	1	8796000
+baseline	loop-23	1	8840000
+baseline	loop-24	1	6876000
+baseline	loop-25	1	5748000
+baseline	loop-26	1	6364000
+baseline	loop-27	1	8788000
+baseline	loop-28	1	9096000
+baseline	loop-29	1	6628000
+baseline	loop-30	1	5752000
+baseline	loop-31	1	6408000
+baseline	loop-32	1	8784000
+baseline	loop-33	1	9124000
+baseline	loop-34	1	6544000
+baseline	loop-35	1	5748000
+baseline	loop-36	1	6448000
+baseline	loop-37	1	8776000
+baseline	loop-38	1	9164000
+baseline	loop-39	1	6444000
+baseline	loop-40	1	5752000
+baseline	loop-41	1	6488000
+baseline	loop-42	1	8768000
+baseline	loop-43	1	9300000
+baseline	loop-44	1	6272000
+baseline	loop-45	1	5748000
+baseline	loop-46	1	6528000
+baseline	loop-47	1	8768000
+baseline	loop-48	1	9484000
+baseline	loop-49	1	6124000
+baseline	loop-50	1	5748000
+baseline	loop-51	1	6568000
+baseline	loop-52	1	8760000
+baseline	loop-53	1	9652000
+baseline	loop-54	1	6076000
+baseline	loop-55	1	5748000
+baseline	loop-56	1	6608000
+baseline	loop-57	1	8760000
+baseline	loop-58	1	9680000
+baseline	loop-59	1	6056000
+baseline	launch	1	175232000
+baseline	first insert	1	6560000
+baseline	inserts 1-12	12	64288000
+baseline	Ctrl-B	12	30960000
+baseline	inserts 13-24	12	63984000
+baseline	inserts 25-36	12	64096000
+baseline	inserts 37-48	12	65136000
+baseline	inserts 49-60	12	64080000
+baseline	12 queued letters	1	15040000
+baseline	Ctrl-N	1	4400000
+specialized	loop-0	1	6356000
+specialized	loop-1	1	6108000
+specialized	loop-2	1	6060000
+specialized	loop-3	1	7048000
+specialized	loop-4	1	7264000
+specialized	loop-5	1	6372000
+specialized	loop-6	1	4632000
+specialized	loop-7	1	4632000
+specialized	loop-8	1	4632000
+specialized	loop-9	1	4632000
+specialized	loop-10	1	6060000
+specialized	loop-11	1	7104000
+specialized	loop-12	1	7272000
+specialized	loop-13	1	5896000
+specialized	loop-14	1	4632000
+specialized	loop-15	1	4632000
+specialized	loop-16	1	4632000
+specialized	loop-17	1	4632000
+specialized	loop-18	1	6448000
+specialized	loop-19	1	7092000
+specialized	loop-20	1	8040000
+specialized	loop-21	1	4932000
+specialized	loop-22	1	4632000
+specialized	loop-23	1	4632000
+specialized	loop-24	1	4632000
+specialized	loop-25	1	4632000
+specialized	loop-26	1	6840000
+specialized	loop-27	1	7072000
+specialized	loop-28	1	7776000
+specialized	loop-29	1	4828000
+specialized	loop-30	1	4632000
+specialized	loop-31	1	4632000
+specialized	loop-32	1	4632000
+specialized	loop-33	1	4632000
+specialized	loop-34	1	7228000
+specialized	loop-35	1	7060000
+specialized	loop-36	1	7476000
+specialized	loop-37	1	4732000
+specialized	loop-38	1	4632000
+specialized	loop-39	1	4632000
+specialized	loop-40	1	4632000
+specialized	loop-41	1	4800000
+specialized	loop-42	1	7304000
+specialized	loop-43	1	7188000
+specialized	loop-44	1	7056000
+specialized	loop-45	1	4636000
+specialized	loop-46	1	4632000
+specialized	loop-47	1	4632000
+specialized	loop-48	1	4632000
+specialized	loop-49	1	5200000
+specialized	loop-50	1	7204000
+specialized	loop-51	1	7220000
+specialized	loop-52	1	6768000
+specialized	loop-53	1	4632000
+specialized	loop-54	1	4632000
+specialized	loop-55	1	4632000
+specialized	loop-56	1	4632000
+specialized	loop-57	1	5604000
+specialized	loop-58	1	7132000
+specialized	loop-59	1	7264000
+specialized	launch	1	176576000
+specialized	first insert	1	6576000
+specialized	inserts 1-12	12	63664000
+specialized	Ctrl-B	12	30960000
+specialized	inserts 13-24	12	63488000
+specialized	inserts 25-36	12	64624000
+specialized	inserts 37-48	12	63536000
+specialized	inserts 49-60	12	64032000
+specialized	12 queued letters	1	14928000
+specialized	Ctrl-N	1	4400000
+slots-baseline	loop-0	1	4128000
+slots-baseline	loop-1	1	3932000
+slots-baseline	loop-2	1	3336000
+slots-baseline	loop-3	1	2684000
+slots-baseline	loop-4	1	2752000
+slots-baseline	loop-5	1	2752000
+slots-baseline	loop-6	1	2752000
+slots-baseline	loop-7	1	2752000
+slots-baseline	loop-8	1	2752000
+slots-baseline	loop-9	1	2752000
+slots-baseline	loop-10	1	2756000
+slots-baseline	loop-11	1	2756000
+slots-baseline	loop-12	1	2756000
+slots-baseline	loop-13	1	2756000
+slots-baseline	loop-14	1	2756000
+slots-baseline	loop-15	1	2756000
+slots-baseline	loop-16	1	2756000
+slots-baseline	loop-17	1	2756000
+slots-baseline	loop-18	1	2756000
+slots-baseline	loop-19	1	2756000
+slots-baseline	loop-20	1	2756000
+slots-baseline	loop-21	1	2756000
+slots-baseline	loop-22	1	2756000
+slots-baseline	loop-23	1	2756000
+slots-baseline	loop-24	1	2756000
+slots-baseline	loop-25	1	2756000
+slots-baseline	loop-26	1	2756000
+slots-baseline	loop-27	1	2756000
+slots-baseline	loop-28	1	2756000
+slots-baseline	loop-29	1	2756000
+slots-baseline	loop-30	1	2756000
+slots-baseline	loop-31	1	2756000
+slots-baseline	loop-32	1	2756000
+slots-baseline	loop-33	1	2756000
+slots-baseline	loop-34	1	2756000
+slots-baseline	loop-35	1	2756000
+slots-baseline	loop-36	1	2756000
+slots-baseline	loop-37	1	2756000
+slots-baseline	loop-38	1	2756000
+slots-baseline	loop-39	1	2756000
+slots-baseline	loop-40	1	2756000
+slots-baseline	loop-41	1	2756000
+slots-baseline	loop-42	1	2756000
+slots-baseline	loop-43	1	2756000
+slots-baseline	loop-44	1	2756000
+slots-baseline	loop-45	1	2756000
+slots-baseline	loop-46	1	2756000
+slots-baseline	loop-47	1	2756000
+slots-baseline	loop-48	1	2756000
+slots-baseline	loop-49	1	2756000
+slots-baseline	loop-50	1	2756000
+slots-baseline	loop-51	1	2756000
+slots-baseline	loop-52	1	2756000
+slots-baseline	loop-53	1	2756000
+slots-baseline	loop-54	1	2756000
+slots-baseline	loop-55	1	2756000
+slots-baseline	loop-56	1	2756000
+slots-baseline	loop-57	1	2756000
+slots-baseline	loop-58	1	2756000
+slots-baseline	loop-59	1	2756000
+slots-baseline	launch	1	170064000
+slots-baseline	first insert	1	5552000
+slots-baseline	inserts 1-12	12	52800000
+slots-baseline	Ctrl-B	12	27008000
+slots-baseline	inserts 13-24	12	51824000
+slots-baseline	inserts 25-36	12	53088000
+slots-baseline	inserts 37-48	12	52032000
+slots-baseline	inserts 49-60	12	52320000
+slots-baseline	12 queued letters	1	13024000
+slots-baseline	Ctrl-N	1	3840000
+slots-specialized	loop-0	1	4516000
+slots-specialized	loop-1	1	3708000
+slots-specialized	loop-2	1	3696000
+slots-specialized	loop-3	1	3328000
+slots-specialized	loop-4	1	2648000
+slots-specialized	loop-5	1	2648000
+slots-specialized	loop-6	1	2648000
+slots-specialized	loop-7	1	2648000
+slots-specialized	loop-8	1	2648000
+slots-specialized	loop-9	1	2648000
+slots-specialized	loop-10	1	2652000
+slots-specialized	loop-11	1	2652000
+slots-specialized	loop-12	1	2652000
+slots-specialized	loop-13	1	2652000
+slots-specialized	loop-14	1	2652000
+slots-specialized	loop-15	1	2652000
+slots-specialized	loop-16	1	2652000
+slots-specialized	loop-17	1	2652000
+slots-specialized	loop-18	1	2652000
+slots-specialized	loop-19	1	2652000
+slots-specialized	loop-20	1	2652000
+slots-specialized	loop-21	1	2652000
+slots-specialized	loop-22	1	2652000
+slots-specialized	loop-23	1	2652000
+slots-specialized	loop-24	1	2652000
+slots-specialized	loop-25	1	2652000
+slots-specialized	loop-26	1	2652000
+slots-specialized	loop-27	1	2652000
+slots-specialized	loop-28	1	2656000
+slots-specialized	loop-29	1	2652000
+slots-specialized	loop-30	1	2652000
+slots-specialized	loop-31	1	2652000
+slots-specialized	loop-32	1	2652000
+slots-specialized	loop-33	1	2652000
+slots-specialized	loop-34	1	2652000
+slots-specialized	loop-35	1	2652000
+slots-specialized	loop-36	1	2652000
+slots-specialized	loop-37	1	2652000
+slots-specialized	loop-38	1	2652000
+slots-specialized	loop-39	1	2652000
+slots-specialized	loop-40	1	2652000
+slots-specialized	loop-41	1	2652000
+slots-specialized	loop-42	1	2652000
+slots-specialized	loop-43	1	2652000
+slots-specialized	loop-44	1	2652000
+slots-specialized	loop-45	1	2652000
+slots-specialized	loop-46	1	2652000
+slots-specialized	loop-47	1	2652000
+slots-specialized	loop-48	1	2652000
+slots-specialized	loop-49	1	2652000
+slots-specialized	loop-50	1	2652000
+slots-specialized	loop-51	1	2652000
+slots-specialized	loop-52	1	2652000
+slots-specialized	loop-53	1	2652000
+slots-specialized	loop-54	1	2652000
+slots-specialized	loop-55	1	2652000
+slots-specialized	loop-56	1	2652000
+slots-specialized	loop-57	1	2652000
+slots-specialized	loop-58	1	2652000
+slots-specialized	loop-59	1	2652000
+slots-specialized	launch	1	171920000
+slots-specialized	first insert	1	5616000
+slots-specialized	inserts 1-12	12	52160000
+slots-specialized	Ctrl-B	12	27072000
+slots-specialized	inserts 13-24	12	52272000
+slots-specialized	inserts 25-36	12	52384000
+slots-specialized	inserts 37-48	12	52400000
+slots-specialized	inserts 49-60	12	51696000
+slots-specialized	12 queued letters	1	13056000
+slots-specialized	Ctrl-N	1	3904000
+cached-baseline	loop-0	1	4124000
+cached-baseline	loop-1	1	3928000
+cached-baseline	loop-2	1	3332000
+cached-baseline	loop-3	1	2680000
+cached-baseline	loop-4	1	2748000
+cached-baseline	loop-5	1	2748000
+cached-baseline	loop-6	1	2748000
+cached-baseline	loop-7	1	2748000
+cached-baseline	loop-8	1	2748000
+cached-baseline	loop-9	1	2748000
+cached-baseline	loop-10	1	2756000
+cached-baseline	loop-11	1	2752000
+cached-baseline	loop-12	1	2752000
+cached-baseline	loop-13	1	2756000
+cached-baseline	loop-14	1	2756000
+cached-baseline	loop-15	1	2752000
+cached-baseline	loop-16	1	2756000
+cached-baseline	loop-17	1	2752000
+cached-baseline	loop-18	1	2752000
+cached-baseline	loop-19	1	2756000
+cached-baseline	loop-20	1	2752000
+cached-baseline	loop-21	1	2752000
+cached-baseline	loop-22	1	2756000
+cached-baseline	loop-23	1	2752000
+cached-baseline	loop-24	1	2752000
+cached-baseline	loop-25	1	2752000
+cached-baseline	loop-26	1	2752000
+cached-baseline	loop-27	1	2752000
+cached-baseline	loop-28	1	2756000
+cached-baseline	loop-29	1	2752000
+cached-baseline	loop-30	1	2752000
+cached-baseline	loop-31	1	2752000
+cached-baseline	loop-32	1	2752000
+cached-baseline	loop-33	1	2752000
+cached-baseline	loop-34	1	2756000
+cached-baseline	loop-35	1	2752000
+cached-baseline	loop-36	1	2752000
+cached-baseline	loop-37	1	2752000
+cached-baseline	loop-38	1	2752000
+cached-baseline	loop-39	1	2752000
+cached-baseline	loop-40	1	2752000
+cached-baseline	loop-41	1	2752000
+cached-baseline	loop-42	1	2752000
+cached-baseline	loop-43	1	2752000
+cached-baseline	loop-44	1	2752000
+cached-baseline	loop-45	1	2752000
+cached-baseline	loop-46	1	2756000
+cached-baseline	loop-47	1	2752000
+cached-baseline	loop-48	1	2752000
+cached-baseline	loop-49	1	2752000
+cached-baseline	loop-50	1	2752000
+cached-baseline	loop-51	1	2752000
+cached-baseline	loop-52	1	2752000
+cached-baseline	loop-53	1	2752000
+cached-baseline	loop-54	1	2752000
+cached-baseline	loop-55	1	2752000
+cached-baseline	loop-56	1	2752000
+cached-baseline	loop-57	1	2752000
+cached-baseline	loop-58	1	2752000
+cached-baseline	loop-59	1	2752000
+cached-baseline	launch	1	169680000
+cached-baseline	first insert	1	5632000
+cached-baseline	inserts 1-12	12	53024000
+cached-baseline	Ctrl-B	12	27024000
+cached-baseline	inserts 13-24	12	51840000
+cached-baseline	inserts 25-36	12	53088000
+cached-baseline	inserts 37-48	12	52176000
+cached-baseline	inserts 49-60	12	52320000
+cached-baseline	12 queued letters	1	13120000
+cached-baseline	Ctrl-N	1	3904000
+cached-specialized	loop-0	1	4260000
+cached-specialized	loop-1	1	3560000
+cached-specialized	loop-2	1	3544000
+cached-specialized	loop-3	1	3184000
+cached-specialized	loop-4	1	2500000
+cached-specialized	loop-5	1	2500000
+cached-specialized	loop-6	1	2500000
+cached-specialized	loop-7	1	2500000
+cached-specialized	loop-8	1	2500000
+cached-specialized	loop-9	1	2500000
+cached-specialized	loop-10	1	2504000
+cached-specialized	loop-11	1	2508000
+cached-specialized	loop-12	1	2504000
+cached-specialized	loop-13	1	2504000
+cached-specialized	loop-14	1	2504000
+cached-specialized	loop-15	1	2508000
+cached-specialized	loop-16	1	2504000
+cached-specialized	loop-17	1	2504000
+cached-specialized	loop-18	1	2504000
+cached-specialized	loop-19	1	2508000
+cached-specialized	loop-20	1	2504000
+cached-specialized	loop-21	1	2504000
+cached-specialized	loop-22	1	2504000
+cached-specialized	loop-23	1	2504000
+cached-specialized	loop-24	1	2504000
+cached-specialized	loop-25	1	2504000
+cached-specialized	loop-26	1	2504000
+cached-specialized	loop-27	1	2504000
+cached-specialized	loop-28	1	2504000
+cached-specialized	loop-29	1	2504000
+cached-specialized	loop-30	1	2504000
+cached-specialized	loop-31	1	2504000
+cached-specialized	loop-32	1	2504000
+cached-specialized	loop-33	1	2504000
+cached-specialized	loop-34	1	2504000
+cached-specialized	loop-35	1	2504000
+cached-specialized	loop-36	1	2504000
+cached-specialized	loop-37	1	2508000
+cached-specialized	loop-38	1	2504000
+cached-specialized	loop-39	1	2504000
+cached-specialized	loop-40	1	2504000
+cached-specialized	loop-41	1	2504000
+cached-specialized	loop-42	1	2504000
+cached-specialized	loop-43	1	2504000
+cached-specialized	loop-44	1	2504000
+cached-specialized	loop-45	1	2504000
+cached-specialized	loop-46	1	2504000
+cached-specialized	loop-47	1	2508000
+cached-specialized	loop-48	1	2504000
+cached-specialized	loop-49	1	2504000
+cached-specialized	loop-50	1	2504000
+cached-specialized	loop-51	1	2504000
+cached-specialized	loop-52	1	2504000
+cached-specialized	loop-53	1	2504000
+cached-specialized	loop-54	1	2504000
+cached-specialized	loop-55	1	2504000
+cached-specialized	loop-56	1	2508000
+cached-specialized	loop-57	1	2504000
+cached-specialized	loop-58	1	2504000
+cached-specialized	loop-59	1	2504000
+cached-specialized	launch	1	171472000
+cached-specialized	first insert	1	5584000
+cached-specialized	inserts 1-12	12	52288000
+cached-specialized	Ctrl-B	12	27072000
+cached-specialized	inserts 13-24	12	52288000
+cached-specialized	inserts 25-36	12	52528000
+cached-specialized	inserts 37-48	12	52416000
+cached-specialized	inserts 49-60	12	51680000
+cached-specialized	12 queued letters	1	13024000
+cached-specialized	Ctrl-N	1	3872000
+maze-control	training	1	234737330
+maze-control	starter	12	40820988
+maze-control	evolved	12	55464878
+maze-specialized	training	1	234268718
+maze-specialized	starter	12	40596852
+maze-specialized	evolved	12	54984761

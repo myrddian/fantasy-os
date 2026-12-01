@@ -1,0 +1,30 @@
+--- a/system/lisp/compiler/CONTROL.LSP
++++ b/system/lisp/compiler/CONTROL.LSP
+@@ -185,9 +185,11 @@
+          (step (%cc-expr s (list '1+ index-name) internal index head))
+          (body (%cc-body s forms scope (%cc-slot s) step)))
+     (let* ((branch (%cc-branch s test body result))
+-           (check (%cc-expr s (list '< index-name limit-name) internal test branch))
+-           (entry (%cc-loop-write s symbol binding index check)))
+-      (%cc-set-block s head (%cc-advance entry))
++           (check (%cc-expr s (list '< index-name limit-name) internal test branch)))
++      (%cc-set-block s head
++        (append (%cc-args)
++                (if (< binding 0) (%cc-constant s symbol) (%cc-lit binding))
++                (%cc-lit index) (%cc-bridge (if (< binding 0) 14 10)) (%cc-advance check)))
+       (%cc-expr s (nth 1 spec) env limit
+         (%cc-loop-binding s symbol slot 0 saved (%cc-value s 0 index head))))))
+ 
+--- a/system/lisp/compiler/COMPILER.LSP
++++ b/system/lisp/compiler/COMPILER.LSP
+@@ -83,7 +83,9 @@
+ (defun %cc-write-local (s slot temp dst next)
+   (%cc-block s
+     (append (%cc-args) (%cc-lit slot) (%cc-lit temp) (%cc-bridge 10)
+-            (%cc-advance (%cc-copy s temp dst next)))))
++            (if (= temp dst)
++                (%cc-advance next)
++                (%cc-store dst (append (%cc-args) (%cc-lit temp) (%cc-bridge 0)) next)))))
+ 
+ (defun %cc-variable (s name env dst next)
+   (let ((slot (%cc-local env name)))

@@ -6,7 +6,8 @@
 /* The cost model (docs/superpowers/specs/2026-11-30-compiler-ssa-design.md, step 4): a constant
  * is re-made at each use, an expression-shaped value stays a temporary, a value used again sits
  * in a stack slot, and only one whose slot would push the stack well past the 64-entry buffer,
- * itself or under the calls it is live across, goes to the frame. */
+ * itself or under the calls it is live across, goes to the frame, or is re-made when it is the
+ * address of a frame word. */
 
 /* The function's own words that fill the buffer above the callers' expected words. */
 #define FULL (VALUE_STACK_ENTRIES - VALUE_SSA_ENTRY_DEPTH)
@@ -72,8 +73,8 @@ static void constants(void)
     CHECK(lift(&f, &im, 0, 1) == SSA_OK);
     for (i = 0; i < 2; i++) {
         CHECK(f.ops[f.blocks[0].ops[i]].code == OP_LIT);
-        CHECK(ssa_cost_choose(&f, f.blocks[0].ops[i], 0, 0, 0, 0) == SSA_HOME_REMAKE);
-        CHECK(ssa_cost_choose(&f, f.blocks[0].ops[i], 63, 63, 0, 0) == SSA_HOME_REMAKE);
+        CHECK(ssa_cost_choose(&f, f.blocks[0].ops[i], 0, 0, 0, 0, 0) == SSA_HOME_REMAKE);
+        CHECK(ssa_cost_choose(&f, f.blocks[0].ops[i], 63, 63, 0, 0, 0) == SSA_HOME_REMAKE);
     }
     ssa_func_free(&f);
     image_free(&im);
@@ -96,7 +97,7 @@ static void expression(void)
     emit_op(&im, OP_RET);
     CHECK(lift(&f, &im, 0, 1) == SSA_OK);
     load = find_in(&f, 0, OP_LOAD);
-    CHECK(load >= 0 && ssa_cost_choose(&f, load, 0, 0, 0, 0) == SSA_HOME_TEMP);
+    CHECK(load >= 0 && ssa_cost_choose(&f, load, 0, 0, 0, 0, 0) == SSA_HOME_TEMP);
     ssa_func_free(&f);
     image_free(&im);
 }
@@ -122,12 +123,12 @@ static void twice(void)
     CHECK(lift(&f, &im, 0, 1) == SSA_OK);
     load = find_in(&f, 0, OP_LOAD);
     CHECK(load >= 0 && f.live->uses[load] == 2);
-    CHECK(ssa_cost_choose(&f, load, 0, 0, 0, 0) == SSA_HOME_SLOT);
-    CHECK(ssa_cost_choose(&f, load, 10, 10, 0, 0) == SSA_HOME_SLOT);
-    CHECK(ssa_cost_choose(&f, load, 20, 20, 0, 0) == SSA_HOME_SLOT);
-    CHECK(ssa_cost_choose(&f, load, 62, 62, 0, 0) == SSA_HOME_SLOT);
-    CHECK(ssa_cost_choose(&f, load, 63, 63, 0, 0) == SSA_HOME_FRAME);
-    CHECK(ssa_cost_choose(&f, load, 63, 0, 0, 0) == SSA_HOME_FRAME);
+    CHECK(ssa_cost_choose(&f, load, 0, 0, 0, 0, 0) == SSA_HOME_SLOT);
+    CHECK(ssa_cost_choose(&f, load, 10, 10, 0, 0, 0) == SSA_HOME_SLOT);
+    CHECK(ssa_cost_choose(&f, load, 20, 20, 0, 0, 0) == SSA_HOME_SLOT);
+    CHECK(ssa_cost_choose(&f, load, 62, 62, 0, 0, 0) == SSA_HOME_SLOT);
+    CHECK(ssa_cost_choose(&f, load, 63, 63, 0, 0, 0) == SSA_HOME_FRAME);
+    CHECK(ssa_cost_choose(&f, load, 63, 0, 0, 0, 0) == SSA_HOME_FRAME);
     ssa_func_free(&f);
     image_free(&im);
 }
@@ -138,7 +139,9 @@ static void twice(void)
  * the frame, unless no PICK reaches it. The argument n is used once, by the loop's JZ, and held
  * across the loop: past the buffer there, its spills at the loop's weight outweigh the frame, and
  * so do the spills of a deep callee in the loop, 6 clocks at weight 8 a call. The
- * reach of its PICK decides only near or far; the stack's total depth decides the spills. */
+ * reach of its PICK decides only near or far; the stack's total depth decides the spills. The
+ * function has no frame of its own, so a frame word would also cost ENTER and LEAVE, 22 clocks,
+ * which keeps n in its slot against a charge of 30. */
 static void loop_uses(void)
 {
     Image im;
@@ -170,18 +173,52 @@ static void loop_uses(void)
     CHECK(f.nblocks == 3 && f.blocks[1].loop_depth == 1);
     load = find_in(&f, 1, OP_LOAD);
     CHECK(load >= 0 && f.live->uses[load] == 3 && f.live->weight[load] == 24);
-    CHECK(ssa_cost_choose(&f, load, 2, 2, 1, 0) == SSA_HOME_SLOT);
-    CHECK(ssa_cost_choose(&f, load, 40, 40, 1, 0) == SSA_HOME_SLOT);
-    CHECK(ssa_cost_choose(&f, load, 63, 63, 1, 0) == SSA_HOME_FRAME);
+    CHECK(ssa_cost_choose(&f, load, 2, 2, 1, 0, 0) == SSA_HOME_SLOT);
+    CHECK(ssa_cost_choose(&f, load, 40, 40, 1, 0, 0) == SSA_HOME_SLOT);
+    CHECK(ssa_cost_choose(&f, load, 63, 63, 1, 0, 0) == SSA_HOME_FRAME);
     n = f.blocks[0].params[0];
     CHECK(f.live->uses[n] == 1 && f.live->weight[n] == 8 && !f.live->temp[n]);
-    CHECK(ssa_cost_choose(&f, n, 10, FULL - 2, 1, 0) == SSA_HOME_SLOT);
-    CHECK(ssa_cost_choose(&f, n, 20, FULL, 0, 0) == SSA_HOME_SLOT);
-    CHECK(ssa_cost_choose(&f, n, 20, FULL, 1, 0) == SSA_HOME_FRAME);
-    CHECK(ssa_cost_choose(&f, n, 2, FULL, 1, 0) == SSA_HOME_FRAME);
-    CHECK(ssa_cost_choose(&f, n, 40, 2, 1, 0) == SSA_HOME_SLOT);
-    CHECK(ssa_cost_choose(&f, n, 2, 2, 1, 6 * 8) == SSA_HOME_FRAME);
-    CHECK(ssa_cost_choose(&f, n, 2, 2, 1, 6) == SSA_HOME_SLOT);
+    CHECK(ssa_cost_choose(&f, n, 10, FULL - 2, 1, 0, 0) == SSA_HOME_SLOT);
+    CHECK(ssa_cost_choose(&f, n, 20, FULL, 0, 0, 0) == SSA_HOME_SLOT);
+    CHECK(ssa_cost_choose(&f, n, 20, FULL, 1, 0, 0) == SSA_HOME_FRAME);
+    CHECK(ssa_cost_choose(&f, n, 2, FULL, 1, 0, 0) == SSA_HOME_FRAME);
+    CHECK(ssa_cost_choose(&f, n, 40, 2, 1, 0, 0) == SSA_HOME_SLOT);
+    CHECK(ssa_cost_choose(&f, n, 2, 2, 1, 6 * 8, 0) == SSA_HOME_FRAME);
+    CHECK(ssa_cost_choose(&f, n, 2, 2, 1, 6, 0) == SSA_HOME_SLOT);
+    CHECK(ssa_cost_frame_fixed(&f) == 22);
+    CHECK(ssa_cost_choose(&f, n, 2, 2, 1, 30, 0) == SSA_HOME_FRAME);
+    CHECK(ssa_cost_choose(&f, n, 2, 2, 1, 30, ssa_cost_frame_fixed(&f)) == SSA_HOME_SLOT);
+    ssa_func_free(&f);
+    image_free(&im);
+}
+
+/* LEAL -8; DUP; LOAD; SWAP; LIT 4; ADD; LOAD; ADD; RET: the address of a frame word, used twice.
+ * It keeps a slot where one fits; where the frame would be its home it is made again at each use,
+ * a 2-clock LEAL against an STL and a 4-clock LDL. The function keeps its frame for the address,
+ * so a value sent to the frame adds no ENTER and LEAVE. */
+static void address(void)
+{
+    Image im;
+    SsaFunc f;
+    int leal;
+
+    image_init(&im);
+    emit_imm(&im, OP_LEAL, (uint32_t)-8);
+    emit_op(&im, OP_DUP);
+    im.code[emit_op(&im, OP_LOAD)].access = ACCESS_TRACKED;
+    emit_op(&im, OP_SWAP);
+    emit_imm(&im, OP_LIT, 4);
+    emit_op(&im, OP_ADD);
+    im.code[emit_op(&im, OP_LOAD)].access = ACCESS_TRACKED;
+    emit_op(&im, OP_ADD);
+    emit_op(&im, OP_RET);
+    CHECK(lift(&f, &im, 0, 1) == SSA_OK);
+    leal = find_in(&f, 0, OP_LEAL);
+    CHECK(leal >= 0 && f.live->uses[leal] == 2 && !f.live->temp[leal]);
+    CHECK(ssa_cost_choose(&f, leal, 0, 0, 0, 0, 0) == SSA_HOME_SLOT);
+    CHECK(ssa_cost_choose(&f, leal, 63, 0, 0, 0, 0) == SSA_HOME_REMAKE);
+    CHECK(ssa_cost_choose(&f, leal, 2, 2, 0, 1000, 0) == SSA_HOME_REMAKE);
+    CHECK(ssa_cost_frame_fixed(&f) == 0);
     ssa_func_free(&f);
     image_free(&im);
 }
@@ -192,5 +229,6 @@ int cost_test(void)
     expression();
     twice();
     loop_uses();
+    address();
     return failures;
 }

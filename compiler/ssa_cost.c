@@ -22,6 +22,11 @@ static const int cost_ldl = 4;
 static const int cost_stl = 5;
 static const int cost_drop = 1;
 
+/* ENTER and LEAVE, which a function pays once a call when it keeps a frame: 13 and 9 clocks, the
+ * same at either half-word (docs/research/ssa-study-2026-12-01.md, section 6). */
+static const int cost_enter = 13;
+static const int cost_leave = 9;
+
 /* The deepest loop level that still multiplies a block's weight. */
 #define WEIGHT_LEVELS 4
 
@@ -45,6 +50,26 @@ static int32_t times(int32_t clocks, uint32_t weight)
     return weight != 0 && clocks > COST_CAP / (int32_t)weight ? COST_CAP : clocks * (int32_t)weight;
 }
 
+int32_t ssa_cost_frame_fixed(const SsaFunc *f)
+{
+    if (ssa_alloc_frame_ops(f)) {
+        return 0;
+    }
+    return times(cost_enter + cost_leave, ssa_block_weight(f, f->rpo[0]));
+}
+
+/* The home of a value that does not keep a slot: the frame, but for the address of a frame word
+ * (LEAL), which is made again at each use, 2 clocks against the frame's STL and 4-clock LDL. */
+static SsaHome spill_home(const SsaOp *op)
+{
+    return op->code == OP_LEAL && op->nargs == 0 ? SSA_HOME_REMAKE : SSA_HOME_FRAME;
+}
+
+SsaHome ssa_cost_spill_home(const SsaFunc *f, int value)
+{
+    return spill_home(&f->ops[value]);
+}
+
 /* A slot and the frame against each other. A slot costs a PICK per use and a PUT where the value
  * is made, plus a short LIT to open the slot and a DROP to close it, once; a frame word costs an
  * LDL per use and an STL where it is made. Holding is never refused for being cheap to remake:
@@ -56,8 +81,12 @@ static int32_t times(int32_t clocks, uint32_t weight)
  * this value holds is spilled and refilled: its share of guide_depth_charge (SPILL_CLOCKS), at the
  * weight of the block where the stack is deepest. And under each call the value is live across,
  * the callee's words may push it out of the buffer too: calls is that charge, from
- * ssa_alloc_call_charges. The frame is the last resort. */
-SsaHome ssa_cost_choose(const SsaFunc *f, int value, int reach, int depth, int deep_block, int32_t calls)
+ * ssa_alloc_call_charges. Against those the slot also saves the frame's fixed cost, ENTER and
+ * LEAVE, while the function has no frame otherwise: fixed, from ssa_cost_frame_fixed. The frame
+ * is the last resort, and an address is made again rather than framed (spill_home). A tie goes to
+ * the frame, whose memory traffic the code states, rather than to the buffer's implicit spills. */
+SsaHome ssa_cost_choose(const SsaFunc *f, int value, int reach, int depth, int deep_block,
+                        int32_t calls, int32_t fixed)
 {
     const SsaLive *lv = f->live;
     const SsaOp *op = &f->ops[value];
@@ -72,13 +101,15 @@ SsaHome ssa_cost_choose(const SsaFunc *f, int value, int reach, int depth, int d
         return SSA_HOME_TEMP;
     }
     if (reach > STACK_LOCALS_NEAR) {
-        return SSA_HOME_FRAME;
+        return spill_home(op);
     }
     saving = times(cost_ldl - cost_pick, lv->weight[value]) + times(cost_stl - cost_pick, made) -
              (ssa_cost_lit_short + cost_drop);
+    saving = saving > COST_CAP - fixed ? COST_CAP : saving + fixed;
     charge = guide_depth_charge(VALUE_SSA_ENTRY_DEPTH, depth, 1) -
              guide_depth_charge(VALUE_SSA_ENTRY_DEPTH, depth, 0);
     charge = times(charge, ssa_block_weight(f, deep_block));
     charge = charge > COST_CAP - calls ? COST_CAP : charge + calls;
-    return charge > saving ? SSA_HOME_FRAME : SSA_HOME_SLOT;
+    return charge >= saving ? spill_home(op) : SSA_HOME_SLOT;
 }
+

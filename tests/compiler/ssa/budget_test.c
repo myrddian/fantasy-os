@@ -6,8 +6,8 @@
 /* The on-chip stack as a register file (docs/superpowers/specs/2026-11-30-compiler-ssa-design.md,
  * step 4): a function whose values fit the register budget keeps every one of them on the stack;
  * one whose values do not keeps the most used and sends the rest to the frame; and a value live
- * across a call to a deep callee goes to the frame where its spills would cost more, while one
- * live only between calls stays. */
+ * across a call to a callee deep enough to push it out of the buffer goes to the frame where its
+ * spills would cost more, while one live only between calls stays. */
 
 static int failures;
 
@@ -59,6 +59,17 @@ static void store_global(Image *im)
 {
     emit_ref(im, OP_LIT, image_new_id(im), 0);
     im->code[emit_op(im, OP_STORE)].access = ACCESS_TRACKED;
+}
+
+static int count_op(const Image *im, Op op)
+{
+    int n = 0;
+    int i;
+
+    for (i = 0; i < im->count; i++) {
+        n += im->code[i].op == op;
+    }
+    return n;
 }
 
 /* n loads, each stored to its own local; then every local read twice and the first hot of them
@@ -159,15 +170,20 @@ static void seventy(void)
 }
 
 /* From n, with callee needing need words:
- *   STL -8; x = LIT g; LOAD; STL -4;
+ *   ENTER 16; STL -8; x = LIT g; LOAD; STL -4;
  *   head: LDL -8; JZ done; CALL callee; LDL -4; LIT h; STORE;
  *         y = LIT k; LOAD; STL -12; LDL -12; LDL -12; ADD; LIT m; STORE;
  *         LDL -8; LIT 1; SUB; STL -8; JMP head
- *   done: RET
+ *   done: LEAVE; RET
  * x is made once and read once an iteration, after the call: it is live across the call. y is
  * made and read twice between one call and the next. The loop counter is live across the call
- * too, but is made and read every iteration. Returns the homes of x and y in *x and *y. */
-static void across(int need, char *x, char *y)
+ * too, but is made and read every iteration. ACROSS_FRAMED first reads the frame word -16
+ * (LDL -16; LIT g; STORE), which keeps the frame whatever the homes; ACROSS_ADDRESS makes x the
+ * address of that word (LEAL -16), which keeps the frame too. Returns the homes of x and y in *x
+ * and *y, and the lowered code's LDLs and STLs in *frame_ops. */
+enum { ACROSS_PLAIN, ACROSS_FRAMED, ACROSS_ADDRESS };
+
+static void across(int need, int how, char *x, char *y, int *frame_ops)
 {
     Image im;
     SsaFunc f;
@@ -183,8 +199,13 @@ static void across(int need, char *x, char *y)
     head = image_new_id(&im);
     done = image_new_id(&im);
     im.syms[callee].stack_need = need;
+    emit_imm(&im, OP_ENTER, 16);
     emit_imm(&im, OP_STL, (uint32_t)-8);
-    lx = load_global(&im);
+    if (how == ACROSS_FRAMED) {
+        emit_imm(&im, OP_LDL, (uint32_t)-16);
+        store_global(&im);
+    }
+    lx = how == ACROSS_ADDRESS ? emit_imm(&im, OP_LEAL, (uint32_t)-16) : load_global(&im);
     emit_imm(&im, OP_STL, (uint32_t)-4);
     emit_label(&im, head);
     emit_imm(&im, OP_LDL, (uint32_t)-8);
@@ -205,8 +226,10 @@ static void across(int need, char *x, char *y)
     emit_imm(&im, OP_STL, (uint32_t)-8);
     emit_ref(&im, OP_JMP, head, 0);
     emit_label(&im, done);
+    emit_op(&im, OP_LEAVE);
     emit_op(&im, OP_RET);
     *x = *y = -1;
+    *frame_ops = -1;
     CHECK(lift(&f, &im, 1, 3) >= 1);
     if (f.alloc != NULL) {
         int i;
@@ -218,23 +241,39 @@ static void across(int need, char *x, char *y)
                 *y = f.alloc->home[i];
             }
         }
+        CHECK(ssa_lower(&f, &im) >= 0);
+        *frame_ops = count_op(&im, OP_LDL) + count_op(&im, OP_STL);
     }
     ssa_func_free(&f);
     image_free(&im);
 }
 
-/* Under a deep callee every word the caller holds is spilled at each call, at the loop's weight,
- * which costs x more than its frame word; y, held only between calls, stays. Under a shallow
- * callee both stay. */
+/* Under a callee whose own words fill the buffer, every word the caller holds is spilled at each
+ * call, at the loop's weight, which costs x more than its frame word in a function that has a
+ * frame anyway; y, held only between calls, stays. A callee that passes the buffer only above the
+ * callers' VALUE_SSA_ENTRY_DEPTH words is charged SSA_CALL_SPILL_EIGHTHS eighths of that, 6 clocks
+ * at weight 8 in full, against x's saving of 3 clocks a use at weight 8 and 4 at its store, less
+ * 2 to open and close the slot: x stays in its slot when the share is 4 eighths or less. Under a
+ * shallow callee it stays. An address that would go to the frame is made again at each use
+ * instead, with no LDL or STL. */
 static void calls(void)
 {
     char x;
     char y;
+    int frame_ops;
 
-    across(VALUE_STACK_ENTRIES, &x, &y);
-    CHECK(x == SSA_HOME_FRAME && y == SSA_HOME_SLOT);
-    across(1, &x, &y);
-    CHECK(x == SSA_HOME_SLOT && y == SSA_HOME_SLOT);
+    across(VALUE_STACK_ENTRIES, ACROSS_FRAMED, &x, &y, &frame_ops);
+    CHECK(x == SSA_HOME_FRAME && y == SSA_HOME_SLOT && frame_ops == 3);
+    across(VALUE_STACK_ENTRIES - VALUE_SSA_ENTRY_DEPTH, ACROSS_FRAMED, &x, &y, &frame_ops);
+    if (6 * 8 * SSA_CALL_SPILL_EIGHTHS / 8 < 3 * 8 + 4 - 2) {
+        CHECK(x == SSA_HOME_SLOT && y == SSA_HOME_SLOT && frame_ops == 1);
+    } else {
+        CHECK(x == SSA_HOME_FRAME && y == SSA_HOME_SLOT && frame_ops == 3);
+    }
+    across(1, ACROSS_PLAIN, &x, &y, &frame_ops);
+    CHECK(x == SSA_HOME_SLOT && y == SSA_HOME_SLOT && frame_ops == 0);
+    across(VALUE_STACK_ENTRIES, ACROSS_ADDRESS, &x, &y, &frame_ops);
+    CHECK(x == SSA_HOME_REMAKE && y == SSA_HOME_SLOT && frame_ops == 0);
 }
 
 int budget_test(void)

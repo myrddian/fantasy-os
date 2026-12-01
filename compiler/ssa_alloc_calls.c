@@ -10,10 +10,17 @@
  * spilled to RAM and filled back, a hidden RAM transaction each way (SPILL_CLOCKS for the pair),
  * so a function takes as many positions as fit above VALUE_SSA_ENTRY_DEPTH callers' words and its
  * own peak of temporaries, and never more than the soft cap SSA_REG_CAP, which leaves headroom for
- * interrupt handlers, callees and task switches. A call adds the callee's own words on top: its
- * Symbol.stack_need when step 4 has lowered it already, else VALUE_CALLEE_DEPTH. Where that passes
- * the buffer, each word the caller holds there costs a spill and a fill, so a value live across
- * the call is charged for it, and the cost model weighs that against the frame's LDL and STL.
+ * interrupt handlers, callees and task switches.
+ *
+ * A call adds the callee's own words on top: its Symbol.stack_need when step 4 has lowered it
+ * already, else VALUE_CALLEE_DEPTH. The buffer is a window that slides with the stack
+ * (spec/microarchitecture/processor-v1.md): a push spills its bottom entry only when it is full,
+ * and an entry comes back only when a pop needs it. So a call whose words, with the function's
+ * own, pass 64 pushes the function's words out at every call, and each word held across it is
+ * charged a spill and a fill at the call's weight. A call that passes 64 only above the callers'
+ * expected words spills callers' words, once, and the window stays where it slid for the later
+ * calls of the loop: each word held across it is charged SSA_CALL_SPILL_EIGHTHS eighths of that.
+ * The cost model weighs the charge against the frame's LDL and STL.
  */
 
 /* The most temporaries on the stack at any point of the function: an operation's peak, or an exit
@@ -75,6 +82,22 @@ static int call_depth(const SsaFunc *f, const SsaAlloc *a, const SsaGraph *g, in
            callee_need(f, op);
 }
 
+/* The spill charge, in weighted clocks, of one word held across call k with nslots positions. */
+static int32_t call_charge(const SsaFunc *f, const SsaAlloc *a, const SsaGraph *g, int k,
+                           int nslots)
+{
+    int depth = call_depth(f, a, g, k, nslots);
+    int32_t weight = (int32_t)ssa_block_weight(f, f->ops[g->call[k]].block);
+    int32_t own = guide_depth_charge(0, depth, 0) - guide_depth_charge(0, depth - 1, 0);
+    int32_t slides = guide_depth_charge(VALUE_SSA_ENTRY_DEPTH, depth, 0) -
+                     guide_depth_charge(VALUE_SSA_ENTRY_DEPTH, depth - 1, 0);
+
+    if (own > 0) {
+        return own * weight;
+    }
+    return slides * weight * SSA_CALL_SPILL_EIGHTHS / 8;
+}
+
 void ssa_alloc_call_charges(const SsaFunc *f, const SsaAlloc *a, const SsaGraph *g, int nslots,
                             int32_t *charge)
 {
@@ -84,11 +107,8 @@ void ssa_alloc_call_charges(const SsaFunc *f, const SsaAlloc *a, const SsaGraph 
 
     memset(charge, 0, sizeof *charge * (size_t)(g->n + 1));
     for (k = 0; k < g->ncalls; k++) {
-        int depth = call_depth(f, a, g, k, nslots);
-        int32_t spill = guide_depth_charge(VALUE_SSA_ENTRY_DEPTH, depth, 0) -
-                        guide_depth_charge(VALUE_SSA_ENTRY_DEPTH, depth - 1, 0);
+        int32_t spill = call_charge(f, a, g, k, nslots);
         const uint32_t *across = g->across + (size_t)k * (size_t)words;
-        uint32_t weight = ssa_block_weight(f, f->ops[g->call[k]].block);
 
         if (spill <= 0) {
             continue;
@@ -97,7 +117,7 @@ void ssa_alloc_call_charges(const SsaFunc *f, const SsaAlloc *a, const SsaGraph 
             int v = g->value[c];
 
             if ((across[v >> 5] >> (v & 31)) & 1u) {
-                charge[c] = guide_add(charge[c], spill * (int32_t)weight);
+                charge[c] = guide_add(charge[c], spill);
             }
         }
     }
@@ -114,4 +134,23 @@ int ssa_alloc_need(const SsaFunc *f, const SsaAlloc *a, const SsaGraph *g)
         need = depth > need ? depth : need;
     }
     return need;
+}
+
+int ssa_alloc_frame_ops(const SsaFunc *f)
+{
+    int k;
+    int i;
+
+    for (k = 0; k < f->nrpo; k++) {
+        const SsaBlock *block = &f->blocks[f->rpo[k]];
+
+        for (i = 0; i < block->nops; i++) {
+            int code = f->ops[block->ops[i]].code;
+
+            if (code == OP_LDL || code == OP_STL || code == OP_LEAL) {
+                return 1;
+            }
+        }
+    }
+    return 0;
 }

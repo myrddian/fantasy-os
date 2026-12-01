@@ -314,7 +314,7 @@ uint32_t ssa_block_weight(const SsaFunc *f, int block);
 typedef enum SsaHome {
     SSA_HOME_TEMP,   /* a plain stack temporary: expression-shaped, or never used */
     SSA_HOME_SLOT,   /* a data-stack slot below the temporaries, read by PICK, written by PUT */
-    SSA_HOME_REMAKE, /* its defining LIT written again at each use */
+    SSA_HOME_REMAKE, /* its defining LIT or LEAL written again at each use */
     SSA_HOME_FRAME   /* a frame word, LDL and STL: the last resort */
 } SsaHome;
 
@@ -323,8 +323,16 @@ typedef enum SsaHome {
  * goes to the frame. depth is the function's total own stack depth, its other slots and its
  * temporaries, at the deepest point of the value's range, and deep_block the block of that point,
  * whose weight scales the spill charge of holding the value's one word there. calls is the spill
- * charge of the value's word under the calls it is live across, in weighted clocks (not negative). */
-SsaHome ssa_cost_choose(const SsaFunc *f, int value, int reach, int depth, int deep_block, int32_t calls);
+ * charge of the value's word under the calls it is live across, in weighted clocks (not negative),
+ * and fixed what giving the function a frame would add (ssa_cost_frame_fixed), 0 once it has one.
+ * A value that does not keep a slot goes to the frame, or is made again when it is an address
+ * (LEAL): ssa_cost_spill_home. */
+SsaHome ssa_cost_choose(const SsaFunc *f, int value, int reach, int depth, int deep_block,
+                        int32_t calls, int32_t fixed);
+SsaHome ssa_cost_spill_home(const SsaFunc *f, int value);
+/* The clocks of ENTER and LEAVE at the entry's weight when f has no LDL, STL or LEAL that keeps its
+ * frame, else 0. */
+int32_t ssa_cost_frame_fixed(const SsaFunc *f);
 
 /* ssa_dump.c: the text form of a lifted function, for --ssa-dump and the tests. */
 void ssa_dump(const SsaFunc *f, const char *name, Buffer *out);

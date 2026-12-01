@@ -220,7 +220,7 @@ static int color_slots(SsaFunc *f, SsaAlloc *a, const SsaGraph *g, const int *or
         }
         a->where[v] = pick_slot(a, g, c);
         if (a->where[v] < 0) {
-            a->home[v] = SSA_HOME_FRAME;
+            a->home[v] = (char)ssa_cost_spill_home(f, v);
         } else if (a->where[v] + 1 > top) {
             top = a->where[v] + 1;
         }
@@ -260,16 +260,32 @@ static void color_frames(SsaFunc *f, SsaAlloc *a, const SsaGraph *g, const int *
 }
 
 /* The home of candidate c with nslots slots, at its position, or at the deepest one when it has
- * none yet, with its call charge. */
+ * none yet, with its call charge and the frame's fixed cost. */
 static int home_of(const SsaFunc *f, const SsaAlloc *a, const SsaGraph *g, int c, int nslots,
-                   const int32_t *charge)
+                   const int32_t *charge, int32_t fixed)
 {
     int v = g->value[c];
     int at = a->home[v] == SSA_HOME_SLOT && a->where[v] >= 0 ? a->where[v] : 0;
     int below = nslots > 0 ? nslots - 1 : 0;
     int tmax = g->tmax[c] > 0 ? g->tmax[c] : 0;
 
-    return ssa_cost_choose(f, v, nslots - 1 - at + g->reach[v], below + tmax, g->deep[c], charge[c]);
+    return ssa_cost_choose(f, v, nslots - 1 - at + g->reach[v], below + tmax, g->deep[c], charge[c],
+                           fixed);
+}
+
+/* What a frame would add to the function: nothing once a candidate is in the frame (or demoted
+ * to it, when demoted is not NULL), else ssa_cost_frame_fixed. */
+static int32_t frame_fixed(const SsaFunc *f, const SsaAlloc *a, const SsaGraph *g,
+                           const char *demoted)
+{
+    int i;
+
+    for (i = 0; i < g->n; i++) {
+        if (demoted != NULL ? demoted[i] : a->home[g->value[i]] == SSA_HOME_FRAME) {
+            return 0;
+        }
+    }
+    return ssa_cost_frame_fixed(f);
 }
 
 /* Chooses the homes: each candidate's by the cost model, the slots colored under the budget, the
@@ -286,17 +302,23 @@ static void choose(SsaFunc *f, SsaAlloc *a, const SsaGraph *g)
 
     a->budget = ssa_alloc_budget(f, a, g);
     while (moved) {
+        int32_t fixed = frame_fixed(f, a, g, demoted);
+
         moved = 0;
         ssa_alloc_call_charges(f, a, g, nslots, charge);
         for (i = 0; i < g->n; i++) {
-            a->where[g->value[i]] = -1;
-            a->home[g->value[i]] = (char)(demoted[i] ? SSA_HOME_FRAME : home_of(f, a, g, i, nslots, charge));
+            int v = g->value[i];
+
+            a->where[v] = -1;
+            a->home[v] = (char)(demoted[i] ? ssa_cost_spill_home(f, v)
+                                           : home_of(f, a, g, i, nslots, charge, fixed));
         }
         nslots = color_slots(f, a, g, order);
         ssa_alloc_call_charges(f, a, g, nslots, charge);
+        fixed = frame_fixed(f, a, g, NULL);
         for (i = 0; i < g->n; i++) {
             if (a->home[g->value[i]] == SSA_HOME_SLOT &&
-                home_of(f, a, g, i, nslots, charge) != SSA_HOME_SLOT) {
+                home_of(f, a, g, i, nslots, charge, fixed) != SSA_HOME_SLOT) {
                 demoted[i] = 1;
                 moved = 1;
             }

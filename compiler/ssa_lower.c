@@ -221,24 +221,7 @@ static void emit_stubs(SsaEmit *e, const int *stubs)
 /* 1 when the function keeps its frame: a FRAME value, or an LDL, STL or LEAL that stays memory. */
 static int keeps_frame(const SsaFunc *f)
 {
-    int k;
-    int i;
-
-    if (f->alloc->nframe > 0) {
-        return 1;
-    }
-    for (k = 0; k < f->nrpo; k++) {
-        const SsaBlock *block = &f->blocks[f->rpo[k]];
-
-        for (i = 0; i < block->nops; i++) {
-            int code = f->ops[block->ops[i]].code;
-
-            if (code == OP_LDL || code == OP_STL || code == OP_LEAL) {
-                return 1;
-            }
-        }
-    }
-    return 0;
+    return f->alloc->nframe > 0 || ssa_alloc_frame_ops(f);
 }
 
 /* 1 when every reachable LEAVE comes just before its block's closing RET. */

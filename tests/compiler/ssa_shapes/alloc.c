@@ -4,9 +4,10 @@
 // of two loop-carried values at the back edge is one XCH. Twelve values live at once fit the
 // register cap (SSA_REG_CAP); with thirteen one goes to the frame, and with seventy the least used
 // do. In deep_expression the argument is read under 70 pending loads of distinct words, past PICK's
-// near reach, so it goes to the frame and is read with LDL. A value live across a call to the deep callee in a loop costs more spilled
-// than in the frame (across_deep); one live only between calls stays (between_calls). The slots
-// of opened are opened by their first stores, not by LIT 0; so are those of top_loop, whose
+// near reach, so it goes to the frame and is read with LDL. A value live across a call to the
+// deep callee in a loop costs as much spilled as in the frame, ENTER and LEAVE included, and a
+// tie goes to the frame (across_deep; ssa_shapes/calls.c has the other cases). One live only
+// between calls stays (between_calls). The slots of opened are opened by their first stores, not by LIT 0; so are those of top_loop, whose
 // loop-carried values are pushed at the entry's exit copy, and an early return in early drops
 // only the argument, before the other slots are opened. wide has more argument words than
 // positions, so ssa_alloc refuses it and it takes the normal path's code (ENTER 256), not step 2's

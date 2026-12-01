@@ -89,7 +89,7 @@ int ssa_sched_source(const SsaFunc *f, const SsaAlloc *a, int v)
     if (v < 0 || v == f->undef) {
         return SSA_SRC_ZERO;
     }
-    if (ssa_lower_is_constant(&f->ops[v])) {
+    if (ssa_lower_is_constant(&f->ops[v]) || a->home[v] == SSA_HOME_REMAKE) {
         return SSA_SRC_REMAKE;
     }
     if (a->home[v] == SSA_HOME_SLOT) {
@@ -122,7 +122,10 @@ void ssa_sched_resolve(const SsaFunc *f, SsaAlloc *a)
                     s->uses[k].src = (char)ssa_sched_source(f, a, s->uses[k].value);
                 }
             }
-            if (s->result != SSA_RES_NONE && s->result != SSA_RES_STACK) {
+            if (a->home[s->op] == SSA_HOME_REMAKE) {
+                s->emit = 0;
+                s->result = SSA_RES_NONE;
+            } else if (s->result != SSA_RES_NONE && s->result != SSA_RES_STACK) {
                 s->result = (char)result_of(a, s->op);
             }
         }

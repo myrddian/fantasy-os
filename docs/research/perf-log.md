@@ -2187,3 +2187,62 @@ four fixed-end workloads. Base is e7d0bf2 (task R0); "normal" is the final tree 
 - The review expected 1.8 M and 0.5 M. Static `.text` of the SSA build falls 2.6 to 3.8 % (kernel
   98,204 to 94,440 bytes, `LISP.o` 153,680 to 149,636). REPL buffer spills are 2,377 entries
   (base 2,722, normal 4,774).
+
+## 2026-12-01: cons32cc phase 2, task R2: repricing the call charge (branch codegen-ssa)
+
+The SSA review's item 3, measured as R1 was: the four fixed-end workloads with exact profiles
+(`vmprof3`), plus the console bench, the study's console run (`kernel-console-bench.c32n` from
+phase 1 to its halt), buffer spills from `vmprof2` and the longest interrupts-off span from the
+console bench's "masked max" column. Base is 9f853f3 (R1). "Normal" is the same tree built with
+`CONS32CC_SSA=0`. Guest clocks are exact.
+
+What changed (`ssa_alloc_calls.c`, `ssa_cost.c`, `ssa_alloc.c`, `ssa_sched.c`):
+
+- **Call charge.** A call whose own words and the caller's pass 64 entries pushes the caller's
+  words out at every call, so a word held across it is charged a spill and a fill (6 clocks) at
+  the call's weight, as before. A call that passes 64 only above the callers' expected
+  `VALUE_SSA_ENTRY_DEPTH` words is charged `SSA_CALL_SPILL_EIGHTHS` eighths of that. The buffer
+  slides with the stack, so in shallow code the window slides once and the later calls of a loop
+  are free, but in deep recursion it slides at every call. 8 eighths matches the old charge.
+- **The frame's fixed cost.** While a function has no frame, a value sent to it also pays ENTER and
+  LEAVE (13 + 9 clocks at the entry's weight). An exact tie goes to the frame, whose memory traffic
+  the code states, not to the implicit spills.
+- **Addresses remade.** A `LEAL` value that would go to the frame is written again at each use
+  (2 clocks) instead of an `STL` and 4-clock `LDL`s. Constants (`LIT`, `LIT.long`) were already
+  remade. `slot + constant` is not remade (see below).
+
+Sweep of the share. "Active" is console-run clocks less `WAITIRQ`. Spills are entries spilled and
+filled. "Frame ops" is the dynamic `LDL` + `STL` count over the four workloads.
+
+| Tree | Boot | DUEL | REPL | CC | Total | Console run active | Spills REPL | Spills boot / console | Frame ops | Masked max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Base (R1) | 13,305,616 | 5,556,388 | 30,929,986 | 67,779,986 | 117,571,976 | 945,514,853 | 2,371 | 46 / 164 | 713,932 | 6,276 |
+| Share 8 (kept) | 13,301,908 | 5,555,418 | 30,539,989 | 67,815,503 | 117,212,818 | 945,238,745 | 3,736 | 46 / 167 | 671,657 | 6,276 |
+| Share 4 | 13,290,181 | 5,516,539 | 31,749,989 | 67,638,353 | 118,195,062 | 943,937,255 | 7,207 | 46 / 192 | 533,148 | 6,276 |
+| Share 2 | 13,291,003 | 5,523,718 | 31,579,989 | 67,646,631 | 118,041,341 | 942,943,696 | 7,684 | 46 / 194 | 527,475 | 6,276 |
+| Share 1 | 13,292,511 | 5,524,799 | 31,449,813 | 67,639,989 | 117,907,112 | 938,542,534 | 7,682 | 46 / 199 | 505,959 | 6,276 |
+| Share 0 | 13,294,189 | 5,524,525 | 31,449,981 | 67,639,987 | 117,908,682 | 937,846,131 | 7,669 | 47 / 184 | 505,774 | 6,360 |
+| Normal | 12,766,581 | 5,540,946 | 31,179,984 | 66,926,173 | 116,413,684 | 926,250,285 | 4,784 | 49 / 202 | 488,374 | 6,426 |
+
+- **Kept: share 8.** The four workloads fall 0.36 M (−0.31 %) to +0.68 % over normal (was +1.0 %).
+  Almost all of it is the frame's fixed cost. In the REPL, `lisp_cons`, `lisp_push_eval`,
+  `setq_prepare` and `apply_function` lose their frames (−0.26 M together).
+- **A smaller share** wins on boot (−13 K), DUEL (−32 K) and CC (−0.14 M). It cuts the console
+  run's frame traffic in `save_copy` and `next_tick` by about 8 M clocks: active clocks are −7.0 M
+  at share 1 (−0.7 %). But the REPL loses 0.5 to 0.8 M and its spills triple (7.7 K entries). The
+  loss is not the spills' own clocks (about 30 K). The Lisp collector does 10 to 14 % more work
+  (`shade_region`, `lisp_bitmap_has`, `mark_step`, `lisp_gc_slice` calls). The REPL's depth at
+  entry is 62, not 31: its recursion slides the window at every call.
+- A separate share for unknown callees (CALLI, or not yet lowered) at 8, with known callees at 0,
+  1 or 4, kept the REPL's loss (31.53 M at known 1). The loss comes from known callees too, so the
+  split was dropped.
+- The review expected 0.8 to 0.9 M on the four workloads and about 28 M on the console run. The
+  kept setting gives 0.36 M and 0.28 M. The 7 M console gain is the dial's other end, at the cost
+  of the REPL.
+- Interrupts-off span: at most 6,366 in every tree (bound 8,295). Console bench rows move by less
+  than 0.15 % (first phase 11,472,444 → 11,468,082).
+- **Not done: `slot + constant` remade.** An instrumented build of `kernel.o`, `LISP.o`, DUEL and
+  the console bench at share 1 left 137 values in the frame. 52 are `ADD(x, constant)`, with `x` a
+  slot in 36 of them, mostly LICM hoists at weight 8. Remaking them needs `x` live at every use,
+  which liveness and interference would have to know before the homes are chosen. The win is 1
+  clock a use plus one `STL`. The review's LICM profit test (item 9) would stop the hoist instead.

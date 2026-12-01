@@ -6,7 +6,7 @@
 // ssa-has: store_global @b:0..4
 // ssa-has: store_pointer @ptr
 // ssa-has: call_clobbers = CALL notify m
-// ssa-has: fresh_twice = LOAD.fresh
+// ssa-count: fresh_twice 2 = LOAD.fresh
 // ssa-has: fresh_twice @v:0..4
 // ssa-has: fresh_twice -> m
 // ssa-has: store_layout @ptr

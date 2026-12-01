@@ -5,12 +5,22 @@
  * so coverage is measured, and each lifted one reports its peak arena bytes. */
 
 static const char *const refusal_names[SSA_REFUSE_COUNT] = {
-    "ok", "fixed", "context", "jmpi", "effect", "interrupt", "variadic", "depth"
+    "ok", "fixed", "context", "jmpi", "effect", "interrupt", "variadic", "depth", "branch", "size"
 };
 
 static const char *const step4_names[SSA_STEP4_COUNT] = {
-    "lowered", "alloc", "no-enter", "leave", "far", "check"
+    "lowered", "alloc", "no-enter", "leave", "far", "check", "normal"
 };
+
+int ssa_table_count(uint32_t rows, uint32_t columns, size_t element_bytes)
+{
+    uint32_t limit = (uint32_t)(UINT32_MAX / element_bytes);
+
+    if (limit > INT32_MAX) {
+        limit = INT32_MAX;
+    }
+    return rows > 0 && columns > limit / rows ? -1 : (int)(rows * columns);
+}
 
 const char *ssa_refusal_name(SsaRefusal r)
 {

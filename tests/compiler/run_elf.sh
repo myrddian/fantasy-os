@@ -209,6 +209,26 @@ run_elf_errors() {
     fi
 }
 
+# Compiling the forced call alone cannot inspect the external object. Compiling both inputs
+# together reveals the recursion. Each case must fail at the direct call with its own reason.
+run_elf_inline_cycle() {
+    for visibility in external visible; do
+        set -- "$here/elf/inline_external.c"
+        why="a reachable callee has no visible definition"
+        if [ "$visibility" = visible ]; then
+            set -- "$@" "$here/elf/inline_callback.c"
+            why="recursive call cycle"
+        fi
+        if "$cc" --compile-all -c "$@" -o "$scratch/inline-cycle.o" 2> "$scratch/err"; then
+            fail "elf inline $visibility cycle" "accepted forced inline"
+        elif ! grep -Fq "cannot __always_inline 'recursive_step': $why" "$scratch/err"; then
+            fail "elf inline $visibility cycle" "$(cat "$scratch/err")"
+        else
+            passed=$((passed + 1))
+        fi
+    done
+}
+
 run_elf_tests() {
     rt="$root/compiler/runtime"
     if ! "$cc" --compile-all -c -I "$include" "$rt/string.c" "$rt/malloc.c" "$rt/print.c" "$rt/console.c" \
@@ -224,6 +244,7 @@ run_elf_tests() {
         [ -f "$file" ] && run_elf_program "$file"
     done
     run_elf_addend
+    run_elf_inline_cycle
     run_elf_entries
     run_elf_errors
 }

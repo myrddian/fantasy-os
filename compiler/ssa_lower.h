@@ -36,7 +36,9 @@ int ssa_lower_passed(const SsaFunc *f, int b, int s, int p);
 
 /* Allocates the state for f. ssa_lower_count_uses then counts every value's uses and marks the
  * candidates to stay on the stack. */
-void ssa_lower_setup(SsaLower *lo, SsaFunc *f);
+/* Maximum emitted entries that fit the target image, or -1. Use slots = -1 for naive lowering. */
+int ssa_lower_room(const SsaFunc *f, int image_count, int slots);
+void ssa_lower_setup(SsaLower *lo, SsaFunc *f, int room);
 void ssa_lower_count_uses(SsaLower *lo);
 /* Step 4's part of ssa_lower_settle_temps: scratch with room for every value, start (per entry of
  * the simulated stack: the operation in its block where that temporary's tree starts) and at (per
@@ -77,8 +79,8 @@ int ssa_lower_last_passed(SsaLower *lo, int b);
  * result over position 0. Block boundaries hold no temporaries: a word that crosses one is a block
  * parameter with a home, written by the parallel copy at each predecessor's exit (ssa_edges.c).
  * A slot at position p is PICK or PUT n with n = open - 1 - p + t under t temporaries (a PUT's or
- * XCH's top word counted) and the open positions, all nslots of them outside the entry's region,
- * at most STACK_LOCALS_NEAR. */
+ * XCH's top word counted). After the entry region every slot is open until a return block
+ * closes its dead suffix before a call. The reach is at most STACK_LOCALS_NEAR. */
 
 /* The schedule (ssa_sched.c): per reachable block, the steps the lowering writes, in order, where
  * each operand comes from and where each result goes. It is the one statement of the emission
@@ -138,6 +140,7 @@ typedef struct SsaStep {
     char emit;     /* 0 for an operation that writes no code here: ENTER, LEAVE or a constant */
     char result;   /* SSA_RES_* */
     char order;    /* SSA_ORDER_*: how the operation takes uses that are not in its own order */
+    char close;    /* unused suffix of nslots to close before this step in a return block */
 } SsaStep;
 
 typedef struct SsaSched {
@@ -216,6 +219,7 @@ typedef struct SsaGraph {
     uint32_t *bits;  /* n rows: the candidates that interfere with each */
     int *pair;       /* copy partners, two candidates per pair: a parameter and a value passed to it */
     int npairs;
+    int pair_cap;    /* the checked sum of predecessor counts over all parameters */
     int *reach;      /* per value: the most temporaries above it at any PICK, PUT or XCH of it */
     int *peak;       /* per operation: the most temporaries on the stack while it runs */
     int *tmax;       /* per candidate: the most temporaries at any point of its range */
@@ -258,6 +262,7 @@ void ssa_alloc_order(SsaFunc *f, SsaAlloc *a, const SsaGraph *g);
  * -SSA_STEP4_LEAVE when it has a LEAVE that no RET follows, -SSA_STEP4_FAR when it would reach a
  * slot past STACK_LOCALS_NEAR, or -SSA_STEP4_CHECK when a check of the lowering fails
  * (SsaEmit.fault); new labels may then have symbol ids, but none is in the image. */
+int ssa_shuffle(Insn *code, int count);
 int ssa_lower(SsaFunc *f, Image *im);
 
 /* The state of the lowering, shared with the edge copies. */
@@ -273,7 +278,7 @@ typedef struct SsaEmit {
     int far;        /* set when an access would pass STACK_LOCALS_NEAR, or reach no home */
     int fault;      /* set when a check fails: out would pass cap, or a LIT 0 opening would come
                      * under temporaries; the function then stays on the old path */
-    int open;       /* the positions opened so far: all of them outside the entry's region */
+    int open;       /* positions currently present, below the temporaries */
     int elide;      /* the value whose store opens the next position instead (ssa_open.c), or -1 */
     char *region;   /* per block: in the entry's region, where positions are still being opened */
     int *open_out;  /* per block of the region: the positions open at its exit */
@@ -310,7 +315,8 @@ int ssa_emit_same_home(const SsaEmit *e, int a, int b);
  * after it, and no parameter) open the positions above the arguments as they go. ssa_open_start
  * begins with the arguments open (all of them when a jump reaches the entry). ssa_open_enter and
  * ssa_open_leave carry what is open into and out of each block. ssa_open_stretch, at operation i
- * of block b of the region with no temporaries, opens with LIT 0 what the code up to the next such
+ * of block b with no temporaries, closes dead slots ahead of calls in return blocks. In the
+ * entry region it then opens with LIT 0 what the code up to the next such
  * point needs, and sets elide when that code ends by storing a value to the next position, which
  * then stays where it is. ssa_open_copy writes block b's exit copy, first opening the rest: each
  * position with the value of the successor's parameter that lives there when it can. ssa_open_all

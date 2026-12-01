@@ -190,6 +190,41 @@ int parse_qualifier(Parser *ps, int *is_const, int *is_volatile)
     return 1;
 }
 
+/* Force and veto cannot both apply. Either overrides a hint. */
+void parse_inline_policy(Parser *ps, InlinePolicy *old, InlinePolicy next, const Token *at)
+{
+    if (next == INLINE_NONE) {
+        return;
+    }
+    if ((*old == INLINE_NEVER && next == INLINE_ALWAYS) ||
+        (*old == INLINE_ALWAYS && next == INLINE_NEVER)) {
+        ps_error(ps, at, "conflicting inline specifiers");
+    } else if (next > *old) {
+        *old = next;
+    }
+}
+
+static int take_inline(Parser *ps, DeclSpec *ds, int allowed)
+{
+    const Token *at = ps->tok;
+    InlinePolicy policy;
+
+    if (ps_accept_keyword(ps, "inline")) {
+        policy = INLINE_HINT;
+    } else if (ps_accept_keyword(ps, "__always_inline")) {
+        policy = INLINE_ALWAYS;
+    } else if (ps_accept_keyword(ps, "__noinline")) {
+        policy = INLINE_NEVER;
+    } else {
+        return 0;
+    }
+    if (!allowed) {
+        ps_error(ps, at, "inline specifier applies only to functions");
+    }
+    parse_inline_policy(ps, &ds->inline_policy, policy, at);
+    return 1;
+}
+
 /* Returns 0 when the current token starts no declaration specifier. In HolyC32 the type names
  * U0 ... Bool and class are specifiers too (take_other). */
 int parse_declspec(Parser *ps, DeclSpec *ds, int allow_storage)
@@ -209,8 +244,7 @@ int parse_declspec(Parser *ps, DeclSpec *ds, int allow_storage)
             parse_qualifier(ps, &s.is_const, &s.is_volatile)) {
             continue;
         }
-        if (ps_accept_keyword(ps, "inline")) {
-            ds->is_inline = 1;
+        if (take_inline(ps, ds, allow_storage)) {
             continue;
         }
         if (ps_at_keyword(ps, "__interrupt")) {
@@ -254,7 +288,8 @@ Type *parse_type_name(Parser *ps)
 int ps_at_declaration(Parser *ps)
 {
     static const char *const starts[] = {"typedef", "extern", "static", "auto", "register",
-                                         "inline", "__interrupt", "_Static_assert", NULL};
+                                         "inline", "__always_inline", "__noinline",
+                                         "__interrupt", "_Static_assert", NULL};
     int i;
 
     for (i = 0; starts[i] != NULL; i++) {

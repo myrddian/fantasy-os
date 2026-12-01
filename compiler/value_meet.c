@@ -41,7 +41,6 @@ ValueSaved *value_save(const Scan *s)
     for (k = 0; k < s->local_count; k++) {
         saved->locals[k] = s->locals[k];
     }
-    saved->refs = 0;
     return saved;
 }
 

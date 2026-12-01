@@ -26,6 +26,7 @@ static void make_step(SsaFunc *f, SsaStep *s, int op)
     s->op = op;
     s->nuses = o->nargs;
     s->uses = arena_alloc(&f->arena, sizeof *s->uses * (size_t)(o->nargs > 0 ? o->nargs : 1));
+    s->close = 0;
     s->pre = NULL;
     s->npre = 0;
     for (k = 0; k < o->nargs; k++) {
@@ -78,6 +79,11 @@ static void each_leaf(const SsaFunc *f, SsaSched *sc, const int *at, int j, int 
             continue;
         }
         for (n = k + 1; n < s->nuses && !is_temp(f, s->uses[n].value); n++) {
+        }
+        if (n == s->nuses) {
+            /* A trailing leaf can be loaded when this step runs. */
+            s->uses[k].src = SSA_SRC_HOME;
+            continue;
         }
         to = &sc->steps[tree_start(f, sc, at, at[s->uses[n].value])];
         if (fill) {

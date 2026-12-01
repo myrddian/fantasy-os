@@ -37,15 +37,13 @@ static int is_value(const SsaFunc *f, int v)
            (ssa_lower_is_insn_value(&f->ops[v]) || ssa_lower_is_var_param(&f->ops[v]));
 }
 
-static void alloc_live(SsaFunc *f)
+static void alloc_live(SsaFunc *f, int words, int sets)
 {
     SsaLive *lv = arena_alloc(&f->arena, sizeof *lv);
     size_t n = (size_t)f->nops + 1;
-    size_t sets;
     int i;
 
-    lv->words = (f->nops + 32) / 32;
-    sets = (size_t)lv->words * (size_t)f->nblocks;
+    lv->words = words;
     lv->in = arena_alloc(&f->arena, sizeof *lv->in * sets);
     lv->out = arena_alloc(&f->arena, sizeof *lv->out * sets);
     memset(lv->in, 0, sizeof *lv->in * sets);
@@ -260,16 +258,24 @@ static void cover_copies(SsaFunc *f)
     }
 }
 
-void ssa_live_compute(SsaFunc *f)
+int ssa_live_compute(SsaFunc *f)
 {
     size_t n = (size_t)f->nops + 1;
-    char *cross = arena_alloc(&f->arena, n);
-    int *stack = arena_alloc(&f->arena, sizeof *stack * n * 3);
+    int words = f->nops / 32 + 1;
+    int sets = ssa_table_count((uint32_t)f->nblocks, (uint32_t)words, sizeof(uint32_t));
+    int stack_count = ssa_table_count((uint32_t)n, 3, sizeof(int));
+    char *cross;
+    int *stack;
     uint32_t *live;
     int changed = 1;
     int k;
 
-    alloc_live(f);
+    if (sets < 0 || stack_count < 0) {
+        return 0;
+    }
+    cross = arena_alloc(&f->arena, n);
+    stack = arena_alloc(&f->arena, sizeof *stack * (size_t)stack_count);
+    alloc_live(f, words, sets);
     live = arena_alloc(&f->arena, sizeof *live * (size_t)f->live->words);
     memset(cross, 0, n);
     define(f, f->live);
@@ -282,6 +288,7 @@ void ssa_live_compute(SsaFunc *f)
     }
     widen(f);
     cover_copies(f);
+    return 1;
 }
 
 int ssa_live_in(const SsaFunc *f, int b, int v)

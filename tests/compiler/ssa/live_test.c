@@ -174,6 +174,8 @@ static void loop(void)
     CHECK(!ssa_live_in(&f, 1, sum) && ssa_live_out(&f, 1, sum) && ssa_live_in(&f, 2, sum));
     CHECK(ssa_live_out(&f, 2, sum) && ssa_live_in(&f, 3, sum) && !ssa_live_out(&f, 3, sum));
     CHECK(f.live->start[n] == f.live->pos[0] && f.live->end[n] == exit_pos(&f, 2));
+    /* The latch is laid out after the header. It writes the header parameter at its exit. */
+    CHECK(f.live->end[s] >= exit_pos(&f, 2));
     CHECK(f.live->uses[n] == 1 && f.live->weight[n] == 8);
     CHECK(f.live->uses[sum] == 2 && f.live->weight[sum] == 9);
     ssa_func_free(&f);

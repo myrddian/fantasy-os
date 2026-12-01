@@ -280,8 +280,34 @@ static void calls(void)
     CHECK(x == SSA_HOME_REMAKE && y == SSA_HOME_SLOT && frame_ops == 0);
 }
 
+/* Simulate the parameter count without constructing the enormous edge-copy table. The
+ * allocator and the naive emitter use different bounds per predecessor and parameter. */
+static void output_room(void)
+{
+    SsaFunc f = {0};
+    SsaBlock blocks[2] = {{0}};
+    int succ = 1;
+    int max = (int)(UINT32_MAX / sizeof(Insn));
+
+    f.blocks = blocks;
+    f.nblocks = 2;
+    blocks[0].succs = &succ;
+    blocks[0].nsuccs = 1;
+    blocks[0].label = -1;
+    blocks[1].label = -1;
+    blocks[1].nparams = 3;
+    CHECK(ssa_lower_room(&f, 0, -1) == 13);
+    CHECK(ssa_lower_room(&f, 0, 2) == 39);
+    CHECK(ssa_lower_room(&f, max - 39, 2) == 39);
+    CHECK(ssa_lower_room(&f, max - 38, 2) < 0);
+    blocks[1].nparams = 1 << 30;
+    CHECK(ssa_lower_room(&f, 0, 2) < 0);
+    CHECK(ssa_lower_room(&f, 0, -1) < 0);
+}
+
 int budget_test(void)
 {
+    output_room();
     twenty();
     seventy();
     calls();

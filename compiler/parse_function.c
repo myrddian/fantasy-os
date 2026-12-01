@@ -74,6 +74,7 @@ void parse_function(Parser *ps, const DeclSpec *ds, const Token *name, Type *typ
     } else {
         holyc_mark_interrupt(ps, fn, name, ds->is_interrupt);
     }
+    parse_inline_policy(ps, &fn->inline_policy, ds->inline_policy, name);
     fn->def_tok = name;
     fn->def_runtime = ps->unit->is_runtime;
     if (ret->kind != TY_VOID && !type_is_complete(ret)) {

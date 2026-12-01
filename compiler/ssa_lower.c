@@ -168,9 +168,7 @@ static void emit_block(SsaEmit *e, int b, int frame, const int *stubs)
         const SsaStep *s;
         int code;
 
-        if (e->region[b]) {
-            ssa_open_stretch(e, b, i);
-        }
+        ssa_open_stretch(e, b, i);
         if (i == sc->copy && e->region[b]) {
             ssa_open_copy(e, b);
         } else if (i == sc->copy) {
@@ -247,29 +245,6 @@ static int leaves_ok(const SsaFunc *f)
     return 1;
 }
 
-/* Enough entries for the new code: each operation with its loads and its store, each return's
- * drops, each block's openings, each copy (four entries a parameter at most) twice over for a
- * stub, and every original entry. ssa_emit_next checks it all the same. */
-static int room(const SsaFunc *f)
-{
-    int n = 2 * f->alloc->nslots + f->arg_words + 2;
-    int b;
-    int i;
-
-    for (b = 0; b < f->nblocks; b++) {
-        const SsaBlock *block = &f->blocks[b];
-
-        n += block->end - block->first + 1 + f->alloc->nslots;
-        for (i = 0; i < block->nops; i++) {
-            n += f->ops[block->ops[i]].nargs + f->alloc->nslots + 3;
-        }
-        for (i = 0; i < block->nsuccs; i++) {
-            n += 8 * f->blocks[block->succs[i]].nparams + 3;
-        }
-    }
-    return n;
-}
-
 /* Puts the n entries of out in place of [begin, end) of im. */
 static void splice(const SsaFunc *f, Image *im, const Insn *out, int n)
 {
@@ -319,9 +294,16 @@ int ssa_lower(SsaFunc *f, Image *im)
     e.f = f;
     e.a = f->alloc;
     e.frame = im->code[f->begin].imm;
-    e.cap = room(f);
+    e.cap = ssa_lower_room(f, im->count, e.a->nslots);
+    if (e.cap < 0) {
+        return -SSA_STEP4_ALLOC;
+    }
     e.out = arena_alloc(&f->arena, sizeof *e.out * (size_t)e.cap);
     frame = keeps_frame(f);
+    if (f->keep_frame && !frame) {
+        frame = 1;
+        e.frame = 0;
+    }
     ssa_lower_bind_labels(f, im);
     stubs = make_stubs(f, im);
     for (b = 0; b < f->nblocks; b++) {
@@ -335,7 +317,7 @@ int ssa_lower(SsaFunc *f, Image *im)
         return -SSA_STEP4_FAR;
     }
     align_heads(f, im);
-    splice(f, im, e.out, e.n);
+    splice(f, im, e.out, ssa_shuffle(e.out, e.n));
     for (b = 0; b < f->nblocks; b++) {
         if (f->blocks[b].label >= 0) {
             im->syms[f->blocks[b].label].in_image = 1;

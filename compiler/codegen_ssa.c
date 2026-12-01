@@ -30,12 +30,16 @@ static void collect_slots(Gen *g, SsaFunc *f)
     for (local = g->fn->locals; local != NULL; local = local->next) {
         n++;
     }
-    slots = arena_alloc(&f->arena, sizeof *slots * (size_t)(n > 0 ? n : 1));
+    slots = arena_alloc(&f->arena, sizeof *slots * (size_t)(n + g->inline_count + 1));
     n = 0;
     for (local = g->fn->locals; local != NULL; local = local->next) {
         if (gen_is_word_local(local)) {
             slots[n++] = gen_slot(g, local);
         }
+    }
+    if (g->inline_count > 0) {
+        memcpy(slots + n, g->inline_slots, sizeof *slots * (size_t)g->inline_count);
+        n += g->inline_count;
     }
     f->slots = slots;
     f->nslots = n;
@@ -46,13 +50,14 @@ static SsaRefusal lift(Gen *g, SsaFunc *f, int enter)
     const Obj *fn = g->fn;
 
     if (!ssa_cfg_build(f, g->im, enter, g->im->count)) {
-        return SSA_REFUSE_JMPI;
+        return f->bad_branch ? SSA_REFUSE_BRANCH : SSA_REFUSE_JMPI;
     }
     ssa_dom_compute(f);
     ssa_loops_find(f);
     f->arg_words = gen_arg_words(fn);
     f->result_words = fn->type->base->kind == TY_VOID ? 0 : 1;
     f->is_interrupt = fn->is_interrupt;
+    f->keep_frame = g->keep_frames;
     f->is_variadic = fn->type->is_variadic;
     f->self = gen_obj_ref(g, g->fn);
     collect_slots(g, f);
@@ -120,9 +125,9 @@ static SsaStep4 lower(Gen *g, SsaFunc *f, int enter, int marker)
 {
     int lowered;
 
+    ssa_cost_mark_addresses(f);
     ssa_sink(f);
-    ssa_live_compute(f);
-    if (ssa_alloc(f) < 0) {
+    if (!ssa_live_compute(f) || ssa_alloc(f) < 0) {
         return SSA_STEP4_ALLOC;
     }
     lowered = ssa_lower(f, g->im);
@@ -134,18 +139,44 @@ static SsaStep4 lower(Gen *g, SsaFunc *f, int enter, int marker)
     return SSA_STEP4_LOWERED;
 }
 
+/* The guard compares repeated frame traffic. Acyclic functions need no second emission
+ * or private symbol table. Keep irreducible regions eligible for the post-lowering check. */
+static int guard_has_loop(const SsaFunc *f)
+{
+    int k;
+
+    for (k = 0; k < f->nrpo; k++) {
+        const SsaBlock *block = &f->blocks[f->rpo[k]];
+
+        if (block->loop_depth || block->irreducible) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* Step 4, or step 2's lowering with --ssa-naive or --no-stack-locals: returns 1 when f was lowered
  * by step 4, 0 when it is to take step 2's, and -1 when it stays on the old path. Reports step 4's
  * outcome with --ssa-report. */
-static int lower_reported(Gen *g, SsaFunc *f, const char *name, int enter, int marker)
+static int lower_reported(Gen *g, SsaFunc *f, const char *name, int enter, int marker,
+                          const Insn *raw, int count)
 {
+    Image normal;
     SsaStep4 outcome;
     Buffer out;
 
     if ((g->ssa & CODEGEN_SSA_NAIVE) || !g->stack_locals) {
         return 0;
     }
+    image_init(&normal);
+    if (!(g->ssa & CODEGEN_SSA_NO_GUARD) && guard_has_loop(f)) {
+        gen_guard_normal(g, &normal, raw, count, marker);
+    }
     outcome = lower(g, f, enter, marker);
+    if (outcome == SSA_STEP4_LOWERED && normal.code != NULL && gen_guard_choose(g, &normal, enter)) {
+        outcome = SSA_STEP4_NORMAL;
+    }
+    image_free(&normal);
     if (g->ssa & CODEGEN_SSA_REPORT) {
         buf_init(&out);
         ssa_report_step4(&g->ssa_report, name, outcome, &out);
@@ -154,7 +185,7 @@ static int lower_reported(Gen *g, SsaFunc *f, const char *name, int enter, int m
         }
         buf_free(&out);
     }
-    return outcome == SSA_STEP4_LOWERED ? 1 : -1;
+    return outcome == SSA_STEP4_LOWERED || outcome == SSA_STEP4_NORMAL ? 1 : -1;
 }
 
 /* Keeps the function's code from index enter, sets *n to its length, and runs the function's
@@ -218,7 +249,7 @@ int gen_ssa_function(Gen *g, int enter, int marker)
     }
     buf_free(&out);
     if ((g->ssa & CODEGEN_SSA) && r == SSA_OK && g->loop_stack == NULL) {
-        step4 = lower_reported(g, &f, name, enter, marker);
+        step4 = lower_reported(g, &f, name, enter, marker, kept, nkept);
         if (step4 == 0) {
             slots = ssa_lower_naive(&f, g->im);
         }

@@ -62,18 +62,26 @@ static int *new_cells(SsaFunc *f, int n)
 SsaRefusal ssa_vars_begin(SsaFunc *f)
 {
     SsaVars *v = arena_alloc(&f->arena, sizeof *v);
+    int cells;
     int s;
 
+    if (ssa_table_count(1, (uint32_t)f->nslots, sizeof *v->offsets) < 0) {
+        return SSA_REFUSE_SIZE;
+    }
     f->vars = v;
-    v->offsets = arena_alloc(&f->arena, sizeof *v->offsets * (size_t)(f->nslots + 1));
+    v->offsets = arena_alloc(&f->arena, sizeof *v->offsets * (size_t)f->nslots);
     for (s = 0; s < f->nslots; s++) {
         if (qualifies(f, f->slots[s])) {
             v->offsets[v->nvars++] = f->slots[s];
         }
     }
     v->width = v->nvars + 1;
-    v->defs = new_cells(f, f->nblocks * v->width);
-    v->incomplete = new_cells(f, f->nblocks * v->width);
+    cells = ssa_table_count((uint32_t)f->nblocks, (uint32_t)v->width, sizeof *v->defs);
+    if (cells < 0) {
+        return SSA_REFUSE_SIZE;
+    }
+    v->defs = new_cells(f, cells);
+    v->incomplete = new_cells(f, cells);
     v->sealed = arena_alloc(&f->arena, (size_t)f->nblocks);
     v->filled = arena_alloc(&f->arena, (size_t)f->nblocks);
     if (f->blocks[0].npreds > 0) {
@@ -117,6 +125,11 @@ int ssa_vars_entry(SsaFunc *f, int var)
         }
         return f->memory;
     }
+    return ssa_vars_undef(f);
+}
+
+int ssa_vars_undef(SsaFunc *f)
+{
     if (f->undef < 0) {
         f->undef = ssa_new_op(f, SSA_UNDEF, 0, 0);
         f->ops[f->undef].nres = 1;

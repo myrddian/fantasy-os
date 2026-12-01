@@ -111,8 +111,12 @@ int stack_locals_rewrite(const StackFunction *f, Insn *out)
     int n = 0;
     int i;
 
-    if (frame) {
-        out[n++] = code[f->begin];
+    if (frame || f->keep_frame) {
+        out[n] = code[f->begin];
+        if (!frame) {
+            out[n].imm = 0;
+        }
+        n++;
     }
     for (i = f->begin + 1; i < f->end; i++) {
         const Insn *in = &code[i];
@@ -140,7 +144,7 @@ int stack_locals_rewrite(const StackFunction *f, Insn *out)
                 out[n++].ref = f->cleanup;
             }
             n += cleanup(f, out + n);
-            if (frame) {
+            if (frame || f->keep_frame) {
                 out[n++] = *in;
             }
         } else {

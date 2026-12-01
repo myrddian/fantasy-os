@@ -51,6 +51,9 @@ static int collect_slots(Gen *g, StackSlot *slots)
     if (type_is_record(g->fn->type->base)) {
         slots[count++].offset = g->ret_slot;
     }
+    for (s = 0; s < g->inline_count; s++) {
+        slots[count++].offset = g->inline_slots[s];
+    }
     for (s = 0; s < g->ssa_slots; s++) {
         slots[count++].offset = -(int32_t)(g->ssa_frame + 4u * (uint32_t)(s + 1));
     }
@@ -162,11 +165,12 @@ static void setup(Gen *g, StackFunction *f, int enter)
 
     memset(f, 0, sizeof *f);
     f->image = g->im;
+    f->keep_frame = g->keep_frames;
     f->begin = enter;
     f->end = g->im->count;
     f->arg_words = gen_arg_words(fn);
     f->result_words = fn->type->base->kind == TY_VOID ? 0 : 1;
-    f->slots = malloc((size_t)(count_locals(fn) + g->ssa_slots + VALUE_TEMPS_MAX) * sizeof *f->slots);
+    f->slots = malloc((size_t)(count_locals(fn) + g->inline_count + g->ssa_slots + VALUE_TEMPS_MAX) * sizeof *f->slots);
     if (f->slots == NULL) {
         abort();
     }

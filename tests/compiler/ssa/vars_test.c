@@ -237,7 +237,7 @@ static void partial_access(void)
     emit_imm(&im, OP_LDL, (uint32_t)-2);
     emit_op(&im, OP_RET);
     CHECK(lift(&f, &im, 1) == SSA_OK);
-    CHECK(count_code(&f, OP_STL) == 1);
+    CHECK(count_code(&f, OP_STL) == 1 && count_code(&f, OP_LDL) == 1);
     ssa_func_free(&f);
     image_free(&im);
 }
@@ -269,8 +269,31 @@ static void undefined_path(void)
     image_free(&im);
 }
 
+/* Refuse before indexing or allocating a table outside the 32-bit target's range.
+ * Synthetic counts exercise the boundary without committing gigabytes on the host. */
+static void table_bounds(void)
+{
+    SsaFunc f = {0};
+
+    CHECK(ssa_table_count(46340, 46340, 1) == 2147395600);
+    CHECK(ssa_table_count(46341, 46341, 1) < 0);
+    CHECK(ssa_table_count(32768, 32767, sizeof(int32_t)) == 1073709056);
+    CHECK(ssa_table_count(32768, 32768, sizeof(int32_t)) < 0);
+    CHECK(ssa_table_count(UINT32_MAX, 0, sizeof(int32_t)) == 0);
+    arena_init(&f.arena);
+    f.nslots = 1;
+    f.slots = slot_x;
+    f.nblocks = 1 << 29;
+    CHECK(ssa_vars_begin(&f) == SSA_REFUSE_SIZE);
+    f.nops = 64;
+    CHECK(!ssa_live_compute(&f));
+    CHECK(f.live == NULL);
+    arena_free(&f.arena);
+}
+
 int vars_test(void)
 {
+    table_bounds();
     if_both_arms();
     loop_counter();
     trivial_phi();

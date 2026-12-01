@@ -131,11 +131,14 @@ static int write_output(Options *opt, Program *prog)
 
     image_init(&image);
     buf_init(&out);
-    if (codegen(prog, &image, opt->object, opt->no_start, opt->frameless_leaves,
-                opt->inline_static_leaves, opt->verify_loop_stacks, opt->cache_loop_locals,
+    if (codegen(prog, &image, opt->object, opt->no_start, opt->keep_frames, opt->frameless_leaves,
+                (opt->inline_static_leaves ? CODEGEN_INLINE_LEAVES : 0) |
+                    (opt->auto_inline ? CODEGEN_AUTO_INLINE : 0),
+                opt->verify_loop_stacks, opt->cache_loop_locals,
                 !opt->no_stack_locals, !opt->no_load_reuse,
                 (opt->ssa ? CODEGEN_SSA : 0) | (opt->ssa_dump ? CODEGEN_SSA_DUMP : 0) |
                     (opt->ssa_report ? CODEGEN_SSA_REPORT : 0) |
+                    (opt->ssa && opt->no_ssa_guard ? CODEGEN_SSA_NO_GUARD : 0) |
                     (opt->ssa_naive ? CODEGEN_SSA_NAIVE : 0)) == 0) {
         if (opt->assembly_only) {
             asm_write(&image, &out);

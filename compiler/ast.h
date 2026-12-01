@@ -118,6 +118,10 @@ typedef struct Label {
     struct Label *next;
 } Label;
 
+typedef enum InlinePolicy {
+    INLINE_NONE, INLINE_HINT, INLINE_ALWAYS, INLINE_NEVER
+} InlinePolicy;
+
 typedef enum Linkage { LINK_NONE, LINK_INTERNAL, LINK_EXTERNAL } Linkage;
 
 /*
@@ -132,6 +136,7 @@ struct Obj {
     Type *type;
     int id;          /* unique in the program, for labels of internal and anonymous objects */
     Linkage linkage;
+    InlinePolicy inline_policy;
     int is_function;
     int is_local;    /* automatic storage duration */
     int is_param;
@@ -161,7 +166,7 @@ struct Node {
     Type *type;       /* expressions: the result type; NULL for statements */
     Node *lhs;
     Node *rhs;
-    uint32_t value;   /* ND_NUM, ND_CASE */
+    uint32_t value;   /* ND_NUM, ND_CASE; ND_CALL: raw PC + 2 during inline scan, then 1 if selected */
     Obj *obj;         /* ND_VAR, ND_DECL, ND_COMPOUND_LIT; ND_CALL: struct result buffer;
                          ND_SWITCH_CONTEXT: its two-word static stash */
     Member *member;   /* ND_MEMBER */
@@ -199,6 +204,9 @@ typedef struct Unit {
 typedef struct CallSite {
     Node *call;
     Obj *callee;
+    Obj *caller;
+    struct CallSite *next_in_fn; /* scratch adjacency list for inlining */
+    int inline_score;
     const Token *at; /* the callee's name */
     struct CallSite *next;
 } CallSite;

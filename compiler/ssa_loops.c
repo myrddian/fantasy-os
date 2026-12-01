@@ -4,8 +4,8 @@
  * Natural loops. An edge t -> h is a back edge when h dominates t; the loop of h is h and
  * every block that reaches a back edge's tail without passing through h. A retreating edge
  * (to a block no later in reverse post-order) whose head does not dominate its tail closes a
- * cycle with several entries: every block on such a cycle is marked irreducible and counts in
- * no loop.
+ * cycle with several entries. Its blocks are marked irreducible. They retain the depth of any
+ * enclosing natural loop.
  */
 
 typedef struct LoopScratch {

@@ -50,6 +50,7 @@ typedef struct StackFunction {
     int params;          /* the slots that stay where the caller pushed them */
     int lazy;            /* the locals opened by their first store */
     int open_at;         /* where the other locals are opened with LIT 0 */
+    int keep_frame;      /* retain a physical FP even when no frame access remains */
     int cleanup;         /* the label of the shared cleanup, or -1 */
     int last_return;     /* the LEAVE where the shared cleanup is placed */
 } StackFunction;

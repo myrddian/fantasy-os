@@ -117,21 +117,32 @@ static int jump_table(const SsaFunc *f, int jmpi, int *list, int *count)
     while (j < f->end && code[j].op == OP_LABEL) {
         j++;
     }
-    for (; j < f->end && code[j].op == OP_WORD && code[j].kind == OPND_REF; j++) {
-        add_succ(list, count, label_block(f, code[j].ref));
+    for (; j < f->end && code[j].op == OP_WORD; j++) {
+        int target = code[j].kind == OPND_REF ? label_block(f, code[j].ref) : -1;
+
+        if (target < 0) {
+            return 0;
+        }
+        add_succ(list, count, target);
     }
-    return 1;
+    return *count > 0;
 }
 
-/* Fills list with the successors of block b. Returns 0 for an unknown JMPI. */
-static int block_succs(const SsaFunc *f, int b, int *list, int *count)
+/* Fills list with the successors of block b. Returns 0 for an unresolved target. */
+static int block_succs(SsaFunc *f, int b, int *list, int *count)
 {
     const Insn *last = &f->im->code[f->blocks[b].end - 1];
     int fall = b + 1 < f->nblocks ? b + 1 : -1;
 
     *count = 0;
     if (last->op == OP_JMP || last->op == OP_JZ) {
-        add_succ(list, count, last->kind == OPND_REF ? label_block(f, last->ref) : -1);
+        int target = last->kind == OPND_REF ? label_block(f, last->ref) : -1;
+
+        if (target < 0) {
+            f->bad_branch = 1;
+            return 0;
+        }
+        add_succ(list, count, target);
         if (last->op == OP_JZ) {
             add_succ(list, count, fall);
         }

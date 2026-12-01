@@ -81,12 +81,14 @@ int32_t gen_slot(Gen *g, const Obj *obj)
     return g->slots[obj->id];
 }
 
-static void gen_function(Gen *g, Obj *fn)
+int gen_raw_function(Gen *g, Obj *fn, int *marker)
 {
     Obj *local;
     const Insn *last;
     int enter;
-    int marker = -1;
+    *marker = -1;
+    g->inline_copies = 0;
+    g->inline_count = 0;
 
     g->fn = fn;
     g->frame = 0;
@@ -109,8 +111,8 @@ static void gen_function(Gen *g, Obj *fn)
     enter = emit_imm(g->im, OP_ENTER, 0);
     gen_prologue_args(g, fn);
     if (g->stack_locals) {
-        marker = gen_new_label(g); /* keeps the peephole pass out of the prologue */
-        gen_label(g, marker);
+        *marker = gen_new_label(g); /* keeps the peephole pass out of the prologue */
+        gen_label(g, *marker);
     }
     gen_stmt(g, fn->body);
     last = &g->im->code[g->im->count - 1];
@@ -118,6 +120,14 @@ static void gen_function(Gen *g, Obj *fn)
         gen_return(g, NULL); /* the end of the body is reachable */
     }
     g->im->code[enter].imm = g->frame;
+    return enter;
+}
+
+static void gen_function(Gen *g, Obj *fn)
+{
+    int marker;
+    int enter = gen_raw_function(g, fn, &marker);
+
     if (!gen_ssa_function(g, enter, marker) && !gen_stack_locals(g, enter, marker) &&
         g->frameless_leaves) {
         gen_omit_leaf_frame(g, enter);
@@ -227,7 +237,7 @@ static void finish_image(Gen *g)
     check_placed(g);
 }
 
-int codegen(Program *p, Image *out, int object, int no_start, int frameless_leaves,
+int codegen(Program *p, Image *out, int object, int no_start, int keep_frames, int frameless_leaves,
             int inline_static_leaves, int verify_loop_stacks, int cache_loop_locals, int stack_locals,
             int value_reuse, int ssa)
 {
@@ -240,8 +250,10 @@ int codegen(Program *p, Image *out, int object, int no_start, int frameless_leav
     g.im = out;
     g.object = object;
     g.no_start = no_start;
-    g.frameless_leaves = frameless_leaves;
-    g.inline_static_leaves = inline_static_leaves;
+    g.keep_frames = keep_frames;
+    g.frameless_leaves = frameless_leaves && !keep_frames;
+    g.inline_static_leaves = inline_static_leaves & CODEGEN_INLINE_LEAVES;
+    g.auto_inline = inline_static_leaves & CODEGEN_AUTO_INLINE;
     g.stack_locals = stack_locals && !verify_loop_stacks && !cache_loop_locals;
     g.value_reuse = value_reuse;
     g.ssa = ssa;
@@ -262,6 +274,7 @@ int codegen(Program *p, Image *out, int object, int no_start, int frameless_leav
     for (i = 0; i < HELPER_COUNT; i++) {
         g.helpers[i] = -1;
     }
+    gen_inline_plan(&g);
     check_links(&g);
     if (diag_count() == 0) {
         gen_program(&g);
@@ -283,6 +296,7 @@ int codegen(Program *p, Image *out, int object, int no_start, int frameless_leav
     }
     free(g.ids);
     free(g.slots);
+    free(g.inline_slots);
     free(g.jumps);
     free(g.switches);
     free(g.spine);

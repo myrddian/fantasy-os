@@ -1,0 +1,63 @@
+#include "ssa_lower.h"
+#include "stack_locals.h"
+
+/* Work on the checked emission buffer before it is spliced into the image. Only adjacent
+ * generated entries can match; labels, table data and pinned instructions are boundaries. */
+static int copy_index(const Insn *in)
+{
+    if (in->op == OP_DUP || in->op == OP_OVER) {
+        return in->op == OP_DUP ? 0 : 1;
+    }
+    return in->op == OP_PICK && in->kind == OPND_IMM && in->imm <= STACK_LOCALS_NEAR
+               ? (int)in->imm : -1;
+}
+
+static int exchange(const Insn *in)
+{
+    return in->op == OP_SWAP || (in->op == OP_XCH && in->kind == OPND_IMM && in->imm == 1);
+}
+
+static Op reversed(Op op)
+{
+    switch (op) {
+    case OP_LT: return OP_GT;
+    case OP_GT: return OP_LT;
+    case OP_ADD: case OP_MUL: case OP_AND: case OP_OR: case OP_XOR: case OP_EQ: return op;
+    default: return OP_LABEL;
+    }
+}
+
+int ssa_shuffle(Insn *code, int count)
+{
+    int out = 0;
+    int i;
+
+    for (i = 0; i < count; i++) {
+        Insn in = code[i];
+        int consumed = 0;
+
+        while (out > 0 && !in.fixed && !code[out - 1].fixed) {
+            const Insn *before = &code[out - 1];
+            int depth = copy_index(before);
+            Op op = reversed(in.op);
+
+            if (depth >= 0 && (in.op == OP_DROP ||
+                (in.op == OP_PUT && in.kind == OPND_IMM && in.imm <= STACK_LOCALS_NEAR &&
+                 in.imm == (uint32_t)depth + 1u))) {
+                out--;
+                consumed = 1;
+                break;
+            }
+            if (exchange(before) && op != OP_LABEL) {
+                in.op = op;
+                out--;
+                continue;
+            }
+            break;
+        }
+        if (!consumed) {
+            code[out++] = in;
+        }
+    }
+    return out;
+}

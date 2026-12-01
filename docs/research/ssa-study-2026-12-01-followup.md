@@ -112,6 +112,18 @@ The method is the study's, with these changes. Scratchpad paths are relative to
   - guest CC.
 
   `vmprof4` reproduces R5's spill counts to within 7 entries (REPL 4,274 against 4,281).
+
+  To repeat the fixed-work console measurement, run `make bench-console` and read the
+  `phase 1 through halt` line. The clock starts when the guest writes the phase-1 marker and
+  stops on halt. It covers all 43 phases and the setup between them. The tool
+  counts a buffer entry leaving or arriving on the edge that completes its bus transfer.
+  Ordinary stack instructions and task-context writes retire on separate edges.
+  On the normal image this gives 1,052,957,220 clocks, 40,338 entries spilled and 40,317
+  filled. The historical profiler also counted 1,099 apparent spills on retiring `WRCTX`
+  instructions as the task's stack pointer changed. It includes the edge that writes the phase
+  marker and one observation after halt when the clock had already stopped. Its fixed-work
+  fill count agrees exactly.
+  [Stack buffer and bus timing](../../spec/microarchitecture/processor-v1.md#bus-unit-and-timing)
 - **DUEL program work** is the DUEL, LIBGFX and LIBSND functions without the study's seven poll
   functions. The list was recovered from the study's own figures by subset sum; it matches all
   three windows to the clock. Three helpers that the poll loops call more often on a faster build

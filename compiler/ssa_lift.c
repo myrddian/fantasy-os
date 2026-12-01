@@ -32,6 +32,7 @@ int ssa_new_op(SsaFunc *f, int code, int nargs, int block)
     op->mem_in = -1;
     op->mem_out = -1;
     op->insn = -1;
+    op->address_uses = 0;
     return f->nops++;
 }
 
@@ -56,7 +57,7 @@ int ssa_add_param(SsaFunc *f, int b, int code)
 }
 
 /* Raw context and interrupt operations, which the old path keeps as written. */
-static int is_context(Op op)
+int ssa_is_context(Op op)
 {
     return op == OP_RDCTX || op == OP_WRCTX || op == OP_SPILL || op == OP_SETTVEC ||
            op == OP_SETIVEC || op == OP_IRET || op == OP_EI || op == OP_DI;
@@ -78,7 +79,7 @@ static SsaRefusal scan(const SsaFunc *f)
         if (code[i].fixed) {
             return SSA_REFUSE_FIXED;
         }
-        if (is_context(code[i].op)) {
+        if (ssa_is_context(code[i].op)) {
             context = SSA_REFUSE_CONTEXT;
         }
     }
@@ -179,6 +180,9 @@ SsaRefusal ssa_lift(SsaFunc *f)
         return r;
     }
     r = ssa_vars_begin(f);
+    if (r != SSA_OK) {
+        return r;
+    }
     stack = arena_alloc(&f->arena, sizeof *stack * (size_t)cap);
     for (k = 0; k < f->nrpo && r == SSA_OK; k++) {
         int depth = entry_stack(f, k, stack);

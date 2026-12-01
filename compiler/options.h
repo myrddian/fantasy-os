@@ -25,13 +25,16 @@ typedef struct Options {
     int object;      /* the result is an ELF object: always per file, -c with --compile-all */
     int isa;      /* the sole packed native target, --isa=6 */
     int no_start; /* -nostart: leave compiler/runtime/start.c out, the program defines _start */
+    int keep_frames; /* --frames: retain the physical FP chain */
     int frameless_leaves; /* --frameless-leaves: omit eligible private C32N leaf frames */
+    int auto_inline; /* --auto-inline: select direct sites under a growth budget */
     int inline_static_leaves; /* --inline-static-leaves: inline eligible private C32N calls */
     int verify_loop_stacks; /* --verify-loop-stacks: report pre-layout proof and keep the output */
     int cache_loop_locals; /* --cache-loop-locals: opt-in private structured loop cache */
     int no_stack_locals; /* --no-stack-locals: keep every local in the frame, for debugging */
     int no_load_reuse;   /* --no-load-reuse: load and address every value again, to measure */
     int ssa;             /* --ssa or --no-ssa: the SSA optimiser's path (CONS32CC_SSA_DEFAULT) */
+    int no_ssa_guard;    /* measure SSA without the per-function comparison */
     int ssa_naive;       /* --ssa-naive: the SSA path with step 2's lowering, for tests */
     int ssa_dump;        /* --ssa-dump: print each lifted function's SSA form to stderr */
     int ssa_report;      /* --ssa-report: print each function's refusal and the totals to stderr */

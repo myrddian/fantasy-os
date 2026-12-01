@@ -60,6 +60,21 @@ void gen_startup(Gen *g)
     gen_op(g, OP_HALT);
 }
 
+void gen_debug_enter(Gen *g, uint32_t bytes)
+{
+    if (g->keep_frames) {
+        gen_imm(g, OP_ENTER, bytes);
+    }
+}
+
+void gen_debug_exit(Gen *g, Op terminal)
+{
+    if (g->keep_frames) {
+        gen_op(g, OP_LEAVE);
+    }
+    gen_op(g, terminal);
+}
+
 static void gen_main_hook(Gen *g)
 {
     Obj *main_fn = find_function(g->prog, "main");
@@ -67,7 +82,7 @@ static void gen_main_hook(Gen *g)
 
     if (main_fn == NULL || !main_fn->is_defined) {
         gen_imm(g, OP_LIT, 0);
-        gen_op(g, OP_RET);
+        gen_debug_exit(g, OP_RET);
         return;
     }
     for (i = 0; i < main_fn->type->param_count; i++) {
@@ -77,18 +92,20 @@ static void gen_main_hook(Gen *g)
     if (main_fn->type->base->kind == TY_VOID) {
         gen_imm(g, OP_LIT, 0);
     }
-    gen_op(g, OP_RET);
+    gen_debug_exit(g, OP_RET);
 }
 
 static void gen_hook(Gen *g, Obj *obj)
 {
     gen_label(g, gen_obj_ref(g, obj));
+    gen_debug_enter(g, 0);
     if (strcmp(obj->name, "__cc_toplevel") == 0) {
-        gen_toplevel_hook(g);
+        gen_toplevel_calls(g);
+        gen_debug_exit(g, OP_RET);
     } else if (strcmp(obj->name, "__cc_main") == 0) {
         gen_main_hook(g);
     } else {
-        gen_op(g, OP_HALT); /* the argument is already TOS */
+        gen_debug_exit(g, OP_HALT); /* the argument is already TOS */
     }
 }
 
@@ -112,7 +129,9 @@ static int entry_import_ref(Gen *g, const char *name)
  *     ENTER 4; LEAL -4; CALL TaskArgv; LDL -4; SWAP; CALL main; LEAVE; RET */
 static void gen_entry_main_args(Gen *g, Obj *main_fn)
 {
-    gen_imm(g, OP_ENTER, 4);
+    if (!g->keep_frames) {
+        gen_imm(g, OP_ENTER, 4);
+    }
     gen_imm(g, OP_LEAL, (uint32_t)-4);
     gen_jump(g, OP_CALL, entry_import_ref(g, "TaskArgv"));
     gen_imm(g, OP_LDL, (uint32_t)-4);
@@ -158,12 +177,14 @@ void gen_entry(Gen *g)
 {
     Obj *main_fn = find_function(g->prog, "main");
     Obj *start = find_function(g->prog, "_start");
+    int args = main_fn != NULL && main_fn->is_defined && main_fn->type->param_count == 2;
 
     if (g->no_start) {
         if (start != NULL && start->is_defined) {
             gen_entry_label(g);
+            gen_debug_enter(g, 0);
             gen_jump(g, OP_CALL, gen_obj_ref(g, start));
-            gen_op(g, OP_HALT);
+            gen_debug_exit(g, OP_HALT);
         }
         return;
     }
@@ -171,9 +192,10 @@ void gen_entry(Gen *g)
         return;
     }
     gen_entry_label(g);
+    gen_debug_enter(g, args ? 4 : 0);
     gen_jump(g, OP_CALL, entry_import_ref(g, "__cc_libc_init"));
     gen_toplevel_calls(g);
-    if (main_fn != NULL && main_fn->is_defined && main_fn->type->param_count == 2) {
+    if (args) {
         gen_entry_main_args(g, main_fn);
     } else {
         gen_main_hook(g);

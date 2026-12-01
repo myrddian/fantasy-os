@@ -316,6 +316,35 @@ static void switch_table(void)
     image_free(&im);
 }
 
+/* A partial CFG would let the optimizer discard a real path. Refuse targets missing from
+ * this function both for a direct transfer and for a table containing an unresolved word. */
+static void missing_targets(void)
+{
+    SsaFunc f;
+    Image im;
+    int ids[2];
+
+    image_init(&im);
+    ids[0] = image_new_id(&im);
+    ids[1] = image_new_id(&im);
+    emit_ref(&im, OP_JMP, ids[1], 0);
+    CHECK(!analyse(&f, &im) && f.bad_branch);
+    ssa_func_free(&f);
+    image_free(&im);
+
+    image_init(&im);
+    ids[0] = image_new_id(&im);
+    ids[1] = image_new_id(&im);
+    emit_switch(&im, image_new_id(&im), ids, 2);
+    emit_label(&im, ids[0]);
+    emit_op(&im, OP_RET);
+    CHECK(!analyse(&f, &im) && !f.bad_branch);
+    ssa_func_free(&f);
+    image_free(&im);
+}
+
+int shuffle_test(void);
+
 int main(void)
 {
     straight_line();
@@ -325,6 +354,7 @@ int main(void)
     goto_irreducible();
     irreducible_in_loop();
     switch_table();
+    missing_targets();
     failures += guides_test();
     failures += lift_test();
     failures += vars_test();
@@ -343,10 +373,11 @@ int main(void)
     failures += order_test();
     failures += tree_test();
     failures += sink_test();
+    failures += shuffle_test();
     if (failures != 0) {
-        fprintf(stderr, "ssa cfg: %d failures\n", failures);
+        fprintf(stderr, "compiler SSA: %d failures\n", failures);
         return 1;
     }
-    printf("ssa cfg: all cases PASS\n");
+    printf("compiler SSA: all cases PASS\n");
     return 0;
 }

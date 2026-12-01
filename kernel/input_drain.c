@@ -5,7 +5,8 @@
 /* The input FIFO's drain (spec/abi/kernel-v6.md#interrupt-windows, ruling G1-R28): its events go
  * in order to input_queue_put, which routes them, about 750 clocks each under the lock and up to
  * about 2,900 for a console key over a borrower; bench phases 42 and 43 start one last in a
- * budget with a tick landed, at 7,932 clocks at most. The FIFO is a level source, and IRET and EI
+ * budget with a tick landed. The post-tick cutoff leaves time for a borrower switch and a
+ * chained handler even when debug frames are enabled. The FIFO is a level source, and IRET and EI
  * set IE before their boundary check (native-v2), so a handler that left events behind would be
  * entered again before an instruction ran with interrupts on, and its drains would make one span.
  * So a drain that leaves events masks the FIFO's interrupt (input_paused), and one that empties it
@@ -24,7 +25,7 @@
 #define FIFO_CAPACITY 32u
 #define DRAIN_STEP 4u
 #define FIRST_BUDGET 2500u
-#define TICK_BUDGET 5000u
+#define TICK_BUDGET 4000u
 
 __shared bool input_paused; /* set and cleared by the handler, read with interrupts on */
 static __shared uint32_t moved_count; /* the events the handler has moved, modulo 2^32 */

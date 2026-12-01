@@ -55,8 +55,18 @@ typedef struct Gen {
     int helpers[HELPER_COUNT]; /* image ids, or -1 until first used */
     int object; /* -c: __cc_entry replaces the startup and externals may stay undefined */
     int no_start; /* -nostart: the program must define _start */
+    int keep_frames;
     int frameless_leaves;
     int inline_static_leaves;
+    int auto_inline;
+    int inline_scan;     /* record each direct call's instruction index for the planner */
+    int inline_planned;  /* ND_CALL.value now holds its selection */
+    int inline_depth;
+    int inline_exit;     /* join label of an expanded body */
+    int inline_copies;   /* bounded including nested forced calls, reset per function */
+    int32_t *inline_slots; /* private word locals of all copies in the current function */
+    int inline_count;
+    int inline_cap;
     int stack_locals; /* move word locals onto the data stack (codegen_stack_locals.c) */
     int value_reuse;  /* with stack_locals, hold reused values on the stack (codegen_value_reuse.c) */
     int ssa;          /* CODEGEN_SSA bits: the path, the dump, the report */
@@ -79,6 +89,11 @@ int32_t gen_slot(Gen *g, const Obj *obj);
 void gen_internal_error(const Node *n, const char *what);
 void *gen_grow(void *data, int *cap, int need, size_t size);
 int gen_spine_push(Gen *g, Node *n);
+
+/* Raw function emission for the inliner scan and the final compilation. */
+int gen_raw_function(Gen *g, Obj *fn, int *marker);
+void gen_inline_plan(Gen *g);
+void gen_inline_body(Gen *g, Obj *callee, const Node *site);
 
 /* codegen_stack_locals.c */
 struct StackFunction;
@@ -103,6 +118,8 @@ int gen_arg_words(const Obj *fn);
  * allocation, or with step 2's lowering followed by the stack-locals pass (and the leaf-frame
  * omission). Otherwise the image is left as it is and it returns 0, and the caller goes on with
  * gen_stack_locals. gen_ssa_report prints the totals for --ssa-report. */
+void gen_guard_normal(Gen *g, Image *candidate, const Insn *raw, int count, int marker);
+int gen_guard_choose(Gen *g, Image *candidate, int enter);
 int gen_ssa_function(Gen *g, int enter, int marker);
 void gen_ssa_report(Gen *g);
 /* Whether a local can be a stack-resident word (ADR 0034) or an SSA variable: a word without
@@ -192,7 +209,9 @@ void gen_block_transfer(Gen *g, Node *n);
 void gen_scalar_access(Gen *g, Op op);
 void gen_asm(Gen *g, Node *n);
 void gen_toplevel_calls(Gen *g);
-void gen_toplevel_hook(Gen *g);
+/* Compiler-supplied routines use these at their entry and terminal instruction. */
+void gen_debug_enter(Gen *g, uint32_t bytes);
+void gen_debug_exit(Gen *g, Op terminal);
 
 /* codegen_context.c: __builtin_switch_context */
 void gen_switch_context(Gen *g, Node *n);

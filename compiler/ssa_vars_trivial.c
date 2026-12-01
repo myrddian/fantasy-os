@@ -56,7 +56,8 @@ static void find_trivial(SsaFunc *f, int *replace)
                 }
                 same = sole_operand(&f->ops[id], replace);
                 if (same == -1) {
-                    same = ssa_vars_entry(f, f->ops[id].imm == SSA_MEMORY_VAR ? ssa_vars_memory(f) : 0);
+                    same = f->ops[id].imm == SSA_MEMORY_VAR ? ssa_vars_entry(f, ssa_vars_memory(f))
+                                                           : ssa_vars_undef(f);
                 }
                 if (same >= 0) {
                     replace[id] = same;

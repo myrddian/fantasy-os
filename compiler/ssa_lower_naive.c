@@ -278,13 +278,18 @@ static void splice(const SsaFunc *f, Image *im, const Insn *out, int n)
 int ssa_lower_naive(SsaFunc *f, Image *im)
 {
     SsaLower lo;
+    int room;
     int b;
 
     if (f->nrpo == 0 || im->code[f->begin].op != OP_ENTER) {
         return -1;
     }
+    room = ssa_lower_room(f, im->count, -1);
+    if (room < 0) {
+        return -1;
+    }
     ssa_lower_bind_labels(f, im);
-    ssa_lower_setup(&lo, f);
+    ssa_lower_setup(&lo, f, room);
     ssa_lower_count_uses(&lo);
     for (b = 0; b < f->nblocks; b++) {
         if (!emit_block(&lo, b)) {

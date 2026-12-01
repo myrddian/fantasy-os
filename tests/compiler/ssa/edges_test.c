@@ -151,8 +151,62 @@ static void split_to_header(void)
     image_free(&im);
 }
 
+/* A header phi receives next on its backedge. The fallthrough passes the old header value
+ * to its own phi but never reads it as a live-in. Only the backedge's copy may overwrite it. */
+static void passed_only(void)
+{
+    enum { HEADER, EXIT, NEXT, BRANCH };
+    const int header = 0;
+    int preds[] = { 0 };
+    int successors[] = { 0, 1 };
+    int params[] = { HEADER, EXIT };
+    int args[] = { NEXT, HEADER };
+    int branch = BRANCH;
+    int uses[] = { 1, 1, 1, 0 };
+    uint32_t in[2] = { 0, 0 };
+    char split[2] = { 0, 0 };
+    SsaOp ops[4] = { 0 };
+    SsaBlock blocks[2] = { 0 };
+    SsaLive live = { 0 };
+    SsaAlloc alloc = { 0 };
+    SsaFunc f = { 0 };
+    int b;
+
+    for (b = 0; b < 2; b++) {
+        blocks[b].params = &params[b];
+        blocks[b].nparams = 1;
+        blocks[b].preds = preds;
+        blocks[b].npreds = 1;
+        ops[params[b]].code = SSA_PHI;
+        ops[params[b]].args = &args[b];
+        ops[params[b]].nargs = 1;
+    }
+    ops[NEXT].code = OP_LIT;
+    ops[BRANCH].code = OP_JZ;
+    ops[BRANCH].args = &args[0];
+    ops[BRANCH].nargs = 1;
+    blocks[header].succs = successors;
+    blocks[header].nsuccs = 2;
+    blocks[header].ops = &branch;
+    blocks[header].nops = 1;
+    live.uses = uses;
+    live.in = in;
+    live.words = 1;
+    alloc.split = split;
+    f.live = &live;
+    f.blocks = blocks;
+    f.nblocks = 2;
+    f.ops = ops;
+    f.nops = 4;
+    CHECK(ssa_edges_split(&f, &alloc, header));
+    CHECK(split[header] == SSA_SPLIT_TARGET);
+    ops[BRANCH].code = OP_JMPI;
+    CHECK(!ssa_edges_split(&f, &alloc, header));
+}
+
 int edges_test(void)
 {
     split_to_header();
+    passed_only();
     return failures;
 }

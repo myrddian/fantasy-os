@@ -60,6 +60,7 @@ static void record_direct_call(Parser *ps, Node *call)
     site = arena_alloc(ps->arena, sizeof *site);
     site->call = call;
     site->callee = f->obj;
+    site->caller = ps->fn;
     site->at = f->tok;
     site->next = ps->prog->direct_calls;
     ps->prog->direct_calls = site;

@@ -13,6 +13,7 @@
 #   // asm: TEXT         optional, repeatable. Some line of the -S output must contain TEXT, for
 #                        tests that pin a lowering (a jump table's JMPI, for example).
 #   // asm-not: TEXT     optional, repeatable. No line of the -S output may contain TEXT.
+#   // ssa-asm, ssa-asm-not, ssa-asm-seq and ssa-asm-seq-not check the selected SSA output.
 #   // asm-seq: A | B    optional, repeatable. Consecutive lines of the -S output, leading blanks
 #                        removed, must equal A, B, ... exactly, for tests that pin an instruction
 #                        sequence (an asm block the peephole pass must leave alone).

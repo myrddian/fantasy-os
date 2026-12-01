@@ -271,6 +271,7 @@ static int needs_home(const SsaFunc *f, int v)
 static int collect(SsaFunc *f, SsaGraph *g)
 {
     int pairs = 0;
+    int words;
     int calls = 0;
     int v;
     int b;
@@ -285,12 +286,23 @@ static int collect(SsaFunc *f, SsaGraph *g)
         }
         calls += is_call(&f->ops[v]);
     }
-    g->call = arena_alloc(&f->arena, sizeof *g->call * (size_t)(calls + 1));
-    g->across = arena_alloc(&f->arena, sizeof *g->across * (size_t)f->live->words * (size_t)(calls + 1));
-    g->ncalls = 0;
-    for (b = 0; b < f->nblocks; b++) {
-        pairs += f->blocks[b].nparams * f->blocks[b].npreds;
+    words = ssa_table_count((uint32_t)calls, (uint32_t)f->live->words, sizeof *g->across);
+    if (words < 0 || g->n > SSA_ALLOC_VALUES_MAX) {
+        return -1;
     }
+    for (b = 0; b < f->nblocks; b++) {
+        const SsaBlock *block = &f->blocks[b];
+        int count = ssa_table_count((uint32_t)block->nparams, (uint32_t)block->npreds,
+                                    2 * sizeof *g->pair);
+
+        if (count < 0 || (uint32_t)count > UINT32_MAX / (2 * sizeof *g->pair) - (uint32_t)pairs) {
+            return -1;
+        }
+        pairs += count;
+    }
+    g->call = arena_alloc(&f->arena, sizeof *g->call * (size_t)calls);
+    g->across = arena_alloc(&f->arena, sizeof *g->across * (size_t)words);
+    g->ncalls = 0;
     return pairs;
 }
 
@@ -304,7 +316,7 @@ void ssa_interfere(SsaFunc *f, const SsaAlloc *a, SsaGraph *g)
     size_t bits;
     int i;
 
-    if (g->n > SSA_ALLOC_VALUES_MAX) {
+    if (pairs < 0) {
         g->n = -1;
         return;
     }
@@ -312,7 +324,8 @@ void ssa_interfere(SsaFunc *f, const SsaAlloc *a, SsaGraph *g)
     bits = sizeof *g->bits * (size_t)g->words * (size_t)(g->n + 1);
     g->bits = arena_alloc(&f->arena, bits);
     memset(g->bits, 0, bits);
-    g->pair = arena_alloc(&f->arena, sizeof *g->pair * (size_t)(2 * pairs + 2));
+    g->pair_cap = pairs;
+    g->pair = arena_alloc(&f->arena, sizeof *g->pair * (size_t)pairs * 2);
     g->npairs = 0;
     g->tmax = arena_alloc(&f->arena, sizeof *g->tmax * (size_t)(g->n + 1));
     g->deep = arena_alloc(&f->arena, sizeof *g->deep * (size_t)(g->n + 1));

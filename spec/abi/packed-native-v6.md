@@ -77,7 +77,9 @@ Version 1 uses flags zero and is rejected by the compiler linker, test linker, b
 kernel loader and host kernel-object inspector.
 
 - `.text` is a stock instruction stream with `sh_addralign = 2` and an even byte length. It is laid
-  out by concatenating inputs in link order on their two-byte boundaries. Sections and the
+  out in link order, with each input starting on a four-byte boundary. When the preceding
+  input ends halfway through a word, the linker inserts a short NOP (bytes `43 00`) into
+  the merged text. Sections and the
   section header table still begin on four-byte file offsets, and file padding outside the
   section length stays zero. `.data` and `.bss` keep four-byte internal alignment and lengths.
 - With the loaded text base word-aligned, data starts at the next word boundary after text

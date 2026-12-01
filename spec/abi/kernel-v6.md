@@ -735,7 +735,7 @@ handlers see between steps is consistent, as between two lock spans. In particul
   left events behind would be entered again before any instruction ran with interrupts on, and
   its drains would make one span. So while events remain the kernel masks the FIFO's interrupt.
   The handler drains within a budget of its own span: it starts an event only while the span has
-  run under 2,500 clocks (5,000 at the end of a handler that has served the timer tick, which no
+  run under 2,500 clocks (4,000 at the end of a handler that has served the timer tick, which no
   other tick can follow), so a tick served straight after it still fits, a console key started
   last included (bench phases 42 and 43 measure that case). A handler entered as a lock span or
   a window ends drains nothing, since that span's length is not known: the lock's

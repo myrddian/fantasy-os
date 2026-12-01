@@ -39,6 +39,10 @@ check_assembly() {
         fail "$name" "-S output assembles to a different image"
         return 1
     fi
+    if [ "$program_extra" = "--ssa" ]; then
+        check_shapes "$1" "$scratch/out.s32" ssa-
+        return $?
+    fi
     [ -z "$program_tag" ] || return 0
     # The shape directives pin the old path's passes (stack locals, load reuse, peephole). When the
     # default is the old path they are checked on out.s32; when it is the SSA path, on a second
@@ -51,23 +55,28 @@ check_assembly() {
         fail "$name" "-S --no-ssa failed: $(head -n 1 "$scratch/err")"
         return 1
     fi
+    check_shapes "$1" "$scratch/old.s32" ""
+}
+
+# The same directives with an ssa- prefix pin the actual selected SSA path.
+check_shapes() {
     # Shape checks ignore encoding width. The assembled bytes above still enforce it exactly.
-    sed -E 's/^([[:space:]]+[A-Z][A-Z0-9]*)\.(short|long) /\1 /' "$scratch/old.s32" > "$scratch/shape.s32"
-    directives asm "$1" > "$scratch/want"
+    sed -E 's/^([[:space:]]+[A-Z][A-Z0-9]*)\.(short|long) /\1 /' "$2" > "$scratch/shape.s32"
+    directives "${3}asm" "$1" > "$scratch/want"
     while IFS= read -r text; do
         if ! grep -Fq -- "$text" "$scratch/shape.s32"; then
             fail "$name" "-S output lacks '$text'"
             return 1
         fi
     done < "$scratch/want"
-    directives asm-not "$1" > "$scratch/want"
+    directives "${3}asm-not" "$1" > "$scratch/want"
     while IFS= read -r text; do
         if grep -Fq -- "$text" "$scratch/shape.s32"; then
             fail "$name" "-S output unexpectedly contains '$text'"
             return 1
         fi
     done < "$scratch/want"
-    check_sequences "$1"
+    check_sequences "$1" "$3"
 }
 
 # Exits 0 when the lines of SEQ (A | B | ...) appear as consecutive lines of out.s32.
@@ -86,14 +95,14 @@ has_sequence() {
 # Every `// asm-seq:` of FILE must appear as consecutive lines of out.s32, and no
 # `// asm-seq-not:` may.
 check_sequences() {
-    directives asm-seq "$1" > "$scratch/want"
+    directives "${2}asm-seq" "$1" > "$scratch/want"
     while IFS= read -r seq; do
         if ! has_sequence "$seq"; then
             fail "$name" "-S output lacks the sequence '$seq'"
             return 1
         fi
     done < "$scratch/want"
-    directives asm-seq-not "$1" > "$scratch/want"
+    directives "${2}asm-seq-not" "$1" > "$scratch/want"
     while IFS= read -r seq; do
         if has_sequence "$seq"; then
             fail "$name" "-S output unexpectedly contains the sequence '$seq'"

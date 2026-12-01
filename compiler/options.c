@@ -21,8 +21,10 @@ const char options_usage[] =
     "  -c        accepted and ignored; with --compile-all, write an ELF object of all the files\n"
     "  --check   parse and check only, writing nothing\n"
     "  --isa=6  write packed native ISA v6 code (the sole target)\n"
+    "  --frames    keep a physical frame in every function for backtraces\n"
     "  --frameless-leaves  omit eligible private leaf frames in a --compile-all native image\n"
     "                      (no effect on the SSA path, which drops unused frames itself)\n"
+    "  --auto-inline / --no-auto-inline  enable or disable budgeted direct-call inlining\n"
     "  --inline-static-leaves  inline eligible private calls in a --compile-all native image\n"
     "  --verify-loop-stacks  report pre-layout loop proofs in a --compile-all native image\n"
     "  --cache-loop-locals  carry one eligible local in a --compile-all native loop\n"
@@ -30,6 +32,7 @@ const char options_usage[] =
     "  --no-load-reuse  load every value and form every address again instead of reusing it\n"
     "  --ssa     use the SSA optimiser's path\n"
     "  --no-ssa  use the old path: stack locals and load reuse on the frame-based code\n"
+    "  --no-ssa-guard   skip comparing SSA with normal code for each function\n"
     "  --ssa-naive  the SSA path with step 2's lowering to frame slots, for tests\n"
     "  --ssa-dump  print each function's SSA form to standard error\n"
     "  --ssa-report  print why each function stays off the SSA path, and the totals\n"
@@ -97,8 +100,14 @@ static int parse_option(Options *opt, int argc, char **argv, int i)
         opt->check_only = 1;
     } else if (strcmp(arg, "-nostart") == 0) {
         opt->no_start = 1;
+    } else if (strcmp(arg, "--frames") == 0) {
+        opt->keep_frames = 1;
     } else if (strcmp(arg, "--frameless-leaves") == 0) {
         opt->frameless_leaves = 1;
+    } else if (strcmp(arg, "--auto-inline") == 0) {
+        opt->auto_inline = 1;
+    } else if (strcmp(arg, "--no-auto-inline") == 0) {
+        opt->auto_inline = 0;
     } else if (strcmp(arg, "--inline-static-leaves") == 0) {
         opt->inline_static_leaves = 1;
     } else if (strcmp(arg, "--verify-loop-stacks") == 0) {
@@ -113,6 +122,8 @@ static int parse_option(Options *opt, int argc, char **argv, int i)
         opt->ssa = 1;
     } else if (strcmp(arg, "--no-ssa") == 0) {
         opt->ssa = 0;
+    } else if (strcmp(arg, "--no-ssa-guard") == 0) {
+        opt->no_ssa_guard = 1;
     } else if (strcmp(arg, "--ssa-naive") == 0) {
         opt->ssa = 1;
         opt->ssa_naive = 1;

@@ -10,10 +10,10 @@ int ssa_lower_is_var_param(const SsaOp *op)
     return op->code == SSA_PARAM || (op->code == SSA_PHI && op->imm != SSA_MEMORY_VAR);
 }
 
-/* A constant, which is written again at each use instead of being kept. */
+/* A rematerialised literal. Repeated symbol addresses may compete for a slot in step 4. */
 int ssa_lower_is_constant(const SsaOp *op)
 {
-    return op->code == OP_LIT && op->nargs == 0;
+    return op->code == OP_LIT && op->nargs == 0 && op->address_uses < SSA_ADDRESS_USES_MIN;
 }
 
 /* A value defined by an instruction, rather than a parameter, SSA_UNDEF or SSA_MEMORY. */
@@ -117,27 +117,57 @@ int ssa_lower_last_passed(SsaLower *lo, int b)
 
 /* Enough entries for the new code: each operation with its loads and its store or drop, the
  * parameters' stores and copies, the arguments' stores, and every original entry. */
-static int room(const SsaFunc *f)
+int ssa_lower_room(const SsaFunc *f, int image_count, int slots)
 {
-    int n = f->arg_words + 1;
+    /* Both the temporary buffer and the spliced image must fit the target's size_t. */
+    uint32_t capacity = UINT32_MAX / sizeof(Insn);
+    uint32_t keep = (uint32_t)(image_count - (f->end - f->begin));
+    uint32_t n = (uint32_t)f->arg_words + 1u;
+    uint32_t edge_shift = slots < 0 ? 1u : 3u;
     int b;
     int i;
 
+    if (keep > capacity) {
+        return -1;
+    }
+    capacity -= keep;
+    if (slots >= 0) {
+        n += 2u * (uint32_t)slots + 1u;
+    }
+    if (n > capacity) {
+        return -1;
+    }
     for (b = 0; b < f->nblocks; b++) {
         const SsaBlock *block = &f->blocks[b];
 
-        n += block->end - block->first + 2 * block->nparams + (block->label >= 0);
+        n += (uint32_t)(block->end - block->first);
+        n += slots < 0 ? (uint32_t)(block->label >= 0) : (uint32_t)(slots + 1);
+        if (n > capacity || (slots < 0 && (uint32_t)block->nparams > (capacity - n) / 2u)) {
+            return -1;
+        }
+        if (slots < 0) {
+            n += 2u * (uint32_t)block->nparams;
+        }
         for (i = 0; i < block->nops; i++) {
-            n += f->ops[block->ops[i]].nargs + 2;
+            n += (uint32_t)f->ops[block->ops[i]].nargs + (slots < 0 ? 2u : (uint32_t)slots + 3u);
+            if (n > capacity) {
+                return -1;
+            }
         }
         for (i = 0; i < block->nsuccs; i++) {
-            n += 2 * f->blocks[block->succs[i]].nparams;
+            uint32_t params = (uint32_t)f->blocks[block->succs[i]].nparams;
+
+            n += slots < 0 ? 0u : 3u;
+            if (n > capacity || params > (capacity - n) >> edge_shift) {
+                return -1;
+            }
+            n += params << edge_shift;
         }
     }
-    return n;
+    return (int)n;
 }
 
-void ssa_lower_setup(SsaLower *lo, SsaFunc *f)
+void ssa_lower_setup(SsaLower *lo, SsaFunc *f, int room)
 {
     size_t n = (size_t)f->nops + 1;
     int i;
@@ -153,7 +183,7 @@ void ssa_lower_setup(SsaLower *lo, SsaFunc *f)
     lo->mark = arena_alloc(&f->arena, sizeof *lo->mark * n);
     lo->pool = arena_alloc(&f->arena, sizeof *lo->pool * n);
     lo->stack = arena_alloc(&f->arena, sizeof *lo->stack * n);
-    lo->out = arena_alloc(&f->arena, sizeof *lo->out * (size_t)room(f));
+    lo->out = arena_alloc(&f->arena, sizeof *lo->out * (size_t)room);
     lo->frame = f->im->code[f->begin].imm;
     lo->enter = -1;
     for (i = 0; i < f->nops; i++) {

@@ -1402,7 +1402,7 @@ kernel's hottest shared state: `sched_running` (47 sites in `kernel.o`), `vcon_v
 cursor update, `ticks`, the ready queues and the console-switch steps, each read fresh and each a
 barrier; off matching main shows they cost nothing against main, only what reuse might have saved.
 `cons32_puts` (+4.0 %) and the 1-page hold save (+3.1 %, a frame-paced row) are the largest
-regressions and were not profiled.
+regressions. The following phase 2 entry profiles both.
 
 ## 2026-11-30: cons32cc phase 2, step 1: joins, the depth charge and the two regressions (branch codegen-ssa)
 
@@ -1465,15 +1465,15 @@ The other console rows are within ±0.5 %. The longest interrupts-off span of an
   phase (40 calls) has 126,065 dispatches off and 126,485 on: 420 more (+0.33 %), about one more
   timer tick landing in a longer phase (17 more calls and returns). The clocks rose by 11,490,
   and 11,480 of them are in one loop: `vcon_write`'s per-character loop, the same instructions
-  in every build, 1,600 passes. Off it starts at 0x00CB16A8, a word boundary; phase 1's on build
+  in every build, 1,640 passes (40 calls × 41 passes). Off it starts at 0x00CB16A8, a word boundary; phase 1's on build
   put it at 0x00CB1562, 2 bytes later in its fetch words, where seven of its `LOADB` and `STOREB`
   take 4 clocks instead of 3 (164,040 → 175,520 clocks for the loop). In this build
   it starts at 0x00CB14EC, on a boundary again, takes 164,040 clocks, and the row is 1.06 % faster
-  than off. Fetch layout.
+  than off. The recorded instruction timings point to fetch layout; padding was not varied independently.
 - *Hold save, 1 page, +3.1 % in phase 1.* Busy clocks (all but `WAITIRQ`) were 5,059,760 off
   and 5,062,839 on (+0.06 %, 2,155 more dispatches); the rest, 156,872 clocks, is a third
   `WAITIRQ`: the bench polls with `TaskSleep(10)` (160,000 clocks) until HOLD gives the screen
-  back, and phase 1's build missed one poll by a few clocks and slept one more period. This
+  back, and phase 1's build missed one poll (the margin was not measured) and slept one more period. This
   build's busy clocks are 5,023,108 (−0.7 %) and it sleeps twice, as off does. A sleep quantum.
 - *Idle +6.6 % in this build* is the same kind of case: the bench's own loop, 15 identical
   instructions in both builds, sits at 0x00CB4C92 off and 0x00CB4A0C on, where its `LIT.long`
@@ -2292,7 +2292,8 @@ table above because the guest CC is itself built from those sources.
   words, and the window slides there at every call. Model 1 is rejected.
 - **Review expectation.** The four-workload differences against share 8 are inside the ±1.5 %
   matching band. The review expected 0.8 to 0.9 M on the four workloads and 28 M on the console
-  run. This round gets 0.43 M and 6.0 M against base.
+  run. Against base the savings are 426,521 and 6,039,404 clocks. Against share 8 they are
+  75,931 and 5,763,296.
 - **Longest interrupts-off span:** 6,276 in the kept tree. The SSA trees reach at most 6,366 and
   normal 6,426, all under the bound of 8,295.
 - **Console bench rows** are within 0.1 %, except `hold save` and `GraphicsResume`, whose rows are
@@ -2341,8 +2342,8 @@ the opening scan, the emitter and the call depth):
 - **Console run:** active clocks 939,475,449 to 934,541,455 (−4.9 M, −0.5 %); normal is
   926,250,285. Console bench first phase 11,466,330 to 11,270,931.
 - **Spills.** A leaf pushed early sits under the calls inside its tree, so the stack is deeper
-  there. REPL buffer spills rise from 3,697 to 4,418 entries (normal 4,784), console run from 182
-  to 223 (normal 202), boot from 46 to 39. At 6 clocks each the REPL's are about 4 K clocks.
+  there. REPL buffer spills rise from 3,697 to 4,418 entries (normal 4,784). The 60 M-clock
+  console bench window rises from 182 to 223 (21 above normal's 202). Boot falls from 46 to 39. At 6 clocks each the REPL's are about 4 K clocks.
 - **Longest interrupts-off span:** 6,336 (base 6,276, normal 6,426), under the bound of 8,295.
 - **Static `.text`.** Each object is SSA bytes against the normal path's; "cut" is the share of
   the SSA path's extra text that tree order removes. The review expected 17 to 35 %.
@@ -2605,3 +2606,7 @@ R0 to R5. Both paths are built from the same sources; guest clocks are exact.
   6,189 (bound 8,295). The trap stack peaks at 29 words against 33.
 - The largest remaining loss is `save_copy`, +8.9 M on the console run, from frame words under R2's
   call charge.
+
+## cons32cc phase 2, allocator close-out (2026-12-01)
+
+The four fixed-end workloads take 115,729,451 SSA clocks versus 117,752,971 normal (-1.72%). The complete console script takes 1,040,637,338 versus 1,052,957,220 clocks and spills 29,301 versus 40,540 data-stack words. The near-expiry case is still seven clocks later with SSA. The normal compiler remains the default. See the [close-out measurements](ssa-phase2-closeout.md) and [ADR 0036](../adr/0036-ssa-optimiser.md).

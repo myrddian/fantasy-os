@@ -27,7 +27,9 @@ void gen_call(Gen *g, Node *n)
     Node *arg;
     int i = 0;
 
-    if (g->inline_static_leaves && callee != NULL && gen_inline_static_call(g, n, callee)) {
+    if (!g->inline_scan && g->inline_static_leaves && callee != NULL &&
+        callee->inline_policy != INLINE_NEVER && callee->inline_policy != INLINE_ALWAYS &&
+        gen_inline_static_call(g, n, callee)) {
         return;
     }
     if (type_is_record(n->type)) {
@@ -56,11 +58,21 @@ void gen_call(Gen *g, Node *n)
         words++;
     }
     if (callee != NULL) {
+        if (g->inline_scan) {
+            n->value = (uint32_t)g->im->count + 2;
+        } else if (g->inline_planned && n->value == 1 &&
+                   (g->inline_depth == 0 || callee->inline_policy == INLINE_ALWAYS)) {
+            gen_inline_body(g, callee, n);
+            return;
+        }
         gen_jump(g, OP_CALL, gen_obj_ref(g, callee));
         gen_set_effect(g, g->im->count - 1, words, push);
         return;
     }
     gen_expr(g, n->lhs);
+    if (g->inline_scan) {
+        n->value = (uint32_t)g->im->count + 2;
+    }
     gen_op(g, OP_CALLI);
     gen_set_effect(g, g->im->count - 1, words + 1, push);
 }

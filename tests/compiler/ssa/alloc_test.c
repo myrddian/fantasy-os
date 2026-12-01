@@ -156,8 +156,55 @@ static void swap(void)
     image_free(&im);
 }
 
+/* The top argument is dead. The bottom argument is either returned or dead too. A call
+ * in the return block has only the live words underneath it, including at a join. */
+static void close_at_call(int keep)
+{
+    Image im;
+    SsaFunc f;
+    int join;
+    int call;
+    int i;
+    int drops = 0;
+
+    image_init(&im);
+    join = image_new_id(&im);
+    emit_imm(&im, OP_ENTER, 8);
+    emit_imm(&im, OP_STL, (uint32_t)-8);
+    emit_imm(&im, OP_STL, (uint32_t)-4);
+    emit_imm(&im, OP_LDL, (uint32_t)-8);
+    emit_ref(&im, OP_JZ, join, 0);
+    load_global(&im, image_new_id(&im));
+    emit_op(&im, OP_DROP);
+    emit_label(&im, join);
+    call = emit_ref(&im, OP_CALL, image_new_id(&im), 0);
+    im.code[call].effect = 1;
+    if (keep) {
+        emit_imm(&im, OP_LDL, (uint32_t)-4);
+    } else {
+        emit_imm(&im, OP_LIT, 7);
+    }
+    emit_op(&im, OP_LEAVE);
+    emit_op(&im, OP_RET);
+
+    CHECK(lift(&f, &im, 2, 1, 2) == 2);
+    CHECK(ssa_lower(&f, &im) == 2);
+    for (i = 0; i < im.count && im.code[i].op != OP_CALL; i++) {
+        if (im.code[i].op == OP_LABEL && im.code[i].ref == join) {
+            drops = 0;
+        } else if (im.code[i].op == OP_DROP) {
+            drops++;
+        }
+    }
+    CHECK(i < im.count && drops == 2 - keep);
+    ssa_func_free(&f);
+    image_free(&im);
+}
+
 int alloc_test(void)
 {
+    close_at_call(0);
+    close_at_call(1);
     shared();
     swap();
     return failures;

@@ -56,17 +56,61 @@ static int32_t times(int32_t clocks, uint32_t weight)
 
 int32_t ssa_cost_frame_fixed(const SsaFunc *f)
 {
-    if (ssa_alloc_frame_ops(f)) {
+    if (f->keep_frame || ssa_alloc_frame_ops(f)) {
         return 0;
     }
     return times(cost_enter + cost_leave, ssa_block_weight(f, f->rpo[0]));
 }
 
-/* The home of a value that does not keep a slot: the frame, but for the address of a frame word
- * (LEAL), which is made again at each use, 2 clocks against the frame's STL and 4-clock LDL. */
+/* Count only accesses that execute together in the defining block. GVN has already proved
+ * identity of each symbol and addend. The literal can occupy a slot while each protected
+ * load and store stays in its original position. Loop-carried addresses have different
+ * spill costs and stay rematerialised. */
+void ssa_cost_mark_addresses(SsaFunc *f)
+{
+    int k;
+    int i;
+
+    for (k = 0; k < f->nrpo; k++) {
+        const SsaBlock *block = &f->blocks[f->rpo[k]];
+
+        if (block->loop_depth || block->irreducible) {
+            return;
+        }
+    }
+    for (k = 0; k < f->nrpo; k++) {
+        int b = f->rpo[k];
+        const SsaBlock *block = &f->blocks[b];
+
+        for (i = 0; i < block->nops; i++) {
+            const SsaOp *op = &f->ops[block->ops[i]];
+            int v;
+            SsaOp *address;
+
+            if ((op->access != ACCESS_FRESH && op->access != ACCESS_DEVICE) ||
+                (op->base != SSA_BASE_SYMBOL && op->base != SSA_BASE_POINTER) || op->nargs == 0) {
+                continue;
+            }
+            v = op->args[op->nargs - 1];
+            if (v < 0) {
+                continue;
+            }
+            address = &f->ops[v];
+            if (address->code == OP_LIT && address->kind == OPND_REF && address->block == b &&
+                address->address_uses < 255) {
+                address->address_uses++;
+            }
+        }
+    }
+}
+
+/* Reissue a symbol or frame address when there is no slot. Other values need a frame word. */
 static SsaHome spill_home(const SsaOp *op)
 {
-    return op->code == OP_LEAL && op->nargs == 0 ? SSA_HOME_REMAKE : SSA_HOME_FRAME;
+    if (op->code == OP_LIT || (op->code == OP_LEAL && op->nargs == 0)) {
+        return SSA_HOME_REMAKE;
+    }
+    return SSA_HOME_FRAME;
 }
 
 SsaHome ssa_cost_spill_home(const SsaFunc *f, int value)
@@ -107,9 +151,16 @@ SsaHome ssa_cost_choose(const SsaFunc *f, int value, int reach, int depth, int d
     if (reach > STACK_LOCALS_NEAR) {
         return spill_home(op);
     }
-    saving = times(cost_ldl - cost_pick, lv->weight[value]) + times(cost_stl - cost_pick, made) -
-             (ssa_cost_lit_short + cost_drop);
-    saving = saving > COST_CAP - fixed ? COST_CAP : saving + fixed;
+    if (op->code == OP_LIT) {
+        int gain = (ssa_cost_lit_long - cost_pick) * op->address_uses -
+                   (ssa_cost_lit_long + cost_pick + ssa_cost_lit_short + cost_drop);
+
+        saving = times(gain, made);
+    } else {
+        saving = times(cost_ldl - cost_pick, lv->weight[value]) + times(cost_stl - cost_pick, made) -
+                 (ssa_cost_lit_short + cost_drop);
+        saving = saving > COST_CAP - fixed ? COST_CAP : saving + fixed;
+    }
     charge = guide_depth_charge(VALUE_SSA_ENTRY_DEPTH, depth, 1) -
              guide_depth_charge(VALUE_SSA_ENTRY_DEPTH, depth, 0);
     charge = times(charge, ssa_block_weight(f, deep_block));

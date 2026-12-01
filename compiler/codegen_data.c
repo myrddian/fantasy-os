@@ -135,6 +135,7 @@ static void gen_copy_helper(Gen *g, int id, uint32_t unit, Op load, Op store)
     int done = gen_new_label(g);
 
     gen_label(g, id);
+    gen_debug_enter(g, 0);
     gen_label(g, loop);
     gen_op(g, OP_DUP);
     gen_jump(g, OP_JZ, done);
@@ -152,7 +153,7 @@ static void gen_copy_helper(Gen *g, int id, uint32_t unit, Op load, Op store)
     gen_label(g, done);
     gen_op(g, OP_DROP);
     gen_op(g, OP_DROP);
-    gen_op(g, OP_RET);
+    gen_debug_exit(g, OP_RET);
 }
 
 /* dst n -> (nothing), clearing words from the highest one down. */
@@ -162,6 +163,7 @@ static void gen_zero_helper(Gen *g, int id)
     int done = gen_new_label(g);
 
     gen_label(g, id);
+    gen_debug_enter(g, 0);
     gen_label(g, loop);
     gen_op(g, OP_DUP);
     gen_jump(g, OP_JZ, done);
@@ -176,7 +178,7 @@ static void gen_zero_helper(Gen *g, int id)
     gen_label(g, done);
     gen_op(g, OP_DROP);
     gen_op(g, OP_DROP);
-    gen_op(g, OP_RET);
+    gen_debug_exit(g, OP_RET);
 }
 
 void gen_helpers(Gen *g)

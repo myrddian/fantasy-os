@@ -186,7 +186,7 @@ The **boot stage**, `boot/stage.c`, is a C32N v5 image, compiled with `--compile
 elflink -o out.c32n -base ADDR obj...
 ```
 
-`ADDR` is hexadecimal, a multiple of 4 and past the stub. `elflink` lays out the `.text` and then the `.data` of each object in command-line order from `ADDR`, then the `.bss` of each object, so BSS lies past the image end, and the heap starts at the BSS end rounded up to 8. It resolves undefined symbols against the globals of all the objects, applies every `R_CONS32_32`, and writes a [C32N v2 image](../isa/native-v2.md#native-image) that holds a stub at address 0, zeros up to `ADDR` and then the sections.
+`ADDR` is hexadecimal, a multiple of 4 and past the stub. `elflink` places all input `.text` sections in command-line order from `ADDR`. Each begins on a word boundary, with a short NOP (bytes `43 00`) filling any halfword gap between inputs. It then places all `.data` sections and finally all `.bss` sections, so BSS lies past the image end, and the heap starts at the BSS end rounded up to 8. It resolves undefined symbols against the globals of all the objects, applies every `R_CONS32_32`, and writes a [C32N v2 image](../isa/native-v2.md#native-image) that holds a stub at address 0, zeros up to `ADDR` and then the sections.
 
 Exactly one of the objects must be a program object, in any position on the command line. The stub does what `start.c` does before `main`, calls that object's `__cc_entry` and halts with its result as TOS:
 

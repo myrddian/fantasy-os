@@ -160,7 +160,7 @@ run_ssa_file() {
     else
         fail "$name" "--ssa-dump or --ssa-report changed the assembly"
     fi
-    if ! "$cc" -S --ssa "$1" -o "$scratch/ssa.s32" 2> "$scratch/err" ||
+    if ! "$cc" -S --ssa --no-ssa-guard "$1" -o "$scratch/ssa.s32" 2> "$scratch/err" ||
         ! "$cc" -S --no-ssa "$1" -o "$scratch/old.s32" 2> "$scratch/err"; then
         fail "$name" "--ssa or --no-ssa compile failed: $(head -n 1 "$scratch/err")"
     elif cmp -s "$scratch/ssa.s32" "$scratch/old.s32"; then
@@ -217,7 +217,41 @@ run_ssa_programs() {
     program_tag=
 }
 
+# Compare each selected instruction stream after removing address, encoding-width and
+# layout padding differences. All three programs also execute the retry and check the copy.
+run_ssa_guard() {
+    for mode in normal plain guarded; do
+        case "$mode" in
+            normal) set -- --no-ssa ;;
+            plain) set -- --ssa --no-ssa-guard ;;
+            guarded) set -- --ssa ;;
+        esac
+        if ! "$cc" --compile-all "$@" -S --ssa-report "$here/options/ssa_guard.c" \
+                -o "$scratch/$mode.s32" 2> "$scratch/$mode.report" ||
+            ! "$native" asm "$scratch/$mode.s32" > "$scratch/guard.c32n" ||
+            ! "$monitor" --native "$scratch/guard.c32n" --max-clocks 5000000 > "$scratch/guard.out" ||
+            ! grep -q ' SP=00EFFFFC RP=01000000 .* TOS=0000002A$' "$scratch/guard.out"; then
+            fail "SSA guard $mode" "copy or retry result, image, or stack pointers differ"
+            return
+        fi
+        for fn in transfer answer; do
+            ssa_asm_plain "$fn" "$scratch/$mode.s32" |
+                sed -E '/^[[:space:]]+NOP$/d; s/\.(short|long) / /' > "$scratch/$fn-$mode"
+        done
+    done
+    if grep -Fqx 'ssa: transfer step4 normal' "$scratch/guarded.report" &&
+        cmp -s "$scratch/transfer-guarded" "$scratch/transfer-normal" &&
+        ! cmp -s "$scratch/transfer-guarded" "$scratch/transfer-plain" &&
+        cmp -s "$scratch/answer-guarded" "$scratch/answer-plain" &&
+        ! cmp -s "$scratch/answer-guarded" "$scratch/answer-normal"; then
+        passed=$((passed + 1))
+    else
+        fail "SSA guard" "selected code or report differs from the expected candidate"
+    fi
+}
+
 run_ssa_tests() {
+    run_ssa_guard
     for file in "$here"/ssa_shapes/*.c; do
         [ -f "$file" ] && run_ssa_file "$file"
     done

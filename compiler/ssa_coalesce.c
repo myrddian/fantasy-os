@@ -44,16 +44,16 @@ static int insert(Copy *list, int n, int p, int v, uint32_t w)
 static int copies(SsaFunc *f, const SsaGraph *g, Copy **out)
 {
     Copy *list;
-    int room = 0;
     int n = 0;
     int k;
     int i;
     int j;
 
-    for (k = 0; k < f->nblocks; k++) {
-        room += f->blocks[k].nparams * f->blocks[k].npreds;
+    if (ssa_table_count(1, (uint32_t)g->pair_cap, sizeof *list) < 0) {
+        *out = NULL;
+        return 0;
     }
-    list = arena_alloc(&f->arena, sizeof *list * (size_t)(room + 1));
+    list = arena_alloc(&f->arena, sizeof *list * (size_t)g->pair_cap);
     for (k = 0; k < f->nrpo; k++) {
         const SsaBlock *block = &f->blocks[f->rpo[k]];
 

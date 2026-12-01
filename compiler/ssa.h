@@ -62,6 +62,7 @@ typedef struct SsaOp {
     int nres;        /* 1 when the operation pushes a value, else 0 */
     uint8_t effect;  /* the Insn recorded its stack effect (a CALL, CALLI or native op) */
     uint8_t base;    /* SsaBase of a load or store */
+    uint8_t address_uses; /* fresh accesses to this symbol address in its defining block */
     int base_ref;
     int32_t base_lo;
     int32_t base_hi;
@@ -103,6 +104,7 @@ typedef struct SsaFunc {
     int end;
     SsaBlock *blocks;
     int nblocks;
+    int bad_branch; /* a direct branch could leave the range being lifted */
     int *rpo;       /* reachable blocks in reverse post-order, the entry first */
     int nrpo;
     int *rpo_index; /* the position of each block in rpo, or -1 when unreachable */
@@ -116,6 +118,7 @@ typedef struct SsaFunc {
     int arg_words;    /* the words the caller pushed: the entry block's parameters */
     int result_words; /* the words a return leaves */
     int is_interrupt;
+    int keep_frame; /* --frames keeps the caller chain for debugging */
     int is_variadic;
     int self; /* the function's own image symbol, which a recursive CALL names; -1 when unknown */
     const int32_t *slots; /* the frame offsets of the word locals, which may become variables */
@@ -147,12 +150,13 @@ typedef enum SsaRefusal {
     SSA_REFUSE_INTERRUPT, /* an interrupt handler */
     SSA_REFUSE_VARIADIC,  /* a variadic function */
     SSA_REFUSE_DEPTH,     /* a stack underflow, or a return that leaves the wrong number of words */
+    SSA_REFUSE_BRANCH,    /* a direct branch whose named target is outside the function */
+    SSA_REFUSE_SIZE,      /* a table exceeds its index or target allocation range */
     SSA_REFUSE_COUNT
 } SsaRefusal;
 
-/* Builds the blocks and edges of image entries [begin, end). Returns 0 when a JMPI has no
- * known switch table (the shape of codegen_switch.c), else 1: such a function is refused with
- * SSA_REFUSE_JMPI and must not be lifted. */
+/* Builds the blocks and edges of image entries [begin, end). Returns 0 for an unresolved
+ * branch or jump table. Such a function must stay on the ordinary path. */
 int ssa_cfg_build(SsaFunc *f, Image *im, int begin, int end);
 
 /* Cooper, Harvey and Kennedy over reverse post-order: fills idom. */
@@ -196,6 +200,8 @@ void ssa_cfg_number(SsaFunc *f);
  * ssa_loops_find) into SSA form, block by block in reverse post-order. On a refusal the partial
  * result is left for ssa_func_free. */
 SsaRefusal ssa_lift(SsaFunc *f);
+/* Raw machine context and interrupt operations shared with inliner eligibility. */
+int ssa_is_context(Op op);
 
 /* Makes an operation of code with room for nargs operands in block, and returns its id. It is
  * on no list. Earlier SsaOp pointers become invalid. */
@@ -214,6 +220,8 @@ SsaRefusal ssa_lift_block(SsaFunc *f, int b, int *stack, int depth, int cap);
  * ssa_vars_filled seals the successors whose reachable predecessors are all filled. Then
  * ssa_vars_finish removes the trivial parameters and renames their uses. */
 SsaRefusal ssa_vars_begin(SsaFunc *f);
+/* Row-major element count, or -1 if its indices or 32-bit allocation size would overflow. */
+int ssa_table_count(uint32_t rows, uint32_t columns, size_t element_bytes);
 /* The variable that an LDL or STL reaches, or -1 when it stays a memory access. */
 int ssa_vars_find(const SsaFunc *f, const Insn *in);
 int ssa_vars_memory(const SsaFunc *f);
@@ -222,6 +230,7 @@ void ssa_vars_write(SsaFunc *f, int var, int b, int value);
 void ssa_vars_filled(SsaFunc *f, int b);
 /* The value of var where no definition reaches: SSA_MEMORY or SSA_UNDEF, made once. */
 int ssa_vars_entry(SsaFunc *f, int var);
+int ssa_vars_undef(SsaFunc *f);
 /* ssa_vars_trivial.c */
 void ssa_vars_finish(SsaFunc *f);
 
@@ -299,11 +308,15 @@ typedef struct SsaLive {
 } SsaLive;
 
 /* Computes f->live over the reachable blocks. Needs ssa_loops_find for the weights. */
-void ssa_live_compute(SsaFunc *f);
+int ssa_live_compute(SsaFunc *f);
 int ssa_live_in(const SsaFunc *f, int b, int v);
 int ssa_live_out(const SsaFunc *f, int b, int v);
 
-/* ssa_cost.c: the cost model of step 4. The measured clocks of a short LIT and of a LIT.long. */
+/* Four uses in the same straight-line block cover making, opening and closing an address slot. */
+#define SSA_ADDRESS_USES_MIN 4
+void ssa_cost_mark_addresses(SsaFunc *f);
+
+/* Measured clocks for the two widths of LIT. */
 extern const int ssa_cost_lit_long;
 extern const int ssa_cost_lit_short;
 
@@ -328,7 +341,7 @@ typedef enum SsaHome {
  * charge of the value's word under the calls it is live across, in weighted clocks (not negative),
  * and fixed what giving the function a frame would add (ssa_cost_frame_fixed), 0 once it has one.
  * A value that does not keep a slot goes to the frame, or is made again when it is an address
- * (LEAL): ssa_cost_spill_home. */
+ * (LEAL or a symbol literal): ssa_cost_spill_home. */
 SsaHome ssa_cost_choose(const SsaFunc *f, int value, int reach, int depth, int deep_block,
                         int32_t calls, int32_t fixed);
 SsaHome ssa_cost_spill_home(const SsaFunc *f, int value);
@@ -350,6 +363,7 @@ typedef enum SsaStep4 {
     SSA_STEP4_LEAVE,
     SSA_STEP4_FAR,
     SSA_STEP4_CHECK,
+    SSA_STEP4_NORMAL, /* the normal candidate won the cost comparison */
     SSA_STEP4_COUNT
 } SsaStep4;
 

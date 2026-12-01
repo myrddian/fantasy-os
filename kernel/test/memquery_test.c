@@ -113,9 +113,16 @@ static void pool_ends(uint32_t *low, uint32_t *high)
 
 /* The pages the loader reads a file of size bytes into: the file and its ELF scratch
  * (kernel/load.c, read_file). */
-static uint32_t file_run_pages(uint32_t size)
+static uint32_t file_run_pages(int32_t file_size)
 {
-    uint32_t bytes = size + elf_scratch_bytes(size);
+    uint32_t size = (uint32_t)file_size;
+    uint32_t scratch = elf_scratch_bytes(size);
+    uint32_t bytes;
+
+    if (file_size < 0 || scratch > UINT32_MAX - size) {
+        return 0;
+    }
+    bytes = size + scratch;
 
     return bytes == 0 ? 1u : (bytes - 1u) / PAGE_SIZE + 1u;
 }
@@ -128,12 +135,12 @@ static bool taskmem_program(void)
     KMemInfo before;
     KMemInfo during;
     KTaskMem mem;
-    uint32_t file_pages = file_run_pages((uint32_t)FileSize(SPIN_PATH));
+    uint32_t file_pages = file_run_pages(FileSize(SPIN_PATH));
     uint32_t low;
     uint32_t high;
     int32_t id;
 
-    CHECK(MemInfo(&before) == 0);
+    CHECK(file_pages > 0 && MemInfo(&before) == 0);
     pool_ends(&low, &high);
     id = TaskRun(SPIN_PATH, TASK_BACKGROUND);
     CHECK(id > 0 && TaskMem(id, &mem) == 0 && MemInfo(&during) == 0);

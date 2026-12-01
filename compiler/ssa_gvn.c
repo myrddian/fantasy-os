@@ -15,6 +15,7 @@
  *
  * A redundant operation's uses go to its leader and it leaves its block. A LEAL keeps its uses,
  * since it is cheaper to make again than to keep, but numbering still sees it as its leader.
+ * The generated function enters its one frame at entry and leaves it only on return paths.
  */
 
 #define WALK_STEPS 256 /* the states one load's walk may visit before it stops where it is */

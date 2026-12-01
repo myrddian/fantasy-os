@@ -70,16 +70,6 @@ void ssa_open_start(SsaEmit *e)
     }
 }
 
-void ssa_open_enter(SsaEmit *e, int b)
-{
-    const SsaFunc *f = e->f;
-
-    e->elide = -1;
-    if (b > 0) {
-        e->open = e->region[b] ? e->open_out[f->blocks[b].preds[0]] : e->a->nslots;
-    }
-}
-
 void ssa_open_leave(SsaEmit *e, int b)
 {
     e->open_out[b] = e->open;
@@ -192,10 +182,55 @@ static int reaches(const SsaEmit *e, const SsaStep *s, int *opens, int *value)
     return most;
 }
 
+/* A return block has no edge copies or live-out slots. Walk its resolved schedule back to
+ * front, remembering the highest position that any remaining step will read or write. Close
+ * the suffix above it before a call, before even its argument tree if that tree is on the
+ * stack already. Only move drops to a point with nothing above the slots. */
+static void plan_closing(const SsaEmit *e, int b)
+{
+    const SsaSched *sc = &e->a->sched[b];
+    int most = -1;
+    int call = 0;
+    int i;
+
+    if (e->a->nslots == 0 || e->f->blocks[b].nsuccs != 0 || sc->n == 0 ||
+        e->f->ops[sc->steps[sc->n - 1].op].code != OP_RET) {
+        return;
+    }
+    for (i = sc->n - 1; i >= 0; i--) {
+        SsaStep *s = &sc->steps[i];
+        int code = e->f->ops[s->op].code;
+        int opens = -1;
+        int value = -1;
+        int pos = reaches(e, s, &opens, &value);
+
+        most = pos > most ? pos : most;
+        most = opens > most ? opens : most;
+        if (code == OP_CALL || code == OP_CALLI) {
+            call = 1;
+        }
+        if (call && e->a->temps[s->op] == 0) {
+            s->close = (char)(e->a->nslots - (most + 1));
+            call = 0;
+        }
+    }
+}
+
+void ssa_open_enter(SsaEmit *e, int b)
+{
+    const SsaFunc *f = e->f;
+
+    plan_closing(e, b);
+    e->elide = -1;
+    if (b > 0) {
+        e->open = e->region[b] ? e->open_out[f->blocks[b].preds[0]] : e->a->nslots;
+    }
+}
+
 void ssa_open_stretch(SsaEmit *e, int b, int i)
 {
     const SsaSched *sc = &e->a->sched[b];
-    int copy = leaves_region(e, b) ? sc->copy : -1;
+    int copy;
     int opens = -1;
     int value = -1;
     int most = -1;
@@ -205,9 +240,18 @@ void ssa_open_stretch(SsaEmit *e, int b, int i)
         return;
     }
     e->elide = -1;
-    if (e->open >= e->a->nslots) {
+    if (i < sc->n && sc->steps[i].close > 0) {
+        int keep = e->a->nslots - sc->steps[i].close;
+
+        while (e->open > keep) {
+            ssa_emit(e, OP_DROP, 0);
+            e->open--;
+        }
+    }
+    if (!e->region[b] || e->open >= e->a->nslots) {
         return;
     }
+    copy = leaves_region(e, b) ? sc->copy : -1;
     for (j = i; j < sc->n && (j == i || e->a->temps[sc->steps[j].op] > 0); j++) {
         int p;
 

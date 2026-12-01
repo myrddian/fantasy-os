@@ -107,10 +107,20 @@ COMPILER_SOURCES = $(filter-out compiler/sys_stub.c $(COMPILER_CONS32_ONLY),$(wi
 COMPILER_SELF_SOURCES = $(filter-out compiler/sys_host.c,$(COMPILER_SOURCES)) compiler/sys_stub.c
 COMPILER_HEADERS = $(wildcard compiler/*.h)
 
-# CONS32CC_SSA=1 builds a compiler whose default is the SSA path (--ssa); start from a clean build/.
+# Changing the compiler default invalidates both the host compiler and its guest outputs.
 CONS32CC_SSA ?= 0
 
-build/cons32cc: $(COMPILER_SOURCES) $(COMPILER_HEADERS) | build
+ifneq ($(CONS32CC_SSA),0)
+ifneq ($(CONS32CC_SSA),1)
+$(error CONS32CC_SSA must be 0 or 1)
+endif
+endif
+SSA_MODE_STAMP = build/.cons32cc-ssa-$(CONS32CC_SSA)
+$(SSA_MODE_STAMP): | build
+	rm -f build/.cons32cc-ssa-0 build/.cons32cc-ssa-1
+	touch $@
+
+build/cons32cc: $(SSA_MODE_STAMP) $(COMPILER_SOURCES) $(COMPILER_HEADERS) | build
 	$(CC) $(CFLAGS) $(C99_FLAGS) -DCONS32CC_SSA_DEFAULT=$(CONS32CC_SSA) $(COMPILER_SOURCES) -o $@
 
 CPU_TEST_SOURCES = $(wildcard tests/components/cpu_*.c)
@@ -362,6 +372,7 @@ SSA_TEST_SOURCES = tests/compiler/ssa/cfg_test.c tests/compiler/ssa/guides_test.
                    compiler/ssa_licm.c compiler/ssa_live.c compiler/ssa_cost.c \
                    compiler/ssa_alloc.c compiler/ssa_alloc_calls.c compiler/ssa_alloc_order.c compiler/ssa_interfere.c \
                    compiler/ssa_lower.c compiler/ssa_emit.c compiler/ssa_edges.c compiler/ssa_open.c compiler/ssa_sched.c \
+                   compiler/ssa_shuffle.c tests/compiler/ssa/shuffle_test.c \
                    compiler/ssa_settle.c compiler/ssa_sink.c compiler/ssa_coalesce.c compiler/ssa_color.c \
                    compiler/stack_locals_choose.c \
                    compiler/value_guides.c compiler/value_plan.c

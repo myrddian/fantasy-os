@@ -47,14 +47,13 @@ typedef struct Local {
 } Local;
 
 /* A block's exit state: the values available at its end and the groups holding them, and the
- * version of each local. refs counts the later blocks that have yet to start from it. */
+ * version of each local. */
 typedef struct ValueSaved {
     int count;
     int *values;
     int *groups;
     int local_count;
     Local *locals;
-    int refs;
 } ValueSaved;
 
 typedef struct Scan {

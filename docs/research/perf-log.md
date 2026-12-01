@@ -2217,32 +2217,83 @@ filled. "Frame ops" is the dynamic `LDL` + `STL` count over the four workloads.
 | Tree | Boot | DUEL | REPL | CC | Total | Console run active | Spills REPL | Spills boot / console | Frame ops | Masked max |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Base (R1) | 13,305,616 | 5,556,388 | 30,929,986 | 67,779,986 | 117,571,976 | 945,514,853 | 2,371 | 46 / 164 | 713,932 | 6,276 |
-| Share 8 (kept) | 13,301,908 | 5,555,418 | 30,539,989 | 67,815,503 | 117,212,818 | 945,238,745 | 3,736 | 46 / 167 | 671,657 | 6,276 |
+| Share 8 | 13,301,908 | 5,555,418 | 30,539,989 | 67,815,503 | 117,212,818 | 945,238,745 | 3,736 | 46 / 167 | 671,657 | 6,276 |
 | Share 4 | 13,290,181 | 5,516,539 | 31,749,989 | 67,638,353 | 118,195,062 | 943,937,255 | 7,207 | 46 / 192 | 533,148 | 6,276 |
 | Share 2 | 13,291,003 | 5,523,718 | 31,579,989 | 67,646,631 | 118,041,341 | 942,943,696 | 7,684 | 46 / 194 | 527,475 | 6,276 |
 | Share 1 | 13,292,511 | 5,524,799 | 31,449,813 | 67,639,989 | 117,907,112 | 938,542,534 | 7,682 | 46 / 199 | 505,959 | 6,276 |
 | Share 0 | 13,294,189 | 5,524,525 | 31,449,981 | 67,639,987 | 117,908,682 | 937,846,131 | 7,669 | 47 / 184 | 505,774 | 6,360 |
 | Normal | 12,766,581 | 5,540,946 | 31,179,984 | 66,926,173 | 116,413,684 | 926,250,285 | 4,784 | 49 / 202 | 488,374 | 6,426 |
 
-- **Kept: share 8.** The four workloads fall 0.36 M (−0.31 %) to +0.68 % over normal (was +1.0 %).
-  Almost all of it is the frame's fixed cost. In the REPL, `lisp_cons`, `lisp_push_eval`,
-  `setq_prepare` and `apply_function` lose their frames (−0.26 M together).
-- **A smaller share** wins on boot (−13 K), DUEL (−32 K) and CC (−0.14 M). It cuts the console
-  run's frame traffic in `save_copy` and `next_tick` by about 8 M clocks: active clocks are −7.0 M
-  at share 1 (−0.7 %). But the REPL loses 0.5 to 0.8 M and its spills triple (7.7 K entries). The
-  loss is not the spills' own clocks (about 30 K). The Lisp collector does 10 to 14 % more work
-  (`shade_region`, `lisp_bitmap_has`, `mark_step`, `lisp_gc_slice` calls). The REPL's depth at
-  entry is 62, not 31: its recursion slides the window at every call.
-- A separate share for unknown callees (CALLI, or not yet lowered) at 8, with known callees at 0,
-  1 or 4, kept the REPL's loss (31.53 M at known 1). The loss comes from known callees too, so the
-  split was dropped.
-- The review expected 0.8 to 0.9 M on the four workloads and about 28 M on the console run. The
-  kept setting gives 0.36 M and 0.28 M. The 7 M console gain is the dial's other end, at the cost
-  of the REPL.
-- Interrupts-off span: at most 6,366 in every tree (bound 8,295). Console bench rows move by less
-  than 0.15 % (first phase 11,472,444 → 11,468,082).
+- **Share 8 against base** (the frame's fixed cost, the tie rule and the LEAL remake, since the call
+  charge at 8 equals the old one): the four workloads fall 0.36 M (−0.31 %), from +1.0 % over
+  normal to +0.68 %. In the REPL, `lisp_cons`, `lisp_push_eval`, `setq_prepare` and
+  `apply_function` lose their frames (−0.26 M together). REPL spills rise 58 %, from 2,371 to
+  3,736 entries, because frameless functions keep more values on the stack.
+- **The smaller shares against share 8:** boot is −8 to −12 K, DUEL −31 to −39 K and CC −0.17 to −0.18 M.
+  The console run's active clocks fall 1.3 to 7.4 M (−6.7 M at share 1), from the frame traffic of
+  `save_copy` and `next_tick`. But the REPL is +0.9 to +1.2 M, so the four workloads are +0.69 to
+  +0.98 M, and REPL spills roughly double (7,207 to 7,684 entries). The spills' own clocks are
+  about 30 K. The Lisp collector does 10 to 14 % more work (`shade_region`, `lisp_bitmap_has`,
+  `mark_step` and `lisp_gc_slice` calls). The REPL's depth at entry is 62, not 31, so its
+  recursion slides the window at every call.
+- **All these four-workload differences are inside the ±1.5 % matching band.** Keeping share 8 in
+  this round was a preference, not a measured best: it had the fewest spills among the swept
+  shares, which suits the owner's determinism preference. It does not have fewer spills than
+  base.
+- **Split share, unknown callees at 8 and known at 0, 1 or 4, against share 8:** the four workloads
+  are +0.76 to +1.04 M. The REPL's loss remains, so the loss comes from known callees too. This
+  split was dropped; fix round 1 below tries the opposite split.
+- **Review expectation.** The review expected 0.8 to 0.9 M on the four workloads and about 28 M on
+  the console run. Share 8 gives 0.36 M and 0.28 M against base.
+- **Longest interrupts-off span:** at most 6,366 in the SSA trees and 6,426 on the normal path, all
+  under the bound of 8,295. Console bench rows move by less than 0.15 % (first phase 11,472,444 to
+  11,468,082 at share 8).
 - **Not done: `slot + constant` remade.** An instrumented build of `kernel.o`, `LISP.o`, DUEL and
   the console bench at share 1 left 137 values in the frame. 52 are `ADD(x, constant)`, with `x` a
   slot in 36 of them, mostly LICM hoists at weight 8. Remaking them needs `x` live at every use,
   which liveness and interference would have to know before the homes are chosen. The win is 1
   clock a use plus one `STL`. The review's LICM profit test (item 9) would stop the hoist instead.
+
+### cons32cc phase 2, task R2, fix round 1: known callees, self-recursion, unknown share
+
+At share 8 the call charge equals the old one, so this round tries the review's own model. A call
+is charged in full when its words with the function's pass 64. It is also charged in full when the
+callee's recorded `stack_need` plus the function's words pass 64 above the callers' expected
+words, and for a call of the function to itself (`SsaFunc.self`, the function's own symbol). The
+self check does not go through `sym_pos`, because the function's label lies before `ENTER`. Unknown
+callees (a CALLI, or a callee not yet lowered) are charged a share. "Model 1" sweeps a variant that
+charges known callees only when their need plus the function's words alone pass 64. "Kept" is the
+first round's share 8, rebuilt with this round's compiler sources. Its CC row differs from the
+table above because the guest CC is itself built from those sources.
+
+| Tree | Boot | DUEL | REPL | CC | Total | Console run active | Spills REPL | Spills boot / console | Frame ops | Masked max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Kept (share 8) | 13,301,908 | 5,555,418 | 30,539,989 | 67,824,071 | 117,221,386 | 945,238,745 | 3,736 | 46 / 167 | 671,700 | 6,276 |
+| Unknown 0 | 13,302,781 | 5,554,510 | 30,479,996 | 67,809,986 | 117,147,273 | 937,999,657 | 3,698 | 46 / 208 | 666,618 | 6,360 |
+| **Unknown 1 (kept)** | 13,300,478 | 5,554,999 | 30,479,990 | 67,809,988 | 117,145,455 | 939,475,449 | 3,697 | 46 / 182 | 667,002 | 6,276 |
+| Unknown 2 | 13,298,963 | 5,554,608 | 30,479,996 | 67,809,988 | 117,143,555 | 941,238,954 | 3,710 | 46 / 189 | 667,988 | 6,276 |
+| Model 1, unknown 0 | 13,293,693 | 5,524,532 | 31,449,989 | 67,655,505 | 117,923,719 | 937,796,200 | 7,656 | 47 / 180 | 506,000 | 6,366 |
+| Model 1, unknown 1 | 13,291,769 | 5,525,721 | 31,449,990 | 67,655,934 | 117,923,414 | 938,468,623 | 7,654 | 47 / 201 | 506,159 | 6,276 |
+| Model 1, unknown 2 | 13,290,501 | 5,524,355 | 31,449,989 | 67,656,575 | 117,921,420 | 942,513,404 | 7,660 | 47 / 198 | 506,765 | 6,276 |
+| Normal | 12,766,581 | 5,540,946 | 31,179,984 | 66,926,173 | 116,413,684 | 926,250,285 | 4,784 | 49 / 202 | 488,374 | 6,426 |
+
+- **Kept: known callees and self-recursion in full, unknown callees at 1/8**
+  (`SSA_CALL_SPILL_EIGHTHS` 1).
+  - **Against share 8:** the four workloads are −76 K (−0.07 %) and the console run's active clocks
+    −5.8 M (−0.6 %; `save_copy`'s callee is not known when it is lowered). REPL spills are 3,697
+    against 3,736 and console spills 182 against 167.
+  - **Against base:** the four workloads are −0.43 M (−0.36 %), now +0.63 % over normal. REPL
+    spills are 56 % higher than base (2,371 to 3,697) but below the normal path's 4,784.
+- **Unknown shares 0, 1 and 2** are within 4 K of each other on the four workloads, which is noise.
+  Share 1 has the fewest REPL spills (3,697) and fewer console spills than 2 (182 against 189).
+  Share 0 has 208 console spills and a longer span (6,360).
+- **Model 1** charges a known callee only when its words alone overflow. It loses the REPL again
+  (+0.70 M on the four workloads against share 8, the REPL +0.91 M, with 7.7 K spills): the REPL's known callees pass 64 only above the callers'
+  words, and the window slides there at every call. Model 1 is rejected.
+- **Review expectation.** The four-workload differences against share 8 are inside the ±1.5 %
+  matching band. The review expected 0.8 to 0.9 M on the four workloads and 28 M on the console
+  run. This round gets 0.43 M and 6.0 M against base.
+- **Longest interrupts-off span:** 6,276 in the kept tree. The SSA trees reach at most 6,366 and
+  normal 6,426, all under the bound of 8,295.
+- **Console bench rows** are within 0.1 %, except `hold save` and `GraphicsResume`, whose rows are
+  bounded by sleeps and step by a tick (hold save 1 page: 5,275,305 to 5,435,311).

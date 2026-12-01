@@ -2570,3 +2570,38 @@ Final (this commit; normal is the same sources with `CONS32CC_SSA=0`):
   `spinning_borrower` wait, 879,618,627 against base 879,906,796.
 - Longest interrupts-off span 6,548 (base 6,239), under the bound of 8,295. Static `.text`
   unchanged (557,388 bytes): order and pads change no size.
+
+## 2026-12-01: cons32cc phase 2, task R6: SSA against the normal path, re-measured (branch codegen-ssa)
+
+[The follow-up study](ssa-study-2026-12-01-followup.md) repeats the SSA study on c669459, after
+R0 to R5. Both paths are built from the same sources; guest clocks are exact.
+
+| Workload | Normal | SSA | SSA vs normal | At the study |
+| --- | ---: | ---: | ---: | ---: |
+| Boot, loader bench, to the first check | 12,753,122 | 12,529,652 | −1.8 % | +9.0 % |
+| DUEL `elf_parse` | 5,528,386 | 5,450,020 | −1.4 % | +5.4 % |
+| Lisp REPL form | 31,139,987 | 30,039,984 | −3.5 % (−3.1 to −3.8 % over 55 layouts and delays) | +1.6 % |
+| Guest CC compiling `hello.c` | 67,429,719 | 66,779,111 | −1.0 % | +3.3 % |
+| Four workloads | 116,851,214 | 114,798,767 | −1.76 % | +3.5 % |
+
+- **Console bench rows:** geometric mean 0.997. **DUEL frames:** program work +0.6 % and +0.2 % in
+  the steady windows; the same calls priced per call are −1.1 to −2.8 %.
+- **Static text** is +5.4 % over all programs (+13.5 % at the study). The static estimate for LIBGFX
+  is 1.058 and for DUEL 1.101, against 1.164 and 1.175. The estimator never counted long-form back
+  edges as loops; counting them gives 1.017 and 1.037.
+- **Spills** (SSA / normal): REPL 4,274 / 4,766; study console run 42,749 / 41,437; console bench
+  window 289 / 203; boot 39 / 49; guest CC 538 / 577. Every spill in the two console windows is
+  the context switch's `SPILL` in `Schedule`, not an overflow.
+  - The console run's +1,312 entries are mostly `TaskSleep` (+4,851): it holds dead GVN slots
+    under its call to `Schedule`.
+  - With `kernel/sched.c` alone on the normal path the run flushes 37,881 entries.
+  - Without R4 the run flushes 44,985 entries, more than with it.
+  - The 60 M window fits 34 switches on SSA against 29 on normal.
+- **REPL layout sensitivity:** R5's ±6 % is collector work. Its slow image runs 10.5 % more
+  collector slices in the window. No boot delay, stage size or kernel or Lisp pad moved the REPL by
+  more than 1.4 %.
+- **Interrupt path:** `seq_tick` is now equal on both paths; `tick` is +7.6 %, because it remakes
+  `LIT.long &ticks`. Expiry lateness is 45 against 38 clocks, and the masked max 6,548 against
+  6,189 (bound 8,295). The trap stack peaks at 29 words against 33.
+- The largest remaining loss is `save_copy`, +8.9 M on the console run, from frame words under R2's
+  call charge.

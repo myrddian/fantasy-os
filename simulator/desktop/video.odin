@@ -7,6 +7,7 @@ import "cons32:simulator/machine"
 import sdl "vendor:sdl2"
 
 Display :: struct {
+	window:        ^sdl.Window,
 	texture:       ^sdl.Texture,
 	width, height: int,
 }
@@ -36,6 +37,15 @@ present :: proc(
 compose :: proc(system: ^machine.Machine, renderer: ^sdl.Renderer, display: ^Display, pixels: []byte) -> bool {
 	width, height := machine.frame_size(system)
 	if width != display.width || height != display.height {
+		// The renderer scales its logical viewport into the host window. Resize both on a mode switch.
+		flags := sdl.GetWindowFlags(display.window)
+		if .MAXIMIZED not_in flags && .FULLSCREEN not_in flags {
+			w, h: i32
+			sdl.GetWindowSize(display.window, &w, &h)
+			if w != i32(width) || h != i32(height) {
+				sdl.SetWindowSize(display.window, i32(width), i32(height))
+			}
+		}
 		if sdl.RenderSetLogicalSize(renderer, i32(width), i32(height)) != 0 {
 			return sdl_error("Could not set the display size")
 		}
@@ -46,7 +56,7 @@ compose :: proc(system: ^machine.Machine, renderer: ^sdl.Renderer, display: ^Dis
 		if display.texture != nil {
 			sdl.DestroyTexture(display.texture)
 		}
-		display^ = Display{texture, width, height}
+		display.texture, display.width, display.height = texture, width, height
 	}
 	if !machine.frame_rgb(system, pixels[:3 * width * height]) {
 		fmt.eprintln("Could not compose the framebuffer")

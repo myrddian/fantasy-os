@@ -112,7 +112,7 @@ run_desktop :: proc(
 		return false
 	}
 	defer delete(pixels)
-	display: Display
+	display := Display{window = window}
 	defer if display.texture != nil {
 		sdl.DestroyTexture(display.texture)
 	}

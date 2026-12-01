@@ -32,8 +32,16 @@ run_frames :: proc(
 		if debugger.toggle {
 			debugger_toggle(debugger, system)
 		}
+		before := machine.clock_count(system)
+		if !terminal && !options.once {
+			terminal = debugger_inspection_point(debugger, system)
+		}
 		if debugger.attach {
 			mcp.attach_service(listener, &debugger.view)
+		}
+		if debugger.open {
+			debugger.ui.host_max_cpu_mhz = meter.last_mhz
+			debugger_frame(debugger)
 		}
 		paused := debugger_paused(debugger) && !terminal
 		if paused && !was_paused {
@@ -43,18 +51,16 @@ run_frames :: proc(
 			}
 		}
 		was_paused = paused
-		edges: u64
 		if !terminal && !paused {
-			before := machine.clock_count(system)
 			state, ok := advance_frame(system, debugger, &remaining)
 			if !ok {
 				return false
 			}
 			terminal = state.phase == .Halted
-			edges = state.clocks - before
 		}
 
-		if !present_frame(system, output, debugger, paused, terminal, meter.last_mhz) {
+		edges := machine.clock_count(system) - before
+		if !present_frame(system, output, paused, terminal) {
 			return false
 		}
 		if host_capacity_record(&meter, edges, time.tick_since(start)) && !options.once {
@@ -79,16 +85,11 @@ run_frames :: proc(
 }
 
 present_frame :: proc(
-	system: ^machine.Machine, output: ^Frame_Output, debugger: ^Debugger,
-	paused, terminal: bool, host_mhz: f64,
+	system: ^machine.Machine, output: ^Frame_Output, paused, terminal: bool,
 ) -> bool {
 	machine.disk_session_poll(system)
 	if !present(system, output.renderer, output.display, output.pixels, paused) {
 		return false
-	}
-	if debugger.open {
-		debugger.ui.host_max_cpu_mhz = host_mhz
-		debugger_frame(debugger)
 	}
 	if output.audio.id != 0 && paused {
 		silence_audio(output.audio)

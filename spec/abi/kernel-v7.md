@@ -6,6 +6,7 @@ without changing its shim addresses, info block or task record. The original
 sequencer exports follow `BlitWait`, the glyph plane's v6 export, in the order shown.
 The later `SeqStopStatus` export follows the pipe exports, up to `PipeOutput`, and the GUI
 calls of v6 follow it ([kernel v6 exports](kernel-v6.md#exports)).
+`SeqPrepareGraphics` and `SeqStartGraphics` follow the GUI calls.
 Portable libraries discover optional shims with the existing SymLookup and call
 them indirectly through the returned addresses. A missing required shim makes
 the sequencer unavailable. Optional paths on older kernels use no hard imports
@@ -23,6 +24,8 @@ binaries retain their v6 services when run on v12.
 | `I32 SeqPublish(U32 handle, U32 tail)` | Publish a PCM producer tail after writing its words |
 | `I32 SeqFinish(U32 handle)` | Seal the accepted PCM producer tail |
 | `I32 SeqStopStatus(U32 handle, SeqStatusInfo *out)` | Stop a sample-batch job, return the stable terminal status and revoke the handle |
+| `I32 SeqPrepareGraphics(const SeqConfig *config, const void *source)` | Reserve a graphics job, copy its list, descriptors and source data, and return a positive handle before starting its channel |
+| `I32 SeqStartGraphics(U32 handle)` | Start the specified prepared graphics job without copying its source again |
 
 Header names are `SeqConfig` and `SeqStatusInfo`. Their fields are u32 words in
 the order listed. `SeqConfig` has the caller pointer to list words, list count in
@@ -53,8 +56,9 @@ waiter cannot sleep beyond the job's terminal state. Any terminal job, including
 a successful one, still occupies its channel and resources until closed.
 
 Return -4 for invalid arguments or a stale handle, -1 for denied authority,
--6 for a busy device or channel, and -3 for insufficient memory. A successful
-call other than SeqOpen or a timed-out SeqWait returns zero. A handle encodes a
+-6 for a busy device or channel, and -3 for insufficient memory. `SeqOpen` and
+`SeqPrepareGraphics` return the handle on success. `SeqWait` returns one on timeout.
+Other successful calls return zero. A handle encodes a
 nonzero per-slot generation and 2-bit channel, and only its granting task may
 use it. Encode `(generation << 2) | channel` with generation 1..536,870,911,
 skipping zero on wrap. Reject a mismatched generation or owner before touching
@@ -83,6 +87,20 @@ reading the terminal fields, so `progress` counts every committed batch. An alre
 job returns its existing result. The handle is stale on success. Invalid pointers, handles,
 and other job types leave the output untouched. A graphics handoff waits for dependent
 Blitter scratch use to drain before passing ownership.
+
+`SeqPrepareGraphics` takes `GRAPHICS` authority and a nonempty, word-aligned RAM
+source covering `config->data_bytes`. COPY descriptors must select RAM-to-device
+direction. The caller keeps the input extents stable through the prepare call.
+The kernel allocates and reserves a channel and copies all source bytes before
+returning the handle. The hardware channel generation is unchanged until an
+accepted `SeqStartGraphics`, which checks the handle and current graphics owner
+and starts the same job. The text-console hold refuses new preparation and start.
+`SeqStartGraphics` returns -6 during a [scene lease](kernel-v6.md#the-scene-lease).
+A rejected start preserves the reservation for retry or close. Status and wait
+become available after start. `SeqData` rejects prepared graphics handles
+throughout their lifetime. `SeqClose` and task teardown can
+release the unstarted reservation without touching the hardware channel. A started
+job uses the ordinary STOP and drain rules.
 
 Mask and check source 8 in the normal kernel IRQ path after sound and before
 the scheduling decision. Sample events and atomically register a waiter or

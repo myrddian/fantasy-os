@@ -40,7 +40,8 @@ int32_t snd_lane_choose(const SndLane *lanes, uint32_t priority)
         if (lane->role == SND_LANE_FREE) {
             return (int32_t)index;
         }
-        if (lane->role == SND_LANE_EFFECT && lane->priority < priority &&
+        if ((lane->role == SND_LANE_EFFECT || lane->role == SND_LANE_CLIP) &&
+            lane->priority < priority &&
             (best < 0 || lane->priority < lanes[best].priority ||
              (lane->priority == lanes[best].priority && lane->age < lanes[best].age))) {
             best = (int32_t)index;

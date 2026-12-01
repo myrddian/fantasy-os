@@ -8,6 +8,7 @@ disk=$3
 system_img=$4
 mode=${5:-seed}
 schedule_backend=${6:-sequencer}
+fault_helper=${7:-}
 here=$(dirname "$0")
 scratch=$(mktemp -d)
 pid=
@@ -90,6 +91,11 @@ expect_device() {
 run_lisp() {
     advance 50000000
     advance 10000000
+    if [ -n "$fault_helper" ] && [ "$schedule_backend" = sequencer ]; then
+        form 'run /BIN/SNDFAULT &' '/>'
+        printf '%s\n' "$transcript" | grep -Eq '^task [0-9]+ started$' ||
+            fail "sample terminal-wake helper did not start: $transcript"
+    fi
     if [ "$mode" = native ]; then
         form 'run lisp --repl /LISP/GFX.LSP /LISP/SND.LSP /LISP/CONTROL.LSP /LISP/C.LSP' 'LISP>' 65
         expect_text 'CONS-32 Lisp native REPL. Type :quit to leave.'
@@ -220,9 +226,89 @@ test_schedule() {
     echo "Lisp media: $mode timed sound, presentation and cleanup with $schedule_backend backend passed"
 }
 
+test_sample_clip() {
+    form '(snd-open)' 'LISP>'
+    if [ "$mode" = native ]; then
+        form '(defparameter *clip-pcm* (make-byte-vector 8))' 'LISP>'
+        form '(%byte-set *clip-pcm* 0 112)' 'LISP>'
+        form '(defparameter *clip-sample* (snd-upload-pcm *clip-pcm*))' 'LISP>'
+        form '(media-clip-native-arm *clip-sample*)' 'LISP>'
+        expect_text '#<DEVICE-HANDLE>'
+        form '(snd-update)' 'LISP>'
+    else
+        form ':load /LISP/CLIP.LSP' 'LISP>'
+        form '(defparameter *clip-state* (media-clip-arm))' 'LISP>'
+    fi
+    tool sound_inspect
+    expect_device '.channels[0] | .rate == 65536 and .position == 8 and .control == 0'
+    advance 50000000
+    advance 50000000
+    if [ "$schedule_backend" != sequencer ]; then
+        tool sound_inspect
+        expect_device '.channels[0] | .rate == 65536 and .control == 0'
+        form '(snd-service)' 'LISP>'
+    fi
+    tool sound_inspect
+    expect_device '.channels[0] | .rate == 0 and .volume == 192 and .pan == 220 and
+        .position == 0 and .control == 1'
+    tool sound_measure '{"clocks":1600000}'
+    expect_device '.nonsilent_frames == 4410 and .peak_right > .peak_left and .peak_left > 0'
+    advance 40000000
+    advance 40000000
+    advance 40000000
+    if [ "$schedule_backend" = sequencer ]; then
+        tool sound_inspect
+        expect_device '.channels[0].control == 0'
+    fi
+    form '(snd-service)' 'LISP>'
+    if [ "$mode" = native ]; then
+        form '(snd-free-sample *clip-sample*)' 'LISP>'
+        expect_text 'T'
+    else
+        form '(snd-free-sample (aref *clip-state* 0))' 'LISP>'
+        expect_text 'T'
+        form '(setq *clip-state* nil)' 'LISP>'
+        form '(media-clip-guards)' 'LISP>'
+        expect_text '(:SHAPE :SCHEDULE :HANDLE :RETIRED)'
+    fi
+    form '(snd-close)' 'LISP>'
+    tool sound_measure '{"clocks":1600000}'
+    expect_device '.nonsilent_frames == 0'
+    echo "Lisp media: $mode sample clip automation, retrigger and release passed"
+}
+
+test_sample_terminal_wake() {
+    form '(snd-open)' 'LISP>'
+    form '(defparameter *fault-sample* (snd-upload-pcm (make-byte-vector 8)))' 'LISP>'
+    form '(media-clip-fault-arm *fault-sample*)' 'LISP>'
+    expect_text '#<DEVICE-HANDLE>'
+    form '(snd-update)' 'LISP>'
+    tool sequencer_state
+    expect_device 'any(.channels[]; .authority == 65537 and .state == 4 and .progress == 0)'
+
+    # With only the final STOP as its deadline, the old await cannot return in this window.
+    form '(snd-service)' 'LISP>' 5
+    expect_text 'T'
+    tool sequencer_state
+    expect_device 'any(.channels[]; .authority == 65537 and .state == 10 and .progress == 1)'
+    tool sound_inspect
+    expect_device '.channels[0] | .volume == 201 and .pan == 128'
+
+    # The following await services the uncommitted pan at its original scalar deadline.
+    form '(snd-service)' 'LISP>' 8
+    expect_text 'T'
+    tool sound_inspect
+    expect_device '.channels[0] | .volume == 201 and .pan == 231'
+    form '(snd-close)' 'LISP>'
+    echo "Lisp media: $mode sample clip resumed after early sequencer cancellation"
+}
+
 cp "$system_img" "$scratch/media.img"
 "$disk" "$scratch/media.img" put "$here/lisp/media-schedule-calls.lsp" /LISP/MEDIAOPS.LSP
 "$disk" "$scratch/media.img" put "$here/lisp/media-schedule.lsp" /LISP/SCHEDULE.LSP
+if [ -n "$fault_helper" ] && [ "$schedule_backend" = sequencer ]; then
+    "$disk" "$scratch/media.img" put "$fault_helper" /BIN/SNDFAULT
+fi
 if [ "$mode" = native ]; then
     # Use the installed compiler bytes under a shorter path to fit the guest shell input limit.
     "$disk" "$scratch/media.img" get /LISP/COMPILER.LSP "$scratch/compiler.lsp"
@@ -233,6 +319,7 @@ if [ "$mode" = native ]; then
 else
     "$disk" "$scratch/media.img" put "$here/lisp/media-gfx.lsp" /LISP/TESTGFX.LSP
     "$disk" "$scratch/media.img" put "$here/lisp/media-snd.lsp" /LISP/TESTSND.LSP
+    "$disk" "$scratch/media.img" put "$here/lisp/media-sample-clip.lsp" /LISP/CLIP.LSP
 fi
 mkfifo "$scratch/in" "$scratch/out"
 "$mcp" "$kernel" --disk "$scratch/media.img" <"$scratch/in" >"$scratch/out" &
@@ -248,8 +335,16 @@ else
     test_seed
 fi
 test_schedule
+test_sample_clip
+if [ -n "$fault_helper" ] && [ "$schedule_backend" = sequencer ]; then
+    test_sample_terminal_wake
+fi
 form ':quit' '/>'
 expect_text 'exit 0'
+if [ -n "$fault_helper" ] && [ "$schedule_backend" = sequencer ]; then
+    tool task_list
+    expect_device 'all(.tasks[]; .name != "SNDFAULT" and .name != "SNDSTOP")'
+fi
 exec 3>&- 4<&-
 wait "$pid"
 pid=

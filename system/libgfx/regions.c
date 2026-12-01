@@ -43,6 +43,9 @@ Cons32DeviceStatus gfx_region_set(uint32_t index, const Cons32GfxRegion *r)
     if (gfx_state.pane || gfx_state.scene) {
         return CONS32_GFX_REFUSED;
     }
+    if (GFX_PREPARED_BANK_BUSY) {
+        return CONS32_DEVICE_BUSY;
+    }
     uint32_t enabled = gfx_irq_save();
     region_write(index, CONS32_PACK_XY(r->x, r->y), CONS32_PACK_XY(r->w, r->h),
                  CONS32_PACK_XY(r->source_x, r->source_y), CONS32_PACK_XY(r->scroll_x, r->scroll_y));

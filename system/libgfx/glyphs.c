@@ -53,6 +53,9 @@ Cons32DeviceStatus gfx_glyphs(const Cons32GfxGlyphs *config)
         !gfx_coordinates(config->origin_x, config->origin_y)) {
         return CONS32_DEVICE_INVALID;
     }
+    if (GFX_PREPARED_BANK_BUSY) {
+        return CONS32_DEVICE_BUSY;
+    }
     *CONS32_GLYPH_FONT = config->font;
     *CONS32_GLYPH_ORIGIN = CONS32_PACK_XY(config->origin_x, config->origin_y);
     *CONS32_GLYPH_CONTROL = config->enabled | (config->cell << 1);

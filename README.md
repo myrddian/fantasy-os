@@ -184,7 +184,8 @@ Enter each of these forms on its own line to play a MOD for 120 service steps.
 ```
 
 Use `snd-upload-pcm` with an in-memory byte vector and `snd-play-sample` or `snd-queue-sample`
-for effects. Join media workers and clear resource handles before saving a Lisp band.
+for effects. Use `snd-queue-sample-clip` with `snd-sample-event` to automate sample pitch,
+volume, pan and retriggers. Join media workers and clear resource handles before saving a Lisp band.
 [Module contracts](spec/abi/lisp-media-v1.md)
 
 ### Native Lisp and saved worlds
@@ -276,6 +277,9 @@ fixture at the matching animation phase. It also checks the panel's border, fill
 
 See the [graphics registers and timing](spec/devices/mmio-v5.md), [graphics memory window](spec/bus/memory-v4.md)
 and [graphics design](docs/superpowers/specs/2026-11-26-graphics-design.md).
+
+LIBGFX also offers opt-in jobs for preparing a background tile upload or publishing a complete
+display bank on a chosen vertical blank. [Runnable graphics use cases](examples/graphics/README.md)
 
 ### Copper and Blitter showcase
 

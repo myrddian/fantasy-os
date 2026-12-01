@@ -357,7 +357,8 @@ SSA_TEST_SOURCES = tests/compiler/ssa/cfg_test.c tests/compiler/ssa/guides_test.
                    tests/compiler/ssa/vars_test.c tests/compiler/ssa/memory_test.c tests/compiler/ssa/sccp_test.c \
                    tests/compiler/ssa/gvn_test.c tests/compiler/ssa/licm_test.c \
                    tests/compiler/ssa/live_test.c tests/compiler/ssa/cost_test.c tests/compiler/ssa/alloc_test.c \
-                   tests/compiler/ssa/budget_test.c tests/compiler/ssa/align_test.c tests/compiler/ssa/parity_test.c \
+                   tests/compiler/ssa/close_test.c tests/compiler/ssa/budget_test.c \
+                   tests/compiler/ssa/align_test.c tests/compiler/ssa/parity_test.c \
                    tests/compiler/ssa/edges_test.c tests/compiler/ssa/sched_test.c tests/compiler/ssa/order_test.c \
                    tests/compiler/ssa/tree_test.c tests/compiler/ssa/sink_test.c \
                    compiler/emit.c compiler/arena.c compiler/buffer.c compiler/sys_host.c \
@@ -371,7 +372,8 @@ SSA_TEST_SOURCES = tests/compiler/ssa/cfg_test.c tests/compiler/ssa/guides_test.
                    compiler/ssa_cfg_edit.c compiler/ssa_gvn.c compiler/ssa_gvn_table.c \
                    compiler/ssa_licm.c compiler/ssa_live.c compiler/ssa_cost.c \
                    compiler/ssa_alloc.c compiler/ssa_alloc_calls.c compiler/ssa_alloc_order.c compiler/ssa_interfere.c \
-                   compiler/ssa_lower.c compiler/ssa_emit.c compiler/ssa_edges.c compiler/ssa_open.c compiler/ssa_sched.c \
+                   compiler/ssa_lower.c compiler/ssa_emit.c compiler/ssa_edges.c compiler/ssa_open.c \
+                   compiler/ssa_close.c compiler/ssa_sched.c \
                    compiler/ssa_shuffle.c tests/compiler/ssa/shuffle_test.c \
                    compiler/ssa_settle.c compiler/ssa_sink.c compiler/ssa_coalesce.c compiler/ssa_color.c \
                    compiler/stack_locals_choose.c \
@@ -796,15 +798,18 @@ SOUND_DEMO_IMAGES = $(patsubst %,build/demo-%.c32n,$(SOUND_DEMOS))
 $(eval $(call kernel_image,kernel,$(KERNEL_SOURCES)))
 $(eval $(call kernel_image,kernel-seq-bench,$(KERNEL_SEQ_SOURCES)))
 $(eval $(call kernel_image,kernel-test,$(KERNEL_TEST_SOURCES)))
-$(eval $(call kernel_image,kernel-timing-test,$(KERNEL_CORE_SOURCES) \
-                            $(wildcard tests/kernel/timing/*.c)))
-
+# Exercise both fetch slots with each prologue of the calibrated Timer 1 leaf.
+timing_sources = $(subst kernel/timing/timer.c,$(1),$(KERNEL_CORE_SOURCES)) $(wildcard tests/kernel/timing/*.c)
+TIMING_UPPER = tests/kernel/timing_upper/timer.c
+$(eval $(call kernel_image,kernel-timing-test,$(call timing_sources,kernel/timing/timer.c)))
+$(eval $(call kernel_image,kernel-timing-upper-test,$(call timing_sources,$(TIMING_UPPER))))
+$(eval $(call kernel_image,kernel-timing-framed-test,$(call timing_sources,timing-frames/kernel/timing/timer.c)))
+$(eval $(call kernel_image,kernel-timing-framed-upper-test,$(call timing_sources,timing-frames/$(TIMING_UPPER))))
 $(patsubst %.c,build/kernel-objs/%.o,$(wildcard tests/kernel/timing/*.c)): tests/kernel/timing/fixture.h
-# The same kernel with timer_arm in the other fetch slot, for the Timer 1 edge counts.
-$(eval $(call kernel_image,kernel-timing-upper-test,$(patsubst kernel/timing/timer.c, \
-                            tests/kernel/timing_upper/timer.c,$(KERNEL_CORE_SOURCES)) \
-                            $(wildcard tests/kernel/timing/*.c)))
 build/kernel-objs/tests/kernel/timing_upper/timer.o: kernel/timing/timer.c
+build/kernel-objs/timing-frames/%.o: %.c kernel/timing/timer.c $(KERNEL_OBJECT_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	$(KERNEL_OBJECT_CC) --isa=6 --frames -o $@ $<
 $(eval $(call kernel_image,kernel-input-flow-test,$(KERNEL_CORE_SOURCES) tests/kernel/input_flow/main.c))
 $(eval $(call kernel_image,kernel-console-bench,$(KERNEL_CORE_SOURCES) tests/kernel/console_bench.c \
                             tests/kernel/console_bench_hold.c tests/kernel/console_bench_switch.c \
@@ -1334,6 +1339,7 @@ build/kernel-profile-task: build/kernel-profile-task.o build/libc.o build/cons32
 	build/cons32-ld --libc build/libc.o -o $@ build/kernel-profile-task.o
 
 test-kernel-timing: build/kernel-timing-test.c32n build/kernel-timing-upper-test.c32n \
+                    build/kernel-timing-framed-test.c32n build/kernel-timing-framed-upper-test.c32n \
                     build/kernel-input-flow-test.c32n \
                     build/libcons32.a $(MACHINE_SOURCES) \
                     build/memory-demo.c32u build/pairs-demo.c32n

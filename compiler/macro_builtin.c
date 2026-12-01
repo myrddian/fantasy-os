@@ -37,7 +37,7 @@ Token *macro_builtin(Pp *pp, const Macro *m, const Token *at)
 
 /* CONS-32 is freestanding, so __STDC_HOSTED__ is 0. __DATE__ and __TIME__ are not defined:
  * output must not depend on the clock. The ISA and profile macros carry separate bytes. */
-void macro_init(Pp *pp, int isa)
+void macro_init(Pp *pp, int isa, int keep_frames)
 {
     char isa_macro[] = "__CONS32_ISA__ 0";
     const char profile_macro[] = "__CONS32_PROFILE__ 1";
@@ -51,6 +51,9 @@ void macro_init(Pp *pp, int isa)
     isa_macro[sizeof isa_macro - 2u] = (char)('0' + (isa & 0xff));
     macro_predefine(pp, isa_macro, MACRO_NORMAL);
     macro_predefine(pp, profile_macro, MACRO_NORMAL);
+    if (keep_frames) {
+        macro_predefine(pp, "__CONS32_FRAMES__ 1", MACRO_NORMAL);
+    }
     if (pp->dialect == DIALECT_HOLYC) {
         macro_predefine(pp, "__HOLYC32__ 1", MACRO_NORMAL);
     }

@@ -255,7 +255,29 @@ PROGRAM
     fi
 }
 
+# The presence and value of the target macro follow physical-frame selection in both dialects.
+run_option_frames_macro() {
+    cat > "$scratch/frame-policy.c" <<'PROGRAM'
+#ifdef __CONS32_FRAMES__
+__CONS32_FRAMES__
+#else
+absent
+#endif
+PROGRAM
+    for dialect in -std=c -HC; do
+        if "$cc" "$dialect" -E "$scratch/frame-policy.c" -o "$scratch/plain.i" &&
+            "$cc" "$dialect" -E --frames "$scratch/frame-policy.c" -o "$scratch/frames.i" &&
+            [ "$(tr -d '[:space:]' < "$scratch/plain.i")" = absent ] &&
+            [ "$(tr -d '[:space:]' < "$scratch/frames.i")" = 1 ]; then
+            passed=$((passed + 1))
+        else
+            fail "$dialect --frames" "unexpected __CONS32_FRAMES__ expansion"
+        fi
+    done
+}
+
 run_option_tests() {
+    run_option_frames_macro
     run_option_single_file
     run_option_cli
     run_option_isa

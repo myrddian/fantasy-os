@@ -2610,3 +2610,12 @@ R0 to R5. Both paths are built from the same sources; guest clocks are exact.
 ## cons32cc phase 2, allocator close-out (2026-12-01)
 
 The four fixed-end workloads take 115,729,451 SSA clocks versus 117,752,971 normal (-1.72%). The complete console script takes 1,040,637,338 versus 1,052,957,220 clocks and spills 29,301 versus 40,540 data-stack words. The near-expiry case is still seven clocks later with SSA. The normal compiler remains the default. See the [close-out measurements](ssa-phase2-closeout.md) and [ADR 0036](../adr/0036-ssa-optimiser.md).
+
+## cons32cc returning regions, immediate ADD and timer calibration (2026-12-01)
+
+The four fixed jobs take 115,446,897 SSA clocks versus 117,877,024 normal (2.06% fewer). The
+complete console spills 29,026 versus 39,988 physical words. Near-expiry lateness is 9/10 versus
+12/13 clocks. The owner selected ADD with SSA, trading 196 full-console spills for 362,443 fewer
+fixed-workload clocks compared with the same compiler without the rewrite. The normal compiler
+remains the default. [Integrated measurements and regression
+coverage](ssa-optimisation-tactics.md#integrated-results)

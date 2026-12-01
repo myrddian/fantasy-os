@@ -1,15 +1,13 @@
 # SSA optimisation tactics after phase 2
 
-**Recommendation.** Keep SSA opt-in for now. The first follow-up should be a small change to
-the kernel’s delay predicate. It reversed the seven-clock near-expiry regression in a
-same-source trial and preserved the four-workload result. For the compiler, prioritise closing a dead suffix before a call whose successors all
-return. A one-function trial eliminated the short-console spill regression with no change
-to complete-console clocks. The ADD self-update trial provides a separate speed candidate. Keep automatic inlining separately selectable.
+**Implemented.** SSA now closes dead slots across returning branches and performs immediate ADD
+updates in place. The kernel uses the positive-delay fast path and programs exact far deadlines
+with or without debug frames. See the [integrated results](#integrated-results) for the final
+compiler, physical stack traffic and the owner’s decision on ADD.
 
-Astra and Sol analysed the accepted 4,000-clock kernel independently and cross-checked each
-other’s proposals. All candidate builds in this study were isolated experiments. The
-[close-out report](ssa-phase2-closeout.md) gives the shipping baseline, test results and
-workload boundaries.
+The following five sections record the original paired trials against `652a7f3`. Their individual
+measurements describe those experiments. The [phase 2 close-out](ssa-phase2-closeout.md) gives the
+earlier shipping baseline and workload boundaries.
 
 ## 1. Put the positive delay range first
 
@@ -194,3 +192,145 @@ slot-closing implementation and the timer change alone and together against matc
 images. Prefer the narrower policy if clocks tie and it spills fewer words. Keep the existing 8,295-clock latency bound.
 The boot/guest-CC loader overrun is already present with both backends and remains a
 separate kernel issue.
+
+## Integrated results
+
+The owner selected the ADD rewrite on the opt-in SSA path. Automatic inlining remains a separate
+opt-in. The following images use the same corrected source, kernel build number 109 and native v6
+microcode. The four fixed jobs total **115,446,897 clocks on SSA and 117,877,024 on normal**, a
+**2.06%** reduction. Against the preceding SSA revision at the same build number, the four jobs
+save 282,554 clocks (0.24%). The complete console takes 320,342 more clocks (0.031%) and spills
+275 fewer words.
+
+| Window | Normal clocks | SSA clocks | Normal spills / fills | SSA spills / fills | Longest masked, normal / SSA |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Loader boot to first check | 12,754,446 | 12,344,332 | 13 / 0 | 10 / 0 | 3,183 / 3,053 |
+| DUEL ELF parse | 5,528,386 | 5,445,860 | 0 / 0 | 0 / 0 | 1,642 / 1,550 |
+| Lisp REPL form | 31,139,990 | 29,869,984 | 4,742 / 4,741 | 1,839 / 1,836 | 6,703 / 6,543 |
+| Guest CC compiling hello.c | 68,454,202 | 67,786,721 | 582 / 581 | 378 / 378 | 63,210 / 62,861 |
+| Boot from reset, 16M edges | 15,893,381 | 15,884,180 | 49 / 28 | 31 / 15 | 12,563 / 12,050 |
+| Console from reset, 60M edges | 59,999,961 | 59,999,961 | 192 / 162 | 201 / 180 | 5,273 / 5,154 |
+| Console, phase 1 through halt | 1,052,957,196 | 1,040,957,680 | 39,988 / 39,967 | 29,026 / 29,024 | 7,022 / 6,907 |
+
+The profiler sampled the hardware data-stack buffer before and after each advancing edge.
+On an edge with no instruction retirement, a decrease counts words written to RAM and an
+increase counts words read from RAM. The console bench uses the same
+[stack transfer counter](../../tools/consolebench/stack_traffic.odin). Program data and frame
+loads have their own instruction counts. The complete console uses the standalone phase marker
+and halt. The other windows use the study profiler’s dispatched-clock count. The first 60M
+console edges include 35 switches on SSA and 29 on normal. Across the whole script, 5,412 SSA
+switches and 5,501 normal switches execute.
+
+### Isolated changes and the ADD decision
+
+| SSA change | Four fixed jobs, clocks | REPL spills | First 60M console spills | Complete console spills | Guest CC spills |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Preceding SSA | 115,729,451 | 2,511 | 280 | 29,301 | 377 |
+| Delay predicate alone | 115,730,478 | 2,509 | 280 | 29,151 | 378 |
+| Returning-tail close alone | 115,703,641 | 1,861 | 196 | 29,065 | 407 |
+| Immediate ADD alone | 115,365,250 | 2,466 | 276 | 29,204 | 429 |
+| Integrated, with ADD disabled | 115,809,340 | 1,854 | 200 | 28,830 | 377 |
+| Integrated, selected | 115,446,897 | 1,839 | 201 | 29,026 | 378 |
+
+Closing alone emits six drops ahead of `kernel_unlock` in the production console. The complete
+script saves 236 physical spills and 41 clocks relative to the previous SSA. Timing and spills
+vary when changes are combined. In particular, enabling ADD on the corrected compiler saves
+362,443 fixed-workload clocks and 15 REPL spills. It adds 196 spills over the full console (the
+same 5,412 switches), one spill in the first 60M console edges and one in guest CC. The owner
+chose the fixed-workload speed gain for SSA. A backedge-only ADD prototype gave up part of the
+speed gain and increased full-console traffic relative to the unrestricted immediate rule.
+
+On the original SSA build, adding the immediate rule alone increased guest CC from 377 to 429
+physical spills. Of these, 16 and 66 respectively were flushed by explicit SPILL instructions.
+Moving an uncalled pad ahead of the guest compiler produced 377–380 baseline spills and 429–438
+with ADD. On the integrated compiler, ADD on and off both execute three explicit SPILL
+instructions covering 15 words. A four-placement sweep of the corrected guest compiler produced
+376–379 spills with ADD and 368–378 without it. The earlier increase in scheduler traffic was
+specific to that build.
+
+### Timer and interrupt verification
+
+Near-expiry lateness fell from 45/46 clocks on the preceding SSA to **9/10**, and from 38/39 to
+**12/13** on normal. The final sample-to-period-one store takes 22 clocks in both layouts.
+Ordinary timer entry alignments take 20/21 clocks to program a far deadline. Physical frames
+reverse them to 21/20. Both hit the exact target. The compiler defines `__CONS32_FRAMES__` for a
+requested physical frame so the calibrated leaf selects its correction before sampling. Ordinary
+timer objects retain their original machine code. The standard timing test now covers both
+prologues at both fetch alignments and verifies alarm replay, event ordering and cancellation.
+
+A VBlank can wake a disposable waiter before its parent inspects the task. The cancellation
+fixture now masks that one IRQ source until the blocked child is killed. It then restores delivery
+and checks that two surviving waiters wake and the killed child never resumes. Whole-system debug
+frames gave lateness of 87/86 clocks on SSA and 81/80 on normal. The whole-console masked maximum
+was 7,339 clocks on debug SSA and 7,223 on debug normal. The corresponding REPL maxima were 7,774
+and 7,788. Both workloads stay below 8,295. System boot and the guest compiler loader still exceed
+that bound on both backends.
+
+### How the changes affect execution
+
+- The positive half-range check in `sleep` keeps the non-idle, positive-delay case on the short
+  path. The regression fixture exercises relative and absolute delays for two task IDs, including
+  zero, one, both sides of the half-range and a low-word wrap.
+- The SSA lowerer follows at most 32 forward blocks from a call. Every non-root predecessor must
+  be inside the region, every leaf must return, and all successors inherit the same remaining slot
+  depth. Reads and writes both keep a slot live. The pass declines value-parameter copies, split
+  edges, jump tables and back edges. It drops only at a step with no temporary above the slots. In
+  `cons32_putc` six drops now precede the call to `kernel_unlock`. The repaint flag is still
+  loaded after the call.
+- The ADD rewrite consumes an immediate and the existing top word in place. It removes one `DUP`
+  and one `PUT 1` while retaining the full-width ADD. Labels, relocations, effectful and fixed
+  instructions stop the match.
+- A differential program exposed a wrong result in the previous ordinary compiler. A loop could
+  jump to the second of two adjacent labels. Testing only the first label’s stack depth made the
+  back edge appear unreachable, so load reuse kept the old pointer after its index changed. The
+  value pass now consults CFG reachability for predecessor decisions. The retained test returns 11
+  with the original loop and pointer updates.
+
+### Experiments left out of the compiler
+
+The block-local retained-value trial checked exact operand identities, remaining uses and exit
+liveness. Only 16 static sites qualified across 487 builds. The hot `lisp_gc_shade` writes are
+live into a successor. A targeted guest saved two clocks per eligible case through depth 62, but
+only one eligible triple ran in the four study workloads. Their combined change was 4,618 clocks
+(0.004%). The existing scheduling rule remains in use.
+
+The trial loop selector found one additional function, `vcon_write`, among 402 system translation
+units. On the final sources it saved 800,000 full-console clocks and 151 physical spills, but
+increased early-console spills from 201 to 209 and the four-workload total by 6,401 clocks. On an
+alternate timer layout, it increased full-console spills from 28,944 to 29,046. The two-byte-store
+criterion did not predict the direction across image layouts. The existing guard stays in place.
+
+An inliner growth-budget trial charged for the caller’s existing frame. With automatic inlining
+throughout the system it cut selected Lisp sites from 142 to 59 and reduced REPL spills from 2,906
+to 2,317 across the unpadded build. Three layout pads reproduced the direction. With automatic
+inlining confined to the Lisp executable, it *added* 57 spills for a clock difference inside 1.5%.
+Automatic inlining and the original growth policy remain opt-in.
+
+On the final four fixed jobs, scanning for `LIT 0; EQ; JZ` followed by a same-function jump found
+3,612 dynamic executions. The literal and comparison together cost 13,228 clocks, at most 0.012%
+of the SSA total even before pricing changed jumps, edge copies and fetch slots. The gross figure
+for the literal and comparison across all such zero tests was 2,079,010 clocks. Requiring short
+replacement branches and checking interior direct entries left 13,183 clocks. Inverting one
+`check_symbols` branch in a scratch image with every other address fixed reduced DUEL parse by
+2,735 clocks (0.050%). A broader terminal-arm screen found 689,499 gross clocks. Moving those
+arms would need proofs for alternate entries, stack depth and edge copies, plus branch-frequency
+data to price the new layout.
+
+In the final timer fixture, `refresh_alarm` materialised `&alarms` once for an empty queue on
+both backends. An unexpired head took five address literals on SSA and two on normal, with five
+fresh shared reads on each. Every SSA literal in that path cost one clock at its own PC. A
+retained slot would still need a stack access and would live longer. None of the four fixed
+jobs or the full console entered this function. There is no measured fixed-work saving to
+justify holding its address across calls.
+
+### Verification
+
+The standalone SSA component tests passed under ASan and UBSan. A separate 64-input guest checked
+the returning-region proof across joins, an outside entry, a computed switch and volatile call
+ordering. The selected compiler passed 28,800 guest executions against the host result across six
+configurations. Each of six generators contributed seeds 823000–823399 and 824000–824399. The
+first range includes the normal-compiler regression. The ADD and close-only development slices
+also passed independent 14,400-run cohorts.
+Both clean builds passed `make test` and `make -k test-all`, including compiler self-checks,
+707 compiler harness checks per mode and desktop integration. The separate self-host proof
+was outside the requested standard suites.

@@ -67,11 +67,14 @@ static int32_t sleep(uint32_t value, bool absolute)
     task = sched_current();
     clock_read(&now);
     delay = absolute ? value - now.lo : value;
-    if (delay == half || (!absolute && delay > half)) {
+    /* Unsigned subtraction maps delays 1..half-1 to 0..half-2, including across clock wrap. */
+    if (delay - 1u < half - 1u) {
+        if (task->entry->id != 0) {
+            queue_alarm(task, &now, delay);
+            Schedule();
+        }
+    } else if (delay == half || (!absolute && delay != 0)) {
         result = KERR_INVALID;
-    } else if (delay != 0 && delay < half && task->entry->id != 0) {
-        queue_alarm(task, &now, delay);
-        Schedule();
     }
     kernel_unlock();
     return result;

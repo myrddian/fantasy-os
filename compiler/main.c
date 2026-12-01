@@ -82,7 +82,10 @@ static int write_preprocessed(Options *opt)
 
     buf_init(&text);
     for (i = 0; i < opt->input_count; i++) {
-        preproc_print(preprocess(opt->inputs[i], opt->dialect, opt->includes, opt->isa), &text);
+        TokenList *tokens = preprocess(opt->inputs[i], opt->dialect, opt->includes,
+                                       opt->isa, opt->keep_frames);
+
+        preproc_print(tokens, &text);
     }
     if (diag_count() != 0) {
         buf_free(&text);
@@ -176,7 +179,7 @@ static void add_runtime_units(Options *opt, const char *runtime, TokenList **uni
         if (path == NULL) {
             abort();
         }
-        units[*count] = preprocess(path, DIALECT_C, opt->includes, opt->isa);
+        units[*count] = preprocess(path, DIALECT_C, opt->includes, opt->isa, opt->keep_frames);
         units[*count]->is_runtime = 1;
         (*count)++;
     }
@@ -204,7 +207,8 @@ static int compile(Options *opt, const char *runtime)
         return 0;
     }
     for (i = 0; i < opt->input_count; i++) {
-        units[i] = preprocess(opt->inputs[i], opt->dialect, opt->includes, opt->isa);
+        units[i] = preprocess(opt->inputs[i], opt->dialect, opt->includes,
+                              opt->isa, opt->keep_frames);
     }
     if (!opt->check_only && !opt->object) {
         add_runtime_units(opt, runtime, units, &count);

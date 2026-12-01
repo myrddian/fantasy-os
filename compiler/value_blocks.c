@@ -23,9 +23,11 @@ typedef struct Blocks {
     int *refs;         /* the later blocks that have yet to start from it */
 } Blocks;
 
-static int reachable(const Scan *s, const Blocks *bl, int b)
+/* Consecutive labels may share a block even when only a later label is reached.
+ * The CFG includes all its entries, unlike the stack depth of its first instruction. */
+static int reachable(const Blocks *bl, int b)
 {
-    return b == 0 || s->f->depth[bl->cfg.blocks[b].first - s->f->begin] >= 0;
+    return bl->cfg.rpo_index[b] >= 0;
 }
 
 /* Whether block b only continues the conditional branch before it. */
@@ -39,19 +41,19 @@ static int continues(const Scan *s, const Blocks *bl, int b)
 
 /* Whether block b meets its predecessors: every one that runs is earlier in the code and has
  * left its state. */
-static int meets(const Scan *s, const Blocks *bl, int b)
+static int meets(const Blocks *bl, int b)
 {
     const SsaBlock *blk = &bl->cfg.blocks[b];
     int running = 0;
     int k;
 
-    if (!bl->known || b == 0 || blk->irreducible || !reachable(s, bl, b)) {
+    if (!bl->known || b == 0 || blk->irreducible || !reachable(bl, b)) {
         return 0;
     }
     for (k = 0; k < blk->npreds; k++) {
         int p = blk->preds[k];
 
-        if (reachable(s, bl, p)) {
+        if (reachable(bl, p)) {
             if (p >= b || bl->saved[p] == NULL) {
                 return 0;
             }
@@ -94,12 +96,12 @@ static void enter(Scan *s, Blocks *bl, int b)
     if (continues(s, bl, b)) {
         return;
     }
-    if (!meets(s, bl, b)) {
+    if (!meets(bl, b)) {
         value_forget(s);
     } else {
         ins = value_allocate((size_t)blk->npreds, sizeof *ins);
         for (k = 0; k < blk->npreds; k++) {
-            if (reachable(s, bl, blk->preds[k])) {
+            if (reachable(bl, blk->preds[k])) {
                 ins[n++] = bl->saved[blk->preds[k]];
             }
         }

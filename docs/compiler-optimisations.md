@@ -36,7 +36,7 @@ The older experimental switches have narrower coverage.
 
 | Flag | What it does | Record |
 | --- | --- | --- |
-| `--ssa` | SCCP, GVN, LICM, DCE, costed data-stack placement, shuffle reduction, per-function fallback and hot-loop alignment. Whole-system switch `CONS32CC_SSA=1`. | [ADR 0036](adr/0036-ssa-optimiser.md) |
+| `--ssa` | SCCP, GVN, LICM, DCE, costed data-stack placement, dead-slot closing across returning branches, immediate ADD updates, per-function fallback and hot-loop alignment. Whole-system switch `CONS32CC_SSA=1`. | [ADR 0036](adr/0036-ssa-optimiser.md) |
 | `--frameless-leaves` | Omits `ENTER 0`/`LEAVE` in eligible private leaf functions | [c-calling-v1](../spec/abi/c-calling-v1.md#private-frameless-leaves) |
 | `--auto-inline` | Inline direct calls under a growth budget. Both dialects support `inline`, `__always_inline` and `__noinline`. | [Direct-call inlining](../spec/abi/c-calling-v1.md#direct-call-inlining) |
 | `--inline-static-leaves` | Substitutes the return expression of eligible private calls | [c-calling-v1](../spec/abi/c-calling-v1.md) |

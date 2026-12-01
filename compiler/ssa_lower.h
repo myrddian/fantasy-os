@@ -140,7 +140,7 @@ typedef struct SsaStep {
     char emit;     /* 0 for an operation that writes no code here: ENTER, LEAVE or a constant */
     char result;   /* SSA_RES_* */
     char order;    /* SSA_ORDER_*: how the operation takes uses that are not in its own order */
-    char close;    /* unused suffix of nslots to close before this step in a return block */
+    char close;    /* unused suffix of nslots to close before this step */
 } SsaStep;
 
 typedef struct SsaSched {
@@ -281,7 +281,8 @@ typedef struct SsaEmit {
     int open;       /* positions currently present, below the temporaries */
     int elide;      /* the value whose store opens the next position instead (ssa_open.c), or -1 */
     char *region;   /* per block: in the entry's region, where positions are still being opened */
-    int *open_out;  /* per block of the region: the positions open at its exit */
+    int *open_out;  /* per block: the positions open at its exit */
+    int *close_from; /* per block: returning tail root plus one, or zero */
     char *placed;   /* per parameter: already pushed to its position by ssa_open_copy */
 } SsaEmit;
 
@@ -315,12 +316,14 @@ int ssa_emit_same_home(const SsaEmit *e, int a, int b);
  * after it, and no parameter) open the positions above the arguments as they go. ssa_open_start
  * begins with the arguments open (all of them when a jump reaches the entry). ssa_open_enter and
  * ssa_open_leave carry what is open into and out of each block. ssa_open_stretch, at operation i
- * of block b with no temporaries, closes dead slots ahead of calls in return blocks. In the
+ * of block b with no temporaries, closes dead slots ahead of calls in a returning tail. In the
  * entry region it then opens with LIT 0 what the code up to the next such
  * point needs, and sets elide when that code ends by storing a value to the next position, which
  * then stays where it is. ssa_open_copy writes block b's exit copy, first opening the rest: each
  * position with the value of the successor's parameter that lives there when it can. ssa_open_all
  * opens the rest with LIT 0. */
+int ssa_open_reaches(const SsaEmit *e, const SsaStep *s, int *opens, int *value);
+void ssa_close_plan(SsaEmit *e);
 void ssa_open_start(SsaEmit *e);
 void ssa_open_enter(SsaEmit *e, int b);
 void ssa_open_leave(SsaEmit *e, int b);

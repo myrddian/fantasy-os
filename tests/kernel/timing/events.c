@@ -2,7 +2,7 @@
 
 static uint32_t first_frame, second_frame, first_sample, second_sample;
 static bool sound_waiting;
-static bool killed_frame_woke;
+static __shared bool killed_frame_woke;
 
 static void frame_one(void)
 {
@@ -38,16 +38,32 @@ static void wait_until_blocked(int32_t id)
     CHECK(false);
 }
 
-static void frame_waits(void)
+/* A real vblank can be delivered as soon as the child registers, including before the
+ * spawn returns. Hold just that IRQ source until the blocked waiter has been killed. */
+static void cancel_frame_waiter(void)
 {
-    int32_t dead = TaskSpawnFn(doomed_frame, "doomed-frame", TASK_SYSTEM, 1);
+    int32_t dead;
 
+    kernel_lock();
+    CHECK((*CONS32_IRQ_ENABLE & CONS32_IRQ_VBLANK) != 0);
+    *CONS32_IRQ_ENABLE &= ~CONS32_IRQ_VBLANK;
+    kernel_unlock();
+    dead = TaskSpawnFn(doomed_frame, "doomed-frame", TASK_SYSTEM, 1);
     CHECK(dead > 1);
     wait_until_blocked(dead);
     CHECK(TaskKill(dead) == 0);
-    int32_t left = TaskSpawnFn(frame_one, "first-frame", TASK_SYSTEM, 1);
-    int32_t right = TaskSpawnFn(frame_two, "second-frame", TASK_SYSTEM, 1);
+    kernel_lock();
+    *CONS32_IRQ_ENABLE |= CONS32_IRQ_VBLANK;
+    kernel_unlock();
+}
 
+static void frame_waits(void)
+{
+    int32_t left, right;
+
+    cancel_frame_waiter();
+    left = TaskSpawnFn(frame_one, "first-frame", TASK_SYSTEM, 1);
+    right = TaskSpawnFn(frame_two, "second-frame", TASK_SYSTEM, 1);
     CHECK(left > 1 && right > 1);
     CHECK(TaskWait(left) == 0 && TaskWait(right) == 0);
     CHECK(first_frame == first_sample + 1 && second_frame == second_sample + 1 && !killed_frame_woke);

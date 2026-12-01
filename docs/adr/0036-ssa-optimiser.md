@@ -4,20 +4,21 @@
 
 ## Decision
 
-The normal compiler remains the default while the owner evaluates the follow-up trials. Select the SSA optimiser with `--ssa` for an
+The normal compiler remains the default. Select the SSA optimiser with `--ssa` for an
 individual translation or `CONS32CC_SSA=1` for a whole system, including its guest compiler.
 `--no-ssa` selects the tree walker, stack-resident locals and straight-line value reuse.
 The flags work for relocatable ELF and native images. Both paths use the same calling convention.
 
 Use the SSA path when comparing generated code or when its measured workload trade-offs are
 appropriate. It improves the four fixed-end workloads together and reduces memory traffic over
-the complete console script. The near-expiry test still takes seven more clocks. The shorter
-console window also flushes more entries because it samples a different portion of the script.
+the complete console script. Near-expiry lateness is 9/10 clocks on SSA and 12/13 on normal.
+The first 60M console edges spill 201 words on SSA and 192 on normal. The complete script
+spills 29,026 and 39,988 respectively.
 The normal and SSA images both exceed the 8,295-clock masked-span limit during loading.
 The loader remains separate work. The post-tick FIFO admission cutoff is now 4,000 clocks.
 With the earlier 5,000-clock cutoff, the whole-kernel SSA debug-frame build admitted an F12
-switch late in a masked interval and took 8,588 clocks. The same phase takes 7,175 clocks with
-the revised cutoff. The pre-tick cutoff remains 2,500 clocks. See the
+switch late in a masked interval and took 8,588 clocks. The revised cutoff brought that phase to 7,175 clocks. It now takes 6,172
+clocks with the selected SSA changes. The pre-tick cutoff remains 2,500 clocks. See the
 [kernel interrupt-window rules](../../spec/abi/kernel-v6.md#interrupt-windows).
 
 ## Transformation and placement
@@ -31,12 +32,12 @@ the revised cutoff. The pre-tick cutoff remains 2,500 clocks. See the
    on-chip data-stack words. The measured expected caller depth is 31 words, the per-function
    soft cap is 12 slots, and the deepest near stack operand is 62. Calls also reserve headroom.
 3. Open slots for the regions that need them, coalesce compatible lifetimes, and close dead
-   suffixes before calls in eligible return blocks. A dead word under a context switch costs
+   suffixes before calls in single-entry, forward regions whose leaves all return. A dead word under a context switch costs
    RAM traffic even when the data stack fits on chip. On an acyclic path, four guaranteed
    protected accesses in an address's defining block can justify holding that address. Each
    load and store still executes.
 4. Schedule pure expression trees, lower parallel copies and remove redundant adjacent
-   shuffles in generated code. Reverse signed comparisons where that removes an exchange.
+   shuffles in generated code. An immediate ADD can update the top slot in place. Reverse signed comparisons where that removes an exchange.
    Preserve pinned instructions, table words and labels. Layout can reorder independent
    literals and pad a hot loop head for instruction fetch.
 5. For repeated calls with frame traffic and multiply guarded nested retries, compare two
@@ -71,7 +72,7 @@ opt-in because it raised REPL spills in the independent trial. See the
 
 See the [phase 2 close-out measurements](../research/ssa-phase2-closeout.md) for the workload
 boundaries, dynamic and static comparisons, stack traffic, interrupt attribution and historical
-baseline. The [paired optimisation study](../research/ssa-optimisation-tactics.md) evaluates a
-timer-range change, closing across a returning region and an ADD self-update on isolated images.
+baseline. The [integrated follow-up](../research/ssa-optimisation-tactics.md#integrated-results) records
+the final compiler comparison, physical stack transfers, timer calibration and the owner’s ADD decision.
 Type-based alias analysis, a profitability test for LICM, broader multi-use temporary
 placement and profile-guided weights through `ssa_block_weight` remain future work.

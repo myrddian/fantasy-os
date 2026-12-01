@@ -27,6 +27,16 @@ static Op reversed(Op op)
     }
 }
 
+/* DUP; LIT k; ADD; PUT 1 updates the original top word. With an immediate addend the
+ * same addition can consume that word directly, without opening a second copy of it. */
+static int add_in_place(const Insn *ops, const Insn *put)
+{
+    return put->op == OP_PUT && put->kind == OPND_IMM && put->imm == 1 &&
+           ops[0].op == OP_DUP && ops[1].op == OP_LIT && ops[1].kind == OPND_IMM &&
+           ops[2].op == OP_ADD && !ops[0].fixed && !ops[1].fixed && !ops[2].fixed &&
+           !put->fixed && !ops[0].effect && !ops[1].effect && !ops[2].effect && !put->effect;
+}
+
 int ssa_shuffle(Insn *code, int count)
 {
     int out = 0;
@@ -36,6 +46,12 @@ int ssa_shuffle(Insn *code, int count)
         Insn in = code[i];
         int consumed = 0;
 
+        if (out >= 3 && add_in_place(&code[out - 3], &in)) {
+            code[out - 3] = code[out - 2];
+            code[out - 2] = code[out - 1];
+            out--;
+            continue;
+        }
         while (out > 0 && !in.fixed && !code[out - 1].fixed) {
             const Insn *before = &code[out - 1];
             int depth = copy_index(before);

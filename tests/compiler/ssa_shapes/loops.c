@@ -2,11 +2,12 @@
 // run_ssa.sh. The tree walker writes p++ and n-- as the new value before the old value's last
 // use; that increment moves after the use, so the new value takes the old one's position and the
 // back edge copies nothing. An argument passed into a loop keeps its position there, so the entry
-// copies nothing either. The only PUTs left are one per loop-carried value, and one for a result.
+// copies nothing either. An immediate addition can update the top word directly; the other
+// loop-carried updates use PUT.
 // ssa-asm-count: copy_words 3 PUT
 // ssa-asm-count: sum_words 4 PUT
-// ssa-asm-count: count_bytes 3 PUT
-// ssa-asm-count: fill_halves 2 PUT
+// ssa-asm-count: count_bytes 2 PUT
+// ssa-asm-count: fill_halves 1 PUT
 // ssa-asm-count: walk_global 3 PUT
 // ssa-asm-count: walk_call 4 PUT
 

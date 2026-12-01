@@ -201,11 +201,13 @@ static void close_at_call(int keep)
     image_free(&im);
 }
 
+int close_test(void);
+
 int alloc_test(void)
 {
     close_at_call(0);
     close_at_call(1);
     shared();
     swap();
-    return failures;
+    return failures + close_test();
 }

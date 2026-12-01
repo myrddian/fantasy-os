@@ -146,8 +146,9 @@ an `LDL` or `STL` of the whole slot. A local whose address is taken stays in the
   holds its caller's frame, so an FP walk skips the function's caller. The return stack still
   holds every return address, and the kernel's crash backtrace and the debugger scan it.
   With `--frames`, each emitted function keeps `ENTER` and `LEAVE` for frame-pointer backtraces.
-  Both compiler paths can still place locals on the data stack. An otherwise unused frame
-  requires one saved FP and zero local bytes. This switch takes precedence over
+  In C and HolyC32 this option also defines `__CONS32_FRAMES__` as 1, including in `-E` output.
+  The macro is undefined otherwise. Both compiler paths can still place locals on the data stack.
+  An otherwise unused frame requires one saved FP and zero local bytes. This switch takes precedence over
   `--frameless-leaves`. Inlined calls share the caller's frame.
 - **SSA placement.** The SSA backend can also place temporary values and block parameters
   in these words. It reconciles stack positions on incoming edges. Live slots can span calls,

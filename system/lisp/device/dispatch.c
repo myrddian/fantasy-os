@@ -59,6 +59,11 @@ static bool allowed(LispWorld *world, LispProcess *process, const DeviceSignatur
     if (signature->domain == DEVICE_PURE) {
         return true;
     }
+#ifdef LISP_APPLICATION_SOUND_BUSY
+    if (signature->domain == DEVICE_SND && LISP_APPLICATION_SOUND_BUSY()) {
+        return false;
+    }
+#endif
     if (opening(signature->action) && world->devices == NULL) {
         world->devices = calloc(1, sizeof(*world->devices));
         if (world->devices == NULL) {
@@ -175,7 +180,7 @@ static void start_call(LispWorld *world, LispProcess *process, LispFrame *frame,
     if (signature->action == DEVICE_SOUND_AWAIT && status >= 0) {
         if (status == CONS32_DEVICE_PENDING) {
             lisp_return_frame(world, process, LISP_NIL);
-        } else if (lisp_device_wait_deadline(process, call->output[0], call->output[1])) {
+        } else if (lisp_device_wait_sound(process, call->output[0], call->output[1])) {
             frame->index = call->output[0];
             frame->limit = call->output[1];
             frame->phase = DEVICE_PROGRESS;
@@ -263,14 +268,18 @@ void lisp_device_step(LispWorld *world, LispProcess *process, LispFrame *frame)
     DeviceCall call;
 #if __CONS32_PROFILE__
     if (frame->phase == DEVICE_PROGRESS && signature->action == DEVICE_SOUND_AWAIT) {
-        if (!lisp_device_wait_deadline(process, frame->index, frame->limit)) {
+        if (!lisp_device_wait_sound(process, frame->index, frame->limit)) {
             lisp_return_frame(world, process, LISP_TRUE);
         }
         return;
     }
 #endif
     if (frame->phase == DEVICE_READY) {
+        call.sample_clip = NULL;
         start_call(world, process, frame, signature, &call);
+        if (call.sample_clip != NULL) {
+            free(call.sample_clip);
+        }
     } else {
         advance(world, process, frame, signature, &call);
     }

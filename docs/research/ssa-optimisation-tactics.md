@@ -2,7 +2,7 @@
 
 **Implemented.** SSA now closes dead slots across returning branches and performs immediate ADD
 updates in place. The kernel uses the positive-delay fast path and programs exact far deadlines
-with or without debug frames. See the [integrated results](#integrated-results) for the final
+with or without debug frames. See the [post-merge rerun](#main-integration-rerun) and the [integrated results](#integrated-results) for the final
 compiler, physical stack traffic and the owner’s decision on ADD.
 
 The following five sections record the original paired trials against `652a7f3`. Their individual
@@ -334,3 +334,43 @@ also passed independent 14,400-run cohorts.
 Both clean builds passed `make test` and `make -k test-all`, including compiler self-checks,
 707 compiler harness checks per mode and desktop integration. The separate self-host proof
 was outside the requested standard suites.
+
+## Main integration rerun
+
+The local merge of `5998179` (main) into `8d89bb5` (codegen-ssa) was measured with kernel build
+number 111. The workloads and input boundaries match the earlier table. This run rebuilt the host
+simulator, profiler, kernel, guest compiler and Lisp executable from the integrated sources.
+
+| Window | Normal clocks | SSA clocks | Normal spills / fills | SSA spills / fills | Longest masked, normal / SSA |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Loader boot to first check | 12,986,655 | 12,570,254 | 13 / 0 | 10 / 0 | 3,183 / 3,053 |
+| DUEL ELF parse | 5,954,614 | 5,850,840 | 0 / 0 | 0 / 0 | 1,647 / 1,564 |
+| Lisp REPL form | 26,109,986 | 25,349,990 | 5,924 / 5,922 | 1,785 / 1,784 | 6,703 / 6,543 |
+| Guest CC compiling hello.c | 68,675,963 | 67,949,989 | 583 / 582 | 397 / 401 | 64,881 / 62,855 |
+| Boot from reset, 16M edges | 15,941,287 | 15,909,213 | 49 / 28 | 30 / 14 | 12,563 / 12,050 |
+| Console from reset, 60M edges | 59,999,958 | 59,999,960 | 185 / 154 | 187 / 166 | 5,264 / 5,168 |
+| Console, phase 1 through halt | 1,053,597,811 | 1,052,317,709 | 40,021 / 40,008 | 29,763 / 29,758 | 7,023 / 6,921 |
+
+Across the four fixed jobs, SSA takes 111,721,073 clocks against 113,727,218 on normal (1.76%
+fewer). The preceding comparison was 2.06%. The integrated main includes Lisp runtime and
+compiler changes, so the two percentages compare different guest programs. Enabling the immediate
+ADD rewrite within SSA saves 357,469 clocks across those jobs and 12 REPL spills. It adds 38
+guest-compiler spills and 395 full-console spills. Without the rewrite the complete console took
+1,046,077,871 clocks and spilled 29,368 words. The selected rewrite stays enabled with `--ssa`.
+
+Near-expiry lateness remains 9/10 clocks on SSA and 12/13 on normal. With whole-system debug
+frames the longest console spans were 7,348 and 8,037 clocks respectively. The debug-frame REPL
+reached **9,766 clocks on SSA**, above the 8,295-clock limit, against 7,788 on normal. An
+edge-by-edge trace shows the Lisp runtime freeing a buddy allocation under `ProgramLock`.
+Timer 0 became pending during coalescing and ran at unlock, extending the same masked interval.
+The FIFO was empty. The loader overruns in the table are separate from this interval.
+
+Main introduced `STACKROOM`, which reads DSP and RSP before pushing its result. Treating it
+as an ordinary operation allowed inlining or moving a local onto the data stack to change the
+result at its 2,048-byte boundary. The merged compiler uses its existing context-observer
+restrictions for this instruction. A guest test sets each stack limit in turn and checks the
+boundary on both backends. All 43,200 differential guest executions matched the host results
+across six configurations, replaying seeds 823000–823399 and 824000–824399 and adding
+826000–826399 for each of six generators.
+Both clean backends passed the standard, slow and desktop suites. The compiler harness passed
+all 712 checks on each backend with the exact stack-limit regression included.

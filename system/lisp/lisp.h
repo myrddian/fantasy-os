@@ -6,6 +6,19 @@
 #include <stdint.h>
 #include <lisp_device_config.h>
 
+/* An embedded application can service its devices during long Lisp operations. */
+#ifdef LISP_APPLICATION_POLL
+#define LISP_POLL_EVERY(index, mask) \
+    do { \
+        if (((index) & (mask)) == 0) { \
+            LISP_APPLICATION_POLL(); \
+        } \
+    } while (0)
+#else
+#define LISP_APPLICATION_POLL() ((void)0)
+#define LISP_POLL_EVERY(index, mask) ((void)0)
+#endif
+
 typedef uint32_t LispValue;
 typedef struct LispFrame LispFrame;
 typedef struct LispProcess LispProcess;
@@ -117,6 +130,7 @@ bool lisp_utf8_string(const LispValue *string, char *out, uint32_t cap, uint32_t
 int32_t lisp_console_cell(uint32_t scalar);
 void lisp_echo_scalar(uint32_t scalar);
 bool lisp_reserve(LispWorld *world, uint32_t pairs, uint32_t words);
+bool lisp_pair_available(const LispWorld *);
 LispValue lisp_cons(LispWorld *world, LispValue car, LispValue cdr);
 LispValue *lisp_pair(LispWorld *world, LispValue value);
 bool lisp_take(LispWorld *world, LispValue *list, LispValue *value);

@@ -20,7 +20,7 @@ bool disk_file_run_pinned(uint32_t base)
 
 bool disk_file_pin(uint32_t frame, uint8_t *out, uint32_t bytes)
 {
-    if ((uint32_t)out & 3u || bytes < SECTOR_BYTES || !seq_system_available(SEQ_AUTH_DISK) ||
+    if ((uint32_t)out & 3u || bytes < SECTOR_BYTES ||
         !sched_trap_recoverable()) {
         return false;
     }
@@ -81,10 +81,10 @@ int32_t disk_read_file(uint32_t lba, uint8_t *out)
     if (SeqClose((uint32_t)handle) != 0) {
         Panic("disk: lost sequencer job");
     }
-    bool invalid = *CONS32_DISK_STATUS == DISK_INVALID;
+    bool media_failed = *CONS32_DISK_STATUS >= DISK_INVALID;
     result = disk_idle_locked();
     kernel_unlock();
-    if (result != 0 || invalid) {
+    if (result != 0 || media_failed) {
         return KERR_IO;
     }
     return copied ? 0 : disk_read_words(lba, (uint32_t *)out);

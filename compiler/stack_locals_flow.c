@@ -73,7 +73,8 @@ StackFlow stack_locals_effect(const Insn *in, int *pop, int *push)
 
     *pop = 0;
     *push = 0;
-    if (in->fixed) {
+    /* STACKROOM observes both stack pointers before it pushes its result. */
+    if (in->fixed || in->op == OP_STACKROOM) {
         return FLOW_UNKNOWN;
     }
     if (in->effect && in->op != OP_RDCTX && in->op != OP_WRCTX) {

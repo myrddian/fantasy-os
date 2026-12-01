@@ -13,7 +13,8 @@ measure() {
         --disk-volatile --vblanks 180 > /dev/null
 }
 measure "$scratch/monitor.txt" "$build/cons32-monitor" --native "$build/kernel.c32n"
-measure "$scratch/desktop.txt" "$build/cons32-desktop" --once "$build/kernel.c32n"
+measure "$scratch/desktop.txt" "$build/cons32-desktop" --once "$build/kernel.c32n" 2>"$scratch/host-rate"
+grep -Eq '^HOST_MAX_CPU [0-9]+\.[0-9]{2} MHz$' "$scratch/host-rate"
 cmp "$scratch/monitor.txt" "$scratch/desktop.txt"
 grep -E '^Random samples 3000 +Active [1-9][0-9]+ +WAITIRQ [1-9][0-9]+' "$scratch/desktop.txt" > /dev/null
 grep -E '[[:xdigit:]]{8}  [[:alpha:]_]' "$scratch/desktop.txt" > /dev/null

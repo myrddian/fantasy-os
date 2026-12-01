@@ -6,12 +6,14 @@ static bool validate_graph(BandLoad *load)
 {
     /* Parameter validation can inspect a symbol name before its record appears in file order. */
     for (uint32_t i = 0; i < load->object_count; i++) {
+        LISP_POLL_EVERY(i, 15u);
         const BandRecord *record = &load->records[i];
         if (record->kind == LISP_SYMBOL && !band_validate_object(load, record, load->values[i])) {
             return false;
         }
     }
     for (uint32_t i = 0; i < load->object_count; i++) {
+        LISP_POLL_EVERY(i, 15u);
         const BandRecord *record = &load->records[i];
         if (record->kind != LISP_SYMBOL && !band_validate_object(load, record, load->values[i])) {
             return false;
@@ -26,6 +28,7 @@ static bool decode_graph(BandLoad *load, ModuleReader in, LispValue *roots)
     ModuleReader root_bytes = in;
     in.offset = BAND_ROOTS * 8u;
     for (uint32_t i = 0; i < load->object_count; i++) {
+        LISP_POLL_EVERY(i, 15u);
         if (!band_record(&in, i + 1u, &load->records[i]) ||
             !band_allocate(load, &load->records[i], &load->values[i])) {
             return false;
@@ -40,6 +43,7 @@ static bool decode_graph(BandLoad *load, ModuleReader in, LispValue *roots)
         return false;
     }
     for (uint32_t i = 0; i < load->object_count; i++) {
+        LISP_POLL_EVERY(i, 15u);
         if (!band_fill(load, &load->records[i], load->values[i])) {
             return false;
         }

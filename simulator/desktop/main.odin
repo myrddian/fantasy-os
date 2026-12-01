@@ -68,7 +68,7 @@ open_window :: proc(system: ^machine.Machine, options: Options) -> bool {
 	defer if audio.id != 0 {
 		sdl.CloseAudioDevice(audio.id)
 	}
-	return run_desktop(system, renderer, &audio, options)
+	return run_desktop(system, window, renderer, &audio, options)
 }
 
 load_image :: proc(system: ^machine.Machine, path: string) -> bool {
@@ -103,6 +103,7 @@ sdl_error :: proc(message: string) -> bool {
 
 run_desktop :: proc(
 	system: ^machine.Machine,
+	window: ^sdl.Window,
 	renderer: ^sdl.Renderer,
 	audio: ^Audio_Output,
 	options: Options,
@@ -133,61 +134,11 @@ run_desktop :: proc(
 		mcp.attach_close(&listener)
 	}
 
-	frame_ms: u32
-	terminal := false
-	was_paused := false
-	remaining := options.vblanks
-	frame_deadline := sdl.GetTicks()
-	for poll_input(system, &controllers, &debugger) {
-		if debugger.toggle {
-			debugger_toggle(&debugger, system)
-		}
-		if debugger.attach {
-			mcp.attach_service(&listener, &debugger.view)
-		}
-		paused := debugger_paused(&debugger) && !terminal
-		if paused && !was_paused && options.hotspots != "" && !machine.write_hotspots(system, options.hotspots) {
-			return false
-		}
-		was_paused = paused
-		if !terminal && !paused {
-			state, ok := advance_frame(system, &debugger, &remaining)
-			if !ok {
-				return false
-			}
-			terminal = state.phase == .Halted
-		}
-
-		machine.disk_session_poll(system)
-		if !present(system, renderer, &display, pixels, paused) {
-			return false
-		}
-		if debugger.open {
-			debugger_frame(&debugger)
-		}
-		if audio.id != 0 && paused {
-			silence_audio(audio)
-		} else if audio.id != 0 && !play_samples(system, audio, terminal) {
-			return sdl_error("Could not queue audio")
-		}
-		if options.once && (terminal || (options.vblanks != 0 && remaining == 0)) {
-			fmt.printfln("Presented %d x %d framebuffer at clock %d",
-				display.width, display.height, machine.inspect(system).clocks)
-			break
-		}
-		if !options.once {
-			wait_for_frame(&frame_ms, &frame_deadline)
-		}
-	}
-
-	if options.vblanks != 0 && remaining != 0 && !terminal {
-		fmt.eprintln("Desktop closed before reaching the requested vblank count")
+	output := Frame_Output{window, renderer, audio, &display, pixels}
+	if !run_frames(system, &output, &controllers, &debugger, &listener, options) {
 		return false
 	}
-	if options.frame != "" {
-		return export_frame(options.frame, display, pixels)
-	}
-	return true
+	return options.frame == "" || export_frame(options.frame, display, pixels)
 }
 
 // Waits for the next frame's deadline. A late wake-up borrows time from the next frame instead of

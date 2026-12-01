@@ -159,3 +159,17 @@ legacy_word :: proc(devices: []byte, offset: int) -> u32 {
 	value, _ := endian.get_u32(devices[offset:][:4], .Little)
 	return value
 }
+
+
+// Versions through 17 reserved the service and reply words and encoded a fixed image delay.
+@(private)
+legacy_disk_state :: proc(devices: []byte) -> bool {
+	regs := devices[cpu.REGISTER_OFFSET:]
+	remaining, _ := endian.get_u32(regs[14 * 4:], .Little)
+	status, _ := endian.get_u32(regs[13 * 4:], .Little)
+	service, _ := endian.get_u32(regs[16 * 4:], .Little)
+	error, _ := endian.get_u32(regs[17 * 4:], .Little)
+	tag, _ := endian.get_u32(regs[18 * 4:], .Little)
+	return status <= 3 && remaining <= 32 && (status == 1) == (remaining != 0) &&
+	       service == 0 && error == 0 && tag == 0
+}

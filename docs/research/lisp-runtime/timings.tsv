@@ -1,0 +1,673 @@
+image	workload	trial_or_group	actions	guest_clocks
+before	EMACS launch	1	1	175744000
+before	EMACS first insert	1	1	6672000
+before	EMACS inserts 1-12	1	12	64240000
+before	EMACS Ctrl-B	1	12	30960000
+before	EMACS inserts 13-24	1	12	64000000
+before	EMACS inserts 25-36	1	12	64080000
+before	EMACS inserts 37-48	1	12	64976000
+before	EMACS inserts 49-60	1	12	64080000
+before	EMACS 12 queued letters	1	1	15136000
+before	EMACS Ctrl-N	1	1	4528000
+before	loop	0	1	7728000
+before	loop	1	1	7488000
+before	loop	2	1	8772000
+before	loop	3	1	8872000
+before	loop	4	1	7216000
+before	loop	5	1	5748000
+before	loop	6	1	6216000
+before	loop	7	1	8828000
+before	loop	8	1	8892000
+before	loop	9	1	6952000
+before	loop	10	1	5752000
+before	loop	11	1	6256000
+before	loop	12	1	8820000
+before	loop	13	1	8864000
+before	loop	14	1	6960000
+before	loop	15	1	5752000
+before	loop	16	1	6296000
+before	loop	17	1	8804000
+before	loop	18	1	8936000
+before	loop	19	1	6868000
+before	loop	20	1	5752000
+before	loop	21	1	6336000
+before	loop	22	1	8796000
+before	loop	23	1	8840000
+before	loop	24	1	6872000
+before	loop	25	1	5748000
+before	loop	26	1	6376000
+before	loop	27	1	8792000
+before	loop	28	1	9092000
+before	loop	29	1	6620000
+before	loop	30	1	5752000
+before	loop	31	1	6416000
+before	loop	32	1	8784000
+before	loop	33	1	9176000
+before	loop	34	1	6484000
+before	loop	35	1	5748000
+before	loop	36	1	6456000
+before	loop	37	1	8780000
+before	loop	38	1	9180000
+before	loop	39	1	6424000
+before	loop	40	1	5752000
+before	loop	41	1	6496000
+before	loop	42	1	8772000
+before	loop	43	1	9340000
+before	loop	44	1	6232000
+before	loop	45	1	5752000
+before	loop	46	1	6536000
+before	loop	47	1	8768000
+before	loop	48	1	9512000
+before	loop	49	1	6112000
+before	loop	50	1	5752000
+before	loop	51	1	6576000
+before	loop	52	1	8760000
+before	loop	53	1	9688000
+before	loop	54	1	6072000
+before	loop	55	1	5748000
+before	loop	56	1	6616000
+before	loop	57	1	8760000
+before	loop	58	1	9680000
+before	loop	59	1	6056000
+before	compile	0	1	65612000
+before	run	0	1	732000
+before	compile	1	1	60688000
+before	run	1	1	452000
+before	compile	2	1	63956000
+before	run	2	1	580000
+before	compile	3	1	60664000
+before	run	3	1	584000
+before	compile	4	1	61076000
+before	run	4	1	516000
+before	compile	5	1	63840000
+before	run	5	1	616000
+before	compile	6	1	60664000
+before	run	6	1	592000
+before	compile	7	1	60868000
+before	run	7	1	740000
+before	compile	8	1	60508000
+before	run	8	1	648000
+before	sum	0	1	16164000
+before	sum	1	1	16252000
+before	sum	2	1	17916000
+before	sum	3	1	11620000
+before	sum	4	1	15112000
+before	sum	5	1	16440000
+before	sum	6	1	11420000
+before	sum	7	1	16972000
+before	sum	8	1	14552000
+before	sum	9	1	12788000
+before	sum	10	1	18012000
+before	sum	11	1	11800000
+before	sum	12	1	14676000
+before	sum	13	1	16880000
+before	sum	14	1	11424000
+before	sum	15	1	16464000
+before	sum	16	1	15072000
+before	sum	17	1	12268000
+before	sum	18	1	17524000
+before	sum	19	1	12916000
+before	sum	20	1	14224000
+before	sum	21	1	17268000
+before	sum	22	1	11420000
+before	sum	23	1	15984000
+before	sum	24	1	15556000
+before	sum	25	1	11700000
+before	sum	26	1	17596000
+before	sum	27	1	13420000
+before	sum	28	1	13720000
+before	sum	29	1	17644000
+before	pairs	0	1	16944000
+before	pairs	1	1	16956000
+before	pairs	2	1	18500000
+before	pairs	3	1	12900000
+before	pairs	4	1	18448000
+before	pairs	5	1	14828000
+before	pairs	6	1	16968000
+before	pairs	7	1	16076000
+before	pairs	8	1	15476000
+before	pairs	9	1	17728000
+before	pairs	10	1	13864000
+before	pairs	11	1	18412000
+before	pairs	12	1	12900000
+before	pairs	13	1	18440000
+before	pairs	14	1	14760000
+before	pairs	15	1	17020000
+before	pairs	16	1	16012000
+before	pairs	17	1	15520000
+before	pairs	18	1	17676000
+before	pairs	19	1	13916000
+before	pairs	20	1	18532000
+before	pairs	21	1	12764000
+before	pairs	22	1	18400000
+before	pairs	23	1	14696000
+before	pairs	24	1	17068000
+before	pairs	25	1	15956000
+before	pairs	26	1	15568000
+before	pairs	27	1	17624000
+before	pairs	28	1	13964000
+before	pairs	29	1	18760000
+before	calls	0	1	19500000
+before	calls	1	1	20936000
+before	calls	2	1	17008000
+before	calls	3	1	13808000
+before	calls	4	1	22256000
+before	calls	5	1	14108000
+before	calls	6	1	16092000
+before	calls	7	1	20132000
+before	calls	8	1	13808000
+before	calls	9	1	18392000
+before	calls	10	1	17836000
+before	calls	11	1	13804000
+before	calls	12	1	20868000
+before	calls	13	1	15344000
+before	calls	14	1	15464000
+before	calls	15	1	20764000
+before	calls	16	1	13808000
+before	calls	17	1	17780000
+before	calls	18	1	18452000
+before	calls	19	1	13808000
+before	calls	20	1	20240000
+before	calls	21	1	15980000
+before	calls	22	1	14832000
+before	calls	23	1	21356000
+before	calls	24	1	13808000
+before	calls	25	1	17228000
+before	calls	26	1	19012000
+before	calls	27	1	13804000
+before	calls	28	1	19608000
+before	calls	29	1	16604000
+before	interpreted	0	1	24124000
+before	interpreted	1	1	25100000
+before	interpreted	2	1	16732000
+before	interpreted	3	1	15544000
+before	interpreted	4	1	20552000
+before	interpreted	5	1	20944000
+before	interpreted	6	1	15544000
+before	interpreted	7	1	16804000
+before	interpreted	8	1	24696000
+before	interpreted	9	1	15544000
+before	interpreted	10	1	15544000
+before	interpreted	11	1	24152000
+before	interpreted	12	1	17352000
+before	interpreted	13	1	15544000
+before	interpreted	14	1	20324000
+before	interpreted	15	1	21180000
+before	interpreted	16	1	15544000
+before	interpreted	17	1	16516000
+before	interpreted	18	1	24976000
+before	interpreted	19	1	15544000
+before	interpreted	20	1	15544000
+before	interpreted	21	1	23900000
+before	interpreted	22	1	17608000
+before	interpreted	23	1	15544000
+before	interpreted	24	1	20088000
+before	interpreted	25	1	21420000
+before	interpreted	26	1	15544000
+before	interpreted	27	1	16228000
+before	interpreted	28	1	25252000
+before	interpreted	29	1	15544000
+before	bulk	0	1	432000
+before	bulk	1	1	272000
+before	bulk	2	1	272000
+before	bulk	3	1	276000
+before	bulk	4	1	276000
+before	bulk	5	1	268000
+before	bulk	6	1	272000
+before	bulk	7	1	272000
+before	bulk	8	1	272000
+before	bulk	9	1	272000
+before	bulk	10	1	272000
+before	bulk	11	1	260000
+before	bulk	12	1	260000
+before	bulk	13	1	260000
+before	bulk	14	1	260000
+before	bulk	15	1	260000
+before	bulk	16	1	260000
+before	bulk	17	1	260000
+before	bulk	18	1	260000
+before	bulk	19	1	260000
+before	bulk	20	1	260000
+before	bulk	21	1	260000
+before	bulk	22	1	260000
+before	bulk	23	1	260000
+before	bulk	24	1	260000
+before	bulk	25	1	260000
+before	bulk	26	1	260000
+before	bulk	27	1	260000
+before	bulk	28	1	260000
+before	bulk	29	1	260000
+before	maze 81 starter	1	1	3736779
+before	maze 81 starter decision	1	1	2383670
+before	maze 81 starter	2	1	2933386
+before	maze 81 starter decision	2	1	1745130
+before	maze 81 starter	3	1	3122121
+before	maze 81 starter decision	3	1	1620783
+before	maze 81 starter	4	1	2743524
+before	maze 81 starter decision	4	1	1560011
+before	maze 81 starter	5	1	2667340
+before	maze 81 starter decision	5	1	1502826
+before	maze 81 starter	6	1	4268680
+before	maze 81 starter decision	6	1	1974019
+before	maze 81 starter	7	1	2750022
+before	maze 81 starter decision	7	1	1553853
+before	maze 81 starter	8	1	2848111
+before	maze 81 starter decision	8	1	1554512
+before	maze 81 starter	9	1	2666671
+before	maze 81 starter decision	9	1	1555469
+before	maze 81 starter	10	1	2934089
+before	maze 81 starter decision	10	1	1762977
+before	maze 81 starter	11	1	2667160
+before	maze 81 starter decision	11	1	1488589
+before	maze 81 starter	12	1	6935326
+before	maze 81 starter decision	12	1	1596728
+before	maze 81 evolved	13	1	4799400
+before	maze 81 evolved decision	13	1	3589097
+before	maze 81 evolved	14	1	4798853
+before	maze 81 evolved decision	14	1	3613658
+before	maze 81 evolved	15	1	6134704
+before	maze 81 evolved decision	15	1	3804480
+before	maze 81 evolved	16	1	3732599
+before	maze 81 evolved decision	16	1	3343999
+before	maze 81 evolved	17	1	4798506
+before	maze 81 evolved decision	17	1	3463664
+before	maze 81 evolved	18	1	3735037
+before	maze 81 evolved decision	18	1	3187282
+before	maze 81 evolved	19	1	5065474
+before	maze 81 evolved decision	19	1	3762856
+before	maze 81 evolved	20	1	5065746
+before	maze 81 evolved decision	20	1	3888359
+before	maze 81 evolved	21	1	4801100
+before	maze 81 evolved decision	21	1	3527152
+before	maze 81 evolved	22	1	4532504
+before	maze 81 evolved decision	22	1	3380247
+before	maze 81 evolved	23	1	4532563
+before	maze 81 evolved decision	23	1	3385770
+before	maze 81 evolved	24	1	4535740
+before	maze 81 evolved decision	24	1	3991703
+before	maze 81 training	1	1	234642772
+before	maze 217 starter	1	1	3737630
+before	maze 217 starter decision	1	1	2403312
+before	maze 217 starter	2	1	2932677
+before	maze 217 starter decision	2	1	1569592
+before	maze 217 starter	3	1	2936282
+before	maze 217 starter decision	3	1	1791058
+before	maze 217 starter	4	1	2664072
+before	maze 217 starter decision	4	1	1560276
+before	maze 217 starter	5	1	3105996
+before	maze 217 starter decision	5	1	1610506
+before	maze 217 starter	6	1	4095324
+before	maze 217 starter decision	6	1	1835054
+before	maze 217 starter	7	1	2932665
+before	maze 217 starter decision	7	1	1641007
+before	maze 217 starter	8	1	2666708
+before	maze 217 starter decision	8	1	1555647
+before	maze 217 starter	9	1	2667174
+before	maze 217 starter decision	9	1	1543585
+before	maze 217 starter	10	1	2934132
+before	maze 217 starter decision	10	1	1614946
+before	maze 217 starter	11	1	2666043
+before	maze 217 starter decision	11	1	1338659
+before	maze 217 starter	12	1	6971237
+before	maze 217 starter decision	12	1	1481308
+before	maze 217 evolved	13	1	4262340
+before	maze 217 evolved decision	13	1	2931631
+before	maze 217 evolved	14	1	5065652
+before	maze 217 evolved decision	14	1	3762042
+before	maze 217 evolved	15	1	6135803
+before	maze 217 evolved decision	15	1	3679310
+before	maze 217 evolved	16	1	4000698
+before	maze 217 evolved decision	16	1	3445090
+before	maze 217 evolved	17	1	4798175
+before	maze 217 evolved decision	17	1	3514728
+before	maze 217 evolved	18	1	4799847
+before	maze 217 evolved decision	18	1	3572157
+before	maze 217 evolved	19	1	5066310
+before	maze 217 evolved decision	19	1	3738401
+before	maze 217 evolved	20	1	4799487
+before	maze 217 evolved decision	20	1	3685361
+before	maze 217 evolved	21	1	4001623
+before	maze 217 evolved decision	21	1	3480497
+before	maze 217 evolved	22	1	4799307
+before	maze 217 evolved decision	22	1	3615900
+before	maze 217 evolved	23	1	5433979
+before	maze 217 evolved decision	23	1	4015959
+before	maze 217 evolved	24	1	4968335
+before	maze 217 evolved decision	24	1	2718977
+before	maze 217 training	1	1	270569630
+final	EMACS launch	1	1	171824000
+final	EMACS first insert	1	1	5200000
+final	EMACS inserts 1-12	1	12	48688000
+final	EMACS Ctrl-B	1	12	25040000
+final	EMACS inserts 13-24	1	12	49344000
+final	EMACS inserts 25-36	1	12	47472000
+final	EMACS inserts 37-48	1	12	47968000
+final	EMACS inserts 49-60	1	12	49488000
+final	EMACS 12 queued letters	1	1	12064000
+final	EMACS Ctrl-N	1	1	3584000
+final	loop	0	1	3668000
+final	loop	1	1	2868000
+final	loop	2	1	2796000
+final	loop	3	1	2784000
+final	loop	4	1	2728000
+final	loop	5	1	1980000
+final	loop	6	1	1980000
+final	loop	7	1	1980000
+final	loop	8	1	1976000
+final	loop	9	1	1980000
+final	loop	10	1	1980000
+final	loop	11	1	1984000
+final	loop	12	1	1984000
+final	loop	13	1	1984000
+final	loop	14	1	1984000
+final	loop	15	1	1984000
+final	loop	16	1	1984000
+final	loop	17	1	1984000
+final	loop	18	1	1984000
+final	loop	19	1	1984000
+final	loop	20	1	1984000
+final	loop	21	1	1980000
+final	loop	22	1	1984000
+final	loop	23	1	1980000
+final	loop	24	1	1980000
+final	loop	25	1	1984000
+final	loop	26	1	1984000
+final	loop	27	1	1984000
+final	loop	28	1	1984000
+final	loop	29	1	1980000
+final	loop	30	1	1984000
+final	loop	31	1	1984000
+final	loop	32	1	1984000
+final	loop	33	1	1980000
+final	loop	34	1	1984000
+final	loop	35	1	1984000
+final	loop	36	1	1984000
+final	loop	37	1	1980000
+final	loop	38	1	1984000
+final	loop	39	1	1984000
+final	loop	40	1	1984000
+final	loop	41	1	1984000
+final	loop	42	1	1984000
+final	loop	43	1	1984000
+final	loop	44	1	1984000
+final	loop	45	1	1980000
+final	loop	46	1	1984000
+final	loop	47	1	1984000
+final	loop	48	1	1984000
+final	loop	49	1	1980000
+final	loop	50	1	1984000
+final	loop	51	1	1984000
+final	loop	52	1	1984000
+final	loop	53	1	1984000
+final	loop	54	1	1984000
+final	loop	55	1	1984000
+final	loop	56	1	1984000
+final	loop	57	1	1984000
+final	loop	58	1	1984000
+final	loop	59	1	1984000
+final	compile	0	1	49220000
+final	run	0	1	676000
+final	compile	1	1	43720000
+final	run	1	1	476000
+final	compile	2	1	43596000
+final	run	2	1	548000
+final	compile	3	1	43684000
+final	run	3	1	544000
+final	compile	4	1	44316000
+final	run	4	1	544000
+final	compile	5	1	43664000
+final	run	5	1	548000
+final	compile	6	1	43632000
+final	run	6	1	556000
+final	compile	7	1	44296000
+final	run	7	1	544000
+final	compile	8	1	43556000
+final	run	8	1	556000
+final	sum	0	1	7012000
+final	sum	1	1	6632000
+final	sum	2	1	5872000
+final	sum	3	1	6016000
+final	sum	4	1	7036000
+final	sum	5	1	6604000
+final	sum	6	1	4176000
+final	sum	7	1	4108000
+final	sum	8	1	4108000
+final	sum	9	1	4108000
+final	sum	10	1	4108000
+final	sum	11	1	4108000
+final	sum	12	1	4108000
+final	sum	13	1	4108000
+final	sum	14	1	4108000
+final	sum	15	1	4108000
+final	sum	16	1	4108000
+final	sum	17	1	4108000
+final	sum	18	1	4108000
+final	sum	19	1	4108000
+final	sum	20	1	4108000
+final	sum	21	1	4108000
+final	sum	22	1	4108000
+final	sum	23	1	4108000
+final	sum	24	1	4108000
+final	sum	25	1	4108000
+final	sum	26	1	4108000
+final	sum	27	1	4108000
+final	sum	28	1	4108000
+final	sum	29	1	4108000
+final	pairs	0	1	7540000
+final	pairs	1	1	7152000
+final	pairs	2	1	6396000
+final	pairs	3	1	6460000
+final	pairs	4	1	7600000
+final	pairs	5	1	7668000
+final	pairs	6	1	4656000
+final	pairs	7	1	4436000
+final	pairs	8	1	4436000
+final	pairs	9	1	4436000
+final	pairs	10	1	4436000
+final	pairs	11	1	4436000
+final	pairs	12	1	4436000
+final	pairs	13	1	4436000
+final	pairs	14	1	4440000
+final	pairs	15	1	4436000
+final	pairs	16	1	6152000
+final	pairs	17	1	7564000
+final	pairs	18	1	7896000
+final	pairs	19	1	4488000
+final	pairs	20	1	4436000
+final	pairs	21	1	4436000
+final	pairs	22	1	4436000
+final	pairs	23	1	4436000
+final	pairs	24	1	4436000
+final	pairs	25	1	4436000
+final	pairs	26	1	4436000
+final	pairs	27	1	4436000
+final	pairs	28	1	4436000
+final	pairs	29	1	6724000
+final	calls	0	1	10840000
+final	calls	1	1	9064000
+final	calls	2	1	9692000
+final	calls	3	1	10548000
+final	calls	4	1	6520000
+final	calls	5	1	6304000
+final	calls	6	1	6308000
+final	calls	7	1	6304000
+final	calls	8	1	6308000
+final	calls	9	1	6304000
+final	calls	10	1	6304000
+final	calls	11	1	6304000
+final	calls	12	1	6304000
+final	calls	13	1	6308000
+final	calls	14	1	6304000
+final	calls	15	1	6308000
+final	calls	16	1	6304000
+final	calls	17	1	6308000
+final	calls	18	1	6304000
+final	calls	19	1	6308000
+final	calls	20	1	6304000
+final	calls	21	1	6308000
+final	calls	22	1	6304000
+final	calls	23	1	6304000
+final	calls	24	1	6304000
+final	calls	25	1	6304000
+final	calls	26	1	6304000
+final	calls	27	1	6304000
+final	calls	28	1	6308000
+final	calls	29	1	6304000
+final	interpreted	0	1	23440000
+final	interpreted	1	1	22228000
+final	interpreted	2	1	19152000
+final	interpreted	3	1	14964000
+final	interpreted	4	1	16528000
+final	interpreted	5	1	22876000
+final	interpreted	6	1	14964000
+final	interpreted	7	1	14964000
+final	interpreted	8	1	22968000
+final	interpreted	9	1	16420000
+final	interpreted	10	1	14960000
+final	interpreted	11	1	19576000
+final	interpreted	12	1	19816000
+final	interpreted	13	1	14960000
+final	interpreted	14	1	16296000
+final	interpreted	15	1	23100000
+final	interpreted	16	1	14964000
+final	interpreted	17	1	14964000
+final	interpreted	18	1	22732000
+final	interpreted	19	1	16664000
+final	interpreted	20	1	14964000
+final	interpreted	21	1	19384000
+final	interpreted	22	1	20020000
+final	interpreted	23	1	14960000
+final	interpreted	24	1	16056000
+final	interpreted	25	1	23332000
+final	interpreted	26	1	14960000
+final	interpreted	27	1	14964000
+final	interpreted	28	1	22508000
+final	interpreted	29	1	16888000
+final	bulk	0	1	408000
+final	bulk	1	1	252000
+final	bulk	2	1	252000
+final	bulk	3	1	248000
+final	bulk	4	1	248000
+final	bulk	5	1	244000
+final	bulk	6	1	244000
+final	bulk	7	1	248000
+final	bulk	8	1	244000
+final	bulk	9	1	244000
+final	bulk	10	1	248000
+final	bulk	11	1	248000
+final	bulk	12	1	248000
+final	bulk	13	1	248000
+final	bulk	14	1	252000
+final	bulk	15	1	252000
+final	bulk	16	1	252000
+final	bulk	17	1	244000
+final	bulk	18	1	244000
+final	bulk	19	1	252000
+final	bulk	20	1	248000
+final	bulk	21	1	248000
+final	bulk	22	1	240000
+final	bulk	23	1	236000
+final	bulk	24	1	236000
+final	bulk	25	1	240000
+final	bulk	26	1	236000
+final	bulk	27	1	236000
+final	bulk	28	1	236000
+final	bulk	29	1	236000
+final	maze 81 starter	1	1	3203608
+final	maze 81 starter decision	1	1	1854370
+final	maze 81 starter	2	1	2400964
+final	maze 81 starter decision	2	1	1002921
+final	maze 81 starter	3	1	2402915
+final	maze 81 starter decision	3	1	1033784
+final	maze 81 starter	4	1	2395873
+final	maze 81 starter decision	4	1	1038361
+final	maze 81 starter	5	1	2399906
+final	maze 81 starter decision	5	1	1031033
+final	maze 81 starter	6	1	3469926
+final	maze 81 starter decision	6	1	1204584
+final	maze 81 starter	7	1	2282075
+final	maze 81 starter decision	7	1	1021361
+final	maze 81 starter	8	1	2249475
+final	maze 81 starter decision	8	1	978437
+final	maze 81 starter	9	1	2132908
+final	maze 81 starter decision	9	1	972494
+final	maze 81 starter	10	1	2400993
+final	maze 81 starter decision	10	1	1093691
+final	maze 81 starter	11	1	2400137
+final	maze 81 starter decision	11	1	1174452
+final	maze 81 starter	12	1	6669039
+final	maze 81 starter decision	12	1	1274566
+final	maze 81 evolved	13	1	3729132
+final	maze 81 evolved decision	13	1	2489908
+final	maze 81 evolved	14	1	3467486
+final	maze 81 evolved decision	14	1	2176072
+final	maze 81 evolved	15	1	4801841
+final	maze 81 evolved decision	15	1	2376223
+final	maze 81 evolved	16	1	2399307
+final	maze 81 evolved decision	16	1	2005550
+final	maze 81 evolved	17	1	3732736
+final	maze 81 evolved decision	17	1	2415075
+final	maze 81 evolved	18	1	2434159
+final	maze 81 evolved decision	18	1	2060493
+final	maze 81 evolved	19	1	3698900
+final	maze 81 evolved decision	19	1	2427530
+final	maze 81 evolved	20	1	3466736
+final	maze 81 evolved decision	20	1	2197636
+final	maze 81 evolved	21	1	3733221
+final	maze 81 evolved decision	21	1	2476481
+final	maze 81 evolved	22	1	3732980
+final	maze 81 evolved decision	22	1	2498044
+final	maze 81 evolved	23	1	3467150
+final	maze 81 evolved decision	23	1	2322275
+final	maze 81 evolved	24	1	2400134
+final	maze 81 evolved decision	24	1	1846567
+final	maze 81 training	1	1	130009914
+final	maze 217 starter	1	1	3203501
+final	maze 217 starter decision	1	1	1853240
+final	maze 217 starter	2	1	2134162
+final	maze 217 starter decision	2	1	1020673
+final	maze 217 starter	3	1	2527258
+final	maze 217 starter decision	3	1	1030564
+final	maze 217 starter	4	1	2272159
+final	maze 217 starter decision	4	1	1049137
+final	maze 217 starter	5	1	2400091
+final	maze 217 starter decision	5	1	1198632
+final	maze 217 starter	6	1	3467925
+final	maze 217 starter decision	6	1	1201589
+final	maze 217 starter	7	1	2399302
+final	maze 217 starter decision	7	1	1162580
+final	maze 217 starter	8	1	2133479
+final	maze 217 starter decision	8	1	984919
+final	maze 217 starter	9	1	2133396
+final	maze 217 starter decision	9	1	980626
+final	maze 217 starter	10	1	2133183
+final	maze 217 starter decision	10	1	982118
+final	maze 217 starter	11	1	2271439
+final	maze 217 starter decision	11	1	1024360
+final	maze 217 starter	12	1	6586769
+final	maze 217 starter decision	12	1	1273937
+final	maze 217 evolved	13	1	3730782
+final	maze 217 evolved decision	13	1	2458251
+final	maze 217 evolved	14	1	3514270
+final	maze 217 evolved decision	14	1	2198167
+final	maze 217 evolved	15	1	4753840
+final	maze 217 evolved decision	15	1	2385982
+final	maze 217 evolved	16	1	2666468
+final	maze 217 evolved decision	16	1	2249531
+final	maze 217 evolved	17	1	3464564
+final	maze 217 evolved decision	17	1	2277377
+final	maze 217 evolved	18	1	3849988
+final	maze 217 evolved decision	18	1	2420377
+final	maze 217 evolved	19	1	3350331
+final	maze 217 evolved decision	19	1	2190856
+final	maze 217 evolved	20	1	3733972
+final	maze 217 evolved decision	20	1	2373335
+final	maze 217 evolved	21	1	2452839
+final	maze 217 evolved decision	21	1	2073669
+final	maze 217 evolved	22	1	3679539
+final	maze 217 evolved decision	22	1	2408872
+final	maze 217 evolved	23	1	3467528
+final	maze 217 evolved decision	23	1	2367070
+final	maze 217 evolved	24	1	4596357
+final	maze 217 evolved decision	24	1	2224645
+final	maze 217 training	1	1	142968814

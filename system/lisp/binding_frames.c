@@ -150,11 +150,31 @@ static void let_bindings(LispWorld *world, LispProcess *process, LispFrame *fram
 
 enum SetqPhase { SETQ_START, SETQ_SCAN, SETQ_CHECK, SETQ_VALUE, SETQ_ASSIGN };
 
-static void setq_prepare(LispWorld *world, LispFrame *frame)
+/* A proper (name form) is its entire assignment plan. Capture the target before evaluating
+ * the RHS, which may yield or mutate the source list. */
+static bool setq_single(LispWorld *world, LispProcess *process, LispFrame *frame)
+{
+    LispValue *slots = frame->slots;
+    const LispValue *first = lisp_pair(world, slots[0]);
+    const LispValue *last = first == NULL ? NULL : lisp_pair(world, first[1]);
+    if (last == NULL || last[1] != LISP_NIL || !lisp_bindable(world, first[0])) {
+        return false;
+    }
+    lisp_store(world, &slots[2], first[0]);
+    frame->phase = SETQ_ASSIGN;
+    lisp_push_eval(world, process, last[0], slots[1]);
+    slots[0] = LISP_NIL;
+    return true;
+}
+
+static void setq_prepare(LispWorld *world, LispProcess *process, LispFrame *frame)
 {
     LispValue *slots = frame->slots;
     switch (frame->phase) {
     case SETQ_START:
+        if (setq_single(world, process, frame)) {
+            return;
+        }
         lisp_start_list_scan(world, frame, slots[0]);
         frame->phase = SETQ_SCAN;
         return;
@@ -188,7 +208,7 @@ static void setq(LispWorld *world, LispProcess *process, LispFrame *frame)
 {
     LispValue *slots = frame->slots;
     if (frame->phase < SETQ_VALUE) {
-        setq_prepare(world, frame);
+        setq_prepare(world, process, frame);
         return;
     }
     if (frame->phase == SETQ_ASSIGN) {

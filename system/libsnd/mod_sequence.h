@@ -6,6 +6,7 @@
 #if SND_SEQ_MOD
 bool snd_mod_seq_queue(const ModSong *song, const SndTrackerClock *clock, const SndEdge *next);
 bool snd_mod_seq_due(SndEdge *out);
+uint32_t snd_mod_seq_job(void);
 bool snd_mod_seq_wait(const SndEdge *deadline, const SndEdge *distance);
 void snd_mod_seq_refresh(const SndEdge *now);
 bool snd_mod_seq_reconcile(ModSong *song, SndTrackerClock *clock, SndEdge *next);

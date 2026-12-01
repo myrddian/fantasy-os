@@ -15,29 +15,23 @@ typedef enum {
 
 static OperandKind operand_kind(uint32_t opcode)
 {
-    switch (opcode) {
-    case 0x01:
-        return SIGNED_BYTE; /* LIT */
-    case 0x0e:              /* JMP */
-    case 0x0f:              /* JZ */
-    case 0x10:
-        return BRANCH_DELTA; /* CALL */
-    case 0x2d: /* PICK */
-    case 0x49: /* XCH */
-    case 0x4a:
-        return STACK_DEPTH; /* PUT */
-    case 0x30:
-        return FRAME_BYTES; /* ENTER */
-    case 0x32:              /* LDL */
-    case 0x33:              /* STL */
-    case 0x34:
-        return FRAME_OFFSET; /* LEAL */
-    case 0x39:               /* RDCTX */
-    case 0x3a:
-        return CONTEXT_SELECTOR; /* WRCTX */
-    default:
-        return NO_OPERAND;
-    }
+    /* Unlisted bytes have NO_OPERAND. A saved IR supplied by snapshot validation is a full word. */
+    static const uint8_t kinds[256] = {
+        [0x01] = SIGNED_BYTE,      /* LIT */
+        [0x0e] = BRANCH_DELTA,     /* JMP */
+        [0x0f] = BRANCH_DELTA,     /* JZ */
+        [0x10] = BRANCH_DELTA,     /* CALL */
+        [0x2d] = STACK_DEPTH,      /* PICK */
+        [0x30] = FRAME_BYTES,      /* ENTER */
+        [0x32] = FRAME_OFFSET,     /* LDL */
+        [0x33] = FRAME_OFFSET,     /* STL */
+        [0x34] = FRAME_OFFSET,     /* LEAL */
+        [0x39] = CONTEXT_SELECTOR, /* RDCTX */
+        [0x3a] = CONTEXT_SELECTOR, /* WRCTX */
+        [0x49] = STACK_DEPTH,      /* XCH */
+        [0x4a] = STACK_DEPTH,      /* PUT */
+    };
+    return opcode <= BYTE_MASK ? (OperandKind)kinds[opcode] : NO_OPERAND;
 }
 
 bool native_operand_opcode(uint32_t opcode)
@@ -47,8 +41,8 @@ bool native_operand_opcode(uint32_t opcode)
 
 uint32_t native_dispatch_index(const NativeInstruction *instruction)
 {
-    bool far = operand_kind(instruction->opcode) == STACK_DEPTH &&
-               instruction->operand > NATIVE_NEAR_DEPTH;
+    bool far = instruction->operand > NATIVE_NEAR_DEPTH &&
+               operand_kind(instruction->opcode) == STACK_DEPTH;
     return instruction->opcode + (far ? NATIVE_FAR_DISPATCH : 0u);
 }
 

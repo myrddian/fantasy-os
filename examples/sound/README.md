@@ -77,3 +77,32 @@ build/cons32-desktop --disk build/music-effects.img build/kernel.c32n
 
 At the guest prompt, enter `run modeffect`. Press a key to play a short sample over Copper Steps,
 or Ctrl-C to return to the shell. [LIBSND ABI](../../spec/abi/libsnd-v1.md)
+
+## Automate a sample voice
+
+Use `snd_sample_clip_at` from C or HolyC32 for timed pitch, volume, pan and retriggers.
+After `snd_init` and a sample upload, fill an `SndSamplePlay` with the initial segment
+and use it in a clip. This clip pans and lowers the pitch after 40 ms, retriggers at
+80 ms, and stops at 160 ms. The time unit is guest edges at 16 MHz.
+
+```c
+SndSampleEvent events[] = {
+    {640000, SND_SAMPLE_CLIP_PAN, 220},
+    {640000, SND_SAMPLE_CLIP_RATE, 0xc000},
+    {1280000, SND_SAMPLE_CLIP_VOLUME, 160},
+    {1280000, SND_SAMPLE_CLIP_RETRIGGER, 0},
+    {2560000, SND_SAMPLE_CLIP_STOP, 0},
+};
+SndSampleClip clip = {play, events, 5, 5};
+SndEdge origin;
+uint32_t handle;
+Cons32DeviceStatus status = snd_time(&origin);
+if (status == CONS32_DEVICE_OK) {
+    status = snd_sample_clip_at(&clip, 0, &origin, &handle);
+}
+```
+
+After queueing, use your normal `snd_update`, `snd_next_deadline` and `snd_wait`
+loop. The queue copies the array, and `snd_sample_clip_cancel` stops the clip by
+handle. The retrigger reuses the segment in `play` at point zero and keeps its
+current pitch, volume and pan. [Sample clip ABI](../../spec/abi/libsnd-v1.md#timed-sample-clips)

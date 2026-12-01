@@ -38,6 +38,8 @@
 // ssa-asm: install frame+52
 // ssa-asm-not: install PUT
 // ssa-refused: install context
+// ssa-refused: stack_room context
+// ssa-asm: stack_room ENTER
 // ssa-same: refused_values
 
 struct node {
@@ -47,6 +49,11 @@ struct node {
 
 int g;
 unsigned u;
+
+unsigned stack_room(void)
+{
+    return __builtin_stackroom();
+}
 
 void commutes(int a, int b)
 {

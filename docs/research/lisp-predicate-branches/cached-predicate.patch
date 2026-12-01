@@ -1,0 +1,39 @@
+--- a/system/lisp/module_bridge.c
++++ b/system/lisp/module_bridge.c
+@@ -129,6 +129,8 @@
+ 
+ /* Tests run after both argument expressions have completed. The fallback
+  * entry performs an ordinary call using those same rooted arguments. */
++bool lisp_cached_predicate(const LispValue *symbol, bool less);
++
+ static uint32_t predicate_next(LispWorld *world, LispFrame *frame, LispValue name,
+                                uint32_t first, uint32_t yes, uint32_t no, uint32_t fallback, bool less)
+ {
+@@ -138,7 +140,7 @@
+         return LISP_ERROR;
+     }
+     if (symbol == NULL || symbol[LISP_SYM_FUNCTION] != LISP_UNBOUND ||
+-        !lisp_named(world, name, less ? "<" : "EQ")) {
++        !lisp_cached_predicate(symbol, less)) {
+         return lisp_native_next(world, frame, fallback);
+     }
+     LispValue left = frame->slots[first];
+--- a/system/lisp/primitives.c
++++ b/system/lisp/primitives.c
+@@ -165,6 +165,16 @@
+     return true;
+ }
+ 
++bool lisp_cached_predicate(const LispValue *symbol, bool less)
++{
++    uint32_t cached = symbol[LISP_SYM_FLAGS] >> BUILTIN_SHIFT;
++    if (symbol[LISP_SYM_PACKAGE] != LISP_USER_PACKAGE || cached == 0 ||
++        cached > sizeof(builtins) / sizeof(builtins[0])) {
++        return false;
++    }
++    return builtins[cached - 1u].fast == (less ? FAST_LT : FAST_EQ);
++}
++
+ LispValue lisp_slot_length(LispWorld *, LispValue);
+ 
+ bool lisp_primitive_slots(LispWorld *world, const LispValue *symbol, LispFrame *frame)

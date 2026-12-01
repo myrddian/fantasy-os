@@ -220,10 +220,11 @@ static void test_irq_sources_latch_and_ack(uint8_t *state)
     write_word(state, IRQ_ACK, 4);
     assert(read_word(state, IRQ_PENDING) == CONS32_BUS_READY);
 
+    assert(cons32_disk_service(state, 0));
     /* Disk: complete (status 2) on the edge of completion, invalid LBA (status 3) on the command. */
     assert(write_word(state, DISK + 512, 3) == CONS32_BUS_READY);
     assert(write_word(state, DISK + 520, 1) == CONS32_BUS_READY);
-    tick(state, 31);
+    tick(state, 1);
     assert(read_word(state, IRQ_PENDING) == CONS32_BUS_READY);
     tick(state, 1);
     expect_irq_source(state, 3, 0);

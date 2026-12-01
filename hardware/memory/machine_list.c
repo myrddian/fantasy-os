@@ -62,8 +62,18 @@ static bool pcm_waits_for_device(const ListChannel *channel, uint32_t occupancy)
              channel->pcm_head == channel->pcm_final);
 }
 
-/* CPU device presentations end this window before they commit. With no physical list
- * request or clocks-only list transition, nothing can change until a device event. */
+/* Stop before the first edge that could release a clock wait or commit a timed sample. */
+static uint32_t quiet_before_clock(uint32_t target, uint64_t now, uint32_t quiet)
+{
+    uint32_t distance = target - (uint32_t)now;
+    if (distance == 0 || distance > UINT32_MAX / 2) {
+        return 0;
+    }
+    return distance <= quiet ? distance - 1 : quiet;
+}
+
+/* CPU device presentations end this window before they commit. Bound the quiet span by
+ * the earliest channel deadline or device event. A channel with work ready needs a full edge. */
 uint32_t machine_list_quiet_edges(const Cpu *cpu, const uint8_t *devices)
 {
     const ListEngine *engine = &cpu->list;
@@ -87,8 +97,12 @@ uint32_t machine_list_quiet_edges(const Cpu *cpu, const uint8_t *devices)
             if (!pcm_waits_for_device(channel, sound_pcm_occupancy(devices))) {
                 return 0;
             }
+        } else if (channel->phase == LIST_PHASE_WAIT && channel->wait_mode == 0) {
+            quiet = quiet_before_clock(channel->wait_operand, cpu->exec.clocks, quiet);
         } else if (channel->phase == LIST_PHASE_SAMPLE_ARMED) {
-            quiet = list_sample_quiet(channel, cpu->exec.clocks, quiet);
+            if (channel->wait_mode == 5) {
+                quiet = quiet_before_clock(channel->wait_operand, cpu->exec.clocks, quiet);
+            }
         } else if (list_channel_active(channel)) {
             return 0;
         }

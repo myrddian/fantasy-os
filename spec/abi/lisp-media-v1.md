@@ -14,7 +14,7 @@ A failed open propagates its condition without installing session cleanup. A top
 can keep a session over several REPL forms and close it explicitly. A background owner can
 work while the REPL remains available. Join background owners before saving a Lisp band.
 
-Bitmap, sample, channel, voice and effect handles belong to the session that created them.
+Bitmap, sample, channel, voice, effect and sample clip handles belong to the session that created them.
 Close retires them. Save portable descriptions and byte vectors in a band, and drop references
 to device handles before saving. Reopen devices after restore. See the bridge’s ownership and
 band rules for exact validation and status values.
@@ -45,6 +45,7 @@ The bitmap and glyph upload functions accept optional byte offset and length. [L
 | `snd-load-music`, `snd-play-music`, `snd-pause-music`, `snd-resume-music`, `snd-stop-music`, `snd-unload-music`, `snd-music-position` | MOD playback and tracker state. |
 | `snd-update`, `snd-service` | Update one bounded batch. `snd-service` waits for a due event and updates, or sleeps cooperatively when no deadline is pending. |
 | `snd-upload-pcm`, `snd-free-sample`, `snd-play-sample`, `snd-stop-sample`, `snd-queue-sample`, `snd-cancel-effect` | Stage PCM in sound RAM, play a channel or schedule an effect, and release resources. |
+| `snd-sample-event`, `snd-queue-sample-clip`, `snd-cancel-sample-clip` | Build timed automation events, queue them for a resident sample voice, and cancel a clip by handle. |
 | `snd-note-rate`, `snd-note-frequency`, `snd-play-note`, `snd-release-note`, `snd-stop-note` | Convert MIDI notes and control synth voices. |
 
 The default master gain is 255 on both sides. Call `snd-service` repeatedly from the session
@@ -56,3 +57,32 @@ starting MOD playback, since its channels reserve the sound upload path. Playbac
 length, offset, and loop ranges count sample points. The playback and
 effect calls accept optional rate, volume, pan and priority. Effects also accept a relative
 `:delay` in guest clock edges (16 MHz). [LIBSND](libsnd-v1.md)
+
+### Timed sample clips
+
+Use `(snd-queue-sample-clip sample points events)` with a resident sample and a vector
+of events. The clip accepts the same initial `:offset`, `:loop-start`, `:loop-points`,
+`:rate`, `:volume`, `:pan` and `:priority` as ordinary sample playback. Its optional
+`:origin` is an absolute edge pair in low, high order. The default is the current
+sound clock. The session owner continues servicing sound with `snd-service`.
+
+`(snd-sample-event offset kind value)` constructs an event relative to that origin.
+Use `:rate` for pitch in Q16.16 sample points per frame, `:volume` and `:pan` for
+0–255 values, and `:retrigger` to restart the segment at point zero. The last event
+must be `:stop` at a distinct offset. Retrigger and stop default their value to zero.
+Events at the same offset apply in vector order. For example, after uploading a
+sample of at least 256 points, queue a loop with a pitch and pan change at 40 ms,
+a retrigger at 80 ms and a stop at 160 ms.
+
+```lisp
+(snd-queue-sample-clip
+ sample 256
+ (vector (snd-sample-event 640000 :rate 49152)
+         (snd-sample-event 640000 :pan 220)
+         (snd-sample-event 1280000 :retrigger)
+         (snd-sample-event 2560000 :stop))
+ :loop-points 256)
+```
+
+The returned handle can be passed to `snd-cancel-sample-clip`. Closing the session
+cancels active or queued clips. [LIBSND clip contract](libsnd-v1.md#timed-sample-clips)

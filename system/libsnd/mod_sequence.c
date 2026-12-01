@@ -256,6 +256,11 @@ bool snd_mod_seq_due(SndEdge *out)
     return true;
 }
 
+uint32_t snd_mod_seq_job(void)
+{
+    return sequence == NULL ? 0 : sequence->handle;
+}
+
 bool snd_mod_seq_wait(const SndEdge *deadline, const SndEdge *distance)
 {
 #if __CONS32_PROFILE__

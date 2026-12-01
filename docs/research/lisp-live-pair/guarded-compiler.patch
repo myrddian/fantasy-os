@@ -1,0 +1,185 @@
+--- a/system/lisp/module_native.c
++++ b/system/lisp/module_native.c
+@@ -8,7 +8,7 @@
+ 
+ bool module_opcode(uint32_t opcode)
+ {
+-    return module_operand(opcode) || opcode == MODULE_RET || opcode == MODULE_EQ ||
++    return opcode == 19 || opcode == 20 || module_operand(opcode) || opcode == MODULE_RET || opcode == MODULE_EQ ||
+            opcode == MODULE_CALLI || opcode == MODULE_LEAVE || opcode == MODULE_SWAP ||
+            opcode == MODULE_DROP;
+ }
+--- a/system/lisp/module_code.c
++++ b/system/lisp/module_code.c
+@@ -24,6 +24,8 @@
+         return TAIL_PROCESS | 5u;
+     case MODULE_BRIDGE_ARGUMENT_PAIR:
+         return 5;
++    case 24:
++    case 25: return 15u;
+     case MODULE_BRIDGE_CALL_NAMED:
+         return TAIL_PROCESS | 6u;
+     default:
+@@ -99,7 +101,7 @@
+         }
+         uint8_t *instruction = &flags[pc / MODULE_SLOT];
+         *instruction |= CODE_START;
+-        if (inst.opcode == MODULE_SWAP || inst.opcode == MODULE_DROP || inst.opcode == MODULE_JMP) {
++        if (inst.opcode == 19 || inst.opcode == 20 || inst.opcode == MODULE_SWAP || inst.opcode == MODULE_DROP || inst.opcode == MODULE_JMP) {
+             *instruction |= CODE_TAIL_ONLY;
+         }
+         const uint8_t *reloc = module->relocs + 12u * r;
+@@ -158,7 +160,43 @@
+     if (end - first < MODULE_LONG) {
+         return false;
+     }
++    uint32_t block_end = end;
++    bool field = end - first >= MODULE_LONG + 4 && module->code[end - 2] == MODULE_RET &&
++                 (module->code[end - 4] == 19 || module->code[end - 4] == 20);
++    if (field) {
++        end -= 4;
++    }
+     uint32_t jump = end - MODULE_LONG;
++    if (module->code[jump] != MODULE_PREFIX || module->code[jump + 1] != MODULE_JMP) {
++        return false;
++    }
++    /* Bound the only permitted use of these opcodes to a one-opcode read subroutine
++     * immediately following its matching guarded tail bridge. No outside branch may enter. */
++    if (field != ((flags[jump / MODULE_SLOT] >> CODE_SIGNATURE_SHIFT) == 15u)) {
++        return false;
++    }
++    if (field) {
++        uint32_t low = 0, high = module->reloc_count;
++        while (low < high) {
++            uint32_t middle = low + (high - low) / 2u;
++            if (module_word(module->relocs + 12u * middle) < jump + 2u) {
++                low = middle + 1u;
++            } else {
++                high = middle;
++            }
++        }
++        if (low >= module->reloc_count) {
++            return false;
++        }
++        const uint8_t *reloc = module->relocs + low * 12u;
++        uint32_t id = module_word(reloc + 8);
++        if (module_word(reloc) != jump + 2u || (id != 24 && id != 25) ||
++            module->code[end] != id - 5u || module->code[end+1] != 0 || module->code[end+3] != 0) {
++            return false;
++        }
++        flags[jump / MODULE_SLOT] = (flags[jump / MODULE_SLOT] & 15u) |
++            ((TAIL_PROCESS | 6u) << CODE_SIGNATURE_SHIFT);
++    }
+     uint32_t signature = flags[jump / MODULE_SLOT] >> CODE_SIGNATURE_SHIFT;
+     if (signature == 0) {
+         return false;
+@@ -182,7 +220,8 @@
+     if (pc != jump) {
+         return false;
+     }
+-    /* A branch cannot enter a tail block, which consumes the dispatcher arguments. */
++    end = block_end;
++    /* A branch cannot enter a tail block or its read subroutine. */
+     for (uint32_t i = first / MODULE_SLOT; i < end / MODULE_SLOT; i++) {
+         flags[i] &= ~CODE_START;
+     }
+--- a/system/lisp/module_bridge.c
++++ b/system/lisp/module_bridge.c
+@@ -125,6 +125,58 @@
+         }
+     }
+     return store_next(world, frame, destination + 1u, right, resume);
++}
++
++/* The validator pairs bridge 24 with CAR and 25 with CDR. The ordinary call
++ * operands remain available on every fallback, including function redefinition. */
++static uint32_t call_pair_field(LispWorld *world, LispProcess *process, LispFrame *frame,
++                                uint32_t target, LispValue name, uint32_t first, uint32_t count,
++                                uint32_t result, uint32_t resume, bool rest)
++{
++#ifndef LISP_HOST_COMPILER
++    const LispValue *symbol = lisp_object(world, name, LISP_SYMBOL);
++    if (symbol != NULL && symbol[LISP_SYM_FUNCTION] == LISP_UNBOUND &&
++        count == 1 && first < frame->slot_count && lisp_named(world, name, rest ? "CDR" : "CAR")) {
++        LispValue v = frame->slots[first];
++        if (v == LISP_NIL || (lisp_pair(world, v) != NULL && __builtin_rdctx(8) == world->pair_base &&
++                               v <= __builtin_rdctx(9))) {
++            if (v != LISP_NIL) {
++                const uint8_t *pc;
++                if (frame->continuation + 1u < frame->entry_count) {
++                    pc = (const uint8_t *)frame->entries[frame->continuation + 1u] - 4;
++                } else {
++                    pc = (const uint8_t *)frame->entries[frame->continuation];
++                    for (uint32_t i = 0; i < 6; i++) {
++                        pc += pc[0] == MODULE_PREFIX ? MODULE_LONG : MODULE_SLOT;
++                    }
++                    pc += MODULE_LONG;
++                }
++                typedef LispValue (*Project)(LispValue);
++                Project read_field = (Project)pc;
++                v = read_field(v);
++            }
++            if (store_next(world, frame, result, v, resume) != LISP_NEXT) {
++                return LISP_ERROR;
++            }
++            frame->values = LISP_UNBOUND;
++            frame->values_slot = result;
++            return LISP_NEXT;
++        }
++    }
++#else
++    (void)rest;
++#endif
++    return call_named(world, process, frame, target, name, first, count, result, resume);
++}
++static uint32_t compiled_car(LispWorld *w, LispProcess *p, LispFrame *f, uint32_t target,
++                              LispValue name, uint32_t first, uint32_t n, uint32_t dest, uint32_t next)
++{
++    return call_pair_field(w, p, f, target, name, first, n, dest, next, false);
++}
++static uint32_t compiled_cdr(LispWorld *w, LispProcess *p, LispFrame *f, uint32_t target,
++                              LispValue name, uint32_t first, uint32_t n, uint32_t dest, uint32_t next)
++{
++    return call_pair_field(w, p, f, target, name, first, n, dest, next, true);
+ }
+ 
+ uint32_t module_bridge(uint32_t ordinal)
+@@ -176,6 +228,8 @@
+         return (uint32_t)copy_lexical_next;
+     case MODULE_BRIDGE_CALL_NAMED:
+         return (uint32_t)call_named;
++    case 24: return (uint32_t)compiled_car;
++    case 25: return (uint32_t)compiled_cdr;
+     case MODULE_BRIDGE_ARGUMENT_PAIR:
+         return (uint32_t)prepare_argument_pair;
+     default:
+--- a/system/lisp/compiler/COMPILER.LSP
++++ b/system/lisp/compiler/COMPILER.LSP
+@@ -41,7 +41,7 @@
+ ; Forward the incoming world, process, and frame to a bridge. Only the call
+ ; bridge needs process. SWAP/DROP discards it while keeping world and frame.
+ (defun %cc-tail (id operands)
+-  (append (if (or (= id 3) (= id 22)) nil '(4 3)) operands (list 14 (list 2 id))))
++  (append (if (or (= id 3) (= id 22) (= id 24) (= id 25)) nil '(4 3)) operands (list 14 (list 2 id))))
+ 
+ (defun %cc-tail-block (s id operands)
+   (%cc-save-block s (%cc-reserve-block s) (%cc-tail id operands)))
+@@ -221,10 +221,14 @@
+   (let* ((local (if (symbolp name) (%cc-local-function env name) nil))
+          (named (and (symbolp name) (null local)))
+          (count (%cc-arity args 0 nil)) (target (%cc-slot s)) (start (%cc-slots s count))
+-         (call (%cc-tail-block s (if named 22 3)
+-                 (append (%cc-lit target) (if named (%cc-constant s name) nil)
+-                         (%cc-lit start) (%cc-lit count)
+-                         (%cc-lit dst) (%cc-lit next)))))
++         (reader (and named (= count 1) (or (eq name 'car) (eq name 'cdr))))
++         (id (if reader (if (eq name 'car) 24 25) (if named 22 3)))
++         (operands (append (%cc-lit target) (if named (%cc-constant s name) nil)
++                           (%cc-lit start) (%cc-lit count) (%cc-lit dst) (%cc-lit next)))
++         (call (if reader
++                   (%cc-save-block s (%cc-reserve-block s)
++                     (append (%cc-tail id operands) (list (if (eq name 'car) 19 20) 17)))
++                   (%cc-tail-block s id operands))))
+     (setq call (%cc-call-arguments s (reverse args) env (+ start count) call))
+     (cond (named call)
+           (local (%cc-lexical-copy s local target call))

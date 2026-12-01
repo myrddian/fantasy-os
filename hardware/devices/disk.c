@@ -2,13 +2,17 @@
 
 #include "internal.h"
 
-enum disk_command { DISK_ACKNOWLEDGE, DISK_READ, DISK_WRITE };
-
 static void start_command(uint8_t *state, uint32_t command)
 {
     reg_write(state, DISK_STATUS, DISK_BUSY);
     reg_write(state, DISK_COMMAND, command);
-    reg_write(state, DISK_WAIT, DISK_CLOCKS);
+    uint32_t service = reg_read(state, DISK_SERVICE);
+    if (service == CONS32_DISK_EXTERNAL) {
+        uint32_t tag = reg_read(state, DISK_TAG) + 1;
+        reg_write(state, DISK_TAG, tag == 0 ? 1u : tag);
+    }
+    uint32_t delay = service == CONS32_DISK_EXTERNAL ? 0 : service == 0 ? 2 : service;
+    reg_write(state, DISK_WAIT, delay);
 }
 
 uint64_t disk_start_read(uint8_t *state, uint32_t lba)

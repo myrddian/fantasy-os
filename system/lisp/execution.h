@@ -63,7 +63,7 @@ typedef enum LispProcessState {
     LISP_FREE, LISP_READY, LISP_RUNNING, LISP_WAIT_JOIN, LISP_WAIT_TIME, LISP_WAIT_DEBUG,
     LISP_WAIT_CONSOLE, LISP_DONE, LISP_WAIT_EVENT
 #if __CONS32_PROFILE__ && defined(LISP_DEVICE_BRIDGE)
-    , LISP_WAIT_EDGE
+    , LISP_WAIT_EDGE, LISP_WAIT_SOUND
 #endif
 } LispProcessState;
 
@@ -89,6 +89,7 @@ struct LispExecution {
 };
 
 LispFrame *lisp_push_frame(LispWorld *, LispProcess *, LispFrameKind, uint32_t);
+LispFrame *lisp_push_form(LispWorld *, LispProcess *, LispFrameKind, LispValue, LispValue);
 LispFrame *lisp_push_apply(LispWorld *, LispProcess *, LispValue, LispValue);
 LispFrame *lisp_push_eval(LispWorld *, LispProcess *, LispValue, LispValue);
 void lisp_frame_begin(LispWorld *, LispFrame *, LispFrameKind, LispValue, LispValue);

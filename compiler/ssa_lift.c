@@ -60,7 +60,7 @@ int ssa_add_param(SsaFunc *f, int b, int code)
 int ssa_is_context(Op op)
 {
     return op == OP_RDCTX || op == OP_WRCTX || op == OP_SPILL || op == OP_SETTVEC ||
-           op == OP_SETIVEC || op == OP_IRET || op == OP_EI || op == OP_DI;
+           op == OP_SETIVEC || op == OP_IRET || op == OP_EI || op == OP_DI || op == OP_STACKROOM;
 }
 
 static SsaRefusal scan(const SsaFunc *f)

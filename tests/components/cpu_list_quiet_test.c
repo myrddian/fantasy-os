@@ -116,8 +116,70 @@ static void quiet_pcm_and_stage(uint32_t pcm_words)
     bench_free(&scalar);
 }
 
+/* Independently stagger the two deadlines or align them with a mixer edge and vblank.
+ * Compare with scalar arbitration on both sides, including a parked CPU's wake edge. */
+static void quiet_clock_wait(uint64_t origin, bool parked)
+{
+    Bench scalar, batch;
+    video_list_bench(&scalar);
+    video_list_bench(&batch);
+    Cpu *cpu = scalar.cpu;
+    cpu->exec.clocks = origin;
+    uint32_t target = (uint32_t)(origin + 160);
+    for (uint32_t channel = 0; channel < 2; channel++) {
+        uint32_t deadline = !parked && channel == 1 ? target - 9 : target;
+        uint32_t words[] = {0x20000000, deadline, 0x50000000u + channel, 0, 0, 0};
+        video_list_program(&scalar, channel, words, 6, (ListConfig){0});
+        video_list_wait(&scalar, channel, LIST_ARMED, 64);
+    }
+    /* Arming used ordinary grants. Finish their arbitration before testing the idle span. */
+    for (uint32_t i = 0; i < 4 && cpu->list.normal_grants != 0; i++) {
+        assert(list_bench_step(&scalar, NULL) != CONS32_TRAPPED);
+    }
+    if (parked) {
+        cpu->exec.mir = MICRO_WAIT_IRQ_WORD;
+        assert(cons32_decode(cpu->exec.mir, &cpu->exec.decoded));
+        cpu->exec.ie = 1;
+        cpu->fetch.native_mode = 1;
+        assert(list_bench_step(&scalar, NULL) == CONS32_RETIRED);
+        assert(cpu->exec.phase == CONS32_INTERRUPT_WAIT);
+        reg_write(scalar.devices, IRQ_ENABLE, 1u << IRQ_VBLANK);
+    }
+    uint32_t remaining = target - (uint32_t)cpu->exec.clocks;
+    assert(remaining > 1 && remaining < 160);
+    video_list_blank_in(&scalar, remaining);
+    sound_write(scalar.devices, SOUND_ACCUMULATOR, SOUND_CLOCK_RATE - remaining * CONS32_SAMPLE_RATE);
+    memcpy(batch.cpu, scalar.cpu, cons32_cpu_size());
+    memcpy(batch.devices, scalar.devices, CONS32_DEVICE_BYTES);
+    memcpy(batch.ram, scalar.ram, CONS32_RAM_BYTES);
+    if (!parked) {
+        assert(machine_list_quiet_edges(cpu, scalar.devices) == remaining - 10);
+        compare_prefix(&scalar, &batch, remaining - 10);
+        assert((video_list_channel(&batch, 1)->events & 2u) == 0);
+        compare_prefix(&scalar, &batch, 1);
+        assert((video_list_channel(&batch, 1)->events & 2u) != 0);
+        remaining = 9;
+    }
+    if (parked) {
+        assert(machine_list_quiet_edges(cpu, scalar.devices) == remaining - 1);
+    }
+    compare_prefix(&scalar, &batch, remaining - 1);
+    assert((video_list_channel(&batch, 0)->events & 1u) == 0);
+    compare_prefix(&scalar, &batch, 1);
+    assert((video_list_channel(&batch, 0)->events & 1u) != 0);
+    assert((video_list_channel(&batch, 1)->events & 2u) != 0);
+    assert(video_read(batch.devices, VIDEO_FRAME) == 1);
+    assert(!parked || cpu->exec.phase == CONS32_INTERRUPT_WAIT);
+    compare_prefix(&scalar, &batch, 1);
+    assert(!parked || cpu->exec.phase != CONS32_INTERRUPT_WAIT);
+    bench_free(&scalar);
+    bench_free(&batch);
+}
+
 void test_cpu_list_quiet(void)
 {
+    quiet_clock_wait(0, false);
+    quiet_clock_wait(UINT32_MAX - 100, true);
     quiet_pcm_and_stage(300);
     quiet_pcm_and_stage(64);
 }

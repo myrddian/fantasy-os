@@ -19,6 +19,14 @@ make demo-phase5a
 make test
 ```
 
+On macOS with Clang's profiling runtime, `make` builds a profile-guided CPU simulator by default.
+The first build runs Robo-Soccer and the graphics panel headlessly on small training disks, then
+compiles the CPU and memory model using the measured branch frequencies. Later builds reuse the
+profile under `build/pgo/` until its inputs change. The guest clock stays at 16 MHz. Use
+`make CPU_PGO=0` for an untrained build. Other host platforms use the ordinary optimized CPU build.
+The profile merge uses `xcrun llvm-profdata`; set `LLVM_PROFDATA` to select a matching tool.
+[Measurements on M1 Max and M5 Max](docs/research/cpu-simulation-pgo-2026-12-01.md)
+
 `make test` runs the structure check and the per-commit suites. `make test-slow` runs the longer kernel shell, session boot, page pool and guest toolchain cases, plus the saved Lisp world tests. `make test-all` adds desktop and media checks to both suites and runs once before a branch is offered for merge. Run `make test-selfhost` only when asked.
 
 `make test-emulator-performance` measures 120 warm vblanks each of a fixed Robo-Soccer duel and the
@@ -184,7 +192,8 @@ Enter each of these forms on its own line to play a MOD for 120 service steps.
 ```
 
 Use `snd-upload-pcm` with an in-memory byte vector and `snd-play-sample` or `snd-queue-sample`
-for effects. Join media workers and clear resource handles before saving a Lisp band.
+for effects. Use `snd-queue-sample-clip` with `snd-sample-event` to automate sample pitch,
+volume, pan and retriggers. Join media workers and clear resource handles before saving a Lisp band.
 [Module contracts](spec/abi/lisp-media-v1.md)
 
 ### Native Lisp and saved worlds
@@ -223,6 +232,14 @@ The Phase 3 demo halts after 85 clocks. The monitor shows native instruction dis
 
 `make play-phase4` opens the 640 × 480 indexed display and runs a native program that paints a band. Press a key in the window to change its colour and play a tone. Release the key to restore the colour and mute the tone. You can build the desktop separately with `make desktop` and launch `build/cons32-desktop [--once] [--debug] [--ram-mib N] [--disk FILE [--disk-out FILE]] [--symbols KERNEL.o] PROGRAM.c32n`. Mounted images save in place by default. Use `--disk-out FILE` for a separate destination or
 `--disk-volatile` for a disposable session. `make test-desktop` exercises the SDL presentation and audio paths using dummy host drivers.
+
+The desktop title and debugger status line show **HOST_MAX_CPU** in MHz. Every 60 complete running
+frames, the desktop reports the lowest observed ratio of guest clocks to host work time in a frame.
+Work includes input, simulation, graphics and audio queuing. The timer stops before the frame pacer
+sleeps. A reading of 32 MHz is roughly twice the capacity required by the fixed 16 MHz target on
+that workload. Later host stalls can still empty the audio queue. Pausing retains the last complete
+reading. A batch run with `--once --vblanks N` prints the estimate to standard error on exit, using the available
+frames when fewer than 60 complete.
 
 `make demo-phase4` runs the terminating peripheral demo in the monitor and writes `build/devices.ppm`, `build/devices.wav` and `build/devices.img`. The [MMIO specification](spec/devices/mmio-v8.md) covers the current device map, including eight sample channels, eight SID-style synth voices, 2 MiB of private sample RAM, and interrupt source 5 for sample end events.
 
@@ -276,6 +293,9 @@ fixture at the matching animation phase. It also checks the panel's border, fill
 
 See the [graphics registers and timing](spec/devices/mmio-v5.md), [graphics memory window](spec/bus/memory-v4.md)
 and [graphics design](docs/superpowers/specs/2026-11-26-graphics-design.md).
+
+LIBGFX also offers opt-in jobs for preparing a background tile upload or publishing a complete
+display bank on a chosen vertical blank. [Runnable graphics use cases](examples/graphics/README.md)
 
 ### Copper and Blitter showcase
 
@@ -792,6 +812,12 @@ EOF
 ```
 
 ## Disk images
+
+The disk exposes a single 512-byte sector buffer. A scheduled file call sleeps while its
+medium is busy. Disk IRQ 3 wakes the caller, and an aligned read copies the ready buffer
+with native `MOVEW`. The mounted image responds deterministically. An external backend can
+complete on any later guest edge. [Disk controller](spec/devices/mmio-v13.md) ·
+[Backend interface](spec/abi/c-odin-v21.md)
 
 The desktop checkpoints changes about once a second and again when it closes. Headless MCP
 checkpoints when a tool returns, and the monitor checkpoints at the end of a run. Each checkpoint

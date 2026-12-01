@@ -209,6 +209,13 @@ void Schedule(void)
     switch_task_context(prev->context, next->context);
 }
 
+/* A blocking device call may switch only at its own lock level and after IRQ setup. */
+bool sched_can_block_locked(void)
+{
+    return windows_ready && depth == 1 && !in_interrupt && !windowed && !scheduling &&
+           sched_running != idle_task;
+}
+
 /* Trap entry has already disabled interrupts. Check the previous scheduler state before the
  * handler acquires a lock. Recovery leaves the current task and its scheduling state in place. */
 bool sched_trap_recoverable(void)
@@ -301,6 +308,9 @@ __interrupt void sched_interrupt(void)
 #endif
     depth++;
     in_interrupt = true;
+    if ((pending & IRQ_DISK_READY) != 0 && (*CONS32_IRQ_ENABLE & IRQ_DISK_READY) != 0) {
+        disk_interrupt();
+    }
     if ((pending & IRQ_INPUT) != 0) {
         input_interrupt();
     }

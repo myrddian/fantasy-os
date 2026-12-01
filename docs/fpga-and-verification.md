@@ -129,11 +129,10 @@ The earlier short-window graphics estimate combined 80.47 MB/s scanout, 16 MB/s 
 Blitter, up to 32 MB/s from the CPU's bus and about 0.71 MB/s of legacy audio. Sequencer
 traffic consumes part of the shared 32 MB/s term. Descriptor fetches use the existing
 16-bit graphics path at one halfword per two edges, a 16 MB/s local rate that also needs
-its scheduled edges even if the average bandwidth fits. The disk controller's existing
-32-edge countdown is 2 µs at 16 MHz. A backing path that fetches 512 bytes entirely in that
-window needs 256 MB/s during the read, or a resident buffer with an equivalent availability
-bound. If disk shares graphics or main RAM service, include its bursts in the board budget.
-The sequencer reads the filled sector buffer through ordinary bus responses. [System disk service](../spec/devices/mmio-v12-system.md#sector-buffer-to-ram)
+its scheduled edges even if the average bandwidth fits. The asynchronous disk controller waits for its medium's response. Its
+sector buffer absorbs the medium transfer; the subsequent CPU or list copy still consumes actual
+bus grants. Include a shared backend's traffic in the board budget using its service policy.
+[Asynchronous disk](../spec/devices/mmio-v13.md) · [System disk service](../spec/devices/mmio-v12-system.md#sector-buffer-to-ram)
 
 Without competing traffic, the recorded normal-grant transfer segments take 640 edges for
 a 128-word disk sector, 200 for a 40-word text row and 768 for a 128-word glyph row. Each

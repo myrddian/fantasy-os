@@ -1,5 +1,7 @@
 #include "graphics_lend.h"
 
+#include "seq_internal.h"
+
 /* The scene lease (spec/abi/kernel-v6.md#the-scene-lease, ADR 0028 Amendment 1 A4). The
  * graphics owner lends the scene engine to one other task, so a game can run in a pane while the
  * owner keeps the screen: the lessee writes the scene registers, tile RAM, the maps, the sprite
@@ -21,11 +23,18 @@ static void scene_lease_end(void)
     lessor = NULL;
 }
 
-/* Whether the screen is changing hands: a borrow settles, a hold saves or a resume restores.
- * Each rewrites or copies the scene, so no lease starts meanwhile. */
-static bool screen_moving(void)
+/* A borrow, hold or resume can rewrite the scene. A started prepared job can still write it
+ * after this call returns, so the owner must finish or close that job before a handoff. */
+static bool lease_busy(void)
 {
-    return lend_settling() || hold_pending() != NULL || hold_restoring();
+    if (lessee != NULL || lend_settling() || hold_pending() != NULL || hold_restoring()) {
+        return true;
+    }
+#if __CONS32_PROFILE__
+    return seq_prepared_graphics_active();
+#else
+    return false;
+#endif
 }
 
 /* Whether id names a task that may hold a lease: a live one, not the idle task or HOLD. */
@@ -40,7 +49,7 @@ static Task *lease_task(int32_t id)
 
 /* Leases the scene engine to task. Returns 0, -1 unless the caller owns graphics, -4 for a free
  * or out-of-range id, the caller itself or the save task HOLD, or -6 while a lease is held or the
- * screen changes hands. */
+ * screen changes hands or a started prepared graphics job is still in flight. */
 int32_t SceneLease(int32_t task)
 {
     Task *current;
@@ -54,7 +63,7 @@ int32_t SceneLease(int32_t task)
         result = KERR_NOT_FOUND;
     } else if (to == NULL || to == current) {
         result = KERR_INVALID;
-    } else if (lessee != NULL || screen_moving()) {
+    } else if (lease_busy()) {
         result = KERR_BUSY;
     } else {
         lessee = to;

@@ -24,10 +24,11 @@ who_line_in_every_run_state_without_a_kernel :: proc(t: ^testing.T) {
 	refresh_lines(ui, &v)
 	testing.expectf(t, strings.has_suffix(ui.who_line, "  - fps"), "unmeasured rate: %q", ui.who_line)
 	set_fps(ui, 60)
+	ui.host_max_cpu_mhz = 24.5
 
 	refresh_lines(ui, &v)
 	expect_prefix(t, ui.who_line, "RUN  clock 0  PC 00000000")
-	expect_contains(t, ui.who_line, "60 fps")
+	expect_contains(t, ui.who_line, "60 fps  HOST_MAX_CPU 24.50 MHz")
 	testing.expect(t, !strings.contains(ui.who_line, "task"), "no kernel, no task")
 
 	debugview.pause(&v)

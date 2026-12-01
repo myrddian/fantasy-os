@@ -12,13 +12,15 @@ The flags work for relocatable ELF and native images. Both paths use the same ca
 Use the SSA path when comparing generated code or when its measured workload trade-offs are
 appropriate. It improves the four fixed-end workloads together and reduces memory traffic over
 the complete console script. Near-expiry lateness is 9/10 clocks on SSA and 12/13 on normal.
-The first 60M console edges spill 201 words on SSA and 192 on normal. The complete script
-spills 29,026 and 39,988 respectively.
+After integrating main at `5998179`, the first 60M console edges spill 187 words on SSA and
+185 on normal. The complete script spills 29,763 and 40,021 respectively.
 The normal and SSA images both exceed the 8,295-clock masked-span limit during loading.
+The whole-system SSA debug-frame REPL also reaches 9,766 clocks during a locked heap free
+and the following timer interrupt. See the [post-merge measurements](../research/ssa-optimisation-tactics.md#main-integration-rerun).
 The loader remains separate work. The post-tick FIFO admission cutoff is now 4,000 clocks.
 With the earlier 5,000-clock cutoff, the whole-kernel SSA debug-frame build admitted an F12
-switch late in a masked interval and took 8,588 clocks. The revised cutoff brought that phase to 7,175 clocks. It now takes 6,172
-clocks with the selected SSA changes. The pre-tick cutoff remains 2,500 clocks. See the
+switch late in a masked interval and took 8,588 clocks. The revised cutoff brought that phase to 7,175 clocks. It took 6,172
+clocks before the main integration and now takes 6,273. The pre-tick cutoff remains 2,500 clocks. See the
 [kernel interrupt-window rules](../../spec/abi/kernel-v6.md#interrupt-windows).
 
 ## Transformation and placement

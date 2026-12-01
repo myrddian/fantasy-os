@@ -8,7 +8,8 @@
 
   (defun em-reset-screen ()
     (setq *em-redraw* :all *em-size* (console-size) *em-painted* 0 *em-left* 0)
-    (setq *em-rows* (make-array (cdr *em-size*)))
+    (setq *em-rows* (make-array (cdr *em-size*))
+          *em-line-lengths* (make-array (cdr *em-size*)))
     (console-clear))
 
   (defun em-row (y text attr)
@@ -19,7 +20,7 @@
   (defun em-echo (text prompt)
     (let* ((y (1- (cdr *em-size*))) (w (car *em-size*))
            (left (if prompt (em-max 0 (- (1+ (length text)) w)) 0)))
-      (em-row y (em-slice text left (em-min (length text) (+ left w))) 7)
+      (em-row y (if (= (length text) 0) "" (em-slice text left (em-min (length text) (+ left w)))) 7)
       (when prompt (console-cursor (- (length text) left) y))))
 
   (defun em-tab-stop (col) (+ col (- 8 (mod col 8))))
@@ -68,6 +69,7 @@
         (let ((at top) (y 0))
           (loop
             (let ((end (em-eol at)))
+              (setf (aref *em-line-lengths* y) (- end at))
               (em-row y (em-line-view at end *em-left* w) 7)
               (incf y)
               (when (or (= end n) (= y h)) (return nil))
@@ -80,16 +82,37 @@
       (em-echo *em-message* nil)
       (when (> h 0) (console-cursor (- col *em-left*) row))))
 
+  (defun em-paint-line (width)
+    (em-row *em-screen-row* (em-line-view *em-screen-line* *em-screen-end* *em-left* width) 7)
+    (setq *em-redraw* nil))
+
+  ; A row's length is independent of edits to earlier rows. Start at the
+  ; last cursor row, so next/previous line each cross just one boundary.
+  (defun em-follow-point (p width)
+    (let ((row *em-screen-row*) (start *em-screen-line*) (end *em-screen-end*))
+      (setf (aref *em-line-lengths* row) (- end start))
+      (when *em-redraw* (em-paint-line width))
+      (loop
+        (cond ((< p start)
+               (when (= row 0) (return nil))
+               (setq row (1- row) end (1- start)
+                     start (- end (aref *em-line-lengths* row))))
+              ((> p end)
+               (when (>= (1+ row) *em-painted*) (return nil))
+               (setq row (1+ row) start (1+ end)
+                     end (+ start (aref *em-line-lengths* row))))
+              (t (setq *em-screen-row* row *em-screen-line* start *em-screen-end* end)
+                 (return t))))))
+
   (defun em-draw ()
     (let ((p (em-point)) (w (car *em-size*)) (h (- (cdr *em-size*) 2)))
       (if (and (> h 0) (not (eq *em-redraw* :all)) (eq *em-screen-buffer* *em-buf*)
-               (>= p *em-screen-line*) (<= p *em-screen-end*))
+               (or (and (>= p *em-screen-line*) (<= p *em-screen-end*))
+                   (em-follow-point p w)))
           (let ((col (em-column *em-screen-line* p)))
             (if (or (< col *em-left*) (>= col (+ *em-left* w))) (em-draw-full)
                 (progn
-                  (when *em-redraw*
-                    (em-row *em-screen-row* (em-line-view *em-screen-line* *em-screen-end* *em-left* w) 7)
-                    (setq *em-redraw* nil))
+                  (when *em-redraw* (em-paint-line w))
                   (em-mode-line h col)
                   (em-echo *em-message* nil)
                   (console-cursor (- col *em-left*) *em-screen-row*))))

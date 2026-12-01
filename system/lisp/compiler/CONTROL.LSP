@@ -184,10 +184,11 @@
          (head (%cc-reserve-block s))
          (step (%cc-expr s (list '1+ index-name) internal index head))
          (body (%cc-body s forms scope (%cc-slot s) step)))
-    (let* ((branch (%cc-branch s test body result))
-           (check (%cc-expr s (list '< index-name limit-name) internal test branch))
-           (entry (%cc-loop-write s symbol binding index check)))
-      (%cc-set-block s head (%cc-advance entry))
+    (let ((check (%cc-test s (list '< index-name limit-name) internal test body result)))
+      (%cc-set-block s head
+        (append (%cc-args)
+                (if (< binding 0) (%cc-constant s symbol) (%cc-lit binding))
+                (%cc-lit index) (%cc-bridge (if (< binding 0) 14 10)) (%cc-advance check)))
       (%cc-expr s (nth 1 spec) env limit
         (%cc-loop-binding s symbol slot 0 saved (%cc-value s 0 index head))))))
 

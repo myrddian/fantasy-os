@@ -42,13 +42,8 @@ PY
 case "$flavor" in
     factory)
         python3 "$demo/robo-maze/art.py" > "$scratch/factory-art.h"
-        set -- compiler/runtime/print.c
-        for source in "$demo"/robo-maze/*.c; do
-            case "${source##*/}" in
-                bass*.c) ;; # RMSCORE owns both the SID voices and tracker.
-                *) set -- "$@" "$source" ;;
-            esac
-        done
+        set -- compiler/runtime/print.c "$demo"/robo-maze/*.c "$demo"/robo-maze/audio/*.c
+        cp "$demo/robo-maze/lisp_device_config.h" "$scratch/lisp_device_config.h"
         ;;
     maze)
         set -- "$demo/maze-launch.c" "$demo/maze-3d-input.c" "$demo/maze-cute-play.c" \
@@ -85,7 +80,7 @@ for source in system/lisp/*.c; do
         *) set -- "$@" "$source" ;;
     esac
 done
-build/cons32cc --compile-all -c -I kernel/include -I system/lisp/device -I system/lisp \
-    -I "$demo" -I "$scratch" -o "$scratch/runtime.o" "$@" "$demo/demo-start.c" \
+build/cons32cc --compile-all -c -I kernel/include -I "$scratch" -I system/lisp/device -I system/lisp \
+    -I "$demo" -o "$scratch/runtime.o" "$@" "$demo/demo-start.c" \
     system/lisp/device/*.c system/lisp/device/*.HC
 build/cons32-ld --libc build/libc.o -o "$output" "$scratch/runtime.o" build/libgfx.o build/libsnd.o

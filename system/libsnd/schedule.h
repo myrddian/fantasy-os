@@ -4,6 +4,8 @@
 #include "internal.h"
 #include "mod.h"
 
+#define SND_WAIT_CHECKPOINT_EDGES 0x7fffffffu
+
 typedef struct SndTrackerClock {
     SndEdge origin;
     SndEdge whole;
@@ -41,8 +43,16 @@ bool snd_clip_due(SndEdge *out);
 Cons32DeviceStatus snd_clip_refresh(bool cutoff);
 Cons32DeviceStatus snd_clip_service(void);
 void snd_clip_reset(void);
+bool snd_sample_clip_due(SndEdge *out);
+Cons32DeviceStatus snd_sample_clip_refresh(bool cutoff);
+Cons32DeviceStatus snd_sample_clip_service(void);
+void snd_sample_clip_reset(void);
 #if __CONS32_PROFILE__
 bool snd_clip_wait_terminal(const SndEdge *deadline, const SndEdge *distance);
+uint32_t snd_synth_clip_seq_job(void);
+#if SND_SEQ_SAMPLE_CLIP
+bool snd_sample_clip_wait(const SndEdge *deadline, const SndEdge *now, Cons32DeviceStatus *status);
+#endif
 #endif
 
 #endif

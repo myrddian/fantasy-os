@@ -18,7 +18,6 @@ CPPFLAGS += -Ihardware/include -Ihardware/cpu -Ibuild
 ODIN_FLAGS = -collection:cons32=. -warnings-as-errors
 ODIN_STYLE = -strict-style -vet-tabs -disallow-do
 
-C_SOURCES = $(wildcard hardware/cpu/*.c hardware/memory/*.c hardware/devices/*.c)
 C_HEADERS = $(wildcard hardware/include/*.h hardware/cpu/*.h hardware/memory/*.h hardware/devices/*.h)
 # The CPU and its run loop are archived as one translation unit, build/cpu-unit.o, so the compiler
 # can inline the many small per-edge routines across files (docs/research/emulator-perf-2026-11-29.md).
@@ -26,7 +25,8 @@ C_HEADERS = $(wildcard hardware/include/*.h hardware/cpu/*.h hardware/memory/*.h
 # differing macros must not clash across hardware/cpu and hardware/memory.
 CPU_UNIT_SOURCES = $(sort $(wildcard hardware/cpu/*.c hardware/memory/*.c))
 C_UNIT_CHECKS = $(patsubst hardware/%.c,build/%.o,$(CPU_UNIT_SOURCES))
-C_OBJECTS = build/cpu-unit.o $(patsubst hardware/%.c,build/%.o,$(filter-out $(CPU_UNIT_SOURCES),$(C_SOURCES)))
+DEVICE_OBJECTS = $(patsubst hardware/%.c,build/%.o,$(wildcard hardware/devices/*.c))
+C_OBJECTS = build/cpu-unit.o $(DEVICE_OBJECTS)
 MICROCODE_SOURCES = $(wildcard microcode/*.odin)
 NATIVE_SOURCES = $(wildcard native/*.odin)
 HOSTFILE_SOURCES = $(wildcard simulator/hostfile/*.odin)
@@ -41,7 +41,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         compiler-selfcheck test-runtime test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing test-ld ld-selfcheck \
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
         test-vcon test-pixels test-scene-lease test-consoles-mcp test-tools test-tools-text test-project-workbench \
-        test-emacs test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
+        test-emacs test-emacs-editing bench-emacs test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
         test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-video test-gfx-demos \
         test-libsnd test-block-access test-block-lisp-ranges test-device-profile bench-libc-profile bench-native-profile \
         test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
@@ -80,8 +80,7 @@ build/cpu-unit.c: Makefile | build
 # -O3 after CFLAGS, for the CPU unit only: it is the emulator's hot path, worth about 7 %.
 CPU_UNIT_CFLAGS ?= -O3
 
-build/cpu-unit.o: build/cpu-unit.c $(CPU_UNIT_SOURCES) $(C_HEADERS)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(CPU_UNIT_CFLAGS) $(C17_FLAGS) -c $< -o $@
+include make/cpu-pgo.mk
 
 build/libcons32.a: $(C_OBJECTS) $(C_UNIT_CHECKS)
 	rm -f $@.tmp && $(AR) rcs $@.tmp $(C_OBJECTS) && mv $@.tmp $@
@@ -533,7 +532,9 @@ LIBGFX_NAMES = gfx_open gfx_close gfx_present gfx_reveal gfx_wait_frame gfx_clip
                gfx_copper_off_begin gfx_sin gfx_cos gfx_fixed_mul \
                gfx_matrix_mul gfx_sprite_box gfx_buffered_bands gfx_glyphs gfx_glyph_cells \
                gfx_glyph_load gfx_glyph_cell gfx_blit_mode gfx_expand gfx_queue_begin gfx_queue_add \
-               gfx_queue_submit gfx_region_set
+               gfx_queue_submit gfx_region_set gfx_tile_upload_prepare gfx_display_capture \
+               gfx_display_prepare gfx_prepared_start gfx_prepared_status gfx_prepared_wait \
+               gfx_prepared_close
 
 build/libgfx-objs/%.o: system/libgfx/%.c $(wildcard system/libgfx/*.h) $(KERNEL_HEADERS) \
                       $(wildcard system/include/*.h) $(COMPILER_RUNTIME) build/cons32cc
@@ -541,7 +542,7 @@ build/libgfx-objs/%.o: system/libgfx/%.c $(wildcard system/libgfx/*.h) $(KERNEL_
 	build/cons32cc --isa=6 -I kernel/include -I system/include -o $@ $<
 
 build/libgfx-objs/fixed.o: system/lisp/fixed_sine.h
-build/libgfx-objs/queue_seq.o: kernel/seq_abi.h
+build/libgfx-objs/queue_seq.o build/libgfx-objs/prepared.o: kernel/seq_abi.h
 
 build/libgfx.o: $(LIBGFX_OBJECTS) build/cons32-ld
 	build/cons32-ld --library $(addprefix --export ,$(LIBGFX_NAMES)) -o $@ $(LIBGFX_OBJECTS)
@@ -565,6 +566,19 @@ build/gfx-glyphs.o: $(GLYPHS_TEST_SOURCES) tests/integration/graphics/glyphs.h \
 build/gfx-glyphs: build/gfx-glyphs.o build/libgfx.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ build/gfx-glyphs.o build/libgfx.o
 
+build/gfx-prepared.o: examples/graphics/guest/prepared.c $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
+	build/cons32cc --isa=6 -I kernel/include -o $@ $<
+
+build/gfx-prepared: build/gfx-prepared.o build/libgfx.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/gfx-prepared.o build/libgfx.o
+
+build/gfx-prepared-lease.o: tests/integration/graphics/prepared_lease.c kernel/seq_abi.h \
+                            $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
+	build/cons32cc --isa=6 -I kernel/include -o $@ $<
+
+build/gfx-prepared-lease: build/gfx-prepared-lease.o build/libgfx.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/gfx-prepared-lease.o build/libgfx.o
+
 PANE_TEST_SOURCES = tests/integration/graphics/pane.c tests/integration/graphics/pane_clipped.c
 
 build/gfx-pane.o: $(PANE_TEST_SOURCES) tests/integration/graphics/pane.h $(KERNEL_HEADERS) \
@@ -575,7 +589,7 @@ build/gfx-pane: build/gfx-pane.o build/libgfx.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ build/gfx-pane.o build/libgfx.o
 
 test-libgfx: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img build/libgfx-probe \
-             build/gfx-glyphs build/gfx-pane
+             build/gfx-glyphs build/gfx-pane build/gfx-prepared build/gfx-prepared-lease
 	sh tests/integration/kernel/libgfx.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
 	    build/system.img build/libgfx.o build/libgfx-probe
 	sh tests/integration/kernel/libgfx_glyphs.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
@@ -584,6 +598,8 @@ test-libgfx: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.i
 	    build/system.img build/gfx-pane
 	sh tests/integration/kernel/gfx_seq.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
 	    build/cons32-ld build/cons32-disk build/system.img build/libc.o build/libgfx.o
+	sh tests/integration/kernel/libgfx-prepared.sh build/cons32-mcp build/kernel.c32n \
+	    build/cons32-disk build/system.img build/libgfx.o build/gfx-prepared build/gfx-prepared-lease
 
 build/libgfx-view.o: tests/integration/kernel/libgfx-view.HC $(KERNEL_HEADERS) \
                     $(COMPILER_RUNTIME) build/cons32cc
@@ -611,6 +627,7 @@ LIBSND_EXPORTS = snd_init snd_shutdown snd_set_master snd_set_filter \
                  snd_mod_stop snd_mod_unload snd_mod_jump snd_mod_position snd_time snd_next_deadline snd_wait \
                  snd_update snd_effect_sample snd_effect_sample_at snd_effect_synth snd_effect_synth_at \
                  snd_effect_cancel snd_sample_wait snd_synth_clip_at snd_synth_clip_cancel \
+                 snd_sample_clip_at snd_sample_clip_cancel snd_sample_clip_ended \
                  snd_clip_arpeggio snd_clip_vibrato snd_clip_portamento snd_clip_pulse_sweep \
                  snd_clip_tremolo snd_clip_tone_noise
 
@@ -654,6 +671,23 @@ $(LIBSND_MOD_CPU_DIR)/%.o: $(LIBSND_MOD_CPU_DIR)/sources.stamp $(COMPILER_RUNTIM
 
 build/libsnd-mod-cpu.o: $(LIBSND_MOD_CPU_OBJECTS) build/cons32-ld
 	build/cons32-ld --library $(addprefix --export ,$(LIBSND_EXPORTS)) -o $@ $(LIBSND_MOD_CPU_OBJECTS)
+
+# Matched CPU control for sample clips, with other sound policies left enabled.
+LIBSND_SAMPLE_CPU_DIR = build/libsnd-sample-cpu
+LIBSND_SAMPLE_CPU_OBJECTS = $(patsubst system/libsnd/%.c,$(LIBSND_SAMPLE_CPU_DIR)/%.o,$(LIBSND_SOURCES))
+
+$(LIBSND_SAMPLE_CPU_DIR)/sources.stamp: $(LIBSND_SOURCES) $(LIBSND_HEADERS)
+	mkdir -p $(@D)
+	cp system/libsnd/*.c system/libsnd/*.h $(@D)/
+	sed 's/^#define SND_SEQ_SAMPLE_CLIP 1$$/#define SND_SEQ_SAMPLE_CLIP 0/' \
+	    system/libsnd/seq_policy.h > $(@D)/seq_policy.h
+	touch $@
+
+$(LIBSND_SAMPLE_CPU_DIR)/%.o: $(LIBSND_SAMPLE_CPU_DIR)/sources.stamp $(COMPILER_RUNTIME) $(KERNEL_HEADERS) build/cons32cc
+	build/cons32cc -I kernel/include -o $@ $(@D)/$*.c
+
+build/libsnd-sample-cpu.o: $(LIBSND_SAMPLE_CPU_OBJECTS) build/cons32-ld
+	build/cons32-ld --library $(addprefix --export ,$(LIBSND_EXPORTS)) -o $@ $(LIBSND_SAMPLE_CPU_OBJECTS)
 
 # ld-symbols prints an object's symbol table for tests/ld; it is test tooling.
 build/ld-symbols: tests/ld/symbols.c | build
@@ -883,7 +917,7 @@ LISP_ROBO = $(LISP_EXAMPLES)/robo-soccer
 ROBO_MAZE = $(LISP_EXAMPLES)/robo-maze
 RM_FLOOR_SCORES = $(addprefix $(LISP_DEMO_BUILD)/,RMCLOCK.MOD RMGLASS.MOD RMARC.MOD)
 RM_SCORES = $(RM_FLOOR_SCORES) $(LISP_DEMO_BUILD)/RMTITLE.MOD
-LISP_DEMO_OBJECTS = build/programs/RMSCORE build/programs/ROBOMAZE build/programs/MAZE build/programs/ROBOLISP
+LISP_DEMO_OBJECTS = build/programs/ROBOMAZE build/programs/MAZE build/programs/ROBOLISP
 LISP_DEMO_MODULES = $(addprefix $(LISP_DEMO_BUILD)/,MAZE.C32M VIEWS.C32M ROBO.C32M AV.C32M FACTORY.C32M EVOLVE.C32M)
 LISP_DEMO_SOURCE = $(addprefix $(LISP_DEMO_BUILD)/,MAZE.LSP VIEWS.LSP ROBO.LSP AV.LSP FACTORY.LSP EVOLVE.LSP)
 LISP_DEMO_COMMON = $(LISP_SOURCES) $(LISP_HEADERS) $(LISP_DEVICE_SOURCES) $(LISP_DEVICE_HEADERS) \
@@ -1136,19 +1170,9 @@ $(LISP_DEMO_BUILD)/EVOLVE.LSP: $(ROBO_MAZE)/evolve.lsp | $(LISP_DEMO_BUILD)
 $(LISP_DEMO_BUILD)/FACTORY.LSP: $(ROBO_MAZE)/game.lsp | $(LISP_DEMO_BUILD)
 	cp $< $@
 
-RM_PLAYER_SOURCES = $(wildcard $(ROBO_MAZE)/audio/*.c $(ROBO_MAZE)/bass*.c)
-
-build/system-objs/RMSCORE.o: $(RM_PLAYER_SOURCES) $(wildcard $(ROBO_MAZE)/audio/*.h $(ROBO_MAZE)/bass*.h) \
-                            $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
-	mkdir -p $(@D)
-	build/cons32cc --compile-all --isa=6 -c -I kernel/include -I $(ROBO_MAZE) -o $@ $(RM_PLAYER_SOURCES)
-
-build/programs/RMSCORE: build/system-objs/RMSCORE.o build/libsnd.o build/libc.o build/cons32-ld
-	mkdir -p $(@D)
-	build/cons32-ld --libc build/libc.o -o $@ $< build/libsnd.o
-
 build/programs/ROBOMAZE: $(LISP_DEMO_COMMON) $(wildcard $(ROBO_MAZE)/*.c $(ROBO_MAZE)/*.h) \
-                       $(ROBO_MAZE)/audio/score.h $(ROBO_MAZE)/art.py $(LISP_EXAMPLES)/maze-cute-assets.py compiler/runtime/print.c
+                       $(wildcard $(ROBO_MAZE)/audio/*.c $(ROBO_MAZE)/audio/*.h) $(ROBO_MAZE)/art.py \
+                       $(LISP_EXAMPLES)/maze-cute-assets.py compiler/runtime/print.c
 	mkdir -p $(@D)
 	sh $(LISP_EXAMPLES)/build-demo-runtime.sh factory $@.tmp && mv $@.tmp $@
 
@@ -1271,13 +1295,20 @@ build/lisp-packed-module.c32n: tests/lisp/packed_module.c $(LISP_PACKED_MODULE_S
 test-lisp-packed-module: build/lisp-packed-module.c32n build/cons32-monitor
 	build/cons32-monitor --native $< --max-clocks 2000000 | grep -q ' TOS=0000002A$$'
 
-test-lisp-media: build/cons32-mcp build/kernel.c32n build/system.img
-	sh tests/integration/lisp_media.sh build/cons32-mcp build/kernel.c32n \
-	    build/cons32-disk build/system.img
+build/lisp-media-sample-fault.o: tests/integration/lisp/media-sample-fault.c \
+                                 $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
+	build/cons32cc --isa=6 -I kernel/include -o $@ $<
 
-test-lisp-media-native: build/cons32-mcp build/kernel.c32n build/system.img
+build/lisp-media-sample-fault: build/lisp-media-sample-fault.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ $<
+
+test-lisp-media: build/cons32-mcp build/kernel.c32n build/system.img build/lisp-media-sample-fault
 	sh tests/integration/lisp_media.sh build/cons32-mcp build/kernel.c32n \
-	    build/cons32-disk build/system.img native
+	    build/cons32-disk build/system.img seed sequencer build/lisp-media-sample-fault
+
+test-lisp-media-native: build/cons32-mcp build/kernel.c32n build/system.img build/lisp-media-sample-fault
+	sh tests/integration/lisp_media.sh build/cons32-mcp build/kernel.c32n \
+	    build/cons32-disk build/system.img native sequencer build/lisp-media-sample-fault
 
 test-lisp-av: test-device-profile build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/lisp_av.sh build/cons32-mcp build/kernel.c32n \
@@ -1423,6 +1454,21 @@ test-tools-fsck: build/cons32-mcp build/kernel.c32n build/cons32-disk build/syst
 test-emacs: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/kernel/emacs.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 
+build/cons32-emacsbench: $(MACHINE_SOURCES) tools/emacsbench/main.odin build/libcons32.a
+	$(ODIN) build tools/emacsbench $(ODIN_FLAGS) $(ODIN_STYLE) -vet -o:speed -out:$@
+
+build/bench-emacs.img: build/system.img build/cons32-disk Makefile
+	cp $< $@.tmp
+	awk 'BEGIN { for (i = 0; i < 160; ++i) printf "Line %03d  abcdefghijklmnopqrstuvwxyz 0123456789.\n", i }' > $@.txt
+	build/cons32-disk $@.tmp put $@.txt /WORK/LARGE
+	mv $@.tmp $@
+
+bench-emacs: build/cons32-emacsbench build/kernel.c32n build/bench-emacs.img
+	build/cons32-emacsbench build/kernel.c32n build/bench-emacs.img
+
+test-emacs-editing: build/cons32-mcp build/kernel.c32n build/system.img
+	python3 -B tests/integration/emacs_editing.py build/cons32-mcp build/kernel.c32n build/system.img
+
 test-tools-vi: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 	sh tests/integration/kernel/tools_vi.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img
 
@@ -1473,6 +1519,8 @@ test-libsnd: $(KERNEL_DEPS) build/libc.o build/libsnd.o build/snd-clock-fixture
 	sh tests/integration/kernel/snd_seq.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
 		build/cons32-ld build/cons32-disk build/system.img build/libc.o build/libsnd.o
 	sh tests/integration/kernel/snd_clip.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
+		build/cons32-ld build/cons32-disk build/system.img build/libc.o build/libsnd.o
+	sh tests/integration/kernel/snd_sample_clip.sh build/cons32-mcp build/kernel.c32n build/cons32cc \
 		build/cons32-ld build/cons32-disk build/system.img build/libc.o build/libsnd.o
 
 # The debug view's tests run the fixtures in tests/debugview and boot the kernel from the system disk.
@@ -1633,7 +1681,7 @@ test: check test-core test-mcp test-workspace test-guest-run test-developer-work
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing \
       test-kernel-tools test-kernel-make test-vcon test-pixels test-lend test-console-switch test-scene-lease test-consoles-mcp \
       test-tools test-tools-text \
-      test-project-workbench test-emacs test-tools-more test-tools-vi \
+      test-project-workbench test-emacs test-emacs-editing test-tools-more test-tools-vi \
       test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \
       test-libgfx test-libsnd \
       test-sound-software test-debugview test-debugui test-robo-soccer test-robo-maze test-emulator-performance \
@@ -1690,3 +1738,11 @@ test-all: test test-slow test-desktop $(LISP_DESKTOP_TEST) test-lisp-av test-lis
 
 clean:
 	rm -rf build
+
+.PHONY: test-disk-irq
+test: test-disk-irq
+test-disk-irq: build/cons32-disk-irq-test build/kernel.c32n build/system.img
+	build/cons32-disk-irq-test build/kernel.c32n build/system.img
+
+build/cons32-disk-irq-test: $(MACHINE_SOURCES) tests/integration/disk_irq/main.odin build/libcons32.a
+	$(ODIN) build tests/integration/disk_irq $(ODIN_FLAGS) $(ODIN_STYLE) -vet -o:speed -out:$@

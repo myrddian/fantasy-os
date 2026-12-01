@@ -78,7 +78,7 @@ typedef struct Geometry {
     uint32_t data_clusters;
 } Geometry;
 
-/* disk.c: one sector command each, polled to completion with interrupts held off, and the
+/* disk.c: one sector command each, with a disk IRQ wait for scheduled file calls, and the
  * medium's size from its SECTORS register. */
 int32_t disk_read(uint32_t lba, Sector *sector);
 #if __CONS32_PROFILE__

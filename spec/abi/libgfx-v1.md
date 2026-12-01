@@ -286,9 +286,9 @@ claim while the queue runs and closes the private channel when the library next 
 before reusing the descriptors, or on close. Older kernels, vblank starts and queues using other
 surfaces take the direct path. If the guarded kick cannot start, LIBGFX checks that STOP left
 the kick unissued before making a direct attempt. A possibly accepted kick is never repeated.
-`gfx_present` requests the hardware raster flip directly and waits for its existing fence. The atomic
-display bank can be exercised through the developer sequencer fixture. Its publication differs
-from the immediate working setters, so normal LIBGFX leaves those setters on their existing path.
+`gfx_present` requests the hardware raster flip directly and waits for its existing fence.
+The [prepared display API](#prepared-graphics-jobs) publishes a complete display bank on a
+chosen blank. The ordinary display setters write working state directly.
 
 **Regions.** `Cons32GfxRegion` is an aligned record of eight words, `x`, `y`, `w`, `h`,
 `source_x`, `source_y`, `scroll_x` and `scroll_y`, each 0–65,535. The call writes ORIGIN, SIZE,
@@ -300,6 +300,64 @@ while an operation is admitted. `gfx_open` and `gfx_close` reset the table: regi
 **Display-list helpers.** `cons32_copper_blitter.h` names the display Copper targets
 `CONS32_COPPER_GLYPH_CONTROL`, `_GLYPH_FONT`, `_GLYPH_ORIGIN` and `CONS32_COPPER_REGION(i, j)`,
 which `gfx_copper_move` accepts in the display domain under their v11 value rules.
+
+## Prepared graphics jobs
+
+These optional calls require a full hardware graphics session and discover the prepared-job
+shims from [kernel v7](kernel-v7.md). If either the machine or kernel lacks support,
+the preparation and capture calls return `CONS32_DEVICE_FAULT_UNAVAILABLE`. A session
+can own one prepared job at a time. Preparation copies the input into a kernel-owned
+allocation and reserves a sequencer channel. The caller can immediately change or free
+the input. Only `gfx_prepared_start(job)` starts device work. A successful start is
+one-shot. The display capture and both start paths require current scene ownership.
+`SceneLease` returns busy while a started job can still write to the scene. Wait for
+the job to finish or close it and retry once it has drained. An unstarted reservation
+can be kept across a lease and started once scene authority returns. A full graphics
+handoff can revoke a started job under the ordinary kernel rules. Close the local
+handle to release the library slot after a revocation.
+
+`gfx_tile_upload_prepare(first, bytes, length, out)` prepares an upload to the same
+tile RAM as `gfx_tile_upload`. The source must be word-aligned and the length must be a
+positive multiple of 32 bytes, with the range inside the 8,192 tiles. Start requires
+a stable route and an idle renderer and Blitter. A busy start leaves the job staged
+so the owner can retry. After launch, ordinary tile writes and scene submission
+report busy until the owner closes the job. The owner can prepare other scene settings
+while the transfer runs. Hardware can still refuse a transfer if a
+live lock conflicts. The terminal status reports how many words were written before
+the refusal. Wait for the lock to clear and restart with a fresh prepared job for the
+complete idempotent range or the remaining whole tiles, including any partial tile.
+Submit a scene using the new tiles after the copy completes and the job is closed.
+
+`gfx_display_capture(bank)` reads the current working settings into a 1,312-byte
+`Cons32GfxDisplayBank`. The first eight words are the presentation control, origin,
+clip origin, clip size and key, followed by glyph control, font and origin. Each of
+the next sixteen region rows is the packed origin, size, source and scroll. The last
+256 words are the scene palette, each a 24-bit RGB value. The fields use the ordinary
+[device encodings](../devices/mmio-v12.md#vertical-blank-publication).
+
+`gfx_display_prepare(bank, target_frame, out)` makes a copy of this entire bank for
+the blank where `CONS32_VIDEO_FRAME` becomes `target_frame`. Use a frame in the
+forward 32-bit half-range. Start with a stable route and a future target. A target
+already reached at start returns `CONS32_DEVICE_REFUSED` and leaves the job staged.
+After launch, the existing composition, glyph configuration, region and scene
+palette setters report busy until close. Once the hardware has staged and armed
+the bank by the edge before the target blank, it publishes all the settings together
+at that blank. A missed arm, failed stage or cancellation before publication contributes
+zero staged values. The display Copper can still apply its scanline changes. Publish
+uses normal bus grants, so allow lead according to the workload and check the result.
+
+`gfx_prepared_status(job, out)` returns OK with a snapshot. `gfx_prepared_wait(job,
+timeout_ms, out)` returns OK with a terminal snapshot or PENDING with a nonterminal
+snapshot. Wait on a staged job returns PENDING immediately. Timeout accepts zero
+for a poll, 1 through `0x7fffffff` milliseconds, or `0xffffffff` for an indefinite
+wait. The record holds state, committed COPY words, hardware error, error address
+and a 0/1 publication flag. State ranges from `CONS32_GFX_PREPARED_STAGED` through
+running, armed, done, cancelled and error. Check DONE for a completed copy and both
+DONE and `published` for a completed display publication. The publication flag can
+be set before the final END completes. `gfx_prepared_close(job)` cancels outstanding
+work and revokes the handle. It preserves completed writes and publications.
+`gfx_close` and task exit cancel outstanding jobs and release their resources.
+[Runnable use cases](../../examples/graphics/README.md)
 
 ## Progress and damage
 

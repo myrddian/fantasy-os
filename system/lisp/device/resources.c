@@ -10,6 +10,7 @@ bool lisp_device_handle_type(char type, DeviceResource *kind)
     case 'c': *kind = DEVICE_CHANNEL; return true;
     case 'v': *kind = DEVICE_VOICE; return true;
     case 'e': *kind = DEVICE_EFFECT; return true;
+    case 'k': *kind = DEVICE_SAMPLE_CLIP; return true;
     }
     return false;
 }

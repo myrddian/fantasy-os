@@ -58,6 +58,17 @@ void *arena_alloc(Arena *a, size_t size)
     return result;
 }
 
+size_t arena_used(const Arena *a)
+{
+    const ArenaChunk *chunk;
+    size_t bytes = 0;
+
+    for (chunk = a->head; chunk != NULL; chunk = chunk->next) {
+        bytes += chunk->used;
+    }
+    return bytes;
+}
+
 void arena_free(Arena *a)
 {
     while (a->head != NULL) {

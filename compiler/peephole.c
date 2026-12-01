@@ -159,8 +159,9 @@ static int self_store(const Insn *t, int free)
     return depth >= 0 && peep_is_imm(&t[-1], OP_PUT, (uint32_t)depth + 1u);
 }
 
-/* Rewrites the tail of out[0..*n) once. Returns 1 when a rule applied. */
-static int rewrite_tail(Insn *out, int *n)
+/* Rewrites the tail of out[0..*n) once, joining symbol addends with addends. Returns 1 when a
+ * rule applied. */
+static int rewrite_tail(Insn *out, int *n, int addends)
 {
     Insn *t = out + *n;
     int free = unpinned_tail(out, *n);
@@ -194,7 +195,7 @@ static int rewrite_tail(Insn *out, int *n)
         *n -= 4;
         return 1;
     }
-    if (peep_fold(t, n, free) || peep_branch(t, n, free) || peep_store(t, n, free)) {
+    if (peep_fold(t, n, free) || peep_branch(t, n, free) || peep_store(t, n, free, addends)) {
         return 1;
     }
     return share_index_address(out, n);
@@ -224,7 +225,7 @@ static int ends_flow(Op op)
     return op == OP_JMP || op == OP_JMPI || op == OP_RET || op == OP_IRET || op == OP_HALT;
 }
 
-void peephole(Image *im, int *positions)
+static void rewrite(Image *im, int *positions, int addends)
 {
     int n = 0;
     int dead = 0;
@@ -248,7 +249,7 @@ void peephole(Image *im, int *positions)
             }
         }
         im->code[n++] = in;
-        while (rewrite_tail(im->code, &n)) {
+        while (rewrite_tail(im->code, &n, addends)) {
         }
         dead = n > 0 && ends_flow(im->code[n - 1].op) && !im->code[n - 1].fixed;
     }
@@ -256,4 +257,14 @@ void peephole(Image *im, int *positions)
         positions[im->count] = n;
     }
     im->count = n;
+}
+
+void peephole(Image *im, int *positions)
+{
+    rewrite(im, positions, 1);
+}
+
+void peephole_lift(Image *im)
+{
+    rewrite(im, NULL, 0);
 }

@@ -21,11 +21,11 @@
 
 #define ROW_WORDS (CONS32_TEXT_COLUMNS * VCON_CELL_BYTES / 4)
 
-int32_t vcon_repaint_row = CONS32_TEXT_ROWS;
-int32_t vcon_view_top;
-static VConsole *shown;  /* NULL only before the first vcon_show */
-static bool view_bottom; /* shown by a console key, so its bottom rows are on the screen */
-static int32_t unshown_id; /* a console a key's show stopped showing, whose entry waits, or 0 */
+__shared int32_t vcon_repaint_row = CONS32_TEXT_ROWS;
+__shared int32_t vcon_view_top;
+static VConsole *__shared shown;  /* NULL only before the first vcon_show */
+static __shared bool view_bottom; /* shown by a console key, so its bottom rows are on the screen */
+static __shared int32_t unshown_id; /* a console a key's show stopped showing, whose entry waits */
 
 static uint32_t *screen_row(int32_t y)
 {

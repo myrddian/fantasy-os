@@ -10,6 +10,8 @@ import "cons32:simulator/machine"
 IMAGE :: #load("../../build/kernel-timing-test.c32n", []byte)
 // The same kernel with timer_arm entered from the other fetch slot (tests/kernel/timing_upper).
 UPPER_IMAGE :: #load("../../build/kernel-timing-upper-test.c32n", []byte)
+FRAMED_IMAGE :: #load("../../build/kernel-timing-framed-test.c32n", []byte)
+FRAMED_UPPER_IMAGE :: #load("../../build/kernel-timing-framed-upper-test.c32n", []byte)
 TIMER1_PERIOD :: 0xf0052010
 IRQ_ACK :: 0xf005a008
 SOUND_STATUS :: 0xf005b00c
@@ -166,7 +168,7 @@ verify_edges :: proc(t: ^testing.T, system: ^machine.Machine) -> (far_edges: u64
 	          near.commit - (near.request_sample + 460),
 	          word(system, 8) - word(system, 6), word(system, 8) - word(system, 7))
 	far_edges = first.commit - first.sample
-	testing.expect(t, far_edges == FAR_EDGES_EVEN || far_edges == FAR_EDGES_EVEN + 1)
+	testing.expect(t, far_edges == FAR_EDGES_MIN || far_edges == FAR_EDGES_MIN + 1)
 	for arm in trace.arms[:trace.count] {
 		if arm.period > 1 {
 			testing.expect_value(t, arm.commit - arm.sample, far_edges)
@@ -186,16 +188,20 @@ verify_edges :: proc(t: ^testing.T, system: ^machine.Machine) -> (far_edges: u64
 	return
 }
 
-// Timer 1's far store is accepted 20 edges after the sample when timer_arm starts in the even
-// fetch slot (address bit 1 clear) and 21 in the odd one; the near store 22 in both. The two
-// kernels put timer_arm in different slots, so each count is seen (remeasured for ADR 0034).
-FAR_EDGES_EVEN :: 20
+// The two fetch slots take 20 and 21 edges on the far path. A physical frame reverses
+// which entry slot gives each count. Both prologues take 22 edges on the near path.
+FAR_EDGES_MIN :: 20
 NEAR_EDGES :: 22
 
 @(test)
 kernel_alarms_wrap_waits_and_replay :: proc(t: ^testing.T) {
-	ordinary := alarms_wrap_waits_and_replay(t, IMAGE)
-	padded := alarms_wrap_waits_and_replay(t, UPPER_IMAGE)
+	verify_timer_slots(t, IMAGE, UPPER_IMAGE)
+	verify_timer_slots(t, FRAMED_IMAGE, FRAMED_UPPER_IMAGE)
+}
+
+verify_timer_slots :: proc(t: ^testing.T, image, upper_image: []byte) {
+	ordinary := alarms_wrap_waits_and_replay(t, image)
+	padded := alarms_wrap_waits_and_replay(t, upper_image)
 	testing.expect(t, ordinary != padded, "the two kernels put timer_arm in different fetch slots")
 }
 

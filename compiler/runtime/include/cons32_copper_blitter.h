@@ -4,16 +4,16 @@
 #include <stdint.h>
 
 /* Copper lists and page publication (peripherals v5). */
-#define CONS32_SCENE_COPPER ((volatile uint32_t *)0xF005C094)
-#define CONS32_SCENE_COPPER_STATUS ((const volatile uint32_t *)0xF005C098)
-#define CONS32_DISPLAY_COPPER ((volatile uint32_t *)0xF005C09C)
-#define CONS32_DISPLAY_COPPER_STATUS ((const volatile uint32_t *)0xF005C0A0)
-#define CONS32_RASTER_BUFFER_CONTROL ((volatile uint32_t *)0xF005C0A4)
-#define CONS32_RASTER_BUFFER_STATUS ((const volatile uint32_t *)0xF005C0A8)
-#define CONS32_RASTER_FLIP ((volatile uint32_t *)0xF005C0AC)
-#define CONS32_GRAPHICS_RELEASE ((volatile uint32_t *)0xF005C0B0)
-#define CONS32_RASTER_FLIPS_640 ((const volatile uint32_t *)0xF005C0B4)
-#define CONS32_RASTER_FLIPS_1024 ((const volatile uint32_t *)0xF005C0B8)
+#define CONS32_SCENE_COPPER ((__device uint32_t *)0xF005C094)
+#define CONS32_SCENE_COPPER_STATUS ((const __device uint32_t *)0xF005C098)
+#define CONS32_DISPLAY_COPPER ((__device uint32_t *)0xF005C09C)
+#define CONS32_DISPLAY_COPPER_STATUS ((const __device uint32_t *)0xF005C0A0)
+#define CONS32_RASTER_BUFFER_CONTROL ((__device uint32_t *)0xF005C0A4)
+#define CONS32_RASTER_BUFFER_STATUS ((const __device uint32_t *)0xF005C0A8)
+#define CONS32_RASTER_FLIP ((__device uint32_t *)0xF005C0AC)
+#define CONS32_GRAPHICS_RELEASE ((__device uint32_t *)0xF005C0B0)
+#define CONS32_RASTER_FLIPS_640 ((const __device uint32_t *)0xF005C0B4)
+#define CONS32_RASTER_FLIPS_1024 ((const __device uint32_t *)0xF005C0B8)
 
 #define CONS32_BUFFER_640 1u
 #define CONS32_BUFFER_1024 2u
@@ -49,18 +49,18 @@
 #define CONS32_COPPER_SCENE_RGB(index) (0x200u + (uint32_t)(index))
 
 /* Graphics-memory transfers (peripherals v5). */
-#define CONS32_BLIT_STATUS ((const volatile uint32_t *)0xF005C0C0)
-#define CONS32_BLIT_START ((volatile uint32_t *)0xF005C0C4)
-#define CONS32_BLIT_EDGES ((const volatile uint32_t *)0xF005C0C8)
-#define CONS32_BLIT_REMAINING ((const volatile uint32_t *)0xF005C0CC)
-#define CONS32_BLIT_SRC ((volatile uint32_t *)0xF005C0D0)
-#define CONS32_BLIT_DST ((volatile uint32_t *)0xF005C0D4)
-#define CONS32_BLIT_SRC_XY ((volatile uint32_t *)0xF005C0D8)
-#define CONS32_BLIT_DST_XY ((volatile uint32_t *)0xF005C0DC)
-#define CONS32_BLIT_SRC_STRIDE ((volatile uint32_t *)0xF005C0E0)
-#define CONS32_BLIT_DST_STRIDE ((volatile uint32_t *)0xF005C0E4)
-#define CONS32_BLIT_SIZE ((volatile uint32_t *)0xF005C0E8)
-#define CONS32_BLIT_COLOR ((volatile uint32_t *)0xF005C0EC)
+#define CONS32_BLIT_STATUS ((const __device uint32_t *)0xF005C0C0)
+#define CONS32_BLIT_START ((__device uint32_t *)0xF005C0C4)
+#define CONS32_BLIT_EDGES ((const __device uint32_t *)0xF005C0C8)
+#define CONS32_BLIT_REMAINING ((const __device uint32_t *)0xF005C0CC)
+#define CONS32_BLIT_SRC ((__device uint32_t *)0xF005C0D0)
+#define CONS32_BLIT_DST ((__device uint32_t *)0xF005C0D4)
+#define CONS32_BLIT_SRC_XY ((__device uint32_t *)0xF005C0D8)
+#define CONS32_BLIT_DST_XY ((__device uint32_t *)0xF005C0DC)
+#define CONS32_BLIT_SRC_STRIDE ((__device uint32_t *)0xF005C0E0)
+#define CONS32_BLIT_DST_STRIDE ((__device uint32_t *)0xF005C0E4)
+#define CONS32_BLIT_SIZE ((__device uint32_t *)0xF005C0E8)
+#define CONS32_BLIT_COLOR ((__device uint32_t *)0xF005C0EC)
 #define CONS32_BLIT_SCRATCH ((volatile uint8_t *)0xF0260000)
 
 #define CONS32_BLIT_BUSY 1u
@@ -72,13 +72,13 @@
 #define CONS32_BLIT_LINE 5u
 
 /* Blitter v2 and the raster regions (peripherals v11). */
-#define CONS32_BLIT_MODE ((volatile uint32_t *)0xF005C100)
-#define CONS32_BLIT_END_XY ((volatile uint32_t *)0xF005C104)
-#define CONS32_BLIT_QUEUE ((volatile uint32_t *)0xF005C108)
-#define CONS32_BLIT_QUEUE_CONTROL ((volatile uint32_t *)0xF005C10C)
-#define CONS32_BLIT_QUEUE_STATUS ((const volatile uint32_t *)0xF005C110)
+#define CONS32_BLIT_MODE ((__device uint32_t *)0xF005C100)
+#define CONS32_BLIT_END_XY ((__device uint32_t *)0xF005C104)
+#define CONS32_BLIT_QUEUE ((__device uint32_t *)0xF005C108)
+#define CONS32_BLIT_QUEUE_CONTROL ((__device uint32_t *)0xF005C10C)
+#define CONS32_BLIT_QUEUE_STATUS ((const __device uint32_t *)0xF005C110)
 #define CONS32_REGION(i, j)                                                                        \
-    ((volatile uint32_t *)(0xF005C200u + 16u * (uint32_t)(i) + 4u * (uint32_t)(j)))
+    ((__device uint32_t *)(0xF005C200u + 16u * (uint32_t)(i) + 4u * (uint32_t)(j)))
 
 #define CONS32_BLIT_TRANSPARENT 0x10000u
 #define CONS32_BLIT_BACKGROUND(index) ((uint32_t)(index) << 8)

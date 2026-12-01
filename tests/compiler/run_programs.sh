@@ -1,5 +1,28 @@
 # Program runner of the compiler test harness, sourced by run.sh, which documents the
 # programs/ directives and defines fail, directives, with_files and the variables used here.
+# Each program runs once with the default and once with the other backend. The unprefixed
+# assembly directives pin the frame-based backend and the ssa- directives pin SSA.
+program_extra=
+program_tag=
+
+# This loop has distinct SSA and frame-based assembly. Check the implicit choice against
+# both explicit modes. Make supplies the expected choice for a whole-system build.
+default_ssa=0
+fixture="$here/ssa_shapes/vars.c"
+if ! "$cc" -S "$fixture" -o "$scratch/default.s32" ||
+    ! "$cc" -S --ssa "$fixture" -o "$scratch/ssa.s32" ||
+    ! "$cc" -S --no-ssa "$fixture" -o "$scratch/old.s32"; then
+    fail "compiler default" "could not compile the backend selection fixture"
+elif cmp -s "$scratch/old.s32" "$scratch/ssa.s32"; then
+    fail "compiler default" "explicit backends emitted identical code for the selection fixture"
+elif cmp -s "$scratch/default.s32" "$scratch/ssa.s32"; then
+    default_ssa=1
+elif ! cmp -s "$scratch/default.s32" "$scratch/old.s32"; then
+    fail "compiler default" "implicit code generation differs from both explicit backends"
+fi
+if [ "$default_ssa" != "${CONS32CC_SSA:-$default_ssa}" ]; then
+    fail "compiler default" "detected SSA=$default_ssa in a CONS32CC_SSA=$CONS32CC_SSA build"
+fi
 
 check_screen() {
     directives screen "$1" > "$scratch/want"
@@ -25,23 +48,32 @@ check_assembly() {
         fail "$name" "-S output assembles to a different image"
         return 1
     fi
+    if [ "$program_extra" = "--ssa" ] || { [ -z "$program_extra" ] && [ "$default_ssa" -eq 1 ]; }; then
+        check_shapes "$1" "$scratch/out.s32" ssa-
+    else
+        check_shapes "$1" "$scratch/out.s32" ""
+    fi
+}
+
+# The same directives with an ssa- prefix pin the actual selected SSA path.
+check_shapes() {
     # Shape checks ignore encoding width. The assembled bytes above still enforce it exactly.
-    sed -E 's/^([[:space:]]+[A-Z][A-Z0-9]*)\.(short|long) /\1 /' "$scratch/out.s32" > "$scratch/shape.s32"
-    directives asm "$1" > "$scratch/want"
+    sed -E 's/^([[:space:]]+[A-Z][A-Z0-9]*)\.(short|long) /\1 /' "$2" > "$scratch/shape.s32"
+    directives "${3}asm" "$1" > "$scratch/want"
     while IFS= read -r text; do
         if ! grep -Fq -- "$text" "$scratch/shape.s32"; then
             fail "$name" "-S output lacks '$text'"
             return 1
         fi
     done < "$scratch/want"
-    directives asm-not "$1" > "$scratch/want"
+    directives "${3}asm-not" "$1" > "$scratch/want"
     while IFS= read -r text; do
         if grep -Fq -- "$text" "$scratch/shape.s32"; then
             fail "$name" "-S output unexpectedly contains '$text'"
             return 1
         fi
     done < "$scratch/want"
-    check_sequences "$1"
+    check_sequences "$1" "$3"
 }
 
 # Exits 0 when the lines of SEQ (A | B | ...) appear as consecutive lines of out.s32.
@@ -60,14 +92,14 @@ has_sequence() {
 # Every `// asm-seq:` of FILE must appear as consecutive lines of out.s32, and no
 # `// asm-seq-not:` may.
 check_sequences() {
-    directives asm-seq "$1" > "$scratch/want"
+    directives "${2}asm-seq" "$1" > "$scratch/want"
     while IFS= read -r seq; do
         if ! has_sequence "$seq"; then
             fail "$name" "-S output lacks the sequence '$seq'"
             return 1
         fi
     done < "$scratch/want"
-    directives asm-seq-not "$1" > "$scratch/want"
+    directives "${2}asm-seq-not" "$1" > "$scratch/want"
     while IFS= read -r seq; do
         if has_sequence "$seq"; then
             fail "$name" "-S output unexpectedly contains the sequence '$seq'"
@@ -101,7 +133,7 @@ trap_reason() {
 }
 
 run_program() {
-    name=$(basename "$1")
+    name=$(basename "$1")$program_tag
     if ! reason=$(trap_reason "$1"); then
         fail "$name" "malformed // trap: (want a decimal reason)"
         return
@@ -125,7 +157,7 @@ run_program() {
     esac
     rm -f "$scratch/out.c32n" "$scratch/screen.txt"
     with_files "$1" > "$scratch/with"
-    directives cc "$1" > "$scratch/opts"
+    { directives cc "$1"; [ -z "$program_extra" ] || printf '%s\n' "$program_extra"; } > "$scratch/opts"
     # shellcheck disable=SC2046
     if ! "$cc" --compile-all $(cat "$scratch/opts") -I "$include" -I "$kernel_include" "$1" $(cat "$scratch/with") \
         -o "$scratch/out.c32n" 2> "$scratch/err"; then

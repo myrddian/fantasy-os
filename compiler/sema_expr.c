@@ -125,7 +125,7 @@ static Type *pointer_result(Parser *ps, Type *a, Type *b)
 {
     Type *base = a->base->kind == TY_VOID ? a->base : b->base;
     int is_const = a->base->is_const || b->base->is_const;
-    int is_volatile = a->base->is_volatile || b->base->is_volatile;
+    int is_volatile = a->base->is_volatile | b->base->is_volatile;
 
     if (a->base->kind != TY_VOID && b->base->kind != TY_VOID &&
         !type_compatible(type_unqualified(a->base), type_unqualified(b->base))) {

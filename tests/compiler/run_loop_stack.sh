@@ -17,8 +17,9 @@ check_report() {
 }
 
 for flag in '' '-S'; do
-    # The loop-stack modes turn stack-resident locals off, so the plain build does too.
-    "$cc" --compile-all --isa=6 --no-stack-locals ${flag:+"$flag"} "$fixture" -o "$scratch/plain"
+    # The loop-stack modes turn stack-resident locals and the SSA path off, so the plain build
+    # does too.
+    "$cc" --compile-all --isa=6 --no-stack-locals --no-ssa ${flag:+"$flag"} "$fixture" -o "$scratch/plain"
     "$cc" --compile-all --isa=6 ${flag:+"$flag"} --verify-loop-stacks "$fixture" \
         -o "$scratch/proven" 2> "$scratch/report"
     cmp "$scratch/plain" "$scratch/proven"

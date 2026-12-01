@@ -1,9 +1,9 @@
 #include "test.h"
 
 /* Graphics task end cancels a Blitter queue (spec/abi/kernel-v6.md#graphics-task-end): an owner
- * that exits while its queue waits for the vertical blank leaves no queue, no BUSY and no drawn
- * pixel, its raster region table is back at reset, and the one-shot vertical-blank bit it set
- * again for a later queue is clear. */
+ * that exits before the next vertical blank while its queue waits for it leaves no queue, no BUSY
+ * and no drawn pixel, its raster region table is back at reset, and the one-shot vertical-blank
+ * bit it set again for a later queue is clear. */
 #define QUEUE_COLOR 0x77u
 #define QUEUE_DESCRIPTOR 0x30000u
 
@@ -34,6 +34,9 @@ static void queue_and_exit(void)
     *CONS32_REGION(0, 1) = 0;
     *CONS32_REGION(3, 0) = CONS32_PACK_XY(10, 20);
     *CONS32_REGION(3, 1) = CONS32_PACK_XY(30, 40);
+    /* Start just after a blank: the release write must land before the next one, and a frame is
+     * far longer than the few instructions between here and it, whatever the code layout. */
+    WaitFrame();
     __builtin_di();
     queue_waiting = queue_fill();
     TaskExit(queue_waiting ? 24 : 91);

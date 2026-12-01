@@ -50,17 +50,25 @@ typedef struct StackFunction {
     int params;          /* the slots that stay where the caller pushed them */
     int lazy;            /* the locals opened by their first store */
     int open_at;         /* where the other locals are opened with LIT 0 */
+    int keep_frame;      /* retain a physical FP even when no frame access remains */
     int cleanup;         /* the label of the shared cleanup, or -1 */
     int last_return;     /* the LEAVE where the shared cleanup is placed */
 } StackFunction;
 
+typedef enum StackFlow { FLOW_NEXT, FLOW_JUMP, FLOW_BRANCH, FLOW_TABLE, FLOW_END, FLOW_UNKNOWN } StackFlow;
+
 /* stack_locals_flow.c. Returns NULL, or why the function keeps its frame. */
 const char *stack_locals_flow(StackFunction *f);
+/* How control leaves in and the words it pops and pushes. */
+StackFlow stack_locals_effect(const Insn *in, int *pop, int *push);
 /* The targets of the switch table that the JMPI at i reads, or -1 when it is not one. */
 int stack_locals_table(const StackFunction *f, int i);
 
 /* stack_locals_choose.c. Returns the number of slots chosen. */
 int stack_locals_choose(StackFunction *f);
+/* How in reaches the word slot at offset: 0 not at all, 1 by an LDL or STL of exactly that
+ * offset, -1 by its address (LEAL) or a partial access, which keeps the slot in the frame. */
+int stack_locals_access(const Insn *in, int32_t offset);
 
 /* stack_locals_open.c: the chosen slot that in reads or writes, or NULL, and the order in
  * which the chosen locals open after the prologue. */

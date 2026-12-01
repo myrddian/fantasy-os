@@ -1,0 +1,29 @@
+// expect: 0xB
+
+/* The unreachable inner loop leaves a label beside the live outer continue target.
+ * Both post-loop addresses must use the updated index. */
+static int values[8];
+
+static int test(int idx, int count)
+{
+    int *before = values + (idx & 7);
+
+    while (count-- > 0) {
+        idx++;
+        if (1) {
+            continue;
+        }
+        while (count > 0) {
+            count--;
+        }
+    }
+
+    int *after = values + (idx & 7);
+    int *again = values + (idx & 7);
+    return (int)(before - values) * 100 + (int)(after - values) * 10 + (int)(again - values);
+}
+
+int main(void)
+{
+    return test(0, 1);
+}

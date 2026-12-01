@@ -53,12 +53,16 @@ uint32_t buddy_slot_of(const Cons32Buddy *heap, uint32_t address)
 /* The pages of the root that starts the remaining pages of an arena. */
 static uint32_t root_pages(uint32_t remaining)
 {
-    uint32_t pages = MAX_ROOT_PAGES;
-
-    while (pages > remaining) {
-        pages >>= 1;
+    if (remaining >= MAX_ROOT_PAGES) {
+        return MAX_ROOT_PAGES;
     }
-    return pages;
+    /* Fill the bits below the highest set bit, then keep just that bit. */
+    remaining |= remaining >> 1;
+    remaining |= remaining >> 2;
+    remaining |= remaining >> 4;
+    remaining |= remaining >> 8;
+    remaining |= remaining >> 16;
+    return remaining - (remaining >> 1);
 }
 
 static uint32_t root_order(uint32_t pages)

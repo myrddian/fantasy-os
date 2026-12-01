@@ -42,7 +42,7 @@ typedef enum Storage { SC_NONE, SC_TYPEDEF, SC_EXTERN, SC_STATIC, SC_AUTO, SC_RE
 typedef struct DeclSpec {
     Type *type;
     Storage storage;
-    int is_inline;
+    InlinePolicy inline_policy;
     int is_interrupt; /* the declaration began with 'interrupt' or has __interrupt */
     const Token *interrupt_at; /* the __interrupt specifier, or NULL */
     const Token *tok;
@@ -120,6 +120,7 @@ Obj *obj_string(Parser *ps, const Token *tok);
 int ps_is_typename(Parser *ps, const Token *t);
 
 /* parse_decl.c */
+void parse_inline_policy(Parser *ps, InlinePolicy *old, InlinePolicy next, const Token *at);
 int parse_declspec(Parser *ps, DeclSpec *ds, int allow_storage);
 int parse_qualifier(Parser *ps, int *is_const, int *is_volatile);
 Type *parse_type_name(Parser *ps);

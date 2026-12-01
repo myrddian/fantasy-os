@@ -98,19 +98,26 @@ static int check_entries(const CacheRun *run, const LoopStacks *loops, const uns
     return valid;
 }
 
+/* Lays out a deep copy, since image_layout writes sizes and may replace the code array (it puts
+ * pad NOPs before aligned labels). */
 static int fits_layout(const Image *image)
 {
     Image preview = *image;
     size_t bytes = (size_t)image->sym_count * sizeof *image->syms;
+    size_t code = (size_t)(image->count > 0 ? image->count : 1) * sizeof *image->code;
     int fits;
 
-    preview.syms = malloc(bytes);
-    if (preview.syms == NULL) {
+    preview.syms = malloc(bytes > 0 ? bytes : 1);
+    preview.code = malloc(code);
+    if (preview.syms == NULL || preview.code == NULL) {
         abort();
     }
     memcpy(preview.syms, image->syms, bytes);
+    memcpy(preview.code, image->code, sizeof *image->code * (size_t)image->count);
+    preview.cap = image->count;
     fits = image_layout(&preview, 0) == IMAGE_LAID_OUT;
     free(preview.syms);
+    free(preview.code);
     return fits;
 }
 

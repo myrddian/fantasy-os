@@ -11,12 +11,14 @@
 
 #define SMALL_W 64
 #define SMALL_H 64
+#define RIVAL_ATTEMPTS 8
 
 static volatile int32_t made_console;
 static volatile bool settled;
 static Task *ending;
 static Task *killer;
 static volatile bool rival_ran;
+static volatile bool fixture_locked; /* handed to the operation in its first window */
 static uint32_t windows;
 static uint32_t last_used;
 static bool window_ok;
@@ -41,7 +43,8 @@ static void sitter(void)
 }
 
 /* A task of the caller's priority, ready during the operation: a switch in a window would run
- * it. It then sleeps, so it opens no window of its own, until it is killed. */
+ * it. It then sleeps, so it opens no window of its own, until it is killed. A preemption between
+ * its spawn and the operation may run it first, which no window sees. */
 static void rival(void)
 {
     rival_ran = true;
@@ -69,8 +72,21 @@ static bool consistent(void)
 
 static void in_window(void)
 {
-    uint32_t used = memory_pages_used();
+    uint32_t used;
     uint32_t page;
+
+    if (sched_current() != killer) {
+        return; /* a task can run once op releases its own lock */
+    }
+    if (fixture_locked) {
+        if (kernel_lock_depth() < 2) {
+            window_ok = false; /* the operation must have acquired its own lock */
+            return;
+        }
+        fixture_locked = false;
+        kernel_unlock(); /* at depth >= 2 this cannot enable interrupts or perform a switch */
+    }
+    used = memory_pages_used();
 
     windows++;
     if (ending != NULL) {
@@ -87,6 +103,34 @@ static void in_window(void)
     last_used = used;
 }
 
+/* Return with the scheduler lock held so a ready rival stays ready up to the first window.
+ * TaskSpawnFn may let a timer interrupt run the rival before we acquire the lock. Reap it
+ * and try again before invoking the operation, which can destroy its input. */
+static int32_t ready_rival(void)
+{
+    int32_t priority = (int32_t)sched_current()->entry->priority;
+    int attempt;
+
+    for (attempt = 0; attempt < RIVAL_ATTEMPTS; attempt++) {
+        int32_t id;
+
+        rival_ran = false;
+        id = TaskSpawnFn(&rival, "rival", priority, 0);
+        if (id <= 0) {
+            return -1;
+        }
+        kernel_lock();
+        if (!rival_ran) {
+            return id;
+        }
+        kernel_unlock();
+        if (TaskKill(id) != 0 || TaskWait(id) != -1) {
+            return -1;
+        }
+    }
+    return -1;
+}
+
 /* Runs op with the hook in each window and a rival of the caller's priority ready, and returns
  * whether op and every window found what they should, with at least min windows. A window wakes
  * ending, when not NULL, and checks that the pool's use only shrinks. */
@@ -95,28 +139,30 @@ bool window_fx_run(bool (*op)(void), Task *task, uint32_t min)
     int32_t other;
     bool ok;
 
-    /* Publish the rival and arm the hook together. A timer tick during setup could otherwise
-     * run the rival before its flag is cleared and leave this test waiting forever. */
-    kernel_lock();
-    other = TaskSpawnFn(&rival, "rival", (int32_t)sched_current()->entry->priority, 0);
+    other = ready_rival();
     if (other <= 0) {
-        kernel_unlock();
         return false;
     }
     ending = task;
     killer = sched_current();
-    rival_ran = false;
     windows = 0;
     last_used = memory_pages_used();
     window_ok = true;
+    fixture_locked = true;
     kernel_window_hook = &in_window;
     ok = op();
     kernel_window_hook = NULL;
-    kernel_unlock();
-    while (!rival_ran) {
+    if (fixture_locked && kernel_lock_depth() > 0) {
+        kernel_unlock(); /* op returned before it reached a window */
+    }
+    fixture_locked = false;
+    for (uint32_t i = 0; i < TASK_CAPACITY && !rival_ran; i++) {
         TaskYield();
     }
-    ok = ok && TaskKill(other) == 0 && TaskWait(other) == -1;
+    if (TaskKill(other) != 0 || TaskWait(other) != -1) {
+        return false;
+    }
+    ok = ok && rival_ran;
     return ok && window_ok && windows >= min;
 }
 

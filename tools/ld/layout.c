@@ -3,7 +3,12 @@
 /* The layout of the output (spec/abi/elf-v1.md#merged-objects). The program object comes first,
  * so that its __cc_entry stays at offset 0 of .text, and the others follow in argument order,
  * then the C library. A --library link has no program object and keeps argument order.
- * Text stays on two-byte boundaries and data and BSS stay word-aligned. */
+ * Each object's .text starts at a multiple of 4, after a NOP when the text before it ends at an
+ * odd half-word, so the word-aligned loop heads of each object stay aligned (image_layout.c in
+ * the compiler), and data and BSS stay word-aligned. */
+
+/* A short NOP (opcode 43, no extension): what pads .text to the next word. */
+static const uint8_t text_pad[2] = { 0x43, 0x00 };
 
 #define SIZE_LIMIT 0xFFFFFFFFu
 
@@ -12,7 +17,8 @@ static void too_large(Link *l, const Object *o, int k)
     ld_error(l, o->path, ": the merged ", elf_sec_names[k], " does not fit in 32 bits", NULL);
 }
 
-/* Input lengths are already aligned to the output section's required alignment. */
+/* Input lengths are already aligned to the output section's required alignment, but for .text,
+ * which is padded to the next word first. */
 static void append(Link *l, Object *o, int k)
 {
     Buffer *b = &l->sec[k];
@@ -20,6 +26,9 @@ static void append(Link *l, Object *o, int k)
     if (o->len[k] > SIZE_LIMIT - 3u - (uint32_t)b->len) {
         too_large(l, o, k);
         return;
+    }
+    if (k == SEC_TEXT && b->len % 4u != 0) {
+        buf_put(b, text_pad, sizeof text_pad);
     }
     o->base[k] = (uint32_t)b->len;
     buf_put(b, o->file + o->off[k], o->len[k]);
@@ -44,7 +53,7 @@ static size_t merged_size(const Link *l, int k)
         if (k == SEC_SYMTAB) {
             total += (size_t)o->sym_count * SYM_SIZE;
         } else {
-            total += (size_t)o->len[k];
+            total += (size_t)o->len[k] + (k == SEC_TEXT ? sizeof text_pad : 0u);
         }
     }
     return total;

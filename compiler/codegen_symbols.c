@@ -50,6 +50,7 @@ int gen_obj_ref(Gen *g, Obj *obj)
         g->ids[obj->id] = image_new_id(g->im);
         image_set_name(g->im, g->ids[obj->id], obj_label_name(obj));
         g->im->syms[g->ids[obj->id]].is_local = obj->linkage != LINK_EXTERNAL;
+        g->im->syms[g->ids[obj->id]].unknown_extent = !obj->is_defined || obj->type->size <= 0;
         if (obj->is_device) {
             image_place(g->im, g->ids[obj->id], obj->device_addr); /* outside the image */
         }

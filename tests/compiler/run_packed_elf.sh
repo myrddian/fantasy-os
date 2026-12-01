@@ -64,10 +64,13 @@ cmp "$scratch/linked.c32n" "$scratch/merged.c32n"
 run_image "$scratch/linked.c32n" 0000002A
 runtime_table=$(read_word "$scratch/runtime.o" 32)
 runtime_text_size=$(read_word "$scratch/runtime.o" "$((runtime_table + 40 + 20))")
-# The combined text ends on a halfword, and is padded to a word with FFFF, only when the runtime's
-# text size, which changes with the runtime's sources, leaves it so.
-gap=$((8 + 0x100000 + text_size + runtime_text_size))
-if [ "$(((text_size + runtime_text_size) % 4))" -eq 2 ]; then
+# The probe's text ends on a halfword, so the runtime's starts a word on, after a NOP (43 00),
+# as ld lays merged objects out (spec/abi/elf-v1.md#merged-objects). The combined text ends on a
+# halfword, and is padded to a word with FFFF, only when the runtime's text size, which changes
+# with the runtime's sources, leaves it so.
+[ "$(od -An -tx1 -j "$((8 + 0x100000 + text_size))" -N2 "$scratch/linked.c32n" | tr -d '[:space:]')" = 4300 ]
+gap=$((8 + 0x100000 + text_size + 2 + runtime_text_size))
+if [ "$((runtime_text_size % 4))" -eq 2 ]; then
     [ "$(od -An -tx1 -j "$gap" -N2 "$scratch/linked.c32n" | tr -d '[:space:]')" = ffff ]
 fi
 

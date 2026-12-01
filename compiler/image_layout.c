@@ -1,6 +1,75 @@
 #include "native_pack.h"
+#include "image_pads.h"
+#include "image_parity.h"
 
 #include <stdlib.h>
+#include <string.h>
+
+/*
+ * Loop-head alignment: the fetch unit reads a word at a time, so a hot loop's head that starts at
+ * the odd half-word of a word costs its first fetch twice each iteration (phase 2 measured fetch
+ * alignment swinging single-loop benches by up to 6.6 %). A label run holding a Symbol.align label
+ * gets a pad NOP, sized here: 2 bytes when the run would start at an odd half-word, else none,
+ * and a pad of none leaves the image. The pad goes after the nearest earlier jump or return when
+ * there is one near, where no path runs it, else just before the run, where the path into the
+ * loop runs it once per entry (image_pad_sites). Relaxing a branch shrinks it by 4 bytes, so no
+ * pad's size changes while the branches settle.
+ */
+
+/* Puts a pad NOP for each run of labels that holds an aligned label: before the run, or where no
+ * path runs it (image_pad_sites). Its imm is the parity of the instructions between. */
+static void insert_pads(Image *im)
+{
+    char *site = malloc((size_t)im->count + 1);
+    Insn *code;
+    int pads;
+    int n = 0;
+    int i;
+
+    if (site == NULL) {
+        abort();
+    }
+    pads = image_pad_sites(im, site);
+    if (pads == 0) {
+        free(site);
+        return;
+    }
+    code = malloc(sizeof *code * (size_t)(im->count + pads));
+    if (code == NULL) {
+        abort();
+    }
+    for (i = 0; i < im->count; i++) {
+        if (site[i]) {
+            memset(&code[n], 0, sizeof code[n]);
+            code[n].op = OP_NOP;
+            code[n].kind = OPND_NONE;
+            code[n].imm = (uint32_t)(site[i] - 1);
+            code[n].ref = -1;
+            code[n].form = NATIVE_AUTO;
+            code[n++].pad = 1;
+        }
+        code[n++] = im->code[i];
+    }
+    free(site);
+    free(im->code);
+    im->code = code;
+    im->count = n;
+    im->cap = n;
+}
+
+/* Removes the pads of no bytes. */
+static void drop_empty_pads(Image *im)
+{
+    int n = 0;
+    int i;
+
+    for (i = 0; i < im->count; i++) {
+        if (im->code[i].op != OP_NOP || !im->code[i].pad || im->code[i].size != 0) {
+            im->code[n++] = im->code[i];
+        }
+    }
+    im->count = n;
+}
 
 typedef struct LabelPlace {
     int entry;
@@ -60,6 +129,9 @@ static uint32_t assign_offsets(Image *im, uint32_t *offsets, int object)
 
         if (in->op == OP_LABEL) {
             continue;
+        }
+        if (in->op == OP_NOP && in->pad) {
+            im->code[i].size = (uint8_t)((text + 2u * in->imm) & 2u);
         }
         if (in->op == OP_WORD) {
             if (object) {
@@ -181,9 +253,16 @@ ImageLayout image_layout(Image *im, int object)
     if (offsets == NULL || labels == NULL) {
         abort();
     }
+    insert_pads(im);
+    image_order_literals(im, object);
+    offsets = realloc(offsets, (size_t)(im->count > 0 ? im->count : 1) * sizeof *offsets);
+    if (offsets == NULL) {
+        abort();
+    }
     seed_sizes(im, labels);
     size = relax(im, offsets, labels, object);
     result = validate_forms(im, offsets, labels, object) ? reserve_bss(im, size, object) : IMAGE_BAD_FORM;
+    drop_empty_pads(im);
     free(offsets);
     free(labels);
     return result;

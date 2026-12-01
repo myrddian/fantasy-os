@@ -125,10 +125,11 @@ main :: proc() {
 		os.exit(2)
 	}
 	defer machine.destroy(&system)
-	if !run(&system) {
+	traffic: Stack_Traffic
+	if !run(&system, &traffic) {
 		os.exit(1)
 	}
-	report()
+	report(traffic)
 }
 
 // Pushes the events the guest asks for, if it asks, and clears its count.
@@ -162,8 +163,21 @@ phase_of :: proc(system: ^machine.Machine) -> int {
 	return int(value) if value < PHASES else 0
 }
 
+benchmark_passed :: proc(state: rawptr, event: cpu.Event) -> bool {
+	tos := cpu.cons32_cpu_observe(state, .TOS)
+	if event == .Trapped || tos != PASSED {
+		fmt.eprintfln("The benchmark stopped with %v and TOS %x", event, tos)
+		return false
+	}
+	if booted == 0 {
+		fmt.eprintln("The benchmark halted before phase 1")
+		return false
+	}
+	return true
+}
+
 // Runs the guest to its halt, an edge at a time, charging each edge to the phase it ran in.
-run :: proc(system: ^machine.Machine) -> bool {
+run :: proc(system: ^machine.Machine, traffic: ^Stack_Traffic) -> bool {
 	state := system.cpu_state
 	current := phase_of(system)
 	masked_from: u64
@@ -204,15 +218,14 @@ run :: proc(system: ^machine.Machine) -> bool {
 		phases[current].clocks += u64(clocks)
 		if current == 0 && next == 1 && booted == 0 {
 			booted = now
+			traffic.buffered = cpu.cons32_cpu_observe(state, .Buffered)
+		} else if booted != 0 && clocks != 0 {
+			buffered := cpu.cons32_cpu_observe(state, .Buffered)
+			count_stack_edge(traffic, buffered, retired)
 		}
 		current = next
 		if event == .Idle || event == .Trapped {
-			tos := cpu.cons32_cpu_observe(state, .TOS)
-			if tos != PASSED {
-				fmt.eprintfln("The benchmark stopped with %x", tos)
-				return false
-			}
-			return true
+			return benchmark_passed(state, event)
 		}
 	}
 	fmt.eprintln("The benchmark did not halt")
@@ -227,8 +240,10 @@ print_trace :: proc(phase: int, span: u64) {
 	fmt.println()
 }
 
-report :: proc() {
+report :: proc(traffic: Stack_Traffic) {
 	fmt.printfln("boot to the first phase: %v clocks", booted)
+	fmt.printfln("phase 1 through halt: %d clocks, %d stack entries spilled, %d filled",
+	             traffic.clocks, traffic.spills, traffic.fills)
 	fmt.printfln("%-28s %8s %12s %10s %12s %10s %10s", "operation", "count", "clocks/op",
 	             "total ms", "masked max", "masked ms", "masked at")
 	// Odin pads a %Nd with zeros, so numbers are formatted first and padded as strings.

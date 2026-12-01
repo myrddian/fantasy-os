@@ -1,16 +1,18 @@
 #include "../timing.h"
 
 #define ARM_CORRECTION_BASE 19u
+#ifdef __CONS32_FRAMES__
+#define ARM_FETCH_SLOT(slot) ((slot) ^ 1u)
+#else
+#define ARM_FETCH_SLOT(slot) (slot)
+#endif
 
-/* The caller holds IE off. The native CALL transfers into a fixed straight-line
- * sample and write path in RAM. Its far store is accepted 20 edges after the sample when
- * timer_arm starts in the even fetch slot (address bit 1 clear) and 21 in the odd one, with
- * its locals on the data stack (ADR 0034); tests/timing measures both. The correction is one
- * less, because the accepting edge also decrements the counter.
- * When there is no time for that path, use an immediate period-one expiry. */
+/* With IE off, the far store is accepted 20 or 21 clocks after the sample. Ordinary
+ * code takes 20 at an even entry slot. A preserved frame reverses the two entry slots.
+ * Subtract the interval less one: the accepting edge also decrements the timer. */
 void timer_arm(uint32_t deadline)
 {
-    uint32_t correction = ARM_CORRECTION_BASE + (((uint32_t)&timer_arm & 2u) >> 1);
+    uint32_t correction = ARM_CORRECTION_BASE + ARM_FETCH_SLOT(((uint32_t)&timer_arm & 2u) >> 1);
     uint32_t saved = __builtin_rdctx(17);
     uint32_t delay = deadline - __builtin_rdctx(15);
 

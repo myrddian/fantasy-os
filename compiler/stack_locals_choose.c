@@ -7,6 +7,15 @@
  * function uses follow, the most used first, weighted by loop depth, up to STACK_LOCALS_MAX
  * slots and as long as every access stays within the near depth. */
 
+int stack_locals_access(const Insn *in, int32_t offset)
+{
+    if ((in->op != OP_LDL && in->op != OP_STL && in->op != OP_LEAL) ||
+        in->imm - (uint32_t)offset >= 4u) {
+        return 0;
+    }
+    return in->op != OP_LEAL && in->imm == (uint32_t)offset ? 1 : -1;
+}
+
 static StackSlot *slot_at(StackFunction *f, uint32_t offset)
 {
     int s;
@@ -37,7 +46,7 @@ static void count_uses(StackFunction *f)
         if (slot == NULL) {
             continue;
         }
-        if (in->op == OP_LEAL || in->imm != (uint32_t)slot->offset) {
+        if (stack_locals_access(in, slot->offset) < 0) {
             slot->ok = 0;
         }
         slot->weight += f->loop[i - f->begin];

@@ -82,7 +82,10 @@ static int write_preprocessed(Options *opt)
 
     buf_init(&text);
     for (i = 0; i < opt->input_count; i++) {
-        preproc_print(preprocess(opt->inputs[i], opt->dialect, opt->includes, opt->isa), &text);
+        TokenList *tokens = preprocess(opt->inputs[i], opt->dialect, opt->includes,
+                                       opt->isa, opt->keep_frames);
+
+        preproc_print(tokens, &text);
     }
     if (diag_count() != 0) {
         buf_free(&text);
@@ -131,9 +134,15 @@ static int write_output(Options *opt, Program *prog)
 
     image_init(&image);
     buf_init(&out);
-    if (codegen(prog, &image, opt->object, opt->no_start, opt->frameless_leaves,
-                opt->inline_static_leaves, opt->verify_loop_stacks, opt->cache_loop_locals,
-                !opt->no_stack_locals) == 0) {
+    if (codegen(prog, &image, opt->object, opt->no_start, opt->keep_frames, opt->frameless_leaves,
+                (opt->inline_static_leaves ? CODEGEN_INLINE_LEAVES : 0) |
+                    (opt->auto_inline ? CODEGEN_AUTO_INLINE : 0),
+                opt->verify_loop_stacks, opt->cache_loop_locals,
+                !opt->no_stack_locals, !opt->no_load_reuse,
+                (opt->ssa ? CODEGEN_SSA : 0) | (opt->ssa_dump ? CODEGEN_SSA_DUMP : 0) |
+                    (opt->ssa_report ? CODEGEN_SSA_REPORT : 0) |
+                    (opt->ssa && opt->no_ssa_guard ? CODEGEN_SSA_NO_GUARD : 0) |
+                    (opt->ssa_naive ? CODEGEN_SSA_NAIVE : 0)) == 0) {
         if (opt->assembly_only) {
             asm_write(&image, &out);
         } else if (opt->object) {
@@ -170,7 +179,7 @@ static void add_runtime_units(Options *opt, const char *runtime, TokenList **uni
         if (path == NULL) {
             abort();
         }
-        units[*count] = preprocess(path, DIALECT_C, opt->includes, opt->isa);
+        units[*count] = preprocess(path, DIALECT_C, opt->includes, opt->isa, opt->keep_frames);
         units[*count]->is_runtime = 1;
         (*count)++;
     }
@@ -198,7 +207,8 @@ static int compile(Options *opt, const char *runtime)
         return 0;
     }
     for (i = 0; i < opt->input_count; i++) {
-        units[i] = preprocess(opt->inputs[i], opt->dialect, opt->includes, opt->isa);
+        units[i] = preprocess(opt->inputs[i], opt->dialect, opt->includes,
+                              opt->isa, opt->keep_frames);
     }
     if (!opt->check_only && !opt->object) {
         add_runtime_units(opt, runtime, units, &count);

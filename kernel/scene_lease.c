@@ -14,7 +14,7 @@
  * scene it last published still presented. Called with the lock held unless a routine says
  * otherwise. */
 
-static Task *lessee; /* the task the scene engine is leased to, or NULL */
+static Task *__shared lessee; /* the task the scene engine is leased to; read without the lock */
 static Task *lessor; /* the graphics owner that leased it */
 
 static void scene_lease_end(void)

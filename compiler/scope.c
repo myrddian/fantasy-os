@@ -11,7 +11,7 @@
 static const char *const type_keywords[] = {
     "void", "char", "short", "int", "long", "float", "double", "signed", "unsigned", "_Bool",
     "_Complex", "_Imaginary", "struct", "union", "enum", "const", "volatile", "restrict",
-    "__builtin_va_list", NULL};
+    "__shared", "__device", "__builtin_va_list", NULL};
 
 void scope_push(Parser *ps)
 {

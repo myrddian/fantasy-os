@@ -37,7 +37,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
         test-workspace test-workspace-desktop test-guest-run test-developer-workbench \
         test-console test-compiler test-compiler-loop-cache test-compiler-loop-cache-runtime \
-        test-compiler-loop-stack test-compiler-packed test-sound test-graphics test-copper-blitter \
+        test-compiler-loop-stack test-compiler-ssa test-compiler-packed test-sound test-graphics test-copper-blitter \
         compiler-selfcheck test-runtime test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing test-ld ld-selfcheck \
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
         test-vcon test-pixels test-scene-lease test-consoles-mcp test-tools test-tools-text test-project-workbench \
@@ -103,11 +103,26 @@ build/cons32-native: $(NATIVE_SOURCES) $(wildcard toolchain/native/*.odin) | bui
 # sys_cons32.c and heap_cons32.c belong to the compiler built as a CONS-32 program, /BIN/CC.
 COMPILER_CONS32_ONLY = compiler/sys_cons32.c compiler/heap_cons32.c
 COMPILER_SOURCES = $(filter-out compiler/sys_stub.c $(COMPILER_CONS32_ONLY),$(wildcard compiler/*.c))
-COMPILER_SELF_SOURCES = $(filter-out compiler/sys_host.c,$(COMPILER_SOURCES)) compiler/sys_stub.c
+GUEST_OPTIONS_SOURCE = build/compiler/options.c
+COMPILER_SELF_SOURCES = $(subst compiler/options.c,$(GUEST_OPTIONS_SOURCE),$(filter-out compiler/sys_host.c,\
+                        $(COMPILER_SOURCES))) compiler/sys_stub.c
 COMPILER_HEADERS = $(wildcard compiler/*.h)
 
-build/cons32cc: $(COMPILER_SOURCES) $(COMPILER_HEADERS) | build
-	$(CC) $(CFLAGS) $(C99_FLAGS) $(COMPILER_SOURCES) -o $@
+# Changing the compiler default invalidates both the host compiler and its guest outputs.
+CONS32CC_SSA ?= 1
+
+ifneq ($(CONS32CC_SSA),0)
+ifneq ($(CONS32CC_SSA),1)
+$(error CONS32CC_SSA must be 0 or 1)
+endif
+endif
+SSA_MODE_STAMP = build/.cons32cc-ssa-$(CONS32CC_SSA)
+$(SSA_MODE_STAMP): | build
+	rm -f build/.cons32cc-ssa-0 build/.cons32cc-ssa-1
+	touch $@
+
+build/cons32cc: $(SSA_MODE_STAMP) $(COMPILER_SOURCES) $(COMPILER_HEADERS) | build
+	$(CC) $(CFLAGS) $(C99_FLAGS) -DCONS32CC_SSA_DEFAULT=$(CONS32CC_SSA) $(COMPILER_SOURCES) -o $@
 
 CPU_TEST_SOURCES = $(wildcard tests/components/cpu_*.c)
 
@@ -339,6 +354,38 @@ test-compiler-loop-stack: build/cons32cc build/compiler-loop-stack-test
 	build/compiler-loop-stack-test
 	sh tests/compiler/run_loop_stack.sh build/cons32cc
 
+SSA_TEST_SOURCES = tests/compiler/ssa/cfg_test.c tests/compiler/ssa/guides_test.c tests/compiler/ssa/lift_test.c \
+                   tests/compiler/ssa/vars_test.c tests/compiler/ssa/memory_test.c tests/compiler/ssa/sccp_test.c \
+                   tests/compiler/ssa/gvn_test.c tests/compiler/ssa/licm_test.c \
+                   tests/compiler/ssa/live_test.c tests/compiler/ssa/cost_test.c tests/compiler/ssa/alloc_test.c \
+                   tests/compiler/ssa/close_test.c tests/compiler/ssa/budget_test.c \
+                   tests/compiler/ssa/align_test.c tests/compiler/ssa/parity_test.c \
+                   tests/compiler/ssa/edges_test.c tests/compiler/ssa/sched_test.c tests/compiler/ssa/order_test.c \
+                   tests/compiler/ssa/tree_test.c tests/compiler/ssa/sink_test.c \
+                   compiler/emit.c compiler/arena.c compiler/buffer.c compiler/sys_host.c \
+                   compiler/asm_out.c compiler/native_pack.c compiler/image_layout.c compiler/image_pads.c compiler/image_parity.c \
+                   compiler/stack_locals_flow.c \
+                   compiler/ssa_cfg.c compiler/ssa_dom.c compiler/ssa_loops.c \
+                   compiler/ssa_lift.c compiler/ssa_lift_stack.c compiler/ssa_dump.c \
+                   compiler/ssa_vars.c compiler/ssa_vars_trivial.c compiler/ssa_memory.c \
+                   compiler/ssa_refuse.c compiler/ssa_lower_naive.c compiler/ssa_lower_plan.c \
+                   compiler/ssa_sccp.c compiler/ssa_sccp_rewrite.c compiler/ssa_fold.c compiler/ssa_dce.c \
+                   compiler/ssa_cfg_edit.c compiler/ssa_gvn.c compiler/ssa_gvn_table.c \
+                   compiler/ssa_licm.c compiler/ssa_live.c compiler/ssa_cost.c \
+                   compiler/ssa_alloc.c compiler/ssa_alloc_calls.c compiler/ssa_alloc_order.c compiler/ssa_interfere.c \
+                   compiler/ssa_lower.c compiler/ssa_emit.c compiler/ssa_edges.c compiler/ssa_open.c \
+                   compiler/ssa_close.c compiler/ssa_sched.c \
+                   compiler/ssa_shuffle.c tests/compiler/ssa/shuffle_test.c \
+                   compiler/ssa_settle.c compiler/ssa_sink.c compiler/ssa_coalesce.c compiler/ssa_color.c \
+                   compiler/stack_locals_choose.c \
+                   compiler/value_guides.c compiler/value_plan.c
+
+build/compiler-ssa-test: $(SSA_TEST_SOURCES) $(COMPILER_HEADERS) | build
+	$(CC) $(CFLAGS) $(C99_FLAGS) -Icompiler $(SSA_TEST_SOURCES) -o $@
+
+test-compiler-ssa: build/compiler-ssa-test
+	build/compiler-ssa-test
+
 test-compiler-loop-cache: build/cons32cc build/cons32-monitor build/cons32-native
 	sh tests/compiler/run_loop_cache.sh build/cons32cc build/cons32-monitor build/cons32-native
 
@@ -355,9 +402,9 @@ test-compiler-packed: build/cons32cc build/cons32-native build/cons32-ld build/c
 	sh tests/compiler/run_packed_elf.sh build/cons32cc build/cons32-ld build/elflink build/cons32-monitor
 
 test-compiler: build/cons32cc build/cons32-monitor build/cons32-native build/elflink \
-               test-compiler-loop-stack test-compiler-loop-cache test-compiler-loop-cache-runtime \
+               test-compiler-loop-stack test-compiler-ssa test-compiler-loop-cache test-compiler-loop-cache-runtime \
                test-compiler-packed
-	sh tests/compiler/run.sh build/cons32cc build/cons32-monitor build/cons32-native build/elflink
+	CONS32CC_SSA=$(CONS32CC_SSA) sh tests/compiler/run.sh build/cons32cc build/cons32-monitor build/cons32-native build/elflink
 
 # The compiler compiles itself in C mode. The image must load, start and reach its first host request.
 COMPILER_RUNTIME = $(wildcard compiler/runtime/*.c compiler/runtime/*.h compiler/runtime/include/*.h)
@@ -426,7 +473,7 @@ test-copper-blitter: build/cons32-monitor build/demo-copper-blitter.c32n build/s
 	sh tests/integration/copper-blitter.sh build/cons32-monitor build/demo-copper-blitter.c32n build/system.img
 
 build/cons32cc-self.c32n: build/cons32cc $(COMPILER_SELF_SOURCES) $(COMPILER_HEADERS) $(COMPILER_RUNTIME)
-	build/cons32cc --compile-all -std=c -I compiler/runtime/include $(COMPILER_SELF_SOURCES) -o $@
+	build/cons32cc --compile-all -std=c -I compiler -I compiler/runtime/include $(COMPILER_SELF_SOURCES) -o $@
 
 compiler-selfcheck: build/cons32cc-self.c32n build/cons32-monitor
 	sh tests/compiler/selfcheck.sh build/cons32cc-self.c32n build/cons32-monitor
@@ -694,6 +741,18 @@ build/cons32-objs/%.o: %.c $(COMPILER_HEADERS) $(LD_HEADERS) $(MAKE_HEADERS) ker
 	mkdir -p $(@D)
 	build/cons32cc -I compiler -I kernel/include -o $@ $<
 
+# cons32cc has no -D. Use the same configured source for the installed compiler, the
+# compiler self-check and the sources from which the guest can rebuild /BIN/CC.
+$(GUEST_OPTIONS_SOURCE): compiler/options.c $(SSA_MODE_STAMP)
+	mkdir -p $(@D)
+	printf '#define CONS32CC_SSA_DEFAULT %s\n' '$(CONS32CC_SSA)' > $@.tmp
+	cat $< >> $@.tmp
+	mv $@.tmp $@
+
+build/cons32-objs/compiler/options.o: $(GUEST_OPTIONS_SOURCE) $(COMPILER_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc -I compiler -I kernel/include -o $@ $<
+
 build/programs/CC: $(CONS32_CC_OBJECTS) build/libc.o build/cons32-ld
 	mkdir -p $(@D)
 	build/cons32-ld --libc build/libc.o -o $@ $(CONS32_CC_OBJECTS)
@@ -778,15 +837,18 @@ SOUND_DEMO_IMAGES = $(patsubst %,build/demo-%.c32n,$(SOUND_DEMOS))
 $(eval $(call kernel_image,kernel,$(KERNEL_SOURCES)))
 $(eval $(call kernel_image,kernel-seq-bench,$(KERNEL_SEQ_SOURCES)))
 $(eval $(call kernel_image,kernel-test,$(KERNEL_TEST_SOURCES)))
-$(eval $(call kernel_image,kernel-timing-test,$(KERNEL_CORE_SOURCES) \
-                            $(wildcard tests/kernel/timing/*.c)))
-
+# Exercise both fetch slots with each prologue of the calibrated Timer 1 leaf.
+timing_sources = $(subst kernel/timing/timer.c,$(1),$(KERNEL_CORE_SOURCES)) $(wildcard tests/kernel/timing/*.c)
+TIMING_UPPER = tests/kernel/timing_upper/timer.c
+$(eval $(call kernel_image,kernel-timing-test,$(call timing_sources,kernel/timing/timer.c)))
+$(eval $(call kernel_image,kernel-timing-upper-test,$(call timing_sources,$(TIMING_UPPER))))
+$(eval $(call kernel_image,kernel-timing-framed-test,$(call timing_sources,timing-frames/kernel/timing/timer.c)))
+$(eval $(call kernel_image,kernel-timing-framed-upper-test,$(call timing_sources,timing-frames/$(TIMING_UPPER))))
 $(patsubst %.c,build/kernel-objs/%.o,$(wildcard tests/kernel/timing/*.c)): tests/kernel/timing/fixture.h
-# The same kernel with timer_arm in the other fetch slot, for the Timer 1 edge counts.
-$(eval $(call kernel_image,kernel-timing-upper-test,$(patsubst kernel/timing/timer.c, \
-                            tests/kernel/timing_upper/timer.c,$(KERNEL_CORE_SOURCES)) \
-                            $(wildcard tests/kernel/timing/*.c)))
 build/kernel-objs/tests/kernel/timing_upper/timer.o: kernel/timing/timer.c
+build/kernel-objs/timing-frames/%.o: %.c kernel/timing/timer.c $(KERNEL_OBJECT_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	$(KERNEL_OBJECT_CC) --isa=6 --frames -o $@ $<
 $(eval $(call kernel_image,kernel-input-flow-test,$(KERNEL_CORE_SOURCES) tests/kernel/input_flow/main.c))
 $(eval $(call kernel_image,kernel-console-bench,$(KERNEL_CORE_SOURCES) tests/kernel/console_bench.c \
                             tests/kernel/console_bench_hold.c tests/kernel/console_bench_switch.c \
@@ -1280,11 +1342,13 @@ build/selfhost/MAKEFILE: tests/selfhost/makefile.sh Makefile $(CONS32_CC_SOURCES
 	sh tests/selfhost/makefile.sh "$(COMPILER_HEADERS)" $(CONS32_CC_SOURCES) >$@.tmp
 	mv $@.tmp $@
 
-build/selfhost.img: build/system.img build/selfhost/MAKEFILE build/cons32-disk $(CONS32_CC_SOURCES) \
+SELFHOST_CC_SOURCES = $(subst compiler/options.c,$(GUEST_OPTIONS_SOURCE),$(CONS32_CC_SOURCES))
+
+build/selfhost.img: build/system.img build/selfhost/MAKEFILE build/cons32-disk $(SELFHOST_CC_SOURCES) \
                     $(COMPILER_HEADERS)
 	cp build/system.img $@.tmp
 	build/cons32-disk $@.tmp mkdir /SRC/CC
-	for f in $(CONS32_CC_SOURCES) $(COMPILER_HEADERS) build/selfhost/MAKEFILE; do \
+	for f in $(SELFHOST_CC_SOURCES) $(COMPILER_HEADERS) build/selfhost/MAKEFILE; do \
 		build/cons32-disk $@.tmp put "$$f" "/SRC/CC/$$(basename "$$f")" || exit 1; \
 	done
 	mv $@.tmp $@
@@ -1313,6 +1377,7 @@ build/kernel-profile-task: build/kernel-profile-task.o build/libc.o build/cons32
 	build/cons32-ld --libc build/libc.o -o $@ build/kernel-profile-task.o
 
 test-kernel-timing: build/kernel-timing-test.c32n build/kernel-timing-upper-test.c32n \
+                    build/kernel-timing-framed-test.c32n build/kernel-timing-framed-upper-test.c32n \
                     build/kernel-input-flow-test.c32n \
                     build/libcons32.a $(MACHINE_SOURCES) \
                     build/memory-demo.c32u build/pairs-demo.c32n

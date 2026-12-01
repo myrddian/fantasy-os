@@ -11,9 +11,9 @@
 
 #define EVENTS_PER_TICK 4u
 
-static ConRecord record;
-static uint32_t serving; /* the sequence of the request being pushed */
-static uint32_t taken;   /* and the events of it pushed so far */
+static __shared ConRecord record; /* the host writes its request; the tick serves it */
+static uint32_t serving;           /* the sequence of the request being pushed */
+static uint32_t taken;             /* and the events of it pushed so far */
 
 volatile ConRecord *con_record(void)
 {

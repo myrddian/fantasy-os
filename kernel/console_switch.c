@@ -103,12 +103,13 @@ static bool leave_text(void)
  * of a key's work (spec/abi/kernel-v6.md#console-switching): pending is the text console a key
  * asked for, whose entry waits for the owner's ended jobs to drain, and show_id a console to show
  * next, its bottom rows when show_bottom is set. Each belongs to the owner that was the graphics
- * owner at the key, and is dropped if another task owns the screen by then. */
-static int32_t pending;
-static Task *pending_owner;
-static int32_t show_id;
-static bool show_bottom;
-static Task *show_owner;
+ * owner at the key, and is dropped if another task owns the screen by then. A key's handler and
+ * the tick write them, so they are __shared (docs/adr/0035-value-model.md#the-audit). */
+static __shared int32_t pending;
+static Task *__shared pending_owner;
+static __shared int32_t show_id;
+static __shared bool show_bottom;
+static Task *__shared show_owner;
 
 static void forget_steps(void)
 {

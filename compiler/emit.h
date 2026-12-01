@@ -23,6 +23,15 @@ typedef enum OperandKind {
     OPND_REF  /* the address of symbol ref, plus imm */
 } OperandKind;
 
+/* How a load or store reaches its object, recorded by gen_load and gen_store for the value model
+ * (docs/adr/0035-value-model.md). Any other load or store is unmarked. */
+typedef enum InsnAccess {
+    ACCESS_UNMARKED, /* not a C object access the code generator recorded */
+    ACCESS_TRACKED,  /* an untagged object: its value may be reused */
+    ACCESS_FRESH,    /* volatile or __shared: read at each use */
+    ACCESS_DEVICE    /* __device: read at each use, never merged or reordered */
+} InsnAccess;
+
 typedef struct Insn {
     Op op;
     OperandKind kind;
@@ -34,6 +43,9 @@ typedef struct Insn {
     uint8_t effect; /* a CALL, CALLI or native op whose stack effect pop and push record */
     uint8_t push;
     uint16_t pop;
+    uint8_t access; /* InsnAccess: what a load or store of a C object reaches (value_model.h) */
+    uint8_t pad;    /* a NOP image_layout put for an aligned label: 2 bytes or none; its imm is
+                     * the parity of the instructions between it and the label */
 } Insn;
 
 typedef struct Symbol {
@@ -43,7 +55,11 @@ typedef struct Symbol {
     int in_image;     /* defined by an OP_LABEL, so -S may refer to it by name */
     uint32_t bss_size; /* a BSS block: bytes reserved after the image */
     int is_bss;
+    int unknown_extent; /* undefined here, a layout name or an incomplete array: its size is not known */
     int is_local;      /* internal linkage or a compiler helper: STB_LOCAL in an object */
+    int align;         /* a hot loop's head: image_layout starts it at a word address */
+    int stack_need;    /* a function step 4 lowered: the most data-stack words a call to it adds,
+                        * its arguments included; 0 when not known (ssa_alloc_calls.c) */
 } Symbol;
 
 typedef struct Image {
@@ -92,6 +108,10 @@ int insn_size(const Insn *in);
 /* An optional map records positions before original entries and at the end. Only labels and
  * the end sentinel are stable anchors because later rewrites can remove other entries. */
 void peephole(Image *im, int *positions);
+/* The same without joining a constant to a symbol's addend: for the code the SSA path lifts, which
+ * keeps one symbol address and adds the offsets to it, where each joined addend would be one more
+ * relocation for the loader. */
+void peephole_lift(Image *im);
 
 /* image.c: the C32N v6 image and asm_out.c: its portable assembly spelling. */
 void image_write_c32n(const Image *im, Buffer *b);

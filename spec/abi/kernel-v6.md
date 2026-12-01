@@ -56,8 +56,9 @@ With [peripherals v11](../devices/mmio-v11.md) the release also ends Blitter v2 
   vertical blank or runs, under the [v11 cancelling rule](../devices/mmio-v11.md#queue): a waiting
   queue, or one between entries or in a fetch, ends in that write and draws nothing more; one with
   an entry in flight lets that entry retire and starts no later entry. Either way interrupt source
-  7 rises once, and `BlitWait` sleepers wake as for any queue end. A program that exits right after
-  `gfx_queue_submit(CONS32_GFX_AT_VBLANK)` therefore leaves no work behind.
+  7 rises once, and `BlitWait` sleepers wake as for any queue end. A program that exits
+  before the next vertical blank after `gfx_queue_submit(CONS32_GFX_AT_VBLANK)` therefore leaves no
+  work behind.
 - **The region table.** The kernel writes the reset table, region 0 the 1024 × 768 identity and
   regions 1–15 zero, so the next owner starts with a plain raster. `GraphicsAcquire` does not save
   the table; the hold's [save list](#the-save-list) does.
@@ -740,7 +741,7 @@ handlers see between steps is consistent, as between two lock spans. In particul
   left events behind would be entered again before any instruction ran with interrupts on, and
   its drains would make one span. So while events remain the kernel masks the FIFO's interrupt.
   The handler drains within a budget of its own span: it starts an event only while the span has
-  run under 2,500 clocks (5,000 at the end of a handler that has served the timer tick, which no
+  run under 2,500 clocks (4,000 at the end of a handler that has served the timer tick, which no
   other tick can follow), so a tick served straight after it still fits, a console key started
   last included (bench phases 42 and 43 measure that case). A handler entered as a lock span or
   a window ends drains nothing, since that span's length is not known: the lock's

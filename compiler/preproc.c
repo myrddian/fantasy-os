@@ -232,7 +232,8 @@ static Dialect resolve_dialect(const char *path, Dialect d)
     return len >= 3u && strcmp(path + len - 3u, ".HC") == 0 ? DIALECT_HOLYC : DIALECT_C;
 }
 
-TokenList *preprocess(const char *path, Dialect d, const char **include_dirs, int isa)
+TokenList *preprocess(const char *path, Dialect d, const char **include_dirs,
+                      int isa, int keep_frames)
 {
     Pp *pp = arena_alloc(&unit_arena, sizeof *pp);
     Token *end = arena_alloc(&unit_arena, sizeof *end);
@@ -241,7 +242,7 @@ TokenList *preprocess(const char *path, Dialect d, const char **include_dirs, in
     pp->arena = &unit_arena;
     pp->dialect = resolve_dialect(path, d);
     pp->include_dirs = include_dirs;
-    macro_init(pp, isa);
+    macro_init(pp, isa, keep_frames);
     end->kind = TK_EOF;
     end->text = "";
     end->file = path;

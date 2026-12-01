@@ -85,7 +85,23 @@ calls, native builtins, short-circuit operators and volatile parameters keep the
 The compiler still emits the function for indirect callers and address uses. The debugger can
 step over calls that remain. It reports inlined instructions at the caller's addresses, without
 a call frame for the inlined expression. This option and private frameless leaves can be selected
-independently. The default compiler output and ELF object calling convention use ordinary calls.
+independently. This leaf option is limited to native images.
+
+### Direct-call inlining
+
+In C and HolyC32, `inline` hints at a profitable expansion and `__noinline` vetoes one.
+An evaluated direct call with `__always_inline` must expand or report a diagnostic.
+Compatible declarations and the definition share this policy. The definition must be
+visible to this compilation, including callees reached through its body, and the call must
+have a compatible prototype. The compiler
+keeps the out-of-line function and its address. Taking that address is permitted.
+
+`--auto-inline` enables automatic selection in native images and ELF objects on either
+lowering path. `--no-auto-inline` disables automatic selection (the default). Source-forced
+calls work in both modes. Expanded calls preserve argument evaluation order, conversions,
+record copies, static storage and qualified accesses. Each expansion binds new automatic
+objects and labels inside the caller's physical activation. Frames and stack traces show
+the functions that retain calls. [Selection rules](../../docs/superpowers/specs/2026-12-01-compiler-inlining.md)
 
 ### Cached loop locals
 
@@ -129,6 +145,16 @@ an `LDL` or `STL` of the whole slot. A local whose address is taken stays in the
 - **Frame.** A function with no frame access left has no `ENTER` or `LEAVE`. FP then still
   holds its caller's frame, so an FP walk skips the function's caller. The return stack still
   holds every return address, and the kernel's crash backtrace and the debugger scan it.
+  With `--frames`, each emitted function keeps `ENTER` and `LEAVE` for frame-pointer backtraces.
+  In C and HolyC32 this option also defines `__CONS32_FRAMES__` as 1, including in `-E` output.
+  The macro is undefined otherwise. Both compiler paths can still place locals on the data stack.
+  An otherwise unused frame requires one saved FP and zero local bytes. This switch takes precedence over
+  `--frameless-leaves`. Inlined calls share the caller's frame.
+- **SSA placement.** The default SSA backend can also place temporary values and block parameters
+  in these words. It reconciles stack positions on incoming edges. Live slots can span calls,
+  and eligible dead slots are dropped before a call. A function that exceeds placement limits
+  uses RAM frame homes or falls back to the normal backend. Callers use the same argument
+  and return layout across these boundaries. See [ADR 0036](../../docs/adr/0036-ssa-optimiser.md).
 - **Device registers.** A plain volatile access to a device register moves nothing and reorders
   nothing, so it stays exact, but a function with parameters then ends in `DROP`s, which a
   [strict device leaf](kernel-v4.md#strict-device-leaf) refuses.
@@ -142,6 +168,31 @@ an `LDL` or `STL` of the whole slot. A local whose address is taken stays in the
 
 The convention between caller and callee is unchanged, so objects compiled with and without the
 pass link and call each other freely.
+
+### Value reuse
+
+By default ([ADR 0035](../../docs/adr/0035-value-model.md)), in a function the stack-locals pass
+rewrites, a value loaded or an address or result computed again in a straight line is taken from
+the stack instead: the first copy is kept in a compiler temporary, one more stack-resident slot,
+and each later copy becomes a `PICK` of it. `--no-load-reuse` turns this off, and
+`--no-stack-locals` turns it off with the pass.
+
+- **Which reads stay.** Every read of a `volatile`, `__shared` or `__device` object
+  ([source tags](../lang/c-builtins-v1.md#source-tags)) is a bus access in program order, and no
+  access is ever moved, merged or dropped. A read of an untagged object may be served from an
+  earlier read of the same bytes when nothing in between may have written them.
+- **What ends a held value.** A label (every join and loop head), a store that may overlap it (a
+  store to the same object's bytes, through a pointer the compiler cannot place, or to a local
+  whose address is formed), a call or `CALLI`, any native operation with an effect (`EI`, `DI`,
+  block operations, context access), an `asm` block's access, and any fresh or device access.
+- **Objects.** An address formed from a symbol is assumed to stay inside that symbol's object,
+  and one formed from a frame offset inside the frame, as C 6.5.6 requires. Code that indexes from
+  one object into another may read a stale value.
+- **Budget.** Temporaries share the 12 slots and the depth limit of 62 with the locals. A
+  temporary the pass would leave in the frame is not made.
+
+Data that an interrupt handler, another task or the host writes behind the code's back must be
+tagged, or the code may not see the change.
 
 ### Records in memory
 
@@ -237,7 +288,7 @@ The runtime functions (`string.h`, `stdlib.h`, `Print` and the `cons32_` functio
 
 ### Compiler-internal helpers
 
-The code generator may append these routines. They are not C functions: they use no frame and touch only the data stack, so they may be called from anywhere, interrupt handlers included.
+The code generator may append these routines. They are not C functions: they normally use no frame and touch only the data stack, so they may be called from anywhere, interrupt handlers included.
 
 | Label | Data stack | Effect |
 | --- | --- | --- |

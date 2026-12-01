@@ -13,12 +13,12 @@ compile() {
     input=$1
     mode=$2
     name=$3
-    flag=--no-stack-locals # the frame code the cache is compared against
+    flag=--no-stack-locals # the frame code of the old path the cache is compared against
     if [ "$mode" = cached ]; then
         flag=--cache-loop-locals
     fi
-    "$cc" --compile-all --isa=6 ${flag:+"$flag"} "$input" -o "$scratch/$name.c32n"
-    "$cc" --compile-all --isa=6 ${flag:+"$flag"} "$input" -S -o "$scratch/$name.s32"
+    "$cc" --compile-all --isa=6 --no-ssa ${flag:+"$flag"} "$input" -o "$scratch/$name.c32n"
+    "$cc" --compile-all --isa=6 --no-ssa ${flag:+"$flag"} "$input" -S -o "$scratch/$name.s32"
     "$native" asm "$scratch/$name.s32" > "$scratch/$name.assembled"
     cmp "$scratch/$name.c32n" "$scratch/$name.assembled"
 }

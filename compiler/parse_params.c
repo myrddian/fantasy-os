@@ -50,6 +50,9 @@ static Param *parse_param(Parser *ps)
     if (ds.storage != SC_NONE && ds.storage != SC_REGISTER) {
         ps_error(ps, ds.tok, "invalid storage class for a parameter");
     }
+    if (ds.inline_policy != INLINE_NONE) {
+        ps_error(ps, ds.tok, "inline specifier applies only to functions");
+    }
     if (ds.interrupt_at != NULL) {
         ps_error(ps, ds.interrupt_at, "'__interrupt' applies only to functions");
     }

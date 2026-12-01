@@ -47,7 +47,7 @@ bool test_fat_trap(void)
     return true;
 }
 
-/* Writes /K.DAT, 60 clusters, which takes dozens of ticks, then would idle. */
+/* Writes /K.DAT, 60 clusters, then waits if the kill was not delivered. */
 static void kill_writer(void)
 {
     FileWrite("/K.DAT", kill_data, KILL_BYTES);

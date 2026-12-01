@@ -18,7 +18,7 @@ enum { WORK_LIST = 1, WORK_READ, WORK_WRITE, WORK_STAT, WORK_MKDIR, WORK_RUN };
 
 typedef struct Workspace {
     uint32_t magic;
-    volatile uint32_t state;
+    __shared uint32_t state;
     uint32_t operation;
     uint32_t offset;
     uint32_t count;

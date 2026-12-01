@@ -159,6 +159,10 @@ void gen_return(Gen *g, Node *value)
     } else if (ret->kind != TY_VOID) {
         gen_imm(g, OP_LIT, 0);
     }
+    if (g->inline_depth > 0) {
+        gen_jump(g, OP_JMP, g->inline_exit);
+        return;
+    }
     gen_op(g, OP_LEAVE);
     gen_op(g, g->fn->is_interrupt ? OP_IRET : OP_RET); /* a handler returns with IRET */
 }

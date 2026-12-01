@@ -71,10 +71,3 @@ void gen_toplevel_calls(Gen *g)
         }
     }
 }
-
-/* __cc_toplevel: the top-level routines, then RET. */
-void gen_toplevel_hook(Gen *g)
-{
-    gen_toplevel_calls(g);
-    gen_op(g, OP_RET);
-}

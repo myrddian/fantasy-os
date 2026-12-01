@@ -41,7 +41,7 @@ static const SaveMemory memories[HOLD_MEMORIES] = {
 /* The register words, restored in this order once the memories are back: the scene and
  * presentation registers, the glyph registers, the Blitter's arguments, BLIT_MODE, BLIT_END_XY
  * and BLIT_QUEUE_CONTROL, the Copper selects, then the mode and the raster. */
-static volatile uint32_t *const registers[HOLD_REGISTERS] = {
+static __device uint32_t *const registers[HOLD_REGISTERS] = {
     CONS32_VIDEO_SCENE_SIZE,
     CONS32_VIDEO_BACKDROP,
     CONS32_BG_CONTROL(0),

@@ -1,8 +1,9 @@
 #include "../timing.h"
 
 /* The head controls Timer 1. A blocked task belongs to exactly one wait queue,
- * so its scheduler link is also its alarm link. Hold the scheduler lock throughout. */
-static Task *alarms;
+ * so its scheduler link is also its alarm link. Hold the scheduler lock throughout. Timer 1's
+ * handler takes alarms off, so the list's links are __shared (docs/adr/0035-value-model.md). */
+static Task *__shared alarms;
 
 /* Open deadlines lie less than half of the full counter range apart, including
  * when the high word wraps. The low words use ordinary order within an epoch. */
@@ -38,7 +39,7 @@ static void refresh_alarm(void)
 
 static void queue_alarm(Task *task, const KEdge *now, uint32_t delay)
 {
-    Task **at = &alarms;
+    Task *__shared *at = &alarms;
 
     task->alarm.lo = now->lo + delay;
     task->alarm.hi = now->hi + (task->alarm.lo < now->lo);
@@ -66,11 +67,14 @@ static int32_t sleep(uint32_t value, bool absolute)
     task = sched_current();
     clock_read(&now);
     delay = absolute ? value - now.lo : value;
-    if (delay == half || (!absolute && delay > half)) {
+    /* Unsigned subtraction maps delays 1..half-1 to 0..half-2, including across clock wrap. */
+    if (delay - 1u < half - 1u) {
+        if (task->entry->id != 0) {
+            queue_alarm(task, &now, delay);
+            Schedule();
+        }
+    } else if (delay == half || (!absolute && delay != 0)) {
         result = KERR_INVALID;
-    } else if (delay != 0 && delay < half && task->entry->id != 0) {
-        queue_alarm(task, &now, delay);
-        Schedule();
     }
     kernel_unlock();
     return result;
@@ -93,7 +97,7 @@ void alarm_interrupt(void)
 
 void alarm_task_end(Task *task)
 {
-    Task **at = &alarms;
+    Task *__shared *at = &alarms;
 
     while (*at != NULL && *at != task) {
         at = &(*at)->next;

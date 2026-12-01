@@ -99,9 +99,10 @@ and programs the remaining head. An empty list leaves the timer disabled. Task r
 unlinks its wait and reprograms Timer 1 if the task was the head.
 
 The call into the RAM arming routine establishes the packed fetch phase before
-the sample. On the far path the period store is accepted 20 edges after the
-sample when the routine starts in the even fetch slot (address bit 1 clear) and 21
-in the odd one; both slots were measured. The routine subtracts 19 or 20 from
+the sample. On the far path the ordinary routine accepts the period store 20 edges after the
+sample from the even entry slot (address bit 1 clear) and 21 from the odd slot. A build with
+`--frames` takes 21 and 20 edges respectively. The routine uses `__CONS32_FRAMES__` to reverse
+the slot correction before the sample in that build. It subtracts 19 or 20 from
 `deadline - sample`, because the accepting edge also decrements the counter. The
 counts were remeasured when the routine's locals moved onto the data stack
 ([ADR 0034](../../docs/adr/0034-stack-resident-locals.md)); they were 33 from either

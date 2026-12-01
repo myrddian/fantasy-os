@@ -1,4 +1,5 @@
-# A/B tests of opt-in private leaf passes, sourced by run.sh.
+# A/B tests of opt-in private leaf passes, sourced by run.sh. The A/B runs on the old path
+# (--no-ssa): the SSA path's lowering already drops the frame of every function that needs none.
 
 run_leaf_test() {
     option=$1
@@ -9,8 +10,8 @@ run_leaf_test() {
     fi
 
     source="$here/programs/$2.c"
-    if ! "$cc" --compile-all "$source" -o "$scratch/default.c32n" 2> "$scratch/err" ||
-        ! "$cc" --compile-all "$option" "$source" -o "$scratch/optimized.c32n" 2> "$scratch/err"; then
+    if ! "$cc" --compile-all --no-ssa "$source" -o "$scratch/default.c32n" 2> "$scratch/err" ||
+        ! "$cc" --compile-all --no-ssa "$option" "$source" -o "$scratch/optimized.c32n" 2> "$scratch/err"; then
         fail "$option clocks" "compile failed: $(head -n 1 "$scratch/err")"
         return
     fi

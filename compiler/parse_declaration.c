@@ -97,6 +97,10 @@ static void declare_linked(Parser *ps, const DeclSpec *ds, const Token *name, Ty
 {
     Obj *obj = sema_declare_global(ps, name, t, ds->storage, block);
 
+    if (obj->is_function) {
+        parse_inline_policy(ps, &obj->inline_policy, ds->inline_policy, name);
+    }
+
     if (!ps_at(ps, "=")) {
         if (!block && t->kind != TY_FUNC && ds->storage != SC_EXTERN) {
             obj->is_defined = 1;
@@ -119,6 +123,9 @@ static Node *declare(Parser *ps, const DeclSpec *ds, const Token *name, Type *t,
 {
     Storage sc = ds->storage;
 
+    if (ds->inline_policy != INLINE_NONE && (sc == SC_TYPEDEF || t->kind != TY_FUNC)) {
+        ps_error(ps, name, "inline specifier applies only to functions");
+    }
     if (sc == SC_TYPEDEF) {
         declare_typedef(ps, name, t);
         return NULL;

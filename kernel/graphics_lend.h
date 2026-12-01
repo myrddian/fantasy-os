@@ -35,7 +35,7 @@ enum { HOLD_FREE, HOLD_SAVING, HOLD_HELD, HOLD_RESTORING, HOLD_ENDING };
  * save or a restore copies, and the copier then ends the hold. */
 typedef struct GraphicsHold {
     uint32_t state;
-    volatile bool abandoned; /* read by the copier between steps, without the lock */
+    __shared bool abandoned; /* read by the copier between steps, without the lock */
     bool no_space;           /* the save did not fit, so the borrower was ended */
     bool buffered; /* it had asked for 1024 x 768 buffering, so both private pages are saved */
     Task *sound;   /* the task of the borrower's program that held the sound claim, or NULL */

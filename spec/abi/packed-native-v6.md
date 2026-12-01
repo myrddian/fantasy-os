@@ -77,7 +77,9 @@ Version 1 uses flags zero and is rejected by the compiler linker, test linker, b
 kernel loader and host kernel-object inspector.
 
 - `.text` is a stock instruction stream with `sh_addralign = 2` and an even byte length. It is laid
-  out by concatenating inputs in link order on their two-byte boundaries. Sections and the
+  out in link order, with each input starting on a four-byte boundary. When the preceding
+  input ends halfway through a word, the linker inserts a short NOP (bytes `43 00`) into
+  the merged text. Sections and the
   section header table still begin on four-byte file offsets, and file padding outside the
   section length stays zero. `.data` and `.bss` keep four-byte internal alignment and lengths.
 - With the loaded text base word-aligned, data starts at the next word boundary after text
@@ -180,7 +182,8 @@ frame buffers and stack homes as before. Frame pointer fields retain their word 
 
 The stable packed Timer 1 routine accepts the far period store 20 edges after the
 `RDCTX 15` sample from an even-slot entry (address bit 1 clear) and 21 from an
-odd-slot entry; both were measured. It subtracts 19 or 20 from the requested delay
+odd-slot entry. With `--frames` the intervals are 21 from the even slot and 20 from the odd
+slot. The routine selects the correction before the sample and subtracts 19 or 20 from the delay
 because the accepting edge also decrements the timer. The near branch gives period
 one and accepts the store after 22 edges from either slot. These counts were
 remeasured when the routine's locals moved onto the data stack

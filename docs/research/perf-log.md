@@ -1252,3 +1252,1387 @@ nothing before the next tick, but its keys started at whatever point the tick pe
 and with the new code a tick fell between the key and the check. It now starts its keys just after
 a tick, as `con_record`'s tests do. It had returned with its console and a sleeping task left
 open: the 18 console tests after it failed and the test kernel did not halt. All 175 pass now.
+
+## 2026-11-30: Compiler: the value model and load reuse, phase 1 (branch codegen-reload-cse)
+
+[ADR 0035](../adr/0035-value-model.md): cons32cc keeps a value loaded, or an address or result
+computed again, in a straight line on the stack, until a store that may overlap it, a call, a
+fresh or device access or a label. Storage classes decide what a store kills; `__shared` and
+`__device` tag what must be read fresh, and the kernel was audited and tagged. On by default,
+`--no-load-reuse` to disable.
+
+Three builds, each from a clean scratch export, every bench run on its own and in sequence:
+**main** (12ad1c2), **off** (this branch, the tags in, the compiler's default set to
+`--no-load-reuse`) and **on** (this branch as committed). Off matches main to the clock on every
+bench below, so the tags cost nothing and every change is reuse alone; the change column is on
+against off. The two REPL edge rows and `cons32_puts` were repeated and gave the same figures.
+
+**Performance, clocks** (edges where the bench reports edges):
+
+| Bench | Main | Off | On | On vs off |
+| --- | ---: | ---: | ---: | ---: |
+| `bench-loader`: boot to the first check | 12,840,939 | 12,840,939 | 12,796,922 | −0.34 % |
+| DUEL `elf_parse` | 5,599,537 | 5,599,537 | 5,539,145 | −1.08 % |
+| HELLO `elf_parse` | 335,994 | 335,994 | 335,146 | −0.25 % |
+| `bench-console`: boot to the first phase | 11,281,740 | 11,281,740 | 11,249,501 | −0.29 % |
+| idle (handlers only) | 607,836 | 607,836 | 607,758 | −0.01 % |
+| `cons32_putc` | 674 | 674 | 674 | 0 |
+| `cons32_puts` of 40 characters | 7,171 | 7,171 | 7,458 | +4.00 % |
+| scroll | 34,799 | 34,799 | 34,731 | −0.20 % |
+| Print line that scrolls | 51,160 | 51,160 | 51,361 | +0.39 % |
+| ConPutAt | 757 | 757 | 763 | +0.79 % |
+| ConClear | 39,946 | 39,946 | 39,844 | −0.26 % |
+| ConResize, quiet console | 82,581 | 82,581 | 82,593 | +0.01 % |
+| ConCreatePixels 1024×768 + free | 1,820,032 | 1,820,032 | 1,823,971 | +0.22 % |
+| hold save, 1 page | 5,114,950 | 5,114,950 | 5,274,901 | +3.13 % |
+| hold save, 8-thread program | 5,198,881 | 5,198,881 | 5,199,316 | +0.01 % |
+| GraphicsResume, 1 page | 4,962,270 | 4,962,270 | 4,938,308 | −0.48 % |
+| TaskKill, held 8 threads | 35,977 | 35,977 | 35,843 | −0.37 % |
+| Ctrl+Alt+F1, no graphics owner | 569,088 | 569,088 | 551,075 | −3.17 % |
+| a task traps, its end | 60,037 | 60,037 | 61,232 | +1.99 % |
+| puts, tick landed | 156,230 | 156,230 | 158,758 | +1.62 % |
+| input FIFO full, 32 events | 159,576 | 159,576 | 159,602 | +0.02 % |
+| burst, F12 over borrower, tick | 740,249 | 740,249 | 740,676 | +0.06 % |
+| Lisp REPL form, Return to `300`, edges (10,000-edge chunks) | 27,810,000 | 27,810,000 | 27,670,000 | −0.50 % |
+| Lisp REPL form under the exact profile, clocks | 31,380,848 | 31,380,760 | 31,262,052 | −0.38 % |
+| `bench-blocks`: MOVER, MOVEK, the Lisp primitives | | | | unchanged (±3 edges) |
+| `bench-stacks`: test kernel to its halt, edges | 638,087,366 | 638,087,366 | 637,696,994 | −0.06 % |
+| `bench-stacks`: loader bench, edges | 18,776,738 | 18,776,738 | 18,671,485 | −0.56 % |
+| DUEL scenes in 120 vblanks (`test-emulator-performance`) | 87 | 87 | 87 | frame-paced |
+
+Every console row's longest interrupts-off span stays under 8,295 clocks; the largest is 6,810
+(main 6,798). The hold-save and Ctrl+Alt rows wait for frames, so they move in steps of the
+frame and its phase; the 8-thread save, which does the same work, is unchanged.
+
+**Dynamic stack-register use**, from an exact native opcode profile (every dispatch and its
+clocks, as `--profile` and `machine.profile_read` count them; the boot run's totals match
+`cons32-monitor --profile` to the dispatch). Boot is the first 16,000,000 clocks of the kernel
+on the system disk, the console run the console bench's first 60,000,000 clocks (a fixed window,
+so its counts are a mix, not work), the REPL run the bench form from Return to `300`. Shares are
+of the run's clocks.
+
+| Run | Build | Dispatches | LOAD* | STORE* | PICK | PUT | DUP | OVER | SWAP | ROT | DROP | LDL | STL | LIT.long |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Boot | off | 7,424,125 | 575,413 | 191,444 | 991,581 | 490,406 | 335,481 | 382,909 | 17,549 | 13 | 90,501 | 26,202 | 8,414 | 284,451 |
+| Boot | on | 7,400,927 | 572,291 | 190,736 | 994,124 | 496,430 | 327,749 | 388,928 | 17,392 | 13 | 90,301 | 26,000 | 8,409 | 281,599 |
+| REPL | off | 15,536,318 | 1,147,649 | 274,652 | 1,876,304 | 673,163 | 724,543 | 541,907 | 40,935 | 0 | 1,436,939 | 15,819 | 8,321 | 285,724 |
+| REPL | on | 15,470,795 | 1,139,873 | 274,180 | 1,873,146 | 676,720 | 723,015 | 536,110 | 40,665 | 0 | 1,442,322 | 15,816 | 8,321 | 282,583 |
+| Console | off | 21,985,496 | 2,172,688 | 485,186 | 1,956,613 | 774,833 | 800,777 | 1,247,965 | 905,659 | 1,103 | 475,191 | 86,804 | 68,860 | 1,680,522 |
+| Console | on | 21,962,644 | 2,166,474 | 483,060 | 1,965,049 | 784,438 | 796,275 | 1,249,049 | 909,777 | 1,103 | 478,052 | 86,115 | 68,517 | 1,678,125 |
+| DUEL | off | 2,787,943 | 291,849 | 21,945 | 466,322 | 114,018 | 60,231 | 50,778 | 12,166 | 0 | 26,860 | 12,723 | 4,031 | 108,593 |
+| DUEL | on | 2,755,421 | 288,969 | 21,494 | 461,860 | 113,110 | 59,338 | 50,255 | 11,947 | 0 | 26,438 | 12,509 | 4,031 | 107,011 |
+
+`XCH` ran 0 times in every run. Share of clocks, off → on:
+
+| Run | Loads | Stores | Stack shuffles | LDL/STL | All LIT |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Boot | 14.6 → 14.6 % | 4.4 → 4.4 % | 16.4 → 16.5 % | 0.95 → 0.95 % | 11.8 → 11.8 % |
+| REPL | 12.9 → 12.9 % | 3.0 → 3.0 % | 19.9 → 19.9 % | 0.34 → 0.34 % | 13.2 → 13.1 % |
+| Console | 11.0 → 11.0 % | 2.7 → 3.0 % | 13.0 → 13.1 % | 1.17 → 1.15 % | 9.5 → 8.9 % |
+| DUEL | 22.5 → 22.3 % | 1.3 → 1.3 % | 15.2 → 15.1 % | 1.32 → 1.32 % | 11.1 → 11.3 % |
+
+Loads fell by 0.4 % (boot), 0.7 % (REPL), 0.3 % (console window) and 1.0 % (DUEL), and
+`LIT.long` by 1.0, 1.1, 0.1 and 1.5 %. On boot and the console they moved into stack work: `PICK`
+and `PUT` rose by about as many as loads and long literals fell. On DUEL every group fell, since
+there a held address or load replaced several instructions with one `PICK`. On the REPL loads,
+long literals, `PICK` and `OVER` fell, and `PUT` and `DROP` rose by 3,557 and 5,383: the
+temporaries' first copies and their cleanup.
+
+**Stack depth and spills.** Logical data-stack depth at each dispatch (from DSP and DS_Base),
+and the entries moved between the 64-entry on-chip buffer and RAM (from the Buffered signal):
+
+| Run | Build | Median | 90th percentile | Peak | Dispatches deeper than 64 | Spilled / filled entries |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Boot | off | 22 | 48 | 82 | 1.78 % | 48 / 27 |
+| Boot | on | 22 | 48 | 84 | 2.57 % | 50 / 29 |
+| REPL | off | 52 | 66 | 129 | 11.8 % | 3,136 / 3,139 |
+| REPL | on | 54 | 68 | 135 | 15.2 % | 4,677 / 4,680 |
+| Console | off | 17 | 37 | 64 | 0 | 137 / 104 |
+| Console | on | 17 | 37 | 64 | 0 | 130 / 96 |
+| DUEL | off | 36 | 46 | 54 | 0 | 0 / 0 |
+| DUEL | on | 36 | 46 | 56 | 0 | 0 / 0 |
+
+`bench-stacks`: the test kernel's trap data stack peaked at 28 words of 512 off and 33 on, its
+trap return stack at 11 and 17 of 1,024; the console bench's trap data stack at 22 both; the
+task slots' data peaks at 1,026 words both.
+
+**Static**, with the codegen study's analyser, and `.text`:
+
+| | Main / off | On |
+| --- | ---: | ---: |
+| `kernel.o`: same global addressed again in a function | 531 | 473 |
+| `kernel.o`: identical address and load recomputed | 110 | 87 |
+| `kernel.o`: instructions | 37,095 | 37,029 |
+| ROBOLISP: same global addressed again | 715 | 643 |
+| ROBOLISP: identical address and load recomputed | 69 | 42 |
+| ROBOLISP: instructions | 96,730 | 96,690 |
+| `.text`: `kernel.o` / `LISP.o` / DUEL / ROBOLISP, bytes | 89,538 / 126,504 / 101,362 / 230,128 | 89,102 / 126,454 / 100,824 / 229,536 |
+
+**Policy variants**, in the order they were tried (DUEL clocks; the REPL form under the profile):
+
+| Variant | DUEL | REPL clocks | REPL dispatches |
+| --- | ---: | ---: | ---: |
+| First cut: `LDL` at 4 clocks, temporaries may displace locals, no branch or opening rule | 5,692,519 | 28,760,000 edges in the bench | |
+| `LDL` at 1 clock, no displaced locals | 5,660,585 | | |
+| and uses past a branch at half weight each | 5,686,551 | 31,467,477 | 15,595,920 |
+| and the lost free opening charged (kept) | 5,539,149 | 31,262,853 | 15,471,932 |
+| the same, uses past a branch at full weight | 5,516,666 | 32,766,985 | 16,398,332 |
+| the same, uses past a branch not counted | 5,706,219 | 31,569,610 | 15,643,388 |
+
+The first cut held values whose first copy stopped the stack-locals pass opening later locals
+with their own stores (ADR 0034 §4), so each of those locals cost a `LIT 0` and a `PUT`; the
+guides now charge that. It also counted a local's `LDL` at 4 clocks, which the pass turns into a
+1-clock `PICK`, and let a temporary take a slot from one of the function's own locals.
+
+**Layout.** The DUEL text check's inner loop is the same instructions in every build, but where it
+sits 2 bytes later in its fetch words its `LOADB` and `LIT.long` pair takes 6 clocks a pass
+instead of 5, 42,000 passes per load: about ±1.5 % of the loader bench. Clock rows carry that
+much noise; the dispatch counts do not. `cons32_puts` and ConPutAt were not profiled and may be
+such cases.
+
+**Verdict.** Reuse helped where a function computes the same address or load several times
+before a branch: the loader's ELF checks (−1.2 % instructions, −1.0 % loads, −1.5 % long
+literals) and the Lisp interpreter (−0.4 % instructions, −0.5 % REPL edges). Elsewhere the effect
+is within ±0.4 %. Its costs are slots and depth, not shuffles: stack-shuffle clocks stayed within
+0.1 point of their share, but each held value is one more word, so the REPL's median depth rose
+from 52 to 54, the share of dispatches deeper than the 64-entry buffer from 11.8 % to 15.2 %,
+and the entries spilled from 3,136 to 4,677. That is still under 0.1 % of the REPL's clocks, but
+the guides do not yet charge for depth past 64, and phase 2 should. The tags blocked reuse in the
+kernel's hottest shared state: `sched_running` (47 sites in `kernel.o`), `vcon_view_top` on every
+cursor update, `ticks`, the ready queues and the console-switch steps, each read fresh and each a
+barrier; off matching main shows they cost nothing against main, only what reuse might have saved.
+`cons32_puts` (+4.0 %) and the 1-page hold save (+3.1 %, a frame-paced row) are the largest
+regressions. The following phase 2 entry profiles both.
+
+## 2026-11-30: cons32cc phase 2, step 1: joins, the depth charge and the two regressions (branch codegen-ssa)
+
+Step 1 of the [SSA plan](../superpowers/specs/2026-11-30-compiler-ssa-design.md): value reuse
+meets at joins, a forward branch that skips an early exit halves the uses past it, and a new
+temporary that pushes a function past the 64-entry stack buffer is charged for the spill. This
+entry sets the charge's two constants from measurement and explains phase 1's two regressions.
+
+Three builds, each clean: **main** (12ad1c2, a scratch `git worktree`), **off** (this branch, an
+export with the compiler's default set to `--no-load-reuse`) and **on** (this branch as
+committed). Guest clocks are simulated, so a bench gives the same figure however the host is
+loaded; each was nevertheless run alone per build, and the console rows, the REPL form and DUEL
+were repeated with identical figures. Off matches main on every row except a few hundred clocks of
+boot (main is a worktree checkout, the others exports). The change column is on against off. The
+exact profiles come from the phase 1 scratch tool, extended to stop at a phase's end, to serve the
+console bench's input requests, to record the data-stack depth at each call's return and to time
+each dispatch that moved buffer entries against the same instruction moving none.
+
+**Performance, clocks** (edges where the bench reports edges):
+
+| Bench | Main | Off | On | On vs off |
+| --- | ---: | ---: | ---: | ---: |
+| `bench-loader`: boot to the first check | 12,841,735 | 12,840,939 | 12,757,133 | −0.65 % |
+| DUEL `elf_parse` | 5,599,537 | 5,599,537 | 5,675,453 | +1.36 % (layout, below) |
+| HELLO `elf_parse` | 335,994 | 335,994 | 343,558 | +2.25 % (the same loop) |
+| `bench-console`: boot to the first phase | 11,282,527 | 11,281,740 | 11,214,925 | −0.59 % |
+| idle (handlers only) | 607,836 | 607,836 | 647,718 | +6.56 % (layout, below) |
+| `cons32_putc` | 674 | 674 | 653 | −3.12 % |
+| `cons32_puts` of 40 characters | 7,171 | 7,171 | 7,095 | −1.06 % |
+| scroll | 34,798 | 34,799 | 34,171 | −1.80 % |
+| Print line that scrolls | 51,161 | 51,160 | 50,854 | −0.60 % |
+| ConPutAt | 757 | 757 | 737 | −2.64 % |
+| ConClear | 39,946 | 39,946 | 39,467 | −1.20 % |
+| ConResize, quiet console | 82,581 | 82,581 | 81,514 | −1.29 % |
+| ConCreatePixels 1024×768 + free | 1,820,037 | 1,820,032 | 1,801,884 | −1.00 % |
+| hold save, 1 page | 5,114,950 | 5,114,950 | 5,114,948 | 0 |
+| hold save, 8-thread program | 5,198,883 | 5,198,881 | 5,199,684 | +0.02 % |
+| GraphicsResume, 1 page | 4,961,532 | 4,962,270 | 4,939,362 | −0.46 % |
+| TaskKill, held 8 threads | 35,977 | 35,977 | 35,597 | −1.06 % |
+| Ctrl+Alt+F12 over it, holds it | 27,011 | 27,011 | 26,461 | −2.04 % |
+| Ctrl+Alt+F1, no graphics owner | 569,264 | 569,088 | 502,438 | −11.71 % (frame-paced) |
+| SceneLease + SceneReturn | 4,552 | 4,551 | 4,461 | −1.98 % |
+| a task traps, its end | 60,037 | 60,037 | 59,810 | −0.38 % |
+| puts, tick landed | 156,229 | 156,230 | 157,822 | +1.02 % |
+| Print + burst + show tick | 202,549 | 202,583 | 201,052 | −0.76 % |
+| burst, F1 over borrower, tick | 729,952 | 729,954 | 734,948 | +0.68 % |
+| Lisp REPL form, Return to `300`, edges (10,000-edge chunks) | 27,810,000 | 27,810,000 | 27,490,000 | −1.15 % |
+| Lisp REPL form under the exact profile, clocks | 31,383,081 | 31,380,668 | 31,099,985 | −0.89 % |
+| `bench-blocks`: block operations; the Lisp primitives | | | | unchanged; ±21 edges |
+| `bench-stacks`: test kernel to its halt, edges | 637,878,703 | 638,087,366 | 635,875,708 | −0.35 % |
+| `bench-stacks`: loader bench, edges | 18,777,534 | 18,776,738 | 18,776,412 | 0 |
+| DUEL scenes in 120 vblanks | 87 | 87 | 87 | frame-paced |
+
+The other console rows are within ±0.5 %. The longest interrupts-off span of any console row is
+6,352 clocks (off 6,798), under the 8,295 bound.
+
+**The two phase 1 regressions.** Both are gone in this build, and neither was extra work.
+
+- *`cons32_puts` of 40 characters, 7,171 → 7,458 (+4.0 %) in phase 1.* The exact profile of the
+  phase (40 calls) has 126,065 dispatches off and 126,485 on: 420 more (+0.33 %), about one more
+  timer tick landing in a longer phase (17 more calls and returns). The clocks rose by 11,490,
+  and 11,480 of them are in one loop: `vcon_write`'s per-character loop, the same instructions
+  in every build, 1,640 passes (40 calls × 41 passes). Off it starts at 0x00CB16A8, a word boundary; phase 1's on build
+  put it at 0x00CB1562, 2 bytes later in its fetch words, where seven of its `LOADB` and `STOREB`
+  take 4 clocks instead of 3 (164,040 → 175,520 clocks for the loop). In this build
+  it starts at 0x00CB14EC, on a boundary again, takes 164,040 clocks, and the row is 1.06 % faster
+  than off. The recorded instruction timings point to fetch layout; padding was not varied independently.
+- *Hold save, 1 page, +3.1 % in phase 1.* Busy clocks (all but `WAITIRQ`) were 5,059,760 off
+  and 5,062,839 on (+0.06 %, 2,155 more dispatches); the rest, 156,872 clocks, is a third
+  `WAITIRQ`: the bench polls with `TaskSleep(10)` (160,000 clocks) until HOLD gives the screen
+  back, and phase 1's build missed one poll (the margin was not measured) and slept one more period. This
+  build's busy clocks are 5,023,108 (−0.7 %) and it sleeps twice, as off does. A sleep quantum.
+- *Idle +6.6 % in this build* is the same kind of case: the bench's own loop, 15 identical
+  instructions in both builds, sits at 0x00CB4C92 off and 0x00CB4A0C on, where its `LIT.long`
+  takes 3 clocks instead of 1 and its `LOAD` and `STORE` 4 instead of 3, while its `DUP` takes 2
+  instead of 4: 2 clocks a pass, 20,000 passes. DUEL's +1.36 % is
+  the text check loop phase 1 described, the same instructions 2 bytes later: its `LIT.long`
+  takes 3 clocks instead of 1, 82,072 clocks over 42,300 passes, more than the whole difference;
+  outside the loop DUEL is 6,000 clocks faster than off, and 1.3 % fewer instructions overall.
+  Aligning loop heads would remove this noise; it is layout work, not reuse.
+
+**The depth charge.** `VALUE_ENTRY_DEPTH` is the words a function's callers have in use when it
+starts. Measured as the logical data-stack depth on the return from each call (the caller's depth
+plus any result):
+
+| Run | Calls | Median | 10th–90th percentile | Dispatches deeper than 64 |
+| --- | ---: | ---: | --- | ---: |
+| Lisp REPL form | 404,008 | 51 | 29–64 | 15.5 % |
+| DUEL `elf_parse` | 16,533 | 37 | 30–40 | 0 |
+| Boot, first 16 M clocks | 50,438 | 33 | 9–47 | 2.6 % |
+| Console bench, first 60 M clocks | 231,457 | 16 | 12–35 | 0 |
+
+`make bench-stacks` puts the task slots' data peaks at 50 to 65 words outside the deep-recursion
+test. Only the REPL passes the buffer, so the constant takes its figure: 48, its median less the
+result word, rounded to a setting that was benched. A sweep of 0, 16, 32 and 48 found the charge
+changes no code at all up to 32 (`kernel.o`, `LISP.o`, ROBOLISP and DUEL identical) and a few
+library functions at 48 (DUEL −94 clocks, loader −33): a function's own depth plus its locals
+rarely passes 16, and a group's benefit is larger than a few words' spill. The REPL's depth
+comes from recursion, which one constant cannot see.
+
+`SPILL_CLOCKS` is the cost of one word past the buffer, spilled and later refilled. A dispatch
+that moved one entry took 2.9 to 3.3 clocks more than the same instruction moving none, and 2.3
+to 3.0 clocks an entry when it moved two to four, on boot, the REPL, the console bench and the
+hold save (a RAM transaction is 3 edges). One spill and one fill is about 6 clocks: the
+provisional 8 became 6.
+
+**The half-per-branch rule.** Task 3 replaced phase 1's rule (a use counts half for every
+conditional branch after its first copy) with one that counts only branches that can skip the
+use: a jump past it, or one that skips an early return, `break` or `goto` out. Three builds,
+the rest as committed:
+
+| Rule | Loader | DUEL (outside its inner loop) | Console boot | REPL clocks (exact) | REPL spills |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Every conditional branch (phase 1) | 12,854,671 | 5,627,545 (3,938,324) | 11,308,298 | 31,380,861 | 4,721 |
+| Jumps past the use only | 12,675,743 | 5,455,218 (3,849,351) | 11,120,904 | 32,499,998 | 6,880 |
+| And early exits (committed) | 12,757,166 | 5,675,547 (3,985,575) | 11,214,925 | 31,099,985 | 4,778 |
+
+Counting every branch gives back the joins' gains on the console (most rows within 0.3 % of off).
+Without the early exits, values are held past `if (...) return` checks: the loader's ELF checks
+gain (their early returns are error paths, rarely taken) but the Lisp REPL form loses 4.5 %
+(858,000 more dispatches, most of them `DUP`, `PUT` and `DROP` of temporaries, and 44 % more
+spills). The early-exit rule is kept; the trade is 3.5 % of DUEL's check outside its loop and
+0.6 % of the loader against 4.3 % of the REPL. A profile of which way such branches go would
+settle it.
+
+**Dynamic stack-register use** (exact opcode profile; boot and console are fixed windows, so their
+counts are a mix, not work):
+
+| Run | Build | Dispatches | Loads | Stores | Stack shuffles | LDL/STL | `LIT.long` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Boot | off | 7,424,097 | 575,392 | 191,430 | 2,308,451 | 34,616 | 284,437 |
+| Boot | on | 7,439,473 | 570,729 | 190,413 | 2,396,279 | 34,360 | 251,385 |
+| REPL | off | 15,536,273 | 1,147,649 | 274,652 | 5,293,772 | 24,141 | 285,726 |
+| REPL | on | 15,529,858 | 1,142,117 | 274,358 | 5,339,896 | 24,062 | 268,142 |
+| Console | off | 21,985,496 | 2,172,688 | 485,186 | 6,162,141 | 155,664 | 1,680,522 |
+| Console | on | 21,882,114 | 2,135,936 | 488,218 | 6,351,060 | 157,923 | 1,530,840 |
+| DUEL | off | 2,787,943 | 291,849 | 21,945 | 730,375 | 16,754 | 108,593 |
+| DUEL | on | 2,751,448 | 288,608 | 21,454 | 722,051 | 16,529 | 106,801 |
+
+Share of clocks, off → on: loads 14.6 → 14.5 % (boot), 12.9 → 13.0 % (REPL), 11.0 → 11.2 %
+(console), 22.5 → 22.4 % (DUEL); stack shuffles 16.4 → 16.8 %, 19.9 → 19.8 %, 13.0 → 12.2 %,
+15.2 → 14.7 %. Against phase 1, the joins cut `LIT.long` much further (boot −11.6 %, REPL −6.2 %,
+console window −8.9 %, against −1.0 %, −1.1 % and −0.1 %): a held address now reaches past the
+`if` that used to end its region.
+
+**Depth.** REPL median 52 → 54, 90th percentile 66 → 68, peak 129 → 140, dispatches deeper than
+64 11.8 → 15.5 %, entries spilled 3,133 → 4,778 (phase 1: 4,677). The 1,645 more, at about 6
+clocks each to spill and refill, cost under 0.04 % of the form's clocks. Boot median 22 → 21, peak 82 → 83; console, DUEL, `cons32_puts`
+and the hold save never pass 64. `bench-stacks`: the test kernel's trap data stack peaked at 28
+words off and 33 on (of 512), its trap return stack at 11 and 17 (of 1,024); the console bench's
+trap data stack at 22 both; the task slots' data peaks at 1,026 to 1,031 words.
+
+**Static** (the codegen study's analyser) and `.text`:
+
+| | Main / off | On |
+| --- | ---: | ---: |
+| `kernel.o`: same global addressed again in a function | 531 | 445 |
+| `kernel.o`: identical address and load recomputed | 110 | 79 |
+| `kernel.o`: instructions | 37,095 | 37,001 |
+| ROBOLISP: same global addressed again | 715 | 630 |
+| ROBOLISP: identical address and load recomputed | 69 | 38 |
+| ROBOLISP: instructions | 96,730 | 96,673 |
+| `.text`: `kernel.o` / `LISP.o` / DUEL / ROBOLISP, bytes | 89,538 / 126,504 / 101,362 / 230,128 | 88,894 / 126,400 / 100,724 / 229,382 |
+
+**Compile cost**, the compiler compiling itself (`build/cons32cc-self.c32n`, one run each, host
+wall time): main 0.79 s and 111 MB peak resident, off 0.81 s and 122 MB, on 0.83 s and 123 MB.
+There is no `--ssa-report` yet; step 2 adds the SSA path it reports on.
+
+**Verdict.** With the joins, reuse now gains on every bench outside fetch-layout noise: the
+loader 0.65 %, console boot 0.6 %, most console rows 0.5 to 3 %, the REPL 0.9 % (1.15 % in
+edges) and the test kernel 0.35 %. The rows that are slower than off are a loop 2 bytes off its
+fetch words (idle, DUEL, HELLO), a frame or sleep quantum, or under 1 %. Neither of phase 1's
+regressions was reuse: `cons32_puts` was the `vcon_write` loop's fetch layout, and the hold save
+a sleep period.
+
+## 2026-11-30: cons32cc phase 2, step 2: the SSA round trip with naive lowering (branch codegen-ssa)
+
+Step 2 of the [SSA plan](../superpowers/specs/2026-11-30-compiler-ssa-design.md): every
+eligible function is lifted to SSA and lowered straight back (`CONS32CC_SSA=1`, `--ssa`). The
+lowering is deliberately naive: a value used once and next stays on the data stack, a literal is
+made again at each use, every other value goes to a frame slot (`STL` after its definition, `LDL`
+per use), a block parameter takes two slots. Step 4 replaces it. The bar for this step is
+correctness (all suites pass with every eligible function round-tripped), so slower and bigger
+is the expected result and these benches are recorded, not gated.
+
+Two clean builds of this tree, both exports of the committed `HEAD` (b21eb2b): **off** (the
+default, `CONS32CC_SSA=0`, the committed step 1 compiler) and **ssa** (`make CONS32CC_SSA=1`,
+the host and guest compilers default to `--ssa`). Guest clocks are simulated, so each bench gave
+one figure however the host was loaded; each ran alone, one tree after the other. Off reproduces
+step 1's "on" column exactly (loader 12,757,133, REPL 31,099,985, test kernel 635.9 M edges).
+The change column is ssa against off.
+
+**Performance, clocks** (edges where the bench reports edges):
+
+| Bench | Off | Ssa | Ssa vs off |
+| --- | ---: | ---: | ---: |
+| `bench-loader`: boot to the first check | 12,757,133 | 25,004,516 | +96.0 % |
+| DUEL `elf_parse` | 5,675,453 | 7,273,874 | +28.2 % |
+| HELLO `elf_parse` | 343,558 | 460,252 | +34.0 % |
+| `bench-console`: boot to the first phase | 11,214,925 | 19,452,360 | +73.5 % |
+| idle (handlers only) | 647,718 | 689,004 | +6.4 % |
+| `cons32_putc` | 653 | 676 | +3.5 % |
+| `cons32_puts` of 40 characters | 7,095 | 13,808 | +94.6 % |
+| scroll | 34,171 | 41,721 | +22.1 % |
+| Print line that scrolls | 50,854 | 66,491 | +30.7 % |
+| ConPutAt | 737 | 783 | +6.2 % |
+| ConClear | 39,467 | 53,026 | +34.4 % |
+| ConResize, quiet console | 81,514 | 95,193 | +16.8 % |
+| ConResize 128x64/63, printer | 160,008 | 479,995 | +200 % (two more 160,000-clock frame periods) |
+| ConCreatePixels 1024x768 + free | 1,801,884 | 1,843,817 | +2.3 % |
+| hold save, 1 page | 5,114,948 | 5,274,425 | +3.1 % |
+| GraphicsResume, 1 page | 4,939,362 | 5,174,504 | +4.8 % |
+| TaskKill, held 8 threads | 35,597 | 46,474 | +30.6 % |
+| SceneLease + SceneReturn | 4,461 | 4,776 | +7.1 % |
+| a task traps, its end | 59,810 | 73,571 | +23.0 % |
+| Print, console-show tick | 183,269 | 202,686 | +10.6 % |
+| Print + burst + show tick | 201,052 | 211,630 | +5.3 % |
+| Lisp REPL form, Return to `300`, edges (10,000-edge chunks) | 27,490,000 | 33,860,000 | +23.2 % |
+| Lisp REPL form under the exact profile, clocks | 31,099,985 | 37,867,489 | +21.8 % |
+| `bench-blocks`: block operations | | | clocks per operation and every edge count identical; ms/MiB rows +0 to +6 % |
+| `bench-blocks`: Lisp primitives, edges | | | +3 to +16 % (`copy-vector-range` 116,445 → 135,385) |
+| `bench-stacks`: test kernel to its halt, edges | 635,893,662 | 720,502,197 | +13.3 % |
+| `bench-stacks`: loader bench, edges | 18,776,412 | 32,738,940 | +74.4 % |
+| Emulator bench: DUEL scenes in 120 vblanks | 87 | 76 | −12.6 % |
+| Emulator bench: DUEL, MHz | 41.98 | 39.63 | −5.6 % |
+
+Rows within ±1 % are the frame-paced and input-burst rows (Ctrl+Alt+F2, the 6-key and 12-event
+bursts, input FIFO full, `Print, tick landed`); three rows are faster by 1 to 9 % (Ctrl+Alt+F1 to
+the owner's console, `puts, tick landed`, `borrow, tick landed`), rows that depend on where a
+tick lands; not investigated further, as the step is not gated. The `cons32_puts` row is the
+worst of the small operations: the exact profile of its phase shows 126,162 dispatches off and
+197,703 on (+56.7 %), 56,444 of them frame operations where off had 361.
+
+**Interrupts-off spans.** The longest interrupts-off span of any console row was 6,352 clocks off
+and 8,395 on (`Print, tick after a show`; the hold save is next at 8,063), against the 8,295
+bound. The bound is asserted by `tests/timing/input_flow_test.odin` on its own flow (the SSA run
+of the suites at b21eb2b passed it); this figure is the console bench's own masked maximum, a
+different measurement, and it is the one number this step moves past the limit. The naive
+lowering lengthens the kernel's masked paths along with the rest of the code. Step 4 has to
+bring it back; the spec's anti-goal stands.
+
+**Dynamic stack and frame use** (exact opcode profile; boot and console are fixed windows):
+
+| Run | Build | Dispatches | Clocks | Frame clocks (share) | Stack-shuffle clocks (share) | Loads | `LIT.long` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Boot | off | 7,439,345 | 15,936,531 | 149,342 (0.9 %) | 2,683,381 (16.8 %) | 570,675 | 251,382 |
+| Boot | ssa | 7,396,310 | 15,999,959 | 5,431,168 (33.9 %) | 2,952,366 (18.5 %) | 379,201 | 115,151 |
+| REPL | off | 15,529,845 | 31,099,985 | 106,112 (0.3 %) | 6,170,006 (19.8 %) | 1,142,115 | 268,146 |
+| REPL | ssa | 19,994,192 | 37,867,489 | 1,208,924 (3.2 %) | 10,082,027 (26.6 %) | 1,155,504 | 274,527 |
+| Console | off | 21,882,114 | 59,999,672 | 715,404 (1.2 %) | 7,330,736 (12.2 %) | 2,135,936 | 1,530,840 |
+| Console | ssa | 23,011,438 | 59,999,961 | 11,701,341 (19.5 %) | 9,287,246 (15.5 %) | 1,507,622 | 880,587 |
+| DUEL | off | 2,751,448 | 5,675,453 | 72,975 (1.3 %) | 834,686 (14.7 %) | 288,608 | 106,801 |
+| DUEL | ssa | 3,774,883 | 7,273,874 | 417,104 (5.7 %) | 1,739,433 (23.9 %) | 326,381 | 119,278 |
+
+The frame operations (`LDL`, `STL`, `ENTER`, `LEAVE`) are where the time goes: the boot window
+runs 34,360 frame dispatches off and 1,194,502 on, the console window 157,923 and 2,571,861, the
+REPL 24,063 and 264,100. Boot and console are fixed windows, so their dispatch counts do not mean
+more work; the boot and console benches' own first phase took 1.96 and 1.73 times as long.
+Loads fall (boot −33 %, console −29 %) and `LIT.long` falls (−54 %, −42 %); the cause was not
+investigated, and the frame traffic costs far more than they save.
+
+**Depth and spills.** The values that the lowering keeps on the stack across operands, and the
+two-slot block parameters, deepen the data stack:
+
+| Run | Median | 90th percentile | Peak | Dispatches deeper than 64 | Entries spilled (off) |
+| --- | --- | --- | --- | ---: | ---: |
+| REPL, off | 54 | 68 | 140 | 15.5 % | 4,767 |
+| REPL, ssa | 77 | 95 | 210 | 78.3 % | 80,050 |
+| Boot, off → ssa | 21 → 50 | 48 → 63 | 83 → 78 | 2.6 → 7.6 % | 49 → 34 |
+| Console, off → ssa | 17 → 29 | 37 → 62 | 64 → 91 | 0 → 4.4 % | 185 → 4,083 |
+| DUEL, off → ssa | 36 → 57 | 46 → 64 | 56 → 80 | 0 → 8.8 % | 0 → 16 |
+
+(The REPL's spills are 17 times off's; at about 6 clocks each that is about 0.5 M clocks of its
+6.8 M extra.) `bench-stacks`: the test kernel's trap data stack peaked at 33 words off and 61 on
+(of 512), its trap return stack at 17 and 74 (of 1,024); the console bench's trap data stack at
+22 and 49, its return stack 7 and 64; the task slots' data peaks fell (1,031 → 829) and the
+return peaks stayed at 4,096 (the deep-recursion test). The trap stacks stay well inside ADR
+0034's sizes.
+
+**Static** (the codegen study's analyser) and `.text`:
+
+| | Off | Ssa |
+| --- | ---: | ---: |
+| `kernel.o`: instructions | 37,001 | 48,485 (+31.0 %) |
+| `kernel.o`: stack shuffles / frame ops, share of instructions | 27.9 % / 5.2 % | 37.5 % / 6.8 % |
+| `kernel.o`: functions still using a frame | 290 of 830 | 314 of 830 |
+| `kernel.o`: same global addressed again in a function | 445 | 504 |
+| `kernel.o`: identical address and load recomputed | 79 | 108 |
+| ROBOLISP: instructions | 96,673 | 123,822 (+28.1 %) |
+| ROBOLISP: stack shuffles / frame ops | 29.6 % / 6.6 % | 38.9 % / 7.8 % |
+| ROBOLISP: functions still using a frame | 548 of 1,433 | 621 of 1,433 |
+| `.text` `kernel.o` | 88,894 | 112,498 (+26.6 %) |
+| `.text` `LISP.o` | 126,400 | 160,580 (+27.0 %) |
+| `.text` DUEL | 100,724 | 121,272 (+20.4 %) |
+| `.text` ROBOLISP | 229,382 | 284,988 (+24.2 %) |
+| `libc.o` / `libgfx.o` / `libsnd.o`, bytes | 9,720 / 67,332 / 52,944 | 11,692 / 76,540 / 59,508 |
+| `kernel.c32n` / `kernel-test.c32n`, bytes | 167,840 / 432,292 | 195,888 / 484,212 |
+| `cons32cc-self.c32n` (the compiler's own image), bytes | 207,652 | 254,096 (+22.4 %) |
+
+The kernel's repeated global addresses rise 13 % and its recomputed address-and-load pairs 37 %
+against off; not investigated, since step 3's GVN and step 4's back end replace both.
+
+**Coverage** (`--ssa-report`, counted over the commands the build runs, one object per file; the
+kernel set is the 93 objects behind `kernel.o`, which includes the runtime files it links):
+
+| Set | Lifted | Refused | Reasons |
+| --- | ---: | ---: | --- |
+| `kernel.o` (kernel/, timing/, `elf_text.c`, runtime) | 778 | 39 | context 26, fixed 9, interrupt 1, variadic 3 |
+| `LISP.o` | 736 | 2 | context 1, fixed 1 |
+| DUEL (`replay.o`, the soccer sources) | 79 | 0 | |
+| ROBOLISP (the Lisp runtime and soccer sources) | 828 | 2 | context 1, fixed 1 |
+| The compiler's own sources (self build) | 1,065 | 6 | context 1, variadic 5 |
+
+The refusals are the functions that save or restore a task context, run on a fixed stack, take
+the interrupt, or are variadic: `Schedule`, `sched_interrupt`, `TrapGuard`, `Panic`, `Print`,
+`memset` and the like. They stay on the old path unchanged.
+
+**Compile cost.** Host wall time on one binary with `--no-ssa` against `--ssa`, three runs each,
+the commands the build runs: the 93 kernel objects 0.54 to 0.55 s against 0.56; `LISP.o` 0.23
+against 0.22; the compiler compiling itself 0.71 to 0.75 against 0.74 to 0.77. SSA construction,
+the lift and the lowering add less than the run-to-run spread (about 0 to 4 %). The self build
+peaked at 140.3 MB resident off and 139.6 MB on. The emulator figure the spec asks for (instructions
+for one self-hosted compile of a sample file) needs `make test-selfhost`, which is only run on
+request, so it is not measured here.
+
+**Memory and recursion on the machine.** A counter behind `--ssa-report` already prints each
+lifted function's peak arena (`ssa: NAME lifted arena BYTES`, `arena_used`). Over the 3,486
+lifted functions of the five coverage sets (the table's sum; LISP.o and ROBOLISP share the Lisp
+runtime, so unique functions are fewer; the 2,421 of the four non-compiler sets alone have median
+32,224 bytes, 99th percentile 108,304 and maximum 150,120): median 42,360 bytes, 99th percentile
+120,160, maximum 224,512
+(`branch_order` in the compiler's own sources; next `stack_locals_rewrite` 198,696, then
+`loop_stack_rewrite` 178,248; in the kernel `check_sections` 84,648, in LISP `lisp_reader_token`
+143,184, in ROBOLISP `main` 150,120). The arena is freed after each function is lowered, so the
+peak adds one function's 224 KB to the compiler's other tables: under 1.5 % of the self-hosted
+compiler's 16 MiB.
+
+The one recursion is variable construction (`read_join` through `add_operands` back to
+`ssa_vars_read`, one level per join between a use and its definition). A scratch build with a
+depth counter and a stack-pointer difference (not committed) found a deepest chain of 8 joins
+(compiler sources; 6 in the kernel, LISP and DUEL; ROBOLISP not run) using 1,008 host stack bytes. The guest frames
+of the three functions are `ENTER` 84, 48 and 116 bytes, about 270 bytes a level with the saved
+return and arguments, so the deepest seen is about 2.2 KB. A function would need tens of
+thousands of nested joins to threaten the stack; neither the arena nor the recursion threatens the
+self-hosted compiler's 16 MiB. The dense tables are `nblocks × nvars` words; the largest function
+(`branch_order`, 224 KB of arena) is the bound seen.
+
+**Verdict.** As the spec expected, the naive round trip is slower and bigger: `.text` +20 to
++27 %, instructions +28 to +31 %, the loader's boot +96 %, DUEL +28 %, the REPL +22 %, the test
+kernel +13 %, console rows from 0 to +95 %, the emulator bench's DUEL −5.6 % in MHz and −12.6 %
+in scenes. The cause is the frame traffic (boot window 34,360 → 1,194,502 frame dispatches) and
+the deeper stack it brings (REPL median 54 → 77, spills 17 times). The ConResize 128x64/63 row's
++200 % is two extra 160,000-clock frame periods, not work. The only measure past a stated limit
+is the longest interrupts-off span (8,395 against 8,295), step 4's to fix. Correctness is met:
+after the review fixes (b21eb2b) `rm -rf build && make test CONS32CC_SSA=1` passes in full, the
+test kernel at 175 passed and 0 failed, and `make test` passes on the default build (run for
+this commit). Compile time and memory are not a concern.
+
+## 2026-12-01: cons32cc phase 2, step 3: SCCP, GVN, LICM and DCE on the naive lowering (branch codegen-ssa)
+
+Step 3 of the [SSA plan](../superpowers/specs/2026-11-30-compiler-ssa-design.md) adds the passes
+(SCCP, GVN with store forwarding, LICM, then DCE, the four run twice) between the lift and the
+step 2 naive lowering, which is unchanged. Method as in step 2: two clean exports of `HEAD`
+(dacee1e), **off** (the default, `CONS32CC_SSA=0`) and **ssa** (`make CONS32CC_SSA=1`, passes on),
+each built from scratch, `fullbench.sh` run on each with each bench alone. Guest clocks are
+simulated, so one figure each. Besides off, the ssa build is set against the step 2 ssa numbers
+(logged above, b21eb2b) so the passes' own effect shows; the kernel and the compiler's sources
+changed a little in between (off reproduces step 2's off to within 0.01 %: test kernel 635,874,351
+against 635,893,662 edges), so the step 2 column is the guide, not a controlled A/B.
+
+**Performance, clocks** (edges where the bench reports edges):
+
+| Bench | Off | Step 2 ssa | Step 3 ssa | vs off | vs step 2 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `bench-loader`: boot to the first check | 12,757,133 | 25,004,516 | 23,840,046 | +86.9 % | -4.7 % |
+| DUEL `elf_parse` | 5,675,453 | 7,273,874 | 6,916,696 | +21.9 % | -4.9 % |
+| HELLO `elf_parse` | 343,558 | 460,252 | 457,295 | +33.1 % | -0.6 % |
+| `bench-console`: boot to the first phase | 11,214,925 | 19,452,360 | 18,645,424 | +66.3 % | -4.1 % |
+| idle (handlers only) | 647,718 | 689,004 | 689,054 | +6.4 % | 0.0 % |
+| `cons32_puts` of 40 characters | 7,095 | 13,808 | 14,291 | +101.4 % | +3.5 % |
+| scroll | 34,171 | 41,721 | 42,545 | +24.5 % | +2.0 % |
+| Print line that scrolls | 50,854 | 66,491 | 68,068 | +33.8 % | +2.4 % |
+| ConPutAt | 737 | 783 | 741 | +0.5 % | -5.4 % |
+| ConClear | 39,467 | 53,026 | 53,428 | +35.4 % | +0.8 % |
+| ConResize, quiet console | 81,514 | 95,193 | 94,638 | +16.1 % | -0.6 % |
+| ConCreatePixels 1024x768 + free | 1,801,884 | 1,843,817 | 1,841,272 | +2.2 % | -0.1 % |
+| hold save, 1 page | 5,114,948 | 5,274,425 | 5,436,337 | +6.3 % | +3.1 % |
+| GraphicsResume, 1 page | 4,939,362 | 5,174,504 | 5,257,310 | +6.4 % | +1.6 % |
+| TaskKill, held 8 threads | 35,597 | 46,474 | 46,035 | +29.3 % | -0.9 % |
+| a task traps, its end | 59,810 | 73,571 | 74,566 | +24.7 % | +1.4 % |
+| Print, console-show tick | 183,269 | 202,686 | 203,665 | +11.1 % | +0.5 % |
+| Lisp REPL form under the exact profile, clocks | 31,099,984 | 37,867,489 | 38,187,656 | +22.8 % | +0.8 % |
+| Lisp REPL form, Return to `300`, edges (10,000-edge chunks) | 27,490,000 | 33,860,000 | 38,190,000 | +38.9 % | +12.8 % |
+| `bench-stacks`: test kernel to its halt, edges | 635,874,351 | 720,502,197 | 722,532,517 | +13.6 % | +0.3 % |
+| `bench-stacks`: loader bench, edges | 18,776,412 | 32,738,940 | 31,214,354 | +66.2 % | -4.7 % |
+| `bench-blocks`: `copy-vector-range`, edges | 116,445 | 135,385 | 142,527 | +22.4 % | +5.3 % |
+| Emulator bench: DUEL scenes in 120 vblanks | 87 | 76 | 76 | -12.6 % | 0 |
+
+The rows not listed move by under 1 % from step 2 or are the frame-paced rows (`ConResize
+128x64/63, printer` is two extra 160,000-clock frame periods again). The two REPL figures
+disagree: the exact profile counts 20,137,532 dispatches and 38,187,656 clocks (+0.7 % and +0.8 %
+on step 2), while the edges to the visible `300` rose 12.8 % (parked time 0.38 % to 2.04 % of the
+run, and the edges once sat below the profile's clocks and now equal them). Where the extra 4 M
+edges go was not investigated; the exact profile is the figure for the work. `copy-vector-range`
+is the one block row that moved (the edge counts of every other primitive and every block
+operation are within 1 % of step 2). The emulator bench's MHz are host time and noisy (DUEL 41.04
+off, 39.63 step 2, 40.03 now); its scene count is the figure. The passes bought back 2 to 5 % of
+the loader and console boots and did not touch the REPL, and the build is still +66 to +87 % on
+those boots against off: the frame traffic of the naive lowering dominates what the passes save.
+
+**Interrupts-off spans.** The longest interrupts-off span of any console row is now **8,648**
+clocks (`Print, tick after a show`), against 8,395 at step 2, 5,372 for that row off (off's own
+longest is 6,352), and the 8,295 bound: 353 clocks over, 4.3 %. It is the only row over; the next
+are `Print, show other console tick` 8,288 (7 under), `Print, console-show tick` 8,260 and
+`puts, console-show tick` 8,237. All four are the paths that run the console show while a tick
+lands. The passes made them longer, not shorter (8,048, 8,025, 8,005 at step 2). Step 4 has to cut
+at least 353 clocks from that path, or about 4.3 %, with every other row held under the bound.
+
+**Dynamic stack and frame use** (exact opcode profile, same windows as step 2; the boot and
+console windows are fixed, so a faster boot leaves more of the console window for the heavier
+later phases and the console rows are not directly comparable):
+
+| Run | Build | Dispatches | Clocks | Frame clocks (share) | Stack-shuffle clocks (share) | Loads | `LIT.long` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Boot | off | 7,439,241 | 15,936,323 | 149,342 (0.9 %) | 2,683,354 (16.8 %) | 570,623 | 251,382 |
+| Boot | step 2 | 7,396,310 | 15,999,959 | 5,431,168 (33.9 %) | 2,952,366 (18.5 %) | 379,201 | 115,151 |
+| Boot | step 3 | 7,254,496 | 15,999,960 | 5,088,813 (31.8 %) | 2,742,380 (17.1 %) | 373,484 | 117,724 |
+| REPL | off | 15,529,720 | 31,099,984 | 106,126 (0.3 %) | 6,169,952 (19.8 %) | 1,142,113 | 268,158 |
+| REPL | step 2 | 19,994,192 | 37,867,489 | 1,208,924 (3.2 %) | 10,082,027 (26.6 %) | 1,155,504 | 274,527 |
+| REPL | step 3 | 20,137,532 | 38,187,656 | 1,426,417 (3.7 %) | 10,750,869 (28.2 %) | 1,024,210 | 255,513 |
+| Console | off | 21,882,114 | 59,999,672 | 715,404 (1.2 %) | 7,330,736 (12.2 %) | 2,135,936 | 1,530,840 |
+| Console | step 2 | 23,011,438 | 59,999,961 | 11,701,341 (19.5 %) | 9,287,246 (15.5 %) | 1,507,622 | 880,587 |
+| Console | step 3 | 20,833,521 | 59,999,961 | 15,555,196 (25.9 %) | 7,020,541 (11.7 %) | 1,382,115 | 812,394 |
+| DUEL | off | 2,751,448 | 5,675,453 | 72,975 (1.3 %) | 834,686 (14.7 %) | 288,608 | 106,801 |
+| DUEL | step 2 | 3,774,883 | 7,273,874 | 417,104 (5.7 %) | 1,739,433 (23.9 %) | 326,381 | 119,278 |
+| DUEL | step 3 | 3,525,937 | 6,916,696 | 522,630 (7.6 %) | 1,665,563 (24.1 %) | 298,761 | 110,319 |
+
+Loads fall by 1.5 % (boot), 11.4 % (REPL), 8.3 % (console) and 8.5 % (DUEL) against step 2, and
+the dispatches of the boot and DUEL fall 1.9 and 6.6 %, but the frame clocks of DUEL rise 25 %
+and the REPL's by 18 %: the passes cut loads and recomputed values, and the naive lowering puts
+what they keep alive in frame slots. Depth (median, 90th percentile, peak, share of dispatches
+deeper than 64, the REPL's entries spilled): REPL step 2 77, 95, 210, 78.3 %, 80,050 against
+**step 3 89, 110, 231, 85.9 %, 159,787**; boot 50, 63, 78, 7.6 % against 49, 64, 80, 7.5 %;
+console 29, 62, 91, 4.4 % against 32, 63, 94, 5.1 %; DUEL 57, 64, 80, 8.8 % against 59, 64, 84,
+9.9 %. The REPL's spills doubled, and they are why its clocks did not fall with its loads. The
+trap stacks: the test kernel's data stack peaked at 33 words off, 61 at step 2 and 64 now (of
+512), its return stack 17, 74 and 78 (of 1,024); the console bench's 22, 49, 50 and 7, 64, 68;
+the task slots' data peak 1,031, 829, 831, return 4,096 each. All stay well inside ADR 0034.
+
+**Static, `.text` and image size.**
+
+| | Off | Step 2 ssa | Step 3 ssa | vs step 2 |
+| --- | ---: | ---: | ---: | ---: |
+| `kernel.o`: instructions | 37,001 | 48,485 | 47,631 | -1.8 % |
+| `kernel.o`: stack shuffles / frame ops | 27.9 % / 5.2 % | 37.5 % / 6.8 % | 38.1 % / 7.6 % | |
+| `kernel.o`: functions still using a frame | 290 of 830 | 314 | 320 | |
+| `kernel.o`: same global addressed again in a function | 445 | 504 | 420 | -16.7 % |
+| `kernel.o`: identical address and load recomputed | 79 | 108 | 53 | -50.9 % |
+| `kernel.o`: loads in loops, of all loads | 488 of 2,501 | 447 of 2,566 | 423 of 2,307 | |
+| ROBOLISP: instructions | 96,673 | 123,822 | 120,813 | -2.4 % |
+| ROBOLISP: stack shuffles / frame ops | 29.6 % / 6.6 % | 38.9 % / 7.8 % | 39.5 % / 9.0 % | |
+| ROBOLISP: recomputed address and load | 38 | 46 | 3 | |
+| `.text` `kernel.o` | 88,894 | 112,498 | 110,058 | -2.2 % |
+| `.text` `LISP.o` | 126,400 | 160,580 | 154,976 | -3.5 % |
+| `.text` DUEL | 100,724 | 121,272 | 118,830 | -2.0 % |
+| `.text` ROBOLISP | 229,382 | 284,988 | 276,806 | -2.9 % |
+| `libc.o` / `libgfx.o` / `libsnd.o`, bytes | 9,720 / 67,332 / 52,944 | 11,692 / 76,540 / 59,508 | 11,704 / 74,716 / 57,668 | 0 / -2.4 / -3.1 % |
+| `kernel.c32n` / `kernel-test.c32n`, bytes | 167,840 / 432,308 | 195,888 / 484,212 | 192,332 / 476,576 | -1.8 / -1.6 % |
+| `cons32cc-self.c32n`, bytes | 228,628 | 254,096 | 275,628 | the compiler grew by the step 3 files; vs off +20.6 % (step 2 +22.4 %) |
+
+The recomputed address-and-load pairs that step 2 saw rise (79 to 108) now fall under off's
+(53 against 79), the repeated global addresses are 6 % under off's, and `.text` is 2 to 3.5 %
+under step 2: this is what GVN and LICM are for. The frame ops rise as a share, because the
+instructions they sit among fell and the naive lowering spends a slot per kept value. Against
+off the build is still +18 to +24 % in `.text`.
+
+**What each pass removed, statically.** Over the objects the build makes (`--ssa-report`, summed;
+the load counts are the loads in the SSA form of the lifted functions before the passes and after
+all four, `LOAD*` operations in the blocks, from a scratch compiler that counts around each pass,
+not committed). The pass columns are the totals over both rounds.
+
+| Set | Lifted | Refused | Loads before / after | SCCP loads | GVN loads | LICM moves | DCE loads |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `kernel.o` | 778 | 39 | 2,326 / 2,043 (-12.2 %) | 0 | -283 | 104 ops, 2 loads | 0 |
+| `LISP.o` | 736 | 2 | 3,214 / 2,843 (-11.5 %) | 0 | -371 | 158 ops, 5 loads | 0 |
+| DUEL | 79 | 0 | 341 / 323 (-5.3 %) | 0 | -18 | 55 ops, 0 loads | 0 |
+| ROBOLISP | 828 | 2 | 3,585 / 3,190 (-11.0 %) | 0 | -395 | 213 ops, 5 loads | 0 |
+| The compiler's own sources | 1,147 | 6 | 8,126 / 7,039 (-13.4 %) | 0 | -1,087 | 972 ops, 50 loads | 0 |
+
+The `--ssa-report` totals behind it, as `folded F branches K removed R reused L forwarded S
+hoisted H`: `kernel.o` 1,182, 3, 596, 278, 5, 104; `LISP.o` 2,557, 0, 801, 371, 0, 158; DUEL 333,
+0, 132, 18, 0, 55; ROBOLISP 2,935, 0, 948, 395, 0, 213; the compiler's sources 883, 1, 425,
+1,083, 4, 972. Only GVN removes a load (reused plus forwarded equal its column): SCCP folds
+constants (it settled 3 branches in `kernel.o`, 1 in the compiler, none in the rest), LICM moves
+and DCE finds no dead load left after GVN. Operations in the SSA form, constants included
+(a constant is written again at each use, so this is not an instruction count), lifted to final:
+`kernel.o` 30,671 to 23,249 (SCCP -3, GVN -6,830, DCE -589), `LISP.o` 47,856 to 34,593 (GVN
+-12,467, DCE -796), DUEL 6,177 to 4,315 (GVN -1,739, DCE -123), ROBOLISP 54,923 to 39,580 (GVN
+-14,409, DCE -934), the compiler 69,238 to 53,952 (SCCP -2, GVN -14,885, DCE -399). The loads
+that GVN brought round a back edge (`gvn-loop` lines): 0, 4, 0, 4, 14; the loads LICM moved out
+of loops: 2, 5, 0, 5, 50. The frame loads (`LDL`) of the SSA form are unchanged by every pass (195
+in `kernel.o`, as lifted). The refusals are step 2's.
+
+**Compile cost.** Host wall time, one binary with `--no-ssa` against `--ssa`, three runs each,
+the commands the build runs: the 93 kernel objects 0.38 to 0.39 s against 0.40; `LISP.o` 0.20 to
+0.22 against 0.21 to 0.22; the compiler compiling itself 0.71 to 0.72 against 0.74 to 0.75 s
+(+3 to +4 %). The self build's resident size was 149.3 MB off and 148.9 MB ssa. The passes add
+about as much host time as the lift did at step 2; not a concern.
+
+**LICM of pure operations only, the cost the reviewer asked about.** LICM hoists a pure operation
+(`p != 0`, `arr + k*4`) whenever its operands are invariant, with no cost model, which lengthens
+what is live across the loop; under the naive lowering that is a frame slot for each. A scratch
+build, not committed, hoists no pure operation by itself (a pure operation moves only when a
+load or a division that moves needs it as an operand; loads and divisions move as before) and is
+set against the committed LICM on the benches that carry the cost model's question:
+
+| | LICM as committed | no pure-only hoisting | the hoisting buys |
+| --- | ---: | ---: | ---: |
+| Loader boot to the first check, clocks | 23,840,046 | 23,877,925 | 0.2 % |
+| DUEL `elf_parse`, clocks | 6,916,696 | 6,962,525 | 0.7 % |
+| Console boot to the first phase, clocks | 18,645,424 | 18,696,462 | 0.3 % |
+| REPL form, exact profile, clocks | 38,187,656 | 38,795,866 | 1.6 % |
+| REPL form, edges | 38,190,000 | 38,750,000 | 1.4 % |
+| REPL depth median / peak, entries spilled | 89 / 231 / 159,787 | 86 / 231 / 159,083 | |
+| Console bench, longest interrupts-off span | 8,648 | 8,667 | |
+| `kernel.o` `LDL` + `STL` / instructions | 2,417 / 47,631 | 2,342 / 47,461 | 3.2 % of the frame ops |
+| `LISP.o` `LDL` + `STL` / instructions | 3,813 / 67,676 | 3,649 / 67,511 | 4.3 % |
+| DUEL `LDL` + `STL` / instructions | 3,622 / 51,865 | 3,459 / 51,619 | 4.5 % |
+| `LISP.o`, DUEL: sum of the `ENTER` frame words | 15,970, 6,934 | 15,798, 6,813 | 1.1, 1.7 % |
+
+So the effect the reviewer expected is there and small. Hoisting every invariant pure operation
+adds 3 to 4.5 % more frame accesses and 0.2 to 0.5 % more instructions, 1 to 2 % more frame words,
+and pays for itself in clocks: the benches run 0.2 to 1.6 % faster with it than without, and the
+longest span is 19 clocks shorter. It is not why the REPL's depth grew from step 2 (77 median at
+step 2 and 86 without pure hoisting): GVN, which keeps values alive that were recomputed, or the
+two together, is the likelier cause, and was not isolated. For task 14: against the naive
+lowering a pure hoist is a net win by a small margin, so the cost model should not forbid
+hoisting a cheap pure operation by itself; it should charge the slot or stack position the moved
+value holds across the loop, and a back end that keeps such values on the stack or
+rematerialises a constant or a base plus offset will change the answer.
+
+**`LIT.long`.** The measured cost of a `LIT.long` against a short `LIT` is in `compiler/ssa_cost.c`
+as 4 clocks against 1, from the `make bench-xch` rows "DROP", "LIT short + DROP" and "LIT.long +
+DROP" (64 of each between two NOPs against none: 1.00, 2.00 and 5.00 clocks). The rows are added
+to `tools/xchbench/op.odin`. A literal that the back end can make with a short `LIT` or fold into
+an operand saves 3 clocks a use. The SSA build executes 255,513 `LIT.long` in the REPL window,
+812,394 in the console window and 110,319 in DUEL's, so 3 clocks each is the most a cheaper
+literal can win there (a ceiling: not every constant has a short form).
+
+**Verdict.** The passes did what they should statically: loads -5 to -13 %, recomputed
+address-and-load pairs under off's, operations in the SSA form -22 to -30 %, `.text` -2 to -3.5 %
+and the loader and console boots -4 to -5 % against step 2. They did not help the REPL (+0.8 %
+clocks, spills doubled) and made the one stated limit worse: the longest interrupts-off span is
+8,648 against 8,295 (step 2 8,395). Against off the build is still +66 to +87 % on the boots, +22
+% on the REPL, +13.6 % on the test kernel's edges and +18 to +24 % in `.text`: the naive
+lowering's frame traffic, which step 4 replaces, is where those costs sit. Step 4 starts with the
+console show path 353 clocks over its bound and with the REPL's stack depth (median 89, 85.9 % of
+dispatches deeper than 64, 159,787 spills) as its two measures. `make test` passes (default
+build).
+
+## 2026-12-01: cons32cc phase 2, step 4: stack allocation and lowering, headline (branch codegen-ssa)
+
+Step 4 of the [SSA plan](../superpowers/specs/2026-11-30-compiler-ssa-design.md) replaces the naive
+lowering on the SSA path: values get stack slots or frame words from liveness and the cost model
+(`ssa_alloc.c`, `ssa_interfere.c`), block parameters are written by parallel copies at each edge
+(`ssa_edges.c`), and the stack-locals pass no longer runs on SSA output. These are headline figures
+from one `make CONS32CC_SSA=1` build of the working tree, each bench alone; the full measurement
+(off against ssa, profiles, `.text`, compile cost) is step 4's measurement task. Step 3's ssa and
+off columns are copied from the entry above.
+
+| Bench | Off (step 3 entry) | Step 3 ssa | Step 4 ssa | vs off | vs step 3 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `bench-loader`: boot to the first check | 12,757,133 | 23,840,046 | 14,282,332 | +12.0 % | -40.1 % |
+| DUEL `elf_parse` | 5,675,453 | 6,916,696 | 5,853,561 | +3.1 % | -15.4 % |
+| `bench-console`: boot to the first phase | 11,214,925 | 18,645,424 | 12,317,363 | +9.8 % | -33.9 % |
+| Lisp REPL form under the exact profile, clocks | 31,099,984 | 38,187,656 | 32,409,626 | +4.2 % | -15.1 % |
+
+**Interrupts-off spans.** The longest of any console row is now **6,356** clocks (`input FIFO
+full, 32 events`), under the 8,295 bound; `Print, tick after a show`, 8,648 at step 3, is 5,869.
+No budget was changed. Still to come before the SSA path can match off: shuffle reduction (step
+4's next task: the commutative operand order that today loads both operands of an `ADD` whose
+first is a slot), and opening slots with their first store as ADR 0034 does (each opened slot is
+a `LIT 0` and a `DROP` per call today).
+
+## 2026-12-01: cons32cc phase 2, step 4b: the on-chip stack as registers (branch codegen-ssa)
+
+Step 4b treats the 64-entry data-stack buffer as a register file and the RAM stack and frames as
+the program stack. A function's slots are no longer capped at 12: it takes as many positions as
+fit above `VALUE_SSA_ENTRY_DEPTH` callers' words and its own peak of temporaries, up to the soft
+cap `SSA_REG_CAP` (owner, for headroom: interrupt handlers and callees push on top, and a task
+switch saves the buffer); the most used values win and the rest go to the frame
+(`ssa_alloc_calls.c`). A value live across a call is charged `SPILL_CLOCKS` for each call where
+the callee's words (its `Symbol.stack_need` when step 4 lowered it earlier, else
+`VALUE_CALLEE_DEPTH`) would push the buffer past 64, at the call's weight, against the frame's
+`LDL`/`STL`. The entry and the blocks that follow it with nothing to copy open their positions by
+their first stores instead of `LIT 0` (`ssa_open.c`), and the head of every loop of weight 8 or
+more is word-aligned by a 2-byte pad `NOP` that layout puts in only where the head would start at
+an odd half-word (`image_layout.c`). Software only: spills stay legal.
+
+Builds are scratch exports of the working tree, each bench alone; guest clocks are exact. **off**
+is `CONS32CC_SSA=0`, **step 4** is 707206f with `CONS32CC_SSA=1`, **4b** is this entry with the
+chosen constants (`SSA_REG_CAP` 12, `VALUE_SSA_ENTRY_DEPTH` 31, `VALUE_CALLEE_DEPTH` 23).
+Profiles and spills come from the phase 1 scratch tool (exact opcode profile, data-stack depth and
+the entries moved between buffer and RAM, from DSP, DS_Base and Buffered).
+
+| Bench | Off | Step 4 | 4b | 4b vs off | 4b vs step 4 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `bench-loader`: boot to the first check | 12,757,133 | 14,281,553 | 14,011,812 | +9.8 % | −1.9 % |
+| DUEL `elf_parse` | 5,675,453 | 5,853,562 | 5,822,971 | +2.6 % | −0.5 % |
+| `bench-console`: boot to the first phase | 11,214,925 | 12,316,579 | 12,092,754 | +7.8 % | −1.8 % |
+| Lisp REPL form under the exact profile, clocks | 31,099,997 | 32,408,964 | 31,838,703 | +2.4 % | −1.8 % |
+
+**Implicit spills and fills** (entries moved between the buffer and RAM; the first-class measure
+from now on):
+
+| Window | Off | Step 4 | 4b |
+| --- | ---: | ---: | ---: |
+| Boot (16 M clocks) | 49 / 28 | 35 / 0 | 35 / 0 |
+| REPL form | 4,779 / 4,768 | 26,121 / 26,120 | 2,933 / 2,933 |
+| Console bench (60 M clocks) | 185 / 153 | 23 / 0 | 21 / 0 |
+| DUEL `elf_parse` | 0 / 0 | 0 / 0 | 0 / 0 |
+| Loader boot (14 M clocks) | 13 / 0 | 0 / 0 | 0 / 0 |
+
+The call charge is what cut the REPL's spills by 89 %, below off's. Median logical depth on
+return from a call (boot / REPL / console / DUEL): off 33 / 51 / 16 / 37, step 4 32 / 63 / 18 /
+36, 4b 27 / 48 / 17 / 34.
+
+**Gates.** The longest interrupts-off span of any console row is **7,170** clocks (`burst, F12
+over borrower, tick`; step 4 6,327), under 8,295. The test kernel's trap data stack peaked at 33
+words of 512 (step 4 32): ADR 0034 sized it at 512 for a peak of 39 under 12 slots, and the cap
+of 12 keeps that argument.
+
+**The register cap** (owner's sweep; `VALUE_SSA_ENTRY_DEPTH` 31, `VALUE_CALLEE_DEPTH` 23;
+"budget" is no cap, 64 − 31 − the function's peak of temporaries):
+
+| Cap | Loader boot | DUEL | Console boot | REPL clocks | REPL spills / fills | Other spills (boot, console) | Masked max | Trap data peak |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 14,031,817 | 5,817,668 | 12,121,406 | 32,267,629 | 3,093 / 3,093 | 33, 21 | 7,370 | 33 |
+| 12 | 14,011,812 | 5,822,971 | 12,092,754 | 31,838,703 | 2,933 / 2,933 | 35, 21 | 7,170 | 33 |
+| 16 | 14,012,002 | 5,824,195 | 12,092,754 | 31,835,044 | 2,929 / 2,929 | 35, 21 | 7,170 | 33 |
+| 24 | 14,012,234 | 5,824,860 | 12,092,754 | 31,841,829 | 2,957 / 2,957 | 35, 21 | 7,170 | 33 |
+| 32 | 14,012,234 | 5,824,860 | 12,092,754 | 31,841,829 | 2,957 / 2,957 | 35, 21 | 7,170 | 33 |
+| budget | 14,012,234 | 5,824,860 | 12,092,754 | 31,841,829 | 2,957 / 2,957 | 35, 21 | 7,170 | 33 |
+
+DUEL and the loader spill nothing at any cap. From 12 up the rows are within 0.05 % of each other
+with the same spills: few functions have more than 12 values live at once, and at an entry depth
+of 31 the budget itself stops near 24. 8 is 1.3 % slower on the REPL, which is still within the
+±1.5 % rule. **12 is the default** for its fewer spills (2,933 against 8's 3,093; ruling R14).
+
+**The entry depth.** Measured as the old path's `VALUE_ENTRY_DEPTH` was, step 4's boot gives 31
+(32 on return less the result). Step 4b's own boot gives 26, so a sweep at cap 12 decided:
+
+| `VALUE_SSA_ENTRY_DEPTH` | Loader boot | DUEL | Console boot | REPL clocks | REPL spills |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 26 | 13,965,704 | 5,816,478 | 12,043,786 | 32,691,122 | 9,148 |
+| **31** | 14,011,812 | 5,822,971 | 12,092,754 | 31,838,703 | 2,933 |
+| 36 | 14,005,324 | 5,808,816 | 12,099,358 | 33,933,231 | 386 |
+| 41 | 14,226,557 | 5,951,286 | 12,326,171 | 35,942,754 | 91 |
+| 48 | 14,272,905 | 5,889,655 | 12,390,515 | 36,952,859 | 90 |
+
+Higher values charge more calls, so fewer spills but more frame traffic; 31 is best overall (26
+gains 0.3 % on the loader and console and loses 2.7 % on the REPL). `VALUE_CALLEE_DEPTH` 23 is the
+median `stack_need` of the 6,953 function lowerings of a `CONS32CC_SSA=1` build (p10 5, p90 34).
+
+**Loop-head alignment**, measured at entry depth 26 with and without the pads: loader −1.4 %, DUEL
+−0.8 %, console −1.3 %, REPL −1.8 %. Its size cost is 0.14 to 0.24 % of `.text` (kernel.o +236
+bytes, LISP.o +262, DUEL +158, ROBOLISP +422). One effect to watch: without the pads the longest
+masked span was 8,250, 45 clocks under the bound, from layout alone. The old path should get the
+same alignment (it has the same fetch unit), but that is a change to its code and was not made
+here; it needs its own A/B.
+
+**`.text`** (bytes, off / step 4 / 4b): kernel.o 88,894 / 100,922 / 99,384; LISP.o 126,400 /
+155,210 / 152,168; DUEL 100,724 / 113,994 / 112,190; ROBOLISP 229,382 / 272,152 / 267,282.
+
+**Boot hotspots** (main's sampling profiler, 2,000 samples over 120 vblanks from power-on, % of
+active clocks): `count_free` off 15.0 / step 4 14.0 / 4b 14.1, `strcmp` 3.3 / 3.1 / 3.7, `walk` 3.4
+/ 3.1 / 3.3, `disk_read_words` 3.3 / 2.9 / 3.0, `find_symbol` 2.3 / 2.9 / 2.6. The boot window is
+half `WAITIRQ`; the differences are within the sampler's resolution (one sample is 0.1 % of
+active), so the gains above are spread thin rather than in one function. The REPL's runtime is a
+program, which the profiler reports by address only.
+
+**Still slower than off** on every bench. While opening was first written, a bug sent functions
+whose first stretch stored under a temporary back to the old path; that build was faster on the
+loader (13,922,138 at cap 8) than the fixed one, so for some functions the old path's code still
+beats step 4's. Finding which is the next measurement.
+
+### cons32cc phase 2, step 4b, fix round 1
+
+Four changes after review, then the benches again (same method). **ld starts each object's
+`.text` at a word**, after a short `NOP` when the text before it ends at an odd half-word, as
+[elf-v1](../../spec/abi/elf-v1.md#merged-objects) already said; before, it joined texts on
+half-words, so a loop head aligned within its object lost it in a link (libc's own loops after
+any odd-length input). The entry's **region** (the blocks after it that have one predecessor and
+no parameter) opens slots as it goes, so an early return drops only what is open; at the exit
+copy into a loop, each slot is opened with the loop parameter that lives there; and the slots are
+numbered in the order their first values are made (`ssa_alloc_order.c`), so the entry's values open
+their own. `--ssa-report` counts step 4's fallbacks; there were three (`strchr`, `strrchr`,
+`print_conversion`: an opening the exit copy cut short), now none in the shape and program tests.
+
+| Bench | Off (new ld) | Step 4 | 4b | 4b fix 1 | Fix 1 vs off | Fix 1 vs step 4 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `bench-loader`: boot to the first check | 12,764,958 | 14,281,553 | 14,011,812 | 13,914,287 | +9.0 % | −2.6 % |
+| DUEL `elf_parse` | 5,531,833 | 5,853,562 | 5,822,971 | 5,834,549 | +5.5 % | −0.3 % |
+| `bench-console`: boot to the first phase | 11,222,299 | 12,316,579 | 12,092,754 | 12,003,353 | +7.0 % | −2.5 % |
+| Lisp REPL form, clocks | 30,857,990 | 32,408,964 | 31,838,703 | 31,467,441 | +2.0 % | −2.9 % |
+
+Off with the new ld gains 2.5 % on DUEL (5,675,453 → 5,531,833) and 0.8 % on the REPL from the
+word-aligned object starts alone. Fix 1's spills and fills: boot 34 / 0, REPL 2,651 / 2,652,
+console 31 / 0, DUEL 0, loader boot 15 / 0. Longest interrupts-off span **6,220** (`input FIFO
+full, 32 events`); trap data stack peak 33 words.
+
+**`VALUE_CALLEE_DEPTH`**, swept at cap 12 and entry depth 31:
+
+| Value | Loader boot | DUEL | Console boot | REPL clocks | REPL spills | Masked max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 13,890,156 | 5,780,094 | 11,976,502 | 31,899,990 | 7,714 | 6,220 |
+| **23** | 13,914,287 | 5,834,549 | 12,003,353 | 31,467,441 | 2,651 | 6,220 |
+| 32 | 14,115,199 | 5,923,281 | 12,220,010 | 37,255,758 | 93 | 8,734 |
+
+16 gains 0.2 to 0.9 % outside the REPL and loses 1.4 % on it, with three times its spills; 32
+sends so much to the frame that the REPL loses 18 % and the longest masked span passes the 8,295
+bound. 23 stays.
+
+**Loop-head alignment** again, now that it survives links: loader −1.5 %, console −1.5 %, REPL
+−0.3 %, DUEL +0.3 % (within noise), at 0.16 to 0.25 % of `.text` (kernel.o +240 bytes, LISP.o
++302, DUEL +164, ROBOLISP +468). `.text` of 4b fix 1: kernel.o 98,204, LISP.o 150,948, DUEL
+110,992, ROBOLISP 264,860 (off 88,978 / 126,400 / 100,778 / 229,434).
+
+The register-cap sweep above was taken before these fixes; the cap choice rests on it (ruling
+R14: every cap matched within ±1.5 %, and 12 had fewer spills than 8).
+
+## 2026-12-01: cons32cc phase 2, SSA against the normal path, a study (branch codegen-ssa)
+
+[The study](ssa-study-2026-12-01.md) ran exact profiles of ef525b4 on both paths: per opcode, per
+half-word alignment, per address and per function. `make test` exits 0 on both. Guest clocks are
+exact and reproduce to the clock.
+
+| Workload | Normal | SSA | SSA vs normal | Instructions |
+| --- | ---: | ---: | ---: | ---: |
+| Boot, loader bench, to the first check | 12,766,581 | 13,915,890 | +9.0 % | +19.7 % |
+| DUEL `elf_parse` | 5,540,946 | 5,841,872 | +5.4 % | +5.7 % |
+| Lisp REPL form | 31,179,987 | 31,669,988 | +1.6 % | +2.8 % |
+| Guest CC compiling `hello.c` | 66,749,989 | 68,929,207 | +3.3 % | +8.6 % |
+| Console bench rows | | | geomean +1.1 % | |
+
+Measured excess clocks over the four fixed-end workloads:
+
+- a value `PUT` to its slot and `PICK`ed straight back: +2.52 M;
+- loading bigger code: about +1.4 M;
+- frame words from call-aware placement: +0.96 M, against 13 K clocks of spill stalls saved;
+- edge copies: +0.91 M;
+- `LIT 1; XOR` before `JZ`: +0.53 M;
+- odd `LIT.long`s: +0.42 M (3 clocks against 1);
+- closing `DROP`s: +0.32 M.
+
+GVN, SCCP, frameless leaves and region opening gain about 3.7 M. Masked spans are 6,220 against
+6,426 (bound 8,295), and the trap data peak is 33 on both. `seq_tick` and `tick` are 8 to 9 %
+slower on SSA. A per-instruction cost model with fetch alignment fits within 0.5 % on three
+workloads. The study ranks the fixes, all compiler-only.
+
+## 2026-12-01: cons32cc phase 2, task R1: operand order and compares (branch codegen-ssa)
+
+The SSA review's items 1a and 2, measured with the study's exact profiles (`vmprof3`) on the same
+four fixed-end workloads. Base is e7d0bf2 (task R0); "normal" is the final tree built with
+`CONS32CC_SSA=0`. Guest clocks are exact, so the builds and runs shared the host.
+
+| Workload | Base SSA | 1a | 1a + 2 | Normal | Final vs normal |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Boot, loader bench, to the first check | 13,915,890 | 13,550,765 | 13,305,616 | 12,766,581 | +4.2 % |
+| DUEL `elf_parse` | 5,841,872 | 5,552,702 | 5,556,388 | 5,540,946 | +0.3 % |
+| Lisp REPL form | 31,669,987 | 31,639,989 | 30,929,986 | 31,179,984 | −0.8 % |
+| Guest CC compiling `hello.c` | 69,006,544 | 68,199,813 | 67,783,768 | 66,874,199 | +1.4 % |
+| Total | 120,434,293 | 118,943,269 | 117,575,758 | 116,361,710 | +1.0 % |
+
+- **1a, operand order** (−1.49 M): a leaf operand pushed after a computed second operand instead
+  of the computed one going to a slot. The inversion patterns (`PUT; PICK leaf; PICK`,
+  `PUT; LIT; PICK`, `PUT; LDL; PICK`) fall from 2.63 M to 0.41 M clocks. What remains is mostly a
+  multi-use value used at once.
+- **2, the function's peephole before the lift** (−1.37 M): `LIT 1; XOR; JZ` falls from 0.23 M to
+  0.15 M (what remains tests a computed value, not a pure push). The pass keeps symbol addends
+  apart: joining them first cost DUEL's `elf_parse` 0.13 M in extra relocations.
+- The review expected 1.8 M and 0.5 M. Static `.text` of the SSA build falls 2.6 to 3.8 % (kernel
+  98,204 to 94,440 bytes, `LISP.o` 153,680 to 149,636). REPL buffer spills are 2,377 entries
+  (base 2,722, normal 4,774).
+
+## 2026-12-01: cons32cc phase 2, task R2: repricing the call charge (branch codegen-ssa)
+
+The SSA review's item 3, measured as R1 was: the four fixed-end workloads with exact profiles
+(`vmprof3`), plus the console bench, the study's console run (`kernel-console-bench.c32n` from
+phase 1 to its halt), buffer spills from `vmprof2` and the longest interrupts-off span from the
+console bench's "masked max" column. Base is 9f853f3 (R1). "Normal" is the same tree built with
+`CONS32CC_SSA=0`. Guest clocks are exact.
+
+What changed (`ssa_alloc_calls.c`, `ssa_cost.c`, `ssa_alloc.c`, `ssa_sched.c`):
+
+- **Call charge.** A call whose own words and the caller's pass 64 entries pushes the caller's
+  words out at every call, so a word held across it is charged a spill and a fill (6 clocks) at
+  the call's weight, as before. A call that passes 64 only above the callers' expected
+  `VALUE_SSA_ENTRY_DEPTH` words is charged `SSA_CALL_SPILL_EIGHTHS` eighths of that. The buffer
+  slides with the stack, so in shallow code the window slides once and the later calls of a loop
+  are free, but in deep recursion it slides at every call. 8 eighths matches the old charge.
+- **The frame's fixed cost.** While a function has no frame, a value sent to it also pays ENTER and
+  LEAVE (13 + 9 clocks at the entry's weight). An exact tie goes to the frame, whose memory traffic
+  the code states, not to the implicit spills.
+- **Addresses remade.** A `LEAL` value that would go to the frame is written again at each use
+  (2 clocks) instead of an `STL` and 4-clock `LDL`s. Constants (`LIT`, `LIT.long`) were already
+  remade. `slot + constant` is not remade (see below).
+
+Sweep of the share. "Active" is console-run clocks less `WAITIRQ`. Spills are entries spilled and
+filled. "Frame ops" is the dynamic `LDL` + `STL` count over the four workloads.
+
+| Tree | Boot | DUEL | REPL | CC | Total | Console run active | Spills REPL | Spills boot / console | Frame ops | Masked max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Base (R1) | 13,305,616 | 5,556,388 | 30,929,986 | 67,779,986 | 117,571,976 | 945,514,853 | 2,371 | 46 / 164 | 713,932 | 6,276 |
+| Share 8 | 13,301,908 | 5,555,418 | 30,539,989 | 67,815,503 | 117,212,818 | 945,238,745 | 3,736 | 46 / 167 | 671,657 | 6,276 |
+| Share 4 | 13,290,181 | 5,516,539 | 31,749,989 | 67,638,353 | 118,195,062 | 943,937,255 | 7,207 | 46 / 192 | 533,148 | 6,276 |
+| Share 2 | 13,291,003 | 5,523,718 | 31,579,989 | 67,646,631 | 118,041,341 | 942,943,696 | 7,684 | 46 / 194 | 527,475 | 6,276 |
+| Share 1 | 13,292,511 | 5,524,799 | 31,449,813 | 67,639,989 | 117,907,112 | 938,542,534 | 7,682 | 46 / 199 | 505,959 | 6,276 |
+| Share 0 | 13,294,189 | 5,524,525 | 31,449,981 | 67,639,987 | 117,908,682 | 937,846,131 | 7,669 | 47 / 184 | 505,774 | 6,360 |
+| Normal | 12,766,581 | 5,540,946 | 31,179,984 | 66,926,173 | 116,413,684 | 926,250,285 | 4,784 | 49 / 202 | 488,374 | 6,426 |
+
+- **Share 8 against base** (the frame's fixed cost, the tie rule and the LEAL remake, since the call
+  charge at 8 equals the old one): the four workloads fall 0.36 M (−0.31 %), from +1.0 % over
+  normal to +0.68 %. In the REPL, `lisp_cons`, `lisp_push_eval`, `setq_prepare` and
+  `apply_function` lose their frames (−0.26 M together). REPL spills rise 58 %, from 2,371 to
+  3,736 entries, because frameless functions keep more values on the stack.
+- **The smaller shares against share 8:** boot is −8 to −12 K, DUEL −31 to −39 K and CC −0.17 to −0.18 M.
+  The console run's active clocks fall 1.3 to 7.4 M (−6.7 M at share 1), from the frame traffic of
+  `save_copy` and `next_tick`. But the REPL is +0.9 to +1.2 M, so the four workloads are +0.69 to
+  +0.98 M, and REPL spills roughly double (7,207 to 7,684 entries). The spills' own clocks are
+  about 30 K. The Lisp collector does 10 to 14 % more work (`shade_region`, `lisp_bitmap_has`,
+  `mark_step` and `lisp_gc_slice` calls). The REPL's depth at entry is 62, not 31, so its
+  recursion slides the window at every call.
+- **All these four-workload differences are inside the ±1.5 % matching band.** Keeping share 8 in
+  this round was a preference, not a measured best: it had the fewest spills among the swept
+  shares, which suits the owner's determinism preference. It does not have fewer spills than
+  base.
+- **Split share, unknown callees at 8 and known at 0, 1 or 4, against share 8:** the four workloads
+  are +0.76 to +1.04 M. The REPL's loss remains, so the loss comes from known callees too. This
+  split was dropped; fix round 1 below tries the opposite split.
+- **Review expectation.** The review expected 0.8 to 0.9 M on the four workloads and about 28 M on
+  the console run. Share 8 gives 0.36 M and 0.28 M against base.
+- **Longest interrupts-off span:** at most 6,366 in the SSA trees and 6,426 on the normal path, all
+  under the bound of 8,295. Console bench rows move by less than 0.15 % (first phase 11,472,444 to
+  11,468,082 at share 8).
+- **Not done: `slot + constant` remade.** An instrumented build of `kernel.o`, `LISP.o`, DUEL and
+  the console bench at share 1 left 137 values in the frame. 52 are `ADD(x, constant)`, with `x` a
+  slot in 36 of them, mostly LICM hoists at weight 8. Remaking them needs `x` live at every use,
+  which liveness and interference would have to know before the homes are chosen. The win is 1
+  clock a use plus one `STL`. The review's LICM profit test (item 9) would stop the hoist instead.
+
+### cons32cc phase 2, task R2, fix round 1: known callees, self-recursion, unknown share
+
+At share 8 the call charge equals the old one, so this round tries the review's own model. A call
+is charged in full when its words with the function's pass 64. It is also charged in full when the
+callee's recorded `stack_need` plus the function's words pass 64 above the callers' expected
+words, and for a call of the function to itself (`SsaFunc.self`, the function's own symbol). The
+self check does not go through `sym_pos`, because the function's label lies before `ENTER`. Unknown
+callees (a CALLI, or a callee not yet lowered) are charged a share. "Model 1" sweeps a variant that
+charges known callees only when their need plus the function's words alone pass 64. "Kept" is the
+first round's share 8, rebuilt with this round's compiler sources. Its CC row differs from the
+table above because the guest CC is itself built from those sources.
+
+| Tree | Boot | DUEL | REPL | CC | Total | Console run active | Spills REPL | Spills boot / console | Frame ops | Masked max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Kept (share 8) | 13,301,908 | 5,555,418 | 30,539,989 | 67,824,071 | 117,221,386 | 945,238,745 | 3,736 | 46 / 167 | 671,700 | 6,276 |
+| Unknown 0 | 13,302,781 | 5,554,510 | 30,479,996 | 67,809,986 | 117,147,273 | 937,999,657 | 3,698 | 46 / 208 | 666,618 | 6,360 |
+| **Unknown 1 (kept)** | 13,300,478 | 5,554,999 | 30,479,990 | 67,809,988 | 117,145,455 | 939,475,449 | 3,697 | 46 / 182 | 667,002 | 6,276 |
+| Unknown 2 | 13,298,963 | 5,554,608 | 30,479,996 | 67,809,988 | 117,143,555 | 941,238,954 | 3,710 | 46 / 189 | 667,988 | 6,276 |
+| Model 1, unknown 0 | 13,293,693 | 5,524,532 | 31,449,989 | 67,655,505 | 117,923,719 | 937,796,200 | 7,656 | 47 / 180 | 506,000 | 6,366 |
+| Model 1, unknown 1 | 13,291,769 | 5,525,721 | 31,449,990 | 67,655,934 | 117,923,414 | 938,468,623 | 7,654 | 47 / 201 | 506,159 | 6,276 |
+| Model 1, unknown 2 | 13,290,501 | 5,524,355 | 31,449,989 | 67,656,575 | 117,921,420 | 942,513,404 | 7,660 | 47 / 198 | 506,765 | 6,276 |
+| Normal | 12,766,581 | 5,540,946 | 31,179,984 | 66,926,173 | 116,413,684 | 926,250,285 | 4,784 | 49 / 202 | 488,374 | 6,426 |
+
+- **Kept: known callees and self-recursion in full, unknown callees at 1/8**
+  (`SSA_CALL_SPILL_EIGHTHS` 1).
+  - **Against share 8:** the four workloads are −76 K (−0.07 %) and the console run's active clocks
+    −5.8 M (−0.6 %; `save_copy`'s callee is not known when it is lowered). REPL spills are 3,697
+    against 3,736 and console spills 182 against 167.
+  - **Against base:** the four workloads are −0.43 M (−0.36 %), now +0.63 % over normal. REPL
+    spills are 56 % higher than base (2,371 to 3,697) but below the normal path's 4,784.
+- **Unknown shares 0, 1 and 2** are within 4 K of each other on the four workloads, which is noise.
+  Share 1 has the fewest REPL spills (3,697) and fewer console spills than 2 (182 against 189).
+  Share 0 has 208 console spills and a longer span (6,360).
+- **Model 1** charges a known callee only when its words alone overflow. It loses the REPL again
+  (+0.70 M on the four workloads against share 8, the REPL +0.91 M, with 7.7 K spills): the REPL's known callees pass 64 only above the callers'
+  words, and the window slides there at every call. Model 1 is rejected.
+- **Review expectation.** The four-workload differences against share 8 are inside the ±1.5 %
+  matching band. The review expected 0.8 to 0.9 M on the four workloads and 28 M on the console
+  run. Against base the savings are 426,521 and 6,039,404 clocks. Against share 8 they are
+  75,931 and 5,763,296.
+- **Longest interrupts-off span:** 6,276 in the kept tree. The SSA trees reach at most 6,366 and
+  normal 6,426, all under the bound of 8,295.
+- **Console bench rows** are within 0.1 %, except `hold save` and `GraphicsResume`, whose rows are
+  bounded by sleeps and step by a tick (hold save 1 page: 5,275,305 to 5,435,311).
+
+## 2026-12-01: cons32cc phase 2, task R3: tree-order emission (branch codegen-ssa)
+
+The SSA review's item 1b, measured as R1 and R2 were: the four fixed-end workloads with exact
+profiles (`vmprof3`), the study's console run, buffer spills from `vmprof2` and the console
+bench's longest interrupts-off span. Base is 2a96ad9 (R2, fix round 1). "Normal" is that tree
+built with `CONS32CC_SSA=0`. Guest clocks are exact. The CC row's guest compiler is built from
+each tree's own sources.
+
+What changed (`ssa_settle.c`, new, and `ssa_sched.c`, read by the dry run, the interference walk,
+the opening scan, the emitter and the call depth):
+
+- **Leaves pushed early.** A leaf (a constant, a value with a slot, frame word or remade address,
+  or no value) that comes before a temporary in an operation's operands is pushed where that
+  temporary's tree starts, as the tree walker wrote it. The operation then takes every operand up
+  to its last temporary in place, so `store(0, f + 116)` is `LIT 0; PICK f; LIT 116; ADD; STORE`
+  again. This covers three-word calls and stores, nested non-commutative operations and leaves
+  between two temporaries, which R1's two-operand reversal did not.
+- **What may move.** Only the leaf's push moves, never an operation, so calls, loads, stores and
+  device accesses keep their order. A leaf made inside the temporary's tree is not moved; the
+  operation falls back to R1's reversal and `SWAP`, or to a slot. A commutative operation or a
+  signed compare still takes R1's reversal, which holds no word longer.
+- **The leaf is read where it is pushed.** Its live range ends there, so its slot can be reused
+  inside the tree. The words pushed early count in the dry run's temporaries, the reach of every
+  access and the stacked depth at a call.
+
+| Workload | Base SSA | Tree order | Change | Normal | Tree order vs normal |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Boot, loader bench, to the first check | 13,300,478 | 13,093,201 | −1.56 % | 12,766,581 | +2.6 % |
+| DUEL `elf_parse` | 5,554,999 | 5,474,976 | −1.44 % | 5,540,946 | −1.2 % |
+| Lisp REPL form | 30,479,990 | 30,399,987 | −0.26 % | 31,179,984 | −2.5 % |
+| Guest CC compiling `hello.c` | 67,809,988 | 67,099,987 | −1.05 % | 66,926,173 | +0.3 % |
+| Total | 117,145,455 | 116,068,151 | −0.92 % | 116,413,684 | −0.30 % |
+
+- **−1.08 M on the four workloads.** The review expected about 0.8 M beyond item 1a. The SSA path
+  is now 0.30 % faster than the normal path on them, from +0.63 %.
+- **Patterns** (the review's classifier, four workloads): `PUT n; PICK other` falls from 1.14 M
+  to 0.86 M clocks, slot-leaf inversions from 392 K to 362 K, constant-leaf ones from 9 K to 7 K.
+  What remains of the slot-leaf form is a value with more than one use, used at once (item 7).
+  Executed alignment `NOP`s rise from 0.35 M to 0.71 M clocks as the loop heads move (item 9), so
+  the scheduling gain itself is about 1.4 M.
+- **Console run:** active clocks 939,475,449 to 934,541,455 (−4.9 M, −0.5 %); normal is
+  926,250,285. Console bench first phase 11,466,330 to 11,270,931.
+- **Spills.** A leaf pushed early sits under the calls inside its tree, so the stack is deeper
+  there. REPL buffer spills rise from 3,697 to 4,418 entries (normal 4,784). The 60 M-clock
+  console bench window rises from 182 to 223 (21 above normal's 202). Boot falls from 46 to 39. At 6 clocks each the REPL's are about 4 K clocks.
+- **Longest interrupts-off span:** 6,336 (base 6,276, normal 6,426), under the bound of 8,295.
+- **Static `.text`.** Each object is SSA bytes against the normal path's; "cut" is the share of
+  the SSA path's extra text that tree order removes. The review expected 17 to 35 %.
+
+| Object | Normal | Base SSA | Tree order | Cut of the extra text |
+| --- | ---: | ---: | ---: | ---: |
+| kernel | 88,978 | 94,412 | 92,404 | 37 % |
+| `LISP.o` | 128,462 | 149,304 | 139,352 | 48 % |
+| libgfx | 45,246 | 48,214 | 47,166 | 35 % |
+| replay | 16,026 | 17,214 | 16,886 | 28 % |
+| All 35 system objects | 522,888 | 585,824 | 559,644 | 42 % |
+
+## 2026-12-01: cons32cc phase 2, task R4: sink increments, coalesce before colouring (branch codegen-ssa)
+
+The SSA review's item 4, measured as R1 to R3 were: the four fixed-end workloads with exact
+profiles (`vmprof3`), the study's console run, buffer spills from `vmprof2` and the console
+bench's longest interrupts-off span. Base is 2197aab (R3). "Normal" is R2's tree built with
+`CONS32CC_SSA=0`. Guest clocks are exact.
+
+What changed:
+
+- **Sinking** (`ssa_sink.c`, new, run just before step 4's liveness). A pure operation whose value
+  is passed to a block parameter moves to just after the last operation of its block that reads
+  that parameter. The tree walker writes `p++` as `p + 4` before the access that reads `p`, so the
+  new value used to be made while the old one was live; the two interfered and the back edge
+  copied one into the other. Only arithmetic that `ssa_fold` folds moves (no division), with no
+  memory state, operands that are constants, parameters or values of other blocks, within its
+  block, and past no call, fresh or device access, `ENTER`, `LEAVE`, branch or use of itself.
+- **Coalescing** (`ssa_coalesce.c`, new). Before colouring, each parameter and the values passed
+  to it join one group when no member of either interferes with any member of the other, the
+  copies of the heaviest blocks first; two arguments never share a group. Colouring
+  (`ssa_color.c`, moved out of `ssa_alloc.c`) colours a group as one, the groups of the arguments
+  first, so an argument passed into a loop keeps the loop parameter at its own position.
+
+| Workload | Base SSA | R4 | Change | Normal | R4 vs normal |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Boot, loader bench, to the first check | 13,093,201 | 12,543,027 | −4.20 % | 12,766,581 | −1.8 % |
+| DUEL `elf_parse` | 5,474,976 | 5,460,825 | −0.26 % | 5,540,946 | −1.4 % |
+| Lisp REPL form | 30,399,987 | 30,159,312 | −0.79 % | 31,179,984 | −3.3 % |
+| Guest CC compiling `hello.c` | 67,099,987 | 66,924,688 | −0.26 % | 66,926,173 | −0.0 % |
+| Total | 116,068,151 | 115,087,852 | −0.84 % | 116,413,684 | −1.14 % |
+
+- **−0.98 M on the four workloads** against the review's expected 0.6 M. The SSA path is now
+  1.14 % faster than the normal path on them (was 0.30 %). Boot, which the review traced to the
+  copies in `memcpy` and `memset`, is now faster than the normal path.
+- **Attribution** (the same tree with one half turned off): sinking alone −707 K, coalescing alone
+  −27 K, both −980 K. Coalescing mostly pays once sinking has removed the interference.
+- **Edge copies** (dynamic clocks of the executed shuffles just before a `JMP`, the study's
+  definition, with the boot stage's image restored over its RAM dump): 1,631 K to 973 K (normal
+  751 K); the `PICK`/`PUT` pairs just before a `JZ` 80 K to 59 K (normal 119 K). What is left
+  before a `JMP` is almost all the loop value's own `PUT`, not a copy.
+- **Console run:** active clocks 934,541,455 to 931,431,909 (−3.1 M); normal is 926,250,285.
+  Console bench first phase 11,270,931 to 10,984,389.
+- **Spills** (buffer entries spilled; base → R4, normal in brackets). Two windows bear the
+  console's name: the study's console run (`vmprof3`, 1.06 G clocks) and the console bench window
+  (`vmprof2`, its first 60 M clocks).
+  - REPL form: 4,418 → 4,313 (normal 4,784).
+  - Study console run: 45,169 → 42,865 (normal 41,364).
+  - Console bench window: 223 → 278 (normal 202). Sinking alone gives 254, coalescing alone 262,
+    and the pass that colours argument groups first adds 12 (v1 266).
+  - Boot window (`vmprof2`, first 16 M clocks): 39 → 39 (normal 49).
+  - Guest CC: 550 → 593 (normal 583); sinking alone 545, coalescing alone 543.
+  - **The console bench window and the guest CC now spill more than the normal path.** The
+    functions behind the rise are not traced: `vmprof2` counts spills but does not attribute them
+    to a PC. In clocks the rise is small (a few hundred in the console window).
+- **Longest interrupts-off span:** 6,239 (base 6,336, normal 6,426), under the bound of 8,295.
+- **Static `.text`:** all 35 system objects 559,644 to 557,388 bytes (normal 522,888); kernel
+  92,404 to 91,872, `LISP.o` 139,352 to 138,912, libgfx 47,166 to 47,018, replay 16,886 to 16,842.
+  The loops are short, so the bytes saved are few.
+
+## 2026-12-01: cons32cc phase 2, task R5: long literals and half-word order (branch codegen-ssa)
+
+The SSA review's item 5 (Cause 6), with the `NOP` placement of item 9, measured as R1 to R4 were.
+Base is 3a38f07 (R4). "Normal" is this task's sources built with `CONS32CC_SSA=0`, so that the
+guest CC, which is the compiler itself, carries the same source on both paths; R4's normal column
+(R2's sources) is given where it matters. Guest clocks are exact.
+
+**What a `LIT.long` costs** (new rows of `make bench-xch`, `tools/xchbench/op.odin`, 64 runs
+between two `NOP`s against none):
+
+| Row | Clocks |
+| --- | ---: |
+| `LIT.long` + `DROP`, odd half-word / even | 5.00 / 5.00 |
+| `LIT.long` + 5 short operations, even / odd | 9.00 / 9.00 |
+| `LIT` short + 5 short operations | 6.00 |
+| `PICK 1` + 5 short operations | 6.00 |
+| `LIT.long` + `DROP`, `LDL`, `STL`, even / odd | 12.03 / 13.02 |
+| `LIT` short + `DROP`, `LDL`, `STL` | 11.00 |
+
+A `LIT.long` is 4 clocks at either half-word where the fetch sets the pace, and 2 even or 3 odd
+where a slower instruction lets the fetch fill its queue; a short `LIT` or a `PICK` is 1. The
+study's 1.03 even and 3.04 odd are per-instruction attributions: an even `LIT.long` leaves part of
+its wait to the next instruction. The real difference between the half-words is about 1 clock, not
+2, so the review's 0.42 M for Cause 6 was about twice what alignment alone can recover.
+`ssa_cost_lit_long` is now 3 (was 4, measured on one alignment in a fetch-bound run).
+
+What changed:
+
+- **Held literals** (`ssa_hold.c`, new, just before sinking). Each loop that reads a literal
+  needing a `LIT.long` gets one copy of it, made at the end of the loop's preheader and marked
+  held; the uses in the loop's own blocks read the copy. Inner loops first. A held literal is an
+  ordinary value: `ssa_cost_choose` keeps it in a slot when a `PICK` per weighted use pays for the
+  `LIT.long` and `PUT` that make it and the slot's opening and closing, and otherwise writes it
+  again at each use (`SSA_HOME_REMAKE`), as before.
+- **Half-word order** (`image_parity.c`, new, in `image_layout`, both paths). Every instruction is
+  2 or 6 bytes, so each one's half-word is known before layout. A `LIT.long` at an odd half-word
+  whose next instruction is `ADD`, `AND`, `OR`, `XOR`, `MUL`, `EQ`, `LT` or `GT` moves before the
+  code that makes the other operand when that code starts at an even half-word and the move puts
+  more 6-byte instructions on even half-words than it takes off; `LT` and `GT` swap. The code it
+  passes has no label, control, call or written assembly, and each depth in it that reaches below
+  it grows by one (`DUP` to `OVER`, `OVER` to `PICK 2`), never past 62. Nothing changes size.
+- **Pad placement** (item 9). A loop head's pad `NOP` goes just after the nearest earlier `JMP`,
+  `JMPI`, `RET`, `IRET` or `HALT` within 64 instructions, where no path runs it, instead of on the
+  fall-through into the loop. Its size comes from the parity of the instructions between.
+
+Trees: **o** half-word order only; **a** order and pad placement; **R5** all three (this commit);
+**d** R5 with no held literal live across a call (not kept).
+
+| Workload | Base (R4) | o | a | R5 | Normal | R5 vs normal |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Boot, loader bench, to the first check | 12,543,027 | 12,530,107 | 12,529,652 | 12,312,423 | 12,753,122 | −3.5 % |
+| DUEL `elf_parse` | 5,460,825 | 5,450,204 | 5,450,020 | 5,228,879 | 5,528,386 | −5.4 % |
+| Lisp REPL form | 30,159,312 | 30,039,989 | 30,039,980 | 31,298,267 | 31,139,985 | +0.5 % |
+| Guest CC compiling `hello.c` | 66,924,688 | 67,109,985 | 66,879,989 | 66,229,985 | 67,538,849 | −1.9 % |
+| Total | 115,087,852 | 115,130,285 | 114,899,641 | 115,069,554 | 116,960,342 | −1.6 % |
+
+- **Held literals: −1.1 M on boot, DUEL and the guest CC** (a to R5: −217 K, −221 K, −650 K).
+  Executed `LIT.long`s at odd half-words fall from 401,685 (base) to 133,886; all `LIT.long`s
+  from 861 K to 493 K.
+- **The REPL's +1.26 M is a layout effect, not code.** The boot stage of `kernel.c32n`
+  (`boot/stage.c`, `kernel/reloc.c` and `elf_text.c`, compiled around the kernel object) grows by
+  44 bytes with held literals. With the *same* kernel object and the same system image, the stage
+  built without held literals gives 29,499,986 for the REPL form and the stage built with them
+  31,289,990: 1.79 M from 44 bytes of the boot loader. The extra clocks are Lisp collector work
+  (`lisp_gc_shade`, `lisp_bitmap_has`, `shade_region`: +650 K dispatches, +1.17 M clocks); the
+  kernel's own clocks in the window change by 17 K, and LISP.o built with or without held literals
+  changes the form by 11 K. Growing the kernel by 772 bytes of data does nothing. So every REPL
+  figure in this log carries a layout sensitivity of about ±6 % whose sign for a given build is
+  unknown; a REPL difference smaller than that says nothing about the code. Not chased further.
+- **Half-word order: neutral on the four workloads** (o: boot −13 K, DUEL −11 K, REPL −119 K, CC
+  +185 K, of which the guest CC's own larger binary is part: its load in the kernel grows with the
+  compiler's source). Odd `LIT.long`s 401,685 → 196,137 on the SSA path and 268,643 → 188,812 on the
+  normal path. With pad placement (a) the guest CC is −230 K against o.
+- **Pad placement:** executed `NOP`s 555,721 → 365,601 (clocks 911 K → 716 K). Alone (an earlier,
+  otherwise equal tree) it was +22 K on the four workloads: the instructions between the new pad
+  and the head change half-word, which gives back most of the `NOP`s' clocks.
+- **Guest CC split** (kernel loader / compiler's own work): base 21.18 M / 45.74 M, a 21.41 M /
+  45.47 M, R5 20.96 M / 45.26 M, normal 21.06 M / 46.48 M.
+- **Console run** (the study's, 1.06 G clocks): active clocks 931,431,909 → 932,010,934 (normal
+  925,233,885), but that figure includes `spinning_borrower`, which only waits (51.5 M base,
+  54.2 M o). Without it: base 879,906,796, o 879,669,338, a 879,618,627, R5 879,185,571 (−721 K);
+  normal 872,863,378 (R4's normal 872,892,154). Console bench first phase 10,984,389 →
+  10,732,963.
+- **Spills** (buffer entries spilled; base → R5, normal in brackets):
+  - REPL form: 4,313 → 4,781 (4,759); a 4,280. Whether the REPL rise comes with the layout effect
+    above is not measured.
+  - Study console run: 42,865 → 45,740 (41,437); a 42,749.
+  - Console bench window (`vmprof2`, first 60 M clocks): 278 → 342 (203); a 289.
+  - Boot window: 39 → 48 (49).
+  - Guest CC: 593 → 780 (584); a 539.
+  - **Held literals raise spills everywhere the stack is deep.** Keeping no held literal across a
+    call (tree d) gives the same four-workload clocks and spills of 4,787, 45,864, 313, 47 and 763,
+    so the rise is mostly not under calls. That it comes from loops already near the buffer's 64
+    entries is a guess, not measured: `vmprof2` does not attribute spills to a PC. Fix round 1
+    below limits the held literals.
+- **Longest interrupts-off span:** 6,408 (base 6,239, normal 6,189), under the bound of 8,295.
+- **Static `.text`:** 35 system objects 557,388 → 560,196 bytes (+0.5 %; normal 522,888). Order
+  and pads change no size; held literals add the preheader `LIT.long` and `PUT` and the slot's
+  `DROP`s for 4 bytes saved per use.
+
+### Task R5, fix round 1: held literals dropped
+
+Ruling R20: held literals must not raise any window's spills above the normal path. A sweep of
+limits on them (minimum uses of the literal in the loop, a cap of literals per loop, the most read
+first, and a depth guard that writes a held literal again where the callers' expected words, the
+function's own and the slot would pass a total) found none that keeps the clock gain without raising
+spills. Spills are buffer entries in five windows: the REPL form, the study console run (`vmprof3`,
+1.06 G clocks), the console bench window (`vmprof2`, first 60 M), the boot window and the guest CC.
+
+| Tree | Min uses / cap / depth | Four workloads | REPL | Console run | Console window | Boot | CC |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| No held literals (a) | — | 114,899,641 | 4,280 | 42,749 | 289 | 39 | 539 |
+| R5 as committed | 1 / none / none | 115,069,554 | 4,781 | 45,740 | 342 | 48 | 780 |
+| h1 | 2 / none / none | 115,288,638 | 4,810 | 43,421 | 319 | 40 | 557 |
+| h2 | 1 / none / 48 | 115,095,312 | 4,778 | 45,532 | 317 | 48 | 776 |
+| h3 | 2 / 2 / 48 | 113,388,963 | 4,009 | 43,475 | 325 | 40 | 562 |
+| h4 | 2 / 1 / 40 | 114,898,565 | 4,271 | 43,437 | 284 | 40 | 584 |
+| h5 | 3 / 1 / 32 | 114,929,651 | 4,280 | 42,749 | 289 | 39 | 577 |
+| h6 | 2 / 2 / 40 | 114,898,727 | 4,260 | — | 295 | 40 | 612 |
+| h7 | 2 / none / 44 | 114,725,075 | 4,195 | — | 294 | 40 | 552 |
+| h8 | 3 / 2 / 48 | 113,405,132 | 4,017 | — | 318 | 39 | 572 |
+| h9 | 2 / 2 / 36 | 114,902,524 | 4,266 | — | 287 | 39 | 591 |
+| Normal | — | 116,851,214 | 4,766 | 41,437 | 203 | 49 | 577 |
+
+(— : the console run was not taken for that tree.) A minimum of two uses fixes the guest CC (the
+review's rare-arm case), but the gain on boot, DUEL and the guest CC (about −0.2 M, −0.2 M and
+−0.47 M against a) appears only with a depth limit of 48 or more, and every such tree puts the
+console window at 317 to 325 and the console run near 43.4 K, above tree a. With a limit of 44 or
+less the gain is gone. The REPL column moves with the layout effect above (h3 and h8 at 29.4 M are
+layout, not code).
+
+So the held literals are gone (`ssa_hold.c` removed); the half-word order and the pad placement
+stay. `ssa_cost_lit_long` stays 3, a judgement between 2 and 4: the spread of the measured figures
+comes from how much time the fetch has, not from the half-word.
+
+**Open for the owner: the console bench window and the study console run are above the normal path
+already at R4** (278 and 42,865 there; 289 and 42,749 with this task's order and pads; normal 203 and
+41,437). No hold limit can bring them to normal.
+
+Final (this commit; normal is the same sources with `CONS32CC_SSA=0`):
+
+| Workload | Base (R4) | R5 final | Change | Normal | vs normal |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Boot, loader bench, to the first check | 12,543,027 | 12,529,652 | −0.11 % | 12,753,122 | −1.8 % |
+| DUEL `elf_parse` | 5,460,825 | 5,450,020 | −0.20 % | 5,528,386 | −1.4 % |
+| Lisp REPL form | 30,159,312 | 30,039,984 | −0.40 % | 31,139,987 | −3.5 % |
+| Guest CC compiling `hello.c` | 66,924,688 | 66,779,111 | −0.22 % | 67,429,719 | −1.0 % |
+| Total | 115,087,852 | 114,798,767 | −0.25 % | 116,851,214 | −1.76 % |
+
+- −0.29 M against R4, against the review's expected 0.3 M for item 5; REPL figures carry the ±6 %
+  layout sensitivity above. Odd `LIT.long`s executed 401,685 → 198,955; `NOP`s 555,682 → 365,601.
+- Spills, base → final (normal): REPL 4,313 → 4,281 (4,766); console run 42,865 → 42,749 (41,437);
+  console window 278 → 289 (203); boot 39 → 39 (49); guest CC 593 → 538 (577).
+- Console run active clocks 933,815,060 (base 931,431,909, normal 925,233,885); without the
+  `spinning_borrower` wait, 879,618,627 against base 879,906,796.
+- Longest interrupts-off span 6,548 (base 6,239), under the bound of 8,295. Static `.text`
+  unchanged (557,388 bytes): order and pads change no size.
+
+## 2026-12-01: cons32cc phase 2, task R6: SSA against the normal path, re-measured (branch codegen-ssa)
+
+[The follow-up study](ssa-study-2026-12-01-followup.md) repeats the SSA study on c669459, after
+R0 to R5. Both paths are built from the same sources; guest clocks are exact.
+
+| Workload | Normal | SSA | SSA vs normal | At the study |
+| --- | ---: | ---: | ---: | ---: |
+| Boot, loader bench, to the first check | 12,753,122 | 12,529,652 | −1.8 % | +9.0 % |
+| DUEL `elf_parse` | 5,528,386 | 5,450,020 | −1.4 % | +5.4 % |
+| Lisp REPL form | 31,139,987 | 30,039,984 | −3.5 % (−3.1 to −3.8 % over 55 layouts and delays) | +1.6 % |
+| Guest CC compiling `hello.c` | 67,429,719 | 66,779,111 | −1.0 % | +3.3 % |
+| Four workloads | 116,851,214 | 114,798,767 | −1.76 % | +3.5 % |
+
+- **Console bench rows:** geometric mean 0.997. **DUEL frames:** program work +0.6 % and +0.2 % in
+  the steady windows; the same calls priced per call are −1.1 to −2.8 %.
+- **Static text** is +5.4 % over all programs (+13.5 % at the study). The static estimate for LIBGFX
+  is 1.058 and for DUEL 1.101, against 1.164 and 1.175. The estimator never counted long-form back
+  edges as loops; counting them gives 1.017 and 1.037.
+- **Spills** (SSA / normal): REPL 4,274 / 4,766; study console run 42,749 / 41,437; console bench
+  window 289 / 203; boot 39 / 49; guest CC 538 / 577. Every spill in the two console windows is
+  the context switch's `SPILL` in `Schedule`, not an overflow.
+  - The console run's +1,312 entries are mostly `TaskSleep` (+4,851): it holds dead GVN slots
+    under its call to `Schedule`.
+  - With `kernel/sched.c` alone on the normal path the run flushes 37,881 entries.
+  - Without R4 the run flushes 44,985 entries, more than with it.
+  - The 60 M window fits 34 switches on SSA against 29 on normal.
+- **REPL layout sensitivity:** R5's ±6 % is collector work. Its slow image runs 10.5 % more
+  collector slices in the window. No boot delay, stage size or kernel or Lisp pad moved the REPL by
+  more than 1.4 %.
+- **Interrupt path:** `seq_tick` is now equal on both paths; `tick` is +7.6 %, because it remakes
+  `LIT.long &ticks`. Expiry lateness is 45 against 38 clocks, and the masked max 6,548 against
+  6,189 (bound 8,295). The trap stack peaks at 29 words against 33.
+- The largest remaining loss is `save_copy`, +8.9 M on the console run, from frame words under R2's
+  call charge.
+
+## cons32cc phase 2, allocator close-out (2026-12-01)
+
+The four fixed-end workloads take 115,729,451 SSA clocks versus 117,752,971 normal (-1.72%). The complete console script takes 1,040,637,338 versus 1,052,957,220 clocks and spills 29,301 versus 40,540 data-stack words. The near-expiry case is still seven clocks later with SSA. The normal compiler remains the default. See the [close-out measurements](ssa-phase2-closeout.md) and [ADR 0036](../adr/0036-ssa-optimiser.md).
+
+## cons32cc returning regions, immediate ADD and timer calibration (2026-12-01)
+
+The four fixed jobs take 115,446,897 SSA clocks versus 117,877,024 normal (2.06% fewer). The
+complete console spills 29,026 versus 39,988 physical words. Near-expiry lateness is 9/10 versus
+12/13 clocks. The owner selected ADD with SSA, trading 196 full-console spills for 362,443 fewer
+fixed-workload clocks compared with the same compiler without the rewrite. The normal compiler
+remains the default. [Integrated measurements and regression
+coverage](ssa-optimisation-tactics.md#integrated-results)
+
+## Buddy root sizing after the main integration (2026-12-01)
+
+In build 112 the debug-frame Lisp REPL took 7,516 clocks with interrupts masked on SSA,
+down from 9,766. A timer forced pending during the same free took 7,517 on framed normal.
+The four fixed jobs took 111,513,233 clocks on SSA and 113,442,234 on normal. Across the full
+console, SSA spilled 29,763 words and normal spilled 40,021. The separate loader overrun
+persists on both backends. [Matched workloads and timer replays](ssa-optimisation-tactics.md#verified-allocator-follow-up)
+
+## SSA becomes the default (2026-12-01)
+
+The host and installed guest compiler now select the measured SSA configuration by default.
+With build number 112, the default build reproduced the measured SSA kernel and entire
+system disk byte for byte. A default → opt-out → default incremental build restored all eight
+checked artifacts, including the installed guest compiler. In each mode, a guest-compiled
+C object matched the corresponding host compiler output and linked with a HolyC32 object.
+[ADR 0037](../adr/0037-default-ssa.md)

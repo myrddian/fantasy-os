@@ -66,7 +66,7 @@ void macro_undef(Pp *pp, const Token *directive, Token *line);
 void macro_predefine(Pp *pp, const char *text, MacroKind kind);
 
 /* macro_builtin.c */
-void macro_init(Pp *pp, int isa);
+void macro_init(Pp *pp, int isa, int keep_frames);
 Token *macro_builtin(Pp *pp, const Macro *m, const Token *at);
 
 /* hideset.c */

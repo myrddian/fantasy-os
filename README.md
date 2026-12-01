@@ -19,6 +19,14 @@ make demo-phase5a
 make test
 ```
 
+On macOS with Clang's profiling runtime, `make` builds a profile-guided CPU simulator by default.
+The first build runs Robo-Soccer and the graphics panel headlessly on small training disks, then
+compiles the CPU and memory model using the measured branch frequencies. Later builds reuse the
+profile under `build/pgo/` until its inputs change. The guest clock stays at 16 MHz. Use
+`make CPU_PGO=0` for an untrained build. Other host platforms use the ordinary optimized CPU build.
+The profile merge uses `xcrun llvm-profdata`; set `LLVM_PROFDATA` to select a matching tool.
+[Measurements on M1 Max and M5 Max](docs/research/cpu-simulation-pgo-2026-12-01.md)
+
 `make test` runs the structure check and the per-commit suites. `make test-slow` runs the longer kernel shell, session boot, page pool and guest toolchain cases, plus the saved Lisp world tests. `make test-all` adds desktop and media checks to both suites and runs once before a branch is offered for merge. Run `make test-selfhost` only when asked.
 
 `make test-emulator-performance` measures 120 warm vblanks each of a fixed Robo-Soccer duel and the

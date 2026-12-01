@@ -58,20 +58,11 @@ For another source-level experiment, measure how many LOAD stalls are specifical
 
 ## Reproducing stock-profile training
 
-Use a separate macOS build tree with Apple Clang and the matching LLVM profile tool. Make does not track flag changes in object timestamps. The forced CPU rebuilds below select the intended compiler flags for each stage.
+The default macOS Clang build now trains on the same two stock workloads. The training disks contain each session's executable and boot configuration. To reproduce the comparison locally, run the performance target with each build mode in turn.
 
 ```sh
-make build/native-stack-v6.c32u build/kernel.c32n build/bench-soccer.img build/bench-panel.img
-make -W build/cpu-unit.c CPU_UNIT_CFLAGS='-O3 -fprofile-instr-generate' build/libcons32.a
-profile_rt="$(cc -print-resource-dir)/lib/darwin/libclang_rt.profile_osx.a"
-odin build tools/emulatorbench -collection:cons32=. -o:speed -out:build/cpu-train \
-    -extra-linker-flags:"-u ___llvm_profile_runtime $profile_rt"
-LLVM_PROFILE_FILE="$PWD/build/cpu-training.profraw" build/cpu-train \
-    build/kernel.c32n build/bench-soccer.img build/bench-panel.img
-xcrun llvm-profdata merge -o build/cpu-training.profdata build/cpu-training.profraw
-cpu_flags="-O3 -fprofile-instr-use=$PWD/build/cpu-training.profdata -Werror=profile-instr-out-of-date"
-make -W build/cpu-unit.c CPU_UNIT_CFLAGS="$cpu_flags" build/libcons32.a
-make CPU_UNIT_CFLAGS="$cpu_flags" test-all
+make CPU_PGO=0 test-emulator-performance
+make test-emulator-performance
 ```
 
-The measured profiles and experimental builds were generated locally. Adoption would require a release-build decision and retraining when the CPU source or compiler changes.
+The trainer has its own instrumented CPU archive. The monitor, MCP server, desktop and tests link the final optimized archive. [Build and cache rules](../../make/cpu-pgo.mk)

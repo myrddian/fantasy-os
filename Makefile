@@ -18,7 +18,6 @@ CPPFLAGS += -Ihardware/include -Ihardware/cpu -Ibuild
 ODIN_FLAGS = -collection:cons32=. -warnings-as-errors
 ODIN_STYLE = -strict-style -vet-tabs -disallow-do
 
-C_SOURCES = $(wildcard hardware/cpu/*.c hardware/memory/*.c hardware/devices/*.c)
 C_HEADERS = $(wildcard hardware/include/*.h hardware/cpu/*.h hardware/memory/*.h hardware/devices/*.h)
 # The CPU and its run loop are archived as one translation unit, build/cpu-unit.o, so the compiler
 # can inline the many small per-edge routines across files (docs/research/emulator-perf-2026-11-29.md).
@@ -26,7 +25,8 @@ C_HEADERS = $(wildcard hardware/include/*.h hardware/cpu/*.h hardware/memory/*.h
 # differing macros must not clash across hardware/cpu and hardware/memory.
 CPU_UNIT_SOURCES = $(sort $(wildcard hardware/cpu/*.c hardware/memory/*.c))
 C_UNIT_CHECKS = $(patsubst hardware/%.c,build/%.o,$(CPU_UNIT_SOURCES))
-C_OBJECTS = build/cpu-unit.o $(patsubst hardware/%.c,build/%.o,$(filter-out $(CPU_UNIT_SOURCES),$(C_SOURCES)))
+DEVICE_OBJECTS = $(patsubst hardware/%.c,build/%.o,$(wildcard hardware/devices/*.c))
+C_OBJECTS = build/cpu-unit.o $(DEVICE_OBJECTS)
 MICROCODE_SOURCES = $(wildcard microcode/*.odin)
 NATIVE_SOURCES = $(wildcard native/*.odin)
 HOSTFILE_SOURCES = $(wildcard simulator/hostfile/*.odin)
@@ -80,8 +80,7 @@ build/cpu-unit.c: Makefile | build
 # -O3 after CFLAGS, for the CPU unit only: it is the emulator's hot path, worth about 7 %.
 CPU_UNIT_CFLAGS ?= -O3
 
-build/cpu-unit.o: build/cpu-unit.c $(CPU_UNIT_SOURCES) $(C_HEADERS)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(CPU_UNIT_CFLAGS) $(C17_FLAGS) -c $< -o $@
+include make/cpu-pgo.mk
 
 build/libcons32.a: $(C_OBJECTS) $(C_UNIT_CHECKS)
 	rm -f $@.tmp && $(AR) rcs $@.tmp $(C_OBJECTS) && mv $@.tmp $@

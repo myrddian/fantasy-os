@@ -1,6 +1,10 @@
 package bindings
 
-foreign import cons32 "../../build/libcons32.a"
+when #config(CONS32_PGO_TRAIN, false) {
+	foreign import cons32 "../../build/pgo/libcons32.a"
+} else {
+	foreign import cons32 "../../build/libcons32.a"
+}
 
 ABI_VERSION :: 21
 SCRATCH_WORDS :: 16

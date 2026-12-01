@@ -12,12 +12,14 @@
  *
  * Legality comes from the SSA form alone. The operation is pure: arithmetic that ssa_fold folds,
  * no division (which traps), no memory state in or out (ssa_memory.c), so no load, store or call
- * orders it. Its operands are constants, parameters or values of other blocks: each is defined
- * before it, so still dominates it where it lands, and no value made in the block that it would
- * take as a plain stack temporary is left behind (a constant is written again at its use). It
- * moves later within its own block, past no operation that uses it, so it still dominates every
- * use. It moves past no call, no fresh or device access, no ENTER or LEAVE and no branch, so the
- * order of the operations that have effects is unchanged, and it stays before the exit copy.
+ * orders it. Its operands are constants, parameters or values of other blocks, each defined
+ * before it, so they still dominate it where it lands. It moves later within its own block, past
+ * no operation that uses it, so it still dominates every use, and it stays before the exit copy.
+ *
+ * The other barriers are not needed for legality, since nothing pure can observe a call, the
+ * frame's edges or an access tag. A call is not crossed so that no value's range is widened
+ * across it (the call charge, ssa_alloc_calls.c); ENTER, LEAVE and fresh or device accesses are
+ * kept as fixed points to the same end, and a branch ends the block.
  */
 
 /* An operation that may move: pure arithmetic that cannot trap. */
@@ -32,8 +34,12 @@ static int sinks(const SsaOp *op)
     return op->code != OP_DIV && op->code != OP_MOD && op->code != OP_DIVU && op->code != OP_MODU;
 }
 
-/* 1 when operand v of an operation of block b is no temporary made in b: no value, a constant, a
- * parameter, or a value of another block. */
+/* 1 when operand v of an operation of block b is no value an operation of b makes, other than a
+ * constant: no value, a constant (written again at each use), a parameter, or a value of another
+ * block. Every other operand made in b is refused, so the operation never moves away from one its
+ * schedule might take in place as a stack temporary. There is no projection of a multi-result
+ * operation to consider: the lifter refuses an operation that pushes more than one word
+ * (ssa_lift_stack.c). */
 static int leaf(const SsaFunc *f, int b, int v)
 {
     const SsaOp *op;

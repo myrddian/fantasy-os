@@ -2396,8 +2396,18 @@ What changed:
   before a `JMP` is almost all the loop value's own `PUT`, not a copy.
 - **Console run:** active clocks 934,541,455 to 931,431,909 (−3.1 M); normal is 926,250,285.
   Console bench first phase 11,270,931 to 10,984,389.
-- **Spills.** REPL 4,418 to 4,313 entries (normal 4,784), boot 39 unchanged, console run 223 to
-  278 (normal 202): 55 more entries, a few hundred clocks in a 60 M-clock window.
+- **Spills** (buffer entries spilled; base → R4, normal in brackets). Two windows bear the
+  console's name: the study's console run (`vmprof3`, 1.06 G clocks) and the console bench window
+  (`vmprof2`, its first 60 M clocks).
+  - REPL form: 4,418 → 4,313 (normal 4,784).
+  - Study console run: 45,169 → 42,865 (normal 41,364).
+  - Console bench window: 223 → 278 (normal 202). Sinking alone gives 254, coalescing alone 262,
+    and the pass that colours argument groups first adds 12 (v1 266).
+  - Boot window (`vmprof2`, first 16 M clocks): 39 → 39 (normal 49).
+  - Guest CC: 550 → 593 (normal 583); sinking alone 545, coalescing alone 543.
+  - **The console bench window and the guest CC now spill more than the normal path.** The
+    functions behind the rise are not traced: `vmprof2` counts spills but does not attribute them
+    to a PC. In clocks the rise is small (a few hundred in the console window).
 - **Longest interrupts-off span:** 6,239 (base 6,336, normal 6,426), under the bound of 8,295.
 - **Static `.text`:** all 35 system objects 559,644 to 557,388 bytes (normal 522,888); kernel
   92,404 to 91,872, `LISP.o` 139,352 to 138,912, libgfx 47,166 to 47,018, replay 16,886 to 16,842.

@@ -55,6 +55,17 @@ Memory reads are restricted to RAM. The I/O pane uses a separate machine snapsho
 
 **Execution.** While the debug window is open and the machine is paused, the desktop stops advancing clocks. When the machine runs, the desktop advances it as today. A breakpoint pauses it at the edge where the breakpoint is hit. Audio and video presentation go silent or freeze while paused.
 
+The interactive desktop services the open debugger and attached clients at a varying clock
+within each video frame. Sampling at vertical blank repeatedly selected the scheduler interrupt
+during Robo Maze. Pause still stops at a native dispatch edge. Continuing a frame runs the
+remaining clocks to the normal vertical blank for display and audio. Breakpoints and pending
+step targets can stop either part of the frame early.
+
+In a 40-pause replay during autonomous Robo Maze, the vblank loop stopped at
+`sched_interrupt` 24 times and in Robo Maze five times. With the revised loop, 29 pauses
+landed in Robo Maze and none at interrupt entry. During the same gameplay interval, the
+independent clock sampler placed about 72% of active samples outside the kernel.
+
 Step over and run to address never block a frame. Each sets a pending target, and the desktop's per-frame run services it within the frame's clock budget. Every operation reports why it stopped as one value:
 
 | Stop | Meaning |

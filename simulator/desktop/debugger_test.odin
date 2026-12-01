@@ -86,3 +86,43 @@ closing_the_debug_window_keeps_an_attach_pause :: proc(t: ^testing.T) {
 	testing.expect(t, debugger_paused(&d))
 	testing.expect_value(t, machine.inspect(&system).native.ir_address, u32(0x06))
 }
+
+@(test)
+debugger_samples_within_frames_and_preserves_their_end :: proc(t: ^testing.T) {
+	system: machine.Machine
+	if !testing.expect(t, machine.init(&system)) {
+		return
+	}
+	defer machine.destroy(&system)
+	if !load_image(&system, "build/debugview/wait.c32n") {
+		testing.fail_now(t, "the input wait loop did not load")
+	}
+	d: Debugger
+	open_fake_debugger(&d, &system)
+	defer debugger_destroy(&d)
+	defer free_all(context.temp_allocator)
+	remaining: u32
+	first, varied := u64(0), false
+	for frame in 0..<12 {
+		begin := machine.clock_count(&system)
+		end := begin + u64(machine.clocks_to_vblank(&system))
+		halted := debugger_inspection_point(&d, &system)
+		sample := machine.clock_count(&system)
+		testing.expect(t, !halted && begin < sample && sample < end)
+		if frame == 0 {
+			first = sample - begin
+		} else if sample - begin != first {
+			varied = true
+		}
+		_, ok := advance_frame(&system, &d, &remaining)
+		testing.expect(t, ok && machine.clock_count(&system) == end)
+	}
+	testing.expect(t, varied)
+
+	testing.expect(t, debugview.set_breakpoint(&d.view, 0x0A))
+	debugger_inspection_point(&d, &system)
+	testing.expect(t, d.view.paused && machine.inspect(&system).native.ir_address == 0x0A)
+	clock := machine.clock_count(&system)
+	debugger_inspection_point(&d, &system)
+	testing.expect_value(t, machine.clock_count(&system), clock)
+}

@@ -1,6 +1,7 @@
 package desktop
 
 import "core:fmt"
+import "core:math/rand"
 import "core:os"
 import "cons32:simulator/debugui"
 import "cons32:simulator/debugview"
@@ -20,6 +21,7 @@ Debugger :: struct {
 	open:       bool,
 	toggle:     bool, // F12 or the debug window's close button asked to open or close it
 	smoke:      bool, // the test hook: close after one rendered frame
+	sample_rng: rand.Default_Random_State, // repeatable positions for inspecting a running frame
 	window:     Debug_Window,
 	view:       debugview.Debug_View,
 	ui:         ^debugui.Ui, // allocated, because the Ui must not move (debugui/lines.odin)
@@ -32,7 +34,7 @@ Debugger :: struct {
 }
 
 debugger_init :: proc(d: ^Debugger, enabled: bool) {
-	d^ = {enabled = enabled, ui = new(debugui.Ui)}
+	d^ = {enabled = enabled, ui = new(debugui.Ui), sample_rng = rand.create(1)}
 	debugui.ui_init(d.ui)
 }
 
@@ -105,6 +107,28 @@ debugger_toggle :: proc(d: ^Debugger, system: ^machine.Machine) {
 
 debugger_active :: proc(d: ^Debugger) -> bool {
 	return d.open || d.attach
+}
+
+// Service the debugger at a different point in each video frame. At vblank the native
+// dispatcher can enter the scheduler IRQ just as Pause asks for its next instruction.
+debugger_inspection_point :: proc(d: ^Debugger, system: ^machine.Machine) -> (halted: bool) {
+	if !debugger_active(d) || d.view.paused {
+		return false
+	}
+	remaining := machine.clocks_to_vblank(system)
+	if remaining <= 1 {
+		return false
+	}
+	clocks := 1 + rand.uint32_max(remaining - 1, rand.default_random_generator(&d.sample_rng))
+	return advance_debugger(d, clocks) == .Halted
+}
+
+advance_debugger :: proc(d: ^Debugger, clocks: u32) -> debugview.Stop {
+	stop := debugview.advance(&d.view, clocks)
+	if d.open && stop != .Budget && stop != .Paused {
+		debugui.report_stop(d.ui, &d.view, stop)
+	}
+	return stop
 }
 
 // Whether the debugger holds the machine: then no clocks advance, the audio is silent and the

@@ -4,8 +4,6 @@ import "core:fmt"
 import "core:io"
 import "core:os"
 import "cons32:mcp"
-import "cons32:simulator/debugui"
-import "cons32:simulator/debugview"
 import "cons32:simulator/machine"
 import sdl "vendor:sdl2"
 
@@ -114,7 +112,7 @@ run_desktop :: proc(
 		return false
 	}
 	defer delete(pixels)
-	display: Display
+	display := Display{window = window}
 	defer if display.texture != nil {
 		sdl.DestroyTexture(display.texture)
 	}
@@ -179,10 +177,7 @@ advance_frame :: proc(
 			remaining^ -= 1
 		}
 	} else {
-		stop := debugview.advance(&debugger.view, machine.clocks_to_vblank(system))
-		if debugger.open && stop != .Budget && stop != .Paused {
-			debugui.report_stop(debugger.ui, &debugger.view, stop)
-		}
+		advance_debugger(debugger, machine.clocks_to_vblank(system))
 		state = machine.inspect(system)
 	}
 	if state.fault != .None && !debugger_active(debugger) {

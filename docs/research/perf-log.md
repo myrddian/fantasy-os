@@ -2412,3 +2412,101 @@ What changed:
 - **Static `.text`:** all 35 system objects 559,644 to 557,388 bytes (normal 522,888); kernel
   92,404 to 91,872, `LISP.o` 139,352 to 138,912, libgfx 47,166 to 47,018, replay 16,886 to 16,842.
   The loops are short, so the bytes saved are few.
+
+## 2026-12-01: cons32cc phase 2, task R5: long literals and half-word order (branch codegen-ssa)
+
+The SSA review's item 5 (Cause 6), with the `NOP` placement of item 9, measured as R1 to R4 were.
+Base is 3a38f07 (R4). "Normal" is this task's sources built with `CONS32CC_SSA=0`, so that the
+guest CC, which is the compiler itself, carries the same source on both paths; R4's normal column
+(R2's sources) is given where it matters. Guest clocks are exact.
+
+**What a `LIT.long` costs** (new rows of `make bench-xch`, `tools/xchbench/op.odin`, 64 runs
+between two `NOP`s against none):
+
+| Row | Clocks |
+| --- | ---: |
+| `LIT.long` + `DROP`, odd half-word / even | 5.00 / 5.00 |
+| `LIT.long` + 5 short operations, even / odd | 9.00 / 9.00 |
+| `LIT` short + 5 short operations | 6.00 |
+| `PICK 1` + 5 short operations | 6.00 |
+| `LIT.long` + `DROP`, `LDL`, `STL`, even / odd | 12.03 / 13.02 |
+| `LIT` short + `DROP`, `LDL`, `STL` | 11.00 |
+
+A `LIT.long` is 4 clocks at either half-word where the fetch sets the pace, and 2 even or 3 odd
+where a slower instruction lets the fetch fill its queue; a short `LIT` or a `PICK` is 1. The
+study's 1.03 even and 3.04 odd are per-instruction attributions: an even `LIT.long` leaves part of
+its wait to the next instruction. The real difference between the half-words is about 1 clock, not
+2, so the review's 0.42 M for Cause 6 was about twice what alignment alone can recover.
+`ssa_cost_lit_long` is now 3 (was 4, measured on one alignment in a fetch-bound run).
+
+What changed:
+
+- **Held literals** (`ssa_hold.c`, new, just before sinking). Each loop that reads a literal
+  needing a `LIT.long` gets one copy of it, made at the end of the loop's preheader and marked
+  held; the uses in the loop's own blocks read the copy. Inner loops first. A held literal is an
+  ordinary value: `ssa_cost_choose` keeps it in a slot when a `PICK` per weighted use pays for the
+  `LIT.long` and `PUT` that make it and the slot's opening and closing, and otherwise writes it
+  again at each use (`SSA_HOME_REMAKE`), as before.
+- **Half-word order** (`image_parity.c`, new, in `image_layout`, both paths). Every instruction is
+  2 or 6 bytes, so each one's half-word is known before layout. A `LIT.long` at an odd half-word
+  whose next instruction is `ADD`, `AND`, `OR`, `XOR`, `MUL`, `EQ`, `LT` or `GT` moves before the
+  code that makes the other operand when that code starts at an even half-word and the move puts
+  more 6-byte instructions on even half-words than it takes off; `LT` and `GT` swap. The code it
+  passes has no label, control, call or written assembly, and each depth in it that reaches below
+  it grows by one (`DUP` to `OVER`, `OVER` to `PICK 2`), never past 62. Nothing changes size.
+- **Pad placement** (item 9). A loop head's pad `NOP` goes just after the nearest earlier `JMP`,
+  `JMPI`, `RET`, `IRET` or `HALT` within 64 instructions, where no path runs it, instead of on the
+  fall-through into the loop. Its size comes from the parity of the instructions between.
+
+Trees: **o** half-word order only; **a** order and pad placement; **R5** all three (this commit);
+**d** R5 with no held literal live across a call (not kept).
+
+| Workload | Base (R4) | o | a | R5 | Normal | R5 vs normal |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Boot, loader bench, to the first check | 12,543,027 | 12,530,107 | 12,529,652 | 12,312,423 | 12,753,122 | −3.5 % |
+| DUEL `elf_parse` | 5,460,825 | 5,450,204 | 5,450,020 | 5,228,879 | 5,528,386 | −5.4 % |
+| Lisp REPL form | 30,159,312 | 30,039,989 | 30,039,980 | 31,298,267 | 31,139,985 | +0.5 % |
+| Guest CC compiling `hello.c` | 66,924,688 | 67,109,985 | 66,879,989 | 66,229,985 | 67,538,849 | −1.9 % |
+| Total | 115,087,852 | 115,130,285 | 114,899,641 | 115,069,554 | 116,960,342 | −1.6 % |
+
+- **Held literals: −1.1 M on boot, DUEL and the guest CC** (a to R5: −217 K, −221 K, −650 K).
+  Executed `LIT.long`s at odd half-words fall from 401,685 (base) to 133,886; all `LIT.long`s
+  from 861 K to 493 K.
+- **The REPL's +1.26 M is a layout effect, not code.** The boot stage of `kernel.c32n`
+  (`boot/stage.c`, `kernel/reloc.c` and `elf_text.c`, compiled around the kernel object) grows by
+  44 bytes with held literals. With the *same* kernel object and the same system image, the stage
+  built without held literals gives 29,499,986 for the REPL form and the stage built with them
+  31,289,990: 1.79 M from 44 bytes of the boot loader. The extra clocks are Lisp collector work
+  (`lisp_gc_shade`, `lisp_bitmap_has`, `shade_region`: +650 K dispatches, +1.17 M clocks); the
+  kernel's own clocks in the window change by 17 K, and LISP.o built with or without held literals
+  changes the form by 11 K. Growing the kernel by 772 bytes of data does nothing. So the REPL form
+  swings by about 6 % with where the stage places things, which bounds what any single REPL figure
+  in this log can show. Not chased further.
+- **Half-word order: neutral on the four workloads** (o: boot −13 K, DUEL −11 K, REPL −119 K, CC
+  +185 K, of which the guest CC's own larger binary is part: its load in the kernel grows with the
+  compiler's source). Odd `LIT.long`s 401,685 → 196,137 on the SSA path and 268,643 → 188,812 on the
+  normal path. With pad placement (a) the guest CC is −230 K against o.
+- **Pad placement:** executed `NOP`s 555,721 → 365,601 (clocks 911 K → 716 K). Alone (an earlier,
+  otherwise equal tree) it was +22 K on the four workloads: the instructions between the new pad
+  and the head change half-word, which gives back most of the `NOP`s' clocks.
+- **Guest CC split** (kernel loader / compiler's own work): base 21.18 M / 45.74 M, a 21.41 M /
+  45.47 M, R5 20.96 M / 45.26 M, normal 21.06 M / 46.48 M.
+- **Console run** (the study's, 1.06 G clocks): active clocks 931,431,909 → 932,010,934 (normal
+  925,233,885), but that figure includes `spinning_borrower`, which only waits (51.5 M base,
+  54.2 M o). Without it: base 879,906,796, o 879,669,338, a 879,618,627, R5 879,185,571 (−721 K);
+  normal 872,863,378 (R4's normal 872,892,154). Console bench first phase 10,984,389 →
+  10,732,963.
+- **Spills** (buffer entries spilled; base → R5, normal in brackets):
+  - REPL form: 4,313 → 4,781 (4,759); a 4,280. The REPL rise comes with the layout effect above.
+  - Study console run: 42,865 → 45,740 (41,437); a 42,749.
+  - Console bench window (`vmprof2`, first 60 M clocks): 278 → 342 (203); a 289.
+  - Boot window: 39 → 48 (49).
+  - Guest CC: 593 → 780 (584); a 539.
+  - **Held literals raise spills everywhere the stack is deep.** Keeping no held literal across a
+    call (tree d) gives the same four-workload clocks and spills of 4,787, 45,864, 313, 47 and 763:
+    the rise is mostly not under calls but in loops that already run near the buffer's 64 entries.
+    `vmprof2` does not attribute spills to a PC, so the functions are not named.
+- **Longest interrupts-off span:** 6,408 (base 6,239, normal 6,189), under the bound of 8,295.
+- **Static `.text`:** 35 system objects 557,388 → 560,196 bytes (+0.5 %; normal 522,888). Order
+  and pads change no size; held literals add the preheader `LIT.long` and `PUT` and the slot's
+  `DROP`s for 4 bytes saved per use.

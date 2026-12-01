@@ -2297,3 +2297,60 @@ table above because the guest CC is itself built from those sources.
   normal 6,426, all under the bound of 8,295.
 - **Console bench rows** are within 0.1 %, except `hold save` and `GraphicsResume`, whose rows are
   bounded by sleeps and step by a tick (hold save 1 page: 5,275,305 to 5,435,311).
+
+## 2026-12-01: cons32cc phase 2, task R3: tree-order emission (branch codegen-ssa)
+
+The SSA review's item 1b, measured as R1 and R2 were: the four fixed-end workloads with exact
+profiles (`vmprof3`), the study's console run, buffer spills from `vmprof2` and the console
+bench's longest interrupts-off span. Base is 2a96ad9 (R2, fix round 1). "Normal" is that tree
+built with `CONS32CC_SSA=0`. Guest clocks are exact. The CC row's guest compiler is built from
+each tree's own sources.
+
+What changed (`ssa_settle.c`, new, and `ssa_sched.c`, read by the dry run, the interference walk,
+the opening scan, the emitter and the call depth):
+
+- **Leaves pushed early.** A leaf (a constant, a value with a slot, frame word or remade address,
+  or no value) that comes before a temporary in an operation's operands is pushed where that
+  temporary's tree starts, as the tree walker wrote it. The operation then takes every operand up
+  to its last temporary in place, so `store(0, f + 116)` is `LIT 0; PICK f; LIT 116; ADD; STORE`
+  again. This covers three-word calls and stores, nested non-commutative operations and leaves
+  between two temporaries, which R1's two-operand reversal did not.
+- **What may move.** Only the leaf's push moves, never an operation, so calls, loads, stores and
+  device accesses keep their order. A leaf made inside the temporary's tree is not moved; the
+  operation falls back to R1's reversal and `SWAP`, or to a slot. A commutative operation or a
+  signed compare still takes R1's reversal, which holds no word longer.
+- **The leaf is read where it is pushed.** Its live range ends there, so its slot can be reused
+  inside the tree. The words pushed early count in the dry run's temporaries, the reach of every
+  access and the stacked depth at a call.
+
+| Workload | Base SSA | Tree order | Change | Normal | Tree order vs normal |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Boot, loader bench, to the first check | 13,300,478 | 13,093,201 | −1.56 % | 12,766,581 | +2.6 % |
+| DUEL `elf_parse` | 5,554,999 | 5,474,976 | −1.44 % | 5,540,946 | −1.2 % |
+| Lisp REPL form | 30,479,990 | 30,399,987 | −0.26 % | 31,179,984 | −2.5 % |
+| Guest CC compiling `hello.c` | 67,809,988 | 67,099,987 | −1.05 % | 66,926,173 | +0.3 % |
+| Total | 117,145,455 | 116,068,151 | −0.92 % | 116,413,684 | −0.30 % |
+
+- **−1.08 M on the four workloads.** The review expected about 0.8 M beyond item 1a. The SSA path
+  is now 0.30 % faster than the normal path on them, from +0.63 %.
+- **Patterns** (the review's classifier, four workloads): `PUT n; PICK other` falls from 1.14 M
+  to 0.86 M clocks, slot-leaf inversions from 392 K to 362 K, constant-leaf ones from 9 K to 7 K.
+  What remains of the slot-leaf form is a value with more than one use, used at once (item 7).
+  Executed alignment `NOP`s rise from 0.35 M to 0.71 M clocks as the loop heads move (item 9), so
+  the scheduling gain itself is about 1.4 M.
+- **Console run:** active clocks 939,475,449 to 934,541,455 (−4.9 M, −0.5 %); normal is
+  926,250,285. Console bench first phase 11,466,330 to 11,270,931.
+- **Spills.** A leaf pushed early sits under the calls inside its tree, so the stack is deeper
+  there. REPL buffer spills rise from 3,697 to 4,418 entries (normal 4,784), console run from 182
+  to 223 (normal 202), boot from 46 to 39. At 6 clocks each the REPL's are about 4 K clocks.
+- **Longest interrupts-off span:** 6,336 (base 6,276, normal 6,426), under the bound of 8,295.
+- **Static `.text`.** Each object is SSA bytes against the normal path's; "cut" is the share of
+  the SSA path's extra text that tree order removes. The review expected 17 to 35 %.
+
+| Object | Normal | Base SSA | Tree order | Cut of the extra text |
+| --- | ---: | ---: | ---: | ---: |
+| kernel | 88,978 | 94,412 | 92,404 | 37 % |
+| `LISP.o` | 128,462 | 149,304 | 139,352 | 48 % |
+| libgfx | 45,246 | 48,214 | 47,166 | 35 % |
+| replay | 16,026 | 17,214 | 16,886 | 28 % |
+| All 35 system objects | 522,888 | 585,824 | 559,644 | 42 % |

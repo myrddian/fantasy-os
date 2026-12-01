@@ -119,6 +119,10 @@ const KExport kernel_exports[] = {
     { "SceneLease", &SceneLease },
     { "SceneReturn", &SceneReturn },
     { "SceneLessee", &SceneLessee },
+#if __CONS32_PROFILE__
+    { "SeqPrepareGraphics", &SeqPrepareGraphics },
+    { "SeqStartGraphics", &SeqStartGraphics },
+#endif
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

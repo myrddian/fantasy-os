@@ -15,7 +15,7 @@ bool lisp_device_pending(const LispWorld *);
 bool lisp_device_saveable(const LispWorld *);
 #if __CONS32_PROFILE__
 void lisp_device_wait_hardware(LispProcess *);
-bool lisp_device_wait_deadline(LispProcess *, uint32_t lo, uint32_t hi);
+bool lisp_device_wait_sound(LispProcess *, uint32_t lo, uint32_t hi);
 void lisp_device_idle(LispWorld *);
 #endif
 #endif

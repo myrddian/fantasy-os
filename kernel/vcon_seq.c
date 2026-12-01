@@ -19,8 +19,9 @@ static Task *row_owner;
 
 bool vcon_seq_available(void)
 {
-    return seq_console_preferred() && seq_system_available(SEQ_AUTH_CONSOLE) &&
-           sched_trap_recoverable();
+    /* A trap can print while all interrupt sources are masked. Keep that repaint synchronous. */
+    return seq_console_preferred() && (*CONS32_IRQ_ENABLE & IRQ_SEQ) != 0 &&
+           seq_system_available(SEQ_AUTH_CONSOLE) && sched_trap_recoverable();
 }
 
 static void clear_row(void)

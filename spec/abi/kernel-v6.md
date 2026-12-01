@@ -551,8 +551,9 @@ most one lease is held at a time.
   -1 otherwise. A `task` that is out of range or free, the caller itself, or the save task
   `HOLD` gives -4. While a lease is held, and while the screen changes hands (a borrow before it
   gives the borrower its start, a hold that saves, a `GraphicsResume` that restores), it gives
-  -6, changing nothing. A thread of the owner's own program may hold the lease, but LIBGFX keeps
-  one session per program, so only a task of another program can open a scene session on it.
+  -6, changing nothing. It also gives -6 while a started prepared graphics job is active or
+  draining. A thread of the owner's own program may hold the lease, but LIBGFX keeps one session
+  per program, so only a task of another program can open a scene session on it.
 - **`SceneReturn`.** The lessee gives the lease back: 0. Any other caller, the owner included,
   gets -1. A second call by the former lessee gets -1.
 - **`SceneLessee`.** Reads one word without the lock, so it may be called with interrupts off:
@@ -585,12 +586,17 @@ and the owner's scene calls work again.
 **The sequencer.** A [kernel v7](kernel-v7.md) job with graphics authority needs the graphics
 claim, so `SeqOpen` gives a lessee that is not the owner -1 for one, as for any other task:
 mmio-v12 has no authority for the scene alone. A lessee therefore has no graphics jobs, and a
-return has none to end. The owner's own graphics jobs run on through a lease; it is the owner's
-to keep them off the lessee's scene targets, as enforcement is cooperative. The keys F1 to F9
-end the owner's graphics jobs as they always do (ruling G1-R20) and leave the lease alone.
+return has none to end. The owner's jobs admitted through `SeqOpen` run on through a lease.
+The owner keeps those jobs off the lessee's scene targets. Prepared graphics jobs use a separate
+rule. The owner waits for completion or closes an active job and retries the lease once it has
+drained. Staged reservations and terminal jobs permit a lease, and `SeqStartGraphics` returns
+-6 during the lease. The keys F1 to F9 end the owner's graphics jobs as they always do
+(ruling G1-R20) and leave the lease alone.
 
-**Timing.** `SceneLease`, `SceneReturn` and each return keep interrupts off for a few compares
-and stores, well under the 8,295-clock limit; `SceneLessee` does not turn them off.
+**Timing.** `SceneLease` checks at most four sequencer channels with interrupts off and without
+waiting for a job. `SceneReturn` and each return keep interrupts off for a few compares and stores.
+These paths stay within the 8,295-clock interrupt-mask limit. `SceneLessee` reads the lessee
+without masking interrupts.
 
 ## DiskFree
 

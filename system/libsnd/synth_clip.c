@@ -182,6 +182,11 @@ Cons32DeviceStatus snd_clip_service(void)
 }
 
 #if __CONS32_PROFILE__
+uint32_t snd_synth_clip_seq_job(void)
+{
+    return clip.job;
+}
+
 bool snd_clip_wait_terminal(const SndEdge *deadline, const SndEdge *distance)
 {
     if (clip.job == 0 || distance->low < 320000u) {

@@ -41,6 +41,8 @@ typedef struct SeqStatusInfo {
 int32_t SeqOpen(const SeqConfig *config);
 int32_t SeqClose(uint32_t handle);
 int32_t SeqStopStatus(uint32_t handle, SeqStatusInfo *out);
+int32_t SeqPrepareGraphics(const SeqConfig *config, const void *source);
+int32_t SeqStartGraphics(uint32_t handle);
 int32_t SeqStatus(uint32_t handle, SeqStatusInfo *out);
 int32_t SeqWait(uint32_t handle, uint32_t mask, uint32_t timeout_ms, SeqStatusInfo *out);
 int32_t SeqData(uint32_t handle, uint32_t *base, uint32_t *bytes);

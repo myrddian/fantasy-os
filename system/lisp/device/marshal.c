@@ -1,6 +1,7 @@
 #include "internal.h"
 #include "../fixed.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 static bool fixnum(LispValue value, int32_t *out)
@@ -182,6 +183,42 @@ static bool steps_argument(LispWorld *world, DeviceCall *call, LispValue value)
     return word(call, steps[0]);
 }
 
+static bool sample_clip_argument(LispWorld *world, DeviceCall *call, LispValue value)
+{
+    const LispValue *descriptor = lisp_object(world, value, LISP_VECTOR);
+    if (descriptor == NULL || descriptor[0] != 2) {
+        return false;
+    }
+    const LispValue *events = lisp_object(world, descriptor[2], LISP_VECTOR);
+    if (events == NULL || events[0] == 0 || events[0] > SND_SAMPLE_CLIP_MAX_EVENTS) {
+        return false;
+    }
+    uint32_t playback[sizeof(SndSamplePlay) / sizeof(uint32_t)];
+    if (!record(world, descriptor[1], record_type('p'), playback)) {
+        return false;
+    }
+    uint32_t count = events[0];
+    SndSampleClip *clip = malloc(sizeof(*clip) + count * sizeof(SndSampleEvent));
+    if (clip == NULL) {
+        lisp_error(world, "storage-condition: cannot stage sample clip events");
+        return false;
+    }
+    call->sample_clip = clip;
+    SndSampleEvent *writes = (SndSampleEvent *)(clip + 1);
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t fields[3];
+        if (!record(world, events[i + 1u], "uuu", fields)) {
+            return false;
+        }
+        writes[i] = (SndSampleEvent){fields[0], fields[1], fields[2]};
+    }
+    memcpy(&clip->play, playback, sizeof(clip->play));
+    clip->events = writes;
+    clip->capacity = count;
+    clip->count = count;
+    return word(call, (uint32_t)clip);
+}
+
 static bool argument(LispWorld *world, DeviceCall *call, char type, LispValue value)
 {
     switch (type) {
@@ -191,6 +228,8 @@ static bool argument(LispWorld *world, DeviceCall *call, char type, LispValue va
         return path_argument(world, call, value);
     case 'E':
         return steps_argument(world, call, value);
+    case 'P':
+        return sample_clip_argument(world, call, value);
     }
     const char *shape = record_type(type);
     if (shape != NULL) {

@@ -123,3 +123,23 @@
 
 (defun snd-cancel-effect (effect)
   (device-call :snd-effect-cancel effect))
+
+(defun snd-sample-event (offset kind &optional (value 0))
+  (let ((code (cond ((eq kind :rate) 0)
+                    ((eq kind :volume) 1)
+                    ((eq kind :pan) 2)
+                    ((eq kind :retrigger) 3)
+                    ((eq kind :stop) 4)
+                    (t (error (make-condition 'type-error :report "Unknown sample clip event"))))))
+    (vector offset code value)))
+
+(defun snd-queue-sample-clip (sample points events
+                              &key (offset 0) (loop-start 0) (loop-points 0)
+                                (rate 65536) (volume 255) (pan 128) (priority 0) origin)
+  (device-call :snd-sample-clip-at
+               (vector (vector sample offset points loop-start loop-points rate volume pan 0)
+                       events)
+               priority (if origin origin (device-call :snd-time))))
+
+(defun snd-cancel-sample-clip (clip)
+  (device-call :snd-sample-clip-cancel clip))

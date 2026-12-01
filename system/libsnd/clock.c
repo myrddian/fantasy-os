@@ -3,8 +3,6 @@
 #include <kernel.h>
 
 #if __CONS32_PROFILE__
-#define WAIT_CHECKPOINT_EDGES 0x7fffffffu
-
 void snd_clock_reset(void)
 {
     /* The profiled clock uses the kernel epoch. */
@@ -87,9 +85,14 @@ Cons32DeviceStatus snd_wait(const SndEdge *deadline)
         return CONS32_DEVICE_OK;
     }
 #if __CONS32_PROFILE__
+#if SND_SEQ_SAMPLE_CLIP
+    if (snd_sample_clip_wait(deadline, &now, &status)) {
+        return status;
+    }
+#endif
     snd_edge_subtract(deadline, &now, &delta);
-    if (delta.high != 0 || delta.low > WAIT_CHECKPOINT_EDGES) {
-        SleepEdges(WAIT_CHECKPOINT_EDGES);
+    if (delta.high != 0 || delta.low > SND_WAIT_CHECKPOINT_EDGES) {
+        SleepEdges(SND_WAIT_CHECKPOINT_EDGES);
         return CONS32_DEVICE_PENDING;
     }
 #if SND_SEQ_MOD

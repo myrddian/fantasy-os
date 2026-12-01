@@ -58,6 +58,7 @@ uint32_t band_crc(const uint8_t *bytes, uint32_t count)
     };
     uint32_t crc = 0xffffffffu;
     for (uint32_t i = 0; i < count; i++) {
+        LISP_POLL_EVERY(i, 1023u);
         crc ^= bytes[i];
         crc = (crc >> 4u) ^ nibble[crc & 15u];
         crc = (crc >> 4u) ^ nibble[crc & 15u];

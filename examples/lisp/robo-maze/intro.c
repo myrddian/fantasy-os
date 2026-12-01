@@ -116,6 +116,7 @@ static int read_key(void)
 {
     /* Desktop Return arrives as a key followed by a character. Consume its character once. */
     for (;;) {
+        rm_audio_service();
         rm_title_animate(TimeMs());
         if (!EventAvail()) {
             WaitFrame();

@@ -35,7 +35,7 @@ write_image :: proc(t: ^testing.T, path: string, size: int) -> bool {
 	return testing.expect_value(t, os.write_entire_file(path, data), nil)
 }
 
-@(private = "file")
+@(private)
 disk_write :: proc(t: ^testing.T, devices: ^u8, offset, value: u32) {
 	reply := cpu.cons32_devices_bus(devices, .Write, DISK_WINDOW + offset, value, 15)
 	testing.expectf(t, reply & cpu.BUS_READY != 0 && reply & cpu.BUS_ERROR == 0, "write %x", offset)
@@ -144,7 +144,7 @@ snapshot_carries_32_mib_medium :: proc(t: ^testing.T) {
 	defer delete(snapshot)
 	testing.expect_value(t, len(snapshot), 57_250_700)
 	testing.expect(t, save_snapshot(&system, snapshot))
-	testing.expect_value(t, string(snapshot[:8]), "C32S\x11\x00\x00\x00")
+	testing.expect_value(t, string(snapshot[:8]), "C32S\x12\x00\x00\x00")
 	if !testing.expect(t, restore_snapshot(&fork, snapshot)) {
 		return
 	}

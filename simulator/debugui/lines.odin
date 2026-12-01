@@ -101,15 +101,20 @@ who_text :: proc(ui: ^Ui, v: ^debugview.Debug_View) -> string {
 	pc := state.native.ir_address
 	place := debugview.resolve(v, pc)
 	fps := fmt.tprintf("%d", ui.fps) if ui.fps >= 0 else "-"
+	capacity := ""
+	if ui.host_max_cpu_mhz > 0 {
+		capacity = fmt.tprintf("  HOST_MAX_CPU %.2f MHz", ui.host_max_cpu_mhz)
+	}
 	return fmt.bprintf(
 		ui.who_buf[:],
-		"%s  clock %d%s  PC %08X %s  %s fps",
+		"%s  clock %d%s  PC %08X %s  %s fps%s",
 		status,
 		state.clocks,
 		task,
 		pc,
 		place,
 		fps,
+		capacity,
 	)
 }
 

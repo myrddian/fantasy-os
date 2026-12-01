@@ -240,6 +240,7 @@ void task_disown(Task *task);
 uint32_t task_entry_of(uint32_t address);
 
 /* The interrupt sources the kernel enables. */
+#define IRQ_DISK_READY (1u << 3)
 #define IRQ_INPUT 4u /* input FIFO not empty, a level source */
 
 /* sched.c: the lock, task switches, the interrupt handler, yield and sleep. */
@@ -259,6 +260,9 @@ extern void (*trap_line_hook)(void); /* trap.c: a test kernel's fault in the TRA
 void Schedule(void);
 void sched_leave(void);
 bool sched_trap_recoverable(void);
+bool sched_can_block_locked(void);
+void disk_interrupt(void);
+void disk_waiter_end(Task *task);
 void sched_trap_reset(void);
 
 /* queue.c: the ready queues and the sleep list. A held task (task_hold.c) is on neither, and

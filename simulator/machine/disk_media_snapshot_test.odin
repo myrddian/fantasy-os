@@ -1,0 +1,53 @@
+package machine
+
+import "core:testing"
+import cpu "cons32:simulator/bindings"
+
+@(test)
+disk_snapshot_replays_only_the_outstanding_media_response :: proc(t: ^testing.T) {
+	m: Machine
+	if !testing.expect(t, init(&m)) {
+		return
+	}
+	defer destroy(&m)
+	d := &m.devices[0]
+	saved := make([]u8, snapshot_size(&m))
+	defer delete(saved)
+
+	// A v17 in-flight image read had a countdown and three reserved-zero backend words.
+	testing.expect_value(t, cpu.cons32_disk_service(d, 32), u32(1))
+	disk_write(t, d, 520, 1)
+	for _ in 0 ..< 5 {
+		cpu.cons32_devices_tick(d)
+	}
+	testing.expect(t, save_snapshot(&m, saved))
+	saved[4] = 17
+	dev_start := len(saved) - len(m.devices)
+	saved[dev_start + cpu.REGISTER_OFFSET + 4 * 16] = 0
+	testing.expect(t, restore_snapshot(&m, saved))
+	for _ in 0 ..< 26 {
+		cpu.cons32_devices_tick(d)
+	}
+	testing.expect_value(t, inspect_io(&m).disk_status, u32(1))
+	cpu.cons32_devices_tick(d)
+	testing.expect_value(t, inspect_io(&m).disk_status, u32(2))
+
+	disk_write(t, d, 520, 0)
+	testing.expect_value(t, cpu.cons32_disk_service(d, max(u32)), u32(1))
+	disk_write(t, d, 520, 1)
+	lba, tag: u32
+	testing.expect_value(t, cpu.cons32_disk_request(d, &lba, &tag, nil), u32(1))
+	reply: [512]u8
+	reply[0] = 123
+	testing.expect_value(t, cpu.cons32_disk_reply(d, 1, lba, tag, 1, &reply[0]), u32(1))
+	testing.expect(t, save_snapshot(&m, saved))
+	cpu.cons32_devices_tick(d)
+	testing.expect(t, restore_snapshot(&m, saved))
+	testing.expect_value(t, cpu.cons32_disk_request(d, &lba, &tag, nil), u32(0))
+	testing.expect_value(t, inspect_io(&m).disk_status, u32(1))
+	cpu.cons32_devices_tick(d)
+	testing.expect_value(t, inspect_io(&m).disk_status, u32(2))
+	testing.expect_value(t, m.devices[cpu.DISK_OFFSET], u8(123))
+	saved[4] = 17
+	testing.expect(t, !restore_snapshot(&m, saved))
+}

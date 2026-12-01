@@ -2,6 +2,7 @@
 #include "demo-start.h"
 #include "execution.h"
 #include "intro.h"
+#include "music.h"
 
 #include <cons32.h>
 #include <string.h>
@@ -50,12 +51,14 @@ int main(void)
                   !lisp_demo_load(&world, "/DEMO/LISP/FACTORY.C32M") ||
                   !lisp_load_compiled(&world, "/LISP/COMP.B2") ||
                   !rm_install_source(&world, starter, message))) {
+        rm_audio_close();
         Print("Robo Maze startup failed: %s\n", message[0] ? message : world.error);
         return 1;
     }
     /* Install new entry points in a legacy world without rerunning its factory initializer. */
     if ((warm && !defined("RM-COMMIT") && !lisp_load_compiled(&world, "/DEMO/LISP/FACTORY.C32M")) ||
         (!defined("EVOLVE") && !lisp_demo_load(&world, "/DEMO/LISP/EVOLVE.C32M"))) {
+        rm_audio_close();
         Print("Robo Maze modules unavailable: %s\n", world.error);
         return 1;
     }

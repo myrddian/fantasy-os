@@ -28,15 +28,24 @@ typedef struct {
 enum write_back { WRITE_BACK_PENDING, WRITE_BACK_ACTIVE, WRITE_BACK_DONE };
 
 /*
- * The data stack buffer holds depths 1..count, with entries[0] at depth 1 (TOS). Entries at and
- * beyond count are zero. While a write-back is ACTIVE, entries down to index write_back_floor
- * (depth j - 1) remain to be spilled. write_back_floor is zero unless a write-back has started.
+ * The data stack buffer holds depths 1..count, with the word address at DSP selecting the TOS slot.
+ * Slots outside the buffered range are zero. During an ACTIVE write-back, entries from the
+ * deepest through logical index write_back_floor remain to be spilled.
  */
 typedef struct {
     uint32_t dsp, rsp, ds_limit, ds_base, rs_limit, rs_base;
     uint32_t count, write_back, write_back_floor;
     uint32_t entries[CONS32_STACK_BUFFER_WORDS];
 } StackState;
+
+_Static_assert((CONS32_STACK_BUFFER_WORDS & (CONS32_STACK_BUFFER_WORDS - 1u)) == 0,
+               "stack buffer indexing requires a power of two");
+
+/* Successive guest stack words occupy successive slots, including across address wrap. */
+static inline uint32_t stack_slot(const StackState *stack, uint32_t index)
+{
+    return ((stack->dsp >> 2) + index) & (CONS32_STACK_BUFFER_WORDS - 1u);
+}
 
 /*
  * The prefetch queue holds queued words, words[0] at NPC & ~3 and words[1] in the next aligned word. Entries at and

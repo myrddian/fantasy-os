@@ -1,7 +1,11 @@
 #ifndef ROBO_MAZE_MUSIC_H
 #define ROBO_MAZE_MUSIC_H
 
+#include <stdbool.h>
 #include <stdint.h>
+
+bool rm_audio_active(void);
+void rm_audio_service(void);
 
 void rm_audio_open(void);
 void rm_audio_close(void);

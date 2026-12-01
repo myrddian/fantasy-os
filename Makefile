@@ -18,7 +18,6 @@ CPPFLAGS += -Ihardware/include -Ihardware/cpu -Ibuild
 ODIN_FLAGS = -collection:cons32=. -warnings-as-errors
 ODIN_STYLE = -strict-style -vet-tabs -disallow-do
 
-C_SOURCES = $(wildcard hardware/cpu/*.c hardware/memory/*.c hardware/devices/*.c)
 C_HEADERS = $(wildcard hardware/include/*.h hardware/cpu/*.h hardware/memory/*.h hardware/devices/*.h)
 # The CPU and its run loop are archived as one translation unit, build/cpu-unit.o, so the compiler
 # can inline the many small per-edge routines across files (docs/research/emulator-perf-2026-11-29.md).
@@ -26,7 +25,8 @@ C_HEADERS = $(wildcard hardware/include/*.h hardware/cpu/*.h hardware/memory/*.h
 # differing macros must not clash across hardware/cpu and hardware/memory.
 CPU_UNIT_SOURCES = $(sort $(wildcard hardware/cpu/*.c hardware/memory/*.c))
 C_UNIT_CHECKS = $(patsubst hardware/%.c,build/%.o,$(CPU_UNIT_SOURCES))
-C_OBJECTS = build/cpu-unit.o $(patsubst hardware/%.c,build/%.o,$(filter-out $(CPU_UNIT_SOURCES),$(C_SOURCES)))
+DEVICE_OBJECTS = $(patsubst hardware/%.c,build/%.o,$(wildcard hardware/devices/*.c))
+C_OBJECTS = build/cpu-unit.o $(DEVICE_OBJECTS)
 MICROCODE_SOURCES = $(wildcard microcode/*.odin)
 NATIVE_SOURCES = $(wildcard native/*.odin)
 HOSTFILE_SOURCES = $(wildcard simulator/hostfile/*.odin)
@@ -80,8 +80,7 @@ build/cpu-unit.c: Makefile | build
 # -O3 after CFLAGS, for the CPU unit only: it is the emulator's hot path, worth about 7 %.
 CPU_UNIT_CFLAGS ?= -O3
 
-build/cpu-unit.o: build/cpu-unit.c $(CPU_UNIT_SOURCES) $(C_HEADERS)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(CPU_UNIT_CFLAGS) $(C17_FLAGS) -c $< -o $@
+include make/cpu-pgo.mk
 
 build/libcons32.a: $(C_OBJECTS) $(C_UNIT_CHECKS)
 	rm -f $@.tmp && $(AR) rcs $@.tmp $(C_OBJECTS) && mv $@.tmp $@
@@ -861,7 +860,7 @@ LISP_ROBO = $(LISP_EXAMPLES)/robo-soccer
 ROBO_MAZE = $(LISP_EXAMPLES)/robo-maze
 RM_FLOOR_SCORES = $(addprefix $(LISP_DEMO_BUILD)/,RMCLOCK.MOD RMGLASS.MOD RMARC.MOD)
 RM_SCORES = $(RM_FLOOR_SCORES) $(LISP_DEMO_BUILD)/RMTITLE.MOD
-LISP_DEMO_OBJECTS = build/programs/RMSCORE build/programs/ROBOMAZE build/programs/MAZE build/programs/ROBOLISP
+LISP_DEMO_OBJECTS = build/programs/ROBOMAZE build/programs/MAZE build/programs/ROBOLISP
 LISP_DEMO_MODULES = $(addprefix $(LISP_DEMO_BUILD)/,MAZE.C32M VIEWS.C32M ROBO.C32M AV.C32M FACTORY.C32M EVOLVE.C32M)
 LISP_DEMO_SOURCE = $(addprefix $(LISP_DEMO_BUILD)/,MAZE.LSP VIEWS.LSP ROBO.LSP AV.LSP FACTORY.LSP EVOLVE.LSP)
 LISP_DEMO_COMMON = $(LISP_SOURCES) $(LISP_HEADERS) $(LISP_DEVICE_SOURCES) $(LISP_DEVICE_HEADERS) \
@@ -1114,19 +1113,9 @@ $(LISP_DEMO_BUILD)/EVOLVE.LSP: $(ROBO_MAZE)/evolve.lsp | $(LISP_DEMO_BUILD)
 $(LISP_DEMO_BUILD)/FACTORY.LSP: $(ROBO_MAZE)/game.lsp | $(LISP_DEMO_BUILD)
 	cp $< $@
 
-RM_PLAYER_SOURCES = $(wildcard $(ROBO_MAZE)/audio/*.c $(ROBO_MAZE)/bass*.c)
-
-build/system-objs/RMSCORE.o: $(RM_PLAYER_SOURCES) $(wildcard $(ROBO_MAZE)/audio/*.h $(ROBO_MAZE)/bass*.h) \
-                            $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
-	mkdir -p $(@D)
-	build/cons32cc --compile-all --isa=6 -c -I kernel/include -I $(ROBO_MAZE) -o $@ $(RM_PLAYER_SOURCES)
-
-build/programs/RMSCORE: build/system-objs/RMSCORE.o build/libsnd.o build/libc.o build/cons32-ld
-	mkdir -p $(@D)
-	build/cons32-ld --libc build/libc.o -o $@ $< build/libsnd.o
-
 build/programs/ROBOMAZE: $(LISP_DEMO_COMMON) $(wildcard $(ROBO_MAZE)/*.c $(ROBO_MAZE)/*.h) \
-                       $(ROBO_MAZE)/audio/score.h $(ROBO_MAZE)/art.py $(LISP_EXAMPLES)/maze-cute-assets.py compiler/runtime/print.c
+                       $(wildcard $(ROBO_MAZE)/audio/*.c $(ROBO_MAZE)/audio/*.h) $(ROBO_MAZE)/art.py \
+                       $(LISP_EXAMPLES)/maze-cute-assets.py compiler/runtime/print.c
 	mkdir -p $(@D)
 	sh $(LISP_EXAMPLES)/build-demo-runtime.sh factory $@.tmp && mv $@.tmp $@
 
@@ -1691,3 +1680,11 @@ test-all: test test-slow test-desktop $(LISP_DESKTOP_TEST) test-lisp-av test-lis
 
 clean:
 	rm -rf build
+
+.PHONY: test-disk-irq
+test: test-disk-irq
+test-disk-irq: build/cons32-disk-irq-test build/kernel.c32n build/system.img
+	build/cons32-disk-irq-test build/kernel.c32n build/system.img
+
+build/cons32-disk-irq-test: $(MACHINE_SOURCES) tests/integration/disk_irq/main.odin build/libcons32.a
+	$(ODIN) build tests/integration/disk_irq $(ODIN_FLAGS) $(ODIN_STYLE) -vet -o:speed -out:$@

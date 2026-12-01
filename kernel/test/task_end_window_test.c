@@ -92,18 +92,27 @@ static void in_window(void)
  * ending, when not NULL, and checks that the pool's use only shrinks. */
 bool window_fx_run(bool (*op)(void), Task *task, uint32_t min)
 {
-    int32_t other = TaskSpawnFn(&rival, "rival", (int32_t)sched_current()->entry->priority, 0);
+    int32_t other;
     bool ok;
 
+    /* Publish the rival and arm the hook together. A timer tick during setup could otherwise
+     * run the rival before its flag is cleared and leave this test waiting forever. */
+    kernel_lock();
+    other = TaskSpawnFn(&rival, "rival", (int32_t)sched_current()->entry->priority, 0);
+    if (other <= 0) {
+        kernel_unlock();
+        return false;
+    }
     ending = task;
     killer = sched_current();
     rival_ran = false;
     windows = 0;
     last_used = memory_pages_used();
-    window_ok = other > 0;
+    window_ok = true;
     kernel_window_hook = &in_window;
     ok = op();
     kernel_window_hook = NULL;
+    kernel_unlock();
     while (!rival_ran) {
         TaskYield();
     }

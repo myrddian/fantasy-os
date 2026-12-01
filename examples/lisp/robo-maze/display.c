@@ -11,8 +11,8 @@ static int32_t last_event;
 
 void rm_view_close(void)
 {
+    rm_audio_close();
     if (opened) {
-        rm_audio_close();
         gfx_close();
         opened = false;
     }
@@ -62,10 +62,15 @@ void rm_board_reset(void)
 int32_t rm_read_control(bool running)
 {
     for (;;) {
+        rm_audio_service();
         int key = rm_deferred_control();
         if (key < 0) {
-            if (running && !EventAvail()) {
-                return 0;
+            if (!EventAvail()) {
+                if (running) {
+                    return 0;
+                }
+                WaitFrame();
+                continue;
             }
             int32_t event = GetEvent();
             if (event < 0) {

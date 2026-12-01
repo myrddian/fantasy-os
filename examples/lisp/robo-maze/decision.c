@@ -1,6 +1,7 @@
 #include "board-ui.h"
 #include "condition.h"
 #include "control.h"
+#include "music.h"
 
 #include <kernel.h>
 
@@ -123,6 +124,7 @@ static bool decide(LispWorld *world, LispValue *action, char *report)
             }
         }
         if (!advanced) {
+            rm_audio_service();
             TaskSleep(1);
         }
     }

@@ -18,7 +18,6 @@
 
 static Sector scratch;
 static uint8_t *kill_data;
-static volatile bool writing;
 static volatile bool written;
 
 /* The read completes, then the copy out of the buffer traps, so the task dies holding interrupts
@@ -51,7 +50,6 @@ bool test_fat_trap(void)
 /* Writes /K.DAT, 60 clusters, which takes dozens of ticks, then would idle. */
 static void kill_writer(void)
 {
-    writing = true;
     FileWrite("/K.DAT", kill_data, KILL_BYTES);
     written = true;
     for (;;) {
@@ -67,11 +65,18 @@ static bool kill_inside_write(uint8_t *back)
     int32_t id = TaskSpawnFn(&kill_writer, "writer", TASK_BACKGROUND, 1);
 
     CHECK(id > 0);
-    while (!writing) {
+    bool deferred = false;
+    for (uint32_t tick = 0; tick < 30 && !written; tick++) {
+        kernel_lock();
+        if (fs_call_active(task_get(id))) {
+            deferred = TaskKill(id) == 0 && kernel_task_table[id].state != TASK_FREE;
+            kernel_unlock();
+            break;
+        }
+        kernel_unlock();
         TaskSleep(MS_PER_TICK);
     }
-    TaskSleep(3 * MS_PER_TICK);
-    CHECK(TaskKill(id) == 0 && kernel_task_table[id].state != TASK_FREE);
+    CHECK(deferred);
     CHECK(TaskWait(id) == -1 && !written);
     CHECK(fat_free_count() == before - KILL_CLUSTERS);
     CHECK(FileRead("/K.DAT", back, KILL_BYTES) == (int32_t)KILL_BYTES);

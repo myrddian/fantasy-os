@@ -137,6 +137,7 @@ static bool write_graph(LispWorld *world, BandGraph *graph, BandBuffer *out, con
         return false;
     }
     for (uint32_t i = 0; i < graph->count; i++) {
+        LISP_POLL_EVERY(i, 15u);
         if (!band_write_object(world, graph, out, i)) {
             return false;
         }

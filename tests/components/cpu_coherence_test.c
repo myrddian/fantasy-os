@@ -1,4 +1,5 @@
 #include "stack_program.h"
+#include "stack.h"
 
 static const uint64_t READY = CONS32_BUS_READY;
 
@@ -223,8 +224,37 @@ static void own_store_push_into_new_tos_home(void)
     bench_free(&bench);
 }
 
+/* Check both sides of a four-byte MEM word against unaligned and wrapping stack homes. */
+static void wrapped_write_back_floor(void)
+{
+    Cpu cpu = {0};
+    uint32_t count = CONS32_STACK_BUFFER_WORDS;
+    for (uint32_t skew = 0; skew < 4; skew++) {
+        cpu.stack.dsp = UINT32_C(0xffffff80) + skew;
+        cpu.stack.count = count;
+        for (uint32_t offset = 0; offset <= 4 * count + 12; offset += 4) {
+            uint32_t word = UINT32_C(0xffffff78) + offset;
+            uint32_t expected = count;
+            for (uint32_t index = 0; index < count; index++) {
+                uint32_t home = cpu.stack.dsp + 4u * index;
+                if (word - home < 4 || home - word < 4) {
+                    expected = index;
+                    break;
+                }
+            }
+            cpu.bus = (BusState){0};
+            stack_reset_write_back(&cpu);
+            assert(stack_write_back(&cpu, word) == (expected < count));
+            if (expected < count) {
+                assert(cpu.stack.write_back_floor == expected);
+            }
+        }
+    }
+}
+
 void test_coherence(void)
 {
+    wrapped_write_back_floor();
     own_storeb_merges_into_new_tos();
     own_store_push_into_new_tos_home();
     load_aliasing_buffer_writes_back();

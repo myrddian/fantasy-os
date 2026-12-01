@@ -24,11 +24,11 @@ static const Cue cues[] = {
     {SND_VOICE_PULSE, 120, 125, 82, 5, {60, 67, 71, 76, 83}},
 };
 
-void rm_score_effect(int32_t event)
+bool rm_score_effect(int32_t event)
 {
     if (event < 0 ||
         (uint32_t)event >= sizeof(cues) / sizeof(cues[0])) {
-        return;
+        return false;
     }
     const Cue *cue = &cues[event];
     SndVoiceSpec patch = {0, 1344, cue->wave, 0x03, 0x74, cue->volume, cue->pan, 0};
@@ -50,8 +50,7 @@ void rm_score_effect(int32_t event)
             snd_synth_clip_cancel(active_cue);
             active_cue = 0;
         }
-        if (snd_synth_clip_at(&clip, 1, &now, &active_cue) == CONS32_DEVICE_OK) {
-            snd_update();
-        }
+        return snd_synth_clip_at(&clip, 1, &now, &active_cue) == CONS32_DEVICE_OK;
     }
+    return false;
 }

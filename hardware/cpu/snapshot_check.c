@@ -65,8 +65,7 @@ static bool interrupt_wait_consistent(const Cpu *cpu)
 static bool stack_consistent(const StackState *stack)
 {
     if (stack->count > CONS32_STACK_BUFFER_WORDS || stack->write_back > WRITE_BACK_DONE ||
-        stack->write_back_floor > CONS32_STACK_BUFFER_WORDS ||
-        !zero_tail(stack->entries, stack->count, CONS32_STACK_BUFFER_WORDS)) {
+        stack->write_back_floor > CONS32_STACK_BUFFER_WORDS) {
         return false;
     }
     if (stack->write_back == WRITE_BACK_PENDING) {
@@ -159,7 +158,7 @@ static bool stack_transfer_consistent(const Cpu *cpu)
     }
     return stack->count > 0 && bus->command == CONS32_BUS_WRITE &&
            bus->address == stack->dsp + WORD_BYTES * (stack->count - 1) &&
-           bus->data == stack->entries[stack->count - 1];
+           bus->data == stack->entries[stack_slot(stack, stack->count - 1)];
 }
 
 static bool prefetch_consistent(const Cpu *cpu)

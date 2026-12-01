@@ -59,6 +59,11 @@ static bool allowed(LispWorld *world, LispProcess *process, const DeviceSignatur
     if (signature->domain == DEVICE_PURE) {
         return true;
     }
+#ifdef LISP_APPLICATION_SOUND_BUSY
+    if (signature->domain == DEVICE_SND && LISP_APPLICATION_SOUND_BUSY()) {
+        return false;
+    }
+#endif
     if (opening(signature->action) && world->devices == NULL) {
         world->devices = calloc(1, sizeof(*world->devices));
         if (world->devices == NULL) {

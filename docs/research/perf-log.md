@@ -2354,3 +2354,51 @@ the opening scan, the emitter and the call depth):
 | libgfx | 45,246 | 48,214 | 47,166 | 35 % |
 | replay | 16,026 | 17,214 | 16,886 | 28 % |
 | All 35 system objects | 522,888 | 585,824 | 559,644 | 42 % |
+
+## 2026-12-01: cons32cc phase 2, task R4: sink increments, coalesce before colouring (branch codegen-ssa)
+
+The SSA review's item 4, measured as R1 to R3 were: the four fixed-end workloads with exact
+profiles (`vmprof3`), the study's console run, buffer spills from `vmprof2` and the console
+bench's longest interrupts-off span. Base is 2197aab (R3). "Normal" is R2's tree built with
+`CONS32CC_SSA=0`. Guest clocks are exact.
+
+What changed:
+
+- **Sinking** (`ssa_sink.c`, new, run just before step 4's liveness). A pure operation whose value
+  is passed to a block parameter moves to just after the last operation of its block that reads
+  that parameter. The tree walker writes `p++` as `p + 4` before the access that reads `p`, so the
+  new value used to be made while the old one was live; the two interfered and the back edge
+  copied one into the other. Only arithmetic that `ssa_fold` folds moves (no division), with no
+  memory state, operands that are constants, parameters or values of other blocks, within its
+  block, and past no call, fresh or device access, `ENTER`, `LEAVE`, branch or use of itself.
+- **Coalescing** (`ssa_coalesce.c`, new). Before colouring, each parameter and the values passed
+  to it join one group when no member of either interferes with any member of the other, the
+  copies of the heaviest blocks first; two arguments never share a group. Colouring
+  (`ssa_color.c`, moved out of `ssa_alloc.c`) colours a group as one, the groups of the arguments
+  first, so an argument passed into a loop keeps the loop parameter at its own position.
+
+| Workload | Base SSA | R4 | Change | Normal | R4 vs normal |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Boot, loader bench, to the first check | 13,093,201 | 12,543,027 | −4.20 % | 12,766,581 | −1.8 % |
+| DUEL `elf_parse` | 5,474,976 | 5,460,825 | −0.26 % | 5,540,946 | −1.4 % |
+| Lisp REPL form | 30,399,987 | 30,159,312 | −0.79 % | 31,179,984 | −3.3 % |
+| Guest CC compiling `hello.c` | 67,099,987 | 66,924,688 | −0.26 % | 66,926,173 | −0.0 % |
+| Total | 116,068,151 | 115,087,852 | −0.84 % | 116,413,684 | −1.14 % |
+
+- **−0.98 M on the four workloads** against the review's expected 0.6 M. The SSA path is now
+  1.14 % faster than the normal path on them (was 0.30 %). Boot, which the review traced to the
+  copies in `memcpy` and `memset`, is now faster than the normal path.
+- **Attribution** (the same tree with one half turned off): sinking alone −707 K, coalescing alone
+  −27 K, both −980 K. Coalescing mostly pays once sinking has removed the interference.
+- **Edge copies** (dynamic clocks of the executed shuffles just before a `JMP`, the study's
+  definition, with the boot stage's image restored over its RAM dump): 1,631 K to 973 K (normal
+  751 K); the `PICK`/`PUT` pairs just before a `JZ` 80 K to 59 K (normal 119 K). What is left
+  before a `JMP` is almost all the loop value's own `PUT`, not a copy.
+- **Console run:** active clocks 934,541,455 to 931,431,909 (−3.1 M); normal is 926,250,285.
+  Console bench first phase 11,270,931 to 10,984,389.
+- **Spills.** REPL 4,418 to 4,313 entries (normal 4,784), boot 39 unchanged, console run 223 to
+  278 (normal 202): 55 more entries, a few hundred clocks in a 60 M-clock window.
+- **Longest interrupts-off span:** 6,239 (base 6,336, normal 6,426), under the bound of 8,295.
+- **Static `.text`:** all 35 system objects 559,644 to 557,388 bytes (normal 522,888); kernel
+  92,404 to 91,872, `LISP.o` 139,352 to 138,912, libgfx 47,166 to 47,018, replay 16,886 to 16,842.
+  The loops are short, so the bytes saved are few.

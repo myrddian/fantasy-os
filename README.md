@@ -348,7 +348,7 @@ cons32cc --compile-all [-HC | -std=c] [-c | -S | -E] [--check] [--isa=6] [-nosta
 | `--isa=6` | Select the default packed [native ISA v6](spec/isa/native-v6.md) target. |
 | `-nostart` | Leave the runtime's `start.c` out. The program defines `_start`, and may define `abort`, `exit` and `abs`. In an object, the file that defines `_start` is the program object, and its `__cc_entry` is `CALL _start; HALT` |
 | `-I dir` | Add an include directory, searched before the runtime headers |
-| `--ssa`, `--no-ssa` | Select SSA or normal code generation. The normal path is the default. Set `CONS32CC_SSA=1` for a full SSA system build. [SSA optimiser](docs/adr/0036-ssa-optimiser.md) |
+| `--ssa`, `--no-ssa` | SSA is the default for host and guest C and HolyC32. Use `--no-ssa` for one translation or `make CONS32CC_SSA=0` for a whole-system opt-out. [Compiler default](docs/adr/0037-default-ssa.md) |
 | `--frames` | Keep a frame pointer in every emitted function for backtraces. [Stack-resident locals](spec/abi/c-calling-v1.md#stack-resident-locals) |
 | `--frameless-leaves` | Allow eligible private leaves in `--compile-all` native images to omit their physical frames. [Frame rules](spec/abi/c-calling-v1.md#private-frameless-leaves) |
 | `--auto-inline` | Select direct calls to visible definitions by body size, use count and loop weight. [Inlining policy](spec/abi/c-calling-v1.md#direct-call-inlining) |

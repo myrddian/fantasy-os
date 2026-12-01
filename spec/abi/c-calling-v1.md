@@ -150,7 +150,7 @@ an `LDL` or `STL` of the whole slot. A local whose address is taken stays in the
   The macro is undefined otherwise. Both compiler paths can still place locals on the data stack.
   An otherwise unused frame requires one saved FP and zero local bytes. This switch takes precedence over
   `--frameless-leaves`. Inlined calls share the caller's frame.
-- **SSA placement.** The SSA backend can also place temporary values and block parameters
+- **SSA placement.** The default SSA backend can also place temporary values and block parameters
   in these words. It reconciles stack positions on incoming edges. Live slots can span calls,
   and eligible dead slots are dropped before a call. A function that exceeds placement limits
   uses RAM frame homes or falls back to the normal backend. Callers use the same argument

@@ -2627,3 +2627,12 @@ down from 9,766. A timer forced pending during the same free took 7,517 on frame
 The four fixed jobs took 111,513,233 clocks on SSA and 113,442,234 on normal. Across the full
 console, SSA spilled 29,763 words and normal spilled 40,021. The separate loader overrun
 persists on both backends. [Matched workloads and timer replays](ssa-optimisation-tactics.md#verified-allocator-follow-up)
+
+## SSA becomes the default (2026-12-01)
+
+The host and installed guest compiler now select the measured SSA configuration by default.
+With build number 112, the default build reproduced the measured SSA kernel and entire
+system disk byte for byte. A default → opt-out → default incremental build restored all eight
+checked artifacts, including the installed guest compiler. In each mode, a guest-compiled
+C object matched the corresponding host compiler output and linked with a HolyC32 object.
+[ADR 0037](../adr/0037-default-ssa.md)

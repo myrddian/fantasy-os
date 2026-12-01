@@ -24,6 +24,7 @@ To do this the code generator needs a model, not pattern matching:
 
 | Optimisation | What it does | Off switch | Measured | Record |
 | --- | --- | --- | --- | --- |
+| SSA optimisation and placement | Lifts eligible functions, optimises values and loops, places values on the data stack, closes dead slots and folds immediate ADD updates. Can select the frame-based backend per function. | `--no-ssa` or `make CONS32CC_SSA=0` | 1.70% fewer clocks across four fixed workloads, 10,258 fewer full-console spills | [ADR 0037](adr/0037-default-ssa.md) |
 | Peephole bundle | Conditions as jumps, `a != b` as `SUB; JZ`, constant folding, no mask before a narrow store, symbol plus offset as one addend, pure operands reordered instead of swapped, and more | none | loader −15.6 %, boot −10.5 %, REPL −7.1 %, `.text` −9 to −14 % | [perf log 2026-11-30](research/perf-log.md), study fix 3 |
 | Stack exchange use | `PICK n` / `PUT n` / `XCH n` at 1 clock to depth 62; `SWAP` kept as `XCH 1`'s short form | none (ISA) | see the next row | [ADR 0033](adr/0033-stack-exchange.md) |
 | Stack-resident locals | Up to 12 word locals per function kept on the data stack; parameters stay where the caller pushed them; `ENTER`/`LEAVE` dropped when no frame access is left | `--no-stack-locals` | loader −29 %, boot −37 %, REPL −43 %, ConClear −45 % | [ADR 0034](adr/0034-stack-resident-locals.md) |
@@ -31,12 +32,11 @@ To do this the code generator needs a model, not pattern matching:
 
 ## Behind a flag
 
-The SSA compiler and automatic inliner work for native images and relocatable ELF objects.
+Both backends and the optional automatic inliner support native images and relocatable ELF objects.
 The older experimental switches have narrower coverage.
 
 | Flag | What it does | Record |
 | --- | --- | --- |
-| `--ssa` | SCCP, GVN, LICM, DCE, costed data-stack placement, dead-slot closing across returning branches, immediate ADD updates, per-function fallback and hot-loop alignment. Whole-system switch `CONS32CC_SSA=1`. | [ADR 0036](adr/0036-ssa-optimiser.md) |
 | `--frameless-leaves` | Omits `ENTER 0`/`LEAVE` in eligible private leaf functions | [c-calling-v1](../spec/abi/c-calling-v1.md#private-frameless-leaves) |
 | `--auto-inline` | Inline direct calls under a growth budget. Both dialects support `inline`, `__always_inline` and `__noinline`. | [Direct-call inlining](../spec/abi/c-calling-v1.md#direct-call-inlining) |
 | `--inline-static-leaves` | Substitutes the return expression of eligible private calls | [c-calling-v1](../spec/abi/c-calling-v1.md) |

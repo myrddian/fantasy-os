@@ -13,7 +13,7 @@
 # of FUNC.opt is FUNC after the step 3 passes. Under --ssa no function may fall back from step 4
 # to the old path (ssa: FUNC step4 no-enter, leave, far or check). The dump and the report leave
 # the assembly as it is without them, and --ssa must give other code than --no-ssa.
-# run_ssa_programs repeats every program of programs/ with --ssa (run_programs.sh): the same
+# run_other_backend repeats every program of programs/ with the other backend (run_programs.sh): the same
 # result, balanced stacks and screen, and -S output that cons32-native reassembles to the same
 # image byte for byte.
 
@@ -207,9 +207,13 @@ run_ssa_file() {
     done < "$scratch/want"
 }
 
-run_ssa_programs() {
-    program_extra=--ssa
-    program_tag=" --ssa"
+run_other_backend() {
+    if [ "$default_ssa" -eq 1 ]; then
+        program_extra=--no-ssa
+    else
+        program_extra=--ssa
+    fi
+    program_tag=" $program_extra"
     for file in "$here"/programs/*.c "$here"/programs/*.HC; do
         [ -f "$file" ] && run_program "$file"
     done
@@ -255,5 +259,5 @@ run_ssa_tests() {
     for file in "$here"/ssa_shapes/*.c; do
         [ -f "$file" ] && run_ssa_file "$file"
     done
-    run_ssa_programs
+    run_other_backend
 }

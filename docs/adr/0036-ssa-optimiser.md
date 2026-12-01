@@ -1,11 +1,11 @@
 # ADR 0036 — SSA optimisation and data-stack allocation
 
-**Status** Accepted for opt-in use.
+**Status** Accepted. [ADR 0037](0037-default-ssa.md) supersedes the original opt-in decision.
 
 ## Decision
 
-The normal compiler remains the default. Select the SSA optimiser with `--ssa` for an
-individual translation or `CONS32CC_SSA=1` for a whole system, including its guest compiler.
+SSA initially shipped as an opt-in backend. Both `--ssa` for an individual translation and
+`CONS32CC_SSA=1` for a whole system explicitly select it.
 `--no-ssa` selects the tree walker, stack-resident locals and straight-line value reuse.
 The flags work for relocatable ELF and native images. Both paths use the same calling convention.
 

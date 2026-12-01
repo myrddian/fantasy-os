@@ -103,11 +103,13 @@ build/cons32-native: $(NATIVE_SOURCES) $(wildcard toolchain/native/*.odin) | bui
 # sys_cons32.c and heap_cons32.c belong to the compiler built as a CONS-32 program, /BIN/CC.
 COMPILER_CONS32_ONLY = compiler/sys_cons32.c compiler/heap_cons32.c
 COMPILER_SOURCES = $(filter-out compiler/sys_stub.c $(COMPILER_CONS32_ONLY),$(wildcard compiler/*.c))
-COMPILER_SELF_SOURCES = $(filter-out compiler/sys_host.c,$(COMPILER_SOURCES)) compiler/sys_stub.c
+GUEST_OPTIONS_SOURCE = build/compiler/options.c
+COMPILER_SELF_SOURCES = $(subst compiler/options.c,$(GUEST_OPTIONS_SOURCE),$(filter-out compiler/sys_host.c,\
+                        $(COMPILER_SOURCES))) compiler/sys_stub.c
 COMPILER_HEADERS = $(wildcard compiler/*.h)
 
 # Changing the compiler default invalidates both the host compiler and its guest outputs.
-CONS32CC_SSA ?= 0
+CONS32CC_SSA ?= 1
 
 ifneq ($(CONS32CC_SSA),0)
 ifneq ($(CONS32CC_SSA),1)
@@ -402,7 +404,7 @@ test-compiler-packed: build/cons32cc build/cons32-native build/cons32-ld build/c
 test-compiler: build/cons32cc build/cons32-monitor build/cons32-native build/elflink \
                test-compiler-loop-stack test-compiler-ssa test-compiler-loop-cache test-compiler-loop-cache-runtime \
                test-compiler-packed
-	sh tests/compiler/run.sh build/cons32cc build/cons32-monitor build/cons32-native build/elflink
+	CONS32CC_SSA=$(CONS32CC_SSA) sh tests/compiler/run.sh build/cons32cc build/cons32-monitor build/cons32-native build/elflink
 
 # The compiler compiles itself in C mode. The image must load, start and reach its first host request.
 COMPILER_RUNTIME = $(wildcard compiler/runtime/*.c compiler/runtime/*.h compiler/runtime/include/*.h)
@@ -471,7 +473,7 @@ test-copper-blitter: build/cons32-monitor build/demo-copper-blitter.c32n build/s
 	sh tests/integration/copper-blitter.sh build/cons32-monitor build/demo-copper-blitter.c32n build/system.img
 
 build/cons32cc-self.c32n: build/cons32cc $(COMPILER_SELF_SOURCES) $(COMPILER_HEADERS) $(COMPILER_RUNTIME)
-	build/cons32cc --compile-all -std=c -I compiler/runtime/include $(COMPILER_SELF_SOURCES) -o $@
+	build/cons32cc --compile-all -std=c -I compiler -I compiler/runtime/include $(COMPILER_SELF_SOURCES) -o $@
 
 compiler-selfcheck: build/cons32cc-self.c32n build/cons32-monitor
 	sh tests/compiler/selfcheck.sh build/cons32cc-self.c32n build/cons32-monitor
@@ -739,14 +741,17 @@ build/cons32-objs/%.o: %.c $(COMPILER_HEADERS) $(LD_HEADERS) $(MAKE_HEADERS) ker
 	mkdir -p $(@D)
 	build/cons32cc -I compiler -I kernel/include -o $@ $<
 
-# With CONS32CC_SSA set, the guest compiler defaults to the SSA path as the host compiler does, so
-# guest and host builds still agree. cons32cc has no -D, so a wrapper defines the default.
-ifneq ($(CONS32CC_SSA),0)
-build/cons32-objs/compiler/options.o: compiler/options.c $(COMPILER_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+# cons32cc has no -D. Use the same configured source for the installed compiler, the
+# compiler self-check and the sources from which the guest can rebuild /BIN/CC.
+$(GUEST_OPTIONS_SOURCE): compiler/options.c $(SSA_MODE_STAMP)
 	mkdir -p $(@D)
-	printf '#define CONS32CC_SSA_DEFAULT %s\n#include "options.c"\n' '$(CONS32CC_SSA)' > build/cons32-options-ssa.c
-	build/cons32cc -I compiler -I kernel/include -o $@ build/cons32-options-ssa.c
-endif
+	printf '#define CONS32CC_SSA_DEFAULT %s\n' '$(CONS32CC_SSA)' > $@.tmp
+	cat $< >> $@.tmp
+	mv $@.tmp $@
+
+build/cons32-objs/compiler/options.o: $(GUEST_OPTIONS_SOURCE) $(COMPILER_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc -I compiler -I kernel/include -o $@ $<
 
 build/programs/CC: $(CONS32_CC_OBJECTS) build/libc.o build/cons32-ld
 	mkdir -p $(@D)
@@ -1337,11 +1342,13 @@ build/selfhost/MAKEFILE: tests/selfhost/makefile.sh Makefile $(CONS32_CC_SOURCES
 	sh tests/selfhost/makefile.sh "$(COMPILER_HEADERS)" $(CONS32_CC_SOURCES) >$@.tmp
 	mv $@.tmp $@
 
-build/selfhost.img: build/system.img build/selfhost/MAKEFILE build/cons32-disk $(CONS32_CC_SOURCES) \
+SELFHOST_CC_SOURCES = $(subst compiler/options.c,$(GUEST_OPTIONS_SOURCE),$(CONS32_CC_SOURCES))
+
+build/selfhost.img: build/system.img build/selfhost/MAKEFILE build/cons32-disk $(SELFHOST_CC_SOURCES) \
                     $(COMPILER_HEADERS)
 	cp build/system.img $@.tmp
 	build/cons32-disk $@.tmp mkdir /SRC/CC
-	for f in $(CONS32_CC_SOURCES) $(COMPILER_HEADERS) build/selfhost/MAKEFILE; do \
+	for f in $(SELFHOST_CC_SOURCES) $(COMPILER_HEADERS) build/selfhost/MAKEFILE; do \
 		build/cons32-disk $@.tmp put "$$f" "/SRC/CC/$$(basename "$$f")" || exit 1; \
 	done
 	mv $@.tmp $@

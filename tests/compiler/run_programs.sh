@@ -1,18 +1,27 @@
 # Program runner of the compiler test harness, sourced by run.sh, which documents the
 # programs/ directives and defines fail, directives, with_files and the variables used here.
-# A repeat run sets program_extra to further compiler options and program_tag to the suffix of
-# its test names; it checks the result, the stacks, the screen and the -S round trip, but not
-# the shape directives (asm:, asm-not:, asm-seq:), which pin the default path's code.
+# Each program runs once with the default and once with the other backend. The unprefixed
+# assembly directives pin the frame-based backend and the ssa- directives pin SSA.
 program_extra=
 program_tag=
 
-# 1 when the compiler's default is the SSA path (built with CONS32CC_SSA=1): ssa_shapes/vars.c,
-# whose code --ssa changes, then compiles differently by default than with --no-ssa.
+# This loop has distinct SSA and frame-based assembly. Check the implicit choice against
+# both explicit modes. Make supplies the expected choice for a whole-system build.
 default_ssa=0
-if "$cc" -S "$here/ssa_shapes/vars.c" -o "$scratch/default.s32" 2> /dev/null &&
-    "$cc" -S --no-ssa "$here/ssa_shapes/vars.c" -o "$scratch/old.s32" 2> /dev/null &&
-    ! cmp -s "$scratch/default.s32" "$scratch/old.s32"; then
+fixture="$here/ssa_shapes/vars.c"
+if ! "$cc" -S "$fixture" -o "$scratch/default.s32" ||
+    ! "$cc" -S --ssa "$fixture" -o "$scratch/ssa.s32" ||
+    ! "$cc" -S --no-ssa "$fixture" -o "$scratch/old.s32"; then
+    fail "compiler default" "could not compile the backend selection fixture"
+elif cmp -s "$scratch/old.s32" "$scratch/ssa.s32"; then
+    fail "compiler default" "explicit backends emitted identical code for the selection fixture"
+elif cmp -s "$scratch/default.s32" "$scratch/ssa.s32"; then
     default_ssa=1
+elif ! cmp -s "$scratch/default.s32" "$scratch/old.s32"; then
+    fail "compiler default" "implicit code generation differs from both explicit backends"
+fi
+if [ "$default_ssa" != "${CONS32CC_SSA:-$default_ssa}" ]; then
+    fail "compiler default" "detected SSA=$default_ssa in a CONS32CC_SSA=$CONS32CC_SSA build"
 fi
 
 check_screen() {
@@ -39,23 +48,11 @@ check_assembly() {
         fail "$name" "-S output assembles to a different image"
         return 1
     fi
-    if [ "$program_extra" = "--ssa" ]; then
+    if [ "$program_extra" = "--ssa" ] || { [ -z "$program_extra" ] && [ "$default_ssa" -eq 1 ]; }; then
         check_shapes "$1" "$scratch/out.s32" ssa-
-        return $?
+    else
+        check_shapes "$1" "$scratch/out.s32" ""
     fi
-    [ -z "$program_tag" ] || return 0
-    # The shape directives pin the old path's passes (stack locals, load reuse, peephole). When the
-    # default is the old path they are checked on out.s32; when it is the SSA path, on a second
-    # compile with --no-ssa.
-    cp "$scratch/out.s32" "$scratch/old.s32"
-    # shellcheck disable=SC2046
-    if [ "$default_ssa" -eq 1 ] &&
-        ! "$cc" --compile-all $(cat "$scratch/opts") --no-ssa -S -I "$include" -I "$kernel_include" "$1" \
-            $(cat "$scratch/with") -o "$scratch/old.s32" 2> "$scratch/err"; then
-        fail "$name" "-S --no-ssa failed: $(head -n 1 "$scratch/err")"
-        return 1
-    fi
-    check_shapes "$1" "$scratch/old.s32" ""
 }
 
 # The same directives with an ssa- prefix pin the actual selected SSA path.

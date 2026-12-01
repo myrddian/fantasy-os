@@ -5,9 +5,9 @@
 
 #include <string.h>
 
-/* The SSA path is off by default; `make CONS32CC_SSA=1` builds a compiler with it on. */
+/* Standalone builds use SSA. The Makefile can select the backend for a whole system build. */
 #ifndef CONS32CC_SSA_DEFAULT
-#define CONS32CC_SSA_DEFAULT 0
+#define CONS32CC_SSA_DEFAULT 1
 #endif
 
 /* Command-line parsing: the options, their arguments and the combinations that are refused. */

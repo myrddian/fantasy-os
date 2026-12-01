@@ -153,6 +153,7 @@ static void emit_block(SsaEmit *e, int b, int frame, const int *stubs)
     const SsaFunc *f = e->f;
     const SsaSched *sc = &e->a->sched[b];
     int i;
+    int k;
 
     put_labels(e, &f->blocks[b], f->rpo_index[b] >= 0);
     if (f->rpo_index[b] < 0) {
@@ -180,6 +181,9 @@ static void emit_block(SsaEmit *e, int b, int frame, const int *stubs)
         }
         s = &sc->steps[i];
         code = f->ops[s->op].code;
+        for (k = 0; k < s->npre; k++) {
+            ssa_emit_source(e, s->pre[k].value, s->pre[k].src);
+        }
         if (!s->emit) {
             continue;
         }

@@ -1,10 +1,11 @@
 // Operand order in step 4's schedule (compiler/ssa_sched.c), checked by run_ssa.sh. In each
 // function a leaf (an argument's slot or a constant) comes before a value computed from the other
-// argument. That value stays on the stack and the leaf is pushed after it: a commutative operation
-// takes the two as they are, a signed < or > becomes the other compare, and anything else, a
-// store's value under its address among them, swaps them with one SWAP. None of these PUTs the
-// value to a slot to PICK it back, so none has a PUT (the functions return nothing and keep their
-// arguments where the caller pushed them). The function's peephole pass runs before the lift, so
+// argument. That value stays on the stack. A commutative operation takes the leaf pushed after it,
+// and a signed < or > the same as the other compare. Anything else, a store's value under its
+// address among them, has the leaf pushed first, before the value is computed (tree order,
+// compiler/ssa_settle.c), so it needs no SWAP. None of these PUTs the value to a slot to PICK it
+// back, so none has a PUT (the functions return nothing and keep their arguments where the caller
+// pushed them). The function's peephole pass runs before the lift, so
 // an unsigned x >= 10 and x <= 10 are tested as 9 < x and x < 11, with no LIT 1; XOR before the JZ.
 // That pass keeps a symbol's addends apart (peephole_lift): copy_box adds the offsets of b's words to
 // one relocated address, not one relocated address per word. A function the lifter refuses, such as
@@ -19,13 +20,13 @@
 // ssa-asm-not: flips LT
 // ssa-asm-not: flips PUT
 // ssa-asm-not: flips SWAP
-// ssa-asm: swaps SWAP
+// ssa-asm-not: swaps SWAP
 // ssa-asm-not: swaps PUT
-// ssa-asm: unsigned_swaps SWAP
+// ssa-asm-not: unsigned_swaps SWAP
 // ssa-asm-not: unsigned_swaps PUT
-// ssa-asm: constant_swaps SWAP
+// ssa-asm-not: constant_swaps SWAP
 // ssa-asm-not: constant_swaps PUT
-// ssa-asm: stores_constant SWAP
+// ssa-asm-not: stores_constant SWAP
 // ssa-asm-not: stores_constant PUT
 // ssa-asm-not: at_least XOR
 // ssa-not: at_least XOR

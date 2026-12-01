@@ -82,14 +82,14 @@ static int callee_need(const SsaFunc *f, const SsaOp *op)
 }
 
 /* The function's words on the stack at the deepest point of call k, with nslots positions: its
- * positions and the temporaries under the call's arguments, as its step has them, then the
- * callee's words. */
+ * positions and the temporaries under the call's arguments, as its step has them with the leaves
+ * pushed early there, then the callee's words. */
 static int call_depth(const SsaFunc *f, const SsaAlloc *a, const SsaGraph *g, int k, int nslots)
 {
     const SsaOp *op = &f->ops[g->call[k]];
+    const SsaStep *s = ssa_sched_find(f, a, op->id);
 
-    return nslots + a->temps[op->id] - ssa_sched_stacked(ssa_sched_find(f, a, op->id)) +
-           callee_need(f, op);
+    return nslots + (s != NULL ? ssa_sched_under(a, s) : a->temps[op->id]) + callee_need(f, op);
 }
 
 /* The spill charge, in weighted clocks, of one word held across call k with nslots positions: in

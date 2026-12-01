@@ -199,7 +199,7 @@ static void cross(const SsaFunc *f, SsaGraph *g, const SsaOp *op, const uint32_t
 }
 
 /* A step, walking backwards: its result interferes with what is live after it, then its operands
- * become live. */
+ * become live, then its leaves pushed early. A leaf it takes in place was read there, not here. */
 static void define(const SsaFunc *f, SsaGraph *g, int b, const SsaStep *s, uint32_t *live)
 {
     const SsaOp *op = &f->ops[s->op];
@@ -215,8 +215,13 @@ static void define(const SsaFunc *f, SsaGraph *g, int b, const SsaStep *s, uint3
         live[op->id >> 5] &= ~(1u << (op->id & 31));
     }
     for (j = 0; j < s->nuses; j++) {
-        if (candidate(g, f, s->uses[j].value) >= 0) {
+        if (s->uses[j].src != SSA_SRC_STACK && candidate(g, f, s->uses[j].value) >= 0) {
             add(live, s->uses[j].value);
+        }
+    }
+    for (j = 0; j < s->npre; j++) {
+        if (candidate(g, f, s->pre[j].value) >= 0) {
+            add(live, s->pre[j].value);
         }
     }
 }

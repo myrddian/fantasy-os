@@ -38,15 +38,31 @@ int ssa_lower_passed(const SsaFunc *f, int b, int s, int p);
  * candidates to stay on the stack. */
 void ssa_lower_setup(SsaLower *lo, SsaFunc *f);
 void ssa_lower_count_uses(SsaLower *lo);
+/* Step 4's part of ssa_lower_settle_temps: scratch with room for every value, start (per entry of
+ * the simulated stack: the operation in its block where that temporary's tree starts) and at (per
+ * value: its operation's index in its block), and rev, which it fills (SsaLive.rev). */
+typedef struct SsaTree {
+    int *start;
+    int *at;
+    char *rev;
+} SsaTree;
+
 /* Settles which values of block b stay on the stack: a candidate in temp (per value) that is not
  * on top in operand order when its one use comes is cleared, to go to a slot instead. stack is
  * scratch with room for every value. Step 2's lowering and step 4's liveness (ssa_live.c) share
- * it, so both agree on which values are expression-shaped. Step 4 passes reverse: a reversible
+ * it, so both agree on which values are expression-shaped. Step 2 passes no tree. Step 4 passes
+ * one and settles in tree order (ssa_settle.c): an operation takes every operand up to its last
+ * temporary in place when the temporaries among them are on top in order and each leaf before one
+ * (no value, a constant, or a value made before that temporary's tree starts) can be pushed where
+ * that tree starts; its schedule (ssa_sched.c) pushes the leaf there. Failing that, a reversible
  * operation (below) with no leading temporary in place keeps its second operand when that is on
- * top, and its schedule (ssa_sched.c) pushes the first after it. */
-void ssa_lower_settle_temps(const SsaFunc *f, char *temp, int *stack, int b, int reverse);
+ * top, and its schedule pushes the first after it. A commutative operation or a signed compare
+ * prefers that reversal, which holds no word longer. */
+void ssa_lower_settle_temps(const SsaFunc *f, char *temp, int *stack, int b, SsaTree *tree);
 /* An instruction with two operands whose order the schedule may reverse: not a RET. */
 int ssa_lower_reversible(const SsaOp *op);
+/* How an operation with code takes its two operands reversed (SSA_ORDER_*, below). */
+int ssa_lower_order(int code);
 /* Makes each label a pass gave a block (ssa_cfg_insert_block) a symbol of im, and points the jumps
  * to it there. */
 void ssa_lower_bind_labels(SsaFunc *f, Image *im);
@@ -75,7 +91,13 @@ int ssa_lower_last_passed(SsaLower *lo, int b);
  * is SSA_SRC_HOME, pushed from where it lives. A result that is a temporary is SSA_RES_STACK, any
  * other SSA_RES_POP. ssa_sched_resolve, once the homes are chosen, settles each SSA_SRC_HOME by
  * its value's home and each SSA_RES_POP to a slot, a frame word or a DROP. A step's operands are
- * on the stack, in order, when the operation runs: those in place first, then those pushed. */
+ * on the stack, in order, when the operation runs: those in place first, then those pushed.
+ *
+ * Tree order: an operand in place may be a leaf (no value, a constant or a value with a home) that
+ * an earlier step, where the tree of the next temporary starts, pushed early (SsaStep.pre), so the
+ * operands come in the order of the expression and its temporaries need no slot. Only such pure
+ * pushes move; no operation does. A step pushes its leaves after the exit copy at it, if any, and
+ * before its own operands, with a->temps (per operation) counting the temporaries before them. */
 enum {
     SSA_SRC_STACK,  /* already on the stack, in place */
     SSA_SRC_HOME,   /* pushed from its home, not resolved yet; emitted, it reaches no home */
@@ -111,6 +133,8 @@ typedef struct SsaStep {
     int op;        /* the operation */
     SsaUse *uses;  /* its operands, in stack order */
     int nuses;
+    SsaUse *pre;   /* leaves pushed before it, for later steps that take them in place */
+    int npre;
     char emit;     /* 0 for an operation that writes no code here: ENTER, LEAVE or a constant */
     char result;   /* SSA_RES_* */
     char order;    /* SSA_ORDER_*: how the operation takes uses that are not in its own order */
@@ -146,6 +170,9 @@ int ssa_sched_source(const SsaFunc *f, const SsaAlloc *a, int v);
 const SsaStep *ssa_sched_find(const SsaFunc *f, const SsaAlloc *a, int op);
 /* The operands of step s that are on the stack in place; 0 for NULL. */
 int ssa_sched_stacked(const SsaStep *s);
+/* The temporaries under step s's own operands while it runs: those before it and its leaves pushed
+ * early, less the operands it takes in place. */
+int ssa_sched_under(const SsaAlloc *a, const SsaStep *s);
 
 /* A JZ block's exit copy cannot write the parameters of one successor when one of them is still
  * needed by the other successor, live into it or passed to its parameters, or read by the JZ: a
@@ -177,8 +204,6 @@ int ssa_alloc_copy_at(const SsaFunc *f, int b);
 #define SSA_ALLOC_VALUES_MAX 2048
 /* The most positions: a PICK of the bottom one under nothing is PICK 62, the near limit. */
 #define SSA_SLOTS_MAX (STACK_LOCALS_NEAR + 1)
-/* The operands of op already on the stack when it comes: its leading temporaries. */
-int ssa_alloc_leading(const SsaFunc *f, const SsaOp *op);
 /* An operation the lowering writes out: not ENTER, LEAVE or a constant, which is made at its uses. */
 int ssa_alloc_emitted(const SsaOp *op);
 

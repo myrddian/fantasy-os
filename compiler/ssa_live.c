@@ -56,6 +56,8 @@ static void alloc_live(SsaFunc *f)
     lv->uses = arena_alloc(&f->arena, sizeof *lv->uses * n);
     lv->weight = arena_alloc(&f->arena, sizeof *lv->weight * n);
     lv->temp = arena_alloc(&f->arena, n);
+    lv->rev = arena_alloc(&f->arena, n);
+    memset(lv->rev, 0, n);
     for (i = 0; i < f->nops; i++) {
         lv->start[i] = -1;
         lv->end[i] = -1;
@@ -116,6 +118,7 @@ static void use(SsaFunc *f, char *cross, int v, int b, int at, int edge)
 static void count_uses(SsaFunc *f, char *cross, int *stack)
 {
     SsaLive *lv = f->live;
+    SsaTree tree;
     int k;
     int i;
     int j;
@@ -146,8 +149,11 @@ static void count_uses(SsaFunc *f, char *cross, int *stack)
         lv->temp[i] = (char)(ssa_lower_is_insn_value(&f->ops[i]) &&
                              !ssa_lower_is_constant(&f->ops[i]) && lv->uses[i] == 1 && !cross[i]);
     }
+    tree.start = stack + f->nops + 1;
+    tree.at = tree.start + f->nops + 1;
+    tree.rev = lv->rev;
     for (k = 0; k < f->nrpo; k++) {
-        ssa_lower_settle_temps(f, lv->temp, stack, f->rpo[k], 1);
+        ssa_lower_settle_temps(f, lv->temp, stack, f->rpo[k], &tree);
     }
 }
 
@@ -258,7 +264,7 @@ void ssa_live_compute(SsaFunc *f)
 {
     size_t n = (size_t)f->nops + 1;
     char *cross = arena_alloc(&f->arena, n);
-    int *stack = arena_alloc(&f->arena, sizeof *stack * n);
+    int *stack = arena_alloc(&f->arena, sizeof *stack * n * 3);
     uint32_t *live;
     int changed = 1;
     int k;

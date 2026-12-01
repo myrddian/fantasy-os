@@ -295,6 +295,7 @@ typedef struct SsaLive {
     uint32_t *weight; /* per value: those uses, each at its block's weight */
     char *temp;       /* per value: expression-shaped: one use, in its block, consumed in stack
                        * order (ssa_lower_settle_temps), so it stays a plain stack temporary */
+    char *rev;        /* per operation: takes its two operands reversed (ssa_lower_settle_temps) */
 } SsaLive;
 
 /* Computes f->live over the reachable blocks. Needs ssa_loops_find for the weights. */

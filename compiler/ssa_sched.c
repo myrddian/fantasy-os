@@ -9,52 +9,30 @@
  * once the homes are chosen.
  */
 
-/* 1 when operation o takes its second operand, a temporary, in place and its first pushed after
- * it: ssa_lower_settle_temps kept a reversible operation's second operand and not its first. */
-static int is_reversed(const SsaFunc *f, const SsaOp *o)
-{
-    const char *temp = f->live->temp;
-
-    return ssa_lower_reversible(o) && (o->args[0] < 0 || !temp[o->args[0]]) && o->args[1] >= 0 &&
-           temp[o->args[1]];
-}
-
-/* How operation code takes its two operands reversed (SSA_ORDER_*). */
-static int order_of(int code)
-{
-    switch (code) {
-    case OP_ADD:
-    case OP_AND:
-    case OP_OR:
-    case OP_XOR:
-    case OP_EQ:
-    case OP_MUL:
-        return SSA_ORDER_SAME;
-    case OP_LT:
-    case OP_GT:
-        return SSA_ORDER_FLIP;
-    default:
-        return SSA_ORDER_SWAP;
-    }
-}
-
-/* The step of operation op, which comes in block order: its leading temporaries in place, the
- * other operands pushed, or a reversed operation's second operand in place and its first pushed. */
+/* The step of operation op, which comes in block order. A reversed operation (SsaLive.rev) takes
+ * its second operand, a temporary, in place and pushes its first after it. Any other takes in place
+ * every operand up to its last temporary, which ssa_lower_settle_temps left on top in order with
+ * the leaves among them pushed early (place_leaves), and pushes the rest. */
 static void make_step(SsaFunc *f, SsaStep *s, int op)
 {
     const SsaOp *o = &f->ops[op];
-    int lead = ssa_alloc_leading(f, o);
-    int rev = is_reversed(f, o);
+    int rev = f->live->rev[op];
+    int last = -1;
     int k;
 
+    for (k = 0; k < o->nargs; k++) {
+        last = o->args[k] >= 0 && f->live->temp[o->args[k]] ? k : last;
+    }
     s->op = op;
     s->nuses = o->nargs;
     s->uses = arena_alloc(&f->arena, sizeof *s->uses * (size_t)(o->nargs > 0 ? o->nargs : 1));
+    s->pre = NULL;
+    s->npre = 0;
     for (k = 0; k < o->nargs; k++) {
         s->uses[k].value = o->args[rev ? 1 - k : k];
-        s->uses[k].src = (char)(k < lead || (rev && k == 0) ? SSA_SRC_STACK : SSA_SRC_HOME);
+        s->uses[k].src = (char)((rev ? k == 0 : k <= last) ? SSA_SRC_STACK : SSA_SRC_HOME);
     }
-    s->order = (char)(rev ? order_of(o->code) : SSA_ORDER_SAME);
+    s->order = (char)(rev ? ssa_lower_order(o->code) : SSA_ORDER_SAME);
     s->emit = (char)ssa_alloc_emitted(o);
     if (!s->emit || o->nres == 0) {
         s->result = SSA_RES_NONE;
@@ -63,8 +41,83 @@ static void make_step(SsaFunc *f, SsaStep *s, int op)
     }
 }
 
+static int is_temp(const SsaFunc *f, int v)
+{
+    return v >= 0 && f->live->temp[v];
+}
+
+/* The index of the step where the tree of the temporary made at step j starts: j, or the start of
+ * the first temporary step j takes in place. at gives each value's step. */
+static int tree_start(const SsaFunc *f, const SsaSched *sc, const int *at, int j)
+{
+    for (;;) {
+        const SsaStep *s = &sc->steps[j];
+        int k;
+
+        for (k = 0; k < s->nuses && s->uses[k].src == SSA_SRC_STACK && !is_temp(f, s->uses[k].value); k++) {
+        }
+        if (k == s->nuses || s->uses[k].src != SSA_SRC_STACK) {
+            return j;
+        }
+        j = at[s->uses[k].value];
+    }
+}
+
+/* Calls each leaf that step j takes in place, with the step where it is pushed early: where the
+ * tree of the next temporary it takes starts. With fill 0 counts them into npre, else appends them. */
+static void each_leaf(const SsaFunc *f, SsaSched *sc, const int *at, int j, int fill)
+{
+    const SsaStep *s = &sc->steps[j];
+    int k;
+    int n;
+
+    for (k = 0; k < s->nuses && s->uses[k].src == SSA_SRC_STACK; k++) {
+        SsaStep *to;
+
+        if (is_temp(f, s->uses[k].value)) {
+            continue;
+        }
+        for (n = k + 1; n < s->nuses && !is_temp(f, s->uses[n].value); n++) {
+        }
+        to = &sc->steps[tree_start(f, sc, at, at[s->uses[n].value])];
+        if (fill) {
+            to->pre[to->npre].value = s->uses[k].value;
+            to->pre[to->npre].src = SSA_SRC_HOME;
+        }
+        to->npre++;
+    }
+}
+
+/* Gives each step the leaves pushed early there (SsaStep.pre). Of two steps whose leaves go to the
+ * same place, the later is the outer one, so its leaves go first. */
+static void place_leaves(SsaFunc *f, SsaSched *sc, int *at)
+{
+    int j;
+
+    for (j = 0; j < sc->n; j++) {
+        at[sc->steps[j].op] = j;
+    }
+    for (j = 0; j < sc->n; j++) {
+        if (f->live->rev[sc->steps[j].op] == 0) {
+            each_leaf(f, sc, at, j, 0);
+        }
+    }
+    for (j = 0; j < sc->n; j++) {
+        SsaStep *s = &sc->steps[j];
+
+        s->pre = s->npre > 0 ? arena_alloc(&f->arena, sizeof *s->pre * (size_t)s->npre) : NULL;
+        s->npre = 0;
+    }
+    for (j = sc->n - 1; j >= 0; j--) {
+        if (f->live->rev[sc->steps[j].op] == 0) {
+            each_leaf(f, sc, at, j, 1);
+        }
+    }
+}
+
 void ssa_sched_build(SsaFunc *f, SsaAlloc *a)
 {
+    int *at = arena_alloc(&f->arena, sizeof *at * (size_t)(f->nops + 1));
     int k;
     int i;
 
@@ -81,6 +134,7 @@ void ssa_sched_build(SsaFunc *f, SsaAlloc *a)
             make_step(f, &s->steps[i], block->ops[i]);
         }
         s->copy = ssa_alloc_copy_at(f, b);
+        place_leaves(f, s, at);
     }
 }
 
@@ -122,6 +176,9 @@ void ssa_sched_resolve(const SsaFunc *f, SsaAlloc *a)
                     s->uses[k].src = (char)ssa_sched_source(f, a, s->uses[k].value);
                 }
             }
+            for (k = 0; k < s->npre; k++) {
+                s->pre[k].src = (char)ssa_sched_source(f, a, s->pre[k].value);
+            }
             if (a->home[s->op] == SSA_HOME_REMAKE) {
                 s->emit = 0;
                 s->result = SSA_RES_NONE;
@@ -150,4 +207,9 @@ int ssa_sched_stacked(const SsaStep *s)
         k++;
     }
     return k;
+}
+
+int ssa_sched_under(const SsaAlloc *a, const SsaStep *s)
+{
+    return a->temps[s->op] + s->npre - ssa_sched_stacked(s);
 }

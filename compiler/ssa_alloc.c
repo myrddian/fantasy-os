@@ -29,16 +29,6 @@ int ssa_alloc_copy_at(const SsaFunc *f, int b)
     return code == OP_JMP || code == OP_JZ || code == OP_JMPI ? block->nops - 1 : block->nops;
 }
 
-int ssa_alloc_leading(const SsaFunc *f, const SsaOp *op)
-{
-    int k = 0;
-
-    while (k < op->nargs && op->args[k] >= 0 && f->live->temp[op->args[k]]) {
-        k++;
-    }
-    return k;
-}
-
 int ssa_alloc_emitted(const SsaOp *op)
 {
     return op->code != OP_ENTER && op->code != OP_LEAVE && !ssa_lower_is_constant(op);
@@ -67,8 +57,9 @@ static void note_copy(SsaGraph *g, const SsaFunc *f, int b, int s, int t)
     }
 }
 
-/* The dry run of block b's schedule: the temporaries before each step and at the exit copy, each
- * step's peak and the reach of each access. A split copy runs with none but its own. */
+/* The dry run of block b's schedule: the temporaries before each step (and its leaves pushed early)
+ * and at the exit copy, each step's peak and the reach of each access. A split copy runs with none
+ * but its own. */
 static void simulate(SsaFunc *f, SsaAlloc *a, SsaGraph *g, int b)
 {
     const SsaBlock *block = &f->blocks[b];
@@ -95,6 +86,9 @@ static void simulate(SsaFunc *f, SsaAlloc *a, SsaGraph *g, int b)
         }
         s = &sc->steps[i];
         a->temps[s->op] = t;
+        for (j = 0; j < s->npre; j++) {
+            note(g, f, s->pre[j].value, t++);
+        }
         g->peak[s->op] = t;
         if (!s->emit) {
             continue;

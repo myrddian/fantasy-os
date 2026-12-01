@@ -156,23 +156,33 @@ void ssa_open_all(SsaEmit *e)
     e->elide = -1;
 }
 
-/* The highest position that step s reads or writes, -1 for none. A store that may open its
- * position is left out and given in *opens, with its value in *value. */
-static int reaches(const SsaEmit *e, const SsaStep *s, int *opens, int *value)
+/* The highest slot position among uses[0, n), -1 for none. */
+static int reads(const SsaEmit *e, const SsaUse *uses, int n)
 {
-    const SsaOp *op = &e->f->ops[s->op];
     int most = -1;
     int k;
 
-    for (k = 0; k < s->nuses; k++) {
-        int p = s->uses[k].src == SSA_SRC_SLOT ? e->a->where[s->uses[k].value] : -1;
+    for (k = 0; k < n; k++) {
+        int p = uses[k].src == SSA_SRC_SLOT ? e->a->where[uses[k].value] : -1;
 
         most = p > most ? p : most;
     }
-    if (s->result == SSA_RES_SLOT) {
+    return most;
+}
+
+/* The highest position that step s, with its leaves pushed early, reads or writes, -1 for none. A
+ * store that may open its position is left out and given in *opens, with its value in *value. */
+static int reaches(const SsaEmit *e, const SsaStep *s, int *opens, int *value)
+{
+    const SsaOp *op = &e->f->ops[s->op];
+    int most = reads(e, s->pre, s->npre);
+    int p = s->emit ? reads(e, s->uses, s->nuses) : -1;
+
+    most = p > most ? p : most;
+    if (s->emit && s->result == SSA_RES_SLOT) {
         int at = e->a->where[s->op];
 
-        if (e->a->temps[s->op] - ssa_sched_stacked(s) + op->nres == 1) {
+        if (ssa_sched_under(e->a, s) + op->nres == 1) {
             *opens = at;
             *value = s->op;
         } else {
@@ -207,7 +217,7 @@ void ssa_open_stretch(SsaEmit *e, int b, int i)
             }
             return;
         }
-        p = sc->steps[j].emit ? reaches(e, &sc->steps[j], &opens, &value) : -1;
+        p = reaches(e, &sc->steps[j], &opens, &value);
         most = p > most ? p : most;
     }
     if (j == sc->n && j == copy && e->a->exit_temps[b] > 0) {

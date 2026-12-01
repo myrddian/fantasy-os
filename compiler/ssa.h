@@ -117,6 +117,7 @@ typedef struct SsaFunc {
     int result_words; /* the words a return leaves */
     int is_interrupt;
     int is_variadic;
+    int self; /* the function's own image symbol, which a recursive CALL names; -1 when unknown */
     const int32_t *slots; /* the frame offsets of the word locals, which may become variables */
     int nslots;
     /* Set by ssa_lift. */

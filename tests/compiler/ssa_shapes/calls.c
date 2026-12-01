@@ -4,10 +4,13 @@
 // once_deep holds x across one such call outside any loop: its spill costs less than ENTER, LEAVE
 // and the frame word together, so the function stays frameless. address_deep holds the address of
 // its array across such calls: it is made again at each use (LEAL), not kept in a frame word.
+// self_loop calls itself in a loop, whose depth has no bound, so x, live across the call, goes
+// to the frame however few words the call would add.
 // ssa-asm: across_deep STL
 // ssa-asm-not: once_deep ENTER
 // ssa-asm-not: address_deep STL
 // ssa-asm-not: address_deep LDL
+// ssa-asm: self_loop STL
 
 int g;
 int h;
@@ -69,6 +72,19 @@ int address_deep(int n)
         s += deep_callee(n);
         s += p[0] + p[1];
         p[1] = s;
+        n--;
+    }
+    return s;
+}
+
+int self_loop(int n)
+{
+    int x = g;
+    int s = 0;
+
+    while (n > 0) {
+        s += self_loop(n - 2);
+        s += x;
         n--;
     }
     return s;

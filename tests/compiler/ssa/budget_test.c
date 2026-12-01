@@ -23,6 +23,9 @@ static int failures;
 
 static int32_t offsets[LOCALS];
 
+/* The function's own symbol for the next lift (SsaFunc.self), or -1. */
+static int lift_self = -1;
+
 /* Analyses, lifts and allocates the whole image, with the word locals at -4, -8 and on. */
 static int lift(SsaFunc *f, Image *im, int args, int locals)
 {
@@ -37,6 +40,7 @@ static int lift(SsaFunc *f, Image *im, int args, int locals)
     f->arg_words = args;
     f->result_words = 0;
     f->slots = offsets;
+    f->self = lift_self;
     f->nslots = locals;
     if (ssa_lift(f) != SSA_OK) {
         return -1;
@@ -179,9 +183,10 @@ static void seventy(void)
  * made and read twice between one call and the next. The loop counter is live across the call
  * too, but is made and read every iteration. ACROSS_FRAMED first reads the frame word -16
  * (LDL -16; LIT g; STORE), which keeps the frame whatever the homes; ACROSS_ADDRESS makes x the
- * address of that word (LEAL -16), which keeps the frame too. Returns the homes of x and y in *x
+ * address of that word (LEAL -16), which keeps the frame too; ACROSS_SELF makes the call one of
+ * the function to itself, with no recorded need, and keeps the frame as ACROSS_FRAMED. Returns the homes of x and y in *x
  * and *y, and the lowered code's LDLs and STLs in *frame_ops. */
-enum { ACROSS_PLAIN, ACROSS_FRAMED, ACROSS_ADDRESS };
+enum { ACROSS_PLAIN, ACROSS_FRAMED, ACROSS_ADDRESS, ACROSS_SELF };
 
 static void across(int need, int how, char *x, char *y, int *frame_ops)
 {
@@ -198,10 +203,11 @@ static void across(int need, int how, char *x, char *y, int *frame_ops)
     callee = image_new_id(&im);
     head = image_new_id(&im);
     done = image_new_id(&im);
-    im.syms[callee].stack_need = need;
+    im.syms[callee].stack_need = how == ACROSS_SELF ? 0 : need;
+    lift_self = how == ACROSS_SELF ? callee : -1;
     emit_imm(&im, OP_ENTER, 16);
     emit_imm(&im, OP_STL, (uint32_t)-8);
-    if (how == ACROSS_FRAMED) {
+    if (how == ACROSS_FRAMED || how == ACROSS_SELF) {
         emit_imm(&im, OP_LDL, (uint32_t)-16);
         store_global(&im);
     }
@@ -250,12 +256,10 @@ static void across(int need, int how, char *x, char *y, int *frame_ops)
 
 /* Under a callee whose own words fill the buffer, every word the caller holds is spilled at each
  * call, at the loop's weight, which costs x more than its frame word in a function that has a
- * frame anyway; y, held only between calls, stays. A callee that passes the buffer only above the
- * callers' VALUE_SSA_ENTRY_DEPTH words is charged SSA_CALL_SPILL_EIGHTHS eighths of that, 6 clocks
- * at weight 8 in full, against x's saving of 3 clocks a use at weight 8 and 4 at its store, less
- * 2 to open and close the slot: x stays in its slot when the share is 4 eighths or less. Under a
- * shallow callee it stays. An address that would go to the frame is made again at each use
- * instead, with no LDL or STL. */
+ * frame anyway; y, held only between calls, stays. So it is under a known callee whose words pass
+ * the buffer above the callers' VALUE_SSA_ENTRY_DEPTH words, and under a call of the function to
+ * itself, whose depth has no bound. Under a shallow callee x stays. An address that would go to
+ * the frame is made again at each use instead, with no LDL or STL. */
 static void calls(void)
 {
     char x;
@@ -265,11 +269,11 @@ static void calls(void)
     across(VALUE_STACK_ENTRIES, ACROSS_FRAMED, &x, &y, &frame_ops);
     CHECK(x == SSA_HOME_FRAME && y == SSA_HOME_SLOT && frame_ops == 3);
     across(VALUE_STACK_ENTRIES - VALUE_SSA_ENTRY_DEPTH, ACROSS_FRAMED, &x, &y, &frame_ops);
-    if (6 * 8 * SSA_CALL_SPILL_EIGHTHS / 8 < 3 * 8 + 4 - 2) {
-        CHECK(x == SSA_HOME_SLOT && y == SSA_HOME_SLOT && frame_ops == 1);
-    } else {
-        CHECK(x == SSA_HOME_FRAME && y == SSA_HOME_SLOT && frame_ops == 3);
-    }
+    CHECK(x == SSA_HOME_FRAME && y == SSA_HOME_SLOT && frame_ops == 3);
+    across(1, ACROSS_SELF, &x, &y, &frame_ops);
+    CHECK(x == SSA_HOME_FRAME && y == SSA_HOME_SLOT && frame_ops == 3);
+    across(1, ACROSS_FRAMED, &x, &y, &frame_ops);
+    CHECK(x == SSA_HOME_SLOT && y == SSA_HOME_SLOT && frame_ops == 1);
     across(1, ACROSS_PLAIN, &x, &y, &frame_ops);
     CHECK(x == SSA_HOME_SLOT && y == SSA_HOME_SLOT && frame_ops == 0);
     across(VALUE_STACK_ENTRIES, ACROSS_ADDRESS, &x, &y, &frame_ops);

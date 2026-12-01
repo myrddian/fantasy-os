@@ -15,12 +15,13 @@
  * A call adds the callee's own words on top: its Symbol.stack_need when step 4 has lowered it
  * already, else VALUE_CALLEE_DEPTH. The buffer is a window that slides with the stack
  * (spec/microarchitecture/processor-v1.md): a push spills its bottom entry only when it is full,
- * and an entry comes back only when a pop needs it. So a call whose words, with the function's
- * own, pass 64 pushes the function's words out at every call, and each word held across it is
- * charged a spill and a fill at the call's weight. A call that passes 64 only above the callers'
- * expected words spills callers' words, once, and the window stays where it slid for the later
- * calls of the loop: each word held across it is charged SSA_CALL_SPILL_EIGHTHS eighths of that.
- * The cost model weighs the charge against the frame's LDL and STL.
+ * and an entry comes back only when a pop needs it. A word held across a call is charged a spill
+ * and a fill at the call's weight when the call is known to pass the 64 entries: its words and
+ * the function's alone, or with the callers' VALUE_SSA_ENTRY_DEPTH words under a callee whose need
+ * is recorded, or a call of the function to itself, whose depth has no bound. A callee whose need
+ * is not known is charged only SSA_CALL_SPILL_EIGHTHS eighths of that where its assumed words would
+ * pass, since the window it may slide often stays slid for the later calls of a loop. The cost
+ * model weighs the charge against the frame's LDL and STL.
  */
 
 /* The most temporaries on the stack at any point of the function: an operation's peak, or an exit
@@ -59,16 +60,25 @@ int ssa_alloc_budget(const SsaFunc *f, const SsaAlloc *a, const SsaGraph *g)
     return budget < f->arg_words ? f->arg_words : budget;
 }
 
-/* The words a call adds, its arguments included. */
-static int callee_need(const SsaFunc *f, const SsaOp *op)
+/* 1 when step 4 has lowered the callee of op already, so that its Symbol.stack_need is known. */
+static int callee_known(const SsaFunc *f, const SsaOp *op)
 {
     const Image *im = f->im;
 
-    if (op->code == OP_CALL && op->kind == OPND_REF && op->ref >= 0 && op->ref < im->sym_count &&
-        im->syms[op->ref].stack_need > 0) {
-        return im->syms[op->ref].stack_need;
-    }
-    return VALUE_CALLEE_DEPTH;
+    return op->code == OP_CALL && op->kind == OPND_REF && op->ref >= 0 && op->ref < im->sym_count &&
+           im->syms[op->ref].stack_need > 0;
+}
+
+/* 1 when op calls the function itself. */
+static int calls_self(const SsaFunc *f, const SsaOp *op)
+{
+    return op->code == OP_CALL && op->kind == OPND_REF && f->self >= 0 && op->ref == f->self;
+}
+
+/* The words a call adds, its arguments included. */
+static int callee_need(const SsaFunc *f, const SsaOp *op)
+{
+    return callee_known(f, op) ? f->im->syms[op->ref].stack_need : VALUE_CALLEE_DEPTH;
 }
 
 /* The function's words on the stack at the deepest point of call k, with nslots positions: its
@@ -82,20 +92,24 @@ static int call_depth(const SsaFunc *f, const SsaAlloc *a, const SsaGraph *g, in
            callee_need(f, op);
 }
 
-/* The spill charge, in weighted clocks, of one word held across call k with nslots positions. */
+/* The spill charge, in weighted clocks, of one word held across call k with nslots positions: in
+ * full when the call's words and the function's pass the buffer, when they pass it above the
+ * callers' expected words under a callee whose need is known, or when the function calls itself;
+ * SSA_CALL_SPILL_EIGHTHS eighths of it when an unknown callee's assumed words pass it there. */
 static int32_t call_charge(const SsaFunc *f, const SsaAlloc *a, const SsaGraph *g, int k,
                            int nslots)
 {
+    const SsaOp *op = &f->ops[g->call[k]];
     int depth = call_depth(f, a, g, k, nslots);
-    int32_t weight = (int32_t)ssa_block_weight(f, f->ops[g->call[k]].block);
-    int32_t own = guide_depth_charge(0, depth, 0) - guide_depth_charge(0, depth - 1, 0);
-    int32_t slides = guide_depth_charge(VALUE_SSA_ENTRY_DEPTH, depth, 0) -
-                     guide_depth_charge(VALUE_SSA_ENTRY_DEPTH, depth - 1, 0);
+    int32_t weight = (int32_t)ssa_block_weight(f, op->block);
+    int32_t full = guide_depth_charge(0, VALUE_STACK_ENTRIES, 1) * weight;
+    int own = guide_depth_charge(0, depth, 0) > 0;
+    int slides = guide_depth_charge(VALUE_SSA_ENTRY_DEPTH, depth, 0) > 0;
 
-    if (own > 0) {
-        return own * weight;
+    if (own || calls_self(f, op) || (slides && callee_known(f, op))) {
+        return full;
     }
-    return slides * weight * SSA_CALL_SPILL_EIGHTHS / 8;
+    return slides ? full * SSA_CALL_SPILL_EIGHTHS / 8 : 0;
 }
 
 void ssa_alloc_call_charges(const SsaFunc *f, const SsaAlloc *a, const SsaGraph *g, int nslots,

@@ -47,16 +47,14 @@
 #endif
 
 /* The share, in eighths, of a spill and a fill that the SSA path charges a word held across a call
- * whose words pass the buffer only above the callers' VALUE_SSA_ENTRY_DEPTH words
- * (ssa_alloc_calls.c); a call whose own words and the caller's pass 64 is charged in full. The
- * buffer slides with the stack, so in shallow code such a call spills the callers' words once and
- * the later calls of a loop find the window already slid; in deep recursion, such as the Lisp
- * REPL's, it slides at every call. The dial trades clocks against implicit spills. A sweep of 0, 1,
- * 2, 4 and 8 (docs/research/perf-log.md, "task R2") kept 8: the four fixed-end workloads are
- * 0.6 % faster than at 1 and the REPL spills half as many entries (3,736 against 7,682), while 1
- * is 0.7 % faster on the console bench's active clocks (save_copy, next_tick). */
+ * to a callee whose words are not known (a CALLI, or a callee step 4 has not lowered before the
+ * caller) where VALUE_CALLEE_DEPTH words would pass the buffer above the callers' expected words
+ * (ssa_alloc_calls.c). Known callees that pass it, and calls of a function to itself, are charged
+ * in full. A sweep (docs/research/perf-log.md, "task R2, fix round 1") of 0, 1 and 2 kept 1: the
+ * three are within 2 K clocks on the four fixed-end workloads, and 1 spills the fewest REPL and
+ * console entries. */
 #ifndef SSA_CALL_SPILL_EIGHTHS
-#define SSA_CALL_SPILL_EIGHTHS 8
+#define SSA_CALL_SPILL_EIGHTHS 1
 #endif
 
 /* The SSA path's soft cap on one function's positions, whatever the budget allows: headroom for

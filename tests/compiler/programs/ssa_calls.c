@@ -1,11 +1,12 @@
-// expect: 0x00007840
+// expect: 0x000E8FC1
 // Values live across calls on the SSA path (ssa_alloc_calls.c, ssa_cost.c) against host cc, on
 // every path: run_ssa.sh repeats it under --ssa. A value held across a call whose words pass the
 // buffer only above the callers' words (across_window), one held across a call whose own
 // words fill the buffer, outside any loop (once_deep), and the address of a local array held
-// across such calls in a loop, which the SSA path makes again at each use (address_deep). The
-// same shapes are checked for their code in ssa_shapes/calls.c. Wants from host cc. There are 4
-// checks, all matching: (31^4 - 1) / 30 = 0x7840 (check.h).
+// across such calls in a loop, which the SSA path makes again at each use (address_deep), and a
+// value held across a call of the function to itself, which goes to the frame (self_loop). The
+// same shapes are checked for their code in ssa_shapes/calls.c. Wants from host cc. There are 5
+// checks, all matching: (31^5 - 1) / 30 = 0xE8FC1 (check.h).
 #include "check.h"
 
 int one = 1;
@@ -80,6 +81,19 @@ static int address_deep(int n)
     return s + kept[1];
 }
 
+static int self_loop(int n)
+{
+    int x = g;
+    int s = 0;
+
+    while (n > 0) {
+        s += self_loop(n - 2);
+        s += x;
+        n--;
+    }
+    return s;
+}
+
 int main(void)
 {
     int i;
@@ -91,5 +105,6 @@ int main(void)
     check((unsigned)once_deep(5 * one, 9 * one), 0x000014F8u);
     check((unsigned)h, 0x00001508u);
     check((unsigned)address_deep(6 * one), 0x000A58C2u);
+    check((unsigned)self_loop(9 * one), 0x00000268u);
     return (int)check_result();
 }

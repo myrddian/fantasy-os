@@ -53,6 +53,7 @@ static SsaRefusal lift(Gen *g, SsaFunc *f, int enter)
     f->result_words = fn->type->base->kind == TY_VOID ? 0 : 1;
     f->is_interrupt = fn->is_interrupt;
     f->is_variadic = fn->type->is_variadic;
+    f->self = gen_obj_ref(g, g->fn);
     collect_slots(g, f);
     return ssa_lift(f);
 }

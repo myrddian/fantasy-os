@@ -222,6 +222,7 @@ int ssa_cfg_build(SsaFunc *f, Image *im, int begin, int end)
     memset(f, 0, sizeof *f);
     arena_init(&f->arena);
     f->im = im;
+    f->self = -1;
     f->begin = begin;
     f->end = end;
     if (end <= begin) {

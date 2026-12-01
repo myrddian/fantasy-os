@@ -210,8 +210,9 @@ int ssa_interferes(const SsaGraph *g, int a, int b);
  * at most SSA_REG_CAP and SSA_SLOTS_MAX, and at least the argument words.
  * ssa_alloc_call_charges puts in charge, per candidate, the spill clocks its word costs under the
  * calls it is live across with nslots positions, weighted by each call's block: in full where the
- * call's words and the function's pass the buffer, SSA_CALL_SPILL_EIGHTHS eighths where they pass
- * it only above the callers' words. ssa_alloc_need is the function's Symbol.stack_need. */
+ * call is known to pass the buffer (above the callers' words for a known callee, or a call of the
+ * function to itself), SSA_CALL_SPILL_EIGHTHS eighths where an unknown callee might.
+ * ssa_alloc_need is the function's Symbol.stack_need. */
 int ssa_alloc_budget(const SsaFunc *f, const SsaAlloc *a, const SsaGraph *g);
 /* 1 when f has an LDL, STL or LEAL that stays memory, so it keeps its frame whatever the homes. */
 int ssa_alloc_frame_ops(const SsaFunc *f);

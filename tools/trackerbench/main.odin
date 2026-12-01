@@ -38,7 +38,7 @@ word :: proc(system: ^machine.Machine, field: Field) -> u32 {
 	return value
 }
 
-boot :: proc(system: ^machine.Machine, kernel, disk: string) -> bool {
+boot :: proc(system: ^machine.Machine, kernel, disk, command: string) -> bool {
 	image, err := os.read_entire_file(kernel, context.allocator)
 	if err != nil {
 		return false
@@ -51,7 +51,7 @@ boot :: proc(system: ^machine.Machine, kernel, disk: string) -> bool {
 	if reason != .Budget {
 		return false
 	}
-	_, queued := machine.type_text(system, "run modbench\n")
+	_, queued := machine.type_text(system, command)
 	if !queued {
 		return false
 	}
@@ -199,16 +199,20 @@ write_capture :: proc(trial: ^Trial, output: string) -> (int, int, int, bool) {
 }
 
 run :: proc() -> bool {
-	if len(os.args) != 5 || (os.args[4] != "cpu" && os.args[4] != "list") {
+	if (len(os.args) != 5 && len(os.args) != 6) || (os.args[4] != "cpu" && os.args[4] != "list") {
 		return false
 	}
 	kernel, disk, output := os.args[1], os.args[2], os.args[3]
+	command := "run modbench\n"
+	if len(os.args) == 6 {
+		command = fmt.tprintf("%s\n", os.args[5])
+	}
 	system: machine.Machine
 	if !machine.init(&system) {
 		return false
 	}
 	defer machine.destroy(&system)
-	if !boot(&system, kernel, disk) {
+	if !boot(&system, kernel, disk, command) {
 		fmt.eprintln("Tracker guest did not reach READY before the capture window")
 		return false
 	}
@@ -256,7 +260,7 @@ run :: proc() -> bool {
 
 main :: proc() {
 	if !run() {
-		fmt.eprintln("Usage: cons32-trackerbench KERNEL DISK OUTPUT_DIR cpu|list")
+		fmt.eprintln("Usage: cons32-trackerbench KERNEL DISK OUTPUT_DIR cpu|list [GUEST_COMMAND]")
 		os.exit(1)
 	}
 }

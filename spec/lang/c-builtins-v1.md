@@ -14,6 +14,8 @@ A builtin name is recognized when it is followed by `(` and no declaration of th
 | `uint32_t __builtin_rdctx(int code)` | | `RDCTX code` |
 | `void __builtin_waitirq(void)` | v6 with interrupt wait | `WAITIRQ` |
 | `void __builtin_wrctx(int code, uint32_t value)` | `--isa=5.1` | value, `WRCTX code` |
+| `uint32_t __builtin_stackroom(void)` | v6 with Lisp assists | `STACKROOM` |
+| `uint32_t __builtin_livepair(const uint32_t *bitmap, uint32_t used, uint32_t offset)` | v6 with Lisp assists | bitmap, used, offset, `LIVEPAIR` |
 | `void __builtin_pairset(uint32_t *tuple)` | `--isa=5` | tuple, `PAIRSET` |
 | `void __builtin_switch_context_v5(uint32_t *save, uint32_t *load)` | `--isa=5` | [the v5 switch](#context-switch-v5) |
 | `void __builtin_switch_context_v5_1(uint32_t *save, uint32_t *load)` | `--isa=5.1` | [the v5.1 switch](#context-switch-v51) |

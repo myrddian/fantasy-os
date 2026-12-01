@@ -66,3 +66,28 @@ make test-emulator-performance
 ```
 
 The trainer has its own instrumented CPU archive. The monitor, MCP server, desktop and tests link the final optimized archive. [Build and cache rules](../../make/cpu-pgo.mk)
+
+## Integration with main at `1ceed87`
+
+The combined tree includes the updated guest editor and prepared-media APIs from main. On M5 Max, three interleaved runs per build used the same warm snapshots on the previous PR build (`0ab2f33`) and the combined build. The medians below measure headless guest clocks advanced per host second, including RGB composition and PCM draining.
+
+| Fixed guest workload | Previous PR | Integrated build |
+| --- | ---: | ---: |
+| Autonomous Robo Maze, 240 refreshes | 43.21 MHz | 45.53 MHz |
+| Copper-Blitter, 240 refreshes | 83.61 MHz | 88.58 MHz |
+| EMACS, 48 edits | 61.64 MHz | 64.20 MHz |
+
+The guest clocks, dispatches, audio frame count, and RGB/PCM hash matched at each boundary. Final snapshots matched byte for byte. The EMACS sequence used 264,112,000 guest clocks. A separate boot of the newly packaged editor on the 7,840-byte file measured 255.50 guest ms per insert for keys 1–12 and 260.17 for keys 49–60. The stock M5 headless gate reached 62.93 MHz for the duel and 59.83 MHz for the panel. The integrated tree passed `make test` and `make test-all`.
+
+The M1 Max Mac Studio ran the native desktop from fresh integrated guest snapshots at 1% output volume. After 360 warmup refreshes, each capture measured 3,600 refreshes and 960 million guest clocks.
+
+| Workload | Frame work p99 | Maximum | Work over 16.67 ms | Audio underruns |
+| --- | ---: | ---: | ---: | ---: |
+| Robo Maze | 10.06 ms | 10.80 ms | 0 | 0 |
+| Copper-Blitter | 12.52 ms | 14.53 ms | 0 | 0 |
+| Robo-Soccer | 9.74 ms | 36.10 ms | 1 | 0 |
+| Panel | 9.39 ms | 1,020.95 ms | 2 | 1 |
+
+The duel repeated at 9.88 ms p99 with zero misses or underruns. The initial panel capture took 61.006 seconds. Its longest frame spent 6.43 ms advancing the machine and 1,014.49 ms in the presentation phase, including 0.81 ms composing RGB and 0.95 ms uploading the texture. The capture did not identify the cause of the remaining presentation delay.
+
+Three further panel runs on the same Mac Studio and snapshot alternated integrated, previous PR, integrated. Frame work p99 was 9.37, 9.33 and 9.42 ms respectively. All three ran 960 million clocks in 60 seconds with zero deadline misses, underruns or queue resets. The presentation stall did not recur. A second full regression run also passed from a clean build of the integrated sources.

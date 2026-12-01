@@ -31,7 +31,8 @@ its extension. Let `P` be the address of the first slot.
   Each takes no operand and has the stack effect `desc → result`.
 - `49` is `XCH n` and `4A` is `PUT n`, the [stack exchanges](#stack-exchange), and `PICK n` (`2D`)
   joins them. Each takes a stack-depth operand.
-- `44` and `4B–FD` with zero extension are available for custom no-operand instructions through the
+- `4B` is `STACKROOM` and `4C` is `LIVEPAIR`. Both take zero extension.
+- `44` and `4D–FD` with zero extension are available for custom no-operand instructions through the
   writable dispatch table. The stock table leaves these slots unset, which gives
   `Dispatch_Missing`. Nonzero extensions for those opcodes are illegal. `FF` is an illegal low
   byte with any extension. A long prefix with any extension other than an operand opcode is
@@ -358,6 +359,25 @@ longest measured span without an interrupt point is 820 edges, a continuation ch
 MOVEK whose source and destination are both graphics memory. Like the 369 edges above, this excludes Blitter-lock waits, which follow [Blitter signalling](../devices/mmio-v10.md#blitter-signalling). The longest measured first chunk is
 614 edges, a MOVEK whose validation runs both the wide-product check and the one-stride overlap
 test.
+
+## Lisp runtime instructions
+
+| Opcode | Stack effect | Operation |
+| --- | --- | --- |
+| `4B STACKROOM` | `→ flag` | Push 1 if DSP and RSP each have at least 2,048 bytes above their respective limits before the push. Otherwise push 0. A pointer below its limit fails the check. Normal push overflow applies. |
+| `4C LIVEPAIR` | `bitmap used offset → flag` | Test membership of an eight-byte slot using the caller's live bitmap. The result is a raw 0 or 1. |
+
+`offset` is a 32-bit unsigned byte offset of a tagged value from the start of an aligned arena.
+An eligible offset has low three bits equal to 1 and `index = offset >> 3` below the unsigned
+slot count `used`. All other offsets return 0 without reading the bitmap. For an eligible offset,
+the instruction loads the word at `bitmap + 4 * (index >> 5)` using the normal word bus, with
+32-bit address arithmetic. Bit `index & 31` of the word supplies the result. The caller supplies
+an aligned, readable bitmap covering its slot count.
+
+A short stack traps at vector 1. All inputs survive a fault on the bitmap read. The two
+instructions use the ordinary native boundary for interrupts and existing snapshot state.
+Their firmware uses the stock ALU, stack buffer and memory bus. An older custom control-store
+image must provide these dispatch entries to run a guest executable that issues the instructions.
 
 ## Native image version
 

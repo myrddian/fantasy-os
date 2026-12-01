@@ -175,6 +175,15 @@ if [ "$mode" != seed ]; then
     "$disk_tool" "$scratch/compiler.img" put "$directory/lisp/structures.lsp" /LISP/STRUCTS.LSP
     "$disk_tool" "$scratch/compiler.img" put "$directory/lisp/iteration.lsp" /LISP/ITERATE.LSP
 fi
+if [ "$mode" = cache ]; then
+    # One captured lambda per definition crosses all three initial compiler capacities.
+    awk 'BEGIN {
+        for (i = 0; i <= 32; i++)
+            printf "(defun grow-%d (x) (lambda (y) (list %d %d (+ x y))))\n", i, i, 100+i
+    }' >"$scratch/grow.lsp"
+    "$disk_tool" "$scratch/compiler.img" put "$scratch/grow.lsp" /LISP/GROW.LSP
+    "$disk_tool" "$scratch/compiler.img" put "$directory/lisp/compiler-scope.lsp" /LISP/SCOPE.LSP
+fi
 mkfifo "$scratch/in" "$scratch/out"
 set -- "$mcp" "$kernel" --disk "$scratch/compiler.img"
 if [ -n "$rebuild_disk" ]; then
@@ -200,6 +209,15 @@ if [ "$mode" = cache ]; then
     await_prompt 6 'LISP>'
     check_form '(native-forward 6)' '(42 6)' 5
     check_form '(handler-case (/ 1 0) (arithmetic-error (c) (condition-kind c)))' 'DIVISION-BY-ZERO' 5
+    type_text ':compile /LISP/SCOPE.LSP'
+    await_prompt 20 'LISP>'
+    check_form '(cc-build-both)' '((0 7 10) (0 3))'
+    type_text ':compile /LISP/GROW.LSP'
+    await_prompt 80 'LISP>'
+    check_form '(funcall (grow-0 3) 7)' '(0 100 10)'
+    check_form '(funcall (grow-16 5) 8)' '(16 116 13)'
+    check_form '(funcall (grow-32 6) 9)' '(32 132 15)'
+    . "$directory/lisp/native-fast.sh"
     type_text ':quit'
     await_prompt 5 '/>'
     printf '%s\n' "$transcript" | grep -qx 'exit 0' || fail "$screen"

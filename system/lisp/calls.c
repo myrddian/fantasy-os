@@ -1,4 +1,5 @@
 #include "execution.h"
+#include "primitive_slots.h"
 #include "module.h"
 #include "structures.h"
 #include "transfer.h"
@@ -6,15 +7,17 @@
 #include "console_read.h"
 #include "device_bridge.h"
 
-enum CallPhase { CALL_BEGIN, CALL_SCAN, CALL_OPERATOR, CALL_ARGUMENT, CALL_MACRO, CALL_EXPANDED };
+enum CallPhase {
+    CALL_BEGIN, CALL_SCAN, CALL_OPERATOR, CALL_ARGUMENT, CALL_SLOT_ARGUMENT, CALL_MACRO, CALL_EXPANDED
+};
+enum ApplyMode { APPLY_NAMED, APPLY_BUILTIN, APPLY_RETURN, APPLY_SLOTS };
+
+/* Slots 0..2 hold the forms, environment and operator. List validation owns 6..7. */
+enum { FIRST_VALUE = 3, VALUE_CAPACITY = 3 };
 
 LispFrame *lisp_push_apply(LispWorld *world, LispProcess *process, LispValue fn, LispValue args)
 {
-    LispFrame *frame = lisp_push_frame(world, process, FRAME_APPLY, LISP_FRAME_INLINE);
-    if (frame != NULL) {
-        lisp_frame_begin(world, frame, FRAME_APPLY, fn, args);
-    }
-    return frame;
+    return lisp_push_form(world, process, FRAME_APPLY, fn, args);
 }
 
 static void call_argument(LispWorld *world, LispProcess *process, LispFrame *frame)
@@ -22,12 +25,25 @@ static void call_argument(LispWorld *world, LispProcess *process, LispFrame *fra
     LispValue *slots = frame->slots;
     LispValue next;
     if (!lisp_next_form(world, frame, &next, "program-error: argument list changed")) {
-        if (world->error == NULL) {
+        if (world->error != NULL) {
+            return;
+        }
+        if (frame->mode == APPLY_SLOTS) {
+            frame->kind = FRAME_APPLY;
+            frame->phase = 0;
+            frame->first_argument = FIRST_VALUE;
+            frame->argument_count = frame->limit;
+            lisp_store(world, &slots[0], slots[2]);
+            slots[1] = LISP_NIL;
+            slots[2] = LISP_NIL;
+            frame->values = LISP_UNBOUND;
+            frame->values_slot = LISP_NO_SLOT;
+        } else {
             lisp_frame_begin(world, frame, FRAME_APPLY, slots[2], slots[3]);
         }
         return;
     }
-    frame->phase = CALL_ARGUMENT;
+    frame->phase = frame->mode == APPLY_SLOTS ? CALL_SLOT_ARGUMENT : CALL_ARGUMENT;
     lisp_push_eval(world, process, next, slots[1]);
 }
 
@@ -42,6 +58,10 @@ static void begin_call(LispWorld *world, LispProcess *process, LispFrame *frame)
         frame->phase = CALL_OPERATOR;
         lisp_push_eval(world, process, slots[2], slots[1]);
     } else {
+        if (symbol != NULL && symbol[LISP_SYM_FUNCTION] == LISP_UNBOUND && frame->limit > 0 &&
+            frame->limit <= VALUE_CAPACITY && lisp_cached_primitive(symbol) != FAST_NONE) {
+            frame->mode = APPLY_SLOTS;
+        }
         call_argument(world, process, frame);
     }
 }
@@ -61,6 +81,9 @@ static void routine_call(LispWorld *world, LispProcess *process, LispFrame *fram
         return;
     case CALL_OPERATOR:
         lisp_store(world, &slots[2], frame->value);
+        break;
+    case CALL_SLOT_ARGUMENT:
+        lisp_store(world, &slots[FIRST_VALUE + frame->index - 1], frame->value);
         break;
     case CALL_ARGUMENT: {
         LispValue cell = lisp_cons(world, frame->value, LISP_NIL);
@@ -208,7 +231,7 @@ static void begin_body(LispWorld *world, LispProcess *process, LispFrame *frame)
     if (child == NULL) {
         return;
     }
-    frame->mode = 2;
+    frame->mode = APPLY_RETURN;
     lisp_store(world, &child->closure, function);
     lisp_store(world, &child->specials, world->specials);
     child->restores_specials = true;
@@ -224,11 +247,14 @@ static void begin_body(LispWorld *world, LispProcess *process, LispFrame *frame)
 static void apply_function(LispWorld *world, LispProcess *process, LispFrame *frame)
 {
     LispValue *slots = frame->slots;
-    if (frame->mode == 2) {
+    if (frame->mode == APPLY_SLOTS && lisp_apply_interpreted_slots(world, process, frame)) {
+        return;
+    }
+    if (frame->mode == APPLY_RETURN) {
         lisp_return_values(world, process, frame->value, frame->values);
         return;
     }
-    if (frame->mode == 0) {
+    if (frame->mode == APPLY_NAMED) {
         const LispValue *symbol = lisp_object(world, slots[0], LISP_SYMBOL);
         const LispValue *builtin = lisp_object(world, slots[0], LISP_BUILTIN);
         if (symbol != NULL && symbol[LISP_SYM_FUNCTION] != LISP_UNBOUND) {
@@ -238,7 +264,7 @@ static void apply_function(LispWorld *world, LispProcess *process, LispFrame *fr
         }
         if (builtin != NULL) {
             lisp_store(world, &slots[0], builtin[0]);
-            frame->mode = 1;
+            frame->mode = APPLY_BUILTIN;
         } else if (symbol == NULL) {
             begin_body(world, process, frame);
             return;

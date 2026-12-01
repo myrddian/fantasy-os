@@ -1,0 +1,168 @@
+--- a/system/lisp/list.c
++++ b/system/lisp/list.c
+@@ -27,7 +27,7 @@
+     return result;
+ }
+ 
+-static LispValue length(LispWorld *world, LispValue seq)
++LispValue lisp_slot_length(LispWorld *world, LispValue seq)
+ {
+     const LispValue *object = lisp_object(world, seq, LISP_STRING);
+     if (object == NULL) {
+@@ -150,7 +150,7 @@
+         return field(world, value, name[1] == 'A' ? 0 : 1);
+     }
+     if (strcmp(name, "LENGTH") == 0) {
+-        return length(world, value);
++        return lisp_slot_length(world, value);
+     }
+     if (strcmp(name, "REVERSE") == 0) {
+         return reverse(world, value);
+--- a/system/lisp/native_bind.c
++++ b/system/lisp/native_bind.c
+@@ -42,6 +42,8 @@
+     return frame;
+ }
+ 
++bool lisp_primitive_slots(LispWorld *, const LispValue *, LispFrame *);
++
+ bool lisp_native_enter_slots(LispWorld *world, LispProcess *process, LispFrame *caller)
+ {
+     LispValue function = caller->slots[caller->call_function];
+@@ -49,7 +51,7 @@
+     if (symbol != NULL) {
+         function = symbol[LISP_SYM_FUNCTION];
+         if (function == LISP_UNBOUND) {
+-            return false;
++            return lisp_primitive_slots(world, symbol, caller);
+         }
+     }
+     const LispValue *closure = lisp_object(world, function, LISP_CLOSURE);
+--- a/system/lisp/primitives.c
++++ b/system/lisp/primitives.c
+@@ -59,18 +59,21 @@
+ }
+ 
+ /* Entries without a C handler have a dedicated path in the apply frame. */
++enum FastPrimitive { FAST_NONE, FAST_ADD, FAST_SUB, FAST_LT, FAST_LE, FAST_GT, FAST_GE, FAST_NUMEQ, FAST_INC, FAST_DEC, FAST_EQ, FAST_EQL, FAST_NIL, FAST_CAR, FAST_CDR, FAST_CONS, FAST_LEN, FAST_FIELD };
++
+ typedef struct BuiltinEntry {
+     const char *name;
+     Builtin call;
++    uint32_t fast;
+ } BuiltinEntry;
+ 
+ static const BuiltinEntry builtins[] = {
+-    {"+", arithmetic}, {"-", arithmetic}, {"*", arithmetic}, {"/", arithmetic},
++    {"+", arithmetic, FAST_ADD}, {"-", arithmetic, FAST_SUB}, {"*", arithmetic}, {"/", arithmetic},
+     {"%JOIN-NAME", lisp_join_name}, {"STRINGP", stringp},
+     {"%PUBLISH-FUNCTION", lisp_publish_native}, {"%PUBLISH-MACRO", lisp_publish_native},
+     {"%DEFINE-STRUCT", lisp_struct_op}, {"%STRUCT-MAKE", lisp_struct_op},
+     {"%STRUCT-IS", lisp_struct_op}, {"%STRUCT-COPY", lisp_struct_op},
+-    {"%STRUCT-SLOT", lisp_struct_op}, {"%STRUCT-ACCESSOR", lisp_struct_op},
++    {"%STRUCT-SLOT", lisp_struct_op, FAST_FIELD}, {"%STRUCT-ACCESSOR", lisp_struct_op},
+     {"%STRUCT-ACCESSOR-SET", lisp_struct_op}, {"%METHOD-PUBLISH", lisp_method_publish},
+     {"MAKE-HASH-TABLE", lisp_hash_op}, {"GETHASH", lisp_hash_op}, {"%HASH-SET", lisp_hash_op},
+     {"REMHASH", lisp_hash_op}, {"CLRHASH", lisp_hash_op}, {"HASH-TABLE-COUNT", lisp_hash_op},
+@@ -83,11 +86,11 @@
+     {"MAKE-CONDITION", lisp_condition_op}, {"CONDITION-KIND", lisp_condition_op},
+     {"CONDITION-REPORT", lisp_condition_op}, {"CONDITION-FIELDS", lisp_condition_op},
+     {"VALUES", lisp_values_op}, {"VALUES-LIST", lisp_values_op},
+-    {"EQ", compare_eq}, {"EQL", compare_eq}, {"EQUAL", lisp_list_op},
+-    {"CONS", lisp_list_op}, {"CAR", lisp_list_op}, {"CDR", lisp_list_op},
++    {"EQ", compare_eq, FAST_EQ}, {"EQL", compare_eq, FAST_EQL}, {"EQUAL", lisp_list_op},
++    {"CONS", lisp_list_op, FAST_CONS}, {"CAR", lisp_list_op, FAST_CAR}, {"CDR", lisp_list_op, FAST_CDR},
+     {"LIST", lisp_list_op}, {"LIST*", lisp_list_op}, {"APPEND", lisp_list_op},
+-    {"REVERSE", lisp_list_op}, {"LENGTH", lisp_list_op}, {"NTH", lisp_list_op},
+-    {"NULL", lisp_list_op}, {"NOT", lisp_list_op}, {"ATOM", lisp_list_op},
++    {"REVERSE", lisp_list_op}, {"LENGTH", lisp_list_op, FAST_LEN}, {"NTH", lisp_list_op},
++    {"NULL", lisp_list_op, FAST_NIL}, {"NOT", lisp_list_op, FAST_NIL}, {"ATOM", lisp_list_op},
+     {"CONSP", lisp_list_op}, {"SYMBOLP", lisp_list_op}, {"NUMBERP", lisp_list_op},
+     {"RPLACA", lisp_list_op}, {"RPLACD", lisp_list_op},
+     {"AREF", lisp_sequence_op}, {"CHAR", lisp_sequence_op}, {"VECTOR", lisp_sequence_op},
+@@ -99,9 +102,9 @@
+     {"%CC-PACK-BLOCK", lisp_pack_block}, {"%CC-ERROR", lisp_compiler_error},
+     {"%CC-ARITY", lisp_compiler_arity}, {"%CC-BINDING-NAME", lisp_compiler_binding_name},
+     {"INTERN", lisp_sequence_op}, {"GENSYM", lisp_sequence_op},
+-    {"1+", lisp_integer_op}, {"1-", lisp_integer_op}, {"=", lisp_integer_op},
+-    {"<", lisp_integer_op}, {">", lisp_integer_op}, {"<=", lisp_integer_op},
+-    {">=", lisp_integer_op}, {"/=", lisp_integer_op}, {"TRUNCATE", lisp_integer_op},
++    {"1+", lisp_integer_op, FAST_INC}, {"1-", lisp_integer_op, FAST_DEC}, {"=", lisp_integer_op, FAST_NUMEQ},
++    {"<", lisp_integer_op, FAST_LT}, {">", lisp_integer_op, FAST_GT}, {"<=", lisp_integer_op, FAST_LE},
++    {">=", lisp_integer_op, FAST_GE}, {"/=", lisp_integer_op}, {"TRUNCATE", lisp_integer_op},
+     {"MOD", lisp_integer_op}, {"ASH", lisp_integer_op}, {"LOGAND", lisp_integer_op},
+     {"LOGIOR", lisp_integer_op}, {"LOGXOR", lisp_integer_op}, {"LOGNOT", lisp_integer_op},
+     {"FUNCALL", NULL}, {"APPLY", NULL}, {"MACROEXPAND", NULL}, {"MACROEXPAND-1", NULL},
+@@ -161,3 +164,72 @@
+     lisp_return_values(world, process, result, frame->values);
+     return true;
+ }
++
++LispValue lisp_slot_length(LispWorld *, LispValue);
++
++bool lisp_primitive_slots(LispWorld *world, const LispValue *symbol, LispFrame *frame)
++{
++    uint32_t cached = symbol[LISP_SYM_FLAGS] >> BUILTIN_SHIFT;
++    if (symbol[LISP_SYM_PACKAGE] != LISP_USER_PACKAGE || cached == 0 || cached == BUILTIN_MISS) {
++        return false;
++    }
++    uint32_t op = builtins[cached - 1u].fast;
++    uint32_t count = frame->argument_count;
++    const LispValue *args = frame->slots + frame->first_argument;
++    LispValue value;
++    if (op == FAST_NONE) {
++        return false;
++    }
++    if (count == 2 && op >= FAST_ADD && op <= FAST_NUMEQ && ((args[0] | args[1]) & 3u) == 0) {
++        int32_t a = lisp_number(args[0]), b = lisp_number(args[1]);
++        if (op == FAST_ADD || op == FAST_SUB) {
++            int32_t sum = op == FAST_ADD ? a + b : a - b;
++            if (sum < LISP_FIX_MIN || sum > LISP_FIX_MAX) {
++                return false;
++            }
++            value = lisp_fixnum(sum);
++        } else {
++            bool test = op == FAST_LT ? a < b : op == FAST_LE ? a <= b :
++                        op == FAST_GT ? a > b : op == FAST_GE ? a >= b : a == b;
++            value = test ? LISP_TRUE : LISP_NIL;
++        }
++    } else if (count == 1 && (op == FAST_INC || op == FAST_DEC) && (args[0] & 3u) == 0) {
++        int32_t sum = lisp_number(args[0]) + (op == FAST_INC ? 1 : -1);
++        if (sum < LISP_FIX_MIN || sum > LISP_FIX_MAX) {
++            return false;
++        }
++        value = lisp_fixnum(sum);
++    } else if (count == 2 && (op == FAST_EQ || op == FAST_EQL)) {
++        bool equal = op == FAST_EQ ? args[0] == args[1] : lisp_eql(world, args[0], args[1]);
++        value = equal ? LISP_TRUE : LISP_NIL;
++    } else if (count == 1 && op == FAST_NIL) {
++        value = args[0] == LISP_NIL ? LISP_TRUE : LISP_NIL;
++    } else if (count == 2 && op == FAST_CONS) {
++        value = lisp_cons(world, args[0], args[1]);
++    } else if (count == 1 && (op == FAST_CAR || op == FAST_CDR)) {
++        LispValue *pair = lisp_pair(world, args[0]);
++        if (pair == NULL && args[0] != LISP_NIL) {
++            return false;
++        }
++        value = pair == NULL ? LISP_NIL : pair[op == FAST_CDR ? 1 : 0];
++    } else if (count == 1 && op == FAST_LEN) {
++        value = lisp_slot_length(world, args[0]);
++    } else if (count == 3 && op == FAST_FIELD) {
++        LispValue desc = lisp_struct_descriptor(world, args[0]);
++        const LispValue *instance = lisp_object(world, args[1], LISP_STRUCT);
++        uint32_t index = args[2] >> 2;
++        if (desc == LISP_NIL || instance == NULL || (args[2] & 3u) != 0 ||
++            instance[LISP_STRUCT_TAG] != desc || index >= instance[LISP_STRUCT_COUNT]) {
++            return false;
++        }
++        value = instance[LISP_STRUCT_FIRST + index];
++    } else {
++        return false;
++    }
++    if (world->error == NULL) {
++        lisp_native_write_slot(world, frame, frame->result_slot, value);
++        frame->values_slot = frame->result_slot;
++        frame->values = LISP_UNBOUND;
++    }
++    return true;
++}

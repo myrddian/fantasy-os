@@ -96,13 +96,24 @@ void lisp_frame_begin(LispWorld *world, LispFrame *frame, LispFrameKind kind, Li
     }
 }
 
-LispFrame *lisp_push_eval(LispWorld *world, LispProcess *process, LispValue form, LispValue env)
+/* lisp_push_frame already initialized the slots, phase and multiple-value state. */
+LispFrame *lisp_push_form(LispWorld *world, LispProcess *process, LispFrameKind kind,
+                          LispValue first, LispValue second)
 {
-    LispFrame *frame = lisp_push_frame(world, process, FRAME_EVAL, LISP_FRAME_INLINE);
+    LispFrame *frame = lisp_push_frame(world, process, kind, LISP_FRAME_INLINE);
     if (frame != NULL) {
-        lisp_frame_begin(world, frame, FRAME_EVAL, form, env);
+        frame->index = 0;
+        frame->limit = 0;
+        frame->mode = 0;
+        lisp_store(world, &frame->slots[0], first);
+        lisp_store(world, &frame->slots[1], second);
     }
     return frame;
+}
+
+LispFrame *lisp_push_eval(LispWorld *world, LispProcess *process, LispValue form, LispValue env)
+{
+    return lisp_push_form(world, process, FRAME_EVAL, form, env);
 }
 
 static void pop_frame(LispWorld *world, LispProcess *process)

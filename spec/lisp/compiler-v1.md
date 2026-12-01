@@ -27,7 +27,8 @@ entry, returns to the dispatcher, and evaluates the callee in a distinct logical
 calls resolve the symbol's function cell at that point. Thus guest Lisp call depth accumulates
 logical frames, while a native entry and its bridge use the kernel stack only during that entry.
 If the dispatcher finds a native closure with fixed arity matching the supplied arguments, it
-copies the values into the callee's new logical frame. Interpreted calls, primitives, methods,
+copies the values into the callee's new logical frame. Selected current builtins can consume their arguments directly from the rooted caller slots.
+Interpreted calls, other primitives, methods,
 extended lambda lists and arity errors follow the normal apply path.
 
 ## Runtime bridge ordinals
@@ -35,8 +36,8 @@ extended lambda lists and arity errors follow the normal apply path.
 For a kind 2 relocation, the operand is the address of the ordinal's bridge. An entry calls the
 bridge with `LIT address` and `CALLI`, or transfers to it with a tail entry's `JMP`. Bridges use
 the C calling ABI and consume all their inputs. Both bridge address forms use a long instruction
-with a kind 2 relocation at its operand byte offset. Only ordinals 2, 3, 4, and 20 through 23 are
-valid `JMP` destinations. Ordinals 20 through 23 are exclusive to tail entries. A tail entry
+with a kind 2 relocation at its operand byte offset. Only ordinals 2, 3, 4, and 20 through 26 are
+valid `JMP` destinations. Ordinals 20 through 26 are exclusive to tail entries. A tail entry
 must supply the exact number of `LIT` arguments for its bridge using short or long encodings.
 Neither short nor long framed branches can target a tail entry's instructions.
 
@@ -66,11 +67,28 @@ Neither short nor long framed branches can target a tail entry's instructions.
 | 21 | Copy lexical and continue | frame, source slot, destination slot, continuation | Raw action |
 | 22 | Stage named call | process, frame, function slot, tagged symbol, first argument slot, argument count, result slot, resume continuation | Raw action |
 | 23 | Prepare two arguments | frame, first destination slot, source flags, first source, second source, resume continuation | Raw action |
+| 24, 25 | Guarded CAR, CDR | Same inputs as ordinal 22 | Raw action |
+| 26 | Guarded predicate | frame, tagged symbol, first of two argument slots, true continuation, false continuation, fallback continuation | Raw action |
 
 Store and copy use the same write barrier and multiple-value handling as Write slot. Copy lexical
 dereferences a captured cell before writing the destination.
 The named-call bridge stores the symbol and stages the call in one continuation. It runs after
 argument evaluation. Symbol resolution still uses the current binding when the call transfers.
+
+A compiled global single-argument CAR or CDR may end its tail block with a matching
+two-instruction read subroutine, `CAR; RET` or `CDR; RET`, immediately after the jump.
+Only its matching bridge can invoke it. The loader checks the opcode, return and range
+and rejects branches into this block. The bridge recognizes NIL, checks the current builtin
+binding, live allocation and active hardware arena before calling the subroutine.
+Other values or bindings use the ordinary call path.
+
+A two-argument EQ, =, <, <=, > or >= in an IF test or a COND clause with a body may use
+bridge 26. The compiler evaluates both arguments once, left to right. The bridge checks the
+current function cell and resolved builtin identity after the second argument. EQ compares
+identity, and numeric predicates compare two signed tagged fixnums. Cold bindings and
+ineligible inputs resume at an ordinary named call with the same rooted arguments. Predicate
+values used as data, test-only COND clauses and locally shadowed names retain their value
+semantics. Older modules keep their existing entry shapes and ordinals.
 
 The compiler may prepare two adjacent literal or lexical arguments in one continuation. Bits 0
 and 1 of the source flags select a lexical read for the corresponding source. Clear bits select

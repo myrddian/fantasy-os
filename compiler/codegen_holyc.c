@@ -25,13 +25,16 @@ void gen_native(Gen *g, Node *n)
     if (n->rhs != NULL) {
         gen_expr(g, n->rhs);
     }
-    if (n->args != NULL) {
+    if (n->args != NULL && (Op)n->value != OP_LIVEPAIR) {
         gen_block_transfer(g, n);
     } else if ((Op)n->value == OP_LOAD || (Op)n->value == OP_STORE) {
         gen_scalar_access(g, (Op)n->value);
     } else {
+        if (n->args != NULL) {
+            gen_expr(g, n->args);
+        }
         gen_op(g, (Op)n->value);
-        gen_set_effect(g, g->im->count - 1, (n->lhs != NULL) + (n->rhs != NULL),
+        gen_set_effect(g, g->im->count - 1, (n->lhs != NULL) + (n->rhs != NULL) + (n->args != NULL),
                        n->type->kind != TY_VOID);
     }
 }

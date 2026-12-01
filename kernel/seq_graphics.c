@@ -1,0 +1,32 @@
+#include "seq_internal.h"
+
+#if __CONS32_PROFILE__
+bool seq_graphics_draining(void)
+{
+    seq_reap();
+    for (uint32_t i = 0; i < SEQ_CHANNELS; i++) {
+        const SeqJob *job = &seq_jobs[i];
+
+        if (job->owner == NULL && job->pages != 0 && (job->authority & SEQ_AUTH_GRAPHICS)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Staged reservations have no hardware generation. Count any live prepared generation until
+ * it is terminal, including one that still drains after its handle has been revoked. */
+bool seq_prepared_graphics_active(void)
+{
+    for (uint32_t i = 0; i < SEQ_CHANNELS; i++) {
+        const SeqJob *job = &seq_jobs[i];
+        if (job->immutable_data && job->generation != 0) {
+            volatile uint32_t *bank = seq_job_bank(job);
+            if (bank[SQ_GENERATION] == job->generation && !seq_terminal(bank[SQ_STATUS] & 0xffu)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+#endif

@@ -25,7 +25,7 @@ typedef enum DeviceAction {
 
 typedef enum DeviceResource {
     DEVICE_BITMAP, DEVICE_SAMPLE, DEVICE_CHANNEL, DEVICE_VOICE, DEVICE_EFFECT,
-    DEVICE_RESOURCE_COUNT
+    DEVICE_SAMPLE_CLIP, DEVICE_RESOURCE_COUNT
 } DeviceResource;
 
 typedef struct DeviceLease {
@@ -57,6 +57,7 @@ typedef struct DeviceCall {
     uint32_t words[DEVICE_WORDS], output[8], scratch[DEVICE_STAGE_WORDS];
     uint32_t count, used, retire;
     DeviceSlice stream, write;
+    SndSampleClip *sample_clip;
 } DeviceCall;
 
 /* Tables contain only native word/pointer parameters and one native result. */

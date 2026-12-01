@@ -38,6 +38,10 @@ void snd_reap_channels(void)
     for (uint32_t channel = 0; channel < SND_CHANNELS; channel++) {
         SndLane *lane = &snd_session.channels[channel];
 
+        /* A clip can retrigger a finished one-shot before its final STOP. */
+        if (lane->role == SND_LANE_CLIP) {
+            continue;
+        }
 #if SND_SEQ_RESIDENT_TRIAL
         if (lane->role == SND_LANE_FREE ||
             (snd_session.pcm_lane == channel + 1 ? snd_pcm_playing() :
@@ -61,6 +65,9 @@ void snd_reap_channels(void)
 
 void snd_start_channel(uint32_t channel, const SndSamplePlay *play, const SndChannelSetup *setup)
 {
+    if (snd_session.channels[channel].role == SND_LANE_CLIP) {
+        snd_sample_clip_reassign();
+    }
 #if SND_SEQ_RESIDENT_TRIAL
     if (snd_session.pcm_lane == channel + 1) {
         snd_pcm_stop();

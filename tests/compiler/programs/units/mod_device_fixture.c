@@ -14,6 +14,11 @@ Cons32DeviceStatus snd_owner(void)
     return CONS32_DEVICE_OK;
 }
 
+void snd_sample_clip_reassign(void)
+{
+    /* The interpreter fixture never queues or takes ownership of sample clips. */
+}
+
 #if SND_SEQ_MOD
 void snd_mod_quiesce(void)
 {

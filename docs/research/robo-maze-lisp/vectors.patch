@@ -1,0 +1,43 @@
+--- a/system/lisp/primitives.c
++++ b/system/lisp/primitives.c
+@@ -59,7 +59,7 @@
+ }
+ 
+ /* Entries without a C handler have a dedicated path in the apply frame. */
+-enum FastPrimitive { FAST_NONE, FAST_ADD, FAST_SUB, FAST_LT, FAST_LE, FAST_GT, FAST_GE, FAST_NUMEQ, FAST_INC, FAST_DEC, FAST_EQ, FAST_EQL, FAST_NIL, FAST_CAR, FAST_CDR, FAST_CONS, FAST_LEN, FAST_FIELD };
++enum FastPrimitive { FAST_NONE, FAST_ADD, FAST_SUB, FAST_LT, FAST_LE, FAST_GT, FAST_GE, FAST_NUMEQ, FAST_INC, FAST_DEC, FAST_EQ, FAST_EQL, FAST_NIL, FAST_CAR, FAST_CDR, FAST_CONS, FAST_LEN, FAST_FIELD, FAST_AREF, FAST_BYTE_REF };
+ 
+ typedef struct BuiltinEntry {
+     const char *name;
+@@ -93,9 +93,9 @@
+     {"NULL", lisp_list_op, FAST_NIL}, {"NOT", lisp_list_op, FAST_NIL}, {"ATOM", lisp_list_op},
+     {"CONSP", lisp_list_op}, {"SYMBOLP", lisp_list_op}, {"NUMBERP", lisp_list_op},
+     {"RPLACA", lisp_list_op}, {"RPLACD", lisp_list_op},
+-    {"AREF", lisp_sequence_op}, {"CHAR", lisp_sequence_op}, {"VECTOR", lisp_sequence_op},
++    {"AREF", lisp_sequence_op, FAST_AREF}, {"CHAR", lisp_sequence_op}, {"VECTOR", lisp_sequence_op},
+     {"MAKE-ARRAY", lisp_sequence_op}, {"MAKE-BYTE-VECTOR", lisp_sequence_op},
+-    {"BYTE-REF", lisp_sequence_op}, {"SYMBOL-NAME", lisp_sequence_op},
++    {"BYTE-REF", lisp_sequence_op, FAST_BYTE_REF}, {"SYMBOL-NAME", lisp_sequence_op},
+     {"CHAR-CODE", lisp_sequence_op}, {"CODE-CHAR", lisp_sequence_op},
+     {"%VECTOR-SET", lisp_sequence_op}, {"%BYTE-SET", lisp_sequence_op},
+     {"%CHAR-SET", lisp_sequence_op},
+@@ -212,6 +212,19 @@
+             return false;
+         }
+         value = pair == NULL ? LISP_NIL : pair[op == FAST_CDR ? 1 : 0];
++    } else if (count == 2 && (op == FAST_AREF || op == FAST_BYTE_REF) && (args[1] & 3u) == 0) {
++        uint32_t pos = (uint32_t)lisp_number(args[1]);
++        uint32_t kind = op == FAST_AREF ? LISP_VECTOR : LISP_BYTES;
++        const LispValue *sequence = lisp_object(world, args[0], kind);
++        if (sequence == NULL || pos >= sequence[0]) {
++            return false;
++        }
++        if (op == FAST_AREF) {
++            value = sequence[1u + pos];
++        } else {
++            uint32_t word = sequence[1u + pos / 4u];
++            value = lisp_fixnum((word >> (8u * (pos % 4u))) & 255u);
++        }
+     } else if (count == 1 && op == FAST_LEN) {
+         value = lisp_slot_length(world, args[0]);
+     } else if (count == 3 && op == FAST_FIELD) {

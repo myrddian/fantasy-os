@@ -29,6 +29,8 @@ typedef struct SeqJob {
     Task *owner;
     uint32_t handle_generation, generation, events;
     uint32_t allocation, pages, data, bytes, authority, scratch, scratch_bytes;
+    uint32_t list_count, descriptor_count;
+    bool immutable_data;
     uint32_t wait_mask, wait_start, wait_ms;
 } SeqJob;
 
@@ -41,6 +43,7 @@ void seq_tick(uint32_t now);
 void seq_task_end(const Task *task);
 void seq_task_hold(Task *task, uint32_t authority);
 bool seq_graphics_draining(void);
+bool seq_prepared_graphics_active(void);
 bool graphics_owned(const Task *task);
 bool graphics_claimed(void);
 bool seq_available(void);
@@ -51,6 +54,8 @@ int32_t seq_system_open(uint32_t authority, uint32_t target, uint32_t data, uint
 bool seq_ram(const void *pointer, uint32_t bytes);
 bool seq_terminal(uint32_t hardware_state);
 SeqJob *seq_find(uint32_t handle);
+SeqJob *seq_find_prepared(uint32_t handle);
+int32_t seq_new_handle(SeqJob *job);
 volatile uint32_t *seq_job_bank(const SeqJob *job);
 uint32_t seq_status_read(const SeqJob *job, SeqStatusInfo *status);
 void seq_reap(void);

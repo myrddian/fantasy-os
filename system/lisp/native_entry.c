@@ -1,6 +1,6 @@
 #include "transfer.h"
+#include "primitive_slots.h"
 
-#define STACK_RESERVE 2048u
 
 LispFrame *lisp_push_native(LispWorld *world, LispProcess *process, LispValue closure,
                              const LispNativeEntry *entries, uint32_t count, uint32_t slots)
@@ -87,10 +87,7 @@ static bool native_stack_room(void)
 #ifdef LISP_HOST_COMPILER
     return false;
 #else
-    uint32_t dsp = __builtin_rdctx(0), rsp = __builtin_rdctx(1);
-    uint32_t data_limit = __builtin_rdctx(2), return_limit = __builtin_rdctx(4);
-    return dsp >= data_limit && dsp - data_limit >= STACK_RESERVE &&
-           rsp >= return_limit && rsp - return_limit >= STACK_RESERVE;
+    return __builtin_stackroom() != 0;
 #endif
 }
 
@@ -104,13 +101,9 @@ static void transfer_call(LispWorld *world, LispProcess *process, LispFrame *fra
         frame->call_pending = false;
         return;
     }
-    if (!lisp_reserve(world, frame->argument_count, 0)) {
+    LispValue arguments = lisp_slot_arguments(world, frame);
+    if (world->error != NULL) {
         return;
-    }
-    LispValue arguments = LISP_NIL;
-    uint32_t end = frame->first_argument + frame->argument_count;
-    for (uint32_t i = end; i > frame->first_argument; i--) {
-        arguments = lisp_cons(world, frame->slots[i - 1u], arguments);
     }
     LispFrame *child = lisp_push_apply(world, process, frame->slots[frame->call_function], arguments);
     if (child != NULL) {

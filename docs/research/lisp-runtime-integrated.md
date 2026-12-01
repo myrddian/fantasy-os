@@ -207,6 +207,57 @@ and verifies the original binding receives the primary value. It also checks emp
 sequential assignments, invalid targets, dotted tails and cycles, including rejection before
 any right-hand-side side effect.
 
+## Compiler lookup and growing work vectors
+
+On `96a24fa`, the fifth list-walker compilation made 22 lexical-function lookups across
+117 environment entries. None contained a local function. The compiler now remembers the
+last environment it proved has no function bindings. Each compilation owns its cache.
+Extending the lexical scope constructs a new environment, and an environment containing
+local functions still resolves the nearest binding. Global calls retain live redefinition.
+
+The compiler also used to allocate 4,096 block slots, 4,096 literal slots and 512 closure
+template slots for every compilation. The list walker used 28, 12 and one respectively.
+The work vectors now start at 128, 128 and 32 slots and double independently on demand.
+The block vector grows when reserving a block so that forward references keep their indices.
+
+| Compile and install, mean ms at 16 MHz | Baseline | Lookup only | Growth only | Both | Time saved |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Increment | 367.78 | 361.58 | 305.19 | 301.08 | 18.1% |
+| Sum function | 1,956.50 | 1,870.11 | 1,707.81 | 1,640.53 | 16.1% |
+| Lexically shadowed CAR | 939.75 | 928.44 | 833.92 | 826.92 | 12.0% |
+| List walker | 2,779.81 | 2,452.58 | 2,473.53 | 2,192.64 | 21.1% |
+| CONDITIONS.LSP | 12,199.70 | 10,381.15 | 11,436.10 | 9,788.20 | 19.8% |
+| PRELUDE.LSP | 54,903.33 | 45,586.33 | 53,258.67 | 44,271.17 | 19.4% |
+
+Each column uses the same guest executable, kernel and firmware with the corresponding
+compiler source and compiled cache installed. Baseline is `96a24fa` and lookup only is
+`68978f2`. Each workload begins at its image's post-startup snapshot. The driver times
+Return through the expected result and next prompt, polling every 4,000 guest clocks.
+The function means cover nine definitions each, CONDITIONS five builds and PRELUDE three.
+Each trial invokes the installed code and checks the result outside the timed interval.
+Replaying the first trial for each workload produced byte-identical modules across all
+four images. PRELUDE used 541 blocks and 301 literals, growing both vectors multiple times.
+[Individual guest clocks](lisp-runtime/compiler-workspace.tsv)
+
+The packaged regression interleaves two compilations during macro expansion and checks
+global macros, nested FLET, recursive LABELS and captured function references. A second
+fixture compiles 33 closures in one module using 297 blocks and 165 literals. It invokes
+closures from the beginning, middle and end after all three vectors grow.
+
+The packaged native Lisp compiler rebuilt its complete source on the guest, installed
+the result and rebuilt itself a second time. Both passes used 3,321 blocks and 1,688
+literals and produced the same 205,028 bytes as the packaged compiler cache (SHA-256
+`d28415bc0a6360c62d168879c279922c167d3c6155715151050a3149da33143a`). Each newly
+installed compiler also compiled an increment function that returned 42 for input 41.
+
+The combined column can be reproduced from the repository root with the packaged image.
+
+```sh
+make build/bench-emacs.img build/kernel.c32n build/native-stack-v6.c32u
+odin build docs/research/lisp-live-pair/compile -collection:cons32=. -o:speed -out:build/compiler-workspace-bench
+build/compiler-workspace-bench build/bench-emacs.img build/native-stack-v6.c32u workspace
+```
+
 ## Reproduction and coverage
 
 Run `python3 -B docs/research/lisp-runtime/measure.py` from the repository root. Use

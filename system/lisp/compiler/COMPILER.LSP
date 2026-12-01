@@ -16,14 +16,24 @@
 (defun %cc-lit (word)
   (list 1 word))
 
+; Blocks, literals and templates reserve consecutive slots. Copy a full backing
+; vector before publishing its replacement in this compilation's state.
+(defun %cc-grow (s field old)
+  (let* ((size (length old))
+         (new (make-array (+ size size))))
+    (copy-vector-range new 0 old 0 size)
+    (%vector-set s field new)))
+
 (defun %cc-constant (s value)
-  (let ((i (aref s 3)))
-    (%vector-set (aref s 2) i value)
+  (let ((i (aref s 3)) (literals (aref s 2)))
+    (if (= i (length literals)) (setq literals (%cc-grow s 2 literals)))
+    (%vector-set literals i value)
     (%vector-set s 3 (+ i 1))
     (list 1 (list 1 i))))
 
 (defun %cc-reserve-block (s)
-  (let ((i (aref s 1)))
+  (let ((i (aref s 1)) (blocks (aref s 0)))
+    (if (= i (length blocks)) (%cc-grow s 0 blocks))
     (%vector-set s 1 (+ i 1))
     (- i (aref s 6))))
 
@@ -295,7 +305,7 @@
 
 (defun %cc-lambda-template (s args env dst next name)
   (%cc-arity args 1 nil)
-  (let ((names nil) (slots nil) (index (aref s 8)))
+  (let ((names nil) (slots nil) (index (aref s 8)) (templates (aref s 7)))
     (%dolist (binding env)
       (let ((key (car binding)) (slot (cdr binding)))
         (cond ((< slot 0) (setq names (cons (list :dynamic key) names)))
@@ -303,7 +313,8 @@
                (setq names (cons (list :block (nth 1 key)) names)
                      slots (cons (list slot) slots)))
               (t (setq names (cons key names) slots (cons slot slots))))))
-    (%vector-set (aref s 7) index
+    (if (= index (length templates)) (setq templates (%cc-grow s 7 templates)))
+    (%vector-set templates index
       (append (list '%template-def index (car args) (reverse names) name) (cdr args)))
     (%vector-set s 8 (1+ index))
     (%cc-block s
@@ -527,7 +538,7 @@
       reversed))
 
 (defun %cc-compile (forms)
-  (let ((s (vector (make-array 4096) 0 (make-array 4096) 0 0 nil 0 (make-array 512) 0))
+  (let ((s (vector (make-array 128) 0 (make-array 128) 0 0 nil 0 (make-array 32) 0))
         (definitions nil))
     (%dolist (form forms)
       (if (or (eq (car form) 'defun) (eq (car form) 'defmacro)

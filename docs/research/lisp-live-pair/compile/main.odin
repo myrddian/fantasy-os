@@ -24,7 +24,7 @@ ready :: proc(m: ^machine.Machine, expected: string) -> bool {
 	return result == expected
 }
 
-measure :: proc(m: ^machine.Machine, label, form, expected: string) {
+measure :: proc(m: ^machine.Machine, label, form, expected: string, max_polls := 190_000) {
 	for i := 0; i < len(form); i += 20 {
 		_, accepted := machine.type_text(m, form[i:min(i+20, len(form))])
 		assert(accepted)
@@ -36,7 +36,7 @@ measure :: proc(m: ^machine.Machine, label, form, expected: string) {
 	start := machine.inspect(m).clocks
 	_, accepted := machine.type_text(m, "\n")
 	assert(accepted)
-	for _ in 0 ..< 190_000 {
+	for _ in 0 ..< max_polls {
 		step(m, 4_000)
 		if ready(m, expected) {
 			fmt.printfln("%s %d", label, machine.inspect(m).clocks-start)
@@ -57,6 +57,10 @@ main :: proc() {
 	step(&m, 48_000_000)
 	assert(machine.hotspot_start(&m, 4_000))
 	measure(&m, "startup", "run lisp", "")
+	if len(os.args) == 4 && os.args[3] == "workspace" {
+		measure_workspaces(&m)
+		return
+	}
 	if len(os.args) == 4 && os.args[3] == "verify" {
 		verify_definitions(&m)
 		return

@@ -15,8 +15,10 @@ the complete console script. Near-expiry lateness is 9/10 clocks on SSA and 12/1
 After integrating main at `5998179`, the first 60M console edges spill 187 words on SSA and
 185 on normal. The complete script spills 29,763 and 40,021 respectively.
 The normal and SSA images both exceed the 8,295-clock masked-span limit during loading.
-The whole-system SSA debug-frame REPL also reaches 9,766 clocks during a locked heap free
-and the following timer interrupt. See the [post-merge measurements](../research/ssa-optimisation-tactics.md#main-integration-rerun).
+The whole-system SSA debug-frame REPL reached 9,766 clocks in a locked heap free followed by
+a pending timer interrupt. Bounding the buddy allocator’s root-size calculation reduced that
+interval to 7,516 clocks. Forcing the same overlap on normal with debug frames took 7,517.
+See the [allocator verification](../research/ssa-optimisation-tactics.md#verified-allocator-follow-up).
 The loader remains separate work. The post-tick FIFO admission cutoff is now 4,000 clocks.
 With the earlier 5,000-clock cutoff, the whole-kernel SSA debug-frame build admitted an F12
 switch late in a masked interval and took 8,588 clocks. The revised cutoff brought that phase to 7,175 clocks. It took 6,172

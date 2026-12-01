@@ -2,8 +2,9 @@
 
 **Implemented.** SSA now closes dead slots across returning branches and performs immediate ADD
 updates in place. The kernel uses the positive-delay fast path and programs exact far deadlines
-with or without debug frames. See the [post-merge rerun](#main-integration-rerun) and the [integrated results](#integrated-results) for the final
-compiler, physical stack traffic and the owner’s decision on ADD.
+with or without debug frames. The [allocator follow-up](#verified-allocator-follow-up) gives
+the measurements after merging main and fixing the REPL interrupt overrun. The
+[integrated results](#integrated-results) record the original ADD decision.
 
 The following five sections record the original paired trials against `652a7f3`. Their individual
 measurements describe those experiments. The [phase 2 close-out](ssa-phase2-closeout.md) gives the
@@ -374,3 +375,56 @@ across six configurations, replaying seeds 823000–823399 and 824000–824399 a
 826000–826399 for each of six generators.
 Both clean backends passed the standard, slow and desktop suites. The compiler harness passed
 all 712 checks on each backend with the exact stack-limit regression included.
+
+## Verified allocator follow-up
+
+On build 111, the longest SSA debug-frame REPL interval spent 7,783 clocks in the locked
+free path. A pending Timer 0 interrupt then consumed another 1,983 clocks before the
+guest resumed. Three root lookups during validation and coalescing spent 3,162 clocks in
+`root_pages`. It repeatedly halved the maximum root size to find the largest power of two
+that fit the remaining pages. Build 112 caps the count at the same maximum and finds its
+highest set bit in a fixed number of shifts. The free-list and block checks still run
+under the same lock.
+
+| Longest masked REPL interval (clocks) | Normal | SSA | Normal with frames | SSA with frames |
+| --- | ---: | ---: | ---: | ---: |
+| Original allocator, original timer schedule | 6,703 | 6,543 | 7,788 | 9,766 |
+| Bounded sizing, original timer schedule | 4,300 | 4,321 | 5,499 | 7,516 |
+| Bounded sizing, timer forced pending during free | 5,971 | 5,906 | 7,517 | 7,516 |
+
+On build 112, shifting Timer 0 to expire 65 or 3,121 clocks into the traced interval
+gave the same maximum in each configuration. With expiry delayed past unlock, the framed
+free took 5,499 clocks on normal and 5,524 on SSA. All 16 replays returned 300. The worst
+measured interval during this REPL workload was 778 clocks below the 8,295-clock limit.
+The same forced overlap reached 9,806 clocks on the original framed normal build.
+
+| Window | Normal clocks | SSA clocks | Normal spills / fills | SSA spills / fills | Longest masked, normal / SSA |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Loader boot to first check | 12,987,839 | 12,571,626 | 13 / 0 | 10 / 0 | 3,183 / 3,053 |
+| DUEL ELF parse | 5,956,939 | 5,853,799 | 0 / 0 | 0 / 0 | 1,647 / 1,564 |
+| Lisp REPL form | 26,079,990 | 25,319,994 | 5,921 / 5,919 | 1,768 / 1,765 | 4,300 / 4,321 |
+| Guest CC compiling hello.c | 68,417,466 | 67,767,814 | 589 / 588 | 406 / 406 | 63,007 / 63,214 |
+| Boot from reset, 16M edges | 15,941,245 | 15,909,141 | 49 / 28 | 30 / 14 | 12,563 / 12,050 |
+| Console from reset, 60M edges | 59,999,958 | 59,999,960 | 185 / 154 | 187 / 166 | 5,264 / 5,168 |
+| Console, phase 1 through halt | 1,053,597,811 | 1,052,317,709 | 40,021 / 40,008 | 29,763 / 29,758 | 7,023 / 6,921 |
+
+The four fixed jobs took 113,442,234 clocks on normal and 111,513,233 on SSA (1.70% fewer).
+Compared with the merged tree before the allocator fix, they saved 284,984 and 207,840
+clocks respectively. The complete console took the same clocks on both runs of each backend.
+Its longest masked spans with debug frames were 8,037 on normal and 7,348 on SSA.
+Near-expiry timer lateness was 12/13 on normal and 9/10 on SSA, or 81/80 and 87/86 with
+debug frames. The boot and guest-compiler loader intervals still exceed 8,295 on both backends.
+
+Within SSA, enabling immediate ADD saved 351,220 clocks across the four jobs and 15 REPL
+spills. It added 44 guest-compiler spills and 395 full-console spills. The full console
+took 1,046,077,871 clocks with the rewrite disabled and 1,052,317,709 with it enabled.
+The selected SSA configuration includes the rewrite.
+
+The sizing results matched the old algorithm for every count through 65,537, values adjacent
+to each unsigned 32-bit power of two, the maximum unsigned value and 100,000 mixed inputs.
+The allocator suite passed on all four configurations. An additional guest test filled four
+roots of 8, 4, 2 and 1 pages, checked failed and successful resizing across roots, preserved
+the allocation contents and returned all pages. All 43,200 differential guest results matched
+their host oracles across six compiler configurations.
+The merged normal and SSA builds each passed `make test` and `make test-all`, including
+all 712 compiler checks and the slow and desktop suites.

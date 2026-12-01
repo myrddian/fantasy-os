@@ -2619,3 +2619,11 @@ complete console spills 29,026 versus 39,988 physical words. Near-expiry latenes
 fixed-workload clocks compared with the same compiler without the rewrite. The normal compiler
 remains the default. [Integrated measurements and regression
 coverage](ssa-optimisation-tactics.md#integrated-results)
+
+## Buddy root sizing after the main integration (2026-12-01)
+
+In build 112 the debug-frame Lisp REPL took 7,516 clocks with interrupts masked on SSA,
+down from 9,766. A timer forced pending during the same free took 7,517 on framed normal.
+The four fixed jobs took 111,513,233 clocks on SSA and 113,442,234 on normal. Across the full
+console, SSA spilled 29,763 words and normal spilled 40,021. The separate loader overrun
+persists on both backends. [Matched workloads and timer replays](ssa-optimisation-tactics.md#verified-allocator-follow-up)

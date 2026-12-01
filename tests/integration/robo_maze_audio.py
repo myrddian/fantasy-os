@@ -11,13 +11,13 @@ from typing import NamedTuple
 
 from robo_maze import (
     EDITOR, FLOOR, MODE, NOTICE, RUN, TICKS, TRACK, Machine, edit, enter_slot, expect, glyphs, launch, pick_mode,
-    press_key, replace, tick,
+    new_run, press_key, replace, tick,
 )
 
 
 HZ = 16_000_000
-# Seventy-five legal actions take the relay and lift on the crafted Switchback floor.
-SWITCHBACK = "ffflbbbblbbbbbbfffflbblbblbbbbbblbflbbbbbbbbbbblfflblbbbbbbbbblfflfffblbblf"
+# A replay of the generated Switchback for seed 81.
+SWITCHBACK = "lbbbbflblbbbflblbbbblfffffffffflbwfffffffffbbbbbbbbbflblbbbbbbbbblbbbbbbbbbblbbbbwf"
 
 
 def advance(machine, clocks):
@@ -144,7 +144,7 @@ def drive(machine):
             break
     else:
         raise AssertionError("No servo sounded on a free synth voice")
-    for n in range(2, 13):
+    for n in range(2, 10):
         tick(machine, n)
     expect(machine, FLOOR, "FLOOR  2")
     expect(machine, TRACK, "Glass Relay")
@@ -152,7 +152,7 @@ def drive(machine):
 
     # Install a switchback pilot through the editor and let it drive to the third score.
     edit(machine)
-    moves = {"f": ":forward", "b": ":back", "l": ":left"}
+    moves = {"f": ":forward", "b": ":back", "l": ":left", "w": ":wait"}
     plan = " ".join(moves[step] for step in SWITCHBACK)
     replace(machine, f"(defparameter *path* '({plan}))\n"
                      "(defun bot () (let ((action (car *path*)))\n"
@@ -181,6 +181,7 @@ def check(machine):
     machine.key("m")
     expect(machine, TRACK, "Clockwork Courier")
     stereo(machine)
+    new_run(machine, 81)
     drive(machine)
     names = {task["name"] for task in machine.tool("task_list")["tasks"]}
     assert "ROBOMAZE" in names and "RMSCORE" not in names, names

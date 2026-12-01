@@ -1,6 +1,6 @@
 #include "control.h"
 #include "editor.h"
-#include "source.h"
+#include "source-map.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -48,7 +48,7 @@ void rm_report(char *out, const char *prefix, const char *detail)
 
 enum Field { FORM, NAME, FUNCTION, MACRO, VALUE, FIELDS };
 typedef struct SourceForm {
-    uint32_t flags, line, slot;
+    uint32_t flags, slot;
 } SourceForm;
 
 typedef struct Edits {
@@ -56,10 +56,29 @@ typedef struct Edits {
     SourceForm *forms;
     uint32_t count, previous, capacity;
     bool bot;
+    PilotMap map;
+    const char *draft;
+    int *fault;
 } Edits;
 
-static void line_error(char *message, uint32_t line, const char *detail)
+static void line_error(Edits *edits, char *message, const char *at, const char *detail)
 {
+    if (strncmp(detail, "program-error: ", 15) == 0) {
+        detail += 15;
+    }
+    if (!at || !edits->draft) {
+        rm_report(message, "", detail);
+        return;
+    }
+    if (edits->fault) {
+        *edits->fault = (int)(at - edits->draft);
+    }
+    uint32_t line = 1;
+    for (const char *ch = edits->draft; ch < at; ch++) {
+        if (*ch == '\n') {
+            line++;
+        }
+    }
     char prefix[24] = "Line ";
     char reverse[10];
     uint32_t n = 0, pos = 5;
@@ -75,30 +94,36 @@ static void line_error(char *message, uint32_t line, const char *detail)
     rm_report(message, prefix, detail);
 }
 
-static bool stage(LispWorld *world, Edits *edits, LispValue form, uint32_t line)
+static bool stage(LispWorld *world, Edits *edits, LispValue form)
 {
     LispValue op, name, tail = form;
-    if (!lisp_take(world, &tail, &op) || !lisp_take(world, &tail, &name) ||
-        !lisp_bindable(world, name)) {
-        lisp_error(world, "Expected a named Lisp definition");
+    uint32_t slot = LISP_SYM_VALUE;
+    if (!lisp_take(world, &tail, &op)) {
+        lisp_error(world, "Start a definition with (defun bot () :forward)");
         return false;
     }
-    uint32_t slot = LISP_SYM_VALUE;
     if (lisp_named(world, op, "DEFUN")) {
         slot = LISP_SYM_FUNCTION;
-        if (lisp_named(world, name, "BOT")) {
-            LispValue args;
-            if (!lisp_take(world, &tail, &args) || args != LISP_NIL) {
-                lisp_error(world, "BOT takes zero arguments");
-                return false;
-            }
-            edits->bot = true;
-        }
     } else if (lisp_named(world, op, "DEFMACRO")) {
         slot = LISP_SYM_MACRO;
     } else if (!lisp_named(world, op, "DEFVAR") && !lisp_named(world, op, "DEFPARAMETER")) {
-        lisp_error(world, "Expected DEFUN, DEFMACRO, DEFVAR or DEFPARAMETER");
+        lisp_error(world, "Put actions inside a function, like (defun bot () :forward)");
         return false;
+    }
+    LispValue name_site = tail;
+    if (!lisp_take(world, &tail, &name) || !lisp_bindable(world, name)) {
+        edits->map.fault = rm_map_position(&edits->map, name_site);
+        lisp_error(world, "Give the definition a name, like BOT in (defun bot () :forward)");
+        return false;
+    }
+    if (slot == LISP_SYM_FUNCTION && lisp_named(world, name, "BOT")) {
+        LispValue args, site = tail;
+        if (!lisp_take(world, &tail, &args) || args != LISP_NIL) {
+            edits->map.fault = rm_map_position(&edits->map, site);
+            lisp_error(world, "Give BOT an empty input list, like (defun bot () :forward)");
+            return false;
+        }
+        edits->bot = true;
     }
     LispValue *s = lisp_object(world, name, LISP_SYMBOL);
     LispValue *r = edits->roots + edits->count * FIELDS;
@@ -107,28 +132,45 @@ static bool stage(LispWorld *world, Edits *edits, LispValue form, uint32_t line)
     lisp_store(world, &r[FUNCTION], s[LISP_SYM_FUNCTION]);
     lisp_store(world, &r[MACRO], s[LISP_SYM_MACRO]);
     lisp_store(world, &r[VALUE], s[LISP_SYM_VALUE]);
-    edits->forms[edits->count++] = (SourceForm){s[LISP_SYM_FLAGS], line, slot};
+    edits->forms[edits->count++] = (SourceForm){s[LISP_SYM_FLAGS], slot};
     return true;
+}
+
+static const char *reader_hint(const char *detail, char at)
+{
+    if (strcmp(detail, "reader-error: incomplete list") == 0) {
+        return "Missing closing parenthesis. Match each ( with a ).";
+    }
+    if (strcmp(detail, "reader-error: expected a form") == 0 && at == ')') {
+        return "Unexpected ). Check for an extra closing parenthesis.";
+    }
+    if (strcmp(detail, "reader-error: incomplete string") == 0) {
+        return "Unfinished string. Close the text with a double quote.";
+    }
+    if (strcmp(detail, "reader-error: empty keyword") == 0) {
+        return "Give the colon a name, like :forward.";
+    }
+    return detail;
 }
 
 static bool read_forms(LispWorld *world, Edits *edits, const char *source, char *message)
 {
-    const char *at = source;
-    uint32_t line = 1;
+    LispReadTrace *trace = edits->draft ? &edits->map.trace : NULL;
     for (;;) {
         const char *start;
         LispValue form;
-        bool read = lisp_read_located(world, &source, &form, &start);
-        while (at < start) {
-            if (*at++ == '\n') {
-                line++;
-            }
-        }
+        bool read = lisp_read_traced(world, &source, &form, &start, trace);
         if (!read && world->error == NULL) {
             return true;
         }
-        if (!read || edits->count >= edits->capacity || !stage(world, edits, form, line)) {
-            line_error(message, line, world->error ? world->error : "Too many definitions");
+        if (!read) {
+            line_error(edits, message, trace && trace->fault ? trace->fault : start,
+                       reader_hint(world->error, *source));
+            return false;
+        }
+        if (edits->count >= edits->capacity || !stage(world, edits, form)) {
+            line_error(edits, message, edits->map.fault ? edits->map.fault : start,
+                       world->error ? world->error : "Too many definitions");
             return false;
         }
     }
@@ -167,20 +209,21 @@ static void forget_removed(LispWorld *world, const Edits *edits)
 
 static bool compile(LispWorld *world, Edits *edits, const char *source, char *message)
 {
+    edits->draft = source;
     edits->previous = edits->count;
     edits->bot = false;
     if (!read_forms(world, edits, source, message)) {
         return false;
     }
     if (!edits->bot) {
-        rm_report(message, "Define a zero-argument function named BOT", NULL);
+        rm_report(message, "Your pilot needs a BOT function. Try (defun bot () :forward)", NULL);
         return false;
     }
     forget_removed(world, edits);
     for (uint32_t i = edits->previous; i < edits->count; i++) {
-        lisp_eval(world, edits->roots[i * FIELDS + FORM], LISP_NIL, 0);
+        rm_eval_mapped(world, &edits->map, edits->roots[i * FIELDS + FORM]);
         if (world->error != NULL) {
-            line_error(message, edits->forms[i].line, world->error);
+            line_error(edits, message, edits->map.fault, world->error);
             restore_names(world, edits);
             return false;
         }
@@ -195,13 +238,17 @@ static bool compile(LispWorld *world, Edits *edits, const char *source, char *me
     return true;
 }
 
-bool rm_install_source(LispWorld *world, const char *source, char *message)
+bool rm_install_source(LispWorld *world, const char *source, char *message, int *fault)
 {
+    if (fault) {
+        *fault = -1;
+    }
     const char *old = rm_source_known(world) ? rm_installed_source(world) : "";
     if (old == NULL) {
         return false;
     }
     Edits edits = {0};
+    edits.fault = fault;
     /* Even the shortest admissible definition is longer than eight bytes. */
     edits.capacity = (uint32_t)(strlen(old) + strlen(source)) / 8u + 2u;
     edits.roots = calloc(edits.capacity * FIELDS, sizeof(LispValue));
@@ -209,11 +256,13 @@ bool rm_install_source(LispWorld *world, const char *source, char *message)
     uint32_t mark = lisp_root_mark(world);
     bool ok = edits.roots != NULL && edits.forms != NULL &&
               lisp_root_push(world, edits.roots, edits.capacity * FIELDS) &&
-              read_forms(world, &edits, old, message) && compile(world, &edits, source, message);
+              read_forms(world, &edits, old, message) && rm_map_open(world, &edits.map, source) &&
+              compile(world, &edits, source, message);
     if (!ok && !message[0]) {
         rm_report(message, "Compile failed: ", world->error ? world->error : "out of memory");
     }
     lisp_root_restore(world, mark);
+    rm_map_free(&edits.map);
     free(edits.roots);
     free(edits.forms);
     world->error = NULL;

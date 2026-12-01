@@ -262,7 +262,7 @@ printf '%s\n' "$transcript" | grep -qx '42' || fail "$screen"
 
 type_text ':compile /LISP/BAD.LSP'
 await_prompt 100 'LISP>'
-printf '%s\n' "$transcript" | grep -qx 'Error: program-error: malformed native compiler form' || fail "$screen"
+printf '%s\n' "$transcript" | grep -Fqx 'Error: program-error: QUOTE takes one value, as in (quote red)' || fail "$screen"
 type_text '(native-probe 6)'
 await_prompt 5 'LISP>'
 printf '%s\n' "$transcript" | grep -qx '42' || fail "$screen"

@@ -7,6 +7,16 @@ Guest C assigns packed byte offsets, shortens in-range branches, validates and i
 result, and provides the runtime entry bridges below. The module format is
 [C32M v2](../abi/packed-native-v6.md#lisp-modules-and-disk).
 
+### Editor diagnostics
+
+An embedding can ask the reader to record source positions for cons cells while reading a
+draft. Each list element has its own cell, including repeated uses of the same symbol.
+The reader also reports the start of the innermost failed read. Compiler checks can pass the
+offending source cell to the diagnostic primitives. Before a condition unwinds, the editor
+can resolve that cell or a containing source expression in the logical compiler call stack.
+For excess operands the first extra operand is the error site. A generated form can point
+back to the macro call that produced it. Position data lives only for the compilation.
+
 ## Entries and frame slots
 
 A called entry accepts pointers to the world, process, and current logical frame, in that order

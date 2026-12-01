@@ -113,19 +113,33 @@ graphics and sound demo. `run more /DEMO/README.TXT` lists the bundled demos.
 
 Enter `run robomaze` at the guest shell. The animated title screen offers **New Game**,
 **Resume** and **Quit**. Choose with the arrows and Enter, or press **N**, **R** or **Q**.
-New Game and Resume let you pick one of three save slots. Press **E** on the factory board to edit
+New Game and Resume let you pick one of three save slots. Each new game picks a seed. Press **E** on the factory board to edit
 the bot's system Lisp source. This pilot turns right when its forward sensor sees
 a wall.
 
 ```lisp
 (defun bot ()
-  (if (eq (scan 1 0) :wall) :right :forward))
+  (if (eq (scan 1 :ahead) :wall) :right :forward))
 ```
 
+Try `(scan 2 :left)` for the tile two squares to the robot’s left, or
+`(scan 0 :centre)` for the tile under its wheels.
+
+Click **Scan**, **Heading**, **Target** or **Actions** in the editor’s right sidebar for a Lisp example
+and a question to try. Click a square or a direction arrow on **Scan** to see the Lisp call and its
+reading on this floor. The other tabs let you turn a sample compass, compare the target before
+and after tagging the relay, and watch a practice robot drive or turn on a lit starting square. **F1** changes the topic, the arrow
+keys explore it, and **Tab** returns the keys to the editor.
+**F4** opens the Pilot Manual in its own in-game window. Browse the Lisp reference,
+look up an error and its repair, or choose one of three example robots. Click **Copy example**,
+close the manual with **Esc**, then use **Ctrl-A** and **Ctrl-V** to replace the draft.
+If a build fails, the editor scrolls to the source location, marks the line with **!**,
+and places the cursor at the offending input. Editing the draft clears the old marker.
 **F2** applies the source and pauses. Press **N** for one decision and inspect the
 last scan, action and factory event. **F5** in the editor applies and runs. Tag the
-relay, then ride the lift through two crafted courses into an endless sequence of
-seeded factory floors. A 640 × 480 hardware tile and sprite scene sits inside the
+relay, then ride the lift. Every floor combines twelve hand-authored rooms using the run
+seed. Dispatch Bay gives the starter pilot a short delivery lane. Press **R** to retry the
+current floor from the dock with your pilot and its Lisp memory. A 640 × 480 hardware tile and sprite scene sits inside the
 1024 × 768 control display. The title and three floor themes pair eight-channel tracker samples with two live SID-style
 voices. Raster Bloom runs at 132 BPM. Clockwork Courier, Glass Relay and Arc Furnace follow
 on the factory floors. Press **M** on the board to mute or unmute the mix.
@@ -133,8 +147,7 @@ on the factory floors. Press **M** on the board to mute or unmute the mix.
 
 Press **T** to evolve a sensor policy and review it in the editor. **G** starts a
 seeded run. **S** saves the applied program, learned state and progress to the selected
-slot. Choose **Resume** on the title screen to load it. **H** opens the in-game field
-manual. [Bot API and player guide](examples/lisp/robo-maze/guide.txt) ·
+slot. Choose **Resume** on the title screen to load it. **H** opens the Pilot Manual from the board. [Bot API and player guide](examples/lisp/robo-maze/guide.txt) ·
 [Concept art](examples/lisp/robo-maze/concept.png)
 
 ### Lisp graphics and sound

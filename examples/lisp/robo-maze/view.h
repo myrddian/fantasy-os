@@ -17,6 +17,7 @@ typedef struct FactoryView {
 } FactoryView;
 
 bool rm_scene_open(void);
+bool rm_scene_idle(void);
 bool rm_scene_board(const uint8_t *board);
 bool rm_scene_draw(const FactoryView *view, uint32_t previous);
 bool rm_hud_open(void);

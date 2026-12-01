@@ -6,22 +6,44 @@ Resume or Quit with the arrows and Enter, or press N, R or Q. New Game and
 Resume open a three-slot picker. Press 1, 2 or 3 to choose, or Esc to go back.
 A fresh run begins with your robot at the dock facing east. Reach the amber relay first,
 then the star lift. Each lift carries your bot and its Lisp memory to another
-floor. The first two floors are hand-built. Later floors assemble twelve
-rotated rooms from themed map sets.
+floor. New Game picks a seed. Every floor joins twelve rotated rooms from a
+library of factory parts. Dispatch Bay has a straight shipping lane. On
+Switchback, look for doors and watch how the gears change your heading.
 
 WRITE, STEP, WATCH
 
 Press E to open the source editor. Try this pilot:
 
 (defun bot ()
-  (if (eq (scan 1 0) :wall)
+  (if (eq (scan 1 :ahead) :wall)
       :right
       :forward))
+
+Click Scan, Heading, Target or Actions in the right sidebar to see what your bot
+can sense and do. F1 cycles through the same tabs. On Scan, click a square or a direction arrow to see its
+(scan distance direction) call and the tile on this floor. On Heading, turn a
+sample compass. On Target, compare the goal before and after tagging the
+relay. On Actions, choose a command with the arrows. The practice robot starts
+on the lit square facing north and repeats the command. Watch its nose as it
+turns in place, or its wheels as it moves to the next square.
+Click a tab or use F1 to explore with the arrow keys. Tab returns the arrows
+to your code. Clicking the source places the cursor there.
 
 Press F2 to apply the source and pause. Press N for one decision. Compare
 the last scan, the returned action and the factory event in the right-hand
 panel. Press Space to keep running. F5 in the editor applies and runs at
 once. Esc cancels an edit. Ctrl-A selects the entire buffer.
+
+F4 or the Manual button opens the Pilot Manual over your draft. Click a topic
+or use the arrow keys. Pick an example robot and click Copy example or press C.
+Close with Esc. Ctrl-A selects your draft and Ctrl-V or Paste inserts the
+copied robot. You can also place the cursor to paste at one point.
+
+If a build fails, the editor keeps your draft. A ! marks the highlighted line.
+The cursor jumps to the expression or input that needs attention. Read the message, change the
+code and press F2 again. The troubleshooting pages pair broken Lisp with
+working examples. If the bot compiles but stops on a step, read the board's
+message and open "When a bot stops" in the manual.
 
 BOT is an ordinary zero-argument system Lisp function. Use helper functions
 or keep a visited table across ticks. Each time BOT returns, the game reads
@@ -33,18 +55,30 @@ BOARD CONTROLS
 E       Edit the bot's Lisp source.
 Space   Run or pause the current pilot.
 N       Execute one decision.
+R       Restart this floor and pause at the dock. The relay, ticks and
+        reboots reset. Your program and its Lisp variables carry over.
 S       Save the current run and applied pilot to the guest disk.
 G       Enter a seed and start a new run.
 T       Train a candidate and open the proposed pilot in the editor.
 M       Mute or unmute the soundtrack and effects.
-H       Open the field manual.
+H       Open the Pilot Manual.
 Q       Quit to the guest shell.
 
 SENSE
 
-(scan forward right) sees one square in a 5x5 robot-relative window.
-Both offsets range from -2 through 2. (scan 1 0) looks straight ahead.
-(scan 0 -1) looks left. (scan 0 0) reads the square under the robot.
+(scan distance direction) asks what is on a square. Count from the robot
+in the direction it faces or toward its back, left or right.
+
+(scan 0 :centre)   Under the robot's wheels
+(scan 1 :ahead)    One square straight ahead
+(scan 2 :left)     Two squares directly to its left
+(scan 1 :right)    One square to its right
+(scan 2 :back)     Two squares behind it
+
+For a corner, give a second distance and direction. (scan 2 :ahead 1 :left)
+looks two squares ahead and one to the left. Scanning keeps the robot still.
+Each distance can be 0, 1 or 2. The scanner covers a 5 by 5 square.
+Older pilots can still pass two numeric offsets, forward then right.
 Outside the factory reads as :WALL. The scanner display turns with the bot.
 
 :DECK :WALL :PIT :GEAR           Floor, wall, reboot pit, clockwise gear

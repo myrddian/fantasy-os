@@ -8,7 +8,7 @@
 LispValue rm_eval(LispWorld *world, const char *form);
 LispValue rm_binding(LispWorld *world, const char *name);
 const char *rm_installed_source(LispWorld *world);
-bool rm_install_source(LispWorld *world, const char *source, char *message);
+bool rm_install_source(LispWorld *world, const char *source, char *message, int *fault);
 bool rm_source_known(LispWorld *world);
 void rm_report(char *out, const char *prefix, const char *detail);
 bool rm_render_world(LispWorld *world, int32_t event, bool running);

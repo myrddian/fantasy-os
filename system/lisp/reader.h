@@ -1,11 +1,12 @@
 #ifndef CONS32_LISP_READER_H
 #define CONS32_LISP_READER_H
 
-#include "lisp.h"
+#include "source.h"
 
 typedef struct Reader {
     LispWorld *world;
     const char *cursor;
+    LispReadTrace *trace;
 } Reader;
 
 bool lisp_reader_delimiter(char c);

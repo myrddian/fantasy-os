@@ -15,6 +15,12 @@
   (setq *factory* (rm-floor seed depth) *rm-last* :ready *rm-command* :idle *rm-probe* 250)
   (status))
 
+; Restart the board carried in the world, including a floor from an older save.
+(defun rm-restart-floor ()
+  (let ((run *factory*))
+    (setq *factory* (vector (aref run 0) (aref run 1) 42 1 1 0 0 (aref run 7))
+          *rm-last* :ready *rm-command* :idle *rm-probe* 250)))
+
 (defun status ()
   (list :seed (aref *factory* 0) :floor (aref *factory* 1)
         :cell (aref *factory* 2) :heading (aref *factory* 3)
@@ -24,9 +30,9 @@
 (defun rm-tile (cell)
   (byte-ref (aref *factory* 7) cell))
 
-(defun scan (forward right)
+(defun rm-scan-offsets (forward right)
   (unless (and (>= forward -2) (<= forward 2) (>= right -2) (<= right 2))
-    (error "SCAN offsets must be within -2..2"))
+    (error "The scanner reaches two squares in each direction"))
   (let* ((face (aref *factory* 3)) (pos (aref *factory* 2))
          (x (+ (mod pos 20) (cond ((= face 0) right) ((= face 1) forward)
                                   ((= face 2) (- 0 right)) (t (- 0 forward)))))
@@ -36,6 +42,28 @@
                     (rm-tile (+ x (* 20 y))))))
       (setq *rm-probe* (+ (* (+ forward 2) 50) (* (+ right 2) 10) tile))
       (aref *terrain* tile))))
+
+(defun rm-scan-direction (distance direction)
+  (unless (or (eq distance 0) (eq distance 1) (eq distance 2))
+    (error "Choose a scan distance of 0, 1 or 2"))
+  (cond ((or (eq direction :ahead) (eq direction :forward)) 0)
+        ((eq direction :right) 1)
+        ((eq direction :back) 2)
+        ((eq direction :left) 3)
+        ((and (eq direction :centre) (eq distance 0)) 0)
+        (t (error "Try :ahead, :back, :left, :right, or (scan 0 :centre)"))))
+
+(defun scan (distance direction &optional (extra nil extra-p) extra-direction)
+  (cond ((and (numberp direction) (not extra-p))
+         (rm-scan-offsets distance direction))
+        (t (let* ((dir (rm-scan-direction distance direction))
+                  (forward (* distance (aref #(1 0 -1 0) dir)))
+                  (right (* distance (aref #(0 1 0 -1) dir))))
+             (when extra-p
+               (let ((next (rm-scan-direction extra extra-direction)))
+                 (setq forward (+ forward (* extra (aref #(1 0 -1 0) next)))
+                       right (+ right (* extra (aref #(0 1 0 -1) next))))))
+             (rm-scan-offsets forward right)))))
 
 (defun heading () (aref *factory* 3))
 (defun target () (if (= (aref *factory* 4) 1) :relay :lift))
@@ -117,4 +145,5 @@
     (+ (* 1000 (- (aref *factory* 1) depth)) (* 400 (1- (aref *factory* 4)))
        coverage (- 0 (* 5 (aref *factory* 6))))))
 
-(new-run 81)
+(defvar *rm-start-seed* 81)
+(new-run *rm-start-seed*)

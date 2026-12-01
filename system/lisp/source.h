@@ -15,6 +15,18 @@ typedef struct LispSourceRun {
     const char *stage;
 } LispSourceRun;
 
+/* Pair callbacks identify occurrences, including separate uses of the same symbol.
+ * The fault points into the caller's buffer at the innermost failed read. */
+typedef struct LispReadTrace {
+    void (*pair)(void *, LispValue, const char *);
+    void *data;
+    const char *fault;
+} LispReadTrace;
+
+typedef const char *(*LispPositionLookup)(void *, LispValue);
+const char *lisp_compiler_fault_position(LispWorld *, const LispProcess *, LispPositionLookup, void *);
+
+bool lisp_read_traced(LispWorld *, const char **, LispValue *, const char **start, LispReadTrace *);
 bool lisp_read_located(LispWorld *, const char **, LispValue *, const char **start);
 char *lisp_read_source_bytes(LispWorld *, const char *, uint32_t *version);
 bool lisp_source_run(LispWorld *, const char *, bool seed, LispSourceRun *);

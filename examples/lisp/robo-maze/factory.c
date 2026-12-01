@@ -120,27 +120,42 @@ static int destination(const int *exits, int from, uint32_t *rng)
     return best;
 }
 
+/* An eastbound shipping lane gives a one-action pilot its first delivery.
+ * Room choices, side doors, lane length and delivery stops all use the run seed. */
+static void dispatch_lane(uint8_t *board, uint32_t *rng)
+{
+    int last_room = 2 + (int)(draw(rng) % 2u);
+    int relay_room = 1 + (int)(draw(rng) % (uint32_t)(last_room - 1));
+    int relay = center(relay_room);
+    int lift = center(last_room);
+    for (int cell = center(0); cell <= lift; cell++) {
+        board[cell] = DECK;
+    }
+    board[relay] = RELAY;
+    board[relay + 1] = EAST_BELT;
+    board[lift] = LIFT;
+}
+
 void factory_generate(uint8_t *board, uint32_t seed, uint32_t floor)
 {
-    if (floor <= 2) {
-        for (int y = 0; y < FLOOR_H; y++) {
-            for (int x = 0; x < FLOOR_W; x++) {
-                board[y * FLOOR_W + x] = terrain(courses[floor == 2 ? 1 : 0][y][x]);
-            }
-        }
-        return;
-    }
+    const char **rooms = floor == 1   ? dispatch_rooms
+                         : floor == 2 ? switchback_rooms
+                                      : room_sets[(floor - 3) % 4];
     uint32_t rng = seed ^ (floor * 0x9e3779b9u);
     if (rng == 0) {
         rng = 0x85ebca6bu;
     }
     memset(board, WALL, FLOOR_CELLS);
     for (int room = 0; room < ROOM_COUNT; room++) {
-        const char *stamp = room_sets[(floor - 3) % 4][draw(&rng) % 4u];
+        const char *stamp = rooms[draw(&rng) % 4u];
         place_interior(board, room, stamp, (int)(draw(&rng) % 4u));
     }
     int exits[ROOM_COUNT] = {0};
     connect_rooms(board, &rng, exits);
+    if (floor == 1) {
+        dispatch_lane(board, &rng);
+        return;
+    }
     int relay = destination(exits, 0, &rng);
     int lift = destination(exits, relay, &rng);
     board[center(relay)] = RELAY;

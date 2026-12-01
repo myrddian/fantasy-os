@@ -93,30 +93,20 @@ static void check_board(const uint8_t *board, uint32_t seed, uint32_t floor)
     }
 }
 
-static void authored(void)
-{
-    uint8_t board[FLOOR_CELLS], other[FLOOR_CELLS];
-    for (uint32_t floor = 1; floor <= 2; floor++) {
-        factory_generate(board, 0, floor);
-        factory_generate(other, 536870911u, floor);
-        assert(memcmp(board, other, sizeof(board)) == 0);
-        check_board(board, 0, floor);
-    }
-    factory_generate(board, 81, 1);
-    Position p = {42, 1, 0};
-    for (int step = 0; step < 12; step++) {
-        p = execute(board, p, FORWARD);
-    }
-    assert(p.flag == 1 && board[p.cell] == LIFT);
-}
-
 static void generated(void)
 {
     uint8_t board[FLOOR_CELLS], replay[FLOOR_CELLS];
-    for (uint32_t floor = 3; floor <= 14; floor++) {
+    for (uint32_t floor = 1; floor <= 14; floor++) {
         for (uint32_t seed = 0; seed < 64; seed++) {
             factory_generate(board, seed, floor);
             check_board(board, seed, floor);
+            if (floor == 1) {
+                Position p = {42, 1, 0};
+                for (int step = 0; step < FLOOR_W && board[p.cell] != LIFT; step++) {
+                    p = execute(board, p, FORWARD);
+                }
+                assert(p.flag && board[p.cell] == LIFT);
+            }
             factory_generate(replay, seed + 1u, floor);
             assert(memcmp(board, replay, sizeof(board)) != 0);
             factory_generate(replay, seed, floor + 1u);
@@ -133,7 +123,6 @@ static void generated(void)
 
 int main(void)
 {
-    authored();
     generated();
     return 0;
 }

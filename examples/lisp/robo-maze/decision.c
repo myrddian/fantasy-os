@@ -4,6 +4,7 @@
 #include "music.h"
 
 #include <kernel.h>
+#include <string.h>
 
 #define QUEUE_SIZE 64u
 #define SLOW_MS 350u
@@ -51,6 +52,9 @@ static bool interrupt_requested(void)
                 return true;
             }
             defer(key);
+            if (key == 'r' || key == 'R') {
+                return true;
+            }
         }
     }
     return count == QUEUE_SIZE;
@@ -148,6 +152,24 @@ static LispValue commit(LispWorld *world, LispValue action)
     return lisp_error(world, "BOT must return :forward, :back, :left, :right or :wait");
 }
 
+static const char *decision_hint(const char *error)
+{
+    if (error == NULL) {
+        return "invalid factory event";
+    }
+    if (strcmp(error, "unbound-variable") == 0) {
+        return "This name has no value yet. Check the spelling. An action needs a colon, like "
+               ":forward.";
+    }
+    if (strcmp(error, "undefined-function") == 0) {
+        return "Unknown function. Check the first name after ( or define your helper with DEFUN.";
+    }
+    if (strcmp(error, "program-error: missing argument") == 0) {
+        return "A function call needs another input. For example, SCAN needs (scan 1 :ahead).";
+    }
+    return error;
+}
+
 int rm_decision(LispWorld *world, char *message)
 {
     char report[RM_MESSAGE_BYTES];
@@ -158,7 +180,7 @@ int rm_decision(LispWorld *world, char *message)
         result = commit(world, action);
     }
     if (world->error != NULL || (result & 3u) != 0 || (uint32_t)lisp_number(result) > 8u) {
-        rm_report(message, "Bot paused: ", world->error ? world->error : "invalid factory event");
+        rm_report(message, "Bot paused: ", decision_hint(world->error));
         world->error = NULL;
         return -1;
     }

@@ -6,7 +6,7 @@
 enum EditorResult { RM_EDIT_CANCEL, RM_EDIT_APPLY, RM_EDIT_RUN };
 
 void rm_editor_begin(const char *source);
-int rm_editor_edit(const char *message);
+int rm_editor_edit(const char *message, int fault);
 const char *rm_editor_text(void);
 void rm_editor_hide(void);
 

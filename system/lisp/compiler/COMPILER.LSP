@@ -136,7 +136,7 @@
 (defun %cc-test (s form env dst yes no)
   (let ((branch (%cc-branch s dst yes no)))
     (if (and (consp form) (%cc-predicate-name (car form))
-             (null (%cc-local-function env (car form))))
+             (null (%cc-local-function s env (car form))))
         (let* ((expr (macroexpand form)) (name (car form)) (args (cdr form)))
           (if (and (eq expr form) (= (length args) 2))
               (let* ((first (%cc-slots s 2)) (target (%cc-slot s))
@@ -195,13 +195,21 @@
       (setq next (%cc-expr s (car init) (nth 1 init) (nth 2 init) next)))
     (if saved (%cc-special-chain s saved 16 next) next)))
 
-(defun %cc-local-function (env name)
-  (let ((slot nil))
-    (%dolist (binding env)
-      (let ((key (car binding)))
-        (if (and (consp key) (eq (car key) :function) (eq (cdr key) name) (null slot))
-            (setq slot (cdr binding)))))
-    slot))
+; Slot 5 holds the last environment with no lexical function bindings until
+; %cc-compile publishes the finished definition list there. Scope extension
+; conses a new environment, and each compilation owns its state vector.
+(defun %cc-local-function (s env name)
+  (if (eq env (aref s 5)) nil
+      (let ((slot nil) (has-functions nil))
+        (%dolist (binding env)
+          (let ((key (car binding)))
+            (if (and (consp key) (eq (car key) :function))
+                (progn
+                  (setq has-functions t)
+                  (if (and (null slot) (eq (cdr key) name))
+                      (setq slot (cdr binding)))))))
+        (if (null has-functions) (%vector-set s 5 env))
+        slot)))
 
 ; A source is a literal (0) or a lexical read (1). Calls, macro forms and
 ; global/special variable lookup keep their own evaluation entries.
@@ -240,7 +248,7 @@
                 (setq next (%cc-expr s arg env end next))))))))
 
 (defun %cc-call (s name args env dst next)
-  (let* ((local (if (symbolp name) (%cc-local-function env name) nil))
+  (let* ((local (if (symbolp name) (%cc-local-function s env name) nil))
          (named (and (symbolp name) (null local)))
          (count (%cc-arity args 0 nil)) (target (%cc-slot s)) (start (%cc-slots s count))
          (reader (and named (= count 1) (or (eq name 'car) (eq name 'cdr))))
@@ -307,7 +315,7 @@
   (%cc-lambda-template s args env dst next nil))
 
 (defun %cc-named-function (s name env dst next)
-  (let ((local (%cc-local-function env name)))
+  (let ((local (%cc-local-function s env name)))
     (if local
         (%cc-lexical-copy s local dst next)
         (%cc-block s
@@ -410,7 +418,7 @@
 
 (defun %cc-expr (s form env dst next)
   (if (consp form)
-      (if (%cc-local-function env (car form))
+      (if (%cc-local-function s env (car form))
           (%cc-call s (car form) (cdr form) env dst next)
           (%cc-core-expr s (macroexpand form) env dst next))
       (%cc-core-expr s form env dst next)))

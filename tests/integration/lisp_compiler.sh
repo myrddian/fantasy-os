@@ -175,6 +175,9 @@ if [ "$mode" != seed ]; then
     "$disk_tool" "$scratch/compiler.img" put "$directory/lisp/structures.lsp" /LISP/STRUCTS.LSP
     "$disk_tool" "$scratch/compiler.img" put "$directory/lisp/iteration.lsp" /LISP/ITERATE.LSP
 fi
+if [ "$mode" = cache ]; then
+    "$disk_tool" "$scratch/compiler.img" put "$directory/lisp/compiler-scope.lsp" /LISP/SCOPE.LSP
+fi
 mkfifo "$scratch/in" "$scratch/out"
 set -- "$mcp" "$kernel" --disk "$scratch/compiler.img"
 if [ -n "$rebuild_disk" ]; then
@@ -200,6 +203,9 @@ if [ "$mode" = cache ]; then
     await_prompt 6 'LISP>'
     check_form '(native-forward 6)' '(42 6)' 5
     check_form '(handler-case (/ 1 0) (arithmetic-error (c) (condition-kind c)))' 'DIVISION-BY-ZERO' 5
+    type_text ':compile /LISP/SCOPE.LSP'
+    await_prompt 20 'LISP>'
+    check_form '(cc-build-both)' '((0 7 10) (0 3))'
     . "$directory/lisp/native-fast.sh"
     type_text ':quit'
     await_prompt 5 '/>'

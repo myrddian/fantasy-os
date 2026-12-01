@@ -1,4 +1,4 @@
-#include "ssa_lower.h"
+#include "ssa_color.h"
 #include "stack_locals.h"
 
 #include <string.h>
@@ -8,13 +8,14 @@
  * stack allocation"). A dry run of the lowering's schedule (ssa_sched.c) counts the temporaries on the stack at each
  * operation and at each block's exit copy, so the depth of every PICK, PUT and XCH of a value is
  * known but for its slot's position. ssa_cost_choose then gives each value that needs a home a
- * slot or the frame, and the slots are coloured: values that interfere (ssa_interfere.c) take
- * different positions, a value and the parameter it is passed to take the same one where they may,
- * so the copy goes, and the arguments keep the positions the caller pushed them to. A value that
- * finds no position under the register budget (ssa_alloc_calls.c) goes to the frame. Then each slot is checked again at
- * its real position and the real number of slots; one the cost model now sends to the frame stays
- * there, and the colouring is done again until none moves. FRAME values share frame words the same
- * way.
+ * slot or the frame, and the slots are coloured (ssa_color.c): values that interfere
+ * (ssa_interfere.c) take different positions, a parameter and the values passed to it are
+ * coalesced first where they never interfere and then take the same position, so the copy goes,
+ * and the arguments keep the positions the caller pushed them to. A value that finds no position
+ * under the register budget (ssa_alloc_calls.c) goes to the frame. Then each slot is checked again
+ * at its real position and the real number of slots; one the cost model now sends to the frame
+ * stays there, and the colouring is done again until none moves. FRAME values share frame words
+ * the same way.
  */
 
 int ssa_alloc_copy_at(const SsaFunc *f, int b)
@@ -137,122 +138,6 @@ static SsaAlloc *setup(SsaFunc *f, SsaGraph *g)
     return a;
 }
 
-/* The candidates by weighted uses, heaviest first (insertion sort: the lists are short). */
-static int *by_weight(SsaFunc *f, const SsaGraph *g)
-{
-    int *order = arena_alloc(&f->arena, sizeof *order * (size_t)(g->n + 1));
-    const uint32_t *w = f->live->weight;
-    int i;
-    int j;
-
-    for (i = 0; i < g->n; i++) {
-        int c = i;
-
-        for (j = i; j > 0 && w[g->value[order[j - 1]]] < w[g->value[c]]; j--) {
-            order[j] = order[j - 1];
-        }
-        order[j] = c;
-    }
-    return order;
-}
-
-/* The argument position of v, or -1 when it is no argument. */
-static int arg_position(const SsaFunc *f, int v)
-{
-    return f->ops[v].code == SSA_PARAM && f->ops[v].block == 0 ? (int)f->ops[v].imm : -1;
-}
-
-/* The lowest position under the budget that no colored neighbour of candidate c holds, a
- * partner's first; -1 when there is none. */
-static int pick_slot(const SsaAlloc *a, const SsaGraph *g, int c)
-{
-    char taken[SSA_SLOTS_MAX];
-    int i;
-    int k;
-
-    memset(taken, 0, sizeof taken);
-    for (k = 0; k < g->n; k++) {
-        int v = g->value[k];
-
-        if (a->home[v] == SSA_HOME_SLOT && a->where[v] >= 0 && ssa_interferes(g, c, k)) {
-            taken[a->where[v]] = 1;
-        }
-    }
-    for (i = 0; i < g->npairs; i++) {
-        int other = g->pair[2 * i] == c ? g->pair[2 * i + 1] : g->pair[2 * i + 1] == c ? g->pair[2 * i] : -1;
-        int at = other >= 0 && a->home[g->value[other]] == SSA_HOME_SLOT ? a->where[g->value[other]] : -1;
-
-        if (at >= 0 && at < a->budget && !taken[at]) {
-            return at;
-        }
-    }
-    for (i = 0; i < a->budget; i++) {
-        if (!taken[i]) {
-            return i;
-        }
-    }
-    return -1;
-}
-
-/* Colors the SLOT candidates in order, the arguments at their own positions, and returns nslots. */
-static int color_slots(SsaFunc *f, SsaAlloc *a, const SsaGraph *g, const int *order)
-{
-    int top = f->arg_words;
-    int i;
-
-    for (i = 0; i < g->n; i++) {
-        int v = g->value[i];
-
-        a->where[v] = a->home[v] == SSA_HOME_SLOT ? arg_position(f, v) : -1;
-    }
-    for (i = 0; i < g->n; i++) {
-        int c = order[i];
-        int v = g->value[c];
-
-        if (a->home[v] != SSA_HOME_SLOT || arg_position(f, v) >= 0) {
-            continue;
-        }
-        a->where[v] = pick_slot(a, g, c);
-        if (a->where[v] < 0) {
-            a->home[v] = (char)ssa_cost_spill_home(f, v);
-        } else if (a->where[v] + 1 > top) {
-            top = a->where[v] + 1;
-        }
-    }
-    return top;
-}
-
-/* Colors the FRAME candidates in order: the lowest frame word no neighbour holds. */
-static void color_frames(SsaFunc *f, SsaAlloc *a, const SsaGraph *g, const int *order)
-{
-    char *taken = zeroed(f, (size_t)g->n + 1);
-    int i;
-    int k;
-
-    for (i = 0; i < g->n; i++) {
-        int c = order[i];
-        int v = g->value[c];
-        int w = 0;
-
-        if (a->home[v] != SSA_HOME_FRAME) {
-            continue;
-        }
-        for (k = 0; k < g->n; k++) {
-            int u = g->value[k];
-
-            if (a->home[u] == SSA_HOME_FRAME && a->where[u] >= 0 && ssa_interferes(g, c, k)) {
-                taken[a->where[u]] = 1;
-            }
-        }
-        while (taken[w]) {
-            w++;
-        }
-        a->where[v] = w;
-        a->nframe = w + 1 > a->nframe ? w + 1 : a->nframe;
-        memset(taken, 0, (size_t)g->n + 1);
-    }
-}
-
 /* The home of candidate c with nslots slots, at its position, or at the deepest one when it has
  * none yet, with its call charge and the frame's fixed cost. */
 static int home_of(const SsaFunc *f, const SsaAlloc *a, const SsaGraph *g, int c, int nslots,
@@ -289,12 +174,13 @@ static void choose(SsaFunc *f, SsaAlloc *a, const SsaGraph *g)
 {
     char *demoted = zeroed(f, (size_t)g->n + 1);
     int32_t *charge = arena_alloc(&f->arena, sizeof *charge * (size_t)(g->n + 1));
-    int *order = by_weight(f, g);
+    SsaGroups gr;
     int nslots = f->arg_words;
     int moved = 1;
     int i;
 
     a->budget = ssa_alloc_budget(f, a, g);
+    ssa_coalesce(f, g, &gr);
     while (moved) {
         int32_t fixed = frame_fixed(f, a, g, demoted);
 
@@ -307,7 +193,7 @@ static void choose(SsaFunc *f, SsaAlloc *a, const SsaGraph *g)
             a->home[v] = (char)(demoted[i] ? ssa_cost_spill_home(f, v)
                                            : home_of(f, a, g, i, nslots, charge, fixed));
         }
-        nslots = color_slots(f, a, g, order);
+        nslots = ssa_color_slots(f, a, g, &gr);
         ssa_alloc_call_charges(f, a, g, nslots, charge);
         fixed = frame_fixed(f, a, g, NULL);
         for (i = 0; i < g->n; i++) {
@@ -319,7 +205,7 @@ static void choose(SsaFunc *f, SsaAlloc *a, const SsaGraph *g)
         }
     }
     a->nslots = nslots;
-    color_frames(f, a, g, order);
+    ssa_color_frames(f, a, g, &gr);
 }
 
 int ssa_alloc(SsaFunc *f)

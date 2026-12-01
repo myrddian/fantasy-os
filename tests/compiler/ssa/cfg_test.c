@@ -18,6 +18,7 @@ int edges_test(void);
 int sched_test(void);
 int order_test(void);
 int tree_test(void);
+int sink_test(void);
 
 static int failures;
 
@@ -339,6 +340,7 @@ int main(void)
     failures += sched_test();
     failures += order_test();
     failures += tree_test();
+    failures += sink_test();
     if (failures != 0) {
         fprintf(stderr, "ssa cfg: %d failures\n", failures);
         return 1;

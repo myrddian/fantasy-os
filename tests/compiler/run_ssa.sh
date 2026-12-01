@@ -4,7 +4,8 @@
 # `// ssa-not: FUNC TEXT` line needs it absent, and each `// ssa-refused: FUNC REASON` line needs
 # the report line `ssa: FUNC refused REASON`. Each `// ssa-asm: FUNC TEXT` line needs TEXT in the
 # --ssa -S code of FUNC, encoding widths aside, and each `// ssa-asm-not: FUNC TEXT` line needs it
-# absent, with or without them. Each `// ssa-same: FUNC` line needs the --ssa code of FUNC to be
+# absent, with or without them. Each `// ssa-asm-count: FUNC N TEXT` line needs exactly N lines
+# with TEXT in that code. Each `// ssa-same: FUNC` line needs the --ssa code of FUNC to be
 # its --no-ssa code, label numbers and addresses aside: a function that stays on the old path.
 # No PICK, PUT or XCH of the --ssa code may reach past depth 62.
 # Each `// ssa-count: FUNC N TEXT` line needs exactly N lines with TEXT in the dump of FUNC, and
@@ -66,6 +67,19 @@ run_ssa_same() {
             passed=$((passed + 1))
         else
             fail "$name $fn" "--ssa code differs from --no-ssa code"
+        fi
+    done < "$scratch/want"
+}
+
+# Checks the ssa-asm-count: lines of file $1 against the --ssa code in ssa.s32.
+run_ssa_asm_counts() {
+    directives ssa-asm-count "$1" > "$scratch/want"
+    while read -r fn count text; do
+        got=$(ssa_asm_section "$fn" "$scratch/ssa.s32" | grep -Fc -- "$text")
+        if [ "$got" -eq "$count" ]; then
+            passed=$((passed + 1))
+        else
+            fail "$name $fn" "--ssa code has $got lines with '$text', not $count"
         fi
     done < "$scratch/want"
 }
@@ -154,6 +168,7 @@ run_ssa_file() {
     else
         passed=$((passed + 1))
         run_ssa_asm "$1"
+        run_ssa_asm_counts "$1"
         run_ssa_same "$1"
         run_ssa_near
         run_ssa_step4 "$1"

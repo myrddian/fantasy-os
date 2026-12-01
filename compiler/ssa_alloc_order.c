@@ -3,7 +3,7 @@
 #include <string.h>
 
 /*
- * The order of the slot positions above the arguments. The colouring (ssa_alloc.c) numbers them
+ * The order of the slot positions above the arguments. The colouring (ssa_color.c) numbers them
  * heaviest first, but which value takes which position changes no interference, so any order of
  * them is as correct. The entry opens positions bottom-up as their first values are made
  * (ssa_open.c), so positions are renumbered in the order their first values are made: the

@@ -3,7 +3,8 @@
 On the packaged EMACS, paced inserts 49–60 took **257.75 ms per key**, saving 1,216,000
 guest clocks per key over the editor-only revision. A compiled 300-iteration sum ran in
 287 ms. A follow-up using the same argument slots in the REPL interpreter brought the
-interpreted sum from 1,135 to 979 ms. Robo Maze trained its champion
+interpreted sum from 1,135 to 979 ms. A second change to single-assignment `SETQ` brought
+it to 723 ms. Robo Maze trained its champion
 45% faster on seed 81 and 47% faster on seed 217. The editor, compiler, game and player
 pilot all ran their Lisp source through the normal packaged environment.
 
@@ -170,11 +171,41 @@ forms and repeatedly enters the evaluator. Each replay pushed 600 child evaluati
 the two operands of `+`, 300 for the right-hand side of `SETQ` and 300 sequence frames for
 the loop body.
 
-The next allocation experiment is a single-assignment `SETQ`. Of the 626 surviving conses,
-600 came from the two-cell assignment plan that `setq_prepare` builds on every iteration.
-The enclosing `LET` accounts for two more plan cells. Keeping the validated name and
-right-hand side in the existing frame would target those 600 allocations while preserving
-validation before evaluation. Its latency impact still needs a separate measurement.
+## Single-assignment SETQ
+
+At `e651372`, interpreting `(setq s (+ s i))` copied the variable and value form into
+two temporary cons cells every iteration. The first experiment retained the general list
+scan and passed the validated form straight to the evaluator. The shipped version checks
+two live cons cells, the terminating NIL and a bindable variable in one interpreter step.
+It roots the variable in the assignment frame and pushes the ordinary evaluation frame for
+the right-hand side. Longer and malformed forms go through the full validator.
+
+| 300-iteration workload, mean ms at 16 MHz | Argument-slot baseline | Frame after general scan | Direct single assignment |
+| --- | ---: | ---: | ---: |
+| Interpreted sum | 978.99 | 812.25 | 722.81 |
+| Interpreted list build and length | 1,048.51 | 877.98 | 787.80 |
+| Interpreted two-assignment sum | 1,387.08 | 1,367.05 | 1,372.19 |
+| Compiled sum | 287.36 | 276.28 | 276.25 |
+
+Each column uses the same kernel, firmware, compiler cache and input. Only the Lisp
+executable on the benchmark disk changes. The driver checks the result and prompt after
+each of 30 warm runs. The interpreted sum fell from 15,663,867 to 11,564,933 clocks per
+run, saving 256.18 ms (26.2%). The list workload returned 300 in every run. The compiled
+and two-assignment controls also start after an interpreted warm-up, so their means include
+changes in the heap and collector state at entry. The changed code runs in the interpreter’s
+assignment frame.
+[Individual guest timings](lisp-runtime/setq-timings.tsv)
+
+Replaying the first warm sum reduced total cons allocations from 626 to 26. Calls to
+`lisp_append_binding` fell from 301 to one, for the enclosing `LET`. Logical frame pushes
+stayed at 1,205. List-scan steps fell from 1,502 to 902, and incremental GC slice entries
+from 5,723 to 4,223. Across all 30 sums, 86,737 running PC samples put 10.5% in GC shading,
+9.0% in pair validation, 7.1% in stores and 7.1% in frame allocation.
+
+The packaged regression mutates the source variable during a yielding right-hand side
+and verifies the original binding receives the primary value. It also checks empty and
+sequential assignments, invalid targets, dotted tails and cycles, including rejection before
+any right-hand-side side effect.
 
 ## Reproduction and coverage
 

@@ -85,6 +85,7 @@ main :: proc() {
 		{"interpreted", interpreted, "44850"},
 		{"bulk", "(bulk *a* *b*)", "4096"},
 		{"interpreted-pairs", "(let ((a nil)) (dotimes (i 300 (length a)) (setq a (cons i a))))", "300"},
+		{"multi-setq", "(let ((s 0) (v 0)) (dotimes (i 300 v) (setq s (+ s i) v s)))", "44850"},
 	}
 	for trial in trials {
 		assert(machine.restore_snapshot(&m, base))

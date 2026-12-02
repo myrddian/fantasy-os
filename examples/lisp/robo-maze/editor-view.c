@@ -1,26 +1,26 @@
 #include "editor-view.h"
-#include "board-ui.h"
+#include "field-guide.h"
 #include "lisp.h"
 #include <cons32_gfx.h>
 #include <string.h>
 
-enum Layout { LEFT = 5, TOP = 9, WIDTH = 80, HEIGHT = 30, GUTTER = 6, SOURCE_ROWS = 22 };
+enum Layout { LEFT = 5, TOP = 9, WIDTH = 80, HEIGHT = 30, GUTTER = 6, SOURCE_ROWS = HEIGHT - 2 };
 enum Ink { CANVAS = 32, PANEL, RULE, TEXT, MUTED, MINT, AMBER, CORAL, DEEP };
 
-static int first_row, first_col;
+static int first_row, first_col, visible_rows;
 static uint32_t last[HEIGHT][WIDTH], cells[WIDTH];
 
-void rm_editor_view_reset(void)
+void rm_editor_view_invalidate(void)
 {
-    first_row = 0;
-    first_col = 0;
     memset(last, 0, sizeof(last));
 }
 
-void rm_editor_hide(void)
+void rm_editor_view_reset(void)
 {
-    rm_panel_hide();
-    rm_editor_view_reset();
+    visible_rows = SOURCE_ROWS;
+    first_row = 0;
+    first_col = 0;
+    rm_editor_view_invalidate();
 }
 
 static void clear_row(int ink, int background)
@@ -106,11 +106,16 @@ static void gutter(int number)
 
 static int source_row(const EditorBuffer *edit, Syntax *state, int pos, int line)
 {
-    clear_row(TEXT, DEEP);
+    bool marked = edit->error_line == line + 1;
+    int paper = marked ? RULE : DEEP;
+    clear_row(TEXT, paper);
     if (pos > edit->length) {
         return pos;
     }
     gutter(line + 1);
+    if (marked) {
+        cells[0] = gfx_glyph_cell('!', CANVAS, CORAL, 0);
+    }
     for (int col = 0;; col++) {
         char c = edit->text[pos];
         bool end = c == 0 || c == '\n';
@@ -127,7 +132,7 @@ static int source_row(const EditorBuffer *edit, Syntax *state, int pos, int line
         if (x >= GUTTER && x < WIDTH - 1) {
             int glyph = scalar == '\t' ? ' ' : lisp_console_cell(scalar);
             int fg = pos == edit->cursor ? CANVAS : ink;
-            int bg = pos == edit->cursor ? MINT : edit->selected ? RULE : DEEP;
+            int bg = pos == edit->cursor ? MINT : edit->selected ? RULE : paper;
             cells[x] = gfx_glyph_cell(glyph < 0 ? '?' : glyph, fg, bg, 0);
         }
         if (end) {
@@ -148,8 +153,12 @@ static int visible_start(const EditorBuffer *edit)
             col++;
         }
     }
-    if (row < first_row || row >= first_row + SOURCE_ROWS) {
-        first_row = row < first_row ? row : row - SOURCE_ROWS + 1;
+    if (row < first_row || row >= first_row + visible_rows) {
+        if (row + 1 == edit->error_line) {
+            first_row = row > visible_rows / 2 ? row - visible_rows / 2 : 0;
+        } else {
+            first_row = row < first_row ? row : row - visible_rows + 1;
+        }
     }
     if (col < first_col || col >= first_col + WIDTH - GUTTER - 1) {
         first_col = col < first_col ? col : col - (WIDTH - GUTTER - 2);
@@ -164,37 +173,90 @@ static int visible_start(const EditorBuffer *edit)
     return start;
 }
 
+void rm_editor_click(EditorBuffer *edit, int px, int py)
+{
+    int col = px / 8 - LEFT, row = py / 16 - TOP;
+    if (row < 2 || row >= 2 + visible_rows || col < GUTTER || col >= WIDTH - 1) {
+        return;
+    }
+    int pos = visible_start(edit);
+    for (int line = 2; line < row && pos < edit->length; line++) {
+        while (pos < edit->length && edit->text[pos] != '\n') {
+            pos++;
+        }
+        if (pos < edit->length) {
+            pos++;
+        }
+    }
+    for (int x = 0; x < first_col + col - GUTTER && pos < edit->length; x++) {
+        if (edit->text[pos] == '\n') {
+            break;
+        }
+        pos = rm_next_char(edit, pos);
+    }
+    edit->cursor = pos;
+    edit->selected = false;
+}
+
+/* Keep long diagnostics readable, including ones supplied by a pilot's own Lisp. */
+static int diagnostic_split(const char *message)
+{
+    enum { LINE = WIDTH - 3 };
+    int length = message ? (int)strlen(message) : 0;
+    if (length <= LINE) {
+        return 0;
+    }
+    int split = LINE;
+    while (split > length - LINE && message[split] != ' ') {
+        split--;
+    }
+    return message[split] == ' ' ? split : LINE;
+}
+
+static bool diagnostic(const char *message, int split)
+{
+    int title = HEIGHT - (split ? 3 : 2);
+    if (!bar(title, "Compile error", CORAL, PANEL)) {
+        return false;
+    }
+    if (split) {
+        char first[WIDTH];
+        memcpy(first, message, (uint32_t)split);
+        first[split] = 0;
+        if (!bar(title + 1, first, TEXT, PANEL)) {
+            return false;
+        }
+        message += split + (message[split] == ' ');
+    }
+    return bar(HEIGHT - 1, message, TEXT, PANEL);
+}
+
 bool rm_editor_draw(const EditorBuffer *edit, const char *message)
 {
     if (!bar(0, "LISP SOURCE EDITOR", MINT, PANEL) ||
         !bar(1, "Define (bot) to return :forward, :back, :left, :right or :wait.", MUTED, PANEL)) {
         return false;
     }
+    bool error = message && *message;
+    int split = diagnostic_split(message);
+    visible_rows = SOURCE_ROWS - (error ? (split ? 3 : 2) : edit->full ? 1 : 0);
     int start = visible_start(edit);
     Syntax state = {0};
     for (int i = 0; i < start; i++) {
         syntax_ink(&state, edit->text[i]);
     }
-    for (int row = 0; row < SOURCE_ROWS; row++) {
+    for (int row = 0; row < visible_rows; row++) {
         start = source_row(edit, &state, start, first_row + row);
         if (!publish(2 + row)) {
             return false;
         }
     }
-    if (!bar(24, "(scan forward right)   offsets -2..2     (heading)     (target)", MINT, PANEL)) {
+    if (error && !diagnostic(message, split)) {
         return false;
     }
-    if (message && *message) {
-        if (!bar(25, "Compile error", CORAL, PANEL) || !bar(26, message, TEXT, PANEL)) {
-            return false;
-        }
-    } else if (!bar(25, edit->full ? "Source buffer full (8191 bytes)." : "", AMBER, PANEL) ||
-               !bar(26, "", MUTED, PANEL)) {
+    if (!error && edit->full &&
+        !bar(HEIGHT - 1, "Source buffer full (8191 bytes).", AMBER, PANEL)) {
         return false;
     }
-    return bar(27, "F5   Compile + run       F2   Compile + pause       Esc   Cancel", TEXT,
-               CANVAS) &&
-           bar(28, "Ctrl-A   Select all      Arrows   Move              Tab   Indent", MUTED,
-               CANVAS) &&
-           bar(29, "", TEXT, CANVAS);
+    return rm_guide_draw();
 }

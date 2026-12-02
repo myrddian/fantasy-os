@@ -1,4 +1,6 @@
 #include "board-ui.h"
+#include "button.h"
+#include "editor-tools.h"
 #include "music.h"
 #include "slots.h"
 #include "view.h"
@@ -22,8 +24,8 @@ static void append(const char *text, int length)
     formatted[used] = 0;
 }
 
-static bool glyph_row(int col, int row, int width, int ink, int paper, bool transparent,
-                      const char *text)
+bool rm_glyph_row(int col, int row, int width, int ink, int paper, bool transparent,
+                  const char *text)
 {
     uint32_t cells[128];
     int length = (int)strlen(text);
@@ -40,7 +42,7 @@ static bool line(int col, int row, int width, int color, const char *fmt, ...)
     used = 0;
     cons32_vformat(append, 32, fmt, args);
     va_end(args);
-    return glyph_row(col, row, width, color, INK, true, formatted);
+    return rm_glyph_row(col, row, width, color, INK, true, formatted);
 }
 
 static bool fill(int x, int y, int w, int h, int ink)
@@ -71,10 +73,31 @@ static bool wordmark(void)
     return true;
 }
 
+enum { SCAN_Y = 21 };
+static uint8_t scan_tiles[SCAN_SIDE][SCAN_SIDE];
+
+bool rm_board_keys(bool editing)
+{
+    if (editing) {
+        return rm_tools_draw() &&
+               line(5, 44, 118, TYPE,
+                    "Ctrl-A Select all    Ctrl-V Paste example    Arrows Move cursor or explore "
+                    "guide") &&
+               line(5, 45, 118, MUTED, "After F2, press N on the board to watch one decision.");
+    }
+    return line(90, 10, 30, MINT, "ROBOT TELEMETRY") && line(90, 19, 30, MINT, "PROXIMITY SCAN") &&
+           line(100, 21, 20, MUTED, "  TOP = AHEAD") && line(100, 23, 20, MUTED, "  @ ROBOT") &&
+           line(100, 25, 20, MUTED, "  # WALL") && line(90, 30, 30, MINT, "DRIVE LOG") &&
+           line(5, 44, 118, TYPE,
+                "E  Edit bot     SPACE  Run / pause     N  Step     S  Save     G  Seed     R  "
+                "Restart floor") &&
+           line(5, 45, 100, TYPE, "T  Evolve       M  Mute / unmute       H  Manual     Q  Quit");
+}
+
 bool rm_hud_open(void)
 {
     static const uint32_t colors[] = {0x101823, 0x1b2838, 0x384961, 0xf1f1e1, 0xb0bdd1,
-                                      0x7ce9cc, 0xffce78, 0xff92a3, 0x151e2b};
+                                      0x7ce9cc, 0xffce78, 0xff92a3, 0x151e2b, 0x273747};
     Cons32GfxGlyphs config = {1, CONS32_GFX_GLYPH_8X16, 0, 0, 0};
     for (uint32_t i = 0; i < sizeof(colors) / sizeof(colors[0]); i++) {
         if (gfx_palette_set(INK + i, colors[i]) != CONS32_DEVICE_OK) {
@@ -94,40 +117,75 @@ bool rm_hud_open(void)
            fill(36, 140, 648, 488, LINE) && fill(BAY_X, BAY_Y, 640, 480, BAY_KEY) &&
            fill(704, 140, 280, 488, PANEL) && fill(720, 289, 248, 1, LINE) &&
            fill(720, 459, 248, 1, LINE) && fill(40, 644, 944, 52, DEEP) && wordmark() &&
-           gfx_glyphs(&config) == CONS32_DEVICE_OK && line(90, 10, 30, MINT, "ROBOT TELEMETRY") &&
-           line(90, 19, 30, MINT, "PROXIMITY SCAN") && line(100, 21, 20, MUTED, "  TOP = AHEAD") &&
-           line(100, 23, 20, MUTED, "  @ ROBOT") && line(100, 25, 20, MUTED, "  # WALL") &&
-           line(90, 30, 30, MINT, "DRIVE LOG") &&
-           line(5, 44, 100, TYPE,
-                "E  Edit bot     SPACE  Run / pause     N  Step     S  Save     G  Seed") &&
-           line(5, 45, 100, TYPE, "T  Evolve       M  Mute / unmute       H  Help     Q  Quit") &&
+           gfx_glyphs(&config) == CONS32_DEVICE_OK && rm_button_font() && rm_board_keys(false) &&
            rm_notice("Tag the relay, then ride the lift. Press E to program your bot.");
+}
+
+static bool scanner_row(int top, int row, int selected)
+{
+    static const char *marks = ".#!+^>v<12";
+    static const int tint[] = {DEEP, LINE, CORAL, AMBER, MINT, MINT, MINT, MINT, AMBER, MINT};
+    uint32_t cells[2 * SCAN_SIDE];
+    for (int col = 0; col < SCAN_SIDE; col++) {
+        int tile = scan_tiles[row][col];
+        bool center = row == 2 && col == 2;
+        int bg = center ? MINT : tint[tile];
+        if (row * SCAN_SIDE + col == selected) {
+            bg = TYPE;
+        }
+        int fg = bg == DEEP || bg == LINE ? MUTED : INK;
+        cells[2 * col] = gfx_glyph_cell(center ? '@' : marks[tile], fg, bg, 0);
+        cells[2 * col + 1] = gfx_glyph_cell(' ', fg, bg, 0);
+    }
+    return gfx_glyph_cells(SCAN_X, top + row, cells, 2 * SCAN_SIDE) == CONS32_DEVICE_OK;
 }
 
 static bool scanner(const FactoryView *v)
 {
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
-    static const char *marks = ".#!+^>v<12";
-    static const int tint[] = {DEEP, LINE, CORAL, AMBER, MINT, MINT, MINT, MINT, AMBER, MINT};
-    for (int row = 0; row < 5; row++) {
-        uint32_t cells[10];
-        for (int col = 0; col < 5; col++) {
+    for (int row = 0; row < SCAN_SIDE; row++) {
+        for (int col = 0; col < SCAN_SIDE; col++) {
             int f = 2 - row, r = col - 2;
             int x = (int)(v->cell % FLOOR_W) + f * dx[v->facing] + r * dx[(v->facing + 1) % 4];
             int y = (int)(v->cell / FLOOR_W) + f * dy[v->facing] + r * dy[(v->facing + 1) % 4];
-            int tile =
+            scan_tiles[row][col] =
                 x < 0 || x >= FLOOR_W || y < 0 || y >= FLOOR_H ? WALL : v->board[y * FLOOR_W + x];
-            bool center = row == 2 && col == 2;
-            int bg = center ? MINT : tint[tile];
-            int fg = bg == DEEP || bg == LINE ? MUTED : INK;
-            cells[2 * col] = gfx_glyph_cell(center ? '@' : marks[tile], fg, bg, 0);
-            cells[2 * col + 1] = gfx_glyph_cell(' ', fg, bg, 0);
         }
-        if (gfx_glyph_cells(90, 21 + row, cells, 10) != CONS32_DEVICE_OK) {
+        if (!scanner_row(SCAN_Y, row, -1)) {
             return false;
         }
     }
     return true;
+}
+
+/* Both displays describe the sampled tile in the robot's own directions. */
+static bool scan_reading(int row, int forward, int right, int tile)
+{
+    static const char *names[] = {"deck", "wall",  "pit",  "gear",  "north",
+                                  "east", "south", "west", "relay", "lift"};
+    const char *vertical = forward < 0 ? "back" : "ahead";
+    const char *horizontal = right < 0 ? "left" : "right";
+    int f = forward < 0 ? -forward : forward;
+    int r = right < 0 ? -right : right;
+    bool ok;
+    if (f && r) {
+        ok = line(SCAN_X, row, 31, MINT, "(scan %d :%s %d :%s)", f, vertical, r, horizontal);
+    } else {
+        const char *direction = f ? vertical : r ? horizontal : "centre";
+        ok = line(SCAN_X, row, 31, MINT, "(scan %d :%s)", f + r, direction);
+    }
+    return ok && line(SCAN_X, row + 1, 31, AMBER, "=> :%s", names[tile]);
+}
+
+bool rm_scan_example(int top, int square)
+{
+    for (int row = 0; row < SCAN_SIDE; row++) {
+        if (!scanner_row(top, row, square)) {
+            return false;
+        }
+    }
+    int row = square / SCAN_SIDE, col = square % SCAN_SIDE;
+    return scan_reading(top + SCAN_SIDE + 1, 2 - row, col - 2, scan_tiles[row][col]);
 }
 
 bool rm_hud_draw(const FactoryView *v)
@@ -136,8 +194,6 @@ bool rm_hud_draw(const FactoryView *v)
         "STEP",         "ROTATE",       "WALL CONTACT",         "BELT TRANSFER", "GEAR ROTATION",
         "PIT / REBOOT", "RELAY TAGGED", "LIFT / FLOOR CLEARED", "WAIT"};
     static const char *heading[] = {"NORTH", "EAST", "SOUTH", "WEST"};
-    static const char *tiles[] = {"DECK",   "WALL",   "PIT",    "GEAR",  "N BELT",
-                                  "E BELT", "S BELT", "W BELT", "RELAY", "LIFT"};
     int probe = v->probe;
     bool sensed = probe < 250;
     return line(45, 4, 38, MUTED, "SAVE SLOT  %u", (uint32_t)rm_active_slot()) &&
@@ -149,9 +205,8 @@ bool rm_hud_draw(const FactoryView *v)
            line(90, 14, 30, TYPE, "FACING   %s", heading[v->facing]) &&
            line(90, 16, 30, AMBER, "TARGET   %s", v->target == 1 ? "01 / RELAY" : "02 / LIFT") &&
            scanner(v) &&
-           (sensed ? line(90, 27, 31, AMBER, "SCAN(%d,%d)  %s", probe / 50 - 2,
-                          (probe / 10) % 5 - 2, tiles[probe % 10])
-                   : line(90, 27, 31, MUTED, "NO SENSOR READ")) &&
+           (sensed ? scan_reading(26, probe / 50 - 2, (probe / 10) % 5 - 2, probe % 10)
+                   : line(90, 26, 31, MINT, "") && line(90, 27, 31, MUTED, "NO SENSOR READ")) &&
            line(90, 32, 32, TYPE, "BOT  >  %s", v->action) &&
            line(90, 34, 32, AMBER, "%s", v->event < 0 ? "READY" : events[v->event]) &&
            line(90, 37, 32, MUTED, "TICKS %u    REBOOTS %u", v->turns, v->reboots) &&
@@ -161,57 +216,12 @@ bool rm_hud_draw(const FactoryView *v)
 
 bool rm_notice(const char *text)
 {
-    return glyph_row(5, 47, 118, AMBER, INK, true, text);
-}
-
-/* The board is exactly 80 x 30 glyph cells. An opaque glyph panel covers its
- * sprites without changing the scene, map or raster underneath. */
-bool rm_help_show(void)
-{
-    static const char *rows[] = {
-        "",
-        "  ROBO MAZE / FIELD MANUAL",
-        "",
-        "  THE SHIFT",
-        "  Drive onto the amber relay, then the star lift. Each lift opens a floor.",
-        "  The robot starts facing east. A pit reboots it at the dock.",
-        "",
-        "  WRITE YOUR PILOT",
-        "  E opens the Lisp editor. BOT returns one action on each factory tick.",
-        "  (defun bot ()",
-        "    (if (eq (scan 1 0) :wall) :right :forward))",
-        "  F2 applies and pauses. F5 applies and runs. Esc discards this edit.",
-        "  Ctrl-A selects the source. You can define helpers alongside BOT.",
-        "",
-        "  SCAN AND DRIVE",
-        "  (scan forward right) senses one square within two tiles on either axis.",
-        "  (scan 1 0) looks ahead. (scan 0 -1) looks left. (scan 0 0) reads here.",
-        "  (heading) is 0 north, 1 east, 2 south, 3 west. (target) names the flag.",
-        "  Return :forward, :back, :left, :right or :wait. Then the floor acts.",
-        "  Belts push once, gears turn clockwise, flags count at the end.",
-        "",
-        "  RUNS AND TRAINING",
-        "  G starts a seeded run. Two crafted courses lead into assembled floors.",
-        "  T evolves a pilot on seeded trials. Review its source before applying.",
-        "  S saves progress, applied source and Lisp memory on this disk.",
-        "  From the title, choose Resume and your slot. Q leaves the factory.",
-        "",
-        "  H or Esc  Close field manual",
-        "",
-        ""};
-    for (int i = 0; i < 30; i++) {
-        bool heading = i == 1 || i == 3 || i == 7 || i == 14 || i == 21;
-        int ink = heading ? MINT : i == 27 ? AMBER : TYPE;
-        if (!glyph_row(5, 9 + i, 80, ink, PANEL, false, rows[i])) {
-            return false;
-        }
-    }
-    return true;
+    return rm_glyph_row(5, 47, 118, AMBER, INK, true, text);
 }
 
 void rm_panel_hide(void)
 {
     for (int row = 9; row <= 38; row++) {
-        glyph_row(5, row, 80, TYPE, INK, true, "");
+        rm_glyph_row(5, row, 80, TYPE, INK, true, "");
     }
 }

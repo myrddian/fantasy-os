@@ -27,6 +27,20 @@ static void skip_space(Reader *reader)
     }
 }
 
+static void record_pair(Reader *reader, LispValue pair, const char *start)
+{
+    if (reader->trace && reader->trace->pair) {
+        reader->trace->pair(reader->trace->data, pair, start);
+    }
+}
+
+static void fault_at(Reader *reader, const char *at)
+{
+    if (reader->trace && !reader->trace->fault) {
+        reader->trace->fault = at;
+    }
+}
+
 static LispValue list_body(Reader *reader, uint32_t depth, LispValue *head)
 {
     LispWorld *world = reader->world;
@@ -39,16 +53,19 @@ static LispValue list_body(Reader *reader, uint32_t depth, LispValue *head)
         }
         if (*reader->cursor == '.' && lisp_reader_delimiter(reader->cursor[1])) {
             if (*head == LISP_NIL) {
+                fault_at(reader, reader->cursor);
                 return lisp_error(world, "reader-error: misplaced dot");
             }
             reader->cursor++;
             lisp_store(reader->world, tail, read_form(reader, depth + 1u));
             skip_space(reader);
             if (*reader->cursor != ')') {
+                fault_at(reader, reader->cursor);
                 return lisp_error(world, "reader-error: expected closing parenthesis");
             }
             break;
         }
+        const char *item_start = reader->cursor;
         LispValue item = read_form(reader, depth + 1u);
         if (world->error != NULL) {
             return LISP_NIL;
@@ -57,6 +74,7 @@ static LispValue list_body(Reader *reader, uint32_t depth, LispValue *head)
         if (world->error != NULL) {
             return LISP_NIL;
         }
+        record_pair(reader, *tail, item_start);
         tail = lisp_pair(world, *tail) + 1;
         skip_space(reader);
     }
@@ -128,9 +146,8 @@ static LispValue read_dispatch(Reader *reader, uint32_t depth)
     return lisp_error(reader->world, "reader-error: unsupported dispatch syntax");
 }
 
-static LispValue read_form(Reader *reader, uint32_t depth)
+static LispValue read_token_or_list(Reader *reader, uint32_t depth)
 {
-    skip_space(reader);
     if (reader->world->error != NULL) {
         return LISP_NIL;
     }
@@ -165,11 +182,27 @@ static LispValue read_form(Reader *reader, uint32_t depth)
     }
 }
 
-bool lisp_read_located(LispWorld *world, const char **source, LispValue *value, const char **start)
+static LispValue read_form(Reader *reader, uint32_t depth)
 {
-    Reader reader;
-    reader.world = world;
-    reader.cursor = *source;
+    skip_space(reader);
+    const char *start = reader->cursor;
+    LispValue result = read_token_or_list(reader, depth);
+    if (reader->world->error) {
+        fault_at(reader, start);
+    } else if (reader->trace && (*start == '\'' || *start == '`' || *start == ',' ||
+                                 (*start == '#' && start[1] == '\''))) {
+        record_pair(reader, result, start);
+    }
+    return result;
+}
+
+bool lisp_read_traced(LispWorld *world, const char **source, LispValue *value, const char **start,
+                      LispReadTrace *trace)
+{
+    Reader reader = {world, *source, trace};
+    if (trace) {
+        trace->fault = NULL;
+    }
     skip_space(&reader);
     if (start != NULL) {
         *start = reader.cursor;
@@ -184,6 +217,11 @@ bool lisp_read_located(LispWorld *world, const char **source, LispValue *value, 
     return world->error == NULL;
 }
 
+bool lisp_read_located(LispWorld *world, const char **source, LispValue *value, const char **start)
+{
+    return lisp_read_traced(world, source, value, start, NULL);
+}
+
 bool lisp_read_next(LispWorld *world, const char **source, LispValue *value)
 {
     return lisp_read_located(world, source, value, NULL);
@@ -194,9 +232,7 @@ bool lisp_read(LispWorld *world, const char *source, LispValue *value)
     if (!lisp_read_next(world, &source, value)) {
         return false;
     }
-    Reader reader;
-    reader.world = world;
-    reader.cursor = source;
+    Reader reader = {world, source, NULL};
     skip_space(&reader);
     if (*reader.cursor != 0) {
         lisp_error(world, "reader-error: expected one form");

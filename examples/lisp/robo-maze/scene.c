@@ -1,6 +1,7 @@
 #include "factory-art.h"
 #include "view.h"
 #include <cons32_gfx.h>
+#include <kernel.h>
 #include <string.h>
 
 bool rm_scene_open(void)
@@ -9,7 +10,8 @@ bool rm_scene_open(void)
     factory.control = 1u | (3u << 1) | (2u << 4) | (1u << 6);
     Cons32GfxComposition window = {1, BAY_X, BAY_Y, {BAY_X, BAY_Y, 640, 480}, BAY_KEY};
     for (uint32_t i = 0; i < 16; i++) {
-        if (gfx_scene_palette_set(i, palette[i]) != CONS32_DEVICE_OK) {
+        if (gfx_scene_palette_set(i, palette[i]) != CONS32_DEVICE_OK ||
+            gfx_scene_palette_set(16u + i, palette[i]) != CONS32_DEVICE_OK) {
             return false;
         }
     }
@@ -40,6 +42,9 @@ bool rm_scene_board(const uint8_t *board)
             int cell = (y / 4) * FLOOR_W + x / 4;
             int tile = board[cell];
             row[x] = (uint16_t)(16 * tile + 4 * (y % 4) + x % 4);
+            if (tile >= NORTH_BELT && tile <= WEST_BELT) {
+                row[x] |= 1u << 12;
+            }
             if (tile == RELAY) {
                 relay_cell = cell;
             } else if (tile == LIFT) {
@@ -67,6 +72,35 @@ static bool sprite(int slot, int x, int y, int tile, int extent)
     return gfx_scene_sprite((uint32_t)slot, &item) == CONS32_DEVICE_OK;
 }
 
+static uint32_t parked_cell, phase_shown;
+static int rover_art;
+
+static bool machinery(uint32_t phase)
+{
+    static const uint32_t glow[] = {
+        0x72e7c2, 0x65d6b3, 0x56bfa0, 0x48a78e, 0x40947f, 0x48a78e, 0x56bfa0, 0x65d6b3,
+    };
+    return gfx_scene_palette_set(16 + 7, glow[phase % 8]) == CONS32_DEVICE_OK &&
+           gfx_tile_upload(16 * GEAR, rotor_frames + (phase % 16) * 512u, 512) == CONS32_DEVICE_OK;
+}
+
+bool rm_scene_idle(void)
+{
+    static const int bob[] = {0, -1, -2, -2, -1, 0, 1, 1};
+    uint32_t phase = TimeMs() / 140u;
+    if (phase == phase_shown) {
+        return true;
+    }
+    phase_shown = phase;
+    int art = rover_art + (phase % 24 == 0 ? 16 : 0);
+    uint32_t fence;
+    return machinery(phase) &&
+           sprite(0, (int)(parked_cell % FLOOR_W) * 32 + 16,
+                  (int)(parked_cell / FLOOR_W) * 32 + 16 + bob[phase % 8], art, 4) &&
+           gfx_scene_submit(&fence) == CONS32_DEVICE_OK &&
+           gfx_scene_wait(fence) == CONS32_DEVICE_OK;
+}
+
 static bool slide(uint32_t from, uint32_t to, int art)
 {
     int x = (int)(from % FLOOR_W) * 32 + 16;
@@ -90,6 +124,13 @@ bool rm_scene_draw(const FactoryView *view, uint32_t previous)
     static const int step[] = {-FLOOR_W, 1, FLOOR_W, -1};
     int goal = view->target == 1 ? relay_cell : lift_cell;
     int art = view->facing == 0 ? 160 : 208 + 32 * ((int)view->facing - 1);
+    parked_cell = view->cell;
+    rover_art = art;
+    uint32_t phase = TimeMs() / 140u;
+    if (phase != phase_shown && !machinery(phase)) {
+        return false;
+    }
+    phase_shown = phase;
     if (view->turns % 7 == 4) {
         art += 16;
     }

@@ -69,6 +69,9 @@ int32_t rm_read_control(bool running)
                 if (running) {
                     return 0;
                 }
+                if (opened && floor_shown && !rm_scene_idle()) {
+                    return 'q';
+                }
                 WaitFrame();
                 continue;
             }

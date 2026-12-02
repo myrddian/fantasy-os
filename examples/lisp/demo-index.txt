@@ -1,7 +1,8 @@
-CONS-32 demos
+CONS-32 games and demos
 
 run robomaze  Choose New Game or Resume, then a slot. E edits the bot. F5 runs it.
-              H opens the field manual. S saves. T evolves a pilot for review.
+              Click a field guide tab in the editor or cycle with F1. F4 opens the Pilot Manual. R retries the floor.
+              H opens the manual. S saves. T evolves a pilot for review.
               Run more /DEMO/ROBOMAZE.TXT for the full bot API.
 run robolisp  Native Lisp Robo-Soccer with a live genetic tournament and music.
 run maze      Native Lisp menu for text maze evolution, first-person 3D,

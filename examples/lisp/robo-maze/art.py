@@ -1,5 +1,6 @@
 """Pack the factory's 32px metatiles and Star Seeker sprites for the scene engine."""
 from pathlib import Path
+import math
 import runpy
 
 STAR_SEEKER = runpy.run_path(str(Path(__file__).parents[1] / "maze-cute-assets.py"))
@@ -63,7 +64,7 @@ def pit():
     return tile
 
 
-def gear():
+def gear(phase=0):
     tile = deck()
     rect(tile, 3, 3, 26, 26, 1)
     for x, y, w, h in ((12, 4, 8, 24), (4, 12, 24, 8), (7, 7, 5, 5),
@@ -78,6 +79,16 @@ def gear():
                 tile[y][x] = 1
     stamp(tile, 11, 10, ["  xxxxx   ", " xx   xx  ", "xx     x x", "xx    xxxx",
                         "xx     xxx", " xx     xx", "  xx      ", "   xxx    "], 12)
+    if phase:
+        # Sample the metal rotor around its axle. The bolted housing stays still.
+        angle = math.tau * phase / 16
+        rotor = [row[:] for row in tile]
+        for y in range(3, 29):
+            for x in range(3, 29):
+                dx, dy = x - 15.5, y - 15.5
+                sx = round(15.5 + dx * math.cos(angle) + dy * math.sin(angle))
+                sy = round(15.5 - dx * math.sin(angle) + dy * math.cos(angle))
+                tile[y][x] = rotor[sy][sx] if 3 <= sx <= 28 and 3 <= sy <= 28 else 1
     return tile
 
 
@@ -153,8 +164,11 @@ def generate():
     art.extend(rover(blink, facing) for facing in (1, 2, 3) for blink in (False, True))
     print("#include <stdint.h>")
     print("static const uint32_t palette[] = {" + ", ".join(map(hex, COLORS)) + "};")
+    art.extend(gear(i) for i in range(16))
     print("static const uint8_t pixels[] = {")
-    for tile in art:
+    for index, tile in enumerate(art):
+        if index == len(art) - 16:
+            print("};\nstatic const uint8_t rotor_frames[] = {")
         for y in range(0, 32, 8):
             for x in range(0, 32, 8):
                 packed = STAR_SEEKER["tile_bytes"](tile, x, y)

@@ -6,18 +6,21 @@ import sys
 import tempfile
 
 from lisp_demos import Machine
+from robo_maze_preview import button_style, check_motion, preview_pose
 
 
 MODE = (90, 7, 30, 1)
 NOTICE = (5, 47, 118, 1)
 EDITOR = (7, 9, 65, 1)
-EDITOR_DIAGNOSTIC = (7, 34, 75, 1)
+EDITOR_DIAGNOSTIC = (7, 37, 75, 1)
 TICKS = (90, 37, 32, 1)
 POSITION = (90, 12, 30, 1)
 SEED = (45, 3, 38, 1)
 FLOOR = (90, 3, 30, 1)
 TRACK = (89, 41, 33, 1)
 APPLY = 59  # SDL scancode F2
+MANUAL = 61  # SDL scancode F4
+MANUAL_PAGE = (42, 12, 70, 1)
 RUN = 62  # SDL scancode F5
 DOWN = 81
 SLOTS = (28, 27, 72, 7)
@@ -136,6 +139,155 @@ def raster_indices(machine, x, y, w, h):
     return list(bytes.fromhex("".join(rows)))
 
 
+def click_cell(machine, col, row):
+    x, y = col * 8 + 4, row * 16 + 8
+    for word in (0x02000000 | y << 10 | x, 0x03010001, 0x03000001):
+        machine.tool("input_push", word=word)
+
+
+def heading_compass(machine):
+    result = (90, 38, 31, 1)
+    expect(machine, result, "=> 0")
+    north = preview_pose(machine)
+    east = frozenset((-y, x) for x, y in north)
+    assert len(north) > 100 and north != east
+    active, inactive = button_style(machine, 102, 20), button_style(machine, 111, 24)
+    assert active != inactive
+    click_cell(machine, 118, 32)
+    machine.step(3_000_000)
+    assert preview_pose(machine) not in (north, east)
+    assert "=> 0" in glyphs(machine, result)
+    assert button_style(machine, 102, 20) == active
+    expect(machine, result, "=> 1")
+    machine.step(500_000)
+    assert preview_pose(machine) == east
+    assert button_style(machine, 111, 24) == active and button_style(machine, 102, 20) == inactive
+    machine.step(20_000_000)
+    assert preview_pose(machine) == east and "Facing east" in glyphs(machine, (90, 32, 31, 1))
+
+    # Two quick clicks both count. The reading passes through south before reaching west.
+    click_cell(machine, 118, 32)
+    click_cell(machine, 118, 32)
+    expect(machine, result, "=> 2")
+    expect(machine, result, "=> 3")
+    press_key(machine, 79)
+    expect(machine, result, "=> 0")
+    press_key(machine, 80)
+    expect(machine, result, "=> 3")
+    machine.step(500_000)
+    assert preview_pose(machine) == {(y, -x) for x, y in north}
+
+
+def field_guide(machine):
+    edit(machine)
+    guide = (90, 10, 31, 28)
+    expect(machine, guide, "(scan distance direction)")
+    sidebar = glyphs(machine, guide)
+    assert "BOT FIELD GUIDE" in sidebar and "TELEMETRY" not in sidebar and "TICKS" not in sidebar
+    expect(machine, (90, 37, 31, 1), "(scan 1 :ahead)")
+    machine.step(1_000_000)
+    # Read composed pixels. A font can map four different glyph IDs to one missing-glyph box.
+    icons = [machine.tool("frame_read", x=x * 8, y=y * 16, w=8, h=16)["rows"]
+             for x, y in ((106, 31), (106, 35), (117, 33), (102, 33))]
+    assert len({tuple(rows) for rows in icons}) == 4 and all(len(set(rows)) > 1 for rows in icons)
+    ready = button_style(machine, 106, 10)  # F1
+    selected = button_style(machine, 90, 12)
+    disabled = button_style(machine, 69, 41)  # empty clipboard
+    assert len({ready, selected, disabled}) == 3
+    assert all(button_style(machine, x, 41) == ready for x in (7, 26, 43, 56))
+    click_cell(machine, 94, 33)
+    expect(machine, (90, 37, 31, 1), "(scan 0 :centre)")
+    expect(machine, (90, 38, 31, 1), "=> :deck")
+    click_cell(machine, 115, 33)  # right arrow beside the grid
+    expect(machine, (90, 37, 31, 1), "(scan 1 :right)")
+    click_cell(machine, 90, 33)
+    expect(machine, (90, 37, 31, 1), "(scan 2 :left)")
+    click_cell(machine, 92, 31)
+    expect(machine, (90, 37, 31, 1), "(scan 2 :ahead 1 :left)")
+    click_cell(machine, 108, 35)
+    expect(machine, (90, 37, 31, 1), "(scan 1 :ahead 1 :left)")
+    click_cell(machine, 104, 33)
+    expect(machine, (90, 37, 31, 1), "(scan 1 :ahead 2 :left)")
+    click_cell(machine, 108, 31)
+    press_key(machine, 82)  # already on the top row
+    press_key(machine, 80)  # already in the left column
+    expect(machine, (90, 37, 31, 1), "(scan 2 :ahead 2 :left)")
+    press_key(machine, 79)
+    expect(machine, (90, 37, 31, 1), "(scan 2 :ahead 1 :left)")
+    click_cell(machine, 108, 10)  # F1 button selects Heading
+    expect(machine, guide, "North 0", clocks=400_000)
+    assert button_style(machine, 106, 10) == selected  # same highlight as a selected tab
+    machine.step(4_000_000)
+    assert button_style(machine, 106, 10) == ready
+    assert button_style(machine, 105, 12) == selected
+    assert button_style(machine, 90, 12) == ready
+    heading_compass(machine)
+    press_key(machine, 58)  # F1
+    expect(machine, (90, 37, 31, 1), "(target)")
+    expect(machine, (90, 38, 31, 1), "=> :relay")
+    click_cell(machine, 118, 32)
+    expect(machine, (90, 38, 31, 1), "=> :lift")
+    assert "After the relay" in glyphs(machine, (90, 32, 31, 1))
+    click_cell(machine, 109, 13)
+    expect(machine, (90, 37, 31, 1), "(defun bot () :forward)")
+    machine.step(400_000)  # publish the glyphs at vertical blank
+    start = preview_pose(machine)
+    check_motion(machine, "forward", start)
+    for action, result in (("back", "south"), ("left", "west"), ("right", "east"), ("wait", "north")):
+        if action == "right":
+            press_key(machine, 79)
+        else:
+            click_cell(machine, 118, 32)
+        expect(machine, (90, 37, 31, 1), f"(defun bot () :{action})")
+        check_motion(machine, action, start)
+        expect(machine, (90, 38, 31, 1), result)
+    assert button_style(machine, 117, 32) == disabled
+    click_cell(machine, 92, 13)
+    expect(machine, (90, 38, 31, 1), "=> :lift")
+    press_key(machine, 80)
+    expect(machine, (90, 38, 31, 1), "=> :relay")
+    click_cell(machine, 92, 12)
+    expect(machine, (90, 37, 31, 1), "(scan 2 :ahead 1 :left)")
+    press_key(machine, 43)  # Tab returns the arrows to the source
+    press_key(machine, 79)
+    machine.key("x")
+    expect(machine, (11, 11, 70, 1), "(xdefun bot ()")
+    machine.key("\x08")
+    expect(machine, (11, 11, 70, 1), "(defun bot ()")
+    click_cell(machine, 109, 13)
+    expect(machine, guide, "(defun bot () :wait)")
+    click_cell(machine, 18, 11)
+    machine.key("r")
+    expect(machine, (11, 11, 70, 1), "(defun rbot ()")
+    replace(machine, "\n".join(f"; line {n}" for n in range(1, 29)))
+    expect(machine, (11, 38, 70, 1), "; line 28")
+    click_cell(machine, 20, 38)
+    machine.key("!")
+    expect(machine, (11, 38, 70, 1), "; line 28!")
+    assert "; line 1" in glyphs(machine, (11, 11, 70, 1))
+
+    click_cell(machine, 46, 41)  # Esc Cancel
+    expect(machine, NOTICE, "Edit cancelled")
+    expect(machine, TICKS, "TICKS 0 ")
+    sidebar = glyphs(machine, guide)
+    assert "ROBOT TELEMETRY" in sidebar and "DRIVE LOG" in sidebar and "BOT FIELD GUIDE" not in sidebar
+    expect(machine, (90, 27, 31, 1), "NO SENSOR READ")
+
+
+def idle_motion(machine):
+    def tile(x, y):
+        frame = machine.tool("frame_read", x=40 + x * 32, y=144 + y * 32, w=32, h=32)
+        return tuple(frame["rows"])
+
+    rover, belt = set(), set()
+    for _ in range(8):
+        machine.step(2_500_000)
+        rover.add(tile(2, 2))
+        belt.add(tile(8, 2))
+    assert len(rover) > 1 and len(belt) > 1
+    assert "TICKS 0 " in glyphs(machine, TICKS)
+
+
 def presentation(machine):
     state = machine.tool("video_inspect")
     assert (state["width"], state["height"]) == (1024, 768), state
@@ -159,20 +311,30 @@ def presentation(machine):
     machine.await_audio()
 
     machine.key("h")
-    expect(machine, (7, 10, 72, 1), "ROBO MAZE / FIELD MANUAL")
-    expect(machine, (7, 24, 74, 1), "(scan forward right)")
+    expect(machine, (15, 10, 52, 1), "PILOT MANUAL")
+    expect(machine, MANUAL_PAGE, "Your first shift")
+    press_key(machine, DOWN)
+    expect(machine, MANUAL_PAGE, "Reading Lisp")
+    expect(machine, (42, 14, 70, 12), "(scan 2 :left)")
     machine.key("\x1b")
 
 
 def drive_course(machine):
     new_run(machine, 217)
-    for n in range(1, 13):
+    for n in range(1, 10):
         tick(machine, n)
-        if n == 3:
+        if n == 5:
             expect(machine, (90, 16, 30, 1), "02 / LIFT")
         elif n == 6:
             expect(machine, (90, 34, 32, 1), "BELT TRANSFER")
     expect(machine, FLOOR, "FLOOR  2")
+    tick(machine, 10)
+    machine.key("r")
+    expect(machine, NOTICE, "Floor restarted")
+    expect(machine, FLOOR, "FLOOR  2")
+    expect(machine, SEED, "SEED  217")
+    expect(machine, TICKS, "TICKS 0 ")
+    expect(machine, (90, 16, 30, 1), "01 / RELAY")
     expect(machine, TRACK, "Glass Relay")
     machine.await_audio()
     expect(machine, POSITION, "POS      2, 2")
@@ -189,18 +351,185 @@ def drive_course(machine):
     expect(machine, MODE, "PAUSED")
 
 
-def repair_bot(machine):
+def scan_directions(machine):
+    # Check the actual sampled square too, since neighboring tiles can look alike.
+    pilot = """(defun check-reading (tile probe forward right)
+  (unless (and (eq tile (scan forward right)) (= probe *rm-probe*))
+    (error "Wrong scan square")))
+(defun bot ()
+  (check-reading (scan 0 :centre) *rm-probe* 0 0)
+  (check-reading (scan 2 :left) *rm-probe* 0 -2)
+  (check-reading (scan 1 :ahead) *rm-probe* 1 0)
+  (check-reading (scan 2 :back) *rm-probe* -2 0)
+  (check-reading (scan 1 :right) *rm-probe* 0 1)
+  (check-reading (scan 2 :ahead 1 :left) *rm-probe* 2 -1)
+  (check-reading (scan 2 :right 2 :back) *rm-probe* -2 2)
+  :right)"""
+    new_run(machine, 81)
     edit(machine)
-    replace(machine, "(defun bot (")
-    press_key(machine, APPLY)
-    expect(machine, EDITOR_DIAGNOSTIC, "Compile error")
-    assert "LISP SOURCE EDITOR" in glyphs(machine, EDITOR)
-    expect(machine, (7, 35, 75, 1), "reader-error")
-    replace(machine, "(defun bot () (if t :left :right :extra))")
-    press_key(machine, APPLY)
-    expect(machine, (7, 35, 75, 1), "program-error")
+    replace(machine, pilot)
+    click_cell(machine, 10, 41)  # F2 Apply + pause
+    expect(machine, NOTICE, "Pilot compiled / paused")
+    for n, heading in enumerate(("SOUTH", "WEST", "NORTH", "EAST"), 1):
+        tick(machine, n)
+        expect(machine, (90, 14, 30, 1), heading)
+    edit(machine)
+    replace(machine, "(defun bot () (scan 3 :left) :wait)")
+    click_cell(machine, 30, 41)  # F5 Apply + run
+    expect(machine, NOTICE, "Choose a scan distance")
+    expect(machine, TICKS, "TICKS 4 ")
 
+
+def manual_examples(machine):
+    new_run(machine, 217)
+    for i, (name, snippet) in enumerate((
+        ("Dispatch courier", ":forward)"),
+        ("Careful scout", "(let ((tile (scan 1 :ahead)))"),
+        ("Counting turns", "(defparameter *steps* 0)"),
+    )):
+        edit(machine)
+        replace(machine, "; my unfinished robot")
+        click_cell(machine, 109, 12)
+        expect(machine, (90, 15, 31, 12), "North 0")
+        machine.key("\x01")
+        if i == 1:
+            click_cell(machine, 57, 41)
+        else:
+            press_key(machine, MANUAL)
+        expect(machine, (15, 10, 52, 1), "PILOT MANUAL")
+        click_cell(machine, 18, 27 + i)
+        expect(machine, MANUAL_PAGE, name)
+        if i == 1:
+            machine.key("c")
+        else:
+            click_cell(machine, 45, 35)
+        expect(machine, (61, 35, 52, 1), "Copied.")
+        assert button_style(machine, 42, 35) == button_style(machine, 15, 27 + i)
+        click_cell(machine, 106, 10)
+        expect(machine, (11, 11, 70, 1), "; my unfinished robot")
+        expect(machine, (90, 15, 31, 12), "North 0")
+        if i == 0:
+            click_cell(machine, 70, 41)
+        elif i == 1:
+            machine.key("\x16")
+        else:
+            machine.tool("input_push", word=0x01010000 | 224)  # Ctrl down
+            press_key(machine, 25)  # V
+            machine.tool("input_push", word=0x01000000 | 224)
+        expect(machine, (11, 11, 70, 8), snippet)
+        press_key(machine, APPLY)
+        expect(machine, NOTICE, "Pilot compiled / paused")
+        tick(machine, i + 1)
+        expect(machine, (90, 32, 32, 1), "FORWARD")
+    tick(machine, 4)
+    tick(machine, 5)
+    expect(machine, (90, 32, 32, 1), "RIGHT")
+
+
+def highlighted_errors(machine):
+    edit(machine)
+    for source, line, message in (
+        ("(defun bot ()\n  (when t\n    (if)))", 3, "Write (if test"),
+        ("(defun bot ()\n  (setq a 0\n        b))", 3, "SETQ needs"),
+        ("(defun bot ()\n  (let ((x 0)\n        (x 1)) :wait))", 3, "Each name"),
+        ("(defun steer (x\n  y\n  x) :right)\n(defun bot () :wait)", 3, "Each function input"),
+        ("(defun bot ()\n  (when t\n    (if t\n        :right", 3, "Missing closing"),
+        ('(defun bot ()\n  ; ignore " and (\n  "unfinished\n  :right)', 3, "Unfinished string"),
+        ("(defun bot ()\n  :left)\n)", 3, "Unexpected )"),
+    ):
+        replace(machine, source)
+        press_key(machine, APPLY)
+        expect(machine, (7, 38, 77, 1), f"Line {line} {message}")
+        marked = [r for r in glyphs(machine, (5, 11, 79, 26)).splitlines() if r.startswith("!")]
+        assert len(marked) == 1 and int(marked[0][1:5]) == line, marked
+
+    replace(machine, "(defun wheel () :right)")
+    press_key(machine, APPLY)
+    expect(machine, (7, 38, 77, 1), "Your pilot needs a BOT")
+    assert "!" not in glyphs(machine, (5, 11, 1, 26))
+
+    # The cursor starts at the end, more than a screen away from the extra action.
+    prefix = ["(defun bot ()", '  "A :wait in a string"', "  (if t :wait :left)"]
+    prefix += ["  ; :wait is a comment"] * 28
+    prefix += ["  (if t", "      :right", "      :forward"]
+    bad = "      :wait))"
+    replace(machine, "\n".join(prefix + [bad] + ["; end of draft"] * 35))
+    press_key(machine, RUN)
+    number = len(prefix) + 1
+    expect(machine, (7, 38, 77, 1), f"Line {number} Write (if")
+
+    def marked_row():
+        rows = glyphs(machine, (5, 11, 79, 26)).splitlines()
+        target = f"!{number:4} {bad}"
+        assert target in rows, rows
+        return 11 + rows.index(target)
+
+    y = marked_row()
+    cells = machine.tool("glyph_read", x=11, y=y, w=70, h=1)["cells"][0]
+    assert (cells[6] & 0xfff) == ord(":") and ((cells[6] >> 20) & 255) == 37  # mint cursor
+    assert ((cells[-1] >> 20) & 255) == 34  # highlight fills the row
+    press_key(machine, MANUAL)
+    expect(machine, (15, 10, 52, 1), "PILOT MANUAL")
+    press_key(machine, MANUAL)
+    expect(machine, (7, 38, 77, 1), f"Line {number} Write (if")
+    assert marked_row() == y
+    for _ in ":wait":
+        press_key(machine, 76)  # Delete at the error cursor
+    expect(machine, NOTICE, "check your changes")
+    assert "!" not in glyphs(machine, (5, 11, 1, 26))
+    press_key(machine, APPLY)
+    expect(machine, NOTICE, "Pilot compiled / paused")
+
+
+def repair_bot(machine):
     before = glyphs(machine, TICKS)
+    edit(machine)
+    errors = (
+        ("; pilot\n(defun bot (", "Line 2 Missing closing parenthesis"),
+        ("(defun bot () :right))", "Line 1 Unexpected )."),
+        ('(defun bot () "hi)', "Unfinished string. Close the text with a double quote."),
+        ("(defun bot () :)", "Give the colon a name, like :forward."),
+        ("(defun bot () (if t :left :right :extra))", "Write (if test yes no)."),
+        ("(defun bot () (let tile :forward))", "Put LET bindings in a list"),
+        ("(defun bot () (setq turns))", "SETQ needs a value after each name"),
+        ("(defun bot (n) :right)", "Give BOT an empty input list"),
+        ("(defun wheel () :right)", "Your pilot needs a BOT function"),
+        ("(defun bot () (let ((x 0) (x 2)) x))", "Each name in one LET must be different"),
+        ("(defun bot () (quote 1 2))", "QUOTE takes one value"),
+        ("(defun bot () (cond t :right))", "Each COND choice needs its own list"),
+        ("(defun bot () (let ((:x 1)) :right))", "Use a variable name such as TILE"),
+        ("(defun turn (x x) x)\n(defun bot () :left)", "Each function input needs a different name"),
+        ("(scan 1 :left)", "Put actions inside a function"),
+    )
+    for source, message in errors:
+        replace(machine, source)
+        press_key(machine, APPLY)
+        expect(machine, (7, 38, 77, 1), message)
+        assert "Compile error" in glyphs(machine, EDITOR_DIAGNOSTIC)
+        assert "LISP SOURCE EDITOR" in glyphs(machine, EDITOR)
+    press_key(machine, MANUAL)
+    click_cell(machine, 16, 22)
+    expect(machine, MANUAL_PAGE, "Fix definitions")
+    expect(machine, (42, 14, 70, 17), "(if t :left :right)")
+    press_key(machine, MANUAL)
+    expect(machine, (7, 38, 77, 1), "Put actions inside a function")
+    machine.key("\x1b")
+    expect(machine, NOTICE, "Edit cancelled")
+    edit(machine)
+    expect(machine, (11, 11, 70, 1), "(defun bot () (scan 3 :left) :wait)")
+    for expression, message in (
+        (":jump", "BOT must return :forward, :back, :left, :right or :wait"),
+        ("forward", "This name has no value yet."),
+        ("(sacn 1 :left)", "Unknown function. Check the first name"),
+        ("(scan 1)", "A function call needs another input"),
+        ("(scan 1 :lift)", "Try :ahead, :back, :left, :right"),
+    ):
+        replace(machine, f"(defun bot () {expression})")
+        press_key(machine, RUN)
+        expect(machine, NOTICE, message)
+        assert glyphs(machine, TICKS) == before
+        edit(machine)
+
     replace(machine, "(defun bot () (loop))")
     press_key(machine, RUN)
     expect(machine, NOTICE, "Pilot computing")
@@ -221,8 +550,8 @@ def repair_bot(machine):
     for n in range(1, 4):
         tick(machine, n)
     expect(machine, POSITION, "POS      5, 2")
-    expect(machine, (90, 27, 31, 1), "SCAN(1,0)")
-    expect(machine, (90, 16, 30, 1), "02 / LIFT")
+    expect(machine, (90, 26, 31, 1), "(scan 1 :ahead)")
+    expect(machine, (90, 16, 30, 1), "01 / RELAY")
 
 
 def save(machine):
@@ -262,7 +591,7 @@ def keep_saved_game(machine):
     machine.key("y")
     expect(machine, MODE, "PAUSED", steps=150, clocks=10_000_000)
     expect(machine, TICKS, "TICKS 0 ")
-    expect(machine, SEED, "SEED  81")
+    assert "SEED  " in glyphs(machine, SEED)
     new_run(machine, 404)
     tick(machine, 1)
     machine.key("q")
@@ -324,7 +653,7 @@ def restore(machine):
     press_key(machine, APPLY)
     expect(machine, NOTICE, "Pilot compiled / paused")
     tick(machine, 5)
-    expect(machine, (90, 27, 31, 1), "SCAN(")
+    expect(machine, (90, 26, 31, 1), "(scan ")
     edit(machine)
     expect(machine, source_box, "(evolved-bot)")
     assert glyphs(machine, source_box) == candidate
@@ -342,8 +671,14 @@ def main(mcp, kernel, system):
             launch(machine)
             pick_mode(machine, "NEW GAME")
             enter_slot(machine, 1)
+            new_run(machine, 81)
             presentation(machine)
+            idle_motion(machine)
+            field_guide(machine)
             drive_course(machine)
+            manual_examples(machine)
+            highlighted_errors(machine)
+            scan_directions(machine)
             repair_bot(machine)
             save(machine)
             legacy = machine.tool("fs.stat", path="/WORK/ROBOMAZE.A")

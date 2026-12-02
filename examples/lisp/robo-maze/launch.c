@@ -5,11 +5,12 @@
 #include "music.h"
 
 #include <cons32.h>
+#include <kernel.h>
 #include <string.h>
 
 static LispWorld world;
 static const char starter[] = "(defun bot ()\n"
-                              "  (if (eq (scan 1 0) :wall)\n"
+                              "  (if (eq (scan 1 :ahead) :wall)\n"
                               "      :right\n"
                               "      :forward))";
 
@@ -35,6 +36,18 @@ static bool defined(const char *name)
     return symbol != NULL && symbol[LISP_SYM_FUNCTION] != LISP_UNBOUND;
 }
 
+static bool new_game(char *message)
+{
+    if (!lisp_init(&world) || !lisp_demo_libraries(&world)) {
+        return false;
+    }
+    LispValue seed = lisp_intern(&world, "*RM-START-SEED*", 15);
+    lisp_proclaim_special(&world, seed, lisp_fixnum(TimeEdges() & LISP_FIX_MAX), true);
+    return world.error == NULL && lisp_demo_load(&world, "/DEMO/LISP/FACTORY.C32M") &&
+           lisp_load_compiled(&world, "/LISP/COMP.B2") &&
+           rm_install_source(&world, starter, message, NULL);
+}
+
 int main(void)
 {
     enum IntroChoice choice = rm_intro(&world);
@@ -47,16 +60,15 @@ int main(void)
     }
     char message[RM_MESSAGE_BYTES] = {0};
     bool warm = choice == INTRO_RESUME;
-    if (!warm && (!lisp_init(&world) || !lisp_demo_libraries(&world) ||
-                  !lisp_demo_load(&world, "/DEMO/LISP/FACTORY.C32M") ||
-                  !lisp_load_compiled(&world, "/LISP/COMP.B2") ||
-                  !rm_install_source(&world, starter, message))) {
+    if (!warm && !new_game(message)) {
         rm_audio_close();
         Print("Robo Maze startup failed: %s\n", message[0] ? message : world.error);
         return 1;
     }
     /* Install new entry points in a legacy world without rerunning its factory initializer. */
-    if ((warm && !defined("RM-COMMIT") && !lisp_load_compiled(&world, "/DEMO/LISP/FACTORY.C32M")) ||
+    if ((warm && !defined("RM-SCAN-OFFSETS") &&
+         !lisp_load_compiled(&world, "/DEMO/LISP/FACTORY.C32M")) ||
+        (warm && !defined("%CC-PARAMETER-AT") && !lisp_load_compiled(&world, "/LISP/COMP.B2")) ||
         (!defined("EVOLVE") && !lisp_demo_load(&world, "/DEMO/LISP/EVOLVE.C32M"))) {
         rm_audio_close();
         Print("Robo Maze modules unavailable: %s\n", world.error);

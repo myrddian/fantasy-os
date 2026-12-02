@@ -1,0 +1,20 @@
+#ifndef ROBO_MAZE_SOURCE_MAP_H
+#define ROBO_MAZE_SOURCE_MAP_H
+
+#include "source.h"
+
+typedef struct PilotMap {
+    LispWorld *world;
+    LispValue *pairs;
+    const char **positions;
+    uint32_t count;
+    LispReadTrace trace;
+    const char *fault;
+} PilotMap;
+
+bool rm_map_open(LispWorld *world, PilotMap *map, const char *source);
+void rm_map_free(PilotMap *map);
+const char *rm_map_position(const PilotMap *map, LispValue cell);
+void rm_eval_mapped(LispWorld *world, PilotMap *map, LispValue form);
+
+#endif

@@ -2,6 +2,7 @@
 #include "board-ui.h"
 #include "control.h"
 #include "editor.h"
+#include "manual.h"
 #include "music.h"
 #include "slots.h"
 #include "view.h"
@@ -13,6 +14,7 @@
 static bool pilot_editor(LispWorld *world, const char *source, LispValue champion, char *notice)
 {
     char error[RM_MESSAGE_BYTES] = {0};
+    int fault = -1;
     if (source == NULL) {
         rm_report(notice, "Editor: ", world->error);
         world->error = NULL;
@@ -23,7 +25,7 @@ static bool pilot_editor(LispWorld *world, const char *source, LispValue champio
                   : "Champion ready. Apply to fly this pilot, or Esc to keep yours.");
     rm_editor_begin(source);
     for (;;) {
-        int choice = rm_editor_edit(error);
+        int choice = rm_editor_edit(error, fault);
         if (choice == RM_EDIT_CANCEL) {
             rm_editor_hide();
             rm_report(notice, "Edit cancelled", NULL);
@@ -31,7 +33,7 @@ static bool pilot_editor(LispWorld *world, const char *source, LispValue champio
         }
         rm_notice("Compiling pilot with system Lisp...");
         error[0] = 0;
-        if (rm_install_source(world, rm_editor_text(), error)) {
+        if (rm_install_source(world, rm_editor_text(), error, &fault)) {
             if (champion != LISP_UNBOUND) {
                 lisp_assign_dynamic(world, lisp_intern(world, "*RM-CHAMPION*", 13), champion);
             }
@@ -42,6 +44,7 @@ static bool pilot_editor(LispWorld *world, const char *source, LispValue champio
                       NULL);
             return choice == RM_EDIT_RUN;
         }
+        rm_notice("Fix the error in your draft, then press F2. F4 opens the manual.");
     }
 }
 
@@ -99,6 +102,34 @@ static bool train(LispWorld *world, char *notice)
     return pilot_editor(world, "(defun bot ()\n  (evolved-bot))", champion, notice);
 }
 
+static void restart_floor(LispWorld *world, char *notice)
+{
+    rm_eval(world, "(rm-restart-floor)");
+    if (world->error == NULL) {
+        rm_board_reset();
+        rm_report(notice, "Floor restarted. N steps your pilot from the dock.", NULL);
+    } else {
+        rm_report(notice, "Restart failed: ", world->error);
+        world->error = NULL;
+    }
+}
+
+static void save_game(LispWorld *world, char *notice)
+{
+    rm_notice("Saving pilot, memory and factory...");
+    bool saved = lisp_band_save(world, "STATUS");
+    if (saved) {
+        LispValue state = rm_binding(world, "*FACTORY*");
+        const LispValue *v = lisp_object(world, state, LISP_VECTOR);
+        if (v != NULL && v[0] == 8) {
+            rm_slot_describe(world->band_generation, lisp_number(v[1]), lisp_number(v[2]),
+                             lisp_number(v[6]));
+        }
+    }
+    rm_report(notice, saved ? "Game saved" : "Save failed: ", world->error);
+    world->error = NULL;
+}
+
 int rm_game(LispWorld *world, bool warm)
 {
     bool running = false;
@@ -127,6 +158,9 @@ int rm_game(LispWorld *world, bool warm)
             if (event < 0) {
                 running = false;
             }
+        } else if (key == 'r') {
+            running = false;
+            restart_floor(world, notice);
         } else if (key == 'e') {
             running = pilot_editor(world, rm_installed_source(world), LISP_UNBOUND, notice);
         } else if (key == 't') {
@@ -136,24 +170,11 @@ int rm_game(LispWorld *world, bool warm)
         } else if (key == 'g') {
             choose_seed(world, notice);
         } else if (key == 's') {
-            rm_notice("Saving pilot, memory and factory...");
-            bool saved = lisp_band_save(world, "STATUS");
-            if (saved) {
-                LispValue state = rm_binding(world, "*FACTORY*");
-                const LispValue *v = lisp_object(world, state, LISP_VECTOR);
-                if (v != NULL && v[0] == 8) {
-                    rm_slot_describe(world->band_generation, lisp_number(v[1]), lisp_number(v[2]),
-                                     lisp_number(v[6]));
-                }
-            }
-            rm_report(notice, saved ? "Game saved" : "Save failed: ", world->error);
-            world->error = NULL;
+            save_game(world, notice);
         } else if (key == 'h') {
-            if (!rm_help_show()) {
+            if (!rm_manual_show(false)) {
                 break;
             }
-            rm_read_control(false);
-            rm_panel_hide();
         }
     }
     rm_view_close();

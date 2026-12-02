@@ -121,10 +121,10 @@
       next
       (if (cdr pairs)
           (progn
-            (%cc-binding-name (car pairs))
+            (%cc-binding-name (car pairs) pairs)
             (%cc-assignment s (car pairs) (nth 1 pairs) env dst
               (%cc-assignments s (cdr (cdr pairs)) env dst next)))
-          (%cc-error))))
+          (%cc-error 'setq pairs))))
 
 ; EQ compares the tagged condition against NIL, then JZ selects the true path.
 (defun %cc-branch (s slot yes no)
@@ -161,7 +161,7 @@
         (%cc-expr s form env dst branch))))
 
 (defun %cc-if (s args env dst next)
-  (%cc-arity args 2 3)
+  (%cc-arity args 2 3 'if)
   (let ((slot (%cc-slot s)))
     (%cc-test s (car args) env slot (%cc-expr s (nth 1 args) env dst next)
                                    (%cc-expr s (nth 2 args) env dst next))))
@@ -173,22 +173,27 @@
           (%cc-expr s (car forms) env dst next))
       (%cc-value s nil dst next)))
 
-(defun %cc-let-name (binding)
+(defun %cc-let-name (binding site)
   (if (consp binding)
-      (progn (%cc-arity binding 1 2) (%cc-binding-name (car binding)))
-      (%cc-binding-name binding)))
+      (progn (%cc-arity binding 1 2 'binding) (%cc-binding-name (car binding) binding))
+      (%cc-binding-name binding site)))
+
+(defun %cc-let-bindings (args)
+  (%cc-arity args 1 nil 'let)
+  (%cc-arity (car args) 0 nil 'let args)
+  (car args))
 
 (defun %cc-let (s args env dst next sequential)
-  (%cc-arity args 1 nil)
-  (%cc-arity (car args) 0 nil)
-  (let* ((body (%cc-body-declarations (cdr args))) (specials (car body))
+  (let* ((bindings (%cc-let-bindings args))
+         (body (%cc-body-declarations (cdr args))) (specials (car body))
          (scope env) (inits nil) (names nil) (saved nil))
-    (%dolist (binding (car args))
-      (let* ((name (%cc-let-name binding))
+    (%dolist (binding bindings)
+      (let* ((name (%cc-let-name binding bindings))
              (expr (if (consp binding) (nth 1 binding) nil))
              (dynamic (%proclaimed-special-p name specials))
              (slot (%cc-slot s)))
-        (if (and (not sequential) (%cc-local names name)) (%cc-error))
+        (if (and (not sequential) (%cc-local names name)) (%cc-error 'duplicate-let bindings))
+        (setq bindings (cdr bindings))
         (if (and dynamic (null saved)) (setq saved (%cc-slot s)))
         (setq names (cons (cons name t) names))
         (setq inits (cons (list expr (if sequential scope env) slot (if dynamic name nil)) inits))
@@ -279,7 +284,7 @@
 (defun %cc-cond (s clauses env dst next)
   (if clauses
       (let* ((clause (car clauses))
-             (length (%cc-arity clause 1 nil))
+             (length (%cc-arity clause 1 nil 'cond clauses))
              (yes (if (> length 1) (%cc-body s (cdr clause) env dst next) (%cc-primary s next)))
              (no (%cc-cond s (cdr clauses) env dst next)))
         (if (cdr clause)
@@ -399,7 +404,7 @@
 (defun %cc-core-expr (s form env dst next)
   (if (consp form)
       (let ((op (car form)) (args (cdr form)))
-        (cond ((eq op 'quote) (%cc-arity args 1 1) (%cc-value s (car args) dst next))
+        (cond ((eq op 'quote) (%cc-arity args 1 1 'quote) (%cc-value s (car args) dst next))
               ((eq op 'quasiquote)
                (%cc-expr s (%cc-quasiquote (%cc-qq-operand form) 1) env dst next))
               ((eq op '%primary)
@@ -434,14 +439,14 @@
           (%cc-core-expr s (macroexpand form) env dst next))
       (%cc-core-expr s form env dst next)))
 
-(defun %cc-parameter (s env name)
-  (%cc-binding-name name)
+(defun %cc-parameter-at (s env name site)
+  (%cc-binding-name name site)
   (if (null (%cc-local env name))
       (if (and (> (length (symbol-name name)) 0)
                (= (char-code (char (symbol-name name) 0)) 38))
           (%cc-error)
           (cons (cons name (%cc-slot s)) env))
-      (%cc-error)))
+      (%cc-error 'parameter site)))
 
 (defun %cc-lambda-plan (s params captures specials)
   (let ((env captures) (bindings nil) (optional nil) (extended nil) (seen nil))
@@ -458,17 +463,18 @@
                     (supplied-dynamic (and supplied (%proclaimed-special-p supplied specials)))
                     (previous env) (slot (aref s 4)))
                (if (and (not optional) (consp param)) (%cc-error))
-               (setq seen (%cc-parameter s seen name))
+               (setq seen (%cc-parameter-at s seen name params))
                (setq env (cons (cons name (if dynamic -1 slot)) env))
                (if supplied
                    (progn
-                     (setq seen (%cc-parameter s seen supplied))
+                     (setq seen (%cc-parameter-at s seen supplied (cdr (cdr param))))
                      (setq env (cons (cons supplied (if supplied-dynamic -1 (1+ slot))) env))))
                (if (or optional dynamic supplied-dynamic)
                    (setq bindings
                      (cons (list slot previous optional init
                                  (if dynamic name nil) (if supplied-dynamic supplied nil))
-                           bindings)))))))
+                           bindings))))))
+      (setq params (cdr params)))
     (list (%cc-special-scope specials env) bindings extended)))
 
 (defun %cc-parameter-entries (s reversed next)
@@ -508,7 +514,7 @@
          (block-name (cond ((= kind 3) (nth 1 source)) ((< kind 2) name) (t nil)))
          (body (%cc-body-declarations (if (= kind 3) (cdr (cdr source)) source)))
          (captures nil) (capture-count 0) (plan nil) (arguments 0))
-    (%cc-arity params 0 nil)
+    (%cc-arity params 0 nil nil (cdr (cdr definition)))
     (if (< kind 2) (%cc-binding-name name))
     (%vector-set s 6 first)
     (%vector-set s 4 0)

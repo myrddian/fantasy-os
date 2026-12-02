@@ -145,6 +145,39 @@ def click_cell(machine, col, row):
         machine.tool("input_push", word=word)
 
 
+def heading_compass(machine):
+    result = (90, 38, 31, 1)
+    expect(machine, result, "=> 0")
+    north = preview_pose(machine)
+    east = frozenset((-y, x) for x, y in north)
+    assert len(north) > 100 and north != east
+    active, inactive = button_style(machine, 102, 20), button_style(machine, 111, 24)
+    assert active != inactive
+    click_cell(machine, 118, 32)
+    machine.step(3_000_000)
+    assert preview_pose(machine) not in (north, east)
+    assert "=> 0" in glyphs(machine, result)
+    assert button_style(machine, 102, 20) == active
+    expect(machine, result, "=> 1")
+    machine.step(500_000)
+    assert preview_pose(machine) == east
+    assert button_style(machine, 111, 24) == active and button_style(machine, 102, 20) == inactive
+    machine.step(20_000_000)
+    assert preview_pose(machine) == east and "Facing east" in glyphs(machine, (90, 32, 31, 1))
+
+    # Two quick clicks both count. The reading passes through south before reaching west.
+    click_cell(machine, 118, 32)
+    click_cell(machine, 118, 32)
+    expect(machine, result, "=> 2")
+    expect(machine, result, "=> 3")
+    press_key(machine, 79)
+    expect(machine, result, "=> 0")
+    press_key(machine, 80)
+    expect(machine, result, "=> 3")
+    machine.step(500_000)
+    assert preview_pose(machine) == {(y, -x) for x, y in north}
+
+
 def field_guide(machine):
     edit(machine)
     guide = (90, 10, 31, 28)
@@ -182,17 +215,13 @@ def field_guide(machine):
     press_key(machine, 79)
     expect(machine, (90, 37, 31, 1), "(scan 2 :ahead 1 :left)")
     click_cell(machine, 108, 10)  # F1 button selects Heading
-    expect(machine, guide, "0 = north", clocks=400_000)
+    expect(machine, guide, "North 0", clocks=400_000)
     assert button_style(machine, 106, 10) == selected  # same highlight as a selected tab
     machine.step(4_000_000)
     assert button_style(machine, 106, 10) == ready
     assert button_style(machine, 105, 12) == selected
     assert button_style(machine, 90, 12) == ready
-    expect(machine, (90, 32, 31, 1), "Facing north")
-    press_key(machine, 80)
-    expect(machine, (90, 38, 31, 1), "=> 3")
-    press_key(machine, 79)
-    expect(machine, (90, 38, 31, 1), "=> 0")
+    heading_compass(machine)
     press_key(machine, 58)  # F1
     expect(machine, (90, 37, 31, 1), "(target)")
     expect(machine, (90, 38, 31, 1), "=> :relay")
@@ -361,7 +390,7 @@ def manual_examples(machine):
         edit(machine)
         replace(machine, "; my unfinished robot")
         click_cell(machine, 109, 12)
-        expect(machine, (90, 15, 31, 12), "0 = north")
+        expect(machine, (90, 15, 31, 12), "North 0")
         machine.key("\x01")
         if i == 1:
             click_cell(machine, 57, 41)
@@ -378,7 +407,7 @@ def manual_examples(machine):
         assert button_style(machine, 42, 35) == button_style(machine, 15, 27 + i)
         click_cell(machine, 106, 10)
         expect(machine, (11, 11, 70, 1), "; my unfinished robot")
-        expect(machine, (90, 15, 31, 12), "0 = north")
+        expect(machine, (90, 15, 31, 12), "North 0")
         if i == 0:
             click_cell(machine, 70, 41)
         elif i == 1:

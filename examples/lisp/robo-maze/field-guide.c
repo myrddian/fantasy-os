@@ -4,6 +4,7 @@
 #include "button.h"
 #include "editor-buffer.h"
 #include "guide-examples.h"
+#include "heading-compass.h"
 
 enum Layout { LEFT = 88, TOP = 9, WIDTH = 35, HEIGHT = 30 };
 enum Ink { CANVAS = 32, PANEL, RULE, TEXT, MUTED, MINT, AMBER, CORAL, DEEP };
@@ -19,10 +20,8 @@ static const Card cards[TOPICS] = {
      "(if (eq (scan 1 :ahead) :wall)\n    :right\n    :forward)",
      "Change :right to :left. Which\nway will it turn at a wall?"},
     {"(heading)",
-     "Which way am I facing?\nThe answer is a number.\n\n0 = north     1 = east\n2 = south     3 = "
-     "west",
-     "(if (= (heading) 1)\n    :forward\n    :right)",
-     "Change 1 to 2. Which way will\nthe bot face before it moves?"},
+     "Which way am I facing?\nTurn the robot. Its nose points\nto the number (heading) gives.", 0,
+     0},
     {"(target)",
      "Which stop do I need next?\nFirst the answer is :relay.\nOnce you tag it, the "
      "answer\nchanges to :lift.",
@@ -54,6 +53,7 @@ void rm_guide_begin(void)
     topic = SCAN;
     focused = false;
     rm_examples_begin();
+    rm_compass_reset();
     rm_guide_invalidate();
 }
 
@@ -154,13 +154,16 @@ static bool draw_card(void)
     const Card *card = &cards[topic];
     return paragraph(x, 15, card->signature, MINT, PANEL) &&
            paragraph(x, 16, card->description, TEXT, PANEL) &&
-           (topic == ACTIONS || (paragraph(x, 22, card->example, AMBER, DEEP) &&
-                                 paragraph(x, 26, card->exercise, TEXT, PANEL))) &&
+           (!card->example || (paragraph(x, 22, card->example, AMBER, DEEP) &&
+                               paragraph(x, 26, card->exercise, TEXT, PANEL))) &&
            paragraph(x, 29, titles[topic], MINT, PANEL);
 }
 
 bool rm_guide_tick(void)
 {
+    if (shown_topic == HEADING) {
+        return rm_compass_tick();
+    }
     return shown_topic != ACTIONS || rm_preview_tick();
 }
 
@@ -185,5 +188,5 @@ bool rm_guide_draw(void)
     shown_topic = topic;
     shown_example = index;
     shown_focus = focused;
-    return true;
+    return rm_guide_tick();
 }

@@ -127,9 +127,10 @@ Try `(scan 2 :left)` for the tile two squares to the robot’s left, or
 
 Click **Scan**, **Heading**, **Target** or **Actions** in the editor’s right sidebar for a Lisp example
 and a question to try. Click a square or a direction arrow on **Scan** to see the Lisp call and its
-reading on this floor. The other tabs let you turn a sample compass, compare the target before
-and after tagging the relay, and watch a practice robot drive or turn on a lit starting square. **F1** changes the topic, the arrow
-keys explore it, and **Tab** returns the keys to the editor.
+reading on this floor. On **Heading**, click right to turn the practice robot from north to east
+and watch `(heading)` change from 0 to 1. On **Target**, compare the goal before and after
+tagging the relay. On **Actions**, watch a motor command move or turn the robot.
+**F1** changes the topic, the arrow keys explore it, and **Tab** returns the keys to the editor.
 **F4** opens the Pilot Manual in its own in-game window. Browse the Lisp reference,
 look up an error and its repair, or choose one of three example robots. Click **Copy example**,
 close the manual with **Esc**, then use **Ctrl-A** and **Ctrl-V** to replace the draft.

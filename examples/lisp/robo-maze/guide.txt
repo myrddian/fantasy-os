@@ -20,12 +20,14 @@ Press E to open the source editor. Try this pilot:
       :forward))
 
 Click Scan, Heading, Target or Actions in the right sidebar to see what your bot
-can sense and do. F1 cycles through the same tabs. On Scan, click a square or a direction arrow to see its
-(scan distance direction) call and the tile on this floor. On Heading, turn a
-sample compass. On Target, compare the goal before and after tagging the
-relay. On Actions, choose a command with the arrows. The practice robot starts
-on the lit square facing north and repeats the command. Watch its nose as it
-turns in place, or its wheels as it moves to the next square.
+can sense and do. F1 cycles through the same tabs. On Scan, click a square or a
+direction arrow to see its (scan distance direction) call and the tile on this
+floor. On Heading, click the right arrow to turn the robot from North 0 to
+East 1. The number changes as the robot finishes its turn. On Target, compare
+the goal before and after tagging the relay. On Actions, choose a command with
+the arrows. The practice robot starts on the lit square facing north and repeats
+the command. Watch its nose as it turns in place, or its wheels as it moves to
+the next square.
 Click a tab or use F1 to explore with the arrow keys. Tab returns the arrows
 to your code. Clicking the source places the cursor there.
 

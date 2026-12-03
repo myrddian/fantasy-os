@@ -109,6 +109,31 @@ or `run maze` for the [native Lisp demo menu](examples/lisp/README.md). The menu
 text maze evolution, first-person 3D, Star Seeker sprites and music, and a concurrent
 graphics and sound demo. `run more /DEMO/README.TXT` lists the bundled demos.
 
+### Play Railball
+
+Run `make play-railball` from the repository root, then enter `run railball` at the guest
+shell. The demo match starts automatically. Press **Enter** to lead Volt against Cinder.
+Use the **arrow keys** to skate and **Space** to shoot when carrying the puck or dash without it.
+Skaters build up speed, lean into turns, and skid a short distance when you release the arrows.
+Skate into an opponent to body-check them. A square hit makes them stumble, and a hard
+check can jar the puck loose for either team to chase. At full closing speed, a check can
+knock a skater off their feet. They slide on the ice and bounce off any boards they hit before
+bracing on a glove and pushing back up. The struck board flexes at the point of contact,
+and the hardest impacts kick a fan of ice chips back across the rink.
+Hold **Up** or **Down** to place a shot toward either post. **X** passes to a teammate
+and **M** toggles sound. Press **Esc** to return to the shell. Play to seven goals or to
+the end of the 90-second clock. Press **Enter** for a rematch.
+
+The camera follows play across a 480 × 256 rink in a 320 × 192 viewport, with the
+scoreboard fixed above it. The CONS-32 tile background and hardware sprites scroll
+together on vblank. Each skater uses a hand-drawn 24 × 32 sprite with team colors,
+helmet and armor details, and articulated limbs. The 12-frame stride bends the knees,
+leans into the push, and swings the arms. A shot winds up overhead, a pass pushes off
+low with both hands, and a dash starts with a crouch and lunge. Shots and passes release
+the puck on their release pose. Sample channels play impacts and the synthesizer plays
+the whistle and goal horn.
+`make test-railball` exercises the game through the emulated devices.
+
 ### Play Robo Maze
 
 Enter `run robomaze` at the guest shell. The animated title screen offers **New Game**,

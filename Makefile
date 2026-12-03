@@ -50,7 +50,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
         test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-console bench-loader bench-blocks bench-xch bench-stacks test-elf-text clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
-        demo-synth demo-copper-blitter test-robo-soccer test-emulator-performance bench-bus-idle
+        demo-synth demo-copper-blitter play-railball test-railball test-robo-soccer test-emulator-performance bench-bus-idle
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc \
      build/cons32-ld build/cons32-make
@@ -1189,7 +1189,34 @@ build/programs/ROBOLISP: $(LISP_DEMO_COMMON) $(wildcard $(LISP_ROBO)/*.c $(LISP_
 	mkdir -p $(@D)
 	sh $(LISP_EXAMPLES)/build-demo-runtime.sh robo $@.tmp && mv $@.tmp $@
 
-build/system.img: Makefile $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_PROGRAMS) \
+RAILBALL_DIR = examples/railball
+RAILBALL_SOURCES = $(addprefix $(RAILBALL_DIR)/,main.c match.c ball.c skating.c contact.c arena.c board-effects.c tiles.c audio.c)
+RAILBALL_ART = $(addprefix $(RAILBALL_DIR)/,skater-art.c skater-poses.c fall-art.c)
+
+build/railball/skater-art: $(RAILBALL_ART) $(wildcard $(RAILBALL_DIR)/*.h)
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(C99_FLAGS) -o $@ $(RAILBALL_ART)
+
+build/railball/skater-tiles.h: build/railball/skater-art
+	$< > $@.tmp && mv $@.tmp $@
+
+build/system-objs/RAILBALL.o: $(RAILBALL_SOURCES) $(wildcard $(RAILBALL_DIR)/*.h) \
+                             build/railball/skater-tiles.h $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
+	mkdir -p $(@D)
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -I build/railball -o $@ $(RAILBALL_SOURCES)
+
+build/programs/RAILBALL: build/system-objs/RAILBALL.o build/libgfx.o build/libsnd.o build/libc.o build/cons32-ld
+	mkdir -p $(@D)
+	build/cons32-ld --libc build/libc.o -o $@ $< build/libgfx.o build/libsnd.o
+
+play-railball: build/cons32-desktop build/kernel.c32n build/system.img
+	@printf 'At the guest prompt, enter: run railball\n'
+	build/cons32-desktop --disk build/system.img --disk-volatile build/kernel.c32n
+
+test-railball: build/cons32-mcp build/kernel.c32n build/system.img
+	python3 -B tests/integration/railball.py build/cons32-mcp build/kernel.c32n build/system.img
+
+build/system.img: Makefile $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_PROGRAMS) build/programs/RAILBALL \
                   system/README.TXT system/BOOT.CFG build/cons32-disk build/libc.o build/libgfx.o build/libsnd.o build/test.mod build/programs/CC build/programs/LD build/programs/MAKE \
                   $(SYS_INCLUDE_FILES) $(SYS_HELP_FILES) $(SRC_T_FILES) $(SRC_T_INC_FILES) $(LISP_SEED) $(LISP_COMPILER) \
                   build/lisp-av-demo.lsp $(LISP_MEDIA) $(LISP_CACHE) $(LISP_DEMO_OBJECTS) \
@@ -1239,6 +1266,7 @@ build/system.img: Makefile $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_P
 	build/cons32-disk $@.tmp put build/programs/COPBLIT /DEMO/COPBLIT
 	build/cons32-disk $@.tmp put build/programs/GFXDESK /DEMO/GFXDESK
 	build/cons32-disk $@.tmp put build/programs/GFXPANEL /DEMO/GFXPANEL
+	build/cons32-disk $@.tmp put build/programs/RAILBALL /DEMO/RAILBALL
 	build/cons32-disk $@.tmp put build/test.mod /MUSIC/TEST.MOD
 	build/cons32-disk $@.tmp put build/programs/CC /BIN/CC
 	build/cons32-disk $@.tmp put build/programs/LD /BIN/LD
@@ -1691,7 +1719,7 @@ test: check test-core test-mcp test-workspace test-guest-run test-developer-work
       test-project-workbench test-emacs test-emacs-editing test-tools-more test-tools-vi \
       test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \
       test-libgfx test-libsnd \
-      test-sound-software test-debugview test-debugui test-robo-soccer test-robo-maze test-emulator-performance \
+      test-sound-software test-debugview test-debugui test-railball test-robo-soccer test-robo-maze test-emulator-performance \
       test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions \
       test-lisp-media test-lisp-packed-module test-lisp-workbench test-lisp-repl-loops
 

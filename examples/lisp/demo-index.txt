@@ -1,5 +1,7 @@
 CONS-32 games and demos
 
+run railball  Three-on-three arena sports. Enter to play, arrows to skate,
+              Space to shoot or dash, X to pass, M to mute, Esc to quit.
 run robomaze  Choose New Game or Resume, then a slot. E edits the bot. F5 runs it.
               Click a field guide tab in the editor or cycle with F1. F4 opens the Pilot Manual. R retries the floor.
               H opens the manual. S saves. T evolves a pilot for review.

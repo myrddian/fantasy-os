@@ -129,6 +129,51 @@ lender, and the hold's [save list](#the-save-list) includes the glyph map and gl
 - **`ConCursor`** reads any console, as `ConCells` does. A NULL pointer gets nothing. It is -4,
   writing nothing, for an id that names no console or a pointer whose word is not in RAM.
 
+## Reading changed rows
+
+| Call | Result |
+| --- | --- |
+| `I32 ConRows(I32 id, U8 *buf, U32 len, ConRowsInfo *info)` | Copies the grid rows of any console written since `info->since` into buf; the grid's size in bytes, or -4 |
+
+`ConRows` lets a reader such as the GUI copy and convert only what changed
+([ADR 0028 Amendment 2](../../docs/adr/0028-gui-session-support.md#amendment-2-2026-12-09-cheaper-text-and-pixel-presents)).
+`ConRowsInfo` is five u32 words in this order:
+
+| Word | Field | Direction |
+| --- | --- | --- |
+| 0 | `since`: the counter of the reader's last read | In; out, `ConChanged` as it was before this copy |
+| 1 | `all`: not 0 to copy every row | In |
+| 2 | `top`: the grid row that holds console row 0 | Out |
+| 3–4 | `rows`: bit g of word g / 32 set for each grid row copied | Out |
+
+- **Grid order.** The [v5 grid](kernel-v5.md#virtual-consoles) is a ring, and `ConRows` copies it
+  in the ring's own order: grid row g, which holds console row (g − top) modulo the height, goes to
+  `buf + g × width × 2`. Rows not copied are left as they are, so a reader keeps one buffer as its
+  shadow of the grid. A scroll by k moves `top` by k modulo the height and changes only the row it
+  blanks, so a reader sees a scroll as a move of `top`, and `ConClear` and
+  [`ConResize`](#console-size-and-cursor) change every row.
+- **Which rows.** Every grid row carries a stamp, a value of the change counter after its last
+  write: a character, a `ConPutAt`, a scroll's blank row, a step of a clear. A row is copied when
+  `all` is not 0, or when its stamp is after `since`, compared modulo 2^32 as a signed difference.
+  A new console's rows, and every row after a resize, are stamped with the counter at that moment,
+  so a reader's first read should set `all`. A cursor move changes the counter but no stamp.
+- **Consistency.** The counter, `top` and the rows to copy are taken in one span with interrupts
+  off, at most 64 stamp tests. Each chosen row is then copied with `MOVEW`, under the lock on its
+  own. A row written after the choice has a stamp after the `since` returned, so the next call
+  copies it; one written between its choice and its copy is copied in its new state, and again
+  next time.
+- **The buffer.** Rows that do not wholly fit in len bytes are neither copied nor marked. -4 for an
+  id that names no console, or an info or buf whose bytes are not all in RAM; then info is
+  unchanged.
+- **Resizes and frees.** A `ConResize` during the copy stops it and returns the new size, as
+  [`ConCells`](kernel-v5.md#the-console-calls) does, so a reader that sees a size it did not expect reads
+  again with `all`. A console freed during the copy gives -4.
+- **Pixel consoles** have a grid too, and `ConRows` reads it as `ConCells` does.
+
+[`ConCells`](kernel-v5.md#the-console-calls) copies its rows with `MOVEW` too, by the console's
+[block path](../../docs/adr/0028-gui-session-support.md#a5-faster-console-scrolling-in-the-kernel-ruling-r14-of-the-block-operations-plan);
+its results are unchanged.
+
 ## Console events
 
 The kernel queues two event types of its own on a console, beside the
@@ -785,8 +830,8 @@ exports, up to `PipeOutput`, and then v7's `SeqStopStatus`. The GUI calls of thi
 after `SeqStopStatus`, so none of those shims moves either: `DiskFree`, `ConResize` and
 `ConCursor`, then `ConCreatePixels`, `ConSurface`, `ConDamage`, `ConDamageTake`, `PaletteSet`,
 `GraphicsLend`, `GraphicsResume`,
-`SceneLease`, `SceneReturn` and `SceneLessee`, in that order. Their prototypes are in
-`<kernel.h>`.
+`SceneLease`, `SceneReturn` and `SceneLessee`, in that order. `ConRows` is the last export,
+after v7's `SeqPrepareGraphics` and `SeqStartGraphics`. Their prototypes are in `<kernel.h>`.
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

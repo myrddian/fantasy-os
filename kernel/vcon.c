@@ -37,6 +37,7 @@ void vcon_init(void)
     setup(c, VCON_SYSTEM, CONS32_TEXT_COLUMNS, CONS32_TEXT_ROWS, (uint8_t *)system_cells);
     vcon_clear(c);
     c->changes = 1;
+    vcon_stamp_all(c);
     c->ready = true;
     con_record_update(VCON_SYSTEM);
 }
@@ -61,6 +62,7 @@ VConsole *vcon_open(int32_t width, int32_t height, uint8_t *cells, bool defer)
             if (!defer) {
                 vcon_clear(c);
                 c->changes = 1;
+                vcon_stamp_all(c);
                 c->ready = true;
                 con_record_update(c->id);
             }

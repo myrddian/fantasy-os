@@ -288,6 +288,20 @@ int32_t SceneLease(int32_t task);
 int32_t SceneReturn(void);
 int32_t SceneLessee(void);
 
+/* Reading only the rows of a console that changed, on kernel ABI v6
+ * (spec/abi/kernel-v6.md#reading-changed-rows). ConRows copies the grid rows written since
+ * info->since, or every row when info->all is not 0, into buf in the ring's own row order, and
+ * reports the counter it read, the ring's top and which rows it copied. Its fields are u32 words
+ * in this order. */
+typedef struct ConRowsInfo {
+    uint32_t since;   /* in: the counter of the last read; out: the counter before this copy */
+    uint32_t all;     /* in: not 0 to copy every row */
+    int32_t top;      /* out: the grid row that holds console row 0 */
+    uint32_t rows[2]; /* out: bit g of word g / 32 set for each grid row copied */
+} ConRowsInfo;
+
+int32_t ConRows(int32_t id, uint8_t *buf, uint32_t len, ConRowsInfo *info);
+
 /* The session program that /SYS/BOOT.CFG names (spec/abi/kernel-v1.md#session). */
 const char *SessionPath(void);
 

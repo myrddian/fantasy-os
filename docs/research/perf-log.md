@@ -2730,6 +2730,47 @@ Borders cost text panes about 5 % on scroll and 4 % on repaint, because each pan
   - Robo-Soccer at 89.31 MHz (3.26 ms p99).
   - The panel at 92.65 MHz (3.14 ms p99).
 
+## Cheaper text and pixel presents: `ConRows`, glyph rows and moves, a cheaper raster band (2026-12-09)
+
+ADR 0028 Amendment 2, on branch `gui-present-perf` from `gui-g2`. Each bench ran alone. The baseline is `gui-g2` at a6af83c5.
+
+`make bench-gui`:
+
+| Case | `gui-g2` | After | Budget |
+| --- | --- | --- | --- |
+| Idle | 2,858 edges a frame, at most 4,974 | 2,880, at most 4,998 | ≤ 5,000: met |
+| One 80 × 30 pane scrolling a line a frame | 170,830, at most 191,438 | 63,448, at most 85,206 | ≤ 40,000: about 1.6 × over |
+| Full repaint of 128 × 48 cells | 575,581 | 149,454 | ≤ 80,000: about 1.9 × over |
+| Key to the focused console | 72,838 (0.52 frames) | 72,840 (0.52 frames) | Within 1 frame: met |
+| 320 × 240 pixel pane fully presented | 267,956 a copy, at most 268,583 | 231,437, at most 233,661 | ≤ 200,000: about 16 % over |
+
+The steps, each measured with `make bench-gui` as it landed:
+
+| Step | Scroll | Repaint | Pixels |
+| --- | --- | --- | --- |
+| `ConRows`, `gfx_glyph_move`, `gfx_glyph_rows`, inline band check | 82,215 | 449,737 | 239,059 |
+| Rows chosen in one span; a forced repaint reuses unchanged words | 67,466 | 154,997 | 240,639 |
+| Leaner row loop and bottom row | 63,992 | about 150,000 | (unchanged) |
+| Bands of 3,840 edges of `MOVER`, 60 for the pane instead of 80 | 63,152 | 149,454 | 231,437 |
+| Stamps set with one `FILLW` (the final run) | 63,448 | 149,454 | 231,437 |
+
+Where the time goes now, from a profile with `TimeEdges` around each step (it counts interrupts and other tasks run in a step):
+
+- **A scrolling draw.** The map-to-map move of 29 rows, about 29,000 (12.5 edges a cell). `ConRows` about 6,500. Choosing and converting rows about 12,000. Writing two rows about 10,000. The cursor about 1,200.
+- **The repaint.** The chrome about 52,000. 5,504 pane cells written by one `gfx_glyph_rows` about 73,000. `ConRows` about 6,000.
+- **The pixel copy.** `MOVER` alone measured 197,920 edges for 320 × 240 in the LIBGFX probe. The whole call took 259,954 with `gfx_guard` and 80 bands, 234,253 with the inline check and 80 bands.
+
+- **Masked spans.** The `make test-libgfx` probe now bounds a band by timing two bands less one. Results: 1 × 162 at 3,775 edges, 8 × 91 at 3,199, 320 × 4 at 3,660 and 1,024 × 1 at 3,272. A 1 × 1 call costs 1,519. The old whole-call figures with 2,560-edge bands were 4,281 at most.
+- **`make bench-console`** (clocks, against `gui-g2`):
+  - `cons32_putc` costs 652, from 641, for the row stamp.
+  - A scrolling `Print` line costs 51,310, from 51,135.
+  - `ConClear` costs 39,617, from 38,911.
+  - A quiet `ConResize` costs 68,107, from 79,460: the spare grid is blanked with one `FILLW`, and the stamps are set with one.
+- **Resize spans.** `ConResize`'s longest masked span is 3,903, 3,408 and 4,122, from 4,013, 4,019 and 4,019. A loop of stamp stores measured 4,781 before it became a `FILLW`.
+- **Chained spans.** The 8-thread hold save's longest masked span moved from 5,521 to 6,568, and Print + burst + show tick from 4,919 to 6,375. The traces show the same chained handlers as before, with a tick now landing while a repaint step is due. Both are under the 6,725 that kernel v6 records for phase 41, and under 8,295.
+- `make bench-video`: `render_edges=175616`, `render_ns=3140625`, `compose_ns=779979`. The edges are unchanged.
+- `make test-emulator-performance`: Robo-Soccer at 88.52 MHz (3.28 ms p99), the panel at 92.28 MHz (3.16 ms p99). The baseline run measured 85.15 and 89.11 MHz, so the host varies by a few percent.
+
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes
 SPDX-License-Identifier: GPL-3.0-or-later

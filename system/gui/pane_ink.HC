@@ -12,6 +12,7 @@
 static U32 pane_ink[PANE_ATTRS];    // attribute to a glyph cell with no glyph
 static U32 pane_cursor[PANE_ATTRS]; // the same for the cursor cell
 static U32 pane_body;               // a cell's background field in the body colour (border.HC)
+static U32 pane_inks;               // counts TextPaneInks calls, so a pane sees new tables
 
 static Bool SameColour(class Theme *t, I32 a, I32 b)
 {
@@ -45,6 +46,7 @@ static U0 TextPaneInks(class Theme *t)
     I32 bg;
     I32 ink;
 
+    pane_inks++;
     pane_body = gfx_glyph_cell(0, 0, t->body, 0);
     for (a = 0; a < PANE_ATTRS; a++) {
         fg = t->textmap[a & 15];

@@ -115,17 +115,7 @@ static int32_t take_spare(int32_t id, Resize *r)
 /* Blanks the new grid with interrupts on: no other task can reach it. */
 static void blank_spare(const Resize *r)
 {
-    VConsole grid;
-    int32_t row;
-
-    memset(&grid, 0, sizeof grid);
-    grid.width = r->width;
-    grid.height = r->height;
-    grid.cells = r->cells;
-    grid.attr = r->attr;
-    for (row = 0; row < r->height; row++) {
-        vcon_blank_row(&grid, row);
-    }
+    vcon_blank_cells(r->cells, r->attr, r->width * r->height);
 }
 
 /* The new run's input, at the next word after the new grid. */
@@ -203,6 +193,7 @@ static bool swap(Resize *r)
         c->resizing = false;
         c->resizes++;
         c->changes++;
+        vcon_stamp_all(c);
         place_cursor(c, old_height);
         input_console_post(c->id, (INPUT_EVENT_RESIZE << INPUT_EVENT_TYPE_SHIFT) |
                                       ((uint32_t)r->height << 8) | (uint32_t)r->width);

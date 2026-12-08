@@ -107,7 +107,7 @@ that belongs to the graphics owner or to full-screen programs.
 | Scene engine | `gfx_tile_upload`, `gfx_map_upload`, `gfx_scene_palette_set`, `gfx_scene_palette_get`, `gfx_scene_size`, `gfx_scene_background`, `gfx_scene_sprite`, `gfx_sprites_disable`, `gfx_scene_compose`, `gfx_scene_submit`, `gfx_scene_poll`, `gfx_scene_wait` |
 | Copper | `gfx_copper_begin`, `gfx_copper_move`, `gfx_copper_commit`, `gfx_copper_disable`, `gfx_copper_commit_begin`, `gfx_copper_off_begin` |
 | Raster hardware | `gfx_buffered_bands`, `gfx_reveal`, `gfx_region_set` |
-| Glyph plane | `gfx_glyphs`, `gfx_glyph_cells`, `gfx_glyph_load` |
+| Glyph plane | `gfx_glyphs`, `gfx_glyph_cells`, `gfx_glyph_rows`, `gfx_glyph_move`, `gfx_glyph_load` |
 | Blitter queue | `gfx_queue_begin`, `gfx_queue_add`, `gfx_queue_submit` |
 | RAM to raster | `gfx_raster_copy` |
 
@@ -135,26 +135,72 @@ draw page of a buffered session, as for every drawing call.
   width or no height returns OK at once, touching nothing. There is no clipping and no logic
   mode: the bytes are stored as they are.
 - **The route.** The copy goes in bands of whole rows. `MOVER` to the draw page costs about 2.6
-  edges a byte and about 21 a row, so a band has `2,560 × 5 / (13 × width + 105)` rows, at least
-  one: 3 rows of 320 bytes, 61 of 8, 108 of 1, and one row of 1,024. Each band checks the
-  session's route, its raster, mode, buffering, front page and flip count, with interrupts off
-  and copies in the same span. A borrow of the screen, a GRAPHICS_RELEASE or any other change of
-  route stops the copy at the next band with `CONS32_DEVICE_CONFLICT`: nothing of that band or
-  later ones is written, though earlier bands stay. While the Blitter is busy a band waits, or
-  with interrupts off at the call returns `CONS32_DEVICE_BUSY`.
-- **The masked span** (measured by the `make test-libgfx` probe, timing one whole band with
-  interrupts off from before the call to after it, so the call's own checks are included and the
-  figures bound the span from above). The largest of four runs: 1 × 1, 1,549 edges; a band of
-  1 × 108, 4,101; of 8 × 61, 3,703; of 320 × 3, 4,281; of 1,024 × 1, 4,115. An interrupt that comes
-  during a band is served at its end, adding its handler, up to 3,915 clocks measured for the
-  kernel's hold steps (`docs/research/perf-log.md`), so the worst is about 8,196, under the
-  8,295-clock limit.
+  edges a byte and about 21 a row, so a band has `3,840 × 5 / (13 × width + 105)` rows, at least
+  one: 4 rows of 320 bytes, 91 of 8, 162 of 1, and one row of 1,024. Each band checks the
+  session's route, its raster, mode, buffering, front page and flip count, and that the Blitter
+  is idle, with interrupts off and copies in the same span. The check compares the registers
+  with a copy of the session's route taken once a call; when they differ the call asks
+  `gfx_guard` which status to give. A borrow of the screen, a GRAPHICS_RELEASE or any other
+  change of route stops the copy at the next band with `CONS32_DEVICE_CONFLICT`: nothing of that
+  band or later ones is written, though earlier bands stay. While the Blitter is busy a band
+  waits, or with interrupts off at the call returns `CONS32_DEVICE_BUSY`.
+- **The masked span** (measured by the `make test-libgfx` probe, with interrupts off from before
+  each call to after it: the most of four copies of two bands of a width less the least of four
+  of one band, so the call's own checks drop out and the figure bounds one band and the step
+  between two from above). A band of 1 × 162, 3,775 edges; of 8 × 91, 3,199; of 320 × 4, 3,660;
+  of 1,024 × 1, 3,272. The call's own cost, a 1 × 1 copy, is 1,519, most of it with interrupts
+  on. An interrupt that comes during a band is served at its end, adding its handler, up to 3,915
+  clocks measured for the kernel's hold steps (`docs/research/perf-log.md`), so the worst is
+  about 7,690, under the 8,295-clock limit.
 - **A refusal.** A band whose `MOVER` leaves units outstanding after a device refusal returns
   `CONS32_DEVICE_REFUSED`.
 - **Pane and scene sessions** get `CONS32_GFX_REFUSED`: a pane session's raster is its own surface,
   and a scene session has no raster.
-- **Cost.** 320 × 240 bytes measured 265,414 edges in the GUI's pixel pane (`make bench-gui`),
-  the `MOVER` at about 198,000 and 80 bands' route checks.
+- **Cost.** 320 × 240 bytes measured 231,437 edges in the GUI's pixel pane (`make bench-gui`): the
+  `MOVER` at about 198,000 and 60 bands' route checks and descriptors, about 430 edges each with
+  the call's own checks. With 80 bands and `gfx_guard`'s checks it was 267,956.
+
+## Writing glyph rows
+
+| Call | Result |
+| --- | --- |
+| `Cons32DeviceStatus gfx_glyph_rows(uint32_t x, uint32_t y, const uint32_t *cells, uint32_t stride, uint32_t count, uint32_t rows)` | Copies `rows` rows of `count` cells, row r from `cells + r × stride`, into the map from column x of row y; OK, INVALID, REFUSED |
+
+[`gfx_glyph_cells`](libgfx-v1.md#glyph-plane) for many rows in one call: the GUI writes the rows
+of a text pane that changed with one call a run instead of one a row (ADR 0028 Amendment 2).
+
+- **Checks.** Those of `gfx_glyph_cells`: an open session in a 1024 mode that is not closing,
+  `CONS32_DEVICE_INVALID` otherwise, and `CONS32_GFX_REFUSED` in a pane or scene session. x is 0
+  to 127 and `x + count` at most 128; y is 0 to 95 and `y + rows` at most 96; `stride`, in cells,
+  is at least `count` and at most 65,536; the source's `((rows − 1) × stride + count) × 4` bytes
+  are an aligned RAM buffer. Otherwise `CONS32_DEVICE_INVALID`, writing nothing. A count or rows
+  of 0 returns OK, writing nothing.
+- **The copy** is one `MOVER`, RAM to map, on the word path. A source that meets the live
+  data-stack homes, which a `MOVER` may not read, is copied a row at a time through
+  `gfx_glyph_cells`'s staged moves instead. A refusal returns `CONS32_DEVICE_REFUSED`; the rows
+  before it are written.
+- **Cost.** About 13.5 edges a cell: 5,504 cells, a 128 × 43 pane, measured about 73,000 edges.
+
+## Moving glyph cells
+
+| Call | Result |
+| --- | --- |
+| `Cons32DeviceStatus gfx_glyph_move(uint32_t dx, uint32_t dy, uint32_t sx, uint32_t sy, uint32_t w, uint32_t h)` | Moves the w × h cells at (sx, sy) of the map to (dx, dy); OK, INVALID, REFUSED |
+
+A map-to-map move, so a text pane that scrolls moves the rows it keeps instead of writing them
+again from RAM.
+
+- **Checks.** The session's, as for `gfx_glyph_rows`. Both rectangles lie on the 128 × 96 map;
+  otherwise `CONS32_DEVICE_INVALID`. A move within one row whose two ranges overlap is
+  `CONS32_DEVICE_INVALID` too, since each row is one upward `MOVEW`. An empty rectangle, or one
+  moved to itself, returns OK, writing nothing.
+- **Order.** A `MOVEW` a row. The rows go top down when the rectangle moves up and bottom up when
+  it moves down, so a rectangle that overlaps its destination reads each source row before it is
+  overwritten, and the cells end as if copied at once.
+- **A refusal** returns `CONS32_DEVICE_REFUSED` with the rows before it moved.
+- **Cost.** About 12.5 edges a cell: 29 rows of 80 measured about 29,000 edges in the GUI's
+  scroll. A map-to-map word costs about what a word from RAM does; the call saves the conversion
+  and the calls.
 
 ## Scene sessions
 
@@ -232,6 +278,13 @@ checks (a stride of `0x80000000` over 3 rows among them) and an empty rectangle;
 masked spans above as `LIBGFX raster copy edges`; after a GRAPHICS_RELEASE has moved the route, as a borrow does, the call returns
 `CONS32_DEVICE_CONFLICT` and the marked raster byte is unchanged. The GUI's pixel panes use it
 (`make test-gui`).
+
+The glyph probe of `make test-libgfx` (`tests/integration/graphics/glyphs.c`) checks that
+`gfx_glyph_rows` and `gfx_glyph_move` give `CONS32_DEVICE_INVALID` with no session and in a 640
+mode, writes three rows of four cells from a source with a stride of six, moves them up a row and
+back down, refuses a move within one row whose ranges overlap and the out-of-range cases, and
+moves a run to another place in its row. The pane probe checks that a pane session gets
+`CONS32_GFX_REFUSED` from both.
 
 `make test-scene-lease` runs `tests/kernel/programs/scenepane.c` through
 `tests/integration/kernel/scene_lease.sh`: the owner in raster 1 leases the scene to a game,

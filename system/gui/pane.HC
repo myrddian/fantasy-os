@@ -34,6 +34,7 @@ static Bool PaneShadow(class Pane *p, I32 columns, I32 rows)
     p->cells = malloc(columns * rows * 2);
     p->words = malloc(columns * rows * 4);
     p->top = 0;
+    p->inks = 0;
     p->cursor_x = -1;
     p->cursor_y = -1;
     if (p->cells == NULL || p->words == NULL) {

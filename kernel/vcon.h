@@ -63,7 +63,19 @@ typedef struct VConsole {
     uint8_t *capture;
     uint32_t capture_capacity, capture_length;
     bool capture_truncated;
+    /* Each grid row's stamp (ConRows, vcon_cells.c): a value of changes after the row's last
+     * write, so a reader that saw the counter at since knows the row changed when its stamp is
+     * after since. stamp_at is the cursor row's, which vcon_aim sets. VCON_STAMP marks a row. */
+    uint32_t *stamp_at;
+    uint32_t stamps[VCON_MAX_ROWS];
 } VConsole;
+
+/* Marks grid row row of c written. changes + 1 is after any value a reader saw, and the write's
+ * own bump of changes, which follows under the same lock, reaches it. */
+#define VCON_STAMP(c, row) ((c)->stamps[(row)] = (c)->changes + 1u)
+
+/* vcon_cells.c: marks every grid row written, for a new or resized grid. */
+void vcon_stamp_all(VConsole *c);
 
 #define vcon_is_pixels(c) ((c)->surface != NULL)
 

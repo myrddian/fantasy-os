@@ -323,6 +323,28 @@ The `gfx_present` that follows waits for the flip at the next vertical blank, wh
 | Full repaint of 128 × 48 cells of text | 567,935 edges | Over, about 7.1 × |
 | A 320 × 240 pixel pane fully presented | 267,954 edges a copy, at most 268,581 | Over, about 34 % |
 
+**Latest measured (present costs, Amendment 2, for the owner).** With `ConRows`, `gfx_glyph_rows`, `gfx_glyph_move` and the cheaper band check of `gfx_raster_copy`, `make bench-gui` gives:
+
+| Case | Before (G2 Task 6) | Measured | Budget |
+| --- | --- | --- | --- |
+| Idle | 2,858 edges a frame | 2,880, at most 4,998 | Met |
+| One 80 × 30 pane scrolling a line a frame | 170,830 | 63,448, at most 85,206 | Over, about 1.6 × |
+| Full repaint of 128 × 48 cells of text | 575,581 | 149,454 | Over, about 1.9 × |
+| A 320 × 240 pixel pane fully presented | 267,956 a copy | 231,437, at most 233,661 | Over, about 16 % |
+| A key to the focused console | 72,838 | 72,840 (0.52 frames) | Met |
+
+Where the time goes now, profiled with `TimeEdges` around each step (wall time, so interrupts and other tasks that run in a step count):
+
+- **A scrolling frame, about 63,000 edges.** Moving the 29 kept rows map to map, about 29,000 (12.5 edges a cell, the device path's own cost, which a write from RAM also pays). `ConRows` of the two rows written, about 6,500 with `ConChanged` and `ConCursor`. Converting those two rows and choosing the rows, about 12,000. Writing them, one `gfx_glyph_rows` and the bottom row's `gfx_glyph_cells`, about 10,000. The cursor, about 1,200.
+- **A full repaint, about 149,000 edges.** The chrome's four rows and raster, about 52,000, which this work did not touch. The 5,504 pane cells written with one `gfx_glyph_rows`, about 73,000 (13.3 edges a cell). `ConRows` with nothing to copy, about 6,000. A forced repaint whose shadow already holds the console's words converts nothing. One that follows a change of every cell, a new screen of text, also converts each cell, about 46 edges a cell, about 256,000 for 5,504 cells, and copies them with `ConRows`, about 54,000.
+- **A pixel present, about 231,000 edges.** The `MOVER`, about 198,000, which is ADR 0029's rate. 60 bands at about 430 edges each, their check, descriptor and call, with the call's own checks, about 1,500.
+
+The budgets that remain over now need hardware, not ABI:
+
+- a glyph-plane scroll per pane, or a textmap that takes console cells in their attribute form, so neither the move nor the conversion runs on the CPU;
+- a faster device path for the glyph map, which every write and move pays at 12.5 to 13.5 edges a word;
+- a faster raster store for `MOVER`, whose 2.58 edges a byte alone is 99 % of the pixel budget.
+
 ### A8. FPGA budget
 
 `docs/fpga-and-verification.md` gains a running block-RAM tally:
@@ -333,6 +355,49 @@ The `gfx_present` that follows waits for the flip at the next vertical blank, wh
 - the region table.
 
 Each is set against the roughly 696 KiB of the reference board. Every later hardware ADR updates it.
+
+
+## Amendment 2 (2026-12-09): cheaper text and pixel presents
+
+§A7 found the GUI's text-pane and pixel-pane presents over their budgets, with the cost in four places: `ConCells`' copy, LIBGFX's call a row with no map-to-map move, the GUI's compare and convert work, and `gfx_raster_copy`'s check a band. G2 left their fixes out because they are new kernel and LIBGFX ABI (ruling R8). This amendment adds that ABI. `spec/abi/kernel-v6.md#reading-changed-rows` and `spec/abi/libgfx-v2.md` have the details; §A7 has the measurements.
+
+### B1. `ConRows`: only the rows that changed
+
+`I32 ConRows(I32 id, U8 *buf, U32 len, ConRowsInfo *info)` is appended to the kernel v6 exports, after `SeqStartGraphics`. It copies the grid rows written since the reader's last counter into `buf`, in the ring's own row order, and reports:
+- the counter it read;
+- the ring's top;
+- a mask of the rows it copied.
+
+- **Stamps.** Every grid row keeps a stamp, the change counter after its last write. Characters, `ConPutAt`, a scroll's blank row and a clear's rows stamp it. A character costs one more store: `cons32_putc` measured 652 clocks, from 641 (`make bench-console`).
+- **The ring order** (*ruling*). A reader that keeps its shadow in the ring's order sees a scroll by k as the top moving by k. Only the blanked row is new, so the scroll needs no row compare. `ConCells` still reads in console order for its other callers.
+- **One choice span.** The counter, the top and the rows to copy are taken in one span with interrupts off. Each chosen row is then copied under the lock on its own. A row written after the choice carries a stamp after the returned counter, so the next call copies it, as `ConCells`' tearing rule already allowed.
+- **The block path.** Rows go by `MOVEW` (§A5's `vcon_copy_cells`), and so does `ConCells`, which copied with a byte loop.
+- **What it costs.** 256 more bytes a console for the stamps, 16 KiB for all 64. A resize's swap stamps every row with one `FILLW`: its longest masked span measured 4,122 clocks at 128 × 64, from 4,019; a loop of stores there measured 4,781. Its spare grid is now blanked with one `FILLW` too, so a resize of a quiet console fell from 79,460 to 68,107 clocks.
+
+### B2. `gfx_glyph_rows` and `gfx_glyph_move`
+
+LIBGFX gains two glyph-plane calls with the session rules of `gfx_glyph_cells`:
+
+- **`gfx_glyph_rows(x, y, cells, stride, count, rows)`** writes many rows from RAM with one `MOVER` on the word path, instead of one call a row. Each call cost about 1,600 edges beyond its `MOVEW`s. A source that meets the data-stack homes, which `MOVER` may not read, goes a row at a time through the staged path.
+- **`gfx_glyph_move(dx, dy, sx, sy, w, h)`** moves cells map to map, a `MOVEW` a row, in the order that reads each source row before it is overwritten. A pane's scroll moves its kept rows instead of writing them from RAM. A move within one row whose ranges overlap is refused, since one `MOVEW` runs upward (*ruling*).
+
+A map-to-map word costs about what a word from RAM does, about 12.5 edges. So the move saves the conversion and the calls, not the device path.
+
+### B3. A cheaper band in `gfx_raster_copy`
+
+`gfx_raster_copy` keeps its contract: a route check and a `MOVER` in one span with interrupts off, band by band. Two things change:
+
+- **The check.** Each band compares the route registers inline with a copy of the session's route, taken once a call. It no longer calls `gfx_guard`, and it asks `gfx_guard` for the status only when they differ. The descriptor is set up once a call.
+- **The bands** are sized for 3,840 edges of `MOVER`, from 2,560. That is 4 rows of a 320-byte pane, 60 bands instead of 80.
+- **The probe.** `make test-libgfx` now bounds a band's masked span by timing two bands less one, so the call's own checks, which come once and mostly with interrupts on, drop out. The widest band measured is 3,775 edges (1 × 162). With the 3,915-clock handler, the worst is about 7,690, under the 8,295 limit. The old probe's whole-call figure, 4,281, would have ruled out larger bands while its call overhead stayed in.
+
+### B4. The GUI
+
+- **`text_pane.HC`** keeps its shadow in the ring's order and reads it with `ConRows`. It no longer compares rows or copies the grid into a second buffer.
+  - A scroll moves the kept rows with `gfx_glyph_move`, then writes the rows read with `gfx_glyph_rows`, a run at a time.
+  - The bottom row is written alone: all its cells are edge cells. The row a scroll lifts off the bottom is written again.
+  - A forced repaint reuses the shadow's glyph words unless the ink tables changed (`pane_inks`, bumped by `TextPaneInks`) or the shadow is new. Switching frames therefore converts nothing.
+- **`pixel_pane.HC`** is unchanged: its `gfx_raster_copy` is the cheaper one.
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

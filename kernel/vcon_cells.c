@@ -1,9 +1,11 @@
 #include "vcon.h"
 
-#include <string.h>
+#include "block.h"
 
-/* Reading a console (spec/abi/kernel-v5.md#the-console-calls): ConCells, ConChanged and ConCursor
- * (spec/abi/kernel-v6.md#console-size-and-cursor), which any task may call on any console. */
+/* Reading a console (spec/abi/kernel-v5.md#the-console-calls): ConCells, ConChanged, ConCursor
+ * (spec/abi/kernel-v6.md#console-size-and-cursor) and ConRows
+ * (spec/abi/kernel-v6.md#reading-changed-rows), which any task may call on any console. Both
+ * copies go by the block path, vcon_copy_cells's MOVEW. */
 
 /* The size of console c's grid in bytes. */
 static uint32_t grid_bytes(const VConsole *c)
@@ -51,7 +53,10 @@ int32_t ConCells(int32_t id, uint8_t *buf, uint32_t len)
         live = vcon_get(id) == c && c->serial == serial;
         resized = live && c->resizes != resizes;
         if (live && !resized) {
-            memcpy(buf + done, vcon_row(c, y), n);
+            vcon_copy_cells(buf + done, vcon_row(c, y), (int32_t)(n / VCON_CELL_BYTES));
+            if ((n & 1u) != 0) {
+                buf[done + n - 1u] = vcon_row(c, y)[n - 1u];
+            }
         }
         size = live ? grid_bytes(c) : size;
         kernel_unlock();
@@ -63,6 +68,118 @@ int32_t ConCells(int32_t id, uint8_t *buf, uint32_t len)
         }
     }
     return (int32_t)size;
+}
+
+/* Stamps every grid row with the counter, with one FILLW and the loop for any words it leaves, as
+ * the block path does (vcon_block.c). */
+void vcon_stamp_all(VConsole *c)
+{
+    uint32_t height = (uint32_t)c->height;
+    uint32_t row = height - kernel_fill_words(c->stamps, c->changes, height);
+
+    for (; row < height; row++) {
+        c->stamps[row] = c->changes;
+    }
+}
+
+/* What ConRows reads: the console, which console made in its slot, its resize count, the rows
+ * that fit in the buffer and those to copy, bit g of word g / 32 for grid row g. size is the
+ * grid's size in bytes, the new one after a resize. */
+typedef struct RowsRead {
+    VConsole *c;
+    int32_t id;
+    uint32_t serial;
+    uint32_t resizes;
+    int32_t rows;
+    uint32_t wanted[2];
+    int32_t size;
+} RowsRead;
+
+/* Copies grid row row of the console to its place in buf and marks it in info. Copies nothing
+ * when the console is gone, returning 1, or was resized since the call began, returning 2 with
+ * the new size in r. Returns 0 otherwise. */
+static int32_t copy_row(RowsRead *r, uint8_t *buf, int32_t row, ConRowsInfo *info)
+{
+    VConsole *c = r->c;
+    int32_t bytes;
+    int32_t result = 0;
+
+    kernel_lock();
+    if (vcon_get(r->id) != c || c->serial != r->serial) {
+        result = 1;
+    } else if (c->resizes != r->resizes) {
+        r->size = (int32_t)grid_bytes(c);
+        result = 2;
+    } else {
+        bytes = VCON_CELL_BYTES * c->width;
+        vcon_copy_cells(buf + bytes * row, c->cells + bytes * row, c->width);
+        info->rows[row >> 5] |= 1u << (row & 31);
+    }
+    kernel_unlock();
+    return result;
+}
+
+/* Starts a ConRows read of console id: fills r, with the rows written after info->since, or all
+ * rows for info->all, and info's outputs, in one span under the lock, so the rows chosen and the
+ * counter agree. Returns false, changing nothing, for an id that names no console. */
+static bool rows_start(RowsRead *r, int32_t id, uint32_t len, ConRowsInfo *info)
+{
+    VConsole *c;
+    int32_t row;
+
+    kernel_lock();
+    c = vcon_get(id);
+    if (c != NULL) {
+        r->c = c;
+        r->id = id;
+        r->serial = c->serial;
+        r->resizes = c->resizes;
+        r->size = (int32_t)grid_bytes(c);
+        r->rows = (int32_t)(len / (uint32_t)(VCON_CELL_BYTES * c->width));
+        r->rows = r->rows < c->height ? r->rows : c->height;
+        r->wanted[0] = 0;
+        r->wanted[1] = 0;
+        for (row = 0; row < r->rows; row++) {
+            if (info->all != 0 || (int32_t)(c->stamps[row] - info->since) > 0) {
+                r->wanted[row >> 5] |= 1u << (row & 31);
+            }
+        }
+        info->since = c->changes;
+        info->top = c->top;
+        info->rows[0] = 0;
+        info->rows[1] = 0;
+    }
+    kernel_unlock();
+    return c != NULL;
+}
+
+/* Copies the grid rows of console id written since info->since, or all of them when info->all is
+ * not 0, into buf in grid order: grid row g, which holds console row (g - top) modulo the height,
+ * at buf + g x width x 2. Rows that do not wholly fit in len bytes are left out. Sets info->since
+ * to the change counter before the copy, info->top to the ring's top then and info->rows to the
+ * rows copied, bit g of word g / 32. Returns the grid's size in bytes, or -4 as ConCells. A resize
+ * during the copy stops it and returns the new size. The rows are chosen in one span under the
+ * lock, up to 64 stamp tests, and each is then copied under the lock on its own. A row written
+ * after the choice has a stamp after the counter returned, so the next call copies it. */
+int32_t ConRows(int32_t id, uint8_t *buf, uint32_t len, ConRowsInfo *info)
+{
+    RowsRead r;
+    int32_t row;
+    int32_t stop = 0;
+
+    if (fs_check_buffer(info, sizeof *info) != 0 || fs_check_buffer(buf, len) != 0) {
+        return KERR_INVALID;
+    }
+    vcon_settle();
+    if (!rows_start(&r, id, len, info)) {
+        return KERR_INVALID;
+    }
+    for (row = 0; row < r.rows && stop == 0; row++) {
+        if ((r.wanted[row >> 5] >> (row & 31)) & 1u) {
+            stop = copy_row(&r, buf, row, info);
+        }
+    }
+    return stop == 1 ? KERR_INVALID : r.size;
 }
 
 /* Console id's change counter, which every write to it bumps, modulo 2^32, or 0 for an id that

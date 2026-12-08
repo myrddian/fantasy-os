@@ -97,22 +97,42 @@ static uint32_t masked_band(const uint8_t *source, uint32_t width, uint32_t rows
     return before >= after ? before - after : period - (after - before);
 }
 
-/* The longest masked spans of a band, each the largest of four, printed as LIBGFX raster copy
- * edges: 1 x 1 (the call's own cost, most of it outside the masked span), then one whole band of
- * each of widths 1, 8, 320 and 1024 (system/libgfx/raster_copy.c's band_rows). */
+/* The longest masked span of a band of width x rows: the most of four copies of two such bands
+ * less the least of four of one, so the call's own checks, which come once, drop out and the
+ * figure, one band and the step between two, bounds a band's span from above. */
+static uint32_t band_span(const uint8_t *source, uint32_t width, uint32_t rows)
+{
+    uint32_t two = 0;
+    uint32_t one = 0xFFFFFFFFu;
+
+    for (uint32_t run = 0; run < 4; run++) {
+        uint32_t edges = masked_band(source, width, 2u * rows);
+        two = edges > two ? edges : two;
+        edges = masked_band(source, width, rows);
+        one = edges < one ? edges : one;
+    }
+    return two > one ? two - one : 0;
+}
+
+/* Printed as LIBGFX raster copy edges: the most of four copies of 1 x 1 (the call's own cost,
+ * most of it outside any band), then the masked span of one whole band of each of widths 1, 8,
+ * 320 and 1024 (system/libgfx/raster_copy.c's band_rows). */
 static int32_t masked_spans(const uint8_t *source)
 {
-    static const uint32_t shapes[5][2] = {{1, 1}, {1, 108}, {8, 61}, {320, 3}, {1024, 1}};
-    uint32_t most[5] = {0, 0, 0, 0, 0};
+    static const uint32_t shapes[4][2] = {{1, 162}, {8, 91}, {320, 4}, {1024, 1}};
+    uint32_t call = 0;
+    uint32_t span[4];
 
-    for (uint32_t shape = 0; shape < 5; shape++) {
-        for (uint32_t run = 0; run < 4; run++) {
-            uint32_t edges = masked_band(source, shapes[shape][0], shapes[shape][1]);
-            CHECK(edges != 0);
-            most[shape] = edges > most[shape] ? edges : most[shape];
-        }
+    for (uint32_t run = 0; run < 4; run++) {
+        uint32_t edges = masked_band(source, 1, 1);
+        CHECK(edges != 0);
+        call = edges > call ? edges : call;
     }
-    Print("LIBGFX raster copy edges %u %u %u %u %u\n", most[0], most[1], most[2], most[3], most[4]);
+    for (uint32_t shape = 0; shape < 4; shape++) {
+        span[shape] = band_span(source, shapes[shape][0], shapes[shape][1]);
+        CHECK(span[shape] != 0);
+    }
+    Print("LIBGFX raster copy edges %u %u %u %u %u\n", call, span[0], span[1], span[2], span[3]);
     return 0;
 }
 
@@ -122,7 +142,7 @@ static int32_t masked_spans(const uint8_t *source)
 static int32_t raster_copy(void)
 {
     static uint8_t source[4 * 64];
-    static uint8_t big[1024 * 3];
+    static uint8_t big[1024 * 3];  /* two bands of every shape masked_spans copies */
     for (uint32_t i = 0; i < sizeof(source); i++) {
         source[i] = (uint8_t)(40u + i % 61u);
     }

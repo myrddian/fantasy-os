@@ -533,7 +533,8 @@ LIBGFX_NAMES = gfx_open gfx_close gfx_present gfx_reveal gfx_wait_frame gfx_clip
                gfx_copper_move gfx_copper_commit gfx_copper_disable gfx_copper_commit_begin \
                gfx_copper_off_begin gfx_sin gfx_cos gfx_fixed_mul \
                gfx_matrix_mul gfx_sprite_box gfx_buffered_bands gfx_glyphs gfx_glyph_cells \
-               gfx_glyph_load gfx_glyph_cell gfx_blit_mode gfx_expand gfx_queue_begin gfx_queue_add \
+               gfx_glyph_move gfx_glyph_rows gfx_glyph_load gfx_glyph_cell gfx_blit_mode gfx_expand gfx_queue_begin \
+               gfx_queue_add \
                gfx_queue_submit gfx_region_set gfx_tile_upload_prepare gfx_display_capture \
                gfx_display_prepare gfx_prepared_start gfx_prepared_status gfx_prepared_wait \
                gfx_prepared_close gfx_raster_copy

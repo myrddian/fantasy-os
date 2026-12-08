@@ -106,6 +106,7 @@ class Pane {
     I32 rows;
     U32 changed;   // ConChanged when cells was last read
     I32 top;       // the shadow's row that holds the pane's first row (text_pane.HC)
+    U32 inks;      // pane_inks when words were made, 0 while the shadow holds nothing
     I32 cursor_x;  // the cell the cursor is drawn in, or -1
     I32 cursor_y;
     U8 *cells;

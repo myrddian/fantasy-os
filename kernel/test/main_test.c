@@ -110,6 +110,7 @@ static const KTest tests[] = {
     { "vcon_resize_input_burst", &test_vcon_resize_input_burst },
     { "vcon_clear_resized", &test_vcon_clear_resized },
     { "vcon_cursor", &test_vcon_cursor },
+    { "vcon_rows", &test_vcon_rows },
     { "vcon_pixels_create", &test_vcon_pixels_create },
     { "vcon_pixels_surface", &test_vcon_pixels_surface },
     { "vcon_pixels_damage", &test_vcon_pixels_damage },

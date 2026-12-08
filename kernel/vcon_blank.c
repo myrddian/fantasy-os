@@ -8,6 +8,7 @@
 /* Blanks grid row row, a row of the ring and not a console row, with the current attribute. */
 void vcon_blank_row(VConsole *c, int32_t row)
 {
+    VCON_STAMP(c, row);
     vcon_blank_cells(c->cells + VCON_CELL_BYTES * row * c->width, c->attr, c->width);
 }
 
@@ -65,12 +66,12 @@ void vcon_clear(VConsole *c)
     if (c->shown) {
         vcon_repaint();
     }
-    c->changes++;
     c->top = 0;
     vcon_clear_start(c);
     for (row = 0; row < c->height; row++) {
         vcon_blank_row(c, row);
     }
+    c->changes++;
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

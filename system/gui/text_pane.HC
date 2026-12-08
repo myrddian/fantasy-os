@@ -1,59 +1,22 @@
-// Text panes' cell renderer (GUI plan G2 Task 2, ADR 0028 Amendment 1 section A2). Each draw
-// compares the console's cells (ConCells) with the pane's shadow row by row and writes only the
-// rows that changed, one gfx_glyph_cells call a row, in the colours of pane_ink.HC. When the
-// console has scrolled by k rows, the shadow, a ring of rows, turns by k and every row is written
-// again from its glyph words: LIBGFX has no glyph-map-to-map move (gfx_copy_bytes needs a RAM
-// source), and a MOVEW from RAM costs what a map-to-map MOVEW would (ADR 0028 A7). Only the rows
-// that are new are converted. The cells along the pane's left, right and bottom edges are
-// transparent where their background is the body colour, so the border that look.HC draws on the
-// raster under them (border.HC) shows through their clear glyph pixels. Every shadow row keeps
-// its first and last cells so, which a scroll leaves true, and the bottom row is made so as it is
-// written.
+// Text panes' cell renderer (GUI plan G2 Task 2, ADR 0028 Amendment 1 sections A2 and A7). Each draw
+// reads only the console's rows written since the last one, with ConRows, straight into the
+// pane's shadow, which keeps the console's ring order: shadow row g is grid row g, which holds
+// console row (g - top) modulo rows. The rows read are converted to glyph words in the colours of
+// pane_ink.HC. When the ring's top has moved by k, the console scrolled by k, so the pane's kept
+// rows are moved up k map rows with gfx_glyph_move, map to map, and only the rows read are
+// written, runs of them with one gfx_glyph_rows each. The cells along the pane's left, right and
+// bottom edges are transparent where their background is the body colour, so the border that
+// look.HC draws on the raster under them (border.HC) shows through their clear glyph pixels.
+// Every shadow row keeps its first and last cells so, which a move leaves true, and the bottom
+// row is made so as it is written; the row a move takes off the bottom is written again.
 
-#define PANE_GRID_MAX (PANE_COLUMNS_MAX * PANE_ROWS_MAX * 2)
 #define PANE_CELL_BG 0x0FF00000u    // a glyph cell's background field
 #define PANE_CELL_CLEAR 0x10000000u // its transparent bit
 
-static U8 pane_now[PANE_GRID_MAX]; // the console's cells as read this draw
 static Bool pane_written[PANE_ROWS_MAX];
+static Bool pane_wanted[PANE_ROWS_MAX];
 static U32 pane_bottom[PANE_COLUMNS_MAX]; // the bottom row as written
-
-// Whether bytes of a and b are equal, a word at a time where both are word-aligned. Cells are two
-// bytes, so rows of an odd width start on half words.
-static Bool RowSame(U8 *a, U8 *b, I32 bytes)
-{
-    U32 *x;
-    U32 *y;
-    U16 *u = (U16 *)a;
-    U16 *v = (U16 *)b;
-    I32 n;
-
-    if ((((U32)a | (U32)b) & 3) == 0) {
-        x = (U32 *)a;
-        y = (U32 *)b;
-        for (n = bytes >> 4; n > 0; n--) {
-            if (x[0] != y[0] || x[1] != y[1] || x[2] != y[2] || x[3] != y[3]) {
-                return false;
-            }
-            x += 4;
-            y += 4;
-        }
-        for (n = (bytes >> 2) & 3; n > 0; n--) {
-            if (*x++ != *y++) {
-                return false;
-            }
-        }
-        u = (U16 *)x;
-        v = (U16 *)y;
-        bytes &= 3;
-    }
-    for (n = bytes >> 1; n > 0; n--) {
-        if (*u++ != *v++) {
-            return false;
-        }
-    }
-    return true;
-}
+static ConRowsInfo pane_read;             // what the last ConRows read
 
 // A cell on the pane's edge: transparent when its background is the body colour.
 static U32 PaneEdge(U32 word)
@@ -61,35 +24,34 @@ static U32 PaneEdge(U32 word)
     return (word & PANE_CELL_BG) == pane_body ? word | PANE_CELL_CLEAR : word;
 }
 
-// The shadow is a ring of rows, so a scroll moves no memory: logical row r of the pane is the
-// shadow's row (top + r) modulo rows, and a scroll by k adds k to top.
+// The shadow is the console's ring, so logical row r of the pane is the shadow's row (top + r)
+// modulo rows.
 static I32 ShadowRow(class Pane *p, I32 r)
 {
     r += p->top;
     return r < p->rows ? r : r - p->rows;
 }
 
-// Takes row r of the cells read into the shadow and converts it to glyph words, two cells (one
-// word, little-endian: glyph, attribute, glyph, attribute) at a time where the row is aligned.
-static U0 RowTake(class Pane *p, I32 r)
+// Converts shadow row g to glyph words, two cells (one word, little-endian: glyph, attribute,
+// glyph, attribute) at a time where the row is aligned, and makes its first and last cells edges.
+static U0 RowTake(class Pane *p, I32 g)
 {
-    I32 bytes = p->columns * 2;
-    I32 row = ShadowRow(p, r);
-    U8 *cell = pane_now + r * bytes;
-    U32 *word = p->words + row * p->columns;
+    U8 *cell = p->cells + g * p->columns * 2;
+    U32 *word = p->words + g * p->columns;
     U32 *pairs = word + (((U32)cell & 3) == 0 ? p->columns & ~1 : 0);
     U32 *end = word + p->columns;
     U32 *pair = (U32 *)cell;
+    U32 *ink = pane_ink;
     U32 v;
 
-    memcpy(p->cells + row * bytes, cell, bytes);
     while (word < pairs) {
         v = *pair++;
-        *word++ = (v & 0xFF) | pane_ink[(v >> 8) & 0xFF];
-        *word++ = ((v >> 16) & 0xFF) | pane_ink[v >> 24];
+        word[0] = (v & 0xFF) | ink[(v >> 8) & 0xFF];
+        word[1] = ((v >> 16) & 0xFF) | ink[v >> 24];
+        word += 2;
     }
     for (cell = (U8 *)pair; word < end; cell += 2) {
-        *word++ = cell[0] | pane_ink[cell[1]];
+        *word++ = cell[0] | ink[cell[1]];
     }
     word -= p->columns;
     word[0] = PaneEdge(word[0]);
@@ -100,64 +62,91 @@ static U0 RowTake(class Pane *p, I32 r)
 static U32 *RowWords(class Pane *p, I32 r)
 {
     U32 *words = p->words + ShadowRow(p, r) * p->columns;
+    U32 body = pane_body;
+    U32 v;
     I32 i;
 
     if (r != p->rows - 1) {
         return words;
     }
     for (i = 0; i < p->columns; i++) {
-        pane_bottom[i] = PaneEdge(words[i]);
+        v = words[i];
+        pane_bottom[i] = (v & PANE_CELL_BG) == body ? v | PANE_CELL_CLEAR : v;
     }
     return pane_bottom;
 }
 
-static U0 RowWrite(class Pane *p, I32 r)
+// Writes the wanted rows from r: a run of them whose shadow rows follow on, without the bottom
+// row, by one gfx_glyph_rows, or the bottom row alone. Returns the row after those written.
+static I32 RowsWrite(class Pane *p, I32 r)
 {
-    gfx_glyph_cells(p->x / GUI_CELL_W, p->y / GUI_CELL_H + 1 + r, RowWords(p, r), p->columns);
-    pane_written[r] = true;
-}
+    I32 left = p->x / GUI_CELL_W;
+    I32 top = p->y / GUI_CELL_H + 1;
+    I32 g = ShadowRow(p, r);
+    I32 n = 1;
 
-static Bool RowKept(class Pane *p, I32 r, I32 row)
-{
-    I32 bytes = p->columns * 2;
-
-    return RowSame(pane_now + r * bytes, p->cells + ShadowRow(p, row) * bytes, bytes);
-}
-
-// How many rows the console scrolled since the shadow: the least k from 1 at which the new first
-// two rows are the shadow's rows k and k + 1, or 0 when the first row is unchanged or none fits.
-static I32 PaneShift(class Pane *p)
-{
-    I32 k;
-
-    if (RowKept(p, 0, 0)) {
-        return 0;
+    if (r == p->rows - 1) {
+        gfx_glyph_cells(left, top + r, RowWords(p, r), p->columns);
+        pane_written[r] = true;
+        return r + 1;
     }
-    for (k = 1; k < p->rows; k++) {
-        if (RowKept(p, 0, k) && (k + 1 >= p->rows || RowKept(p, 1, k + 1))) {
-            return k;
-        }
+    while (r + n < p->rows - 1 && pane_wanted[r + n] && g + n < p->rows) {
+        n++;
     }
-    return 0;
+    gfx_glyph_rows(left, top + r, p->words + g * p->columns, p->columns, p->columns, n);
+    for (g = r; g < r + n; g++) {
+        pane_written[g] = true;
+    }
+    return r + n;
 }
 
-// Writes the rows that differ from the shadow, after turning the shadow by any scroll. A turned
-// shadow's last k rows are stale, so they are always taken, and its other rows were drawn k map
-// rows lower than they now belong, so they are all written again.
-static U0 PaneRows(class Pane *p, Bool force)
+// Moves the pane's kept rows up k map rows after a scroll by k, and the drawn cursor with them.
+static U0 RowsMove(class Pane *p, I32 k)
 {
-    I32 k = force ? 0 : PaneShift(p);
+    I32 left = p->x / GUI_CELL_W;
+    I32 top = p->y / GUI_CELL_H + 1;
+
+    gfx_glyph_move(left, top, left, top + k, p->columns, p->rows - k);
+    p->cursor_y -= k;
+    if (p->cursor_y < 0) {
+        p->cursor_x = -1;
+        p->cursor_y = -1;
+    }
+}
+
+// Writes the rows ConRows read, after moving the kept rows by any scroll, or every row for force.
+// A scroll by k shows as the ring's top moving by k. The rows it blanked were read, since a blank
+// counts as a write; the row that was the bottom one is written again, as it was drawn all edge
+// cells. Rows read are converted, and every row when fresh, for a shadow whose words were made
+// with other ink tables or not at all; a forced draw otherwise writes the words it has.
+static U0 PaneRows(class Pane *p, Bool force, Bool fresh)
+{
+    I32 k = force ? 0 : pane_read.top - p->top;
+    I32 rows = p->rows;
+    I32 kept;
     I32 r;
+    I32 g;
+    Bool read;
 
-    p->top = ShadowRow(p, k);
-    for (r = 0; r < p->rows; r++) {
+    k = k < 0 ? k + rows : k;
+    kept = rows - k;
+    p->top = pane_read.top;
+    if (k > 0) {
+        RowsMove(p, k);
+    }
+    for (r = 0, g = p->top; r < rows; r++) {
+        read = (pane_read.rows[g >> 5] >> (g & 31)) & 1;
         pane_written[r] = false;
-        if (force || r >= p->rows - k || !RowKept(p, r, r)) {
-            RowTake(p, r);
-            RowWrite(p, r);
-        } else if (k > 0) {
-            RowWrite(p, r);
+        pane_wanted[r] = force || read || r >= kept || (k > 0 && r == kept - 1);
+        if (read || fresh) {
+            RowTake(p, g);
         }
+        if (++g == rows) {
+            g = 0;
+        }
+    }
+    for (r = 0; r < rows;) {
+        r = pane_wanted[r] ? RowsWrite(p, r) : r + 1;
     }
 }
 
@@ -180,7 +169,7 @@ static U0 PaneCursor(class Pane *p, I32 x, I32 y)
                         RowWords(p, p->cursor_y) + p->cursor_x, 1);
     }
     if (y >= 0 && (pane_written[y] || moved)) {
-        cell = pane_now + (y * p->columns + x) * 2;
+        cell = p->cells + (ShadowRow(p, y) * p->columns + x) * 2;
         word = cell[0] | pane_cursor[cell[1]];
         gfx_glyph_cells(left + x, top + y, &word, 1);
     }
@@ -189,8 +178,9 @@ static U0 PaneCursor(class Pane *p, I32 x, I32 y)
 }
 
 // Draws what changed in the pane since its last draw onto the glyph plane, or all of it for force.
-// The change counter is read before the cells, so a write during the copy is seen next draw. A
-// console that is gone, or not the size the pane made, keeps its last output on the screen. The
+// ConRows reads the change counter before the rows, so a write during the copy is read next draw.
+// A shadow made fresh by new ink tables, a new size or a failed read reads every row.
+// A console that is gone, or not the size the pane made, keeps its last output on the screen. The
 // counter is taken even then, so a console that is gone is not copied again every frame, while
 // a resize, which moves the counter, is.
 static U0 TextPaneDraw(class Pane *p, class Theme *t, I32 force)
@@ -199,20 +189,27 @@ static U0 TextPaneDraw(class Pane *p, class Theme *t, I32 force)
     U32 changed;
     I32 x = -1;
     I32 y = -1;
+    Bool fresh;
 
     if (force || p->title_dirty) {
         PaneTitle(p, t);
     }
     changed = ConChanged(p->console);
-    if ((!force && changed == p->changed) || p->cells == NULL) {
+    if ((!force && changed == p->changed && p->inks == pane_inks) || p->cells == NULL) {
         return;
     }
-    p->changed = changed;
-    if (ConCells(p->console, pane_now, size) != size) {
+    fresh = p->inks != pane_inks;
+    pane_read.since = p->changed;
+    pane_read.all = fresh;
+    if (ConRows(p->console, p->cells, size, &pane_read) != size) {
+        p->changed = changed;
+        p->inks = 0;
         return;
     }
+    p->changed = pane_read.since;
+    p->inks = pane_inks;
     ConCursor(p->console, &x, &y);
-    PaneRows(p, force != 0);
+    PaneRows(p, force || fresh, fresh);
     PaneCursor(p, x, y);
 }
 

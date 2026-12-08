@@ -174,6 +174,14 @@ Cons32DeviceStatus gfx_font_reload(void);
 
 Cons32DeviceStatus gfx_glyphs(const Cons32GfxGlyphs *config);
 Cons32DeviceStatus gfx_glyph_cells(uint32_t x, uint32_t y, const uint32_t *cells, uint32_t count);
+/* Copies rows x count cells, row r from cells + r x stride, into the map from (x, y)
+ * (spec/abi/libgfx-v2.md#writing-glyph-rows). */
+Cons32DeviceStatus gfx_glyph_rows(uint32_t x, uint32_t y, const uint32_t *cells, uint32_t stride,
+                                  uint32_t count, uint32_t rows);
+/* Moves a w x h rectangle of map cells from (sx, sy) to (dx, dy)
+ * (spec/abi/libgfx-v2.md#moving-glyph-cells). */
+Cons32DeviceStatus gfx_glyph_move(uint32_t dx, uint32_t dy, uint32_t sx, uint32_t sy, uint32_t w,
+                                  uint32_t h);
 Cons32DeviceStatus gfx_glyph_load(uint32_t first, const uint8_t *bits, uint32_t bytes);
 uint32_t gfx_glyph_cell(uint32_t glyph, uint32_t fg, uint32_t bg, uint32_t transparent);
 

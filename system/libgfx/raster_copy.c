@@ -16,9 +16,10 @@
  * served at its end, adding its handler, up to 3,915 clocks (docs/research/perf-log.md), which
  * keeps the total under the 8,295-clock limit. */
 
-#define RASTER_COPY_EDGES 2560u /* a band's MOVER, in edges */
+#define RASTER_COPY_EDGES 3840u /* a band's MOVER, in edges */
 
-/* The rows of width bytes in one band: RASTER_COPY_EDGES / (2.6 width + 21), at least 1. */
+/* The rows of width bytes in one band: RASTER_COPY_EDGES / (2.6 width + 21), at least 1:
+ * 162 of 1 byte, 91 of 8, 4 of 320 and 1 of 1,024. */
 static uint32_t band_rows(uint32_t width)
 {
     uint32_t rows = RASTER_COPY_EDGES * 5u / (13u * width + 105u);
@@ -42,21 +43,59 @@ static bool copy_valid(int32_t x, int32_t y, const uint8_t *source, uint32_t str
     return gfx_input_pointer(source, (height - 1u) * stride + width);
 }
 
-/* One band of rows, its route check and its MOVER in one span with interrupts off. */
-static Cons32DeviceStatus copy_band(int32_t x, int32_t y, const uint8_t *source, uint32_t stride,
-                                    uint32_t width, uint32_t rows)
-{
-    Cons32Rect rect;
-    uint32_t left = 0;
-    uint32_t enabled = gfx_irq_save();
-    Cons32DeviceStatus status = gfx_guard(false);
+/* The session's route as gfx_epoch_current reads it, taken once a call, so each band compares the
+ * registers with it inline instead of through gfx_guard's calls. */
+typedef struct RouteSnapshot {
+    const volatile uint32_t *flips;
+    uint32_t expected;
+    uint32_t mask;
+    uint32_t status;
+    uint32_t raster;
+    uint32_t mode;
+    uint32_t route;
+} RouteSnapshot;
 
-    if (status == CONS32_DEVICE_OK) {
-        cons32_rect_set(&rect, (void *)gfx_pixel_address(x, y), source, gfx_state.width, stride,
-                        width, rows);
-        left = (uint32_t)cons32_copy_rect(&rect);
+static void route_snapshot(RouteSnapshot *s)
+{
+    uint32_t front_bit = 1u << (4u + gfx_state.raster);
+
+    s->raster = gfx_state.raster;
+    s->route = gfx_state.route;
+    s->mode = gfx_state.mode;
+    s->flips = s->raster ? CONS32_RASTER_FLIPS_1024 : CONS32_RASTER_FLIPS_640;
+    s->expected = gfx_state.flips;
+    s->mask = 3u | front_bit | CONS32_BUFFER_PENDING(s->route);
+    s->status = s->route | (gfx_state.front ? front_bit : 0u);
+}
+
+/* One band of rows, its route check and its MOVER in one span with interrupts off. The check is
+ * gfx_guard(false)'s, the route current and the Blitter idle, made inline; when it fails,
+ * gfx_guard is asked which status to give, and the snapshot is taken again from the session, which
+ * a wait may have moved on. */
+static Cons32DeviceStatus copy_band(RouteSnapshot *s, Cons32Rect *rect, uint32_t dst,
+                                    const uint8_t *source, uint32_t rows)
+{
+    uint32_t left = 0;
+    uint32_t enabled = __builtin_rdctx(7);
+    Cons32DeviceStatus status = CONS32_DEVICE_OK;
+
+    __builtin_di();
+    if (!GFX_ROUTE_CURRENT(s->flips, s->expected, s->mask, s->status, s->raster, s->mode,
+                           s->route) ||
+        (*CONS32_BLIT_STATUS & CONS32_BLIT_BUSY) != 0) {
+        status = gfx_guard(false);
+        route_snapshot(s);
     }
-    gfx_irq_restore(enabled);
+    if (status == CONS32_DEVICE_OK) {
+        rect->dst = dst;
+        rect->src = (uint32_t)source;
+        rect->rows = rows;
+        rect->done = 0;
+        left = (uint32_t)cons32_copy_rect(rect);
+    }
+    if (enabled != 0) {
+        __builtin_ei();
+    }
     if (status == CONS32_DEVICE_PENDING && enabled == 0) {
         return CONS32_DEVICE_BUSY;
     }
@@ -70,6 +109,9 @@ Cons32DeviceStatus gfx_raster_copy(int32_t x, int32_t y, const uint8_t *source, 
                                    uint32_t width, uint32_t height)
 {
     Cons32DeviceStatus status = gfx_idle();
+    RouteSnapshot route;
+    Cons32Rect rect;
+    uint32_t dst;
     uint32_t band;
     uint32_t row = 0;
 
@@ -86,9 +128,12 @@ Cons32DeviceStatus gfx_raster_copy(int32_t x, int32_t y, const uint8_t *source, 
         return CONS32_DEVICE_OK;
     }
     band = band_rows(width);
+    route_snapshot(&route);
+    cons32_rect_set(&rect, 0, 0, gfx_state.width, stride, width, 0);
+    dst = gfx_pixel_address(x, y);
     while (row < height) {
         uint32_t rows = height - row < band ? height - row : band;
-        status = copy_band(x, y + (int32_t)row, source + row * stride, stride, width, rows);
+        status = copy_band(&route, &rect, dst + row * gfx_state.width, source + row * stride, rows);
         if (status == CONS32_DEVICE_OK) {
             row += rows;
         } else if (status != CONS32_DEVICE_PENDING) {

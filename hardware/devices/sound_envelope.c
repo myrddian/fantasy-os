@@ -123,3 +123,6 @@ bool sound_envelope_valid(const uint8_t *state, uint32_t index)
     return (stage != ENVELOPE_ATTACK || level < 255) &&
            counter < envelope_period(state, index, stage, level);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

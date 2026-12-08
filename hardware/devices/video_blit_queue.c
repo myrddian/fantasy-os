@@ -296,3 +296,6 @@ bool video_blit_queue_valid(const uint8_t *state)
     }
     return next != 0 && (flags & QUEUE_CANCELLING) == 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

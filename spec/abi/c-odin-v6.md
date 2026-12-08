@@ -45,3 +45,8 @@ The v1-layout image is the v1 native microprogram unchanged: it dispatches only 
 The caller serializes operations on a machine, and each Odin machine owns its CPU buffer, RAM and ROM.
 
 Superseded by [ABI v7](c-odin-v7.md).
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -134,3 +134,6 @@ append_instruction :: proc(state: ^Source, name, operand: string, has_operand: b
 	append(&state.entries, Entry{op = op, form = form, operand = operand, line = line})
 	return ""
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

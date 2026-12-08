@@ -209,3 +209,6 @@ Node *holyc_asm(Parser *ps)
     ps_expect(ps, "}");
     return n;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

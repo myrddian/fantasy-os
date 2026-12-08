@@ -68,3 +68,6 @@ observe_frame :: proc(system: ^machine.Machine, state: machine.State, value: u32
 		check(len(words) == 0 && state.native.dsp == state.native.ds_base, "default loop has no live cache")
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

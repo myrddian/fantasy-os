@@ -30,3 +30,6 @@ LispValue lisp_string_search(LispWorld *world, const char *name, LispValue args)
     }
     return LISP_NIL;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

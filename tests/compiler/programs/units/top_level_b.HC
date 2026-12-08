@@ -22,3 +22,6 @@ Step(4);
 Step(MakeP(5).b - 1);
 gp = MakeP(2);
 Step(gp.a + gp.b + 1);
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

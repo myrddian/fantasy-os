@@ -54,3 +54,6 @@ int main(void)
 {
     return pick(0) + pick(500) + pick(999) + pick(1000);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

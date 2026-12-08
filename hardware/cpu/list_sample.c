@@ -155,3 +155,6 @@ bool list_sample_snapshot_valid(const ListChannel *job)
     }
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

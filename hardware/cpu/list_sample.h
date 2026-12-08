@@ -13,3 +13,6 @@ bool list_sample_snapshot_valid(const ListChannel *job);
 bool list_sample_waiting(const ListChannel *job);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

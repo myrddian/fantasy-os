@@ -198,3 +198,8 @@ On that edge the next micro-address is 7, the phase is `Execute` and the vector 
 
 **Microcode.** The v1 and v2 native images never write `FAULT_VECTOR` or `MRET_CLEAR`, and they keep `HALT` at micro-address 7. The [native ISA v3](../isa/native-v3.md) image sets the bit in `SETTVEC` exactly while a trap handler is installed, and places a jump to its bus-error delivery at vector 7. Its trap delivery writes `MRET_CLEAR`.
 
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

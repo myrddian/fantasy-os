@@ -130,3 +130,8 @@ The demo runs a graphics worker and a MOD worker that mixes a resident sample
 effect. Evaluate other forms at the REPL while the workers run. Enter
 `(av-stop)` to join them and close both leases. In a native or warm world,
 `:save ENTRY` can then save a portable version of the session.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

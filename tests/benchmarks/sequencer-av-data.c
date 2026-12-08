@@ -104,3 +104,6 @@ void av_verify_frame(Bench *bench, uint8_t *pixels, uint32_t frame)
         assert(pixels[i] == 0);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

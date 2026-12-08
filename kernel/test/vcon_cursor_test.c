@@ -44,3 +44,6 @@ bool test_vcon_cursor(void)
     CHECK(ConCursor(made, &x, NULL) == KERR_INVALID && ConCursor(0, NULL, NULL) == KERR_INVALID);
     return pool_used() == used;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -170,3 +170,6 @@ upgrade_takes_a_v2_image_exported_at_32_mib :: proc(t: ^testing.T) {
 	testing.expect_value(t, listing(t, path, "/"), "A\t900\t1\n")
 	testing.expect(t, slice.equal(get_file(t, path, "/A"), pattern(900)))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

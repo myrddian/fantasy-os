@@ -24,3 +24,6 @@ int32_t DiskRead(uint32_t lba, uint8_t *buf)
     }
     return fs_end(result);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

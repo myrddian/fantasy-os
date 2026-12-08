@@ -180,3 +180,6 @@ Cons32DeviceStatus gfx_expand(int32_t x, int32_t y, uint32_t handle, uint32_t w,
     }
     return gfx_expand_hardware(&e) ? expand_buffered(&e) : expand_scalar(&e);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

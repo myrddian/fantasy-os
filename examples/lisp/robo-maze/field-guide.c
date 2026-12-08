@@ -190,3 +190,6 @@ bool rm_guide_draw(void)
     shown_focus = focused;
     return rm_guide_tick();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

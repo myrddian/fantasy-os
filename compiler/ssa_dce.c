@@ -147,3 +147,6 @@ int ssa_dce(SsaFunc *f)
     f->removed += removed;
     return removed;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

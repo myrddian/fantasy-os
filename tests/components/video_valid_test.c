@@ -244,3 +244,6 @@ void test_video_valid(void)
     video_valid_checks_blitter_overlap(state);
     free(state);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -95,3 +95,6 @@ cpu_store_waits_for_the_running_queue_entry_only :: proc(t: ^testing.T) {
 	testing.expect_value(t, u32(signal_read(devices, SIGNAL_DRAW + 8)), u32(0x21212121))
 	testing.expect_value(t, inspect(&system).fault, cpu.Fault.None)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -16,3 +16,6 @@ void list_pcm_complete(ListEngine *engine, uint8_t *devices, const ListRequest *
 uint32_t list_pcm_mix(ListEngine *engine, uint8_t *devices, uint32_t prior_owner);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -221,3 +221,6 @@ static U0 FsckDir(Bool root, U32 first)
 }
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

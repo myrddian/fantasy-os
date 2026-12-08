@@ -100,3 +100,6 @@ uint32_t lisp_gray_pop(LispMarks *marks)
     }
     return result;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

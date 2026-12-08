@@ -98,3 +98,6 @@ bool test_kernel_memory_block(void)
 {
     return fills() && copies() && moves();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

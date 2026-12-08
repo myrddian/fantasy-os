@@ -22,3 +22,6 @@ uint32_t av_verify_audio(Bench *bench, uint32_t base, uint32_t hash);
 void av_verify_frame(Bench *bench, uint8_t *pixels, uint32_t frame);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

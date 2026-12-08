@@ -5,3 +5,6 @@
     DEPOSIT A5 ONE 12 1 -> A5           ; A5 = 0xF001D000
     DEPOSIT A5 ONE 18 1 -> A5           ; A5 = 0xF005D000, RAM_SIZE
     PASS_L A5 ZERO -> A17 LOAD          ; A17 = T
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

@@ -205,3 +205,8 @@ The owner decided this after U3:
 - [ ] **Step 3: Implement.** Add the ADR 0016 note: "The C library's heap lock is `ProgramLock`/`ProgramUnlock`, kernel calls, so that moving to a kernel mutex when an MMU arrives changes no program. That move is a future ADR."
 - [ ] **Step 4: Run** `LC_ALL=C make test`. Expect PASS.
 - [ ] **Step 5: Commit** `libc: heap lock through ProgramLock and ProgramUnlock`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

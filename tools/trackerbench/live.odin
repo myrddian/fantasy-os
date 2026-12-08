@@ -141,3 +141,6 @@ observe_live :: proc(system: ^machine.Machine, live: ^Live_Trace, bus: cpu.Machi
 	}
 	return true
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

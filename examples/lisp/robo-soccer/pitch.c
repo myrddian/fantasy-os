@@ -87,3 +87,6 @@ bool soccer_pitch_draw(const SoccerMatch *match)
            gfx_scene_submit(&fence) == CONS32_DEVICE_OK &&
            gfx_scene_wait(fence) == CONS32_DEVICE_OK;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

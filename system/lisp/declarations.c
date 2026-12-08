@@ -74,3 +74,6 @@ bool lisp_mark_special_references(LispWorld *world, LispValue declarations, Lisp
     }
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

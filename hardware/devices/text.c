@@ -45,3 +45,6 @@ uint64_t text_register_access(uint8_t *state, uint32_t offset, bool write, uint3
     }
     return CONS32_BUS_READY;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

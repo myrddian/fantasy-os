@@ -287,3 +287,8 @@ Finish the alarms/waits node before migrating sound tempo and graphics presentat
    architectural result channel or must accept the risk of replaying an already-written port word.
 2. Permit reason 14 in the recovery guard only for a reviewed, explicit device leaf. Keep the
    default library paths in flagged mode.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

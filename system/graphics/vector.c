@@ -143,3 +143,6 @@ bool demo_draw_object(uint32_t frame)
     }
     return gfx_buffered_bands(bands, band_count) == CONS32_DEVICE_OK;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -80,3 +80,6 @@ for file_layout in aligned standard; do
         fi
     done
 done
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

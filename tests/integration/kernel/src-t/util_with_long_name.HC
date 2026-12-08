@@ -11,3 +11,6 @@ I32 Twice(I32 x)
 {
     return x * UTIL_FACTOR;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

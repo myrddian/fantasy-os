@@ -188,3 +188,6 @@ else
     test_native
     echo 'lisp devices: typed guest seed and native calls, concurrent graphics and stereo passed'
 fi
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

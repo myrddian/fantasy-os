@@ -94,3 +94,6 @@ int32_t guide_depth_charge(int entry, int depth, int held)
 
     return over > 0 ? SPILL_CLOCKS * (int32_t)over : 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

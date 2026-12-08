@@ -15,3 +15,6 @@ broken:
 # A target whose command cannot start: hello.c is not a program.
 notprog:
 	./hello.c
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

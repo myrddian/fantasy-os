@@ -303,3 +303,6 @@ int ssa_lower_naive(SsaFunc *f, Image *im)
     splice(f, im, lo.out, lo.n);
     return lo.nslots;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

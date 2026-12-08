@@ -160,3 +160,6 @@ last=$(sed -n 's/^Video: .* published=\([0-9][0-9]*\) .*/\1/p' "$scratch/cadence
 test "$next" -gt 13
 test "$last" -gt "$next"
 echo "COPBLIT publications 30 and 60 blanks after scene 13: $next, $last"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

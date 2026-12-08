@@ -208,3 +208,6 @@ void ps_unnest(Parser *ps, NestKind kind)
         ps->nest_reported[kind] = 0;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

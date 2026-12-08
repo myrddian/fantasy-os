@@ -206,3 +206,6 @@ bool EventAvail(void)
     kernel_unlock();
     return available;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

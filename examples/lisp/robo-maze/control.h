@@ -18,3 +18,6 @@ int rm_deferred_control(void);
 void rm_board_reset(void);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

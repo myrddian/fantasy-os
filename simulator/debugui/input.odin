@@ -68,3 +68,6 @@ submit :: proc(ui: ^Ui, v: ^debugview.Debug_View) {
 	result := execute(v, ui, line)
 	ui.cmd.result_length = copy(ui.cmd.result[:], result)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

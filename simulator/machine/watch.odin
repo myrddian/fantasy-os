@@ -50,3 +50,6 @@ terminal_phase :: proc(machine: ^Machine) -> bool {
 	phase := cpu.Phase(cpu.cons32_cpu_observe(machine.cpu_state, .Phase))
 	return phase == .Halted || phase == .Faulted
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

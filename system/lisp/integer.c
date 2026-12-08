@@ -152,3 +152,6 @@ LispValue lisp_integer_op(LispWorld *world, const char *name, LispValue argument
     }
     return lisp_fixnum(rem);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

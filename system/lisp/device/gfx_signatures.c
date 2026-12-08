@@ -53,3 +53,6 @@ const DeviceSignature lisp_device_gfx[] = {
     PURE("SPRITE-BOX", sprite_box, DEVICE_CALL, "Muuii", "iiuu"),
     {0}
 };
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

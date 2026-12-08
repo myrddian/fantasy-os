@@ -226,3 +226,6 @@ LispValue lisp_struct_op(LispWorld *world, const char *name, LispValue args)
     }
     return read_or_copy(world, name, descriptor, args);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

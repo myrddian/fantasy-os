@@ -211,3 +211,6 @@ bool band_fill(BandLoad *load, const BandRecord *record, LispValue value)
     LispValue *object = lisp_object(load->world, value, record->kind);
     return object != NULL && read_header(load, record, object);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

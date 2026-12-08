@@ -583,3 +583,8 @@ return address has popped on the same return stack.
 [C calling convention](../../spec/abi/c-calling-v1.md) ·
 [Sound ABI](../../spec/abi/libsnd-v1.md) ·
 [Graphics ABI](../../spec/abi/libgfx-v1.md)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

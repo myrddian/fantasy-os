@@ -43,3 +43,6 @@ int main(void)
     __builtin_settvec(trap_frame, on_trap);
     return 100 / zero;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

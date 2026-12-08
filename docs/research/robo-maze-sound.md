@@ -58,3 +58,8 @@ The tracker planner shortens its look-ahead when its admission window gets tight
 and can rearm after a late service call.
 
 Run `make test-robo-maze-audio` to exercise the scores in the packaged game.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

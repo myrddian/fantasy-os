@@ -92,3 +92,6 @@ for clock_option in --clocks --max-clocks; do
     test "$status" -eq 2
     grep -q -- '--vblanks cannot be combined' "$scratch/err"
 done
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -21,3 +21,6 @@ draw_frame :: proc(ctx: ^mu.Context, rect: mu.Rect, colorid: mu.Color_Type) {
 	}
 	mu.draw_box(ctx, mu.expand_rect(rect, 1), colors[.BORDER])
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

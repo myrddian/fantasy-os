@@ -34,3 +34,6 @@ bool snd_pcm_start(SndEffect *effect, uint32_t priority);
 #endif
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

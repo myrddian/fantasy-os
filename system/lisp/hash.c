@@ -226,3 +226,6 @@ LispValue lisp_hash_op(LispWorld *world, const char *name, LispValue args)
     }
     return entries(world, name, key, item, table);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -108,3 +108,6 @@ int32_t probe_sessions(void)
     CHECK(*CONS32_MODE == original_mode && *CONS32_VIDEO_RASTER == original_raster);
     return cancel_external_flip();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

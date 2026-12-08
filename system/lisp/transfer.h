@@ -18,3 +18,6 @@ void lisp_cleanup_step(LispWorld *, LispProcess *, LispFrame *);
 LispValue lisp_control_token(LispWorld *);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

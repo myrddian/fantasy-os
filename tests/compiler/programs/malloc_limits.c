@@ -114,3 +114,6 @@ int main(void)
     r = r != 0 ? r : clearing();
     return r != 0 ? r : limits();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -69,3 +69,6 @@ bool test_blit_wait_kill(void)
     ok = ok && start_fill(0x44) && BlitWait() == 0 && !blit_busy();
     return ok && CONS32_BLIT_SCRATCH[1000] == 0x44 && !waiter_woke;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

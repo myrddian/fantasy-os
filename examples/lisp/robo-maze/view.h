@@ -27,3 +27,6 @@ int32_t rm_read_control(bool running);
 void rm_view_close(void);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

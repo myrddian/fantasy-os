@@ -201,3 +201,6 @@ SsaRefusal ssa_lift(SsaFunc *f)
     }
     return r;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

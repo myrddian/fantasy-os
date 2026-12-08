@@ -29,3 +29,6 @@ int peep_branch(Insn *t, int *n, int free);
 int peep_store(Insn *t, int *n, int free, int addends);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -94,3 +94,6 @@ trap_halt_15:
 .dispatch 0x41 op_fillb
 .dispatch 0x42 op_outw
 .dispatch 0x11f trap_halt_15
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

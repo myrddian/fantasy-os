@@ -24,3 +24,6 @@
       (setq entries (cons (list 'list (list 'quote (car clause))
                                 (cons 'lambda (cdr clause))) entries)))
     (list '%with-restarts (cons 'list (reverse entries)) (list 'lambda nil expression))))
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

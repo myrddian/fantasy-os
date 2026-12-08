@@ -101,3 +101,6 @@ int32_t ConCreate(int32_t w, int32_t h)
     return vcon_create(w, h, 0, 0);
 }
 
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -291,3 +291,6 @@ bool lisp_device_prepare(LispWorld *world, const DeviceSignature *signature,
     }
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

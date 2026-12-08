@@ -377,3 +377,6 @@ uint32_t TimeMs(void)
 {
     return ticks * MS_PER_TICK;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

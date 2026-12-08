@@ -244,3 +244,6 @@ void ssa_open_stretch(SsaEmit *e, int b, int i)
     }
     open_to(e, most + 1);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

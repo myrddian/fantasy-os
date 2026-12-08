@@ -104,3 +104,6 @@ void paint_fall(SkaterImage image, SkaterImage jersey, int frame)
     fallen_torso(image, jersey, pose);
     arm(image, body_joint(pose, 14, 11), pose->lead_arm, true);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

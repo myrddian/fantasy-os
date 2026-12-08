@@ -34,3 +34,6 @@ I32 main()
     CURSOR = 0x0A03;
     return TEXT_RAM[2 * (80 * 3 + 5)] + (TEXT_MODE << 8) + (CURSOR << 16) + (*mode_ptr == 1);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

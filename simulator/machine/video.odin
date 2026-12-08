@@ -125,3 +125,6 @@ front_raster :: proc(machine: ^Machine) -> (pixels: []byte, width: int) {
 	}
 	return machine.devices[offset:][:width * height], width
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

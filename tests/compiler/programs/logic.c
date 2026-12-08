@@ -34,3 +34,6 @@ int main(void)
     x = t(0) && t(9);
     return r * 100 + count + x;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

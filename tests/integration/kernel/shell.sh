@@ -311,3 +311,6 @@ jq -e -s 'map(select(.id == 2001))[0].result.structuredContent |
 expect_lines 2 '/> run copblit' '/>' "$graphic_banner" 'exit 0'
 
 echo "shell: all tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

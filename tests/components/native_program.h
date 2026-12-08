@@ -129,3 +129,6 @@ static inline void poke_words(Bench *bench, uint32_t address, const uint32_t *wo
 }
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

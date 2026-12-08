@@ -60,3 +60,6 @@ void snd_tracker_deadline(const SndTrackerClock *clock, SndEdge *out)
     snd_edge_add(&clock->origin, &clock->whole, out);
     snd_edge_add_word(out, (combined < fraction) + (combined != 0 || residue != 0));
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

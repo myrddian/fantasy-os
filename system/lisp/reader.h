@@ -17,3 +17,6 @@ LispValue lisp_reader_string(Reader *reader);
 LispValue lisp_reader_character(Reader *reader);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

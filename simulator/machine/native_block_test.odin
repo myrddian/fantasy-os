@@ -294,3 +294,6 @@ block_destination_beside_the_opcode :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

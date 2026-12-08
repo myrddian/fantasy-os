@@ -26,3 +26,6 @@ bool lisp_compile_forms(LispWorld *world, LispValue forms, ModuleBuffer *out)
     }
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

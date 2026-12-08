@@ -23,3 +23,8 @@ sampling device state so a coincident event can set the controller bit again.
 [Kernel ABI v4](../../spec/abi/kernel-v4.md) ·
 [Profiled CPU and waits design](../superpowers/specs/2026-11-28-native-blocks-device-refusals-precise-waits.md) ·
 [Delivery graph](../superpowers/plans/2026-11-28-lisp-graphics-sound-delivery.md)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -356,3 +356,8 @@ Constructs that are valid C keep their C meaning:
 | `F;` | a function designator, as C says, not a call |
 | `()` | parameters unspecified (C99), not "no parameters" |
 | `U8 *` from `char *` | "incompatible pointer types" |
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

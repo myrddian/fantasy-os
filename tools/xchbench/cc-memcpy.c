@@ -36,3 +36,6 @@ int _start(void)
 {
     return copy(target, source, 4u * COUNT) == target;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

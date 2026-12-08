@@ -271,3 +271,8 @@ wrong types, list cycles, lexical shadowing, operand side effects, redefinition 
 argument evaluation, multiple values and saved function objects. The packaged EMACS editing
 test defines GREET at Esc-:, binds Ctrl-T once, redefines GREET and verifies the same binding
 inserts the new text. The collector's peer and bounded-slice regressions run in `make test`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

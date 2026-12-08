@@ -316,3 +316,6 @@ void elf_set_value(const ElfObject *object, uint32_t index, uint32_t value)
 
     s[index * ELF_SYMBOL_WORDS + 1u] = value;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

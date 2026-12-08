@@ -55,3 +55,6 @@ int32_t kernel_supervise(const char *path, uint32_t full_tries)
         TaskSleep(RESTART_PAUSE_MS);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

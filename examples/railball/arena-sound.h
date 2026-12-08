@@ -11,3 +11,6 @@ void arena_clip(enum ArenaClip clip, uint32_t volume, uint32_t pan, uint32_t rat
 void arena_music_gain(uint32_t volume);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

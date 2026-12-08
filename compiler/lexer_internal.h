@@ -35,3 +35,6 @@ void lx_take(Lexer *lx);
 void lx_emit(Lexer *lx, TokenKind kind, int line, int col);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -31,3 +31,6 @@ int ssa_color_slots(SsaFunc *f, SsaAlloc *a, const SsaGraph *g, const SsaGroups 
 void ssa_color_frames(SsaFunc *f, SsaAlloc *a, const SsaGraph *g, const SsaGroups *gr);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

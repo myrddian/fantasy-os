@@ -89,3 +89,6 @@ for mode in file 'file busy' unaligned small row sector page; do
     record_file post "$repo" kernel-seq-bench "$mode" trial
 done
 record_file post "$repo" kernel-seq-bench native unavailable
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

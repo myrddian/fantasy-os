@@ -214,3 +214,6 @@ expect_lines 52 '/> run MV /T/BOOT.CFG /T/BOOT.CFG' '/>' \
 expect_lines 53 '/> run LS /T' '/>' "BOOT.CFG" "exit 0"
 
 echo "tools: all tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

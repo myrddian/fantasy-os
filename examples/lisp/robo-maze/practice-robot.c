@@ -34,3 +34,6 @@ bool rm_robot_pose(int angle, int offset_y)
     }
     return gfx_glyph_load(RM_ROBOT_GLYPH, bits[0][0], sizeof(bits)) == CONS32_DEVICE_OK;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

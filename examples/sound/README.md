@@ -106,3 +106,8 @@ After queueing, use your normal `snd_update`, `snd_next_deadline` and `snd_wait`
 loop. The queue copies the array, and `snd_sample_clip_cancel` stops the clip by
 handle. The retrigger reuses the segment in `play` at point zero and keeps its
 current pitch, volume and pan. [Sample clip ABI](../../spec/abi/libsnd-v1.md#timed-sample-clips)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

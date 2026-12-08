@@ -31,3 +31,6 @@ typedef enum NativeForm { NATIVE_AUTO, NATIVE_SHORT, NATIVE_LONG } NativeForm;
 const char *op_mnemonic(int op);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

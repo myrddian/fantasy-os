@@ -35,3 +35,6 @@ test "$(pixel "$scratch/monitor.ppm" 5 6)" = 3282b8
 test "$(pixel "$scratch/monitor.ppm" 32 20)" = e16055
 test "$(pixel "$scratch/monitor.ppm" 33 20)" = 101820
 echo "libgfx: HolyC32 monitor and SDL frames match at blank $blank with the expected RGB values"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

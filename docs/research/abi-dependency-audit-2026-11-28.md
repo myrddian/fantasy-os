@@ -74,3 +74,8 @@ Suggested fix: a `kernel/arch/` layer that owns the task context, trap entry, sh
 1. Fix A1, A2, A5, A6 and A7, which fail silently.
 2. Build `kernel/arch/` for group B.
 3. Make one coordinated bump of `MODULE_ISA`, the band version and the ABI spec when the new convention lands.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

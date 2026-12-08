@@ -114,3 +114,6 @@ bool snd_backend_voice_active(uint32_t index);
 void snd_backend_voice_inspect(uint32_t index, SndVoiceState *out);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

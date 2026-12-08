@@ -28,3 +28,6 @@ live_pair_miss:
     PASS_M A0 ZERO -> TOS
     PASS_M A0 ZERO -> TOS PUSH
     PASS_M A0 ZERO -> TOS PUSH NATIVE
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

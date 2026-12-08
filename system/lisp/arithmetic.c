@@ -72,3 +72,6 @@ LispValue lisp_arithmetic(LispWorld *world, char operation, LispValue arguments)
     }
     return lisp_fixnum(result);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

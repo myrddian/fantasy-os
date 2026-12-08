@@ -155,3 +155,6 @@ render_icon :: proc(h: ^Fill_History, c: ^mu.Command_Icon, draw: Draw) {
 	y := int(c.rect.y) + (int(c.rect.h) - CELL_H) / 2
 	render_text(h, x, y, glyph, draw)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -93,3 +93,6 @@ def generate():
 
 if __name__ == "__main__":
     generate()
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

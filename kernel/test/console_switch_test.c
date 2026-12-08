@@ -250,3 +250,6 @@ bool test_console_switch_tall(void)
     CHECK(ConShow(VCON_SYSTEM) == 0 && ConFree(id) == 0);
     return bottom && top && vcon_test_on_screen(saved);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

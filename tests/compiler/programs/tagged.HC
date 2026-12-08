@@ -30,3 +30,6 @@ I32 main()
         return 0xBAD;
     return (a << 24) + (b << 16) + (t << 12) + (t0 << 8) + (neg << 4) + second;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

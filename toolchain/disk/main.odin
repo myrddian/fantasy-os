@@ -153,3 +153,6 @@ execute :: proc(disk: ^Disk, args: []string, options: Options, out: ^strings.Bui
 	}
 	return .Error if message != "" else .None, message
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

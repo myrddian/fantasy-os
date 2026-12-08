@@ -285,3 +285,6 @@ void lisp_call_step(LispWorld *world, LispProcess *process, LispFrame *frame)
         expand_macro(world, process, frame);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

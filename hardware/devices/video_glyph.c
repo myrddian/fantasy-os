@@ -89,3 +89,6 @@ void video_glyph_display_words(const uint8_t *state, uint32_t words[3])
         words[i] = video_read(state, (enum video_word)(VIDEO_DISPLAY_GLYPH_CONTROL + i));
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

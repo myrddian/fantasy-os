@@ -122,3 +122,6 @@ verify 1
 # A definition ends the rule above, so a command after it is outside a rule.
 printf 'x:\n\ttouch x\nA = 1\n\ttouch y\n' | file_error command_after_definition '' \
     "make: MAKEFILE:4: command outside a rule"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

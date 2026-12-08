@@ -170,3 +170,6 @@ void ssa_coalesce(SsaFunc *f, const SsaGraph *g, SsaGroups *gr)
         gr->arg[c] = (char)(gr->leader[c] == c && has_arg(f, g, gr, c));
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

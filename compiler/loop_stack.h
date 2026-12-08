@@ -91,3 +91,6 @@ void loop_stack_unsafe_memory(LoopStacks *loops);
 int loop_stack_declared_pointer(const Node *node);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

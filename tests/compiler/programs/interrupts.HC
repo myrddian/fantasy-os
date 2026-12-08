@@ -103,3 +103,6 @@ interrupt U0 TimerTick()
         return;
     TIMER0_PERIOD = 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

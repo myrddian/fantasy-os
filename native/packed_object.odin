@@ -41,3 +41,6 @@ packed_text_operand :: proc(code: []byte, starts: []bool, offset: u32) -> (Opcod
 	instruction, error := decode_v6(code, int(offset - SLOT_BYTES))
 	return instruction.op, error == .Valid && instruction.size == LONG_BYTES
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -13,3 +13,6 @@ set -- $(od -An -v -tu4 -j 8 -N 24 "$1")
 last=$(($1 - 1))
 [ "$last" -le $((0xFFFD)) ] || last=$((0xFFFD))
 echo "$2 $4 $6 $1 $last"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

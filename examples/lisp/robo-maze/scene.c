@@ -157,3 +157,6 @@ bool rm_scene_draw(const FactoryView *view, uint32_t previous)
     }
     return slide(previous, view->cell, art);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

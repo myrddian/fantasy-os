@@ -193,3 +193,6 @@ void test_device_refusal(void)
     graphics_locks_and_seals(state);
     free(state);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

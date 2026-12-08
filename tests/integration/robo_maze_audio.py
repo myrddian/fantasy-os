@@ -207,3 +207,6 @@ if __name__ == "__main__":
         with Machine(mcp, kernel, disk) as guest:
             check(guest)
     print("Robo Maze audio passed: title loop, drop, three floors, tracker, SID bass, FX and mute")
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

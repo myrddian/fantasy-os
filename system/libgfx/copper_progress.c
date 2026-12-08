@@ -104,3 +104,6 @@ Cons32DeviceStatus gfx_copper_step(void)
     }
     return work.offset < work.count ? write_batch() : selected(job);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

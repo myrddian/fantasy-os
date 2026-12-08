@@ -275,3 +275,8 @@ returns the first match's scalar index within the half-open range, the last matc
 when from-end is true, or NIL. An empty needle matches at start or end respectively.
 `(eval form)` evaluates in the null lexical environment and the current process's
 dynamic environment, preserving the form's multiple values.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

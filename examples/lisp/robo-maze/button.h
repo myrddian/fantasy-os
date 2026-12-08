@@ -24,3 +24,6 @@ void rm_button_tick(void);
 bool rm_button_hit(const RmButton *button, int col, int row);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

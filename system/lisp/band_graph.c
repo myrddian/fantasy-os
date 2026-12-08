@@ -117,3 +117,6 @@ bool band_read_value(BandLoad *load, ModuleReader *in, bool binding, LispValue *
     }
     return false;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -9,3 +9,6 @@ enum { RM_ROBOT_GLYPH = 512, RM_ROBOT_QUARTER = 8, RM_ROBOT_REVOLUTION = 32 };
 bool rm_robot_pose(int angle, int offset_y);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -207,3 +207,6 @@ fs_read_result :: proc(call: Reply, offset: u32, result: machine.Workspace_Reply
 		eof: bool,
 	}{content, offset, next, result.size, result.version, next >= result.size})
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -88,3 +88,6 @@ bool cons32_decode(uint64_t word, Microinstruction *out);
 bool cons32_condition(enum cond condition, uint32_t flags);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

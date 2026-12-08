@@ -182,3 +182,6 @@ uint32_t stamp_current(void);
 int32_t fs_room(uint32_t parent, bool adds_entry, uint32_t clusters);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -239,3 +239,6 @@ uint32_t const_eval_codegen(Node *n, int *ok);
 int const_eval_reloc(Node *n, Obj **sym, long *offset);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

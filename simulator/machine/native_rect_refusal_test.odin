@@ -80,3 +80,6 @@ rect_flagged_refusal_returns_the_units_outstanding :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

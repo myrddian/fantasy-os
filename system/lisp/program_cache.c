@@ -121,3 +121,6 @@ void lisp_program_cache_save(LispProgramCache *cache, uint32_t source_version,
     }
     free(file.bytes);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

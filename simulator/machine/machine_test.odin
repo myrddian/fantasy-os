@@ -249,3 +249,6 @@ guest_enable_write_lowers_level_next_edge :: proc(t: ^testing.T) {
 	_, _ = run_clocks(&system, 1)
 	testing.expect_value(t, irq(&system), 0) // Edge E + 1 sees ENABLE clear.
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

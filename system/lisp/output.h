@@ -19,3 +19,6 @@ uint32_t lisp_render_preview(LispWorld *, LispValue, bool readable, char *, uint
 LispValue lisp_console_op(LispWorld *, const char *, LispValue);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

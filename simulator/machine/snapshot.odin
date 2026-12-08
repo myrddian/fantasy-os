@@ -157,3 +157,6 @@ snapshot_layout :: proc(data: []byte) -> (Snapshot_Layout, bool) {
 		legacy_cpu = version == SNAPSHOT_OLDEST,
 	}, true
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

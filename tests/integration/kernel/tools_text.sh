@@ -199,3 +199,6 @@ jq -e -s --argjson n 32 '
     fail "step 32: $(jq -s -c "map(select(.id == 1032))[0].result.structuredContent.lines" "$out")"
 
 echo "tools_text: all tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

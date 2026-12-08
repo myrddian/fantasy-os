@@ -8,3 +8,8 @@ Bus memory v7 extends [v6](memory-v6.md) with two ranges inside the existing gra
 | `F02B0000–F02B7FFF` | Glyph RAM, 32,768 bytes | 1 | 3 |
 
 Both ranges support all four byte lanes and take no lock, so no access to them is refused. The rest of the former free range stays unassigned and returns ERROR with the window's usual timing: `F02AC000–F02AFFFF` and `F02B8000–F02FFFFF`. Every other range of the [v4 graphics window](memory-v4.md) keeps its contents and rules.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

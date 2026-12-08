@@ -279,3 +279,6 @@ vblank_stops_at_terminal_edge :: proc(t: ^testing.T) {
 	testing.expect_value(t, stopped.clocks, 0)
 	testing.expect_value(t, stopped.state.clocks, fault.state.clocks)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

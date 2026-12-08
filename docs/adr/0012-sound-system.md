@@ -56,3 +56,8 @@ Phase 5c owns ABI v7, snapshot v5 and native ISA v3 ([0011](0011-phase5c-kernel.
 - The v1 voice programs (`examples/devices.s32`, `examples/display.s32`) and their tests move to the new device. v5 and older snapshots cannot be restored.
 - The FPGA core time-multiplexes 16 sources over about 362 clocks per frame, using integer multiply-accumulate and one small filter pipeline. It needs a sample RAM port with a bounded latency of at most 8 reads per frame.
 - A later general DMA engine would need its own ADR. This decision neither requires one nor rules one out.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

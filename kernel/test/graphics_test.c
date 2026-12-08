@@ -126,3 +126,6 @@ bool test_graphics_trap(void)
     return id > 0 && TaskWait(id) == -1 && console_restored() &&
            kernel_crash_record[0] == sequence + 1 && kernel_crash_record[6] == 12;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

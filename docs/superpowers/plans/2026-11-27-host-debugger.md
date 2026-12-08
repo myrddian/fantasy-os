@@ -227,3 +227,8 @@
 - [x] **Step 3: Implement.**
 - [x] **Step 4: Run** `make test` and `make test-desktop`. Expected: PASS. Also run `build/cons32-desktop --debug --disk build/system.img build/kernel.c32n` by hand and note what you saw in the report.
 - [x] **Step 5: Commit** `desktop: the debug window`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

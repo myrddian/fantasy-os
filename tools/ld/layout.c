@@ -106,3 +106,6 @@ void layout_build(Link *l)
         l->bss_size += (o->len[SEC_BSS] + 3u) & ~3u;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

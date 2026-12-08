@@ -128,3 +128,6 @@ Type *type_composite(Arena *a, Type *x, Type *y);
 void type_describe(const Type *t, char *out, int cap);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

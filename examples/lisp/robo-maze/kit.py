@@ -152,3 +152,6 @@ def write_mod(path, title, patterns, orders, bpm=132):
     mod.extend(b"".join(p.data for p in patterns))
     mod.extend(b"".join(samples))
     Path(path).write_bytes(mod)
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

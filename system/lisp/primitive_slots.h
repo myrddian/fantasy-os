@@ -34,3 +34,6 @@ bool lisp_sequence_length(LispWorld *, LispValue, uint32_t *);
 bool lisp_fixnum_relation(enum FastPrimitive, int32_t, int32_t);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

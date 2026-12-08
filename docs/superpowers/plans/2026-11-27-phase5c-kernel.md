@@ -389,3 +389,8 @@
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `make test` and `make test-desktop`. Expected: PASS.
 - [ ] **Step 5: Commit** `mcp: crash_report, task_list and symbol_lookup`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

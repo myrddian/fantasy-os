@@ -280,3 +280,6 @@ uint32_t cons32_machine_run_watched(void *state, uint8_t *ram, const uint8_t *ro
     results[CONS32_WATCH_HIT] = watch.hit;
     return run.event;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

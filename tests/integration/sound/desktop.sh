@@ -11,3 +11,6 @@ SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$1" --once --vblanks 400 \
 "$2" "$scratch/out.img" get /SOUND.OK "$scratch/result"
 printf 'OK\n' >"$scratch/expected"
 cmp "$scratch/result" "$scratch/expected"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -8,3 +8,6 @@ volatile U32 value = 0x1234;
 "PATCHME value %08x at %08x\n", value, &value;
 GetChar;
 "PATCHME value %08x\n", value;
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

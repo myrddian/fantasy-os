@@ -24,3 +24,8 @@ The register block uses zero-based word indices. Unused words are reserved.
 | 64–87 | Frequency, volume and phase for each of eight voices |
 
 Snapshot bytes cover guest-visible device state, asynchronous transfer progress and samples still in the device ring. Platform resources such as open windows, controller handles, SDL's queued playback and host event queues are external. Replay is deterministic given identical host events at the same virtual edges.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

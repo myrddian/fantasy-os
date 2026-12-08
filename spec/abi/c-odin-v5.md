@@ -57,3 +57,8 @@ A microcode TRAP still retires no instruction, updates no micro-PC and issues no
 The native ISA stays above this boundary, but the registers are now hardware. The native program counter, data and return stack pointers live in `NPC`, `DSP` and `RSP`, and hosts read them from the signals, not from A0–A2. The heap cursor remains in A3. The loader still copies validated code to guest RAM and installs the native microprogram as ordinary control words. Odin exposes the signals as `state.native` and reads scratchpad ranges through `cons32_cpu_read_scratch`.
 
 The caller serializes operations on a machine, and each Odin machine owns its CPU buffer, RAM and ROM.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

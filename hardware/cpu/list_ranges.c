@@ -121,3 +121,6 @@ bool list_copy_valid(const ListConfig *config, const uint32_t *desc)
            (graphics_range(config, desc[1], bytes) ||
             (desc[3] == 0 && list_range(LIST_STAGE_BASE, 4 * LIST_STAGE_WORDS, desc[1], bytes)));
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

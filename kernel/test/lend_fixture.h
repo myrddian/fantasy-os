@@ -47,3 +47,6 @@ void hold_fx_scribble(void);
 bool hold_fx_marks_hold(void);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

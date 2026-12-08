@@ -119,3 +119,6 @@ void *memset(void *dst, int value, size_t length)
     }
     return dst;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

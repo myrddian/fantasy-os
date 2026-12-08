@@ -221,3 +221,6 @@ valid_worker :: proc(mode: string, jobs, misses, hash: u32) -> bool {
 	}
 	return hash == expected
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

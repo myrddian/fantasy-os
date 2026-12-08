@@ -83,3 +83,8 @@ wrote them.
 ## Notes
 
 Checked once against a real v14 file. A worktree at 80dc2da, the last glyph-plane commit before Blitter v2, built `cons32-monitor`, `demo-copper-blitter.c32n` and `system.img`. Its monitor ran the demo for 300 vertical blanks and saved a v14 file of 57,243,916 bytes. The v15 monitor ran `cons32-monitor --restore v14.c32s --vblanks 3 --save v15.c32s --frame f.ppm`: it restored the file, ran on to blank 303 with the demo still publishing scenes, and wrote a v15 file of 57,244,428 bytes. That file holds video words 41–59 all zero and the reset region table, region 0's size word `03000400` in both copies and every other region word zero. This is a one-off check, not a test.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

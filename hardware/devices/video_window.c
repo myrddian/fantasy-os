@@ -98,3 +98,6 @@ uint64_t cons32_video_bus(uint8_t *state, uint32_t command, uint32_t address, ui
     return cons32_video_bus_profile(state, command, address, data, lanes, waited,
                                     CONS32_BUS_PROFILE_LEGACY);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

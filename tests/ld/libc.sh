@@ -157,3 +157,6 @@ run_libc_tests() {
     check_libc_failures
     check_library_mode
 }
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

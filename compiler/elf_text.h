@@ -31,3 +31,6 @@ int elf_text_operand(const ElfText *text, uint32_t offset, Op *op);
 int elf_text_transfer(Op op);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

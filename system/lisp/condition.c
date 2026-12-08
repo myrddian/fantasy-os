@@ -219,3 +219,6 @@ LispValue lisp_condition_op(LispWorld *world, const char *name, LispValue args)
     }
     return strcmp(name, "CONDITION-REPORT") == 0 ? record[CONDITION_REPORT] : record[CONDITION_FIELDS];
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

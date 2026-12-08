@@ -8,3 +8,6 @@ bool lisp_demo_load(LispWorld *, const char *module);
 bool lisp_demo_call(LispWorld *, const char *form);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

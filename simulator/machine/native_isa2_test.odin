@@ -262,3 +262,6 @@ compare_signed :: proc(t: ^testing.T) {
 	op(&underflow, .LT)
 	expect_native_fault(t, &underflow, .Micro_Trap, 1)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

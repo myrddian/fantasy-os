@@ -101,3 +101,6 @@ void symtab_build(Link *l)
         put_imports(l, &l->objs[l->order[i]]);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

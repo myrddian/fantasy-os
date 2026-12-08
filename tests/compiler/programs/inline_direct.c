@@ -34,3 +34,6 @@ int main(void)
     int b = selected(5, next());
     return a == 1 && b == 13 && address(6, 3) == 15 && state == 2 && counter == 3 ? 0x600D : 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

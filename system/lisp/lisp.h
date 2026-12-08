@@ -190,3 +190,6 @@ LispValue lisp_values_op(LispWorld *, const char *, LispValue);
 LispValue lisp_two_values(LispWorld *, LispValue, LispValue);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

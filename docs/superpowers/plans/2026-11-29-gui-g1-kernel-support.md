@@ -362,3 +362,8 @@ The hardware this plan builds on is in [ADR 0029](../../adr/0029-fast-block-oper
   - **Add the block-RAM tally** to `docs/fpga-and-verification.md` (Amendment 1 §A8). List each block RAM in KiB against about 696 KiB on the reference board: the text plane, the font, the palettes, the Copper banks, the glyph map, glyph RAM and the region table.
 - [ ] **Step 3: Run** `LC_ALL=C make test`, then once `LC_ALL=C make -k test-all`. Expect PASS, apart from the known test-core jq failure.
 - [ ] **Step 4: Commit** `kernel: console scrolling on the block path; FPGA block-RAM tally`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

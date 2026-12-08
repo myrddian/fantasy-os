@@ -7,3 +7,8 @@ advance over quiet parked spans. See the [wait contract](../microarchitecture/in
 and [snapshot v13](../snapshots/format-v13.md).
 
 See [ABI v17](c-odin-v17.md) for the glyph plane and Blitter signalling.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -5,3 +5,6 @@ int main(int argc, char **argv)
 {
     return 40 + argc + (argv == 0 || argv[argc] == 0) * 2;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

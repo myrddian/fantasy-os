@@ -173,3 +173,6 @@ workspace_log_reply :: proc(system: ^Machine, address: u32) -> (Workspace_Log, b
 	flags, _ := peek_ram_word(system, start + 16)
 	return {string(path[:end]), i32(result), version, length, flags != 0}, true
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

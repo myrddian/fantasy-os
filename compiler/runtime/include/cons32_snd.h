@@ -233,3 +233,6 @@ Cons32DeviceStatus snd_clip_tone_noise(const SndVoiceSpec *voice, uint32_t switc
                                       uint32_t duration_edges, SndSynthClip *out);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

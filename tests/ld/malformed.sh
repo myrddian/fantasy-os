@@ -103,3 +103,6 @@ run_malformed_tests() {
     expect_exact "bss overflow" "ld: $big_count: the merged .bss does not fit in 32 bits" \
         -o "$out" "$big_pair" "$big_count"
 }
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

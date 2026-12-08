@@ -206,3 +206,6 @@ if __name__ == '__main__':
     mode.add_argument('--harbour-lights', action='store_true', help='produce the Harbour Lights cue')
     args = parser.parse_args()
     main(args.output, args.listening, args.harbour_lights)
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

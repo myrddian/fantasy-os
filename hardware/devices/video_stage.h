@@ -14,3 +14,6 @@ VideoListOwner video_stage_latch(uint8_t *state, uint32_t frame);
 bool video_stage_valid(const uint8_t *state);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

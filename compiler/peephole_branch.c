@@ -129,3 +129,6 @@ int peep_branch(Insn *t, int *n, int free)
 {
     return branch_jumps(t, n, free) || branch_compares(t, n, free) || branch_order(t, n, free);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

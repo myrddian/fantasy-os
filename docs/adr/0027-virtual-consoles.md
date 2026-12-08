@@ -90,3 +90,8 @@ None of these is a defect of this decision's first version, but each is a gap th
 | --- | --- |
 | A GUI-only console path beside today's screen console | Two code paths, which the owner ruled out |
 | Consoles in a user-space server | Every console call becomes a message. Slower, and the kernel already serializes the console |
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

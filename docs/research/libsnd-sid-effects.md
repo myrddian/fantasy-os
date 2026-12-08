@@ -84,3 +84,8 @@ window therefore shows 66 scenes versus 78. The full sequence of scene counts
 over the first 120 vblanks after each build's first scene matches exactly,
 ending at 105 scenes in both. The per-commit test passed. [Duel trace tool](../../tools/seqbench/duel.odin) ·
 [Merged baseline trace](sequencer-bench-duel.tsv)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

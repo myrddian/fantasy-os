@@ -89,3 +89,6 @@ int ssa_dominates(const SsaFunc *f, int a, int b)
     }
     return 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

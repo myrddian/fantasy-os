@@ -173,3 +173,6 @@ if __name__ == '__main__':
     for config in configs:
         if not requested or config[0] in requested:
             image(*config)
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

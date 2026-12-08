@@ -62,3 +62,6 @@ halt_clocks :: proc(system: ^machine.Machine, directory, name: string) -> (clock
 	}
 	return
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

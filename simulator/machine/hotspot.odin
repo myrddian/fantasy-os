@@ -114,3 +114,6 @@ hotspot_advance :: proc(machine: ^Machine, edges: u32) {
 	}
 	hotspot_schedule(p)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

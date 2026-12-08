@@ -23,3 +23,6 @@ void sound_wait_end(Task *task);
 #endif
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

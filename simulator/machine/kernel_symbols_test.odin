@@ -113,3 +113,6 @@ crash_addresses_resolve :: proc(t: ^testing.T) {
 	check(t, &system, true, {{0x00402008, {}, false}})
 	check(t, &system, false, {{0x00402008, {"PATCHME", 8, .Program, 0, 0x00402000, 5}, true}})
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

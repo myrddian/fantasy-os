@@ -74,3 +74,6 @@ main :: proc() {
 	}
 	fmt.printfln("%d cases passed, including mid-instruction snapshot replay", len(cases))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

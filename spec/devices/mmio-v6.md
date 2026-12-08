@@ -16,3 +16,8 @@ Devices are versioned by the peripherals spec, not the ISA, so native v1 to v3 i
 - The device payload keeps the size in general register word 24 ([snapshot v9](../snapshots/format-v9.md#device-payload-v6)).
 
 Superseded by [peripherals v7](mmio-v7.md), which adds the native v5.1 refusal codes.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

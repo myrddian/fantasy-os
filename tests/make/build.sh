@@ -188,3 +188,6 @@ cp sub/in sub/out
 EOF
 verify 0
 check '[ -f "$work/sub/out" ]' "sub/out was not made"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -279,3 +279,6 @@ uint32_t video_valid(const uint8_t *state)
              : remaining == 0;
     return countdown_valid && extension_valid(state, busy) && video_blit_queue_valid(state);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

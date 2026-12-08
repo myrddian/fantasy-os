@@ -16,3 +16,6 @@ void wav_load_release(void);
 int32_t wav_load_join(int32_t worker);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

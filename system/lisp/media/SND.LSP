@@ -143,3 +143,6 @@
 
 (defun snd-cancel-sample-clip (clip)
   (device-call :snd-sample-clip-cancel clip))
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

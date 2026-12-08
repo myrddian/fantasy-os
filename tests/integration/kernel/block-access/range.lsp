@@ -111,3 +111,6 @@
         (setq cases (1+ cases))
         (unless (fill-case fill n d)
           (setq failures (cons (list n d) failures)))))))
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

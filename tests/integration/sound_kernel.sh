@@ -177,3 +177,6 @@ exec 3>&- 4<&-
 wait "$server"
 server=
 echo "sound kernel: MOD playback, synth, rejection, task cleanup and streaming passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

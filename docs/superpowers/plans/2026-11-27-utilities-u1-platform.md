@@ -171,3 +171,8 @@
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `make test` and `make test-desktop`. Expect PASS.
 - [ ] **Step 5: Commit** `kernel: events, console control, memory queries and session boot`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

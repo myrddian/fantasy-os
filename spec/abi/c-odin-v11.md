@@ -32,3 +32,8 @@ The v1 to v3 images and their selection are those of [v7](c-odin-v7.md#native-im
 - `NATIVE_IMAGE_CAPACITY` is the largest image any machine can load, a v4 image for 256 MiB. A host reads one byte more, so that it reads every loadable file whole.
 
 Superseded by [ABI v12](c-odin-v12.md), which adds the native v5.1 bus profile.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

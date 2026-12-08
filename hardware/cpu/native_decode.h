@@ -25,3 +25,6 @@ bool native_operand_opcode(uint32_t opcode);
 uint32_t native_dispatch_index(const NativeInstruction *instruction);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

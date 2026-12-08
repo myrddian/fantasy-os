@@ -65,3 +65,6 @@ packed_header_is_exclusive :: proc(t: ^testing.T) {
 	_, version = unpack(valid[:])
 	testing.expect_value(t, version, 0)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

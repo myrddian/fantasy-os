@@ -51,3 +51,6 @@ struct record ret_record(void)
 {
     return shared_record;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

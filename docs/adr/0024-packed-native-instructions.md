@@ -104,3 +104,8 @@ Fibonacci, 32.3% for sound and 26.7% for the warmed Lisp evaluator. A separate o
 exchange experiment saved a further 5.01% on packed mix. The adopted stock control store
 uses the three-edge exchange. The [delivery graph](../superpowers/plans/2026-11-28-native-density-delivery.md)
 records the exact measurements and review evidence.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

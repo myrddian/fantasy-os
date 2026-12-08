@@ -27,3 +27,6 @@ int ssa_sccp_settled(const Sccp *s, int b, const SsaOp *jz);
 int ssa_sccp_rewrite(Sccp *s);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

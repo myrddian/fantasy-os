@@ -40,3 +40,6 @@ int codegen(Program *p, Image *out, int object, int no_start, int keep_frames, i
             int value_reuse, int ssa);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

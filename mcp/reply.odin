@@ -95,3 +95,6 @@ send :: proc(call: Reply, response: any) -> bool {
 write_frame :: proc(call: Reply, frame: []byte) -> bool {
 	return len(frame) + 1 <= MAX_RESPONSE_BYTES && call.sink.write(call.sink.data, frame)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

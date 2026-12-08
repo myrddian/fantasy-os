@@ -69,3 +69,6 @@ native_tos :: proc(machine: ^Machine) -> (u32, bool) {
 	}
 	return 0, false
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -11,3 +11,6 @@ const char *rm_editor_text(void);
 void rm_editor_hide(void);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

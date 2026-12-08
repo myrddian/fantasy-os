@@ -104,3 +104,6 @@ void lx_emit(Lexer *lx, TokenKind kind, int line, int col)
     lx->tail = t;
     update_include_state(lx, t);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

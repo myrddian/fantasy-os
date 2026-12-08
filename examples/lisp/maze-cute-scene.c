@@ -112,3 +112,6 @@ bool maze_cute_setup(LispWorld *world, LispValue assets, uint32_t generation, ui
            gfx_scene_compose(&window) == CONS32_DEVICE_OK &&
            hud(generation, solved);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

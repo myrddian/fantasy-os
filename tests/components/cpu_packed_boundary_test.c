@@ -93,3 +93,6 @@ void test_packed_boundaries(void)
     effects_survive_failed_admission(OP_CUSTOM, false);
     operand_latch_is_one_shot();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

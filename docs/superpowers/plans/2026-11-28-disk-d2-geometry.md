@@ -67,3 +67,8 @@
 - [ ] **Step 3: Implement.** Then grep for the constants in Review Focus 3 and remove each one that remains.
 - [ ] **Step 4: Run** the covering tests listed in the Global Constraints. Expect PASS.
 - [ ] **Step 5: Commit** `disk: geometry from the boot block; the SECTORS register`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

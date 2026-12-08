@@ -292,3 +292,6 @@ void vcon_goto(VConsole *c, int32_t x, int32_t y)
     c->cursor_y = y;
     vcon_aim(c);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

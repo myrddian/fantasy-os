@@ -71,3 +71,6 @@
 
 (defun macro-shadow ()
   (flet ((and (x y) (+ x y))) (and 20 22)))
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

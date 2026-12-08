@@ -15,3 +15,6 @@
     ("kill-region" em-cut) ("copy-region" em-copy) ("yank" em-yank)
     ("search-forward" em-search) ("search-backward" em-search-backward) ("eval-expression" em-expression)
     ("help" em-help) ("exit-emacs" em-quit))))
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

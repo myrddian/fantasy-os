@@ -32,3 +32,6 @@ Value pp_value(uint32_t v, int is_unsigned);
 Value pp_apply(Expr *e, const Token *op, Value a, Value b);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -136,3 +136,6 @@ LispValue lisp_native_make_closure(LispWorld *world, LispFrame *frame, uint32_t 
     lisp_root_restore(world, mark);
     return world->error == NULL ? value : LISP_NIL;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

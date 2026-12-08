@@ -96,3 +96,6 @@ quit 24
 dump 25 U.TXT "$scratch/u.txt"
 
 echo "tools_vi_undo: all tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

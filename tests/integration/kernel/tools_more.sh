@@ -146,3 +146,6 @@ page 26 "/D/SHORT.TXT  3/3 (END)" one two three
 quit 27 # Ctrl-C quits like q
 
 echo "tools_more: all tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

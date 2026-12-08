@@ -66,3 +66,6 @@ def measure(build):
 
 for name, build in [('baseline', baseline), ('packaged', selected)]:
     print(json.dumps({'path': name, **measure(build)}, sort_keys=True), flush=True)
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

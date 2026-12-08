@@ -118,3 +118,6 @@ uint32_t cons32_audio_read(uint8_t *state, int16_t *frames, uint32_t capacity);
 uint32_t cons32_sound_peek(const uint8_t *state, uint32_t offset, uint32_t *value);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

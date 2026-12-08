@@ -281,3 +281,6 @@ bus_request :: proc(machine: ^Machine) -> Bus_Request {
 	)
 	return request
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

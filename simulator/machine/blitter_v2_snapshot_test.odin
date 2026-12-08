@@ -185,3 +185,6 @@ v14_snapshot_refuses_an_active_logic_mode :: proc(t: ^testing.T) {
 	testing.expect_value(t, command & 7, u32(2))
 	testing.expect(t, restore_snapshot(&fork, replace))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

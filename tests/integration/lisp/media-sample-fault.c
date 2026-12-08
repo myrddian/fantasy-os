@@ -43,3 +43,6 @@ int main(void)
     int32_t worker = TaskSpawnFn(stop_fixture, "SNDSTOP", TASK_INTERACTIVE, 0);
     return worker < 0 ? 1 : TaskWait(worker);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

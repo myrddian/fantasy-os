@@ -98,3 +98,6 @@ int32_t GraphicsResume(int32_t task)
     DeviceFaultStrict((uint32_t)strict);
     return result;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

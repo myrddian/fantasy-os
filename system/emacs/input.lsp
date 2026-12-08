@@ -88,3 +88,6 @@
         (setq *em-message* (format nil "~S" (eval (read form))))))))
 
 (em-install-input)
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

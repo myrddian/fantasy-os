@@ -168,3 +168,6 @@ SsaHome ssa_cost_choose(const SsaFunc *f, int value, int reach, int depth, int d
     return charge >= saving ? spill_home(op) : SSA_HOME_SLOT;
 }
 
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

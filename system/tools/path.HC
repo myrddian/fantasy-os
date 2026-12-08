@@ -153,3 +153,6 @@ static Bool ToolSamePath(const U8 *a, const U8 *b, Bool *exact)
 }
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

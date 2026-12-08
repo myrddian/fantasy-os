@@ -241,3 +241,6 @@ void test_sound_channels(uint8_t *state)
     channel_validation(state);
     sample_ram_write_precedes_frame(state);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

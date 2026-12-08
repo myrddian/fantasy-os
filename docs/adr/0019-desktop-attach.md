@@ -45,3 +45,8 @@ bounded attach wait expires. Other tools retain the short attach timeout.
 bridge, tests a shared breakpoint and native step, and checks the SDL framebuffer for shell
 output typed through MCP. It also reconnects the same bridge across a desktop restart.
 The test is included in `make test-desktop` on macOS and Linux.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -20,3 +20,6 @@ typedef struct {
 SkatePose skater_pose(enum SkateView view, int frame);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

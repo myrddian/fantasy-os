@@ -37,3 +37,6 @@ od -An -v -j 44 -tx1 "$scratch/monitor.wav" | awk '
     END { exit !(left_active > 4000 && right_active > 4000 && different > 4000) }
 '
 echo 'Warm Lisp published identical monitor and SDL frames and emitted stereo PCM'
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

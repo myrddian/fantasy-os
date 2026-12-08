@@ -224,3 +224,6 @@ sanitized :: proc(name: string, allocator := context.allocator) -> string {
 	}
 	return string(bytes)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

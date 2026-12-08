@@ -26,3 +26,6 @@ void demo_load_emblem(volatile uint32_t *tiles, volatile uint32_t *palette);
 void demo_sprite_matrix(uint32_t frame, int32_t matrix[4]);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

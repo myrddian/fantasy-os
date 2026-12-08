@@ -89,3 +89,8 @@ Scratch, raster, palette and inactive Copper memory can contain arbitrary byte p
 Validation precedes installation of restored machine state.
 
 Superseded by [format v9](format-v9.md), which records the RAM size; restore still accepts v8 at 16 MiB.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

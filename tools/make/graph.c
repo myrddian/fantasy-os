@@ -117,3 +117,6 @@ void graph_make(Make *m, const char *name)
         say_up_to_date(m->targets[index].name);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -50,3 +50,6 @@ expect_lines 2 '/> run /BIN/TST/PIXELS' '/>' \
     'PIXELS orphan free 0 grid 2 apart 1 drawing 1 back 1' \
     'exit 0'
 echo "pixels: pixel consoles, damage and PaletteSet passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

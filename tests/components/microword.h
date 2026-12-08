@@ -15,3 +15,6 @@ static inline uint64_t mw(Microinstruction i)
 }
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

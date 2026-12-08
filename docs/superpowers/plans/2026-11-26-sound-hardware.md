@@ -240,3 +240,8 @@
 
 - [ ] **Step 1:** Update the docs. Run `make test` and `make test-desktop`, expecting both to PASS with no warnings. Commit `docs: sound system status`.
 - [ ] **Step 2:** Ask the owner before any push, merge or rebase onto `phase5c-platform`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -97,3 +97,6 @@ int gen_inline_static_call(Gen *g, Node *call, const Obj *callee)
     gen_expr(g, value);
     return 1;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

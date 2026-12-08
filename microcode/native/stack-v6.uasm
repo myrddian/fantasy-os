@@ -34,3 +34,6 @@ op_waitirq:
 .dispatch 0x45 op_waitirq
 
 .include "lisp.uasm"
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

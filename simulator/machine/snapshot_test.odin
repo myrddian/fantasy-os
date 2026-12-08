@@ -196,3 +196,6 @@ legacy_snapshot_fixture :: proc(snapshot: []byte, version: u8, device_bytes: int
 	legacy[4] = version
 	return legacy
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

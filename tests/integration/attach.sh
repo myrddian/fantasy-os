@@ -215,3 +215,6 @@ exec 3>&-
 wait "$bridge_pid" || fail "the MCP bridge did not exit cleanly"
 bridge_pid=
 printf '%s\n' 'attach: SDL console, shared breakpoints, pause/step, reconnect at 32 MiB with symbols passed'
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

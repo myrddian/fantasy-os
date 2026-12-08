@@ -128,3 +128,6 @@ Cons32DeviceStatus snd_music_stop(uint32_t channel)
     snd_clear_pins(channel);
     return CONS32_DEVICE_OK;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -53,3 +53,6 @@ jq -rs 'map(select(.id == 1001))[0].result.structuredContent.lines[] |
     select(startswith("Tile upload overlapped") or startswith("Palette and scene position"))' "$out"
 echo 'libgfx prepared: immutable inputs, overlap, chosen-blank publication, completion and cancellation passed'
 echo 'libgfx prepared lease: active jobs block lease; staged, terminal and raw jobs permit it'
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

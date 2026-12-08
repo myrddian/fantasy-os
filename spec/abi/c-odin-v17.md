@@ -30,3 +30,8 @@ Snapshots move to [format v14](../snapshots/format-v14.md).
 The sizes above are those of ABI v17 as released. During the Blitter v2 work the device array grew
 by the 512-byte region table, to 40,291,712 bytes, before the version moved. That size belongs to
 [ABI v18](c-odin-v18.md), which defines it, and no ABI v17 build uses it.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

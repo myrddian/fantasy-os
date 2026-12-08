@@ -13,3 +13,6 @@ extern const ManualPage rm_manual_pages[];
 extern const int rm_manual_count;
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -111,3 +111,6 @@ void test_clock_context(void)
     spill_stalls_sampling_until_retirement();
     suppressed_sample_and_index_checks();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

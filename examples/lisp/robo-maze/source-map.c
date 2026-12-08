@@ -63,3 +63,6 @@ void rm_eval_mapped(LispWorld *world, PilotMap *map, LispValue form)
     world->unhandled_condition = previous;
     active_map = outer;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

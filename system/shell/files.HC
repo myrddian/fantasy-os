@@ -98,3 +98,6 @@ static U0 CmdRm(I32 argc, U8 **argv)
         Fail("remove", argv[1], result);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

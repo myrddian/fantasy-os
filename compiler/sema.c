@@ -66,3 +66,6 @@ int sema_check(Program *p)
     }
     return diag_count();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

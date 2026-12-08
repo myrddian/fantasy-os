@@ -171,3 +171,6 @@ refused 8 $((total - 1)) short "total sectors"
 refused 20 $((ROOT_START - 1)) overlap "root start"
 
 echo "tools_fsck: all tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

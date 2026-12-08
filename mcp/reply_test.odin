@@ -34,3 +34,6 @@ attach_reply_matches_the_pending_request :: proc(t: ^testing.T) {
 		testing.expect(t, !response_matches(transmute([]byte)frame, number), frame)
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

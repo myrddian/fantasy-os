@@ -128,3 +128,6 @@ void test_ram_size_register(void)
     expect_ram_size_validation(state);
     free(state);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

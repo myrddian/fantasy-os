@@ -5,3 +5,6 @@
     ADD A0 ONE STOREB
     PASS_L A0 ZERO LOAD -> A2
     HALT
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

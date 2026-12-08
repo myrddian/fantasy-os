@@ -92,3 +92,6 @@ Cons32DeviceStatus gfx_glyph_load(uint32_t first, const uint8_t *bits, uint32_t 
     }
     return copy_in(CONS32_GLYPH_RAM + first * size, bits, bytes);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

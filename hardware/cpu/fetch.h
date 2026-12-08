@@ -58,3 +58,6 @@ void fetch_prefetch(Cpu *cpu);
 void fetch_cancel(Cpu *cpu);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

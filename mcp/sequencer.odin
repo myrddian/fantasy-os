@@ -18,3 +18,6 @@ sequencer_state :: proc(system: ^machine.Machine, call: Reply, arguments: json.O
 		channels:  []machine.Sequencer_Channel,
 	}{available, result})
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

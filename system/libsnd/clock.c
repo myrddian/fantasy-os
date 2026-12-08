@@ -117,3 +117,6 @@ Cons32DeviceStatus snd_wait(const SndEdge *deadline)
     return CONS32_DEVICE_OK;
 #endif
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

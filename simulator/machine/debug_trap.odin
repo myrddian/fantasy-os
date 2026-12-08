@@ -42,3 +42,6 @@ read_trap_frame :: proc(machine: ^Machine) -> (frame: Trap_Frame, ok: bool) {
 		words[7], words[8], words[9], words[10], words[11], words[12], cause,
 	}, true
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

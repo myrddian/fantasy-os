@@ -183,3 +183,6 @@ int peep_fold(Insn *t, int *n, int free)
 {
     return fold_literals(t, n, free) || fold_narrow(t, n, free);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

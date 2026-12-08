@@ -261,3 +261,6 @@ print_stream :: proc(system: ^machine.Machine, stats: ^Stream_Trace, policy, mod
 	             stats.lba_hash, stats.words_during_read, stats.words_during_copy,
 	             stats.grants_during_compute, stats.concurrent_retirements)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

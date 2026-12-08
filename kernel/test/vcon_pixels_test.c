@@ -291,3 +291,6 @@ bool test_vcon_pixels_maker_end(void)
     CHECK(end_drawer(drawer_id, ok));
     return pool_used() == used;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

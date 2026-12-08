@@ -185,3 +185,6 @@ void lisp_print_aesthetic(LispWorld *world, LispValue value)
     out.world = world;
     lisp_render(&out, value, false);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

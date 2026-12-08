@@ -267,3 +267,6 @@ void rm_title_art_close(void)
 {
     gfx_close();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

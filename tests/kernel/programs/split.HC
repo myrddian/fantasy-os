@@ -7,3 +7,6 @@ I32 Split(I32 a, I32 b)
 }
 
 "SPLIT %d\n", Split(1, 2);
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

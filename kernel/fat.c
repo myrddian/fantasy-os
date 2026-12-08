@@ -294,3 +294,6 @@ int32_t fat_release(uint32_t first)
     }
     return flush();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

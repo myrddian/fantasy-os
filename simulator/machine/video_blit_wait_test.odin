@@ -189,3 +189,6 @@ step_microinstruction_completes_a_blitter_wait :: proc(t: ^testing.T) {
 	testing.expect_value(t, signal_peek(state, 0x0cc), u32(0))
 	wait_expect_data(t, state, 0)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

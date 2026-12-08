@@ -68,3 +68,6 @@ int _start(void)
     object.symbol_count = 2;
     return check(&object, entries, symbols, COUNT, ELF_REL_TEXT);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -215,3 +215,6 @@ bool test_fat_errors(void)
     CHECK(DirMake("/A.TXT") == KERR_EXISTS && DirMake("/NOPE/D") == KERR_NOT_FOUND);
     return buffers_checked();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

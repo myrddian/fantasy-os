@@ -144,3 +144,8 @@ sh tests/benchmarks/sequencer-stream.sh build/seqstreambench > stream-results.ts
 The script builds one guest program and disk image, then runs the matrix against
 both kernels and verifies controller metadata parity. [Raw trace rows](sequencer-background-file.tsv) ·
 [Original sequencer qualification](sequencer-bench.md)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -42,3 +42,6 @@ done
 check_report sort 'verified peak=[0-9]+ candidate=j .+'
 check_report sort 'verified peak=[0-9]+ candidate-none nested-loop'
 echo "Loop stack compiler diagnostics and unchanged output checks passed."
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

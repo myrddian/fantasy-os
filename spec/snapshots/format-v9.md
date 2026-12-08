@@ -25,3 +25,8 @@ Device payload v6 is [payload v5](format-v8.md#device-payload-v5), the Copper, B
 - Restore rejects every other container version, v7 and older included as in v8, and every v8 rule above still applies.
 
 Superseded by [format v10](format-v10.md), which assigns the CPU block v4 fields.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

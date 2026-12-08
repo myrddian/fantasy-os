@@ -70,3 +70,6 @@ expanded d | limit_error expanded_4097 "make: MAKEFILE:4: line longer than 4096 
 # Words of one command: 128.
 { printf 'x:\ny:\n\ttrue'; repeat 127 ' w'; printf '\n'; } | limit_ok words_128
 { printf 'x:\ny:\n\ttrue'; repeat 128 ' w'; printf '\n'; } | limit_error words_129 "make: MAKEFILE:3: more than 128 words"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

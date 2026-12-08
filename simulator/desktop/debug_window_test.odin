@@ -17,3 +17,6 @@ scale_is_whole_device_pixels_per_point :: proc(t: ^testing.T) {
 	testing.expect_value(t, debug_scale(1600, 1000, 0, 0), 1) // a window of no size
 	testing.expect_value(t, debug_scale(1280, 800, 640, 400), 2) // the minimum window
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

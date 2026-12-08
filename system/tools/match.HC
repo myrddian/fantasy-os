@@ -30,3 +30,6 @@ static Bool MatchHolds(const U8 *line, U32 length, const U8 *pattern, U32 patter
 }
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

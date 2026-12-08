@@ -9,3 +9,6 @@ video_inspect :: proc(system: ^machine.Machine, call: Reply, arguments: json.Obj
 	}
 	return tool_result(call, machine.inspect_video(system))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

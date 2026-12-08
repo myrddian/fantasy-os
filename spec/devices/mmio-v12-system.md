@@ -353,3 +353,8 @@ old-console/new-console handoff and both debugger transports without advancing
 time. Document measured CPU savings for audio and disk, the chosen policy
 cutoffs and workload costs. Keep wall-clock measurements out of deterministic
 correctness tests.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

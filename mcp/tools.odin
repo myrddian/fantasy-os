@@ -275,3 +275,6 @@ scratch_read :: proc(system: ^machine.Machine, call: Reply, arguments: json.Obje
 	}
 	return tool_result(call, struct { words: []u32 }{words})
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

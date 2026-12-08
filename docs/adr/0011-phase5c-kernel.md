@@ -176,3 +176,8 @@ The MCP server's tool code splits by responsibility, so no file outgrows the cod
 | Letting traps halt the machine | One bad pointer or divide by zero kills every task, and the REPL and Lisp conditions become impossible |
 | Catchable traps in microcode only, with no vector 7 | Bad pointers, the most common HolyC bug, would still halt the machine |
 | A boot ROM now | Real-hardware boot is not needed to build the kernel. The reserved boot block keeps the path open |
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

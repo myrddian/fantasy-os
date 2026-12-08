@@ -84,3 +84,6 @@ Token *macro_paste(Pp *pp, Token *left, const Token *right)
     buf_free(&text);
     return left;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

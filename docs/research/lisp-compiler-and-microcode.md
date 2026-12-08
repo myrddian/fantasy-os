@@ -68,3 +68,8 @@ A successful check saved 97 guest clocks relative to the original helper. When r
 The combined image passed tests for negative and mutated loop indices, closures capturing the loop binding, restoration of a special binding, early return, assignment of multiple values, captured lexical writes, nonlocal exit and ordered side effects. In the running packaged editor, Esc : defined GREET, bound Ctrl-T once, and produced A followed by B after redefining GREET. Separate REPL tests exercised a redefined named callee, an older captured function object, and overriding the builtin +. The compiler-only experimental disk also passed the packaged EMACS editing, Lisp conditions and REPL loop integration suites. Full release and peer-scheduling verification of the experimental images remains open.
 
 The Texas Instruments MicroExplorer is a close historical comparison. Its Macintosh II had a 68020 host and a separate Lisp coprocessor. Symbolics’ Ivory designers describe a tagged Lisp processor with microcoded primitives such as CAR and CDR. Both precedents support measuring the operation the language actually executes. [MicroExplorer system description](https://ntrs.nasa.gov/api/citations/19900017209/downloads/19900017209.pdf#page=106) · [Ivory architecture paper](https://gwern.net/doc/cs/hardware/1987-baker.pdf)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

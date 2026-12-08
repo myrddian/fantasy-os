@@ -88,3 +88,6 @@ set_result :: proc(ui: ^Ui, text: string) {
 is_stopped :: proc(v: ^debugview.Debug_View, state: machine.State) -> bool {
 	return v.paused || state.phase == .Halted || state.phase == .Faulted
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

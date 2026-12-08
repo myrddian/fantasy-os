@@ -10,3 +10,6 @@ typedef __builtin_va_list va_list;
 #define va_copy(dst, src) __builtin_va_copy(dst, src)
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

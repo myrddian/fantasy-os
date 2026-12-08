@@ -221,3 +221,6 @@ enum video_blit_result video_blit_resolve(const uint8_t *state, VideoBlit *blit)
     }
     return VIDEO_BLIT_ACCEPTED;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

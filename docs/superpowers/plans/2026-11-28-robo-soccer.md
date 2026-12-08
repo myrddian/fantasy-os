@@ -55,3 +55,8 @@ losses, and goal difference per opponent, then demonstrate a replay on CONS-32.
 Add 2v2 after 1v1. Use the separate international Soccer rulebook for the
 2v2 match profile and evaluate passing and positioning within that profile.
 [Official 2026 RoboCupJunior Soccer Rules](https://robocup-junior.github.io/soccer-rules/master/rules.html)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

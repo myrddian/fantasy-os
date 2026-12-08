@@ -9,3 +9,6 @@ int main(void)
     array[3] = 7;
     return *p + (p == &array[3]) * 0x100 + ((unsigned)p >= 0x00100000u) * 0x1000;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

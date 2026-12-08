@@ -106,3 +106,6 @@ int32_t ConDamageTake(int32_t id, int32_t *rect)
     }
     return result;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

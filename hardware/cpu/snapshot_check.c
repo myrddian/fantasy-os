@@ -212,3 +212,6 @@ bool snapshot_consistent(const Cpu *cpu)
            stack_consistent(&cpu->stack) && queue_consistent(&cpu->fetch) &&
            admission_consistent(cpu) && bus_consistent(cpu);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

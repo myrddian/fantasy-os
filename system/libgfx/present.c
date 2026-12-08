@@ -140,3 +140,6 @@ Cons32DeviceStatus gfx_reveal(void)
     gfx_irq_restore(enabled);
     return status;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

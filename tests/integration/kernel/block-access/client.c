@@ -91,3 +91,6 @@ int main(void)
 {
     return blocks() || checked_access() || libc_ranges() ? 1 : 83;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

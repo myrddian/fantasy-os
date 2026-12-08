@@ -66,3 +66,6 @@ static inline Microinstruction add_nos_tos_pop(void)
 }
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -19,3 +19,6 @@ I32 Count(__shared I32 *p)
 
     return *p + *head + *mode + *same + ticks + *reg;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -193,3 +193,6 @@ void gen_helpers(Gen *g)
         gen_zero_helper(g, g->helpers[HELPER_ZERO4]);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

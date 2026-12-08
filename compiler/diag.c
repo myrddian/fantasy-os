@@ -137,3 +137,6 @@ int diag_count(void)
 {
     return error_count;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

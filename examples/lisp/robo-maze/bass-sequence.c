@@ -163,3 +163,6 @@ bool rm_bass_seq_tick(enum RmScore score, const SndModPosition *p)
     seq.available = queue_bar(score, p);
     return seq.available;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

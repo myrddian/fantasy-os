@@ -30,3 +30,8 @@ at a site whose block weight exceeds one. Automatic copies use at most 64 frame
 bytes per body. Forced calls also work with automatic selection off. The existing `--inline-static-leaves` mode
 remains available. Measure automatic selection independently on each compiler
 path before considering a default change.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -105,3 +105,6 @@ bool band_record(ModuleReader *in, uint32_t expect, BandRecord *out)
     out->data.offset = 0;
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

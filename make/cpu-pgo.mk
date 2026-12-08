@@ -54,3 +54,6 @@ build/pgo/cpu.profdata: build/pgo/train build/kernel.c32n build/pgo/DUEL.img bui
 	CONS32_EMULATOR_MIN_MHZ=0 CONS32_EMULATOR_DEBUG= CONS32_BUS_IDLE_RUNS= \
 	    LLVM_PROFILE_FILE=build/pgo/cpu.profraw $^
 	$(LLVM_PROFDATA) merge -o $@.tmp build/pgo/cpu.profraw && mv $@.tmp $@
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

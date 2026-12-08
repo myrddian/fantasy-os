@@ -162,3 +162,6 @@ write_hotspots :: proc(m: ^Machine, path: string) -> bool {
 	}
 	return err == nil
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

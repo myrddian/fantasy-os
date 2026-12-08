@@ -146,3 +146,6 @@ VideoListOwner devices_tick_lists(uint8_t *state, uint32_t packed, uint32_t draw
 {
     return tick_devices(state, true, packed, draw_pins);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

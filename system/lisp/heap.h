@@ -77,3 +77,6 @@ void lisp_gc_trace_start(LispWorld *, LispCollector *);
 bool lisp_gc_trace_step(LispWorld *, LispCollector *);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

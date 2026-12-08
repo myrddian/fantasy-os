@@ -93,3 +93,8 @@ sh tests/benchmarks/sequencer-present.sh
 cmp build/sequencer-present/matrix.tsv docs/research/sequencer-frame-publication.tsv
 cmp build/sequencer-present/deadline.tsv docs/research/sequencer-frame-deadline.tsv
 ```
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -9,3 +9,8 @@ The public contract is [cons32.h](../../hardware/include/cons32.h). V3 extends [
 - `cons32_cpu_save` and `cons32_cpu_restore` transfer 564 scalar words into or out of a separate caller-owned buffer. Restore validates before replacing state. Odin handles the byte-order conversion and the memory regions in the [snapshot format](../snapshots/format-v1.md).
 
 The caller serializes operations on a machine. Each Odin machine owns its own CPU buffer, RAM and ROM. See the [bus contract](../bus/memory-v1.md) for edge ordering.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

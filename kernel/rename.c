@@ -142,3 +142,6 @@ int32_t FileRename(const char *from, const char *to)
     result = path_parse(sched_current()->cwd, to, &destination);
     return fs_end(result == 0 ? rename_entry(&source, &destination) : result);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

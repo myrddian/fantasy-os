@@ -187,3 +187,6 @@ subtree_fits :: proc(disk: Disk, dir: Directory, names_left, bytes_left: int) ->
 	}
 	return true, ""
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

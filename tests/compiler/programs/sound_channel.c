@@ -18,3 +18,6 @@ int main(void)
     }
     return (*CONS32_CHANNEL_POSITION(0) << 8) | *CONS32_SOUND_STATUS;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

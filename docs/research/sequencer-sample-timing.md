@@ -70,3 +70,8 @@ cmp build/sequencer-sample/results.tsv docs/research/sequencer-sample-timing.tsv
 The script writes verified stereo WAVs under `build/sequencer-sample`.
 `sample-6-rom-warm.wav` demonstrates the automated volume changes against
 the unaffected backing tone. The register trace is the timing comparison.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

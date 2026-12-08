@@ -49,3 +49,6 @@ void context_write(ExecutionState *exec, uint32_t selector, uint32_t value)
         break;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

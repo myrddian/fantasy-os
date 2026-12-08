@@ -62,3 +62,6 @@ run_load_reuse_tests() {
         [ -f "$file" ] && run_load_reuse_file "$file"
     done
 }
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

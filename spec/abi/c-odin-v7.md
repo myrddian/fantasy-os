@@ -43,3 +43,8 @@ Microcode format v1 gains M source `FAULT_ADDRESS` (28), M source `IR_ADDRESS` (
 `CONS32_CPU_SNAPSHOT_WORDS` stays 5,552. CPU block v3 is [CPU block v2](../snapshots/format-v4.md#cpu-block-v2) with index 39 holding the fault-address latch and index 40 holding `FAULT_VECTOR`. Indices 41–63 stay reserved and zero. A machine snapshot is [format v5](../snapshots/format-v5.md), with header `43 33 32 53 05 00 00 00` and 25,667,496 bytes. Restore rejects v4 and older and validates every word before it replaces any state.
 
 The caller serializes operations on a machine, and each Odin machine owns its CPU buffer, RAM and ROM.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

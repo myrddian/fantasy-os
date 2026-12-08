@@ -51,3 +51,6 @@ void list_terminal(ListEngine *engine, uint32_t index, uint32_t state, uint32_t 
                    uint32_t address);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

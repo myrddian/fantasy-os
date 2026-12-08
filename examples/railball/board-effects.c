@@ -102,3 +102,6 @@ bool draw_board_impacts(const Match *match, int camera_x, int camera_y, int firs
     previous_count = count;
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

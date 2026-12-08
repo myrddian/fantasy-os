@@ -28,3 +28,6 @@ LispValue lisp_intrinsic_macro(LispWorld *world, LispValue name)
     }
     return LISP_NIL;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

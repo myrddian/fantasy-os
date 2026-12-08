@@ -190,3 +190,8 @@ The full libc is not included.
 | Cooperative multitasking only | No hardware change, but one runaway loop freezes the machine, and real hardware needs interrupts anyway |
 | Microcode "sequence breaks" polling a timer on every taken branch | Keeps the CPU untouched, but costs every program about 10% on tight loops |
 | Drawing text with the CPU into the framebuffer | Scrolling a full screen would cost about 2.4 M clocks per frame at v1 speed. A text plane costs nothing |
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

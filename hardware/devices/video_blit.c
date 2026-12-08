@@ -214,3 +214,6 @@ void video_blit_tick(uint8_t *state, bool list_enabled, uint32_t draw_pins)
         }
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

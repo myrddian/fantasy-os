@@ -248,3 +248,6 @@ int32_t dir_empty(uint32_t dir, bool *empty)
     *empty = result == 0;
     return result < 0 ? result : 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

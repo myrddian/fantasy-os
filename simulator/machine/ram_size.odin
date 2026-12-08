@@ -29,3 +29,6 @@ parse_ram_mib :: proc(arg: string) -> (ram_bytes: u32, ok: bool) {
 	}
 	return mib * cpu.RAM_UNIT_BYTES, true
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

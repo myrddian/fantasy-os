@@ -278,3 +278,6 @@ bool lisp_compiler_library(LispWorld *world, const char *source, const char *cac
     }
     return result == ARTIFACT_LOADED;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

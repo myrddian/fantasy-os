@@ -80,3 +80,6 @@ void snd_lane_claim(SndLane *lanes, uint32_t index, uint32_t role, uint32_t prio
     lanes[index].priority = priority;
     lanes[index].role = role;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

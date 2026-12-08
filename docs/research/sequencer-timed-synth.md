@@ -90,3 +90,8 @@ measurable dispatch cost. Whole-phrase delegation is a candidate for long,
 stable, single-voice effects. A packaged policy would also need the behavior
 for competing schedules, voice steals and cancellation covered by the current
 library. This experiment leaves the packaged policy and application API in place.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

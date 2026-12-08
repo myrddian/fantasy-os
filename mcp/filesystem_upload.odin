@@ -129,3 +129,6 @@ fs_upload_progress :: proc(
 	upload.active, upload.count = true, count
 	return tool_result(call, struct { uploadId, nextOffset: u32 }{upload.id, count})
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

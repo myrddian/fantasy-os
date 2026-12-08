@@ -5,3 +5,6 @@
 boom:
     DROP            ; 00000004, an empty stack traps
     RET             ; 00000006
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

@@ -20,3 +20,6 @@ void diag_note(const char *file, int line, int col, const char *fmt, ...);
 int diag_count(void);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

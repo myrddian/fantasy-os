@@ -98,3 +98,6 @@ void test_disk_sectors(uint8_t *state)
     assert(read_word(state, DISK + 516) == (CONS32_BUS_READY | 2));
     assert(read_word(state, DISK + 512) == (CONS32_BUS_READY | 7));
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -200,3 +200,8 @@ CALL __cc_entry; HALT
 It also defines the symbols that `start.c` supplies to the runtime: `abort` (halt with TOS `DEADBEEF`), `exit` (halt with the status as TOS) and `abs`, `TaskArgv` (`LIT 0; SWAP; STORE; LIT none; RET; none: 0`), which stores argc 0 and returns an argv whose one entry is NULL, so `argv[argc]` is NULL, and `__cc_libc_init` (`RET`), which every program object's entry calls, together with the layout names `__bss_start`, `__bss_end` and `__heap_start`. With no program object or with more than one, `elflink` fails with a message that lists the objects concerned. A global defined twice is an error. So is an undefined symbol that no object defines, and the message names it. `elflink` links one program, so `main` and `__cc_entry` are never shared beyond it.
 
 `elflink` checks each object against this spec: the header values, the nine sections by name and type, and that every table, name and relocated word lies inside the file. `make test-compiler` links every program in `tests/compiler/programs/` with the runtime object at `00100000` and requires the halt TOS, or trap, and the screen of its C32N build. A test program that defines no `main` and has no top-level statements compiles to a library object, and `elflink` must refuse it with the runtime.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

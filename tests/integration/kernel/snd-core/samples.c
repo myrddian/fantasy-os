@@ -176,3 +176,6 @@ bool check_samples(void)
     CHECK(snd_sample_free(future) == OK && check_one_shot());
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -193,3 +193,6 @@ void ssa_lower_settle_temps(const SsaFunc *f, char *temp, int *stack, int b, Ssa
         }
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

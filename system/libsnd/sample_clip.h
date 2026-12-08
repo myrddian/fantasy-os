@@ -32,3 +32,6 @@ Cons32DeviceStatus snd_sample_clip_wait_jobs(SndQueuedSampleClip *clip, const Sn
 #endif
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

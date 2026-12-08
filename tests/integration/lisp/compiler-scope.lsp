@@ -24,3 +24,6 @@
     (eval '(defun cc-front (x) (list (cc-barrier :front) (cc-op x))))
     (%join peer)
     (list (cc-peer 2) (cc-front 2))))
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

@@ -151,3 +151,6 @@ void skate_to(Runner *runner, int x, int y, int speed)
     skate(runner, steer_to(x - runner->x, runner->vx, speed),
           steer_to(y - runner->y, runner->vy, speed), speed);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

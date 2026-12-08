@@ -117,3 +117,6 @@ print_marks :: proc(kind: string, marks: map[u32]Mark) {
 	fmt.printfln("  %-6s slots: %d used of %d words, peak %d (slot at %08X), median %d", kind, len(peaks),
 	             SLOT_WORDS, (deepest.base - deepest.low) / 4, deepest.limit, peaks[len(peaks) / 2])
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

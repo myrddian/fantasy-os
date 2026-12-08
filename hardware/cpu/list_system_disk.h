@@ -11,3 +11,6 @@ uint64_t list_disk_read_word(const ListEngine *engine, uint8_t *devices, const L
 bool list_disk_state_valid(const ListEngine *engine, const uint8_t *devices, uint32_t ram_bytes);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

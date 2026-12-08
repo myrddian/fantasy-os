@@ -163,3 +163,8 @@
 - [ ] **Step 3: Run** `make test-selfhost`. Expected: PASS. Record the clock count and wall time.
 - [ ] **Step 4: Run** `make test`. Expected: PASS.
 - [ ] **Step 5: Commit** `selfhost: CONS-32 rebuilds its compiler`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -47,3 +47,6 @@ int poll_counter(int n)
     }
     return counter;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

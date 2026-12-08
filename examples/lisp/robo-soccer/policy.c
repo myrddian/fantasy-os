@@ -110,3 +110,6 @@ SoccerPoint soccer_target(const SoccerMatch *match, int32_t team, int32_t action
             return position;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

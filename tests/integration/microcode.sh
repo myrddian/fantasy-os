@@ -105,3 +105,6 @@ if "$assembler" "$scratch/top.uasm" > "$scratch/top.c32u" 2> "$scratch/error"; t
     exit 1
 fi
 grep -q 'inc/leaf.uasm:2: Unknown clause' "$scratch/error"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -136,3 +136,8 @@
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `LC_ALL=C make test`, then once `LC_ALL=C make test-all`. Expect PASS.
 - [ ] **Step 5: Commit** `kernel: the console calls`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -100,3 +100,6 @@ uint32_t video_sprite_sample(const uint8_t *state, const uint8_t *descriptor, in
     uint32_t nibble = video_tile_pixel(state, tile, sx % 8, sy % 8);
     return nibble == 0 ? 0 : 16 * ((control >> 8) & 0xf) + nibble;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

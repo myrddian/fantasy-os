@@ -219,3 +219,6 @@ bool band_validate_object(BandLoad *load, const BandRecord *record, LispValue id
         return true;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -57,3 +57,6 @@ expect_lines 4 'LISP> (fill-check)' 'LISP>' '(32 NIL)'
 expect_lines 5 'LISP> :quit' '/>' 'exit 0'
 
 echo 'block lisp ranges: 60 byte-vector copies and 32 fills match their byte loops'
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

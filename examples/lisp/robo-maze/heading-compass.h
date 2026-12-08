@@ -9,3 +9,6 @@ bool rm_compass_draw(void);
 bool rm_compass_tick(void);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

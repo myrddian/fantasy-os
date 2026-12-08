@@ -83,3 +83,6 @@ Type *parse_enum(Parser *ps)
     ps_expect(ps, "}");
     return t;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

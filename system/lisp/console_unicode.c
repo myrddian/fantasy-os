@@ -43,3 +43,6 @@ void lisp_echo_scalar(uint32_t scalar)
     int32_t cell = lisp_console_cell(scalar);
     cons32_putc(cell < 0 ? '?' : cell);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -80,3 +80,6 @@ LispValue lisp_text_file(LispWorld *world, const char *name, LispValue args)
     filename[used] = 0;
     return write ? write_text(world, filename, body) : read_text(world, filename);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

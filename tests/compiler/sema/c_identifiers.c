@@ -15,3 +15,6 @@ int main(void)
     h.class = asm(U0);
     return (int)(v + ok + device + interrupt + Fix + h.class);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

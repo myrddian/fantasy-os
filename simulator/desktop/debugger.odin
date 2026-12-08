@@ -156,3 +156,6 @@ debugger_frame :: proc(d: ^Debugger) {
 		d.toggle = true
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

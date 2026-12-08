@@ -126,3 +126,6 @@ queue_release_between_entries_or_while_waiting :: proc(t: ^testing.T) {
 	testing.expect_value(t, devices[cpu.RASTER_1024_PAGE0_OFFSET + pixel], u8(0))
 	testing.expect_value(t, devices[cpu.RASTER_1024_PAGE1_OFFSET + pixel], u8(0))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

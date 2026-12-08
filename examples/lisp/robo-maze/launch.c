@@ -76,3 +76,6 @@ int main(void)
     }
     return rm_game(&world, warm);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

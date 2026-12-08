@@ -226,3 +226,6 @@ void test_cpu_list_bus(void)
     ram_copy_snoops_before_cpu();
     locked_list_read_fails();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

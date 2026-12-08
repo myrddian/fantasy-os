@@ -79,3 +79,6 @@ expect 6 '/> kill 4' '.[0] == "killed task 4" and any(.[]; endswith("GFXCON ende
 [ "$(width 4)" = 640 ] || fail "the console's display did not come back: width $(width 4)"
 expect 7 '/> abcdefghijklmnopqrstuvwxyz01234' 'any(.[]; startswith("/>"))'
 echo "console switch: text consoles and the graphics console passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

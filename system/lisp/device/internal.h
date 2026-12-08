@@ -84,3 +84,6 @@ void lisp_device_park(LispProcess *, bool);
 void lisp_device_status(LispWorld *, LispProcess *, LispFrame *, Cons32DeviceStatus);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

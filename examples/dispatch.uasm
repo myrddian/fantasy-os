@@ -14,3 +14,6 @@ add_one:
 
 .dispatch 0x20 bad
 .dispatch 0x21 good
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

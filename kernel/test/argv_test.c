@@ -191,3 +191,6 @@ bool test_load_heap_request(void)
     CHECK(TaskRunWith("/BIN/TST/HEAPHUGE", NULL, TASK_INTERACTIVE, 1u) == KERR_NO_SPACE);
     return load_unchanged(&before);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

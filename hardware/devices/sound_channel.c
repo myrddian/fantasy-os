@@ -258,3 +258,6 @@ uint32_t sound_channel_valid(const uint8_t *state)
     }
     return 1;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

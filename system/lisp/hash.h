@@ -16,3 +16,6 @@ bool lisp_hash_key(LispWorld *, uint32_t test, LispValue, uint32_t *);
 LispValue lisp_hash_op(LispWorld *, const char *, LispValue);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

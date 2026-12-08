@@ -75,3 +75,6 @@ void gen_logical(Gen *g, Node *n)
     gen_imm(g, OP_LIT, 0);
     gen_label(g, end);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -83,3 +83,6 @@ rect_copy_bytes_in_loaded:
 .dispatch 0x189 rect_copy_bytes_out
 .dispatch 0x191 rect_copy_bytes_in
 .dispatch 0x199 rect_copy_bytes_in
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

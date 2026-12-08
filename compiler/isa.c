@@ -18,3 +18,6 @@ const char *isa_context_code_range(int isa, int is_read)
     }
     return is_read ? "0 to 18" : "0 to 7, 11 to 14 or 17";
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

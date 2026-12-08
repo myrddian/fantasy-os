@@ -224,3 +224,6 @@ run_until_budget_and_fault :: proc(t: ^testing.T) {
 	testing.expect_value(t, reason, Stop_Reason.Faulted)
 	testing.expect_value(t, result.state.fault, cpu.Fault.Micro_Trap)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

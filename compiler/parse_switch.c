@@ -89,3 +89,6 @@ Node *parse_default(Parser *ps, Node *n)
     n->body = parse_stmt(ps);
     return n;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

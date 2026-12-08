@@ -205,3 +205,8 @@
 - [ ] **Step 3: Implement.** `fsck` reads the boot block, the table and the directory tree through `DiskRead`, and marks the clusters reached from the root against the table. It keeps a bitmap of 16,384 bits.
 - [ ] **Step 4: Run** `LC_ALL=C make test`, and once at the end of the plan `LC_ALL=C make test-all`. Expect PASS.
 - [ ] **Step 5: Commit** `tools: DiskRead and a read-only fsck`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

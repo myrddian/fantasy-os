@@ -27,3 +27,8 @@ game. A simple ABI for slot membership also helps single-field reads and list va
 Broader wrapper inlining requires guards for every replaceable link. Measurements and the
 remaining costs are recorded in the [integrated study](../research/lisp-runtime-integrated.md).
 The [native ISA](../../spec/isa/native-v6.md#lisp-runtime-instructions) defines traps and operands.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

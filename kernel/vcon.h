@@ -184,3 +184,6 @@ void vcon_seq_wait(void);
 #define VCON_REPAINT_PENDING() (vcon_repaint_row < CONS32_TEXT_ROWS)
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

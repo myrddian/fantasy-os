@@ -133,3 +133,8 @@ and native Lisp.
 
 **GUI prerequisite** AV14, AV15 and AV16 have independent approvals. The combined acceptance
 starts from the packaged system disk and exercises both modules through their public Lisp APIs.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

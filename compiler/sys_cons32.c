@@ -189,3 +189,6 @@ int sys_run(char *const *argv)
     }
     return TaskWait(id);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

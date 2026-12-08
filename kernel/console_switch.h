@@ -39,3 +39,6 @@ void console_switch_end(void);
 bool console_switch_palette(int32_t index, uint32_t rgb);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

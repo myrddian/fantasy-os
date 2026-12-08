@@ -118,3 +118,6 @@ const ManualPage rm_manual_pages[] = {
 };
 
 const int rm_manual_count = sizeof(rm_manual_pages) / sizeof(rm_manual_pages[0]);
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

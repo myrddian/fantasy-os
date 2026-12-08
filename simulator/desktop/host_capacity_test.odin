@@ -20,3 +20,6 @@ host_max_cpu_uses_the_slowest_complete_frame_in_each_window :: proc(t: ^testing.
 	}
 	testing.expect_value(t, m.last_mhz, 26.6667)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

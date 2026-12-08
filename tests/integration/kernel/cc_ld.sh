@@ -177,3 +177,6 @@ expect_lines 3 '/SRC/T> run ./BARE' '/SRC/T>' "TaskRun: BARE is not linked with 
     "error: cannot run './BARE': it needs a symbol nobody exports"
 
 echo "cc_ld: all tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

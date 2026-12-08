@@ -87,3 +87,6 @@ static U0 RunPipeline(class ShellLine *line, I32 count, Bool explicit)
         PipeClose(pipes[i]);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

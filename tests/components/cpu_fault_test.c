@@ -338,3 +338,6 @@ void test_fault(void)
     fault_other_faults_unchanged();
     snapshot_v5_round_trip_keeps_latch();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

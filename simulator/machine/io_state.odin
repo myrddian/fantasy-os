@@ -97,3 +97,6 @@ inspect_io_sound :: proc(system: ^Machine) -> IO_Sound {
 	}
 	return state
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

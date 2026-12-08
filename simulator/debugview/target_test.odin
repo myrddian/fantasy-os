@@ -112,3 +112,6 @@ user_breakpoints_survive_a_target :: proc(t: ^testing.T) {
 	testing.expect_value(t, pc(&w), 0x08)
 	testing.expect_value(t, fresh.breakpoints.count, 0)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

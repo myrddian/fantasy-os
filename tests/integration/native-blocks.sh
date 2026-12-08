@@ -93,3 +93,6 @@ for code in 8 9 10 15 16 18 19 31 32; do
 done
 
 echo "packed blocks: rectangles, context selectors and chunk continuation passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

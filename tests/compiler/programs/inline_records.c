@@ -32,3 +32,6 @@ struct pair reshape(struct pair p, int delta)
     p.y += delta;
     return p;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

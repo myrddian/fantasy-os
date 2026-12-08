@@ -139,3 +139,6 @@ void test_cpu_list_schedule(void)
     timed_move_waits_for_rom();
     unfinished_list_freezes();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

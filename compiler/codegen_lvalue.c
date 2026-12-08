@@ -273,3 +273,6 @@ void gen_update(Gen *g, Node *n, int want)
     }
     gen_store(g, lt);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

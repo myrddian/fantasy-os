@@ -189,3 +189,6 @@ typing_and_repeated_keys_reach_only_the_command_line :: proc(t: ^testing.T) {
 	testing.expect_value(t, string(ui.cmd.text[:ui.cmd.length]), "x")
 	testing.expect_value(t, machine.inspect(&system).clocks, 0)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

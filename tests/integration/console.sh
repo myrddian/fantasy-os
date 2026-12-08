@@ -185,3 +185,6 @@ jq -e -s '.[2].result.structuredContent.cursor == {x: 4, y: 0}' "$scratch/hello.
 test "$(wc -c < "$scratch/text.ppm" | tr -d '[:space:]')" = 921615
 test "$(od -An -tx1 -j 15 -N 3 "$scratch/text.ppm" | tr -d '[:space:]')" = 000000
 test "$(tail -c +16 "$scratch/text.ppm" | tr -d '\000' | wc -c | tr -d '[:space:]')" -gt 0
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

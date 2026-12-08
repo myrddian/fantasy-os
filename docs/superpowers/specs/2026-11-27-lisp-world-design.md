@@ -248,3 +248,8 @@ traps keep `crash_report`, host native stepping, memory, breakpoints and symbols
 The implementation plan ends with a documented demo transcript and the full repository suite.
 The independent checks use literal tags, image bytes and expected frames, with no host Lisp
 reference implementation in the build. [Implementation plan](../plans/2026-11-27-lisp-world.md)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -86,3 +86,6 @@ raster_page_state :: proc(control, status, flips, bit: u32) -> Raster_Page_State
 		flips = flips,
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

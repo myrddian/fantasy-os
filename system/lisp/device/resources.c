@@ -75,3 +75,6 @@ void lisp_device_release(LispWorld *world, DeviceDomain domain)
         memset(world->devices->resources[i], 0, sizeof(world->devices->resources[i]));
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

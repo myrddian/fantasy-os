@@ -254,3 +254,6 @@ bool test_lend_lender_ends_reserved(void)
     return lending && seen && first == KERR_BUSY && second == 0 && owned && lend_fx_no_worker() &&
            graphics_owner() == NULL && lend_borrower() == NULL;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

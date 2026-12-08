@@ -79,3 +79,6 @@ main :: proc() {
 	assert(delivered, "file contents did not reach the shell")
 	fmt.println("File read slept through 200 ms of media delay, restored, and resumed on disk IRQ")
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

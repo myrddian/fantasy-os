@@ -46,3 +46,6 @@ void KernelMain(void)
     check(2, hello_object_words, hello_object_bytes);
     kernel_halt(PASSED);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

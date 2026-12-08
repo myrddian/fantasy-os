@@ -200,3 +200,6 @@ bool snapshot_list_load(Cpu *cpu, const uint64_t *words)
     load_samples(&cpu->list, words + LS_SAMPLE);
     return load_channels(&cpu->list, words + LS_CHANNELS) && load_latch(cpu, words);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

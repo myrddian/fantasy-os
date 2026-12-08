@@ -66,3 +66,6 @@ void video_glyph_compose_row(const VideoGlyphFrame *frame, const uint8_t *palett
         draw_cell_row(frame, palette, rgb, left, width, cell, bits);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

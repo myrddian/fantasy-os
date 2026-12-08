@@ -111,3 +111,6 @@ bool list_request(const ListEngine *engine, uint32_t channel, ListRequest *reque
 void list_complete(ListEngine *engine, const ListRequest *request, uint64_t reply);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

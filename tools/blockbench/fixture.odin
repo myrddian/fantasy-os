@@ -63,3 +63,6 @@ draw_page_image :: proc() -> []byte {
 	op(&builder, .HALT)
 	return finish(&builder)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

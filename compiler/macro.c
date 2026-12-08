@@ -260,3 +260,6 @@ void macro_predefine(Pp *pp, const char *text, MacroKind kind)
     m->locked = 1;
     macro_add(pp, m);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -98,3 +98,6 @@ int value_rewrite_room(const StackFunction *f, const ValuePlan *plan);
 int value_rewrite(const StackFunction *f, const ValuePlan *plan, int32_t temp_base, Insn *out);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

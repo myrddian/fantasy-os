@@ -68,3 +68,6 @@ int peep_store(Insn *t, int *n, int free, int addends)
 {
     return store_narrow(t, n, free) || (addends && symbol_addend(t, n, free));
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

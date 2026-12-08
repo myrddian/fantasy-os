@@ -90,3 +90,6 @@ write_json_string :: proc(builder: ^strings.Builder, s: string) {
 	}
 	strings.write_byte(builder, '"')
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

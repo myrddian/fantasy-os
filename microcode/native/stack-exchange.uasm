@@ -39,3 +39,6 @@ op_put_far:
 .dispatch 0x4a op_put
 .dispatch 0x249 op_xch_far
 .dispatch 0x24a op_put_far
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

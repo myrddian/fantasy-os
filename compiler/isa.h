@@ -10,3 +10,6 @@ int isa_context_code_valid(int isa, int is_read, uint32_t code);
 const char *isa_context_code_range(int isa, int is_read);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

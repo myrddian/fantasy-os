@@ -21,3 +21,6 @@ void sound_pcm_clear(uint8_t *state);
 void sound_pcm_advance(uint8_t *state);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -50,3 +50,6 @@ const DeviceSignature lisp_device_sound[] = {
     DEV_RETIRE("SND-SAMPLE-CLIP-CANCEL", snd_sample_clip_cancel, DEVICE_SND, k),
     {0}
 };
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

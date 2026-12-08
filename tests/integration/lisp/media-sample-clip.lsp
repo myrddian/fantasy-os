@@ -37,3 +37,6 @@
                      (type-error () :retired))))
       (snd-free-sample sample)
       (list shape schedule handle retired))))
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

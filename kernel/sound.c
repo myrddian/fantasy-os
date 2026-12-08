@@ -73,3 +73,6 @@ void sound_resume(Task *task)
         owner = task;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

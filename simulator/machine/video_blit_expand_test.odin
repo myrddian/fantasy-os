@@ -265,3 +265,6 @@ expand_left_clip_of_seven_reads_two_source_bytes :: proc(t: ^testing.T) {
 	testing.expect_value(t, page_byte(state, 1, 0), u8(0x20))
 	testing.expect_value(t, page_byte(state, 2, 0), u8(0))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

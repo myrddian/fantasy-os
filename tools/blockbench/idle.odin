@@ -124,3 +124,6 @@ type_form :: proc(system: ^machine.Machine, text: string) -> bool {
 	}
 	return len(rest) == 0
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

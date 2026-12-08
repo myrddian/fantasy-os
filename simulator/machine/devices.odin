@@ -70,3 +70,6 @@ copy_disk :: proc(machine: ^Machine, output: []byte) -> bool {
 	copy(output, machine.devices[cpu.DISK_OFFSET:][:DISK_BYTES])
 	return true
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -48,3 +48,6 @@ void *cons32_buddy_realloc(Cons32Buddy *heap, void *ptr, size_t size)
     }
     return fresh;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

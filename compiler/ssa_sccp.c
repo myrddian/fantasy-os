@@ -232,3 +232,6 @@ int ssa_sccp(SsaFunc *f)
     propagate(&s);
     return ssa_sccp_rewrite(&s);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

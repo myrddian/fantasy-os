@@ -13,3 +13,6 @@ void arm(SkaterImage image, Joint shoulder, Limb pose, bool front);
 void paint_fall(SkaterImage image, SkaterImage jersey, int frame);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -46,3 +46,6 @@ static U0 CmdPoke(I32 argc, U8 **argv);
 static U0 CmdSym(I32 argc, U8 **argv);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -181,3 +181,6 @@ write_reports_a_corrupt_old_chain_without_changing_the_image :: proc(t: ^testing
 	expect_rejected(t, .Error, "corrupt", loop, "write", source, "/F.BIN")
 	expect_rejected(t, .Error, "corrupt", loop, "append", source, "/F.BIN")
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

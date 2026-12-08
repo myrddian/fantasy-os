@@ -3,3 +3,6 @@
  * objects in /SRC/CC (test-selfhost) from 16 pages peaks at 768 pages. Only the CONS-32 build of
  * ld links this file. */
 unsigned int __cc_heap_pages = 64;
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

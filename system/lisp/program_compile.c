@@ -99,3 +99,6 @@ bool lisp_program_compile(LispWorld *world, const char *path, LispSourceRun *run
     free(source);
     return ok;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

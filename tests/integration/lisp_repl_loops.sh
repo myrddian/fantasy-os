@@ -142,3 +142,6 @@ expect 45 'LISP> (progn (rplacd (cdr (cdr *loop*)) (cdr *loop*)) (eval *loop*))'
 expect_lines 47 'LISP> *k*' 'LISP>' '19'
 expect_lines 48 'LISP> :quit' '/>' 'exit 0'
 echo 'Lisp REPL loops: interpreted DOTIMES and DOLIST match the compiled results'
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

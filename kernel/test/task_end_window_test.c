@@ -227,3 +227,6 @@ bool test_task_end_orphan_window(void)
     ok = held > used && kill_in_windows(id, 8);
     return ok && memory_pages_used() == used;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

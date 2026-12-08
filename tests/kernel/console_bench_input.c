@@ -239,3 +239,6 @@ void bench_input_graphics(void)
     }
     bench_keys();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

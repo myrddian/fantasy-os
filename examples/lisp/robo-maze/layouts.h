@@ -93,3 +93,6 @@ static const char *switchback_rooms[] = {
 };
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

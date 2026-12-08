@@ -74,3 +74,6 @@ rect_refused:
     EXTRACT A0 M4 2 1 -> MRET_CLEAR FLAGS       ; NZ: words
     PASS_L A42 ZERO -> TOS IF Z NATIVE
     SHR A42 M2 -> TOS NATIVE
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

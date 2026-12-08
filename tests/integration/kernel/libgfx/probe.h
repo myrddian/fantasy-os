@@ -18,3 +18,6 @@ int32_t probe_timing(void);
 int32_t probe_scene(void);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -172,3 +172,6 @@ bool band_encode(LispWorld *world, BandBuffer *out, uint32_t generation, LispVal
     band_graph_free(&graph);
     return ok;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

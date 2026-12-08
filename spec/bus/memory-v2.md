@@ -15,3 +15,8 @@ Bus memory v2 is [v1](memory-v1.md) with a 16 MiB RAM. It formalizes [ADR 0010](
 - The device window is unchanged. The devices added by [mmio v2](../devices/mmio-v2.md) all lie inside `F0000000–F005FFFF`. Addresses in the window that no device claims return ERROR.
 - Halfword accesses are not a bus feature. The bus has only word and byte-lane transactions. The [native ISA v2](../isa/native-v2.md) microcode produces halfword semantics from them.
 - The interrupt request is not a bus signal. It is a single level input to the CPU ([processor v1, ABI v6 amendment](../microarchitecture/processor-v1.md#interrupt-input-abi-v6)). The bus still has one master and no arbitration.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

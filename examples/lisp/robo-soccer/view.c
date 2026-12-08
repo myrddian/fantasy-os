@@ -293,3 +293,6 @@ bool soccer_ui_replay(const SoccerSelection *selection)
     }
     return ok;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

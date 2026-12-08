@@ -88,3 +88,6 @@ for output in client.o HSOUND; do
 done
 
 echo "libsnd: guest C and HolyC32, sample arena, voices, task cleanup and stereo playback passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

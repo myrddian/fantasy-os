@@ -37,3 +37,6 @@ int main(void)
     test_bus_idle();
     puts("C components and clock transitions passed");
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

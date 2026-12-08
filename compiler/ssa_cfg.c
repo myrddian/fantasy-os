@@ -268,3 +268,6 @@ void ssa_func_free(SsaFunc *f)
     f->rpo = NULL;
     f->rpo_index = NULL;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

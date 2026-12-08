@@ -262,3 +262,6 @@ void test_coherence(void)
     store_nos_over_tos_home_completes();
     native_store_at_dsp_completes();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

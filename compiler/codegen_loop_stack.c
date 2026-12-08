@@ -117,3 +117,6 @@ void gen_loop_stack_report(Gen *g)
     }
     loop_stack_index_free(&index);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

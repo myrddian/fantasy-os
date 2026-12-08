@@ -61,3 +61,6 @@ awk -F '\t' '
     END { exit error }
 ' "$results/results.tsv" >&2
 cat "$results/results.tsv"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

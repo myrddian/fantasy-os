@@ -43,3 +43,6 @@ fi
 grep -Fxq 'Clock budget exhausted after 2000000 clocks' "$scratch/long.log"
 test "$(wc -c < "$scratch/long.wav" | tr -d '[:space:]')" = 22092
 test "$(hex_bytes "$scratch/long.wav" 40 4)" = 20560000
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

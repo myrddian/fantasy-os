@@ -139,3 +139,8 @@ Whenever the per-frame run stops a running machine for any reason other than `Pa
 | Dear ImGui or another full toolkit | It needs C++ bindings and a dependency outside Odin, and its look works against the minimal workstation style |
 | A debugger drawn by CONS-32 software, inside the machine | That is the separate in-machine UI track. A host debugger must work when the guest has crashed |
 | A web or browser UI | Another runtime and transport for a single-user desktop tool |
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

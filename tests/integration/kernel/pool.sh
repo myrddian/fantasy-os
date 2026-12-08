@@ -132,3 +132,6 @@ for call_id in "$cc_exit_id" "$ld_exit_id"; do
 done
 
 echo "pool: all tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

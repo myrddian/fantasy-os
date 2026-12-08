@@ -181,3 +181,6 @@ bool test_window_trap_later(void)
     }
     return ok && memory_pages_used() == used;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

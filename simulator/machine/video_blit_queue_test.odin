@@ -256,3 +256,6 @@ queue_control_bit_is_one_shot :: proc(t: ^testing.T) {
 	testing.expect_value(t, queue_draw_byte(state, 48, 40), u8(0x55))
 	testing.expect_value(t, cpu.cons32_devices_valid(state), u32(1))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

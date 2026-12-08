@@ -13,3 +13,6 @@ bool rm_notice(const char *text);
 void rm_panel_hide(void);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -139,3 +139,6 @@ storeh_refused:
 .dispatch 0x16d trap_11
 .dispatch 0x16e trap_11
 .dispatch 0x16f trap_11
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

@@ -8,3 +8,8 @@ The public contract is [cons32.h](../../hardware/include/cons32.h). All integer 
 4. Observe state and serialize access between edges. The monitor and MCP proof of concept each hold one machine. The MCP stdio loop processes one call at a time. A future multi-client transport needs a machine ownership policy.
 
 The C component combinational API has no persistent side effects. CPU tick performs sequential changes from old state. The program image has its own [portable encoding](../microcode/format-v0.md). Future snapshots need a separately versioned format.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

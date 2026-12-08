@@ -206,3 +206,6 @@ echo 'Lisp band: FAT generations, relocation, shared captures and cold/interrupt
 if [ -n "$verified_band_disk" ]; then
     mv "$scratch/saved.img" "$verified_band_disk"
 fi
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

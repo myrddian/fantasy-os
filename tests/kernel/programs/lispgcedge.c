@@ -84,3 +84,6 @@ int main(void)
     cons32_puts("Lisp collector bounded fresh header bursts.\n");
     return 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

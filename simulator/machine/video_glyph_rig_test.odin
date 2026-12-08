@@ -139,3 +139,6 @@ glyph_hires :: proc(t: ^testing.T, rig: ^Glyph_Rig, control: u32) {
 	glyph_reg(t, rig, GLYPH_CONTROL, control)
 }
 
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

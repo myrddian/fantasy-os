@@ -40,3 +40,6 @@ BusRequest bus_memory_request(const Microinstruction *ins, uint32_t address, uin
 uint32_t bus_loaded_value(const Microinstruction *ins, uint32_t address, uint32_t word);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

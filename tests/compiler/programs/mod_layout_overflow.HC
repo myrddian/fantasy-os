@@ -34,3 +34,6 @@ I32 main()
     *CONS32_SOUND_SRAM_ADDR = FIRST_SAMPLE + 600;
     return *CONS32_SOUND_SRAM_DATA == 0x82F1 ? SPACE - 396 : 3;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

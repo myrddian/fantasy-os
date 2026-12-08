@@ -394,3 +394,6 @@ if __name__ == "__main__":
             assert mode == "desktop"
             desktop(directory, mcp, kernel, source, disk, program)
     print(f"workspace {mode}: all tests passed")
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

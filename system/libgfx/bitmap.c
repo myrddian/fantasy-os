@@ -197,3 +197,6 @@ Cons32DeviceStatus gfx_bitmap_upload(uint32_t handle, const uint8_t *bytes,
     Cons32DeviceStatus status = gfx_bitmap_upload_begin(handle, length, stride);
     return status == CONS32_DEVICE_PENDING ? gfx_run(bytes, NULL) : status;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

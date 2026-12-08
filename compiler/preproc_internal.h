@@ -98,3 +98,6 @@ void pp_apply_line(Pp *pp, const Token *directive, Token *line, Token *rest);
 TokenList *pp_finish(Pp *pp, Token *list, const char *path);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

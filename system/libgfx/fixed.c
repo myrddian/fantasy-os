@@ -95,3 +95,6 @@ Cons32DeviceStatus gfx_sprite_box(const Cons32GfxMatrix *matrix, uint32_t width,
     *result = box;
     return CONS32_DEVICE_OK;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

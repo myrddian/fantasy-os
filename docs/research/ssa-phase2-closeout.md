@@ -221,3 +221,8 @@ including labels, fixed instructions, effects and near-depth boundaries. All mat
 
 The delayed-drain integration test also passed on four freshly linked kernels. Normal and SSA,
 each with and without debug frames, preserved FIFO order and recovery after a stalled drain.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -47,3 +47,8 @@ python3 tests/benchmarks/sample-clip-bench.py build/sample-clip-bench
 The output directory contains `summary.tsv`, the per-run register and batch
 traces, whole-window PCM, and short stereo WAVs for listening. The measured
 guest executes in the CONS-32 reference emulator at the virtual 16 MHz clock.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

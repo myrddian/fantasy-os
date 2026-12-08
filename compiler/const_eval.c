@@ -237,3 +237,6 @@ int const_eval_reloc(Node *n, Obj **sym, long *offset)
     *offset = to_long(value);
     return ok;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

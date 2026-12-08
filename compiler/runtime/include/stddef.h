@@ -8,3 +8,6 @@ typedef int ptrdiff_t;
 #define offsetof(type, member) ((size_t) & ((type *)0)->member)
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

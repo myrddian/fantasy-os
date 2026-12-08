@@ -241,3 +241,6 @@ Cons32DeviceStatus gfx_text(int32_t x, int32_t y, const uint8_t *glyphs, uint32_
     /* A pane has every glyph at hand, so it draws them without the step loop's overhead. */
     return gfx_state.pane ? gfx_pane_text_finish(glyphs) : gfx_run(glyphs, NULL);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

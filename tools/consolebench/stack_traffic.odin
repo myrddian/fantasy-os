@@ -21,3 +21,6 @@ count_stack_edge :: proc(traffic: ^Stack_Traffic, buffered: u64, retired: u32) {
 	}
 	traffic.buffered = buffered
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

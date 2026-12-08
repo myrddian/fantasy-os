@@ -27,3 +27,6 @@ void buf_puts(Buffer *b, const char *s);
 void buf_free(Buffer *b);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -111,3 +111,6 @@ destination_name :: proc(micro: microcode.Micro) -> string {
 	}
 	return fmt.tprintf("%v", microcode.Dest_M(micro.dest))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

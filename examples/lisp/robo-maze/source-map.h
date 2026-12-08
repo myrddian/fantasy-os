@@ -18,3 +18,6 @@ const char *rm_map_position(const PilotMap *map, LispValue cell);
 void rm_eval_mapped(LispWorld *world, PilotMap *map, LispValue form);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -69,3 +69,6 @@ for name, pcm in captures.items():
         out.setparams((2, 2, 44100, 0, 'NONE', 'not compressed'))
         out.writeframes(pcm)
 PY
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

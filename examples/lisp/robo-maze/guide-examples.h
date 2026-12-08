@@ -12,3 +12,6 @@ bool rm_example_click(enum GuideTopic topic, int col, int row);
 bool rm_example_draw(enum GuideTopic topic);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

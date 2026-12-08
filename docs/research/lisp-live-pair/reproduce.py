@@ -107,3 +107,6 @@ for name, runtime, assist, caches in [('reference',plain,False,None), ('pair',pl
 with (out/'compiled/semantics.log').open('w') as log:
     subprocess.run([out/'compile-probe', out/'compiled/disk.img', out/'pair.c32u', 'verify'],
                    stdout=log, check=True)
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

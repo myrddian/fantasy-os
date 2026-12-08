@@ -175,3 +175,6 @@ LispValue robo_soccer_screen(LispWorld *world, const char *name, LispValue args)
     }
     return lisp_error(world, "device-error: Robo-Soccer screen command failed");
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

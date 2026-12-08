@@ -226,3 +226,6 @@ v6_flagged_refusal_counts_at_chunk_end_and_in_byte_loops :: proc(t: ^testing.T) 
 		                state.native.fault_count)
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

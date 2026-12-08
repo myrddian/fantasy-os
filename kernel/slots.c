@@ -55,3 +55,6 @@ void slots_fresh_context(uint32_t slot, void (*entry)(void), uint32_t ie, uint32
     context[CONTEXT_CLOCK_HIGH_LATCH] = 0;
 #endif
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

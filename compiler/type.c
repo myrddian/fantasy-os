@@ -251,3 +251,6 @@ int type_has_volatile_storage(const Type *type)
     }
     return 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

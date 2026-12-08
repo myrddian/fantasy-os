@@ -284,3 +284,6 @@ typedef void (*Cons32FormatWrite)(const char *text, int len);
 int cons32_vformat(Cons32FormatWrite write, int size, const char *fmt, va_list ap);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

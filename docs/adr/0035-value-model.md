@@ -440,3 +440,8 @@ depth past 64 yet; phase 2 should. Clock rows carry about ±1.5 % of fetch-layou
   class rules, the tags in both dialects and the depth fallback.
   `tests/compiler/programs/load_reuse.c` checks the results at run time against host cc, and
   `tests/compiler/sema/source_tags.*` and `tests/compiler/diagnostics/source_tags.c` the tag rules.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

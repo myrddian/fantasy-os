@@ -209,3 +209,6 @@ single_edge_run :: proc(machine: ^Machine, limit: u32, use_breakpoints: bool) ->
 	}
 	return result, reason
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

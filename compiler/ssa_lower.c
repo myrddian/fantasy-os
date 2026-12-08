@@ -328,3 +328,6 @@ int ssa_lower(SsaFunc *f, Image *im)
     }
     return f->alloc->nslots;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

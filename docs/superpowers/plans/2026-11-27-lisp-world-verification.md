@@ -112,3 +112,8 @@ The integrated cadence fixture measured 11,494 guest edges for its longest colle
 10,758, 7,915 and 11,494 edges. The peer processed 110 frames with zero misses and 510
 dispatches. The dense fixture measured 13,796 root edges and 14,280 mark edges. Both
 fixtures run under the 16,000-edge target.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

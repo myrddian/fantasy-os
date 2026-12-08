@@ -89,3 +89,6 @@ int main(void)
            ((*CONS32_VIDEO_RENDER_EDGES == 98816) << 2) |
            ((*CONS32_VIDEO_STATUS == 4) << 3);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

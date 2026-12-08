@@ -150,3 +150,6 @@ bool module_emit_block(ModuleBuffer *out, ModuleBuffer *relocs, const uint32_t *
     }
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

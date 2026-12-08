@@ -216,3 +216,6 @@ void test_bus(void)
     memory_ops_timing();
     rom_and_device_and_error_timing();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

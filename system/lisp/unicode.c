@@ -72,3 +72,6 @@ bool lisp_utf8_string(const LispValue *string, char *out, uint32_t cap, uint32_t
     *count = used;
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

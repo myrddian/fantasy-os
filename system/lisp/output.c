@@ -58,3 +58,6 @@ void lisp_put_number(LispOutput *out, int32_t value, uint32_t base)
     }
     lisp_put_unsigned(out, value < 0 ? 0u - (uint32_t)value : (uint32_t)value, base);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

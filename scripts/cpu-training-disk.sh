@@ -12,3 +12,6 @@ build/cons32-disk "$image.tmp" put "$program" "$session"
 printf 'SESSION=%s\n' "$session" > "$image.cfg"
 build/cons32-disk "$image.tmp" put "$image.cfg" /SYS/BOOT.CFG
 mv "$image.tmp" "$image"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

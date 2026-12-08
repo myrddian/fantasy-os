@@ -127,3 +127,6 @@ void save_wait_drained(void);
 extern uint32_t save_test_lose;
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

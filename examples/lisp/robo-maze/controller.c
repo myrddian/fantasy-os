@@ -181,3 +181,6 @@ int rm_game(LispWorld *world, bool warm)
     Print("Robo Maze display unavailable\n");
     return 1;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

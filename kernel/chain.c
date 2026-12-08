@@ -118,3 +118,6 @@ int32_t chain_append(uint32_t first, uint32_t old_size, const uint8_t *data, uin
     }
     return 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

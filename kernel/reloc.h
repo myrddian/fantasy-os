@@ -17,3 +17,6 @@ const char *reloc_resolve(const ElfObject *object, uint32_t block, RelocResolve 
 void reloc_apply(const ElfObject *object, uint32_t block);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

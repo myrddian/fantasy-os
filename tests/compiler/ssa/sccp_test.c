@@ -331,3 +331,6 @@ int sccp_test(void)
     loop_counter();
     return failures;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -42,3 +42,8 @@ entry point is added or removed.
   reset: region 0 the 1024 × 768 identity in both copies, regions 1–15 zero.
 
 Snapshots move to [format v15](../snapshots/format-v15.md).
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

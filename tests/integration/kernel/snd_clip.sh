@@ -39,3 +39,6 @@ for run in 1 2; do
         any(.[]; . == "snd-clip lifecycle passed")'
 done
 echo 'snd-clip: admission, copied events, cancellation, stealing and overlap recovery passed'
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

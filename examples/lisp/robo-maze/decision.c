@@ -186,3 +186,6 @@ int rm_decision(LispWorld *world, char *message)
     }
     return lisp_number(result);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

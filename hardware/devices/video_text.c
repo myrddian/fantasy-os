@@ -64,3 +64,6 @@ void video_draw_text(const uint8_t *state, uint8_t *rgb, bool opaque)
     }
     draw_cursor(state, rgb);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

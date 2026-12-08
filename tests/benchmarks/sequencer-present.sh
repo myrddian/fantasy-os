@@ -10,3 +10,6 @@ mkdir -p "$output"
     tests/components/cpu_harness.c build/libcons32.a -o "$output/present"
 "$output/present" > "$output/matrix.tsv"
 "$output/present" deadline > "$output/deadline.tsv"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

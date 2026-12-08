@@ -12,3 +12,6 @@ uint64_t list_console_guard(ListEngine *engine, uint32_t address, uint32_t value
                             const ListRequest *request);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

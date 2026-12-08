@@ -35,3 +35,6 @@ check_room :: proc(disk: Disk, dir: Directory, adds_entry: bool, clusters: int, 
 	}
 	return ""
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -7,3 +7,6 @@ enum IntroChoice { INTRO_WAIT = -2, INTRO_ERROR = -1, INTRO_QUIT, INTRO_NEW, INT
 enum IntroChoice rm_intro(LispWorld *world);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

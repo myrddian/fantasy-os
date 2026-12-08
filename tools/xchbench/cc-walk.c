@@ -18,3 +18,6 @@ int _start(void)
 {
     return walk(text, text + 2 * COUNT) == text + 2 * COUNT;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

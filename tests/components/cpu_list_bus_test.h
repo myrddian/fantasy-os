@@ -123,3 +123,6 @@ static inline void list_snapshot_replay(Bench *source, uint32_t budget)
 }
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

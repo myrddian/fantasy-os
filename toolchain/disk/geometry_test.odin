@@ -81,3 +81,6 @@ legacy_data_clusters :: proc() -> int {
 first_data :: proc() -> int {
 	return v3().data_start
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

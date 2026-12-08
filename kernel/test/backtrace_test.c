@@ -57,3 +57,6 @@ bool test_trap_frameless(void)
     CHECK(inside(trace[2], (uint32_t)&crash_task, (uint32_t)&frameless));
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -35,3 +35,6 @@ int main(void)
     stop_at = __builtin_rdctx(6);
     return outer(38);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

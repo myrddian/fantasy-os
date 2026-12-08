@@ -84,3 +84,6 @@ build/cons32cc --compile-all -c -I kernel/include -I "$scratch" -I system/lisp/d
     -I "$demo" -o "$scratch/runtime.o" "$@" "$demo/demo-start.c" \
     system/lisp/device/*.c system/lisp/device/*.HC
 build/cons32-ld --libc build/libc.o -o "$output" "$scratch/runtime.o" build/libgfx.o build/libsnd.o
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

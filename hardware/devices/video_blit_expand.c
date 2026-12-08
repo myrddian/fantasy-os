@@ -16,3 +16,6 @@ void video_blit_expand_row(const VideoBlit *blit, uint8_t *destination, const ui
         destination[column] = video_blit_logic(blit->mode, destination[column], incoming);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

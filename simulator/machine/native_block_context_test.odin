@@ -136,3 +136,6 @@ v5_1_block_breakpoints_steps_and_snapshot :: proc(t: ^testing.T) {
 	testing.expect(t, bytes.equal(source, system.ram[DESTINATION:DESTINATION + len(source)]))
 	testing.expect(t, bytes.equal(source, fork.ram[DESTINATION:DESTINATION + len(source)]))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

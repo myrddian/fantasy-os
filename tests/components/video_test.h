@@ -58,3 +58,6 @@ static inline const uint8_t *put_sprite(uint8_t *state, uint32_t index, const ui
 }
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

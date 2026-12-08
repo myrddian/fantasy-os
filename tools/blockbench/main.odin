@@ -131,3 +131,6 @@ report_row :: proc(system: ^machine.Machine, row: Row) {
 	fmt.printfln("%-10s %-9s %8s %8s %9s %12s %9s %9s %9s  %s", row.name, row.target,
 	             cells[0], cells[1], cells[2], cells[3], chunk, marginal, fmt.tprintf("%.1f", host), row.goal)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

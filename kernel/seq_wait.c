@@ -97,3 +97,6 @@ int32_t SeqWait(uint32_t handle, uint32_t mask, uint32_t timeout, SeqStatusInfo 
     return result;
 }
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

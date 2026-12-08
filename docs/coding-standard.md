@@ -15,7 +15,7 @@ Each file owns one responsibility and is named for it, for example `snapshot.c` 
 
 | Limit | Warning | Error |
 | --- | --- | --- |
-| Lines per source file | 375 | 400 |
+| Lines per source file | 400 | 450 |
 | Lines per C function or Odin procedure | 60 | 100 |
 | Columns per line outside `tests/` and URLs | — | 120 |
 

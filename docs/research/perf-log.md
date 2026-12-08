@@ -2648,3 +2648,21 @@ C object matched the corresponding host compiler output and linked with a HolyC3
 - **`make test-emulator-performance`:**
   - Robo-Soccer duel runs at 88.87 MHz with a 3.28 ms p99 and publishes 89 scenes in 120 vblanks.
   - The 1024 × 768 panel runs at 92.79 MHz with a 3.10 ms p99.
+
+## GUI G2 Task 2: text panes and the renderer (2026-12-08)
+
+These are the first `make bench-gui` figures. Budgets are at 16 MHz and 60 fps (ADR 0028 A7).
+
+| Case | Measured | Budget |
+| --- | --- | --- |
+| Idle, full-area pane | 1,744 edges a frame, at most 3,225 | ≤ 5,000: met |
+| One 80 × 30 pane scrolling a line a frame | 161,287 edges a frame, at most 180,479 | ≤ 40,000: about 4 × over |
+| Full repaint of 128 × 48 cells | 544,416 edges | ≤ 80,000: about 7 × over |
+| Key to the focused console | 72,749 edges, at most 139,062 (0.52 frames) | Within 1 frame: met |
+
+The over-budget cases and their routes are in ADR 0028 A7:
+- a block `ConCells` or a row-change call in the kernel;
+- a multi-row or map-to-map move in LIBGFX;
+- textmap attributes in the glyph plane.
+
+`make bench-video`: `render_edges=175616`, `render_ns=3141229`, `compose_ns=782750`, glyph plane on 1,330,042 ns against 771,083 off. `make test-emulator-performance`: Robo-Soccer at 90.35 MHz (3.24 ms p99) and the 1024 × 768 panel at 94.56 MHz (3.06 ms p99).

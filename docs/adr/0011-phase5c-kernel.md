@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # 0011 · Phase 5c: the kernel
 
 **Status:** Accepted. Implemented: the kernel, the HolyC32 shell and the kernel-aware MCP tools (Phase 5c Plan C2). Amends [0009](0009-cpu-v1.md) with one additive fault vector and [0010](0010-phase5a-platform-and-compiler.md) with catchable native traps, relocatable objects and kernel-aware debugging.

@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; Core native handlers, opcodes 00–17 and NOP. They use only the
 ; scratchpad words both inits set: A3 HP, A4 = 4, A7 heap start, A9 and M9 heap end, M2 = 2.
 

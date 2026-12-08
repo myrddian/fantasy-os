@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x569D
 // sum(4, 1, 2, 3, 4) = 10, sum(2, sum(2, 5, 6), 1) = 12, sum(0) = 0, a = 22.
 // mixed("ipu", 1, (struct P){9, 2}, 3u): 1, then 1 * 10 + 9 - 2 = 17, then 173.

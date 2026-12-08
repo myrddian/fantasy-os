@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; Echo typed text to the screen. Polls the input FIFO for type 7 character events (Unicode code
 ; points) and discards every other event. The desktop sends Enter and Backspace as LF and BS
 ; characters as well as key events, so the key events are not needed. Printable ASCII becomes a

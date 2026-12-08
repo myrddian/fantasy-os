@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; Segments, row steps, chunk ends, completion and refusal of the rectangle operations, with the
 ; registers of block-rect-entry.uasm. A segment is the run of units a loop makes without a test:
 ; the rest of the row or of the chunk, whichever ends first. A41 is the chunk budget left after

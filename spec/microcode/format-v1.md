@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Microinstruction encoding v1
 
 This file is normative for microcode v1. It formalizes [ADR 0009](../../docs/adr/0009-cpu-v1.md) and supersedes [format v0](format-v0.md). Execution semantics are in the [processor v1 specification](../microarchitecture/processor-v1.md).

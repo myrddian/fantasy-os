@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; Vectors 0-5 of both native images (spec/microarchitecture/processor-v1.md): reset, data
 ; underflow and overflow, return underflow and overflow, bad opcode high bits (trap reason 8).
 ; The including image places vectors 6 and 7 after them.

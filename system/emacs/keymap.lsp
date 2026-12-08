@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 (defparameter *em-map*
   (em-keymap '((0 em-mark) (1 em-home) (2 em-backward) (4 em-delete) (5 em-end)
     (6 em-forward) (8 em-backspace) (9 em-tab) (10 em-return) (11 em-kill-line)

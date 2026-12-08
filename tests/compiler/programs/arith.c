@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0xE0EB2A93
 // Every binary operator on int (a = -7, b = 3) and unsigned (ua = 0x80000005, ub = 3), with
 // each result weighted by its position (k = 1..10 signed, 11..20 unsigned) so that swapping two

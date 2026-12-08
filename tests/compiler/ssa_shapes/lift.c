@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Lifting shapes (docs/superpowers/specs/2026-11-30-compiler-ssa-design.md, step 2), checked by
 // run_ssa.sh: each `// ssa-has: FUNC TEXT` line needs TEXT in FUNC's --ssa-dump output.
 // ssa-has: add2 = ADD v

@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x0
 // 1,000 allocations of 8 + (i * 37) % 200 bytes, each filled with its own byte (i & 0xFF) and
 // aligned to 8. Every block with i % 3 == 1 is freed, then 300 more blocks (size 4 + (j * 53) % 120,

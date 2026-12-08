@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: lend.sh MCP KERNEL.c32n SYSTEM-IMG [direct]
 # Screen lending, the hold key and GraphicsResume (spec/abi/kernel-v6.md#lending-the-screen) on
 # the real kernel through MCP. /BIN/TST/LENDER (tests/kernel/programs/lender.c), run from SHELL,

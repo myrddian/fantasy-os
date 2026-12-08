@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: console_api.sh MCP KERNEL.c32n SYSTEM-IMG
 # The input and console calls of programs on the real kernel (spec/abi/kernel-v1.md#console-input
 # and #console-output), driven through the shell: EVENTS reads key and character events with

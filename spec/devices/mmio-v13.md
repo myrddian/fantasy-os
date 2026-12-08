@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Peripherals v13: asynchronous block medium
 
 The [v12](mmio-v12-system.md) register addresses and sequencer sector-copy descriptor remain valid. One outstanding command reserves the 512-byte buffer. READ and WRITE accept an LBA and set BUSY. While busy the existing buffer and command-write refusal rules apply. Completion has no fixed latency or minimum throughput. A successful read makes the whole sector readable on the completion edge. A successful write releases its input buffer on that edge. Both set status 2 (COMPLETE). A rejected LBA sets status 3. Media failure sets status 4 (I/O error) and leaves sector and medium contents intact. Each terminal outcome latches IRQ source 3. A command acknowledgement returns the controller to idle. IRQ acknowledgement clears the interrupt latch independently.

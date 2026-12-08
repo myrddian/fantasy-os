@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # A checked cons read on the 16 MHz CONS-32 guest
 
 A boot-loaded microprogram sped up the packaged EMACS editor by **5.27 ms per paced key** and a list-heavy guest Lisp compile by **36.14 ms per definition**. Teaching the Lisp compiler to emit the existing native CAR and CDR instructions had a larger effect on compilation and a smaller effect on typing.

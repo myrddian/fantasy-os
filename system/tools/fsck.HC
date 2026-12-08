@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // fsck: checks the mounted disk and changes nothing (spec/disk/fat-v3.md). It reads the boot
 // block, checks its layout against the medium (fsck_geometry.HC), then reads the allocation table
 // and the directory tree with DiskRead, and marks in a bitmap of one bit for each of the disk's

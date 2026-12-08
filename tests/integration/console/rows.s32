@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; Fill text RAM with a full-block character (CP437 DB, three bytes in UTF-8) in every cell, so
 ; console_read returns its largest result. Two cells are written per word store.
 .version 6

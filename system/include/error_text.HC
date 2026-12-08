@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // What a kernel error code means, as the shell and the tools word it in their error lines
 // (spec/abi/kernel-v1.md#shell). It is included by each program that prints them, so it is static
 // and no program exports it.

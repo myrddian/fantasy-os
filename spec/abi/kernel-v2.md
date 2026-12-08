@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # CONS-32 kernel interface v2
 
 Kernel interface v2 is [v1](kernel-v1.md) with the memory layout of [ADR 0016](../../docs/adr/0016-memory-layout.md): fixed things at the two ends of RAM and one page pool in the middle. Everything in v1 still applies, except where this file amends it: the crash record, the task table, the symbol table's entries, the errors and every call of the [core API](kernel-v1.md#core-api) keep their names and meanings. v2 adds the [page runs](#page-runs) calls and their error, and the read-only [disk](#disk) call. The kernel gives a program pages only: its heap, `malloc` and its friends, is the [C library](elf-v1.md#the-c-library)'s, linked into the program ([task heaps](#task-heaps)), and the [exports](#exports) are kernel calls only.

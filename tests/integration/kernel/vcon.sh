@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: vcon.sh MCP KERNEL.c32n SYSTEM-IMG
 # Virtual consoles (docs/adr/0027-virtual-consoles.md, spec/abi/kernel-v5.md#virtual-consoles) on
 # the real kernel through MCP, from SHELL on the system console. The rescue key, Ctrl+Alt+F1 sent

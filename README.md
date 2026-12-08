@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # CONS-32
 
 CONS-32 is a fictional 32-bit microprogrammable personal computer. Its long-term goal is a machine that boots into native HolyC32 and Lisp, lets people and agents change its microcode, and runs the same software in an emulator and on an FPGA.

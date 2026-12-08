@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # C/Odin ABI v4
 
 The public contract is [cons32.h](../../hardware/include/cons32.h). V4 preserves the [v3](c-odin-v3.md) entry points and field layouts and adds `CONS32_MICRO_TRAP` to the fault enum. Existing enum values are unchanged. Odin checks the ABI version before allocating the CPU buffer.

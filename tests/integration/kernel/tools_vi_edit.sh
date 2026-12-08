@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: tools_vi_edit.sh MCP KERNEL.c32n DISK-TOOL SYSTEM-IMG
 # The edits of /BIN/VI (system/tools/vi, ADR 0015): insert mode from i, a and o, Return and
 # Backspace in it, x, dd, yy and p, and edits to a line that wraps past 80 columns. It runs from

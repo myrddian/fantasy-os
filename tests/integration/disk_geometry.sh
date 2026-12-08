@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: disk_geometry.sh IMAGE
 # Prints the layout of a FAT image from its boot block (spec/disk/fat-v3.md#boot-block), the one
 # place tests take sector numbers from: the table start, root start, data start and total sectors,

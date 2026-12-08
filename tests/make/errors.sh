@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Sourced by run.sh: every error of make, each one line on standard error and exit status 1.
 
 # A dependency that is neither a target nor a file names both, and nothing runs.

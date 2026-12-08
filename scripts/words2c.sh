@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: words2c.sh OBJECT
 # Writes to standard output a C source that holds the bytes of OBJECT, the kernel object, for the
 # boot stage (boot/stage.c): kernel_object_words, its little-endian words, the last one padded

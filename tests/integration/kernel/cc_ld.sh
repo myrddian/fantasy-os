@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: cc_ld.sh MCP MONITOR KERNEL.c32n CC LD DISK-TOOL SYSTEM-IMG LIBC
 # The compiler and ld as CONS-32 programs (ADR 0015), /BIN/CC and /BIN/LD on the system disk.
 # Session 1 drives the shell through MCP, as shell.sh does: in /SRC/T it compiles hello.c, whose

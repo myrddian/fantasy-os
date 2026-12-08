@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # C/Odin ABI v18
 
 ABI v18 extends [ABI v17](c-odin-v17.md) with Blitter v2, the descriptor queue, the raster regions

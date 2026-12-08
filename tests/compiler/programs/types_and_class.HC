@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x2382A9C0
 // HolyC32 type names and class (spec/lang/holyc32-v1.md). Each check's expected value:
 //  1-7   sizeof U8, I8, U16, I16, U32, I32, Bool: 1 1 2 2 4 4 1

@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; Each group of definitions shares one native code allocation when loaded in the guest REPL.
 ; Buffer positions count Unicode characters. Point is the gap before a character.
 (defstruct em-buffer name path (text "") (size 0) saved (point 0) mark

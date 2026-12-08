@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; Entry checks shared by the rectangle operations MOVER, FILLR and MOVEK (ADR 0029 §2,
 ; spec/isa/native-v6.md "Rectangle operations"). TOS is the descriptor address D. Validation runs
 ; once per instruction: a chunk end that redispatches keeps the validated state in the

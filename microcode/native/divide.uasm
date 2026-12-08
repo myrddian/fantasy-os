@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; Native ISA v2 division, opcodes 22-25 (spec/isa/native-v2.md#arithmetic-and-comparison).
 ; Every divide reads x (NOS) and y (TOS) without popping, traps with reason 9 on y = 0 and
 ; leaves both operands, then calls udiv. Signed forms divide magnitudes and fix the signs:

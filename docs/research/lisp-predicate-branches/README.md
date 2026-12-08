@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Guarded EQ and fixnum less-than in conditionals
 
 A stock v6 guest executing a 100-iteration compiled Lisp loop spent **461.77 ms per call** using ordinary named comparisons. Giving EQ and two-argument fixnum < a direct path to the selected continuation reduced that to **357.16 ms**. On the previously optimized argument-slot runtime, the incremental saving was **13.98 ms per call** using the runtime's cached builtin identity.

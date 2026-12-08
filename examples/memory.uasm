@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; Turn A0 into 4, store a full word, replace one lane and read it back.
     PASS_M A0 FOUR -> A0
     NOT A1 ZERO -> M0

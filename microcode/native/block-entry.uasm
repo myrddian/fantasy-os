@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; Block instruction entry checks shared by MOVEW, MOVEB, FILLW, FILLB and OUTW
 ; (spec/isa/native-v5.1.md, timing in spec/isa/native-v6.md). After block_operands: A23 dst,
 ; A24 src or value, A25 count bits 30:0, M3 dst and M6 count bit 31. A27 and A28 are the

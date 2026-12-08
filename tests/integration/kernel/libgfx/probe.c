@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 #include "probe.h"
 
 int32_t main(void)
@@ -15,6 +21,11 @@ int32_t main(void)
     result = probe_transfers();
     if (result) {
         Print("LIBGFX transfer check %d\n", result);
+        return 1;
+    }
+    result = probe_text();
+    if (result) {
+        Print("LIBGFX text check %d\n", result);
         return 1;
     }
     result = probe_timing();

@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU Lesser General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See COPYING.LESSER and LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 #include "internal.h"
 
 /* Blitter v2 for the synchronous calls (spec/abi/libgfx-v1.md#blitter-v2): the session's logic
@@ -56,8 +62,7 @@ Cons32DeviceStatus gfx_drain(void)
     return status;
 }
 
-/* Up to GFX_BATCH pixels of one row from column `u` of the clipped box, with the CPU. */
-static void expand_pixels(const GfxExpand *e, int32_t y, uint32_t u, uint32_t count)
+void gfx_expand_pixels(const GfxExpand *e, int32_t y, uint32_t u, uint32_t count)
 {
     uint32_t row = e->source.base + (uint32_t)(e->row + y - e->box.top) * e->source.stride;
     for (uint32_t i = 0; i < count; ++i) {
@@ -79,7 +84,7 @@ static Cons32DeviceStatus expand_scalar(const GfxExpand *e)
             uint32_t enabled = gfx_irq_save();
             Cons32DeviceStatus status = gfx_guard(false);
             if (status == CONS32_DEVICE_OK) {
-                expand_pixels(e, y, u, count);
+                gfx_expand_pixels(e, y, u, count);
                 u += count;
             }
             gfx_irq_restore(enabled);

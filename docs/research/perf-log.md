@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Performance log
 
 The owner asked on 2026-11-29 for benches to be run after each task while the block operations, glyph plane, Blitter v2 and Plan G1 are built. They are measurements, not tests: each was run on its own on the M1 Max reference host, with no other build or test running. Guest numbers are clock edges at 16 MHz, where a frame is 266,666 edges.
@@ -2770,6 +2777,30 @@ Where the time goes now, from a profile with `TimeEdges` around each step (it co
 - **Chained spans.** The 8-thread hold save's longest masked span moved from 5,521 to 6,568, and Print + burst + show tick from 4,919 to 6,375. The traces show the same chained handlers as before, with a tick now landing while a repaint step is due. Both are under the 6,725 that kernel v6 records for phase 41, and under 8,295.
 - `make bench-video`: `render_edges=175616`, `render_ns=3140625`, `compose_ns=779979`. The edges are unchanged.
 - `make test-emulator-performance`: Robo-Soccer at 88.52 MHz (3.28 ms p99), the panel at 92.28 MHz (3.16 ms p99). The baseline run measured 85.15 and 89.11 MHz, so the host varies by a few percent.
+
+## 2026-12-09: raster text on Blitter v2 expand (branch claude/sharp-darwin-9907d6, from 4853371)
+
+`gfx_text` in a hardware session moves from v1's colour atlases, a 416-edge key copy a glyph from one of two 32 KiB atlases in scratch, to the Blitter v2 expand (START 4) from a 4 KiB 1-bit copy of the font in scratch ([LIBGFX v2 raster text](../../spec/abi/libgfx-v2.md#raster-text)). A string that the clip keeps whole is one descriptor queue. Pane text is unchanged.
+
+**Bench** (`make bench-gfx-text`, `tests/benchmarks/gfx-text.sh`). A `BUFFERED_1024` session draws the 40 glyphs of "The quick brown fox jumps over the lazy " at even columns, fg 15, bg 1. Each case is the least of three runs, timed by `TimeEdges` around the call with interrupts on. The expand and queue rows are made by the program's own calls: one `gfx_expand` a glyph from a per-glyph scratch bitmap, and one `gfx_queue_add` a glyph followed by `gfx_queue_submit` and `BlitWait`. Those rows do not change with the library. The atlas column is the base's library, built from the same sources with the same compiler and run back to back. "Per glyph start" was an intermediate build: one expand started a glyph from a precomputed command, without the queue.
+
+| Case, 40 glyphs | Atlas (base) | Expand, per glyph start | Expand, one queue (merged) |
+| --- | ---: | ---: | ---: |
+| `gfx_text`, transparent | 403,724 (10,093 a glyph) | 66,952 (1,673) | 32,725 (818) |
+| `gfx_text`, opaque | 419,226 (10,480) | 66,957 (1,673) | 32,730 (818) |
+| `gfx_text`, first use after `gfx_font_reload` | 756,110 (18,902) | 82,708 (2,067) | 51,783 (1,294) |
+| `gfx_text`, opaque in XOR (background fill first) | 423,303 (10,582) | 94,364 (2,359) | 49,794 (1,244) |
+| Program's `gfx_expand` a glyph | 172,320 (4,308) | | |
+| Program's queue, until `BlitWait` returns | 160,802; submit returned at 144,245 | | |
+
+**Blitter edges of one 8 × 16 glyph at an even column**, read from BLIT_EDGES after the call: 416 for the atlas key copy and 320 for an expand, as `32 + 8H + 2T` predicts (64 + 64 transfers against 16 + 64). A one-glyph `gfx_text` now reads 368: the queue adds 48 fetch edges an entry.
+
+- **The CPU, not the Blitter, was the cost.** Each atlas glyph took about 10,000 edges: three steps through `gfx_step` and a `BlitWait` sleep after every 416-edge blit. The first expand build, which kept one step a glyph, took 4,440 a glyph. Computing each glyph's command from one built at begin, so that only the source and column change, brought that to 1,673.
+- **The queue** writes 12 descriptor words a glyph and starts the chain once, so the CPU no longer waits on the Blitter between glyphs. It costs 818 a glyph, of which the Blitter's own work is 368. A trial that wrote the descriptor words inline took 29,285 (732 a glyph). The merged code reuses `gfx_descriptor_store`, shared with `gfx_queue_add`, for about 90 edges a glyph. The CPU cannot append descriptors while the chain runs, because a running expand locks scratch, its source.
+- **The program's own queue** costs 3,600 edges a glyph in `gfx_queue_add`, which validates and clips every entry, so the library's internal queue is about 4.4 times cheaper.
+- **Scratch.** Text keeps 12 KiB, the font rows and its queue, instead of 64 KiB of atlases, so bitmaps get 244 KiB.
+
+**Emulator** (`make test-emulator-performance`, host load average about 5). Robo-Soccer's scoreboard uses `gfx_text`. With the same kernel and images, a DUEL linked against the base library published 89 scenes in 120 vblanks in both runs, and the merged library 116 in every run. Duel host speed: 88.60 and 88.39 MHz against 85.90, 86.84 and 87.58, with p99 3.36–3.39 ms against 3.56–3.62. That is about 2 % slower, under the load other sessions put on the host. The duel now runs more Blitter work per edge, so this needs a quiet-host rerun before anyone reads it as a cost. The panel ran at 89.78 MHz, 3.38 ms p99.
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: debug.sh MCP KERNEL.c32n EXPORTS.c DISK-TOOL SYSTEM-IMG
 # The kernel-aware MCP tools end to end (ADR 0011, "Testing"): crash_report, task_list and
 # symbol_lookup on the real kernel and the system disk. An agent boots, lists the disk and runs a

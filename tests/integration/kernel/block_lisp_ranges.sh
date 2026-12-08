@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Every Lisp byte-vector copy and fill case of block-access/range.lsp against its byte loop:
 # lengths around the libc crossovers, start offsets 0-3 on both sides, disjoint and overlapping
 # in both directions. The bootstrap interpreter needs over a billion clocks, so this runs in

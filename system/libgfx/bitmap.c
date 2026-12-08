@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU Lesser General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See COPYING.LESSER and LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 #include "internal.h"
 
 #define HANDLE_SLOT_BITS 5u
@@ -30,7 +36,7 @@ bool gfx_surface(uint32_t handle, GfxSurface *surface)
 
 static uint32_t first_fit(uint32_t size)
 {
-    uint32_t start = GFX_ATLAS_AREA;
+    uint32_t start = GFX_TEXT_AREA;
     while (size <= GFX_SCRATCH_BYTES - start) {
         uint32_t next = start;
         for (uint32_t i = 0; i < GFX_BITMAP_LIMIT; ++i) {

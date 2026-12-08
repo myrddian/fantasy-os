@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 CC ?= cc
 AR ?= ar
 # Make predefines AR, so ?= has no effect. On macOS a GNU ar earlier in PATH, such as
@@ -48,7 +53,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-native-cache test-lisp-demos \
         test-lisp-conditions test-lisp-workbench test-lisp-repl-loops test-lisp-band \
         test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
-        test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-console bench-loader bench-blocks bench-xch bench-stacks test-elf-text clean \
+        test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-gfx-text bench-console bench-loader bench-blocks bench-xch bench-stacks test-elf-text clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
         demo-synth demo-copper-blitter play-railball run-gui test-gui bench-gui test-railball test-robo-soccer test-emulator-performance bench-bus-idle
 
@@ -161,6 +166,11 @@ build/cons32-videobench: $(MACHINE_SOURCES) $(wildcard tools/videobench/*.odin) 
 
 bench-video: build/cons32-videobench
 	build/cons32-videobench
+
+# Raster text against expand and queue calls made by the program: guest edges, never asserted.
+bench-gfx-text: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img build/libgfx.o \
+                build/libc.o build/cons32cc build/cons32-ld
+	sh tests/benchmarks/gfx-text.sh build/libgfx.o
 
 # The console benchmark: each console operation's clocks and longest interrupts-off span.
 build/cons32-consolebench: $(MACHINE_SOURCES) $(wildcard tools/consolebench/*.odin) build/libcons32.a

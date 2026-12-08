@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # CONS-32 native ISA v2
 
 Native ISA v2 is a superset of [v1](native-v1.md) and formalizes [ADR 0010](../../docs/adr/0010-phase5a-platform-and-compiler.md). Opcodes 00–17 keep their v1 encoding, stack effect and traps. Everything in v1 about words, little-endian encoding, operand words, alignment, raw 0 or 1 comparisons, tagged pairs and the assembly syntax still applies, except where this file amends it. Stack descriptions list the top item on the right. All new instructions run in the native microprogram on [CPU v1](../microarchitecture/processor-v1.md). Opcode words with bits 31:8 nonzero enter vector 5 (reason 8). An opcode above 3B faults through its unset dispatch entry (`Dispatch_Missing`).

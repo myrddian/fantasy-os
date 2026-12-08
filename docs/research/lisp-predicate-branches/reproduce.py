@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 """Run from repository root at 4379071 with the CONS-32 development toolchain."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path

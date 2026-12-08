@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: kernel_slow.sh MCP MONITOR CC KERNEL.c32n LD DISK-TOOL SYSTEM-IMG EXPORTS.c LIBC
 # The kernel scripts that keep make test over its 60 second budget, run by make test-slow: together
 # they take over 60 seconds. kernel/shell.sh drives the shell on the real kernel with the system

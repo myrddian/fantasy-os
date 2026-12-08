@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # 0023 · A 32 MiB disk
 
 **Status:** Accepted. The owner chose a fixed 32 MiB disk on 2026-11-28, over a disk sized per image and over a format change for more than 32 MiB. Items marked *ruling* were decided by the writer.

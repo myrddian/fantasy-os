@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 """Original one-shot factory instruments and an eight-lane CONS-32 MOD writer."""
 from functools import lru_cache
 from math import exp, sin, sqrt, tanh, tau

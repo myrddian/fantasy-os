@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; MOVER and FILLR, `desc → result`, with the registers of block-rect-entry.uasm. A chunk end sets
 ; A51 = D + 24, and every entry, interrupt entry and vector 7 clear it, so a redispatch that
 ; follows a chunk end directly, with the same D on TOS, resumes from the scratchpad without

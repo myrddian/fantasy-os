@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Operand order in step 4's schedule (compiler/ssa_sched.c), checked by run_ssa.sh. In each
 // function a leaf (an argument's slot or a constant) comes before a value computed from the other
 // argument. That value stays on the stack. A commutative operation takes the leaf pushed after it,

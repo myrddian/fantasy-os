@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x1E
 // An interrupt handler written in C (spec/lang/c-builtins-v1.md#interrupt-handlers): the
 // __interrupt specifier, a prototype that lets __builtin_setivec install the handler before its

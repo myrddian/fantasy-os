@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # 0027 · Virtual consoles
 
 **Status:** Accepted. The owner decided on 2026-11-28 that virtual consoles are the only console model, used everywhere, as part of the [GUI shell design](../superpowers/specs/2026-11-28-gui-shell-design.md). Items marked *ruling* were decided by the writer.

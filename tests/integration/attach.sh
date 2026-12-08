@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Drive an already running SDL desktop through the actual stdio bridge. The restarted desktop has
 # 32 MiB of RAM and the kernel object's symbols, so attach sees the kernel at the top of that RAM.
 set -eu

@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: tools_vi_undo.sh MCP KERNEL.c32n DISK-TOOL SYSTEM-IMG
 # The undo and search of /BIN/VI (system/tools/vi, ADR 0015): u undoes the last change, one level,
 # and a second u does it again; an insert session from i or o to Escape is one change. /TEXT and

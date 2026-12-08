@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Lisp compiler, calling convention and boot microcode at 16 MHz
 
 Using compiled callers’ rooted argument slots directly gave the largest improvement on revision `4379071`. It reduced a 300-iteration compiled sum from 927 to 358 ms. Two changes written in the system Lisp compiler and an experimental stack-check instruction brought that to 311 ms. Paced EMACS inserts went from 334 to 272 to 265 ms. These were separate research images. Application source was identical throughout.

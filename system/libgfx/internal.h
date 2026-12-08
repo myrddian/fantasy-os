@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU Lesser General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See COPYING.LESSER and LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 #ifndef CONS32_LIBGFX_INTERNAL_H
 #define CONS32_LIBGFX_INTERNAL_H
 
@@ -11,11 +17,14 @@
 #define GFX_BATCH 32u
 #define GFX_BLIT_FILL_THRESHOLD 128u
 #define GFX_BITMAP_LIMIT 32u
-#define GFX_ATLAS_BYTES 32768u
 #define GFX_GLYPH_WIDTH 8u
 #define GFX_GLYPH_HEIGHT 16u
 #define GFX_GLYPH_LIMIT 128u /* glyphs in one text call */
-#define GFX_ATLAS_AREA (GFX_ATLAS_BYTES * 2u)
+/* Raster text's part of scratch: the 1-bit font rows it expands from, 16 bytes a glyph, then the
+ * descriptor queue that draws a whole string, a glyph's entries and the background's bands. */
+#define GFX_FONT_BYTES 4096u
+#define GFX_TEXT_QUEUE_BYTES 8192u
+#define GFX_TEXT_AREA (GFX_FONT_BYTES + GFX_TEXT_QUEUE_BYTES)
 #define GFX_SCRATCH_BYTES 262144u
 #define GFX_TILE_COUNT 8192u
 #define GFX_TILE_BYTES 32u
@@ -147,6 +156,10 @@ typedef struct {
     uint32_t background;
     bool reverse;
     bool keyed;
+    /* Raster text: the expand of a glyph whose box the clip keeps whole, but for its source and
+     * column, when `whole_rows` says the clip keeps every row. */
+    bool whole_rows;
+    GfxCommand command;
 } GfxJob;
 
 typedef struct {
@@ -185,6 +198,7 @@ typedef struct {
     uint8_t *pane_atlas[2]; /* a pane session's glyph atlases, in the heap */
     Cons32DeviceStatus (*text_step)(const uint8_t *slice); /* the open session's text step */
     bool scene; /* a scene session (spec/abi/libgfx-v2.md#scene-sessions): the scene lease's */
+    uint32_t font_glyphs[8]; /* the glyphs whose rows raster text has copied into scratch */
 } GfxState;
 
 extern GfxState gfx_state;
@@ -231,6 +245,7 @@ Cons32DeviceStatus gfx_issue_command(const GfxCommand *command);
 /* Sleeps until the Blitter is idle. */
 Cons32DeviceStatus gfx_drain(void);
 bool gfx_queue_try_seq(uint32_t flags, Cons32DeviceStatus *status);
+void gfx_descriptor_store(volatile uint32_t *d, const GfxCommand *command);
 void gfx_queue_close_seq(void);
 
 typedef struct {
@@ -300,11 +315,18 @@ bool gfx_expand_resolve(int32_t x, int32_t y, uint32_t handle, uint32_t w, uint3
                         uint32_t fg, uint32_t bg, GfxExpand *e);
 bool gfx_expand_hardware(const GfxExpand *e);
 uint32_t gfx_expand_band(const GfxExpand *e, uint32_t row, GfxCommand *command);
+/* Up to GFX_BATCH pixels of row `y` of an expand's clipped box from column `u`, with the CPU. */
+void gfx_expand_pixels(const GfxExpand *e, int32_t y, uint32_t u, uint32_t count);
 Cons32DeviceStatus gfx_band_done(uint32_t width, uint32_t height, uint32_t operands);
 Cons32DeviceStatus gfx_upload_step(const uint8_t *slice);
 uint32_t gfx_upload_length(void);
 uint32_t gfx_upload_offset(void);
 Cons32DeviceStatus gfx_text_step(const uint8_t *slice);
+/* text.c and text_queue.c: a glyph's 1-bit rows in scratch, and a whole string as one queue. */
+Cons32DeviceStatus gfx_font_load(uint32_t glyph);
+#define GFX_FONT_LOADED(glyph) ((gfx_state.font_glyphs[(glyph) / 32u] >> ((glyph) & 31u)) & 1u)
+bool gfx_text_queue_fits(const GfxJob *job);
+Cons32DeviceStatus gfx_text_queue(GfxJob *job, const uint8_t *glyphs);
 Cons32DeviceStatus gfx_copper_step(void);
 /* One stepper batch of a line on the CPU, in the session's clip and logic mode. */
 Cons32DeviceStatus gfx_line_cpu(GfxJob *job);

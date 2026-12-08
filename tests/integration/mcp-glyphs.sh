@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: mcp-glyphs.sh MCP NATIVE-ASSEMBLER
 # MCP glyph_read on a reset machine: its schema, a zero map, the rectangle checks, and the whole
 # zero map in one reply under the 64 KiB cap. Then the response cap: a map of real cell words

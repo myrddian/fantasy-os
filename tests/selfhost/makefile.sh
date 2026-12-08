@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: makefile.sh "HEADER..." SOURCE...
 # Writes to standard output the MAKEFILE of /SRC/CC on build/selfhost.img (ADR 0015, the
 # self-hosting proof). The build generates it from the Makefile's list of CC's sources, so the two

@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x2718B0A0
 // Loop-invariant code motion (docs/superpowers/specs/2026-11-30-compiler-ssa-design.md, step 3)
 // against host cc: each check's want is what host cc gives for these functions. Under --ssa the

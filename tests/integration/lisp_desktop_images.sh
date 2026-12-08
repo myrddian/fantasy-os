@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Checks the images lisp_desktop.sh boots: a C32N v6 kernel, and a C32U v3 microstore that is
 # the packed v6 build. Prints the count of assembled words other than HALT and of dispatch
 # entries other than UNSET.

@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; Native ISA v3 trap delivery and SETTVEC, opcode 3C (spec/isa/native-v3.md#trap-delivery). The
 ; v3 image assembles every shared `TRAP n` as `JMP trap_n`. A stub sets M3 = reason, M6 = the
 ; frame PC and M7 = the fault address, then trap_check halts with `TRAP n` when no handler is set

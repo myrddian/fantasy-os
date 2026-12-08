@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # 0012 · Sound system: sample channels and SID-style voices
 
 **Status:** Accepted. Implemented in [Plan S1](../superpowers/plans/2026-11-26-sound-hardware.md) and [Plan S2](../superpowers/plans/2026-11-26-sound-software.md). This decision amends [0008](0008-personal-computer-devices.md) and follows the [sound design](../superpowers/specs/2026-11-26-sound-design.md).

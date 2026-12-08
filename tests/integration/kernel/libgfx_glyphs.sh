@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: libgfx_glyphs.sh MCP KERNEL DISK-TOOL SYSTEM-IMG PROGRAM
 # The LIBGFX glyph plane calls, banded blits, BlitWait and the Blitter v2 calls on the guest
 # kernel, read back through MCP glyph_read while the plane is shown and after the kernel's

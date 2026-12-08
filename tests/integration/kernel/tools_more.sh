@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: tools_more.sh MCP KERNEL.c32n DISK-TOOL SYSTEM-IMG
 # The pager /BIN/MORE (system/tools, ADR 0015), run from the shell on the real kernel through MCP,
 # on a scratch copy of the system disk that holds files in /D: 100 numbered lines with "needle" on

@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // The shell's shared declarations (spec/abi/kernel-v1.md#shell). The shell is one program object
 // and one translation unit: shell.HC includes files.HC, tasks.HC and monitor.HC, so every helper
 // can be static. A global function would be exported into the system symbol table and clash with

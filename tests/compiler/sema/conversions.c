@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 /* Integer promotions and the usual arithmetic conversions for 8/16/32-bit types. */
 _Static_assert((char)200 < 0, "char is signed");
 _Static_assert((unsigned char)200 > 0, "unsigned char");

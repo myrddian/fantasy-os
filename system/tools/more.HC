@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // more FILE: a full-screen pager. The page fills all rows but the last, which is the status line,
 // FILE  LINE/TOTAL with (END) once the page reaches the end; long lines wrap. Keys: space the
 // next page, b the page before, Return the next row, / then text and Return a forward search

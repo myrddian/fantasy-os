@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // vi's normal mode: the motions, the edits x, dd, yy and p, u, and i, a and o, which enter insert
 // mode. In normal mode the cursor sits on a byte of its line, or at column 0 of an empty one. A
 // line move keeps the column of the last key that was not a line move, clamped to the line. A word

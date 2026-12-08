@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; Native ISA v2 shifts, multiply, negation and signed comparison: opcodes 1E-21, 26-2A
 ; (spec/isa/native-v2.md#arithmetic-and-comparison). The ALU takes the shift count from M
 ; bits 4:0, as the ISA does.

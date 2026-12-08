@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Loop-carried values in step 4 (compiler/ssa_sink.c, compiler/ssa_color.c), checked by
 // run_ssa.sh. The tree walker writes p++ and n-- as the new value before the old value's last
 // use; that increment moves after the use, so the new value takes the old one's position and the

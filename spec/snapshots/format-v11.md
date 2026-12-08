@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Machine snapshot format v11
 
 Format v11 is [v10](format-v10.md) with the 32 MiB block medium of [peripherals v8](../devices/mmio-v8.md). The CPU block keeps the [v4 fields](format-v10.md#cpu-block-v4) of v10. The device payload grows by 25,165,824 bytes, and the parts before it are unchanged. Let R be the RAM size in bytes.

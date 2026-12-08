@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Emulator host performance, 2026-11-29
 
 The owner asked where the emulator's host time goes and for the clear, low-risk ways to make it faster, with guest behaviour kept bit-exact: the same edge counts and device timing, the same snapshots, deterministic replay, and the C model as the reference. Branch claude/sleepy-tharp-0d75a9, M1 Max reference host, after the batched debugger work in the same branch. Timing is measured, never asserted.

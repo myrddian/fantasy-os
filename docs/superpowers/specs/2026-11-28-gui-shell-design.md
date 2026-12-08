@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # The CONS-32 GUI shell — design
 
 **Status:** approved by the owner on 2026-11-28. Items marked *call* are the writer's choices. The owner accepted the writer's picks on the builder check's four open questions. Concept: [2026-11-28-gui-shell-concept.svg](2026-11-28-gui-shell-concept.svg).

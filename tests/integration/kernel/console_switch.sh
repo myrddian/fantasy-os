@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: console_switch.sh MCP KERNEL.c32n SYSTEM-IMG
 # Text consoles and the graphics console (spec/abi/kernel-v6.md#console-switching, ADR 0028
 # Amendment 1 A1) on the real kernel through MCP. /BIN/TST/GFXCON (tests/kernel/programs/gfxcon.c),

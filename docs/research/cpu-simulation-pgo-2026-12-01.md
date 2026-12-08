@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Active CPU simulation on the M1 Max and M5 Max
 
 Clang profile-guided optimization (PGO) of the host CPU and memory translation unit gave the largest measured gain. An EMACS editing replay reached **55.00 MHz on M1 Max** and **85.50 MHz on M5 Max**, about 1.9× the release build on each. Both builds executed **264,112,000 guest clocks and 128,343,751 native dispatches** for the same 48 edits. At the machine's 16 MHz clock this sequence takes 16.507 guest seconds in either build.

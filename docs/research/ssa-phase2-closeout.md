@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # cons32cc phase 2 close-out measurements
 
 Same-source normal and SSA system images were built separately with the stock native v6 microcode. Automatic inlining was off. The four fixed-end workloads use the original study profiler and markers. Its clock column charges dispatched instructions, so reset and halt edges can differ slightly from the standalone bench totals. Each workload ran separately. The historical comparison uses the software and guest compiler shipped at 12ad1c2.

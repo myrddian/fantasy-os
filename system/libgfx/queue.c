@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU Lesser General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See COPYING.LESSER and LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 #include "internal.h"
 
 /* The descriptor queue (spec/abi/libgfx-v1.md#blitter-v2, peripherals v11). Entries are clipped
@@ -11,10 +17,9 @@ static volatile uint32_t *descriptor(uint32_t index)
     return (volatile uint32_t *)(gfx_state.queue_base + GFX_DESCRIPTOR_BYTES * index);
 }
 
-/* Writes descriptor `index`, linked to the next one. Submit ends the chain. */
-static void store(uint32_t index, const GfxCommand *command)
+/* Writes `command` as the descriptor at `d`, linked to the one after it. */
+void gfx_descriptor_store(volatile uint32_t *d, const GfxCommand *command)
 {
-    volatile uint32_t *d = descriptor(index);
     d[0] = command->source.base;
     d[1] = command->destination.base;
     d[2] = command->source.xy;
@@ -26,7 +31,13 @@ static void store(uint32_t index, const GfxCommand *command)
     d[8] = command->mode;
     d[9] = command->end;
     d[10] = command->operation;
-    d[11] = (uint32_t)descriptor(index + 1u);
+    d[11] = (uint32_t)(d + GFX_DESCRIPTOR_BYTES / 4u);
+}
+
+/* Writes descriptor `index`, linked to the next one. Submit ends the chain. */
+static void store(uint32_t index, const GfxCommand *command)
+{
+    gfx_descriptor_store(descriptor(index), command);
 }
 
 /* A queued entry adds its bands after the committed count, and commits them only if all fit. */

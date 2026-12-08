@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # make v1
 
 `make` rebuilds programs from a `MAKEFILE` on CONS-32 and on the host ([ADR 0015](../../docs/adr/0015-system-utilities.md#the-compiler-and-the-build-tools)). It is written in the compiler's C subset in `tools/make/` and reaches the host only through `compiler/sys.h`, so one source builds `build/cons32-make` for the Mac and `/BIN/MAKE` for the system disk. `/BIN/MAKE` asks the loader for 32 heap pages ([programs](../abi/kernel-v1.md#programs)).

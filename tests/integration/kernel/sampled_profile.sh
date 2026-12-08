@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: sampled_profile.sh MCP KERNEL.c32n KERNEL.o SYSTEM-IMG
 # The default sampled profile of a kernel boot with --symbols names the functions it samples. The
 # boot loads programs from disk and settles in the idle loop, so the idle loop (the static boot),

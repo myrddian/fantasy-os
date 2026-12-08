@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # CONS-32 native ISA v1
 
 Native code is little-endian and starts at byte address zero. An opcode occupies bits 7:0 of a 32-bit word. Bits 31:8 must be zero. The program counter advances by four bytes for each word read. Opcodes that take an operand read a second 32-bit word in full.

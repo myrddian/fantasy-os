@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // trap: 9
 // A division by a divisor that constant propagation finds to be 0 (z meets 0 on both paths) keeps
 // its DIV and traps with reason 9 (spec/isa/native-v2.md), with --ssa as without.

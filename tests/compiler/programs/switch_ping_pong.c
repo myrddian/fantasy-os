@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x600D
 // __builtin_switch_context (spec/lang/c-builtins-v1.md#context-switch) between main and a
 // second context whose stacks are arrays in BSS. Each side counts its turns and keeps a value on

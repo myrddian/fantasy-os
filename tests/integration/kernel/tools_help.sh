@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: tools_help.sh MCP KERNEL.c32n DISK-TOOL SYSTEM-IMG
 # HELP and the pages in /SYS/HELP (system/tools/help.HC, system/help, ADR 0015). The host checks
 # that every program in /BIN, a directory aside, has a page whose first line is its usage line,

@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # ld tests. Usage: sh tests/ld/run.sh LD CC ELFLINK MONITOR SYMBOLS LIBC
 #
 # LD is build/cons32-ld, CC build/cons32cc, ELFLINK the host test linker, MONITOR the monitor and

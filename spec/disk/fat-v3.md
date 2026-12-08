@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # FAT-simple disk format v3
 
 Version 3 of the file system, on the 32 MiB block medium of [peripherals v8](../devices/mmio-v8.md) and [v9](../devices/mmio-v9.md): 65,536 sectors of 512 bytes, LBA 0 to 65,535. It follows [ADR 0023](../../docs/adr/0023-32mib-disk.md). It is [FAT v2](fat-v2.md) with a larger table, so that one-sector clusters and 16-bit table entries fill the medium.

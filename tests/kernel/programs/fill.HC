@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // FILL, for the shell's restart test. It spawns sleeping threads until the task table is full and
 // TaskSpawnFn returns -7. Then its thread SWAP, at system priority, kills the shell and takes the
 // shell's slot at once, so the kernel cannot start a new shell (-7). Three seconds later SWAP

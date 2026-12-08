@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // vi's undo, one level. Every change to the buffer calls UndoRecord just before it touches the
 // lines, and the record keeps a copy of the lines the change is about to replace and the cursor
 // from before it. u swaps the lines back in, and keeps the ones it took out, so a second u does

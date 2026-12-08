@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // vi's screen: rows 0 to rows - 1 show the buffer from its top row and the last row is the status
 // line. A line takes as many rows as its cells need, at least one, where a tab spans the cells to
 // the next multiple of 8 and every other byte one cell, shown as itself from 20 to 7E and as ?

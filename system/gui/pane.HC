@@ -5,6 +5,8 @@
 
 #define PANE_TASKS 64 // the task table's entries (spec/abi/kernel-v1.md#task-table)
 
+static Bool pane_ended; // PaneCheck saw a program end since the who line last looked
+
 // The cells that fit in pixels, less strip cells for a title, capped at max.
 static I32 PaneCells(I32 pixels, I32 cell, I32 strip, I32 max)
 {
@@ -188,7 +190,8 @@ static U0 PaneEnd(class Pane *p, I32 number)
 // Notes when the pane's program has ended: its task entry is free, or now holds another task,
 // whose exit code is lost, so -1 stands for it. TaskInfo copies nothing from a free entry, but
 // TaskWait returns the exit code a free entry keeps at once. Ids are handed out in turn, so the
-// entry is not taken again between the two calls. Tries a failed resize again.
+// entry is not taken again between the two calls. Tries a failed resize again. Sets pane_ended
+// when it sees a program end, for the who line (gui.HC).
 static U0 PaneCheck(class Pane *p, I32 number)
 {
     KTaskInfo info;
@@ -207,6 +210,7 @@ static U0 PaneCheck(class Pane *p, I32 number)
         p->done = true;
         p->code = info.state == TASK_FREE ? info.exit_code : -1;
         p->title_dirty = true;
+        pane_ended = true;
     }
 }
 

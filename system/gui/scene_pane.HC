@@ -88,7 +88,8 @@ static U0 SceneRenew(class GuiState *g)
 }
 
 // scene COMMAND [ARGS]: runs the program COMMAND names in a new scene pane and leases it the scene
-// engine. Logs GUI scene P T, or GUI scene error E when the lease is refused.
+// engine. Logs GUI scene P T, or GUI scene error E when the lease is refused. A scene pane closed
+// in the same event drain no longer counts, though SceneFrame has not seen it yet.
 static I32 CommandScene(class GuiState *g, U8 *args)
 {
     U8 path[GUI_PATH_MAX];
@@ -101,7 +102,8 @@ static I32 CommandScene(class GuiState *g, U8 *args)
         CmdlineMessage(g, "usage: scene COMMAND", "");
         return COMMAND_FAILED;
     }
-    if (g->scene_pane >= 0) {
+    if (g->scene_pane >= 0 && g->panes[g->scene_pane].used &&
+        g->panes[g->scene_pane].kind == PANE_SCENE) {
         CmdlineMessage(g, "one scene pane at a time: close it first", "");
         return COMMAND_FAILED;
     }

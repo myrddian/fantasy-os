@@ -148,7 +148,20 @@ static U0 ChromeDesktop()
     }
 }
 
-// The who line: user, theme, focused task, frame rate and free disk.
+// The who line's task: the focused pane's program while it runs, or 0 for none. When it changes the
+// who line is redrawn; focus changes and the once-a-second checks call this.
+static U0 WhoCheck(class GuiState *g)
+{
+    class Pane *p = g->focus >= 0 ? &g->panes[g->focus] : NULL;
+    I32 task = p != NULL && p->used && !p->done && p->task > 0 ? p->task : 0;
+
+    if (task != g->who_task) {
+        g->who_task = task;
+        g->dirty |= GUI_DIRTY_WHO;
+    }
+}
+
+// The who line: user, theme, the focused pane's task or -, frame rate and free disk.
 static U0 ChromeWho(class Theme *t, class GuiState *g)
 {
     U8 text[CHROME_TEXT_MAX + 1];
@@ -157,7 +170,13 @@ static U0 ChromeWho(class Theme *t, class GuiState *g)
     strcat(text, g->user);
     strcat(text, "  ");
     strcat(text, t->name);
-    strcat(text, "  TASK -  ");
+    strcat(text, "  TASK ");
+    if (g->who_task > 0) {
+        AppendDecimal(text, g->who_task);
+    } else {
+        strcat(text, "-");
+    }
+    strcat(text, "  ");
     AppendDecimal(text, g->fps);
     strcat(text, " FPS  ");
     AppendDecimal(text, g->free_kib);
@@ -168,11 +187,14 @@ static U0 ChromeWho(class Theme *t, class GuiState *g)
 }
 
 // Draws the parts that g->dirty names and clears it, and the raster while g->raster_pages asks.
-// The mouse-documentation line is blank until a later task fills it.
+// The mouse-documentation line is doc.HC's.
 static U0 ChromeDraw(class Theme *t, class GuiState *g)
 {
     I32 i;
 
+    if (g->dirty & (GUI_DIRTY_POINTER | GUI_DIRTY_BAR | GUI_DIRTY_DESKTOP)) {
+        DocCheck(g);
+    }
     if (g->dirty & GUI_DIRTY_PALETTE) {
         for (i = 0; i < THEME_COLOURS; i++) {
             gfx_palette_set(i, t->palette[i]);
@@ -191,8 +213,7 @@ static U0 ChromeDraw(class Theme *t, class GuiState *g)
         CmdlineDraw(t, g);
     }
     if (g->dirty & GUI_DIRTY_DOC) {
-        RowClear(t->bar_text, t->bar);
-        RowPut(GUI_DOC_ROW);
+        DocDraw(t, g);
     }
     if (g->dirty & GUI_DIRTY_WHO) {
         ChromeWho(t, g);

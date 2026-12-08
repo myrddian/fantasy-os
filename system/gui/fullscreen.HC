@@ -8,7 +8,9 @@
 // and redraws everything. After a hold
 // the command line asks End or Keep: e ends the program, k keeps it held, and held lists the kept
 // ones, which resume ID gives the screen again. A held program that ends, killed from the rescue
-// SHELL say, drops out of held. Log lines: GUI lent T, GUI held T, GUI resume T, GUI returned T.
+// SHELL say, drops out of held, or out of the question with ended: T. A lost type-9 event is made
+// good once a second (FullLost). Log lines: GUI lent T, GUI held T, GUI resume T, GUI returned T
+// and GUI lost T.
 
 #define FULL_CHAR 7u
 #define FULL_LENT 1u
@@ -57,7 +59,8 @@ static I32 ScreenOpen(Bool boot)
 // lent, drawing nothing, and the main loop calls this again each turn.
 // The first failure is logged, GUI reopen error N, and then the success, GUI reopen done. On
 // success everything is redrawn, the palette too, with the icons, font and Copper band set up
-// again (look.HC), and lending is armed again.
+// again (look.HC), and lending is armed again. Releases that came while lent were dropped, so a
+// divider drag ends and no key stays pressed on the command line.
 static U0 ScreenReopen(class GuiState *g)
 {
     I32 status = ScreenOpen(false);
@@ -75,6 +78,9 @@ static U0 ScreenReopen(class GuiState *g)
     g->reopen = false;
     g->reopen_failed = false;
     g->lent = false;
+    g->drag = -1;
+    g->drag_at = -1;
+    memset(g->cmdline_keys, 0, sizeof(g->cmdline_keys));
     g->dirty = GUI_DIRTY_ALL;
     g->raster_pages = GUI_RASTER_PAGES;
     LookScreen(g, true);
@@ -116,7 +122,22 @@ static U0 FullPurge(class GuiState *g)
     }
 }
 
+// Keeps held program task for resume, logging GUI held T.
+static U0 FullKeep(class GuiState *g, I32 task)
+{
+    I32 i;
+
+    FullPurge(g);
+    for (i = 0; i < g->held_count && g->held[i] != task; i++) {
+    }
+    if (i == g->held_count && g->held_count < GUI_HELD_MAX) {
+        g->held[g->held_count++] = task;
+    }
+    "GUI held %d\n", task;
+}
+
 // The held program's End/Keep answer: e or E ends it, k or K keeps it held. Other characters wait.
+// The program may have ended meanwhile and its id been reused, so only a held one is killed.
 static U0 FullAnswer(class GuiState *g, U32 c)
 {
     U8 id[12];
@@ -124,14 +145,12 @@ static U0 FullAnswer(class GuiState *g, U32 c)
     id[0] = 0;
     AppendDecimal(id, g->asking);
     if (c == 'k' || c == 'K') {
-        FullPurge(g);
-        if (g->held_count < GUI_HELD_MAX) {
-            g->held[g->held_count++] = g->asking;
-        }
-        "GUI held %d\n", g->asking;
+        FullKeep(g, g->asking);
         CmdlineMessage(g, "kept: resume ", id);
     } else if (c == 'e' || c == 'E') {
-        TaskKill(g->asking);
+        if (FullHeld(g->asking)) {
+            TaskKill(g->asking);
+        }
         CmdlineMessage(g, "ended ", id);
     } else {
         return;
@@ -139,10 +158,15 @@ static U0 FullAnswer(class GuiState *g, U32 c)
     g->asking = 0;
 }
 
+// Asks End or Keep for held program task. A program still waiting for its answer is kept first,
+// so the kernel's hold of it stays visible to held and resume.
 static U0 FullAsk(class GuiState *g, I32 task)
 {
     U8 text[GUI_CMDLINE_MAX + 1];
 
+    if (g->asking > 0 && g->asking != task) {
+        FullKeep(g, g->asking);
+    }
     g->asking = task;
     strcpy(text, "held ");
     AppendDecimal(text, task);
@@ -175,11 +199,50 @@ static U0 FullscreenEvent(class GuiState *g, U32 event)
     }
 }
 
-// Once a second: kept programs that ended drop out of held. A type-9 event is never made good from
-// the borrower's task entry, which shows it held while the hold still saves the screen.
+// Once a second while lent, for a lost type-9 event (kernel-v6, A lost event): a borrower that
+// still runs, not held, has the screen. Otherwise GraphicsAcquire is the race-free probe. The
+// borrower's task entry alone is not, as it shows held while the hold still saves the screen. The
+// GUI's call returns 0 only once the GUI owns graphics again; while the borrower owns them, a hold
+// still saving included, it is a borrow from a task that does not lend, which the kernel refuses
+// with -6 and changes nothing. Then the screen is back: held asks End or Keep, as the held event
+// would, and an ended borrower is returned. Logs GUI lost T.
+static U0 FullLost(class GuiState *g)
+{
+    KTaskInfo info;
+    I32 task = g->lent_task;
+    Bool known = TaskInfo(task, &info) == 0;
+
+    if (known && info.state != TASK_HELD) {
+        return;
+    }
+    if (GraphicsAcquire() != 0) {
+        return;
+    }
+    "GUI lost %d\n", task;
+    ScreenBack(g);
+    if (FullHeld(task)) {
+        FullAsk(g, task);
+    } else {
+        "GUI returned %d\n", task;
+    }
+}
+
+// Once a second: kept programs that ended drop out of held, a program that ended while its End/Keep
+// question waited drops out of it, saying ended: T, and a lost type-9 event is made good.
 static U0 FullscreenCheck(class GuiState *g)
 {
+    U8 id[12];
+
     FullPurge(g);
+    if (g->asking > 0 && !FullHeld(g->asking)) {
+        id[0] = 0;
+        AppendDecimal(id, g->asking);
+        CmdlineMessage(g, "ended: ", id);
+        g->asking = 0;
+    }
+    if (g->lent && !g->reopen) {
+        FullLost(g);
+    }
 }
 
 // held: lists the kept programs, held: T NAME, ..., or held: none.

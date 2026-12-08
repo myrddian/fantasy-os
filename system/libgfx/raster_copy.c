@@ -4,7 +4,8 @@
 
 /* gfx_raster_copy (spec/abi/libgfx-v2.md#copying-ram-to-the-raster): copies a rectangle of bytes
  * from RAM to a hardware session's raster, the draw page of a buffered one, with MOVER. A copy of
- * 320 x 240 runs for about 200,000 edges, far past the interrupt-mask limit, so it goes in bands.
+ * 320 x 240 is about 200,000 edges of MOVER alone, and the whole call measures about 265,000 to
+ * 268,000 (ADR 0028 A7), far past the interrupt-mask limit, so it goes in bands.
  * Each band checks the session's route with interrupts off and copies in the same span, so a
  * borrow of the screen, or any other change of route, that lands between two bands stops the copy
  * with CONFLICT before it writes another byte. MOVER to the draw page costs about 2.6 edges a

@@ -192,11 +192,15 @@ static Bool LookDraw(class GuiState *g, Bool icons)
 
 // theme NAME: loads /SYS/THEMES/NAME.THM and, when it loads, makes it the theme: palette entries
 // 0 to 15, the text inks, the icons, the font and everything redrawn, logging GUI theme NAME.
-// Otherwise ThemeLoad has logged the problem and the current theme stays. Returns 0 or -1.
+// Otherwise ThemeLoad has logged the problem and the current theme stays. The scene pane is placed
+// again, as its key is the body colour. Returns 0 or -1.
 static I32 ThemeSwitch(class GuiState *g, U8 *name)
 {
     if (ThemeLoad(name, &theme_next) != 0) {
         return -1;
+    }
+    if (g->scene_pane >= 0 && g->panes[g->scene_pane].used) {
+        g->panes[g->scene_pane].place = true;
     }
     memcpy(&g->theme, &theme_next, sizeof(g->theme));
     TextPaneInks(&g->theme);

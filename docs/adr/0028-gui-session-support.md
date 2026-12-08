@@ -145,7 +145,6 @@ This extends ADR 0011 (MCP records), ADR 0013 and ADR 0017 (graphics ownership),
 ## Open items
 
 - Whether Ctrl+Alt+F2 suits full-screen games that read Ctrl and Alt themselves.
-- The Friendly theme's larger font. Version 1 uses the 8 × 16 font everywhere.
 - Finding a pane's tasks. `KTaskInfo` has no console field and there is no `ConTasks` call, so the GUI cannot find every task on a pane's console. On `close` it kills the pane's program and that program's descendants, found through the task table's parent field (GUI plan G2 rulings R2 and R2a). That works even after the program has ended, unless its id has been reused. It misses a task whose parent ended earlier and a task started on the console some other way. A console field, or a call that lists or ends a console's tasks, would close the gap; ADR 0027's orphan item still applies.
 
 ## Amendment 1 (2026-11-29): the GUI on the new hardware
@@ -308,12 +307,21 @@ The budgets assumed only the map writes. Reaching them needs one or more of thes
 - a multi-row `gfx_glyph_cells` or a glyph-map move in LIBGFX;
 - glyph-plane hardware that takes console cells in their text-attribute form through a textmap, so no cell is converted on the CPU.
 
-**Measured (GUI plan G2 Task 5, for the owner).** `make bench-gui` with a 320 × 240 pixel pane whose program marks its whole surface changed and presents every frame (`/BIN/TST/PAINTER F`) gives 265,414 edges for each GUI draw that copies it, at most 268,582, against the budget of 200,000: over by about 33 %. The draw is `ConDamageTake` and `gfx_raster_copy` of the 76,800 bytes from the surface to the draw page (`system/gui/pixel_pane.HC`, ruling R16). The `MOVER` itself is about 198,000 edges, 2.58 edges a byte, which is ADR 0029's measured rate (196,525). The rest is the route check. A borrow may land in the middle of the GUI's draw, so `gfx_raster_copy` checks the session's route and copies in one span with interrupts off. Its bands are sized for about 2,560 edges of `MOVER`: 3 rows of this pane, 80 bands, about 840 edges each for the mask, the route check and the descriptor. The `make test-libgfx` probe measures a band's masked span at 4,281 edges at most (320 × 3, the call's own checks included), and 4,101 for the narrowest band, 1 × 108. With an interrupt handler served at its end, up to 3,915 clocks, the worst is about 8,196, under the 8,295 limit. A first version with 2,048-byte bands measured 236,269 but could keep interrupts off for over 10,000 edges with a narrow rectangle. An unchecked inline `MOVER` measured 204,788 but could write into a borrower's page. A cheaper route check than LIBGFX's `gfx_guard` would bring the figure toward the `MOVER`'s own cost. At about one frame a copy, the GUI presented the pane about 29 times a second in this run. Two further costs fall outside the figure:
+**Measured (GUI plan G2 Task 5, for the owner).** `make bench-gui` with a 320 × 240 pixel pane whose program marks its whole surface changed and presents every frame (`/BIN/TST/PAINTER F`) gives 265,414 edges for each GUI draw that copies it, at most 268,582, against the budget of 200,000: over by about 33 %. The draw is `ConDamageTake` and `gfx_raster_copy` of the 76,800 bytes from the surface to the draw page (`system/gui/pixel_pane.HC`, ruling R16). The `MOVER` itself is about 198,000 edges, 2.58 edges a byte, which is ADR 0029's measured rate (196,525). The rest is the route check. A borrow may land in the middle of the GUI's draw, so `gfx_raster_copy` checks the session's route and copies in one span with interrupts off. Its bands are sized for about 2,560 edges of `MOVER`: 3 rows of this pane, 80 bands, about 840 edges each for the mask, the route check and the descriptor. The `make test-libgfx` probe measures a band's masked span at 4,281 edges at most (320 × 3, the call's own checks included), and 4,101 for the narrowest band, 1 × 108. With an interrupt handler served at its end, up to 3,915 clocks, the worst is about 8,196, under the 8,295 limit. That worst case is derived, not measured: it is the measured band plus the handler cost recorded in `docs/research/perf-log.md`. A first version with 2,048-byte bands measured 236,269 but could keep interrupts off for over 10,000 edges with a narrow rectangle. An unchecked inline `MOVER` measured 204,788 but could write into a borrower's page. A cheaper route check than LIBGFX's `gfx_guard` would bring the figure toward the `MOVER`'s own cost. At about 2 frames a copy, the GUI presented the pane about 29 times a second in this run. Two further costs fall outside the figure:
 
 - **A program drawing at the same time.** The program and the GUI run at the same priority, so a program that repaints its whole surface every frame runs in the middle of the GUI's copy: with `PAINTER` filling all 76,800 bytes a frame, the unchecked copy measured about 323,000 edges of wall time, the fill's FILLR included.
 - **The second page.** A buffered page keeps its contents after a flip, so a rectangle copied to one page is copied to the other at the next draw. A pane that changes every frame copies its damage once a frame; one that changes once costs two copies.
 
 The `gfx_present` that follows waits for the flip at the next vertical blank, which the GUI's next turn then takes as its frame wait.
+
+**Latest measured (GUI plan G2 Task 6, for the owner).** After icons, borders and theme switching, `make bench-gui` gives:
+
+| Case | Measured | Budget |
+| --- | --- | --- |
+| Idle | 2,854 edges a frame, at most 4,982 | Met |
+| One 80 × 30 pane scrolling a line a frame | 170,828 edges a frame | Over, about 4.3 × |
+| Full repaint of 128 × 48 cells of text | 567,935 edges | Over, about 7.1 × |
+| A 320 × 240 pixel pane fully presented | 267,954 edges a copy, at most 268,581 | Over, about 34 % |
 
 ### A8. FPGA budget
 

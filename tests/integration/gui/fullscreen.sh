@@ -10,6 +10,9 @@
 # - e at the End/Keep prompt ends the held program instead;
 # - Review Focus 5: a held GFXPANEL killed from the rescue SHELL on console 2 (ruling R1), reached
 #   with Ctrl+Alt+F2, drops out of held, and resume then says not held: T. Ctrl+Alt+F12 comes back.
+# - a held GFXPANEL killed before the End/Keep answer: the prompt gives way to ended: T and typing
+#   reaches the panes again;
+# - a divider drag whose release came while lent does not stick after the screen comes back.
 # Task ids are handed out in turn: GUI 2, the rescue SHELL 3, MAIN's SHELL 4, HOLD 5, so GFXPANEL
 # is 6, which GUI lent 6 confirms.
 set -eu
@@ -184,4 +187,56 @@ says "$held" " held: none"
 says "$resume" " not held: 6"
 lacks_line "$log" 'GUI resume 6'
 
-echo "gui fullscreen: lending, the hold key, keep, held, resume, the end, End at the prompt and Review Focus 5 passed"
+# Killed before the answer: hold GFXPANEL, kill it from the rescue SHELL without answering, and come
+# back. Once a second the GUI drops the question, saying ended: 6, and F11 then typing into pane 0
+# reaches its SHELL rather than the question.
+start asked
+cmdline gfxpanel
+clocks "$LEND_CLOCKS"
+console_key "$F12"
+clocks "$HOLD_CLOCKS"
+console_key "$F2"
+keys 'kill 6\n'
+clocks "$STEP_CLOCKS"
+console_key "$F12"
+clocks 20000000
+cmdline_row
+dropped=$n
+send 1 "$F11"
+type_gui "ls /SYS"
+clocks "$STEP_CLOCKS"
+cells 3
+typed=$n
+finish "$gui_img"
+
+says "$dropped" " ended: 6"
+has_line "$typed" '/> ls /SYS'
+
+# A drag across a lend. split makes the divider at x = 512; a left press on it starts a drag, and
+# Return then runs GFXPANEL from the command line. The release comes while lent and is dropped.
+# After q ends GFXPANEL, a move to x = 300 must not resize pane 0's console (console 3).
+start drag
+cmdline split
+call console_list
+before=$calls
+call console_send "{\"id\":1,\"events\":[$F10,$(chars gfxpanel),$(motion 512 300),$LEFT_DOWN,117440522]}"
+clocks "$LEND_CLOCKS"
+send 1 "$LEFT_UP"
+call console_send '{"id":5,"text":"q"}'
+clocks "$END_CLOCKS"
+send 1 "$(motion 300 300)"
+clocks "$STEP_CLOCKS"
+call console_list
+after=$calls
+cells 1
+log=$n
+finish "$gui_img"
+
+has_line "$log" 'GUI returned 7'
+columns() {
+    result "$1" | jq -c '.consoles | map(select(.id == 3))[0] | [.w, .h]'
+}
+[ "$(columns "$after")" = "$(columns "$before")" ] ||
+    fail "a drag stuck across the lend resized pane 0: $(columns "$before") then $(columns "$after")"
+
+echo "gui fullscreen: lending, the hold key, keep, held, resume, the end, End at the prompt, Review Focus 5, a kill before the answer and a drag across a lend passed"

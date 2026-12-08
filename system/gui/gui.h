@@ -1,8 +1,8 @@
 // The GUI session program's shared declarations (GUI plan G2, ADR 0028 with Amendment 1). The
 // program is one program object and one translation unit: gui.HC includes config.HC, theme.HC,
 // chrome.HC, pane_ink.HC, pane.HC, text_pane.HC, bench.HC, pixel_pane.HC, scene_pane.HC,
-// icons.HC, border.HC, look.HC, fullscreen.HC, layout.HC, frame.HC, route.HC, cmdline.HC,
-// complete.HC, history.HC, saved.HC and commands.HC, so every function is static. A global
+// icons.HC, border.HC, look.HC, fullscreen.HC, layout.HC, frame.HC, route.HC, doc.HC,
+// cmdline.HC, complete.HC, history.HC, saved.HC and commands.HC, so every function is static. A global
 // function would be exported into the system symbol table and clash with a program that defines
 // the same name (TaskRun refuses duplicates). Theme types are in theme.h.
 #ifndef GUI_H
@@ -130,6 +130,7 @@ class Pane {
 #define GUI_DIRTY_DOC 16u
 #define GUI_DIRTY_WHO 32u
 #define GUI_DIRTY_ALL 63u
+#define GUI_DIRTY_POINTER 64u // the pointer moved: doc.HC finds the item under it again
 #define GUI_CMDLINE_MAX 100 // the command line's text in characters
 #define GUI_HISTORY_MAX 100 // commands kept in /HOME/<user>/HISTORY.TXT
 #define GUI_SAVED_MAX 32    // saved commands, from /HOME/<user>/COMMANDS.TXT
@@ -189,10 +190,15 @@ class GuiState {
     Bool bench;       // BENCH= in /SYS/BOOT.CFG: make bench-gui's measurement lines on console 1
     I32 bench_columns; // BENCH=WxH sizes the MAIN pane's console; 0 for the full area
     I32 bench_rows;
+    I32 doc_item;  // the item under the pointer the mouse-documentation line describes (doc.HC)
+    I32 who_task;  // the focused pane's running task the who line shows, or 0 for none
 };
 
-// chrome.HC
+// chrome.HC and doc.HC
 static U0 ChromeDraw(class Theme *t, class GuiState *g);
+static U0 WhoCheck(class GuiState *g);
+static U0 DocDraw(class Theme *t, class GuiState *g);
+static U0 DocCheck(class GuiState *g);
 
 // icons.HC and look.HC
 static I32 IconOfFrame(class Theme *t, class GuiFrame *f);

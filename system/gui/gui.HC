@@ -22,6 +22,7 @@
 #include "layout.HC"
 #include "frame.HC"
 #include "route.HC"
+#include "doc.HC"
 #include "cmdline.HC"
 #include "complete.HC"
 #include "history.HC"
@@ -202,7 +203,8 @@ static Bool Draw(class GuiState *g)
     return drew;
 }
 
-// Once a second: notes ended pane programs and drops ended held programs.
+// Once a second: notes ended pane programs, which the who line follows, and drops ended held
+// programs.
 static U0 SecondChecks(class GuiState *g)
 {
     I32 i;
@@ -212,7 +214,13 @@ static U0 SecondChecks(class GuiState *g)
             PaneCheck(&g->panes[i], i);
         }
     }
-    FullscreenCheck(g);
+    if (pane_ended) {
+        pane_ended = false;
+        WhoCheck(g);
+    }
+    if (g->held_count > 0 || g->asking > 0 || g->lent) {
+        FullscreenCheck(g);
+    }
 }
 
 // The main loop. Each turn waits for a frame, unless the last draw presented, which waited for

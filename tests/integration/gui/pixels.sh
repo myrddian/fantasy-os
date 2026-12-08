@@ -128,7 +128,9 @@ is $((first + 2)) 01
 
 # A scene pane: SCENEPANE's scene is 320 x 240 of backdrop 00ff00 with a red ff0000 sprite of 8 x 8
 # at (16, 16). Outside the scene, (912, 332) is not the scene. After close, task_list has no
-# SCENEPANE, and a second scene pane leases the scene engine again.
+# SCENEPANE, and a second scene pane leases the scene engine again. close, then Up Up recalling
+# the scene command, in 11 events, which console_send delivers as one chunk of 16 and so the GUI
+# takes in one event drain: the third scene pane is not refused (ruling R21).
 start scene
 cmdline "scene /BIN/TST/SCENEPANE pane"
 clocks "$LOAD_CLOCKS"
@@ -147,6 +149,11 @@ cmdline "scene /BIN/TST/SCENEPANE pane"
 clocks "$LOAD_CLOCKS"
 read_at 612 132
 again=$n
+up=$((0x01010052))
+call console_send "{\"id\":1,\"events\":[$F10,$(chars close),117440522,$F10,$up,$up,117440522]}"
+clocks "$LOAD_CLOCKS"
+read_at 612 132
+drained=$n
 cells 1
 log=$n
 finish "$gui_img"
@@ -160,8 +167,9 @@ has_line "$log" 'GUI close 1'
 isnt "$closed" 00ff00
 result "$tasks" | jq -e '[.tasks[] | select(.name | test("SCENEPANE"))] == []' >/dev/null ||
     fail "SCENEPANE outlived close: $(result "$tasks" | jq -c .tasks)"
-[ "$(result "$log" | jq '.lines | map(select(test("^GUI scene [0-9]+ [0-9]+$"))) | length')" -eq 2 ] ||
-    fail "two scene panes should each lease the scene engine: $(result "$log" | jq -c .lines)"
+[ "$(result "$log" | jq '.lines | map(select(test("^GUI scene [0-9]+ [0-9]+$"))) | length')" -eq 3 ] ||
+    fail "three scene panes should each lease the scene engine: $(result "$log" | jq -c .lines)"
 is "$again" 00ff00
+is "$drained" 00ff00
 
 echo "gui pixels: a pixel pane, pointer events, /SYS/PIXELS.TXT and a scene pane passed"

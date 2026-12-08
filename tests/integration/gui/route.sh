@@ -55,4 +55,56 @@ result "$log" | jq -e '.lines | map(select(startswith("GUI focus"))) ==
 result "$log" | jq -e '.lines | map(select(startswith("GUI frame"))) ==
     ["GUI frame MAIN", "GUI frame TOOLS", "GUI frame MAIN", "GUI frame X"]' >/dev/null ||
     fail "frame switches: $(result "$log" | jq -c .lines)"
-echo "gui route: Backspace, a click in a pane, a frame-bar button and the command line passed"
+# The mouse-documentation line (row 46) names what each button does over the item under the
+# pointer, and the who line (row 47) the focused pane's task. split makes pane 1 (task 6: GUI 2,
+# rescue SHELL 3, MAIN's SHELL 4, HOLD 5) with the divider at x = 512, a click gives pane 0 and
+# task 4 the focus, and ls in a new pane shows - once it ends. Friendly's labels are upper.
+# doc_at X Y: a pointer move to X, Y, a step, and a glyph_read of row 46, left in $n.
+doc_at() {
+    send 1 "$(motion "$1" "$2")"
+    clocks "$STEP_CLOCKS"
+    call glyph_read '{"x":0,"y":46,"w":128,"h":1}'
+    n=$calls
+}
+# doc_is N TEXT: glyph_read call N's line is TEXT, padded with blanks.
+doc_is() {
+    result "$1" | jq -e --arg text "$2" '.lines[0] | rtrimstr(" ") == $text' >/dev/null ||
+        fail "the mouse line should say '$2': $(result "$1" | jq -c .lines)"
+}
+start doc
+cmdline split
+call glyph_read '{"x":0,"y":47,"w":128,"h":1}'
+who_split=$calls
+doc_at 100 300
+over_pane=$n
+doc_at 512 300
+over_divider=$n
+doc_at 24 8
+over_frame=$n
+doc_at 40 728
+over_cmdline=$n
+doc_at 8 8
+over_bar=$n
+send 1 "$(motion 100 300)" "$LEFT_DOWN" "$LEFT_UP"
+clocks "$STEP_CLOCKS"
+call glyph_read '{"x":0,"y":47,"w":128,"h":1}'
+who_clicked=$calls
+cmdline "ls /SYS"
+clocks 20000000
+call glyph_read '{"x":0,"y":47,"w":128,"h":1}'
+who_done=$calls
+finish "$gui_img"
+
+doc_is "$over_pane" " L: FOCUS  M: -  R: -"
+doc_is "$over_divider" " L: DRAG TO RESIZE  M: -  R: -"
+doc_is "$over_frame" " L: SHOW FRAME MAIN  M: -  R: -"
+doc_is "$over_cmdline" " L: TYPE A COMMAND  M: -  R: -"
+doc_is "$over_bar" " L: -  M: -  R: -"
+result "$who_split" | jq -e '.lines[0] | test("  TASK 6  ")' >/dev/null ||
+    fail "the who line should show task 6: $(result "$who_split" | jq -c .lines)"
+result "$who_clicked" | jq -e '.lines[0] | test("  TASK 4  ")' >/dev/null ||
+    fail "the who line should show task 4: $(result "$who_clicked" | jq -c .lines)"
+result "$who_done" | jq -e '.lines[0] | test("  TASK -  ")' >/dev/null ||
+    fail "the who line should show no task once LS has ended: $(result "$who_done" | jq -c .lines)"
+
+echo "gui route: Backspace, a click in a pane, a frame-bar button, the command line, the mouse line and the who line passed"

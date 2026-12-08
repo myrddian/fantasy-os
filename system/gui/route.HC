@@ -23,7 +23,7 @@
 #define ROUTE_GRAB 4 // a press this many pixels either side of a divider takes it
 
 // Gives the shown frame's pane number pane the focus, or none for -1, and logs GUI focus P when it
-// moves. The focused pane's title is drawn in inverse video.
+// moves. The focused pane's title is drawn in inverse video, and the who line shows its task.
 static U0 FocusSet(class GuiState *g, I32 pane)
 {
     Bool moved = pane != g->focus;
@@ -34,6 +34,7 @@ static U0 FocusSet(class GuiState *g, I32 pane)
     }
     g->focus = pane;
     g->frames[g->frame].focus = pane;
+    WhoCheck(g);
     if (pane < 0) {
         return;
     }
@@ -201,6 +202,7 @@ static U0 RoutePointer(class GuiState *g, U32 event)
     if (event >> 24 == ROUTE_MOTION) {
         g->pointer_x = event & 0x3FFu;
         g->pointer_y = (event >> 10) & 0x3FFu;
+        g->dirty |= GUI_DIRTY_POINTER;
         if (g->drag >= 0) {
             vertical = g->nodes[g->drag].kind == NODE_COLUMNS;
             g->drag_at = vertical ? g->pointer_x : g->pointer_y;

@@ -10,6 +10,7 @@
 #   black line with square ones in Workstation;
 # - a live switch keeps the panes' console cells, recolours their glyph cells by the textmap and
 #   turns the large-font frame bar band off in Workstation and on again in Friendly;
+# - a scene pane keeps showing its scene after theme WORK, as its key follows the body colour;
 # - theme NOSUCH given live keeps the current theme and reports it (Review Focus 4, ruling R5);
 # - a missing theme file at boot (THEME=NOSUCH) falls back to the Workstation colours and logs the
 #   problem (Review Focus 4, ruling R5);
@@ -204,6 +205,21 @@ live_is "$before" 6 1 "   MAIN" true
 live_is "$as_work" 0 15 "  MAIN" false
 live_is "$back" 6 1 "   MAIN" true
 
+# A scene pane through a switch: its composition key follows the body colour, so SCENEPANE's
+# backdrop, 00ff00, still shows in the pane body at (612, 132) after theme WORK.
+start scene
+cmdline "scene /BIN/TST/SCENEPANE pane"
+clocks "$LOAD_CLOCKS"
+at 612 132
+scene_friendly=$n
+cmdline "theme WORK"
+at 612 132
+scene_work=$n
+finish "$gui_img"
+
+is "$scene_friendly" 00ff00
+is "$scene_work" 00ff00
+
 # A missing theme file at boot: Workstation colours, and the problem logged.
 gui_disk nosuch NOSUCH
 start nosuch
@@ -254,4 +270,4 @@ for i in 0 1 2; do
         fail "console $((3 + i)) differs between the themes: $(result $((first + i)) | jq -c .lines)"
 done
 grep -q 'THEMES' "$scratch/friendly-2.json" || fail "pane 2 shows no listing: $(cat "$scratch/friendly-2.json")"
-echo "gui themes: switching live, icons, borders, a switch over pane content, a missing theme, labels and the same cells passed"
+echo "gui themes: switching live, icons, borders, a switch over pane content, a scene pane, a missing theme, labels and the same cells passed"

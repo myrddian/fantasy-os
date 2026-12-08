@@ -1,0 +1,9 @@
+# /SYS/PIXELS.TXT: programs the GUI always runs in a pixel pane, whatever
+# the command line says. One line a program:
+#   PATH W H
+# PATH is the program's full path, compared without case, and W x H the
+# pixel surface's size: W a multiple of 4 from 4 to 1024, H 1 to 768.
+# The program draws there with LIBGFX DEFAULT. Lines starting with # and
+# blank lines are skipped; a bad line is logged on the GUI's console.
+# For example:
+#   /HOME/USER/BIN/PAINT 320 240

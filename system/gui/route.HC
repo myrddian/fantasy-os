@@ -5,12 +5,16 @@
 // press went; every other key and character event goes to the focused pane's console with
 // ConPush, in the frame it is taken. A left press on the frame bar shows that frame, on the
 // command line focuses it, on a divider starts a drag and on a pane focuses that pane. Text panes
-// never get pointer events (Global Constraints ruling).
+// never get pointer events (Global Constraints ruling): motion and buttons over a pixel or scene
+// pane's body go to its console too, motion in pane-local pixels. Type-9 events, and characters
+// while the End/Keep question of a held program waits, go to fullscreen.HC; while a full-screen
+// program has the screen nothing else is taken.
 
 #define ROUTE_KEY 1u
 #define ROUTE_MOTION 2u
 #define ROUTE_BUTTON 3u
 #define ROUTE_CHAR 7u
+#define ROUTE_GRAPHICS 9u
 #define ROUTE_PRESSED 0x10000u
 #define ROUTE_F10 67u
 #define ROUTE_F11 68u
@@ -170,6 +174,24 @@ static U0 RoutePress(class GuiState *g)
     }
 }
 
+// Forwards a pointer event over a pixel or scene pane's body to its console, motion in pixels
+// from the body's top left.
+static U0 RouteToPixels(class GuiState *g, U32 event)
+{
+    I32 pane = PaneAt(g, g->pointer_x, g->pointer_y);
+    class Pane *p = pane >= 0 ? &g->panes[pane] : NULL;
+    I32 top;
+
+    if (p == NULL || p->kind == PANE_TEXT || g->pointer_y < p->y + GUI_CELL_H) {
+        return;
+    }
+    top = p->y + GUI_CELL_H;
+    if (event >> 24 == ROUTE_MOTION) {
+        event = (ROUTE_MOTION << 24) | ((g->pointer_y - top) << 10) | (g->pointer_x - p->x);
+    }
+    ConPush(p->console, event);
+}
+
 // Pointer motion and buttons. A drag moves its divider once a frame (RouteFrame) and at the
 // release, so a burst of motion resizes the consoles once.
 static U0 RoutePointer(class GuiState *g, U32 event)
@@ -182,8 +204,13 @@ static U0 RoutePointer(class GuiState *g, U32 event)
         if (g->drag >= 0) {
             vertical = g->nodes[g->drag].kind == NODE_COLUMNS;
             g->drag_at = vertical ? g->pointer_x : g->pointer_y;
+        } else {
+            RouteToPixels(g, event);
         }
         return;
+    }
+    if (g->drag < 0) {
+        RouteToPixels(g, event);
     }
     if ((event & 0xFFu) != ROUTE_LEFT) {
         return;
@@ -201,7 +228,11 @@ static U0 RouteEvent(class GuiState *g, U32 event)
 {
     U32 type = event >> 24;
 
-    if (type == ROUTE_KEY) {
+    if (type == ROUTE_GRAPHICS || (type == ROUTE_CHAR && g->asking > 0)) {
+        FullscreenEvent(g, event);
+    } else if (g->lent) {
+        return;
+    } else if (type == ROUTE_KEY) {
         RouteKey(g, event);
     } else if (type == ROUTE_CHAR && g->cmdline_focus) {
         CmdlineChar(g, event & 0x1FFFFFu);

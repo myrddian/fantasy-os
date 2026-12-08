@@ -6,8 +6,12 @@
 //   GUI bench F IDLE IDLE_EDGES IDLE_MAX DRAW DRAW_EDGES DRAW_MAX
 // for the F frames of that second: IDLE frames that drew nothing and DRAW frames that drew, each
 // with their total and largest work in edges. Then the GUI repaints all of its text, the four
-// chrome rows and every pane forced, and logs GUI bench repaint EDGES. Each key or character
-// event pushed to a pane logs GUI bench key EDGES, the TimeEdges at its ConPush.
+// chrome rows and every text pane forced, and logs GUI bench repaint EDGES. Each key or character
+// event pushed to a pane logs GUI bench key EDGES, the TimeEdges at its ConPush. A second in which
+// pixel panes copied to the screen also logs
+//   GUI bench pixels COPIES EDGES MAX BYTES
+// for those draws: their number, their total and largest work in edges (the damage take, the
+// MOVER and any margin fill, not the present's wait for the flip) and the bytes they copied.
 
 class GuiBench {
     U32 start;
@@ -18,7 +22,13 @@ class GuiBench {
     U32 draw;
     U32 draw_edges;
     U32 draw_max;
+    U32 copies;
+    U32 copy_edges;
+    U32 copy_max;
+    U32 copy_bytes;
 };
+
+static Bool gui_bench_on; // BENCH= was given
 
 static class GuiBench gui_bench;
 
@@ -41,6 +51,7 @@ static U0 BenchConfig(class GuiState *g, U8 *value)
 
     if (strcmp(value, "FULL") == 0) {
         g->bench = true;
+        gui_bench_on = true;
         return;
     }
     w = BenchNumber(&value);
@@ -52,6 +63,7 @@ static U0 BenchConfig(class GuiState *g, U8 *value)
         return;
     }
     g->bench = true;
+    gui_bench_on = true;
     g->bench_columns = w;
     g->bench_rows = h;
 }
@@ -95,12 +107,16 @@ static U0 BenchSecond(class GuiState *g)
 
     "GUI bench %u %u %u %u %u %u %u\n", gui_bench.frames, gui_bench.idle, gui_bench.idle_edges,
         gui_bench.idle_max, gui_bench.draw, gui_bench.draw_edges, gui_bench.draw_max;
+    if (gui_bench.copies > 0) {
+        "GUI bench pixels %u %u %u %u\n", gui_bench.copies, gui_bench.copy_edges,
+            gui_bench.copy_max, gui_bench.copy_bytes;
+    }
     memset(&gui_bench, 0, sizeof(gui_bench));
     start = TimeEdges();
     g->dirty |= GUI_DIRTY_BAR | GUI_DIRTY_CMDLINE | GUI_DIRTY_DOC | GUI_DIRTY_WHO;
     ChromeDraw(&g->theme, g);
     for (i = 0; i < GUI_PANES_MAX; i++) {
-        if (g->panes[i].used && g->panes[i].frame == g->frame) {
+        if (g->panes[i].used && g->panes[i].frame == g->frame && g->panes[i].kind == PANE_TEXT) {
             TextPaneDraw(&g->panes[i], &g->theme, 1);
         }
     }
@@ -110,4 +126,16 @@ static U0 BenchSecond(class GuiState *g)
 static U0 BenchKey()
 {
     "GUI bench key %u\n", TimeEdges();
+}
+
+// A pixel pane's draw that copied bytes to the screen in edges of work.
+static U0 BenchPixels(U32 edges, U32 bytes)
+{
+    if (!gui_bench_on) {
+        return;
+    }
+    gui_bench.copies++;
+    gui_bench.copy_edges += edges;
+    gui_bench.copy_max = edges > gui_bench.copy_max ? edges : gui_bench.copy_max;
+    gui_bench.copy_bytes += bytes;
 }

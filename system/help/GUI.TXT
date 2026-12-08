@@ -19,11 +19,22 @@ frame, and dragging the line between two panes resizes them. Commands:
   frame NAME     show the frame NAME, making it if new
   save NAME      save the last command line as NAME
   forget NAME    remove the saved command NAME
+  pixels W H CMD run CMD in a pixel pane, on a surface of W x H pixels
+  scene CMD      run CMD in a scene pane, lending it the scene engine
+  held           list the held full-screen programs
+  resume ID      give the held program ID the screen again
 Any other name runs a saved command, then a program from /BIN, /DEMO or
 /HOME/USER/BIN, in a new pane split from the focused one. The pane shows
 done N once the program ends, until it is closed. Saved commands are
 NAME=command line lines in /HOME/USER/COMMANDS.TXT. Tab completes a name
 or a path, and Up and Down recall the last 100 commands, which are kept in
 /HOME/USER/HISTORY.TXT.
+A pixel pane shows its program's LIBGFX drawing; pointer moves and clicks
+over it reach the program. /SYS/PIXELS.TXT lists programs that always get
+one: a line PATH W H, a full path and the surface's size in pixels, W a
+multiple of 4 up to 1024 and H up to 768; # starts a comment line.
+A program that takes the whole screen, such as /DEMO/GFXPANEL, gets it;
+Ctrl+Alt+F12 then holds it and asks on the command line: e ends it, k
+keeps it held for resume. Its end gives the screen back too.
 Ctrl+Alt+F1 shows the GUI's log, Ctrl+Alt+F2 a rescue SHELL, and
 Ctrl+Alt+F12 the GUI again.

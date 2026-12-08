@@ -1,7 +1,7 @@
 // /BIN/GUI, the GUI session program (GUI plan G2, the GUI shell design section 2). /SYS/BOOT.CFG
 // names it with SESSION=/BIN/GUI, USER= and THEME=. It makes the user's home directory, starts a
 // rescue SHELL on console 2 (Ctrl+Alt+F2 shows it), takes the screen in buffered 1024 x 768,
-// lends it to full-screen programs (GraphicsLend), loads the theme and draws the chrome and the
+// lends it to full-screen programs (fullscreen.HC), loads the theme and draws the chrome and the
 // frames of panes, starting with MAIN's one pane, which runs /BIN/SHELL. Its own console, 1, holds
 // one log line per event, which MCP console_cells 1 reads, and takes the keyboard and the pointer.
 // The main loop waits for a frame, routes console 1's events, draws what changed and presents.
@@ -13,6 +13,9 @@
 #include "pane.HC"
 #include "text_pane.HC"
 #include "bench.HC"
+#include "pixel_pane.HC"
+#include "scene_pane.HC"
+#include "fullscreen.HC"
 #include "layout.HC"
 #include "frame.HC"
 #include "route.HC"
@@ -74,33 +77,6 @@ static U0 RescueStart(class GuiState *g)
     }
 }
 
-// Graphics in buffered 1024 x 768, lent to full-screen programs, with the glyph plane in 8 x 16.
-static I32 ScreenOpen()
-{
-    Cons32GfxGlyphs glyphs;
-    I32 status = gfx_open(CONS32_GFX_BUFFERED_1024, 0);
-
-    if (status != CONS32_DEVICE_OK) {
-        "GUI graphics error %d\n", status;
-        return -1;
-    }
-    status = GraphicsLend(1);
-    if (status != 0) {
-        "GUI lend error %d\n", status;
-    }
-    glyphs.enabled = 1;
-    glyphs.cell = CONS32_GFX_GLYPH_8X16;
-    glyphs.font = 0;
-    glyphs.origin_x = 0;
-    glyphs.origin_y = 0;
-    status = gfx_glyphs(&glyphs);
-    if (status != CONS32_DEVICE_OK) {
-        "GUI glyphs error %d\n", status;
-        return -1;
-    }
-    return 0;
-}
-
 // Console 1's events, routed as they come (route.HC), so a key reaches the focused pane's console
 // in the frame the GUI takes it; then a dragged divider moves.
 static U0 EventsDrain(class GuiState *g)
@@ -150,6 +126,7 @@ static U0 GuiStart(class GuiState *g)
     "GUI theme %s\n", g->theme.name;
     g->focus = -1;
     g->drag = -1;
+    g->scene_pane = -1;
     g->area_columns = GUI_COLUMNS;
     g->area_rows = GUI_PANE_ROWS;
     BenchArea(g);
@@ -161,41 +138,83 @@ static U0 GuiStart(class GuiState *g)
     FrameSwitch(g, "MAIN");
 }
 
+// Draws pane p of the shown frame, all of it for force. Returns whether anything was drawn.
+static Bool PaneDraw(class Pane *p, class Theme *t, I32 force)
+{
+    U32 changed = p->changed;
+
+    if (p->kind == PANE_TEXT) {
+        TextPaneDraw(p, t, force);
+        return force || p->changed != changed;
+    }
+    if (force) {
+        p->pages = GUI_RASTER_PAGES;
+        p->title_dirty = true;
+    }
+    if (p->kind == PANE_PIXELS) {
+        PixelPaneDraw(p, t);
+    } else {
+        ScenePaneDraw(p, t);
+    }
+    return force || p->presented;
+}
+
 // Draws what changed: the chrome, then the shown frame's panes over the desktop, all of them when
-// the desktop was redrawn. Presents only after a raster draw: glyph cells and palette entries show as written.
-// Returns whether anything was drawn.
+// the desktop was redrawn, which then redraws the desktop's raster too once a pixel or scene pane
+// has been opened. Presents after a raster draw: glyph cells and palette entries show as written.
+// Returns whether anything was drawn; g->presented says whether it presented.
 static Bool Draw(class GuiState *g)
 {
     I32 force = (g->dirty & GUI_DIRTY_DESKTOP) != 0;
-    Bool drew = g->dirty != 0 || g->raster_pages > 0;
-    U32 changed;
+    Bool drew;
     I32 i;
 
+    if (force && g->raster_panes) {
+        g->raster_pages = GUI_RASTER_PAGES;
+    }
+    drew = g->dirty != 0 || g->raster_pages > 0;
+    g->presented = g->raster_pages > 0;
     if (drew) {
         ChromeDraw(&g->theme, g);
     }
     for (i = 0; i < GUI_PANES_MAX; i++) {
-        if (!g->panes[i].used || g->panes[i].frame != g->frame) {
-            continue;
+        if (g->panes[i].used && g->panes[i].frame == g->frame) {
+            drew = PaneDraw(&g->panes[i], &g->theme, force) || drew;
+            g->presented = g->presented || g->panes[i].presented;
         }
-        changed = g->panes[i].changed;
-        TextPaneDraw(&g->panes[i], &g->theme, force);
-        drew = drew || force || g->panes[i].changed != changed;
+    }
+    SceneFrame(g);
+    if (g->presented) {
+        gfx_present(NULL);
     }
     if (g->raster_pages > 0) {
-        gfx_present(NULL);
         g->raster_pages--;
     }
     return drew;
 }
 
+// Once a second: notes ended pane programs and drops ended held programs.
+static U0 SecondChecks(class GuiState *g)
+{
+    I32 i;
+
+    for (i = 0; i < GUI_PANES_MAX; i++) {
+        if (g->panes[i].used) {
+            PaneCheck(&g->panes[i], i);
+        }
+    }
+    FullscreenCheck(g);
+}
+
+// The main loop. Each turn waits for a frame, unless the last draw presented, which waited for
+// one. While a full-screen program has the screen the GUI makes no graphics call: it waits with
+// the kernel's WaitFrame and only routes events, which bring the screen back (fullscreen.HC).
 I32 main()
 {
     U32 since;
     U32 frames = 0;
     Bool second;
     Bool drew;
-    I32 i;
 
     GuiStart(&gui);
     if (ScreenOpen() != 0) {
@@ -203,16 +222,22 @@ I32 main()
     }
     since = TimeMs();
     while (true) {
-        gfx_wait_frame(NULL);
+        if (gui.lent) {
+            WaitFrame();
+        } else if (!gui.presented) {
+            gfx_wait_frame(NULL);
+        }
         if (gui.bench) {
             BenchStart();
         }
         EventsDrain(&gui);
         second = StatusTick(&gui, &since, &frames);
-        for (i = 0; second && i < GUI_PANES_MAX; i++) {
-            if (gui.panes[i].used) {
-                PaneCheck(&gui.panes[i], i);
-            }
+        if (second) {
+            SecondChecks(&gui);
+        }
+        if (gui.lent) {
+            gui.presented = false;
+            continue;
         }
         drew = Draw(&gui);
         if (gui.bench) {

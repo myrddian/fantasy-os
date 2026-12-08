@@ -43,10 +43,36 @@ static Bool PaneShadow(class Pane *p, I32 columns, I32 rows)
     return true;
 }
 
-// Opens pane number in the rectangle x, y, w, h (pixels, on cell boundaries): a console of the
-// inner size in cells, capped at 128 x 64, and path started in it with args. Logs GUI open P C
-// PATH. Returns 0, or -1 with the failure logged and nothing left allocated.
-static I32 PaneOpen(class Pane *p, I32 number, U8 *path, U8 *args, I32 x, I32 y, I32 w, I32 h)
+// Makes the pane's console: for a text pane, a console of the inner size in cells, capped at
+// 128 x 64, with shadows of that size; for a pixel pane, a pixel console of kind's size, whose
+// surface it keeps; for a scene pane, a text console of the inner size for what the program
+// prints, which the pane does not show. Pixel and scene panes' consoles take pointer events
+// (route.HC forwards them). Returns the console id or a negative error.
+static I32 PaneConsole(class Pane *p, class PaneKind *kind)
+{
+    I32 columns = PaneCells(p->w, GUI_CELL_W, 0, PANE_COLUMNS_MAX);
+    I32 rows = PaneCells(p->h, GUI_CELL_H, 1, PANE_ROWS_MAX);
+    I32 id;
+
+    p->kind = kind->kind;
+    if (kind->kind == PANE_TEXT) {
+        return PaneShadow(p, columns, rows) ? ConCreate(p->columns, p->rows) : -3;
+    }
+    id = kind->kind == PANE_PIXELS ? ConCreatePixels(kind->w, kind->h) : ConCreate(columns, rows);
+    if (id >= 0 && kind->kind == PANE_PIXELS) {
+        ConSurface(id, &p->surface, &p->surface_w, &p->surface_h);
+    }
+    if (id >= 0) {
+        ConPointer(id, 1);
+    }
+    return id;
+}
+
+// Opens pane number, of kind, in the rectangle x, y, w, h (pixels, on cell boundaries), with path
+// started in its console (PaneConsole) with args. Logs GUI open P C PATH. Returns 0, or -1 with
+// the failure logged and nothing left allocated.
+static I32 PaneOpen(class Pane *p, I32 number, U8 *path, U8 *args, I32 x, I32 y, I32 w, I32 h,
+                    class PaneKind *kind)
 {
     memset(p, 0, sizeof(*p));
     p->x = x;
@@ -55,11 +81,7 @@ static I32 PaneOpen(class Pane *p, I32 number, U8 *path, U8 *args, I32 x, I32 y,
     p->h = h;
     p->title_dirty = true;
     strncpy(p->title, path, GUI_PATH_MAX - 1);
-    p->console = -3;
-    if (PaneShadow(p, PaneCells(w, GUI_CELL_W, 0, PANE_COLUMNS_MAX),
-                   PaneCells(h, GUI_CELL_H, 1, PANE_ROWS_MAX))) {
-        p->console = ConCreate(p->columns, p->rows);
-    }
+    p->console = PaneConsole(p, kind);
     if (p->console < 0) {
         "GUI pane error %d\n", p->console;
         PaneShadowFree(p);
@@ -89,8 +111,9 @@ static U0 PaneConsoleResize(class Pane *p, I32 number)
     p->resize_pending = result != 0;
 }
 
-// Moves pane number to the rectangle x, y, w, h, resizing its console when its size in cells
-// changes (the program gets a type-8 event). The caller redraws it.
+// Moves pane number to the rectangle x, y, w, h, resizing a text pane's console when its size in
+// cells changes (the program gets a type-8 event). A pixel pane's surface keeps its size and is
+// clipped to the pane, and a scene pane's scene is placed again. The caller redraws it.
 static U0 PaneMove(class Pane *p, I32 number, I32 x, I32 y, I32 w, I32 h)
 {
     I32 columns = PaneCells(w, GUI_CELL_W, 0, PANE_COLUMNS_MAX);
@@ -101,7 +124,8 @@ static U0 PaneMove(class Pane *p, I32 number, I32 x, I32 y, I32 w, I32 h)
     p->w = w;
     p->h = h;
     p->title_dirty = true;
-    if (columns == p->columns && rows == p->rows) {
+    p->place = true;
+    if (p->kind != PANE_TEXT || (columns == p->columns && rows == p->rows)) {
         return;
     }
     if (!PaneShadow(p, columns, rows)) {

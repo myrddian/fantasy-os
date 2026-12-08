@@ -948,6 +948,7 @@ TST_LD_FLAGS_pairlib = --libc build/libc.o --export PairForeign
 TST_LD_FLAGS_trapguard = --libc build/libc.o --export GuardFault --export GuardForeign
 TST_LD_FLAGS_nolibc = --nostdlib
 TST_LD_FLAGS_scenepane = --libc build/libc.o build/libgfx.o
+TST_LD_FLAGS_painter = --libc build/libc.o build/libgfx.o
 # The tools (ADR 0015) are one HolyC32 program each, system/tools/NAME.HC including tool.HC, built
 # as build/programs/NAME in uppercase and put on the disk as /BIN/NAME in the order listed. VI,
 # the editor, is several files in system/tools/vi that vi.HC includes, and is installed last.
@@ -995,6 +996,7 @@ build/tst/%: build/tst-objs/%.o build/libc.o build/cons32-ld
 	build/cons32-ld $(or $(TST_LD_FLAGS_$*),--libc build/libc.o) -o $@ $<
 
 build/tst/scenepane: build/libgfx.o
+build/tst/painter: build/libgfx.o
 
 build/tst/library: build/tst-objs/library.o
 	mkdir -p $(@D)
@@ -1223,7 +1225,7 @@ test-railball: build/cons32-mcp build/kernel.c32n build/system.img
 	python3 -B tests/integration/railball.py build/cons32-mcp build/kernel.c32n build/system.img
 
 build/system.img: Makefile $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_PROGRAMS) build/programs/RAILBALL build/railball/arena.snd \
-                  system/README.TXT system/BOOT.CFG build/programs/GUI $(GUI_THEMES) build/cons32-disk build/libc.o build/libgfx.o build/libsnd.o build/test.mod build/programs/CC build/programs/LD build/programs/MAKE \
+                  system/README.TXT system/BOOT.CFG system/PIXELS.TXT build/programs/GUI $(GUI_THEMES) build/cons32-disk build/libc.o build/libgfx.o build/libsnd.o build/test.mod build/programs/CC build/programs/LD build/programs/MAKE \
                   $(SYS_INCLUDE_FILES) $(SYS_HELP_FILES) $(SRC_T_FILES) $(SRC_T_INC_FILES) $(LISP_SEED) $(LISP_COMPILER) \
                   build/lisp-av-demo.lsp $(LISP_MEDIA) $(LISP_CACHE) $(LISP_DEMO_OBJECTS) \
                   $(LISP_DEMO_MODULES) $(LISP_DEMO_SOURCE) $(LISP_EXAMPLES)/demo-index.txt $(ROBO_MAZE)/guide.txt \
@@ -1263,6 +1265,7 @@ build/system.img: Makefile $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_P
 	build/cons32-disk $@.tmp put system/README.TXT /README.TXT
 	build/cons32-disk $@.tmp mkdir /SYS
 	build/cons32-disk $@.tmp put system/BOOT.CFG /SYS/BOOT.CFG
+	build/cons32-disk $@.tmp put system/PIXELS.TXT /SYS/PIXELS.TXT
 	build/cons32-disk $@.tmp mkdir /SYS/THEMES
 	for f in $(GUI_THEMES); do \
 		build/cons32-disk $@.tmp put "$$f" "/SYS/THEMES/$$(basename "$$f")" || exit 1; \

@@ -1,13 +1,14 @@
 // The GUI session program's shared declarations (GUI plan G2, ADR 0028 with Amendment 1). The
 // program is one program object and one translation unit: gui.HC includes config.HC, theme.HC,
-// chrome.HC, pane_ink.HC, pane.HC, text_pane.HC, bench.HC, layout.HC, frame.HC, route.HC,
-// cmdline.HC, complete.HC, history.HC, saved.HC and commands.HC, so every function is static. A
-// global function would be exported into the system symbol table and clash with a program that
-// defines the same name (TaskRun refuses duplicates).
+// chrome.HC, pane_ink.HC, pane.HC, text_pane.HC, bench.HC, pixel_pane.HC, scene_pane.HC,
+// fullscreen.HC, layout.HC, frame.HC, route.HC, cmdline.HC, complete.HC, history.HC, saved.HC and
+// commands.HC, so every function is static. A global function would be exported into the system
+// symbol table and clash with a program that defines the same name (TaskRun refuses duplicates).
 #ifndef GUI_H
 #define GUI_H
 
 #include <cons32.h>
+#include <cons32_block.h>
 #include <cons32_gfx.h>
 #include <kernel.h>
 #include <stdlib.h>
@@ -103,6 +104,19 @@ class GuiFrame {
 #define PANE_COLUMNS_MAX 128
 #define PANE_ROWS_MAX 64
 
+// What a pane shows (GUI plan G2 Task 5): a text console's cells, a pixel console's surface
+// (pixel_pane.HC) or a scene the program draws with the leased scene engine (scene_pane.HC).
+#define PANE_TEXT 0
+#define PANE_PIXELS 1
+#define PANE_SCENE 2
+
+// The kind of pane a command opens, and a pixel pane's surface size in pixels.
+class PaneKind {
+    I32 kind;
+    I32 w;
+    I32 h;
+};
+
 class Pane {
     Bool used;     // the slot holds a pane
     I32 frame;     // the frame it is in, and its node in that frame's tree
@@ -127,6 +141,14 @@ class Pane {
     I32 cursor_y;
     U8 *cells;
     U32 *words;
+    I32 kind;       // PANE_TEXT, PANE_PIXELS or PANE_SCENE
+    U8 *surface;    // a pixel pane's surface, surface_w x surface_h bytes (ConSurface)
+    I32 surface_w;
+    I32 surface_h;
+    I32 pages;      // a raster pane's raster passes still to draw in full, one a draw page
+    I32 last[4];    // a pixel pane's rectangle copied to the other draw page only: x, y, w, h
+    Bool presented; // its raster was drawn in this draw, so the GUI presents
+    Bool place;     // a scene pane's composition is to be written (scene_pane.HC)
 };
 
 // What changed since the last draw: ChromeDraw redraws these parts and clears the bits.
@@ -141,6 +163,7 @@ class Pane {
 #define GUI_HISTORY_MAX 100 // commands kept in /HOME/<user>/HISTORY.TXT
 #define GUI_SAVED_MAX 32    // saved commands, from /HOME/<user>/COMMANDS.TXT
 #define GUI_KEY_WORDS 16    // a bit for each of 512 scancodes
+#define GUI_HELD_MAX 4      // held full-screen programs, as many as the kernel holds
 
 // A saved command: NAME=command line in COMMANDS.TXT.
 class GuiSaved {
@@ -180,6 +203,16 @@ class GuiState {
     I32 pointer_y;
     I32 drag;      // the divider being dragged, or -1
     I32 drag_at;   // where the pointer has dragged it, in pixels along its axis
+    class PaneKind opening; // the kind of pane the command being run opens (commands.HC)
+    Bool raster_panes; // a pixel or scene pane was opened, so a layout change redraws the raster
+    Bool presented;    // the last draw presented, which waited for the frame
+    I32 scene_pane;    // the scene pane, which holds the scene lease, or -1
+    Bool scene_on;     // the presentation registers place a scene pane's scene
+    Bool lent;         // a full-screen program has the screen: no graphics call (fullscreen.HC)
+    I32 lent_task;     // the borrower's task id
+    I32 asking;        // the held program whose End/Keep answer the GUI waits for, or 0
+    I32 held[GUI_HELD_MAX]; // kept full-screen programs, which resume ID gives the screen
+    I32 held_count;
     Bool bench;       // BENCH= in /SYS/BOOT.CFG: make bench-gui's measurement lines on console 1
     I32 bench_columns; // BENCH=WxH sizes the MAIN pane's console; 0 for the full area
     I32 bench_rows;
@@ -196,13 +229,19 @@ static U0 ChromeDraw(class Theme *t, class GuiState *g);
 static U0 TextPaneInks(class Theme *t);
 
 // pane.HC
-static I32 PaneOpen(class Pane *p, I32 number, U8 *path, U8 *args, I32 x, I32 y, I32 w, I32 h);
+static I32 PaneOpen(class Pane *p, I32 number, U8 *path, U8 *args, I32 x, I32 y, I32 w, I32 h,
+                    class PaneKind *kind);
 static U0 PaneMove(class Pane *p, I32 number, I32 x, I32 y, I32 w, I32 h);
 static U0 PaneEnd(class Pane *p, I32 number);
 static U0 PaneCheck(class Pane *p, I32 number);
 
 // text_pane.HC
 static U0 TextPaneDraw(class Pane *p, class Theme *t, I32 force);
+
+// pixel_pane.HC, scene_pane.HC and fullscreen.HC
+static U0 PixelPaneDraw(class Pane *p, class Theme *t);
+static U0 ScenePaneDraw(class Pane *p, class Theme *t);
+static U0 FullscreenEvent(class GuiState *g, U32 event);
 
 // layout.HC
 static I32 PaneSplit(class GuiState *g, class Pane *p, U8 *path, U8 *args);
@@ -247,6 +286,9 @@ static I32 CommandForget(class GuiState *g, U8 *args);
 #define COMMAND_NOT_FOUND -2 // no built-in, saved command or program has the name
 #define COMMAND_FAILED -3    // a usage error, or the pane could not be opened
 static I32 CommandRun(class GuiState *g, U8 *line);
+static U8 *CommandWords(U8 *line, U8 **args);
+static Bool CommandProgram(class GuiState *g, U8 *name, U8 *path);
+static I32 CommandOpen(class GuiState *g, U8 *path, U8 *args);
 static U8 *CommandBuiltin(I32 i);
 
 #endif

@@ -308,6 +308,13 @@ The budgets assumed only the map writes. Reaching them needs one or more of thes
 - a multi-row `gfx_glyph_cells` or a glyph-map move in LIBGFX;
 - glyph-plane hardware that takes console cells in their text-attribute form through a textmap, so no cell is converted on the CPU.
 
+**Measured (GUI plan G2 Task 5, for the owner).** `make bench-gui` with a 320 × 240 pixel pane whose program marks its whole surface changed and presents every frame (`/BIN/TST/PAINTER F`) gives 204,789 edges for each GUI draw that copies it, at most 208,551, against the budget of 200,000: over by about 2 %. The draw is `ConDamageTake` and one MOVER of the 76,800 bytes from the surface to the draw page (`system/gui/pixel_pane.HC`). The MOVER alone, timed with `TimeEdges` around it, is about 198,000 edges, 2.58 edges a byte, which is ADR 0029's measured rate (196,525); the take, the clipping and the call add about 6,000. The budget therefore has no room beyond the copy itself. Two further costs fall outside the figure:
+
+- **A program drawing at the same time.** The program and the GUI run at the same priority, so a program that repaints its whole surface every frame runs in the middle of the GUI's copy: with `PAINTER` filling all 76,800 bytes a frame, the copy measured about 323,000 edges of wall time, the fill's FILLR included.
+- **The second page.** A buffered page keeps its contents after a flip, so a rectangle copied to one page is copied to the other at the next draw. A pane that changes every frame copies its damage once a frame; one that changes once costs two copies.
+
+The `gfx_present` that follows waits for the flip at the next vertical blank, which the GUI's next turn then takes as its frame wait. The GUI made 58 such copies a second, about one a frame.
+
 ### A8. FPGA budget
 
 `docs/fpga-and-verification.md` gains a running block-RAM tally:

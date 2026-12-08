@@ -6,12 +6,18 @@
 //      frame NAME   shows that frame, making it if new
 //      save NAME    saves the last command line as NAME (saved.HC)
 //      forget NAME  removes the saved command NAME (saved.HC)
+//      held         lists the held full-screen programs (fullscreen.HC)
+//      resume ID    gives the held program ID the screen again (fullscreen.HC)
+//      pixels W H COMMAND  runs COMMAND in a new pixel pane of W x H pixels (pixel_pane.HC)
+//      scene COMMAND       runs COMMAND in a new scene pane, leasing it the scene engine
+//                          (scene_pane.HC)
 // 2. the saved commands (saved.HC), which win over a program of the same name: the saved line,
 //    then the line's arguments, runs in place of the line, once, without a saved-command lookup;
 // 3. a program: a name with a / is a path, used as it is; a bare name tries /BIN/NAME, /DEMO/NAME
 //    and /HOME/<user>/BIN/NAME, in that order, in upper case (names compare case-insensitively).
 //    It runs with the arguments in a new pane, split from the focused one along its longer side,
-//    which gets the focus. The pane keeps its output, with done N in its title, once it ends.
+//    which gets the focus: a pixel pane when /SYS/PIXELS.TXT lists it, else a text pane. The pane
+//    keeps its output, with done N in its title, once it ends.
 // Anything else shows not found: NAME.
 
 class GuiCommand {
@@ -48,7 +54,7 @@ static I32 CommandFrame(class GuiState *g, U8 *args)
     return COMMAND_NO_PANE;
 }
 
-#define GUI_COMMANDS 5
+#define GUI_COMMANDS 9
 
 static class GuiCommand gui_commands[GUI_COMMANDS] = {
     {"split", &CommandSplit},
@@ -56,6 +62,10 @@ static class GuiCommand gui_commands[GUI_COMMANDS] = {
     {"frame", &CommandFrame},
     {"save", &CommandSave},
     {"forget", &CommandForget},
+    {"held", &CommandHeld},
+    {"resume", &CommandResume},
+    {"pixels", &CommandPixels},
+    {"scene", &CommandScene},
 };
 
 // The name of built-in number i, or NULL past the last, for completion and save.
@@ -138,11 +148,19 @@ static Bool CommandProgram(class GuiState *g, U8 *name, U8 *path)
     return false;
 }
 
-// Runs path with args in a new pane split from the focused one, which gets the focus.
+// Runs path with args in a new pane split from the focused one, which gets the focus. The pane is
+// of the kind g->opening names, or a pixel pane of the listed size when it names a text pane and
+// /SYS/PIXELS.TXT lists path.
 static I32 CommandOpen(class GuiState *g, U8 *path, U8 *args)
 {
     class Pane *focused = g->focus >= 0 ? &g->panes[g->focus] : NULL;
-    I32 pane = PaneSplit(g, focused, path, *args ? args : NULL);
+    I32 pane;
+
+    if (g->opening.kind == PANE_TEXT) {
+        PixelsListed(path, &g->opening);
+    }
+    pane = PaneSplit(g, focused, path, *args ? args : NULL);
+    g->opening.kind = PANE_TEXT;
 
     if (pane < 0) {
         CmdlineMessage(g, "no room for a pane: ", path);

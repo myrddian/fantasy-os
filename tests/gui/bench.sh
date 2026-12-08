@@ -7,7 +7,10 @@
 #   - scroll: an 80 x 30 pane (BENCH=80x30) with /BIN/TST/FLOOD printing one line a frame;
 #   - repaint: a forced repaint of the whole screen of text, 128 x 48 cells (BENCH=FULL);
 #   - key: from a character entering the input FIFO (crash_report's clock just before
-#     console_type) to the GUI's ConPush of it to the focused pane's console.
+#     console_type) to the GUI's ConPush of it to the focused pane's console;
+#   - pixels: a 320 x 240 pixel pane (BENCH=FULL) whose /BIN/TST/PAINTER F repaints and presents
+#     its whole surface every frame, the work of each GUI draw that copied it to the screen (the
+#     damage take and the MOVER, not the present's wait for the flip).
 set -eu
 
 mcp=$1
@@ -29,6 +32,8 @@ PANE=3
 
 # shellcheck source=tests/integration/gui/gui.sh
 . "$gui_tests/gui.sh"
+# shellcheck source=tests/integration/gui/events.sh
+. "$gui_tests/events.sh"
 
 # seconds N COUNT: the last COUNT "GUI bench F ..." lines of console_cells call N, one a line.
 seconds() {
@@ -78,7 +83,19 @@ key=$(
             END { printf "%d edges (max %d, %.2f frames) over %d keys", s / n, m, m / frame, n }'
 )
 
+# A 320 x 240 pixel pane presented in full every frame, measured over 2 s.
+gui_disk pixels FRIENDLY FULL
+start pixels
+cmdline "pixels 320 240 /BIN/TST/PAINTER F"
+clocks $((4 * SECOND))
+call console_cells '{"id":1}'
+log=$calls
+finish "$scratch/pixels.img"
+pixels=$(tagged "$log" 'GUI bench pixels ' 2 | awk '{ n += $1; e += $2; if ($3 > m) m = $3; b += $4 } END {
+    printf "%d edges a copy (max %d, %d bytes a copy) over %d copies", n ? e / n : 0, m, n ? b / n : 0, n }')
+
 echo "bench-gui: idle, full-area pane: $idle"
 echo "bench-gui: one 80 x 30 pane scrolling a line a frame: $scroll"
 echo "bench-gui: full repaint of 128 x 48 cells of text: $repaint"
 echo "bench-gui: key to the focused console: $key"
+echo "bench-gui: 320 x 240 pixel pane fully presented: $pixels"

@@ -102,15 +102,17 @@ static I32 PaneSlot(class GuiState *g)
     return -1;
 }
 
-// Opens path with args in slot over node n's rectangle, as a pane of the shown frame.
+// Opens path with args in slot over node n's rectangle, as a pane of the shown frame, of the kind
+// the command being run asks for (g->opening).
 static I32 PaneOpenAt(class GuiState *g, I32 slot, I32 n, U8 *path, U8 *args)
 {
     class GuiNode *node = &g->nodes[n];
 
     if (PaneOpen(&g->panes[slot], slot, path, args, node->x * GUI_CELL_W, node->y * GUI_CELL_H,
-                 node->w * GUI_CELL_W, node->h * GUI_CELL_H) != 0) {
+                 node->w * GUI_CELL_W, node->h * GUI_CELL_H, &g->opening) != 0) {
         return -1;
     }
+    g->raster_panes = g->raster_panes || g->opening.kind != PANE_TEXT;
     g->panes[slot].frame = g->frame;
     g->panes[slot].node = n;
     g->nodes[n].pane = slot;

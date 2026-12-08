@@ -4,6 +4,23 @@ CONS-32 is a fictional 32-bit microprogrammable personal computer. Its long-term
 
 This checkout implements the CPU v1 microprocessor with interrupts, a virtual machine with 16 MiB of RAM by default, and the Phase 5a personal computer platform with later sound and graphics extensions. It provides an indexed display with text mode and a tile and sprite scene engine, stereo sound, an interrupt controller and console access for hosts and agents. The [native stack ISA v6](spec/isa/native-v6.md) packs two instruction slots into each fetch word. The C17 CPU dispatches instructions to microcode and caches the top of the data stack on chip. Simple cached operations such as alternating `DUP` and `DROP` sustain one instruction per clock. Odin owns machine scheduling, the tools, the desktop and MCP. See the [coding standard](docs/coding-standard.md) for formatting and implementation rules.
 
+## License
+
+Copyright © 2026 Enzo Reyes.
+
+CONS-32 is licensed under the [GNU General Public License, version 3 only](LICENSE)
+(`GPL-3.0-only`), except for the components listed below and material with its own license.
+
+The following components are licensed under the
+[GNU Lesser General Public License, version 3 only](COPYING.LESSER) (`LGPL-3.0-only`).
+The LGPLv3 incorporates the terms of the GPLv3.
+
+- [C and HolyC32 compiler and runtime (LIBC)](compiler/LICENSE.md)
+- [Guest graphics library (LIBGFX)](system/libgfx/LICENSE.md)
+- [Guest sound library (LIBSND)](system/libsnd/LICENSE.md)
+
+See [source provenance](docs/provenance/sources.md) for third-party material and dependencies.
+
 ## Build and run
 
 The reference configuration is macOS arm64 with Xcode 27.2 (27B52), Apple Clang 21.0.0 (clang-2100.4.1.1), Odin `dev-2026-06:285f6d87b` and GNU Make 3.81. Protocol tests use jq 1.7.1. Compatible toolchains can be selected with `CC`, `AR` and `ODIN`. The desktop target also needs `sdl2-config` and a system SDL2-compatible library. The core builds without SDL2. The system disk build also uses Python 3 to generate demo art and music.

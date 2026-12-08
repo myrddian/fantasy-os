@@ -1,7 +1,7 @@
 // The GUI session program's shared declarations (GUI plan G2, ADR 0028 with Amendment 1). The
 // program is one program object and one translation unit: gui.HC includes config.HC, theme.HC,
 // chrome.HC, pane_ink.HC, pane.HC, text_pane.HC, bench.HC, layout.HC, frame.HC, route.HC,
-// cmdline.HC and commands.HC, so every function is static. A
+// cmdline.HC, complete.HC, history.HC, saved.HC and commands.HC, so every function is static. A
 // global function would be exported into the system symbol table and clash with a program that
 // defines the same name (TaskRun refuses duplicates).
 #ifndef GUI_H
@@ -138,6 +138,15 @@ class Pane {
 #define GUI_DIRTY_WHO 32u
 #define GUI_DIRTY_ALL 63u
 #define GUI_CMDLINE_MAX 100 // the command line's text in characters
+#define GUI_HISTORY_MAX 100 // commands kept in /HOME/<user>/HISTORY.TXT
+#define GUI_SAVED_MAX 32    // saved commands, from /HOME/<user>/COMMANDS.TXT
+#define GUI_KEY_WORDS 16    // a bit for each of 512 scancodes
+
+// A saved command: NAME=command line in COMMANDS.TXT.
+class GuiSaved {
+    U8 name[GUI_NAME_MAX + 1];
+    U8 line[GUI_CMDLINE_MAX + 1];
+};
 // A buffered page keeps its old contents after a flip, so a raster change is drawn on both pages.
 #define GUI_RASTER_PAGES 2
 
@@ -161,6 +170,12 @@ class GuiState {
     Bool cmdline_focus; // typing goes to the command line, not the focused pane
     U8 cmdline[GUI_CMDLINE_MAX + 1];
     U8 cmdline_message[GUI_CMDLINE_MAX + 1]; // shown while the command line is empty
+    U32 cmdline_keys[GUI_KEY_WORDS]; // keys pressed on the command line, whose release it takes
+    U8 history[GUI_HISTORY_MAX][GUI_CMDLINE_MAX + 1]; // oldest first
+    I32 history_count;
+    I32 history_at; // the entry Up and Down have recalled, or history_count for none
+    class GuiSaved saved[GUI_SAVED_MAX];
+    I32 saved_count;
     I32 pointer_x; // the pointer in pixels
     I32 pointer_y;
     I32 drag;      // the divider being dragged, or -1
@@ -205,10 +220,33 @@ static U0 RouteFrame(class GuiState *g);
 
 // cmdline.HC
 static U0 CmdlineChar(class GuiState *g, U32 c);
+static U0 CmdlineKey(class GuiState *g, U32 event);
+static Bool CmdlineHolds(class GuiState *g, U32 event);
 static U0 CmdlineDraw(class Theme *t, class GuiState *g);
 static U0 CmdlineMessage(class GuiState *g, U8 *text, U8 *name);
 
-// commands.HC
-static U0 CommandRun(class GuiState *g, U8 *line);
+// complete.HC
+static I32 Complete(class GuiState *g, U8 *line, I32 cursor, U8 *out);
+static U8 CompleteLower(U8 c);
+static Bool CompleteSame(U8 *a, U8 *b, I32 length);
+
+// history.HC
+static U0 HistoryLoad(class GuiState *g);
+static U0 HistoryAdd(class GuiState *g, U8 *line);
+static U8 *HistoryLast(class GuiState *g);
+static U0 HistoryRecall(class GuiState *g, I32 step);
+
+// saved.HC
+static U0 SavedLoad(class GuiState *g);
+static class GuiSaved *SavedFind(class GuiState *g, U8 *name);
+static I32 CommandSave(class GuiState *g, U8 *args);
+static I32 CommandForget(class GuiState *g, U8 *args);
+
+// commands.HC: CommandRun's results besides a new pane's number.
+#define COMMAND_NO_PANE -1   // it ran and opened no pane
+#define COMMAND_NOT_FOUND -2 // no built-in, saved command or program has the name
+#define COMMAND_FAILED -3    // a usage error, or the pane could not be opened
+static I32 CommandRun(class GuiState *g, U8 *line);
+static U8 *CommandBuiltin(I32 i);
 
 #endif

@@ -23,12 +23,13 @@ build/gui.img: build/system.img build/cons32-disk
 run-gui: build/cons32-desktop build/kernel.c32n build/gui.img
 	build/cons32-desktop --disk build/gui.img --disk-volatile build/kernel.c32n
 
-# The session program, its themes and chrome, its text panes and its layout, through MCP (tests/integration/gui).
+# The session program, its themes and chrome, its text panes, its layout and its command line, through MCP (tests/integration/gui).
 test-gui: build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
 	sh tests/integration/gui/session.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
 	sh tests/integration/gui/text_pane.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
 	sh tests/integration/gui/layout.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
 	sh tests/integration/gui/route.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
+	sh tests/integration/gui/cmdline.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
 
 # The GUI's frame costs, measured and reported, never checked (tests/gui/bench.sh). Not part of
 # make test.

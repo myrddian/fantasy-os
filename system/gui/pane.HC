@@ -162,7 +162,9 @@ static U0 PaneEnd(class Pane *p, I32 number)
 }
 
 // Notes when the pane's program has ended: its task entry is free, or now holds another task,
-// whose exit code is lost, so -1 stands for it. Tries a failed resize again.
+// whose exit code is lost, so -1 stands for it. TaskInfo copies nothing from a free entry, but
+// TaskWait returns the exit code a free entry keeps at once. Ids are handed out in turn, so the
+// entry is not taken again between the two calls. Tries a failed resize again.
 static U0 PaneCheck(class Pane *p, I32 number)
 {
     KTaskInfo info;
@@ -175,7 +177,7 @@ static U0 PaneCheck(class Pane *p, I32 number)
     }
     if (TaskInfo(p->task, &info) != 0) {
         info.state = TASK_FREE;
-        info.exit_code = -1;
+        info.exit_code = TaskWait(p->task);
     }
     if (info.state == TASK_FREE || info.parent != TaskId()) {
         p->done = true;

@@ -17,5 +17,13 @@ frame, and dragging the line between two panes resizes them. Commands:
   split          split the focused pane and run SHELL in the new half
   close          close the focused pane, ending what runs in it
   frame NAME     show the frame NAME, making it if new
+  save NAME      save the last command line as NAME
+  forget NAME    remove the saved command NAME
+Any other name runs a saved command, then a program from /BIN, /DEMO or
+/HOME/USER/BIN, in a new pane split from the focused one. The pane shows
+done N once the program ends, until it is closed. Saved commands are
+NAME=command line lines in /HOME/USER/COMMANDS.TXT. Tab completes a name
+or a path, and Up and Down recall the last 100 commands, which are kept in
+/HOME/USER/HISTORY.TXT.
 Ctrl+Alt+F1 shows the GUI's log, Ctrl+Alt+F2 a rescue SHELL, and
 Ctrl+Alt+F12 the GUI again.

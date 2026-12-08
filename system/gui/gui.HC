@@ -17,6 +17,9 @@
 #include "frame.HC"
 #include "route.HC"
 #include "cmdline.HC"
+#include "complete.HC"
+#include "history.HC"
+#include "saved.HC"
 #include "commands.HC"
 
 #define GUI_SECOND_MS 1000
@@ -139,6 +142,8 @@ static U0 GuiStart(class GuiState *g)
     ConfigRead(g->user, theme, bench);
     BenchConfig(g, bench);
     HomeMake(g);
+    HistoryLoad(g);
+    SavedLoad(g);
     RescueStart(g);
     ThemeLoad(theme, &g->theme);
     TextPaneInks(&g->theme);

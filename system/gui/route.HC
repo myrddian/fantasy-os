@@ -1,10 +1,11 @@
 // Input routing and focus (GUI plan G2 Task 3). Every event of console 1, the GUI's own, comes
-// here. F10 focuses the command line, F11 the next pane and F12 shows the next frame. While the
-// command line has the focus, characters edit it (cmdline.HC); otherwise every other key and
-// character event goes to the focused pane's console with ConPush, in the frame it is taken. A
-// left press on the frame bar shows that frame, on the command line focuses it, on a divider
-// starts a drag and on a pane focuses that pane. Text panes never get pointer events (Global
-// Constraints ruling).
+// here. F10 focuses the command line, F11 the next pane and F12 shows the next frame, which, like
+// a click on the frame bar, gives the typing back to the frame's pane. While the command line has
+// the focus, characters and key presses go to it (cmdline.HC), and a key's release goes where its
+// press went; every other key and character event goes to the focused pane's console with
+// ConPush, in the frame it is taken. A left press on the frame bar shows that frame, on the
+// command line focuses it, on a divider starts a drag and on a pane focuses that pane. Text panes
+// never get pointer events (Global Constraints ruling).
 
 #define ROUTE_KEY 1u
 #define ROUTE_MOTION 2u
@@ -87,7 +88,9 @@ static U0 RouteKey(class GuiState *g, U32 event)
         } else if (pressed) {
             FrameNext(g);
         }
-    } else if (!g->cmdline_focus) {
+    } else if (pressed ? g->cmdline_focus : CmdlineHolds(g, event)) {
+        CmdlineKey(g, event);
+    } else {
         RouteToPane(g, event);
     }
 }

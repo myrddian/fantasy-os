@@ -15,12 +15,15 @@ static I32 FrameFind(class GuiState *g, U8 *name)
     return g->frame_count;
 }
 
-// Shows the frame called name, making it, with one SHELL pane, when there is none. Logs GUI
-// frame NAME, and refuses a seventeenth frame or a name over 40 characters with GUI frame refused.
+// Shows the frame called name, making it, with one SHELL pane, when there is none, and gives the
+// typing to its focused pane rather than the command line. Logs GUI frame NAME, and refuses a
+// seventeenth frame or a name over 40 characters with GUI frame refused.
 static U0 FrameSwitch(class GuiState *g, U8 *name)
 {
     I32 i = FrameFind(g, name);
 
+    g->cmdline_focus = false;
+    g->dirty |= GUI_DIRTY_CMDLINE;
     if (i == g->frame && i < g->frame_count) {
         return;
     }

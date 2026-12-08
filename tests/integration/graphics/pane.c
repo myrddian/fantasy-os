@@ -39,9 +39,12 @@ static int32_t refusals(void)
     REFUSED(gfx_buffered_bands(&band, 1));
     REFUSED(gfx_glyphs(&glyphs_off));
     REFUSED(gfx_glyph_cells(0, 0, &cell, 1));
+    REFUSED(gfx_glyph_rows(0, 0, &cell, 1, 1, 1));
+    REFUSED(gfx_glyph_move(0, 0, 0, 1, 1, 1));
     REFUSED(gfx_queue_begin());
     REFUSED(gfx_region_set(0, &region));
     REFUSED(gfx_reveal());
+    REFUSED(gfx_raster_copy(0, 0, (const uint8_t *)&cell, 4, 4, 1));
     return 0;
 }
 

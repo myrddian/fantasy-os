@@ -38,11 +38,12 @@ clocks 50000000
 screen
 finish "$scratch/gfx.img"
 expect 1 '/> run /BIN/TST/GFXPROBE' '
-    (.[0] | test("^LIBGFX batch edges ([0-9]+ ){4}[0-9]+$")) and
-    .[1:4] == ["LIBGFX core checks passed", "exit 0", "/>"]
+    (.[0] | test("^LIBGFX raster copy edges ([0-9]+ ){4}[0-9]+$")) and
+    (.[1] | test("^LIBGFX batch edges ([0-9]+ ){4}[0-9]+$")) and
+    .[2:5] == ["LIBGFX core checks passed", "exit 0", "/>"]
 '
 jq -rs 'map(select(.id == 1001))[0].result.structuredContent.lines[] |
-    select(startswith("LIBGFX batch edges "))' "$out"
+    select(startswith("LIBGFX batch edges ") or startswith("LIBGFX raster copy edges "))' "$out"
 echo "libgfx: packaged library, clipped drawing, progress, overlap, atlas and both raster pages passed"
 
 # SPDX-FileCopyrightText: 2026 Enzo Reyes

@@ -20,7 +20,9 @@
  * the scene engine to a second SCENEPANE, "game", which draws a backdrop and a sprite, submits,
  * checks what its session refuses, and traps. The lease comes back, and a third, "again", leases
  * it once more and returns it. The owner then waits for a key, so the test can read the composed
- * frame, which still shows the game's scene inside the pane only. Each step prints one line. */
+ * frame, which still shows the game's scene inside the pane only. Each step prints one line.
+ * With the argument pane it is a game for the GUI's scene pane (tests/integration/gui/pixels.sh):
+ * it waits for the GUI's lease, draws the same scene and runs until it is ended. */
 
 #define PANE_X 200
 #define PANE_Y 100
@@ -234,8 +236,32 @@ static int32_t owner(void)
     return 0;
 }
 
+/* A game in a GUI scene pane: the GUI leases it the scene and places the scene in the pane. It
+ * draws the scene once and then waits frame after frame until the GUI's close ends it. */
+static int32_t pane(void)
+{
+    int32_t opened;
+    int32_t moved;
+    int32_t drawn;
+
+    if (!leased()) {
+        cons32_print("SCENEPANE pane no lease\n");
+        return 2;
+    }
+    opened = gfx_open(CONS32_GFX_DEFAULT, 0);
+    moved = mover_tile();
+    drawn = draw_scene();
+    cons32_print("SCENEPANE pane open %d mover %d scene %d\n", opened, moved, drawn);
+    for (;;) {
+        gfx_wait_frame(NULL);
+    }
+}
+
 int main(int argc, char **argv)
 {
+    if (argc > 1 && argv[1][0] == 'p') {
+        return pane();
+    }
     if (argc > 1 && argv[1][0] == 'g') {
         return game();
     }

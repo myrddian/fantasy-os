@@ -53,6 +53,7 @@ void vcon_aim(VConsole *c)
 
     row = row < c->height ? row : row - c->height;
     c->at = c->cells + VCON_CELL_BYTES * (row * c->width + c->cursor_x);
+    c->stamp_at = &c->stamps[row];
     c->screen_end = 0;
     y = VCON_SCREEN_ROW(y);
     if (c->shown && (uint32_t)y < CONS32_TEXT_ROWS) {
@@ -167,6 +168,7 @@ uint32_t vcon_write(VConsole *c, const uint8_t *s, uint32_t n, bool string, bool
             }
             i++;
             show_run(c->screen_at, c->at, from, x, c->screen_end);
+            *c->stamp_at = c->changes + 1u;
             c->cursor_x = x;
             scrolled = move(c, ch);
         } else {
@@ -178,6 +180,7 @@ uint32_t vcon_write(VConsole *c, const uint8_t *s, uint32_t n, bool string, bool
                 continue;
             }
             show_run(c->screen_at, c->at, from, x, c->screen_end);
+            *c->stamp_at = c->changes + 1u;
             scrolled = vcon_new_line(c);
         }
         at = c->at;
@@ -187,6 +190,7 @@ uint32_t vcon_write(VConsole *c, const uint8_t *s, uint32_t n, bool string, bool
     c->screen_at = show_run(c->screen_at, c->at, from, x, c->screen_end);
     c->at = at;
     c->cursor_x = x;
+    *c->stamp_at = c->changes + 1u;
     c->changes += i;
     if (c->capture != NULL) {
         capture_output(c, s, i);
@@ -228,7 +232,7 @@ void cons32_putc(int c)
         con->at[1] = con->attr;
         con->at += VCON_CELL_BYTES;
         con->cursor_x = x + 1;
-        con->changes++;
+        *con->stamp_at = ++con->changes;
         if (con->capture != NULL) {
             capture_output(con, &ch, 1);
         }
@@ -267,9 +271,10 @@ void ConPutAt(int32_t x, int32_t y, uint8_t ch, uint8_t attr)
         kernel_unlock();
         return;
     }
-    c->changes++;
     row = y + c->top;
     row = row < c->height ? row : row - c->height;
+    VCON_STAMP(c, row);
+    c->changes++;
     cell = c->cells + VCON_CELL_BYTES * (row * c->width + x);
     cell[0] = ch;
     cell[1] = attr;

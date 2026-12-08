@@ -50,8 +50,8 @@ Blitter. Palette calls use indices 0–255 and RGB24 working values.
 ## Scratch, blitting and text
 
 Bitmap dimensions are positive and obey the raster size limits. The allocator rounds stride
-to a four-byte boundary and finds the first available extent in 192 KiB of scratch. It
-reserves the first 64 KiB for two lazy font atlases. The session's first
+to a four-byte boundary and finds the first available extent in 244 KiB of scratch. It
+reserves the first 12 KiB for [raster text](libgfx-v2.md#raster-text). The session's first
 [queue](#blitter-v2) takes a 12 KiB extent and one handle slot from the same allocator and keeps
 them until close. Each positive handle fits a Lisp fixnum
 and carries a generation that advances across reopen. The reserved handle zero names the
@@ -78,11 +78,9 @@ uses pre-copy values in either overlap direction. Keyed copies preserve destinat
 pixels for pixels matching the key.
 
 Text accepts at most 128 font index bytes, a foreground index and either a background
-index or CONS32_GFX_TRANSPARENT. It fills the clipped background once for opaque text,
-expands missing glyphs from Font RAM in small batches and uses keyed copies from the
-selected atlas. The atlas for foreground index 0 uses 255 as its internal key. Two slots
-retain the two last-used colours with deterministic eviction. Call `gfx_font_reload`
-after modifying the font.
+index or CONS32_GFX_TRANSPARENT. It draws each glyph with a Blitter v2 expand from a copy of
+the font in scratch, as [raster text](libgfx-v2.md#raster-text) describes. Earlier builds used
+two colour atlases and keyed copies. Call `gfx_font_reload` after modifying the font.
 
 ## Scene and Copper
 
@@ -228,7 +226,7 @@ every path, so a call's result never depends on which path draws it. The Blitter
 copies, keyed copies, fills, text, lines, expands and queued entries. Where the CPU draws instead,
 in direct sessions, for outline rectangles and for lines and expands the Blitter cannot take, it
 reads each destination byte and writes it back through the same function. Uploads, and the
-library's own glyph atlas, always store their bytes. In a buffered session every fill,
+library's own font copy, always store their bytes. In a buffered session every fill,
 `gfx_pixel`, `gfx_hline` and `gfx_vline` goes to the Blitter while the mode is not replace,
 whatever its size. XOR therefore rubber-bands on any path: a line or rectangle drawn twice in XOR
 leaves the raster as it was.
@@ -407,7 +405,7 @@ rechecks the epoch and retires only the enumerated draw page's damage.
 
 `make test-libgfx` exercises the packaged C library on the guest kernel through MCP.
 The fixture checks paired clipping, line octants, both copy directions, a two-page
-damage cycle, Blitter and flip cancellation, checked buffers, scratch and atlas reuse,
+damage cycle, Blitter and flip cancellation, checked buffers, scratch and font-copy reuse,
 scene publication and Copper latch boundaries, malformed drafts and affine arithmetic,
 and masked-batch edge measurements. In the v5.0 kernel fixture, sampled scalar fill,
 line, copy, upload and atlas expansion calls take 3559, 8969, 9905, 4123 and 8334

@@ -53,9 +53,9 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-native-cache test-lisp-demos \
         test-lisp-conditions test-lisp-workbench test-lisp-repl-loops test-lisp-band \
         test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
-        test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-console bench-loader bench-blocks bench-xch bench-stacks test-elf-text clean \
+        test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-gfx-text bench-console bench-loader bench-blocks bench-xch bench-stacks test-elf-text clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
-        demo-synth demo-copper-blitter play-railball test-railball test-robo-soccer test-emulator-performance bench-bus-idle
+        demo-synth demo-copper-blitter play-railball run-gui test-gui bench-gui test-railball test-robo-soccer test-emulator-performance bench-bus-idle
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc \
      build/cons32-ld build/cons32-make
@@ -166,6 +166,11 @@ build/cons32-videobench: $(MACHINE_SOURCES) $(wildcard tools/videobench/*.odin) 
 
 bench-video: build/cons32-videobench
 	build/cons32-videobench
+
+# Raster text against expand and queue calls made by the program: guest edges, never asserted.
+bench-gfx-text: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img build/libgfx.o \
+                build/libc.o build/cons32cc build/cons32-ld
+	sh tests/benchmarks/gfx-text.sh build/libgfx.o
 
 # The console benchmark: each console operation's clocks and longest interrupts-off span.
 build/cons32-consolebench: $(MACHINE_SOURCES) $(wildcard tools/consolebench/*.odin) build/libcons32.a
@@ -538,10 +543,11 @@ LIBGFX_NAMES = gfx_open gfx_close gfx_present gfx_reveal gfx_wait_frame gfx_clip
                gfx_copper_move gfx_copper_commit gfx_copper_disable gfx_copper_commit_begin \
                gfx_copper_off_begin gfx_sin gfx_cos gfx_fixed_mul \
                gfx_matrix_mul gfx_sprite_box gfx_buffered_bands gfx_glyphs gfx_glyph_cells \
-               gfx_glyph_load gfx_glyph_cell gfx_blit_mode gfx_expand gfx_queue_begin gfx_queue_add \
+               gfx_glyph_move gfx_glyph_rows gfx_glyph_load gfx_glyph_cell gfx_blit_mode gfx_expand gfx_queue_begin \
+               gfx_queue_add \
                gfx_queue_submit gfx_region_set gfx_tile_upload_prepare gfx_display_capture \
                gfx_display_prepare gfx_prepared_start gfx_prepared_status gfx_prepared_wait \
-               gfx_prepared_close
+               gfx_prepared_close gfx_raster_copy
 
 build/libgfx-objs/%.o: system/libgfx/%.c $(wildcard system/libgfx/*.h) $(KERNEL_HEADERS) \
                       $(wildcard system/include/*.h) $(COMPILER_RUNTIME) build/cons32cc
@@ -885,12 +891,14 @@ demo-copper-steps demo-synth: demo-%: build/demo-%.c32n build/demo-%.o build/con
 demo-copper-blitter: build/demo-copper-blitter.c32n build/demo-copper-blitter.o build/cons32-desktop build/system.img
 	build/cons32-desktop --disk build/system.img --symbols build/demo-copper-blitter.o $<
 
+include make/gui.mk
+
 # The system disk: /BIN holds the system programs, the shell (one program object built from
 # system/shell/shell.HC, which includes the other system/shell files) and the MOD player.
 # /BIN/TST holds each test program as a program object named by its stem, /DEMO holds the demo
 # programs, /MUSIC holds the bundled MOD, /README.TXT describes the disk and /SYS/BOOT.CFG names
-# the session program that the kernel runs at boot. /BIN/CC, /BIN/LD and /BIN/MAKE are the compiler,
-# ld and make, /SYS/LIB/LIBC.O is the C library that LD links into each program (build/libc.o),
+# the session program that the kernel runs at boot. /BIN/GUI and its /SYS/THEMES are in make/gui.mk.
+# /BIN/CC, /BIN/LD and /BIN/MAKE are the compiler, ld and make, /SYS/LIB/LIBC.O is the C library that LD links into each program (build/libc.o),
 # /SYS/INCLUDE holds the headers that CC searches after its -I directories, and /SRC/T
 # the sources and MAKEFILE of the compile-link-run tests (tests/integration/kernel/cc_ld.sh and
 # make.sh).
@@ -951,6 +959,7 @@ TST_LD_FLAGS_pairlib = --libc build/libc.o --export PairForeign
 TST_LD_FLAGS_trapguard = --libc build/libc.o --export GuardFault --export GuardForeign
 TST_LD_FLAGS_nolibc = --nostdlib
 TST_LD_FLAGS_scenepane = --libc build/libc.o build/libgfx.o
+TST_LD_FLAGS_painter = --libc build/libc.o build/libgfx.o
 # The tools (ADR 0015) are one HolyC32 program each, system/tools/NAME.HC including tool.HC, built
 # as build/programs/NAME in uppercase and put on the disk as /BIN/NAME in the order listed. VI,
 # the editor, is several files in system/tools/vi that vi.HC includes, and is installed last.
@@ -998,6 +1007,7 @@ build/tst/%: build/tst-objs/%.o build/libc.o build/cons32-ld
 	build/cons32-ld $(or $(TST_LD_FLAGS_$*),--libc build/libc.o) -o $@ $<
 
 build/tst/scenepane: build/libgfx.o
+build/tst/painter: build/libgfx.o
 
 build/tst/library: build/tst-objs/library.o
 	mkdir -p $(@D)
@@ -1226,7 +1236,7 @@ test-railball: build/cons32-mcp build/kernel.c32n build/system.img
 	python3 -B tests/integration/railball.py build/cons32-mcp build/kernel.c32n build/system.img
 
 build/system.img: Makefile $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_PROGRAMS) build/programs/RAILBALL build/railball/arena.snd \
-                  system/README.TXT system/BOOT.CFG build/cons32-disk build/libc.o build/libgfx.o build/libsnd.o build/test.mod build/programs/CC build/programs/LD build/programs/MAKE \
+                  system/README.TXT system/BOOT.CFG system/PIXELS.TXT build/programs/GUI $(GUI_THEMES) build/cons32-disk build/libc.o build/libgfx.o build/libsnd.o build/test.mod build/programs/CC build/programs/LD build/programs/MAKE \
                   $(SYS_INCLUDE_FILES) $(SYS_HELP_FILES) $(SRC_T_FILES) $(SRC_T_INC_FILES) $(LISP_SEED) $(LISP_COMPILER) \
                   build/lisp-av-demo.lsp $(LISP_MEDIA) $(LISP_CACHE) $(LISP_DEMO_OBJECTS) \
                   $(LISP_DEMO_MODULES) $(LISP_DEMO_SOURCE) $(LISP_EXAMPLES)/demo-index.txt $(ROBO_MAZE)/guide.txt \
@@ -1262,9 +1272,15 @@ build/system.img: Makefile $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_P
 	build/cons32-disk $@.tmp put build/programs/SHELL /BIN/SHELL
 	build/cons32-disk $@.tmp put build/programs/LISP /BIN/LISP
 	build/cons32-disk $@.tmp put build/programs/EMACS /BIN/EMACS
+	build/cons32-disk $@.tmp put build/programs/GUI /BIN/GUI
 	build/cons32-disk $@.tmp put system/README.TXT /README.TXT
 	build/cons32-disk $@.tmp mkdir /SYS
 	build/cons32-disk $@.tmp put system/BOOT.CFG /SYS/BOOT.CFG
+	build/cons32-disk $@.tmp put system/PIXELS.TXT /SYS/PIXELS.TXT
+	build/cons32-disk $@.tmp mkdir /SYS/THEMES
+	for f in $(GUI_THEMES); do \
+		build/cons32-disk $@.tmp put "$$f" "/SYS/THEMES/$$(basename "$$f")" || exit 1; \
+	done
 	build/cons32-disk $@.tmp mkdir /SYS/LIB
 	build/cons32-disk $@.tmp put build/libc.o /SYS/LIB/LIBC.O
 	build/cons32-disk $@.tmp put build/libgfx.o /SYS/LIB/LIBGFX.O
@@ -1725,7 +1741,7 @@ test: check test-core test-mcp test-workspace test-guest-run test-developer-work
       test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime test-ld \
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing \
       test-kernel-tools test-kernel-make test-vcon test-pixels test-lend test-console-switch test-scene-lease test-consoles-mcp \
-      test-tools test-tools-text \
+      test-gui test-tools test-tools-text \
       test-project-workbench test-emacs test-emacs-editing test-tools-more test-tools-vi \
       test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \
       test-libgfx test-libsnd \

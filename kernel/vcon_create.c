@@ -35,6 +35,7 @@ static bool blank_new(VConsole *c)
         } else if (live && step < steps) {
             vcon_surface_zero(c, step - c->height);
         } else if (live) {
+            vcon_stamp_all(c);
             c->ready = true;
             con_record_update(id);
         }

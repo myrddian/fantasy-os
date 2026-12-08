@@ -1,0 +1,22 @@
+# The Workstation theme (ADR 0014): black and white only, inverse video for focus and
+# selection, 1-pixel rules. One key=value a line; # starts a comment.
+name=WORK
+palette=000000 000000 000000 000000 000000 000000 000000 000000 ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+desktop=15
+bar=0
+bar_text=15
+icon=15
+icon_back=0
+title=15
+title_text=0
+body=15
+cmdline=0
+accent=0
+cursor=0
+# Text attribute colours 0 to 15: the dark ones become white paper, the light ones black ink.
+textmap=15 15 15 15 15 15 15 0 15 0 0 0 0 0 0 0
+border=line
+labels=as-is
+# font=large or normal (normal when the key is missing). Workstation's frame bar is a Select
+# key in the normal 8 x 16 font, and Workstation has no icons.
+font=normal

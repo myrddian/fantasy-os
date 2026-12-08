@@ -20,6 +20,7 @@
 int32_t probe_sessions(void);
 int32_t probe_drawing(void);
 int32_t probe_transfers(void);
+int32_t probe_text(void);
 int32_t probe_timing(void);
 int32_t probe_scene(void);
 

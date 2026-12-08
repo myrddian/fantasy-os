@@ -6,12 +6,15 @@
 
 #include "internal.h"
 
+#include <cons32_block.h>
+
 /* The glyph plane (spec/abi/libgfx-v1.md#glyph-plane, ADR 0030): plain C over the registers,
  * the map and glyph RAM. Neither memory is locked by the Blitter or by routing, so the calls
  * also work while a LIBGFX operation is admitted. */
 
 #define GLYPH_COPY_BATCH (4u * GFX_BATCH)
 #define GLYPH_FONT_LIMIT 0xFFFu
+#define GLYPH_STRIDE_LIMIT 65536u /* cells from one source row to the next; keeps the span in 32 bits */
 
 /* An open session in a 1024 mode that is not closing. A pane or scene session refuses the
  * plane. */
@@ -80,6 +83,93 @@ Cons32DeviceStatus gfx_glyph_cells(uint32_t x, uint32_t y, const uint32_t *cells
     }
     volatile uint32_t *target = CONS32_GLYPH_MAP + y * CONS32_GLYPH_COLUMNS + x;
     return copy_in((volatile uint8_t *)target, (const uint8_t *)cells, count * 4u);
+}
+
+/* Whether bytes [address, address + length) meet the live data-stack homes, which a MOVER may not
+ * read (spec/isa/native-v6.md#rectangle-operations); gfx_copy_bytes stages such a source. */
+static bool meets_stack_homes(uint32_t address, uint32_t length)
+{
+    uint32_t base = __builtin_rdctx(3);
+    uint32_t limit = __builtin_rdctx(2);
+
+    return address < base && (address >= limit || length > limit - address);
+}
+
+/* Copies rows x count cells, row r from cells + r x stride, into the map from (x, y), with one
+ * MOVER, RAM to map, instead of a call a row (spec/abi/libgfx-v2.md#writing-glyph-rows). A source
+ * that meets the data-stack homes goes a row at a time through gfx_glyph_cells's staging. */
+Cons32DeviceStatus gfx_glyph_rows(uint32_t x, uint32_t y, const uint32_t *cells, uint32_t stride,
+                                  uint32_t count, uint32_t rows)
+{
+    Cons32DeviceStatus session = glyph_session();
+    if (session != CONS32_DEVICE_OK) {
+        return session;
+    }
+    if (x >= CONS32_GLYPH_COLUMNS || y >= CONS32_GLYPH_ROWS || count > CONS32_GLYPH_COLUMNS - x ||
+        rows > CONS32_GLYPH_ROWS - y || stride < count || stride > GLYPH_STRIDE_LIMIT) {
+        return CONS32_DEVICE_INVALID;
+    }
+    if (count == 0 || rows == 0) {
+        return CONS32_DEVICE_OK;
+    }
+    uint32_t span = ((rows - 1u) * stride + count) * 4u;
+    if (!gfx_word_buffer(cells, span)) {
+        return CONS32_DEVICE_INVALID;
+    }
+    volatile uint32_t *target = CONS32_GLYPH_MAP + y * CONS32_GLYPH_COLUMNS + x;
+    if (meets_stack_homes((uint32_t)cells, span)) {
+        for (; rows > 0; rows--) {
+            Cons32DeviceStatus status =
+                copy_in((volatile uint8_t *)target, (const uint8_t *)cells, count * 4u);
+            if (status != CONS32_DEVICE_OK) {
+                return status;
+            }
+            target += CONS32_GLYPH_COLUMNS;
+            cells += stride;
+        }
+        return CONS32_DEVICE_OK;
+    }
+    Cons32Rect rect;
+    cons32_rect_set(&rect, (void *)target, cells, CONS32_GLYPH_COLUMNS * 4u, stride * 4u, count * 4u,
+                    rows);
+    return cons32_copy_rect(&rect) == 0 ? CONS32_DEVICE_OK : CONS32_DEVICE_REFUSED;
+}
+
+/* Moves a w x h rectangle of map cells from (sx, sy) to (dx, dy), a MOVEW a row, map to map. Rows
+ * are moved in the order that reads each source row before it is overwritten: top down when the
+ * rectangle moves up, bottom up when it moves down. A move within one row is refused when the
+ * two ranges overlap, since one MOVEW runs upward. A scroll of a text pane moves its kept rows so
+ * instead of writing them again from RAM (spec/abi/libgfx-v2.md#moving-glyph-cells). */
+Cons32DeviceStatus gfx_glyph_move(uint32_t dx, uint32_t dy, uint32_t sx, uint32_t sy, uint32_t w,
+                                  uint32_t h)
+{
+    Cons32DeviceStatus session = glyph_session();
+    if (session != CONS32_DEVICE_OK) {
+        return session;
+    }
+    if (dx >= CONS32_GLYPH_COLUMNS || sx >= CONS32_GLYPH_COLUMNS || w > CONS32_GLYPH_COLUMNS - dx ||
+        w > CONS32_GLYPH_COLUMNS - sx || dy >= CONS32_GLYPH_ROWS || sy >= CONS32_GLYPH_ROWS ||
+        h > CONS32_GLYPH_ROWS - dy || h > CONS32_GLYPH_ROWS - sy) {
+        return CONS32_DEVICE_INVALID;
+    }
+    if (dy == sy && dx != sx && (dx > sx ? dx - sx : sx - dx) < w) {
+        return CONS32_DEVICE_INVALID;
+    }
+    if (w == 0 || h == 0 || (dx == sx && dy == sy)) {
+        return CONS32_DEVICE_OK;
+    }
+    int32_t step = dy > sy ? -(int32_t)CONS32_GLYPH_COLUMNS : (int32_t)CONS32_GLYPH_COLUMNS;
+    uint32_t first = dy > sy ? h - 1u : 0u;
+    volatile uint32_t *to = CONS32_GLYPH_MAP + (dy + first) * CONS32_GLYPH_COLUMNS + dx;
+    volatile uint32_t *from = CONS32_GLYPH_MAP + (sy + first) * CONS32_GLYPH_COLUMNS + sx;
+    for (; h > 0; h--) {
+        if (__builtin_movew(to, (const uint32_t *)from, w) != 0) {
+            return CONS32_DEVICE_REFUSED;
+        }
+        to += step;
+        from += step;
+    }
+    return CONS32_DEVICE_OK;
 }
 
 /* first counts glyphs of the cell size that GLYPH_CONTROL holds, as GLYPH_FONT does. */

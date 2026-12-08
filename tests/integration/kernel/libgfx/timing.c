@@ -25,7 +25,7 @@ static Cons32DeviceStatus timed_step(const uint8_t *data, uint32_t length, uint3
 
 int32_t probe_timing(void)
 {
-    uint32_t fill, line, copy, upload, atlas;
+    uint32_t fill, line, copy, upload, glyph;
     static const uint8_t input[33] = {7};
     Cons32GfxBlit request = {0, 0, 1, 90, 0, 92, 32, 1, 0};
     uint32_t bitmap;
@@ -43,10 +43,10 @@ int32_t probe_timing(void)
     OK(gfx_bitmap_free(bitmap));
     CHECK(gfx_text_begin(0, 40, 1, 18, CONS32_GFX_TRANSPARENT) == CONS32_DEVICE_PENDING);
     CHECK(gfx_step(input, 1, 0) == CONS32_DEVICE_PENDING);
-    CHECK(timed_step(0, 0, &atlas) == CONS32_DEVICE_PENDING);
+    CHECK(timed_step(0, 0, &glyph) == CONS32_DEVICE_PENDING);
     OK(gfx_cancel());
     OK(gfx_close());
-    Print("LIBGFX batch edges %u %u %u %u %u\n", fill, line, copy, upload, atlas);
+    Print("LIBGFX batch edges %u %u %u %u %u\n", fill, line, copy, upload, glyph);
     return 0;
 }
 

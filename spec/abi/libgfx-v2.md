@@ -12,7 +12,8 @@ to [LIBGFX v1](libgfx-v1.md). A program whose console is a
 [pixel console](kernel-v6.md#pixel-consoles) draws into that console's surface through the
 ordinary LIBGFX calls, and the GUI shows the surface in a pane. Everything v1 says still holds for
 a session on any other console, and for the calls this page does not name. The library, its
-header `<cons32_gfx.h>` and its exports are unchanged; only `CONS32_GFX_REFUSED` is new.
+header `<cons32_gfx.h>` and its exports are unchanged except for two additions:
+`CONS32_GFX_REFUSED` and [`gfx_raster_copy`](#copying-ram-to-the-raster).
 [LIBGFX v1](libgfx-v1.md) · [Kernel v6 pixel consoles](kernel-v6.md#pixel-consoles) ·
 [Rectangle operations](../isa/native-v6.md#rectangle-operations)
 
@@ -83,6 +84,42 @@ and written into the words it meets, a read-modify-write under the mask. `gfx_fo
 `gfx_close` free the atlases, so call `gfx_font_reload` after changing the font, as in v1. The
 box a text call may draw is marked for the next present when the call begins.
 
+## Raster text
+
+`gfx_text` and `gfx_text_begin` in a hardware session draw with the Blitter v2
+[expand](../devices/mmio-v11.md#expand) operation (START 4) instead of v1's colour atlases. The
+pixels are v1's: the foreground on a glyph's set bits and the background, or nothing for
+`CONS32_GFX_TRANSPARENT`, on its clear bits, each through the session's
+[logic mode](libgfx-v1.md#blitter-v2).
+
+- **Font rows.** The first 4 KiB of graphics scratch hold a 1-bit copy of the font, 16 bytes a
+  glyph at `16 × glyph`. A glyph's rows are copied from Font RAM, four word stores, on its first
+  use in the session, after the Blitter is idle, since the Blitter refuses CPU writes to a source
+  it is reading. The copy serves every colour, so call `gfx_font_reload` after changing the font,
+  as in v1; until then a changed glyph keeps its copied rows in every colour.
+- **One expand a glyph.** An 8 × 16 glyph is one expand from its rows, stride 1, onto the raster:
+  320 Blitter edges at an even column in replace, against 416 for v1's key copy from an atlas. In
+  replace, opaque text draws its background in the same expand. In a logic mode, opaque text
+  first fills its clipped box with the background, as v1 does, and then expands every glyph
+  transparently, so a set pixel goes through the mode twice and the result matches v1.
+- **The whole string as one queue.** When the session clip keeps every pixel of the string,
+  `gfx_text` writes a [descriptor queue](../devices/mmio-v11.md#queue) of the background's fill
+  bands and one expand a glyph into the next 8 KiB of scratch, starts it once and sleeps in
+  `BlitWait` until it ends. The CPU writes 12 words a glyph instead of starting each expand. If an
+  entry is refused, which only a renderer started outside LIBGFX can cause, the call finishes the
+  string from the first entry that did not complete, a glyph at a time.
+- **A glyph at a time.** A string the clip cuts, and every step of `gfx_text_begin`, start one
+  expand a glyph and move on without waiting for it, so the Blitter draws one glyph while the CPU
+  prepares the next. The step after the last glyph, and a step after `gfx_cancel`, wait for the
+  last expand to retire. A glyph that the clip cuts at the page's left edge is still one expand,
+  which the Blitter clips. A glyph that the session clip cuts inside its first byte, and every
+  glyph of a direct session, is expanded by the CPU, one row a step.
+- **Scratch.** Raster text keeps the first 12 KiB of scratch, the font rows and the queue, so
+  bitmaps share the remaining 244 KiB, where v1 reserved 64 KiB for two atlases.
+
+A call returns once every pixel is drawn, as in v1. The step interface is v1's: one glyph a
+step at offset `index`, length 1.
+
 ## Presenting, waiting and the palette
 
 - **`gfx_present(&fence)`** marks the union of every box the session drew, from the drawing calls
@@ -113,13 +150,100 @@ that belongs to the graphics owner or to full-screen programs.
 | Scene engine | `gfx_tile_upload`, `gfx_map_upload`, `gfx_scene_palette_set`, `gfx_scene_palette_get`, `gfx_scene_size`, `gfx_scene_background`, `gfx_scene_sprite`, `gfx_sprites_disable`, `gfx_scene_compose`, `gfx_scene_submit`, `gfx_scene_poll`, `gfx_scene_wait` |
 | Copper | `gfx_copper_begin`, `gfx_copper_move`, `gfx_copper_commit`, `gfx_copper_disable`, `gfx_copper_commit_begin`, `gfx_copper_off_begin` |
 | Raster hardware | `gfx_buffered_bands`, `gfx_reveal`, `gfx_region_set` |
-| Glyph plane | `gfx_glyphs`, `gfx_glyph_cells`, `gfx_glyph_load` |
+| Glyph plane | `gfx_glyphs`, `gfx_glyph_cells`, `gfx_glyph_rows`, `gfx_glyph_move`, `gfx_glyph_load` |
 | Blitter queue | `gfx_queue_begin`, `gfx_queue_add`, `gfx_queue_submit` |
+| RAM to raster | `gfx_raster_copy` |
 
 `gfx_glyph_cell` packs a word and needs no session. The fixed-point helpers need none either.
 
 `CONS32_GFX_REFUSED` is `CONS32_DEVICE_REFUSED`, -33, of the
 [guest device ABI](guest-device-v1.md). A pane session reports nothing else under that value.
+
+## Copying RAM to the raster
+
+| Call | Result |
+| --- | --- |
+| `Cons32DeviceStatus gfx_raster_copy(int32_t x, int32_t y, const uint8_t *source, uint32_t stride, uint32_t width, uint32_t height)` | Copies width × height bytes from RAM at source, rows stride bytes apart, to the raster at (x, y); OK, INVALID, CONFLICT, BUSY, REFUSED |
+
+A hardware session's way to put a RAM image on its raster with `MOVER`
+([rectangle operations](../isa/native-v6.md#rectangle-operations)), which the GUI uses to show
+a pixel pane's surface (ADR 0028 Amendment 1 §A2, GUI plan G2 ruling R16). The raster is the
+draw page of a buffered session, as for every drawing call.
+
+- **Checks.** It needs an open session of the caller's with no operation admitted, as the drawing
+  calls do (`CONS32_DEVICE_INVALID` or `CONS32_DEVICE_BUSY`). The rectangle must lie wholly on the
+  raster, with x and y not negative, and stride must be at least width and small enough that
+  `(height − 1) × stride` does not pass the RAM size; the source's `(height − 1) × stride + width`
+  bytes must be in RAM. Otherwise `CONS32_DEVICE_INVALID`, writing nothing. A rectangle with no
+  width or no height returns OK at once, touching nothing. There is no clipping and no logic
+  mode: the bytes are stored as they are.
+- **The route.** The copy goes in bands of whole rows. `MOVER` to the draw page costs about 2.6
+  edges a byte and about 21 a row, so a band has `3,840 × 5 / (13 × width + 105)` rows, at least
+  one: 4 rows of 320 bytes, 91 of 8, 162 of 1, and one row of 1,024. Each band checks the
+  session's route, its raster, mode, buffering, front page and flip count, and that the Blitter
+  is idle, with interrupts off and copies in the same span. The check compares the registers
+  with a copy of the session's route taken once a call; when they differ the call asks
+  `gfx_guard` which status to give. A borrow of the screen, a GRAPHICS_RELEASE or any other
+  change of route stops the copy at the next band with `CONS32_DEVICE_CONFLICT`: nothing of that
+  band or later ones is written, though earlier bands stay. While the Blitter is busy a band
+  waits, or with interrupts off at the call returns `CONS32_DEVICE_BUSY`.
+- **The masked span** (measured by the `make test-libgfx` probe, with interrupts off from before
+  each call to after it: the most of four copies of two bands of a width less the least of four
+  of one band, so the call's own checks drop out and the figure bounds one band and the step
+  between two from above). A band of 1 × 162, 3,775 edges; of 8 × 91, 3,199; of 320 × 4, 3,660;
+  of 1,024 × 1, 3,272. The call's own cost, a 1 × 1 copy, is 1,519, most of it with interrupts
+  on. An interrupt that comes during a band is served at its end, adding its handler, up to 3,915
+  clocks measured for the kernel's hold steps (`docs/research/perf-log.md`), so the worst is
+  about 7,690, under the 8,295-clock limit.
+- **A refusal.** A band whose `MOVER` leaves units outstanding after a device refusal returns
+  `CONS32_DEVICE_REFUSED`.
+- **Pane and scene sessions** get `CONS32_GFX_REFUSED`: a pane session's raster is its own surface,
+  and a scene session has no raster.
+- **Cost.** 320 × 240 bytes measured 231,437 edges in the GUI's pixel pane (`make bench-gui`): the
+  `MOVER` at about 198,000 and 60 bands' route checks and descriptors, about 430 edges each with
+  the call's own checks. With 80 bands and `gfx_guard`'s checks it was 267,956.
+
+## Writing glyph rows
+
+| Call | Result |
+| --- | --- |
+| `Cons32DeviceStatus gfx_glyph_rows(uint32_t x, uint32_t y, const uint32_t *cells, uint32_t stride, uint32_t count, uint32_t rows)` | Copies `rows` rows of `count` cells, row r from `cells + r × stride`, into the map from column x of row y; OK, INVALID, REFUSED |
+
+[`gfx_glyph_cells`](libgfx-v1.md#glyph-plane) for many rows in one call: the GUI writes the rows
+of a text pane that changed with one call a run instead of one a row (ADR 0028 Amendment 2).
+
+- **Checks.** Those of `gfx_glyph_cells`: an open session in a 1024 mode that is not closing,
+  `CONS32_DEVICE_INVALID` otherwise, and `CONS32_GFX_REFUSED` in a pane or scene session. x is 0
+  to 127 and `x + count` at most 128; y is 0 to 95 and `y + rows` at most 96; `stride`, in cells,
+  is at least `count` and at most 65,536; the source's `((rows − 1) × stride + count) × 4` bytes
+  are an aligned RAM buffer. Otherwise `CONS32_DEVICE_INVALID`, writing nothing. A count or rows
+  of 0 returns OK, writing nothing.
+- **The copy** is one `MOVER`, RAM to map, on the word path. A source that meets the live
+  data-stack homes, which a `MOVER` may not read, is copied a row at a time through
+  `gfx_glyph_cells`'s staged moves instead. A refusal returns `CONS32_DEVICE_REFUSED`; the rows
+  before it are written.
+- **Cost.** About 13.5 edges a cell: 5,504 cells, a 128 × 43 pane, measured about 73,000 edges.
+
+## Moving glyph cells
+
+| Call | Result |
+| --- | --- |
+| `Cons32DeviceStatus gfx_glyph_move(uint32_t dx, uint32_t dy, uint32_t sx, uint32_t sy, uint32_t w, uint32_t h)` | Moves the w × h cells at (sx, sy) of the map to (dx, dy); OK, INVALID, REFUSED |
+
+A map-to-map move, so a text pane that scrolls moves the rows it keeps instead of writing them
+again from RAM.
+
+- **Checks.** The session's, as for `gfx_glyph_rows`. Both rectangles lie on the 128 × 96 map;
+  otherwise `CONS32_DEVICE_INVALID`. A move within one row whose two ranges overlap is
+  `CONS32_DEVICE_INVALID` too, since each row is one upward `MOVEW`. An empty rectangle, or one
+  moved to itself, returns OK, writing nothing.
+- **Order.** A `MOVEW` a row. The rows go top down when the rectangle moves up and bottom up when
+  it moves down, so a rectangle that overlaps its destination reads each source row before it is
+  overwritten, and the cells end as if copied at once.
+- **A refusal** returns `CONS32_DEVICE_REFUSED` with the rows before it moved.
+- **Cost.** About 12.5 edges a cell: 29 rows of 80 measured about 29,000 edges in the GUI's
+  scroll. A map-to-map word costs about what a word from RAM does; the call saves the conversion
+  and the calls.
 
 ## Scene sessions
 
@@ -190,6 +314,27 @@ After each of the thread's three presents the program takes the damage as the co
 the whole surface, the union of the bitmap draws, then the union of the clipped draws and the
 text. The v1 fixtures run unchanged on the
 system console, a text console.
+
+The core probe of `make test-libgfx` (`tests/integration/kernel/libgfx/transfers.c`) copies a
+RAM rectangle with `gfx_raster_copy` and checks its corners on the draw page, its argument
+checks (a stride of `0x80000000` over 3 rows among them) and an empty rectangle; it prints the
+masked spans above as `LIBGFX raster copy edges`; after a GRAPHICS_RELEASE has moved the route, as a borrow does, the call returns
+`CONS32_DEVICE_CONFLICT` and the marked raster byte is unchanged. The GUI's pixel panes use it
+(`make test-gui`).
+
+The glyph probe of `make test-libgfx` (`tests/integration/graphics/glyphs.c`) checks that
+`gfx_glyph_rows` and `gfx_glyph_move` give `CONS32_DEVICE_INVALID` with no session and in a 640
+mode, writes three rows of four cells from a source with a stride of six, moves them up a row and
+back down, refuses a move within one row whose ranges overlap and the out-of-range cases, and
+moves a run to another place in its row. The pane probe checks that a pane session gets
+`CONS32_GFX_REFUSED` from both.
+
+The same target runs `tests/integration/kernel/libgfx/text.c` in a `CONS32_GFX_BUFFERED_1024`
+session for [raster text](#raster-text): a three-glyph string as one queue, opaque and
+transparent; 128 glyphs in XOR opaque over a filled row, whose background needs two fill bands;
+a glyph that the clip cuts inside its byte and two glyphs cut by the page's left edge; and the
+step interface run to its end and cancelled after its first glyph. `tests/benchmarks/gfx-text.sh`
+measures raster text against expand and queue calls made by the program, and never asserts.
 
 `make test-scene-lease` runs `tests/kernel/programs/scenepane.c` through
 `tests/integration/kernel/scene_lease.sh`: the owner in raster 1 leases the scene to a game,

@@ -2644,6 +2644,164 @@ checked artifacts, including the installed guest compiler. In each mode, a guest
 C object matched the corresponding host compiler output and linked with a HolyC32 object.
 [ADR 0037](../adr/0037-default-ssa.md)
 
+## GUI G2 Task 1: session program, themes and chrome (2026-12-08)
+
+`/BIN/GUI` boots from `build/gui.img`. The default session is unchanged, so these figures track the hardware and emulator after the change. `make bench-gui` starts with Task 2.
+
+- **`make bench-video`:**
+  - The worst-case scene takes 175,616 render edges, with `render_ns=3148062` and `compose_ns=792791`.
+  - The glyph plane costs `glyph_on_compose_ns=1325604` against 760,875 with it off.
+  - 200 icon expands take 476,800 Blitter edges and 27,725 CPU edges.
+- **`make test-emulator-performance`:**
+  - Robo-Soccer duel runs at 88.87 MHz with a 3.28 ms p99 and publishes 89 scenes in 120 vblanks.
+  - The 1024 × 768 panel runs at 92.79 MHz with a 3.10 ms p99.
+
+## GUI G2 Task 2: text panes and the renderer (2026-12-08)
+
+These are the first `make bench-gui` figures. Budgets are at 16 MHz and 60 fps (ADR 0028 A7).
+
+| Case | Measured | Budget |
+| --- | --- | --- |
+| Idle, full-area pane | 1,744 edges a frame, at most 3,225 | ≤ 5,000: met |
+| One 80 × 30 pane scrolling a line a frame | 161,287 edges a frame, at most 180,479 | ≤ 40,000: about 4 × over |
+| Full repaint of 128 × 48 cells | 544,416 edges | ≤ 80,000: about 7 × over |
+| Key to the focused console | 72,749 edges, at most 139,062 (0.52 frames) | Within 1 frame: met |
+
+The over-budget cases and their routes are in ADR 0028 A7:
+- a block `ConCells` or a row-change call in the kernel;
+- a multi-row or map-to-map move in LIBGFX;
+- textmap attributes in the glyph plane.
+
+`make bench-video`: `render_edges=175616`, `render_ns=3141229`, `compose_ns=782750`, glyph plane on 1,330,042 ns against 771,083 off. `make test-emulator-performance`: Robo-Soccer at 90.35 MHz (3.24 ms p99) and the 1024 × 768 panel at 94.56 MHz (3.06 ms p99).
+
+## GUI G2 Task 3: frames, panes, focus and input routing (2026-12-08)
+
+| Case | Measured | Budget |
+| --- | --- | --- |
+| Idle, full-area pane | 2,388 edges a frame, at most 4,554 | ≤ 5,000: met |
+| One 80 × 30 pane scrolling a line a frame | 161,964 edges a frame, at most 181,863 | ≤ 40,000: about 4 × over |
+| Full repaint of 128 × 48 cells | 545,726 edges | ≤ 80,000: about 7 × over |
+| Key to the focused console | 72,795 edges, at most 139,108 (0.52 frames) | Within 1 frame: met |
+
+Idle rose from 1,744 to 2,388 edges because the event drain now routes keys, the pointer and the command line through the layout. It is still under budget. A layout change repaints the whole pane area, which takes about 2 frames.
+
+`make bench-video`: `render_edges=175616`, `render_ns=3078229` and `compose_ns=772749`. `make test-emulator-performance`: Robo-Soccer runs at 91.81 MHz (3.20 ms p99) and the 1024 × 768 panel at 94.91 MHz (3.08 ms p99).
+
+## GUI G2 Task 4: command line, history, completion and saved commands (2026-12-08)
+
+The `bench-gui` figures are unchanged from Task 3 within noise:
+
+| Case | Edges |
+| --- | --- |
+| Idle | 2,385 |
+| 80 × 30 scroll | 161,928 a frame |
+| Full repaint | 545,735 |
+| Key | 72,795 (0.52 frames) |
+
+The command line runs only on key events, so it costs nothing when idle.
+
+- `make bench-video`: `render_edges=175616`, `render_ns=3131291`, `compose_ns=773541`.
+- `make test-emulator-performance`:
+  - Robo-Soccer: 90.85 MHz (3.22 ms p99).
+  - Panel: 94.92 MHz (3.02 ms p99).
+
+## GUI G2 Task 5: pixel panes and full-screen programs (2026-12-09)
+
+| Case | Measured | Budget |
+| --- | --- | --- |
+| Idle | 2,696 edges a frame, at most 4,821 | ≤ 5,000: met |
+| One 80 × 30 pane scrolling a line a frame | 162,667 a frame | ≤ 40,000: about 4 × over |
+| Full repaint of 128 × 48 cells | 547,351 | ≤ 80,000: about 7 × over |
+| Key to the focused console | 72,838 (0.52 frames) | Within 1 frame: met |
+| 320 × 240 pixel pane fully presented | 265,414 a copy, at most 268,582 | ≤ 200,000: 33 % over |
+
+- **The pixel present.** It goes through the new route-checked `gfx_raster_copy`, so the GUI never writes a page a borrower owns. The MOVER is about 198,000 edges. Each of the 80 bands adds a route check of about 840 edges.
+- **Bands.** Each band is bounded by rows and bytes. The measured masked span is at most 4,281 edges, against the kernel's 8,295-clock limit. A cheaper route check is a candidate follow-up.
+- **`make bench-video`:** `render_edges=175616`, `render_ns=3134395`.
+- **`make test-emulator-performance`:** Robo-Soccer at 89.61 MHz (3.25 ms p99), and the panel at 93.08 MHz (3.14 ms p99).
+
+## GUI G2 Task 6: Friendly icons, borders and live theme switching (2026-12-09)
+
+| Case | Measured | Budget |
+| --- | --- | --- |
+| Idle | 2,854 edges a frame, at most 4,982 | ≤ 5,000: met |
+| One 80 × 30 pane scrolling a line a frame | 170,828 a frame | ≤ 40,000: about 4.3 × over |
+| Full repaint of 128 × 48 cells | 567,935 | ≤ 80,000: about 7.1 × over |
+| Key to the focused console | 72,838 (0.52 frames) | Within 1 frame: met |
+| 320 × 240 pixel pane fully presented | 267,954 a copy | ≤ 200,000: 34 % over |
+
+Borders cost text panes about 5 % on scroll and 4 % on repaint, because each pane's edge cells are now transparent so the border shows through. Icons and borders are drawn by a Blitter queue started at vertical blank, so a layout change takes 2 frames. `bench-gui` does not measure that.
+
+- `make bench-video`: `render_edges=175616`, `render_ns=3147479`.
+- `make test-emulator-performance`:
+  - Robo-Soccer at 89.31 MHz (3.26 ms p99).
+  - The panel at 92.65 MHz (3.14 ms p99).
+
+## Cheaper text and pixel presents: `ConRows`, glyph rows and moves, a cheaper raster band (2026-12-09)
+
+ADR 0028 Amendment 2, on branch `gui-present-perf` from `gui-g2`. Each bench ran alone. The baseline is `gui-g2` at a6af83c5.
+
+`make bench-gui`:
+
+| Case | `gui-g2` | After | Budget |
+| --- | --- | --- | --- |
+| Idle | 2,858 edges a frame, at most 4,974 | 2,880, at most 4,998 | ≤ 5,000: met |
+| One 80 × 30 pane scrolling a line a frame | 170,830, at most 191,438 | 63,448, at most 85,206 | ≤ 40,000: about 1.6 × over |
+| Full repaint of 128 × 48 cells | 575,581 | 149,454 | ≤ 80,000: about 1.9 × over |
+| Key to the focused console | 72,838 (0.52 frames) | 72,840 (0.52 frames) | Within 1 frame: met |
+| 320 × 240 pixel pane fully presented | 267,956 a copy, at most 268,583 | 231,437, at most 233,661 | ≤ 200,000: about 16 % over |
+
+The steps, each measured with `make bench-gui` as it landed:
+
+| Step | Scroll | Repaint | Pixels |
+| --- | --- | --- | --- |
+| `ConRows`, `gfx_glyph_move`, `gfx_glyph_rows`, inline band check | 82,215 | 449,737 | 239,059 |
+| Rows chosen in one span; a forced repaint reuses unchanged words | 67,466 | 154,997 | 240,639 |
+| Leaner row loop and bottom row | 63,992 | about 150,000 | (unchanged) |
+| Bands of 3,840 edges of `MOVER`, 60 for the pane instead of 80 | 63,152 | 149,454 | 231,437 |
+| Stamps set with one `FILLW` (the final run) | 63,448 | 149,454 | 231,437 |
+
+Where the time goes now, from a profile with `TimeEdges` around each step (it counts interrupts and other tasks run in a step):
+
+- **A scrolling draw.** The map-to-map move of 29 rows, about 29,000 (12.5 edges a cell). `ConRows` about 6,500. Choosing and converting rows about 12,000. Writing two rows about 10,000. The cursor about 1,200.
+- **The repaint.** The chrome about 52,000. 5,504 pane cells written by one `gfx_glyph_rows` about 73,000. `ConRows` about 6,000.
+- **The pixel copy.** `MOVER` alone measured 197,920 edges for 320 × 240 in the LIBGFX probe. The whole call took 259,954 with `gfx_guard` and 80 bands, 234,253 with the inline check and 80 bands.
+
+- **Masked spans.** The `make test-libgfx` probe now bounds a band by timing two bands less one. Results: 1 × 162 at 3,775 edges, 8 × 91 at 3,199, 320 × 4 at 3,660 and 1,024 × 1 at 3,272. A 1 × 1 call costs 1,519. The old whole-call figures with 2,560-edge bands were 4,281 at most.
+- **`make bench-console`** (clocks, against `gui-g2`):
+  - `cons32_putc` costs 652, from 641, for the row stamp.
+  - A scrolling `Print` line costs 51,310, from 51,135.
+  - `ConClear` costs 39,617, from 38,911.
+  - A quiet `ConResize` costs 68,107, from 79,460: the spare grid is blanked with one `FILLW`, and the stamps are set with one.
+- **Resize spans.** `ConResize`'s longest masked span is 3,903, 3,408 and 4,122, from 4,013, 4,019 and 4,019. A loop of stamp stores measured 4,781 before it became a `FILLW`.
+- **Chained spans.** The 8-thread hold save's longest masked span moved from 5,521 to 6,568, and Print + burst + show tick from 4,919 to 6,375. The traces show the same chained handlers as before, with a tick now landing while a repaint step is due. Both are under the 6,725 that kernel v6 records for phase 41, and under 8,295.
+- `make bench-video`: `render_edges=175616`, `render_ns=3140625`, `compose_ns=779979`. The edges are unchanged.
+- `make test-emulator-performance`: Robo-Soccer at 88.52 MHz (3.28 ms p99), the panel at 92.28 MHz (3.16 ms p99). The baseline run measured 85.15 and 89.11 MHz, so the host varies by a few percent.
+
+## 2026-12-09: raster text on Blitter v2 expand (branch claude/sharp-darwin-9907d6, from 4853371)
+
+`gfx_text` in a hardware session moves from v1's colour atlases, a 416-edge key copy a glyph from one of two 32 KiB atlases in scratch, to the Blitter v2 expand (START 4) from a 4 KiB 1-bit copy of the font in scratch ([LIBGFX v2 raster text](../../spec/abi/libgfx-v2.md#raster-text)). A string that the clip keeps whole is one descriptor queue. Pane text is unchanged.
+
+**Bench** (`make bench-gfx-text`, `tests/benchmarks/gfx-text.sh`). A `BUFFERED_1024` session draws the 40 glyphs of "The quick brown fox jumps over the lazy " at even columns, fg 15, bg 1. Each case is the least of three runs, timed by `TimeEdges` around the call with interrupts on. The expand and queue rows are made by the program's own calls: one `gfx_expand` a glyph from a per-glyph scratch bitmap, and one `gfx_queue_add` a glyph followed by `gfx_queue_submit` and `BlitWait`. Those rows do not change with the library. The atlas column is the base's library, built from the same sources with the same compiler and run back to back. "Per glyph start" was an intermediate build: one expand started a glyph from a precomputed command, without the queue.
+
+| Case, 40 glyphs | Atlas (base) | Expand, per glyph start | Expand, one queue (merged) |
+| --- | ---: | ---: | ---: |
+| `gfx_text`, transparent | 403,724 (10,093 a glyph) | 66,952 (1,673) | 32,725 (818) |
+| `gfx_text`, opaque | 419,226 (10,480) | 66,957 (1,673) | 32,730 (818) |
+| `gfx_text`, first use after `gfx_font_reload` | 756,110 (18,902) | 82,708 (2,067) | 51,783 (1,294) |
+| `gfx_text`, opaque in XOR (background fill first) | 423,303 (10,582) | 94,364 (2,359) | 49,794 (1,244) |
+| Program's `gfx_expand` a glyph | 172,320 (4,308) | | |
+| Program's queue, until `BlitWait` returns | 160,802; submit returned at 144,245 | | |
+
+**Blitter edges of one 8 × 16 glyph at an even column**, read from BLIT_EDGES after the call: 416 for the atlas key copy and 320 for an expand, as `32 + 8H + 2T` predicts (64 + 64 transfers against 16 + 64). A one-glyph `gfx_text` now reads 368: the queue adds 48 fetch edges an entry.
+
+- **The CPU, not the Blitter, was the cost.** Each atlas glyph took about 10,000 edges: three steps through `gfx_step` and a `BlitWait` sleep after every 416-edge blit. The first expand build, which kept one step a glyph, took 4,440 a glyph. Computing each glyph's command from one built at begin, so that only the source and column change, brought that to 1,673.
+- **The queue** writes 12 descriptor words a glyph and starts the chain once, so the CPU no longer waits on the Blitter between glyphs. It costs 818 a glyph, of which the Blitter's own work is 368. A trial that wrote the descriptor words inline took 29,285 (732 a glyph). The merged code reuses `gfx_descriptor_store`, shared with `gfx_queue_add`, for about 90 edges a glyph. The CPU cannot append descriptors while the chain runs, because a running expand locks scratch, its source.
+- **The program's own queue** costs 3,600 edges a glyph in `gfx_queue_add`, which validates and clips every entry, so the library's internal queue is about 4.4 times cheaper.
+- **Scratch.** Text keeps 12 KiB, the font rows and its queue, instead of 64 KiB of atlases, so bitmaps get 244 KiB.
+
+**Emulator** (`make test-emulator-performance`, host load average about 5). Robo-Soccer's scoreboard uses `gfx_text`. With the same kernel and images, a DUEL linked against the base library published 89 scenes in 120 vblanks in both runs, and the merged library 116 in every run. Duel host speed: 88.60 and 88.39 MHz against 85.90, 86.84 and 87.58, with p99 3.36–3.39 ms against 3.56–3.62. That is about 2 % slower, under the load other sessions put on the host. The duel now runs more Blitter work per edge, so this needs a quiet-host rerun before anyone reads it as a cost. The panel ran at 89.78 MHz, 3.38 ms p99.
+
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes
 SPDX-License-Identifier: GPL-3.0-or-later

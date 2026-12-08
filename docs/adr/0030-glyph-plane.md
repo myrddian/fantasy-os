@@ -125,7 +125,7 @@ After step 2 of [peripherals v4 composition](../../spec/devices/mmio-v4.md#prese
 
 ## Consequences
 
-- **The GUI's text panes become cheap.** The shell writes cells, the hardware draws them, and scrolling a pane is a `memmove` of its map rows.
+- **The GUI's text panes become cheap.** The shell writes cells and the hardware draws them. LIBGFX has no map-to-map move, so scrolling a pane rewrites the pane's rows into the map from the GUI's copy in RAM. [ADR 0028](0028-gui-session-support.md) A7 gives the measured cost.
 - **Text stays on a cell grid.** Pixel-positioned text, inside pixel panes, still goes through LIBGFX drawing.
 - **Fonts are 1 bit per pixel** with one foreground and one background per cell. The Friendly theme's larger font is a 16 × 16 glyph set, and multicolour icons need the framebuffer, or a later 2-bit glyph format in the reserved bits.
 - **The two rasters use different text hardware:** the v2 text plane at 640 × 480 and the glyph plane at 1024 × 768. That keeps the v2 text plane, and every SHELL test, unchanged.

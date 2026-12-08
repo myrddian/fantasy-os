@@ -122,6 +122,7 @@ bool test_vcon_resize_busy(void);
 bool test_vcon_resize_input_burst(void);
 bool test_vcon_clear_resized(void);
 bool test_vcon_cursor(void);
+bool test_vcon_rows(void);
 bool test_vcon_pixels_create(void);
 bool test_vcon_pixels_surface(void);
 bool test_vcon_pixels_damage(void);

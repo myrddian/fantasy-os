@@ -17,6 +17,7 @@ static void stagger(Match *match, int i, int closing, int kick_x, int kick_y)
     if (closing >= SPILL_SPEED && match->ball.owner == i) {
         dislodge_ball(match, runner, kick_x, kick_y);
     }
+    match->grunt = i;
     match->sound = BODY_CHECK;
 }
 

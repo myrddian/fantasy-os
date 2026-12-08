@@ -130,8 +130,11 @@ together on vblank. Each skater uses a hand-drawn 24 × 32 sprite with team colo
 helmet and armor details, and articulated limbs. The 12-frame stride bends the knees,
 leans into the push, and swings the arms. A shot winds up overhead, a pass pushes off
 low with both hands, and a dash starts with a crouch and lunge. Shots and passes release
-the puck on their release pose. Sample channels play impacts and the synthesizer plays
-the whistle and goal horn.
+the puck on their release pose. An original eight-bar breakbeat loops under play. Skaters
+grunt on dashes and checks, and the crowd reacts to knockdowns and goals. An 8-bit, radio-filtered announcer
+calls “three, two, one” with the rink display, then “go” on the faceoff whistle. A longer
+“goal” cuts through the crowd when either team scores. The PA also counts down the final
+three seconds before the buzzer. **M** mutes the full mix.
 `make test-railball` exercises the game through the emulated devices.
 
 ### Play Robo Maze

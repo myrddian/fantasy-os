@@ -43,7 +43,7 @@ static bool run_match(void)
     Match match;
     match_start(&match, ATTRACT);
     if (audio) {
-        audio_update(match.sound, muted);
+        audio_update(&match, muted);
     }
     bool ok = arena_draw(&match, !audio) && gfx_reveal() == CONS32_DEVICE_OK;
     while (ok) {
@@ -57,7 +57,7 @@ static bool run_match(void)
         }
         match_step(&match, &controls);
         if (audio) {
-            audio_update(match.sound, muted);
+            audio_update(&match, muted);
         }
         ok = arena_draw(&match, muted || !audio);
     }

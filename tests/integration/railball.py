@@ -74,6 +74,24 @@ def launch(machine):
     raise AssertionError(f"Railball did not reveal its scene: {machine.console()}")
 
 
+def start_play(machine):
+    tap(machine, ENTER)
+    starts = []
+    positions = []
+    for frames in (13, 60, 60):
+        machine.step(frames * FRAME)
+        music, _, _, pa = sound(machine)["channels"][:4]
+        assert music["control"] & 1 and music["loop_length"] == music["length"] > 0
+        assert 0 < music["volume"] < pa["volume"] and pa["control"] & 1
+        assert player_x(machine) is None, "faceoff released before the third call"
+        starts.append(pa["start"])
+        positions.append(music["position"])
+    assert starts[0] > starts[1] > starts[2], "expected separate three, two, one samples"
+    assert positions[0] < positions[1] < positions[2], "music stopped during the count-in"
+    machine.step(44 * FRAME)
+    return starts[0]
+
+
 def check_attract(machine):
     initial = color_x(machine, HELMET, 208, 350, 234, 30)
     assert initial is not None, "could not find Volt's skater in the composed scene"
@@ -132,9 +150,11 @@ def rink_position(machine):
 
 
 def take_puck(machine):
-    tap(machine, ENTER)
+    three = start_play(machine)
     wait_frames(machine, lambda: color_x(machine, MARKER, 220, 275, 204, 28) is not None,
                 "player marker did not compose")
+    pa = sound(machine)["channels"][3]
+    assert pa["control"] & 1 and pa["start"] > three, "missing spoken go on the whistle"
     start = color_x(machine, MARKER, 220, 275, 204, 28)
     assert start is not None, "player marker did not compose"
     armor = machine.tool("frame_read", x=start - 22, y=218, w=54, h=46)["rows"]
@@ -181,6 +201,9 @@ def check_goal(machine):
     wait_frames(machine, scored, "Volt's score did not change from zero to one")
     wait_frames(machine, lambda: color_x(machine, "8d542d", 604, 640, 217, 55) is not None,
                 "Cinder goal never came into view")
+    cheer, pa = sound(machine)["channels"][2:4]
+    assert pa["control"] & 1 and pa["volume"] == 235, "missing spoken goal above the crowd"
+    assert cheer["control"] & 1 and cheer["volume"] == 215, "missing goal cheer"
     return wind_up, release
 
 
@@ -225,12 +248,14 @@ def check_pass(machine, shot_poses):
 
 def check_dash(machine, shot_poses):
     launch(machine)
-    tap(machine, ENTER)
+    start_play(machine)
     wait_frames(machine, lambda: player_x(machine) is not None, "player marker did not compose")
     idle = player_pose(machine)
     start = player_x(machine)
     tap(machine, SPACE)
     machine.step(2 * FRAME)
+    effort = sound(machine)["channels"][1]
+    assert effort["control"] & 1 and effort["volume"] == 134, "dash did not play an exertion grunt"
     crouch = player_pose(machine)
     assert crouch != idle and crouch not in shot_poses, "dash does not show a crouch"
     machine.step(3 * FRAME)
@@ -248,7 +273,7 @@ def check_dash(machine, shot_poses):
 
 def check_body_check(machine):
     launch(machine)
-    tap(machine, ENTER)
+    start_play(machine)
     wait_frames(machine, lambda: player_x(machine) is not None, "player marker did not compose")
     idle = blades(machine)
     key(machine, RIGHT, True)
@@ -270,7 +295,10 @@ def check_body_check(machine):
     loose = color_x(machine, PUCK, following - 100, following + 20, 230, 32)
     assert loose is not None and loose - following < puck - marker - 10, "puck did not slide free"
     assert rink_position(machine)[0] < hit_x - 5, "incoming check did not push the carrier back"
-    assert any(ch["rate"] == 0x4800 for ch in sound(machine)["channels"]), "missing check sound"
+    channels = sound(machine)["channels"]
+    assert any(ch["rate"] == 0x4800 for ch in channels), "missing check sound"
+    assert channels[1]["control"] & 1 and channels[1]["volume"] == 195, "missing impact grunt"
+    assert channels[2]["control"] & 1 and channels[2]["volume"] == 108, "missing crowd reaction"
     machine.step(12 * FRAME)
     down = rink_position(machine)[0]
     assert down < hit_x - 48, "fallen player did not slide across the ice"
@@ -333,7 +361,7 @@ def board_effect(machine):
 
 def check_boards(machine):
     launch(machine)
-    tap(machine, ENTER)
+    start_play(machine)
     wait_frames(machine, lambda: player_x(machine) is not None, "missing player at faceoff")
     machine.step(26 * FRAME)
     key(machine, RIGHT, True)
@@ -366,7 +394,7 @@ def check_boards(machine):
 
 def check_light_board_hit(machine):
     launch(machine)
-    tap(machine, ENTER)
+    start_play(machine)
     wait_frames(machine, lambda: player_x(machine) is not None, "missing player at faceoff")
     key(machine, RIGHT, True)
     tap(machine, SPACE)
@@ -391,7 +419,7 @@ def check_light_board_hit(machine):
 
 def check_carve(machine):
     launch(machine)
-    tap(machine, ENTER)
+    start_play(machine)
     wait_frames(machine, lambda: player_x(machine) is not None, "player marker did not compose")
     key(machine, LEFT, True)
     machine.step(7 * FRAME)

@@ -13,7 +13,7 @@ enum {
 };
 
 enum MatchMode { ATTRACT, PLAYING, FINAL };
-enum MatchSound { QUIET, RAIL_HIT, THROW, PICKUP, BODY_CHECK, BOARD_HIT, GOAL, WHISTLE };
+enum MatchSound { QUIET, RAIL_HIT, THROW, PICKUP, BODY_CHECK, BOARD_HIT, GOAL, WHISTLE, BUZZER };
 enum SkateView { SKATE_SIDE, SKATE_FRONT, SKATE_BACK, SKATE_VIEWS };
 enum SkateAction { SKATE_NONE, SKATE_SHOT, SKATE_PASS, SKATE_DASH };
 enum {
@@ -57,6 +57,7 @@ typedef struct {
     Runner runners[RUNNERS];
     Ball ball;
     int score[2];
+    int faceoff, count_call, grunt;
     int ticks_left, tick, restart, receiving_team;
     enum MatchMode mode;
     enum MatchSound sound;
@@ -73,7 +74,7 @@ void match_step(Match *match, const Controls *controls);
 bool arena_open(void);
 bool arena_draw(const Match *match, bool muted);
 bool audio_open(void);
-void audio_update(enum MatchSound sound, bool muted);
+void audio_update(const Match *match, bool muted);
 void audio_close(void);
 
 #endif

@@ -35,7 +35,10 @@ void match_start(Match *match, enum MatchMode mode)
     match->restart = 0;
     match->receiving_team = 0;
     match->mode = mode;
-    match->sound = WHISTLE;
+    match->faceoff = mode == PLAYING ? 180 : 0;
+    match->count_call = match->faceoff / 60;
+    match->grunt = -1;
+    match->sound = mode == PLAYING ? QUIET : WHISTLE;
     serve(match, FREE_BALL);
 }
 
@@ -59,8 +62,10 @@ static void start_throw(Match *match, int i, enum SkateAction action, int aim)
     runner->throw_facing = action == SKATE_SHOT ? attack(i) : dx == 0 ? runner->facing : sign(dx);
 }
 
-static void start_dash(Runner *runner, int duration, int recovery)
+static void start_dash(Match *match, int i, int duration, int recovery)
 {
+    Runner *runner = &match->runners[i];
+    match->grunt = i;
     runner->action = SKATE_DASH;
     runner->action_tick = 0;
     runner->dash = duration;
@@ -136,7 +141,7 @@ static void move_bot(Match *match, int i, int chaser)
         y = by;
         if (ball->owner != FREE_BALL && distance(x, y, runner->x, runner->y) < 38 &&
             runner->recovery == 0 && !throwing(runner)) {
-            start_dash(runner, 7, 55);
+            start_dash(match, i, 7, 55);
         }
     }
     if (runner->dash > 0) {
@@ -152,7 +157,7 @@ static void move_player(Match *match, const Controls *controls)
         if (match->ball.owner == 0 && (controls->pass || controls->action)) {
             start_throw(match, 0, controls->pass ? SKATE_PASS : SKATE_SHOT, controls->dy);
         } else if (controls->action && runner->recovery == 0) {
-            start_dash(runner, 10, 36);
+            start_dash(match, 0, 10, 36);
         }
     }
     int dx = controls->dx;
@@ -217,6 +222,8 @@ static void finish_poses(Match *match)
 void match_step(Match *match, const Controls *controls)
 {
     match->sound = QUIET;
+    match->count_call = 0;
+    match->grunt = -1;
     for (int i = 0; i < BOARD_IMPACTS; i++) {
         if (match->impacts[i].remaining > 0) {
             match->impacts[i].remaining--;
@@ -224,6 +231,14 @@ void match_step(Match *match, const Controls *controls)
     }
     if (controls->start && match->mode != PLAYING) {
         match_start(match, PLAYING);
+        return;
+    }
+    if (match->faceoff > 0) {
+        if (--match->faceoff == 0) {
+            match->sound = WHISTLE;
+        } else if (match->faceoff % 60 == 0) {
+            match->count_call = match->faceoff / 60;
+        }
         return;
     }
     if (match->mode == FINAL) {
@@ -238,7 +253,9 @@ void match_step(Match *match, const Controls *controls)
                 match_start(match, ATTRACT);
             } else {
                 serve(match, match->receiving_team * TEAM_SIZE);
-                match->sound = WHISTLE;
+                match->faceoff = match->mode == PLAYING ? 180 : 0;
+                match->count_call = match->faceoff / 60;
+                match->sound = match->faceoff ? QUIET : WHISTLE;
             }
         }
         return;
@@ -248,12 +265,15 @@ void match_step(Match *match, const Controls *controls)
             match_start(match, ATTRACT);
         } else {
             match->mode = FINAL;
-            match->sound = WHISTLE;
+            match->sound = BUZZER;
         }
         return;
     }
 
     match->ticks_left--;
+    if (match->ticks_left <= 180 && match->ticks_left % 60 == 0) {
+        match->count_call = match->ticks_left / 60;
+    }
     match->tick++;
     move_runners(match, controls);
     resolve_checks(match);

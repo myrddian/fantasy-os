@@ -1190,12 +1190,16 @@ build/programs/ROBOLISP: $(LISP_DEMO_COMMON) $(wildcard $(LISP_ROBO)/*.c $(LISP_
 	sh $(LISP_EXAMPLES)/build-demo-runtime.sh robo $@.tmp && mv $@.tmp $@
 
 RAILBALL_DIR = examples/railball
-RAILBALL_SOURCES = $(addprefix $(RAILBALL_DIR)/,main.c match.c ball.c skating.c contact.c arena.c board-effects.c tiles.c audio.c)
+RAILBALL_SOURCES = $(addprefix $(RAILBALL_DIR)/,main.c match.c ball.c skating.c contact.c arena.c board-effects.c tiles.c audio.c arena-sound.c scoreboard.c)
 RAILBALL_ART = $(addprefix $(RAILBALL_DIR)/,skater-art.c skater-poses.c fall-art.c)
 
 build/railball/skater-art: $(RAILBALL_ART) $(wildcard $(RAILBALL_DIR)/*.h)
 	mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(C99_FLAGS) -o $@ $(RAILBALL_ART)
+
+build/railball/arena.snd: $(addprefix $(RAILBALL_DIR)/,sound-bank.py announcer.py score.py) examples/lisp/robo-maze/kit.py
+	mkdir -p $(@D)
+	python3 -B $(RAILBALL_DIR)/sound-bank.py $@.tmp && mv $@.tmp $@
 
 build/railball/skater-tiles.h: build/railball/skater-art
 	$< > $@.tmp && mv $@.tmp $@
@@ -1216,7 +1220,7 @@ play-railball: build/cons32-desktop build/kernel.c32n build/system.img
 test-railball: build/cons32-mcp build/kernel.c32n build/system.img
 	python3 -B tests/integration/railball.py build/cons32-mcp build/kernel.c32n build/system.img
 
-build/system.img: Makefile $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_PROGRAMS) build/programs/RAILBALL \
+build/system.img: Makefile $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_PROGRAMS) build/programs/RAILBALL build/railball/arena.snd \
                   system/README.TXT system/BOOT.CFG build/cons32-disk build/libc.o build/libgfx.o build/libsnd.o build/test.mod build/programs/CC build/programs/LD build/programs/MAKE \
                   $(SYS_INCLUDE_FILES) $(SYS_HELP_FILES) $(SRC_T_FILES) $(SRC_T_INC_FILES) $(LISP_SEED) $(LISP_COMPILER) \
                   build/lisp-av-demo.lsp $(LISP_MEDIA) $(LISP_CACHE) $(LISP_DEMO_OBJECTS) \
@@ -1267,6 +1271,7 @@ build/system.img: Makefile $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_P
 	build/cons32-disk $@.tmp put build/programs/GFXDESK /DEMO/GFXDESK
 	build/cons32-disk $@.tmp put build/programs/GFXPANEL /DEMO/GFXPANEL
 	build/cons32-disk $@.tmp put build/programs/RAILBALL /DEMO/RAILBALL
+	build/cons32-disk $@.tmp put build/railball/arena.snd /MUSIC/RAIL.SND
 	build/cons32-disk $@.tmp put build/test.mod /MUSIC/TEST.MOD
 	build/cons32-disk $@.tmp put build/programs/CC /BIN/CC
 	build/cons32-disk $@.tmp put build/programs/LD /BIN/LD

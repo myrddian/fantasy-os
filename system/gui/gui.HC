@@ -2,9 +2,9 @@
 // names it with SESSION=/BIN/GUI, USER= and THEME=. It makes the user's home directory, starts a
 // rescue SHELL on console 2 (Ctrl+Alt+F2 shows it), takes the screen in buffered 1024 x 768,
 // lends it to full-screen programs (GraphicsLend), loads the theme and draws the chrome and the
-// MAIN frame's one full-area pane, which runs /BIN/SHELL (ruling R6). Its own console, 1, holds
-// one log line per event, which MCP console_cells 1 reads. The main loop waits for a frame, drains
-// console 1's events, draws what changed and presents.
+// frames of panes, starting with MAIN's one pane, which runs /BIN/SHELL. Its own console, 1, holds
+// one log line per event, which MCP console_cells 1 reads, and takes the keyboard and the pointer.
+// The main loop waits for a frame, routes console 1's events, draws what changed and presents.
 #include "gui.h"
 #include "config.HC"
 #include "theme.HC"
@@ -13,11 +13,12 @@
 #include "pane.HC"
 #include "text_pane.HC"
 #include "bench.HC"
+#include "layout.HC"
+#include "frame.HC"
+#include "route.HC"
+#include "cmdline.HC"
+#include "commands.HC"
 
-#define GUI_RESCUE_SHELL "/BIN/SHELL"
-#define GUI_MAIN_PROGRAM "/BIN/SHELL"
-#define GUI_EVENT_KEY 1u
-#define GUI_EVENT_CHAR 7u
 #define GUI_SECOND_MS 1000
 
 static class GuiState gui;
@@ -63,27 +64,11 @@ static U0 RescueStart(class GuiState *g)
         return;
     }
     ConChildren(g->rescue);
-    task = TaskRunWith(GUI_RESCUE_SHELL, NULL, TASK_INTERACTIVE, 0);
+    task = TaskRunWith(GUI_SHELL, NULL, TASK_INTERACTIVE, 0);
     ConChildren(0);
     if (task < 0) {
         "GUI rescue error %d\n", task;
     }
-}
-
-// The MAIN frame's first pane, focused: the whole pane area running /BIN/SHELL, or the size
-// BENCH=WxH asks for (bench.HC).
-static U0 MainPaneOpen(class GuiState *g)
-{
-    I32 w = GUI_WIDTH;
-    I32 h = GUI_PANE_ROWS * GUI_CELL_H;
-
-    BenchPaneSize(g, &w, &h);
-    if (PaneOpen(&g->panes[0], 0, GUI_MAIN_PROGRAM, 0, GUI_PANE_TOP * GUI_CELL_H, w, h) != 0) {
-        return;
-    }
-    g->pane_count = 1;
-    g->focus = 0;
-    "GUI focus 0\n";
 }
 
 // Graphics in buffered 1024 x 768, lent to full-screen programs, with the glyph plane in 8 x 16.
@@ -113,24 +98,14 @@ static I32 ScreenOpen()
     return 0;
 }
 
-// Console 1's events: key and character events go to the focused pane's console, as they come,
-// so a key reaches it in the frame the GUI takes it. Task 3 adds the GUI's own keys and the
-// pointer; until then everything else is dropped.
+// Console 1's events, routed as they come (route.HC), so a key reaches the focused pane's console
+// in the frame the GUI takes it; then a dragged divider moves.
 static U0 EventsDrain(class GuiState *g)
 {
-    U32 event;
-    U32 type;
-
     while (EventAvail()) {
-        event = GetEvent();
-        type = event >> 24;
-        if ((type == GUI_EVENT_KEY || type == GUI_EVENT_CHAR) && g->focus >= 0) {
-            ConPush(g->panes[g->focus].console, event);
-            if (g->bench) {
-                BenchKey();
-            }
-        }
+        RouteEvent(g, GetEvent());
     }
+    RouteFrame(g);
 }
 
 // Once a second: the frame rate over that second and the free disk, redrawn when they change.
@@ -168,19 +143,21 @@ static U0 GuiStart(class GuiState *g)
     ThemeLoad(theme, &g->theme);
     TextPaneInks(&g->theme);
     "GUI theme %s\n", g->theme.name;
-    strcpy(g->frames[0].name, "MAIN");
-    g->frame_count = 1;
-    g->frame = 0;
     g->focus = -1;
+    g->drag = -1;
+    g->area_columns = GUI_COLUMNS;
+    g->area_rows = GUI_PANE_ROWS;
+    BenchArea(g);
     g->fps = 60;
     g->free_kib = DiskFree() * 512 / 1024;
     g->dirty = GUI_DIRTY_ALL;
     g->raster_pages = GUI_RASTER_PAGES;
-    MainPaneOpen(g);
+    ConPointer(1, 1);
+    FrameSwitch(g, "MAIN");
 }
 
-// Draws what changed: the chrome, then the panes over the desktop, all of them when the desktop
-// was redrawn. Presents only after a raster draw: glyph cells and palette entries show as written.
+// Draws what changed: the chrome, then the shown frame's panes over the desktop, all of them when
+// the desktop was redrawn. Presents only after a raster draw: glyph cells and palette entries show as written.
 // Returns whether anything was drawn.
 static Bool Draw(class GuiState *g)
 {
@@ -192,7 +169,10 @@ static Bool Draw(class GuiState *g)
     if (drew) {
         ChromeDraw(&g->theme, g);
     }
-    for (i = 0; i < g->pane_count; i++) {
+    for (i = 0; i < GUI_PANES_MAX; i++) {
+        if (!g->panes[i].used || g->panes[i].frame != g->frame) {
+            continue;
+        }
         changed = g->panes[i].changed;
         TextPaneDraw(&g->panes[i], &g->theme, force);
         drew = drew || force || g->panes[i].changed != changed;
@@ -224,8 +204,10 @@ I32 main()
         }
         EventsDrain(&gui);
         second = StatusTick(&gui, &since, &frames);
-        for (i = 0; second && i < gui.pane_count; i++) {
-            PaneCheck(&gui.panes[i]);
+        for (i = 0; second && i < GUI_PANES_MAX; i++) {
+            if (gui.panes[i].used) {
+                PaneCheck(&gui.panes[i], i);
+            }
         }
         drew = Draw(&gui);
         if (gui.bench) {

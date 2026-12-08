@@ -10,6 +10,12 @@ file holds key=value lines and # comments. A file that cannot be read, or
 a bad line, gives the built-in WORK colours and logs the line number.
 The frame bar is the top line. The command line, the mouse line and the who
 line (user, theme, task, frame rate and free disk) are the bottom three.
-Between them, the MAIN frame's pane runs SHELL, and typing goes to it.
+Between them are the shown frame's panes; MAIN starts with one SHELL pane.
+Typing goes to the focused pane. F10 focuses the command line, F11 the next
+pane, and F12 shows the next frame. A click focuses a pane or shows a
+frame, and dragging the line between two panes resizes them. Commands:
+  split          split the focused pane and run SHELL in the new half
+  close          close the focused pane, ending what runs in it
+  frame NAME     show the frame NAME, making it if new
 Ctrl+Alt+F1 shows the GUI's log, Ctrl+Alt+F2 a rescue SHELL, and
 Ctrl+Alt+F12 the GUI again.

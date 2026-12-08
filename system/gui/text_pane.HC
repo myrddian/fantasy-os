@@ -160,7 +160,9 @@ static U0 PaneCursor(class Pane *p, I32 x, I32 y)
 
 // Draws what changed in the pane since its last draw onto the glyph plane, or all of it for force.
 // The change counter is read before the cells, so a write during the copy is seen next draw. A
-// console that is gone, or not the size the pane made, keeps its last output on the screen.
+// console that is gone, or not the size the pane made, keeps its last output on the screen. The
+// counter is taken even then, so a console that is gone is not copied again every frame, while
+// a resize, which moves the counter, is.
 static U0 TextPaneDraw(class Pane *p, class Theme *t, I32 force)
 {
     I32 size = p->columns * p->rows * 2;
@@ -172,13 +174,13 @@ static U0 TextPaneDraw(class Pane *p, class Theme *t, I32 force)
         PaneTitle(p, t);
     }
     changed = ConChanged(p->console);
-    if (!force && changed == p->changed) {
-        return;
-    }
-    if (ConCells(p->console, pane_now, size) != size) {
+    if ((!force && changed == p->changed) || p->cells == NULL) {
         return;
     }
     p->changed = changed;
+    if (ConCells(p->console, pane_now, size) != size) {
+        return;
+    }
     ConCursor(p->console, &x, &y);
     PaneRows(p, force != 0);
     PaneCursor(p, x, y);

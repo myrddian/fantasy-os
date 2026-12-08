@@ -56,13 +56,13 @@ static U0 BenchConfig(class GuiState *g, U8 *value)
     g->bench_rows = h;
 }
 
-// For BENCH=WxH, the MAIN pane's rectangle at the pane area's top left, w by h pixels, whose
-// console is W x H under its title strip; otherwise w and h are left alone.
-static U0 BenchPaneSize(class GuiState *g, I32 *w, I32 *h)
+// For BENCH=WxH, a pane area at the top left whose one full pane has a console of W x H under its
+// title strip; otherwise the area is left alone.
+static U0 BenchArea(class GuiState *g)
 {
     if (g->bench_columns > 0) {
-        *w = g->bench_columns * GUI_CELL_W;
-        *h = (g->bench_rows + 1) * GUI_CELL_H;
+        g->area_columns = g->bench_columns;
+        g->area_rows = g->bench_rows + 1;
     }
 }
 
@@ -99,8 +99,10 @@ static U0 BenchSecond(class GuiState *g)
     start = TimeEdges();
     g->dirty |= GUI_DIRTY_BAR | GUI_DIRTY_CMDLINE | GUI_DIRTY_DOC | GUI_DIRTY_WHO;
     ChromeDraw(&g->theme, g);
-    for (i = 0; i < g->pane_count; i++) {
-        TextPaneDraw(&g->panes[i], &g->theme, 1);
+    for (i = 0; i < GUI_PANES_MAX; i++) {
+        if (g->panes[i].used && g->panes[i].frame == g->frame) {
+            TextPaneDraw(&g->panes[i], &g->theme, 1);
+        }
     }
     "GUI bench repaint %u\n", TimeEdges() - start;
 }

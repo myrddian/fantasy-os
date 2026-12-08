@@ -1,6 +1,7 @@
 // The GUI session program's shared declarations (GUI plan G2, ADR 0028 with Amendment 1). The
 // program is one program object and one translation unit: gui.HC includes config.HC, theme.HC,
-// chrome.HC, pane_ink.HC, pane.HC, text_pane.HC and bench.HC, so every function is static. A
+// chrome.HC, pane_ink.HC, pane.HC, text_pane.HC, bench.HC, layout.HC, frame.HC, route.HC,
+// cmdline.HC and commands.HC, so every function is static. A
 // global function would be exported into the system symbol table and clash with a program that
 // defines the same name (TaskRun refuses duplicates).
 #ifndef GUI_H
@@ -27,6 +28,7 @@
 #define GUI_DOC_ROW 46
 #define GUI_WHO_ROW 47
 
+#define GUI_SHELL "/BIN/SHELL" // what a new pane runs
 #define GUI_NAME_MAX 40  // a user, theme or frame name, as a FAT name's 40 bytes
 #define GUI_PATH_MAX 128
 #define GUI_FRAMES_MAX 16
@@ -64,9 +66,32 @@ class Theme {
     class ThemeIcon icons[THEME_ICONS_MAX];
 };
 
-// A frame is a tiled layout of panes; Task 3 adds its pane tree.
+// A frame is a tiled layout of panes (layout.HC): a binary tree of nodes, each a pane or a split
+// of its rectangle into two children side by side (a vertical divider) or one above the other (a
+// horizontal divider). A split's node number is its divider's number.
+#define GUI_NODES_MAX 32
+#define NODE_FREE 0
+#define NODE_PANE 1
+#define NODE_COLUMNS 2 // children side by side
+#define NODE_ROWS 3    // children one above the other
+
+class GuiNode {
+    I32 kind;
+    I32 parent; // or -1 for a frame's root
+    I32 a;      // a split's children: a is left or top, b right or bottom
+    I32 b;
+    I32 pane;   // a pane node's pane
+    I32 first;  // a split's first child's width or height in cells
+    I32 x;      // the rectangle in cells, from the screen's top left, as last laid out
+    I32 y;
+    I32 w;
+    I32 h;
+};
+
 class GuiFrame {
     U8 name[GUI_NAME_MAX + 1];
+    I32 root;  // its tree's root node, or -1 when it has no pane
+    I32 focus; // its focused pane, or -1
 };
 
 // A text pane (pane.HC, text_pane.HC): a console the GUI owns, with the program started in it, drawn as
@@ -79,6 +104,11 @@ class GuiFrame {
 #define PANE_ROWS_MAX 64
 
 class Pane {
+    Bool used;     // the slot holds a pane
+    I32 frame;     // the frame it is in, and its node in that frame's tree
+    I32 node;
+    Bool focused;  // its title is drawn in inverse video
+    Bool resize_pending; // ConResize failed; PaneCheck tries again
     I32 console;   // its console id, made by the GUI
     I32 task;      // the program's task id, or a negative error from TaskRunWith
     I32 x;         // the rectangle in pixels, on cell boundaries
@@ -107,6 +137,7 @@ class Pane {
 #define GUI_DIRTY_DOC 16u
 #define GUI_DIRTY_WHO 32u
 #define GUI_DIRTY_ALL 63u
+#define GUI_CMDLINE_MAX 100 // the command line's text in characters
 // A buffered page keeps its old contents after a flip, so a raster change is drawn on both pages.
 #define GUI_RASTER_PAGES 2
 
@@ -124,7 +155,16 @@ class GuiState {
     U32 free_kib;
     U32 fps;
     class Pane panes[GUI_PANES_MAX];
-    I32 pane_count;
+    class GuiNode nodes[GUI_NODES_MAX];
+    I32 area_columns; // the pane area in cells, under the frame bar: 128 x 44, or BENCH=WxH's
+    I32 area_rows;
+    Bool cmdline_focus; // typing goes to the command line, not the focused pane
+    U8 cmdline[GUI_CMDLINE_MAX + 1];
+    U8 cmdline_message[GUI_CMDLINE_MAX + 1]; // shown while the command line is empty
+    I32 pointer_x; // the pointer in pixels
+    I32 pointer_y;
+    I32 drag;      // the divider being dragged, or -1
+    I32 drag_at;   // where the pointer has dragged it, in pixels along its axis
     Bool bench;       // BENCH= in /SYS/BOOT.CFG: make bench-gui's measurement lines on console 1
     I32 bench_columns; // BENCH=WxH sizes the MAIN pane's console; 0 for the full area
     I32 bench_rows;
@@ -141,10 +181,34 @@ static U0 ChromeDraw(class Theme *t, class GuiState *g);
 static U0 TextPaneInks(class Theme *t);
 
 // pane.HC
-static I32 PaneOpen(class Pane *p, I32 number, U8 *path, I32 x, I32 y, I32 w, I32 h);
-static U0 PaneCheck(class Pane *p);
+static I32 PaneOpen(class Pane *p, I32 number, U8 *path, U8 *args, I32 x, I32 y, I32 w, I32 h);
+static U0 PaneMove(class Pane *p, I32 number, I32 x, I32 y, I32 w, I32 h);
+static U0 PaneEnd(class Pane *p);
+static U0 PaneCheck(class Pane *p, I32 number);
 
 // text_pane.HC
 static U0 TextPaneDraw(class Pane *p, class Theme *t, I32 force);
+
+// layout.HC
+static I32 PaneSplit(class GuiState *g, class Pane *p, U8 *path, U8 *args);
+static U0 PaneClose(class GuiState *g, I32 pane);
+static U0 PaneResize(class GuiState *g, I32 divider, I32 pixels);
+
+// frame.HC
+static U0 FrameSwitch(class GuiState *g, U8 *name);
+static U0 FrameNext(class GuiState *g);
+
+// route.HC
+static U0 FocusSet(class GuiState *g, I32 pane);
+static U0 RouteEvent(class GuiState *g, U32 event);
+static U0 RouteFrame(class GuiState *g);
+
+// cmdline.HC
+static U0 CmdlineChar(class GuiState *g, U32 c);
+static U0 CmdlineDraw(class Theme *t, class GuiState *g);
+static U0 CmdlineMessage(class GuiState *g, U8 *text, U8 *name);
+
+// commands.HC
+static U0 CommandRun(class GuiState *g, U8 *line);
 
 #endif

@@ -67,7 +67,7 @@ static U0 ChromeRaster(class Theme *t)
 }
 
 // The frame bar: a button for each frame, light on dark with the shown one inverted. Column 0 is
-// left in the bar colour.
+// left in the bar colour, and each button is its name with a blank either side, then a gap.
 static U0 ChromeBar(class Theme *t, class GuiState *g)
 {
     I32 x = 1;
@@ -84,6 +84,23 @@ static U0 ChromeBar(class Theme *t, class GuiState *g)
         x = RowText(x, " ", fg, bg, false) + 1;
     }
     RowPut(GUI_BAR_ROW);
+}
+
+// The frame whose frame-bar button holds column x, as ChromeBar lays them out, or -1.
+static I32 ChromeBarFrame(class GuiState *g, I32 x)
+{
+    I32 left = 1;
+    I32 right;
+    I32 i;
+
+    for (i = 0; i < g->frame_count; i++) {
+        right = left + strlen(g->frames[i].name) + 2;
+        if (x >= left && x < right) {
+            return i;
+        }
+        left = right + 1;
+    }
+    return -1;
 }
 
 // Transparent blank cells over the desktop, so the raster shows.
@@ -121,7 +138,7 @@ static U0 ChromeWho(class Theme *t, class GuiState *g)
 }
 
 // Draws the parts that g->dirty names and clears it, and the raster while g->raster_pages asks.
-// The command line and the mouse-documentation line are blank until Tasks 3 and 4 fill them.
+// The mouse-documentation line is blank until a later task fills it.
 static U0 ChromeDraw(class Theme *t, class GuiState *g)
 {
     I32 i;
@@ -141,8 +158,7 @@ static U0 ChromeDraw(class Theme *t, class GuiState *g)
         ChromeDesktop();
     }
     if (g->dirty & GUI_DIRTY_CMDLINE) {
-        RowClear(t->bar_text, t->cmdline);
-        RowPut(GUI_CMDLINE_ROW);
+        CmdlineDraw(t, g);
     }
     if (g->dirty & GUI_DIRTY_DOC) {
         RowClear(t->bar_text, t->bar);

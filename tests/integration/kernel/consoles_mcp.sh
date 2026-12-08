@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: consoles_mcp.sh MCP KERNEL.c32n DISK-TOOL SYSTEM-IMG GLYPHS-PROGRAM
 # The console record's MCP tools (spec/abi/kernel-v6.md#the-console-record, ADR 0028 §5) on the
 # real kernel. From SHELL, `VCON mcp` (tests/kernel/programs/vcon.c) makes console A with an LS

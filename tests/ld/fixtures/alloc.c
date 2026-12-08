@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x600D
 // The C library's heap (tests/ld/libc.sh): malloc, calloc, realloc and free of the library that
 // ld links in, over the first run that fake_kernel.c gives.

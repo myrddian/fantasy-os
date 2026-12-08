@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0xEDEB4321
 // Default arguments in any position (spec/lang/holyc32-v1.md). F(a = 1, b = 20, c = 300) sums
 // its parameters; H(x, y = 2, z = 3) is x * 100 + y * 10 + z. Each check:

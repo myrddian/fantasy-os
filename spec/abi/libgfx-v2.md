@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # LIBGFX guest ABI v2
 
 LIBGFX v2 adds the pane backend of [ADR 0028 §2](../../docs/adr/0028-gui-session-support.md#2-pixel-consoles)

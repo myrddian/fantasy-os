@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // mv SRC DST: renames or moves a file or directory with FileRename. When DST is an existing
 // directory, other than SRC itself in another case, the result is DST/basename(SRC). A DST that
 // names SRC in the same case is refused; in another case only the name's case changes.

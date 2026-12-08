@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # EMACS and Robo Maze host profiles, 1 December 2026
 
 The stock desktop kept up with EMACS at 60.02 guest frames per second. In a new empty buffer it took a median 426 ms from sending a printable character to presenting its new cursor column. The same measurement with the experimental sequencer clock-wait optimization was 426 ms. The two unpaced runs agreed on the guest clock and native instruction-dispatch counts of every one of the 48 edits.

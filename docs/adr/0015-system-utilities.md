@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # 0015 · System utilities and self-hosting
 
 **Status:** Proposed. Written while the owner was away, from decisions the owner made in conversation. The items marked *ruling* were decided by the implementer and need the owner's review.

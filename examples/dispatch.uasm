@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; A computed M field selects one of two handlers.
     PASS_M A0 ONE -> M0
     DISPATCH M0 0 1 0x20

@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # CONS-32 sound system design
 
 **Date:** 2026-11-26 · **Status:** approach chosen by the owner; plans [S1](../plans/2026-11-26-sound-hardware.md) and [S2](../plans/2026-11-26-sound-software.md) · **ADR:** [0012](../../adr/0012-sound-system.md)

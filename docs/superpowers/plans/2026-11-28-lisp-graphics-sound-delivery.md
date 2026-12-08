@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Lisp graphics and sound delivery graph
 
 [Implementation plan](2026-11-28-lisp-graphics-sound.md) · [Phase 5e delivery](2026-11-27-lisp-world-delivery.md)

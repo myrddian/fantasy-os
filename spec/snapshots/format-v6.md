@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Machine snapshot format v6
 
 Format v6 extends [v5](format-v5.md) with the [peripherals v3](../devices/mmio-v3.md) device payload. Restore rejects other container versions. A snapshot is taken after both CPU and device ticks at an edge boundary. Sound replays identically given identical later bus accesses, audio drains and host events at the same edges.

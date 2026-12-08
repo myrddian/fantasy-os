@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // mkdir [-p] PATH...: makes directories with DirMake. With -p the missing directories on the way
 // are made too, and a directory that exists already is no error. It goes on past a PATH that fails
 // and exits 1 at the end if any did.

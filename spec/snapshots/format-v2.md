@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Machine snapshot format v2
 
 The first 4,329,896 bytes retain the CPU, RAM and ROM layout of [v1](format-v1.md), with version byte 2. Append the 448,352-byte device payload below. Total size is 4,778,248 bytes. Restore validates the device state before changing the CPU or memory. Loading a v1 snapshot starts the devices in their cold state with a blank block medium.

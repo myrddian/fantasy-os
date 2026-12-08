@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Active simulator hotspots and Copper-Blitter interrupts
 
 The M1 Max Mac Studio sustained 16 MHz for one minute each of autonomous Robo Maze and Copper-Blitter at revision `407d1ad`. The strongest shared host cost on the M5 Max was simulating the guest CPU. Copper-Blitter also exposed a separate guest cost. It entered the blitter interrupt handler 33,885 times in four seconds of guest time, with a task waiting on just 243 entries.

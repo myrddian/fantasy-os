@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Loop-invariant code motion (docs/superpowers/specs/2026-11-30-compiler-ssa-design.md, step 3),
 // checked by run_ssa.sh. `// ssa-report: FUNC TEXT` needs a --ssa-report line of FUNC that ends
 // with TEXT: "hoisted H" counts the operations moved, and "licm OBJECT" names a load moved.

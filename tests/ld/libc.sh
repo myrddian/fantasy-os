@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # The C library and ld's library options (spec/abi/elf-v1.md#the-c-library), sourced by run.sh,
 # which defines fail, pass, directives, compile, run_image, result, has_entry, symbols_of,
 # names_where and expect_names, and $libc, the C library object. A program linked with

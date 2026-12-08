@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: boot_stage.sh MCP MONITOR CC LD KERNEL.c32n KERNEL.o EXPORTS.c SYSTEM-IMG
 # The boot stage (spec/abi/elf-v1.md#the-kernel-object) places the kernel object at the top of RAM.
 # On 16 MiB the kernel's TaskRun lies in 00C00000-00DFFFFF, below the stack slots, on 32 MiB in

@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // vi's insert mode, entered with i, a or o and left with Escape. Printable characters and tab go in
 // before the cursor, Return splits the line there, and Backspace takes out the character before
 // the cursor or, at column 0, joins the line to the one before. Escape returns to normal mode one

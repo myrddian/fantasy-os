@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x000E8FC1
 // Values live across calls on the SSA path (ssa_alloc_calls.c, ssa_cost.c) against host cc, on
 // every path: run_ssa.sh repeats it under --ssa. A value held across a call whose words pass the

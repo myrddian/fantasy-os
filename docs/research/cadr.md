@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # CADR and the CONS-32 design
 
 MIT's 1977 progress report documents the early personal Lisp machine project, including systems programming in Lisp, a dedicated machine per user, tagged data, an editor and storage management. The CONS preceded CADR. MIT AI Memo 528 describes CADR as a revised processor intended to interpret the compiler's compact 16-bit Lisp order code. Its datapath and microinstruction classes are the precedent for CONS-32. [MIT AI Memo 444](https://hdl.handle.net/1721.1/5751) · [MIT AI Memo 528](https://hdl.handle.net/1721.1/5718)

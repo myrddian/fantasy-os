@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x940FD8E0
 // goto and labels (C99 6.8.1, 6.8.6.1, 6.2.3): backward and forward jumps, jumps into and out
 // of nested blocks and loops, jumps past a declaration (its initializer does not run), labels

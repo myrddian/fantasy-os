@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # C calling convention v1
 
 This is the calling convention, frame layout and program memory layout of C and HolyC32 code compiled by `cons32cc` for [native ISA v2](../isa/native-v2.md). Every function the compiler emits, every runtime routine written in C, and every hand-written native routine that calls or is called by compiled code follows it. Stack descriptions list the top item on the right, as in the ISA. Type sizes are those of the [global constraints](../../docs/adr/0010-phase5a-platform-and-compiler.md): `char` and `_Bool` 1 byte, `short` 2, `int`, `long`, enums and pointers 4, and a struct or union is aligned to its largest member and padded to that alignment.

@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x14421
 // Values are weighted by position (k = 1..9), so a swapped signed and unsigned load shows.
 // k1 c = 200 is -56: -56. k2 uc 200: 400. k3 s = 40000 is -25536: -76608. k4 us 40000: 160000.

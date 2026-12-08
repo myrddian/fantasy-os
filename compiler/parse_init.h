@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU Lesser General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See COPYING.LESSER and LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 #ifndef CONS32_COMPILER_PARSE_INIT_H
 #define CONS32_COMPILER_PARSE_INIT_H
 

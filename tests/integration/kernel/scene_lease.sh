@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: scene_lease.sh MCP KERNEL.c32n SYSTEM-IMG
 # The scene lease (spec/abi/kernel-v6.md#the-scene-lease, ADR 0028 Amendment 1 A4) on the real
 # kernel through MCP: a game in a pane. /BIN/TST/SCENEPANE (tests/kernel/programs/scenepane.c),

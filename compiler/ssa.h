@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Enzo Reyes. GNU Lesser General Public License, version 3 or later. See COPYING.LESSER. */
 #ifndef CONS32_COMPILER_SSA_H
 #define CONS32_COMPILER_SSA_H
 

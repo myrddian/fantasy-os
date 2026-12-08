@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # ELF object tests of the compiler test harness (spec/abi/elf-v1.md), sourced by run.sh, which
 # defines fail, directives, with_files and the variables used here, plus elflink, the host test
 # linker. The runtime is compiled once with -c. Every program in programs/ is then compiled

@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # ELF relocatable objects v1
 
 `cons32cc FILE` writes one ELF32 relocatable object for its input file, and `cons32cc --compile-all -c FILE...` for several input files together ([ADR 0011](../../docs/adr/0011-phase5c-kernel.md#relocatable-objects)). The code inside is the code of the [C calling convention v1](c-calling-v1.md) for [native ISA v2](../isa/native-v2.md), for [native ISA v4](../isa/native-v4.md) with `--isa=4`, or for [v5](../isa/native-v5.md) with `--isa=5`, and only its placement changes: every address the code or data holds is a relocation, so the object runs at whatever address a loader puts it. This spec defines the subset of ELF that the objects use. A loader may rely on everything here and on nothing else. Multi-byte fields are little-endian, as in the [ELF specification](https://refspecs.linuxfoundation.org/elf/gabi4+/contents.html).

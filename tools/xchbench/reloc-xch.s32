@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; check_relocations translated mechanically to stack exchange (ADR 0033): each frame slot
 ; lives on the data stack, LDL becomes PICK and STL becomes PUT at the slot's depth, the
 ; frame opens with a LIT 0 per local and closes with PUT and drops. The stub is frame-less.

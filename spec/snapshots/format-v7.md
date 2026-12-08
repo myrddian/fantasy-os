@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Machine snapshot format v7
 
 Format v7 extends [v6](format-v6.md) with the [peripherals v4](../devices/mmio-v4.md) graphics block. The header is `43 33 32 53 07 00 00 00`, and the device payload begins at the inherited file offset 16,952,712. The total is 29,512,840 bytes. Restore rejects other container versions.

@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Value model shapes (docs/adr/0035-value-model.md), checked by run_load_reuse.sh. Each
 //   // loads: FUNCTION WITH WITHOUT
 // line gives the number of load instructions in FUNCTION's -S code by default and with

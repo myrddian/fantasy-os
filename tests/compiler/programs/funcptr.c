@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0xFC7
 // apply(add, 3, 4) = 7, apply(mul, 7, 6) = 42, apply(sub, 42, 2) = 40.
 // ops[i](10, i) for i = 0..2: add 10, sub 9, mul 20, sum 39. 40 * 100 + 39 = 4039.

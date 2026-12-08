@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x7356F180
 // Interrupts arriving mid-loop while the loop's locals live on the data stack (ADR 0034).
 // Timer 0 raises IRQ source 0 every 2003 edges, so ticks land between arbitrary instructions of

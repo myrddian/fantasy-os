@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x1194
 // A 1,000-arm else-if chain is not nesting: arm i returns 3 * i + 1, the else 0.
 // pick(0) 1 + pick(500) 1501 + pick(999) 2998 + pick(1000) 0 = 4500 = 0x1194.

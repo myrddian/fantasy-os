@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Performance log
 
 The owner asked on 2026-11-29 for benches to be run after each task while the block operations, glyph plane, Blitter v2 and Plan G1 are built. They are measurements, not tests: each was run on its own on the M1 Max reference host, with no other build or test running. Guest numbers are clock edges at 16 MHz, where a frame is 266,666 edges.

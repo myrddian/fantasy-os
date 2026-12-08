@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; MOVEK, `desc → result`: a byte rectangle copy that skips source bytes equal to the key in
 ; bits 7:0 of word 7. The registers are those of block-rect-entry.uasm, with A45 the key. A chunk
 ; is 64 bytes, or 8 rows of a rectangle narrower than 8 bytes. The loops follow

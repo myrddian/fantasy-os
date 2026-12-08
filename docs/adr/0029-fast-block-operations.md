@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # 0029 · Fast block operations and rectangle transfers
 
 **Status:** Accepted (implemented on branch block-ops). The owner chose on 2026-11-29 to make the block operations useful before the GUI depends on them, and to drive the work by measured clock edges. Items marked *ruling* were decided by the writer and are open to the owner's correction.

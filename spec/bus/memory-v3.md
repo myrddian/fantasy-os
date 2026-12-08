@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Synchronous memory bus v3
 
 Bus memory v3 extends [v2](memory-v2.md) with a graphics window and adds video registers to the existing peripheral window as defined by [peripherals v4](../devices/mmio-v4.md).

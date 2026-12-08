@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Guest workbench tools v1
 
 `FIND`, `GREP`, `SEARCH`, `CMP`, `STAT`, and `LINES` are read-only guest programs in `/BIN`. They take options before

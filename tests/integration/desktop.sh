@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Checks the desktop's --disk, --disk-out, --debug and --symbols options with a dummy display.
 #
 # Test hook: with CONS32_DEBUG_SMOKE set to a non-empty value, the desktop opens the debug window

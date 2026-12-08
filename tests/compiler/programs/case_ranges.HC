@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x32B1A261
 // Case ranges, case LO ... HI: (spec/lang/holyc32-v1.md). Classify maps a character class to
 // 1..4 and 1000 to 5, else 0; Wide has one unsigned range across 0x80000000; Small has dense

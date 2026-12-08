@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Malformed inputs, sourced by run.sh, which defines fail, pass and the variables used here.
 # Each test patches the bytes of a real fixture object, and ld must exit 1, write nothing and
 # print exactly the diagnostic that names the fault.

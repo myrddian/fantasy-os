@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x6167FC01
 // Records (C99 6.5.2.3, 6.5.16.1, 6.7.2.1, 6.7.8): assignment and copy, pass and return by
 // value, nested records, arrays of records, designated initializers and unions. The earlier

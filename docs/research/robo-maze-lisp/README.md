@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Robo Maze on the 16 MHz Lisp runtime
 
 The packaged starter pilot averaged **209.76 ms per complete turn** and the evolved pilot **294.44 ms**. The combined prototype took **184.76 ms** and **220.82 ms**. Training the champion fell from **14.665 s to 8.432 s**. General builtin argument passing produced the largest improvement. Extending it to vector and byte-vector reads produced the second largest. The pilot, trainer and factory remained the packaged Lisp programs.

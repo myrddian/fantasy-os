@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Source provenance
 
 The Phase 1 C, Odin, demonstration microprogram and tests are independently written from the CONS-32 specification. Historical implementations, firmware images, documentation artwork and third-party libraries were reviewed as references. The Phase 1 implementation bundles no external source files.

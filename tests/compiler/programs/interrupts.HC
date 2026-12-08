@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x17BD
 // An interrupt handler (spec/lang/holyc32-v1.md#interrupt-handlers, spec/isa/native-v2.md,
 // spec/devices/mmio-v2.md). Timer 0 expires every 1500 edges and raises IRQ source 0.

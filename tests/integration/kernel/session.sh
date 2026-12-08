@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Sourced by shell.sh: MCP sessions on the real kernel. A session is a list of requests that the
 # helpers build up, sent to cons32-mcp at once by finish, and its screens are checked afterwards.
 # The caller sets mcp, kernel, system_img, scratch, INIT and STEP_CLOCKS.

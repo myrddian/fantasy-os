@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x54DAFD01
 // The address of automatic objects: &local and &parameter passed to callees, local arrays,
 // arrays of arrays and structs, pointer arithmetic, differences and comparisons (C99 6.5.6,

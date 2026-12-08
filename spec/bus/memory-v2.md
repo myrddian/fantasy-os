@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Phase 5a synchronous memory bus
 
 Bus memory v2 is [v1](memory-v1.md) with a 16 MiB RAM. It formalizes [ADR 0010](../../docs/adr/0010-phase5a-platform-and-compiler.md). The transaction protocol, byte lanes, wait counts, ERROR rules and the CPU-side timing are unchanged from v1. Addresses are unsigned 32-bit byte addresses, and the CPU issues aligned 32-bit transactions with four byte enables.

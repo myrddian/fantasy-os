@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Memory states and bases (docs/superpowers/specs/2026-11-30-compiler-ssa-design.md, step 2),
 // checked by run_ssa.sh against --ssa-dump: each access names its base after its memory states,
 // a store or call makes a new state, and a fresh load keeps its own step of the chain.

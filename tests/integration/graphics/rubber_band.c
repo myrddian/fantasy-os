@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 #include "glyphs.h"
 
 /* XOR rubber-banding (spec/abi/libgfx-v1.md#blitter-v2, ruling B-R18): the logic mode applies on

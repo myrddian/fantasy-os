@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # 0017 · Copper lists and a graphics-memory Blitter
 
 **Status:** Proposed. The owner chose Copper plus Blitter and approved explicit vertical-blank

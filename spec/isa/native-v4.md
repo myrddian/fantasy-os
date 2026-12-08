@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # CONS-32 native ISA v4
 
 Native ISA v4 is [v3](native-v3.md) with the power-on layout of [ADR 0016](../../docs/adr/0016-memory-layout.md#native-isa-v4): the stacks sit at the top of RAM, wherever that is, and the pair heap starts empty. Opcodes 00–3C, trap reasons 1–12, trap delivery, interrupts, context registers and the scratchpad conventions are those of v3 and v2, except where this file amends them. It runs on [CPU v1](../microarchitecture/processor-v1.md) with the ABI v7 `Memory_Error` vector, on RAM of any size that [bus memory v5](../bus/memory-v5.md) allows.

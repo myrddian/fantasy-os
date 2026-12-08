@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Regression forms for calls from the packaged native compiler. Each fits a console line.
 check_form '(defun pred (x y) (if (< x y) (if (eq x y) 0 1) 2))' 'PRED'
 check_form '(list (pred -536870912 536870911) (pred 4 4))' '(1 2)'

@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; Guest Lisp compiler. Instructions are machine words. An operand of the form
 ; (kind target) describes a C32M relocation; kind 0 uses a block-local word index.
 ; Each block uses the CONS-32 C ABI and returns the next logical action.

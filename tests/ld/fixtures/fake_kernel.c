@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // The kernel calls that the C library makes, so that a program linked with it runs under
 // elflink (tests/ld/libc.sh): task 3 with a first run of 16 pages in BSS and no further pages,
 // and TaskExit as elflink's exit, which halts with the exit code as TOS. One task runs, so the

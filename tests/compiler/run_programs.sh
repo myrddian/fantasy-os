@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Program runner of the compiler test harness, sourced by run.sh, which documents the
 # programs/ directives and defines fail, directives, with_files and the variables used here.
 # Each program runs once with the default and once with the other backend. The unprefixed

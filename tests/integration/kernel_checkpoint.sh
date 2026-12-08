@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: kernel_checkpoint.sh MONITOR KERNEL-TEST.c32n DISK-TOOL SYSTEM-IMG
 # The test kernel's checkpoint run, split from kernel.sh so that each stays under 60 seconds. The
 # image is the system disk marked by kernel/fat.sh so that the test kernel skips the full-disk fill,

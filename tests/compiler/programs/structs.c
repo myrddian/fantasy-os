@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x9A4E
 // Records by value and as results (spec/abi/c-calling-v1.md).
 // dot({3, 4}, {5, 6}) = 15 + 24 = 39. bump(cs[1]) = {11, 20, 32}, sum3 63: 39063.

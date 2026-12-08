@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: tools_vi.sh MCP KERNEL.c32n DISK-TOOL SYSTEM-IMG
 # The editor /BIN/VI (system/tools/vi, ADR 0015), run from the shell on the real kernel through
 # MCP, on a scratch copy of the system disk that holds files in /S: a 40-line file whose first

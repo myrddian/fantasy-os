@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x14161002
 // Tagged-word intrinsics (spec/lang/holyc32-v1.md#tagged-words, spec/isa/native-v1.md): Fix
 // encodes a 30-bit fixnum (tag 0, payload in bits 31:2), Cons allocates a pair (tag 1), Car and

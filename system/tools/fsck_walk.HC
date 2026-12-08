@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // fsck's walk of the directory tree: the root's fixed sectors, then each subdirectory's chain,
 // depth first and in slot order, the path of the entry being checked in fsck_path. Each level
 // holds its sector and its names on the heap, so a deep tree costs the stack only a few words a

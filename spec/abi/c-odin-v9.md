@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # C/Odin ABI v9
 
 ABI v9 extends [v8](c-odin-v8.md) with the [peripherals v4](../devices/mmio-v4.md) graphics device. Odin checks `cons32_cpu_abi_version() == 9` before allocation. The canonical device array has `CONS32_DEVICE_BYTES = 12560128` bytes and follows the [snapshot v7 device layout](../snapshots/format-v7.md#device-payload-v4). Reset initializes the graphics block and still preserves the block medium and sample RAM.

@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // ls [-l] [PATH...]: lists directories, the current one by default. Without -l it prints the
 // names as DirList writes them, a / after a directory's. With -l each entry is one line: d or -,
 // the size and the change stamp, each right-aligned in 10 columns, and the name. A PATH that names

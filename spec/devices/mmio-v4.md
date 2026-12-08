@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # CONS-32 peripherals v4
 
 Peripherals v4 extends [v3](mmio-v3.md) with the graphics device and vertical-blank interrupt defined by [ADR 0013](../../docs/adr/0013-graphics-device.md). [Bus memory v3](../bus/memory-v3.md) defines the addresses, lane rules and timing of graphics memory accesses.

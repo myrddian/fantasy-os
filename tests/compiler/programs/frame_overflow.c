@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // trap: 4
 // Unbounded recursion. Every call pushes a return address and every ENTER a frame on the
 // return stack (spec/abi/c-calling-v1.md#frames); when the next push or frame would pass

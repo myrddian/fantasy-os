@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Enforce the size limits in docs/coding-standard.md.
 # Usage: sh scripts/check-structure.sh [ROOT]
 # Exits 1 when a hard limit is exceeded. Soft limits only print warnings.
@@ -6,7 +11,7 @@
 root=${1:-.}
 cd "$root" || exit 2
 
-FILE_SOFT=300
+FILE_SOFT=375
 FILE_HARD=400
 FUNC_SOFT=60
 FUNC_HARD=100

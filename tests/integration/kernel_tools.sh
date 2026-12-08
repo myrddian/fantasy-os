@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: kernel_tools.sh MCP MONITOR CC KERNEL.c32n EXPORTS.c DISK-TOOL SYSTEM-IMG LD KERNEL.o OTHER.o
 # The real kernel in cons32-mcp with the system disk, as run by make test-kernel-tools:
 # kernel/console_api.sh checks programs' console calls, kernel/debug.sh runs the kernel-aware MCP

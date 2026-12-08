@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Synchronous memory bus v7
 
 Bus memory v7 extends [v6](memory-v6.md) with two ranges inside the existing graphics window, the glyph plane's memories of [peripherals v10](../devices/mmio-v10.md#memory) ([ADR 0030](../../docs/adr/0030-glyph-plane.md)). The CPU remains the sole bus master. The transaction protocol, wait counts, refusal responses and CPU-side handling are those of v6, except that an access meeting a Blitter operand lock now waits with READY low instead of returning ERROR, as [peripherals v10](../devices/mmio-v10.md#blitter-signalling) specifies.

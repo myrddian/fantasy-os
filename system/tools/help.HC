@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // help [NAME]: prints the page /SYS/HELP/NAME.TXT, with NAME in upper case, or the index
 // /SYS/HELP/INDEX.TXT when there is no NAME. A NAME without a page is the error
 // error: no help for 'NAME', and exit 1, as is a usage error.

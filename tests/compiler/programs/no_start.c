@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // cc: -nostart
 // expect: 0x5747
 // -nostart (spec/abi/c-calling-v1.md#startup) leaves compiler/runtime/start.c out, so the

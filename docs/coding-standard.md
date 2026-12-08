@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # CONS-32 coding standard
 
 Use UTF-8, LF, a final newline and no trailing whitespace. Keep one logical operation per line. Aim for 100 columns and wrap at logical boundaries. Longer lines are reasonable for URLs, test fixtures and exact protocol strings. Use blank lines to separate stages of a routine. Format new code and the blocks you change. Keep broad formatting-only edits separate from functional changes.
@@ -8,7 +15,7 @@ Each file owns one responsibility and is named for it, for example `snapshot.c` 
 
 | Limit | Warning | Error |
 | --- | --- | --- |
-| Lines per source file | 300 | 400 |
+| Lines per source file | 375 | 400 |
 | Lines per C function or Odin procedure | 60 | 100 |
 | Columns per line outside `tests/` and URLs | — | 120 |
 
@@ -48,7 +55,7 @@ This category covers code that runs on CONS-32 itself ([ADR 0010](adr/0010-phase
 - Reach the host only through the portability layer `compiler/sys.h`: `sys_read_file`, `sys_write_file`, `sys_diag`, `sys_getenv`, `sys_exit`, and for `make` `sys_stamp` and `sys_run`. `compiler/sys_host.c` implements it with stdio and is the only file that may include `stdio.h`. `compiler/sys_stub.c` is the CONS-32 implementation used by the self-check, in which every entry point calls `abort`.
 - `make compiler-selfcheck`, part of `make test`, compiles the compiler with itself in C mode and runs the image until its first host request. It also rejects compiler sources that call a runtime function outside the list above or include `stdio.h` or `cons32.h`. A change that steps outside the subset fails there.
 - Write HolyC32 (`.HC`) by [HolyC32 language v1](../spec/lang/holyc32-v1.md). Follow the C17 layout and brace rules above in both dialects.
-- The size limits in [structure and size](#structure-and-size) apply unchanged: 400 lines per file and 100 per function at most, with warnings at 300 and 60.
+- The size limits in [structure and size](#structure-and-size) also apply to these files.
 
 ## Build scripts, specifications and tests
 

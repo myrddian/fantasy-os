@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # C/Odin ABI v7
 
 The public contract is [cons32.h](../../hardware/include/cons32.h). V7 is [v6](c-odin-v6.md) plus the `Memory_Error` vector of [CPU v1](../microarchitecture/processor-v1.md#memory-error-vector-abi-v7) ([ADR 0011](../../docs/adr/0011-phase5c-kernel.md)). Every v6 entry point, capacity, phase, fault, TRAP-reason rule and the bus protocol keep their v6 meaning and signature, except as stated here. Odin checks `cons32_cpu_abi_version()` equals 7 before allocating the CPU buffer. The machine snapshot changed to format v5. The v1 and v2 native microcode images are unchanged, byte for byte, and behave as under v6 because they never set `FAULT_VECTOR`.

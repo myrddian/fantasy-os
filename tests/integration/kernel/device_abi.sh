@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: device_abi.sh MCP KERNEL.c32n CC LD DISK-TOOL SYSTEM-IMG LIBC
 # Compile the same library and its C and HolyC32 callers on the host and in the guest.
 set -eu

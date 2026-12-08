@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Checks --ram-mib and the RAM_SIZE register (bus memory v5) in the monitor and MCP. The desktop's
 # option is checked by tests/integration/desktop.sh.
 # Usage: sh tests/integration/ram_size.sh build/cons32-monitor build/cons32-native build/cons32-mcp

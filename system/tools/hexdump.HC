@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // hexdump [-r] [-s OFFSET] [-n COUNT] FILE inspects ELF objects or prints raw bytes.
 // The raw view shows 16 bytes to a line: the 8-digit hex offset,
 // the bytes in hex with an extra space after the eighth, then the printable ASCII between bars.

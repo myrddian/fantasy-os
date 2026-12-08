@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: selfhost.sh MONITOR SELFHOST-KERNEL SELFHOST-IMG OUT-IMG KERNEL DISK-TOOL HOST-CC HOST-LD LIBC CC-PROGRAM
 #        OBJECT...
 # The self-hosting proof (ADR 0015). The self-host kernel boots SELFHOST-IMG, runs /BIN/MAKE in

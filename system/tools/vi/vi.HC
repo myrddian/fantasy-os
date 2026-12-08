@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // vi [FILE]: a small full-screen editor in the manner of vim (ADR 0015). Rows 0 to 28 show the
 // file and row 29 is the status line. This file holds main and the key loop; buffer.HC holds the
 // lines, view.HC the screen, normal.HC the motions and edits, insert.HC insert mode, undo.HC undo,

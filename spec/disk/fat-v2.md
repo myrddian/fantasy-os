@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # FAT-simple disk format v2
 
 Version 2 of the file system on the 8 MiB block medium of [peripherals v2](../devices/mmio-v2.md). It follows [ADR 0015](../../docs/adr/0015-system-utilities.md). Names grow from 8.3 to 40 bytes, so that the compiler's own sources fit, and every change takes a stamp from a disk-wide counter, so that `make` can compare file ages.

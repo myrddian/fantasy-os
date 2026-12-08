@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # 0030 · A glyph plane and Blitter signalling for the 1024 × 768 raster
 
 **Status:** Accepted (implemented on branch glyph-plane). The owner chose on 2026-11-29 to add text to graphics "like sprites": the hardware draws cells from glyphs at a location the program points it at. Items marked *ruling* were decided by the writer and are open to the owner's correction.

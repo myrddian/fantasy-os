@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Sourced by run.sh: the parser's fixed limits (spec/tools/make-v1.md#limits). Each limit is
 # reached without an error, and one past it is the error that names it.
 

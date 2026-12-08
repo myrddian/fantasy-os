@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # C/Odin ABI v3
 
 The public contract is [cons32.h](../../hardware/include/cons32.h). V3 extends [v2](c-odin-v2.md) with the synchronous memory bus and scalar snapshot transfer. Previous phase, event and fault numbers retain their meanings. Odin checks the ABI version before allocating its CPU buffer.

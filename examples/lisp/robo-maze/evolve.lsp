@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; Two parents compete on the same two generated floors. The four genes select
 ; which side to turn toward, whether to explore openings, avoid pits, and
 ; follow a visible relay/lift. Loading this file leaves BOT available to edit.

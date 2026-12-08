@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Lisp REPL latency, 2026-11-29
 
 The bus-idle bench types `(let ((a nil)) (dotimes (i 300 (length a)) (setq a (cons (* i i) a))))` into the Lisp REPL and found about 105M edges of fixed cost before the loop runs, then about 160k edges a turn ([bus-idle note](bus-idle-2026-11-29.md)). At 16 MHz that is 6.5 s before a one-line form starts. The REPL is meant to become the GUI's command shell, so this note finds where the edges go. It is measurement only: nothing in the Lisp runtime was changed on this branch. Main at a8cf7af, M1 Max reference host, `build/bench-lisp-repl.img` (system.img with `SESSION=/BIN/LISP`).

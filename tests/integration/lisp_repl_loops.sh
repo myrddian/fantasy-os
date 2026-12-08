@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Loops typed at the native REPL: a DOTIMES or DOLIST with nothing in it that needs the compiler
 # is interpreted in place of its compiled form. Each case expects what the compiled loop gave
 # before the stand-in existed: values, output, error text and restarts. The logical frames of a

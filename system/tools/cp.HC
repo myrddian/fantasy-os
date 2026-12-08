@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // cp SRC DST: copies a file. When DST is an existing directory the copy is DST/basename(SRC). It
 // refuses a directory SRC and a DST that names SRC itself, in any case. It reads the whole source
 // before it writes, so DST is never truncated before the source is read.

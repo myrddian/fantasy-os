@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # C/Odin ABI v13
 
 ABI v13 extends [v12](c-odin-v12.md) with the 32 MiB block medium of [peripherals v8](../devices/mmio-v8.md). Odin checks `cons32_cpu_abi_version() == 13` before allocation. The entry points of v12, the bus profile ones included, are unchanged.

@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // more's page: the file's line index, the rows its lines wrap into and the drawn screen. The top
 // of the page is a row, segment seg of line line, where segment k of a line holds its bytes from
 // k times the width on. The last screen row is the status line.

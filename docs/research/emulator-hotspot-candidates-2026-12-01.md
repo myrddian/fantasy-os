@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Emulator hotspot candidates on the M5 Max
 
 Robo Maze spent enough time drawing transparent glyph cells that skipping empty rows improved median host throughput by **5.5%**. Two CPU experiments gave smaller or negative results. All three were measured as isolated prototypes against revision `18e8059`. The emulator in that revision remains the reference for these results.

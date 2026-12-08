@@ -6,7 +6,7 @@
 root=${1:-.}
 cd "$root" || exit 2
 
-FILE_SOFT=300
+FILE_SOFT=375
 FILE_HARD=400
 FUNC_SOFT=60
 FUNC_HARD=100

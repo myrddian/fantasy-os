@@ -2712,3 +2712,20 @@ The command line runs only on key events, so it costs nothing when idle.
 - **Bands.** Each band is bounded by rows and bytes. The measured masked span is at most 4,281 edges, against the kernel's 8,295-clock limit. A cheaper route check is a candidate follow-up.
 - **`make bench-video`:** `render_edges=175616`, `render_ns=3134395`.
 - **`make test-emulator-performance`:** Robo-Soccer at 89.61 MHz (3.25 ms p99), and the panel at 93.08 MHz (3.14 ms p99).
+
+## GUI G2 Task 6: Friendly icons, borders and live theme switching (2026-12-09)
+
+| Case | Measured | Budget |
+| --- | --- | --- |
+| Idle | 2,854 edges a frame, at most 4,982 | ≤ 5,000: met |
+| One 80 × 30 pane scrolling a line a frame | 170,828 a frame | ≤ 40,000: about 4.3 × over |
+| Full repaint of 128 × 48 cells | 567,935 | ≤ 80,000: about 7.1 × over |
+| Key to the focused console | 72,838 (0.52 frames) | Within 1 frame: met |
+| 320 × 240 pixel pane fully presented | 267,954 a copy | ≤ 200,000: 34 % over |
+
+Borders cost text panes about 5 % on scroll and 4 % on repaint, because each pane's edge cells are now transparent so the border shows through. Icons and borders are drawn by a Blitter queue started at vertical blank, so a layout change takes 2 frames. `bench-gui` does not measure that.
+
+- `make bench-video`: `render_edges=175616`, `render_ns=3147479`.
+- `make test-emulator-performance`:
+  - Robo-Soccer at 89.31 MHz (3.26 ms p99).
+  - The panel at 92.65 MHz (3.14 ms p99).

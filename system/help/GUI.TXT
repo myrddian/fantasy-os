@@ -1,0 +1,13 @@
+usage: GUI has no arguments; /SYS/BOOT.CFG runs it as the session program
+
+The GUI session. SESSION=/BIN/GUI in /SYS/BOOT.CFG starts it at boot, and
+two more lines choose the user and the theme:
+  USER=NAME      the home directory /HOME/NAME/, with BIN/; USER by default
+  THEME=NAME     /SYS/THEMES/NAME.THM; WORK by default
+Themes: WORK, black and white, and FRIENDLY, the PICO-8 colours. A theme
+file holds key=value lines and # comments. A file that cannot be read, or
+a bad line, gives the built-in WORK colours and logs the line number.
+The frame bar is the top line. The command line, the mouse line and the who
+line (user, theme, task, frame rate and free disk) are the bottom three.
+Ctrl+Alt+F1 shows the GUI's log, Ctrl+Alt+F2 a rescue SHELL, and
+Ctrl+Alt+F12 the GUI again.

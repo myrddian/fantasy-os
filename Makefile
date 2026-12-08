@@ -50,7 +50,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
         test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-console bench-loader bench-blocks bench-xch bench-stacks test-elf-text clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
-        demo-synth demo-copper-blitter play-railball test-railball test-robo-soccer test-emulator-performance bench-bus-idle
+        demo-synth demo-copper-blitter play-railball run-gui test-gui test-railball test-robo-soccer test-emulator-performance bench-bus-idle
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc \
      build/cons32-ld build/cons32-make
@@ -880,12 +880,14 @@ demo-copper-steps demo-synth: demo-%: build/demo-%.c32n build/demo-%.o build/con
 demo-copper-blitter: build/demo-copper-blitter.c32n build/demo-copper-blitter.o build/cons32-desktop build/system.img
 	build/cons32-desktop --disk build/system.img --symbols build/demo-copper-blitter.o $<
 
+include make/gui.mk
+
 # The system disk: /BIN holds the system programs, the shell (one program object built from
 # system/shell/shell.HC, which includes the other system/shell files) and the MOD player.
 # /BIN/TST holds each test program as a program object named by its stem, /DEMO holds the demo
 # programs, /MUSIC holds the bundled MOD, /README.TXT describes the disk and /SYS/BOOT.CFG names
-# the session program that the kernel runs at boot. /BIN/CC, /BIN/LD and /BIN/MAKE are the compiler,
-# ld and make, /SYS/LIB/LIBC.O is the C library that LD links into each program (build/libc.o),
+# the session program that the kernel runs at boot. /BIN/GUI and its /SYS/THEMES are in make/gui.mk.
+# /BIN/CC, /BIN/LD and /BIN/MAKE are the compiler, ld and make, /SYS/LIB/LIBC.O is the C library that LD links into each program (build/libc.o),
 # /SYS/INCLUDE holds the headers that CC searches after its -I directories, and /SRC/T
 # the sources and MAKEFILE of the compile-link-run tests (tests/integration/kernel/cc_ld.sh and
 # make.sh).
@@ -1221,7 +1223,7 @@ test-railball: build/cons32-mcp build/kernel.c32n build/system.img
 	python3 -B tests/integration/railball.py build/cons32-mcp build/kernel.c32n build/system.img
 
 build/system.img: Makefile $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_PROGRAMS) build/programs/RAILBALL build/railball/arena.snd \
-                  system/README.TXT system/BOOT.CFG build/cons32-disk build/libc.o build/libgfx.o build/libsnd.o build/test.mod build/programs/CC build/programs/LD build/programs/MAKE \
+                  system/README.TXT system/BOOT.CFG build/programs/GUI $(GUI_THEMES) build/cons32-disk build/libc.o build/libgfx.o build/libsnd.o build/test.mod build/programs/CC build/programs/LD build/programs/MAKE \
                   $(SYS_INCLUDE_FILES) $(SYS_HELP_FILES) $(SRC_T_FILES) $(SRC_T_INC_FILES) $(LISP_SEED) $(LISP_COMPILER) \
                   build/lisp-av-demo.lsp $(LISP_MEDIA) $(LISP_CACHE) $(LISP_DEMO_OBJECTS) \
                   $(LISP_DEMO_MODULES) $(LISP_DEMO_SOURCE) $(LISP_EXAMPLES)/demo-index.txt $(ROBO_MAZE)/guide.txt \
@@ -1257,9 +1259,14 @@ build/system.img: Makefile $(TST_PROGRAMS) $(SYSTEM_PROGRAMS) $(GRAPHICS_GUEST_P
 	build/cons32-disk $@.tmp put build/programs/SHELL /BIN/SHELL
 	build/cons32-disk $@.tmp put build/programs/LISP /BIN/LISP
 	build/cons32-disk $@.tmp put build/programs/EMACS /BIN/EMACS
+	build/cons32-disk $@.tmp put build/programs/GUI /BIN/GUI
 	build/cons32-disk $@.tmp put system/README.TXT /README.TXT
 	build/cons32-disk $@.tmp mkdir /SYS
 	build/cons32-disk $@.tmp put system/BOOT.CFG /SYS/BOOT.CFG
+	build/cons32-disk $@.tmp mkdir /SYS/THEMES
+	for f in $(GUI_THEMES); do \
+		build/cons32-disk $@.tmp put "$$f" "/SYS/THEMES/$$(basename "$$f")" || exit 1; \
+	done
 	build/cons32-disk $@.tmp mkdir /SYS/LIB
 	build/cons32-disk $@.tmp put build/libc.o /SYS/LIB/LIBC.O
 	build/cons32-disk $@.tmp put build/libgfx.o /SYS/LIB/LIBGFX.O
@@ -1720,7 +1727,7 @@ test: check test-core test-mcp test-workspace test-guest-run test-developer-work
       test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime test-ld \
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing \
       test-kernel-tools test-kernel-make test-vcon test-pixels test-lend test-console-switch test-scene-lease test-consoles-mcp \
-      test-tools test-tools-text \
+      test-gui test-tools test-tools-text \
       test-project-workbench test-emacs test-emacs-editing test-tools-more test-tools-vi \
       test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \
       test-libgfx test-libsnd \

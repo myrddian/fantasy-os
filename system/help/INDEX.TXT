@@ -19,7 +19,7 @@ Programs in /BIN:
   VI       edit a file     EMACS    edit buffers in system Lisp
   HELP     show these pages
   FSCK     check the disk for damage
-  MEM      show memory usage
+  MEM      show memory usage   GUI      the GUI session and its themes
   CC       compile C or HolyC32
   LD       link objects into a program
   MAKE     rebuild programs from a MAKEFILE

@@ -72,3 +72,6 @@ int main(void)
     }
     return (int)(checksum ^ hash_string("CONS-32 native profiling benchmark") ^ walk());
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

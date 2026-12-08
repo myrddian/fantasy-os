@@ -42,3 +42,6 @@ Cons32DeviceStatus gfx_copy_bytes(volatile uint8_t *target, const uint8_t *sourc
     return remaining == 0 ? CONS32_DEVICE_OK : CONS32_DEVICE_REFUSED;
 }
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

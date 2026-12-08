@@ -102,3 +102,6 @@ reject_mutation "$((text + first))" 1 'an odd statically resolved call'
 run_image "$scratch/switch-flat.c32n" F5A22A60
 run_image "$scratch/switch-linked.c32n" F5A22A60
 echo "Packed ELF widths, relocation validation, alignment gap and linked execution checks passed."
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

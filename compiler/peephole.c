@@ -268,3 +268,6 @@ void peephole_lift(Image *im)
 {
     rewrite(im, NULL, 0);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

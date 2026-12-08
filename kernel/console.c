@@ -117,3 +117,6 @@ void cons32_set_attr(uint8_t attr)
     vcon_caller()->attr = attr;
     kernel_unlock();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

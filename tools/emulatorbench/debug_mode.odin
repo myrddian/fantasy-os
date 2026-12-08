@@ -55,3 +55,6 @@ measure_step :: proc(system: ^machine.Machine, mode: Debug_Mode) -> (machine.Run
 	result, reason := machine.run_until(system, FRAME_CLOCKS)
 	return result, reason == .Budget
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

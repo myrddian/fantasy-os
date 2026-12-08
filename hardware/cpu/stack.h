@@ -75,3 +75,6 @@ void stack_deep_apply(Cpu *cpu, const Microinstruction *ins, uint32_t value);
 void stack_snoop_write(Cpu *cpu, uint32_t address, uint32_t data, uint32_t lanes);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

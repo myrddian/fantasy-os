@@ -95,3 +95,6 @@ console_record_refuses_an_entry_out_of_range :: proc(t: ^testing.T) {
 		testing.expectf(t, error == .Bad_Record, "word %08x = %08x gave %v", c[0], c[1], error)
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

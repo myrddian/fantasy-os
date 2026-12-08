@@ -210,3 +210,6 @@ int gen_stack_locals(Gen *g, int enter, int marker)
     free(f.slots);
     return chosen > 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

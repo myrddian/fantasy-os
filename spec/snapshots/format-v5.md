@@ -27,3 +27,8 @@ The block is [CPU block v2](format-v4.md#cpu-block-v2) with two reserved words d
 Every other index and every field meaning is unchanged from v2.
 
 Restore applies the [v4 validation](format-v4.md#cpu-block-v2) with these changes. It rejects a fault address of 2^32 or more, a FAULT_VECTOR above 1 and any non-zero word in 41–63. Both new words are zero in the reset state (rule 4: a `Fetch` phase with Waiting 0 requires words 0–431 zero, except the IRQ sample). Outside the reset state any 32-bit fault address is accepted, since the latch keeps its value after the fault is handled. Restore rejects a `Faulted` phase with fault `Memory_Error` (7) when Native mode (word 14) and FAULT_VECTOR are both 1, since that `Memory_Error` would have entered vector 7. No other rule depends on them.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -111,3 +111,8 @@
 ### Task 5: Docs and the full check
 
 - [ ] **Step 1:** Update the README (how to play a MOD on the desktop) and ADR 0012 (status "Accepted. Implemented"), and add a Phase 5 roadmap line. Run `make test` and `make test-desktop`, expecting both to PASS. Commit `docs: sound software status`. Ask the owner before any push or merge.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

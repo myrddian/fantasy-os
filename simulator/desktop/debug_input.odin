@@ -127,3 +127,6 @@ debug_key :: proc(scancode: sdl.Scancode) -> (debugui.Key, bool) {
 	}
 	return .Shift, false
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

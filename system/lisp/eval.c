@@ -245,3 +245,6 @@ void lisp_eval_step(LispWorld *world, LispProcess *process, LispFrame *frame)
         eval_list(world, process, frame, pair[0], pair[1]);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

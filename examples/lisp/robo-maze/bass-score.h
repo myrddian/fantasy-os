@@ -17,3 +17,6 @@ void rm_bass_seq_close(void);
 bool rm_bass_seq_tick(enum RmScore score, const SndModPosition *p);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

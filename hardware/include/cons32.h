@@ -167,3 +167,6 @@ uint64_t cons32_cpu_observe(const void *state, uint32_t signal);
 bool cons32_cpu_stack_buffer(const void *state, uint32_t index, uint32_t *value);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

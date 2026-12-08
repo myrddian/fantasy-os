@@ -124,3 +124,6 @@ int32_t HexdumpElfTable(const char *path, const char *view, uint32_t start, bool
     free(obj.file);
     return 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -42,3 +42,8 @@ active for the minute. The panel displays a static image after its initial publi
 The duel's pacer reported at most 4 ms of lateness. The fixed headless benchmark
 sustained 23.42 MHz for the duel and 24.21 MHz for the panel. The Copper/Blitter
 showcase and lower-end hosts still need separate measurements.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

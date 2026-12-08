@@ -15,3 +15,6 @@ check_form '(defun reader (x) (car x))' 'READER'
 check_form "(reader '(7))" '7'
 check_form '(defun car (x) 81)' 'CAR'
 check_form "(reader '(7))" '81'
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

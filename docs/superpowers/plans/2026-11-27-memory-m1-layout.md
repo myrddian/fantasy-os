@@ -354,3 +354,8 @@ The owner asked for this: long runs are kept but opt-in. `make test-selfhost` al
 - [ ] **Step 2: Split** the targets by the 60-second rule. No suite and no test case is deleted; every one runs in exactly one of `test` and `test-slow`. Check that with a list of the suites before and after.
 - [ ] **Step 3: Run** `time make test` and `time make test-all`. Expect PASS, and record both times in README.
 - [ ] **Step 4: Commit** `build: quick make test; slow suites behind make test-all`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

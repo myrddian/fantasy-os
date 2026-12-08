@@ -185,3 +185,6 @@ foreign cons32 {
 	cons32_audio_read        :: proc "c" (state: ^u8, frames: ^i16, capacity: u32) -> u32 ---
 	cons32_sound_peek        :: proc "c" (state: ^u8, offset: u32, value: ^u32) -> u32 ---
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

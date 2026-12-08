@@ -279,3 +279,6 @@ void match_step(Match *match, const Controls *controls)
     resolve_checks(match);
     move_ball(match);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

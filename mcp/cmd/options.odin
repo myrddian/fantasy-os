@@ -83,3 +83,6 @@ report_usage :: proc() {
 	fmt.eprintln(USAGE)
 	os.exit(2)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

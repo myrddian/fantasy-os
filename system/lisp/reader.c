@@ -239,3 +239,6 @@ bool lisp_read(LispWorld *world, const char *source, LispValue *value)
     }
     return world->error == NULL;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

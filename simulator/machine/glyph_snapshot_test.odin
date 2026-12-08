@@ -173,3 +173,6 @@ v13_snapshot_keeps_its_reserved_words :: proc(t: ^testing.T) {
 	testing.expect(t, string(fork.devices) == expected)
 	testing.expect(t, restore_snapshot(&fork, v13))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

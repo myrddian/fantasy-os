@@ -77,3 +77,6 @@ cpu_and_stacks_on_a_bare_image :: proc(t: ^testing.T) {
 		testing.expect_value(t, frames[3].frame, machine.Call_Frame{0, 0x04})
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -218,3 +218,6 @@ int32_t ConSurface(int32_t id, uint8_t **pixels, int32_t *w, int32_t *h)
     }
     return 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

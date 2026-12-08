@@ -147,3 +147,6 @@ rms :: proc(sum_squares: u64, count: u32) -> u32 {
 	}
 	return lower
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

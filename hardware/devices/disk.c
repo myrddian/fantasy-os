@@ -84,3 +84,6 @@ uint64_t disk_buffer_access(uint8_t *state, uint32_t address, bool write, uint32
     return device_transfer_bytes(state + SECTOR_OFFSET + (address - DISK_BASE), write, data,
                                  lanes);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

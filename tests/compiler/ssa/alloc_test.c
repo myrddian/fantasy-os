@@ -211,3 +211,6 @@ int alloc_test(void)
     swap();
     return failures + close_test();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

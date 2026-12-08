@@ -13,3 +13,6 @@ const char *factory_name(uint32_t floor);
 void factory_generate(uint8_t *board, uint32_t seed, uint32_t floor);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

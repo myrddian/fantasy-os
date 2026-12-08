@@ -345,3 +345,6 @@ uint32_t DiskFree(void)
 {
     return fat_status() == 0 ? fat_free_count() : 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

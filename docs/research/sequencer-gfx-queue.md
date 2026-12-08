@@ -45,3 +45,8 @@ completed increments at submit and drain. The scheduler phase changed the drain
 interval across those samples and the guarded path showed no consistent gain in
 peer work. The quiet samples establish the latency result. All 36 timed queues
 passed the same pixel and status checks. The elapsed units are guest edges.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -177,3 +177,6 @@ uint32_t video_sprite_sample(const uint8_t *state, const uint8_t *descriptor, in
                              int32_t dy);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

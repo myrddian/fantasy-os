@@ -192,3 +192,6 @@ step_native_ignores_breakpoints_and_sampling :: proc(t: ^testing.T) {
 		testing.expect_value(t, micro, run(&reference, MAX_CLOCKS_PER_MICROINSTRUCTION, true))
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

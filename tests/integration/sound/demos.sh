@@ -45,3 +45,6 @@ JSON
 check_demo "$3" 'Playing /MUSIC/TEST.MOD'
 check_demo "$4" 'Synth demo.'
 echo "sound demos: autoplay, Ctrl-C and return to shell passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -203,3 +203,6 @@ workbench_reply :: proc(call: Reply, summary: string, result: $T) -> bool {
 		isError: bool,
 	}{{{"text", summary}}, result, false})
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

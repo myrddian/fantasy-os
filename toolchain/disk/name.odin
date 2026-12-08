@@ -132,3 +132,6 @@ name_to_raw :: proc(version: int, name: Name, raw: []byte) {
 	copy(raw[0:8], base)
 	copy(raw[8:11], extension)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

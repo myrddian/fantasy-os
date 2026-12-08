@@ -205,3 +205,6 @@ void lisp_header_release(LispHeap *heap, uint32_t index)
     PagesGive(arena->metadata);
     arena->base = 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

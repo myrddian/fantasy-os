@@ -33,3 +33,6 @@ static const uint32_t sine_quarter[257] = {
 };
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

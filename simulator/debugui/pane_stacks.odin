@@ -61,3 +61,6 @@ stack_mouse :: proc(ui: ^Ui, v: ^debugview.Debug_View, body: Rect, shown: []debu
 		set_result(ui, execute(v, ui, fmt.tprintf("mem %08X", value)))
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

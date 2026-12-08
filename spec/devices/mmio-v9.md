@@ -20,3 +20,8 @@ The medium is still 65,536 sectors of 512 bytes, 32 MiB, and an LBA of SECTORS o
 As in [v8](mmio-v8.md#image-files).
 
 Superseded by [peripherals v10](mmio-v10.md), which adds the glyph plane over the 1024 × 768 raster.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

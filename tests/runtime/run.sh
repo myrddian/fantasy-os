@@ -32,3 +32,6 @@ grep -q ' TOS=00000000$' "$scratch/run.out" ||
     fail "buddy tests failed: $(grep ' TOS=' "$scratch/run.out"): $(grep FAIL "$scratch/screen.txt")"
 grep -q '^buddy: all tests passed' "$scratch/screen.txt" || fail "no pass line: $(cat "$scratch/screen.txt")"
 echo "runtime: buddy tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

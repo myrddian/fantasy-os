@@ -21,3 +21,6 @@ for score in latch copper; do
     done
     python3 tests/benchmarks/tracker-live-compare.py "$output/$score-cpu" "$output/$score-list"
 done
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

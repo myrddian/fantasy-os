@@ -118,3 +118,6 @@ run_program_tests() {
         fail "compiler test programs" "only $linked_programs multi-file programs linked, expected 5 or more"
     fi
 }
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

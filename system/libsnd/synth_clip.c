@@ -202,3 +202,6 @@ bool snd_clip_wait_terminal(const SndEdge *deadline, const SndEdge *distance)
     return snd_seq_wait_terminal(clip.job, timeout);
 }
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

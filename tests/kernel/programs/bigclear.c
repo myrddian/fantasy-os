@@ -55,3 +55,6 @@ int main(void)
 
     return code != 0 ? code : check_realloc();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

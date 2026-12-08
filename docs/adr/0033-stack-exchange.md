@@ -212,3 +212,8 @@ Emulator host speed is unchanged within noise.
   (ADR 0034 §7 leaves this open).
 - **`ROT`** could become two microwords with fixed depths (`SWAP` then `XCH 2`). It keeps its
   7-microword handler and the trap coupling in `trap.uasm`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

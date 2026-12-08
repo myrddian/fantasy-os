@@ -49,3 +49,6 @@ bool lisp_application_start(LispWorld *world, bool prepare_only)
     }
     return choice < '1' || choice > '4' || run_demo(world, choice);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

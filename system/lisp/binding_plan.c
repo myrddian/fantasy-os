@@ -75,3 +75,6 @@ void lisp_release_binding_names(LispFrame *frame)
     free(frame->binding_names);
     frame->binding_names = NULL;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

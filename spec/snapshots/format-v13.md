@@ -14,3 +14,8 @@ microword in its MIR or control store. Restore rejects invalid data before repla
 the machine.
 
 [Format v14](format-v14.md) adds the glyph plane. Its readers still accept v13.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

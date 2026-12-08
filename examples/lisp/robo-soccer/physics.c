@@ -197,3 +197,6 @@ void soccer_physics(SoccerMatch *match, const SoccerPolicy *home, const SoccerPo
     match->velocity.x = match->velocity.x * 61 / 64;
     match->velocity.y = match->velocity.y * 61 / 64;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

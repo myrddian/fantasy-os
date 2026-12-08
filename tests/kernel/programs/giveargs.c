@@ -9,3 +9,6 @@ int main(int argc, char **argv)
     PagesGive((uint32_t)argv & ~4095u);
     return argc - argc;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

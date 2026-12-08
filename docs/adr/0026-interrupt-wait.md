@@ -27,3 +27,8 @@ Use native slot `45 00` in the stock dispatch table. Slot `44 00` remains availa
 custom microcode. Save new snapshots as v13 and accept v12 snapshots without the
 interrupt-wait extension. The CPU state is portable between single-edge and batched runs.
 See the [edge and snapshot contract](../../spec/microarchitecture/interrupt-wait.md).
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

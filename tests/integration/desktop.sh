@@ -100,3 +100,6 @@ cmp "$scratch/ram16.out" "$scratch/symbols.out" || fail "--symbols changed the r
 cmp "$scratch/ram16.ppm" "$scratch/symbols.ppm" || fail "--symbols changed the frame"
 
 echo "desktop: ok"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

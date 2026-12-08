@@ -161,3 +161,6 @@ bool test_mem_queries(void)
 {
     return meminfo_checks() && taskmem_limits() && taskmem_thread() && taskmem_program();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

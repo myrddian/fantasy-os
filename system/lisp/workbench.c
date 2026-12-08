@@ -221,3 +221,6 @@ bool lisp_workbench_command(LispWorld *world, const char *line)
     show_location(definition);
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

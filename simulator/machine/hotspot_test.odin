@@ -122,3 +122,6 @@ hotspot_windows_vary_and_full_reservoir_accepts_late_code :: proc(t: ^testing.T)
 	}
 	testing.expect(t, late > HOTSPOT_CAPACITY / 3 && late < 2 * HOTSPOT_CAPACITY / 3)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

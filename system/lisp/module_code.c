@@ -290,3 +290,6 @@ bool module_code_load(const ModuleView *module, const LispValue *constants, Lisp
     loaded->entry_count = module->entry_count;
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

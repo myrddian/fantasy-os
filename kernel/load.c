@@ -354,3 +354,6 @@ int32_t TaskRun(const char *path, int32_t priority)
 {
     return TaskRunWith(path, NULL, priority, 0);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

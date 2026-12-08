@@ -223,3 +223,6 @@ int32_t TaskId(void)
 {
     return (int32_t)sched_current()->entry->id;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

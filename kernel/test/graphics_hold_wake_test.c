@@ -196,3 +196,6 @@ bool test_hold_kill_blit_wait(void)
 {
     return kill_in_wait(EVENT_WAIT_BLIT, 1);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

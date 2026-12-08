@@ -207,3 +207,6 @@ I32 main(I32 argc, U8 **argv)
     "fsck: %u problems\n", fsck_problems;
     return fsck_problems == 0 ? 0 : 1;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

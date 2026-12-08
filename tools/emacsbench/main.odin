@@ -90,3 +90,6 @@ main :: proc() {
 	assert(machine.restore_snapshot(&m, ready))
 	report("Ctrl-N", action(&m, "\x0e", 0, 1), 1)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

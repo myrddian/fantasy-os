@@ -115,3 +115,6 @@ Cons32DeviceStatus snd_sample_rate_note(uint32_t note, uint32_t root_note, uint3
     *out = rate;
     return CONS32_DEVICE_OK;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

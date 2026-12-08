@@ -72,3 +72,6 @@ jq -e -s '
 ' "$out" >/dev/null || fail "Crash or idle context mismatch: $(jq -c 'select(.id >= 2001)' "$out")"
 
 echo "Kernel: task-local context, audited strict guard, versioned copies and fatal traps passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -67,3 +67,6 @@ void lisp_multiple_list_step(LispWorld *world, LispProcess *process, LispFrame *
         lisp_return_frame(world, process, list);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

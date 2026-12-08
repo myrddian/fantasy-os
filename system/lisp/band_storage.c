@@ -219,3 +219,6 @@ bool lisp_band_save(LispWorld *world, const char *entry_name)
     Print("Lisp band saved: %s generation %u\n", path, generation);
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

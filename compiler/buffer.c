@@ -92,3 +92,6 @@ void buf_free(Buffer *b)
     free(b->data);
     buf_init(b);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

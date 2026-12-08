@@ -340,3 +340,8 @@ produced a 20,648-byte C32M v2 trainer for ISA v6 with all eleven definitions.
 The default game loaded it, reached the native dispatcher, published seven
 training scenes, and produced stereo audio. Quitting returned to the shell with
 exit zero. The full `make test-all` suite passed on the integrated build.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

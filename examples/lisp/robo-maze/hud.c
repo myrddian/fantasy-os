@@ -225,3 +225,6 @@ void rm_panel_hide(void)
         rm_glyph_row(5, row, 80, TYPE, INK, true, "");
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -447,3 +447,8 @@ duration, about 65.9% of one virtual frame. `FRAME` counts virtual vertical blan
 3. Tile RAM placement: BRAM against SDRAM with a tile cache.
 4. The 1024 × 768 scanout path on MiSTer.
 5. Whether 393,216 samples and 128 sprites suit the first real games.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

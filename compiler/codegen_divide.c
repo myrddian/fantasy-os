@@ -224,3 +224,6 @@ int gen_divide_rhs(Gen *g, NodeKind kind, const Type *type, Node *rhs)
     gen_reciprocal(g, magnitude, multiplier, shift, type->is_unsigned, negative, kind == ND_MOD);
     return 1;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

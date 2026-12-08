@@ -119,3 +119,6 @@ press_on_a_divider_does_not_move_it :: proc(t: ^testing.T) {
 	layout_drag_to(&l, 100, 100, 500, 300)
 	testing.expect(t, l.stacked)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

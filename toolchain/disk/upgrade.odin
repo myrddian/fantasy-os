@@ -88,3 +88,6 @@ copy_file :: proc(old: Disk, entry: Entry, upgraded: Disk, into: Directory) -> s
 	}
 	return create_file(upgraded, into, entry.name, data, name_string(entry.name))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -251,3 +251,6 @@ bool test_vcon_puts_runs(void)
     CHECK(by_puts[0] == '?' && by_puts[7 * VCON_CELL_BYTES] == 'g' && by_puts[13 * 2] == 'm');
     return ConFree(a) == 0 && ConFree(b) == 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -33,3 +33,6 @@ void fault_bus_reply(Cpu *cpu, uint64_t response, BusOutcome *ended)
     ended->refusal = kind;
     ended->error = exec->fault_control != 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

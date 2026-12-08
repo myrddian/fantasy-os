@@ -18,3 +18,6 @@ int rm_prev_char(const EditorBuffer *edit, int pos);
 void rm_move_cursor(EditorBuffer *edit, int key);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

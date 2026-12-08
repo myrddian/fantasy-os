@@ -149,3 +149,6 @@ void test_sound_irq(uint8_t *state);
 void test_sound_validation(uint8_t *state);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

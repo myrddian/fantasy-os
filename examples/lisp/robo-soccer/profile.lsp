@@ -17,3 +17,6 @@
     (list *rs-rng* (list first second))))
 (setq *rs-cache* (make-hash-table :test 'equal))
 (rs-cache-probe)
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

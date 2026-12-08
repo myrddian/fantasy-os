@@ -5,3 +5,6 @@ int main(void)
 {
     return *(volatile int *)0x01000000;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

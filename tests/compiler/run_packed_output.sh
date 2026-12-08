@@ -67,3 +67,6 @@ if "$cc" --compile-all --isa=5.1 tests/benchmarks/mix.c -o "$scratch/unexpected"
 fi
 grep -q -- '--isa must be 6' "$scratch/error"
 echo "Packed C and HolyC32 output, assembly round-trips and loop cache checks passed."
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

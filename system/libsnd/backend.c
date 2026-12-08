@@ -145,3 +145,6 @@ void snd_backend_channel_stage(uint32_t channel, const SndSamplePlay *play, uint
     snd_backend_channel_segment(channel, play, address);
     *CONS32_CHANNEL_RATE(channel) = rate;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

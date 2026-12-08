@@ -45,3 +45,6 @@ void test_video_priority(void)
     priority_scene(state, 0, 0, 0x220, 0x310, 0x310, 4, 77);
     free(state);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

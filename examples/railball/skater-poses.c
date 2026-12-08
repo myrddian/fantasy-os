@@ -140,3 +140,6 @@ SkatePose skater_pose(enum SkateView view, int frame)
         between(a.rear_arm, b.rear_arm), between(a.lead_arm, b.lead_arm)
     };
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

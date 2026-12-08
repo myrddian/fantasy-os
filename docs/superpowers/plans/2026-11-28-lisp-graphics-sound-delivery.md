@@ -180,3 +180,8 @@ bridge still dispatches graphics and sound through their dedicated paths, with o
 cleanup, and portable band rules preserved. The desktop sound fixture now allows 240 vblanks
 for FAT v3 boot and guest playback. It completed at 51,942,303 guest edges and retained the
 byte-for-byte `/SOUND.OK` assertion.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -58,3 +58,8 @@ guest-clock animation and synth timing in `maze-cute-play.c` and scene setup in
 `maze-cute-scene.c`. The two Python generators produce `SCENE.LSP`, including the
 original pixel art and note sequence. The system image includes the compiled code and the corresponding Lisp source.
 The keyboard bridge is in `maze-3d-input.c`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

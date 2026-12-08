@@ -287,3 +287,6 @@ LispValue *lisp_object(LispWorld *world, LispValue value, uint32_t kind)
     LispValue *record = lisp_object_record(world, value);
     return record != NULL && (record[0] & 255u) == kind ? record + 2 : NULL;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -20,3 +20,6 @@ bool lisp_workbench_path(const char *, char *absolute);
 int lisp_run_program(LispWorld *, int32_t argc, char **argv, LispLaunchMode);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

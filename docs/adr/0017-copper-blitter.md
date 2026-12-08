@@ -54,3 +54,8 @@ contention and timing closure measurements. [Technical design](../superpowers/sp
 
 Hardware line and polygon commands, blending, alpha, mosaic, scene windows, 8-bit tiles, and Copper
 commands that start blits remain separate decisions.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

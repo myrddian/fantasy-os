@@ -92,3 +92,6 @@ disassemble_v6 :: proc(code: []byte, pc: int, base_address: u32, buffer: []byte)
 	return fmt.bprintf(buffer, "%v.%s 0x%08X ; %08X\n", instruction.op, form, instruction.operand,
 	                   address), instruction.size
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

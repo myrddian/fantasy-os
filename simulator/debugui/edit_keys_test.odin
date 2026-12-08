@@ -63,3 +63,6 @@ both_editors_take_backspace_return_and_escape_once :: proc(t: ^testing.T) {
 	testing.expect_value(t, b.ui.cmd_line, "wrote 000000AB at 00000000")
 	testing.expect_value(t, b.ui.cmd.length, 0) // the byte did not reach the command line
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -34,3 +34,6 @@ void snd_edge_subtract(const SndEdge *left, const SndEdge *right, SndEdge *out)
     out->low = low;
     out->high = high;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

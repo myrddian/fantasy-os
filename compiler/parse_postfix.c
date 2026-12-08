@@ -205,3 +205,6 @@ Node *parse_postfix(Parser *ps)
 {
     return parse_postfix_tail(ps, parse_primary(ps));
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

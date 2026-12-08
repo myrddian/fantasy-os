@@ -289,3 +289,6 @@ bool module_literals_check(const ModuleView *module)
     }
     return in.offset == in.size;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

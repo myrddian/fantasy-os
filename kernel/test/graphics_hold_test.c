@@ -249,3 +249,6 @@ bool test_hold_sound_wait(void)
     return sound_blocked && sound_held && sound_kept && sound_back && sound_code == 7 &&
            first_wait == KERR_BUSY && second_wait == 128 && graphics_owner() == NULL;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

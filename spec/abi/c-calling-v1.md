@@ -299,3 +299,8 @@ The code generator may append these routines. They are not C functions: they nor
 ## Assembly output
 
 `cons32cc -S` writes native assembly that `cons32-native asm` assembles to the same bytes as the image: `.version 2`, or `.version 3` with `--isa=3` and `.version 4` with `--isa=4`, one instruction per line, labels for functions, objects and branch targets, and `.word` for data. A data word or operand that refers to an address outside the image (BSS) or to an address plus a nonzero offset is written as a number, with the symbol in a comment.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

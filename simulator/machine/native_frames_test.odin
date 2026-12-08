@@ -231,3 +231,6 @@ jmpi :: proc(t: ^testing.T) {
 	run_v2(t, &system, &b)
 	expect_ram(t, &system, RESULTS, {7})
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

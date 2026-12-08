@@ -38,3 +38,6 @@ microstore=$(od -An -v -tu1 -j 8 "$microcode" | awk '
 build/cons32-microasm microcode/native/stack-v6.uasm > "$scratch/stack-v6.c32u"
 cmp -s "$microcode" "$scratch/stack-v6.c32u" || fail 'the native microstore differs from the packed v6 build'
 printf '%s\n' "$microstore"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

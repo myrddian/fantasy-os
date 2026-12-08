@@ -31,3 +31,6 @@ aaaaaa" || fail "the banner row is not AAAAAA on 000000: $(tr '\n' ' ' <"$scratc
 # The last pixel is background.
 test "$(tail -c 3 "$scratch/boot.ppm" | od -An -tx1 | tr -d '[:space:]')" = 000000 ||
     fail "the background is not 000000"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

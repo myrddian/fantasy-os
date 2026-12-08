@@ -126,3 +126,6 @@ Cons32DeviceStatus gfx_sprites_disable(uint32_t first, uint32_t count)
     }
     return status;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

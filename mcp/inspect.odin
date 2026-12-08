@@ -36,3 +36,6 @@ cpu_inspect :: proc(system: ^machine.Machine, call: Reply) -> bool {
 	}
 	return tool_result(call, result)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

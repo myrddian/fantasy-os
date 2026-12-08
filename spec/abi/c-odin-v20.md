@@ -13,3 +13,8 @@ A prepared or fetching sample batch reports programmed WAIT mode and target
 through the existing fields. A physically latched fetch continues to report
 the physical address and latch ownership. The progress field counts committed
 sample batches in a sample job.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

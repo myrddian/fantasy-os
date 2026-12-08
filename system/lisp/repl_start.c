@@ -92,3 +92,6 @@ bool lisp_repl_source_world(LispWorld *world, int32_t count, char **sources, boo
     }
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

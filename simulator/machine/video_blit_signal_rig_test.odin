@@ -99,3 +99,6 @@ signal_start :: proc(
 signal_pending_blit :: proc(devices: ^u8) -> bool {
 	return signal_read(devices, SIGNAL_PENDING) & u64(SIGNAL_BLIT) != 0
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

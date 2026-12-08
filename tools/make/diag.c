@@ -86,3 +86,6 @@ void make_decimal(int n, char *out)
     }
     out[used] = '\0';
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

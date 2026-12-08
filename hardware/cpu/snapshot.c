@@ -264,3 +264,6 @@ uint32_t cons32_cpu_restore(void *state, const uint64_t *words)
     *(Cpu *)state = candidate;
     return 1;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

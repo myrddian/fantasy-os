@@ -14,3 +14,6 @@ ready:
     LIT 0xf0054000
     LOAD
     HALT
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

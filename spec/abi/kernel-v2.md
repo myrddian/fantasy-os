@@ -196,3 +196,8 @@ The exports are kernel calls only (*ruling*: the runtime exports were never part
 | Program lock | `ProgramLock`, `ProgramUnlock` ([program lock](#program-lock)) |
 
 So `Print`'s shim is at `00002000`. The kernel exports no `__cc_libc_init`: every program object's [entry](elf-v1.md#entry) calls it, and the C library defines it. A program linked with `--nostdlib` that does not define it, or calls a library name it does not define, imports a name nobody exports, and `TaskRun` refuses it with -10 and names the symbol, as for any unresolved symbol ([programs](kernel-v1.md#programs)). When `__cc_libc_init` is among its imports, the console says instead that the program is not linked with the C library ([the C library](elf-v1.md#the-c-library)), the likely mistake of running a `cons32cc` object without LD.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

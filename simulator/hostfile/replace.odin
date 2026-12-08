@@ -42,3 +42,6 @@ write_replace :: proc(path: string, parts: ..[]byte) -> os.Error {
 	err = os.rename(temp, path)
 	return err
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

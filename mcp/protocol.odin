@@ -187,3 +187,6 @@ initialize :: proc(server: ^Server, call: Reply, params: json.Object) -> bool {
 	server.lifecycle = .Await_Initialized
 	return true
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

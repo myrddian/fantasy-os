@@ -209,3 +209,6 @@ stop_of :: proc(reason: machine.Stop_Reason) -> Stop {
 	}
 	return .Budget
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

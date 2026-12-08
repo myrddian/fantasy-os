@@ -51,3 +51,6 @@ for path in "$@"; do
     echo "$stem.o: $stem.c \$(HEADERS)"
     printf '\tCC -o %s.o %s.c\n' "$stem" "$stem"
 done
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -31,3 +31,6 @@ int main(void)
     cons32_print("here %d %d %02x\n", w, h, CONS32_TEXT_RAM[2 * (5 * 80 + 10) + 1]);
     return 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

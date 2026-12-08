@@ -88,3 +88,6 @@ int ssa_fold(int code, uint32_t a, uint32_t b, uint32_t *out)
     *out = r;
     return 1;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

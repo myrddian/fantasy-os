@@ -66,3 +66,6 @@ silence_audio :: proc(audio: ^Audio_Output) {
 	}
 	sdl.ClearQueuedAudio(audio.id)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

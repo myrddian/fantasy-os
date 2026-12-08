@@ -54,3 +54,6 @@
               ((and (/= child best) (>= score second)) (setq mate child second score)))))
     (setq *rm-champion* best)
     (list :genome best :fitness high)))
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

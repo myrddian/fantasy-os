@@ -130,3 +130,6 @@ snapshot_mid_fetch_queue_replays :: proc(t: ^testing.T) {
 	testing.expect_value(t, queue_draw_byte(devices, 12 + 7, 17), queue_tile_byte(2, 7, 7))
 }
 
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

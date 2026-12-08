@@ -43,3 +43,6 @@ void lisp_device_status(LispWorld *world, LispProcess *process, LispFrame *frame
         lisp_condition_begin(world, frame, condition, SIGNAL_ERROR, report);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -110,3 +110,6 @@ void unit_halt(Cpu *cpu);
 void unit_abandon(Cpu *cpu);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

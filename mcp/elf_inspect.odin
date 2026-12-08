@@ -129,3 +129,6 @@ elf_result :: proc(call: Reply, run: Workbench_Run, lines: []string) -> bool {
 		entries: []Elf_Entry,
 	}{header[1], version, total, next, entries})
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

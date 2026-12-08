@@ -102,3 +102,6 @@ line_text :: proc(bytes: []byte, offset: int, address: u32) -> string {
 	}
 	return strings.clone(text, context.temp_allocator)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

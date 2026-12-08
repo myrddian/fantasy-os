@@ -76,3 +76,6 @@ with wave.open(str(output / 'cpu-tracker.wav'), 'wb') as capture:
     capture.writeframes(pcm)
 PY
 cat "$output/cpu-tracker.tsv"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

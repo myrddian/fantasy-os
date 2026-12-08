@@ -266,3 +266,6 @@ main :: proc() {
 	fmt.eprintln("       cons32-seqbench tracker-pcm KERNEL DISK ram|disk|direct REFERENCE CAPTURE")
 	os.exit(1)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

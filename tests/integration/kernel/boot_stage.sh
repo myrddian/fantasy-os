@@ -100,3 +100,6 @@ grep -q '^boot: undefined symbol NoSuchKernelImport *$' "$scratch/bad.txt" ||
     fail "no boot message for the import: $(cat "$scratch/bad.txt")"
 
 echo "boot_stage: all tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -90,3 +90,6 @@ static inline void video_list_blank_in(Bench *bench, uint32_t edges)
 }
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

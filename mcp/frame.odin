@@ -95,3 +95,6 @@ frame_read :: proc(system: ^machine.Machine, call: Reply, arguments: json.Object
 	}
 	return structured_reply(call, strings.to_string(result))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

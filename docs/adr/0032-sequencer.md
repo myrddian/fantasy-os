@@ -179,3 +179,8 @@ exact edge before the mixer. This operation uses neither a second bus access on 
 commit edge nor a synth reservation. LIBSND uses it for live MOD tick effects under
 the kernel sound claim. The public MOD transport selects the scalar backend when the
 operation is unavailable or unsuitable. [Design and delivery graph](../superpowers/specs/2026-11-30-timed-sample-tracker.md)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

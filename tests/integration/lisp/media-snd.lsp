@@ -67,3 +67,6 @@
     (setq *media-snd-process* nil)
     (setq *media-snd-ready* nil)
     result))
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

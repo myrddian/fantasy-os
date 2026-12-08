@@ -66,3 +66,6 @@ void rm_slot_describe(uint32_t generation, uint32_t seed, uint32_t floor, uint32
     SlotSummary summary = {SUMMARY_MAGIC, generation, seed, floor, turns};
     FileWrite(paths[active - 1][2], (uint8_t *)&summary, sizeof(summary));
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

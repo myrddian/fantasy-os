@@ -28,3 +28,6 @@ write_profile :: proc(system: ^machine.Machine, path: string) -> bool {
 	defer delete(data)
 	return write_device_file(path, data)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

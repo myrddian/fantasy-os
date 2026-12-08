@@ -126,3 +126,6 @@ void test_cpu_list_console(void)
     glyph_guards();
     competing_copies();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

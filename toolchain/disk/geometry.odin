@@ -99,3 +99,6 @@ check_geometry :: proc(g: Geometry, medium: int) -> string {
 	}
 	return ""
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

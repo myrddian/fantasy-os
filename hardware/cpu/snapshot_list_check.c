@@ -277,3 +277,6 @@ bool snapshot_list_devices_valid(const Cpu *cpu, const uint8_t *devices, uint32_
            list_video_state_valid(engine, devices) && list_disk_state_valid(engine, devices, ram_bytes) &&
            list_console_state_valid(engine, devices, ram_bytes);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

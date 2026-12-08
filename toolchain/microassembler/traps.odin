@@ -30,3 +30,6 @@ trap_jump :: proc(parse: ^Parse, reason: u64) -> string {
 	parse.micro.seq, parse.micro.target = .JMP, u16(address)
 	return ""
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

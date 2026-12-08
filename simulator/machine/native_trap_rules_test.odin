@@ -271,3 +271,6 @@ rot_operands_stay :: proc(t: ^testing.T) {
 		destroy(&system)
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

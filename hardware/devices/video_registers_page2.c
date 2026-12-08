@@ -67,3 +67,6 @@ uint64_t video_page2_write(uint8_t *state, uint32_t offset, uint32_t value)
     video_write(state, word, value);
     return CONS32_BUS_READY;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

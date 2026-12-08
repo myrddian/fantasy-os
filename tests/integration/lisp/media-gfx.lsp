@@ -61,3 +61,6 @@
               (type-error () :bad-slice)))
           (lambda () (gfx-free-bitmap bitmap)))))
     :buffered-640 :text-overlay))
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

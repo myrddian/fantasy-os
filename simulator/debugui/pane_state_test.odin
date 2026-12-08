@@ -237,3 +237,6 @@ stacks_pane_shows_a_deep_stack_top_first_and_counts_the_rest :: proc(t: ^testing
 	testing.expect_value(t, stacks[1], "  0  0000012B")
 	testing.expect_value(t, stacks[1 + shown], fmt.tprintf("  ... at least %d more", 256 - shown))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -258,3 +258,6 @@ int c_leak_empty_argument(Parser *ps, int count)
     return leak(ps, ps->tok, "empty argument positions are HolyC32; pass every argument in C, "
                              "or compile with -HC");
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

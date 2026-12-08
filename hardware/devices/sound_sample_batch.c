@@ -69,3 +69,6 @@ bool sound_channel_batch(uint8_t *state, const uint32_t *words, uint32_t count, 
     }
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

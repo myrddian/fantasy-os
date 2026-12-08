@@ -139,3 +139,6 @@ void gen_rhs_op(Gen *g, Node *b)
         gen_binop(g, b->kind, b->kind >= ND_EQ ? b->lhs->type : b->type);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

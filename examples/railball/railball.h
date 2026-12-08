@@ -78,3 +78,6 @@ void audio_update(const Match *match, bool muted);
 void audio_close(void);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -615,3 +615,8 @@ which engines publish a completion IRQ, and the differences in wait and pointer 
 Keep existing encodings compatible. Use the same conventions for inspection and authoring tools
 where output can be made consistent. Track a unified encoding and tooling as a later design
 once each engine's timing, storage and compatibility constraints are measured.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

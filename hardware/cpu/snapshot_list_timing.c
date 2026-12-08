@@ -102,3 +102,6 @@ bool snapshot_list_timing_devices_valid(const Cpu *cpu, const uint8_t *devices)
     return parked_valid(cpu, devices) && timed_sample_valid(cpu, devices) &&
            sample_deadlines_valid(&cpu->list, 6, sound_pcm_sample(devices));
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

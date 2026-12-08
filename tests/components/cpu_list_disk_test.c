@@ -297,3 +297,6 @@ void test_cpu_list_disk(void)
     reset_discards_pending_disk_write();
     invalid_starts_preserve_device();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

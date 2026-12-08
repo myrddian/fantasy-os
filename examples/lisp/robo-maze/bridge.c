@@ -128,3 +128,6 @@ LispValue rm_close(LispWorld *world, const char *name, LispValue args)
     rm_view_close();
     return LISP_TRUE;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

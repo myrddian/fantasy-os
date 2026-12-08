@@ -38,3 +38,8 @@ use neither sample-lane authority nor sample phases. Inactive configuration
 preserves the aperture's ordinary readback of unvalidated authority bits.
 The sample-read slot remains reserved and added buffers restore as zero.
 Older supported images keep their existing conversions.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

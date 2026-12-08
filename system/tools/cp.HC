@@ -51,3 +51,6 @@ I32 main(I32 argc, U8 **argv)
     ToolTrimAll(argc, argv, first);
     return Copy(argv[first], argv[first + 1]);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

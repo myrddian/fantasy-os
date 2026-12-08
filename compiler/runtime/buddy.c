@@ -268,3 +268,6 @@ void cons32_buddy_usage(const Cons32Buddy *heap, uint32_t *total, uint32_t *used
         *used += heap->arenas[slot].used;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

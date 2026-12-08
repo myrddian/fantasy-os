@@ -181,3 +181,8 @@ The raw result files in the repository capture guest metrics without
 bundling generated sound or disk images.
 
 [Run summaries](sequencer-wav-streaming.tsv) · [Per-refill data](sequencer-wav-streaming-refills.tsv) · [Underrun probes](sequencer-wav-streaming-failures.tsv)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

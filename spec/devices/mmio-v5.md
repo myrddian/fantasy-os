@@ -222,3 +222,8 @@ Reset clears the new register words, palette copy, lists, scratch and private pa
 the v4 disk and sound reset behavior.
 
 Superseded by [peripherals v6](mmio-v6.md), which adds the RAM_SIZE register.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

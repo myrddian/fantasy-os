@@ -284,3 +284,6 @@ int token_is(const Token *t, const char *s)
 {
     return t->kind == TK_PUNCT && strcmp(t->text, s) == 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

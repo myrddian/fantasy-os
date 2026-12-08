@@ -519,3 +519,8 @@ These are in the scratchpad and not committed (`r6/`):
   `sdis.py`, `tables.py` and `model2.py` do the analysis.
 - Raw outputs are in `out/` (`out5/` for the context-switch runs), `pat/`, `stages/`, `lay2/` and
   `kd/`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

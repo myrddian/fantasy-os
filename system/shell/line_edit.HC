@@ -258,3 +258,6 @@ static U0 ReadLine(U8 *line)
         }
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

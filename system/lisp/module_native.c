@@ -82,3 +82,6 @@ bool module_decode(const ModuleView *module, uint32_t pc, ModuleInstruction *ins
     *inst = (ModuleInstruction){op, MODULE_SLOT, short_operand(op, field, pc)};
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

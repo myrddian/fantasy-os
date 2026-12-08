@@ -14,3 +14,6 @@ void sound_demo_boot(const char *program)
     }
     kernel_run_session();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

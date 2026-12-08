@@ -93,3 +93,6 @@ uint32_t video_background_sample(const uint8_t *state, uint32_t layer, uint32_t 
     VideoSceneRow row = video_copper_scene_base(state);
     return video_background_sample_row(state, &row, layer, dx, dy);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

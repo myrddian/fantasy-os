@@ -267,3 +267,6 @@ void snd_effect_reset(void)
         snd_session.voice_holds[index] = 0;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -33,3 +33,6 @@ _Static_assert(sizeof(int[4]) / sizeof(int) == 4, "sizeof divides");
 enum color { RED, GREEN = 5, BLUE, LAST = BLUE * 2 };
 _Static_assert(RED == 0 && GREEN == 5 && BLUE == 6 && LAST == 12, "enumerators");
 _Static_assert(sizeof(enum color) == 4 && sizeof(RED) == 4, "enum is int");
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

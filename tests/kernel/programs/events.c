@@ -16,3 +16,6 @@ int main(void)
     cons32_print("EVENTS %08x %08x %08x\n", first, second, c);
     return 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

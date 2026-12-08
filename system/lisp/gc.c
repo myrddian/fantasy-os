@@ -241,3 +241,6 @@ bool lisp_gc_pending(const LispWorld *world)
     return gc->phase != GC_IDLE || gc->debt >= world->heap->debt_limit ||
            world->retired_modules != NULL;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

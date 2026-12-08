@@ -43,3 +43,6 @@ void *ld_alloc(size_t count, size_t size)
     memset(p, 0, total);
     return p;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

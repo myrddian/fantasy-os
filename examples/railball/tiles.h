@@ -17,3 +17,6 @@ bool arena_load_tiles(void);
 bool arena_scroll(int x, int y);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

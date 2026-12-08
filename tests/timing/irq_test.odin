@@ -105,3 +105,6 @@ kernel_wait_device_edges_reassert_after_ack_and_clear :: proc(t: ^testing.T) {
 	testing.expect_value(t, word(&system, 14), 3)
 	testing.expect_value(t, injected, [Edge_Race]bool{.None = false, .Frame_Ack = true, .Sound_Ack = true, .Sound_Clear = true})
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

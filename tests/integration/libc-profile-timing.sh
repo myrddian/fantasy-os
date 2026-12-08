@@ -81,3 +81,6 @@ for name in memcpy memmove memset; do
     printf '%s marginal over 64 words: %s -> %s edges\n' "$name" "$scalar_delta" "$profiled_delta"
     printf '%s crossover: the block path is cheaper from %s bytes\n' "$name" "${crossover:-none}"
 done
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

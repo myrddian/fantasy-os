@@ -66,3 +66,6 @@ Token *lex_text(Arena *a, const char *file, const char *text, Dialect d);
 int token_is(const Token *t, const char *s);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

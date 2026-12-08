@@ -44,3 +44,6 @@ uint32_t present_verify_pixels(Bench *bench, uint8_t *pixels, uint32_t frame, ui
     }
     return hash;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

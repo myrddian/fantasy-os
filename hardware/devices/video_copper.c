@@ -157,3 +157,6 @@ void video_copper_scene_rows(const uint8_t *state, VideoSceneRow *rows, uint32_t
         rows[y] = row;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -102,3 +102,6 @@ validate_v6 :: proc(code: []byte, max_code_bytes := MAX_CODE_BYTES_V6) -> Valida
 	}
 	return .Valid
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

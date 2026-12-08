@@ -198,3 +198,6 @@ run_program() {
         passed=$((passed + 1))
     fi
 }
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

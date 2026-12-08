@@ -15,3 +15,6 @@ rd_stack_room:
     PASS_M A0 ONE -> TOS PUSH NATIVE
 rd_room_no:
     PASS_M A0 ZERO -> TOS PUSH NATIVE
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

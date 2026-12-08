@@ -111,3 +111,6 @@ def harbour_lights():
     melody(pattern)
     rhythm(pattern)
     return b'Harbour Lights', [pattern], instruments()
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

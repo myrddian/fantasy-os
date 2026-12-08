@@ -166,3 +166,6 @@ def render():
 
 if __name__ == "__main__":
     Path(sys.argv[1]).write_text(render(), encoding="ascii")
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -40,3 +40,6 @@ void av_trace_report(const AvBusTrace *trace, uint32_t pcm_words, uint32_t stage
            trace->stage_words, trace->fifo_min, trace->parked, trace->extra_presentations);
 }
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

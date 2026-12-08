@@ -16,3 +16,6 @@ bool lisp_repl_options(int32_t, char **, LispReplOptions *);
 bool lisp_repl_source_world(LispWorld *, int32_t count, char **sources, bool announce);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

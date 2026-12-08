@@ -176,3 +176,6 @@ op_settvec:
 .dispatch 0x11a trap_halt_10
 .dispatch 0x11b trap_halt_11
 .dispatch 0x11c trap_halt_12
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

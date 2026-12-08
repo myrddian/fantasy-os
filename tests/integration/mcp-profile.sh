@@ -86,3 +86,6 @@ REQUESTS
 {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"profile_read","arguments":{"from_opcode":0}}}
 {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"profile_read","arguments":{"from":2}}}
 REQUESTS
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

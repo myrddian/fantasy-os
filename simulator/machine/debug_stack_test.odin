@@ -160,3 +160,6 @@ call_chain_finds_frameless_callers :: proc(t: ^testing.T) {
 	defer delete(frames)
 	testing.expect_value(t, len(frames), 1) // the FP chain alone misses f's caller
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

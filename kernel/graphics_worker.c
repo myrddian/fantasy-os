@@ -92,3 +92,6 @@ int32_t hold_worker_start(void)
     task_start(task);
     return 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -19,3 +19,6 @@ void rm_slot_info(int slot, RmSlotInfo *info);
 void rm_slot_describe(uint32_t generation, uint32_t seed, uint32_t floor, uint32_t turns);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

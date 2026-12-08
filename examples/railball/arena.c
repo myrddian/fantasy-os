@@ -185,3 +185,6 @@ bool arena_draw(const Match *match, bool muted)
     }
     return status == CONS32_DEVICE_OK;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

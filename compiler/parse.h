@@ -290,3 +290,6 @@ void sema_define(Parser *ps, Obj *obj, const Token *name);
 void sema_check_static_init(Parser *ps, Init *init);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

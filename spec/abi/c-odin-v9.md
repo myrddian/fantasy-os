@@ -20,3 +20,8 @@ uint32_t cons32_video_peek(const uint8_t *state, uint32_t offset, uint32_t *valu
 - `cons32_video_peek` returns a register's value as a read would, without side effects, or 0 without modifying the result for an invalid or unreadable offset. The offset is relative to `CONS32_VIDEO_BASE`.
 
 Superseded by [ABI v10](c-odin-v10.md), which adds the Copper and Blitter state.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

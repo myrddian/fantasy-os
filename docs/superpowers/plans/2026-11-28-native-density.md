@@ -154,3 +154,8 @@ Gate the new format on independently calculated edges at both word offsets, cros
 operands, interrupts and returns, write invalidation, faults, legacy format rejection and new
 snapshot replay. Run guest CC/LD parity, kernel, Lisp, graphics and sound requirements with the
 rebuilt disk. Report code size and guest clocks against the measured Step 1 and Step 2 baselines.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

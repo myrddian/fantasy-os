@@ -107,3 +107,6 @@ void check_branches(void)
     expect(truncated, 8, 0, "a truncated last instruction");
     expect(truncated, 9, 0, "an odd text size");
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

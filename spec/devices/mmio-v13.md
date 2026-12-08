@@ -5,3 +5,8 @@ The [v12](mmio-v12-system.md) register addresses and sequencer sector-copy descr
 The mounted memory image is a ready backend. External storage can withhold its reply indefinitely. Devices sample completion after that edge's bus transaction and before the existing list observer. A sequenced read can begin ordinary copy requests on subsequent edges. Production file reads wake the blocked filesystem owner on disk IRQ and use checked MOVEW for aligned data. The buffer remains owned until the copy and command acknowledgement finish. Early boot before scheduling and callers already in non-switchable kernel contexts may observe BUSY directly. The OS rechecks terminal status under the scheduler lock and can consume an already complete command immediately.
 
 A controller reset cancels the pending command and preserves the selected medium backend. A memory image write becomes part of the image on its completion edge. Host session checkpoint and publication retain their existing filesystem durability semantics.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

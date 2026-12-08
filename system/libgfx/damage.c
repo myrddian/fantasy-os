@@ -150,3 +150,6 @@ Cons32DeviceStatus gfx_damage_ack(uint32_t generation)
     gfx_irq_restore(enabled);
     return current ? CONS32_DEVICE_OK : CONS32_DEVICE_CONFLICT;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

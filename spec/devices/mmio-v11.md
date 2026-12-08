@@ -315,3 +315,8 @@ Reset clears BLIT_MODE, BLIT_END_XY and the queue registers, and ends no queue b
 A snapshot taken during a fetch therefore restores the partly filled buffer and continues on the same edge.
 
 **Regions.** The device state array grows by 512 bytes, from 40,291,200 to 40,291,712. The region table starts at `CONS32_REGION_OFFSET` (40,291,200): the 64 working words, region `i` word `j` at word `4i + j`, then the 64 display copies in the same order. Every value of every word is valid state, because whether a region shows is computed from its words on each row and is not stored. The display Copper's state stays where v5 keeps it, and state validation scans an effective display list with the targets above, so a stored list that moves a glyph register to a refused value or names target `008`–`03F` or `080`–`0FF` is refused. BLIT_EDGES may be at most 2,365,520, the longest operation plus a descriptor read. [Snapshot format v15](../snapshots/format-v15.md) carries this state and the larger array, and [C/Odin ABI v18](../abi/c-odin-v18.md) defines the size (ruling B-R1). A v14 file loads with every Blitter v2 register, the queue and the region table at reset.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

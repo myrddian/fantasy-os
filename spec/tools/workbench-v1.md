@@ -66,3 +66,8 @@ entries without waiting for input.
 The inspector uses the guest loader's ELF validation and reports the FAT version of the bytes
 it read. `elf.inspect` exposes these pages as structured data for objects under `/WORK`.
 Supply a prior page's `version` as `ifVersion` to detect file changes before accepting a later page.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

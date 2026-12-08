@@ -194,3 +194,6 @@ uint32_t cons32_video_compose(const uint8_t *state, uint8_t *rgb, uint32_t capac
     *height = h;
     return 1;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -190,3 +190,8 @@ which finds the Blitter and `gfx_scene_compose` refused, writes a tile with `MOV
 backdrop and a sprite in a scene twice the pane's size and traps; `frame_read` then shows the
 scene inside the pane rectangle only, and a second lessee opens a session, returns the lease and
 gets `CONS32_DEVICE_CONFLICT`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

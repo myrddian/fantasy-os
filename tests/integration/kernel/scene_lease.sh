@@ -60,3 +60,6 @@ expect 1 '/> run /BIN/TST/SCENEPANE' '
     index("SCENEPANE scene back 1") != null and index("SCENEPANE waiting") != null'
 expect 2 'SCENEPANE waiting' '.[0:2] == ["exit 0", "/>"]'
 echo "scene lease: a game in a pane, its trap and a second lease passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

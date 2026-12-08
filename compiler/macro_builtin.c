@@ -58,3 +58,6 @@ void macro_init(Pp *pp, int isa, int keep_frames)
         macro_predefine(pp, "__HOLYC32__ 1", MACRO_NORMAL);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

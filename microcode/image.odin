@@ -72,3 +72,6 @@ read_image :: proc(data: []byte) -> (Program, bool) {
 	}
 	return program, true
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -162,3 +162,6 @@ bool rm_example_draw(enum GuideTopic topic)
            rm_glyph_row(SCAN_X, 37, EXAMPLE_WIDTH, MINT, PAPER, false, e->code) &&
            rm_glyph_row(SCAN_X, 38, EXAMPLE_WIDTH, AMBER, PAPER, false, e->result);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

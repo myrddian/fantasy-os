@@ -234,3 +234,6 @@ Cons32DeviceStatus gfx_copper_disable(uint32_t domain, uint32_t *display_frame)
     Cons32DeviceStatus status = gfx_copper_idle(domain);
     return status == CONS32_DEVICE_OK ? select_copper(domain, 0, display_frame) : status;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

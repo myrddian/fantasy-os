@@ -18,3 +18,6 @@ int _start(void)
     counter += abs(-0x5740);
     return counter + (int)strlen("seven..");
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

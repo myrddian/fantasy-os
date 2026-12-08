@@ -96,3 +96,6 @@ profile_start :: proc(system: ^machine.Machine, call: Reply, arguments: json.Obj
 	}
 	return call_profile_tool(system, call, "profile_read", {})
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

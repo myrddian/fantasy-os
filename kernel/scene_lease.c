@@ -112,3 +112,6 @@ void scene_lease_follow(const Task *owner)
         scene_lease_end();
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

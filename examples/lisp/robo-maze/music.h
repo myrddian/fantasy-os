@@ -16,3 +16,6 @@ void rm_audio_mute(void);
 const char *rm_track_name(void);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

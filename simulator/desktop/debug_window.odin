@@ -190,3 +190,6 @@ window_clip :: proc(data: rawptr, x, y, width, height: int) {
 		sdl.RenderSetClipRect(w.renderer, &rect)
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

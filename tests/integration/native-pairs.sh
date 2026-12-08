@@ -46,3 +46,6 @@ jq -e -s '
 ' "$scratch/mcp.json" >/dev/null
 
 echo "packed pairs: exact assembly, pair arena, monitor and MCP passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

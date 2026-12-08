@@ -299,3 +299,6 @@ void gen_stmt(Gen *g, Node *n)
     default: gen_internal_error(n, "this statement"); return;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

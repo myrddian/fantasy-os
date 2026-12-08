@@ -43,3 +43,8 @@ build/cons32-desktop --disk build/gfx-prepared.img build/kernel.c32n
 Enter `run gfxprep` at the guest prompt. It reports the copy progress, the target
 frame and the armed cancellation result. `make test-libgfx` exercises the same
 program on a scratch disk. [Guest source](guest/prepared.c) · [Full API](../../spec/abi/libgfx-v1.md#prepared-graphics-jobs)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

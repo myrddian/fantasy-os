@@ -220,3 +220,6 @@ case ${4-all} in
     all) test_bootstrap; test_runtime ;;
     *) fail "unknown Lisp test group '$4'" ;;
 esac
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

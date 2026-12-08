@@ -251,3 +251,6 @@ void stack_snoop_write(Cpu *cpu, uint32_t address, uint32_t data, uint32_t lanes
     uint32_t slot = stack_slot(stack, offset / WORD_BYTES);
     stack->entries[slot] = (stack->entries[slot] & ~mask) | (data & mask);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

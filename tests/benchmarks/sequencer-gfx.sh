@@ -55,3 +55,6 @@ run_queue() {
 printf 'backend\tpeer\tdescriptors\tsubmit_edges\tdrain_edges\tpeer_at_submit\tpeer_at_drain\tchanged_generation\tpixel\n'
 run_queue direct build/libgfx.o
 run_queue seq "$scratch/libgfx-trial.o"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

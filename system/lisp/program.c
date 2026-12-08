@@ -47,3 +47,6 @@ bool lisp_program_eval(LispWorld *world, const char *source, const char *absolut
     lisp_eval(world, form, LISP_NIL, 0);
     return world->error == NULL;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -82,3 +82,6 @@ jq -e -s '
 ' "$out" >/dev/null || fail "MOD and resident sample did not produce the expected combined output"
 
 echo "libsnd music: transport, staged rollback, effects and HolyC32 playback passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -98,3 +98,6 @@ void disk_tick(uint8_t *state)
     }
     irq_raise(state, IRQ_DISK);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

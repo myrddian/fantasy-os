@@ -283,3 +283,6 @@ Node *parse_compound(Parser *ps, int new_scope)
     }
     return block;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

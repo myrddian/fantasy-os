@@ -18,3 +18,6 @@ int use_b(void)
     p = head.at;
     return p.x + n->at.y + helper() + b_only;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

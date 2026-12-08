@@ -25,3 +25,6 @@ int main(void)
     check((unsigned)reuse(4, 2, 8), 253);
     return (int)check_result();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

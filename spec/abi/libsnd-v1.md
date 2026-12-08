@@ -349,3 +349,8 @@ dispatchers can instead use `snd_sample_clip_ended`. It returns one while the
 session owner's sample list has reached a terminal state awaiting reconciliation,
 and zero otherwise. This query leaves playback state untouched.
 [Sample clip example](../../examples/sound/README.md#automate-a-sample-voice)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

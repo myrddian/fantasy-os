@@ -272,3 +272,8 @@ The editor phase can define a persistent effect format.
   Keep MODPLAY and Copper Steps as front ends, preserving their existing shell and key behavior.
 - Recreate the allocation directory for every new sound owner. Sample RAM bytes persist on
   release while handles and allocation state belong to the old session.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

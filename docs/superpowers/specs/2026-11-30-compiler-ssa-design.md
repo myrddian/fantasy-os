@@ -242,3 +242,8 @@ come from the emulator, which already has an exact opcode profile and a sampled 
 - How the step 1 interim join meets are implemented on the old path.
 - The test shapes for each pass, beyond: every pass has positive and negative tests, and tagged
   data has explicit "never touched" tests for each pass.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

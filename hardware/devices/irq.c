@@ -73,3 +73,6 @@ uint32_t cons32_devices_irq(const uint8_t *state)
 {
     return (reg_read(state, IRQ_PENDING) & reg_read(state, IRQ_ENABLE)) != 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -162,3 +162,6 @@ int main(void)
     result += uninitialized() + raw_pointer(&values[0]) + address_escape(0);
     return result + volatile_word() + shadowed(3) + unreachable();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

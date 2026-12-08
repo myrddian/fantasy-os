@@ -199,3 +199,8 @@ Each step is its own plan, and its own ADR where an architecture decision is mad
 - **Fonts:** the font sizes and bitmaps for the Friendly theme's bigger font.
 - **Pane resizing:** the divider-drag details and minimum pane sizes.
 - **Pane redraw:** how much of a pane is redrawn per frame, as long as the shell stays responsive at 60 fps with several text panes.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

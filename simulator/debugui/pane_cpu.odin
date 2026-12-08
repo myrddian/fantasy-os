@@ -58,3 +58,6 @@ pane_cpu :: proc(ui: ^Ui, v: ^debugview.Debug_View, body: Rect) {
 		pane_row(ui, body, row, line)
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

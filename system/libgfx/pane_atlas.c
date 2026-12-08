@@ -104,3 +104,6 @@ void gfx_pane_atlas_drop(void)
         gfx_state.pane_atlas[i] = NULL;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

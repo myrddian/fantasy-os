@@ -334,3 +334,6 @@ void test_cpu_list_engine(void)
     test_list_absolute_arm_edge();
     test_list_device_arm_edge();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

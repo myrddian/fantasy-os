@@ -88,3 +88,6 @@ has 14 'exit 0'
 printf 'one\ntwo' > "$scratch/expected"
 cmp "$scratch/actual" "$scratch/expected"
 echo "emacs: all tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -318,3 +318,6 @@ text_over_the_oldest_black_fill_is_inverse_after_many_fills :: proc(t: ^testing.
 	inverse, found := text_inverse(&rec, "abc")
 	testing.expect(t, found && inverse, "text on the oldest black fill is inverse")
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

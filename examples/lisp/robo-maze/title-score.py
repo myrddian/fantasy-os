@@ -138,3 +138,6 @@ def write_title(path):
 
 if __name__ == "__main__":
     write_title(sys.argv[1])
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

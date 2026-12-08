@@ -268,3 +268,8 @@ Later exports include `KernelRelease`, which returns an immutable `major.minor.p
 string for the running kernel, and `PipeCreate`, `PipeClose`, `TaskRunPipe`, `PipeStart`,
 `PipeWait`, `PipeInput`, `TaskRunArgs`, `PipeToFile`, and `PipeOutput`. Existing shims retain
 their positions.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

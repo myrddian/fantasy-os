@@ -132,3 +132,6 @@ bool module_view(const ModuleBuffer *buffer, ModuleView *out)
            module_chunk(&in, &out->relocs, out->reloc_count * 12u) &&
            module_chunk(&in, &out->payload, out->payload_size) && in.offset == in.size;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

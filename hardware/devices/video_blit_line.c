@@ -84,3 +84,6 @@ VideoLineCount video_blit_line_walk(const VideoBlit *blit, uint8_t *extent)
     }
     return count;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -97,3 +97,6 @@ bool sound_pcm_state_valid(const uint8_t *state, bool stream_bound)
     }
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

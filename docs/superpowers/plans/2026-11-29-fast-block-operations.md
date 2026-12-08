@@ -195,3 +195,8 @@
 - [ ] **Step 2: Record the results** in ADR 0029: the measured edges against each target, the host ms per MiB before and after, and the guest MHz before and after. Record any target that was missed, with its reason.
 - [ ] **Step 3: Run** `LC_ALL=C make test-all`. Expect PASS, apart from the known test-core jq 1.6 failure on main, which is recorded in the branch summary.
 - [ ] **Step 4: Commit** `blocks: measured results in ADR 0029`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

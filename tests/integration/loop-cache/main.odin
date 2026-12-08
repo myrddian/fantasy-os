@@ -172,3 +172,6 @@ exercise_limit :: proc(image: []byte, words: u32, faults: bool) {
 	value, readable := machine.peek_ram_word(&system, state.a[12] + LOOP_SLOT)
 	check(readable && value == 0, "earlier frame initializer remains materialized after overflow")
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -152,3 +152,6 @@ report_rect_case :: proc(system: ^machine.Machine, entry: Rect_Case) {
 	             fmt.tprintf("%.2f", f64(total) / f64(bytes)), fmt.tprint(spans[0]), fmt.tprint(longest),
 	             fmt.tprintf("%.1f", host), entry.goal)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

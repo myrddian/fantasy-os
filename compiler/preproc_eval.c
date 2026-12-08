@@ -115,3 +115,6 @@ Value pp_apply(Expr *e, const Token *op, Value a, Value b)
     }
     return compare(op, a, b, u);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

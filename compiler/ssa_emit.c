@@ -157,3 +157,6 @@ int ssa_emit_same_home(const SsaEmit *e, int a, int b)
     return (home == SSA_HOME_SLOT || home == SSA_HOME_FRAME) && home == e->a->home[b] &&
            e->a->where[a] == e->a->where[b];
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

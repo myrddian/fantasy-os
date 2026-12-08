@@ -16,3 +16,6 @@ void event_waits(void);
 void irq_edge_races(void);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

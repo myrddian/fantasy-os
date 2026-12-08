@@ -151,3 +151,6 @@ Cons32DeviceStatus gfx_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint
     Cons32DeviceStatus status = gfx_line_begin(x0, y0, x1, y1, color);
     return status == CONS32_DEVICE_PENDING ? gfx_run(NULL, NULL) : status;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -43,3 +43,6 @@ int32_t probe_timing(void)
     Print("LIBGFX batch edges %u %u %u %u %u\n", fill, line, copy, upload, atlas);
     return 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

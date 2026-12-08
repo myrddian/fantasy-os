@@ -28,3 +28,6 @@ grep -q ' TOS=0000600D$' "$scratch/run.out" || fail "checkpoint run did not pass
 sh "$here/kernel/fat.sh" compare-checkpoint "$disk_tool" "$system_img" "$scratch/expected.img" \
     "$scratch/disk-out.img"
 echo "kernel checkpoint: all tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

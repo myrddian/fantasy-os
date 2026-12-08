@@ -197,3 +197,6 @@ Node *sema_comma(Parser *ps, Node *lhs, Node *rhs, const Token *tok)
     n = assignment(ps, ND_COMMA, rhs->type, lhs, rhs, tok);
     return n;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

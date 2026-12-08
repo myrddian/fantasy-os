@@ -151,3 +151,6 @@ verify_workload :: proc(system: ^machine.Machine, panel: bool, before: u32) -> b
 	// not validated, so the floor only catches a hang.
 	return width == 640 && height == 480 && scenes >= MIN_SCENES
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

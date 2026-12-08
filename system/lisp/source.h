@@ -32,3 +32,6 @@ char *lisp_read_source_bytes(LispWorld *, const char *, uint32_t *version);
 bool lisp_source_run(LispWorld *, const char *, bool seed, LispSourceRun *);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

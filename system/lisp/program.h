@@ -19,3 +19,6 @@ bool lisp_program_cache_load(LispWorld *, const LispProgramCache *);
 void lisp_program_cache_save(LispProgramCache *, uint32_t source_version, const ModuleBuffer *);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

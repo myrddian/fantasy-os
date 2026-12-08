@@ -124,3 +124,6 @@ bool lisp_gc_root_step(LispWorld *world)
     }
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

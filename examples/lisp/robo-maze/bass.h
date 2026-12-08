@@ -8,3 +8,6 @@ void rm_bass_tick(enum RmScore score);
 void rm_bass_stop(void);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

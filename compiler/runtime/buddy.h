@@ -42,3 +42,6 @@ Block *buddy_take_block(Cons32Buddy *heap, uint32_t order, int *bad);
 int buddy_merge(Cons32Buddy *heap, uint32_t address, uint32_t slot, uint32_t order);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

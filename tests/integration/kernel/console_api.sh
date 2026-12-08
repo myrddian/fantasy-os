@@ -48,3 +48,6 @@ jq -e -s --arg z "$z_row" '(map(select(.id == 1001))[0].result.structuredContent
     fail "SCREEN: $(jq -s -c 'map(select(.id == 1001))' "$out")"
 
 echo "console api: all tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

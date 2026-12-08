@@ -30,3 +30,6 @@ int main(void)
     result = argc == 2 && strcmp(argv[1], "load") == 0 ? check_load() : check_transport();
     return result && snd_shutdown() == OK ? 81 : 1;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

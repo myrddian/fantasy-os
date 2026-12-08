@@ -40,3 +40,6 @@ int misuse_links(void);
 int misuse_orders(void);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

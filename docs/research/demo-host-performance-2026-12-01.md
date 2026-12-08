@@ -56,3 +56,8 @@ The largest measured cost left 5.10 ms in the frame budget on this host. These m
 ## HOST_MAX_CPU readout
 
 The desktop reports the lowest per-frame ratio of guest edges to host work time across its last complete 60-frame window. As a check of the shipping readout, three separate native SDL runs used `--once --vblanks 600` and volatile disks. All three stopped at exactly 160,000,000 guest clocks. The final window reported 19.86 MHz for Copper-Blitter, 20.20 MHz for Robo-Soccer, and 24.08 MHz for the panel. These samples came from separate runs from the minute-long paced measurements above. The value measures workload-dependent headroom at the current clock.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

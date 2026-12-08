@@ -150,3 +150,6 @@ glyph_plane_registers_latch_at_vertical_blank :: proc(t: ^testing.T) {
 	}
 	testing.expect_value(t, glyph_pixel(&rig, 8, 3), glyph_palette(&rig, 0))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

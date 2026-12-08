@@ -221,3 +221,6 @@ void ssa_lower_bind_labels(SsaFunc *f, Image *im)
         }
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

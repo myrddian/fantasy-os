@@ -157,3 +157,6 @@ close_peer :: proc(listener: ^Attach_Listener) {
 	listener.peer = INVALID_SOCKET
 	listener.received, listener.sent, listener.response_size = 0, 0, 0
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

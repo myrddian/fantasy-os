@@ -7,3 +7,8 @@ Extends [v20](c-odin-v20.md) with serialized storage-backend inputs between gues
 - `cons32_disk_reply(state, command, lba, tag, success, read_sector)` accepts one response for the current external request. Success must be 0 or 1. A successful read requires 512 readable bytes. The source is copied before return. A response publishes on the next advancing edge. Successful external writes and reads update the internal medium mirror on that edge. Failed or mismatched replies do not change the mirror. Duplicate and mismatched responses return 0.
 
 The backend serializes these calls with machine execution, owns a single outstanding request, and discards callbacks from an earlier machine lifetime on reset, restore or destruction. In-flight external writes require backend reconciliation before reissuing a side effect after restore. A deterministic replay supplies the same response data and result at the same guest edge. The standard mounted-image backend and its snapshot require no external I/O to replay.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

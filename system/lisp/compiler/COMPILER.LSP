@@ -553,3 +553,6 @@
           (%cc-error)))
     (%vector-set s 5 (reverse (%cc-template-definitions s 0 definitions)))
     s))
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

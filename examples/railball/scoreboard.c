@@ -126,3 +126,6 @@ bool scoreboard_draw(const Match *match, bool muted, bool *flip)
     *flip = true;
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

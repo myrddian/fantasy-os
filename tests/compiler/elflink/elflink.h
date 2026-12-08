@@ -107,3 +107,6 @@ void collect_globals(Link *l, const uint32_t defined[STUB_DEFINED]);
 void resolve(Link *l);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

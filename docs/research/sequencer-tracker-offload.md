@@ -116,3 +116,8 @@ python3 tests/benchmarks/tracker-offload.py \
 cmp /tmp/tracker-offload.tsv docs/research/sequencer-tracker-offload.tsv
 cmp /tmp/tracker-offload-copper.tsv docs/research/sequencer-tracker-offload-copper.tsv
 ```
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

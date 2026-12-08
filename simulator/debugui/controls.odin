@@ -107,3 +107,6 @@ press_control :: proc(ui: ^Ui, v: ^debugview.Debug_View, c: Control) {
 	}
 	set_result(ui, execute(v, ui, command))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

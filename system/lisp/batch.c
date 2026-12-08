@@ -185,3 +185,6 @@ int lisp_run_program(LispWorld *world, int32_t argc, char **argv, LispLaunchMode
     }
     return ok ? 0 : 1;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

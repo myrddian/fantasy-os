@@ -162,3 +162,6 @@ io_pane_preserves_copper_and_blitter_run :: proc(t: ^testing.T) {
 	color := [3]byte{0x52, 0x94, 0xd6}
 	testing.expect(t, slice.equal(debugged_rgb[:3], color[:]))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

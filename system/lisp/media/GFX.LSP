@@ -76,3 +76,6 @@
 (defun gfx-glyphs (x y glyphs color &optional (background 256) (offset 0)
                     (length (- (length glyphs) offset)))
   (device-call :gfx-text x y (vector glyphs offset length) color background))
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

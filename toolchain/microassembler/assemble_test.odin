@@ -276,3 +276,6 @@ decode_matches_validity_rules :: proc(t: ^testing.T) {
 		testing.expect_value(t, microcode.encode(micro), word)
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

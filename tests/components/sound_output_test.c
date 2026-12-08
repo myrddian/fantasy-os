@@ -151,3 +151,6 @@ void test_sound_output(uint8_t *state)
     globals_ranges(state);
     mix_saturates();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

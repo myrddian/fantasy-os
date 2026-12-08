@@ -32,3 +32,6 @@ int32_t SoundWait(uint32_t mask)
     (void)mask;
     return CONS32_DEVICE_FAULT_UNAVAILABLE;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

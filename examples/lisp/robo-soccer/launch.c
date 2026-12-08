@@ -10,3 +10,6 @@ bool lisp_application_start(LispWorld *world, bool prepare_only)
     cons32_puts("Robo-Soccer: native trainer ready.\n");
     return prepare_only || lisp_demo_call(world, "(rs-show)");
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

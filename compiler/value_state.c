@@ -211,3 +211,6 @@ int value_aliased(const Scan *s, uint32_t offset)
 {
     return s->has_alias && (int32_t)offset >= s->alias_floor;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

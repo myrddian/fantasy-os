@@ -337,3 +337,6 @@ kernel_object_relocation_requires_a_complete_long_operand :: proc(t: ^testing.T)
 	defer destroy_kernel_object(&bad2)
 	testing.expect(t, !accepted2)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -109,3 +109,8 @@ The output includes stereo 44.1 kHz WAV for each path and
 `catalog-sequencer.wav` with the enabled controls in benchmark order.
 [Summary](sequencer-sid-catalog.tsv) · [Physical writes](sequencer-sid-catalog-events.tsv) ·
 [Waveform observations](sequencer-sid-catalog-audio.tsv)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

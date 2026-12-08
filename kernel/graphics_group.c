@@ -145,3 +145,6 @@ void group_release_in_steps(GraphicsHold *h)
         kernel_unlock();
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

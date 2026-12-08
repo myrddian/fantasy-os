@@ -70,3 +70,6 @@ void device_advance_quiet(uint8_t *state, uint32_t edges)
         video_extension_write(state, VIDEO_BLIT_REMAINING, blit - edges);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

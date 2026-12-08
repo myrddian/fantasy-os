@@ -13,3 +13,6 @@
       (device-call :snd-effect-cancel effect)
       (device-call :snd-shutdown)
       (list empty (< before deadline) due (>= after deadline)))))
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

@@ -40,3 +40,6 @@ Cons32DeviceStatus gfx_pane_blit(const GfxSurface *source, const GfxSurface *des
                                  bool keyed, uint32_t key);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

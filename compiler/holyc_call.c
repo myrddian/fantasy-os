@@ -190,3 +190,6 @@ Node *holyc_identifier(Parser *ps, const Token *tok, Symbol *sym)
     memset(&none, 0, sizeof none);
     return complete_call(ps, ps_var_node(ps, fn, tok), &none, tok);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -132,3 +132,6 @@ int32_t sound_filter_frame(uint8_t *state, int32_t input);
 uint32_t sound_filter_valid(const uint8_t *state);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

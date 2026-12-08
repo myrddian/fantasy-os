@@ -149,3 +149,6 @@ bool lisp_unpack_binding(LispWorld *world, LispValue binding, LispValue *name, L
     }
     return lisp_bindable(world, *name);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

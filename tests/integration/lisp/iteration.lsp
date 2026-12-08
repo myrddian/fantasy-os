@@ -20,3 +20,6 @@
         (dotimes (*loop-item* 2)
           (when (= (loop-read) 1) (return (loop-read))))
         (loop-read)))
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

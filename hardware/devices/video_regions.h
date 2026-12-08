@@ -45,3 +45,6 @@ const uint8_t *video_region_row(const VideoRegionTable *table, const uint8_t *ra
                                 uint8_t *buffer);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

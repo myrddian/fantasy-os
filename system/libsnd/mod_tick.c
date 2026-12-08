@@ -149,3 +149,6 @@ uint32_t mod_tick(ModSong *song)
     }
     return 40000000u / song->tempo;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

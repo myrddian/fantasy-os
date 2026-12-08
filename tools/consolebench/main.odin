@@ -258,3 +258,6 @@ report :: proc(traffic: Stack_Traffic) {
 		             fmt.tprintf("%08x", p.masked_at))
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

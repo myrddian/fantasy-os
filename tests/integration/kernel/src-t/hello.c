@@ -11,3 +11,6 @@ int main(int argc, char **argv)
     Print("twice %d, argc %d\n", Twice((int)strlen("abc")), argc);
     return 7;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

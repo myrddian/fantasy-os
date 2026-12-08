@@ -46,3 +46,6 @@ freeing_leaves_the_data_area_untouched :: proc(t: ^testing.T) {
 	expect_ok(t, path, "rm", "/F.BIN")
 	testing.expect(t, slice.equal(read_image(path)[512 * first_data():512 * (first_data() + 3)], before))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

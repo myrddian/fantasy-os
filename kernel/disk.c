@@ -169,3 +169,6 @@ uint32_t disk_sectors(void)
 {
     return *CONS32_DISK_SECTORS;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

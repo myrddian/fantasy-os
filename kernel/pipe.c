@@ -315,3 +315,6 @@ void pipe_write(const uint8_t *bytes, uint32_t count, bool string)
     }
     kernel_unlock();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

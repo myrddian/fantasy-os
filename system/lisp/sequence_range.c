@@ -131,3 +131,6 @@ LispValue lisp_sequence_range(LispWorld *world, const char *name, LispValue args
     copy_range(world, kind, target, d, source, s, count);
     return dst;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

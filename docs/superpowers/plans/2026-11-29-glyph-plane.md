@@ -182,3 +182,8 @@
 - [ ] **Step 3: Implement.** `gfx_glyph_cells` copies with `memcpy`, which takes ADR 0029's block path.
 - [ ] **Step 4: Run** `LC_ALL=C make test`, then once `LC_ALL=C make test-all`. Expect PASS, apart from the known test-core jq 1.6 failure.
 - [ ] **Step 5: Commit** `libgfx, kernel, mcp: glyph plane calls, BlitWait, banded blits, glyph_read`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -75,3 +75,6 @@ with wave.open(sys.argv[2], 'wb') as out:
 PY
     done
 done
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

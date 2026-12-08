@@ -215,3 +215,6 @@ void mod_effect_tick(ModSong *song, uint32_t channel)
     }
     mod_tune(song, channel, mod_rate(output));
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

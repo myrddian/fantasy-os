@@ -47,3 +47,8 @@ state. Old native image versions retain their own microcode. Collector latency a
 on the 16 MiB reference board are implementation acceptance criteria.
 
 [Technical design](../superpowers/specs/2026-11-27-lisp-world-design.md) · [Implementation plan](../superpowers/plans/2026-11-27-lisp-world.md)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

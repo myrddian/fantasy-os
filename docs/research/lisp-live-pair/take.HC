@@ -25,3 +25,6 @@ bool lisp_take(LispWorld *world, LispValue *list, LispValue *value)
     lisp_store(world, list, (uint32_t)value == input + 3u ? first : rest);
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

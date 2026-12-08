@@ -38,3 +38,8 @@ runner can account for a span of quiet edges in one operation. It stops the span
 next device event or the caller's budget, whichever comes first. Device event edges
 preserve timer, disk, sound, video, and level IRQ ordering. The host samples asynchronous
 input between bounded batches as before.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

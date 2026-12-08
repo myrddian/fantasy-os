@@ -201,3 +201,6 @@ a_rename_that_puts_entries_past_255_bytes_is_refused :: proc(t: ^testing.T) {
 	expect_ok(t, path, "ls", file[:len(file) - 7])
 	expect_rejected(t, .Error, "too long", path, "rename", file, fmt.tprintf("%s7", file))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

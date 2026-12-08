@@ -130,3 +130,6 @@ measure_blit :: proc(system: ^machine.Machine, clock: ^u64) -> (time.Duration, b
 	}
 	return duration, true
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

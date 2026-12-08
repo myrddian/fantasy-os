@@ -94,3 +94,6 @@ write_score :: proc(module: []byte) {
 	}
 	cell(module, 0, 0, 1, 2, 214, 0xF, 125)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

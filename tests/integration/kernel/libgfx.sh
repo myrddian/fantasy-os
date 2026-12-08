@@ -39,3 +39,6 @@ expect 1 '/> run /BIN/TST/GFXPROBE' '
 jq -rs 'map(select(.id == 1001))[0].result.structuredContent.lines[] |
     select(startswith("LIBGFX batch edges "))' "$out"
 echo "libgfx: packaged library, clipped drawing, progress, overlap, atlas and both raster pages passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

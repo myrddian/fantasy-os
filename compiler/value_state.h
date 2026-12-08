@@ -130,3 +130,6 @@ void value_kill_frame_word(Scan *s, int32_t offset);
 void value_kill_memory(Scan *s);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

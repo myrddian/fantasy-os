@@ -7,3 +7,6 @@ loop:
     LIT 1           ; 00000004
     ADD             ; 00000006
     JMP loop        ; 00000008
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

@@ -122,3 +122,6 @@ int sys_run(char *const *argv)
     }
     return SYS_RUN_FAILED;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

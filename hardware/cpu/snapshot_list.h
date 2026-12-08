@@ -9,3 +9,6 @@ void snapshot_list_save(const Cpu *cpu, uint64_t *words);
 bool snapshot_list_load(Cpu *cpu, const uint64_t *words);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

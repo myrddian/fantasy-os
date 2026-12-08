@@ -50,3 +50,6 @@ VideoSceneRow video_copper_scene_base(const uint8_t *state);
 void video_copper_scene_rows(const uint8_t *state, VideoSceneRow *rows, uint32_t height);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

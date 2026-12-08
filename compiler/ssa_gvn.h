@@ -27,3 +27,6 @@ int ssa_gvn_table_find(SsaGvnTable *t, int id, int state);
 void ssa_gvn_table_pop(SsaGvnTable *t, int mark);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

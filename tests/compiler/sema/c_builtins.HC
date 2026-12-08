@@ -23,3 +23,6 @@ __interrupt U0 Tick()
 interrupt U0 Tock()
 {
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

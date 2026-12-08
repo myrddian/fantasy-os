@@ -16,3 +16,6 @@ int32_t queue_checks(void);
 int32_t rubber_band_checks(void);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

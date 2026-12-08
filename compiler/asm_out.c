@@ -114,3 +114,6 @@ void asm_write(const Image *im, Buffer *b)
         buf_putc(b, '\n');
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

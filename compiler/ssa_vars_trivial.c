@@ -114,3 +114,6 @@ void ssa_vars_finish(SsaFunc *f)
     find_trivial(f, replace);
     rename_uses(f, replace);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

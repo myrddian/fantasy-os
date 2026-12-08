@@ -320,3 +320,6 @@ axis_flood_keeps_buttons :: proc(t: ^testing.T) {
 		testing.expectf(t, got == word, "event %d is %x, not %x", i, got, word)
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

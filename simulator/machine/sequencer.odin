@@ -54,3 +54,6 @@ sequencer_wait_name :: proc(wait: Sequencer_Wait) -> string {
 	}
 	return "unknown"
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

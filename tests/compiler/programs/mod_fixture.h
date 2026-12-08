@@ -32,3 +32,6 @@ static Bool ModParse(ModSong *song, U8 *data, U32 size)
     song->patterns = data + MOD_HEADER_BYTES;
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

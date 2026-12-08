@@ -193,3 +193,6 @@ void elf_write(const Image *im, Buffer *b)
     free(e.sym_off);
     free(e.sym_index);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

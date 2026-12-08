@@ -181,3 +181,6 @@ void gen_va_arg(Gen *g, Node *n)
         gen_convert(g, ty_uint, t);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

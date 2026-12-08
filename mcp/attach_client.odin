@@ -105,3 +105,6 @@ receive_response :: proc(fd: posix.FD, buffer: []byte, start: time.Tick, timeout
 	}
 	return nil, false
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

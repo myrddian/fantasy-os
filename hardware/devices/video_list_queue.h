@@ -17,3 +17,6 @@ void video_list_queue_orphan(uint8_t *state);
 bool video_list_queue_valid(const uint8_t *state);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

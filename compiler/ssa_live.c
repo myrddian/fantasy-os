@@ -300,3 +300,6 @@ int ssa_live_out(const SsaFunc *f, int b, int v)
 {
     return v >= 0 && v < f->nops && has(f->live->out + (size_t)b * (size_t)f->live->words, v);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

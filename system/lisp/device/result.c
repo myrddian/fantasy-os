@@ -83,3 +83,6 @@ LispValue lisp_device_damage_result(LispWorld *world, const DeviceCall *call)
     }
     return result;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

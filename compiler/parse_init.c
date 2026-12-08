@@ -155,3 +155,6 @@ Init *parse_initializer(Parser *ps, Type **type)
     }
     return init;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

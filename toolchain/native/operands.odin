@@ -54,3 +54,6 @@ parse_word :: proc(token: string, allow_negative := false) -> (u32, bool) {
 	}
 	return u32(value), true
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

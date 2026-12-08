@@ -129,3 +129,6 @@ void lisp_condition_step(LispWorld *world, LispProcess *process, LispFrame *fram
         next_clause(world, process, frame);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

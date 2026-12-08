@@ -25,3 +25,8 @@ Total size is 4,329,896 bytes. The CPU block uses these zero-based word indices.
 The phase and fault values are the public [ABI enums](../../hardware/include/cons32.h). CPU decoding can be reconstructed from the latched microinstruction. Host pointers, C struct padding and allocator state are outside the format. The simulator has no device state or asynchronous inputs beyond those described by this version. No checksum is included.
 
 The CLI saves through a temporary file and atomically renames it into place after a successful write. `--clocks N` can stop partway through an instruction, including a pending store. Clock budgets apply to each invocation. An existing snapshot can be resumed into a different file or replaced by passing the same path to `--restore` and `--save`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

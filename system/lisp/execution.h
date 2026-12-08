@@ -155,3 +155,6 @@ uint32_t lisp_native_call(LispWorld *, LispProcess *, LispFrame *, uint32_t func
 uint32_t lisp_native_return(LispWorld *, LispFrame *, uint32_t);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

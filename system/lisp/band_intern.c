@@ -134,3 +134,6 @@ bool band_restore_interns(BandLoad *load, const LispValue *roots)
            adopted_package(load, roots[BAND_KEYWORDS], LISP_KEYWORD_PACKAGE, &keywords) &&
            users == counts[LISP_USER_PACKAGE] && keywords == counts[LISP_KEYWORD_PACKAGE];
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -277,3 +277,6 @@ interrupt_wait_snapshot_version_and_validation :: proc(t: ^testing.T) {
 	testing.expect(t, !restore_snapshot(&system, snapshot), "a parked CPU must have IE set")
 	testing.expect_value(t, inspect(&system), before)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

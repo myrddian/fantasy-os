@@ -143,3 +143,6 @@ write_header :: proc(font: ^[GLYPHS * ROWS]u8) {
 	fmt.println()
 	fmt.println("#endif")
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

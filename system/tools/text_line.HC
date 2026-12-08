@@ -18,3 +18,6 @@ static U0 ToolPrintLine(U8 *line, U32 length)
 }
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

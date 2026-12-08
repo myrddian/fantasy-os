@@ -1,0 +1,80 @@
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+version = 1
+
+# Assets, data and fixtures whose contents or source positions are significant.
+
+[[annotations]]
+path = [
+    "assets/font8x16.txt",
+    "docs/research/**/*.jsonl",
+    "docs/research/**/*.patch",
+    "docs/research/**/*.tsv",
+    "docs/superpowers/specs/2026-11-28-gui-shell-concept.svg",
+    "examples/lisp/demo-index.txt",
+    "examples/lisp/robo-maze/concept.png",
+    "examples/lisp/robo-maze/guide.txt",
+    "system/BOOT.CFG",
+    "system/README.TXT",
+    "system/help/*.TXT",
+    "tests/compiler/diagnostics/**",
+    "tests/compiler/preproc/basic_macros.c",
+    "tests/compiler/preproc/basic_macros.expected",
+    "tests/compiler/preproc/conditionals.c",
+    "tests/compiler/preproc/conditionals.expected",
+    "tests/compiler/preproc/err_angle_local.c",
+    "tests/compiler/preproc/err_at_in_c.c",
+    "tests/compiler/preproc/err_char.c",
+    "tests/compiler/preproc/err_comment.c",
+    "tests/compiler/preproc/err_div_zero.c",
+    "tests/compiler/preproc/err_dots_in_c.c",
+    "tests/compiler/preproc/err_else.c",
+    "tests/compiler/preproc/err_error.c",
+    "tests/compiler/preproc/err_escape.c",
+    "tests/compiler/preproc/err_float.c",
+    "tests/compiler/preproc/err_if_depth.c",
+    "tests/compiler/preproc/err_include_self.c",
+    "tests/compiler/preproc/err_long_long.c",
+    "tests/compiler/preproc/err_long_long_if.c",
+    "tests/compiler/preproc/err_macro_args.c",
+    "tests/compiler/preproc/err_redefine.c",
+    "tests/compiler/preproc/err_string.c",
+    "tests/compiler/preproc/err_unterminated_if.c",
+    "tests/compiler/preproc/err_wide.c",
+    "tests/compiler/preproc/err_wide_paste.c",
+    "tests/compiler/preproc/file_line.c",
+    "tests/compiler/preproc/file_line.expected",
+    "tests/compiler/preproc/holyc.HC",
+    "tests/compiler/preproc/holyc.expected",
+    "tests/compiler/preproc/if_expr.c",
+    "tests/compiler/preproc/if_expr.expected",
+    "tests/compiler/preproc/inc/a.h",
+    "tests/compiler/preproc/inc/b.h",
+    "tests/compiler/preproc/inc/mutual_a.h",
+    "tests/compiler/preproc/inc/mutual_b.h",
+    "tests/compiler/preproc/inc/self.h",
+    "tests/compiler/preproc/include.c",
+    "tests/compiler/preproc/include.expected",
+    "tests/compiler/preproc/include_mutual.c",
+    "tests/compiler/preproc/include_mutual.expected",
+    "tests/compiler/preproc/literals.c",
+    "tests/compiler/preproc/literals.expected",
+    "tests/compiler/preproc/strings.c",
+    "tests/compiler/preproc/strings.expected",
+    "tests/compiler/preproc/system/sys_only.h",
+    "tests/compiler/preproc/vers2.h",
+    "tests/compiler/preproc/wide_literals.c",
+    "tests/compiler/preproc/wide_literals.expected",
+    "tests/compiler/preproc/wide_paste.c",
+    "tests/compiler/preproc/wide_paste.expected",
+    "tests/integration/lisp/malformed.lsp",
+]
+SPDX-FileCopyrightText = "2026 Enzo Reyes"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+# Keep the header within the source file line limit.
+path = "compiler/ssa.h"
+SPDX-FileCopyrightText = "2026 Enzo Reyes"
+SPDX-License-Identifier = "LGPL-3.0-or-later"

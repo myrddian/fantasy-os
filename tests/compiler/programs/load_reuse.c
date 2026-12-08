@@ -212,3 +212,6 @@ int main(void)
     check((unsigned)fib(12), 144u);
     return (int)check_result();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

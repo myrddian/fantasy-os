@@ -62,3 +62,6 @@ text_key :: proc(char: byte) -> Edit_Key {
 	}
 	return .None
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

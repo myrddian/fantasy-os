@@ -109,3 +109,6 @@ bool test_vcon_block_refused(void)
     CHECK(ConShow(VCON_SYSTEM) == 0 && ConFree(odd) == 0 && ConFree(full) == 0);
     return ok && refusals > 0u && vcon_test_screen_now(saved);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

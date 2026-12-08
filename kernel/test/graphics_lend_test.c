@@ -224,3 +224,6 @@ bool test_lend_settling(void)
     lend_fx_tidy();
     return settled_hold && settle_events && settle_returned && graphics_owner() == NULL;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

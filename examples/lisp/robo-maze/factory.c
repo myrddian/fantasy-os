@@ -161,3 +161,6 @@ void factory_generate(uint8_t *board, uint32_t seed, uint32_t floor)
     board[center(relay)] = RELAY;
     board[center(lift)] = LIFT;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -57,3 +57,8 @@ This category covers code that runs on CONS-32 itself ([ADR 0010](adr/0010-phase
 - Run `make test` from the project root. Use independent expected words, phases and values for hardware tests. Exercise normal entry points and check boundaries and the absence of unintended state changes on rejection.
 
 Editor defaults for these file types live in `.editorconfig`. [EditorConfig specification](https://spec.editorconfig.org/)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

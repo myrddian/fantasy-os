@@ -223,3 +223,6 @@ int32_t ConPointer(int32_t id, int32_t on)
     kernel_unlock();
     return result;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

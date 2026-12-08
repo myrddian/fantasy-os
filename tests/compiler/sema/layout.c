@@ -27,3 +27,6 @@ _Static_assert(sizeof(long) == 4 && sizeof(void *) == 4 && sizeof(_Bool) == 1, "
 _Static_assert(sizeof(int (*)(void)) == 4 && sizeof(char[3][5]) == 15, "derived");
 _Static_assert(sizeof(struct { char c; }) == 1, "single char");
 _Static_assert(sizeof(enum { A, B }) == 4, "enum is int");
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

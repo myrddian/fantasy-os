@@ -116,3 +116,6 @@ packed_assembly_refuses_legacy_and_unrepresentable_forms :: proc(t: ^testing.T) 
 		testing.expect(t, image == nil)
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

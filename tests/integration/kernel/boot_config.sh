@@ -129,3 +129,6 @@ finish "$scratch/echo.img"
 expect_lines 1 'boot: launching /BIN/TST/ECHO' '' "ECHO got 2: hi"
 
 echo "boot config: all tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

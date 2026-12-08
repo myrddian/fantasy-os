@@ -147,3 +147,6 @@ int32_t fs_room(uint32_t parent, bool adds_entry, uint32_t clusters)
     }
     return clusters > fat_free_count() || !stamp_left() ? KERR_NO_SPACE : 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

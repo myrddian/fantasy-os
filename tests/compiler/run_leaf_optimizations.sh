@@ -30,3 +30,6 @@ run_leaf_test() {
         fail "$option clocks" "expected fewer edges with optimization, got $before and $after"
     fi
 }
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -167,3 +167,6 @@ static inline void cons32_sprite_affine_box(const int32_t m[4], uint32_t w_px, u
 }
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -141,3 +141,6 @@ Cons32DeviceStatus gfx_pane_palette_set(uint32_t index, uint32_t rgb)
     }
     return result == KERR_INVALID ? CONS32_DEVICE_INVALID : CONS32_GFX_REFUSED;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

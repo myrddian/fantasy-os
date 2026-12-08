@@ -39,3 +39,6 @@ typedef struct Workspace {
 int32_t workspace_run_start(Workspace *request);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

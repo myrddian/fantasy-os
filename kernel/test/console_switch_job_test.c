@@ -138,3 +138,6 @@ bool test_console_switch_pinned(void)
     return pinned && first_text && ended && refused_new && first_back && reopened && pinned_again &&
            second_text && second_back && graphics_owner() == NULL;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -89,3 +89,6 @@
 #define CONS32_REGION_COUNT 16u
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

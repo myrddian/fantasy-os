@@ -18,3 +18,6 @@ int main(void)
 {
     return dead_division(one);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

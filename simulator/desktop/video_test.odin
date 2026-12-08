@@ -66,3 +66,6 @@ window_tracks_the_guest_raster :: proc(t: ^testing.T) {
 	testing.expect(t, machine.reset(&system) && present(&system, renderer, &display, pixels, false))
 	expect_display_size(t, window, renderer, 640, 480)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

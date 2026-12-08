@@ -59,3 +59,6 @@ static inline int32_t cons32_copy_rect_key(Cons32Rect *r)
 }
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

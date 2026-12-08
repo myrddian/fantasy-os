@@ -102,3 +102,6 @@ int main(void)
     }
     return gfx_close() == CONS32_DEVICE_OK ? 0 : 1;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

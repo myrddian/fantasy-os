@@ -73,3 +73,6 @@ block_fillb_device_counted:
     PASS_M A18 CTX FLAGS
     ADD A23 ONE -> A23 IF Z JMP block_fillb_device
     PASS_L A36 ZERO -> M4 JMP block_refused_tail
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

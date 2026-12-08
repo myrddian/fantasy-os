@@ -224,3 +224,6 @@ enum IntroChoice rm_intro(LispWorld *world)
     rm_title_art_close();
     return result;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -56,3 +56,6 @@ if ! jq -e -s --argjson size "$text_bytes" '
     jq -s -c 'map(select(.id == 4))[0].result' "$scratch/out" >&2
     exit 1
 fi
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

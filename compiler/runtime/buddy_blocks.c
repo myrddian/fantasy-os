@@ -298,3 +298,6 @@ int buddy_merge(Cons32Buddy *heap, uint32_t address, uint32_t slot, uint32_t ord
     push(heap, (Block *)address, reached);
     return 1;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

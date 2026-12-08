@@ -370,3 +370,8 @@ Review the shared ADR 0020 status and buffer conventions, the refusal observatio
 contract and the timing wait contract with the other deliverables. These choices are
 proposals. Owner agreement precedes the versioned guest API, implementation plan and
 code.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

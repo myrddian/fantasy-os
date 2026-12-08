@@ -104,3 +104,6 @@ bool ram_size_valid(uint32_t ram_bytes);
 uint64_t ram_size_register_access(const uint8_t *state, uint32_t offset, bool write);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

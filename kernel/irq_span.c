@@ -28,3 +28,6 @@ uint32_t span_elapsed(void)
     SPAN_CLOCK(now);
     return now - span_start;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

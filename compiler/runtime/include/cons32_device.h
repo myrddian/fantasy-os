@@ -19,3 +19,6 @@ typedef int32_t Cons32DeviceStatus;
 #define CONS32_DEVICE_FAULT_UNAVAILABLE (-34)
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

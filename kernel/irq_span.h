@@ -23,3 +23,6 @@ extern __shared uint32_t span_end;   /* the clock as the last handler ended */
 uint32_t span_elapsed(void);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

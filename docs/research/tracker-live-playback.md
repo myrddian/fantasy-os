@@ -68,3 +68,8 @@ The runner writes four WAVs and per-mode tables, ordered register traces, servic
 and committed batch ledgers. The host's `sequencer_state` exposes each job's PC, wait condition,
 progress and terminal status. The benchmark measures the C reference emulator. The local
 atomic update still needs RTL timing and resource validation on an FPGA implementation.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

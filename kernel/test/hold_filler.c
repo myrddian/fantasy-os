@@ -199,3 +199,6 @@ void hold_fx_reset(bool job)
     hold_fx_progress = 0;
     make_marks();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -142,3 +142,6 @@ addr_text :: proc(v: ^debugview.Debug_View, address: u32) -> string {
 	}
 	return fmt.tprintf("%08X", address)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

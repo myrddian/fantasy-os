@@ -265,3 +265,6 @@ bool test_load_threads(void)
           threads.code_base < args.code_base + args.code_pages * PAGE_SIZE);
     return kernel_crash_record[RECORD_SEQUENCE] == sequence && load_unchanged(&before);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

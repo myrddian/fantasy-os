@@ -143,3 +143,6 @@ bool lisp_apply_interpreted_slots(LispWorld *world, LispProcess *process, LispFr
     lisp_frame_begin(world, frame, FRAME_APPLY, slots[0], args);
     return false;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

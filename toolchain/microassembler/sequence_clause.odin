@@ -90,3 +90,6 @@ parse_dispatch :: proc(parse: ^Parse) -> string {
 	micro.position, micro.width = u8(position), u8(width)
 	return ""
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

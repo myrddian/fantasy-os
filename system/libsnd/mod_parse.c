@@ -70,3 +70,6 @@ bool mod_parse_header(ModSong *song, const uint8_t *header, uint32_t file_size)
     }
     return offset <= file_size;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

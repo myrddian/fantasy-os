@@ -46,3 +46,6 @@ HideSet *hs_intersect(Pp *pp, const HideSet *a, const HideSet *b)
     }
     return out;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

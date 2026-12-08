@@ -92,3 +92,6 @@ void soccer_series(SoccerResults *result, const SoccerPolicy *policy, int32_t se
                    int32_t style, bool (*service)(const SoccerMatch *));
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

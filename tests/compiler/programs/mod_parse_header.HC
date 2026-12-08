@@ -21,3 +21,6 @@ I32 main()
     return (Song.channels << 24) | (Song.order_count << 16) |
            (Song.instrument[1].length << 8) | Song.instrument[1].loop_start;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

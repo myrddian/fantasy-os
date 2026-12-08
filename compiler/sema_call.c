@@ -101,3 +101,6 @@ Node *sema_call(Parser *ps, Node *callee, Node *args, int count, const Token *to
     record_direct_call(ps, n);
     return n;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -99,3 +99,6 @@ bool demo_setup_logo(void)
            gfx_tile_upload(0, (const uint8_t *)logo_tiles, sizeof(logo_tiles)) == CONS32_DEVICE_OK &&
            gfx_map_upload(0, 0, logo_map, sizeof(logo_map)) == CONS32_DEVICE_OK;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

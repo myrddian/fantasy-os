@@ -71,3 +71,6 @@ push_key_adds_enter_and_backspace_characters :: proc(t: ^testing.T) {
 		testing.expect_value(t, read_register(&system, 32 + slot), word)
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

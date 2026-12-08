@@ -307,3 +307,6 @@ non_ascii_names_are_rejected :: proc(t: ^testing.T) {
 	expect_rejected(t, .Error, "name", path, "ls", "/\u00E9")
 }
 
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

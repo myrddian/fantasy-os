@@ -77,3 +77,6 @@ memory_rejections_change_nothing :: proc(t: ^testing.T) {
 	testing.expect_value(t, write_memory(&system, 0x1000, values[:], 1), Debug_Error.Bad_Count)
 	testing.expect_value(t, ram_hash(&system), before)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

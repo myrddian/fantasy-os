@@ -239,3 +239,8 @@ old executable disk or resuming an old machine snapshot to migrate the installat
 - Recheck strict refusal, Lisp divide recovery, v5.1 media and block restart under a live
   kernel. Reject v1 modules, bands and prior machine snapshots. Restore a v2 band from a
   fresh v6 disk and verify code pointers, module byte relocations and compiler rebuild identity.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

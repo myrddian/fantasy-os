@@ -1,6 +1,6 @@
 # Source provenance
 
-The Phase 1 C, Odin, demonstration microprogram and tests are independently written from the CONS-32 specification. Historical implementations, firmware images, documentation artwork and third-party libraries were reviewed as references. No external source files are bundled.
+The Phase 1 C, Odin, demonstration microprogram and tests are independently written from the CONS-32 specification. Historical implementations, firmware images, documentation artwork and third-party libraries were reviewed as references. The Phase 1 implementation bundles no external source files.
 
 | Material and origin | Evidence and reuse decision |
 | --- | --- |
@@ -27,5 +27,11 @@ The Phase 1 C, Odin, demonstration microprogram and tests are independently writ
 | ProTracker finetune periods | Historical Amiga period values were cross-checked against `periodTable` in [pt2-clone's src/pt2_tables.c](https://raw.githubusercontent.com/8bitbubsy/pt2-clone/master/src/pt2_tables.c) by Olav Sørensen ([BSD 3-Clause](https://github.com/8bitbubsy/pt2-clone/blob/master/LICENSE)). The code uses the historical period values with its own lookup and replay routines. |
 | MOD and later tracker effects | Format and playback research used [Sami Tammilehto's S3M technical notes](https://m64.io/chiptune-wiki/raw/scream-tracker-3/tech-utf8.txt), [Triton's XM format notes](https://modland.com/pub/documents/format_documentation/FastTracker%202%20v2.04%20%28.xm%29.html), [Jeffrey Lim's IT technical notes](https://github.com/schismtracker/schismtracker/wiki/ITTECH.TXT), and the [OpenMPT effect reference](https://wiki.openmpt.org/Manual:_Effect_Reference). The benchmark score and samples are original. |
 | GNU GPLv3 and LGPLv3 license texts, Free Software Foundation | Both version 3 texts are dated 29 June 2007 and permit verbatim reproduction. The GNU Project's [GPLv3 text](https://www.gnu.org/licenses/gpl-3.0.txt) and [LGPLv3 text](https://www.gnu.org/licenses/lgpl-3.0.txt) are reproduced in [LICENSE](../../LICENSE) and [COPYING.LESSER](../../COPYING.LESSER). |
+| C99 macro examples, ISO/IEC WG14 | The three `c99_*.c` preprocessor fixtures and their corresponding `.expected` files in `tests/compiler/preproc/` include or reproduce portions of §6.10.3.5, examples 3, 4, 5 and 7. The project copyright notices do not claim these excerpts. [WG14 N1256](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf) |
 
 Before any source import, record its exact revision and file paths, identify the applicable terms and notices, and check any separately licensed or generated material. See the [project license](../../README.md#license) for the terms covering original CONS-32 material.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

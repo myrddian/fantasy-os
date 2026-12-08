@@ -156,3 +156,6 @@ bool arena_load_tiles(void)
            gfx_map_upload(0, 0, &map[0][0], sizeof(map)) == CONS32_DEVICE_OK &&
            gfx_scene_background(1, &off) == CONS32_DEVICE_OK;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

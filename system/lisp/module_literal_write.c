@@ -141,3 +141,6 @@ bool module_literals_write(LispWorld *world, ModuleBuffer *out, const LispValue 
     free(graph.hash);
     return ok;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

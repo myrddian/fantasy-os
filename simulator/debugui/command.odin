@@ -210,3 +210,6 @@ stop_text :: proc(v: ^debugview.Debug_View, stop: debugview.Stop, done: string) 
 	}
 	return ""
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

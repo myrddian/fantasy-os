@@ -47,3 +47,6 @@ cmp "$frame" "$scratch/replay.ppm"
 grep -q '^render_edges=175616 ' "$scratch/bench"
 grep -q '^copper_render_edges=177663 blit_edges=1579040 ' "$scratch/bench"
 cat "$scratch/bench"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -116,3 +116,6 @@ crash_rows_of_the_real_badptr :: proc(t: ^testing.T) {
 	expect_prefix(t, tasks[row + 3], "  backtrace ")
 	expect_contains(t, tasks[row + 3], " BADPTR+")
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

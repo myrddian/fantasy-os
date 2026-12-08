@@ -235,3 +235,6 @@ machine_step_reports_profiled_device_refusal :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, false, "the machine did not present the ACK read")
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

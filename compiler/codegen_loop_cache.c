@@ -171,3 +171,6 @@ void gen_loop_stack_cache(Gen *g)
     free(run.positions);
     free(cached);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

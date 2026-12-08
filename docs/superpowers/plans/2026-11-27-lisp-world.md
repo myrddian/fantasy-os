@@ -130,3 +130,8 @@ rebuild, live redefinition, both checked errors and a real guard recovery are re
 The bounded delivery passed on Darwin. The recorded compiler rebuild uses the LE09
 revision. The final compiler rebuild and the desktop roundtrip using that production disk
 remain on-demand checks. [Verification and measurements](2026-11-27-lisp-world-verification.md)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

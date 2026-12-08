@@ -42,3 +42,6 @@ int main(void)
     }
     return (int)((data[2] << 8) | data[3]);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

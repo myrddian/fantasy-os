@@ -34,3 +34,6 @@ int main(void)
     say("x=%d [%s]", total, "ab");
     return total;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

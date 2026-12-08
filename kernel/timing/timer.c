@@ -24,3 +24,6 @@ void timer_arm(uint32_t deadline)
 
     __builtin_wrctx(17, saved);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

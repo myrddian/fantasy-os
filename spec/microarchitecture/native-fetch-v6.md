@@ -128,3 +128,8 @@ the dedicated NOP handler.
 | Replay | Save after the head settles, during extension wait, after long admission before `NEXT_WORD`, and with upper slot awaiting IRQ. Restore each snapshot and compare exact subsequent bus, dispatch and trap observations. |
 | Block continuation | Execute a multi-chunk block at `A+2`, preempt the continuation and restore it with `IRET`. Check the 32-unit progress invariant, saved PC and that a byte destination at `A` is permitted while `A+2` is protected. |
 | SWAP (`XCHG.1`) | Depth below two selects vector 1. Cached pair takes one edge with NATIVE admission or interrupt arbitration afterward. A pair needing fill cannot swap on the fill return edge. Results, stack homes and error inputs match the former three-microword sequence. |
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

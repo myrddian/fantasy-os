@@ -176,3 +176,6 @@ profile_edge :: proc(machine: ^Machine) {
 	profile.last_clock = clock
 	profile.last_opcode = opcode
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

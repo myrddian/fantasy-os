@@ -250,3 +250,6 @@ void test_cpu_list_timing(void)
     late_and_invalid();
     rejected_moves_never_present();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

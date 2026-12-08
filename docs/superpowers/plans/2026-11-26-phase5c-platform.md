@@ -150,3 +150,8 @@
 - [ ] **Step 3: Implement** the tool and the spec. Writes go to a copy of the image that replaces the original only on success.
 - [ ] **Step 4: Run** `make test`. Expected: PASS.
 - [ ] **Step 5: Commit** `toolchain: FAT-simple disk format and cons32-disk`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

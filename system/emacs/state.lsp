@@ -27,3 +27,6 @@
 (defvar *em-screen-row* 0)
 (defvar *em-redraw* :all)
 (defvar *em-running* nil)
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

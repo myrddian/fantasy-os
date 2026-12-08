@@ -173,3 +173,6 @@ legacy_disk_state :: proc(devices: []byte) -> bool {
 	return status <= 3 && remaining <= 32 && (status == 1) == (remaining != 0) &&
 	       service == 0 && error == 0 && tag == 0
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

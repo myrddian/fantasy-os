@@ -63,3 +63,6 @@ open_directory :: proc(disk: Disk, names: []Name) -> (dir: Directory, message: s
 	}
 	return dir, ""
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

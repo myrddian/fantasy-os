@@ -58,3 +58,6 @@ void lisp_read_step(LispWorld *world, LispProcess *process, LispFrame *frame)
         text[frame->index++] = bytes[i];
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

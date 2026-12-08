@@ -76,3 +76,8 @@ register semantics. The baseline CPU completes writes over several edges or samp
 frames. Its waveform and the newly atomic path may legitimately differ. Verify sound is
 live and individual sample channels are used, and compare timed playback against an
 independent atomic reference wherever the playback engine changes the mix boundary.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

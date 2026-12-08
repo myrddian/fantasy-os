@@ -215,3 +215,6 @@ bool test_sym_withdrawn_call(void)
     id = TaskSpawnFn(&call_withdrawn, "stale", TASK_BACKGROUND, 1);
     return ok && id > 0 && TaskWait(id) == KERR_UNRESOLVED;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

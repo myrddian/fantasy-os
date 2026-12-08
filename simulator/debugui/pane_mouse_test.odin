@@ -187,3 +187,6 @@ middle_on_a_memory_or_stack_word_opens_it_in_memory :: proc(t: ^testing.T) {
 	// CALL sets no FP, but its return address on the return stack is still in the chain.
 	expect_row(t, pane_text(&b, .Stacks), "  #0  FP --------  return ")
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

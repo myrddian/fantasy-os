@@ -43,3 +43,6 @@ uint64_t cons32_memory_cycle(uint8_t *ram, const uint8_t *rom, uint32_t ram_byte
     }
     return CONS32_BUS_READY | value;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

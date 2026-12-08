@@ -221,3 +221,6 @@ void gen_switch(Gen *g, Node *n);
 int gen_case_label(Gen *g, const Node *n);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

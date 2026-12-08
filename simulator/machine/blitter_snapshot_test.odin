@@ -162,3 +162,6 @@ snapshot_completed_blitter_preserves_pending_flip :: proc(t: ^testing.T) {
 		expect_snapshot_flip(t, &system, &fork)
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

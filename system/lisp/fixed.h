@@ -8,3 +8,6 @@ bool lisp_fixed_read(LispWorld *, LispValue, uint32_t *);
 LispValue lisp_fixed_box(LispWorld *, uint32_t);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

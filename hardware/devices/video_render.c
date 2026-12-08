@@ -112,3 +112,6 @@ void video_render(uint8_t *state, const Sprite_Plan *plan)
         }
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

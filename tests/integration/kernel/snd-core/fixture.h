@@ -17,3 +17,6 @@ bool check_samples(void);
 bool check_voices(void);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

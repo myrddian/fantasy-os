@@ -52,3 +52,6 @@ static Bool TreeWalk(const U8 *root, TreeVisit visit, U0 *context)
 }
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

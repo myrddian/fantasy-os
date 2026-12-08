@@ -61,3 +61,6 @@ uint32_t cons32_machine_run_watched(void *cpu, uint8_t *ram, const uint8_t *rom,
 uint64_t cons32_machine_vblank_clocks(const uint8_t *devices, uint32_t count);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

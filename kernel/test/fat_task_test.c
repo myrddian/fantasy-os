@@ -111,3 +111,6 @@ bool test_disk_free(void)
     CHECK(FileDelete("/D.DAT") == 0);
     return DiskFree() == before;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

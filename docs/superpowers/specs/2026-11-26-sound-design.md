@@ -177,3 +177,8 @@ Consequence for ordering: the work splits in two plans. **Plan S1** (hardware, A
 ## Left to the builder
 
 Exact register offsets inside `F005B000–F005BFFF`; the envelope rate table and decay thresholds; the cutoff table and resonance mapping; the exact pan and volume integer formulas (documented in the spec); the inspection ABI shape; where the examples and the MOD generator live and what language the generator is written in (Odin, as host tools are); the list of MOD effects beyond the common set.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

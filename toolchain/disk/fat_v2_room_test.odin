@@ -55,3 +55,6 @@ a_create_that_must_grow_a_directory_needs_one_more_cluster :: proc(t: ^testing.T
 	expect_ok(t, path, "put", empty, "/D/X")
 	testing.expect_value(t, counter_of(path), 9)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

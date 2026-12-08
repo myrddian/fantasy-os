@@ -279,3 +279,6 @@ unknown_boot_blocks_and_bad_option_use_are_refused :: proc(t: ^testing.T) {
 	failure, _, _ = cli(path, "upgrade", "extra")
 	testing.expect_value(t, failure, Failure.Usage)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

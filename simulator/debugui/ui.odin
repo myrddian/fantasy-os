@@ -261,3 +261,6 @@ ui_frame :: proc(ui: ^Ui, input: Input, width, height: int, panes: Pane_Procs, d
 	ui.prev_buttons, ui.prev_keys = input.buttons, input.keys
 	render_frame(ui, draw)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

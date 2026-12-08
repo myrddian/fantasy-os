@@ -172,3 +172,6 @@ void test_video_budget(void)
     render_edges_maximum(state);
     free(state);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

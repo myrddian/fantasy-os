@@ -10,3 +10,6 @@
 int image_pad_sites(const Image *im, char *site);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

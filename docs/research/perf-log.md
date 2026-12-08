@@ -2636,3 +2636,8 @@ system disk byte for byte. A default → opt-out → default incremental build r
 checked artifacts, including the installed guest compiler. In each mode, a guest-compiled
 C object matched the corresponding host compiler output and linked with a HolyC32 object.
 [ADR 0037](../adr/0037-default-ssa.md)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

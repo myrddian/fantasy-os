@@ -79,3 +79,6 @@ bus_idle_trace_matches_counters :: proc(t: ^testing.T) {
 	testing.expect_value(t, traced + trace.idle.long + trace.parked, trace.counts.idle)
 	testing.expect(t, trace.parked > 0, "the trace parks in WAITIRQ")
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

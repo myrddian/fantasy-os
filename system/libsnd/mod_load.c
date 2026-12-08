@@ -287,3 +287,6 @@ Cons32DeviceStatus snd_mod_load_cancel(void)
     }
     return status;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

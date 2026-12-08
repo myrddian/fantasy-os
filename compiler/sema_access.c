@@ -134,3 +134,6 @@ Node *sema_sizeof(Parser *ps, Type *t, const Token *tok)
     }
     return node_num(ps->arena, (uint32_t)t->size, TY_SIZE, tok);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

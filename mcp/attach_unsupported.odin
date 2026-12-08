@@ -19,3 +19,6 @@ attach_service :: proc(_: ^Attach_Listener, _: ^debugview.Debug_View) {}
 forward_call :: proc(_: string, call: Reply, _: []byte, _: bool) -> bool {
 	return tool_error(call, ATTACH_UNAVAILABLE)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

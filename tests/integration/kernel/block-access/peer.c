@@ -15,3 +15,6 @@ int main(void)
     }
     return word == 0xffffffffu ? 85 : 3;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

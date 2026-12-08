@@ -79,3 +79,6 @@ moveb_every_offset_matches_memmove :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

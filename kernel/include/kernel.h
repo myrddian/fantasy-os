@@ -296,3 +296,6 @@ uint32_t SymLookup(const char *name);
 const char *SymName(uint32_t address, uint32_t *offset);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

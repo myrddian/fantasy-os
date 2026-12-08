@@ -19,3 +19,6 @@ uint32_t context_read(const ExecutionState *exec, uint32_t selector);
 void context_write(ExecutionState *exec, uint32_t selector, uint32_t value);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

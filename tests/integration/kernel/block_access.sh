@@ -125,3 +125,6 @@ expect_lines 10 'LISP> (range-smoke)' 'LISP>' '(T T T T T T)'
 expect_lines 11 'LISP> :quit' '/>' 'exit 0'
 
 echo 'block access: guest C/HolyC32 ELF parity, residuals, exact replies, libc, Lisp ranges and rectangles passed'
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

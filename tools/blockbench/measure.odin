@@ -87,3 +87,6 @@ per_unit_text :: proc(more, fewer: u32, ok: bool, units: f64) -> string {
 	}
 	return fmt.tprintf("%.2f", f64(more - fewer) / units)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

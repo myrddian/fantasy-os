@@ -70,3 +70,8 @@ These limits are fixed, and exceeding any of them is an error that names it, nev
 | Dependencies of one rule | 128 | `make: FILE:N: more than 128 dependencies` |
 | Commands of one rule | 32 | `make: FILE:N: more than 32 commands` |
 | Words in one command | 128 | `make: FILE:N: more than 128 words` |
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -231,3 +231,6 @@ void pp_apply_line(Pp *pp, const Token *directive, Token *line, Token *rest)
         rest->file = file != NULL ? file : rest->file;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

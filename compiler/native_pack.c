@@ -73,3 +73,6 @@ uint16_t packed_header(const Insn *in, uint32_t operand, uint32_t pc)
     }
     return (uint16_t)((uint32_t)extension << 8) | (uint16_t)in->op;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

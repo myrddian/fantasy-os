@@ -150,3 +150,6 @@ int main(int argc, char **argv)
     cons32_print("LENDER edges save %u restore %u\n", saved, resume_edges);
     return 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

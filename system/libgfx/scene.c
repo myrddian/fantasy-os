@@ -163,3 +163,6 @@ Cons32DeviceStatus gfx_scene_compose(const Cons32GfxComposition *composition)
     gfx_irq_restore(enabled);
     return status;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

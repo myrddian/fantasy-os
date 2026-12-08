@@ -10,3 +10,6 @@ int driver(int n)
 {
     return recursive_step(n);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

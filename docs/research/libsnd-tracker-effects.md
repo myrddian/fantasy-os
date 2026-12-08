@@ -153,3 +153,8 @@ The native runner writes the WAV, raw PCM, guest metrics, service ledger and bus
 runner writes captures and metrics for the different refill policies and compares each WAV with
 the baseline. The separate trace analysis covers which sample control writes coexist at a
 tracker deadline. [Native register analysis](sequencer-tracker-offload.md) · [PCM metrics](sequencer-tracker-pcm.tsv)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

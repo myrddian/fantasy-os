@@ -29,3 +29,6 @@ I32 lisp_device_invoke(const U0 *target, U32 count, const U32 *words)
     }
     return -4;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

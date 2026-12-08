@@ -81,3 +81,8 @@ a latched disk write discards that write while preserving the committed
 prefix. These cases exercise ordering and ownership. They do not establish a minimum normal
 service rate under continuous CPU demand. [Console fixtures](../../tests/components/cpu_list_console_test.c) ·
 [Disk fixtures](../../tests/components/cpu_list_disk_test.c)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -209,3 +209,6 @@ bool test_fat_limits(void)
     CHECK(long_renames());
     return fat_check(counter() == before + 9, __FILE__, __LINE__);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

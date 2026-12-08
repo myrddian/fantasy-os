@@ -248,3 +248,6 @@ run_elf_tests() {
     run_elf_entries
     run_elf_errors
 }
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

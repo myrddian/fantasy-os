@@ -159,3 +159,6 @@ I32 main(I32 argc, U8 **argv)
     }
     return Hexdump(argv[i], offset, count, raw);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

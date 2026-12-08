@@ -99,3 +99,6 @@ Cons32DeviceStatus snd_set_filter(uint32_t cutoff, uint32_t resonance, uint32_t 
     snd_backend_filter(cutoff, resonance, mode);
     return CONS32_DEVICE_OK;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

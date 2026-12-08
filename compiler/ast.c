@@ -30,3 +30,6 @@ int node_is_lvalue(const Node *n)
     default: return 0;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

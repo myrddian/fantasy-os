@@ -60,3 +60,6 @@ bool input_drain_ready(int32_t task, bool characters);
 extern bool input_drain_stalled;
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

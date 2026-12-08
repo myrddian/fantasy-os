@@ -72,3 +72,6 @@ static inline void set_blit_destination(uint8_t *state, uint32_t base, uint32_t 
 }
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

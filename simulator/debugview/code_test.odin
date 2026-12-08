@@ -144,3 +144,6 @@ step_over_stops_at_an_upper_slot_trap_handler :: proc(t: ^testing.T) {
 	testing.expect_value(t, state.frame.reason, 1)
 	testing.expect_value(t, state.frame.pc, 14)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

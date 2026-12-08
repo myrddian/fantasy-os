@@ -70,3 +70,8 @@ apply. [ELF linker](elf-v1.md#ld)
 kernel, then compares the intermediate and final ELF files byte for byte. C and HolyC32 guest
 programs call the same exported entry point and check full-width arguments, signed statuses,
 aligned output, and unchanged output after argument rejection.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

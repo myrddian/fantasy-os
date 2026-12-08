@@ -250,3 +250,6 @@ TokenList *preprocess(const char *path, Dialect d, const char **include_dirs,
     tokens = run(pp, pp_enter_file(pp, path, end));
     return pp_finish(pp, tokens, path);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

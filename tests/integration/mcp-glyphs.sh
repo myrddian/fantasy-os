@@ -62,3 +62,6 @@ REQUESTS
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"glyph_read","arguments":{"x":0,"y":0,"w":128,"h":96}}}
 {"jsonrpc":"2.0","id":5,"method":"ping"}
 REQUESTS
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

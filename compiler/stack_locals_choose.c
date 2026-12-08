@@ -125,3 +125,6 @@ int stack_locals_choose(StackFunction *f)
     }
     return f->locals;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

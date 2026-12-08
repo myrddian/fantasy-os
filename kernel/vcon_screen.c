@@ -193,3 +193,6 @@ bool vcon_show_finish(void)
     con_record_update(id); /* the console's state now, whatever happened to it since */
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

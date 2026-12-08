@@ -191,3 +191,8 @@ end of its range. The prologue's `STL`s and most `ENTER` and `LEAVE` pairs go as
 - Globals such as the walk's `forms` table, and constants, could also be kept on the stack.
 - Locals of 1 or 2 bytes are reached through `LEAL` and stay in the frame.
 - A per-PC depth table for a source-level debugger.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -34,3 +34,6 @@ void bench_input_push(const uint32_t *list, uint32_t count);
 void bench_keys(void);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

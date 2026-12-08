@@ -193,3 +193,6 @@ main :: proc() {
 	assert(strings.contains(row(&g, 5, 47, 118), "compiled"))
 	play(&g, "evolved", 13)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

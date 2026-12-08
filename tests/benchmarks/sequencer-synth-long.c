@@ -196,3 +196,6 @@ int main(int argc, char **argv)
     RESULT[0] = passed ? DONE : FAILED;
     return passed ? 0 : 1;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

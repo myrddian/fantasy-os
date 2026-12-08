@@ -205,3 +205,6 @@ void ConPutAt(int32_t x, int32_t y, uint8_t cell, uint8_t attr)
     (void)attr;
     abort();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

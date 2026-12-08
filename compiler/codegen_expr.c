@@ -232,3 +232,6 @@ void gen_discard(Gen *g, Node *n)
     gen_expr(g, n);
     gen_op(g, OP_DROP);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

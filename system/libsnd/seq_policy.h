@@ -7,3 +7,6 @@
 #define SND_SEQ_SAMPLE_CLIP 1
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -243,3 +243,8 @@ Values, printed output, error text and restarts are identical. The one visible c
 | After, 1 | 34.82 | 8.28 ms | 35.85 | 8.68 ms |
 | Before, 2 | 33.83 | 8.51 ms | 35.05 | 7.96 ms |
 | After, 2 | 35.25 | 8.00 ms | 36.66 | 7.57 ms |
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -62,3 +62,8 @@ The loader checks instruction encodings, image extent and absolute branch/call t
 The image starts with `43 33 32 4e 01 00 00 00` (C32N, version 1 and three zero bytes). The rest is one to 262,144 native words, loaded contiguously into RAM starting at zero. The image includes only opcode and operand words. The loader clears RAM and installs the native microprogram before executing. ROM is preserved.
 
 The assembly format uses case-sensitive mnemonics, one instruction per line, an optional `label:` prefix and `;` comments. LIT takes a decimal or hexadecimal word, from signed −2^31 through unsigned 2^32−1. Branch and call targets take a label or an unsigned byte address. The disassembler emits numeric targets and byte addresses in comments, so its output can be reassembled.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -50,3 +50,6 @@ int32_t SeqPublish(uint32_t handle, uint32_t tail);
 int32_t SeqFinish(uint32_t handle);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

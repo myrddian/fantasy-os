@@ -35,3 +35,6 @@ pair_dead:
     PASS_M A0 ZERO -> TOS POP2 NATIVE
 .dispatch 0x4b rd_stack_room
 .dispatch 0x4c op_live_pair
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

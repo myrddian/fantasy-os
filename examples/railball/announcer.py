@@ -88,3 +88,6 @@ def radio(samples):
         for i, value in enumerate(dry):
             mix[i + offset] += level * value
     return mix
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

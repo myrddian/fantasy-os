@@ -78,3 +78,8 @@ Moving from 8 to 32 MiB meant editing the same sizes and offsets in the device, 
 - **The 32 MiB size stays fixed.** The size lives in two places only: the hardware model's sector count and `cons32-disk format`'s default.
 
 The owner also noted that FAT may be outgrown: an ext2-like file system is a possible later ADR. Keeping the kernel's file calls as the only interface to the format leaves room for that.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

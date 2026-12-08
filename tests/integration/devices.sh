@@ -126,3 +126,6 @@ jq -e -s '
 # The same guest sector write survives a clean MCP EOF, and so does the last sector.
 cmp "$scratch/full.img" "$scratch/mcp.img"
 test "$(hex_bytes "$scratch/mcp.img" 33554431 1)" = 5a
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

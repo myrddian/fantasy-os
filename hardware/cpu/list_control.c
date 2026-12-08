@@ -247,3 +247,6 @@ uint64_t list_control_access(ListEngine *engine, uint8_t *devices, const ListDev
     }
     return device_bus_reply(reply, profile, write, lanes);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

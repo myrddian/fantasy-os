@@ -78,3 +78,6 @@ udiv_once:
 .dispatch 0x23 op_mod
 .dispatch 0x24 op_divu
 .dispatch 0x25 op_modu
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

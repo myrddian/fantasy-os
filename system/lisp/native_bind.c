@@ -167,3 +167,6 @@ void lisp_native_bind_step(LispWorld *world, LispProcess *process, LispFrame *pl
         lisp_argument_plan_step(world, plan);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

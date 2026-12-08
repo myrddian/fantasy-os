@@ -240,3 +240,8 @@ Everything is tested with hand-written native programs. The compiler is Plan B, 
 
 - [ ] **Step 1:** Write the docs. Every number must match a passing test. Run `make test` and `sh scripts/check-structure.sh`, and expect a pass with 0 errors.
 - [ ] **Step 2:** Commit with `docs: Phase 5a platform`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -69,3 +69,6 @@ void test_sound_irq(uint8_t *state)
     sound_irq_masked_by_control(state);
     sound_irq_masked_at_controller(state);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -84,3 +84,6 @@ Cons32DeviceStatus snd_backend_upload(uint32_t address, const uint8_t *data, uin
     return CONS32_DEVICE_OK;
 }
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

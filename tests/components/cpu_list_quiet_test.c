@@ -183,3 +183,6 @@ void test_cpu_list_quiet(void)
     quiet_pcm_and_stage(300);
     quiet_pcm_and_stage(64);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

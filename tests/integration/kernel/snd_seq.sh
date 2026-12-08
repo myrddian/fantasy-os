@@ -38,3 +38,6 @@ expect 1 "/> $command" '
     any(.[]; . == "snd-seq timed backend" or . == "snd-seq older backend")'
 jq -r -s 'map(select(.id == 1001))[0].result.structuredContent.lines[] |
     select(startswith("snd-seq ") or . == "exit 83")' "$out"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

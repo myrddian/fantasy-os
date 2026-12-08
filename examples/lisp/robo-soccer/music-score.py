@@ -47,3 +47,6 @@ if __name__ == "__main__":
         with wave.open(str(Path(sys.argv[1])), "wb") as wav:
             wav.setparams((1, 1, RATE, 0, "NONE", "not compressed"))
             wav.writeframes(bytes(value + 128 for value in samples))
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -22,3 +22,6 @@ got=$(od -An -tx1 -j 1040 -N 16 "$binary" | tr -d ' \n')
 [ "$got" = "$want" ] || { echo "glyph A differs: $got vs $want" >&2; exit 1; }
 "$fontgen" --bin "$source" | cmp - "$binary"
 echo "fontbin ok"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

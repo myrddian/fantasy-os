@@ -89,3 +89,8 @@ Restore validates every word before it changes the CPU. A rejected restore leave
     - In `Fetch` only a prefetch may be latched.
 
 These checks admit only states that the edge procedure can produce. They do not prove the whole machine is consistent, such as the RAM contents that the buffer mirrors.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

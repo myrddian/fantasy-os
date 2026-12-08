@@ -143,3 +143,6 @@ kernel_error_text :: proc(error: machine.Kernel_Error) -> string {
 	}
 	return ""
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

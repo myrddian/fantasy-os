@@ -224,3 +224,6 @@ bool test_lock_kernel_level(void);
 bool test_lock_clear_outside(void);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

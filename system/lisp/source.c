@@ -112,3 +112,6 @@ bool lisp_eval_source(LispWorld *world, const char *path)
     LispSourceRun run;
     return lisp_source_run(world, path, false, &run);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

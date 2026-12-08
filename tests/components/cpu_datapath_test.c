@@ -209,3 +209,6 @@ void test_decode_v1(void)
     assert(cons32_condition(COND_NC, 0) && !cons32_condition(COND_NC, CONS32_CARRY));
     assert(!cons32_condition((enum cond)7, 7));
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

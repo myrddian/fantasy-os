@@ -136,3 +136,6 @@ load_options :: proc(system: ^machine.Machine, options: Options) -> bool {
 	}
 	return load_image(system, options.program)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

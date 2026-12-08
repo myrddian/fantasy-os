@@ -151,3 +151,6 @@ bool lend_fx_no_worker(void)
     }
     return hold_worker_task() == NULL;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

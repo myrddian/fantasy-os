@@ -237,3 +237,6 @@ int ssa_alloc(SsaFunc *f)
     f->alloc = a;
     return a->nslots;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

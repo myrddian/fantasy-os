@@ -37,3 +37,6 @@ finish "$scratch/gfx.img"
 expect 1 "/> run gfxseq $mode" "any(.[]; . == \"exit 84\") and $want"
 jq -r -s 'map(select(.id == 1001))[0].result.structuredContent.lines[] |
     select(startswith("gfx-seq ") or . == "exit 84")' "$out"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

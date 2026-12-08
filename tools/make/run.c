@@ -43,3 +43,6 @@ void run_commands(Make *m, const Target *t)
         words_free(argv, count);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

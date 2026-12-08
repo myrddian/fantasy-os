@@ -118,3 +118,6 @@ bool test_input_queue(void)
     }
     return i == QUEUE_EVENTS;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

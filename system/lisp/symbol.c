@@ -226,3 +226,6 @@ LispValue lisp_join_name(LispWorld *world, const char *ignored, LispValue args)
     }
     return lisp_intern(world, bytes, size);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

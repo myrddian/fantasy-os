@@ -20,3 +20,8 @@ Cold initialization fills RAM and ROM with zero. A host ROM image replaces a pre
 The CPU-side timing is in [processor v1](../microarchitecture/processor-v1.md#bus-unit-and-timing). A memory microword to RAM takes three edges from latch to retire, a ROM read four, a device access two and a bus error two. One CPU owns the bus and only one request may be active. Device-specific timing is defined by the MMIO specification. Interrupt signals and arbitration remain to be designed.
 
 The monitor shows each bus response edge, including WAIT, READY and ERROR. The MCP CPU state includes the currently pending request and its wait counter. The simulator has no wall-clock input.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

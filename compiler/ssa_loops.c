@@ -338,3 +338,6 @@ int ssa_loop_preheader(SsaFunc *f, int h)
     ssa_cfg_refresh(f);
     return h;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

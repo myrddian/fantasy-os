@@ -2636,3 +2636,15 @@ system disk byte for byte. A default → opt-out → default incremental build r
 checked artifacts, including the installed guest compiler. In each mode, a guest-compiled
 C object matched the corresponding host compiler output and linked with a HolyC32 object.
 [ADR 0037](../adr/0037-default-ssa.md)
+
+## GUI G2 Task 1: session program, themes and chrome (2026-12-08)
+
+`/BIN/GUI` boots from `build/gui.img`. The default session is unchanged, so these figures track the hardware and emulator after the change. `make bench-gui` starts with Task 2.
+
+- **`make bench-video`:**
+  - The worst-case scene takes 175,616 render edges, with `render_ns=3148062` and `compose_ns=792791`.
+  - The glyph plane costs `glyph_on_compose_ns=1325604` against 760,875 with it off.
+  - 200 icon expands take 476,800 Blitter edges and 27,725 CPU edges.
+- **`make test-emulator-performance`:**
+  - Robo-Soccer duel runs at 88.87 MHz with a 3.28 ms p99 and publishes 89 scenes in 120 vblanks.
+  - The 1024 × 768 panel runs at 92.79 MHz with a 3.10 ms p99.

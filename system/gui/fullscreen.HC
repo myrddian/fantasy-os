@@ -4,7 +4,8 @@
 // the GUI with event type 9 on console 1: subtype 1 lent, 2 held, 3 returned, the borrower's task
 // id in bits 15:8. While lent the GUI makes no LIBGFX or graphics MMIO call. Ctrl+Alt+F12 holds
 // the borrower and gives the screen back (held), and the borrower's end gives it back too
-// (returned); either way the GUI reopens its LIBGFX session and redraws everything. After a hold
+// (returned); either way the GUI reopens its LIBGFX session, retrying each turn while that fails,
+// and redraws everything. After a hold
 // the command line asks End or Keep: e ends the program, k keeps it held, and held lists the kept
 // ones, which resume ID gives the screen again. A held program that ends, killed from the rescue
 // SHELL say, drops out of held. Log lines: GUI lent T, GUI held T, GUI resume T, GUI returned T.
@@ -16,18 +17,25 @@
 #define FULL_UNSAVED 0x10000u // a returned borrower the hold ended, as its save did not fit
 
 // Graphics in buffered 1024 x 768, lent to full-screen programs, with the glyph plane in 8 x 16.
-static I32 ScreenOpen()
+// At boot (boot set) each failure is logged and a failed lend is not fatal. Returns 0, or the
+// first failure's status with the session closed again, so a later call starts afresh.
+static I32 ScreenOpen(Bool boot)
 {
     Cons32GfxGlyphs glyphs;
     I32 status = gfx_open(CONS32_GFX_BUFFERED_1024, 0);
 
     if (status != CONS32_DEVICE_OK) {
-        "GUI graphics error %d\n", status;
-        return -1;
+        if (boot) {
+            "GUI graphics error %d\n", status;
+        }
+        return status;
     }
     status = GraphicsLend(1);
-    if (status != 0) {
+    if (status != 0 && boot) {
         "GUI lend error %d\n", status;
+    } else if (status != 0) {
+        gfx_close();
+        return status;
     }
     glyphs.enabled = 1;
     glyphs.cell = CONS32_GFX_GLYPH_8X16;
@@ -36,22 +44,52 @@ static I32 ScreenOpen()
     glyphs.origin_y = 0;
     status = gfx_glyphs(&glyphs);
     if (status != CONS32_DEVICE_OK) {
-        "GUI glyphs error %d\n", status;
-        return -1;
+        if (boot) {
+            "GUI glyphs error %d\n", status;
+        }
+        gfx_close();
+        return status;
     }
     return 0;
 }
 
-// The screen is back: the borrower left the GUI's display registers and nothing else, so the GUI
-// closes its stale LIBGFX session, opens it again and redraws everything, the palette too.
-static U0 ScreenBack(class GuiState *g)
+// Opens graphics again after a full-screen program (ScreenBack). Until it succeeds the GUI stays
+// lent, drawing nothing, and the main loop calls this again each turn.
+// The first failure is logged, GUI reopen error N, and then the success, GUI reopen done. On
+// success everything is redrawn, the palette too, and lending is armed again.
+static U0 ScreenReopen(class GuiState *g)
 {
+    I32 status = ScreenOpen(false);
+
+    if (status != 0) {
+        if (!g->reopen_failed) {
+            "GUI reopen error %d\n", status;
+        }
+        g->reopen_failed = true;
+        return;
+    }
+    if (g->reopen_failed) {
+        "GUI reopen done\n";
+    }
+    g->reopen = false;
+    g->reopen_failed = false;
     g->lent = false;
-    gfx_close();
-    ScreenOpen();
     g->dirty = GUI_DIRTY_ALL;
     g->raster_pages = GUI_RASTER_PAGES;
     SceneRenew(g);
+}
+
+// The screen is back: the borrower left the GUI's display registers and nothing else, so the GUI
+// closes its stale LIBGFX session and opens it again (ScreenReopen).
+static U0 ScreenBack(class GuiState *g)
+{
+    if (g->reopen) {
+        return;
+    }
+    gfx_close();
+    g->reopen = true;
+    g->reopen_failed = false;
+    ScreenReopen(g);
 }
 
 // Whether task is held by the hold key.

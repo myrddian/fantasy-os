@@ -5,9 +5,9 @@
 GUI_SOURCES = $(wildcard system/gui/*.HC) system/gui/gui.h
 GUI_THEMES = $(wildcard system/themes/*.THM)
 
-build/system-objs/GUI.o: $(GUI_SOURCES) $(KERNEL_HEADERS) system/include/cons32_block.h $(COMPILER_RUNTIME) build/cons32cc
+build/system-objs/GUI.o: $(GUI_SOURCES) $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
 	mkdir -p $(@D)
-	build/cons32cc --isa=6 -I kernel/include -I system/include -o $@ system/gui/gui.HC
+	build/cons32cc --isa=6 -I kernel/include -o $@ system/gui/gui.HC
 
 build/programs/GUI: build/system-objs/GUI.o build/libgfx.o build/libc.o build/cons32-ld
 	mkdir -p $(@D)

@@ -1,7 +1,8 @@
 // Pixel panes (GUI plan G2 Task 5, ADR 0028 section 2 and Amendment 1 section A2): a pixel console
 // the GUI owns, whose program draws on its surface, usually through a LIBGFX pane session, and
 // marks what it drew with ConDamage. Each draw takes the damage with ConDamageTake and copies that
-// rectangle of the surface to the draw page with one MOVER (cons32_copy_rect), at the pane's body
+// rectangle of the surface to the draw page with gfx_raster_copy, LIBGFX's MOVER in route-checked
+// bands (ruling R16), so a borrow that lands mid-draw stops it unwritten, at the pane's body
 // under its title strip, clipped to the pane: a surface larger than the pane is cut off at its
 // right and bottom, and the body beyond a smaller one is the theme's body colour. The glyph plane
 // is transparent over the body, as over the desktop. A buffered page keeps its old contents after
@@ -13,10 +14,8 @@
 #define PIXELS_LIST_MAX 2048
 #define PIXELS_W_MAX 1024
 #define PIXELS_H_MAX 768
-#define PIXELS_SCREEN_STRIDE 1024 // bytes from one row of the 1024 x 768 page to the next
 
 static U8 pixels_list[PIXELS_LIST_MAX + 1];
-static Cons32Rect pixels_rect; // MOVER's descriptor, word-aligned in RAM
 
 // Whether w x h is a surface ConCreatePixels makes: w a multiple of 4 up to 1024, h up to 768.
 static Bool PixelsSize(I32 w, I32 h)
@@ -55,15 +54,14 @@ static U0 PixelsShown(class Pane *p, I32 *w, I32 *h)
     *h = p->surface_h < body ? p->surface_h : body;
 }
 
-// Copies rect of the surface, clipped to what shows, to the draw page with one MOVER. Returns
-// false when MOVER was refused, so the caller copies everything again.
+// Copies rect of the surface, clipped to what shows, to the draw page (gfx_raster_copy). Returns
+// false when LIBGFX refused, after a borrow say, so the caller copies everything again.
 static Bool PixelsCopy(class Pane *p, I32 *rect)
 {
     I32 w;
     I32 h;
     I32 x = rect[0] > 0 ? rect[0] : 0;
     I32 y = rect[1] > 0 ? rect[1] : 0;
-    U32 screen;
 
     PixelsShown(p, &w, &h);
     w = (rect[0] + rect[2] < w ? rect[0] + rect[2] : w) - x;
@@ -71,11 +69,9 @@ static Bool PixelsCopy(class Pane *p, I32 *rect)
     if (w <= 0 || h <= 0) {
         return true;
     }
-    screen = (U32)CONS32_HIRES_FRAMEBUFFER + (p->y + GUI_CELL_H + y) * PIXELS_SCREEN_STRIDE + p->x + x;
-    cons32_rect_set(&pixels_rect, (U8 *)screen, p->surface + y * p->surface_w + x,
-                    PIXELS_SCREEN_STRIDE, p->surface_w, w, h);
     p->presented = true;
-    return cons32_copy_rect(&pixels_rect) == 0;
+    return gfx_raster_copy(p->x + x, p->y + GUI_CELL_H + y, p->surface + y * p->surface_w + x,
+                           p->surface_w, w, h) == CONS32_DEVICE_OK;
 }
 
 // The body beyond the surface, right of it and under it, in the theme's body colour.

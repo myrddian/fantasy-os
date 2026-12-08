@@ -81,6 +81,33 @@ static int32_t atlas(void)
     return 0;
 }
 
+/* gfx_raster_copy: a RAM rectangle to the draw page, its argument checks, and once the route has
+ * moved, as at a borrow (GRAPHICS_RELEASE cancels the buffered mode), CONFLICT with nothing
+ * written. The session is closed after the release. */
+static int32_t raster_copy(void)
+{
+    static uint8_t source[4 * 64];
+    for (uint32_t i = 0; i < sizeof(source); i++) {
+        source[i] = (uint8_t)(40u + i % 61u);
+    }
+    OK(gfx_raster_copy(100, 100, source + 3, 64, 60, 4));
+    CHECK(PIXEL_1024(100, 100) == source[3] && PIXEL_1024(159, 100) == source[62]);
+    CHECK(PIXEL_1024(100, 103) == source[195] && PIXEL_1024(159, 103) == source[254]);
+    CHECK(gfx_raster_copy(-1, 0, source, 64, 4, 1) == CONS32_DEVICE_INVALID);
+    CHECK(gfx_raster_copy(1021, 0, source, 64, 4, 1) == CONS32_DEVICE_INVALID);
+    CHECK(gfx_raster_copy(0, 767, source, 64, 4, 2) == CONS32_DEVICE_INVALID);
+    CHECK(gfx_raster_copy(0, 0, source, 3, 4, 1) == CONS32_DEVICE_INVALID);
+    CHECK(gfx_raster_copy(0, 0, (const uint8_t *)(*CONS32_RAM_SIZE - 2u), 4, 4, 1) ==
+          CONS32_DEVICE_INVALID);
+    OK(gfx_raster_copy(0, 0, source, 64, 0, 0));
+    *CONS32_GRAPHICS_RELEASE = 1;
+    PIXEL_1024(300, 300) = 7;
+    CHECK(gfx_raster_copy(300, 300, source, 64, 4, 1) == CONS32_DEVICE_CONFLICT);
+    CHECK(PIXEL_1024(300, 300) == 7 && PIXEL_1024(303, 300) != source[3]);
+    OK(gfx_close());
+    return 0;
+}
+
 int32_t probe_transfers(void)
 {
     OK(gfx_open(CONS32_GFX_BUFFERED_1024, 0));
@@ -96,6 +123,5 @@ int32_t probe_transfers(void)
     if (result) {
         return result;
     }
-    OK(gfx_close());
-    return 0;
+    return raster_copy();
 }

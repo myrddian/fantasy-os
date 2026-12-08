@@ -36,6 +36,7 @@ static int32_t refusals(void)
     REFUSED(gfx_queue_begin());
     REFUSED(gfx_region_set(0, &region));
     REFUSED(gfx_reveal());
+    REFUSED(gfx_raster_copy(0, 0, (const uint8_t *)&cell, 4, 4, 1));
     return 0;
 }
 

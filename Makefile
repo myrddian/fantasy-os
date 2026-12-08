@@ -536,7 +536,7 @@ LIBGFX_NAMES = gfx_open gfx_close gfx_present gfx_reveal gfx_wait_frame gfx_clip
                gfx_glyph_load gfx_glyph_cell gfx_blit_mode gfx_expand gfx_queue_begin gfx_queue_add \
                gfx_queue_submit gfx_region_set gfx_tile_upload_prepare gfx_display_capture \
                gfx_display_prepare gfx_prepared_start gfx_prepared_status gfx_prepared_wait \
-               gfx_prepared_close
+               gfx_prepared_close gfx_raster_copy
 
 build/libgfx-objs/%.o: system/libgfx/%.c $(wildcard system/libgfx/*.h) $(KERNEL_HEADERS) \
                       $(wildcard system/include/*.h) $(COMPILER_RUNTIME) build/cons32cc

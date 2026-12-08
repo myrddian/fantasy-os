@@ -8,7 +8,6 @@
 #define GUI_H
 
 #include <cons32.h>
-#include <cons32_block.h>
 #include <cons32_gfx.h>
 #include <kernel.h>
 #include <stdlib.h>
@@ -210,6 +209,8 @@ class GuiState {
     Bool scene_on;     // the presentation registers place a scene pane's scene
     Bool lent;         // a full-screen program has the screen: no graphics call (fullscreen.HC)
     I32 lent_task;     // the borrower's task id
+    Bool reopen;       // the screen is back but graphics are not open again yet: still lent
+    Bool reopen_failed; // a reopen failed and was logged
     I32 asking;        // the held program whose End/Keep answer the GUI waits for, or 0
     I32 held[GUI_HELD_MAX]; // kept full-screen programs, which resume ID gives the screen
     I32 held_count;

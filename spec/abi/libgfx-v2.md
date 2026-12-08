@@ -5,7 +5,8 @@ to [LIBGFX v1](libgfx-v1.md). A program whose console is a
 [pixel console](kernel-v6.md#pixel-consoles) draws into that console's surface through the
 ordinary LIBGFX calls, and the GUI shows the surface in a pane. Everything v1 says still holds for
 a session on any other console, and for the calls this page does not name. The library, its
-header `<cons32_gfx.h>` and its exports are unchanged; only `CONS32_GFX_REFUSED` is new.
+header `<cons32_gfx.h>` and its exports are unchanged except for two additions:
+`CONS32_GFX_REFUSED` and [`gfx_raster_copy`](#copying-ram-to-the-raster).
 [LIBGFX v1](libgfx-v1.md) · [Kernel v6 pixel consoles](kernel-v6.md#pixel-consoles) ·
 [Rectangle operations](../isa/native-v6.md#rectangle-operations)
 
@@ -108,11 +109,43 @@ that belongs to the graphics owner or to full-screen programs.
 | Raster hardware | `gfx_buffered_bands`, `gfx_reveal`, `gfx_region_set` |
 | Glyph plane | `gfx_glyphs`, `gfx_glyph_cells`, `gfx_glyph_load` |
 | Blitter queue | `gfx_queue_begin`, `gfx_queue_add`, `gfx_queue_submit` |
+| RAM to raster | `gfx_raster_copy` |
 
 `gfx_glyph_cell` packs a word and needs no session. The fixed-point helpers need none either.
 
 `CONS32_GFX_REFUSED` is `CONS32_DEVICE_REFUSED`, -33, of the
 [guest device ABI](guest-device-v1.md). A pane session reports nothing else under that value.
+
+## Copying RAM to the raster
+
+| Call | Result |
+| --- | --- |
+| `Cons32DeviceStatus gfx_raster_copy(int32_t x, int32_t y, const uint8_t *source, uint32_t stride, uint32_t width, uint32_t height)` | Copies width × height bytes from RAM at source, rows stride bytes apart, to the raster at (x, y); OK, INVALID, CONFLICT, BUSY, REFUSED |
+
+A hardware session's way to put a RAM image on its raster with `MOVER`
+([rectangle operations](../isa/native-v6.md#rectangle-operations)), which the GUI uses to show
+a pixel pane's surface (ADR 0028 Amendment 1 §A2, GUI plan G2 ruling R16). The raster is the
+draw page of a buffered session, as for every drawing call.
+
+- **Checks.** It needs an open session of the caller's with no operation admitted, as the drawing
+  calls do (`CONS32_DEVICE_INVALID` or `CONS32_DEVICE_BUSY`). The rectangle must lie wholly on the
+  raster, with x and y not negative, and stride must be at least width; the source's
+  `(height − 1) × stride + width` bytes must be in RAM. Otherwise `CONS32_DEVICE_INVALID`,
+  writing nothing. An empty rectangle returns OK. There is no clipping and no logic mode: the
+  bytes are stored as they are.
+- **The route.** The copy goes in bands of at most 2,048 bytes (whole rows, at least one). Each
+  band checks the session's route, its raster, mode, buffering, front page and flip count, with
+  interrupts off and copies in the same span, about 5,300 edges at most to the draw page. A
+  borrow of the screen, a GRAPHICS_RELEASE or any other change of route stops the copy at the
+  next band with `CONS32_DEVICE_CONFLICT`: nothing of that band or later ones is written, though
+  earlier bands stay. While the Blitter is busy a band waits, or with interrupts off at the call
+  returns `CONS32_DEVICE_BUSY`.
+- **A refusal.** A band whose `MOVER` leaves units outstanding after a device refusal returns
+  `CONS32_DEVICE_REFUSED`.
+- **Pane and scene sessions** get `CONS32_GFX_REFUSED`: a pane session's raster is its own surface,
+  and a scene session has no raster.
+- **Cost.** 320 × 240 bytes take about 200,000 edges, the `MOVER` rate of ADR 0029 plus a route
+  check a band.
 
 ## Scene sessions
 
@@ -183,6 +216,12 @@ After each of the thread's three presents the program takes the damage as the co
 the whole surface, the union of the bitmap draws, then the union of the clipped draws and the
 text. The v1 fixtures run unchanged on the
 system console, a text console.
+
+The core probe of `make test-libgfx` (`tests/integration/kernel/libgfx/transfers.c`) copies a
+RAM rectangle with `gfx_raster_copy` and checks its corners on the draw page and its argument
+checks; after a GRAPHICS_RELEASE has moved the route, as a borrow does, the call returns
+`CONS32_DEVICE_CONFLICT` and the marked raster byte is unchanged. The GUI's pixel panes use it
+(`make test-gui`).
 
 `make test-scene-lease` runs `tests/kernel/programs/scenepane.c` through
 `tests/integration/kernel/scene_lease.sh`: the owner in raster 1 leases the scene to a game,

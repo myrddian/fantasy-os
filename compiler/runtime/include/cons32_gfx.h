@@ -243,6 +243,11 @@ Cons32DeviceStatus gfx_prepared_status(uint32_t job, Cons32GfxPreparedStatus *ou
 Cons32DeviceStatus gfx_prepared_wait(uint32_t job, uint32_t timeout_ms, Cons32GfxPreparedStatus *out);
 Cons32DeviceStatus gfx_prepared_close(uint32_t job);
 
+/* A rectangle of bytes from RAM to the raster, route-checked band by band
+ * (spec/abi/libgfx-v2.md#copying-ram-to-the-raster). */
+Cons32DeviceStatus gfx_raster_copy(int32_t x, int32_t y, const uint8_t *source, uint32_t stride,
+                                   uint32_t width, uint32_t height);
+
 Cons32DeviceStatus gfx_damage_add(const Cons32GfxRect *area);
 Cons32DeviceStatus gfx_damage_read(Cons32GfxRect *areas, uint32_t capacity, uint32_t *count,
                                    uint32_t *generation);

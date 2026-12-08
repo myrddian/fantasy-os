@@ -217,7 +217,7 @@ I32 main()
     Bool drew;
 
     GuiStart(&gui);
-    if (ScreenOpen() != 0) {
+    if (ScreenOpen(true) != 0) {
         return 1;
     }
     since = TimeMs();
@@ -234,6 +234,9 @@ I32 main()
         second = StatusTick(&gui, &since, &frames);
         if (second) {
             SecondChecks(&gui);
+        }
+        if (gui.reopen) {
+            ScreenReopen(&gui);
         }
         if (gui.lent) {
             gui.presented = false;

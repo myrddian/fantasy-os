@@ -197,3 +197,6 @@ void init_fill(InitCtx *c, Type *t, int offset, int index, int braced, int first
         }
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

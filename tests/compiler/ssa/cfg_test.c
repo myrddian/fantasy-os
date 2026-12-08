@@ -381,3 +381,6 @@ int main(void)
     printf("compiler SSA: all cases PASS\n");
     return 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

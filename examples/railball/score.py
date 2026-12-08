@@ -60,3 +60,6 @@ def pluck(midi, seconds, bass):
             body = sin(phase + 1.5 * exp(-16 * t) * sin(2 * phase)) + .3 * sin(phase * 1.009)
         out.append(body * min(1, t * 270, (seconds - t) * 60) * exp(-9 * t))
     return out
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

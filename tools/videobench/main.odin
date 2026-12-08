@@ -206,3 +206,6 @@ write_video :: proc(devices: ^u8, address, value: u32) -> bool {
 	}
 	return true
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

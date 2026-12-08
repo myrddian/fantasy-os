@@ -101,3 +101,6 @@ void test_return_stack(void)
     return_stack_call_ret();
     return_stack_vectors();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

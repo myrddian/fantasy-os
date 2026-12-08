@@ -81,3 +81,6 @@ add_entry :: proc(disk: Disk, dir: Directory, entry: Entry) -> string {
 	write_chain(disk, added, nil)
 	return store_entry(disk, Slot(SECTOR_BYTES * added[0]), entry)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

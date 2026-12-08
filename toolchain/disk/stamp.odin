@@ -23,3 +23,6 @@ take_stamp :: proc(disk: Disk) -> (stamp: int, message: string) {
 	endian.put_u32(disk.data[COUNTER_OFFSET:][:4], .Little, value + 1)
 	return int(value + 1), ""
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

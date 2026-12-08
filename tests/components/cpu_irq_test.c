@@ -277,3 +277,6 @@ void test_irq(void)
     irq_pending_at_ei_and_iret();
     irq_snapshot_words();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

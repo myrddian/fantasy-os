@@ -54,3 +54,6 @@ full_hotspot_reservoir_and_report_fit_memory_budget :: proc(t: ^testing.T) {
 	testing.expect(t, write_hotspots(&m, path))
 	testing.expect(t, tracker.peak_memory_allocated - baseline < 1 << 20)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

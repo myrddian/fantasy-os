@@ -158,3 +158,6 @@ void gen_switch_context(Gen *g, Node *n)
     load_dsp_and_return(g, pair, OP_RET);
     gen_label(g, after);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

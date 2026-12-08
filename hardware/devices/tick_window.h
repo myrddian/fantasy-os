@@ -10,3 +10,6 @@ uint32_t device_quiet_edges(const uint8_t *state);
 void device_advance_quiet(uint8_t *state, uint32_t edges);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

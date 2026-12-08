@@ -114,3 +114,6 @@ void reloc_apply(const ElfObject *object, uint32_t block)
     relocate(object, block, ELF_REL_TEXT, ELF_TEXT);
     relocate(object, block, ELF_REL_DATA, ELF_DATA);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -200,3 +200,6 @@ expect_unchanged "already" "$tool" "$v1" upgrade
 [ "$(wc -c < "$v1" | tr -d ' ')" = "$image_bytes" ] || fail "the upgraded image is not 32 MiB"
 
 echo "disk: ok"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

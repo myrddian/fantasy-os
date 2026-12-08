@@ -260,3 +260,6 @@ bool rm_editor_draw(const EditorBuffer *edit, const char *message)
     }
     return rm_guide_draw();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

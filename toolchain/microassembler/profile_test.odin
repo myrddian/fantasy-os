@@ -58,3 +58,6 @@ fault_pc_encoding :: proc(t: ^testing.T) {
 	buffer: [microcode.FORMAT_BUFFER_SIZE]byte
 	testing.expect_value(t, microcode.format(program.control[0], buffer[:]), "PASS_M A0 FAULT_PC -> A10")
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

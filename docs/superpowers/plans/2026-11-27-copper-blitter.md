@@ -113,3 +113,8 @@ and a filled rotating vector object.
   host results and which FPGA timing assumptions still need hardware confirmation.
 - [x] Run `make test`, `make test-desktop`, and `make bench-video` from the root on the integrated
   tree. Record the reviewed candidate and evidence in the delivery ledger.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

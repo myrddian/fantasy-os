@@ -31,3 +31,6 @@ bool lisp_demo_load(LispWorld *world, const char *module)
 {
     return lisp_load_compiled(world, module) && lisp_demo_call(world, "(%demo-init)");
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

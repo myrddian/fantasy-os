@@ -325,3 +325,6 @@ expect_exit 1 "missing-dir" --disk "$dir/formatted.img" --disk-out "$dir/missing
 "$1" --disk-out "$dir/exported.img" --disk "$dir/formatted.img" </dev/null
 # The export is the whole 32 MiB medium.
 cmp "$dir/formatted.img" "$dir/exported.img"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

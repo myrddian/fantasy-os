@@ -91,3 +91,6 @@ op_spill:
 .dispatch 0x10d wr_rs_base
 .dispatch 0x10e wr_fp
 .dispatch 0x10f wr_ie
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

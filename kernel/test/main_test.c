@@ -212,3 +212,6 @@ void KernelMain(void)
     console_print("TESTS %u FAILED %u\n", count, failed);
     kernel_halt(failed == 0 ? ALL_PASSED : SOME_FAILED);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

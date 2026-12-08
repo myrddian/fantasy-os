@@ -86,3 +86,6 @@ print_lisp_rows :: proc(system: ^machine.Machine) {
 		             fmt.tprintf("%.2f", per_unit))
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

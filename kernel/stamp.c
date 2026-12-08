@@ -42,3 +42,6 @@ int32_t stamp_take(uint32_t *stamp)
     *stamp = boot.words[COUNTER_WORD];
     return 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

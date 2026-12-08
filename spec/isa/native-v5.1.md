@@ -106,3 +106,8 @@ save and restore the latch around a context switch or a kernel clock sample.
 The v5.1 edge table is retired with its microprogram. [Native ISA v6](native-v6.md#block-operation-timing)
 gives the block operation timing, and its [block progress](native-v6.md#block-progress-and-faults)
 rule replaces the per-unit progress and fault rules above.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

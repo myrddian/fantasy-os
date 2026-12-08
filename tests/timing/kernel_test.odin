@@ -247,3 +247,6 @@ alarms_wrap_waits_and_replay :: proc(t: ^testing.T, image: []byte) -> (far_edges
 	}
 	return
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

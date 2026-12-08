@@ -152,3 +152,6 @@ bool test_sched_stress(void)
     sched_set_period(TIMER_PERIOD_EDGES);
     return ok;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

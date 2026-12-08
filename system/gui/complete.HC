@@ -172,3 +172,6 @@ static I32 Complete(class GuiState *g, U8 *line, I32 cursor, U8 *out)
     strcpy(out + at, line + cursor);
     return at;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

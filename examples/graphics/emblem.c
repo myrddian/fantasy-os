@@ -111,3 +111,6 @@ void demo_load_emblem(volatile uint32_t *tiles, volatile uint32_t *palette)
 
     load_compass_tiles(tiles);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

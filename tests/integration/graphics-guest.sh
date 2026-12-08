@@ -47,3 +47,6 @@ test "$(pixel "$panel" 416 328)" = 101820
 test "$(pixel "$panel" 432 416)" = e16055
 test "$(pixel "$panel" 591 343)" = e16055
 echo "LIBGFX guest demos match the raw indexed desktop and HolyC32 panel RGB fixtures in monitor and SDL"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

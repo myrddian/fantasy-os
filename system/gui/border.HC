@@ -66,3 +66,6 @@ static U0 BorderQueue(class Pane *p, class Theme *t)
         BorderLine(right - 1, bottom - 1, right - 1, bottom - 1, colour);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

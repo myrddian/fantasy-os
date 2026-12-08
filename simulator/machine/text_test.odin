@@ -206,3 +206,6 @@ cursor_overlay :: proc(t: ^testing.T) {
 	testing.expect(t, pixel_at(pixels, 8, 32 + 3) == black)
 	delete(pixels)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

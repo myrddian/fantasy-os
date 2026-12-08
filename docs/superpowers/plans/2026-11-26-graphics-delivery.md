@@ -94,3 +94,8 @@ Stage each node when its prerequisite rows are **Finished**. States are **Pendin
 separate `frame_size` and `frame_rgb` interfaces. `final_graphics_reviewer` approved `9ab9298`,
 verified the full suite, and confirmed that monitor and SDL exports matched through the
 180 → 179 → 180 sequence without cleaning. The approved fix is integrated.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

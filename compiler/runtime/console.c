@@ -124,3 +124,6 @@ void cons32_goto(int x, int y)
     cursor_y = y;
     sync_cursor();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -28,3 +28,6 @@ cp437_table := [256]rune {
 cp437_rune :: proc(cell: u8) -> rune {
 	return cp437_table[cell]
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

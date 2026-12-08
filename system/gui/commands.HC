@@ -230,3 +230,6 @@ static I32 CommandRun(class GuiState *g, U8 *line)
 {
     return CommandLine(g, line, true);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

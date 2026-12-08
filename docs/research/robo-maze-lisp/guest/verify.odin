@@ -39,3 +39,6 @@ verify_readers :: proc(g: ^Game) {
 	check_pilot(g, override)
 	fmt.println("verified vector and byte reads, fallback, lexical and live binding")
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

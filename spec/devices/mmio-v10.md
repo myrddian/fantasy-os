@@ -95,3 +95,8 @@ Reset clears the three registers and their display copies and fills the map with
 ## Device state
 
 The device state array grows by 81,920 bytes: the map at `CONS32_GLYPH_MAP_OFFSET` (40,209,280) and glyph RAM at `CONS32_GLYPH_RAM_OFFSET` (40,258,432), so `CONS32_DEVICE_BYTES` is 40,291,200. The working and display copies of the three registers are video words 35–40. State validation refuses a stored GLYPH_CONTROL or GLYPH_FONT, working or display, that a bus write would refuse.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

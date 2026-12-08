@@ -2729,3 +2729,8 @@ Borders cost text panes about 5 % on scroll and 4 % on repaint, because each pan
 - `make test-emulator-performance`:
   - Robo-Soccer at 89.31 MHz (3.26 ms p99).
   - The panel at 92.65 MHz (3.14 ms p99).
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

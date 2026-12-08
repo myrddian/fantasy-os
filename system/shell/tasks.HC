@@ -143,3 +143,6 @@ static U0 CmdKill(I32 argc, U8 **argv)
         "killed task %d\n", id;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

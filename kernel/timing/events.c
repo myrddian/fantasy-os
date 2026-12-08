@@ -255,3 +255,6 @@ bool event_lists_sound(void)
 {
     return list_sound(&frames, frame_tail) && list_sound(&blits, blit_tail);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

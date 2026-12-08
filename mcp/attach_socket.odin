@@ -64,3 +64,6 @@ socket_would_wait :: proc() -> bool {
 	error := posix.errno()
 	return error == .EAGAIN || error == .EWOULDBLOCK || error == .EINTR
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

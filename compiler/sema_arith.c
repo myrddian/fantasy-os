@@ -202,3 +202,6 @@ Node *sema_unary(Parser *ps, NodeKind kind, Node *operand, const Token *tok)
     }
     return binop(ps, kind, n->type, n, NULL, tok);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

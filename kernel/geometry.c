@@ -84,3 +84,6 @@ const char *geometry_read(const Sector *boot)
     fat_geometry.data_clusters = fat_geometry.data_end - fat_geometry.data_start;
     return NULL;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -137,3 +137,6 @@ int main(int argc, char **argv)
     }
     return 84;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -26,3 +26,8 @@ modifying state. Legacy framebuffer refusals occur at the existing zero-wait res
 graphics window evaluates its locks on the normal ready edge, after the existing wait.
 
 Superseded by [bus memory v5](memory-v5.md), which makes the RAM size a board setting.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

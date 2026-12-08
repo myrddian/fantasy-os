@@ -53,3 +53,6 @@ void soccer_music_toggle(void);
 void soccer_music_event(SoccerEvent event);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

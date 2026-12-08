@@ -52,3 +52,6 @@ Cons32DeviceStatus gfx_region_set(uint32_t index, const Cons32GfxRegion *r)
     gfx_irq_restore(enabled);
     return CONS32_DEVICE_OK;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

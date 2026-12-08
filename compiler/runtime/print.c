@@ -201,3 +201,6 @@ int Print(const char *fmt, ...)
     va_end(ap);
     return count;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

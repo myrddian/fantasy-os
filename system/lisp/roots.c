@@ -26,3 +26,6 @@ void lisp_root_restore(LispWorld *world, uint32_t mark)
 {
     world->root_count = mark;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -182,3 +182,6 @@ dump 53 EMPTY.TXT "$scratch/empty-want"
 dump 54 ONE.TXT "$scratch/one-want"
 
 echo "tools_vi_edit: all tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -86,3 +86,8 @@ The script emits six 44.1 kHz WAVs in the output directory. Listen to
 `list-busy.wav` for the prepared-list result under load. The original
 short benchmark remains available through the default invocation.
 [Short benchmark](sequencer-timed-synth.md)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

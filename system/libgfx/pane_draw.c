@@ -68,3 +68,6 @@ Cons32DeviceStatus gfx_pane_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1,
     gfx_pane_mark(&drawn);
     return CONS32_DEVICE_OK;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

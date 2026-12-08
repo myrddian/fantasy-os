@@ -92,3 +92,6 @@ void mod_pause_channels(ModSong *song);
 void mod_resume_channels(ModSong *song);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -75,3 +75,6 @@ uint32_t cons32_cpu_bus_request(const void *state, uint32_t *address, uint32_t *
     *waited = cpu->bus.waited;
     return cpu->bus.command;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

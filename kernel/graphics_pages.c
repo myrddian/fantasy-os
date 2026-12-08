@@ -94,3 +94,6 @@ bool restore_pages(GraphicsHold *h)
     return buffer_on(h) && save_copy(window, front, PAGE_WORDS, h) && flip(h) &&
            save_copy(window, draw, PAGE_WORDS, h);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

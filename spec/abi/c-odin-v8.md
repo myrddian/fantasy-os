@@ -14,3 +14,8 @@ uint32_t cons32_sound_peek(const uint8_t *state, uint32_t offset, uint32_t *valu
 `cons32_sound_peek` returns 1 and writes the value that an aligned full-word read at `F005B000 + offset` would return. An invalid offset returns 0 without writing the result. Inspection does not tick the machine, drain audio or advance SRAM_ADDR on a SRAM_DATA read. The guest writes sample RAM through its bus port.
 
 Callers serialize operations on each machine. The IRQ level still reflects PENDING & ENABLE from the previous device tick and now includes sound source 5.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

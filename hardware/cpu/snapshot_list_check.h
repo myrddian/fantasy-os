@@ -11,3 +11,6 @@ bool snapshot_list_timing_valid(const Cpu *cpu);
 bool snapshot_list_timing_devices_valid(const Cpu *cpu, const uint8_t *devices);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

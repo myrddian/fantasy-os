@@ -23,3 +23,8 @@ Device payload v7 is [payload v6](format-v9.md#device-payload-v6) with the block
 - A snapshot restores only into a machine with R bytes of RAM. Otherwise restore fails and changes nothing, and the monitor reports both sizes in bytes.
 - The CPU block follows the v10 rules for a v5.1 or legacy profile.
 - Restore rejects every other container version, v10, v9 and v8 included, because their device payloads hold the 8 MiB medium.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -111,3 +111,6 @@ bare_metal mix "$build/profile-mix.c32n" CBA6B6C8
 bare_metal fib "$build/profile-fib.c32n" 00001A6D
 bare_metal sound "$build/sound-channel.c32n" 00002001
 run_lisp
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

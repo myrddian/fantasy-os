@@ -44,3 +44,6 @@ static inline bool video_list_owner_matches(VideoListOwner first, VideoListOwner
 }
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

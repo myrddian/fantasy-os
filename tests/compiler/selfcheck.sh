@@ -56,3 +56,6 @@ if ! grep -q ' TOS=DEADBEEF$' "$scratch/run.out"; then
     exit 1
 fi
 echo "$tool self-check: $size-byte image halted with TOS=DEADBEEF"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

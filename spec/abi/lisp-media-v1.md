@@ -86,3 +86,8 @@ a retrigger at 80 ms and a stop at 160 ms.
 
 The returned handle can be passed to `snd-cancel-sample-clip`. Closing the session
 cancels active or queued clips. [LIBSND clip contract](libsnd-v1.md#timed-sample-clips)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

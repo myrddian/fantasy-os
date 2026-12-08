@@ -169,3 +169,6 @@ jq -e -s '
 ' "$scratch/none.json" >/dev/null || fail "without a kernel: $(cat "$scratch/none.json")"
 
 echo "debug: all tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

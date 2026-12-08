@@ -124,3 +124,6 @@ void lisp_debug_break(LispWorld *world, LispProcess *process, bool (*read_line)(
     world->error = NULL;
     lisp_queue_top(world);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

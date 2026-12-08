@@ -10,3 +10,6 @@ enum EditorTool rm_tool_key(int key);
 enum EditorTool rm_tool_at(int col, int row);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

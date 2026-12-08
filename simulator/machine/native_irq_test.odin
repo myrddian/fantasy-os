@@ -241,3 +241,6 @@ packed_image_extent_and_illegal_header :: proc(t: ^testing.T) {
 	testing.expect(t, !load_native(&system, image[:8]))
 	delete(image)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

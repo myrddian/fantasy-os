@@ -106,3 +106,6 @@ int loop_stack_check_rewrite(const Image *in, const LoopStackFlow *flow, uint32_
     return i == flow->end && replacements > 0 && n == count - 2 &&
            same_insn(&in->code[flow->end], &rewritten[n]) && new_op(&rewritten[n + 1], OP_DROP);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -52,3 +52,6 @@ static U0 FrameNext(class GuiState *g)
         FrameSwitch(g, g->frames[(g->frame + 1) % g->frame_count].name);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

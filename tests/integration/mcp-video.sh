@@ -24,3 +24,6 @@ set -eu
 {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"video_inspect","arguments":{"unexpected":true}}}
 {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"cpu_inspect"}}
 REQUESTS
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

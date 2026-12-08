@@ -61,3 +61,6 @@ int main(void)
     __builtin_switch_context_v5(ctx_main, ctx_worker);
     return tuple_is(main_pair) && worker_status == 2 ? 0x600D : 0xBAD5;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

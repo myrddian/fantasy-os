@@ -74,3 +74,6 @@ settle :: proc(v: ^Debug_View, started: Stop, frames := 1000) -> Stop {
 	}
 	return .Budget
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

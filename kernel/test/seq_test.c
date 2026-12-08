@@ -143,3 +143,6 @@ bool test_seq_private_abi(void)
     return true;
 }
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

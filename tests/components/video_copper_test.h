@@ -92,3 +92,6 @@ static inline void copper_grey(const uint8_t *pixels, uint32_t width, uint32_t x
 }
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

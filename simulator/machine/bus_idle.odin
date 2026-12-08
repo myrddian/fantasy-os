@@ -183,3 +183,6 @@ print_idle_trace :: proc(label: string, trace: Idle_Trace) {
 	fmt.printfln("  idle runs:  %s", run_text(trace.idle, trace.counts.edges))
 	fmt.printfln("  empty runs: %s", run_text(trace.empty, trace.counts.edges))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

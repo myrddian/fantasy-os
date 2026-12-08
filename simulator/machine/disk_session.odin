@@ -207,3 +207,6 @@ close_disk_session :: proc(system: ^Machine) -> bool {
 	result := checkpoint_disk(system, closing = true)
 	return result == .Saved || result == .Volatile
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

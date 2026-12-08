@@ -240,3 +240,6 @@ columns() {
     fail "a drag stuck across the lend resized pane 0: $(columns "$before") then $(columns "$after")"
 
 echo "gui fullscreen: lending, the hold key, keep, held, resume, the end, End at the prompt, Review Focus 5, a kill before the answer and a drag across a lend passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

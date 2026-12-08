@@ -54,3 +54,6 @@ int32_t dir_list(uint32_t dir, uint8_t *buf, uint32_t max)
     buf[listing.length] = 0;
     return result < 0 ? result : listing.count;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

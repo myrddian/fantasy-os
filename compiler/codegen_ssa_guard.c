@@ -168,3 +168,6 @@ int gen_guard_choose(Gen *g, Image *normal, int enter)
     normal->syms = NULL;
     return 1;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

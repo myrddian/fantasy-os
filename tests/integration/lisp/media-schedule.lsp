@@ -34,3 +34,6 @@
   (gfx-fill 24 176 64 32 40)
   (media-schedule-flip)
   (gfx-palette-get 40))
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

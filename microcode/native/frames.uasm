@@ -86,3 +86,6 @@ op_leal:
 .dispatch 0x32 op_ldl
 .dispatch 0x33 op_stl
 .dispatch 0x34 op_leal
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

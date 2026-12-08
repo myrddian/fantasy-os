@@ -32,3 +32,6 @@ void image_write_c32n(const Image *im, Buffer *b)
         }
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

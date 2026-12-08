@@ -68,3 +68,6 @@ packed_disassembly_reports_illegal_and_truncated_encodings :: proc(t: ^testing.T
 	testing.expect(t, !tail.valid)
 	testing.expect_value(t, tail.size, 0)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -85,3 +85,6 @@ int value_rewrite(const StackFunction *f, const ValuePlan *plan, int32_t temp_ba
     free(source_at);
     return n;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

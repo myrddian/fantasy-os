@@ -42,3 +42,6 @@ int locals(int n)
     p = (struct point){ .x = 1 };
     return p.x + q.y + a[3] + len + r.tag + cp->x + ((int[]){ 4, 5 })[1];
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

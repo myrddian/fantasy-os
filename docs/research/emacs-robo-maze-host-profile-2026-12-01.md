@@ -50,3 +50,8 @@ python3 scripts/host-profile-summary.py emacs-typing.sample.txt > emacs-host-fun
 ```
 
 Repeat with the same initial guest state and input. Record guest edges to the visible result alongside wall time or paced frames/s. For host hotspots, compare equivalent modes and report whether a percentage is inclusive or exclusive. For guest hotspots, record the executable and its runtime load address. This preserves the distinction between speeding up simulation and reducing the amount of work the guest performs.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -174,3 +174,6 @@ run_failure_tests() {
     expect_failure "-o without a name" "usage" "$scratch/pair.o" -o
     expect_failure "unknown option" "usage" -x -o "$out" "$scratch/pair.o"
 }
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

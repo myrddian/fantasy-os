@@ -128,3 +128,6 @@ result 2 | jq -e '
 result 3 | jq -e '.layer == "raster" and (.rows | length) == 16 and all(.rows[]; length == 16)' >/dev/null ||
     fail "frame_read raster over the glyph plane: $(result 3)"
 echo "consoles mcp: console_list, console_cells, console_send and frame_read passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

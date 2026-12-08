@@ -155,3 +155,6 @@ void test_sound_voices(uint8_t *state)
     voice_validation(state);
     voice_mix_saturates(state);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

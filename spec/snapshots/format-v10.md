@@ -37,3 +37,8 @@ their prior rules. A CONS-32 machine snapshot contains the CPU, RAM, ROM and dev
 band stores Lisp state under its own format.
 
 Superseded by [format v11](format-v11.md), which carries the 32 MiB block medium.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

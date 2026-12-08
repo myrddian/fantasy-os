@@ -87,3 +87,6 @@ rect_key_in_skip:
 .dispatch 0x1a9 rect_key_out
 .dispatch 0x1b1 rect_key_in
 .dispatch 0x1b9 rect_key_in
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

@@ -787,3 +787,8 @@ after `SeqStopStatus`, so none of those shims moves either: `DiskFree`, `ConResi
 `GraphicsLend`, `GraphicsResume`,
 `SceneLease`, `SceneReturn` and `SceneLessee`, in that order. Their prototypes are in
 `<kernel.h>`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

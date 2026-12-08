@@ -156,3 +156,6 @@ static U0 HistoryRecall(class GuiState *g, I32 step)
     g->cmdline_message[0] = 0;
     g->dirty |= GUI_DIRTY_CMDLINE;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

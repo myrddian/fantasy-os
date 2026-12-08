@@ -69,3 +69,6 @@ void gfx_span_logic(uint32_t address, uint32_t width, uint32_t color)
         --width;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

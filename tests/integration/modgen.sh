@@ -11,3 +11,6 @@ cmp "$2" "$scratch/again.mod"
 [ "$(dd if="$2" bs=1 skip=1080 count=4 2>/dev/null)" = M.K. ]
 [ "$(od -An -tu1 -j 950 -N 1 "$2" | tr -d ' ')" = 2 ]
 echo "modgen: deterministic two-pattern MOD"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

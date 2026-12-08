@@ -33,3 +33,8 @@ Control and dispatch entry writes take place between edges in Fetch, Halted or F
 ## Guest memory
 
 The [Phase 2 memory map and bus contract](../bus/memory-v1.md) defines the Bus Wait phase, acknowledgement, faults and reset behavior. The nominal 16 MHz target is separate from host wall time.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -70,3 +70,8 @@ make build/cons32cc build/cons32-ld build/cons32-disk build/cons32-mcp \
 python3 tests/benchmarks/sequencer-upload.py > upload-results.tsv
 cmp upload-results.tsv docs/research/sequencer-tile-upload.tsv
 ```
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -90,3 +90,6 @@ int32_t disk_read_file(uint32_t lba, uint8_t *out)
     return copied ? 0 : disk_read_words(lba, (uint32_t *)out);
 }
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

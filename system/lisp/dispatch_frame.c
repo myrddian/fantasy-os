@@ -62,3 +62,6 @@ void lisp_dispatch_frame(LispWorld *world, LispProcess *process, LispFrame *fram
         break;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

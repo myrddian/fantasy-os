@@ -264,3 +264,6 @@ int value_plan(const StackFunction *f, ValuePlan *p, int limit)
     }
     return p->temps;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

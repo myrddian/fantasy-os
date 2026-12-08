@@ -157,3 +157,6 @@ void irq_edge_races(void)
     RESULT[14] = 3;
     kernel_unlock();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

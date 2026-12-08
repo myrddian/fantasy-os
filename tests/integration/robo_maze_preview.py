@@ -36,3 +36,6 @@ def check_motion(machine, action, start):
 def button_style(machine, x, y):
     cell = machine.tool("glyph_read", x=x, y=y, w=1, h=1)["cells"][0][0]
     return (cell >> 12) & 0xffff
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

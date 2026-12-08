@@ -157,3 +157,6 @@ void mod_resume_channels(ModSong *song)
         }
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

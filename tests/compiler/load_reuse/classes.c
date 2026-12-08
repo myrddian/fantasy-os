@@ -137,3 +137,6 @@ void device_writes(void)
     REG_A = 1;
     REG_B = REG_A;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

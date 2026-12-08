@@ -38,3 +38,6 @@ void skate(Runner *runner, int dx, int dy, int speed);
 void skate_to(Runner *runner, int x, int y, int speed);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

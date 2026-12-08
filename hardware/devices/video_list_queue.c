@@ -177,3 +177,6 @@ bool video_list_queue_valid(const uint8_t *state)
     return orphan ? owner.channel == 0 && owner.generation == 0 && running && (status & 4u)
                   : owner.channel >= 1 && owner.channel <= 4 && owner.generation != 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

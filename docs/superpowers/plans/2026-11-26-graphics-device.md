@@ -562,3 +562,8 @@ The frame loop waits for STATUS idle, writes the scroll, the matrix and the box,
 | Snapshot replay | Task 10 `snapshot_busy_replay`; Task 13 monitor replay `cmp` |
 | Shared SDL and headless path | Task 13 `test-desktop` `cmp` |
 | Independent timing measurement | RENDER_EDGES, FRAME and PUBLISHED (Tasks 3 and 8); `cons32-videobench` (Tasks 12 and 14) |
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

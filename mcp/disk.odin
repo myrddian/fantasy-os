@@ -32,3 +32,6 @@ call_disk_tool :: proc(system: ^machine.Machine, call: Reply, name: string, args
 	return tool_result(call, struct { checkpoint: machine.Disk_Checkpoint }{checkpoint},
 		checkpoint == .Busy || checkpoint == .Failed)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

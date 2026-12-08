@@ -50,3 +50,5 @@ lacks_line() {
         fail "line '$2' should not be in: $(result "$1")"
 }
 
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

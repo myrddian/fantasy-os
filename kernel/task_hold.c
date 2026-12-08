@@ -43,3 +43,6 @@ bool task_blocked(const Task *task)
 
     return state == TASK_BLOCKED || (state == TASK_HELD && task->held_state == TASK_BLOCKED);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

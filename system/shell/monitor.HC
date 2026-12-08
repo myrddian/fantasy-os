@@ -97,3 +97,6 @@ static U0 CmdSym(I32 argc, U8 **argv)
         "%s+%u\n", name, offset;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -104,3 +104,6 @@ I32 main()
     check(Tight(6), 0);
     return check_result();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

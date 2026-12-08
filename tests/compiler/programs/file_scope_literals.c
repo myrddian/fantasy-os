@@ -19,3 +19,6 @@ int main(void)
     r = r * 10 + **pp;
     return r * 1000 + names[0][1];
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

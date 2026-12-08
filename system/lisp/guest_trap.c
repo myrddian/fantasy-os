@@ -123,3 +123,6 @@ void lisp_guest_divide(LispWorld *world, LispProcess *process, LispFrame *frame,
         lisp_return_frame(world, process, lisp_fixnum(result));
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

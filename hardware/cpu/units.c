@@ -170,3 +170,6 @@ void unit_abandon(Cpu *cpu)
 {
     stack_reset_write_back(cpu);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

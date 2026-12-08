@@ -53,3 +53,8 @@ Every byte pattern is valid in the framebuffers, VRAM, sprite table, palettes an
 **A scene in progress** is either guest writes not yet submitted, which are ordinary VRAM and register state, or a render that is busy or ready. In the second case the back buffer already holds the result, and the state, remaining count and recorded sizes determine the publish edge. A restored machine therefore publishes the same scene on the same edge as an uninterrupted run. The model renders at submit, so there is never a partial buffer to restore.
 
 Superseded by [format v8](format-v8.md), which adds the peripherals v5 video state.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -80,3 +80,6 @@ LispValue lisp_define(LispWorld *world, LispValue forms, LispValue environment, 
     lisp_publish_function(world, name, closure, macro);
     return name;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -211,3 +211,6 @@ int main(void)
     cons32_puts("Lisp seed tags, roots and failed allocations passed.\n");
     return 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

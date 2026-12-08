@@ -248,3 +248,6 @@ int32_t DeviceFaultStrict(uint32_t strict)
     return (int32_t)previous;
 }
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

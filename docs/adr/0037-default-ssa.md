@@ -20,3 +20,8 @@ console clocks spilled 187 and 185 respectively. Forcing a pending timer during 
 debug-frame REPL free took 7,516 clocks with SSA and 7,517 with the frame-based backend.
 Separate loader intervals exceed the 8,295-clock budget on both backends.
 [Matched workload and timing results](../research/ssa-optimisation-tactics.md#verified-allocator-follow-up)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

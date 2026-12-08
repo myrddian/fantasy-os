@@ -199,3 +199,6 @@ line_is "$forgotten" ' not found: L'
     fail "COMMANDS.TXT after forget L: $(cat "$scratch/forgot.txt")"
 
 echo "gui cmdline: a program and done 0, save and a saved command, not found, history across a reboot, completion, key releases and F12, and a hand-edited COMMANDS.TXT passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

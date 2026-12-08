@@ -193,3 +193,8 @@ Machine reset is volatile, like the framebuffer:
 The block medium and sample RAM are still preserved.
 
 Superseded by [peripherals v5](mmio-v5.md), which adds the Copper lists, buffered rasters and the Blitter.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -21,3 +21,6 @@ compile() {
 compile default --no-stack-locals --no-ssa
 compile cached --cache-loop-locals
 "$runner" "$scratch/default.c32n" "$scratch/cached.c32n"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

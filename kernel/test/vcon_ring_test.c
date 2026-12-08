@@ -132,3 +132,6 @@ bool test_vcon_idle_repaint(void)
     TaskSleep(20);
     return vcon_test_screen_now(vcon_get(VCON_SYSTEM));
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -9,3 +9,6 @@ wait:
     LOAD            ; 00000010
     JZ wait         ; 00000012
     RET             ; 00000014
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

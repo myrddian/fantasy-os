@@ -134,3 +134,6 @@ int32_t TaskKill(int32_t id)
     kernel_unlock();
     return 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

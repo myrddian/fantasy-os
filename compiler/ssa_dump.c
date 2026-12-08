@@ -223,3 +223,6 @@ void ssa_dump(const SsaFunc *f, const char *name, Buffer *out)
         buf_putc(out, '\n');
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

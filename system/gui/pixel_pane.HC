@@ -229,3 +229,6 @@ static I32 CommandPixels(class GuiState *g, U8 *args)
     g->opening.kind = PANE_TEXT;
     return pane;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

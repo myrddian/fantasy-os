@@ -112,3 +112,6 @@ const char *function_name(void)
 {
     return __func__;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

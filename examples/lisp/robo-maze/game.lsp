@@ -147,3 +147,6 @@
 
 (defvar *rm-start-seed* 81)
 (new-run *rm-start-seed*)
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

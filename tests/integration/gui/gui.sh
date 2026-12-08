@@ -83,3 +83,6 @@ free = sum(1 for n in range(data_start, last + 1) if struct.unpack_from("<H", da
 print(free * 512 // 1024)
 ' "$1"
 }
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

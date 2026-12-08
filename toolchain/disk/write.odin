@@ -168,3 +168,6 @@ store_appended :: proc(disk: Disk, old, added: [dynamic]int, size: int, data: []
 		done += count
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

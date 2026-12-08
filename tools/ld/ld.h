@@ -102,3 +102,6 @@ void symtab_build(Link *l);
 void reloc_build(Link *l);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

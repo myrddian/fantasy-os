@@ -159,3 +159,6 @@ bool test_elf_parse_checks(void)
     CHECK(elf_parse((uint8_t *)object, 51, &parsed, scratch, sizeof scratch) == KERR_NOT_PROGRAM);
     return elf_parse((uint8_t *)object, (uint32_t)size - 4u, &parsed, scratch, sizeof scratch) == KERR_CORRUPT;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

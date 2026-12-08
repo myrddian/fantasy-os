@@ -131,3 +131,6 @@ pool_pages :: proc(info: Kernel_Info) -> u32 {
 	return (info.pool_end - info.pool_start) / PAGE_BYTES
 }
 
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

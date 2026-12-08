@@ -45,3 +45,8 @@ same exported entry points from C, HolyC32 and Lisp. Verify that rejected length
 handles and device refusals leave the guest task responsive. The integrated Lisp fixture must
 present graphics, play music with an effect and leave the REPL usable while both devices run.
 [Implementation plan](../superpowers/plans/2026-11-28-lisp-graphics-sound.md)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

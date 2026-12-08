@@ -40,3 +40,6 @@ void demo_sprite_matrix(uint32_t frame, int32_t matrix[4])
     matrix[2] = -sin_angle;
     matrix[3] = cos_angle;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -90,3 +90,6 @@ verify_definitions :: proc(m: ^machine.Machine) {
 	measure(m, "rebound-head", "(head '(1 2))", "83")
 	measure(m, "saved", "(funcall *saved-head* '(91 . 3))", "91")
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -180,3 +180,6 @@ LispValue lisp_byte_rect(LispWorld *world, const char *name, LispValue args)
     }
     return fill ? fill_op(world, a) : copy_op(world, a, count);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

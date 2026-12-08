@@ -24,3 +24,6 @@ TokenList *preprocess(const char *path, Dialect d, const char **include_dirs,
 void preproc_print(const TokenList *list, Buffer *out);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

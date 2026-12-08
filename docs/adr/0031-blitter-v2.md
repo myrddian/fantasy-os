@@ -221,3 +221,8 @@ Both join the owner's measurement list for idle bus edges and DMA.
 - Span fill for polygons, a list of `y, x0, x1` spans. It is deferred (*ruling* B-R17), and the plan's optional Task 7 was skipped: `gfx_buffered_bands` already fills spans with the Blitter, and the queue can batch them.
 - The bus arbiter, which would let devices read main RAM.
 - Copper commands that start blits, if the vertical-blank queue start proves too coarse.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

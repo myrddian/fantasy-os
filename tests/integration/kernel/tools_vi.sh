@@ -242,3 +242,6 @@ for offset in $huge_windows; do
 done
 
 echo "tools_vi: all tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

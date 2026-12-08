@@ -286,3 +286,6 @@ void literal_quote(Buffer *out, const char *bytes, int len)
     }
     buf_putc(out, '"');
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

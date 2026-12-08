@@ -38,3 +38,6 @@ expect_lines 1 '/> run /BIN/TST/PANE' '/>' \
     'PANE checks passed' \
     'exit 0'
 echo "libgfx pane: the pane backend on a pixel console passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

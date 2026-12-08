@@ -57,3 +57,6 @@ for size in 16 32; do
 done
 jq -e -s '.[1].result.isError == true' "$scratch/ram-16.json" > /dev/null
 jq -e -s '.[1].result.isError != true and .[1].result.structuredContent.values == [0]' "$scratch/ram-32.json" > /dev/null
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

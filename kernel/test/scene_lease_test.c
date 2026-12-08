@@ -201,3 +201,6 @@ bool test_scene_lease_owner_moves(void)
     lend_fx_no_worker();
     return text_kept && lend_back && lend_relet && borrower_back && end_lease == 0 && end_back;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

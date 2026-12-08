@@ -217,3 +217,6 @@ sequencer_snapshot_cooldown_round_trips_only_reachable_wrap_distances :: proc(t:
 	testing.expect_value(t, fork.rom[0], 0x7e)
 	expect_ram(t, &fork, DISK_DEST, {0xabcdef98})
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

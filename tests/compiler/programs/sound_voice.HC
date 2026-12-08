@@ -13,3 +13,6 @@ I32 main()
     }
     return *CONS32_VOICE_ENV(0);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

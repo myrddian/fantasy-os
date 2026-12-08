@@ -111,3 +111,6 @@ int main(int argc, char **argv)
     Print(have_seq() ? "snd-seq timed backend\n" : "snd-seq older backend\n");
     return 83;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

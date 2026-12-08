@@ -236,3 +236,6 @@
     (setq *mz-winner* (aref best 0))
     (format t "MZ FINAL ~S~%" *mz-winner*)
     *mz-winner*))
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

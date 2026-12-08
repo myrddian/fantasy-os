@@ -136,3 +136,6 @@ void elf_write_file(Buffer sec[SEC_COUNT], uint32_t bss_size, uint32_t first_glo
     }
     buf_free(&body);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

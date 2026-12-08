@@ -198,3 +198,6 @@ void test_cpu_list_sample(void)
     same_edge_payload_is_late();
     batched_machine_observes_clock_target();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

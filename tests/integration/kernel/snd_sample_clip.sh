@@ -39,3 +39,6 @@ for run in 1 2; do
         any(.[]; . == "snd-sample-clip lifecycle passed")'
 done
 echo 'snd-sample-clip: validation, pinning, retrigger, stealing, refusal and suffix recovery passed'
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

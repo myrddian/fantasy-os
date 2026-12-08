@@ -109,3 +109,6 @@ void ssa_gvn_table_pop(SsaGvnTable *t, int mark)
         t->value[t->undo[--t->nundo]] = -1;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -90,3 +90,6 @@ bool lisp_parameters_valid(LispWorld *world, LispValue params)
     }
     return mode != REST;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

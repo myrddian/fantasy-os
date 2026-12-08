@@ -41,3 +41,6 @@ Cons32DeviceStatus gfx_display_capture(Cons32GfxDisplayBank *bank)
     }
     return CONS32_DEVICE_OK;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

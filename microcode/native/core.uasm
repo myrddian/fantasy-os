@@ -118,3 +118,6 @@ op_unfix:
 .dispatch 0x16 op_fix
 .dispatch 0x17 op_unfix
 .dispatch 0x43 op_nop
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

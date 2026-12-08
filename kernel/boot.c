@@ -113,3 +113,6 @@ int abs(int x)
 {
     return x < 0 ? -x : x;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

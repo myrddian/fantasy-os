@@ -220,3 +220,6 @@ static U0 ChromeDraw(class Theme *t, class GuiState *g)
     }
     g->dirty = 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

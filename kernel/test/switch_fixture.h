@@ -28,3 +28,6 @@ void switch_fx_take_display(void);
 bool switch_fx_theme_holds(uint32_t four);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

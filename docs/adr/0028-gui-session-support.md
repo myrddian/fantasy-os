@@ -333,3 +333,8 @@ The `gfx_present` that follows waits for the flip at the next vertical blank, wh
 - the region table.
 
 Each is set against the roughly 696 KiB of the reference board. Every later hardware ADR updates it.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

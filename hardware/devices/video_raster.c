@@ -49,3 +49,6 @@ void video_raster_vblank(uint8_t *state)
     }
     video_extension_write(state, VIDEO_BUFFER_PENDING, pending);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

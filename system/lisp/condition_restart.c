@@ -166,3 +166,6 @@ bool lisp_condition_retry_available(LispWorld *world, const LispProcess *process
 {
     return lisp_can_retry_signal(world, process->frame);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

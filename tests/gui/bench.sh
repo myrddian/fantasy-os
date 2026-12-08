@@ -99,3 +99,6 @@ echo "bench-gui: one 80 x 30 pane scrolling a line a frame: $scroll"
 echo "bench-gui: full repaint of 128 x 48 cells of text: $repaint"
 echo "bench-gui: key to the focused console: $key"
 echo "bench-gui: 320 x 240 pixel pane fully presented: $pixels"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -223,3 +223,6 @@ result "$after" | jq -e '[.tasks[] | select(.name | test("SPIN"))] == []' >/dev/
     fail "SPIN outlived the close of its ended pane: $(result "$after" | jq -c .tasks)"
 
 echo "gui layout: the first frame, focus, typing beside FLOOD, a divider drag, close, frames, split refused and orphans passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

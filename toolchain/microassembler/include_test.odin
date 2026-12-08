@@ -83,3 +83,6 @@ include_cycles :: proc(t: ^testing.T) {
 	testing.expect_value(t, program.control[1], program.control[0])
 	testing.expect_value(t, program.control[2], microcode.HALT_WORD)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

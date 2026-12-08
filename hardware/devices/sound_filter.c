@@ -44,3 +44,6 @@ uint32_t sound_filter_valid(const uint8_t *state)
     return low >= -FILTER_LIMIT && low <= FILTER_LIMIT && band >= -FILTER_LIMIT &&
            band <= FILTER_LIMIT;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

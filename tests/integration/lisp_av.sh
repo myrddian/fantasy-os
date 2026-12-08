@@ -138,3 +138,6 @@ if [ -n "$capture" ]; then
 else
     test_live
 fi
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

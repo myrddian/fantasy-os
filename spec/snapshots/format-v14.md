@@ -67,3 +67,8 @@ a device reply the hardware no longer makes. Every other v13 state resumes as it
 ## Notes
 
 Checked once against a real v13 file. A worktree at 0449d36, the last commit before the glyph plane, built `cons32-monitor`, `demo-copper-blitter.c32n` and `system.img`. The monitor ran the demo for 300 vertical blanks and saved a file with `--save`: a v13 header, 57,161,996 bytes, with graphics running and IRQ ENABLE nonzero. The v14 monitor then ran `cons32-monitor --restore v13.c32s --vblanks 3 --save v14.c32s --frame f.ppm`. It restored the file, ran on from blank 300 to 303 with the demo still publishing scenes, and wrote a v14 file of 57,243,916 bytes. That file holds video words 35–40 all zero, a zero glyph map, the boot font in the first 4,096 bytes of glyph RAM, zero in the rest, and PENDING and ENABLE intact. This is a one-off check, not a test.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

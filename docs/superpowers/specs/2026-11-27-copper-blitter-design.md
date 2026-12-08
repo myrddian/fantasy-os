@@ -154,3 +154,8 @@ estimate alone cannot establish deadline closure. [FPGA verification](../../fpga
   and `make test-desktop`.
 
 [Implementation plan](../plans/2026-11-27-copper-blitter.md) · [Delivery graph](../plans/2026-11-27-copper-blitter-delivery.md)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

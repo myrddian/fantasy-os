@@ -10,3 +10,6 @@ int main(void)
     counter = add(counter, bump());
     return counter * 100 + bump();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -224,3 +224,6 @@ int pp_eval_if(Pp *pp, const Token *directive, Token *line)
     }
     return !e.failed && v.v != 0u;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

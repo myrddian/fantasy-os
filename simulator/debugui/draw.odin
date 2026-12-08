@@ -99,3 +99,6 @@ record_fill :: proc(data: rawptr, x, y, w, h: int, black: bool) {
 record_clip :: proc(data: rawptr, x, y, w, h: int) {
 	append(&(^Recorder)(data).ops, Op{kind = .Clip, x = x, y = y, w = w, h = h})
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

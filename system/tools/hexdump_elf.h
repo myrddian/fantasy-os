@@ -13,3 +13,6 @@ uint32_t hexdump_relocation_addend(const uint8_t *field);
 int32_t hexdump_read_elf(const char *path, ElfObject *object, uint32_t *version);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

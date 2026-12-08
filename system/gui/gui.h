@@ -272,3 +272,6 @@ static I32 CommandOpen(class GuiState *g, U8 *path, U8 *args);
 static U8 *CommandBuiltin(I32 i);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

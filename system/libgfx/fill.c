@@ -101,3 +101,6 @@ Cons32DeviceStatus gfx_fill(int32_t x, int32_t y, uint32_t width, uint32_t heigh
     }
     return fill_scalar(&clipped, color);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

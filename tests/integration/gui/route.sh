@@ -108,3 +108,6 @@ result "$who_done" | jq -e '.lines[0] | test("  TASK -  ")' >/dev/null ||
     fail "the who line should show no task once LS has ended: $(result "$who_done" | jq -c .lines)"
 
 echo "gui route: Backspace, a click in a pane, a frame-bar button, the command line, the mouse line and the who line passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

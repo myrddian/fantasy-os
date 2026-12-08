@@ -173,3 +173,6 @@ is "$again" 00ff00
 is "$drained" 00ff00
 
 echo "gui pixels: a pixel pane, pointer events, /SYS/PIXELS.TXT and a scene pane passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

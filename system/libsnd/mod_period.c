@@ -74,3 +74,6 @@ int32_t mod_clamp_period(int32_t period)
     }
     return period > 856 ? 856 : period;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

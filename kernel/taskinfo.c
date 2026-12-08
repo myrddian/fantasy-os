@@ -57,3 +57,6 @@ int32_t TaskMem(int32_t id, KTaskMem *out)
     memcpy(out, &mem, sizeof mem);
     return 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

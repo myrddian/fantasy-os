@@ -338,3 +338,6 @@ void ssa_interfere(SsaFunc *f, const SsaAlloc *a, SsaGraph *g)
         walk(f, a, g, f->rpo[i], live, scratch, written);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

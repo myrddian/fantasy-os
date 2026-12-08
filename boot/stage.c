@@ -144,3 +144,6 @@ int main(void)
     Print("boot: transferring control to kernel\n");
     return ((int (*)(void))start)();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

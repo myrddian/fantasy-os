@@ -45,3 +45,6 @@ op_le:
 .dispatch 0x28 op_lt
 .dispatch 0x29 op_gt
 .dispatch 0x2a op_le
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

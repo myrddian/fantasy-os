@@ -117,3 +117,8 @@ or playback startup. Clients use status and finite wait or cancel on an
 unproductive normal workload. Stream producer data is visible to the sequencer
 only after SeqPublish accepts a tail. Raw native accesses remain cooperative.
 No user-facing DMA claim substitutes for an MMU.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

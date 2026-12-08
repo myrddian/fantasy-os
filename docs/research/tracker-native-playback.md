@@ -66,3 +66,8 @@ the playable `score.mod` and `expected-services.tsv`. The WAVs contain stereo
 signed 16-bit PCM at 44.1 kHz, suitable as exact inputs for a prepared PCM
 replay comparison. The input MOD and capture hashes accompany the native
 summary. [Native reference data](tracker-native-playback.tsv)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

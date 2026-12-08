@@ -28,3 +28,6 @@ void test_disk_last_sector(uint8_t *state);
 void test_disk_sectors(uint8_t *state);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

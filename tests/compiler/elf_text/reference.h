@@ -10,3 +10,6 @@ int ref_start(const ElfText *text, uint32_t offset);
 int ref_operand(const ElfText *text, uint32_t offset, Op *op);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

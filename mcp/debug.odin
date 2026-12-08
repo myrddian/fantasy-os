@@ -223,3 +223,6 @@ stack_read :: proc(system: ^machine.Machine, call: Reply, arguments: json.Object
 	chain := machine.call_chain(system, int(limit)) if kind == "calls" else machine.frame_chain(system, int(limit))
 	return tool_result(call, struct { frames: []machine.Call_Frame }{chain})
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

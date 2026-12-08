@@ -244,3 +244,6 @@ LispValue maze_play(LispWorld *world, const char *name, LispValue args)
     snd_voice_stop(playback.low);
     return ok ? LISP_TRUE : lisp_error(world, "device-error: Star Seeker presentation failed");
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -254,3 +254,6 @@ name_depth :: proc(parse: ^Parse, text: string) -> string {
 	parse.micro.a = u8(depth)
 	return ""
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

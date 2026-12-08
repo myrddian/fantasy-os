@@ -227,3 +227,6 @@ decode_name :: proc(words: []u32) -> string {
 	}
 	return strings.to_string(builder)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

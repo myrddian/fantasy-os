@@ -128,3 +128,6 @@ uint32_t bench_ready(const Bench *bench, uint32_t command, BusEvent *out, uint32
     }
     return count;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

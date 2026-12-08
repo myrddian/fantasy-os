@@ -191,3 +191,6 @@ void test_cpu_list_queue(void)
     queue_chain_cap();
     queue_error_cancels_latched_copy();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

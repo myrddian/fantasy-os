@@ -113,3 +113,6 @@ uint32_t list_pcm_mix(ListEngine *engine, uint8_t *devices, uint32_t prior_owner
     }
     return sound_pcm_due(devices) ? mix_stream(engine, devices, owner - 1) : 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

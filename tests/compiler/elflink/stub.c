@@ -99,3 +99,6 @@ uint32_t stub_build(uint8_t *out, const StubLayout *layout, uint32_t defined[STU
     op(&e, OP_RET);
     return e.pos;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

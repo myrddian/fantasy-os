@@ -80,3 +80,8 @@ baseline. The [integrated follow-up](../research/ssa-optimisation-tactics.md#int
 the final compiler comparison, physical stack transfers, timer calibration and the owner’s ADD decision.
 Type-based alias analysis, a profitability test for LICM, broader multi-use temporary
 placement and profile-guided weights through `ssa_block_weight` remain future work.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

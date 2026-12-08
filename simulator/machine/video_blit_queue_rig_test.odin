@@ -128,3 +128,6 @@ queue_rig :: proc(t: ^testing.T) -> []byte {
 	signal_write(t, &devices[0], SIGNAL_ACK, SIGNAL_BLIT)
 	return devices
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

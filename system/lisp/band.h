@@ -84,3 +84,6 @@ bool lisp_band_save(LispWorld *, const char *entry);
 enum BandState lisp_band_resume(LispWorld *, uint32_t pages, LispValue *entry);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -70,3 +70,6 @@ bool test_blit_queue_task_end(void)
     return ok && CONS32_BLIT_SCRATCH[0] == 0x11 && CONS32_BLIT_SCRATCH[63] == 0x11 &&
            CONS32_QUEUE_COUNT(*CONS32_BLIT_QUEUE_STATUS) == 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

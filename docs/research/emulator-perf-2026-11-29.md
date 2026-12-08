@@ -97,3 +97,8 @@ Snapshots, breakpoints, the sampled profile and the bus-idle counters need exits
 ### Recommendation
 
 None of these as the next step. The emulator now runs the duel at about 49 MHz against a 16 MHz real-time target, three times headroom, and the debugger and sampled profile keep it there. The next follow-up, if speed is wanted, should be profile-guided optimisation of the CPU unit (5–15 %, build-only, behaviour unchanged). After that, threaded per-address handlers in C (3–5 %) are the only microcode-compilation variant whose gain is worth its risk. Superblocks are capped near 10 % by the bus-idle statistics. A native-opcode JIT is a large second implementation for perhaps 1.5×; reconsider it only if the real-time target rises well past the current headroom.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

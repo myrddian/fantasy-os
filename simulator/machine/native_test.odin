@@ -233,3 +233,6 @@ native_heap_and_tag_traps :: proc(t: ^testing.T) {
 	op(&high_bits, .HALT)
 	expect_trap(t, &high_bits, 8)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

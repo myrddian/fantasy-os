@@ -88,3 +88,6 @@ static U0 DocDraw(class Theme *t, class GuiState *g)
     RowText(1, text, t->bar_text, t->bar, t->upper);
     RowPut(GUI_DOC_ROW);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

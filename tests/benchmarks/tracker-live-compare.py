@@ -72,3 +72,6 @@ def main(cpu, live):
 
 if __name__ == '__main__':
     main(Path(sys.argv[1]), Path(sys.argv[2]))
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

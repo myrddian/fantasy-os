@@ -68,3 +68,6 @@ uint32_t cons32_audio_read(uint8_t *state, int16_t *frames, uint32_t capacity)
     sound_write(state, SOUND_RING_COUNT, count - length);
     return length;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -241,3 +241,6 @@ int elf_text_scan(const ElfText *text, uint8_t *targets)
     }
     return 1;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

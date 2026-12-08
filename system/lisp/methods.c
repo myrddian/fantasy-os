@@ -91,3 +91,6 @@ LispValue lisp_method_publish(LispWorld *world, const char *ignored, LispValue a
     }
     return name;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

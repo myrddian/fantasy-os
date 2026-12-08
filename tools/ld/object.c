@@ -283,3 +283,6 @@ void object_free(Object *o)
     free(o->syms);
     free(o->import);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

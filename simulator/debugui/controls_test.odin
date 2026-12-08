@@ -161,3 +161,6 @@ every_stop_is_reported :: proc(t: ^testing.T) {
 	bench_frame(&b)
 	testing.expect_value(t, b.ui.cmd_line, "breakpoint at 00000006")
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

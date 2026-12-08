@@ -80,3 +80,6 @@ main :: proc() {
 	        "(progn (setq *effects* (* 10 *effects*)) (defun < (a b) 'yes) 1)) 11 22))", "NEW-TEST")
 	measure(&m, "live", "(list (new-test) *effects* (choose-lt 5 1) (replace-eq) (choose-eq 1 2))", "(11 10 11 11 11)")
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

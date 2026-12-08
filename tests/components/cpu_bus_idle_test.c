@@ -130,3 +130,6 @@ void test_bus_idle(void)
     reset_zeroes_counts();
     observing_changes_nothing();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

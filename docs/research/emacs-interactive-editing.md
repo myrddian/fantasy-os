@@ -46,3 +46,8 @@ Run `make bench-emacs` from the repository root. It copies the packaged disk, wr
 The before/after profile used the original fixture and probes, verified the packaged executable and module against their build artifacts, and sampled one random clock per 4,000-clock window with seed 1. Interrupt waits were counted separately. Running PCs were resolved against the live kernel, EMACS and shell load bases and ELF symbols. The collector subtotal includes `lisp_gc_*`, the gray queue helpers, `shade_region`, `mark_step`, `sweep_step`, `root_pages`, `shade_frame` and `shade_process`. Exact entry counts came from replaying the same first key from the ready snapshot with guest breakpoints and the original clock budget. The separate entry-to-return replay measured inclusive clocks, including callees and interrupt handling.
 
 Run `make test-emacs test-emacs-editing` to exercise undo, scrolling and live command redefinition against the packaged editor.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

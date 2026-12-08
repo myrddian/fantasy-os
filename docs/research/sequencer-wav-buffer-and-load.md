@@ -112,3 +112,8 @@ CPU jobs. The original fixture and this extension instrument slightly
 different guest code, so compare the same-build controls here for small
 clock differences. [Completed summaries](sequencer-wav-buffer-and-load.tsv) ·
 [Per-refill timings](sequencer-wav-buffer-and-load-refills.tsv) · [Underrun diagnostics](sequencer-wav-buffer-and-load-failures.tsv)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

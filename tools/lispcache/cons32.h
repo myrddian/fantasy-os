@@ -11,3 +11,6 @@ void cons32_puts(const char *text);
 void Print(const char *format, ...);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

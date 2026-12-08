@@ -185,3 +185,6 @@ int ps_is_typename(Parser *ps, const Token *t)
     sym = scope_find(ps, t->text);
     return sym != NULL && sym->kind == SYM_TYPEDEF;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

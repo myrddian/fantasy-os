@@ -183,3 +183,6 @@ void test_video_rotate(void)
     sprite_affine_extreme_matrix(state);
     free(state);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

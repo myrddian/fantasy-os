@@ -136,3 +136,8 @@ After step 2 of [peripherals v4 composition](../../spec/devices/mmio-v4.md#prese
 
 - A full bus arbiter with request and grant lines, so devices such as the Blitter and the disk could reach RAM. Deferred to its own ADR, to be written once GUI measurements show a need.
 - A 2-bit-per-pixel glyph format, in the reserved cell bits.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

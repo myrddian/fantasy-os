@@ -126,3 +126,6 @@ void rm_bass_tick(enum RmScore score)
         patch(score, &hit, true);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -158,3 +158,6 @@ void graphics_task_end(Task *task)
     graphics_release(&saved);
     owner = NULL;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -235,3 +235,6 @@ static I32 CommandForget(class GuiState *g, U8 *args)
     CmdlineMessage(g, "forgot ", args);
     return COMMAND_NO_PANE;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

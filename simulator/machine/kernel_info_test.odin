@@ -144,3 +144,6 @@ kernel_info_v2_rejects_a_bad_layout :: proc(t: ^testing.T) {
 	_, missing := read_kernel_info(&system)
 	testing.expect_value(t, missing, Kernel_Error.No_Kernel)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -126,3 +126,6 @@ int order_test(void)
     reversed(OP_GT, 0, SSA_ORDER_FLIP, OP_LT, 0);
     return failures;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

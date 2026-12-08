@@ -143,3 +143,6 @@ void test_stack(void)
     deep_push_spills_and_refills();
     stack_limits_enter_vectors();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

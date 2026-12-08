@@ -307,3 +307,6 @@ xor_blits_with_overlapping_destinations_commute :: proc(t: ^testing.T) {
 	defer delete(second)
 	testing.expect(t, slice.equal(original[:], second[:]))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

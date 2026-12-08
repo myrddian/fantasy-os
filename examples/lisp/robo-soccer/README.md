@@ -71,3 +71,8 @@ the recorded score cap, and deterministic replay.
 
 See the [performance profile](../../../docs/research/robo-soccer-performance.md)
 for measured guest clocks, generated instructions, and CPU and compiler experiments.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

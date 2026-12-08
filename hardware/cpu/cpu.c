@@ -222,3 +222,6 @@ void cons32_cpu_snoop_ram_write(void *state, uint32_t address, uint32_t length)
         cpu->exec.phase = CONS32_EXECUTE;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

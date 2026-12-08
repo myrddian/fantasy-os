@@ -27,3 +27,8 @@ With the original call path and name guard, seed-81 Robo Maze training took 14.6
 The guest cases check signed fixnum limits and equal operands, object identity on distinct and shared lists, a type condition, local shadowing, and multiple values returned from a chosen branch. Two already compiled predicates observe new global definitions of < and EQ installed while an operand is evaluated. Effects during argument evaluation establish that the left and right operands ran once in order. The replacement functions return a non-NIL symbol, exercising the fallback truth test.
 
 Run `python3 -B docs/research/lisp-predicate-branches/reproduce.py` at revision `4379071`. Add `--maze` to include Robo Maze. All experimental executables, compiler modules, and disks are built privately. [Clock samples](measurements.tsv) · [Compiler and runtime patch](guarded.patch) · [Cached guard patch relative to the direct-slot runtime](cached-predicate.patch)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

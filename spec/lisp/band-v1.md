@@ -139,3 +139,8 @@ compilation. The session entry receives freshly initialized logical execution st
 At the REPL, enter `:save WORLD-ENTRY` with a native function that accepts zero arguments.
 The ordinary `run lisp` launch and a disk configured with `SESSION=/BIN/LISP` check for a saved
 world before loading any compiler sources. A warm boot calls the entry before showing the REPL.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

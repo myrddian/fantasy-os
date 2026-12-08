@@ -99,3 +99,6 @@ grep -q "^$scratch/symbols.txt: not a CONS-32 packed ELF v2 object$" "$scratch/t
 grep -q '^Usage: cons32-mcp ' "$scratch/text.err" || fail "no usage line: $(cat "$scratch/text.err")"
 
 echo "symbols: all tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

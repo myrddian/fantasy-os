@@ -11,3 +11,6 @@ install_control_store :: proc(m: ^machine.Machine, path: string) {
 	program, ok := microcode.read_image(data)
 	assert(ok && machine.load_program(m, &program))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -299,3 +299,6 @@ void lisp_device_frame_drop(LispWorld *world, LispFrame *frame)
         world->devices->cancel_gfx = true;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

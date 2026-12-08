@@ -122,3 +122,6 @@ int ssa_cfg_insert_block(SsaFunc *f, int at)
     fresh->label = new_label(f, at);
     return at;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

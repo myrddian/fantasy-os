@@ -115,3 +115,6 @@ void gfx_release_keeping_scene(void)
         *CONS32_SCENE_COPPER = select;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -77,3 +77,6 @@ int32_t PairArenaConfigure(uint32_t base)
     kernel_unlock();
     return result;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

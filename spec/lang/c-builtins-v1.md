@@ -258,3 +258,8 @@ return resumes with the saved IE, using the established DSP-last sequence. The l
 selectors 11, 12, 13, 14 and 17 in that order. This restores FIRST and KIND even when COUNT
 is zero, since writing zero to COUNT clears both. Clock sampling registers 15 and 16 and
 the transient transaction reply are outside the context block.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

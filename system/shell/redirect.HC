@@ -43,3 +43,6 @@ static U0 RedirectBuiltin(class ShellLine *line, class Command *command, I32 arg
     }
     PipeClose(pipe);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

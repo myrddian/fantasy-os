@@ -33,3 +33,6 @@ print_video :: proc(system: ^machine.Machine) {
 	fmt.printfln("Video: frames=%d published=%d render_edges=%d sprite_samples=%d dropped=%d",
 		frames, published, edges, samples, (sprites >> 16) & 0xff)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

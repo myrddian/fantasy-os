@@ -44,3 +44,6 @@ glyph_rune :: proc(cell: u32) -> rune {
 	}
 	return cp437_rune(u8(glyph))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

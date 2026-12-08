@@ -83,3 +83,8 @@ As in [v2](fat-v2.md#tool), with these changes:
 - `upgrade` needs a v1 or v2 image and writes the v3 image over it, only on success.
 
 The kernel implements v3 only. Its raw `DiskRead` accepts sectors 0 to SECTORS − 1, 0–65,535 on this medium ([kernel v3](../abi/kernel-v3.md#disk)).
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -90,3 +90,6 @@ int32_t rubber_band_checks(void)
     int32_t result = band_twice(true);
     return result == 0 ? band_twice(false) : result;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

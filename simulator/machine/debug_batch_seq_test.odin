@@ -145,3 +145,6 @@ sampled_profile_leaves_a_sequencer_run_unchanged :: proc(t: ^testing.T) {
 	testing.expect_value(t, report.samples, inspect(&sampled).clocks - report.start_clock)
 	testing.expect_value(t, plain.ram[DISK_DEST + 511], u8((11 + 511 * 37) & 255))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -32,3 +32,6 @@ line_into_a_sealed_draw_page_gives_result_6 :: proc(t: ^testing.T) {
 	testing.expect_value(t, signal_peek(state, 0x0c0) >> 4, u32(0))
 	testing.expect_value(t, signal_peek(state, 0x0c8), u32(40))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

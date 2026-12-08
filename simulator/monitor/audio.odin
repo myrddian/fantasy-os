@@ -50,3 +50,6 @@ export_audio :: proc(path: string, data: []byte) -> bool {
 	endian.put_u32(data[40:44], .Little, size)
 	return write_device_file(path, data)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

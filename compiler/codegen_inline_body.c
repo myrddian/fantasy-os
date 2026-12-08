@@ -113,3 +113,6 @@ void gen_inline_body(Gen *g, Obj *callee, const Node *site)
     g->inline_exit = exit;
     g->inline_depth--;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

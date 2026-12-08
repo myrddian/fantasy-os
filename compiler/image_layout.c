@@ -267,3 +267,6 @@ ImageLayout image_layout(Image *im, int object)
     free(labels);
     return result;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

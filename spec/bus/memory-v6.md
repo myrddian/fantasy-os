@@ -61,3 +61,8 @@ in either strict mode. Each byte independently resolves mapping and ownership on
 response edge.
 
 Superseded by [bus memory v7](memory-v7.md), which maps the glyph map and glyph RAM in the graphics window.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

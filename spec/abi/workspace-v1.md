@@ -92,3 +92,8 @@ guest write as operation 3. An expected version of zero requires an absent file.
 fields are valid when run flag bit 2 is set. A failed log write leaves the program's exit code
 and inline output available. The caller may read and checkpoint the file through the normal
 workspace and disk tools.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

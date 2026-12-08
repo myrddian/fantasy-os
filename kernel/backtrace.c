@@ -68,3 +68,6 @@ uint32_t trap_backtrace(uint32_t slot, uint32_t rsp, uint32_t fp, uint32_t *out)
     }
     return count;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

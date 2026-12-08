@@ -121,3 +121,6 @@ uint64_t video_surface_transfer(uint8_t *state, enum video_surface surface, uint
     }
     return device_transfer_bytes(state + region.offset + offset, write, data, lanes);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -116,3 +116,6 @@
         (em-replace lo hi "")))))
 
 (em-install-buffer)
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

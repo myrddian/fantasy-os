@@ -271,3 +271,6 @@ for i in 0 1 2; do
 done
 grep -q 'THEMES' "$scratch/friendly-2.json" || fail "pane 2 shows no listing: $(cat "$scratch/friendly-2.json")"
 echo "gui themes: switching live, icons, borders, a switch over pane content, a scene pane, a missing theme, labels and the same cells passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

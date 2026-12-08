@@ -252,3 +252,6 @@ exchange_interrupted :: proc(t: ^testing.T) {
 	expect_ram(t, &system, RESULTS, expected[:])
 }
 
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

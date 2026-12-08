@@ -16,3 +16,6 @@ done:
 table:
     .word 0xDEADBEEF ; 00000014, after the alignment slot at 00000012
     .word table      ; 00000018
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

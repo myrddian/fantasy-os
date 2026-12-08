@@ -121,3 +121,8 @@ keep their definitions when the sequencer is inactive. Under activity an empty
 edge means nothing physically presented or latched. Separate sequencer occupancy
 can be derived from the presented and issued traces. Measuring host throughput,
 stall proportions and audio output queue behavior belongs outside the model.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -96,3 +96,6 @@ union value { int i; char c[4]; } value_init = { 7 };
 enum mode { OFF, ON } mode_now = ON;
 const char *names[] = { "zero", "one", "two" };
 _Static_assert(sizeof names / sizeof names[0] == 3, "names");
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

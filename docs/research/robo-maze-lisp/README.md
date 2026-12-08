@@ -51,3 +51,8 @@ All 13 primary configurations returned genome 9 and the same visible position, h
 Run `python3 -B docs/research/robo-maze-lisp/reproduce.py stock full` from the repository root for the packaged and combined images. Omit the image names for the full comparison. The runner uses private disks and firmware in `build/robo-maze-lisp-reproduction`, verifies the seed-81 state transcript, and leaves the packaged sources unchanged. The benchmark and checked-read patches are research prototypes. These results measure simulator guest clocks.
 
 [Mean guest clocks](summary.tsv) · [Per-turn clocks and game outcomes](guest-clocks.tsv) · [Named call counts](named-calls.tsv) · [PC profiles](profiles.tsv) · [Vector specialization](vectors.patch)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

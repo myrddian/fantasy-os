@@ -91,3 +91,8 @@ The M1 Max Mac Studio ran the native desktop from fresh integrated guest snapsho
 The duel repeated at 9.88 ms p99 with zero misses or underruns. The initial panel capture took 61.006 seconds. Its longest frame spent 6.43 ms advancing the machine and 1,014.49 ms in the presentation phase, including 0.81 ms composing RGB and 0.95 ms uploading the texture. The capture did not identify the cause of the remaining presentation delay.
 
 Three further panel runs on the same Mac Studio and snapshot alternated integrated, previous PR, integrated. Frame work p99 was 9.37, 9.33 and 9.42 ms respectively. All three ran 960 million clocks in 60 seconds with zero deadline misses, underruns or queue resets. The presentation stall did not recur. A second full regression run also passed from a clean build of the integrated sources.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

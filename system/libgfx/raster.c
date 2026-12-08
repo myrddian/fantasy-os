@@ -227,3 +227,6 @@ Cons32DeviceStatus gfx_palette_get(uint32_t index, uint32_t *rgb)
     }
     return status;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

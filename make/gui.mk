@@ -39,3 +39,6 @@ test-gui: build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
 # make test.
 bench-gui: build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
 	sh tests/gui/bench.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

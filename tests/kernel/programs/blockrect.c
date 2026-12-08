@@ -171,3 +171,6 @@ int main(void)
     Print("block rect passed\n");
     return 86;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

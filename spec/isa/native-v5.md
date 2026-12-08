@@ -68,3 +68,8 @@ The compiler provides the eleven-word `__builtin_switch_context_v5` and the raw
 `__builtin_pairset`. The existing eight-word builtin remains available. A loaded kernel ELF object and its user ELF objects run on the machine's selected
 native microprogram. A Lisp band carries a required native ISA version in its own header.
 [C context switch v1](../lang/c-builtins-v1.md#context-switch) · [Lisp band v1](../lisp/band-v1.md)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

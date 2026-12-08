@@ -282,3 +282,6 @@ bool test_vcon_resize_events(void)
     CHECK(drop(id));
     return pool_used() == used;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

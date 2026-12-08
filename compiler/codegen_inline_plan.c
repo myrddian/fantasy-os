@@ -320,3 +320,6 @@ void gen_inline_plan(Gen *g)
     g->inline_planned = 1;
     arena_free(&p.arena);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -66,3 +66,6 @@ static U8 *FsckRegionProblem(const U8 *boot)
 }
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

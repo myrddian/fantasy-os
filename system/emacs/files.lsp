@@ -55,3 +55,6 @@
     (if (em-buffer-path *em-buf*) (em-save-to (em-buffer-path *em-buf*)) (em-write-file))))
 
 (em-install-files)
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

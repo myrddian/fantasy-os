@@ -45,3 +45,8 @@ The guarded compiler cache contains 86 CAR and 56 CDR sites. The packaged EMACS 
 From the repository root run `PYTHONDONTWRITEBYTECODE=1 python3 docs/research/lisp-live-pair/reproduce.py`. The script builds a private control store and four disk images under `build/live-pair-reproduction`. The reference image has the original compiler-generated helper body relocated into the same space as the fast caller. Both use the same calling convention and barrier targets. The control store uses reserved v6 selector 20 in these experimental images. A production ISA allocation and FPGA timing are outside this measurement.
 
 The runner includes 16 instruction-boundary fixtures with mid-instruction snapshot replay and guest Lisp checks for NIL, dotted pairs, type conditions, lexical shadowing, redefinition during argument evaluation, and a captured original function. Additional tests on the measured images exercised six output-alias and rejection cases and rejected two malformed compiled modules. The packaged editor editing suite, Lisp conditions suite and REPL loop suite passed on the guarded image. In EMACS, Esc : defined GREET to insert A, bound Ctrl-T to the symbol, then redefined GREET to insert B. The two presses produced AB with the original binding.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

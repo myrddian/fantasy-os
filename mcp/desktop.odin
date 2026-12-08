@@ -121,3 +121,6 @@ desktop_control :: proc(
 		stop:   debugview.Stop,
 	}{view.paused, state.clocks, state.native.ir_address, state.phase, stop})
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

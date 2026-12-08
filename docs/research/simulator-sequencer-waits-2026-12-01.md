@@ -47,3 +47,8 @@ The component test compares the batched runner with the single-edge runner just 
 Across the six replays, clocks, native dispatches, audio frame counts and a hash of RGB and PCM matched at every measured refresh or edit. The complete final machine snapshots matched byte for byte. A separate playthrough from boot produced byte-identical snapshots and eight guest seconds of identical stereo PCM across paused and autonomous gameplay.
 
 A follow-up profiles active CPU execution, counts Copper-Blitter interrupt entries and extends the Mac Studio desktop runs to one minute each. [Active hotspots and interrupt counts](simulator-active-hotspots-2026-12-01.md)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -99,3 +99,6 @@ int main(void)
 
     return (int)(sum ^ compare_mask(sa, sb, ua, ub, sc, suc));
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

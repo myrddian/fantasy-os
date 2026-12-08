@@ -66,3 +66,6 @@ void con_record_update(int32_t id);
 volatile ConRecord *con_record(void);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

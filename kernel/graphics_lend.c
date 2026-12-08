@@ -203,3 +203,6 @@ void lend_task_end(Task *task)
     hold_task_end(task);
     hold_worker_wake();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

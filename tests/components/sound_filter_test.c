@@ -114,3 +114,6 @@ void test_sound_filter(uint8_t *state)
     filter_saturation(state);
     channel_routed_to_filter(state);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

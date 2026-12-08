@@ -270,3 +270,8 @@ a fatal crash record. The sound regression measures steady playback after the lo
   separate fatal fault and released its pool pages. A source-free session restored and resaved
   the guest fixture while preserving native functions, object identity and the previous band.
   The final production cold rebuild and same-world roundtrip remain on-demand checks.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

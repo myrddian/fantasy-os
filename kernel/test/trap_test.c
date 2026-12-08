@@ -181,3 +181,6 @@ bool test_trap_null_call(void)
     ok = id > 0 && TaskWait(id) == -1 && record[RECORD_SEQUENCE] == sequence + 1;
     return ok && named("nullcall") && record[RECORD_REASON] == REASON_HIGH_BITS && record[RECORD_PC] == 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

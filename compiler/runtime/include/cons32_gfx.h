@@ -274,3 +274,6 @@ Cons32DeviceStatus gfx_step(const uint8_t *slice, uint32_t length, uint32_t *res
 Cons32DeviceStatus gfx_cancel(void);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

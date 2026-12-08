@@ -168,3 +168,6 @@ fs_metadata_result :: proc(
 		checkpoint: machine.Disk_Checkpoint,
 	}{result.version, flag, checkpoint}, checkpoint == .Busy || checkpoint == .Failed)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

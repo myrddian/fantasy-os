@@ -115,3 +115,8 @@ lock or sealed page can be represented without making an illegal access.
 On failure leave all live bytes and observations unchanged. Snapshots exclude
 host profiling, window state and host-side output buffering. Guest IRQ waiters,
 buffer ownership and pin lifetimes travel in RAM with the running guest kernel.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

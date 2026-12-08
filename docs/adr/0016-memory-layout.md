@@ -130,3 +130,8 @@ Consequences for the design above:
 | Kernel at the bottom, above the shims; only the stacks at the top | No relocating boot stage, because the kernel keeps a fixed link address. The owner chose the top instead: the kernel's size then does not set where programs start, and the OS and stacks stay together at one end |
 | A microcode guard below the shims now | Dropped by the owner: a register the kernel opens for its own shim writes, a new trap reason and a timing cost on every load and store, for protection that any program could switch off. Protection is designed together with the MMU |
 | An MMU now | A CPU and bus redesign. The layout stays MMU-ready: fixed ends and one pool map directly onto pages later |
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

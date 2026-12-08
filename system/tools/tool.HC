@@ -186,3 +186,6 @@ static Bool ToolNumber(const U8 *text, U32 *value)
 }
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -77,3 +77,6 @@ uint32_t snd_clip_seq_open(const SndQueuedClip *clip)
     return 0;
 }
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

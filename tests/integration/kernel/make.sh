@@ -174,3 +174,6 @@ shell_run 'run MAKE nothing'
 expect_output 'run MAKE nothing' "make: no rule to make 'nothing'" 'exit 1'
 
 echo "make: all tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -34,3 +34,6 @@ int count(__shared const int *p, __device unsigned *reg)
     to_shared = &ticks;
     return *p + (int)*reg + *d + *member + *head + *element + (int)*status;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

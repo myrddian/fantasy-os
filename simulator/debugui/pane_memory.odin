@@ -209,3 +209,6 @@ memory_end_edit :: proc(ui: ^Ui) {
 		set_command_active(ui, true)
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -131,3 +131,6 @@ bool snd_seq_publish(uint32_t handle, uint32_t tail)
     return publish_job(handle, tail) == 0;
 }
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

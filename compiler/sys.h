@@ -39,3 +39,6 @@ int sys_stamp(const char *path, unsigned int *stamp);
 int sys_run(char *const *argv);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

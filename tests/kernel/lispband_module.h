@@ -10,3 +10,6 @@ LispModule *lispband_install(LispWorld *, const char *, uint32_t, uint32_t,
 bool lispband_damage_relocation(BandBuffer *);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

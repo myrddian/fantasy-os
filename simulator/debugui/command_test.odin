@@ -255,3 +255,6 @@ help_lists_the_commands_and_the_address_rule :: proc(t: ^testing.T) {
 	expect_contains(t, execute(&v, ui, "help"), "help 2")
 	testing.expect_value(t, execute(&v, ui, "help 3"), "usage: help [2]")
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

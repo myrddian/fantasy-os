@@ -71,3 +71,8 @@ the system-disk demo at vblank 60, edge 16,000,000. The monitor and SDL PPMs mat
 SHA-256 `5f35776d6080849492331de0a212d5e0419c57e85db480cedfb85e1fc51628a0`.
 The benchmark measurements and outstanding board checks are in the
 [FPGA verification notes](../../fpga-and-verification.md#copper-and-blitter).
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -139,3 +139,6 @@ static U0 BenchPixels(U32 edges, U32 bytes)
     gui_bench.copy_max = edges > gui_bench.copy_max ? edges : gui_bench.copy_max;
     gui_bench.copy_bytes += bytes;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

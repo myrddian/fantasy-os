@@ -31,3 +31,6 @@ sh "$here/kernel/pool.sh" "$mcp" "$kernel" "$disk_tool" "$system_img"
 sh "$here/kernel/cc_ld.sh" "$mcp" "$monitor" "$kernel" "$cc" "$ld" "$disk_tool" "$system_img" "$libc"
 
 echo "kernel_slow: all tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

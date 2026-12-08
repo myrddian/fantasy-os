@@ -143,3 +143,6 @@ for name in hello.o util_with_long_name.o HELLO; do
 done
 
 echo "selfhost: all tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

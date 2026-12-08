@@ -369,3 +369,6 @@ void test_packed_native(void)
     long_wraps_address_space();
     writable_dispatch();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

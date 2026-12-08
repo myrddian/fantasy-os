@@ -69,3 +69,6 @@ if "$cc" --compile-all --cache-loop-locals -c "$fixture" -o "$scratch/unexpected
 fi
 grep -q -- '--cache-loop-locals needs --compile-all native code generation' "$scratch/error"
 echo "Private loop cache runtime, emission and exact fallback checks passed."
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

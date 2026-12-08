@@ -38,3 +38,6 @@ static inline void bus_idle_quiet(Cpu *cpu, uint32_t edges)
 }
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

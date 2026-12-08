@@ -117,3 +117,6 @@ static U0 CmdlineDraw(class Theme *t, class GuiState *g)
     }
     RowPut(GUI_CMDLINE_ROW);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -129,3 +129,6 @@ v4_snapshot_restores :: proc(t: ^testing.T) {
 	tos, _ := native_tos(&fork)
 	testing.expect_value(t, tos, neg(-2 * MIB))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

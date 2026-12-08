@@ -116,3 +116,6 @@ int main(void)
     base = malloc(1);
     return base == where ? 0 : 4;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

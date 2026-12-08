@@ -205,3 +205,6 @@ if __name__ == '__main__':
     title, bpm, compose, sections = TRACKS[sys.argv[1]]
     patterns = [compose(section) for section in sections]
     write_mod(sys.argv[2], title, patterns, list(range(len(patterns))), bpm=bpm)
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

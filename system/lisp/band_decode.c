@@ -100,3 +100,6 @@ bool band_decode(LispWorld *world, BandImage image, LispValue *entry)
     free(load.values);
     return ok;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

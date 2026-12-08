@@ -78,3 +78,6 @@ void gen_scalar_access(Gen *g, Op op)
     gen_op(g, OP_EI);
     gen_label(g, done);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

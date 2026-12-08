@@ -269,3 +269,6 @@ int main(int argc, char **argv)
     }
     return compile(&opt, runtime) ? 0 : 1;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

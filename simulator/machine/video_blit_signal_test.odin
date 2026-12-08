@@ -171,3 +171,6 @@ other_graphics_locks_keep_their_refusals :: proc(t: ^testing.T) {
 	reply = cpu.cons32_video_bus_profile(state, .Write, SIGNAL_TILE, 1, 15, 1, cpu.BUS_PROFILE_LEGACY)
 	testing.expect_value(t, reply, cpu.BUS_READY | cpu.BUS_ERROR)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

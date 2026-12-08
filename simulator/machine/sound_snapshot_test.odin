@@ -97,3 +97,6 @@ snapshot_sound_replay :: proc(t: ^testing.T) {
 	testing.expect_value(t, read_audio(&fork, actual[:]), 2000)
 	testing.expect(t, expected == actual)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

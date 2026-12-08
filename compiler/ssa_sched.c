@@ -219,3 +219,6 @@ int ssa_sched_under(const SsaAlloc *a, const SsaStep *s)
 {
     return a->temps[s->op] + s->npre - ssa_sched_stacked(s);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

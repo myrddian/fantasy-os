@@ -111,3 +111,6 @@ const char *loop_stack_candidate(const Image *image, const LoopStackRegion *regi
     }
     return choice->object == NULL ? failure : NULL;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

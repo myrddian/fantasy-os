@@ -276,3 +276,6 @@ run_ssa_tests
 
 echo "compiler tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -154,3 +154,8 @@ Rectangles: MOVER 320 × 240 to the draw page is 2.56 edges per byte (59.3 ms/Mi
 
 - Whether the Blitter should still gain a RAM source once these numbers are measured.
 - Glyph expansion (1 bit to 8 bits) belongs to the text-in-graphics ADR that follows.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

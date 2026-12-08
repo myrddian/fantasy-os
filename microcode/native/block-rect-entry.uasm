@@ -166,3 +166,6 @@ rect_product:
     ADD A47 M6 FLAGS                            ; C: the product needs 33 bits
     IF C TRAP 15
     RET
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

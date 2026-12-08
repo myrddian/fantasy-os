@@ -299,3 +299,6 @@ int ps_at_declaration(Parser *ps)
     }
     return holyc_at_declaration(ps) || ps_is_typename(ps, ps->tok);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

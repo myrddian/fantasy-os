@@ -28,3 +28,6 @@ int main(void)
 {
     return classify(1) + classify(2) + classify(5) + classify(6) + classify(7) + classify(-3);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

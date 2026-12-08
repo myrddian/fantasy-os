@@ -9,3 +9,6 @@ int a_name_of_twenty_four_by(void)
 {
     return 24;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

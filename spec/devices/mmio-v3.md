@@ -99,3 +99,8 @@ band = sat20(band + asr(f × high, 16))
 ## Sound interrupt
 
 IRQ PENDING, ENABLE and ACK at `F005A000`, `F005A004` and `F005A008` operate as in [v2](mmio-v2.md#interrupt-controller) and cover bits 5:0. Bits 31:6 read as zero or are ignored on writes. Bit 5 is set by a sound end event with the channel IRQ enabled. If the guest acknowledges bit 5 on the same edge as an event, the later device tick sets it again. STATUS and PENDING are independent. An IRQ raised on edge e reaches the CPU on edge e + 1.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

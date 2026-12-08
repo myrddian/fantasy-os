@@ -357,3 +357,8 @@ operations. No zero-advanced-edge machine call changes audio, video, requests or
 IRQ state. An IRQ ACK and a new event on the same advancing edge preserve the
 new event. Old source bits, old peripherals and old guest entry points retain
 their behavior. Storage and validation are defined in [snapshot v16](../snapshots/format-v16.md).
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

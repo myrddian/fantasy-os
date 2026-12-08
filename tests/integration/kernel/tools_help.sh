@@ -92,3 +92,6 @@ expect_page 9 '/> run HELP -- grep' "$root/system/help/GREP.TXT"
 expect_page 10 '/> run HELP --' "$root/system/help/INDEX.TXT"
 
 echo "tools_help: all tests passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

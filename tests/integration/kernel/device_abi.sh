@@ -84,3 +84,6 @@ for name in probe.o range.o client.o client_hc.o DEVICE.O CPROBE HCPROBE; do
 done
 
 echo "device_abi: guest and host ELF parity, C and HolyC32 calls, and guarded outputs passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

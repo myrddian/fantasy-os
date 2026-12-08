@@ -163,3 +163,6 @@ uint32_t cons32_machine_seq_channel(const void *state, const uint8_t *devices, u
     words[19] = owns_latch ? request->address : 0;
     return 1;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

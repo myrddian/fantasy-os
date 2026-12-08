@@ -11,3 +11,6 @@ int main(void)
     exit(7);
     return 5;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

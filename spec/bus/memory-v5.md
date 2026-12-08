@@ -22,3 +22,8 @@ Bus memory v5 extends [v4](memory-v4.md) with a RAM size that the board sets, as
 ## Hosts
 
 The monitor, the desktop and MCP take `--ram-mib N` with N from 16 to 256. Any other value, or a second `--ram-mib`, is a usage error. Without the option the machine has 16 MiB.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

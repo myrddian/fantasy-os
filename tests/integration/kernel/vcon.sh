@@ -90,3 +90,6 @@ expect_lines 3 '/> run /BIN/TST/VCON' '' \
     'VCON free 0 blocked 1 again 0' \
     'VCON moved z'
 expect_lines 4 'VCON moved z' '/>' 'VCON shown 0 same 1' 'exit 0'
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

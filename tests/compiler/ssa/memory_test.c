@@ -236,3 +236,6 @@ int memory_test(void)
     frame_edges();
     return failures;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

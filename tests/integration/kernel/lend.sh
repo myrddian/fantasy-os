@@ -65,3 +65,6 @@ expect 3 'LENDER held 1 state 5 frozen 1 key 1' '
 edges=$(jq -r -s 'map(select(.id == 1003))[0].result.structuredContent.lines[]' "$out" |
     grep '^LENDER edges ' || true)
 echo "lend: lending, the hold key and GraphicsResume passed, $mode (${edges#LENDER }, measured)"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -31,3 +31,6 @@ bool demo_fill(int32_t x, int32_t y, uint32_t width, uint32_t height, uint32_t c
 bool demo_draw_object(uint32_t frame);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

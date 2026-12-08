@@ -74,3 +74,8 @@ A valid transfer commits all 512 bytes on the 32nd active edge, counting the com
 | `F0055008` | Write | Submit the guest-to-host word. Bus ERROR when that slot is already full |
 
 Each direction carries one independent unsigned little-endian 32-bit word at a time. A receiver checks the ready flag to distinguish zero from empty. Payload meanings are application-defined. MCP transfers words through this register protocol. Host file I/O is available only through the monitor's explicit image import and export options.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

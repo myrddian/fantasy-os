@@ -72,3 +72,6 @@ void vcon_clear(VConsole *c)
         vcon_blank_row(c, row);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

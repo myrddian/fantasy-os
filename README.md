@@ -8,18 +8,22 @@ This checkout implements the CPU v1 microprocessor with interrupts, a virtual ma
 
 Copyright © 2026 Enzo Reyes.
 
-CONS-32 is licensed under the [GNU General Public License, version 3 only](LICENSE)
-(`GPL-3.0-only`), except for the components listed below and material with its own license.
+CONS-32 is licensed under the [GNU General Public License, version 3](LICENSE) or any
+later version (`GPL-3.0-or-later`), except for the components listed below and material
+with its own license.
 
 The following components are licensed under the
-[GNU Lesser General Public License, version 3 only](COPYING.LESSER) (`LGPL-3.0-only`).
+[GNU Lesser General Public License, version 3](COPYING.LESSER) or any later version
+(`LGPL-3.0-or-later`).
 The LGPLv3 incorporates the terms of the GPLv3.
 
 - [C and HolyC32 compiler and runtime (LIBC)](compiler/LICENSE.md)
 - [Guest graphics library (LIBGFX)](system/libgfx/LICENSE.md)
 - [Guest sound library (LIBSND)](system/libsnd/LICENSE.md)
 
-See [source provenance](docs/provenance/sources.md) for third-party material and dependencies.
+Assets and files that need to stay byte-for-byte intact carry their notices in
+[REUSE.toml](REUSE.toml). See [source provenance](docs/provenance/sources.md) for
+third-party material and dependencies.
 
 ## Build and run
 
@@ -920,3 +924,8 @@ build/cons32-disk old-v2.img upgrade
 | Hardware work | [FPGA migration and verification plan](docs/fpga-and-verification.md). RTL and physical testing remain future milestones. |
 
 The v1 encoding and capacities are provisional. The C and Odin test suites use independent expected values and exercise both taken and untaken branches, edge-level visibility, reset/replay and the stdio protocol.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

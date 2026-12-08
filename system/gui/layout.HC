@@ -287,3 +287,6 @@ static U0 PaneResize(class GuiState *g, I32 divider, I32 pixels)
     node->first = first;
     LayoutNode(g, divider, node->x, node->y, node->w, node->h);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

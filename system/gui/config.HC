@@ -62,3 +62,6 @@ static U0 ConfigRead(U8 *user, U8 *theme, U8 *bench)
     ConfigValue(gui_config, "THEME=", theme, GUI_NAME_MAX - 4);
     ConfigValue(gui_config, "BENCH=", bench, GUI_BENCH_MAX);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

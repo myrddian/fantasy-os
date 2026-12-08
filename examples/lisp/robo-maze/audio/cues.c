@@ -54,3 +54,6 @@ bool rm_score_effect(int32_t event)
     }
     return false;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

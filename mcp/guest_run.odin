@@ -166,3 +166,6 @@ Run_Log :: struct {
 	truncated: bool,
 	error: string `json:"error,omitempty"`,
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -36,3 +36,6 @@ for policy in native trial; do
 done
 cat "$results/status.tsv"
 cat "$results/summary.tsv"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

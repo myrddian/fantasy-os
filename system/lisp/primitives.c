@@ -242,3 +242,6 @@ enum FastPrimitive lisp_cached_primitive(const LispValue *symbol)
     }
     return builtins[cached - 1u].fast;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

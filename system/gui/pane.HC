@@ -246,3 +246,6 @@ static U0 PaneTitle(class Pane *p, class Theme *t)
     gfx_glyph_cells(p->x / GUI_CELL_W, p->y / GUI_CELL_H, chrome_row, columns);
     p->title_dirty = false;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

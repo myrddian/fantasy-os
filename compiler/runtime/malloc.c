@@ -281,3 +281,6 @@ void *realloc(void *ptr, size_t size)
 {
     return cons32_heap_realloc(&program_heap, ptr, size);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

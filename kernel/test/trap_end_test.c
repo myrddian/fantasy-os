@@ -196,3 +196,6 @@ bool test_hold_worker_trap(void)
     return worker_gone && slot_free && hold_dropped && key_inert && child_code == 7 && remade &&
            lend_fx_no_worker() && graphics_owner() == NULL;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

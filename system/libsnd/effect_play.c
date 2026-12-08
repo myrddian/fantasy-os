@@ -79,3 +79,6 @@ Cons32DeviceStatus snd_effect_service(uint32_t index)
     }
     return status;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

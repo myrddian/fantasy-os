@@ -90,3 +90,8 @@ A C32N v3 image starts with `43 33 32 4e 03 00 00 00`. Its size limit, layout an
 **Assembly.** A source whose first directive is `.version 3` assembles to a v3 image. It accepts everything a `.version 2` source does, plus `SETTVEC`. `SETTVEC` in a v1 or v2 source is an error. The disassembler prints `.version 3` first for a v3 image.
 
 Superseded by [native ISA v4](native-v4.md), which takes its reset layout from the RAM size.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

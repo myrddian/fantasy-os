@@ -53,3 +53,6 @@ DatapathResult cons32_alu(enum alu_operation operation, uint32_t l, uint32_t m, 
     }
     return (DatapathResult){value, flags};
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -114,3 +114,6 @@ rect_fill_bytes_out:
 .dispatch 0x1cc rect_fill_words_out
 .dispatch 0x1c1 rect_fill_bytes
 .dispatch 0x1c9 rect_fill_bytes_out
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

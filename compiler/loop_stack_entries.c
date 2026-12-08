@@ -143,3 +143,6 @@ const char *loop_stack_entries(const LoopStackIndex *index, const LoopStackRegio
     }
     return NULL;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -77,3 +77,6 @@ bool lisp_hash_key(LispWorld *world, uint32_t test, LispValue key, uint32_t *has
     *hash = mix(*hash, test == LISP_HASH_EQL ? equivalent_word(world, key) : key);
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

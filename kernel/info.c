@@ -50,3 +50,6 @@ void info_set(uint32_t field, uint32_t value)
 {
     info_block()[field] = value;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

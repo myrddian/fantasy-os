@@ -49,3 +49,6 @@ int32_t TimeEdges64(uint32_t *hi, uint32_t *lo)
     }
     return 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -172,3 +172,6 @@ int main(void)
     check(machine(id(1)), 123);
     return (int)check_result();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

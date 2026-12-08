@@ -39,3 +39,6 @@ resolve_existing :: proc(path: string, allocator := context.allocator) -> string
 	}
 	return strings.clone(string(cstring(&output[0])), allocator)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

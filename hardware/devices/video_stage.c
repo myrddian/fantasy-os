@@ -142,3 +142,6 @@ bool video_stage_valid(const uint8_t *state)
         video_list_read(state, VIDEO_LIST_STAGE_COVERAGE + VIDEO_LIST_STAGE_BITMAP_WORDS - 1);
     return (last >> (VIDEO_LIST_STAGE_WORDS % 32)) == 0 && covered == (owner.channel != 0);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

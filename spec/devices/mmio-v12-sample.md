@@ -34,3 +34,8 @@ for each committed batch and retains that count through terminal status. Per-bat
 unnecessary. Ordinary terminal notification and inspection fields carry through. There is
 no second transfer latch, bus master, or timed-reservation exclusion with synth moves.
 Snapshots preserve packet preparation and admission state.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

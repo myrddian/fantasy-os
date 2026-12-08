@@ -104,3 +104,6 @@ encode_v6 :: proc(dst: []byte, op: Opcode, operand, address: u32, size: int) -> 
 	dst[0], dst[1] = u8(op), extension
 	return true
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

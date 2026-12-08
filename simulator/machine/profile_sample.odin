@@ -137,3 +137,6 @@ record_sample :: proc(sampler: ^Sample_Profile, address: u32) {
 	}
 	sampler.unplaced += 1
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

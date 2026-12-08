@@ -151,3 +151,6 @@ Opcode_Name :: native.Opcode
 neg :: proc(value: i32) -> u32 {
 	return u32(value)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

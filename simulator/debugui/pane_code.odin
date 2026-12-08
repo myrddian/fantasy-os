@@ -233,3 +233,6 @@ code_menu :: proc(ui: ^Ui, v: ^debugview.Debug_View) {
 	}
 	mu.end_popup(ctx)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

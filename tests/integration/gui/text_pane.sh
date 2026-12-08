@@ -213,3 +213,6 @@ only_cursor "$(result 3 | jq -c .cells)" "$(cursor_of 4)"
 result 5 | jq -e 'all(.cells[][]; . == 268435488)' >/dev/null ||
     fail "the odd pane wrote past its 81 columns: $(result 5 | jq -c .cells)"
 echo "gui text pane: LS in the pane, colours, the cursor, the font, FLOOD and a line a frame passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

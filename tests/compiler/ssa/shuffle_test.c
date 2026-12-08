@@ -167,3 +167,6 @@ int shuffle_test(void)
     failures += barrier(OP_LOAD);
     return failures;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

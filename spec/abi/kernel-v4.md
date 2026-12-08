@@ -149,3 +149,8 @@ The same fixture confirms FIFO ties, head removal, masked pending state and snap
 with three pending alarms. It compares the replayed CPU state, device state, guest outputs
 and nonzero PCM. A second guest run drives a real video or sound device tick on an IRQ ACK edge
 and a sound event on a STATUS clear edge to verify that those bits can reassert.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

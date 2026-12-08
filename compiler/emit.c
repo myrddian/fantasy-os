@@ -128,3 +128,6 @@ uint32_t image_operand(const Image *im, int i)
     }
     return in->imm;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

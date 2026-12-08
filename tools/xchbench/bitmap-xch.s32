@@ -33,3 +33,6 @@ has:
     AND                         ; (w >> i % 32) & 1
     PUT 1                       ; replaces words
     RET
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

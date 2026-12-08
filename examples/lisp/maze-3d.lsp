@@ -259,3 +259,6 @@
         (setq previous best *mz-winner* tree)
         (unless last (setq population (mz-next population best))))))
   (mz3-exit))
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

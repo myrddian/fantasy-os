@@ -141,3 +141,8 @@ which offers a different wait duration must not enter the timed class. A channel
 have no elapsed edge bound. The sample spacing of 362 or 363 advancing edges
 leaves enough time for the published refill bound even at sustained saturation.
 See [peripherals v12](../devices/mmio-v12.md) for the FIFO watermarks and guarantee.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

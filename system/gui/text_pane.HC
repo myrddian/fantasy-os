@@ -215,3 +215,6 @@ static U0 TextPaneDraw(class Pane *p, class Theme *t, I32 force)
     PaneRows(p, force != 0);
     PaneCursor(p, x, y);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -9,3 +9,6 @@ int main(void)
 {
     return (int)(sizeof x + sizeof(f()) + sizeof arr[0] + sizeof(int[3]) + sizeof(g()) - 4);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

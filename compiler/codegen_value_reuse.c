@@ -80,3 +80,6 @@ int gen_value_reuse(Gen *g, StackFunction *f, int chosen)
     free(saved);
     return chosen;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

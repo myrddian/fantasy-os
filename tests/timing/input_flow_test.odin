@@ -105,3 +105,6 @@ input_flow_resume_points :: proc(t: ^testing.T) {
 	testing.expect(t, stalled_sleep, "the idle task did not sleep while no drain could move")
 	testing.expectf(t, longest <= FLOW_LIMIT, "a span that drained the FIFO lasted %d clocks", longest)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

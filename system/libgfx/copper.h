@@ -23,3 +23,6 @@ Cons32DeviceStatus gfx_copper_check_bank(uint32_t domain, uint32_t requested, ui
 Cons32DeviceStatus gfx_copper_poll_display(uint32_t selection, uint32_t before, uint32_t *result);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

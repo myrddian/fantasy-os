@@ -152,3 +152,6 @@ snapshot_carries_32_mib_medium :: proc(t: ^testing.T) {
 	testing.expect(t, restored[40_000 * 512] == 0x3C && restored[MIB_32 - 1] == 0xC3)
 	testing.expect(t, string(fork.devices) == string(system.devices))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

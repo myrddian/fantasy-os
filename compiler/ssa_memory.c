@@ -217,3 +217,6 @@ int ssa_memory_clobbers(const SsaOp *store_or_call, const SsaOp *load)
     }
     return e->base_lo < load->base_hi && load->base_lo < e->base_hi;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

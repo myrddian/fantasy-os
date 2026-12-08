@@ -53,3 +53,6 @@ trap_halt_13:
 
 .dispatch 0x3d op_pairset
 .dispatch 0x11d trap_halt_13
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

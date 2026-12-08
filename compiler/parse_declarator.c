@@ -170,3 +170,6 @@ static Type *declarator(Parser *ps, Type *t, const Token **name)
     }
     return parse_suffix(ps, t);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

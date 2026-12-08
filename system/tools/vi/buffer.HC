@@ -286,3 +286,6 @@ static I32 BufSave(const U8 *path, U32 *written)
 }
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

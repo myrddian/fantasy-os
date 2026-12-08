@@ -308,3 +308,6 @@ if [ -n "$rebuild_disk" ]; then
     mv "$scratch/rebuilt.img" "$rebuild_disk"
     echo "Lisp compiler: verified the guest artifacts on $rebuild_disk"
 fi
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

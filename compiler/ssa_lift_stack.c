@@ -156,3 +156,6 @@ SsaRefusal ssa_lift_block(SsaFunc *f, int b, int *stack, int depth, int cap)
     memcpy(block->exit_stack, stack, sizeof *stack * (size_t)depth);
     return SSA_OK;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

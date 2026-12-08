@@ -259,3 +259,6 @@ bool soccer_replay(const SoccerSelection *selection)
     replay.selection = *selection;
     return play(&replay);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -87,3 +87,6 @@ only 4 2 00 0f
 only 5 6 000000 ffffff
 only 6 2 00 0f
 echo "gui session: Friendly at boot, the home directory, Workstation and a broken theme passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

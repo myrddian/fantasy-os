@@ -268,3 +268,6 @@ bool rm_install_source(LispWorld *world, const char *source, char *message, int 
     world->error = NULL;
     return ok;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

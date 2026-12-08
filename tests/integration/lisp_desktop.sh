@@ -276,3 +276,6 @@ if [ "$slot" = B ]; then
     cmp "$scratch/band" "$scratch/still-current"
 fi
 echo 'Lisp desktop: native redefinition, guarded recovery and warm disk boot passed'
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -320,3 +320,6 @@ jq -e -s --argjson total "$total" '
 ' "$scratch/mcp.json" >/dev/null
 
 echo "packed native: admission, frames, traps, extent, snapshot and MCP passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

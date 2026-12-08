@@ -106,3 +106,6 @@ void test_sound_validation(uint8_t *state)
     assert(cons32_devices_valid(state));
     free(copy);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

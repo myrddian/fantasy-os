@@ -53,3 +53,8 @@ CONS-32 shows one 640 × 480 indexed framebuffer and an 80 × 30 text plane. The
 - Hosts must handle two output sizes. The monitor's frame export follows RASTER.
 - The FPGA core needs about 2 MB of SDRAM for graphics, BRAM for the sprite table, palettes, line buffers and a tile cache, a pre-pass for sprite cost and a line renderer. Throughput and wait states remain to be measured.
 - Raster effects, blending, a blitter and DMA would each need their own ADR. This decision neither requires them nor rules them out.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

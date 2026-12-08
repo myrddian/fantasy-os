@@ -97,3 +97,6 @@ int32_t guide_depth_charge(int entry, int depth, int held);
 int32_t guide_add(int32_t total, int32_t more);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

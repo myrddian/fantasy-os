@@ -26,3 +26,6 @@ I32 main(I32 argc, U8 **argv)
     "System heap: %u / %u bytes used\n", info.heap_bytes_used, info.heap_bytes_total;
     return 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

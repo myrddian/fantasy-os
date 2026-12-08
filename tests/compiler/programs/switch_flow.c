@@ -99,3 +99,6 @@ int main(void)
     check(in_loop(), 192393919); /* passes 1, 2, 3, 5: 19, 239, 39, 19 */
     return (int)check_result();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

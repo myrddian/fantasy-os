@@ -244,3 +244,6 @@ void test_cpu_list_pcm(void)
     full_fifo_and_stop();
     unchanged_legacy_mix();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

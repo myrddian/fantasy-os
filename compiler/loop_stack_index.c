@@ -78,3 +78,6 @@ int loop_stack_direct_branch(const Insn *in)
 {
     return (in->op == OP_JMP || in->op == OP_JZ) && in->kind == OPND_REF && in->imm == 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -63,3 +63,6 @@ pane_symbol_details :: proc(ui: ^Ui, v: ^debugview.Debug_View, body: Rect, row: 
 	}
 	return 2
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

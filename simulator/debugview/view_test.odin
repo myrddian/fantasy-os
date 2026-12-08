@@ -243,3 +243,6 @@ advance_stops_at_breakpoints :: proc(t: ^testing.T) {
 	resume(&v)
 	testing.expect_value(t, advance(&v, 0), Stop.Budget)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

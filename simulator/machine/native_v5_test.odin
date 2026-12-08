@@ -191,3 +191,6 @@ v5_invalid_images_leave_running_machine_unchanged :: proc(t: ^testing.T) {
 	testing.expect_value(t, inspect(&system).native.tos, before.native.tos)
 	expect_ram(t, &system, 0, {0x002a01fe, 0})
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

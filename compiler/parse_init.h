@@ -24,3 +24,6 @@ void init_value(InitCtx *c, Type *t, int offset);
 void init_fill(InitCtx *c, Type *t, int offset, int index, int braced, int first);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

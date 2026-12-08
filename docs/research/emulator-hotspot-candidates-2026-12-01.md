@@ -37,3 +37,8 @@ The reference binary retained a shared `run_machine` and a watch-pointer check i
 | Reuse tile decoding across adjacent pixels | Background sampling and tile lookup together accounted for 3.5% of Maze host samples, 0.4% of Copper-Blitter and zero samples in EMACS. | Decode once per contiguous non-affine tile run. Exercise flips, scroll wrap, transparent pixels and layer priority. [Background renderer](../../hardware/devices/video_background.c) |
 
 The sample percentages describe time in whole functions. Only the timed comparisons above measure a change in workload performance.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -267,3 +267,6 @@ void value_plan_free(ValuePlan *plan)
     plan->groups = NULL;
     plan->sources = NULL;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

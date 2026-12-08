@@ -164,3 +164,6 @@ int32_t probe_transfers(void)
     }
     return raster_copy();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -210,3 +210,6 @@ int main(void)
     fault();
     return 4;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

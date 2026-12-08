@@ -252,3 +252,6 @@ static U0 RouteFrame(class GuiState *g)
         PaneResize(g, g->drag, g->drag_at);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

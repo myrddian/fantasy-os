@@ -97,3 +97,6 @@ void test_cpu_list_video_guards(void)
     draw_page_pin();
     glyph_and_copper_guards();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

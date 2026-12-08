@@ -24,3 +24,8 @@ MIT's 1977 progress report documents the early personal Lisp machine project, in
 | TempleOS and HolyC | Immediate top-level execution, interactive native compilation and a single-address-space environment inform HolyC32 and the guest OS. [TempleOS archives](https://templeos.info/) · [TempleOS documentation](https://tinkeros.github.io/WbTempleOS/Doc/FAQ.html) |
 
 The initial implementation decisions and their consequences are in the [architecture decision records](../adr/0001-0005.md). Source reuse decisions are in the [provenance report](../provenance/sources.md).
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -133,3 +133,6 @@ void demo_load_scenery(const DemoScenery *scenery)
     load_hills(scenery);
     load_clouds(scenery);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

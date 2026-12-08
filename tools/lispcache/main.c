@@ -48,3 +48,6 @@ int main(int argc, char **argv)
     free(lisp_host_arena);
     return written ? 0 : 1;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

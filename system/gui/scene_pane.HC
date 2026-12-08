@@ -127,3 +127,6 @@ static I32 CommandScene(class GuiState *g, U8 *args)
     g->scene_on = false;
     return pane;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

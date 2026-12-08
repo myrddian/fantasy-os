@@ -191,3 +191,6 @@ char *strcat(char *dst, const char *src)
     strcpy(dst + strlen(dst), src);
     return dst;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

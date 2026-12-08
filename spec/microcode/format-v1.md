@@ -179,3 +179,8 @@ entry. It renames no labels and uses the same index and target ranges as `.dispa
 Ordinary assembly remains strict about duplicate entries and profile-reserved words.
 C32U keeps its byte layout and requires explicit profile selection from the importer
 to accept words using the extension.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

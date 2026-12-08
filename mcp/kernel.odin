@@ -253,3 +253,6 @@ large_result :: proc(call: Reply, result: $T) -> bool {
 	}
 	return reply(call, full)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

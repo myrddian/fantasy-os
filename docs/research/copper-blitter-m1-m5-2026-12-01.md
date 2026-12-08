@@ -44,3 +44,8 @@ Each minute advanced exactly 960,000,000 guest clocks and reported zero audio qu
 The two cores replayed 180 vblanks each of Copper-Blitter, Robo-Soccer and the 1024 × 768 panel from the same snapshots. Guest clocks and RGB hashes matched at every vblank. The complete PCM streams and final machine snapshots matched byte for byte. EMACS replayed 48 insert, move and backspace operations with identical guest edge counts, native instruction counts, final screen and machine snapshot.
 
 The CPU component suite also saves and restores at each edge of a 100-push program that overflows the 64-entry buffer and then pops 99 entries. A separate coherence test compares the calculated spill floor with explicit address overlap for aligned, unaligned and wrapping stack addresses. Snapshots continue to encode buffered words in logical order starting with TOS.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

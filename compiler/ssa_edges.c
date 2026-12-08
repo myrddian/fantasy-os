@@ -216,3 +216,6 @@ void ssa_edges_copy(SsaEmit *e, int b, int only)
         take(m, &n, i);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -118,3 +118,8 @@ This test runs for a long time, so it is `make test-selfhost`, outside `make tes
 | VFAT-style long name chains | More code and more corruption cases than a wider entry |
 | Content hashes for `make` | Slower, and the hashes need storing. The owner chose the counter |
 | Keep whole-program compilation on CONS-32 | It needs about 78 MB on the host, which can never fit in 16 MiB |
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

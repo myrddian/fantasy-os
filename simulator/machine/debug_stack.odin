@@ -109,3 +109,6 @@ after_call :: proc(machine: ^Machine, address: u32) -> bool {
 	return short == CALL || (short == CALLI && ram[address - 1] == 0) ||
 	       (address >= 6 && ram[address - 6] == LONG && ram[address - 5] == CALL)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

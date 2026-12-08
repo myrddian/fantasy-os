@@ -264,3 +264,6 @@ packed_control_image_header :: proc(t: ^testing.T) {
 	_, valid := microcode.read_image(NATIVE_MICROCODE)
 	testing.expect(t, valid)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

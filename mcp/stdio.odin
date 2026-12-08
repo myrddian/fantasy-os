@@ -62,3 +62,6 @@ write_stdio :: proc(data_ptr: rawptr, data: []byte) -> bool {
 	_, newline_err := os.write(os.stdout, []byte{'\n'})
 	return newline_err == nil
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

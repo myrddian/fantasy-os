@@ -109,3 +109,6 @@ void vcon_blank_cells(uint8_t *bytes, uint8_t attr, int32_t count)
         bytes[1] = attr;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

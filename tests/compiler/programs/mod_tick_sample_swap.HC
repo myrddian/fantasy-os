@@ -73,3 +73,6 @@ I32 main()
     ModTick(&Song);
     return *CONS32_CHANNEL_POSITION(0) < 4 ? 0x600D : 6;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

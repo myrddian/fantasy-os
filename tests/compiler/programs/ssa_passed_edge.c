@@ -53,3 +53,6 @@ int main(void)
 {
     return passed(one, 10 * one) * 31 + passed_again(one, 10 * one);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -41,3 +41,6 @@ host_capacity_report :: proc(m: Host_Capacity) {
 		fmt.eprintfln("HOST_MAX_CPU %.2f MHz", mhz)
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

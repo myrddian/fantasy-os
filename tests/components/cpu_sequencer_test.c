@@ -354,3 +354,6 @@ void test_sequencer(void)
     invalid_word_is_rejected();
     reset_fetches_rewritten_control_word();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

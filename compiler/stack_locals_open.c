@@ -92,3 +92,6 @@ void stack_locals_open(StackFunction *f)
     f->open_at = i;
     renumber(f);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

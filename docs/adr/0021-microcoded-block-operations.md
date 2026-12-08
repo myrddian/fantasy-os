@@ -26,3 +26,8 @@ one dispatch.
 The instructions use the existing single bus master. The ABI leaves the documented
 kernel trap and memory rules in force. Tests check native addresses, effects, edges and
 replay. [Native ISA v5.1](../../spec/isa/native-v5.1.md)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

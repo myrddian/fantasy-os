@@ -76,3 +76,8 @@ of them. The attack direction is `+1` or `-1` toward the opposing goal.
 The genetic program can choose, repeat, swap, and nest these symbols. Sensor
 thresholds, movement arithmetic, impulses, and referee rules stay fixed by the
 simulator. The maximum evolved tree has 31 nodes and depth four.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

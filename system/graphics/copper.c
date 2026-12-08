@@ -112,3 +112,6 @@ bool demo_wobble(uint32_t frame)
     }
     return gfx_copper_commit(NULL) == CONS32_DEVICE_OK;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

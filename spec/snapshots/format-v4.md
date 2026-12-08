@@ -59,3 +59,8 @@ The register block uses the v2 word indices. Words 0–18, 32–63 and 64–87 k
 | 24–31 | Reserved, zero |
 
 Restore validates the device payload before it changes the CPU or memory. It rejects a MODE above 2, a CURSOR or CURSOR_STYLE above `FFFF`, a PENDING or ENABLE above `1F`, a non-zero reserved word, and all the v2 payload conditions. Snapshot bytes cover guest-visible device state including text RAM, font RAM and the interrupt controller, and the same replay rule as v2 applies: the run is deterministic given identical host events at the same virtual edges.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

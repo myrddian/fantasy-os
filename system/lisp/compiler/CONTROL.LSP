@@ -221,3 +221,6 @@
     (if count
         (%cc-count-loop s spec (cdr args) env scope binding slot saved result)
         (%cc-list-loop s spec (cdr args) env scope binding slot saved result))))
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

@@ -76,3 +76,6 @@ void lisp_wake_waiters(LispWorld *world)
     }
     execution->waiting = still_waiting;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

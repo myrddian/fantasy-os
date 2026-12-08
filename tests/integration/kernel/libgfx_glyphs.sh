@@ -55,3 +55,6 @@ jq -e -s '
 ' "$out" >/dev/null ||
     fail "glyph_read: $(jq -s -c 'map(select(.id > 2000) | .result.structuredContent)' "$out")"
 echo "libgfx glyphs: glyph plane calls, banded blits, BlitWait, Blitter v2 queue and glyph_read passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

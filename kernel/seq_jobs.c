@@ -273,3 +273,6 @@ int32_t SeqFinish(uint32_t handle)
     return stream_write(handle, SQ_CONTROL, SQ_FINISH);
 }
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -59,3 +59,6 @@ bool rm_bass_note(enum RmScore score, uint32_t order, uint32_t row, BassHit *hit
     hit->length = score == RM_GLASS ? 5 : 3 + (hit->accent != 0);
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

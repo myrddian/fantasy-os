@@ -75,3 +75,6 @@ for name in rect_hc.o RECTHC; do
 done
 
 echo 'block rect: cons32_block.h in C and HolyC32, guest CC and LD parity, mnemonics and sprite passed'
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -89,3 +89,6 @@ def make_disk(folder, linked, source, use_pair, modules=None):
         for p in (modules/'COMP.B2', modules/'EMACS.C32M', modules/'system/lisp/compiler/COMPILER.LSP'):
             subprocess.run(['build/cons32-disk', disk, 'write', p, '/LISP/'+p.name], check=True)
     return disk
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

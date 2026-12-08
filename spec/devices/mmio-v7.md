@@ -50,3 +50,8 @@ LBA status remains a device status on a legal COMMAND write. A legal BLIT_START 
 READY when it publishes a device-specific rejection through BLIT_STATUS.
 
 Superseded by [peripherals v8](mmio-v8.md), which grows the block medium to 32 MiB.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -388,3 +388,8 @@ address zero, and ends at or below RAM size minus 2 MiB under the
 data and illegal instruction slots. Validation of a loaded header and extent does not decode
 that payload. All earlier C32N headers are rejected. New software assembles with `.version 6`
 and compiles with the sole native target `--isa=6` (also the default).
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

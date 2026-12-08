@@ -168,3 +168,6 @@ layout_drag_to :: proc(l: ^Layout, x, y, w, h: int) {
 layout_drag_end :: proc(l: ^Layout) {
 	l.dragging = false
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

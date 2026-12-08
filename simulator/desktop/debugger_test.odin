@@ -126,3 +126,6 @@ debugger_samples_within_frames_and_preserves_their_end :: proc(t: ^testing.T) {
 	debugger_inspection_point(&d, &system)
 	testing.expect_value(t, machine.clock_count(&system), clock)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

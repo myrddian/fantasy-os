@@ -77,3 +77,6 @@ int ssa_shuffle(Insn *code, int count)
     }
     return out;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

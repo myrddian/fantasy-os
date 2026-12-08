@@ -160,3 +160,8 @@ of `COMP.B2`, `PRE.B2` and `COND.B2`, the module byte count, and an FNV-1a check
 bytes. A mismatched version, invalid record or unsupported module triggers recompilation. The
 guest writes the complete record through the filesystem. If the cache cannot be written, the
 freshly compiled module still runs.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

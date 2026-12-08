@@ -48,3 +48,6 @@ bool lisp_workbench_path(const char *path, char *absolute)
     absolute[length] = 0;
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

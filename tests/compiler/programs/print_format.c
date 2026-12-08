@@ -24,3 +24,6 @@ int main(void)
     Print("%q|%d\n", 7);
     return n;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

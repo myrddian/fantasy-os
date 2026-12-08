@@ -55,3 +55,6 @@ exchange_snapshot_mid_fill :: proc(t: ^testing.T) {
 	}
 	testing.expectf(t, snapshots >= 8, "%d snapshots", snapshots) // four fills of 2 or 3 edges each
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

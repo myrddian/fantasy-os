@@ -111,3 +111,6 @@ expect_lines() {
     ' "$out" --args "$@" >/dev/null ||
         fail "step $n, after '$line': $(jq -s -c "map(select(.id == 1000 + $n))[0].result.structuredContent.lines" "$out")"
 }
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

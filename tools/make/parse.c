@@ -204,3 +204,6 @@ void parse_file(Make *m, const char *text, size_t size)
         make_fail(m, "no targets", NULL);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

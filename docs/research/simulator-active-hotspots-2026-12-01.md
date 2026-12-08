@@ -49,3 +49,8 @@ Native Cocoa, Metal and Core Audio ran each workload separately. After 360 warmu
 | Audio queue underruns / overfull queue resets | 0 / 0 | 0 / 1 |
 
 The Maze pilot advanced from turn 58 to 430. Copper-Blitter published 1,219 scenes. Its one audio reset was the desktop observing more than 4,096 stereo frames queued. The cause of that excursion was not measured.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -75,3 +75,6 @@ setup_glyph_plane :: proc(devices: ^u8, plane: bool) -> bool {
 	}
 	return write_video(devices, cpu.VIDEO_BASE + GLYPH_CONTROL, 1 if plane else 0)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

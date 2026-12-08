@@ -120,3 +120,6 @@ void gen_pop_record(Gen *g, int32_t slot, int size)
         gen_imm(g, OP_STL, (uint32_t)slot + 4u * words);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -51,3 +51,6 @@ extern const char options_usage[];
 int options_parse(Options *opt, int argc, char **argv);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

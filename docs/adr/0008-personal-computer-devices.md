@@ -13,3 +13,8 @@ The simulator mounts an explicit 128 KiB virtual medium. Writes update that medi
 **Amendment (sound):** [ADR 0012](0012-sound-system.md) replaces the Phase 4 voices with stereo sample playback and synthesis and adds the sound interrupt source.
 
 **Graphics amendment (Proposed):** [ADR 0013](0013-graphics-device.md) records the implemented second raster, the tile and sprite scene engine, and vertical blank IRQ source 6. The decision awaits owner acceptance.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

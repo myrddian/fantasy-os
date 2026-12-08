@@ -18,3 +18,6 @@ uint64_t ram_size_register_access(const uint8_t *state, uint32_t offset, bool wr
     }
     return CONS32_BUS_READY | reg_read(state, RAM_SIZE);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

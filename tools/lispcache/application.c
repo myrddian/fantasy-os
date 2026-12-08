@@ -53,3 +53,6 @@ bool lisp_host_wrap_application(LispWorld *world, LispValue *forms)
     lisp_root_restore(world, mark);
     return ok;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

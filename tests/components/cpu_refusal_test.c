@@ -197,3 +197,6 @@ void test_cpu_refusal(void)
     flagged_reply_and_saturation();
     strict_vector_and_implicit_refusals();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

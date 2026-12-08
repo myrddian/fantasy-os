@@ -146,3 +146,6 @@ bool lispband_damage_relocation(BandBuffer *file)
     band_patch(file, (uint32_t)(view.relocs - file->bytes) + 8u, 0xffffffffu);
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

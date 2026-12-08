@@ -137,3 +137,6 @@
         (%cc-error)
         (list '%method-publish (%quoted name) (%quoted type)
               (list 'function (cons 'lambda (cons (cons var (cdr params)) body)))))))
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

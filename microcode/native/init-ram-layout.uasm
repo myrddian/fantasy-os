@@ -23,3 +23,6 @@
     EXTRACT A0 M0 0 5 -> M14            ; M14 = 31
     EXTRACT A0 M0 0 2 -> M15            ; M15 = 3
     PASS_L A0 ZERO -> NPC NATIVE
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

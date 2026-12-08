@@ -389,3 +389,8 @@ Without them (fix 2), it reaches only the one or two locals nearest the top.
 
 No fix above changes an observable result or the calling convention of an exported function.
 Fixes 4 to 6 change the ISA or the microcode and belong to the ISA rework.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

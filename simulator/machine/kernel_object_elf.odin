@@ -184,3 +184,6 @@ word :: proc(bytes: []byte, offset: int) -> u32 {
 half :: proc(bytes: []byte, offset: int) -> u32 {
 	return u32(endian.get_u16(bytes[offset:offset + 2], .Little) or_else 0)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -105,3 +105,6 @@ void stack_deep_apply(Cpu *cpu, const Microinstruction *ins, uint32_t value)
         stack->entries[stack_slot(stack, 0)] = value;
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

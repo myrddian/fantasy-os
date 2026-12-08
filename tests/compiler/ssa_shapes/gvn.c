@@ -117,3 +117,6 @@ int loop_clobbered(int n)
     }
     return x;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

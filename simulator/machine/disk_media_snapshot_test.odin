@@ -51,3 +51,6 @@ disk_snapshot_replays_only_the_outstanding_media_response :: proc(t: ^testing.T)
 	saved[4] = 17
 	testing.expect(t, !restore_snapshot(&m, saved))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -60,3 +60,6 @@ static U0 TextPaneInks(class Theme *t)
         pane_cursor[a] = gfx_glyph_cell(0, ink, t->cursor, 0);
     }
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

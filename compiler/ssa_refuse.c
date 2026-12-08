@@ -188,3 +188,6 @@ void ssa_report_step4(SsaReport *r, const char *name, SsaStep4 outcome, Buffer *
     buf_puts(out, step4_names[outcome]);
     buf_putc(out, '\n');
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

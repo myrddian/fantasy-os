@@ -144,3 +144,6 @@ static U0 IconTitle(class Pane *p, class Theme *t)
 
     IconQueue(IconOfPane(t, p), p->x + p->w - ICON_SIZE, p->y, fg, bg);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -289,3 +289,6 @@ int main(int argc, char **argv)
     overlapping_voice(argv[1]);
     return 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

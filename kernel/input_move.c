@@ -102,3 +102,6 @@ void input_move_finish(int32_t console, ConsoleInput *to, uint32_t since)
     to->posted = in->posted;
     input_console_replace(console, to);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

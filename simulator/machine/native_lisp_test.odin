@@ -116,3 +116,6 @@ lisp_pair_snapshot :: proc(t: ^testing.T) {
 	defer delete(stack)
 	testing.expect(t, len(stack) == 1 && stack[0] == 1)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

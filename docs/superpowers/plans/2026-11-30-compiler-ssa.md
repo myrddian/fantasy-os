@@ -284,3 +284,8 @@ Split further if a file nears 300 lines.
 - [ ] **Step 2: Write** ADR 0036 (design, rulings, refusal coverage, tags added in Tasks 2 and 9, measurements, phase 3 candidates: inliner, type-based aliasing, PGO through `ssa_block_weight`), update `c-calling-v1.md` where stack use changes, move the SSA rows in `docs/compiler-optimisations.md` from In progress to On by default or Behind a flag, and add "loop-head alignment" if the measurements support it.
 - [ ] **Step 3: Run** `rm -rf build && PATH=/usr/bin:$PATH LC_ALL=C make -k test-all` and record its exit status captured directly, not through a pipe.
 - [ ] **Step 4:** commit `cons32cc: SSA optimiser on by default; ADR 0036`. Report to the owner and ask whether to run `make test-selfhost`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

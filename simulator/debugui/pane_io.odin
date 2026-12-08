@@ -155,3 +155,6 @@ sequencer_line :: proc(s: machine.Sequencer_Channel) -> string {
 		s.channel, machine.Sequencer_State(s.state), s.pc, word_or_empty(s.word0, s.pair_valid & 1 != 0),
 		word_or_empty(s.word1, s.pair_valid & 2 != 0), machine.sequencer_wait_name(wait), target)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

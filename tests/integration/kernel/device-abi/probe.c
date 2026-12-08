@@ -17,3 +17,6 @@ Cons32DeviceStatus abi_probe(const uint8_t *bytes, uint32_t length, int32_t bias
     *output = seed ^ (uint32_t)bias ^ sum;
     return CONS32_DEVICE_OK;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

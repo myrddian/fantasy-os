@@ -43,3 +43,8 @@ other new registers. The CPU snapshots contain 5,552 u64 words as before, with t
 [CPU block v4 fields](../snapshots/format-v10.md#cpu-block-v4) in former reserved slots.
 
 Superseded by [ABI v13](c-odin-v13.md), which grows the block medium to 32 MiB.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

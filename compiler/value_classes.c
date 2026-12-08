@@ -176,3 +176,6 @@ void value_kill_memory(Scan *s)
     }
     s->memory_count = 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

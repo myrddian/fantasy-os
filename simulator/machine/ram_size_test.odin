@@ -157,3 +157,6 @@ snapshot_current_round_trips_at_32_mib :: proc(t: ^testing.T) {
 	copy(snapshot[ram_word:], "\x00\x00\x00\x02")
 	testing.expect(t, restore_snapshot(&fork, snapshot))
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -57,3 +57,8 @@ The standalone assembler emits a fixed-size image of 2,056 bytes. The monitor ac
 | 1,544 | 512 | 256 little-endian unsigned 16-bit entries, each 0–255 for a target or 256 for a missing entry |
 
 The monitor rejects an unsupported header, the wrong length, invalid instruction encodings and out-of-range dispatch entries. C validates both stores before changing machine state. No host struct layout is part of the format. Phase 1 and Phase 2 images still run in Phase 3. Earlier decoders reject opcodes that were reserved in their phase.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

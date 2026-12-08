@@ -202,3 +202,6 @@ read_crash_report :: proc(machine: ^Machine) -> (report: Crash_Report) {
 	report.view, report.kernel = read_kernel_view(machine)
 	return report
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

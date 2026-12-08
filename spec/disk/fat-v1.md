@@ -99,3 +99,8 @@ Tools fail without changing the image. The kernel reports the same conditions as
 `cons32-disk IMAGE format | ls PATH | mkdir PATH | put HOSTFILE PATH | write HOSTFILE PATH | append HOSTFILE PATH | get PATH HOSTFILE | rm PATH`
 
 `format` creates or replaces IMAGE with an empty 8 MiB image. The other commands need an existing image of exactly 8 MiB with a valid boot block. `ls` prints one line for each live entry other than `.` and `..`, in directory order: `NAME.EXT`, a tab and the size for a file, and `NAME.EXT/`, a tab and `<DIR>` for a directory. Every command that changes the image writes a complete copy and renames it over IMAGE only on success. Errors print `cons32-disk: MESSAGE` to standard error and exit with status 1, and a malformed command line exits with status 2.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

@@ -95,3 +95,6 @@ bool rm_button_hit(const RmButton *b, int col, int row)
 {
     return row == b->row && col >= b->x && col < b->x + b->width;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

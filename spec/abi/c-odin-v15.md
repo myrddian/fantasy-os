@@ -22,3 +22,8 @@ vblanks from the current video accumulator. Its result is independent of the 32-
 counter wrapping. A request for zero vblanks returns zero. Snapshot v12 keeps its existing layout.
 
 See [ABI v16](c-odin-v16.md) for the interrupt-wait phase.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

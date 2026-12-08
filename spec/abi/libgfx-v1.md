@@ -426,3 +426,8 @@ uses byte moves. A nonzero residual reports `CONS32_DEVICE_REFUSED`. The accepte
 may already be present. Checked scalar palette and flip accesses use the current bus reply.
 Read outputs change only on success. The library leaves the sticky refusal record available
 to the program.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

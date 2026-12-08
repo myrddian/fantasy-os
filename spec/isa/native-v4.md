@@ -44,3 +44,8 @@ A C32N v4 image starts with `43 33 32 4e 04 00 00 00`. It holds code and data mi
 **Assembly.** A source whose first directive is `.version 4` assembles to a v4 image. It accepts exactly what a `.version 3` source does, and the assembler keeps the 12 MiB code limit of v2. The disassembler prints `.version 4` first for a v4 image.
 
 **Compiler.** `cons32cc --isa=4` writes v4 images ([C builtins](../lang/c-builtins-v1.md#target-options)). The compiler cannot know the board's RAM, so its own limit stays `00C00000`, and the loader enforces `T − 200000h`.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

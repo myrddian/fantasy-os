@@ -136,3 +136,6 @@ Cons32DeviceStatus gfx_issue_blit(uint32_t operation, const GfxOperand *source,
     gfx_state.job.wait = CONS32_GFX_WAIT_BLIT;
     return CONS32_DEVICE_PENDING;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

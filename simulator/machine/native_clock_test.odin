@@ -140,3 +140,6 @@ v5_1_clock_read_only_selectors_trap_on_raw_write :: proc(t: ^testing.T) {
 		testing.expect_value(t, state.native.clock_high_latch, u32(0xeeddaa55))
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

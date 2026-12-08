@@ -88,3 +88,6 @@ store_entry :: proc(disk: Disk, slot: Slot, entry: Entry) -> string {
 mark_deleted :: proc(disk: Disk, slot: Slot) {
 	disk.data[int(slot)] = DELETED
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

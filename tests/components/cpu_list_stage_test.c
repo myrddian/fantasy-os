@@ -206,3 +206,6 @@ void test_cpu_list_stage(void)
     stage_incomplete_and_owned();
     stage_queue_fails_on_blank();
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -51,3 +51,6 @@ void elf_put_symbol(Buffer *b, uint32_t name, uint32_t value, int bind, int type
 void elf_write_file(Buffer sec[SEC_COUNT], uint32_t bss_size, uint32_t first_global, Buffer *b);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

@@ -276,3 +276,6 @@ bool console_switch_key(uint32_t scancode)
     }
     return false; /* F10 and F11 are reserved, and reach the shown console */
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

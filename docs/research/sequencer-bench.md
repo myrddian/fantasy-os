@@ -352,3 +352,8 @@ can commit ordered changes to those channels through [timed sample batches](../.
 For disk-backed WAV playback, use native read-ahead to feed sequencer PCM.
 Benchmark startup, refill margin, and exact output. The WAV read-ahead path
 is experimental. [WAV read-ahead benchmark](sequencer-wav-buffer-and-load.md)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

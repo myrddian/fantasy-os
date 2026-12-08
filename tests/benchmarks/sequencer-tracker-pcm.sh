@@ -51,3 +51,6 @@ for backend in ram disk direct; do
     printf '%s\n' "$row" >> "$results/replay.tsv"
 done
 cat "$results/replay.tsv"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

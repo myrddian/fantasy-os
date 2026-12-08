@@ -42,3 +42,6 @@ static U0 ThemeDefault(class Theme *t);
 static I32 ThemeLoad(U8 *name, class Theme *t);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

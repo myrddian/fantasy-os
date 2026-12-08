@@ -19,3 +19,6 @@ cmp "$scratch/monitor.txt" "$scratch/desktop.txt"
 grep -E '^Random samples 3000 +Active [1-9][0-9]+ +WAITIRQ [1-9][0-9]+' "$scratch/desktop.txt" > /dev/null
 grep -E '[[:xdigit:]]{8}  [[:alpha:]_]' "$scratch/desktop.txt" > /dev/null
 echo "Hotspots: monitor and desktop agree on kernel symbols, sampled execution and parked time"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

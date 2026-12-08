@@ -78,3 +78,6 @@ profile_is_absent_from_snapshots :: proc(t: ^testing.T) {
 	_, ok = profile_read(&system, 0, rows[:])
 	testing.expect(t, !ok)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -128,3 +128,6 @@ void lisp_module_drop(LispWorld *, const LispValue *descriptor);
 void lisp_module_reap(LispWorld *);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

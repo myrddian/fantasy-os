@@ -24,3 +24,6 @@ void KernelMain(void)
     console_print("SELFHOST make: exit %d at %u ms\n", code, TimeMs());
     kernel_halt(code == 0 ? MAKE_PASSED : MAKE_FAILED);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

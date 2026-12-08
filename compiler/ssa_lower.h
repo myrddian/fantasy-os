@@ -336,3 +336,6 @@ void ssa_open_all(SsaEmit *e);
 void ssa_edges_copy(SsaEmit *e, int b, int only);
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

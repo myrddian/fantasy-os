@@ -127,3 +127,8 @@ Everything in the [v1 tool section](fat-v1.md#tool) applies, with these addition
 The kernel implements v2 only.
 
 Superseded by [FAT v3](fat-v3.md), which keeps this format on the 32 MiB medium.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

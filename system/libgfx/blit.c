@@ -181,3 +181,6 @@ Cons32DeviceStatus gfx_blit_key(const Cons32GfxBlit *request)
     Cons32DeviceStatus status = gfx_blit_begin(request, 1);
     return status == CONS32_DEVICE_PENDING ? gfx_run(NULL, NULL) : status;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

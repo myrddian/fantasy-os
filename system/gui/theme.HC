@@ -290,3 +290,6 @@ static I32 ThemeLoad(U8 *name, class Theme *t)
     }
     return 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

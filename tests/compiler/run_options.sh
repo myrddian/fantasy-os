@@ -286,3 +286,6 @@ run_option_tests() {
     run_option_nostart
     run_option_interrupt_twin
 }
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

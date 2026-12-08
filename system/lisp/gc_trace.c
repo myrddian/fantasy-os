@@ -75,3 +75,6 @@ bool lisp_gc_trace_step(LispWorld *world, LispCollector *gc)
     lisp_gc_shade(world, gc->trace[field]);
     return true;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

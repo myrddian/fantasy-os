@@ -279,3 +279,6 @@ const char *stack_locals_flow(StackFunction *f)
     }
     return failure;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

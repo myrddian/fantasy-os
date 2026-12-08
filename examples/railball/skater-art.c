@@ -230,3 +230,6 @@ int main(void)
     puts("};");
     return ferror(stdout) ? 1 : 0;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

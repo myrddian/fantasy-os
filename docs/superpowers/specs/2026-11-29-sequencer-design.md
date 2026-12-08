@@ -409,3 +409,8 @@ in ADR 0032. V1 has no scheduled lookahead in this design. The following remain 
 | Visible graphics and row timing | Use staging for supported VB-latched groups. Confirm whether live glyph/palette publication needs added banks, and whether a raster-row clock belongs in v1. |
 | Target scope and fault surface | Approve the explicit target/range authority, immutable driver-owned descriptors, and cooperative guest model. Exclude raw IRQ, kernel structures, MMIO-to-MMIO and disk from v1. Confirm whether RAM sink and SRAM COPY admission can land with their coherence and port requirements. |
 | Versions | Use bus v8, peripherals v12, C/Odin ABI 19, snapshot v16, and an appended kernel ABI. Freeze precise encodings and source-to-spec mappings together, before parallel work. |
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

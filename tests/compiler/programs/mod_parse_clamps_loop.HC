@@ -16,3 +16,6 @@ I32 main()
     }
     return Song.instrument[1].loop_length;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

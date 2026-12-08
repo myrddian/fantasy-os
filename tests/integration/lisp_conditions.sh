@@ -168,3 +168,6 @@ expect_lines 22 'DEBUG> |Pick Me| (17 . 18)' 'DEBUG>' "$invalid_choice"
 expect_lines 23 'DEBUG> |Pick Me| (42) ; choice' 'LISP>' '42'
 expect_lines 25 '/> run /BIN/TST/LISPFIX' '/>' 'Lisp fixed-point boundaries and sine samples passed.' 'exit 0'
 echo 'Lisp conditions: checked errors, named restarts, real divide recovery and fixed-point passed'
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

@@ -9,3 +9,6 @@
 #define LISP_APPLICATION_SOUND_BUSY() rm_audio_active()
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

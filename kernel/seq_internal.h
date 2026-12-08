@@ -63,3 +63,6 @@ void seq_free_job(SeqJob *job);
 #endif
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

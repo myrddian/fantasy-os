@@ -194,3 +194,6 @@ crash_report_shows_delivery_in_progress :: proc(t: ^testing.T) {
 	testing.expect_value(t, report.state.phase, state.phase)
 	testing.expect_value(t, report.kernel, Kernel_Error.No_Kernel)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

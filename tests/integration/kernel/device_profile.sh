@@ -42,3 +42,6 @@ screen
 finish "$image"
 expect_lines 1 '/> run AVPROBE' '/>' 'profile devices and precise waits passed' 'exit 0'
 echo "Packaged devices, transfers, task-local refusals and precise waits passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

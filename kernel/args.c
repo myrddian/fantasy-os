@@ -172,3 +172,6 @@ char **TaskArgv(int32_t *argc)
     self->no_args = NULL;
     return &self->no_args;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

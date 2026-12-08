@@ -178,3 +178,6 @@ console_request :: proc(machine: ^Machine, record: Console_Record, e: Console_En
 request_address :: proc(record: Console_Record) -> u32 {
 	return record.address + 4 * (HEADER_WORDS + CONSOLE_ENTRIES * ENTRY_WORDS)
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

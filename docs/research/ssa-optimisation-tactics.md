@@ -428,3 +428,8 @@ the allocation contents and returned all pages. All 43,200 differential guest re
 their host oracles across six compiler configurations.
 The merged normal and SSA builds each passed `make test` and `make test-all`, including
 all 712 compiler checks and the slow and desktop suites.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

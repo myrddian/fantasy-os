@@ -116,3 +116,6 @@ LispValue lisp_native_dolist_next(LispWorld *world, LispFrame *frame, uint32_t c
     lisp_native_write_slot(world, frame, element, pair[0]);
     return LISP_TRUE;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

@@ -78,3 +78,6 @@ dump() {
     done <"$scratch/dump"
     expect_lines "$dump_step" "/> run HEXDUMP /S/$dump_name" '/>' "$@" 'exit 0'
 }
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

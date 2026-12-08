@@ -217,3 +217,6 @@ Cons32DeviceStatus snd_prepare_channel(const SndSamplePlay *play, SndChannelSetu
     setup->control = play->flags | (sample->format == SND_SAMPLE_S16 ? 2u : 0u);
     return CONS32_DEVICE_OK;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

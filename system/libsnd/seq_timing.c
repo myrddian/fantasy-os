@@ -66,3 +66,6 @@ bool snd_timed_voice_complete(SndEffect *effect)
     effect->seq_job = 0;
     return committed;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

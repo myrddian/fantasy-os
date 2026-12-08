@@ -43,3 +43,6 @@ half_misaligned_store:
 .dispatch 0x1a op_storeb
 .dispatch 0x1b op_loadh
 .dispatch 0x1c op_loadhs
+
+; SPDX-FileCopyrightText: 2026 Enzo Reyes
+; SPDX-License-Identifier: GPL-3.0-or-later

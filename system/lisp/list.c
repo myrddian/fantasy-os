@@ -216,3 +216,6 @@ LispValue lisp_list_op(LispWorld *world, const char *name, LispValue arguments)
     }
     return takes_two ? dual(world, name, first, second) : single(world, name, first);
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

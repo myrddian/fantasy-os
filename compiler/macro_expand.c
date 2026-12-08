@@ -289,3 +289,6 @@ Token *macro_expand_all(Pp *pp, Token *list)
     tail->next = list;
     return head.next;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: LGPL-3.0-or-later

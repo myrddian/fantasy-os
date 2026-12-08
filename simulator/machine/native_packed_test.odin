@@ -180,3 +180,6 @@ packed_long_control_fault_precedes_stack_checks :: proc(t: ^testing.T) {
 		testing.expect_value(t, result.state.native.fault_pc, CANDIDATE)
 	}
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

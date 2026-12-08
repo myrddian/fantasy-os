@@ -56,3 +56,6 @@ enum EditorTool rm_tool_at(int col, int row)
     }
     return TOOL_NONE;
 }
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

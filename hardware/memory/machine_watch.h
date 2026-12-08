@@ -76,3 +76,6 @@ static inline bool watch_edge(Watch *watch, const Cpu *cpu)
 }
 
 #endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

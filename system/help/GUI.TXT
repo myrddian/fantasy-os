@@ -6,8 +6,12 @@ more lines choose the user, the theme and the bench:
   THEME=NAME     /SYS/THEMES/NAME.THM; WORK by default
   BENCH=FULL     or BENCH=WxH: log make bench-gui's measurements
 Themes: WORK, black and white, and FRIENDLY, the PICO-8 colours. A theme
-file holds key=value lines and # comments. A file that cannot be read, or
-a bad line, gives the built-in WORK colours and logs the line number.
+file holds key=value lines and # comments: name, palette (16 RRGGBB
+words), the colour roles and textmap (palette indices), border=line or
+round, labels=upper or as-is, font=large or normal (large: the frame bar
+in 16 x 16 glyphs with icons; normal when missing) and icon.NAME (8 rows
+of 8 characters, # for a set pixel). A file that cannot be read, or a bad
+line, gives the built-in WORK colours and logs the line number.
 The frame bar is the top line. The command line, the mouse line and the who
 line (user, theme, task, frame rate and free disk) are the bottom three.
 Between them are the shown frame's panes; MAIN starts with one SHELL pane.
@@ -23,6 +27,8 @@ frame, and dragging the line between two panes resizes them. Commands:
   scene CMD      run CMD in a scene pane, lending it the scene engine
   held           list the held full-screen programs
   resume ID      give the held program ID the screen again
+  theme NAME     switch to /SYS/THEMES/NAME.THM, or keep the theme if it
+                 does not load
 Any other name runs a saved command, then a program from /BIN, /DEMO or
 /HOME/USER/BIN, in a new pane split from the focused one. The pane shows
 done N once the program ends, until it is closed. Saved commands are

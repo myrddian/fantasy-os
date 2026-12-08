@@ -11,6 +11,7 @@
 #define ICON_STRIDE 4   // bytes a bitmap row: 2 are used, and the allocator rounds to 4
 
 static U32 icon_handles[ICON_BITMAPS]; // each icon's bitmap, or 0 for none yet
+static Bool icon_ready[ICON_BITMAPS];  // the bitmap holds the current theme's icon
 
 // The icon called name, ignoring case, or -1.
 static I32 IconFind(class Theme *t, U8 *name)
@@ -78,7 +79,8 @@ static U32 IconWide(U8 row)
 
 // Puts the theme's icons into graphics scratch as 1-bit 16 x 16 bitmaps, allocating each slot's
 // bitmap once a session. fresh: the session is new, so the old handles are gone. Returns 0, or the
-// first failure's status, with the icons after it left undrawn.
+// first failure's status. Only icons uploaded by this call are drawn: one that failed, or came
+// after a failure, is left undrawn, never shown with an earlier theme's bitmap.
 static I32 IconsUpload(class Theme *t, Bool fresh)
 {
     U8 bits[ICON_SIZE * ICON_STRIDE];
@@ -90,6 +92,7 @@ static I32 IconsUpload(class Theme *t, Bool fresh)
     if (fresh) {
         memset(icon_handles, 0, sizeof(icon_handles));
     }
+    memset(icon_ready, 0, sizeof(icon_ready));
     for (i = 0; i < t->icon_count && i < ICON_BITMAPS; i++) {
         memset(bits, 0, sizeof(bits));
         for (r = 0; r < ICON_SIZE; r++) {
@@ -108,6 +111,7 @@ static I32 IconsUpload(class Theme *t, Bool fresh)
         if (status != CONS32_DEVICE_OK) {
             return status;
         }
+        icon_ready[i] = true;
     }
     return 0;
 }
@@ -117,7 +121,7 @@ static U0 IconQueue(I32 i, I32 x, I32 y, U32 fg, U32 bg)
 {
     Cons32GfxBlit blit;
 
-    if (i < 0 || i >= ICON_BITMAPS || icon_handles[i] == 0) {
+    if (i < 0 || i >= ICON_BITMAPS || !icon_ready[i]) {
         return;
     }
     memset(&blit, 0, sizeof(blit));

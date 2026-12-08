@@ -8,6 +8,8 @@
 #   frame bar's first icon at (16, 0) is icon.shell at 2x, the shown frame's icon_back on icon,
 #   and pane 0's border is the theme's: a light grey line with rounded corners in Friendly, a
 #   black line with square ones in Workstation;
+# - a live switch keeps the panes' console cells, recolours their glyph cells by the textmap and
+#   turns the large-font frame bar band off in Workstation and on again in Friendly;
 # - theme NOSUCH given live keeps the current theme and reports it (Review Focus 4, ruling R5);
 # - a missing theme file at boot (THEME=NOSUCH) falls back to the Workstation colours and logs the
 #   problem (Review Focus 4, ruling R5);
@@ -153,6 +155,55 @@ is $((friendly_borders + 1)) c2c3c7
 is $((friendly_borders + 2)) 5f574f
 is $((friendly_borders + 3)) c2c3c7
 
+# A live switch with pane content on screen. LS's listing in pane 0 (console 3) stays as it was
+# through theme WORK and theme FRIENDLY, while its glyph cells take each theme's textmap colours
+# for attribute 07 (Friendly 6 on 1, Workstation 0 on 15) and the frame bar goes from the
+# large-font band (display Copper on, 16 x 16 cells) to 8 x 16 text (Copper off) and back.
+# live_reads: queues console_cells 3, a glyph_read of the pane's first console row, one of the
+# frame bar and video_inspect, and leaves the first call in $n.
+live_reads() {
+    call console_cells '{"id":3}'
+    call glyph_read '{"x":0,"y":2,"w":16,"h":1}'
+    call glyph_read '{"x":0,"y":0,"w":128,"h":1}'
+    call video_inspect
+    n=$((calls - 3))
+}
+
+# live_is N FG BG BAR COPPER: live_reads from call N show cell 1 of the pane's first row in FG on
+# BG, the frame bar as BAR and the display Copper enabled as COPPER.
+live_is() {
+    result $(($1 + 1)) | jq -e --argjson fg "$2" --argjson bg "$3" '
+        .cells[0][1] | ((. / 4096 | floor) % 256) == $fg and ((. / 1048576 | floor) % 256) == $bg
+    ' >/dev/null || fail "pane cells are not $2 on $3: $(result $(($1 + 1)) | jq -c .cells)"
+    result $(($1 + 2)) | jq -e --arg bar "$4" '.lines == [$bar]' >/dev/null ||
+        fail "frame bar is not '$4': $(result $(($1 + 2)) | jq -c .lines)"
+    result $(($1 + 3)) | jq -e --argjson on "$5" '.display_copper.effective.enabled == $on' >/dev/null ||
+        fail "display Copper is not enabled=$5: $(result $(($1 + 3)) | jq -c .display_copper)"
+}
+
+start live
+type_gui "ls /SYS"
+clocks "$STEP_CLOCKS"
+live_reads
+before=$n
+cmdline "theme WORK"
+live_reads
+as_work=$n
+cmdline "theme FRIENDLY"
+live_reads
+back=$n
+finish "$gui_img"
+
+result "$before" | jq -e '.lines | index("/> ls /SYS") != null' >/dev/null ||
+    fail "pane 0 shows no listing: $(result "$before" | jq -c .lines)"
+for n in "$as_work" "$back"; do
+    [ "$(result "$n" | jq -c .lines)" = "$(result "$before" | jq -c .lines)" ] ||
+        fail "the switch changed console 3: $(result "$n" | jq -c .lines)"
+done
+live_is "$before" 6 1 "   MAIN" true
+live_is "$as_work" 0 15 "  MAIN" false
+live_is "$back" 6 1 "   MAIN" true
+
 # A missing theme file at boot: Workstation colours, and the problem logged.
 gui_disk nosuch NOSUCH
 start nosuch
@@ -203,4 +254,4 @@ for i in 0 1 2; do
         fail "console $((3 + i)) differs between the themes: $(result $((first + i)) | jq -c .lines)"
 done
 grep -q 'THEMES' "$scratch/friendly-2.json" || fail "pane 2 shows no listing: $(cat "$scratch/friendly-2.json")"
-echo "gui themes: switching live, icons, borders, a missing theme, labels and the same cells passed"
+echo "gui themes: switching live, icons, borders, a switch over pane content, a missing theme, labels and the same cells passed"

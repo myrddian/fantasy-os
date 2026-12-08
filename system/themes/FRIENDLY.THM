@@ -19,7 +19,8 @@ cursor=8
 textmap=1 12 3 12 8 2 4 6 5 12 11 12 14 13 10 7
 border=round
 labels=upper
-# The frame bar in the large font: each 8 x 16 glyph with its columns doubled, 16 x 16.
+# font=large or normal (normal when the key is missing). large: the frame bar in a 16 x 16
+# font, each 8 x 16 glyph with its columns doubled, with an icon on each frame button.
 font=large
 # Icons, 8 x 8 and drawn at 2x in one theme colour: one a frame kind, for the frame bar's
 # buttons and the pane titles. Rows from the top, # a set pixel.

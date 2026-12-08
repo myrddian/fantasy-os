@@ -81,12 +81,48 @@ static int32_t atlas(void)
     return 0;
 }
 
+/* One gfx_raster_copy of a single band, timed with interrupts off from before the call to after
+ * it, so the edges bound from above the span a band keeps interrupts off. */
+static uint32_t masked_band(const uint8_t *source, uint32_t width, uint32_t rows)
+{
+    uint32_t period = *CONS32_TIMER_PERIOD(0);
+    __builtin_di();
+    uint32_t before = *CONS32_TIMER_REMAINING(0);
+    Cons32DeviceStatus status = gfx_raster_copy(0, 400, source, width, width, rows);
+    uint32_t after = *CONS32_TIMER_REMAINING(0);
+    __builtin_ei();
+    if (period == 0 || status != CONS32_DEVICE_OK) {
+        return 0;
+    }
+    return before >= after ? before - after : period - (after - before);
+}
+
+/* The longest masked spans of a band, each the largest of four, printed as LIBGFX raster copy
+ * edges: 1 x 1 (the call's own cost, most of it outside the masked span), then one whole band of
+ * each of widths 1, 8, 320 and 1024 (system/libgfx/raster_copy.c's band_rows). */
+static int32_t masked_spans(const uint8_t *source)
+{
+    static const uint32_t shapes[5][2] = {{1, 1}, {1, 108}, {8, 61}, {320, 3}, {1024, 1}};
+    uint32_t most[5] = {0, 0, 0, 0, 0};
+
+    for (uint32_t shape = 0; shape < 5; shape++) {
+        for (uint32_t run = 0; run < 4; run++) {
+            uint32_t edges = masked_band(source, shapes[shape][0], shapes[shape][1]);
+            CHECK(edges != 0);
+            most[shape] = edges > most[shape] ? edges : most[shape];
+        }
+    }
+    Print("LIBGFX raster copy edges %u %u %u %u %u\n", most[0], most[1], most[2], most[3], most[4]);
+    return 0;
+}
+
 /* gfx_raster_copy: a RAM rectangle to the draw page, its argument checks, and once the route has
  * moved, as at a borrow (GRAPHICS_RELEASE cancels the buffered mode), CONFLICT with nothing
  * written. The session is closed after the release. */
 static int32_t raster_copy(void)
 {
     static uint8_t source[4 * 64];
+    static uint8_t big[1024 * 3];
     for (uint32_t i = 0; i < sizeof(source); i++) {
         source[i] = (uint8_t)(40u + i % 61u);
     }
@@ -100,6 +136,9 @@ static int32_t raster_copy(void)
     CHECK(gfx_raster_copy(0, 0, (const uint8_t *)(*CONS32_RAM_SIZE - 2u), 4, 4, 1) ==
           CONS32_DEVICE_INVALID);
     OK(gfx_raster_copy(0, 0, source, 64, 0, 0));
+    OK(gfx_raster_copy(0, 0, source, 64, 0, 5));
+    CHECK(gfx_raster_copy(0, 0, source, 0x80000000u, 4, 3) == CONS32_DEVICE_INVALID);
+    CHECK(masked_spans(big) == 0);
     *CONS32_GRAPHICS_RELEASE = 1;
     PIXEL_1024(300, 300) = 7;
     CHECK(gfx_raster_copy(300, 300, source, 64, 4, 1) == CONS32_DEVICE_CONFLICT);

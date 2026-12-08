@@ -129,23 +129,32 @@ draw page of a buffered session, as for every drawing call.
 
 - **Checks.** It needs an open session of the caller's with no operation admitted, as the drawing
   calls do (`CONS32_DEVICE_INVALID` or `CONS32_DEVICE_BUSY`). The rectangle must lie wholly on the
-  raster, with x and y not negative, and stride must be at least width; the source's
-  `(height − 1) × stride + width` bytes must be in RAM. Otherwise `CONS32_DEVICE_INVALID`,
-  writing nothing. An empty rectangle returns OK. There is no clipping and no logic mode: the
-  bytes are stored as they are.
-- **The route.** The copy goes in bands of at most 2,048 bytes (whole rows, at least one). Each
-  band checks the session's route, its raster, mode, buffering, front page and flip count, with
-  interrupts off and copies in the same span, about 5,300 edges at most to the draw page. A
-  borrow of the screen, a GRAPHICS_RELEASE or any other change of route stops the copy at the
-  next band with `CONS32_DEVICE_CONFLICT`: nothing of that band or later ones is written, though
-  earlier bands stay. While the Blitter is busy a band waits, or with interrupts off at the call
-  returns `CONS32_DEVICE_BUSY`.
+  raster, with x and y not negative, and stride must be at least width and small enough that
+  `(height − 1) × stride` does not pass the RAM size; the source's `(height − 1) × stride + width`
+  bytes must be in RAM. Otherwise `CONS32_DEVICE_INVALID`, writing nothing. A rectangle with no
+  width or no height returns OK at once, touching nothing. There is no clipping and no logic
+  mode: the bytes are stored as they are.
+- **The route.** The copy goes in bands of whole rows. `MOVER` to the draw page costs about 2.6
+  edges a byte and about 21 a row, so a band has `2,560 × 5 / (13 × width + 105)` rows, at least
+  one: 3 rows of 320 bytes, 61 of 8, 108 of 1, and one row of 1,024. Each band checks the
+  session's route, its raster, mode, buffering, front page and flip count, with interrupts off
+  and copies in the same span. A borrow of the screen, a GRAPHICS_RELEASE or any other change of
+  route stops the copy at the next band with `CONS32_DEVICE_CONFLICT`: nothing of that band or
+  later ones is written, though earlier bands stay. While the Blitter is busy a band waits, or
+  with interrupts off at the call returns `CONS32_DEVICE_BUSY`.
+- **The masked span** (measured by the `make test-libgfx` probe, timing one whole band with
+  interrupts off from before the call to after it, so the call's own checks are included and the
+  figures bound the span from above). The largest of four runs: 1 × 1, 1,549 edges; a band of
+  1 × 108, 4,101; of 8 × 61, 3,703; of 320 × 3, 4,281; of 1,024 × 1, 4,115. An interrupt that comes
+  during a band is served at its end, adding its handler, up to 3,915 clocks measured for the
+  kernel's hold steps (`docs/research/perf-log.md`), so the worst is about 8,196, under the
+  8,295-clock limit.
 - **A refusal.** A band whose `MOVER` leaves units outstanding after a device refusal returns
   `CONS32_DEVICE_REFUSED`.
 - **Pane and scene sessions** get `CONS32_GFX_REFUSED`: a pane session's raster is its own surface,
   and a scene session has no raster.
-- **Cost.** 320 × 240 bytes take about 200,000 edges, the `MOVER` rate of ADR 0029 plus a route
-  check a band.
+- **Cost.** 320 × 240 bytes measured 265,414 edges in the GUI's pixel pane (`make bench-gui`),
+  the `MOVER` at about 198,000 and 80 bands' route checks.
 
 ## Scene sessions
 
@@ -218,8 +227,9 @@ text. The v1 fixtures run unchanged on the
 system console, a text console.
 
 The core probe of `make test-libgfx` (`tests/integration/kernel/libgfx/transfers.c`) copies a
-RAM rectangle with `gfx_raster_copy` and checks its corners on the draw page and its argument
-checks; after a GRAPHICS_RELEASE has moved the route, as a borrow does, the call returns
+RAM rectangle with `gfx_raster_copy` and checks its corners on the draw page, its argument
+checks (a stride of `0x80000000` over 3 rows among them) and an empty rectangle; it prints the
+masked spans above as `LIBGFX raster copy edges`; after a GRAPHICS_RELEASE has moved the route, as a borrow does, the call returns
 `CONS32_DEVICE_CONFLICT` and the marked raster byte is unchanged. The GUI's pixel panes use it
 (`make test-gui`).
 

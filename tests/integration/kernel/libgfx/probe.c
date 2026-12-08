@@ -23,6 +23,11 @@ int32_t main(void)
         Print("LIBGFX transfer check %d\n", result);
         return 1;
     }
+    result = probe_text();
+    if (result) {
+        Print("LIBGFX text check %d\n", result);
+        return 1;
+    }
     result = probe_timing();
     if (result) {
         Print("LIBGFX timing check %d\n", result);

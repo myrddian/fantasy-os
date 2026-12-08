@@ -36,7 +36,7 @@ bool gfx_surface(uint32_t handle, GfxSurface *surface)
 
 static uint32_t first_fit(uint32_t size)
 {
-    uint32_t start = GFX_ATLAS_AREA;
+    uint32_t start = GFX_TEXT_AREA;
     while (size <= GFX_SCRATCH_BYTES - start) {
         uint32_t next = start;
         for (uint32_t i = 0; i < GFX_BITMAP_LIMIT; ++i) {

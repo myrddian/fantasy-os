@@ -83,6 +83,42 @@ and written into the words it meets, a read-modify-write under the mask. `gfx_fo
 `gfx_close` free the atlases, so call `gfx_font_reload` after changing the font, as in v1. The
 box a text call may draw is marked for the next present when the call begins.
 
+## Raster text
+
+`gfx_text` and `gfx_text_begin` in a hardware session draw with the Blitter v2
+[expand](../devices/mmio-v11.md#expand) operation (START 4) instead of v1's colour atlases. The
+pixels are v1's: the foreground on a glyph's set bits and the background, or nothing for
+`CONS32_GFX_TRANSPARENT`, on its clear bits, each through the session's
+[logic mode](libgfx-v1.md#blitter-v2).
+
+- **Font rows.** The first 4 KiB of graphics scratch hold a 1-bit copy of the font, 16 bytes a
+  glyph at `16 × glyph`. A glyph's rows are copied from Font RAM, four word stores, on its first
+  use in the session, after the Blitter is idle, since the Blitter refuses CPU writes to a source
+  it is reading. The copy serves every colour, so call `gfx_font_reload` after changing the font,
+  as in v1; until then a changed glyph keeps its copied rows in every colour.
+- **One expand a glyph.** An 8 × 16 glyph is one expand from its rows, stride 1, onto the raster:
+  320 Blitter edges at an even column in replace, against 416 for v1's key copy from an atlas. In
+  replace, opaque text draws its background in the same expand. In a logic mode, opaque text
+  first fills its clipped box with the background, as v1 does, and then expands every glyph
+  transparently, so a set pixel goes through the mode twice and the result matches v1.
+- **The whole string as one queue.** When the session clip keeps every pixel of the string,
+  `gfx_text` writes a [descriptor queue](../devices/mmio-v11.md#queue) of the background's fill
+  bands and one expand a glyph into the next 8 KiB of scratch, starts it once and sleeps in
+  `BlitWait` until it ends. The CPU writes 12 words a glyph instead of starting each expand. If an
+  entry is refused, which only a renderer started outside LIBGFX can cause, the call finishes the
+  string from the first entry that did not complete, a glyph at a time.
+- **A glyph at a time.** A string the clip cuts, and every step of `gfx_text_begin`, start one
+  expand a glyph and move on without waiting for it, so the Blitter draws one glyph while the CPU
+  prepares the next. The step after the last glyph, and a step after `gfx_cancel`, wait for the
+  last expand to retire. A glyph that the clip cuts at the page's left edge is still one expand,
+  which the Blitter clips. A glyph that the session clip cuts inside its first byte, and every
+  glyph of a direct session, is expanded by the CPU, one row a step.
+- **Scratch.** Raster text keeps the first 12 KiB of scratch, the font rows and the queue, so
+  bitmaps share the remaining 244 KiB, where v1 reserved 64 KiB for two atlases.
+
+A call returns once every pixel is drawn, as in v1. The step interface is v1's: one glyph a
+step at offset `index`, length 1.
+
 ## Presenting, waiting and the palette
 
 - **`gfx_present(&fence)`** marks the union of every box the session drew, from the drawing calls
@@ -190,6 +226,13 @@ After each of the thread's three presents the program takes the damage as the co
 the whole surface, the union of the bitmap draws, then the union of the clipped draws and the
 text. The v1 fixtures run unchanged on the
 system console, a text console.
+
+The same target runs `tests/integration/kernel/libgfx/text.c` in a `CONS32_GFX_BUFFERED_1024`
+session for [raster text](#raster-text): a three-glyph string as one queue, opaque and
+transparent; 128 glyphs in XOR opaque over a filled row, whose background needs two fill bands;
+a glyph that the clip cuts inside its byte and two glyphs cut by the page's left edge; and the
+step interface run to its end and cancelled after its first glyph. `tests/benchmarks/gfx-text.sh`
+measures raster text against expand and queue calls made by the program, and never asserts.
 
 `make test-scene-lease` runs `tests/kernel/programs/scenepane.c` through
 `tests/integration/kernel/scene_lease.sh`: the owner in raster 1 leases the scene to a game,

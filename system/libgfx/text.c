@@ -8,11 +8,18 @@
 
 #include <string.h>
 
-#define GLYPH_BYTES (GFX_GLYPH_WIDTH * GFX_GLYPH_HEIGHT)
+/* Raster text (spec/abi/libgfx-v2.md#raster-text). Each glyph is one Blitter v2 expand (START 4)
+ * of its 16 font rows, copied once from Font RAM into the first 4 KiB of scratch, so a glyph costs
+ * 320 Blitter edges at an even column instead of a 416-edge key copy from a colour atlas. Opaque
+ * text in replace draws its background in the same expand. In a logic mode the background is
+ * filled first and the glyphs are expanded over it transparently, so that set pixels go through
+ * the mode twice, as v1 drew them. A glyph that the session clip cuts inside its byte, and every
+ * glyph of a direct session, is expanded by the CPU a row a step. */
 
 void gfx_atlas_reset(void)
 {
     memset(gfx_state.atlases, 0, sizeof(gfx_state.atlases));
+    memset(gfx_state.font_glyphs, 0, sizeof(gfx_state.font_glyphs));
     gfx_state.recent_atlas = 0;
     gfx_pane_atlas_drop();
 }
@@ -24,6 +31,20 @@ Cons32DeviceStatus gfx_font_reload(void)
         gfx_atlas_reset();
     }
     return status;
+}
+
+/* The expand shared by every glyph that the clip keeps whole, when it keeps every row. */
+static void text_command(GfxJob *job, uint32_t fg, uint32_t bg)
+{
+    job->whole_rows = gfx_state.route != 0 && job->original.top >= gfx_state.clip.top &&
+                      job->original.bottom <= gfx_state.clip.bottom;
+    job->command.source.stride = 1u;
+    job->command.destination.base = gfx_state.raster_base;
+    job->command.size = CONS32_PACK_XY(GFX_GLYPH_WIDTH, GFX_GLYPH_HEIGHT);
+    job->command.color = fg;
+    job->command.mode = gfx_state.logic | CONS32_BLIT_BACKGROUND(bg & 255u) |
+                        (bg == CONS32_GFX_TRANSPARENT ? CONS32_BLIT_TRANSPARENT : 0u);
+    job->command.operation = CONS32_BLIT_EXPAND;
 }
 
 Cons32DeviceStatus gfx_text_begin(int32_t x, int32_t y, uint32_t length, uint32_t color,
@@ -49,53 +70,56 @@ Cons32DeviceStatus gfx_text_begin(int32_t x, int32_t y, uint32_t length, uint32_
 
     gfx_job_begin(GFX_TEXT);
     GfxJob *job = &gfx_state.job;
-    job->phase = background == CONS32_GFX_TRANSPARENT ? 1u : 0u;
-    job->color = job->phase ? color : background;
-    job->background = color;
+    /* Phase 0 fills the background, so it holds the fill's colour in `color` until it ends. */
+    bool fill = background != CONS32_GFX_TRANSPARENT && gfx_state.logic != CONS32_GFX_REPLACE;
+    job->phase = fill ? 0u : 1u;
+    job->color = fill ? background : color;
+    job->background = fill ? color : background;
     job->bounds = clipped;
     job->original = text;
     job->length = length;
+    text_command(job, color, fill ? CONS32_GFX_TRANSPARENT : background);
     return CONS32_DEVICE_PENDING;
 }
 
-static uint32_t atlas_for(uint32_t color)
+/* Copies `glyph`'s rows into scratch on its first use, four word stores. The Blitter refuses CPU
+ * writes to scratch while it reads from it, so the copy first waits for it to be idle. */
+Cons32DeviceStatus gfx_font_load(uint32_t glyph)
 {
-    for (uint32_t i = 0; i < 2; ++i) {
-        if (gfx_state.atlases[i].valid && gfx_state.atlases[i].color == color) {
-            gfx_state.recent_atlas = i;
-            return i;
-        }
+    if (GFX_FONT_LOADED(glyph)) {
+        return CONS32_DEVICE_OK;
     }
-
-    uint32_t chosen = gfx_state.recent_atlas ^ 1u;
-    if (!gfx_state.atlases[0].valid) {
-        chosen = 0;
-    } else if (!gfx_state.atlases[1].valid) {
-        chosen = 1;
+    Cons32DeviceStatus status = gfx_guard(false);
+    if (status != CONS32_DEVICE_OK) {
+        return status;
     }
-
-    GfxAtlas *atlas = &gfx_state.atlases[chosen];
-    memset(atlas->glyphs, 0, sizeof(atlas->glyphs));
-    atlas->color = color;
-    atlas->valid = true;
-    gfx_state.recent_atlas = chosen;
-    return chosen;
+    const volatile uint8_t *rows = CONS32_FONT_RAM + glyph * GFX_GLYPH_HEIGHT;
+    volatile uint32_t *words = (volatile uint32_t *)(CONS32_BLIT_SCRATCH + glyph * GFX_GLYPH_HEIGHT);
+    for (uint32_t i = 0; i < GFX_GLYPH_HEIGHT / 4u; ++i) {
+        words[i] = (uint32_t)rows[4u * i] | (uint32_t)rows[4u * i + 1u] << 8 |
+                   (uint32_t)rows[4u * i + 2u] << 16 | (uint32_t)rows[4u * i + 3u] << 24;
+    }
+    gfx_state.font_glyphs[glyph / 32u] |= 1u << (glyph & 31u);
+    return CONS32_DEVICE_OK;
 }
 
-static uint32_t atlas_address(const GfxJob *job)
-{
-    return (uint32_t)CONS32_BLIT_SCRATCH + job->atlas * GFX_ATLAS_BYTES + job->glyph * GLYPH_BYTES;
-}
-
-static uint32_t atlas_key(uint32_t color)
-{
-    return color ? 0u : 255u;
-}
-
-static GfxBox glyph_box(const GfxJob *job)
+/* The expand of glyph `job->index`, clipped to the session clip, in job->glyph's rows. */
+static GfxExpand glyph_expand(const GfxJob *job)
 {
     int32_t left = job->original.left + (int32_t)(job->index * GFX_GLYPH_WIDTH);
-    return gfx_box(left, job->original.top, GFX_GLYPH_WIDTH, GFX_GLYPH_HEIGHT);
+    GfxBox area = gfx_box(left, job->original.top, GFX_GLYPH_WIDTH, GFX_GLYPH_HEIGHT);
+    GfxExpand e = {
+        {(uint32_t)CONS32_BLIT_SCRATCH + job->glyph * GFX_GLYPH_HEIGHT, 1u, 1u, GFX_GLYPH_HEIGHT,
+         false},
+        gfx_intersect(&area, &gfx_state.clip),
+        0,
+        0,
+        job->color,
+        job->background,
+    };
+    e.column = e.box.left - area.left;
+    e.row = e.box.top - area.top;
+    return e;
 }
 
 static Cons32DeviceStatus next_glyph(GfxJob *job)
@@ -103,105 +127,89 @@ static Cons32DeviceStatus next_glyph(GfxJob *job)
     ++job->index;
     job->phase = 1;
     job->row = 0;
-    job->column = 0;
-    job->admitted = false;
     return job->index == job->length ? CONS32_DEVICE_OK : CONS32_DEVICE_PENDING;
 }
 
-static Cons32DeviceStatus glyph_select(GfxJob *job, const uint8_t *slice)
-{
-    GfxBox area = glyph_box(job);
-    job->bounds = gfx_intersect(&area, &gfx_state.clip);
-    if (gfx_empty(&job->bounds)) {
-        return next_glyph(job);
-    }
-
-    job->glyph = slice[0];
-    job->atlas = atlas_for(job->color);
-    uint32_t mask = gfx_state.atlases[job->atlas].glyphs[job->glyph / 32u];
-    job->phase = mask & (1u << (job->glyph & 31u)) ? 3u : 2u;
-    return CONS32_DEVICE_PENDING;
-}
-
-static uint32_t atlas_word(uint32_t bits, uint32_t color, uint32_t key, uint32_t start)
-{
-    uint32_t result = 0;
-    for (uint32_t i = 0; i < 4; ++i) {
-        uint32_t shift = start - i;
-        uint32_t index = bits & (1u << shift) ? color : key;
-        result |= index << (8u * i);
-    }
-    return result;
-}
-
-static Cons32DeviceStatus glyph_expand(GfxJob *job)
+/* One row of a glyph the Blitter cannot take, with the CPU. */
+static Cons32DeviceStatus glyph_scalar(GfxJob *job)
 {
     Cons32DeviceStatus status = gfx_guard(false);
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
-
-    uint32_t key = atlas_key(job->color);
-    volatile uint32_t *pixels = (volatile uint32_t *)atlas_address(job);
-    for (uint32_t i = 0; i < 4; ++i) {
-        uint32_t row = job->row++;
-        uint32_t bits = CONS32_FONT_RAM[job->glyph * GFX_GLYPH_HEIGHT + row];
-        pixels[row * 2u] = atlas_word(bits, job->color, key, 7u);
-        pixels[row * 2u + 1u] = atlas_word(bits, job->color, key, 3u);
-    }
-    if (job->row == GFX_GLYPH_HEIGHT) {
-        gfx_state.atlases[job->atlas].glyphs[job->glyph / 32u] |= 1u << (job->glyph & 31u);
-        job->row = 0;
-        job->phase = 3;
-    }
-    return CONS32_DEVICE_PENDING;
-}
-
-static Cons32DeviceStatus glyph_scalar(GfxJob *job, const GfxBox *area)
-{
-    Cons32DeviceStatus status = gfx_guard(false);
-    if (status != CONS32_DEVICE_OK) {
-        return status;
-    }
-
-    int32_t y = job->bounds.top + (int32_t)job->row;
-    uint32_t key = atlas_key(job->color);
-    uint32_t source = atlas_address(job) + (uint32_t)(y - area->top) * GFX_GLYPH_WIDTH;
-    uint32_t destination = gfx_state.raster_base + (uint32_t)y * gfx_state.width;
-    for (int32_t x = job->bounds.left; x < job->bounds.right; ++x) {
-        uint8_t pixel = *(const volatile uint8_t *)(source + (uint32_t)(x - area->left));
-        if (pixel != key) {
-            gfx_plot(destination + (uint32_t)x, pixel);
-        }
-    }
+    GfxExpand e = glyph_expand(job);
+    int32_t y = e.box.top + (int32_t)job->row;
+    gfx_expand_pixels(&e, y, 0, (uint32_t)(e.box.right - e.box.left));
     ++job->row;
-    return y + 1 == job->bounds.bottom ? next_glyph(job) : CONS32_DEVICE_PENDING;
+    return y + 1 == e.box.bottom ? next_glyph(job) : CONS32_DEVICE_PENDING;
 }
 
-static Cons32DeviceStatus glyph_draw(GfxJob *job)
+/* The command of an unclipped glyph, which the clip keeps whole, from the clip and job->command. */
+static bool glyph_whole(GfxJob *job, GfxCommand *command)
 {
-    if (job->admitted) {
-        Cons32DeviceStatus ready = gfx_guard(false);
-        if (ready != CONS32_DEVICE_OK) {
-            return ready;
-        }
-        return job->cancel ? CONS32_DEVICE_OK : next_glyph(job);
+    int32_t left = job->original.left + (int32_t)(job->index * GFX_GLYPH_WIDTH);
+    if (!job->whole_rows || left < gfx_state.clip.left ||
+        left + (int32_t)GFX_GLYPH_WIDTH > gfx_state.clip.right) {
+        return false;
     }
+    *command = job->command;
+    command->source.base = (uint32_t)CONS32_BLIT_SCRATCH + job->glyph * GFX_GLYPH_HEIGHT;
+    command->destination.xy = CONS32_PACK_XY(left, job->original.top);
+    return true;
+}
 
-    GfxBox area = glyph_box(job);
-    if (gfx_state.route == 0) {
-        return glyph_scalar(job, &area);
+/* The command of a glyph the clip cuts, or false when the Blitter cannot take it. */
+static bool glyph_clipped(GfxJob *job, GfxCommand *command)
+{
+    GfxExpand e = glyph_expand(job);
+    if (!gfx_expand_hardware(&e)) {
+        job->phase = 2;
+        return false;
     }
-    GfxSurface stencil = {
-        atlas_address(job), GFX_GLYPH_WIDTH, GFX_GLYPH_WIDTH, GFX_GLYPH_HEIGHT, false
-    };
-    GfxSurface raster = gfx_raster_surface();
-    GfxOperand source = gfx_operand(&stencil, job->bounds.left - area.left,
-                                    job->bounds.top - area.top);
-    GfxOperand destination = gfx_operand(&raster, job->bounds.left, job->bounds.top);
-    uint32_t size = CONS32_PACK_XY(job->bounds.right - job->bounds.left,
-                                   job->bounds.bottom - job->bounds.top);
-    return gfx_issue_blit(CONS32_BLIT_COLOR_KEY, &source, &destination, size, atlas_key(job->color));
+    gfx_expand_band(&e, 0, command);
+    return true;
+}
+
+/* Starts glyph `slice[0]`'s expand and moves on without waiting for it: the next start waits
+ * while the Blitter is busy, and `admitted` makes a cancel or the end wait for the last one. */
+static Cons32DeviceStatus glyph_start(GfxJob *job, const uint8_t *slice)
+{
+    job->glyph = slice[0];
+    Cons32DeviceStatus status = gfx_font_load(job->glyph);
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
+    GfxCommand command;
+    if (!glyph_whole(job, &command)) {
+        GfxExpand e = glyph_expand(job);
+        if (gfx_empty(&e.box)) {
+            return next_glyph(job);
+        }
+        if (!glyph_clipped(job, &command)) {
+            return glyph_scalar(job);
+        }
+    }
+    status = gfx_start_command(&command);
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
+    job->admitted = true;
+    status = next_glyph(job);
+    if (status == CONS32_DEVICE_OK) {
+        job->phase = 3; /* the last glyph: wait for it */
+        return CONS32_DEVICE_PENDING;
+    }
+    return status;
+}
+
+/* The end, or a cancel, once the last admitted expand retires. */
+static Cons32DeviceStatus text_drain(void)
+{
+    Cons32DeviceStatus status = gfx_guard(false);
+    if (status == CONS32_DEVICE_PENDING) {
+        gfx_state.job.wait = CONS32_GFX_WAIT_BLIT;
+    }
+    return status;
 }
 
 static Cons32DeviceStatus text_locked(GfxJob *job, const uint8_t *slice)
@@ -212,18 +220,20 @@ static Cons32DeviceStatus text_locked(GfxJob *job, const uint8_t *slice)
             return status;
         }
         job->color = job->background;
+        job->background = CONS32_GFX_TRANSPARENT;
+        job->admitted = false;
         job->row = 0;
         job->column = 0;
         job->phase = 1;
         return CONS32_DEVICE_PENDING;
     }
-    if (job->phase == 1) {
-        return glyph_select(job, slice);
+    if (job->phase == 3 || job->cancel) {
+        return text_drain();
     }
     if (job->phase == 2) {
-        return glyph_expand(job);
+        return glyph_scalar(job);
     }
-    return glyph_draw(job);
+    return glyph_start(job, slice);
 }
 
 Cons32DeviceStatus gfx_text_step(const uint8_t *slice)
@@ -231,6 +241,29 @@ Cons32DeviceStatus gfx_text_step(const uint8_t *slice)
     uint32_t enabled = gfx_irq_save();
     Cons32DeviceStatus status = text_locked(&gfx_state.job, slice);
     gfx_irq_restore(enabled);
+    return status;
+}
+
+/* gfx_text has every glyph at hand: one queue when the clip keeps the whole string, else the
+ * steps without gfx_step's checks, which also finish a queue that stopped early. */
+static Cons32DeviceStatus text_finish(const uint8_t *glyphs)
+{
+    GfxJob *job = &gfx_state.job;
+    Cons32DeviceStatus status = CONS32_DEVICE_PENDING;
+    if (gfx_text_queue_fits(job)) {
+        status = gfx_text_queue(job, glyphs);
+    }
+    while (status == CONS32_DEVICE_PENDING) {
+        job->wait = CONS32_GFX_WAIT_NONE;
+        uint32_t index = job->index < job->length ? job->index : 0u;
+        uint32_t enabled = gfx_irq_save();
+        status = text_locked(job, glyphs + index);
+        gfx_irq_restore(enabled);
+        if (status == CONS32_DEVICE_PENDING && job->wait != CONS32_GFX_WAIT_NONE && enabled != 0) {
+            gfx_wait(job->wait);
+        }
+    }
+    job->kind = GFX_NONE;
     return status;
 }
 
@@ -245,7 +278,7 @@ Cons32DeviceStatus gfx_text(int32_t x, int32_t y, const uint8_t *glyphs, uint32_
         return status;
     }
     /* A pane has every glyph at hand, so it draws them without the step loop's overhead. */
-    return gfx_state.pane ? gfx_pane_text_finish(glyphs) : gfx_run(glyphs, NULL);
+    return gfx_state.pane ? gfx_pane_text_finish(glyphs) : text_finish(glyphs);
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

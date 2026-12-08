@@ -6,10 +6,11 @@
 
 #include "probe.h"
 
+/* Bitmaps share scratch after raster text's first 12 KiB: 244 rows of 1024 bytes. */
 static int32_t reserve(void)
 {
     uint32_t large, small = 100;
-    OK(gfx_bitmap_alloc(1024, 192, &large));
+    OK(gfx_bitmap_alloc(1024, 244, &large));
     CHECK(gfx_bitmap_alloc(1, 1, &small) == CONS32_DEVICE_NO_SPACE);
     CHECK(small == 100);
     OK(gfx_bitmap_free(large));
@@ -62,7 +63,8 @@ static int32_t paired_blit(void)
     return 0;
 }
 
-static int32_t atlas(void)
+/* The font rows are copied on a glyph's first use, so a change shows only after a reload. */
+static int32_t font_cache(void)
 {
     static const uint8_t glyph[1] = {200};
     for (uint32_t row = 0; row < 16; ++row) {
@@ -79,8 +81,8 @@ static int32_t atlas(void)
     CONS32_FONT_RAM[200 * 16u] = 0x40;
     OK(gfx_text(50, 30, glyph, 1, 0, CONS32_GFX_TRANSPARENT));
     CHECK(PIXEL_1024(50, 30) == 0 && PIXEL_1024(51, 30) == 19);
-    OK(gfx_text(50, 30, glyph, 1, 94, 19));
-    CHECK(PIXEL_1024(50, 30) == 19 && PIXEL_1024(51, 30) == 94);
+    OK(gfx_text(50, 30, glyph, 1, 94, 19)); /* a new colour still draws the copied rows */
+    CHECK(PIXEL_1024(50, 30) == 94 && PIXEL_1024(51, 30) == 19 && PIXEL_1024(57, 30) == 94);
     OK(gfx_font_reload());
     OK(gfx_text(60, 30, glyph, 1, 0, CONS32_GFX_TRANSPARENT));
     CHECK(PIXEL_1024(60, 30) == 19 && PIXEL_1024(61, 30) == 0);
@@ -98,7 +100,7 @@ int32_t probe_transfers(void)
     if (result) {
         return result;
     }
-    result = atlas();
+    result = font_cache();
     if (result) {
         return result;
     }

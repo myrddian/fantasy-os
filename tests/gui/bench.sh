@@ -30,14 +30,6 @@ PANE=3
 # shellcheck source=tests/integration/gui/gui.sh
 . "$gui_tests/gui.sh"
 
-# bench_disk NAME BENCH: a copy of gui.img whose BOOT.CFG also has BENCH=BENCH.
-bench_disk() {
-    cp "$gui_img" "$scratch/$1.img"
-    printf 'SESSION=/BIN/GUI\nUSER=USER\nTHEME=FRIENDLY\nBENCH=%s\n' "$2" >"$scratch/$1.cfg"
-    "$disk_tool" "$scratch/$1.img" write "$scratch/$1.cfg" /SYS/BOOT.CFG >/dev/null ||
-        fail "cannot write BOOT.CFG into $1.img"
-}
-
 # seconds N COUNT: the last COUNT "GUI bench F ..." lines of console_cells call N, one a line.
 seconds() {
     result "$1" | jq -r '.lines[] | select(test("^GUI bench [0-9]"))' | tail -n "$2"
@@ -51,7 +43,7 @@ tagged() {
 }
 
 # The full-area pane: idle for 3 s, then the repaint lines.
-bench_disk full FULL
+gui_disk full FRIENDLY FULL
 start full
 clocks $((3 * SECOND))
 call console_cells '{"id":1}'
@@ -62,7 +54,7 @@ repaint=$(tagged 1 'GUI bench repaint ' 2 | awk '{ s += $1; if ($1 > m) m = $1; 
     printf "%d edges (max %d) over %d repaints", s / n, m, n }')
 
 # An 80 x 30 pane: keys while idle, then FLOOD at one line a frame for 5 s, measured over 2 s.
-bench_disk scroll 80x30
+gui_disk scroll FRIENDLY 80x30
 start scroll
 for _ in $(seq "$KEYS"); do
     call crash_report

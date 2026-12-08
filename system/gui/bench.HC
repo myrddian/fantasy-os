@@ -56,6 +56,16 @@ static U0 BenchConfig(class GuiState *g, U8 *value)
     g->bench_rows = h;
 }
 
+// For BENCH=WxH, the MAIN pane's rectangle at the pane area's top left, w by h pixels, whose
+// console is W x H under its title strip; otherwise w and h are left alone.
+static U0 BenchPaneSize(class GuiState *g, I32 *w, I32 *h)
+{
+    if (g->bench_columns > 0) {
+        *w = g->bench_columns * GUI_CELL_W;
+        *h = (g->bench_rows + 1) * GUI_CELL_H;
+    }
+}
+
 static U0 BenchStart()
 {
     gui_bench.start = TimeEdges();

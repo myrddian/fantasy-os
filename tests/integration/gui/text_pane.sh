@@ -8,7 +8,11 @@
 # colour and the first cell's pixels the Font RAM bitmap of C. In Workstation, /BIN/TST/FLOOD
 # floods the pane for 300 frames (Review Focus 1): afterwards the glyph map matches the console,
 # whose last number line is FLOOD's last, and FLOOD's blue-on-black lines, white on white after
-# the textmap, are drawn black on white by the contrast rule.
+# the textmap, are drawn black on white by the contrast rule. FLOOD 300 1 prints a line a frame,
+# so each draw finds a scroll of a row or two and turns the shadow (the path between no scroll and
+# a whole new screen): in the full-area pane and in an 81 x 20 pane (BENCH=81x20), whose odd width
+# starts every other row on a half word, the glyph map ends equal to the console, with 300 as the
+# last number and the cursor's colour in one cell only, the cursor's.
 set -eu
 
 mcp=$1
@@ -24,6 +28,7 @@ INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
 
 FLOOD_CLOCKS=50000000 # about 190 frames; FLOOD floods for 300 (5 s, 80 M edges)
+PACED_CLOCKS=100000000 # FLOOD 300 1: 300 frames, 80 M edges, and the prompt
 
 # shellcheck source=tests/integration/gui/gui.sh
 . "$(dirname "$0")/gui.sh"
@@ -149,4 +154,60 @@ cells 5 | jq -e --argjson lines "$(glyphs 5)" '
     ($numbers | length) > 20 and
     all($numbers[] as $y | $rows[$y][0]; fg == 0 and bg == 15)
 ' >/dev/null || fail "FLOOD's lines are not black on white in Workstation"
-echo "gui text pane: LS in the pane, colours, the cursor, the font and FLOOD passed"
+# paced_end N GLYPHS: console_cells call N, equal to GLYPHS, ends with 300 and the prompt.
+paced_end() {
+    same "$1" "$2"
+    result "$1" | jq -e '(.lines | map(select(. != ""))) as $l | $l[-2:] == ["300", "/>"]' \
+        >/dev/null ||
+        fail "FLOOD 300 1 does not end with 300 and the prompt: $(result "$1" | jq -c .lines)"
+}
+
+# only_cursor CELLS CURSOR: in the rows of cell words CELLS, background 8, Friendly's cursor, is
+# in the cell at CURSOR ([x, y]) and in no other, and every other cell, the last column's
+# included, has background 1, Friendly's textmap for black.
+only_cursor() {
+    printf '%s' "$1" | jq -e --argjson at "$2" '
+        def bg: (. / 1048576 | floor) % 256;
+        [to_entries[] | .key as $y | .value | to_entries[] | select(.value | bg == 8) |
+            [.key, $y]] == [$at] and all(.[][]; bg == 1 or bg == 8)
+    ' >/dev/null || fail "the cursor colour is not only at $2, or a cell is off the pane's paper"
+}
+
+# cursor_of N: console 3's cursor as [x, y] in console_list call N.
+cursor_of() {
+    result "$1" | jq -c --argjson id "$PANE" '.consoles | map(select(.id == $id))[0] |
+        [.cursor_x, .cursor_y]'
+}
+
+# A line a frame in the full-area pane (Friendly).
+start paced
+call console_send "{\"id\":$PANE,\"text\":\"/BIN/TST/FLOOD 300 1\\n\"}"
+clocks "$PACED_CLOCKS"
+call console_cells "{\"id\":$PANE}"
+pane_reads
+call console_list
+finish "$gui_img"
+
+paced_end 2 "$(glyphs 3)"
+only_cursor "$(cells 3)" "$(cursor_of 5)"
+
+# A line a frame in an 81 x 20 pane: its console is console 3 too, and its glyphs are the
+# rectangle of 81 columns from (0, 2).
+gui_disk odd FRIENDLY 81x20
+start odd
+call console_send "{\"id\":$PANE,\"text\":\"/BIN/TST/FLOOD 300 1\\n\"}"
+clocks "$PACED_CLOCKS"
+call console_cells "{\"id\":$PANE}"
+call glyph_read '{"x":0,"y":2,"w":81,"h":20}'
+call console_list
+call glyph_read '{"x":81,"y":2,"w":1,"h":20}'
+finish "$scratch/odd.img"
+
+result 2 | jq -e '.w == 81 and .h == 20' >/dev/null ||
+    fail "the odd pane's console: $(result 2 | jq -c '[.w, .h]')"
+paced_end 2 "$(result 3 | jq -c .lines)"
+only_cursor "$(result 3 | jq -c .cells)" "$(cursor_of 4)"
+# Column 81, beside the pane, is desktop: blank transparent cells the pane never wrote.
+result 5 | jq -e 'all(.cells[][]; . == 268435488)' >/dev/null ||
+    fail "the odd pane wrote past its 81 columns: $(result 5 | jq -c .cells)"
+echo "gui text pane: LS in the pane, colours, the cursor, the font, FLOOD and a line a frame passed"

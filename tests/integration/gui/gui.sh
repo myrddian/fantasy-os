@@ -12,10 +12,14 @@ STEP_CLOCKS=${STEP_CLOCKS:-10000000}
 # shellcheck source=tests/integration/kernel/session.sh
 . "${gui_tests:-$(dirname "$0")}/../kernel/session.sh"
 
-# gui_disk NAME THEME: a copy of gui.img at $scratch/NAME.img whose BOOT.CFG names THEME.
+# gui_disk NAME THEME [BENCH]: a copy of gui.img at $scratch/NAME.img whose BOOT.CFG names THEME,
+# and with BENCH a BENCH= line too (system/gui/bench.HC), which can size the MAIN pane.
 gui_disk() {
     cp "$gui_img" "$scratch/$1.img"
     printf 'SESSION=/BIN/GUI\nUSER=USER\nTHEME=%s\n' "$2" >"$scratch/$1.cfg"
+    if [ -n "${3:-}" ]; then
+        printf 'BENCH=%s\n' "$3" >>"$scratch/$1.cfg"
+    fi
     "$disk_tool" "$scratch/$1.img" write "$scratch/$1.cfg" /SYS/BOOT.CFG >/dev/null ||
         fail "cannot write BOOT.CFG into $1.img"
 }

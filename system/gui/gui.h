@@ -1,7 +1,8 @@
 // The GUI session program's shared declarations (GUI plan G2, ADR 0028 with Amendment 1). The
-// program is one program object and one translation unit: gui.HC includes theme.HC and
-// chrome.HC, so every function is static. A global function would be exported into the system
-// symbol table and clash with a program that defines the same name (TaskRun refuses duplicates).
+// program is one program object and one translation unit: gui.HC includes config.HC, theme.HC,
+// chrome.HC, pane_ink.HC, pane.HC, text_pane.HC and bench.HC, so every function is static. A
+// global function would be exported into the system symbol table and clash with a program that
+// defines the same name (TaskRun refuses duplicates).
 #ifndef GUI_H
 #define GUI_H
 
@@ -68,7 +69,7 @@ class GuiFrame {
     U8 name[GUI_NAME_MAX + 1];
 };
 
-// A text pane (text_pane.HC): a console the GUI owns, with the program started in it, drawn as
+// A text pane (pane.HC, text_pane.HC): a console the GUI owns, with the program started in it, drawn as
 // glyph-plane cells inside its rectangle. The rectangle's first cell row is the title strip and
 // the console's cells fill the rest. The glyph map is single-buffered (cells show as written, at
 // the next scanout), so one shadow serves both draw pages: cells is the console's grid as last
@@ -136,10 +137,14 @@ static I32 ThemeLoad(U8 *name, class Theme *t);
 // chrome.HC
 static U0 ChromeDraw(class Theme *t, class GuiState *g);
 
-// text_pane.HC
+// pane_ink.HC
 static U0 TextPaneInks(class Theme *t);
+
+// pane.HC
 static I32 PaneOpen(class Pane *p, I32 number, U8 *path, I32 x, I32 y, I32 w, I32 h);
 static U0 PaneCheck(class Pane *p);
+
+// text_pane.HC
 static U0 TextPaneDraw(class Pane *p, class Theme *t, I32 force);
 
 #endif

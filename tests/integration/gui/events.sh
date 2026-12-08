@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Sourced by the GUI's layout and routing tests after gui.sh: event words and the helpers that
 # type and click into console 1, the GUI's own (ruling R1), as the keyboard and mouse would.
 

@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: cmdline.sh MCP KERNEL.c32n DISK-TOOL GUI-IMG
 # The command line (system/gui/cmdline.HC, complete.HC, commands.HC, history.HC and saved.HC, GUI
 # plan G2 Task 4) on the real kernel through MCP, typed into console 1 as the keyboard would:

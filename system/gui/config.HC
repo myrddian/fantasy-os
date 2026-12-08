@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // /SYS/BOOT.CFG's lines for the GUI (GUI plan G2): USER=, THEME= and BENCH= (bench.HC), read by
 // the kernel's line rules.
 

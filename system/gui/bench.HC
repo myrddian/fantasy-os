@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // make bench-gui's measurements (GUI plan G2 Task 2, ruling R7; tests/gui/bench.sh). They are
 // taken only when /SYS/BOOT.CFG has a BENCH= line, FULL for the full-area MAIN pane or WxH for a
 // MAIN pane whose console is W x H cells, and are only ever reported, never checked. The work of a

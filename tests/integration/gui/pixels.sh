@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: pixels.sh MCP KERNEL.c32n DISK-TOOL GUI-IMG
 # Pixel panes and scene panes (system/gui/pixel_pane.HC, scene_pane.HC, GUI plan G2 Task 5) on the
 # real kernel through MCP, in the Friendly theme. Each new pane is the right half of MAIN's, at

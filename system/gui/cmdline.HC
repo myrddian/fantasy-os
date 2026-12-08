@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // The command line (GUI plan G2 Tasks 3 and 4), on row 45: F10 focuses it, characters and
 // Backspace edit it, and Return runs it (commands.HC), adds it to the history (history.HC) and
 // gives the focus back to the focused pane. Return and Backspace act as characters: the desktop

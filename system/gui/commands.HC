@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // The command line's commands (GUI plan G2 Tasks 3 and 4). A line is a name and its arguments,
 // split at blanks, with no quoting. The name is looked up in this order:
 // 1. the built-ins, a table that later tasks add rows to:

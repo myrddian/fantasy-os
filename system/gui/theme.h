@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // The GUI's themes (GUI plan G2, Global Constraints): what a theme file holds, as theme.HC reads
 // it. gui.h includes this; the program is one translation unit, so the functions are static.
 #ifndef GUI_THEME_H

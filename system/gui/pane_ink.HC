@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Text colours for the panes (GUI plan G2 Task 2): the ink tables that text_pane.HC draws cells
 // with. A text attribute's foreground (bits 3:0) and background (bits 7:4) go through the
 // theme's textmap to palette indices. The contrast rule: when both give the same colour on the

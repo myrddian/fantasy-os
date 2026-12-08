@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Pixel panes (GUI plan G2 Task 5, ADR 0028 section 2 and Amendment 1 section A2): a pixel console
 // the GUI owns, whose program draws on its surface, usually through a LIBGFX pane session, and
 // marks what it drew with ConDamage. Each draw takes the damage with ConDamageTake and copies that

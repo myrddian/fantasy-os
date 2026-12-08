@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # The GUI session program, /BIN/GUI (GUI plan G2). It is one HolyC32 program object built from
 # system/gui/gui.HC, which includes the other system/gui files, linked with the C library and
 # LIBGFX. Its themes go into /SYS/THEMES of system.img. build/gui.img is system.img with

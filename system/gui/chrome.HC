@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // The chrome (GUI plan G2): the frame bar on row 0, the desktop under the panes, and the command
 // line, the mouse-documentation line and the who line on rows 45 to 47. Text is glyph-plane
 // cells built in a RAM row and written with gfx_glyph_cells. The raster under them is filled with

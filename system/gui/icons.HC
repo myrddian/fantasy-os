@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Icons (GUI plan G2 Task 6, the GUI shell design section 2): a theme's icon.NAME pictures, 8 x 8
 // pixels drawn at 2x, so 16 x 16, in one theme colour on another. Each is a 1-bit bitmap in
 // graphics scratch with its rows and columns doubled, which an expand entry of look.HC's Blitter

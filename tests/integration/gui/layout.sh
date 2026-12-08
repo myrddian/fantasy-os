@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: layout.sh MCP KERNEL.c32n DISK-TOOL GUI-IMG
 # Frames, panes, focus and input routing (system/gui/layout.HC, route.HC, cmdline.HC and
 # commands.HC, GUI plan G2 Task 3) on the real kernel through MCP. Everything is typed into

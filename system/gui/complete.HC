@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Completion on the command line (GUI plan G2 Task 4). Tab completes the word before the cursor:
 // - the first word, when it has no /, from the built-ins, the saved commands and the programs
 //   (files without a dot) of /BIN, /DEMO and /HOME/<user>/BIN, written in lower case;

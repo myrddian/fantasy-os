@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Text panes' cell renderer (GUI plan G2 Task 2, ADR 0028 Amendment 1 sections A2 and A7). Each draw
 // reads only the console's rows written since the last one, with ConRows, straight into the
 // pane's shadow, which keeps the console's ring order: shadow row g is grid row g, which holds

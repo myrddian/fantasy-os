@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Sourced by the GUI tests: MCP sessions on build/gui.img, whose /SYS/BOOT.CFG runs /BIN/GUI
 # (docs/superpowers/plans G2). It builds on tests/integration/kernel/session.sh, whose start,
 # clocks, call and finish queue and send the requests. The caller sets mcp, kernel, disk_tool,

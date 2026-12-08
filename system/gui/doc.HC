@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // The mouse-documentation line (GUI plan G2, the GUI shell design section 2), on row 46: what the
 // left, middle and right buttons do over the item under the pointer, which is the frame bar's
 // frame buttons, the command line, a divider, a pane, a pixel or scene pane's body, or the desktop,

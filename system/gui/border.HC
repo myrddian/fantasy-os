@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Pane borders (GUI plan G2 Task 6, the GUI shell design section 2: 1-pixel or rounded borders by
 // theme). A text pane's body, under its title strip, has a 1-pixel rule down its left and right
 // edges and along its bottom, in the title colour, or in title_text where the title colour is the

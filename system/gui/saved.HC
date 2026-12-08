@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Saved commands (GUI plan G2 Task 4). /HOME/<user>/COMMANDS.TXT holds NAME=command line lines and
 // may be edited by hand, so it is read line by line at start (Review Focus 3). A blank line is no
 // command. A line with no =, a name that is empty, over 40 characters or holds a space, a / or an

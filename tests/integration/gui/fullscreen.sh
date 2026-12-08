@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: fullscreen.sh MCP KERNEL.c32n DISK-TOOL GUI-IMG
 # Full-screen programs (system/gui/fullscreen.HC, GUI plan G2 Task 5, ADR 0028 Amendment 1) on the
 # real kernel through MCP. /DEMO/GFXPANEL opens LIBGFX DEFAULT on a text console, which is

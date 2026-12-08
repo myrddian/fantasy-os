@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // The pane lifecycle (GUI plan G2 Tasks 2 and 3): opening a pane on a console the GUI owns, with
 // its program started there by ConChildren and TaskRunWith, moving and resizing it, noting when
 // that program ends, ending it, and the title strip, which shows done N afterwards. text_pane.HC

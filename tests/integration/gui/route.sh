@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: route.sh MCP KERNEL.c32n DISK-TOOL GUI-IMG
 # The command line's Backspace and the pointer's routing (system/gui/route.HC and cmdline.HC, GUI
 # plan G2 Task 3) on the real kernel through MCP: splitx, Backspace and Return runs split; a left

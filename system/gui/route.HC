@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Input routing and focus (GUI plan G2 Task 3). Every event of console 1, the GUI's own, comes
 // here. F10 focuses the command line, F11 the next pane and F12 shows the next frame, which, like
 // a click on the frame bar, gives the typing back to the frame's pane. While the command line has

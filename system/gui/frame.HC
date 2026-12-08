@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Frames (GUI plan G2 Task 3): named layouts of panes, one shown at a time, with the shown one
 // highlighted in the frame bar. Each keeps its own pane tree (layout.HC) and focused pane, and the
 // programs in hidden frames keep running. The first, MAIN, is made at start.

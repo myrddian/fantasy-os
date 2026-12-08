@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: themes.sh MCP KERNEL.c32n DISK-TOOL GUI-IMG
 # Switching themes, Friendly's icons and pane borders (system/gui/look.HC, icons.HC, border.HC,
 # GUI plan G2 Task 6) on the real kernel through MCP:

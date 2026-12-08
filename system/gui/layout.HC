@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // The pane trees of frames (GUI plan G2 Task 3). Each frame tiles the pane area, rows 1 to 44,
 // with a binary tree of nodes (gui.h): a pane, or a split of a rectangle into two children side
 // by side or one above the other, at a divider. Rectangles are whole cells. A pane is never

@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Scene panes (GUI plan G2 Task 5, ADR 0028 Amendment 1 section A4): scene COMMAND runs a game in
 // a pane. The GUI leases the scene engine to the program (SceneLease), which draws its scene
 // through a LIBGFX scene session, and keeps the presentation registers, which place the scene in

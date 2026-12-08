@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Theme files (GUI plan G2, Global Constraints): /SYS/THEMES/NAME.THM is plain text, one key=value
 // a line, with # comments. Lines are split at 0A and lose a 0D and spaces at their end, as the
 // kernel reads /SYS/BOOT.CFG. A missing key keeps the built-in Workstation value. A file that

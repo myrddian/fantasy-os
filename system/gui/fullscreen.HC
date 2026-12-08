@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Full-screen programs (GUI plan G2 Task 5, ADR 0028 section 3 and Amendment 1 section A1): the GUI
 // lends its screen (GraphicsLend), so a program that opens graphics on a text console, such as a
 // LIBGFX DEFAULT or BUFFERED_1024 program run from the command line, borrows it. The kernel tells

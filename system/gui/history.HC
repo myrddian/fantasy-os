@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // The command history (GUI plan G2 Task 4): the last 100 command lines run on the command line,
 // oldest first, kept in /HOME/<user>/HISTORY.TXT one a line, so Up and Down walk them after a
 // reboot too. A line is kept without its leading and trailing blanks, and a line equal to the

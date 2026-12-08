@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: session.sh MCP KERNEL.c32n DISK-TOOL GUI-IMG
 # The GUI session program, its themes and chrome (system/gui, GUI plan G2 Task 1) on the real
 # kernel through MCP. gui.img boots /BIN/GUI with THEME=FRIENDLY: console 1 logs the theme, the

@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # SID-style effect catalog timing on CONS-32
 
 The packaged library committed all 396 eligible changes in its seven admitted

@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # CONS-32 kernel interface v3 proposal for Phase 5e
 
 Use the kernel v2 page layout and M2 program ownership delivered by ADR 0016. Preserve

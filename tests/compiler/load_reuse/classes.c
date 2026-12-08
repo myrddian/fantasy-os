@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Storage-class and source-tag shapes (docs/adr/0035-value-model.md), checked by
 // run_load_reuse.sh with the directives load_reuse/shapes.c describes. A store ends only the
 // values it may overlap, and tagged objects are read at every mention.

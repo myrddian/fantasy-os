@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU Lesser General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See COPYING.LESSER and LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 #include "parse.h"
 
 /* switch statements and their case and default labels (C99 6.8.4.2, 6.8.1). The switch

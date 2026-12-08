@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # 0013 · Mixed-mode graphics: 1024 × 768 raster and a tile and sprite scene engine
 
 **Status:** Proposed. The reference model and simulator implement the [graphics design](../superpowers/specs/2026-11-26-graphics-design.md) under [Plan G1](../superpowers/plans/2026-11-26-graphics-device.md). Formal acceptance awaits the owner. The decision proposes amendments to [0008](0008-personal-computer-devices.md) and [0010](0010-phase5a-platform-and-compiler.md).

@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; The seed fixture emits native LIT and ADD words for a restricted constant tree.
 ; The compiler can replace this exploratory pass once module emission is available.
 (defparameter *seed-bias* 0)

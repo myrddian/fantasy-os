@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # C/Odin ABI v6
 
 The public contract is [cons32.h](../../hardware/include/cons32.h). V6 is [v5](c-odin-v5.md) plus the interrupt input of [CPU v1](../microarchitecture/processor-v1.md#interrupt-input-abi-v6). Every v5 entry point, capacity, phase, fault, TRAP-reason rule and the bus protocol keep their v5 meaning and signature, except as stated here. Odin checks `cons32_cpu_abi_version()` equals 6 before allocating the CPU buffer. Nothing written for v5 runs unchanged: the machine snapshot, RAM size, disk size and microcode images changed.

@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # ADR 0035: interrupt-driven sector I/O
 
 Accepted. Supersedes the fixed disk completion latency in ADR 0008. The programming model is a one-command asynchronous block controller, inspired by SCSI command submission and completion. The existing MMIO opcodes, 512-byte buffer and logical block addresses remain the guest interface.

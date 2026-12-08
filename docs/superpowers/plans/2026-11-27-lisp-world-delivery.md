@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # CONS-32 Phase 5e delivery graph and approval ledger
 
 [Implementation plan](2026-11-27-lisp-world.md) · [Technical design](../specs/2026-11-27-lisp-world-design.md) · [ADR 0018](../../adr/0018-lisp-world.md)

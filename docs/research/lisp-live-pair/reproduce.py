@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 """Run the four primary comparisons from the CONS-32 repository root at revision 4379071."""
 from pathlib import Path
 import shlex

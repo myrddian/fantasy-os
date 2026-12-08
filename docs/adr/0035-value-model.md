@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # 0035 · The value model in cons32cc: storage classes, source tags and reuse
 
 **Status:** Accepted. Phase 1 is implemented on branch `codegen-reload-cse`; phase 2 is open

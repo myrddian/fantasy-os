@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: pool.sh MCP KERNEL.c32n DISK-TOOL SYSTEM-IMG
 # The page pool of kernel interface v2 (spec/abi/kernel-v2.md#page-pool) on the real kernel and a
 # 16 MiB RAM, driven through the shell as shell.sh does. Session 1 runs a 5 MiB program file,

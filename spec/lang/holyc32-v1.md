@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # HolyC32 language v1
 
 HolyC32 is CONS-32's own systems language: HolyC-flavoured, tied to this machine, and an easy way into C ([ADR 0010](../../docs/adr/0010-phase5a-platform-and-compiler.md)). It is C mode plus the additions in this file. C mode is the freestanding C99 subset of `cons32cc`: no floating point, no `long long`, no VLAs, and the type sizes of the [C calling convention](../abi/c-calling-v1.md). Everything C mode accepts, HolyC32 accepts with the same meaning, except for the four changes listed under [changes to C meanings](#changes-to-c-meanings).

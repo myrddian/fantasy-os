@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # FAT-simple disk format v1
 
 **Superseded by [FAT v2](fat-v2.md)**, which widens names to 40 bytes and adds change stamps. This document remains the reference for the layout, the allocation table, the allocation order and the order of effects that v2 inherits.

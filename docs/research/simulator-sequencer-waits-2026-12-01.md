@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Simulator performance after interrupt-driven disk I/O
 
 An autonomous Robo Maze run with its score playing sustained the 16 MHz guest clock on both the M1 Max and M5 Max after two simulator changes. With the earlier asynchronous disk driver, native operand decoder and stack ring already in the baseline, the same desktop run fell behind on both hosts.

@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # C/Odin ABI v11
 
 ABI v11 extends [v10](c-odin-v10.md) with the RAM size of [bus memory v5](../bus/memory-v5.md) and the `RAM_SIZE` register of [peripherals v6](../devices/mmio-v6.md). Odin checks `cons32_cpu_abi_version() == 11` before allocation. The device array keeps the v10 size, `CONS32_DEVICE_BYTES = 15043456` bytes, and follows the [snapshot v9 device layout](../snapshots/format-v9.md#device-payload-v6). The video entry points of v10 are unchanged.

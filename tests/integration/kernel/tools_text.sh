@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: tools_text.sh MCP KERNEL.c32n DISK-TOOL SYSTEM-IMG
 # The text tools in /BIN (system/tools, ADR 0015): HEXDUMP and GREP, run from the shell on the real
 # kernel through MCP, on a scratch disk with the installed tools, small files in /D and a 2 MiB

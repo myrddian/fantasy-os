@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; Stack exchange, ADR 0033 (spec/isa/native-v6.md#stack-exchange): PICK n, XCH n and PUT n
 ; with n counted from TOS = 0. Admission sends n <= 62 to the near handlers, which read or
 ; write the buffer slot for depth n in one microword; DEEP takes n from the operand latch and

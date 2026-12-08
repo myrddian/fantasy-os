@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; check_relocations (kernel/elf.c) reduced to its own loop, as cons32cc -S emits it on
 ; main 473148d, with a stub text_relocation. N valid entries; the bench times the call.
 .version 6

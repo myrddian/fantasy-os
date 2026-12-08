@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 /* The word loop of the runtime's memcpy (compiler/runtime/string.c), copied, for cons32cc to
  * compile: COUNT aligned words, as memcpy-today.s32. Built with COUNT 20 and 220. */
 #include <stddef.h>

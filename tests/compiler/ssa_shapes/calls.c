@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Values live across calls (ssa_alloc_calls.c) and the frame's fixed cost (ssa_cost.c), checked by
 // run_ssa.sh. deep_callee's own words fill the 64-entry buffer, so every call pushes the caller's
 // words out: across_deep, which keeps a frame for v's address anyway, sends x to the frame.

@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Sourced by run.sh: what make rebuilds. Times: T1 is the sources', later ones are set by hand.
 T1=200101010000
 T2=200201010000

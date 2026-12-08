@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Constant propagation and dead code (docs/superpowers/specs/2026-11-30-compiler-ssa-design.md,
 // step 3), checked by run_ssa.sh. `// ssa-asm: FUNC TEXT` needs TEXT in the --ssa -S code of FUNC
 // and `// ssa-asm-not: FUNC TEXT` needs it absent; the dump of FUNC.opt is the SSA after the

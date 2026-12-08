@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Phase 2 synchronous memory bus
 
 Addresses are unsigned 32-bit byte addresses. The CPU issues aligned 32-bit transactions with four byte enables. Bit 0 enables the byte at the request address and maps to data bits 7:0. Bit 3 enables the byte at address + 3 and maps to bits 31:24.

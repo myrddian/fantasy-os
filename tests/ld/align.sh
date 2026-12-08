@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Loop-head alignment across objects, sourced by run.sh. The compiler word-aligns each hot loop's
 # head within its object's .text (compiler/image_layout.c), so ld must start each object's .text
 # at a word (spec/abi/elf-v1.md#merged-objects). odd.o's .text is one RET, two bytes; hot.o,

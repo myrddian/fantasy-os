@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Compiler option checks, sourced by run.sh. Packed v6 is the sole native target.
 # The default and explicit target have the same header, assembly and ELF markers.
 

@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # CONS-32 native blocks, device refusals and precise waits
 
 **Proposed.** This foundation supplies LIBC, LIBGFX, LIBSND and the shared Lisp device bridge.

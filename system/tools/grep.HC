@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Literal text search. A direct search treats NUL bytes as unprinted text; recursive searches
 // skip files with NUL bytes so object files do not fill the console.
 #include "tree.HC"

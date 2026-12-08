@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # SSA against the normal path, re-measured after R0 to R5, 2026-12-01
 
 This repeats the measurements of [the SSA study](ssa-study-2026-12-01.md) on c669459, after the

@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x3B06
 // asm-seq: LIT 7 | LIT 0 | ADD
 // asm-seq: STL -4 | LDL -4 | LIT 1 | ADD | STL -4 | LDL -4

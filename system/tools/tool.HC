@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // The tools' shared helpers (ADR 0015): error and usage lines in the shell's wording, options,
 // directory listings and whole files; path.HC holds the path helpers. Each tool is one program
 // and one translation unit that includes these files, so every helper is static and no tool

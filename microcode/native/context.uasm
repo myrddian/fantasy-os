@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; Native ISA v2 interrupts, context registers and SPILL: opcodes 35-3B and vector 6
 ; (spec/isa/native-v2.md#interrupts and #context-registers). The handler address is A13.
 

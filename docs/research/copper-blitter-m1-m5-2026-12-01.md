@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Copper-Blitter on the M1 Max and M5 Max
 
 Using the guest stack pointer to address the simulator's 64-word on-chip data stack reduced unpaced Copper-Blitter frame work by 7.1% on the M1 Max and 8.4% on the M5 Max. The comparison starts with the [operand decoder optimization](demo-host-performance-2026-12-01.md) already in both builds. Both hosts ran the same pair of arm64 executables and the same guest images.

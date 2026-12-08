@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # The rectangle operations from every toolchain: cons32_block.h in C and HolyC32 on the host and
 # with the actual CC and LD on the kernel, the asm mnemonics, the -S writer, the disassembler,
 # the kernel's ELF loader, and /BIN/TST/BLOCKRECT, the brief's 64 x 48 keyed sprite.

@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # 0010 · Phase 5a: platform groundwork and the C/HolyC32 compiler
 
 **Status:** Accepted. Platform and compiler implemented. Amends [0009](0009-cpu-v1.md) with one additive interrupt input. Amends [0007](0007-native-stack-machine.md) with native ISA v2 and [0008](0008-personal-computer-devices.md) with text mode, an interrupt controller, a larger disk and character input. Amends [0006](0006-phase2-memory.md) with 16 MiB of RAM.

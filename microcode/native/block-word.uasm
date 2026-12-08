@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; MOVEW and FILLW. In a chunk A23 is the address of the next unit, M4 the step, M5 the data,
 ; M6 = src − dst, A30 the units left in the chunk and A36 one more than the units after it.
 ; Nothing is written to the stack until block-chunk.uasm. Only the device windows refuse, so

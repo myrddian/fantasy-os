@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: libgfx_pane.sh MCP KERNEL DISK-TOOL SYSTEM-IMG PROGRAM
 # The LIBGFX pane backend (spec/abi/libgfx-v2.md) on the guest kernel. /BIN/TST/PANE
 # (tests/integration/graphics/pane.c), run from SHELL, draws on a 64 x 32 pixel console from a

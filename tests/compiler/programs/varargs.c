@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x48
 // screen: x=72 [ab]
 // sum(5, 1..5) = 15, sum(0) = 0, sum(3, 100, -50, 7) = 57, total 72 = 0x48.

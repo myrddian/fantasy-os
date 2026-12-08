@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // rm [-r] PATH...: removes files and empty directories with FileDelete. With -r a directory's
 // contents go first, depth first. It goes on past a PATH that fails and exits 1 at the end if any
 // did. It refuses the root and a PATH whose last name is . or .., which name a directory above

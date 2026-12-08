@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # CONS-32 C builtins v1
 
 The kernel is written in C ([ADR 0011](../../docs/adr/0011-phase5c-kernel.md#goals)), and it needs a few machine operations that C cannot express: interrupt control, interrupt handlers, the trap handler and the task switch. `cons32cc` provides them as builtins with names that C reserves for the implementation, `__builtin_…` and `__interrupt`. A call of a builtin is an ordinary C function call and `__interrupt` is a declaration specifier, so C mode gains no new syntax and no HolyC32 construct enters it ([ADR 0010](../../docs/adr/0010-phase5a-platform-and-compiler.md), [HolyC32 C mode](holyc32-v1.md#c-mode)). Every builtin is accepted in both dialects with the same meaning.

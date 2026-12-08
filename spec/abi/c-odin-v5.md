@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # C/Odin ABI v5
 
 The public contract is [cons32.h](../../hardware/include/cons32.h). V5 describes the [CPU v1](../microarchitecture/processor-v1.md) core. It keeps the [v4](c-odin-v4.md) entry points and the bus protocol of [v3](c-odin-v3.md): `cons32_cpu_tick_bus`, `cons32_cpu_bus_request`, `cons32_memory_cycle`, `cons32_cpu_save` and `cons32_cpu_restore` have the same signatures, and Odin still evaluates the bus, ticks the CPU and then ticks the devices on every edge. Odin checks `cons32_cpu_abi_version()` equals 5 before allocating the CPU buffer. Nothing written for v4 runs unchanged, because the images, capacities and snapshot block changed.

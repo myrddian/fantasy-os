@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Machine snapshot format v4
 
 Format v4 snapshots the Phase 5a machine: [CPU v1](../microarchitecture/processor-v1.md) with the [ABI v6](../abi/c-odin-v6.md) interrupt input, 16 MiB of RAM, and the [v2 peripherals](../devices/mmio-v2.md). It replaces [v3](format-v3.md). Restore rejects v3 and older. A v3 snapshot describes 4 MiB of RAM and a 128 KiB disk and cannot be converted.

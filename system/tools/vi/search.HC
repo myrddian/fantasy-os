@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // vi's search: /TEXT and Return looks forward from the cursor for the literal TEXT, with the
 // tools' matcher (match.HC), and n looks again for the last TEXT. A search wraps at the end of the
 // file to its start, and ends at the cursor, so a match at the cursor alone is found only after

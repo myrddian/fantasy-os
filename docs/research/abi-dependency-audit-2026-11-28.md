@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # CPU ABI and ISA dependencies outside the code generators — audit, 2026-11-28
 
 The owner said the CPU calling convention will change in a few PRs, and that the compilers, Lisp's included, will optimise more aggressively. This audit lists the code outside the code generators that depends on ABI or ISA details. It is read-only and fixes nothing.

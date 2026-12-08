@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Linked programs, sourced by run.sh, which defines fail, pass, directives, compile, run_image,
 # result, has_entry and the variables used here. Each program is compiled file by file, linked
 # by LD into one object, linked with the runtime by ELFLINK at 00100000 and run. It must halt

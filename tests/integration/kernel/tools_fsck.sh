@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: tools_fsck.sh MCP KERNEL.c32n DISK-TOOL SYSTEM-IMG
 # FSCK (system/tools/fsck.HC, ADR 0015) and the DiskRead call it reads the disk with, run from the
 # shell on the real kernel through MCP. The system disk has no problem. A scratch copy gets files

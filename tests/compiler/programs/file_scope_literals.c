@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x1CF0F61
 // File-scope compound literals are static objects that only data refers to.
 // gp: 10 * 10000 + 20 * 100 + 30 = 102030. sp: 3 * 10 + 4 = 34. (102030 - 102000) * 100 + 34

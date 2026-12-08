@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x334E
 // Calls without parentheses (spec/lang/holyc32-v1.md): a function with no parameters, or whose
 // parameters all have defaults, is called by its bare name; &Name is its address.

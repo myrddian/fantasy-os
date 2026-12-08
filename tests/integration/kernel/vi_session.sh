@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Sourced by tools_vi.sh and tools_vi_edit.sh after session.sh: typing keys to VI and checking
 # its screens. The caller also sets KEY_CLOCKS and DRAW_CLOCKS.
 

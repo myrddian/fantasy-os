@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Usage: palette.sh MONITOR KERNEL.c32n SYSTEM-IMG
 # The kernel loads the standard text palette at boot (spec/abi/kernel-v1.md#boot, step 4), so the
 # banner, drawn with attribute 07, presents as AAAAAA on 000000. The boot palette is RGB332, where

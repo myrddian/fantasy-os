@@ -1,4 +1,9 @@
 #!/bin/sh
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Run from the repository root. The archived baseline and the current build need libcons32.a,
 # cons32cc, cons32-ld, cons32-disk, libc.o, kernel.c32n and system.img. The current
 # worktree also needs kernel-seq-bench.c32n for the private active disk policy trial.

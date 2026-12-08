@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x0
 // Allocator behaviour that the stress program cannot see. A failure returns its number.
 //  1 first fit: with a hole of 64 below a guard, malloc(32) lands in the hole

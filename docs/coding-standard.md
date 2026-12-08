@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # CONS-32 coding standard
 
 Use UTF-8, LF, a final newline and no trailing whitespace. Keep one logical operation per line. Aim for 100 columns and wrap at logical boundaries. Longer lines are reasonable for URLs, test fixtures and exact protocol strings. Use blank lines to separate stages of a routine. Format new code and the blocks you change. Keep broad formatting-only edits separate from functional changes.

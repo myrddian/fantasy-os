@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Synchronous memory bus v5
 
 Bus memory v5 extends [v4](memory-v4.md) with a RAM size that the board sets, as [ADR 0016](../../docs/adr/0016-memory-layout.md) decides. The transaction protocol, byte lanes, wait counts, ERROR rules and CPU-side timing are those of v4. [Peripherals v6](../devices/mmio-v6.md) adds the `RAM_SIZE` register that reports the size.

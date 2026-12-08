@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Machine snapshot format v3
 
 Format v3 snapshots the CPU v1 machine ([processor-v1](../microarchitecture/processor-v1.md)). It replaces [v2](format-v2.md) and keeps its RAM, ROM and device layout. Restore rejects v1 and v2 snapshots, which describe the v0 CPU.

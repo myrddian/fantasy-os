@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x59B
 // g 5; arr {1, 2, 0, 4} sums to 7 (12); str[0] 'a' 97 + str[3] 0 + sizeof 4 (113);
 // ps[4] 'o' 111 (224); *pa 4 (228); counter 0; p.c 65 + p.s -2 + p.i 1000 (1291);

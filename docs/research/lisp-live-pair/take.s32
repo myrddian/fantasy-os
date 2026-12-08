@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; Experiment on v6. Entry stack is world, list-pointer, output-pointer.
 ; The image builder replaces the selector and the two lisp_store relocations.
 .version 6

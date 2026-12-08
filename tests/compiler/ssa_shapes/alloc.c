@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Stack allocation and lowering (docs/superpowers/specs/2026-11-30-compiler-ssa-design.md, step
 // 4), checked by run_ssa.sh, which also refuses a PICK, PUT or XCH past depth 62 in any --ssa code.
 // The arguments stay where the caller pushed them and a frameless function keeps no ENTER. A swap

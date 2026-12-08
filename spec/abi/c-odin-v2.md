@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # C/Odin ABI v2
 
 The public contract is [cons32.h](../../hardware/include/cons32.h). All integer arguments and results have explicit widths, including sizes and alignment. The C17 host and Odin target use the same C calling convention. V2 adds image loading, dispatch table maintenance, a lookup phase, stack and dispatch observations and their fault codes. V1 numeric selectors, events and phase values retain their meanings.

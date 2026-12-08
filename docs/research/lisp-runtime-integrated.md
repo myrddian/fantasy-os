@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Packaged Lisp runtime performance at 16 MHz
 
 On the packaged EMACS, paced inserts 49–60 took **257.75 ms per key**, saving 1,216,000

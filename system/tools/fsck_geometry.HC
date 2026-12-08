@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // fsck's view of the disk's layout (spec/disk/fat-v3.md#boot-block): the boot block's words at
 // offsets 8-28, checked against the medium before anything else is read. The medium has total
 // sectors exactly when DiskRead reads sector total - 1 and refuses sector total. The table must

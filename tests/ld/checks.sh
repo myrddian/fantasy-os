@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 # Symbol tables, determinism and failures of ld, sourced by run.sh, which defines fail, pass,
 # compile and the variables used here. The fixture objects are in $scratch.
 

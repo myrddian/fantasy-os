@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+
 """Check all four Robo Maze scores on the live sound device.
 
 Run with python3 tests/integration/robo_maze_audio.py MCP KERNEL IMAGE.

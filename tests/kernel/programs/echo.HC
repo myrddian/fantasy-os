@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // ECHO, for the shell's input tests: it sleeps a second first, so a test can type while it is the
 // foreground task but not yet reading, then reads one line with GetChar up to a newline. It prints
 // how many characters came and the first 32 of them, and exits with the count.

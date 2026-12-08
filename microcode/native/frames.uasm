@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; Native ISA v2 stack shuffles, indirect calls and frames: opcodes 2B-34
 ; (spec/isa/native-v2.md#stack-shuffles and #calls-and-frames). FP is A12. The data-stack
 ; depth is (DS_BASE - DSP) / 4 with DS_BASE copied in A15, and RS_LIMIT and RS_BASE are

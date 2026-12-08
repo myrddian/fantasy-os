@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 /* A heap request larger than the pool of any RAM, 65,536 pages at most
  * (spec/abi/kernel-v2.md#page-pool), so every run of it fails with -3 and never starts. */
 

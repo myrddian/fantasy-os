@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; Leave a recognizable buffered frame visible until the caller closes the session.
 (defun media-gfx-draw ()
   (gfx-open :buffered-640 :text-overlay)

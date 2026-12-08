@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # 0028 · Kernel support for the GUI session
 
 **Status:** Proposed. It implements step 2 of the [GUI shell design](../superpowers/specs/2026-11-28-gui-shell-design.md), which the owner approved on 2026-11-28. Items marked *ruling* were decided by the writer and are open to the owner's correction.

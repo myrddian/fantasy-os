@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // The monitor commands: peek and poke words of RAM, and look up symbols. The shell shares one
 // address space with the kernel and every program, so peek and poke reach RAM directly, after a
 // check that the words lie in RAM: the device range has side effects and past it is a bus error.

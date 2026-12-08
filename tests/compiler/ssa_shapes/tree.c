@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // Tree order in step 4's schedule (compiler/ssa_settle.c, compiler/ssa_sched.c), checked by
 // run_ssa.sh. Each function has leaves (an argument's slot or a constant) before a value computed
 // from another argument, in an operation that takes three words or in nested operations whose

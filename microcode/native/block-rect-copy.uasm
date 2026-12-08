@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; The MOVER transfer loops, with the registers of block-rect-entry.uasm. A30 counts the
 ; segment's bytes down, A23 steps past each unit and M6 = src − dst. A RAM loop skips the reply
 ; tests. The out loops write a device window from RAM and test each store. The in loops read

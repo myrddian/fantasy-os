@@ -1,3 +1,8 @@
+; Copyright (c) 2026 Enzo Reyes.
+; Licensed under the GNU General Public License, version 3 or any later version.
+; Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+; See LICENSE for the terms governing use, modification, and redistribution.
+
 ; A sound session belongs to the Lisp process that opens it. Load this file
 ; before opening a session. Loading only installs function definitions.
 ; Both the seed and native runtime accept the two-thunk cleanup primitive.

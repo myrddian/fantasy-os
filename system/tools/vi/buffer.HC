@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // vi's buffer: the file's lines in memory, the cursor and the changed flag, and loading and
 // saving. A line is its bytes without the 0A that ends it, so a 0D before the 0A stays in the
 // line. The buffer always holds at least one line. Lines point into the file as it was read until

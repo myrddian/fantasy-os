@@ -1,3 +1,9 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
 // expect: 0x145D
 // t() counts its calls. Taken branches add 4 and 16; (0 || 5) adds 32, (7 && 0) adds 0;
 // r = 52. Calls: 1 + 2 + 2 + 2 + 1 + 2 + 2 + 1 = 13, x = 0. 52 * 100 + 13 = 5213.

@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Host instruction decode cost in three graphics demos
 
 The Copper-Blitter showcase, Robo-Soccer duel, and 1024 × 768 panel all spent more host time advancing the guest CPU than composing frames. A 256-byte operand-kind table and a depth check before far dispatch reduced the host cost per frame on all three workloads. The guest clock remains 16 MHz.

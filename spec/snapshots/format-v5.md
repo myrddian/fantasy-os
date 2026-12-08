@@ -1,3 +1,10 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
 # Machine snapshot format v5
 
 Format v5 snapshots the Phase 5c machine: [CPU v1](../microarchitecture/processor-v1.md) with the [ABI v7](../abi/c-odin-v7.md) `Memory_Error` vector, 16 MiB of RAM, and the [v2 peripherals](../devices/mmio-v2.md). It replaces [v4](format-v4.md). Restore rejects v4 and older. The machine, RAM, ROM and device payload are those of v4, and only the CPU block gains two words.

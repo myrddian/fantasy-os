@@ -12,7 +12,9 @@
 # - frame TOOLS makes a second frame, F12 switches back, and the frame bar shows the shown frame
 #   highlighted; a name that is no command shows not found: NAME on the command line;
 # - repeated split stops with GUI split refused once a pane would be under 8 x 3 cells (Review
-#   Focus 2).
+#   Focus 2);
+# - close of a pane whose program has ended still ends the background task it started (R2a).
+# route.sh tests Backspace and the pointer.
 set -eu
 
 mcp=$1
@@ -29,54 +31,8 @@ INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
 # shellcheck source=tests/integration/gui/gui.sh
 . "$(dirname "$0")/gui.sh"
 
-# Event words (spec/devices/mmio-v1.md, mmio-v2.md): a key is type 1 with its SDL scancode and the
-# pressed bit 16, a character type 7, pointer motion type 2 and a pointer button type 3.
-F10=$((0x01010043))
-F11=$((0x01010044))
-F12=$((0x01010045))
-LEFT_DOWN=$((0x03010001))
-LEFT_UP=$((0x03000001))
-
-# motion X Y: a pointer movement event word.
-motion() {
-    echo $((0x02000000 | ($2 << 10) | $1))
-}
-
-# chars TEXT: TEXT's bytes as character event words, comma-separated.
-chars() {
-    printf '%s' "$1" | od -An -tu1 | tr -s ' \n' '\n\n' | awk 'NF { printf "%s%d", sep, 117440512 + $1; sep = "," }'
-}
-
-# send ID WORD...: queues a console_send of event words to console ID.
-send() {
-    to=$1
-    shift
-    words=$(printf '%s,' "$@")
-    call console_send "{\"id\":$to,\"events\":[${words%,}]}"
-}
-
-# type_gui TEXT: types TEXT and Return into console 1, the GUI, for the focused pane.
-type_gui() {
-    call console_send "{\"id\":1,\"events\":[$(chars "$1"),117440522]}"
-}
-
-# cmdline TEXT: F10, then TEXT and Return on the command line, then a step for the GUI to act.
-cmdline() {
-    call console_send "{\"id\":1,\"events\":[$F10,$(chars "$1"),117440522]}"
-    clocks "$STEP_CLOCKS"
-}
-
-# cells ID: queues console_cells of console ID and leaves its call number in $n.
-cells() {
-    call console_cells "{\"id\":$1}"
-    n=$calls
-}
-
-# lacks_line N TEXT: console_cells call N has no line equal to TEXT.
-lacks_line() {
-    result "$1" | jq -e --arg line "$2" '.lines | index($line) == null' >/dev/null ||
-        fail "line '$2' should not be in: $(result "$1")"
-}
+# shellcheck source=tests/integration/gui/events.sh
+. "$(dirname "$0")/events.sh"
 
 # console_size N ID W H: console_list call N lists console ID as W x H.
 console_size() {
@@ -234,4 +190,35 @@ finish "$gui_img"
 result "$log" | jq -e '.lines | map(select(. == "GUI split refused")) | length == 1' >/dev/null ||
     fail "no single GUI split refused: $(result "$log" | jq -c .lines)"
 console_size "$sizes" 10 8 5
-echo "gui layout: the first frame, focus, typing beside FLOOD, a divider drag, close, frames and split refused passed"
+# R2a: pane 1's SHELL starts SPIN in the background and then ends, killed from inside by its own
+# id. Ids are handed out in turn: GUI 2, the rescue SHELL 3, MAIN's SHELL 4, HOLD 5, so pane 1's
+# SHELL is 6 and SPIN 7, which the first task_list confirms. Over a second later PaneCheck has
+# seen SHELL end, and close must still end SPIN.
+start orphan
+cmdline split
+call console_send '{"id":4,"text":"run /BIN/TST/SPIN &\n"}'
+clocks "$STEP_CLOCKS"
+call task_list
+before=$calls
+call console_send '{"id":4,"text":"kill 6\n"}'
+clocks 20000000
+call glyph_read '{"x":64,"y":1,"w":64,"h":1}'
+title=$calls
+cmdline close
+call task_list
+after=$calls
+cells 1
+log=$n
+finish "$gui_img"
+
+result "$before" | jq -e '(.tasks | map(select(.id == 6))[0].name | test("SHELL")) and
+    (.tasks | map(select(.id == 7))[0].name | test("SPIN"))' >/dev/null ||
+    fail "pane 1's SHELL is not task 6 with SPIN as 7: $(result "$before" | jq -c .tasks)"
+result "$title" | jq -e '.lines[0] | test("done"; "i")' >/dev/null ||
+    fail "pane 1's title does not show its SHELL ended: $(result "$title" | jq -c .lines)"
+has_line "$log" 'GUI close 1'
+lacks_line "$log" 'GUI close 1 orphans'
+result "$after" | jq -e '[.tasks[] | select(.name | test("SPIN"))] == []' >/dev/null ||
+    fail "SPIN outlived the close of its ended pane: $(result "$after" | jq -c .tasks)"
+
+echo "gui layout: the first frame, focus, typing beside FLOOD, a divider drag, close, frames, split refused and orphans passed"

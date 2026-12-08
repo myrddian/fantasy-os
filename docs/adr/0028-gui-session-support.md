@@ -146,6 +146,7 @@ This extends ADR 0011 (MCP records), ADR 0013 and ADR 0017 (graphics ownership),
 
 - Whether Ctrl+Alt+F2 suits full-screen games that read Ctrl and Alt themselves.
 - The Friendly theme's larger font. Version 1 uses the 8 × 16 font everywhere.
+- Finding a pane's tasks. `KTaskInfo` has no console field and there is no `ConTasks` call, so the GUI cannot find every task on a pane's console. On `close` it kills the pane's program and that program's descendants, found through the task table's parent field (GUI plan G2 rulings R2 and R2a). That works even after the program has ended, unless its id has been reused. It misses a task whose parent ended earlier and a task started on the console some other way. A console field, or a call that lists or ends a console's tasks, would close the gap; ADR 0027's orphan item still applies.
 
 ## Amendment 1 (2026-11-29): the GUI on the new hardware
 

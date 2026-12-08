@@ -183,7 +183,7 @@ static U0 TextPaneInks(class Theme *t);
 // pane.HC
 static I32 PaneOpen(class Pane *p, I32 number, U8 *path, U8 *args, I32 x, I32 y, I32 w, I32 h);
 static U0 PaneMove(class Pane *p, I32 number, I32 x, I32 y, I32 w, I32 h);
-static U0 PaneEnd(class Pane *p);
+static U0 PaneEnd(class Pane *p, I32 number);
 static U0 PaneCheck(class Pane *p, I32 number);
 
 // text_pane.HC

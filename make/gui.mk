@@ -28,6 +28,7 @@ test-gui: build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
 	sh tests/integration/gui/session.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
 	sh tests/integration/gui/text_pane.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
 	sh tests/integration/gui/layout.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
+	sh tests/integration/gui/route.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
 
 # The GUI's frame costs, measured and reported, never checked (tests/gui/bench.sh). Not part of
 # make test.

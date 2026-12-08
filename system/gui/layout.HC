@@ -231,7 +231,7 @@ static U0 PaneClose(class GuiState *g, I32 pane)
     I32 grand;
     I32 next = -1;
 
-    PaneEnd(p);
+    PaneEnd(p, pane);
     NodeFree(g, n);
     g->drag = -1;
     "GUI close %d\n", pane;

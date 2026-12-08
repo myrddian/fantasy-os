@@ -284,6 +284,29 @@ The GUI's budgets are measurements, reported by `make bench-gui` and never asser
 | A 320 × 240 pixel pane fully presented | ≤ 200,000 edges |
 | Typing | A key reaches its console within one frame |
 
+**Measured (GUI plan G2 Task 2, for the owner).** `make bench-gui` with the text-pane renderer of `system/gui/text_pane.HC` gives:
+
+| Case | Measured | Budget |
+| --- | --- | --- |
+| Idle, full-area pane | 1,722 edges a frame, at most 3,203 | Met |
+| One 80 × 30 pane scrolling a line a frame | 161,266 edges a frame, at most 180,457 | Over, about 4 × |
+| Full repaint of 128 × 48 cells of text | 544,416 edges | Over, about 7 × |
+| A key to the focused console | 72,738 edges on average, at most 139,051 (0.52 frames) | Met |
+
+Where a scrolling frame goes, profiled with `TimeEdges` around each step:
+
+- **`ConCells`, about 41,000 edges.** The kernel copies the 4,800-byte grid at about 8.5 edges a byte. A5's block path covers the presenter and the grid's own scrolling, not this copy.
+- **Row compares, about 40,000 edges.** After the scroll is found, the 29 kept rows are still compared with the shadow to be sure of them, about 1,160 words at about 35 edges each.
+- **Row writes, about 71,000 edges.** Each of the 30 rows is one `gfx_glyph_cells` call: about 800 edges of checked MOVEW and about 1,600 of call and check overhead. A scroll writes every row again, since LIBGFX has no map-to-map move. The shadow is a ring of rows, so no RAM moves.
+- **Converting the new rows** to glyph words costs about 50 edges a cell, so about 12,000 edges for two rows. A full repaint converts all 5,504 pane cells, about 290,000 edges, besides about 67,000 for `ConCells` and 136,000 for 43 row writes.
+
+The budgets assumed only the map writes. Reaching them needs one or more of these:
+
+- a block copy in `ConCells`;
+- a kernel call that reports which rows changed, so the GUI reads and compares only those;
+- a multi-row `gfx_glyph_cells` or a glyph-map move in LIBGFX;
+- glyph-plane hardware that takes console cells in their text-attribute form through a textmap, so no cell is converted on the CPU.
+
 ### A8. FPGA budget
 
 `docs/fpga-and-verification.md` gains a running block-RAM tally:

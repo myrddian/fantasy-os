@@ -3,7 +3,8 @@
 # The GUI session program, its themes and chrome (system/gui, GUI plan G2 Task 1) on the real
 # kernel through MCP. gui.img boots /BIN/GUI with THEME=FRIENDLY: console 1 logs the theme, the
 # frame bar's raster is the theme's bar index, the who line names the user, the theme and the
-# free disk, and /HOME/USER/BIN exists, listed by the rescue SHELL on console 2. With THEME=WORK
+# free disk, /HOME/USER/BIN exists, listed by the rescue SHELL on console 2, and the desktop's
+# raster, under the MAIN pane, is the desktop index. With THEME=WORK
 # every chrome pixel is black or white. A FRIENDLY.THM with a bad palette line falls back to the
 # built-in Workstation colours and logs its line (Review Focus 4).
 set -eu
@@ -32,7 +33,7 @@ call console_send '{"id":2,"text":"ls /HOME/USER\n"}'
 clocks "$STEP_CLOCKS"
 call console_cells '{"id":2}'
 call glyph_read '{"x":0,"y":0,"w":128,"h":1}'
-call frame_read '{"x":480,"y":360,"w":2,"h":2}'
+call frame_read '{"x":480,"y":360,"w":2,"h":2,"layer":"raster"}'
 finish "$gui_img" "$scratch/friendly-out.img"
 
 has_line 1 'GUI theme FRIENDLY'
@@ -46,7 +47,8 @@ result 4 | jq -e --arg free "${free}K" '
 result 6 | jq -e '.lines | index("BIN/") != null' >/dev/null ||
     fail "the rescue SHELL lists no /HOME/USER/BIN: $(result 6 | jq -c .lines)"
 result 7 | jq -e '.lines == ["  MAIN"]' >/dev/null || fail "frame bar: $(result 7 | jq -c .lines)"
-result 8 | jq -e '.rows == ["5f574f" * 2, "5f574f" * 2]' >/dev/null || fail "desktop colour: $(result 8)"
+# The full-area MAIN pane (ruling R6) covers the desktop, so its raster index, 5, is read instead.
+result 8 | jq -e '.rows == ["0505", "0505"]' >/dev/null || fail "desktop raster: $(result 8)"
 
 # Workstation: black 000000 and white ffffff, palette entries 0 and 15, only.
 gui_disk work WORK

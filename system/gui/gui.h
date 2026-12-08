@@ -68,6 +68,36 @@ class GuiFrame {
     U8 name[GUI_NAME_MAX + 1];
 };
 
+// A text pane (text_pane.HC): a console the GUI owns, with the program started in it, drawn as
+// glyph-plane cells inside its rectangle. The rectangle's first cell row is the title strip and
+// the console's cells fill the rest. The glyph map is single-buffered (cells show as written, at
+// the next scanout), so one shadow serves both draw pages: cells is the console's grid as last
+// drawn, two bytes a cell as ConCells copies it, and words the glyph-plane cells drawn from it.
+#define GUI_PANES_MAX 16
+#define PANE_COLUMNS_MAX 128
+#define PANE_ROWS_MAX 64
+
+class Pane {
+    I32 console;   // its console id, made by the GUI
+    I32 task;      // the program's task id, or a negative error from TaskRunWith
+    I32 x;         // the rectangle in pixels, on cell boundaries
+    I32 y;
+    I32 w;
+    I32 h;
+    U8 title[GUI_PATH_MAX];
+    Bool done;     // the program has ended, with code its exit code
+    I32 code;
+    Bool title_dirty;
+    I32 columns;   // the console's size in cells
+    I32 rows;
+    U32 changed;   // ConChanged when cells was last read
+    I32 top;       // the shadow's row that holds the pane's first row (text_pane.HC)
+    I32 cursor_x;  // the cell the cursor is drawn in, or -1
+    I32 cursor_y;
+    U8 *cells;
+    U32 *words;
+};
+
 // What changed since the last draw: ChromeDraw redraws these parts and clears the bits.
 #define GUI_DIRTY_PALETTE 1u
 #define GUI_DIRTY_BAR 2u
@@ -92,6 +122,11 @@ class GuiState {
     I32 raster_pages; // pages whose raster still needs the chrome fills
     U32 free_kib;
     U32 fps;
+    class Pane panes[GUI_PANES_MAX];
+    I32 pane_count;
+    Bool bench;       // BENCH= in /SYS/BOOT.CFG: make bench-gui's measurement lines on console 1
+    I32 bench_columns; // BENCH=WxH sizes the MAIN pane's console; 0 for the full area
+    I32 bench_rows;
 };
 
 // theme.HC
@@ -100,5 +135,11 @@ static I32 ThemeLoad(U8 *name, class Theme *t);
 
 // chrome.HC
 static U0 ChromeDraw(class Theme *t, class GuiState *g);
+
+// text_pane.HC
+static U0 TextPaneInks(class Theme *t);
+static I32 PaneOpen(class Pane *p, I32 number, U8 *path, I32 x, I32 y, I32 w, I32 h);
+static U0 PaneCheck(class Pane *p);
+static U0 TextPaneDraw(class Pane *p, class Theme *t, I32 force);
 
 #endif

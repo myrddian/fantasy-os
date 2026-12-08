@@ -11,10 +11,11 @@ static U32 chrome_row[GUI_COLUMNS];
 
 static U0 RowClear(U32 fg, U32 bg)
 {
+    U32 blank = gfx_glyph_cell(CHROME_SPACE, fg, bg, 0);
     I32 i;
 
     for (i = 0; i < GUI_COLUMNS; i++) {
-        chrome_row[i] = gfx_glyph_cell(CHROME_SPACE, fg, bg, 0);
+        chrome_row[i] = blank;
     }
 }
 
@@ -88,11 +89,12 @@ static U0 ChromeBar(class Theme *t, class GuiState *g)
 // Transparent blank cells over the desktop, so the raster shows.
 static U0 ChromeDesktop()
 {
+    U32 clear = gfx_glyph_cell(CHROME_SPACE, 0, 0, 1);
     I32 i;
     I32 row;
 
     for (i = 0; i < GUI_COLUMNS; i++) {
-        chrome_row[i] = gfx_glyph_cell(CHROME_SPACE, 0, 0, 1);
+        chrome_row[i] = clear;
     }
     for (row = GUI_PANE_TOP; row < GUI_PANE_TOP + GUI_PANE_ROWS; row++) {
         RowPut(row);

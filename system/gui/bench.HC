@@ -1,0 +1,101 @@
+// make bench-gui's measurements (GUI plan G2 Task 2, ruling R7; tests/gui/bench.sh). They are
+// taken only when /SYS/BOOT.CFG has a BENCH= line, FULL for the full-area MAIN pane or WxH for a
+// MAIN pane whose console is W x H cells, and are only ever reported, never checked. The work of a
+// frame is the TimeEdges from gfx_wait_frame's return to the end of its drawing. Once a second
+// console 1 gets
+//   GUI bench F IDLE IDLE_EDGES IDLE_MAX DRAW DRAW_EDGES DRAW_MAX
+// for the F frames of that second: IDLE frames that drew nothing and DRAW frames that drew, each
+// with their total and largest work in edges. Then the GUI repaints all of its text, the four
+// chrome rows and every pane forced, and logs GUI bench repaint EDGES. Each key or character
+// event pushed to a pane logs GUI bench key EDGES, the TimeEdges at its ConPush.
+
+class GuiBench {
+    U32 start;
+    U32 frames;
+    U32 idle;
+    U32 idle_edges;
+    U32 idle_max;
+    U32 draw;
+    U32 draw_edges;
+    U32 draw_max;
+};
+
+static class GuiBench gui_bench;
+
+static I32 BenchNumber(U8 **text)
+{
+    I32 n = 0;
+
+    while (**text >= '0' && **text <= '9') {
+        n = n * 10 + (**text - '0');
+        ++*text;
+    }
+    return n;
+}
+
+// BENCH=FULL or BENCH=WxH, W 1 to 128 and H 1 to 43; anything else leaves the bench off.
+static U0 BenchConfig(class GuiState *g, U8 *value)
+{
+    I32 w;
+    I32 h;
+
+    if (strcmp(value, "FULL") == 0) {
+        g->bench = true;
+        return;
+    }
+    w = BenchNumber(&value);
+    if (*value++ != 'x') {
+        return;
+    }
+    h = BenchNumber(&value);
+    if (*value != 0 || w < 1 || w > GUI_COLUMNS || h < 1 || h > GUI_PANE_ROWS - 1) {
+        return;
+    }
+    g->bench = true;
+    g->bench_columns = w;
+    g->bench_rows = h;
+}
+
+static U0 BenchStart()
+{
+    gui_bench.start = TimeEdges();
+}
+
+static U0 BenchEnd(Bool drew)
+{
+    U32 edges = TimeEdges() - gui_bench.start;
+
+    gui_bench.frames++;
+    if (drew) {
+        gui_bench.draw++;
+        gui_bench.draw_edges += edges;
+        gui_bench.draw_max = edges > gui_bench.draw_max ? edges : gui_bench.draw_max;
+    } else {
+        gui_bench.idle++;
+        gui_bench.idle_edges += edges;
+        gui_bench.idle_max = edges > gui_bench.idle_max ? edges : gui_bench.idle_max;
+    }
+}
+
+// The second's line, then the timed repaint of all text.
+static U0 BenchSecond(class GuiState *g)
+{
+    U32 start;
+    I32 i;
+
+    "GUI bench %u %u %u %u %u %u %u\n", gui_bench.frames, gui_bench.idle, gui_bench.idle_edges,
+        gui_bench.idle_max, gui_bench.draw, gui_bench.draw_edges, gui_bench.draw_max;
+    memset(&gui_bench, 0, sizeof(gui_bench));
+    start = TimeEdges();
+    g->dirty |= GUI_DIRTY_BAR | GUI_DIRTY_CMDLINE | GUI_DIRTY_DOC | GUI_DIRTY_WHO;
+    ChromeDraw(&g->theme, g);
+    for (i = 0; i < g->pane_count; i++) {
+        TextPaneDraw(&g->panes[i], &g->theme, 1);
+    }
+    "GUI bench repaint %u\n", TimeEdges() - start;
+}
+
+static U0 BenchKey()
+{
+    "GUI bench key %u\n", TimeEdges();
+}

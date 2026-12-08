@@ -1,7 +1,8 @@
 # Sourced by the GUI tests: MCP sessions on build/gui.img, whose /SYS/BOOT.CFG runs /BIN/GUI
 # (docs/superpowers/plans G2). It builds on tests/integration/kernel/session.sh, whose start,
 # clocks, call and finish queue and send the requests. The caller sets mcp, kernel, disk_tool,
-# gui_img, scratch and INIT, and sources this file.
+# gui_img, scratch and INIT, and sources this file. A caller outside tests/integration/gui, such
+# as tests/gui/bench.sh, sets gui_tests to that directory first.
 
 # Boot, the mount, loading /BIN/GUI with LIBGFX, its first frames and the rescue SHELL on
 # console 2.
@@ -9,7 +10,7 @@ BOOT_CLOCKS=${BOOT_CLOCKS:-150000000}
 STEP_CLOCKS=${STEP_CLOCKS:-10000000}
 
 # shellcheck source=tests/integration/kernel/session.sh
-. "$(dirname "$0")/../kernel/session.sh"
+. "${gui_tests:-$(dirname "$0")}/../kernel/session.sh"
 
 # gui_disk NAME THEME: a copy of gui.img at $scratch/NAME.img whose BOOT.CFG names THEME.
 gui_disk() {

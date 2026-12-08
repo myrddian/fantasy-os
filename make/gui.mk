@@ -2,7 +2,7 @@
 # system/gui/gui.HC, which includes the other system/gui files, linked with the C library and
 # LIBGFX. Its themes go into /SYS/THEMES of system.img. build/gui.img is system.img with
 # /SYS/BOOT.CFG naming /BIN/GUI, so system.img keeps SESSION=/BIN/SHELL.
-GUI_SOURCES = $(wildcard system/gui/*.HC) system/gui/gui.h
+GUI_SOURCES = $(wildcard system/gui/*.HC) $(wildcard system/gui/*.h)
 GUI_THEMES = $(wildcard system/themes/*.THM)
 
 build/system-objs/GUI.o: $(GUI_SOURCES) $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
@@ -24,7 +24,7 @@ run-gui: build/cons32-desktop build/kernel.c32n build/gui.img
 	build/cons32-desktop --disk build/gui.img --disk-volatile build/kernel.c32n
 
 # The session program, its themes and chrome, its text panes, its layout, its command line, its pixel and
-# scene panes and full-screen programs, through MCP (tests/integration/gui).
+# scene panes, full-screen programs and switching themes, through MCP (tests/integration/gui).
 test-gui: build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
 	sh tests/integration/gui/session.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
 	sh tests/integration/gui/text_pane.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
@@ -33,6 +33,7 @@ test-gui: build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
 	sh tests/integration/gui/cmdline.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
 	sh tests/integration/gui/pixels.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
 	sh tests/integration/gui/fullscreen.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
+	sh tests/integration/gui/themes.sh build/cons32-mcp build/kernel.c32n build/cons32-disk build/gui.img
 
 # The GUI's frame costs, measured and reported, never checked (tests/gui/bench.sh). Not part of
 # make test.

@@ -56,7 +56,8 @@ static I32 ScreenOpen(Bool boot)
 // Opens graphics again after a full-screen program (ScreenBack). Until it succeeds the GUI stays
 // lent, drawing nothing, and the main loop calls this again each turn.
 // The first failure is logged, GUI reopen error N, and then the success, GUI reopen done. On
-// success everything is redrawn, the palette too, and lending is armed again.
+// success everything is redrawn, the palette too, with the icons, font and Copper band set up
+// again (look.HC), and lending is armed again.
 static U0 ScreenReopen(class GuiState *g)
 {
     I32 status = ScreenOpen(false);
@@ -76,6 +77,7 @@ static U0 ScreenReopen(class GuiState *g)
     g->lent = false;
     g->dirty = GUI_DIRTY_ALL;
     g->raster_pages = GUI_RASTER_PAGES;
+    LookScreen(g, true);
     SceneRenew(g);
 }
 

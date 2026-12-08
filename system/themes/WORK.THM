@@ -17,3 +17,5 @@ cursor=0
 textmap=15 15 15 15 15 15 15 0 15 0 0 0 0 0 0 0
 border=line
 labels=as-is
+# The frame bar is a Select key in the normal font, and Workstation has no icons.
+font=normal

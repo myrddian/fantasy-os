@@ -211,11 +211,14 @@ static U0 PaneCheck(class Pane *p, I32 number)
 }
 
 // The title strip: the program's path, then done N once it has ended, in inverse video while the
-// pane has the focus.
+// pane has the focus. The pane's icon (icons.HC) takes the strip's last two cells, transparent
+// over the raster where look.HC draws it in the same colours, on both draw pages once the focus
+// it was drawn for changes.
 static U0 PaneTitle(class Pane *p, class Theme *t)
 {
     U8 text[GUI_PATH_MAX + 16];
     I32 columns = p->w / GUI_CELL_W;
+    U32 clear;
     U32 fg = p->focused ? t->title : t->title_text;
     U32 bg = p->focused ? t->title_text : t->title;
 
@@ -227,6 +230,15 @@ static U0 PaneTitle(class Pane *p, class Theme *t)
     }
     RowClear(fg, bg);
     RowText(0, text, fg, bg, t->upper);
+    if (columns >= 4 && IconOfPane(t, p) >= 0) {
+        clear = gfx_glyph_cell(CHROME_SPACE, fg, bg, 1);
+        chrome_row[columns - 2] = clear;
+        chrome_row[columns - 1] = clear;
+        if (p->icon_focus != p->focused) {
+            p->icon_focus = p->focused;
+            p->icon_pages = GUI_RASTER_PAGES;
+        }
+    }
     gfx_glyph_cells(p->x / GUI_CELL_W, p->y / GUI_CELL_H, chrome_row, columns);
     p->title_dirty = false;
 }

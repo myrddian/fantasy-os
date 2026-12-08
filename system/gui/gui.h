@@ -1,9 +1,10 @@
 // The GUI session program's shared declarations (GUI plan G2, ADR 0028 with Amendment 1). The
 // program is one program object and one translation unit: gui.HC includes config.HC, theme.HC,
 // chrome.HC, pane_ink.HC, pane.HC, text_pane.HC, bench.HC, pixel_pane.HC, scene_pane.HC,
-// fullscreen.HC, layout.HC, frame.HC, route.HC, cmdline.HC, complete.HC, history.HC, saved.HC and
-// commands.HC, so every function is static. A global function would be exported into the system
-// symbol table and clash with a program that defines the same name (TaskRun refuses duplicates).
+// icons.HC, border.HC, look.HC, fullscreen.HC, layout.HC, frame.HC, route.HC, cmdline.HC,
+// complete.HC, history.HC, saved.HC and commands.HC, so every function is static. A global
+// function would be exported into the system symbol table and clash with a program that defines
+// the same name (TaskRun refuses duplicates). Theme types are in theme.h.
 #ifndef GUI_H
 #define GUI_H
 
@@ -33,38 +34,7 @@
 #define GUI_PATH_MAX 128
 #define GUI_FRAMES_MAX 16
 
-// Theme files (/SYS/THEMES/NAME.THM): one key=value a line, # comments. Each key names a field.
-#define THEME_COLOURS 16
-#define THEME_ICONS_MAX 32
-#define THEME_ICON_NAME_MAX 15
-#define THEME_ICON_ROWS 8
-
-class ThemeIcon {
-    U8 name[THEME_ICON_NAME_MAX + 1];
-    U8 rows[THEME_ICON_ROWS]; // bit 7 is the leftmost pixel
-};
-
-class Theme {
-    U8 name[GUI_NAME_MAX + 1];
-    U32 palette[THEME_COLOURS]; // RRGGBB for palette entries 0 to 15
-    // Roles, each a palette index 0 to 15.
-    U8 desktop;
-    U8 bar;
-    U8 bar_text;
-    U8 icon;
-    U8 icon_back;
-    U8 title;
-    U8 title_text;
-    U8 body;
-    U8 cmdline;
-    U8 accent;
-    U8 cursor;
-    U8 textmap[THEME_COLOURS]; // text-attribute colour to palette index
-    Bool round;                // border=round, else line
-    Bool upper;                // labels=upper, else as-is
-    I32 icon_count;
-    class ThemeIcon icons[THEME_ICONS_MAX];
-};
+#include "theme.h"
 
 // A frame is a tiled layout of panes (layout.HC): a binary tree of nodes, each a pane or a split
 // of its rectangle into two children side by side (a vertical divider) or one above the other (a
@@ -148,6 +118,8 @@ class Pane {
     I32 last[4];    // a pixel pane's rectangle copied to the other draw page only: x, y, w, h
     Bool presented; // its raster was drawn in this draw, so the GUI presents
     Bool place;     // a scene pane's composition is to be written (scene_pane.HC)
+    I32 icon_pages; // draw pages whose title icon look.HC still draws
+    Bool icon_focus; // the focus its title icon was last drawn for
 };
 
 // What changed since the last draw: ChromeDraw redraws these parts and clears the bits.
@@ -203,8 +175,8 @@ class GuiState {
     I32 drag;      // the divider being dragged, or -1
     I32 drag_at;   // where the pointer has dragged it, in pixels along its axis
     class PaneKind opening; // the kind of pane the command being run opens (commands.HC)
-    Bool raster_panes; // a pixel or scene pane was opened, so a layout change redraws the raster
     Bool presented;    // the last draw presented, which waited for the frame
+    Bool large;        // the frame bar shows the large font through the display Copper (look.HC)
     I32 scene_pane;    // the scene pane, which holds the scene lease, or -1
     Bool scene_on;     // the presentation registers place a scene pane's scene
     Bool lent;         // a full-screen program has the screen: no graphics call (fullscreen.HC)
@@ -219,12 +191,13 @@ class GuiState {
     I32 bench_rows;
 };
 
-// theme.HC
-static U0 ThemeDefault(class Theme *t);
-static I32 ThemeLoad(U8 *name, class Theme *t);
-
 // chrome.HC
 static U0 ChromeDraw(class Theme *t, class GuiState *g);
+
+// icons.HC and look.HC
+static I32 IconOfFrame(class Theme *t, class GuiFrame *f);
+static I32 IconOfPane(class Theme *t, class Pane *p);
+static U0 LookAdd(Cons32GfxBlit *blit, U32 op);
 
 // pane_ink.HC
 static U0 TextPaneInks(class Theme *t);

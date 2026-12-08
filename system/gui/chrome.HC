@@ -66,8 +66,35 @@ static U0 ChromeRaster(class Theme *t)
     gfx_fill(0, GUI_DOC_ROW * GUI_CELL_H, GUI_WIDTH, 2 * GUI_CELL_H, t->bar);
 }
 
-// The frame bar: a button for each frame, light on dark with the shown one inverted. Column 0 is
-// left in the bar colour, and each button is its name with a blank either side, then a gap.
+// The frame bar's cell width in pixels: 16 while the large font shows (look.HC), else 8.
+static I32 BarUnit(class GuiState *g)
+{
+    return g->large ? 2 * GUI_CELL_W : GUI_CELL_W;
+}
+
+// Frame i's icon on its button, which the frame bar shows only in the large font, or -1.
+static I32 BarIcon(class GuiState *g, I32 i)
+{
+    return g->large ? IconOfFrame(&g->theme, &g->frames[i]) : -1;
+}
+
+// Frame i's button's width in bar cells: its icon, a blank, its name and a blank.
+static I32 BarWidth(class GuiState *g, I32 i)
+{
+    return (BarIcon(g, i) >= 0 ? 1 : 0) + strlen(g->frames[i].name) + 2;
+}
+
+// Frame i's button's colours: light on dark, the shown frame's inverted.
+static U0 BarColours(class GuiState *g, I32 i, U32 *fg, U32 *bg)
+{
+    *fg = i == g->frame ? g->theme.icon_back : g->theme.icon;
+    *bg = i == g->frame ? g->theme.icon : g->theme.icon_back;
+}
+
+// The frame bar: a button for each frame. Cell 0 is left in the bar colour, and each button is
+// its icon, whose cell is transparent over the raster that look.HC draws it on, then its name
+// with a blank either side, then a gap. In the large font the cells are 16 x 16, so only the first
+// 64 of the row show.
 static U0 ChromeBar(class Theme *t, class GuiState *g)
 {
     I32 x = 1;
@@ -77,8 +104,10 @@ static U0 ChromeBar(class Theme *t, class GuiState *g)
 
     RowClear(t->bar_text, t->bar);
     for (i = 0; i < g->frame_count && x < GUI_COLUMNS; i++) {
-        fg = i == g->frame ? t->icon_back : t->icon;
-        bg = i == g->frame ? t->icon : t->icon_back;
+        BarColours(g, i, &fg, &bg);
+        if (BarIcon(g, i) >= 0) {
+            chrome_row[x++] = gfx_glyph_cell(CHROME_SPACE, fg, bg, 1);
+        }
         x = RowText(x, " ", fg, bg, false);
         x = RowText(x, g->frames[i].name, fg, bg, t->upper);
         x = RowText(x, " ", fg, bg, false) + 1;
@@ -86,15 +115,16 @@ static U0 ChromeBar(class Theme *t, class GuiState *g)
     RowPut(GUI_BAR_ROW);
 }
 
-// The frame whose frame-bar button holds column x, as ChromeBar lays them out, or -1.
+// The frame whose frame-bar button holds pixel column x, as ChromeBar lays them out, or -1.
 static I32 ChromeBarFrame(class GuiState *g, I32 x)
 {
     I32 left = 1;
     I32 right;
     I32 i;
 
+    x /= BarUnit(g);
     for (i = 0; i < g->frame_count; i++) {
-        right = left + strlen(g->frames[i].name) + 2;
+        right = left + BarWidth(g, i);
         if (x >= left && x < right) {
             return i;
         }

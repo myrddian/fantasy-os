@@ -11,6 +11,8 @@
 //      pixels W H COMMAND  runs COMMAND in a new pixel pane of W x H pixels (pixel_pane.HC)
 //      scene COMMAND       runs COMMAND in a new scene pane, leasing it the scene engine
 //                          (scene_pane.HC)
+//      theme NAME   switches to the theme in /SYS/THEMES/NAME.THM, or keeps the current one and
+//                   shows cannot load theme: NAME when it does not load (look.HC)
 // 2. the saved commands (saved.HC), which win over a program of the same name: the saved line,
 //    then the line's arguments, runs in place of the line, once, without a saved-command lookup;
 // 3. a program: a name with a / is a path, used as it is; a bare name tries /BIN/NAME, /DEMO/NAME
@@ -54,7 +56,20 @@ static I32 CommandFrame(class GuiState *g, U8 *args)
     return COMMAND_NO_PANE;
 }
 
-#define GUI_COMMANDS 9
+static I32 CommandTheme(class GuiState *g, U8 *args)
+{
+    if (!*args || strlen(args) > GUI_NAME_MAX - 4 || strchr(args, ' ') || strchr(args, '/')) {
+        CmdlineMessage(g, "usage: theme NAME, a name of up to 36 characters", "");
+        return COMMAND_FAILED;
+    }
+    if (ThemeSwitch(g, args) != 0) {
+        CmdlineMessage(g, "cannot load theme: ", args);
+        return COMMAND_FAILED;
+    }
+    return COMMAND_NO_PANE;
+}
+
+#define GUI_COMMANDS 10
 
 static class GuiCommand gui_commands[GUI_COMMANDS] = {
     {"split", &CommandSplit},
@@ -66,6 +81,7 @@ static class GuiCommand gui_commands[GUI_COMMANDS] = {
     {"resume", &CommandResume},
     {"pixels", &CommandPixels},
     {"scene", &CommandScene},
+    {"theme", &CommandTheme},
 };
 
 // The name of built-in number i, or NULL past the last, for completion and save.

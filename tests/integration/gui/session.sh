@@ -46,7 +46,8 @@ result 4 | jq -e --arg free "${free}K" '
 ' >/dev/null || fail "who line without USER, FRIENDLY and ${free}K: $(result 4 | jq -c .lines)"
 result 6 | jq -e '.lines | index("BIN/") != null' >/dev/null ||
     fail "the rescue SHELL lists no /HOME/USER/BIN: $(result 6 | jq -c .lines)"
-result 7 | jq -e '.lines == ["  MAIN"]' >/dev/null || fail "frame bar: $(result 7 | jq -c .lines)"
+# Friendly's frame bar is in 16 x 16 cells (Task 6): a margin, MAIN's icon cell and a blank.
+result 7 | jq -e '.lines == ["   MAIN"]' >/dev/null || fail "frame bar: $(result 7 | jq -c .lines)"
 # The full-area MAIN pane (ruling R6) covers the desktop, so its raster index, 5, is read instead.
 result 8 | jq -e '.rows == ["0505", "0505"]' >/dev/null || fail "desktop raster: $(result 8)"
 

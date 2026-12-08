@@ -15,6 +15,9 @@
 #include "bench.HC"
 #include "pixel_pane.HC"
 #include "scene_pane.HC"
+#include "icons.HC"
+#include "border.HC"
+#include "look.HC"
 #include "fullscreen.HC"
 #include "layout.HC"
 #include "frame.HC"
@@ -160,16 +163,17 @@ static Bool PaneDraw(class Pane *p, class Theme *t, I32 force)
 }
 
 // Draws what changed: the chrome, then the shown frame's panes over the desktop, all of them when
-// the desktop was redrawn, which then redraws the desktop's raster too once a pixel or scene pane
-// has been opened. Presents after a raster draw: glyph cells and palette entries show as written.
+// the desktop was redrawn, which then redraws the desktop's raster too, with the borders and icons
+// look.HC queues. Presents after a raster draw: glyph cells and palette entries show as written.
 // Returns whether anything was drawn; g->presented says whether it presented.
 static Bool Draw(class GuiState *g)
 {
     I32 force = (g->dirty & GUI_DIRTY_DESKTOP) != 0;
     Bool drew;
+    Bool icons = false;
     I32 i;
 
-    if (force && g->raster_panes) {
+    if (force) {
         g->raster_pages = GUI_RASTER_PAGES;
     }
     drew = g->dirty != 0 || g->raster_pages > 0;
@@ -181,9 +185,14 @@ static Bool Draw(class GuiState *g)
         if (g->panes[i].used && g->panes[i].frame == g->frame) {
             drew = PaneDraw(&g->panes[i], &g->theme, force) || drew;
             g->presented = g->presented || g->panes[i].presented;
+            icons = icons || g->panes[i].icon_pages > 0;
         }
     }
     SceneFrame(g);
+    if (LookDraw(g, icons)) {
+        g->presented = true;
+        drew = true;
+    }
     if (g->presented) {
         gfx_present(NULL);
     }
@@ -220,6 +229,7 @@ I32 main()
     if (ScreenOpen(true) != 0) {
         return 1;
     }
+    LookScreen(&gui, true);
     since = TimeMs();
     while (true) {
         if (gui.lent) {

@@ -112,7 +112,6 @@ static I32 PaneOpenAt(class GuiState *g, I32 slot, I32 n, U8 *path, U8 *args)
                  node->w * GUI_CELL_W, node->h * GUI_CELL_H, &g->opening) != 0) {
         return -1;
     }
-    g->raster_panes = g->raster_panes || g->opening.kind != PANE_TEXT;
     g->panes[slot].frame = g->frame;
     g->panes[slot].node = n;
     g->nodes[n].pane = slot;

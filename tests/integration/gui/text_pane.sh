@@ -5,7 +5,9 @@
 # strip on row 1 and a console of 128 x 43 cells on rows 2 to 44, which console_list finds as the
 # GUI's console 3. In Friendly, /BIN/LS /BIN typed into that console shows in the glyph map exactly
 # as console_cells reads it, in the theme's textmap colours, with the cursor cell in the cursor
-# colour and the first cell's pixels the Font RAM bitmap of C. In Workstation, /BIN/TST/FLOOD
+# colour and the first cell's pixels the Font RAM bitmap of C, whose left column shows the pane's
+# border (Task 6), the title colour, through the clear pixels of the transparent edge cell. In
+# Workstation, /BIN/TST/FLOOD
 # floods the pane for 300 frames (Review Focus 1): afterwards the glyph map matches the console,
 # whose last number line is FLOOD's last, and FLOOD's blue-on-black lines, white on white after
 # the textmap, are drawn black on white by the contrast rule. FLOOD 300 1 prints a line a frame,
@@ -118,7 +120,7 @@ cells 4 | jq -e --argjson at "$cursor" '
     all(range(0; length) as $y | range(0; 128) as $x | select([$x, $y] != $at) | $rows[$y][$x];
         fg == 6 and bg == 1)
 ' >/dev/null || fail "pane colours or the cursor at $cursor are wrong"
-glyph_bits 43 c2c3c7 1d2b53 | jq -R -s -c 'split("\n") | map(select(. != ""))' >"$scratch/c.json"
+glyph_bits 43 c2c3c7 1d2b53 | sed 's/^....../c2c3c7/' | jq -R -s -c 'split("\n") | map(select(. != ""))' >"$scratch/c.json"
 result 7 | jq -e --slurpfile want "$scratch/c.json" '.rows == $want[0]' >/dev/null ||
     fail "the first cell is not the font's C: $(result 7 | jq -c .rows)"
 

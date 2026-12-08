@@ -4,12 +4,19 @@
 // console has scrolled by k rows, the shadow, a ring of rows, turns by k and every row is written
 // again from its glyph words: LIBGFX has no glyph-map-to-map move (gfx_copy_bytes needs a RAM
 // source), and a MOVEW from RAM costs what a map-to-map MOVEW would (ADR 0028 A7). Only the rows
-// that are new are converted.
+// that are new are converted. The cells along the pane's left, right and bottom edges are
+// transparent where their background is the body colour, so the border that look.HC draws on the
+// raster under them (border.HC) shows through their clear glyph pixels. Every shadow row keeps
+// its first and last cells so, which a scroll leaves true, and the bottom row is made so as it is
+// written.
 
 #define PANE_GRID_MAX (PANE_COLUMNS_MAX * PANE_ROWS_MAX * 2)
+#define PANE_CELL_BG 0x0FF00000u    // a glyph cell's background field
+#define PANE_CELL_CLEAR 0x10000000u // its transparent bit
 
 static U8 pane_now[PANE_GRID_MAX]; // the console's cells as read this draw
 static Bool pane_written[PANE_ROWS_MAX];
+static U32 pane_bottom[PANE_COLUMNS_MAX]; // the bottom row as written
 
 // Whether bytes of a and b are equal, a word at a time where both are word-aligned. Cells are two
 // bytes, so rows of an odd width start on half words.
@@ -48,6 +55,12 @@ static Bool RowSame(U8 *a, U8 *b, I32 bytes)
     return true;
 }
 
+// A cell on the pane's edge: transparent when its background is the body colour.
+static U32 PaneEdge(U32 word)
+{
+    return (word & PANE_CELL_BG) == pane_body ? word | PANE_CELL_CLEAR : word;
+}
+
 // The shadow is a ring of rows, so a scroll moves no memory: logical row r of the pane is the
 // shadow's row (top + r) modulo rows, and a scroll by k adds k to top.
 static I32 ShadowRow(class Pane *p, I32 r)
@@ -78,12 +91,29 @@ static U0 RowTake(class Pane *p, I32 r)
     for (cell = (U8 *)pair; word < end; cell += 2) {
         *word++ = cell[0] | pane_ink[cell[1]];
     }
+    word -= p->columns;
+    word[0] = PaneEdge(word[0]);
+    word[p->columns - 1] = PaneEdge(word[p->columns - 1]);
+}
+
+// The words of row r as written: the bottom row's all made edge cells.
+static U32 *RowWords(class Pane *p, I32 r)
+{
+    U32 *words = p->words + ShadowRow(p, r) * p->columns;
+    I32 i;
+
+    if (r != p->rows - 1) {
+        return words;
+    }
+    for (i = 0; i < p->columns; i++) {
+        pane_bottom[i] = PaneEdge(words[i]);
+    }
+    return pane_bottom;
 }
 
 static U0 RowWrite(class Pane *p, I32 r)
 {
-    gfx_glyph_cells(p->x / GUI_CELL_W, p->y / GUI_CELL_H + 1 + r,
-                    p->words + ShadowRow(p, r) * p->columns, p->columns);
+    gfx_glyph_cells(p->x / GUI_CELL_W, p->y / GUI_CELL_H + 1 + r, RowWords(p, r), p->columns);
     pane_written[r] = true;
 }
 
@@ -147,7 +177,7 @@ static U0 PaneCursor(class Pane *p, I32 x, I32 y)
     moved = x != p->cursor_x || y != p->cursor_y;
     if (p->cursor_y >= 0 && !pane_written[p->cursor_y] && moved) {
         gfx_glyph_cells(left + p->cursor_x, top + p->cursor_y,
-                        p->words + ShadowRow(p, p->cursor_y) * p->columns + p->cursor_x, 1);
+                        RowWords(p, p->cursor_y) + p->cursor_x, 1);
     }
     if (y >= 0 && (pane_written[y] || moved)) {
         cell = pane_now + (y * p->columns + x) * 2;

@@ -131,22 +131,23 @@ result "$tasks" | jq -e '[.. | objects | select(.name? // "" | test("EVENTS"))] 
 [ "$(result "$tasks" | jq '[.. | objects | select(.name? // "" | test("SHELL"))] | length')" -eq 2 ] ||
     fail "close should leave two SHELLs, the rescue and pane 0's: $(result "$tasks" | jq -c .)"
 
-# Frames: TOOLS made, then F12 back to MAIN. The frame bar's buttons: " MAIN " from column 1 and
-# " TOOLS " from column 8; the shown one is the icon colour (Friendly 7, fff1e8) behind
-# icon_back (2, 7e2553) text, the other the reverse. Each button's first cell is a blank.
+# Frames: TOOLS made, then F12 back to MAIN. Friendly's frame bar is in 16 x 16 cells (Task 6),
+# its buttons an icon, " MAIN " from cell 1 and an icon, " TOOLS " from cell 9; the shown one is
+# the icon colour (Friendly 7, fff1e8) behind icon_back (2, 7e2553) text, the other the reverse.
+# The blank after each icon, cells 2 and 10, at pixels 32 and 160, is read.
 start frames
 cmdline "frame TOOLS"
 call glyph_read '{"x":0,"y":0,"w":128,"h":1}'
 bar=$calls
-call frame_read '{"x":8,"y":0,"w":8,"h":16}'
+call frame_read '{"x":32,"y":0,"w":8,"h":16}'
 main_in_tools=$calls
-call frame_read '{"x":64,"y":0,"w":8,"h":16}'
+call frame_read '{"x":160,"y":0,"w":8,"h":16}'
 tools_in_tools=$calls
 send 1 "$F12"
 clocks "$STEP_CLOCKS"
-call frame_read '{"x":8,"y":0,"w":8,"h":16}'
+call frame_read '{"x":32,"y":0,"w":8,"h":16}'
 main_in_main=$calls
-call frame_read '{"x":64,"y":0,"w":8,"h":16}'
+call frame_read '{"x":160,"y":0,"w":8,"h":16}'
 tools_in_main=$calls
 type_gui "ls /SYS"
 clocks "$STEP_CLOCKS"
@@ -163,7 +164,7 @@ result "$log" | jq -e '.lines | map(select(startswith("GUI frame"))) ==
     ["GUI frame MAIN", "GUI frame TOOLS", "GUI frame MAIN"]' >/dev/null ||
     fail "frame switches: $(result "$log" | jq -c .lines)"
 has_line "$log" 'GUI open 1 4 /BIN/SHELL'
-result "$bar" | jq -e '.lines == ["  MAIN   TOOLS"]' >/dev/null || fail "frame bar: $(result "$bar" | jq -c .lines)"
+result "$bar" | jq -e '.lines == ["   MAIN    TOOLS"]' >/dev/null || fail "frame bar: $(result "$bar" | jq -c .lines)"
 only "$main_in_tools" 6 7e2553
 only "$tools_in_tools" 6 fff1e8
 only "$main_in_main" 6 fff1e8

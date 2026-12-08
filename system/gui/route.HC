@@ -155,7 +155,7 @@ static U0 RoutePress(class GuiState *g)
     I32 hit;
 
     if (row == GUI_BAR_ROW) {
-        hit = ChromeBarFrame(g, g->pointer_x / GUI_CELL_W);
+        hit = ChromeBarFrame(g, g->pointer_x);
         if (hit >= 0) {
             FrameSwitch(g, g->frames[hit].name);
         }

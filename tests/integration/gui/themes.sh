@@ -1,0 +1,206 @@
+#!/bin/sh
+# Usage: themes.sh MCP KERNEL.c32n DISK-TOOL GUI-IMG
+# Switching themes, Friendly's icons and pane borders (system/gui/look.HC, icons.HC, border.HC,
+# GUI plan G2 Task 6) on the real kernel through MCP:
+# - theme WORK then theme FRIENDLY, given live: palette entries 0 to 15 equal each file's palette
+#   (PAINTER S paints them as 16 stripes in a 64 x 16 pixel pane, the right half of MAIN, whose
+#   body starts at (512, 32)), each switch logs GUI theme NAME, the who line names the theme, the
+#   frame bar's first icon at (16, 0) is icon.shell at 2x, the shown frame's icon_back on icon,
+#   and pane 0's border is the theme's: a light grey line with rounded corners in Friendly, a
+#   black line with square ones in Workstation;
+# - theme NOSUCH given live keeps the current theme and reports it (Review Focus 4, ruling R5);
+# - a missing theme file at boot (THEME=NOSUCH) falls back to the Workstation colours and logs the
+#   problem (Review Focus 4, ruling R5);
+# - labels: Friendly shows a pane title in upper case, Workstation as written;
+# - nothing else changes: the same keys, commands and history give the same console cells in both.
+set -eu
+
+mcp=$1
+kernel=$2
+disk_tool=$3
+gui_img=$4
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+trap 'exit 1' HUP INT TERM
+
+INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"gui-themes-test","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}'
+
+LOAD_CLOCKS=60000000 # loading a program linked with LIBGFX, and its first frames
+DONE_CLOCKS=20000000 # a pane's program ending and PaneCheck, once a second, seeing it
+UP=$((0x01010052))
+THEMES=$(dirname "$0")/../../../system/themes
+
+# shellcheck source=tests/integration/gui/gui.sh
+. "$(dirname "$0")/gui.sh"
+# shellcheck source=tests/integration/gui/events.sh
+. "$(dirname "$0")/events.sh"
+
+# palette_of NAME: /SYS/THEMES/NAME.THM's palette words, one a line, in lower case.
+palette_of() {
+    sed -n 's/^palette=//p' "$THEMES/$1.THM" | tr ' ' '\n' | tr 'A-F' 'a-f' | grep .
+}
+
+# swatch: queues a frame_read of the PAINTER S stripes and leaves its call in $n.
+swatch() {
+    call frame_read '{"x":512,"y":40,"w":64,"h":1}'
+    n=$calls
+}
+
+# palette_is N NAME: frame_read call N, a swatch, shows NAME.THM's palette entries 0 to 15.
+palette_is() {
+    pixels "$1" 6 | awk 'NR % 4 == 1' >"$scratch/swatch.txt"
+    palette_of "$2" | cmp -s - "$scratch/swatch.txt" ||
+        fail "palette entries 0 to 15 are not $2's: $(tr '\n' ' ' <"$scratch/swatch.txt")"
+}
+
+# icon_rows NAME FG BG: icon.NAME of FRIENDLY.THM at 2x, 16 rows of 16 pixels, FG on BG.
+icon_rows() {
+    sed -n "s/^icon\\.$1=//p" "$THEMES/FRIENDLY.THM" | tr ' ' '\n' | awk -v fg="$2" -v bg="$3" '
+        NF {
+            row = ""
+            for (i = 1; i <= 8; i++) {
+                p = substr($0, i, 1) == "#" ? fg : bg
+                row = row p p
+            }
+            print row
+            print row
+        }'
+}
+
+# at X Y: queues a composed 1 x 1 frame_read and leaves its call in $n.
+at() {
+    call frame_read "{\"x\":$1,\"y\":$2,\"w\":1,\"h\":1}"
+    n=$calls
+}
+
+# is N VALUE: frame_read call N's one pixel is VALUE.
+is() {
+    [ "$(result "$1" | jq -r '.rows[0]')" = "$2" ] || fail "frame_read $1 is $(result "$1" | jq -c .rows), not $2"
+}
+
+# borders: queues reads of pane 0's border, the left half of the pane area: its right edge at
+# (511, 100), the bottom edge at (100, 719), and its bottom left corner (0, 719) and (1, 718).
+# Leaves the first call in $n.
+borders() {
+    at 511 100
+    at 100 719
+    at 0 719
+    at 1 718
+    n=$((n - 3))
+}
+
+# Live switching, from Friendly at boot.
+start switch
+cmdline "pixels 64 16 /BIN/TST/PAINTER S"
+clocks "$LOAD_CLOCKS"
+swatch
+friendly_boot=$n
+cmdline "theme WORK"
+swatch
+work=$n
+call glyph_read '{"x":0,"y":47,"w":128,"h":1}'
+work_who=$calls
+borders
+work_borders=$n
+cmdline "theme FRIENDLY"
+swatch
+friendly=$n
+call frame_read '{"x":16,"y":0,"w":16,"h":16}'
+icon=$calls
+call glyph_read '{"x":0,"y":47,"w":128,"h":1}'
+friendly_who=$calls
+borders
+friendly_borders=$n
+cmdline "theme NOSUCH"
+swatch
+kept=$n
+call frame_read '{"x":16,"y":0,"w":16,"h":16}'
+kept_icon=$calls
+call glyph_read '{"x":0,"y":45,"w":128,"h":1}'
+message=$calls
+cells 1
+log=$n
+finish "$gui_img"
+
+palette_is "$friendly_boot" FRIENDLY
+palette_is "$work" WORK
+palette_is "$friendly" FRIENDLY
+palette_is "$kept" FRIENDLY
+result "$log" | jq -e '.lines | map(select(startswith("GUI theme"))) ==
+    ["GUI theme FRIENDLY", "GUI theme WORK", "GUI theme FRIENDLY", "GUI theme error NOSUCH.THM:0"]' \
+    >/dev/null || fail "theme switches: $(result "$log" | jq -c .lines)"
+result "$work_who" | jq -e '.lines[0] | test("\\bWORK\\b")' >/dev/null ||
+    fail "the who line does not name WORK: $(result "$work_who" | jq -c .lines)"
+result "$friendly_who" | jq -e '.lines[0] | test("\\bFRIENDLY\\b")' >/dev/null ||
+    fail "the who line does not name FRIENDLY: $(result "$friendly_who" | jq -c .lines)"
+# MAIN is the shown frame, so its icon is inverted: icon_back (2, 7e2553) on icon (7, fff1e8).
+icon_rows shell 7e2553 fff1e8 >"$scratch/icon.txt"
+[ "$(wc -l <"$scratch/icon.txt")" -eq 16 ] || fail "FRIENDLY.THM has no 8-row icon.shell"
+result "$icon" | jq -r '.rows[]' | cmp -s - "$scratch/icon.txt" ||
+    fail "the frame bar's first icon is not icon.shell at 2x: $(result "$icon" | jq -c .rows)"
+result "$kept_icon" | jq -r '.rows[]' | cmp -s - "$scratch/icon.txt" ||
+    fail "theme NOSUCH changed the frame bar's icon: $(result "$kept_icon" | jq -c .rows)"
+result "$message" | jq -e '.lines == [" cannot load theme: NOSUCH"]' >/dev/null ||
+    fail "theme NOSUCH is not reported: $(result "$message" | jq -c .lines)"
+# Workstation: black 1-pixel rules, square corners. Friendly: the title colour, c2c3c7, rounded,
+# so the corner pixel is the desktop, 5f574f, and the one inside it the border.
+is "$work_borders" 000000
+is $((work_borders + 1)) 000000
+is $((work_borders + 2)) 000000
+is $((friendly_borders)) c2c3c7
+is $((friendly_borders + 1)) c2c3c7
+is $((friendly_borders + 2)) 5f574f
+is $((friendly_borders + 3)) c2c3c7
+
+# A missing theme file at boot: Workstation colours, and the problem logged.
+gui_disk nosuch NOSUCH
+start nosuch
+cells 1
+chrome_reads
+finish "$scratch/nosuch.img"
+
+has_line 1 'GUI theme error NOSUCH.THM:0'
+has_line 1 'GUI theme WORK'
+only 2 2 00 0f
+only 3 6 000000 ffffff
+only 4 2 00 0f
+only 5 6 000000 ffffff
+only 6 2 00 0f
+
+# same_script NAME DISK: keys typed into pane 0, a command typed as written in lower case, which
+# opens pane 1 (console 4), and history's Up running it again in pane 2 (console 5). Leaves the
+# console_cells calls for consoles 3, 4 and 5 in $first and the title strip of pane 1 in $title.
+same_script() {
+    start "$1"
+    type_gui "ls /SYS"
+    clocks "$STEP_CLOCKS"
+    cmdline "/bin/ls /SYS"
+    call console_send "{\"id\":1,\"events\":[$F10,$UP,117440522]}"
+    clocks "$DONE_CLOCKS"
+    cells 3
+    first=$n
+    cells 4
+    cells 5
+    call glyph_read '{"x":64,"y":1,"w":64,"h":1}'
+    title=$calls
+    finish "$2"
+}
+
+same_script labels_friendly "$gui_img"
+for i in 0 1 2; do
+    result $((first + i)) | jq -c .lines >"$scratch/friendly-$i.json"
+done
+result "$title" | jq -e '.lines[0] | test("^ /BIN/LS  DONE 0 *$")' >/dev/null ||
+    fail "Friendly's pane title is not in upper case: $(result "$title" | jq -c .lines)"
+
+gui_disk labels_work WORK
+same_script labels_work "$scratch/labels_work.img"
+result "$title" | jq -e '.lines[0] | test("^ /bin/ls  done 0 *$")' >/dev/null ||
+    fail "Workstation's pane title is not as written: $(result "$title" | jq -c .lines)"
+for i in 0 1 2; do
+    result $((first + i)) | jq -c .lines | cmp -s - "$scratch/friendly-$i.json" ||
+        fail "console $((3 + i)) differs between the themes: $(result $((first + i)) | jq -c .lines)"
+done
+grep -q 'THEMES' "$scratch/friendly-2.json" || fail "pane 2 shows no listing: $(cat "$scratch/friendly-2.json")"
+echo "gui themes: switching live, icons, borders, a missing theme, labels and the same cells passed"

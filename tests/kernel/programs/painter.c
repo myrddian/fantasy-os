@@ -12,7 +12,9 @@
  * consoles, so PAINTER reports on its surface: each pointer motion event it gets, with x in bits
  * 9:0 and y in bits 19:10, marks a 3 x 3 square of index 24 centred there. It ends at the
  * character q. With the argument F it instead presents its whole surface every frame, for
- * bench-gui's 320 x 240 pane fully presented. */
+ * bench-gui's 320 x 240 pane fully presented. With the argument S it paints 16 stripes of equal
+ * width, indices 0 to 15 from the left, so tests/integration/gui/themes.sh can read the theme's
+ * palette entries 0 to 15 through frame_read. */
 
 #define PAINTER_BLOCK 32
 #define PAINTER_FIRST 16u
@@ -38,6 +40,19 @@ static int32_t paint(int32_t w, int32_t h)
             if (gfx_fill(x, y, PAINTER_BLOCK, PAINTER_BLOCK, index) != CONS32_DEVICE_OK) {
                 return 0;
             }
+        }
+    }
+    return gfx_present(NULL) == CONS32_DEVICE_OK;
+}
+
+/* The theme's colours: stripe i of 16 is index i. */
+static int32_t swatch(int32_t w, int32_t h)
+{
+    int32_t i;
+
+    for (i = 0; i < 16; i++) {
+        if (gfx_fill(i * w / 16, 0, (uint32_t)(w / 16), (uint32_t)h, (uint32_t)i) != CONS32_DEVICE_OK) {
+            return 0;
         }
     }
     return gfx_present(NULL) == CONS32_DEVICE_OK;
@@ -79,7 +94,7 @@ int main(int argc, char **argv)
     if (argc > 1 && argv[1][0] == 'F') {
         return animate(w, h);
     }
-    if (!paint(w, h)) {
+    if (!(argc > 1 && argv[1][0] == 'S' ? swatch(w, h) : paint(w, h))) {
         cons32_print("PAINTER paint failed\n");
         return 1;
     }

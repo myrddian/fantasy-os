@@ -208,6 +208,10 @@ static Bool ThemeKey(class Theme *t, U8 *key, U8 *value)
         t->upper = strcmp(value, "upper") == 0;
         return t->upper || strcmp(value, "as-is") == 0;
     }
+    if (strcmp(key, "font") == 0) {
+        t->large = strcmp(value, "large") == 0;
+        return t->large || strcmp(value, "normal") == 0;
+    }
     return strncmp(key, "icon.", 5) == 0 && ParseIcon(t, key + 5, value);
 }
 

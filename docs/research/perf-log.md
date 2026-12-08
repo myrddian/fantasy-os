@@ -2697,3 +2697,18 @@ The command line runs only on key events, so it costs nothing when idle.
 - `make test-emulator-performance`:
   - Robo-Soccer: 90.85 MHz (3.22 ms p99).
   - Panel: 94.92 MHz (3.02 ms p99).
+
+## GUI G2 Task 5: pixel panes and full-screen programs (2026-12-09)
+
+| Case | Measured | Budget |
+| --- | --- | --- |
+| Idle | 2,696 edges a frame, at most 4,821 | ≤ 5,000: met |
+| One 80 × 30 pane scrolling a line a frame | 162,667 a frame | ≤ 40,000: about 4 × over |
+| Full repaint of 128 × 48 cells | 547,351 | ≤ 80,000: about 7 × over |
+| Key to the focused console | 72,838 (0.52 frames) | Within 1 frame: met |
+| 320 × 240 pixel pane fully presented | 265,414 a copy, at most 268,582 | ≤ 200,000: 33 % over |
+
+- **The pixel present.** It goes through the new route-checked `gfx_raster_copy`, so the GUI never writes a page a borrower owns. The MOVER is about 198,000 edges. Each of the 80 bands adds a route check of about 840 edges.
+- **Bands.** Each band is bounded by rows and bytes. The measured masked span is at most 4,281 edges, against the kernel's 8,295-clock limit. A cheaper route check is a candidate follow-up.
+- **`make bench-video`:** `render_edges=175616`, `render_ns=3134395`.
+- **`make test-emulator-performance`:** Robo-Soccer at 89.61 MHz (3.25 ms p99), and the panel at 93.08 MHz (3.14 ms p99).

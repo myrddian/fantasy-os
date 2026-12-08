@@ -2666,3 +2666,16 @@ The over-budget cases and their routes are in ADR 0028 A7:
 - textmap attributes in the glyph plane.
 
 `make bench-video`: `render_edges=175616`, `render_ns=3141229`, `compose_ns=782750`, glyph plane on 1,330,042 ns against 771,083 off. `make test-emulator-performance`: Robo-Soccer at 90.35 MHz (3.24 ms p99) and the 1024 × 768 panel at 94.56 MHz (3.06 ms p99).
+
+## GUI G2 Task 3: frames, panes, focus and input routing (2026-12-08)
+
+| Case | Measured | Budget |
+| --- | --- | --- |
+| Idle, full-area pane | 2,388 edges a frame, at most 4,554 | ≤ 5,000: met |
+| One 80 × 30 pane scrolling a line a frame | 161,964 edges a frame, at most 181,863 | ≤ 40,000: about 4 × over |
+| Full repaint of 128 × 48 cells | 545,726 edges | ≤ 80,000: about 7 × over |
+| Key to the focused console | 72,795 edges, at most 139,108 (0.52 frames) | Within 1 frame: met |
+
+Idle rose from 1,744 to 2,388 edges because the event drain now routes keys, the pointer and the command line through the layout. It is still under budget. A layout change repaints the whole pane area, which takes about 2 frames.
+
+`make bench-video`: `render_edges=175616`, `render_ns=3078229` and `compose_ns=772749`. `make test-emulator-performance`: Robo-Soccer runs at 91.81 MHz (3.20 ms p99) and the 1024 × 768 panel at 94.91 MHz (3.08 ms p99).

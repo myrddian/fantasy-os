@@ -1058,6 +1058,7 @@ build/system-objs/$(shell echo $(1) | tr a-z A-Z).o: system/tools/$(1).HC $(TOOL
 endef
 $(foreach name,$(TOOL_NAMES),$(eval $(call TOOL_OBJECT,$(name))))
 build/system-objs/FIND.o build/system-objs/GREP.o build/system-objs/SEARCH.o: $(TOOL_TREE_HELPER)
+build/system-objs/LS.o: system/tools/ls_entries.HC system/tools/ls_columns.HC system/tools/ls_size.HC
 build/system-objs/LINES.o build/system-objs/GREP.o: system/tools/text_line.HC
 build/system-objs/hexdump_elf.o build/system-objs/hexdump_elf_table.o: build/system-objs/%.o: \
         system/tools/%.c system/tools/hexdump_elf.h kernel/elf.h $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)

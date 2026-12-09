@@ -234,7 +234,7 @@ view_file 63 'HUGE.TXT 1,1' 1 29 "$scratch/huge.txt"
 quit 64
 huge_before=$("$disk_tool" "$img" ls -l /S | awk -F '\t' '$1 == "HUGE.TXT" { print $3 }')
 expect 65 '/> run LS -l /S/HUGE.TXT' "(.[0] | split(\" \") | map(select(. != \"\"))) as \$f |
-    \$f[1] == \"$huge_size\" and (\$f[2] | tonumber) > $huge_before and \$f[3] == \"/S/HUGE.TXT\""
+    \$f[1] == \"$((huge_size / 1024))K\" and (\$f[2] | tonumber) > $huge_before and \$f[3] == \"/S/HUGE.TXT\""
 dump_step=66
 for offset in $huge_windows; do
     hexdump -C -s "$offset" -n 20 "$scratch/huge.txt" | grep -v '^[0-9a-f]*$' >"$scratch/dump"

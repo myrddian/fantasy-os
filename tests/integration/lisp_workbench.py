@@ -100,7 +100,7 @@ def cache_stamp(client, path):
         echoes = [i for i, row in enumerate(screen) if row.endswith("> " + command)]
         if echoes and echoes[-1] + 1 < len(screen):
             row = screen[echoes[-1] + 1]
-            match = re.fullmatch(r"- +\d+ +(\d+) " + re.escape(path), row)
+            match = re.fullmatch(r"- +\S+ +(\d+) +" + re.escape(path), row)
             if match:
                 return int(match[1])
         client.tool("run_until", clocks=10_000_000)

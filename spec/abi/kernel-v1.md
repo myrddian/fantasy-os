@@ -430,7 +430,6 @@ The shell is the HolyC32 program `/BIN/SHELL`, built with `cons32cc` from `syste
 | Command | Action |
 | --- | --- |
 | `help [name]` | List the commands or show the help page for `name` |
-| `ls [path]` | List a directory, the current one by default, as `DirList` writes it |
 | `cd path` | Change directory |
 | `cat path` | Show a file's bytes, with a newline after the last if it has none |
 | `mkdir path` | Make a directory |
@@ -445,8 +444,8 @@ The shell is the HolyC32 program `/BIN/SHELL`, built with `cons32cc` from `syste
 | `sym name` | Show the shim address of an exported name as `<name> <8 hex digits>` |
 | `sym addr` | Show the symbol addr belongs to as `<name>+<offset>`, the offset in decimal bytes. An address is told from a name by its leading digit |
 
-- **Program lookup.** A command that is not a built-in launches a program directly. An explicit path is used as given and can be absolute or relative to the shell's current directory. A bare name is looked up in `/BIN`, `/DEMO`, then the current directory. `run` uses the same lookup and reports the exit code on success as well as failure. Direct foreground commands report nonzero status. Both forms accept a trailing `&` to run in the background.
-- **Packaged variants.** `help`, `ls`, `cat`, `mkdir`, `rm`, and `mem` run their packaged program when given flags, extra operands, or a trailing `&`. Their shortest foreground forms use the corresponding shell built-ins.
+- **Program lookup.** A command that is not a built-in launches a program directly; `ls` is one, so it runs `/BIN/LS`. An explicit path is used as given and can be absolute or relative to the shell's current directory. A bare name is looked up in `/BIN`, `/DEMO`, then the current directory. `run` uses the same lookup and reports the exit code on success as well as failure. Direct foreground commands report nonzero status. Both forms accept a trailing `&` to run in the background.
+- **Packaged variants.** `help`, `cat`, `mkdir`, `rm`, and `mem` run their packaged program when given flags, extra operands, or a trailing `&`. Their shortest foreground forms use the corresponding shell built-ins.
 - **Lisp programs.** A command or `run` path ending in `.LSP`, ignoring ASCII case, starts `/BIN/LISP` with the source path as its first argument, followed by the other words. A relative source path uses the shell's current directory. [Lisp program launch](../lang/lisp-v1.md#running-programs)
 - **Pipelines.** An unquoted and unescaped `|` separates two to eight foreground stages, with optional spaces. Stages are loaded before they run, then execute concurrently. The first has keyboard input and the last writes to the console. An intermediate stage uses the executable for its name even when there is a shell built-in with that name. The shell waits for all stages and reports the last stage's status when nonzero. [Text streams](kernel-v5.md#text-pipelines)
 - **Output files.** An unquoted and unescaped `>` or `>>` at the end of a command or pipeline sends its text output to one guest file. `>` creates or truncates the file and `>>` opens it for append or creates it. The shell opens the destination after the stages load and before they run, including commands that emit no output. Quoting works in the destination path. The destination preserves the shell's directory at launch. A standalone executable can follow the destination with a space and `&` to run in the background. Foreground commands return to the prompt after writing finishes. Shell launch errors, file write errors, and exit status appear on the console. For a program that exits successfully, a file write error produces exit status 1. [File output streams](kernel-v5.md#file-output-streams)

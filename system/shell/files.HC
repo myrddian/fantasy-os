@@ -4,45 +4,9 @@
  * See LICENSE for the terms governing use, modification, and redistribution.
  */
 
-// The file commands: ls, cd, cat, mkdir and rm. Paths are absolute or relative to the shell's
+// The file commands: cd, cat, mkdir and rm. Paths are absolute or relative to the shell's
 // current directory, as the kernel resolves them.
 #include "shell.h"
-
-#define LIST_FIRST 1024
-#define LIST_MOST 32768
-
-// Lists a directory, the current one by default. A listing that does not fit (-3) is tried
-// again in a buffer twice the size.
-static U0 CmdLs(I32 argc, U8 **argv)
-{
-    const U8 *path = DirCurrent;
-    U32 size;
-
-    if (argc > 1) {
-        path = argv[1];
-    }
-    for (size = LIST_FIRST; size <= LIST_MOST; size *= 2) {
-        U8 *buf = malloc(size);
-        I32 result;
-
-        if (buf == NULL) {
-            Fail("list", path, KERR_NO_SPACE);
-            return;
-        }
-        result = DirList(path, buf, size);
-        if (result >= 0) {
-            "%s", buf;
-        }
-        free(buf);
-        if (result != KERR_NO_SPACE) {
-            if (result < 0) {
-                Fail("list", path, result);
-            }
-            return;
-        }
-    }
-    Fail("list", path, KERR_NO_SPACE);
-}
 
 static U0 CmdCd(I32 argc, U8 **argv)
 {

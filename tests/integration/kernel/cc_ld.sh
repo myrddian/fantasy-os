@@ -83,7 +83,7 @@ type_line 'run LD -o HELLO hello.o util_with_long_name.o'
 run_for 1
 screen
 cmd 'run ./HELLO'
-cmd 'ls'
+cmd 'ls -1'
 finish
 
 expect_lines 1 '/> cd /SRC/T' '/SRC/T>'
@@ -95,7 +95,7 @@ expect_lines 3 '/SRC/T> run CC -I INC util_with_long_name.HC' '/SRC/T>' "exit 0"
 expect_lines 4 '/SRC/T> run LD -o HELLO hello.o util_with_long_name.o' '/SRC/T>' "exit 0"
 expect_lines 5 '/SRC/T> run ./HELLO' '/SRC/T>' "Hello from ./HELLO, linked on CONS-32" \
     "twice 6, argc 1" "exit 7"
-expect 6 '/SRC/T> ls' 'any(.[]; startswith("hello.o")) and any(.[]; startswith("util_with_long_name.o")) and
+expect 6 '/SRC/T> ls -1' 'any(.[]; startswith("hello.o")) and any(.[]; startswith("util_with_long_name.o")) and
     any(.[]; startswith("HELLO"))'
 
 # The host's objects and program for the same files, compiled in a copy of /SRC/T.

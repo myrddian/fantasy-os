@@ -38,19 +38,19 @@ start files
 screen
 cmd 'help'
 cmd 'help me' 16000000
-cmd 'ls /BIN' 10000000 # a long listing can end mid-scroll
+cmd 'ls -1 /BIN' 10000000 # a long listing can end mid-scroll
 cmd 'LS /NOPE'
 cmd 'cat /README.TXT' 10000000 # printing and scrolling it takes more than one step
 cmd 'cat /NOPE'
 cmd 'mkdir /TMP'
-cmd 'ls'
+cmd 'ls -1'
 cmd 'mkdir /BIN'
 cmd 'cd /tmp'
 cmd 'cd /NOPE'
 cmd 'cd'
 cmd 'cd ..'
 cmd 'rm /TMP'
-cmd 'ls /'
+cmd 'ls -1 /'
 cmd 'rm /NOPE'
 cmd 'peek 1000 2'
 cmd 'peek 1000000'
@@ -67,7 +67,7 @@ cmd 'peek 1018'
 finish
 
 # shellcheck disable=SC2046
-set -- $("$disk_tool" "$system_img" ls /BIN | cut -f 1)
+set -- $(sys_ls_names /BIN)
 bin_count=$#
 
 jq -e -s '(map(select(.id == 1001))[0].result.structuredContent.lines) as $l |
@@ -75,12 +75,12 @@ jq -e -s '(map(select(.id == 1001))[0].result.structuredContent.lines) as $l |
     ($l | index("boot: launching /BIN/SHELL")) as $start | $start != null and
     $l[$start + 1:$start + 3] == ["CONS-32 shell. Type help for the commands.", "/>"]' \
     "$out" >/dev/null || fail "no greeting and prompt: $(jq -s -c 'map(select(.id == 1001))' "$out")"
-expect 2 '/> help' '.[0] == "Commands:" and any(.[]; test("^  ls \\[path\\] +List a directory$")) and
+expect 2 '/> help' '.[0] == "Commands:" and all(.[]; test("^  ls ") | not) and any(.[]; test("^  cat ")) and
     any(.[]; test("^  sym name\\|addr +")) and (map(select(. == "/>")) | length) == 1 and
     (index("/>") as $stop | .[$stop - 1] | test("^help NAME for a program.s help$"))'
 expect_lines 3 '/> help me' '/>' "error: no help for 'me'" 'exit 1'
 # shellcheck disable=SC2086
-expect_lines 4 '/> ls /BIN' '/>' $("$disk_tool" "$system_img" ls /BIN | cut -f 1)
+expect_lines 4 '/> ls -1 /BIN' '/>' $(sys_ls_names /BIN)
 [ "$bin_count" -ge 25 ] || fail "/BIN holds $bin_count entries, expected at least 25"
 set -- $("$disk_tool" "$system_img" ls /BIN/TST | cut -f 1)
 [ "$#" -ge 11 ] || fail "/BIN/TST holds $# programs"
@@ -105,14 +105,14 @@ expect_lines 6 '/> cat /README.TXT' '/>' "CONS-32 system disk" "" \
     "            Press Q or Ctrl-C to return to the shell."
 expect_lines 7 '/> cat /NOPE' '/>' "error: cannot show '/NOPE': not found"
 expect_lines 8 '/> mkdir /TMP' '/>'
-expect_lines 9 '/> ls' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/" "HOME/" "WORK/" "TMP/"
+expect_lines 9 '/> ls -1' '/>' "BIN/" "DEMO/" "HOME/" "LISP/" "MUSIC/" "SRC/" "SYS/" "TMP/" "WORK/" "README.TXT"
 expect_lines 10 '/> mkdir /BIN' '/>' "error: cannot make '/BIN': already exists"
 expect_lines 11 '/> cd /tmp' '/TMP>'
 expect_lines 12 '/TMP> cd /NOPE' '/TMP>' "error: cannot change to '/NOPE': not found"
 expect_lines 13 '/TMP> cd' '/TMP>' "error: missing argument; usage: cd path"
 expect_lines 14 '/TMP> cd ..' '/>'
 expect_lines 15 '/> rm /TMP' '/>'
-expect_lines 16 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/" "HOME/" "WORK/"
+expect_lines 16 '/> ls -1 /' '/>' "BIN/" "DEMO/" "HOME/" "LISP/" "MUSIC/" "SRC/" "SYS/" "WORK/" "README.TXT"
 expect_lines 17 '/> rm /NOPE' '/>' "error: cannot remove '/NOPE': not found"
 expect_lines 18 '/> peek 1000 2' '/>' "00001000: 4b323343 00000002"
 expect_lines 19 '/> peek 1000000' '/>' "error: address 01000000 is outside RAM (00000000 to 00ffffff)"

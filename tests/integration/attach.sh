@@ -152,8 +152,8 @@ tool symbol_lookup '{"name":"Print"}'
 target=$(jq -er '.result.structuredContent.target | select(. > 0)' "$scratch/reply")
 tool breakpoint_set "{\"address\":$target}"
 expect ".result.structuredContent.breakpoints | index($target) != null"
-tool console_type '{"text":"ls\n"}'
-expect '.result.structuredContent.queued == 3'
+tool console_type '{"text":"ls -1\n"}'
+expect '.result.structuredContent.queued == 6'
 tool machine_resume
 expect '.result.structuredContent.paused == false'
 break_attempt=0
@@ -174,7 +174,7 @@ tool breakpoint_clear "{\"address\":$target}"
 expect '.result.structuredContent.breakpoints == []'
 tool machine_resume
 expect '.result.structuredContent.paused == false'
-wait_console '.result.structuredContent.lines | any(. == "/> ls") and any(. == "BIN/") and any(. == "/>")'
+wait_console '.result.structuredContent.lines | any(. == "/> ls -1") and any(. == "BIN/") and any(. == "/>")'
 bin_row=$(jq -er '.result.structuredContent.lines | index("BIN/")' "$scratch/reply")
 tool profile_read
 expect ".result.structuredContent | (.active | not) and .end_clock == $break_clock"
@@ -202,7 +202,7 @@ fi
 tool console_read
 expect '.result.isError == true and (.result.content[0].text | contains("desktop is unavailable"))'
 start_desktop --ram-mib 32 --symbols "$kernel_object"
-wait_console '.result.structuredContent.lines | any(. == "/>") and all(. != "/> ls")'
+wait_console '.result.structuredContent.lines | any(. == "/>") and all(. != "/> ls -1")'
 tool task_list
 expect '.result.structuredContent.tasks | any(.name == "SHELL")'
 # sched_current is not exported: only the --symbols object names it, in the kernel below the stacks.

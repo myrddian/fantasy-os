@@ -52,7 +52,7 @@ print_shim=$((0x2000 + 8 * (print_index - 1)))
 # and it is deterministic, so both passes reach the same states.
 steps() {
     start "$1"
-    cmd 'ls /BIN'
+    cmd 'ls -1 /BIN'
     cmd 'run /BIN/TST/HELLO'
     cmd 'run /BIN/TST/BADPTR'
     call crash_report
@@ -87,20 +87,20 @@ patch=$((0x$patch))
 steps debug
 
 # shellcheck disable=SC2046
-expect_lines 1 '/> ls /BIN' '/>' $("$disk_tool" "$system_img" ls /BIN | cut -f 1)
+expect_lines 1 '/> ls -1 /BIN' '/>' $(sys_ls_names /BIN)
 expect_lines 2 '/> run /BIN/TST/HELLO' '/>' "HELLO from HolyC32" "exit 0"
 trap_pc=$(printf '%08x' "$pc")
-expect_lines 3 '/> run /BIN/TST/BADPTR' '/>' "TRAP task 4 BADPTR: reason 12 at $trap_pc" "exit -1"
+expect_lines 3 '/> run /BIN/TST/BADPTR' '/>' "TRAP task 5 BADPTR: reason 12 at $trap_pc" "exit -1"
 
-# The crash: reason 12, a bus error at 01000000, in task 4, with the CPU running on. The top of
+# The crash: reason 12, a bus error at 01000000, in task 5, with the CPU running on. The top of
 # the backtrace, BADPTR's __cc_entry calling main, and the PC resolve into BADPTR's code.
 result 1 '.kernel == true and .stopped == false and .delivery_in_progress == false and .trap == null and
     .cpu.fault == "None" and
-    (.crash | .sequence == 1 and .task == 4 and .name == "BADPTR" and .reason == 12 and
+    (.crash | .sequence == 1 and .task == 5 and .name == "BADPTR" and .reason == 12 and
         .fault_address == 16777216 and (.backtrace | length) >= 1 and
         (.backtrace[0].symbol | startswith("BADPTR+")) and (.pc_symbol | startswith("BADPTR+")))'
 symbol=$(value 1 '.crash.backtrace[0].symbol')
-result 2 ".name == \"BADPTR\" and .kind == \"Program\" and .task == 4 and .symbol == \"$symbol\" and
+result 2 ".name == \"BADPTR\" and .kind == \"Program\" and .task == 5 and .symbol == \"$symbol\" and
     .address == $top and .shim == 0 and .target + .offset == $top"
 result 3 ".name == \"BADPTR\" and .symbol == \"$(value 1 '.crash.pc_symbol')\""
 result 4 ".name == \"Print\" and .shim == $print_shim and .target >= 12582912 and .target < 14680064 and

@@ -117,5 +117,12 @@ expect_lines() {
         fail "step $n, after '$line': $(jq -s -c "map(select(.id == 1000 + $n))[0].result.structuredContent.lines" "$out")"
 }
 
+# sys_ls_names PATH: the names ls -1 prints for PATH on the system disk, directories first, each group
+# by name without regard to case.
+sys_ls_names() {
+    "$disk_tool" "$system_img" ls "$1" | awk -F '\t' '{ printf "%d\t%s\t%s\n", ($2 == "<DIR>" ? 0 : 1), tolower($1), $1 }' |
+        LC_ALL=C sort -t "$(printf '\t')" -k1,1n -k2,2 | cut -f 3
+}
+
 # SPDX-FileCopyrightText: 2026 Enzo Reyes
 # SPDX-License-Identifier: GPL-3.0-or-later

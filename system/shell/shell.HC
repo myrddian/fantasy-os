@@ -28,7 +28,6 @@ static U0 CmdVersion(I32 argc, U8 **argv)
 
 class Command commands[] = {
     { "help", "help [name]", "List commands or open a help page", 0, 0, &CmdHelp, true },
-    { "ls", "ls [path]", "List a directory", 0, 1, &CmdLs, true },
     { "cd", "cd path", "Change directory", 1, 1, &CmdCd },
     { "cat", "cat path", "Show a file", 1, 1, &CmdCat, true },
     { "mkdir", "mkdir path", "Make a directory", 1, 1, &CmdMkdir, true },

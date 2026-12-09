@@ -163,7 +163,7 @@ line 'run RM /T/NOPE /T/A/BOOT.CFG'
 line 'run LS /T/A'
 line 'cd /'
 line 'run RM -r /T'
-line 'ls /'
+line 'ls -1 /'
 line 'run CP /X'
 line 'run MV'
 line 'run RM'
@@ -187,7 +187,7 @@ line 'run MV /E/A/BOOT.CFG /E/'
 line 'run MV /E/A/ /E/Z/'
 line 'run LS /E/'
 line 'run RM -r /E/'
-line 'ls /'
+line 'ls -1 /'
 line 'run MKDIR /T'
 line 'run CP /SYS/BOOT.CFG /T'
 line 'run MV /T/BOOT.CFG /T/BOOT.CFG'
@@ -202,7 +202,7 @@ line 'run LS /LST/W'
 line 'run LS /LST/V'
 line 'run LS /LST/E'
 line 'run LS /LST/X'
-line '/BIN/LS /LST/Z > /T/LS.TXT'
+line 'LS /LST/Z > /T/LS.TXT'
 line 'cat /T/LS.TXT'
 line 'LS -C /LST/Z | GREP B'
 line 'run LS -l /LST/Z'
@@ -274,7 +274,7 @@ expect_lines 28 '/L> run RM /T/A' '/L>' "error: cannot remove '/T/A': directory 
 expect_lines 29 '/L> run RM /T/NOPE /T/A/BOOT.CFG' '/L>' "error: cannot remove '/T/NOPE': not found" "exit 1"
 expect_lines 30 '/L> run LS /T/A' '/L>' "B/" "exit 0"
 expect_lines 32 '/> run RM -r /T' '/>' "exit 0"
-expect_lines 33 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/" "HOME/" "WORK/" "L/" "B/" "LST/"
+expect_lines 33 '/> ls -1 /' '/>' "B/" "BIN/" "DEMO/" "HOME/" "L/" "LISP/" "LST/" "MUSIC/" "SRC/" "SYS/" "WORK/" "README.TXT"
 
 expect_lines 34 '/> run CP /X' '/>' "usage: cp SRC DST" "exit 1"
 expect_lines 35 '/> run MV' '/>' "usage: mv SRC DST" "exit 1"
@@ -308,7 +308,7 @@ expect_lines 50 '/> run MV /E/A/BOOT.CFG /E/' '/>' "exit 0"
 expect_lines 51 '/> run MV /E/A/ /E/Z/' '/>' "exit 0"
 expect_lines 52 '/> run LS /E/' '/>' "Z/        BOOT.CFG" "exit 0"
 expect_lines 53 '/> run RM -r /E/' '/>' "exit 0"
-expect_lines 54 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/" "HOME/" "WORK/" "L/" "B/" "LST/"
+expect_lines 54 '/> ls -1 /' '/>' "B/" "BIN/" "DEMO/" "HOME/" "L/" "LISP/" "LST/" "MUSIC/" "SRC/" "SYS/" "WORK/" "README.TXT"
 # mv A A in the same case is refused and leaves the file as it was.
 expect_lines 55 '/> run MKDIR /T' '/>' "exit 0" # /T was removed above
 expect_lines 56 '/> run CP /SYS/BOOT.CFG /T' '/>' "exit 0"
@@ -331,7 +331,7 @@ expect_lines 65 '/> run LS /LST/V' '/>' "$long" "exit 0"
 expect_lines 66 '/> run LS /LST/E' '/>' "exit 0"
 expect_lines 67 '/> run LS /LST/X' '/>' \
     "X00001  X00002  X00003  X00004  X00005  X00006  X00007  X00008  X00009  X00010" "exit 0"
-expect_lines 68 '/> /BIN/LS /LST/Z > /T/LS.TXT' '/>'
+expect_lines 68 '/> LS /LST/Z > /T/LS.TXT' '/>'
 expect_lines 69 '/> cat /T/LS.TXT' '/>' art/ DOCS/ apple B1023 B10239 B1024 B10240 B1M Zed
 expect_lines 70 '/> LS -C /LST/Z | GREP B' '/>' \
     "art/    DOCS/   apple   B1023   B10239  B1024   B10240  B1M     Zed"

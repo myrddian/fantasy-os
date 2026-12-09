@@ -18,7 +18,8 @@
  * (spec/abi/kernel-v6.md#exports). The order, and so every shim's address, is defined for the
  * profile build, the only one cons32cc makes: as main's, the GUI calls stay outside the profile
  * `#if`, since their code is built in either, and a build without the profile would move them
- * back by the entries the `#if` blocks hold. The kernel exports kernel calls only: the string functions,
+ * back by the entries the `#if` blocks hold. `PipeOutputAttached` follows `ConRows`
+ * (spec/abi/kernel-v8.md#exports). The kernel exports kernel calls only: the string functions,
  * malloc and its friends, abs, exit and abort are the C library's, which ld links into each
  * program (spec/abi/elf-v1.md#the-c-library). */
 const KExport kernel_exports[] = {
@@ -130,6 +131,7 @@ const KExport kernel_exports[] = {
     { "SeqStartGraphics", &SeqStartGraphics },
 #endif
     { "ConRows", &ConRows },
+    { "PipeOutputAttached", &PipeOutputAttached },
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

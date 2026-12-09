@@ -54,7 +54,7 @@ cp "$system_img" "$img"
 "$disk_tool" "$img" ls /BIN/TST >"$scratch/test-programs"
 tab=$(printf '\t')
 while IFS="$tab" read -r entry remainder; do
-    "$disk_tool" "$img" rm "/BIN/TST/$entry"
+    [ "$entry" = OUTPIPE ] || "$disk_tool" "$img" rm "/BIN/TST/$entry"
 done <"$scratch/test-programs"
 "$disk_tool" "$img" mkdir /L
 "$disk_tool" "$img" put "$scratch/long.txt" "/L/$long"
@@ -73,6 +73,11 @@ line 'run MKDIR -p /T/A'
 line 'run CP /SYS/BOOT.CFG /T'
 line 'cat /T/BOOT.CFG'
 line 'run CP /T/BOOT.CFG /t/boot.cfg'
+line 'run /BIN/TST/OUTPIPE'
+line '/BIN/TST/OUTPIPE | GREP p'
+line '/BIN/TST/OUTPIPE > /T/OUT.TXT'
+line 'cat /T/OUT.TXT'
+line 'run /BIN/TST/OUTPIPE self'
 line 'run LS -l /T/BOOT.CFG'
 line 'run CP /T/A /T/C'
 line 'cd /L'
@@ -154,69 +159,74 @@ expect_lines 8 '/> run CP /SYS/BOOT.CFG /T' '/>' "exit 0"
 expect_lines 9 '/> cat /T/BOOT.CFG' '/>' "$(cat "$(dirname "$0")/../../../system/BOOT.CFG")"
 expect_lines 10 '/> run CP /T/BOOT.CFG /t/boot.cfg' '/>' \
     "error: cannot copy '/T/BOOT.CFG': same file as '/t/boot.cfg'" "exit 1"
-expect 11 '/> run LS -l /T/BOOT.CFG' '(.[0] | test("^-         19 +[0-9]+ /T/BOOT.CFG$")) and .[1] == "exit 0"'
-expect_lines 12 '/> run CP /T/A /T/C' '/>' "error: cannot copy '/T/A': is a directory" "exit 1"
+expect_lines 11 '/> run /BIN/TST/OUTPIPE' '/>' "console" "exit 0"
+expect_lines 12 '/> /BIN/TST/OUTPIPE | GREP p' '/>' "pipe"
+expect_lines 13 '/> /BIN/TST/OUTPIPE > /T/OUT.TXT' '/>'
+expect_lines 14 '/> cat /T/OUT.TXT' '/>' "pipe"
+expect_lines 15 '/> run /BIN/TST/OUTPIPE self' '/>' "self 1 0" "exit 0"
+expect 16 '/> run LS -l /T/BOOT.CFG' '(.[0] | test("^-         19 +[0-9]+ /T/BOOT.CFG$")) and .[1] == "exit 0"'
+expect_lines 17 '/> run CP /T/A /T/C' '/>' "error: cannot copy '/T/A': is a directory" "exit 1"
 
-expect_lines 14 "/L> run CP $long /T/A/B" '/L>' "exit 0"
-expect_lines 15 '/L> run CP mixed.txt MIXED.TXT' '/L>' \
+expect_lines 19 "/L> run CP $long /T/A/B" '/L>' "exit 0"
+expect_lines 20 '/L> run CP mixed.txt MIXED.TXT' '/L>' \
     "error: cannot copy 'mixed.txt': same file as 'MIXED.TXT'" "exit 1"
-expect_lines 16 "/L> run MV $long /T" '/L>' "exit 0"
-expect 17 '/L> run LS -l /T/A/B' "(.[0] | test(\"^-          6 +[0-9]+ $long\$\")) and .[1] == \"exit 0\""
-expect 18 '/L> run LS -l' '(.[0] | test("^-          6 +[0-9]+ Mixed.txt$")) and .[1] == "exit 0"'
+expect_lines 21 "/L> run MV $long /T" '/L>' "exit 0"
+expect 22 '/L> run LS -l /T/A/B' "(.[0] | test(\"^-          6 +[0-9]+ $long\$\")) and .[1] == \"exit 0\""
+expect 23 '/L> run LS -l' '(.[0] | test("^-          6 +[0-9]+ Mixed.txt$")) and .[1] == "exit 0"'
 
-expect_lines 19 '/L> run MV /T/BOOT.CFG /T/A' '/L>' "exit 0"
+expect_lines 24 '/L> run MV /T/BOOT.CFG /T/A' '/L>' "exit 0"
 # Into its own directory, mv names the entry itself and is refused. A name that differs only in
 # case renames it in place.
-expect_lines 20 '/L> run MV /T/A/BOOT.CFG /T/A' '/L>' \
+expect_lines 25 '/L> run MV /T/A/BOOT.CFG /T/A' '/L>' \
     "error: cannot move '/T/A/BOOT.CFG': same file as '/T/A/BOOT.CFG'" "exit 1"
-expect_lines 21 '/L> run MV /T/A/BOOT.CFG /t/a/boot.cfg' '/L>' "exit 0"
-expect_lines 22 '/L> run LS /T/A' '/L>' "B/" "boot.cfg" "exit 0"
+expect_lines 26 '/L> run MV /T/A/BOOT.CFG /t/a/boot.cfg' '/L>' "exit 0"
+expect_lines 27 '/L> run LS /T/A' '/L>' "B/" "boot.cfg" "exit 0"
 
-expect_lines 23 '/L> run RM /T/A' '/L>' "error: cannot remove '/T/A': directory not empty" "exit 1"
-expect_lines 24 '/L> run RM /T/NOPE /T/A/BOOT.CFG' '/L>' "error: cannot remove '/T/NOPE': not found" "exit 1"
-expect_lines 25 '/L> run LS /T/A' '/L>' "B/" "exit 0"
-expect_lines 27 '/> run RM -r /T' '/>' "exit 0"
-expect_lines 28 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/" "HOME/" "WORK/" "L/" "B/"
+expect_lines 28 '/L> run RM /T/A' '/L>' "error: cannot remove '/T/A': directory not empty" "exit 1"
+expect_lines 29 '/L> run RM /T/NOPE /T/A/BOOT.CFG' '/L>' "error: cannot remove '/T/NOPE': not found" "exit 1"
+expect_lines 30 '/L> run LS /T/A' '/L>' "B/" "exit 0"
+expect_lines 32 '/> run RM -r /T' '/>' "exit 0"
+expect_lines 33 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/" "HOME/" "WORK/" "L/" "B/"
 
-expect_lines 29 '/> run CP /X' '/>' "usage: cp SRC DST" "exit 1"
-expect_lines 30 '/> run MV' '/>' "usage: mv SRC DST" "exit 1"
-expect_lines 31 '/> run RM' '/>' "usage: rm [-r] PATH..." "exit 1"
-expect_lines 32 '/> run MKDIR' '/>' "usage: mkdir [-p] PATH..." "exit 1"
-expect_lines 33 '/> run LS -x' '/>' "usage: ls [-l] [PATH...]" "exit 1"
-expect_lines 34 '/> run RM -q /L' '/>' "usage: rm [-r] PATH..." "exit 1"
+expect_lines 34 '/> run CP /X' '/>' "usage: cp SRC DST" "exit 1"
+expect_lines 35 '/> run MV' '/>' "usage: mv SRC DST" "exit 1"
+expect_lines 36 '/> run RM' '/>' "usage: rm [-r] PATH..." "exit 1"
+expect_lines 37 '/> run MKDIR' '/>' "usage: mkdir [-p] PATH..." "exit 1"
+expect_lines 38 '/> run LS -x' '/>' "usage: ls [-l] [PATH...]" "exit 1"
+expect_lines 39 '/> run RM -q /L' '/>' "usage: rm [-r] PATH..." "exit 1"
 
 # Step 35 reads the screen as the copy starts and is not checked. The copy's exit and the listing
 # after it are both on step 36's screen.
-expect 36 '/> run CP /B/BIG.BIN /B/COPY.BIN' '.[0] == "exit 0"'
+expect 41 '/> run CP /B/BIG.BIN /B/COPY.BIN' '.[0] == "exit 0"'
 big_lines='(.[0] | test("^-    2097152 +[0-9]+ BIG.BIN$")) and
     (.[1] | test("^-    2097152 +[0-9]+ COPY.BIN$")) and .[2] == "exit 0"'
-expect 36 '/> run LS -l /B' "$big_lines"
+expect 41 '/> run LS -l /B' "$big_lines"
 # cp A A in the same case, and cp A into A's own directory, are refused before anything is read
 # or written.
-expect_lines 37 '/> run CP /B/BIG.BIN /B/BIG.BIN' '/>' \
+expect_lines 42 '/> run CP /B/BIG.BIN /B/BIG.BIN' '/>' \
     "error: cannot copy '/B/BIG.BIN': same file as '/B/BIG.BIN'" "exit 1"
-expect_lines 38 '/> run CP /B/BIG.BIN /B' '/>' \
+expect_lines 43 '/> run CP /B/BIG.BIN /B' '/>' \
     "error: cannot copy '/B/BIG.BIN': same file as '/B/BIG.BIN'" "exit 1"
-expect 39 '/> run LS -l /B' "$big_lines"
+expect 44 '/> run LS -l /B' "$big_lines"
 
 # A trailing / on an operand is dropped, as is the case of mkdir -p, which made /E/A and then
 # failed on the prefix "/E/A/". It stays a directory path: /E/A/ names the directory.
-expect_lines 40 '/> run MKDIR -p /E/A/' '/>' "exit 0"
-expect_lines 41 '/> run MKDIR /E/A/' '/>' "error: cannot make '/E/A': already exists" "exit 1"
-expect_lines 42 '/> run CP /SYS/BOOT.CFG /E/A/' '/>' "exit 0"
-expect_lines 43 '/> run LS /E/A/' '/>' "BOOT.CFG" "exit 0"
-expect 44 '/> run LS -l /E/' '(.[0] | test("^d          0 +[0-9]+ A$")) and .[1] == "exit 0"'
-expect_lines 45 '/> run MV /E/A/BOOT.CFG /E/' '/>' "exit 0"
-expect_lines 46 '/> run MV /E/A/ /E/Z/' '/>' "exit 0"
-expect_lines 47 '/> run LS /E/' '/>' "BOOT.CFG" "Z/" "exit 0"
-expect_lines 48 '/> run RM -r /E/' '/>' "exit 0"
-expect_lines 49 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/" "HOME/" "WORK/" "L/" "B/"
+expect_lines 45 '/> run MKDIR -p /E/A/' '/>' "exit 0"
+expect_lines 46 '/> run MKDIR /E/A/' '/>' "error: cannot make '/E/A': already exists" "exit 1"
+expect_lines 47 '/> run CP /SYS/BOOT.CFG /E/A/' '/>' "exit 0"
+expect_lines 48 '/> run LS /E/A/' '/>' "BOOT.CFG" "exit 0"
+expect 49 '/> run LS -l /E/' '(.[0] | test("^d          0 +[0-9]+ A$")) and .[1] == "exit 0"'
+expect_lines 50 '/> run MV /E/A/BOOT.CFG /E/' '/>' "exit 0"
+expect_lines 51 '/> run MV /E/A/ /E/Z/' '/>' "exit 0"
+expect_lines 52 '/> run LS /E/' '/>' "BOOT.CFG" "Z/" "exit 0"
+expect_lines 53 '/> run RM -r /E/' '/>' "exit 0"
+expect_lines 54 '/> ls /' '/>' "BIN/" "DEMO/" "MUSIC/" "LISP/" "README.TXT" "SYS/" "SRC/" "HOME/" "WORK/" "L/" "B/"
 # mv A A in the same case is refused and leaves the file as it was.
-expect_lines 50 '/> run MKDIR /T' '/>' "exit 0" # /T was removed above
-expect_lines 51 '/> run CP /SYS/BOOT.CFG /T' '/>' "exit 0"
-expect_lines 52 '/> run MV /T/BOOT.CFG /T/BOOT.CFG' '/>' \
+expect_lines 55 '/> run MKDIR /T' '/>' "exit 0" # /T was removed above
+expect_lines 56 '/> run CP /SYS/BOOT.CFG /T' '/>' "exit 0"
+expect_lines 57 '/> run MV /T/BOOT.CFG /T/BOOT.CFG' '/>' \
     "error: cannot move '/T/BOOT.CFG': same file as '/T/BOOT.CFG'" "exit 1"
-expect_lines 53 '/> run LS /T' '/>' "BOOT.CFG" "exit 0"
+expect_lines 58 '/> run LS /T' '/>' "BOOT.CFG" "exit 0"
 
 echo "tools: all tests passed"
 

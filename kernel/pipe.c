@@ -267,6 +267,11 @@ bool PipeInput(void)
     return sched_running != NULL && sched_running->pipe_input != NULL;
 }
 
+bool PipeOutputAttached(void)
+{
+    return sched_running != NULL && sched_running->pipe_output != NULL;
+}
+
 bool pipe_ready(void)
 {
     kernel_lock();

@@ -35,11 +35,9 @@ void gfx_scene_reset(void)
     fence_live = false;
 }
 
-/* Writes SUBMIT, with the renderer idle. The hardware refuses it with Busy while the Blitter
- * runs, which a scene session does not wait for, since the Blitter is the owner's, and which
- * even a checked idle Blitter can start at a vertical blank, from a queue waiting for it. A
- * refused write changes nothing, so the renderer is still idle and nothing was published:
- * an accepted SUBMIT leaves the renderer busy or ready, or, after a vertical blank, published. */
+/* Writes SUBMIT, with the renderer idle, and returns BUSY whenever the hardware refused it. A
+ * refused write changes nothing, so the renderer is still idle and nothing was published; an
+ * accepted SUBMIT leaves the renderer busy or ready, or, after a vertical blank, published. */
 static Cons32DeviceStatus submit_accepted(void)
 {
     uint32_t published = *CONS32_VIDEO_PUBLISHED;

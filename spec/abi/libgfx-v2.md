@@ -269,9 +269,9 @@ the writes.
   which is the owner's, and check no raster route, since the session has none. The hardware
   refuses SUBMIT while the Blitter runs, though, and the owner may start it at any time, so
   `gfx_scene_submit` returns `CONS32_DEVICE_BUSY` and gives no fence while BLIT_STATUS BUSY is
-  set, as in v1, and also when the SUBMIT it writes is refused, as when a queue the owner started
-  with `CONS32_GFX_AT_VBLANK` begins between its check and its write. The lessee submits again
-  later. Tiles may also be
+  set, as in v1. It returns `CONS32_DEVICE_BUSY` whenever the hardware refuses the SUBMIT it
+  writes, which it detects as the renderer still idle with PUBLISHED unchanged. The lessee submits
+  again later. Tiles may also be
   written with `MOVER` and `MOVEK` through `cons32_block.h`, which reach tile RAM through the CPU.
 - **What is refused.** Everything the owner keeps returns `CONS32_GFX_REFUSED` and touches
   nothing, after any argument check v1 makes: every drawing, bitmap, Blitter, Blitter queue, damage

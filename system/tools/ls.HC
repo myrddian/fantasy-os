@@ -51,13 +51,14 @@ static Bool ListDir(const U8 *path, class LsMode *mode)
 {
     U8 *list;
     class LsEntry *e;
+    Bool failed = false;
     I32 n = ToolList(path, &list);
 
     if (n < 0) {
         ToolFail("list", path, n);
         return false;
     }
-    n = LsGather(path, list, &e, mode->long_form || mode->by_stamp);
+    n = LsGather(path, list, &e, mode->long_form || mode->by_stamp, &failed);
     if (n < 0) {
         free(list);
         return false;
@@ -72,11 +73,11 @@ static Bool ListDir(const U8 *path, class LsMode *mode)
     LsShow(mode, e, n);
     free(e);
     free(list);
-    return true;
+    return !failed;
 }
 
-// Prints the operands that are files, together, and returns how many are directories in kinds,
-// where kinds[i] is true for argv[first + i]. An operand that cannot be read is reported.
+// Prints the operands that are files, together, and sets kinds[i] to true when argv[first + i] is
+// a directory. An operand that cannot be read is reported. Returns false if there was one.
 static Bool ListFiles(I32 first, I32 argc, U8 **argv, Bool *kinds, class LsMode *mode)
 {
     class LsEntry *e = malloc((argc - first + 1) * sizeof(class LsEntry));
@@ -112,6 +113,7 @@ static Bool ListFiles(I32 first, I32 argc, U8 **argv, Bool *kinds, class LsMode 
     return ok;
 }
 
+// Lists the file operands, then each directory operand in order. Returns false if any failed.
 static Bool ListOperands(I32 first, I32 argc, U8 **argv, class LsMode *mode)
 {
     Bool *kinds = malloc(argc - first);

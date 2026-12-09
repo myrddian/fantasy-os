@@ -32,6 +32,7 @@ static U0 LsSizeText(U32 size, Bool is_dir, U8 *out)
 {
     U8 unit = 'K';
     U32 v = size; // in 1/1024 of the unit: bytes for K, K for M
+    U32 shift = 10;
     U32 length;
 
     if (is_dir) {
@@ -46,11 +47,12 @@ static U0 LsSizeText(U32 size, Bool is_dir, U8 *out)
     if (size >> 10 >= 1024) {
         unit = 'M';
         v = size >> 10;
+        shift = 20;
     }
     length = LsDigits(v >> 10, out);
     if (v >> 10 < 10) {
         out[length++] = '.';
-        out[length++] = '0' + (v * 10 >> 10) % 10;
+        out[length++] = '0' + ((size & ((1u << shift) - 1)) * 10 >> shift);
     }
     out[length++] = unit;
     out[length] = 0;

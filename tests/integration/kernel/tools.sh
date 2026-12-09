@@ -48,7 +48,7 @@ function size_text(s,   v, u, w) {
     u = "K"; v = s
     if (int(s / 1024) >= 1024) { u = "M"; v = int(s / 1024) }
     w = int(v / 1024)
-    if (w < 10) return w "." (int(v * 10 / 1024) % 10) u
+    if (w < 10) return w "." int((s % (u == "K" ? 1024 : 1048576)) * 10 / (u == "K" ? 1024 : 1048576)) u
     return w u
 }'
 
@@ -60,7 +60,7 @@ ls_rows() {
     { name = $1; dir = ($2 == "<DIR>"); sub("/$", "", name)
       printf "%d\t%d\t%s\t%s\t%s\t%s\t%s\n", (dir ? 0 : 1), (by_time == "-t" ? -$3 : 0), tolower(name), name,
           (dir ? "-" : size_text($2 + 0)), $3, (dir ? "d" : "-") }' |
-        sort -t "$tab" -k1,1n -k2,2n -k3,3 -k4,4 | cut -f 4-
+        LC_ALL=C sort -t "$tab" -k1,1n -k2,2n -k3,3 -k4,4 | cut -f 4-
 }
 
 # ls_names PATH [-t]: the names as ls -1 prints them, a / after a directory's.
@@ -110,6 +110,9 @@ for entry in Zed:5 B1M:1048576 apple:6 B10240:10240 B10239:10239 B1024:1024 B102
 done
 "$disk_tool" "$img" mkdir /LST/Z/DOCS
 "$disk_tool" "$img" mkdir /LST/E
+"$disk_tool" "$img" mkdir /LST/R
+head -c 1678335 /dev/zero >"$scratch/fixture"
+"$disk_tool" "$img" put "$scratch/fixture" /LST/R/B1678335
 # X: ten 6-byte names, a column width of 8, ten columns and a row of 78 characters. W: five
 # 30-byte names, a column width of 32 and two columns. V: the 40-byte name.
 "$disk_tool" "$img" mkdir /LST/X
@@ -205,6 +208,7 @@ line 'LS -C /LST/Z | GREP B'
 line 'run LS -l /LST/Z'
 line 'run LS -l -t /LST/Z'
 line 'run LS /LST/Z/Zed /LST/Z/apple /LST/W /LST/E'
+line 'run LS -l /LST/R'
 finish "$img"
 
 # ls -l: kind, size and stamp as cons32-disk shows them, in directory order. The sanity checks
@@ -351,6 +355,8 @@ expect_lines 72 '/> run LS -l -t /LST/Z' '/>' "$@" "exit 0"
 expect_lines 73 '/> run LS /LST/Z/Zed /LST/Z/apple /LST/W /LST/E' '/>' \
     "/LST/Z/apple  /LST/Z/Zed" "" "/LST/W:" "W1_$wide  W4_$wide" "W2_$wide  W5_$wide" "W3_$wide" \
     "" "/LST/E:" "exit 0"
+# The tenth is the true one, rounded down: 1678335 bytes is 1.6M, not 1.5M.
+expect 74 '/> run LS -l /LST/R' '(.[0] | test("^- 1.6M  [0-9]+  B1678335$")) and .[1] == "exit 0"'
 
 echo "tools: all tests passed"
 

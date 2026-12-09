@@ -48,11 +48,12 @@ static I32 LsStat(const U8 *path, const U8 *name, class LsEntry *entry)
 }
 
 // Makes an array of the entries of the listing at list, which ToolList made for path, in a new
-// buffer that the caller frees. Stats each entry only when need_stat is set. Returns the entry
-// count, or the negative code of a stat that failed.
-static I32 LsGather(const U8 *path, U8 *list, class LsEntry **out, Bool need_stat)
+// buffer that the caller frees. Stats each entry only when need_stat is set; an entry whose stat
+// fails is reported, left out and counted in *failed. Returns the entry count, or a negative code.
+static I32 LsGather(const U8 *path, U8 *list, class LsEntry **out, Bool need_stat, Bool *failed)
 {
     I32 n = LsCount(list);
+    I32 kept = 0;
     class LsEntry *e = malloc((n + 1) * sizeof(class LsEntry));
     U8 *cursor = list;
     I32 i;
@@ -61,20 +62,17 @@ static I32 LsGather(const U8 *path, U8 *list, class LsEntry **out, Bool need_sta
         return KERR_NO_SPACE;
     }
     for (i = 0; i < n; i++) {
-        e[i].name = ToolEntry(&cursor, &e[i].is_dir);
-        e[i].size = 0;
-        e[i].stamp = 0;
-        if (need_stat) {
-            I32 result = LsStat(path, e[i].name, &e[i]);
-
-            if (result < 0) {
-                free(e);
-                return result;
-            }
+        e[kept].name = ToolEntry(&cursor, &e[kept].is_dir);
+        e[kept].size = 0;
+        e[kept].stamp = 0;
+        if (need_stat && LsStat(path, e[kept].name, &e[kept]) < 0) {
+            *failed = true;
+        } else {
+            kept++;
         }
     }
     *out = e;
-    return n;
+    return kept;
 }
 
 static U8 LsFold(U8 c)

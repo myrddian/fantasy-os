@@ -18,7 +18,8 @@ paths use the task's current directory. FAT paths and change stamps follow the
 in directory order. It prints one absolute path per match. `GLOB` matches the whole final
 name, with ASCII case folding, `*` for zero or more bytes, and `?` for one byte. The default
 is `*`. `-d` selects directories and `-f` selects files. `-l` prefixes each path with the
-entry type (`d` or `-`), byte size, and decimal FAT change stamp, in the same format as `ls -l`.
+entry type (`d` or `-`), byte size, and decimal FAT change stamp, each number right-aligned in 10
+columns and separated by single spaces. The size is always in bytes, unlike `ls -l`.
 
 Exit status is 0 for a completed walk, including an empty result, or 1 on error.
 

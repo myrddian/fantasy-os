@@ -84,7 +84,7 @@ expect_lines 4 '/> ls -1 /BIN' '/>' $(sys_ls_names /BIN)
 [ "$bin_count" -ge 25 ] || fail "/BIN holds $bin_count entries, expected at least 25"
 set -- $("$disk_tool" "$system_img" ls /BIN/TST | cut -f 1)
 [ "$#" -ge 11 ] || fail "/BIN/TST holds $# programs"
-expect_lines 5 '/> LS /NOPE' '/>' "error: cannot list '/NOPE': not found"
+expect_lines 5 '/> LS /NOPE' '/>' "error: cannot list '/NOPE': not found" 'exit 1'
 expect_lines 6 '/> cat /README.TXT' '/>' "CONS-32 system disk" "" \
     "/HOME is for personal files. /WORK is the project directory shared through MCP." \
     "/BIN system programs, /BIN/TST test programs, /DEMO demos, /MUSIC MODs." \

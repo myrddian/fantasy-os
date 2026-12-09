@@ -106,8 +106,8 @@ static Bool LsBefore(class LsEntry *a, class LsEntry *b, Bool by_stamp)
     return LsNameCompare(a->name, b->name) < 0;
 }
 
-// An insertion sort: directories are small, and the C library has no qsort.
-static U0 LsSort(class LsEntry *e, I32 n, Bool by_stamp)
+// An insertion sort, the fallback when there is no memory for a merge sort's second array.
+static U0 LsInsertionSort(class LsEntry *e, I32 n, Bool by_stamp)
 {
     I32 i;
 
@@ -121,6 +121,57 @@ static U0 LsSort(class LsEntry *e, I32 n, Bool by_stamp)
         }
         e[j] = held;
     }
+}
+
+// Merges the sorted runs src[lo, mid) and src[mid, hi) into dst[lo, hi). The left run wins ties.
+static U0 LsMerge(class LsEntry *src, class LsEntry *dst, I32 lo, I32 mid, I32 hi, Bool by_stamp)
+{
+    I32 left = lo;
+    I32 right = mid;
+    I32 out;
+
+    for (out = lo; out < hi; out++) {
+        if (left < mid && (right >= hi || !LsBefore(&src[right], &src[left], by_stamp))) {
+            dst[out] = src[left++];
+        } else {
+            dst[out] = src[right++];
+        }
+    }
+}
+
+// A bottom-up merge sort between e and a second array of the same size: the listings that
+// ToolList allows hold tens of thousands of entries, too many for a quadratic sort. Without memory
+// for the second array it falls back to the insertion sort.
+static U0 LsSort(class LsEntry *e, I32 n, Bool by_stamp)
+{
+    class LsEntry *src = e;
+    class LsEntry *dst = malloc((n + 1) * sizeof(class LsEntry));
+    class LsEntry *swap;
+    I32 run;
+    I32 lo;
+    I32 i;
+
+    if (dst == NULL) {
+        LsInsertionSort(e, n, by_stamp);
+        return;
+    }
+    for (run = 1; run < n; run *= 2) {
+        for (lo = 0; lo < n; lo += 2 * run) {
+            I32 mid = lo + run < n ? lo + run : n;
+            I32 hi = lo + 2 * run < n ? lo + 2 * run : n;
+
+            LsMerge(src, dst, lo, mid, hi, by_stamp);
+        }
+        swap = src;
+        src = dst;
+        dst = swap;
+    }
+    if (src != e) {
+        for (i = 0; i < n; i++) {
+            e[i] = src[i];
+        }
+    }
+    free(src == e ? dst : src);
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

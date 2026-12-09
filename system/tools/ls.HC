@@ -60,6 +60,7 @@ static Bool ListDir(const U8 *path, class LsMode *mode)
     }
     n = LsGather(path, list, &e, mode->long_form || mode->by_stamp, &failed);
     if (n < 0) {
+        ToolFail("list", path, n);
         free(list);
         return false;
     }
@@ -125,6 +126,7 @@ static Bool ListOperands(I32 first, I32 argc, U8 **argv, class LsMode *mode)
         return false;
     }
     mode->header = argc - first > 1;
+    memset(kinds, 0, argc - first);
     ok = ListFiles(first, argc, argv, kinds, mode);
     for (i = first; i < argc; i++) {
         if (kinds[i - first]) {

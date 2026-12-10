@@ -6,9 +6,49 @@
 
 #include "gfx2_cp.h"
 
+#include "gfx2_pp.h"
+
 /* The dispatch group, opcodes 2x (command-list ISA v1, §Dispatch). BANDS and ENDB open and close
- * a band (gfx2_band.c). DRAW and DRAWD have no table row yet, so the walker refuses them before
- * this group is reached. */
+ * a band (gfx2_band.c). DRAW and DRAWD clip and charge in both walks (gfx2_draw.c); their pixels
+ * arrive with the pixel processor. */
+
+#define DRAWD_IMM_RESERVED UINT32_C(0xff00)
+
+/* DRAW has no IMM operand. */
+static uint32_t dispatch_draw(Gfx2Cp *cp, uint32_t header, const uint32_t *args)
+{
+    if (GFX2_IMM(header) != 0) {
+        return GFX2_ENCODING;
+    }
+    Gfx2Rect rect;
+    uint32_t code = gfx2_draw_rect(cp, args, &rect);
+    if (code != GFX2_VALID) {
+        return code;
+    }
+    gfx2_cp_charge(cp, gfx2_draw_cost(cp, &rect), 0);
+    return GFX2_VALID;
+}
+
+/* IMM holds the sprite slot in 7:0. An enabled sprite loads its uniforms after the charge, in
+ * both walks, since they are CP state the next commands see (ruling D7). */
+static uint32_t dispatch_drawd(Gfx2Cp *cp, uint32_t header)
+{
+    uint32_t imm = GFX2_IMM(header);
+    if (imm & DRAWD_IMM_RESERVED) {
+        return GFX2_ENCODING;
+    }
+    Gfx2Rect rect;
+    bool enabled;
+    uint32_t code = gfx2_draw_sprite(cp, imm, &rect, &enabled);
+    if (code != GFX2_VALID) {
+        return code;
+    }
+    gfx2_cp_charge(cp, gfx2_draw_cost(cp, &rect), 0);
+    if (enabled) {
+        gfx2_draw_sprite_load(cp, imm);
+    }
+    return GFX2_VALID;
+}
 
 /* ENDB has no operand. */
 static uint32_t dispatch_endb(Gfx2Cp *cp, uint32_t header)
@@ -23,6 +63,10 @@ static uint32_t dispatch_endb(Gfx2Cp *cp, uint32_t header)
 uint32_t gfx2_cp_dispatch(Gfx2Cp *cp, const uint8_t *state, uint32_t header, const uint32_t *args)
 {
     switch (GFX2_OPCODE(header)) {
+    case GFX2_OP_DRAW:
+        return dispatch_draw(cp, header, args);
+    case GFX2_OP_DRAWD:
+        return dispatch_drawd(cp, header);
     case GFX2_OP_BANDS:
         return gfx2_band_open(cp, state, header, args[0]);
     case GFX2_OP_ENDB:

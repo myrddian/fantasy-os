@@ -87,6 +87,24 @@ uint32_t gfx2_program_check(const uint8_t *set, uint32_t first, uint32_t count);
 uint32_t gfx2_program_charge(const uint8_t *set, uint32_t first, uint32_t count);
 uint32_t gfx2_program_bound(const Gfx2Cp *cp);
 
+/* Draws (gfx2_draw.c). A rectangle is in target pixels, [x0, x1) x [y0, y1), clipped to the band
+ * target and the current band; an empty one is all zero. gfx2_draw_rect decodes DRAW's two
+ * arguments and gfx2_draw_sprite DRAWD's sprite slot. Each makes its command's checks after the
+ * header's own: ENCODING for a width or height outside 1-4,096, DESCRIPTOR for a slot below 32,
+ * then STATE outside a band or without a bound program. *enabled is the sprite's enable bit; a
+ * disabled sprite covers nothing (ruling D7). gfx2_draw_sprite_load loads an enabled sprite's
+ * uniforms. gfx2_draw_cost is the draw's c. gfx2_pp_draw runs the program over a nonempty
+ * rectangle while memory is attached (Task 5). */
+typedef struct {
+    int32_t x0, y0, x1, y1;
+} Gfx2Rect;
+
+uint32_t gfx2_draw_rect(Gfx2Cp *cp, const uint32_t *args, Gfx2Rect *rect);
+uint32_t gfx2_draw_sprite(Gfx2Cp *cp, uint32_t slot, Gfx2Rect *rect, bool *enabled);
+void gfx2_draw_sprite_load(Gfx2Cp *cp, uint32_t slot);
+uint32_t gfx2_draw_cost(const Gfx2Cp *cp, const Gfx2Rect *rect);
+void gfx2_pp_draw(const Gfx2Cp *cp, const Gfx2Rect *rect);
+
 #endif
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

@@ -14,8 +14,7 @@
 static Gfx2Group walk_flow;
 static Gfx2Group walk_sync;
 
-/* The opcode table: each valid opcode's group and LEN. An opcode without a group is invalid.
- * DRAW and DRAWD have no row until they are implemented. */
+/* The opcode table: each valid opcode's group and LEN. An opcode without a group is invalid. */
 static const Gfx2Command commands[256] = {
     [GFX2_OP_END] = {walk_flow, 0},  [GFX2_OP_JUMP] = {walk_flow, 0},
     [GFX2_OP_CALL] = {walk_flow, 0}, [GFX2_OP_RET] = {walk_flow, 0},
@@ -24,6 +23,7 @@ static const Gfx2Command commands[256] = {
     [GFX2_OP_SURF] = {gfx2_cp_state, 0}, [GFX2_OP_PROG] = {gfx2_cp_state, 0},
     [GFX2_OP_UNI] = {gfx2_cp_state, 1},  [GFX2_OP_UNIL] = {gfx2_cp_state, 1},
     [GFX2_OP_ROWTAB] = {gfx2_cp_state, 1}, [GFX2_OP_RTAB] = {gfx2_cp_state, 0},
+    [GFX2_OP_DRAW] = {gfx2_cp_dispatch, 2},  [GFX2_OP_DRAWD] = {gfx2_cp_dispatch, 0},
     [GFX2_OP_BANDS] = {gfx2_cp_dispatch, 1}, [GFX2_OP_ENDB] = {gfx2_cp_dispatch, 0},
     [GFX2_OP_LOAD] = {gfx2_cp_transfer, 0}, [GFX2_OP_STORE] = {gfx2_cp_transfer, 0},
     [GFX2_OP_MOVE] = {gfx2_cp_transfer, 0}, [GFX2_OP_COPY] = {gfx2_cp_transfer, 0},

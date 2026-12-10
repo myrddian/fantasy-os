@@ -158,6 +158,26 @@ static bool glyph_configuration(uint32_t address, uint32_t value)
            (address == CONS32_VIDEO_BASE + VIDEO_DISPLAY_COPPER_REG && value <= 3 && (value & 1u));
 }
 
+/* A V2 machine keeps only the Display Copper banks, the glyph memories, the stage alias and
+ * DISPLAY_COPPER as GRAPHICS endpoints. Validation fails every other target before it reaches
+ * the bus, so only their guards remain here. */
+static uint64_t v2_list_access(ListEngine *engine, const uint8_t *state, const ListRequest *request)
+{
+    uint32_t address = request->address;
+    bool write = request->command == CONS32_BUS_WRITE;
+    if (write && glyph_configuration(address, request->data) && list_video_glyph_claimed(engine)) {
+        return BUS_REFUSAL(BUSY);
+    }
+    if (address - CONS32_COPPER_BANK_BASE < 4 * CONS32_COPPER_BANK_BYTES &&
+        copper_selected(state, address)) {
+        return BUS_REFUSAL(LOCKED);
+    }
+    if (glyph_storage(address)) {
+        return glyph_access(engine, state, request->channel);
+    }
+    return 0;
+}
+
 uint64_t list_video_bus_list(ListEngine *engine, uint8_t *state, const ListRequest *request)
 {
     uint32_t address = request->address;
@@ -170,6 +190,9 @@ uint64_t list_video_bus_list(ListEngine *engine, uint8_t *state, const ListReque
     VideoListOwner owner = {request->channel + 1, request->generation};
     if (write && address - LIST_STAGE_BASE < 4 * LIST_STAGE_WORDS) {
         return video_stage_write(state, owner, (address - LIST_STAGE_BASE) / 4, request->data);
+    }
+    if (graphics_is_v2(state)) {
+        return v2_list_access(engine, state, request);
     }
     if (write && reg == BLIT_QUEUE_REG) {
         if (list_video_draw_pins(engine) != 0) {
@@ -253,7 +276,7 @@ bool list_video_claims_valid(const ListEngine *engine, const uint8_t *state)
         }
         if ((channel->phase != LIST_PHASE_COPY_READ && channel->phase != LIST_PHASE_COPY_WRITE) ||
             !(channel->config.authority & LIST_GRAPHICS) ||
-            !list_copy_valid(&channel->config, channel->desc)) {
+            !list_copy_valid(&channel->config, channel->desc, graphics_is_v2(state))) {
             return false;
         }
         if (glyph_claim) {

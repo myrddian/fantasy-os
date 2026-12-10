@@ -151,7 +151,7 @@ static uint64_t start(ListEngine *engine, uint32_t index, uint32_t ram_bytes)
     if (list_channel_active(channel)) {
         return BUS_REFUSAL(BUSY);
     }
-    if (!list_config_valid(&channel->config, ram_bytes)) {
+    if (!list_config_valid(&channel->config, ram_bytes, engine->graphics_v2)) {
         return BUS_REFUSAL(VALUE);
     }
     if (channel_conflict(engine, index)) {

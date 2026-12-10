@@ -152,7 +152,8 @@ static void decode(ListEngine *engine, uint32_t index)
         list_terminal(engine, index, LIST_DONE, 0, 0);
         break;
     case LIST_MOVE:
-        if (!list_move_valid(&channel->config, list_move_address(channel->pair[0]))) {
+        if (!list_move_valid(&channel->config, list_move_address(channel->pair[0]),
+                             engine->graphics_v2)) {
             list_terminal(engine, index, LIST_ERROR, LIST_RANGE,
                           list_move_address(channel->pair[0]));
         }

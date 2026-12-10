@@ -34,6 +34,7 @@ void test_cpu_list_sample(void);
 void test_cpu_list_stage(void);
 void test_cpu_list_queue(void);
 void test_cpu_list_video_guards(void);
+void test_cpu_list_gfx2(void);
 void test_cpu_list_console(void);
 void test_bus(void);
 void test_stack(void);

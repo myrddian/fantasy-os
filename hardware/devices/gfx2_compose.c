@@ -6,14 +6,16 @@
 
 #include "gfx2_internal.h"
 
-/* A displayed page's VRAM bytes. Validation keeps every binding inside VRAM. The guard keeps a
- * corrupt binding from reading past VRAM by showing VRAM 0 instead. */
+#include <stddef.h>
+
+/* A displayed page's VRAM bytes. Validation keeps every binding inside VRAM. A binding that would
+ * run past VRAM yields NULL, which the composition shows as black, so it never reads past VRAM. */
 static const uint8_t *front_page(const uint8_t *state, uint32_t binding, uint32_t bytes)
 {
     uint32_t vram = reg_read(state, VRAM_BYTES);
     uint32_t address = gfx2_word(state, binding);
     if (vram < bytes || address > vram - bytes) {
-        address = 0;
+        return NULL;
     }
     return state + gfx2_offset_vram(state) + address;
 }

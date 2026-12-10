@@ -103,7 +103,7 @@ uint64_t gfx2_window_access(uint8_t *state, uint32_t command, uint32_t address, 
 /* The video tick of a V2 machine (gfx2_frame.c). */
 VideoListOwner gfx2_tick(uint8_t *state, bool list_enabled);
 
-/* Composition sources in VRAM (gfx2_compose.c). */
+/* Composition sources in VRAM (gfx2_compose.c). NULL when a binding would run past VRAM. */
 const uint8_t *gfx2_front_raster(const uint8_t *state);
 const uint8_t *gfx2_front_scene(const uint8_t *state);
 

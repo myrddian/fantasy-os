@@ -50,7 +50,7 @@ void list_timing_arm(ListEngine *engine, uint32_t index, const ListDeviceView *n
 {
     ListChannel *channel = &engine->channels[index];
     uint32_t address = list_move_address(channel->adjacent[0]);
-    if (!list_move_valid(&channel->config, address)) {
+    if (!list_move_valid(&channel->config, address, engine->graphics_v2)) {
         list_terminal(engine, index, LIST_ERROR, LIST_RANGE, address);
         return;
     }

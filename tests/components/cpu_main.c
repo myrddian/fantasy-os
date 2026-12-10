@@ -26,6 +26,7 @@ int main(void)
     test_cpu_list_stage();
     test_cpu_list_queue();
     test_cpu_list_video_guards();
+    test_cpu_list_gfx2();
     test_cpu_list_console();
     test_bus();
     test_stack();

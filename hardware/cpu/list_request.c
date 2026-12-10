@@ -22,7 +22,7 @@ static uint32_t copy_address(const ListChannel *channel, bool write)
     return base + 4 * channel->progress;
 }
 
-static bool command_request(const ListChannel *channel, ListRequest *request)
+static bool command_request(const ListChannel *channel, ListRequest *request, bool graphics_v2)
 {
     uint32_t phase = request->phase;
     uint32_t base = channel->config.list_base;
@@ -45,7 +45,7 @@ static bool command_request(const ListChannel *channel, ListRequest *request)
     case LIST_PHASE_DECODE:
         request->address = list_move_address(channel->pair[0]);
         if (list_opcode(channel->pair[0]) != LIST_MOVE ||
-            !list_move_valid(&channel->config, request->address)) {
+            !list_move_valid(&channel->config, request->address, graphics_v2)) {
             return false;
         }
         request->command = CONS32_BUS_WRITE;
@@ -57,16 +57,16 @@ static bool command_request(const ListChannel *channel, ListRequest *request)
     }
 }
 
-static bool copy_descriptor_valid(const ListChannel *channel)
+static bool copy_descriptor_valid(const ListChannel *channel, bool graphics_v2)
 {
     switch (channel->system_kind) {
     case LIST_SYSTEM_DISK: return list_disk_descriptor_valid(channel);
     case LIST_SYSTEM_CONSOLE: return list_console_descriptor_valid(channel);
-    default: return list_copy_valid(&channel->config, channel->desc);
+    default: return list_copy_valid(&channel->config, channel->desc, graphics_v2);
     }
 }
 
-static bool transfer_request(const ListChannel *channel, ListRequest *request)
+static bool transfer_request(const ListChannel *channel, ListRequest *request, bool graphics_v2)
 {
     uint32_t phase = request->phase;
     if (phase == LIST_PHASE_DESCRIPTOR) {
@@ -78,7 +78,7 @@ static bool transfer_request(const ListChannel *channel, ListRequest *request)
         return true;
     }
     bool copy = phase == LIST_PHASE_COPY_READ || phase == LIST_PHASE_COPY_WRITE;
-    if (copy && channel->progress < channel->desc[2] && copy_descriptor_valid(channel)) {
+    if (copy && channel->progress < channel->desc[2] && copy_descriptor_valid(channel, graphics_v2)) {
         bool write = phase == LIST_PHASE_COPY_WRITE;
         request->address = copy_address(channel, write);
         request->command = write ? CONS32_BUS_WRITE : CONS32_BUS_READ;
@@ -96,7 +96,7 @@ static bool timed_request(const ListEngine *engine, const ListChannel *channel, 
         return false;
     }
     uint32_t address = list_move_address(channel->adjacent[0]);
-    if (!list_move_valid(&channel->config, address)) {
+    if (!list_move_valid(&channel->config, address, engine->graphics_v2)) {
         return false;
     }
     request->priority = LIST_TIMED;
@@ -116,7 +116,9 @@ bool list_request(const ListEngine *engine, uint32_t index, ListRequest *request
         .channel = index, .generation = channel->generation, .phase = channel->phase,
         .command = CONS32_BUS_READ, .lanes = 15,
     };
-    if (!command_request(channel, &candidate) && !transfer_request(channel, &candidate) &&
+    bool graphics_v2 = engine->graphics_v2;
+    if (!command_request(channel, &candidate, graphics_v2) &&
+        !transfer_request(channel, &candidate, graphics_v2) &&
         !list_sample_request(channel, &candidate) &&
         !timed_request(engine, channel, &candidate)) {
         return false;
@@ -161,7 +163,7 @@ static void descriptor_complete(ListEngine *engine, uint32_t index)
     } else if (channel->desc[2] == 0 || channel->desc[2] > LIST_MAX_COPY_WORDS ||
                channel->desc[3] > 1) {
         list_terminal(engine, index, LIST_ERROR, LIST_INVALID, 0);
-    } else if (!list_copy_valid(&channel->config, channel->desc)) {
+    } else if (!list_copy_valid(&channel->config, channel->desc, engine->graphics_v2)) {
         list_terminal(engine, index, LIST_ERROR, LIST_RANGE, channel->desc[1]);
     } else {
         channel->phase = LIST_PHASE_COPY_READ;

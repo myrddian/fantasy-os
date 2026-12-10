@@ -52,7 +52,7 @@ static void compose_scene_row(const VideoPresentation *presentation, const uint8
                               const uint8_t *raster, uint8_t *rgb, int32_t y, int32_t width)
 {
     uint32_t control = presentation->words[COPPER_PRESENT_CONTROL];
-    if ((control & 1) == 0) {
+    if ((control & 1) == 0 || presentation->front == NULL) {
         return;
     }
 
@@ -206,7 +206,12 @@ uint32_t cons32_video_compose(const uint8_t *state, uint8_t *rgb, uint32_t capac
 
     uint32_t mode = reg_read(state, MODE);
     if (hires || mode != 1) {
-        compose_planes(state, front_raster(state, hires), rgb, w, h);
+        const uint8_t *raster = front_raster(state, hires);
+        if (raster != NULL) {
+            compose_planes(state, raster, rgb, w, h);
+        } else {
+            memset(rgb, 0, 3 * w * h);
+        }
     }
     if (!hires && (mode == 1 || mode == 2)) {
         video_draw_text(state, rgb, mode == 1);

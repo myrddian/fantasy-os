@@ -45,11 +45,13 @@ static inline bool list_channel_active(const ListChannel *channel)
 }
 
 bool list_range(uint32_t base, uint32_t bytes, uint32_t address, uint32_t length);
-bool list_config_valid(const ListConfig *config, uint32_t ram_bytes);
+/* Each validator takes the machine's graphics selection: a V2 machine has no graphics scratch
+ * claim and keeps only the GRAPHICS endpoints of peripherals v14. */
+bool list_config_valid(const ListConfig *config, uint32_t ram_bytes, bool graphics_v2);
 bool list_config_conflicts(const ListConfig *config, const ListConfig *other);
-bool list_copy_valid(const ListConfig *config, const uint32_t *desc);
+bool list_copy_valid(const ListConfig *config, const uint32_t *desc, bool graphics_v2);
 bool list_pair_valid(const ListChannel *channel, const uint32_t *words, uint32_t pc);
-bool list_move_valid(const ListConfig *config, uint32_t address);
+bool list_move_valid(const ListConfig *config, uint32_t address, bool graphics_v2);
 void list_timing_arm(ListEngine *engine, uint32_t index, const ListDeviceView *now);
 void list_timing_tick(ListEngine *engine, uint64_t now);
 void list_next(ListChannel *channel, uint32_t pc);

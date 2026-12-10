@@ -64,7 +64,7 @@ bool snapshot_list_timing_valid(const Cpu *cpu)
            engine->last_timed_edge == engine->timed_edge && engine->timed_generation == job->generation &&
            job->wait_mode == list_argument(job->pair[0]) && job->wait_operand == job->pair[1] &&
            (job->config.authority & LIST_SOUND) != 0 && list_opcode(job->adjacent[0]) == LIST_MOVE &&
-           list_move_valid(&job->config, address) &&
+           list_move_valid(&job->config, address, engine->graphics_v2) &&
            sound_voice_value_valid((address & 0x3fu) / 4, job->adjacent[1]) &&
            (job->wait_mode != 5 || clock_target_valid);
 }

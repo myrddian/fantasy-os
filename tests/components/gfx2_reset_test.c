@@ -163,6 +163,18 @@ static void compose_from_vram(void)
     gfx2_le_put(gfx2_gfx_word(state, 5), 1);
     assert(cons32_video_compose(state, rgb, capacity, &width, &height) == 1);
     assert(rgb[0] == 255 && rgb[1] == 0 && rgb[2] == 0);
+
+    /* A scene binding past VRAM shows no scene, and a raster binding past VRAM shows black. */
+    gfx2_le_put(gfx2_gfx_word(state, 23), GFX2_MIN_VRAM - 4);
+    assert(cons32_video_compose(state, rgb, capacity, &width, &height) == 1);
+    assert(rgb[0] == 0 && rgb[1] == 0 && rgb[2] == 0);
+    vram[0] = 0xff;
+    gfx2_le_put(gfx2_gfx_word(state, 20), GFX2_MIN_VRAM - 4);
+    memset(rgb, 7, capacity);
+    assert(cons32_video_compose(state, rgb, capacity, &width, &height) == 1);
+    for (uint32_t i = 0; i < 3 * 640 * 480; i++) {
+        assert(rgb[i] == 0);
+    }
     free(rgb);
     free(state);
 }

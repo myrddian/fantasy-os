@@ -39,9 +39,9 @@ static bool pcm_job_valid(const ListChannel *job)
                    : job->pcm_final == 0 || (job->pcm_final <= cap && job->pcm_tail < job->pcm_final));
 }
 
-static bool ordinary_active_valid(const ListChannel *job, uint32_t ram_bytes)
+static bool ordinary_active_valid(const ListChannel *job, uint32_t ram_bytes, bool graphics_v2)
 {
-    if (!list_config_valid(&job->config, ram_bytes) || job->pc > job->config.list_count ||
+    if (!list_config_valid(&job->config, ram_bytes, graphics_v2) || job->pc > job->config.list_count ||
         (job->phase != LIST_PHASE_PAIR0 && job->phase != LIST_PHASE_QUEUE_DRAIN &&
          job->pc == job->config.list_count)) {
         return false;
@@ -77,7 +77,8 @@ static bool ordinary_active_valid(const ListChannel *job, uint32_t ram_bytes)
     case LIST_PHASE_COPY_READ:
     case LIST_PHASE_COPY_WRITE:
         return job->state == LIST_RUNNING && op == LIST_COPY && job->desc_read == 4 &&
-               list_copy_valid(&job->config, job->desc) && job->progress < job->desc[2];
+               list_copy_valid(&job->config, job->desc, graphics_v2) &&
+               job->progress < job->desc[2];
     case LIST_PHASE_PCM_READ:
         return job->state >= LIST_STREAM_BOUND && job->state <= LIST_DRAINING && pcm_job_valid(job);
     case LIST_PHASE_PUBLISH:
@@ -155,7 +156,7 @@ static bool channel_fields_valid(const ListChannel *job)
              (job->flags & LIST_PCM_SEALED));
 }
 
-static bool channel_valid(const ListChannel *job, uint32_t ram_bytes)
+static bool channel_valid(const ListChannel *job, uint32_t ram_bytes, bool graphics_v2)
 {
     if (!channel_fields_valid(job)) {
         return false;
@@ -172,7 +173,7 @@ static bool channel_valid(const ListChannel *job, uint32_t ram_bytes)
         return false;
     }
     if (job->system_kind == LIST_SYSTEM_NONE) {
-        if (!ordinary_active_valid(job, ram_bytes)) {
+        if (!ordinary_active_valid(job, ram_bytes, graphics_v2)) {
             return false;
         }
         if ((flags & LIST_WORD1) && !list_pair_valid(job, job->pair, job->pc)) {
@@ -226,7 +227,7 @@ static bool channels_valid(const Cpu *cpu, uint32_t ram_bytes)
     for (uint32_t i = 0; i < LIST_CHANNEL_COUNT; i++) {
         const ListChannel *job = &engine->channels[i];
         const ListRequest *request = &cpu->list_bus.request;
-        if (!channel_valid(job, ram_bytes) ||
+        if (!channel_valid(job, ram_bytes, engine->graphics_v2) ||
             ((job->phase == LIST_PHASE_TIMED_MOVE) != (engine->timed_channel == i + 1)) ||
             ((job->phase == LIST_PHASE_PCM_READ) != (engine->stream_channel == i + 1)) ||
             (job->pcm_slot_reserved != (request->phase == LIST_PHASE_PCM_READ &&
